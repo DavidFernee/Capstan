@@ -6,7 +6,7 @@ MEALS="$GRIPS research/keel-visage/lib/chew.cap $N/lib/arms.cap $N/lib/floss.cap
 WITHOUT="$(without "sports tape outline likeness feeling crowd borne holding three touch gait")"
 # With pictures: floss, tumbler and mug, or spoon and bowl, or plate, knife and fork. There is no room for more than one of them.
 leaving() { left_=""; for f in $2; do case " $1 " in *" $(basename "$f" .cap) "*) ;; *) left_="$left_ $f";; esac; done; echo "$left_"; }
-EATING="$WITHOUT $(leaving "penned guided spoon dinner" "$MEALS") $N/lib/laid.cap $N/lib/served.cap"
+EATING="$WITHOUT $(leaving "penned guided spoon dinner" "$MEALS") $N/lib/laid.cap $N/lib/spun.cap $N/lib/served.cap"
 SPOONING="$WITHOUT $(leaving "meal guided dinner" "$MEALS") $N/lib/laid.cap $N/lib/tableware.cap"
 DINING="$WITHOUT $(leaving "meal" "$MEALS") $N/lib/laid.cap $N/lib/cutlery.cap"
 # What the checks need: bodies, faces and hands without hair, clothes or anything to photograph.

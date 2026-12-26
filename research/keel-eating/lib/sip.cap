@@ -14,7 +14,7 @@ export const int CUP_WIDE=700;export const int CUP_TALL=950;export const int CUP
 export int cup_held_at(Physique b){return 6+hand_size(b)*39/1000;}
 export const int CUP_REACHED=1210;export const int CUP_UP=1150;export const int CUP_THERE=1710;export const int CUP_DOWN=1770;export const int CUP_LEFT=1000;
 export const int LIPS_ON_CUP=800;             // how far apart the teeth are, hundredths of a millimetre
-export const int HANDLE_THICK=120;export const int HANDLE_IN=45;const int HANDLE_SLANT=20;const int HANDLE_ROLLS=40;const int HANDLE_ROUND=20;
+export const int HANDLE_THICK=120;export const int HANDLE_IN=97;export const int HANDLE_ROLL=30;export const int HANDLE_STRAP=80;const int HANDLE_TURN=130;const int HANDLE_SLANT=20;const int HANDLE_ROLLS=40;const int HANDLE_ROUND=20;
 export const int EDGE=170;                    // mm from the tumbler to the near edge of what it stands on
 export const int SLANT=17;                    // guessed: degrees that a tumbler leans in a hand, its lip towards the fingertips
 const int CUP_CLOSES=220;                     // ms for the fingers to close on it, or to open
@@ -29,7 +29,14 @@ export struct Vessel { int wide;int tall;int wall;int foot;int held;int handle;
     int tilt_for(int ml){int lo=0;int hi=WHOLE_TURN/4;for(int i=0;i<16;i+=1){int mid=(lo+hi)/2;if(self.room_at(mid)>ml){lo=mid;}else{hi=mid;}}return lo;}
 }
 export Vessel a_tumbler(Physique b){return new Vessel{wide:CUP_WIDE,tall:CUP_TALL,wall:CUP_WALL,foot:CUP_FOOT,held:cup_held_at(b)*10,handle:0};}
-export Vessel a_mug(Physique b){return new Vessel{wide:820,tall:1100,wall:35,foot:60,held:543,handle:370};}          // guessed: it is a large one, for a whole hand, and holds over 450 ml to the brim
+export Vessel a_mug(Physique b){return new Vessel{wide:880,tall:1250,wall:40,foot:70,held:642,handle:370};}          // as large as a pint mug, for a whole hand; its sizes are GUESSED from those
+// The line a mug's handle follows, from the upper join to the lower: how far out from the mug's middle and how far up from its foot, tenths of a millimetre. A strap,
+// HANDLE_STRAP thick and wider than that by 2 x HANDLE_ROLL, that leaves the wall well under the lip and comes back to it well above the foot.
+export struct Bend_ { int out;int up; }
+export List<Bend_> handle_line(Vessel v){List<Bend_> l=new List<Bend_>();int wall=v.wide/2;int bar=wall+v.handle;int low=HANDLE_IN;int top=v.tall-HANDLE_IN;int r=HANDLE_TURN;for(int i=0;i<=3;i+=1){l.push(new Bend_{out:wall-12+(bar-r-wall+12)*i/3,up:top});}for(int i=1;i<=6;i+=1){int a=i*WHOLE_TURN/24;l.push(new Bend_{out:bar-r+((turn_sine_(a)*r)>>20),up:top-r+((turn_cosine_(a)*r)>>20)});}
+    for(int i=1;i<=6;i+=1){l.push(new Bend_{out:bar,up:top-r-(top-low-2*r)*i/6});}for(int i=1;i<=6;i+=1){int a=i*WHOLE_TURN/24;l.push(new Bend_{out:bar-r+((turn_cosine_(a)*r)>>20),up:low+r-((turn_sine_(a)*r)>>20)});}for(int i=2;i>=0;i-=1){l.push(new Bend_{out:wall-12+(bar-r-wall+12)*i/3,up:low});}return l;}
+// How far a place is from its surface, by the same three measures, `by` to the side of the handle's middle. Less than nothing inside it.
+export int off_handle(List<Bend_> l,int out,int up,int by){int side=m_max(m_abs(by)-HANDLE_ROLL,0);int best=1<<40;for(int i=0;i+1<l.len();i+=1){int x=l[i+1].out-l[i].out;int y=l[i+1].up-l[i].up;int t=m_clamp(((out-l[i].out)*x+(up-l[i].up)*y)*1024/m_max(x*x+y*y,1),0,1024);int a=out-l[i].out-x*t/1024;int b=up-l[i].up-y*t/1024;best=m_min(best,a*a+b*b);}return whole_root_(best+side*side)-HANDLE_STRAP/2;}
 // A hand round it, by muscle (keel-hands/lib/cupped).
 export Grasp tumbler_grip(Physique b,int thick,int firm,int slant){Cupped c=cupping_at(hand_bones(b),1000,thick,firm,slant);c.run(700);Wish w=c.lies().wrist(0,0);
     // Pressing, a thumb gives past where it goes by itself. The hand a body wears does not, so there its thumb is drawn back until it only touches.
@@ -47,6 +54,10 @@ export struct Drinks { Vessel v;At_ rests;Physique b;P3 lips;int side;Grasp grip
     int back_at(int ms){int k=0;for(int i=0;i<self.sips.len();i+=1){Sip q=self.sips[i];int far=back_for_(self.v,q.to);int w=0;if(ms<q.at+CUP_THERE){w=softly(ms,q.at-500,q.at+900);}else{w=1024-softly(ms,q.at+CUP_THERE,q.at+CUP_THERE+800);}k=m_max(k,far*w);}return k/1024;}
     Stance tipped(Stance base,int back){Stance p=posed_again(base);p.n[10]=p.n[10]-back;return p;}
     At_ cup_in(At_ h,Grasp g){P3 y=way_in_world(h,self.side,g.along);P3 x=square_to(way_in_world(h,self.side,g.across),y);return new At_{o:along_by(in_world(h,self.side,g.at),y,-self.v.held*PER_MM/10),x:x,y:y,z:across_both(x,y)};}
+    // An arm here is bent by whole degrees, and so a cup at the lips would rock by as much. The lips steady it: it turns about its lip by no more than two degrees, to
+    // where the drink just reaches them.
+    At_ steadied(At_ cup,int ms){for(int i=0;i<self.sips.len();i+=1){int s=ms-self.sips[i].at-POURS_FROM;if(s<=0||s>=POURS_FOR){continue;}int t=self.v.tilt_for(self.ml_at(ms));P3 up=p3(0,WHOLE,0);P3 out=one_long(p3(cup.y.x,0,cup.y.z));int co=turn_cosine_(t);int si=turn_sine_(t);P3 y=one_long(three_sum(up,co,out,si,up,0));if(dot_(y,cup.y)<1047937){return cup;}
+            int r=self.v.wide*PER_MM/20;int h=self.v.tall*PER_MM/10;P3 lip=along_by(along_by(cup.o,cup.y,h),square_to(out,cup.y),r);P3 o=along_by(along_by(lip,square_to(out,y),-r),y,-h);P3 x=square_to(cup.x,y);return new At_{o:o,x:x,y:y,z:across_both(x,y)};}return cup;}
     // Which way a mug's handle is from its middle.
     P3 handle_way(At_ cup){return less_(turned_about(cup.x,cup.y,(1-2*self.side)*HANDLE_ROUND));}
     Drinking at(Stance base,int ms){Stance p=self.tipped(base,self.back_at(ms));Rig r=boned(self.b,p);List<At_> on=new List<At_>();on.push(chest_frame(self.b,r));on.push(mouth_frame(r,self.lips));on.push(room_frame());on.push(room_frame());int off=self.arm.bring(p,on,r,ms);
@@ -54,7 +65,8 @@ export struct Drinks { Vessel v;At_ rests;Physique b;P3 lips;int side;Grasp grip
         for(int i=0;i<self.sips.len();i+=1){Sip q=self.sips[i];int up=q.at-CUP_UP;int down=q.at+CUP_THERE+CUP_DOWN;if(ms>=up&&ms<down){held=true;}if(ms>=q.at&&ms<=q.at+CUP_THERE){there=true;}
             if(ms>q.at-400&&ms<=q.at+CUP_THERE){j.gape=LIPS_ON_CUP*softly(ms,q.at-400,q.at-60)/1024*(1024-softly(ms,q.at+CUP_THERE-300,q.at+CUP_THERE))/1024;j.sealed=j.gape==0;}
             int into=ms-(q.at+POURS_FROM+POURS_FOR);Mouthful goes=sipped((q.from_-q.to)*10);if(into>=0&&!goes.done(into)){Jawing k=goes.at(into);j.larynx=k.larynx;j.larynx_on=k.larynx_on;j.tip=k.tip;j.back=k.back;j.airway_shut=k.airway_shut;if(j.sealed){j.left=k.left;j.right=k.right;}}}
-        if(held){cup=self.cup_in(boned(self.b,p).hand[self.side],self.arm.held(ms));if(cup.o.y<self.stands.y&&cup.o.y>self.stands.y-PER_MM&&far_apart(cup.o,self.stands)<20*PER_MM){cup.o=p3(cup.o.x,self.stands.y,cup.o.z);}}      // the table bears it: an arm is only good to a millimetre
+        if(held){cup=self.cup_in(boned(self.b,p).hand[self.side],self.arm.held(ms));if(cup.o.y<self.stands.y&&cup.o.y>self.stands.y-PER_MM&&far_apart(cup.o,self.stands)<20*PER_MM){cup.o=p3(cup.o.x,self.stands.y,cup.o.z);}      // the table bears it: an arm is only good to a millimetre
+            if(there){cup=self.steadied(cup,ms);}}
         List<Wish> hands=new List<Wish>();for(int s=0;s<2;s+=1){if(s==self.side){hands.push(self.arm.lies(p,ms));}else{int o=12+s*27+21;hands.push(wished(p.n[o],p.n[o+1],p.n[o+2]));}}
         return new Drinking{pose:p,hands:hands,jaw:j,cup:cup,ml:self.ml_at(ms),held:held,at_lips:there,off:off};}
 }

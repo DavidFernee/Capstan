@@ -4,7 +4,7 @@ The people are Keel's shared ones (`research/keel-athletes`, `keel-visage`, `kee
 hands, jaw, tongue and throat are at each moment, and hands that to them. When they get better, so does this.
 
 ```java
-Meal m=eating_floss(b,face,standing_pose(),1,floss(seed,90,120),BOTH_WAYS,seed,60000);      // fairy floss on a stick in the right hand
+Meal m=eating_floss(b,face,standing_pose(),1,floss(seed,FLOSS_WIDE,FLOSS_TALL),BOTH_WAYS,seed,60000);      // fairy floss on a stick in the right hand
 Eating e=m.at(base,ms);                             // `base` is what the rest of them is doing at that moment: standing, sitting, walking
 a.pose=e.pose;  a.hands=e.hands;  a.l.pulls=fed(looks_of(b,face),pulls_of(face),e.jaw);
 for each Morsel q in m.taken: q.at, q.place, q.ml, q.bitten                                // when each bite or tuft came off, where, how much, and how
@@ -28,7 +28,11 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 | `lib/spoon` | Eating from a bowl with a spoon, or from a plate with a fork |
 | `lib/dinner` | Food held down with a fork, cut with a knife and eaten, both hands at once |
 | `lib/clear` | How near anything is to the face and to anything else, and how a face squeezes floss |
-| `lib/laid`, `served`, `tableware` | Food, tumbler, spoon and bowl as things to photograph |
+| `lib/spun` | Fairy floss as it looks: sheets of fine thread wound over one another, a short fringe, and light that glows through it |
+| `lib/served` | A clear glass with a clear drink in it, and a glazed mug, as things to photograph |
+| `lib/laid`, `tableware`, `cutlery` | Food, spoon, bowl, plate, knife and fork as things to photograph |
+| `programs/spun`, `programs/cups` | The floss, the mug and the glass by themselves |
+| `programs/cloud` | The floss as a mesh for a game, with the way its threads run at each corner |
 | `../keel-visage/lib/chew` | Biting, chewing, melting and swallowing, as numbers over time |
 | `../keel-hands/lib/pinch`, `cupped`, `penned`, `guided` | A stick between thumb and two fingers, a hand round a tumbler, a handle held as a pen is, and a knife's with the index finger along the top, each held by muscle until the forces balance |
 
@@ -48,7 +52,7 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 No measurement was found for these, so they are guesses, and marked as such in the code: how long floss takes to melt in a mouth and how it tears; how deep a
 bite of it goes; how the number of chews goes with the size of a mouthful; how far a cheek fills; what the tongue does; how far a head tips back; the shape and size of the fork and the plate, how steeply
 a fork goes in (52 degrees); everything about the knife, the cutting and the food cut and how far past the lips; how far
-a tumbler leans in a hand (17 degrees, which is what lets the elbow stay down); and all of the mug: its size (82 by 110 mm, a large one with a handle for a whole hand), and that its handle
+a tumbler leans in a hand (17 degrees, which is what lets the elbow stay down); and all of the mug: its size (88 by 125 mm, as large as a pint mug, so that a whole hand goes through the handle, whose joins are 10 mm in from lip and foot), and that its handle
 rolls 20 degrees in the fingers between the table and the lips. Held one way throughout, either the wrist was bent too far at the table or the elbow was nearly as high as the shoulder. A tumbler goes faster on its way than the twenty adults' did: up to 830 mm a second
 against their 273 to the mouth, though the times taken are theirs.
 
@@ -58,14 +62,14 @@ against their 273 to the mouth, though the times taken are theirs.
 
 - a wrist, forearm or elbow is bent further than people's go, or an arm does not reach;
 - a hand, stick, tumbler, spoon or fork is in the face, a spoon, fork or knife goes through its dish, the knife, the fork or either hand goes through another, a full spoon tips more than 12 degrees, a finger is in the tumbler or the table, or floss is in the face once squeezed;
-- a finger is more than 3 mm in a mug's handle, about what its flesh gives. The most found is 2.9, for a moment as the hand closes or the handle rolls; held, it is 1;
+- a finger is more than 3 mm in a mug's handle, about what its flesh gives. The handle is measured along the line and the section it is drawn with. The most found is 3.0, for a moment as the hand closes; held, it is 2.5;
 - a drop would be spilt on the way, or the water is not at the lip while it is drunk;
 - chewing is off the measured counts, the lips part while chewing, or any part of the mouth jumps.
 
 ## Size
 
 The compiler takes 250,000 syntax nodes in a program, and the shared people nearly fill that. So `sources.sh` has four lists: `CHECKING` (bodies, faces and hands,
-with nothing to photograph), `EATING` (pictures with floss, tumbler and mug), `SPOONING` (pictures with spoon and bowl) and `DINING` (pictures with plate, knife and fork).
+with nothing to photograph), `EATING` (pictures with floss, glass and mug), `SPOONING` (pictures with spoon and bowl) and `DINING` (pictures with plate, knife and fork).
 
 The people in the pictures come from `person_for`, by a number, so background, face, skin, hair and eyes belong together. `dressed_clear_of` (`lib/laid.cap`) dresses them before the arm comes up: otherwise the arm sweeps a singlet off the chest.
 
@@ -74,6 +78,9 @@ The people in the pictures come from `person_for`, by a number, so background, f
 - The jaw's movement sideways, the filled cheek, the tongue and the larynx are worked out but not yet seen: the shared face and neck have still to place them
   (`chewed`, `tongued`, and `larynx` in hundredths of a millimetre).
 - Nobody has been filmed eating while walking. Clothes and hair are not checked against the food.
+- Glass bends and mirrors light by Snell's and Fresnel's laws, with 1.52 for glass and 1.33 for a drink, but sunlight goes straight on through it, only dimmed: the bright lines that a full glass throws on a table are missing.
+- How far light goes in floss, how many threads are drawn and how they turn are set by eye beside two photographs named in `lib/spun.cap`. Glaze is by eye too.
+- An arm here bends by whole degrees, so a cup at the lips would rock by as much. The lips steady it, by up to two degrees, and so it can be that far out of line with the hand.
 - Water does not slosh; it only lies level. Floss does not pull out into strands.
 - A spoon turns the forearm further than the 45 adults did, and bends the wrist back up to 51 degrees against their 25 to 32.
 - Inside the mouth itself, within 32 mm of the middle of the lips, nothing checks a spoon or fork against teeth or cheeks.

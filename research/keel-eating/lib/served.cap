@@ -1,26 +1,40 @@
-// Keel eating: served. What is eaten, and what it is eaten with, as things to stand before a camera.
-export const int FLOSS_PINK=0xF3B6CB;const int CARD_WHITE=0xE9E4D8;
-// The floss as it is, with a coat of loose ends, on its stick. below: how far under the food's middle the stick ends, mm.
-export List<Carved> floss_drawn(Floss f,At_ at_,int below,int rgb,int seed){List<Carved> l=new List<Carved>();Carved g=carved();int k=g.part(OF_PLAIN,rgb,seed);g.parts[k].extra=880;int down=40;int round=64;
-    for(int i=0;i<=down;i+=1){int a=i*WHOLE_TURN/2/down;int si=turn_sine_(a);int co=turn_cosine_(a);for(int j=0;j<round;j+=1){int c=j*WHOLE_TURN/round;P3 w=p3((si>>10)*(turn_cosine_(c)>>10),co,(si>>10)*(turn_sine_(c)>>10));int r=f.reach(w);r+=fx_noise(w.x/5,w.y/5,w.z/5,13,seed)*38/65536+fx_noise(w.x/5,w.y/5,w.z/5,11,seed+7)*20/65536;
-            P3 q=at_.put((w.x*r)>>20,(w.y*r)>>20,(w.z*r)>>20);P3 n=at_.way(w.x>>10,w.y>>10,w.z>>10);g.pos.push(q.x);g.pos.push(q.y);g.pos.push(q.z);g.nor.push(n.x>>6);g.nor.push(n.y>>6);g.nor.push(n.z>>6);for(int e=0;e<3;e+=1){g.grain.push(0);}}}
-    for(int i=0;i<down;i+=1){for(int j=0;j<round;j+=1){int a=i*round+j;int b=i*round+(j+1)%round;g.face_(k,a,b,a+round,false);g.face_(k,b,b+round,a+round,false);}}
-    smoothed_out_(g);size_up(g);l.push(g);
-    Carved s=carved();int card=s.part(OF_PLAIN,CARD_WHITE,3);s.parts[card].extra=800;lathe_(s,card,along_by(at_.o,at_.y,-below*PER_MM),at_.y,nums($"0 0 {below*10}"),nums($"0 {STICK/2} {STICK/2}"),20);size_up(s);l.push(s);return l;}
-// A tuft between finger and thumb: narrow where it is held, loose beyond. way: from the fingers to its free end.
-export Carved tuft_drawn(P3 at_,P3 way,int rgb,int seed){Carved g=carved();int k=g.part(OF_PLAIN,rgb,seed);g.parts[k].extra=880;lathe_(g,k,along_by(at_,way,-7*PER_MM),way,nums("0 10 70 130 190 240 270 280"),nums("0 25 30 70 95 80 40 0"),24);size_up(g);return g;}
-// A tumbler of plastic, and what is in it: its surface level in the room however the tumbler is tilted, and no higher than its lip.
-export List<Carved> tumbler_drawn(Vessel v,At_ c,int ml,int rgb,int drink){List<Carved> l=vessel_drawn_(v,c,ml,rgb,drink,720);return l;}
-// A mug of glazed clay, handle and all, and what is in it. way: which way its handle is (Drinks.handle_way).
-export List<Carved> mug_drawn(Vessel v,At_ c,P3 way,int ml,int rgb,int drink){List<Carved> l=vessel_drawn_(v,c,ml,rgb,drink,260);Carved g=carved();int k=g.part(OF_PLAIN,rgb,4);g.parts[k].extra=260;int wall=v.wide/2;int bar=wall+v.handle;int low=HANDLE_IN;int top=v.tall-HANDLE_IN;int bend=HANDLE_IN+90;
-    List<P3> p=new List<P3>();List<int> w=new List<int>();List<int> t=new List<int>();for(int i=0;i<=24;i+=1){int out=bar;int up=0;if(i<4){out=wall-20+(bar-bend-wall+20)*i/4;up=low;}else if(i<=10){int a=(i-4)*WHOLE_TURN/24;out=bar-bend+((turn_sine_(a)*bend)>>20);up=low+bend-((turn_cosine_(a)*bend)>>20);}else if(i<14){up=low+bend+(top-low-2*bend)*(i-10)/4;}else if(i<=20){int a=(i-14)*WHOLE_TURN/24;out=bar-bend+((turn_cosine_(a)*bend)>>20);up=top-bend+((turn_sine_(a)*bend)>>20);}else{out=bar-bend-(bar-bend-wall+20)*(i-20)/4;up=top;}
-        p.push(along_by(along_by(c.o,way,out*PER_MM/10),c.y,up*PER_MM/10));w.push(HANDLE_THICK);t.push(HANDLE_THICK);}
-    bar_along_(g,k,p,w,t,across_both(way,c.y));size_up(g);l.push(g);return l;}
-List<Carved> vessel_drawn_(Vessel v,At_ c,int ml,int rgb,int drink,int rough){List<Carved> l=new List<Carved>();Carved g=carved();int k=g.part(OF_PLAIN,rgb,4);g.parts[k].extra=rough;int r=v.wide/2;int i_=r-v.wall;lathe_(g,k,c.o,c.y,nums($"0 0 {v.tall-8} {v.tall} {v.tall-8} {v.foot} {v.foot}"),nums($"0 {r} {r} {r-v.wall/2} {i_} {i_} 0"),48);size_up(g);l.push(g);if(ml<20){return l;}
-    // How much is under a level so high, by columns stood on the foot.
-    int lo=-v.tall*2;int hi=v.tall*2;for(int go=0;go<20;go+=1){int mid=(lo+hi)/2;if(under_level_(v,c,mid)>ml){hi=mid;}else{lo=mid;}}
-    Carved w=carved();int p=w.part(OF_PLAIN,drink,5);w.parts[p].extra=300;int rows=10;int round=48;for(int a=0;a<=rows;a+=1){for(int j=0;j<round;j+=1){int t=j*WHOLE_TURN/round;int x=(turn_cosine_(t)*(i_-2)*a/rows)>>20;int z=(turn_sine_(t)*(i_-2)*a/rows)>>20;int y=column_(v,c,lo,x,z)+v.foot;P3 q=c.put(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);w.pos.push(q.x);w.pos.push(q.y);w.pos.push(q.z);w.nor.push(0);w.nor.push(WHOLE>>6);w.nor.push(0);for(int e=0;e<3;e+=1){w.grain.push(0);}}}
-    for(int a=0;a<rows;a+=1){for(int j=0;j<round;j+=1){int u=a*round+j;int o=a*round+(j+1)%round;w.face_(p,u,o,u+round,false);w.face_(p,o,o+round,u+round,false);}}size_up(w);l.push(w);return l;}
+// Keel eating: served. What is drunk from, as things to stand before a camera. Fairy floss is in spun.cap.
+//
+//   List<Carved> l=tumbler_drawn(v,cup,ml,drink);          a clear glass with a clear drink in it, or empty when ml is under 20 (tenths of a ml). drink: the colour of it 50 mm deep
+//   List<Carved> l=mug_drawn(v,cup,way,ml,glaze,drink);        a mug of glazed stoneware. way: which way its handle is (Drinks.handle_way)
+//
+// The surface of a drink is level in the room however its glass is tilted, and no higher than the lip.
+const int GLASS_SIDES=96;const int CORNER=60;                  // CORNER: how the inside turns from wall to floor, tenths of a millimetre
+export List<Carved> tumbler_drawn(Vessel v,At_ c,int ml,int drink){List<Carved> l=new List<Carved>();Carved g=carved();int r=v.wide/2;int in_=r-v.wall;int lip=v.wall/2;int out=g.part(OF_CLEAR,drink,AS_AIR);g.parts[out].extra=AS_GLASS;
+    // Outside: a floor a little hollow, a rounded edge to stand on, the wall, and a lip melted round.
+    lathe_(g,out,c.o,c.y,nums($"16 14 6 1 0 1 5 14 28 200 {v.tall/2} {v.tall-lip} {v.tall-lip*3/10} {v.tall} {v.tall-lip*3/10} {v.tall-lip}"),nums($"0 {r-140} {r-70} {r-50} {r-38} {r-26} {r-12} {r-4} {r} {r} {r} {r} {r-lip*3/10} {r-lip} {r-lip*17/10} {in_}"),GLASS_SIDES);
+    int level=level_of_(v,c,ml);bool full=ml>=20;int wet=out;if(full){wet=g.part(OF_CLEAR,drink,AS_DRINK);g.parts[wet].extra=AS_GLASS;}
+    // Inside: down to the drink, and on down in it.
+    List<int> line=new List<int>();for(int j=0;j<GLASS_SIDES;j+=1){int t=j*WHOLE_TURN/GLASS_SIDES;int h=v.foot+CORNER;if(full){h=wet_line_(v,c,level,(turn_cosine_(t)*in_)>>20,(turn_sine_(t)*in_)>>20)+MENISCUS;}line.push(m_clamp(h,v.foot+CORNER,v.tall-lip));}
+    int dry=8;int turn=8;int base=g.pos.len()/3;for(int i=0;i<=dry+2+turn+1;i+=1){for(int j=0;j<GLASS_SIDES;j+=1){int t=j*WHOLE_TURN/GLASS_SIDES;int wide=in_;int up=v.foot+CORNER;int side=WHOLE;int rise=0;if(i<=dry){up=v.tall-lip-(v.tall-lip-line[j])*i/dry;}else if(i<=dry+1){up=line[j];}else if(i<=dry+2+turn){int a=(i-dry-2)*WHOLE_TURN/4/turn;side=turn_cosine_(a);rise=turn_sine_(a);wide=in_-CORNER+((side*CORNER)>>20);up=v.foot+CORNER-((rise*CORNER)>>20);}else{wide=0;up=v.foot;side=0;rise=WHOLE;}
+            point_(g,c,(turn_cosine_(t)*wide)>>20,up,(turn_sine_(t)*wide)>>20,p3(-((turn_cosine_(t)>>10)*(side>>10)),rise,-((turn_sine_(t)>>10)*(side>>10))));}}
+    for(int i=0;i<dry+2+turn+1;i+=1){if(i==dry){continue;}int part=out;if(i>dry){part=wet;}rounds_(g,part,base+i*GLASS_SIDES,GLASS_SIDES);}
+    if(full){int top=g.part(OF_CLEAR,drink,AS_AIR);g.parts[top].extra=AS_DRINK;surface_(g,top,v,c,level,in_,true);}size_up(g);l.push(g);return l;}
+export List<Carved> mug_drawn(Vessel v,At_ c,P3 way,int ml,int glaze,int drink){List<Carved> l=new List<Carved>();Carved g=carved();int k=g.part(OF_GLAZE,glaze,v.tall*PER_MM/10);g.parts[k].extra=110;int r=v.wide/2;int in_=r-v.wall;int lip=v.wall/2;int foot=v.foot;
+    // The clay is bare where it stands, or it would stick to the shelf of the kiln.
+    int clay=g.part(OF_PLAIN,0xB79272,5);g.parts[clay].extra=880;lathe_(g,clay,c.o,c.y,nums("26 26 20 5 0 0 5 22 34"),nums($"0 {r-110} {r-98} {r-94} {r-88} {r-68} {r-62} {r-60} {r-58}"),64);
+    lathe_(g,k,c.o,c.y,nums($"32 36 44 58 80 110 150 200 {v.tall/2} {v.tall-60} {v.tall-lip} {v.tall-lip/2} {v.tall-lip/7} {v.tall} {v.tall-lip/7} {v.tall-lip/2} {v.tall-lip} {v.tall-70} {v.tall/2} {foot+130} {foot+80} {foot+40} {foot+12} {foot} {foot}"),nums($"{r-60} {r-48} {r-36} {r-24} {r-13} {r-6} {r-1} {r} {r} {r} {r} {r-lip*13/100} {r-lip/2} {r-lip} {r-lip*3/2} {r-lip*187/100} {in_} {in_} {in_} {in_} {in_-12} {in_-40} {in_-85} {in_-140} 0"),96);
+    // The handle, a pulled strap: wide where it joins, narrower where it is held, and the clay smoothed into the wall.
+    List<P3> p=new List<P3>();List<int> w=new List<int>();List<int> t=new List<int>();List<Bend_> b=handle_line(v);int n=b.len();for(int i=0;i<n;i+=1){P3 q=along_by(along_by(c.o,way,b[i].out*PER_MM/10),c.y,b[i].up*PER_MM/10);p.push(q);int end=m_min(i,n-1-i);int more=0;if(end<4){more=(4-end)*(4-end);}w.push(HANDLE_STRAP+2*HANDLE_ROLL+more*8);t.push(HANDLE_STRAP+more*3);
+            // By the wall it opens out quickly, as clay does that has been pressed on.
+            if(i==0){w[0]=w[0]+60;t[0]=t[0]+50;}if(i==n-1){w[i]=w[i]+60;t[i]=t[i]+50;}}
+    bar_along_(g,k,p,w,t,across_both(way,c.y));for(int i=0;i<g.pos.len();i+=3){P3 q=c.back(p3(g.pos[i],g.pos[i+1],g.pos[i+2]));g.grain[i]=q.x;g.grain[i+1]=q.y;g.grain[i+2]=q.z;}size_up(g);l.push(g);if(ml<20){return l;}
+    Carved s=carved();int top=s.part(OF_PLAIN,drink,5);s.parts[top].extra=40;surface_(s,top,v,c,level_of_(v,c,ml),in_-2,false);size_up(s);l.push(s);return l;}
+const int MENISCUS=14;                     // how far a drink climbs a wall that it wets, tenths of a millimetre
+void point_(Carved g,At_ c,int x,int y,int z,P3 lean){P3 q=c.put(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);P3 n=c.way(lean.x>>10,lean.y>>10,lean.z>>10);n=one_long(n);g.pos.push(q.x);g.pos.push(q.y);g.pos.push(q.z);g.nor.push(n.x>>6);g.nor.push(n.y>>6);g.nor.push(n.z>>6);for(int e=0;e<3;e+=1){g.grain.push(0);}}
+void rounds_(Carved g,int part,int from,int round){for(int j=0;j<round;j+=1){int a=from+j;int b=from+(j+1)%round;g.face_(part,a,b,a+round,false);g.face_(part,b,b+round,a+round,false);}}
+// Its surface, level, and turned up at the edge where it climbs the wall.
+void surface_(Carved g,int part,Vessel v,At_ c,int level,int wide,bool climbs){int base=g.pos.len()/3;P3 up=c.back(p3(c.o.x,c.o.y+WHOLE,c.o.z));List<int> out=nums($"0 {wide*4/10} {wide*7/10} {wide-60} {wide-30} {wide-16} {wide-7} {wide}");List<int> rise=nums($"0 0 0 0 1 3 {MENISCUS/2} {MENISCUS}");List<int> lean=nums("0 0 0 0 60 250 600 900");
+    for(int a=0;a<out.len();a+=1){for(int j=0;j<GLASS_SIDES;j+=1){int t=j*WHOLE_TURN/GLASS_SIDES;int x=(turn_cosine_(t)*out[a])>>20;int z=(turn_sine_(t)*out[a])>>20;int y=wet_line_(v,c,level,x,z);if(climbs){y=m_min(y+rise[a],v.tall-v.wall/2);}P3 n=up;if(climbs){n=p3(up.x-turn_cosine_(t)*lean[a]/1000,up.y,up.z-turn_sine_(t)*lean[a]/1000);}point_(g,c,x,y,z,n);}}
+    for(int a=0;a+1<out.len();a+=1){rounds_(g,part,base+a*GLASS_SIDES,GLASS_SIDES);}}
+int wet_line_(Vessel v,At_ c,int level,int x,int z){return v.foot+m_max(column_(v,c,level,x,z),CORNER);}
+// How high its surface is over the middle of the foot, by columns stood on the foot.
+int level_of_(Vessel v,At_ c,int ml){int lo=-v.tall*2;int hi=v.tall*2;for(int go=0;go<20;go+=1){int mid=(lo+hi)/2;if(under_level_(v,c,mid)>ml){hi=mid;}else{lo=mid;}}return lo;}
 // How high the water stands over a place on the foot, along the tumbler, when its surface is `level` over the middle of the foot, tenths of a millimetre.
 int column_(Vessel v,At_ c,int level,int x,int z){int up=level-v.foot-((c.x.y*x+c.z.y*z)>>20);return m_clamp(up*1024/m_max(c.y.y>>10,8),0,v.tall-v.foot);}
 int under_level_(Vessel v,At_ c,int level){int r=v.wide/2-v.wall;int step=r/8;int all_=0;for(int x=-r+step/2;x<r;x+=step){for(int z=-r+step/2;z<r;z+=step){if(x*x+z*z<r*r){all_+=column_(v,c,level,x,z)*step*step/100;}}}return all_/1000;}

@@ -1,0 +1,39 @@
+// Keel eating: spun. Fairy floss as it looks: an uneven cloud of fine threads wound round a stick, for a camera.
+//
+//   List<Carved> l=floss_drawn(f,at_,240,FLOSS_PINK,SPUN_FINE,seed);      f: what is left of it (floss.cap); at_: its middle, y up the stick; how far the stick goes below, mm
+//   Carved t=tuft_drawn(at_,way,FLOSS_PINK,seed);                  a tuft pulled off, held at at_, loose the way it points
+//
+// Set beside photographs of real ones (Wikimedia Commons, Halbe_Zuckerwatte_2011.JPG and Candyfloss_(8585818410).jpg): a smooth pale body, not a rough one; sheets of
+// it wound one over another, whose edges show; threads that lie flat and run together, turning slowly from place to place; a short fringe that can be seen through.
+// Real threads are 0.05 mm thick (physicsworld.com). One drawn here stands for a wisp of several. GUESSED, by eye: how many, how they turn, how far the fringe stands off.
+export const int FLOSS_PINK=0xFFCAD8;export const int SPUN_FINE=110000;const int CARD_WHITE=0xE9E4D8;
+const int THREAD=6;const int SHEETS=9;const int FRINGE=11*PER_MM;const int STRAND=26;                 // THREAD: how wide one is drawn, 1/32 mm
+int smooth_(P3 w,int shift,int seed){return fx_noise(w.x,w.y,w.z,shift,seed);}
+int any_(int seed,int i,int k,int size){return ((m_abs(fx_hash(seed,i,k))%4096)-2048)*size/2048;}
+P3 some_way_(int seed,int i){return one_long(p3(any_(seed,i,1,WHOLE)+1,any_(seed,i,2,WHOLE),any_(seed,i,3,WHOLE)));}
+// How much of its reach is left, 1/1024: soft swells, and sheets that end in a lip and go under behind it. Never more than the whole, so that what holds for the body
+// that is eaten (floss.cap) holds for this.
+export int wads_(P3 w,int seed){int n=smooth_(w,20,seed)*190/65536+smooth_(w,19,seed+3)*90/65536+smooth_(w,18,seed+4)*22/65536;for(int i=0;i<SHEETS;i+=1){P3 q=some_way_(seed+100,i);int edge=dot_(w,q)+smooth_(w,19,seed+20+i)*4+smooth_(w,17,seed+40+i)-any_(seed+100,i,4,300000);if(edge>0&&edge<520000){int up=m_min(edge/14,1024);n+=60*up/1024*(520000-edge)/520000;}}return m_clamp(850+n,620,1024);}
+// Which way the threads run there: round the stick, more or less, but each sheet its own way.
+export P3 lie_(P3 w,int seed){P3 go=one_long(across_both(p3(WHOLE/9,WHOLE,WHOLE/7),w));return turned_about(go,w,smooth_(w,19,seed+60)*75/65536+smooth_(w,18,seed+61)*45/65536);}
+// One thread as a thin ribbon, its slope the way it runs, as hair has it.
+void thread_(Carved g,int part,List<P3> l,P3 face,int wide,int own){int m=l.len();int base=g.pos.len()/3;for(int i=0;i<m;i+=1){P3 run=one_long(less(l[m_min(i+1,m-1)],l[m_max(i-1,0)]));P3 side=one_long(across_both(run,face));int w=wide;if(i==0||i==m-1){w=wide/3;}
+        for(int q=-1;q<=1;q+=2){P3 p=along_by(l[i],side,q*w/2);g.pos.push(p.x);g.pos.push(p.y);g.pos.push(p.z);g.nor.push(run.x>>6);g.nor.push(run.y>>6);g.nor.push(run.z>>6);g.grain.push(own);g.grain.push(500);g.grain.push(0);}}
+    for(int i=0;i+1<m;i+=1){int a=base+i*2;g.face_(part,a,a+1,a+2,false);g.face_(part,a+1,a+3,a+2,false);}}
+export List<Carved> floss_drawn(Floss f,At_ at_,int below,int rgb,int many,int seed){List<Carved> l=new List<Carved>();Carved g=carved();int k=g.part(OF_FLOSS,rgb,seed);g.parts[k].extra=1000;int down=96;int round=160;
+    List<int> far=new List<int>();for(int i=0;i<=down;i+=1){int a=i*WHOLE_TURN/2/down;int si=turn_sine_(a);int co=turn_cosine_(a);for(int j=0;j<round;j+=1){int c=j*WHOLE_TURN/round;P3 w=p3((si>>10)*(turn_cosine_(c)>>10),co,(si>>10)*(turn_sine_(c)>>10));int r=f.reach(w)*wads_(w,seed)/1024;far.push(r);r=r*98/100;
+            P3 q=at_.put((w.x*r)>>20,(w.y*r)>>20,(w.z*r)>>20);P3 n=at_.way(w.x>>10,w.y>>10,w.z>>10);g.pos.push(q.x);g.pos.push(q.y);g.pos.push(q.z);g.nor.push(n.x>>6);g.nor.push(n.y>>6);g.nor.push(n.z>>6);for(int e=0;e<3;e+=1){g.grain.push(0);}}}
+    for(int i=0;i<down;i+=1){for(int j=0;j<round;j+=1){int a=i*round+j;int b=i*round+(j+1)%round;g.face_(k,a,b,a+round,false);g.face_(k,b,b+round,a+round,false);}}smoothed_out_(g);size_up(g);l.push(g);
+    // They lie in strands of STRAND together, some paler than others. Most lie in the skin of it; one strand in five is loose, and those make the fringe.
+    Carved h=carved();int part=h.part(OF_FLOSS,rgb,seed);h.parts[part].seed=seed;h.parts[part].extra=1;
+    for(int i=0;i<many;i+=1){int s0=i/STRAND;P3 w=some_way_(seed+7,s0);int broad=5000+m_abs(any_(seed,s0,30,15000));if(s0%5==0){broad=broad*9;}w=one_long(p3(w.x+any_(seed,i,1,broad),w.y+any_(seed,i,2,broad),w.z+any_(seed,i,3,broad)));bool loose=s0%5==0;int off=any_(seed,i,5,18);int rises=0;int wide=THREAD;if(loose){wide=THREAD-2;off=m_abs(any_(seed,i,5,30));int q=m_abs(any_(seed,s0,6,500))+m_abs(any_(seed,i,6,524));rises=(q*q/1024)*FRINGE/6144;}
+        int sway=any_(seed,s0,4,16)+any_(seed,i,4,5);if(loose){sway=any_(seed,s0,4,40)+any_(seed,i,4,60);}int step=30000+m_abs(any_(seed,i,8,26000));int curl=any_(seed,s0,7,9)+any_(seed,i,7,3);if(loose){curl=any_(seed,i,7,42);}List<P3> t=new List<P3>();for(int n=0;n<7;n+=1){int r=span_(far,w,down,round)+off+n*n*rises/6;P3 q=at_.put((w.x*r)>>20,(w.y*r)>>20,(w.z*r)>>20);t.push(q);w=one_long(along_by(w,turned_about(lie_(w,seed),w,sway),step));sway+=curl+any_(seed,i,20+n,7);}
+        P3 out=at_.way(w.x>>10,w.y>>10,w.z>>10);P3 face=one_long(p3((out.x<<6)/64+any_(seed,i,60,700000),(out.y<<6)/64+any_(seed,i,61,700000),(out.z<<6)/64+any_(seed,i,62,700000)));thread_(h,part,t,face,wide+any_(seed,i,9,2),m_clamp(500+any_(seed,s0,10,420)+any_(seed,i,10,260),0,1000));}
+    size_up(h);l.push(h);
+    Carved s=carved();int card=s.part(OF_PLAIN,CARD_WHITE,3);s.parts[card].extra=800;lathe_(s,card,along_by(at_.o,at_.y,-below*PER_MM),at_.y,nums($"0 0 {below*10}"),nums($"0 {STICK/2} {STICK/2}"),20);size_up(s);l.push(s);return l;}
+// Its skin that way, from the net of places worked out for the body.
+int span_(List<int> far,P3 w,int down,int round){int a=turn_of(w.y,whole_root_(w.x*w.x+w.z*w.z));int b=turn_of(w.x,w.z)&4095;int i=a*down/2;int j=b*round/4;int i0=m_clamp(i>>10,0,down-1);int j0=(j>>10)%round;int j1=(j0+1)%round;int u=i-(i0<<10);int v=j&1023;return ((far[i0*round+j0]*(1024-v)+far[i0*round+j1]*v)*(1024-u)+(far[(i0+1)*round+j0]*(1024-v)+far[(i0+1)*round+j1]*v)*u)>>20;}
+// A tuft between finger and thumb: all its threads pinched where it is held, loose beyond. way: from the fingers to its free end.
+export Carved tuft_drawn(P3 at_,P3 way,int rgb,int seed){Carved g=carved();int k=g.part(OF_FLOSS,rgb,seed);g.parts[k].extra=1;P3 x=square_to(p3(way.y,way.z,way.x),way);P3 y=across_both(way,x);
+    for(int i=0;i<2600;i+=1){int a=(m_abs(any_(seed,i,1,32768))*2)%WHOLE_TURN;int far=m_abs(any_(seed,i,2,1024));int long_=16+m_abs(any_(seed,i,3,14));List<P3> t=new List<P3>();for(int n=0;n<7;n+=1){int out=far*(100+n*330-n*n*30)/1024+any_(seed,i,10+n,30);P3 q=along_by(at_,way,(n*long_/6-6)*PER_MM);q=along_by(q,x,((turn_cosine_(a)>>10)*out)>>8);q=along_by(q,y,((turn_sine_(a)>>10)*out)>>8);t.push(q);a=(a+3000+any_(seed,i,20,2600)+WHOLE_TURN)%WHOLE_TURN;}
+        thread_(g,k,t,one_long(three_sum(x,turn_cosine_(a),y,turn_sine_(a),x,0)),THREAD,330+any_(seed,i,4,130));}size_up(g);return g;}
