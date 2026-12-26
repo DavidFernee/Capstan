@@ -18,3 +18,4 @@
   The bowler runs in and bowls with the action all of Keel's athletes share, which is held to measurements of elite men.
   Fielders, the bowler going after a ball of their own, and the batters between the wickets run footfall by footfall from a
   stand to their own speed, with no planted foot sliding. Fielders pick the ball up on the move; batters turn for a second.
+  Fielders come round and throw in overarm with the shared throw, the ball leaving the fingers at the speed their own arm has.
