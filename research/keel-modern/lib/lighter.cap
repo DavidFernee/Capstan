@@ -1,0 +1,77 @@
+// Keel modern: lighter. The same cloth in fewer corners, for a crowd, a game or a phone, looking as nearly as may be the same.
+//
+//   Lighter l=lighter(pos,nor,ink,sort_,worth,tri,6000);      about so many corners at most
+//   l.from[i]                                                 which of the corners given corner i of the lighter cloth was: its place, slope, colour and bones are that one's
+//
+// It needs no other file. Corners are only ever given up, never moved or averaged: averaging those in one little cube, as was done here before, drew edges in and out and left cloth looking crumpled and torn.
+// pos: 1/32 mm; nor: 1/16384; ink: ten bits each of red, green and blue; sort_: what is not to run into each other (a sleeve and a body, a button and the cloth); worth: 1, or more where small things count for more than their size.
+//
+// Each corner remembers the planes of the cloth it stands for, and the one whose loss leaves the least cloth out of place goes first (Garland and Heckbert, Surface Simplification Using Quadric Error Metrics, 1997).
+// Hems, openings and the lines between two sorts have planes of their own standing on them, so they stay where they are. A change of colour or of slope counts as well as one of place.
+export struct Lighter { List<int> from;List<int> tri; }
+struct LightMap_ { List<int> k;List<int> v;int mask;
+    int slot(int a){int i=(((a&134217727)*1000003+(a>>27)*92837111)>>7)&self.mask;while(self.k[i]!=0&&self.k[i]!=a+1){i=(i+1)&self.mask;}return i;}
+    int find(int a){int i=self.slot(a);if(self.k[i]==0){return -1;}return self.v[i];}
+    void put(int a,int v){int i=self.slot(a);self.k[i]=a+1;self.v[i]=v;} }
+LightMap_ light_map_(int n){int s=1024;while(s<n*2){s=s*2;}return new LightMap_{k:new List<int>(s,0),v:new List<int>(s,0),mask:s-1};}
+const int LONGEST_=3200;                          // no side is drawn across more than so much at a time, 1/32 mm
+const int KINDS_OF_COST_=256;
+int light_root_(int v){if(v<=0){return 0;}int r=1;while(r*r<v&&r<1073741824){r=r*2;}for(int i=0;i<34;i+=1){int s=(r+v/r)/2;if(s>=r){return r;}r=s;}return r;}
+// How dear a cost is, in eighths of a doubling.
+int dear_(int c){int b=0;int v=c;while(v>=16){v=v>>1;b+=1;}if(b==0){return v;}return m_light_(b*8+v,KINDS_OF_COST_-1);}
+int m_light_(int a,int b){if(a<b){return a;}return b;}
+struct Thinning_ { List<int> pos;List<int> nor;List<int> ink;List<int> sort_;List<int> tri;
+    List<int> place;          // of each corner, the first of those in its place, which stands for them all
+    List<int> next_;          // and the next of them, or -1
+    List<int> q;              // ten numbers to a place: the planes it stands for, about itself
+    List<int> at_;List<int> fan;         // the triangles about each place
+    List<int> mark;int stamp;
+    void plane(int i,int x,int y,int z,int w){List<int> q=self.q;int o=i*10;q[o]=q[o]+x*x*w;q[o+1]=q[o+1]+x*y*w;q[o+2]=q[o+2]+x*z*w;q[o+3]=q[o+3]+y*y*w;q[o+4]=q[o+4]+y*z*w;q[o+5]=q[o+5]+z*z*w;}
+    // How far out of place, and of colour and slope, cloth would be if what stands at a stood at b.
+    int cost(int a,int b){List<int> q=self.q;List<int> p=self.pos;int x=p[b*3]-p[a*3];int y=p[b*3+1]-p[a*3+1];int z=p[b*3+2]-p[a*3+2];if(x*x+y*y+z*z>LONGEST_*LONGEST_){return -1;}int o=a*10;
+        int c=(q[o]*x+2*q[o+1]*y+2*q[o+2]*z)*x+(q[o+3]*y+2*q[o+4]*z)*y+q[o+5]*z*z+2*(q[o+6]*x+q[o+7]*y+q[o+8]*z)+q[o+9];if(c<0){c=0;}
+        int all_=q[o]+q[o+3]+q[o+5];int off=0;int many=0;for(int i=a;i>=0;i=self.next_[i]){int to=self.goes_to(i,b);if(to<0){return -1;}many+=1;int s=self.ink[i];int t=self.ink[to];int dr=(s&1023)-(t&1023);int dg=((s>>10)&1023)-((t>>10)&1023);int db=(s>>20)-(t>>20);
+            int nx=(self.nor[i*3]-self.nor[to*3])>>6;int ny=(self.nor[i*3+1]-self.nor[to*3+1])>>6;int nz=(self.nor[i*3+2]-self.nor[to*3+2])>>6;off+=(dr*dr+dg*dg+db*db)/1200+(nx*nx+ny*ny+nz*nz)/120;}
+        return c+self.q[b*10+9]+all_/many*off;}
+    // Which of the corners at b one at a becomes: the one it has a side of a triangle to, or else the most alike of its sort.
+    int goes_to(int i,int b){int a=self.place[i];for(int k=self.at_[a];k<self.at_[a+1];k+=1){int t=self.fan[k]*3;if(self.tri[t]!=i&&self.tri[t+1]!=i&&self.tri[t+2]!=i){continue;}for(int e=0;e<3;e+=1){int j=self.tri[t+e];if(self.place[j]==b&&self.sort_[j]==self.sort_[i]){return j;}}}
+        int best=-1;int most=-(1<<40);for(int j=b;j>=0;j=self.next_[j]){if(self.sort_[j]!=self.sort_[i]){continue;}int d=self.nor[i*3]*self.nor[j*3]+self.nor[i*3+1]*self.nor[j*3+1]+self.nor[i*3+2]*self.nor[j*3+2];if(d>most){most=d;best=j;}}return best;}
+    // Whether it can be done: no triangle turned over, and nothing closed or joined that was not.
+    bool can(int a,int b){List<int> p=self.pos;self.stamp+=2;int shared=0;
+        for(int k=self.at_[a];k<self.at_[a+1];k+=1){int t=self.fan[k]*3;int i=self.place[self.tri[t]];int j=self.place[self.tri[t+1]];int l=self.place[self.tri[t+2]];self.mark[i]=self.stamp;self.mark[j]=self.stamp;self.mark[l]=self.stamp;if(i==b||j==b||l==b){shared+=1;continue;}
+            int ux=p[j*3]-p[i*3];int uy=p[j*3+1]-p[i*3+1];int uz=p[j*3+2]-p[i*3+2];int vx=p[l*3]-p[i*3];int vy=p[l*3+1]-p[i*3+1];int vz=p[l*3+2]-p[i*3+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;
+            if(i==a){i=b;}if(j==a){j=b;}if(l==a){l=b;}ux=p[j*3]-p[i*3];uy=p[j*3+1]-p[i*3+1];uz=p[j*3+2]-p[i*3+2];vx=p[l*3]-p[i*3];vy=p[l*3+1]-p[i*3+1];vz=p[l*3+2]-p[i*3+2];int nx=uy*vz-uz*vy;int ny=uz*vx-ux*vz;int nz=ux*vy-uy*vx;
+            int was=light_root_(x*x+y*y+z*z);int is_=light_root_(nx*nx+ny*ny+nz*nz);if(is_<32){return false;}if(was<32){continue;}if((x*1024/was)*(nx*1024/is_)+(y*1024/was)*(ny*1024/is_)+(z*1024/was)*(nz*1024/is_)>=320000){continue;}
+            // The sides of a rib or a fold a few millimetres across have to turn over when it is given up. What is left must still face as the cloth does there.
+            if(was>90000){return false;}int e=t;int sx=0;int sy=0;int sz=0;for(int g=0;g<3;g+=1){int c=self.tri[e+g];if(self.place[c]==a){c=self.goes_to(c,b);if(c<0){return false;}}sx+=self.nor[c*3]>>4;sy+=self.nor[c*3+1]>>4;sz+=self.nor[c*3+2]>>4;}int sl=light_root_(sx*sx+sy*sy+sz*sz);if(sl<600||(sx*1024/sl)*(nx*1024/is_)+(sy*1024/sl)*(ny*1024/is_)+(sz*1024/sl)*(nz*1024/is_)<420000){return false;}}
+        int common=0;for(int k=self.at_[b];k<self.at_[b+1];k+=1){int t=self.fan[k]*3;for(int e=0;e<3;e+=1){int j=self.place[self.tri[t+e]];if(j!=a&&j!=b&&self.mark[j]==self.stamp){self.mark[j]=self.stamp+1;common+=1;}}}return common<=shared;}
+    void joins(int a,int b){List<int> q=self.q;List<int> p=self.pos;int x=p[b*3]-p[a*3];int y=p[b*3+1]-p[a*3+1];int z=p[b*3+2]-p[a*3+2];int o=a*10;int w=b*10;int gx=q[o]*x+q[o+1]*y+q[o+2]*z;int gy=q[o+1]*x+q[o+3]*y+q[o+4]*z;int gz=q[o+2]*x+q[o+4]*y+q[o+5]*z;
+        int c=gx*x+gy*y+gz*z+2*(q[o+6]*x+q[o+7]*y+q[o+8]*z)+q[o+9];for(int e=0;e<6;e+=1){q[w+e]=q[w+e]+q[o+e];}q[w+6]=q[w+6]+q[o+6]+gx;q[w+7]=q[w+7]+q[o+7]+gy;q[w+8]=q[w+8]+q[o+8]+gz;q[w+9]=q[w+9]+c;}
+    void fans(){int n=self.place.len();List<int> many=new List<int>(n+1,0);for(int t=0;t<self.tri.len();t+=1){int g=self.place[self.tri[t]];many[g]=many[g]+1;}self.at_=new List<int>(n+1,0);for(int i=0;i<n;i+=1){self.at_[i+1]=self.at_[i]+many[i];}self.fan=new List<int>(self.tri.len(),0);List<int> put=new List<int>(n,0);for(int t=0;t<self.tri.len();t+=1){int g=self.place[self.tri[t]];self.fan[self.at_[g]+put[g]]=t/3;put[g]=put[g]+1;}}
+}
+export Lighter lighter(List<int> pos,List<int> nor,List<int> ink,List<int> sort_,List<int> worth,List<int> tri,int most){
+    int n=pos.len()/3;List<int> place=new List<int>(n,0);List<int> next_=new List<int>(n,-1);List<int> as_=new List<int>(n,0);LightMap_ here=light_map_(n);
+    // Corners in one place that are alike become one; those that are not, on either side of a hem, stay apart but go together.
+    for(int i=0;i<n;i+=1){as_[i]=i;place[i]=i;int key=((pos[i*3]+131072)*262144+pos[i*3+1]+131072)*262144+pos[i*3+2]+131072;int first=here.find(key);if(first<0){here.put(key,i);continue;}
+        int last=first;bool same=false;for(int j=first;j>=0;j=next_[j]){last=j;if(sort_[j]==sort_[i]&&nor[i*3]*nor[j*3]+nor[i*3+1]*nor[j*3+1]+nor[i*3+2]*nor[j*3+2]>200000000){as_[i]=j;same=true;break;}}place[i]=first;if(!same){next_[last]=i;}}
+    Thinning_ w=new Thinning_{pos:pos,nor:nor,ink:ink,sort_:sort_,tri:new List<int>(),place:place,next_:next_,q:new List<int>(n*10,0),at_:new List<int>(),fan:new List<int>(),mark:new List<int>(n,0),stamp:2};
+    for(int t=0;t+2<tri.len();t+=3){int a=as_[tri[t]];int b=as_[tri[t+1]];int c=as_[tri[t+2]];if(place[a]!=place[b]&&place[b]!=place[c]&&place[a]!=place[c]){w.tri.push(a);w.tri.push(b);w.tri.push(c);}}
+    // The planes: of each triangle, by how big it is, and one standing on each side where the cloth ends, turns sharply or becomes another sort.
+    int m=w.tri.len()/3;List<int> way=new List<int>(m*3,0);LightMap_ side=light_map_(m*3);List<int> done=new List<int>(m*3,0);
+    for(int t=0;t<m;t+=1){int a=place[w.tri[t*3]];int b=place[w.tri[t*3+1]];int c=place[w.tri[t*3+2]];int ux=pos[b*3]-pos[a*3];int uy=pos[b*3+1]-pos[a*3+1];int uz=pos[b*3+2]-pos[a*3+2];int vx=pos[c*3]-pos[a*3];int vy=pos[c*3+1]-pos[a*3+1];int vz=pos[c*3+2]-pos[a*3+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;int l=light_root_(x*x+y*y+z*z);if(l<1){continue;}
+        x=x*512/l;y=y*512/l;z=z*512/l;way[t*3]=x;way[t*3+1]=y;way[t*3+2]=z;int by=m_light_(l*worth[w.tri[t*3]]/1024+1,4096);w.plane(a,x,y,z,by);w.plane(b,x,y,z,by);w.plane(c,x,y,z,by);
+        for(int e=0;e<3;e+=1){int i=place[w.tri[t*3+e]];int j=place[w.tri[t*3+(e+1)%3]];if(i>j){int k=i;i=j;j=k;}int key=i*4194304+j;int o=side.find(key);if(o<0){side.put(key,t*3+e);continue;}int r=o/3;bool turns=way[r*3]*x+way[r*3+1]*y+way[r*3+2]*z<80000;if(!turns&&sort_[w.tri[o]]==sort_[w.tri[t*3]]){done[o]=1;}}}
+    for(int t=0;t<m;t+=1){for(int e=0;e<3;e+=1){int i=place[w.tri[t*3+e]];int j=place[w.tri[t*3+(e+1)%3]];int k=i*4194304+j;if(i>j){k=j*4194304+i;}int met=side.find(k);if(met<0||done[met]==1){continue;}
+        int dx=pos[j*3]-pos[i*3];int dy=pos[j*3+1]-pos[i*3+1];int dz=pos[j*3+2]-pos[i*3+2];int nx=way[t*3];int ny=way[t*3+1];int nz=way[t*3+2];int x=dy*nz-dz*ny;int y=dz*nx-dx*nz;int z=dx*ny-dy*nx;int l=light_root_(x*x+y*y+z*z);if(l<1){continue;}int by=m_light_((dx*dx+dy*dy+dz*dz)*60*worth[w.tri[t*3]]/1024+4,16384);w.plane(i,x*512/l,y*512/l,z*512/l,by);w.plane(j,x*512/l,y*512/l,z*512/l,by);}}
+    int stuck=0;for(int pass=0;pass<90&&stuck<3;pass+=1){
+        List<bool> used=new List<bool>(n,false);int left_=0;int places=0;for(int t=0;t<w.tri.len();t+=1){int i=w.tri[t];if(!used[i]){used[i]=true;left_+=1;}}if(left_<=most){break;}
+        w.fans();List<int> to=new List<int>(n,-1);List<int> dear=new List<int>(n,0);List<int> many=new List<int>(KINDS_OF_COST_+1,0);
+        for(int a=0;a<n;a+=1){if(place[a]!=a||w.at_[a]==w.at_[a+1]){continue;}places+=1;int least=1<<62;int best=-1;for(int k=w.at_[a];k<w.at_[a+1];k+=1){int t=w.fan[k]*3;for(int e=0;e<3;e+=1){int b=place[w.tri[t+e]];if(b==a||b==best){continue;}int c=w.cost(a,b);if(c<0||c>=least){continue;}if(!w.can(a,b)){continue;}least=c;best=b;}}
+            if(best>=0){to[a]=best;int d=dear_(least);dear[a]=d;many[d+1]=many[d+1]+1;}}
+        for(int d=0;d<KINDS_OF_COST_;d+=1){many[d+1]=many[d+1]+many[d];}int all_=many[KINDS_OF_COST_];List<int> order=new List<int>(all_,0);for(int a=0;a<n;a+=1){if(to[a]>=0){int d=dear[a];order[many[d]]=a;many[d]=many[d]+1;}}
+        // The cheapest third at most in one going, no two of them neighbours, so that each is weighed as the cloth then is.
+        List<bool> busy=new List<bool>(n,false);int gone=0;int may=m_light_(places/3+1,left_-most);for(int k=0;k<all_/2+1&&k<all_&&gone<may;k+=1){int a=order[k];int b=to[a];if(busy[a]||busy[b]){continue;}
+            List<int> into=new List<int>();for(int i=a;i>=0;i=next_[i]){into.push(w.goes_to(i,b));}int g=0;for(int i=a;i>=0;i=next_[i]){as_[i]=into[g];g+=1;gone+=1;}w.joins(a,b);
+            for(int f=w.at_[a];f<w.at_[a+1];f+=1){int t=w.fan[f]*3;for(int e=0;e<3;e+=1){busy[place[w.tri[t+e]]]=true;}}for(int i=a;i>=0;i=next_[i]){place[i]=a;}to[a]=-2;}
+        List<int> kept=new List<int>();for(int t=0;t+2<w.tri.len();t+=3){int a=w.tri[t];int b=w.tri[t+1];int c=w.tri[t+2];if(to[place[a]]==-2){a=as_[a];}if(to[place[b]]==-2){b=as_[b];}if(to[place[c]]==-2){c=as_[c];}if(place[a]!=place[b]&&place[b]!=place[c]&&place[a]!=place[c]){kept.push(a);kept.push(b);kept.push(c);}}w.tri=kept;if(gone*200<places){stuck+=1;}else{stuck=0;}}
+    List<int> name=new List<int>(n,-1);Lighter o=new Lighter{from:new List<int>(),tri:new List<int>()};for(int t=0;t<w.tri.len();t+=1){int i=w.tri[t];if(name[i]<0){name[i]=o.from.len();o.from.push(i);}o.tri.push(name[i]);}return o;}
