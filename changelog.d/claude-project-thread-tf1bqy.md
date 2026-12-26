@@ -3,7 +3,8 @@
   ball, a throw-in, a keeper's dive and a block tackle for Keel's shared bodies, with two invented sides.
 - Keel soccer: a game to play in a browser, eleven a side, its rules, ball, nets, players' minds and everybody's
   movement all in Capstan compiled to WebAssembly.
-- Keel soccer: eight training drills round witches hats, timed; players who breathe as hard as they have worked,
+- Keel soccer: fifteen training drills round witches hats, timed or counted, from the Illinois run to first
+  touch, passing, crossing, heading, defending one on one and goalkeeping; players who breathe as hard as they have worked,
   run backwards and sideways at the speeds measured, and get up with their hands; a menu, a map, statistics
   and slow motion; and every pose kept to what a body can do.
 - Keel athletes: a foot whose heel goes up over its toes is no longer turned upside down.
