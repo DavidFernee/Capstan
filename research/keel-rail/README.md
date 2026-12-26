@@ -4,8 +4,14 @@ A train simulator that runs in a browser. The player drives a six-car X'Trapolis
 six kilometres of real track, with signals, speed limits, doors, a timetable and a score. It can also be watched while it drives itself.
 
 - `lib/driving.cap`: how the train moves and every rule of the game, in Capstan with fixed-point numbers. `programs/checks.cap` checks it.
+- `lib/wreck.cap`: what happens when the train reaches the train in front, or a car on the line. The physics is `lib/pileup.cap` and `lib/crumple.cap`, copied unchanged from `keel-physics`
+  (#1358, at 1a8360d3b; its CRASH.md says how it does against real crash tests). `web/crash.js` shows what they work out: crushed ends, dust, bits, and the same again slowly.
 - `lib/route.cap`: the line's heights and stops, written by `web/world/route.py`.
 - `programs/bake.cap`: prints the carriages (`../keel-twin/metro`, `../keel-twin/lib/rail`) and Flinders Street's building as triangles; `web/pack_shapes.py` packs them.
+- `lib/grand.cap`: more of Flinders Street's building, laid over the twin's.
+- `programs/bake_car.cap` and `web/pack_car.py`: the crossing's car, from `../keel-twin/road`, made light enough for a page.
+- `people/passengers.cap` writes eight of Keel's people (`keel-athletes`, #1367) in ordinary clothes; `web/people.py` packs them in three sizes and `web/people.js` stands them on the platforms and in
+  the carriages. Nobody is ever put on the tracks.
 - `web/world`: cuts track, bridges, platforms, buildings, water, trees and heights out of open maps into one file of 1.8 MB.
 - `web/world.js` gives those sides; `web/draw.js` and `web/shaders.js` draw them in WebGL 2 with three shadow maps; `web/train.js` places trains and signals; `web/sound.js` works the sound
   out from speed, effort and where each axle is; `web/play.js` is the page. Sky, haze and finish are `../keel-live/light.js`.
@@ -21,7 +27,10 @@ Sources are in [SOURCES.md](SOURCES.md), with what is real and what is made up.
 
 The data needs Python with numpy, scipy, shapely, pyproj, pyarrow, rasterio, cv2 and PIL, `pip install ziglang==0.13.0`, and Node with Playwright. None of it is kept in the repository.
 
+`web/bake.sh` leaves the people out unless `DIR/people` holds what `people/passengers.sh` wrote; packing them needs `pip install scikit-image meshoptimizer fast-simplification`.
+
 ## What it does not do
 
-No people stand on the platforms or sit in the train. Doors do not move on the outside of the carriages. There is no night. Points, crossings and overhead wire are simplified. Speed on a
-real phone's graphics chip has not been measured: the checks draw in software. The pictures were not laid beside photographs of the line, because no photograph site could be opened from here.
+How an X'Trapolis 100's ends crush is not published, so it is supposed; how far a real one would crumple may be very different. Carriages do not bend in the middle or lose whole parts, and one that
+falls over does not touch a train on the next track. The dust, the bits and the folds in the metal are for show and are not worked out. After a hard crash the carriages are drawn empty. There is no
+night. Points, crossings and overhead wire are simplified. Speed on a real phone's graphics chip has not been measured: the checks draw in software. Nobody has judged the sound by ear.

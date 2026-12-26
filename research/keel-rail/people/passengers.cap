@@ -1,0 +1,38 @@
+// Eight invented people in street clothes, for the platforms: made by Keel's one library of people (research/keel-athletes), written down by keel-k7's people/crew_down, and dressed here.
+//   passengers WHO        prints somebody at rest, triangle by triangle, and then the ways they stand and one stride of their walk.
+// It is built in a tree that has those libraries (people/passengers.sh says how); web/people.py makes the page's people from what it prints. Nobody here is a likeness of anyone.
+//
+//   body WHO TRIANGLES HEIGHT
+//   a triangle to a line: its stuff, then for each corner x y z in 1/40 mm, its two bones and the share of the second, its normal (two 16-bit parts) and its colour
+//   pose NAME, then for each of thirteen bones twelve numbers: three rows of a turn in 16384ths, each with its shift in mm
+const int TOP_RGB=0xB4B4B4;                      // the page gives every top a colour of its own
+Clothes street(int i){
+    // top: 0 jumper, 1 loose jumper, 2 T-shirt, 3 polo shirt. legs: 0 trousers, 1 shorts
+    int top=2;int legs=0;int trousers=0x26324A;int boots=0xD8D6D0;
+    if(i==0){top=3;trousers=0x8A7C62;boots=0x3A2616;}if(i==1){trousers=0x1C1E24;}if(i==2){trousers=0x34445E;boots=0x26282C;}if(i==3){top=2;trousers=0x2A2C32;boots=0x1D1712;}
+    if(i==4){trousers=0x5B7190;}if(i==5){top=3;trousers=0x3C4048;boots=0x4A3220;}if(i==6){legs=1;trousers=0x6A6250;}if(i==7){top=3;trousers=0x23293A;boots=0x241A12;}
+    return new Clothes{top:top,legs:legs,shirt:TOP_RGB,trousers:trousers,boots:boots,vest:0,hat:0,hat_rgb:0,back:new List<string>()};}
+Person passenger(Tainted? t,int i){Person k=crew_member(i);k.wears=street(i);if(let q=t){if(let m=made_from(q)){
+    // Of the hair, a third is enough: the page wants its outline.
+    List<int> h=new List<int>();for(int j=0;j<m.hair.len();j+=4){if(j%12==0||m.hair[j+3]==1){for(int c=0;c<4;c+=1){h.push(m.hair[j+c]);}}}m.hair=h;k.build.made=m;}}return k;}
+Tainted? table_of(Directory here,int i){
+    if(i==0){return dir_read(here,"build/people/crew0.csv",MADE_MOST);}if(i==1){return dir_read(here,"build/people/crew1.csv",MADE_MOST);}if(i==2){return dir_read(here,"build/people/crew2.csv",MADE_MOST);}if(i==3){return dir_read(here,"build/people/crew3.csv",MADE_MOST);}
+    if(i==4){return dir_read(here,"build/people/crew4.csv",MADE_MOST);}if(i==5){return dir_read(here,"build/people/crew5.csv",MADE_MOST);}if(i==6){return dir_read(here,"build/people/crew6.csv",MADE_MOST);}return dir_read(here,"build/people/crew7.csv",MADE_MOST);}
+void posed_(string name,Posture p,Build b){List<int> j=new List<int>(54,0);p.solve(j,0,b);List<int> m=bone_matrices(j,0);string s=$"pose {name}";for(int k=0;k<156;k+=1){s=s+$" {m[k]}";}println(s);}
+int main(){
+    List<Tainted> a=args(1,2,8);if(a.len()<1){return 2;}int who=-1;for(int i=0;i<8;i+=1){if(a[0]==$"{i}"){who=i;}}if(who<0){return 2;}
+    if(let here=host_start_directory("read")){
+        Person k=passenger(table_of(here,who),who);Soup s=body_of(k);
+        if(let d=shade_soup(s)){int n=0;for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]==0){n+=1;}}println($"body {who} {n}");
+            for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]!=0){continue;}int o=i*18;int mat=s.t[o+1];string line=$"{mat}";
+                for(int c=0;c<3;c+=1){int q=o+3+c*5;int rgb=s.t[o+2];int u=s.t[q+3];if(mat==LIVING){rgb=s.paint[s.t[o+2]+c*2];}line+=$" {s.t[q]} {s.t[q+1]} {s.t[q+2]} {u&15} {(u>>8)&15} {s.t[q+4]} {d.normal[i*3+c]} {rgb}";}println(line);}
+        }else{return 3;}
+        Build b=k.build;Actor w=actor(who,b);P3 none_=p3(-420,1010,-60);
+        for(int v=0;v<3;v+=1){posed_("stand",w.work(STAND,300+v*(1100+who*130),none_).gaze(v*180-180,v*30-30),b);}
+        // Looking at a telephone; hands together in front; a hand on the strap of a bag; arms folded, or nearly.
+        Posture p=w.work(STAND,500,none_);p.right=p3(p.chest.x-285,p.chest.y-190,-70);posed_("phone",p.gaze(40,-330),b);
+        p=w.work(STAND,2100,none_);p.right=p3(p.chest.x-215,p.chest.y-430,-30);p.left=p3(p.chest.x-225,p.chest.y-420,35);posed_("hands",p.gaze(160,-20),b);
+        p=w.work(STAND,900,none_);p.left=p3(p.chest.x-170,p.chest.y-90,150);posed_("strap",p.gaze(-260,0),b);
+        for(int f=0;f<8;f+=1){posed_("walk",w.walk(f*STRIDE*b.legs()/8000),b);}
+        return 0;}
+    return 5;}

@@ -8,7 +8,8 @@ function carriage(line, s, long, turned, eye, flip = 1) {
   const at = k => World.along(line, s - flip * k).p, a = at(long * .17), b = at(long * .83), d = VEC.unit(VEC.add(a, b, -1)), r = VEC.unit([-d[2], 0, d[0]]), u = VEC.cross(r, d), f = VEC.add(a, d, long * .17), o = turned ? VEC.add(f, d, -long) : f, x = turned ? d : d.map(v => -v), z = turned ? r : r.map(v => -v);
   return { part: MAT.basis(x, u, z, VEC.add(o, eye, -1)), d, r, u, o };
 }
-function train_(line, front, set, eye, own) { const l = []; let s = front; set.forEach(([shape, long, t], i) => { l.push({ shape, own: own && i === 0, ...carriage(line, s, long, t, eye) }); s -= long + .02; }); return l; }
+// doors: which side's are open, 1 the right, -1 the left, and how far.
+function train_(line, front, set, eye, own, doors) { const l = []; let s = front; set.forEach(([shape, long, t], i) => { l.push({ shape, own: own && i === 0, doors: doors && doors[1] > 0 ? ((doors[0] > 0) === !!t ? [doors[1], 0] : [0, doors[1]]) : null, ...carriage(line, s, long, t, eye) }); s -= long + .02; }); return l; }
 // The station building's corner is where Swanston Street meets Flinders Street; its x runs along Flinders Street, its front is the street's side.
 const HOUSE = { corner_x: 220, front_z: -62.927, rail: .64 };
 function house_part(world, eye) { const [x, z, a] = world.i.grand, d = [Math.cos(a), 0, Math.sin(a)], out = [-d[2], 0, d[0]], y = world.on(250).p[1] - HOUSE.rail; let o = [x - d[0] * HOUSE.corner_x - out[0] * HOUSE.front_z, y, z - d[2] * HOUSE.corner_x - out[2] * HOUSE.front_z]; return MAT.basis(d, [0, 1, 0], out, VEC.add(o, eye, -1)); }
