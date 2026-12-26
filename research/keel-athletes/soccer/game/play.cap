@@ -11,7 +11,7 @@
 export const int MS=20;export const int A_SIDE=11;export const int EVERYBODY=22;
 export const int PLAYING=0;export const int SETTING=1;export const int SCORED=2;export const int HALFTIME=3;export const int OVER_=4;                      // g.mode
 export const int KICKOFF=0;export const int THROWIN=1;export const int GOALKICK=2;export const int CORNERKICK=3;export const int FREEKICK=4;export const int PENALTYKICK=5;      // g.kind
-export const int NO_ACT=0;export const int A_PASS=1;export const int A_TRAP=2;export const int A_SHOT=3;export const int A_HEADER=4;export const int A_THROW=5;export const int A_DIVE=6;export const int A_TACKLE=7;export const int A_CATCH=8;export const int A_FALL=9;export const int A_CHEER=10;export const int A_LIFT=11;export const int A_PLACE=12;export const int LIFTS_=360;      // b.act
+export const int NO_ACT=0;export const int A_PASS=1;export const int A_TRAP=2;export const int A_SHOT=3;export const int A_HEADER=4;export const int A_THROW=5;export const int A_DIVE=6;export const int A_TACKLE=7;export const int A_CATCH=8;export const int A_FALL=9;export const int A_CHEER=10;export const int A_LIFT=11;export const int A_PLACE=12;export const int A_RISE=13;export const int A_LIE=14;export const int LIFTS_=360;      // b.act
 export const int TOLD_GOAL=1;export const int TOLD_SAVE=2;export const int TOLD_POST=3;export const int TOLD_OFFSIDE=4;export const int TOLD_FOUL=5;export const int TOLD_CORNER=6;export const int TOLD_GOALKICK=7;export const int TOLD_THROW=8;export const int TOLD_TACKLE=9;export const int TOLD_WIDE=10;export const int TOLD_HALF=11;export const int TOLD_FULL=12;export const int TOLD_KICKOFF=13;export const int TOLD_PENALTY=14;export const int TOLD_KICK=15;export const int TOLD_SHOT=16;export const int TOLD_BOUNCE=17;
 const int REACTS=220;export const int PATH=40;export const int A_PATH=100;                                 // the ball's way ahead: so many places, so many ms apart
 export struct Body { int i;int side;int who;List<int> can;
@@ -20,13 +20,13 @@ export struct Body { int i;int side;int who;List<int> can;
     int act;int ms;int hit;int long_;bool left;bool met;              // what they are in the middle of: ms since it began, when it meets the ball, how long it lasts; the left foot, or a dive to the right; whether it has met it
     int how;int tx;int ty;int tz;int pace;int to;                     // a kick to come: to where, how fast, for whom
     int cool;int spare;int think;int sx_;int sz_;int run;             // ms until they may touch it again; breath in hand; ms until they think again; where they mean to be; ms left of a run in behind
-    int reach;int off_;int gone;int out_;int up;bool asked;int jumped;                      // ms until they could meet the ball; 1 if offside when it was played; a dive: how far along it, how far out, how high
+    int reach;int off_;int gone;int out_;int up;bool asked;int jumped;int leg;int leg_ms;int seen;int left_;bool runs;    // for a drill; ms they have played, by which they look about; how far they have to go, mm; whether they have turned to run there                      // ms until they could meet the ball; 1 if offside when it was played; a dive: how far along it, how far out, how high
     int mx(){return self.x/1000;} int mz(){return self.z/1000;} int speed(){return g_far(self.vx,self.vz);}
     // What they can do now: all of it fresh, and down to three quarters with nothing in hand.
     // Shoved from behind, legs still go no faster than theirs can.
     void no_faster_(){int v=self.speed();int most=self.can[3];if(v>most){self.vx=self.vx*most/v;self.vz=self.vz*most/v;}}
     int top(){return self.can[3]*(750+250*self.spare/g_max(self.can[12],1))/1000;}
-    bool busy(){return self.act!=NO_ACT;}
+    bool busy(){return self.act!=NO_ACT;} bool grounded(){return self.act==A_FALL||self.act==A_RISE||self.act==A_LIE;}
     void starts(int act,int hit,int long_){self.act=act;self.ms=0;self.hit=hit;self.long_=long_;self.met=false;}
 }
 export struct Game { int since;List<Thrown> spares;List<Body> p;Thrown ball;Thrown try_;Dice dice;List<int> path;List<int> rolls;       // rolls: how far a ball sent along the ground has gone, for each half metre a second and each tenth of a second
@@ -36,7 +36,7 @@ export struct Game { int since;List<Thrown> spares;List<Body> p;Thrown ball;Thro
     int told;int what;int who;int more;                                                          // the last thing to tell: how many there have been, what, who, how much
     int me;int hands_on;List<int> press;int air_x;int air_z;int air_y;int air_ms;int first_;                    // whom the person steers, 0 to 10 of side 0; ms of their hands on it left; 
     int shots0;int shots1;int on0;int on1;int kept0;int kept1;int fouls0;int fouls1;int passes0;int passes1;int made0;int made1;int tally;int whistle;
-    int best;bool best_loft;int patience;int asked;int asked_ms;int power;int aim; }                          // the pass passes_ found; what the person has asked for, how long that stands, how hard, and across the goal to where
+    Drillbook book;int drill;List<int> lap;List<int> laps;List<int> lap_ms;int best;bool best_loft;int patience;int asked;int asked_ms;int power;int aim; }                          // the pass passes_ found; what the person has asked for, how long that stands, how hard, and across the goal to where
 // +1 if a side is going towards +x.
 export int way_(Game g,int side){if((side+g.flip)%2==0){return 1;}return -1;}
 export int ball_x(Game g){return g.ball.x/1000;} export int ball_z(Game g){return g.ball.z/1000;} export int ball_y(Game g){return g.ball.y/1000;}
@@ -58,15 +58,19 @@ export void aims(Game g,int tx,int ty,int tz,int speed,int turn){Thrown f=g.try_
 export void lobs(Game g,int tx,int tz,int slope,int ty){Thrown f=g.try_;int x0=ball_x(g);int z0=ball_z(g);int dx=tx-x0;int dz=tz-z0;int far=g_max(g_far(dx,dz),2000);int speed=g_root(far*9810)*108/100;for(int i=0;i<7;i+=1){tried_(g,dx,dz,far,0,far*slope/1000,speed,0);int t=0;while(t<6000&&(f.y/1000>ty||f.vy>0)){f.on();t+=1;}int gone=((f.x/1000-x0)*dx+(f.z/1000-z0)*dz)/far;if(g_abs(gone-far)<150){break;}speed=speed*(far+g_max(gone,far/3))/(2*g_max(gone,far/3));speed=g_min(speed,30000);}
     tried_(g,dx,dz,far,0,far*slope/1000,speed,0);}
 // ---- a kick
-export void kicks_(Game g,Body b,int how,int act,int hit,int tx,int ty,int tz,int pace,int to){b.how=how;b.tx=tx;b.ty=ty;b.tz=tz;b.pace=pace;b.to=to;int long_=640;if(act==A_SHOT){long_=820;}if(act==A_THROW){long_=1000;}if(act==A_HEADER){long_=hit+520;}b.starts(act,hit,long_);
-    int w=g_way(tx-b.mx(),tz-b.mz());b.want=w;int c=g_cos(w);int s=g_sin(w);int across=(ball_x(g)-b.mx())*c/G_ONE-(ball_z(g)-b.mz())*s/G_ONE;b.left=across>60;if(act==A_HEADER||act==A_THROW){b.left=false;}}
+// A ball can be kicked only by somebody who can be beside it, and turned to where it is to go, by the time the foot comes through: how long that will be, ms, or -1. Legs push a body about by 7.5 m/s2, and hips and a foot come round only so far.
+int can_kick_(Game g,Body b,int act,int hit,int w){int turn=g_abs(g_turn(b.face,w));int most=11500;if(act==A_SHOT){most=8500;}int s=g_sin(w);int c=g_cos(w);for(int t=hit;t<=hit+320;t+=40){if(turn>most+t*22){continue;}int y=ball_y(g)+g.ball.vy/1000*t/1000-4905*t/1000*t/1000;if(y>650&&!g.ball.rolling){continue;}int x=ball_x(g)+g.ball.vx/1000*t/1000-s*520/G_ONE;int z=ball_z(g)+g.ball.vz/1000*t/1000-c*520/G_ONE;int d=g_far(x-b.mx()-b.vx*t/1000,z-b.mz()-b.vz*t/1000);if(d-3750*t/1000*t/1000<110){return t;}}return -1;}
+export void kicks_(Game g,Body b,int how,int act,int hit,int tx,int ty,int tz,int pace,int to){
+    if((act==A_PASS||act==A_SHOT)&&g.mode==PLAYING&&g.held!=b.i){int w=g_way(tx-b.mx(),tz-b.mz());hit=can_kick_(g,b,act,hit,w);if(hit<0){b.think=60;if(g_abs(g_turn(b.face,w))>8000){b.tx=w;b.pace=2400;}return;}}
+    b.how=how;b.tx=tx;b.ty=ty;b.tz=tz;b.pace=pace;b.to=to;int long_=640;if(act==A_SHOT){long_=820;}if(act==A_THROW){long_=1000;}if(act==A_HEADER){long_=hit+520;}b.starts(act,hit,long_);
+    int w=g_way(tx-b.mx(),tz-b.mz());b.want=w;int c=g_cos(w);int s=g_sin(w);int across=(ball_x(g)-b.mx())*c/G_ONE-(ball_z(g)-b.mz())*s/G_ONE;b.left=across>60;if(act==A_HEADER||act==A_THROW){b.left=false;}if(act==A_HEADER){b.up=g_clamp(g.path[g_clamp(hit/A_PATH,0,PATH-1)*3+1]-b.can[0]*86/100,30,b.can[5]);}}
 export const int ALONG=0;export const int LOFTED=1;export const int AT_GOAL=2;export const int NODDED=3;export const int THROWN=4;export const int CLEARED=5;
 // Where whoever it is for will be when it gets there.
 void leads_(Game g,Body b){if(b.to<0||b.how==AT_GOAL||b.how==CLEARED){return;}Body m=g.p[b.to];int x0=ball_x(g);int z0=ball_z(g);int t=0;for(int i=0;i<3;i+=1){int x=m.mx()+m.vx*g_min(t,2200)/1000;int z=m.mz()+m.vz*g_min(t,2200)/1000;if(m.run>0){x=m.mx()+m.vx*g_min(t,2600)/1000+way_(g,m.side)*1500;}int far=g_far(x-x0,z-z0);b.tx=g_clamp(x,-HALF_LONG+1500,HALF_LONG-1500);b.tz=g_clamp(z,-HALF_WIDE+800,HALF_WIDE-800);if(b.how==ALONG){b.pace=g_min(roll_pace(g,far,g_clamp(3600+far/9,4000,7000)),b.can[6]*85/100);t=roll_ms(g,b.pace,far);}else{t=600+far*1000/17000;}}}
 void struck_(Game g,Body b){Thrown f=g.ball;int far=from_ball(g,b);int high=ball_y(g);b.met=true;
     if(b.act==A_THROW){f.rests_at(b.mx()+g_sin(b.face)*250/G_ONE,2000,b.mz()+g_cos(b.face)*250/G_ONE);f.rolling=false;g.held=-1;leads_(g,b);aims(g,b.tx,900,b.tz,g_clamp(8500+g_far(b.tx-ball_x(g),b.tz-ball_z(g))*300/1000,9000,16500),0);}
     else if(b.act==A_HEADER){if(far>850||high<1050||high>b.can[0]+b.can[5]+330){return;}int v=g_clamp(f.pace()*55/100+4500,6500,14000);if(b.how==AT_GOAL){v=g_clamp(v+2500,8000,17000);}aims(g,b.tx,b.ty,b.tz,v,0);}
-    else{if(g.held==b.i){f.rests_at(b.mx()+g_sin(b.face)*620/G_ONE,350,b.mz()+g_cos(b.face)*620/G_ONE);f.rolling=false;g.held=-1;}else if(far>1050||high>950){return;}if(g.mode==PLAYING){leads_(g,b);}
+    else{if(g.held==b.i){f.rests_at(b.mx()+g_sin(b.face)*620/G_ONE,350,b.mz()+g_cos(b.face)*620/G_ONE);f.rolling=false;g.held=-1;}else if(far>900||high>950){return;}if(g.mode==PLAYING){leads_(g,b);}
         int d=g_far(b.tx-ball_x(g),b.tz-ball_z(g));if(b.how==LOFTED){lobs(g,b.tx,b.tz,g_clamp(850-d/110,360,640),700);}else if(b.how==ALONG){int l=g_max(d,1);g.try_.like(f);g.try_.sent((b.tx-ball_x(g))*b.pace/l,0,(b.tz-ball_z(g))*b.pace/l,false);g.try_.rolling=true;}else{int turn=0;if(b.how==AT_GOAL){int a=b.can[6]*b.pace/1000;b.pace=a;turn=((b.tx-ball_x(g))*(0-ball_z(g))-(b.tz-ball_z(g))*(way_(g,b.side)*HALF_LONG-ball_x(g)))/g_max(d,1)*9;turn=g_clamp(turn,-32000,32000);}aims(g,b.tx,b.ty,b.tz,b.pace,turn);}}
     // The best meant kick strays: more in a hurry, at a run, with somebody near, and when they are not facing where it goes.
     int stray=b.can[7];if(b.how==AT_GOAL){stray=b.can[8]*4;}if(b.act==A_HEADER){stray=b.can[7]*3;}if(b.act==A_THROW){stray=b.can[7]*3/2;}int near=nearest_to(g,1-b.side,b.mx(),b.mz(),-1);if(near<2200){stray+=stray*(2200-near)/2600;}stray+=stray*b.speed()/14000;int off=g_abs(g_turn(b.face,g_way(b.tx-b.mx(),b.tz-b.mz())));if(off>5500&&b.act!=A_THROW){stray+=stray*(off-5500)/6000;}
@@ -87,7 +91,10 @@ export void ahead_(Game g){Thrown f=g.try_;f.like(g.ball);g.air_ms=-1;for(int t=
 export bool in_area(Game g,int side,int x,int z){return x*way_(g,side)< -HALF_LONG+16500&&g_abs(z)<20150;}
 export bool may_handle(Game g,Body b){if(b.who!=0||!in_area(g,b.side,ball_x(g),ball_z(g))){return false;}return !(g.last_side==b.side&&g.by_foot&&g.last==g.kicked&&g.last!=b.i);}
 // ---- moving
-void moves_(Game g,Body b){int v=b.speed();int top=b.top();int wx=b.wx;int wz=b.wz;int w=g_far(wx,wz);if(w>top){wx=wx*top/w;wz=wz*top/w;w=top;}int dx=wx-b.vx;int dz=wz-b.vz;int go=(b.can[4]*(top-v)/g_max(top,1)+900)*MS/1000;int stop=7600*MS/1000;int turn=8200*MS/1000;
+// How much of their best somebody has, thousandths, going so far off the way they face. Backwards, 70 in 100 of a sprint: 6.42 m/s against 9.10 (Weyand and others, as told in core.ac.uk/download/161882308.pdf). To the side without crossing the feet, under half:
+// SUPPOSED, from shuffles having been measured only up to 4 m/s (lib/shuffle).
+export int g_share(int off){int a=g_abs(off);if(a<=5500){return 1000;}if(a<=16384){return 1000-(a-5500)*530/10884;}return 470+(a-16384)*230/16384;}
+void moves_(Game g,Body b){b.seen+=MS;int v=b.speed();int top=b.top();int wx=b.wx;int wz=b.wz;int w=g_far(wx,wz);int share=1000;if(w>250){share=g_share(g_turn(b.face,g_way(wx,wz)));}top=top*share/1000;if(w>top){wx=wx*top/w;wz=wz*top/w;w=top;}int dx=wx-b.vx;int dz=wz-b.vz;int go=(b.can[4]*g_max(top-v,0)/g_max(top,1)*(500+share/2)/1000+900)*MS/1000;int stop=7600*MS/1000;int turn=8200*MS/1000;
     if(v<400){int d=g_far(dx,dz);int most=g_max(go,b.can[4]*MS/1000);if(d>most){dx=dx*most/d;dz=dz*most/d;}b.vx+=dx;b.vz+=dz;}
     else{int along=(dx*b.vx+dz*b.vz)/v;int side=(dz*b.vx-dx*b.vz)/v;along=g_clamp(along,-stop,go);side=g_clamp(side,-turn,turn);int ux=b.vx*1024/v;int uz=b.vz*1024/v;b.vx+=(ux*along-uz*side)/1024;b.vz+=(uz*along+ux*side)/1024;}
     b.x+=b.vx*MS;b.z+=b.vz*MS;v=b.speed();
@@ -109,26 +116,28 @@ void dribbles_(Game g,Body b){Thrown f=g.ball;int w=g_far(b.wx,b.wz);int most=b.
         if(g.kicked==b.i){g.kicked=-1;}}
     // Between touches they go to meet it.
     int t=g_max(g.touch,120);int qx=ball_x(g)+f.vx/1000*t/1000-ux*430/G_ONE;int qz=ball_z(g)+f.vz/1000*t/1000-uz*430/G_ONE;int gx=(qx-b.mx())*1000/t;int gz=(qz-b.mz())*1000/t;int n=g_far(gx,gz);int lim=g_max(most,1500);if(n>lim){gx=gx*lim/n;gz=gz*lim/n;}b.wx=gx;b.wz=gz;if(w<250&&d<700){b.wx=gx/2;b.wz=gz/2;}}
-void takes(Game g,Body b){if(g.owner!=b.i){if(g.kicked>=0&&g.kicked!=b.i&&g.last==g.kicked){if(g.p[g.kicked].side==b.side){if(b.side==0){g.made0+=1;}else{g.made1+=1;}}}}g.owner=b.i;g.last=b.i;g.last_side=b.side;g.touch=0;g.to=-1;g.by_foot=true;b.think=g_max(b.think,200);b.run=0;if(b.off_==1){g_given(g,1-b.side,FREEKICK,TOLD_OFFSIDE,b.i);return;}clear_off_(g);if(b.side==0&&b.who>0){g.me=b.who;}}
+void takes(Game g,Body b){if(g.owner!=b.i){if(g.kicked>=0&&g.kicked!=b.i&&g.last==g.kicked){if(g.p[g.kicked].side==b.side){if(b.side==0){g.made0+=1;}else{g.made1+=1;}}}}g.owner=b.i;g.last=b.i;g.last_side=b.side;g.touch=0;g.to=-1;g.by_foot=true;b.think=g_max(b.think,200);b.run=0;if(b.off_==1&&g.drill==0){g_given(g,1-b.side,FREEKICK,TOLD_OFFSIDE,b.i);return;}clear_off_(g);if(b.side==0&&b.who>0){g.me=b.who;}}
 void clear_off_(Game g){for(int i=0;i<EVERYBODY;i+=1){g.p[i].off_=0;}}
 // A stopped game: whose, what for.
-export void g_given(Game g,int side,int kind,int told,int who){int x=g_clamp(ball_x(g),-HALF_LONG,HALF_LONG);int z=g_clamp(ball_z(g),-HALF_WIDE,HALF_WIDE);if(who>=0){x=g_clamp(g.p[who].mx(),-HALF_LONG+300,HALF_LONG-300);z=g_clamp(g.p[who].mz(),-HALF_WIDE+300,HALF_WIDE-300);}int e=way_(g,side);int s=1;if(z<0){s=-1;}
+export void g_given(Game g,int side,int kind,int told,int who){if(g.drill>0){return;}int x=g_clamp(ball_x(g),-HALF_LONG,HALF_LONG);int z=g_clamp(ball_z(g),-HALF_WIDE,HALF_WIDE);if(who>=0){x=g_clamp(g.p[who].mx(),-HALF_LONG+300,HALF_LONG-300);z=g_clamp(g.p[who].mz(),-HALF_WIDE+300,HALF_WIDE-300);}int e=way_(g,side);int s=1;if(z<0){s=-1;}
     if(kind==FREEKICK&&told==TOLD_FOUL&&in_area(g,1-side,x,z)){kind=PENALTYKICK;told=TOLD_PENALTY;}
     if(kind==GOALKICK){x=-e*(HALF_LONG-5400);z=s*3200;}if(kind==CORNERKICK){x=e*(HALF_LONG-350);z=s*(HALF_WIDE-350);}if(kind==THROWIN){z=s*(HALF_WIDE+150);}if(kind==PENALTYKICK){x=e*(HALF_LONG-11000);z=0;}if(kind==FREEKICK&&g_abs(x)>HALF_LONG-5500&&g_abs(z)<9200){x=x/g_max(g_abs(x),1)*(HALF_LONG-5500);}
     g.mode=SETTING;g.kind=kind;g.side=side;g.at_x=x;g.at_z=z;g.ms=0;g.ready=false;g.owner=-1;g.to=-1;g.whistle+=1;clear_off_(g);tells(g,told,who,side);int best=1<<40;g.taker=side*A_SIDE;if(kind==GOALKICK){return;}
     for(int i=1;i<A_SIDE;i+=1){Body b=g.p[side*A_SIDE+i];int d=g_far(b.mx()-x,b.mz()-z);if(kind==PENALTYKICK||kind==KICKOFF){d=g_abs(i-9);}if(kind==CORNERKICK&&(i==9||i==2||i==3)){d+=60000;}if(kind==THROWIN&&(i==9||i==2||i==3)){d+=9000;}if(d<best){best=d;g.taker=b.i;}}if(side==0){g.me=g.taker%A_SIDE;}}
 // ---- who gets to it
-void meets_(Game g,Body b){Thrown f=g.ball;if(g.held>=0||b.cool>0||b.act==A_FALL||b.busy()){return;}int high=ball_y(g);int dx=ball_x(g)-b.mx();int dz=ball_z(g)-b.mz();int d=g_far(dx,dz);int rx=f.vx/1000-b.vx;int rz=f.vz/1000-b.vz;int fast=g_far(rx,rz);
-    if(may_handle(g,b)&&g.owner!=b.i&&!b.busy()&&d<760&&high<b.can[0]+b.can[5]*8/10+350&&(g.owner<0||g.p[g.owner].side!=b.side)){if(g.owner>=0&&d>560){return;}
+void meets_(Game g,Body b){Thrown f=g.ball;bool taking=b.act==A_TRAP&&!b.met;if(g.held>=0||b.cool>0||(b.busy()&&!taking)){return;}int high=ball_y(g);int dx=ball_x(g)-b.mx();int dz=ball_z(g)-b.mz();int d=g_far(dx,dz);int rx=f.vx/1000-b.vx;int rz=f.vz/1000-b.vz;int fast=g_far(rx,rz);
+    if(may_handle(g,b)&&g.owner!=b.i&&!taking&&d<760&&high<b.can[0]+b.can[5]*8/10+350&&(g.owner<0||g.p[g.owner].side!=b.side)){if(g.owner>=0&&d>560){return;}
         if(fast<21000&&g.dice.below(1000)<g_clamp(1120-fast/32+b.can[13]/12-d/8,120,1000)){holds_(g,b);}else{parries_(g,b,fast);}return;}
-    if(b.busy()){return;}if(g.owner==b.i){return;}
+    if(g.owner==b.i){return;}
     if(g.owner>=0){Body o=g.p[g.owner];if(o.side==b.side){return;}       // loose between two touches: theirs who gets a foot to it
         if(d<520&&high<700&&from_ball(g,o)>d+180){takes(g,b);b.think=260;tells(g,TOLD_TACKLE,b.i,o.i);o.cool=350;}return;}
     if(high>1450||d>g_clamp(430+fast*MS/1000,560,760)){return;}
     // Too soon after it was struck, or too hard: it hits them instead.
     if(g.kick_ms<REACTS+80&&fast>9000&&g.p[g_max(g.kicked,0)].side!=b.side){if(d<330){bounces_(g,b,rx,rz,fast);}return;}
     if(fast>21000){if(d<330){bounces_(g,b,rx,rz,fast);}return;}
-    int bad=(1000-g_min(b.can[9],950))*fast/9000;int v=g_clamp(g.dice.about(bad)+bad*5/2,0,5200);int a=g.dice.below(G_TURN);f.sent(b.vx*7/10+g_sin(a)*v/G_ONE,0,b.vz*7/10+g_cos(a)*v/G_ONE,true);if(high>400){f.rolling=false;f.y=high*1000;f.vy=-800000;}takes(g,b);if(g.owner==b.i){g.touch=260;b.left=g_turn(b.face,g_way(dx,dz))>0;if(fast>5000&&b.speed()<2600){b.starts(A_TRAP,20,420);b.met=true;}}}
+    int bad=(1000-g_min(b.can[9],950))*fast/9000;int v=g_clamp(g.dice.about(bad)+bad*5/2,0,5200);int a=g.dice.below(G_TURN);f.sent(b.vx*7/10+g_sin(a)*v/G_ONE,0,b.vz*7/10+g_cos(a)*v/G_ONE,true);if(high>400){f.rolling=false;f.y=high*1000;f.vy=-800000;}takes(g,b);if(g.owner==b.i){g.touch=260;b.left=g_turn(b.face,g_way(dx,dz))>0;if(taking){b.met=true;b.hit=b.ms;b.long_=b.ms+360;}else if(fast>5000&&b.speed()<2600){b.starts(A_TRAP,20,420);b.met=true;}}}
+// A ball coming to somebody who is waiting for it, or nearly: the foot goes out to it before it is there.
+void readies_(Game g,Body b){if(b.busy()||b.who==0||b.cool>0||g.owner>=0||g.held>=0||ball_y(g)>300||b.speed()>3600){return;}int dx=ball_x(g)-b.mx();int dz=ball_z(g)-b.mz();int rx=g.ball.vx/1000-b.vx;int rz=g.ball.vz/1000-b.vz;int fast=g_far(rx,rz);int d=g_far(dx,dz);if(fast<4500||fast>21000||d>6500){return;}int near=(0-dx*rx-dz*rz)/fast;int off=g_abs(dx*rz-dz*rx)/fast;int t=(near-430)*1000/fast;if(off<420&&t>40&&t<=280){b.starts(A_TRAP,t,t+400);b.want=g_way(dx,dz);b.left=dx*rz-dz*rx<0;}}
 void bounces_(Game g,Body b,int rx,int rz,int fast){Thrown f=g.ball;int a=g_way(-rx,-rz)+g.dice.about(6500);int v=fast*30/100;f.sent(b.vx/2+g_sin(a)*v/G_ONE,g.dice.below(2600),b.vz/2+g_cos(a)*v/G_ONE,false);g.last=b.i;g.last_side=b.side;g.kicked=-1;g.to=-1;b.cool=250;g.by_foot=false;tells(g,TOLD_BOUNCE,b.i,fast);ahead_(g);}
 void holds_(Game g,Body b){int fast=g.ball.pace();if(g.kicked>=0&&g.p[g.kicked].side!=b.side&&g.p[g.kicked].how==AT_GOAL&&g.first_==0){saved_(g,b);}g.held=b.i;g.owner=-1;g.last=b.i;g.last_side=b.side;g.kicked=-1;g.to=-1;g.by_foot=false;b.think=1500+g.dice.below(900);clear_off_(g);if(b.act!=A_DIVE){b.starts(A_CATCH,60,520);b.met=true;}if(fast>3000){tells(g,TOLD_SAVE,b.i,1);}}
 void saved_(Game g,Body b){g.first_=1;if(b.side==0){g.kept0+=1;g.on1+=1;}else{g.kept1+=1;g.on0+=1;}}
@@ -138,16 +147,22 @@ void acts_(Game g,Body b){b.ms+=MS;int left=b.hit-b.ms;
     if(b.act==A_PASS||b.act==A_SHOT){if(left>0&&g.held!=b.i&&g.mode==PLAYING){ // to beside the ball, by the time it is kicked
             int w=b.want;int fx=ball_x(g)+g.ball.vx/1000*left/1000-g_sin(w)*520/G_ONE;int fz=ball_z(g)+g.ball.vz/1000*left/1000-g_cos(w)*520/G_ONE;b.wx=(fx-b.mx())*1000/g_max(left,60);b.wz=(fz-b.mz())*1000/g_max(left,60);int n=g_far(b.wx,b.wz);if(n>6500){b.wx=b.wx*6500/n;b.wz=b.wz*6500/n;}}
         else if(left>0){b.wx=(g.at_x-g_sin(b.want)*430/G_ONE-b.mx())*1000/g_max(left,80);b.wz=(g.at_z-g_cos(b.want)*430/G_ONE-b.mz())*1000/g_max(left,80);}else{int v=1500;if(b.act==A_SHOT){v=2300;}b.wx=g_sin(b.face)*v/G_ONE;b.wz=g_cos(b.face)*v/G_ONE;}}
-    if(b.act==A_TRAP||b.act==A_CATCH){b.wx=b.wx/3;b.wz=b.wz/3;}if(b.act==A_THROW||b.act==A_FALL||b.act==A_LIFT||b.act==A_PLACE){b.wx=0;b.wz=0;}
-    if(b.act==A_HEADER&&left>0){b.wx=(g.air_x-b.mx())*1000/g_max(left,100);b.wz=(g.air_z-b.mz())*1000/g_max(left,100);}
+    // Gone before the foot got there: nobody kicks where it was.
+    if((b.act==A_PASS||b.act==A_SHOT)&&!b.met&&g.mode==PLAYING&&g.held!=b.i&&((g.owner>=0&&g.owner!=b.i)||(left>40&&left<200&&from_ball(g,b)>900+left*6))){b.act=NO_ACT;b.think=120;return;}
+    if(b.act==A_TRAP&&!b.met){int bv=g_max(g.ball.pace(),1);int x=ball_x(g)+g.ball.vx/1000*g_max(left,0)/1000+g.ball.vx/bv*430/1000;int z=ball_z(g)+g.ball.vz/1000*g_max(left,0)/1000+g.ball.vz/bv*430/1000;b.wx=g_clamp((x-b.mx())*1000/g_max(left,100),-3000,3000);b.wz=g_clamp((z-b.mz())*1000/g_max(left,100),-3000,3000);if(g.owner>=0||left< -200){b.act=NO_ACT;}return;}
+    if(b.act==A_RISE){int t=b.ms*1100/b.long_;int v=0;if(t>250){v=g_min((t-250)*32/10*1100/b.long_,2700);}b.vx=g_sin(b.face)*v/G_ONE;b.vz=g_cos(b.face)*v/G_ONE;b.wx=b.vx;b.wz=b.vz;b.want=b.face;if(b.ms>=b.long_){b.act=NO_ACT;}return;}
+    if(b.act==A_TRAP||b.act==A_CATCH){b.wx=b.wx/3;b.wz=b.wz/3;}if(b.act==A_THROW||b.act==A_LIE||b.act==A_FALL||b.act==A_LIFT||b.act==A_PLACE){b.wx=0;b.wz=0;}
+    if(b.act==A_HEADER&&left>0){b.wx=(g.air_x-g_sin(b.face)*110/G_ONE-b.mx())*1000/g_max(left,80);b.wz=(g.air_z-g_cos(b.face)*110/G_ONE-b.mz())*1000/g_max(left,80);}
     if(b.act==A_TACKLE){int v=3600;if(left<0){v=900;}b.wx=g_sin(b.face)*v/G_ONE;b.wz=g_cos(b.face)*v/G_ONE;if(left<=0&&!b.met){b.met=true;tackled_(g,b);}}
     else if(b.act==A_DIVE){dives_(g,b);}
     else if(!b.met&&left<=0){struck_(g,b);b.met=true;}
-    if(b.act==A_PLACE&&b.ms>=b.hit&&g.held==b.i){g.held=-1;g.ready=true;g.since=0;g.ball.rests_at(g.at_x,B_HALF,g.at_z);}if(b.ms>=b.long_){b.act=NO_ACT;if(b.think<0){b.think=0;}}}
+    if(b.act==A_PLACE&&b.ms>=b.hit&&g.held==b.i){g.held=-1;g.ready=true;g.since=0;g.ball.rests_at(g.at_x,B_HALF,g.at_z);}if(b.ms>=b.long_){if(b.act==A_LIE){g.lap_ms[b.i]=0;rises_up(b,1000);return;}bool down=b.act==A_FALL||(b.act==A_DIVE&&b.gone>250);b.act=NO_ACT;if(b.think<0){b.think=0;}if(down){rises_up(b,1500);}}}
+// Up off the ground: hands, then a foot under, then away. ms: how long it takes; a second is as quick as anybody does it.
+export void rises_up(Body b,int ms){b.starts(A_RISE,ms,ms);b.met=true;}
 // A foot put to the ball while somebody else has it: whose leg it reaches first says whether it is a tackle or a foul.
 void tackled_(Game g,Body b){if(g.held>=0||g.mode!=PLAYING){return;}int s=g_sin(b.face);int c=g_cos(b.face);int fx=b.mx()+s*620/G_ONE;int fz=b.mz()+c*620/G_ONE;int d=g_far(ball_x(g)-fx,ball_z(g)-fz);int o=g.owner;bool got=d<560&&ball_y(g)<600;
     if(o>=0&&g.p[o].side!=b.side){Body v=g.p[o];int body=g_far(v.mx()-fx,v.mz()-fz);int behind=g_abs(g_turn(b.face,v.face));bool first=body<d-60&&body<520;
-        if(first&&(behind<8000||!got)&&g.dice.below(1000)<450){v.starts(A_FALL,0,2300);v.met=true;if(b.side==0){g.fouls0+=1;}else{g.fouls1+=1;}g_given(g,v.side,FREEKICK,TOLD_FOUL,o);g.who=b.i;return;}
+        if(first&&(behind<8000||!got)&&g.dice.below(1000)<450){if(v.speed()>800){v.face=g_way(v.vx,v.vz);v.want=v.face;}v.starts(A_FALL,0,1300);v.met=true;if(b.side==0){g.fouls0+=1;}else{g.fouls1+=1;}g_given(g,v.side,FREEKICK,TOLD_FOUL,o);g.who=b.i;return;}
         if(got&&g.dice.below(1000)<g_clamp(820-g.p[o].can[9]/5-g_max(d-250,0),250,900)){int a=b.face+g.dice.about(9000);int k=1800+g.dice.below(3200);g.ball.sent(g_sin(a)*k/G_ONE,0,g_cos(a)*k/G_ONE,true);g.owner=-1;v.cool=520;b.cool=80;g.last=b.i;g.last_side=b.side;g.kicked=-1;g.to=-1;g.by_foot=false;tells(g,TOLD_TACKLE,b.i,o);ahead_(g);}return;}
     if(got&&o<0){int a=b.face+g.dice.about(5000);g.ball.sent(g_sin(a)*3500/G_ONE,0,g_cos(a)*3500/G_ONE,true);g.last=b.i;g.last_side=b.side;g.kicked=-1;g.to=-1;b.cool=80;ahead_(g);}}
 // A keeper going to one side: `out_` mm at full stretch, there when the ball is. Their hands stop it if they are where it goes.
@@ -178,12 +193,12 @@ export void plays_(Game g){Thrown f=g.ball;
     if(g.held>=0){carried_(g,g.p[g.held]);}
     else if(!(g.mode==SETTING&&g.ready)){for(int i=0;i<MS;i+=1){f.on();f.meets();}int sx=f.struck;if(sx>0){f.struck=0;tells(g,TOLD_POST,-1,f.pace());if(g.mode==PLAYING){ahead_(g);}}boards_(f);}
     for(int k=0;k<SPARES;k+=1){Thrown o=g.spares[k];if(o.vx!=0||o.vy!=0||o.vz!=0){for(int i=0;i<MS;i+=1){o.on();o.meets();}boards_(o);}}
-    for(int i=0;i<EVERYBODY;i+=1){Body b=g.p[i];b.cool=g_max(b.cool-MS,0);b.run=g_max(b.run-MS,0);b.think-=MS;if(g.mode==PLAYING&&g.owner==i&&!b.busy()){dribbles_(g,b);}if(b.busy()){acts_(g,b);}moves_(g,b);}
+    for(int i=0;i<EVERYBODY;i+=1){Body b=g.p[i];b.cool=g_max(b.cool-MS,0);b.run=g_max(b.run-MS,0);b.think-=MS;if(g.mode==PLAYING&&g.owner==i&&!b.busy()){dribbles_(g,b);}if(g.mode==PLAYING){readies_(g,b);}if(b.busy()){acts_(g,b);}moves_(g,b);}
     parts_(g);g.kick_ms+=MS;if(g.mode!=PLAYING){return;}
     // Whoever is nearest has first go.
-    for(int i=0;i<EVERYBODY;i+=1){Body b=g.p[i];b.asked=b.cool>0||b.busy()||from_ball(g,b)>1000;}
+    for(int i=0;i<EVERYBODY;i+=1){Body b=g.p[i];b.asked=b.cool>0||(b.busy()&&!(b.act==A_TRAP&&!b.met))||from_ball(g,b)>1000;}
     for(int n=0;n<4;n+=1){int best=-1;int d=1<<40;for(int i=0;i<EVERYBODY;i+=1){if(!g.p[i].asked){int q=from_ball(g,g.p[i]);if(q<d){d=q;best=i;}}}if(best<0||g.held>=0||g.mode!=PLAYING){break;}g.p[best].asked=true;meets_(g,g.p[best]);}
-    laws_(g);}
+    if(g.drill==0){laws_(g);}}
 void laws_(Game g){Thrown f=g.ball;if(g.held>=0){return;}if(f.goal()){int s=0;if(ball_x(g)*way_(g,0)<0){s=1;}if(s==0){g.score0+=1;}else{g.score1+=1;}int by=g.last;if(g.kicked>=0){by=g.kicked;if(g.p[by].side==s&&g.p[by].how==AT_GOAL&&g.first_==0){if(s==0){g.on0+=1;}else{g.on1+=1;}}}g.mode=SCORED;g.ms=0;g.side=1-s;g.owner=-1;g.whistle+=1;tells(g,TOLD_GOAL,by,s);return;}
     bool thrown=g.kicked>=0&&g.p[g.kicked].how==THROWN&&g.kick_ms<500;       // a throw starts outside the line, and is in play once it is over it
     if(g_abs(ball_z(g))>HALF_WIDE+B_HALF&&!thrown){g_given(g,1-g.last_side,THROWIN,TOLD_THROW,-1);return;}if(g_abs(ball_x(g))>HALF_LONG+B_HALF&&!f.netted&&!(g_abs(ball_z(g))<MOUTH_HALF&&ball_y(g)<UNDER_BAR&&g_abs(ball_x(g))<HALF_LONG+400)){int e=1;if(ball_x(g)<0){e=-1;}int home=0;if(way_(g,0)==e){home=1;}      // whose goal line it is

@@ -45,3 +45,8 @@ function cordsBuilt() { const { across: U, rows: J, roof: R, in_: I } = NET, she
   // a fine grid over any coarse one: `at` gives a coarse knot; the rest are between two or four
   const over = (w, h, at) => { const W = w * 2 - 1, H = h * 2 - 1, id = new Int32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = at(x >> 1, y >> 1), b = at(x + 1 >> 1, y >> 1), c = at(x >> 1, y + 1 >> 1), d = at(x + 1 >> 1, y + 1 >> 1); mids.push([a, b, c, d]); id[y * W + x] = mids.length - 1; if (x) lines.push(id[y * W + x - 1], id[y * W + x]); if (y) lines.push(id[(y - 1) * W + x], id[y * W + x]); } };
   over(U, J, sheet); for (const s of [0, 1]) over(I + 1, J - R, (i, j) => side(s, j + R, i)); return { mids: new Int16Array(mids.flat()), many: mids.length, lines: new Uint16Array(lines) }; }
+
+// Witches hats, as training grounds have them: soft orange cones 230 mm high on a square foot, with a white band. [x, z, ...] in mm.
+function hatsBuilt(l) { const s = new Soup(), orange = ink(0xe8551c), band = ink(0xf1efe6), N = 18; for (let k = 0; k < l.length; k += 2) { const x = l[k] / 1000, z = l[k + 1] / 1000; s.box(x - .105, 0, z - .105, x + .105, .014, z + .105, orange, 0);
+    for (const [y0, r0, y1, r1, c] of [[.014, .078, .105, .055, orange], [.105, .055, .15, .043, band], [.15, .043, .23, .02, orange]]) { const o = s.v.length / 10, up = (r0 - r1) / (y1 - y0), n = Math.hypot(1, up); for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, u = Math.cos(a), v = Math.sin(a); s.corner([x + u * r0, y0, z + v * r0], [u / n, up / n, v / n], c); s.corner([x + u * r1, y1, z + v * r1], [u / n, up / n, v / n], c); } for (let i = 0; i < N; i++) { const q = o + i * 2; s.i.push(q, q + 1, q + 3, q, q + 3, q + 2); } } }
+  return s; }
