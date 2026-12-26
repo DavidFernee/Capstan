@@ -74,7 +74,8 @@ CCAMMLoweringResult ccam_lower_m_fail(string error) {
 //
 // Output, exit and reading input are effects, and take the capability that ccam_lower_m_authorities threads
 // from main to the function that uses it. What is printed is `bytes log`: fixed text as a literal of
-// that label, and everything computed through escape_log, as the checker marked it.
+// that label, and everything computed through escape_log, as the checker marked it. Html and CsvText
+// are made the same way (ccam_lower_m_typed).
 //
 // Refused with "gated:" and what is missing, never lowered some other way: the builtins no step
 // has reached (ccam_lower_m_builtin), and the declarations of ccam_lower_m_gated_struct.
@@ -92,6 +93,9 @@ export const string CCAM_LOWER_M_TAINTED = "bytes tainted";
 const string CCAM_LOWER_M_INPUT = " tainted";
 // LogText: fixed text, and computed text that escape_log() has encoded.
 export const string CCAM_LOWER_M_LOG = "bytes log";
+// Html and CsvText: fixed text, and what escape_html() and escape_csv() have encoded.
+export const string CCAM_LOWER_M_HTML = "bytes html";
+export const string CCAM_LOWER_M_CSV = "bytes csv";
 export const string CCAM_LOWER_M_MSG_CHAR = "char_str value outside 0..255";
 export const string CCAM_LOWER_M_MSG_EXIT = "exit status outside 0..255";
 export const string CCAM_LOWER_M_MSG_ASSERT = "assertion failed";
@@ -304,7 +308,7 @@ CCAMMLowerPart? ccam_lower_m_part(CCAMMLowerShared sh, Type t) {
     if (el.k == TY_TAINT) { key = "string:tainted"; }
     if (is_labelled(el)) { key = ccam_lower_m_plain(type) + ":tainted"; }
     if (el.k == TY_STR) { key = "string"; }
-    if (el.k == TY_LOG) { key = "string:log"; }
+    if (ccam_lower_m_is_typed_text(type)) { key = "string:" + type.slice(6, type.len()); }
     if (el.k == TY_STRUCT || el.k == TY_ENUM || el.k == TY_LIST || el.k == TY_MAP) { key = type.slice(4, type.len()); }
     return new CCAMMLowerPart{type: type, key: key, module: "", exported: true};
 }
@@ -407,6 +411,9 @@ string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
     if (t.k == TY_STR) { return CCAM_LOWER_M_STRING; }
     if (t.k == TY_TAINT) { return CCAM_LOWER_M_TAINTED; }
     if (t.k == TY_LOG) { return CCAM_LOWER_M_LOG; }
+    if (t.k == TY_CSV) { return CCAM_LOWER_M_CSV; }
+    // Every category of markup (Html<Flow> and the rest) has the one label; a Url is not markup (G2-6).
+    if (t.k == TY_HTML && t.name != "Url") { return CCAM_LOWER_M_HTML; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) {
         if (let d = ccam_lower_m_declared(sh, t)) { return "ref " + ccam_lower_m_desc(d.s); }
         return "";
@@ -751,7 +758,7 @@ bool ccam_lower_m_fixed_param(Node p) { return p.s3 == "const" && ty_of(p).k == 
 // lowering it a second time, as LogText, changes nothing else.
 void ccam_lower_m_give(CCAMMLower l, Node e, Node callee, List<int> args) {
     for (int i = 0; i < callee.n; i += 1) {
-        if (ccam_lower_m_fixed_param(callee.kids[i])) { args.push(ccam_lower_m_log(l, e.kids[i])); }
+        if (ccam_lower_m_fixed_param(callee.kids[i])) { args.push(ccam_lower_m_typed(l, e.kids[i], CCAM_LOWER_M_LOG)); }
     }
     if (let needs = l.shared.authorities.get(callee.s)) {
         for (int c = 0; c < l.caps.len(); c += 1) {
@@ -892,8 +899,8 @@ int ccam_lower_m_bool_text(CCAMMLower l, Node at, int b, string type) {
     return d;
 }
 
-// The decimal digits of the integer e.
-int ccam_lower_m_digits(CCAMMLower l, Node e) {
+// The decimal digits of the integer e, as text of type `plain` unless the number is input's.
+int ccam_lower_m_digits(CCAMMLower l, Node e, string plain) {
     int v = ccam_lower_m_expr(l, e);
     if (v < 0) { return -1; }
     if (ccam_lower_m_plain(l.types[v]) != "int") {
@@ -901,67 +908,96 @@ int ccam_lower_m_digits(CCAMMLower l, Node e) {
         return -1;
     }
     // The digits of input's number are input's (decision 11).
-    string type = CCAM_LOWER_M_STRING;
+    string type = plain;
     if (ccam_lower_m_is_input(l.types[v])) { type = CCAM_LOWER_M_TAINTED; }
     return ccam_lower_m_unary(l, "int_to_bytes", type, v);
 }
 
-int ccam_lower_m_escaped(CCAMMLower l, int s) {
+// The result of the intrinsic `name` of the text in register s.
+int ccam_lower_m_encoded(CCAMMLower l, string name, string type, int s) {
     if (s < 0) { return -1; }
-    int d = ccam_lower_m_reg(l, CCAM_LOWER_M_LOG);
+    int d = ccam_lower_m_reg(l, type);
     if (d < 0) { return -1; }
-    ccam_lower_m_emit(l, ccam_m_intrinsic(d, "escape_log", ccam_m_ints1(s)));
+    ccam_lower_m_emit(l, ccam_m_intrinsic(d, name, ccam_m_ints1(s)));
     return d;
 }
 
-// Expression e as LogText, where the source takes one: a value of that type, or text the checker
-// knows to need no encoding, which is fixed text and the digits of numbers (it has put escape_log()
-// round every other part, log_encode). Fixed text is written as it stands, so each part of it is
-// lowered here as a literal with that label; nothing else gets the label without escape_log.
-int ccam_lower_m_log(CCAMMLower l, Node e) {
+// Is `type` text that is safe in one output grammar (LogText, Html, CsvText)?
+bool ccam_lower_m_is_typed_text(string type) { return ccam_lower_m_encoder(type) != ""; }
+
+// The builtin that encodes for such a type.
+string ccam_lower_m_encoder(string type) {
+    if (type == CCAM_LOWER_M_LOG) { return "escape_log"; }
+    if (type == CCAM_LOWER_M_HTML) { return "escape_html"; }
+    if (type == CCAM_LOWER_M_CSV) { return "escape_csv"; }
+    return "";
+}
+
+// Expression e as text of the typed-text type `to`, where the source takes one: a value of that
+// type, or text the checker knows to need no encoding, which is fixed text and the digits of
+// numbers (for LogText it has put escape_log() round every other part, log_encode). Fixed text is
+// written as it stands, so each part of it is lowered here as a literal with that label; nothing
+// else gets the label without its encoder, but for the digits of a CSV field (ccam_lower_m_spelt).
+int ccam_lower_m_typed(CCAMMLower l, Node e, string to) {
     if (l.error != "") { return -1; }
     if (l.depth >= CCAM_LOWER_M_MAX_DEPTH) {
         ccam_lower_m_err(l, "expression_depth_limit_exceeded");
         return -1;
     }
     l.depth += 1;
-    int r = ccam_lower_m_log_at(l, e);
+    int r = ccam_lower_m_typed_at(l, e, to);
     l.depth -= 1;
     return r;
 }
 
-int ccam_lower_m_log_at(CCAMMLower l, Node e) {
+// The number e in text of type `to`. A plain number's digits are a CSV field as they stand, which
+// escape_csv would put in quotation marks; elsewhere the encoder leaves them as they are.
+int ccam_lower_m_spelt(CCAMMLower l, Node e, string to) {
+    if (to != CCAM_LOWER_M_CSV) { return ccam_lower_m_encoded(l, ccam_lower_m_encoder(to), to, ccam_lower_m_digits(l, e, CCAM_LOWER_M_STRING)); }
+    int digits = ccam_lower_m_digits(l, e, to);
+    if (digits < 0 || l.types[digits] == to) { return digits; }
+    ccam_lower_m_err(l, "unsupported_typed_text");
+    return -1;
+}
+
+int ccam_lower_m_typed_at(CCAMMLower l, Node e, string to) {
     Type t = ty_of(e);
-    if (e.k == N_STR) { return ccam_lower_m_fixed(l, e, CCAM_LOWER_M_LOG); }
-    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && (t.k == TY_STR || t.k == TY_LOG)) {
-        int a = ccam_lower_m_log(l, e.kids[0]);
-        int b = ccam_lower_m_log(l, e.kids[1]);
-        return ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_LOG, a, b);
+    bool same = ccam_lower_m_type(l.shared, t) == to;
+    if (e.k == N_STR) { return ccam_lower_m_fixed(l, e, to); }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && (t.k == TY_STR || same)) {
+        int a = ccam_lower_m_typed(l, e.kids[0], to);
+        int b = ccam_lower_m_typed(l, e.kids[1], to);
+        return ccam_lower_m_op(l, "bytes_concat", to, a, b);
     }
     bool builtin = e.k == N_CALL && ccam_lower_m_callee(l.function_indices, e) < 0;
     if (builtin && e.kids.len() == 1) {
         Node of = e.kids[0];
         Type from = ty_of(of);
-        if ((e.s == "escape_log" && from.k == TY_LOG) || (e.s == "to_text" && (from.k == TY_STR || from.k == TY_LOG))) {
-            return ccam_lower_m_log(l, of);
+        bool already = ccam_lower_m_type(l.shared, from) == to;
+        string encoder = ccam_lower_m_encoder(to);
+        if ((e.s == "escape_log" && already) || (e.s == "to_text" && (from.k == TY_STR || already))) {
+            return ccam_lower_m_typed(l, of, to);
         }
-        if (e.s == "escape_log") { return ccam_lower_m_escaped(l, ccam_lower_m_expr(l, of)); }
-        if (e.s == "to_text" && from.k == TY_BOOL) {
+        if (e.s == encoder) { return ccam_lower_m_encoded(l, encoder, to, ccam_lower_m_expr(l, of)); }
+        if (e.s == "to_text" && from.k == TY_BOOL && (!is_labelled(from) || to != CCAM_LOWER_M_CSV)) {
             int b = ccam_lower_m_expr(l, of);
-            if (is_labelled(from)) { return ccam_lower_m_escaped(l, ccam_lower_m_bool_text(l, e, b, CCAM_LOWER_M_TAINTED)); }
-            return ccam_lower_m_bool_text(l, e, b, CCAM_LOWER_M_LOG);
+            if (!is_labelled(from)) { return ccam_lower_m_bool_text(l, e, b, to); }
+            return ccam_lower_m_encoded(l, encoder, to, ccam_lower_m_bool_text(l, e, b, CCAM_LOWER_M_TAINTED));
         }
-        if (e.s == "to_text" || e.s == "int_to_str") { return ccam_lower_m_escaped(l, ccam_lower_m_digits(l, of)); }
+        if ((e.s == "to_text" || e.s == "int_to_str") && from.k == TY_INT) { return ccam_lower_m_spelt(l, of, to); }
     }
     if (e.k == N_VAR && e.n == 1 && t.k == TY_STR) {
         // A constant whose value is fixed text: that text.
-        if (let d = l.shared.consts.get(e.s)) { return ccam_lower_m_log(l, d.kids[0]); }
+        if (let d = l.shared.consts.get(e.s)) { return ccam_lower_m_typed(l, d.kids[0], to); }
     }
-    if (t.k == TY_LOG && e.k != N_BIN && !builtin) { return ccam_lower_m_expr(l, e); }
+    if (same && e.k != N_BIN && !builtin) { return ccam_lower_m_expr(l, e); }
     if (e.k == N_VAR && t.k == TY_STR) {
-        if (let r = l.fixed_text.get(e.s)) { return r; }
+        if (let r = l.fixed_text.get(e.s)) {
+            if (to == CCAM_LOWER_M_LOG) { return r; }
+            ccam_lower_m_err(l, "gated: a constant parameter in Html or CsvText");
+        }
     }
-    ccam_lower_m_err(l, "unsupported_log_text");
+    ccam_lower_m_err(l, "unsupported_typed_text");
     return -1;
 }
 
@@ -971,7 +1007,7 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     if (e.s.len() > 9 && e.s.slice(0, 9) == "wrapping_") { return ccam_lower_m_wrapping(l, e); }
     if (e.s == "join") { return ccam_lower_m_join(l, e); }
     if (n == 1 && (e.s == "print" || e.s == "println")) {
-        int text = ccam_lower_m_log(l, e.kids[0]);
+        int text = ccam_lower_m_typed(l, e.kids[0], CCAM_LOWER_M_LOG);
         if (text < 0) { return -1; }
         ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, e.s, ccam_m_ints1(text));
         return 0;
@@ -995,7 +1031,13 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
             if (is_labelled(from)) { type = CCAM_LOWER_M_TAINTED; }
             return ccam_lower_m_bool_text(l, e, ccam_lower_m_expr(l, e.kids[0]), type);
         }
-        return ccam_lower_m_digits(l, e.kids[0]);
+        return ccam_lower_m_digits(l, e.kids[0], CCAM_LOWER_M_STRING);
+    }
+    if (n == 1 && (e.s == "escape_json" || e.s == "escape_c")) {
+        return ccam_lower_m_encoded(l, e.s, CCAM_LOWER_M_STRING, ccam_lower_m_expr(l, e.kids[0]));
+    }
+    if ((n == 1 && (e.s == "validate_ident" || e.s == "validate_int")) || (n == 3 && e.s == "validate_range")) {
+        return ccam_lower_m_validated(l, e);
     }
     if (n == 1 && e.s == "taint") { return ccam_lower_m_as(l, ccam_lower_m_expr(l, e.kids[0]), CCAM_LOWER_M_TAINTED); }
     if (n == 1 && (e.s == "exit" || e.s == "char_str" || e.s == "assert")) {
@@ -1022,6 +1064,23 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     }
     ccam_lower_m_err(l, "gated: the builtin " + e.s);
     return -1;
+}
+
+// A validator's call: the value, or none for text that it refuses.
+int ccam_lower_m_validated(CCAMMLower l, Node e) {
+    List<int> args = ccam_m_ints1(ccam_lower_m_as(l, ccam_lower_m_expr(l, e.kids[0]), CCAM_LOWER_M_TAINTED));
+    for (int i = 1; i < e.kids.len(); i += 1) { args.push(ccam_lower_m_expr(l, e.kids[i])); }
+    for (int i = 0; i < args.len(); i += 1) {
+        if (args[i] < 0) { return -1; }
+        if (i > 0 && ccam_lower_m_plain(l.types[args[i]]) != "int") {
+            ccam_lower_m_err(l, "operand_type_mismatch");
+            return -1;
+        }
+    }
+    int d = ccam_lower_m_reg(l, ccam_lower_m_type(l.shared, ty_of(e)));
+    if (d < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_intrinsic(d, e.s, args));
+    return d;
 }
 
 // The check that v is in 0..255.
@@ -1345,8 +1404,11 @@ int ccam_lower_m_coerced(CCAMMLower l, Node e, string want) {
         }
         return ccam_lower_m_none(l, want);
     }
-    if (want == CCAM_LOWER_M_LOG) { return ccam_lower_m_log(l, e); }
-    if (want == CCAM_LOWER_M_LOG + "?" && ty_of(e).k != TY_OPT) { return ccam_lower_m_present(l, ccam_lower_m_log(l, e)); }
+    if (ccam_lower_m_is_typed_text(want)) { return ccam_lower_m_typed(l, e, want); }
+    if (ccam_lower_m_is_optional(want) && ty_of(e).k != TY_OPT) {
+        string text = want.slice(0, want.len() - 1);
+        if (ccam_lower_m_is_typed_text(text)) { return ccam_lower_m_present(l, ccam_lower_m_typed(l, e, text)); }
+    }
     int v = ccam_lower_m_expr(l, e);
     if (!ccam_lower_m_is_optional(want)) { return ccam_lower_m_as(l, v, want); }
     if (v < 0 || ccam_lower_m_is_optional(l.types[v])) { return v; }
@@ -1395,7 +1457,7 @@ int ccam_lower_m_combine(CCAMMLower l, Node st, int old) {
     string op = "";
     if (ccam_lower_m_plain(type) == "int" && st.s == "+=") { op = "add_i"; }
     if (ccam_lower_m_plain(type) == "int" && st.s == "-=") { op = "sub_i"; }
-    if ((ccam_lower_m_is_text(type) || type == CCAM_LOWER_M_LOG) && st.s == "+=") { op = "bytes_concat"; }
+    if ((ccam_lower_m_is_text(type) || ccam_lower_m_is_typed_text(type)) && st.s == "+=") { op = "bytes_concat"; }
     if (op == "") {
         ccam_lower_m_err(l, "unsupported_compound_assignment");
         return -1;
@@ -1931,7 +1993,7 @@ int ccam_lower_m_constant(CCAMMLower l, Node e, string type) {
 
 int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     string type = ccam_lower_m_type(l.shared, ty_of(e));
-    if (type == CCAM_LOWER_M_LOG && (e.k == N_BIN || (e.k == N_CALL && !l.function_indices.has(e.s)))) { return ccam_lower_m_log(l, e); }
+    if (ccam_lower_m_is_typed_text(type) && (e.k == N_BIN || (e.k == N_CALL && !l.function_indices.has(e.s)))) { return ccam_lower_m_typed(l, e, type); }
     if (e.k == N_INT) {
         if (e.kids.len() != 0 || ccam_lower_m_plain(type) != "int") {
             ccam_lower_m_err(l, "invalid_integer_literal_ast");
@@ -3480,6 +3542,42 @@ test "CCAM v0.2-M lowering: computed text is printed through escape_log, fixed t
         }
     }
     assert(prints == 3 && escapes == 2);
+}
+
+// How often the program uses the intrinsic `name`.
+int ccam_lower_m_uses(CCAMMProgram p, string name) {
+    int n = 0;
+    for (int f = 0; f < p.functions.len(); f += 1) {
+        List<CCAMMInstr> is = p.functions[f].instructions;
+        for (int k = 0; k < is.len(); k += 1) { if (is[k].op == "intrinsic" && is[k].name == name) { n += 1; } }
+    }
+    return n;
+}
+
+test "CCAM v0.2-M lowering: Html and CsvText are fixed text and what their encoders give" {
+    CCAMMLoweringResult h = ccam_lower_m_text(
+        "Html cell(Tainted t, int n) { return $\"<td>{escape_html(t)} {n}</td>\"; }\n" +
+        "int main() { println(escape_log(cell(taint(\"a\"), 2))); return 0; }\n");
+    assert(h.ok && ccam_m_validate(h.program).ok);
+    // The number too: its digits come back as they were.
+    assert(ccam_lower_m_uses(h.program, "escape_html") == 2 && ccam_lower_m_uses(h.program, "escape_log") == 1);
+    CCAMMLoweringResult c = ccam_lower_m_text(
+        "CsvText row(Tainted t, int n) { return escape_csv(t) + \",\" + int_to_str(n) + $\",{n > 1}\"; }\n" +
+        "int main() { println(escape_log(row(taint(\"a\"), 2))); return 0; }\n");
+    assert(c.ok && ccam_m_validate(c.program).ok);
+    // A number and a truth value are fields without quotation marks.
+    assert(ccam_lower_m_uses(c.program, "escape_csv") == 1);
+    assert(ccam_lower_m_error("CsvText head(const string s) { return s + \",\"; } int main() { println(escape_log(head(\"a\"))); return 0; }") ==
+        "gated: a constant parameter in Html or CsvText");
+}
+
+test "CCAM v0.2-M lowering: a validator gives a plain value, or none" {
+    CCAMMLoweringResult m = ccam_lower_m_text(
+        "int port(Tainted t) { if (let n = validate_range(t, 1, 65535)) { return n; } return 0; }\n" +
+        "int main() { if (let s = validate_ident(taint(\"a\"))) { return s.len() + port(taint(\"7\")); } return 1; }\n");
+    assert(m.ok && ccam_m_validate(m.program).ok);
+    assert(ccam_lower_m_uses(m.program, "validate_range") == 1 && ccam_lower_m_uses(m.program, "validate_ident") == 1);
+    assert(ccam_lower_m_error("int main() { if (let u = url(taint(\"a\"))) { return 1; } return 0; }") != "");
 }
 
 // The register types of a function's parameters.

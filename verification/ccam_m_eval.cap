@@ -23,6 +23,7 @@
 import "ccam_core.cap";
 import "ccam_m.cap";
 import "ccam_m_choices.cap";
+import "ccam_m_intrinsics.cap";
 
 export const int CCAM_M_V_UNINIT = 0;
 export const int CCAM_M_V_INT = 1;
@@ -632,7 +633,8 @@ const int CCAM_M_OP_WRAPPING_SUB = 57;
 const int CCAM_M_OP_WRAPPING_MUL = 58;
 const int CCAM_M_OP_WRAPPING_SHL = 59;
 const int CCAM_M_OP_NOT_I = 60;
-const int CCAM_M_OP_ESCAPE_LOG = 61;
+// This one and those after it are the intrinsics, in the order of CCAM_M_INTRINSICS.
+const int CCAM_M_OP_INTRINSIC = 61;
 
 int ccam_m_opcode(string op) {
     if (op == "const_i") { return CCAM_M_OP_CONST_I; }
@@ -695,8 +697,6 @@ int ccam_m_opcode(string op) {
     if (op == "wrapping_mul") { return CCAM_M_OP_WRAPPING_MUL; }
     if (op == "wrapping_shl") { return CCAM_M_OP_WRAPPING_SHL; }
     if (op == "not_i") { return CCAM_M_OP_NOT_I; }
-    // The one intrinsic the validator admits.
-    if (op == "intrinsic") { return CCAM_M_OP_ESCAPE_LOG; }
     return 0;
 }
 
@@ -705,7 +705,12 @@ List<List<int>> ccam_m_opcode_table(List<CCAMMRFunction> functions) {
     for (int i = 0; i < functions.len(); i += 1) {
         List<int> row = new List<int>();
         for (int j = 0; j < functions[i].instructions.len(); j += 1) {
-            row.push(ccam_m_opcode(functions[i].instructions[j].op));
+            CCAMMInstr ins = functions[i].instructions[j];
+            if (ins.op == "intrinsic") {
+                row.push(CCAM_M_OP_INTRINSIC + ccam_m_intrinsic_index(ins.name));
+            } else {
+                row.push(ccam_m_opcode(ins.op));
+            }
         }
         table.push(row);
     }
@@ -986,12 +991,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
     }
     if (op == CCAM_M_OP_BOX) {
         if (!ccam_m_readable(m, g[1])) { return false; }
-        if (!ccam_m_admit(m, g[0], ccam_m_size_of_new(CCAM_M_OBJ_BOX, 1), ccam_m_ints1(g[1]))) { return false; }
-        int o = ccam_m_alloc(m, CCAM_M_OBJ_BOX, -1, 0);
-        m.heap[o].cells.push(ccam_m_vcopy(ccam_m_get(m, g[1])));
-        m.heap[o].init.push(true);
-        ccam_m_put(m, g[0], ccam_m_vref(o));
-        return true;
+        return ccam_m_new_box(m, g[0], ccam_m_vcopy(ccam_m_get(m, g[1])), ccam_m_ints1(g[1]));
     }
     if (op == CCAM_M_OP_CONST_NONE) {
         ccam_m_put(m, g[0], ccam_m_vnone());
@@ -1011,12 +1011,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
         return ccam_m_exec_bits(m, op, g[0], ccam_m_get(m, g[1]).i, ccam_m_get(m, g[2]).i);
     }
-    if (op == CCAM_M_OP_ESCAPE_LOG) {
-        if (!ccam_m_read_all(m, ins.args)) { return false; }
-        int s = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_BYTES);
-        if (s < 0) { return false; }
-        return ccam_m_new_bytes(m, g[0], ccam_m_escape_log(m.heap[s].bytes));
-    }
+    if (op >= CCAM_M_OP_INTRINSIC) { return ccam_m_exec_intrinsic(m, ins.name, g[0], ins.args); }
     if (op == CCAM_M_OP_NOT_I) {
         if (!ccam_m_readable(m, g[1])) { return false; }
         ccam_m_put(m, g[0], ccam_m_vint(~ccam_m_get(m, g[1]).i));
@@ -1055,26 +1050,42 @@ export List<int> ccam_m_decimal(int n) {
     return out;
 }
 
-// escape_log (amendment 1, R1), as SPEC defines it: a backslash is doubled; printable ASCII and valid
-// UTF-8 but for the controls, separators and marks that disguise a line are kept; every other byte
-// is `\xHH`.
-export List<int> ccam_m_escape_log(List<int> s) {
-    List<int> out = new List<int>();
-    int i = 0;
-    while (i < s.len()) {
-        int kept = 0;
-        if (s[i] >= 32 && s[i] < 127) { kept = 1; }
-        if (s[i] >= 128) { kept = ccam_m_ch_letter(s, i); }
-        if (s[i] == '\\') { out.push('\\'); }
-        if (kept == 0) {
-            string digits = "0123456789abcdef";
-            out.push('\\'); out.push('x'); out.push(digits.at(s[i] / 16)); out.push(digits.at(s[i] % 16));
-            i += 1;
-        }
-        for (int k = 0; k < kept; k += 1) { out.push(s[i + k]); }
-        i += kept;
+// Amendment 1, R1: the reference definitions are in ccam_m_intrinsics.cap.
+bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args) {
+    if (!ccam_m_read_all(m, args)) { return false; }
+    int o = ccam_m_obj(m, args[0], CCAM_M_OBJ_BYTES);
+    if (o < 0) { return false; }
+    List<int> s = m.heap[o].bytes;
+    if (name == "escape_log") { return ccam_m_new_bytes(m, dst, ccam_m_escape_log(s)); }
+    if (name == "escape_html") { return ccam_m_new_bytes(m, dst, ccam_m_escape_html(s)); }
+    if (name == "escape_csv") { return ccam_m_new_bytes(m, dst, ccam_m_escape_csv(s)); }
+    if (name == "escape_json") { return ccam_m_new_bytes(m, dst, ccam_m_escape_json(s)); }
+    if (name == "escape_c") { return ccam_m_new_bytes(m, dst, ccam_m_escape_c(s)); }
+    if (name == "validate_ident") {
+        if (ccam_m_is_ident(s)) { return ccam_m_new_bytes(m, dst, s); }
+        ccam_m_put(m, dst, ccam_m_vnone());
+        return true;
     }
-    return out;
+    if (name == "validate_int" || name == "validate_range") {
+        if (let v = ccam_m_read_int(s)) {
+            bool within = true;
+            if (name == "validate_range") { within = v >= ccam_m_get(m, args[1]).i && v <= ccam_m_get(m, args[2]).i; }
+            if (within) { return ccam_m_new_box(m, dst, ccam_m_vint(v), ccam_m_ints0()); }
+        }
+        ccam_m_put(m, dst, ccam_m_vnone());
+        return true;
+    }
+    return ccam_m_fault(m, "invalid_instruction");
+}
+
+// A new box of v, an optional number or truth value; `from` are the registers read for it.
+bool ccam_m_new_box(CCAMMMachine m, int dst, CCAMMValue v, List<int> from) {
+    if (!ccam_m_admit(m, dst, ccam_m_size_of_new(CCAM_M_OBJ_BOX, 1), from)) { return false; }
+    int o = ccam_m_alloc(m, CCAM_M_OBJ_BOX, -1, 0);
+    m.heap[o].cells.push(v);
+    m.heap[o].init.push(true);
+    ccam_m_put(m, dst, ccam_m_vref(o));
+    return true;
 }
 
 // Amendment 1, G2-1, as SPEC defines each operator: a shift count is 0..63 (invalid_shift), shl_i

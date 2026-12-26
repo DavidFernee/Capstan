@@ -884,7 +884,7 @@ else
   bad "CCAM v0.2-M bit operations (G2-1)" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_intrinsics_tests.cap" 2>&1)"; then
-  ok "v0.2-M intrinsics (amendment 1, R1): escape_log against SPEC's words in Python, and its signature"
+  ok "v0.2-M intrinsics (amendment 1, R1): each against SPEC's words in Python, and its signature"
 else
   bad "CCAM v0.2-M intrinsics (R1)" "$out"
 fi

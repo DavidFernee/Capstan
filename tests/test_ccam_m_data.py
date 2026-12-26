@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Structs, lists, maps, optionals, constants, enums, closures, bit operations and output in the CCAM
-v0.2-M lowering (migration plan steps 2.4 to 2.10 and 2.14).
+v0.2-M lowering (migration plan steps 2.4 to 2.11 and 2.14).
 
 As tests/test_ccam_m_strings.py, whose driver and comparison this uses: the lowering
 (verification/ccam_lowering_m.cap) is run through tools/ccam_m_eval.cap and compared with a build
@@ -482,6 +482,17 @@ int main() {
 """,
 }
 
+# What an escaper changes or a validator refuses, and what each lets through.
+PIECES = [b"a", b"Z_9", b" ", b"&", b"<", b">", b'"', b"'", b"\\", b"?", b"\t", b"\r", b"\f", b"\x00", b"\x1b", b"\x7f", b"\x80",
+          b"\xc3\xa9", b"\xc3", b"\xe2\x80\xa8", b"\xe2\x80\xa9", b"\xe2\x80", b"\xed\xa0\x80", b"\xf0\x9f\x98\x80", b"\xf4\x90\x80\x80",
+          b"=", b"+", b"-", b"@", b"\xef\xbc\x9d", b"\xef\xbc\xa0", b"\xef\xbc"]
+
+
+def mixed(k):
+    rng = random.Random(k)
+    return b"".join(rng.choice(PIECES) for _ in range(rng.randint(2, 40)))
+
+
 # Programs that read input (step 2.10), with the command lines and standard input each is run with.
 READING = {
     "arguments": ("""Tainted text(Tainted t) { return t + "!"; }
@@ -514,6 +525,64 @@ int main() {
     return 0;
 }
 """, [((what, n), b"ab") for what in ("line", "bytes", "count", "each", "total") for n in ("low", "over", "max", "none")]),
+    "escapers": ("""int main() {
+    if (let t = read_bytes(4096)) {
+        println(escape_log(escape_html(t))); println(escape_log(escape_csv(t)));
+        println(escape_log(escape_json(t))); println(escape_log(escape_c(t))); println(escape_log(t));
+        println(escape_log(escape_csv(escape_json(t)) + ",x," + escape_csv(t)));
+    }
+    return 0;
+}
+""", [((), b"")] + [((), c) for c in (bytes(range(256)), b"  =1", b"  ", b"=", b"-1", b"\x0b1", b" @", b"\xef\xbc\x8b1")] + [((), mixed(k)) for k in range(12)]),
+    "validators": ("""int main() {
+    List<Tainted> a = args(3, 400, 1200);
+    if (let id = validate_ident(a[0])) { println("name " + id); } else { println("no name"); }
+    if (let n = validate_int(a[0])) { println($"number {n}"); } else { println("no number"); }
+    if (let n = validate_range(a[0], -5, 5)) { println($"near {n}"); } else { println("not near"); }
+    if (a.len() > 2) { if (let hi = validate_int(a[2])) { if (let lo = validate_int(a[1])) { if (let n = validate_range(a[0], lo, hi)) { return n; } } } }
+    if (let n = validate_range(a[0], 0, a[0].len())) { println($"within its length {n}"); }
+    return 100;
+}
+""", [((x,), b"") for x in ("a", "_9", "9a", "", "a-b", "x" * 255, "x" * 256, "0", "-0", "00", "+1", " 1", "1 ", "-", "5", "6", "-5", "-6",
+                            "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "99999999999999999999")]
+      + [(("7", "7", "9"), b""), (("7", "5", "7"), b""), (("7", "8", "9"), b""), (("7", "9", "5"), b"")]),
+    "typed_text": ("""const string HEAD = "x,y";
+struct Page { Html body; List<CsvText> rows; }
+Html cell(Tainted t) { return "<td>" + escape_html(t) + "</td>"; }
+CsvText row(CsvText first, int n) { return first + "," + int_to_str(n) + $",{n + 1},{n > 2}"; }
+Html? maybe(Tainted bool b) { if (b) { return "<b>x</b>"; } return none; }
+int main() {
+    List<Tainted> a = args(8, 200, 800);
+    Html page = "<table>";
+    page = "<p>start</p>";
+    List<CsvText> rows = new List<CsvText>();
+    Map<Html> cells = new Map<Html>();
+    int sum = 0;
+    for (int i = 0; i < a.len(); i += 1) {
+        page += "<p>" + escape_html(a[i]) + "</p>";
+        cells.set("k" + int_to_str(i), $"<i>{escape_html(a[i])}</i>");
+        println(escape_log(escape_json(a[i])));
+        println(escape_log(escape_c(a[i])));
+        if (let id = validate_ident(a[i])) { println("ident " + id + " " + int_to_str(id.len())); } else { println("no ident"); }
+        if (let n = validate_int(a[i])) { println("int " + int_to_str(n)); sum = n % 7; } else { println("no int"); }
+        if (let n = validate_range(a[i], -5, 5)) { println("range " + int_to_str(n)); } else { println("no range"); }
+        if (let n = validate_range(a[i], 0, a[i].len())) { println("len range " + int_to_str(n)); }
+    }
+    if (a.len() > 1) { rows.push(row(escape_csv(a[0]), 7)); rows.push(row(escape_csv(a[1]), -7)); }
+    Page p = new Page{body: page, rows: rows};
+    println(escape_log(p.body));
+    println(escape_log(p.rows[0])); println(escape_log(p.rows[1]));
+    if (let c = cells.get("k0")) { println(escape_log(c)); }
+    if (let m = maybe(a.len() > 1)) { println(escape_log(m)); } else { println("none"); }
+    CsvText line = "h," + HEAD;
+    line += "," + escape_csv("z");
+    println(escape_log(line));
+    println(escape_log(escape_html("<&>")));
+    Html<Flow> t = html"<p class=\\"c\\">{a.len()}</p>";
+    println(escape_log(t));
+    return sum & 7;
+}
+""", [(("a<b", "42", "=1", "x'\"\\?", "-3", "id_9", b"\x01\xe2\x80\xa8"), b""), ((), b""), (("9",), b"")]),
     "a_filter": ("""// Reads until the end, and stops the program from a function that has every authority.
 int seen(Map<Tainted int> m, Tainted l) {
     if (l == "quit") { exit(9); }
@@ -574,6 +643,8 @@ export int at(List<int> l, int i) { return l[i]; }
 
 # Deliberately wrong lowerings: (name, text in the lowering, replacement).
 MUTANTS = [
+    ("a number in quotation marks in CsvText", "    if (to != CCAM_LOWER_M_CSV) {", "    if (to != \"\") {"),
+    ("the escaper of JSON for that of C", "return ccam_lower_m_encoded(l, e.s, CCAM_LOWER_M_STRING,", "return ccam_lower_m_encoded(l, \"escape_json\", CCAM_LOWER_M_STRING,"),
     ("a list index check that admits the length",
      'ccam_lower_m_emit_check(l, ccam_lower_m_op(l, "lt_i", "bool", i, length), diag);\n    }',
      'ccam_lower_m_check_not_lt(l, length, i, diag);\n    }'),
@@ -595,9 +666,9 @@ MUTANTS = [
     ("a key set again that leaves the old value", "    ccam_lower_m_put(l, t, CCAM_LOWER_M_ENTRY_VALUE, 2);\n", ""),
     ("a removal that loses the smaller side", "    ccam_lower_m_put(l, next, CCAM_LOWER_M_ENTRY_LEFT, smaller);\n", ""),
     ("clear() that keeps the length", "    ccam_lower_m_set_length(l, 0, zero);\n", ""),
-    ("fixed text encoded as computed text is", "    if (e.k == N_STR) { return ccam_lower_m_fixed(l, e, CCAM_LOWER_M_LOG); }\n",
-     "    if (e.k == N_STR) { return ccam_lower_m_escaped(l, ccam_lower_m_expr(l, e)); }\n"),
-    ("a function's fixed text given as another parameter's", "args.push(ccam_lower_m_log(l, e.kids[i])); }", "args.push(ccam_lower_m_log(l, e.kids[e.kids.len() - 1])); }"),
+    ("fixed text encoded as computed text is", "    if (e.k == N_STR) { return ccam_lower_m_fixed(l, e, to); }\n",
+     "    if (e.k == N_STR) { return ccam_lower_m_encoded(l, ccam_lower_m_encoder(to), to, ccam_lower_m_expr(l, e)); }\n"),
+    ("a function's fixed text given as another parameter's", "args.push(ccam_lower_m_typed(l, e.kids[i], CCAM_LOWER_M_LOG)); }", "args.push(ccam_lower_m_typed(l, e.kids[e.kids.len() - 1], CCAM_LOWER_M_LOG)); }"),
     ("println without its line feed", "ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, e.s, ccam_m_ints1(text));",
      'ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, "print", ccam_m_ints1(text));'),
     ("a truth value turned over when it is labelled", "    return ccam_lower_m_not(l, opposite);\n", "    return opposite;\n"),
@@ -997,7 +1068,7 @@ def main():
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.10 and 2.14): %d programs written for a rule each, %d that read input (%d runs), %d of two modules and %d generated ones"
+        print("pass  v0.2-M data (steps 2.4 to 2.11 and 2.14): %d programs written for a rule each, %d that read input (%d runs), %d of two modules and %d generated ones"
               " (%d over maps, %d that print, %d over input; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
               % (written, len(READING), len(programs) - written, len(modules), len(generated), len(maps), len(printing), len(labelled), ends["exit"], ends["check"], seed))
 

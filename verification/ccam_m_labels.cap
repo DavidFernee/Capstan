@@ -8,10 +8,10 @@
 // Why a pass over the instructions suffices for the labels: register, field, cell and return types
 // are exact and labels are part of them (§2, §4), so `move`, calls, fields, arrays and optionals carry
 // a label unchanged. Only the instructions checked here produce a byte string or a scalar whose label
-// differs from its operands', read the bytes of one, or hand one to a sink. `relabel` and the
-// intrinsics, the profile's sanitiser routes, are not admitted yet (Q-L2, Q-I1), so no label is ever
-// lowered: tainted bytes and the numbers and truth values computed from them reach no sink but as
-// tainted text, and secret bytes leave only as the boolean of `secret_eq`. What a branch on a tainted
+// differs from its operands', read the bytes of one, or hand one to a sink. `relabel` is not
+// admitted (Q-L2): a label is lowered only by an intrinsic (R1), which computes its result, so tainted
+// bytes and the numbers and truth values computed from them reach a sink only escaped or validated,
+// and secret bytes leave only as the boolean of `secret_eq`. What a branch on a tainted
 // value can choose is judged by ccam_m_choices.cap.
 //
 // It relies on ccam_m_parse_type (ccam_m.cap) for every type it inspects: the structural
@@ -182,9 +182,10 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         return "";
     }
     if (op == "int_to_bytes") {
-        // Decision 11: a labelled number turned into text is tainted text.
+        // Decision 11: a labelled number turned into text is tainted text. The digits of a plain one
+        // are a CSV field as they stand: escape_csv would quote them, which the source does not.
         int l = ccam_m_label_at(f, g[0]);
-        if (l != CCAM_M_LABEL_TAINTED && l != CCAM_M_LABEL_TRUSTED) { return "label_result"; }
+        if (l != CCAM_M_LABEL_TAINTED && l != CCAM_M_LABEL_TRUSTED && l != CCAM_M_LABEL_CSV) { return "label_result"; }
         if (ccam_m_label_input(f, g[1]) && l != CCAM_M_LABEL_TAINTED) { return "label_result"; }
         return "";
     }
@@ -207,9 +208,18 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         return "";
     }
     if (op == "intrinsic") {
-        // §4's table and R1: escape_log gives `log`, of any text but a secret.
-        if (ccam_m_label_at(f, ins.args[0]) == secret) { return "label_secret_read"; }
-        if (ccam_m_label_at(f, g[0]) != CCAM_M_LABEL_LOG) { return "label_result"; }
+        // §4's table and R1: an escaper takes any text but a secret and gives the label it encodes
+        // for; a validator takes untrusted text and gives a plain value, which keeps the origin mark
+        // (ccam_m_choices.cap).
+        int of = ccam_m_label_at(f, ins.args[0]);
+        if (of == secret) { return "label_secret_read"; }
+        if (ccam_m_intrinsic_validates(ins.name) && of != CCAM_M_LABEL_TAINTED) { return "label_operand"; }
+        int to = CCAM_M_LABEL_TRUSTED;
+        if (ins.name == "escape_log") { to = CCAM_M_LABEL_LOG; }
+        if (ins.name == "escape_html") { to = CCAM_M_LABEL_HTML; }
+        if (ins.name == "escape_csv") { to = CCAM_M_LABEL_CSV; }
+        if (ins.name == "validate_int" || ins.name == "validate_range") { to = 0; }
+        if (ccam_m_label_at(f, g[0]) != to) { return "label_result"; }
         return "";
     }
     if (op == "effect" && (ins.name == "print" || ins.name == "println" || ins.name == "write")) {

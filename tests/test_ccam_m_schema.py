@@ -58,11 +58,12 @@ class SchemaAgreesWithValidator(unittest.TestCase):
 
     def test_intrinsics_match(self):
         text = VALIDATOR.read_text(encoding="utf-8")
-        body = text[text.index('if (op == "intrinsic") {'):]
-        admitted = set(re.findall(r'ins\.name != "([a-z_]+)"', body[:body.index("\n    }\n")]))
+        body = text[text.index("List<string> ccam_m_intrinsic_names() {"):]
+        admitted = re.findall(r'l\.push\("([a-z_]+)"\);', body[:body.index("\n}\n")])
+        self.assertIn('if (ccam_m_intrinsic_index(ins.name) < 0) { return ccam_m_fail(c, "undecided:Q-I1"); }', text)
         given = [alt["properties"]["name"]["enum"] for alt in schema()["$defs"]["instruction"]["oneOf"]
                  if alt["properties"]["op"].get("const") == "intrinsic"]
-        self.assertEqual([sorted(admitted)], given)
+        self.assertEqual([admitted], given)
 
     def test_every_object_is_closed(self):
         for path, node in walk(schema()):

@@ -410,6 +410,28 @@ export CCAMMInstr ccam_m_effect(int dst, bool has_dst, int cap, string op, List<
     return i;
 }
 
+// The intrinsics of the profile (amendment 1, R1 and R2), in the order the evaluator numbers them.
+// escape_c, the body of a C literal, has escape_json's signature.
+export const List<string> CCAM_M_INTRINSICS = ccam_m_intrinsic_names();
+
+List<string> ccam_m_intrinsic_names() {
+    List<string> l = new List<string>();
+    l.push("escape_log"); l.push("escape_html"); l.push("escape_csv"); l.push("escape_json"); l.push("escape_c");
+    l.push("validate_ident"); l.push("validate_int"); l.push("validate_range");
+    return l;
+}
+
+// The number of the intrinsic `name`, or -1.
+export int ccam_m_intrinsic_index(string name) {
+    for (int i = 0; i < CCAM_M_INTRINSICS.len(); i += 1) { if (CCAM_M_INTRINSICS[i] == name) { return i; } }
+    return -1;
+}
+
+// Does it give its result, or none for text that it refuses?
+export bool ccam_m_intrinsic_validates(string name) {
+    return name == "validate_ident" || name == "validate_int" || name == "validate_range";
+}
+
 export CCAMMInstr ccam_m_intrinsic(int dst, string name, List<int> args) {
     CCAMMInstr i = ccam_m_op1("intrinsic", dst);
     i.name = name;
@@ -1375,13 +1397,23 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
     }
     if (op == "relabel") { return ccam_m_fail(c, "undecided:Q-L2"); }
     if (op == "intrinsic") {
-        // The closed table (amendment 1, R1 and R2), of which escape_log is admitted: it computes its
-        // result, and the label checker has its signature.
-        if (ins.name != "escape_log") { return ccam_m_fail(c, "undecided:Q-I1"); }
+        // The closed table (amendment 1, R1 and R2): each computes its result, and the label checker
+        // has its signature.
+        if (ccam_m_intrinsic_index(ins.name) < 0) { return ccam_m_fail(c, "undecided:Q-I1"); }
         if (!ccam_m_shape(c, ins, 1, false, 0, true, true, false)) { return false; }
-        if (ins.args.len() != 1) { return ccam_m_fail(c, "intrinsic_signature"); }
+        bool range = ins.name == "validate_range";
+        int count = 1;
+        if (range) { count = 3; }
+        if (ins.args.len() != count) { return ccam_m_fail(c, "intrinsic_signature"); }
         if (!ccam_m_regs_ok(c, f, g) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
-        return ccam_m_bytes_of(c, f.types[g[0]]) != 0 && ccam_m_bytes_of(c, f.types[ins.args[0]]) != 0;
+        if (ccam_m_bytes_of(c, f.types[ins.args[0]]) == 0) { return false; }
+        for (int k = 1; k < count; k += 1) { if (!ccam_m_any_int(c, f, ins.args[k])) { return false; } }
+        // A validator gives none for text it refuses.
+        CCAMMType to = f.types[g[0]];
+        int kind = CCAM_M_BYTES;
+        if (range || ins.name == "validate_int") { kind = CCAM_M_INT; }
+        if (to.kind != kind || to.optional != (range || ccam_m_intrinsic_validates(ins.name))) { return ccam_m_fail(c, "type_mismatch"); }
+        return true;
     }
     return ccam_m_fail(c, "unknown_opcode");
 }

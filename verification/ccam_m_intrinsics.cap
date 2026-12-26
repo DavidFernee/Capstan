@@ -1,0 +1,173 @@
+// The intrinsics of CCAM v0.2-M (amendment 1, R1): what each computes, as SPEC defines the source's
+// builtin of that name. The evaluator runs these; a native lowering must give the same bytes.
+import "ccam_m.cap";
+import "ccam_m_choices.cap";
+
+void ccam_m_add_text(List<int> out, string s) {
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+}
+
+void ccam_m_add_hex(List<int> out, int b) {
+    string digits = "0123456789abcdef";
+    out.push(digits.at(b / 16));
+    out.push(digits.at(b % 16));
+}
+
+// How many bytes the UTF-8 character at s[i] has, for one beyond ASCII; 0 where the bytes are not UTF-8
+// (an overlong form, a surrogate and a number beyond U+10FFFF are not).
+int ccam_m_utf8_length(List<int> s, int i) {
+    int a = s[i];
+    int n = 0;
+    int low = 0x80;             // what the second byte may be
+    int high = 0xBF;
+    if (a >= 0xC2 && a <= 0xDF) { n = 2; }
+    if (a >= 0xE0 && a <= 0xEF) { n = 3; }
+    if (a >= 0xF0 && a <= 0xF4) { n = 4; }
+    if (a == 0xE0) { low = 0xA0; }
+    if (a == 0xED) { high = 0x9F; }
+    if (a == 0xF0) { low = 0x90; }
+    if (a == 0xF4) { high = 0x8F; }
+    if (n == 0 || i + n > s.len()) { return 0; }
+    if (s[i + 1] < low || s[i + 1] > high) { return 0; }
+    for (int k = 2; k < n; k += 1) { if (s[i + k] < 0x80 || s[i + k] > 0xBF) { return 0; } }
+    return n;
+}
+
+// escape_log: a backslash is doubled; printable ASCII and valid
+// UTF-8 but for the controls, separators and marks that disguise a line are kept; every other byte
+// is `\xHH`.
+export List<int> ccam_m_escape_log(List<int> s) {
+    List<int> out = new List<int>();
+    int i = 0;
+    while (i < s.len()) {
+        int kept = 0;
+        if (s[i] >= 32 && s[i] < 127) { kept = 1; }
+        if (s[i] >= 128) { kept = ccam_m_ch_letter(s, i); }
+        if (s[i] == '\\') { out.push('\\'); }
+        if (kept == 0) {
+            ccam_m_add_text(out, "\\x");
+            ccam_m_add_hex(out, s[i]);
+            i += 1;
+        }
+        for (int k = 0; k < kept; k += 1) { out.push(s[i + k]); }
+        i += kept;
+    }
+    return out;
+}
+
+// escape_html: the five characters that markup gives a meaning, as references; a control that is not
+// white space, and DEL, as U+FFFD.
+export List<int> ccam_m_escape_html(List<int> s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) {
+        int b = s[i];
+        bool space = b == 9 || b == 10 || b == 12 || b == 13;
+        if (b == '&') { ccam_m_add_text(out, "&amp;"); }
+        else if (b == '<') { ccam_m_add_text(out, "&lt;"); }
+        else if (b == '>') { ccam_m_add_text(out, "&gt;"); }
+        else if (b == '"') { ccam_m_add_text(out, "&quot;"); }
+        else if (b == '\'') { ccam_m_add_text(out, "&#39;"); }
+        else if ((b < 32 && !space) || b == 127) { out.push(0xEF); out.push(0xBF); out.push(0xBD); }
+        else { out.push(b); }
+    }
+    return out;
+}
+
+// Would a spreadsheet read s as a formula? After any spaces: "=", "+", "-" or "@" (also full-width),
+// or white space other than a space.
+bool ccam_m_is_formula(List<int> s) {
+    int i = 0;
+    while (i < s.len() && s[i] == ' ') { i += 1; }
+    if (i == s.len()) { return false; }
+    int b = s[i];
+    if (b == '=' || b == '+' || b == '-' || b == '@' || (b >= 9 && b <= 13)) { return true; }
+    if (s.len() - i < 3 || b != 0xEF || s[i + 1] != 0xBC) { return false; }
+    int last = s[i + 2];
+    return last == 0x9D || last == 0x8B || last == 0x8D || last == 0xA0;
+}
+
+// escape_csv: one quoted field, in which a formula begins with an apostrophe.
+export List<int> ccam_m_escape_csv(List<int> s) {
+    List<int> out = new List<int>();
+    out.push('"');
+    if (ccam_m_is_formula(s)) { out.push('\''); }
+    for (int i = 0; i < s.len(); i += 1) {
+        if (s[i] == '"') { out.push('"'); }
+        out.push(s[i]);
+    }
+    out.push('"');
+    return out;
+}
+
+// escape_json: the contents of a JSON string, safe inside an HTML script too. What is not UTF-8 is
+// U+FFFD, a byte at a time.
+export List<int> ccam_m_escape_json(List<int> s) {
+    List<int> out = new List<int>();
+    int i = 0;
+    while (i < s.len()) {
+        int b = s[i];
+        int n = 1;
+        if (b == '"' || b == '\\') { out.push('\\'); out.push(b); }
+        else if (b == 10) { ccam_m_add_text(out, "\\n"); }
+        else if (b == 9) { ccam_m_add_text(out, "\\t"); }
+        else if (b == 13) { ccam_m_add_text(out, "\\r"); }
+        else if (b < 32 || b == 127 || b == '<' || b == '>' || b == '&') { ccam_m_add_text(out, "\\u00"); ccam_m_add_hex(out, b); }
+        else if (b < 128) { out.push(b); }
+        else {
+            n = ccam_m_utf8_length(s, i);
+            // U+2028 and U+2029, which end a line in a script.
+            bool ends = n == 3 && b == 0xE2 && s[i + 1] == 0x80 && (s[i + 2] == 0xA8 || s[i + 2] == 0xA9);
+            if (n == 0) { ccam_m_add_text(out, "\\ufffd"); n = 1; }
+            else if (ends) { ccam_m_add_text(out, "\\u20"); ccam_m_add_hex(out, s[i + 2] - 0x80); }
+            else { for (int k = 0; k < n; k += 1) { out.push(s[i + k]); } }
+        }
+        i += n;
+    }
+    return out;
+}
+
+// escape_c: the body of a C string literal. "?" is escaped, so that none is part of a trigraph, and
+// every byte but printable ASCII is three octal digits.
+export List<int> ccam_m_escape_c(List<int> s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) {
+        int b = s[i];
+        if (b == '\\' || b == '"' || b == '?') { out.push('\\'); }
+        if (b >= 32 && b < 127) {
+            out.push(b);
+        } else {
+            out.push('\\');
+            out.push('0' + b / 64); out.push('0' + b / 8 % 8); out.push('0' + b % 8);
+        }
+    }
+    return out;
+}
+
+// validate_ident: 1 to 255 letters, digits and "_", the first not a digit.
+export bool ccam_m_is_ident(List<int> s) {
+    if (s.len() == 0 || s.len() > 255) { return false; }
+    for (int i = 0; i < s.len(); i += 1) {
+        int b = s[i];
+        bool letter = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_';
+        if (!letter && (i == 0 || b < '0' || b > '9')) { return false; }
+    }
+    return true;
+}
+
+// validate_int: a number as the machine writes it, so without a leading zero, "-0" or "+".
+export int? ccam_m_read_int(List<int> s) {
+    int at = 0;
+    if (s.len() > 0 && s[0] == '-') { at = 1; }
+    if (s.len() == at || (s[at] == '0' && s.len() > 1)) { return none; }
+    // On the negative side, which holds the least integer too.
+    int v = 0;
+    for (int i = at; i < s.len(); i += 1) {
+        if (s[i] < '0' || s[i] > '9') { return none; }
+        int digit = s[i] - '0';
+        if (v < (CCAM_I64_MIN + digit) / 10) { return none; }
+        v = v * 10 - digit;
+    }
+    if (at == 1) { return v; }
+    if (v == CCAM_I64_MIN) { return none; }
+    return -v;
+}

@@ -195,6 +195,11 @@ test "v0.2-M labels: literals and new bytes" {
     assert(label_verdict(ccam_m_op2("int_to_bytes", U, TI)) == "ok");
     assert(label_verdict(ccam_m_op2("int_to_bytes", T, TI)) == "label_result");
     assert(label_verdict(ccam_m_op2("int_to_bytes", H, I)) == "label_result");
+    // The digits of the program's own number are a CSV field; input's are not until they are escaped.
+    assert(label_verdict(ccam_m_op2("int_to_bytes", C, I)) == "ok");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", C, TI)) == "label_result");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", L, I)) == "label_result");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", S, I)) == "label_result");
 }
 
 test "v0.2-M labels: numbers and truth values computed from input are labelled (decisions 9, 11, 19)" {
@@ -256,6 +261,61 @@ test "v0.2-M labels: escape_log makes log text, and only that, of any text but a
     assert(label_verdict(ccam_m_intrinsic(H, "escape_log", ccam_m_ints1(U))) == "label_result");
     assert(label_verdict(ccam_m_intrinsic(C, "escape_log", ccam_m_ints1(T))) == "label_result");
     assert(label_verdict(ccam_m_intrinsic(S, "escape_log", ccam_m_ints1(T))) == "label_result");
+}
+
+// `name` of the register `from`: the only label that its result may have is `to`.
+bool gives_only(string name, int from, int to) {
+    bool only = true;
+    for (int r = T; r <= C; r += 1) {
+        string wanted = "label_result";
+        if (r == to) { wanted = "ok"; }
+        if (label_verdict(ccam_m_intrinsic(r, name, ccam_m_ints1(from))) != wanted) { only = false; }
+    }
+    return only;
+}
+
+test "v0.2-M labels: each escaper gives the label it encodes for, and reads no secret (R1)" {
+    for (int from = T; from <= C; from += 1) {
+        if (from != S) {
+            assert(gives_only("escape_html", from, H) && gives_only("escape_csv", from, C));
+            assert(gives_only("escape_json", from, T) && gives_only("escape_c", from, T));
+        }
+    }
+    assert(label_verdict(ccam_m_intrinsic(H, "escape_html", ccam_m_ints1(S))) == "label_secret_read");
+    assert(label_verdict(ccam_m_intrinsic(C, "escape_csv", ccam_m_ints1(S))) == "label_secret_read");
+    assert(label_verdict(ccam_m_intrinsic(T, "escape_json", ccam_m_ints1(S))) == "label_secret_read");
+    assert(label_verdict(ccam_m_intrinsic(T, "escape_c", ccam_m_ints1(S))) == "label_secret_read");
+}
+
+// The verdict on validator `name` of register `from`, whose result has type `type`.
+string validates(string name, int from, string type) {
+    List<int> args = ccam_m_ints1(from);
+    if (name == "validate_range") { args.push(I); args.push(TI); }
+    Prog g = labelled(new List<CCAMMInstr>());
+    g.f.register_types.push(type);
+    List<CCAMMInstr> body = new List<CCAMMInstr>();
+    body.push(ccam_m_const_i(I, 0));
+    body.push(ccam_m_intrinsic(TB + 1, name, args));
+    body.push(ccam_m_op1("ret", I));
+    g.f.instructions = body;
+    CCAMMValidation v = ccam_m_validate(g.p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+test "v0.2-M labels: a validator takes untrusted text and gives a plain value or none (R1)" {
+    assert(validates("validate_ident", U, "bytes trusted?") == "ok");
+    assert(validates("validate_int", U, "int?") == "ok");
+    assert(validates("validate_range", U, "int?") == "ok");
+    assert(validates("validate_ident", U, "bytes log?") == "label_result");
+    assert(validates("validate_ident", U, "bytes tainted?") == "label_result");
+    assert(validates("validate_int", U, "int tainted?") == "label_result");
+    assert(validates("validate_ident", S, "bytes trusted?") == "label_secret_read");
+    assert(validates("validate_int", S, "int?") == "label_secret_read");
+    // Text that was escaped, or is the program's own, is not a value to validate.
+    assert(validates("validate_ident", T, "bytes trusted?") == "label_operand");
+    assert(validates("validate_int", L, "int?") == "label_operand");
+    assert(validates("validate_range", C, "int?") == "label_operand");
 }
 
 test "v0.2-M labels: errors are located, in every function" {

@@ -170,6 +170,16 @@ test "v0.2-M choices: escape_log keeps the mark of what input chose, and its res
     assert(refused(bytewise("log", code(ccam_m_bytes_lit(H, NL), ccam_m_bytes_lit(OUT, NL)), nothing(), just(sink("print", OUT))), "label_choice", 0, 12));
 }
 
+test "v0.2-M choices: escaped and validated text keeps the mark, so input chooses nothing with it (R1)" {
+    // Plain text again, but `write` takes only what input had no part in.
+    for (int k = 0; k < 2; k += 1) {
+        string name = "escape_json";
+        if (k == 1) { name = "escape_c"; }
+        CCAMMInstr encode = ccam_m_intrinsic(OUT, name, ccam_m_ints1(H));
+        assert(refused(bytewise("trusted", code(ccam_m_bytes_lit(H, NL), encode), nothing(), just(sink("write", OUT))), "label_origin", 0, 16));
+    }
+}
+
 test "v0.2-M choices: what is decided once is accepted (R5)" {
     // An arm that ends the program: `println("bad\n"); return 1;`.
     Prog g = bytewise("log", code(ccam_m_bytes_lit(LIT, NL), sink("print", LIT)), nothing(), nothing());

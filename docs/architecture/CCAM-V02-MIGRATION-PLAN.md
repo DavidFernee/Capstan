@@ -43,9 +43,9 @@ not decide is rejected (`undecided:<question>`).
 was accepted as a set on 13 December (decision 6), and the profile is completed in place as
 `ccam-0.2-m`. Its first part (variant groups with `as_group` and exhaustive `match_tag`, `unbox`,
 write-once globals with definite assignment over init) is #1103; #1105 records Q-L6 and Q-L7 as
-decided. Still to implement from group 1: the intrinsics that replace `relabel` but for `escape_log` (R1 and R2,
+decided. The intrinsics that replace `relabel` (R1 and R2,
 which replace G1-7 and G1-8 and were approved on 14 December, decision 2, after decision 15
-changed what a validator returns) and the split of terminal output (G1-11). Groups 2 and 3 were
+changed what a validator returns) landed with steps 2.10 and 2.11, and the split of terminal output (G1-11) with 2.10. Groups 2 and 3 were
 approved the same day (decision 2); R1, R2 and G2-15 are implemented with the CCAM label step of
 the implicit-flow stack (2.14, I8), the rest of group 2 as its own stack.
 
@@ -113,7 +113,7 @@ question.
 | `string` | `bytes trusted`; `len`, `at`, `slice`, `+`, `==`, `<` map to `bytes_*` | Direct |
 | `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19). `char_str` lowered (2.10, and 2.14 for a labelled one); `taint_char` waits for `ByteInt` |
 | `int_to_str` | `int_to_bytes` | Direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); lowered (2.10, and 2.14 for a labelled one) |
-| Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log` | Lowered (2.10, 2.14) |
+| Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log`, `Html` ones through `escape_html` | Lowered (2.10, 2.11, 2.14) |
 | `Tainted int`, `Tainted bool` (I3) | `int tainted`, `bool tainted` | Direct; lowered (2.14, first part), with the decisions of R6 in the label checker |
 | Rule R4 and I5: no fixed text to a sink, and no write outside it, where input decides, numbers included | `verification/ccam_m_choices.cap` (`label_choice`, `label_origin`) | In the validator (Q-L7, I8) |
 | Origin marks (decision 15): carried by everything computed from input | the choice analysis derives the mark; it is not part of a type | In the validator. The intrinsics (G1-7, G1-8) must keep it when they are admitted |
@@ -124,7 +124,7 @@ question.
 | `Tainted` | `bytes tainted` | Direct; lowered (2.14, first part). Its sources are the rest of 2.10 |
 | `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct; `secret_env` admitted; `Secret` being Move is not represented (P7) |
 | `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted); `LogText` lowered (2.10) |
-| `escape_*`, `validate_*` | intrinsics that compute their result (R1) | `escape_log` is in the profile, the validator and the evaluator (2.10); the others are step 2.11 |
+| `escape_*`, `validate_*` | intrinsics that compute their result (R1) | Lowered (2.10, 2.11), but for `validate_path`, `validate_name` and `url`, whose results are restricted records (G2-6) |
 | `Bytes`, `ByteBuffer`, `ByteInt` (S2: binary data is not text) | `bytes` with a **binary** label (P16), or a restricted descriptor; `ByteInt` as a labelled integer | **Blocked (P16, step 2.14)**: nothing in CCAM today stops binary data from becoming text; S2's rules (no sink, no conversion but the `text_of_bytes` decoder, which gives `tainted?`) need a label or a descriptor the validator checks |
 | `Box<T>` and other generic library structs | records after monomorphisation (G1-14) | Direct |
 | `print`/`println` (the compiler encodes computed parts), `flush`, `exit` | `print` and `println` of `log` after `escape_log` (G1-11), `flush`, `exit` | Lowered (2.10, 2.14) |
@@ -231,8 +231,8 @@ question.
   missing: Move semantics (P7, step 2.15) and the length question (Q-S1, G2-7).
 - **Tainted labels.** The label and its sink rules are done, but no source of tainted bytes is
   admitted yet: every input effect is open (Q-E1, G2-2). The sanitisers are decided as
-  intrinsics (R1, which replaces G1-7). `escape_log` has landed (step 2.10); as each of the others does,
-  the label checker gains its rule and negative vectors.
+  intrinsics (R1, which replaces G1-7). They have landed (steps 2.10 and 2.11), each with its rule in
+  the label checker and negative vectors.
 - **The collector.** The profile's collection is unobservable, and the evaluator models it
   (#1097). The native collector already exists. Step 3 must discharge the profile's §11
   obligations 2–4 for it (§4).
@@ -444,6 +444,27 @@ capability for each of `args` and `stdin` passed as output's is.
 - **Checked by** four programs run on 39 command lines and inputs, as builds and in the evaluator.
 - **Still to come in 2.10:** the environment (`secret_env`, whose result is a `Secret` and so waits for
   2.15), and files and directories (G2-2b, not in the profile yet), which the compiler itself needs.
+
+**Step 2.11 (26 December 2026): escapers and validators.** `escape_html`, `escape_csv`, `escape_json`,
+`escape_c`, `validate_ident`, `validate_int` and `validate_range` are intrinsics of the profile, and `Html` and
+`CsvText` are lowered as the labels `html` and `csv`.
+- **Reference definitions** are in `verification/ccam_m_intrinsics.cap`. Their vectors were made from SPEC's
+  words with Python, not with Capstan, and the lowered programs are compared with builds as well.
+- **Labels (R1).** An escaper takes any text but a secret and gives its own label; a validator takes
+  only `tainted` text and gives a plain value or none. All of them keep the origin mark, so what
+  input chose is still known to be its choice after it is escaped or validated.
+- **Our choice, `escape_c`.** R2's table does not name it, but the source has it and the compiler uses it.
+  It has `escape_json`'s signature, and the validator refuses both to `write` once input had a part
+  in the text.
+- **Our choice, numbers in CSV.** The source writes a number into `CsvText` as it stands. `escape_csv` would
+  put quotation marks round it, so `int_to_bytes` of a plain number may give `csv` directly. Its
+  digits, and a minus sign, need no quoting.
+- **Kinds of markup.** `Html<Flow>`, `Html<Phrasing>` and the others share the label `html`. Which may go inside
+  which is checked by the source checker alone.
+- **Refused for now:** `Html<Url>` and `url()`, `validate_path` and `validate_name`, whose results the profile makes
+  restricted records (G2-6), and a `const string` parameter joined to `Html` or `CsvText`.
+- **Not yet in the profile:** the `derived` mark, under which a digest may only be compared and not
+  escaped or validated (R1, R2). It comes with the compare-only digests of 2.14.
 
 **Step 2.14, first part (26 December 2026): untrusted text, and what is computed from it.** `Tainted`,
 `Tainted int` and `Tainted bool` are lowered wherever a value may stand: locals, parameters,

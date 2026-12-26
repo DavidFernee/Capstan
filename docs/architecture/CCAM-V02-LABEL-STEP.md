@@ -4,8 +4,8 @@
 **Partly superseded (25 December 2026).** Scalar labels and the pc rule are implemented as the
 source rule was built, not as sketched here: the label is one, `tainted` (no `int binary` yet); the
 origin mark is derived by an analysis and is not written in a type; and the pc rule is the choice
-analysis of `CCAM-V02-VALIDATOR.md` §3c. Of the intrinsics (sections 3 and later) only `escape_log`
-is implemented (step 2.10). The declared decision of §5, a whole value compared with a literal in the
+analysis of `CCAM-V02-VALIDATOR.md` §3c. Of the intrinsics, those of section 3 but `taint` (which
+the lowering writes as `bytes_concat`) are implemented (steps 2.10 and 2.11), without the `derived` mark. The declared decision of §5, a whole value compared with a literal in the
 same block, gives a plain `bool` in the label checker (step 2.14); the choice analysis still judges what
 a branch on it decides, as the source does.
 It describes how CCAM will carry the approved answers R1, R2

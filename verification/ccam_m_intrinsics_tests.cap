@@ -1,8 +1,10 @@
 // Conformance vectors for the intrinsics of CCAM v0.2-M (amendment 1, R1; migration plan step 2.10).
-// The expected bytes are not the evaluator's: they were made from SPEC's words for escape_log()
-// (section 2, LogText) with Python's UTF-8 decoder and its Unicode character database. Text is in hex.
+// The expected bytes are not the evaluator's: they were made from SPEC's words for each builtin with
+// Python (its UTF-8 decoder, regular expressions and, for escape_log(), Unicode character database).
+// Text is in hex.
 import "ccam_m.cap";
 import "ccam_m_eval.cap";
+import "ccam_m_intrinsics.cap";
 import "ccam_m_testkit.cap";
 
 List<int> hex(string s) {
@@ -128,15 +130,248 @@ test "v0.2-M R1: escape_log keeps readable text and encodes what could disguise 
     assert(escapes("a9ed959c0a", "5c786139ed959c5c783061"));
 }
 
+test "v0.2-M R1: escape_html makes markup and controls harmless and keeps the rest" {
+    assert(gives(ccam_m_escape_html(hex("")), ""));
+    assert(gives(ccam_m_escape_html(hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")), "efbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbd090aefbfbd0c0defbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbdefbfbd20212671756f743b23242526616d703b262333393b28292a2b2c2d2e2f303132333435363738393a3b266c743b3d2667743b3f"));
+    assert(gives(ccam_m_escape_html(hex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f")), "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7eefbfbd"));
+    assert(gives(ccam_m_escape_html(hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf")), "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf"));
+    assert(gives(ccam_m_escape_html(hex("c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")), "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"));
+    assert(gives(ccam_m_escape_html(hex("c0802b3defbc9df08fbfbf0d09efbc9d2d")), "c0802b3defbc9df08fbfbf0d09efbc9d2d"));
+    assert(gives(ccam_m_escape_html(hex("223dc3a93f")), "2671756f743b3dc3a93f"));
+    assert(gives(ccam_m_escape_html(hex("efbc20eda080")), "efbc20eda080"));
+    assert(gives(ccam_m_escape_html(hex("0a61efbca03c26200d005a395f")), "0a61efbca0266c743b26616d703b200defbfbd5a395f"));
+    assert(gives(ccam_m_escape_html(hex("c33df08fbfbf0defbca00b804061")), "c33df08fbfbf0defbca0efbfbd804061"));
+    assert(gives(ccam_m_escape_html(hex("2b7ff09f9880")), "2befbfbdf09f9880"));
+    assert(gives(ccam_m_escape_html(hex("1bc30b")), "efbfbdc3efbfbd"));
+    assert(gives(ccam_m_escape_html(hex("5a395f3ce09fbf22eda08022")), "5a395f266c743be09fbf2671756f743beda0802671756f743b"));
+    assert(gives(ccam_m_escape_html(hex("e2803c5a395f610c0c")), "e280266c743b5a395f610c0c"));
+    assert(gives(ccam_m_escape_html(hex("2de280")), "2de280"));
+    assert(gives(ccam_m_escape_html(hex("f09f98803ce09fbf0d7fe280a83ec3a9")), "f09f9880266c743be09fbf0defbfbde280a82667743bc3a9"));
+    assert(gives(ccam_m_escape_html(hex("61f09f9880275c002261")), "61f09f9880262333393b5cefbfbd2671756f743b61"));
+    assert(gives(ccam_m_escape_html(hex("2b40")), "2b40"));
+    assert(gives(ccam_m_escape_html(hex("c0800d3defbc9d")), "c0800d3defbc9d"));
+    assert(gives(ccam_m_escape_html(hex("3c6120687265663d2278223e546f6d2026204a6f27733c2f613e")), "266c743b6120687265663d2671756f743b782671756f743b2667743b546f6d2026616d703b204a6f262333393b73266c743b2f612667743b"));
+    assert(gives(ccam_m_escape_html(hex("26616d703b")), "26616d703b616d703b"));
+}
+
+test "v0.2-M R1: escape_csv quotes one field and disarms a formula" {
+    assert(gives(ccam_m_escape_csv(hex("")), "2222"));
+    assert(gives(ccam_m_escape_csv(hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")), "22000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212222232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f22"));
+    assert(gives(ccam_m_escape_csv(hex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f")), "2227404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f22"));
+    assert(gives(ccam_m_escape_csv(hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf")), "22808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf22"));
+    assert(gives(ccam_m_escape_csv(hex("c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")), "22c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff22"));
+    assert(gives(ccam_m_escape_csv(hex("c0802b3defbc9df08fbfbf0d09efbc9d2d")), "22c0802b3defbc9df08fbfbf0d09efbc9d2d22"));
+    assert(gives(ccam_m_escape_csv(hex("223dc3a93f")), "2222223dc3a93f22"));
+    assert(gives(ccam_m_escape_csv(hex("efbc20eda080")), "22efbc20eda08022"));
+    assert(gives(ccam_m_escape_csv(hex("0a61efbca03c26200d005a395f")), "22270a61efbca03c26200d005a395f22"));
+    assert(gives(ccam_m_escape_csv(hex("c33df08fbfbf0defbca00b804061")), "22c33df08fbfbf0defbca00b80406122"));
+    assert(gives(ccam_m_escape_csv(hex("2b7ff09f9880")), "22272b7ff09f988022"));
+    assert(gives(ccam_m_escape_csv(hex("1bc30b")), "221bc30b22"));
+    assert(gives(ccam_m_escape_csv(hex("5a395f3ce09fbf22eda08022")), "225a395f3ce09fbf2222eda080222222"));
+    assert(gives(ccam_m_escape_csv(hex("e2803c5a395f610c0c")), "22e2803c5a395f610c0c22"));
+    assert(gives(ccam_m_escape_csv(hex("2de280")), "22272de28022"));
+    assert(gives(ccam_m_escape_csv(hex("f09f98803ce09fbf0d7fe280a83ec3a9")), "22f09f98803ce09fbf0d7fe280a83ec3a922"));
+    assert(gives(ccam_m_escape_csv(hex("61f09f9880275c002261")), "2261f09f9880275c0022226122"));
+    assert(gives(ccam_m_escape_csv(hex("2b40")), "22272b4022"));
+    assert(gives(ccam_m_escape_csv(hex("c0800d3defbc9d")), "22c0800d3defbc9d22"));
+    assert(gives(ccam_m_escape_csv(hex("3d312b31")), "22273d312b3122"));
+    assert(gives(ccam_m_escape_csv(hex("20203d31")), "222720203d3122"));
+    assert(gives(ccam_m_escape_csv(hex("20")), "222022"));
+    assert(gives(ccam_m_escape_csv(hex("613d31")), "22613d3122"));
+    assert(gives(ccam_m_escape_csv(hex("2d31")), "22272d3122"));
+    assert(gives(ccam_m_escape_csv(hex("2b")), "22272b22"));
+    assert(gives(ccam_m_escape_csv(hex("4078")), "2227407822"));
+    assert(gives(ccam_m_escape_csv(hex("0978")), "2227097822"));
+    assert(gives(ccam_m_escape_csv(hex("200a78")), "2227200a7822"));
+    assert(gives(ccam_m_escape_csv(hex("efbc9d31")), "2227efbc9d3122"));
+    assert(gives(ccam_m_escape_csv(hex("efbc8b31")), "2227efbc8b3122"));
+    assert(gives(ccam_m_escape_csv(hex("efbc8d31")), "2227efbc8d3122"));
+    assert(gives(ccam_m_escape_csv(hex("efbca031")), "2227efbca03122"));
+    assert(gives(ccam_m_escape_csv(hex("efbc9c31")), "22efbc9c3122"));
+    assert(gives(ccam_m_escape_csv(hex("efbc")), "22efbc22"));
+    assert(gives(ccam_m_escape_csv(hex("73617920226869222c206f6b")), "22736179202222686922222c206f6b22"));
+}
+
+test "v0.2-M R1: escape_json gives the inside of a JSON string for any bytes" {
+    assert(gives(ccam_m_escape_json(hex("")), ""));
+    assert(gives(ccam_m_escape_json(hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")), "5c75303030305c75303030315c75303030325c75303030335c75303030345c75303030355c75303030365c75303030375c75303030385c745c6e5c75303030625c75303030635c725c75303030655c75303030665c75303031305c75303031315c75303031325c75303031335c75303031345c75303031355c75303031365c75303031375c75303031385c75303031395c75303031615c75303031625c75303031635c75303031645c75303031655c753030316620215c222324255c75303032362728292a2b2c2d2e2f303132333435363738393a3b5c75303033633d5c75303033653f"));
+    assert(gives(ccam_m_escape_json(hex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f")), "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e5c7530303766"));
+    assert(gives(ccam_m_escape_json(hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf")), "5c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c7566666664"));
+    assert(gives(ccam_m_escape_json(hex("c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")), "5c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c75666666645c7566666664"));
+    assert(gives(ccam_m_escape_json(hex("c0802b3defbc9df08fbfbf0d09efbc9d2d")), "5c75666666645c75666666642b3defbc9d5c75666666645c75666666645c75666666645c75666666645c725c74efbc9d2d"));
+    assert(gives(ccam_m_escape_json(hex("223dc3a93f")), "5c223dc3a93f"));
+    assert(gives(ccam_m_escape_json(hex("efbc20eda080")), "5c75666666645c7566666664205c75666666645c75666666645c7566666664"));
+    assert(gives(ccam_m_escape_json(hex("0a61efbca03c26200d005a395f")), "5c6e61efbca05c75303033635c7530303236205c725c75303030305a395f"));
+    assert(gives(ccam_m_escape_json(hex("c33df08fbfbf0defbca00b804061")), "5c75666666643d5c75666666645c75666666645c75666666645c75666666645c72efbca05c75303030625c75666666644061"));
+    assert(gives(ccam_m_escape_json(hex("2b7ff09f9880")), "2b5c7530303766f09f9880"));
+    assert(gives(ccam_m_escape_json(hex("1bc30b")), "5c75303031625c75666666645c7530303062"));
+    assert(gives(ccam_m_escape_json(hex("5a395f3ce09fbf22eda08022")), "5a395f5c75303033635c75666666645c75666666645c75666666645c225c75666666645c75666666645c75666666645c22"));
+    assert(gives(ccam_m_escape_json(hex("e2803c5a395f610c0c")), "5c75666666645c75666666645c75303033635a395f615c75303030635c7530303063"));
+    assert(gives(ccam_m_escape_json(hex("2de280")), "2d5c75666666645c7566666664"));
+    assert(gives(ccam_m_escape_json(hex("f09f98803ce09fbf0d7fe280a83ec3a9")), "f09f98805c75303033635c75666666645c75666666645c75666666645c725c75303037665c75323032385c7530303365c3a9"));
+    assert(gives(ccam_m_escape_json(hex("61f09f9880275c002261")), "61f09f9880275c5c5c75303030305c2261"));
+    assert(gives(ccam_m_escape_json(hex("2b40")), "2b40"));
+    assert(gives(ccam_m_escape_json(hex("c0800d3defbc9d")), "5c75666666645c75666666645c723defbc9d"));
+    assert(gives(ccam_m_escape_json(hex("3c2f7363726970743e")), "5c75303033632f7363726970745c7530303365"));
+    assert(gives(ccam_m_escape_json(hex("e280a8e280a9e280aa")), "5c75323032385c7532303239e280aa"));
+    assert(gives(ccam_m_escape_json(hex("ed9fbfeda080ee8080")), "ed9fbf5c75666666645c75666666645c7566666664ee8080"));
+    assert(gives(ccam_m_escape_json(hex("f48fbfbff4908080")), "f48fbfbf5c75666666645c75666666645c75666666645c7566666664"));
+    assert(gives(ccam_m_escape_json(hex("e0a080e09fbf")), "e0a0805c75666666645c75666666645c7566666664"));
+    assert(gives(ccam_m_escape_json(hex("f0908080f08fbfbf")), "f09080805c75666666645c75666666645c75666666645c7566666664"));
+}
+
+test "v0.2-M R1: escape_c gives the inside of a C literal for any bytes" {
+    assert(gives(ccam_m_escape_c(hex("")), ""));
+    assert(gives(ccam_m_escape_c(hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")), "5c3030305c3030315c3030325c3030335c3030345c3030355c3030365c3030375c3031305c3031315c3031325c3031335c3031345c3031355c3031365c3031375c3032305c3032315c3032325c3032335c3032345c3032355c3032365c3032375c3033305c3033315c3033325c3033335c3033345c3033355c3033365c30333720215c22232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e5c3f"));
+    assert(gives(ccam_m_escape_c(hex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f")), "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e5c313737"));
+    assert(gives(ccam_m_escape_c(hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf")), "5c3230305c3230315c3230325c3230335c3230345c3230355c3230365c3230375c3231305c3231315c3231325c3231335c3231345c3231355c3231365c3231375c3232305c3232315c3232325c3232335c3232345c3232355c3232365c3232375c3233305c3233315c3233325c3233335c3233345c3233355c3233365c3233375c3234305c3234315c3234325c3234335c3234345c3234355c3234365c3234375c3235305c3235315c3235325c3235335c3235345c3235355c3235365c3235375c3236305c3236315c3236325c3236335c3236345c3236355c3236365c3236375c3237305c3237315c3237325c3237335c3237345c3237355c3237365c323737"));
+    assert(gives(ccam_m_escape_c(hex("c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")), "5c3330305c3330315c3330325c3330335c3330345c3330355c3330365c3330375c3331305c3331315c3331325c3331335c3331345c3331355c3331365c3331375c3332305c3332315c3332325c3332335c3332345c3332355c3332365c3332375c3333305c3333315c3333325c3333335c3333345c3333355c3333365c3333375c3334305c3334315c3334325c3334335c3334345c3334355c3334365c3334375c3335305c3335315c3335325c3335335c3335345c3335355c3335365c3335375c3336305c3336315c3336325c3336335c3336345c3336355c3336365c3336375c3337305c3337315c3337325c3337335c3337345c3337355c3337365c333737"));
+    assert(gives(ccam_m_escape_c(hex("c0802b3defbc9df08fbfbf0d09efbc9d2d")), "5c3330305c3230302b3d5c3335375c3237345c3233355c3336305c3231375c3237375c3237375c3031355c3031315c3335375c3237345c3233352d"));
+    assert(gives(ccam_m_escape_c(hex("223dc3a93f")), "5c223d5c3330335c3235315c3f"));
+    assert(gives(ccam_m_escape_c(hex("efbc20eda080")), "5c3335375c323734205c3335355c3234305c323030"));
+    assert(gives(ccam_m_escape_c(hex("0a61efbca03c26200d005a395f")), "5c303132615c3335375c3237345c3234303c26205c3031355c3030305a395f"));
+    assert(gives(ccam_m_escape_c(hex("c33df08fbfbf0defbca00b804061")), "5c3330333d5c3336305c3231375c3237375c3237375c3031355c3335375c3237345c3234305c3031335c3230304061"));
+    assert(gives(ccam_m_escape_c(hex("2b7ff09f9880")), "2b5c3137375c3336305c3233375c3233305c323030"));
+    assert(gives(ccam_m_escape_c(hex("1bc30b")), "5c3033335c3330335c303133"));
+    assert(gives(ccam_m_escape_c(hex("5a395f3ce09fbf22eda08022")), "5a395f3c5c3334305c3233375c3237375c225c3335355c3234305c3230305c22"));
+    assert(gives(ccam_m_escape_c(hex("e2803c5a395f610c0c")), "5c3334325c3230303c5a395f615c3031345c303134"));
+    assert(gives(ccam_m_escape_c(hex("2de280")), "2d5c3334325c323030"));
+    assert(gives(ccam_m_escape_c(hex("f09f98803ce09fbf0d7fe280a83ec3a9")), "5c3336305c3233375c3233305c3230303c5c3334305c3233375c3237375c3031355c3137375c3334325c3230305c3235303e5c3330335c323531"));
+    assert(gives(ccam_m_escape_c(hex("61f09f9880275c002261")), "615c3336305c3233375c3233305c323030275c5c5c3030305c2261"));
+    assert(gives(ccam_m_escape_c(hex("2b40")), "2b40"));
+    assert(gives(ccam_m_escape_c(hex("c0800d3defbc9d")), "5c3330305c3230305c3031353d5c3335375c3237345c323335"));
+    assert(gives(ccam_m_escape_c(hex("3f3f2f")), "5c3f5c3f2f"));
+    assert(gives(ccam_m_escape_c(hex("610031")), "615c30303031"));
+    assert(gives(ccam_m_escape_c(hex("73617920226869225c6e")), "736179205c2268695c225c5c6e"));
+}
+
+test "v0.2-M R1: validate_int takes a number only as the machine writes it" {
+    assert(reads("", "none"));                                                           //
+    assert(reads("2d", "none"));                                                         // -
+    assert(reads("30", "0"));                                                            // 0
+    assert(reads("2d30", "none"));                                                       // -0
+    assert(reads("3030", "none"));                                                       // 00
+    assert(reads("3031", "none"));                                                       // 01
+    assert(reads("2d3031", "none"));                                                     // -01
+    assert(reads("37", "7"));                                                            // 7
+    assert(reads("2d37", "-7"));                                                         // -7
+    assert(reads("3130", "10"));                                                         // 10
+    assert(reads("2b31", "none"));                                                       // +1
+    assert(reads("2031", "none"));                                                       //  1
+    assert(reads("3120", "none"));                                                       // 1
+    assert(reads("3161", "none"));                                                       // 1a
+    assert(reads("61", "none"));                                                         // a
+    assert(reads("2d2d31", "none"));                                                     // --1
+    assert(reads("312d", "none"));                                                       // 1-
+    assert(reads("39323233333732303336383534373735383037", "9223372036854775807"));      // 9223372036854775807
+    assert(reads("39323233333732303336383534373735383038", "none"));                     // 9223372036854775808
+    assert(reads("2d39323233333732303336383534373735383038", "-9223372036854775808"));   // -9223372036854775808
+    assert(reads("2d39323233333732303336383534373735383039", "none"));                   // -9223372036854775809
+    assert(reads("39323233333732303336383534373735373939", "9223372036854775799"));      // 9223372036854775799
+    assert(reads("3932323333373230333638353437373538303730", "none"));                   // 92233720368547758070
+    assert(reads("3939393939393939393939393939393939393939393939", "none"));             // 99999999999999999999999
+    assert(reads("2d3932323333373230333638353437373538303830", "none"));                 // -92233720368547758080
+    assert(reads("3100", "none"));                                                       // 1\x00
+    assert(reads("d9a1", "none"));                                                       // \xd9\xa1
+    assert(reads("2f", "none"));                                                         // /
+    assert(reads("3a", "none"));                                                         // :
+    assert(reads("313a", "none"));                                                       // 1:
+}
+
+test "v0.2-M R1: validate_ident takes 1 to 255 letters, digits and underscores, no digit first" {
+    assert(ccam_m_is_ident(hex("")) == false);
+    assert(ccam_m_is_ident(hex("61")) == true);
+    assert(ccam_m_is_ident(hex("5a")) == true);
+    assert(ccam_m_is_ident(hex("5f")) == true);
+    assert(ccam_m_is_ident(hex("5f39")) == true);
+    assert(ccam_m_is_ident(hex("3961")) == false);
+    assert(ccam_m_is_ident(hex("61395a5f")) == true);
+    assert(ccam_m_is_ident(hex("612062")) == false);
+    assert(ccam_m_is_ident(hex("612d62")) == false);
+    assert(ccam_m_is_ident(hex("6100")) == false);
+    assert(ccam_m_is_ident(hex("c3a9")) == false);
+    assert(ccam_m_is_ident(hex("6140")) == false);
+    assert(ccam_m_is_ident(hex("615b")) == false);
+    assert(ccam_m_is_ident(hex("6160")) == false);
+    assert(ccam_m_is_ident(hex("617b")) == false);
+    assert(ccam_m_is_ident(hex("612f")) == false);
+    assert(ccam_m_is_ident(hex("613a")) == false);
+    assert(ccam_m_is_ident(hex("612e")) == false);
+    assert(ccam_m_is_ident(new List<int>(255, 'q')) && !ccam_m_is_ident(new List<int>(256, 'q')));
+}
+
+bool gives(List<int> got, string expected) {
+    List<int> want = hex(expected);
+    bool same = got.len() == want.len();
+    for (int i = 0; same && i < want.len(); i += 1) { same = got[i] == want[i]; }
+    if (!same) { println("differs from " + expected); }
+    return same;
+}
+
+bool reads(string text, string expected) {
+    string got = "none";
+    if (let v = ccam_m_read_int(hex(text))) { got = int_to_str(v); }
+    return got == expected;
+}
+
+// Runs an intrinsic of `text` whose result is trusted text, and compares what it writes.
+bool writes(string name, string text, string expected) {
+    Prog g = prog(names("stdout", "", "", ""), names("bytes trusted", "bytes trusted", "int", ""), "int");
+    g.p.literals.push(ccam_m_ascii(text));
+    emit(g, ccam_m_bytes_lit(1, 0));
+    emit(g, ccam_m_intrinsic(2, name, ccam_m_ints1(1)));
+    emit(g, ccam_m_effect(0, false, 0, "write", ccam_m_ints1(2)));
+    emit(g, ccam_m_const_i(3, 0));
+    emit(g, ccam_m_op1("ret", 3));
+    CCAMMMachine m = run(g.p);
+    return halts(m, 0) && same_bytes(ccam_m_stdout(m), expected);
+}
+
+// A program that validates `text` as a number, in lo..hi for validate_range, and returns what it
+// gives, or 200 for none.
+Prog number(string name, string text, int lo, int hi) {
+    List<string> types = names("bytes tainted", "int", "int", "int?");
+    types.push("int");
+    Prog g = prog(new List<string>(), types, "int");
+    g.p.literals.push(ccam_m_ascii(text));
+    List<int> args = ccam_m_ints1(0);
+    if (name == "validate_range") { args.push(1); args.push(2); }
+    emit(g, ccam_m_bytes_lit(0, 0));
+    emit(g, ccam_m_const_i(1, lo));
+    emit(g, ccam_m_const_i(2, hi));
+    emit(g, ccam_m_intrinsic(3, name, args));
+    emit(g, ccam_m_branch_none(3, 7, 5));
+    emit(g, ccam_m_op2("unbox", 4, 3));
+    emit(g, ccam_m_op1("ret", 4));
+    emit(g, ccam_m_const_i(4, 200));
+    emit(g, ccam_m_op1("ret", 4));
+    return g;
+}
+
+test "v0.2-M R1: the machine runs each validator, and the escapers that give plain text" {
+    assert(writes("escape_json", "a\"<", "a\\\"\\u003c") && writes("escape_c", "a?\n", "a\\?\\012"));
+    assert(halts(run(number("validate_int", "42", 0, 0).p), 42) && halts(run(number("validate_int", "042", 0, 0).p), 200));
+    assert(halts(run(number("validate_range", "42", 42, 50).p), 42) && halts(run(number("validate_range", "42", 1, 42).p), 42));
+    assert(halts(run(number("validate_range", "42", 43, 50).p), 200) && halts(run(number("validate_range", "42", 1, 41).p), 200));
+    assert(halts(run(number("validate_range", "x", 0, 9).p), 200));
+}
+
 test "v0.2-M R1: an intrinsic's name, arguments and types are checked" {
     assert(refusal("escape_log", ccam_m_ints1(1), 2) == "ok");
-    assert(refusal("escape_html", ccam_m_ints1(1), 2) == "undecided:Q-I1");
+    assert(refusal("unmark", ccam_m_ints1(1), 2) == "undecided:Q-I1");
     assert(refusal("", ccam_m_ints1(1), 2) == "undecided:Q-I1");
     assert(refusal("escape_log", ccam_m_ints0(), 2) == "intrinsic_signature");
     assert(refusal("escape_log", ccam_m_ints2(1, 1), 2) == "intrinsic_signature");
     assert(refusal("escape_log", ccam_m_ints1(3), 2) != "ok");
     assert(refusal("escape_log", ccam_m_ints1(99), 2) != "ok");
     assert(refusal("escape_log", ccam_m_ints1(1), 3) != "ok");
+    // A validator's result is optional, and an escaper's is not.
+    assert(refusal("validate_ident", ccam_m_ints1(1), 2) == "type_mismatch");
+    assert(refusal("validate_int", ccam_m_ints1(1), 3) == "type_mismatch");
+    assert(refusal("validate_range", ccam_m_ints1(1), 3) == "intrinsic_signature");
+    Prog g = number("validate_range", "1", 0, 9);
+    g.p.functions[0].instructions[3].args[2] = 0;
+    assert(ccam_m_validate(g.p).error == "type_mismatch");
     // An operand nothing has set is found when the program runs, as for every instruction.
     assert(traps(run(calling("escape_log", ccam_m_ints1(2), 2).p), "uninitialised_register", 2));
 }

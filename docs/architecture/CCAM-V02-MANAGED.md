@@ -291,7 +291,7 @@ the following, whatever the program says:
 |---|---|---|
 | `tainted` | `trusted` | `validate_*` intrinsics (result `bytes trusted?`) |
 | `tainted`, `trusted` | `html` / `log` / `csv` | `escape_html` / `escape_log` / `escape_csv` |
-| `tainted`, `trusted` | `trusted` (JSON text) | `escape_json` |
+| `tainted`, `trusted` | `trusted` (JSON or C text) | `escape_json` / `escape_c` |
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
@@ -421,7 +421,7 @@ the first failing check determines the trap.
 | `ref_same` | `dst, a, b` | identity equality of two non-optional references of one descriptor, giving `bool`; only in policies and authorize (G2-5; SPEC: struct identity is not a general `==`). |
 | `check` | `cond, diag` | if `cond` is false, trap `check_failed` with detail `diag` (section 10). |
 | `secret_eq` | `dst, a, b` | constant-time comparison obligation (section 11). |
-| `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. Admitted so far: `escape_log` (one operand, any text but `secret`; result `log`; amendment 1, R1). |
+| `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. Admitted: `escape_log`, `escape_html`, `escape_csv`, `escape_json`, `escape_c`, `validate_ident`, `validate_int` (one operand) and `validate_range` (the text and two integers). An escaper takes any text but `secret`; a validator takes `tainted` text and gives an optional (amendment 1, R1). |
 | `effect` | `dst, cap, op, args` | section 8. |
 
 Globals are the record of §5a; there are no other globals.
