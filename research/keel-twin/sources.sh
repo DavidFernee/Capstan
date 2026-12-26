@@ -18,3 +18,6 @@ O=research/keel-cloth/lib
 UNIFORMS="$O/fabric.cap $O/weather.cap $O/shape.cap $O/cloth.cap $O/wearer.cap $O/outfit.cap $O/photo.cap $O/uniform.cap $O/uniform_1917.cap $O/complexion.cap $O/draw.cap"
 CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/army/boarding.cap $N/airforce/boarding.cap"
 DRESSED="$CREWS $UNIFORMS $N/lib/land/dressed.cap $N/army/dress.cap"
+# A program may hold so much and no more, so these leave out what they do not draw: the warships, and the reading of crew tables.
+for f in navy/ships people/made_from ship/resistance navy/fleet; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
+DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/people/made\.cap|$N/lib/yard/no_made.cap|;s|[^ ]*/twin/asset\.cap|$N/lib/twin/no_ship.cap|;s|[^ ]*/yard/fittings\.cap|$N/lib/yard/no_fittings.cap|")
