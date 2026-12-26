@@ -20,7 +20,7 @@ int soft_box_(int v,int mid,int half){return m_clamp((half*2-m_abs(v-mid))*1000/
 // fine as the rest: lids, nostrils and the line of the lips are narrower than a millimetre, and in the coarser skin their edges came out as teeth.
 export Cast head_skin(Clay q,Rig r,int u,int cell,int per){
     P3 h=r.head.o;Cast whole=trimmed_by(q.mould(cell,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);if(cell>30){return whole;}
-    P3 m=r.head.put(0,-36*u,70*u);int out=70*u;Cast fine=in_front_(q.mould(cell*9/16,0,p3(m.x-out,m.y-out,m.z-out),p3(m.x+out,m.y+out,m.z+out)),r.head,u,false);Cast rest=in_front_(whole,r.head,u,true);
+    P3 m=r.head.put(0,-36*u,70*u);int out=70*u;Cast fine=in_front_(q.mould(cell*9/16,0,p3(m.x-out,m.y-out,m.z-out),p3(m.x+out,m.y+out,m.z+out+out/3)),r.head,u,false);Cast rest=in_front_(whole,r.head,u,true);
     int n=rest.near.len();for(int i=0;i<fine.near.len();i+=1){rest.near.push(fine.near[i]);for(int k=0;k<3;k+=1){rest.f.pos.push(fine.f.pos[i*3+k]);rest.f.nor.push(fine.f.nor[i*3+k]);rest.f.grain.push(fine.f.grain[i*3+k]);}}
     for(int i=0;i<fine.f.tri.len();i+=1){rest.f.tri.push(fine.f.tri[i]+n);}for(int i=0;i<fine.f.of_.len();i+=1){rest.f.of_.push(0);}size_up(rest.f);return rest;}
 // The front of a face, or all but that. They meet with a quarter of a millimetre to spare.
@@ -38,6 +38,6 @@ export Carved eyes_of(Sculptor s,int rgb){
         for(int i=0;i<=m;i+=1){int a=i*22000/m;int si=turn_sine_(a);int co=turn_cosine_(a);for(int j=0;j<n;j+=1){int b=j*WHOLE_TURN/n;int x=(si>>10)*(turn_cosine_(b)>>10);int y=(si>>10)*(turn_sine_(b)>>10);int z=co;P3 d=p3((rt.x>>10)*(x>>10)+(up.x>>10)*(y>>10)+(fw.x>>10)*(z>>10),(rt.y>>10)*(x>>10)+(up.y>>10)*(y>>10)+(fw.y>>10)*(z>>10),(rt.z>>10)*(x>>10)+(up.z>>10)*(y>>10)+(fw.z>>10)*(z>>10));
             int r=rad;int off=si>>10;int cor=m_clamp(470-off,0,470);r+=rad*cor/470*55/1000*m_min(cor+200,470)/470;P3 p=along_by(o,d,r);
             // The white runs on past the ball to both corners, as the skin over it does.
-            P3 e=h.back(p);int aside_=e.x*10/u-s2*s.eye_x;int past=m_max(m_abs(aside_)-66,0)*60/100;if(aside_<0){past=0-past;}p=h.put(e.x+past*u/10,e.y,e.z);f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(d.x>>6);f.nor.push(d.y>>6);f.nor.push(d.z>>6);f.grain.push((x>>10)*400/1024);f.grain.push((y>>10)*400/1024);f.grain.push((z>>10)*400/1024);}}
+            P3 e=h.back(p);int aside_=e.x*10/u-s2*s.eye_x;int past=m_max(m_abs(aside_)-66,0);past=past*past*52/2916;int fore_=past*32/100;if(aside_<0){past=0-past;}p=h.put(e.x+past*u/10,e.y,e.z+fore_*u/10);f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(d.x>>6);f.nor.push(d.y>>6);f.nor.push(d.z>>6);f.grain.push((x>>10)*400/1024);f.grain.push((y>>10)*400/1024);f.grain.push((z>>10)*400/1024);}}
         for(int i=0;i<m;i+=1){for(int j=0;j<n;j+=1){int a=base+i*n+j;int b=base+i*n+(j+1)%n;f.face_(part,a,a+n,b,false);f.face_(part,b,a+n,b+n,false);}}}
     size_up(f);return f;}
