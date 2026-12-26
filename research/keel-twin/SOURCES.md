@@ -15,6 +15,7 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Evolved Cape class | navy.gov.au/node/168. Power: Austal's data sheet. Weight: janes.com, "about 400 tonnes" |
 | Leeuwin | navy.gov.au/node/197 |
 | Huon class | navy.gov.au/node/192. Power: maritimequest.com. Range speed: en.wikipedia.org/wiki/HMAS_Huon_(M_82) |
+| Shapes above the hull, looked at only: no photograph is kept here | dvidshub.net, images 6324451, 9187532, 6281320, 6583470, 6583471 (Hobart class); 7297177, 7297180, 2725157, 2756258 (Anzac class); 7292804, 2756100, 2756199 (Canberra); 7290502, 10069523, 10092451 (Supply class); 9876882, 9820136 (Choules); 3661332, 8474419 (Leeuwin class). navy.gov.au/node/192 (Huon class), /168 (Cape class), /189 (Choules), and the Arafura page above |
 | Which ships are in commission | en.wikipedia.org/wiki/List_of_active_Royal_Australian_Navy_ships (as of February 2026, with later edits) |
 | Resistance method and example | Holtrop and Mennen, Int. Shipbuilding Progress 29 (1982) 166; Holtrop, 31 (1984) 272 |
 | F-35A | airforce.gov.au/aircraft/f-35a-lightning-ii. Height, tail span: Lockheed Martin's F-35 Fast Facts (2020). Second thrust and fuel figures: af.mil fact sheet. Markings: DVIDS image 4632682, "Royal Australian Air Force F-35A", Staff Sgt. Jensen Stidham, 6 August 2018, public domain; looked at, not copied |

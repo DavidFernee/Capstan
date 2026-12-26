@@ -25,6 +25,7 @@ void dress_wall(Yard y,int id){
     Block b=y.blocks[id];int tall=b.top-b.base;int wide=b.to-b.from;if(wide<2500||tall<1800){return;}int decks=m_max(tall/2700,1);int show=decks;if(b.glazed){show-=1;}int lx=tall*b.lean/1000;
     for(int side=-1;side<=1;side+=2){
         for(int k=0;k<=decks;k+=1){int up=b.base+k*2700;if(k==decks||up>b.top-1200){up=b.top-60;}if(k==0){continue;}P3 last=p3(0,0,0);int n=m_max(wide/2500,2);for(int i=0;i<=n;i+=1){int at_=b.from+lx*(up-b.base)/tall+(wide-2*lx*(up-b.base)/tall)*i/n;P3 q=y.wall(b,at_,up,side,30);if(i>0){tube(y.fine,PAINT,y.c.house,last,q,42,42,5,false);}last=q;}}
+        if(b.flush>0){continue;}          // this wall is the ship's side: plain plate, with what is on it put there by her own description
         for(int k=0;k<show;k+=1){int at_=b.from+1300+dice(id*31+k,side+3)*700/1023;int tray=0;while(at_<b.to-1000){
             int floor_=y.foot(b,at_)+k*2700+60;if(floor_+2300>b.top){break;}P3 p=y.wall(b,at_,floor_+1100,side,0);p.y=floor_;int d=dice(at_+id*77,k*31+side*5+b.top);int step=1500;
             if(d<90){door(y,p,side);if(k==0||d<45){floodlight(y,p_add(p,0,2250,0),side);}step=1900;}
@@ -45,14 +46,14 @@ void dress_wall(Yard y,int id){
 void dress_roof(Yard y,int id){
     Block b=y.blocks[id];int wide=b.to-b.from;if(wide<5000){return;}int lx=(b.top-b.base)*b.lean/1000;
     for(int i=0;i<wide/1500;i+=1){int at_=b.from+lx+500+dice(i+id*17,61)*(wide-2*lx-1000)/1023;int half=m_abs(y.wall(b,m_clamp(at_,b.from+lx,b.to-lx),b.top,1,0).z)-500;if(half<800){continue;}int zz=(dice(i,id+71)-512)*half/512;if(y.taken(at_,b.top)){continue;}P3 p=p3(y.x_(at_),b.top,zz);int d=dice(i+b.top,id+91);
-        if(d<270){mushroom(y,p,150+d/2,350+d);}else if(d<520){locker(y,p,350+d/2,250+d%5*60,300);}else if(d<600&&m_abs(zz)>half*7/10){whip(y,p,5200+d*5,(d%9-4)*60);}else if(d<680){globe(y.fine,PAINT,0xDADEDC,p_add(p,0,700,0),260+d%5*60);rod(y,LIGHT_GREY,p,p_add(p,0,500,0),70);}
+        if(d<270){mushroom(y,p,150+d/2,350+d);}else if(d<520){locker(y,p,350+d/2,250+d%5*60,300);}else if(d<600&&m_abs(zz)>half*7/10){whip(y,p,5200+d*5,(d%9-4)*60);}else if(d<680){locker(y,p,300,520,260);}
         else if(d<760){for(int w=0;w<3;w+=1){rod(y,CABLE,p_add(p,-900,50+w*50,w*60),p_add(p,900,50+w*50,w*60),24);}}else if(d<830){rod(y,LIGHT_GREY,p,p_add(p,0,1500,0),35);bx(y,LIGHT_GREY,PAINT,p_add(p,0,1600,0),160,130,220);bx(y,0xEDEBDD,GLASS,p_add(p,-165,1600,0),12,100,180);}}
     // Whips at the after corners of the larger houses.
     if(wide>9000){for(int side=-1;side<=1;side+=2){P3 q=y.wall(b,b.to-lx-700,b.top,side,-250);whip(y,q,7600,side*160);}}
 }
 void dress_deck(Yard y){
     int l=y.length;for(int side=-1;side<=1;side+=2){
-        for(int i=0;i<7;i+=1){int at_=l*(30+i*21)/1000+i*200;if(i>3){at_=l*(860+(i-4)*42)/1000;}int up=y.deck_up(at_);int z=y.deck_half(at_)-1100;if(z<1200){continue;}bitts(y,p3(y.x_(at_),up,side*z));P3 e=y.side_by(at_+700,up,side,-60);bx(y,y.c.dark,METAL,p_add(e,0,170,0),420,40,150);for(int k=-1;k<=1;k+=2){tube(y.fine,METAL,y.c.dark,p_add(e,k*200,0,0),p_add(e,k*200,240,0),70,70,10,true);}}
+        for(int i=0;i<7;i+=1){int at_=l*(30+i*21)/1000+i*200;if(i>3){at_=l*(860+(i-4)*42)/1000;}int up=y.deck_up(at_);int z=y.deck_half(at_)-1100;if(z<1200||!y.edged(at_)){continue;}bitts(y,p3(y.x_(at_),up,side*z));P3 e=y.side_by(at_+700,up,side,-60);bx(y,y.c.dark,METAL,p_add(e,0,170,0),420,40,150);for(int k=-1;k<=1;k+=2){tube(y.fine,METAL,y.c.dark,p_add(e,k*200,0,0),p_add(e,k*200,240,0),70,70,10,true);}}
         // Scuppers and the pipes that carry them clear, draught marks fore and aft, a rubbing strake.
         for(int at_=l*8/100;at_<l*95/100;at_+=6200){P3 q=y.side_by(at_,y.deck_up(at_)-260,side,10);tube(y.fine,METAL,y.c.dark,q,p_add(q,0,-90,side*150),55,55,8,true);}
         for(int e=0;e<2;e+=1){int at_=l*85/1000;if(e==1){at_=l*935/1000;}for(int k=0;k<9;k+=1){P3 q=y.side_by(at_,300+k*300,side,14);bx(y,0xE9ECEA,PAINT,q,60+k%2*40,50,18);}}
