@@ -121,13 +121,24 @@ Only the end curves of the US cars were made from a test, the one-car test above
 
 | | Engine | Measured |
 |---|---|---|
-| Crush of the leading car | 6.1 m | 6.6 m |
+| Crush of the leading car | 5.0 m | 6.6 m |
 | Crush of the cars behind it | none | none |
-| Taken in by crushing | 13.4 MJ | about 13 MJ |
-| How far it all went | 85 m | about 43 m, **missed** |
+| Taken in by crushing, couplers and ends rubbing | 12.2 MJ | about 13 MJ |
+| The carriages behind | leave the rails and zigzag, all three | zigzag at the first three joints |
+| The standing locomotive and wagons | come off too, two of them | stayed in line, **missed** |
+| How far it all went | 14 to 15 m | about 43 m, **missed** |
+| Until all was still | 4.8 s | 9.6 s, **missed** |
 
 - **The crush rests on a guess.** The leading car climbed onto the locomotive. It does so here because the locomotive's floor is supposed to be 10 cm higher, which was put in after a first run with level floors gave 4.2 m. The report's floor heights were not found.
-- How hard the brakes were on is not known, which may be why it goes twice as far.
+- It stops too soon because too many bogies come off and plough. Off the rails they rub at half their weight, the same as [the Volpe Center's model of derailments](https://railroads.dot.gov/sites/fra.dot.gov/files/fra_net/1515/ASME_RTDF2007_46009.pdf) assumes. How hard the brakes were on is not known.
+- Until 26 December 2026 this went 85 m. Ends that slid aside were then crushed for the whole way they came closer, and carriages were too firm on their bogies to buckle.
+
+**Two US cars at 26 mph into a wall** ([FRA, 4 April 2000](https://railroads.dot.gov/sites/fra.dot.gov/files/fra_net/14580/ord0122a.pdf)).
+
+| | Engine | Measured |
+|---|---|---|
+| Crush of the first car | 1.4 m | 1.8 m |
+| The cars out of line where they join | none | 0.38 m, **missed** |
 
 **A Comeng suburban train at 47 km/h into a standing goods train, Craigieburn, Melbourne** ([4 May 2010](https://vic.gov.au/sites/default/files/2023-10/2010-05-14-Train-to-Train-Collision-Craigieburn-Copy.pdf)).
 
@@ -151,9 +162,9 @@ Only the end curves of the US cars were made from a test, the one-car test above
 
 - The last depends on where along the car it was struck, which was not found. Five places were tried, 1.4 to 3.0 m from its middle. The nearest is 2.6 to 3.0 m. The car also spins three or four times, which is more than is likely: nothing here digs in, snags or rolls over.
 
-**The simulator's own trains, X'Trapolis 100 of six carriages.** No figures for how their ends crush are published, so those are supposed, at about what EN 15227 asks of newer trains. At 5 km/h they couple and nothing bends. At 80 km/h into a standing one, the ends between carriages lose about half a metre to a metre each. On a bend of 300 m the carriages fold and come off. Do not take these for how the real train would do.
+**The simulator's own trains, X'Trapolis 100 of six carriages.** No figures for how their ends crush are published, so those are supposed, at about what EN 15227 asks of newer trains. At 5 km/h they couple and nothing bends. At 80 km/h into a standing one, the ends between carriages lose about half a metre to a metre each. On a bend of 300 m the carriages fold and come off. On straight track, into a standing train, nothing leaves the rails at 60 km/h. At 80, 97, 120 and 130 km/h bogies come off in both trains, and carriages lie up to 3 m out of line. The end of the struck train crushes by 3.2 m at 80 km/h and by 4.6 m at 97 and above, and from 120 the striking one crushes as far. At 120 the train stops in about 8 seconds and 80 m, and the front ends feel 12 g. We expected more folding than that at 120 on straight track, and have no real crash like it to compare. Do not take these for how the real train would do.
 
-**What it leaves out:** carriages do not bend in the middle or tear open, throw nothing off, and do not come to lie across a third. Only next neighbours are kept out of each other, to 36 cm at the corners in the worst crash tried, which is within the crushed end. A train on the other track is not touched by one that falls over.
+**What it leaves out:** carriages do not bend in the middle or tear open, throw nothing off, and do not come to lie across a third. Only next neighbours are kept out of each other, to 55 cm at the corners in the worst crash tried, which is within the crushed end. A train on the other track is not touched by one that falls over.
 
 **Cost:** with twelve carriages, about 2 ms for each sixtieth of a second as WebAssembly on this cloud machine (Node 22). No phone was tried. It allocates nothing once the trains are added.
 

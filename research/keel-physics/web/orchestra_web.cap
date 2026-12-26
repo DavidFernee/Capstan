@@ -1,13 +1,13 @@
 // What the page asks of the violin, the clarinet and the hall.
-export struct Stage { Fiddle violin;Reeded clarinet;Hall hall;List<int> dry;List<int> out;List<int> row;int last;int also;
+export struct Stage { Fiddle violin;Reeded clarinet;Winded player;Hall hall;List<int> dry;List<int> out;List<int> row;int last;int also;
     // One thousandth of a second from one row of a hand's movements, as programs/rows_sound has them: 11 numbers for the violin, 14 for the clarinet.
     void plays(){List<int> r=self.row;Fiddle f=self.violin;self.out.clear();
-        if(r.len()==14){self.clarinet.blows(r[1]*1024/1000,r[2],r[3]);self.clarinet.fingers(r[4],r,5,r[11],r[12],r[13]);self.clarinet.run(self.dry);}
+        if(r.len()==14){int want=self.player.blows(q_to(r[1]*1024/1000,1000),r[2],self.clarinet.drew);self.clarinet.blows(qn(want,1000),r[2],r[3]);self.clarinet.fingers(r[4],r,5,r[11],r[12],r[13]);self.clarinet.run(self.dry);}
         else if(r.len()==11&&r[1]>=0&&r[1]<4){int on=r[1];if(self.last>=0&&self.last!=on&&self.last!=r[7]){f.bows(self.last,0,0,r[6]);}if(self.also>=0&&self.also!=on&&self.also!=r[7]){f.bows(self.also,0,0,r[6]);}
             f.stops(on,r[2],r[3]);f.bows(on,r[4],r[5],r[6]);if(r[7]>=0&&r[7]<4){f.stops(r[7],r[8],r[9]);f.bows(r[7],r[4],r[10],r[6]);}self.last=on;self.also=r[7];f.run(self.dry);}
         else{for(int i=0;i<48*self.hall.ears;i+=1){self.dry.push(0);}}
         self.hall.run(self.dry,self.out);}
 }
 export Stage stage(){Fiddle f=violin();Reeded c=clarinet();f.eases();c.eases();Hall h=hall(q_int(20),q_int(34),q_int(12),q_int(2),qn(85,100));h.eases();h.sits(q_int(7),q_int(9),qn(14,10),qn(115,10),q_int(10),qn(26,10));f.hears(h.ways);c.hears(h.ways);
-    Stage s=new Stage{violin:f,clarinet:c,hall:h,dry:new List<int>(),out:new List<int>(),row:new List<int>(),last:-1,also:-1};for(int i=0;i<14;i+=1){s.row.push(0);}s.plays();return s;}
+    Stage s=new Stage{violin:f,clarinet:c,player:winded(),hall:h,dry:new List<int>(),out:new List<int>(),row:new List<int>(),last:-1,also:-1};for(int i=0;i<14;i+=1){s.row.push(0);}s.plays();return s;}
 int main(){Stage s=stage();s.plays();return 0;}

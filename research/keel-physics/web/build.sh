@@ -3,5 +3,5 @@
 #   research/keel-physics/web/build.sh ; node research/keel-physics/web/time.mjs ROWS.txt
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-physics; . "$N/sources.sh"; mkdir -p "$N/build/web"
-./build/capstanc build -o "$N/build/web/orchestra.c" $T/science/real.cap $ORCHESTRA "$N/web/orchestra_web.cap"
+./build/capstanc build -o "$N/build/web/orchestra.c" $T/science/real.cap $LUNGS $ORCHESTRA "$N/web/orchestra_web.cap"
 python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I "$N/web" -I "$N/build/web" -o "$N/build/web/orchestra.wasm" "$N/web/orchestra_web.c" -Wl,--strip-all
