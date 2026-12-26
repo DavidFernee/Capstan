@@ -1,0 +1,10 @@
+// Seventy side impacts, ours against the real ones: see sided.cap and CARS.md.
+// And official rear impacts of two cars.
+//   side_trials D HALF HZ ALL        D: how stiff the sides are, the slope of energy's root by dent, x100 of sqrt(N)/cm, 0 for modern_car's own; HALF: 0 the tests used, 1 those kept aside; ALL: 1 to print each
+int main(){List<Tainted> a=args(4,8,60);List<int> o=figures_of("0,0,480,0");for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){o[i]=v;}}int hz=f_most(f_least(o[2],4800),60);
+    List<int> got=new List<int>(12,0);int n=0;for(int t=(o[1]&1);t<SIDES;t+=2){SideHit s=trial_(t,hz,o[0]);s.run();n+=1;
+        List<int> p=new List<int>();p.push(f_to(s.area(0),10000));p.push(s.figure(4)*s.figure(6)/10);p.push(f_to(s.worst(0),1000));p.push(s.figure(5)*10);p.push(f_to(s.across,3600)/100);p.push(s.figure(8));p.push(f_to(s.back,3600)/100);p.push(s.figure(7));p.push(f_to(s.area(1),10000));p.push(168*s.figure(11)/10);p.push(f_to(f_abs(s.turn),1));p.push(s.figure(9));
+        string l=$"{s.figure(0)} {s.figure(2)} kg |";for(int i=0;i<12;i+=1){got[i]=got[i]+p[i];l=l+$" {p[i]}";if(i%2==1){l=l+" |";}}if(o[3]==1){println(l);}}
+    println($"means of {n}, ours then real: dented {got[0]/n} {got[1]/n} cm2; deepest {got[2]/n} {got[3]/n} mm; speed change across {got[4]/n} {got[5]/n}, back {got[6]/n} {got[7]/n} tenths of a km/h; barrier dented {got[8]/n} {got[9]/n} cm2; turning {got[10]/n} {got[11]/n} degrees a second");
+    for(int i=0;i<REARS;i+=1){SideHit s=rear_hit(i,hz);s.run();println($"back struck, {s.figure(0)} kg: shortened at the middle {f_to(shorter(s,0),1000)} mm, real {s.figure(4)}; {f_to(shorter(s,-1),1000)} and {f_to(shorter(s,1),1000)} at the sides, real {s.figure(5)} and {s.figure(6)}");}return 0;}
+SideHit trial_(int t,int hz,int d){if(d<=0){return side_hit(t,hz,modern_car(side_weight(t)));}return side_hit(t,hz,by_roots(633,d,955,580));}
