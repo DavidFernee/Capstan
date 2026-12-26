@@ -40,6 +40,10 @@ make_ play $(without "likeness outline tape touch") "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
 make_ fat_checks $(without "likeness anyone outline scenes") "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $(without "likeness anyone outline tape scenes") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
+make_ breath_checks $(without "likeness anyone outline scenes") "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
+make_ sheet $(without "touch outline") $EASEL "$N/programs/sheet.cap"
+make_ jog $(without "likeness anyone tape outline touch") $EASEL "$N/programs/jog.cap"
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $TRAINED "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
