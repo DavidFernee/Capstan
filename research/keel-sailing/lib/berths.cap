@@ -12,8 +12,10 @@
 //
 // A HAND is given what it holds, which way the palm faces, and which way along the line the thumb lies. For a rope that is hauled, the thumb lies towards the load, as in a tug of war. The hand
 // may turn up to 40 degrees along the line to suit the arm, as a rope lies slantwise over a palm.
-export struct Berth { string name;P3 hips;int yaw;int lean;int chest;int roll;int looks;int nods;List<P3> feet;List<P3> toes;List<P3> knees;List<P3> grips;List<P3> palms;List<P3> thumbs;List<P3> elbows;int thick;int open_;At_ on;
+export struct Berth { string name;P3 hips;int yaw;int lean;int chest;int roll;int looks;int nods;List<P3> feet;List<P3> toes;List<P3> knees;List<P3> grips;List<P3> palms;List<P3> thumbs;List<P3> elbows;int thick;int open_;List<int> heels;At_ on;
     void foot(int s,P3 at_,P3 toe,P3 knee){self.feet[s]=at_;self.toes[s]=one_long(toe);self.knees[s]=one_long(knee);}
+    // Up on the ball of a foot that stands already: the heel by so many degrees, the toes flat where they were.
+    void heel_up(Physique b,int s,int deg){int h=b.tall*PER_MM;P3 o=rolled_over_(h,deg*64,deg*64);P3 t=one_long(p3(self.toes[s].x,0,self.toes[s].z));P3 a=self.feet[s];self.feet[s]=p3(a.x+((t.x*o.z)>>20),a.y-h*46/1000+o.y,a.z+((t.z*o.z)>>20));int w=(deg*WHOLE_TURN/360)&65535;int c=turn_cosine_(w);self.toes[s]=p3((t.x*(c>>10))>>10,0-turn_sine_(w),(t.z*(c>>10))>>10);self.heels[s]=deg;}
     void hand(int s,P3 grip,P3 palm,P3 thumb,P3 elbow){self.grips[s]=grip;self.palms[s]=one_long(palm);self.thumbs[s]=one_long(thumb);self.elbows[s]=one_long(elbow);}
     // A hand that is about to take hold, or has just let go: spread, and closed round nothing.
     void opens(int s){if(!self.is_open(s)){self.open_+=1+s;}}
@@ -27,7 +29,7 @@ export struct Berth { string name;P3 hips;int yaw;int lean;int chest;int roll;in
     // The pose of it. The hips are not in it: they go where `hips` says.
     Stance posed(Physique b){
         Stance p=standing_pose();p.pelvis(self.yaw,self.lean,self.roll);p.chest(self.yaw,self.chest,self.roll);p.head(self.looks,self.nods,0);int tall=b.tall*PER_MM;int leg=tall*b.legs/1000;At_ pel=p.frame_(0);
-        for(int s=0;s<2;s+=1){int a=1-2*s;P3 hip=plus(self.hips,pel.way(a*WHOLE,0,0));hip=along_by(self.hips,pel.x,a*b.hip*tall/2000);TwoBones_ w=limb_(hip,self.feet[s],leg*462/1000,leg*464/1000,self.knees[s]);p.thigh(s,w.first.x,w.first.y,w.first.z);p.shin(s,w.second.x,w.second.y,w.second.z);p.foot(s,self.toes[s].x,self.toes[s].y,self.toes[s].z);p.knee(s,self.knees[s].x,self.knees[s].y,self.knees[s].z);
+        for(int s=0;s<2;s+=1){int a=1-2*s;P3 hip=plus(self.hips,pel.way(a*WHOLE,0,0));hip=along_by(self.hips,pel.x,a*b.hip*tall/2000);TwoBones_ w=limb_(hip,self.feet[s],leg*462/1000,leg*464/1000,self.knees[s]);p.thigh(s,w.first.x,w.first.y,w.first.z);p.shin(s,w.second.x,w.second.y,w.second.z);p.foot(s,self.toes[s].x,self.toes[s].y,self.toes[s].z);p.n[76+s]=self.heels[s]*64;p.knee(s,self.knees[s].x,self.knees[s].y,self.knees[s].z);
             P3 f=pel.way(a*WHOLE/4,-WHOLE/2,WHOLE);p.upper_arm(s,f.x,f.y,f.z);p.forearm(s,f.x,f.y,f.z);if(self.is_open(s)){p.fingers(s,70,260,60);}else{p.fingers(s,420,80,350);}}
         Rig g=rigged(b,p);for(int k=0;k<4;k+=1){for(int s=0;s<2;s+=1){P3 so=plus(g.upper[s].o,less(self.hips,g.pelvis.o));if(k==1){self.eases_(b,g,s,so);}List<P3> c=self.clasp_(s,so);TwoBones_ w=limb_(so,self.wrist_(b,s,c),g.arm,g.forearm,self.elbows[s]);p.upper_arm(s,w.first.x,w.first.y,w.first.z);p.forearm(s,w.second.x,w.second.y,w.second.z);p.hand(s,c[0].x,c[0].y,c[0].z);p.palm(s,c[1].x,c[1].y,c[1].z);}g=rigged(b,p);}return p;}
     Rig laid(Physique b){Rig g=rigged(b,self.posed(b));P3 d=less(self.hips,g.pelvis.o);g.shift(d.x,d.y,d.z);for(int s=0;s<2;s+=1){if(self.is_open(s)){continue;}g.held.push(new Held{mid:self.grips[s],along:self.thumbs[s],rad:self.thick*PER_MM,half:140*PER_MM});}return g;}
@@ -37,7 +39,7 @@ export struct Berth { string name;P3 hips;int yaw;int lean;int chest;int roll;in
     int knee_bent(Rig g,int s){return ways_apart(less_(g.thigh[s].y),less_(g.shin[s].y));}
     int elbow_bent(Rig g,int s){return ways_apart(less_(g.upper[s].y),less_(g.fore[s].y));}
 }
-export Berth berth_(string name){return new Berth{name:name,hips:p3(0,0,0),yaw:0,lean:0,chest:0,roll:0,looks:0,nods:0,feet:two_(),toes:two_(),knees:two_(),grips:two_(),palms:two_(),thumbs:two_(),elbows:two_(),thick:6,open_:0,on:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)}};}
+export Berth berth_(string name){return new Berth{name:name,hips:p3(0,0,0),yaw:0,lean:0,chest:0,roll:0,looks:0,nods:0,feet:two_(),toes:two_(),knees:two_(),grips:two_(),palms:two_(),thumbs:two_(),elbows:two_(),thick:6,open_:0,heels:new List<int>(2,0),on:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)}};}
 List<P3> two_(){List<P3> l=new List<P3>();l.push(p3(0,0,WHOLE));l.push(p3(0,0,WHOLE));return l;}
 export P3 mm(int x,int y,int z){return p3(x*PER_MM,y*PER_MM,z*PER_MM);}
 export P3 square_to_(P3 a,P3 t){int k=dot_(a,t);return one_long(p3(a.x-((t.x*k)>>20),a.y-((t.y*k)>>20),a.z-((t.z*k)>>20)));}
