@@ -18,6 +18,8 @@ export const int JERSEY=0;export const int SHORTS=1;export const int DRESS=2;
 export const int KIT_FRONT=20;export const int KIT_BACK=21;export const int KIT_SLEEVE=22;export const int KIT_LEG=23;export const int KIT_ROLL=24;export const int KIT_SOCK=25;     // what a Strip_'s cloth says it is a piece of: see strip_look in onto/knit.cap
 export const int PARTS_=20;                       // how many parts a sixtieth of a second is taken in
 export const int HUGS=260;                              // how hard the tailor holds a waistband, thousandths, and only a waistband
+const int ROOM_UNDER=230;                       // how far from the armpit there is room let in, mm
+const int TAKEN_ALONG=22;                       // how the tailor marks a sleeve's threads
 const int NO_SLEEVE=200*32;                      // how high over the hip joints a sleeve can begin: wide hips are not one, 1/32 mm
 const int THIN_GAP=1536;                         // 3 mm in 1/512 mm
 // Colours and how they are laid out. design: 0 plain, 1 hoops, 2 a sash, 3 stripes, 4 a yoke, 5 side panels, 6 a chest band. weave: 0 smooth jersey, 1 eyelet mesh, 2 a light woven cloth. wet: tenths, how much the wearer has sweated.
@@ -40,11 +42,21 @@ export Garb garb(Sewn s,Physique b,int what,Design_ look){
     // A sewn edge is two or three cloths thick and does not crumple: each place along it is held to the second and the fourth from it.
     List<int> next_=new List<int>(m*2,-1);for(int q=0;q<twice.len();q+=1){if(twice[q]){continue;}int a=ends[q*3];int d=ends[q*3+1];beside_(next_,a,d);beside_(next_,d,a);}
     for(int i=0;i<m;i+=1){int at_=i;int was=-1;for(int k=1;k<=4;k+=1){int go=next_[at_*2];if(go==was){go=next_[at_*2+1];}if(go<0){break;}if(k==1&&next_[at_*2+1]<0){break;}was=at_;at_=go;if((k==2||k==4)&&at_!=i){f.link(i,at_,1000);}}}
+    // The tailor's sleeves are taken along by the arm. A real one is only round it, and slides down it when it goes up, or it would take the whole shirt with it.
+    bool sleeved=false;for(int i=0;i<m;i+=1){if(f.held[i]==TAKEN_ALONG){f.held[i]=1;sleeved=true;}}
     f.threads=f.ea.len();for(int i=0;i<ba.len();i+=1){if(ba[i]!=bb[i]){f.link(ba[i],bb[i],1000);}}
     int reins=f.ea.len();reined_(f,s,tri,n);
+    if(sleeved){roomed_(f);}
     Garb g=new Garb{air:200,slip:300,reins:reins,what:what,coarse:s,fine:f,from_a:pa,from_b:pb,look:look,b:b,tri:new List<int>(),fit:new List<int>(),up_a:new List<int>(),up_b:new List<int>(),rim:new List<int>(),open_:new List<int>()};
     g.tri=halved_(t2,m,g.up_a,g.up_b);for(int i=0;i<m*3;i+=1){g.fit.push(fit[i]);}for(int i=0;i<g.up_a.len();i+=1){for(int k=0;k<3;k+=1){g.fit.push((fit[g.up_a[i]*3+k]+fit[g.up_b[i]*3+k])/2);}}
     rims_(g);return g;}
+// A shirt with sleeves has room let in under each arm, as a gusset or a deep armhole gives it: near the armpit the threads are longer than the way they have to go while the arm is down.
+// Most of it is up and down the side, which is the way the cloth is pulled when the arm goes up: up to eight tenths. Round the body it is six, and round the sleeve one, or the sleeve would crumple. By eye.
+void roomed_(Sewn f){List<int> p=f.rest;int far=ROOM_UNDER*PER_MM;for(int s=0;s<2;s+=1){P3 o=f.fit.upper[s].put(0,-60*PER_MM,0);o.y=o.y-70*PER_MM;int joint=m_abs(f.fit.chest.back(f.fit.upper[s].o).x);
+    for(int e=0;e<f.ea.len();e+=1){int a=f.ea[e]*3;int b=f.eb[e]*3;P3 mid=p3((p[a]+p[b])/2,(p[a+1]+p[b+1])/2,(p[a+2]+p[b+2])/2);int d=whole_root_(sq_(mid.x-o.x)+sq_(mid.y-o.y)+sq_(mid.z-o.z));if(d>=far){continue;}
+        bool upright=m_abs(p[a+1]-p[b+1])*2>m_abs(p[a]-p[b])+m_abs(p[a+2]-p[b+2]);bool in_sleeve=m_abs(f.fit.chest.back(mid).x)>joint;int more=6;if(upright){more=8;}else if(in_sleeve){more=1;}
+        f.len[e]=f.len[e]+f.len[e]*more/10*(far-d)/far;}}}
+int sq_(int v){return v*v;}
 // Pulled cloth passes its pull on a long way at once, which short threads take many turns to do; without help a shirt this fine stretches by a fifth in a wind.
 // So from each point of the tailor's net a straight line of threads is followed, 4, 8 and 16 of them, and its two ends may come together but not go further apart than it is long.
 void reined_(Sewn f,Sewn s,List<int> tri,int n){List<int> many=new List<int>(n+1,0);for(int i=0;i<tri.len();i+=1){many[tri[i]+1]=many[tri[i]+1]+2;}for(int i=0;i<n;i+=1){many[i+1]=many[i+1]+many[i];}List<int> to=new List<int>(many[n],-1);List<int> used=new List<int>(n,0);
