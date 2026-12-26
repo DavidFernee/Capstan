@@ -9,3 +9,5 @@ case "$MOVES" in *lib/sports.cap*) ;; *) MOVES="$MOVES research/keel-athletes/li
 SKETCHED="$MOVES research/keel-athletes/football/moves/sketch.cap"
 SET="$MOVES research/keel-athletes/football/match/footing.cap $NET_/lib/play.cap $N/lib/play.cap"
 SETTLED="$SET research/keel-athletes/football/moves/sketch.cap"
+S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEEP_; ARENA="$SPORT research/keel-athletes/tennis/lib/court.cap research/keel-athletes/tennis/venues/rod_laver.cap $N/lib/court.cap $N/venues/arenas.cap"
+CAST="$SET $N/lib/team.cap research/keel-athletes/lib/carry.cap"

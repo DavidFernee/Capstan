@@ -1,0 +1,126 @@
+// Keel basketball: Australia's major arenas, described for lib/stadium of keel-sport, each with the same court laid in it.
+//
+//   Hall h=hall(PERTH);   h.a.faults()   h.a.count()   List<Soup> l=hall_raised(h);   Eye y=hall_eye(h,scene(l),minutes);       then arena_filled, on_court and arena_light, as in tennis/venues/rod_laver
+//
+// PUBLISHED, and in SOURCES.md with where each was found: how many each holds for basketball, when it was opened and by whom it was drawn, where on the earth it stands, and, where `hall` says so, the size of its
+// floor, the height or span of its roof, and how its stands are divided. The court, its lines, its boards, rings and supports are to FIBA's rules and book of equipment of 2026, by lib/court's own numbers.
+// SUPPOSED, because no drawing was found: every row, depth and height of the stands, where the screens and lamps hang, the outsides, and all colours not named there. The rows are as many as bring the seats out near the
+// published number, so that they do is no evidence for the shape. These are likenesses and not surveys. They are called by their own names, not by whoever pays for the sign; the words in them are Keel's and Capstan's.
+//
+// Axes are lib/stadium's: x along the court, +z the side the main camera is on. `from_court` turns a place on the court (lib/court: z along it) to this.
+export const int MELBOURNE=0;export const int SYDNEY=1;export const int PERTH=2;export const int BRISBANE=3;export const int ADELAIDE=4;export const int CAIRNS=5;export const int WOLLONGONG=6;export const int HOBART=7;export const int TENNIS_CENTRE=8;export const int HALLS=9;
+const int LEVEL_ROOF=0;const int VAULT=1;const int SAW=2;                                 // how its roof goes: level, one curve from side to side, or in teeth from end to end
+const int SEATED_AT=480;                                                                 // from one seat's middle to the next's
+export struct Hall { Stadium a;int said;int long_;int wide;int eaves;int rise;int roof_;int under;int outside;int masts;int boards;int key;int glass_at;int turned; }       // said: seats published; long_, wide: the roof; eaves: its underside at the edge; rise: how much higher its middle; masts: how high, if it hangs from any; key: the colour of the keys
+export P3 from_court(int x,int y,int z){return p3(z,y,-x);}
+// Stands with so much floor inside them, their corners rounded. seats: for fault-finding, the court is all of the ground that has to be seen.
+Hall hall_(string name,int north,int east,int faces,int floor_long,int floor_wide,int corner,int said){Ground g=pitch(BC_LONG,BC_WIDE);g.runoff(floor_long,floor_wide);Turf t=turf(26000,18000);t.verge=52000;Stadium a=stadium(name,g,t,bowl_box(floor_long,floor_wide,corner));a.stands_at(north,east,faces);
+    a.fence=0x20262C;a.rail=0x3A4046;a.front=0x2B3238;a.concrete=0x8E8D88;a.band=0x061226;a.words("KEEL",0xE8ECEE);a.words("CAPSTAN",0x7FD4E8);return new Hall{a:a,said:said,long_:0,wide:0,eaves:0,rise:0,roof_:LEVEL_ROOF,under:0x5A6066,outside:0xD5D8D8,masts:0,boards:0xD8AE78,key:0x24486F,glass_at:0,turned:0};}
+void covers_(Hall h,int kind,int past,int eaves,int rise){int far=0;List<Tier> l=h.a.b.tiers;for(int i=0;i<l.len();i+=1){l[i].seat_every=SEATED_AT;far=m_max(far,l[i].back+l[i].rows*l[i].run);}h.glass_at=far;h.long_=h.a.g.out_long+2*(far+past);h.wide=h.a.g.out_wide+2*(far+past);h.roof_=kind;h.eaves=eaves;h.rise=rise;}
+export Hall hall(int k){
+    if(k==SYDNEY){Hall h=hall_("Sydney SuperDome",-33850,151067,90,37000,22000,2500,18200);       // floor 48 by 78 m with the lower stands rolled back; a roof 150 by 120 m hung from 18 masts 42 m high
+        int _a=h.a.tier_up(0,720,600,500,24,800,60,8);int _b=h.a.tier_up(0,720,20600,12000,7,800,50,2);int _c=h.a.tier_up(0,720,26800,17000,16,800,40,3);covers_(h,LEVEL_ROOF,9000,35500,2500);h.long_=150000;h.wide=120000;h.masts=42000;h.under=0x3C4248;h.outside=0xE9ECEC;h.key=0x1F5A66;return h;}
+    if(k==PERTH){Hall h=hall_("Perth Arena",-31948,115852,0,37000,22000,2500,14846);                     // three levels, 36 suites, a blue way in
+        int _a=h.a.tier_up(0,720,600,500,23,800,60,8);int _b=h.a.tier_up(0,720,19800,11600,6,800,50,2);int _c=h.a.tier_up(0,720,25200,16300,13,800,40,3);covers_(h,LEVEL_ROOF,7000,31000,1500);h.under=0x33383E;h.outside=0x1D3E9E;h.key=0x9C3B2A;return h;}
+    if(k==BRISBANE){Hall h=hall_("Brisbane Entertainment Centre",-27342,153071,0,38000,24000,3500,10500);              // one great bowl
+        int _a=h.a.tier_up(0,720,600,500,33,800,60,14);covers_(h,LEVEL_ROOF,14000,23500,3000);h.under=0x4A5056;h.outside=0xC9BFA8;h.key=0x3F2F6B;return h;}
+    if(k==ADELAIDE){Hall h=hall_("Adelaide Entertainment Centre",-34908,138574,0,40000,25000,3000,10000);              // its roof 20 m up, 85 m across, on eight trusses
+        int _a=h.a.tier_up(0,720,600,500,15,800,60,6);int _b=h.a.tier_up(0,720,13400,6500,16,800,50,3);covers_(h,VAULT,0,20000,3500);h.wide=85000;h.under=0x565C61;h.outside=0xB9B4A9;h.key=0x7A2431;return h;}
+    if(k==CAIRNS){Hall h=hall_("Cairns Convention Centre",-16928,145778,0,38000,23000,2500,5300);                         // its ceiling 17 m up, red and black seats, timber, a roof in teeth
+        int _a=h.a.tier_up(0,720,600,500,22,800,60,8);covers_(h,SAW,3500,17000,3200);h.under=0xB98A55;h.outside=0x8A6A48;h.key=0xB4552A;return h;}
+    if(k==WOLLONGONG){Hall h=hall_("Wollongong Entertainment Centre",-34427,150903,0,38000,23000,2500,6000);
+        int _a=h.a.tier_up(0,720,600,500,24,800,60,8);covers_(h,VAULT,3500,16500,4500);h.under=0x5B6167;h.outside=0xC3CCD0;h.key=0x7D1F2B;return h;}
+    if(k==HOBART){Hall h=hall_("Derwent Entertainment Centre",-42824,147283,0,37000,22000,2500,4340);                       // two tiers on three sides; the fourth is the stage's, with a stand put up on it for basketball
+        int _a=h.a.tier_up(0,720,600,500,9,800,60,-1);int _b=h.a.tier_up(414,306,8400,4600,12,800,55,3);covers_(h,LEVEL_ROOF,4500,17500,2000);h.under=0x4A5056;h.outside=0xE1DDD2;h.key=0x2E5B45;return h;}
+    if(k==TENNIS_CENTRE){Hall h=hall_("Rod Laver Arena",-37822,144978,270,FLOOR_LONG,FLOOR_WIDE,3500,14820);h.a=rod_laver();h.a.g.long_=BC_LONG;h.a.g.wide=BC_WIDE;covers_(h,VAULT,2500,26500,6000);for(int i=0;i<h.a.b.tiers.len();i+=1){h.a.b.tiers[i].seat_every=460;}h.under=0xC4CACD;h.outside=0xE4E6E5;h.key=0x1F4F8F;return h;}
+    Hall h=hall_("John Cain Arena",-37823,144982,0,37000,22000,2500,10500);                                      // its roof rolls back; most of the lower seats fold away over a cycling track
+    int _a=h.a.tier_up(0,720,600,500,18,800,60,7);int _b=h.a.tier_up(0,720,15800,8800,16,800,55,3);covers_(h,VAULT,4500,24500,5000);h.under=0x9AA2A7;h.outside=0xDDE1E2;h.key=0x5A2D6E;return h;}
+export string hall_name(int k){return hall(k).a.name;}
+// Where a match is filmed from, the same in every hall: SUPPOSED, after how matches usually look. The basket attacked in the play is at +x.
+export List<Station> hall_cameras(Hall h){List<Station> l=new List<Station>();Bowl b=h.a.b;int half=h.a.g.out_wide/2;Tier low=b.tiers[0];int r=m_min(low.rows-3,14);int up=low.level[r]+1500;int out_=half+low.back+r*low.run;
+    l.push(seen_("1 MAIN, FROM THE SIDE",IN_STAND,p3(5500,up,out_),p3(7400,1100,-1200),640,0));
+    l.push(seen_("2 LOW, UNDER THE BASKET",LOW,p3(15800,1100,3900),p3(6600,1500,-4300),640,0));
+    l.push(seen_("3 BEHIND THE GLASS",LOW,p3(16900,3750,700),p3(7600,1500,-3000),760,0));
+    l.push(seen_("4 CLOSE ON THE SHOT",LOW,p3(11200,1250,-2600),p3(7000,1650,-5100),620,0));
+    l.push(seen_("5 HIGH IN A CORNER",IN_STAND,p3(-h.a.g.out_long/2-low.back-r*low.run*7/10,up+1500,out_*8/10),p3(4500,900,-2500),1000,0));
+    l.push(seen_("6 FROM THE AIR",FLYING,p3(h.long_*11/10,h.long_*8/10,h.wide*13/10),p3(0,6000,0),470,0));b.leave_bare(p3(5500,up-1500,out_),1300);b.leave_bare(p3(l[4].eye.x,up,l[4].eye.z),1300);return l;}
+Station seen_(string name,int kind,P3 eye,P3 aim,int fov,int iris){return new Station{name:name,kind:kind,eye:eye,aim:aim,fov:fov,iris:iris,round_:0};}
+// ---- the court
+const int STRIPE=0xF6F6F1;const int STRIP_WIDE=57;const int STRIP_LONG=1800;const int UP_LINE=18;const int UP_KEY=16;
+export struct Patch { int x0;int z0;int x1;int z1;int rgb;bool line; }                       // court axes, mm
+// Every straight line and coloured part of the court.
+export List<Patch> patches(int key){List<Patch> l=new List<Patch>();int w=BC_WIDE/2;int e=BC_LONG/2;int k=BC_LINE;l.push(new Patch{x0:-w-LINE_OUT,z0:-k/2,x1:w+LINE_OUT,z1:k/2,rgb:STRIPE,line:true});
+    for(int i=-1;i<=1;i+=2){patch_(l,1,-w-k,e,w+k,e+k,i,STRIPE,true);l.push(sorted_(i*w,-e,i*(w+k),e,STRIPE,true));patch_(l,1,-KEY_WIDE/2+k,e-KEY_LONG+k,KEY_WIDE/2-k,e,i,key,false);patch_(l,1,-KEY_WIDE/2,e-KEY_LONG,KEY_WIDE/2,e-KEY_LONG+k,i,STRIPE,true);
+        for(int j=-1;j<=1;j+=2){patch_(l,j,KEY_WIDE/2-k,e-KEY_LONG,KEY_WIDE/2,e,i,STRIPE,true);patch_(l,j,ARC_SIDE-k,arc_ends_(),ARC_SIDE,e,i,STRIPE,true);patch_(l,j,NO_CHARGE,BASKET_FAR,NO_CHARGE+k,BASKET_FAR+NO_CHARGE_BACK,i,STRIPE,true);}
+        patch_(l,1,w,e-THROW_IN_LINE-k,w+LINE_OUT,e-THROW_IN_LINE,i,STRIPE,true);}
+    return l;}
+void patch_(List<Patch> l,int side,int x0,int z0,int x1,int z1,int end,int rgb,bool line){l.push(sorted_(side*x0,end*z0,side*x1,end*z1,rgb,line));}
+Patch sorted_(int x0,int z0,int x1,int z1,int rgb,bool line){return new Patch{x0:m_min(x0,x1),z0:m_min(z0,z1),x1:m_max(x0,x1),z1:m_max(z0,z1),rgb:rgb,line:line};}
+// How far from the middle the three-point line stops being an arc.
+int arc_ends_(){int z=0;while(z*z<ARC_RAD*ARC_RAD-ARC_SIDE*ARC_SIDE){z+=1;}return BASKET_FAR-z;}
+// Curved lines: part of a ring round a place, `from` to `to` in 4096ths from the way across the court, its outer edge at rad.
+export struct Curve { int z;int rad;int from;int to; }
+export List<Curve> curves(){List<Curve> l=new List<Curve>();l.push(new Curve{z:0,rad:RING_ROUND,from:0,to:4096});for(int i=-1;i<=1;i+=2){int a=1024+i*1024;int e=BC_LONG/2;l.push(new Curve{z:i*(e-KEY_LONG),rad:RING_ROUND,from:a,to:a+2048});l.push(new Curve{z:i*BASKET_FAR,rad:NO_CHARGE+BC_LINE,from:a,to:a+2048});int cut=0;while(ARC_RAD*m_cos(cut)/16384>ARC_SIDE){cut+=1;}l.push(new Curve{z:i*BASKET_FAR,rad:ARC_RAD,from:a+cut,to:a+2048-cut});}return l;}
+export P3 on_curve(Curve c,int rad,int i,int n){int a=c.from+(c.to-c.from)*i/n;return p3(rad*m_cos(a&4095)/16384,0,c.z+rad*m_sin(a&4095)/16384);}
+void laid_(Soup s,int matter,int rgb,int x0,int z0,int x1,int z1,int y){quad(s,0,matter,rgb,from_court(x0,y,z0),from_court(x1,y,z0),from_court(x1,y,z1),from_court(x0,y,z1),0,0,x1-x0,z1-z0);}
+int toned_(int rgb,int m){return (m_min(((rgb>>16)&255)*m/1000,255)<<16)|(m_min(((rgb>>8)&255)*m/1000,255)<<8)|m_min((rgb&255)*m/1000,255);}
+// Boards along the court, each its own shade, then what is painted on them, then the ground round about.
+export void court_boards(Soup s,Hall h){int w=BC_WIDE/2+BC_ROUND;int e=BC_LONG/2+BC_ROUND;int fl=h.a.g.out_long/2;int fw=h.a.g.out_wide/2;laid_(s,CLOTH,0x2A2E33,-fw-600,-fl-600,fw+600,fl+600,8);
+    int row=0;int x=-w;while(x<w){int end=m_min(x+STRIP_WIDE*3,w);int z=-e-dice(row*7+3,1)*STRIP_LONG/1024;int k=0;while(z<e){int to=m_min(z+STRIP_LONG,e);int c=toned_(h.boards,930+dice(row*131+k,2)*120/1024);laid_(s,PAINT,c,x,m_max(z,-e),end,to,14);z+=STRIP_LONG;k+=1;}x=end;row+=1;}
+    for(int i=-1;i<=1;i+=2){laid_(s,PAINT,h.key,m_min(i*w,i*(BC_WIDE/2+BC_LINE)),-e,m_max(i*w,i*(BC_WIDE/2+BC_LINE)),e,UP_KEY);laid_(s,PAINT,h.key,-BC_WIDE/2-BC_LINE,m_min(i*e,i*(BC_LONG/2+BC_LINE)),BC_WIDE/2+BC_LINE,m_max(i*e,i*(BC_LONG/2+BC_LINE)),UP_KEY);}
+    List<Patch> p=patches(h.key);for(int i=0;i<p.len();i+=1){int y=UP_KEY;if(p[i].line){y=UP_LINE;}laid_(s,PAINT,p[i].rgb,p[i].x0,p[i].z0,p[i].x1,p[i].z1,y);}
+    List<Curve> c=curves();for(int i=0;i<c.len();i+=1){int n=m_max((c[i].to-c[i].from)*c[i].rad/1200000,16);for(int j=0;j<n;j+=1){P3 a=on_curve(c[i],c[i].rad,j,n);P3 b=on_curve(c[i],c[i].rad,j+1,n);P3 d=on_curve(c[i],c[i].rad-BC_LINE,j+1,n);P3 f=on_curve(c[i],c[i].rad-BC_LINE,j,n);quad(s,0,PAINT,STRIPE,from_court(a.x,UP_LINE,a.z),from_court(b.x,UP_LINE,b.z),from_court(d.x,UP_LINE,d.z),from_court(f.x,UP_LINE,f.z),0,0,9,9);}}}
+// ---- what stands on it
+P3 at_ring_(int e,int rad,int i,int n,int y){int a=(i*4096/n)&4095;return from_court(rad*m_cos(a)/16384,y,e*BASKET_FAR+rad*m_sin(a)/16384);}
+void block_(Soup s,int matter,int rgb,int e,int x,int y,int z,int hx,int hy,int hz){box(s,matter,rgb,from_court(x,y,e*z),hz,hy,hx);}
+// A backboard of glass in its padded frame, the ring and its net, and the support that holds them out over the court from two metres behind the endline.
+export void baskets_stood(Soup s,Hall h){int steel=0x3A4046;int face=BC_LONG/2-BOARD_IN;int back=BC_LONG/2+BC_ROUND+150;int top=RIM_HIGH-RIM_ROD/2;int mid=BOARD_LOW+BOARD_TALL/2;
+    for(int e=-1;e<=1;e+=2){int g=e*(face+6);P3 a=from_court(-BOARD_WIDE/2,BOARD_LOW+BOARD_TALL,g);P3 b=from_court(BOARD_WIDE/2,BOARD_LOW+BOARD_TALL,g);P3 c=from_court(BOARD_WIDE/2,BOARD_LOW,g);P3 d=from_court(-BOARD_WIDE/2,BOARD_LOW,g);quad(s,0,CLEAR,0xFFFFFF,a,b,c,d,0,0,9,9);
+        for(int i=-1;i<=1;i+=2){flat_line_(s,e,face,i*(BOARD_WIDE/2-25),mid,25,BOARD_TALL/2);flat_line_(s,e,face,0,mid+i*(BOARD_TALL/2-25),BOARD_WIDE/2,25);int box_mid=BOARD_LOW+150+BOX_TALL/2;flat_line_(s,e,face,i*(BOX_WIDE/2-25),box_mid,25,BOX_TALL/2);flat_line_(s,e,face,0,box_mid+i*(BOX_TALL/2-25),BOX_WIDE/2,25);
+            block_(s,METAL,0xC9CED1,e,i*(BOARD_WIDE/2-20),mid,face+32,20,BOARD_TALL/2,20);block_(s,METAL,0xC9CED1,e,0,mid+i*(BOARD_TALL/2-20),face+32,BOARD_WIDE/2,20,20);
+            block_(s,CLOTH,h.key,e,i*(BOARD_WIDE/2+10),BOARD_LOW+175,face+24,12,175,30);tube(s,METAL,steel,from_court(i*230,BOARD_LOW-120,e*(face+90)),from_court(i*560,mid+300,e*(face+70)),30,30,10,true);}
+        block_(s,CLOTH,h.key,e,0,BOARD_LOW-20,face+24,BOARD_WIDE/2+20,22,30);
+        // the arm, the post and the base, padded towards the court
+        tube(s,METAL,steel,from_court(0,2700,e*(face+110)),from_court(0,2050,e*(back+500)),95,130,16,true);tube(s,METAL,steel,from_court(0,mid,e*(face+110)),from_court(0,2500,e*(back+650)),55,55,12,true);block_(s,METAL,steel,e,0,mid-160,face+85,240,330,28);
+        block_(s,METAL,steel,e,0,300,back+1250,520,300,1050);block_(s,CLOTH,h.key,e,0,1075,back+60,480,1075,70);tube(s,METAL,steel,from_court(0,600,e*(back+1500)),from_court(0,2500,e*(back+520)),110,110,14,true);
+        // the ring, a plate to hold it, and twelve loops of net
+        int orange=0xD9481C;block_(s,METAL,orange,e,0,top-40,BASKET_FAR+RIM_IN+RIM_GAP-8,90,60,8);for(int i=-1;i<=1;i+=2){tube(s,METAL,orange,from_court(i*70,top-6,e*(BASKET_FAR+RIM_IN+RIM_GAP-8)),from_court(i*95,top,e*(BASKET_FAR+RIM_IN-18)),11,11,8,true);}
+        int n=48;for(int i=0;i<n;i+=1){tube(s,METAL,orange,at_ring_(e,RIM_IN+RIM_ROD/2,i,n,top),at_ring_(e,RIM_IN+RIM_ROD/2,i+1,n,top),RIM_ROD/2,RIM_ROD/2,10,false);}
+        int rows=7;int cords=12;for(int j=0;j<rows;j+=1){int y0=top-RIM_ROD/2-CORD_DEEP*j/rows;int y1=top-RIM_ROD/2-CORD_DEEP*(j+1)/rows;int r0=in_the_net_(j,rows);int r1=in_the_net_(j+1,rows);for(int i=0;i<cords;i+=1){P3 u=at_ring_(e,r0,i*2+j%2,cords*2,y0);for(int f=-1;f<=1;f+=2){tube(s,CLOTH,0xF7F7F4,u,at_ring_(e,r1,i*2+j%2+f+cords*2,cords*2,y1),3,3,6,false);}}}
+        // the shot clock over the board, to be read from every side but behind
+        P3 o=from_court(0,BOARD_LOW+BOARD_TALL+480,e*(face+420));P3 look=from_court(0,0,-e*16384);block_(s,METAL,0x16191C,e,0,BOARD_LOW+BOARD_TALL+480,face+520,420,260,70);List<string> say=new List<string>();say.push("24");List<int> ink=new List<int>();ink.push(0xFF5A2A);board(s,o,look,760,460,say,ink);block_(s,METAL,steel,e,0,mid+720,face+520,30,420,30);}}
+int in_the_net_(int j,int rows){return RIM_IN+4-(RIM_IN-160)*j/rows;}
+void flat_line_(Soup s,int e,int face,int x,int y,int hx,int hy){quad(s,0,PAINT,0xF7F7F4,from_court(x-hx,y+hy,e*(face-1)),from_court(x+hx,y+hy,e*(face-1)),from_court(x+hx,y-hy,e*(face-1)),from_court(x-hx,y-hy,e*(face-1)),0,0,9,9);}
+// The scorer's table, six metres long, and a bench to either side of it: across the court from the main camera.
+export void courtside_tables(Soup s,Hall h){int x=BC_WIDE/2+BC_ROUND+500;box(s,PAINT,0x1B2126,from_court(x,380,0),3000,380,300);box(s,PAINT,0x3A4046,from_court(x,775,0),3050,15,360);List<string> say=new List<string>();say.push("KEEL  CAPSTAN");List<int> ink=new List<int>();ink.push(0xE8ECEE);board(s,from_court(x-310,390,0),from_court(-16384,0,0),5900,640,say,ink);
+    for(int e=-1;e<=1;e+=2){for(int i=0;i<14;i+=1){int z=e*(5200+i*560);box(s,CLOTH,h.key,from_court(x+100,440,z),235,35,230);box(s,CLOTH,h.key,from_court(x+330,720,z),235,250,28);for(int f=-1;f<=1;f+=2){tube(s,METAL,0x8A9196,from_court(x+100,0,z+f*200),from_court(x+100,410,z+f*200),14,14,6,false);}}}}
+// ---- the building
+// How high the roof's underside is over a place.
+export int ceiling(Hall h,int x,int z){if(h.roof_==VAULT){int u=m_clamp(m_abs(z)*1000/(h.wide/2),0,1000);return h.eaves+h.rise-h.rise*u/1000*u/1000;}if(h.roof_==SAW){int t=h.long_/6;int u=(x+h.long_/2)%t;return h.eaves+h.rise*u/t;}return h.eaves+h.rise*(1000-m_max(m_abs(x)*1000/(h.long_/2),m_abs(z)*1000/(h.wide/2)))/1000;}
+void roofed_(Soup s,Hall h){int nx=24;int nz=16;int white=toned_(h.under,1150);for(int i=0;i<nx;i+=1){int x0=-h.long_/2+h.long_*i/nx;int x1=-h.long_/2+h.long_*(i+1)/nx;for(int k=0;k<nz;k+=1){int z0=-h.wide/2+h.wide*k/nz;int z1=-h.wide/2+h.wide*(k+1)/nz;int e=1;P3 a=p3(x0,ceiling(h,x0,z0),z0);P3 b=p3(x1,ceiling(h,x1-e,z0),z0);P3 c=p3(x1,ceiling(h,x1-e,z1),z1);P3 d=p3(x0,ceiling(h,x0,z1),z1);
+            quad(s,0,PAINT,h.under,a,b,c,d,0,0,9,9);quad(s,0,PAINT,toned_(0xC6CCD0,940+dice(i*31+k,4)*90/1024),p_add(a,0,700,0),p_add(b,0,700,0),p_add(c,0,700,0),p_add(d,0,700,0),0,0,9,9);if(h.roof_==SAW&&(i+1)%4==0){quad(s,0,CLEAR,0xFFFFFF,p3(x1,h.eaves+700,z0),p3(x1,h.eaves+700,z1),p3(x1,h.eaves+h.rise+700,z1),p3(x1,h.eaves+h.rise+700,z0),0,0,9,9);quad(s,0,PAINT,h.under,p3(x1,h.eaves,z0),p3(x1,h.eaves,z1),p3(x1,h.eaves+h.rise,z1),p3(x1,h.eaves+h.rise,z0),0,0,9,9);}}}
+    // Trusses from side to side: a chord under the roof, one two and a half metres lower, and the web between.
+    int many=8;for(int j=0;j<many;j+=1){int x=-h.long_/2+h.long_*(2*j+1)/(2*many);int n=20;for(int k=0;k<n;k+=1){int z0=-h.wide/2+h.wide*k/n;int z1=-h.wide/2+h.wide*(k+1)/n;P3 a=p3(x,ceiling(h,x,z0)-150,z0);P3 b=p3(x,ceiling(h,x,z1)-150,z1);P3 c=p_add(a,0,-1900,0);P3 d=p_add(b,0,-1900,0);tube(s,PAINT,white,a,b,110,110,8,false);tube(s,PAINT,white,c,d,100,100,8,false);if(k%2==0){tube(s,PAINT,white,a,d,55,55,6,false);}else{tube(s,PAINT,white,c,b,55,55,6,false);}}}
+    for(int e=-1;e<=1;e+=2){girder(s,0xD9DCDD,p3(-h.long_/2,h.eaves+800,e*h.wide/2),p3(h.long_/2,h.eaves+800,e*h.wide/2),260,1500,1500);girder(s,0xD9DCDD,p3(e*h.long_/2,h.eaves+800,-h.wide/2),p3(e*h.long_/2,h.eaves+800,h.wide/2),260,1500,1500);}
+    if(h.masts>0){int each=9;for(int e=-1;e<=1;e+=2){for(int j=0;j<each;j+=1){int x=-h.long_/2+h.long_*(2*j+1)/(2*each);P3 foot=p3(x,0,e*(h.wide/2+3500));P3 top=p3(x,h.masts,e*(h.wide/2+3500));tube(s,PAINT,0xEEF1F1,foot,top,420,260,14,true);for(int q=1;q<4;q+=1){int z=e*h.wide/2*(4-q)/4;tube(s,METAL,0x6F767B,top,p3(x,ceiling(h,x,z)+700,z),55,55,6,false);}tube(s,METAL,0x6F767B,top,p3(x,0,e*(h.wide/2+14000)),55,55,6,false);}}}}
+// The lamps: banks round a square high over the court, turned in on it. SUPPOSED: how many, how big and where. lib/floods has how bright.
+export const int HALL_LAMPS=1140;
+struct Bank_ { P3 at_;P3 in_;int wide;int high; }
+List<Bank_> banks_(Hall h){List<Bank_> l=new List<Bank_>();int high=m_min(h.eaves-3000,21000);for(int e=-1;e<=1;e+=2){for(int k=0;k<6;k+=1){l.push(new Bank_{at_:p3(-17500+35000*(2*k+1)/12,high,e*13500),in_:p3(0,0,-e*16384),wide:3000,high:800});}for(int k=-1;k<=1;k+=2){l.push(new Bank_{at_:p3(e*20500,high,k*5500),in_:p3(-e*16384,0,0),wide:3000,high:800});}}return l;}
+void banks_hung(Soup s,Hall h){List<Bank_> l=banks_(h);for(int i=0;i<l.len();i+=1){Bank_ q=l[i];int ax=q.wide/2*q.in_.z/16384;int az=-q.wide/2*q.in_.x/16384;int t=q.high/2;P3 m=p3(q.at_.x-q.in_.x*60/16384,q.at_.y,q.at_.z-q.in_.z*60/16384);int tx=q.in_.x*t/3/16384;int tz=q.in_.z*t/3/16384;
+        quad(s,0,LANTERN,0xE9EDF0,p3(m.x-ax-tx,m.y-t,m.z-az-tz),p3(m.x+ax-tx,m.y-t,m.z+az-tz),p3(m.x+ax,m.y+t,m.z+az),p3(m.x-ax,m.y+t,m.z-az),0,0,9,9);for(int f=-1;f<=1;f+=2){int px=m.x+f*ax*8/10;int pz=m.z+f*az*8/10;tube(s,METAL,0x30363B,p3(px,m.y+t,pz),p3(px,ceiling(h,px,pz)-1800,pz),30,30,8,false);}}}
+// The four screens that hang over the middle, looking four ways.
+void screens_hung(Soup s,Hall h){int y=m_min(h.eaves-7000,13500);for(int i=0;i<4;i+=1){int a=i*1024;P3 n=p3(m_cos(a),0,m_sin(a));int off=2100;int w=5200;if(i%2==0){off=2900;w=3600;}screen(s,p3(n.x*off/16384,y,n.z*off/16384),n,w,2700);}for(int e=-1;e<=1;e+=2){for(int f=-1;f<=1;f+=2){tube(s,METAL,0x30363B,p3(e*1500,y+2000,f*900),p3(e*1500,ceiling(h,0,0)-1500,f*900),25,25,6,false);}}}
+// All that stands still.
+export List<Soup> hall_raised(Hall h){Stadium a=h.a;Bowl b=a.b;Soup s=soup();Soup o=soup();Soup f=soup();if(a.cams.len()==0||h.turned==0){a.cams=hall_cameras(h);h.turned=1;}b.build(s,a.concrete,a.front);b.fence(s,a.fence,a.rail);
+    ribbon(b,o,0,0,-60,180,900,a.say,a.ink,0x1C2228,24);Tier last=b.tiers[0];for(int i=0;i<b.tiers.len();i+=1){Tier t=b.tiers[i];if(t.back>last.back){last=t;}if(i>0){Tier under=b.tiers[i-1];int from=t.from*WAY/4096;int to=(t.to*WAY+4095)/4096;ribbon(b,o,from,to,t.back-390,t.up-600,t.up+350,a.say,a.ink,a.band,20);int y0=under.level[under.rows-1];if(t.up-900-y0>2600){suites(b,o,from,to,t.back+300,y0,t.up-900);}}}
+    int top=last.level[last.rows-1];for(int i=0;i<WAY;i+=1){int y0=0;if(b.has(last,i)){y0=top;}b.strip(o,CONCRETE,0x6E6D6A,i,h.glass_at,y0,h.glass_at,h.eaves+1200);}
+    facade(b,o,0,720,h.glass_at+m_max((h.wide-a.g.out_wide)/2-h.glass_at-4000,600),h.glass_at,h.eaves-600,h.outside);roofed_(o,h);banks_hung(o,h);screens_hung(o,h);court_boards(f,h);baskets_stood(f,h);courtside_tables(f,h);List<Soup> l=new List<Soup>();l.push(s);l.push(o);l.push(f);return l;}
+// Ready to be looked at: by its lamps from HALL_LAMPS on, which is how any match in it is played; before that by the sun, for its outside.
+export Eye hall_eye(Hall h,Scene still,int minutes){Stadium a=h.a;P3 sun=a.sun(2027,1,24,minutes);Eye y=ashore(still,heaven(sun,300,300),field(sea(300,300),a.t));park(y.estate,a.b,260,64000,300000);y.recall=true;y.kits.show_film(marks_picture(768,402),768,402);
+    if(minutes>=HALL_LAMPS){Floods f=floods(BC_LONG/2+3000,BC_WIDE/2+3000,true);List<Bank_> l=banks_(h);for(int i=0;i<l.len();i+=1){f.bank(l[i].at_,l[i].in_,l[i].wide,l[i].high);}y.lit_by(f,altitude_lux(sun.y*573/164));}return y;}
+// What a camera in here is set to: the light on the court, whatever dark stand is in its own picture. Outside, by day, its own picture.
+export int hall_light(Eye y,Hall h,Station q,int w,int k,int minutes){if(minutes>=HALL_LAMPS){return y.meter(seen_("the court",LOW,p3(0,15000,9000),p3(0,0,0),620,0).still(w,k));}return y.meter(q.still(w,k));}
+// The ball, where it is: court mm. Before the scene is made of what is raised.
+export void ball_there(List<Soup> l,int x,int y,int z){Soup s=l[l.len()-1];P3 o=from_court(x,y,z);int n=20;for(int i=0;i<n;i+=1){for(int k=0;k<n*2;k+=1){quad(s,0,CLOTH,0xB5551F,on_ball_(o,i,k,n),on_ball_(o,i,k+1,n),on_ball_(o,i+1,k+1,n),on_ball_(o,i+1,k,n),0,0,9,9);}}}
+P3 on_ball_(P3 o,int i,int k,int n){int a=i*2048/n;int b=(k*2048/n)&4095;int r=121*m_sin(a)/16384;return p3(o.x+r*m_cos(b)/16384,o.y+121*m_cos(a)/16384,o.z+r*m_sin(b)/16384);}

@@ -1,0 +1,15 @@
+// An arena, set for basketball, from one of its cameras:   arena_photo HALL CAMERA W H SAMPLES THRIFT FROM TO MINUTES BX BY BZ [FILE X Z DX DZ ...]      raw bytes, red green blue
+// HALL and CAMERA: as venues/arenas.cap numbers them. MINUTES past midnight by the sun, 24 January 2027: from 1140 on under the arena's lamps; before that by day, for its outside. THRIFT: leave a pixel once its light is known
+// to so many thousandths; 0 never. FROM TO: those rows only. BX BY BZ: the middle of the ball, mm on the court; BY 0 for none. Everybody on court is a FILE beneath where this is started, nine at the most, written by programs/figure.cap,
+// which also says X Z, where he is, and DX DZ, which way he faces. The crowd is read from where this is started, too, and without it the stands are empty: research/keel-sport/programs/crowd.sh makes it.
+struct Sent { StandardOutput to;string part;List<string> code;int bad; }
+void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
+int main(){
+    List<Tainted> a=args(57,200,2400);if(a.len()<12||(a.len()-12)%5!=0){return 2;}List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(i>=12&&(i-12)%5==0){n.push(0);continue;}if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=a.len()||n[0]<0||n[0]>=HALLS){return 2;}
+    int w=m_clamp(n[2],64,3840);int h=m_clamp(n[3],64,2160);int many=m_clamp(n[4],1,4096);int from=m_clamp(n[6],0,h-1);int to=m_clamp(n[7],from+1,h);int minutes=m_clamp(n[8],360,1320);
+    Hall v=hall(n[0]);List<Soup> made=hall_raised(v);if(n[1]<0||n[1]>=v.a.cams.len()){return 2;}if(n[10]>0){ball_there(made,n[9],n[10],n[11]);}
+    if(let out_=host_stdout()){Sent sent=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){sent.code.push(char_str(i));}
+        if(let still=scene(made)){Station q=v.a.cams[n[1]];Eye y=hall_eye(v,still,minutes);List<Sitter> cast=new List<Sitter>();if(let here=host_start_directory("read")){cast=crowd_from(here);List<Figured> team=new List<Figured>();for(int i=12;i<a.len();i+=5){if(let file=validate_path(a[i])){if(let t=dir_read(here,file,FIGURE_MOST)){if(let f=figure(t)){f.stand(n[i+1],n[i+2],turned_to_face(n[i+3],n[i+4]));team.push(f);}else{return 4;}}else{return 4;}}else{return 2;}}
+            if(kept_apart(team)>0){return 6;}for(int i=0;i<team.len();i+=1){on_court(y,team[i],i);}}else{return 4;}Lens c=arena_filled(y,v.a,q,w,h,minutes,cast);int light=hall_light(y,v,q,w,h,minutes);y.thrift=n[5];send(sent,strip(y,c,many,light,from,to));return sent.bad*3;}}
+    return 5;
+}
