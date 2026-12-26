@@ -1,0 +1,206 @@
+// Bosun's Locker: the log cut at every byte, damaged at every byte, and rearranged.
+
+struct Logged {
+    Bank bank;
+    Tainted log;
+    List<int> ends;      // the log's length after each position
+    List<string> states; // and what the accounts held
+}
+
+void remember(Logged g, Locker<Books> l) {
+    g.log = locker_image(l).contents();
+    g.ends.push(g.log.len());
+    g.states.push(bank_all(g.bank, l));
+}
+
+// A log of a header and three commits: two rows, a change with a removal, and one row more.
+Logged logged(Bank b) {
+    Locker<Books> l = bank_locker(b);
+    Logged g = new Logged{bank: b, log: taint(""), ends: new List<int>(), states: new List<string>()};
+    remember(g, l);
+    LockerTxn<Books> t = locker_begin(l);
+    t.put(bank_entry(b, 1, 10));
+    t.put(bank_entry(b, 2, 20));
+    need(bank_commit(t) == 1, "commit 1");
+    remember(g, l);
+    LockerTxn<Books> u = locker_begin(l);
+    u.remove(b.accounts.place(1));
+    u.put(bank_entry(b, 2, 21));
+    need(bank_commit(u) == 2, "commit 2");
+    remember(g, l);
+    need(bank_put(b, l, 3, 30) == 3, "commit 3");
+    remember(g, l);
+    need(g.states[3] == "2=21;3=30;", "the state after commit 3");
+    return g;
+}
+
+// "ready P", "torn P LOST" or the refusal; and the state must be the one position P had.
+string opened(Logged g, Tainted log, int at_least) {
+    Bank b = g.bank;
+    match (locker_open(b.crypto, b.key, b.design, locker_image_of(log), at_least)) {
+        case Ready(l) {
+            need(bank_all(b, l) == g.states[locker_position<Books>(l)], "the state is not the one its position had");
+            return $"ready {locker_position<Books>(l)}";
+        }
+        case Torn(l, lost) {
+            need(bank_all(b, l) == g.states[locker_position<Books>(l)], "the state is not the one its position had");
+            return $"torn {locker_position<Books>(l)} {lost}";
+        }
+        case Refused(why) { return why; }
+    }
+}
+
+const string DAMAGED = "the log is damaged before its end";
+const string OUT_OF_PLACE = "the log has a frame out of its place";
+const string NO_START = "the log's first frame is damaged, or the key is another one's";
+
+test "a log cut short at any byte opens as the commits it holds whole, or not at all" {
+    Logged g = logged(bank_open());
+    for (int cut = 0; cut <= g.log.len(); cut += 1) {
+        int position = -1;
+        for (int p = 0; p < 4; p += 1) {
+            if (g.ends[p] <= cut) { position = p; }
+        }
+        string want = NO_START;
+        if (position >= 0) {
+            want = $"torn {position} {cut - g.ends[position]}";
+            if (cut == g.ends[position]) { want = $"ready {position}"; }
+        }
+        assert(opened(g, g.log.slice(0, cut), 0) == want);
+    }
+}
+
+test "damage to any byte is found: only in the last frame can it pass for an unfinished write" {
+    Logged g = logged(bank_open());
+    int last = g.ends[3] - g.ends[2];
+    for (int i = 0; i < g.log.len(); i += 1) {
+        for (int bit = 0; bit < 8; bit += 7) {
+            Tainted flipped = taint_char(g.log.at(i) ^ (1 << bit));
+            Tainted log = g.log.slice(0, i) + flipped + g.log.slice(i + 1, g.log.len());
+            string want = DAMAGED;
+            if (i < g.ends[0]) { want = NO_START; }
+            if (i >= g.ends[2]) { want = $"torn 2 {last}"; }
+            assert(opened(g, log, 0) == want);
+            // Whoever knows that position 3 was reported is never given less.
+            if (i >= g.ends[2]) { assert(opened(g, log, 3) == "the log is older than the position expected"); }
+        }
+    }
+}
+
+test "frames left out, repeated, reordered or taken from another log of the same key are refused" {
+    Bank b = bank_open();
+    Logged g = logged(b);
+    Logged other = logged(b);
+    Tainted f0 = g.log.slice(0, g.ends[0]);
+    Tainted f1 = g.log.slice(g.ends[0], g.ends[1]);
+    Tainted f2 = g.log.slice(g.ends[1], g.ends[2]);
+    Tainted f3 = g.log.slice(g.ends[2], g.ends[3]);
+    assert(opened(g, f0 + f1 + f2 + f3, 3) == "ready 3");
+    assert(opened(g, f0 + f2 + f3, 0) == OUT_OF_PLACE);
+    assert(opened(g, f0 + f1 + f1 + f2 + f3, 0) == OUT_OF_PLACE);
+    assert(opened(g, f1 + f0 + f2 + f3, 0) == "the log does not begin with its first frame");
+    // Also at the very end, where a damaged frame could pass for an unfinished write.
+    assert(opened(g, f0 + f1 + f3, 0) == OUT_OF_PLACE);
+    Tainted o1 = other.log.slice(other.ends[0], other.ends[1]);
+    assert(opened(g, f0 + o1 + f2 + f3, 0) == OUT_OF_PLACE);
+    assert(opened(g, f0 + other.log.slice(other.ends[0], other.log.len()), 0) == OUT_OF_PLACE);
+    // An old copy put back is a good log, so only the position tells.
+    assert(opened(g, f0 + f1, 0) == "ready 1");
+    assert(opened(g, f0 + f1, 3) == "the log is older than the position expected");
+}
+
+test "a log does not open with another key or another design" {
+    Bank b = bank_open();
+    Logged g = logged(b);
+    match (locker_open(b.crypto, bank_key(b.crypto), b.design, locker_image_of(g.log), 0)) {
+        case Refused(why) { assert(why == NO_START); }
+        else { assert(false); }
+    }
+    LockerDesign<Books> d = locker_design<Books>("bank");
+    LockerTable<Books, int, int> _t = locker_table<Books, int, int>(
+        d, "accounts", 2, |int n, LockerWriter w| -> void { w.number(n); },
+        |LockerReader r| -> int { return r.number(0, 9); }
+    );
+    match (locker_open(b.crypto, b.key, d, locker_image_of(g.log), 0)) {
+        case Refused(why) { assert(why == "the log belongs to another design"); }
+        else { assert(false); }
+    }
+}
+
+test "opening again changes nothing, and a database goes on after an unfinished write" {
+    Bank b = bank_open();
+    Logged g = logged(b);
+    match (locker_open(b.crypto, b.key, b.design, locker_image_of(g.log.slice(0, g.log.len() - 1)), 2)) {
+        case Torn(l, _lost) {
+            Tainted kept = locker_image<Books>(l).contents();
+            assert(kept == g.log.slice(0, g.ends[2]));
+            assert(opened(g, kept, 2) == "ready 2");
+            assert(bank_put(b, l, 4, 40) == 3);
+            g.states[3] = "2=21;4=40;";
+            assert(opened(g, locker_image<Books>(l).contents(), 3) == "ready 3");
+        }
+        else { assert(false); }
+    }
+}
+
+// The log of logged(), shortened after its last commit, with one commit more. `start` is where the
+// rows it starts from end.
+struct Shortened { Logged g; int start; }
+
+Shortened shortened(Bank b) {
+    Logged g = logged(b);
+    match (locker_open(b.crypto, b.key, b.design, locker_image_of(g.log), 3)) {
+        case Ready(l) {
+            match (locker_shorten<Books>(l)) {
+                case Done(start) {
+                    need(bank_put(b, l, 4, 40) == 4, "commit 4");
+                    remember(g, l);
+                    return new Shortened{g: g, start: start};
+                }
+                case Refused(why) {
+                    println(why);
+                    exit(1);
+                }
+            }
+        }
+        else {
+            println("the log did not open");
+            exit(1);
+        }
+    }
+}
+
+const string NO_ROWS = "the rows the log starts from are damaged or not all there";
+
+test "a shortened log, cut or damaged at any byte, never opens without all the rows it starts from" {
+    Shortened s = shortened(bank_open());
+    Logged g = s.g;
+    int len = g.log.len();
+    assert(opened(g, g.log, 4) == "ready 4");
+    assert(opened(g, g.log.slice(0, s.start), 3) == "ready 3");
+    int header = 0;
+    for (int cut = 0; cut < len; cut += 1) {
+        string got = opened(g, g.log.slice(0, cut), 0);
+        if (got == NO_START) { header = cut + 1; }
+        if (cut < s.start) { assert(got == NO_START || got == NO_ROWS); }
+        if (cut > s.start) { assert(got == $"torn 3 {cut - s.start}"); }
+    }
+    assert(header > 0 && header < s.start);
+    for (int i = 0; i < len; i += 1) {
+        Tainted log = g.log.slice(0, i) + taint_char(g.log.at(i) ^ 1) + g.log.slice(i + 1, len);
+        string want = NO_ROWS;
+        if (i < header) { want = NO_START; }
+        if (i >= s.start) { want = $"torn 3 {len - s.start}"; }
+        assert(opened(g, log, 0) == want);
+    }
+}
+
+test "frames of a log and of its shortened form do not mix" {
+    Bank b = bank_open();
+    Shortened s = shortened(b);
+    Logged old = logged(b);
+    Tainted commit = s.g.log.slice(s.start, s.g.log.len());
+    assert(opened(old, old.log + commit, 0) == OUT_OF_PLACE);
+    Tainted last = old.log.slice(old.ends[2], old.ends[3]);
+    assert(opened(s.g, s.g.log.slice(0, s.start) + last, 0) == OUT_OF_PLACE);
+}

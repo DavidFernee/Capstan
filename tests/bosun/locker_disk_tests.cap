@@ -1,0 +1,548 @@
+// Bosun's Locker in a directory, on a disk that this file plays: every operation in turn fails, is
+// the last before a crash, or is where another program opens the database. check.py links this
+// with a copy of locker.cap that differs only in exporting LkDevice and the two functions that
+// take one.
+
+// What the disk does at operation number `at`.
+struct Fault {
+    bool last;    // nothing works after it, as after a crash
+    bool fails;   // it reports a failure
+    bool done;    // it has its effect although it fails
+    int intruder; // what another program does before it, or -1
+}
+
+Fault no_fault() { return new Fault{last: false, fails: false, done: true, intruder: -1}; }
+
+Fault dies(bool done) { return new Fault{last: true, fails: true, done: done, intruder: -1}; }
+
+Fault fails(bool done) { return new Fault{last: false, fails: true, done: done, intruder: -1}; }
+
+Fault visited(int kind) { return new Fault{last: false, fails: false, done: true, intruder: kind}; }
+
+struct Disk {
+    List<string> paths;
+    List<Tainted> files;
+    int ops;
+    int at;
+    Fault fault;
+    bool dead;
+    fn(int) -> void intrude;
+}
+
+Disk disk() {
+    return new Disk{
+        paths: new List<string>(), files: new List<Tainted>(), ops: 0, at: -1, fault: no_fault(), dead: false,
+        intrude: |int _kind| -> void {}
+    };
+}
+
+int disk_find(Disk d, string path) {
+    for (int i = 0; i < d.paths.len(); i += 1) {
+        if (d.paths[i] == path) { return i; }
+    }
+    return -1;
+}
+
+// 0: the operation works. 1: it has its effect and reports a failure. 2: it has none.
+int disk_step(Disk d) {
+    if (d.dead) { return 2; }
+    d.ops += 1;
+    if (d.ops - 1 != d.at) { return 0; }
+    if (d.fault.intruder >= 0) {
+        fn(int) -> void other = d.intrude;
+        other(d.fault.intruder);
+    }
+    d.dead = d.fault.last;
+    if (!d.fault.fails) { return 0; }
+    if (d.fault.done) { return 1; }
+    return 2;
+}
+
+int disk_make(Disk d, string path, Tainted data) {
+    int step = disk_step(d);
+    if (step == 2) { return -16; }
+    if (disk_find(d, path) >= 0) { return -20; }
+    d.paths.push(path);
+    d.files.push(data);
+    if (step == 1) { return -16; }
+    return 0;
+}
+
+int disk_remove(Disk d, string path) {
+    int step = disk_step(d);
+    if (step == 2) { return -16; }
+    int i = disk_find(d, path);
+    if (i < 0) { return -21; }
+    int last = d.paths.len() - 1;
+    d.paths[i] = d.paths[last];
+    d.files[i] = d.files[last];
+    d.paths.pop();
+    d.files.pop();
+    if (step == 1) { return -16; }
+    return 0;
+}
+
+Tainted? disk_read(Disk d, string path, int max) {
+    if (disk_step(d) != 0) { return none; }
+    int i = disk_find(d, path);
+    if (i < 0) { return none; }
+    if (d.files[i].len() > max) { return none; }
+    return d.files[i];
+}
+
+List<Tainted>? disk_list(Disk d, string at) {
+    if (disk_step(d) != 0) { return none; }
+    List<Tainted> out = new List<Tainted>();
+    int n = at.len() + 1;
+    for (int i = 0; i < d.paths.len(); i += 1) {
+        string p = d.paths[i];
+        if (p.len() <= n || p.slice(0, n) != at + "/") { continue; }
+        // In order: every name in a directory here has one length.
+        Tainted name = taint(p.slice(n, p.len()));
+        out.push(name);
+        for (int j = out.len() - 1; j > 0 && after(out[j - 1], out[j]); j -= 1) {
+            Tainted other = out[j];
+            out[j] = out[j - 1];
+            out[j - 1] = other;
+        }
+    }
+    return out;
+}
+
+bool after(Tainted a, Tainted b) {
+    for (int i = 0; i < a.len() && i < b.len(); i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) > b.at(i); }
+    }
+    return false;
+}
+
+LkDevice device(Disk d) {
+    return new LkDevice{
+        make: |string at, string name, Tainted data| -> int { return disk_make(d, at + "/" + name, data); },
+        read: |string path, int max| -> Tainted? { return disk_read(d, path, max); },
+        list: |string at| -> List<Tainted>? { return disk_list(d, at); },
+        remove: |string path| -> int { return disk_remove(d, path); }
+    };
+}
+
+// What the database must hold: `sure`, and also the change of one row under way, if there is one
+// (id is not 0) and its answer is not known to be a refusal. `missed` is set when another program
+// opened the database and did not see that change: it must then never be reported as applied.
+struct World {
+    Bank bank;
+    Disk disk;
+    string sure;
+    int id;
+    int balance;
+    bool missed;
+    int commits;
+}
+
+World world(Bank b, Disk d) {
+    return new World{bank: b, disk: d, sure: "", id: 0, balance: 0, missed: false, commits: 0};
+}
+
+// Open the database as another program would, or after a fault, and settle what is true.
+Locker<Books> reopen(World w) {
+    Bank b = w.bank;
+    match (lk_open_on(b.crypto, b.key, b.design, device(w.disk), 0)) {
+        case Ready(l) {
+            string now = bank_all(b, l);
+            if (now == w.sure) {
+                w.missed = w.id != 0;
+            } else {
+                need(w.id != 0 && now == row_after(w.sure, w.id, w.balance), "a commit was lost, or one that failed took effect");
+                w.sure = now;
+                w.id = 0;
+            }
+            return l;
+        }
+        case Torn(_l, _lost) {}
+        case Refused(why) { println(why); }
+    }
+    println("failed: the database does not open");
+    exit(1);
+}
+
+// Another program: opens the database and commits; kind 1 also shortens the log, kind 2 gets
+// ahead first, and kind 3 only opens it.
+void intrude(World w, int kind) {
+    int resume = w.disk.at;
+    w.disk.at = -1;
+    Locker<Books> l = reopen(w);
+    int n = 1;
+    if (kind == 2) { n = 3; }
+    if (kind == 3) { n = 0; }
+    for (int i = 0; i < n; i += 1) {
+        w.commits += 1;
+        need(bank_put(w.bank, l, 9, w.commits) > 0, "the intruder's commit");
+        w.sure = bank_all(w.bank, l);
+    }
+    if (kind == 1 || kind == 2) {
+        match (locker_shorten(l)) {
+            case Done(_bytes) {}
+            case Refused(why) {
+                println("failed: " + why);
+                exit(1);
+            }
+        }
+    }
+    w.disk.at = resume;
+}
+
+// The rows after putting (or, with balance -1, removing) one, worked out without the Locker.
+string row_after(string rows, int id, int balance) {
+    string out = "";
+    bool placed = balance < 0;
+    int from = 0;
+    for (int i = 0; i < rows.len(); i += 1) {
+        if (rows.at(i) != 59) { continue; }
+        string row = rows.slice(from, i + 1);
+        from = i + 1;
+        int this_id = row.at(0) - 48;
+        if (!placed && this_id >= id) {
+            out += $"{id}={balance};";
+            placed = true;
+        }
+        if (this_id != id) { out += row; }
+    }
+    if (!placed) { out += $"{id}={balance};"; }
+    return out;
+}
+
+// One commit, tried until it is known to have taken effect. The disk is mended after a crash.
+Locker<Books> change(World w, Locker<Books> first, int id, int balance) {
+    Locker<Books> l = first;
+    for (int attempt = 0; attempt < 4; attempt += 1) {
+        LockerTxn<Books> t = locker_begin(l);
+        if (balance < 0) { t.remove(w.bank.accounts.place(id)); } else { t.put(bank_entry(w.bank, id, balance)); }
+        w.id = id;
+        w.balance = balance;
+        w.missed = false;
+        int answer = bank_commit(t);
+        if (answer > 0) {
+            need(!w.missed, "a commit was applied that a later opening did not see");
+            w.sure = row_after(w.sure, id, balance);
+            w.id = 0;
+            return l;
+        }
+        need(answer != -1, "a conflict with nobody");
+        if (answer == -2) { w.id = 0; }
+        w.disk.dead = false;
+        l = reopen(w);
+        w.id = 0;
+        if (row_after(w.sure, id, balance) == w.sure) { return l; }
+    }
+    println("failed: a commit never took effect");
+    exit(1);
+}
+
+Locker<Books> shorten(World w, Locker<Books> l) {
+    match (locker_shorten(l)) {
+        case Done(_bytes) { return l; }
+        case Refused(_why) {
+            w.disk.dead = false;
+            return reopen(w);
+        }
+    }
+}
+
+Locker<Books> opened_on(Bank b, LkDevice dev) {
+    match (lk_open_on(b.crypto, b.key, b.design, dev, 0)) {
+        case Ready(l) { return l; }
+        case Torn(_l, _lost) { exit(1); }
+        case Refused(why) {
+            println("failed: " + why);
+            exit(1);
+        }
+    }
+}
+
+Locker<Books> created(Bank b, Disk d) {
+    match (lk_create_on(b.crypto, b.key, b.design, device(d))) {
+        case Ready(l) { return l; }
+        case Refused(why) {
+            println("failed: " + why);
+            exit(1);
+        }
+    }
+}
+
+// One claim, one start and the commits after it: nothing is left behind.
+void tidy(Disk d) {
+    int claims = 0;
+    int starts = 0;
+    Tainted start = taint("");
+    for (int i = 0; i < d.paths.len(); i += 1) {
+        if (d.paths[i].slice(0, 7) == "starts/") {
+            starts += 1;
+            start = taint(d.paths[i].slice(7, d.paths[i].len()));
+        }
+        if (d.paths[i].slice(0, 8) == "openers/") { claims += 1; }
+    }
+    need(claims == 1 && starts == 1, "a claim or a start was left behind");
+    for (int i = 0; i < d.paths.len(); i += 1) {
+        if (d.paths[i].slice(0, 8) != "commits/") { continue; }
+        need(after(taint(d.paths[i].slice(8, d.paths[i].len())), start), "a commit was left behind");
+    }
+}
+
+// The database's whole life with one fault, and how many operations it took.
+int life(Bank b, int at, Fault fault) {
+    Disk d = disk();
+    World w = world(b, d);
+    d.intrude = |int kind| -> void { intrude(w, kind); };
+    Locker<Books> l = created(b, d);
+    d.ops = 0;
+    d.at = at;
+    d.fault = fault;
+    l = change(w, l, 1, 10);
+    l = change(w, l, 2, 20);
+    l = shorten(w, l);
+    l = change(w, l, 1, 11);
+    l = change(w, l, 2, -1);
+    l = opened_again(w);
+    l = change(w, l, 3, 30);
+    l = shorten(w, l);
+    l = change(w, l, 4, 40);
+    int ops = d.ops;
+    d.at = -1;
+    d.dead = false;
+    Locker<Books> end = reopen(w);
+    string own = "";
+    if (w.commits > 0) { own = $"9={w.commits};"; }
+    need(bank_all(b, end) == "1=11;3=30;4=40;" + own, "the last state");
+    tidy(d);
+    return ops;
+}
+
+// reopen(), when the disk may fail during it.
+Locker<Books> opened_again(World w) {
+    Bank b = w.bank;
+    match (lk_open_on(b.crypto, b.key, b.design, device(w.disk), 0)) {
+        case Ready(l) {
+            if (bank_all(b, l) == w.sure) { return l; }
+            // An intruder came after this one had read: this one may commit no more.
+            need(bank_put(b, l, 8, 1) < 0, "a program that lost the database committed");
+        }
+        case Torn(_l, _lost) {}
+        case Refused(_why) {}
+    }
+    w.disk.dead = false;
+    return reopen(w);
+}
+
+test "a crash or a failure at any operation loses no commit that was applied" {
+    Bank b = bank_open();
+    int ops = life(b, -1, no_fault());
+    assert(ops > 30);
+    for (int at = 0; at < ops; at += 1) {
+        for (int done = 0; done < 2; done += 1) {
+            assert(life(b, at, dies(done == 1)) > 0);
+            assert(life(b, at, fails(done == 1)) > 0);
+        }
+    }
+}
+
+test "another program that opens the database at any operation sees every applied commit, and ends the first" {
+    Bank b = bank_open();
+    int ops = life(b, -1, no_fault());
+    for (int at = 0; at < ops; at += 1) {
+        for (int kind = 0; kind < 4; kind += 1) { assert(life(b, at, visited(kind)) > 0); }
+    }
+}
+
+// A disk holding a start and three commits, for the tests of damage.
+World three_commits(Bank b) {
+    World w = world(b, disk());
+    Locker<Books> l = created(b, w.disk);
+    l = change(w, l, 1, 10);
+    l = shorten(w, l);
+    l = change(w, l, 2, 20);
+    l = change(w, l, 3, 30);
+    l = change(w, l, 4, 40);
+    return w;
+}
+
+string opens(World w, int at_least) {
+    Bank b = w.bank;
+    match (lk_open_on(b.crypto, b.key, b.design, device(w.disk), at_least)) {
+        case Ready(l) { return bank_all(b, l); }
+        case Torn(_l, _lost) { return "torn"; }
+        case Refused(why) { return why; }
+    }
+}
+
+string commit_path(int p) { return $"commits/000000000000000{p}.log"; }
+
+// The disk as a program sees it that is killed after `left` more operations.
+struct Lifetime { int left; }
+
+bool lives(Lifetime t) {
+    t.left -= 1;
+    return t.left >= 0;
+}
+
+LkDevice until_killed(Disk d, Lifetime t) {
+    return new LkDevice{
+        make: |string at, string name, Tainted data| -> int {
+        if (lives(t)) { return disk_make(d, at + "/" + name, data); }
+        return -16;
+        },
+        read: |string path, int max| -> Tainted? {
+        if (lives(t)) { return disk_read(d, path, max); }
+        return none;
+        },
+        list: |string at| -> List<Tainted>? {
+        if (lives(t)) { return disk_list(d, at); }
+        return none;
+        },
+        remove: |string path| -> int {
+        if (lives(t)) { return disk_remove(d, path); }
+        return -16;
+        }
+    };
+}
+
+// A program that has the database goes on, at operation `at` of another one's opening: it commits,
+// shortens the log, or both, and is killed after `life` operations. Gives how many operations the
+// opening took.
+int overtaken(Bank b, int at, bool commits, bool shortens, int life) {
+    World w = three_commits(b);
+    Disk d = w.disk;
+    Lifetime t = new Lifetime{left: 1000};
+    Locker<Books> old = opened_on(b, until_killed(d, t));
+    d.intrude = |int _kind| -> void {
+        d.at = -1;
+        t.left = life;
+        if (commits && bank_put(b, old, 5, 50) > 0) { w.sure = row_after(w.sure, 5, 50); }
+        if (shortens) {
+            match (locker_shorten(old)) {
+                case Done(_bytes) {}
+                case Refused(_why) {}
+            }
+        }
+    };
+    d.ops = 0;
+    d.at = at;
+    d.fault = visited(0);
+    string found = opens(w, 0);
+    int ops = d.ops;
+    d.at = -1;
+    // The opening may be refused, but it never gives a state without an applied commit.
+    if (found.slice(0, 2) == "1=") {
+        need(found.len() >= w.sure.len(), "an opening missed a commit");
+        need(found.slice(0, w.sure.len()) == w.sure, "an opening missed a commit");
+    }
+    // A commit whose answer was Unknown may be there.
+    w.id = 5;
+    w.balance = 50;
+    Locker<Books> _after = reopen(w);
+    return ops;
+}
+
+test "an opening while the last owner still commits, shortens and is killed misses nothing" {
+    Bank b = bank_open();
+    int ops = overtaken(b, -1, false, false, 0);
+    assert(ops > 8);
+    for (int at = 0; at < ops; at += 1) {
+        for (int life = 0; life < 9; life += 1) {
+            assert(overtaken(b, at, true, false, life) > 0);
+            assert(overtaken(b, at, false, true, life) > 0);
+            assert(overtaken(b, at, true, true, life) > 0);
+        }
+    }
+}
+
+test "files that are missing, swapped, renamed, cut or damaged are refused" {
+    Bank b = bank_open();
+    World w = three_commits(b);
+    Disk d = w.disk;
+    assert(opens(w, 4) == "1=10;2=20;3=30;4=40;");
+    assert(opens(w, 5) == "the log is older than the position expected");
+    int two = disk_find(d, commit_path(2));
+    int three = disk_find(d, commit_path(3));
+    assert(two >= 0 && three >= 0);
+    Tainted kept = d.files[three];
+    // Every byte of one commit's file, changed or cut at.
+    for (int i = 0; i < kept.len(); i += 1) {
+        int other = 65;
+        if (kept.at(i) == 65) { other = 66; }
+        d.files[three] = kept.slice(0, i) + taint_char(other) + kept.slice(i + 1, kept.len());
+        assert(opens(w, 0) != "1=10;2=20;3=30;4=40;" && opens(w, 0) != "1=10;2=20;");
+        d.files[three] = kept.slice(0, i);
+        assert(opens(w, 0) != "1=10;2=20;");
+    }
+    d.files[three] = d.files[two];
+    d.files[two] = kept;
+    assert(opens(w, 0) == "the log has a frame out of its place");
+    d.files[two] = d.files[three];
+    d.files[three] = kept;
+    assert(opens(w, 0) == "1=10;2=20;3=30;4=40;");
+    d.paths[three] = "commits/0000000000000009.log";
+    assert(opens(w, 0) == "commits are missing from the directory");
+    d.paths[three] = commit_path(3);
+    int start = disk_find(d, "starts/0000000000000001.log");
+    assert(start >= 0);
+    d.paths[start] = "starts/0000000000000000.log";
+    assert(opens(w, 0) != "1=10;2=20;3=30;4=40;");
+    d.paths[start] = "elsewhere";
+    assert(opens(w, 0) == "there is no database in the directory");
+}
+
+test "removing the last commits is seen by at_least" {
+    World w = three_commits(bank_open());
+    assert(disk_remove(w.disk, commit_path(4)) == 0);
+    assert(opens(w, 4) == "the log is older than the position expected");
+    assert(opens(w, 3) == "1=10;2=20;3=30;");
+}
+
+test "a commit of another database with the same key and design does not fit" {
+    Bank b = bank_open();
+    World one = world(b, disk());
+    World two = world(b, disk());
+    assert(bank_put(b, created(b, one.disk), 1, 10) == 1);
+    Locker<Books> _empty = created(b, two.disk);
+    int from = disk_find(one.disk, commit_path(1));
+    assert(from >= 0);
+    assert(disk_make(two.disk, commit_path(1), one.disk.files[from]) == 0);
+    assert(opens(two, 0) == "the log has a frame out of its place");
+}
+
+test "a directory that holds a database is not made into a new one" {
+    World w = three_commits(bank_open());
+    Bank b = w.bank;
+    match (lk_create_on(b.crypto, b.key, b.design, device(w.disk))) {
+        case Ready(_l) { assert(false); }
+        case Refused(why) { assert(why == "the directory already holds a database"); }
+    }
+    assert(opens(w, 4) == "1=10;2=20;3=30;4=40;");
+}
+
+test "a program that lost the database is refused reads as well as writes" {
+    World w = three_commits(bank_open());
+    Locker<Books> first = reopen(w);
+    LockerTxn<Books> t = locker_begin(first);
+    assert(bank_balance(w.bank, t.get(w.bank.accounts.place(1))) == 10);
+    Locker<Books> second = reopen(w);
+    assert(bank_commit(t) == -2);
+    assert(bank_put(w.bank, first, 5, 50) == -2);
+    assert(bank_put(w.bank, second, 5, 50) == 5);
+}
+
+test "what a crash left unfinished is removed" {
+    World w = three_commits(bank_open());
+    assert(disk_make(w.disk, "commits/.capstan-1a-2b-0", taint("half")) == 0);
+    assert(disk_make(w.disk, "openers/.capstan-1a-2b-0", taint("ha")) == 0);
+    assert(opens(w, 4) == "1=10;2=20;3=30;4=40;");
+    assert(w.disk.paths.len() == 5);
+}
+
+test "the log is shortened by itself before its files are too many" {
+    Bank b = bank_open();
+    World w = world(b, disk());
+    Locker<Books> l = created(b, w.disk);
+    for (int i = 1; i <= 4100; i += 1) { assert(bank_put(b, l, 1, i) == i); }
+    assert(w.disk.paths.len() == 6);
+    assert(opens(w, 4100) == "1=4100;");
+}

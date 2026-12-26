@@ -1,0 +1,14 @@
+// expect: type mismatch
+// A place in one design cannot be read in a database of another.
+struct Other {}
+
+int main() {
+    Bank b = bank_open();
+    Locker<Books> l = bank_locker(b);
+    LockerDesign<Other> d = locker_design<Other>("other");
+    LockerTable<Other, int, int> t = locker_table<Other, int, int>(
+        d, "numbers", 1, |int n, LockerWriter w| -> void { w.number(n); }, |LockerReader r| -> int { return r.number(0, 9); }
+    );
+    LockerCell<Books> _c = locker_view(l).get(t.place(1));
+    return 0;
+}

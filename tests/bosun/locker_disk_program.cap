@@ -1,0 +1,125 @@
+// One of several programs that use one database in a real directory at once; check.py starts them,
+// kills some, and compares what they reported with what the database holds.
+//
+//   DIR make            make the database
+//   DIR work N ROUNDS   commit rows N * 100000 + 1, 2, ...; print "applied ROW COUNT" for each
+//   DIR show            print every row and the position
+// Every commit also adds one to row 0, so that a lost update shows as two rows with one count.
+
+SeachestAeadKey shared_key(SeachestModule m) {
+    // Only for this test: a real key is made by Seachest and kept wrapped.
+    match (seachest_aead_key_import(m, new List<int>(32, 7))) {
+        case Ok(k, _approved) { return k; }
+        case Error(why) {
+            println("no key: " + why);
+            exit(1);
+        }
+    }
+}
+
+int number(Tainted t) {
+    if (let n = validate_int(t)) {
+        if (n >= 0 && n <= 1000) { return n; }
+    }
+    println("not a number");
+    exit(2);
+}
+
+void line(string text) {
+    println(text);
+    flush();
+}
+
+Locker<Books>? opened(Bank b, Directory home, int at_least) {
+    match (locker_open_in(b.crypto, b.key, b.design, home, at_least)) {
+        case Ready(l) { return l; }
+        case Torn(_l, _lost) {
+            line("torn");
+            return none;
+        }
+        case Refused(why) {
+            line("refused " + why);
+            return none;
+        }
+    }
+}
+
+// One commit on l: false if l can take no more.
+bool step(Bank b, Locker<Books> l, int row) {
+    LockerTxn<Books> t = locker_begin(l);
+    int count = bank_balance(b, t.get(b.accounts.place(0)));
+    if (count < 0) { count = 0; }
+    t.put(bank_entry(b, 0, count + 1));
+    t.put(bank_entry(b, row, count + 1));
+    match (locker_commit(t)) {
+        case Applied(position) {
+            line($"applied {row} {count + 1} {position}");
+            return true;
+        }
+        case Conflict {
+            line("conflict");
+            return false;
+        }
+        case Refused(_why) { return false; }
+        case Unknown(_why) {
+            line($"unknown {row}");
+            return false;
+        }
+    }
+}
+
+void work(Bank b, Directory home, int who, int rounds) {
+    int row = who * 100000;
+    int known = 0;
+    for (int i = 0; i < rounds; i += 1) {
+        if (let l = opened(b, home, known)) {
+            bool going = true;
+            for (int k = 0; k < 40 && going; k += 1) {
+                row += 1;
+                going = step(b, l, row);
+                if (going) { known = locker_position<Books>(l); }
+                if (going && k % 5 == 4) {
+                    match (locker_shorten(l)) {
+                        case Done(_bytes) {}
+                        case Refused(_why) { going = false; }
+                    }
+                }
+            }
+        }
+    }
+    line("finished");
+}
+
+void show(Bank b, Directory home) {
+    if (let l = opened(b, home, 0)) {
+        line($"position {locker_position<Books>(l)}");
+        match (b.accounts.rows(locker_view(l).scan(b.accounts.all(), 10000))) {
+            case Rows(rows, more) {
+                for (int i = 0; i < rows.len(); i += 1) { println($"row {rows[i].id} {rows[i].balance}"); }
+                if (more) { println("more"); }
+            }
+            case Refused(why) { println("refused " + why); }
+        }
+    }
+}
+
+int main() {
+    List<Tainted> a = args(4, 4096, 16384);
+    if (a.len() < 2) { return 2; }
+    Bank b = bank_with_key(|SeachestModule m| -> SeachestAeadKey { return shared_key(m); });
+    if (let home = host_arg_directory(0, "read,write,create,list")) {
+        if (a[1] == "make") {
+            match (locker_create_in(b.crypto, b.key, b.design, home)) {
+                case Ready(_l) { line("made"); }
+                case Refused(why) { line("refused " + why); }
+            }
+        } else if (a[1] == "work" && a.len() == 4) {
+            work(b, home, number(a[2]), number(a[3]));
+        } else {
+            show(b, home);
+        }
+        return 0;
+    }
+    println("no directory");
+    return 1;
+}

@@ -1,0 +1,185 @@
+// Bosun's Locker against an independent judge: every interleaving of small transactions is run
+// on the real engine, and what each one read goes to the bounded strict-serializability checker
+// (verification/bosuns_locker_history.cap), which knows nothing of how the engine works.
+
+// The operations of one transaction: read key k (0, 1, 2), write key k (10, 11, 12), or read
+// keys 0 to 2 as one range (20).
+struct Run {
+    Bank bank;
+    Locker<Books> locker;
+    int first_key;
+    List<List<int>> programs;
+    List<int> schedule;
+    List<int> done;
+    List<int> invoked;
+    List<List<BLOperation>> seen;
+    List<BLTransaction> committed;
+    int conflicts;
+}
+
+void operate(Run r, int who, int op, LockerSeen s) {
+    if (op == 20) {
+        for (int k = 0; k < 3; k += 1) { note(r, who, k, -1); }
+        match (r.bank.accounts.rows(s.cells)) {
+            case Rows(rows, more) {
+                need(!more, "a range of three keys holds more than three rows");
+                int base = r.seen[who].len() - 3;
+                for (int i = 0; i < rows.len(); i += 1) {
+                    int k = rows[i].id - r.first_key;
+                    r.seen[who][base + k] = bl_read(k, rows[i].balance, true);
+                }
+            }
+            case Refused(_why) { need(false, "a range was refused"); }
+        }
+        return;
+    }
+    int balance = bank_balance(r.bank, s.cell);
+    need(balance != -2, "a read was refused");
+    note(r, who, op, balance);
+}
+
+struct LockerSeen { LockerCell<Books> cell; LockerCells<Books> cells; }
+
+void note(Run r, int who, int key, int balance) {
+    if (balance == -1) { r.seen[who].push(bl_read(key, 0, false)); } else { r.seen[who].push(bl_read(key, balance, true)); }
+}
+
+LockerTxn<Books>? step(Run r, int at, int who, LockerTxn<Books>? slot) {
+    int done = r.done[who];
+    r.done[who] = done + 1;
+    if (let t = slot) {
+        List<int> program = r.programs[who];
+        if (done - 1 == program.len()) {
+            int position = bank_commit(t);
+            need(position != -2, "a commit was refused");
+            if (position == -1) {
+                r.conflicts += 1;
+            } else {
+                r.committed.push(bl_transaction(who, r.invoked[who], at, r.seen[who]));
+            }
+            return none;
+        }
+        int op = program[done - 1];
+        if (op >= 10 && op < 20) {
+            int value = 100 * (who + 1) + done;
+            t.put(bank_entry(r.bank, r.first_key + op - 10, value));
+            r.seen[who].push(bl_write(op - 10, value));
+        } else {
+            LockerTable<Books, int, Account> accounts = r.bank.accounts;
+            LockerView<Books> empty = locker_view(r.locker);
+            if (op == 20) {
+                LockerCells<Books> cells = t.scan(accounts.between(r.first_key, r.first_key + 3), 3);
+                operate(r, who, op, new LockerSeen{cell: empty.get(accounts.place(0)), cells: cells});
+            } else {
+                LockerCell<Books> cell = t.get(accounts.place(r.first_key + op));
+                operate(r, who, op, new LockerSeen{cell: cell, cells: empty.scan(accounts.between(0, 1), 1)});
+            }
+        }
+        return t;
+    }
+    r.invoked[who] = at;
+    return locker_begin(r.locker);
+}
+
+void go(Run r, int at, LockerTxn<Books>? a, LockerTxn<Books>? b, LockerTxn<Books>? c) {
+    if (at == r.schedule.len()) {
+        if (let t = a) { locker_abandon(t); }
+        if (let t = b) { locker_abandon(t); }
+        if (let t = c) { locker_abandon(t); }
+        return;
+    }
+    int who = r.schedule[at];
+    if (who == 0) { go(r, at + 1, step(r, at, 0, a), b, c); }
+    else if (who == 1) { go(r, at + 1, a, step(r, at, 1, b), c); }
+    else { go(r, at + 1, a, b, step(r, at, 2, c)); }
+}
+
+// Every order in which `left[i]` steps of each transaction i can happen.
+void schedules(List<int> left, List<int> so_far, List<List<int>> out) {
+    bool any = false;
+    for (int i = 0; i < left.len(); i += 1) {
+        if (left[i] == 0) { continue; }
+        any = true;
+        left[i] -= 1;
+        List<int> next = new List<int>();
+        for (int j = 0; j < so_far.len(); j += 1) { next.push(so_far[j]); }
+        next.push(i);
+        schedules(left, next, out);
+        left[i] += 1;
+    }
+    if (!any) { out.push(so_far); }
+}
+
+struct Tally { int histories; int conflicts; int first_key; }
+
+void judge(Bank bank, Locker<Books> l, List<List<int>> programs, List<List<int>> orders, Tally tally) {
+    for (int i = 0; i < orders.len(); i += 1) {
+        // Fresh keys, so that every history begins with three absent rows.
+        tally.first_key += 3;
+        List<List<BLOperation>> seen = new List<List<BLOperation>>();
+        for (int p = 0; p < 3; p += 1) { seen.push(new List<BLOperation>()); }
+        Run r = new Run{
+            bank: bank, locker: l, first_key: tally.first_key, programs: programs, schedule: orders[i],
+            done: new List<int>(3, 0), invoked: new List<int>(3, 0), seen: seen,
+            committed: new List<BLTransaction>(), conflicts: 0
+        };
+        go(r, 0, none, none, none);
+        tally.histories += 1;
+        tally.conflicts += r.conflicts;
+        need(r.committed.len() + r.conflicts == programs.len(), "a transaction is unaccounted for");
+        need(r.committed.len() > 0, "every transaction conflicted");
+        BLCheckResult result = bl_check_history(
+            r.committed, 3, bl_empty_values(3), bl_empty_presence(3), BL_DEFAULT_NODE_BUDGET
+        );
+        need(result.status == BL_CHECK_ACCEPT, "a history is not strictly serializable");
+    }
+}
+
+List<int> pair(int a, int b) {
+    List<int> out = new List<int>();
+    out.push(a);
+    out.push(b);
+    return out;
+}
+
+test "every interleaving of every two transactions of two operations is strictly serializable" {
+    Bank bank = bank_open();
+    Tally tally = new Tally{histories: 0, conflicts: 0, first_key: 0};
+    List<List<int>> orders = new List<List<int>>();
+    schedules(pair(4, 4), new List<int>(), orders);
+    assert(orders.len() == 70);
+    List<int> ops = pair(0, 1);
+    ops.push(10);
+    ops.push(11);
+    ops.push(20);
+    for (int a = 0; a < 25; a += 1) {
+        Locker<Books> l = bank_locker(bank);
+        for (int b = 0; b < 25; b += 1) {
+            List<List<int>> programs = new List<List<int>>();
+            programs.push(pair(ops[a / 5], ops[a % 5]));
+            programs.push(pair(ops[b / 5], ops[b % 5]));
+            judge(bank, l, programs, orders, tally);
+        }
+    }
+    assert(tally.histories == 43750);
+    println($"{tally.histories} histories, {tally.conflicts} conflicts");
+    assert(tally.conflicts > 1000);
+}
+
+test "every interleaving of three transactions that read one key and write another is strictly serializable" {
+    Bank bank = bank_open();
+    Tally tally = new Tally{histories: 0, conflicts: 0, first_key: 0};
+    // Each reads k and writes k + 1: the cycle of three that two transactions cannot show.
+    List<List<int>> programs = new List<List<int>>();
+    programs.push(pair(0, 11));
+    programs.push(pair(1, 12));
+    programs.push(pair(2, 10));
+    List<List<int>> orders = new List<List<int>>();
+    List<int> steps = pair(4, 4);
+    steps.push(4);
+    schedules(steps, new List<int>(), orders);
+    assert(orders.len() == 34650);
+    judge(bank, bank_locker(bank), programs, orders, tally);
+    println($"{tally.histories} histories, {tally.conflicts} conflicts");
+    assert(tally.conflicts > 1000);
+}
