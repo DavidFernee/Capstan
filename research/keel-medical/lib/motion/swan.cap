@@ -113,33 +113,88 @@ export struct Wave_ { int from_;int to_;bool wings;int period;int size; }
 void on(List<Wave_> w,int b0,int t0,int b1,int t1,bool wings,int period,int size){w.push(new Wave_{from_:swan_ms(b0,t0),to_:swan_ms(b1,t1),wings:wings,period:period,size:size});}
 List<Wave_> swan_waves(){
     List<Wave_> w=new List<Wave_>();
-    on(w,2,0,5,0,false,200,75);on(w,5,10,6,55,false,220,60);on(w,7,12,7,50,true,900,110);on(w,8,0,10,0,false,200,75);on(w,10,8,11,40,false,220,60);on(w,12,0,12,48,true,900,110);
-    on(w,13,30,15,0,false,220,60);on(w,15,10,15,55,false,200,75);
-    on(w,16,5,16,60,true,1500,380);on(w,17,0,17,40,true,1150,430);on(w,17,40,18,15,true,800,330);on(w,18,12,18,60,false,190,75);
-    on(w,19,0,19,35,true,1100,300);on(w,20,20,21,5,true,1000,180);on(w,21,8,21,60,false,200,75);on(w,22,8,22,28,true,900,110);on(w,22,30,23,40,true,1000,170);
-    on(w,25,15,27,40,false,220,65);
+    on(w,2,0,5,0,false,340,26);on(w,5,10,6,55,false,360,22);on(w,7,12,7,50,true,1500,110);on(w,8,0,10,0,false,340,26);on(w,10,8,11,40,false,360,22);on(w,12,0,12,48,true,1500,110);
+    on(w,13,30,15,0,false,360,22);on(w,15,10,15,55,false,340,26);
+    on(w,16,5,16,60,true,1900,380);on(w,17,0,17,40,true,1800,390);on(w,17,40,18,15,true,1450,280);on(w,18,12,18,60,false,330,26);
+    on(w,19,0,19,35,true,1600,300);on(w,20,20,21,5,true,1500,180);on(w,21,8,21,60,false,340,26);on(w,22,8,22,28,true,1500,110);on(w,22,30,23,40,true,1500,170);
+    on(w,25,15,27,40,false,360,24);
     return w;
 }
+// How much of a wave there is at a moment. It swells and dies away over most of a second about its two ends, so that where one follows another
+// the first is still going as the next comes in, and the arms never stop between them.
+int much_of(Wave_ v,int ms){
+    int in_=soft((ms-v.from_+SWELLS/2)*1024/SWELLS);int out=soft((v.to_+SWELLS/2-ms)*1024/SWELLS);return v.size*fx_min(in_,out)/64;    // sixteenths of a tenth of a degree
+}
 Limbs waved(Limbs l,int side,List<Wave_> w,int ms){
-    int wing=l.wing;int wrist=l.wrist;int palm=l.palm;int elbow=l.elbow;
+    int wing=l.wing*16;int wrist=l.wrist*16;int palm=l.palm*16;int elbow=l.elbow*16;int spin=l.spin*16;
     for(int i=0;i<w.len();i+=1){
-        Wave_ v=w[i];if(ms<=v.from_||ms>=v.to_){continue;}
-        int near=fx_min(ms-v.from_,v.to_-ms);int much=v.size*soft(near*1024/400)/1024;
+        Wave_ v=w[i];int much=much_of(v,ms);if(much<=0){continue;}
         int turn=(ms-v.from_)*65536/v.period;if(side<0&&!v.wings){turn+=24000;}
         if(v.wings){
-            // The arm leads from the shoulder, and the elbow and the hand come after it.
-            wing+=much*fx_sin(turn)/ONE;elbow+=much*6/10*(ONE-fx_sin(turn-9000))/ONE/2;wrist-=much*fx_cos(turn-4000)/ONE;
+            // The arm leads from the shoulder, and the elbow and the hand come after it. And it turns: inwards as it goes up, so that the elbow is lifted
+            // before the hand, and outwards as it comes down. Y. Kawano and M. Kuno-Mizumura (2022) had 34 people judge 12 dancers beating a
+            // swan's wings, and how far and how fast the arm turned was much of what told the beautiful from the rest. How much it turns here is by eye.
+            spin-=much*5/10*fx_cos(turn-2000)/ONE;palm+=much*4/10*fx_cos(turn-7000)/ONE;
+            wing+=much*fx_sin(turn)/ONE;elbow+=much*6/10*(ONE-fx_sin(turn-9000))/ONE/2;wrist-=much*fx_cos(turn-4000)/ONE*8/10;
         }else{wrist+=much*fx_sin(turn)/ONE;palm+=much/2*fx_cos(turn)/ONE;}
     }
-    return arm_turned(out_(limbs(l.hip,l.knee,l.ankle,l.arm,fx_max(elbow,0)),l.open_,l.turn_,fx_max(wing,0)),l.spin,palm,wrist);
+    return arm_turned(out_(limbs(l.hip,l.knee,l.ankle,l.arm,fx_max(elbow,0)/16),l.open_,l.turn_,fx_max(wing,0)/16),spin/16,palm/16,wrist/16);
 }
-Hold swan_held(List<Shape_> k,List<Wave_> w,int ms){
-    int n=k.len();Hold h=k[n-1].is_;
-    if(ms<=k[0].at_){h=k[0].is_;}
-    else{for(int i=0;i<n-1;i+=1){if(ms>=k[i].at_&&ms<k[i+1].at_){
-        Hold p=k[i].is_;Hold q=k[i+1].is_;int by=soft((ms-k[i].at_)*1024/fx_max(k[i+1].at_-k[i].at_,1));
-        h=hold_(p.name,p.art,limb_tween(p.left,q.left,by),limb_tween(p.right,q.right,by),back_tween(p.back,q.back,by),true,0,0);break;}}}
-    return hold_(h.name,h.art,waved(h.left,1,w,ms),waved(h.right,-1,w,ms),h.back,true,0,0);
+// The shapes as one line for each joint, so that a joint can go on through a shape it is only passing.
+//
+// Drawn from each shape to the next by itself, every joint would come to rest at every shape, all of them at the same moment, and a dance of seventy shapes
+// would stop seventy times. So the line for each joint has at every shape the speed of the way it is going, and stands only where it turns back or is
+// held. Then it is averaged over a third of a second either side, which takes the last of the corners off. And the joints do not all go at once: the
+// back begins, the upper arm goes with it, and the elbow and then the hand come after, as the parts of anything long do when it is moved from one end.
+const int SWELLS=900;const int SMOOTHS=6;const int APIECE=55;                 // ms; how many looks each way, and ms between them. By eye
+const int BACK_LEADS=110;const int ELBOW_AFTER=110;const int HAND_AFTER=190;  // ms. By eye
+const int LINES=21;
+List<int> lines_of(Hold h){
+    List<int> v=new List<int>();
+    for(int side=1;side>=-1;side-=2){Limbs l=h.left;if(side<0){l=h.right;}v.push(l.arm);v.push(l.wing);v.push(l.spin);v.push(l.elbow);v.push(l.palm);}
+    Back b=h.back;for(int k=0;k<3;k+=1){Spine s=b.low;if(k==1){s=b.mid;}if(k==2){s=b.neck;}v.push(s.bend);v.push(s.side_);v.push(s.turn_);}
+    // The pelvis tips on the one leg or the other, and the two are never both.
+    int on_left=0;int on_right=0;if(b.stand_>=0){on_left=b.tilt;}else{on_right=b.tilt;}v.push(on_left);v.push(on_right);return v;
+}
+int late_by(int line){
+    if(line>=10){return -BACK_LEADS;}int j=line%5;if(j==3){return ELBOW_AFTER;}if(j==4){return HAND_AFTER;}return 0;
+}
+export opaque struct Flow_ {
+    List<int> at_;List<List<int>> is_;
+    // How fast a line goes through one of the shapes, in 1024ths of a tenth of a degree a ms: nothing where it turns back, and otherwise between the speeds before and after,
+    // nearer to the slower, which never carries it past either shape.
+    int speed(int i,int k){
+        int n=self.at_.len();if(i==0||i==n-1){return 0;}
+        int a=(self.is_[i][k]-self.is_[i-1][k])*4096/fx_max(self.at_[i]-self.at_[i-1],1);int b=(self.is_[i+1][k]-self.is_[i][k])*4096/fx_max(self.at_[i+1]-self.at_[i],1);
+        if(a==0||b==0||(a>0)!=(b>0)){return 0;}return 2*a*b/(a+b);
+    }
+    // Sixteenths of a tenth of a degree.
+    int at_ms(int ms,int k){
+        int n=self.at_.len();if(ms<=self.at_[0]){return self.is_[0][k]*16;}if(ms>=self.at_[n-1]){return self.is_[n-1][k]*16;}
+        int lo=0;int hi=n-1;while(hi-lo>1){int m=(lo+hi)/2;if(self.at_[m]<=ms){lo=m;}else{hi=m;}}
+        int p=self.is_[lo][k];int q=self.is_[hi][k];if(p==q){return p*16;}
+        int long_=fx_max(self.at_[hi]-self.at_[lo],1);int u=(ms-self.at_[lo])*4096/long_;int uu=u*u/4096;int uuu=uu*u/4096;
+        int come=3*uu-2*uuu;int v0=self.speed(lo,k)*long_/256;int v1=self.speed(hi,k)*long_/256;                    // sixteenths
+        return p*16+(q-p)*16*come/4096+v0*(uuu-2*uu+u)/4096+v1*(uuu-uu)/4096;
+    }
+    int smooth_at(int ms,int k){
+        int all=0;int sum=0;int t=ms-late_by(k);
+        for(int i=-SMOOTHS;i<=SMOOTHS;i+=1){int w=(SMOOTHS+1)*(SMOOTHS+1)-i*i;w=w*w;all+=w;sum+=w*self.at_ms(t+i*APIECE,k);}
+        int v=sum/all;if(v>=0){return (v+8)/16;}return -((8-v)/16);
+    }
+}
+Flow_ line_through(List<Shape_> k){
+    List<int> t=new List<int>();List<List<int>> v=new List<List<int>>();for(int i=0;i<k.len();i+=1){t.push(k[i].at_);v.push(lines_of(k[i].is_));}
+    return new Flow_{at_:t,is_:v};
+}
+Limbs arm_on(List<int> v,int from_){return armed(still_(),v[from_],v[from_+1],v[from_+3],v[from_+2],v[from_+4]);}
+Hold swan_held(Flow_ line,List<Wave_> w,int ms){
+    List<int> v=new List<int>();for(int k=0;k<LINES;k+=1){v.push(line.smooth_at(ms,k));}
+    // The wings are beaten from the back: the chest lifts before the arms go up, and gives before they come down.
+    int breast=0;for(int i=0;i<w.len();i+=1){Wave_ q=w[i];if(q.wings){breast-=much_of(q,ms)*fx_sin((ms-q.from_)*65536/q.period+7000)/ONE/10/16;}}
+    Back b=back_(spine(v[10],v[11],v[12]),spine(v[13]+breast,v[14],v[15]),spine(v[16]+breast/2,v[17],v[18]));
+    if(v[20]>v[19]){b=tilted(b,v[20],-1);}else if(v[19]!=0){b=tilted(b,v[19],1);}
+    return hold_("the swan","ballet",waved(arm_on(v,0),1,w,ms),waved(arm_on(v,5),-1,w,ms),schooled(b,true),true,0,0);
 }
 // ---- the floor ----
 export enum Going { Join, Along, Kneel }
@@ -148,35 +203,57 @@ export struct Stage_ { Going going;int from_;int to_;Stand a;Stand b;int low;Lis
 const int SEES=14;const int GLANCE=70;                                        // how many glances ahead and behind, and ms between them
 const int FALLS=814;                                                         // 1024 times e to the -0.07 * 3.27, 3.27 being the root of gravity over 0.92 m
 const int BACK=4200;const int DIPS=-900;                                     // how far behind the other the left foot is put down, and how low the body is then. By eye
+const int RISING=-1900;                                                       // and how low it still is coming up, when that foot has slid in
 const int LUNGE=-3000;                                                        // how far the body has sunk when the back foot is down, tenths of a mm. By eye
 const int TUCKED=600;                                                        // how far the toes are bent when the knee comes down before them
 const int MIDDLE=900;                                                        // how far behind the tip of a flat foot its middle is, tenths of a mm
 const int BENDS_CLEAR=300;                                                        // how much more a knee bends to carry its foot clear, at the most, tenths of a degree. By eye
 const int TIPTOE=800;                                                        // the slope of the sole on pointe
 const int CIRCLE=2000/TINY_STEPS;                                            // ms from one landing of a foot to its next, as motion/glide has it
+const int CARRIES=6;const int A_STEP=40;                                      // how many looks each way the body's path is averaged over, and ms between them. By eye
 const int ENDS=150;                                                          // the way begins and ends this long inside its stage, so that the last steps are on the spot
-// How the toes bend as a heel comes up: flat under it as far as they go, and then straightening on to their tips.
-int rolling(int pitch){if(pitch<=400){return pitch;}return fx_max(TIPTOE-pitch,0);}
+// How the toes bend as a heel comes up: flat under it as far as they go, and then straightening on to their tips, rounded where the one becomes the other.
+int rolling(int pitch){int d=pitch-400;if(fx_abs(d)<150){return 325-d*d/300;}if(d<0){return pitch;}return fx_max(TIPTOE-pitch,0);}
 Foothold flat_foot(Spot tip,int turn){return foothold(tip,0,0,turn);}
 Foothold tip_foot(Spot tip){return foothold(tip,TIPTOE,0,LEGS_OUT);}
 Spot plus_(Spot p,int x,int z){return spot(p.x+x,0,p.z+z);}
 Limbs lifted_behind(){return out_(limbs(-300,900,-300,0,0),150,900,0);}
 export opaque struct Swan {
-    Atlas a;bool woman;GrownUp age;List<Stage_> stages;List<Shape_> shapes;List<Wave_> waves;
+    Atlas a;bool woman;GrownUp age;List<Stage_> stages;Flow_ line;List<Wave_> waves;
     int parts_(){return self.a.many();}
     // Where the arms and the back are at a moment, with nothing said of the legs.
-    Hold held_at_(int ms){return swan_held(self.shapes,self.waves,ms);}
+    Hold held_at_(int ms){return swan_held(self.line,self.waves,ms);}
+    int stage_at(int ms){for(int i=0;i<self.stages.len();i+=1){if(ms<self.stages[i].to_){return i;}}return self.stages.len()-1;}
+    // Where the weight is meant to be, how high, and which way she faces, as each stage by itself would have it.
+    Stand wanted(int ms){
+        Stage_ s=self.stages[self.stage_at(ms)];
+        match(s.going){
+            case Kneel{return s.a;}
+            case Along{return self.leaning(s,ms);}
+            case Join{return self.weighed(s,fx_clamp((ms-s.from_)*1024/fx_max(s.to_-s.from_,1),0,1024));}
+        }
+    }
+    // And as the whole dance has it. Each stage begins and ends at rest, so taken one by one they would stop the body between any two. Averaged over a
+    // quarter of a second either side they run into one another, while the feet keep their own times.
+    Stand carried(int ms){
+        Stand c=self.wanted(ms);int all=0;int x=0;int z=0;int y=0;int f=0;
+        for(int i=-CARRIES;i<=CARRIES;i+=1){
+            Stand q=c;if(i!=0){q=self.wanted(ms+i*A_STEP);}int w=(CARRIES+1)*(CARRIES+1)-i*i;w=w*w;all+=w;
+            int d=q.facing-c.facing;while(d>1800){d-=3600;}while(d< -1800){d+=3600;}
+            x+=w*(q.over.x-c.over.x);z+=w*(q.over.z-c.over.z);y+=w*(q.high-c.high);f+=w*d;
+        }
+        return new Stand{over:spot(c.over.x+x/all,0,c.over.z+z/all),high:c.high+y/all,facing:c.facing+f/all,left:c.left,right:c.right};
+    }
     Moment_ at_(int ms){
-        Stage_ s=self.stages[self.stages.len()-1];
-        for(int i=0;i<self.stages.len();i+=1){if(ms<self.stages[i].to_){s=self.stages[i];break;}}
+        Stage_ s=self.stages[self.stage_at(ms)];
         Hold like=self.held_at_(ms);int long_=fx_max(s.to_-s.from_,1);int u=fx_clamp((ms-s.from_)*1024/long_,0,1024);
         match(s.going){
             case Kneel{return down_at(self.a,s.down0+(s.down1-s.down0)*soft(u)/1024,like,s.knee,self.woman,self.age);}
-            case Along{return self.along(s,ms,like);}
-            case Join{return self.joined(s,u,like);}
+            case Along{return stood_at(self.a,self.carried(ms),like,self.woman,self.age);}
+            case Join{return self.joined(s,u,like,self.carried(ms));}
         }
     }
-    Moment_ along(Stage_ s,int ms,Hold like){
+    Stand leaning(Stage_ s,int ms){
         int long_=fx_max(s.to_-s.from_,1);int in_=fx_clamp(ms-s.from_,0,long_);int t=in_the_way(s.rounds,in_,long_);Way w=way_at(s.way.way,t);
         Tread l=s.way.tread(t,1);Tread r=s.way.tread(t,-1);
         // The feet go along the way, and the body does not quite. It is a weight on top of a pole: to be stopped it must already be behind its
@@ -191,10 +268,10 @@ export opaque struct Swan {
             much=much*FALLS/1024;
         }
         int in_part=soft(fx_min(fx_min(in_,long_-in_)*1024/500,1024));int lx=sx/all*in_part/1024;int lz=sz/all*in_part/1024;
-        return stood_at(self.a,new Stand{over:spot(w.x+lx,0,w.z+lz),high:s.a.high,facing:w.facing,left:tip_foot(l.at_),right:tip_foot(r.at_)},like,self.woman,self.age);
+        return new Stand{over:spot(w.x+lx,0,w.z+lz),high:s.a.high,facing:w.facing,left:tip_foot(l.at_),right:tip_foot(r.at_)};
     }
     // From one way of standing to another. A foot that goes to another place is lifted for it, in its own part of the time.
-    Moment_ joined(Stage_ s,int u,Hold like){
+    Stand weighed(Stage_ s,int u){
         // Going down on to a flat foot the body sinks first, or the leg would not reach it.
         int e=soft(u);int sinks=e;if(s.crossing&&s.low==0){sinks=soft(part_time(u,0,750));}
         // The body is let down before a foot slides out from under it, and comes up after it has slid in.
@@ -207,8 +284,11 @@ export opaque struct Swan {
         // And coming down off one, it stays over that until the other foot is there.
         else if(s.a.right.free!=s.a.left.free&&!s.b.right.free&&!s.b.left.free){int lands=s.when_[1];if(s.a.right.free){lands=s.when_[3];}over=way_to(s.a.over,s.b.over,soft(part_time(u,lands*8/10,1000)));}
         // And coming up from a flat foot it does not rise, or go over the toes, until that foot begins to.
-        if(s.low==0&&!s.crossing&&!s.drags&&s.when_[0]>300){sinks=soft(part_time(u,s.when_[0]+80,s.when_[1]));over=way_to(s.a.over,s.b.over,sinks);}
-        Stand now=new Stand{over:over,high:s.a.high+(s.b.high-s.a.high)*sinks/1024,facing:s.a.facing+(s.b.facing-s.a.facing)*e/1024,left:s.a.left,right:s.a.right};
+        if(s.low==0&&!s.crossing&&!s.drags&&s.when_[0]>300){sinks=soft(part_time(u,s.when_[0]+230,s.when_[1]));over=way_to(s.a.over,s.b.over,sinks);}
+        return new Stand{over:over,high:s.a.high+(s.b.high-s.a.high)*sinks/1024,facing:s.a.facing+(s.b.facing-s.a.facing)*e/1024,left:s.a.left,right:s.a.right};
+    }
+    Moment_ joined(Stage_ s,int u,Hold like,Stand now){
+        int e=soft(u);
         int ul=part_time(u,s.when_[0],s.when_[1]);int ur=part_time(u,s.when_[2],s.when_[3]);
         bool lf=s.a.left.free||s.b.left.free;bool rf=s.a.right.free||s.b.right.free;
         now.left=self.stepped(s.a.left,s.b.left,ul,s.crossing,s.drags);now.right=self.stepped(s.a.right,s.b.right,ur,false,false);
@@ -311,13 +391,14 @@ struct Making {
     Stand rises(int t0,int t1,int t2,int t3,int t4,Way knee,Stand s){
         Stand low=self.on_the_knee(knee,s);Stand f=self.on_the_toes(knee,s);Spot next=plus_(s.right.tip,-2*APART,0);
         Stand mid=new Stand{over:plus_(s.right.tip,300,100),high:-350,facing:s.facing,left:tip_foot(next),right:low.right};
-        low.over=mid.over;f.over=mid.over;int m=t0+(t1-t0)*3/10;
+        low.over=mid.over;f.over=mid.over;int m=t0+(t1-t0)*2/10;
         Stand up=new Stand{over:next,high:self.high-60,facing:s.facing,left:tip_foot(next),right:in_the_air(lifted_behind())};
         List<int> through=new List<int>();through.push(100);through.push(1000);through.push(0);through.push(1000);
-        List<int> w=new List<int>();w.push(0);w.push(600);w.push(550);w.push(1000);
-        self.join(t0,m,low,f,2,whole_(),knee,false);Stand g=self.stepped_back(s);int n=t0+(t1-t0)*65/100;
+        // The weight goes across while the right heel comes up and the foot rolls on to its toes, and it leaves the floor from there.
+        Stand rolled=new Stand{over:next,high:-250,facing:s.facing,left:tip_foot(next),right:foothold(low.right.tip,450,350,0)};int q=t1+(t2-t1)*4/10;
+        self.join(t0,m,low,f,2,whole_(),knee,false);Stand g=self.stepped_back(s);g.high=RISING;int n=t0+(t1-t0)*62/100;
         List<int> slides=new List<int>();slides.push(0);slides.push(700);slides.push(0);slides.push(1000);self.join(m,n,f,g,-1,slides,knee,false);self.l[self.l.len()-1].drags=true;self.join(n,t1,g,mid,0,through,nowhere_(),false);
-        self.join(t1,t2,mid,up,0,w,nowhere_(),false);self.join(t2,t3,up,up,0,whole_(),nowhere_(),false);
+        self.join(t1,q,mid,rolled,0,whole_(),nowhere_(),false);self.join(q,t2,rolled,up,0,whole_(),nowhere_(),false);self.join(t2,t3,up,up,0,whole_(),nowhere_(),false);
         Stand e=self.on_tips(plus_(up.over,APART,0),s.facing);List<int> lands=new List<int>();lands.push(0);lands.push(1000);lands.push(0);lands.push(750);self.join(t3,t4,up,e,0,lands,nowhere_(),false);return e;
     }
 }
@@ -344,16 +425,17 @@ export Swan the_swan(Atlas a,bool woman,GrownUp age){
     // 1, 2: standing, and one leg forward.
     Stand s=new Stand{over:spot(30000,0,-20000),high:-70,facing:0,left:flat_foot(spot(28900,0,-17950),450),right:flat_foot(spot(28900,0,-22050),450)};
     m.join(0,swan_ms(1,25),s,s,0,together,nowhere,false);
-    Stand s2=new Stand{over:spot(29450,0,-18350),high:-300,facing:0,left:s.left,right:foothold(spot(25800,0,-20300),560,0,600)};
-    // The weight goes over the left foot, and then the right one goes forward.
-    Stand s1=new Stand{over:s2.over,high:-260,facing:0,left:s.left,right:s.right};
+    Foothold eased=foothold(s.left.tip,190,0,450);
+    Stand s2=new Stand{over:spot(29450,0,-18350),high:-300,facing:0,left:eased,right:foothold(spot(25800,0,-20300),560,0,600)};
+    // The weight goes over the left foot, whose heel comes up a little as its knee bends further than its ankle will fold, and then the right one goes forward.
+    Stand s1=new Stand{over:s2.over,high:-260,facing:0,left:eased,right:s.right};
     m.join(swan_ms(1,25),swan_ms(1,33),s,s1,0,together,nowhere,false);m.join(swan_ms(1,33),swan_ms(1,44),s1,s2,0,together,nowhere,false);m.join(swan_ms(1,44),swan_ms(1,45),s2,s2,0,together,nowhere,false);
-    s=m.on_tips(plus_(s.left.tip,APART,0),0);List<int> closes=new List<int>();closes.push(480);closes.push(1000);closes.push(0);closes.push(520);m.join(swan_ms(1,45),swan_ms(2,2),s2,s,0,closes,nowhere,false);
+    s=m.on_tips(plus_(s.left.tip,APART,0),0);List<int> closes=new List<int>();closes.push(320);closes.push(1000);closes.push(0);closes.push(520);m.join(swan_ms(1,45),swan_ms(2,2),s2,s,0,closes,nowhere,false);
     // 3 to 12, and the same again, 13 to 22.
     List<Way> w=new List<Way>();w.push(way_(0,0,0,0));w.push(way_(450,-6000,10000,0));w.push(way_(1000,-17000,24000,0));s=m.goes(swan_ms(2,2),swan_ms(4,30),w,7,s);
-    Way knee=m.falls(swan_ms(4,30),swan_ms(4,48),swan_ms(5,4),swan_ms(6,38),s);s=m.rises(swan_ms(6,38),swan_ms(7,5),swan_ms(7,19),swan_ms(7,46),swan_ms(8,0),knee,s);
+    Way knee=m.falls(swan_ms(4,30),swan_ms(4,48),swan_ms(5,4),swan_ms(6,38),s);s=m.rises(swan_ms(6,38),swan_ms(7,5),swan_ms(7,25),swan_ms(7,44),swan_ms(8,0),knee,s);
     w=new List<Way>();w.push(way_(0,0,0,0));w.push(way_(500,2000,-10000,0));w.push(way_(1000,6000,-20000,0));s=m.goes(swan_ms(8,0),swan_ms(9,30),w,7,s);
-    knee=m.falls(swan_ms(9,30),swan_ms(9,48),swan_ms(10,4),swan_ms(11,34),s);s=m.rises(swan_ms(11,34),swan_ms(12,1),swan_ms(12,15),swan_ms(12,46),swan_ms(13,0),knee,s);
+    knee=m.falls(swan_ms(9,30),swan_ms(9,48),swan_ms(10,4),swan_ms(11,34),s);s=m.rises(swan_ms(11,34),swan_ms(12,1),swan_ms(12,21),swan_ms(12,44),swan_ms(13,0),knee,s);
     // 23 to 29: on the spot, then round to the right, and round to the left and quicker.
     w=new List<Way>();w.push(way_(0,0,0,0));w.push(way_(260,-600,0,0));rounds_on(w,320,690,8000,1);rounds_on(w,725,960,7000,-1);w.push(way_(1000,w[w.len()-1].x,w[w.len()-1].z,w[w.len()-1].facing));s=m.goes(swan_ms(13,0),swan_ms(16,0),w,7,s);
     // 30 to 36: away to the far end, across it, and on one spot.
@@ -364,12 +446,12 @@ export Swan the_swan(Atlas a,bool woman,GrownUp age){
     w.push(way_(830,-8000,2500,3600));w.push(way_(970,-8000,-5000,3600));w.push(way_(1000,-8000,-5000,3600));s=m.goes(swan_ms(19,0),swan_ms(22,0),w,7,s);s.facing=0;
     // 44: on the right foot, with the left leg lifted behind.
     Stand up=new Stand{over:s.right.tip,high:high-60,facing:0,left:in_the_air(lifted_behind()),right:s.right};
-    List<int> after=new List<int>();after.push(400);after.push(1000);after.push(0);after.push(1000);m.join(swan_ms(22,0),swan_ms(22,8),s,up,0,after,nowhere,false);m.join(swan_ms(22,8),swan_ms(22,26),up,up,0,together,nowhere,false);
-    List<int> back_=new List<int>();back_.push(0);back_.push(750);back_.push(0);back_.push(1000);m.join(swan_ms(22,26),swan_ms(22,35),up,s,0,back_,nowhere,false);
+    List<int> after=new List<int>();after.push(400);after.push(1000);after.push(0);after.push(1000);m.join(swan_ms(22,0),swan_ms(22,14),s,up,0,after,nowhere,false);m.join(swan_ms(22,14),swan_ms(22,24),up,up,0,together,nowhere,false);
+    List<int> back_=new List<int>();back_.push(0);back_.push(750);back_.push(0);back_.push(1000);m.join(swan_ms(22,24),swan_ms(22,38),up,s,0,back_,nowhere,false);
     // 45, 46: forward, and held. 47 to 53: down.
-    w=new List<Way>();w.push(way_(0,0,0,0));w.push(way_(1000,-14000,0,0));s=m.goes(swan_ms(22,35),swan_ms(23,30),w,7,s);m.join(swan_ms(23,30),swan_ms(24,0),s,s,0,together,nowhere,false);
+    w=new List<Way>();w.push(way_(0,0,0,0));w.push(way_(1000,-14000,0,0));s=m.goes(swan_ms(22,38),swan_ms(23,30),w,7,s);m.join(swan_ms(23,30),swan_ms(24,0),s,s,0,together,nowhere,false);
     knee=m.falls(swan_ms(24,0),swan_ms(24,22),swan_ms(24,50),swan_ms(26,30),s);m.kneels(swan_ms(26,30),swan_ms(27,20),KNELT,SAT,s,knee);m.kneels(swan_ms(27,20),swan_lasts(),SAT,SAT,s,knee);
-    return new Swan{a:a,woman:woman,age:age,stages:m.l,shapes:swan_shapes(),waves:swan_waves()};
+    return new Swan{a:a,woman:woman,age:age,stages:m.l,line:line_through(swan_shapes()),waves:swan_waves()};
 }
 List<Way> in_place(Spot at_,int facing){List<Way> w=new List<Way>();w.push(way_(0,at_.x,at_.z,facing));w.push(way_(1000,at_.x,at_.z,facing));return w;}
 // Once round a circle from where the last place on the way is, facing the way she goes. way is 1 to the right and -1 to the left.

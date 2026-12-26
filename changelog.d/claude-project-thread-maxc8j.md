@@ -21,3 +21,5 @@
   *Le Cygne*, danced by the bones and muscles with no foot sliding but in the lunge and no joint jumping (`motion/swan`); a body put with
   its balance and its feet where they are wanted (`motion/placed`); and a way of writing a movement down that any other
   body can use (`motion/record`). The knees are eased less on pointe, and the legs turned out less.
+- Keel's medical library: the dying swan flows. Her joints no longer stop at every shape, the back leads the arms and the hands
+  follow, the wings turn as they beat, and the snaps in her legs are gone.

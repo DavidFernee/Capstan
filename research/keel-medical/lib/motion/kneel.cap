@@ -38,9 +38,10 @@ export Moment_ down_at(Atlas a,int down,Hold like,Way from_,bool woman,GrownUp a
         int close=900+(PRESSED-900)*s/(SAT-KNELT);
         h=with_leg(h,1,like_arms(sat_on(plain_leg(close-900,close,-900)),like.left));floor_=lowest_of(a,h,1,woman,age);
         // The front leg straightens as it goes out. The higher its hip is lifted the higher its foot, so that is halved for.
-        int knee=900-830*soft(s*1024/(SAT-KNELT))/1024;int foot=-700*s/(SAT-KNELT);int lo=300;int hi=1300;
+        // It begins as bent as it was on the way down, which is a little more than square.
+        int bent=knelt_on(a,like,woman,age).pose.asked(-1).knee;int knee=bent-(bent-70)*soft(s*1024/(SAT-KNELT))/1024;int foot=-700*s/(SAT-KNELT);int lo=300;int hi=1300;
         for(int i=0;i<11;i+=1){
-            int m=(lo+hi)/2;int ankle=foot;if(s<300){ankle=knee-m;}
+            int m=(lo+hi)/2;int ankle=knee-m+(foot-knee+m)*soft((s-100)*1024/600)/1024;
             h=with_leg(h,-1,like_arms(plain_leg(m,knee,ankle),like.right));
             if(lowest_of(a,h,-1,woman,age)<floor_){lo=m;}else{hi=m;}
         }
@@ -48,11 +49,12 @@ export Moment_ down_at(Atlas a,int down,Hold like,Way from_,bool woman,GrownUp a
     Pose p=posed(h.left,h.right,h.back);
     // Which place stays where it was: the front foot on the way to the knee, and the knee after that.
     Spot stays=anchor(a,h,s==0,woman,age);Spot was=spot(0,0,0);
-    if(s>0){Moment_ knelt=down_at(a,KNELT,hold_(like.name,like.art,like.left,like.right,tall_(),true,0,0),way_(0,0,0,0),woman,age);Spot q=anchor_in(a,knelt.pose,false,woman,age);was=spot(q.x+knelt.by.x,0,q.z+knelt.by.z);}
+    if(s>0){Moment_ knelt=knelt_on(a,like,woman,age);Spot q=anchor_in(a,knelt.pose,false,woman,age);was=spot(q.x+knelt.by.x,0,q.z+knelt.by.z);}
     else{was=anchor_in(a,upright(),true,woman,age);}
     Spot o=faced(spot(was.x-stays.x,0,was.z-stays.z),from_.facing);
     return new Moment_{pose:p,by:spot(from_.x+o.x,floor_of_body(a)-floor_,from_.z+o.z),facing:from_.facing};
 }
+Moment_ knelt_on(Atlas a,Hold like,bool woman,GrownUp age){return down_at(a,KNELT,hold_(like.name,like.art,like.left,like.right,tall_(),true,0,0),way_(0,0,0,0),woman,age);}
 Limbs plain_leg(int hip,int knee,int ankle){return limbs(hip,knee,ankle,0,0);}
 // The leg that goes down. Its thigh hangs and its shin goes back. The heel comes up with the toes flat on the floor for as
 // far as the toes bend, and from there the foot points, so that it lies along the floor with the shin.

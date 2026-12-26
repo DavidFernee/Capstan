@@ -19,8 +19,8 @@
 // feet on the whole and not at each step: the weight does not go from side to side as it must a little in life. And the
 // foot on pointe stands on the tip of the great toe's bone, with no shoe.
 export const int TINY_STEPS=7;                                                     // steps a second, both feet counted. By eye.
-const int DOWN_FOR=600;                                                       // how much of its round a foot is on the floor, in thousandths. By eye.
-const int CLEARS=120;                                                         // how high a foot is lifted, tenths of a mm. By eye.
+const int DOWN_FOR=540;                                                       // how much of its round a foot is on the floor, in thousandths. By eye.
+const int CLEARS=60;                                                          // how high a foot is lifted, tenths of a mm. By eye.
 export const int SOFT=160;                                                            // how far the body is let down so that the knees are never straight. By eye.
 export const int LEGS_OUT=500;                                                 // how far the legs are turned out at the hip, tenths of a degree. By eye.
 export const int APART=450;                                                          // half the distance between the tips of the feet. By eye.
@@ -69,8 +69,8 @@ export struct Glide {
         int n=t/r;int in_=t-n*r;int stay=r*DOWN_FOR/1000;
         int middle=ms-in_+stay/2;Spot here=self.belongs(middle,side);
         if(in_<=stay){return new Tread{at_:here,down:true,since:n};}
-        Spot next=self.belongs(middle+r,side);int u=(in_-stay)*1024/fx_max(r-stay,1);int s=soft(u);
-        int up=CLEARS*(4*u*(1024-u)/1024)/1024;
+        Spot next=self.belongs(middle+r,side);int u=(in_-stay)*1024/fx_max(r-stay,1);int s=softest(u);
+        int arch=4*u*(1024-u)/1024;int up=CLEARS*(arch*arch/1024)/1024;
         return new Tread{at_:spot(here.x+(next.x-here.x)*s/1024,up,here.z+(next.z-here.z)*s/1024),down:false,since:n};
     }
     // The body at a moment, and where it is. The arms and the back are those of the position asked for.
@@ -108,6 +108,8 @@ export struct Glide {
         return got;
     }
 }
+// As soft() is, and without a jolt at either end: the push that starts a foot and the one that stops it grow from nothing.
+int softest(int u){int c=fx_clamp(u,0,1024);int cc=c*c/1024;return cc*c/1024*(10240-15*c+6*cc)/1024;}
 export Limbs like_arms(Limbs leg,Limbs arm){
     Limbs l=arm_turned(on_edge(on_toes(out_(limbs(leg.hip,leg.knee,leg.ankle,arm.arm,arm.elbow),leg.open_,leg.turn_,arm.wing),leg.toes),leg.sole),arm.spin,arm.palm,arm.wrist);
     if(leg.pressed){l=sat_on(l);}

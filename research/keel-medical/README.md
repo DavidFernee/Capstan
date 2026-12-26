@@ -1386,7 +1386,7 @@ no dancer has judged them. The file says which is which.
 What joins the parts is `motion/placed`. At every moment it is said where the balance point is, how high the body is carried and
 where each foot is, and the legs are whatever does that. So a foot that is standing stays, and going from pointe down to the
 knee and up on to one leg is one thing and not three. Checked fifty times a second through the whole dance: something
-always holds the body up, no bone turns more than 14 degrees in that time, and the hips never move more than 20 mm.
+always holds the body up, no bone turns more than 9 degrees in that time, and the hips never move more than 20 mm.
 
 The first version passed every one of those checks and was still wrong. Working out the push of the floor showed a body that
 hung up to 32 cm outside its own feet on the way down to the knee, since the back foot was in the air. She now lunges: the
@@ -1394,6 +1394,15 @@ foot goes down behind, slides back on its toes as the weight comes between the t
 weight. Along the floor the feet follow the way she goes and the body follows that way averaged over what is coming and what
 has been, which is how a weight on top of a pole must be carried, so she leans into a circle and leads into a run. The worst
 is now 7 cm, for a moment, between one foot and the next.
+
+And then it was jerky, which David saw at once and no test had asked about. Every joint came to rest at every one of seventy
+shapes, all of them together. Now each joint has one line through all its shapes, which keeps its speed through any shape it is
+only passing. The back leads by 0.11 s and the elbow and the hand come 0.11 and 0.19 s after the upper arm. The body's path is averaged
+over a quarter of a second either side, so the floor's stages run into each other. The hands tremble three times a second and not five,
+the feet are lifted 6 mm and not 12, which had bent the knees at every step, and a foot rolls on to its toes before it leaves.
+Across the dance the fingers' acceleration (the level that 95 moments in 100 stay under) went from 16 to 5 m/s2. The beaten arms turn inwards going up and outwards
+coming down: Kawano and Kuno-Mizumura (2022, doi 10.21091/mppa.2022.1006) found that turning to be part of what 34 people saw as
+beautiful in 12 dancers. The times and amounts here are by eye, and no measurement of a real dancer's smoothness was found to set them by.
 
 `motion/record` writes a movement down with no anatomy in it: 81 whole numbers a moment, saying which way each limb points and
 which foot is on the floor. The same standing body at 1650 mm and at 1850 mm gives the same numbers to within a few degrees, so a figure on
