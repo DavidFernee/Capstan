@@ -20,5 +20,7 @@
   freckles and uneven oil. A person made once and carried is now called `MovingPerson`. Women's faces have a
   correction of their own, with higher brows, more open eyes and finer jaws; faces are no longer pinker than the arms
   beside them; knees have a kneecap that slides as they bend;
+  elbows have three points of bone, ankles a tendon that stands clear of the shin, and collarbones curve; raised arms no
+  longer push a collar of flesh up behind the neck; shorts have no peaks at the hips;
   fat lies on the face as thickly as it was measured, place by place; and skin is blotched, faintly dented and, on men's
   arms and legs, hairy, so it no longer looks like clay from across a room. `research/keel-athletes/`, Capstan only. The language is unchanged.
