@@ -85,6 +85,64 @@ def roles(call):
 
 
 PROGRAMS = {
+    "standard_output": """const string NAME = "a<" + "b\\\\\\"";
+struct Page { JsonText body; StandardOutput? to; List<StandardOutput> all; }
+JsonText item(int n) { JsonText j = "{\\"n\\": "; j += int_to_str(n); j = j + ", \\"s\\": \\"" + NAME + "\\"}"; return j; }
+int main() {
+    if (let out = host_stdout()) {
+        Page p = new Page{body: "", to: none, all: new List<StandardOutput>()};
+        p.to = out; p.all.push(out); println("first");
+        print("no line end, ");
+        int r = stdout_write(out, "fixed\\ttext\\n");
+        p.body += item(3) + ", " + item(-7);
+        r += stdout_write(p.all[0], p.body + "\\n");
+        r += stdout_write(out, html"<p>{taint("<&>")}</p>");
+        CsvText row = "x," + escape_csv(taint("=1,2")); r += stdout_write(out, row + "\\n");
+        LogText line = escape_log(taint("a\\nb\\\\")); r += stdout_write(out, line);
+        r += stdout_write(out, "{\\"k\\": \\"" + escape_json(taint("\\" \\t")) + "\\"}\\n");
+        r += stdout_write(out, "[\\"" + escape_json(taint(char_str(255) + "/" + char_str(1))) + "\\", \\"" + escape_json("own") + "\\"]\\n");
+        r += stdout_write(out, "");
+        println(int_to_str(r));
+        if (let again = host_stdout()) {
+            host_close(out); host_close(out);
+            println(int_to_str(stdout_write(out, "lost\\n")) + " " + int_to_str(stdout_write(again, "kept\\n")));
+            println(int_to_str(stdout_write(p.all[0], row)));
+        }
+    }
+    return 0;
+}
+""",
+    "urls": """struct Link { Url to; Url? other; List<Url> all; }
+void show(string label, Url? u) { if (let v = u) { println(escape_log(label) + ": " + escape_log(html"<a href=\\"{v}\\">x</a>")); } else { println(escape_log(label) + ": none"); } }
+int main() {
+    string long = "http://";
+    while (long.len() < 2048) { long += "x"; }
+    if (let u = url(long)) { println("2048"); }
+    if (let u = url(long + "x")) { println("2049"); }
+    List<Url> all = new List<Url>();
+    if (let u = url(taint("https://a.example/?q=1&r=2#f"))) {
+        Link k = new Link{to: u, other: none, all: all};
+        k.other = k.to; k.all.push(u);
+        Html<Phrasing> h = html"<a href=\\"{k.all[0]}\\">{taint("<go>")}</a>";
+        println(escape_log(h)); show("same", k.other);
+    }
+    List<string> l = new List<string>();
+    l.push(""); l.push("a b"); l.push("javascript:alert(1)"); l.push("JaVaScRiPt:x"); l.push("HTTPS://x"); l.push("MailTo:a@b"); l.push("httpx:/"); l.push("http"); l.push(":x");
+    l.push("a/b:c"); l.push("?a:b"); l.push("#a:b"); l.push("//host/x"); l.push("a\\\\b"); l.push("a\\"b"); l.push("a'b"); l.push("a`b"); l.push("a<b"); l.push("a>b"); l.push("a" + char_str(127)); l.push("a" + char_str(128)); l.push("a\\n");
+    l.push("a!~"); l.push("https"); l.push("httpshttps:x"); l.push("data:x"); l.push("mailtoo:x"); l.push("mailt:o"); l.push("http" + char_str(0) + ":x");
+    for (int i = 0; i < l.len(); i += 1) { show(l[i], url(taint(l[i]))); show("own", url(l[i])); }
+    return 0;
+}
+""",
+    "demonstration_sinks": """int note(string s, int v) { println(s); return v; }
+int main() {
+    Tainted t = taint("x' OR 1=1 --\\n\\\\");
+    sql_query("SELECT 1"); sql_query("SELECT * FROM t WHERE a = ? AND b = ?\\n", t, int_to_str(note("first", 3))); sql_query("a\\tb ?", "");
+    run("ls"); run("head", "--lines=" + int_to_str(note("second", 0)), $"--bytes={note("third", 7)}", "-v");
+    for (int i = 2; i > -5; i -= 1) { run("kill", "--pid=" + int_to_str(i)); }
+    return 0;
+}
+""",
     "linear_values": main_of("""    Obj o = new Obj{count: 0, most: 0};
     Ref? none_yet = none;
     if (let r = none_yet) { put(r); return 1; }
@@ -963,6 +1021,8 @@ export int at(List<int> l, int i) { return l[i]; }
 
 # Deliberately wrong lowerings: (name, text in the lowering, replacement).
 MUTANTS = [
+    ("a negative number in an argument of run()", "ccam_lower_m_const_i(l, 0), ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_RUN_NEGATIVE", "ccam_lower_m_const_i(l, -2), ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_RUN_NEGATIVE"),
+    ("the first argument of run() and sql_query() for each", 'ccam_lower_m_encoded(l, "escape_log", CCAM_LOWER_M_LOG, parts[i])', 'ccam_lower_m_encoded(l, "escape_log", CCAM_LOWER_M_LOG, parts[0])'),
     ("a number in quotation marks in CsvText", "    if (to != CCAM_LOWER_M_CSV) {", "    if (to != \"\") {"),
     ("a buffer that keeps its bytes when it is frozen", '    ccam_lower_m_list_call(l, li, "clear", ccam_m_ints1(0), "");\n', ""),
     ("halves of binary data joined the wrong way round", '"bytes_concat", CCAM_LOWER_M_BINARY, left, right)', '"bytes_concat", CCAM_LOWER_M_BINARY, right, left)'),

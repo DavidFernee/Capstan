@@ -123,12 +123,12 @@ question.
 | `join` | Library function over `bytes_concat` | Library; lowered for `string` (2.4) and `Tainted` (2.14) |
 | `Tainted` | `bytes tainted` | Direct; lowered (2.14, first part). Its sources are the rest of 2.10 |
 | `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct, wherever a `Secret` may stand; `secret_env:NAME`. `Secret` being Move is not represented (P7), and matters only to actors |
-| `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted); `LogText` lowered (2.10) |
-| `escape_*`, `validate_*` | intrinsics that compute their result (R1) | Lowered (2.10, 2.11), but for `url`, whose result is a restricted record (G2-6) |
+| `Html`, `LogText`, `CsvText`, `JsonText` | labels `html`, `log`, `csv`, `json` | Labels direct; joins as G1-9 (accepted); `LogText` lowered (2.10) |
+| `escape_*`, `validate_*` | intrinsics that compute their result (R1) | Lowered (2.10, 2.11), and `url`, whose result is a restricted record (G2-6), of one pinned module |
 | `Bytes`, `ByteBuffer`, `ByteInt` (S2: binary data is not text) | `bytes` with a **binary** label (P16), or a restricted descriptor; `ByteInt` as a labelled integer | Yes (step 2.14): `bytes binary` and `int binary`, whose rules are S2's (no sink, no conversion but the `text_of_bytes` decoder, which gives `tainted?`), checked by the label checker; a `ByteBuffer` is a list of `int binary` |
 | `Box<T>` and other generic library structs | records after monomorphisation (G1-14) | Direct |
 | `print`/`println` (the compiler encodes computed parts), `flush`, `exit` | `print` and `println` of `log` after `escape_log` (G1-11), `flush`, `exit` | Lowered (2.10, 2.14) |
-| `stdout_write` (data channel) | `write` of `trusted` (G1-11) | Direct once the output split lands |
+| `stdout_write` (data channel) | `stdout_write` and one operation for each format on a `cap output` | Lowered (2.10) |
 | `trust()` | none | Deleted (G1-12, accepted) |
 | Structs | records; fields `get_field`/`set_field` | Direct; lowered (2.4) |
 | `sensitive`, `opaque`, `public` structs, opaque enums (#1116) | records and variant groups with descriptor attributes (G2-4) | `opaque` and private fields lowered (2.4, 2.6), as the validator now has G2-4; `public` asks nothing of CCAM; `sensitive` lowered (2.12) |
@@ -145,13 +145,14 @@ question.
 | `exit` | `exit` effect | Direct |
 | `args()` | `Args`: `arg_count`, `arg` (G2-2) | Lowered (2.10) |
 | `read_line`, `read_bytes` | `StandardInput` (G2-2) | Lowered (2.10) |
-| Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_*`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | Lowered (2.10), but for the writers of `Bytes` and JSON |
+| Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_*`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | Lowered (2.10) |
 | `host_env`/`env_get` (`Environment`) | `host_env:NAMES`, `env_get:NAME` on a `cap environment` | Direct (step 2.10) |
-| `StandardOutput`, clock | capabilities (G2-2) | Blocked on implementation (group 2 stack) |
+| `StandardOutput` | `host_stdout`, a `cap output` | Lowered (2.10) |
+| Clock | capabilities (G2-2) | Blocked on implementation (group 2 stack) |
 | Display, shared memory, TCP/UDP, `NetAddress` | capabilities (G2-2) | **Rejected fail-closed** by the validator until something lowered needs them (the compiler uses none); each is a **gate on step 3.7** |
 | `hash`, `hash_verify`, Seachest's built-ins, `os_random_bytes` | library code (G1-8); `Random` | Blocked (P1, Q-E1); Seachest's labelled interface (decision 1 of 14 December) and compare-only digests (14b) |
-| `sql_query`, `run` (demonstration sinks) | output effects | Blocked (P5, Q-L5) |
-| Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | `CSource` and `CChunk` lowered (2.13), of one pinned module; the others wait for 2.15 |
+| `sql_query`, `run` (demonstration sinks) | `println` of what the runtimes print | Lowered (2.10) as what they are, sinks that print. A sink that queries or starts a program needs the labels `sql` and `shell` (P5, Q-L5) |
+| Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | `CSource` and `CChunk` lowered (2.13) and `Url` (2.10), each of one pinned module; the others wait for 2.15 |
 | Policies, `Grant<P>`, `authorize`, `protected`, routes | records restricted by G2-4; `ref_same` for role binding (G2-5) | Lowered (2.12); a route has no code in a build, so none here |
 | Termination checking and budgets (D16) | `check` against counters, or a machine budget | Question (P9) |
 | Input labels (D1) and classification levels | none | Question (P8) |
@@ -452,6 +453,27 @@ capability for each of `args` and `stdin` passed as output's is.
 - **Checked by** vectors (`verification/ccam_m_env_tests.cap`), three programs on 14 environments, one of them the
   program that the C and native backends and stage 0 are compared on, and two wrong lowerings.
 
+**Step 2.10, standard output, JSON, URLs and the demonstration sinks (26 December 2026).** `StandardOutput`, `JsonText`,
+`url()`, `sql_query` and `run` are lowered.
+- **`stdout_write`** is an operation for each format, chosen by the type of the text, as a file's writers are. A string
+  joined round `escape_json()` is written as JSON: the label `json` says so in the document, where the source's checker
+  only knows how the string was made.
+- **`json` is a new label, to review.** Only `escape_json` and literals give it, it joins only itself, and only
+  `dir_write_json` and `stdout_write_json` take it. The label checker does not say that the document as a whole is
+  well-formed JSON; nor does the source's.
+- **A `Url`** is a record of `core:url`, a third module that the lowering writes and `tools/ccam-fragment-pins.txt` pins.
+  The machine decides what a URL is (`validate_url`), and nothing else makes one.
+- **`sql_query` and `run`** print what they were given, encoded, as the runtimes do in this version of the language. An
+  `Arg` is `bytes trusted`: the rule that a `run()` argument is fixed text and numbers is the source checker's alone.
+  That is enough while `run` only prints. Before it starts a program, `Arg` must become the sink type that the profile
+  names. That a number in one is not negative (CWE-88) is a check of the document.
+- **Found on the way:** in a C build, text that `stdout_write()` wrote came out before what `print()` had written earlier,
+  because `print()` has a buffer of its own. That runtime now writes the buffer out first, as the native one does
+  (`tests/accept/stdout_write_order.cap`).
+- **Refused for now:** `json_text()`, which only a few privileged modules of the libraries may call.
+- **Checked by** vectors (`verification/ccam_m_output_tests.cap`), three programs against their builds, and two wrong
+  lowerings.
+
 **Step 2.11 (26 December 2026): escapers and validators.** `escape_html`, `escape_csv`, `escape_json`,
 `escape_c`, `validate_ident`, `validate_int` and `validate_range` are intrinsics of the profile, and `Html` and
 `CsvText` are lowered as the labels `html` and `csv`.
@@ -468,8 +490,8 @@ capability for each of `args` and `stdin` passed as output's is.
   digits, and a minus sign, need no quoting.
 - **Kinds of markup.** `Html<Flow>`, `Html<Phrasing>` and the others share the label `html`. Which may go inside
   which is checked by the source checker alone.
-- **Refused for now:** `Html<Url>` and `url()`, whose result the profile makes a restricted record (G2-6), and a
-  `const string` parameter joined to `Html` or `CsvText`.
+- **Refused for now:** a `const string` parameter joined to `Html`, `CsvText` or `JsonText`. (`url()` came with the
+  part of 2.10 on standard output, above.)
 - **Not yet in the profile:** the `derived` mark, under which a digest may only be compared and not
   escaped or validated (R1, R2). It comes with the compare-only digests of 2.14.
 
@@ -499,7 +521,7 @@ and `validate_path`, `validate_name`, `path_join`, `path_name`, `path_parent`, `
 - **Checked by** a program of every operation run on 12 command lines and 40 generated programs of 40
   operations, against their builds: output, status, and the names, kinds and bytes left on the disk. Nine
   deliberately wrong models are each told apart.
-- **Refused for now:** the writers of JSON, until that type is lowered. No writer takes `Bytes`, which is not a file's
+- **Writers of JSON** came later, with the type (above). No writer takes `Bytes`, which is not a file's
   content. (`dir_write_c`, `arg_write` and `arg_write_c` came with step 2.13.)
 - **Known limits of the driver, not of the profile.** One directory that is named in two ways, by a link, `..` or an
   absolute path as well as from the start directory, is two to the machine, so a change through one name is not

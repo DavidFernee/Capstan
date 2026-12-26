@@ -1,0 +1,160 @@
+// Standard output as a data channel in CCAM v0.2-M (sink types, S1; migration plan step 2.10), the label of JSON
+// documents, and what a URL is (G2-6): the operations and the label each takes, what a machine writes and in which
+// order, and the reference definition of validate_url. Whole programs are compared with their build in
+// tests/test_ccam_m_data.py.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_intrinsics.cap";
+import "ccam_m_testkit.cap";
+
+// Registers: 0 the host, 1 an output that may be none, 2 one that is there, 3 a number, and text: 4 the program's,
+// 5 of input, 6 to 9 markup, a CSV file, a log and JSON, 10 a secret, 11 binary data.
+Prog blank() {
+    List<string> types = names("cap output?", "cap output", "int", "bytes trusted");
+    types.push("bytes tainted"); types.push("bytes html"); types.push("bytes csv"); types.push("bytes log");
+    types.push("bytes json"); types.push("bytes secret"); types.push("bytes binary");
+    return prog(names("host", "", "", ""), types, "int");
+}
+
+string said(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+// Text in every register but the secret's, and an output.
+void given(Prog g) {
+    g.p.literals.push(ccam_m_ascii("abc"));
+    emit(g, ccam_m_const_i(3, 5));                                               // 0
+    for (int r = 4; r < 10; r += 1) { emit(g, ccam_m_bytes_lit(r, 0)); }         // 1 to 6
+    emit(g, ccam_m_intrinsic(11, "bytes_of_text", ccam_m_ints1(4)));             // 7
+    emit(g, ccam_m_effect(1, true, 0, "host_stdout", ccam_m_ints0()));           // 8
+    emit(g, ccam_m_branch_none(1, 10, 11));                                      // 9
+    emit(g, ccam_m_op1("ret", 3));                                               // 10
+    emit(g, ccam_m_op2("unwrap", 2, 1));                                         // 11
+}
+
+string said_of(CCAMMInstr ins) {
+    Prog g = blank();
+    given(g);
+    emit(g, ins);
+    emit(g, ccam_m_op1("ret", 3));
+    return said(g.p);
+}
+
+string writes(string op, int text) { return said_of(ccam_m_effect(3, true, 2, op, ccam_m_ints1(text))); }
+
+test "v0.2-M output: each format has its own operation, which takes its own label" {
+    List<string> ops = new List<string>();
+    ops.push("stdout_write"); ops.push(""); ops.push("stdout_write_html"); ops.push("stdout_write_csv");
+    ops.push("stdout_write_log"); ops.push("stdout_write_json");
+    for (int i = 0; i < ops.len(); i += 1) {
+        if (ops[i] == "") { continue; }
+        for (int text = 4; text < 10; text += 1) {
+            string verdict = "label_sink";
+            if (text == i + 4) { verdict = "ok"; }
+            assert(writes(ops[i], text) == verdict);
+        }
+        assert(writes(ops[i], 11) == "label_sink");
+    }
+}
+
+test "v0.2-M output: signatures" {
+    assert(said_of(ccam_m_effect(1, true, 0, "host_stdout", ccam_m_ints0())) == "ok");
+    assert(said_of(ccam_m_effect(0, false, 2, "host_close", ccam_m_ints0())) == "ok");
+    assert(said_of(ccam_m_effect(1, true, 0, "host_stdout", ccam_m_ints1(3))) == "effect_signature");
+    assert(said_of(ccam_m_effect(0, false, 0, "host_stdout", ccam_m_ints0())) == "effect_signature");
+    assert(said_of(ccam_m_effect(2, true, 0, "host_stdout", ccam_m_ints0())) == "type_mismatch");
+    assert(said_of(ccam_m_effect(3, true, 2, "host_close", ccam_m_ints0())) == "effect_signature");
+    assert(said_of(ccam_m_effect(3, true, 2, "stdout_write", ccam_m_ints0())) == "effect_signature");
+    assert(said_of(ccam_m_effect(3, true, 2, "stdout_write", ccam_m_ints2(4, 4))) == "effect_signature");
+    assert(said_of(ccam_m_effect(0, false, 2, "stdout_write", ccam_m_ints1(4))) == "effect_signature");
+    assert(said_of(ccam_m_effect(4, true, 2, "stdout_write", ccam_m_ints1(4))) == "type_mismatch");
+    assert(writes("stdout_write", 3) == "type_mismatch");
+    // Each belongs to its own authority, one that may be none writes nothing, and no manifest gives one.
+    assert(writes("dir_error", 4) == "unknown_effect" && writes("stdout_write_c", 4) == "unknown_effect");
+    assert(said_of(ccam_m_effect(3, true, 0, "stdout_write", ccam_m_ints1(4))) == "unknown_effect");
+    assert(said_of(ccam_m_effect(1, true, 2, "host_stdout", ccam_m_ints0())) == "unknown_effect");
+    assert(said_of(ccam_m_effect(3, true, 1, "stdout_write", ccam_m_ints1(4))) == "type_mismatch");
+    assert(said(prog(names("output", "", "", ""), none_list(), "void").p) == "invalid_capability_kind");
+}
+
+test "v0.2-M output: JSON joins JSON alone, and only its encoder makes any" {
+    assert(said_of(ccam_m_op3("bytes_concat", 9, 9, 9)) == "ok");
+    assert(said_of(ccam_m_op3("bytes_concat", 4, 9, 9)) == "label_concat");
+    assert(said_of(ccam_m_op3("bytes_concat", 9, 4, 4)) == "label_concat");
+    assert(said_of(ccam_m_op3("bytes_concat", 9, 9, 4)) == "undecided:Q-L1" && said_of(ccam_m_op3("bytes_concat", 9, 4, 9)) == "undecided:Q-L1");
+    for (int r = 5; r < 9; r += 1) { assert(said_of(ccam_m_op3("bytes_concat", 9, 9, r)) == "label_concat"); }
+    assert(said_of(ccam_m_intrinsic(9, "escape_json", ccam_m_ints1(5))) == "ok" && said_of(ccam_m_intrinsic(4, "escape_json", ccam_m_ints1(5))) == "ok");
+    for (int r = 5; r < 9; r += 1) { assert(said_of(ccam_m_intrinsic(r, "escape_json", ccam_m_ints1(4))) == "label_result"); }
+    assert(said_of(ccam_m_intrinsic(9, "escape_c", ccam_m_ints1(5))) == "label_result" && said_of(ccam_m_intrinsic(9, "escape_csv", ccam_m_ints1(5))) == "label_result");
+    assert(said_of(ccam_m_op2("int_to_bytes", 9, 3)) == "label_result");
+}
+
+// Prints, writes to one output, closes it, and writes to it and to another.
+test "v0.2-M output: a machine writes the text as it is, in the program's order, until the output is closed" {
+    Prog g = blank();
+    given(g);
+    g.p.literals.push(ccam_m_ascii("a\\\n"));
+    emit(g, ccam_m_const_i(12, 40));                                             // 12
+    emit(g, ccam_m_bytes_lit(4, 1));                                             // 13
+    emit(g, ccam_m_effect(3, true, 2, "stdout_write", ccam_m_ints1(4)));         // 14
+    emit(g, ccam_m_effect(3, true, 2, "stdout_write_json", ccam_m_ints1(9)));    // 15
+    emit(g, ccam_m_effect(1, true, 0, "host_stdout", ccam_m_ints0()));           // 16
+    emit(g, ccam_m_effect(0, false, 2, "host_close", ccam_m_ints0()));           // 17
+    emit(g, ccam_m_effect(0, false, 2, "host_close", ccam_m_ints0()));           // 18
+    emit(g, ccam_m_effect(3, true, 2, "stdout_write_html", ccam_m_ints1(6)));    // 19
+    emit(g, ccam_m_branch_none(1, 22, 21));                                      // 20
+    emit(g, ccam_m_op2("unwrap", 2, 1));                                         // 21
+    emit(g, ccam_m_op3("sub_i", 3, 12, 3));                                      // 22
+    emit(g, ccam_m_op1("ret", 3));                                               // 23
+    g.f.register_types.push("int");
+    CCAMMMachine m = run_with(g.p, cfg(), ccam_m_input());
+    assert(ccam_m_outcome(m).kind == CCAM_M_OUT_HALT && ccam_m_outcome(m).value == 42);
+    assert(written(m) == "a\\\n|!abc|!");
+}
+
+// What a machine wrote: "|" after each piece and "!" for a flush.
+string written(CCAMMMachine m) {
+    string all = "";
+    List<CCAMMEvent> trace = ccam_m_trace(m);
+    for (int i = 0; i < trace.len(); i += 1) {
+        if (trace[i].kind == CCAM_M_EV_FLUSH) { all += "!"; }
+        if (trace[i].kind != CCAM_M_EV_STDOUT) { continue; }
+        for (int k = 0; k < trace[i].bytes.len(); k += 1) { all += char_str(trace[i].bytes[k]); }
+        all += "|";
+    }
+    return all;
+}
+
+bool link(string s) { return ccam_m_is_url(ccam_m_ascii(s)); }
+
+test "v0.2-M URLs: a relative one, or http, https or mailto in letters of either case (SPEC, url())" {
+    assert(link("x") && link("/a?b=1&c=%20#d") && link("//host/x") && link("a/b:c") && link("?a:b") && link("#a:b") && link("!~"));
+    assert(link("http:") && link("HTTPS://a.example") && link("mAiLtO:a@b") && link("http"));
+    assert(!link("") && !link("javascript:x") && !link("JAVASCRIPT:x") && !link("data:x") && !link(":x") && !link("httpx:x") && !link("htt:x"));
+    assert(!link("mailtoo:x") && !link("xhttp:x") && !link("http.:x") && !link("httpshttps:x"));
+    for (int c = 0; c < 256; c += 1) {
+        List<int> s = ccam_m_ascii("a?");
+        s.push(c);
+        bool bad = c <= 32 || c >= 127 || c == 34 || c == 39 || c == 60 || c == 62 || c == 92 || c == 96;
+        assert(ccam_m_is_url(s) == !bad);
+    }
+    List<int> long = new List<int>();
+    for (int i = 0; i < 2048; i += 1) { long.push('a'); }
+    assert(ccam_m_is_url(long));
+    long.push('a');
+    assert(!ccam_m_is_url(long));
+}
+
+test "v0.2-M URLs: validate_url takes input's text or the program's, and gives text that may be none" {
+    Prog g = blank();
+    given(g);
+    g.f.register_types.push("bytes trusted?");
+    emit(g, ccam_m_intrinsic(12, "validate_url", ccam_m_ints1(5)));
+    emit(g, ccam_m_intrinsic(12, "validate_url", ccam_m_ints1(4)));
+    emit(g, ccam_m_op1("ret", 3));
+    assert(said(g.p) == "ok");
+    g.f.instructions[13].args[0] = 6;
+    assert(said(g.p) == "label_operand");
+}

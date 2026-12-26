@@ -53,10 +53,11 @@ export int ccam_m_concat_label(int a, int b) {
     if (b == CCAM_M_LABEL_HTML && a == t) { return CCAM_M_LABEL_HTML; }
     if (a == CCAM_M_LABEL_LOG && b == CCAM_M_LABEL_LOG) { return CCAM_M_LABEL_LOG; }
     if (a == CCAM_M_LABEL_CSV && b == CCAM_M_LABEL_CSV) { return CCAM_M_LABEL_CSV; }
+    if (a == CCAM_M_LABEL_JSON && b == CCAM_M_LABEL_JSON) { return CCAM_M_LABEL_JSON; }
     // Binary data joins nothing but binary data (G2-16).
     if (a == CCAM_M_LABEL_BINARY && b == CCAM_M_LABEL_BINARY) { return CCAM_M_LABEL_BINARY; }
-    if ((a == CCAM_M_LABEL_LOG || a == CCAM_M_LABEL_CSV) && b == t) { return -1; }
-    if ((b == CCAM_M_LABEL_LOG || b == CCAM_M_LABEL_CSV) && a == t) { return -1; }
+    if ((a == CCAM_M_LABEL_LOG || a == CCAM_M_LABEL_CSV || a == CCAM_M_LABEL_JSON) && b == t) { return -1; }
+    if ((b == CCAM_M_LABEL_LOG || b == CCAM_M_LABEL_CSV || b == CCAM_M_LABEL_JSON) && a == t) { return -1; }
     return 0;
 }
 
@@ -253,6 +254,8 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         if (ins.name == "validate_int" || ins.name == "validate_range") { to = 0; }
         if (ins.name == "bytes_of_text") { to = CCAM_M_LABEL_BINARY; }
         if (ins.name == "text_of_bytes") { to = CCAM_M_LABEL_TAINTED; }
+        // What escape_json gives is the program's own text, or part of a JSON document.
+        if (ins.name == "escape_json" && ccam_m_label_at(f, g[0]) == CCAM_M_LABEL_JSON) { return ""; }
         if (ccam_m_label_at(f, g[0]) != to) { return "label_result"; }
         return "";
     }
@@ -266,7 +269,7 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
     }
     if (op == "effect" && ccam_m_effect_writes(ins.name) != 0) {
         // G2-2b: each format has its own operation, which takes only text encoded for it.
-        if (ccam_m_label_at(f, ins.args[1]) != ccam_m_effect_writes(ins.name)) { return "label_sink"; }
+        if (ccam_m_label_at(f, ins.args[ins.args.len() - 1]) != ccam_m_effect_writes(ins.name)) { return "label_sink"; }
         return "";
     }
     return "";

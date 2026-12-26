@@ -37,6 +37,7 @@ export const int CCAM_M_V_CAP = 5;
 // G2-2b: a directory the program holds, by its number among those of the run.
 export const int CCAM_M_V_DIRECTORY = 6;
 export const int CCAM_M_V_ENVIRONMENT = 7;
+export const int CCAM_M_V_OUTPUT = 8;
 
 export const int CCAM_M_OBJ_RECORD = 1;
 export const int CCAM_M_OBJ_ARRAY = 2;
@@ -169,6 +170,8 @@ export opaque struct CCAMMMachine {
     bool waiting;
     // The environments it was given, by number (G2-2c).
     List<CCAMMEnvironment> environments;
+    // For each time it asked for standard output, whether that is closed (S1).
+    List<bool> outputs;
     CCAMMConfig config;
     CCAMMInput input;
     List<CCAMMFrame> frames;
@@ -277,7 +280,7 @@ CCAMMMachineResult ccam_m_machine_of(CCAMMValidated v, CCAMMConfig config, CCAMM
         max_steps: config.max_steps, max_depth: config.max_depth,
         heap_guarantee: config.heap_guarantee, collect_every: config.collect_every
         },
-        globals_obj: -1, in_init: false, stdin_pos: 0, files: files, environments: new List<CCAMMEnvironment>(), waiting: false,
+        globals_obj: -1, in_init: false, stdin_pos: 0, files: files, environments: new List<CCAMMEnvironment>(), outputs: new List<bool>(), waiting: false,
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
         peak_reachable: 0, mark: new List<int>(), epoch: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
@@ -1133,6 +1136,7 @@ bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args)
         if (name == "validate_ident") { valid = ccam_m_is_ident(s); }
         if (name == "validate_path") { valid = ccam_m_is_path(s); }
         if (name == "validate_name") { valid = ccam_m_is_name(s, 0, s.len()); }
+        if (name == "validate_url") { valid = ccam_m_is_url(s); }
         if (valid) { return ccam_m_new_bytes(m, dst, s); }
         ccam_m_put(m, dst, ccam_m_vnone());
         return true;
@@ -1261,7 +1265,7 @@ bool ccam_m_exec_ret(CCAMMMachine m, CCAMMFrame f, CCAMMInstr ins, bool value) {
 // The largest bound arg and read_line accept (SPEC: a single argument, or a line, at most 2^20
 // bytes).
 export const int CCAM_M_MAX_INPUT_BOUND = 1048576;
-// How many environments a run may be given.
+// How many environments a run may be given, and how often standard output.
 const int CCAM_M_MAX_ENVIRONMENTS = 65536;
 
 // The largest count read_bytes accepts (SPEC and the runtime's cap_read_bytes: 0..2^30). The
@@ -1298,6 +1302,12 @@ bool ccam_m_exec_host(CCAMMMachine m, CCAMMInstr ins) {
     string op = ccam_m_effect_base(ins.name);
     int dst = ins.regs[0];
     if (op == "secret_env") { return ccam_m_exec_variable(m, ins); }
+    if (op == "host_stdout") {
+        if (m.outputs.len() >= CCAM_M_MAX_ENVIRONMENTS) { return ccam_m_fault(m, "heap_exhausted"); }
+        m.outputs.push(false);
+        ccam_m_put(m, dst, ccam_m_v(CCAM_M_V_OUTPUT, m.outputs.len() - 1, false));
+        return true;
+    }
     if (op == "host_env") {
         if (m.environments.len() >= CCAM_M_MAX_ENVIRONMENTS) { return ccam_m_fault(m, "heap_exhausted"); }
         m.environments.push(new CCAMMEnvironment{names: ccam_m_effect_names(ins.name), closed: false});
@@ -1329,6 +1339,27 @@ bool ccam_m_exec_host(CCAMMMachine m, CCAMMInstr ins) {
         return true;
     }
     return ccam_m_put_directory(m, dst, ccam_m_files_issue(m.files, kind, i, rights));
+}
+
+// Standard output as a data channel: the bytes as they are, in the one order that print's have too, and then a
+// flush. A closed one writes nothing and gives the host's error.
+bool ccam_m_exec_output(CCAMMMachine m, CCAMMInstr ins, int h) {
+    if (ins.name == "host_close") {
+        m.outputs[h] = true;
+        return true;
+    }
+    int o = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_BYTES);
+    if (o < 0) { return false; }
+    int code = CCAM_M_FS_CLOSED;
+    if (!m.outputs[h]) {
+        List<int> b = new List<int>();
+        for (int k = 0; k < m.heap[o].bytes.len(); k += 1) { b.push(m.heap[o].bytes[k]); }
+        m.trace.push(new CCAMMEvent{kind: CCAM_M_EV_STDOUT, bytes: b, place: ""});
+        m.trace.push(new CCAMMEvent{kind: CCAM_M_EV_FLUSH, bytes: new List<int>(), place: ""});
+        code = 0;
+    }
+    ccam_m_put(m, ins.regs[0], ccam_m_vint(code));
+    return true;
 }
 
 // An operation on environment e (ENV-CAPABILITY-V0.1). A closed one, and a variable that it does not grant, stop
@@ -1371,6 +1402,7 @@ string ccam_m_text_of(CCAMMMachine m, int o) {
 string ccam_m_extensions(string op) {
     if (op == "dir_write_html") { return "html htm"; }
     if (op == "dir_write_csv") { return "csv"; }
+    if (op == "dir_write_json") { return "json"; }
     if (op == "dir_write_log") { return "log txt"; }
     if (op == "dir_write_c") { return "c h"; }
     return "";
@@ -1486,6 +1518,7 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     if (!ccam_m_readable(m, capreg) || !ccam_m_read_all(m, ins.args)) { return false; }
     if (ccam_m_get(m, capreg).kind == CCAM_M_V_DIRECTORY) { return ccam_m_exec_directory(m, ins, ccam_m_get(m, capreg).i); }
     if (ccam_m_get(m, capreg).kind == CCAM_M_V_ENVIRONMENT) { return ccam_m_exec_environment(m, ins, ccam_m_get(m, capreg).i); }
+    if (ccam_m_get(m, capreg).kind == CCAM_M_V_OUTPUT) { return ccam_m_exec_output(m, ins, ccam_m_get(m, capreg).i); }
     if (ccam_m_get(m, capreg).kind != CCAM_M_V_CAP) { return ccam_m_fault(m, "invalid_reference"); }
     if (ccam_m_get(m, capreg).i == CCAM_M_CAP_HOST) { return ccam_m_exec_host(m, ins); }
     string op = ins.name;

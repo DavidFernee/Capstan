@@ -907,6 +907,11 @@ if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_env_tests.cap
 else
   bad "CCAM v0.2-M environment and secrets (G2-2c)" "$out"
 fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_output_tests.cap" 2>&1)"; then
+  ok "v0.2-M standard output as a data channel, JSON and URLs (sink types S1, S2; amendment 1, G2-6): an operation and a label for each format, the order of what is written, and what a URL is"
+else
+  bad "CCAM v0.2-M standard output, JSON and URLs (sink types S1, S2; G2-6)" "$out"
+fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_bits_tests.cap" 2>&1)"; then
   ok "v0.2-M bit operations and wrapping arithmetic (amendment 1, G2-1): values and traps against Python's integers"
 else

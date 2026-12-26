@@ -183,3 +183,26 @@ export int? ccam_m_read_int(List<int> s) {
     if (v == CCAM_I64_MIN) { return none; }
     return -v;
 }
+
+// validate_url (the source's url(), docs/HTML-TYPED-TREE.md section 4.1): 1 to 2,048 bytes of printable ASCII but
+// for quotation marks, "`", "<", ">" and "\\", which are a relative URL, or one of the schemes http, https and mailto
+// in letters of either case. What stands before the first ":" is a scheme unless a "/", "?" or "#" comes first.
+export bool ccam_m_is_url(List<int> s) {
+    if (s.len() < 1 || s.len() > 2048) { return false; }
+    string scheme = "";
+    bool open = true;
+    bool has_scheme = false;
+    for (int i = 0; i < s.len(); i += 1) {
+        int c = s[i];
+        if (c <= 32 || c >= 127 || c == '"' || c == '\'' || c == '`' || c == '<' || c == '>' || c == '\\') { return false; }
+        if (!open) { continue; }
+        if (c == ':') { has_scheme = true; }
+        if (c == ':' || c == '/' || c == '?' || c == '#') {
+            open = false;
+            continue;
+        }
+        if (c >= 'A' && c <= 'Z') { c += 32; }
+        if (scheme.len() < 8) { scheme += char_str(c); }
+    }
+    return !has_scheme || scheme == "http" || scheme == "https" || scheme == "mailto";
+}

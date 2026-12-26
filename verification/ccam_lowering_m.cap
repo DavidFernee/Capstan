@@ -99,6 +99,7 @@ export const string CCAM_LOWER_M_LOG = "bytes log";
 // Html and CsvText: fixed text, and what escape_html() and escape_csv() have encoded.
 export const string CCAM_LOWER_M_HTML = "bytes html";
 export const string CCAM_LOWER_M_CSV = "bytes csv";
+export const string CCAM_LOWER_M_JSON = "bytes json";
 // C source text (CSource, and a CChunk, which is one that ends with a separator): core:c's sink type.
 export const string CCAM_LOWER_M_C = "ref core.c:CSource";
 export const string CCAM_LOWER_M_MSG_C_EMPTY = "c_ident() name is empty";
@@ -147,6 +148,11 @@ const int CCAM_LOWER_M_ARGS_BYTES_MAX = 16777216;
 // A directory, and the limits on reading one (cap_dir_read, cap_dir_list).
 export const string CCAM_LOWER_M_DIRECTORY = "cap directory";
 const string CCAM_LOWER_M_ENVIRONMENT = "cap environment";
+const string CCAM_LOWER_M_OUTPUT = "cap output";
+// A URL is a record of its own module, as a path is (CCAM_M_URL_MODULE).
+const string CCAM_LOWER_M_URL = "ref core.url:Url";
+export const string CCAM_LOWER_M_MSG_RUN_NEGATIVE = "run() argument number is negative";
+const int CCAM_LOWER_M_CWE_ARGUMENT = 88;
 const string CCAM_LOWER_M_CONFINED = "bytes secret";
 export const string CCAM_LOWER_M_MSG_ENV_LIMIT = "env_get() limit outside 0..1 MiB";
 export const string CCAM_LOWER_M_MSG_ENV_LONG = "environment value exceeds explicit byte limit";
@@ -256,6 +262,7 @@ struct CCAMMLowerShared {
     int literal_bytes;
     Map<int> diagnostic_index;
     bool paths;                   // the program has a path, so the document has the module of paths
+    bool urls;                    // it has a URL, so the document has the module of URLs
     bool c_text;                  // it has C source, so the document has the module of that
     Map<int> authorities;         // function name -> the authorities it needs (ccam_lower_m_authorities)
     bool pinned;                  // the compiler's own whole program (ccam_lower_program_m)
@@ -358,10 +365,10 @@ CCAMMLowerPart? ccam_lower_m_part(CCAMMLowerShared sh, Type t) {
     if (is_labelled(el)) { key = ccam_lower_m_plain(type) + ":tainted"; }
     if (is_byteint(el)) { key = "int:binary"; }
     if (el.k == TY_BYTES) { key = "Bytes"; }
-    if (el.k == TY_PATH || el.k == TY_HOST) { key = el.name; }
+    if (el.k == TY_PATH || el.k == TY_HOST || type == CCAM_LOWER_M_URL) { key = el.name; }
     if (el.k == TY_SECRET) { key = "Secret"; }
     if (el.k == TY_CSRC) { key = "CSource"; }
-    if (el.k == TY_STR) { key = "string"; }
+    if (el.k == TY_STR || el.k == TY_ARG) { key = "string"; }
     if (ccam_lower_m_is_typed_text(type)) { key = "string:" + type.slice(6, type.len()); }
     if (el.k == TY_STRUCT || el.k == TY_ENUM || el.k == TY_LIST || el.k == TY_MAP || el.k == TY_BBUF) { key = type.slice(4, type.len()); }
     return new CCAMMLowerPart{type: type, key: key, module: "", exported: true};
@@ -494,6 +501,14 @@ string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
     if (t.k == TY_FMT && t.name == "FileBytes") { return CCAM_LOWER_M_STRING; }
     if (t.k == TY_HOST && t.name == "Directory") { return CCAM_LOWER_M_DIRECTORY; }
     if (t.k == TY_HOST && t.name == "Environment") { return CCAM_LOWER_M_ENVIRONMENT; }
+    if (t.k == TY_HOST && t.name == "StandardOutput") { return CCAM_LOWER_M_OUTPUT; }
+    if (t.k == TY_FMT && t.name == "JsonText") { return CCAM_LOWER_M_JSON; }
+    // An argument of run() is fixed text and numbers, as the source's checker has shown.
+    if (t.k == TY_ARG) { return CCAM_LOWER_M_STRING; }
+    if (t.k == TY_HTML && t.name == "Url") {
+        ccam_lower_m_declare_url(sh);
+        return CCAM_LOWER_M_URL;
+    }
     if (t.k == TY_SECRET) { return CCAM_LOWER_M_CONFINED; }
     // Every category of markup (Html<Flow> and the rest) has the one label; a Url is not markup (G2-6).
     if (t.k == TY_HTML && t.name != "Url") { return CCAM_LOWER_M_HTML; }
@@ -820,12 +835,12 @@ int ccam_lower_m_callee(Map<int> function_indices, Node e) {
 
 // The authority that a builtin takes: the terminal for output, and the process.
 int ccam_lower_m_builtin_authority(string name) {
-    if (name == "print" || name == "println" || name == "flush") { return CCAM_LOWER_M_CAP_STDOUT; }
+    if (name == "print" || name == "println" || name == "flush" || name == "sql_query" || name == "run") { return CCAM_LOWER_M_CAP_STDOUT; }
     if (name == "exit") { return CCAM_LOWER_M_CAP_EXIT; }
     if (name == "read_line" || name == "read_bytes") { return CCAM_LOWER_M_CAP_STDIN; }
     if (name == "args" || name == "arg_name") { return CCAM_LOWER_M_CAP_ARGS; }
     if (name == "arg_write" || name == "arg_write_c") { return CCAM_LOWER_M_CAP_ARGS | CCAM_LOWER_M_CAP_HOST; }
-    if (ccam_lower_m_issues(name) || name == "host_env" || name == "secret_env") { return CCAM_LOWER_M_CAP_HOST; }
+    if (ccam_lower_m_issues(name) || name == "host_env" || name == "secret_env" || name == "host_stdout") { return CCAM_LOWER_M_CAP_HOST; }
     return 0;
 }
 
@@ -1077,7 +1092,7 @@ int ccam_lower_m_directory(CCAMMLower l, Node e) {
         }
     }
     if (l.error != "") { return -1; }
-    if (l.types[d] != CCAM_LOWER_M_DIRECTORY && !(op == "host_close" && l.types[d] == CCAM_LOWER_M_ENVIRONMENT)) {
+    if (l.types[d] != CCAM_LOWER_M_DIRECTORY && !(op == "host_close" && (l.types[d] == CCAM_LOWER_M_ENVIRONMENT || l.types[d] == CCAM_LOWER_M_OUTPUT))) {
         ccam_lower_m_err(l, "operand_type_mismatch");
         return -1;
     }
@@ -1135,13 +1150,70 @@ int ccam_lower_m_variable(CCAMMLower l, Node e) {
     return found;
 }
 
+// ---- Standard output as a data channel, and the two demonstration sinks ----
+
+// stdout_write(out, data): the operation of the data's own format. Text that is no type's, fixed or put together
+// round escape_json(), is a JSON document where a part of it is encoded, and otherwise the program's own.
+int ccam_lower_m_stream(CCAMMLower l, Node e) {
+    int out = ccam_lower_m_expr(l, e.kids[0]);
+    Node data = e.kids[1];
+    string type = ccam_lower_m_type(l.shared, ty_of(data));
+    if (type == CCAM_LOWER_M_STRING && ccam_lower_m_encodes(data)) { type = CCAM_LOWER_M_JSON; }
+    string op = "stdout_write";
+    if (type == CCAM_LOWER_M_HTML) { op = "stdout_write_html"; }
+    if (type == CCAM_LOWER_M_CSV) { op = "stdout_write_csv"; }
+    if (type == CCAM_LOWER_M_LOG) { op = "stdout_write_log"; }
+    if (type == CCAM_LOWER_M_JSON) { op = "stdout_write_json"; }
+    if (op == "stdout_write" && type != CCAM_LOWER_M_STRING) { ccam_lower_m_err(l, "gated: stdout_write of C source"); }
+    int text = -1;
+    if (type == CCAM_LOWER_M_JSON) { text = ccam_lower_m_typed(l, data, type); } else { text = ccam_lower_m_coerced(l, data, type); }
+    int r = ccam_lower_m_reg(l, "int");
+    if (out < 0 || text < 0 || r < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_effect(r, true, out, op, ccam_m_ints1(text)));
+    return r;
+}
+
+// Does a part of the join e come from escape_json()?
+bool ccam_lower_m_encodes(Node e) {
+    if (e.k == N_CALL && e.s == "escape_json") { return true; }
+    if (e.k != N_BIN) { return false; }
+    for (int i = 0; i < e.kids.len(); i += 1) { if (ccam_lower_m_encodes(e.kids[i])) { return true; } }
+    return false;
+}
+
+// sql_query("...", values...) and run("program", arguments...). In this version of the language neither does what
+// it is named for: each prints what it would have sent, encoded, as one line (SPEC, the built-in functions).
+int ccam_lower_m_shown(CCAMMLower l, Node e) {
+    List<int> parts = new List<int>();
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        int part = ccam_lower_m_expr(l, e.kids[i]);
+        if (part >= 0 && !ccam_lower_m_is_text(l.types[part])) { ccam_lower_m_err(l, "operand_type_mismatch"); }
+        parts.push(part);
+    }
+    if (l.error != "" || parts.len() == 0) { return -1; }
+    string head = "[sql] ";
+    if (e.s == "run") { head = "[run] "; }
+    int line = ccam_lower_m_own_text(l, e, head, head.len(), CCAM_LOWER_M_LOG);
+    for (int i = 0; i < parts.len(); i += 1) {
+        string before = "";
+        if (i > 0) { before = " $" + int_to_str(i) + "="; }
+        if (i > 0 && e.s == "run") { before = " argv[" + int_to_str(i) + "]="; }
+        if (before != "") { line = ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_LOG, line, ccam_lower_m_own_text(l, e, before, before.len(), CCAM_LOWER_M_LOG)); }
+        line = ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_LOG, line, ccam_lower_m_encoded(l, "escape_log", CCAM_LOWER_M_LOG, parts[i]));
+    }
+    if (line < 0) { return -1; }
+    ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, "println", ccam_m_ints1(line));
+    return 0;
+}
+
 // The type of the text that a builtin writes to a file, or "" for one that writes none (or that a later
-// step lowers: JSON and binary data).
+// step lowers: binary data).
 string ccam_lower_m_written(string name) {
     if (name == "dir_write" || name == "dir_create") { return CCAM_LOWER_M_STRING; }
     if (name == "dir_write_html") { return CCAM_LOWER_M_HTML; }
     if (name == "dir_write_csv") { return CCAM_LOWER_M_CSV; }
     if (name == "dir_write_log") { return CCAM_LOWER_M_LOG; }
+    if (name == "dir_write_json") { return CCAM_LOWER_M_JSON; }
     if (name == "dir_write_c") { return CCAM_LOWER_M_C; }
     return "";
 }
@@ -1326,6 +1398,7 @@ string ccam_lower_m_encoder(string type) {
     if (type == CCAM_LOWER_M_LOG) { return "escape_log"; }
     if (type == CCAM_LOWER_M_HTML) { return "escape_html"; }
     if (type == CCAM_LOWER_M_CSV) { return "escape_csv"; }
+    if (type == CCAM_LOWER_M_JSON) { return "escape_json"; }
     return "";
 }
 
@@ -1375,6 +1448,7 @@ int ccam_lower_m_typed_at(CCAMMLower l, Node e, string to) {
         if ((e.s == "escape_log" && already) || (e.s == "to_text" && (from.k == TY_STR || already))) {
             return ccam_lower_m_typed(l, of, to);
         }
+        if (e.s == encoder && from.k == TY_HTML && from.name == "Url") { return ccam_lower_m_encoded(l, encoder, to, ccam_lower_m_url_text(l, of)); }
         if (e.s == encoder) { return ccam_lower_m_encoded(l, encoder, to, ccam_lower_m_expr(l, of)); }
         if ((e.s == "to_text" || e.s == "path_text") && from.k == TY_PATH) { return ccam_lower_m_encoded(l, encoder, to, ccam_lower_m_path_text(l, of)); }
         if (e.s == "to_text" && from.k == TY_BOOL && (!is_labelled(from) || to != CCAM_LOWER_M_CSV)) {
@@ -1393,7 +1467,7 @@ int ccam_lower_m_typed_at(CCAMMLower l, Node e, string to) {
     if (e.k == N_VAR && t.k == TY_STR) {
         if (let r = l.fixed_text.get(e.s)) {
             if (to == CCAM_LOWER_M_LOG) { return r; }
-            ccam_lower_m_err(l, "gated: a constant parameter in Html or CsvText");
+            ccam_lower_m_err(l, "gated: a constant parameter in Html, CsvText or JsonText");
         }
     }
     ccam_lower_m_err(l, "unsupported_typed_text");
@@ -1444,6 +1518,15 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     if (ccam_lower_m_issues(e.s)) { return ccam_lower_m_issue(l, e); }
     if (n >= 1 && (e.s == "host_close" || (e.s.len() > 4 && e.s.slice(0, 4) == "dir_"))) { return ccam_lower_m_directory(l, e); }
     if (e.s == "host_env" || e.s == "env_get" || e.s == "secret_env") { return ccam_lower_m_variable(l, e); }
+    if (n == 0 && e.s == "host_stdout") { return ccam_lower_m_ask(l, CCAM_LOWER_M_CAP_HOST, e.s, ccam_m_ints0(), CCAM_LOWER_M_OUTPUT + "?"); }
+    if (n == 2 && e.s == "stdout_write") { return ccam_lower_m_stream(l, e); }
+    if (e.s == "sql_query" || e.s == "run") { return ccam_lower_m_shown(l, e); }
+    if (n == 1 && e.s == "$argnat") {
+        int v = ccam_lower_m_expr(l, e.kids[0]);
+        ccam_lower_m_check_not_lt(l, v, ccam_lower_m_const_i(l, 0), ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_RUN_NEGATIVE, CCAM_LOWER_M_CWE_ARGUMENT));
+        return ccam_lower_m_unary(l, "int_to_bytes", CCAM_LOWER_M_STRING, v);
+    }
+    if (n == 1 && e.s == "url") { return ccam_lower_m_url(l, e.kids[0]); }
     if (n == 2 && e.s == "secret_eq") {
         int secret = ccam_lower_m_expr(l, e.kids[0]);
         int with = ccam_lower_m_expr(l, e.kids[1]);
@@ -3757,6 +3840,12 @@ string ccam_lower_m_path_end(CCAMMLower l, string op, string ret) {
 // The function that makes a path (or name) of text of one label, if `validate` accepts it.
 string ccam_lower_m_path_maker(CCAMMLowerShared sh, string op, string from, string validate, string made) {
     CCAMMLower l = ccam_lower_m_path_function(sh, from, "");
+    ccam_lower_m_path_checked(l, validate, made);
+    return ccam_lower_m_path_end(l, op, made + "?");
+}
+
+// Its body: a record of the type `made` with the text of register 0 if `validate` accepts that, or none.
+void ccam_lower_m_path_checked(CCAMMLower l, string validate, string made) {
     int absent = ccam_lower_m_label(l);
     int present = ccam_lower_m_label(l);
     int valid = ccam_lower_m_encoded(l, validate, CCAM_LOWER_M_STRING + "?", 0);
@@ -3766,7 +3855,6 @@ string ccam_lower_m_path_maker(CCAMMLowerShared sh, string op, string from, stri
     ccam_lower_m_return_of(l, ccam_lower_m_present(l, ccam_lower_m_path_record(l, made, text)));
     ccam_lower_m_place(l, absent);
     ccam_lower_m_return_of(l, ccam_lower_m_none(l, made + "?"));
-    return ccam_lower_m_path_end(l, op, made + "?");
 }
 
 // last_slash(text): where the last "/" is, or -1; and the same for input, whose text says where that is.
@@ -4100,6 +4188,57 @@ void ccam_lower_m_prologue(CCAMMLower l, Node f) {
         return;
     }
     ccam_lower_m_err(l, "unknown_policy");
+}
+
+// ---- URLs (G2-6) ----
+//
+// A Url is a record of core:url, the lowering's own module, pinned as the module of paths is. The machine decides
+// what is one (validate_url), and nothing else makes one.
+
+void ccam_lower_m_declare_url(CCAMMLowerShared sh) {
+    if (sh.urls) { return; }
+    sh.urls = true;
+    CCAMMDescriptor r = ccam_m_record("core.url:Url");
+    r.module = CCAM_M_URL_MODULE;
+    r.exported = true;
+    r.attributes.push("opaque");
+    r.sink = "Url";
+    ccam_m_add_field(r, CCAM_LOWER_M_STRING, false);
+    sh.program.descriptors.push(r);
+}
+
+// url(text)
+int ccam_lower_m_url(CCAMMLower l, Node e) {
+    ccam_lower_m_declare_url(l.shared);
+    int s = ccam_lower_m_expr(l, e);
+    if (s < 0) { return -1; }
+    string op = "core.url:url_of_text";
+    if (l.types[s] == CCAM_LOWER_M_TAINTED) { op = "core.url:url_of_input"; }
+    return ccam_lower_m_call_made(l, op, ccam_m_ints1(s), CCAM_LOWER_M_URL + "?");
+}
+
+// The text of the URL that is the value of e.
+int ccam_lower_m_url_text(CCAMMLower l, Node e) {
+    int u = ccam_lower_m_expr(l, e);
+    if (u < 0) { return -1; }
+    return ccam_lower_m_call_made(l, "core.url:text_of_url", ccam_m_ints1(u), CCAM_LOWER_M_STRING);
+}
+
+// The functions of the module of URLs; the first error, or "".
+string ccam_lower_m_url_functions(CCAMMLowerShared sh) {
+    for (int k = 0; k < 2; k += 1) {
+        string from = CCAM_LOWER_M_STRING;
+        string name = "core.url:url_of_text";
+        if (k == 1) { from = CCAM_LOWER_M_TAINTED; name = "core.url:url_of_input"; }
+        CCAMMLower l = ccam_lower_m_path_function(sh, from, "");
+        ccam_lower_m_path_checked(l, "validate_url", CCAM_LOWER_M_URL);
+        ccam_lower_m_finish(l, name, 1, CCAM_LOWER_M_URL + "?", CCAM_M_URL_MODULE, true);
+        if (l.error != "") { return l.error; }
+    }
+    CCAMMLower of_url = ccam_lower_m_path_function(sh, CCAM_LOWER_M_URL, "");
+    ccam_lower_m_return_of(of_url, ccam_lower_m_get(of_url, 0, 0, CCAM_LOWER_M_STRING));
+    ccam_lower_m_finish(of_url, "core.url:text_of_url", 1, CCAM_LOWER_M_STRING, CCAM_M_URL_MODULE, true);
+    return of_url.error;
 }
 
 // ---- C source text (G2-6) ----
@@ -4485,7 +4624,7 @@ export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations
         const_fields: new Map<int>(), lists: new Map<CCAMMLowerList>(), list_op_names: new Map<bool>(),
         list_ops: new List<CCAMMLowerListOp>(), maps: new Map<CCAMMLowerMap>(), map_op_names: new Map<bool>(),
         map_ops: new List<CCAMMLowerMapOp>(), modules: new Map<string>(), function_module: "",
-        paths: false, c_text: false, literal_index: new Map<int>(), literal_bytes: 0, diagnostic_index: new Map<int>(), authorities: new Map<int>(), pinned: pinned
+        paths: false, urls: false, c_text: false, literal_index: new Map<int>(), literal_bytes: 0, diagnostic_index: new Map<int>(), authorities: new Map<int>(), pinned: pinned
     };
     List<Node> source_functions = new List<Node>();
     Map<int> function_indices = new Map<int>();
@@ -4592,6 +4731,10 @@ export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations
     }
     if (shared.paths) {
         string failed = ccam_lower_m_path_functions(shared);
+        if (failed != "") { return ccam_lower_m_fail(failed); }
+    }
+    if (shared.urls) {
+        string failed = ccam_lower_m_url_functions(shared);
         if (failed != "") { return ccam_lower_m_fail(failed); }
     }
     if (shared.c_text) {
@@ -4999,7 +5142,7 @@ test "CCAM v0.2-M lowering: Html and CsvText are fixed text and what their encod
     // A number and a truth value are fields without quotation marks.
     assert(ccam_lower_m_uses(c.program, "escape_csv") == 1);
     assert(ccam_lower_m_error("CsvText head(const string s) { return s + \",\"; } int main() { println(escape_log(head(\"a\"))); return 0; }") ==
-        "gated: a constant parameter in Html or CsvText");
+        "gated: a constant parameter in Html, CsvText or JsonText");
 }
 
 test "CCAM v0.2-M lowering: a validator gives a plain value, or none" {
@@ -5008,7 +5151,7 @@ test "CCAM v0.2-M lowering: a validator gives a plain value, or none" {
         "int main() { if (let s = validate_ident(taint(\"a\"))) { return s.len() + port(taint(\"7\")); } return 1; }\n");
     assert(m.ok && ccam_m_validate(m.program).ok);
     assert(ccam_lower_m_uses(m.program, "validate_range") == 1 && ccam_lower_m_uses(m.program, "validate_ident") == 1);
-    assert(ccam_lower_m_error("int main() { if (let u = url(taint(\"a\"))) { return 1; } return 0; }") != "");
+    assert(ccam_lower_m_error("int main() { if (let u = url(taint(\"a\"))) { return 1; } return 0; }") == "");
 }
 
 // The verdict on the program with `ins` in the place of the first instruction `op` of function `name`.
@@ -5143,8 +5286,8 @@ test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered
     assert(ccam_lower_m_error("int f() { println(\"x\"); return 1; } const int A = f(); int main() { return A; }") ==
         "gated: input, output or exit in a constant's initialiser (step 2.10)");
     // What no step has opened yet is refused, wherever it is held.
-    assert(ccam_lower_m_error("struct P { StandardOutput x; } int main() { return 0; }") == "unsupported_field_type");
-    assert(ccam_lower_m_error("enum E { A(StandardOutput x) } int main() { return 0; }") == "unsupported_payload_type");
+    assert(ccam_lower_m_error("struct P { WallClock x; } int main() { return 0; }") == "unsupported_field_type");
+    assert(ccam_lower_m_error("enum E { A(WallClock x) } int main() { return 0; }") == "unsupported_payload_type");
     // The callers' fixed text cannot be seen where it is compared (R6).
     assert(ccam_lower_m_error("bool is(Tainted t, const string s) { return t == s; } int main() { if (is(taint(\"a\"), \"a\")) { return 1; } return 0; }") ==
         "gated: input compared with a constant parameter");
@@ -5275,7 +5418,7 @@ CCAMMLowerShared ccam_lower_m_no_program() {
         ctx: ccam_lower_m_ctx(), program: ccam_m_program("main"), structs: new Map<Node>(), enums: new Map<Node>(), consts: new Map<Node>(), policies: new Map<Node>(),
         const_fields: new Map<int>(), lists: new Map<CCAMMLowerList>(), list_op_names: new Map<bool>(),
         list_ops: new List<CCAMMLowerListOp>(), maps: new Map<CCAMMLowerMap>(), map_op_names: new Map<bool>(),
-        map_ops: new List<CCAMMLowerMapOp>(), modules: new Map<string>(), function_module: "", paths: false, c_text: false,
+        map_ops: new List<CCAMMLowerMapOp>(), modules: new Map<string>(), function_module: "", paths: false, urls: false, c_text: false,
         literal_index: new Map<int>(), literal_bytes: 0, diagnostic_index: new Map<int>(), authorities: new Map<int>(), pinned: false
     };
 }
@@ -5418,6 +5561,64 @@ test "CCAM v0.2-M lowering: the module of C source is the one that was reviewed 
     string digest = ccam_m_fragment_digest(ccam_lower_m_c_module(), CCAM_M_C_MODULE);
     if (digest != ccam_fragment_pin(CCAM_M_C_MODULE)) { println("review the module, then pin it in tools/ccam-fragment-pins.txt: " + digest); }
     assert(digest == ccam_fragment_pin(CCAM_M_C_MODULE));
+}
+
+// A document that holds the module of URLs alone.
+CCAMMProgram ccam_lower_m_url_module() {
+    CCAMMLowerShared sh = ccam_lower_m_no_program();
+    ccam_lower_m_declare_url(sh);
+    assert(ccam_lower_m_url_functions(sh) == "");
+    return sh.program;
+}
+
+test "CCAM v0.2-M lowering: the module of URLs is the one that was reviewed and pinned" {
+    string digest = ccam_m_fragment_digest(ccam_lower_m_url_module(), CCAM_M_URL_MODULE);
+    if (digest != ccam_fragment_pin(CCAM_M_URL_MODULE)) { println("review the module, then pin it in tools/ccam-fragment-pins.txt: " + digest); }
+    assert(digest == ccam_fragment_pin(CCAM_M_URL_MODULE));
+}
+
+test "CCAM v0.2-M lowering: only the module of URLs makes one, of text that the machine has checked (G2-6, CWE-79)" {
+    string page = "int main() { if (let u = url(taint(\"http://x\"))) { Html<Phrasing> h = html\"<a href=\\\"{u}\\\">x</a>\"; println(escape_log(h)); } return 0; }";
+    CCAMMLoweringResult m = ccam_lower_m_text(page);
+    assert(m.error == "");
+    CCAMMDescriptor made = ccam_lower_m_find(m.program, "core.url:Url");
+    assert(made.sink == "Url" && made.module == CCAM_M_URL_MODULE && made.exported && !made.fields[0].mutable);
+    for (int f = 0; f < m.program.functions.len(); f += 1) {
+        CCAMMFunction g = m.program.functions[f];
+        for (int i = 0; i < g.instructions.len(); i += 1) {
+            CCAMMInstr ins = g.instructions[i];
+            if (ins.name == "validate_url" || ins.name == "core.url:Url") { assert(g.module == CCAM_M_URL_MODULE); }
+        }
+    }
+    // Without the machine's check the module is another one, which nobody reviewed.
+    CCAMMFunction checked = ccam_lower_m_find_function(m.program, "core.url:url_of_input");
+    for (int i = 0; i < checked.instructions.len(); i += 1) { if (checked.instructions[i].name == "validate_url") { checked.instructions[i].name = "validate_name"; } }
+    assert(ccam_m_validate(m.program).error == "module_pin_mismatch");
+}
+
+test "CCAM v0.2-M lowering: standard output takes each format by its own operation, and its text is the program's (S1)" {
+    string all = "int main() { if (let o = host_stdout()) { JsonText j = \"{\"; j += int_to_str(3); return stdout_write(o, \"a\") + stdout_write(o, j) + " +
+        "stdout_write(o, \"[\\\"\" + escape_json(taint(\"b\")) + \"\\\"]\") + stdout_write(o, html\"<p></p>\") + stdout_write(o, escape_log(taint(\"c\"))) + stdout_write(o, escape_csv(taint(\"d\"))); } return 0; }";
+    CCAMMLoweringResult m = ccam_lower_m_text(all);
+    assert(m.error == "");
+    string ops = "";
+    CCAMMFunction main = ccam_lower_m_find_function(m.program, "main");
+    for (int i = 0; i < main.instructions.len(); i += 1) { if (main.instructions[i].op == "effect") { ops += main.instructions[i].name + " "; } }
+    assert(ops == "host_stdout stdout_write stdout_write_json stdout_write_json stdout_write_html stdout_write_log stdout_write_csv ");
+    // Whatever the operation says, it takes its own label alone.
+    for (int i = 0; i < main.instructions.len(); i += 1) {
+        if (main.instructions[i].name == "stdout_write_json") { main.instructions[i].name = "stdout_write_html"; }
+    }
+    assert(ccam_m_validate(m.program).error == "label_sink");
+}
+
+test "CCAM v0.2-M lowering: sql_query and run print what they were given, as one line of the log" {
+    CCAMMLoweringResult m = ccam_lower_m_text("int main() { sql_query(\"SELECT ?\", taint(\"x\")); run(\"ls\", \"--n=\" + int_to_str(4)); return 0; }");
+    assert(m.error == "");
+    int lines = 0;
+    CCAMMFunction main = ccam_lower_m_find_function(m.program, "main");
+    for (int i = 0; i < main.instructions.len(); i += 1) { if (main.instructions[i].name == "println") { lines += 1; } }
+    assert(lines == 2);
 }
 
 // Lowers text as a file of the compiler's, which may write C, in a program that is not the compiler.

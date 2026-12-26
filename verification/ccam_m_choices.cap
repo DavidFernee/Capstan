@@ -462,7 +462,7 @@ int ccam_m_ch_value(CCAMMChoices s, int fi, int pc, int r) {
 int ccam_m_ch_mask(CCAMMType t) {
     if (t.kind != CCAM_M_BYTES) { return 0; }
     if (t.label == CCAM_M_LABEL_LOG) { return CCAM_M_CH_LOG; }
-    if (t.label == CCAM_M_LABEL_CSV || t.label == CCAM_M_LABEL_TRUSTED) { return CCAM_M_CH_TEXT; }
+    if (t.label == CCAM_M_LABEL_CSV || t.label == CCAM_M_LABEL_JSON || t.label == CCAM_M_LABEL_TRUSTED) { return CCAM_M_CH_TEXT; }
     return 0;
 }
 
@@ -471,7 +471,7 @@ int ccam_m_ch_kept(CCAMMType t) { return CCAM_M_CH_IN | ccam_m_ch_mask(t) | (cca
 
 // A type whose literals are refused where they are stored; trusted text is judged at the sink.
 bool ccam_m_ch_stored(CCAMMType t) {
-    return t.kind == CCAM_M_BYTES && (t.label == CCAM_M_LABEL_LOG || t.label == CCAM_M_LABEL_CSV);
+    return t.kind == CCAM_M_BYTES && (t.label == CCAM_M_LABEL_LOG || t.label == CCAM_M_LABEL_CSV || t.label == CCAM_M_LABEL_JSON);
 }
 
 // A value with marks `bits` is written to a slot of type t at pc. `pick`: input chose between it and what the slot held.
@@ -685,11 +685,12 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
         if (ccam_m_effect_writes_c(ins.name)) { ccam_m_ch_refuse(s, report, "c_writer_not_pinned", fi, pc); }
         int written = ccam_m_effect_writes(ins.name);
         if (written != 0) {
-            // Text written to a file is judged as text written to the terminal. dir_write and dir_create take
+            // Text written to a file or to a stream is judged as text written to the terminal. dir_write and dir_create take
             // the program's own text for a file of any name, so none that input had a part in (CWE-434).
-            int data = ccam_m_ch_value(s, fi, pc, ins.args[1]);
-            ccam_m_ch_text(s, report, fi, pc, ins.args[1], data);
-            ccam_m_ch_picked(s, report, fi, pc, f.types[ins.args[1]], data);
+            int from = ins.args[ins.args.len() - 1];
+            int data = ccam_m_ch_value(s, fi, pc, from);
+            ccam_m_ch_text(s, report, fi, pc, from, data);
+            ccam_m_ch_picked(s, report, fi, pc, f.types[from], data);
             if (written == CCAM_M_LABEL_TRUSTED && (data & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
         }
         // Any other effect looks at the world outside, where the program may have left itself a note.

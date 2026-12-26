@@ -111,7 +111,7 @@ exactly the code the build pinned.
   first; no empty segment, no `..` segment, no trailing `/` (`invalid_module`). Descriptors,
   functions and `private_to` all use this form.
 - **Reserved modules:** every name beginning `seachest:` or `lib/`, `core:path` (the module of paths
-  that the lowering writes; migration plan, step 2.10), `core:c` (the module of C source; step 2.13), and
+  that the lowering writes; migration plan, step 2.10), `core:c` (the module of C source; step 2.13), `core:url` (the module of URLs), and
   every path the compiler
   pins as privileged (all the lists `tools/privileged_table.py` is given). A reserved module named
   by any descriptor or function must have a pin, and the program's fragment for it must have
@@ -124,7 +124,7 @@ exactly the code the build pinned.
   `ccam_fragment_pin`). The validator calls both, so a program built without the pins does not
   compile: there is no empty-table mode. `tests/ccam_m.sh test|check FILE...` adds the pins to
   every run (tests/run.sh, the forge probes). The digests are in `tools/ccam-fragment-pins.txt`,
-  which pins `core:path` and `core:c`; every other reserved module is refused until it is pinned there. The vectors that exercise a
+  which pins `core:path`, `core:c` and `core:url`; every other reserved module is refused until it is pinned there. The vectors that exercise a
   matching pin use a table generated from `tests/ccam/fragment-pins.txt`.
 - **What pinned code may depend on** (review of #1133): a reserved module's functions call only
   reserved modules' functions, its types and fields name only reserved descriptors, and its
@@ -340,6 +340,9 @@ The profile's rules, with the reading taken where the text needs one:
   `ccam_m_validate_env_names` checks over the whole program that every variable read as text is granted and none read as a
   secret is (`env_not_granted`, `env_secret_granted`). Vectors: `verification/ccam_m_env_tests.cap`; whole programs
   against their build in `tests/test_ccam_m_data.py`.
+- **Standard output as a data channel** (S1; profile §8): `ccam_m_validate_output_effect`, and `ccam_m_effect_streams` for
+  the label each operation takes (`label_sink`). The choices pass judges what they write as it judges a file's text.
+  Vectors: `verification/ccam_m_output_tests.cap`; whole programs in `tests/test_ccam_m_data.py`.
 
 ## 3a. Evaluator
 
@@ -421,7 +424,7 @@ operands', read a byte string's bytes, or hand one to a sink:
 | Secrets are not read (§4.3) | `bytes_at`, `bytes_eq`, `bytes_cmp` on `secret` | `label_secret_read` |
 | | `bytes_len` on `secret` gives an `int` (G2-7); `bytes_slice` on `secret` | `label_secret_read` |
 | | `secret_eq` needs a `secret` and then a `secret`, `trusted` or `tainted` text (G2-8) | `label_operand` |
-| Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
+| Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`; `json+json` → `json`. The result register must have the table's label | `label_concat`; `log`/`csv`/`json` with `trusted`: `undecided:Q-L1` |
 | Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
 | Scalars from input (I3, decision 19) | `bytes_at`, `bytes_len`, `bytes_eq`, `bytes_cmp` of any text but `trusted`, and arithmetic, bit operations (G2-1), `eq_i`, `lt_i` and `not_b` with a labelled operand: the result is labelled. A result may always carry the label, which only loses trust | `label_scalar` |
 | Decisions (R6) | `bytes_eq` of a `tainted` value with `trusted` fixed text may give a plain `bool`. Fixed: defined in the same block by `bytes_lit`, or by `bytes_concat` of two such. The `tainted` operand may not be defined in that block by `bytes_slice` of input, or by `bytes_concat` with one: a part is not the whole value | `label_scalar` otherwise |
@@ -429,8 +432,8 @@ operands', read a byte string's bytes, or hand one to a sink:
 | Positions (decision 19) | A labelled bound of `bytes_slice` only on `tainted` or `binary`; a labelled index of `array_get`, `array_set` or `array_copy` only where the elements are labelled, and an `int binary` one, among integers, only where they are `int binary`. `array_get` at a labelled index may read a plain element into a register with that label. An array's length is a plain `int` | `label_position` |
 | New bytes (§6, decision 11) | `bytes_from_byte` and `int_to_bytes` of a labelled integer only into `tainted`, but that `bytes_from_byte` of any integer goes into `binary`, and `int_to_bytes` of an `int binary` also into `log`; of a plain one, into `trusted` or `tainted`, and `int_to_bytes` also into `csv`, since digits need no quoting | `label_result` |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
-| Escapers (R1) | `escape_log`, `escape_html` and `escape_csv` take any text but `secret` and give `log`, `html` and `csv`; `escape_json` and `escape_c` give `trusted`. Each makes new bytes, encoded | `label_secret_read`, `label_result` |
-| Validators (R1) | `validate_ident` takes `tainted` text and gives `bytes trusted?`, `validate_path` and `validate_name` `trusted` text too; `validate_int` and `validate_range` give a plain `int?` | `label_secret_read`, `label_operand`, `label_result` |
+| Escapers (R1) | `escape_log`, `escape_html` and `escape_csv` take any text but `secret` and give `log`, `html` and `csv`; `escape_c` gives `trusted`, and `escape_json` `trusted` or `json`. Each makes new bytes, encoded | `label_secret_read`, `label_result` |
+| Validators (R1) | `validate_ident` takes `tainted` text and gives `bytes trusted?`, `validate_path`, `validate_name` and `validate_url` `trusted` text too; `validate_int` and `validate_range` give a plain `int?` | `label_secret_read`, `label_operand`, `label_result` |
 
 `relabel` is not admitted (Q-L2). So no label is ever lowered but by an intrinsic, which computes its
 result: tainted bytes and what is computed from them reach a sink only encoded for it, or once a

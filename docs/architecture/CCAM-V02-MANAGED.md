@@ -206,7 +206,7 @@ labels; `Html`, `LogText` and `CsvText` are the labels of §4). A sink record is
 deeply immutable (its fields are `int`, `bool` or byte strings, or references to records of the
 same module that are themselves deeply immutable; no array or group), is the only descriptor of its kind, and is declared only by a reserved module,
 so only that module's pinned code builds or reads one (`invalid_sink`, `duplicate_sink`). The
-module of `RelPath` and `PathName` is `core:path`, which the lowering writes. The
+module of `RelPath` and `PathName` is `core:path`, and that of `Url` is `core:url`, which the lowering writes. The
 effects that take a sink type (G2-2) accept exactly that descriptor.
 
 **Roles and grants (G2-4b, G2-5).** A function may carry a role: `policy`, `protected` or
@@ -301,7 +301,7 @@ the following, whatever the program says:
 | From | To | Only via |
 |---|---|---|
 | `tainted` | `trusted` | `validate_*` intrinsics (result `bytes trusted?`) |
-| `tainted`, `trusted` | `html` / `log` / `csv` | `escape_html` / `escape_log` / `escape_csv` |
+| `tainted`, `trusted` | `html` / `log` / `csv` / `json` | `escape_html` / `escape_log` / `escape_csv` / `escape_json` |
 | `tainted`, `trusted` | `trusted` (JSON or C text) | `escape_json` / `escape_c` |
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
 | any but `secret` | `binary` | `bytes_of_text` |
@@ -332,13 +332,14 @@ decision 9, I8, mirrors the source rules R3 to R6; `CCAM-V02-VALIDATOR.md` §3c 
 There is no escape hatch: `trust()` is deleted from the language (S0 of the sink types), and
 no audited relabel exists (amendment 1, G1-12).
 
-**Literals** may carry `trusted`, `tainted`, `html`, `log` or `csv`, never `secret` (a secret in
+**Literals** may carry `trusted`, `tainted`, `html`, `log`, `csv` or `json`, never `secret` (a secret in
 the program text would be a hard-coded credential, CWE-798). **Concatenation** follows SPEC's
 rule for `+`: `trusted+trusted` gives `trusted`; `tainted` with `trusted` or `tainted` gives
 `tainted`; `html` with `html` or `trusted` gives `html`; `log+log` gives `log`; `csv+csv` gives
-`csv`. `LogText` and `CsvText` join only fixed text, so the lowering emits fixed text as a
-literal with that label and passes computed text through the escaper; `log` or `csv` joined
-to a `trusted` value is invalid (G1-9, G1-10).
+`csv`, and `json+json` gives `json`. `LogText`, `CsvText` and `JsonText` join only fixed text, so the lowering
+emits fixed text as a literal with that label and passes computed text through the escaper; `log`, `csv` or
+`json` joined to a `trusted` value is invalid (G1-9, G1-10). `json` is a part of a JSON document, for the
+operations that write one (section 8); `escape_json` gives it, or `trusted` text as before.
 
 This is the profile's main security addition over v0.1. The source checker already
 enforces these rules; the CCAM validator enforces them again, on the program actually
@@ -474,7 +475,7 @@ A program can affect or observe the world only through `effect` instructions, an
 needs a capability value of the right kind. The entry function receives one capability
 of each kind the program's manifest declares; capabilities cannot be created any other
 way, cannot be stored in the heap except in records whose descriptor declares a
-capability field (or, a `directory` or an `environment`, in an array of them), and cannot be converted to anything.
+capability field (or, a `directory`, an `environment` or an `output`, in an array of them), and cannot be converted to anything.
 
 | Kind | Operations |
 |---|---|
@@ -485,15 +486,16 @@ capability field (or, a `directory` or an `environment`, in an array of them), a
 | `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
 | `random` | `random_bytes(n)` |
 | `environment` | `env_get:NAME(max)` (result `bytes tainted?`), `host_close` |
-| `host` | `host_env:NAMES` (result `cap environment?`), `secret_env:NAME(max)` (result `bytes secret?`), `host_start_directory:R`, `host_temp_directory`, `host_arg_directory:R(i)`, `host_arg_parent:R(i)` (results `cap directory?`) |
-| `directory` | `dir_sub:R(path)` (result `cap directory?`); `dir_read(path, max)` (result `bytes tainted?`); `dir_list(max)`, `dir_list(path, max)` (result an optional reference to an array of `bytes tainted?`); `dir_error`; `dir_write`, `dir_create` (`path`, `bytes trusted`); `dir_write_html`, `dir_write_csv`, `dir_write_log` (`path`, `bytes` of that label); `dir_write_c`, `arg_write_c` (`path`, a `CSource`), only in the program that the validator pins whole; `dir_make(path)`, `dir_remove(path)`, `dir_remove_dir(path)` (results `int`); `host_close` |
+| `output` | `stdout_write(bytes trusted)`; `stdout_write_html`, `stdout_write_csv`, `stdout_write_log`, `stdout_write_json` (`bytes` of that label) (results `int`); `host_close` |
+| `host` | `host_env:NAMES` (result `cap environment?`), `host_stdout` (result `cap output?`), `secret_env:NAME(max)` (result `bytes secret?`), `host_start_directory:R`, `host_temp_directory`, `host_arg_directory:R(i)`, `host_arg_parent:R(i)` (results `cap directory?`) |
+| `directory` | `dir_sub:R(path)` (result `cap directory?`); `dir_read(path, max)` (result `bytes tainted?`); `dir_list(max)`, `dir_list(path, max)` (result an optional reference to an array of `bytes tainted?`); `dir_error`; `dir_write`, `dir_create` (`path`, `bytes trusted`); `dir_write_html`, `dir_write_csv`, `dir_write_log`, `dir_write_json` (`path`, `bytes` of that label); `dir_write_c`, `arg_write_c` (`path`, a `CSource`), only in the program that the validator pins whole; `dir_make(path)`, `dir_remove(path)`, `dir_remove_dir(path)` (results `int`); `host_close` |
 
 The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
 `StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,
 `Environment`, `Exit` and `Random`. `print` models the language's `print`, whose computed
 parts the compiler has encoded (`log`), and `println` its `println`: the same bytes and then one line
-feed, in one event. `write` models `stdout_write`, a data channel that
-takes trusted text only. An argument longer than `max`, a line longer than its bound, a
+feed, in one event. `write` is an older form of a data channel, and takes trusted text only; the language's
+`stdout_write` is the operations of `output` (below). An argument longer than `max`, a line longer than its bound, a
 bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
 `effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input
 give `None`, except that `read_bytes(0)` is always the empty string, even at end of input.
@@ -515,12 +517,18 @@ and then letters, digits and `_`, at most 128 bytes (`effect_names`). `env_get:L
   policy's roles must cover.
 - The record of a run gives the variables. It has no set-user-ID process, in which the runtimes give `None`.
 
+**Standard output as a data channel.** `host_stdout` gives an `output`, the source's `StandardOutput` (sink types,
+S1). Text goes out as it is, for another program to read, so each format has an operation that takes its label and no
+other, as a file's has. What `print` and `println` wrote before comes out before it. The result is 0, or -2
+(`CAP_HE_INVALID_CAPABILITY`) for an `output` that is closed, and then nothing is written. The model's standard output
+does not fail, as a real one can.
+
 **Directories (G2-2b).** The language opens a file only beneath a directory it was given, by a path that has
 no way out of it. So does the profile, and nothing in it turns text into a place.
 
 - `host` is the right to begin with a directory. Only the entry is given it, as the source allows only
   `main` to begin with one. `directory` is one directory. No manifest can ask for one: a value of that kind
-  comes only from the operations above. It and `environment` are the kinds that have an optional type, since asking
+  comes only from the operations above. It, `environment` and `output` are the kinds that have an optional type, since asking
   for one can fail.
 - `R` is the rights, one or more of `read`, `write`, `create` and `list` in that order, joined by dots
   (`dir_sub:read.list`). They are part of the operation's name because the language requires fixed text: a
