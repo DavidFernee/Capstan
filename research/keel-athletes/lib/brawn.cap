@@ -5,6 +5,8 @@
 //   l[LEG_HAMS].long_at(300,150,0)                    from end to end, its tendon with it, with hip, knee and ankle so; 1/32 mm
 //   l[LEG_HAMS].held(1000,300,150,0)                  newtons on its tendon when nothing moves, at a full 1000 thousandths of effort
 //   hip_side_brawn(b)                                 six that move a leg out to the side or bring it in.  l[SIDE_MEDIUS]
+//   trunk_brawn(b,WAIST_BOW)                          six of one side between ribs and hips; or WAIST_LEAN, or WAIST_TURN.  l[TRUNK_BACK]
+//   trunk_turns_at(b,WAIST_BOW,-1,300)                the most both sides can straighten somebody bowed 30 degrees, newton metres
 //   arm_brawn(b,ARM_FORWARD)                          thirteen muscles of an arm, for lifting it forward; or ARM_SIDEWAYS, or ARM_ACROSS the chest.  l[ARM_BICEPS]
 //   strong_at(k), quick_at(v), taut_at(k)             what is left of a pull at a length and at a speed, and the pull of a slack muscle stretched, thousandths
 //
@@ -86,6 +88,32 @@ export List<Brawn> hip_side_brawn(Physique b){List<Brawn> l=new List<Brawn>();
     m=brawn_(b,1543,1060,940,12,991,M_THIGHS,angles_(150,0,0));m.arm[AT_HIP]=six_(-660,-740,-740,-660,-540,-420);l.push(m);
     m=brawn_(b,2388,1443,980,12,976,M_THIGHS,angles_(150,0,0));m.arm[AT_HIP]=six_(-380,-450,-480,-450,-380,-300);l.push(m);
     m=brawn_(b,281,2280,1720,12,985,M_THIGHS,angles_(150,0,0));m.arm[AT_HIP]=six_(-700,-780,-780,-700,-580,-460);l.push(m);return l;}
+// ---- the trunk: the back, the belly and the sides between the ribs and the hips, taken as one bend at the waist, though a spine shares it over five joints. One side's six muscles; the
+// other side has the same. A table of levers is for one of three movements, and its angle goes in the hip's place, nought standing: bowing forward; leaning to the side these
+// muscles are on; or turning the chest towards that side.
+//
+// Areas and levers beside the third bone of the lower back: scans of a hundred adults, set to one of 40 years (Anderson and others 2012), but the belly's front muscle, whose lever there grows with fat,
+// is given 90 mm, between that and 64 to 76 in the model of Raabe and Chaudhari 2016. 75.5 newtons a square centimetre, as men and women both needed to be as strong as they were
+// (Burkhart and others 2017; others give 25 to 134). Fibres: Brown and others 2011 for the belly, Delp and others 2001 for the back. The back's lever loses a tenth by 45 degrees
+// (Jorgensen and others 2002). The deep back is short fibres side by side, 23.9 square centimetres of them 57 mm long, at their best length bowed 41 degrees (Ward and others 2009). Each
+// passes about half of the joints, which is ours, so it is given half the area and twice the length. A woman's belly there is 25 to 44 parts in 100 smaller than a man's of her size, her back 17
+// (Anderson); she has less lean too, which counts for some of that, and the rest is taken here. Chosen here: the oblique muscles run at half a right angle, so seven tenths of their pull bows or
+// leans and as much turns; tendons, and the angles of best length of all but the deep back.
+export const int WAIST_BOW=0;export const int WAIST_LEAN=1;export const int WAIST_TURN=2;
+export const int TRUNK_FRONT=0;export const int TRUNK_OUTER=1;export const int TRUNK_INNER=2;export const int TRUNK_BACK=3;export const int TRUNK_DEEP=4;export const int TRUNK_SIDE=5;export const int TRUNK_MUSCLES=6;
+// Square millimetres; fibres and tendon, tenths of a millimetre; its lever standing, bowing, leaning and turning.
+Brawn trunk_one_(Physique b,int area,int fibre,int tendon,int share,int prime,List<int> passes){int size=b.tall*1000/TALL_THEN_;int s=1000;int hers=78;if(share>=0){s=share_of(b,share);hers=93;}if(b.woman){area=area*hers/100;}List<List<int>> l=new List<List<int>>();l.push(passes);l.push(new List<int>());l.push(new List<int>());
+    return new Brawn{most:area*755/1000*(lean_grams(b)*1000/LEAN_THEN_)/size*s/1000*s/1000,best:fibre*PER_MM/10*size/1000,slack:tendon*PER_MM/10*size/1000,quick:10,slope:1000,arm:l,prime:angles_(prime,0,0),size:size};}
+List<int> all_six_(int a){return six_(a,a,a,a,a,a);}
+export List<Brawn> trunk_brawn(Physique b,int way){List<Brawn> l=new List<Brawn>();
+    l.push(trunk_one_(b,780,2670,400,-1,0,passes_(way,all_six_(900),all_six_(460),all_six_(0))));
+    l.push(trunk_one_(b,910,1460,600,-1,0,passes_(way,all_six_(180),all_six_(820),all_six_(-820))));
+    l.push(trunk_one_(b,1070,780,400,-1,0,passes_(way,all_six_(175),all_six_(720),all_six_(720))));
+    l.push(trunk_one_(b,1750,1170,1500,M_BACK,by_way_(way,410,0,0),passes_(way,six_(-560,-560,-525,-488,-450,-450),all_six_(430),all_six_(0))));
+    l.push(trunk_one_(b,1200,1132,400,M_BACK,by_way_(way,410,0,0),passes_(way,six_(-485,-485,-455,-420,-390,-390),all_six_(130),all_six_(0))));
+    l.push(trunk_one_(b,510,750,300,-1,by_way_(way,400,0,0),passes_(way,all_six_(-310),all_six_(590),all_six_(0))));return l;}
+// The most both sides together can do: bow (1) or straighten (-1), lean to one side, or turn to it, from an angle; newton metres.
+export int trunk_turns_at(Physique b,int way,int to,int angle){List<Brawn> l=trunk_brawn(b,way);int one=joint_turns_at(l,AT_HIP,to,angle,0,0);if(way==WAIST_BOW){return one*2;}return one+joint_turns_at(l,AT_HIP,-to,-angle,0,0);}
 // ---- the arm. A shoulder turns every way, and a muscle passes it differently in each, so a table of levers is for one of three movements, with the
 // arm bone's angle against its shoulder blade in the place of the hip's and the elbow's in the knee's: held(effort,shoulder,elbow,0). Lifting an arm turns the
 // blade as well, so blade_less(a) says how much of an arm's angle against the chest that is; across the chest the blade is taken to keep still. Nought is the arm hanging, and 900 level: forward; out
