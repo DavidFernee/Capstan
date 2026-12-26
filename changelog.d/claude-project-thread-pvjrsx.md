@@ -1,0 +1,11 @@
+- Research prototype: Keel's physics engine crumples metal, with a train striking a car and railway cars compared with published crash tests, and a ship can be planked in any timber of the materials library.
+- Research prototype: Keel works out the sound of a struck bar from its material, size and the blow, with pitches within 5% of a measured steel bar, and the thud of trodden ground, and reads the forces where bodies touch.
+- Research prototype: nothing goes through anything in Keel's physics engine: every step ends with all bodies, held or loose, and the ground clear of each other to within 2 mm, and what is moved by hand stops at what it cannot push away. Sails and clothes can be kept clear of ropes, limbs and each other in the same way.
+- Research prototype: Keel's materials library has precious metals, gemstones, and silks, wools and cottons measured in a laboratory.
+- Research prototype: Keel's materials library has European oak, celery top pine and Monterey cypress, for the twins of tall ship replicas.
+- Research prototype: Keel's physics engine can stop a person of many pieces as one body, no longer stops on overflow when a thin rope whips over people, and has an accurate mode in which a thin steel tube folds: four of five published crush tests come within 25%.
+- Research prototype: Keel works out the sound of a propeller aircraft, of boots on concrete and gravel, of a room's echo and of thunder from what makes them, measured beside real recordings, none of which is used.
+- Research prototype: Keel's physics engine runs whole trains into one another, live: carriages couple, crush, climb, fold and leave the rails, and a train can strike a car or the buffers. Compared with a US crash test, a collision in Melbourne and four car tests, misses included.
+- Research prototype: a crash test dummy struck by a tram's front, for safety research and not for games, set beside published tests at 5 to 20 km/h: 12 of 38 figures come within a quarter.
+- Research prototype: Keel works out a violin, a clarinet and a concert hall live from what the hands do, with a lighter setting for games that keeps up in a browser.
+- Research prototype: Keel works out the echo of a cathedral from its plan and materials; York Minster's chapter house comes out 10 to 19% longer than was measured.

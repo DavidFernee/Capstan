@@ -1,0 +1,29 @@
+// Keel materials: replicas. Timbers and sailcloth that tall ship replicas are built of and stuffs.cap did not have.
+//
+//   Stuff o=european_oak_stuff();   celery_top_stuff();   macrocarpa_stuff();   replica_timbers(l);
+//   soaked_density(o)               every pore full of water, kg/m3: the most it can weigh, as a plank long under water nearly does
+//
+// Kept off every_stuff()'s list, so FIGURES.md does not show them. Read through a page summariser, not in the originals.
+const string GREEN_OAK="Determination of the Static Bending Properties of Green Beech and Oak Wood, Forests 15(1), 150, 2024, tables 1 and 2, https://www.mdpi.com/1999-4907/15/1/150, English oak at 70% moisture, medians";
+const string CZECH_OAK="Comparative density and mechanical properties in sessile and English oak from two Czech forest sites, BioResources, https://bioresources.cnr.ncsu.edu/resources/site-specific-comparative-density-and-core-based-assessment-of-mechanical-properties-in-sessile-and-english-oak-from-two-czech-forest-sites/, the averages of two stands";
+const string HAWKSBURY="Hawksbury Timber, a merchant's typical values, https://hawksburytimber.co.uk/species/european-oak/";
+const string ROSS_OAK="Ross, Green oak in construction, 2007, section 4.3.1, green to 10% moisture, https://www.forestry.gov.scot/sites/default/files/pub-documents/PDF_ForestryIndustry_Green_Oak_Construction_2007.pdf";
+const string CELERY_SHEET="Tasmanian Timber, Celery Top Pine Properties, 2024, https://tasmaniantimber.com.au/wp-content/uploads/2024/12/CeleryTop_Properties.pdf";
+const string MACRO_PAGE="WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/softwood/macrocarpa (the page gives no units: MPa, GPa and kN taken)";
+const string MACRO_SHRINKS="Haslett and others, NZ Journal of Forestry Science 15(3), 370, 1985, table 1, heartwood, green to 12%, https://www.scionresearch.com/__data/assets/pdf_file/0004/59710/NZJFS1531985HASLETT370_383.pdf";
+void sheet_of(Stuff m,int state,int density,int bending,int stiffness,int crush,int janka,string from_){m.published(state,DENSITY,q_int(density),from_);m.published(state,BENDING,qn(bending,10),from_);m.published(state,STIFFNESS,q_int(stiffness),from_);m.published(state,CRUSH,qn(crush,10),from_);m.published(state,JANKA,q_int(janka),from_);}
+export Stuff european_oak_stuff(){Stuff m=stuff("European oak",WOODY,"TIMBER");
+    m.published(WET,DENSITY,q_int(977),GREEN_OAK);m.published(WET,BENDING,qn(616,10),GREEN_OAK);m.published(WET,STIFFNESS,q_int(8530),GREEN_OAK);
+    m.assumed_(WET,CRUSH,qn(231,10),"half what it is dry, as the Wood Handbook has white oak; no test of it green was found");
+    m.between(DRY,DENSITY,q_int(655),q_int(713),CZECH_OAK);m.between(DRY,BENDING,qn(857,10),qn(936,10),CZECH_OAK);m.between(DRY,STIFFNESS,q_int(8029),q_int(9176),CZECH_OAK);m.published(DRY,CRUSH,qn(463,10),HAWKSBURY);m.published(DRY,JANKA,q_int(4980),HAWKSBURY);
+    by_weight(m,false);m.published(DRY,SHRINKS,q_int(7),ROSS_OAK);m.published(DRY,SHRINKS_RADIAL,qn(45,10),ROSS_OAK);any_timber(m);return m;}
+export Stuff celery_top_stuff(){Stuff m=stuff("celery top pine",WOODY,"TIMBER");sheet_of(m,WET,1050,690,9400,360,3900,CELERY_SHEET);sheet_of(m,DRY,650,980,12000,560,4500,CELERY_SHEET);by_weight(m,true);m.published(DRY,SHRINKS,qn(31,10),CELERY_SHEET);m.published(DRY,SHRINKS_RADIAL,qn(16,10),CELERY_SHEET);any_timber(m);return m;}
+export Stuff macrocarpa_stuff(){Stuff m=stuff("Monterey cypress",WOODY,"TIMBER");sheet_of(m,WET,820,530,7100,230,1900,MACRO_PAGE);sheet_of(m,DRY,480,743,7900,403,2500,MACRO_PAGE);by_weight(m,true);m.published(DRY,SHRINKS,qn(33,10),MACRO_SHRINKS);m.published(DRY,SHRINKS_RADIAL,qn(16,10),MACRO_SHRINKS);any_timber(m);return m;}
+export void replica_timbers(List<Stuff> l){l.push(european_oak_stuff());l.push(celery_top_stuff());l.push(macrocarpa_stuff());}
+// Dry wood in a cubic metre of soaked: its weight at 12% less the water, over the size it swells back to. Wood itself is 1,500 kg/m3 and the rest of the room is water. Nought if a figure is missing.
+export int wood_in(Stuff m){int d=0;int s=0;int r=0;if(let a=m.known(DRY,DENSITY)){d=a;}if(let a=m.known(DRY,SHRINKS)){s=a;}if(let a=m.known(DRY,SHRINKS_RADIAL)){r=a;}return q_mul(q_div(d,qn(112,100)),Q_ONE-(s+r)/100);}
+export int soaked_density(Stuff m){int b=wood_in(m);if(b==0){return 0;}return b+q_int(1000)-b*2/3;}
+// Duradon, a sailcloth of spun polyester, light and extra, g/m2: as its makers finish it, and as a chandler sells it.
+//   https://www.britishmillerain.com/shop/duradon-extra ; https://www.toplicht.de/en/rigg-sail/sailcloth/1445/duradon-extra-canvas
+// No strength is published by either, so none is given here. The same goes for ship's flax canvas by its naval numbers: use stuffs' flax canvas, or canvas.cap's cloth_bears from its weight.
+export const int DURADON_EXTRA=640;export const int DURADON_EXTRA_SOLD=580;export const int DURADON_LIGHT=520;export const int DURADON_LIGHT_SOLD=450;

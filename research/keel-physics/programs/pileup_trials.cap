@@ -1,0 +1,34 @@
+// Trains into trains that were really wrecked, and what lib/pileup.cap makes of them. Sources are in CRASH.md.
+//   pileup_trials [which]         1 the US test of 2002; 2 Craigieburn 2010; 3 to 9 the simulator's own trains, the buffers and a car at a crossing; 10 the US tests of 1974 with a sedan; nothing: all
+const bool WATCH=false;
+const int MPH=120001386;const int HZ_=3840;
+string tenth(int q){int n=q_to(q_abs(q),10);string s="";if(q<0&&n>0){s="-";}return s+$"{n/10}.{n%10}";}
+string hundredth(int q){int n=q_to(q_abs(q),100);string s="";if(q<0&&n>0){s="-";}string z="";if(n%100<10){z="0";}return s+$"{n/100}."+z+$"{n%100}";}
+Pileup straight(){return pileup(new List<int>(),new List<int>());}
+void tells(string name,Pileup p,List<int> was,int seconds){println("== "+name);int e0=p.moving();int t=0;
+    while(t<seconds*60&&!p.quiet()){p.run(64);t+=1;if(WATCH&&t%6==0&&t<130){string o=$"{t/6} ";for(int c=0;c<p.kinds.len()&&c<9;c+=1){o=o+" |"+tenth(p.vx[c])+" "+hundredth(p.y[c])+" "+hundredth(p.z[c])+" y"+tenth(p.yaw[c]*57)+" p"+tenth(p.pitch[c]*57)+$" {q_to(p.push[c],1)/1000}kN";}println(o);}}
+    println($"   still after {t/60}.{t/6%10} s; energy {q_to(e0,1)/1000} kJ, of it crushing took {q_to(p.taken(),1)/1000} kJ, rails and ground {q_to(p.lost,1)/1000} kJ, left {q_to(p.moving(),1)/1000} kJ");
+    for(int c=0;c<p.kinds.len();c+=1){string o="";if(p.off[2*c]){o=o+" back bogie off";}if(p.off[2*c+1]){o=o+" front bogie off";}string l="";if(p.links[c]==JOINED){l="joined";}if(p.links[c]==BROKEN){l="broken";}
+        println($"   {c}: went "+tenth(p.x[c]-was[c])+" m, side "+hundredth(p.y[c])+" m, up "+hundredth(p.z[c])+" m, yaw "+tenth(p.yaw[c]*573/10)+", pitch "+tenth(p.pitch[c]*573/10)+", roll "+tenth(p.roll[c]*573/10)+" deg, crushed back "+hundredth(p.crushed(c,0))+" front "+hundredth(p.crushed(c,1))+" m, worst "+tenth(q_div(p.worst[c],2632478900))+" g "+l+o);}}
+List<int> places(Pileup p){List<int> l=new List<int>();for(int c=0;c<p.x.len();c+=1){l.push(p.x[c]);}return l;}
+const string US="150 4448 450 2508 8000 2508";
+void test_2002(){Pileup p=straight();Kind cab=kind(34000,25900,18100,1500,150,50,1800,US,US);Kind t7=kind(68000,25900,18100,1500,150,50,1800,US,US);Kind loco=kind(118000,17100,10700,1900,150,10,1800,"150 3000 300 12000 800 14000","150 3000 300 12000 800 14000");Kind hop=kind(85000,14000,10000,2000,150,30,1800,"150 3000 300 9000 800 9000","150 3000 300 9000 800 9000");loco.hook+=qn(1,10);
+    int v=MPH*30;int x=0;int _a=p.adds(loco,x,v,false);x+=qn(215,10);int _b=p.adds(t7,x,v,true);x+=qn(259,10);int _c=p.adds(cab,x,v,true);x+=qn(259,10);int _d=p.adds(cab,x,v,true);x+=qn(259,10);int _e=p.adds(cab,x,v,true);
+    x+=qn(1295+855,100)+Q_ONE/2;int f=p.adds(loco,x,0,false);x+=qn(1555,100);int _g=p.adds(hop,x,0,true);x+=q_int(14);int _h=p.adds(hop,x,0,true);p.brakes[f]=qn(6,10);p.brakes[f+1]=qn(6,10);p.brakes[f+2]=qn(6,10);tells("US test, 31 January 2002: 30 mph into a standing train. Measured: 6.6 m of the leading car, both still after 9.6 s, about 43 m",p,places(p),20);}
+void craigieburn(){Pileup p=straight();string e="250 900 600 2200 1500 1800 5000 2000";Kind m=kind(47000,23900,16000,1500,250,25,900,e,e);Kind t=kind(36000,23500,16000,1500,250,25,900,e,e);Kind w=kind(20000,14000,9000,900,120,15,1500,"120 1500 250 4000 900 4000","120 1500 250 4000 900 4000");Kind g=kind(128000,19800,13000,1900,120,15,1500,"150 3000 300 9000","150 3000 300 9000");
+    int v=qn(470,36);int x=0;int a=0;for(int i=0;i<6;i+=1){Kind k=m;if(i%3==1){k=t;}int c=p.adds(k,x,v,i>0);p.brakes[c]=qn(11,10);a=c;x+=k.half;if(i<5){Kind n=m;if((i+1)%3==1){n=t;}x+=n.half;}}
+    x+=Q_ONE/2+w.half;for(int i=0;i<21;i+=1){int c=p.adds(w,x,0,i>0);p.brakes[c]=0;x+=2*w.half;}x+=g.half-w.half;int c=p.adds(g,x,0,true);p.brakes[c]=qn(11,10);
+    tells("Craigieburn, 4 May 2010: 47 km/h into a standing goods train. Measured: the train went 16 m, the goods train about 30 m, 6 g at most, leading bogie off",p,places(p),40);}
+void ours(string name,int kmh,int other,int bend,int which){List<int> b=new List<int>();for(int i=0;i<200;i+=1){int k=0;if(bend>0){k=Q_ONE/bend;}b.push(k);}Pileup p=pileup(new List<int>(),b);
+    int a=xtrapolis(p,q_int(500),qn(kmh,36)*10,true,10500);if(which==0){int c=xtrapolis(p,q_int(5005+0)/10+qn(14336,100),qn(other,36)*10,true,10500);for(int i=0;i<6;i+=1){p.brakes[c+i]=qn(11,10);}}
+    if(which==1){int _c=xtrapolis(p,qn(5005,10),qn(-other,36)*10,false,10500);}if(which==2){int _b=buffers(p,qn(5005,10),true);}if(which==3){int _k=crossing_car(p,q_int(502),1400,qn(45,10),q_int(0));}if(which==4){int _k=crossing_car(p,q_int(502),1400,qn(45,10),qn(12,10));}
+    for(int i=0;i<6;i+=1){p.brakes[a+i]=qn(12,10);}tells(name,p,places(p),40);}
+// FRA-OR&D-76-03: a locomotive of 260,000 lb into a standing sedan, through this library's own car, as the game has it.
+void sedan(string name,int lb,int tenths,int off_middle){Pileup p=straight();int v=MPH*tenths/10;int c=p.adds(kind(117934,17100,10700,1900,150,10,1800,"150 3000 300 12000","150 3000 300 12000"),0,v,false);int k=crossing_car(p,qn(855+100,100)+Q_ONE/2,lb*4536/10000,qn(56,10),off_middle);int from=p.x[k];int first=0;int same=0;int deep=0;
+    for(int i=0;i<HZ_*8;i+=1){p.step();if(p.push[c]>0&&first==0){first=i;}if(first>0&&same==0&&p.vx[k]>=p.vx[c]){same=i;}deep=q_max(deep,p.rear[k].deepest);}
+    println("   "+name+$": dent {tenth(q_div(deep,qn(254,10000)))} in, as fast as the locomotive after {q_max(same-first,0)*1000/HZ_} ms, comes to rest {q_to(q_div(p.x[k]-from,qn(3048,10000)),1)} ft along and {q_to(q_div(q_abs(p.y[k]-off_middle),qn(3048,10000)),1)} ft to the side, turned {q_to(p.yaw[k]*573/10,1)} deg");}
+void sedans(){println("== US tests of 1974: a locomotive into a standing sedan");println("   measured: test 1, 37.3 in and 84 ms; test 3, 29.8 in and 110 ms; into the front wing, 93 ft along and 32 to the side, 90 and 35");sedan("test 1, 51.9 mph, middle",4074,519,0);sedan("test 3, 49.1 mph, middle",4693,491,0);
+    List<int> d=new List<int>();d.push(14);d.push(18);d.push(22);d.push(26);d.push(30);for(int i=0;i<5;i+=1){sedan($"49.2 mph, {d[i]} dm off the middle",4666,492,qn(d[i],10));}}
+int main(){List<Tainted> a=args(1,8,16);int w=0;if(a.len()>0){for(int i=0;i<11;i+=1){if(a[0]==$"{i}"){w=i;}}}if(w==0||w==1){test_2002();}if(w==0||w==2){craigieburn();}
+    if(w==0||w==3){ours("ours, 5 km/h into one that stands",5,0,0,0);}if(w==0||w==4){ours("ours, 36 km/h into one that stands",36,0,0,0);}if(w==0||w==5){ours("ours, 80 km/h into one that stands",80,0,0,0);}if(w==0||w==6){ours("ours, 80 km/h into one that stands, bend of 300 m",80,0,300,0);}if(w==0||w==7){ours("ours, head on at 60 and 60 km/h",60,60,0,1);}
+    if(w==0||w==8){ours("ours, 25 km/h into the buffers",25,0,0,2);}if(w==0||w==9){ours("ours, 80 km/h into the middle of a car",80,0,0,3);ours("ours, 80 km/h into the front half of a car",80,0,0,4);}if(w==0||w==10){sedans();}return 0;}

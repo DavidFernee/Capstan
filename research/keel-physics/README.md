@@ -38,13 +38,21 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/contact` | Where two bodies touch; hills |
 | `lib/solve` | The blows that hold them apart |
 | `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
+| `lib/spread`, `programs/spread_checks` | Sails and clothes kept clear of what they hang near |
+| `lib/propeller`, `lib/footfall`, `lib/room`, `lib/thunder`, `lib/wheels` | Aircraft, tyres, boots and stones, echoes and thunder, worked out from what makes them ([SOUND.md](SOUND.md)) |
+| `lib/orchestra`, `programs/rows_sound`, `programs/orchestra_checks` | A violin and its bigger sisters, a clarinet and a hall, played live from what the hands do ([SOUND.md](SOUND.md#a-violin-a-clarinet-and-the-hall-they-play-in)); `check_orchestra.sh` |
+| `lib/church`, `programs/echoes` | The echo of a cathedral, from its plan and materials ([SOUND.md](SOUND.md#the-echo-of-a-cathedral)); `check_church.sh` |
+| `lib/crew`, `programs/clear_checks` | A person of many pieces stopped as one; that nothing goes through anything |
+| `lib/pileup`, `programs/pileup_trials`, `programs/pileup_checks` | Whole trains into one another, into a car or the buffers, live ([CRASH.md](CRASH.md#whole-trains-live)); `check_pileup.sh` |
+| `lib/dummy`, `programs/dummy_trials` | A crash test dummy struck by a tram, for safety research only, not for games ([CRASH.md](CRASH.md#a-crash-test-dummy-and-a-tram)) |
+| `lib/folds`, `programs/fold_trials` | The accurate mode: a thin steel tube folding, worked out beforehand ([CRASH.md](CRASH.md)); `check_folds.sh` |
 | `lib/show` | Drawing. The engine does not use it |
 | `programs/` | Checks, timing, scenes, film and stills |
 | `VEHICLES.md` | The interface proposed for stage 4, for comment |
 
 ## Checked
 
-After `make native`: `research/keel-physics/check.sh`, about four minutes. 95 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
+After `make native`: `research/keel-physics/check.sh`, about four minutes. 173 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
 
 ### Stage 1
 
@@ -189,6 +197,57 @@ Mistakes the checks found, stage 1. The value of g typed into the tests was wron
 
 Stage 2. Towers fell for four reasons, one behind another: blows were handed from step to step by the names of corners, which change when two outlines coincide; a corner outside an outline by a hundred-millionth of a metre was cut off, and its support with it; the choice of four places out of eight wavered; and easing out overlaps in haste shook the stack.
 
+## Nothing goes through anything
+
+At the end of every step no two things stand further into each other than a thing under load sinks in: 2 mm, or a tenth of a thin thing's half thickness. It is part of `w.step()`, for every body and all the ground. There is nothing to call and no way to turn it off, so what is drawn after a step is clear.
+
+What is moved by hand (a held body: a door, a person's limb) keeps the rule too. Ask for the place, step, then draw it where it got to:
+
+```
+w.carry(i,x,y,z);  w.step();          // move a held body there; it pushes loose things and stops at what will not move
+w.carry_pill(i,x,y,z,x2,y2,z2);       // a held pill, by the middles of its two round ends
+w.held_back(i);                       // then bodies[i].h1 h2 h3: how far it is from where it was asked to go, metres
+w.bodies[i].crew=7;                   // parts of one thing, such as one person, have one number and may overlap each other
+w.appear(i);                          // after put(): it was not there before, so it did not sweep through what lies between
+w.settle_now();                       // when something was put somewhere and is drawn before the next step
+```
+
+The usual blows stop nearly everything. Whatever is still too far in is moved apart. Where there is no room, what is in the way goes back to its place at the end of the step before, which was clear. What moves further than its own thickness in a step is followed along its way, so it cannot jump over a thin wall. A real touch is still a touch: fingers close on a rope and stay on its surface.
+
+`clear_checks` measures every pair of things after every step, not only those the engine thought were near: a door driven through a ball, a hand sent through a wall, a ball squeezed between a hand and a wall, two people walked into each other, balls at 200 m/s against a loose 4 mm sheet, and fifty things stirred by hand in a box for five seconds. With the rule taken out of `step()`, six of the ten checks fail.
+
+What it does not cover:
+
+- Two bodies that share a pin, and parts of one crew.
+- Held bodies that have never moved, among themselves and against the ground: a wall may be built of blocks that overlap.
+- What is drawn must fit inside its body. The engine knows the body, not the picture: a sleeve drawn outside the pill of an arm can still go through a wall.
+- Rope and water, which have their own programs, unless they are made of bodies here. Cloth has its own rule, below.
+- Things that begin inside each other with no room to part. `w.tangled` counts them, and it should be 0.
+- Moving something out of the way takes no account of its weight, so what is squeezed by hand can jump by a few millimetres.
+
+### Sails and clothes
+
+`lib/spread.cap` keeps any cloth clear of ropes, spars, limbs and other cloth just before it is drawn, whether a solver moved it or it is only a drawn shape. It needs no other file.
+
+```
+Spread s=open_spread(25,17,false);  s.put(i,x,y,z);  s.hold(i);     // points in rows, 1/64 mm; hold what is laced or stitched
+Bars b=bars_();  int k=b.thing(-1);  b.bar(k,x,y,z,x2,y2,z2,r);   // a shroud, behind the sail; a limb is two or three bars
+int bad=s.clear_of(b);                                   // 0: nothing goes through; the points in s.x are where to draw it
+```
+
+- **The cloth yields, not the rope.** It is dented over what is in its way and the dent is spread, so that it looks laid against it. It lies at least half a millimetre off.
+- **It remembers sides.** A rope that jumps right across a sail between two frames takes the sail with it.
+- **Say which side a thing is on where you know**, as for shrouds: 1 or -1, by the way (next row) x (next column) points. With 0 the longer part of it decides, and that can be wrong for a sail braced hard round.
+- `clear_of` gives how many places it could not put right. What is held does not yield, so a corner made fast on the wrong side of a shroud cannot be put right: move the corner.
+- **For cloth in folds round a body**, a skirt or a coat, call `clear_of_limbs(b)` instead of `clear_of(b)`. It works out which part of a limb is outside from where it goes through, and carries the folds over it together. It does not notice a thing that jumps right through between two frames; a cloth solver does that. `clear_of` is for sails, sheets and thin tubes: it spoils cloth in folds.
+- `cuts_through(s,b)` counts places cut, worked out another way, for any program's checks.
+
+`spread_checks`: a sail braced round fifteen ways among eight shrouds and a stay was cut in six of them and is in none; a rope jumping 1.5 m through a sail; an arm out through its sleeve; a vest through a shirt in 153 places; two sails through each other in 171; and a hand and a knee through a folded skirt. A sail of 425 points among nine ropes takes about 5 ms on one core of this cloud machine. Afterwards a second frame makes nothing new in memory.
+
+On clothes from `keel-cloth`, on a figure walking in a gale (seven outfits, 40 frames each, measured once and not part of the checks), the middles of forearms and legs went through the cloth in 389 places before and 10 after. The ten are beside a waistband, which is held. Where a hand swings through a skirt the cloth is moved by up to 0.2 m, so a solver that pushes the skirt with the arm would look better.
+
+It is not a cloth solver: a dent takes no account of stretch, and the cloth's speed is not changed.
+
 ## How it works
 
 - **The step** is RATTLE (Andersen 1983): half the push, move, half the push, with the pins and the ground satisfied at both ends. It is exact for a constant force and treats past and future alike, which is why energy does not drift.
@@ -196,7 +255,7 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 - **Touching.** Flat solids are compared by separating axes, and the nearest faces clipped to each other; round ones by nearest points. The four places of one face are solved together, then faces in turn, there and back, up to ten times or until nothing changes. Small scenes get more turns.
 - **Bounces** are taken one at a time in the order they happen within the step, each at its own moment. That is why a cradle works, and why a perfect ball keeps its energy.
 - **Friction** is Coulomb's: one coefficient, the same moving and still.
-- **Range.** `lib/number.cap` states it: speeds to 512 m/s, spin to 512 radians a second, bodies from 5 mm in radius, within 512 m of a slope's own point. The checks try the edges.
+- **Range.** `lib/number.cap` states it: speeds to 512 m/s, spin to 1,000 radians a second (anything faster is slowed to that, and nothing turns more than 3.8 radians in one step), bodies from 5 mm in radius, within 512 m of a slope's own point. The checks try the edges.
 
 ## Still crude
 
