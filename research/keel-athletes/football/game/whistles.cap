@@ -1,0 +1,33 @@
+// The umpires' whistles in a stretch of a match, as somebody in the stand or at the fence hears them.      whistles FROM TO X Z [AT WHAT X Z]... > SOUND      (whistles.sh fills in the rest from a match)
+//   FROM, TO: ms of the match, a minute apart at most. X, Z: where the listener is, mm from the middle of the ground. AT, WHAT, X, Z: what happened, as `match SEED 1 KEPT` writes it after its Ts: when, which of game.cap's DID_, and where.
+//   Apart from the match itself because the physics and the people have names in common.
+//   What is written is 48,000 numbers a second, two bytes each, the least first:      ffmpeg -f s16le -ar 48000 -ac 1 -i SOUND whistles.mp3
+//
+// The whistle, its pea and the breath that blows it are research/keel-physics/lib/whistle's, and the lungs are an umpire's own; nothing is recorded. The sound gets to the listener at the speed it has in air, weaker the further it
+// comes, straight, off the grass, and scattered back by the stand all the way round, piece by piece, each piece late by the way it went.
+// SUPPOSED: how long and how hard an umpire blows for each thing, how much grass and a stand full of people send back, and that a stand is ten metres high and twenty from the boundary. LEFT OUT: that an umpire's head is in the way of
+// what goes backwards, that air takes a little of so high a note over a hundred metres, wind, and the crowd.
+const int FREE_KICK_=12;const int CENTRE_=13;const int BALLED_UP_=10;const int THROWN_IN_=11;const int MARKED_=2;const int CONTESTED_=3;      // game.cap's DID_FREE and the rest
+const int SOUND_=343;                        // metres a second
+const int LOUDEST_=250;                      // thousandths of a pascal that fill the scale
+const int PIECES_=72;                        // of the stand
+const int GRASS_=350;const int CROWD_=300;   // thousandths of the pressure off the grass, and of the power off the stand, that come back
+// How long, ms, and how hard, pascals, for each thing that is blown for; 0 for what is not.
+List<int> blown_for_(int what){List<int> l=new List<int>();int ms=0;int pa=0;if(what==FREE_KICK_){ms=620;pa=6000;}else if(what==CENTRE_){ms=800;pa=6000;}else if(what==BALLED_UP_){ms=520;pa=5500;}else if(what==THROWN_IN_){ms=700;pa=6500;}else if(what==MARKED_||what==CONTESTED_){ms=150;pa=4500;}l.push(ms);l.push(pa);return l;}
+int apart_mm_(int ax,int ay,int az,int bx,int by,int bz){return m_max(whole_root_((ax-bx)*(ax-bx)+(ay-by)*(ay-by)+(az-bz)*(az-bz)),1000);}
+// far: the way it goes, mm; part: millionths of what there would be a metre off, for the whole of that way.
+void heard_(List<int> to,List<int> from_,int at_,int far,int part){int late=at_+far*48/SOUND_;for(int i=0;i<from_.len();i+=1){int k=late+i;if(k>=0&&k<to.len()){to[k]=to[k]+from_[i]*part/1000000;}}}
+int main(){List<Tainted> l=args(404,12,6000);if(l.len()<4||l.len()%4!=0){return 2;}List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}else{return 2;}}if(n[0]<0||n[1]<=n[0]||n[1]-n[0]>60000||m_abs(n[2])>200000||m_abs(n[3])>200000){return 2;}
+    // The lungs of the umpire of match/squad.cap, a woman of 1675 mm, as keel-athletes/lib/lungs has them.
+    List<int> all_=new List<int>((n[1]-n[0])*48,0);Lungs air_=new Lungs{total:5706,rest:3020,least:1738,air:3020,part:0,clock:0,from:3020,most:6799};
+    for(int i=4;i<n.len();i+=4){int when_=n[i];List<int> how=blown_for_(n[i+1]);int tx=n[i+2];int tz=n[i+3];if(how[0]==0||when_<n[0]-1500||when_>=n[1]||m_abs(tx)>200000||m_abs(tz)>200000){continue;}
+        // She blows a moment after she has seen it, from ten metres nearer the middle of the ground, with a chest full of air.
+        int off=m_max(whole_root_(tx*tx+tz*tz),1);int in_=m_min(10000,off);int x=tx-tx*in_/off;int z=tz-tz*in_/off;int at_=(when_-n[0]+250)*48;air_.gulps(air_.total*9/10-air_.air,900);
+        Whistle w=pea_whistle();Blast b=blast(how[1],how[0],when_+7);List<int> out=new List<int>();for(int k=0;k<how[0]+30;k+=1){w.blows(qn(air_.blows(b.next(),w.drew),1000));w.run(out);}
+        for(int k=0;k<out.len();k+=1){out[k]=q_to(out[k],1000000);}                                                                   // millionths of a pascal, a metre off
+        int far=apart_mm_(x,1600,z,n[2],1600,n[3]);heard_(all_,out,at_,far,1000000000/far);int down=apart_mm_(x,1600,z,n[2],-1600,n[3]);heard_(all_,out,at_,down,GRASS_*1000000/down);
+        for(int k=0;k<PIECES_;k+=1){int a=k*WHOLE_TURN/PIECES_;int px=(turn_cosine_(a)>>10)*100000/1024;int pz=(turn_sine_(a)>>10)*90500/1024;int q=apart_mm_(x,1600,z,px,6000,pz);int r=apart_mm_(px,6000,pz,n[2],1600,n[3]);
+            // A piece ten metres high and as wide as its share of the way round sends what falls on it out into the half of the world in front of it.
+            int wide=600000/PIECES_;int back=whole_root_(wide*10000/1000*CROWD_/1000*1000/6283*1000);heard_(all_,out,at_,q+r,back*1000000/q*1000/r);}}
+    if(let to=host_stdout()){Sender o=sender(to);for(int i=0;i<all_.len();i+=1){int v=m_clamp(all_[i]*32767/1000/LOUDEST_,-32767,32767);o.bytes(v&65535,2);}o.flush_();return o.bad*3;}
+    return 5;}

@@ -60,6 +60,7 @@ make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 
 # A whole match: the score, the running and the temperaments, about a minute through C and several in the native compiler's program.
 make_ whole_match $ACTS_ "$N/football/game/match.cap"
 make_ cast $ACTS_ "$N/football/game/cast.cap"; ( cd "$N/football/takes"; ../../build/cast 8 1044700 100 97 && ../../build/cast 8 1197200 60 97 ) || bad=1
+make_ whistles $WHISTLES_ "$N/football/game/whistles.cap"
 make_ dressed $DRESSED_ "$N/football/game/dressed.cap"
 make_ parted $MOVER_ "$N/football/game/acted.cap" "$N/football/game/parted.cap"
 make_ game_checks $ACTS_ "$N/football/game/checks.cap"; ( cd "$N/football/takes"; ../../build/game_checks ) || bad=1

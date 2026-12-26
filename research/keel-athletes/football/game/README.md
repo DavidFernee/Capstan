@@ -12,6 +12,7 @@ Player p = player(able_of(SALTBUSH, 7), new Temperament{ risk: 700, passes_first
 - `roam.cap`, on the legs of `lib/footwork.cap`, has somebody follow any path on planted feet, turning and slowing, with moves blended in.
 - A tackle, a ruck contest or a contested mark in the match is played out from `../takes`, mirrored where she is caught from the other side, and both players are out of the game until they are up again.
 - `match.cap` plays matches and tells them, `cast.cap` writes down what everybody does in a stretch of one, and `dressed.cap` puts bodies and clothes to that for a stadium to film (`research/keel-sport/programs/play.sh`). Thinking and drawing are separate programs because the compiler takes no program that does both.
+- `whistles.sh` makes the sound of the umpires' whistles in a stretch of a match, for a listener anywhere in the ground: `research/keel-physics/lib/whistle.cap`, blown by an umpire's lungs, with the echo off the grass and the stands. Nothing is recorded.
 
 ## How it compares
 
