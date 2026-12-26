@@ -42,7 +42,9 @@ let carried = null; const plain = b => Uint8Array.from(atob(b), c => c.charCodeA
 const letters = async name => { if (!carried) return; await Promise.all(carried.fonts.map((b, i) => new FontFace(name, b, { weight: i ? '100 650' : '651 900' }).load().then(f => document.fonts.add(f)))); };
 const open = async o => {
   o = { ...carried, ...o }; const module = await compiled(o.wasm), none = () => { throw Error('the display asked for something a page has not got'); }, needs = {}; for (const i of WebAssembly.Module.imports(module)) (needs[i.module] ||= {})[i.name] = none;
-  const x = (await WebAssembly.instantiate(module, needs)).exports, canvas = document.createElement('canvas'), over = o.over; if (x._initialize) x._initialize(); x.begin(); o.fonts.forEach((b, i) => { const at = x.room(i, b.length); new Uint8Array(x.memory.buffer, at, b.length).set(b); });
+  // Some versions of Zig's C library ask for one chance number as they start, to guard the stack with.
+  let x = null; if (needs.wasi_snapshot_preview1) needs.wasi_snapshot_preview1.random_get = (at, n) => { crypto.getRandomValues(new Uint8Array(x.memory.buffer, at, n)); return 0; };
+  x = (await WebAssembly.instantiate(module, needs)).exports; const canvas = document.createElement('canvas'), over = o.over; if (x._initialize) x._initialize(); x.begin(); o.fonts.forEach((b, i) => { const at = x.room(i, b.length); new Uint8Array(x.memory.buffer, at, b.length).set(b); });
   Object.assign(canvas.style, { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', display: 'block' }); canvas.setAttribute('aria-hidden', 'true');
   const g = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }); if (!g) throw Error('there is no WebGL 2'); over.prepend(canvas);
   let prog, where, buffer, sheet, dens = 1, debt = 0, was = 0, shown = true, gone = false, many = 0, data = new Float32Array(0), told = new Map(), said = new Map(), wanted = '', dead = false;
