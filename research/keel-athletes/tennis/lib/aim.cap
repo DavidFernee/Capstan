@@ -8,10 +8,13 @@ P3 toward_(int dx,int dz){int l=m_max(whole_root_(dx*dx+dz*dz),1);return p3(dx*W
 Fly sent_(P3 from_,P3 way,int up,int speed,int top,int side){int a=q_degrees(up);int c=q_to(q_cos(a),speed);int s=q_to(q_sin(a),speed);
     // topspin turns about the level line to the left of the way it goes; sidespin about the upright
     return fly(from_,p3(c*way.x/WHOLE,s,c*way.z/WHOLE),p3(top*way.z/WHOLE,side,-top*way.x/WHOLE));}
-export Aimed? aimed(P3 from_,int to_x,int to_z,int speed,int top,int side){
+export Aimed? aimed(P3 from_,int to_x,int to_z,int speed,int top,int side){return aimed_in_(from_,to_x,to_z,speed,top,side,false);}
+// The higher of the two: a lob.
+export Aimed? lobbed(P3 from_,int to_x,int to_z,int speed,int top){return aimed_in_(from_,to_x,to_z,speed,top,0,true);}
+Aimed? aimed_in_(P3 from_,int to_x,int to_z,int speed,int top,int side,bool high){
     P3 way=toward_(to_x-from_.x,to_z-from_.z);int far=whole_root_((to_x-from_.x)*(to_x-from_.x)+(to_z-from_.z)*(to_z-from_.z));Fly go=sent_(from_,way,0,speed,top,side);Flown f=flown(go,HARD_COURT);int up=0;
-    for(int turn=0;turn<4;turn+=1){int lo=-2500;int hi=3600;
-        for(int i=0;i<16&&hi-lo>1;i+=1){up=(lo+hi)/2;go=sent_(from_,way,up,speed,top,side);f=flown(go,HARD_COURT);int d=whole_root_((f.x-from_.x)*(f.x-from_.x)+(f.z-from_.z)*(f.z-from_.z));if(d<far){lo=up;}else{hi=up;}}
+    for(int turn=0;turn<4;turn+=1){int lo=-2500;int hi=3600;if(high){lo=8000;hi=4500;}
+        for(int i=0;i<16&&m_abs(hi-lo)>1;i+=1){up=(lo+hi)/2;go=sent_(from_,way,up,speed,top,side);f=flown(go,HARD_COURT);int d=whole_root_((f.x-from_.x)*(f.x-from_.x)+(f.z-from_.z)*(f.z-from_.z));if(d<far){lo=up;}else{hi=up;}}
         int off_x=to_x-f.x;int off_z=to_z-f.z;if(m_abs(off_x)<12&&m_abs(off_z)<60){return new Aimed{go:go,f:f,up:up};}
         way=toward_(way.x*far/WHOLE+off_x,way.z*far/WHOLE+off_z);}
     return none;}

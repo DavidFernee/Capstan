@@ -10,6 +10,9 @@ export struct Player { Physique b;bool left;int end;}                // end: -1 
 export Player player(Physique b,bool left,int end){return new Player{b:b,left:left,end:end};}
 export struct Shot { int who;int kind;int at;P3 place;P3 home;Fly in_;Fly go;Flown f;Swing swing;Movement m;Played g;int ran;int run_ms;int bounced_at;     // at: when it is met, ms from the first movement of the serve; place: where, mm; home: where the movement begins, mm; ran, run_ms: from where the last stroke ended
     int begins(){return self.at-self.m.strikes;}
+    // When the run up to it is over, and when the next may begin.
+    int set(){return self.begins()+set_by(self.m);}
+    int free(){return self.begins()+free_from(self.m);}
     int ends(){return self.begins()+self.m.lasts();}
 }
 // From a player's own terms to the court's, and back: the same turn, half way round.
@@ -21,24 +24,24 @@ const int WAITS=1500;                                                           
 
 P3 whole_mm_(P3 a){return p3(a.x/PER_MM,a.y/PER_MM,a.z/PER_MM);}
 P3 to_long_(P3 a){return p3(q_to(a.x,WHOLE),q_to(a.y,WHOLE),q_to(a.z,WHOLE));}
-export struct Rally { List<P3> seen;List<Player> who;List<Shot> shots;List<string> wrong;List<Run> runs;List<int> run_of;                // runs: those that have been asked for; run_of: which shot each leads up to
+export struct Rally { P3 middle;int stands;List<P3> seen;List<Player> who;List<Shot> shots;List<string> wrong;List<Run> runs;List<int> run_of;                // runs: those that have been asked for; run_of: which shot each leads up to; middle: where a player goes back to after a stroke, mm, in their own terms; stands: how far from the net they would like to take the next ball, or 0 for where the stroke is usually taken
     // A player at any moment of the point, in their own terms: they face +z, and `about` turns a place to the court's.
     // Their head turns after the ball, as far as a neck goes.
     Moment stance(int who,int ms){Moment m=self.stance_(who,ms);Player p=self.who[who];Rig g=boned(p.b,m.p);put_hips_(g,m.hip);P3 h=p3(g.head.o.x/PER_MM,g.head.o.y/PER_MM,g.head.o.z/PER_MM);List<P3> l=new List<P3>();for(int i=-4;i<=4;i+=1){l.push(less(about(self.where_(ms-30+i*45),p.end),h));}m.p=looking_at(m.p,l);return m;}
     // Where the ball is, mm, from a list made once: every hundredth of a second.
     P3 where_(int ms){if(self.seen.len()==0){Fly b=self.ball(0);for(int t=0;t<=self.after();t+=10){if(t%200==0||t<=self.last().bounced_at){b=self.ball(t);}else{self.rolls_(b,10);}self.seen.push(from_q(b.at));}}return self.seen[m_clamp(ms/10,0,self.seen.len()-1)];}
-    Moment stance_(int who,int ms){int next=-1;int last=-1;for(int i=self.shots.len()-1;i>=0;i-=1){if(self.shots[i].who==who){if(self.shots[i].begins()>ms){next=i;}else if(last<0){last=i;}}}
-        if(last>=0&&ms<self.shots[last].ends()){return self.stroke_(last,ms-self.shots[last].begins());}if(last<0&&who==self.shots[0].who){return self.stroke_(0,0);}
+    Moment stance_(int who,int ms){int next=-1;int last=-1;for(int i=self.shots.len()-1;i>=0;i-=1){if(self.shots[i].who==who){if(self.shots[i].set()>ms){next=i;}else if(last<0){last=i;}}}
+        if(last>=0&&ms<self.shots[last].free()){return self.stroke_(last,ms-self.shots[last].begins());}if(last<0&&who==self.shots[0].who){return self.stroke_(0,0);}
         if(next<0){next=self.shots.len()+who;}Run u=self.run_to(next);int from=self.starts_(next);return u.at(ms-from);}
     // When the run up to a shot begins: when the stroke before it is over, or for whoever has not struck yet some time before. Past the last shot is the way back to the middle after it.
-    int starts_(int i){int k=self.before_(i);if(k<0){return self.shots[i].begins()-WAITS;}return self.shots[k].ends();}
+    int starts_(int i){int k=self.before_(i);if(k<0){return self.shots[i].set()-WAITS;}return self.shots[k].free();}
     int before_(int i){int w=self.who_(i);for(int k=m_min(i,self.shots.len())-1;k>=0;k-=1){if(self.shots[k].who==w){return k;}}return -1;}
     int who_(int i){if(i<self.shots.len()){return self.shots[i].who;}return i-self.shots.len();}
     Moment stroke_(int i,int ms){Shot q=self.shots[i];Player p=self.who[q.who];ms=m_clamp(ms,0,q.m.lasts());P3 h=put_at_(q.g.hip_at(ms),about(q.home,p.end));Stance s=q.g.at(p.b,ms);s.n[0]=h.x/PER_MM;s.n[2]=h.z/PER_MM;return new Moment{p:s,l:q.m.led_at(ms),hip:h,on:q.m.on_at(ms)};}
     // How a player gets to a shot from the one they played before it, by way of the middle and a hop as the other strikes.
-    Run run_to(int i){for(int k=0;k<self.runs.len();k+=1){if(self.run_of[k]==i){return self.runs[k];}}int w=self.who_(i);Player p=self.who[w];int k=self.before_(i);Played ready=played(p.b,self.with_hand_(p,READY));P3 middle=p3(0,0,-COURT_LONG/2-900);int from=self.starts_(i);
-        Played one=ready;P3 home=middle;int since=0;if(k>=0){Shot a=self.shots[k];one=a.g;home=about(a.home,p.end);since=a.m.lasts();}Played two=ready;P3 to=middle;int ms=1400;int hit=-1;
-        if(i<self.shots.len()){Shot q=self.shots[i];two=q.g;to=about(q.home,p.end);ms=q.begins()-from;hit=self.shots[i-1].at-from;if(k<0){home=p3(to.x*9/10,0,to.z);middle=home;}}
+    Run run_to(int i){for(int k=0;k<self.runs.len();k+=1){if(self.run_of[k]==i){return self.runs[k];}}int w=self.who_(i);Player p=self.who[w];int k=self.before_(i);Played ready=played(p.b,self.with_hand_(p,READY));P3 middle=self.middle;int from=self.starts_(i);
+        Played one=ready;P3 home=middle;int since=0;if(k>=0){Shot a=self.shots[k];one=a.g;home=about(a.home,p.end);since=free_from(a.m);}Played two=ready;P3 to=middle;int ms=1400;int hit=-1;
+        if(i<self.shots.len()){Shot q=self.shots[i];two=q.g;to=about(q.home,p.end);ms=q.set()-from;hit=self.shots[i-1].at-from;if(k<0){home=p3(to.x*9/10,0,to.z);middle=home;}}
         Run r=run(p.b,one,since,home,ready,middle,two,to,hit,ms);self.runs.push(r);self.run_of.push(i);return r;}
     Shot last(){return self.shots[self.shots.len()-1];}
     Movement with_hand_(Player p,int kind){Movement m=stroke(kind);if(p.left){return left_handed(m);}return m;}
@@ -50,8 +53,13 @@ export struct Rally { List<P3> seen;List<Player> who;List<Shot> shots;List<strin
     // `kept` is in the court's terms.
     void put_(int who,int kind,int at,P3 place,P3 home,Fly in_,Aimed a,Swing s,Movement m,Played g){
         int e=self.who[who].end;int n=self.shots.len();if(clears(a.f)<0){self.wrong.push($"shot {n} is in the net, {-clears(a.f)} mm down");}Flown f=a.f;Flown w=new Flown{x:f.x,z:f.z,ms:f.ms,net:f.net,net_x:f.net_x,landed:about_ball(f.landed,e),b:about_ball(f.b,e)};if(e>0){w.x=-f.x;w.z=-f.z;w.net_x=-f.net_x;}
-        int ran=0;int run_ms=0;for(int i=0;i<n;i+=1){Shot q=self.shots[i];if(q.who==who){P3 c=whole_mm_(q.g.hip_at(q.m.lasts()));P3 h=about(p3(q.home.x*-e+c.x,0,q.home.z*-e+c.z),e);if(e<0){h=p3(q.home.x+c.x,0,q.home.z+c.z);}P3 o=about(home,e);ran=whole_root_((o.x-h.x)*(o.x-h.x)+(o.z-h.z)*(o.z-h.z));run_ms=at-m.strikes-q.ends();}}
+        int ran=0;int run_ms=0;for(int i=0;i<n;i+=1){Shot q=self.shots[i];if(q.who==who){P3 c=whole_mm_(q.g.hip_at(free_from(q.m)));P3 to=whole_mm_(g.hip_at(set_by(m)));P3 h=about(p3(q.home.x*-e+c.x,0,q.home.z*-e+c.z),e);if(e<0){h=p3(q.home.x+c.x,0,q.home.z+c.z);}P3 o=about(p3(home.x+to.x,0,home.z+to.z),e);ran=whole_root_((o.x-h.x)*(o.x-h.x)+(o.z-h.z)*(o.z-h.z));run_ms=at-m.strikes+set_by(m)-q.free();}}
         self.shots.push(new Shot{who:who,kind:kind,at:at,place:about(place,e),home:about(home,e),in_:about_ball(in_,e),go:about_ball(a.go,e),f:w,swing:new Swing{v:about(s.v,e),face:about(s.face,e),off:s.off},m:m,g:g,ran:ran,run_ms:run_ms,bounced_at:at+a.f.ms});}
+    // A ball sent in by a coach's hand, basket or machine, and by nobody's stroke: at a moment, from a place on the other side in that side's terms, to come down at x and z in the terms of whoever is to hit it, who is always the first player.
+    void feed(int at,P3 from_,int x,int z,int speed,int top){self.feed_(at,from_,x,z,aimed(from_,-x,-z,speed,top,0));}
+    // The same, sent up high.
+    void lob(int at,P3 from_,int x,int z,int speed){self.feed_(at,from_,x,z,lobbed(from_,-x,-z,speed,0));}
+    void feed_(int at,P3 from_,int x,int z,Aimed? way){Movement m=self.with_hand_(self.who[1],READY);Played g=played(self.who[1].b,m);if(let a=way){Fly still=fly(from_,p3(0,0,0),p3(0,0,0));self.put_(1,READY,at,from_,p3(from_.x,0,from_.z),still,a,needed(still,a.go),m,g);}else{self.wrong.push($"feed {self.shots.len()}: no way up takes it there");}}
     // The other player sends it back.
     void reply(int kind,int x,int z,int speed,int top){self.reply_(kind,x,z,speed,top,false);}
     // The same, out of the air.
@@ -60,13 +68,13 @@ export struct Rally { List<P3> seen;List<Player> who;List<Shot> shots;List<strin
         if(self.shots.len()==0){self.wrong.push("nobody has served");return;}Shot l=self.last();int who=1-l.who;Player p=self.who[who];int e=p.end;int n=self.shots.len();Movement plain=self.with_hand_(p,kind);Movement m=to_send(p.b,plain,usual_speed(kind),usual_face(kind));Played g=played(p.b,m);
         // How high the ball is where the player would like to be, and at its highest: the stroke is played to a ball of that height, as far as it can be.
         int like= -COURT_LONG/2-700;if(n==2){like= -COURT_LONG/2+800;}       // whoever served has no time to go back far
-        Fly t=about_ball(l.go,e);if(in_air){like= -2600;}else{t=about_ball(l.f.b,e);}int there=0;int top_=0;for(int us=0;us<1500000;us+=4000){onward(t,4000);int y=q_to(t.at.y,1000);if(y<BALL_ROUND){break;}if(!in_air||q_to(t.at.z,1000)< -400){top_=m_max(top_,y);}if(q_to(t.at.z,1000)>like){there=y;}}
+        if(in_air){like= -2600;}if(self.stands!=0){like= -self.stands;}Fly t=about_ball(l.go,e);if(!in_air){t=about_ball(l.f.b,e);}int there=0;int top_=0;for(int us=0;us<3200000;us+=4000){onward(t,4000);int y=q_to(t.at.y,1000);if(y<BALL_ROUND){break;}if(!in_air||q_to(t.at.z,1000)< -400){top_=m_max(top_,y);}if(q_to(t.at.z,1000)>like){there=y;}}
         int want=m_min(there,top_-70);Movement base=plain;int up=0;
         // The stroke, how high it is met and where the ball is taken hang on each other, so they are settled together; only the last pass counts.
         for(int i=0;i<PASSES;i+=1){P3 h=whole_mm_(g.hit(p.b).place);if(i<PASSES-1){up=m_clamp(up+want-h.y,-260,260);plain=raised(base,up);}int at=0;Fly b=about_ball(l.go,e);int start=l.at;if(!in_air){b=about_ball(l.f.b,e);start=l.bounced_at;}
             // The ball is at the height this body meets it at twice, going up and coming down. It is met where that lets the player stand nearest to where they would like to: a step behind the baseline, or at the net for a volley.
             int best=1<<40;Fly met=same_ball(b);int over=q_to(b.at.y,1000)-h.y;
-            for(int us=1000;us<1800000;us+=1000){onward(b,1000);int y=q_to(b.at.y,1000);if(y<BALL_ROUND){break;}int now=y-h.y;if((now<0)!=(over<0)||now==0){int z1=q_to(b.at.z,1000);int far=m_abs(z1-like);if(far<best&&z1< -400){best=far;met=same_ball(b);at=start+us/1000;}}over=now;}
+            for(int us=1000;us<3200000;us+=1000){onward(b,1000);int y=q_to(b.at.y,1000);if(y<BALL_ROUND){break;}int now=y-h.y;if((now<0)!=(over<0)||now==0){int z1=q_to(b.at.z,1000);int far=m_abs(z1-like);if(far<best&&z1< -400){best=far;met=same_ball(b);at=start+us/1000;}}over=now;}
             if(best>8000){if(i<PASSES-1){m=to_send(p.b,plain,usual_speed(kind),usual_face(kind));g=played(p.b,m);continue;}self.wrong.push($"shot {n}: the ball never comes to {h.y} mm up where it could be met; it goes no higher than {top_}");return;}
             P3 at_=from_q(met.at);P3 home=p3(at_.x-h.x,0,at_.z-h.z);
             if(let a=aimed(at_,x,z,speed,top,0)){Swing s=needed(met,a.go);if(i==PASSES-1){self.put_(who,kind,at,at_,home,met,a,s,m,g);Shot u=self.last();if(!in_singles(u.f.x,u.f.z,-e)){self.wrong.push($"shot {n} is out");}}else{m=to_send(p.b,plain,from_q(s.v),to_long_(s.face));g=played(p.b,m);}}
@@ -83,7 +91,7 @@ export struct Rally { List<P3> seen;List<Player> who;List<Shot> shots;List<strin
     int after(){return self.lasts()+5500;}
     int lasts(){Shot l=self.last();return m_max(l.ends(),l.bounced_at+500);}
 }
-export Rally rally(Player a,Player c){a.end=-1;c.end=1;List<Player> l=new List<Player>();l.push(a);l.push(c);return new Rally{seen:new List<P3>(),who:l,shots:new List<Shot>(),wrong:new List<string>(),runs:new List<Run>(),run_of:new List<int>()};}
+export Rally rally(Player a,Player c){a.end=-1;c.end=1;List<Player> l=new List<Player>();l.push(a);l.push(c);return new Rally{middle:p3(0,0,-COURT_LONG/2-900),stands:0,seen:new List<P3>(),who:l,shots:new List<Shot>(),wrong:new List<string>(),runs:new List<Run>(),run_of:new List<int>()};}
 // Two invented people, and a point between them: a serve out wide, a two-handed return, strokes from the back, a slice, and a forehand down the line.
 export Rally first_point(){Player a=player(player_build(NEAR_ONE),false,-1);Player c=player(player_build(FAR_ONE),true,1);Rally r=rally(a,c);
     r.serve(true,2600,5300,46000,rpm(1500));r.reply(BACKHAND_DRIVE,1900,8300,30000,rpm(2100));r.reply(FOREHAND_DRIVE,2400,9800,32000,rpm(2900));r.reply(FOREHAND_DRIVE,2200,9700,31000,rpm(2900));r.reply(BACKHAND_SLICE,-900,8600,22000,rpm(-1900));r.reply(FOREHAND_DRIVE,0,9700,30000,rpm(2900));r.reply(FOREHAND_DRIVE,-3500,9400,36000,rpm(2300));return r;}

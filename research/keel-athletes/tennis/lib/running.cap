@@ -1,7 +1,7 @@
 // Keel tennis: running. How a player gets from where one stroke leaves them to where the next begins, by way of the ready position and a split step.
 //
 //   Run r=run(b,one,home,ready,middle,two,to,hit,ms);   Moment q=r.at(t);
-//        one, two: strokes (Played); home, to: where each begins, mm; ready: them waiting; middle: where they would like to wait; hit: when the other player strikes, ms, or -1; ms: how long there is
+//        one, two: strokes (Played); home, to: where each begins, mm; ready: them waiting; middle: where they would like to wait; since: the moment of the first that the run begins at; hit: when the other player strikes, ms, or -1; ms: how long there is, to set_by of the second
 //
 // THE ORDER OF THINGS. They go back towards the middle, as far as there is time for; as the other strikes they hop, both feet off the ground, and land wide and low; then they go to the ball, and stop.
 // WHAT IS MEASURED. The hop leaves the ground 5 ms after the other's racquet meets the ball and lands at 133, and they set off sideways at 177 (Navia and others 2022, experts returning serves). Between
@@ -9,9 +9,15 @@
 // so are its rules for where a foot goes: under the body, but to one side of it by what the push has to be.
 // WHAT IS SUPPOSED. That quick steps between strokes come every quarter of a second; that somebody going slower than 1.9 m/s goes sideways, facing the net, and faster turns their hips and runs; how low they are.
 //
+// THE STROKES RUN OVER INTO IT. Nobody finishes a follow-through and then sets off, or arrives and then takes the racquet back: the legs go while the arms finish, and the racquet goes back on the way. So a run begins FREES after
+// one ball is met and is over SETS before the next one is, and through it the trunk and the arms go on with the one stroke and begin the other. Training drills showed what was wrong without it: to be in time for balls fed two and a
+// half seconds apart, players had to push off with four times their weight. A volley, which is a block, is reached later still: BLOCKS. SUPPOSED: all three.
+//
 // A foot that is down stays by its ball until it is lifted, and hips, knees and ankles are worked out from that, so nothing slides.
 const int HOPS=5;const int LANDS=133;const int GOES=177;                                   // ms after the other's stroke
 const int SIDEWAYS=1900;                                                             // mm a second: faster than this and they turn and run
+const int BACK_AT=1700;                                                              // mm a second, back to the middle with time to spare
+const int CROUCH=45;                                                                 // mm, how much lower than at a jog somebody goes who is ready for a ball. SUPPOSED
 const int EASY_PACE=3400;                                                            // mm a second, the run without the setting off and stopping, when there is no hop to be ready for
 export struct Moment { Stance p;Lead l;P3 hip;int on; }                                // hip: 1/32 mm, in the player's own terms; on: which foot is down, or BOTH_FEET
 export struct Print_ { P3 ball;P3 toe; }                                                    // where the ball of a foot is, and which way the foot points
@@ -28,8 +34,13 @@ export struct Leg_of_way { int from;int till;P3 a;P3 b;P3 va;P3 vb;
     int pace(){return whole_root_((self.b.x-self.a.x)*(self.b.x-self.a.x)+(self.b.z-self.a.z)*(self.b.z-self.a.z))*1000/m_max(self.till-self.from,1);}
 }
 // Somebody at one end of a run: how they are, how they hold the racquet, and where their hips are.
-export struct End_ { Stance p;Lead l;Grip g;P3 h;List<Print_> f; }
-export struct Run { Physique b;Movement m;End_ a;End_ r;End_ z;List<Leg_of_way> way;List<int> turns;Goer g;List<Print_> down;int ms;int busy;int steps;int turn;int hand;int off_;int on_;bool holds;           // off_, on_: when they hop and land, or -1; turns: how far round they are in each part of the way, degrees; down: where each footfall of `g` is
+// v: how fast the hips are going, mm a second.
+export struct End_ { Stance p;Lead l;Grip g;P3 h;P3 v;List<Print_> f; }
+const int SETS=280;const int BLOCKS=120;const int FREES=200;                                                     // ms
+// The moment of a stroke that its run up is over by, and the moment from which they may go. A stroke met in the air is played from start to finish where it is.
+export int set_by(Movement m){if(m.on_at(m.strikes)==IN_AIR){return 0;}int sets=SETS;if(m.gap==0&&m.strikes<450){sets=BLOCKS;}return m_max(m.strikes-sets,0);}
+export int free_from(Movement m){if(m.on_at(m.strikes)==IN_AIR){return m.lasts();}return m_min(m.strikes+FREES,m.lasts());}
+export struct Run { Physique b;Movement m;End_ a;End_ r;End_ z;List<Leg_of_way> way;List<int> turns;Goer g;List<Print_> down;int ms;int busy;int tail;int lead_in;List<Played> strokes;int steps;int turn;int hand;int off_;int on_;bool holds;           // tail, lead_in: how long the stroke before goes on for and how much of the next is played on the way, ms; strokes: those two, if there are any; off_, on_: when they hop and land, or -1; turns: how far round they are in each part of the way, degrees; down: where each footfall of `g` is
     int part_(int t){int i=0;while(i<self.way.len()-1&&self.way[i].till<=t){i+=1;}return i;}
     P3 over(int t){return self.way[self.part_(t)].at(t);}                                                                       // mm
     P3 speed(int t){P3 a=self.over(t-10);P3 b=self.over(t+10);return p3((b.x-a.x)*50,0,(b.z-a.z)*50);}
@@ -60,8 +71,11 @@ export struct Run { Physique b;Movement m;End_ a;End_ r;End_ z;List<Leg_of_way> 
     // A foot is lifted before the body has gone further from it than a leg can reach.
     void lifts_in_time_(){for(int i=0;i<self.g.falls.len();i+=1){Fall_ f=self.g.falls[i];while(!f.stays&&f.off>m_max(f.on+50,20)){P3 h=self.over(f.off);P3 q=self.down[i].ball;int x=q.x/PER_MM-h.x;int z=q.z/PER_MM-h.z;if(whole_root_(x*x+z*z)<self.b.tall*30/100){break;}f.off-=10;}}}
     bool is_down(int s,int t){return self.g.on_at_(t)==BOTH_FEET||self.g.on_at_(t)==s;}
-    Moment at(int t){t=m_clamp(t,0,self.ms);End_ from=self.a;End_ to=self.z;int w=0;int lead=self.busy;int a=self.facing(t);
-        if(self.off_>=0){if(t<self.off_){to=self.r;w=smooth_(t*1024/m_clamp(self.off_,1,620));}else{from=self.r;lead=m_clamp(self.busy-self.on_,1,640);w=smooth_((t-(self.busy-lead))*1024/lead);}}else{w=smooth_(t*1024/m_max(self.busy,1));}
+    // One end as the stroke there has it at this moment, `at_` ms into the stroke: the same feet and place, with the trunk, arms and racquet moving on.
+    End_ live_(End_ e,int which,int set,int at_){if(self.strokes.len()==0){return e;}Played g=self.strokes[which];Lead l=g.m.led_at(at_);if(dot_(e.l.face,g.m.led_at(set).face)<0){l=new Lead{at:0,grip:l.grip,along:l.along,face:less_(l.face)};}return new End_{p:g.at(self.b,at_),l:l,g:e.g,h:e.h,v:e.v,f:e.f};}
+    Moment at(int t){t=m_clamp(t,0,self.ms);End_ from=self.a;End_ to=self.z;int w=0;int a=self.facing(t);if(self.strokes.len()>0){int s0=self.strokes[0].m.lasts()-self.tail;from=self.live_(self.a,0,s0,s0+m_min(t,self.tail));to=self.live_(self.z,1,self.lead_in,m_max(self.lead_in-(self.ms-t),0));}
+        int hold=self.tail/2;int done=self.busy-self.lead_in*2/3;
+        if(self.off_>=0){if(t<self.off_){to=self.r;hold=m_min(hold,self.off_/3);w=smooth_((t-hold)*1024/m_clamp(self.off_-hold,1,620));}else{from=self.r;done=m_max(done,self.on_+200);int lead=m_clamp(done-self.on_,1,640);w=smooth_((t-(done-lead))*1024/lead);}}else{done=m_max(done,hold+200);w=smooth_((t-hold)*1024/m_max(done-hold,1));}
         // The trunk: from one way of standing to the next, turned as far as they are turned, leaning into every push, and the shoulders against the hips at a run.
         Stance p=stance_between(from.p,to.p,w,1024);P3 v=self.speed(t);int fast=whole_root_(v.x*v.x+v.z*v.z);Print_ left=self.foot_at_(0,t);Print_ right=self.foot_at_(1,t);P3 ahead=yawed_(p3(0,0,WHOLE),a);P3 across=yawed_(p3(WHOLE,0,0),a);
         int stride=m_clamp((((right.ball.x-left.ball.x)/PER_MM*(ahead.x>>10)+(right.ball.z-left.ball.z)/PER_MM*(ahead.z>>10))>>10)*1024/600,-1024,1024)*m_clamp(fast-900,0,2200)/2200;
@@ -101,15 +115,15 @@ Print_ eased_print_(Print_ f,Print_ to,int w,bool there){P3 b=f.ball;if(there){b
 P3 in_reach_(P3 q,P3 h,int most){int x=q.x-h.x;int z=q.z-h.z;int d=whole_root_(x*x+z*z);if(d<=most){return q;}return p3(h.x+x*most/d,0,h.z+z*most/d);}
 int foot_leaves_like_(int v){return 0-m_clamp(26+v/130,26,52);}
 P3 mm_of_(P3 a){return p3(a.x/PER_MM,0,a.z/PER_MM);}
-End_ end_of_(Physique b,Played g,int t,P3 home,int hand){Stance p=g.at(b,t);P3 h=put_at_(g.hip_at(t),home);return new End_{p:p,l:g.m.led_at(t),g:g.m.grips[hand],h:h,f:prints_(b,p,h)};}
+End_ end_of_(Physique b,Played g,int t,P3 home,int hand){Stance p=g.at(b,t);P3 h=put_at_(g.hip_at(t),home);P3 u=g.hip_at(m_max(t-20,0));P3 v=g.hip_at(m_max(t-20,0)+40);return new End_{p:p,l:g.m.led_at(t),g:g.m.grips[hand],h:h,v:p3((v.x-u.x)*25/PER_MM,0,(v.z-u.z)*25/PER_MM),f:prints_(b,p,h)};}
 // For a backhand the other face hits, so the same grip has another number: it is put in the first one's terms.
 void same_face_(End_ to,End_ first){if(m_abs(to.g.turn-first.g.turn)>90){int by=-180;if(to.g.turn<first.g.turn){by=180;}to.g=new Grip{turn:to.g.turn+by,slant:to.g.slant,up:to.g.up,firm:to.g.firm};to.l=new Lead{at:0,grip:to.l.grip,along:to.l.along,face:less_(to.l.face)};}}
 int turned_for_(Leg_of_way w){if(w.pace()<=SIDEWAYS){return 0;}int a=bearing_(less(w.b,w.a));int t=m_clamp(a,-75,75);if(m_abs(a)>120){t=t/2;}return t;}
 // The way with a hop in it: how far back towards the middle they can get, and how fast they are going as they hop, for the push that the hardest part takes.
-List<Leg_of_way> best_way_(P3 a,P3 middle,P3 z,int off,int goes,int ms){List<Leg_of_way> best=new List<Leg_of_way>();int least=1<<60;P3 none_=p3(0,0,0);
+List<Leg_of_way> best_way_(P3 a,P3 middle,P3 z,P3 from_,P3 into,int off,int goes,int ms){List<Leg_of_way> best=new List<Leg_of_way>();int least=1<<60;
     for(int i=0;i<=10;i+=1){for(int j=0;j<=10;j+=1){P3 r=p3(a.x+(middle.x-a.x)*i/10,0,a.z+(middle.z-a.z)*i/10);r=p3(r.x+(z.x-r.x)*j/10,0,r.z+(z.z-r.z)*j/10);
         for(int k=0;k<6;k+=1){P3 v=p3(((r.x-a.x)*1000/m_max(off,1)+(z.x-r.x)*1000/m_max(ms-goes,1))*k/6,0,((r.z-a.z)*1000/m_max(off,1)+(z.z-r.z)*1000/m_max(ms-goes,1))*k/6);int fast=whole_root_(v.x*v.x+v.z*v.z);if(fast>2100){v=p3(v.x*2100/fast,0,v.z*2100/fast);}P3 q=p3(r.x+v.x*(goes-off)/1000,0,r.z+v.z*(goes-off)/1000);
-            List<Leg_of_way> l=new List<Leg_of_way>();l.push(new Leg_of_way{from:0,till:off,a:a,b:r,va:none_,vb:v});l.push(new Leg_of_way{from:off,till:goes,a:r,b:q,va:v,vb:v});l.push(new Leg_of_way{from:goes,till:ms,a:q,b:z,va:v,vb:none_});
+            List<Leg_of_way> l=new List<Leg_of_way>();l.push(new Leg_of_way{from:0,till:off,a:a,b:r,va:from_,vb:v});l.push(new Leg_of_way{from:off,till:goes,a:r,b:q,va:v,vb:v});l.push(new Leg_of_way{from:goes,till:ms,a:q,b:z,va:v,vb:into});
             int hard=m_max(l[0].hardest(),l[2].hardest());int d=whole_root_((r.x-middle.x)*(r.x-middle.x)+(r.z-middle.z)*(r.z-middle.z));int cost=d+hard/10+m_max(m_min(fast,2100)-1660,0)+m_max(hard-5500,0)*3;if(cost<least){least=cost;best=l;}}}}return best;}
 // Somebody with nothing in their hands, going from one pose to another where they are put, mm; `lift` is how high the hips are in each.
 export Run run_bare(Physique b,Stance one,P3 home,Stance two,P3 to,int ms){End_ a=bare_end_(b,one,home);End_ z=bare_end_(b,two,to);Run u=run_between(b,a,a,z,-1,ms,RIGHT_SIDE,false);return u;}
@@ -117,28 +131,30 @@ export Run run_bare(Physique b,Stance one,P3 home,Stance two,P3 to,int ms){End_ 
 export Run run_onto(Physique b,End_ a,End_ z,int ms){return run_between(b,a,a,z,-1,ms,RIGHT_SIDE,false);}
 // A pose with the hips at a place, mm, y how high, and the balls of the feet on the ground at two others, the left one first.
 export End_ planted(Physique b,Stance p,P3 hip,P3 left,P3 right){End_ e=bare_end_(b,p,p3(0,0,0));e.h=p3(hip.x*PER_MM,hip.y*PER_MM,hip.z*PER_MM);e.f=new List<Print_>();for(int s=0;s<2;s+=1){P3 q=left;if(s==1){q=right;}P3 up=ball_of_foot_(b,boned(b,p),s);e.f.push(new Print_{ball:p3(q.x*PER_MM,m_clamp(up.y,0,4*PER_MM),q.z*PER_MM),toe:one_long(p3((1-2*s)*140*1000,0,1000000))});}return e;}
-export End_ bare_end_(Physique b,Stance p,P3 at_){Stance q=stance_between(p,p,0,1);q.n[0]=0;q.n[2]=0;Rig r=boned(b,q);P3 h=put_at_(p3(r.pelvis.o.x,r.pelvis.o.y,r.pelvis.o.z),at_);return new End_{p:q,l:new Lead{at:0,grip:p3(0,0,WHOLE),along:p3(0,0,WHOLE),face:p3(WHOLE,0,0)},g:new Grip{turn:0,slant:0,up:0,firm:0},h:h,f:prints_(b,q,h)};}
+export End_ bare_end_(Physique b,Stance p,P3 at_){Stance q=stance_between(p,p,0,1);q.n[0]=0;q.n[2]=0;Rig r=boned(b,q);P3 h=put_at_(p3(r.pelvis.o.x,r.pelvis.o.y,r.pelvis.o.z),at_);return new End_{p:q,l:new Lead{at:0,grip:p3(0,0,WHOLE),along:p3(0,0,WHOLE),face:p3(WHOLE,0,0)},g:new Grip{turn:0,slant:0,up:0,firm:0},h:h,v:p3(0,0,0),f:prints_(b,q,h)};}
 export Run run(Physique b,Played one,int since,P3 home,Played ready,P3 middle,Played two,P3 to,int hit,int ms){
-    int hand=one.m.limb;if(one.m.hands==2){hand=1-hand;}End_ a=end_of_(b,one,since,home,hand);End_ r=end_of_(b,ready,0,middle,hand);End_ z=end_of_(b,two,0,to,hand);same_face_(r,a);same_face_(z,r);return run_between(b,a,r,z,hit,ms,hand,true);}
+    int sets=set_by(two.m);int hand=one.m.limb;if(one.m.hands==2){hand=1-hand;}End_ a=end_of_(b,one,since,home,hand);End_ r=end_of_(b,ready,0,middle,hand);End_ z=end_of_(b,two,sets,to,hand);same_face_(r,a);same_face_(z,r);Run u=run_between(b,a,r,z,hit,ms,hand,true);u.tail=one.m.lasts()-since;u.lead_in=sets;u.strokes.push(one);u.strokes.push(two);return u;}
 // `holds`: there is a racquet in that hand.
 Run run_between(Physique b,End_ a,End_ r,End_ z,int hit,int ms,int hand,bool holds){
-    P3 h0=mm_of_(a.h);P3 h1=mm_of_(z.h);int off=(hit+HOPS)/10*10;int on=(hit+LANDS)/10*10;int goes=(hit+GOES)/10*10;int busy=ms;List<Leg_of_way> way=new List<Leg_of_way>();P3 still=p3(0,0,0);
-    if(hit<0||off<190||ms-goes<40){off=-1;on=-1;int far=whole_root_((h1.x-h0.x)*(h1.x-h0.x)+(h1.z-h0.z)*(h1.z-h0.z));busy=m_clamp(far*1000/EASY_PACE+500,m_min(500,ms),m_max(ms,1));if(same_prints_(a.f,z.f)){busy=ms;}way.push(new Leg_of_way{from:0,till:busy,a:h0,b:h1,va:still,vb:still});}else{way=best_way_(h0,mm_of_(r.h),h1,off,goes,ms);}
+    P3 h0=mm_of_(a.h);P3 h1=mm_of_(z.h);int off=(hit+HOPS)/10*10;int on=(hit+LANDS)/10*10;int goes=(hit+GOES)/10*10;int busy=ms;int waits=off-90;List<Leg_of_way> way=new List<Leg_of_way>();P3 into=z.v;
+    if(hit<0||off<190||ms-goes<40){off=-1;on=-1;int far=whole_root_((h1.x-h0.x)*(h1.x-h0.x)+(h1.z-h0.z)*(h1.z-h0.z));int sets_out=500;if(holds){sets_out=800;}busy=m_clamp(far*1000/EASY_PACE+sets_out,m_min(sets_out,ms),m_max(ms,1));if(same_prints_(a.f,z.f)){busy=ms;}if(busy<ms){into=p3(0,0,0);}way.push(new Leg_of_way{from:0,till:busy,a:h0,b:h1,va:a.v,vb:into});}else{way=best_way_(h0,mm_of_(r.h),h1,a.v,z.v,off,goes,ms);
+        // With time to spare they go back to the middle, stop there and wait on both feet for the other to strike; nobody marches on the spot.
+        P3 mid=mm_of_(r.h);int back=far_apart(h0,mid)*1000/BACK_AT+500;Leg_of_way out=new Leg_of_way{from:goes,till:ms,a:mid,b:h1,va:p3(0,0,0),vb:z.v};if(back+300<=off&&out.hardest()<m_max(way[2].hardest(),6000)){waits=back;way=new List<Leg_of_way>();way.push(new Leg_of_way{from:0,till:back,a:h0,b:mid,va:a.v,vb:p3(0,0,0)});way.push(new Leg_of_way{from:off,till:goes,a:mid,b:mid,va:p3(0,0,0),vb:p3(0,0,0)});way.push(out);}}
     List<int> turns=new List<int>();int turn=0;for(int i=0;i<way.len();i+=1){int k=turned_for_(way[i]);if(off>=0&&i==1){k=0;}turns.push(k);if(m_abs(k)>m_abs(turn)){turn=k;}}
     Movement m=movement("running",BY_GEAR,hand,0);m.hands=1;m.meets=TO_STRINGS;for(int i=0;i<2;i+=1){m.grips.push(a.g);}
-    Goer g=goer(b,0);Run u=new Run{b:b,m:m,a:a,r:r,z:z,way:way,turns:turns,g:g,down:new List<Print_>(),ms:ms,busy:busy,steps:0,turn:turn,hand:hand,off_:off,on_:on,holds:holds};
+    Goer g=goer(b,0);Run u=new Run{b:b,m:m,a:a,r:r,z:z,way:way,turns:turns,g:g,down:new List<Print_>(),ms:ms,busy:busy,tail:0,lead_in:0,strokes:new List<Played>(),steps:0,turn:turn,hand:hand,off_:off,on_:on,holds:holds};
     for(int t=0;t<=ms+600;t+=10){P3 h=u.over(t);g.hips.push(p3(h.x*PER_MM,0,h.z*PER_MM));}
     int first=0;if(way[0].b.x<way[0].a.x){first=1;}if(m_abs(a.f[1].ball.y-a.f[0].ball.y)>=8*PER_MM){first=0;if(a.f[1].ball.y>a.f[0].ball.y){first=1;}}
-    u.falls_(first,-300,a.f[first],0,20,0);u.falls_(1-first,-290,a.f[1-first],0,20,0);List<Print_> none_=new List<Print_>();
+    int crouch=0;if(holds){crouch=CROUCH;}u.falls_(first,-300,a.f[first],0,20,0);u.falls_(1-first,-290,a.f[1-first],0,20,0);List<Print_> none_=new List<Print_>();
     if(off<0){int n=m_max(steps_in_(way[0],busy),2);if(same_prints_(a.f,z.f)){n=0;}u.steps_(0,busy-20,n,first,40,z.f,0);}else{
-        int n0=m_max(steps_in_(way[0],off-90),1);
+        if(waits>off-90){waits=off-90;}int n0=m_max(steps_in_(way[0],waits),1);
         // Out of a run the last foot down before the hop is the one in front, or they would hop with their legs crossed.
-        if(way[0].pace()>SIDEWAYS){int front=0;if(way[0].b.x<way[0].a.x){front=1;}if((first+n0-1)%2!=front){if((off-90)/(n0+1)>=210){n0+=1;}else{n0=m_max(n0-1,1);}}}
-        u.steps_(0,off-90,n0,first,60,none_,0);int c=g.falls.len();g.falls[c-1].off=off;g.falls[c-2].off=off;u.lifts_in_time_();
+        if(way[0].pace()>SIDEWAYS){int front=0;if(way[0].b.x<way[0].a.x){front=1;}if((first+n0-1)%2!=front){if(waits/(n0+1)>=210){n0+=1;}else{n0=m_max(n0-1,1);}}}
+        u.steps_(0,waits,n0,first,60+crouch,none_,0);int c=g.falls.len();g.falls[c-1].off=off;g.falls[c-2].off=off;u.lifts_in_time_();
         int side=0;if(way[2].b.x<way[2].a.x){side=1;}int left_=ms-on;int n=steps_in_(way[2],left_-40);if(left_<300){n=0;}else if(left_<470&&(left_<360||far_apart(way[2].a,way[2].b)<300)){n=1;}else{n=m_max(n,2);}
         int wide=b.tall*135/1000;Print_ p=u.under_(side,on,90,wide);Print_ q=u.under_(1-side,on,220,wide);p=u.no_further_(side,p,on);q=u.no_further_(1-side,q,on);if(n==0){p=z.f[side];}if(n<2){q=z.f[1-side];}
-        u.falls_(1-side,on,q,0,85,900);u.falls_(side,on+10,p,0,85,900);g.falls[c-1].next=on;
-        if(n>0){u.steps_(on,ms-40,n,side,55,z.f,2);}}
+        u.falls_(1-side,on,q,0,85+crouch,900);u.falls_(side,on+10,p,0,85+crouch,900);g.falls[c-1].next=on;
+        if(n>0){u.steps_(on,ms-40,n,side,55+crouch,z.f,2);}}
     int c=g.falls.len();u.steps=c-2;for(int s=0;s<2;s+=1){int i=c-1;while(g.falls[i].s!=s){i-=1;}g.falls[i].stays=true;g.falls[i].off=m_max(ms,g.falls[i].on)+300;}u.lifts_in_time_();g.levels_();int top=g.leg_(15)+g.sole;for(int i=0;i<c;i+=1){g.falls[i].level=m_clamp(g.falls[i].level,top-130*PER_MM,top);g.falls[i].leaves=g.falls[i].level;}return u;}      // no lower than a crouch, whatever the longest reach asks: the heel comes up instead
 
 bool same_prints_(List<Print_> a,List<Print_> z){return far_apart(a[0].ball,z[0].ball)+far_apart(a[1].ball,z[1].ball)<4*PER_MM;}
