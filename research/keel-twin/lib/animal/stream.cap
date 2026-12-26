@@ -63,14 +63,14 @@ export List<Tress> streamed(List<Hank> l,Moves m,Air air,Flesh fl,List<int> bars
                 if(near!=0||far_!=0){int mx=(vx[q+near]+vx[q+far_])/2;int my=(vy[q+near]+vy[q+far_])/2;int mz=(vz[q+near]+vz[q+far_])/2;vx[q]=vx[q]+(mx-vx[q])*60/1000;vy[q]=vy[q]+(my-vy[q])*60/1000;vz[q]=vz[q]+(mz-vz[q])*60/1000;}
                 px[q]=x[q];py[q]=y[q];pz[q]=z[q];x[q]=x[q]+vx[q]*HAIR_STEP;y[q]=y[q]+vy[q]*HAIR_STEP;z[q]=z[q]+vz[q]*HAIR_STEP;}
             tied_(x,y,z,o,s,HAIR_TIES);
-            for(int j=2;j<J;j+=1){int q=o+j;if(rest[q]>0){rest[q]=rest[q]-1;continue;}clear_(fl,bars,none_,at_,here,x,y,z,px,py,pz,rest,bare,q,clear);}
+            for(int j=2;j<J;j+=1){int q=o+j;if(rest[q]>0){rest[q]=rest[q]-1;continue;}kept_out_(fl,bars,none_,at_,here,x,y,z,px,py,pz,rest,bare,q,clear);}
             for(int j=1;j<J;j+=1){int q=o+j;vx[q]=(x[q]-px[q])/HAIR_STEP;vy[q]=(y[q]-py[q])/HAIR_STEP;vz[q]=(z[q]-pz[q])/HAIR_STEP;}}}
     List<Tress> out=new List<Tress>();for(int i=0;i<n;i+=1){List<P3> w=new List<P3>();int o=i*J;int gx=x[o];int gy=y[o];int gz=z[o];w.push(p3(gx*16/FN,gy*16/FN,gz*16/FN));for(int j=1;j<J;j+=1){P3 d=p3(x[o+j]-x[o+j-1],y[o+j]-y[o+j-1],z[o+j]-z[o+j-1]);int e=m_max(m_isqrt(d.x*d.x+d.y*d.y+d.z*d.z),1);int s=m_min(e,seg[i]*103/100);gx+=d.x*s/e;gy+=d.y*s/e;gz+=d.z*s/e;w.push(p3(gx*16/FN,gy*16/FN,gz*16/FN));}out.push(new Tress{p:w});}
     return out;}
 // Each length made what it is again, the first held where it grows (Jakobsen's sum, which takes no root).
 void tied_(List<int> x,List<int> y,List<int> z,int o,int s,int times){int s2=s*s;for(int e=0;e<times;e+=1){for(int j=2;j<JOINTS;j+=1){int b=o+j;int a=b-1;int dx=x[b]-x[a];int dy=y[b]-y[a];int dz=z[b]-z[a];int k=(s2*2097152+(dx*dx+dy*dy+dz*dz+s2)/2)/(dx*dx+dy*dy+dz*dz+s2)-1048576;int mx=dx*k/2097152;int my=dy*k/2097152;int mz=dz*k/2097152;if(j==2){x[b]=x[b]+mx*2;y[b]=y[b]+my*2;z[b]=z[b]+mz*2;}else{x[b]=x[b]+mx;y[b]=y[b]+my;z[b]=z[b]+mz;x[a]=x[a]-mx;y[a]=y[a]-my;z[a]=z[a]-mz;}}}}
 // Out of the animal, which is known as it is now: so the place is carried there and back. One that is far off is not asked after again until it could have come near.
-void clear_(Flesh fl,List<int> bars,List<int> none_,Place at_,Place here,List<int> x,List<int> y,List<int> z,List<int> px,List<int> py,List<int> pz,List<int> rest,List<int> bare,int q,int clear){
+void kept_out_(Flesh fl,List<int> bars,List<int> none_,Place at_,Place here,List<int> x,List<int> y,List<int> z,List<int> px,List<int> py,List<int> pz,List<int> rest,List<int> bare,int q,int clear){
     P3 p=here.put(at_.back(p3(x[q],y[q],z[q])));int a=p.x*F/FN;int b=p.y*F/FN;int c=p.z*F/FN;int far=fl.far(bars,none_,a,b,c);bare[q]=m_clamp(250+far*774/(60*F),250,1024);int by=clear*F-far;
     if(by<=0){rest[q]=m_clamp(-by/(7*F),2,20);return;}rest[q]=2;
     int s=4*F;P3 g=p_unit(p3((fl.far(bars,none_,a+s,b,c)-far)*16,(fl.far(bars,none_,a,b+s,c)-far)*16,(fl.far(bars,none_,a,b,c+s)-far)*16));P3 w=at_.turned(here.unturned(g));by=m_min(by,40*F);

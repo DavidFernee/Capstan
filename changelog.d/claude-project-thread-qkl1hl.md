@@ -9,6 +9,8 @@
 - Keel's Walers: the sound of every hoof in the charge, worked out from the horse's weight, measured landings and the ground at
   Beersheba, with nothing recorded (`research/keel-twin/programs/hoofbeats.cap`): the blow, the hole it makes, the clap of an uneven landing,
   clods, shoe and breath. No real hoofbeat has been compared with it. By the same sum a walking camel's padded feet cannot be heard.
-- Keel's charge at Beersheba (`research/keel-1917`): the riders have the heads and hands of Keel's shared people, shut on the reins and the
-  bayonet, and their rifles slung over their backs. Their seat, rein hand, feet and rifles are set beside photographs of the Light Horse.
+- Keel's charge at Beersheba (`research/keel-1917`): each rider is one of Keel's shared people from head to foot, in a uniform cut to him,
+  with his rifle slung over his back. Seat, rein hand, feet and rifles are set beside photographs of the Light Horse.
+- Keel's Walers: manes, forelocks and tails at a trot or faster are moved through time by their weight, the air and the stride
+  (`research/keel-twin/lib/animal/stream.cap`), so they stream, lag and swing. Any animal can use it. How much air a hank catches is supposed.
 - Keel's Walers: strides a second and the gaps between the feet at a gallop follow measured Thoroughbreds.

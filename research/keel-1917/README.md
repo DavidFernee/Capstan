@@ -57,15 +57,17 @@ Assumed: the number of rifles, how often they fired, every pace, level bare grou
 
 ![One of them, close to](images/trooper.jpg)
 
-The same battle, seen by somebody keeping pace with the line. Each rider is where `lib/battle` has him, on one of the twelve Walers of #1230, with the saddle and kit of #1233, the uniform of #1225, the bayonet and rifle of #1268, and the head and hands of #1367's people. The light is #1230's, for half past four on 31 October 1917. The films show the line 870 to 856 m from the trench. Nobody in this stretch is hit then.
+The same battle, seen by somebody keeping pace with the line. Each rider is where `lib/battle` has him, on one of the twelve Walers of #1230, with the saddle and kit of #1233, the uniform of #1225 and the bayonet and rifle of #1268, and is one of #1367's people from head to foot. The light is #1230's, for half past four on 31 October 1917. The films show the line 870 to 856 m from the trench. Nobody in this stretch is hit then.
 
 | Program | What it does |
 |---|---|
 | `muster` | Writes down who was where, thirty times a second, and where bullets struck the earth |
 | `backs` | Follows a horse's saddle and irons through one stride, at 24 moments, and the horse as a solid thing |
-| `faces` | Makes a trooper's head and both his hands from Keel's shared people (`keel-athletes`, #1367), the near hand shut on the reins and the off hand on the bayonet, coloured by their blood, pigment, brows, stubble and moustache |
+| `onto/measured` | Takes a trooper's measure from the shared person he is (`keel-athletes`, #1367; `lib/troop.cap` says which), so that his uniform is cut to him |
 | `blade` | Hands over the bayonet and the rifle |
 | `gallopers` | Seats a man over that back for three strides in the wind of his going, and keeps the third |
+| `onto/riders` | Puts that person in that seat and those clothes: his own head, neck, body and hands, the near hand shut on the reins and the off hand on the bayonet. Whatever is mended in Keel's people comes to him too |
+| `arming` | Gives him the bayonet and slings the rifle |
 | `fitting` | Brings out whatever is inside the horse, and keeps him at three levels of detail |
 | `ground` | Draws. `ground.sh` runs all of these |
 

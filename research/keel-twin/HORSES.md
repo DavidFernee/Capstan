@@ -34,7 +34,8 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 | `animal/soft` | The gut in its sling, the ribs, and the muscles as they pull |
 | `animal/life` | What a horse needs, and what that has it do |
 | `animal/hair` | The lie of a coat, single hairs along it, and their shine |
-| `animal/tress` | Long hair that hangs, slides over the horse, and streams |
+| `animal/tress` | Long hair that hangs still and slides over the horse, for one that stands or walks |
+| `animal/stream` | Long hair moved through time by its weight, the air and what it grows on, for one that goes. It knows nothing of horses: any animal can use it |
 | `animal/mob` | Horses in company, what they do to each other, and the dust from each foot |
 | `render/land` | Dry ground, stones, grass, hills, dust, and a lens with a depth of focus |
 
@@ -344,7 +345,9 @@ At the loudest second it comes to 77 decibels on firm ground. **No real hoofbeat
 - The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
 - Horses do not stumble, fall, get hit or refuse. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground at the trench is level, and nobody is in it.
 - To graze, a horse sets one forefoot forward and the other back, which lets its shoulders down, and bends its neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
-- Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
+- Manes, forelocks and tails are moved through time from a trot upwards (`animal/stream`). Each is some hundreds of hanks that do not stretch, pulled by their weight, by the air across them and by the neck or dock they grow on, and thousands of strands are drawn between those. Known: the hair is 75 to 280 thousandths of a mm thick (Yang and others, tail of an Arabian), its modulus 2.3 GPa (Kasapi and Gosline 1999), a horse's tail with its hair about 1.4 m long (Matherne and others 2018), and hair grows on the top and sides of the dock and not beneath. Checked by hand: one hair by itself streams 6 degrees below level at 13 m/s, and here 7. Supposed: how much air a hank catches for its weight, how rough the air is behind a horse, how hard hanks hold one another back, and how high the dock is carried. No measurement of a galloping horse's tail was found, and no photograph large enough to measure was within reach.
+- Standing and walking, hair still settles to a shape at each moment, so it does not swing on after a stop, and it changes at once from the one way to the other as a walk becomes a trot. While the shutter is open it goes with the neck or trunk, not by itself. It is kept out of the horse, but not out of the reins, the saddle or the rider.
+- The dust is made to look right and is not calculated.
 - A portrait takes about 14 seconds on one core. Horses far off are now built of pieces no finer than the picture can show, so 108 in three lines take about a minute. Still far too slow for 800 moving.
 - Shroud saves no picture of more than four megabytes before packing, so none here can be wider than 1364 at 16 to 9.
 - The repository's full suite was not run.
