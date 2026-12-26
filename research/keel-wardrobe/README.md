@@ -26,7 +26,8 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/jackets.cap` | `denim_jacket`, `coat`, `hooded_top`, `quilted_jacket`, `sailing_shell`; their cuts are in `lib/cuts.cap` |
 | `lib/socks.cap` | `ankle_sock`, `crew_sock`, `long_sock` |
 | `lib/gloves.cap` | `knitted_glove`, `leather_glove` |
-| `lib/headwear.cap` | `cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves; `lib/hats.cap` draws them on a person |
+| `lib/hats.cap` | nine hats to put on a person: see `HATS.md` |
+| `lib/headwear.cap` | `cap`, `flat_peaked_cap`, `soft_cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves |
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
 
 Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
@@ -41,6 +42,6 @@ What seams, pockets and buttons add, how far a cloth may be drawn, and the sizes
 
 Women keep at least a bra and close shorts on under whatever they wear. The cuts belong to nobody, and there are no logos.
 
-A brim is as soft as the crown, a jacket has no lining or wadding, and fingers of a glove are parted with a few slits, tied, where the cut had joined them.
+A brim is as soft as the crown, a cap by itself weighs about 30 g because the board in its peak and its sweatband are left out, a jacket has no lining or wadding, and fingers of a glove are parted with a few slits, tied, where the cut had joined them.
 
-`check.sh` cuts twenty-eight garments by themselves, reads them back with `lib/loose.cap` alone, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans.
+`check.sh` cuts thirty-one garments by themselves, reads them back with `lib/loose.cap` alone, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans. It also puts every hat on eight people's heads and fails if skin comes through one.
