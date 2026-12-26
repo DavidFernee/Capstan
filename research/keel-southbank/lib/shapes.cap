@@ -1,0 +1,137 @@
+// Keel Southbank: shapes. Points in millimetres, and the few sums an outline needs.
+
+export struct SouthPoint {
+    int x;
+    int y;
+    int z;
+
+    SouthPoint at(int y) {                     // the same place on the map, at another height
+        return south_point(self.x, y, self.z);
+    }
+
+    SouthPoint plus(SouthPoint o) {
+        return south_point(self.x + o.x, self.y + o.y, self.z + o.z);
+    }
+
+    SouthPoint less(SouthPoint o) {
+        return south_point(self.x - o.x, self.y - o.y, self.z - o.z);
+    }
+
+    // `go` of the way to q, which is `all` away; past it, or back from it, if `go` says so.
+    SouthPoint towards(SouthPoint q, int go, int all) {
+        return south_point(self.x + (q.x - self.x) * go / all, self.y + (q.y - self.y) * go / all, self.z + (q.z - self.z) * go / all);
+    }
+}
+
+export SouthPoint south_point(int x, int y, int z) {
+    return new SouthPoint{x: x, y: y, z: z};
+}
+
+export int south_more(int a, int b) {
+    if (a > b) {
+        return a;
+    }
+    return b;
+}
+
+export int south_less(int a, int b) {
+    if (a < b) {
+        return a;
+    }
+    return b;
+}
+
+// The whole root of n, by halving the gap.
+int south_root(int n) {
+    int low = 0;
+    int high = 3000000;
+    while (high - low > 1) {
+        int mid = (low + high) / 2;
+        if (mid * mid <= n) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+// How far apart two places are on the map; never nothing.
+export int south_apart(SouthPoint a, SouthPoint b) {
+    int x = b.x - a.x;
+    int z = b.z - a.z;
+    return south_more(south_root(x * x + z * z), 1);
+}
+
+// `far` straight out of the wall from p to q.
+export SouthPoint south_outward(SouthPoint p, SouthPoint q, int far) {
+    int l = south_apart(p, q);
+    return south_point((q.z - p.z) * far / l, 0, (p.x - q.x) * far / l);
+}
+
+// Twice the area of a, b, c on the map: above nothing when they go round the way outlines do.
+export int south_turn(SouthPoint a, SouthPoint b, SouthPoint c) {
+    return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+}
+
+// Which corner of what is left can be cut off without cutting into anything else. When rounding leaves none, the flattest.
+export int south_ear(List<SouthPoint> ring, List<int> left) {
+    int n = left.len();
+    int flattest = 0;
+    int least = 1 << 60;
+    for (int i = 0; i < n; i += 1) {
+        SouthPoint a = ring[left[(i + n - 1) % n]];
+        SouthPoint b = ring[left[i]];
+        SouthPoint c = ring[left[(i + 1) % n]];
+        int area = south_turn(a, b, c);
+        int size = area;
+        if (size < 0) {
+            size = -size;
+        }
+        if (size < least) {
+            least = size;
+            flattest = i;
+        }
+        bool clear = area > 0;
+        for (int k = 0; k < n && clear; k += 1) {
+            SouthPoint p = ring[left[k]];
+            bool own = (p.x == a.x && p.z == a.z) || (p.x == b.x && p.z == b.z) || (p.x == c.x && p.z == c.z);
+            if (!own && south_turn(a, b, p) >= 0 && south_turn(b, c, p) >= 0 && south_turn(c, a, p) >= 0) {
+                clear = false;
+            }
+        }
+        if (clear) {
+            return i;
+        }
+    }
+    return flattest;
+}
+
+// The whole numbers in a line, with spaces between them.
+export List<int> south_numbers(string s) {
+    List<int> l = new List<int>();
+    int v = 0;
+    bool any = false;
+    bool below = false;
+    for (int i = 0; i <= s.len(); i += 1) {
+        int c = 32;
+        if (i < s.len()) {
+            c = s.at(i);
+        }
+        if (c >= 48 && c <= 57) {
+            v = v * 10 + c - 48;
+            any = true;
+        } else if (c == 45) {
+            below = true;
+        } else if (any) {
+            if (below) {
+                v = -v;
+            }
+            l.push(v);
+            v = 0;
+            any = false;
+            below = false;
+        }
+    }
+    return l;
+}
