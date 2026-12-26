@@ -1,0 +1,122 @@
+// Keel sailing: watch on deck. A square-rigged ship worked by her own people: braced, tacked, worn, box-hauled, hove to, reefed and furled.
+//
+//   Ship s=ship_with(bark(),40);           forty hands to haul and go aloft
+//   s.full_and_by(-1);  s.steers(degrees(120));       as near the wind as she sails well, wind on the port side; or any angle off the wind, to starboard above nought
+//   s.tacks();  s.goes_about();  s.wears();  s.box_hauls();  s.heaves_to();  s.fills_away();  s.sets(canvas_for(wind));
+//   s.goes(10);                            a tenth of a second
+//   s.doing  s.order  s.reads()            what they are at, and the order last given
+//
+// Nothing turns the ship but her sails and rudder. The hands turn the yards, and a yard turns only as fast as the hands on its braces have power for against the wind in
+// its sails, so few hands or much wind make a slow haul and a slow haul can lose the tack. An order is given on what the wind is doing to her, never on a clock.
+//
+// WHERE IT COMES FROM. Tacking, its orders and when each is given: Dana, who did it. Wearing: Bark Europa's log, "Changing our tack". Yards at half the angle of the wind
+// felt: Sail Training International's square rig class. Heaving to: B. Beuse's pages on sail manoeuvres. Which sail for which wind: Beaufort's own scale of 1838. Box-hauling is
+// the usual practice; no account of it could be read. Links are in the README.
+export const int STANDS_ON=0;export const int READY_ABOUT=1;export const int HELMS_ALEE=2;export const int MAIN_HAULS=3;export const int HAULS_OF_ALL=4;export const int WEARS_UP=5;export const int WEARS_ROUND=6;
+export const int HOVE_TO=7;export const int LUFFS_UP=8;export const int BOXES_OFF=9;export const int MISSED_STAYS=10;
+export const int SHARP_UP=degrees(50);                                            // as far as the shrouds let a yard go: 40 degrees off the keel, usual for a square rig. ASSUMED
+const int CLOSE=degrees(51);                                  // the wind felt, close hauled
+const int HAUL_FASTEST=qn(7,100);const int HAND_POWER=q_int(90);const int BLOCKS_DRAG=q_int(12000);       // radians a second, all hands walking away with it; W each while they haul; N m of friction. ASSUMED
+const int RUDDER_MOST=degrees(35);const int RUDDER_SPEED=degrees(5);                  // ASSUMED: about seven seconds of spinning the wheel from amidships to hard over
+const int HAND_SECONDS=33;const int CLIMB=q_int(70);                          // one pair of hands' seconds for each m2 reefed or furled, and to get up there: ASSUMED, a topsail reefed by twelve in about five minutes
+// How much of each sail is set, thousandths: fore yards, main yards, mizzen topsail, headsails, staysails, driver; then how high the canvas stands. After Beaufort's scale, one line a step.
+string canvas_(int n){if(n<=0){return "1000 1000 1000 1000 1000 1000 1000";}if(n==1){return "940 940 850 1000 700 1000 970";}if(n==2){return "640 660 600 500 300 600 850";}if(n==3){return "570 600 400 350 200 400 800";}
+    if(n==4){return "460 475 0 250 100 300 720";}if(n==5){return "240 160 0 200 100 0 700";}if(n==6){return "0 0 0 150 250 150 450";}return "0 0 0 0 0 0 450";}
+export string canvas_reads(int n){if(n<=0){return "all plain sail";}if(n==1){return "single-reefed topsails and topgallants";}if(n==2){return "double-reefed topsails, topgallants furled";}if(n==3){return "treble-reefed topsails";}if(n==4){return "close-reefed topsails and courses";}
+    if(n==5){return "close-reefed main topsail and reefed foresail";}if(n==6){return "storm staysails";}return "bare poles";}
+// The sail a careful master carries in a wind, m/s. Beaufort gives what a man-of-war "could just carry in chase"; this is one force sooner. ASSUMED
+export int canvas_for(int wind){List<int> l=whole_row("80 108 139 172 208 245 285");int n=0;for(int i=0;i<l.len();i+=1){if(wind>qn(l[i],10)){n=i+1;}}return n;}
+
+export struct Ship { Boat b;int hands;int aloft;int doing;int since;int want;bool beating;int to;string order;int canvas;int canvas_to;int left;int climbs;List<int> brace_to;List<int> as_set;List<int> ups;int courses;bool brailed;int braces;int tacks_done;int wears_done;int missed;int slow_turn;bool then_wears;bool boxed;int carries;
+    int side(){if(self.b.true_angle()>0){return 1;}return -1;}
+    void now(int d,string says){self.doing=d;self.since=0;if(says.len()>0){self.order=says;}}
+    void full_and_by(int side){self.beating=true;self.want=side*CLOSE;}
+    void steers(int angle){self.beating=false;self.want=turned_to(angle);}
+    bool free_(){return self.doing==STANDS_ON;}
+    void tacks(){if(self.free_()){self.to=-self.side();self.now(READY_ABOUT,"Ready about!");}}
+    // Tack, and if she will not, wear: what a master does with room to leeward.
+    void goes_about(){if(self.free_()){self.tacks();self.then_wears=true;}}
+    void wears(){if(self.free_()){self.to=-self.side();self.now(WEARS_UP,"Up helm! Brail up the driver!");}}
+    void box_hauls(){if(self.free_()){self.to=-self.side();self.now(LUFFS_UP,"Helm's a-lee! Haul up the mainsail!");}}
+    void heaves_to(){if(self.free_()){self.now(HOVE_TO,"Main topsail to the mast!");}}
+    void fills_away(){if(self.doing==HOVE_TO){self.now(STANDS_ON,"Fill away the main yard!");}}
+    // Reef, furl or make sail until a line of the scale is set. It takes the hands aloft as long as the canvas they have to handle.
+    void sets(int n){self.canvas_to=q_clamp(n,0,7);}
+    void starts_under(int n){n=q_clamp(n,0,7);self.canvas=n;self.canvas_to=n;self.as_set=whole_row(canvas_(n));}
+    // ---- the wheel
+    void wheel_(int to,int hz){self.b.rudder=nearer_to(self.b.rudder,q_clamp(to,-RUDDER_MOST,RUDDER_MOST),RUDDER_SPEED/hz);}
+    // Close hauled the helmsman watches the weather edge of the topsail, so steers by the wind felt. Going astern the rudder works the other way round.
+    int helm_for_(int angle,bool felt){Boat b=self.b;int is=b.true_angle();if(felt){is=b.apparent();}int off=turned_to(is-angle);int h=q_mul(q_int(2),off)-q_mul(q_int(25),b.turning);if(b.u<0){h=-h;}return h;}
+    // ---- the braces. What holds a yard back is the wind in its sails, which wants it square across.
+    int holds_yard_(int i){Sail e=self.b.sails[i];int push=long_of(e.p.x/16,e.p.y/16)*16;return q_mul(q_mul(push,e.foot*18/100),q_cos(e.p.angle));}
+    void trim_(int i,int angle){self.brace_to[i]=q_clamp(angle,-SHARP_UP,SHARP_UP);}
+    // Yards at half the angle of the wind felt, the lee arm aft.
+    int drawing_(int felt){int a=SEA_TURN/4-q_abs(felt)/2;if(felt>0){a=-a;}return a;}
+    int edge_on_(int felt){int a=turned_to(felt+SEA_TURN/4);if(a>SEA_TURN/4){a-=SEA_TURN/2;}if(a<-SEA_TURN/4){a+=SEA_TURN/2;}return a;}
+    void hauls_(int hz){Boat b=self.b;int gangs=0;for(int i=0;i<3;i+=1){if(q_abs(self.brace_to[i]-b.sails[i].turn)>degrees(3)){gangs+=1;}}self.braces=gangs;int n=(self.hands-self.aloft)/q_max(gangs,1);int felt=b.apparent();
+        for(int i=0;i<3;i+=1){Sail e=b.sails[i];int go=self.brace_to[i]-e.turn;int square=turned_to(felt-e.turn);if(square>SEA_TURN/4){square-=SEA_TURN/2;}if(square<-SEA_TURN/4){square+=SEA_TURN/2;}int load=self.holds_yard_(i);bool helps=(go>0)==(square>0);
+            int against=BLOCKS_DRAG;if(!helps){against+=load;}int rate=q_min(q_div(HAND_POWER*n,against),HAUL_FASTEST);if(helps&&load>BLOCKS_DRAG){rate=HAUL_FASTEST;}int was=e.turn;e.turn=nearer_to(e.turn,self.brace_to[i],rate/hz);e.swings=(e.turn-was)*hz;}}
+    void sheets_(int i,int most){self.b.sails[i].sheet(most);}
+    void trims_all_(){int felt=self.b.apparent();for(int i=0;i<3;i+=1){self.trim_(i,self.drawing_(felt));}self.trims_fore_and_aft_();}
+    void trims_fore_and_aft_(){int a=q_clamp(q_abs(self.b.apparent())-degrees(22),degrees(12),degrees(75));for(int i=HEADSAILS;i<=DRIVER;i+=1){self.sheets_(i,a);}}
+    // ---- canvas
+    void set_all_(){List<int> l=self.as_set;for(int i=0;i<6;i+=1){int k=l[i];if(i<2&&self.courses<1000){k=k*(620+380*self.courses/1000)/1000;}if((self.brailed&&(i==DRIVER||i==STAYSAILS))||(self.doing==HOVE_TO&&i==STAYSAILS)){k=0;}self.b.sails[i].set=qn(k,1000);self.b.sails[i].up=self.ups[i]*l[6]/1000;}}
+    void works_aloft_(int hz){if(self.canvas==self.canvas_to||(!self.free_()&&self.doing!=HOVE_TO)){if(self.canvas==self.canvas_to){self.aloft=0;}return;}
+        int next=self.canvas+1;if(self.canvas_to<self.canvas){next=self.canvas-1;}
+        if(self.aloft==0){self.aloft=q_max(self.hands*6/10,1);self.climbs=CLIMB;self.left=0;self.order="Lay aloft! "+canvas_reads(next);}
+        if(self.climbs>0){self.climbs-=Q_ONE/hz;return;}
+        if(self.left<=0){List<int> a=whole_row(canvas_(self.canvas));List<int> c=whole_row(canvas_(next));int m2=0;for(int i=0;i<6;i+=1){m2+=q_abs(self.b.sails[i].area/1000*(c[i]-a[i]));}self.left=m2*HAND_SECONDS;}
+        self.left-=q_int(self.aloft)/hz;if(self.left<=0){self.canvas=next;self.as_set=whole_row(canvas_(next));if(self.canvas!=self.canvas_to){int more=self.canvas_to;if(more>self.canvas){self.order=canvas_reads(self.canvas+1);}}}}
+    void settle_(int side){if(self.beating){self.full_and_by(side);}else{self.want=side*q_abs(self.want);}}
+    void goes(int hz){Boat b=self.b;self.since+=Q_ONE/hz;self.works_aloft_(hz);int off=b.true_angle();int felt=b.apparent();int s=self.side();int d=self.doing;int t=self.to;int past=t*off;                                // above nought once the wind is on the new side
+        if(d==STANDS_ON){if(self.courses<1000){self.courses=q_min(1000,self.courses+q_max(1,60/hz));}self.brailed=false;self.trims_all_();
+            // The helmsman learns how much weather helm she carries, and holds it.
+            int h=self.helm_for_(self.want,self.beating);if(b.u>Q_ONE/2){self.carries=q_clamp(self.carries+h/(40*hz),-degrees(15),degrees(15));}self.wheel_(h+self.carries,hz);}
+        else if(d==READY_ABOUT){
+            // Hands to their stations, and a good full to give her way. She will not come round without it.
+            self.trims_all_();self.wheel_(self.helm_for_(-t*degrees(57),true)+self.carries,hz);if(self.since>q_int(60)){self.now(HELMS_ALEE,"Helm's a-lee!");self.slow_turn=0;}}
+        else if(d==HELMS_ALEE){
+            // Down with the helm by degrees; head sheets let fly, the driver hauled to windward to push her stern away.
+            self.wheel_(-t*q_min(degrees(10)+q_mul(self.since,degrees(2)),RUDDER_MOST),hz);self.sheets_(HEADSAILS,degrees(80));self.sheets_(STAYSAILS,degrees(80));self.sheets_(DRIVER,degrees(3));
+            if(q_abs(off)<degrees(50)&&self.courses>0){if(self.courses==1000){self.order="Raise tacks and sheets!";}self.courses=q_max(0,self.courses-q_max(1,100/hz));}
+            if(q_abs(off)<degrees(20)||past>0){self.now(MAIN_HAULS,"Mainsail haul!");}
+            self.comes_round_(hz);}
+        else if(d==MAIN_HAULS){
+            // The after yards swing for the new side while the head yards, flat aback, push her bow across.
+            self.wheel_(self.over_(),hz);int sharp=self.drawing_(t*degrees(70));self.trim_(MAIN_YARDS,sharp);self.trim_(MIZZEN_YARD,sharp);self.sheets_(DRIVER,degrees(6));b.sails[HEADSAILS].aback(-t,degrees(-10));
+            if(past>degrees(38)&&q_abs(b.sails[MAIN_YARDS].turn-self.brace_to[MAIN_YARDS])<degrees(12)){self.now(HAULS_OF_ALL,"Let go and haul!");}
+            self.comes_round_(hz);}
+        else if(d==HAULS_OF_ALL){
+            self.trims_all_();int sharp=self.drawing_(t*degrees(70));for(int i=0;i<3;i+=1){self.trim_(i,sharp);}self.wheel_(self.helm_for_(t*degrees(57),true),hz);
+            if(q_abs(b.sails[FORE_].turn-self.brace_to[FORE_])<degrees(4)&&past>degrees(45)){self.tacks_done+=1;self.then_wears=false;self.carries=0;self.settle_(t);self.now(STANDS_ON,"Board tacks and sheets!");}}
+        else if(d==MISSED_STAYS){
+            // Her head has fallen back. Fill everything again, get way on, and wear if that was asked for.
+            self.trims_all_();self.wheel_(self.helm_for_(-t*degrees(70),true),hz);if(b.u>Q_ONE&&self.since>q_int(20)){self.courses=q_max(self.courses,1);if(self.then_wears){self.then_wears=false;self.now(WEARS_UP,"She has missed stays. Wear ship!");}else{self.settle_(-t);self.now(STANDS_ON,"");}}}
+        else if(d==WEARS_UP){
+            // Everything aft that would hold her up to the wind is taken in or shaken; the head yards stay full and pull her bow away.
+            self.brailed=true;self.trim_(FORE_,self.drawing_(felt));if(self.boxed){self.trim_(FORE_,0);}self.trim_(MAIN_YARDS,self.edge_on_(felt));self.trim_(MIZZEN_YARD,self.edge_on_(felt));self.trims_fore_and_aft_();self.wheel_(t*RUDDER_MOST,hz);if(b.u<0){self.wheel_(-t*RUDDER_MOST,hz);}
+            if(q_abs(off)>degrees(155)||past>0){self.now(WEARS_ROUND,"Brace round the after yards!");}}
+        else if(d==WEARS_ROUND){
+            int sharp=self.drawing_(t*degrees(75));self.trim_(MAIN_YARDS,sharp);self.trim_(MIZZEN_YARD,sharp);if(past>0&&past<degrees(160)){self.brailed=false;self.trim_(FORE_,self.drawing_(felt));if(past<degrees(135)&&past>degrees(100)){self.order="Brace up the head yards!";}}else{self.trim_(FORE_,0);}self.trims_fore_and_aft_();self.wheel_(t*RUDDER_MOST,hz);
+            if(past>0&&past<degrees(95)){self.wears_done+=1;self.boxed=false;self.carries=0;self.settle_(t);self.now(STANDS_ON,"Steady! Full and by!");}}
+        else if(d==LUFFS_UP){
+            // Box-hauling: run her up into the wind to kill her way, and lay the head yards flat aback.
+            self.courses=q_max(0,self.courses-q_max(1,100/hz));self.wheel_(-t*RUDDER_MOST,hz);self.sheets_(HEADSAILS,degrees(80));self.sheets_(STAYSAILS,degrees(80));self.sheets_(DRIVER,degrees(3));
+            if(q_abs(off)<degrees(20)||b.u<qn(6,10)){self.brailed=true;self.now(BOXES_OFF,"Lay the head yards abox!");}}
+        else if(d==BOXES_OFF){
+            // Going astern: the bow is blown away and the rudder, turned the other way, swings her stern up into the wind. She spins on her heel.
+            self.trim_(FORE_,-self.drawing_(-t*degrees(70)));int edge=self.edge_on_(felt);self.trim_(MAIN_YARDS,edge);self.trim_(MIZZEN_YARD,edge);b.sails[HEADSAILS].aback(-t,degrees(-20));
+            if(b.u<0){if(b.rudder*t>=0){self.order="Shift the helm!";}self.wheel_(-t*RUDDER_MOST,hz);}else{self.wheel_(0,hz);}
+            if(q_abs(off)>degrees(110)&&past<0){self.boxed=true;self.now(WEARS_UP,"Square the head yards! She gathers way.");}}
+        else if(d==HOVE_TO){
+            // The fore sails pull ahead and the main ones push astern, and the main yard is squared or let go until they balance: she lies nearly still and drifts.
+            self.courses=q_max(0,self.courses-q_max(1,100/hz));self.trims_all_();self.sheets_(HEADSAILS,degrees(70));self.sheets_(STAYSAILS,degrees(80));self.sheets_(DRIVER,degrees(12));self.trim_(MAIN_YARDS,s*degrees(15));self.trim_(MIZZEN_YARD,s*degrees(15));self.wheel_(self.helm_for_(s*degrees(66),false),hz);}
+        self.hauls_(hz);self.set_all_();b.step(hz);}
+    int over_(){if(self.b.u<0){return self.to*RUDDER_MOST;}return -self.to*RUDDER_MOST;}
+    // Has her head stopped short of the wind? Then she has missed stays.
+    void comes_round_(int hz){int t=self.to;if(-t*self.b.turning<degrees(1)/10&&t*self.b.true_angle()<0){self.slow_turn+=Q_ONE/hz;}else{self.slow_turn=0;}if(self.slow_turn>q_int(25)&&self.since>q_int(20)){self.missed+=1;self.now(MISSED_STAYS,"She has missed stays! Fill the after yards!");}}
+    string reads(){int d=self.doing;if(d==STANDS_ON){if(self.aloft>0){return "hands aloft";}return "stands on";}if(d==READY_ABOUT){return "ready about";}if(d==HELMS_ALEE){return "helm's a-lee";}if(d==MAIN_HAULS){return "swings the after yards";}if(d==HAULS_OF_ALL){return "swings the head yards";}
+        if(d==WEARS_UP){return "bears up to wear";}if(d==WEARS_ROUND){return "wears round";}if(d==HOVE_TO){return "hove to";}if(d==LUFFS_UP){return "luffs to box-haul";}if(d==BOXES_OFF){return "goes astern, boxed off";}return "missed stays";}
+}
+export Ship ship_with(Boat b,int hands){b.crew=0;List<int> to=new List<int>();List<int> ups=new List<int>();for(int i=0;i<b.sails.len();i+=1){ups.push(b.sails[i].up);if(i<3){to.push(0);}}
+    return new Ship{b:b,hands:q_clamp(hands,1,200),aloft:0,doing:STANDS_ON,since:0,want:-CLOSE,beating:true,to:1,order:"",canvas:0,canvas_to:0,left:0,climbs:0,brace_to:to,as_set:whole_row(canvas_(0)),ups:ups,courses:1000,brailed:false,braces:0,tacks_done:0,wears_done:0,missed:0,slow_turn:0,then_wears:false,boxed:false,carries:0};}
