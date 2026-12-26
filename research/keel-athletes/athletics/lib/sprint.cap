@@ -21,18 +21,24 @@
 // `Sprint` is sealed: only `sprint` makes one, so a time nobody ran cannot be written down.
 //
 // UNITS. mm, microseconds, mm a second; pushes in thousandths of body weight.
-const int TURNS_=5086;const int STRAIGHTENS_=2961;const int GIVES_=20;       // fitted: how hard and how fast the legs work; what is left of a push's leverage when the leg is all but straight
-const int LOW_AT_FIRST_=724;const int HIGH_AT_LAST_=869;const int RISES_=823;           // fitted: how high the middle of the body is, thousandths of its greatest, on the first step and at the end, and how much of the way is still to go after each step
-const int BACK_LEG_=317;                                         // fitted: how much of its strength the back leg finds, folded behind them in the blocks
+const int TURNS_=7054;const int STRAIGHTENS_=2488;const int SPARES_=40;       // fitted: how hard and how fast the legs work; what is left of a push's leverage when the leg is all but straight
+const int LOW_AT_FIRST_=726;const int HIGH_AT_LAST_=872;const int RISES_=827;           // fitted: how high the middle of the body is, thousandths of its greatest, on the first step and at the end, and how much of the way is still to go after each step
+const int BACK_LEG_=665;                                         // fitted: how much of its strength the back leg finds, folded behind them in the blocks
 const int ROUND_US_=260000;const int ROUND_BY_=95;               // a leg takes 0.26 s to come round, and 9.5 ms more for each metre a second: read off the same 28
-const int REACH_=1180;                                           // from the middle of the body to the ball of the foot, at full stretch on tiptoe, thousandths of a leg
-const int LEG_THEN_=906;const int REACH_THEN_=1070;               // the leg those numbers were fitted with, and its reach
+const int REACH_=1265;                                           // from the middle of the body to the ball of the foot, at full stretch on tiptoe, thousandths of a leg
+const int LEG_THEN_=906;const int REACH_THEN_=1146;               // the leg those numbers were fitted with, and its reach
 const int WOMANS_=860;                                           // as in training/able: a woman's muscle gives this much of its strength at speed
+// Sprinters push harder in the first half of a step than in the second, 2.65 of their weight against 1.71 at 10.4 m/s (Clark and Weyand 2014), and the more the faster they go. So the push acts, on the average, a little before the middle of the step.
+const int SOONER_=341;const int BEFORE_=54;const int SOONER_AT_=10400;                 // how much of a second wave that is, over the first; how much of the step's length before its middle, thousandths of it; and at what speed
+int sooner_(int v){return m_min(v,SOONER_AT_)*1000/SOONER_AT_;}
+// How much higher the middle of the body is for that as the foot leaves, mm, after so long on the ground of a step so long; and how much of it there is when `turn` of the time on the ground has gone, 1/65536.
+int higher_(int v,int tc,int all_){return EARTH*(all_/100)/10000*(tc/100)/10000*SOONER_/1000*sooner_(v)/6283;}
+int higher_at_(int most,int turn){return most*(turn*1024/65536*6434/1024-((turn_sine_(turn&65535)>>10)))/6434;}
 export const int FASTEST_START=100000;                               // World Athletics Technical Rules: sooner than this after the gun is a false start
 // Somebody's legs, as a sprint asks of them.
 export opaque struct Legs { int long_;int reach;int turns;int straightens;int kg;int catches;
     // The most a push can be, thousandths of body weight: `lever` is how folded the leg is, `fast` how quickly it straightens, mm a second.
-    int push(int lever,int fast){return self.turns*1000/(lever+GIVES_)*m_max(self.straightens-fast,self.straightens/50)/self.straightens;}
+    int push(int lever,int fast){return self.turns*1000/(lever+SPARES_)*m_max(self.straightens-fast,self.straightens/50)/self.straightens;}
     // What the air takes, mm a second each second.
     int air(int v,int wind){int u=v-wind;return 6*self.catches*u*m_abs(u)/(self.kg*10000000);}
     int reach_mm(){return self.reach;}
@@ -53,7 +59,7 @@ export struct Tread { int s;int on;int off;int next;int at;int z;int y;int v;int
 struct Need_ { int over;int tc;int tf;int fv;int fh;int dv; }
 // What it would take to push from `a` mm ahead of the foot to `b`, `h` mm up, and by how much that is more than the leg has.
 Need_ need_(Legs l,int v,int h,int a,int b,int round_,int wind){int w=v;int tc=0;int tf=0;int fv=0;int fh=0;int dv=0;
-    for(int i=0;i<3;i+=1){tc=(b-a)*1000000/m_max(w,500);tf=m_max((round_-tc)/2,30000);fv=1000+tf*1000/tc;fh=fv*(a+b)/(2*h);dv=(EARTH*fh/1000*(tc/100)-l.air(v,wind)*((tc+tf)/100))/10000;w=v+dv/2;}
+    for(int i=0;i<3;i+=1){tc=(b-a)*1000000/m_max(w,500);tf=m_max((round_-tc)/2,30000);fv=1000+tf*1000/tc;fh=fv*((a+b)/2-(b-a)*BEFORE_/1000*sooner_(v)/1000)/h;dv=(EARTH*fh/1000*(tc/100)-l.air(v,wind)*((tc+tf)/100))/10000;w=v+dv/2;}
     int lever=0;for(int k=0;k<6;k+=1){int x=a+(b-a)*(2*k+1)/12;lever+=folded_(l.reach_mm(),h,x);}int least=h;if(a>0){least=whole_root_(h*h+a*a);}
     return new Need_{over:whole_root_(fv*fv+fh*fh)-l.push(lever/6,(l.reach_mm()-least)*1000000/tc),tc:tc,tf:tf,fv:fv,fh:fh,dv:dv};}
 // How folded a leg is whose foot is x behind and h under the middle of the body: nothing at full stretch.
@@ -74,8 +80,8 @@ export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int lea
         if(us<self.l[0].on){Pushed_ b=self.blocks[self.blocks.len()-1];int t=us-self.leaves;return new Going_{z:(b.z+b.v/1000*t/1000)/1000,y:(b.y+b.up/1000*t/1000)/1000-fell_(t),v:b.v/1000,up:b.up/1000-EARTH*(t/100)/10000,foot:-1,at:0,from_:self.leaves,to:self.l[0].on,tread:-1};}
         int i=self.which(us);Tread f=self.l[i];int t=us-f.on;int tc=f.off-f.on;
         if(us<=f.off){int c=turn_cosine_(m_clamp(t*32768/tc,0,32768))>>10;int s=turn_sine_(m_clamp(t*32768/tc,0,32768))>>10;int ms=t/100;          // the push grows and dies away like half a wave
-            return new Going_{z:f.z+(f.v*ms+f.gains*(ms/2-s*(tc/100)/6434*2))/10000,y:f.y+(f.up*ms+(f.lifts-f.up)*(ms/2-s*(tc/100)/6434*2))/10000,v:f.v+f.gains*(1024-c)/2048,up:f.up+(f.lifts-f.up)*(1024-c)/2048,foot:f.s,at:f.at,from_:f.on,to:f.off,tread:i};}
-        int u=us-f.off;int z0=f.z+(f.v+f.gains/2)*(tc/100)/10000;int y0=f.y+(f.up+f.lifts)*(tc/100)/20000;return new Going_{z:z0+(f.v+f.gains)*(u/100)/10000,y:y0+f.lifts*(u/100)/10000-fell_(u),v:f.v+f.gains,up:f.lifts-EARTH*(u/100)/10000,foot:-1,at:0,from_:f.off,to:f.next,tread:i};}
+            return new Going_{z:f.z+(f.v*ms+f.gains*(ms/2-s*(tc/100)/6434*2))/10000,y:f.y+(f.up*ms+(f.lifts-f.up)*(ms/2-s*(tc/100)/6434*2))/10000+higher_at_(higher_(f.v,tc,f.next-f.on),t*8192/m_max(tc,1)*8),v:f.v+f.gains*(1024-c)/2048,up:f.up+(f.lifts-f.up)*(1024-c)/2048+higher_(f.v,tc,f.next-f.on)*(1024-(turn_cosine_((t*8192/m_max(tc,1)*8)&65535)>>10))*1000/1024*1000/tc,foot:f.s,at:f.at,from_:f.on,to:f.off,tread:i};}
+        int u=us-f.off;int z0=f.z+(f.v+f.gains/2)*(tc/100)/10000;int y0=f.y+(f.up+f.lifts)*(tc/100)/20000+higher_(f.v,tc,f.next-f.on);return new Going_{z:z0+(f.v+f.gains)*(u/100)/10000,y:y0+f.lifts*(u/100)/10000-fell_(u),v:f.v+f.gains,up:f.lifts-EARTH*(u/100)/10000,foot:-1,at:0,from_:f.off,to:f.next,tread:i};}
     int which(int us){int i=0;while(i<self.l.len()-1&&self.l[i+1].on<=us){i+=1;}return i;}
     // When the middle of the body goes by a place. A finish is judged by the chest, which is there a little sooner, so times here are a few hundredths too long.
     int passes(int mm){int lo=self.react;int hi=self.l[self.l.len()-1].next;if(self.at(hi).z<mm){return -1;}while(hi-lo>100){int m=(lo+hi)/2;if(self.at(m).z<mm){lo=m;}else{hi=m;}}return hi;}
@@ -109,9 +115,9 @@ export Sprint sprint(Able p,int far,int wind,int seed){
         int step=out*3/100;int a=out*60/100;while(a> -out*12/10&&need_(l,v,h,a,out,round_,wind).over>0){a-=step;}int hi=a+step;while(hi-a>1){int m=(a+hi)/2;if(need_(l,v,h,m,out,round_,wind).over<=0){a=m;}else{hi=m;}}
         Need_ n=need_(l,v,h,a,out,round_,wind);
         // Up as fast as keeps them in the air for that long and brings them, over a step or two, to the height they run at.
-        int fall=EARTH*(n.tf/100)/10000;int lifts=fall/2+((next-h)+(h-y)/2)*1000/((n.tc+n.tf)/1000);
+        int fall=EARTH*(n.tf/100)/10000;int lifts=fall/2+((next-h)+(h-y)/2-higher_(v,n.tc,n.tc+n.tf))*1000/((n.tc+n.tf)/1000);
         Tread f=new Tread{s:1-side,on:now,off:now+n.tc,next:now+n.tc+n.tf,at:z-a,z:z,y:y,v:v,up:up,gains:n.dv,lifts:lifts,push:whole_root_(n.fv*n.fv+n.fh*n.fh),forward:n.fh*1000/m_max(whole_root_(n.fv*n.fv+n.fh*n.fh),1)};s.l.push(f);
-        z=z+(v+n.dv/2)*(n.tc/100)/10000+(v+n.dv)*(n.tf/100)/10000;y=y+(up+lifts)*(n.tc/100)/20000+lifts*(n.tf/100)/10000-fell_(n.tf);v+=n.dv;up=lifts-fall;p.spends_(v,(n.tc+n.tf)/1000);now=f.next;side=1-side;}
+        z=z+(v+n.dv/2)*(n.tc/100)/10000+(v+n.dv)*(n.tf/100)/10000;y=y+higher_(v,n.tc,n.tc+n.tf)+(up+lifts)*(n.tc/100)/20000+lifts*(n.tf/100)/10000-fell_(n.tf);v+=n.dv;up=lifts-fall;p.spends_(v,(n.tc+n.tf)/1000);now=f.next;side=1-side;}
     return s;}
 // ---- people who sprint. Heights and weights are chosen to be like the sprinters who were measured; all are invented.
 export Able sprinter(Grown k,int born){bool w=false;match(k){case Woman {w=true;}case Man {}}int t=1790;int bmi=216;int strong=300;if(w){t=1685;bmi=208;strong=130;}t+=bell_curve_(born,31)*50/1000;bmi+=bell_curve_(born,32)*9/1000;Physique b=adult_of(k,t,bmi*(t*t/10000)/1000,19).trained(strong);b.shoulder+=bell_curve_(born,33)*5/1000;b.legs+=bell_curve_(born,35)*7/1000;b.own=1+m_abs(born)%900*32+21;
