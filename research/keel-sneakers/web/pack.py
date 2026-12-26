@@ -7,7 +7,7 @@ RATE, GAP = 48000, 0.12
 def mp3(x, name, rate='96k'):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-b:a', rate, name], input=(np.clip(x, -1, 1) * 32767).astype('<i2').tobytes(), check=True)
 
-def no_rumble(x, below=120.0):
+def no_rumble(x, below=60.0):
     # What small loudspeakers cannot give, taken out so that it does not eat into the rest.
     f = np.fft.rfft(np.append(x, np.zeros(RATE // 5))); h = np.fft.rfftfreq(len(x) + RATE // 5, 1 / RATE); return np.fft.irfft(f * (h / below) ** 4 / (1 + (h / below) ** 4))[:len(x)]
 
@@ -23,10 +23,10 @@ def main(folder, out):
         if not len(loud): continue
         x = x[:loud[-1] + 1]; x[-240:] *= np.linspace(1, 0, 240) if len(x) > 240 else 1
         found.append((dict(shoe=int(part[0]), kind=kind, speed=int(part[2]) / 10, push=int(part[3])), x))
-    top = max(abs(x).max() for _, x in found); parts, at, index = [np.zeros(int(RATE * GAP))], GAP, []
+    top = max(abs(x).max() for _, x in found); loudest = max([abs(x).max() for d, x in found if d['kind'] != 'step'] or [0]); parts, at, index = [np.zeros(int(RATE * GAP))], GAP, []
     for d, x in found:
         # Too soft to have been called a squeak: it slid without one.
-        if d['kind'] != 'step' and abs(x).max() < top / 40: continue
+        if d['kind'] != 'step' and abs(x).max() < loudest / 40: continue
         d['at'] = round(at, 4); d['long'] = round(len(x) / RATE, 4); index.append(d); parts += [x / top * .9, np.zeros(int(RATE * GAP))]; at += len(x) / RATE + int(RATE * GAP) / RATE
     mp3(np.concatenate(parts), os.path.join(out, 'shoes.mp3')); hall = np.loadtxt(os.path.join(folder, 'hall.txt')) / 1e6; most = abs(hall).max(); mp3(hall / most * .9, os.path.join(out, 'hall.mp3'))
     json.dump(dict(full=float(round(top / .9, 5)), hall=float(round(most / .9, 5)), sounds=index), open(os.path.join(out, 'shoes.json'), 'w'), separators=(',', ':'))

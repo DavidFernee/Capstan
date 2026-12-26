@@ -44,11 +44,13 @@ export struct Tread { int deep;int base;int wide;int apart;int long_;           
 // How hard rubber is to shear, MPa, from its Shore A hardness: Gent (1958), whose answer is for slow pulling, and a third of it for shear. Filled rubber is stiffer when shaken thousands of times
 // a second: 2.5 times is SUPPOSED.
 export int shore(int a){return q_mul(q_div(qn(981,10000)*(5600+762*a),qn(137505,1000000)*(25400-254*a))/3,qn(25,10));}
-export struct Boards { int slow;int fast;int half;int over;int rise;int uneven;}                                // grip when hardly moving; when quick; the m/s that takes away half the difference; the slide it takes to change, m; the m/s at which rubber that creeps has half its grip; and by how much of itself the grip differs from spot to spot
+export struct Boards { int slow;int fast;int half;int over;int rise;int uneven;int grain;}                                // grip when hardly moving; when quick; the m/s that takes away half the difference; the slide it takes to change, m; the m/s at which rubber that creeps has half its grip; and by how much of itself the grip differs from spot to spot, 4 mm apart, and from grain to grain, half a millimetre apart
 // A swept court of varnished maple. The grip at speeds that matter, 0.7 to 0.9, is that measured for court shoes; how it falls with speed is SUPPOSED.
-export Boards swept_court(){return new Boards{slow:qn(13,10),fast:qn(5,10),half:Q_ONE,over:qn(1,100000),rise:qn(15,100),uneven:qn(15,100)};}
-// The same with dust on it: grit rolls and slides between, so there is less grip and it hardly changes with speed. SUPPOSED.
-export Boards dusty_court(){return new Boards{slow:qn(55,100),fast:qn(38,100),half:Q_ONE,over:qn(1,100000),rise:qn(15,100),uneven:qn(15,100)};}
+export Boards swept_court(){return new Boards{slow:qn(13,10),fast:qn(5,10),half:Q_ONE,over:qn(1,100000),rise:qn(15,100),uneven:qn(15,100),grain:qn(25,100)};}
+// The same with dust on it: grit rolls and slides between, so there is less grip and it hardly changes with speed, and dust fills the pores. SUPPOSED.
+export Boards dusty_court(){return new Boards{slow:qn(55,100),fast:qn(38,100),half:Q_ONE,over:qn(1,100000),rise:qn(15,100),uneven:qn(15,100),grain:0};}
+// A smooth plate, such as the glass that rubber was filmed on: the court's grip without its pores and brush marks.
+export Boards smooth_plate(){Boards b=swept_court();b.grain=0;return b;}
 // What grows and shrinks, and the sound of it: pascals at a metre for each m2 that moves so many thousandths of a millimetre, one number for each sample. Averaged over two samples, so that what is too high to
 // be heard does not come back as something lower.
 export struct Told { int before;int was;int was2;
@@ -63,7 +65,7 @@ export struct Squeak { int across;int up;int ridges;int stepsa;int cell;        
     List<int> light;List<int> stiff;List<int> press;List<int> slid;List<int> held;          // per corner: 1/weight; per row: how wide; per foot: its share of weight, how fast it has been going, and what holds it
     int g;int d;int hour;int leak;int more;int side;int spring;int drag;int lift;int press_;int slow;int gap;int half;int fast;int over;int lead;int us;
     int speed;int pressed;int creep;int let_in;int patch;int face;int broad;int cut;int open;int rise;
-    List<int> spots;List<int> here;int gone;int uneven;                                           // how the grip differs from place to place, and how far the foot has gone
+    List<int> spots;List<int> here;int gone;int uneven;int grain;                                           // how the grip differs from place to place, and how far the foot has gone
     int lot;int rim;int edge1;int edge2;Told air;Told front;Told back;int mean;int mean2;List<int> late;                      // what the sound is made from: how much rubber lies flat, and how much stands at the edges, m2                             // open: how much of the tread is off the floor just now
     void rubber(int m){int n1=self.across+1;int at=2*m*n1*(self.up+1);List<int> w=self.w;List<int> f=self.f;int g=self.g;int d=self.d;int hour=self.hour;
         for(int j=0;j<self.up;j+=1){int wide=self.stiff[j];int a=at+2*j*n1;int c=a+2*n1;int u0=w[a];int v0=w[a+1];int u3=w[c];int v3=w[c+1];int fa=0;int ga=0;int fc=0;int gc=0;
@@ -110,9 +112,11 @@ export struct Squeak { int across;int up;int ridges;int stepsa;int cell;        
             int edge=ahead+behind;int round=(self.edge2+2*self.edge1+edge)/4;self.edge2=self.edge1;self.edge1=edge;
             out.push(q_mul(under+knock,self.lot)+q_mul(round,self.rim));}
         self.open=qn(off,steps*self.ridges*n1);if(borne<=0){return 0;}return q_div(rubbed,borne);}
-    // The floor under each foot of the tread. Lacquer, dust and wear differ from spot to spot: a chance number every 4 mm, and between them a straight line. Each ridge runs over a strip of its own.
+    // The floor under each foot of the tread. Lacquer, dust and wear differ from spot to spot: a chance number every 4 mm, and between them a straight line. THE GRAIN: its pores, brush marks and grit do the same every half millimetre, which at 2 m/s
+    // is 4,000 times a second: the rough breath inside a squeak. Each ridge runs over a strip of its own.
     void looks(){int n1=self.across+1;int d=to_real(self.gone)/4000;int each=self.cell*250;for(int m=0;m<self.ridges;m+=1){for(int i=0;i<n1;i+=1){int at=d+i*each;int n=at>>28;int part=from_real(at-(n<<28));int a=self.spots[(n+m*61)%256];int b=self.spots[(n+m*61+1)%256];
-            self.here[m*n1+i]=FINE_ONE+fin(self.uneven,a+fin(b-a,part));}}}
+            int fine=8*at+m*(77<<28);int c=fine>>28;int left=from_real(fine-(c<<28));int e=self.spots[(c*7+13)%256];int f=self.spots[(c*7+20)%256];
+            self.here[m*n1+i]=FINE_ONE+fin(self.uneven,a+fin(b-a,part))+fin(self.grain,e+fin(f-e,left));}}}
     // How much of a sole the ridges that are followed stand for, m2 of rubber. They swing together; the rest are groups like them, each in its own time, and their sound adds up as such: by the root of how
     // many. The rubber that touches is taken as wide as it is long, and only the ridges along its front and its back have an open side.
     void covers(int area){self.lot=q_mul(self.patch,q_sqrt(q_div(area,self.patch)));int broad=q_sqrt(q_div(area,self.cut));self.rim=q_mul(self.face,q_sqrt(q_div(broad,self.broad)));}
@@ -134,7 +138,7 @@ export Squeak ridged(Tread t,Boards on,int seed,int ridges,int cell){
     Squeak q=new Squeak{across:across,up:up,ridges:ridges,stepsa:steps,cell:d,u:new List<int>(2*corners,0),v:new List<int>(2*corners,0),z:new List<int>(2*corners,0),w:new List<int>(2*corners,0),f:new List<int>(2*corners,0),
         light:new List<int>(),stiff:new List<int>(),press:new List<int>(),slid:new List<int>(ridges*n1,0),held:new List<int>(ridges*n1,0),
         g:from_real(g),d:from_real(stretch),hour:from_real((g+stretch)/12),leak:from_real(q_div(q_div(Q_ONE,t.leaks),q_int(rate))),more:from_real(t.springs),side:from_real(q_mul(g,q_div(q_mul(d,d),q_mul(t.wide,t.apart)))),
-        spring:0,drag:0,lift:0,press_:0,slow:2*n1*(low+1),gap:0,half:0,fast:from_real(on.fast),over:0,us:0,speed:0,pressed:0,creep:0,let_in:0,rise:0,spots:new List<int>(),here:new List<int>(ridges*n1,FINE_ONE),gone:0,uneven:from_real(on.uneven),lot:0,rim:0,edge1:0,edge2:0,air:told_(),front:told_(),back:told_(),mean:0,mean2:0,late:new List<int>(48,0),face:q_mul3(ridges*t.wide,high,Q_ONE),broad:ridges*t.apart,cut:t.touching(),patch:q_mul3(ridges*t.wide,t.long_,Q_ONE),open:0,lead:from_real(on.slow-on.fast)};
+        spring:0,drag:0,lift:0,press_:0,slow:2*n1*(low+1),gap:0,half:0,fast:from_real(on.fast),over:0,us:0,speed:0,pressed:0,creep:0,let_in:0,rise:0,spots:new List<int>(),here:new List<int>(ridges*n1,FINE_ONE),gone:0,uneven:from_real(on.uneven),grain:from_real(on.grain),lot:0,rim:0,edge1:0,edge2:0,air:told_(),front:told_(),back:told_(),mean:0,mean2:0,late:new List<int>(48,0),face:q_mul3(ridges*t.wide,high,Q_ONE),broad:ridges*t.apart,cut:t.touching(),patch:q_mul3(ridges*t.wide,t.long_,Q_ONE),open:0,lead:from_real(on.slow-on.fast)};
     int step=q_div(q_int(1000000),q_int(rate));int us=from_real(step);q.us=us;q.half=fin(from_real(on.half),us);q.gap=us/20;q.rise=fin(from_real(on.rise),us);q.over=from_real(q_div(Q_ONE,on.over*1000000));
     int micro=q_mul(step,step);                                                             // MPa x (millionths of a second)2 x 2/(rho d): thousandths of a millimetre a step
     q.press_=from_real(q_mul(micro,two));q.spring=from_real(q_mul(q_div(q_mul(q_mul(micro,two),t.foam),t.foam_thick),Q_ONE/1000000));

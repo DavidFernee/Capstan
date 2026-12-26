@@ -10,7 +10,13 @@
 // outrun sound, some hundreds. There a push F is heard as density of air x F / (2 pi x distance x the weight of a square metre of floor). Only a push that changes quickly makes a sound that anyone can hear.
 // The floor is 20 mm of maple on 18 mm of plywood, 25 kg/m2, and bounces at 40 a second with a quarter of critical damping. SUPPOSED, for no floor in particular.
 //
-// LEFT OUT: boards that ring by themselves, the hollow under them, and the shoe's own creaking.
+// THE THUMP. A real footfall in a hall is mostly this: 125 to 500 a second, with what lies above a thousand some 30 dB weaker. The foot and shoe, 1.6 kg, come down on the pad of the heel and the foam, which stop them in some
+// 7 thousandths of a second, and that blow sets the boards going between two battens 450 mm apart. The maple and the ply under it are not glued, so they bend as two thin sheets: some 175 a second, dying by 60 dB in a tenth of
+// a second or so. 3 kg of floor moves, and pushes the air as 0.1 m2 going up and down as one. In the middle of a span it is loudest, over a batten faint and higher. Without it our footfalls were bright clicks.
+//
+// The sole does not fall flat but rolls down, so each spot of rubber closes on the floor at a fifth of the speed of the foot. SUPPOSED, like the pad's stiffness (400,000 N/m), the battens and the damping.
+//
+// LEFT OUT: the hollow under the boards, and the shoe's own creaking.
 const int BOARDS_KG=25*Q_ONE;const int BOUNCE=251*Q_ONE;                                    // kg on a square metre; radians a second
 // How the push grows: smoothly to the top in `hurry` thousandths, then away in three times as long.
 int leans(int ms,int hurry){int up=q_div(ms,q_int(hurry));if(up<=0){return 0;}if(up<Q_ONE){return (Q_ONE-q_cos(q_mul(up,PI_S)))/2;}int down=(up-Q_ONE)/3;if(down>=Q_ONE){return 0;}return (Q_ONE+q_cos(q_mul(down,PI_S)))/2;}
@@ -26,7 +32,7 @@ export List<int> footstep(int which,int speed,int push,int hurry,int ms,int seed
     // 3 kg/m2 of foam. The heel takes 6 thousandths of a second to come down, the ball 22 from 60 to 90 thousandths later, and more softly. SUPPOSED, as is that the rubber loses three tenths of critical damping.
     int own=q_sqrt(q_div(3*t.shear,q_mul(high,1100*high/2+q_int(3))))*1000;
     int samples=48*ms;List<int> out=new List<int>(samples,0);int dice=roll_(seed*7919+17);int late=(dice>>8)%1440;
-    dice=slap_(out,dice,240,288,q_mul(qn(50,10000),cut),own,speed);dice=slap_(out,dice,3120+late,1056,q_mul(qn(95,10000),cut),own,speed*7/10);
+    dice=slap_(out,dice,240,288,q_mul(qn(50,10000),cut),own,speed/5);dice=slap_(out,dice,3120+late,1056,q_mul(qn(95,10000),cut),own,speed*7/50);
     // The air has to creep out from under the tread, as it creeps in under a squeak, and that takes the hiss off.
     int creep=creeps(t);int even=0;for(int i=0;i<samples;i+=1){even+=q_mul(creep,out[i]-even);out[i]=even;}
     // The floor follows the push through its own bounce; what it gives to the air is its quickening.
@@ -34,4 +40,12 @@ export List<int> footstep(int which,int speed,int push,int hurry,int ms,int seed
     for(int i=0;i<samples;i+=1){int f=push*leans(q_int(i)/48,hurry);
         // x and v in units of push over weight and bounce: a = f - v/2 - x, each scaled so that nothing overflows.
         int a=f-x-v/2;v+=q_mul(a,w);x+=q_mul(v,w);out[i]=out[i]+q_mul(a,loud);}
+    int foam=q_div(q_mul(3*t.foam,q_mul(qn(50,10000),cut)),t.foam_thick);                              // MN/m
+    int pad=q_div(q_mul(qn(4,10),foam),qn(4,10)+foam);dice=roll_(dice);int span=qn(3,10)+(dice>>8)*32*7/10;
+    thump_(out,240,q_int(16)/10,pad,speed,span);thump_(out,3120+late,q_int(8)/10,pad*2,speed*7/10,span);
     return out;}
+// A weight of so many kg comes down on a spring (MN/m) at so many m/s; span: 1 in the middle between two battens.
+void thump_(List<int> out,int from,int kg,int stiff,int speed,int span){int w=1000*q_sqrt(q_div(stiff,kg));int by=w/48000;int fast=speed;int in_=0;int x=0;int v=0;bool on=true;
+    int turn=2*PI_S/48000*(175+q_to(70*(Q_ONE-span),1));int loud=q_mul(q_div(q_div(qn(1204,1000),qn(6283185,1000000)),q_int(30)),span);
+    for(int i=from;i<out.len();i+=1){int f=0;if(on){fast-=q_mul(by,in_+fast*4/10);in_+=q_mul(by,fast);f=q_mul3(kg,w,in_+fast*4/10);if(f<0||in_<0){on=false;f=0;}}
+        int a=f-x-v*16/100;v+=q_mul(a,turn);x+=q_mul(v,turn);out[i]=out[i]+q_mul(a,loud);}}

@@ -19,13 +19,14 @@ class Shoes {
     const h = b.getChannelData(0); for (let i = 0; i < h.length; i++) h[i] *= index.hall; this.hall.buffer = b; this.full = index.full; this.all = a; this.sounds = index.sounds; }
   ears(eye, right) { this.eye = eye; this.right = right; }
   chance() { this.seed = (Math.imul(this.seed, 1103515245) + 12345) & 0x7fffffff; return (this.seed >> 8) / 0x7fffff; }
-  // No two pairs are alike: pitch goes as one over the rubber's height, and pairs are taken to run from a sixth thicker to a sixth thinner than the one worked out.
-  static pair(id) { let h = 7; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; h = Math.imul(h ^ h >>> 15, 2246822519) >>> 0; return .85 + .35 * ((h >>> 8) % 1000) / 1000; }
+  // No two pairs are alike: pitch goes as one over the rubber's height, and rubber wears down: pairs are taken to run from new, a tenth thicker than the one worked out, to a sixth thinner.
+  static pair(id) { let h = 7; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; h = Math.imul(h ^ h >>> 15, 2246822519) >>> 0; return .9 + .3 * ((h >>> 8) % 1000) / 1000; }
   // The one worked out nearest to what is asked, and not always the same one.
   nearest(kind, shoe, speed, push) { let best = null, least = 1e9; for (const s of this.sounds) { if (s.kind !== kind || s.shoe !== shoe) continue; const d = Math.abs(s.speed - speed) + Math.abs(s.push - push) / 1200 + this.chance() * .5 + (s === this.was ? 1 : 0); if (d < least) { least = d; best = s; } } this.was = best; return best; }
   play(kind, shoe, { speed = 2.4, push = 1500, at = this.eye, loud = 1, pitch = 1 } = {}) {
-    if (this.told) this.told(kind, shoe, speed, push, at); const s = this.all && this.nearest(kind, shoe, speed, push); if (!s) return; if (kind === 'step') loud *= Math.min(1.5, speed / s.speed); const c = this.to, d = at.map((x, i) => x - this.eye[i]), far = Math.max(1, Math.hypot(...d));
+    if (this.told) this.told(kind, shoe, speed, push, at); const s = this.all && this.nearest(kind, shoe, speed, push); if (!s) return; if (kind === 'step') loud *= Shoes.THUMP * Math.min(1.5, speed / s.speed); const c = this.to, d = at.map((x, i) => x - this.eye[i]), far = Math.max(1, Math.hypot(...d));
     const from = c.createBufferSource(), near = c.createGain(), room = c.createGain(); from.buffer = this.all; from.playbackRate.value = pitch * (kind === 'step' ? .97 + .06 * this.chance() : .9 + .2 * this.chance());
+    // THUMP: microphones on a court are turned down in the bass, or the floor would hide the game. SUPPOSED.
     // A squeak comes from whatever part of the sole happens to slide, with legs and the other shoe in the way or not: from all of it down to a third of the sound. Real ones on one court are as far apart as that. SUPPOSED.
     if (kind !== 'step') loud *= Math.pow(10, -.5 * this.chance());
     // A pascal is a whole swing of the loudspeaker at a metre: loud, and so set down by `QUIET`. The straight sound weakens with distance; what the hall gives back hardly does. Eight metres off, the hall would drown the shoe,
@@ -57,5 +58,5 @@ class Shoes {
     if (k.down && ms - (k.landed || 0) > 60 && ms > k.quiet && k.spun * .2 > 1.1 + .5 * this.chance()) { k.quiet = ms + 380; this.play('turn', p.shoe, { speed: k.spun * .2, push: 1400, at: f.at, pitch: m.pitch }); }
     k.y = y; k.ms = ms; k.turn = f.turn; }
 }
-Shoes.BASKETBALL = 0; Shoes.NETBALL = 1; Shoes.HIGH_LEATHER = 10; Shoes.GUARD_LOW = 11; Shoes.KNIT_MID = 12; Shoes.BIG_HIGH = 13; Shoes.QUIET = .5; Shoes.CLOSER = 5; Shoes.ROOM = .9;
+Shoes.BASKETBALL = 0; Shoes.NETBALL = 1; Shoes.HIGH_LEATHER = 10; Shoes.GUARD_LOW = 11; Shoes.KNIT_MID = 12; Shoes.BIG_HIGH = 13; Shoes.QUIET = .5; Shoes.CLOSER = 5; Shoes.THUMP = .07; Shoes.ROOM = .9;
 if (typeof module !== 'undefined') module.exports = { Shoes };
