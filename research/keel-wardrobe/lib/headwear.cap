@@ -3,22 +3,113 @@
 //   PlainGarment g=cap();   Loose l=hat_alone(g,a);      a: anybody; the hat is cut from that head, and the head is not kept
 //
 // Two sides of a brim, and the crown it is sewn to, are held together by ties. What stiffens a brim is not modelled: it is as soft as the crown, unless whoever loads it holds it.
-PlainGarment headwear_(string name,Fabric f,int which,int made){PlainGarment g=plain_garment(name,f,DRILL,a_top(4,0,which,0));g.made=made;return g;}
-export PlainGarment cap(){return headwear_("cap",cotton_drill(),CAP,300);}
-export PlainGarment sun_hat(){return headwear_("sun hat",cotton_drill(),SUN_HAT,150);}
-export PlainGarment bucket_hat(){return headwear_("bucket hat",cotton_drill(),BUCKET,150);}
-export PlainGarment beanie(){PlainGarment g=headwear_("beanie",knitted_wool(),0,60);g.paint=JUMPER_KNIT;return g;}
+PlainGarment headwear_(string name, Fabric f, int which, int made) {
+    PlainGarment g = plain_garment(name, f, DRILL, a_top(4, 0, which, 0));
+    g.made = made;
+    return g;
+}
+export PlainGarment cap() { return headwear_("cap", cotton_drill(), CAP, 300); }
+export PlainGarment sun_hat() { return headwear_("sun hat", cotton_drill(), SUN_HAT, 150); }
+export PlainGarment bucket_hat() { return headwear_("bucket hat", cotton_drill(), BUCKET, 150); }
+export PlainGarment beanie() {
+    PlainGarment g = headwear_("beanie", knitted_wool(), 0, 60);
+    g.paint = JUMPER_KNIT;
+    return g;
+}
 // Somebody's head and no more of them, bare: quicker than entering all of them.
-void head_only_(Athlete a){Rig r=rigged(a.b,a.pose);a.rig=r;Clay q=body_clay(a.b,r);a.face=headed(q,a.b,r,a.l,a.mane_());a.clay=q;}
-export Loose hat_alone(PlainGarment g,Athlete a){head_only_(a);Carved f=carved();if(g.cut.hem>=CAP){f=hat_on(a,0,g.cut.hem);}else{f=beanie_on(a,0);}
+void head_only_(Athlete a) {
+    Rig r = rigged(a.b, a.pose);
+    a.rig = r;
+    Clay q = body_clay(a.b, r);
+    a.face = headed(q, a.b, r, a.l, a.mane_());
+    a.clay = q;
+}
+export Loose hat_alone(PlainGarment g, Athlete a) {
+    head_only_(a);
+    Carved f = carved();
+    if (g.cut.hem >= CAP) { f = hat_on(a, 0, g.cut.hem); } else { f = beanie_on(a, 0); }
     // Corners that lie in the same place are one.
-    int n=f.pos.len()/3;List<int> to=new List<int>(n,-1);List<int> x=new List<int>();Table_ here=pairs_(n);for(int i=0;i<n;i+=1){int p=(f.pos[i*3]+131072)*262144+f.pos[i*3+1]+131072;int q=f.pos[i*3+2]+131072;int k=here.find(p%4194304,q*4096+p/4194304%4096);bool same=false;if(k>=0){same=x[k*3]==f.pos[i*3]*PIN&&x[k*3+1]==f.pos[i*3+1]*PIN&&x[k*3+2]==f.pos[i*3+2]*PIN;}if(same){to[i]=k;continue;}to[i]=x.len()/3;if(k<0){here.put(p%4194304,q*4096+p/4194304%4096,to[i]);}for(int c=0;c<3;c+=1){x.push(f.pos[i*3+c]*PIN);}}
-    List<int> tri=new List<int>();for(int t=0;t+2<f.tri.len();t+=3){int p=to[f.tri[t]];int q=to[f.tri[t+1]];int r=to[f.tri[t+2]];if(p!=q&&q!=r&&p!=r){tri.push(p);tri.push(q);tri.push(r);}}
+    int n = f.pos.len() / 3;
+    List<int> to = new List<int>(n, -1);
+    List<int> x = new List<int>();
+    Table_ here = pairs_(n);
+    for (int i = 0; i < n; i += 1) {
+        int p = (f.pos[i * 3] + 131072) * 262144 + f.pos[i * 3 + 1] + 131072;
+        int q = f.pos[i * 3 + 2] + 131072;
+        int k = here.find(p % 4194304, q * 4096 + p / 4194304 % 4096);
+        bool same = false;
+        if (k >= 0) { same = x[k * 3] == f.pos[i * 3] * PIN && x[k * 3 + 1] == f.pos[i * 3 + 1] * PIN && x[k * 3 + 2] == f.pos[i * 3 + 2] * PIN; }
+        if (same) {
+            to[i] = k;
+            continue;
+        }
+        to[i] = x.len() / 3;
+        if (k < 0) { here.put(p % 4194304, q * 4096 + p / 4194304 % 4096, to[i]); }
+        for (int c = 0; c < 3; c += 1) { x.push(f.pos[i * 3 + c] * PIN); }
+    }
+    List<int> tri = new List<int>();
+    for (int t = 0; t + 2 < f.tri.len(); t += 3) {
+        int p = to[f.tri[t]];
+        int q = to[f.tri[t + 1]];
+        int r = to[f.tri[t + 2]];
+        if (p != q && q != r && p != r) {
+            tri.push(p);
+            tri.push(q);
+            tri.push(r);
+        }
+    }
     // Threads along every side, and which piece each corner is of.
-    int m=x.len()/3;List<int> ea=new List<int>();List<int> eb=new List<int>();List<int> len=new List<int>();List<int> up=new List<int>();for(int i=0;i<m;i+=1){up.push(i);}Table_ had=pairs_(tri.len()*2);
-    for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int i=m_min(tri[t+e],tri[t+(e+1)%3]);int j=m_max(tri[t+e],tri[t+(e+1)%3]);if(had.find(i,j)>=0){continue;}had.put(i,j,1);ea.push(i);eb.push(j);len.push(m_max(hat_far_(x,i,j),16));up[top_(up,i)]=top_(up,j);}}
+    int m = x.len() / 3;
+    List<int> ea = new List<int>();
+    List<int> eb = new List<int>();
+    List<int> len = new List<int>();
+    List<int> up = new List<int>();
+    for (int i = 0; i < m; i += 1) { up.push(i); }
+    Table_ had = pairs_(tri.len() * 2);
+    for (int t = 0; t < tri.len(); t += 3) {
+        for (int e = 0; e < 3; e += 1) {
+            int i = m_min(tri[t + e], tri[t + (e + 1) % 3]);
+            int j = m_max(tri[t + e], tri[t + (e + 1) % 3]);
+            if (had.find(i, j) >= 0) { continue; }
+            had.put(i, j, 1);
+            ea.push(i);
+            eb.push(j);
+            len.push(m_max(hat_far_(x, i, j), 16));
+            up[top_(up, i)] = top_(up, j);
+        }
+    }
     // Each piece but the biggest is sewn on where it lies closest: within 9 mm.
-    List<int> many=new List<int>(m,0);int best=0;for(int i=0;i<m;i+=1){int k=top_(up,i);many[k]=many[k]+1;if(many[k]>many[best]){best=k;}}List<int> ties=new List<int>();
-    for(int i=0;i<m;i+=1){if(top_(up,i)==best){continue;}int near=-1;int d=9*PER_MM*PIN;for(int j=0;j<m;j+=1){if(top_(up,j)!=best||m_abs(x[j*3+1]-x[i*3+1])>d){continue;}int l=hat_far_(x,i,j);if(l<d){d=l;near=j;}}if(near>=0){ties.push(ea.len());ea.push(i);eb.push(near);len.push(m_max(d,16));}}
-    return loosened(g,x,tri,ea,eb,len,ties);}
-int hat_far_(List<int> x,int i,int j){int a=x[i*3]-x[j*3];int b=x[i*3+1]-x[j*3+1];int c=x[i*3+2]-x[j*3+2];return whole_root_(a*a+b*b+c*c);}
+    List<int> many = new List<int>(m, 0);
+    int best = 0;
+    for (int i = 0; i < m; i += 1) {
+        int k = top_(up, i);
+        many[k] = many[k] + 1;
+        if (many[k] > many[best]) { best = k; }
+    }
+    List<int> ties = new List<int>();
+    for (int i = 0; i < m; i += 1) {
+        if (top_(up, i) == best) { continue; }
+        int near = -1;
+        int d = 9 * PER_MM * PIN;
+        for (int j = 0; j < m; j += 1) {
+            if (top_(up, j) != best || m_abs(x[j * 3 + 1] - x[i * 3 + 1]) > d) { continue; }
+            int l = hat_far_(x, i, j);
+            if (l < d) {
+                d = l;
+                near = j;
+            }
+        }
+        if (near >= 0) {
+            ties.push(ea.len());
+            ea.push(i);
+            eb.push(near);
+            len.push(m_max(d, 16));
+        }
+    }
+    return loosened(g, x, tri, ea, eb, len, ties); }
+int hat_far_(List<int> x, int i, int j) {
+    int a = x[i * 3] - x[j * 3];
+    int b = x[i * 3 + 1] - x[j * 3 + 1];
+    int c = x[i * 3 + 2] - x[j * 3 + 2];
+    return whole_root_(a * a + b * b + c * c);
+}

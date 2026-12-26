@@ -3,19 +3,69 @@
 //   PlainGarment g=t_shirt();      Loose l=shirt_alone(g,mens(SizeLetter.M));      lib/garment says what else can be asked of it
 //
 // Nobody does up every button of a polo: the first is always undone, and undone(2) undoes two (David, 26 December 2026).
-PlainGarment shirt_top_(string name,Fabric f,int paint,int ease,int sleeve,int hem,int neck){return plain_garment(name,f,paint,a_top(ease,sleeve,hem,neck));}
-export PlainGarment t_shirt(){return shirt_top_("t-shirt",jersey(),JERSEY,12,230,-70,8);}
-export PlainGarment singlet(){return shirt_top_("singlet",jersey(),JERSEY,9,0,-50,8);}
-export PlainGarment long_sleeved_top(){return shirt_top_("long-sleeved top",jersey(),JERSEY,10,565,-60,8);}
-export PlainGarment jumper(){return shirt_top_("jumper",knitted_wool(),JUMPER_KNIT,20,565,-60,10);}
-export PlainGarment sweatshirt(){return shirt_top_("sweatshirt",jersey().weighing(300),FLEECE,20,565,-60,8);}
+PlainGarment shirt_top_(string name, Fabric f, int paint, int ease, int sleeve, int hem, int neck) {
+    return plain_garment(name, f, paint, a_top(ease, sleeve, hem, neck));
+}
+export PlainGarment t_shirt() { return shirt_top_("t-shirt", jersey(), JERSEY, 12, 230, -70, 8); }
+export PlainGarment singlet() { return shirt_top_("singlet", jersey(), JERSEY, 9, 0, -50, 8); }
+export PlainGarment long_sleeved_top() {
+    return shirt_top_("long-sleeved top", jersey(), JERSEY, 10, 565, -60, 8);
+}
+export PlainGarment jumper() { return shirt_top_("jumper", knitted_wool(), JUMPER_KNIT, 20, 565, -60, 10); }
+export PlainGarment sweatshirt() {
+    return shirt_top_("sweatshirt", jersey().weighing(300), FLEECE, 20, 565, -60, 8);
+}
 // What opens down the front has a man's cut and a woman's; whose is used goes by the body it is cut to.
-export PlainGarment shirt_front_(string name,Fabric f,int paint,ShirtCut man,ShirtCut woman,int open){PlainGarment g=plain_garment(name,f,paint,a_top(man.ease,0,0,0));g.front=man;g.front_woman=woman;g.open=open;g.made=250;return g;}
-export PlainGarment shirt(){return shirt_front_("shirt",cotton_poplin(),POPLIN,mans_shirt(),womans_shirt(),1);}
-ShirtCut shirt_brief_(ShirtCut w){w.brief=true;w.ease+=2;return w;}
-export PlainGarment short_sleeved_shirt(){return shirt_front_("short-sleeved shirt",cotton_poplin(),POPLIN,shirt_brief_(mans_shirt()),shirt_brief_(womans_shirt()),1);}
-export PlainGarment polo(){PlainGarment g=shirt_front_("polo",jersey().weighing(210),PIQUE,polo_shirt(true),polo_shirt(false),1);g.least=1;g.made=120;return g;}
+export PlainGarment shirt_front_(string name, Fabric f, int paint, ShirtCut man, ShirtCut woman,
+    int open) {
+    PlainGarment g = plain_garment(name, f, paint, a_top(man.ease, 0, 0, 0));
+    g.front = man;
+    g.front_woman = woman;
+    g.open = open;
+    g.made = 250;
+    return g;
+}
+export PlainGarment shirt() {
+    return shirt_front_("shirt", cotton_poplin(), POPLIN, mans_shirt(), womans_shirt(), 1);
+}
+ShirtCut shirt_brief_(ShirtCut w) {
+    w.brief = true;
+    w.ease += 2;
+    return w;
+}
+export PlainGarment short_sleeved_shirt() {
+    return shirt_front_("short-sleeved shirt", cotton_poplin(), POPLIN, shirt_brief_(mans_shirt()),
+        shirt_brief_(womans_shirt()), 1);
+}
+export PlainGarment polo() {
+    PlainGarment g = shirt_front_("polo", jersey().weighing(210), PIQUE, polo_shirt(true), polo_shirt(false),
+        1);
+    g.least = 1;
+    g.made = 120;
+    return g;
+}
 // Cut, and done up as it is worn.
-export Shirt shirt_worn(ShirtCut w,int open,Physique b){Shirt s=cut_shirt(b,w);if(w.zip){s.zipped(open);}else if(w.polo){s.pulled_on_with(open);}else{s.done_up(ALL_DONE&(ALL_DONE<<open));}return s;}
-export Loose shirt_alone_for(PlainGarment g,Physique b){ShirtCut? cut=g.front;if(b.woman){cut=g.front_woman;}if(let w=cut){Shirt s=shirt_worn(w,g.open,b);Hanging h=s.h;List<int> ties=new List<int>();for(int e=0;e<h.ea.len();e+=1){if(h.pull[e]==500&&h.side[h.ea[e]]!=h.side[h.eb[e]]&&h.side[h.ea[e]]>0&&h.side[h.eb[e]]>0){ties.push(e);}}return loosened(g,h.x,h.tri,h.ea,h.eb,h.len,ties);}return pulled_alone(g,b);}
-export Loose shirt_alone(PlainGarment g,GarmentSize s){return shirt_alone_for(g,standing_in(s));}
+export Shirt shirt_worn(ShirtCut w, int open, Physique b) {
+    Shirt s = cut_shirt(b, w);
+    if (w.zip) { s.zipped(open); } else if (w.polo) { s.pulled_on_with(open); } else {
+        s.done_up(ALL_DONE & (ALL_DONE << open));
+    }
+    return s;
+}
+export Loose shirt_alone_for(PlainGarment g, Physique b) {
+    ShirtCut? cut = g.front;
+    if (b.woman) { cut = g.front_woman; }
+    if (let w = cut) {
+        Shirt s = shirt_worn(w, g.open, b);
+        Hanging h = s.h;
+        List<int> ties = new List<int>();
+        for (int e = 0; e < h.ea.len(); e += 1) {
+            if (h.pull[e] == 500 && h.side[h.ea[e]] != h.side[h.eb[e]] && h.side[h.ea[e]] > 0 && h.side[h.eb[e]] > 0) {
+                ties.push(e);
+            }
+        }
+        return loosened(g, h.x, h.tri, h.ea, h.eb, h.len, ties);
+    }
+    return pulled_alone(g, b);
+}
+export Loose shirt_alone(PlainGarment g, GarmentSize s) { return shirt_alone_for(g, standing_in(s)); }

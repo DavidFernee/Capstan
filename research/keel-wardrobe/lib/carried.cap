@@ -4,53 +4,273 @@
 //   List<Carved> l=bag_on(a,f,kit,HIP_BAG,over);     first what goes round the body, then the bag. f: the body, as under_them gives it; over: mm of clothes beneath
 //
 // Each part says what it follows when somebody moves: `extra` is GLASSES, STRAP, AT_HIP or ON_BACK.
-export const int GLASSES=2502;export const int STRAP=2510;export const int AT_HIP=2511;export const int ON_BACK=2512;
-export const int HIP_BAG=0;export const int SATCHEL=1;export const int BACKPACK=2;
-Carved bag_part_(int kit,int extra){Carved o=carved();o.parts.push(stock_of(OF_CLOTH,kit,0,extra));return o;}
-void bag_done_(Carved o){List<int> s=slopes_(o.pos,o.tri);for(int i=0;i<s.len();i+=1){o.nor[i]=s[i];}size_up(o);}
-void bag_corner_(Carved o,P3 p,int u,int v){put3_(o.pos,p.x,p.y,p.z);put3_(o.nor,0,0,0);put3_(o.grain,u,v,0);}
+export const int GLASSES = 2502;
+export const int STRAP = 2510;
+export const int AT_HIP = 2511;
+export const int ON_BACK = 2512;
+export const int HIP_BAG = 0; export const int SATCHEL = 1; export const int BACKPACK = 2;
+Carved bag_part_(int kit, int extra) {
+    Carved o = carved();
+    o.parts.push(stock_of(OF_CLOTH, kit, 0, extra));
+    return o;
+}
+void bag_done_(Carved o) {
+    List<int> s = slopes_(o.pos, o.tri);
+    for (int i = 0; i < s.len(); i += 1) { o.nor[i] = s[i]; }
+    size_up(o);
+}
+void bag_corner_(Carved o, P3 p, int u, int v) {
+    put3_(o.pos, p.x, p.y, p.z);
+    put3_(o.nor, 0, 0, 0);
+    put3_(o.grain, u, v, 0);
+}
 // A flat band, four corners round. along: its middle; out: away from what it lies on; half, fat: half its width and its thickness.
-void band_along_(Carved o,List<P3> along,List<P3> out,int half,int fat,bool closed){int n=along.len();int base=o.pos.len()/3;int run=0;
-    for(int i=0;i<n;i+=1){int a=i-1;int b=i+1;if(closed){a=(i+n-1)%n;b=(i+1)%n;}P3 on=one_long(less(along[m_min(b,n-1)],along[m_max(a,0)]));P3 side=one_long(across_both(on,out[i]));P3 up=across_both(side,on);if(i>0){run+=far_apart(along[i],along[i-1]);}
-        bag_corner_(o,along_by(along[i],side,half),half,run);bag_corner_(o,along_by(along_by(along[i],side,half),up,fat),half,run);bag_corner_(o,along_by(along_by(along[i],side,-half),up,fat),-half,run);bag_corner_(o,along_by(along[i],side,-half),-half,run);}
-    int last=n-1;if(closed){last=n;}for(int i=0;i<last;i+=1){int j=(i+1)%n;for(int k=0;k<4;k+=1){int m=(k+1)%4;o.face_(0,base+i*4+k,base+j*4+k,base+i*4+m,false);o.face_(0,base+i*4+m,base+j*4+k,base+j*4+m,false);}}}
+void band_along_(Carved o, List<P3> along, List<P3> out, int half, int fat, bool closed) {
+    int n = along.len();
+    int base = o.pos.len() / 3;
+    int run = 0;
+    for (int i = 0; i < n; i += 1) {
+        int a = i - 1;
+        int b = i + 1;
+        if (closed) {
+            a = (i + n - 1) % n;
+            b = (i + 1) % n;
+        }
+        P3 on = one_long(less(along[m_min(b, n - 1)], along[m_max(a, 0)]));
+        P3 side = one_long(across_both(on, out[i]));
+        P3 up = across_both(side, on);
+        if (i > 0) { run += far_apart(along[i], along[i - 1]); }
+        bag_corner_(o, along_by(along[i], side, half), half, run);
+        bag_corner_(o, along_by(along_by(along[i], side, half), up, fat), half, run);
+        bag_corner_(o, along_by(along_by(along[i], side, -half), up, fat), -half, run);
+        bag_corner_(o, along_by(along[i], side, -half), -half, run);
+    }
+    int last = n - 1;
+    if (closed) { last = n; }
+    for (int i = 0; i < last; i += 1) {
+        int j = (i + 1) % n;
+        for (int k = 0; k < 4; k += 1) {
+            int m = (k + 1) % 4;
+            o.face_(0, base + i * 4 + k, base + j * 4 + k, base + i * 4 + m, false);
+            o.face_(0, base + i * 4 + m, base + j * 4 + k, base + j * 4 + m, false);
+        }
+    }
+}
 // A box with every edge rounded: a sphere pushed out toward its corners. w, h, d: half its size.
-void cushion_(Carved o,At_ f,int w,int h,int d){int base=o.pos.len()/3;int rows=14;int cols=28;
-    for(int i=0;i<=rows;i+=1){int g=i*WHOLE_TURN/2/rows;int y=turn_cosine_(g)>>10;int r=turn_sine_(g)>>10;for(int k=0;k<cols;k+=1){int t=k*WHOLE_TURN/cols;int x=(turn_cosine_(t)>>10)*r/1024;int z=(turn_sine_(t)>>10)*r/1024;
+void cushion_(Carved o, At_ f, int w, int h, int d) {
+    int base = o.pos.len() / 3;
+    int rows = 14;
+    int cols = 28;
+    for (int i = 0; i <= rows; i += 1) {
+        int g = i * WHOLE_TURN / 2 / rows;
+        int y = turn_cosine_(g) >> 10;
+        int r = turn_sine_(g) >> 10;
+        for (int k = 0; k < cols; k += 1) {
+            int t = k * WHOLE_TURN / cols;
+            int x = (turn_cosine_(t) >> 10) * r / 1024;
+            int z = (turn_sine_(t) >> 10) * r / 1024;
             // the eighth root of the eighth powers
-            int s=0;for(int c=0;c<3;c+=1){int v=m_abs(x);if(c==1){v=m_abs(y);}if(c==2){v=m_abs(z);}v=v*v/1024;v=v*v/1024;v=v*v/1024;s+=v;}s=whole_root_(m_max(s,1)*1024);s=whole_root_(s*1024);s=m_max(whole_root_(s*1024),1);
-            bag_corner_(o,f.put(x*w/s,y*h/s,z*d/s),x*w/s,y*h/s);}}
-    for(int i=0;i<rows;i+=1){for(int k=0;k<cols;k+=1){int j=(k+1)%cols;int a=base+i*cols;o.face_(0,a+k,a+j,a+cols+k,false);o.face_(0,a+j,a+cols+j,a+cols+k,false);}}}
+            int s = 0;
+            for (int c = 0; c < 3; c += 1) {
+                int v = m_abs(x);
+                if (c == 1) { v = m_abs(y); }
+                if (c == 2) { v = m_abs(z); }
+                v = v * v / 1024;
+                v = v * v / 1024;
+                v = v * v / 1024;
+                s += v;
+            }
+            s = whole_root_(m_max(s, 1) * 1024);
+            s = whole_root_(s * 1024);
+            s = m_max(whole_root_(s * 1024), 1);
+            bag_corner_(o, f.put(x * w / s, y * h / s, z * d / s), x * w / s, y * h / s); } }
+    for (int i = 0; i < rows; i += 1) {
+        for (int k = 0; k < cols; k += 1) {
+            int j = (k + 1) % cols;
+            int a = base + i * cols;
+            o.face_(0, a + k, a + j, a + cols + k, false);
+            o.face_(0, a + j, a + cols + j, a + cols + k, false);
+        }
+    }
+}
 // The first place, going out from inside the body, that is `clear` off its skin. From the inside, so that no arm is met first.
-int clear_of_(Felt f,P3 from,P3 way_,int clear){int r=20*PER_MM;for(int k=0;k<120;k+=1){P3 q=along_by(from,way_,r);f.feel(q.x,q.y,q.z);if(f.d>=clear){break;}r+=m_clamp(clear-f.d,PER_MM,8*PER_MM);}return r;}
-export Carved sunglasses_on(Athlete a,int frame){Sculptor s=a.face;Carved o=bag_part_(frame,GLASSES);
-    for(int i=0;i<2;i+=1){int e=1-2*i;int mid=e*(s.eye_x+10);
+int clear_of_(Felt f, P3 from, P3 way_, int clear) {
+    int r = 20 * PER_MM;
+    for (int k = 0; k < 120; k += 1) {
+        P3 q = along_by(from, way_, r);
+        f.feel(q.x, q.y, q.z);
+        if (f.d >= clear) { break; }
+        r += m_clamp(clear - f.d, PER_MM, 8 * PER_MM);
+    }
+    return r;
+}
+export Carved sunglasses_on(Athlete a, int frame) {
+    Sculptor s = a.face;
+    Carved o = bag_part_(frame, GLASSES);
+    for (int i = 0; i < 2; i += 1) { int e = 1 - 2 * i; int mid = e * (s.eye_x + 10);
         // the glass: 50 mm by 40, a little rounder below, bent back round the face, 3 mm thick
-        int base=o.pos.len()/3;int n=20;for(int side=0;side<2;side+=1){bag_corner_(o,s.p(mid,s.eye_y-20,s.eye_z+250-side*30),0,0);for(int k=0;k<n;k+=1){int t=k*WHOLE_TURN/n;int co=turn_cosine_(t)>>10;int si=turn_sine_(t)>>10;int x=co*265/1024;int y=si*205/1024;if(si>0){y=y*85/100;}int out=e*x;bag_corner_(o,s.p(mid+x,s.eye_y-20+y,s.eye_z+250-side*30-m_max(out+100,0)*m_max(out+100,0)/1500),x,y);}}
-        for(int side=0;side<2;side+=1){int b=base+side*(n+1);for(int k=0;k<n;k+=1){o.face_(0,b,b+1+k,b+1+(k+1)%n,side==1);}}for(int k=0;k<n;k+=1){int j=(k+1)%n;int c=base+n+1;o.face_(0,base+1+k,c+1+k,base+1+j,false);o.face_(0,base+1+j,c+1+k,c+1+j,false);}
+        int base = o.pos.len() / 3;
+        int n = 20;
+        for (int side = 0; side < 2; side += 1) {
+            bag_corner_(o, s.p(mid, s.eye_y - 20, s.eye_z + 250 - side * 30), 0, 0);
+            for (int k = 0; k < n; k += 1) {
+                int t = k * WHOLE_TURN / n;
+                int co = turn_cosine_(t) >> 10;
+                int si = turn_sine_(t) >> 10;
+                int x = co * 265 / 1024;
+                int y = si * 205 / 1024;
+                if (si > 0) { y = y * 85 / 100; }
+                int out = e * x;
+                bag_corner_(o, s.p(mid + x, s.eye_y - 20 + y, s.eye_z + 250 - side * 30 - m_max(out + 100, 0) * m_max(out + 100, 0) / 1500), x,
+                    y);
+            }
+        }
+        for (int side = 0; side < 2; side += 1) {
+            int b = base + side * (n + 1);
+            for (int k = 0; k < n; k += 1) { o.face_(0, b, b + 1 + k, b + 1 + (k + 1) % n, side == 1); }
+        }
+        for (int k = 0; k < n; k += 1) {
+            int j = (k + 1) % n;
+            int c = base + n + 1;
+            o.face_(0, base + 1 + k, c + 1 + k, base + 1 + j, false);
+            o.face_(0, base + 1 + j, c + 1 + k, c + 1 + j, false);
+        }
         // the arm, back over the ear and down behind it
-        List<P3> l=new List<P3>();List<P3> out=new List<P3>();l.push(s.p(mid+e*250,60,s.eye_z+170));l.push(s.p(e*700,75,s.eye_z+20));l.push(s.p(e*775,90,(s.eye_z-FORE)/2));l.push(s.p(e*790,95,-FORE-20));l.push(s.p(e*775,20,-FORE-190));l.push(s.p(e*760,-120,-FORE-240));for(int k=0;k<l.len();k+=1){out.push(s.f.way(e*WHOLE,0,0));}band_along_(o,l,out,35*s.u/10,20*s.u/10,false);}
-    List<P3> l=new List<P3>();List<P3> out=new List<P3>();l.push(s.p(-(s.eye_x-230),30,s.eye_z+230));l.push(s.p(0,55,s.eye_z+265));l.push(s.p(s.eye_x-230,30,s.eye_z+230));for(int k=0;k<3;k+=1){out.push(s.f.way(0,0,WHOLE));}band_along_(o,l,out,25*s.u/10,25*s.u/10,false);
-    bag_done_(o);return o;}
-export List<Carved> bag_on(Athlete a,Felt f,int kit,int which,int over){Rig r=a.rig;Physique b=a.b;int per=PER_MM*(b.tall*1000/1750)/1000;At_ t=r.chest;P3 sh=t.back(partly_to(r.upper[0].o,r.upper[1].o,512));P3 hip=t.back(r.pelvis.o);List<Carved> l=new List<Carved>();Carved round=bag_part_(kit,STRAP);
-    if(which==BACKPACK){
+        List<P3> l = new List<P3>();
+        List<P3> out = new List<P3>();
+        l.push(s.p(mid + e * 250, 60, s.eye_z + 170));
+        l.push(s.p(e * 700, 75, s.eye_z + 20));
+        l.push(s.p(e * 775, 90, (s.eye_z - FORE) / 2));
+        l.push(s.p(e * 790, 95, -FORE - 20));
+        l.push(s.p(e * 775, 20, -FORE - 190));
+        l.push(s.p(e * 760, -120, -FORE - 240));
+        for (int k = 0; k < l.len(); k += 1) { out.push(s.f.way(e * WHOLE, 0, 0)); }
+        band_along_(o, l, out, 35 * s.u / 10, 20 * s.u / 10, false);
+    }
+    List<P3> l = new List<P3>();
+    List<P3> out = new List<P3>();
+    l.push(s.p(-(s.eye_x - 230), 30, s.eye_z + 230));
+    l.push(s.p(0, 55, s.eye_z + 265));
+    l.push(s.p(s.eye_x - 230, 30, s.eye_z + 230));
+    for (int k = 0; k < 3; k += 1) { out.push(s.f.way(0, 0, WHOLE)); }
+    band_along_(o, l, out, 25 * s.u / 10, 25 * s.u / 10, false);
+    bag_done_(o); return o; }
+export List<Carved> bag_on(Athlete a, Felt f, int kit, int which, int over) {
+    Rig r = a.rig;
+    Physique b = a.b;
+    int per = PER_MM * (b.tall * 1000 / 1750) / 1000;
+    At_ t = r.chest;
+    P3 sh = t.back(partly_to(r.upper[0].o, r.upper[1].o, 512));
+    P3 hip = t.back(r.pelvis.o);
+    List<Carved> l = new List<Carved>();
+    Carved round = bag_part_(kit, STRAP);
+    if (which == BACKPACK) {
         // Where the back is, at the height of the shoulder blades.
-        int back=0;for(int i=0;i<7;i+=1){for(int k=0;k<4;k+=1){P3 from=t.put((i-3)*36*per,sh.y-(60+k*85)*per,0);back=m_max(back,clear_of_(f,from,t.way(0,0,-WHOLE),(over+3)*per));}}
-        for(int i=0;i<2;i+=1){int e=1-2*i;List<P3> way_=new List<P3>();List<P3> out=new List<P3>();P3 from=t.put(e*98*per,sh.y-120*per,0);
+        int back = 0;
+        for (int i = 0; i < 7; i += 1) {
+            for (int k = 0; k < 4; k += 1) {
+                P3 from = t.put((i - 3) * 36 * per, sh.y - (60 + k * 85) * per, 0);
+                back = m_max(back, clear_of_(f, from, t.way(0, 0, -WHOLE), (over + 3) * per));
+            }
+        }
+        for (int i = 0; i < 2; i += 1) {
+            int e = 1 - 2 * i;
+            List<P3> way_ = new List<P3>();
+            List<P3> out = new List<P3>();
+            P3 from = t.put(e * 98 * per, sh.y - 120 * per, 0);
             // over the shoulder, from behind, and down in front
-            List<int> far=new List<int>();for(int k=0;k<=16;k+=1){int g=WHOLE_TURN*3/4+k*WHOLE_TURN/2/16-WHOLE_TURN/40;P3 d=t.way(0,turn_cosine_(g%WHOLE_TURN),turn_sine_(g%WHOLE_TURN));far.push(clear_of_(f,from,d,(over+10)*per));out.push(d);}
+            List<int> far = new List<int>();
+            for (int k = 0; k <= 16; k += 1) {
+                int g = WHOLE_TURN * 3 / 4 + k * WHOLE_TURN / 2 / 16 - WHOLE_TURN / 40;
+                P3 d = t.way(0, turn_cosine_(g % WHOLE_TURN), turn_sine_(g % WHOLE_TURN));
+                far.push(clear_of_(f, from, d, (over + 10) * per));
+                out.push(d);
+            }
             // drawn tight, it bridges the hollow under the collarbone
-            for(int pass=0;pass<30;pass+=1){for(int k=1;k<16;k+=1){far[k]=m_max(far[k],(far[k-1]+far[k+1])*502/1000);}}for(int k=0;k<=16;k+=1){way_.push(along_by(from,out[k],far[k]));}
+            for (int pass = 0; pass < 30; pass += 1) {
+                for (int k = 1; k < 16; k += 1) { far[k] = m_max(far[k], (far[k - 1] + far[k + 1]) * 502 / 1000); }
+            }
+            for (int k = 0; k <= 16; k += 1) { way_.push(along_by(from, out[k], far[k])); }
             // then under the arm and back to the bag's foot
-            for(int k=1;k<=12;k+=1){int g=k*WHOLE_TURN/2/12;P3 c=t.put(e*50*per,sh.y-(150+k*17)*per,0);P3 d=t.way(e*turn_sine_(g),0,turn_cosine_(g));if(k<3){d=one_long(p3((d.x*k+t.z.x*(3-k))/3,(d.y*k+t.z.y*(3-k))/3,(d.z*k+t.z.z*(3-k))/3));c=t.put(e*(98-k*16)*per,sh.y-(150+k*17)*per,0);}way_.push(along_by(c,d,clear_of_(f,c,d,(over+8)*per)));out.push(d);}
-            for(int pass=0;pass<3;pass+=1){List<P3> s=new List<P3>();for(int k=0;k<way_.len();k+=1){if(k==0||k==way_.len()-1){s.push(way_[k]);}else{s.push(partly_to(way_[k],partly_to(way_[k-1],way_[k+1],512),500));}}way_=s;}
-            band_along_(round,way_,out,24*per,8*per,false);}
-        bag_done_(round);l.push(round);Carved bag=bag_part_(kit,ON_BACK);At_ at_=new At_{o:t.put(0,sh.y-190*per,-back-52*per),x:t.x,y:t.y,z:t.z};cushion_(bag,at_,128*per,190*per,52*per);at_=new At_{o:t.put(0,sh.y-265*per,-back-108*per),x:t.x,y:t.y,z:t.z};cushion_(bag,at_,96*per,88*per,20*per);bag_done_(bag);l.push(bag);return l;}
+            for (int k = 1; k <= 12; k += 1) {
+                int g = k * WHOLE_TURN / 2 / 12;
+                P3 c = t.put(e * 50 * per, sh.y - (150 + k * 17) * per, 0);
+                P3 d = t.way(e * turn_sine_(g), 0, turn_cosine_(g));
+                if (k < 3) {
+                    d = one_long(p3((d.x * k + t.z.x * (3 - k)) / 3, (d.y * k + t.z.y * (3 - k)) / 3, (d.z * k + t.z.z * (3 - k)) / 3));
+                    c = t.put(e * (98 - k * 16) * per, sh.y - (150 + k * 17) * per, 0);
+                }
+                way_.push(along_by(c, d, clear_of_(f, c, d, (over + 8) * per)));
+                out.push(d);
+            }
+            for (int pass = 0; pass < 3; pass += 1) {
+                List<P3> s = new List<P3>();
+                for (int k = 0; k < way_.len(); k += 1) {
+                    if (k == 0 || k == way_.len() - 1) { s.push(way_[k]); } else {
+                        s.push(partly_to(way_[k], partly_to(way_[k - 1], way_[k + 1], 512), 500));
+                    }
+                }
+                way_ = s;
+            }
+            band_along_(round, way_, out, 24 * per, 8 * per, false); }
+        bag_done_(round);
+        l.push(round);
+        Carved bag = bag_part_(kit, ON_BACK);
+        At_ at_ = new At_{o: t.put(0, sh.y - 190 * per, -back - 52 * per), x: t.x, y: t.y, z: t.z};
+        cushion_(bag, at_, 128 * per, 190 * per, 52 * per);
+        at_ = new At_{o: t.put(0, sh.y - 265 * per, -back - 108 * per), x: t.x, y: t.y, z: t.z};
+        cushion_(bag, at_, 96 * per, 88 * per, 20 * per);
+        bag_done_(bag);
+        l.push(bag);
+        return l;
+    }
     // From the left shoulder to the right hip and round behind, drawn tight.
-    int down=hip.y+118*per;P3 top=t.put(72*per,sh.y+10*per,0);P3 foot=t.put(-135*per,down,0);P3 mid=partly_to(top,foot,512);P3 e1=one_long(less(top,foot));int n=56;List<int> far=new List<int>();List<P3> out=new List<P3>();
-    for(int k=0;k<n;k+=1){int g=k*WHOLE_TURN/n;int c=turn_cosine_(g);int s=turn_sine_(g);P3 d=one_long(p3((e1.x>>10)*(c>>10)+(t.z.x>>10)*(s>>10),(e1.y>>10)*(c>>10)+(t.z.y>>10)*(s>>10),(e1.z>>10)*(c>>10)+(t.z.z>>10)*(s>>10)));out.push(d);far.push(clear_of_(f,mid,d,(over+2)*per));}
-    for(int pass=0;pass<40;pass+=1){List<int> s=new List<int>();for(int k=0;k<n;k+=1){s.push(m_max(far[k],(far[(k+n-1)%n]+far[(k+1)%n])*504/1000));}far=s;}
-    List<P3> way_=new List<P3>();for(int k=0;k<n;k+=1){way_.push(along_by(mid,out[k],far[k]));}int half=13;int w=112;int h=82;int d=30;if(which==SATCHEL){half=20;w=150;h=112;d=42;}band_along_(round,way_,out,half*per,3*per,true);bag_done_(round);l.push(round);
-    Carved bag=bag_part_(kit,AT_HIP);P3 side=t.back(way_[n/2]);P3 on=t.put(side.x-d*per*7/10,side.y-h*per*55/100,side.z+10*per);cushion_(bag,new At_{o:on,x:t.z,y:t.y,z:p3(-t.x.x,-t.x.y,-t.x.z)},w*per,h*per,d*per);
+    int down = hip.y + 118 * per;
+    P3 top = t.put(72 * per, sh.y + 10 * per, 0);
+    P3 foot = t.put(-135 * per, down, 0);
+    P3 mid = partly_to(top, foot, 512);
+    P3 e1 = one_long(less(top, foot));
+    int n = 56;
+    List<int> far = new List<int>();
+    List<P3> out = new List<P3>();
+    for (int k = 0; k < n; k += 1) {
+        int g = k * WHOLE_TURN / n;
+        int c = turn_cosine_(g);
+        int s = turn_sine_(g);
+        P3 d = one_long(p3((e1.x >> 10) * (c >> 10) + (t.z.x >> 10) * (s >> 10), (e1.y >> 10) * (c >> 10) + (t.z.y >> 10) * (s >> 10),
+            (e1.z >> 10) * (c >> 10) + (t.z.z >> 10) * (s >> 10)));
+        out.push(d);
+        far.push(clear_of_(f, mid, d, (over + 2) * per));
+    }
+    for (int pass = 0; pass < 40; pass += 1) {
+        List<int> s = new List<int>();
+        for (int k = 0; k < n; k += 1) { s.push(m_max(far[k], (far[(k + n - 1) % n] + far[(k + 1) % n]) * 504 / 1000)); }
+        far = s;
+    }
+    List<P3> way_ = new List<P3>();
+    for (int k = 0; k < n; k += 1) { way_.push(along_by(mid, out[k], far[k])); }
+    int half = 13;
+    int w = 112;
+    int h = 82;
+    int d = 30;
+    if (which == SATCHEL) {
+        half = 20;
+        w = 150;
+        h = 112;
+        d = 42;
+    }
+    band_along_(round, way_, out, half * per, 3 * per, true);
+    bag_done_(round);
+    l.push(round);
+    Carved bag = bag_part_(kit, AT_HIP);
+    P3 side = t.back(way_[n / 2]);
+    P3 on = t.put(side.x - d * per * 7 / 10, side.y - h * per * 55 / 100, side.z + 10 * per);
+    cushion_(bag, new At_{o: on, x: t.z, y: t.y, z: p3(-t.x.x, -t.x.y, -t.x.z)}, w * per, h * per, d * per);
     // its flap, over the top half of the outside
-    P3 flap=t.put(side.x-d*per*7/10-d*per*3/4,side.y-h*per*25/100,side.z+10*per);cushion_(bag,new At_{o:flap,x:t.z,y:t.y,z:p3(-t.x.x,-t.x.y,-t.x.z)},w*per*102/100,h*per*68/100,d*per*36/100);bag_done_(bag);l.push(bag);return l;}
+    P3 flap = t.put(side.x - d * per * 7 / 10 - d * per * 3 / 4, side.y - h * per * 25 / 100, side.z + 10 * per);
+    cushion_(bag, new At_{o: flap, x: t.z, y: t.y, z: p3(-t.x.x, -t.x.y, -t.x.z)}, w * per * 102 / 100, h * per * 68 / 100,
+        d * per * 36 / 100);
+    bag_done_(bag);
+    l.push(bag);
+    return l;
+}
