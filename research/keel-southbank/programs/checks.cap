@@ -1,0 +1,99 @@
+// Whether Southbank stands as tall as it is published to, and is whole. Heights are taken off the triangles that are drawn, from the street
+// the survey gives. Where the published figure and the survey part by more than 3 m it says so: the survey is what we draw.
+
+struct Checked {
+    int right;
+    int wrong;
+
+    void that(string what, bool so) {
+        if (so) {
+            self.right += 1;
+            println($"   yes: {what}");
+        } else {
+            self.wrong += 1;
+            println($"   NO:  {what}");
+        }
+    }
+}
+
+// The highest thing drawn within 24 m of a place.
+int highest(Southbank s, int x, int z) {
+    int top = 0;
+    for (int i = 0; i < s.faces.len(); i += 11) {
+        for (int k = 2; k < 11; k += 3) {
+            int dx = s.faces[i + k] - x * 1000;
+            int dz = s.faces[i + k + 2] - z * 1000;
+            if (dx * dx + dz * dz < 24000 * 24000) {
+                top = south_more(top, s.faces[i + k + 1]);
+            }
+        }
+    }
+    return top;
+}
+
+void tall(Checked c, Southbank s, Southbank light, string name, int x, int z, int street, int published, int most) {
+    int ours = (highest(s, x, z) - street * 100) / 100;
+    int plain = (highest(light, x, z) - street * 100) / 100;
+    int off = ours - published;
+    c.that($"{name}: {ours / 10}.{ours % 10} m, published {published / 10}.{published % 10}", off <= most && off >= -most);
+    c.that($"{name}: the light one is within 2 m of it", ours - plain <= 20 && plain - ours <= 20);
+}
+
+// Every flat roof put together, against the outlines it was cut from: in thousandths, how far apart.
+int roofs_off(Southbank s, List<string> lines) {
+    int outlines = 0;
+    for (int i = 0; i < lines.len(); i += 1) {
+        List<int> v = south_numbers(lines[i]);
+        if (v[3] == 0) {
+            int twice = 0;
+            for (int k = 5; k + 1 < v.len(); k += 2) {
+                int n = k + 2;
+                if (n >= v.len()) {
+                    n = 5;
+                }
+                twice += v[k] * v[n + 1] - v[k + 1] * v[n];
+            }
+            outlines += twice;
+        }
+    }
+    outlines = outlines / 200;
+    int roofs = 0;
+    for (int i = 0; i < s.faces.len(); i += 11) {
+        if (s.faces[i] == SOUTH_ROOF) {
+            SouthPoint a = south_point(s.faces[i + 2], 0, s.faces[i + 4]);
+            SouthPoint b = south_point(s.faces[i + 5], 0, s.faces[i + 7]);
+            SouthPoint c = south_point(s.faces[i + 8], 0, s.faces[i + 10]);
+            roofs += south_turn(a, c, b);
+        }
+    }
+    roofs = roofs / 2000000;
+    println($"   roofs {roofs} square metres, outlines {outlines}");
+    return (roofs - outlines) * 1000 / outlines;
+}
+
+int main() {
+    Southbank s = southbank().built();
+    Southbank light = southbank().light().built();
+    Checked c = new Checked{right: 0, wrong: 0};
+    println($"{s.buildings} buildings, {s.seen} with fronts seen in photographs; {s.triangles()} triangles, light {light.triangles()}");
+    // name, where, the street there (decimetres), published height (decimetres; SOURCES.md), and how far apart they may be
+    tall(c, s, light, "Eureka Tower", -700, 209, 20, 2973, 30);
+    tall(c, s, light, "Australia 108", -752, 384, 24, 3167, 30);
+    tall(c, s, light, "Prima Pearl", -977, 359, 15, 2540, 30);
+    tall(c, s, light, "Freshwater Place", -908, 224, 25, 2050, 30);
+    tall(c, s, light, "2 Southbank Boulevard", -855, 284, 40, 1608, 30);
+    tall(c, s, light, "50 City Road", -565, 165, 35, 1310, 30);
+    tall(c, s, light, "30 City Road", -508, 146, 85, 1110, 50);
+    tall(c, s, light, "Langham hotel", -606, 109, 30, 880, 40);
+    c.that("under 60,000 triangles", s.triangles() < 60000);
+    c.that("the light one under 15,000", light.triangles() < 15000);
+    int near_off = roofs_off(s, survey_near());
+    int far_off = roofs_off(light, survey_far());
+    c.that("roofs cover their outlines to 3 parts in 1000", near_off <= 3 && near_off >= -3);
+    c.that("the light one's to 3 parts in 1000", far_off <= 3 && far_off >= -3);
+    println($"{c.right} right, {c.wrong} wrong");
+    if (c.wrong > 0) {
+        return 1;
+    }
+    return 0;
+}
