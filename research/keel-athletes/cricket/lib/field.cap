@@ -11,7 +11,7 @@ export const int SEES=300;                                                   // 
 export const int REACH_MM=900;export const int HIGH_MM=2300;                         // how far to a side, and how high, hands get to a ball
 export const int GATHERS=900;export const int BREAKS=250;        // ms: to pick up and let go when it is only a toss; and for whoever is at the wicket to take it and break it
 export const int TO_THROW=560;export const int THROWS_AT=3000;export const int OFF_AT=1200;export const int CHANGES=1850;export const int COMES_ROUND=85;     // ms from the back foot landing to the ball going, and mm a second they are moving then (keel-athletes sports: measured throws); how fast they set off from a stand; how much one step can change how they are going, mm a second, and which way they face, degrees
-export const int GUARDED=17680;export const int BAT_AHEAD=1000;export const int BACKED_UP=2000;export const int SETS_OFF=600;export const int TURNED=250;     // mm from crease to crease, of bat slid in ahead, and that the other batter has already come; ms before the striker is running, and to turn for another
+export const int GUARDED=17680;export const int BAT_AHEAD=1000;export const int BACKED_UP=2000;export const int SETS_OFF=600;export const int TURNED=250;export const int HOLDS_UP=200;     // mm from crease to crease, of bat slid in ahead, and that the other batter has already come; ms before the striker is running, to turn for another, and of that how much later they are home when they have to brake to turn
 export const int PADDED=955;                                                 // thousandths of their speed that batters keep in pads
 export const int WATCHES=280;                                              // ms before the ball reaches the stumps that a keeper, who has watched it out of the hand, is already moving to where it is going; assumed
 export const int GLOVES_GIVE=2;                                            // how many times as well as bare hands a keeper's gloves close on a ball: wider, webbed, and drawn back with it; assumed
@@ -80,7 +80,7 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
     // Both batters run, or neither: a run is made when the slower of them is home.
     void run_between(Play_ r,int seed,bool good){List<int> a=dash(self.facing,PADDED,20000);List<int> b=dash(self.other,PADDED,20000);int t=0;int n=0;bool on_=true;
         while(on_&&n<4){int far=GUARDED-BAT_AHEAD;int mine=time_for(a,far)+TURNED;int theirs=time_for(b,far)+TURNED;if(n==0){mine=time_for(a,far)+SETS_OFF;theirs=time_for(b,far-BACKED_UP)+SEES;}int home=t+m_max(mine,theirs);int guess=r.back_ms+bell_curve_(seed,64+n)*MISJUDGES/1000;
-            if(home+SURE>guess){on_=false;continue;}
+            if(home+SURE>guess){on_=false;continue;}if(n>0){r.made[n-1]=r.made[n-1]+HOLDS_UP;}
             if(home>r.back_ms&&good){                                                       // sent back too late: whoever runs to the end that was thrown to is out
                 bool to_bowler=r.end==1;bool striker_goes=(n%2==0)==to_bowler;int one=theirs;if(striker_goes){one=mine;}if(t+one>r.back_ms){r.runs=n;r.score=off_bat(n,false);r.score.out=RUN_OUT;r.score.other_out=!striker_goes;r.score.crossed=r.back_ms>t+(mine+theirs)/4;self.tires(t+one);return;}}
             t=home;n+=1;r.made.push(t);}

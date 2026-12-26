@@ -68,8 +68,12 @@ export Crease_ at_the_crease(Able bowler,Able who){return at_the_crease_with(bow
 // A batter who has practised the other strokes too, for as long as the drive.
 export Able bats_too(Able p){p.played_before("a pull",STRIKING,1800);return p;}
 // And a batter who means to score: `bold` balls in a thousand that ask to be hit are.
+const int KEEPS_HOLD=100;                                        // ms before the ball goes in which the hand is not moved at all
+// The bowler's whole action as a body can do it: the arm that has come over goes past the hip and not through it. The ball is in the hand until it goes.
+export List<Stance> followed_through(Physique b,Played bowls){List<Stance> l=new List<Stance>();List<int> h=new List<int>();for(int ms=0;ms<=bowls.m.lasts();ms+=10){l.push(bowls.at(b,ms));int on=0;if(ms<=bowls.m.strikes&&ms>bowls.m.strikes-KEEPS_HOLD){on=2;}h.push(on);}Doable d=doable_holding(b,l,10,h,bowls.m.strikes);List<Stance> o=new List<Stance>();for(int i=0;i<d.many();i+=1){o.push(d.at(i));}return o;}
 export Crease_ at_the_crease_with(Able bowler,Able who,int bold){List<Ball_> l=new List<Ball_>();Physique w=bowler.body();Batter level=batter(who.body(),FORWARD_DEFENCE);for(int k=0;k<STROKES;k+=1){Batter t=level;if(k==BACK_DEFENCE){t=batter(who.body(),k);}if(k>=THE_DRIVE&&bold>0){t=batter_able(who,k,effort(HITS_AT));}if(k==THE_PULL){level=t;}l.push(ball_to(w,t,35,0,500,440,0));}
     if(bold>0){l.push(ball_to(w,batter_able(who,THE_DRIVE,effort(PUSHES_AT)),35,0,500,440,0));l.push(ball_to(w,batter_able(who,THE_DRIVE,effort(LOFTS_AT)),35,0,500,440,0));}
+    List<Stance> after=followed_through(w,l[0].bowls);for(int k=0;k<l.len();k+=1){l[k].follows=after;}
     return new Crease_{bowler:bowler,batter:who,action:fast_action(),strokes:l,level:level,usual:new Chance{speed:0,late:0,wide:0},at_effort:-1,bold:bold,watched:new List<P3>()};}
 // The same stroke at the pace this batter can swing it, trying so hard: it is written for a good man, and slowed or quickened to each person's own strength and practice.
 export Batter batter_able(Able p,int which,Effort e){Physique b=p.body();return batter_with(b,does(p,stroke_of(which),e,0).movement());}

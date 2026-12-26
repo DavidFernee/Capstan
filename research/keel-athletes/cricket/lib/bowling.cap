@@ -7,7 +7,7 @@
 export const int CREASE_MM=1220;export const int PITCH_MM=20120;
 // Somebody turned to face the other way, as the batter does.
 export Stance about_face(Stance a){Stance p=standing_pose();p.up=a.up;p.on=a.on;for(int i=0;i<a.n.len();i+=1){p.n[i]=a.n[i];}p.n[0]=-a.n[0];p.n[2]=-a.n[2];for(int k=0;k<3;k+=1){p.n[3+k*3]=a.n[3+k*3]+180;}for(int s=0;s<2;s+=1){for(int w=0;w<9;w+=1){if(w==7){continue;}int o=12+s*27+w*3;p.n[o]=-a.n[o];p.n[o+2]=-a.n[o+2];}}return p;}
-Lead lead_about(Lead l,int x,int z){return new Lead{at:l.at,grip:p3(x*PER_MM-l.grip.x,l.grip.y,z*PER_MM-l.grip.z),along:p3(-l.along.x,l.along.y,-l.along.z),face:p3(-l.face.x,l.face.y,-l.face.z)};}
+export Lead lead_about(Lead l,int x,int z){return new Lead{at:l.at,grip:p3(x*PER_MM-l.grip.x,l.grip.y,z*PER_MM-l.grip.z),along:p3(-l.along.x,l.along.y,-l.along.z),face:p3(-l.face.x,l.face.y,-l.face.z)};}
 // Turned about the upright so many degrees, from the bowler towards a right-hander's off side; and a whole person so turned about a place.
 export P3 way_round(P3 p,int deg){int a=((deg*WHOLE_TURN/360)+WHOLE_TURN)&65535;int c=turn_cosine_(a);int s=turn_sine_(a);return p3((p.x*c-p.z*s)>>20,p.y,(p.x*s+p.z*c)>>20);}
 export Stance stepped_round(Stance a,int deg,P3 about){Stance p=standing_pose();p.up=a.up;p.on=a.on;for(int i=0;i<a.n.len();i+=1){p.n[i]=a.n[i];}P3 h=way_round(p3(a.n[0]*PER_MM-about.x,0,a.n[2]*PER_MM-about.z),deg);p.n[0]=(h.x+about.x)/PER_MM;p.n[2]=(h.z+about.z)/PER_MM;for(int k=0;k<3;k+=1){p.n[3+k*3]=a.n[3+k*3]-deg;}
@@ -18,9 +18,11 @@ export void arm_way(Stance p,int s,int ux,int uy,int uz,int fx,int fy,int fz,int
 // before the back foot lands, and before those the bowler runs in at the speed it begins at.
 const int RUNS_IN=4900;
 export Movement fast_action(){return sport(FAST_BOWL);}
-export struct Ball_ { Physique bowler;Played bowls;Played runs;Batter bat_;Aim aim_;int bx;int bz;int tx;int tz;int lead;int stride;int joined_x;int joined_z;int turn;    // turn: how many degrees to the off the batter steps, swinging about the back foot as the front one goes out; where bowler and batter stand, mm; lead: how far into the stroke the batter is when the ball is let go
-    Stance bowler_at(int ms){int u=ms+self.bowls.m.strikes;if(u>=0){Stance p=self.bowls.at(self.bowler,m_min(u,self.bowls.m.lasts()));p.n[0]+=self.bx;p.n[2]+=self.bz;return p;}
+export struct Ball_ { Physique bowler;Played bowls;Played runs;Batter bat_;Aim aim_;int bx;int bz;int tx;int tz;int lead;int stride;int joined_x;int joined_z;int turn;List<Stance> follows;    // turn: how many degrees to the off the batter steps, swinging about the back foot as the front one goes out; where bowler and batter stand, mm; lead: how far into the stroke the batter is when the ball is let go
+    Stance bowler_at(int ms){int u=ms+self.bowls.m.strikes;if(u>=0){Stance p=self.follows_(u);p.n[0]+=self.bx;p.n[2]+=self.bz;return p;}
         int r=u;int back=0;while(r<0){r+=stride_ms(RUNS_IN);back+=1;}Stance p=self.runs.at(self.bowler,r);p.n[0]+=self.bx+self.joined_x;p.n[2]+=self.bz+self.joined_z-back*self.stride;return p;}
+    // follows: the whole action, every 10 ms, as a body can do it, if somebody has worked that out (lib/over); the moment the ball goes is as it was, for it was aimed from there.
+    Stance follows_(int u){int last=self.bowls.m.lasts();if(self.follows.len()==0||u==self.bowls.m.strikes){return self.bowls.at(self.bowler,m_min(u,last));}int i=m_min(m_min(u,last)/10,self.follows.len()-1);return stance_between(self.follows[i],self.follows[m_min(i+1,self.follows.len()-1)],m_min(u,last)-i*10,10);}
     Stance batter_own(int ms){return self.bat_.at(m_clamp(ms+self.lead,0,self.bat_.m.lasts()));}
     // How far round they have turned by then: from when the bat is up until the front foot is down.
     int turned_by(int ms){int hit_=self.bat_.m.strikes;int from=hit_-290;int u=m_clamp((ms+self.lead-from)*1000/180,0,1000);return self.turn*(3*u*u/1000-2*u*u/1000*u/1000)/1000;}
@@ -50,7 +52,7 @@ export Ball_ ball_to(Physique bowler,Batter t,int speed,int to_x,int to_y,int st
     P3 a0=runs.hip_at(0);P3 a1=runs.hip_at(stride_ms(RUNS_IN));P3 k=bowls.hip_at(0);
     P3 h=ball_in_hand(bowler,r);P3 from=in_metres(p3(h.x+bx*PER_MM,h.y,h.z+bz*PER_MM));Aim a=aim(from,q_int(speed),qn(to_x,1000),qn(to_y,1000),p3(qn(-107,1),0,0));
     // The batter takes guard with a foot either side of the crease, and moves so that bat meets the line of the ball as it comes.
-    Ball_ d=new Ball_{bowler:bowler,bowls:bowls,runs:runs,bat_:t,aim_:a,bx:bx,bz:bz,tx:0,tz:0,lead:0,stride:(a1.z-a0.z)/PER_MM,joined_x:(k.x-a0.x)/PER_MM,joined_z:(k.z-a0.z)/PER_MM,turn:0};
+    Ball_ d=new Ball_{bowler:bowler,bowls:bowls,runs:runs,bat_:t,aim_:a,bx:bx,bz:bz,tx:0,tz:0,lead:0,stride:(a1.z-a0.z)/PER_MM,joined_x:(k.x-a0.x)/PER_MM,joined_z:(k.z-a0.z)/PER_MM,turn:0,follows:new List<Stance>()};
     int hit_=t.m.strikes;Rig g=boned(batter_,t.at(0));d.tz=-CREASE_MM+(g.foot[0].o.z+g.foot[1].o.z)/2/PER_MM;Rig q=boned(batter_,t.at(hit_));d.tx=gate+q.shin[LEFT_SIDE].put(0,-q.shank/2,60*PER_MM).x/PER_MM;
     Lead l=t.bat(t.at(hit_),hit_);int bat_z=d.tz-along_by(l.grip,l.along,680*PER_MM).z/PER_MM;Coming c=coming(a,a.flight);Ball b=c.b;Ground gr=cricket_pitch();int ms=0;while(ms<a.flight&&q_to(b.at_.z,1000)<bat_z){through_air(b,gr,a.wear);ms+=1;}d.lead=hit_-ms;return d;}
 // Two invented players, and the ball David asked for: straight, full, through the gap a batter leaves between bat and pad, and into middle stump.
