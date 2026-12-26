@@ -14,17 +14,18 @@ int bright(int v){return m_clamp(whole_root_(m_max(v,0)*16),0,255);}
 int seen_rgb(Paints p,Carved f,int part,int k){Look_ see=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};seen_as(p,see,f.parts[part],f.grain[k*3],f.grain[k*3+1],f.grain[k*3+2],0,0,0,f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2],60,true);return (bright(see.r)<<16)|(bright(see.g)<<8)|bright(see.b);}
 P3 aboard_(P3 a){return p3(-a.z,a.y,a.x);}
 // ---- who they are ----
-// Height barefoot, weight, age, how trained; then skin, hair, its cut, grey, beard, shadow of one, eyes, and the number their face comes from.
-Athlete hand_of(int i){
-    int tall=1697;int kg=92;int age=58;bool she=false;int able=420;int skin=250;int hair=0x3A2A20;int cut=CROP;int grey=620;int beard=2;int shadow=600;int eyes=0x6E8C9A;int face=501;
-    if(i==1){tall=1607;kg=54;age=27;she=true;able=520;skin=160;hair=0x6E4A2C;cut=PONYTAIL;grey=0;eyes=0x6B7A5A;face=512;}
-    if(i==2){tall=1820;kg=92;age=34;able=860;skin=640;hair=0x17110C;cut=CURLS;grey=0;beard=0;shadow=420;eyes=0x3A2616;face=523;}
-    if(i==3){tall=1667;kg=80;age=46;she=true;able=420;skin=260;hair=0x2A1B12;cut=BOB;grey=60;eyes=0x4A3220;face=534;}
-    if(i==4){tall=1532;kg=49;age=22;she=true;able=560;skin=430;hair=0x1C1410;cut=BUN;grey=0;eyes=0x3A2616;face=545;}
-    if(i==5){tall=1777;kg=96;age=39;able=620;skin=150;hair=0xA58A5A;cut=SHORT;grey=0;beard=2;shadow=300;eyes=0x6E8C9A;face=556;}
-    if(i==6){tall=1742;kg=65;age=31;able=600;skin=300;hair=0x3A2A20;cut=SHORT;grey=40;beard=0;shadow=520;eyes=0x6B7A5A;face=567;}
-    if(i==7){tall=1642;kg=79;age=52;able=640;skin=540;hair=0x15100C;cut=SHORT;grey=180;beard=2;shadow=640;eyes=0x3A2616;face=578;}
-    int wide=204;if(i==1){wide=191;}if(i==2){wide=212;}if(i==3){wide=196;}if(i==4){wide=190;}if(i==5){wide=211;}if(i==6){wide=202;}if(i==7){wide=208;}Grown kind=Grown.Man;if(she){kind=Grown.Woman;beard=0;shadow=0;}Physique b=adult_of(kind,tall,kg,age).trained(able);b.own=face;b.shoulder=wide;if(i==1){b.legs=525;}if(i==2){b.legs=530;}if(i==6){b.legs=531;}if(i==7){b.legs=516;}b.melanin=skin;Athlete a=athlete(b,face);a.hair=hair;a.eyes=eyes;a.cut=cut;a.grey=grey;a.beard=beard;a.shadow=shadow;a.l.smile=70;return a;
+// Height barefoot, weight, age, how trained, and skin; and the number that the rest of them comes from. Face, hair, brows, beard and eyes that belong with that skin are the library's choosing.
+Athlete hand_of(int i,Paints p){
+    int tall=1697;int kg=92;int age=58;bool she=false;int able=420;int skin=250;int face=501;
+    if(i==1){tall=1607;kg=54;age=27;she=true;able=520;skin=160;face=512;}
+    if(i==2){tall=1820;kg=92;age=34;able=860;skin=640;face=523;}
+    if(i==3){tall=1667;kg=80;age=46;she=true;able=420;skin=260;face=534;}
+    if(i==4){tall=1532;kg=49;age=22;she=true;able=560;skin=430;face=545;}
+    if(i==5){tall=1777;kg=96;age=39;able=620;skin=150;face=556;}
+    if(i==6){tall=1742;kg=65;age=31;able=600;skin=300;face=567;}
+    if(i==7){tall=1642;kg=79;age=52;able=640;skin=540;face=578;}
+    int wide=204;if(i==1){wide=191;}if(i==2){wide=212;}if(i==3){wide=196;}if(i==4){wide=190;}if(i==5){wide=211;}if(i==6){wide=202;}if(i==7){wide=208;}Grown kind=Grown.Man;if(she){kind=Grown.Woman;}Physique b=adult_of(kind,tall,kg,age).trained(able);b.own=face;b.shoulder=wide;if(i==1){b.legs=525;}if(i==2){b.legs=530;}if(i==6){b.legs=531;}if(i==7){b.legs=516;}b.melanin=skin;
+    return somebody_with(b,face,p);   // with their hair tied back for work
 }
 // The guests, as people/person makes them up from their numbers: as tall, as old, as heavy, and their skin and hair of the same colours.
 struct Asked_ { int tall;int kg;int age;bool she;int skin;int hair;int grey;int eyes;int beard;int shadow;string cut_; }
@@ -36,11 +37,11 @@ Asked_ guest_asked(int i){
     if(i==9){return guest_like(1795,80,60,false,600,0x1C1410,820,0x4A3220,200,"Side parting");}if(i==10){return guest_like(1628,53,36,true,100,0x5A3A22,0,0x6E8C9A,0,"Beach waves");}if(i==11){return guest_like(1676,60,36,true,450,0x0F0C0A,0,0x3A2616,0,"Bun");}
     if(i==12){return guest_like(1594,62,30,true,240,0xA58A5A,0,0x6B7A5A,0,"Wavy lob");}return guest_like(1643,57,32,true,100,0x5A3A22,0,0x5E7A8C,0,"French twist");
 }
-Athlete guest_of_(int i,List<int> want){
+Athlete guest_of_(int i,List<int> want,Paints p){
     Asked_ q=guest_asked(i);Grown kind=Grown.Man;int able=460+dice(i,71)*160/1024;if(q.she){kind=Grown.Woman;able-=140;}Physique b=adult_of(kind,q.tall,q.kg,q.age).trained(able);b.own=701+i*13;
     b.shoulder=m_clamp(far_apart(p3(want[9],want[10],want[11]),p3(want[18],want[19],want[20]))*1000/q.tall,186,214);b.legs=m_clamp((want[28]+want[40])*500/q.tall-3,508,536);b.melanin=q.skin;
-    Athlete a=athlete(b,701+i*13);a.hair=q.hair;a.eyes=q.eyes;a.cut=SHORT;a.grey=q.grey;a.beard=q.beard;a.shadow=q.shadow;a.l.smile=90;
-    Hair_of h=barbered(SHORT,q.hair,q.grey,q.skin,a.l.seed);h.cut_=find_style(q.cut_);a.hairdo=h;return a;
+Athlete a=person_with_skin(b,701+i*13,p);a.beard=q.beard;a.shadow=q.shadow;a.l.smile=90;
+    if(let h=a.hairdo){h.cut_=find_style(q.cut_);a.hairdo=h;}return a;
 }
 // ---- the ship's thirteen bones ----
 // 0 hips, 1 chest, 2 head, 3 4 left arm, 5 6 right, 7 8 9 left leg, 10 11 12 right. A bone of theirs that lies at a joint is half each of its neighbours.
@@ -73,12 +74,12 @@ int main(){
     List<Tainted> l=args(60,12,800);if(l.len()!=55){return 2;}int who=count_(l[0],29);if(who<0){return 2;}bool afar=who>21;if(afar){who-=22;}   // 22 to 29: the crew over again, plainer, to be seen from a boat's length off or more
     List<int> want=new List<int>();for(int i=0;i<54;i+=1){Tainted t=l[i+1];int v=1048576;for(int k=0;k<=2400;k+=1){if(t==$"{k}"){v=k;}if(t==$"-{k}"){v=-k;}}if(v==1048576){return 3;}want.push(v);}
     if(let here=host_start_directory("write,create")){
-        Paints p=paints();Athlete a=hand_of(m_min(who,7));if(who>7){a=guest_of_(who-8,want);}a.coarse=3000;if(who==1||who==2){a.coarse=3400;}if(who>7){a.coarse=3800;}a.bare=true;a.sock_top=a.b.tall*165/1000;if(who>7){a.sock_top=480;}if(afar){a.coarse=9000;}int kit=kit_(p,0,0x20242C,0x20242C,0x20242C,0,0);a.under=kit;a.top=kit;a.bottoms=kit;a.socks=kit;a.leg=170;a.loose=4;
+        Paints p=paints();Athlete a=hand_of(m_min(who,7),p);if(who>7){a=guest_of_(who-8,want,p);}a.coarse=3000;if(who==1||who==2){a.coarse=3400;}if(who>7){a.coarse=3800;}a.bare=true;a.number=0;a.sock_top=a.b.tall*165/1000;if(who>7){a.sock_top=480;}if(afar){a.coarse=9000;}int kit=kit_(p,0,0x20242C,0x20242C,0x20242C,0,0);a.under=kit;a.top=kit;a.bottoms=kit;a.socks=kit;a.leg=170;a.loose=4;
         Physique b=a.b;
         // Joints where the ship has them, so that nobody has to be stretched: hips as far apart; the ship's own list of its people has the shoulders and arms of these (people/build).
         P3 hl=p3(want[27],want[28],want[29]);P3 hr=p3(want[39],want[40],want[41]);
         b.hip=m_clamp((b.hip*2+far_apart(hl,hr)*1000/b.tall)/3,94,122);
-        Borne w=borne_of(a,p);List<Carved> f=w.at_pose(hanging());Rig r=w.rig;
+        MovingPerson w=moving_person(a,p);List<Carved> f=w.at_pose(hanging());Rig r=w.rig;
         P3 mid=p3((r.thigh[0].o.x+r.thigh[1].o.x)/2,(r.thigh[0].o.y+r.thigh[1].o.y)/2,(r.thigh[0].o.z+r.thigh[1].o.z)/2);
         int back_=far_apart(p3(want[0],want[1],want[2]),p3(want[3],want[4],want[5]))*PER_MM;int nape=far_apart(p3(want[3],want[4],want[5]),p3(want[6],want[7],want[8]))*PER_MM;
         // Where the face is on this head: the middle of the eyes stands 1 mm above the ship's joint for the head and 56 before it.

@@ -156,7 +156,7 @@ export int vertex_shader(Gpu g,Set t,int view,bool people){int i=view*2;if(peopl
 export int pixel_shader(Gpu g,Set t,int kind,int mat){int m=mat;if(kind==0&&!holed(mat)){m=0;}int i=kind*32+m;if(t.fs[i]==0){string x="";if(kind==0){x=depth_of(m);}else{x=surface_of(m,kind==1);}t.fs[i]=shader(g,FRAGMENT,x);}return t.fs[i];}
 export void fleet_(Gpu g,Loaded h,Set t,Stage s,List<Standing_at> at_,List<int> cam,List<List<int>> bones,int view,int kind,bool cut){
     int _l=model_layout(g);int vs=0;int fs=0;
-    for(int d=0;d<s.draws;d+=1){int o=25+d*8;int pose=s.f[o+5]>>16;List<int> v=new List<int>();for(int i=0;i<cam.len();i+=1){v.push(cam[i]);}model_rows(v,at_[d]);if(pose>0){List<int> b=bones[pose-1];for(int i=0;i<39;i+=1){row_(v,b[i*4],b[i*4+1],b[i*4+2],b[i*4+3]*16384/1000,16384);}for(int i=0;i<MOST_MUSCLES;i+=1){row_(v,b[156+i],0,0,0,1024000);}}bool said=false;
+    for(int d=0;d<s.draws;d+=1){int o=25+d*8;int pose=s.f[o+5]>>16;int how=s.f[o+5]&65535;if(how==1||how==5){pose=0;}List<int> v=new List<int>();for(int i=0;i<cam.len();i+=1){v.push(cam[i]);}model_rows(v,at_[d]);if(pose>0){List<int> b=bones[pose-1];for(int i=0;i<39;i+=1){row_(v,b[i*4],b[i*4+1],b[i*4+2],b[i*4+3]*16384/1000,16384);}for(int i=0;i<MOST_MUSCLES;i+=1){row_(v,b[156+i],0,0,0,1024000);}}bool said=false;
         for(int i=0;i<h.all.len();i+=1){Batch b=h.all[i];if(b.model!=s.f[o]||holed(b.mat)!=cut){continue;}if(!said){constants(g,VERTEX,v);constants(g,FRAGMENT,cam);said=true;}
             int a=vertex_shader(g,t,view,pose>0);if(a!=vs){use_shader(g,VERTEX,a);vs=a;}int f=pixel_shader(g,t,kind,b.mat);if(f!=fs){use_shader(g,FRAGMENT,f);fs=f;}model(g,b.vb,b.ib);draw_model(g,b.count,b.many);}}
 }

@@ -10,6 +10,8 @@ const int ROPE_=11;                              // half as thick as a halyard, 
 Grasp on_upright(P3 on,P3 to,int side,int closed){int c=closed;return slanted(grasp(on,p_sub(to,on),p_add(on,100,-20,side*100),ROPE_,c),m_clamp((on.y-1250)*8/10,-160,420));}
 // A hand on a rope that comes towards its owner: thumb away from them, the palm in and up.
 export Grasp on_level(P3 on,P3 ahead,int side,int thick,int closed){return slanted(grasp(on,ahead,p_add(on,20,100,side*100),thick,closed),430);}
+// How far down a fender from its eye it is over a place so far across the ship, or as near to that as it reaches.
+int fender_reach(Held f,int z,int least){int best=least;int off=1<<30;for(int d=least;d<=900;d+=30){int o=m_abs(on_fender(f,d).z-z);if(o<off){off=o;best=d;}}return best;}
 // The pin that a fall goes to: the one most nearly before whoever hauls on it.
 P3 pin_for(Voyage v,Task q){
     int a=(3600-q.face)*4096/3600;P3 o=p3(q.x,0,q.z);int side=1;if(q.z<0){side=-1;}P3 best=o;int least=1<<30;
@@ -18,7 +20,7 @@ P3 pin_for(Voyage v,Task q){
 }
 P3 planks_at(Voyage v,int x,int up,int z){return p3(x,v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)]+up,z);}
 InHand led_through(P3 a,P3 one,P3 two,P3 b,Grasp left,Grasp right){List<P3> r=new List<P3>();r.push(a);r.push(one);r.push(two);r.push(b);return new InHand{left:left,right:right,hold:1024,rope:r};}
-export InHand rope_work(Voyage v,Task q,int t,P3 at_,int face,P3 tiller_){
+export InHand rope_work(Voyage v,Task q,int t,P3 at_,int face,P3 tiller_,int T){
     int a=face*4096/360000;int c=m_cos(a);int s=m_sin(a);int side=1;if(at_.z<0){side=-1;}InHand n=empty_handed();
     if(q.kind==HAUL||q.kind==HEAVE){
         Mast m=fore_mast();if(q.x>400){m=main_mast();}P3 top=p_add(mast_at(m,m.hounds+200),180,0,side*140);P3 pin=pin_for(v,q);P3 up=own_(top,at_,c,s);P3 low=own_(pin,at_,c,s);
@@ -39,8 +41,14 @@ export InHand rope_work(Voyage v,Task q,int t,P3 at_,int face,P3 tiller_){
         n=led_through(from_own(l,at_,c,s),from_own(boom,at_,c,s),from_own(boom,at_,c,s),from_own(r,at_,c,s),on_upright(l,p3(-300,2500,0),1,1024),on_upright(r,p3(-300,2500,0),-1,1024));
     }else if(q.kind==TEND&&v.time<v.rig_at-100){
         // The loose fender by the stern: over the rail on its lanyard, and in again.
-        int y=v.side[6];int z=v.side[7];P3 rail_=p3(LOOSE_X,y+60,z+20);P3 on=loose_fender(v,0);on.y-=450;P3 l=own_(rail_,at_,c,s);l=p3(-470,l.y+130,70);P3 r=p3(-440,l.y-70,-60);
-        n=led_through(on,from_own(l,at_,c,s),from_own(r,at_,c,s),planks_at(v,LOOSE_X,60,(m_abs(z)-500)*side),on_upright(l,p3(l.x-200,l.y+200,l.z),1,1024),on_upright(r,l,-1,1024));
+        Held f=loose_fender(v,T);P3 rail_=p3(LOOSE_X,v.side[6]+95,v.side[7]-30);P3 l=own_(rail_,at_,c,s);int w=wave(T,150,0);l=p3(-430,l.y+110+w*60/16384,-90);P3 r=p3(-400,l.y-90-w*110/16384,-190);
+        n=led_through(rail_,from_own(l,at_,c,s),from_own(r,at_,c,s),lanyard_fast(v),on_upright(l,p3(l.x-200,l.y+200,l.z),1,1024),on_upright(r,l,-1,1024));
+        // Once its head is over the rail they have the fender itself, on their own side of it, and hand it in past them.
+        int k=part_of(T,GO*10+TIPS+150,GO*10+TIPS+400)-part_of(T,GO*10+STOOD-20,GO*10+STOOD+60);if(k>0){
+            P3 along=p_unit(p_sub(on_fender(f,1000),f.at_));int d1=fender_reach(f,v.side[7]+170,150);int d2=fender_reach(f,v.side[7]+330,390);P3 p1=on_fender(f,d1);P3 p2=on_fender(f,d2);p1.x-=183;p2.x-=150;p1.y+=20;p2.y+=100;P3 g1=own_(p1,at_,c,s);P3 g2=own_(p2,at_,c,s);P3 to=own_(p_add(p1,along.x/16,along.y/16,along.z/16),at_,c,s);P3 dir=p_sub(g1,to);
+            InHand m=empty_handed();m.hold=1024;m.left=grasp(g2,dir,p_add(g2,90,60,120),60,300);m.right=grasp(g1,dir,p_add(g1,120,20,-40),60,300);m.rope=n.rope;n=handed_over(n,m,k);
+            n.rope=new List<P3>();n.rope.push(f.at_);n.rope.push(p_mix(f.at_,lanyard_fast(v),1,3));n.rope.push(p_mix(f.at_,lanyard_fast(v),2,3));n.rope.push(lanyard_fast(v));}
+        else if(T>=GO*10+STOOD){n.hold=0;}
     }else if(q.kind==HELM){
         P3 d=own_(planks_at(v,8730,830,0),at_,c,s);P3 r=p3(tiller_.x,tiller_.y,tiller_.z);d=p_unit(p_sub(d,r));P3 l=p3(r.x-d.x*170/16384,r.y-d.y*170/16384,r.z-d.z*170/16384);P3 fore=p3(-d.x,-d.y,-d.z);
         n=new InHand{left:grasp(l,fore,p_add(l,60,120,150),28,900),right:grasp(r,fore,p_add(r,60,120,110),28,900),hold:1024,rope:new List<P3>()};

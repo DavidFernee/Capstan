@@ -122,7 +122,23 @@ export void alongside(Stage s,Voyage v,int centi){
         for(int k=-1;k<=1;k+=2){P3 e=on_board(f,k*1080,195);int who=passer(b);if(k>0){who=taker(b);}if(let_go_of(v,who,T,e)){line_aboard(s,board_clip(v,b,k),e);}}}
     for(int i=0;i<FENDERS;i+=1){Held f=fender_held(v,i,T);if(!f.seen){continue;}int a=f.lean*4096/360000;draw_(s,15,f.at_.x,f.at_.y+450*m_cos(a)/16384,f.at_.z-450*m_sin(a)/16384,0,3,0,-f.lean);
         if(T>put_out(v,i)*10+200){if(let_go_of(v,carrier(i),T,f.at_)){line_aboard(s,fender_clip(v,i),f.at_);}}}
-    // The loose fender by the stern, on the side she lies at Yanonung Quay.
-    int y=v.side[6];int z=v.side[7];P3 at_=loose_fender(v,centi);draw_(s,15,at_.x,at_.y,at_.z,0,3,0,0);if(voyage_hand(v,6,centi,7)!=TEND){line_aboard(s,p3(LOOSE_X,y+60,z+20),p3(at_.x,at_.y-450,at_.z));}
+    // The loose fender by the stern, on the side she lies at Yanonung Quay; and its lanyard, made fast to a stanchion inside the rail.
+    Held f=loose_fender(v,T);int a=f.lean*4096/360000;draw_(s,15,f.at_.x,f.at_.y+450*m_cos(a)/16384,f.at_.z+450*m_sin(a)/16384,0,3,0,f.lean);
+    P3 cap=p3(LOOSE_X,v.side[6]+95,v.side[7]-30);bool outside=f.at_.z<v.side[7];if(outside){line_aboard(s,cap,f.at_);}
+    if(voyage_hand(v,6,centi,7)!=TEND){P3 fast_=lanyard_fast(v);if(outside){P3 in_=p3(LOOSE_X,cap.y,v.side[7]+165);line_aboard(s,cap,in_);line_aboard(s,in_,fast_);}else{line_aboard(s,fast_,f.at_);}}
 }
-export P3 loose_fender(Voyage v,int centi){int o=1000-v_mix(0,1000,v.time*10+centi,GO*10+2000,GO*10+3200);int over=m_min(o*2,1000);int low=m_max(o*2-1000,0);return p3(LOOSE_X,v.side[6]+820+over*760/1000-low*1640/1000,v.side[7]+330-over*545/1000);}   // over the rail, and down
+export P3 lanyard_fast(Voyage v){return p3(LOOSE_X-230,v.side[6]-260,v.side[7]+150);}
+// How it comes in, after David: hauled up by its lanyard, hanging clear of her side, until its head is at the rail; then its head is drawn in and down over the
+// rail, so that it tips across the cap; then it is slid in until its foot is over too, and stood down on the deck inside. It is never lifted its whole length.
+// at_: its eye; lean: how far its foot is swung outboard, millidegrees.
+const int FENDER_LONG=1055;const int FENDER_CLEAR=197;const int CAP_OUT=52;const int CAP_IN=-150;const int CAP_UP=66;   // from its eye to its foot; its middle to whatever it passes; and the cap rail's edges, outboard of the rail's line and above it
+export const int FENDER_IN=1900;export const int TIPS=2700;export const int SLIDES=3500;export const int STANDS=3800;export const int STOOD=4350;   // hundredths of a second after she goes ahead
+export Held loose_fender(Voyage v,int T){
+    int t=T-GO*10;int out_=CAP_OUT+FENDER_CLEAR;int y=0;int lean=0;int stands=v.deck[m_clamp((LOOSE_X+9000)/250,0,v.deck.len()-1)]+FENDER_LONG+15-v.side[6];int over=79;
+    if(t<TIPS){y=v_mix(-1270,CAP_UP+170,t,FENDER_IN,TIPS);out_=v_mix(v.side[12],CAP_OUT+FENDER_CLEAR,t,FENDER_IN+350,TIPS);}
+    else if(t<SLIDES){int k=v_mix(0,1024,t,TIPS,SLIDES);lean=over*1000*k/1024;int a=lean*4096/360000;int s=170+(FENDER_LONG+70-170)*k/1024;out_=CAP_OUT+(FENDER_CLEAR*m_cos(a)-s*m_sin(a))/16384;y=CAP_UP+(FENDER_CLEAR*m_sin(a)+s*m_cos(a))/16384;}
+    else{int a0=over*4096/360;int s=FENDER_LONG+70;int from=CAP_OUT+(FENDER_CLEAR*m_cos(a0)-s*m_sin(a0))/16384;int high=CAP_UP+(FENDER_CLEAR*m_sin(a0)+s*m_cos(a0))/16384;int far=CAP_IN-FENDER_CLEAR-FENDER_LONG*m_sin(a0)/16384;
+        if(t<STANDS){lean=over*1000;out_=v_mix(from,far,t,SLIDES,STANDS);y=v_mix(high,high+45,t,SLIDES,STANDS);}else{lean=v_mix(over*1000,0,t,STANDS,STOOD);int a=lean*4096/360000;out_=CAP_IN-FENDER_CLEAR-FENDER_LONG*m_sin(a)/16384;y=v_mix(high+45,stands,t,STANDS,STOOD);}}
+    return new Held{at_:p3(LOOSE_X,v.side[6]+y,v.side[7]-out_),lean:lean,turned:0,seen:true};}
+// A place on it, so far from its eye towards its foot.
+export P3 on_fender(Held f,int down){int a=f.lean*4096/360000;return p3(f.at_.x,f.at_.y-down*m_cos(a)/16384,f.at_.z-down*m_sin(a)/16384);}

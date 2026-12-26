@@ -157,6 +157,7 @@ void main(){
   vec3 V=normalize(uEye.xyz-vP);if(uPass==1)V=normalize(vec3(uEye.x,-uEye.y,uEye.z)-vP);
   bool front=gl_FrontFacing;if(uPass==1)front=!front;if(uWay<0.)front=!front;
   vec3 N=normalize(vN);if(!front)N=-N;
+  if((vM==5||vM==26)&&!uSkin)N=normalize(mix(N,V,smoothstep(0.,.45,vArm))); // a rope thinner than a pixel is lit as a whole, not by whichever of its sides the pixel happens to fall on
   vec3 L=uSun.xyz;vec3 alb=lin(vC);vec4 fin=FINISH[vM]*.001,det=DETAIL[vM]*.001;float rough=fin.x,spec=fin.y,trans=fin.z,metal=fin.w,cavity=1.; // what Capstan says of this material
   float dist=length(uEye.xyz-vP);
   // For a telephone this is made twice, each time without what the other draws: FOLK for whatever has bones, THINGS for the rest.
@@ -675,7 +676,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
   // A face turned from the sun needs no shadow: whatever it was would be multiplied by nothing.
   float sh=0.;if(dot(N,L)>0.||trans>0.||(vM==20||vM==32)||vM==21){sh=shade((vM==20||vM==32)?vP+normalize(vN)*sign(dot(vN,N))*.007:vM==21?vP+N*.007:vM==1?vP+N*sign(dot(N,L)+1e-4)*.09:vP,N*(trans>0.?sign(dot(N,L)+1e-4):1.));
     if(sh>.01&&vM!=19&&vM!=13&&vM!=21&&vM!=5)sh*=contact(vP,normalize(vN)*sign(dot(vN,N)),L,dist);}
-  vec3 H=normalize(V+L);float nl=dot(N,L),nv=max(dot(N,V),.02),nh=max(dot(N,H),0.),vh=max(dot(V,H),0.);
+  vec3 H=normalize(V+L);float nl=dot(N,L),nv=clamp(dot(N,V),.02,1.),nh=max(dot(N,H),0.),vh=max(dot(V,H),0.);
   // Geometric specular antialiasing keeps rope and rail glints steady.
   vec3 dn=fwidth(N);float a=min(rough*rough+min(dot(dn,dn)*.35,.35),1.);if(vM==12)a=max(a,.02+.10*smoothstep(150.,900.,dist));float a2=a*a;
   float D=a2/(PI*pow(nh*nh*(a2-1.)+1.,2.));float k=a*.5;

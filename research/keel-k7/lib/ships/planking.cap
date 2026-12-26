@@ -21,27 +21,56 @@ export void plank_piece(Soup s,int g,int rgb,P3 a,P3 b,P3 c,P3 d,P3 e,P3 f,P3 k,
 }
 // Topsides and bottom: 24 strakes a side, each of planks about five metres long whose butts are shifted
 // clear of their neighbours'. Edges and ends are eased 9 mm, and no two planks stand quite equally proud.
-// Enterprize's side between the wale and the water is Huon pine under varnish, golden; her bulwarks are cypress pine painted red-brown.
-export const int HUON_PINE=0x9A5A27;
-// A piece of thick stuff laid on over her planks, from one place along her to another, between two levels.
-export void doubled(Soup s,Hull h,int side,int rgb,int from,int to,int above,int below,int out_){
-    int g=group(s);int n=m_max(m_abs(to-from)/150,2);for(int i=0;i<n;i+=1){int a=t_of_x(h,from+(to-from)*i/n);int b=t_of_x(h,from+(to-from)*(i+1)/n);
-        for(int j=0;j<4;j+=1){int u=above+(below-above)*j/4;int w=above+(below-above)*(j+1)/4;P3 p=hull_at(h,u,a,side,-out_);P3 q=hull_at(h,u,b,side,-out_);P3 r=hull_at(h,w,b,side,-out_);P3 t=hull_at(h,w,a,side,-out_);
-            if(side>0){quad(s,g,TIMBER,rgb,t,r,q,p,0,0,29,29);}else{quad(s,g,TIMBER,rgb,p,q,r,t,0,0,29,29);}}}
-    for(int k=0;k<2;k+=1){int l=above;if(k==1){l=below;}List<P3> e=new List<P3>();for(int i=0;i<=n;i+=1){e.push(hull_at(h,l,t_of_x(h,from+(to-from)*i/n),side,-out_/2));}for(int i=0;i<n;i+=1){tube(s,TIMBER,rgb,e[i],e[i+1],out_*6/10,out_*6/10,8,true);}}
-    for(int k=0;k<2;k+=1){int x=from;if(k==1){x=to;}for(int j=0;j<4;j+=1){tube(s,TIMBER,rgb,hull_at(h,above+(below-above)*j/4,t_of_x(h,x),side,-out_/2),hull_at(h,above+(below-above)*(j+1)/4,t_of_x(h,x),side,-out_/2),out_*6/10,out_*6/10,8,true);}}
+// Enterprize is one red-brown from her rail to the water, and antifouling below it: David, who sails in her, and David's photograph.
+// Her eyes, open right through her bulwarks: which of them a run of plank from t0 to t1 meets, or -1; and where along her its square of timber starts and ends.
+void strake_bit(Soup s,Hull h,int g,int tint,int side,int l0,int l1,int e,int t0,int t1,int proud,int first,int lay){
+    plank_piece(s,g,tint,hull_at(h,l0,t0,side,9),hull_at(h,l0,t1,side,9),hull_at(h,l1,t1,side,9),hull_at(h,l1,t0,side,9),hull_at(h,l0+e,t0,side,proud),hull_at(h,l0+e,t1,side,proud),hull_at(h,l1-e,t1,side,proud),hull_at(h,l1-e,t0,side,proud),first+t0*lay/1024,first+t1*lay/1024);}
+int eye_from(Hull h,int i){return t_of_x(h,eye_x(i)-EYE_HALF);}
+int eye_to(Hull h,int i){return t_of_x(h,eye_x(i)+EYE_HALF);}
+int eye_met(Hull h,int t0,int t1){for(int i=0;i<EYES;i+=1){if(t0<eye_to(h,i)&&t1>eye_from(h,i)){return i;}}return -1;}
+// One face of the timber round an eye, between two levels, with the hole in the middle of it left open. first, lay, v0 and v1 carry the grain across.
+void eye_face(Soup s,int g,int mat,int rgb,Hull h,int side,int i,int l0,int l1,int inset,int first,int lay,int v0,int v1){
+    int a=eye_from(h,i);int b=eye_to(h,i);int c=t_of_x(h,eye_x(i));int high=m_max(m_len(p_sub(hull_at(h,EYE_LEVEL-128,c,side,inset),hull_at(h,EYE_LEVEL+128,c,side,inset))),1);
+    List<int> t=new List<int>();List<int> l=new List<int>();
+    for(int k=0;k<=24;k+=1){int w=k*4096/24;t.push(c+EYE_WIDE*m_cos(w)/16384*10240/(h.post[0]-h.stem[0]));l.push(EYE_LEVEL-EYE_WIDE*m_sin(w)/16384*256/high);
+        int x=m_cos(w);int y=m_sin(w);int big=m_max(m_max(m_abs(x),m_abs(y)),1);int far=c;if(x>0){far=c+(b-c)*x/big;}else{far=c+(c-a)*x/big;}int up=EYE_LEVEL;if(y>0){up=EYE_LEVEL-(EYE_LEVEL-l0)*y/big;}else{up=EYE_LEVEL-(l1-EYE_LEVEL)*y/big;}t.push(far);l.push(up);}
+    int high_=l1-l0;for(int k=0;k<24;k+=1){int p=k*2;P3 q0=hull_at(h,l[p],t[p],side,inset);P3 q1=hull_at(h,l[p+1],t[p+1],side,inset);P3 q2=hull_at(h,l[p+3],t[p+3],side,inset);P3 q3=hull_at(h,l[p+2],t[p+2],side,inset);
+        int a0=first+t[p]*lay/1024;int b0=v0+(v1-v0)*(l[p]-l0)/high_;int a2=first+t[p+3]*lay/1024;int b2=v0+(v1-v0)*(l[p+3]-l0)/high_;
+tri(s,g,mat,rgb,q0,a0,b0,q2,a2,b2,q1,first+t[p+1]*lay/1024,v0+(v1-v0)*(l[p+1]-l0)/high_);tri(s,g,mat,rgb,q0,a0,b0,q3,first+t[p+2]*lay/1024,v0+(v1-v0)*(l[p+2]-l0)/high_,q2,a2,b2);}
+}
+// The way through it, and its lip outboard and in: a round of pale wood drawn out to a point fore and aft.
+void eyelet(Soup s,Hull h,int i,int side){
+    int x=eye_x(i);int t=t_of_x(h,x);P3 c=eye_in(h,x,side,0);P3 a=p_unit(p_sub(hull_at(h,EYE_LEVEL,t+60,side,0),hull_at(h,EYE_LEVEL,t-60,side,0)));P3 u=p_unit(p_sub(hull_at(h,EYE_LEVEL-120,t,side,0),hull_at(h,EYE_LEVEL+120,t,side,0)));P3 o=p3(0,0,side*16384);int wood=0xA9764E;int g=group(s);List<P3> r=new List<P3>();
+    for(int f=0;f<2;f+=1){int d=12;if(f==1){d=-102;}P3 m=p_add(c,o.x*d/16384,o.y*d/16384,o.z*d/16384);for(int k=0;k<=24;k+=1){int w=k*4096/24;int p=(EYE_WIDE+20)*m_cos(w)/16384;int q=(EYE_WIDE+20)*m_sin(w)/16384;r.push(p_add(m,(a.x*p+u.x*q)/16384,(a.y*p+u.y*q)/16384,(a.z*p+u.z*q)/16384));}
+        for(int k=0;k<24;k+=1){tube(s,TIMBER,wood,r[f*25+k],r[f*25+k+1],26,26,8,false);}
+        for(int k=-1;k<=1;k+=2){tube(s,TIMBER,wood,p_add(m,a.x*k*92/16384,a.y*k*92/16384,a.z*k*92/16384),p_add(m,a.x*k*165/16384,a.y*k*165/16384,a.z*k*165/16384),30,6,8,true);}}
+    for(int k=0;k<24;k+=1){quad(s,g,TIMBER,shade_by(wood,80),r[k],r[k+1],r[k+26],r[k+25],k*2,0,k*2+2,12);}
+}
+// The inside of a bulwark that has eyes in it: above them, below them, and between.
+void pierced_inside(Soup s,Hull h,int side,int g,int nt){
+    for(int i=1;i<nt;i+=1){int t0=i*10240/nt;int t1=(i+1)*10240/nt;for(int j=0;j<3;j+=1){int l0=0;int l1=EYE_LEVEL-150;if(j==1){l0=l1;l1=EYE_LEVEL+150;}if(j==2){l0=EYE_LEVEL+150;l1=1024;}
+            int a=t0;while(a<t1){int b=t1;int e=-1;if(j==1){e=eye_met(h,a,t1);}if(e>=0){if(eye_from(h,e)>a){b=eye_from(h,e);}else{a=m_min(eye_to(h,e),t1);continue;}}
+                P3 p=hull_at(h,l0,a,side,90);P3 q=hull_at(h,l0,b,side,90);quad(s,g,PLANKED,h.paint_inner,q,p,hull_at(h,l1,a,side,90),hull_at(h,l1,b,side,90),(q.x+30000)/10,l0*900/1024,(p.x+30000)/10,l1*900/1024);a=b;}}}
+    for(int i=0;i<EYES;i+=1){int x0=eye_x(i)-t_of_x(h,eye_x(i))*(h.post[0]-h.stem[0])/10240;eye_face(s,g,PLANKED,h.paint_inner,h,side,i,EYE_LEVEL-150,EYE_LEVEL+150,90,(x0+30000)/10,(h.post[0]-h.stem[0])/100,(EYE_LEVEL-150)*900/1024,(EYE_LEVEL+150)*900/1024);eyelet(s,h,i,side);}
 }
 export void strakes(Soup s,Hull h,int side){
     // A painted hull shows hardly any difference from plank to plank; a varnished one shows a good deal.
     bool painted=h.id==2;int rows=24;int run=2600;int lay=165;int low=86;int vary=28;if(painted){rows=30;run=1750;lay=346;low=97;vary=4;}
     for(int j=0;j<rows;j+=1){
-        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)/11;int rgb=h.paint_top;if(h.id==1&&l0>=1100){rgb=HUON_PINE;}if(l0>=4*1024-300){rgb=h.paint_low;}
+        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)/11;int rgb=h.paint_top;if(l0>=4*1024-300&&(h.id!=1||l0>=4*1024-60)){rgb=h.paint_low;}
         int at_=0;int n=0;
         while(at_<10240){
             int to=at_+run+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}
             int proud=-(dice(j*31+n,side+5)*4/1023);int tint=shade_by(rgb,low+dice(j*17+n,side+9)*vary/1023);int g=group(s);int steps=m_max((to-at_+100)*lay/24750,1);int first=(at_+dice(j,n)*7)%9000;
             for(int i=0;i<steps;i+=1){
                 int t0=at_+(to-at_)*i/steps;int t1=at_+(to-at_)*(i+1)/steps;int i0=9;int i1=9;int f0=proud;int f1=proud;
+                int met=-1;if(h.id==1&&j==1){met=eye_met(h,t0,t1);}
+                if(met>=0){ // the plank stops at the square of timber round an eye, which is drawn once, by whichever piece of plank its middle is in
+                    int u=first+t0*lay/1024;int v=first+t1*lay/1024;int from=m_max(eye_from(h,met),t0);int to_=m_min(eye_to(h,met),t1);int mid=t_of_x(h,eye_x(met));
+                    if(t0<from){strake_bit(s,h,g,tint,side,l0,l1,e,t0,from,proud,first,lay);}if(to_<t1){strake_bit(s,h,g,tint,side,l0,l1,e,to_,t1,proud,first,lay);}
+                    if(mid>=t0&&mid<t1){int f=eye_from(h,met);int k=eye_to(h,met);eye_face(s,g,PLANK,tint,h,side,met,l0+e,l1-e,proud,first,lay,7000,58500);u=first+f*lay/1024;v=first+k*lay/1024;
+                        quad(s,g,PLANK,tint,hull_at(h,l0,f,side,9),hull_at(h,l0,k,side,9),hull_at(h,l0+e,k,side,proud),hull_at(h,l0+e,f,side,proud),u,0,v,7000);quad(s,g,PLANK,tint,hull_at(h,l1-e,f,side,proud),hull_at(h,l1-e,k,side,proud),hull_at(h,l1,k,side,9),hull_at(h,l1,f,side,9),u,58500,v,65535);}
+                    continue;}
                 P3 a=hull_at(h,l0,t0,side,i0);P3 b=hull_at(h,l0,t1,side,i1);P3 c=hull_at(h,l1,t1,side,i1);P3 d=hull_at(h,l1,t0,side,i0);
                 P3 p=hull_at(h,l0+e,t0,side,f0);P3 q=hull_at(h,l0+e,t1,side,f1);P3 r=hull_at(h,l1-e,t1,side,f1);P3 w=hull_at(h,l1-e,t0,side,f0);
                 int u0=first+t0*lay/1024;int u1=first+t1*lay/1024;
@@ -139,7 +168,8 @@ export void hull_mesh(Soup s,Hull h){
         }}}
         // Inner face of the bulwark, 90 mm thick, and the deck edge.
         int gi=group(s);
-        for(int i=1;i<nt;i+=1){
+        int inner=nt;if(h.id==1){inner=0;pierced_inside(s,h,side,gi,nt);}
+        for(int i=1;i<inner;i+=1){
             int t0=i*10240/nt;int t1=(i+1)*10240/nt;
             P3 a=hull_at(h,0,t0,side,90);P3 b=hull_at(h,0,t1,side,90);P3 c=hull_at(h,1024,t1,side,90);P3 d=hull_at(h,1024,t0,side,90);
             quad(s,gi,PLANKED,h.paint_inner,b,a,d,c,(b.x+30000)/10,0,(a.x+30000)/10,900);
@@ -155,7 +185,8 @@ export void hull_mesh(Soup s,Hull h){
         int deep=75;if(h.id==1){deep=42;}sweep(s,PLANKED,h.paint_wale,wale,45,deep);if(h.id==2){scuppers(s,h,side);}
         // Bulwark stanchions.
         for(int i=2;i<22;i+=1){
-            P3 q=hull_at(h,512,i*10240/22,side,150);
+            int at=i*10240/22;if(h.id==1){int e=eye_met(h,at-60,at+60);if(e>=0){if(at<t_of_x(h,eye_x(e))){at=eye_from(h,e)-60;}else{at=eye_to(h,e)+60;}}}   // clear of an eye
+            P3 q=hull_at(h,512,at,side,150);
             box(s,TIMBER,h.paint_inner,q,55,h.bulwark/2,45);
         }
     }

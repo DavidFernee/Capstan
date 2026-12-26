@@ -1,24 +1,38 @@
 // ---- her bow ----
 // Off the photographs: a short stout bowsprit, square at its cap, and a long jibboom lashed down on top of it, that rises about one in seven; a
 // dolphin striker under the cap, with the martingales led under its foot and back to the bows; and a scroll on the cutwater.
+const int CAT_HEAD=-5250;                       // abaft the two eyes at the bow, by the photograph
+const int KNEE=0x5E2C18;
 void sprit(Ship v,Hull h){
-    P3 a=sprit_heel();P3 b=sprit_cap();P3 c=jibboom_heel();P3 d=jibboom_tip();int red=0x6A2A18;int knee_=0x5E2C18;int tar=TAR;
+    P3 a=sprit_heel();P3 b=sprit_cap();P3 c=jibboom_heel();P3 d=jibboom_tip();int red=0x6A2A18;int tar=TAR;
     tube(v.gear,TIMBER,h.spar,a,b,170,150,18,true);tube(v.gear,TIMBER,h.spar,c,d,112,62,16,true);
     // The cap, standing upright, with both spars through it; the lashing of the jibboom's heel; and the gammoning.
     P3 over=p_mix(c,d,(b.x-c.x)*1000/(d.x-c.x),1000);box(v.gear,TIMBER,red,p3(b.x,(b.y+over.y)/2,0),95,390,205);for(int k=-1;k<=1;k+=2){box(v.gear,TIMBER,0x4A1D10,p3(b.x,(b.y+over.y)/2+k*375,0),103,24,213);}
     for(int i=0;i<8;i+=1){int f=3+i;if(i>3){f+=6;}P3 g=p_mix(c,d,f,100);P3 e=p_mix(a,b,(g.x-a.x)*1000/(b.x-a.x),1000);tube(v.gear,LAID,TAR,p3(g.x,(g.y+e.y)/2,0),p3(g.x-60,(g.y+e.y)/2+8,0),318,318,14,false);}
     // The dolphin striker, and what it holds down.
-    P3 foot=p3(b.x-60,980,0);tube(v.gear,TIMBER,h.spar,p3(b.x-20,b.y-330,0),foot,62,48,12,true);ball(v.gear,METAL,0x1C1B1A,foot,60,45,60);
+    P3 foot=p3(b.x-60,980,0);tube(v.gear,TIMBER,h.spar,p3(b.x-20,b.y-200,0),foot,62,48,12,true);ball(v.gear,METAL,0x1C1B1A,foot,60,45,60);
     for(int k=-1;k<=1;k+=2){for(int j=0;j<2;j+=1){P3 e=p_add(p_mix(c,d,97-j*22,100),0,-60,k*50);rope(v.rig,e,p_add(foot,-30,40+j*90,k*48),14,0,tar);}
         P3 back=rail_at(h,-6450,k,40);back.y-=1150;rope(v.rig,p_add(foot,20,60,k*48),back,15,30,tar);ball(v.rig,TIMBER,0x2A1710,p_mix(p_add(foot,20,60,k*48),back,72,100),85,70,60);
         rope(v.rig,p_add(b,60,-120,k*160),p3(-7420,420,k*70),20,0,tar);}
-    // The cutwater: a knee of red timber from the waterline, sweeping up and forward to a scroll rolled under itself.
-    List<P3> edge=new List<P3>();edge.push(p3(-7250,-900,0));edge.push(p3(-7480,0,0));edge.push(p3(-7840,700,0));edge.push(p3(-8330,1230,0));edge.push(p3(-8830,1560,0));edge.push(p3(-9180,1850,0));
-    List<P3> root=new List<P3>();root.push(p3(-6950,-900,0));root.push(p3(-7080,0,0));root.push(p3(-7130,700,0));root.push(p3(-7180,1330,0));root.push(p3(-8250,1560,0));root.push(p3(-8930,2060,0));
-    int g=group(v.hull);for(int i=0;i<5;i+=1){P3 p=edge[i];P3 q=edge[i+1];P3 u=root[i];P3 w=root[i+1];int t0=95-i*8;int t1=87-i*8;
-        quad(v.hull,g,TIMBER,knee_,p_add(p,0,0,-t0),p_add(u,0,0,-t0),p_add(w,0,0,-t1),p_add(q,0,0,-t1),0,0,29,29);quad(v.hull,g,TIMBER,knee_,p_add(u,0,0,t0),p_add(p,0,0,t0),p_add(q,0,0,t1),p_add(w,0,0,t1),0,0,29,29);
-        quad(v.hull,0,TIMBER,knee_,p_add(p,0,0,-t0),p_add(q,0,0,-t1),p_add(q,0,0,t1),p_add(p,0,0,t0),0,0,29,29);quad(v.hull,0,TIMBER,knee_,p_add(w,0,0,-t1),p_add(u,0,0,-t0),p_add(u,0,0,t0),p_add(w,0,0,t1),0,0,29,29);}
-    P3 eye=p3(-9110,2060,0);P3 last=p3(-8930,1690,0);for(int i=1;i<=16;i+=1){int t=2900-i*330;int r=290-i*14;P3 q=p3(eye.x+r*m_cos(t)/16384,eye.y+r*m_sin(t)/16384,0);for(int k=-1;k<=1;k+=1){tube(v.hull,TIMBER,knee_,p_add(last,0,0,k*34),p_add(q,0,0,k*34),74-i*2,72-i*2,10,true);}last=q;}ball(v.hull,TIMBER,knee_,eye,95,95,105);
+    // Hand ropes from the cap back to her rail, two a side, for whoever goes out on it.
+    for(int k=-1;k<=1;k+=2){for(int j=0;j<2;j+=1){rope(v.rig,p_add(b,40,90-j*300,k*(215-j*30)),p_add(rail_at(h,-6750+j*160,k,30),0,60-j*330,0),13-j*2,25+j*20,tar);}
+        rope(v.rig,p_add(p_mix(c,d,62,100),0,-50,k*50),p_add(foot,-30,330,k*46),12,0,tar);rope(v.rig,p_add(foot,20,420,k*46),p_add(hull_at(h,1500,t_of_x(h,-6300),k,0),0,0,k*16),13,40,tar);
+        // The jib boom's guys, out over the cat heads.
+        P3 g=rail_at(h,CAT_HEAD,k,820);rope(v.rig,p_add(p_mix(c,d,95,100),0,0,k*60),p_add(g,-140,40,0),13,60,tar);rope(v.rig,p_add(g,-140,40,0),p_add(rail_at(h,-4300,k,60),0,-40,0),13,20,tar);}
+    // The cutwater, off David's photograph: a solid knee that fills the bow from the waterline to close under the bowsprit, rounded at its head
+    // like the end of a rolled leaf, with a pair of cheeks running back from it on to her planking.
+    int hx=-8330;int hy=1930;int hr=235;List<P3> edge=new List<P3>();List<P3> root=new List<P3>();
+    for(int i=0;i<=16;i+=1){int y=-900+i*2400/16;int x=-7270;if(y>0){x-=y*42/100+y*y/1000*20/100;}else{x-=y*32/100;}edge.push(p3(x,y,0));root.push(p3(-6950-m_max(y+900,0)*8/100,y,0));}
+    for(int i=0;i<=9;i+=1){int t=2048+330-i*330;edge.push(p3(hx+hr*m_cos(t)/16384,hy+hr*m_sin(t)/16384,0));int y=1560+i*32;root.push(p3(-7130-i*96,y,0));}
+    int g=group(v.hull);int n=edge.len()-1;for(int i=0;i<n;i+=1){P3 p=edge[i];P3 q=edge[i+1];P3 u=root[i];P3 w=root[i+1];int t0=100-i;int t1=99-i;int knee_=shade_by(h.paint_top,94);if(p.y<0){knee_=h.paint_low;}
+        int u0=i*15;int w_=m_abs(p.x-u.x)/10;quad(v.hull,g,TIMBER,knee_,p_add(p,0,0,-t0),p_add(q,0,0,-t1),p_add(w,0,0,-t1),p_add(u,0,0,-t0),u0,0,u0+15,w_);quad(v.hull,g,TIMBER,knee_,p_add(p,0,0,t0),p_add(q,0,0,t1),p_add(w,0,0,t1),p_add(u,0,0,t0),u0,0,u0+15,w_);
+        tube(v.hull,TIMBER,knee_,p,q,t0+4,t1+4,10,false);}
+    ball(v.hull,TIMBER,KNEE,edge[n],80,80,84);
+    for(int k=-1;k<=1;k+=2){ // the leaf's eye, the cheeks, and the short rail over them
+        P3 last=p3(hx+165,hy,k*78);for(int i=1;i<=14;i+=1){int t=-i*370;int r=165-i*9;P3 q=p3(hx+r*m_cos(t)/16384,hy+r*m_sin(t)/16384,k*78);tube(v.hull,TIMBER,0x6E3A22,last,q,20,20,6,false);last=q;}
+        for(int j=0;j<2;j+=1){List<P3> l=new List<P3>();for(int i=0;i<4;i+=1){l.push(hull_at(h,1480+j*520-i*50,t_of_x(h,-5700-i*400),k,-26));}
+            P3 z=l[3];for(int i=1;i<=5;i+=1){l.push(p3(z.x-i*(230-j*36),z.y+i*(26-j*4)+i*i*8,k*m_max(m_abs(z.z)*(5-i)/5,112)));}sweep(v.hull,TIMBER,0x6E3A22,smooth_path(l,3),34,40);}
+        List<P3> l=new List<P3>();l.push(p_add(hull_at(h,620,t_of_x(h,-6900),k,-30),0,0,0));l.push(p3(-7500,2090,k*230));l.push(p3(-8000,2080,k*140));l.push(p3(-8260,2110,k*80));sweep(v.hull,TIMBER,0x5A2A18,smooth_path(l,3),30,36);}
 }
 // lee: -1 sheets to starboard, +1 to port. cut: 0 close-hauled, 1 reaching, 2 running.
 // Standing parts go to hull, gear and rig; everything that moves with the
@@ -53,12 +67,8 @@ export Ship enterprize_parts(int lee,int cut,int stage,int only){
     for(int side=-1;side<=1;side+=2){
         rope(v.rig,hook,p_add(rail_at(h,-6000,side,60),0,-500,0),15,90,tar);rope(v.rig,sprit_cap(),p_add(rail_at(h,-6300,side,60),0,-800,0),18,30,tar);
         // Cat head and anchor.
-        P3 c=rail_at(h,-5880,side,0);box(v.gear,TIMBER,h.paint_wale,p_add(c,-150,60,side*480),110,100,400);
-        P3 a=rail_at(h,-5880,side,215);anchor_up(v.gear,p_add(a,40,-180,0),side,950);
-        // Thick stuff on her bows for the cable and the anchor to rub on, the hawse holes, and under the shrouds two short wales with the chain plates over them.
-        doubled(v.hull,h,side,0x4A2212,-6700,-5950,2300,3900,22);doubled(v.hull,h,side,0x4E2414,-6850,-6050,300,900,20);
-        for(int k=0;k<2;k+=1){P3 e=hull_at(h,600,t_of_x(h,-6640+k*380),side,-24);ball(v.hull,TIMBER,0x64301A,e,135,95,34);ball(v.hull,METAL,0x0B0A09,hull_at(h,600,t_of_x(h,-6640+k*380),side,-40),78,62,34);}
-        for(int k=0;k<2;k+=1){int from=-4000;if(k==1){from=1950;}List<P3> l=new List<P3>();for(int i=0;i<=8;i+=1){l.push(hull_at(h,2048+330,t_of_x(h,from+i*275),side,-20));}sweep(v.hull,TIMBER,0x5A2A18,l,70,42);}
+        P3 c=rail_at(h,CAT_HEAD,side,0);box(v.gear,TIMBER,h.paint_wale,p_add(c,-150,60,side*480),110,100,400);
+        P3 a=rail_at(h,CAT_HEAD,side,215);anchor_up(v.gear,p_add(a,40,-180,0),side,950);
     }
     // Deck furniture.
     int dy=deck_y(h,0)+50;
@@ -68,9 +78,8 @@ export Ship enterprize_parts(int lee,int cut,int stage,int only){
     if(stage>=0){tiller(v,h);}
     for(int side=-1;side<=1;side+=2){for(int i=0;i<3;i+=1){pin_board(v,pin_x(i),PINS,side,(i*2+(side+1)/2)*PINS+1);}}after_house(v.gear,4750,deck_y(h,4750)+20,620,420,850,0x5E2A19,0x98805C);  // behind the mainmast, clear deck before it
     bucket(v.gear,p3(3850,dy,620));bucket(v.gear,p3(3850,dy,-640));
-    // A chock in the rail for each line, and a mooring post at each corner of the deck: three turns and a locking turn.
+    // A chock in the rail for each spring, for the stern line goes over the bare cap rail; and a mooring post at each corner of the deck: three turns and a locking turn.
     for(int side=-1;side<=1;side+=2){
-        for(int i=0;i<4;i+=1){P3 r=rail_at(h,mooring_x(i),side,5);box(v.gear,TIMBER,h.paint_wale,p_add(r,0,45,0),225,50,100);for(int k=-1;k<=1;k+=2){box(v.gear,METAL,0x23262A,p_add(r,k*170,130,0),45,60,70);}}
         for(int i=0;i<2;i+=1){mooring_post(v.gear,p3(post_x(i),deck_y(h,post_x(i))+50,side*post_z(h,i)));}
     }
     // Sails. Wind on the port side; everything sheeted to starboard.
@@ -110,7 +119,7 @@ export Ship enterprize_parts(int lee,int cut,int stage,int only){
     if(only==MAINSAIL+HOISTS){P3 a=p_add(mast_at(main,BOOM_Y),main.r+60,0,0);lazy_gaskets(v.canvas,p_add(a,0,20,0),p_add(a,8300*m_cos(boom)/16384,374,lee*8300*m_sin(boom)/16384),90,3,G);}
     if(only==FORESAIL+HOISTS){P3 a=p_add(mast_at(fore,BOOM_Y),fore.r+60,0,0);lazy_gaskets(v.canvas,p_add(a,0,20,0),p_add(a,4800*m_cos(fore_)/16384,216,lee*4800*m_sin(fore_)/16384),88,3,G);}
     if(only==TOPSAIL+HOISTS){for(int k=-1;k<=1;k+=2){lazy_gaskets(v.canvas,yard_at(high,2750,k*120,brace,lee),yard_at(high,2750,k*860,brace,lee),66,3,G);}}
-    if(only==JIB+HOISTS){lazy_gaskets(v.canvas,p_mix(heel_,tip,30,100),p_mix(heel_,tip,86,100),135,5,G);}
+    // The jib's do not stay out on the jibboom: whoever looses it brings them in. After David.
     // Loose halyards down the masts.
     for(int k=0;k<5;k+=1){
         for(int m=0;m<2;m+=1){P3 thimble=halyard_head(m,k,THIMBLE);rope(v.rig,halyard_head(m,k,70),thimble,9,0,TARRED);ball(v.rig,METAL,0x2A2622,thimble,15,15,15);rope(v.rig,thimble,halyard_foot(h,m,k),9,120,TARRED);}   // down each side of the mast, clear of the jaws

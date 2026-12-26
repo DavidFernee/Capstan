@@ -6,13 +6,13 @@ const int FLEET=74;const int CARGO=76;const int MINI=69;const int STREET=78;    
 export const int FIRST_PART=83;                 // FIRST_GUEST+GUESTS*2
 const int HARNESS=FIRST_PART+HOISTS*2+1;         // one cut for each of the two who go aloft
 export const int HEAVING=HARNESS+2;             // a heaving line; after it a coil by a post, and a monkey's fist
-export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;const int CONCERTINA=HEAVING+6;const int REEF_PACK=HEAVING+7;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
-export int stage_count(){return HEAVING+10;}
+export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;const int CONCERTINA=HEAVING+6;const int REEF_PACK=HEAVING+7;export const int LID=HEAVING+10;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
+export int stage_count(){return HEAVING+11;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
     if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return $"cup{i-10}";}if(i==FLEET){return "fleet";}if(i==CARGO){return "cargo";}if(i==STREET){return "street";}if(i==MINI||i==MINI+3){return $"mini{(i-MINI)/3}";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
-    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}if(i==CONCERTINA){return "concertina";}if(i>=REEF_PACK){return $"reef{i-REEF_PACK}";}
+    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}if(i==CONCERTINA){return "concertina";}if(i==LID){return "lid";}if(i>=REEF_PACK){return $"reef{i-REEF_PACK}";}
     if(i>=HARNESS){return $"harness{i-HARNESS}";}
     if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
@@ -114,7 +114,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
         carry(s,wild_pose(now,e,n,hd,1,wind_from(v),i));draw_(s,p,we,up,-wn,(g_norm(wild_at(now,e,n,hd,1,wind_from(v),i,3)+900))*100,s.poses<<16,-wild_at(now,e,n,hd,1,wind_from(v),i,4),wild_at(now,e,n,hd,1,wind_from(v),i,5));
     }}
     alongside(s,v,c);climbing_lines(s,v,c);
-    mooring_lines(s,v,c);
+    mooring_lines(s,v,c);lie_ready(s,v,c);
     // The container ship, and the tug that sees her down the river.
     Traffic r=v.traffic;int d=gone(r,now);if(d<r.total-200000){int m=d+131000;int hx=course_at(r,m,95000);draw_(s,37,track_at(r,m,0),0,-track_at(r,m,1),hx*10+90000-360000*((hx*10+90000)/360000),4,pace(r,now),0);
         int q=m_clamp((d-5600000)/40,0,60000);int lead=d+232000-q*4;if(lead>0){int hy=course_at(r,m_max(lead,20000),14000);int sn=m_sin(hy*4096/36000);int cn=m_cos(hy*4096/36000);int side=22500+q;

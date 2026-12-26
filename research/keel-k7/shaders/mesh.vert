@@ -120,8 +120,8 @@ void main(){
   if(m==5||m==26){
     // Ropes never fall below one pixel: hold the width, fade the coverage.
     float r=m==26?.016:uSkin?.005:aUV.y*65535./16.*.001;float body=max(r,.010);
-    float px=uPass==2?uUp.w*.6:dot(P-uEye.xyz,uFwd.xyz)*uFwd.w*uRes.w*1.35;
-    float R=max(r,px);P+=N*(R-body);vCov=pow(clamp(r/R,.0,1.),.5);
+    float px=uPass==2?uUp.w*.6:dot(P-uEye.xyz,uFwd.xyz)*uFwd.w*uRes.w*2.;
+    float R=max(r,px);P+=N*(R-body);vArm=1.-clamp(r/R,.0,1.);vCov=max(pow(clamp(r/R,.0,1.),.5),uPass==2||m==26?0.:mix(.52,.78,smoothstep(.0075,.0125,r)));
   }
   vT=aUV*65535.;if(m==26&&uSpan>=0.)vT.x*=length(uModel[0].xyz); // the plait keeps its size however long the line
   if(uSkin&&(m==5||m==26)){int k=int(aUV.x*65535.+.5);if((k>>12)==1){float a=float((k>>4)&15),y=aPos.y*.025;vT=m==26?vec2(y,a*8191.8):vec2(y*3.66+a*48.,80.);}} // slack rope, whose corners say which bones they hang from: physics/bight
