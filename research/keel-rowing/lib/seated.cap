@@ -14,6 +14,8 @@ const int KNEES_OUT=30;                                   // how far apart the k
 const int BENDS_KNEE=130;const int BENDS_HIP=142;          // where a rower stops coming forward: shins about upright, and thighs against the ribs
 const int LEANS_IN=38;const int LEANS_BACK=-19;                         // the chest: with the hips less tipped than it, hip to shoulder comes to about 30 and 17
 export int degrees_turn(int tenths){return tenths*WHOLE_TURN/3600;}
+// Tenths of a degree between two directions, finer than whole degrees.
+export int tenths_between(P3 a,P3 b){int c=q_clamp(dot_(a,b)*256,-Q_ONE,Q_ONE);int s=far_apart(across_both(a,b),p3(0,0,0))*256;int low=0;int high=1800;while(high-low>1){int m=(low+high)/2;int t=m*Q_ONE/1000*3141593/1800000;if(q_mul(c,q_sin(t))<q_mul(s,q_cos(t))){low=m;}else{high=m;}}return low;}
 export int turn_tenths(int turn){return turn*3600/WHOLE_TURN;}
 // What part of a stroke is rowed. The parts are how rowers warm up and are taught: arms alone, then the back with them, then half the slide, then all of it.
 export enum Part { ArmsOnly, ArmsAndBack, HalfSlide, WholeStroke }
@@ -70,6 +72,6 @@ Links_ links_(P3 a,P3 to,int l1,int l2,P3 bends){int all_=far_apart(a,to);int fa
 export Rower_ seat_for(Shell b,Physique who,int side,Part part){Rower_ s=new Rower_{b:b,who:who,side:side,catch_:CATCHES_AT,finish:LETS_GO_AT,plate:0,part:Part.WholeStroke,handle_up:HEEL_UP+who.tall*245/1000};if(b.dry){s.catch_=-who.tall*400/1000*WHOLE_TURN/6283;s.finish=-s.catch_;}if(b.sweep){s.catch_=SWEEP_CATCHES;s.finish=SWEEP_LETS_GO;}
     int clear=75;if(b.sweep){clear=92;}int z=m_min(s.grip(0,s.finish,1000).z,s.grip(1,s.finish,1000).z)-who.tall*PER_MM*clear/1000;s.plate+=z-s.furthest_();
     // Nobody comes further forward than their knees and hips let them, so short people row a shorter stroke in the same boat.
-    for(int i=0;i<40;i+=1){Rig g=s.at(s.catch_,1000).g;if(angle_of(g.thigh[0].y,g.shin[0].y)<=BENDS_KNEE&&angle_of(g.thigh[0].y,g.pelvis.y)<=BENDS_HIP){break;}s.catch_+=182;}
+    for(int i=0;i<40;i+=1){Rig g=s.at(s.catch_,1000).g;if(tenths_between(g.thigh[0].y,g.shin[0].y)<=BENDS_KNEE*10+9&&tenths_between(g.thigh[0].y,g.pelvis.y)<=BENDS_HIP*10+9){break;}s.catch_+=182;}
     // Shorter parts begin where the arms, or the arms and back, have gone as far as they can with the legs straight; half slide begins half way.
     if(part==Part.HalfSlide){s.catch_=s.catch_*45/100;}else if(part!=Part.WholeStroke){s.part=part;int low=s.catch_;int high=s.finish;for(int i=0;i<12;i+=1){s.catch_=(low+high)/2;if(s.spare(s.catch_)>0){low=s.catch_;}else{high=s.catch_;}}}return s;}

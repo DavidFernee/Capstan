@@ -25,11 +25,12 @@ const List<int> SQUARE_ON=square_on_table();List<int> square_on_table(){List<int
 export struct Oarsman { Able who;Physique body;Rower_ seat;int kg;List<int> mid;List<List<int>> pulls;List<List<int>> first_; }      // kg: real; mid: where their weight is, metres to the bow; pulls: newtons at the middle of the hands, by place and speed, flat out; first_: which joint gives out
 export const List<string> GIVES_OUT=gives_out_();List<string> gives_out_(){List<string> l=new List<string>();l.push("ankles");l.push("knees");l.push("hips");l.push("back");l.push("shoulders");l.push("elbows");return l;}
 struct Bent_ { int hip;int knee;int ankle;int shoulder;int elbow;P3 pull; }
-// Tenths of a degree between two directions, finer than whole degrees.
-export int tenths_between(P3 a,P3 b){int c=q_clamp(dot_(a,b)*256,-Q_ONE,Q_ONE);int s=far_apart(across_both(a,b),p3(0,0,0))*256;int low=0;int high=1800;while(high-low>1){int m=(low+high)/2;int t=m*Q_ONE/1000*3141593/1800000;if(q_mul(c,q_sin(t))<q_mul(s,q_cos(t))){low=m;}else{high=m;}}return low;}
 int place_turn_(Rower_ s,int i){return s.catch_+(s.finish-s.catch_)*i/(PLACES_-1);}
 export Oarsman oarsman(Able who,Shell shell,int side){return oarsman_doing(who,shell,side,Part.WholeStroke);}
-export Oarsman oarsman_doing(Able who,Shell shell,int side,Part part){Physique b=who.body();Rower_ s=seat_for(shell,b,side,part);List<int> mid=new List<int>();List<Rig> rigs=new List<Rig>();List<Bent_> l=new List<Bent_>();
+export Oarsman oarsman_doing(Able who,Shell shell,int side,Part part){return oarsman_from(who,shell,side,part,-WHOLE_TURN);}
+// A crew all take the same stroke, so nobody's begins further round than the shortest of them can.
+export List<Oarsman> crewed(Shell shell,List<Able> l){int from_=-WHOLE_TURN;for(int i=0;i<l.len();i+=1){from_=m_max(from_,seat_for(shell,l[i].body(),1,Part.WholeStroke).catch_);}List<Oarsman> o=new List<Oarsman>();for(int i=0;i<shell.seats;i+=1){if(i<l.len()){o.push(oarsman_from(l[i],shell,1,Part.WholeStroke,from_));}else{o.push(o[i%l.len()]);}}return o;}
+Oarsman oarsman_from(Able who,Shell shell,int side,Part part,int from_){Physique b=who.body();Rower_ s=seat_for(shell,b,side,part);s.catch_=m_max(s.catch_,from_);List<int> mid=new List<int>();List<Rig> rigs=new List<Rig>();List<Bent_> l=new List<Bent_>();
     for(int i=0;i<PLACES_;i+=1){Rig g=s.at(place_turn_(s,i),1000).g;rigs.push(g);mid.push(-centre_of(g).z*Q_ONE/(1000*PER_MM));
         l.push(new Bent_{hip:tenths_between(g.thigh[0].y,g.pelvis.y),knee:tenths_between(g.thigh[0].y,g.shin[0].y),ankle:900-tenths_between(g.foot[0].z,g.shin[0].y),shoulder:0,elbow:0,pull:p3(0,0,0)});}
     List<Brawn> legs=leg_brawn(b);List<Brawn> arms=arm_brawn(b,ARM_FORWARD);List<List<int>> pulls=new List<List<int>>();List<List<int>> first_=new List<List<int>>();int back=BACK_BEARS*(lean_grams(b)/1000)*who.nerve_of(PART_BACK)/61000;
