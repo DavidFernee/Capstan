@@ -57,3 +57,5 @@
 - Keel: the front door for athletes (`research/keel/doors/athletes.cap`) lets a game send somebody anywhere as they go, watching something else, and gives their breath, how tired they are, where their hands are, how two people make
   room for each other, squads for twenty-three places in a team, and a sport's own drills. Five people sent about for eleven seconds each do one thing no body can.
 - Keel athletes: the gym's squat, lunge, stretches and lifts are there for every sport (`lib/squats.cap`, `lib/stretches.cap`, `training/lifts.cap`).
+- Keel athletes: people set off from a stand as measured players do. One foot holds and pushes while the other comes through, the trunk leans well in, the knees drive up in front and the elbows go back behind the body. The first three steps
+  are held to published times and leans, for a man and a woman. Legs that keep apart from each other give way smoothly, and `mirrored` now carries the feet and toes over too (found by the basketball work).
