@@ -121,7 +121,10 @@ const FAR_V = TOP_ + `
 layout(location=0) in vec3 aAt; uniform mat4 uView; uniform vec3 uEye; out vec3 vAt; void main() { vAt = aAt - uEye; gl_Position = uView * vec4(vAt, 1.); }`;
 const FAR_F = TOP_ + LIGHT_ + STUFF_ + GROUND_ + `
 in vec3 vAt; out vec4 oOut; uniform sampler2D uSeat;
-void main() { vec3 w = vAt + uEye; vec2 b = (w.xz - uBox.xy) / 128., q = fract(b) * 128.; bool in_ = all(greaterThan(w.xz, uBox.xy)) && all(lessThan(w.xz, uBox.zw)); if (in_ && min(min(q.x, q.y), min(128. - q.x, 128. - q.y)) > 1.5 && texelFetch(uSeat, ivec2(b), 0).r > .5) discard;
+bool fine(ivec2 k) { return all(greaterThanEqual(k, ivec2(0))) && all(lessThan(k, textureSize(uSeat, 0))) && texelFetch(uSeat, k, 0).r > .5; }
+void main() { vec3 w = vAt + uEye; vec2 b = (w.xz - uBox.xy) / 128., q = fract(b) * 128.; bool in_ = all(greaterThan(w.xz, uBox.xy)) && all(lessThan(w.xz, uBox.zw)); ivec2 k = ivec2(b), e = ivec2(q.x < 1.5 ? -1 : q.x > 126.5 ? 1 : 0, q.y < 1.5 ? -1 : q.y > 126.5 ? 1 : 0);
+  // It gives way to the fine squares, and laps under them by a little only at their outer edge: between two of them it would stand over the rails.
+  if (in_ && fine(k) && fine(k + ivec2(e.x, 0)) && fine(k + ivec2(0, e.y)) && fine(k + e)) discard;
   vec3 g = normalize(cross(dFdy(vAt), dFdx(vAt))); if (g.y < 0.) g = -g; vec4 t = texture(uFar, (w.xz - uBox.xy) / (uBox.zw - uBox.xy)); if (in_ && t.a < .5) { oOut = vec4(river(vAt), 1.); return; } vec3 c = in_ ? plain(t.rgb) : vec3(.10, .115, .055); c *= .7 + .6 * drift(w.xz * .05);
   oOut = vec4(hazed(c * (uSunlight * max(dot(g, uSun), 0.) * shade(vAt, g) + sky_light(g)), vAt), 1.); }`;
 

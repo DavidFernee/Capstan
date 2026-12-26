@@ -5,7 +5,7 @@ six kilometres of real track, with signals, speed limits, doors, a timetable and
 
 - `lib/driving.cap`: how the train moves and every rule of the game, in Capstan with fixed-point numbers. `programs/checks.cap` checks it.
 - `lib/wreck.cap`: what happens when the train reaches the train in front, or a car on the line. The physics is `lib/pileup.cap` and `lib/crumple.cap`, copied unchanged from `keel-physics`
-  (#1358, at 1a8360d3b; its CRASH.md says how it does against real crash tests). `web/crash.js` shows what they work out: crushed ends, dust, bits, and the same again slowly.
+  (#1358, at 623449c1b; its CRASH.md says how it does against real crash tests). `web/crash.js` shows what they work out: crushed ends, dust, bits, and the same again slowly.
 - `lib/route.cap`: the line's heights and stops, written by `web/world/route.py`.
 - `programs/bake.cap`: prints the carriages (`../keel-twin/metro`, `../keel-twin/lib/rail`) and Flinders Street's building as triangles; `web/pack_shapes.py` packs them.
 - `lib/grand.cap`: more of Flinders Street's building, laid over the twin's.
@@ -14,6 +14,7 @@ six kilometres of real track, with signals, speed limits, doors, a timetable and
   the carriages, some of them sitting. Nobody is ever put on the tracks.
 - The mirror outside the cab and the camera in the saloon are the same scene drawn small from another eye, one of them every few frames (`reflect` in `web/draw.js`).
 - `web/test/gauge.js`, run by `web/check.mjs`, looks along the whole line for anything built where a train goes, and that trains the other way keep to a track of their own.
+- `web/check.mjs` also looks from the cab along the line, that nothing of the far country shows over the rails.
 - `../keel-twin/lib/rail` is copied from #1346, except that `lettered` is called `rail_letters` here: another library has that name too.
 - `web/world`: cuts track, bridges, platforms, buildings, water, trees and heights out of open maps into one file of 1.8 MB.
 - `web/world.js` gives those sides; `web/draw.js` and `web/shaders.js` draw them in WebGL 2 with three shadow maps; `web/train.js` places trains and signals; `web/sound.js` works the sound

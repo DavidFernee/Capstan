@@ -23,9 +23,14 @@ class Crash {
   at(t) { const l = this.all; let a = 0, b = l.length - 1; while (a < b) { const m = a + b + 1 >> 1; if (l[m].t <= t) a = m; else b = m - 1; } return l[a]; }
   // Where they touched, along the line.
   spot(m) { const a = m.thing(5); return a.x + 12.23 - a.front; }
+  // Where the carriages c and c + 1 press further into each other than their ends are crushed and their couplers give, 0.7 m: half of that, by which each is drawn shorter still.
+  pressed(m, c) {
+    if (c < 0 || c + 1 >= m.n || m.what === 2 && c + 2 === m.n) return 0; const a = m.thing(c), b = m.thing(c + 1), p = this.half(m, c), q = this.half(m, c + 1); if (Math.abs(a.y + p * a.yaw - b.y + q * b.yaw) > 1.5) return 0;
+    return Math.max(0, a.x + p - a.front - (b.x - q + b.back) - .7) / 2;
+  }
   // The carriage c of a moment as draw.js wants it: hung on the line where its middle is, then turned, pitched and leant as the sums have it. It is lifted so that its lowest corner lies where its wheels were.
   body(m, c, eye, own) {
-    const a = m.thing(c), i = 5 - c % 6, [shape, long, t] = CONSIST[i], h = carriage(this.world.way, a.x + long / 2, long, 0, [0, 0, 0]), cy = Math.cos(a.yaw), sy = Math.sin(a.yaw), cp = Math.cos(a.pitch), sp = Math.sin(a.pitch), cr = Math.cos(a.roll), sr = Math.sin(a.roll), mix = (p, x, q, y) => p.map((v, k) => v * x + q[k] * y);
+    const a = m.thing(c); a.front += this.pressed(m, c); a.back += this.pressed(m, c - 1); const i = 5 - c % 6, [shape, long, t] = CONSIST[i], h = carriage(this.world.way, a.x + long / 2, long, 0, [0, 0, 0]), cy = Math.cos(a.yaw), sy = Math.sin(a.yaw), cp = Math.cos(a.pitch), sp = Math.sin(a.pitch), cr = Math.cos(a.roll), sr = Math.sin(a.roll), mix = (p, x, q, y) => p.map((v, k) => v * x + q[k] * y);
     const d1 = mix(h.d, cy, h.r, sy), r1 = mix(h.r, cy, h.d, -sy), d = mix(d1, cp, h.u, sp), u2 = mix(h.u, cp, d1, -sp), u = mix(u2, cr, r1, sr), r = mix(r1, cr, u2, -sr), low = Math.min(0, -.75 * Math.abs(sr), ...[-1.45, 1.45].flatMap(k => [1.0, 3.8].map(y => y * cr - k * sr))), mid = VEC.add(VEC.add(h.o, h.d, -long / 2), h.r, a.y);
     const M = VEC.add(mid, [0, a.z - low + (Math.abs(a.y) > 1.6 ? Math.max(-1.2, Math.min(0, this.world.ground(mid[0], mid[2]) + .4 - mid[1])) * Math.min(1, (Math.abs(a.y) - 1.6) / 2) : 0), 0]), o = VEC.add(M, d, t ? -long / 2 : long / 2), x = t ? d : d.map(v => -v), z = t ? r : r.map(v => -v);
     return { shape: G.bendable && (a.front > .02 || a.back > .02) ? shape + '_bent' : shape, own, part: MAT.basis(x, u, z, VEC.add(o, eye, -1)), d, r, u, o, bent: t ? [a.back, a.front] : [a.front, a.back], long, bare: this.hard, doors: null };
