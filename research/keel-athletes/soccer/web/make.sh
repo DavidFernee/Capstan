@@ -10,7 +10,7 @@ cd "$root"; N=research/keel-athletes; . $N/soccer/sources.sh; S=$N/soccer
 built() { to=$1; shift; CC=clang bin/capstan build "$@" -o "$work/$to" --release --strict; }
 if [ "$what" != game ]; then built skin $SOCCER_SKIN_ $S/programs/skin.cap
     # SIDE WHO, and as netball/web/make.sh has them for whoever is a long way off
-    for t in 3 4; do for p in 0 1 2 3 4 5 6 7 8 9 10; do echo "$t $p"; done; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 6000 60 700 110 800 f > \"$work/skins/f\$0\$1.kns\""
+    for t in 3 4; do for p in 0 1 2 3 4 5 6 7 8 9 10; do echo "$t $p"; done; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 6000 60 700 110 800 > \"$work/skins/f\$0\$1.kns\""
     python3 -I "$here/pack.py" "$work/skins" "$out"
 fi
 if [ "$what" != people ]; then built clips $CLIPS_ $S/programs/clips.cap; "$work/clips" | gzip -9 -n > "$out/clips.bin"
