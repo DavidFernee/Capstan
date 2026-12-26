@@ -225,6 +225,7 @@ struct CCAMMLowerShared {
     Map<Node> structs;
     Map<Node> enums;
     Map<Node> consts;
+    Map<Node> policies;
     Map<int> const_fields;        // a constant that is not a literal -> its field of the globals record
     Map<CCAMMLowerList> lists;    // by the record's name
     Map<bool> list_op_names;
@@ -452,6 +453,7 @@ string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
         ccam_lower_m_declare_c(sh);
         return CCAM_LOWER_M_C;
     }
+    if (t.k == TY_GRANT && sh.policies.has(t.name)) { return "ref " + ccam_lower_m_grant(t.name); }
     // The program's own bytes for a file (file_bytes). Input's never become this (S2).
     if (t.k == TY_FMT && t.name == "FileBytes") { return CCAM_LOWER_M_STRING; }
     if (t.k == TY_HOST && t.name == "Directory") { return CCAM_LOWER_M_DIRECTORY; }
@@ -2397,6 +2399,7 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
         return ccam_lower_m_get(l, obj, field, type);
     }
     if (e.k == N_INDEX) { return ccam_lower_m_index(l, e); }
+    if (e.k == N_AUTHORIZE) { return ccam_lower_m_authorize(l, e); }
     if (e.k == N_NEW) { return ccam_lower_m_new_struct(l, e, type); }
     if (e.k == N_NEWLIST) { return ccam_lower_m_new_list(l, e); }
     if (e.k == N_NEWMAP) { return ccam_lower_m_new_map(l, e); }
@@ -3529,6 +3532,249 @@ string ccam_lower_m_path_functions(CCAMMLowerShared sh) {
     return ccam_lower_m_path_end(join, "join", CCAM_LOWER_M_PATH);
 }
 
+// ---- authorisation (G2-4b, G2-5) ----
+//
+// A policy P is a function whose role says so. Grant<P> is a record of the values P approved, which only
+// P$authorize makes, on the branch where P granted; a protected(P) function begins by comparing them with its
+// arguments (P$bound) and by asking P again. The validator checks the shape of all three (CWE-862, CWE-639,
+// CWE-367), so a lowering that got one wrong would be refused.
+
+export const string CCAM_LOWER_M_MSG_GRANT_ROLE = "grant used on an object in the wrong policy-argument role";
+export const string CCAM_LOWER_M_MSG_GRANT_VALUE = "grant used with a different policy argument value";
+export const string CCAM_LOWER_M_MSG_GRANT_CHANGED = "the policy no longer allows this: what it checked has changed since the grant was issued";
+export const int CCAM_LOWER_M_CWE_GRANT = 639;
+export const int CCAM_LOWER_M_CWE_CHANGED = 367;
+
+string ccam_lower_m_grant(string name) { return "core.grant:" + name; }
+
+// The grant record of each policy, and what asks and compares for it; the error, or "".
+string ccam_lower_m_grants(CCAMMLowerShared sh) {
+    List<string> names = sh.policies.keys();
+    for (int i = 0; i < names.len(); i += 1) {
+        if (let p = sh.policies.get(names[i])) {
+            if (let needs = sh.authorities.get(p.s)) { if (needs != 0) { return "gated: a policy that asks the host"; } }
+            string module = ccam_lower_m_home(sh, p);
+            if (module == "") { return "invalid_module_name"; }
+            List<string> types = new List<string>();
+            CCAMMDescriptor g = ccam_m_record(ccam_lower_m_grant(p.s));
+            g.module = module;
+            g.exported = ccam_lower_m_exported(sh, p);
+            g.grant_of = p.s;
+            for (int k = 0; k < p.n; k += 1) {
+                string type = ccam_lower_m_type(sh, ty_of(p.kids[k]));
+                if (type == "") { return "unsupported_parameter_type"; }
+                if (ccam_lower_m_fixed_param(p.kids[k])) { return "gated: a const string parameter of a policy"; }
+                types.push(type);
+                ccam_m_add_field(g, type, false);
+            }
+            sh.program.descriptors.push(g);
+            ccam_lower_m_ask_policy(sh, p, g, types);
+            ccam_lower_m_compare_grant(sh, p, g, types);
+        }
+    }
+    return "";
+}
+
+// The registers 0 to n - 1.
+List<int> ccam_lower_m_first(int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(i); }
+    return out;
+}
+
+void ccam_lower_m_role(CCAMMLowerShared sh, CCAMMFunction f, CCAMMDescriptor g, string role) {
+    f.module = g.module;
+    f.exported = g.exported;
+    f.role = role;
+    f.policy_name = g.grant_of;
+    sh.program.functions.push(f);
+}
+
+// P$authorize(p...): a grant that holds p... where P grants, and none where it does not.
+void ccam_lower_m_ask_policy(CCAMMLowerShared sh, Node p, CCAMMDescriptor g, List<string> params) {
+    int n = params.len();
+    List<string> types = new List<string>();
+    for (int i = 0; i < n; i += 1) { types.push(params[i]); }
+    string grant = "ref " + g.name;
+    types.push("bool");
+    types.push(grant);
+    types.push(grant + "?");
+    CCAMMFunction f = ccam_m_function(p.s + "$authorize", types, n, grant + "?");
+    f.instructions.push(ccam_m_call(n, true, p.s, ccam_lower_m_first(n)));
+    f.instructions.push(ccam_m_branch(n, 2, 5));
+    f.instructions.push(ccam_m_new_record(n + 1, g.name, ccam_lower_m_first(n)));
+    f.instructions.push(ccam_m_op2("some", n + 2, n + 1));
+    f.instructions.push(ccam_m_op1("ret", n + 2));
+    f.instructions.push(ccam_m_op1("const_none", n + 2));
+    f.instructions.push(ccam_m_op1("ret", n + 2));
+    ccam_lower_m_role(sh, f, g, "authorize");
+}
+
+// P$bound(f..., v...): is each f the v of its place?
+void ccam_lower_m_compare_grant(CCAMMLowerShared sh, Node p, CCAMMDescriptor g, List<string> params) {
+    int n = params.len();
+    CCAMMLower l = ccam_lower_m_new(sh, new List<Node>(), new Map<int>(), mk_type(TY_BOOL));
+    for (int i = 0; i < 2 * n; i += 1) { ccam_lower_m_reg(l, params[i % n]); }
+    int equal = ccam_lower_m_reg(l, "bool");
+    int out = ccam_lower_m_reg(l, "bool");
+    int differ = ccam_lower_m_label(l);
+    for (int i = 0; i < n; i += 1) { ccam_lower_m_same_value(l, i, n + i, ty_of(p.kids[i]), equal, differ, 0); }
+    ccam_lower_m_emit(l, ccam_m_const_b(out, true));
+    ccam_lower_m_emit(l, ccam_m_op1("ret", out));
+    ccam_lower_m_place(l, differ);
+    ccam_lower_m_emit(l, ccam_m_const_b(out, false));
+    ccam_lower_m_emit(l, ccam_m_op1("ret", out));
+    // A type with no comparison: a protected(P) function then has no prologue, and is refused.
+    if (l.error != "") { return; }
+    ccam_lower_m_resolve(l);
+    CCAMMFunction f = ccam_m_function(p.s + "$bound", l.types, 2 * n, "bool");
+    f.instructions = l.instrs;
+    ccam_lower_m_role(sh, f, g, "bound");
+}
+
+// Goes on if x and y are the same value of type t, and to `differ` if not. Structs, lists and maps are the same
+// by identity, text by content, numbers by value, an optional by its value, and an enum by its variant and
+// each value of that (SPEC, "Authorisation"). ccam_m_validate_same is the validator's half.
+void ccam_lower_m_same_value(CCAMMLower l, int x, int y, Type t, int equal, int differ, int depth) {
+    if (l.error != "") { return; }
+    if (depth > CCAM_M_MAX_BOUND_DEPTH) {
+        ccam_lower_m_err(l, "gated: a deeply nested value in a grant");
+        return;
+    }
+    string type = ccam_lower_m_type(l.shared, t);
+    int next = ccam_lower_m_label(l);
+    if (type == "bool") {
+        int yes = ccam_lower_m_label(l);
+        int no = ccam_lower_m_label(l);
+        ccam_lower_m_emit(l, ccam_m_branch(x, yes, no));
+        ccam_lower_m_place(l, yes);
+        ccam_lower_m_emit(l, ccam_m_branch(y, next, differ));
+        ccam_lower_m_place(l, no);
+        ccam_lower_m_emit(l, ccam_m_branch(y, differ, next));
+        ccam_lower_m_place(l, next);
+        return;
+    }
+    if (t.k == TY_OPT) {
+        int absent = ccam_lower_m_label(l);
+        int present = ccam_lower_m_label(l);
+        int both = ccam_lower_m_label(l);
+        string inner = ccam_lower_m_type(l.shared, t.args[0]);
+        ccam_lower_m_emit(l, ccam_m_branch_none(x, absent, present));
+        ccam_lower_m_place(l, absent);
+        ccam_lower_m_emit(l, ccam_m_branch_none(y, next, differ));
+        ccam_lower_m_place(l, present);
+        ccam_lower_m_emit(l, ccam_m_branch_none(y, differ, both));
+        ccam_lower_m_place(l, both);
+        string opens = "unwrap";
+        if (ccam_lower_m_is_scalar(inner)) { opens = "unbox"; }
+        int a = ccam_lower_m_unary(l, opens, inner, x);
+        int b = ccam_lower_m_unary(l, opens, inner, y);
+        ccam_lower_m_same_value(l, a, b, t.args[0], equal, differ, depth + 1);
+        ccam_lower_m_place(l, next);
+        return;
+    }
+    if (t.k == TY_ENUM) {
+        if (let d = l.shared.enums.get(t.name)) {
+            CCAMMLowerDispatch mine = ccam_lower_m_dispatch(l, d, x);
+            for (int i = 0; i < d.kids.len(); i += 1) {
+                ccam_lower_m_place(l, mine.labels[i]);
+                CCAMMLowerDispatch other = ccam_lower_m_dispatch(l, d, y);
+                for (int j = 0; j < d.kids.len(); j += 1) {
+                    ccam_lower_m_place(l, other.labels[j]);
+                    if (j != i) {
+                        ccam_lower_m_goto(l, differ);
+                        continue;
+                    }
+                    for (int f = 0; f < d.kids[i].kids.len(); f += 1) {
+                        Type ft = ty_of(d.kids[i].kids[f]);
+                        int a = ccam_lower_m_get(l, mine.members[i], f, ccam_lower_m_type(l.shared, ft));
+                        int b = ccam_lower_m_get(l, other.members[i], f, ccam_lower_m_type(l.shared, ft));
+                        ccam_lower_m_same_value(l, a, b, ft, equal, differ, depth + 1);
+                    }
+                    ccam_lower_m_goto(l, next);
+                }
+            }
+            ccam_lower_m_place(l, next);
+            return;
+        }
+    }
+    string op = "";
+    if (type == "int") { op = "eq_i"; }
+    if (type.len() > 4) { if (type.slice(0, 4) == "ref ") { op = "ref_same"; } }
+    if (type.len() > 6) { if (type.slice(0, 6) == "bytes ") { op = "bytes_eq"; } }
+    if (op == "") {
+        ccam_lower_m_err(l, "gated: a grant that holds this type");
+        return;
+    }
+    ccam_lower_m_emit(l, ccam_m_op3(op, equal, x, y));
+    ccam_lower_m_emit(l, ccam_m_branch(equal, next, differ));
+    ccam_lower_m_place(l, next);
+}
+
+int ccam_lower_m_authorize(CCAMMLower l, Node e) {
+    if (let p = l.shared.policies.get(e.s)) {
+        if (p.n != e.kids.len()) {
+            ccam_lower_m_err(l, "call_arity_mismatch");
+            return -1;
+        }
+        List<int> args = new List<int>();
+        for (int i = 0; i < p.n; i += 1) {
+            int a = ccam_lower_m_coerced(l, e.kids[i], ccam_lower_m_type(l.shared, ty_of(p.kids[i])));
+            if (a < 0) { return -1; }
+            args.push(a);
+        }
+        return ccam_lower_m_call_made(l, p.s + "$authorize", args, "ref " + ccam_lower_m_grant(p.s) + "?");
+    }
+    ccam_lower_m_err(l, "unknown_policy");
+    return -1;
+}
+
+// Stops with `message` unless each value that the grant holds is the one given in its place.
+void ccam_lower_m_bound(CCAMMLower l, Node f, Node p, List<int> held, List<int> given, string message) {
+    List<int> pairs = new List<int>();
+    for (int i = 0; i < held.len(); i += 1) { pairs.push(held[i]); }
+    for (int i = 0; i < given.len(); i += 1) { pairs.push(given[i]); }
+    int same = ccam_lower_m_call_made(l, p.s + "$bound", pairs, "bool");
+    ccam_lower_m_emit_check(l, same, ccam_lower_m_diagnostic(l, f, message, CCAM_LOWER_M_CWE_GRANT));
+}
+
+// The beginning of protected(P) function f, whose parameters are the first registers of l, the grant first.
+void ccam_lower_m_prologue(CCAMMLower l, Node f) {
+    if (let p = l.shared.policies.get(f.s2)) {
+        List<int> held = new List<int>();
+        for (int i = 0; i < p.n; i += 1) { held.push(ccam_lower_m_get(l, 0, i, ccam_lower_m_type(l.shared, ty_of(p.kids[i])))); }
+        // The k-th parameter of a type is the policy's k-th of that type, and a role that f does not take is what
+        // the grant holds. Each parameter is compared by a call of its own, in the source's order.
+        for (int k = 1; k < f.n; k += 1) {
+            // Its second form, as LogText, would be a parameter that the policy says nothing about.
+            if (ccam_lower_m_fixed_param(f.kids[k])) {
+                ccam_lower_m_err(l, "gated: a const string parameter of a protected function");
+                return;
+            }
+            Type of = ty_of(f.kids[k]);
+            int before = 0;
+            for (int i = 1; i < k; i += 1) { if (type_eq(ty_of(f.kids[i]), of)) { before += 1; } }
+            List<int> given = new List<int>();
+            for (int i = 0; i < p.n; i += 1) {
+                int value = held[i];
+                if (type_eq(ty_of(p.kids[i]), of)) {
+                    if (before == 0) { value = k; }
+                    before -= 1;
+                }
+                given.push(value);
+            }
+            string message = CCAM_LOWER_M_MSG_GRANT_VALUE;
+            if (of.k == TY_STRUCT) { message = CCAM_LOWER_M_MSG_GRANT_ROLE; }
+            ccam_lower_m_bound(l, f, p, held, given, message);
+        }
+        if (f.n == 1) { ccam_lower_m_bound(l, f, p, held, held, CCAM_LOWER_M_MSG_GRANT_VALUE); }
+        int still = ccam_lower_m_call_made(l, p.s, held, "bool");
+        ccam_lower_m_emit_check(l, still, ccam_lower_m_diagnostic(l, f, CCAM_LOWER_M_MSG_GRANT_CHANGED, CCAM_LOWER_M_CWE_CHANGED));
+        return;
+    }
+    ccam_lower_m_err(l, "unknown_policy");
+}
+
 // ---- C source text (G2-6) ----
 //
 // A CSource is a record of core:c, the lowering's own module, pinned as the module of paths is. Its functions
@@ -3720,6 +3966,7 @@ string ccam_lower_m_declare(CCAMMLowerShared sh, Node d) {
         r.module = module;
         r.exported = exported;
         if (d.s3 == "opaque") { r.attributes.push("opaque"); }
+        if (d.s2 == "sensitive") { r.attributes.push("sensitive"); }
         for (int f = 0; f < d.kids.len(); f += 1) {
             string type = ccam_lower_m_type(sh, ty_of(d.kids[f]));
             if (type == "") { return "unsupported_field_type"; }
@@ -3757,7 +4004,6 @@ string ccam_lower_m_declare(CCAMMLowerShared sh, Node d) {
 string ccam_lower_m_gated_struct(Node d) {
     if (d.n == 1) { return "gated: linear structs (step 2.15)"; }
     if (d.n != 0) { return "gated: lockable structs (concurrency)"; }
-    if (d.s2 == "sensitive") { return "gated: sensitive structs (step 2.12)"; }
     return "";
 }
 
@@ -3828,7 +4074,7 @@ export CCAMMLoweringResult ccam_lower_checked_program_m(Ctx ctx, List<Node> decl
 export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations, bool pinned) {
     CCAMMProgram program = ccam_m_program("main");
     CCAMMLowerShared shared = new CCAMMLowerShared{
-        ctx: ctx, program: program, structs: new Map<Node>(), enums: new Map<Node>(), consts: new Map<Node>(),
+        ctx: ctx, program: program, structs: new Map<Node>(), enums: new Map<Node>(), consts: new Map<Node>(), policies: new Map<Node>(),
         const_fields: new Map<int>(), lists: new Map<CCAMMLowerList>(), list_op_names: new Map<bool>(),
         list_ops: new List<CCAMMLowerListOp>(), maps: new Map<CCAMMLowerMap>(), map_op_names: new Map<bool>(),
         map_ops: new List<CCAMMLowerMapOp>(), modules: new Map<string>(), function_module: "",
@@ -3860,8 +4106,11 @@ export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations
             }
             continue;
         }
-        if (d.k != N_FN) { return ccam_lower_m_fail("unsupported_top_level_declaration"); }
-        if (d.s2 != "") { return ccam_lower_m_fail("protected_function_not_supported"); }
+        // A build leaves the tests out, and only the source checker reads access blocks and routes: a build
+        // has no code for them.
+        if (d.k == N_TEST || d.k == N_ACCESS || d.k == N_ROUTE) { continue; }
+        if (d.k != N_FN && d.k != N_POLICY) { return ccam_lower_m_fail("unsupported_top_level_declaration"); }
+        if (d.k == N_POLICY) { shared.policies.set(d.s, d); }
         if (d.s.len() == 0 || d.s.len() > CCAM_M_MAX_NAME_BYTES) { return ccam_lower_m_fail("function_name_limit_exceeded"); }
         if (function_indices.has(d.s)) { return ccam_lower_m_fail("duplicate_function"); }
         function_indices.set(d.s, source_functions.len());
@@ -3881,6 +4130,8 @@ export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations
         string refused = ccam_lower_m_declare(shared, types[i]);
         if (refused != "") { return ccam_lower_m_fail(refused); }
     }
+    string ungranted = ccam_lower_m_grants(shared);
+    if (ungranted != "") { return ccam_lower_m_fail(ungranted); }
     for (int fi = 0; fi < source_functions.len(); fi += 1) {
         Node sf = source_functions[fi];
         if (sf.n < 0 || sf.n >= sf.kids.len() || sf.kids[sf.n].k != N_BLOCK) {
@@ -3899,12 +4150,20 @@ export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations
         }
         if (let needs = shared.authorities.get(sf.s)) { ccam_lower_m_take(l, sf, needs); }
         int params = l.types.len();
+        if (l.error == "" && sf.k == N_FN && sf.s2 != "") { ccam_lower_m_prologue(l, sf); }
         if (l.error == "") { ccam_lower_m_stmt(l, sf.kids[sf.n]); }
         if (l.error != "") { return ccam_lower_m_fail(l.error); }
         string module = ccam_lower_m_home(shared, sf);
         if (module == "") { return ccam_lower_m_fail("invalid_module_name"); }
         ccam_lower_m_finish(l, sf.s, params, ret, module, ccam_lower_m_exported(shared, sf));
         if (l.error != "") { return ccam_lower_m_fail(l.error); }
+        CCAMMFunction made = program.functions[program.functions.len() - 1];
+        if (sf.k == N_POLICY) {
+            made.role = "policy";
+        } else if (sf.s2 != "") {
+            made.role = "protected";
+            made.policy_name = sf.s2;
+        }
     }
     string refused = ccam_lower_m_constants(shared, set_constants, source_functions, function_indices);
     if (refused != "") { return ccam_lower_m_fail(refused); }
@@ -4454,8 +4713,7 @@ test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered
     // A constant is set before main has its capabilities.
     assert(ccam_lower_m_error("int f() { println(\"x\"); return 1; } const int A = f(); int main() { return A; }") ==
         "gated: input, output or exit in a constant's initialiser (step 2.10)");
-    // What no step has opened yet is refused: binary data, wherever it is held, a test, and a
-    // struct whose rules the validator is still to be given.
+    // What no step has opened yet is refused: binary data, wherever it is held.
     assert(ccam_lower_m_error("int main() { ByteInt b = 1; return 0; }") == "unsupported_local_type");
     assert(ccam_lower_m_error("struct P { ByteInt x; } int main() { return 0; }") == "unsupported_field_type");
     assert(ccam_lower_m_error("enum E { A(ByteInt x) } int main() { return 0; }") == "unsupported_payload_type");
@@ -4464,8 +4722,10 @@ test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered
     // The callers' fixed text cannot be seen where it is compared (R6).
     assert(ccam_lower_m_error("bool is(Tainted t, const string s) { return t == s; } int main() { if (is(taint(\"a\"), \"a\")) { return 1; } return 0; }") ==
         "gated: input compared with a constant parameter");
-    assert(ccam_lower_m_error("int main() { return 0; } test \"t\" { assert(true); }") == "unsupported_top_level_declaration");
-    assert(ccam_lower_m_error("sensitive struct P { int x; } int main() { return 0; }") == "gated: sensitive structs (step 2.12)");
+    // The LogText that goes with fixed text would be an argument that no policy has seen.
+    assert(ccam_lower_m_error("struct U { int id; } policy P(U u, string s) { return u.id == s.len(); } protected(P) int f(Grant<P> g, U u, const string s) { return u.id; } " +
+        "int main() { U u = new U{id: 1}; if (let g = authorize P(u, \"a\")) { return f(g, u, \"a\"); } return 0; } test \"p\" { assert_denied P(new U{id: 1}, \"\"); }") ==
+        "gated: a const string parameter of a protected function");
     // The plain programs around them lower.
     assert(ccam_lower_m_error("int main() { string s = \"v\"; return s.len(); }") == "");
 }
@@ -4560,7 +4820,7 @@ test "CCAM v0.2-M lowering: a list is as visible as its element, and its functio
 // The lowering of a program that has nothing yet.
 CCAMMLowerShared ccam_lower_m_no_program() {
     return new CCAMMLowerShared{
-        ctx: ccam_lower_m_ctx(), program: ccam_m_program("main"), structs: new Map<Node>(), enums: new Map<Node>(), consts: new Map<Node>(),
+        ctx: ccam_lower_m_ctx(), program: ccam_m_program("main"), structs: new Map<Node>(), enums: new Map<Node>(), consts: new Map<Node>(), policies: new Map<Node>(),
         const_fields: new Map<int>(), lists: new Map<CCAMMLowerList>(), list_op_names: new Map<bool>(),
         list_ops: new List<CCAMMLowerListOp>(), maps: new Map<CCAMMLowerMap>(), map_op_names: new Map<bool>(),
         map_ops: new List<CCAMMLowerMapOp>(), modules: new Map<string>(), function_module: "", paths: false, c_text: false,
@@ -4848,4 +5108,161 @@ test "CCAM v0.2-M lowering: only the pinned program's lowering makes input's num
             } else { assert(false); }
         } else { assert(false); }
     }
+}
+
+// ---- Step 2.12: policies, grants and sensitive structs ----
+
+// A policy with a parameter of every kind that a grant can hold, and functions that take all, one and none of them.
+const string CCAM_LOWER_M_EVERY_ROLE = "enum T { X, Y(int? n) } enum S { A(int r), B(int s, string t), C, D(T q, bool? b) } " +
+    "sensitive struct U { int id; List<int> l; } " +
+    "policy P(U u, S s, int? n, bool b, string? t, U? v, List<int> li, string w) { return u.id > 0 && b; } " +
+    "protected(P) int f(Grant<P> g, U u, S s, int? n, bool b, string? t, U? v, List<int> li, string w) { return u.id; } " +
+    "protected(P) int one(Grant<P> g, S s) { return 5; } protected(P) int only(Grant<P> g) { return 1; } " +
+    "test \"p\" { assert_denied P(new U{id: 0, l: new List<int>()}, S.C, 1, false, none, none, new List<int>(), \"\"); } ";
+
+// main asks for (u, s, n, t, v) and calls f with `call`.
+string ccam_lower_m_roles_program(string call) {
+    return CCAM_LOWER_M_EVERY_ROLE + "int main() { U u = new U{id: 3, l: new List<int>()}; U w = new U{id: 3, l: new List<int>()}; " +
+        "List<int> l = new List<int>(); List<int> k = new List<int>(); int? no = none; string? absent = none; U? nobody = none; " +
+        "if (let g = authorize P(u, S.D(T.Y(4), true), 5, true, \"x\", u, l, \"w\")) { return " + call + "; } return 0; }";
+}
+
+// The program's outcome: its status, or minus the CWE of the check that stopped it, or -1000 with no run.
+int ccam_lower_m_status(string text) {
+    CCAMMLoweringResult m = ccam_lower_m_text(text);
+    if (!m.ok) { return -1000; }
+    CCAMMValidation v = ccam_m_validate(m.program);
+    if (let valid = v.validated) {
+        CCAMMMachineResult started = ccam_m_machine(valid, ccam_m_config(100000, 32, 1048576), ccam_m_input());
+        if (let machine = started.machine) {
+            ccam_m_run(machine);
+            CCAMMOutcome out = ccam_m_outcome(machine);
+            if (out.kind == CCAM_M_OUT_HALT) { return out.value; }
+            if (out.trap != "check_failed") { return -1000; }
+            for (int i = 0; i < m.program.diagnostics.len(); i += 1) {
+                if (int_to_str(i) == out.detail) { return -m.program.diagnostics[i].cwe; }
+            }
+        }
+    }
+    return -1000;
+}
+
+test "CCAM v0.2-M lowering: a grant holds for the values it was given for, of every kind (G2-5, CWE-639)" {
+    assert(ccam_lower_m_status(ccam_lower_m_roles_program("f(g, u, S.D(T.Y(4), true), 5, true, \"x\", u, l, \"w\") * 10 + one(g, S.D(T.Y(4), true)) + only(g)")) == 36);
+    // One value changed at a time: another object with the same fields, another variant, a value within
+    // one, a missing value, and other text, number and truth value.
+    List<string> wrong = new List<string>();
+    wrong.push("f(g, w, S.D(T.Y(4), true), 5, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.C, 5, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.X, true), 5, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(5), true), 5, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(none), true), 5, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), false), 5, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), none), 5, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), 6, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), no, true, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), 5, false, \"x\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), 5, true, \"y\", u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), 5, true, absent, u, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), 5, true, \"x\", w, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), 5, true, \"x\", nobody, l, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), 5, true, \"x\", u, k, \"w\")");
+    wrong.push("f(g, u, S.D(T.Y(4), true), 5, true, \"x\", u, l, \"v\")");
+    wrong.push("one(g, S.A(1))");
+    for (int i = 0; i < wrong.len(); i += 1) { assert(ccam_lower_m_status(ccam_lower_m_roles_program(wrong[i])) == -639); }
+}
+
+test "CCAM v0.2-M lowering: a grant ends when what the policy read has changed (CWE-367)" {
+    string before = "struct U { int id; } struct D { int owner; } policy Owns(U u, D d) { return u.id == d.owner; } " +
+        "protected(Owns) int read(Grant<Owns> g, U u, D d) { return d.owner; } " +
+        "test \"p\" { assert_denied Owns(new U{id: 1}, new D{owner: 2}); } " +
+        "int main() { U u = new U{id: 7}; D d = new D{owner: 7}; if (let g = authorize Owns(u, d)) { ";
+    assert(ccam_lower_m_status(before + "return read(g, u, d); } return 1; }") == 7);
+    assert(ccam_lower_m_status(before + "d.owner = 8; return read(g, u, d); } return 1; }") == -367);
+    assert(ccam_lower_m_status(before + "u.id = 8; return read(g, u, d); } return 1; }") == -367);
+}
+
+// The place of P's function of a role in the program.
+int ccam_lower_m_role_place(CCAMMProgram p, string role) {
+    for (int i = 0; i < p.functions.len(); i += 1) { if (p.functions[i].role == role) { return i; } }
+    return -1;
+}
+
+test "CCAM v0.2-M lowering: no instruction of authorize or of the comparison can be changed (G2-4b, G2-5)" {
+    CCAMMLoweringResult m = ccam_lower_m_text(ccam_lower_m_roles_program("only(g)"));
+    assert(m.ok);
+    List<string> roles = new List<string>();
+    roles.push("bound");
+    roles.push("authorize");
+    for (int k = 0; k < roles.len(); k += 1) {
+        CCAMMFunction f = m.program.functions[ccam_lower_m_role_place(m.program, roles[k])];
+        f.register_types.push("bool");
+        int spare = f.register_types.len() - 1;
+        assert(ccam_m_validate(m.program).ok);
+        for (int pc = 0; pc < f.instructions.len(); pc += 1) {
+            CCAMMInstr was = f.instructions[pc];
+            // Something else in its place.
+            f.instructions[pc] = ccam_m_const_b(spare, true);
+            assert(!ccam_m_validate(m.program).ok);
+            f.instructions[pc] = was;
+            // A branch or a match with two of its ways exchanged.
+            int ways = was.targets.len();
+            if (ways > 1) {
+                int first = was.targets[0];
+                was.targets[0] = was.targets[ways - 1];
+                was.targets[ways - 1] = first;
+                assert(!ccam_m_validate(m.program).ok);
+                was.targets[ways - 1] = was.targets[0];
+                was.targets[0] = first;
+            }
+            // A comparison of a value with itself.
+            if (was.op == "eq_i" || was.op == "bytes_eq" || was.op == "ref_same") {
+                f.instructions[pc] = ccam_m_op3(was.op, was.regs[0], was.regs[1], was.regs[1]);
+                assert(!ccam_m_validate(m.program).ok);
+                f.instructions[pc] = was;
+            }
+            // The other answer.
+            if (was.op == "const_b") {
+                was.flag = !was.flag;
+                assert(!ccam_m_validate(m.program).ok);
+                was.flag = !was.flag;
+            }
+        }
+    }
+    assert(ccam_m_validate(m.program).ok);
+}
+
+test "CCAM v0.2-M lowering: no instruction of a protected function's beginning can be left out (CWE-639, CWE-367)" {
+    CCAMMLoweringResult m = ccam_lower_m_text(ccam_lower_m_roles_program("only(g)"));
+    assert(m.ok);
+    int found = 0;
+    for (int i = 0; i < m.program.functions.len(); i += 1) {
+        CCAMMFunction f = m.program.functions[i];
+        if (f.role != "protected") { continue; }
+        found += 1;
+        // It ends at the second check of the policy itself, the first with CWE-367.
+        int end = 0;
+        while (f.instructions[end].op != "check" || m.program.diagnostics[f.instructions[end].imm].cwe != 367) { end += 1; }
+        for (int pc = 0; pc <= end; pc += 1) {
+            CCAMMInstr was = f.instructions[pc];
+            f.instructions.remove_at(pc);
+            assert(!ccam_m_validate(m.program).ok);
+            f.instructions.insert(pc, was);
+        }
+    }
+    assert(found == 3);
+    assert(ccam_m_validate(m.program).ok);
+}
+
+test "CCAM v0.2-M lowering: a sensitive struct stays one, and a build leaves tests out (CWE-862)" {
+    CCAMMLoweringResult m = ccam_lower_m_text(ccam_lower_m_roles_program("only(g)"));
+    assert(m.ok);
+    int marked = 0;
+    for (int i = 0; i < m.program.descriptors.len(); i += 1) {
+        if (m.program.descriptors[i].attributes.len() == 1) { if (m.program.descriptors[i].attributes[0] == "sensitive") { marked += 1; } }
+    }
+    assert(marked == 1 && ccam_lower_m_role_place(m.program, "test") == -1);
+    // Without its role, the function that reads the struct is refused.
+    for (int i = 0; i < m.program.functions.len(); i += 1) { if (m.program.functions[i].name == "f") { m.program.functions[i].role = ""; m.program.functions[i].policy_name = ""; } }
+    assert(!ccam_m_validate(m.program).ok);
 }

@@ -1,19 +1,22 @@
-- **More of the language lowers to CCAM (migration plan steps 2.4 to 2.11, and 2.14 in part).** The
-  lowering to CCAM v0.2-M (`verification/ccam_lowering_m.cap`) takes structs, `List<T>`, `Map<T>`,
-  optionals, constants, enums with `match` and `?`, closures, bit operations, `wrapping_`
-  arithmetic, `print`, `exit`, interpolation, `LogText`, `Html`, `CsvText`, the escapers and
-  `validate_ident`, `validate_int` and `validate_range`, with the source's run-time checks, order of
-  evaluation and module privacy. A map there is a balanced tree with no random key, so that no
-  choice of keys makes it slow (CWE-407). The profile gains eleven instructions for the bit
-  operations (amendment 1, G2-1) and the escapers and validators as intrinsics that compute their
-  results (R1). Printing and exiting are effects there, and only a function that needs one is given
-  the capability for it. Untrusted text, and the numbers and truth values computed from it, keep
-  their labels all the way, and the validator works the labels out again. `args`, `read_line` and
-  `read_bytes` are lowered. `RelPath` and `PathName` are types that only one pinned module of the
-  document can make or read (CWE-22). A `Directory` is a capability whose rights are written in the
-  operation that gives it, and files are read, written and removed only beneath one. The environment
-  is still refused. The compiler itself lowers whole: run in the evaluator it writes, byte for byte, the C that
-  the built compiler writes for the programs tested (`make ccam-compiler`, step 2.13). C source text there is made
-  only by one pinned module, of whole C tokens (CWE-94), and only that one program, pinned by its digest, may
-  treat a number computed from input as its own. No production program uses it yet: the native compiler
-  does not go through CCAM until step 3.
+- **More of the language lowers to CCAM (migration plan steps 2.4 to 2.12, and 2.14 in part).**
+  The lowering to CCAM v0.2-M (`verification/ccam_lowering_m.cap`) takes structs, `List<T>`,
+  `Map<T>`, optionals, constants, enums with `match` and `?`, closures, bit operations,
+  `wrapping_` arithmetic, `print`, `exit`, interpolation, `LogText`, `Html`, `CsvText`, the
+  escapers and `validate_ident`, `validate_int` and `validate_range`, with the source's run-time
+  checks, order of evaluation and module privacy. A map there is a balanced tree with no random
+  key, so that no choice of keys makes it slow (CWE-407). The profile gains eleven instructions
+  for the bit operations (amendment 1, G2-1) and the escapers and validators as intrinsics that
+  compute their results (R1). Printing and exiting are effects there, and only a function that
+  needs one is given the capability for it. Untrusted text, and the numbers and truth values
+  computed from it, keep their labels all the way, and the validator works the labels out again.
+  `args`, `read_line` and `read_bytes` are lowered. `RelPath` and `PathName` are types that only
+  one pinned module of the document can make or read (CWE-22). A `Directory` is a capability whose
+  rights are written in the operation that gives it, and files are read, written and removed only
+  beneath one. The environment is still refused. Policies, grants, protected functions and
+  sensitive structs are lowered, and the validator checks that every protected function begins by
+  comparing its arguments with the grant (CWE-639) and asking the policy again (CWE-367). The
+  compiler itself lowers whole: run in the evaluator it writes, byte for byte, the C that the
+  built compiler writes for the programs tested (`make ccam-compiler`, step 2.13). C source text
+  there is made only by one pinned module, of whole C tokens (CWE-94), and only that one program,
+  pinned by its digest, may treat a number computed from input as its own. No production program
+  uses it yet: the native compiler does not go through CCAM until step 3.

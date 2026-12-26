@@ -131,7 +131,7 @@ question.
 | `stdout_write` (data channel) | `write` of `trusted` (G1-11) | Direct once the output split lands |
 | `trust()` | none | Deleted (G1-12, accepted) |
 | Structs | records; fields `get_field`/`set_field` | Direct; lowered (2.4) |
-| `sensitive`, `opaque`, `public` structs, opaque enums (#1116) | records and variant groups with descriptor attributes (G2-4) | `opaque` and private fields lowered (2.4, 2.6), as the validator now has G2-4; `public` asks nothing of CCAM; `sensitive` waits for the roles of 2.12 |
+| `sensitive`, `opaque`, `public` structs, opaque enums (#1116) | records and variant groups with descriptor attributes (G2-4) | `opaque` and private fields lowered (2.4, 2.6), as the validator now has G2-4; `public` asks nothing of CCAM; `sensitive` lowered (2.12) |
 | `List<T>` | Library record `{length, array}` over `new_array`/`array_copy` | Library; lowered (2.4) |
 | `Map<T>` (273 uses in the compiler) | Library functions over records: a balanced tree ordered by the keys' bytes, deterministic, with the entries in insertion order (G2-3 without its table of hashes) | Lowered (2.8). SPEC's `Map` row changes when the source runtimes do |
 | `T?` of a reference, string or struct | `ref D?`, `bytes L?`, `some`, `branch_none`, `unwrap` | Direct; lowered (2.4) |
@@ -151,15 +151,15 @@ question.
 | Display, shared memory, TCP/UDP, `NetAddress` | capabilities (G2-2) | **Rejected fail-closed** by the validator until something lowered needs them (the compiler uses none); each is a **gate on step 3.7** |
 | `hash`, `hash_verify`, Seachest's built-ins, `os_random_bytes` | library code (G1-8); `Random` | Blocked (P1, Q-E1); Seachest's labelled interface (decision 1 of 14 December) and compare-only digests (14b) |
 | `sql_query`, `run` (demonstration sinks) | output effects | Blocked (P5, Q-L5) |
-| Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | `CSource` and `CChunk` lowered (2.13), of one pinned module; the others wait for 2.12 |
-| Policies, `Grant<P>`, `authorize`, `protected`, routes | records restricted by G2-4; `ref_same` for role binding (G2-5) | **Blocked until G2-4 and G2-6 are in the validator**: lowering them before would make grants forgeable in CCAM |
+| Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | `CSource` and `CChunk` lowered (2.13), of one pinned module; the others wait for 2.15 |
+| Policies, `Grant<P>`, `authorize`, `protected`, routes | records restricted by G2-4; `ref_same` for role binding (G2-5) | Lowered (2.12); a route has no code in a build, so none here |
 | Termination checking and budgets (D16) | `check` against counters, or a machine budget | Question (P9) |
 | Input labels (D1) and classification levels | none | Question (P8) |
 | Concurrency, v0.7 (actors, per-actor heaps, mailboxes with linear credits, deep copy at task boundaries, M:N scheduling; A4 sendability, which refuses opaque structs, lockable and linear structs, closures and grants; A5 constants confined, and decision 17: no actor reads a constant that can hold a function value; A6 the `blocks` effect, nothing blocks inside an actor, with decision 17's narrow exemption for Main's constructor; opaque result enums) | none | **Blocked (P3)**: needs a new profile (G3-1) |
 | Linear and Move types (`linear struct`, K1.1; `Environment`, `Secret`, task handles) | descriptor attribute `linear`; the validator checks release exactly once on every path | **Blocked: step 2.15** (P7). Linearity is sequential (CWE-772, CWE-1341, CWE-672), so it is checked in v0.2-M group 2, not left to the actor profile |
 | `lockable` structs, `locking`, `lock_order` (K1.2–K1.4) | descriptor attribute `lockable`; a lock-held set per instruction; the program's lock order | **Blocked (P17)**: no lock exists at run time yet, so lowering would erase the sections and with them the K1.2 and K1.4 rules (CWE-667, CWE-833) |
 | Modules, `export`, `private` | module-qualified names after linking (§3), with G2-4's restrictions; an `exported` flag on every function and descriptor | **Blocked until G2-4 is in the validator**, and its gate covers function and type visibility as well as fields: a `call` to another module's non-exported function, or a register, field or return type naming another module's non-exported descriptor, is refused (the source's CAP-PRIVATE), and a function of a Seachest file other than `api.cap` is called only from Seachest's own modules (the source's CWE-284). Without these any CCAM function can read a private field, call a private function or hold a private type |
-| `test` blocks | a separate entry per test | Driver work |
+| `test` blocks | a separate entry per test | Driver work; the lowering leaves them out, as a build does (2.12) |
 | `std/regex`, `std/text`, the rest of `lib/std` | library code | Library |
 
 ### 3.3 Gaps in detail
@@ -188,16 +188,9 @@ question.
   stack (#1109, #1110, #1114, #1121, #1122, #1124, #1128) as I8 asks. Still to come: compare-only
   digests, and a representation of the pinned compiler's exemption (decision 16) that no other
   program can use (P15).
-- **Grant binding for bool, optional and enum roles** (a gate on step 2). The protected prologue
-  and the generated binding policy `P$bound` (review of #1132, B2) compare a grant's bound values
-  with the arguments only for references to records (`ref_same`), `int` (`eq_i`) and byte strings
-  (`bytes_eq`); a policy with a role of any other type is refused (`undecided:binding_type`). So
-  until those shapes are designed, the lowering cannot accept programs SPEC accepts whose policies
-  take a `bool`, an optional or an enum, and step 2's acceptance cannot pass for them. Sketch:
-  `bool` by branch-based equality (branch on each, compare the two outcomes); an optional by
-  `branch_none` on both, `None` equal to `None`, then comparing the payloads by their own rule;
-  an enum by `match_tag` on both, comparing tags (the cases must agree) and then each payload
-  field by its rule, as SPEC binds enums by tag and the values of the active variant's fields.
+- **Grant binding for bool, optional and enum roles**: done in step 2.12. `P$bound` compares a `bool` by a
+  branch on each, an optional by `branch_none` on both and then its value, and an enum by `match_tag` on
+  both and then each value of the variant, by the rule of its type; the validator checks that shape (profile §3a).
 - **Construction and read restrictions** (G2-4, G2-6). Opaque, sensitive and public structs,
   grants, sink types and module privacy are all protections the source gives by construction.
   Lowering them as plain records before the validator enforces G2-4 and G2-6 would make each
@@ -519,6 +512,24 @@ results, fields, payloads, elements, optionals, and the elements of lists and ma
   wrong lowerings that must be told from the build (`tests/test_ccam_m_data.py`), and by vectors for
   each rule of the label checker.
 - **Still to come in 2.14:** `ByteInt` and `Bytes` (P16) and compare-only digests.
+
+**Step 2.12 (26 December 2026): policies, grants and sensitive structs.** Every program of `tests/accept` and
+`tests/runtime` about them that uses no other step's features lowers and ends as its build does, with the
+same message, line and CWE.
+- **What is made for a policy P:** the record `core.grant:P`, which only `P$authorize` builds; `P$authorize`,
+  which asks P and answers with a grant or `none`; and `P$bound`, which compares two sets of P's values. A
+  `protected(P)` function begins by reading the grant, comparing each of its parameters with what the grant
+  holds (CWE-639), and asking P again (CWE-367). All of this is checked by the validator, by shape; the
+  lowering's tests change each instruction in turn and see the program refused.
+- **Two changes to the validator.** The beginning may compare the parameters by several calls of `P$bound`, each
+  with its check, so that a wrong object and a wrong value have the source's two messages; each parameter must
+  still be compared by one of them, except a capability that is not a directory: the source's function does not
+  declare it (G1-11), and P says nothing about it. And a policy may ask another by `authorize`, which the
+  source accepts (`tests/accept/policy_pure.cap`): that runs policies alone, and no policy may act.
+- **Left out of the document, as of a build:** tests, `access` blocks and routes. The source checker reads the
+  last two and a build has no code for them, so CCAM does not check their rules again.
+- **Refused:** a `const string` parameter of a protected function (its LogText form would be an argument that no
+  policy has seen), a policy that needs the host, and a grant that holds values more than eight deep.
 
 **Step 2.13, first part (26 December 2026): the compiler as a CCAM program.** Every function of the compiler
 lowers, the validator that pins the document accepts it, and the evaluator runs it. `make ccam-compiler` does the

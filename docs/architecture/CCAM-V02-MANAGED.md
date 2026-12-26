@@ -221,8 +221,8 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
 - a sensitive record's fields are read or written only in protected functions, policies and tests
   (`sensitive_access`, CWE-862); values are made and passed anywhere;
 - a policy decides and does not act: nothing it runs, itself or through any call, writes a field,
-  cell or constant, performs an effect, or calls a protected function or authorize
-  (`policy_acts`);
+  cell or constant, performs an effect, or calls a protected function (`policy_acts`). It may ask
+  another policy by calling authorize, which runs nothing but policies;
 - `ref_same` (identity of two non-optional references of one descriptor, giving `bool`) only in
   policies and authorize (`ref_same_restricted`);
 - authorize for P is generated, so its shape is fixed (review of #1132, B1): exactly one per P
@@ -246,15 +246,19 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
   to them (the mapping is canonical, as the lowering takes it from the source: for each type, the
   function's i-th parameter of that type binds P's i-th role of that type; it takes every role of
   a repeated type or none, SPEC's CWE-639 rule; a role it does not take compares the field with
-  itself; every parameter binds a role; otherwise `protected_roles`), `check`s the result with a CWE-639 diagnostic, calls P on
+  itself; otherwise `protected_roles`), `check`s the result with a CWE-639 diagnostic, calls P on
   the grant's fields again and `check`s that with a CWE-367 diagnostic; nothing precedes it,
   and nothing after it calls P or `P$bound` (`protected_prologue`, `policy_called`).
   `P$bound` (role `bound`, naming P) is the only one for P, in P's module (`binding_duplicate`,
   `binding_module`), called only by protected prologues (`binding_called`), and has a fixed
-  shape: one comparison per role, `ref_same` for a reference to a record, `eq_i` for `int`,
-  `bytes_eq` for a byte string, joined by branches into one `bool` (`binding_shape`); roles of
-  other types (bool, optionals, enums, which SPEC compares by tag and payload) are refused for now
-  (`undecided:binding_type`). `ref_same` stays within policies, authorize and binding policies.
+  shape: the roles in order, each compared and a branch to one `return false` where it differs
+  (`binding_shape`): `ref_same` for a reference to a record, `eq_i` for `int`, `bytes_eq` for a byte
+  string, a branch on each for `bool`, `branch_none` on each and then the value for an optional, and
+  `match_tag` on each and then every field of the variant for an enum (step 2.12), to a depth of
+  eight. A function may make the comparison in several calls, each followed by its check, where a
+  call compares some of its parameters and the other fields with themselves; every parameter is
+  compared by one of the calls, but for a capability that is not a directory, which the source's
+  function does not declare. `ref_same` stays within policies, authorize and binding policies.
 
  A policy's termination is also a side channel: a policy that traps or fails a check on
 some inputs and not others tells its caller one bit about a sensitive record through the outcome;

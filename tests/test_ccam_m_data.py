@@ -58,7 +58,52 @@ def failing(statement):
     return main_of("    List<int> l = three();\n    int x = 1;\n    " + statement + "\n    return (x + l.len()) % 200;", TRACE)
 
 
+# A policy with a parameter of every kind that a grant can hold; main asks it about (u, D(Y(4), true), 5, true, "x", u, l).
+ROLES = """enum T { X, Y(int? n) }
+enum S { A(int r), B(int s, string t), C, D(T q, bool? b) }
+sensitive struct U { int id; List<int> l; }
+policy P(U u, S s, int? n, bool b, string? t, U? v, List<int> l) { return u.id > 0 && b; }
+protected(P) int f(Grant<P> g, U u, S s, int? n, bool b, string? t, U? v, List<int> l) { println("user " + int_to_str(u.id)); return u.id; }
+protected(P) int one(Grant<P> g, S s) { return 5; }
+protected(P) int only(Grant<P> g) { return 1; }
+test "nobody" { assert_denied P(new U{id: 0, l: new List<int>()}, S.C, 1, false, none, none, new List<int>()); }
+"""
+
+
+def roles(call):
+    return main_of("""    U u = new U{id: 3, l: new List<int>()};
+    U w = new U{id: 3, l: new List<int>()};
+    List<int> l = new List<int>();
+    U? nobody = none;
+    if (let g = authorize P(u, S.D(T.Y(4), true), 5, false, "x", u, l)) { return 99; }
+    if (let g = authorize P(u, S.D(T.Y(4), true), 5, true, "x", u, l)) {
+        int before = one(g, S.D(T.Y(4), true)) + only(g);
+        return before * 10 + """ + call + """;
+    }
+    return 0;""", ROLES)
+
+
 PROGRAMS = {
+    "grant_every_kind": roles('f(g, u, S.D(T.Y(4), true), 5, true, "x", u, l)'),
+    "grant_other_object": roles('f(g, w, S.D(T.Y(4), true), 5, true, "x", u, l)'),
+    "grant_other_variant": roles('f(g, u, S.C, 5, true, "x", u, l)'),
+    "grant_other_value_within": roles('f(g, u, S.D(T.Y(5), true), 5, true, "x", u, l)'),
+    "grant_other_number": roles('f(g, u, S.D(T.Y(4), true), 6, true, "x", u, l)'),
+    "grant_other_truth": roles('f(g, u, S.D(T.Y(4), true), 5, false, "x", u, l)'),
+    "grant_other_text": roles('f(g, u, S.D(T.Y(4), true), 5, true, "y", u, l)'),
+    "grant_missing_object": roles('f(g, u, S.D(T.Y(4), true), 5, true, "x", nobody, l)'),
+    "grant_other_list": roles('f(g, u, S.D(T.Y(4), true), 5, true, "x", u, new List<int>())'),
+    "grant_out_of_date": main_of("""    U u = new U{id: 1};
+    if (let g = authorize P(u, "a")) {
+        println(int_to_str(f(g, u)));
+        u.id = 2;
+        return f(g, u);
+    }
+    return 0;""", """struct U { int id; }
+policy P(U u, string s) { return u.id == s.len(); }
+protected(P) int f(Grant<P> g, U u) { return u.id; }
+test "p" { assert_denied P(new U{id: 2}, ""); }
+"""),
     "struct_literal_order": main_of("""    Trace t = new Trace{n: 1};
     Three a = new Three{c: note(t, 3), a: note(t, 1), b: note(t, 2)};
     return (t.n + a.a * 100 + a.b * 10 + a.c) % 251;""", TRACE + "struct Three { int a; int b; int c; }\n"),
@@ -652,6 +697,18 @@ int main() {
 # Programs of two files: main.cap imports other.cap. The driver takes no imports, so it is given both
 # files, with the import (always line 1) taken out.
 MODULES = {
+    "policy": ("""import "other.cap";
+int main() {
+    Doc d = make(4);
+    if (let g = authorize Owns(4, d)) { println("yes"); int n = open(g, 4, d); return n + open(g, 4, make(4)); }
+    return 0;
+}
+""", """export sensitive struct Doc { int owner; string text; }
+export Doc make(int o) { return new Doc{owner: o, text: "t"}; }
+export policy Owns(int u, Doc d) { return u == d.owner; }
+export protected(Owns) int open(Grant<Owns> g, int u, Doc d) { println(d.text); return d.owner; }
+test "p" { assert_denied Owns(1, make(2)); }
+"""),
     "exported_types": ("""import "other.cap";
 int main() {
     Shape s = square(4);
@@ -729,6 +786,8 @@ MUTANTS = [
     ("an argument's length that is not taken from the total", "        ccam_lower_m_move(l, left, ccam_lower_m_minus(l, left, size));\n", ""),
     ("one argument too many let through", "ccam_lower_m_check_not_lt(l, bound[0], n, ccam_lower_m_diagnostic", "ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 4096), n, ccam_lower_m_diagnostic"),
     ("a limit of a line that is not checked", "int max = CCAM_LOWER_M_INPUT_MAX;", "int max = CCAM_LOWER_M_BYTES_MAX;"),
+    ("a grant for another object reported as another value", "if (of.k == TY_STRUCT) { message = CCAM_LOWER_M_MSG_GRANT_ROLE; }", ""),
+    ("a grant whose first value is not compared", "        for (int k = 1; k < f.n; k += 1) {\n            // Its second form", "        for (int k = 2; k < f.n; k += 1) {\n            // Its second form"),
     ("true and false swapped", "ccam_m_branch(b, yes, no)", "ccam_m_branch(b, no, yes)"),
     ("a status and a character of 256 let through", "ccam_lower_m_check_upto(l, v, 255, diag);", "ccam_lower_m_check_upto(l, v, 256, diag);"),
 ]
@@ -737,7 +796,12 @@ MUTANTS = [
 REFUSED = [
     ("a byte of binary data", "int main() { ByteInt b = 5; return 0; }\n", "unsupported_local_type"),
     ("input compared with a constant parameter", 'bool is(Tainted t, const string s) { return t == s; }\nint main() { if (is(taint("a"), "a")) { return 1; } return 0; }\n', "gated: input compared with a constant parameter"),
-    ("a sensitive struct", "sensitive struct P { int t; }\nint main() { return 0; }\n", "gated: sensitive structs (step 2.12)"),
+    ("fixed text for a protected function", """struct U { int id; }
+policy P(U u, string s) { return u.id == s.len(); }
+protected(P) int f(Grant<P> g, U u, const string s) { return u.id; }
+test "p" { assert_denied P(new U{id: 2}, ""); }
+int main() { U u = new U{id: 1}; if (let g = authorize P(u, "a")) { return f(g, u, "a"); } return 0; }
+""", "gated: a const string parameter of a protected function"),
 ]
 
 
@@ -1119,7 +1183,7 @@ def main():
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.11 and 2.14): %d programs written for a rule each, %d that read input (%d runs), %d of two modules and %d generated ones"
+        print("pass  v0.2-M data (steps 2.4 to 2.12 and 2.14): %d programs written for a rule each, %d that read input (%d runs), %d of two modules and %d generated ones"
               " (%d over maps, %d that print, %d over input; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
               % (written, len(READING), len(programs) - written, len(modules), len(generated), len(maps), len(printing), len(labelled), ends["exit"], ends["check"], seed))
 

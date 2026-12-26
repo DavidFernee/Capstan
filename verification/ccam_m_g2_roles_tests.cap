@@ -217,8 +217,44 @@ test "v0.2-M G2-4b: a policy decides and does not act, through any call" {
     g.p.functions[1].register_types = names("ref Doc", "ref Grant_Owns?", "int", "bool");
     g.p.functions[1].instructions[0] = ccam_m_call(1, true, "authorize_Owns", ccam_m_ints1(0));
     g.p.functions[1].instructions[2] = ccam_m_op3("eq_i", 3, 2, 2);
+    // (Asking a policy, here itself, is no act: the source accepts authorize in a policy.)
+    g.p.functions[1].instructions[1] = ccam_m_const_i(2, 0);
+    assert(verdict(g.p) == "ok");
+    g.p.functions[1].register_types.push("ref Grant_Owns");
+    g.p.functions[1].instructions[1] = ccam_m_op2("unwrap", 4, 1);
+    g.p.functions[1].instructions.insert(2, ccam_m_call(2, true, "read_doc", ccam_m_ints2(4, 0)));
     v = ccam_m_validate(g.p);
     assert(!v.ok && v.error == "policy_acts" && v.function == 1);
+}
+
+// docs() with read_doc's comparison made by two calls: the first passes `first` as the argument of the one
+// role, the second `second` (register 1 is the doc, 3 the grant's own).
+Prog docs_twice(int first, int second) {
+    Prog g = docs();
+    CCAMMFunction rd = g.p.functions[3];
+    rd.register_types.push("bool");
+    int extra = rd.register_types.len() - 1;
+    rd.instructions[1] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(3, first));
+    rd.instructions.insert(3, ccam_m_call(extra, true, "Owns$bound", ccam_m_ints2(3, second)));
+    rd.instructions.insert(4, ccam_m_check(extra, 0));
+    return g;
+}
+
+test "v0.2-M G2-4b: a prologue may compare its arguments one at a time, and must compare each (CWE-639)" {
+    assert(verdict(docs_twice(1, 1).p) == "ok" && verdict(docs_twice(3, 1).p) == "ok" && verdict(docs_twice(1, 3).p) == "ok");
+    assert(halts(run(docs_twice(3, 1).p), 7));
+    assert(verdict(docs_twice(3, 3).p) == "protected_roles" && verdict(docs_twice(0, 1).p) != "ok");
+    // Each call's result is checked, with CWE-639, and stands in a register of its own.
+    Prog g = docs_twice(3, 1);
+    g.p.functions[3].instructions[4] = ccam_m_check(4, 0);
+    assert(verdict(g.p) == "protected_prologue");
+    g = docs_twice(3, 1);
+    g.p.functions[3].instructions[4] = ccam_m_check(g.p.functions[3].register_types.len() - 1, 1);
+    assert(verdict(g.p) == "protected_prologue");
+    g = docs_twice(3, 1);
+    g.p.functions[3].instructions[3] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(3, 1));
+    g.p.functions[3].instructions[4] = ccam_m_check(4, 0);
+    assert(verdict(g.p) == "protected_prologue");
 }
 
 test "v0.2-M G2-5: ref_same only in policies and authorize, on one descriptor" {

@@ -300,7 +300,7 @@ The profile's rules, with the reading taken where the text needs one:
 - **Roles, grants and sensitive records** (G2-4 part b and G2-5; profile §3a): SPEC's
   §Authorisation signatures, grants made only by authorize for their policy and never stored,
   returned or taken elsewhere, sensitive fields only in protected functions, policies and tests,
-  policies that do not act (a fixed point over the call graph), and `ref_same` only in policies
+  policies that do not act but may ask others (a fixed point over the call graph), and `ref_same` only in policies
   and authorize. After review of #1132: authorize's generated shape is checked (B1), only
   policies and authorize for P call P (decision 4; M1), role `test` is refused until G2-4c can
   tell the test toolchain apart (B3), and the termination side channel of policies is recorded,
