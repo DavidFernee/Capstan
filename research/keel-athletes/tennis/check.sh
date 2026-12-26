@@ -7,6 +7,9 @@ cd "$(dirname "$0")/../../.."; T=research/keel-athletes/tennis; mkdir -p "$T/bui
 make_() { out=$1; shift; rm -f "$T/build/$out"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$T/build/$out" "$@" && chmod 700 "$T/build/$out"; }
 bad=0
 for p in ball stroke run able; do make_ "${p}_checks" $MEASURED "$T/programs/${p}_checks.cap"; "$T/build/${p}_checks" || bad=1; done                                     # able: nobody does what a body cannot
+make_ drill_checks $TRAINING "$T/programs/drill_checks.cap"; "$T/build/drill_checks" || bad=1                                                    # players at training
+make_ drilled $TRAINING "$T/programs/drilled.cap"
+make_ agility_checks $AGILITY "$T/programs/agility_checks.cap"; "$T/build/agility_checks" || bad=1
 make_ settle $MEASURED "$T/programs/settle.cap"
 make_ acting $MEASURED "$T/programs/acting.cap"
 make_ photo $(leaving borne $KITTED) lib/shroud/png.cap "$T/programs/photo.cap"

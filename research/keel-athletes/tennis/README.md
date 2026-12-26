@@ -33,11 +33,30 @@ Both knees are bent between 41 and 56 degrees as the racquet starts forward, wha
 
 Their stroke over, a player goes back towards the middle of the baseline as far as there is time for, hops as the other one strikes, lands wide and low, and goes to the ball: sideways and facing the net if it is near, or hips turned and running if it is not. As the ball leaves for the other end they are already on their way back. Their heads follow the ball as far as a neck turns.
 
-The hop leaves the ground within 5 ms of the other's stroke and lands 126 to 133 ms after it. In this rally they cover 0.4 to 4.4 m to a stroke, at 3.6 m/s at most, and no push is harder than 10.6 m/s².
+The hop leaves the ground within 5 ms of the other's stroke and lands 126 to 133 ms after it. In this rally they cover 0.2 to 4.7 m to a stroke, and no push is harder than 5.5 m/s². They go while the arms are still finishing, and take the racquet back on the way.
 
 Feet come first. Each is put down at a place on the court and stays there until it is lifted, and the hips, knees and ankles are worked out over it, so no foot slides. How long a foot is down at a run, how it rolls and how the hips rise and fall is Keel athletes' own footwork (`../lib/gait.cap`).
 
 ![Setting off to a wide ball, in a dress that swings](images/running.jpg) ![The hop as the other one strikes](images/hop.jpg)
+
+## Training
+
+A rally hides how somebody moves behind the ball. So the player is put through what players do at training, alone, with a coach's hand feeding the balls (`lib/drills`), and every drill is looked over a hundredth of a second at a time.
+
+| Drill | What it asks | Ours | Measured |
+|---|---|---|---|
+| Side to side | 4 strokes, forehand and backhand by turns | 14.8 m | 19 ± 3 m |
+| The cross | 6 strokes, corner to corner, deep and short | 27.0 m | 31 ± 4 m |
+| Inside out | 3 forehands, back to the backhand corner between them | 8.7 m | 27 ± 2 m |
+| In to the net | an approach and two volleys | 6.8 m | |
+| Overheads | 3 lobs, from the net | 8.3 m | |
+| Serves at targets | wide, at the body and down the middle, from both sides | all within 11 mm | |
+| The ladder | both feet in each of ten boxes | 300 ms a box | |
+| The spider run | from the baseline to five marks and back, 54.9 m | 15.7 s and 17.2 s | |
+
+It showed what the rally had not: a stroke has to run over into the running, or the change of direction asks for more push than shoes give; with time to spare people stand and wait and do not march on the spot; they go back under a lob side on; and the last two feet of a run wait until the body is near enough to stand over them. In every drill with a ball every ball is played in time and goes in, nobody pushes harder than 9.5 m/s², and nothing is left that a body cannot do.
+
+The spider run is run by the athletes' shared footwork, and its turns straight back still whip the head and thighs round too fast. `programs/agility_checks` counts those, 27 in two runs, and the count may only come down.
 
 ## Nothing a body cannot do
 
@@ -68,11 +87,13 @@ Athlete a=player_like(IN_WHITE,paints());   // a player as a person, with the bo
 - `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES [PLAYERS]]]` takes the arena from one of nine places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
 - `programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES` takes the rally at a moment, with both players, the ball, the umpire and the ball crew. It writes each player (`programs/acting`, then `programs/figure`) and each of the crew (`programs/crew`, then `programs/figure`) to a file with the athletes, then stands them in the arena. The main camera, 0, uses 12 GB with everybody in: on a 16 GB computer set CAPSTAN_MAX_HEAP=13300000000 for it. The crowd is Keel sport's; the first picture makes it, which takes a quarter of an hour.
 - `programs/film.sh OUT.rgb FROM MANY RATE CAMERA W H SAMPLES` films a stretch of the rally. It makes everybody for every frame first, about 20 seconds each. The camera stands still, so the arena is then drawn once for every 36 frames, and in each frame only the people, the ball and their shadows are drawn again.
+- `programs/drilled` prints what each drill asks for; `drilled WHICH FROM EVERY MANY` the joints at those moments, to be drawn as a chart.
 - `programs/settle STROKE ROUNDS` moves a racquet's path until the wrist and elbow are easy with its grip.
 - `check.sh` builds everything natively, needs no pictures, and runs the checks.
 
 ## What it does not do
 
+- **The inside out drill is short.** The measured players ran round a cone between forehands; ours take three forehands from nearly the same place.
 - **Nobody slides into a ball or lunges for one**, and how the arms swing at a run is supposed, not measured.
 - **Clothes hang and swing as cloth in stills only** (`lib/kit`). In films everybody wears the athletes' older kit.
 - **Clothes do not swing in a film.** `lib/actor` makes each player once and carries them by their bones, so cloth goes with the skin under it. A still is dressed afresh for its moment. Players are kept apart from each other but not checked against the net.
@@ -94,6 +115,8 @@ Athlete a=player_like(IN_WHITE,paints());   // a player as a person, with the bo
 
 - The hop: experts returning serves leave the ground 5 ms after the server strikes, land at 133 ms and move sideways at 177 (Navia and others, 2022, [10.1080/02640414.2021.1976484](https://doi.org/10.1080/02640414.2021.1976484)). Players go through it at 0.7 to 1.66 m/s in baseline play and make one before 83 strokes in 100 (Filipčič and others, 2017, [10.1515/hukin-2017-0011](https://doi.org/10.1515/hukin-2017-0011)). Both according to PubMed, and read as abstracts.
 
+- Drills: distances of the centre of mass of ten players aged 17 ± 2 (Björklund and others, 2020, [10.3389/fspor.2020.00092](https://doi.org/10.3389/fspor.2020.00092), according to PubMed).
+
 **Supposed**
 
 - Every length and height of the arena, its roof opening and its lamps. It seats 14,496 here.
@@ -101,5 +124,6 @@ Athlete a=player_like(IN_WHITE,paints());   // a player as a person, with the bo
 - How far up the handle a hand sits: its middle 57 mm from the butt, so that the little finger is by the end.
 - How the palm lies across the handle, 40°, for every grip. At 25° a server had to bend the wrist 79° to put the strings square to the ball.
 - How far the wrist may bend to the little finger on a serve, 30°, and that a smash is held to the serve's range.
+- The hardest a player pushes off on a hard court, 9.5 m/s², which the drills are held to; how the drills not in that study are set out; the ladder's boxes, 450 mm.
 - That somebody slower than 1.9 m/s goes sideways and faster turns and runs; how low they are; that steps between strokes come every quarter of a second.
 - How the one who fetches the ball sets off 0.7 s after its first bounce, and how long bending and rising take; that the wall behind the court gives the ball back half of its speed.

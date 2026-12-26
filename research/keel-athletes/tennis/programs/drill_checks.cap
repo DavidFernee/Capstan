@@ -1,5 +1,5 @@
 // Checks on training: a player put through a drill does what the drill asks, is in time for every ball without pushing harder than people can, and does nothing a body cannot.
-//   drill_checks [WHICH]          one drill of lib/drills, or 5 for serves at targets; all of them if it is not said
+//   drill_checks [WHICH]          one drill of lib/drills, 5 for serves at targets, or 6 for the ladder; all of them if it is not said
 struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
 const int HARDEST=9500;                       // mm/s2: what shoes on a hard court give before they slip, near enough one g. SUPPOSED
 // What the published study measured (tennis/README.md): mm gone in a set, and how long the set took; 0 where it did not look.
@@ -13,4 +13,7 @@ int main(){List<Tainted> l=args(1,1,4);int only=-1;if(l.len()>0){if(let v=valida
         if(gone_for(w)>0){t.that(m_abs(gone_-gone_for(w))<=spread_of(w),$"{how} (measured: {gone_for(w)/1000} m)");}else{println(how);}}
     if(only<0||only==DRILLS){for(int i=0;i<TARGETS;i+=1){Rally r=serve_at(i,b);string wrong="";for(int k=0;k<r.wrong.len();k+=1){wrong+=r.wrong[k]+"; ";}t.that(r.wrong.len()==0,$"serve {i+1} at a target: it is in. {wrong}");if(r.shots.len()==0){continue;}Shot s=r.shots[0];P3 a=target(i);int off=whole_root_((s.f.x-a.x)*(s.f.x-a.x)+(s.f.z-a.z)*(s.f.z-a.z));t.that(off<=100,$"serve {i+1} at a target: comes down {off} mm from it");
             Watch v=seen_doing("a server",b,all_of(able_stroke(b,s.g)),5);string say=v.says(8);t.that(v.faults.len()==0,$"serve {i+1} at a target: nothing a body cannot do ({v.faults.len()} found)");if(v.faults.len()>0){println(say);}}}
+    if(only<0||only==DRILLS+1){Run u=ladder(b,10,300);Able a=able_run(u);Watch v=seen_doing("the ladder",b,all_of(a),5);string say=v.says(8);t.that(v.faults.len()==0,$"the ladder: nothing a body cannot do ({v.faults.len()} found; {a.changed()} moments of {a.asked.len()} were put right)");if(v.faults.len()>0){println(say);}
+        // Both feet in every box, and none on a rung.
+        int in_=0;int on_rung=0;for(int i=0;i<u.down.len();i+=1){if(u.g.falls[i].on>0){in_+=1;}}for(int i=4;i<u.down.len()-2;i+=1){if(m_abs(u.down[i].ball.z-u.down[i-2].ball.z-BOX_LONG*PER_MM)>PER_MM){on_rung+=1;}}t.that(in_==22&&on_rung==0,$"the ladder: {in_} steps in ten boxes and out, a box apart, in {u.ms} ms");}
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

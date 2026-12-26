@@ -184,3 +184,15 @@ Run run_between(Physique b,End_ a,End_ r,End_ z,int hit,int ms,int hand,bool hol
 
 bool same_prints_(List<Print_> a,List<Print_> z){return far_apart(a[0].ball,z[0].ball)+far_apart(a[1].ball,z[1].ball)<4*PER_MM;}
 int steps_in_(Leg_of_way w,int ms){int v=w.pace();int each=250;if(v<300){each=330;}if(v>SIDEWAYS){each=m_clamp(step_ms(v)*85/100,240,330);}return (ms+each/2)/each;}
+// Quick feet up a rope ladder on the ground, racquet in hand: both feet in every box, the right first, `each` ms a box. It begins and ends in the ready position, a box short of the ladder and a box past it. SUPPOSED: boxes 450 mm long, as they are sold.
+export const int BOX_LONG=450;
+export Run ladder(Physique b,int boxes,int each){Played ready=played(b,stroke(READY));int far=(boxes+2)*BOX_LONG;P3 to=p3(0,0,far);int ms=(boxes+2)*each+1000;End_ a=end_of_(b,ready,0,p3(0,0,0),RIGHT_SIDE);End_ z=end_of_(b,ready,0,to,RIGHT_SIDE);a.v=p3(0,0,0);z.v=p3(0,0,0);Run u=run_between(b,a,a,z,-1,ms,RIGHT_SIDE,true);
+    // At one speed along it, with half a second to set off and half a second to stop.
+    int pace=BOX_LONG*1000/each;P3 v=p3(0,0,pace);int z0=mm_of_(a.h).z;int x0=mm_of_(a.h).x;int begins=500*pace/2000;P3 one=p3(x0,0,z0+begins);P3 two=p3(x0,0,z0+far-begins);int along=(two.z-one.z)*1000/pace;u.ms=along+1000;u.busy=u.ms;u.way=new List<Leg_of_way>();u.way.push(new Leg_of_way{from:0,till:500,a:p3(x0,0,z0),b:one,va:p3(0,0,0),vb:v});u.way.push(new Leg_of_way{from:500,till:500+along,a:one,b:two,va:v,vb:v});u.way.push(new Leg_of_way{from:500+along,till:u.ms,a:two,b:p3(x0,0,z0+far),va:v,vb:p3(0,0,0)});u.turns=new List<int>(3,0);
+    u.g=goer(b,0);u.down=new List<Print_>();for(int t=0;t<=u.ms+600;t+=10){P3 h=u.over(t);u.g.hips.push(p3(h.x*PER_MM,0,h.z*PER_MM));}
+    u.falls_(1,-300,a.f[1],0,30,0);u.falls_(0,-290,a.f[0],0,30,0);int swing=each*45/100;
+    for(int i=0;i<=boxes;i+=1){for(int k=0;k<2;k+=1){int s=1-k;int box=BOX_LONG*(i+1);
+            // The first foot comes down in front of the hips as they come over the rung, and the second further up the box half a beat later.
+            int on=0;while(on<u.ms-60&&u.over(on).z-z0<box){on+=10;}on+=k*each/2;for(int j=u.g.falls.len()-1;j>=0;j-=1){if(u.g.falls[j].s==s){u.g.falls[j].off=m_max(on-swing,20);break;}}
+            Print_ q=new Print_{ball:p3((x0+(1-2*s)*110)*PER_MM,0,(z0+box+200+k*140)*PER_MM),toe:one_long(p3((1-2*s)*60*1000,0,1000000))};if(i==boxes){q=z.f[s];}u.falls_(s,on,q,0,45+CROUCH/2,m_min(pace,900));}}
+    int c=u.g.falls.len();u.steps=c-2;for(int s=0;s<2;s+=1){int i=c-1;while(u.g.falls[i].s!=s){i-=1;}u.g.falls[i].stays=true;u.g.falls[i].off=u.ms+300;}u.lifts_in_time_();u.g.levels_();return u;}
