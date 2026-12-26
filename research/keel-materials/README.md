@@ -14,7 +14,7 @@ jarrah.figure(WET, STIFFNESS).source()                              // who says 
 jarrah.sheet()                                                      // every figure, unit, range and source, then what is missing
 ```
 
-- **Twenty-three properties**, each with one fixed unit: density; stiffness; strength in tension, compression, shear and bending; hardness; toughness; stretch at breaking; thermal expansion, conductivity and specific heat; for timber, how much it shrinks; and, for ground, friction angle and cohesion.
+- **Twenty-four properties**, each with one fixed unit: density; stiffness; strength in tension, compression, shear and bending; hardness; toughness; stretch at breaking; thermal expansion, conductivity and specific heat; damping, which says how long it rings; for timber, how much it shrinks; and, for ground, friction angle and cohesion.
 - **A missing figure is `none`, never nought.** A figure is sealed: a program cannot read it without meeting the case where it is missing.
 - **Along and across the grain, dry and wet, loose and packed** are kept apart. Timber never answers for one with the other. Metal, stone, glass and rubber are taken as the same wet as dry, which is not true of porous stone and brick.
 - **Every figure says where it came from.** One with no source, below nought, over 1,000,000 or outside its own range is refused: it reads as missing and says why.
@@ -2240,3 +2240,40 @@ Grooves are drawn no deeper than they are. The program writes PNG; the two JPEGs
 - None of the four has been compared with a real scratch.
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No armour, projectiles, fragments, explosives or blast, and no human or animal tissue, belong here.
+
+## Precious metals, stones and real cloths (`lib/precious.cap`, `lib/cloths.cap`)
+
+For clothes and jewellery. They are kept off `every_stuff()`'s list, so `FIGURES.md` does not show them; `every_precious()` and `every_cloth()` do. All of it was read through a page summariser, not in the originals.
+
+- **Metals:** gold of 24, 22, 18 and 9 carats, silver, and platinum with iridium. Pure gold and silver have refractive index and extinction for red, green and blue, worked out from [a curve fitted to Johnson and Christy's measurements](https://arxiv.org/pdf/1612.06925). **Platinum's are ASSUMED:** the constants of Rakic's curve were remembered, not read. The carat golds' colours are missing.
+- **Stones:** diamond, sapphire, ruby, emerald, rock crystal, onyx, opal, natural pearl and jet: density, refractive index and Mohs hardness, and dispersion for the clear ones. How strongly each absorbs its colour is missing. Diamond's stiffness is missing because it is past the library's limit.
+- **Cloths:** six silks from [Hu and others, 2020](https://revistaindustriatextila.ro/images/2020/1/010%20XINRONG%20HU_Industria%20Textila%201_2020.pdf), and seven wools, cottons and mixtures from [Gider, 2004](https://repository.lsu.edu/gradschool_theses/3902), all measured on the Kawabata machines. Chiffon and organza have a merchant's weight and nothing else. Nothing measured was found for velvet, tulle, lace, cloth of gold, brocade, moire or fur, nor for vitreous enamel.
+
+**Hung by `keel-cloth` from these figures alone,** its drape against the laboratory's, in points of 100 (run once by hand, on `lane/keel/cloth`):
+
+| Silks | Ours | Measured | Others | Ours | Measured |
+|---|---|---|---|---|---|
+| Satin | 76 | 50 | Wool tweed | 48 | 46 |
+| Light satin | 59 | 37 | Wool and polyester tweed | 56 | 48 |
+| Pearl satin | 58 | 37 | Silk and wool tweed | 57 | 46 |
+| Taffeta | 52 | 64 | Satin-backed serge | 31 | 44 |
+| Crepe de Chine | 32 | 26 | Flannel | 72 | 64 |
+| Crepe georgette | 34 | 58 | Cotton satin | 67 | 71 |
+| | | | Cotton crepe | 73 | 57 |
+
+The wools and cottons miss by 9 points on average, as the cloth library already did. **The silks miss by 19,** and it is not known why. Their friction in bending is misprinted in the paper, so half the bending stiffness was guessed for it; the paper's drape test may also not be the one the solver copies.
+
+## Tall ship replicas (`lib/replicas.cap`)
+
+European oak, celery top pine and Monterey cypress, with weight, bending, stiffness and crushing green and dry, for the replicas built in Australia. `replicas_checks` compares one derived figure with a measurement.
+
+| | Dry, kg/m3 | Green | Soaked through | Bending, green and dry, MPa |
+|---|---|---|---|---|
+| European oak | 655 to 713 | 977 | 1,180 | 61.6; 86 to 94 |
+| Celery top pine | 650 | 1,050 | 1,184 | 69; 98 |
+| Monterey cypress | 480 | 820 | 1,136 | 53; 74 |
+
+- **Soaked through** is worked out: every pore full of water. A ship's planks lie somewhere between green and this.
+- **ASSUMED:** that green European oak crushes at half what it bears dry. No test of it was found.
+- **Duradon sailcloth:** weights only, 450 to 640 g/m2. Its makers publish no strength.
+- **Ship's flax canvas:** no test of canvas by its naval numbers was found. The library's flax canvas comes from two lighter cloths, 214 and 287 g/m2.

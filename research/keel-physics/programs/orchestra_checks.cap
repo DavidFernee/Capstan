@@ -1,0 +1,32 @@
+// What the violin, its bigger sisters, the clarinet and the hall must always do. How they compare with real ones: SOUND.md.
+//   orchestra_checks          the checks;   orchestra_checks short | long     half a second and two seconds of playing, for check_orchestra.sh to compare the memory taken
+// The pitch of the last half of a sound near `about` a second: where it best matches itself moved along by one swing, between samples too.
+int pitch(List<int> x,int about){int from=x.len()/2;int n=4096;int best=0;int at=0;int a=S_RATE*92/(about*100);int b=S_RATE*108/(about*100)+2;List<int> m=new List<int>(b+2,0);for(int l=a-1;l<=b;l+=1){int s=0;for(int i=0;i<n;i+=1){s+=(x[from+i]/4096)*(x[from+i+l]/4096)/4096;}m[l]=s;if(l>=a&&l<b&&s>best){best=s;at=l;}}
+    if(at==0){return 0;}int d=m[at-1]-2*m[at]+m[at+1];int part=0;if(d!=0){part=(m[at-1]-m[at+1])*1000/(2*d);}return q_div(q_int(S_RATE),q_int(at)+qn(part,1000));}
+int cents(int got,int want){if(got<=0){return 9999;}return q_to(q_div(q_ln(q_div(got,want)),qn(577623,1000000000)),1);}
+int loud(List<int> x,int from,int n){int s=0;for(int i=from;i<from+n;i+=1){s+=q_mul(x[i],x[i]);}return q_sqrt(s/n);}
+List<int> bowed(Fiddle f,int string_,int speed,int force,int ms){f.sways=0;List<int> o=new List<int>();int l=f.cords[string_].whole;f.stops(string_,l,0);f.bows(string_,speed,force,l/10);for(int i=0;i<ms;i+=1){f.run(o);}return o;}
+List<int> blown(Reeded c,int low_e,int register,int kpa,int ms){c.sways=0;List<int> up=new List<int>(6,0);List<int> o=new List<int>();c.fingers(0,up,0,register,0,low_e);c.blows(qn(kpa,10),qn(15,10),0);for(int i=0;i<60;i+=1){c.run(o);}c.blows(qn(kpa,10),qn(15,10),Q_ONE);for(int i=0;i<ms;i+=1){c.run(o);}return o;}
+int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=500;if(words_[0]=="long"){n=2000;}Fiddle f=violin();Reeded c=clarinet();List<int> up=new List<int>(6,0);List<int> o=new List<int>();f.bows(1,qn(3,10),qn(6,10),qn(32,1000));f.stops(1,qn(3,10),q_int(2));c.fingers(0,up,0,0,0,0);c.blows(q_int(4),qn(15,10),Q_ONE);for(int i=0;i<n;i+=1){o.clear();f.run(o);o.clear();c.run(o);}return 0;}
+    Tester t=new Tester{passed:0,failed:0};List<int> hz=numbers_("19600 29366 44000 65926");
+    for(int i=0;i<4;i+=1){List<int> o=bowed(violin(),i,qn(3,10),qn(8,10),420);int c=cents(pitch(o,hz[i]/100),qn(hz[i],100));t.that(q_abs(c)<=15,$"violin, open string {i+1} from the lowest, bowed: {c} cents off");}
+    Fiddle v=violin();v.eases();List<int> e=bowed(v,2,qn(3,10),qn(8,10),420);int ce=cents(pitch(e,440),q_int(440));t.that(q_abs(ce)<=15,$"the same A in the live setting: {ce} cents off");v.bows(2,0,0,qn(33,1000));int was=loud(e,e.len()-4800,4800);bool dies=was>qn(5,100);for(int k=0;k<8;k+=1){List<int> o=new List<int>();for(int i=0;i<500;i+=1){v.run(o);}int now=loud(o,o.len()-4800,4800);dies=dies&&now<was;was=now;}t.that(dies,"and once the bow is lifted it only ever gets quieter");
+    int cv=cents(pitch(bowed(viola(),3,qn(3,10),q_int(1),420),440),q_int(440));t.that(q_abs(cv)<=20,$"viola, open A: {cv} cents off");int cc=cents(pitch(bowed(cello(),3,qn(3,10),qn(15,10),420),220),q_int(220));t.that(q_abs(cc)<=20,$"cello, open A: {cc} cents off");
+    Reeded r=clarinet();List<int> q=blown(r,0,0,40,500);int low=cents(pitch(q,175),qn(17461,100));t.that(q_abs(low)<=30,$"clarinet, all fingers down, the written G: {low} cents off");
+    int e3=cents(pitch(blown(clarinet(),Q_ONE,0,40,500),143),qn(14683,100));t.that(q_abs(e3)<=30,$"its lowest note, the written E: {e3} cents off");
+    Reeded r2=clarinet();r2.eases();int low2=cents(pitch(blown(r2,0,0,40,500),175),qn(17461,100));t.that(q_abs(low2-low)<=10,$"the same in the live setting, {low2}: within 10 cents of it");
+    Reeded r3=clarinet();r3.sways=0;List<int> all=new List<int>(6,q_int(8));List<int> og=new List<int>();r3.fingers(q_int(8),all,0,0,0,0);r3.blows(q_int(4),qn(15,10),0);for(int i=0;i<60;i+=1){r3.run(og);}r3.blows(q_int(4),qn(15,10),Q_ONE);for(int i=0;i<400;i+=1){r3.run(og);}int open=cents(pitch(og,349),qn(34923,100));t.that(q_abs(open)<=35,$"every finger lifted, the open G: {open} cents off");
+    // The tongue touches the reed of that open G and stays there, the breath still on: the note must die.
+    r3.blows(q_int(4), qn(15, 10), 0);
+    og.clear();
+    for (int i = 0; i < 80; i += 1) { r3.run(og); }
+    int before = loud(og, 480, 960);
+    int after = loud(og, 2880, 960);
+    t.that(before > 5 * after / 2, $"the tongue stops a note: in 50 ms it falls to {100 * after / before} parts in 100 of its loudness");
+    int high=cents(pitch(blown(clarinet(),Q_ONE,Q_ONE,45,500),440),q_int(440));t.that(q_abs(high)<=30,$"the lowest with the register key jumps a twelfth, to the written B: {high} cents off");
+    List<int> soft=blown(clarinet(),Q_ONE,0,10,300);t.that(loud(soft,soft.len()-4800,4800)<loud(q,q.len()-4800,4800)/30,"blown at a kilopascal the reed does not speak");
+    List<int> a=bowed(violin(),1,qn(3,10),qn(8,10),100);List<int> b=bowed(violin(),1,qn(3,10),qn(8,10),100);bool same=a.len()==b.len();for(int i=0;i<a.len()&&same;i+=1){same=a[i]==b[i];}t.that(same,"the same bow stroke twice is the same to the last bit");
+    // The hall: one clap, and how long the later sound takes to fall by 30 dB, doubled.
+    Hall h=hall(q_int(20),q_int(34),q_int(12),q_int(2),q_int(2));h.sits(q_int(7),q_int(9),qn(14,10),qn(115,10),q_int(10),qn(26,10));List<int> dry=new List<int>();List<int> out=new List<int>();for(int ms=0;ms<2000;ms+=1){for(int i=0;i<336;i+=1){int x=0;if(ms==0&&i<7){x=q_int(16);}dry.push(x);}h.run(dry,out);}
+    List<int> left=new List<int>();int i2=0;while(i2<out.len()){left.push(out[i2]*64);i2+=2;}int e1=loud(left,14400,4800);int e2=loud(left,62400,4800);int sixty=q_div(q_mul(q_int(1),qn(6907755,1000000)),q_ln(q_div(e1,e2)));t.that(q_abs(sixty-q_int(2))<qn(2,10),$"the hall takes {q_to(sixty,100)} hundredths of a second to fade by 60 dB; asked for 200");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

@@ -1,0 +1,58 @@
+// Keel physics: dummy. A standing crash test dummy struck by the front of a tram or a train, for safety research: speeds and forces, nothing else.
+//
+//   Dummy d=dummy(facing);                       the 50th percentile man, Hybrid III, on its feet; facing: it looks at the train; otherwise it stands side on
+//   Nose n=nose(hs,lean,glass,front,panel);      what strikes it: m, how high its foremost point is; how far it leans back for each metre up; height of the windscreen's lower edge; N/m of the front below that, and of the windscreen
+//   n.v=...;  d.run(n,seconds);                  m/s, and never slowed by so little; until so long after the start
+//   d.head  d.hic  d.pelvis                      g, the most its head felt; HIC over 15 ms, as the tests give it; g, the most its pelvis felt, along the track
+//   d.goes()                                     m/s, how fast the whole of it goes along the track now
+//
+// WHAT IT IS. Seven stiff pieces in the upright plane along the track (head, neck, upper and lower torso, both thighs, both shanks with feet, both arms), pinned at the joints, with the dummy's own published weights.
+// A place that is struck gives way like two springs in a row, the dummy's skin and the train's front, and gives little back. Its skin is worked out from the tests that every such dummy must pass (49 CFR 572 E).
+// WHAT IT IS NOT. A person. A dummy's head feels up to twice what a volunteer's did in the same light blow (Manufacturing Technology 23-5, 2023). No injury is reckoned or shown, it cannot fall under the train, and it is no part of any game.
+// Numbers are science/real's (1/2^28), SI.
+export const int DT=24000;
+const int G=2632478900;
+export struct Nose { int hs;int lean;int glass;int front;int panel;int v;int x; }
+export Nose nose(int hs,int lean,int glass,int front,int panel){return new Nose{hs:hs,lean:lean,glass:glass,front:front,panel:panel,v:0,x:0};}
+export struct Hinge { int a;int b;int ax;int ay;int bx;int by;int turn;int rub;int lo;int hi; }                          // two pieces, the place on each from its middle; N m a radian, N m s, and how far it bends before it is against its stop
+export struct Pad { int c;int x;int y;int skin;int deep;int most; }                                                     // the piece, where from its middle, N/m; the deepest it has been pushed, and the push then
+export struct Dummy { List<int> kg;List<int> spin;List<int> x;List<int> y;List<int> a;List<int> vx;List<int> vy;List<int> w;List<int> fx;List<int> fy;List<int> t;
+    List<Hinge> pins;List<Pad> pads;List<int> felt;int hx;int hy;int px;int head;int hic;int pelvis;int ticks;int touched;
+    int piece(int grams,int spin,int up){self.kg.push(qn(grams,1000));self.spin.push(qn(spin,10000));self.x.push(0);self.y.push(qn(up,1000)-qn(257,100000));self.a.push(0);self.vx.push(0);self.vy.push(0);self.w.push(0);self.fx.push(0);self.fy.push(0);self.t.push(0);return self.kg.len()-1;}
+    void pin(int a,int b,int up,int turn,int rub,int lo,int hi){int h=qn(up,1000)-qn(257,100000);self.pins.push(new Hinge{a:a,b:b,ax:0,ay:h-self.y[a],bx:0,by:h-self.y[b],turn:q_int(turn),rub:qn(rub,10),lo:qn(lo,100),hi:qn(hi,100)});}
+    void pad(int c,int out,int up,int skin){self.pads.push(new Pad{c:c,x:-qn(out,1000),y:qn(up,1000)-qn(257,100000)-self.y[c],skin:q_int(skin*1000),deep:0,most:0});}
+    void push(int c,int rx,int ry,int fx,int fy){self.fx[c]=self.fx[c]+fx;self.fy[c]=self.fy[c]+fy;self.t[c]=self.t[c]+q_mul(rx,fy)-q_mul(ry,fx);}
+    void joint(Hinge p){int sa=q_sin(self.a[p.a]);int ca=q_cos(self.a[p.a]);int sb=q_sin(self.a[p.b]);int cb=q_cos(self.a[p.b]);int rax=-q_mul(p.ay,sa);int ray=q_mul(p.ay,ca);int rbx=-q_mul(p.by,sb);int rby=q_mul(p.by,cb);
+        int dx=self.x[p.b]+rbx-self.x[p.a]-rax;int dy=self.y[p.b]+rby-self.y[p.a]-ray;int ux=self.vx[p.b]-q_mul(self.w[p.b],rby)-self.vx[p.a]+q_mul(self.w[p.a],ray);int uy=self.vy[p.b]+q_mul(self.w[p.b],rbx)-self.vy[p.a]-q_mul(self.w[p.a],rax);
+        int fx=q_mul(dx,q_int(2000000))+q_mul(ux,q_int(1500));int fy=q_mul(dy,q_int(2000000))+q_mul(uy,q_int(1500));self.push(p.a,rax,ray,fx,fy);self.push(p.b,rbx,rby,-fx,-fy);
+        int bend=self.a[p.b]-self.a[p.a];int m=q_mul(p.turn,bend)+q_mul(p.rub,self.w[p.b]-self.w[p.a]);if(bend>p.hi){m+=q_mul(bend-p.hi,q_int(600));}if(bend<p.lo){m+=q_mul(bend-p.lo,q_int(600));}self.t[p.a]=self.t[p.a]+m;self.t[p.b]=self.t[p.b]-m;}
+    // Against the front, which leans back: its push is square to it, a little upwards, and it rubs.
+    void met(Pad p,Nose n){int c=p.c;int s=q_sin(self.a[c]);int e=q_cos(self.a[c]);int rx=q_mul(p.x,e)-q_mul(p.y,s);int ry=q_mul(p.x,s)+q_mul(p.y,e);int up=self.y[c]+ry;int back=q_mul(q_abs(up-n.hs),n.lean);if(up<n.hs){back=q_mul(n.hs-up,Q_ONE/2);}
+        int square=q_div(Q_ONE,q_sqrt(Q_ONE+q_mul(n.lean,n.lean)));int d=q_mul(n.x-back-self.x[c]-rx,square);if(d<=0||up<0){return;}if(self.touched<0){self.touched=self.ticks;}
+        int k=n.front;if(up>n.glass){k=n.panel;}k=q_div(q_mul(p.skin/1000,k),p.skin/1000+k/1000);int f=0;if(d>p.deep){f=q_mul(k,d);p.deep=d;p.most=f;}else{f=q_max(p.most-q_mul(k*4,p.deep-d),0);}
+        int nx=square;int ny=q_mul(square,n.lean);if(up<n.hs){ny=0;nx=Q_ONE;}int slide=self.vy[c]+q_mul(self.w[c],rx);int r=q_mul(q_mul(f,qn(4,10)),q_clamp(slide*10,-Q_ONE,Q_ONE));self.push(c,rx,ry,q_mul(f,nx),q_mul(f,ny)-r);}
+    void ground(int c,int out){int s=q_sin(self.a[c]);int e=q_cos(self.a[c]);int low=-qn(270,1000);int rx=q_mul(out,e)-q_mul(low,s);int ry=q_mul(out,s)+q_mul(low,e);int d=-(self.y[c]+ry);if(d<=0){return;}
+        int f=q_max(q_mul(d,q_int(150000))-q_mul(self.vy[c]+q_mul(self.w[c],rx),q_int(800)),0);int ux=self.vx[c]-q_mul(self.w[c],ry);self.push(c,rx,ry,-q_mul(q_mul(f,qn(6,10)),q_clamp(ux*20,-Q_ONE,Q_ONE)),f);}
+    void step(Nose n){for(int c=0;c<self.kg.len();c+=1){self.fx[c]=0;self.fy[c]=-q_mul(self.kg[c],G);self.t[c]=0;}
+        for(int i=0;i<self.pins.len();i+=1){self.joint(self.pins[i]);}
+        for(int i=0;i<self.pads.len();i+=1){self.met(self.pads[i],n);}self.ground(5,-qn(13,100));self.ground(5,qn(13,100));
+        // What a gauge in the head reads, smoothed at 1,000 Hz as the tests' are; and in the pelvis, at 180 Hz.
+        int ax=q_div(self.fx[0],self.kg[0]);int ay=q_div(self.fy[0],self.kg[0])+G;self.hx+=q_mul(ax-self.hx,qn(262,1000));self.hy+=q_mul(ay-self.hy,qn(262,1000));self.px+=q_mul(q_div(self.fx[3],self.kg[3])-self.px,qn(47,1000));
+        int g=q_div(q_sqrt(q_mul(self.hx/64,self.hx/64)+q_mul(self.hy/64,self.hy/64))*64,G);self.head=q_max(self.head,g);self.pelvis=q_max(self.pelvis,q_abs(q_div(self.px,G)));if(self.ticks%24==0){self.felt.push(g);}
+        for(int c=0;c<self.kg.len();c+=1){self.vx[c]=self.vx[c]+q_div(self.fx[c],self.kg[c])/DT;self.vy[c]=self.vy[c]+q_div(self.fy[c],self.kg[c])/DT;self.w[c]=self.w[c]+q_div(self.t[c],self.spin[c])/DT;self.x[c]=self.x[c]+self.vx[c]/DT;self.y[c]=self.y[c]+self.vy[c]/DT;self.a[c]=self.a[c]+self.w[c]/DT;}
+        n.x+=n.v/DT;self.ticks+=1;}
+    // A tenth of a second to settle on its feet, then the gauges are set to nought and the train comes.
+    void run(Nose n,int ms){int v=n.v;n.v=0;n.x=-q_int(5);while(self.ticks<DT/10){self.step(n);}self.ticks=0;self.head=0;self.pelvis=0;self.felt.clear();n.v=v;n.x=-qn(25,100);while(self.ticks<ms*DT/1000){self.step(n);}self.scores();}
+    // The most, over any stretch of up to 15 ms, of its length times its mean to the power of 2.5.
+    void scores(){for(int i=0;i<self.felt.len();i+=1){int sum=0;for(int j=i;j<self.felt.len()&&j<i+15;j+=1){sum+=self.felt[j];int n=j-i+1;int mean=sum/n;self.hic=q_max(self.hic,q_mul(q_mul(mean,mean),q_sqrt(mean))/1000*n);}}}
+    int goes(){int p=0;int kg=0;for(int c=0;c<self.kg.len();c+=1){p+=q_mul(self.kg[c],self.vx[c]);kg+=self.kg[c];}return q_div(p,kg);}
+}
+// Weights: Humanetics' user manual for the pedestrian dummy, table 4.1.1. Heights: the same manual's sitting height, shoulder, hip and knee, with 3 cm of shoe. How each piece resists being turned is reckoned from its length.
+export Dummy dummy(bool facing){Dummy d=new Dummy{kg:new List<int>(),spin:new List<int>(),x:new List<int>(),y:new List<int>(),a:new List<int>(),vx:new List<int>(),vy:new List<int>(),w:new List<int>(),fx:new List<int>(),fy:new List<int>(),t:new List<int>(),pins:new List<Hinge>(),pads:new List<Pad>(),felt:new List<int>(),hx:0,hy:0,px:0,head:0,hic:0,pelvis:0,ticks:0,touched:-1};
+    int _h=d.piece(4540,226,1610);int _n=d.piece(1540,50,1490);int _c=d.piece(17190,3000,1250);int _p=d.piece(23450,3000,990);int _t=d.piece(11880,1600,730);int _s=d.piece(11320,2500,270);int _r=d.piece(8540,2200,1100);
+    d.pin(1,0,1550,120,20,-60,60);d.pin(2,1,1430,120,20,-60,60);d.pin(3,2,1080,300,100,-50,50);d.pin(2,6,1380,1,10,-300,300);
+    if(facing){d.pin(3,4,920,20,100,-20,150);d.pin(4,5,520,20,50,-200,2);}else{d.pin(3,4,920,150,100,-40,40);d.pin(4,5,520,300,50,-15,15);}
+    // Skins, N/m: the head from its drop of 0.376 m onto steel, 250 g; the chest from 5.5 kN at 68 mm; the knee from 5.2 kN by 5 kg at 2.1 m/s.
+    if(facing){d.pad(0,100,1610,3700);d.pad(2,115,1300,81);d.pad(3,120,960,150);d.pad(4,60,540,1250);d.pad(5,55,350,1250);}
+    else{d.pad(0,78,1610,3700);d.pad(2,215,1370,81);d.pad(3,180,930,150);d.pad(4,110,540,300);d.pad(5,90,350,300);}
+    return d;}

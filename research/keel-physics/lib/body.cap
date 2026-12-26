@@ -16,202 +16,826 @@
 // Leimkuhler and McLachlan 1997): a turn about s itself, as if the body were a ball, and turns about its own axes for what is left
 // over. For a ball or anything with an axis of symmetry there is no approximation beyond rounding. For other bodies the energy is
 // wrong by an amount that goes with the square of the step and does not grow.
-const int A_ONE=1073741824;                       // attitudes: 1/2^30
-const int A_HALF=536870912;
-export const int K_BITS=40;                       // squared radii of gyration: 1/2^40 m2
-export enum Form_ { Ground, Ball(int radius), Block(int hx,int hy,int hz), Drum(int radius,int half), Pill(int radius,int half), Hull }        // metres; a drum and a pill lie along their own z
+const int A_ONE = 1073741824;                       // attitudes: 1/2^30
+const int A_HALF = 536870912;
+// 1.9 in 1/2^30: half the furthest a body is turned in one step, 3.8 radians. The sums for sine and cosine are good past it, and its square can still be counted
+const int MOST_TURN = 2040109466;
+export const int K_BITS = 40;                       // squared radii of gyration: 1/2^40 m2
+// metres; a drum and a pill lie along their own z
+export enum Form_ {
+    Ground, Ball(int radius), Block(int hx, int hy, int hz), Drum(int radius, int half),
+    Pill(int radius, int half), Hull
+}
 
 export struct Rigid {
-    Form_ form;int mass;                          // kg
-    int k1;int k2;int k3;int k;                   // squared radii of gyration about its own axes, and the largest; 1/2^40 m2
-    int r1;int r2;int r3;int rm;int lo;int hi;    // k over each; the middle one of the three; which axes are left over
-    bool held;int ik;int is;                      // the ground, or anything nothing moves; one over k, 1/m2, as ik over 2^is
-    int px;int py;int pz;                         // place of the centre of mass, 1/2^32 m
-    int vx;int vy;int vz;                         // m/s
-    int qw;int qx;int qy;int qz;                  // attitude: a unit quaternion, 1/2^30
-    int sx;int sy;int sz;                         // spin, rad/s: see above
-    int wx;int wy;int wz;                         // rate of turn, rad/s, worked out from spin and attitude
-    int m11;int m12;int m13;int m21;int m22;int m23;int m31;int m32;int m33;      // its axes in the world: columns of the turning matrix
-    int ax;int ay;int az;int bx;int by;int bz;    // pushes for this step: m/s2, and rad/s2 as a change of spin
-    int tw;int tx;int ty;int tz;int ex;int ey;int ez;                             // where it will be at the end of the step
-    int kind;int radius;int half;int reach;Solid solid;                          // for touching: 1 ball, 2 pill, 3 flat faces; rounding; half its straight part; the ball it fits in
-    List<int> wv;List<int> wn;List<int> wd;int fresh;                            // corners, face normals and edge directions along the world's axes, and the step they were worked out for
-    int grip;int bounce;int roll;                 // friction and bounce, 0 to 1; rolling resistance, metres
-    bool asleep;int quiet;int root;int stirred;bool pinned;                      // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin
-    int cx;int cy;int cz;int near;                // cell of the grid; how far it may go in this step, m
-    int bvx;int bvy;int bvz;int bwx;int bwy;int bwz;                             // a push out of what it has sunk into: moves it, and is then forgotten
-    int dx;int dy;int dz;                         // how far a bounce has set it back in this step, m
-    int h1;int h2;int h3;                         // answers from the methods below, which allocate nothing
+    int swift;                                                                            // spin below which it cannot be turning too fast to count
+    Form_ form; int mass;                                                                 // kg
+    int k1; int k2; int k3; int k;                                                        // squared radii of gyration about its own axes, and the largest; 1/2^40 m2
+    int r1; int r2; int r3; int rm; int lo; int hi;                                       // k over each; the middle one of the three; which axes are left over
+    bool held; int ik; int is;                                                            // the ground, or anything nothing moves; one over k, 1/m2, as ik over 2^is
+    int px; int py; int pz;                                                               // place of the centre of mass, 1/2^32 m
+    int vx; int vy; int vz;                                                               // m/s
+    int qw; int qx; int qy; int qz;                                                       // attitude: a unit quaternion, 1/2^30
+    int sx; int sy; int sz;                                                               // spin, rad/s: see above
+    int wx; int wy; int wz;                                                               // rate of turn, rad/s, worked out from spin and attitude
+    int m11; int m12; int m13; int m21; int m22; int m23; int m31; int m32; int m33;      // its axes in the world: columns of the turning matrix
+    int ax; int ay; int az; int bx; int by; int bz;                                       // pushes for this step: m/s2, and rad/s2 as a change of spin
+    int tw; int tx; int ty; int tz; int ex; int ey; int ez;                               // where it will be at the end of the step
+    // for touching: 1 ball, 2 pill, 3 flat faces; rounding; half its straight part; the ball it fits in
+    int kind; int radius; int half; int reach; Solid solid;
+    // corners, face normals and edge directions along the world's axes, and the step they were worked out for
+    List<int> wv; List<int> wn; List<int> wd; int fresh;
+    int grip; int bounce; int roll;                 // friction and bounce, 0 to 1; rolling resistance, metres
+    // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin
+    bool quick; bool asleep; int quiet; int root; int stirred; bool pinned;
+    int cx; int cy; int cz; int near;                                                 // cell of the grid; how far it may go in this step, m
+    int bvx; int bvy; int bvz; int bwx; int bwy; int bwz;                             // a push out of what it has sunk into: moves it, and is then forgotten
+    int dx; int dy; int dz;                                                           // how far a bounce has set it back in this step, m
+    int crew;                                                                         // parts of one thing, such as a person, have the same number and do not push each other; 0: by itself
+    int h1; int h2; int h3;                                                           // answers from the methods below, which allocate nothing
 
-    bool fixed(){return self.held;}
-    void put(int x,int y,int z){self.px=x*FINE_PER_F;self.py=y*FINE_PER_F;self.pz=z*FINE_PER_F;}
-    void moving(int x,int y,int z){self.vx=x;self.vy=y;self.vz=z;}
-    int x(){return (self.px+32)>>6;} int y(){return (self.py+32)>>6;} int z(){return (self.pz+32)>>6;}     // m
+    bool fixed() { return self.held; }
+    void put(int x, int y, int z) {
+        self.px = x * FINE_PER_F;
+        self.py = y * FINE_PER_F;
+        self.pz = z * FINE_PER_F;
+    }
+    void moving(int x, int y, int z) {
+        self.vx = x;
+        self.vy = y;
+        self.vz = z;
+    }
+    // m
+    int x() { return (self.px + 32) >> 6; }
+    int y() { return (self.py + 32) >> 6; }
+    int z() { return (self.pz + 32) >> 6; }
     // Turn it about an axis through its centre (any length), by an angle in radians, from however it lies now.
-    void turned(int x,int y,int z,int angle){
-        int l=f_most(f_length(x,y,z),1);int h=f_to_q(angle)/2;int s=q_sin(h);int c=q_cos(h)*4;
-        int a=f_div(x,l);int b=f_div(y,l);int d=f_div(z,l);self.tw=self.qw;self.tx=self.qx;self.ty=self.qy;self.tz=self.qz;
-        self.world_turn(c,q_mul(s,f_to_q(a))*4,q_mul(s,f_to_q(b))*4,q_mul(s,f_to_q(d))*4);self.steady();self.steady();self.adopt();
+    void turned(int x, int y, int z, int angle) {
+        int l = f_most(f_length(x, y, z), 1); int h = f_to_q(angle) / 2; int s = q_sin(h); int c = q_cos(h) * 4;
+        int a = f_div(x, l);
+        int b = f_div(y, l);
+        int d = f_div(z, l);
+        self.tw = self.qw;
+        self.tx = self.qx;
+        self.ty = self.qy;
+        self.tz = self.qz;
+        self.world_turn(c, q_mul(s, f_to_q(a)) * 4, q_mul(s, f_to_q(b)) * 4, q_mul(s, f_to_q(d)) * 4);
+        self.steady();
+        self.steady();
+        self.adopt();
     }
     // Attitude from a turning matrix, row by row, science/real's numbers: by its largest part, so that nothing small is divided by.
-    void attitude(List<int> e){int w=Q_ONE+e[0]+e[4]+e[8];int x=Q_ONE+e[0]-e[4]-e[8];int y=Q_ONE-e[0]+e[4]-e[8];int z=Q_ONE-e[0]-e[4]+e[8];int a=e[7]-e[5];int b=e[2]-e[6];int c=e[3]-e[1];int d=e[3]+e[1];int f=e[2]+e[6];int g=e[7]+e[5];
-        int m=q_max(w,q_max(x,q_max(y,z)));if(m==w){x=a;y=b;z=c;}else if(m==x){w=a;y=d;z=f;}else if(m==y){w=b;x=d;z=g;}else{w=c;x=f;y=g;}
-        int l=q_sqrt(q_mul(w,w)+q_mul(x,x)+q_mul(y,y)+q_mul(z,z));self.tw=q_div(w,l)*4;self.tx=q_div(x,l)*4;self.ty=q_div(y,l)*4;self.tz=q_div(z,l)*4;self.steady();self.steady();self.adopt();}
-    // Its rate of turn, rad/s. Attitude first: spin depends on it.
-    void spinning(int x,int y,int z){
-        int a=f_mul(self.m11,x)+f_mul(self.m21,y)+f_mul(self.m31,z);int b=f_mul(self.m12,x)+f_mul(self.m22,y)+f_mul(self.m32,z);int c=f_mul(self.m13,x)+f_mul(self.m23,y)+f_mul(self.m33,z);
-        a=f_div(a,self.r1);b=f_div(b,self.r2);c=f_div(c,self.r3);
-        self.sx=f_mul(self.m11,a)+f_mul(self.m12,b)+f_mul(self.m13,c);self.sy=f_mul(self.m21,a)+f_mul(self.m22,b)+f_mul(self.m23,c);self.sz=f_mul(self.m31,a)+f_mul(self.m32,b)+f_mul(self.m33,c);self.whirl();
+    void attitude(List<int> e) {
+        int w = Q_ONE + e[0] + e[4] + e[8];
+        int x = Q_ONE + e[0] - e[4] - e[8];
+        int y = Q_ONE - e[0] + e[4] - e[8];
+        int z = Q_ONE - e[0] - e[4] + e[8];
+        int a = e[7] - e[5];
+        int b = e[2] - e[6];
+        int c = e[3] - e[1];
+        int d = e[3] + e[1];
+        int f = e[2] + e[6];
+        int g = e[7] + e[5];
+        int m = q_max(w, q_max(x, q_max(y, z)));
+        if (m == w) {
+            x = a;
+            y = b;
+            z = c;
+        } else if (m == x) {
+            w = a;
+            y = d;
+            z = f;
+        } else if (m == y) {
+            w = b;
+            x = d;
+            z = g;
+        } else {
+            w = c;
+            x = f;
+            y = g;
+        }
+        int l = q_sqrt(q_mul(w, w) + q_mul(x, x) + q_mul(y, y) + q_mul(z, z));
+        self.tw = q_div(w, l) * 4;
+        self.tx = q_div(x, l) * 4;
+        self.ty = q_div(y, l) * 4;
+        self.tz = q_div(z, l) * 4;
+        self.steady();
+        self.steady();
+        self.adopt();
     }
-    void push(int x,int y,int z){if(self.fixed()){return;}self.ax+=q_to_f(q_div(x,self.mass));self.ay+=q_to_f(q_div(y,self.mass));self.az+=q_to_f(q_div(z,self.mass));}
-    void twist(int x,int y,int z){if(self.fixed()){return;}int by_=self.moment();self.bx+=q_to_f(q_div(f_to_q(x),by_));self.by+=q_to_f(q_div(f_to_q(y),by_));self.bz+=q_to_f(q_div(f_to_q(z),by_));}
+    // Its rate of turn, rad/s. Attitude first: spin depends on it.
+    void spinning(int x, int y, int z) {
+        int a = f_mul(self.m11, x) + f_mul(self.m21, y) + f_mul(self.m31, z);
+        int b = f_mul(self.m12, x) + f_mul(self.m22, y) + f_mul(self.m32, z);
+        int c = f_mul(self.m13, x) + f_mul(self.m23, y) + f_mul(self.m33, z);
+        a = f_div(a, self.r1); b = f_div(b, self.r2); c = f_div(c, self.r3);
+        self.sx = f_mul(self.m11, a) + f_mul(self.m12, b) + f_mul(self.m13, c);
+        self.sy = f_mul(self.m21, a) + f_mul(self.m22, b) + f_mul(self.m23, c);
+        self.sz = f_mul(self.m31, a) + f_mul(self.m32, b) + f_mul(self.m33, c);
+        self.whirl();
+    }
+    void push(int x, int y, int z) {
+        if (self.fixed()) { return; }
+        self.ax += q_to_f(q_div(x, self.mass));
+        self.ay += q_to_f(q_div(y, self.mass));
+        self.az += q_to_f(q_div(z, self.mass));
+    }
+    void twist(int x, int y, int z) {
+        if (self.fixed()) { return; }
+        int by_ = self.moment();
+        self.bx += q_to_f(q_div(f_to_q(x), by_));
+        self.by += q_to_f(q_div(f_to_q(y), by_));
+        self.bz += q_to_f(q_div(f_to_q(z), by_));
+    }
     // Newtons at a place r metres from its centre, both along the world's axes.
-    void push_at(int rx,int ry,int rz,int x,int y,int z){self.push(x,y,z);
-        self.twist(q_to_f(q_mul(f_to_q(ry),f_to_q(z))-q_mul(f_to_q(rz),f_to_q(y))),q_to_f(q_mul(f_to_q(rz),f_to_q(x))-q_mul(f_to_q(rx),f_to_q(z))),q_to_f(q_mul(f_to_q(rx),f_to_q(y))-q_mul(f_to_q(ry),f_to_q(x))));}
-    int moment(){return f_most(q_mul(f_to_q(self.mass),self.k>>12),1);}           // the largest moment of inertia, kg m2, in science/real's numbers
+    void push_at(int rx, int ry, int rz, int x, int y, int z) { self.push(x, y, z);
+        self.twist(q_to_f(q_mul(f_to_q(ry), f_to_q(z)) - q_mul(f_to_q(rz), f_to_q(y))),
+            q_to_f(q_mul(f_to_q(rz), f_to_q(x)) - q_mul(f_to_q(rx), f_to_q(z))),
+            q_to_f(q_mul(f_to_q(rx), f_to_q(y)) - q_mul(f_to_q(ry), f_to_q(x))));
+    }
+    // Turn it so that its own z, which is the length of a pill or a drum, lies along x y z, by the shortest way from the world's z.
+    void along_z(int x, int y, int z) {
+        int l = f_length(x, y, z);
+        if (l == 0) { return; }
+        x = f_div(x, l);
+        y = f_div(y, l);
+        z = f_div(z, l);
+        if (z < -F_ONE * 9999 / 10000) {
+            self.tw = 0;
+            self.tx = A_ONE;
+            self.ty = 0;
+            self.tz = 0;
+            self.adopt();
+            return;
+        }
+        int w = F_ONE + z;
+        int n = f_length(-y, x, w);
+        self.tw = f_div(w, n) * 16;
+        self.tx = f_div(-y, n) * 16;
+        self.ty = f_div(x, n) * 16;
+        self.tz = 0;
+        self.steady();
+        self.steady();
+        self.adopt();
+    }
+    int moment() { return f_most(q_mul(f_to_q(self.mass), self.k >> 12), 1); }           // the largest moment of inertia, kg m2, in science/real's numbers
 
     // h1 h2 h3: a place in the body, given along its own axes, as an arm from its centre along the world's.
-    void arm(int a,int b,int c){self.h1=f_dot(self.m11,self.m12,self.m13,a,b,c);self.h2=f_dot(self.m21,self.m22,self.m23,a,b,c);self.h3=f_dot(self.m31,self.m32,self.m33,a,b,c);}
+    void arm(int a, int b, int c) {
+        self.h1 = f_dot(self.m11, self.m12, self.m13, a, b, c);
+        self.h2 = f_dot(self.m21, self.m22, self.m23, a, b, c);
+        self.h3 = f_dot(self.m31, self.m32, self.m33, a, b, c);
+    }
     // The other way: an arm along the world's axes as the body has it.
-    void inward(int x,int y,int z){self.h1=f_dot(self.m11,self.m21,self.m31,x,y,z);self.h2=f_dot(self.m12,self.m22,self.m32,x,y,z);self.h3=f_dot(self.m13,self.m23,self.m33,x,y,z);}
+    void inward(int x, int y, int z) {
+        self.h1 = f_dot(self.m11, self.m21, self.m31, x, y, z);
+        self.h2 = f_dot(self.m12, self.m22, self.m32, x, y, z);
+        self.h3 = f_dot(self.m13, self.m23, self.m33, x, y, z);
+    }
     // The same with the attitude it will have at the end of the step.
-    void arm_then(int a,int b,int c){
-        int w=self.tw;int x=self.tx;int y=self.ty;int z=self.tz;
-        self.h1=f_mul(A_to_f(A_ONE/2*A_ONE-y*y-z*z),a)+f_mul(A_to_f(x*y-w*z),b)+f_mul(A_to_f(x*z+w*y),c);
-        self.h2=f_mul(A_to_f(x*y+w*z),a)+f_mul(A_to_f(A_ONE/2*A_ONE-x*x-z*z),b)+f_mul(A_to_f(y*z-w*x),c);
-        self.h3=f_mul(A_to_f(x*z-w*y),a)+f_mul(A_to_f(y*z+w*x),b)+f_mul(A_to_f(A_ONE/2*A_ONE-x*x-y*y),c);
+    void arm_then(int a, int b, int c) {
+        int w = self.tw; int x = self.tx; int y = self.ty; int z = self.tz;
+        self.h1 = f_mul(A_to_f(A_ONE / 2 * A_ONE - y * y - z * z), a) + f_mul(A_to_f(x * y - w * z), b) + f_mul(A_to_f(x * z + w * y), c);
+        self.h2 = f_mul(A_to_f(x * y + w * z), a) + f_mul(A_to_f(A_ONE / 2 * A_ONE - x * x - z * z), b) + f_mul(A_to_f(y * z - w * x), c);
+        self.h3 = f_mul(A_to_f(x * z - w * y), a) + f_mul(A_to_f(y * z + w * x), b) + f_mul(A_to_f(A_ONE / 2 * A_ONE - x * x - y * y), c);
     }
     // h1 h2 h3: change in the rate of turn for a change of spin. Along its own axes first, where a thin rod's large ratios meet only
     // the small part they belong to.
-    void turn_for(int x,int y,int z){
-        int a=f_mul(f_dot(self.m11,self.m21,self.m31,x,y,z),self.r1);int b=f_mul(f_dot(self.m12,self.m22,self.m32,x,y,z),self.r2);int c=f_mul(f_dot(self.m13,self.m23,self.m33,x,y,z),self.r3);self.arm(a,b,c);
+    void turn_for(int x, int y, int z) {
+        int a = f_mul(f_dot(self.m11, self.m21, self.m31, x, y, z), self.r1);
+        int b = f_mul(f_dot(self.m12, self.m22, self.m32, x, y, z), self.r2);
+        int c = f_mul(f_dot(self.m13, self.m23, self.m33, x, y, z), self.r3);
+        self.arm(a, b, c);
     }
-    void whirl(){self.turn_for(self.sx,self.sy,self.sz);self.wx=self.h1;self.wy=self.h2;self.wz=self.h3;}
+    // Nothing turns faster than SWIFTEST: past twice that the engine could not count it. What would is slowed to it.
+    void whirl() {
+        if (f_abs(self.sx) + f_abs(self.sy) + f_abs(self.sz) > self.swift) { self.slowed(SWIFTEST); }
+        self.turn_for(self.sx, self.sy, self.sz);
+        self.wx = self.h1;
+        self.wy = self.h2;
+        self.wz = self.h3;
+    }
+    bool races() { return f_abs(self.sx) + f_abs(self.sy) + f_abs(self.sz) > f_least(self.swift / 10 * 11, COUNTED); }
+    void slowed(int limit) {
+        int a = f_abs(f_dot(self.m11, self.m21, self.m31, self.sx, self.sy, self.sz));
+        int b = f_abs(f_dot(self.m12, self.m22, self.m32, self.sx, self.sy, self.sz));
+        int c = f_abs(f_dot(self.m13, self.m23, self.m33, self.sx, self.sy, self.sz));
+        int by = F_ONE;
+        by = f_least(by, share_left(a, self.r1, limit));
+        by = f_least(by, share_left(b, self.r2, limit));
+        by = f_least(by, share_left(c, self.r3, limit));
+        if (by < F_ONE) {
+            self.sx = f_mul(self.sx, by);
+            self.sy = f_mul(self.sy, by);
+            self.sz = f_mul(self.sz, by);
+        }
+    }
     // h1 h2 h3: velocity, m/s, of the part of the body at an arm from its centre.
-    void speed_at(int rx,int ry,int rz){self.h1=self.vx+f_mul(self.wy,rz)-f_mul(self.wz,ry);self.h2=self.vy+f_mul(self.wz,rx)-f_mul(self.wx,rz);self.h3=self.vz+f_mul(self.wx,ry)-f_mul(self.wy,rx);}
+    void speed_at(int rx, int ry, int rz) {
+        self.h1 = self.vx + f_mul(self.wy, rz) - f_mul(self.wz, ry);
+        self.h2 = self.vy + f_mul(self.wz, rx) - f_mul(self.wx, rz);
+        self.h3 = self.vz + f_mul(self.wx, ry) - f_mul(self.wy, rx);
+    }
+    // h1 h2 h3: an arm, but no further out than the body's own skin if it is several times that. A thin pill is looked at across its length too, since that is where it turns so easily.
+    void on_skin(int x, int y, int z) {
+        int l = f_abs(x) + f_abs(y) + f_abs(z);
+        if (l > self.reach * 4) {
+            int c = f_div(self.reach, l);
+            x = f_mul(x, c);
+            y = f_mul(y, c);
+            z = f_mul(z, c);
+        }
+        if (self.kind == 2) {
+            int d = f_dot(x, y, z, self.m13, self.m23, self.m33);
+            int ax = f_mul(d, self.m13);
+            int ay = f_mul(d, self.m23);
+            int az = f_mul(d, self.m33);
+            int o = f_abs(x - ax) + f_abs(y - ay) + f_abs(z - az);
+            if (o > self.radius * 4) {
+                int c = f_div(self.radius, o);
+                x = ax + f_mul(x - ax, c);
+                y = ay + f_mul(y - ay, c);
+                z = az + f_mul(z - az, c);
+            }
+        }
+        self.h1 = x;
+        self.h2 = y;
+        self.h3 = z;
+        if (self.swift < 20 * F_ONE && self.kind != 2) { self.not_across(x, y, z); }
+    }
+    // Any other long thin body, such as a rafter: a touch still far off to its side would turn it about its length faster than can be counted (over 2,047, which stops the program).
+    // Half as far out across that length, and again, until it is well inside. Nothing that could be counted is changed: at its own skin these come to 3 or less.
+    void not_across(int x, int y, int z) {
+        self.inward(x, y, z);
+        int a = self.h1;
+        int b = self.h2;
+        int c = self.h3;
+        bool far = false;
+        while (self.whips(b, c, self.r1)) {
+            b = b / 2;
+            c = c / 2;
+            far = true;
+        }
+        while (self.whips(a, c, self.r2)) {
+            a = a / 2;
+            c = c / 2;
+            far = true;
+        }
+        while (self.whips(a, b, self.r3)) {
+            a = a / 2;
+            b = b / 2;
+            far = true;
+        }
+        if (far) { self.arm(a, b, c); } else {
+            self.h1 = x;
+            self.h2 = y;
+            self.h3 = z;
+        }
+    }
+    bool whips(int a, int b, int r) {
+        int out = f_abs(a) + f_abs(b);
+        int c = (self.over_k(out) >> 13) * (r >> 13);
+        return c > 1000 * F_ONE || (c >> 13) * (out >> 13) > 1000 * F_ONE;
+    }
     // An arm over k, 1/m. Any arm up to 512 m: ik is kept under 2^28.
-    int over_k(int a){return (a*self.ik+(1<<(self.is-1)))>>self.is;}
+    int over_k(int a) { return (a * self.ik + (1 << (self.is - 1))) >> self.is; }
     // A blow at an arm from its centre: the change it makes in the speed of the centre, m/s.
-    void blow(int rx,int ry,int rz,int a,int b,int c){
-        if(self.held){return;}
-        self.vx+=a;self.vy+=b;self.vz+=c;
-        rx=self.over_k(rx);ry=self.over_k(ry);rz=self.over_k(rz);int d=f_mul(ry,c)-f_mul(rz,b);int e=f_mul(rz,a)-f_mul(rx,c);int f=f_mul(rx,b)-f_mul(ry,a);
-        self.sx+=d;self.sy+=e;self.sz+=f;self.turn_for(d,e,f);self.wx+=self.h1;self.wy+=self.h2;self.wz+=self.h3;
+    void blow(int rx, int ry, int rz, int a, int b, int c) {
+        if (self.held) { return; }
+        self.vx += a; self.vy += b; self.vz += c;
+        rx = self.over_k(rx);
+        ry = self.over_k(ry);
+        rz = self.over_k(rz);
+        int load = ((f_abs(rx) + f_abs(ry) + f_abs(rz)) >> 13) * ((f_abs(a) + f_abs(b) + f_abs(c)) >> 13);
+        int d = 0;
+        int e = 0;
+        int f = 0;
+        if (load < COUNTED) {
+            d = f_mul(ry, c) - f_mul(rz, b);
+            e = f_mul(rz, a) - f_mul(rx, c);
+            f = f_mul(rx, b) - f_mul(ry, a);
+        }
+        // a very hard one, or on a very long arm: a few figures fewer
+        else {
+            rx = rx >> 6;
+            ry = ry >> 6;
+            rz = rz >> 6;
+            a = a >> 4;
+            b = b >> 4;
+            c = c >> 4;
+            d = f_mul(ry, c) - f_mul(rz, b);
+            e = f_mul(rz, a) - f_mul(rx, c);
+            f = f_mul(rx, b) - f_mul(ry, a);
+            int by = share_left(f_abs(d) + f_abs(e) + f_abs(f), F_ONE * 1024, COUNTED);
+            d = f_mul(d, by) * 1024;
+            e = f_mul(e, by) * 1024;
+            f = f_mul(f, by) * 1024;
+        }
+        self.sx += d;
+        self.sy += e;
+        self.sz += f;
+        if (self.races()) {
+            self.slowed(COUNTED);
+            self.turn_for(self.sx, self.sy, self.sz);
+            self.wx = self.h1;
+            self.wy = self.h2;
+            self.wz = self.h3;
+            return;
+        }
+        self.turn_for(d, e, f);
+        self.wx += self.h1;
+        self.wy += self.h2;
+        self.wz += self.h3;
+    }
+    // A blow at an arm that is certainly not too hard for bears(), whichever way it points.
+    int easily(int rx, int ry, int rz) {
+        int c = f_abs(self.over_k(rx)) + f_abs(self.over_k(ry)) + f_abs(self.over_k(rz));
+        return f_div(self.swift, f_most(c, 1024));
+    }
+    // What share of a blow at an arm it can take without being set turning faster than the engine counts: 1, or less. Everything is divided by 1,024 on the way, so that a blow far too hard can be asked about.
+    int bears(int rx, int ry, int rz, int a, int b, int c) {
+        if (self.held) { return F_ONE; }
+        rx = self.over_k(rx) >> 6;
+        ry = self.over_k(ry) >> 6;
+        rz = self.over_k(rz) >> 6;
+        a = a >> 4;
+        b = b >> 4;
+        c = c >> 4;
+        int d = f_mul(ry, c) - f_mul(rz, b);
+        int e = f_mul(rz, a) - f_mul(rx, c);
+        int f = f_mul(rx, b) - f_mul(ry, a);
+        int u = f_abs(f_dot(self.m11, self.m21, self.m31, d, e, f));
+        int v = f_abs(f_dot(self.m12, self.m22, self.m32, d, e, f));
+        int w = f_abs(f_dot(self.m13, self.m23, self.m33, d, e, f));
+        return f_least(share_left(u, f_most(self.r1, F_ONE) * 1024, COUNTED),
+            f_least(share_left(v, f_most(self.r2, F_ONE) * 1024, COUNTED),
+            share_left(w, f_most(self.r3, F_ONE) * 1024, COUNTED)));
     }
     // h1 h2 h3: how fast the place at an arm would move off if a blow along x y z changed the speed of the centre by one.
-    void yield_(int rx,int ry,int rz,int x,int y,int z){
-        if(self.held){self.h1=0;self.h2=0;self.h3=0;return;}
-        int cx=self.over_k(rx);int cy=self.over_k(ry);int cz=self.over_k(rz);self.turn_for(f_mul(cy,z)-f_mul(cz,y),f_mul(cz,x)-f_mul(cx,z),f_mul(cx,y)-f_mul(cy,x));int a=self.h1;int b=self.h2;int c=self.h3;
-        self.h1=x+f_mul(b,rz)-f_mul(c,ry);self.h2=y+f_mul(c,rx)-f_mul(a,rz);self.h3=z+f_mul(a,ry)-f_mul(b,rx);
+    void yield_(int rx, int ry, int rz, int x, int y, int z) {
+        if (self.held) { self.h1 = 0; self.h2 = 0; self.h3 = 0; return; }
+        int cx = self.over_k(rx);
+        int cy = self.over_k(ry);
+        int cz = self.over_k(rz);
+        self.turn_for(f_mul(cy, z) - f_mul(cz, y), f_mul(cz, x) - f_mul(cx, z), f_mul(cx, y) - f_mul(cy, x));
+        int a = self.h1;
+        int b = self.h2;
+        int c = self.h3;
+        self.h1 = x + f_mul(b, rz) - f_mul(c, ry);
+        self.h2 = y + f_mul(c, rx) - f_mul(a, rz);
+        self.h3 = z + f_mul(a, ry) - f_mul(b, rx);
     }
 
     // Half a step of gravity and pushes; hz steps a second.
-    void half_kick(int gx,int gy,int gz,int hz){if(self.held){return;}int n=hz*2;
-        self.vx+=f_over(gx+self.ax,n);self.vy+=f_over(gy+self.ay,n);self.vz+=f_over(gz+self.az,n);
-        if(self.bx!=0||self.by!=0||self.bz!=0){self.sx+=f_over(self.bx,n);self.sy+=f_over(self.by,n);self.sz+=f_over(self.bz,n);self.whirl();}}
+    void half_kick(int gx, int gy, int gz, int hz) { if (self.held) { return; } int n = hz * 2;
+        self.vx += f_over(gx + self.ax, n); self.vy += f_over(gy + self.ay, n); self.vz += f_over(gz + self.az, n);
+        if (self.bx != 0 || self.by != 0 || self.bz != 0) {
+            self.sx += f_over(self.bx, n);
+            self.sy += f_over(self.by, n);
+            self.sz += f_over(self.bz, n);
+            self.whirl();
+        }
+    }
     // Where it will be after one step at this speed and spin, if nothing more touches it: t and e.
-    void look_ahead(int hz){
-        self.ex=self.px;self.ey=self.py;self.ez=self.pz;self.tw=self.qw;self.tx=self.qx;self.ty=self.qy;self.tz=self.qz;if(self.held){return;}
-        self.ex+=f_over(self.vx*FINE_PER_F,hz);self.ey+=f_over(self.vy*FINE_PER_F,hz);self.ez+=f_over(self.vz*FINE_PER_F,hz);
-        if(self.sx==0&&self.sy==0&&self.sz==0){return;}
+    void look_ahead(int hz) {
+        self.ex = self.px;
+        self.ey = self.py;
+        self.ez = self.pz;
+        self.tw = self.qw;
+        self.tx = self.qx;
+        self.ty = self.qy;
+        self.tz = self.qz;
+        if (self.held) { return; }
+        self.ex += f_over(self.vx * FINE_PER_F, hz);
+        self.ey += f_over(self.vy * FINE_PER_F, hz);
+        self.ez += f_over(self.vz * FINE_PER_F, hz);
+        if (self.sx == 0 && self.sy == 0 && self.sz == 0) { return; }
+        if (self.races()) { self.slowed(COUNTED); }
         // As if a ball: about s. Half the angle, 1/2^30 of a radian.
-        int n=hz*2;int a=f_over((self.sx*self.rm)>>22,n);int b=f_over((self.sy*self.rm)>>22,n);int c=f_over((self.sz*self.rm)>>22,n);
-        int z=(a*a+b*b+c*c)>>30;int s=a_sine(z);self.world_turn(a_cosine(z),(a*s)>>30,(b*s)>>30,(c*s)>>30);
+        int n = hz * 2;
+        int a = f_over((self.sx * self.rm) >> 22, n);
+        int b = f_over((self.sy * self.rm) >> 22, n);
+        int c = f_over((self.sz * self.rm) >> 22, n);
+        int far = f_abs(a) + f_abs(b) + f_abs(c);
+        if (far > MOST_TURN) {
+            int by = (MOST_TURN << 10) / (far >> 10);
+            a = ((a >> 10) * by) >> 10;
+            b = ((b >> 10) * by) >> 10;
+            c = ((c >> 10) * by) >> 10;
+        }
+        int z = (a * a + b * b + c * c) >> 30; int s = a_sine(z); self.world_turn(a_cosine(z), (a * s) >> 30, (b * s) >> 30, (c * s) >> 30);
         // What is left: about its own axes, by the spin as the body sees it.
-        if(self.lo>0||self.hi>0){
-            self.h1=f_mul(self.m11,self.sx)+f_mul(self.m21,self.sy)+f_mul(self.m31,self.sz);self.h2=f_mul(self.m12,self.sx)+f_mul(self.m22,self.sy)+f_mul(self.m32,self.sz);self.h3=f_mul(self.m13,self.sx)+f_mul(self.m23,self.sy)+f_mul(self.m33,self.sz);
-            if(self.lo==0){self.own_turn(self.hi,n);}else if(self.hi==0){self.own_turn(self.lo,n);}else{self.own_turn(self.lo,n*2);self.own_turn(self.hi,n);self.own_turn(self.lo,n*2);}
+        if (self.lo > 0 || self.hi > 0) {
+            self.h1 = f_mul(self.m11, self.sx) + f_mul(self.m21, self.sy) + f_mul(self.m31, self.sz);
+            self.h2 = f_mul(self.m12, self.sx) + f_mul(self.m22, self.sy) + f_mul(self.m32, self.sz);
+            self.h3 = f_mul(self.m13, self.sx) + f_mul(self.m23, self.sy) + f_mul(self.m33, self.sz);
+            if (self.lo == 0) { self.own_turn(self.hi, n); } else if (self.hi == 0) { self.own_turn(self.lo, n); } else {
+                self.own_turn(self.lo, n * 2);
+                self.own_turn(self.hi, n);
+                self.own_turn(self.lo, n * 2);
+            }
         }
         self.steady();
     }
     // Rounding stretches the quaternion a little: bring it back to one.
-    void steady(){int l=(self.tw*self.tw+self.tx*self.tx+self.ty*self.ty+self.tz*self.tz)>>30;int d=(A_ONE-l)/2;self.tw+=(self.tw*d+A_HALF)>>30;self.tx+=(self.tx*d+A_HALF)>>30;self.ty+=(self.ty*d+A_HALF)>>30;self.tz+=(self.tz*d+A_HALF)>>30;}
+    void steady() {
+        int l = (self.tw * self.tw + self.tx * self.tx + self.ty * self.ty + self.tz * self.tz) >> 30;
+        int d = (A_ONE - l) / 2;
+        self.tw += (self.tw * d + A_HALF) >> 30;
+        self.tx += (self.tx * d + A_HALF) >> 30;
+        self.ty += (self.ty * d + A_HALF) >> 30;
+        self.tz += (self.tz * d + A_HALF) >> 30;
+    }
     // Corners, normals and directions for this step, worked out once however many bodies are near.
-    void face_world(int tick){
-        if(self.fresh==tick){return;}self.fresh=tick;Solid s=self.solid;
-        for(int i=0;i<s.nv;i+=1){int o=i*3;self.arm(s.v[o],s.v[o+1],s.v[o+2]);self.wv[o]=self.h1;self.wv[o+1]=self.h2;self.wv[o+2]=self.h3;}
-        for(int i=0;i<s.nf;i+=1){int o=i*3;self.arm(s.fn[o],s.fn[o+1],s.fn[o+2]);self.wn[o]=self.h1;self.wn[o+1]=self.h2;self.wn[o+2]=self.h3;}
-        for(int i=0;i<s.nd;i+=1){int o=i*3;self.arm(s.dir[o],s.dir[o+1],s.dir[o+2]);self.wd[o]=self.h1;self.wd[o+1]=self.h2;self.wd[o+2]=self.h3;}
+    void face_world(int tick) {
+        if (self.fresh == tick) { return; }
+        self.fresh = tick;
+        Solid s = self.solid;
+        for (int i = 0; i < s.nv; i += 1) {
+            int o = i * 3;
+            self.arm(s.v[o], s.v[o + 1], s.v[o + 2]);
+            self.wv[o] = self.h1;
+            self.wv[o + 1] = self.h2;
+            self.wv[o + 2] = self.h3;
+        }
+        for (int i = 0; i < s.nf; i += 1) {
+            int o = i * 3;
+            self.arm(s.fn[o], s.fn[o + 1], s.fn[o + 2]);
+            self.wn[o] = self.h1;
+            self.wn[o + 1] = self.h2;
+            self.wn[o + 2] = self.h3;
+        }
+        for (int i = 0; i < s.nd; i += 1) {
+            int o = i * 3;
+            self.arm(s.dir[o], s.dir[o + 1], s.dir[o + 2]);
+            self.wd[o] = self.h1;
+            self.wd[o + 1] = self.h2;
+            self.wd[o + 2] = self.h3;
+        }
     }
     // The least of n . corner over all its corners; by symmetry the greatest of a brick's is the same with the sign changed.
-    int low(int x,int y,int z){
-        if(self.solid.brick){return -(f_mul(f_abs(f_dot(self.m11,self.m21,self.m31,x,y,z)),self.solid.hx)+f_mul(f_abs(f_dot(self.m12,self.m22,self.m32,x,y,z)),self.solid.hy)+f_mul(f_abs(f_dot(self.m13,self.m23,self.m33,x,y,z)),self.solid.hz));}
-        List<int> v=self.wv;int m=1<<50;for(int o=0;o<v.len();o+=3){int d=(v[o]*x+v[o+1]*y+v[o+2]*z)>>F_BITS;if(d<m){m=d;}}return m;}
-    // A push out: moves and turns the place it will arrive at, and leaves its speed alone.
-    void shoved(int hz){if(self.bvx==0&&self.bvy==0&&self.bvz==0&&self.bwx==0&&self.bwy==0&&self.bwz==0){return;}
-        self.ex+=f_over(self.bvx*FINE_PER_F,hz);self.ey+=f_over(self.bvy*FINE_PER_F,hz);self.ez+=f_over(self.bvz*FINE_PER_F,hz);self.world_turn(A_ONE,f_over(self.bwx*8,hz),f_over(self.bwy*8,hz),f_over(self.bwz*8,hz));self.steady();
-        self.bvx=0;self.bvy=0;self.bvz=0;self.bwx=0;self.bwy=0;self.bwz=0;}
-    void halt(){self.vx=0;self.vy=0;self.vz=0;self.sx=0;self.sy=0;self.sz=0;self.wx=0;self.wy=0;self.wz=0;}
-    void arrive(){self.px=self.ex;self.py=self.ey;self.pz=self.ez;self.adopt();}
-    void adopt(){self.qw=self.tw;self.qx=self.tx;self.qy=self.ty;self.qz=self.tz;self.face_();self.whirl();}
-    void face_(){
-        int w=self.qw;int x=self.qx;int y=self.qy;int z=self.qz;int one=A_ONE/2*A_ONE;
-        self.m11=A_to_f(one-y*y-z*z);self.m12=A_to_f(x*y-w*z);self.m13=A_to_f(x*z+w*y);self.m21=A_to_f(x*y+w*z);self.m22=A_to_f(one-x*x-z*z);self.m23=A_to_f(y*z-w*x);self.m31=A_to_f(x*z-w*y);self.m32=A_to_f(y*z+w*x);self.m33=A_to_f(one-x*x-y*y);
+    int low(int x, int y, int z) {
+        if (self.solid.brick) {
+            return -(f_mul(f_abs(f_dot(self.m11, self.m21, self.m31, x, y, z)), self.solid.hx) +
+                f_mul(f_abs(f_dot(self.m12, self.m22, self.m32, x, y, z)), self.solid.hy) +
+                f_mul(f_abs(f_dot(self.m13, self.m23, self.m33, x, y, z)), self.solid.hz));
+        }
+        List<int> v = self.wv;
+        int m = 1 << 50;
+        for (int o = 0; o < v.len(); o += 3) {
+            int d = (v[o] * x + v[o + 1] * y + v[o + 2] * z) >> F_BITS;
+            if (d < m) { m = d; }
+        }
+        return m;
     }
-    void world_turn(int c,int a,int b,int d){int w=self.tw;int x=self.tx;int y=self.ty;int z=self.tz;
-        self.tw=(c*w-a*x-b*y-d*z+A_HALF)>>30;self.tx=(c*x+a*w+b*z-d*y+A_HALF)>>30;self.ty=(c*y-a*z+b*w+d*x+A_HALF)>>30;self.tz=(c*z+a*y-b*x+d*w+A_HALF)>>30;}
+    // A push out: moves and turns the place it will arrive at, and leaves its speed alone.
+    void shoved(int hz) {
+        if (self.bvx == 0 && self.bvy == 0 && self.bvz == 0 && self.bwx == 0 && self.bwy == 0 && self.bwz == 0) { return; }
+        self.ex += f_over(self.bvx * FINE_PER_F, hz);
+        self.ey += f_over(self.bvy * FINE_PER_F, hz);
+        self.ez += f_over(self.bvz * FINE_PER_F, hz);
+        self.world_turn(A_ONE, f_over(self.bwx * 8, hz), f_over(self.bwy * 8, hz), f_over(self.bwz * 8, hz));
+        self.steady();
+        self.bvx = 0; self.bvy = 0; self.bvz = 0; self.bwx = 0; self.bwy = 0; self.bwz = 0; }
+    void halt() {
+        self.vx = 0;
+        self.vy = 0;
+        self.vz = 0;
+        self.sx = 0;
+        self.sy = 0;
+        self.sz = 0;
+        self.wx = 0;
+        self.wy = 0;
+        self.wz = 0;
+    }
+    void arrive() {
+        self.px = self.ex;
+        self.py = self.ey;
+        self.pz = self.ez;
+        self.adopt();
+    }
+    void adopt() {
+        self.qw = self.tw;
+        self.qx = self.tx;
+        self.qy = self.ty;
+        self.qz = self.tz;
+        self.fresh = -1;
+        self.face_();
+        self.whirl();
+    }
+    void face_() {
+        int w = self.qw; int x = self.qx; int y = self.qy; int z = self.qz; int one = A_ONE / 2 * A_ONE;
+        self.m11 = A_to_f(one - y * y - z * z);
+        self.m12 = A_to_f(x * y - w * z);
+        self.m13 = A_to_f(x * z + w * y);
+        self.m21 = A_to_f(x * y + w * z);
+        self.m22 = A_to_f(one - x * x - z * z);
+        self.m23 = A_to_f(y * z - w * x);
+        self.m31 = A_to_f(x * z - w * y);
+        self.m32 = A_to_f(y * z + w * x);
+        self.m33 = A_to_f(one - x * x - y * y);
+    }
+    void world_turn(int c, int a, int b, int d) {
+        int w = self.tw;
+        int x = self.tx;
+        int y = self.ty;
+        int z = self.tz;
+        self.tw = (c * w - a * x - b * y - d * z + A_HALF) >> 30;
+        self.tx = (c * x + a * w + b * z - d * y + A_HALF) >> 30;
+        self.ty = (c * y - a * z + b * w + d * x + A_HALF) >> 30;
+        self.tz = (c * z + a * y - b * x + d * w + A_HALF) >> 30;
+    }
     // About one of its own axes at the rate that axis has left over; the spin seen by the body (h1 h2 h3) turns the other way.
-    void own_turn(int axis,int n){
-        int p=self.h1;int r=self.r1;if(axis==2){p=self.h2;r=self.r2;}if(axis==3){p=self.h3;r=self.r3;}
-        int a=f_over((p*(r-self.rm))>>22,n);int z=(a*a)>>30;int s=(a*a_sine(z)+A_HALF)>>30;int c=a_cosine(z);int s2=(2*s*c+(1<<33))>>34;int c2=F_ONE-((2*s*s+(1<<33))>>34);
-        int w=self.tw;int x=self.tx;int y=self.ty;int q=self.tz;
-        if(axis==1){self.tw=(c*w-s*x+A_HALF)>>30;self.tx=(c*x+s*w+A_HALF)>>30;self.ty=(c*y+s*q+A_HALF)>>30;self.tz=(c*q-s*y+A_HALF)>>30;int u=self.h2;self.h2=f_mul(c2,u)+f_mul(s2,self.h3);self.h3=f_mul(c2,self.h3)-f_mul(s2,u);}
-        if(axis==2){self.tw=(c*w-s*y+A_HALF)>>30;self.ty=(c*y+s*w+A_HALF)>>30;self.tx=(c*x-s*q+A_HALF)>>30;self.tz=(c*q+s*x+A_HALF)>>30;int u=self.h3;self.h3=f_mul(c2,u)+f_mul(s2,self.h1);self.h1=f_mul(c2,self.h1)-f_mul(s2,u);}
-        if(axis==3){self.tw=(c*w-s*q+A_HALF)>>30;self.tz=(c*q+s*w+A_HALF)>>30;self.tx=(c*x+s*y+A_HALF)>>30;self.ty=(c*y-s*x+A_HALF)>>30;int u=self.h1;self.h1=f_mul(c2,u)+f_mul(s2,self.h2);self.h2=f_mul(c2,self.h2)-f_mul(s2,u);}
+    void own_turn(int axis, int n) {
+        int p = self.h1;
+        int r = self.r1;
+        if (axis == 2) {
+            p = self.h2;
+            r = self.r2;
+        }
+        if (axis == 3) {
+            p = self.h3;
+            r = self.r3;
+        }
+        int a = f_over((p * (r - self.rm)) >> 22, n);
+        a = f_least(f_most(a, -MOST_TURN), MOST_TURN);
+        int z = (a * a) >> 30;
+        int s = (a * a_sine(z) + A_HALF) >> 30;
+        int c = a_cosine(z);
+        int s2 = (2 * s * c + (1 << 33)) >> 34;
+        int c2 = F_ONE - ((2 * s * s + (1 << 33)) >> 34);
+        int w = self.tw; int x = self.tx; int y = self.ty; int q = self.tz;
+        if (axis == 1) {
+            self.tw = (c * w - s * x + A_HALF) >> 30;
+            self.tx = (c * x + s * w + A_HALF) >> 30;
+            self.ty = (c * y + s * q + A_HALF) >> 30;
+            self.tz = (c * q - s * y + A_HALF) >> 30;
+            int u = self.h2;
+            self.h2 = f_mul(c2, u) + f_mul(s2, self.h3);
+            self.h3 = f_mul(c2, self.h3) - f_mul(s2, u);
+        }
+        if (axis == 2) {
+            self.tw = (c * w - s * y + A_HALF) >> 30;
+            self.ty = (c * y + s * w + A_HALF) >> 30;
+            self.tx = (c * x - s * q + A_HALF) >> 30;
+            self.tz = (c * q + s * x + A_HALF) >> 30;
+            int u = self.h3;
+            self.h3 = f_mul(c2, u) + f_mul(s2, self.h1);
+            self.h1 = f_mul(c2, self.h1) - f_mul(s2, u);
+        }
+        if (axis == 3) {
+            self.tw = (c * w - s * q + A_HALF) >> 30;
+            self.tz = (c * q + s * w + A_HALF) >> 30;
+            self.tx = (c * x + s * y + A_HALF) >> 30;
+            self.ty = (c * y - s * x + A_HALF) >> 30;
+            int u = self.h1;
+            self.h1 = f_mul(c2, u) + f_mul(s2, self.h2);
+            self.h2 = f_mul(c2, self.h2) - f_mul(s2, u);
+        }
     }
     // Joules, in science/real's numbers (1/2^28): of moving, of turning. Height gives the rest: see world.cap.
-    int of_moving(){if(self.held){return 0;}int x=f_to_q(self.vx);int y=f_to_q(self.vy);int z=f_to_q(self.vz);return q_mul(f_to_q(self.mass),q_mul(x,x)+q_mul(y,y)+q_mul(z,z))/2;}
-    int of_turning(){if(self.held){return 0;}return q_mul(self.moment(),q_mul(f_to_q(self.sx),f_to_q(self.wx))+q_mul(f_to_q(self.sy),f_to_q(self.wy))+q_mul(f_to_q(self.sz),f_to_q(self.wz)))/2;}
+    int of_moving() {
+        if (self.held) { return 0; }
+        int x = f_to_q(self.vx);
+        int y = f_to_q(self.vy);
+        int z = f_to_q(self.vz);
+        return q_mul(f_to_q(self.mass), q_mul(x, x) + q_mul(y, y) + q_mul(z, z)) / 2;
+    }
+    int of_turning() {
+        if (self.held) { return 0; }
+        return q_mul(self.moment(), q_mul(f_to_q(self.sx), f_to_q(self.wx)) +
+            q_mul(f_to_q(self.sy), f_to_q(self.wy)) + q_mul(f_to_q(self.sz), f_to_q(self.wz))) / 2;
+    }
 }
-int A_to_f(int a){return (a+(1<<32))>>33;}        // twice a product of two parts of an attitude
+int A_to_f(int a) { return (a + (1 << 32)) >> 33; }        // twice a product of two parts of an attitude
 // Cosine of u, and sine of u over u, given u squared (1/2^30, up to about 1.3): eleven terms past the last bit kept.
-int a_cosine(int z){int s=A_ONE-z/132;s=A_ONE-((z*s)>>30)/90;s=A_ONE-((z*s)>>30)/56;s=A_ONE-((z*s)>>30)/30;s=A_ONE-((z*s)>>30)/12;return A_ONE-((z*s)>>30)/2;}
-int a_sine(int z){int s=A_ONE-z/156;s=A_ONE-((z*s)>>30)/110;s=A_ONE-((z*s)>>30)/72;s=A_ONE-((z*s)>>30)/42;s=A_ONE-((z*s)>>30)/20;return A_ONE-((z*s)>>30)/6;}
+int a_cosine(int z) {
+    int s = A_ONE - z / 132;
+    s = A_ONE - ((z * s) >> 30) / 90;
+    s = A_ONE - ((z * s) >> 30) / 56;
+    s = A_ONE - ((z * s) >> 30) / 30;
+    s = A_ONE - ((z * s) >> 30) / 12;
+    return A_ONE - ((z * s) >> 30) / 2;
+}
+int a_sine(int z) {
+    int s = A_ONE - z / 156;
+    s = A_ONE - ((z * s) >> 30) / 110;
+    s = A_ONE - ((z * s) >> 30) / 72;
+    s = A_ONE - ((z * s) >> 30) / 42;
+    s = A_ONE - ((z * s) >> 30) / 20;
+    return A_ONE - ((z * s) >> 30) / 6;
+}
 
 // A square of metres in 1/2^40 m2, over n. |a| up to 512 m.
-int gyration(int a,int n){int b=a/64;int c=a-b*64;return f_over(b*b+b*c/32+c*c/4096,n);}
-Rigid body_(Form_ f,int kg,int k1,int k2,int k3){
-    int k=f_most(k1,f_most(k2,k3));int r1=ratio(k,k1);int r2=ratio(k,k2);int r3=ratio(k,k3);int least=f_least(r1,f_least(r2,r3));int most=f_most(r1,f_most(r2,r3));int rm=r1+r2+r3-least-most;
-    int lo=0;int hi=0;if(r1!=rm){lo=1;}if(r2!=rm){if(lo==0){lo=2;}else{hi=2;}}if(r3!=rm){if(lo==0){lo=3;}else{hi=3;}}
-    int ik=q_to_f(q_div(1<<K_BITS,k));int is=F_BITS;while(ik>=(1<<28)){ik=(ik+1)/2;is-=1;}
-    if(ik<(1<<20)){ik=q_div(1<<K_BITS,k/1024);is+=12;}               // large bodies: more figures
-    Rigid b=new Rigid{form:f,mass:kg,k1:k1,k2:k2,k3:k3,k:k,r1:r1,r2:r2,r3:r3,rm:rm,lo:lo,hi:hi,held:false,ik:ik,is:is,px:0,py:0,pz:0,vx:0,vy:0,vz:0,qw:A_ONE,qx:0,qy:0,qz:0,sx:0,sy:0,sz:0,wx:0,wy:0,wz:0,
-        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,kind:0,radius:0,half:0,reach:0,solid:round_solid(),wv:new List<int>(),wn:new List<int>(),wd:new List<int>(),fresh:-1,grip:si(6,10),bounce:0,roll:0,asleep:false,quiet:0,root:0,stirred:0,pinned:false,cx:0,cy:0,cz:0,near:0,bvx:0,bvy:0,bvz:0,bwx:0,bwy:0,bwz:0,dx:0,dy:0,dz:0,h1:0,h2:0,h3:0};
+int gyration(int a, int n) {
+    int b = a / 64;
+    int c = a - b * 64;
+    return f_over(b * b + b * c / 32 + c * c / 4096, n);
+}
+const int SWIFTEST = 1000 * F_ONE;                    // radians a second, about 9,500 turns a minute
+// within a step a blow and the one that answers it may take it past SWIFTEST and back: this far about each axis, and the engine can still count it
+const int COUNTED = 1100 * F_ONE;
+int share_left(int spin, int r, int limit) {
+    int most = f_div(limit, f_most(r, 1));
+    if (spin <= most) { return F_ONE; }
+    return f_div(most, spin);
+}
+Rigid body_(Form_ f, int kg, int k1, int k2, int k3) {
+    int k = f_most(k1, f_most(k2, k3));
+    int r1 = ratio(k, k1);
+    int r2 = ratio(k, k2);
+    int r3 = ratio(k, k3);
+    int least = f_least(r1, f_least(r2, r3));
+    int most = f_most(r1, f_most(r2, r3));
+    int rm = r1 + r2 + r3 - least - most;
+    int lo = 0;
+    int hi = 0;
+    if (r1 != rm) { lo = 1; }
+    if (r2 != rm) {
+        if (lo == 0) { lo = 2; } else { hi = 2; }
+    }
+    if (r3 != rm) {
+        if (lo == 0) { lo = 3; } else { hi = 3; }
+    }
+    int ik = q_to_f(q_div(1 << K_BITS, k));
+    int is = F_BITS;
+    while (ik >= (1 << 28)) {
+        ik = (ik + 1) / 2;
+        is -= 1;
+    }
+    if (ik < (1 << 20)) { ik = q_div(1 << K_BITS, k / 1024); is += 12; }               // large bodies: more figures
+    Rigid b = new Rigid{swift: f_div(SWIFTEST, f_most(f_most(r1, f_most(r2, r3)), 1)), form: f, mass: kg, k1: k1,
+        k2: k2, k3: k3, k: k, r1: r1, r2: r2, r3: r3, rm: rm, lo: lo, hi: hi, held: false, ik: ik, is: is, px: 0, py: 0, pz: 0, vx: 0, vy: 0,
+        vz: 0, qw: A_ONE, qx: 0, qy: 0, qz: 0, sx: 0, sy: 0, sz: 0, wx: 0, wy: 0, wz: 0,
+        m11: F_ONE, m12: 0, m13: 0, m21: 0, m22: F_ONE, m23: 0, m31: 0, m32: 0, m33: F_ONE, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0,
+        tw: A_ONE, tx: 0, ty: 0, tz: 0, ex: 0, ey: 0, ez: 0, kind: 0, radius: 0, half: 0, reach: 0, solid: round_solid(),
+        wv: new List<int>(), wn: new List<int>(), wd: new List<int>(), fresh: -1, grip: si(6, 10), bounce: 0, roll: 0,
+        quick: false, asleep: false, quiet: 0, root: 0, stirred: 0, pinned: false, cx: 0, cy: 0, cz: 0, near: 0, bvx: 0, bvy: 0,
+        bvz: 0, bwx: 0, bwy: 0, bwz: 0, dx: 0, dy: 0, dz: 0, crew: 0, h1: 0, h2: 0, h3: 0
+    };
     return b;
 }
-int ratio(int a,int b){return q_to_f(q_div(a,b));}
+int ratio(int a, int b) { return q_to_f(q_div(a, b)); }
 // Uniform solids. Masses in kg, sizes in metres.
-export Rigid solid_ball(int kg,int radius){int k=gyration(radius,5)*2;return round_form(body_(Form_.Ball(radius),kg,k,k,k),1,radius,0);}
-export Rigid solid_block(int kg,int hx,int hy,int hz){int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return faced(body_(Form_.Block(hx,hy,hz),kg,b+c,a+c,a+b),brick_(hx,hy,hz));}
+export Rigid solid_ball(int kg, int radius) {
+    int k = gyration(radius, 5) * 2;
+    return round_form(body_(Form_.Ball(radius), kg, k, k, k), 1, radius, 0);
+}
+export Rigid solid_block(int kg, int hx, int hy, int hz) {
+    int a = gyration(hx, 3);
+    int b = gyration(hy, 3);
+    int c = gyration(hz, 3);
+    return with_faces(body_(Form_.Block(hx, hy, hz), kg, b + c, a + c, a + b), brick_(hx, hy, hz));
+}
 // Against a slope a drum is truly round; against other bodies it has sixteen sides.
-export Rigid solid_drum(int kg,int radius,int half){int r=gyration(radius,2);int across=gyration(radius,4)+gyration(half,3);return faced(body_(Form_.Drum(radius,half),kg,across,across,r),prism_(radius,half,16));}
+export Rigid solid_drum(int kg, int radius, int half) {
+    int r = gyration(radius, 2);
+    int across = gyration(radius, 4) + gyration(half, 3);
+    return with_faces(body_(Form_.Drum(radius, half), kg, across, across, r), prism_(radius, half, 16));
+}
 // A cylinder with a half ball on each end; half: of the straight part.
-export Rigid solid_pill(int kg,int radius,int half){
+export Rigid solid_pill(int kg, int radius, int half) {
     // Shares of the volume: 2 h to 4 r / 3. Ends: 2/5 r2 about their axis; across, moved out by h and 3 h r / 4.
-    int tube_=q_div(f_to_q(half)*2,f_to_q(half)*2+f_to_q(radius)*4/3);int ends=Q_ONE-tube_;int r=gyration(radius,1);int h=gyration(half,1);int hr=gyration(half+radius,1)-r-h;
-    int about=q_mul(tube_,r/2)+q_mul(ends,r*2/5);int across=q_mul(tube_,r/4+h/3)+q_mul(ends,r*2/5+h+hr*3/8);return round_form(body_(Form_.Pill(radius,half),kg,across,across,about),2,radius,half);}
-Rigid round_form(Rigid b,int kind,int radius,int half){b.kind=kind;b.radius=radius;b.half=half;b.reach=radius+half;return b;}
-Rigid faced(Rigid b,Solid s){b.kind=3;b.solid=s;int m=0;for(int i=0;i<s.nv;i+=1){m=f_most(m,f_length(s.v[i*3],s.v[i*3+1],s.v[i*3+2]));}b.reach=m;b.wv=new List<int>(s.nv*3,0);b.wn=new List<int>(s.nf*3,0);b.wd=new List<int>(s.nd*3,0);return b;}
+    int tube_ = q_div(f_to_q(half) * 2, f_to_q(half) * 2 + f_to_q(radius) * 4 / 3);
+    int ends = Q_ONE - tube_;
+    int r = gyration(radius, 1);
+    int h = gyration(half, 1);
+    int hr = gyration(half + radius, 1) - r - h;
+    int about = q_mul(tube_, r / 2) + q_mul(ends, r * 2 / 5);
+    int across = q_mul(tube_, r / 4 + h / 3) + q_mul(ends, r * 2 / 5 + h + hr * 3 / 8);
+    return round_form(body_(Form_.Pill(radius, half), kg, across, across, about), 2, radius, half);
+}
+Rigid round_form(Rigid b, int kind, int radius, int half) {
+    b.kind = kind;
+    b.radius = radius;
+    b.half = half;
+    b.reach = radius + half;
+    return b;
+}
+Rigid with_faces(Rigid b, Solid s) {
+    b.kind = 3;
+    b.solid = s;
+    int m = 0;
+    for (int i = 0; i < s.nv; i += 1) { m = f_most(m, f_length(s.v[i * 3], s.v[i * 3 + 1], s.v[i * 3 + 2])); }
+    b.reach = m;
+    b.wv = new List<int>(s.nv * 3, 0);
+    b.wn = new List<int>(s.nf * 3, 0);
+    b.wd = new List<int>(s.nd * 3, 0);
+    return b;
+}
 // Any solid without hollows, from points on it (x y z, metres; 64 at most). It is given back lying just as the points lay: its centre of
 // mass and the axes it turns about most simply are worked out from its shape.
 // None if they enclose nothing: all in one plane, or fewer than four.
-export Rigid? solid_hull(int kg,List<int> points){
-    Solid s=wrap_(points);if(s.nf<4){return none;}int n=s.nv;int mx=0;int my=0;int mz=0;for(int i=0;i<n;i+=1){mx+=s.v[i*3];my+=s.v[i*3+1];mz+=s.v[i*3+2];}mx=mx/n;my=my/n;mz=mz/n;int size=1;for(int i=0;i<n*3;i+=1){size=f_most(size,f_abs(s.v[i]));}
+export Rigid? solid_hull(int kg, List<int> points) {
+    Solid s = wrap_(points);
+    if (s.nf < 4) { return none; }
+    int n = s.nv;
+    int mx = 0;
+    int my = 0;
+    int mz = 0;
+    for (int i = 0; i < n; i += 1) {
+        mx += s.v[i * 3];
+        my += s.v[i * 3 + 1];
+        mz += s.v[i * 3 + 2];
+    }
+    mx = mx / n;
+    my = my / n;
+    mz = mz / n;
+    int size = 1;
+    for (int i = 0; i < n * 3; i += 1) { size = f_most(size, f_abs(s.v[i])); }
     // Cut into tetrahedra from the middle; sizes in units of the largest, so that small things keep their figures. science/real's numbers.
-    List<int> c=new List<int>(3,0);List<int> m=new List<int>(9,0);int all=0;List<int> t=new List<int>(9,0);
-    for(int f=0;f<s.nf;f+=1){for(int i=1;i+1<s.fc[f];i+=1){for(int k=0;k<3;k+=1){int q=s.fi[s.fs[f]];if(k==1){q=s.fi[s.fs[f]+i];}if(k==2){q=s.fi[s.fs[f]+i+1];}t[k*3]=q_div(s.v[q*3]-mx,size);t[k*3+1]=q_div(s.v[q*3+1]-my,size);t[k*3+2]=q_div(s.v[q*3+2]-mz,size);}
-        int v=q_mul(t[0],q_mul(t[4],t[8])-q_mul(t[5],t[7]))-q_mul(t[1],q_mul(t[3],t[8])-q_mul(t[5],t[6]))+q_mul(t[2],q_mul(t[3],t[7])-q_mul(t[4],t[6]));all+=v;
-        for(int a=0;a<3;a+=1){int sa=t[a]+t[3+a]+t[6+a];c[a]=c[a]+q_mul(v,sa)/4;for(int b=0;b<3;b+=1){int sb=t[b]+t[3+b]+t[6+b];m[a*3+b]=m[a*3+b]+q_mul(v,q_mul(sa,sb)+q_mul(t[a],t[b])+q_mul(t[3+a],t[3+b])+q_mul(t[6+a],t[6+b]))/20;}}}}
-    if(all<qn(1,100000)){return none;}for(int a=0;a<3;a+=1){c[a]=q_div(c[a],all);}for(int a=0;a<3;a+=1){for(int b=0;b<3;b+=1){m[a*3+b]=q_div(m[a*3+b],all)-q_mul(c[a],c[b]);}}
+    List<int> c = new List<int>(3, 0); List<int> m = new List<int>(9, 0); int all = 0; List<int> t = new List<int>(9, 0);
+    for (int f = 0; f < s.nf; f += 1) {
+        for (int i = 1; i + 1 < s.fc[f]; i += 1) {
+            for (int k = 0; k < 3; k += 1) {
+                int q = s.fi[s.fs[f]];
+                if (k == 1) { q = s.fi[s.fs[f] + i]; }
+                if (k == 2) { q = s.fi[s.fs[f] + i + 1]; }
+                t[k * 3] = q_div(s.v[q * 3] - mx, size);
+                t[k * 3 + 1] = q_div(s.v[q * 3 + 1] - my, size);
+                t[k * 3 + 2] = q_div(s.v[q * 3 + 2] - mz, size);
+            }
+            int v = q_mul(t[0], q_mul(t[4], t[8]) - q_mul(t[5], t[7])) - q_mul(t[1], q_mul(t[3], t[8]) - q_mul(t[5], t[6])) +
+                q_mul(t[2], q_mul(t[3], t[7]) - q_mul(t[4], t[6]));
+            all += v;
+            for (int a = 0; a < 3; a += 1) {
+                int sa = t[a] + t[3 + a] + t[6 + a];
+                c[a] = c[a] + q_mul(v, sa) / 4;
+                for (int b = 0; b < 3; b += 1) {
+                    int sb = t[b] + t[3 + b] + t[6 + b];
+                    m[a * 3 + b] = m[a * 3 + b] + q_mul(v, q_mul(sa, sb) + q_mul(t[a], t[b]) + q_mul(t[3 + a], t[3 + b]) +
+                        q_mul(t[6 + a], t[6 + b])) / 20;
+                }
+            }
+        }
+    }
+    if (all < qn(1, 100000)) { return none; }
+    for (int a = 0; a < 3; a += 1) { c[a] = q_div(c[a], all); }
+    for (int a = 0; a < 3; a += 1) {
+        for (int b = 0; b < 3; b += 1) { m[a * 3 + b] = q_div(m[a * 3 + b], all) - q_mul(c[a], c[b]); }
+    }
     // Jacobi's turns: until the spread of mass has no cross terms.
-    List<int> e=new List<int>(9,0);e[0]=Q_ONE;e[4]=Q_ONE;e[8]=Q_ONE;
-    for(int g=0;g<24;g+=1){int p=g%3;int q=(p+1)%3;if(p>q){int w=p;p=q;q=w;}int o=m[p*3+q];if(q_abs(o)<4){continue;}int th=q_div(m[q*3+q]-m[p*3+p],2*o);int l=q_abs(th)+q_sqrt(q_mul(q_min(q_abs(th),q_int(100000)),q_min(q_abs(th),q_int(100000)))+Q_ONE);int tn=q_div(Q_ONE,l);if(th<0){tn=-tn;}int cs=q_div(Q_ONE,q_sqrt(q_mul(tn,tn)+Q_ONE));int sn=q_mul(tn,cs);
-        for(int k=0;k<3;k+=1){int x=m[k*3+p];int y=m[k*3+q];m[k*3+p]=q_mul(cs,x)-q_mul(sn,y);m[k*3+q]=q_mul(sn,x)+q_mul(cs,y);}for(int k=0;k<3;k+=1){int x=m[p*3+k];int y=m[q*3+k];m[p*3+k]=q_mul(cs,x)-q_mul(sn,y);m[q*3+k]=q_mul(sn,x)+q_mul(cs,y);}
-        for(int k=0;k<3;k+=1){int x=e[k*3+p];int y=e[k*3+q];e[k*3+p]=q_mul(cs,x)-q_mul(sn,y);e[k*3+q]=q_mul(sn,x)+q_mul(cs,y);}}
-    int det=q_mul(e[0],q_mul(e[4],e[8])-q_mul(e[5],e[7]))-q_mul(e[1],q_mul(e[3],e[8])-q_mul(e[5],e[6]))+q_mul(e[2],q_mul(e[3],e[7])-q_mul(e[4],e[6]));if(det<0){for(int k=0;k<3;k+=1){e[k*3+2]=-e[k*3+2];}}
-    int gx=mx+f_mul(q_to_f(c[0]),size);int gy=my+f_mul(q_to_f(c[1]),size);int gz=mz+f_mul(q_to_f(c[2]),size);List<int> own=new List<int>();
-    for(int i=0;i<n;i+=1){int x=s.v[i*3]-gx;int y=s.v[i*3+1]-gy;int z=s.v[i*3+2]-gz;for(int k=0;k<3;k+=1){own.push(f_dot(q_to_f(e[k]),q_to_f(e[3+k]),q_to_f(e[6+k]),x,y,z));}}
-    int sq=gyration(size,1);Rigid b=faced(body_(Form_.Hull,kg,q_mul(m[4]+m[8],sq),q_mul(m[0]+m[8],sq),q_mul(m[0]+m[4],sq)),wrap_(own));b.put(gx,gy,gz);b.attitude(e);return b;
+    List<int> e = new List<int>(9, 0); e[0] = Q_ONE; e[4] = Q_ONE; e[8] = Q_ONE;
+    for (int g = 0; g < 24; g += 1) {
+        int p = g % 3;
+        int q = (p + 1) % 3;
+        if (p > q) {
+            int w = p;
+            p = q;
+            q = w;
+        }
+        int o = m[p * 3 + q];
+        if (q_abs(o) < 4) { continue; }
+        int th = q_div(m[q * 3 + q] - m[p * 3 + p], 2 * o);
+        int l = q_abs(th) + q_sqrt(q_mul(q_min(q_abs(th), q_int(100000)), q_min(q_abs(th), q_int(100000))) + Q_ONE);
+        int tn = q_div(Q_ONE, l);
+        if (th < 0) { tn = -tn; }
+        int cs = q_div(Q_ONE, q_sqrt(q_mul(tn, tn) + Q_ONE));
+        int sn = q_mul(tn, cs);
+        for (int k = 0; k < 3; k += 1) {
+            int x = m[k * 3 + p];
+            int y = m[k * 3 + q];
+            m[k * 3 + p] = q_mul(cs, x) - q_mul(sn, y);
+            m[k * 3 + q] = q_mul(sn, x) + q_mul(cs, y);
+        }
+        for (int k = 0; k < 3; k += 1) {
+            int x = m[p * 3 + k];
+            int y = m[q * 3 + k];
+            m[p * 3 + k] = q_mul(cs, x) - q_mul(sn, y);
+            m[q * 3 + k] = q_mul(sn, x) + q_mul(cs, y);
+        }
+        for (int k = 0; k < 3; k += 1) {
+            int x = e[k * 3 + p];
+            int y = e[k * 3 + q];
+            e[k * 3 + p] = q_mul(cs, x) - q_mul(sn, y);
+            e[k * 3 + q] = q_mul(sn, x) + q_mul(cs, y);
+        }
+    }
+    int det = q_mul(e[0], q_mul(e[4], e[8]) - q_mul(e[5], e[7])) - q_mul(e[1], q_mul(e[3], e[8]) - q_mul(e[5], e[6])) +
+        q_mul(e[2], q_mul(e[3], e[7]) - q_mul(e[4], e[6]));
+    if (det < 0) {
+        for (int k = 0; k < 3; k += 1) { e[k * 3 + 2] = -e[k * 3 + 2]; }
+    }
+    int gx = mx + f_mul(q_to_f(c[0]), size);
+    int gy = my + f_mul(q_to_f(c[1]), size);
+    int gz = mz + f_mul(q_to_f(c[2]), size);
+    List<int> own = new List<int>();
+    for (int i = 0; i < n; i += 1) {
+        int x = s.v[i * 3] - gx;
+        int y = s.v[i * 3 + 1] - gy;
+        int z = s.v[i * 3 + 2] - gz;
+        for (int k = 0; k < 3; k += 1) { own.push(f_dot(q_to_f(e[k]), q_to_f(e[3 + k]), q_to_f(e[6 + k]), x, y, z)); }
+    }
+    int sq = gyration(size, 1);
+    Rigid b = with_faces(body_(Form_.Hull, kg, q_mul(m[4] + m[8], sq), q_mul(m[0] + m[8], sq), q_mul(m[0] + m[4], sq)),
+        wrap_(own));
+    b.put(gx, gy, gz);
+    b.attitude(e);
+    return b;
 }
 // The ground: nothing moves it.
-export Rigid ground_(){Rigid b=body_(Form_.Ground,F_ONE,1<<K_BITS,1<<K_BITS,1<<K_BITS);b.held=true;return b;}
+export Rigid ground_() {
+    Rigid b = body_(Form_.Ground, F_ONE, 1 << K_BITS, 1 << K_BITS, 1 << K_BITS);
+    b.held = true;
+    return b;
+}

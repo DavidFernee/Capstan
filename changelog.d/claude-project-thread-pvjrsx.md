@@ -1,0 +1,20 @@
+- Research prototype: Keel's physics engine crumples metal, with a train striking a car and railway cars compared with published crash tests, and a ship can be planked in any timber of the materials library.
+- Research prototype: Keel works out the sound of a struck bar from its material, size and the blow, with pitches within 5% of a measured steel bar, and the thud of trodden ground, and reads the forces where bodies touch.
+- Research prototype: nothing goes through anything in Keel's physics engine: every step ends with all bodies, held or loose, and the ground clear of each other to within 2 mm, and what is moved by hand stops at what it cannot push away. Sails and clothes can be kept clear of ropes, limbs and each other in the same way.
+- Research prototype: Keel's materials library has precious metals, gemstones, and silks, wools and cottons measured in a laboratory.
+- Research prototype: Keel's materials library has European oak, celery top pine and Monterey cypress, for the twins of tall ship replicas.
+- Research prototype: Keel's physics engine can stop a person of many pieces as one body, no longer stops on overflow when a thin rope whips over people, and has an accurate mode in which a thin steel tube folds: four of five published crush tests come within 25%.
+- Research prototype: Keel works out the sound of a propeller aircraft, of boots on concrete and gravel, of a room's echo and of thunder from what makes them, measured beside real recordings, none of which is used.
+- Research prototype: Keel's physics engine runs whole trains into one another, live: carriages couple, crush, climb, zigzag and leave the rails, and a train can strike a car or the buffers. Compared with two US crash tests, a collision in Melbourne and four car tests, misses included.
+- Research prototype: a crash test dummy struck by a tram's front, for safety research and not for games, set beside published tests at 5 to 20 km/h: 12 of 38 figures come within a quarter.
+- Research prototype: Keel works out a violin, a clarinet and a concert hall live from what the hands, lips and lungs do, soft to loud, with a lighter setting for games that keeps up in a browser.
+- Research prototype: Keel works out the echo of a cathedral from its plan and materials; York Minster's chapter house comes out 10 to 19% longer than was measured.
+- Research prototype: Keel's ship planking works from the middle of whatever hull it is given, so a ship drawn off her own middle can be run onto a rock.
+- Research prototype: Keel works out an umpire's whistle from the player's breath, the jet, the chamber and the pea, and one without a pea from its three pipes.
+- Research prototype: in Keel's physics engine, things that meet too fast for one step to see keep between them the push they brought; before, something light could stop something heavy dead.
+- Research prototype: Keel's clarinet is tuned as a maker tunes one, to within 5 cents on the notes tried with the register key, and its holes open and close smoothly, without clicks.
+- Research prototype: a stopped string on Keel's violin now dies as quickly as a real one does under a fingertip, and the listener sits nearer, so that one note no longer blurs the next.
+- Research prototype: Keel works out a grand piano and an upright from their hammers, strings, dampers and board: loudness and tone follow the key's speed, with a sustain pedal, half pedalling and both kinds of left pedal.
+- Research prototype: `lib/apart.cap` lets any Keel game keep people, bats, balls and posts from going through each other, however fast they move, and says what had to be put right.
+- Research prototype: the tongue on Keel's clarinet now stops a note, as a player's does; before, the reed went on sounding under it.
+- Research prototype: Keel works out the sound of broken water, such as a swimmer's stroke, from the bubbles it shuts in, each ringing at the pitch of its size.

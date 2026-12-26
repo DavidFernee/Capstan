@@ -1,0 +1,62 @@
+// Keel physics: crumple. Things that crush and stay crushed: the fast way, one curve of force against depth for each part.
+//
+//   Crush c=crush(at,bears,back);                          depths (m) and forces (N) along its curve; how stiffly it springs back, N/m
+//   Crush c=side_crush(a,b,width,back);                    from the A and B that crash investigators use: N/m, and N/m for each metre of crush
+//   Crush c=tube_crush(flow,wide,thick,long,back);         a square tube folding up, from the strength of its metal (MPa)
+//   int f=c.press(depth,speed);                            newtons; call it each step with how far it is pushed in and how fast
+//   c.stays()  c.took  c.gave                              the dent that is left, m; joules taken in, and given back
+//
+//   Smash s=smash(hz);  s.add(kg,x,v);  s.wall(crush);  s.between(crush);  s.run(steps);     a row of masses in line: a train
+//
+// Numbers are science/real's (1/2^28). SI: metres, kilograms, newtons, joules. Nothing allocates once made.
+//
+// WHAT IT IS. A curve, going out along it and coming back along a steep straight line, so that a dent stays and little is given back. It
+// does not know how metal folds, tears or throws pieces off. That needs a mesh of the structure: see CRASH.md for what that costs.
+export struct Crush { List<int> at;List<int> bears;int back;int deepest;int most;int last;int now;int took;int gave;int quick;int root;int per;
+    // Force the first time it is pushed so deep. Past the end of its curve there is nothing left to fold, and it is as stiff as it springs.
+    int curve(int d){if(d<=0){return 0;}int n=self.at.len();for(int i=1;i<n;i+=1){if(d<self.at[i]){int a=self.at[i-1];return self.bears[i-1]+q_mul(q_div(d-a,self.at[i]-a),self.bears[i]-self.bears[i-1]);}}
+        return self.bears[n-1]+q_mul(self.back,d-self.at[n-1]);}
+    // What it would push back with at this depth, without being pushed there.
+    int would(int d){if(d>self.deepest){return self.curve(d);}return q_max(self.most-q_mul(self.back,self.deepest-d),0);}
+    // Steel is stronger when it is bent fast (Cowper and Symonds): 1 + (rate / quick)^(1/root), the rate being per times the speed.
+    int hurry(int speed){if(self.quick<=0||speed<=0){return Q_ONE;}int r=q_div(q_mul(self.per,speed),self.quick);if(r<=0){return Q_ONE;}return Q_ONE+q_pow(r,q_div(Q_ONE,self.root));}
+    int press(int d,int speed){
+        int f=0;if(d>self.deepest){f=q_mul(self.curve(d),self.hurry(speed));self.deepest=d;self.most=f;}else{f=q_max(self.most-q_mul(self.back,self.deepest-d),0);}
+        // Work since the last look, by the mean of the two forces.
+        int w=q_mul((f+self.now)/2,d-self.last);if(w>0){self.took+=w;}else{self.gave-=w;}
+        self.last=d;self.now=f;return f;}
+    int stays(){return q_max(self.deepest-q_div(self.most,self.back),0);}
+    // Contact is lost sideways, with some spring still in it: that is lost too. And found again, at a depth it was not pushed to since.
+    void leaves(){self.now=0;}
+    void meets_at(int d){self.last=d;self.now=0;}
+    void mend(){self.deepest=0;self.most=0;self.last=0;self.now=0;self.took=0;self.gave=0;}
+}
+export Crush crush(List<int> at,List<int> bears,int back){return new Crush{at:at,bears:bears,back:back,deepest:0,most:0,last:0,now:0,took:0,gave:0,quick:0,root:Q_ONE,per:0};}
+// A and B are from the dent measured afterwards, C: force = width (A + B C). Pushed in, it is deeper than that by what springs back.
+export Crush side_crush(int a,int b,int width,int back){List<int> at=new List<int>();List<int> f=new List<int>();at.push(0);f.push(0);int n=q_mul(a,width);at.push(q_div(n,back));f.push(n);int m=n+q_mul(q_mul(b,width),q_int(2));at.push(q_int(2)+q_div(m,back));f.push(m);return crush(at,f,back);}
+// The same from one crash test of the vehicle itself: its mass, the speed it met the wall, the mean dent it was left with and its width. Crush is taken to
+// begin at 5 miles an hour (2.2352 m/s), as crash investigators do: the speed then goes up in a straight line with the dent, and A and B follow.
+export Crush tested_crush(int kg,int v,int dent,int width,int back){int v0=600006928;int rise=q_div(v-v0,dent);return side_crush(q_div(q_mul(q_mul(kg,v0),rise),width),q_div(q_mul(q_mul(kg,rise),rise),width),width,back);}
+// Mean force on a square tube folding in rings, newtons: 52.22 M (c/h)^(1/3), with M = flow h2 / 4 (Wierzbicki and Abramowicz 1983; Abramowicz and Jones 1984).
+export int tube_bears(int flow,int wide,int thick){int mm=thick*1000;return q_mul(q_mul(qn(5222,100),q_mul(flow,q_mul(mm,mm))/4),q_pow(q_div(wide,thick),Q_ONE/3));}
+// It folds until about 0.73 of its length is used up. Its mean force is taken as steady: the first peak and the ripple of each fold are left out.
+export Crush tube_crush(int flow,int wide,int thick,int long_,int back){int f=tube_bears(flow,wide,thick);List<int> at=new List<int>();List<int> b=new List<int>();at.push(0);b.push(0);at.push(q_div(f,back));b.push(f);at.push(q_mul(long_,qn(73,100)));b.push(f);
+    Crush c=crush(at,b,back);c.quick=q_int(6844);c.root=qn(391,100);c.per=q_div(qn(33,100),wide);return c;}
+
+// Masses along a line, each pushing the next through a Crush: nought is the wall if there is one.
+export struct Smash { int hz;List<int> kg;List<int> x;List<int> v;List<Crush> parts;List<int> one;List<int> two;List<int> gap;List<int> f;int ticks;
+    int add(int kg,int x,int v){self.kg.push(kg);self.x.push(x);self.v.push(v);self.f.push(0);return self.kg.len()-1;}
+    // Between a mass and the next after it, touching as they stand; or a wall that nothing moves, which the mass is moving up x towards.
+    void between(int a,int b,Crush c){self.parts.push(c);self.one.push(a);self.two.push(b);self.gap.push(self.x[b]-self.x[a]);}
+    void wall(int a,Crush c){self.parts.push(c);self.one.push(a);self.two.push(-1);self.gap.push(-self.x[a]);}
+    void pushes(){for(int i=0;i<self.f.len();i+=1){self.f[i]=0;}
+        for(int k=0;k<self.parts.len();k+=1){int a=self.one[k];int b=self.two[k];int d=self.x[a]+self.gap[k];int s=self.v[a];if(b>=0){d-=self.x[b];s-=self.v[b];}int p=self.parts[k].press(d,s);self.f[a]=self.f[a]-p;if(b>=0){self.f[b]=self.f[b]+p;}}}
+    // Half the push, move, half the push.
+    void step(){int n=self.kg.len();if(self.ticks==0){self.pushes();}for(int i=0;i<n;i+=1){self.v[i]=self.v[i]+q_div(self.f[i],self.kg[i])/(2*self.hz);self.x[i]=self.x[i]+self.v[i]/self.hz;}
+        self.pushes();for(int i=0;i<n;i+=1){self.v[i]=self.v[i]+q_div(self.f[i],self.kg[i])/(2*self.hz);}self.ticks+=1;}
+    void run(int steps){for(int i=0;i<steps;i+=1){self.step();}}
+    int moving(){int e=0;for(int i=0;i<self.kg.len();i+=1){e+=q_mul(self.kg[i],q_mul(self.v[i],self.v[i]))/2;}return e;}
+    int going(){int p=0;for(int i=0;i<self.kg.len();i+=1){p+=q_mul(self.kg[i],self.v[i]);}return p;}
+    int took(){int e=0;for(int k=0;k<self.parts.len();k+=1){e+=self.parts[k].took-self.parts[k].gave;}return e;}
+}
+export Smash smash(int hz){return new Smash{hz:hz,kg:new List<int>(),x:new List<int>(),v:new List<int>(),parts:new List<Crush>(),one:new List<int>(),two:new List<int>(),gap:new List<int>(),f:new List<int>(),ticks:0};}
