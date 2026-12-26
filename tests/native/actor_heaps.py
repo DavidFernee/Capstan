@@ -10,6 +10,7 @@ Usage: actor_heaps.py ROOT capstanc WORK
 """
 
 import os
+import resource
 import subprocess
 import sys
 
@@ -139,7 +140,18 @@ def misused(exe):
     return ""
 
 
+def noticed(exe):
+    """Whether a check fails with this broken runtime. One that does not end is noticed: without the fault, the same checks have just ended."""
+    try:
+        return any(run(exe, env)[0] != 0 for env in WAYS) or bool(misused(exe))
+    except subprocess.TimeoutExpired:
+        return True
+
+
 def main():
+    # A broken runtime crashes, with some 80 GB of address space reserved. No core dump: a system that hands
+    # the dump to a program (Ubuntu does) writes all of it out, for minutes. 1 is the limit that stops that too.
+    resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
     root, capstanc, work = sys.argv[1:4]
     os.makedirs(work, exist_ok=True)
     with open(os.path.join(root, "lib", "native", "rt.cap"), encoding="utf-8") as f:
@@ -167,7 +179,7 @@ def main():
         status, text = build(capstanc, write(os.path.join(work, "mutant.cap"), checking.replace(old, new)), src, bad)
         if status:
             return f"the fault '{what}' does not build\n{text[:2000]}"
-        if all(run(bad, env)[0] == 0 for env in WAYS) and not misused(bad):
+        if not noticed(bad):
             return f"nothing noticed that {what}"
     # What an ordinary program contains: none of it, so only the runtime's other functions change its size.
     names = [os.path.join(work, name) for name in ("as_it_is", "without")]

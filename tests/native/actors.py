@@ -21,6 +21,7 @@ import concurrent.futures
 import glob
 import os
 import re
+import resource
 import subprocess
 import sys
 
@@ -144,6 +145,9 @@ def check(name, path, native, in_c, seeds, limit=300):
 
 
 def main():
+    # A broken runtime crashes, with some 80 GB of address space reserved. No core dump: a system that hands
+    # the dump to a program (Ubuntu does) writes all of it out, for minutes. 1 is the limit that stops that too.
+    resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
     root, compiler, work = (os.path.abspath(a) for a in sys.argv[1:4])
     os.makedirs(work, exist_ok=True)
     only = sys.argv[4:]
