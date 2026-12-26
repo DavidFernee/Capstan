@@ -19,8 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "docs" / "architecture" / "ccam-v0.2-m.schema.json"
 VALIDATOR = ROOT / "verification" / "ccam_m.cap"
 
-# Opcodes the validator rejects as undecided and that therefore have no schema object yet.
-UNDECIDED_WITHOUT_OBJECT = {"intrinsic"}
+# Opcodes the validator rejects as undecided and that therefore have no schema object yet: none.
+# (Of `intrinsic`, the schema and the validator admit the same names, test_intrinsics_match.)
+UNDECIDED_WITHOUT_OBJECT: set[str] = set()
 
 
 def schema() -> dict:
@@ -55,6 +56,15 @@ class SchemaAgreesWithValidator(unittest.TestCase):
     def test_opcode_sets_match(self):
         self.assertEqual(schema_ops(schema()) | UNDECIDED_WITHOUT_OBJECT, validator_ops())
 
+    def test_intrinsics_match(self):
+        text = VALIDATOR.read_text(encoding="utf-8")
+        body = text[text.index("List<string> ccam_m_intrinsic_names() {"):]
+        admitted = re.findall(r'l\.push\("([a-z_]+)"\);', body[:body.index("\n}\n")])
+        self.assertIn('if (ccam_m_intrinsic_index(ins.name) < 0) { return ccam_m_fail(c, "undecided:Q-I1"); }', text)
+        given = [alt["properties"]["name"]["enum"] for alt in schema()["$defs"]["instruction"]["oneOf"]
+                 if alt["properties"]["op"].get("const") == "intrinsic"]
+        self.assertEqual([admitted], given)
+
     def test_every_object_is_closed(self):
         for path, node in walk(schema()):
             if node.get("type") == "object":
@@ -63,9 +73,9 @@ class SchemaAgreesWithValidator(unittest.TestCase):
 
     def test_register_type_pattern(self):
         pattern = re.compile(schema()["$defs"]["type"]["pattern"])
-        for good in ["int", "bool?", "ref Pt", "ref m.Pt?", "bytes tainted?", "cap stdin"]:
+        for good in ["int", "bool?", "ref Pt", "ref m.Pt?", "bytes tainted?", "cap stdin", "cap host", "cap directory", "cap directory?"]:
             self.assertTrue(pattern.match(good), good)
-        for bad in ["Int", "int ?", "ref", "ref  Pt", "void", "cap stdout?", "cap out", "cap fs_read", "int??", "",
+        for bad in ["Int", "int ?", "ref", "ref  Pt", "void", "cap stdout?", "cap host?", "cap out", "cap fs_read", "int??", "",
                     "bytes untrusted", "cap net", "ref 9x"]:
             self.assertIsNone(pattern.match(bad), bad)
 

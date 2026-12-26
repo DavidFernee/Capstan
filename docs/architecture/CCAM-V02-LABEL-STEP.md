@@ -2,9 +2,12 @@
 
 **Status:** design notes, written on 14 December 2026 by the review session's CCAM sub-agent.
 **Partly superseded (25 December 2026).** Scalar labels and the pc rule are implemented as the
-source rule was built, not as sketched here: the label is one, `tainted` (no `int binary` yet); the
+source rule was built, not as sketched here: the labels are `tainted` and, for integers, `binary`; the
 origin mark is derived by an analysis and is not written in a type; and the pc rule is the choice
-analysis of `CCAM-V02-VALIDATOR.md` §3c. The intrinsics (sections 3 and later) are not implemented.
+analysis of `CCAM-V02-VALIDATOR.md` §3c. Of the intrinsics, those of section 3 but `taint` (which
+the lowering writes as `bytes_concat`) are implemented (steps 2.10 and 2.11), without the `derived` mark. The declared decision of §5, a whole value compared with a literal in the
+same block, gives a plain `bool` in the label checker (step 2.14); the choice analysis still judges what
+a branch on it decides, as the source does.
 It describes how CCAM will carry the approved answers R1, R2
 and G2-15 of amendment 1 (`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`, approved as decision 2 of
 14 December), together with the integer labels and the pc rule they rest on (decisions 9–11 and
@@ -60,6 +63,7 @@ The intrinsics of R1 compute their result and keep the operand's mark:
 | `escape_html`, `escape_log`, `escape_csv` | `bytes L m`, L not `secret` | `bytes html/log/csv m` |
 | `escape_json` | `bytes L m` | `bytes trusted m` |
 | `validate_ident` | `bytes tainted m` | `bytes trusted? m` |
+| `validate_path`, `validate_name` | `bytes tainted m` or `bytes trusted m` | `bytes trusted? m` |
 | `validate_int`, `validate_range` | `bytes tainted m` | `int? marked` (origin-marked, not labelled) |
 | `taint` | `bytes L m`, L not `secret` | `bytes tainted m`, bytes unchanged |
 
@@ -118,6 +122,11 @@ validator and sharing nothing with the source checker, RFC §21.1 item 2).
   input decides is accepted), so that CCAM and the checker agree.
 
 ## 6. G2-15: the pinned compiler's exemption
+
+*Implemented on 26 December 2026* (migration plan, step 2.13), with two differences from the text below. The digest is of
+the canonical fragments (`CCAM-V02-VALIDATOR.md` section 2b), not of JSON, and it is computed by the build
+(`make ccam-compiler`). The audit counts `unmark` sites; the relaxed choices are not counted, since the whole
+analysis of them is skipped for that program.
 
 Decision 16 exempts the whole pinned compiler from §5's declassification limits, because the
 compiler cannot compile itself under them. In CCAM the exemption is **keyed to the validator's own

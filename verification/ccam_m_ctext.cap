@@ -1,0 +1,229 @@
+// C source text in CCAM v0.2-M (amendment 1, G2-6): the reference definitions behind the sink type
+// CSource, whose one maker is the module core:c. A value of it is a sequence of whole C tokens, and so
+// what input spelt stays inside one string literal, one number or one name (CWE-94, CWE-116):
+//
+//   - fixed text is a literal of the document, which the validator reads here (ccam_m_c_fault);
+//   - a constructor's result is one token (ccam_m_c_ident, ccam_m_c_string, the digits of a number);
+//   - a join of two such texts is refused where the bytes that meet could make one token of two or
+//     change one (ccam_m_c_meets).
+//
+// This is the token rule of docs/proposals/CSOURCE-V0.2.md, section 8, written again and not shared with
+// the source checker, which decides more: which names, macros and headers fixed text may use
+// (c_vocab_rows and c_lex in compiler/checker.cap). A document is not asked about those.
+
+bool ccam_m_c_digit(int x) { return x >= '0' && x <= '9'; }
+
+// A byte of a name or a number.
+bool ccam_m_c_word(int x) { return (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || x == '_' || ccam_m_c_digit(x); }
+
+bool ccam_m_c_quote(int x) { return x == '"' || x == 39; }
+
+bool ccam_m_c_blank(int x) { return x == ' ' || x == 9 || x == 10; }
+
+// A punctuator that is one byte in every C and C++, whatever stands beside it.
+bool ccam_m_c_closed(int x) { return x == '(' || x == ')' || x == '{' || x == '}' || x == ']' || x == ';' || x == ',' || x == '~'; }
+
+// Bytes that one of C11, C17, C23, GNU C and C++ reads as something else than the tokens of C: a digraph, a
+// scope, a member pointer or a three-way comparison.
+bool ccam_m_c_foreign(int x, int y, int z) {
+    return (x == '<' && (y == ':' || y == '%')) || (x == '%' && (y == ':' || y == '>')) || (x == ':' && (y == ':' || y == '>')) ||
+        (x == '.' && y == '*') || (x == '-' && y == '>' && z == '*') || (x == '<' && y == '=' && z == '>');
+}
+
+bool ccam_m_c_sign_in_number(List<int> s, int at) {
+    int e = s[at - 1] | 32;
+    return (s[at] == '+' || s[at] == '-') && (e == 'e' || e == 'p');
+}
+
+// The end of the preprocessing number that begins at i.
+int ccam_m_c_number_end(List<int> s, int i) {
+    int j = i + 1;
+    while (j < s.len()) {
+        if (!ccam_m_c_word(s[j]) && s[j] != '.' && !ccam_m_c_sign_in_number(s, j)) { return j; }
+        j += 1;
+    }
+    return j;
+}
+
+// The end of the string or character literal whose quote is at i, or -1 if it does not close on its line.
+int ccam_m_c_literal_end(List<int> s, int i) {
+    int j = i + 1;
+    while (j < s.len()) {
+        if (s[j] == s[i]) { return j + 1; }
+        if (s[j] == 10) { return -1; }
+        if (s[j] == 92) { j += 1; }
+        j += 1;
+    }
+    return -1;
+}
+
+bool ccam_m_c_is(List<int> s, int from, int to, string word) {
+    if (to - from != word.len()) { return false; }
+    for (int k = 0; k < word.len(); k += 1) { if (s[from + k] != word.at(k)) { return false; } }
+    return true;
+}
+
+// May a literal follow this name with nothing between? Its encoding prefix, and no raw string.
+bool ccam_m_c_prefix(List<int> s, int from, int to) {
+    return ccam_m_c_is(s, from, to, "L") || ccam_m_c_is(s, from, to, "u") || ccam_m_c_is(s, from, to, "U") || ccam_m_c_is(s, from, to, "u8");
+}
+
+bool ccam_m_c_directive(List<int> s, int from, int to) {
+    return ccam_m_c_is(s, from, to, "include") || ccam_m_c_is(s, from, to, "define") || ccam_m_c_is(s, from, to, "undef") ||
+        ccam_m_c_is(s, from, to, "error") || ccam_m_c_is(s, from, to, "line");
+}
+
+// What is wrong with fixed text s as whole tokens of C, or "".
+export string ccam_m_c_fault(List<int> s) {
+    int n = s.len();
+    for (int i = 0; i < n; i += 1) {
+        if ((s[i] < 32 && s[i] != 9 && s[i] != 10) || s[i] > 126) { return "byte"; }
+        if (s[i] == '?' && (i + 1 == n || s[i + 1] == '?')) { return "trigraph"; }
+        if (s[i] == 92 && (i + 1 == n || s[i + 1] == 10)) { return "splice"; }
+    }
+    int i = 0;
+    bool line_start = true;
+    int directive = -1;       // where a directive began, on its line
+    bool bracket = false;     // the last token is '['
+    while (i < n) {
+        int x = s[i];
+        int y = 0;
+        if (i + 1 < n) { y = s[i + 1]; }
+        if (x == 10) { line_start = true; directive = -1; }
+        if (ccam_m_c_blank(x)) { i += 1; continue; }
+        if (x == '/' && y == '*') {
+            int j = i + 2;
+            while (j + 1 < n) { if (s[j] == '*' && s[j + 1] == '/') { break; } j += 1; }
+            if (j + 1 >= n) { return "comment"; }
+            i = j + 2;
+            continue;
+        }
+        if (x == '/' && y == '/') {
+            while (i < n) { if (s[i] == 10) { break; } i += 1; }
+            if (i >= n) { return "comment"; }
+            continue;
+        }
+        if (x == '/' && i + 1 == n) { return "comment"; }
+        if (x == '#') {
+            int j = i + 1;
+            while (j < n) { if (!ccam_m_c_word(s[j])) { break; } j += 1; }
+            if (!line_start || !ccam_m_c_directive(s, i + 1, j)) { return "directive"; }
+            directive = i;
+            line_start = false;
+            i = j;
+            continue;
+        }
+        line_start = false;
+        if (x == '[' && bracket) { return "attribute"; }
+        bracket = x == '[';
+        if (ccam_m_c_digit(x) || (x == '.' && ccam_m_c_digit(y))) {
+            i = ccam_m_c_number_end(s, i);
+            if (i < n) { if (ccam_m_c_quote(s[i])) { return "number"; } }
+            continue;
+        }
+        if (ccam_m_c_word(x)) {
+            int j = i;
+            while (j < n) { if (!ccam_m_c_word(s[j])) { break; } j += 1; }
+            if (j < n) { if (ccam_m_c_quote(s[j]) && !ccam_m_c_prefix(s, i, j)) { return "literal"; } }
+            i = j;
+            continue;
+        }
+        if (ccam_m_c_quote(x)) {
+            int j = ccam_m_c_literal_end(s, i);
+            if (j < 0) { return "literal"; }
+            if (j < n) { if (ccam_m_c_word(s[j]) || ccam_m_c_quote(s[j])) { return "literal"; } }
+            i = j;
+            continue;
+        }
+        if (x == 92 || x == '$' || x == '@' || x == '`') { return "byte"; }
+        int z = 0;
+        if (i + 2 < n) { z = s[i + 2]; }
+        if (ccam_m_c_foreign(x, y, z)) { return "punctuator"; }
+        i += 1;
+    }
+    if (bracket) { return "attribute"; }
+    // "#line " ends its piece: the number and the end of the line are joined to it.
+    if (directive >= 0 && !ccam_m_c_is(s, directive, n, "#line ")) { return "directive"; }
+    return "";
+}
+
+// Is the word that ends s a number, and may a sign continue it? 0 no number, 1 a number, 2 one ending in an
+// exponent's letter.
+int ccam_m_c_ends_in_number(List<int> s) {
+    int n = s.len();
+    int from = n;
+    while (from > 0) {
+        int x = s[from - 1];
+        bool sign = false;
+        if (from > 1) { sign = ccam_m_c_sign_in_number(s, from - 1); }
+        if (!ccam_m_c_word(x) && x != '.' && !sign) { break; }
+        from -= 1;
+    }
+    // The first digit in it that no letter stands before begins the number.
+    for (int i = from; i < n; i += 1) {
+        if (ccam_m_c_digit(s[i])) {
+            if ((s[n - 1] | 32) == 'e' || (s[n - 1] | 32) == 'p') { return 2; }
+            return 1;
+        }
+        if (ccam_m_c_word(s[i])) {
+            while (i + 1 < n) { if (!ccam_m_c_word(s[i + 1])) { break; } i += 1; }
+        }
+    }
+    return 0;
+}
+
+// May text b stand directly after text a, each of whole tokens, with every token of both as it was?
+export bool ccam_m_c_meets(List<int> a, List<int> b) {
+    if (a.len() == 0 || b.len() == 0) { return true; }
+    int x = a[a.len() - 1];
+    int y = b[0];
+    if (ccam_m_c_blank(x) || ccam_m_c_closed(x) || ccam_m_c_blank(y) || ccam_m_c_closed(y) || y == '[') { return true; }
+    // A whole comment is a blank, and no text ends with '/'.
+    if (y == '/' && b.len() > 1) { if (b[1] == '*' || b[1] == '/') { return x != '/'; } }
+    bool left = ccam_m_c_word(x) || ccam_m_c_quote(x);
+    bool right = ccam_m_c_word(y) || ccam_m_c_quote(y);
+    // A directive's '#' stands only where a line begins.
+    if (left == right || y == '#') { return false; }
+    int number = ccam_m_c_ends_in_number(a);
+    // "." and a digit begin a number, and what ends "1." or "1e+" is one that goes on.
+    if (right) { return number == 0 && !(x == '.' && ccam_m_c_digit(y)); }
+    if (number != 0 && y == '.') { return false; }
+    return !(number == 2 && (y == '+' || y == '-'));
+}
+
+// The name that c_ident makes: a prefix of the emitter's own name space (cv_) and a name of letters, digits and
+// underscores; or none.
+export List<int>? ccam_m_c_ident(List<int> prefix, List<int> name) {
+    if (prefix.len() < 3 || name.len() == 0) { return none; }
+    if (!ccam_m_c_is(prefix, 0, 3, "cv_")) { return none; }
+    List<int> out = new List<int>();
+    for (int i = 0; i < prefix.len(); i += 1) { if (!ccam_m_c_word(prefix[i])) { return none; } out.push(prefix[i]); }
+    for (int i = 0; i < name.len(); i += 1) { if (!ccam_m_c_word(name[i])) { return none; } out.push(name[i]); }
+    return out;
+}
+
+// One string literal of C that holds exactly the bytes of s. Every byte that is not printable ASCII, and
+// each apostrophe, is three octal digits, a question mark is escaped so that no trigraph can form, and the
+// second byte of what would open or close a comment is in octal too.
+export List<int> ccam_m_c_string(List<int> s) {
+    List<int> out = new List<int>();
+    out.push('"');
+    int before = 0;
+    for (int i = 0; i < s.len(); i += 1) {
+        int x = s[i];
+        if (x == 92 || x == '"' || x == '?') {
+            out.push(92);
+            out.push(x);
+        } else if (x < 32 || x > 126 || x == 39 || (x == '/' && before == '*') || (x == '*' && before == '/')) {
+            out.push(92);
+            out.push('0' + (x >> 6));
+            out.push('0' + ((x >> 3) & 7));
+            out.push('0' + (x & 7));
+        } else {
+            out.push(x);
+        }
+        before = x;
+    }
+    out.push('"');
+    return out;
+}

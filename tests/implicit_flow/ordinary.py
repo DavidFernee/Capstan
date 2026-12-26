@@ -21,7 +21,7 @@ PROGRAMS = {
                   b"commands: help, quit\ntab\\x09 chosen\nunknown command: what\nbye\n\n"),
                  (b"x\ny\n", 2, b"unknown command: x\nunknown command: y\nend\n\n\n")],
     "parts": [(b"a,12,a\n", 0, b"A\n12\nA\n"), (b"a,,a\n", 1, b"A\nempty part\n\n"), (b"7,x\ty\n", 2, b"7\nbad number: x\\x09y\n")],
-    "pieces": [(b"wide\nx\ty\nend\nx\n", 0, b"row , ready\nrow , ready\nrow , wrong\n[x\\x09y][end]\n[x]\n")],
+    "pieces": [(b"wide\nx\ty\nend\nx\n", 0, b"[x\\x09y][end]\n[x]\nrow , ready\nrow , ready\nrow , wrong\n")],
     "scans": [(b"a;b\tc;\n\nx\n", 0,
                b"field a field b\\x09c field  \n--+-\nfield  \n--+-\nfield x \n--+-\nlines: 3\n")],
     "csv_json_reports": [(b"one\nskip\ntwo,\"2\"\n", 0, b'name,size\n"one","7"\n"two,""2""","7"\n["one","two,\\"2\\""]\n')],

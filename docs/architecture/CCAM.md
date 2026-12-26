@@ -10,6 +10,8 @@ This document defines the intended semantics for the first machine slice. Its ex
 
 CCAM is a typed, register-based abstract machine. A compiler lowers a checked Capstan core program into a finite collection of functions containing basic-block control flow and explicit operations. The machine is independent of C, C ABIs, host integer overflow, and host evaluation order.
 
+CCAM is inspired by the categorical abstract machine of Cousineau, Curien and Mauny, in being an abstract machine between the language and the hardware; its design, with typed registers and basic blocks, is Capstan's own.
+
 ### 1.1 Current implementation boundary
 
 `verification/ccam_core.cap` contains the first executable evaluator slice. It implements typed integer/boolean constants and moves, checked integer arithmetic, integer equality/less-than, boolean negation, jumps, conditional branches, typed integer/boolean returns, void returns, explicit traps, and deterministic instruction-step accounting. The evaluator snapshots the supplied instruction sequence before execution. Its input is an already-validated in-memory instruction sequence; this implementation does not decode JSON or perform the closed structural validation required below.

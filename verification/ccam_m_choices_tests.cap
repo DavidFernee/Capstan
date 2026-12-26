@@ -133,10 +133,30 @@ test "v0.2-M choices: a literal chosen byte by byte does not join text or reach 
     // Printed at once, in either arm.
     assert(refused(bytewise("log", code(ccam_m_bytes_lit(LIT, NL), sink("print", LIT)), nothing(), nothing()), "label_choice", 0, 12));
     assert(refused(bytewise("log", nothing(), code(ccam_m_bytes_lit(LIT, NL), sink("print", LIT)), nothing()), "label_choice", 0, 13));
+    assert(refused(bytewise("log", code(ccam_m_bytes_lit(LIT, NL), sink("println", LIT)), nothing(), nothing()), "label_choice", 0, 12));
+    // The line feed that println adds is no text of the program's: it ends every line alike.
+    assert(accepted(bytewise("log", code(ccam_m_bytes_lit(LIT, X), sink("println", LIT)), nothing(), nothing())));
     // Csv text: any byte but a letter, a digit, "_" and a space.
     assert(refused(bytewise("csv", code(ccam_m_bytes_lit(LIT, LT), cat(OUT, OUT, LIT)), nothing(), nothing()), "label_choice", 0, 12));
     // Kept for later in a variable of its own.
     assert(refused(bytewise("log", just(ccam_m_bytes_lit(OUT, NL)), nothing(), just(sink("print", OUT))), "label_choice", 0, 11));
+}
+
+// The same program over binary data and the numbers read out of it.
+Prog over_binary(Prog g) {
+    g.f.register_types[U] = "bytes binary";
+    g.f.register_types[N] = "int binary";
+    g.f.register_types[C] = "int binary";
+    return g;
+}
+
+test "v0.2-M choices: binary data chooses as any input does (G2-16)" {
+    List<CCAMMInstr> grow = code(ccam_m_bytes_lit(LIT, NL), cat(OUT, OUT, LIT));
+    assert(refused(over_binary(bytewise("log", grow, nothing(), just(sink("print", OUT)))), "label_choice", 0, 12));
+    grow = code(ccam_m_bytes_lit(LIT, X), cat(OUT, OUT, LIT));
+    assert(accepted(over_binary(bytewise("log", grow, nothing(), just(sink("print", OUT))))));
+    // Trusted text that it spells out is not the program's own.
+    assert(refused(over_binary(bytewise("trusted", grow, nothing(), just(sink("write", OUT)))), "label_origin", 0, 16));
 }
 
 test "v0.2-M choices: a literal the encoder would not change is input's to choose (R4)" {
@@ -157,6 +177,24 @@ test "v0.2-M choices: trusted text that input chose reaches no sink (decision 15
     List<CCAMMInstr> number = code(ccam_m_const_i(J, 60), ccam_m_jump(13));
     Prog g = bytewise("trusted", number, just(ccam_m_const_i(J, 62)), code(ccam_m_op2("bytes_from_byte", LIT, J), sink("write", LIT)));
     assert(refused(g, "label_origin", 0, 18));
+}
+
+test "v0.2-M choices: escape_log keeps the mark of what input chose, and its result is safe to choose (R1)" {
+    // Encoded, a line feed that input picks is four characters no reader takes for a line feed.
+    CCAMMInstr encode = ccam_m_intrinsic(OUT, "escape_log", ccam_m_ints1(H));
+    assert(accepted(bytewise("log", code(ccam_m_bytes_lit(H, NL), encode), nothing(), just(sink("print", OUT)))));
+    // The literal itself is refused in the same place.
+    assert(refused(bytewise("log", code(ccam_m_bytes_lit(H, NL), ccam_m_bytes_lit(OUT, NL)), nothing(), just(sink("print", OUT))), "label_choice", 0, 12));
+}
+
+test "v0.2-M choices: escaped and validated text keeps the mark, so input chooses nothing with it (R1)" {
+    // Plain text again, but `write` takes only what input had no part in.
+    for (int k = 0; k < 2; k += 1) {
+        string name = "escape_json";
+        if (k == 1) { name = "escape_c"; }
+        CCAMMInstr encode = ccam_m_intrinsic(OUT, name, ccam_m_ints1(H));
+        assert(refused(bytewise("trusted", code(ccam_m_bytes_lit(H, NL), encode), nothing(), just(sink("write", OUT))), "label_origin", 0, 16));
+    }
 }
 
 test "v0.2-M choices: what is decided once is accepted (R5)" {

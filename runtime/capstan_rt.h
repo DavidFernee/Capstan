@@ -2790,6 +2790,7 @@ static int64_t cap_stdout_write(CapHost *h, CapStr *data) {
     cap_host_kind(h, CAP_HK_STDOUT);
     if (h->status) return h->status;
     if (!data) cap_panic("null string passed to stdout_write", "CWE-476", 0);
+    cap_out_drain();   /* what print() has buffered was written before this */
     size_t w = fwrite(data->data, 1, (size_t)data->len, stdout);
     if (w != (size_t)data->len || fflush(stdout) != 0) {
         h->status = CAP_HE_PLATFORM_FAILURE;

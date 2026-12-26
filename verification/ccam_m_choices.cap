@@ -85,7 +85,7 @@ struct CCAMMChoices {
 
 // How many bytes the character at s[i] has, for one beyond ASCII that escape_log writes as it stands;
 // or 0: for bytes that are not UTF-8, and for the controls, separators and marks that it escapes.
-int ccam_m_ch_letter(List<int> s, int i) {
+export int ccam_m_ch_letter(List<int> s, int i) {
     int a = s[i];
     int n = 0;
     int cp = 0;
@@ -448,7 +448,7 @@ int ccam_m_ch_read(CCAMMChoices s, int slot, int fi, int pc) {
 int ccam_m_ch_value(CCAMMChoices s, int fi, int pc, int r) {
     int b = ccam_m_ch_read(s, ccam_m_ch_reg(s, fi, r), fi, pc);
     CCAMMType t = s.functions[fi].types[r];
-    if (t.label == CCAM_M_LABEL_TAINTED) { b = b | CCAM_M_CH_IN; }
+    if (t.label == CCAM_M_LABEL_TAINTED || t.label == CCAM_M_LABEL_BINARY) { b = b | CCAM_M_CH_IN; }
     // Written only where input chooses, and read where it did not: what an earlier pass left there.
     int at = s.fns[fi].def_at[r];
     if (s.fns[fi].def_count[r] == 1 && at >= 0 && ccam_m_ch_chosen(s, fi, at) && !ccam_m_ch_chosen(s, fi, pc)) {
@@ -462,7 +462,7 @@ int ccam_m_ch_value(CCAMMChoices s, int fi, int pc, int r) {
 int ccam_m_ch_mask(CCAMMType t) {
     if (t.kind != CCAM_M_BYTES) { return 0; }
     if (t.label == CCAM_M_LABEL_LOG) { return CCAM_M_CH_LOG; }
-    if (t.label == CCAM_M_LABEL_CSV || t.label == CCAM_M_LABEL_TRUSTED) { return CCAM_M_CH_TEXT; }
+    if (t.label == CCAM_M_LABEL_CSV || t.label == CCAM_M_LABEL_JSON || t.label == CCAM_M_LABEL_TRUSTED) { return CCAM_M_CH_TEXT; }
     return 0;
 }
 
@@ -471,7 +471,7 @@ int ccam_m_ch_kept(CCAMMType t) { return CCAM_M_CH_IN | ccam_m_ch_mask(t) | (cca
 
 // A type whose literals are refused where they are stored; trusted text is judged at the sink.
 bool ccam_m_ch_stored(CCAMMType t) {
-    return t.kind == CCAM_M_BYTES && (t.label == CCAM_M_LABEL_LOG || t.label == CCAM_M_LABEL_CSV);
+    return t.kind == CCAM_M_BYTES && (t.label == CCAM_M_LABEL_LOG || t.label == CCAM_M_LABEL_CSV || t.label == CCAM_M_LABEL_JSON);
 }
 
 // A value with marks `bits` is written to a slot of type t at pc. `pick`: input chose between it and what the slot held.
@@ -676,13 +676,25 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
     if (op == "effect") {
         int by = 0;
         for (int a = 0; a < ins.args.len(); a += 1) { by = by | ccam_m_ch_value(s, fi, pc, ins.args[a]); }
-        if (ins.name == "print" || ins.name == "write") {
+        if (ins.name == "print" || ins.name == "println" || ins.name == "write") {
             ccam_m_ch_text(s, report, fi, pc, ins.args[0], by);
             ccam_m_ch_picked(s, report, fi, pc, f.types[ins.args[0]], by);
             if (ins.name == "write" && (by & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
         }
+        // Only the compiler writes C, and the program pinned whole is not asked these questions.
+        if (ccam_m_effect_writes_c(ins.name)) { ccam_m_ch_refuse(s, report, "c_writer_not_pinned", fi, pc); }
+        int written = ccam_m_effect_writes(ins.name);
+        if (written != 0) {
+            // Text written to a file or to a stream is judged as text written to the terminal. dir_write and dir_create take
+            // the program's own text for a file of any name, so none that input had a part in (CWE-434).
+            int from = ins.args[ins.args.len() - 1];
+            int data = ccam_m_ch_value(s, fi, pc, from);
+            ccam_m_ch_text(s, report, fi, pc, from, data);
+            ccam_m_ch_picked(s, report, fi, pc, f.types[from], data);
+            if (written == CCAM_M_LABEL_TRUSTED && (data & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
+        }
         // Any other effect looks at the world outside, where the program may have left itself a note.
-        if (ins.name != "print" && ins.name != "write" && ins.name != "flush" && ins.name != "random_bytes") { by = CCAM_M_CH_IN; }
+        if (ins.name != "print" && ins.name != "println" && ins.name != "write" && ins.name != "flush" && ins.name != "random_bytes") { by = CCAM_M_CH_IN; }
         if (ins.has_dst) { ccam_m_ch_set(s, fi, pc, g[0], by & CCAM_M_CH_IN); }
         return;
     }
@@ -810,6 +822,10 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
     // Every other instruction computes regs[0] from the rest (or from nothing).
     int by = 0;
     for (int k = 1; k < g.len(); k += 1) { by = by | (ccam_m_ch_value(s, fi, pc, g[k]) & CCAM_M_CH_IN); }
+    // An intrinsic keeps the mark (R1); what it has escaped is not text that escaping would change.
+    if (op == "intrinsic") {
+        for (int a = 0; a < ins.args.len(); a += 1) { by = by | (ccam_m_ch_value(s, fi, pc, ins.args[a]) & CCAM_M_CH_IN); }
+    }
     if (g.len() > 0) { ccam_m_ch_set(s, fi, pc, g[0], by); }
 }
 
@@ -832,7 +848,7 @@ bool ccam_m_ch_fresh(CCAMMChoices s, int fi, int pc, int r) {
 // The whole program.
 
 // The registers an instruction defines.
-List<int> ccam_m_ch_defines(CCAMMInstr ins) {
+export List<int> ccam_m_ch_defines(CCAMMInstr ins) {
     List<int> out = new List<int>();
     string op = ins.op;
     if (op == "match_tag") { for (int k = 0; k < ins.args.len(); k += 1) { out.push(ins.args[k]); } return out; }

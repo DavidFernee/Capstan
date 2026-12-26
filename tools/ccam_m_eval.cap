@@ -1,6 +1,7 @@
 // capstan-ccam-m-eval: run a checked program in the CCAM v0.2-M reference evaluator.
 //
-//   ccam_m_eval program.cap...
+//   ccam_m_eval program.cap... [--env NAME=VALUE]... [-- argument...]
+//   ccam_m_eval --describe program.cap...
 //
 // Step 2.2 of the CCAM v0.2-M migration plan (docs/architecture/CCAM-V02-MIGRATION-PLAN.md),
 // the driver that replaces tools/ccam_eval.cap (v0.1) once the lowering covers what that one
@@ -9,13 +10,19 @@
 // file's text is), validated by the v0.2-M validator, and run by verification/ccam_m_eval.cap.
 // No document is read or written (Q-M1, layers 1 and 2).
 //
-// The input record is empty for now: the lowering has no effects yet, so a lowered program
-// can read no argument, environment variable or standard input. Step 2.10 builds the record
-// from the real command line, environment, standard input and the launcher's directories (plan
-// section 3.1).
+// The input record is this command's own: the arguments after "--", and, for a program that reads it,
+// standard input (all of it, before the program starts, at most 16 MiB). Its directories are this
+// command's too (plan section 3.1): the start directory, and those that the launcher
+// (bin/capstan-launch) opened for the arguments after "--". What is in them is read as the program asks
+// for it. The program never changes them: what it writes is printed. Its environment is what `--env` gives,
+// and never this command's own.
 //
 // Standard output gets the program's standard output and the run-time check's message, encoded as
-// escape_log() encodes text (a line feed is \x0a), then one line:
+// escape_log() encodes text (a line feed is \x0a), then, for each change the program made to files, a line
+//
+//   @@ccam-file DID PLACE    DID is wrote, removed, made or removed-directory
+//
+// and, after `wrote`, a line with the file's bytes, encoded in the same way; then one line:
 //
 //   @@ccam exit N        main returned N, or the program called exit(N); status N
 //   @@ccam trap CODE     the machine trapped; status 101 (with the run-time check's message
@@ -40,23 +47,46 @@
 // main ("main must be declared as int main() or void main()", compiler/checker.cap), and a
 // Halt the status mapping does not cover is refused here (status 3), never reported as 0.
 //
+// The program may be the compiler itself (decision 16, G2-15): the checker then grants its modules, pinned by
+// their text, what the compiler grants them, and takes the whole for the compiler's. That is only what is asked
+// for: the validator decides by the document's digest, and refuses it unless it was built with that digest
+// (tools/privileged_table.py --ccam-program-pin). `--describe` prints it, without validating or running:
+//
+//   @@ccam-program DIGEST FUNCTIONS INSTRUCTIONS UNMARKED
+//   @@ccam-module NAME DIGEST       for each module of Seachest's, and each that the lowering makes (`core:...`)
+//
+// The second gives what tools/ccam-fragment-pins.txt pins, once the change to a module has been reviewed.
+//
+// A program that calls hash() or a password builtin is given Seachest's files from the compiler's own copy
+// (compiler/seachest_embed.cap), as the compiler gives them. The random bytes and the clock that Seachest reads are
+// the machine's own, the same in every run (CCAMMConfig.noise), so a salt made here is no secret.
+//
 // Build (tests/run.sh, the CCAM v0.2-M section):
-//   build/capstanc build -o ccam_m_eval.c compiler/{ast,lexer,parser,checker}.cap
-//     verification/ccam_lowering_m.cap build/ccam_modules.cap build/ccam_pins.cap
-//     tools/ccam_m_eval.cap
+//   build/capstanc build -o ccam_m_eval.c compiler/{ast,lexer,parser,checker,seachest_embed,seachest_pin,privileged_pin}.cap
+//     lib/seachest/sha256.cap build/privileged_table.cap verification/ccam_lowering_m.cap
+//     build/ccam_modules.cap build/ccam_pins.cap tools/ccam_m_eval.cap
 
 const int M_EVAL_MAX_STEPS = 10000000;
-const int M_EVAL_MAX_DEPTH = 256;
+// The compiler takes 5 million steps for a program of 40 lines, and 600 million to write native code for one line.
+const int M_EVAL_COMPILER_STEPS = 1000000000000;
+// Enough for the deepest program of tests/accept (functions.cap, 100,000 calls); an endless recursion
+// still stops soon.
+const int M_EVAL_MAX_DEPTH = 200000;
 // The evaluator's largest heap guarantee (2^31 abstract bytes).
 const int M_EVAL_HEAP = 2147483648;
-const int M_EVAL_MAX_FILES = 64;
+// What is allocated between collections, in abstract bytes: 64 MiB, or as much as is kept.
+const int M_EVAL_GROWN = 67108864;
+const int M_EVAL_MAX_STDIN = 16777216;
 
 int main() {
-    List<Tainted> a = args(M_EVAL_MAX_FILES, 4096, 262144);
+    List<Tainted> a = args(4096, 1048576, 16777216);
     if (a.len() < 1) {
-        println("usage: ccam_m_eval program.cap...");
+        println("usage: ccam_m_eval program.cap... [--env NAME=VALUE]... [-- argument...]");
         return 2;
     }
+    CCAMMInput input = ccam_m_input();
+    // The position on this command line of the program's first argument.
+    int first = 0;
     Ctx context = new Ctx{
         files: new List<string>(),
         sources: new List<Tainted>(),
@@ -66,7 +96,32 @@ int main() {
         keep_checks: false, seachest_tests: false
     };
     List<Node> declarations = new List<Node>();
+    bool describe = a[0] == "--describe";
     for (int i = 0; i < a.len(); i += 1) {
+        if (i == 0 && describe) {
+            // Each file keeps the number that its argument has.
+            context.files.push("--describe");
+            context.sources.push(taint(""));
+            continue;
+        }
+        // The variables follow the files, whose numbers are their places on this command line.
+        int rest = i;
+        while (rest + 1 < a.len()) {
+            if (a[rest] != "--env") { break; }
+            m_eval_variable(input, m_eval_bytes(a[rest + 1]));
+            rest += 2;
+        }
+        if (rest == a.len()) { break; }
+        if (rest > i && a[rest] != "--") {
+            println("ccam_m_eval: after --env NAME=VALUE only another, or -- and the arguments, may follow");
+            return 2;
+        }
+        i = rest;
+        if (a[i] == "--") {
+            first = i + 1;
+            for (int k = first; k < a.len(); k += 1) { input.args.push(m_eval_bytes(a[k])); }
+            break;
+        }
         context.files.push(escape_c(a[i]));
         Tainted? text = none;
         if (let dir = host_arg_parent(i, "read")) {
@@ -91,27 +146,89 @@ int main() {
             return 2;
         }
     }
+    if (error_count(context) == 0 && m_eval_calls_seachest(declarations) && !m_eval_builtins(context, declarations)) {
+        println("ccam: unsupported: the compiler's copy of Seachest lacks a file");
+        return 3;
+    }
     if (error_count(context) > 0) {
         print_diags(context);
         return 1;
     }
-    check_program(new_checker(context), declarations, true);
+    Checker checking = new_checker(context);
+    bool compiler = m_eval_trust(checking, context, describe);
+    check_program(checking, declarations, true);
     if (error_count(context) > 0) {
         print_diags(context);
         return 1;
     }
-    CCAMMLoweringResult lowered = ccam_lower_checked_program_m(context, declarations);
+    CCAMMLoweringResult lowered = ccam_lower_program_m(context, declarations, compiler);
     if (!lowered.ok) {
         println("ccam: unsupported: " + lowered.error);
         return 3;
     }
+    if (describe) {
+        m_eval_describe(lowered.program);
+        return 0;
+    }
     CCAMMValidation valid = ccam_m_validate(lowered.program);
     CCAMMValidated? checked = valid.validated;
     if (let v = checked) {
-        CCAMMConfig config = ccam_m_config(M_EVAL_MAX_STEPS, M_EVAL_MAX_DEPTH, M_EVAL_HEAP);
-        CCAMMMachineResult started = ccam_m_machine(v, config, ccam_m_input());
+        int steps = M_EVAL_MAX_STEPS;
+        // hash_password() repeats its work 600,000 times.
+        if (compiler || m_eval_has(lowered.program, "module")) { steps = M_EVAL_COMPILER_STEPS; }
+        CCAMMConfig config = ccam_m_config(steps, M_EVAL_MAX_DEPTH, M_EVAL_HEAP);
+        // Nothing here asks for the peak, and measuring it at every allocation made the compiler 20 times slower.
+        config.measure_peak = false;
+        config.collect_grown = M_EVAL_GROWN;
+        if (m_eval_has(lowered.program, "stdin")) {
+            if (let data = read_bytes(M_EVAL_MAX_STDIN)) { input.stdin = m_eval_bytes(data); }
+            if (let more = read_bytes(1)) {
+                println("ccam_m_eval: standard input is longer than 16 MiB");
+                return 2;
+            }
+        }
+        if (m_eval_has(lowered.program, "host")) {
+            Directory? start = host_start_directory("read,list");
+            List<string> texts = new List<string>();
+            if (let d = start) {
+                input.places.push(ccam_m_place("start", 0, -1, ""));
+                texts.push(".");
+            }
+            for (int k = first; k < first + input.args.len(); k += 1) {
+                if (let d = host_arg_directory(k, "read")) {
+                    m_eval_place(input.places, texts, start, "argument", k - first, input.args[k - first]);
+                    host_close(d);
+                }
+                if (let d = host_arg_parent(k, "read")) {
+                    m_eval_place(input.places, texts, start, "parent", k - first, input.args[k - first]);
+                    host_close(d);
+                }
+            }
+        }
+        CCAMMMachineResult started = ccam_m_machine(v, config, input);
         if (let machine = started.machine) {
             ccam_m_run(machine);
+            while (true) {
+                if (let want = ccam_m_wanted(machine)) {
+                    // Only main may take these, so each question is answered from here.
+                    CCAMMPlace at = input.places[want.place];
+                    Directory? from = none;
+                    if (at.kind == "start") { from = host_start_directory("read,list"); }
+                    if (at.kind == "argument") { from = host_arg_directory(first + at.position, "read,list"); }
+                    if (at.kind == "parent") { from = host_arg_parent(first + at.position, "read,list"); }
+                    if (let d = from) {
+                        CCAMMEntry found = m_eval_look(d, want);
+                        host_close(d);
+                        if (ccam_m_supply(machine, found)) {
+                            ccam_m_run(machine);
+                            continue;
+                        }
+                    }
+                    println("ccam_m_eval: cannot read the program's directories");
+                    return 2;
+                }
+                break;
+            }
             return m_eval_report(machine);
         }
         println("ccam: unsupported: machine: " + started.error);
@@ -121,11 +238,224 @@ int main() {
     return 3;
 }
 
-// Writes the run's standard output and outcome line; returns the status. The evaluated program's
-// output is data, compared byte for byte with what a build of it writes. print() writes it as
-// escape_log() does, which the comparison undoes, so a line feed here is always this driver's.
-int m_eval_report(CCAMMMachine machine) {
-    List<int> bytes = ccam_m_stdout(machine);
+// Does a declaration call a hash or password builtin that the program does not declare itself (compiler/main.cap,
+// uses_seachest_builtins)?
+bool m_eval_calls_seachest(List<Node> declarations) {
+    Map<bool> own = new Map<bool>();
+    List<Node> work = new List<Node>();
+    for (int i = 0; i < declarations.len(); i += 1) {
+        if (declarations[i].k == N_FN) { own.set(declarations[i].s, true); }
+        work.push(declarations[i]);
+    }
+    for (int at = 0; at < work.len(); at += 1) {
+        Node n = work[at];
+        if (n.k == N_CALL && seachest_builtin_fn(n.s) != "" && !own.has(n.s)) { return true; }
+        for (int k = 0; k < n.kids.len(); k += 1) { work.push(n.kids[k]); }
+    }
+    return false;
+}
+
+// Adds Seachest's builtins.cap and what it imports, each once, from the compiler's own copy.
+bool m_eval_builtins(Ctx context, List<Node> declarations) {
+    List<string> names = new List<string>();
+    names.push("builtins.cap");
+    for (int i = 0; i < names.len(); i += 1) {
+        string? found = seachest_embedded(names[i]);
+        if (let text = found) {
+            int file = context.files.len();
+            context.files.push(SEACHEST_EMBED_DIR + names[i]);
+            context.sources.push(taint(text));
+            List<Node> part = parse_program(context, lex_bounded(context, context.sources[file], file, new_compile_budget()));
+            for (int k = 0; k < part.len(); k += 1) {
+                if (part[k].k != N_IMPORT) {
+                    declarations.push(part[k]);
+                    continue;
+                }
+                bool known = false;
+                for (int q = 0; q < names.len(); q += 1) { if (names[q] == part[k].s) { known = true; } }
+                if (!known) { names.push(part[k].s); }
+            }
+        } else { return false; }
+    }
+    return true;
+}
+
+// Tells the checker which files are Seachest's and which are pinned with a privilege, each by its text, as the
+// compiler's main does (compile). Is the program the compiler's own? It has a module that may make C source, and
+// every other file is pinned too, but for the table of the pins, which cannot hold its own digest.
+bool m_eval_trust(Checker checking, Ctx context, bool describe) {
+    List<bool> members = new List<bool>();
+    List<int> privileges = new List<int>();
+    List<int> named = new List<int>();
+    bool writes_c = false;
+    int unpinned = 0;
+    for (int i = 0; i < context.files.len(); i += 1) {
+        members.push(seachest_member(context.files[i], context.sources[i]));
+        privileges.push(privileged_member(context.sources[i]));
+        named.push(0);
+        if ((privileges[i] & PRIV_CSOURCE) != 0) { writes_c = true; }
+        if (privileges[i] == 0 && !members[i] && !(describe && i == 0)) { unpinned += 1; }
+    }
+    checking.seachest_files = members;
+    checking.privileged_files = privileges;
+    checking.privileged_named = named;
+    checking.whole_pinned = writes_c && unpinned <= 1;
+    return checking.whole_pinned;
+}
+
+void m_eval_describe(CCAMMProgram p) {
+    int instructions = 0;
+    int unmarked = 0;
+    for (int i = 0; i < p.functions.len(); i += 1) {
+        List<CCAMMInstr> body = p.functions[i].instructions;
+        instructions += body.len();
+        for (int k = 0; k < body.len(); k += 1) { if (body[k].op == "intrinsic" && body[k].name == "unmark") { unmarked += 1; } }
+    }
+    println("@@ccam-program " + ccam_m_program_digest(p) + " " + int_to_str(p.functions.len()) + " " + int_to_str(instructions) + " " +
+        int_to_str(unmarked));
+    Map<bool> done = new Map<bool>();
+    for (int i = 0; i < p.descriptors.len() + p.functions.len(); i += 1) {
+        string module = "";
+        if (i < p.descriptors.len()) { module = p.descriptors[i].module; } else { module = p.functions[i - p.descriptors.len()].module; }
+        if (done.has(module)) { continue; }
+        done.set(module, true);
+        bool made = module.len() > 5 && module.slice(0, 5) == "core:";
+        if (made || ccam_m_seachest_module(module)) { println("@@ccam-module " + module + " " + ccam_m_fragment_digest(p, module)); }
+    }
+}
+
+bool m_eval_has(CCAMMProgram p, string kind) {
+    for (int i = 0; i < p.manifest.len(); i += 1) { if (p.manifest[i] == kind) { return true; } }
+    return false;
+}
+
+// Adds the directory that an argument names, or the one that holds the file it names (`parent`), noting
+// where it lies in one that is there already, so that the program sees one directory through both: the
+// start directory, or one named by the same text. (Two texts that name one directory in other ways,
+// through a link or "..", are two directories to the program.) `texts` has the text of each place.
+void m_eval_place(List<CCAMMPlace> places, List<string> texts, Directory? start, string kind, int position, List<int> argument) {
+    int end = argument.len();
+    if (kind == "parent") { while (end > 0) { if (argument[end - 1] == '/') { break; } end -= 1; } }
+    // The same text without the names that are "." and the "/" that add nothing.
+    string key = "";
+    bool absolute = false;
+    if (end > 0) { absolute = argument[0] == '/'; }
+    string name = "";
+    for (int i = 0; i <= end; i += 1) {
+        bool between = i == end;
+        if (!between) { between = argument[i] == '/'; }
+        if (!between) {
+            name += char_str(argument[i]);
+            continue;
+        }
+        if (name != "" && name != ".") {
+            if (key != "") { key += "/"; }
+            key += name;
+        }
+        name = "";
+    }
+    if (absolute) { key = "/" + key; }
+    if (key == "") { key = "."; }
+    int under = -1;
+    string path = "";
+    for (int i = 0; i < places.len(); i += 1) { if (texts[i] == key && under < 0) { under = i; } }
+    if (let d = start) {
+        if (under < 0) {
+            if (let p = validate_path(key)) {
+                if (let there = dir_sub(d, p, "read")) {
+                    under = 0;
+                    path = path_text(p);
+                    host_close(there);
+                }
+            }
+        }
+    }
+    texts.push(key);
+    places.push(ccam_m_place(kind, position, under, path));
+}
+
+// What is where the machine asks, beneath directory d.
+CCAMMEntry m_eval_look(Directory d, CCAMMWant want) {
+    if (want.names) {
+        List<Tainted>? names = none;
+        if (want.path == "") { names = dir_list(d, 1048576); }
+        if (let p = validate_path(want.path)) { names = dir_list(d, p, 1048576); }
+        if (let l = names) {
+            CCAMMEntry e = ccam_m_entry(CCAM_M_FS_DIRECTORY);
+            for (int i = 0; i < l.len(); i += 1) { e.names.push(m_eval_bytes(l[i])); }
+            return e;
+        }
+        return ccam_m_entry(m_eval_error(d));
+    }
+    if (let p = validate_path(want.path)) {
+        if (let sub = dir_sub(d, p, "read")) {
+            host_close(sub);
+            return ccam_m_entry(CCAM_M_FS_DIRECTORY);
+        }
+        int e = m_eval_error(d);
+        // Where there is no directory, a link is refused, and anything else is "not found".
+        if (e == CCAM_M_FS_DENIED) { return ccam_m_entry(CCAM_M_FS_LINK); }
+        if (e != CCAM_M_FS_MISSING) { return ccam_m_entry(e); }
+        if (let bytes = dir_read(d, p, CCAM_M_FS_LARGEST)) {
+            CCAMMEntry file = ccam_m_entry(CCAM_M_FS_FILE);
+            file.bytes = m_eval_bytes(bytes);
+            return file;
+        }
+        e = m_eval_error(d);
+        if (e == CCAM_M_FS_NOT_REGULAR) { return ccam_m_entry(CCAM_M_FS_OTHER); }
+        if (e == CCAM_M_FS_DENIED) { return ccam_m_entry(CCAM_M_FS_UNREADABLE); }
+        if (e == CCAM_M_FS_LIMIT) { return ccam_m_entry(CCAM_M_FS_LARGE); }
+        return ccam_m_entry(e);
+    }
+    return ccam_m_entry(CCAM_M_FS_LIMIT);
+}
+
+// The error of the operation on d that just failed.
+int m_eval_error(Directory d) {
+    int e = dir_error(d);
+    if (e < 0) { return e; }
+    return CCAM_M_FS_MISSING;
+}
+
+// The bytes of the evaluated program's input, as the machine holds them: numbers, whose labels are the
+// evaluated program's and are followed there (`bytes tainted`), not by this driver's own types.
+// escape_c() writes a byte as itself, as a backslash and itself, or as a backslash and three octal digits.
+List<int> m_eval_bytes(Tainted t) {
+    string s = escape_c(t);
+    List<int> out = new List<int>();
+    int i = 0;
+    while (i < s.len()) {
+        int c = s.at(i);
+        i += 1;
+        if (c == '\\') {
+            c = s.at(i);
+            i += 1;
+            if (c >= '0' && c <= '7') {
+                c = (c - '0') * 64 + (s.at(i) - '0') * 8 + (s.at(i + 1) - '0');
+                i += 2;
+            }
+        }
+        out.push(c);
+    }
+    return out;
+}
+
+// One variable of the program's environment, NAME=VALUE.
+void m_eval_variable(CCAMMInput input, List<int> text) {
+    string name = "";
+    int at = 0;
+    while (at < text.len()) {
+        if (text[at] == '=') { break; }
+        name += char_str(text[at]);
+        at += 1;
+    }
+    List<int> value = new List<int>();
+    for (int i = at + 1; i < text.len(); i += 1) { value.push(text[i]); }
+    input.env_names.push(name);
+    input.env_values.push(value);
+}
+
+void m_eval_print_bytes(List<int> bytes) {
     string out = "";
     for (int i = 0; i < bytes.len(); i += 1) {
         out = out + char_str(bytes[i]);
@@ -135,11 +465,39 @@ int m_eval_report(CCAMMMachine machine) {
         }
     }
     println(out);
+}
+
+// The changes the program made to files.
+void m_eval_report_files(CCAMMMachine machine) {
+    List<CCAMMEvent> t = ccam_m_trace(machine);
+    for (int i = 0; i < t.len(); i += 1) {
+        string did = "";
+        if (t[i].kind == CCAM_M_EV_FILE) { did = "wrote"; }
+        if (t[i].kind == CCAM_M_EV_REMOVE) { did = "removed"; }
+        if (t[i].kind == CCAM_M_EV_MAKE) { did = "made"; }
+        if (t[i].kind == CCAM_M_EV_REMOVE_DIRECTORY) { did = "removed-directory"; }
+        if (did == "") { continue; }
+        println("@@ccam-file " + did + " " + t[i].place);
+        if (did == "wrote") { m_eval_print_bytes(t[i].bytes); }
+    }
+}
+
+// Writes the run's standard output and outcome line; returns the status. The evaluated program's
+// output is data, compared byte for byte with what a build of it writes. print() writes it as
+// escape_log() does, which the comparison undoes, so a line feed here is always this driver's.
+int m_eval_report(CCAMMMachine machine) {
+    m_eval_print_bytes(ccam_m_stdout(machine));
+    m_eval_report_files(machine);
     CCAMMOutcome o = ccam_m_outcome(machine);
+    if (o.trap == "input_incomplete") {
+        println("ccam: unsupported: a question about a file that this command cannot answer");
+        return 3;
+    }
     CCAMMStatus st = ccam_m_status(machine);
     if (o.kind == CCAM_M_OUT_TRAP) {
         if (st.mapped) { print(st.stderr); }
         if (o.trap == "check_failed") { print(m_eval_check_message(machine, o.detail)); }
+        if (o.trap == "module_stopped") { println(o.detail); }
         println("@@ccam trap " + o.trap);
         return 101;
     }
