@@ -22,3 +22,5 @@
 - How players decide: when to pass, when to go up for the ball, how close to run. The numbers marked "ours" in `lib/match.cap` were set so that shots and passes come out near published matches, so those agreeing is no evidence for them.
 - Every pose in `lib/moves.cap` between the published angles, written by eye.
 - The floor, the colours and the pads. The arena is Keel tennis's, with that library's own limits.
+- How the players in the page turn to the ball, reach, settle it and close their hands, by eye (`lib/bodies.cap`); how far apart bodies keep (0.69 m from middle to middle, 0.96 m from whoever has the ball), so that arms and legs have room.
+- The page's light: two banks of lamps and what the arena sends back, chosen by eye.

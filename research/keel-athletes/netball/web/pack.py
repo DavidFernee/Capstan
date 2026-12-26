@@ -3,10 +3,10 @@
 
   pack.py SKINS MOVES OUT
 
-SKINS holds nTP.kns and fTP.kns, near and far, by programs/skin for team T and position P; MOVES holds m0 to m13, m14, m15 and m16 by programs/moved. Nothing is worked out here: numbers are only
+SKINS holds, or is - to leave the bodies as they are, nTP.kns and fTP.kns, near and far, by programs/skin for team T and position P; MOVES holds m0 to m13, m14, m15 and m16 by programs/moved. Nothing is worked out here: numbers are only
 rounded, put in an order that packs well, and compressed.
 
-  far.bin, nearTP.bin     corners of 32 bytes: place in 1/16 mm, what it is made of, roughness; slope; colour; where on the cloth; four bones and four shares; then triangles
+  far.bin, nearTP.bin     corners of 32 bytes: place in 1/16 mm, what it is made of, roughness; slope; colour; where on the cloth, 1/16 mm; four bones and four shares; then triangles
   match.json              who has it when, the clock, what happened, each player's measure, how fingers close
   moveN.bin               a minute of everybody and the ball: each number's change of change from moment to moment, low bytes and then high bytes
 """
@@ -25,11 +25,11 @@ def skin(path):
     return n, t, rest, v, tri
 def body(n, t, rest, v, tri): return np.array([n, t], '<u4').tobytes() + rest.astype('<i4').tobytes() + v.T.tobytes() + tri.astype('<u4').tobytes()
 far = b''
-for team in range(2):
+for team in range(2) if SK != '-' else []:
     for pos in range(7):
         far += body(*skin(f'{SK}/f{team}{pos}.kns'))
         if os.path.exists(f'{SK}/n{team}{pos}.kns'): write(f'near{team}{pos}.bin', body(*skin(f'{SK}/n{team}{pos}.kns')))
-write('far.bin', far)
+if far: write('far.bin', far)
 meta = json.load(open(f'{MV}/m16')); many = meta['many']; cols = []; meta['who'] = []
 for w in range(14):
     b = np.fromfile(f'{MV}/m{w}', np.uint8); meta['who'].append([int(x) for x in b[:6].view('<u2')]); f = b[6:].reshape(-1, 93); assert len(f) == many, (w, len(f), many)
