@@ -28,7 +28,7 @@ export struct Holding { int kind;MovingPerson w;Stance p;P3 hold;P3 at_;P3 z;P3 
     // How far each may be tried: a mouthpiece stays at the lips, a chin rest under the chin, a spike is drawn out further and a drum stands on longer legs, but neither goes through the floor.
     bool may(int a,int b,int c,P3 o){int x=m_abs(o.x-self.at_.x)/PER_MM;int y=m_abs(o.y-self.at_.y)/PER_MM;int z=m_abs(o.z-self.at_.z)/PER_MM;int k=self.kind;int up=(o.y-self.at_.y)/PER_MM;if(k==DRUMS_){return a==0&&b==0&&c==0&&up>=0&&y<=160&&x==0&&z<250;}if(k<=VIOLA_){return m_abs(a)<=42&&m_abs(b)<=20&&m_abs(c)<=26&&x<=34&&y<=25&&z<=25;}if(k<=BASS_){return m_abs(a)<=44&&m_abs(b)<=18&&m_abs(c)<=22&&x<=190&&up>=0&&y<=190&&z<=200;}int turn=25;if(kind_turns_(k)){turn=9;}int far=4;if(k==BASSOON_){return m_abs(a)<=40&&m_abs(b)<=34&&m_abs(c)<=40&&x<=8&&y<=8&&z<=8;}return m_abs(a)<=turn&&m_abs(b)<=22&&m_abs(c)<=30&&x<=far&&y<=far&&z<=far;}
     // A simulated right hand is a left one in a mirror, so its palm's own frame is turned back to front before the people's hand is laid on it.
-    Rig at_ms(Played l,int t){Touch_ m=l.at_ms(t);Rig r=self.body();for(int s=0;s<2;s+=1){At_ h=place_through_(self.v,m.palm[s]);if(s==1){h.x=less_(h.x);}P3 way=way_through_(self.v,m.fore[s].y);arm_to_(self.w.rest,r,s,h,way);}r.rods.clear();for(int s=0;s<2;s+=1){P3 off=less(r.hand[s].o,through_(self.v,m.palm[s].o));for(int k=0;k<RODS_;k+=1){P3 q=through_(self.v,m.rods[s][k]);r.rods.push(p3(q.x+off.x,q.y+off.y,q.z+off.z));}}return r;}
+    Rig at_ms(Played l,int t){Touch_ m=l.at_ms(t);Rig r=self.body();for(int s=0;s<2;s+=1){At_ h=place_through_(self.v,m.palm[s]);if(s==1){h.x=less_(h.x);}P3 way=way_through_(self.v,m.fore[s].y);arm_to_(self.w.rest,r,s,h,way);}r.rods.clear();for(int s=0;s<2;s+=1){P3 off=less(r.hand[s].o,through_(self.v,m.palm[s].o));for(int k=0;k<FINGER_BONES_;k+=1){P3 q=through_(self.v,m.rods[s][k]);r.rods.push(p3(q.x+off.x,q.y+off.y,q.z+off.z));}}return r;}
 }
 List<int> starts_(){List<int> l=new List<int>(28,0);l[4]=16;l[8]=-16;l[14]=16;l[18]=-16;l[21]=10;l[23]=90;l[25]=-10;l[27]=40;return l;}
 int far_in_(P3 p,P3 a,P3 b,int r){return r-off_line_(p,a,b);}
@@ -74,7 +74,7 @@ export void taken_to(Rig r,At_ to){List<At_> l=r.all();for(int i=0;i<l.len();i+=
 // A cello stands the other way round from a violin: its bow comes from the side of its low strings. The simulated hand bowed all four of the family as a violin is bowed, so for the two that stand on the
 // floor hand and bow together are turned half way about the place where the hair meets the string. The hair lies along the same line on the same string, and the fingers press the stick as they did.
 export void bowed_from_below(Played l,int bridge){for(int i=0;i<l.l.len();i+=1){Touch_ m=l.l[i];P3 d=m.bow.x;if(m_abs(d.x)<1000){continue;}P3 up=one_long(along_by(p3(0,WHOLE,0),d,-d.y));int c=-bridge*d.y/d.x;int t=(c-m.bow.o.x)*1024/(d.x/1024);P3 o=along_by(m.bow.o,d,t);
-    m.bow=half_turned_(m.bow,o,up);m.palm[1]=half_turned_(m.palm[1],o,up);m.fore[1]=half_turned_(m.fore[1],o,up);for(int k=0;k<RODS_;k+=1){m.rods[1][k]=half_way_(m.rods[1][k],o,up);}}}
+    m.bow=half_turned_(m.bow,o,up);m.palm[1]=half_turned_(m.palm[1],o,up);m.fore[1]=half_turned_(m.fore[1],o,up);for(int k=0;k<FINGER_BONES_;k+=1){m.rods[1][k]=half_way_(m.rods[1][k],o,up);}}}
 P3 half_way_(P3 p,P3 o,P3 up){P3 v=less(p,o);return along_by(p3(o.x-v.x,o.y-v.y,o.z-v.z),up,2*dot_(v,up));}
 At_ half_turned_(At_ a,P3 o,P3 up){P3 z=p3(0,0,0);return new At_{o:half_way_(a.o,o,up),x:half_way_(a.x,z,up),y:half_way_(a.y,z,up),z:half_way_(a.z,z,up)};}
 
