@@ -1,0 +1,81 @@
+// Keel library: land/gear. What rescue crews carry: hose, breathing sets, cutters, saws, fans, nozzles.
+//
+//   rack_of(soup,HOSES,x0,x1,y,h,front,deep,hand,seed);      one shelf of a locker filled, from its front edge inwards; hand 1 if it opens toward +z
+//   Soup a=soup(); gear_piece(a,3);                         one piece by number, standing on y=0, its middle at x=0 z=0, its face toward +z
+//
+// Shapes are of the kinds of thing published in fire services' own descriptions of their trucks; no maker's product is copied and none carries a name.
+// Sizes are ordinary ones from general knowledge, by eye: a 65 mm hose rolls up to about 400 mm across, a nine-litre cylinder is about 175 by 520.
+export const int GEARS=13;
+const int GEAR_DARK=0x17181B;const int GEAR_STEEL=0x9CA1A5;const int GEAR_ORANGE=0xC4571C;
+// How wide, high and deep each one is.
+int gear_wide_(int i){return nums("560 540 470 430 460 430 380 250 400 420 330 200 300")[i];}
+int gear_high_(int i){return nums("230 230 290 330 500 440 420 440 300 330 330 480 360")[i];}
+int gear_deep_(int i){return nums("240 240 270 280 320 340 330 170 260 330 330 200 220")[i];}
+export void strap_(Soup s,P3 c,int hx,int hy,int hz){box(s,CLOTH,0x101113,c,hx,hy,hz);box(s,METAL,0x8E9396,p_add(c,0,hy/3,hz+3),hx+7,12,4);}
+// A bent handle: three straight bars.
+void grip_(Soup s,int rgb,P3 a,P3 b,int up,int r){P3 c=p_add(a,0,up,0);P3 d=p_add(b,0,up,0);tube(s,TRIM,rgb,a,c,r,r,10,true);tube(s,TRIM,rgb,c,d,r,r,10,true);tube(s,TRIM,rgb,d,b,r,r,10,true);}
+export void gear_piece(Soup s,int i){
+    if(i==0){       // spreader: a pump body, a guarded handle, two long tapering arms
+        tube(s,PAINT,GEAR_ORANGE,p3(-150,105,0),p3(60,105,0),66,72,24,true);tube(s,METAL,0x55595D,p3(-250,105,0),p3(-150,105,0),50,58,20,true);box(s,TRIM,GEAR_DARK,p3(-268,105,0),18,52,44);grip_(s,GEAR_DARK,p3(-130,160,0),p3(40,165,0),62,13);tube(s,METAL,GEAR_STEEL,p3(74,105,-74),p3(74,105,74),46,46,20,true);
+        for(int k=-1;k<=1;k+=2){for(int q=0;q<5;q+=1){int x=92+q*36;box(s,ALLOY,shade_by(0xB9BDC0,100-q*3),p3(x,105+k*(34+q*3),0),20,24-q*3,34-q*3);}box(s,METAL,0x6B7074,p3(272,105+k*42,0),16,12,20);}tube(s,TRIM,GEAR_DARK,p3(-262,70,30),p3(-190,16,90),11,11,10,false);tube(s,TRIM,GEAR_DARK,p3(-190,16,90),p3(120,14,100),11,11,10,false);return;}
+    if(i==1){       // cutter: the same body, two hooked blades
+        tube(s,PAINT,0xB4171C,p3(-140,105,0),p3(60,105,0),66,72,24,true);tube(s,METAL,0x55595D,p3(-240,105,0),p3(-140,105,0),50,58,20,true);box(s,TRIM,GEAR_DARK,p3(-256,105,0),18,52,44);grip_(s,GEAR_DARK,p3(-120,160,0),p3(40,165,0),62,13);tube(s,METAL,GEAR_STEEL,p3(86,105,-60),p3(86,105,60),50,50,20,true);tube(s,METAL,0x3E4144,p3(86,105,58),p3(86,105,72),30,30,6,true);
+        for(int k=-1;k<=1;k+=2){for(int q=0;q<6;q+=1){int a=q*170;int x=120+q*24;int y=105+k*(26+52*m_sin(a)/16384);box(s,METAL,0x83888C,p3(x,y,k*9),15,24-q*2,9);}box(s,METAL,0xB0B5B8,p3(262,105+k*52,k*9),12,16,6);}return;}
+    if(i==2){       // chain saw: powerhead, front guard, bar in a scabbard
+        cushion(s,PAINT,GEAR_ORANGE,p3(-110,105,0),130,84,86,0,18);cushion(s,TRIM,GEAR_DARK,p3(-120,60,0),138,50,92,0,16);cushion(s,TRIM,0xD9DBD8,p3(-40,150,0),58,44,80,0,14);grip_(s,GEAR_DARK,p3(-70,150,70),p3(-70,150,-70),92,13);tube(s,TRIM,GEAR_DARK,p3(-220,150,0),p3(-90,196,0),15,15,12,true);tube(s,TRIM,GEAR_DARK,p3(-225,60,0),p3(-220,150,0),15,15,12,true);box(s,TRIM,GEAR_DARK,p3(6,200,0),8,52,72);
+        box(s,PAINT,GEAR_ORANGE,p3(130,96,22),118,44,13);box(s,METAL,GEAR_STEEL,p3(6,96,22),14,34,5);tube(s,TRIM,GEAR_DARK,p3(-150,120,86),p3(-150,120,94),30,30,18,true);for(int q=0;q<4;q+=1){box(s,CLOTH,0x08090A,p3(-120+q*20,86,87),5,26,3);}return;}
+    if(i==3){       // disc cutter
+        cushion(s,PAINT,0xC79A1A,p3(-90,120,-10),110,88,80,0,18);cushion(s,TRIM,GEAR_DARK,p3(-96,60,-10),120,50,86,0,14);grip_(s,GEAR_DARK,p3(-20,150,60),p3(-20,150,-80),110,13);tube(s,TRIM,GEAR_DARK,p3(-200,90,-10),p3(-120,200,-10),15,15,12,true);box(s,METAL,0x4A4E52,p3(30,130,60),90,24,10);
+        tube(s,METAL,0x7D8286,p3(110,160,66),p3(110,160,70),150,150,48,true);tube(s,METAL,0xB5B9BC,p3(110,160,64),p3(110,160,76),34,34,20,true);for(int q=0;q<9;q+=1){int a=900+q*170;int b=a+170;P3 u=p3(110+158*m_cos(a)/16384,160+158*m_sin(a)/16384,68);P3 v=p3(110+158*m_cos(b)/16384,160+158*m_sin(b)/16384,68);tube(s,TRIM,0x26292C,u,v,24,24,8,true);}return;}
+    if(i==4){       // fan that drives smoke out of a building: a ring with a guard, on a frame
+        P3 c=p3(0,268,0);tube(s,PAINT,0xAE1A1E,p3(0,268,-95),p3(0,268,80),216,216,40,false);tube(s,TRIM,GEAR_DARK,p3(0,268,-60),p3(0,268,-56),210,210,40,true);for(int q=0;q<6;q+=1){int a=q*683;P3 e=p_add(c,190*m_cos(a)/16384,190*m_sin(a)/16384,10);tube(s,TRIM,0x3A3D41,p_add(c,0,0,-10),e,20,46,6,true);}tube(s,ALLOY,0xAEB3B6,p_add(c,0,0,20),p_add(c,0,0,88),48,44,20,true);
+        for(int r=1;r<=4;r+=1){for(int q=0;q<20;q+=1){int a=q*4096/20;int b=(q+1)*4096/20;int o=r*50+14;tube(s,ALLOY,0xC2C6C9,p_add(c,o*m_cos(a)/16384,o*m_sin(a)/16384,86),p_add(c,o*m_cos(b)/16384,o*m_sin(b)/16384,86),3,3,4,false);}}for(int q=0;q<6;q+=1){int a=q*683;tube(s,ALLOY,0xC2C6C9,p_add(c,0,0,90),p_add(c,212*m_cos(a)/16384,212*m_sin(a)/16384,84),4,4,4,false);}
+        for(int k=-1;k<=1;k+=2){tube(s,TRIM,GEAR_DARK,p3(190*k,14,-130),p3(190*k,14,140),13,13,10,true);tube(s,TRIM,GEAR_DARK,p3(190*k,14,-40),p3(212*k,268,0),13,13,10,true);}tube(s,TRIM,GEAR_DARK,p3(-190,14,120),p3(190,14,120),13,13,10,true);return;}
+    if(i==5){       // generator in a frame of tube
+        for(int k=-1;k<=1;k+=2){grip_(s,GEAR_DARK,p3(-195,14,140*k),p3(195,14,140*k),405,14);tube(s,TRIM,GEAR_DARK,p3(-195,14,140*k),p3(195,14,140*k),14,14,10,true);tube(s,TRIM,GEAR_DARK,p3(195*k,419,-140),p3(195*k,419,140),14,14,10,true);}
+        cushion(s,PAINT,0xAE1A1E,p3(0,350,0),175,60,122,0,18);tube(s,TRIM,GEAR_DARK,p3(60,404,0),p3(60,424,0),30,30,18,true);box(s,METAL,0x4C5054,p3(-80,190,0),86,104,104);for(int q=0;q<6;q+=1){box(s,METAL,0x6C7175,p3(-80,120+q*28,106),84,6,6);}box(s,TRIM,0x2B2E32,p3(100,200,20),76,96,104);for(int q=0;q<2;q+=1){tube(s,PAINT,0x1D4E9E,p3(66+q*70,230,124),p3(66+q*70,230,148),27,27,18,true);}box(s,PAINT,0xC9A23A,p3(100,150,126),44,16,5);return;}
+    if(i==6){       // cable on a drum
+        for(int k=-1;k<=1;k+=2){tube(s,TRIM,GEAR_DARK,p3(0,210,98*k),p3(0,210,106*k),176,176,40,true);tube(s,TRIM,GEAR_DARK,p3(-140,14,118*k),p3(0,210,118*k),12,12,8,true);tube(s,TRIM,GEAR_DARK,p3(140,14,118*k),p3(0,210,118*k),12,12,8,true);tube(s,TRIM,GEAR_DARK,p3(-140,14,118*k),p3(140,14,118*k),12,12,8,true);}for(int q=0;q<9;q+=1){tube(s,TRIM,GEAR_ORANGE,p3(0,210,-90+q*20),p3(0,210,-72+q*20),150+q%2*7,150+q%2*7,34,true);}
+        tube(s,PAINT,0xD6B022,p3(0,210,106),p3(0,210,112),92,92,30,true);for(int q=0;q<4;q+=1){P3 e=p3(46*m_cos(q*1024)/16384,210+46*m_sin(q*1024)/16384,112);tube(s,PAINT,0x1D4E9E,e,p_add(e,0,0,14),25,25,16,true);}grip_(s,GEAR_DARK,p3(-70,340,0),p3(70,340,0),68,13);return;}
+    if(i==7){       // fuel can
+        cushion(s,PAINT,0xAE1A1E,p3(0,185,0),112,185,76,0,20);for(int k=-1;k<=1;k+=2){box(s,PAINT,0x8E1519,p3(0,190,70),12,110,8);}box(s,PAINT,0x8E1519,p3(0,190,70),70,12,8);grip_(s,0x8E1519,p3(-60,360,0),p3(50,360,0),52,11);tube(s,TRIM,GEAR_DARK,p3(86,350,0),p3(98,400,0),24,24,16,true);return;}
+    if(i==8){       // soft bag with bright bands
+        cushion(s,CLOTH,0xA01C20,p3(0,140,0),195,136,122,0,22);box(s,PAINT,0xD5D9D6,p3(0,118,121),178,17,5);box(s,PAINT,LIME_BAND,p3(0,82,119),172,15,5);box(s,CLOTH,GEAR_DARK,p3(0,205,114),150,5,5);for(int k=-1;k<=1;k+=2){box(s,CLOTH,GEAR_DARK,p3(78*k,140,121),14,122,5);}grip_(s,GEAR_DARK,p3(-70,262,20),p3(70,262,20),52,11);box(s,PAINT,0xE7EAE7,p3(0,168,124),30,9,4);box(s,PAINT,0xE7EAE7,p3(0,168,124),9,30,5);return;}
+    if(i==9){       // moulded case with catches
+        cushion(s,TRIM,0x2C3034,p3(0,150,0),202,150,152,0,14);box(s,TRIM,0x0E0F11,p3(0,206,146),188,5,9);for(int k=-1;k<=1;k+=2){box(s,PAINT,0xC9A21E,p3(110*k,206,154),24,34,8);for(int q=0;q<3;q+=1){box(s,TRIM,0x24272B,p3((40+q*56)*k,90,150),14,60,8);}}grip_(s,GEAR_DARK,p3(-62,196,160),p3(62,196,160),36,12);box(s,PAINT,0xE1E4E0,p3(0,110,154),52,24,3);return;}
+    if(i==10){      // road cones, one in another
+        for(int q=0;q<3;q+=1){int y=q*34;box(s,TRIM,0x1A1B1D,p3(0,12+y,0),150,11,150);}tube(s,PAINT,0xD8541A,p3(0,22,0),p3(0,410,0),108,24,28,true);tube(s,PAINT,0xE9ECEA,p3(0,190,0),p3(0,262,0),74,58,28,false);tube(s,PAINT,0xE9ECEA,p3(0,310,0),p3(0,344,0),51,43,28,false);return;}
+    if(i==11){      // extinguisher
+        tube(s,PAINT,0xB4171C,p3(0,16,0),p3(0,360,0),74,74,28,true);ball(s,PAINT,0xB4171C,p3(0,360,0),74,50,74);tube(s,TRIM,GEAR_DARK,p3(0,0,0),p3(0,18,0),70,72,24,true);tube(s,METAL,0xB6A46A,p3(0,398,0),p3(0,430,0),18,18,14,true);box(s,TRIM,GEAR_DARK,p3(-24,452,0),62,8,13);box(s,TRIM,GEAR_DARK,p3(-20,430,0),50,7,12);tube(s,TRIM,GEAR_DARK,p3(20,430,20),p3(76,360,40),10,10,10,false);tube(s,TRIM,GEAR_DARK,p3(76,360,40),p3(84,110,36),10,12,10,true);tube(s,PAINT,0xE4E7E3,p3(0,150,0),p3(0,260,0),75,75,28,false);tube(s,ALLOY,0xC8CCCE,p3(0,420,16),p3(0,420,34),16,16,14,true);return;}
+    // three nozzles stood on their couplings
+    for(int k=-1;k<=1;k+=1){P3 c=p3(k*98,0,0);tube(s,ALLOY,0xB8BCBF,c,p_add(c,0,44,0),42,42,20,true);for(int q=0;q<4;q+=1){P3 e=p_add(c,46*m_cos(q*1024+300)/16384,22,46*m_sin(q*1024+300)/16384);ball(s,ALLOY,0xA6ABAE,e,12,16,12);}tube(s,ALLOY,0x9CA1A5,p_add(c,0,44,0),p_add(c,0,150,0),29,29,18,true);tube(s,TRIM,GEAR_DARK,p_add(c,0,130,0),p_add(c,0,230,0),38,38,20,true);int rgb=GEAR_ORANGE;if(k==0){rgb=0x1D4E9E;}if(k==1){rgb=0xC9A21E;}tube(s,TRIM,rgb,p_add(c,0,230,0),p_add(c,0,300,0),44,48,22,true);tube(s,TRIM,GEAR_DARK,p_add(c,0,300,0),p_add(c,0,330,0),50,52,22,true);
+        box(s,TRIM,GEAR_DARK,p_add(c,0,92,58),15,52,17);grip_(s,rgb,p_add(c,-34,160,0),p_add(c,34,160,0),0,10);tube(s,TRIM,rgb,p_add(c,0,170,34),p_add(c,0,216,86),12,12,10,true);}}
+const int LIME_BAND=0xC9E22A;
+// Hose laid flat, doubled and rolled up: from the front one sees its edge, coil under coil, the lugged coupling at the end, a strap round it.
+void rolled_hose_(Soup s,P3 c,int r,int wide,int rgb,int seed){int n=5;for(int k=0;k<n;k+=1){int q=r*(n*2-k)/(n*2);int w=wide/2-k*2;int col=rgb;if(k%2==1){col=shade_by(rgb,80);}P3 a=p_add(c,-w,0,0);P3 b=p_add(c,w,0,0);if(k==0){tube(s,CLOTH,col,a,b,q,q,34,true);}else{tube(s,CLOTH,col,p_add(a,-2*k,0,0),p_add(b,2*k,0,0),q,q,30,true);}}
+    for(int e=-1;e<=1;e+=2){tube(s,CLOTH,shade_by(rgb,70),p_add(c,e*(wide/2-8),0,0),p_add(c,e*(wide/2-13),0,0),r+2,r+2,34,false);}
+    int a=600+seed*37%260;P3 p=p_add(c,0,-r*m_sin(a)/16384,r*m_cos(a)/16384);P3 q=p_add(p,0,20,24);tube(s,ALLOY,0xC2C6C8,p_add(q,-wide*40/100,0,0),p_add(q,wide*40/100,0,0),36,36,20,true);for(int k=0;k<3;k+=1){int t=k*1365+seed*90;box(s,ALLOY,0xAEB3B6,p_add(q,wide*18/100,36*m_sin(t)/16384,36*m_cos(t)/16384),9,9,9);}
+    strap_(s,p_add(c,0,r*30/100,r+1),13,r*30/100,3);}
+// A breathing set standing in its bracket: cylinder, back plate, straps, gauge line, and the mask hung over the valve.
+void breathing_set_(Soup s,P3 c,int high,int seed){int r=80;int t=m_min(high-110,500);box(s,TRIM,0x24272A,p_add(c,0,t/2,-r-16),112,t/2+10,12);for(int k=-1;k<=1;k+=2){box(s,ALLOY,0xA6ABAE,p_add(c,96*k,t/2,-r+10),8,t/2,34);}
+    P3 a=p_add(c,0,20,0);P3 b=p_add(c,0,t-60,0);tube(s,PAINT,0xD2BE2C,a,b,r,r,30,true);ball(s,PAINT,0xD2BE2C,b,r,r*55/100,r);ball(s,TRIM,0x1B1D20,a,r-3,r*35/100,r-3);tube(s,PAINT,0xE4E7E3,p_add(c,0,t*52/100,0),p_add(c,0,t*66/100,0),r+1,r+1,30,false);box(s,PAINT,0x2C3136,p_add(c,0,t*59/100,r+1),34,16,2);
+    for(int q=0;q<2;q+=1){tube(s,CLOTH,0x121316,p_add(c,0,t*(24+q*50)/100,0),p_add(c,0,t*(24+q*50)/100+26,0),r+4,r+4,30,false);box(s,METAL,0x9CA1A5,p_add(c,20,t*(24+q*50)/100+13,r+5),22,11,4);}
+    tube(s,METAL,0xB6A46A,p_add(b,0,r/2-6,0),p_add(b,0,r/2+34,0),17,17,14,true);tube(s,TRIM,GEAR_DARK,p_add(b,0,r/2+16,0),p_add(b,0,r/2+16,58),19,19,14,true);
+    for(int k=-1;k<=1;k+=2){box(s,UPHOLSTERY,0x1E2125,p_add(c,k*94,t*56/100,24),17,t*30/100,10);box(s,PAINT,LIME_BAND,p_add(c,k*94,t*52/100,35),8,t*16/100,2);}
+    tube(s,TRIM,GEAR_DARK,p_add(b,-18,r/2,20),p_add(c,-60,t*40/100,r+18),7,7,8,false);tube(s,ALLOY,0xC8CCCE,p_add(c,-60,t*38/100,r+12),p_add(c,-60,t*38/100,r+28),23,23,18,true);
+    // mask, a little differently hung each time
+    P3 m=p_add(b,seed%3*8-8,r/2+20,46);cushion(s,TRIM,0x15171A,p_add(m,0,-6,0),62,66,40,0,16);cushion(s,GLASS,0x4B565E,p_add(m,0,10,18),54,46,34,0,16);tube(s,TRIM,GEAR_DARK,p_add(m,0,-44,30),p_add(m,0,-50,64),25,28,16,true);}
+// Hand tools on a board: axe, crowbar, bolt cutters, shovel, all upright in clips.
+void tool_board_(Soup s,int x0,int x1,int y,int h,int z){box(s,ALLOY,0xB9BDC0,p3((x0+x1)/2,y+h/2,z),(x1-x0)/2,h/2-4,6);int n=(x1-x0)/150;for(int i=0;i<n;i+=1){int x=x0+(x1-x0)*(i*2+1)/(n*2);P3 a=p3(x,y+20,z+36);int t=h-50;int k=i%4;
+        if(k==0){tube(s,TRIM,0xC9A21E,a,p_add(a,0,t-60,0),17,15,12,true);box(s,METAL,0x9CA1A5,p_add(a,30,t-60,0),52,38,12);box(s,METAL,0xC4C8CB,p_add(a,86,t-60,0),8,52,5);}
+        else if(k==1){tube(s,METAL,0x53585C,a,p_add(a,0,t-40,0),13,13,8,true);tube(s,METAL,0x53585C,p_add(a,0,t-40,0),p_add(a,40,t,0),13,8,8,true);box(s,METAL,0x53585C,p_add(a,14,4,0),22,8,16);}
+        else if(k==2){for(int e=-1;e<=1;e+=2){tube(s,TRIM,0xAE1A1E,p_add(a,e*30,0,0),p_add(a,e*8,t*70/100,0),13,12,10,true);box(s,METAL,0x7D8286,p_add(a,e*14,t*82/100,0),14,t*12/100,10);}}
+        else{tube(s,PAINT,0xB08A56,p_add(a,0,t*34/100,0),p_add(a,0,t,0),16,16,12,true);box(s,METAL,0x6B7074,p_add(a,0,t*17/100,0),52,t*17/100,5);}
+        for(int e=0;e<2;e+=1){box(s,TRIM,GEAR_DARK,p_add(a,0,t*(30+e*36)/100,-8),30,13,24);}}}
+export void rack_of(Soup s,int kit,int x0,int x1,int y,int h,int front,int deep,int hand,int seed){Soup a=soup();int wide=x1-x0;int half=wide/2;
+    if(kit==HOSES){int r=m_min(m_min(h/2-6,205),deep/2-10);int n=m_max(wide/112,1);for(int k=0;k<n;k+=1){int rgb=0xB4A372;int j=(seed+k/4)%3;if(j==1){rgb=0x9A3A30;}if(j==2){rgb=0xB5B2A6;}int x=-half+wide*(k*2+1)/(n*2);int less=(seed*7+k*13)%5*4;rolled_hose_(a,p3(x,r-less,-r-34),r-less,78,shade_by(rgb,94+(k*29+seed)%5*3),seed+k);if(k>0){box(a,ALLOY,0xA9ADB0,p3(-half+wide*k/n,h*32/100,-deep/2),3,h*32/100,deep/2-24);}}}
+    else if(kit==BREATHING&&h>330){int n=m_max(wide/262,1);for(int k=0;k<n;k+=1){breathing_set_(a,p3(-half+wide*(k*2+1)/(n*2),0,-130),h,seed+k);}}
+    else if(kit==TOOLS&&h>420&&seed%2==1){tool_board_(a,-half+20,half-20,0,h-20,-m_min(deep-40,230));}
+    else{int at=-half+24;int i=seed;int tries=0;List<int> xs=new List<int>();List<int> which=new List<int>();int used=0;while(tries<GEARS*2&&used<wide-60){int g=(i*5+3)%GEARS;if(kit==BRANCHES&&(tries%3!=2)){g=12;}i+=1;tries+=1;if(gear_high_(g)>h||gear_deep_(g)>deep-20||used+gear_wide_(g)>wide-40){continue;}which.push(g);used+=gear_wide_(g)+16;}
+        int spare=(wide-40-used)/m_max(which.len(),1);for(int k=0;k<which.len();k+=1){int g=which[k];int w=gear_wide_(g);xs.push(at+spare/2+w/2);at+=w+16+spare;Soup o=soup();gear_piece(o,g);Move v=shift_by(p3(xs[k],0,-gear_deep_(g)/2-26)).after(turn_about(p3(0,0,0),UPRIGHT,(seed*31+k*17)%9*40-160));added(a,carried(o,v,0,0,false));}}
+    int face_=0;if(hand<0){face_=18000;}added(s,carried(a,shift_by(p3((x0+x1)/2,y,front)).after(turn_about(p3(0,0,0),UPRIGHT,face_)),0,0,false));}

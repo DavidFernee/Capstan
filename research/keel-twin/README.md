@@ -303,7 +303,7 @@ What the checks say (`programs/emergency_checks.cap`, 42 pass):
 | Electric pumper, range before her generator starts | about 100 km on the earlier 100 kWh | 123 km foretold on her own 132 kWh |
 | Electric pumper, pumping 4,000 L a minute on the batteries alone | not found | 55 minutes foretold |
 
-**Compared with photographs, not plans,** except the ambulance, which follows the maker's own drawing of the van. Photographs of the real vehicles were looked at and none is kept.
+**Compared with photographs, not plans,** except the ambulance, which follows the maker's own drawing of the van. The electric fire truck was read off photographs edge by edge; `emergency/ELECTRIC.md` and `emergency/AMBULANCE.md` say of each part whether it is measured, photographed or guessed. Photographs of the real vehicles were looked at and none is kept.
 
 **Not real:** no badge, crest, fleet number or number plate is drawn. Colours and chequers are of the usual kind and are no service's exact markings, except the ambulance's, which follow photographs closely but leave out the crest, the service's name and its numbers. What is in the lockers, the inside of the helicopter, the engines' shapes, the undersides, and the sizes marked as supposed in `emergency/fleet` are by eye. Nothing is drawn or said of police methods, weapons, or how anybody is kept secure. They do not drive yet, and their hoses carry no water.
 

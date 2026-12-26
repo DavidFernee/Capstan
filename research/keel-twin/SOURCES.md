@@ -130,7 +130,7 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 Looked up on 26 December 2026. Which figure came from which is in `emergency/fleet.cap`.
 
 - How many: Parliament of Victoria, Public Accounts and Estimates Committee, answers to questions on notice for 2024-25, as at 30 June 2025.
-- Electric pumper: Rosenbauer's RT brochure and data sheet PM912 (demonstrator: 7,600 x 2,350 x 2,900 mm, 18 t, 225 kW generator); Fire Rescue Victoria, frv.vic.gov.au, 19 August 2026 (more than 500 calls and 4,700 km in the trial); autoevolution.com (26 ft; 100 km on 100 kWh down to 20%, about 500 km more on diesel). Her wheelbase of 4,400 mm was scaled from a side photograph; the demonstrator's is 4,100.
+- Electric pumper: Rosenbauer's RT brochure and data sheet PM912 (demonstrator: 7,600 x 2,350 x 2,900 mm, 18 t, 225 kW generator); Fire Rescue Victoria, frv.vic.gov.au, 19 August 2026 (more than 500 calls and 4,700 km in the trial); autoevolution.com (26 ft; 100 km on 100 kWh down to 20%, about 500 km more on diesel). Her wheelbase of 4,400 mm was scaled from a side photograph; the demonstrator's is 4,100. Part by part: `emergency/ELECTRIC.md`.
 - Pumper and tanker sizes: Western Australia's Department of Fire and Emergency Services. Tanks and pumps: Fire Rescue Victoria and the Country Fire Authority. The tanker's truck: [Iveco Australia's data sheets](https://resource.digitaldealer.com.au).
 - Rescue truck: Hino Australia's sheet for the FE 1424 crew cab, hino.com.au.
 - Ladder platform: [Bronto Skylift's F-XR brochure](https://brontoskylift.com/wp-content/uploads/2026/11/F-XR_EN.pdf). The 22.4 m reach with 500 kg is Angloco's figure for the FL45XR, a sister machine with a ladder.
