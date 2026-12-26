@@ -18,17 +18,20 @@ Openly published civil tests only. `programs/strength_trials.cap` repeats each o
 | 0.61 mm steel, 6.8 kg timber [2] | 23.5 to 25.8 m/s | 23.1 | out by 1% |
 | 90 mm brick, 6.8 kg timber [2, 6] | 21.0 to 31.0 m/s | 19.2 | out by 8% |
 | 38 mm of plywood, 4.1 kg timber [2] | 18.3 to 19.7 m/s | 23.1 | out by 17% |
-| 840 kg car into two sign posts at 9.0 m/s, speed lost [7] | 4.4 m/s | 2.8 | out by 37% |
-| The same at 26.2 m/s [7] | 2.3 m/s | 2.9 | out by 27% |
+| 840 kg car into two sign posts at 9.0 m/s, speed lost [7] | 4.4 m/s | 3.5 | out by 20% |
+| The same at 26.2 m/s [7] | 2.3 m/s | 3.1 | out by 33% |
+| How far that car's front was pushed in, at 26.2 m/s [7] | 18.5 cm | 19.6 | out by 6% |
 
-So of nine real comparisons four are within the tested range and five are out. The four within are all "it held", which is the easier kind to get right.
+So of ten real comparisons four are within the tested range and six are out. The four within are all "it held", which is the easier kind to get right.
 
-The sign posts here are plain 120 mm squares in firm ground. The real ones were 89 by 140 mm, were weakened by holes, and stood in soil that gave. In one brick test there was
-plywood behind the brick.
+The sign post test is set up as the real one was: a car on wheels, posts 1.07 m apart with as much wood in them. It leaves out the holes that weakened them and the loose sand they
+stood in. Until 26 December it was set up wrongly, with the posts 0.6 m apart and a car that dragged along the ground, and was out by 37% and 27%. The car takes the project's one crush law
+(`research/keel-physics/lib/clash.cap`), and none of it was set from this test. In one brick test there was plywood behind the brick.
 
 ## Guesses
 
 - How strongly panels, posts and rafters are fixed together, how far a fixing stretches, and that it bears five times as much pressed as pulled.
+- How the nose of the light aircraft crushes, and what tears its wings off (60 kN m at the root).
 - Brick and concrete at the edge of a hole. The fall of a brick wall is only worked out: a wall goes over if the blow sets it moving faster than its weight can bring it back.
 - The sizes of bays, posts and roofs, and the weights and crushing forces of the car, truck and aircraft.
 

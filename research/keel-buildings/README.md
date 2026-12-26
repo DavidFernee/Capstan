@@ -10,6 +10,7 @@ It is a research prototype for games. It is not for engineering, safety or any r
     World w=...;                                              // the engine's, stepped 240 to 480 times a second
     Building b=house(w,TIN_SHED,x,z,foot,half_x,half_z,turn,tall);
     b.striker(body,newtons,soft);                             // each thing that may hit it, and what force crushes that thing
+    b.crumples(hx,hy,hz,a,b2,most);                           // the striker just named is a vehicle: its front folds, by this crush law, no further than `most`
     if(b.awake>0||b.near()){b.before();}  w.step();           // each step
 
 Kinds: `TIN_SHED`, `TIMBER_HOUSE`, `BRICK_HOUSE`, `CONCRETE_HALL`, `GLASS_HOUSE`. `house_on(w,kind,corners,foot,tall)` makes one from an outline on a map, of any
@@ -25,6 +26,11 @@ A building is 28 to 50 pieces. All of them stand still until something is about 
 - **Fixings** pull, press and twist up to a limit, stretch, and let go. Each also lets go of a piece turned more than 80 degrees from how it was fixed.
 - **The rest comes down** as far as it must: a piece is woken when its fixings are pulled harder than it stands, or when one that carried it goes.
 
+- **What comes off** is loose bits, each with its own shape and weight: whole and half bricks, tiles, splinters of board, lumps of concrete, sheared strips of tin,
+  shards of glass. They fall, bounce, knock each other and come to rest; a shard that lands hard breaks again (`lib/crumbs.cap`). A pane struck gently enough holds.
+- **A vehicle's front** is twelve strips that fold where they are pressed, by the project's one crush law (`research/keel-physics/lib/clash.cap`), and drag their neighbours
+  along. The energy that takes is taken from the vehicle.
+
 ## Checks
 
 `research/keel-buildings/check.sh`, about half a minute. For each kind of building: let go all at once it stands by itself; neither a person nor a football knocks it down; 1,200 kg at 45 m/s down on to
@@ -35,19 +41,24 @@ worst so far); the same crash comes out the same to the last bit. Then `strength
 
 ## The page
 
-`web/build.sh` leaves a page in `build/page` where a car, truck, light aircraft, wrecking ball, timber or football can be sent into each building. The physics runs as
-WebAssembly beside the page and is recorded as it goes, so that it can be played slowly or again. Here 8 steps (a sixtieth of a second) took 0.2 to 12.4 ms at the median and 37 ms at
-worst, a truck into the brick house. No phone has been timed.
+`web/build.sh` leaves a page in `build/page` where a car, tipper, light aircraft, wrecking ball, timber or football can be sent into each building. The physics runs as
+WebAssembly beside the page and is recorded as it goes, so that it can be played slowly or again. The hardest sixtieth of a second takes 20 to 34 ms here, and four seconds
+of crash take one to three. No phone has been timed.
+
+The car and tipper are the shapes of `research/keel-twin`, thinned out for a phone by `web/vehicles.py`, which needs numpy and fast-simplification to build the page and
+nothing to show it. The aircraft is drawn by eye and is no particular type.
 
 ## What it does not do
 
-- Pieces are stiff. A sheet folds along one line and does not crumple, and a hole is square.
-- The car, truck and aircraft do not crumple, and the aircraft has no wings. The physics thread's crumpling cars and trains are not joined to this yet.
+- Pieces are stiff. A sheet creases, curls and dents only in the drawing; in the physics it folds along one line, and a hole is square.
+- Only the front of a vehicle folds, not its sides or roof. A car's glass does not break.
+- The aircraft is a guess throughout: a nose that crushes, and two wings that tear off past 60 kN m.
 - Strengths of fixings, and of brick and concrete against a blow, are guesses.
 - No published test of a car or a wrecking ball against a whole building has been found to compare with.
 
-## Two small changes to the engine
+## Three small changes to the engine
 
 - `world.cap`: two bodies of the same `crew` no longer push each other apart, as its own comment already said.
 - `body.cap`, `not_across`: a touch far off to the side of a long thin body could turn it faster than the engine counts, which stopped the program. It is now taken nearer
   in. Only touches that came within half of that limit are changed.
+- `body.cap`, `fastest`: nothing longer than 1.5 m from its centre to its end is set turning so fast that its ends pass 1,700 m/s, which the engine could not count either.

@@ -11,9 +11,10 @@ int least(Make m,int kg,int wide,int high,int half,int bears,bool soft,int hu,in
 // Found between lo and hi (0: no lower or no upper figure). may: how far outside, in hundredths, is already known and written down.
 void says(Table t,string what,int got,int lo,int hi,bool fitted,int may,string unit){int out=0;if(lo>0&&got<lo){out=q_to(q_div(lo-got,lo),100);}if(hi>0&&got>hi){out=q_to(q_div(got-hi,hi),100);}t.all+=1;string how="not fitted";if(fitted){how="FITTED";}string end="within";if(out>0){end=$"OUT by {out}%";t.missed+=1;}if(out>may){t.bad+=1;end=$"{end}, WORSE THAN WRITTEN DOWN";}
     string from=$"{q_to(lo,10)} to {q_to(hi,10)}";if(lo==0){from=$"below {q_to(hi,10)}";}if(hi==0){from=$"above {q_to(lo,10)}";}println($"{end}: {what}: tested {from}, here {q_to(got,10)} tenths of {unit} ({how})");}
-// A car of 840 kg against two posts of a road sign, bumper high. How much speed it loses, m/s.
-int sign(int v){World w=world(480);w.slope(0,si(6,10));Building b=building(w,8);for(int e=0;e<2;e+=1){int z=si(3,10);if(e==1){z=-z;}int p=b.post(timber_post(q_int(120)),0,si(1,100),z,0,si(461,100),z);b.foot(p,0,si(1,100),z);}b.stands_up();
-    Rigid c=solid_block(si(840,1),si(18,10),si(25,100),si(8,10));c.crew=1;c.put(si(-21,10),si(50,100),0);c.moving(q_to_f(v),0,0);int s=w.add(c);w.load();b.striker(s,q_int(140000),false);Stiffness k=modern_car(840);b.crumples(si(18,10),si(25,100),si(8,10),k.front_a,k.front_b,si(9,10));for(int i=0;i<150;i+=1){b.before();w.step();}return v-f_to_q(w.bodies[s].vx);}
+// A car of 840 kg, its nose up to 0.76 m, against two posts of a road sign, 1.07 m apart. The real ones were 89 by 140 mm: 112 mm square is as much wood. How much speed it loses, m/s, or how far its front goes in, m.
+int sign(int v,bool front){World w=world(480);w.slope(0,si(6,10));Building b=building(w,8);for(int e=0;e<2;e+=1){int z=si(53,100);if(e==1){z=-z;}int p=b.post(timber_post(q_int(112)),0,si(1,100),z,0,si(461,100),z);b.foot(p,0,si(1,100),z);}b.stands_up();
+    // It stands on the ground, on wheels: a hundredth of its weight holds it back.
+    Rigid c=solid_block(si(840,1),si(18,10),si(38,100),si(8,10));c.crew=1;c.grip=si(1,100);c.put(si(-21,10),si(38,100),0);c.moving(q_to_f(v),0,0);int s=w.add(c);w.load();b.striker(s,q_int(140000),false);Stiffness k=modern_car(840);b.crumples(si(18,10),si(38,100),si(8,10),k.front_a,k.front_b,si(9,10));for(int i=0;i<150;i+=1){b.before();w.step();}if(front){return f_to_q(b.shells[0].worst());}return v-f_to_q(w.bodies[s].vx);}
 int main(){Table t=new Table{bad:0,missed:0,all:0};int hard=q_int(60000);int l=si(12,10);int s=si(6,10);int lb=qn(45359,100000);int w4=si(89,1000);int w2=si(38,1000);int long_=si(12,10);
     // Steel sheet
     int v=least(sheet_steel(qn(42,100)),q_int(4),si(1,10),si(5,100),long_,hard,false,l,s);says(t,"0.42 mm corrugated steel, 4 kg of 100 by 50 mm timber end on",v,q_int(25),q_int(29),true,0,"m/s");
@@ -33,5 +34,7 @@ int main(){Table t=new Table{bad:0,missed:0,all:0};int hard=q_int(60000);int l=s
     // Tiles
     says(t,"concrete roof tile, ice balls (joules)",roof_tiles().knock,q_int(11),q_int(26),true,0,"J");
     // Posts
-    says(t,"840 kg car into two timber sign posts at 9.0 m/s: speed lost",sign(q_int(9)),qn(44,10),qn(44,10),false,40,"m/s");says(t,"the same at 26.2 m/s",sign(qn(262,10)),qn(23,10),qn(23,10),false,30,"m/s");
+    says(t,"840 kg car into two timber sign posts at 9.0 m/s: speed lost",sign(q_int(9),false),qn(44,10),qn(44,10),false,20,"m/s");int fast=qn(262,10);says(t,"the same at 26.2 m/s",sign(fast,false),qn(23,10),qn(23,10),false,34,"m/s");
+    // What was left of the dent; metal springs back a little, which the model does not.
+    says(t,"and how far its front was pushed in",sign(fast,true)*100,qn(185,10),qn(185,10),false,8,"cm");
     println($"{t.all} compared, {t.missed} out, {t.bad} worse than written down");if(t.bad>0){return 1;}return 0;}

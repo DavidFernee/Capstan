@@ -62,9 +62,9 @@ export struct Shell { int body;int hx;int hy;int hz;int a;int b;int most;List<in
     // Joules spent on the strips there.
     void knocked(int z0,int z1,int work){int n=0;for(int k=0;k<FOLDS;k+=1){if(self.in_(k,z0,z1)){n+=1;}}if(n==0){return;}for(int k=0;k<FOLDS;k+=1){if(self.in_(k,z0,z1)){int f=q_mul(f_to_q(self.strip()),self.a+q_mul(self.b,f_to_q(self.dent[k])));self.takes(k,self.dent[k]+q_to_f(q_min(q_div(work/n,f),qn(2,10))));}}}
     // Metal drags what is beside it in with it.
-    void drags(){int slope=self.strip()*7/10;for(int k=1;k<FOLDS;k+=1){self.dent[k]=f_most(self.dent[k],self.dent[k-1]-slope);}for(int k=FOLDS-2;k>=0;k-=1){self.dent[k]=f_most(self.dent[k],self.dent[k+1]-slope);}}
+    void drags(){int slope=self.strip()*7/10;for(int k=1;k<FOLDS;k+=1){self.takes(k,self.dent[k-1]-slope);}for(int k=FOLDS-2;k>=0;k-=1){self.takes(k,self.dent[k+1]-slope);}}
 }
-export const int FOLDS=12;
+export const int FOLDS=12;const int SPINS=si(100,1);              // rad/s
 export struct Mark { int piece;int u;int v;int hu;int hv;int kind;int deep;int from;int gu;int gv;int side; }          // on a piece, along its breadth and height, m; and on the piece as it was built; side: which way along its thickness it was pushed
 export struct Sound { int x;int y;int z;int kind;int make;int hard;int tick; }                // hard: joules
 export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ties;List<Striker> strikers;List<Shell> shells;int made;int spares;int awake;int ticks;int x;int y;int z;int reach;int loose;
@@ -115,7 +115,10 @@ export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ti
                 // It can be pushed in no further than that; then what is behind it is as hard as a wall, and the engine sees to it.
                 int d=f_least(h.dent[k]+go,h.most);int bears=q_mul(f_to_q(h.strip()),h.a+q_mul(h.b,f_to_q((d+h.dent[k])/2)));h.takes(k,d);int dv=q_to_f(q_div(bears,f_to_q(b.mass))/self.hz);dv=f_least(dv,s*v);int nx=q.m13;int ny=q.m23;int nz=q.m33;if(!face){nx=q.m11;ny=q.m21;nz=q.m31;}b.blow(rx,0,rz,-s*f_mul(dv,nx),-s*f_mul(dv,ny),-s*f_mul(dv,nz));}}}
     // The box that stands for it, as short as its front now is.
-    void shortens(Shell h,Rigid b){h.grew=false;h.drags();int back=h.worst()+si(1,100);if(back<=h.back){return;}int step_=(back-h.back)/2;h.back=back;Rigid n=solid_block(b.mass,h.hx-back/2,h.hy,h.hz);n.px=b.px-b.m11*step_/F_ONE*FINE_PER_F;n.py=b.py-b.m21*step_/F_ONE*FINE_PER_F;n.pz=b.pz-b.m31*step_/F_ONE*FINE_PER_F;n.tw=b.qw;n.tx=b.qx;n.ty=b.qy;n.tz=b.qz;n.adopt();n.moving(b.vx,b.vy,b.vz);n.spinning(b.wx,b.wy,b.wz);n.crew=b.crew;n.grip=b.grip;n.bounce=b.bounce;n.roll=b.roll;
+    void shortens(Shell h,Rigid b){h.grew=false;int had=h.took;h.drags();
+        // Dragging the metal beside it in takes work too, out of how fast it goes the way it faces.
+        int e=h.took-had;int v=f_to_q(f_dot(b.vx,b.vy,b.vz,b.m11,b.m21,b.m31));if(e>0&&v>0){int left=q_mul(v,v)-2*q_div(e,f_to_q(b.mass));int then=0;if(left>0){then=q_sqrt(left);}int d=q_to_f(then-v);b.blow(0,0,0,f_mul(d,b.m11),f_mul(d,b.m21),f_mul(d,b.m31));}
+        int back=h.worst()+si(1,100);if(back<=h.back){return;}int step_=(back-h.back)/2;h.back=back;Rigid n=solid_block(b.mass,h.hx-back/2,h.hy,h.hz);n.px=b.px-b.m11*step_/F_ONE*FINE_PER_F;n.py=b.py-b.m21*step_/F_ONE*FINE_PER_F;n.pz=b.pz-b.m31*step_/F_ONE*FINE_PER_F;n.tw=b.qw;n.tx=b.qx;n.ty=b.qy;n.tz=b.qz;n.adopt();n.moving(b.vx,b.vy,b.vz);n.spinning(b.wx,b.wy,b.wz);n.crew=b.crew;n.grip=b.grip;n.bounce=b.bounce;n.roll=b.roll;
         for(int k=0;k<self.w.joints.len();k+=1){Joint j=self.w.joints[k];if(j.a==h.body){j.la[0]=j.la[0]+step_;}if(j.b==h.body){j.lb[0]=j.lb[0]+step_;}if(j.a==h.body||j.b==h.body){self.w.loaded=false;}}self.changes(h.body,n);}
     int folding(Striker s,int force){if(s.shell<0){return 0;}Shell h=self.shells[s.shell];return h.folds_to(self.z0,self.z1,force);}
     // Everywhere across a front that it can bring to bear, N.
@@ -126,7 +129,10 @@ export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ti
     // Whether there is anything to work out.
     bool busy(){return self.awake>0||self.crumbs.awake>0||self.near();}
     bool near(){for(int k=0;k<self.strikers.len();k+=1){Rigid s=self.w.bodies[self.strikers[k].body];if(s.held){continue;}int r=self.reach+s.reach+f_length(s.vx,s.vy,s.vz)/10;if(f_abs(s.x()-self.x)<r&&f_abs(s.y()-self.y)<r&&f_abs(s.z()-self.z)<r){return true;}}return false;}
+    // Struck on its edge a post would whirl about its length faster than wood, dust and air let it, and than the engine can count: past SPINS it has lost the rest.
+    void calms(Rigid b){if(b.held){return;}int s=f_length(b.wx,b.wy,b.wz);if(s>SPINS){int k=f_div(SPINS,s);b.spinning(f_mul(b.wx,k),f_mul(b.wy,k),f_mul(b.wz,k));}}
     void before(){
+        for(int k=0;k<self.strikers.len();k+=1){self.calms(self.w.bodies[self.strikers[k].body]);}for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];if(p.on&&p.live){self.calms(self.w.bodies[p.body]);}}
         self.ticks+=1;bool close=self.near();if(!close&&self.awake==0){if(self.crumbs.awake>0){self.litter();}return;}
         if(self.awake>0){self.lands_();}
         if(close){for(int k=0;k<self.strikers.len();k+=1){Striker s=self.strikers[k];Rigid b=self.w.bodies[s.body];if(!b.held){self.stamp=self.ticks*64+k;self.looks(s,b);if(s.shell>=0){Shell h=self.shells[s.shell];self.presses_(h,b);if(h.grew){self.shortens(h,b);}}}}}
@@ -227,7 +233,9 @@ export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ti
     // The blow, N s, that sets a wall moving fast enough at its middle to go past the point where its own weight would bring it back: thickness times the root of 12 g over its height, on a third of its weight.
     int topples(Piece p,Rigid q){int t=p.make.thick;int h=f_to_q(p.hv*2);return q_mul(f_to_q(q.mass)/3,q_mul(t,q_sqrt(q_div(q_mul(q_int(12),qn(980665,100000)),h))));}
     // A post struck part way up, N m against the lever it has. It bends or breaks there if the blow is more than it can spring back from.
-    int on_post(Striker s,int i,Piece p,int at_,int work,int x,int y,int z){Make m=p.make;int l=f_to_q(p.hv*2);int holds=q_div(m.bend*4,q_max(l,Q_ONE/2));int springs=q_mul(holds,l)/60;
+    int on_post(Striker s,int i,Piece p,int at_,int work,int x,int y,int z){Make m=p.make;int l=f_to_q(p.hv*2);// Struck near an end that is held it bears more than at its middle: its bending strength over the way to each end that is.
+        int down=q_max(f_to_q(p.hv+at_),qn(25,100));int over_=q_max(f_to_q(p.hv-at_),qn(25,100));bool foot_held=false;bool head_held=false;for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(!t.on||(t.a!=i&&t.b!=i)){continue;}int v=t.ay;if(t.b==i){v=t.by_;}if(v<at_){foot_held=true;}else{head_held=true;}}
+        int holds=0;if(foot_held){holds+=q_div(m.bend,down);}if(head_held){holds+=q_div(m.bend,over_);}if(holds==0){holds=q_div(m.bend*4,q_max(l,Q_ONE/2));}int springs=m.bend*4/60;
         if(work<springs+self.folding(s,holds)||self.able(s)<holds){if(work>q_int(60)){self.says(x,y,z,DENT,m,work);}if(p.live||work>springs/4){self.wakes(i);}return 0;}
         int most=p.hv-si(35,100);self.wakes(i);if(most<=0||p.cut){return 0;}at_=f_least(f_most(at_,-most),most);int other=self.spare();if(other<0){return 0;}
         int h1=(p.hv+at_)/2;int h2=(p.hv-at_)/2;int c1=(at_-p.hv)/2;int c2=(at_+p.hv)/2;List<int> now=new List<int>();now.push(other);now.push(i);self.takes_place(now,i,two(0,0),two(c1,c2),two(p.hu,p.hu),two(h1,h2));self.pieces[i].cut=true;self.pieces[other].cut=true;
