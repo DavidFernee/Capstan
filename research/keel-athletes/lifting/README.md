@@ -52,7 +52,7 @@ A lifter can also push sideways on a bar, or push the feet apart, with nothing m
 
 No study was found to hold the most of a chin-up or a curl to: here he chins 30 kg more than himself, where his pull-up is 31, and curls 56 kg in the two hands.
 
-Every lift and stretch is also gone over by `lib/possible.cap` for joints past their range, anything too fast, and one part of the body inside another. Each of the four leg stretches makes the muscle it is for longer than it is standing.
+Every lift and stretch is also gone over by `lib/possible.cap` for joints past their range, anything too fast, and one part of the body inside another, and must already be within what `lib/limits.cap` lets a body do, so that it is drawn as it was worked out and the bar is where the hands are. Each of the four leg stretches makes the muscle it is for longer than it is standing.
 
 ## Ours, not measured
 
