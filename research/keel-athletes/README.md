@@ -79,7 +79,7 @@ How thick the fat is differs from place to place, between women and men, and fro
 
 Fat inside the belly lies behind the muscle and pushes it out. Its amount follows scans of 1,787 adults by sex and age; how it grows with weight is ours. It makes a waist grow with age, which it did not do before.
 
-`programs/peeled WHO POSE HIGH` draws the muscles from three sides, the fat laid over half of them, the skin, and the belly cut across. Forty-seven muscles, tendons and bones are named there, each with its fibres; deep muscles are left out.
+`programs/peeled WHO POSE HIGH` draws the muscles from three sides, the fat laid over half of them, the skin, and the belly cut across. Forty-seven muscles, tendons and bones are named there, each with its fibres; deep muscles are left out. `muscle_at` says which is uppermost at a place on a limb. `programs/layered WHO VIEW SAMPLES WIDE` photographs the same layers, and the same person in their own skin; `peeled` is quicker and shades everything in one plain light.
 
 **Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known (`r.pulls`) stands out up to 7 percent more. What is there, and what each does:
 
@@ -314,13 +314,14 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | A quiet note, 3,000 Pa and 200 ml a second | Lasts 23.6 seconds; muscle holds it back at first and pushes at the end |
 | A quick breath of 1.5 litres | A third of a second for a man, four tenths for a woman |
 
-`programs/layer_checks` has 29 on muscle, fat and skin as three layers, on eight builds from judo athletes to people with obesity:
+`programs/layer_checks` has 37 on muscle, fat and skin as three layers, on eight builds from judo athletes to people with obesity:
 
 | What | Result |
 |---|---|
 | Fat at 12 places (11 on a woman, whose breast is held to no thickness) | Within 3 parts in 10, or 2.5 mm, of the figure wanted; on athletes eight of those figures were measured on people, on the others three or four |
 | Muscle beneath the skin | Nowhere through it |
 | Every named muscle and bone | Found on both sides, and alike |
+| Which muscle is uppermost at 32 places on each side, on arms and legs | The one any anatomy has there, on all eight builds |
 | Fat inside the belly, by age | 62 to 154 square cm in men from 25 to 65, 28 to 120 in women; more in heavier people |
 | Waists at 20, 35, 50 and 65 | Within 7.5 percent of measured people's |
 
@@ -334,7 +335,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves |
 | A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
 
-998 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,006 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -344,7 +345,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - **Breath.** Ribs move as one and not each on its own joint. How far each part of the trunk goes was fitted to girths and volumes, not to a scan. How fast air can be drawn in is by eye, talking and sniffing are not made, and nostrils and throat do not move.
 - **Footballers.** Their girths come from one Italian study and their heights and weights from one Australian club; how fat and muscle spread between players is our estimate. No photograph or film of real players was used.
 - **Fat and muscle.** Very heavy people's hips come out 5 percent too wide, and calves of slight people 5 to 7 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
-- **Layers.** Fat under the skin adds up to less than people of that weight usually carry, partly because skin itself is not counted and partly because places between those measured are our estimate. Muscles are uppermost ones only, laid by eye, and the picture of the belly cut across shows bowels and spine as plain shapes. Photographed people do not use the layers yet, beyond the waist.
+- **Layers.** Fat under the skin adds up to less than people of that weight usually carry, partly because skin itself is not counted and partly because places between those measured are our estimate. Muscles are uppermost ones only. On arms and legs they are held to the order ordinary anatomy gives, as we know it and not from a scan or an atlas; on the trunk they are laid by eye. The picture of the belly cut across shows bowels and spine as plain shapes. Photographed people do not use the layers yet, beyond the waist.
 - **Muscle under a shirt is not seen through it,** and loose shorts gather into too many even pleats.
 - **Hands are posed, not worked by their muscles.** For a hand that must hold a weight, use `research/keel-hands` itself. At the distance of a whole figure their finest creases cannot be seen, and are made all the same.
 - **No film of a dressed person yet.** Bodies move through time and `Athlete` can carry its clothes from one moment to the next, but that has not been tried, and only single moments have been photographed.

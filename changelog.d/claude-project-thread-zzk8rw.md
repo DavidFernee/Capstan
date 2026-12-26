@@ -13,5 +13,5 @@
   softer and show fewer veins.
   Muscle, fat and skin can now be drawn as three layers (`lib/layers`, `lib/muscles`, `programs/peeled`):
   fat as thick at each place as ultrasound studies found, each muscle by name, and fat inside the
-  belly that makes waists grow with age.
+  belly that makes waists grow with age. `programs/layered` photographs them.
   `research/keel-athletes/`, Capstan only. The language is unchanged.
