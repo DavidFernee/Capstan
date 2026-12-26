@@ -4,7 +4,8 @@
   fingers and hands apart, and latches one stop. They pass the thumb under in scales, reach black
   keys, and read C. P. E. Bach's fingerings of 1753, scales, chords, thirds and held notes, from a table.
   On two simulated arms the same hands take blocks of up to 120 g from a table, carry them and put them
-  down, both at once. One arm clears a simulated lane of buried stand-ins: it searches with a detector,
+  down, both at once. Together they hold up a tin whistle and finger a whole tune on it, the one the
+  animated hands play. One arm clears a simulated lane of buried stand-ins: it searches with a detector,
   digs to each signal from the side with a sprung blade that feels a touch, marks it, backs away and
   waits for people. The stand-ins are plain blocks and balls with a greatest safe press, not models of
   any mine. Simulation only.

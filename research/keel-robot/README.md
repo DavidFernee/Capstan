@@ -6,6 +6,8 @@ Two robot hands that play bars 1 and 2 of Chopin's op. 10 no. 1 as he wrote them
 
 The same hands can also hang on two arms at a table. There they take things between the thumb and two fingers, lift them, carry them across, turn them and put them down, both arms at once.
 
+Both arms together also hold up a tin whistle and finger a whole tune on it, the one that #1312's animated hands play. [The tin whistle](#the-tin-whistle) says how, and what stands in for a player's mouth.
+
 One arm can carry a detector and a blade instead, and clear a simulated lane of buried stand-ins. [Mine clearance](#mine-clearance) says how, and why that is not real clearance.
 
 ![The right hand in Bach's G major, its thumb passing under the forefinger](images/playing.png)
@@ -39,6 +41,16 @@ Two things had to change for it. The hand stands 1 cm higher, because the thumb 
 
 The guard keeps the arms 10 mm apart, off the table and off their own forearms, whatever is ordered. One stop and one key cover both. Stopped, an arm holds itself up; and if a finger is still pressed hard against something, the shoulder or elbow draws it straight back, at 10 mm a second and no more than 5 mm, so that nothing is left pinned.
 
+### The tin whistle
+
+`lib/piping` plans it and `lib/whistle_stand` is the whistle: a 35 g tube with six holes, whose mouthpiece sits in a soft rubber socket on a stand, as a robot has no lips. `keel-movement/lib/whistle_asked` says what is to be done: for each note, which holes to shut, when, and how hard.
+
+- **From opposite sides.** The left hand comes to the upper three holes from its side and the right hand to the lower three from its own, each finger across the tube. The planner tries some 400,000 ways each hand could lie, keeps those that can shut and open every hole, and picks the best pair that stay 10 mm apart.
+- **The thumbs bear it.** They come up beneath the tube first and lift it off its rest. Each thumb gives no more than its own fingers push down with and half a newton over; were both to stand firm, one of them would bear nearly everything.
+- **Fingers come down slowly,** at 90 mm/s where the animated ones reach 627, but they land at the same moment. Just before that they go soft, in case the hole is a little nearer than it should be. After that a knuckle only pushes, with what was asked, or 1 N if that was less: the animated hands' lightest touches, 0.6 to 0.85 N, only just fill a hole.
+- **A hole is shut only if it is.** Nothing is told that a finger is on its hole. The pad is flattened by how hard it is really pushed, and whatever part of the rim that does not reach leaks. How soft a pad is comes from [fingertips measured on glass](https://pmc.ncbi.nlm.nih.gov/articles/PMC4191101).
+- **What it refuses:** a note the whistle does not have, a tune too quick to open the holes in, fingers that together push harder than 4 N, a whistle nobody's thumb is under, or that is waved about, or out of reach.
+
 ### Mine clearance
 
 **A simulation with harmless stand-ins. It clears no real ground, and nothing here makes a real robot safe near a mine.** Real clearance needs accredited people, tested equipment and an independent check of the ground afterwards ([IMAS 09.10](https://www.mineactionstandards.org/fileadmin/uploads/imas/Standards/English/IMAS_09.10_Ed.2_Am.6.pdf)). What is buried here is plain solid blocks and balls that count how hard they are pressed. No real mine is modelled, inside or out, and nothing says how to disarm one: the robot finds, uncovers, marks and stops.
@@ -68,7 +80,7 @@ The aim is that an unsafe program cannot be written, not that it is caught. Thes
 
 - moving a motor without going through the guard, or after a stop;
 - raising a limit;
-- playing a plan that was not rehearsed, or rehearsing a movement that was not checked;
+- playing a plan or a tune that was not rehearsed, or rehearsing a movement that was not checked;
 - starting again without the operator's key, or making a key.
 
 In mine clearance the same goes for these, each refused by the compiler too:
@@ -89,6 +101,9 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **Held things turn a little on the way,** up to 0.09 radians (5 degrees) more or less than asked, and are put down up to 5 mm out.
 - On the arms, wild orders have made two fingers of a hand touch, by up to 0.3 mm, mostly when pressed on the table. At the piano they never have.
 - The arms' rules cover each other, the table and their own forearms, and nothing else that stands about. Meeting anything else stops them, by touch.
+- **The whistle is not blown.** The robot only fingers it. The socket stands in for lips and is assumed, like the whistle's weight and the robot's pads being as soft as a person's. Whether the notes sound was worked out afterwards, from how far each hole was open.
+- **The robot is told where the whistle is.** It does not look or feel for it, pick it up, or notice a leak and press harder.
+- **The whistle stays still.** A player who sways with the tune cannot be copied yet.
 - **The minefield is far kinder than a real one.** The sand is level, dry and even, with no stones, roots, slopes, wet or plants. What is cut loose vanishes, where a real robot would have to lift it out, and the sides of a hole stand by themselves.
 - **The detector is ideal,** a sixth power law with a little noise. Anything it does not hear at 13 cm is not found, and is only noticed if the blade happens to touch it. There are no tripwires, and nothing on the surface is looked for.
 - **How the base moves is not simulated.** With its arm up it is simply somewhere else, always on ground already searched.
@@ -108,7 +123,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 ## Checked
 
-`research/keel-robot/check.sh`, after `make native`, about forty minutes on four cores:
+`research/keel-robot/check.sh`, after `make native`, about an hour on four cores:
 
 | What | Result |
 |---|---|
@@ -147,6 +162,12 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | A block out of reach, 400 g, the wrong hand, two too close together in time, arms that would meet, a grip on something fixed | Refused before moving |
 | A post in one arm's way | Both arms still in 87 ms, of the 200 allowed. One key starts both |
 | Two arms told anything at all, as fast and as hard as they can, restarted after every stop | Seven starts since the last change, four of them never tried before: no nearer to each other than 10.0 mm, nothing below the table but a fingertip pressed on it, by 0.5 mm, no joint above 101 percent of its limit. The check keeps three |
+| The tin whistle: *Amazing Grace* to the tune "New Britain", 35 notes in 34 seconds, as the animated hands play it | Every hole shut to within 0.04 mm or open by 2 mm, as each note needs, from 60 ms after it begins until 30 ms before it ends. The hands bore the whistle all through, never more than 1.5 mm from its place. No fingertip felt more than 4.1 N |
+| The same, listened to: how far each hole really was open, blown through #1312's simulated whistle by hand, not in the check | All 35 notes sound, each within 18 hundredths of a semitone of true, 75 ms after they begin at the latest. That whistle's own top two notes, B and A, are 80 to 90 hundredths flat however well they are fingered. This tune does not use them |
+| Its first bars with the whistle higher, nearer and sloping more | 8 of 8 notes |
+| Tunes, tempos, places and slopes that nobody picked, 12 notes each | Eight starts run by hand, 96 of 96 notes, two of them since the last change (that no finger pushes with less than 1 N). The most a finger felt from the side was 87 percent of what stops the robot. The check keeps one more |
+| Stopped by hand as fingers are landing | Both arms are still in 2 ms and the whistle stays where it was. The hand braces for 40 ms, with up to 6.1 N at a fingertip of the 8 allowed, and then goes slack: under 0.6 N from a tenth of a second on |
+| A note the whistle has not, a tune too quick, fingers too strong for a thumb, no thumb, a finger on another hole or on the side, a whistle that is waved about, 85 cm away or on the table | Refused before moving |
 | Clearing: an empty lane | Searched, nothing dug, called clear |
 | Clearing: a ball at the lane's edge 12 cm down, a block just under the surface, a 1 cm ball of scrap, scrap and a stand-in 12 cm apart | Each found, touched from the side with 2.3 N at most of the 5 allowed, marked, and left for people |
 | Clearing: strange, strong ground that people must see to | Dug to, nothing felt, and people called all the same |
@@ -161,6 +182,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **Carried over since:** the thumb passing under, and Bach's fingerings, which both kinds of hand now read from one table (`keel-movement/lib/bach.cap` and `bach_passages.cap`).
 - **Did not:** joint angles and muscles.
 - **Worse than the hands:** at the piano the hands ride on a rail, not on the arms. The travelling hand holds each key 176 ms of 340, so it does not play legato. A scale at two notes a second does join its notes.
+
+**What the tin whistle brought out.** The whole tune played to its end with no stop, and then 10 of its 35 notes turned out to leak. The tube had crept along under the fingers by a tenth of a millimetre a second. Neither firmer thumbs nor more friction helped: the engine was again not working the touches out finely enough for something so light, and it now goes round them 80 times a step (`World.passes`). Before that, fingers that came down hard had tripped the guard's limit on a push from the side, which is why they land slowly and soft. A tune picked at random then came within 2 percent of that limit, and touched the whistle's rest, whose edge stood too near. Fingers now land more slowly still, and the rest slopes with the tube.
 
 **The engine.** A wrist carrying a whole hand first shook and swung, because the engine solved each motor in turn with the joints, ten times round, and that never settled. It can now solve motors and joints together (`World.firm`, off unless asked for): the same light wrist strays 36 millionths of a radian in two seconds, where it strayed 0.78 radians before. The physics and materials thread owns the engine and has been told. Fingers driven into each other once made the physics engine stop with an overflow. The guard no longer lets an order do that, and the physics and materials thread sent a fix, which is in this pull request (`keel-physics`: `body`, `joint`, `solve`).
 
@@ -186,14 +209,11 @@ A skill is finished only when both the animated hands and the robot hands can do
 
 | Order | Skill | What it needs that is not here |
 |---|---|---|
-| 1 | Concertina | The arms, now here, with presses in any direction, and both hands on one moving thing. #1312 has a tune ready as a checked movement (`shanty_asked`) |
-| 1 | Tin whistle | Both hands on one thing that they hold up themselves. See below |
+| 1 | Concertina | Presses in any direction, and both hands on one thing that moves. #1312 has a tune ready as a checked movement (`shanty_asked`) |
 | 2 | Ropes: grip, haul, tie | A grip on something thin that gives, by one hand after the other; friction by material; a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
 | 3 | Cooking and preparing vegetables | Tools. See knives, below |
 | 4 | Construction work | Stronger arms, heavy loads, impact and vibration |
 | - | Ball skills, in `keel-ball` | A faster arm, whose figures #1373 has; a palm that may be pressed on purpose; contact sensed within a millisecond |
-
-**Tin whistle.** #1312 has Amazing Grace as a checked movement (`pipe_asked`, 47 touches). As it stands the plan refuses all 47: they rest on a thing with a frame of its own, and this robot only presses straight down on what stands still. The fingers themselves are not the difficulty. Tried once by hand, planned and not played, with the tube lying flat before the robot, no thumbs, and one hand at a time, either hand can cover and open its three holes for the whole tune, 21 and 24 touches, none let go early, if a finger comes down at 300 mm/s at most. At the speeds the animated fingers reach, up to 627 mm/s, a knuckle would pass 125 percent of its limit. Both hands cannot do it from one side, as they hang from one rail: on a whistle they come from opposite sides of the tube, with the thumbs beneath to bear it. The arms to do that with are here now; the plan for it is not.
 
 **Knives.** A blade's force and speed limits cannot be the hand's. A knife should be a tool with its own lower limits, a zone it may not leave, and a rule that the holding hand stays out of its path. A stop must keep hold of it: a robot that goes limp would drop it.
 

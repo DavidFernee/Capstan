@@ -1,0 +1,56 @@
+// whistler PART        one part of the checks of two arms that play a tin whistle. check.sh runs them all, at the same time.
+// whistler 10000+PART  the same, and a line for each step with how far each hole is open, for whoever wants to turn it into sound.
+//
+// Parts: 0 what it refuses; 1 to 3 the whole of "New Britain", its first bars somewhere else, and stopping in the middle; from 100, a tune, a tempo, a
+// place and a slope that nobody picked.
+struct Piped_ { World w;Limits lim;Guard g; bool ready(){return self.g.why()==RUNNING;} }
+Piped_ two_arms(){World w=world(480);Limits l=limits_on_arms(2);List<int> xs=new List<int>();xs.push(-mm(3000));xs.push(mm(3000));Guard g=guard_on_arms(w,l,xs,si(35,100),-si(45,100));
+    Carrier a=carrier(g,waiting(g.arms(),480),l);while(!a.done()&&g.why()==RUNNING){a.tick();}return new Piped_{w:w,lim:l,g:g};}
+PipePlace usual(){return new PipePlace{x:0,y:3200,z:-1500,slope:200};}
+const int READY_BY=60;const int LEAVES_AT=30;          // ms: a note's holes are to be right this soon after it begins, and until this long before the next
+void plays(Tester t,Piped_ b,Whistled tune,Movement m,PipePlace at,int until,bool say,string what){Guard g=b.g;
+    match(piped(m,b.lim,480,g.arms(),at)){case CannotPipe(why){t.that(false,what+": "+why[0]);}case Pipes(p){
+        StoodWhistle o=whistle_on(b.w,at);t.that(o.astray(0)<mm(1),"the whistle begins in its socket");Whistler r=whistler(g,p,b.lim);int n=tune.l.len();List<int> wrong=new List<int>(n,0);List<int> seen=new List<int>(n,0);int i=0;int most=0;int off=0;int near=F_ONE;int rested=0;int worst=0;
+        while(!r.done()&&g.why()==RUNNING&&r.ms()<until){r.tick();int ms=r.ms();for(int f=0;f<g.fingers();f+=1){most=f_most(most,g.felt(f));worst=f_most(worst,g.shoved(f)*100/b.lim.shove(f));}near=f_least(near,arms_room(g.stands(0),g.stands(1),nearness()));
+            if(ms<tune.l[0].at||ms>=tune.ends-LEAVES_AT){continue;}while(i+1<n&&ms>=tune.l[i+1].at){i+=1;}Note a=tune.l[i];bool good=o.fingered(g,a.midi);
+            if(ms>=a.at+READY_BY&&ms<a.at+a.long-LEAVES_AT){seen[i]=seen[i]+1;if(!good){wrong[i]=wrong[i]+1;}}
+            off=f_most(off,f_most(o.astray(mm(-1200)),o.astray(mm(-2300))));if(o.rests()){rested+=1;}
+            if(say){println($"{ms} {a.midi} {o.gap(g,0)} {o.gap(g,1)} {o.gap(g,2)} {o.gap(g,3)} {o.gap(g,4)} {o.gap(g,5)}");}}
+        int right=0;int whole=0;string bad="";for(int k=0;k<n;k+=1){if(seen[k]==0||tune.l[k].at+tune.l[k].long>until){continue;}whole+=1;if(wrong[k]==0){right+=1;}else{bad=bad+$" {k+1} ({tune.l[k].midi}) for {wrong[k]} of {seen[k]} steps,";}}
+        if(bad.len()>0){bad="; wrong:"+bad;}
+        t.that(g.why()==RUNNING,$"{what}: planned, at most {p.most_used()} percent of any joint's speed, {p.gentled()} of {m.count()} touches landing more slowly than asked, and played: {why_of(g.why())} at {r.ms()} ms");
+        t.that(right==whole&&whole>0,$"{right} of {whole} notes had every hole shut or open as it should be, from {READY_BY} ms after it began until {LEAVES_AT} ms before its end"+bad);
+        t.that(rested==0&&off<=mm(20),$"the hands bore the whistle: it lay on its rest in {rested} steps while it was played, and was never more than {f_to(off,100000)} hundredths of a millimetre from its place (allowed 200)");
+        t.that(near>=mm(90)&&most<=6000,$"the hands were never nearer to each other than {f_to(near,10000)} tenths of a millimetre, no fingertip felt more than {most} mN, and no finger more than {worst} percent of what it may from the side");}}}
+void refused(Tester t,Piped_ b,Checked c,PipePlace at,string part,string what){match(c){case Wrong(why){t.that(holds_part(why[0],part),what+" is refused: "+why[0]);}case Fine(m){match(piped(m,b.lim,480,b.g.arms(),at)){case Pipes(p){t.that(false,$"{what}: it was accepted, {p.length()} steps long");}case CannotPipe(why){t.that(holds_part(why[0],part),what+" is refused: "+why[0]);}}}}}
+bool holds_part(string s,string part){for(int i=0;i+part.len()<=s.len();i+=1){if(s.slice(i,i+part.len())==part){return true;}}return false;}
+Whistled of_notes(string notes,string halves,int tempo,int press){return whistled(counted(notes),counted(halves),tempo,300,press);}
+// The same movement with one thing changed.
+Checked spoilt(Whistled tune,int how){match(whistle_asked(tune)){case Wrong(why){return Checked.Wrong(why);}case Fine(m){List<Contact> l=new List<Contact>();for(int i=0;i<m.count();i+=1){Contact c=m.get(i);if(how==0&&c.part==1&&c.hand==HAND_LEFT){continue;}if(how==1&&c.part==3){c.y=c.y-60*i;}if(how==2&&c.part==2){c.x=30;}l.push(c);}
+    List<Track> k=new List<Track>();Track a=m.track(0);if(how==3){a.rows.push(new Keep{at:2000,x:100,y:0,z:0,rx:0,ry:0,rz:0,fx:0,fy:0,fz:0});}k.push(a);return checked(l,k);}}}
+void refusals_(Tester t){Piped_ b=two_arms();Whistled d=of_notes("74 79 74 79","2 2 2 2",80,800);
+    refused(t,b,whistle_asked(of_notes("74 84","2 2",80,800)),usual(),"no 84","a C, which this whistle has not");refused(t,b,whistle_asked(of_notes("74 79 74 79 74","1 1 1 1 1",320,800)),usual(),"is the least","a tune too quick to open the holes in");
+    refused(t,b,whistle_asked(of_notes("74 79","2 2",80,1500)),usual(),"to bear 4000 at most","fingers that push harder than a thumb is to bear");
+    refused(t,b,spoilt(d,0),usual(),"nothing else there would bear it","no left thumb");refused(t,b,spoilt(d,1),usual(),"keeps to one hole","a finger that goes to another hole");refused(t,b,spoilt(d,2),usual(),"on top of the tube","a finger on the side of the tube");refused(t,b,spoilt(d,3),usual(),"moved or pushed","a whistle that is waved about");
+    refused(t,b,whistle_asked(d),new PipePlace{x:0,y:3200,z:4000,slope:200},"no way it can lie","a whistle 85 cm away");refused(t,b,whistle_asked(d),new PipePlace{x:0,y:200,z:-1500,slope:200},"no way it can lie","a whistle down on the table");}
+int quickest_(Guard g,Limits lim){int now=0;for(int j=0;j<g.joints();j+=1){now=f_most(now,f_abs(g.speed_of(j))*100/lim.fast(j));}return now;}
+// Stopped by hand in the middle of a note, both arms are soon still, the whistle is not dropped, and nothing plays on.
+void stopped_midway(Tester t){Piped_ b=two_arms();Guard g=b.g;t.that(g.joints()==2*(JOINTS+1)&&b.ready(),"the arms are ready");match(whistle_asked(new_britain(84))){case Wrong(why){t.that(false,why[0]);}case Fine(m){match(piped(m,b.lim,480,g.arms(),usual())){case CannotPipe(why){t.that(false,why[0]);}case Pipes(p){StoodWhistle o=whistle_on(b.w,usual());t.that(o.astray(0)<mm(1),"the whistle begins in its socket");Whistler r=whistler(g,p,b.lim);
+    int quickest=0;while(!r.done()&&g.why()==RUNNING&&(r.ms()<1000||quickest<15)){r.tick();quickest=quickest_(g,b.lim);}bool so_far=g.why()==RUNNING;g.stop(STOP_ASKED);int still=-1;int off=0;int most=0;int later=0;
+    for(int k=0;k<960;k+=1){r.tick();int now=quickest_(g,b.lim);if(now>1&&k<240){still=-1;}else if(still<0){still=k;}off=f_most(off,o.astray(mm(-2300)));for(int f=0;f<g.fingers();f+=1){most=f_most(most,g.felt(f));if(k>=48){later=f_most(later,g.felt(f));}}}
+    t.that(so_far&&g.why()==STOP_ASKED&&still>=0&&still<=96,$"stopped {r.ms()-960*1000/480} ms into the tune, as a finger moves at {quickest} percent of its greatest speed: both arms are still {still*1000/480} ms later (allowed 200), and stay so for two seconds, though orders keep coming");
+    t.that(off<=mm(60),$"the whistle was not dropped: at most {f_to(off,10000)} tenths of a millimetre from its place (allowed 60)");
+    // A stop holds every joint hard for 40 ms, thumb against fingers, and then goes slack.
+    t.that(most<=b.lim.hardest()&&later<=1000,$"no fingertip felt more than {most} mN as it stopped (allowed {b.lim.hardest()}), nor more than {later} from a tenth of a second on (allowed 1000)");}}}}}
+int rolls(List<int> seed,int lo,int hi){seed[0]=(seed[0]*1103515245+12345)%2147483648;return lo+(seed[0]/65536)%(hi-lo+1);}
+// What the plan refuses it says why before anything moves; the first that it takes on must come off.
+void tune_unpicked(Tester t,int first,bool say){Piped_ b=two_arms();t.that(b.ready(),"the arms are ready");List<int> s=new List<int>();s.push(first);List<int> scale=counted("74 76 78 79 81 83 85 86 88 90 91 93 95");string last="";
+    for(int go=0;go<40;go+=1){List<int> midi=new List<int>();List<int> halves=new List<int>();int k=rolls(s,0,12);for(int i=0;i<12;i+=1){midi.push(scale[k]);halves.push(rolls(s,1,3));k=f_least(f_most(k+rolls(s,-4,4),0),12);}int tempo=rolls(s,50,110);int press=rolls(s,750,1200);
+        PipePlace at=new PipePlace{x:rolls(s,-300,300),y:rolls(s,2900,3900),z:rolls(s,-2100,-1200),slope:rolls(s,50,500)};Whistled tune=whistled(midi,halves,tempo,rolls(s,60,600),press);
+        match(whistle_asked(tune)){case Wrong(why){t.that(false,why[0]);return;}case Fine(m){match(piped(m,b.lim,480,b.g.arms(),at)){case CannotPipe(why){last=why[0];}case Pipes(_p){string notes="";for(int i=0;i<12;i+=1){notes=notes+$" {midi[i]}";}
+            plays(t,b,tune,m,at,1000000,say,$"tune{notes} from start {first}, {tempo} beats a minute, pushing {press} mN, the whistle {at.x} {at.y} {at.z} sloping {at.slope}, after {go} that were refused");return;}}}}}
+    t.that(false,$"tunes from start {first}: 40 were refused, the last because "+last);}
+int main(){List<Tainted> a=args(1,9,20);Tester t=new Tester{passed:0,failed:0};bool say=false;if(let v=validate_int(a[0])){if(v>=10000){v=v-10000;say=true;}
+        if(v>=100){tune_unpicked(t,v,say);}else if(v==0){refusals_(t);}else if(v==3){stopped_midway(t);}
+        else{match(as_played()){case Wrong(why){t.that(false,why[0]);}case Fine(m){Piped_ b=two_arms();if(v==1){plays(t,b,new_britain(84),m,usual(),1000000,say,"\"New Britain\", as the animated hands played it");}else{plays(t,b,new_britain(84),m,new PipePlace{x:0,y:3700,z:-2000,slope:500},9000,say,"its first bars, higher, nearer and sloping more");}}}}}
+    if(t.failed>0){return 1;}return 0;}

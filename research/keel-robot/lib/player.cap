@@ -23,3 +23,11 @@ export struct Carrier { Guard g;CarryPlan p;Goal now;Goal next;List<int> from;in
 }
 export Carrier carrier(Guard g,CarryPlan p,Limits l){Carrier r=new Carrier{g:g,p:p,now:goal_on(g.arms()),next:goal_on(g.arms()),from:g.at_all(),approach:p.rate()/2,k:0};bool _ok=p.goal(0,r.now);
     for(int j=0;j<g.joints();j+=1){r.approach=f_most(r.approach,f_div(f_abs(r.now.q[j]-r.from[j]),l.fast(j))*3*p.rate()/F_ONE);}return r;}
+// The same for a plan to play a whistle. ms() is by the movement's clock, and less than nought while the hands are on their way to it.
+export struct Whistler { Guard g;PipePlan p;Goal now;Goal next;List<int> from;int approach;int k;
+    bool done(){return self.k>=self.approach+self.p.length();} int ms(){return (self.k-self.approach)*1000/self.p.rate()-self.p.before();}
+    void tick(){int k=self.k;int n=self.approach;bool _a=self.p.goal_from(f_most(k-n,0)*1024000/self.p.rate(),self.now,self.g.speeds());bool _b=self.p.goal(f_most(k+1-n,0)*1024000/self.p.rate(),self.next);
+        ask_(self.g,self.now,self.next,self.from,k,n,self.p.rate());self.g.tick();self.k+=1;}
+}
+export Whistler whistler(Guard g,PipePlan p,Limits l){Whistler r=new Whistler{g:g,p:p,now:goal_on(g.arms()),next:goal_on(g.arms()),from:g.at_all(),approach:p.rate()/2,k:0};bool _ok=p.goal(0,r.now);
+    for(int j=0;j<g.joints();j+=1){r.approach=f_most(r.approach,f_div(f_abs(r.now.q[j]-r.from[j]),l.fast(j))*3*p.rate()/F_ONE);}return r;}

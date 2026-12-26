@@ -1,0 +1,156 @@
+// Keel robot: piping. Works out how two hands on arms would play a tin whistle that they hold up themselves, from the same Movement that an
+// animated pair of hands is given, and goes through all of it before any motor turns.
+//
+//   match(piped(m,limits,480,shapes,place)){case Pipes(p){...}case CannotPipe(why){...}}          shapes: one arm_shape a hand, as the guard has them
+//
+// The hands come from opposite sides, their thumbs beneath the tube and their fingers over it. The thumbs keep their places and so bear it, and
+// whatever the fingers push down with; each finger comes down on its hole, pushes with what was asked and no more, and goes up again by
+// itself. How each palm lies is found here, by trying ways until every finger can both shut and open its hole, clear of the tube and of the
+// other hand, and the arm can bring it in from the side.
+//
+// Where the whistle is in the world is the robot's own affair, and is `place`: the movement's places are all on the whistle.
+//
+// NOT YET: a whistle that moves while it is played, half covered holes, or a little finger that helps to bear it.
+const int LIFTS_BY=120;const int LEAST_LIFT=50;          // tenths of a millimetre: how far a finger stands off its hole while that is open; and the least that will do, when it has little time
+const int LANDS_AT=90;const int LANDS_SLOW=60;       // mm/s. No finger comes down faster, since these are harder than a person's: the animated ones reach 627. It is on its hole at the same moment all the same
+const int RISES_MS=90;                                // how long a finger takes to go up
+const int IN_MS=40;                                   // from touching to standing still, just where it touched: until then its orders go on in a little and come back
+const int FIRM_MS=30;const int HALF_PUSH=33554432;    // it pushes with half of what was asked as it lands, and all of it so long after
+const int SOFT_MS=25;const int SOFT_PUSH=1000;        // just before it lands its knuckle may use no more than this, mN at its tip, in case it lands sooner than it should
+const int THUMBS_MS=900;const int THUMBS_EARLY=300;   // the thumbs come up that slowly, and are there that long before the first finger
+const int AWAY_BY=1100;const int AWAY_MS=1100;const int OVER_BY=900;const int OVER_MS=700;          // how far to its own side each hand begins and ends, and how long it takes; and how much higher than that before
+const int KEEPS=5368709;const int YIELDS=20132659;    // rad: 0.08 from the end of a joint's range, and 0.3 for a knuckle, which goes on until it meets something
+const int LEVER_=250;const int AIM_=1342177;          // tenths of a millimetre: a knuckle is to be at least so far round from its fingertip; rad: 0.02, how far past where it stands a joint that only pushes is aimed
+const int CALM_=8000;                                 // mN for each metre a second: it pushes less while it goes in and more while it is pushed back
+const int FINGERS_ROOM=15;const int TUBE_ROOM=25;const int HANDS_ROOM=104;const int OUT_BY=50;          // tenths of a millimetre: between two fingers; between the tube and what is not to touch it; between two hands; and how much further out than its tip a finger's middle joint is
+const int THUMB_MORE=500;                              // mN: what a thumb may bear over and above what its own fingers push with
+const int LEAST_PUSH=1000;                             // mN: a finger asked for less pushes with this. The animated hands' lightest, 606 to 850, only just fill a hole, and then a hair's breadth of creep opens it
+const int MOST_ON_THUMB=4000;                         // mN: the most that all of a hand's fingers may push with at once, since its thumb bears it
+// Where the whistle's nought is in the world, tenths of a millimetre, and how far its open end slopes down, thousandths of a radian. It points away from the robot.
+export struct PipePlace { int x;int y;int z;int slope;
+    int down(){return sin_of(si(self.slope,1000));} int level(){return cos_of(si(self.slope,1000));}
+    // A place on the whistle, as the world has it: across, along towards the mouth, and out towards the holes, m.
+    int wx(int a,int up,int out){return mm(self.x)-a;} int wy(int a,int up,int out){return mm(self.y)+f_mul(self.down(),up)+f_mul(self.level(),out);} int wz(int a,int up,int out){return mm(self.z)-f_mul(self.level(),up)+f_mul(self.down(),out);}
+}
+// One hand's grip, from the wrist, in the world's directions. A left hand's is a left hand.
+export opaque struct PipeGrip { int wx;int wy;int wz;Axes3 lies;int thumb;int side;List<Contact> under;List<List<Contact>> on;List<int> spare;int first;int end;int cost; }
+export opaque struct PipePlan { List<PipeGrip> grips;List<HandShape> arms;List<HandShape> stills;PipePlace place;Axes3 palm;int hz;int ticks;int lead;int used;int slowed;int least_lift;
+    int length(){return self.ticks;} int hands(){return self.arms.len();} int rate(){return self.hz;} int most_used(){return self.used;}
+    int before(){return self.lead;}                   // ms that it begins before the movement does
+    int gentled(){return self.slowed;}                // how many touches land more slowly than was asked
+    int lifts(){return self.least_lift;}              // the least that any finger is lifted between two notes, tenths of a millimetre
+    // How hand h was found to lie, for whoever wants to look: its thumb's turn, thousandths of a radian; and how awkward it is, thousandths.
+    string told(int h){PipeGrip g=self.grips[h];return $"thumb turned {f_to(g.thumb,1000)}, fingers {f_to(f_angle(g.lies.c3,-g.lies.c1*g.side),1000)} from straight across, back of the hand {f_to(f_angle(g.lies.c2,f_length(g.lies.c1,g.lies.c3,0)),1000)} from level, awkward by {f_to(g.cost,1000)}, rolled {f_to(g.lies.a2,1000)}";}
+    bool goal(int t,Goal g){return self.goal_from(t,g,g.push);}
+    // Where everything is to be at a moment, ms x 1024 since the plan began, for a robot whose joints are just now going so fast.
+    bool goal_from(int t,Goal g,List<int> going){t-=self.lead*1024;for(int j=0;j<g.q.len();j+=1){g.force[j]=-1;g.push[j]=0;}bool ok=true;
+        for(int h=0;h<self.arms.len();h+=1){if(!self.arm_goal(h,t,g.q)||!self.fingers_goal(h,t,g.q)){ok=false;}g.shapes[h].hold(g.q,h*JOINTS);self.pushes(h,t,g,going);}return ok;}
+    bool goal_at(int h,int t,List<int> q){return self.arm_goal(h,t,q)&&self.fingers_goal(h,t,q);}
+    // The arm alone. The hand comes from above and from its own side.
+    bool arm_goal(int h,int t,List<int> q){PipeGrip o=self.grips[h];int from=(o.first-THUMBS_EARLY-THUMBS_MS)*1024;int to=(o.end+RISES_MS+THUMBS_MS)*1024;int out=0;int up=0;
+        if(t<from){out=F_ONE-eased_f(t-from+AWAY_MS*1024,AWAY_MS*1024);up=F_ONE-eased_f(t-from+(AWAY_MS+OVER_MS)*1024,OVER_MS*1024);}if(t>to){out=eased_f(t-to,AWAY_MS*1024);up=eased_f(t-to-AWAY_MS*1024,OVER_MS*1024);}
+        Axes3 p=self.palm;p.set(o.lies);HandShape s=self.arms[h];if(s.side<0){p.a1=-p.a1;p.b1=-p.b1;p.c1=-p.c1;}
+        return arm_reaches(q,h*JOINTS,s,o.wx+f_mul(mm(AWAY_BY),out)*o.side,o.wy+f_mul(mm(OVER_BY),up),o.wz,p);}
+    // How far the thumb is below its place.
+    int thumb_off(PipeGrip o,int t){int from=(o.first-THUMBS_EARLY-THUMBS_MS)*1024;if(t<o.end*1024){return f_mul(mm(LIFTS_BY),F_ONE-eased_f(t-from,THUMBS_MS*1024));}return f_mul(mm(LIFTS_BY),eased_f(t-(o.end+RISES_MS)*1024,THUMBS_MS*1024));}
+    // How far finger f is off its hole, or, just after it lands, how far in its orders go on for.
+    int finger_off(PipeGrip o,int f,int t){List<Contact> l=o.on[f];int n=l.len();int k=-1;int lo=0;int hi=n;while(lo<hi){int m=(lo+hi)/2;if(l[m].at*1024<=t){lo=m+1;}else{hi=m;}}k=lo-1;int off=mm(LIFTS_BY);
+        if(k>=0){Contact c=l[k];int end=c.at+c.hold;if(t<end*1024){int u=f_least(f_div(t-c.at*1024,IN_MS*1024),F_ONE);int left=F_ONE-u;return -f_mul(f_mul(u,f_mul(left,left)),si(lands_(c)*IN_MS,1000000));}
+            int high=LIFTS_BY;if(k+1<n){high=lift_between(end,l[k+1]);}int rise=RISES_MS;if(k+1<n){rise=f_least(rise,(l[k+1].at-end)-land_ms(l[k+1],high));}off=f_mul(mm(high),eased_f(t-end*1024,rise*1024));}
+        if(k+1<n){Contact c=l[k+1];int high=LIFTS_BY;if(k>=0){high=lift_between(l[k].at+l[k].hold,c);}int ms=land_ms(c,high)*1024;int u=f_div(t-c.at*1024+ms,ms);if(u>0){off=closing_(u,mm(high),si(lands_(c)*ms/1024,1000000));}}return off;}
+    bool fingers_goal(int h,int t,List<int> q){PipeGrip o=self.grips[h];int j=h*JOINTS;q[j+THUMB_TURN]=o.thumb;if(!on_whistle(q,j,self.stills[h],self.arms[h].side,o,o.under[0],self.place,self.thumb_off(o,t))){return false;}
+        for(int f=1;f<FINGERS;f+=1){if(o.on[f].len()==0){for(int k=0;k<3;k+=1){q[j+5+3*f+k]=o.spare[k];}}else if(!on_whistle(q,j,self.stills[h],self.arms[h].side,o,o.on[f][0],self.place,self.finger_off(o,f,t))){return false;}}return true;}
+    // While a finger holds, its knuckle only pushes, with what was asked and what the finger itself weighs. Its other joints keep their places.
+    void pushes(int h,int t,Goal g,List<int> going){PipeGrip o=self.grips[h];HandShape s=g.shapes[h];int bears=THUMB_MORE;for(int f=1;f<FINGERS;f+=1){List<Contact> l=o.on[f];for(int i=0;i<l.len();i+=1){Contact c=l[i];if(t<(c.at-SOFT_MS)*1024){break;}if(t>=(c.at+c.hold)*1024){continue;}
+            int j=6+3*f;int far=s.goes(j,s.x(TIP_AT+f),s.y(TIP_AT+f),s.z(TIP_AT+f),0,-self.place.level(),-self.place.down());
+            if(t<c.at*1024){g.force[h*JOINTS+j]=f_abs(pulls(SOFT_PUSH,far))+f_abs(s.weighs(1,f));break;}int part=HALF_PUSH+f_mul(F_ONE-HALF_PUSH,eased_f(t-c.at*1024,FIRM_MS*1024));bears+=f_to(part,c.press);
+            int calm=f_least(f_most(f_to(f_mul(going[h*JOINTS+j],far),CALM_),-c.press/2),c.press/2);int need=pulls(f_to(part,c.press)-calm,far)-s.weighs(1,f);int way=AIM_;if(need<0){way=-AIM_;need=-need;}g.push[h*JOINTS+j]=way;g.force[h*JOINTS+j]=need;}}
+        // The thumb keeps its place, but with no more than its own fingers push down with and a little over. Were both thumbs to stand firm, the one that happened to be a hair
+        // higher would bear nearly all that both hands push with.
+        if(t>(o.first-THUMBS_EARLY)*1024&&t<(o.end+RISES_MS)*1024){for(int k=0;k<3;k+=1){g.force[h*JOINTS+5+k]=f_abs(pulls(bears,s.goes(5+k,s.x(TIP_AT),s.y(TIP_AT),s.z(TIP_AT),0,self.place.level(),self.place.down()))-s.weighs(k,0))+qn(1,100);}}}
+    // Every step, as it will be asked of the motors.
+    void goes_all(Limits lim,List<string> why){Goal g=goal_on(self.arms);int n=g.q.len();int hands=self.arms.len();Nearness near=nearness();List<int> was=new List<int>(n,0);List<int> speed=new List<int>(n,0);
+        for(int k=0;k<self.ticks&&why.len()==0;k+=1){int ms=k*1000/self.hz-self.lead;if(!self.goal(k*1024000/self.hz,g)){why.push($"at {ms} ms something would be out of reach");return;}
+            for(int j=0;j<n;j+=1){int q=g.q[j];if(q<lim.lo(j)||q>lim.hi(j)){why.push($"at {ms} ms {arm_name(j,hands)} would leave its range");}
+                if(k>0){int v=(q-was[j])*self.hz;int used=f_abs(v)*100/lim.fast(j);self.used=f_most(self.used,used);if(used>90){why.push($"at {ms} ms {arm_name(j,hands)} would have to go at {used} percent of its greatest speed");}
+                    if(k>1){int sharp=f_abs(v-speed[j])*self.hz/(lim.sharp(j)/100);if(sharp>90){why.push($"at {ms} ms {arm_name(j,hands)} would have to change speed at {sharp} percent of its limit");}}speed[j]=v;}was[j]=q;}
+            if(k%8!=0){continue;}for(int h=0;h<hands;h+=1){if(room_in(g.shapes[h],near)<mm(FINGERS_ROOM)/2){why.push($"at {ms} ms two fingers of {whose_(h,hands)} would touch");}if(over_table(g.shapes[h])<mm(40)){why.push($"at {ms} ms {whose_(h,hands)} would be too near the table");}}
+            int apart=arms_room(g.shapes[0],g.shapes[1],near);if(apart<mm(HANDS_ROOM)){why.push($"at {ms} ms the two hands would be {f_to(apart,10000)} tenths of a millimetre from each other");}}}
+}
+export enum Piped { Pipes(PipePlan p), CannotPipe(List<string> why) }
+int lands_(Contact c){return f_least(f_most(c.speed,LANDS_SLOW),LANDS_AT);}          // mm/s
+int land_ms(Contact c,int high){return f_most(high*2/10*1000/lands_(c),1);}
+// How high a finger can be lifted between a touch that ends then and the next, going up and coming down no faster than usual.
+int lift_between(int end,Contact next){int time=next.at-end;int takes=RISES_MS+land_ms(next,LIFTS_BY);if(time>=takes){return LIFTS_BY;}return LIFTS_BY*time/takes;}
+// Puts a finger's joints so that its pad is so far off what that contact touches.
+bool on_whistle(List<int> q,int o,HandShape still,int side,PipeGrip g,Contact c,PipePlace w,int off){int a=mm(c.x);int up=mm(c.y);int out=mm(c.z)-c.nz*(mm(THICK)+off)/1000;return tip_at(q,o,still,side,c.part-1,g.lies,w.wx(a,up,out)-g.wx,w.wy(a,up,out)-g.wy,w.wz(a,up,out)-g.wz);}
+// The tube as a straight line in the world, for finding what comes near it.
+export HandShape tube_line(PipePlace w){HandShape s=hand_shape(1);int a=mm(WHISTLE_MOUTH);int b=-mm(WHISTLE_END);s.place(0,w.wx(0,a,0),w.wy(0,a,0),w.wz(0,a,0));s.place(1,w.wx(0,b,0),w.wy(0,b,0),w.wz(0,b,0));return s;}
+// The least room between the tube and all of a hand but the parts whose pads are to touch it.
+export int tube_room(HandShape s,HandShape tube,Nearness n){int least=F_ONE;for(int f=0;f<FINGERS;f+=1){for(int part=-1;part<2;part+=1){if(part==1&&f<4){continue;}n.two(s,part_from(f,part),part_to(f,part),tube,0,1);int thick=THICK;if(part<0){thick=PALM_THICK;}least=f_least(least,n.far-mm(thick+WHISTLE_R));}}return least;}
+// How awkward a grip is for the hand itself, the less the better, or less than nought. q has room for one arm; what the thumb bears is in mN.
+int pipe_awkward(List<int> q,HandShape still,int side,Limits lim,PipeGrip g,PipePlace w,int bears,Nearness near){int cost=0;q[THUMB_TURN]=g.thumb;
+    for(int f=1;f<FINGERS;f+=1){if(g.on[f].len()==0){for(int k=0;k<3;k+=1){q[5+3*f+k]=g.spare[k];}}}
+    for(int way=0;way<2;way+=1){int off=mm(LIFTS_BY)*(1-way);for(int f=1;f<FINGERS;f+=1){if(g.on[f].len()>0&&!on_whistle(q,0,still,side,g,g.on[f][0],w,off)){return -1;}}
+        if(!on_whistle(q,0,still,side,g,g.under[0],w,off)){return -1;}for(int j=THUMB_TURN;j<SHOULDER_LIFT;j+=1){int keep=KEEPS;if(way==1&&j>7&&(j-6)%3==0){keep=YIELDS;}if(q[j]<lim.lo(j)+KEEPS||q[j]>lim.hi(j)-keep){return -1;}}
+        still.hold(q,0);if(room_in(still,near)<mm(FINGERS_ROOM)){return -1;}
+        for(int f=0;f<FINGERS;f+=1){if(f>0&&g.on[f].len()==0){continue;}int nx=0;int ny=-w.level();int nz=-w.down();if(f==0){ny=-ny;nz=-nz;}Axes3 p=g.lies;int a=f_dot(nx,ny,nz,p.a1,p.a2,p.a3)*side;int b=f_dot(nx,ny,nz,p.b1,p.b2,p.b3);int c=f_dot(nx,ny,nz,p.c1,p.c2,p.c3);int j=5+3*f;int tip=TIP_AT+f;
+            if(f_dot(still.x(j+2)-still.x(tip),still.y(j+2)-still.y(tip),still.z(j+2)-still.z(tip),a,b,c)>-mm(OUT_BY)){return -1;}if(way==0){continue;}
+            int press=bears;if(f>0){press=0;for(int i=0;i<g.on[f].len();i+=1){press=f_most(press,g.on[f][i].press);}if(still.goes(j+1,still.x(tip),still.y(tip),still.z(tip),a,b,c)<mm(LEVER_)){return -1;}}
+            int across=f_dot(still.axis[3*j+3],still.axis[3*j+4],still.axis[3*j+5],a,b,c);if(f_mul(f_abs(across),si(press,1000))>si(lim.shove(f)*7/10,1000)){return -1;}
+            for(int k=0;k<3;k+=1){if(f_abs(pulls(press,still.goes(j+k,still.x(tip),still.y(tip),still.z(tip),a,b,c)))>lim.strong(j+k)*8/10){return -1;}}
+            cost+=square_(q[j])+60*square_(across);
+            // The flatter the end of a finger lies, the better its pad covers the hole.
+            if(f>0){int steep=f_div(f_dot(still.x(j+2)-still.x(tip),still.y(j+2)-still.y(tip),still.z(j+2)-still.z(tip),-a,-b,-c),mm(lower_of(f)));cost+=8*square_(steep);}}}
+    // And with every other finger up, for each goes up and down by itself.
+    for(int odd=0;odd<2;odd+=1){for(int f=1;f<FINGERS;f+=1){int off=0;if(f%2==odd){off=mm(LIFTS_BY);}if(g.on[f].len()>0&&!on_whistle(q,0,still,side,g,g.on[f][0],w,off)){return -1;}}still.hold(q,0);if(room_in(still,near)<mm(FINGERS_ROOM)){return -1;}}return cost;}
+// How awkward for the arm: whether it can bring the hand in and take it away, clear of the tube and the other hand; or less than nought.
+int pipe_arm(PipePlan p,int h,Limits lim,List<int> q,HandShape s,HandShape tube,Nearness near){PipeGrip o=p.grips[h];int cost=0;int from=o.first-THUMBS_EARLY-THUMBS_MS;
+    for(int i=0;i<=8;i+=1){int t=from-(AWAY_MS+OVER_MS)*i/8;if(!p.arm_goal(h,t*1024,q)||!p.fingers_goal(h,t*1024,q)){return -1;}for(int k=0;k<=ELBOW;k+=1){int j=h*JOINTS+k;if(k==ELBOW){j=s.elbow;}if(k==ELBOW||k==SHOULDER_LIFT||k<THUMB_TURN){if(q[j]<lim.lo(j)+KEEPS||q[j]>lim.hi(j)-KEEPS){return -1;}if(k>0&&k<THUMB_TURN){cost=f_most(cost,square_(q[j]));}}}
+        s.hold(q,h*JOINTS);if(tube_room(s,tube,near)<mm(TUBE_ROOM)||over_table(s)<mm(40)||fold_room(s,near)<mm(230)){return -1;}}
+    if(!p.fingers_goal(h,o.first*1024,q)){return -1;}s.hold(q,h*JOINTS);if(tube_room(s,tube,near)<mm(TUBE_ROOM)){return -1;}return cost;}
+// Whether both hands, as they are now to lie, keep clear of each other: with the fingers of either up or down, and over the last of the way in.
+bool pipe_clear(PipePlan p,List<int> q,HandShape a,HandShape b,Nearness near){int up=p.grips[0].first-THUMBS_EARLY-THUMBS_MS;int down=p.grips[0].first;
+    for(int i=0;i<4;i+=1){int l=up;int r=up;if(i%2==1){l=down;}if(i>1){r=down;}if(!p.goal_at(0,l*1024,q)||!p.goal_at(1,r*1024,q)){return false;}a.hold(q,0);b.hold(q,JOINTS);if(arms_room(a,b,near)<mm(HANDS_ROOM+2)){return false;}}
+    for(int t=40;t<300;t+=40){int now=(up-t)*1024;if(!p.goal_at(0,now,q)||!p.goal_at(1,now,q)){return false;}a.hold(q,0);b.hold(q,JOINTS);if(arms_room(a,b,near)<mm(HANDS_ROOM+2)){return false;}}return true;}
+// Tries ways for the palm of hand h to lie, and gives the best for each way that its fingers might point.
+List<PipeGrip> pipe_lies(PipePlan p,int h,Limits lim,int bears){PipeGrip g=p.grips[h];List<PipeGrip> found=new List<PipeGrip>();int side=p.arms[h].side;PipePlace w=p.place;HandShape tube=tube_line(w);Nearness near=nearness();
+    int cy=0;int along=0;int n=0;for(int f=1;f<FINGERS;f+=1){if(g.on[f].len()>0){cy+=mm(g.on[f][0].y);along+=mm(root_along(f));n+=1;}}if(n==0){return found;}cy=cy/n;along=along/n;int out=mm(WHISTLE_R+THICK);int cx=w.wx(0,cy,out);int c2=w.wy(0,cy,out);int cz=w.wz(0,cy,out);
+    // With the palm square to it: its right goes along the tube, away from the mouth; its back faces out, the way the holes do; and its fingers go across.
+    Axes3 square=axes3();square.a1=0;square.a2=-w.down();square.a3=w.level();square.b1=0;square.b2=w.level();square.b3=w.down();square.c1=-F_ONE*side;square.c2=0;square.c3=0;
+    List<int> own=new List<int>(JOINTS+1,0);List<int> all=new List<int>(p.arms.len()*(JOINTS+1),0);HandShape s=like(p.arms[h]);
+    for(int yaw=-6;yaw<=6;yaw+=1){for(int tilt=-3;tilt<=4;tilt+=1){for(int roll=-1;roll<=1;roll+=1){g.lies.set(square);g.lies.swing(si(yaw*side,10));g.lies.roll(si(roll*side*2,10));g.lies.bend(si(tilt*2,10));Axes3 y=g.lies;int best=-1;PipeGrip keep=grip_like(g);
+        for(int aside=-2;aside<=5;aside+=1){int across=along-mm(aside*70);for(int down=0;down<=12;down+=1){for(int on=0;on<=12;on+=1){int u=mm(down*50);int v=mm(WRIST_TO_KNUCKLES+on*50);
+            g.wx=cx-f_mul(y.a1,across)+f_mul(y.b1,u)-f_mul(y.c1,v);g.wy=c2-f_mul(y.a2,across)+f_mul(y.b2,u)-f_mul(y.c2,v);g.wz=cz-f_mul(y.a3,across)+f_mul(y.b3,u)-f_mul(y.c3,v);
+            if(!fingers_can(own,p.stills[h],side,lim,g,w)){continue;}
+            for(int turn=8;turn<=29;turn+=1){g.thumb=si(turn,10);int c=pipe_awkward(own,p.stills[h],side,lim,g,w,bears,near);if(c<0||(best>=0&&c>=best)){continue;}int e=pipe_arm(p,h,lim,all,s,tube,near);if(e<0){continue;}c+=e;
+                if(best<0||c<best){best=c;keep.cost=c;keep.wx=g.wx;keep.wy=g.wy;keep.wz=g.wz;keep.lies.set(g.lies);keep.thumb=g.thumb;}}}}}if(best>=0){found.push(keep);}}}}return found;}
+// The best two ways for both hands together. False if they are always in each other's way.
+bool pipe_both(PipePlan p,List<PipeGrip> l,List<PipeGrip> r){List<int> q=new List<int>(2*(JOINTS+1),0);HandShape a=like(p.arms[0]);HandShape b=like(p.arms[1]);Nearness near=nearness();int best=-1;int at_l=0;int at_r=0;
+    for(int i=0;i<l.len();i+=1){for(int k=0;k<r.len();k+=1){int c=l[i].cost+r[k].cost;if(best>=0&&c>=best){continue;}p.grips[0]=l[i];p.grips[1]=r[k];if(pipe_clear(p,q,a,b,near)){best=c;at_l=i;at_r=k;}}}
+    if(best<0){return false;}p.grips[0]=l[at_l];p.grips[1]=r[at_r];return true;}
+// Whether the fingers alone can be where they must, shut and open, within their ranges: soon seen, before any thumb is tried.
+bool fingers_can(List<int> q,HandShape still,int side,Limits lim,PipeGrip g,PipePlace w){for(int way=0;way<2;way+=1){for(int f=1;f<FINGERS;f+=1){if(g.on[f].len()==0){continue;}if(!on_whistle(q,0,still,side,g,g.on[f][0],w,mm(LIFTS_BY)*(1-way))){return false;}for(int j=5+3*f;j<8+3*f;j+=1){if(q[j]<lim.lo(j)+KEEPS||q[j]>lim.hi(j)-KEEPS){return false;}}}}return true;}
+PipeGrip grip_like(PipeGrip g){PipeGrip o=new PipeGrip{wx:g.wx,wy:g.wy,wz:g.wz,lies:axes3(),thumb:g.thumb,side:g.side,under:g.under,on:g.on,spare:g.spare,first:g.first,end:g.end,cost:g.cost};o.lies.set(g.lies);return o;}
+PipeGrip no_grip(int side){List<List<Contact>> on=new List<List<Contact>>();for(int f=0;f<FINGERS;f+=1){on.push(new List<Contact>());}
+    List<int> spare=new List<int>();spare.push(si(25,100));spare.push(-si(30,100));spare.push(si(90,100));          // a finger with nothing to do: lifted, bent, and a little to its own side
+    return new PipeGrip{wx:0,wy:0,wz:0,lies:axes3(),thumb:0,side:side,under:new List<Contact>(),on:on,spare:spare,first:0,end:0,cost:0};}
+// The most that the fingers of a hand are ever to push with at once.
+int most_at_once(PipeGrip g){int most=0;for(int f=1;f<FINGERS;f+=1){for(int i=0;i<g.on[f].len();i+=1){int t=g.on[f][i].at;int sum=0;for(int e=1;e<FINGERS;e+=1){for(int k=0;k<g.on[e].len();k+=1){Contact c=g.on[e][k];if(c.at<=t&&t<c.at+c.hold){sum+=c.press;}}}most=f_most(most,sum);}}return most;}
+export Piped piped(Movement m,Limits lim,int hz,List<HandShape> arms,PipePlace place){List<string> why=new List<string>();if(!lim.on_arms()||arms.len()!=2){why.push("a whistle needs two hands on arms");return Piped.CannotPipe(why);}
+    PipePlan p=new PipePlan{grips:new List<PipeGrip>(),arms:new List<HandShape>(),stills:new List<HandShape>(),place:place,palm:axes3(),hz:hz,ticks:0,lead:0,used:0,slowed:0,least_lift:LIFTS_BY};
+    for(int h=0;h<2;h+=1){p.arms.push(like(arms[h]));HandShape s=arm_shape(arms[h].side,JOINTS,0,0,0);s.hold(new List<int>(JOINTS+1,0),0);p.stills.push(s);p.grips.push(no_grip(arms[h].side));}
+    for(int i=0;i<m.frames();i+=1){Track t=m.track(i);for(int k=0;k<t.rows.len();k+=1){Keep r=t.rows[k];if(r.x!=0||r.y!=0||r.z!=0||r.rx!=0||r.ry!=0||r.rz!=0||r.fx!=0||r.fy!=0||r.fz!=0){why.push("the whistle is to be moved or pushed as it is played, which it cannot yet do");break;}}}
+    if(m.frames()!=1){why.push($"there are {m.frames()} things to play, not one");}
+    for(int i=0;i<m.count();i+=1){Contact c=m.get(i);string who=$"contact {i+1}";PipeGrip g=p.grips[c.hand];if(c.kind!=HOLD||c.frame==0||c.part>FINGERS){why.push(who+" is not a fingertip held on the whistle, which is all that this plan does");continue;}
+        int z=-WHISTLE_R;if(c.part>1){z=WHISTLE_R;}if(c.x!=0||c.z!=z||c.nx!=0||c.ny!=0||c.nz*z>-900*WHISTLE_R||c.y>0||c.y< -WHISTLE_END){why.push(who+" is not a finger on top of the tube or a thumb straight beneath it");continue;}
+        if(c.part==1){if(g.under.len()>0){why.push(who+": the thumb would let go of the whistle");}g.under.push(c);g.first=c.at;g.end=c.at+c.hold;continue;}
+        List<Contact> l=g.on[c.part-1];int n=l.len();if(c.speed>LANDS_AT){p.slowed+=1;}
+        if(n>0){if(c.y!=l[0].y){why.push(who+": a finger keeps to one hole, and this is another");}int high=lift_between(l[n-1].at+l[n-1].hold,c);p.least_lift=f_least(p.least_lift,high);if(high<LEAST_LIFT){why.push($"{who}: the finger has {c.at-l[n-1].at-l[n-1].hold} ms to open its hole and shut it again, in which it can lift {high} tenths of a millimetre, and {LEAST_LIFT} is the least");}}c.press=f_most(c.press,LEAST_PUSH);l.push(c);}
+    if(why.len()>0){return Piped.CannotPipe(why);}int end=0;int first=0;
+    for(int h=0;h<2;h+=1){PipeGrip g=p.grips[h];if(g.under.len()==0){why.push(whose_(h,2)+"'s thumb is not beneath the whistle, and nothing else there would bear it");return Piped.CannotPipe(why);}
+        for(int f=1;f<FINGERS;f+=1){for(int i=0;i<g.on[f].len();i+=1){Contact c=g.on[f][i];if(c.at<g.first||c.at+c.hold>g.end){why.push(whose_(h,2)+" would press the whistle while its thumb is not there");return Piped.CannotPipe(why);}}}end=f_most(end,g.end);first=f_least(first,g.first-THUMBS_EARLY-THUMBS_MS-AWAY_MS-OVER_MS);}
+    p.lead=-first;List<List<PipeGrip>> ways=new List<List<PipeGrip>>();for(int h=0;h<2;h+=1){PipeGrip g=p.grips[h];int bears=most_at_once(g);if(bears>MOST_ON_THUMB){why.push($"{whose_(h,2)}'s fingers would push with {bears} mN at once, and its thumb is to bear {MOST_ON_THUMB} at most");}
+        else{List<PipeGrip> l=pipe_lies(p,h,lim,f_most(bears,1000));if(l.len()==0){why.push(whose_(h,2)+": there is no way it can lie to shut and open its holes there");}ways.push(l);}}
+    if(why.len()>0){return Piped.CannotPipe(why);}if(!pipe_both(p,ways[0],ways[1])){why.push("the two hands would be in each other's way, however they lie");return Piped.CannotPipe(why);}
+    p.ticks=(end+RISES_MS+THUMBS_MS+AWAY_MS+OVER_MS+p.lead)*hz/1000+1;p.goes_all(lim,why);if(why.len()>0){return Piped.CannotPipe(why);}return Piped.Pipes(p);}

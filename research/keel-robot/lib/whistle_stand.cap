@@ -1,0 +1,47 @@
+// Keel robot: whistle_stand. A tin whistle in the world, and which of its holes are shut.
+//
+//   StoodWhistle o=whistle_on(world,place);   o.gap(guard,hole)          hundredths of a millimetre that air can still get out by; nought when it is shut
+//
+// A robot has no lips and no breath, so the mouthpiece sits in a soft rubber socket on a stand, which would also bring the air. The socket gives every
+// way, as lips do. Until it is taken up the tube's far end lies on a rest, REST_BY lower than it is played, so while it plays the hands bear it.
+//
+// HOW A HOLE IS SHUT. Nothing here is told that a hole is shut. A fingertip's soft pad is pressed flat over a patch, and the harder it is pushed the
+// wider (Hertz, two round things crossing); round the rim, whatever that does not fill leaks. So a finger that is off to one side, or too light, leaks.
+// Assumed: the tube's weight, the socket, and that the robot's pads are as soft as a person's.
+const int TUBE_G=35;const int SOCKET_STIFF=3000;const int SOCKET_DAMP=6;          // N/m; N s/m
+const int SHUT_IS=4;const int OPEN_IS=200;                                         // as keel-hands' own check of its animated hands has them
+const int PASSES_=80;
+export const int REST_BY=25;                                                       // tenths of a millimetre
+const int PAD_KPA=36;const int PAD_STIFFENS=22;                                    // how stiff a pad is, up to a newton, and how much stiffer for each newton after that: as the fingertips
+                                                                                   // of four people on glass, 36 to 45 at one newton and 52 to 69 at two (PMC4191101, table 1), taken at the soft end
+export struct StoodWhistle { World w;PipePlace place;int tube;int rest;List<int> own;List<int> out;
+    // A place on the tube as it now lies: across, along towards the mouth, and out, m. Left in out.
+    void at_(int a,int up,int off){Rigid b=self.w.bodies[self.tube];List<int> v=self.own;up-=self.own[9];int x=f_dot(a,up,off,v[0],v[3],v[6]);int y=f_dot(a,up,off,v[1],v[4],v[7]);int z=f_dot(a,up,off,v[2],v[5],v[8]);
+        self.out[0]=b.x()+f_dot(b.m11,b.m12,b.m13,x,y,z);self.out[1]=b.y()+f_dot(b.m21,b.m22,b.m23,x,y,z);self.out[2]=b.z()+f_dot(b.m31,b.m32,b.m33,x,y,z);}
+    // How far the tube is from where it is to be, at that place along it, m.
+    int astray(int up){self.at_(0,up,0);return f_length(self.out[0]-self.place.wx(0,up,0),self.out[1]-self.place.wy(0,up,0),self.out[2]-self.place.wz(0,up,0));}
+    // How far finger f's pad is from the rim of a hole, all the way round, as it is now pressed.
+    int gap(Guard g,int hole){int f=hand_on_hole(hole)*FINGERS+part_on_hole(hole)-1;Rigid b=self.w.bodies[g.tip_body(f)];int wide=si(hole_across(hole),200000);int sum=0;int sinks=sinks_by(g.felt(f));int half=mm(LOWER)/2;
+        for(int i=0;i<4;i+=1){int a=0;int up=mm(-hole_along(hole));int off=mm(WHISTLE_R);if(i<2){up+=wide*(1-2*i);}else{a=wide*(5-2*i);off-=f_div(f_mul(wide,wide),mm(WHISTLE_R*2));}self.at_(a,up,off);
+            int x=self.out[0]-b.x();int y=self.out[1]-b.y();int z=self.out[2]-b.z();int on=f_least(f_most(f_dot(x,y,z,b.m13,b.m23,b.m33),-half),half);int far=f_length(x-f_mul(b.m13,on),y-f_mul(b.m23,on),z-f_mul(b.m33,on));sum+=f_most(far-mm(THICK)-sinks,0);}
+        return f_to(sum/4,100000);}
+    // Whether every hole is as a note wants it: shut, to within SHUT_IS hundredths of a millimetre, or open by OPEN_IS at least.
+    bool fingered(Guard g,int midi){int up=fingers_up(midi);for(int i=0;i<WHISTLE_HOLES;i+=1){int a=self.gap(g,i);if(((up>>i)&1)==1){if(a<OPEN_IS){return false;}}else if(a>SHUT_IS){return false;}}return true;}
+    // Whether the tube is touching its rest.
+    bool rests(){World w=self.w;for(int k=0;k<w.met;k+=1){Meeting m=w.pool[w.now_[k]];if((m.a==self.tube&&m.b==self.rest)||(m.b==self.tube&&m.a==self.rest)){for(int i=0;i<m.count;i+=1){if(m.t[i].n1+m.t[i].n2>0){return true;}}}}return false;}
+}
+// How much of the way round its rim a pad pressed so hard fills, m: half of how far it is squashed.
+int sinks_by(int mn){int kpa=PAD_KPA*1000+PAD_STIFFENS*f_most(mn-1000,0);int cube=mn*3*(WHISTLE_R+THICK)/2*100000000/(4*kpa)*1000;int a=0;for(int step=8192;step>0;step=step/2){if((a+step)*(a+step)*(a+step)<=cube){a+=step;}}return si(a*a/((WHISTLE_R+THICK)*100),1000000);}
+// Something so light between two arms wants the physics to go round its touches more often. With the usual 24 passes it sinks into a thumb and with 40 it creeps along under the
+// fingers, either way by a tenth of a millimetre a second, until a hole leaks; with 80 it stays.
+export StoodWhistle whistle_on(World w,PipePlace p){w.passes=f_most(w.passes,PASSES_);w.brisk=true;int long=(WHISTLE_END+WHISTLE_MOUTH)/2;int mid=mm(WHISTLE_MOUTH-long);Rigid b=solid_pill(si(TUBE_G,1000),mm(WHISTLE_R),mm(long-WHISTLE_R));
+    int ux=0;int uy=p.down();int uz=-p.level();b.along_z(ux,uy,uz);b.put(p.wx(0,mid,0),p.wy(0,mid,0),p.wz(0,mid,0));b.grip=si(6,10);int tube=w.add(b);
+    // Which way across, along and out are, as the tube itself has them.
+    List<int> own=new List<int>();List<int> d=new List<int>();d.push(-F_ONE);d.push(0);d.push(0);d.push(ux);d.push(uy);d.push(uz);d.push(0);d.push(p.level());d.push(p.down());
+    for(int i=0;i<3;i+=1){int x=d[3*i];int y=d[3*i+1];int z=d[3*i+2];own.push(f_dot(x,y,z,b.m11,b.m21,b.m31));own.push(f_dot(x,y,z,b.m12,b.m22,b.m32));own.push(f_dot(x,y,z,b.m13,b.m23,b.m33));}own.push(mid);
+    // The socket: springs across it and out from it at each end, one along it, and one off to a side, which keeps it from rolling.
+    for(int e=0;e<2;e+=1){int up=mm(WHISTLE_MOUTH-200*e);socket_(w,p,tube,0,up,0,mm(300),0,0);socket_(w,p,tube,0,up,0,0,0,-mm(300));}socket_(w,p,tube,0,mm(WHISTLE_MOUTH),0,0,mm(300),0);socket_(w,p,tube,mm(80),mm(WHISTLE_MOUTH-100),0,0,0,-mm(300));
+    // The rest slopes as the tube does; level, its edge would stand up nearer to it.
+    Rigid r=solid_block(si(1,1),mm(150),mm(50),mm(50));r.along_z(ux,uy,uz);int foot=mm(-WHISTLE_END+80);int low=-mm(WHISTLE_R+REST_BY+50);r.put(p.wx(0,foot,low),p.wy(0,foot,low),p.wz(0,foot,low));r.held=true;int rest=w.add(r);
+    return new StoodWhistle{w:w,place:p,tube:tube,rest:rest,own:own,out:new List<int>(3,0)};}
+void socket_(World w,PipePlace p,int tube,int a,int up,int off,int da,int dup,int doff){Strut _s=w.strut(0,tube,p.wx(a+da,up+dup,off+doff),p.wy(a+da,up+dup,off+doff),p.wz(a+da,up+dup,off+doff),p.wx(a,up,off),p.wy(a,up,off),p.wz(a,up,off),q_int(SOCKET_STIFF),q_int(SOCKET_DAMP));}
