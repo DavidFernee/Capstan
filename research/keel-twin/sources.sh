@@ -30,6 +30,7 @@ DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/twin/asset\.cap|$N/lib/twin/no_s
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/uniform_1917\.cap|$N/army/no_campaign.cap|")
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/buildings/fabric\.cap|$N/lib/buildings/no_buildings.cap|")          # and it draws no buildings
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/land/airfield\.cap|$N/lib/land/no_airfield.cap|;s| [^ ]*/land/groundplan\.cap||")          # nor an airfield
+DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/airforce/fleet\.cap|$N/airforce/no_fleet.cap|")          # nor the F-35A's figures
 # The civil side: airliners and the airports they use. Without the ships' tables, the Air Force and the Army, which it does not need.
 CIVIL="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/undercarriage.cap $N/lib/air/hangar.cap $N/civil/airliners.cap $N/lib/land/airport.cap $N/civil/airports.cap $N/civil/cruise.cap"
 CIVIL_SHEET="$CIVIL $TEXT"

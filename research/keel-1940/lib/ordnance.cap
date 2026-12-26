@@ -1,0 +1,57 @@
+// Keel 1940: what they fired and dropped, as weights that fly. A round or a bomb here is a mass, a width and a drag, let go with a speed; the air and
+// gravity do the rest. What is inside one, how it is made or set off, is not here and is not to be added: SCOPE.md.
+//
+//   Arms r=arms_of(SPITFIRE);  Flying_ b=let_go(browning(),place,speed);  b.on(ticks);        Drop d=fall_(bomb_(250),place,speed);
+//
+// Weights, speeds and rates of fire: E. Gustin's tables of fighter guns; bombs' outsides: the published length, width and weight of each. Drag of a round against its
+// speed is the old standard projectile's curve, from memory, times a form factor that is supposed.
+export struct Shot { string name;int grams_10;int width_10;int leaves;int form;int minute; }          // tenths of a gram, tenths of a mm, m/s, thousandths, rounds a minute
+export Shot browning(){return new Shot{name:".303 in Browning",grams_10:106,width_10:77,leaves:750,form:600,minute:1150};}
+export Shot mg17(){return new Shot{name:"7.92 mm MG 17",grams_10:108,width_10:79,leaves:775,form:600,minute:1200};}
+export Shot mg15(){return new Shot{name:"7.92 mm MG 15",grams_10:108,width_10:79,leaves:755,form:600,minute:1000};}
+export Shot mg_ff(){return new Shot{name:"20 mm MG FF",grams_10:1340,width_10:200,leaves:600,form:1050,minute:530};}
+export Shot mg_ff_m(){return new Shot{name:"20 mm MG FF/M",grams_10:1040,width_10:200,leaves:640,form:1050,minute:530};}
+// Bombs, by their weight's name: 50, 250 or 500 kg. Drag supposed: a finned body of revolution below the speed of sound.
+export Shot bomb_(int kg){if(kg==50){return new Shot{name:"SC 50",grams_10:500000,width_10:2030,leaves:0,form:700,minute:0};}if(kg==250){return new Shot{name:"SC 250",grams_10:2486000,width_10:3680,leaves:0,form:700,minute:0};}
+    return new Shot{name:"SC 500",grams_10:5000000,width_10:4570,leaves:0,form:700,minute:0};}
+// Where each gun is: ahead of and out from the middle, up, cm, and whether it points forward. How far out: by eye from pictures.
+export struct Gun { Shot shot;int ahead;int up;int right;bool forward; }
+void pair_(List<Gun> l,Shot s,int ahead,int up,int out){l.push(new Gun{shot:s,ahead:ahead,up:up,right:-out,forward:true});l.push(new Gun{shot:s,ahead:ahead,up:up,right:out,forward:true});}
+void by_hand_(List<Gun> l,int ahead,int up,int right){l.push(new Gun{shot:mg15(),ahead:ahead,up:up,right:right,forward:false});}
+export List<Gun> guns_of(int kite_){List<Gun> l=new List<Gun>();
+    if(kite_==SPITFIRE){pair_(l,browning(),40,-45,200);pair_(l,browning(),40,-40,265);pair_(l,browning(),30,-38,300);pair_(l,browning(),20,-28,405);}
+    if(kite_==HURRICANE){pair_(l,browning(),40,-52,215);pair_(l,browning(),40,-51,235);pair_(l,browning(),40,-50,255);pair_(l,browning(),40,-48,275);}
+    if(kite_==EMIL){pair_(l,mg_ff(),30,-45,215);pair_(l,mg17(),120,45,14);}
+    if(kite_==DESTROYER){pair_(l,mg_ff_m(),330,-45,18);pair_(l,mg17(),330,20,12);pair_(l,mg17(),330,28,30);by_hand_(l,-180,70,0);}
+    if(kite_==HEINKEL){by_hand_(l,480,0,20);by_hand_(l,-150,110,0);by_hand_(l,-150,-110,0);by_hand_(l,-120,30,-80);by_hand_(l,-120,30,80);}
+    if(kite_==DORNIER){by_hand_(l,480,10,0);by_hand_(l,380,50,30);by_hand_(l,200,90,0);by_hand_(l,200,-80,0);by_hand_(l,300,40,-60);by_hand_(l,300,40,60);}
+    if(kite_==JUNKERS){by_hand_(l,480,40,30);by_hand_(l,200,90,0);by_hand_(l,200,-90,0);}
+    if(kite_==STUKA){pair_(l,mg17(),20,-60,200);by_hand_(l,-150,80,0);}return l;}
+// Grams a second from the guns that fire ahead.
+export int weight_of_fire(List<Gun> l){int t=0;for(int i=0;i<l.len();i+=1){Gun g=l[i];if(g.forward){t+=g.shot.grams_10*g.shot.minute/600;}}return t;}
+// The standard projectile's drag, thousandths, at Mach 0, 0.1, ... 3.0.
+const string ROUND_DRAG="263 256 234 214 205 203 203 217 255 342 481 588 639 659 663 657 647 633 619 606 593 581 570 559 549 540 531 524 517 512 513";
+export struct Flown { V3 place;V3 speed;int hold;List<int> curve;
+    // One tick of n to the second.
+    void on(int n){Air a=air_m(q_clamp(self.place.y,0,q_int(15000)));int v=v_len(self.speed);int mach=q_div(v,a.sound);int t=q_clamp(q_to(mach,1000),0,2990);int i=t/100;int c=self.curve[i]*(100-t%100)+self.curve[i+1]*(t%100);
+        int slow=q_mul3(q_mul(a.density,v),self.hold,c*(Q_ONE/100000));V3 s=self.speed;V3 to=v3(s.x-q_mul(s.x,slow)/n,s.y-(q_mul(s.y,slow)+G_1940)/n,s.z-q_mul(s.z,slow)/n);
+        self.place=v3(self.place.x+(s.x+to.x)/2/n,self.place.y+(s.y+to.y)/2/n,self.place.z+(s.z+to.z)/2/n);self.speed=to;}
+}
+// hold: half its front, times form, over its weight.
+export Flown let_go(Shot s,V3 place,V3 speed){int d=q_div(q_int(s.width_10),q_int(10000));int front=q_mul3(PI_1940/4,d,d);int per=q_div(front*1000,q_int(s.grams_10))*10;return new Flown{place:place,speed:speed,hold:per/2*s.form/1000,curve:numbers_(ROUND_DRAG)};}
+export struct Drop { V3 place;V3 speed;int seconds; }
+export Drop fall_(Shot s,V3 place,V3 speed){Flown b=let_go(s,place,speed);int n=0;while(b.place.y>0&&n<12000){b.on(100);n+=1;}return new Drop{place:b.place,speed:b.speed,seconds:q_int(n)/100};}
+// A gun set so that its rounds cross the line of sight at a given distance: which way it points, in her own frame, unit length.
+export V3 laid(Gun g,int metres_){int far=q_int(metres_);int t=q_div(far,q_int(g.shot.leaves*88/100));int fall=q_mul3(G_1940/2,t,t);return v_unit(v3(far-qn(g.ahead,100),fall-qn(g.up,100),-qn(g.right,100)));}
+// A run of numbers that is the same every time: how a gun scatters its rounds.
+export struct Scatter { int seed;int next(){self.seed=(self.seed*48271)%2147483647;return self.seed;}int within(int most){return q_mul(most,(self.next()%20001-10000)*(Q_ONE/10000));} }
+export V3 scattered(V3 way,V3 up,V3 right,Scatter s,int spread){return v_unit(v_add(v_add(way,up,(s.within(spread)+s.within(spread))/2),right,(s.within(spread)+s.within(spread))/2));}
+// Of every thousand rounds, how many pass within a metre of the point aimed at, metres_ away, the guns being set to cross at cross.
+export int gathered(List<Gun> l,int metres_,int cross){Scatter s=new Scatter{seed:1940};int in_=0;int all=0;for(int i=0;i<l.len();i+=1){Gun g=l[i];if(!g.forward){continue;}V3 way=laid(g,cross);for(int k=0;k<40;k+=1){V3 w=scattered(way,v3(0,Q_ONE,0),v3(0,0,Q_ONE),s,qn(6,1000));
+        Flown f=let_go(g.shot,v3(qn(g.ahead,100),q_int(4000)+qn(g.up,100),qn(g.right,100)),v_add(v3(0,0,0),w,q_int(g.shot.leaves)));V3 was=f.place;while(f.place.x<q_int(metres_)){was=f.place;f.on(500);}int part=q_div(q_int(metres_)-was.x,f.place.x-was.x);
+        int y=was.y+q_mul(f.place.y-was.y,part)-q_int(4000);int z=was.z+q_mul(f.place.z-was.z,part);all+=1;if(q_mul(y,y)+q_mul(z,z)<=Q_ONE){in_+=1;}}}if(all==0){return 0;}return in_*1000/all;}
+// What a round goes through on its way: 0 nothing, 1 wing or tail, 2 body, 3 an engine, 4 the crew. From and to are in the aircraft's own frame.
+export int struck_(Airborne a,V3 from,V3 to){Machine m=a.m;int long_=m.k.length.said().real_m();int nose=long_*30/100;V3 d=v_add(to,from,-Q_ONE);int best=0;for(int i=0;i<=24;i+=1){V3 p=v_add(from,d,Q_ONE*i/24);if(p.x>nose+q_int(1)||p.x<-long_){continue;}
+        int engines=m.k.engines;int off=q_abs(p.z);if(engines==2){off=q_abs(off-m.span*15/100);}int e=qn(45,100);if(p.x>nose*30/100&&p.x<nose&&off<e&&q_abs(p.y)<e){return 3;}
+        int fat=long_*6/100;bool body=q_abs(p.z)<fat&&q_abs(p.y)<fat;if(body&&p.x>-long_*8/100&&p.x<long_*15/100&&p.y>0){best=4;}else if(body&&best<2){best=2;}
+        if(best==0&&q_abs(p.z)<m.span/2&&q_abs(p.y)<qn(20,100)&&p.x<qn(60,100)&&p.x>-m.wing*7/10/q_to(m.span,1)){best=1;}}return best;}

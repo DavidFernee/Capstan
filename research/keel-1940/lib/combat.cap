@@ -1,0 +1,43 @@
+// Keel 1940: three things that were done, flown out by the same aircraft and hands as everything else. Each is stepped, so that a check can count
+// and a film can watch.
+//
+//   Attack a=attack_one(SPITFIRE,HEINKEL);  a.tick();      Dive d=stuka_dive();  d.tick();     int ms=bunt_(kite)
+//
+// Attack No. 1: a section in line astern comes up behind a bomber from a little below, opens fire at 400 yards, and each man breaks away downwards as he
+// gets close, leaving the next to fire. What it takes to stop an engine is supposed: fifteen rifle rounds.
+export const int OPEN_FIRE=366;const int BREAK_OFF=110;const int STOPS=15;
+export struct Tracer { Flown f;int kite;int left;bool seen; }
+export struct Attack { Formation bombers;Formation fighters;List<Tracer> air;List<int> hits;List<int> parts;List<int> due;List<int> done;Scatter s;int fired;int steps;int first;List<Gun> guns;List<V3> ways;
+    // hits: on each bomber; parts: by what was hit (wing, body, engine, crew); done: 0 waiting or closing, 1 firing, 2 broken away
+    void tick(){int n=self.fighters.men.len();Airborne target=self.bombers.men[0].a;self.bombers.tick(self.bombers.men[0].level(q_int(4000),v3(Q_ONE,0,0),q_int(95)));List<Stick> sticks=new List<Stick>();
+        for(int i=0;i<n;i+=1){Airman man=self.fighters.men[i];Airborne a=man.a;V3 to=v_add(target.place,a.place,-Q_ONE);int far=v_len(to);
+            if(self.done[i]<2&&far<q_int(BREAK_OFF)){self.done[i]=2;}
+            if(self.done[i]==2){int since=q_abs(a.place.x-target.place.x);V3 off=v3(0,-q_int(24),q_int(10));if(a.place.y<target.place.y-q_int(120)||since>q_int(900)){off=v3(0,(target.place.y-q_int(160)-a.place.y)/6-a.speed.y,0);}sticks.push(man.steer(off,q_int(140)));continue;}
+            bool mine=i==0||self.done[i-1]==2;if(!mine){sticks.push(man.follow(self.fighters.station(i),self.fighters.men[i-1].a.speed,v3(0,0,0)));continue;}
+            // He holds the sight on the middle of the bomber, a little ahead for the time his rounds take.
+            int time=q_div(far,q_int(660)+a.air);V3 aim=v_unit(v_add(to,v_add(target.speed,a.speed,-Q_ONE),time));V3 miss=v_add(aim,a.ahead,-Q_ONE);V3 want=v_add(v3(0,0,0),miss,q_mul(a.air,qn(18,10)));want=v_add(want,a.up,-q_mul(a.turning.z-0,a.air)/6);int fast=target.air+q_clamp((far-q_int(120))/9,0,q_int(45));sticks.push(man.steer(want,fast));
+            if(far<q_int(OPEN_FIRE)&&v_len(miss)<qn(20,1000)){self.done[i]=1;if(self.first==0){self.first=q_to(far,1);}this_fires_(self,a,i);}}
+        for(int i=0;i<n;i+=1){self.fighters.men[i].a.step(sticks[i]);}
+        for(int i=0;i<self.air.len();i+=1){Tracer t=self.air[i];if(t.left<=0){continue;}V3 was=t.f.place;t.f.on(STEPS_1940);t.left-=1;for(int b=0;b<self.bombers.men.len()&&t.left>0;b+=1){Airborne h=self.bombers.men[b].a;V3 rel=v_add(t.f.place,h.place,-Q_ONE);if(v_len(rel)>q_int(16)){continue;}V3 from=v_add(v_add(was,h.place,-Q_ONE),h.speed,Q_ONE/STEPS_1940);
+                int hit=struck_(h,h.in_(from),h.in_(rel));if(hit>0){t.left=0;self.hits[b]+=1;self.parts[hit]+=1;if(hit==3&&b==0&&self.parts[3]==STOPS){h.alive=Q_ONE/2;}}}}
+        self.steps+=1;}
+}
+void this_fires_(Attack k,Airborne a,int who){for(int g=0;g<k.guns.len();g+=1){Gun gun=k.guns[g];int d=who*k.guns.len()+g;k.due[d]+=gun.shot.minute;if(k.due[d]<60*STEPS_1940){continue;}k.due[d]-=60*STEPS_1940;V3 w=scattered(k.ways[g],v3(0,Q_ONE,0),v3(0,0,Q_ONE),k.s,qn(6,1000));V3 way=a.out(w);V3 at_=v_add(a.place,a.out(v3(qn(gun.ahead,100),qn(gun.up,100),qn(gun.right,100))),Q_ONE);
+        Tracer t=new Tracer{f:let_go(gun.shot,at_,v_add(a.speed,way,q_int(gun.shot.leaves))),kite:who,left:STEPS_1940*2,seen:k.fired%4==0};k.fired+=1;for(int i=0;i<k.air.len();i+=1){if(k.air[i].left<=0){k.air[i]=t;return;}}k.air.push(t);}}
+export Attack attack_one(int with_,int on_){Formation b=formation(bombers_(1,250),machine(kite(on_)),v3(q_int(700),q_int(4000),0),v3(q_int(95),0,0));Formation f=formation(astern_(3),machine(kite(with_)),v3(0,q_int(3930),q_int(12)),v3(q_int(125),0,0));List<Gun> all=guns_of(with_);List<Gun> g=new List<Gun>();List<V3> ways=new List<V3>();List<int> due=new List<int>();
+    for(int i=0;i<all.len();i+=1){if(all[i].forward){g.push(all[i]);}}for(int m=0;m<3;m+=1){for(int i=0;i<g.len();i+=1){if(m==0){ways.push(laid(g[i],OPEN_FIRE));}due.push(i*1700);}}
+    return new Attack{bombers:b,fighters:f,air:new List<Tracer>(),hits:numbers_("0 0 0"),parts:numbers_("0 0 0 0 0"),due:due,done:numbers_("0 0 0"),s:new Scatter{seed:7},fired:0,steps:0,first:0,guns:g,ways:ways};}
+// A Ju 87's dive: over on her back, down at 80 degrees with brakes out, the bomb let go, and pulled out at up to six weights, as her automatic pull-out did.
+export const int RELEASE=700;                       // metres; 450 was the least in print and about 600 to 700 the usual
+export struct Dive { Airman man;Flown bomb;int state;int steps;int fastest;int most;int lowest;bool fell;int let_at;V3 mark;int clear;
+    // state: 0 flying to the place, 1 diving, 2 pulling out, 3 away
+    void tick(){Airborne a=self.man.a;Stick t=hands_off_1940();if(self.state==0){t=self.man.level(q_int(4600),v3(Q_ONE,0,0),q_int(85));if(self.steps>4*STEPS_1940){self.state=1;}}
+        else if(self.state==1){V3 way=v3(qn(174,1000),-qn(985,1000),0);V3 e=v_add(way,v_unit(a.speed),-Q_ONE);t=self.man.steer(v_add(v3(0,0,0),e,q_int(45)),q_int(60));t.throttle=0;t.brakes=true;if(a.place.y<q_int(RELEASE)){self.state=2;self.fell=true;self.let_at=a.air;self.bomb=let_go(bomb_(250),v_add(a.place,a.up,-qn(12,10)),a.speed);}}
+        else if(self.state==2){t=self.man.steer(v_add(v3(0,0,0),a.up,q_int(50)),q_int(300));t.throttle=1000;if(a.speed.y>q_int(5)){self.state=3;self.lowest=a.place.y;}}
+        else{t=self.man.level(q_int(600),v3(Q_ONE,0,0),q_int(95));}a.step(t);self.fastest=q_max(self.fastest,a.air);self.most=q_max(self.most,a.felt);
+        // How near the bomb comes to the propeller once it has swung out on its crutch.
+        if(self.fell&&self.bomb.place.y>0){self.bomb.on(STEPS_1940);V3 d=a.in_(v_add(self.bomb.place,a.place,-Q_ONE));self.clear=q_min(self.clear,v_len(v3(d.x-q_int(3),d.y,d.z)));if(self.bomb.place.y<=0){self.mark=self.bomb.place;}}self.steps+=1;}
+}
+export Dive stuka_dive(){V3 z=v3(0,0,0);return new Dive{man:airman(airborne(machine(kite(STUKA)),v3(0,q_int(4600),0),v3(q_int(85),0,0))),bomb:let_go(bomb_(250),z,z),state:0,steps:0,fastest:0,most:0,lowest:0,fell:false,let_at:0,mark:z,clear:q_int(1000)};}
+// Pushed over hard for three seconds: how much of her engine's power is left at the end, thousandths. The Merlin's float chamber ran dry; the Daimler's injection did not.
+export int bunt_(int which){Airborne a=airborne(machine(kite(which)),v3(0,q_int(4000),0),v3(q_int(130),0,0));Airman p=airman(a);for(int s=0;s<5*STEPS_1940;s+=1){V3 want=v3(0,0,0);if(s>2*STEPS_1940){want=v_add(v3(0,0,0),v3(0,-Q_ONE,0),q_int(20));}Stick t=p.steer(want,q_int(300));t.throttle=1000;a.step(t);}return q_to(a.power,1000);}

@@ -1,0 +1,13 @@
+// What the model says of each aircraft, beside what was measured or printed at the time. The line marked "fitted" is the only one it was given.
+string tenth(int thousandths){int a=thousandths;string s="";if(a<0){a=-a;s="-";}int t=(a+50)/100;return s+$"{t/10}.{t%10}";}
+int main(){for(int i=0;i<KITES;i+=1){Machine m=machine(kite(i));Kite k=m.k;int w=m.weight;
+        println("");println(k.name+$", {k.mass.said().as_kg()} kg, {k.level.name}");println($"  drag without lift {q_to(m.plain,10000)} ten-thousandths of her wing, as much as a flat plate of {q_to(q_mul(m.plain,m.wing),100)} hundredths of a square metre");
+        println($"  fitted: {tenth(k.fast.said().as_mms()*36/10)} km/h at {k.fast_at.said().as_mm()/1000} m ({k.fast.source()})");
+        for(int j=0;j<k.trials.len();j+=1){Trial t=k.trials[j];int h=t.height.real_m();int metres_=q_to(h,1);
+            if(t.what==LEVEL){int v=q_to(m.top(h,w),1000);println($"  {metres_} m, level: {tenth(v*36/10)} km/h, published {tenth(t.value*36/10)}, {tenth((v-t.value)*100000/t.value)}% out ({t.by})");}
+            if(t.what==RATE_UP){int v=q_to(m.climb(h,w),1000);println($"  {metres_} m, climbing: {tenth(v)} m/s, published {tenth(t.value)}, {tenth((v-t.value)*100000/t.value)}% out ({t.by})");}
+            if(t.what==MINUTES){int v=q_to(m.seconds_to(h,w),1000)/60;println($"  to {metres_} m: {tenth(v)} minutes, published {tenth(t.value*10)}, {tenth((v-t.value*10)*10000/t.value)}% out ({t.by})");}
+            if(t.what==CEILING){int v=q_to(m.ceiling(w),1);println($"  ceiling: {v} m, published {t.value/1000}, {tenth((v-t.value/1000)*100000/(t.value/1000))}% out ({t.by})");}
+            if(t.what==SUSTAINED){Circle c=m.turn(k.level,h,w,m.lift);println($"  smallest circle at {metres_} m: {q_to(c.radius,1)} m in {tenth(q_to(c.seconds,1000))} s at {tenth(q_to(c.weights,1000))} g, published {t.value/1000} m ({t.by})");}}}
+    Machine m=machine(kite(SPITFIRE));m.k.level=merlin(2);println("");println($"Spitfire I on 100 octane, 12 lb of boost: {tenth(q_to(m.top(0,m.weight),1000)*36/10)} km/h at sea level, RAE 505.3; {tenth(q_to(m.top(q_int(3505),m.weight),1000)*36/10)} at 3505 m, RAE 577.8");
+    return 0;}
