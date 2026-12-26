@@ -5,16 +5,34 @@
 //                         It moves neighbouring places alike, missing the marks by half a millimetre on average, so that lips and noses unlike the usual keep their own shape.
 //   her_setting()         laid over it for a woman. The usual face is men and women together, so the first took women's brows 5 mm down and 3 forward, and
 //                         their jaws 9 mm down and 3 out. This gives back a smoother, higher brow, a more open eye and a finer jaw, and leaves the length of the face be.
+//   his_setting()         the same for a man: the brow goes a millimetre and a half back and up, and the lid with it. Without it men looked heavy-browed.
 //   home_setting(shape)   what bones do that no single feature does: gums and lips that stand further forward, cheeks that are flat beside the nose.
+//   fat_setting(woman,more)  the flesh somebody carries on the face, or lacks, place by place, as measured.
+//   build_setting(number) the build of this person's skull: long or short, narrow or broad, sloping or upright.
 //   own_setting(number)   what is this person's alone: 35 places on the bone and flesh of the face, each moved its own way, the two sides nearly alike.
 //
 // The usual face is the canonical one of MediaPipe's face mesh (Apache 2.0), at the size of the people in the survey that lib/folk goes by, with that
 // survey's widths of mouth and nose. No face is even: the two sides differ by about half a millimetre, as they do in most of us.
 struct Owner_ { Setting s;EarChance c;
     int some(int spread){return ear_spread_(self.c,spread);}
+    // The two sides alike; each way has its own spread, thousandths.
+    void stands(int x,int y,int z,int a,int b,int d){int u=self.some(a);int v=self.some(b);int w=self.some(d);self.s.on(x,y,z,u,v,w);if(x!=0){self.s.on(-x,y,z,-u,v,w);}}
     // Left, up and front, tenths of a millimetre; how far it may go either way, thousandths.
     void place(int x,int y,int z,int by){int a=self.some(by*8/10);int b=self.some(by);int d=self.some(by);if(x==0){self.s.on(0,y,z,self.some(by/5),b,d);return;}int e=by*22/100;self.s.on(x,y,z,a+self.some(e),b+self.some(e),d+self.some(e));self.s.on(-x,y,z,-a+self.some(e),b+self.some(e),d+self.some(e));}
 }
+// The large differences between one person's skull and another's, each spread over a third of the head, where own_setting's are local: how long the face is below the eyes,
+// how far the chin, the jaw's corners, the mouth, the nose, the brow and the forehead stand out or lie back, and how wide it is at each height. They are independent
+// of one another, as they nearly are in people, so two that share one hardly ever share the rest. The numbers are standard deviations, thousandths of a millimetre.
+export Setting build_setting(int number){Owner_ o=new Owner_{s:new Setting{reach:1150,at:new List<int>(),by:new List<int>()},c:ear_chance(number*7919+149)};
+    o.stands(0,-1050,850,0,4200,3400);            // the chin: up and down, out and back
+    o.stands(0,-430,1080,0,2200,2100);            // the nose
+    o.stands(0,-690,980,0,1700,2300);             // the mouth, and the teeth behind it
+    o.stands(0,250,940,0,1900,2300);              // the brow
+    o.stands(0,720,800,0,0,4200);                 // the forehead: upright or sloping
+    o.stands(540,-700,360,2600,3500,2200);        // the corners of the jaw
+    o.stands(600,-190,520,2300,2000,2200);        // the cheekbones
+    o.stands(620,420,480,2100,0,1800);            // the temples
+    return o.s;}
 export Setting own_setting(int number){Owner_ o=new Owner_{s:new Setting{reach:420,at:new List<int>(),by:new List<int>()},c:ear_chance(number*7919+127)};
     o.place(0,488,920,1300);
     o.place(0,332,948,1300);
@@ -80,6 +98,33 @@ s.on(350,-640,770,-244,433,-1045);s.on(-350,-640,770,244,433,-1045);s.on(300,-43
 s.on(-222,-227,850,27,513,387);s.on(240,-676,870,310,-112,941);s.on(-240,-676,870,-310,-112,941);s.on(560,-650,250,-1559,3440,-240);s.on(-560,-650,250,1559,3440,-240);
 s.on(457,-838,490,-1929,2677,-210);s.on(-457,-838,490,1929,2677,-210);s.on(300,-960,700,-1539,1595,178);s.on(-300,-960,700,1539,1595,178);s.on(174,-1040,790,-757,266,-169);
 s.on(-174,-1040,790,757,266,-169);s.on(671,-143,185,-2242,274,42);s.on(-671,-143,185,2242,274,42);s.on(640,-440,200,-1712,1021,81);s.on(-640,-440,200,1712,1021,81);return s;}
+export Setting his_setting(){Setting s=new Setting{reach:560,at:new List<int>(),by:new List<int>()};
+s.on(0,330,949,0,601,468);s.on(0,180,959,0,-264,-1204);s.on(0,-75,977,0,71,473);s.on(0,-394,1131,0,-28,-60);s.on(0,-640,990,0,13,16);
+s.on(150,250,930,0,50,429);s.on(-150,250,930,0,50,429);s.on(280,190,890,0,-353,-1736);s.on(-280,190,890,0,-353,-1736);s.on(420,290,800,0,300,-286);
+s.on(-420,290,800,0,300,-286);s.on(540,240,680,0,698,-1494);s.on(-540,240,680,0,698,-1494);s.on(300,110,840,0,4154,-4125);s.on(-300,110,840,0,4154,-4125);
+s.on(300,420,850,0,101,297);s.on(-300,420,850,0,101,297);s.on(309,52,795,0,-1124,5146);s.on(-309,52,795,0,-1124,5146);s.on(300,-58,790,0,67,-2870);
+s.on(-300,-58,790,0,67,-2870);s.on(156,-32,800,0,-35,-35);s.on(-156,-32,800,0,-35,-35);s.on(445,10,740,0,-139,107);s.on(-445,10,740,0,-139,107);
+s.on(300,0,860,0,-2084,1627);s.on(-300,0,860,0,-2084,1627);s.on(600,-150,500,0,303,19);s.on(-600,-150,500,0,303,19);s.on(300,-430,860,0,-146,-109);
+s.on(-300,-430,860,0,-146,-109);s.on(222,-227,850,0,489,572);s.on(-222,-227,850,0,489,572);return s;}
+// Fat on a face, and the want of it. How much thicker the flesh is over 19 places of the skull in people who weigh more, by CT of 200 people, men and women apart
+// (Sultanova and others 2026, doi 10.1371/journal.pone.0348124, tables 9 and 10): most at the corner of the jaw, 6 mm in men and 4 in women between the half under a body mass index
+// of 25 and the half over it, then the cheeks, the cheekbones and under the chin; least on the nose and the lips. The paper doesn't give the two halves' middles: 7 apart is ours.
+// more: how many tenths of a unit of body mass index of fat somebody has over the usual, or under it.
+void fat_mark_(List<int> l,int a,int b,int c,int d,int e,int f){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);}
+List<int> mans_fat_(){List<int> l=new List<int>();
+    fat_mark_(l,0,330,949,0,1,34);fat_mark_(l,0,180,959,0,3,89);fat_mark_(l,0,-75,977,0,0,98);fat_mark_(l,0,-560,985,0,-21,-39);fat_mark_(l,0,-640,990,0,42,300);
+    fat_mark_(l,0,-800,966,0,-42,-836);fat_mark_(l,0,-870,925,0,-65,786);fat_mark_(l,0,-987,899,0,294,122);fat_mark_(l,0,-1088,790,0,-544,-93);fat_mark_(l,320,560,820,20,2,96);
+    fat_mark_(l,330,230,880,16,-37,178);fat_mark_(l,340,-150,800,-22,-5,63);fat_mark_(l,330,-330,850,111,0,377);fat_mark_(l,665,-120,330,479,-2,81);fat_mark_(l,690,-150,60,304,-2,-15);
+    fat_mark_(l,570,-700,230,732,-304,-20);fat_mark_(l,500,-430,650,369,8,284);fat_mark_(l,640,-440,220,331,50,49);fat_mark_(l,470,-740,560,317,-112,280);fat_mark_(l,300,20,800,-1,15,-71);
+    fat_mark_(l,156,-32,800,2,-4,-33);fat_mark_(l,450,0,730,3,-1,-15);fat_mark_(l,190,-394,930,-51,0,-196);fat_mark_(l,240,-676,870,-5,4,56);return l;}
+List<int> womans_fat_(){List<int> l=new List<int>();
+    fat_mark_(l,0,330,949,0,2,35);fat_mark_(l,0,180,959,0,3,77);fat_mark_(l,0,-75,977,0,1,88);fat_mark_(l,0,-560,985,0,-12,-504);fat_mark_(l,0,-640,990,0,26,608);
+    fat_mark_(l,0,-800,966,0,-33,-426);fat_mark_(l,0,-870,925,0,-26,292);fat_mark_(l,0,-987,899,0,170,214);fat_mark_(l,0,-1088,790,0,-339,-100);fat_mark_(l,320,560,820,27,3,130);
+    fat_mark_(l,330,230,880,25,-48,250);fat_mark_(l,340,-150,800,32,-7,283);fat_mark_(l,330,-330,850,36,2,136);fat_mark_(l,665,-120,330,410,-1,70);fat_mark_(l,690,-150,60,275,-2,-13);
+    fat_mark_(l,570,-700,230,486,-208,-11);fat_mark_(l,500,-430,650,460,3,381);fat_mark_(l,640,-440,220,330,34,43);fat_mark_(l,470,-740,560,99,-42,96);fat_mark_(l,300,20,800,-17,19,-156);
+    fat_mark_(l,156,-32,800,-3,-5,-43);fat_mark_(l,450,0,730,-8,-1,-54);fat_mark_(l,190,-394,930,-22,0,-43);fat_mark_(l,240,-676,870,-3,2,31);return l;}
+export Setting fat_setting(bool woman,int more){Setting s=new Setting{reach:520,at:new List<int>(),by:new List<int>()};if(more==0){return s;}List<int> l=mans_fat_();if(woman){l=womans_fat_();}
+    for(int i=0;i<l.len();i+=6){int d=l[i+3]*more/10;int e=l[i+4]*more/10;int f=l[i+5]*more/10;s.on(l[i],l[i+1],l[i+2],d,e,f);if(l[i]!=0){s.on(-l[i],l[i+1],l[i+2],-d,e,f);}}return s;}
 export Setting home_setting(Shaping a){Setting s=new Setting{reach:500,at:new List<int>(),by:new List<int>()};
     if(a.jut!=0){s.on(0,-690,970,0,0,a.jut*88);s.on(227,-690,877,0,0,a.jut*26);s.on(-227,-690,877,0,0,a.jut*26);}
     if(a.flat!=0){s.on(390,-190,800,0,0,a.flat*100);s.on(-390,-190,800,0,0,a.flat*100);}return s;}
