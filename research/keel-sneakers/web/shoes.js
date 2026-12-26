@@ -3,7 +3,7 @@
 //   const shoes = new Shoes(context, context.destination); await shoes.load('');          shoes.mp3, shoes.json and hall.mp3 beside the page
 //   shoes.ears(eye, right);                                    where the listener is and which way is to the right, metres, y up; once a picture
 //   shoes.moment(ms, people);                                  the game's own clock, once a picture, in order. people: [{ id, shoe, hips: [x, y, z], feet: [{ at: [x, y, z], turn }, { ... }] }]
-//                                                              shoe: Shoes.BASKETBALL or Shoes.NETBALL; at: the ankle; turn: which way the foot points, radians about the upright
+//                                                              shoe: Shoes.BASKETBALL (Court high), HIGH_LEATHER, GUARD_LOW, KNIT_MID, BIG_HIGH or NETBALL; at: the ankle; turn: which way the foot points, radians about the upright
 //   shoes.play(kind, shoe, { speed, push, at, loud });         or by hand: kind 'slide', 'turn' or 'step'; speed m/s; push newtons
 // A game that jumps, rewinds or stops needs do nothing: a gap in the clock is taken as a fresh start.
 //
@@ -24,7 +24,7 @@ class Shoes {
   // The one worked out nearest to what is asked, and not always the same one.
   nearest(kind, shoe, speed, push) { let best = null, least = 1e9; for (const s of this.sounds) { if (s.kind !== kind || s.shoe !== shoe) continue; const d = Math.abs(s.speed - speed) + Math.abs(s.push - push) / 1200 + this.chance() * .5 + (s === this.was ? 1 : 0); if (d < least) { least = d; best = s; } } this.was = best; return best; }
   play(kind, shoe, { speed = 2.4, push = 1500, at = this.eye, loud = 1, pitch = 1 } = {}) {
-    if (this.told) this.told(kind, shoe, speed, push, at); const s = this.all && this.nearest(kind, shoe, speed, push); if (!s) return; const c = this.to, d = at.map((x, i) => x - this.eye[i]), far = Math.max(1, Math.hypot(...d));
+    if (this.told) this.told(kind, shoe, speed, push, at); const s = this.all && this.nearest(kind, shoe, speed, push); if (!s) return; if (kind === 'step') loud *= Math.min(1.5, speed / s.speed); const c = this.to, d = at.map((x, i) => x - this.eye[i]), far = Math.max(1, Math.hypot(...d));
     const from = c.createBufferSource(), near = c.createGain(), room = c.createGain(); from.buffer = this.all; from.playbackRate.value = pitch * (.97 + .06 * this.chance());
     // A pascal is a whole swing of the loudspeaker at a metre: loud, and so set down by `quiet`. The straight sound weakens with distance; what the hall gives back hardly does.
     const level = loud * this.full * Shoes.QUIET; near.gain.value = level / far; room.gain.value = level; from.connect(near); from.connect(room); room.connect(this.hall); let end = near;
@@ -37,12 +37,13 @@ class Shoes {
       p.feet.forEach((f, i) => this.foot(ms, p, m, f, m.feet[i])); } }
   // How fast the hips went between two moments, level with the floor, from what has been kept.
   static going(h, a, b) { const at = t => { let i = h.length - 2; while (i > 0 && h[i][0] > t) i--; const p = h[i], q = h[i + 1], u = Math.max(0, Math.min(1, (t - p[0]) / (q[0] - p[0]))); return [p[1] + (q[1] - p[1]) * u, p[3] + (q[3] - p[3]) * u]; }; const p = at(a), q = at(b), s = (b - a) / 1000; return [(q[0] - p[0]) / s, (q[1] - p[1]) / s]; }
+  // An easy running step is set down softly, for the foot rolls and the ankle gives; a hard landing is not. So the speed at which the sole meets the floor grows as the square of the ankle's. SUPPOSED.
   foot(ms, p, m, f, k) {
     const y = f.at[1]; if (k.y === undefined) { Object.assign(k, { y, low: y, ms, turn: f.turn, down: true, fall: 0, quiet: ms, spun: 0 }); return; }
     const dt = (ms - k.ms) / 1000, fall = (k.y - y) / dt; let turned = f.turn - k.turn; turned -= Math.round(turned / 6.2831853) * 6.2831853;
     // The lowest the ankle has lately been is where it stands; that creeps up, in case it was once too low.
     k.low = Math.min(y, k.low + dt * .01); const up = y - k.low;
-    if (k.down) { if (up > .05) { k.down = false; k.fall = 0; } } else { k.fall = Math.max(fall, k.fall * .8); if (up < .025) { k.down = true; k.landed = ms; k.asks = true; k.holds = .7 + .4 * this.chance(); const v = Math.max(.4, Math.min(2.6, k.fall)); this.play('step', p.shoe, { speed: v, push: 700 + 650 * v, at: f.at, pitch: Math.sqrt(m.pitch), loud: .5 + .5 * Math.min(1, v / 1.5) }); } }
+    if (k.down) { if (up > .05) { k.down = false; k.fall = 0; } } else { k.fall = Math.max(fall, k.fall * .8); if (up < .025) { k.down = true; k.landed = ms; k.asks = true; k.holds = .7 + .4 * this.chance(); const v = Math.max(.4, Math.min(2.6, k.fall)); this.play('step', p.shoe, { speed: Math.min(2.2, .35 * v * v), push: 700 + 650 * v, at: f.at, pitch: Math.sqrt(m.pitch) }); } }
     const h = m.hips, long_ = h.length > 2 && h[h.length - 1][0] - h[0][0] > 150;
     // From 50 to 170 ms after it lands, while the body's weight is on it: does the body ask too much?
     if (k.asks && (!k.down || ms - k.landed > 170)) k.asks = false;
@@ -53,5 +54,5 @@ class Shoes {
     if (k.down && ms - (k.landed || 0) > 60 && ms > k.quiet && k.spun * .2 > 1.1 + .5 * this.chance()) { k.quiet = ms + 380; this.play('turn', p.shoe, { speed: k.spun * .2, push: 1400, at: f.at, pitch: m.pitch }); }
     k.y = y; k.ms = ms; k.turn = f.turn; }
 }
-Shoes.BASKETBALL = 0; Shoes.NETBALL = 1; Shoes.QUIET = .5;
+Shoes.BASKETBALL = 0; Shoes.NETBALL = 1; Shoes.HIGH_LEATHER = 10; Shoes.GUARD_LOW = 11; Shoes.KNIT_MID = 12; Shoes.BIG_HIGH = 13; Shoes.QUIET = .5;
 if (typeof module !== 'undefined') module.exports = { Shoes };

@@ -3,13 +3,11 @@ FOLDER holds one file for each sound, named as it was asked for (0_slide_26_2000
 import json, os, subprocess, sys
 import numpy as np
 RATE, GAP = 48000, 0.12
-# In the clips of real courts the squeak stands well above the footfalls; worked out here it is far softer than they are. So every squeak is raised by the same amount: chosen by comparing, not worked out.
-SQUEAK_UP = 45.0
 
 def mp3(x, name, rate='96k'):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-b:a', rate, name], input=(np.clip(x, -1, 1) * 32767).astype('<i2').tobytes(), check=True)
 
-def no_rumble(x, below=70.0):
+def no_rumble(x, below=120.0):
     # What small loudspeakers cannot give, taken out so that it does not eat into the rest.
     f = np.fft.rfft(np.append(x, np.zeros(RATE // 5))); h = np.fft.rfftfreq(len(x) + RATE // 5, 1 / RATE); return np.fft.irfft(f * (h / below) ** 4 / (1 + (h / below) ** 4))[:len(x)]
 
@@ -20,7 +18,7 @@ def main(folder, out):
         if len(part) != 5: continue
         if os.path.getsize(os.path.join(folder, n)) < 200: continue
         lines = open(os.path.join(folder, n)).read().split('\n'); x = np.array([int(v) for v in lines[1:] if v], float) / 1e6
-        kind = part[1]; x = no_rumble(x) if kind == 'step' else x * SQUEAK_UP
+        kind = part[1]; x = no_rumble(x) if kind == 'step' else x
         loud = np.nonzero(abs(x) > abs(x).max() / 300)[0]
         if not len(loud): continue
         x = x[:loud[-1] + 1]; x[-240:] *= np.linspace(1, 0, 240) if len(x) > 240 else 1

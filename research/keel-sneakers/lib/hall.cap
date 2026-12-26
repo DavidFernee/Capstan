@@ -1,18 +1,27 @@
 // Keel sneakers: hall. The squeak as somebody hears it in a sports hall: straight from the shoe, and off the floor, walls and roof, each bounce as a shoe behind the wall (mirror images, Allen and Berkley 1979).
 //   List<int> heard=in_hall(sound,a_gym());      sound: pascals at a metre, 48,000 a second. Longer than what goes in, by as long as the hall rings
-// The hall is an empty box, and all pitches ring alike. Bleachers, people and curtains would take more of the squeak away. How much a surface gives back is SUPPOSED.
-export struct Hall { Spot3 size;Spot3 shoe;Spot3 ear;int floor;int walls;int roof;int air;int rings;}                      // metres; the share of the pressure each gives back; what is lost for each metre of air; and ms followed
+// AIR takes the high notes first, as the square of the pitch: some 0.03 dB a metre at 4,000 a second and 0.12 at 8,000 (20 degrees, half damp; ISO 9613-1). A tap that has come far is therefore no longer sharp: it is
+// smeared into a hump whose width grows as the root of how far it has come. WALLS are not mirrors: each bounce comes a little early or late, by up to a quarter of a metre, or a bare box would twang.
+// The hall is an empty box whose walls take all pitches alike, and it rings for about a second and a half, as one in a film of players did (their 3,800 a second died away by 60 dB in some 1.5 s). Bleachers, people and
+// curtains would take more of the squeak away. How much a surface gives back is SUPPOSED.
+export struct Hall { Spot3 size;Spot3 shoe;Spot3 ear;int floor;int walls;int roof;int rings;}                              // metres; the share of the pressure each gives back; and ms followed
 export struct Spot3 { int x;int y;int z; }
 // Ears 8 m from the shoe, 1.2 m up, in a hall 20 by 32 by 9 m.
-export Hall a_gym(){return new Hall{size:new Spot3{x:q_int(20),y:q_int(9),z:q_int(32)},shoe:new Spot3{x:q_int(9),y:0,z:q_int(14)},ear:new Spot3{x:qn(143,10),y:qn(12,10),z:q_int(20)},floor:qn(95,100),walls:qn(88,100),roof:qn(75,100),air:qn(3,1000),rings:900};}
+export Hall a_gym(){return new Hall{size:new Spot3{x:q_int(20),y:q_int(9),z:q_int(32)},shoe:new Spot3{x:q_int(9),y:0,z:q_int(14)},ear:new Spot3{x:qn(143,10),y:qn(12,10),z:q_int(20)},floor:qn(95,100),walls:qn(82,100),roof:qn(68,100),rings:1500};}
+int m_ag(int a){if(a<0){return -a;}return a;}
 // Where the shoe seems to be along one side of the box after n reflections each way, and how much is left of it.
 int seems(int at,int size,int n){if(n%2==0){return n*size+at;}return (n+1)*size-at;}
 int left_(int n,int low,int high){int a=n/2;int b=n-a;if(n<0){a=(1-n)/2;b= -n-a;return share_(low,a,high,b);}return share_(high,b,low,a);}
 int share_(int a,int na,int b,int nb){int s=Q_ONE;for(int i=0;i<na;i+=1){s=q_mul(s,a);}for(int i=0;i<nb;i+=1){s=q_mul(s,b);}return s;}
 export List<int> in_hall(List<int> sound,Hall h){int long_=sound.len()+48*h.rings;List<int> tap=new List<int>(48*h.rings,0);int most=q_mul(q_int(343),qn(h.rings,1000));
     int nx=q_to(q_div(most,h.size.x),1)+1;int ny=q_to(q_div(most,h.size.y),1)+1;int nz=q_to(q_div(most,h.size.z),1)+1;
+    int dice=1917;
     // The floor's own mirror image is in the shoe's sound already, which is that of something at a wall: so only even counts upward, twice the box high.
     for(int i= -nx;i<=nx;i+=1){int x=seems(h.shoe.x,h.size.x,i)-h.ear.x;int gx=left_(i,h.walls,h.walls);for(int k= -nz;k<=nz;k+=1){int z=seems(h.shoe.z,h.size.z,k)-h.ear.z;int gz=q_mul(gx,left_(k,h.walls,h.walls));
-        for(int j= -ny/2;j<=ny/2;j+=1){int y=2*j*h.size.y-h.ear.y;int n=j;if(n<0){n= -n;}int far=q_sqrt(q_mul(x,x)+q_mul(y,y)+q_mul(z,z));int at=q_to(q_div(far,q_int(343)),48000);if(at>=tap.len()){continue;}
-            int g=q_mul(gz,share_(h.floor,n,h.roof,n));g=q_div(q_mul(g,q_exp(-q_mul(far,h.air))),far);tap[at]=tap[at]+g;}}}
+        for(int j= -ny/2;j<=ny/2;j+=1){int y=2*j*h.size.y-h.ear.y;int n=j;if(n<0){n= -n;}int bent=q_sqrt(q_int(n+n+m_ag(i)+m_ag(k)));dice=(dice*1103515245+12345)%2147483648;int far=q_max(q_sqrt(q_mul(x,x)+q_mul(y,y)+q_mul(z,z))+q_mul(bent,qn((dice>>8)%2001-1000,4000)),Q_ONE);
+            int late=q_div(far,q_int(343))*48000;int at=q_to(late,1);if(at+64>=tap.len()||at<64){continue;}
+            int g=q_div(q_mul(gz,share_(h.floor,n,h.roof,n)),far);int wide=q_mul(qn(158,1000),q_sqrt(far));int reach=q_to(3*wide,1)+1;
+            // The hump: every sample's share of it, all of them together one.
+            int all=0;for(int e= -reach;e<=reach;e+=1){int o=q_div(q_int(at+e)-late,wide);all+=q_exp(-q_mul(o,o)/2);}if(all<=0){tap[at]=tap[at]+g;continue;}
+            for(int e= -reach;e<=reach;e+=1){int o=q_div(q_int(at+e)-late,wide);tap[at+e]=tap[at+e]+q_div(q_mul(g,q_exp(-q_mul(o,o)/2)),all);}}}}
     List<int> out=new List<int>(long_,0);for(int t=0;t<tap.len();t+=1){int g=tap[t];if(g==0){continue;}for(int i=0;i<sound.len();i+=1){int p=sound[i];if(p!=0){out[t+i]=out[t+i]+q_mul(p,g);}}}return out;}

@@ -3,7 +3,9 @@
 //   List<int> p=footstep(COURT_HIGH,speed,push,hurry,ms,seed);      the shoe comes down at so many m/s; the body then pushes with so many newtons, reached in `hurry` thousandths of a second.
 //                                                                    Pascals at a metre, 48,000 a second
 //
-// THE SLAP is keel-physics' footfall.cap, as it stands there, given this shoe's rubber in place of a boot's.
+// THE SLAP is worked out as keel-physics' footfall.cap does for a boot: a spot of tread that is stopped by the ground is a weight on a spring of rubber, and pressure = density of air x area x how quickly its speed
+// changes / (2 pi x distance). But a boot's lugs come down one by one, while a ridge rolls down along its length: here each spot of rubber some 3 mm across meets the floor in its own time. Taken as fewer, bigger pieces
+// it came out hard and bright; the footfalls in a film of players are strongest below 1,200 a second.
 // THE KNOCK. A wide floor that is pushed at one spot moves as if only its own weight held it back: above the pitch at which it bounces on its battens, a few tens a second, and below the one at which waves in the wood
 // outrun sound, some hundreds. There a push F is heard as density of air x F / (2 pi x distance x the weight of a square metre of floor). Only a push that changes quickly makes a sound that anyone can hear.
 // The floor is 20 mm of maple on 18 mm of plywood, 25 kg/m2, and bounces at 40 a second with a quarter of critical damping. SUPPOSED, for no floor in particular.
@@ -13,11 +15,20 @@ const int BOARDS_KG=25*Q_ONE;const int BOUNCE=251*Q_ONE;                        
 // How the push grows: smoothly to the top in `hurry` thousandths, then away in three times as long.
 int leans(int ms,int hurry){int up=q_div(ms,q_int(hurry));if(up<=0){return 0;}if(up<Q_ONE){return (Q_ONE-q_cos(q_mul(up,PI_S)))/2;}int down=(up-Q_ONE)/3;if(down>=Q_ONE){return 0;}return (Q_ONE+q_cos(q_mul(down,PI_S)))/2;}
 const int PI_S=843314857;
+int roll_(int d){return (d*1103515245+12345)%2147483648;}
+int slap_(List<int> out,int d,int from,int over,int area,int own,int speed){int spots=q_to(q_div(area,qn(9,1000000)),1);
+    for(int i=0;i<spots;i+=1){d=roll_(d);int u=(d>>8)*32;d=roll_(d);int w=q_mul(own,qn(7,10)+(d>>8)*32*6/10);d=roll_(d);int v=q_mul(speed,qn(6,10)+(d>>8)*32*8/10);d=roll_(d);
+        int step=w/48000;int at=from+q_to(q_mul(u,u),over);int left=q_mul(q_mul(q_div(qn(1204,1000),qn(6283185,1000000)),area)/spots,q_mul(v,w));int least=left/300;int keep=q_exp(-q_mul(step,qn(3,10)));int a=q_mul(step,(d>>8)*32);
+        for(int k=at;k<out.len()&&left>least;k+=1){out[k]=out[k]+q_mul(left,q_sin(a));a+=step;left=q_mul(left,keep);}}return d;}
 export List<int> footstep(int which,int speed,int push,int hurry,int ms,int seed){
     Tread t=tread_under(which);int high=t.deep+t.base;int cut=t.touching();
-    // Heel and forefoot of a shoe 292 mm long, as much of them as is rubber. The rubber is taken at its quick stiffness, squeezed rather than sheared: three times as stiff.
-    Sole k=new Sole{heel:q_mul(qn(50,10000),cut),ball:q_mul(qn(95,10000),cut),heel_high:high,ball_high:high,stiff:3*t.shear,lost:qn(30,100)};
-    int samples=48*ms;List<int> out=k.steps(speed,48000,samples,Q_ONE,seed);
+    // Heel and forefoot of a shoe 292 mm long, as much of them as is rubber. The rubber is taken at its quick stiffness, squeezed rather than sheared, three times as stiff, and a spot of it carries half its own weight and
+    // 3 kg/m2 of foam. The heel takes 6 thousandths of a second to come down, the ball 22 from 60 to 90 thousandths later, and more softly. SUPPOSED, as is that the rubber loses three tenths of critical damping.
+    int own=q_sqrt(q_div(3*t.shear,q_mul(high,1100*high/2+q_int(3))))*1000;
+    int samples=48*ms;List<int> out=new List<int>(samples,0);int dice=roll_(seed*7919+17);int late=(dice>>8)%1440;
+    dice=slap_(out,dice,240,288,q_mul(qn(50,10000),cut),own,speed);dice=slap_(out,dice,3120+late,1056,q_mul(qn(95,10000),cut),own,speed*7/10);
+    // The air has to creep out from under the tread, as it creeps in under a squeak, and that takes the hiss off.
+    int creep=creeps(t);int even=0;for(int i=0;i<samples;i+=1){even+=q_mul(creep,out[i]-even);out[i]=even;}
     // The floor follows the push through its own bounce; what it gives to the air is its quickening.
     int x=0;int v=0;int w=BOUNCE/48000;int loud=q_div(q_div(qn(1204,1000),qn(6283185,1000000)),BOARDS_KG);
     for(int i=0;i<samples;i+=1){int f=push*leans(q_int(i)/48,hurry);
