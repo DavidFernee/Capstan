@@ -25,7 +25,7 @@ measures how one dancer moves.
     scene SHOT FROM STEP COUNT SAMPLES WIDE COARSE WHO       the class at some moments      scene 0 14000 40 1 8 960 1500 63
     pose WHO MS VIEW SAMPLES WIDE COARSE STEP COUNT          one of them in the studio      pose 3 14000 0 8 400 1500 0 1
     cloth WHO TURN VIEW SAMPLES WIDE COARSE                  what one of them wears         cloth 0 30 3 16 900 1500
-    film FROM TO SAMPLES WIDE COARSE                         the film, 25 pictures a second
+    film FROM TO SAMPLES WIDE COARSE                         sixteen seconds of it, 25 pictures a second
 
 They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two to four minutes to make the first time and is then kept in `kept-N.txt` and
 `kept-N-more.txt`; delete those when the code that makes them changes. A whole class takes about 9 GB of memory.
@@ -34,10 +34,16 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 
 ## What is measured
 
+`./check.sh` measures one dancer; these are all five, 50 times a second through the class (26 December 2026).
+
 | What | Found |
 |---|---|
 | Notes of the minuet struck by the simulated hands | 98 of 99, and no wrong key |
-@MOTION@
+| A foot on the floor, how far it is off it or in it, all five dancers | 1.2 mm off at most, none in |
+| Wrist, knee and ankle, shake faster than 5 a second | under 1 mm |
+| The most sudden change of speed of any joint | 23 m/s², an ankle as a leg unfolds |
+| The working arm, how near either leg | 84 mm clear |
+| The working foot, how near the leg stood on, as it is drawn up it | touches, 1 mm in at most |
 
 ## What is wrong
 
