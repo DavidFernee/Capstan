@@ -36,6 +36,8 @@ CIVIL_SHEET="$CIVIL $TEXT"
 # Road vehicles.
 KERB_="$N/lib/land/dust.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/lib/land/able.cap $N/lib/land/kerbside.cap $N/lib/land/lids.cap $N/lib/land/walk_on.cap $N/lib/land/climb.cap $N/lib/land/carried.cap $N/road/ways.cap"
 ROAD="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/coachwork.cap $N/lib/land/wheels.cap $N/lib/land/cabin.cap $N/lib/land/motorcar.cap $N/lib/land/duty.cap $N/road/fleet.cap $N/road/shapes.cap $N/road/cars.cap $N/road/working.cap $N/road/twin.cap"
+# Emergency vehicles: the same bodies, with parts that move on one another.
+EMERGENCY="$ROAD $N/lib/land/moving.cap $N/lib/land/bodywork.cap $N/emergency/rescue.cap $N/emergency/electric.cap $N/emergency/trucks.cap $N/emergency/platform.cap $N/emergency/light.cap $N/emergency/helicopter.cap $N/emergency/garage.cap $N/emergency/fleet.cap $N/emergency/pose.cap"
 KERBSIDE="$ROAD $KERB_"          # people at a car's doors
 # How materials behave, from the materials library: record, sources, the materials, loads, pairs, and what time and damp do.
 M_=research/keel-materials/lib

@@ -16,13 +16,14 @@ make_ land_checks $VEHICLES "$N/programs/land_checks.cap"; make_ land_photo $VEH
 (HERE__=$N; N=research/keel-athletes; . "$N/sources.sh"; N=$HERE__; make_ written_down $(without "likeness outline tape touch three sports") "$N/people/written_down.cap"; make_ carried $(without "likeness outline tape touch three sports") "$N/people/carried.cap")
 make_ boarding_checks $CREWS "$N/programs/boarding_checks.cap"; make_ boarding_film $DRESSED "$N/programs/boarding_film.cap"; make_ boarding_poses $CREWS "$N/programs/boarding_poses.cap"; make_ attired_checks $ATTIRED "$N/programs/attired_checks.cap"; make_ attired_photo $ATTIRED "$N/programs/attired_photo.cap"; make_ attired_report $ATTIRED "$N/programs/attired_report.cap"; make_ worn_report $DRESSED "$N/programs/worn_report.cap"; make_ open_photo $CREWS "$N/programs/open_photo.cap"; make_ touching_report $CREWS "$N/programs/touching_report.cap"; make_ landing_photo $CREWS "$N/programs/landing_photo.cap"
 make_ road_checks $ROAD "$N/programs/road_checks.cap"; make_ road_photo $ROAD "$N/programs/road_photo.cap"; make_ road_fleet $ROAD "$N/programs/road_fleet.cap"; make_ road_report $ROAD "$N/programs/road_report.cap"
+make_ emergency_checks $EMERGENCY "$N/programs/emergency_checks.cap"; make_ emergency_photo $EMERGENCY "$N/programs/emergency_photo.cap"
 for b in kerbside_checks kerbside_find kerbside_poses kerbside_photo; do make_ $b $KERBSIDE "$N/programs/$b.cap"; done
 for b in build_checks town_photo walk_map build_bench; do make_ $b $TOWN "$N/programs/$b.cap"; done
 make_ old_age $OLD "$N/programs/old_age.cap"; make_ roofs $OLD "$N/programs/roofs.cap"
 for b in vic_checks light_checks experiments vic_photo; do make_ $b $VICTORIA "$N/programs/$b.cap"; done
 for b in great_checks great_photo; do make_ $b $GREAT "$N/programs/$b.cap"; done
 for b in landmark_checks landmark_photo ride_film; do make_ $b $LANDMARKS "$N/programs/$b.cap"; done
-"$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"; (cd "$N/build" && ./attired_checks); "$N/build/horse_checks"; "$N/build/road_checks"; "$N/build/kerbside_checks"; "$N/build/build_checks"; "$N/build/vic_checks"; "$N/build/great_checks"; "$N/build/landmark_checks"; "$N/build/light_checks"; "$N/build/experiments"; "$N/build/old_age"; "$N/build/roofs"
+"$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"; (cd "$N/build" && ./attired_checks); "$N/build/horse_checks"; "$N/build/road_checks"; "$N/build/emergency_checks"; "$N/build/kerbside_checks"; "$N/build/build_checks"; "$N/build/vic_checks"; "$N/build/great_checks"; "$N/build/landmark_checks"; "$N/build/light_checks"; "$N/build/experiments"; "$N/build/old_age"; "$N/build/roofs"
 bad=0
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")

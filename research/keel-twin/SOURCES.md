@@ -125,6 +125,18 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 - The domed reading room: 114 ft across and high and a ring of 16 ft, from the [State Library's guide](https://guides.slv.vic.gov.au/slvhistory/dome) and [Miles Lewis, La Trobe Journal 92](https://www.slv.vic.gov.au/sites/default/files/La-Trobe-Journal-92-Miles-Lewis.pdf); readers and the eye from Wikipedia.
 - The Shrine: over 30 m high and 123 m square, from [Cambridge University Press](https://assets.cambridge.org/97805211/29077/excerpt/9780521129077_excerpt.pdf); steps, columns and panels from its [conservation plan](http://images.heritage.vic.gov.au/attachment/64891).
 
+## Emergency vehicles
+
+Looked up on 26 December 2026. Which figure came from which is in `emergency/fleet.cap`.
+
+- How many: Parliament of Victoria, Public Accounts and Estimates Committee, answers to questions on notice for 2024-25, as at 30 June 2025.
+- Electric pumper: Rosenbauer's RT brochure and data sheet PM912 (demonstrator: 7,600 x 2,350 x 2,900 mm, 18 t, 225 kW generator); Fire Rescue Victoria, frv.vic.gov.au, 19 August 2026 (more than 500 calls and 4,700 km in the trial); autoevolution.com (26 ft; 100 km on 100 kWh down to 20%, about 500 km more on diesel). Her wheelbase of 4,400 mm was scaled from a side photograph; the demonstrator's is 4,100.
+- Pumper and tanker sizes: Western Australia's Department of Fire and Emergency Services. Tanks and pumps: Fire Rescue Victoria and the Country Fire Authority. The tanker's truck: [Iveco Australia's data sheets](https://resource.digitaldealer.com.au).
+- Rescue truck: Hino Australia's sheet for the FE 1424 crew cab, hino.com.au.
+- Ladder platform: [Bronto Skylift's F-XR brochure](https://brontoskylift.com/wp-content/uploads/2026/11/F-XR_EN.pdf). The 22.4 m reach with 500 kg is Angloco's figure for the FL45XR, a sister machine with a ladder.
+- Ambulance: Mercedes-Benz Australia's technical drawings of the Sprinter. Police van: Ford Australia. Highway patrol car: BMW Australia. Helicopter: Leonardo, with Ambulance Victoria's and Victoria Police's own pages.
+- Photographs were looked at on adamsvehiclepics.com. None is kept or copied.
+
 ## People
 
 - How far joints bend: [normal joint range of motion](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html), US Centers for Disease Control. At 20 to 44: hips 133.8 degrees in women and 130.4 in men, knees 141.9 and 137.7. How far a leg goes out to the side, 45 degrees, is from general knowledge.
