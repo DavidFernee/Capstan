@@ -77,8 +77,9 @@ def evened(f, poses, rounds=60):
     """Where a corner of a suit was carried off by the wrong bone, the cloth is drawn into a string, or crumples in the crease of the hip. There it is laid evenly between the cloth round it, in each pose for itself."""
     used, i = np.unique(f, return_inverse=True); e, open_ = joins(i.reshape(-1, 3)); n = len(used); near = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr(); even = diags(1 / np.maximum(np.asarray(near.sum(1)).ravel(), 1)) @ near; edge = np.zeros(n, bool); edge[open_] = True; out = []
     two = np.concatenate([open_, open_[:, ::-1]]); along = coo_matrix((np.ones(len(two)), (two[:, 0], two[:, 1])), shape=(n, n)).tocsr(); along = diags(1 / np.maximum(np.asarray(along.sum(1)).ravel(), 1)) @ along      # a hem is evened along itself, so that it stays where it was cut
-    for o in poses:
-        p = o[used] / 32.; l = np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1); usual = np.median(l); bad = np.zeros(n); bad[e[(l > usual * 2.6) | (l < usual * .22)].ravel()] = 1
+    long = [np.linalg.norm(o[used][e[:, 0]] / 32. - o[used][e[:, 1]] / 32., axis=1) for o in poses]; rest = np.median(long, axis=0)      # a thread is as long as it is in most poses
+    for o, l in zip(poses, long):
+        p = o[used] / 32.; usual = np.median(l); bad = np.zeros(n); bad[e[(l > usual * 2.6) | (l < usual * .22) | (l > rest * 1.8) & (l > usual * 1.2) | (l < rest * .3)].ravel()] = 1
         for _ in range(4): bad = np.maximum(bad, .8 * (near @ bad > 0) * np.minimum(even @ bad * 3, 1))
         bad = np.clip(bad, 0, 1); hem = np.where(edge, bad, 0); bad[edge] = 0
         for _ in range(12): hem = np.where(edge, np.maximum(hem, .97 * (along @ hem)), 0)
@@ -99,14 +100,15 @@ def met(f, p):
         lost = np.setdiff1d(rest, to[mine])                                                 # a corner of the other rim that nothing came to goes to the nearest that something did
         if len(lost): kept = np.setdiff1d(rest, lost); to[lost] = kept[cKDTree(p[kept]).query(p[lost])[1]]; to = to[to]
     f = to[f]; print('  rims sewn', sewn); return f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])], np.unique(to[np.concatenate(seam)])
-def eased(f, seam, poses, reach=45.):
+def eased(f, seam, poses, reach=60.):
     """The two sides of a seam were carried a little differently, which leaves a step of up to a centimetre when an elbow bends: it is spread over the few centimetres round it."""
     if not len(seam): return poses
     p = poses[0] / 32.; used = np.unique(f); used = used[cKDTree(p[seam]).query(p[used], distance_upper_bound=reach + 15)[0] < reach + 15]; at = np.full(len(p), -1); at[used] = np.arange(len(used)); e = joins(f[(at[f] >= 0).all(1)])[0]; n = len(used); near = coo_matrix((np.ones(len(e)), (at[e[:, 0]], at[e[:, 1]])), shape=(n, n)).tocsr(); even = diags(1 / np.maximum(np.asarray(near.sum(1)).ravel(), 1)) @ near
-    d = cKDTree(p[seam]).query(p[used])[0]; w = np.clip(1 - d / reach, 0, 1)[:, None] ** 2 * .9; out = []
+    d = cKDTree(p[seam]).query(p[used])[0]; w = np.clip(1.6 * (1 - d / reach), 0, 1)[:, None]; out = []
     for o in poses:
         q = o[used] / 32.
-        for _ in range(70): q += w * (even @ q - q)
+        for _ in range(25): q += .9 * w * (even @ q - q)
+        for by in (.6, -.615) * 160: q += by * w * (even @ q - q)                              # out and in again, or the arm would grow thin
         o = o.copy(); o[used] = np.round(q * 32); out.append(o)
     return out
 def over(skin, cloth, f, poses, by=2.5):
