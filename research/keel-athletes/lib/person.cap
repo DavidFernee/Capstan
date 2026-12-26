@@ -26,7 +26,7 @@ export struct Athlete { Physique b;Countenance l;Stance pose;int cut;int hair;in
     void feels(int smile,int open,int squint,int frown){self.l.smile=smile;self.l.open=open;self.l.squint=squint;self.l.frown=frown;}
     Mane mane_(){int style=CROPPED;if(self.cut==PONYTAIL||self.cut==BUN){style=TIED_BACK;}if(self.cut==BOB){style=FALLING;}int gone=0;if(!self.b.woman){gone=m_clamp((self.b.age.years()-28)*2,0,60);}int high=0;if(let g=self.l.given){gone=g.mane.recede;high=g.mane.high;}int lash=0;if(self.b.woman){lash=40;}return new Mane{style:style,red:0,green:0,blue:0,grey:self.grey/10,recede:gone,beard:self.shadow/12,beard_long:8,lash:lash,long_:0,wave:0,fringe:0,part:0,fade:0,rope:0,apart:0,high:high};}
     void enter(Camera_ c){
-        Physique b=self.b;Rig r=self.where();Stance p=self.pose;int per=PER_MM*(b.tall*1000/1750)/1000;int fine=self.coarse;
+        Physique b=self.b;bool full=self.held.len()>0;Rig r=self.where();if(bones_put_right(r,full,full,self.limits)){self.pose=stance_of(r);}Stance p=self.pose;int per=PER_MM*(b.tall*1000/1750)/1000;int fine=self.coarse;
         if(self.worn.len()==0){Sewn low=cut_shorts(b,7,self.leg,self.loose);low.off=64;Sewn high=cut_top(b,self.ease,self.sleeve,self.hem,self.neck);high.off=130;self.worn.push(low);self.worn.push(high);dress_in(self.worn,b,p,self.air,40);fitted_to_breath(self.worn,b,p,r,self.air);}
         else if(let was=self.stood){Felt under=under_them(b,r);for(int g=0;g<2;g+=1){self.worn[g].carry(was,r);}for(int k=0;k<self.since;k+=1){for(int g=0;g<2;g+=1){self.worn[g].under=none;self.worn[g].live(under,self.air,24,985);if(g>0){self.worn[g].over(under,self.worn[0].plain());}}}}
         self.stood=r;Sewn low=self.worn[0];Sewn high=self.worn[1];self.rig=r;r.held=self.held;r.wishes=self.hands;Clay q=body_clay(b,r);OwnSkin own=hide_of(b,self.l.seed,r);own.wet=self.sweat;veins_under(own,q,b,r);if(self.bare){middle_under(own,q,b,r);}int mine=c.paints.hides.len();c.paints.hides.push(own);Sculptor s=headed(q,b,r,self.l,self.mane_());self.face=s;self.clay=q;P3 o=r.waist.o;P3 lo=p3(o.x-46000,o.y-46000,o.z-46000);P3 hi=p3(o.x+46000,o.y+46000,o.z+46000);Felt f=felt(q,lo,hi,160*fine/1000);
@@ -44,7 +44,7 @@ export struct Athlete { Physique b;Countenance l;Stance pose;int cut;int hair;in
                 Cast m=hand_skin(q,b,r,i,own,per,28*fine/1000,self.flush+20);
                 Carved bare3=uncovered(m.f,worn);own_parts(bare3,m.near,mine,own);c.stand(bare3);List<Carved> nails=nails_on(r,i,own,mine,self.flush+20);for(int d=0;d<nails.len();d+=1){c.stand(nails[d]);}}
             if(self.pads>0){c.stand(batting_pad(b,r,i,self.pads));}
-            if(!self.again(c,i,r.foot[i])){Carved shod=shoe_on(b,r,i,self.shoe);c.stand(shod);self.kept.push(new Kept_{what:i,f:shod,at:r.foot[i]});}}
+            if(!self.again(c,i,r.foot[i])){Carved shod=shoe_on(b,r,i,self.shoe);c.stand(bent_at_ball(b,shod,r.foot[i],r.toes[i]));self.kept.push(new Kept_{what:i,f:shod,at:r.foot[i]});}}
         int cell=72;if(self.bare){cell=64;}Cast skin=q.mould(cell*fine/1000,0,lo,hi);if(self.bare){muscled(skin,own,b,r);}relieved(skin,b,r);skin=trimmed_by(skin,r,0,true,per);for(int i=0;i<2;i+=1){if(self.gloved){skin=trimmed_by(skin,r,1+i,true,per);}else{skin=arm_of_(skin,r,i,true,per);}}
         for(int i=0;i<2;i+=1){At_ d=r.shin[i];P3 mid=d.put(0,-r.shank*55/100,0);Clay leg=q;Cast sk=leg.mould(80*fine/1000,52,p3(mid.x-9500,mid.y-9500,mid.z-9500),p3(mid.x+9500,mid.y+9500,mid.z+9500));List<int> g=new List<int>();for(int k=0;k<sk.near.len();k+=1){P3 v=d.back(p3(sk.f.pos[k*3],sk.f.pos[k*3+1],sk.f.pos[k*3+2]));int t=m_max(v.y+self.sock_top*per,-r.shank-14*per-v.y);int n=sk.near[k];if(n!=60+i&&n!=70+i){t=m_max(t,400);}P3 in_shoe=r.foot[i].back(p3(sk.f.pos[k*3],sk.f.pos[k*3+1],sk.f.pos[k*3+2]));t=m_max(t,m_min(in_shoe.z-52*per,24*per-in_shoe.y));g.push(t);sk.f.grain[k*3]=v.x;sk.f.grain[k*3+1]=v.y;sk.f.grain[k*3+2]=v.z;}
             Cast tr=cut_along(sk,g);tr.f.parts[0]=stock_of(OF_SOCK,self.socks,self.sock_top*per,0);c.stand(tr.f);
@@ -62,7 +62,7 @@ export struct Athlete { Physique b;Countenance l;Stance pose;int cut;int hair;in
         Carved bare=uncovered(skin.f,worn);Cast left=new Cast{f:bare,near:skin.near};own_colours(left,own,b,r,self.flush,false);own_parts(bare,skin.near,mine,own);settled(bare,s,true);c.stand(bare);
     }
     // Something kept from an earlier moment, put where its bone is now. False if there is none yet.
-    bool again(Camera_ c,int what,At_ to){bool any=false;for(int i=0;i<self.kept.len();i+=1){Kept_ k=self.kept[i];if(k.what==what){c.stand(carried_(k.f,k.at,to));any=true;}}return any;}
+    bool again(Camera_ c,int what,At_ to){bool any=false;for(int i=0;i<self.kept.len();i+=1){Kept_ k=self.kept[i];if(k.what==what){Carved f=carried_(k.f,k.at,to);if(what<2){f=bent_at_ball(self.b,f,to,self.rig.toes[what]);}c.stand(f);any=true;}}return any;}
 }
 // What lies within `far` of a place on the front of the trunk, or everything but that.
 Cast ring_(Cast s,P3 at_,At_ f,int far,bool rest){List<int> g=new List<int>();P3 a=f.back(at_);for(int k=0;k<s.near.len();k+=1){P3 q=f.back(p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]));int v=4*far;if(m_abs(q.z-a.z)<2*far){int x=q.x-a.x;int y=q.y-a.y;v=whole_root_(x*x+y*y)-far;}if(rest){v=-v-1;}g.push(v);}return cut_along(s,g);}
