@@ -1,0 +1,127 @@
+// Keel medical library: motion/glide. Travelling on pointe in many tiny steps: the pas de bourree couru, or suivi.
+//
+// It is the step the swan of Fokine's dance is made of. Seen from the front the feet blur and the body above them goes
+// along as if it were carried, and that is the whole of the effect. So it is made here from the top down. First the way
+// the balance point goes along the floor, at one height; then where each foot must come down to stay under it; and last
+// the legs, which are whatever reaches from the one to the other.
+//
+// Each foot comes down on its tip, stays exactly there while the body passes over it, and is carried on to where the body
+// will be half way through its next time on the floor. A foot is down for rather more than half the time, so there is
+// always one, and for a moment twice in each round there are both. Which way the body goes, how fast, and whether it turns
+// are not known to the feet beforehand: a body going round in a circle and one standing on the spot are the same thing.
+//
+// Going sideways, or on the spot, one foot is before the other, as in fifth. Going forward or back they are side by side,
+// since they would otherwise have to pass through each other. The one way that has no good answer is forward and to the
+// right at once, where the left foot has to change from being before to being beside, and does it in one step.
+//
+// What is measured and what is not: no study of this step was found that gives how often dancers take it, how long or how
+// high, so the figures below are set by eye and say so. The joints' limits are the measured ones. The balance is over the
+// feet on the whole and not at each step: the weight does not go from side to side as it must a little in life. And the
+// foot on pointe stands on the tip of the great toe's bone, with no shoe.
+export const int TINY_STEPS=7;                                                     // steps a second, both feet counted. By eye.
+const int DOWN_FOR=540;                                                       // how much of its round a foot is on the floor, in thousandths. By eye.
+const int CLEARS=60;                                                          // how high a foot is lifted, tenths of a mm. By eye.
+export const int SOFT=160;                                                            // how far the body is let down so that the knees are never straight. By eye.
+export const int LEGS_OUT=500;                                                 // how far the legs are turned out at the hip, tenths of a degree. By eye.
+export const int APART=450;                                                          // half the distance between the tips of the feet. By eye.
+// A place on the way: when the balance point is there, in ms, where that is on the floor, and which way the dancer faces.
+export struct Way { int at_;int x;int z;int facing; }
+export Way way_(int at_,int x,int z,int facing){return new Way{at_:at_,x:x,z:z,facing:facing};}
+// Where the balance point is at a moment. The way through each place is taken at the speed between the two on either side
+// of it, so nothing starts or stops with a jolt, and the way begins and ends at rest.
+export Way way_at(List<Way> w,int ms){
+    int n=w.len();if(ms<=w[0].at_){return way_(ms,w[0].x,w[0].z,w[0].facing);}
+    if(ms>=w[n-1].at_){return way_(ms,w[n-1].x,w[n-1].z,w[n-1].facing);}
+    int i=0;while(i<n-2&&w[i+1].at_<=ms){i+=1;}
+    int long_=fx_max(w[i+1].at_-w[i].at_,1);int u=(ms-w[i].at_)*1024/long_;List<int> out_=new List<int>();
+    for(int k=0;k<3;k+=1){
+        List<int> v=new List<int>();
+        for(int e=0;e<2;e+=1){
+            int j=i+e;if(j==0||j==n-1){v.push(0);continue;}
+            v.push((part_of(w[j+1],k)-part_of(w[j-1],k))*long_/fx_max(w[j+1].at_-w[j-1].at_,1));
+        }
+        out_.push(part_of(w[i],k)+hermite_(part_of(w[i+1],k)-part_of(w[i],k),v[0],v[1],u));
+    }
+    return way_(ms,out_[0],out_[1],out_[2]);
+}
+int part_of(Way w,int k){if(k==0){return w.x;}if(k==1){return w.z;}return w.facing;}
+// Turned about the upright by a facing, the way turned_about() turns a body.
+export Spot faced(Spot q,int facing){int c=fx_cos(facing*ONE/3600)/16;int s=fx_sin(facing*ONE/3600)/16;return spot((q.x*c-q.z*s)/4096,q.y,(q.x*s+q.z*c)/4096);}
+// Where a foot is at a moment, on the floor of the room, and how high above it.
+export struct Tread { Spot at_;bool down;int since; }                          // since: which of its times on the floor this is, or the last was
+export struct Glide {
+    Atlas a;bool woman;GrownUp age;List<Way> way;Hold on;int steps;
+    int round_(){return 2000/self.steps;}                                     // ms from one landing of a foot to its next
+    // Where a foot belongs under a body that goes the way it does at that moment.
+    Spot belongs(int ms,int side){
+        Way w=way_at(self.way,ms);Way b=way_at(self.way,ms+20);Way a_=way_at(self.way,ms-20);
+        Spot go=faced(spot((b.x-a_.x)*25,0,(b.z-a_.z)*25),-w.facing);           // tenths of a mm a second, as the dancer sees it
+        int fast=fx_sqrt(go.x/10*(go.x/10)+go.z/10*(go.z/10))*10;
+        // The feet lie across the way they are going, with the left one before or to its own side. Standing, it is before.
+        int ax=0;int az=0;if(fast>0){ax=go.z*APART/fast;az=-go.x*APART/fast;}
+        if(az<ax){ax=-ax;az=-az;}
+        int by=fx_min(fast*1024/2000,1024);
+        Spot o=faced(spot(side*(ax*by-APART*(1024-by))/1024,0,side*az*by/1024),w.facing);
+        return spot(w.x+o.x,0,w.z+o.z);
+    }
+    Tread tread(int ms,int side){
+        int r=self.round_();int t=ms+r*8;if(side<0){t+=r/2;}
+        int n=t/r;int in_=t-n*r;int stay=r*DOWN_FOR/1000;
+        int middle=ms-in_+stay/2;Spot here=self.belongs(middle,side);
+        if(in_<=stay){return new Tread{at_:here,down:true,since:n};}
+        Spot next=self.belongs(middle+r,side);int u=(in_-stay)*1024/fx_max(r-stay,1);int s=softest(u);
+        int arch=4*u*(1024-u)/1024;int up=CLEARS*(arch*arch/1024)/1024;
+        return new Tread{at_:spot(here.x+(next.x-here.x)*s/1024,up,here.z+(next.z-here.z)*s/1024),down:false,since:n};
+    }
+    // The body at a moment, and where it is. The arms and the back are those of the position asked for.
+    Moment_ at_(int ms){return self.held_at(ms,self.on);}
+    Moment_ held_at(int ms,Hold like){
+        Hold h=hold_(like.name,like.art,like_arms(self.on.left,like.left),like_arms(self.on.right,like.right),like.back,true,900,0);
+        Pose p=posed(h.left,h.right,h.back);Spot c=balance_of(self.a,p,self.woman,self.age);
+        List<Sole> s=soles(self.a);Sole left=s[2];Sole right=other_(left);
+        int low=fx_max(self.tip_(p,left).y,self.tip_(p,right).y);
+        Way w=way_at(self.way,ms);Spot k=faced(spot(c.x,0,c.z),w.facing);
+        Spot by=spot(w.x-k.x,left.rest.y-low-SOFT,w.z-k.z);
+        for(int side=1;side>=-1;side-=2){
+            Sole f=left;if(side<0){f=right;}Tread t=self.tread(ms,side);
+            Spot want=faced(spot(t.at_.x-by.x,0,t.at_.z-by.z),-w.facing);
+            h=self.reaching(h,side,f,spot(want.x,left.rest.y+t.at_.y-by.y,want.z));
+        }
+        return new Moment_{pose:posed(h.left,h.right,h.back),by:by,facing:w.facing};
+    }
+    Spot tip_(Pose p,Sole f){return moved_with(self.a,p,self.woman,self.age,f.rest,f.bone);}
+    // The leg of one side bent until the tip of its foot is where it is wanted, with the foot as upright as it was. The knee is
+    // found by halving, and for each bend of it the hip carries the foot to its place along the floor.
+    Hold reaching(Hold h,int side,Sole f,Spot want){
+        int lo=0;int hi=1000;Limbs was=h.left;if(side<0){was=h.right;}
+        Hold got=h;int upright_=foot_stood(self.a,posed(h.left,h.right,h.back),side,self.woman,self.age).up;Limbs l=was;
+        for(int i=0;i<11;i+=1){
+            int knee=(lo+hi)/2;l=legged(l,l.hip,knee,l.ankle,l.open_);Spot at_=want;
+            for(int k=0;k<5;k+=1){
+                got=with_leg(got,side,l);Pose p=posed(got.left,got.right,got.back);at_=self.tip_(p,f);
+                int heel=foot_stood(self.a,p,side,self.woman,self.age).up-upright_;
+                if(k==4||(fx_abs(at_.x-want.x)<3&&fx_abs(at_.z-want.z)<3)){break;}
+                l=legged(l,l.hip+(at_.x-want.x)*60/1000,knee,fx_clamp(l.ankle+heel/2,was.ankle,0),l.open_+(want.z-at_.z)*side*60/1000);
+            }
+            if(at_.y<want.y){lo=knee;}else{hi=knee;}
+        }
+        return got;
+    }
+}
+// As soft() is, and without a jolt at either end: the push that starts a foot and the one that stops it grow from nothing.
+int softest(int u){int c=fx_clamp(u,0,1024);int cc=c*c/1024;return cc*c/1024*(10240-15*c+6*cc)/1024;}
+export Limbs like_arms(Limbs leg,Limbs arm){
+    Limbs l=arm_turned(on_edge(on_toes(out_(limbs(leg.hip,leg.knee,leg.ankle,arm.arm,arm.elbow),leg.open_,leg.turn_,arm.wing),leg.toes),leg.sole),arm.spin,arm.palm,arm.wrist);
+    if(leg.pressed){l=sat_on(l);}
+    return l;
+}
+// A body set off along a way, on pointe, with its arms and back as in a position.
+export Glide gliding(Atlas a,List<Way> way,Hold like,bool woman,GrownUp age){
+    Limbs leg=out_(limbs(0,0,-900,0,0),0,LEGS_OUT,0);
+    Hold on=hold_(like.name,like.art,like_arms(leg,like.left),like_arms(leg,like.right),schooled(like.back,true),true,900,0);
+    return new Glide{a:a,woman:woman,age:age,way:way,on:on,steps:TINY_STEPS};
+}
+// Five metres to the dancer's own left, and round to come forward. Way enough to be seen in, and no part of any dance.
+export List<Way> across_the_floor(){
+    List<Way> w=new List<Way>();w.push(way_(0,0,0,0));w.push(way_(1000,0,8000,0));w.push(way_(4300,0,48000,0));w.push(way_(5400,-7000,56000,300));w.push(way_(6500,-16000,56000,0));return w;
+}

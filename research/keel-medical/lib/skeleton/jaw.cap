@@ -1,0 +1,147 @@
+// Keel medical library: skeleton/jaw. A jaw that opens, and the muscles of the face declared by what they are fixed to.
+//
+// The jaw is not a hinge. It turns about its two condyles and, as it does, the condyles themselves slide forward and
+// down on the skull. V. Ferrario and others (2005) measured both in 27 healthy adults: at the widest opening the jaw had
+// turned 34 degrees in men and 32 in women, the lower incisors had moved 56 mm and 46, and the turn accounted for 77 per
+// cent of the movement in both. So the slide here is the other 23 per cent of those distances. That it goes forward and
+// down is anatomy, but the slope, thirty degrees below level, was set by eye and is nobody's measurement, and so is its
+// growing evenly with the turn. What the incisors then travel is worked out from the bones, and is the check on it.
+//
+// A muscle of the face runs from bone to skin, not from bone to bone, which is why this library left these out of the
+// table the limbs' muscles are in. There is no skin in the atlas to fix them to. So the places they pull on are named -
+// the brow, the lips, the corner of the mouth, the chin - and each is told how much of the jaw's movement it takes: none
+// for the upper lip, all of it for the lower, and half for the corner, which lies between the two. The half is by eye.
+export const int FACE_Y=1625;                                                 // the height the skull is built from
+export int jaw_most(bool woman,GrownUp age){if(let r=usual_range(Movement.JawOpen,woman,age)){return r;}return 0;}
+// How far the mouth of a pose is really open: what was asked, held to what a jaw does.
+export int gape_of(Pose p,bool woman,GrownUp age){return fx_clamp(p.jaw_(),0,jaw_most(woman,age));}
+// Midway between the two condyles, from the jaw itself: they are the highest part of it.
+export Spot jaw_hinge(Atlas a){
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name=="jaw"){List<int> b=end_box(a.parts[i].shape,true,8);return spot((b[0]+b[3])*5,(b[1]+b[4])*5,0);}
+    }
+    return a.at_(-2,FACE_Y-16,0);
+}
+// How far the condyles have slid at a given turn, in tenths of a millimetre, for this body's size.
+Spot jaw_slide(Atlas a,int gape,bool woman){
+    int far=129;int full=340;if(woman){far=106;full=320;}                      // 23 per cent of 56 mm and of 46
+    int d=a.fine(far)*gape/full;return spot(-d*866/1000,-d/2,0);
+}
+Solid jaw_turned(Atlas a,Solid s,int gape,bool woman){return moved_(turned_about(s,jaw_hinge(a),0,-gape,0),jaw_slide(a,gape,woman));}
+// Where a place goes when the mouth opens, for one that takes `share` 1024ths of the jaw's movement.
+export Spot jaw_place(Atlas a,Spot q,int share,int gape,bool woman){
+    if(share==0||gape==0){return q;}
+    Spot t=spot_turned(q,jaw_hinge(a),0,-gape,0);Spot by=jaw_slide(a,gape,woman);
+    return spot(q.x+(t.x+by.x-q.x)*share/1024,q.y+(t.y+by.y-q.y)*share/1024,q.z+(t.z-q.z)*share/1024);
+}
+// What the jaw carries whole.
+bool rides_the_jaw(string name){return name=="jaw"||name=="lower teeth"||name=="tongue"||ends_with_(name,"submandibular gland");}
+// The places in the skin that a muscle of the face may be fixed to.
+export bool skin_place(string on_){
+    return on_=="brow"||on_=="scalp"||on_=="eyelids"||on_=="nose"||on_=="upper lip"||on_=="lower lip"||on_=="corner of the mouth"||on_=="chin"||on_=="cheek"||on_=="skin of the chest";
+}
+// How much of the jaw's movement a named bone or place takes, in 1024ths.
+export int jaw_share(string on_){
+    if(on_=="jaw"||on_=="lower lip"||on_=="chin"){return 1024;}
+    if(on_=="corner of the mouth"||on_=="cheek"){return 512;}
+    return 0;
+}
+// One muscle of the face or jaw. fibres holds six numbers for each strand, in the frame's own millimetres: where it
+// leaves and where it pulls. A muscle drawn as a sheet or a ring has one strand standing for the whole of it.
+export struct Strand_ { string name;int q;string from_;string to_;List<int> fibres;int r0;int r1;int melt; }
+List<int> strand1(int x0,int y0,int z0,int x1,int y1,int z1){
+    List<int> f=new List<int>();f.push(x0);f.push(FACE_Y+y0);f.push(z0);f.push(x1);f.push(FACE_Y+y1);f.push(z1);return f;
+}
+void and_strand(List<int> f,int x0,int y0,int z0,int x1,int y1,int z1){List<int> g=strand1(x0,y0,z0,x1,y1,z1);for(int i=0;i<6;i+=1){f.push(g[i]);}}
+Strand_ tie(string name,int q,string from_,string to_,List<int> f,int r0,int r1,int melt){return new Strand_{name:$"{side_name(q)}{name}",q:q,from_:from_,to_:to_,fibres:f,r0:r0,r1:r1,melt:melt};}
+// Every one of them, 34 in all. What each is fixed to is ordinary textbook anatomy; just where was set by eye on this
+// skull, and a test holds each end that names a bone to lie on that bone. The two left out are the muscles of the eye,
+// which turn an eyeball, and nothing here turns one yet.
+export List<Strand_> face_strands(){
+    List<Strand_> l=new List<Strand_>();
+    l.push(tie("procerus",0,"cranium","brow",strand1(-93,5,0,-89,22,0),15,16,16));
+    l.push(tie("orbicularis oris",0,"upper lip","lower lip",strand1(-95,-69,0,-95,-77,0),17,15,14));
+    for(int q=1;q>=-1;q-=2){
+        l.push(tie("frontalis",q,"scalp","brow",strand1(-72,56,21*q,-86,8,21*q),0,0,24));
+        l.push(tie("orbicularis oculi",q,"cranium","eyelids",strand1(-86,4,19*q,-80,4,52*q),16,16,12));
+        l.push(tie("corrugator supercilii",q,"cranium","brow",strand1(-89,9,5*q,-84,13,27*q),10,9,10));
+        l.push(tie("nasalis",q,"cranium","nose",strand1(-86,-34,15*q,-97,-26,6*q),10,11,10));
+        l.push(tie("levator labii superioris",q,"cranium","upper lip",strand1(-83,-19,25*q,-92,-62,14*q),13,12,12));
+        l.push(tie("zygomaticus major",q,"cranium","corner of the mouth",strand1(-60,-20,50*q,-84,-70,25*q),15,13,14));
+        l.push(tie("zygomaticus minor",q,"cranium","upper lip",strand1(-71,-20,42*q,-89,-64,17*q),12,11,12));
+        l.push(tie("risorius",q,"cheek","corner of the mouth",strand1(-44,-63,48*q,-83,-70,26*q),13,11,12));
+        l.push(tie("buccinator",q,"cheek","corner of the mouth",strand1(-34,-67,44*q,-82,-67,30*q),0,0,20));
+        l.push(tie("depressor anguli oris",q,"jaw","corner of the mouth",strand1(-80,-91,20*q,-83,-72,26*q),15,12,12));
+        l.push(tie("depressor labii inferioris",q,"jaw","lower lip",strand1(-85,-90,16*q,-91,-80,10*q),12,12,12));
+        l.push(tie("mentalis",q,"jaw","chin",strand1(-90,-86,7*q,-86,-96,10*q),11,12,12));
+        l.push(tie("platysma",q,"skin of the chest","jaw",strand1(-40,-188,46*q,-56,-94,34*q),0,0,34));
+        l.push(tie("occipitalis",q,"cranium","scalp",strand1(67,10,24*q,50,34,28*q),26,24,18));
+        // The two that shut the jaw, each a fan of strands and no longer an egg, since an egg has no ends to be fixed by.
+        // The temporalis gathers from the side of the skull to the jaw's front horn, under the cheekbone's arch. The
+        // masseter hangs from that arch to the outside of the jaw's angle.
+        List<int> t=strand1(-46,24,62*q,-17,-38,53*q);and_strand(t,-38,33,63*q,-17,-38,53*q);and_strand(t,-30,40,64*q,-16,-37,53*q);and_strand(t,-19,44,66*q,-16,-37,53*q);
+        and_strand(t,-8,46,68*q,-15,-36,53*q);and_strand(t,3,42,69*q,-15,-36,53*q);and_strand(t,14,36,69*q,-14,-36,53*q);
+        l.push(tie("temporalis",q,"cranium","jaw",t,75,34,60));
+        List<int> m=strand1(-54,-23,62*q,-30,-80,48*q);and_strand(m,-44,-21,65*q,-22,-76,52*q);and_strand(m,-32,-19,65*q,-13,-68,54*q);
+        l.push(tie("masseter",q,"cranium","jaw",m,46,50,50));
+    }
+    return l;
+}
+export Strand_? face_strand(string name){
+    List<Strand_> l=face_strands();for(int i=0;i<l.len();i+=1){if(l[i].name==name){return l[i];}}return none;
+}
+// How long a muscle's strands are, taken together and divided by how many, in tenths of a millimetre, in a given pose.
+export int strand_length(Atlas a,Pose p,bool woman,GrownUp age,Strand_ s){
+    int n=s.fibres.len()/6;int sum=0;
+    for(int i=0;i<n;i+=1){
+        List<int> f=s.fibres;int o=i*6;
+        Spot u=moved_with(a,p,woman,age,a.at_(f[o],f[o+1],f[o+2]),s.from_);
+        Spot v=moved_with(a,p,woman,age,a.at_(f[o+3],f[o+4],f[o+5]),s.to_);
+        int dx=u.x-v.x;int dy=u.y-v.y;int dz=u.z-v.z;sum+=fx_sqrt(dx*dx+dy*dy+dz*dz);
+    }
+    return sum/fx_max(n,1);
+}
+// How far a muscle of the face lies from the jaw's turning, in tenths of a millimetre, by the same tendon excursion as
+// every other moment arm here. Positive opens the mouth and negative shuts it. Measured across the first ten degrees.
+export int jaw_arm(Atlas a,bool woman,GrownUp age,Strand_ s){
+    int shut=strand_length(a,upright(),woman,age,s);
+    int wide=strand_length(a,mouth_open(upright(),100),woman,age,s);
+    return (shut-wide)*1000/174;                                              // ten degrees is 174 thousandths of a radian
+}
+// Any part of the head when the mouth opens. The jaw and what it holds are turned whole. A muscle of the face has each
+// end moved with what that end is fixed to, so one that runs from the cheekbone to the jaw is drawn out and not swung.
+// Everything else is of the skull and is left where it was.
+export Solid jaw_carried(Atlas a,string name,Solid s,int gape,bool woman){
+    if(rides_the_jaw(name)){return jaw_turned(a,s,gape,woman);}
+    if(let f=face_strand(name)){
+        int u=jaw_share(f.from_);int v=jaw_share(f.to_);bool ring=name=="orbicularis oris";
+        if(u==0&&v==0){return s;}
+        Solid t=moved_(s,spot(0,0,0));List<int> l=t.lumps;int far=0;
+        for(int o=0;o<l.len();o+=STEP){
+            Spot b=spot(l[o+3]*10/MM,l[o+4]*10/MM,l[o+5]*10/MM);
+            if(l[o+1]!=1){                                                    // a sheet goes with the middle of its two ends
+                Spot d=drawn_by(a,b,(u+v)/2,gape,woman);
+                l[o+3]=l[o+3]+tenths(d.x);l[o+4]=l[o+4]+tenths(d.y);l[o+5]=l[o+5]+tenths(d.z);
+                far=fx_max(far,fx_abs(tenths(d.x))+fx_abs(tenths(d.y)));continue;
+            }
+            Spot e=spot((l[o+3]+l[o+6])*10/MM,(l[o+4]+l[o+7])*10/MM,(l[o+5]+l[o+8])*10/MM);
+            int su=u;int sv=v;if(ring){su=lip_share(a,b);sv=lip_share(a,e);}
+            Spot d=drawn_by(a,b,su,gape,woman);Spot g=drawn_by(a,e,sv,gape,woman);
+            l[o+3]=l[o+3]+tenths(d.x);l[o+4]=l[o+4]+tenths(d.y);l[o+5]=l[o+5]+tenths(d.z);
+            l[o+6]=l[o+6]+tenths(g.x-d.x);l[o+7]=l[o+7]+tenths(g.y-d.y);l[o+8]=l[o+8]+tenths(g.z-d.z);
+            l[o+11]=fx_max(l[o+6]*l[o+6]+l[o+7]*l[o+7]+l[o+8]*l[o+8],1);       // a bar keeps the square of its own length
+            far=fx_max(far,fx_max(fx_abs(tenths(d.x))+fx_abs(tenths(d.y)),fx_abs(tenths(g.x))+fx_abs(tenths(g.y))));
+        }
+        for(int k=0;k<3;k+=1){t.lo[k]=t.lo[k]-far;t.hi[k]=t.hi[k]+far;}         // and the box it is known to lie in is grown
+        return t;
+    }
+    return s;
+}
+Spot drawn_by(Atlas a,Spot q,int share,int gape,bool woman){Spot t=jaw_place(a,q,share,gape,woman);return spot(t.x-q.x,t.y-q.y,t.z-q.z);}
+// The ring that closes the mouth: its upper half stays with the skull and its lower goes with the jaw, and both come to
+// half at the corners, 25 mm out, so that the ring opens and does not part.
+int lip_share(Atlas a,Spot q){
+    int out_=fx_min(fx_abs(q.z)*512/fx_max(a.at_(0,0,25).z,1),512);
+    if(q.y>a.at_(0,FACE_Y-73,0).y){return out_;}
+    return 1024-out_;
+}

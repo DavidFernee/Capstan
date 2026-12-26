@@ -26,7 +26,9 @@ export Spot joint_posed(Atlas a,Pose p,bool woman,GrownUp age,int j,int side){
     // need correcting for that, and the pose is now opaque so there is no longer a way to fetch them straight.
     int tall=a.tall;Limbs l=p.limbs_at(side,woman,age);
     Spot q=spot_of(a,j,tall,side);
-    int x=q.x;int y=q.y;int z=q.z;
+    Spot toed=q;if(j==5){toed=carried_by_toes(a,p,woman,age,q,point_box(q));}
+    if(j==6){Forearm f=forearm_at(a,l,side,woman,age);if(f.moves){toed=place_of(forearm_turned(speck(q),f,2));}}
+    int x=toed.x;int y=toed.y;int z=toed.z;
     for(int n=0;n<5;n+=1){
         int k=2-n;if(n>=3){k=7-n;}                                            // ankle, knee, hip, then elbow, shoulder
         if(!carries(k,j)){continue;}
@@ -37,27 +39,22 @@ export Spot joint_posed(Atlas a,Pose p,bool woman,GrownUp age,int j,int side){
         Solid got=turned_about(one,where,t[0],t[1],t[2]);
         List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
     }
-    // And the pelvis, about the standing hip, exactly as stood() and moved_on() do it. This reader did not, and that
-    // is the fifth time a reader of a pose has missed something the poser knew. It was the worst of the five, because
-    // it did not merely misplace a part: it decided the figure this library reports for an arabesque. While limbs_at()
-    // still added the pelvis's tilt to the standing hip, the tilt reached this function by that back door, and the
-    // reported twenty-seven degrees between the thighs was seventeen of working-leg extension plus ten degrees of the
-    // standing leg being swung forward - which is not what anybody means by the angle between the thighs, and not what
-    // a dancer is measured on. Taking the back door away made the figure stop responding to the pelvis at all, which
-    // is how it was found. The standing leg is exempt, as it is in stood(): the pelvis turns about its hip.
-    int stand_=p.back_().stand_;
-    if(j<=2&&side==stand_){return spot(x,y,z);}
-    int tilt=lean_of(p.back_(),woman,age);
-    int hitch=hitch_of(p.back_(),woman,age);
-    int twist=twist_of(p.back_(),woman,age);
-    if(tilt!=0||hitch!=0||twist!=0){
-        Spot on_=joint_side(a,0,tall,stand_);
-        Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
-        Solid got=turned_about(one,on_,twist*stand_,-tilt,-hitch*stand_);
-        List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
+    // Then the back, which carries both arms wherever they hang. This was the sixth reader of a pose to have missed
+    // something the poser knew: it took the arm's own joints and the pelvis and left out the spine between them, so in
+    // a deep cambre the hands were weighed where they would have been with the back straight.
+    Spot r=spot(x,y,z);
+    if(j==3||j==4||j==6){Girdle d=girdle_of(a,l,side,woman,age,p.back_().trained);if(d.moves){r=place_of(girdle_carried(speck(r),d,3));}}
+    if(j==3||j==4||j==6){
+        r=carried_by_spine(a,p,woman,age,r,point_box(q),true);
     }
-    return spot(x,y,z);
+    // And the pelvis, about the standing hip, by the same step stood() and moved_on() take. This reader once left it
+    // out altogether, which decided the figure this library reported for an arabesque: ten of its degrees were the
+    // standing leg being swung forward. The standing leg is exempt, as it is in stood(): the pelvis turns about its hip.
+    if(is_leg(j)&&side==p.back_().stand_){return r;}
+    return carried_on_the_hip(r,hipped(a,p,woman,age));
 }
+List<int> point_box(Spot q){List<int> b=new List<int>();for(int i=0;i<2;i+=1){b.push(q.x/10);b.push(q.y/10);b.push(q.z/10);}return b;}
+bool is_leg(int j){return j<=2||j==5;}
 // The two ends of the limbs are not joints and have no range of their own, but a foot and a hand have weight and must
 // be somewhere. The toe end is taken from the great toe, the finger end from the middle finger.
 Spot spot_of(Atlas a,int j,int tall,int side){
@@ -99,7 +96,7 @@ export Spot spine_posed(Atlas a,Pose p,bool woman,GrownUp age,int level){
     int x=m[0];int y=m[1];
     List<int> box=new List<int>();
     box.push(x-10);box.push(y-10);box.push(-10);box.push(x+10);box.push(y+10);box.push(10);
-    return moved_on(a,p,woman,age,spot(x*10,y*10,0),box,false);
+    return moved_on(a,p,woman,age,spot(x*10,y*10,0),box,"");
 }
 // Where each level of the spine is, taken from the vertebra itself and not from the midline. It matters: a spine
 // runs down the back of the body, not through its middle, so the trunk's weight hangs in front of it and a body
@@ -204,4 +201,33 @@ export int? can_make(int j,bool woman,int kilos,bool out_){
     // study here separates the lower back from the chest, so the neck is given none at all rather than a share.
     if(j==5||j==6){if(out_){return 208000;}return 176000;}
     return none;
+}
+
+// ---- where the whole body balances ----
+//
+// Its centre of mass, in tenths of a millimetre, in the frame the pose is built in. The limbs and the blocks of the
+// trunk are weighed above; the pelvis is the 142 thousandths Dempster leaves, taken midway between the hips and the top
+// of the sacrum. What the shares do not come to (they sum to 1002) is divided out. In a jump this is the only point of
+// the body whose path is known before the pose is, because it is the only one gravity acts on as a whole.
+export const int PELVIS_SHARE=142;
+export Spot balance_of(Atlas a,Pose p,bool woman,GrownUp age){
+    int x=0;int y=0;int z=0;int all=0;
+    List<Segment> ss=segments();
+    for(int s=1;s>=-1;s-=2){
+        List<Spot> j=new List<Spot>();for(int i=0;i<7;i+=1){j.push(joint_posed(a,p,woman,age,i,s));}
+        for(int i=0;i<ss.len();i+=1){
+            Segment g=ss[i];Spot u=j[g.from_];Spot d=j[g.to_];
+            x+=(u.x+(d.x-u.x)*g.along/1000)*g.share;y+=(u.y+(d.y-u.y)*g.along/1000)*g.share;z+=(u.z+(d.z-u.z)*g.along/1000)*g.share;
+            all+=g.share;
+        }
+    }
+    List<Spot> v=new List<Spot>();for(int i=0;i<=SPINE_PARTS;i+=1){v.push(spine_posed(a,p,woman,age,i));}
+    List<Block> bs=blocks();
+    for(int i=0;i<bs.len();i+=1){
+        Block b=bs[i];Spot lo=v[b.low];Spot hi=v[b.high];
+        x+=(lo.x+hi.x)/2*b.share;y+=(lo.y+hi.y)/2*b.share;z+=(lo.z+hi.z)/2*b.share;all+=b.share;
+    }
+    Spot l=joint_posed(a,p,woman,age,0,1);Spot r=joint_posed(a,p,woman,age,0,-1);
+    x+=((l.x+r.x)/2+v[0].x)/2*PELVIS_SHARE;y+=((l.y+r.y)/2+v[0].y)/2*PELVIS_SHARE;z+=((l.z+r.z)/2+v[0].z)/2*PELVIS_SHARE;all+=PELVIS_SHARE;
+    return spot(x/all,y/all,z/all);
 }

@@ -33,7 +33,7 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/form` | `atlas`: a body's parts by name, side and system. `solid`: anatomy sculpted from lumps that melt together or cut. `scan`: many solids sampled on a grid. `strand`: single hairs |
 | `lib/light` | `trace`: paths of light that glance off, or go in, scatter, are absorbed and come out elsewhere |
 | `lib/human` | `adult`, `head` (from nine measurements and eight features, such as how low and thick the brows are), `hair` (brows, lashes, cropped hair), `likeness` (those measurements worked out from points marked on two or more photographs) |
-| `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far eleven movements go, by sex and age |
+| `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far forty-three movements go, by sex and age. `arm`: the shoulder blade and collarbone that go with a lifted arm, and the turning forearm. `jaw`: a jaw that opens, and the muscles of the face by what they are fixed to |
 | `lib/heart` | `heart`: ventricles, receiving chambers, great vessels, coronary arteries in their fat; whole or opened, at the size the twin's blood makes it |
 | `lib/twin` | `body`: the systems joined, speaking to one another once a second. `breathing`: air, the gases it carries and the drive to breathe. `kidneys`: water and salt, urine, and fluid moving between blood and tissues. `sugar`: glucose and insulin (Bergman's minimal model). `warmth`: a core and a skin, with blood flow, sweat and shivering (after Gagge's two-node model). `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
 | `lib/organs` | `muscles`: 60 named muscles from the jaw to the foot, and the thin sheets of the face, which pull on skin rather than bone. `senses`: eye and its nerve, ear from the lobe to the spiral within, nose, tongue, salivary glands. `lymph`: thymus, tonsils, the great duct and the groups of nodes a clinician feels for. `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Seventy-eight tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- A hundred and forty tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -136,9 +136,22 @@ whether a face means it is not a thing this library knows: Keel's `people/feelin
 The muscles of the face are in the atlas with the rest of the muscular system: frontalis, the two rings of the eyes and
 the mouth, corrugator, procerus, nasalis, the levator of the upper lip, both zygomatics, risorius, buccinator, the
 depressors of the mouth corner and lower lip, mentalis, platysma and occipitalis, beside the temporalis and masseter
-that were already there. They are sculpted by eye and no deeper layer of the face is modelled. `anatomy head` and
+that were already there. Each now runs between two named places, as the next section says, and no deeper layer of the face is modelled. `anatomy head` and
 `anatomy "head and neck"` draw them: those two ask for a region rather than a system, by where each part's middle lies,
 since the face's muscles, bones, nerves and glands belong to four systems but to one face.
+
+### A jaw that opens
+
+`lib/skeleton/jaw.cap` opens the mouth. A jaw is not a hinge: it turns about its two condyles while the condyles slide
+forward and down. Ferrario and others (2005) measured 34 degrees of turn in men and 32 in women, and found the turn to
+be 77 per cent of the movement, so the slide here is the other 23. What the lower front teeth then travel is worked out
+from the bones and not set: 55 mm, against 56 measured. The slope of the slide was set by eye.
+
+The face's muscles run from bone to skin, and there is no skin in the atlas to fix them to, so the places they pull on
+are named: the brow, the lips, the corner of the mouth, the chin. Each is told how much of the jaw's movement it takes.
+Thirty-four strands are declared this way. Their leverage on the jaw comes out as it is known to be: the masseter and the
+temporalis close it and the platysma opens it. `anatomy skeleton TURN LEAN W H S B BANDS mouth N` shows it open by N
+tenths of a degree. The muscles that move the eye are still shapes that ride the skull.
 
 ### What the brows were not doing
 
@@ -420,13 +433,14 @@ follows it down into the recess there. That is why the test asks what is inside 
 - **The skin record keeps a count, not a picture.** A visit may now record how many colours and how many dermoscopic structures are in a spot, and `standing()` answers `Different` when that total moves even though the ruler has not, which is the measure Terushkin's slow-growing melanomas moved on. What it still cannot do is the thing that found most of them: of the melanomas excised after digital dermoscopy monitoring, 59 % developed no melanoma-specific feature and were caught only by putting the two images side by side. Two numbers are not two images, and nothing here keeps a picture to hold against another.
 - `Alike` is reserved for a spot whose colours and structures were counted at every visit and did not move. Where nobody counted them the answer is `AlikeInSize`, which says only that the ruler agrees — a record measured with a ruler alone cannot report that a spot looks as it did, and this one no longer pretends to.
 - The growth threshold is still by eye, but it is now bounded on one side: three quarters of slow-growing melanomas followed for a year grew less than 2 mm, so a threshold near 2 mm would miss most of them and 0.5 mm is kept well under. The other side — how far two careful measurements of one spot really differ, which decides how often a steady spot is called grown — wants a clinic's repeat measurements and is the one number that would most improve the record.
+- The ankle comes up by 13 degrees, the population's figure, so heels leave the floor a little in a demi-plie where a dancer's would stay down. The arabesque penchee is wrong: the pelvis tips no further than it did in the battement it was measured in, so the leg behind stays low and the back folds instead.
 - The skin record has no storage, pictures or privacy controls. Only made-up data belongs in it.
 
 ## Next
 
 1. The face: lids that fold rather than a shell over the eye, teeth and a tongue in the opened mouth, a softer hairline. The expressions move the places the lumps are laid; they do not pull on the muscle solids in the atlas, which is what would let a face be driven from the muscles themselves.
-2. The heart's valves, and the receiving chambers beating. The joints turn in the walking plane only: no twist at the hip or shoulder, and no forearm rotation.
-3. The organs moving: lungs that fill, a gut that works, joints that bend.
+2. The heart's valves, and the receiving chambers beating.
+3. The organs moving: lungs that fill, a gut that works.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. The skin: the body map's figure is a mannequin of plain limbs, not a fitted body; the patch has no pores, no follicles and no fingerprint lines, and nothing yet draws a ruler beside it.
 
@@ -501,17 +515,34 @@ per joint, and the papers that describe those datasets print them as figures wit
 dataset's paper states plainly that its angles are in the data files and not in the text. So the rest of the landmarks
 are textbook values, and they are the part of this to check against a gait laboratory before anything is read off it.
 
-**Two things it does not do.** The figure walks on the spot: these are joint angles and nothing translates the body,
-so there is no step length, no rise and fall, and no speed. And the arms swing forward only — the range table this
-library holds to has no shoulder extension in it, so an arm carried behind the body has no published limit to be held
-to, and rather than invent one the backswing is left out. A walking person's arms go behind them; these do not.
+**It goes somewhere.** `motion/travel.cap` carries the body by one rule: the foot on the floor does not slide. No step
+length is set anywhere. It comes out of the bones and the angles, and so can be held against measurements:
+
+| a man of 1750 mm | here | measured |
+|---|---|---|
+| step length, share of stature | 0.405 | 0.36 to 0.37 (Lau and others 2020, older adults) |
+| speed, m/s | 1.29 | 1.14 (Lau), 1.43 (Bohannon and Andrews 2011) |
+| rise and fall of the balance point, mm | about 22 | 27 to 48 (Orendurff and others 2004) |
+
+Making it travel found three faults that a walk on the spot had hidden. The curve through the landmarks stopped dead at
+each one, so the body stalled and slid back in the middle of a step; it is now a curve that never does. The foot was one
+rigid piece and rolled over the tip of its toes; the toes now bend at the ball of the foot, by up to 70 degrees. And the
+hips stayed level with the feet when they should lead them. How high the passing foot clears the floor was set by eye.
+
+![a walk that travels, a leap, tiny steps on pointe, and down on to the knee](moving.jpg)
+
+`anatomy skeleton TURN LEAN W H S B BANDS travelling N` shows one body at N moments of it.
+
+**What it does not do.** The arms swing forward only. The shoulder can be carried back, but the studies of arm swing that
+could be read give its whole width and not how much of it is behind the body, and rather than invent that the backswing is
+left out. A walking person's arms go behind them; these do not.
 
 ## The muscles working the bones
 
 ![the bones and the muscles that work them, at four moments of a step](working.jpg)
 
 `anatomy WHAT TURN LEAN W H S B BANDS holds` lists the fifty-two positions and `... holding N` poses the body in
-one of them, turning it to that position's own facing. `anatomy working TURN LEAN W H S B BANDS walking PHASE` draws the skeleton with the six muscles on each side that
+one of them, turning it to that position's own facing. `anatomy working TURN LEAN W H S B BANDS walking PHASE` draws the skeleton with the muscles on each side that
 cross a joint, each built again along its own attachments at that pose.
 
 A bone is rigid and a muscle is not, and `skeleton/pose` had been treating them alike: it turns a part about a joint
@@ -539,7 +570,7 @@ some point a belly meets bone and this says nothing about where it really goes.
 The table is the same one `organs/muscles.cap` draws the resting muscles from, so the shape standing still and the
 shape after the joints move are one muscle and not two drawings that may drift apart. A test asserts they agree.
 
-**What this is not.** Six muscles a side, not the hundreds that work a leg. Nothing here is driven by a muscle: the
+**What this is not.** Nothing here is driven by a muscle: the
 joints are posed and the muscles follow, which is the opposite of how a body does it. And the thickening is a volume
 argument, not a measurement of any particular belly.
 
@@ -552,6 +583,45 @@ not. Added with them are the muscles the two arts actually turn on, which the ta
 turn the thigh outwards and so make a dancer's turnout, gluteus minimus, the four of the rotator cuff, teres major
 and coracobrachialis, the three that work the shoulder blade, and quadratus lumborum, which hitches the pelvis up on
 its own side and is how a dancer finds degrees the hip itself has not got.
+
+### Fixed to the bone, and staying there
+
+David looked at the muscles and said they were not accurate and were not staying attached to the skeleton. Both were
+true, and there were three separate causes.
+
+**The attachments were shares of a box.** Each was written as so far along, across and in front of its bone's bounding
+box. A shoulder blade or a hip bone fills very little of its box, so half the ends stood in the air: the serratus
+anterior ended 67 mm from the shoulder blade, the iliacus and subscapularis 44 mm from theirs. All the origins and
+insertions have been set again, from the tables of the Texas Tech anatomy department, as landmarks on this skeleton, and
+each is then put on the bone's own surface when the body is built. The broad muscles were one line each; they now have
+as many strands as they need, sixty more, so that a pectoral or a gluteus fans over the bone it comes from.
+
+**Every rounded bone turned backwards.** When a limb moved, the middle of each egg or block in a bone went the right way
+round the joint and the egg itself turned the other way about its own middle. A shaft made of tubes hid it. A hip bone, a
+shoulder blade, a kneecap and the small bones of the foot did not: after a movement they no longer lay under the muscles
+fixed to them, by up to 36 mm. The two tests of turning could not see it, because one turned a ball, which has no front,
+and the other turned a thing there and back. A third now asks whether a turned solid is the same solid seen from a
+turned place.
+
+**Every belly was an upright egg.** It was drawn standing whatever way its muscle ran, which on a raised arm made a row
+of spikes. A belly is now a spindle along its muscle's own line.
+
+The test that would have caught this is there now. It puts the body in more than 120 positions: every joint at both its
+ends, everything at once, the whole repertoire of both arts, the walk, the danced phrase, every jump and an open mouth.
+In each, both ends of all 268 lines, left and right, must lie on the surface of their own bones, to a millimetre and a half.
+The worst is 1.0 mm, which is rounding. Before the bones were turned the right way it was 36.
+
+Correcting the places changed what some muscles do, and the changes agree better with what has been measured:
+
+- The biceps' leverage at the elbow peaks at 46 mm near a right angle; about 47 was measured (Murray and others 1995).
+- The supraspinatus leads the deltoid with the arm ten degrees out, 24 mm to 22, and the deltoid passes it as the arm
+  rises. Ruckstuhl and others (2009) and Otis and others (1994) found the same.
+- The obliques and the psoas help the straight muscle of the belly to bend the trunk. They were said here not to.
+- The quadratus femoris draws the upright thigh in more than it turns it out.
+
+What is still wrong: the hamstrings have 43 to 50 mm of leverage at the hip, where 61 was measured (Nemeth and Ohlsen
+1985), because this hip bone's seat reaches 12 mm less far back than it should. A few lines cut the corner of a bone by
+up to 8 mm. The obturator externus begins 24 mm from its landmark, where this hip bone has no surface to hold it.
 
 ### What each muscle does, measured rather than declared
 
@@ -566,16 +636,15 @@ This is a check on the attachments as much as a fact about the body, and the tes
 it is declared anywhere:
 
 - The deep six all come out turning the thigh out, which is why they were added.
-- Exactly three muscles open the thigh out to the side, and they are the tensor and two of the glutes.
+- What opens the thigh out to the side is the tensor and the glutes, all but the lower part of the great one.
 - Exactly four straighten the knee, within a few millimetres of each other, because all four pull through one tendon
   over one kneecap.
 - The supraspinatus has more leverage than the deltoid for starting the arm sideways, which is the textbook fact
-  about why the deltoid cannot start the movement, and the geometry produced it without being told. (It looked like
-  more than twice as much until the deltoid was given its three parts; the single line ran nearly along the bone and
-  so understated it. Drawn over the top of the shoulder the two are close, which is the published picture.)
-- The calf and soleus point the foot at about 32 mm, against the 35 mm the Achilles tendon is measured at.
-- The three that work the shoulder blade turn no joint, and report that rather than looking idle: this body does not
-  yet move the shoulder blade on the ribs.
+  about how the movement starts, and the geometry produced it without being told. The two are close, and the
+  deltoid passes it as the arm rises, which is the published picture.
+- The calf and soleus point the foot at about 36 mm, against the 35 mm the Achilles tendon is measured at.
+- The serratus and the rhomboids turn no joint of the arm, and report that rather than looking idle. What they do to the
+  shoulder blade is asked for apart, with `on_the_blade()`: see "The arms".
 
 Getting there found two faults that no earlier test could see, both of the same kind as the elbow: something true
 under an assumption and false once the assumption changed.
@@ -819,10 +888,10 @@ where no joint could put it.
 
 The arabesque's back was rebuilt on the measurements too, and the measurements disagreed with what had been guessed.
 It had been written as a forward fold with an arch on top. In dancers it is lumbar extension of twenty to twenty-five
-degrees, leaning about twenty degrees towards the standing side and turned about ten away from it - the forward line
-of the body is not the back bending at all, it is the pelvis. The guess had the sign of its largest angle wrong. A
-leg carried out to the side has its own shape and it is not the arabesque's: about thirty degrees of lumbar flexion,
-ten to fifteen of lean and twenty of turn.
+degrees, leaning about twenty degrees towards the raised leg and turned about ten away from it (this file had
+the lean the wrong way at first: see "Standing up in it") - the forward line of the body is not the back bending at
+all, it is the pelvis. The guess had the sign of its largest angle wrong. A leg carried out to the side has its own shape and it is not the arabesque's: about twelve degrees of lumbar flexion,
+sixteen of lean and fifteen of turn.
 
 **Three places in turn had to be corrected for fetching the limbs themselves instead of asking for them.** The tilt is
 taken up at the standing hip, so anything that reads a pose has to read it through the one function that knows that -
@@ -887,8 +956,9 @@ Getting the sign right also corrected a claim this README made. It said that sta
 newton-metres of the back because the spine runs down behind the trunk's weight. The thirty was an artefact of
 summing magnitudes that should have cancelled, and the spine's landmarks were on the midline rather than on the
 vertebrae, so the load sat exactly over itself. Read off the vertebrae and signed, standing with the arms down costs
-the back a newton-metre or two, which is why it can be held all day. Holding the arms out costs about eleven, and
-overhead about fifteen - small beside a bend, but not nothing, and it is why a long port de bras tires.
+the back a newton-metre or two, which is why it can be held all day. Holding the arms out to the side costs
+about three and rounded in front about nine, and reaching forward nearly twenty - small beside a bend, but not nothing, and
+it is why a long port de bras tires. Overhead costs the least of them, since the arms are then over the spine.
 
 Strengths are the review's figures for isokinetic trunk strength: a mean of 208 newton-metres in extension and 176 in
 flexion, with other work reporting 152 to 453 and 99 to 263 in the upright posture. The spread between studies is
@@ -1192,8 +1262,8 @@ the angle between the thighs have been measured separately in dancers:
     the pelvis's anterior tilt   26.4° ± 7.1, at the peak of a battement derrière         (Bronner and Ojofeitimi)
 
 Fifty degrees between them, before any question of how rotations compose. A dancer's arabesque is reported at
-ninety. This body, given a dancer's hip, a dancer's pelvis in all three planes, and a dancer's ankle, reaches
-**47.7°**.
+ninety. This body, given a dancer's hip, a dancer's pelvis in all three planes, and a dancer's ankle, reached
+**47.7°**. It now reaches **73.7°**, for the reason at the end of this section.
 
 There is nothing left in the model that could supply the other forty. The hip has a dancer's extension in it. The
 pelvis has a dancer's everything. The spine sits above the pelvis and cannot change the angle between two femurs
@@ -1223,6 +1293,143 @@ height. That is what a dancer means by opening the hip in an arabesque: it chang
 high it is, and the height has to come from the tilt and the obliquity.
 
 
+### The order of the three turns
+
+The forty degrees that seemed to be missing were partly there all along. The pelvis was turned about the body's long
+axis first, then tipped, then hitched. Baker (2001) showed that a pelvis measured in a gait laboratory is described the
+other way about, and that is how the dancers' figures were given. Built in that order, with the same measured
+angles and nothing else changed, the arabesque reaches **73.7°** between the thighs. Twenty degrees of opening at the hip,
+which no dancer in the study was asked about, would bring it to 91; Feipel and others measured 91 ± 9. The opening is
+not added, because nobody measured it. The lower back now carries 95.8 N·m rather than 61.7.
+
+### Standing up in it
+
+The trunk in that arabesque lay flat out in front, with the bottom of the neck 50 cm before where it is in standing. The
+reason was a sign. Feipel and others say the lower back leans to the *same side as the raised leg* and turns *away* from
+it; this library had both the other way round. The pelvis goes down on the standing side and round with the leg, and
+the back undoes some of each, which is what brings the chest up.
+
+| | here | measured, 25 dancers |
+|---|---|---|
+| lower back arched, leaning, turned | 21°, 22°, 11° | 21 ± 10°, 22 ± 7°, 11 ± 6° (given to the pose) |
+| bottom of the neck, forward of standing | 25 cm | 23 ± 4 cm (not given to it) |
+
+The chest is asked for all its range the same three ways, since Hagins and others (2021) found its joints at or near their
+end in 59 dancers. The neck is a choice: it turns the face to the front. The lower back now carries about 55 N·m rather
+than 96. A leg carried out to the side had the same two signs wrong and is put right with it. The abstract does not say
+whether the 23 cm is the neck or the ear, or how it lies to the camera, so it is a check on the whole and not a close one.
+
+Nor did the body stand up. Its balance point was 19 cm behind the feet in a demi-plie, 14 to the side in a tendu, and in
+fourth position both feet had been put in front. A slanting leg stood on the edge of its foot. `motion/balance` now settles a position for the body that takes it: the standing hip carries the foot under the
+balance, the ankle lays the sole flat, and a foot pointed along the floor is lifted until it only touches. In all 54
+positions, for a man and a woman, the balance is over the feet to 3 mm. What it takes is small, mostly under ten
+degrees at the hip, which is why nobody notices doing it. It is a balance held still, with no sway in it.
+
+### The arms
+
+A lifted arm used to be lifted at the shoulder's ball alone, beside a collarbone and a shoulder blade that never moved, and
+nothing could turn an arm about its own length. `skeleton/arm` does both.
+
+**The shoulder.** Ludewig and others (2009) fixed pins in the bones of 12 people and recorded them as the arm went up. The
+collarbone and the shoulder blade here go from their resting angles to their angles at the top, in step with the arm, and the
+arm goes with the socket. Read back off the bones with the arm at 144 degrees, the blade points 50 degrees up, from 5, and the
+ball has made the other hundred. What is left out is the difference between lifting in front and to the side, shrugging, and
+anything the blade does with the arm behind.
+
+**The arm itself.** The upper arm turns about its own length, the forearm turns the palm by rolling the radius round the ulna,
+which stays still, the hand bends at the wrist, and the arm goes behind the body. The forearm's ranges were measured in 674
+people; the others are the Academy's reference values. In life the ulna moves a little too, and here it does not.
+
+The muscles were fixed to these bones before any of this could move, so what they do now is a check on where they are:
+
+| | muscles found, with their leverage |
+|---|---|
+| turn the upper arm out | back of the deltoid 27 mm, infraspinatus 20, teres minor 17 |
+| turn it in | chest 18 and 19, subscapularis 15, front of the deltoid 14 |
+| turn the palm up | biceps 9 |
+| carry the blade up with the arm | upper trapezius 22, serratus 18, lower trapezius 13 |
+| bring it back | rhomboids 16, levator scapulae 18 |
+
+Those are the ones the anatomy names. The two pronators and the supinator are not in this body yet, so turning the palm down
+is left to muscles that only help.
+
+**The ballet's arms** needed the turns more than the lift. An elbow bends one way, so two arms lifted and bent overhead made
+a V with the hands apart, and they are now the oval the position is. In second the palms face forward, in allonge the floor.
+The angles were found by asking for the shape, so they are a description of the position and not a measurement of a dancer.
+
+### On pointe, and down to the floor
+
+Fokine's dance of the swan is made of one step, the *pas de bourree suivi*: on pointe, in many tiny steps, while the body goes
+along as if it were carried. `motion/glide` makes it from the top down. It is told only the way the balance point goes along
+the floor and which way the dancer faces. Each foot comes down where the body will be half way through its time on the floor,
+stays exactly there, and is carried on; the legs are whatever reaches. So going sideways, coming forward, turning and standing
+on the spot are all one thing. The tips stay within 3 mm of their places, one is always down, and the body does not rise or fall.
+
+No study was found that measured this step. How many there are in a second (7), how long a foot is down, how high it is lifted
+and how far the knees are eased are **set by eye**, and the file says so at each.
+
+`motion/kneel` ends the dance: down on to the left knee, and then on to the heel with the other leg out in front. What is on
+the floor decides the joints. The front foot stays where it is while the back one goes from its ball to its toes to the
+kneecap, then the knee stays and the front leg slides out; the balance is between the two the whole way. A knee that is sat
+on folds further than one that is only bent: Zelle and others (2007) measured 156 degrees in ten people kneeling right down,
+against 138 to 142 here for a young body, so `sat_on()` allows it that and nothing else does. Skin and muscle are left out,
+so it is the kneecap itself that touches.
+
+### The Dying Swan, whole
+
+`motion/swan` is the dance those two were made for: the 53 movements Mikhail Fokine published in 1925, in his order, set to all
+28 bars of Saint-Saens' *Le Cygne*. `the_swan()` works it out for a body and `at_(ms)` gives any moment of the 173.5 seconds.
+Fokine says what is done and hardly ever how long it takes, where on the floor, or at what angle. Which bar each movement
+starts in, the size of the floor pattern, the shapes of the arms and how fast the hands tremble are **ours, set by eye**, and
+no dancer has judged them. The file says which is which.
+
+What joins the parts is `motion/placed`. At every moment it is said where the balance point is, how high the body is carried and
+where each foot is, and the legs are whatever does that. So a foot that is standing stays, and going from pointe down to the
+knee and up on to one leg is one thing and not three. Checked fifty times a second through the whole dance: something
+always holds the body up, no bone turns more than 9 degrees in that time, and the hips never move more than 20 mm.
+
+The first version passed every one of those checks and was still wrong. Working out the push of the floor showed a body that
+hung up to 32 cm outside its own feet on the way down to the knee, since the back foot was in the air. She now lunges: the
+foot goes down behind, slides back on its toes as the weight comes between the two, and lies flat only when the knee has the
+weight. Along the floor the feet follow the way she goes and the body follows that way averaged over what is coming and what
+has been, which is how a weight on top of a pole must be carried, so she leans into a circle and leads into a run. The worst
+is now 7 cm, for a moment, between one foot and the next.
+
+And then it was jerky, which David saw at once and no test had asked about. Every joint came to rest at every one of seventy
+shapes, all of them together. Now each joint has one line through all its shapes, which keeps its speed through any shape it is
+only passing. The back leads by 0.11 s and the elbow and the hand come 0.11 and 0.19 s after the upper arm. The body's path is averaged
+over a quarter of a second either side, so the floor's stages run into each other. The hands tremble three times a second and not five,
+the feet are lifted 6 mm and not 12, which had bent the knees at every step, and a foot rolls on to its toes before it leaves.
+Across the dance the fingers' acceleration (the level that 95 moments in 100 stay under) went from 16 to 5 m/s2. The beaten arms turn inwards going up and outwards
+coming down: Kawano and Kuno-Mizumura (2022, doi 10.21091/mppa.2022.1006) found that turning to be part of what 34 people saw as
+beautiful in 12 dancers. The times and amounts here are by eye, and no measurement of a real dancer's smoothness was found to set them by.
+
+`motion/record` writes a movement down with no anatomy in it: 81 whole numbers a moment, saying which way each limb points and
+which foot is on the floor. The same standing body at 1650 mm and at 1850 mm gives the same numbers to within a few degrees, so a figure on
+a stage or a dance score can use it without knowing whose bones it came from. The ankle folds only 13 degrees here, so
+the heel of the front foot lifts by several centimetres in the lunge, and the toes bend to stay down.
+
+`anatomy working TURN LEAN W H S B BANDS swan MS` draws a moment of it, and `gliding N` and `kneeling N` draw its two halves.
+
+## In the air
+
+`motion/jump.cap` holds four jumps: a sauté in first, a changement, an échappé and a saut de chat. Once the feet leave the floor
+nothing a dancer does can change where the balance point goes. So a jump is made the other way about from everything
+else here: first where the balance point must be, then the pose, and last of all where that puts the pelvis. The speed at
+leaving, the time in the air, the length of the push and how hard the floor is pushed all follow from how high it goes.
+
+| | rise, mm | in the air, ms | push, ms | force on the floor, body weights |
+|---|---|---|---|---|
+| sauté in first | 188, measured (Vieiro Pérez and Romero-Arenas 2023) | 390 | 191 | 2.0 |
+| changement | 188, borrowed from the sauté | 390 | 189 | 2.0 |
+| échappé | 188, borrowed | 420 | 189 | 2.0, then 2.2 on landing |
+| saut de chat | 150, from 0.35 s measured in the air (Perry and others 2019) | 367 | 270 | 1.6, then 2.1 |
+
+The force is what an even push would need. A real push is not even, and its peak is higher. On the floor neither foot
+slides, forward or to the side, by more than half a millimetre, and the balance point goes over it without a jerk. The
+speed of the saut de chat, two metres a second, was set by eye. Whether a given body is strong enough is not asked.
+`anatomy working TURN LEAN W H S B BANDS jumping "saut de chat"` shows five moments of one.
+
 ## Are the muscles staying in place?
 
 Asked that, I measured rather than answered, and the answer was no.
@@ -1237,8 +1444,8 @@ same leg is merely posed.
 
 The machinery to do it properly already existed and only one view used it. `show_working` rebuilt the muscles along
 their attachment lines; every other posed view carried them rigidly, including the one every picture in this
-directory is made from. Now every posed view rebuilds them. The 36 muscles of the face, jaw and eye have no declared
-attachments and are still carried rigidly, which is right: they ride the skull, and the skull is one bone.
+directory is made from. Now every posed view rebuilds them. This still did not ask whether the attachments were on the
+bones, and they were not: see "Fixed to the bone, and staying there" above.
 
 The test for it asserts the gap is **large**, not small — more than ten centimetres between the rigid copy and the
 attachment-built muscle, on the standing side. If that assertion ever starts failing because the gap has closed,
@@ -1273,9 +1480,7 @@ below the ankles, which is exactly what a cambré forward does on purpose, and a
 up. The feet are picked out by where they rest rather than by a list of names: anything whose middle sits below the
 ankle joint in the unposed body is foot, which is a fact of the skeleton and so cannot fall out of step with it.
 
-This knows nothing about jumps. Every position in the repertoire has a foot on the floor; a body in the air would
-have to be told not to be lifted, and the day there is a jump this is the thing that has to learn about it. That is
-written here rather than discovered later.
+A body in the air is not lifted by this. `motion/jump` places it by its balance point instead.
 
 ### A bound that was quietly too small
 
@@ -1292,6 +1497,20 @@ name the repertoire actually holds — "yee jee kim yeung ma (the stance)", at 3
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.
 - Joints: J. M. Soucie and others, *Haemophilia* 17 (2011) 500, a CDC study; the means as tabulated in *Sensors* 19 (2019) 2629, Table 3.
+- Where the muscles are fixed: Texas Tech University Health Sciences Center, *Anatomy Tables: Muscles*,
+  <https://anatomy.ttuhscep.edu/anatomytables/muscles_alpha.html>. What leverage they have: W. Murray and others (1995),
+  doi 10.1016/0021-9290(94)00114-j; H. Ruckstuhl and others (2009), doi 10.1016/j.jse.2008.10.021; J. Otis and others (1994),
+  doi 10.2106/00004623-199405000-00007; G. Nemeth and H. Ohlsen (1985), doi 10.1016/0021-9290(85)90005-3; K. Vaarbakken and
+  others (2015), doi 10.1016/j.clinbiomech.2015.02.004. All but the first found through PubMed.
+- The jaw: V. Ferrario and others (2005), doi 10.1016/j.archoralbio.2004.10.002.
+- The walk: L. Lau and others (2020), doi 10.2147/CIA.S270407; R. Bohannon and A. Andrews (2011),
+  doi 10.1016/j.physio.2010.12.004; M. Orendurff and others (2004), doi 10.1682/jrrd.2003.10.0150.
+- The knee sat on: J. Zelle and others (2007), doi 10.1016/j.clinbiomech.2007.03.009.
+- The shoulder: P. Ludewig and others (2009), *Motion of the shoulder complex during multiplanar humeral elevation*, doi 10.2106/JBJS.G.01483.
+- The pelvis's order of turns: R. Baker (2001), doi 10.1016/s0966-6362(00)00083-7. The arabesque: V. Feipel and others (2003),
+  an abstract of the International Society of Biomechanics; M. Hagins and others (2021), doi 10.1016/j.gaitpost.2021.05.032.
+- Jumps: S. Vieiro Perez and S. Romero-Arenas (2023), doi 10.12800/ccd.v18i56.1811; M. Perry and others (2019),
+  doi 10.2147/OAJSM.S234289.
 - Circulation: the ventricle's stiffening is from the model of Simaan and others as given in arXiv:2403.00177, equation 15; oxygen on haemoglobin from J. Severinghaus (1979).
 - Haemoglobin: S. Prahl, <https://omlc.org/spectra/hemoglobin/summary.html>. Bilirubin: <https://omlc.org/classroom/ece532/class3/bilirubin.html>.
 - Scattering: S. L. Jacques, *Phys. Med. Biol.* 58 (2013) R37, Table 2.

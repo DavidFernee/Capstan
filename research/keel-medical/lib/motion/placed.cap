@@ -1,0 +1,101 @@
+// Keel medical library: motion/placed. A body put where the balance is wanted, with its feet where they are wanted.
+//
+// motion/glide, motion/kneel and motion/balance each start from a different thing: a way along the floor, a height above it,
+// a position. A dance goes from one to another without stopping, and the joins are where it goes wrong: a foot that was
+// standing slides, or the body drops. So a dance is made of one thing here. At every moment it is said where the balance point
+// is to be, how high the body is carried, and of each foot where its tip is, how far its heel is up and how its toes are bent.
+// The joints of the legs are then whatever does that. A foot that is said to stay stays, whatever the body does over it.
+//
+// The leg is found from its own bones. How far it is from the hip to where the ankle must go gives the bend of the knee, by
+// the three sides of that triangle; the direction gives the hip; and the ankle takes up what is left, so that the sole lies as
+// it was asked to. Each of the three moves the others a little, so it is gone round until nothing changes.
+const int ROUNDS=9;const int ASTRAY=100;const int FLAT_=400;
+// Where a foot is: its tip on the floor of the room, y above it; pitch, the slope of the sole with the heel up; and how the
+// toes are bent and the whole leg turned out. A free leg is not put anywhere: it is held at the angles of `held_`.
+export struct Foothold { Spot tip;int pitch;int toes;int turn;bool free;Limbs held_; }
+export Foothold foothold(Spot tip,int pitch,int toes,int turn){return new Foothold{tip:tip,pitch:pitch,toes:toes,turn:turn,free:false,held_:still_()};}
+export Foothold in_the_air(Limbs l){return new Foothold{tip:spot(0,0,0),pitch:0,toes:0,turn:l.turn_,free:true,held_:l};}
+// The angle whose tangent is y over x, all the way round, in tenths of a degree. A rough one first, and then put right twice by the sine and
+// the cosine that everything else here uses, so that the two agree.
+export int angle_of(int y,int x){
+    int r=fx_sqrt(x*x+y*y);if(r==0){return 0;}
+    int ax=fx_abs(x);int ay=fx_abs(y);int t=fx_min(ax,ay)*4096/fx_max(fx_max(ax,ay),1);
+    int g=t*(10144-2002*t/4096*t/4096)/4096;                                  // 65536ths of a turn
+    if(ay>ax){g=16384-g;}if(x<0){g=32768-g;}if(y<0){g=-g;}
+    for(int i=0;i<2;i+=1){g+=(y*(fx_cos(g)/16)-x*(fx_sin(g)/16))/r*10430/4096;}
+    return g*3600/65536;
+}
+export int length_(Spot a,Spot b){int x=a.x-b.x;int y=a.y-b.y;int z=a.z-b.z;return fx_sqrt(x*x+y*y+z*z);}
+// The bend at a joint between two bones of these lengths, when their far ends are so far apart. 0 is straight.
+int bend_for(int one,int two,int apart){
+    int up=one*one+two*two-apart*apart;int under=fx_max(2*one*two,1);int c=fx_clamp(up*65536/under,-65536,65536);
+    int s=fx_sqrt(fx_max((1<<32)-c*c,0));return 1800-angle_of(s,c);
+}
+// The leg of one side with its foot where it is wanted, in a body carried by `by` and turned by `facing`.
+export Hold leg_placed(Atlas a,Hold h,int side,Foothold f,Spot by,int facing,bool woman,GrownUp age){
+    if(f.free){return with_leg(h,side,like_arms(f.held_,leg_of(h,side)));}
+    Sole tip=soles(a)[2];string word="left";if(side<0){tip=other_(tip);word="right";}
+    Spot flat_=faced(spot(f.tip.x-by.x,0,f.tip.z-by.z),-facing);Spot want=spot(flat_.x,tip.rest.y+f.tip.y-by.y,flat_.z);
+    Limbs l=on_toes(out_(leg_of(h,side),leg_of(h,side).open_,f.turn,leg_of(h,side).wing),f.toes);
+    Spot heel=soles(a)[0].rest;Spot back_=spot(heel.x,heel.y,side*heel.z);Spot fore=spot(heel.x-1000,heel.y,side*heel.z);
+    int c=fx_cos(fx_min(f.turn,700)*ONE/3600);int s=fx_sin(fx_min(f.turn,700)*ONE/3600);Hold got=h;
+    int most_down=-900;if(let m=range_for(Movement.FootDown,woman,age,h.back.trained)){most_down=-m;}
+    int most_up=300;if(let m=range_for(Movement.FootUp,woman,age,h.back.trained)){most_up=m;}
+    // No joint is sent past where it goes, so that a foot asked for out of reach is held out towards its place.
+    int back_most=0;if(let m=range_for(Movement.HipBack,woman,age,h.back.trained)){back_most=m;}int fore_most=0;if(let m=range_for(Movement.HipForward,woman,age,h.back.trained)){fore_most=m;}
+    int out_most=0;if(let m=range_for(Movement.HipOut,woman,age,h.back.trained)){out_most=m;}int in_most=0;if(let m=range_for(Movement.HipIn,woman,age,h.back.trained)){in_most=m;}
+    // A leg that starts nearly straight can be driven the wrong way by a foot far behind it, until the hip will go no further and the knee is
+    // locked. When that leaves the foot away from its place the leg is started again well bent, and the nearer of the two is kept.
+    Hold first=h;int first_off=0;bool again=false;
+    for(int i=0;i<ROUNDS;i+=1){
+        got=with_leg(got,side,l);
+        Pose p=posed(got.left,got.right,got.back);
+        Spot t=moved_with(a,p,woman,age,tip.rest,tip.bone);
+        if(i==ROUNDS-1){
+            int off=length_(t,want);if(again){if(first_off<=off){got=first;}break;}if(off<ASTRAY){break;}
+            first=got;first_off=off;again=true;i=0;l=legged(l,-100,900,0,0);got=with_leg(got,side,l);p=posed(got.left,got.right,got.back);t=moved_with(a,p,woman,age,tip.rest,tip.bone);
+        }
+        Spot k=moved_with(a,p,woman,age,joint_side(a,1,a.tall,side),$"{word} femur");
+        Spot j=moved_with(a,p,woman,age,joint_side(a,2,a.tall,side),$"{word} tibia");Spot o=moved_with(a,p,woman,age,joint_side(a,0,a.tall,side),$"{word} hip bone");
+        Spot e=moved_with(a,p,woman,age,back_,$"{word} heel bone");Spot q=moved_with(a,p,woman,age,fore,$"{word} heel bone");
+        // Past upright, with the foot going over on to its back, the heel is before the toes and the slope is more than a right angle.
+        int slope=angle_of(e.y-q.y,((e.x-q.x)*c+side*(q.z-e.z)*s)/ONE);if(slope< -900){slope+=3600;}
+        // The sole wants turning by so much about the tip, and that moves the ankle, so where the ankle must go is reckoned from it.
+        Spot to=spot(j.x+want.x-t.x,j.y+want.y-t.y,j.z+want.z-t.z);
+        int one=length_(o,k);int two=length_(k,j);
+        int by_knee=bend_for(one,two,length_(o,to))-bend_for(one,two,length_(o,j));
+        by_knee=fx_max(by_knee,-l.knee);
+        int by_hip=angle_of(o.x-to.x,o.y-to.y)-angle_of(o.x-j.x,o.y-j.y)+by_knee*c/ONE*one/(one+two);
+        int by_open=(angle_of(side*(to.z-o.z),o.y-to.y)-angle_of(side*(j.z-o.z),o.y-j.y))+by_knee*s/ONE*one/(one+two);
+        int turned_=by_knee-by_hip*c/ONE-by_open*s/ONE;
+        int asked=l.ankle+slope+turned_-f.pitch;int ankle=fx_clamp(asked,most_down,most_up);
+        // An ankle that will not fold far enough for a sole to lie flat lets the heel up, and then the toes bend to stay down.
+        if(f.pitch<=FLAT_&&f.tip.y==0){l=on_toes(l,fx_clamp(f.toes+asked-ankle,0,600));}
+        l=legged(l,fx_clamp(l.hip+by_hip,-back_most,fore_most),fx_min(l.knee+by_knee,1500),ankle,fx_clamp(l.open_+by_open,-in_most,out_most));
+    }
+    return got;
+}
+// A whole body at a moment: the balance point over a place on the floor, the body carried so high, and both feet where they are
+// wanted. The arms and the back are those of `like`. Moving the legs moves the balance a little, so it is done twice.
+export struct Stand { Spot over;int high;int facing;Foothold left;Foothold right; }
+export Moment_ stood_at(Atlas a,Stand s,Hold like,bool woman,GrownUp age){
+    Hold h=begun(like);Spot by=spot(0,s.high,0);
+    for(int i=0;i<3;i+=1){by=under_balance(a,h,s,woman,age);h=with_feet(a,h,s,by,woman,age);}
+    return new Moment_{pose:posed(h.left,h.right,h.back),by:by,facing:s.facing};
+}
+// The same with the body carried where it is told to be, instead of where its balance says.
+export Moment_ carried_at(Atlas a,Stand s,Spot by,Hold like,bool woman,GrownUp age){
+    Hold h=with_feet(a,begun(like),s,by,woman,age);
+    return new Moment_{pose:posed(h.left,h.right,h.back),by:by,facing:s.facing};
+}
+export Hold begun(Hold like){
+    Limbs leg=limbs(100,250,0,0,0);
+    return hold_(like.name,like.art,like_arms(leg,like.left),like_arms(leg,like.right),schooled(like.back,true),true,0,0);
+}
+export Hold with_feet(Atlas a,Hold h,Stand s,Spot by,bool woman,GrownUp age){
+    return leg_placed(a,leg_placed(a,h,1,s.left,by,s.facing,woman,age),-1,s.right,by,s.facing,woman,age);
+}
+export Spot under_balance(Atlas a,Hold h,Stand s,bool woman,GrownUp age){
+    Spot c=balance_of(a,posed(h.left,h.right,h.back),woman,age);Spot k=faced(spot(c.x,0,c.z),s.facing);
+    return spot(s.over.x-k.x,s.high,s.over.z-k.z);
+}

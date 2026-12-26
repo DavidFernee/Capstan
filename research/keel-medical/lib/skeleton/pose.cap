@@ -7,14 +7,35 @@
 // position of either art below can be stated at all: open_ swings the thigh out from the midline (abduction, negative
 // for the opposite, which is what a Wing Chun stance asks of it), turn_ turns the whole leg about its own length so
 // that the toes point outwards (external rotation, the ballet turnout; negative turns them in), and wing lifts the arm
-// sideways away from the ribs. A knee, an elbow and an ankle are left as hinges.
-export struct Limbs { int hip;int knee;int ankle;int arm;int elbow;int open_;int turn_;int wing; }
+// sideways away from the ribs. A knee and an elbow are left as hinges.
+export struct Limbs { int hip;int knee;int ankle;int arm;int elbow;int open_;int turn_;int wing;int toes;int sole;int spin;int palm;int wrist;bool held;bool pressed; }
 export Limbs still_(){return limbs(0,0,0,0,0);}
 // The five in the walking plane, which is what most callers want; out_(l,open,turn,wing) adds the other three.
 export Limbs limbs(int hip,int knee,int ankle,int arm,int elbow){
-    return new Limbs{hip:hip,knee:knee,ankle:ankle,arm:arm,elbow:elbow,open_:0,turn_:0,wing:0};}
+    return new Limbs{hip:hip,knee:knee,ankle:ankle,arm:arm,elbow:elbow,open_:0,turn_:0,wing:0,toes:0,sole:0,spin:0,palm:0,wrist:0,held:false,pressed:false};}
 export Limbs out_(Limbs l,int open_,int turn_,int wing){
-    return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:open_,turn_:turn_,wing:wing};}
+    return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:open_,turn_:turn_,wing:wing,toes:l.toes,sole:l.sole,spin:l.spin,palm:l.palm,wrist:l.wrist,held:l.held,pressed:l.pressed};}
+// The same limb with the toes bent up at the ball of the foot, which is how a foot rolls off the floor.
+export Limbs on_toes(Limbs l,int toes){
+    return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:l.open_,turn_:l.turn_,wing:l.wing,toes:toes,sole:l.sole,spin:l.spin,palm:l.palm,wrist:l.wrist,held:l.held,pressed:l.pressed};}
+// And with the sole tipped inwards, or outwards when it is negative. It is what keeps a foot flat under a leg that slants.
+export Limbs on_edge(Limbs l,int sole){
+    return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:l.open_,turn_:l.turn_,wing:l.wing,toes:l.toes,sole:sole,spin:l.spin,palm:l.palm,wrist:l.wrist,held:l.held,pressed:l.pressed};}
+// And with the arm turned: spin turns the upper arm outwards about its own length, palm turns the forearm palm down (and
+// palm up when it is negative) from where the thumb points forward, and wrist bends the hand towards the palm.
+export Limbs arm_turned(Limbs l,int spin,int palm,int wrist){
+    return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:l.open_,turn_:l.turn_,wing:l.wing,toes:l.toes,sole:l.sole,spin:spin,palm:palm,wrist:wrist,held:l.held,pressed:l.pressed};}
+// And with the shoulder blade held still, as an examiner holds it, so that only the shoulder's own ball moves.
+export Limbs blade_held(Limbs l){
+    return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:l.open_,turn_:l.turn_,wing:l.wing,toes:l.toes,sole:l.sole,spin:l.spin,palm:l.palm,wrist:l.wrist,held:true,pressed:l.pressed};}
+// And with the knee pressed closed by the body's own weight, as sitting on the heel does. It then folds further than it does
+// when it is only bent: J. Zelle and others (2007) measured 156.4 degrees in ten people kneeling right down.
+export Limbs sat_on(Limbs l){
+    return new Limbs{hip:l.hip,knee:l.knee,ankle:l.ankle,arm:l.arm,elbow:l.elbow,open_:l.open_,turn_:l.turn_,wing:l.wing,toes:l.toes,sole:l.sole,spin:l.spin,palm:l.palm,wrist:l.wrist,held:l.held,pressed:true};}
+export const int PRESSED=1564;
+// The same limb with only the leg's joints changed.
+export Limbs legged(Limbs l,int hip,int knee,int ankle,int open_){
+    return new Limbs{hip:hip,knee:knee,ankle:ankle,arm:l.arm,elbow:l.elbow,open_:open_,turn_:l.turn_,wing:l.wing,toes:l.toes,sole:l.sole,spin:l.spin,palm:l.palm,wrist:l.wrist,held:l.held,pressed:l.pressed};}
 // The spine bends in three places and in three ways at each: bend is forward and, negative, back into an arch;
 // side_ leans to the left; turn_ turns the chest to the left. Without these no position of the standard repertoire
 // can be stated, because an arabesque, a cambre, a penche and every epaulement are the back and not the legs.
@@ -67,7 +88,8 @@ export Back schooled(Back b,bool trained){
 // turn the standing leg - it turns about that leg's hip, which is the one point the rotation leaves fixed, so the
 // femoral head stays in its socket and the foot stays on the floor exactly, for any three angles whatever.
 export opaque struct Pose {
-    Limbs left;Limbs right;Back back;
+    Limbs left;Limbs right;Back back;int jaw;                                   // jaw: how far the mouth is open, in tenths of a degree
+    int jaw_(){return self.jaw;}
     Limbs limbs_at(int side,bool woman,GrownUp age){
         Limbs l=self.left;if(side<0){l=self.right;}
         return l;
@@ -75,8 +97,10 @@ export opaque struct Pose {
     Back back_(){return self.back;}
     Limbs asked(int side){Limbs l=self.left;if(side<0){l=self.right;}return l;}
 }
-export Pose pose_(Limbs l,Limbs r){return new Pose{left:l,right:r,back:tall_()};}
-export Pose posed(Limbs l,Limbs r,Back b){return new Pose{left:l,right:r,back:b};}
+export Pose pose_(Limbs l,Limbs r){return new Pose{left:l,right:r,back:tall_(),jaw:0};}
+export Pose posed(Limbs l,Limbs r,Back b){return new Pose{left:l,right:r,back:b,jaw:0};}
+// The same pose with the mouth open: tenths of a degree, held to its range by skeleton/jaw before anything moves.
+export Pose mouth_open(Pose p,int jaw){return new Pose{left:p.asked(1),right:p.asked(-1),back:p.back_(),jaw:jaw};}
 export Pose upright(){return pose_(still_(),still_());}
 // Where each region of the spine bends, as a share of stature, and how far up it reaches. A region does not hinge at
 // one point: the bend is shared among its own joints, so the back curves instead of folding. Three steps a region is
@@ -155,7 +179,7 @@ export bool rides_the_chest(string name){
     return within(name,"rib ")||within(name,"costal cartilage")||name=="breastbone"
         ||within(name,"collarbone")||within(name,"shoulder blade");
 }
-bool within(string hay,string need){
+export bool within(string hay,string need){
     if(need.len()>hay.len()){return false;}
     for(int i=0;i+need.len()<=hay.len();i+=1){
         bool same=true;
@@ -185,12 +209,12 @@ export int allowed_both(int i,bool woman,GrownUp age,bool trained,int asked){
     if(let back=the_other_way(i)){return -allowed(back,woman,age,trained,-asked);}
     return 0;                                                                  // no published range for going that way
 }
-// The movement that undoes each of the five, where the range table has one. There is no shoulder extension in it, so
-// an arm swung back past the body has nowhere to be clamped and does not move: see the walk's own notes.
+// The movement that undoes each of the five, where the range table has one. 
 export Movement? the_other_way(int i){
     if(i==0){return Movement.HipBack;}
     if(i==1){return Movement.KneePastStraight;}
     if(i==2){return Movement.FootDown;}
+    if(i==3){return Movement.ArmBack;}
     if(i==4){return Movement.ElbowPastStraight;}
     return none;
 }
@@ -201,13 +225,18 @@ export Movement? the_other_way(int i){
 export List<int> turns_of(Limbs l,int j,bool woman,GrownUp age,bool trained,int side){
     List<int> t=new List<int>();t.push(0);t.push(0);t.push(0);
     t[1]=allowed_both(j,woman,age,trained,held(l,j))*side_turn(j);
+    if(j==1&&l.pressed){t[1]=fx_clamp(l.knee,0,PRESSED)*side_turn(j);}
     if(j==0){
         // Negative: a yaw of +1 carries the front of the foot towards the midline, which is turning in, and turn_ is
         // named for turning out. Measured, not assumed: at +45 the left great toe crossed to z -57 instead of z +700.
         t[0]=-out_range(Movement.HipTurnOut,Movement.HipTurnIn,woman,age,trained,l.turn_)*side;
         t[2]=out_range(Movement.HipOut,Movement.HipIn,woman,age,trained,l.open_)*side;
     }
-    if(j==3){t[2]=out_range(Movement.ArmOut,Movement.ArmOut,woman,age,trained,l.wing)*side;}
+    if(j==2){t[2]=-out_range(Movement.SoleIn,Movement.SoleOut,woman,age,trained,l.sole)*side;}
+    if(j==3){
+        t[0]=-out_range(Movement.ArmTurnOut,Movement.ArmTurnIn,woman,age,trained,l.spin)*side;
+        t[2]=out_range(Movement.ArmOut,Movement.ArmOut,woman,age,trained,l.wing)*side;
+    }
     return t;
 }
 // A signed angle held to one range going one way and another coming back, like allowed_both but for the movements the
@@ -219,7 +248,7 @@ export int out_range(Movement up,Movement down,bool woman,GrownUp age,bool train
 export int held(Limbs l,int i){if(i==0){return l.hip;}if(i==1){return l.knee;}if(i==2){return l.ankle;}if(i==3){return l.arm;}return l.elbow;}
 export Movement which_(int i){if(i==0){return Movement.HipForward;}if(i==1){return Movement.KneeBend;}if(i==2){return Movement.FootUp;}if(i==3){return Movement.ArmForward;}return Movement.ElbowBend;}
 int high_(int i,int tall){if(i==0){return hip_high(tall);}if(i==1){return knee_high(tall);}if(i==2){return ankle_high(tall);}if(i==3){return shoulder_high(tall);}return elbow_high(tall);}
-int bone_i(Atlas a,string name){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==name){return i;}}return -1;}
+export int bone_i(Atlas a,string name){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==name){return i;}}return -1;}
 // Where a joint is, from the bones themselves rather than from a fraction of stature. A hinge — the knee, the elbow,
 // the ankle — turns about the centre of the condyles at the lower end of the bone above it, which stands above the
 // line where the two bones meet by about the radius of those condyles: turning the limb about the joint line itself
@@ -247,7 +276,7 @@ export Spot joint_side(Atlas a,int i,int tall,int side){
     return spot(x*10,y*10,side*z*10);
 }
 // Which parts a joint carries: everything below it, on that side of the body, and for an arm, out beyond the trunk.
-bool moved_by(List<int> b,int i,int tall,int side,int cut){
+export bool moved_by(List<int> b,int i,int tall,int side,int cut){
     int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
     if(my>cut){return false;}
     if(i>=3){return mz*side>arm_out(tall)*2/3;}
@@ -259,21 +288,59 @@ bool moved_by(List<int> b,int i,int tall,int side,int cut){
     // and not to both.
     return mz*side>0&&fx_abs(mz)>leg_out(tall)/3&&mz*side<=arm_out(tall)*2/3;
 }
+// The balls of one foot: where each of the five toes turns on its metatarsal, from the bones.
+export List<Spot> balls_of(Atlas a,int side){
+    List<Spot> l=new List<Spot>();int y=a.at_(0,14,0).y;
+    for(int f=0;f<5;f+=1){
+        int m=bone_i(a,$"left metatarsal of the {toe_name(f)}");int t=bone_i(a,$"left {toe_name(f)}, first bone");
+        if(m<0||t<0){return new List<Spot>();}
+        List<int> b=span_(a.parts[m].shape);List<int> c=span_(a.parts[t].shape);
+        l.push(spot(b[0]*10+y/2,y,side*(c[2]+c[5])*5));
+    }
+    return l;
+}
+// Which toe a part belongs to, by where it rests: low, and in front of the ball nearest to it. -1 for none.
+int toe_box_on(List<Spot> balls,List<int> box){
+    if(balls.len()==0){return -1;}
+    int y=(box[1]+box[4])*5;int z=(box[2]+box[5])*5;int best=0;
+    for(int f=1;f<balls.len();f+=1){if(fx_abs(z-balls[f].z)<fx_abs(z-balls[best].z)){best=f;}}
+    if(y>balls[best].y*2||z*balls[best].z<=0||(box[0]+box[3])*5>=balls[best].x){return -1;}
+    return best;
+}
+// The toes only bend up here. Curling them under is a movement too, and nothing in this library asks for it.
+export int toes_up(Limbs l,bool woman,GrownUp age){return allowed(Movement.ToesUp,woman,age,false,l.toes);}
+export Spot carried_by_toes(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> box){
+    int side=1;if(box[2]+box[5]<0){side=-1;}
+    int toes=toes_up(p.limbs_at(side,woman,age),woman,age);if(toes==0){return at_;}
+    List<Spot> balls=balls_of(a,side);int f=toe_box_on(balls,box);if(f<0){return at_;}
+    return spot_turned(at_,balls[f],0,toes,0);
+}
 // The body's shapes, bent. The joints are taken from the far end inwards, so that a thigh carries a bent knee with it
 // and nothing has to be worked out twice.
-export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
+export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){return stood_some(a,p,woman,age,new List<int>());}
+// The same for only the parts numbered in `only`, in that order, or for every part when it is empty. Putting a foot on
+// the floor asks about fifty bones and not about six hundred parts, and a jump asks it many times over.
+export List<Solid> stood_some(Atlas a,Pose p,bool woman,GrownUp age,List<int> only){
+    List<int> which=new List<int>();
+    if(only.len()==0){for(int k=0;k<a.many();k+=1){which.push(k);}}else{for(int k=0;k<only.len();k+=1){which.push(only[k]);}}
     List<Solid> out_=new List<Solid>();List<List<int>> where_=new List<List<int>>();
-    for(int k=0;k<a.many();k+=1){out_.push(a.parts[k].shape);where_.push(span_(a.parts[k].shape));}
+    for(int k=0;k<which.len();k+=1){out_.push(a.parts[which[k]].shape);where_.push(span_(a.parts[which[k]].shape));}
     int tall=a.tall;
-    // The pelvis tips on the hips, and in a body rooted at the pelvis that is two things at once. The standing leg
-    // must stay under the body, so its hip takes up the tilt as flexion; and the whole body is then turned back by
-    // the same angle, which tips the trunk forward and carries the working leg further behind than its hip alone
-    // could. That second turn is why an arabesque is not a hip movement: measured in dancers, the pelvis supplies
-    // twice what the hip does in a battement behind.
-    int tilt=lean_of(p.back_(),woman,age);
+    // The jaw first of all, in the resting frame of the head, so that the neck and the back then carry an open mouth as
+    // they carry a shut one.
+    int gape=gape_of(p,woman,age);
+    if(gape!=0){for(int k=0;k<out_.len();k+=1){out_[k]=jaw_carried(a,a.parts[which[k]].name,out_[k],gape,woman);}}
     for(int s=0;s<2;s+=1){
         int side=1;if(s==1){side=-1;}
         Limbs l=p.limbs_at(side,woman,age);
+        int toes=toes_up(l,woman,age);
+        if(toes!=0){
+            List<Spot> balls=balls_of(a,side);
+            for(int k=0;k<out_.len();k+=1){int f=toe_box_on(balls,where_[k]);if(f>=0){out_[k]=turned_about(out_[k],balls[f],0,toes,0);}}
+        }
+        // The hand and the forearm's turn, inside the elbow, as the toes are inside the ankle.
+        Forearm f=forearm_at(a,l,side,woman,age);
+        if(f.moves){for(int k=0;k<out_.len();k+=1){int w=forearm_part(f,a.parts[which[k]].name,where_[k]);if(w>0){out_[k]=forearm_turned(out_[k],f,w);}}}
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
             List<int> t=turns_of(l,j,woman,age,p.back_().trained,side);
@@ -281,6 +348,13 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
             Spot at_=joint_side(a,j,tall,side);
             for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,t[0],t[1],t[2]);}}
         }
+        // The collarbone and the shoulder blade go with a lifted arm, and the arm goes with the socket.
+        Girdle d=girdle_of(a,l,side,woman,age,p.back_().trained);
+        if(d.moves){for(int k=0;k<out_.len();k+=1){
+            int w=girdle_part(a.parts[which[k]].name,side);
+            if(w==0&&moved_by(where_[k],3,tall,side,joint_side(a,3,tall,side).y/10)){w=3;}
+            if(w>0){out_[k]=girdle_carried(out_[k],d,w);}
+        }}
     }
     // The spine next, and over everything. The limbs are posed first, each about its own joint in the body's resting
     // frame, and the spine then carries the whole upper body - posed arms and all - as one rigid turn. Bending the
@@ -298,25 +372,54 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
             int at_=lo+(hi-lo)*step/SPINE_STEPS;
             Spot where=spot(0,at_*10,0);
             for(int k=0;k<out_.len();k+=1){
-                if(!moved_by_spine(where_[k],at_,tall,region<2,region<2&&rides_the_chest(a.parts[k].name))){continue;}
+                if(!moved_by_spine(where_[k],at_,tall,region<2,region<2&&rides_the_chest(a.parts[which[k]].name))){continue;}
                 out_[k]=turned_about(out_[k],where,t[0]/SPINE_STEPS,t[1]/SPINE_STEPS,t[2]/SPINE_STEPS);
             }
         }
     }
-    // And the pelvis last of all, which turns the whole body about the standing hip. Everything moves, the standing
-    // leg included: it was given the same angle at its hip just now, so the two cancel and it comes out upright.
-    int hitch=hitch_of(p.back_(),woman,age);
-    int twist=twist_of(p.back_(),woman,age);
-    if(tilt!=0||hitch!=0||twist!=0){
+    // And the pelvis last of all, which turns the whole body about the standing hip, all but the standing leg.
+    Hipped h=hipped(a,p,woman,age);
+    if(h.moves){
         int stand_=p.back_().stand_;
-        Spot on_=joint_side(a,0,tall,stand_);
         for(int k=0;k<out_.len();k+=1){
-            if(moved_by(where_[k],0,tall,stand_,on_.y/10)){continue;}          // the standing leg stays on the floor
-            out_[k]=turned_about(out_[k],on_,twist*stand_,-tilt,-hitch*stand_);
+            if(moved_by(where_[k],0,tall,stand_,h.on_.y/10)){continue;}        // the standing leg stays on the floor
+            out_[k]=on_the_hip(out_[k],h);
         }
     }
     return out_;
 }
+// What the pelvis does in a pose, worked out once: the hip it turns on and its three angles, signed for the side.
+//
+// The order matters more than any of the angles. Three rotations are not three numbers, and a published set of three
+// says nothing until it is known in which order they are to be made. The same tilt, obliquity and turn from the same
+// study give an arabesque of anything from 21 to 92 degrees between the thighs, by order alone. Until now they were
+// made turn first, then tilt, then obliquity, which nobody chose: it is the order turned_about() happens to work in.
+//
+// They are made here tilt first, then obliquity, then the turn, each about the room's own axes, which is the same as
+// the sequence rotation, obliquity, tilt about axes that move with the pelvis. That is the definition R. Baker (2001)
+// showed to be the one that means what a clinician means by the words: obliquity is then exactly how far one hip
+// stands above the other, whatever the tilt and the turn, and a turn made last cannot raise or lower anything.
+export struct Hipped { bool moves;Spot on_;int tilt;int hitch;int twist; }
+export Hipped hipped(Atlas a,Pose p,bool woman,GrownUp age){
+    Back b=p.back_();int side=b.stand_;
+    int tilt=-lean_of(b,woman,age);int hitch=-hitch_of(b,woman,age)*side;int twist=twist_of(b,woman,age)*side;
+    return new Hipped{moves:tilt!=0||hitch!=0||twist!=0,on_:joint_side(a,0,a.tall,side),tilt:tilt,hitch:hitch,twist:twist};
+}
+// The one place the pelvis's movement is applied. Everything that reads a posed body - its parts, the points muscles
+// are fixed to, its joints - comes through here or through carried_on_the_hip(), so none can compose it differently.
+export Solid on_the_hip(Solid s,Hipped h){
+    Solid t=turned_about(s,h.on_,0,h.tilt,h.hitch);
+    if(h.twist==0){return t;}
+    return turned_about(t,h.on_,h.twist,0,0);
+}
+export Spot carried_on_the_hip(Spot q,Hipped h){
+    if(!h.moves){return q;}
+    return place_of(on_the_hip(speck(q),h));
+}
+// A place treated as a very small solid, so that a point is carried by exactly the arithmetic that carries a bone.
+export Solid speck(Spot q){Solid one=solid(1,MUSCLE);one.egg(q,spot(1,1,1),0);one.build();return one;}
+export Spot place_of(Solid s){List<int> w=s.lumps;return spot(w[3]*10/MM,w[4]*10/MM,w[5]*10/MM);}
+export Spot spot_turned(Spot q,Spot about,int yaw,int pitch,int roll){return place_of(turned_about(speck(q),about,yaw,pitch,roll));}
 // How far the pelvis is allowed to tip, of what was asked: forward is anterior and is held to one range, back to the
 // other. With no standing leg named there is nothing for the pelvis to tip on, so it does not tip.
 export int lean_of(Back b,bool woman,GrownUp age){
@@ -341,18 +444,14 @@ int side_turn(int i){if(i==1){return -1;}if(i==2){return 1;}return 1;}
 // whether it moves is that bone and nothing else. Deciding by the point's own height, as a part is decided, gets it
 // wrong wherever the two differ: the biceps lies above the elbow and its insertion is just above it too, so a height
 // test moved neither, and the muscle stood still while the forearm swung away from it.
-export Spot moved_like(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone){return moved_on(a,p,woman,age,at_,bone,false);}
-export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone,bool rides){
-    int tall=a.tall;int x=at_.x;int y=at_.y;int z=at_.z;
-    // The pelvis tips on the hips, and in a body rooted at the pelvis that is two things at once. The standing leg
-    // must stay under the body, so its hip takes up the tilt as flexion; and the whole body is then turned back by
-    // the same angle, which tips the trunk forward and carries the working leg further behind than its hip alone
-    // could. That second turn is why an arabesque is not a hip movement: measured in dancers, the pelvis supplies
-    // twice what the hip does in a battement behind.
-    int tilt=lean_of(p.back_(),woman,age);
+export Spot moved_like(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone){return moved_on(a,p,woman,age,at_,bone,"");}
+export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bone,string name){
+    int tall=a.tall;Spot toed=carried_by_toes(a,p,woman,age,at_,bone);int x=toed.x;int y=toed.y;int z=toed.z;
     for(int s=0;s<2;s+=1){
         int side=1;if(s==1){side=-1;}
         Limbs l=p.limbs_at(side,woman,age);
+        Forearm f=forearm_at(a,l,side,woman,age);int part=forearm_part(f,name,bone);
+        if(f.moves&&part>0){Spot q=place_of(forearm_turned(speck(spot(x,y,z)),f,part));x=q.x;y=q.y;z=q.z;}
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
             List<int> t=turns_of(l,j,woman,age,p.back_().trained,side);
@@ -364,38 +463,46 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
                 List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
             }
         }
+        Girdle d=girdle_of(a,l,side,woman,age,p.back_().trained);
+        if(d.moves){
+            int w=girdle_part(name,side);if(w==0&&moved_by(bone,3,tall,side,joint_side(a,3,tall,side).y/10)){w=3;}
+            if(w>0){Spot q=place_of(girdle_carried(speck(spot(x,y,z)),d,w));x=q.x;y=q.y;z=q.z;}
+        }
     }
     // And then the spine, over the top of all of it, exactly as stood() does and in the same order: a muscle fixed to
     // a rib or a vertebra is carried by the back, and one fixed to the arm is carried by the chest the arm hangs on.
     // Without this every muscle of the trunk measured the same length however the back was bent, so each came out
     // with no action at all and the spine looked as though nothing worked it.
+    Spot q=carried_by_spine(a,p,woman,age,spot(x,y,z),bone,rides_the_chest(name));
+    // And the pelvis, exactly as stood() does it, or a muscle would be left standing where the bone it is fixed to
+    // no longer is.
+    Hipped h=hipped(a,p,woman,age);
+    if(moved_by(bone,0,tall,p.back_().stand_,h.on_.y/10)){return q;}
+    return carried_on_the_hip(q,h);
+}
+// A place carried by the three regions of the back, as whatever box it belongs to is carried.
+export Spot carried_by_spine(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> box,bool rides){
+    int tall=a.tall;Spot q=at_;
     for(int region=0;region<3;region+=1){
         List<int> t=spine_turns(p.back_(),region,woman,age);
         if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
         int lo=back_base(a,region,tall);int hi=back_top(a,region,tall);
         for(int step=0;step<SPINE_STEPS;step+=1){
             int cut=lo+(hi-lo)*step/SPINE_STEPS;
-            if(!moved_by_spine(bone,cut,tall,region<2,region<2&&rides)){continue;}
-            Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
-            Solid got=turned_about(one,spot(0,cut*10,0),t[0]/SPINE_STEPS,t[1]/SPINE_STEPS,t[2]/SPINE_STEPS);
-            List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
+            if(!moved_by_spine(box,cut,tall,region<2,region<2&&rides)){continue;}
+            q=spot_turned(q,spot(0,cut*10,0),t[0]/SPINE_STEPS,t[1]/SPINE_STEPS,t[2]/SPINE_STEPS);
         }
     }
-    // And the pelvis, exactly as stood() does it, or a muscle would be left standing where the bone it is fixed to
-    // no longer is. The warning that `tilt` was never used here is what found it: the value was fetched, because the
-    // limbs above need it, and then not applied to the point. Every bone in a tilted pose turns about the standing
-    // hip and every attachment on them must turn with it.
-    int hitch=hitch_of(p.back_(),woman,age);
-    int twist=twist_of(p.back_(),woman,age);
-    int stand_=p.back_().stand_;
-    Spot hip_=joint_side(a,0,tall,stand_);
-    if((tilt!=0||hitch!=0||twist!=0)&&!moved_by(bone,0,tall,stand_,hip_.y/10)){
-        Spot on_=hip_;
-        Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
-        Solid got=turned_about(one,on_,twist*stand_,-tilt,-hitch*stand_);
-        List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
-    }
-    return spot(x,y,z);
+    return q;
+}
+// A place fixed to a bone given by name, which is how a muscle's attachment is written down. This is the door for such
+// places: it finds the bone, asks whether the chest carries it and opens the jaw before anything else moves it.
+export Spot moved_with(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,string bone){
+    Spot q=jaw_place(a,at_,jaw_share(bone),gape_of(p,woman,age),woman);
+    string held_by=bone;if(skin_place(bone)){held_by="cranium";}
+    int k=bone_i(a,held_by);List<int> box=new List<int>();
+    if(k>=0){box=span_(a.parts[k].shape);}else{for(int i=0;i<6;i+=1){box.push(0);}}
+    return moved_on(a,p,woman,age,q,box,held_by);
 }
 
 // How far a posed body must be lifted to stand on the floor, in tenths of a millimetre, and nought if it already
@@ -409,20 +516,20 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
 // feet are picked out by where they rest rather than by their names: anything whose middle sits below the ankle
 // joint in the unposed body is foot, which is a fact of the skeleton and needs no list to be kept in step.
 //
-// This does not know about jumps. Every position in the repertoire has a foot on the floor, and a body in the air
-// would have to be told not to be lifted. The day there is a jump, this is the thing that has to learn about it.
+// It is for a body with a foot on the floor. One in the air is not lifted by this but by motion/jump, which carries the
+// body's balance point along the path gravity gives it.
 export int floor_lift(Atlas a,Pose p,bool woman,GrownUp age){
-    List<Solid> now=stood(a,p,woman,age);
-    int tall=a.tall;
-    int ankle=joint_side(a,2,tall,1).y/10;
+    List<int> feet=feet_of(a);if(feet.len()==0){return 0;}
+    List<Solid> now=stood_some(a,p,woman,age,feet);
     int rest=(1<<29);int low=(1<<29);
-    for(int i=0;i<a.many();i+=1){
-        List<int> r=span_(a.parts[i].shape);
-        if((r[1]+r[4])/2>ankle){continue;}
-        if(r[1]<rest){rest=r[1];}
-        List<int> q=span_(now[i]);
-        if(q[1]<low){low=q[1];}
+    for(int i=0;i<feet.len();i+=1){
+        rest=fx_min(rest,span_(a.parts[feet[i]].shape)[1]);low=fx_min(low,span_(now[i])[1]);
     }
-    if(rest>=(1<<28)||low>=(1<<28)){return 0;}
     return (rest-low)*10;
+}
+// The parts that are foot: those whose middle rests below the ankle.
+export List<int> feet_of(Atlas a){
+    int ankle=joint_side(a,2,a.tall,1).y/10;List<int> f=new List<int>();
+    for(int i=0;i<a.many();i+=1){List<int> r=span_(a.parts[i].shape);if((r[1]+r[4])/2<=ankle){f.push(i);}}
+    return f;
 }

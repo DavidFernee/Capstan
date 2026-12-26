@@ -193,13 +193,11 @@ void turn_three(List<int> l,int k,List<int> r,int px,int py,int pz,bool about){
     l[k]=u+px;l[k+1]=v+py;l[k+2]=w+pz;
     if(!about){l[k]=u;l[k+1]=v;l[k+2]=w;}
 }
-// A row of the lump's own frame turns the other way about, since it reads the world rather than standing in it.
-void turn_rows(List<int> l,int k,List<int> r){
-    int x=l[k];int y=l[k+1];int z=l[k+2];
-    l[k]=((x*r[0]+8192)>>14)+((y*r[3]+8192)>>14)+((z*r[6]+8192)>>14);
-    l[k+1]=((x*r[1]+8192)>>14)+((y*r[4]+8192)>>14)+((z*r[7]+8192)>>14);
-    l[k+2]=((x*r[2]+8192)>>14)+((y*r[5]+8192)>>14)+((z*r[8]+8192)>>14);
-}
+// A row of the lump's own frame is a direction in the world, the way that axis of the lump points, so it turns exactly as
+// the lump's place does. It used to be turned the other way about, on the reasoning that a row reads the world and does
+// not stand in it: every egg and block then turned backwards about its own middle while its middle went the right way,
+// so a hip bone or a shoulder blade that had been moved no longer lay under the muscles fixed to it.
+void turn_rows(List<int> l,int k,List<int> r){turn_three(l,k,r,0,0,0,false);}
 // The same solid, carried bodily. by is in tenths of a millimetre, as every place here is.
 export Solid moved_(Solid s,Spot by){
     int far=1<<30;

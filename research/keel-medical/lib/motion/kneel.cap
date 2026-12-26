@@ -1,0 +1,90 @@
+// Keel medical library: motion/kneel. Down on to one knee, and down again to sit on the heel.
+//
+// A body going down keeps something on the floor the whole way, and what is on the floor decides the joints. So none of the
+// joints of the legs is drawn here except one at a time. Going down on to the left knee the right foot stays flat where it
+// is, and its knee bends by however much lets the body down; the left thigh hangs, its shin goes back, and it stands first on
+// the ball of the foot, then on the pointed toes and at last on the kneecap. Going on to sit, the left shin lies along the floor and the left knee closes until the body rests on the heel,
+// and the right leg slides out in front, lifted at the hip by however much keeps it on the floor.
+//
+// How far down is given by one number. 0 is standing with the back foot already on the ball and its knee eased, KNELT is on the knee and SAT is on the heel, and
+// anything between is on the way, going down evenly as far as the knee. The knee, the arms and the back do not know about each other: the arms and the back are
+// those of whatever position is asked for.
+//
+// What it leaves out: skin and muscle under the bones, so that the kneecap itself is on the floor and the hip bones come down
+// to the heel bone without anything between; and whether the thigh is strong enough to do it slowly, which is not judged.
+const int READY=330;                                                          // how far the back knee is bent to begin with, which leaves the front one straight
+export const int KNELT=1000;export const int SAT=2000;
+export Moment_ down_at(Atlas a,int down,Hold like,Way from_,bool woman,GrownUp age){
+    int d=fx_clamp(down,0,SAT);int k=fx_min(d,KNELT);int s=fx_max(d-KNELT,0);
+    // One leg at a time, each halved for until its lowest place is level with what the body is resting on.
+    Hold h=hold_(like.name,like.art,like_arms(plain_leg(0,0,0),like.left),like_arms(plain_leg(0,0,0),like.right),schooled(like.back,true),true,0,0);
+    int floor_=0;
+    if(s==0){
+        Hold top=with_leg(h,1,like_arms(back_leg(READY),like.left));Hold low=with_leg(h,1,like_arms(back_leg(900),like.left));
+        int from_top=lowest_of(a,top,1,woman,age);int to=from_top+(lowest_of(a,low,1,woman,age)-from_top)*k/KNELT;
+        int less=READY;int more=900;
+        for(int i=0;i<11;i+=1){
+            int m=(less+more)/2;h=with_leg(h,1,like_arms(back_leg(m),like.left));
+            if(lowest_of(a,h,1,woman,age)<to){less=m;}else{more=m;}
+        }
+        floor_=lowest_of(a,h,1,woman,age);
+        // The front shin stays upright, so the foot is flat with the ankle square.
+        int lo=0;int hi=1100;
+        for(int i=0;i<11;i+=1){
+            int m=(lo+hi)/2;h=with_leg(h,-1,like_arms(plain_leg(m,m,0),like.right));
+            if(lowest_of(a,h,-1,woman,age)<floor_){lo=m;}else{hi=m;}
+        }
+    }else{
+        int close=900+(PRESSED-900)*s/(SAT-KNELT);
+        h=with_leg(h,1,like_arms(sat_on(plain_leg(close-900,close,-900)),like.left));floor_=lowest_of(a,h,1,woman,age);
+        // The front leg straightens as it goes out. The higher its hip is lifted the higher its foot, so that is halved for.
+        // It begins as bent as it was on the way down, which is a little more than square.
+        int bent=knelt_on(a,like,woman,age).pose.asked(-1).knee;int knee=bent-(bent-70)*soft(s*1024/(SAT-KNELT))/1024;int foot=-700*s/(SAT-KNELT);int lo=300;int hi=1300;
+        for(int i=0;i<11;i+=1){
+            int m=(lo+hi)/2;int ankle=knee-m+(foot-knee+m)*soft((s-100)*1024/600)/1024;
+            h=with_leg(h,-1,like_arms(plain_leg(m,knee,ankle),like.right));
+            if(lowest_of(a,h,-1,woman,age)<floor_){lo=m;}else{hi=m;}
+        }
+    }
+    Pose p=posed(h.left,h.right,h.back);
+    // Which place stays where it was: the front foot on the way to the knee, and the knee after that.
+    Spot stays=anchor(a,h,s==0,woman,age);Spot was=spot(0,0,0);
+    if(s>0){Moment_ knelt=knelt_on(a,like,woman,age);Spot q=anchor_in(a,knelt.pose,false,woman,age);was=spot(q.x+knelt.by.x,0,q.z+knelt.by.z);}
+    else{was=anchor_in(a,upright(),true,woman,age);}
+    Spot o=faced(spot(was.x-stays.x,0,was.z-stays.z),from_.facing);
+    return new Moment_{pose:p,by:spot(from_.x+o.x,floor_of_body(a)-floor_,from_.z+o.z),facing:from_.facing};
+}
+Moment_ knelt_on(Atlas a,Hold like,bool woman,GrownUp age){return down_at(a,KNELT,hold_(like.name,like.art,like.left,like.right,tall_(),true,0,0),way_(0,0,0,0),woman,age);}
+Limbs plain_leg(int hip,int knee,int ankle){return limbs(hip,knee,ankle,0,0);}
+// The leg that goes down. Its thigh hangs and its shin goes back. The heel comes up with the toes flat on the floor for as
+// far as the toes bend, and from there the foot points, so that it lies along the floor with the shin.
+Limbs back_leg(int knee){
+    int up=fx_min(knee,130);int over=soft(fx_clamp((knee-600)*1024/280,0,1024));
+    return on_toes(plain_leg(0,knee,up-(900+up)*over/1024),fx_max(knee-up,0)*(1024-over)/1024);
+}
+Spot anchor(Atlas a,Hold h,bool foot,bool woman,GrownUp age){return anchor_in(a,posed(h.left,h.right,h.back),foot,woman,age);}
+Spot anchor_in(Atlas a,Pose p,bool foot,bool woman,GrownUp age){
+    if(foot){Sole f=other_(soles(a)[1]);return moved_with(a,p,woman,age,f.rest,f.bone);}
+    int k=bone_i(a,"left kneecap");if(k<0){return spot(0,0,0);}
+    List<int> b=span_(a.parts[k].shape);return moved_with(a,p,woman,age,spot((b[0]+b[3])*5,(b[1]+b[4])*5,(b[2]+b[5])*5),"left kneecap");
+}
+// The lowest place on one leg from the knee down.
+export int lowest_of(Atlas a,Hold h,int side,bool woman,GrownUp age){
+    List<string> n=new List<string>();n.push("kneecap");n.push("tibia");n.push("heel bone");n.push("metatarsal of the great toe");n.push("metatarsal of the little toe");n.push("great toe, last bone");
+    string s="left ";if(side<0){s="right ";}List<int> which=new List<int>();
+    for(int i=0;i<n.len();i+=1){int k=bone_i(a,$"{s}{n[i]}");if(k>=0){which.push(k);}}
+    List<Solid> now=stood_some(a,posed(h.left,h.right,h.back),woman,age,which);int low=1<<29;
+    for(int i=0;i<now.len();i+=1){low=fx_min(low,span_(now[i])[1]*10);}
+    return low;
+}
+// The arms and the back at the end of Fokine's dance, as his own account of 1925 has them: kneeling, with the right arm folded
+// over the head and the left hand on the shoulder; and then sitting on the left leg with the right one stretched out before,
+// folded forward over it with the arms crossed on it and the head down. He gives no angles, and these are set by eye.
+export Hold last_kneel(){return hold_("kneeling","ballet",armed(still_(),500,300,1400,-300,0),armed(still_(),300,1450,1000,600,-300),back_(spine(60,60,0),spine(60,80,0),spine(150,150,0)),true,0,0);}
+export Hold last_sit(){return hold_("folded over the leg","ballet",armed(still_(),1400,0,300,-600,0),armed(still_(),1330,0,300,-600,0),tilted(back_(spine(420,0,0),spine(200,0,0),spine(200,0,0)),264,1),true,0,0);}
+// Those two, and the way from the one to the other as the body goes down from its knee.
+export Hold last_at(int down){
+    Hold h=last_kneel();if(down<=KNELT){return h;}
+    Hold e=last_sit();int by=soft((down-KNELT)*1024/(SAT-KNELT));
+    return hold_(e.name,e.art,limb_tween(h.left,e.left,by),limb_tween(h.right,e.right,by),back_tween(h.back,e.back,by),true,0,0);
+}

@@ -1,0 +1,97 @@
+// Keel medical library: skeleton/arm. The parts of an arm that are not one joint: the shoulder, and the turn of the forearm.
+//
+// A lifted arm is not lifted at the shoulder's ball alone. The collarbone swings back and up on the breastbone and rolls
+// over, and the shoulder blade swings on the end of it so that the socket faces up; about one degree in three comes from
+// there. Until this was written both bones stood still and the arm was lifted beside them.
+//
+// P. Ludewig and others (2009) fixed pins in the collarbone, shoulder blade and upper arm of 12 people and recorded all
+// three as the arm went up in front, out to the side and between the two. The angles at rest and at the top are theirs,
+// averaged over the three ways as they give them:
+//
+//     the collarbone on the breastbone    back 19 to 39, up 6 to 17, rolled backwards 0 to 31
+//     the shoulder blade on the ribs      facing in 41 to 35, socket up 5 to 50, tipped back by 21
+//
+// They give a steady share: 2.1 to 2.4 degrees at the ball for each one of the blade. So the bones here go in step with how
+// far the arm is from hanging, and reach those figures at 144 degrees, which is where that share puts the blade at 50.
+//
+// What is left out: the difference between an arm lifted in front and one lifted to the side, up to 15 degrees at the
+// collarbone; shrugging and drawing the shoulders back with the arms hanging; and anything the blade does with the arm behind.
+//
+// An upper arm's angle is the arm's angle to the body and not to the blade, both here and in the study the ranges come
+// from. So the arm is turned as it was before, and the shoulder only decides where its ball is.
+const int TOP=1440;                                                            // where the figures at the top are reached
+export struct Girdle { bool moves;int side;int up;Spot breast;Spot tip;Spot ball;Spot by; }    // up: how far the arm is from hanging. by: how far the ball is carried
+// How far an upper arm is from hanging straight down, in tenths of a degree. An arm behind the body does not count as lifted.
+int lifted_by(int arm,int wing){
+    int c=(fx_cos(fx_max(arm,0)*ONE/3600)/4)*(fx_cos(wing*ONE/3600)/4)/4096;int lo=0;int hi=1800;
+    for(int i=0;i<13;i+=1){int mid=(lo+hi+1)/2;if(fx_cos(mid*ONE/3600)>=c){lo=mid;}else{hi=mid;}}
+    return lo;
+}
+export Girdle girdle_of(Atlas a,Limbs l,int side,bool woman,GrownUp age,bool trained){
+    List<int> t=turns_of(l,3,woman,age,trained,side);int up=0;
+    Spot none_=spot(0,0,0);int c=bone_i(a,"left collarbone");
+    if(l.held||c<0||(t[1]<=0&&t[2]==0)){return new Girdle{moves:false,side:side,up:0,breast:none_,tip:none_,ball:none_,by:none_};}
+    up=lifted_by(t[1],fx_abs(t[2]));
+    // The two ends of the collarbone, read off it: the nearest place on it to the midline and the furthest.
+    List<int> w=a.parts[c].shape.lumps;Spot in_=spot(0,0,1<<29);Spot far=none_;
+    for(int o=0;o<w.len();o+=STEP){for(int e=0;e<2;e+=1){
+        if(e==1&&w[o+1]!=1){continue;}
+        Spot q=spot((w[o+3]+e*w[o+6])*10/MM,(w[o+4]+e*w[o+7])*10/MM,(w[o+5]+e*w[o+8])*10/MM);
+        if(q.z<in_.z){in_=q;}if(q.z>far.z){far=q;}
+    }}
+    Girdle d=new Girdle{moves:up>0,side:side,up:up,breast:spot(in_.x,in_.y,in_.z*side),tip:spot(far.x,far.y,far.z*side),ball:joint_side(a,3,a.tall,side),by:none_};
+    Spot now=place_of(girdle_carried(speck(d.ball),d,2));
+    return new Girdle{moves:d.moves,side:side,up:up,breast:d.breast,tip:d.tip,ball:d.ball,by:spot(now.x-d.ball.x,now.y-d.ball.y,now.z-d.ball.z)};
+}
+// 1 for the collarbone of that side, 2 for its shoulder blade, and 0 for anything else.
+export int girdle_part(string name,int side){
+    string s="left ";if(side<0){s="right ";}
+    if(name==$"{s}collarbone"){return 1;}if(name==$"{s}shoulder blade"){return 2;}return 0;
+}
+// A solid carried as one of those is, or, for 3, as the arm that hangs from them is.
+export Solid girdle_carried(Solid s,Girdle d,int part){
+    if(part==3){return moved_(s,d.by);}
+    if(part==1){return swung(s,d.breast,d.side,-192,59,-192-200*d.up/TOP,59+111*d.up/TOP,310*d.up/TOP);}
+    // The blade turns about the end of the collarbone, and goes where that end goes.
+    Spot at_=place_of(girdle_carried(speck(d.tip),d,1));
+    Solid t=swung(s,d.tip,d.side,411,54,411-61*d.up/TOP,54+446*d.up/TOP,210*d.up/TOP);
+    return moved_(t,spot(at_.x-d.tip.x,at_.y-d.tip.y,at_.z-d.tip.z));
+}
+// From one set of three angles to another: turned about the upright, then its outer end raised, then rolled about its
+// own length. The first set is undone and the second made, so what is left is the difference between them.
+Solid swung(Solid s,Spot at_,int side,int yaw0,int up0,int yaw1,int up1,int roll){
+    Solid t=turned_about(s,at_,-yaw0*side,0,-up0*side);
+    return turned_about(turned_about(t,at_,0,roll,up1*side),at_,yaw1*side,0,0);
+}
+// ---- the forearm ----
+// The palm is turned by the radius rolling round the ulna, which stays where it is. The line it rolls about runs from the
+// head of the radius, at the elbow, to the head of the ulna, at the wrist.
+export struct Forearm { bool moves;int side;int palm;int wrist;Spot low;int lean;int out_by;Spot hinge;string radius_; }
+export Forearm forearm_at(Atlas a,Limbs l,int side,bool woman,GrownUp age){
+    int palm=out_range(Movement.PalmDown,Movement.PalmUp,woman,age,false,l.palm);
+    int wrist=out_range(Movement.WristBend,Movement.WristBack,woman,age,false,l.wrist);
+    int r=bone_i(a,"left radius");int u=bone_i(a,"left ulna");Spot none_=spot(0,0,0);
+    if(r<0||u<0||(palm==0&&wrist==0)){return new Forearm{moves:false,side:side,palm:0,wrist:0,low:none_,lean:0,out_by:0,hinge:none_,radius_:""};}
+    Spot head=middle_(end_box(a.parts[r].shape,true,12),side);Spot low=middle_(end_box(a.parts[u].shape,false,12),side);
+    Spot hinge=middle_(end_box(a.parts[r].shape,false,12),side);
+    string name="left radius";if(side<0){name="right radius";}
+    int tall=fx_max(head.y-low.y,1);                                          // the line is within a few degrees of upright
+    return new Forearm{moves:true,side:side,palm:palm,wrist:wrist,low:low,lean:-(head.x-low.x)*573/tall,out_by:(head.z-low.z)*573/tall,
+        hinge:spot(hinge.x,span_(a.parts[r].shape)[1]*10,hinge.z),radius_:name};
+}
+Spot middle_(List<int> b,int side){return spot((b[0]+b[3])*5,(b[1]+b[4])*5,(b[2]+b[5])*5*side);}
+// 1 for the radius, 2 for the hand, which is what lies below it out at that side, and 0 for anything else.
+export int forearm_part(Forearm f,string name,List<int> box){
+    if(!f.moves){return 0;}
+    if(name==f.radius_){return 1;}
+    int my=(box[1]+box[4])*5;int mz=(box[2]+box[5])*5*f.side;
+    if(my<f.hinge.y&&my>f.hinge.y/2&&mz>f.hinge.z*f.side*2/3){return 2;}
+    return 0;
+}
+export Solid forearm_turned(Solid s,Forearm f,int part){
+    Solid t=s;
+    if(part==2&&f.wrist!=0){t=turned_about(t,f.hinge,0,0,-f.wrist*f.side);}
+    if(f.palm==0){return t;}
+    t=turned_about(turned_about(t,f.low,0,f.lean,f.out_by),f.low,f.palm*f.side,0,0);
+    return turned_about(turned_about(t,f.low,0,0,-f.out_by),f.low,0,-f.lean,0);
+}
