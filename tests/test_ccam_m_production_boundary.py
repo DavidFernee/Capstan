@@ -8,9 +8,10 @@ language server) lists every command that compiles Capstan, and each one's .cap 
 program's roots. Every module they import, transitively (`import "x.cap";` relative to the
 importing file, `import std "name";` from lib/std), is a production module. None may mention the
 v0.2-M document or validator: `ccam_m` as a name or path part (ccam_m_validate, an import of
-verification/ccam_m.cap) or `CCAMM` anywhere in its text fails this test. When the lowering of step 2.1 lands,
-LOWERING lists its one module, the only production module that may build a document (in memory,
-never from a file or JSON); every loader stays in test-only files.
+verification/ccam_m.cap) or `CCAMM` anywhere in its text fails this test. The lowering of step 2.1
+(verification/ccam_lowering_m.cap) builds documents in memory, but no production program takes it in
+yet; when one does (step 3), LOWERING lists it, the only production module that may build a document
+(never from a file or JSON), and every loader stays in test-only files.
 
 The built binaries are not searched: the compiler does not keep Capstan function names in its
 output (checked: build/capstanc.bin holds none of the compiler's own), so a symbol search would
@@ -24,7 +25,8 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-# The production module that lowers to v0.2-M in memory (none yet; step 2.1 adds it).
+# The production module that lowers to v0.2-M in memory: none yet (step 2.1's lowering is not in a
+# production program until step 3).
 LOWERING: set[str] = set()
 TARGETS = ["bootstrap", "native", "fmt", "lsp"]
 COMPILE = re.compile(r"(capstan0\.py|stage1\.py build|capstanc2? build|capstanc(-n\d)? native|capstanc build)")

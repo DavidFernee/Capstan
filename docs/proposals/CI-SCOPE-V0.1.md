@@ -14,7 +14,7 @@ only, or the nightly run.
 | Ordinary pull request | ubuntu-latest/gcc | `tests/run.sh` in shards; generated reports deferred |
 | Merge-train pull request (`train/*`) | ubuntu-latest/gcc, ubuntu-latest/clang, macos-latest/clang | `tests/run.sh` in shards; generated reports checked |
 | Push to `main` | all three (`ci` only: the other two workflows have no push trigger) | as the train |
-| Nightly (`schedule`, `ci` only) | all three | `tests/run.sh --full`, unsharded |
+| Nightly (`schedule`, `ci` only) | all three | `tests/run.sh --full`, as shards (`linux1` to `linux5`, `macos1` to `macos3`) |
 | Release tag | `release.yml` | `tests/run.sh --full` |
 
 Costs below are runner-minutes measured from 7 to 9 December 2026 (2,245 workflow runs). One

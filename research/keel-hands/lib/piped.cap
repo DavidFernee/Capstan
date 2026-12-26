@@ -1,0 +1,34 @@
+// Keel hands: piped. The tin whistle seen, in the two hands that hold it.
+//
+//   Piper p=piper(...);  p.run(3000);  Camera_ c=piping(thing(tin_whistle()),p,18,0,false,new List<Fleshed>());  Pixmap m=c.take(1600,900,96);
+//
+// A plain brass tube with a black mouthpiece. The tube, its holes and the window are where lib/whistle has them, which are a real whistle's
+// sizes; the outside of the mouthpiece is shaped by eye, and no maker's is copied.
+//
+// The whistle stands still in the room and points down and away from the player, half way between straight down and level. The hands go to it:
+// each palm is where its tube, as it lies in that palm, comes to be this one.
+const P3 UPWARD=p3(0,qn(766,1000),qn(643,1000));const P3 FACING=p3(0,qn(643,1000),-qn(766,1000));const P3 ACROSS_=p3(-Q_ONE,0,0);     // to the mouth; the way the holes face; along the player's shoulders
+const int STANDS=9000;                                                     // how high the middle of the lower hand's holes is, tenths of a millimetre
+P3 on_pipe(int from_end,int out,int aside){int s=from_end-627;return p3(aside*PER_MM/10*-1,(STANDS*PER_MM+q_mul(s*PER_MM,UPWARD.y)+q_mul(out*PER_MM,FACING.y))/10,(q_mul(s*PER_MM,UPWARD.z)+q_mul(out*PER_MM,FACING.z))/10);}         // tenths of a millimetre from the open end; the lower hand's middle hole is at 62.7 mm
+// A direction in a palm, in the room.
+P3 from_palm(PipeHand g,P3 e){int k=1-2*g.side;P3 a=v_by(UPWARD,v_dot(e,g.up_));a=v_on(a,FACING,v_dot(e,g.out));return v_on(a,ACROSS_,k*v_dot(e,v_cross(g.up_,g.out)));}
+P3 coarse_(P3 a){return p3(a.x>>8,a.y>>8,a.z>>8);}
+At_ arm_of(PipeHand g){Seat_ w=g.h.laid_().at_[0];int k=1-2*g.side;P3 x=from_palm(g,p3(w.x.x,w.y.x,w.z.x));P3 y=from_palm(g,p3(w.x.y,w.y.y,w.z.y));P3 z=from_palm(g,p3(w.x.z,w.y.z,w.z.z));
+    int at_=627;if(g.side==0){at_+=hole_from(1)-hole_from(4);}P3 o=on_pipe(at_,0,0);P3 a=from_palm(g,g.axis);return new At_{o:p3(o.x-kept_(a.x),o.y-kept_(a.y),o.z-kept_(a.z)),x:coarse_(v_by(x,k*Q_ONE)),y:coarse_(y),z:coarse_(z)};}
+// Loops round the tube every half millimetre. `out_of(from_end,angle)` cannot be passed as a word, so `what` chooses: 0 the brass, 1 the mouthpiece, 2 the dark inside.
+int skin_at(int what,int s,int aside,bool front){if(what==2){return 0;}int r=64;
+    if(what==1){r=80;if(s<2375){r=80+m_min(s-2345,8);}if(s>2820){r-=(s-2820)/12;}
+        if(front&&s>2536&&s<2700&&m_abs(aside)<40){if(s<2647){r=m_min(r,80-(s-2536)*46/111);}else{r=30;}}return r;}
+    if(front){for(int i=0;i<FINGER_HOLES;i+=1){int d=s-(2673-hole_from(i));int half=hole_wide(i)/20;int q=d*d+aside*aside;if(q<half*half){r=m_max(r-30,30);}}}
+    if(s<4){r-=4-s;}return r;}
+void pipe_part(Carved f,int part,int what,int from,int to,int step){Skin_ k=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:ROUNDS_};int n=(to-from)/step;for(int i=-1;i<=n+1;i+=1){int s=from+m_clamp(i,0,n)*step;for(int j=0;j<ROUNDS_;j+=1){int a=j*WHOLE_TURN/ROUNDS_;int c=fine_cos(a);int d=fine_sin(a);int full=64;if(what==1){full=80;}int r=skin_at(what,s,(full*d)>>20,c>0);if(what==2){r=52;}if(i<0||i>n){r=1;if(what==0){r=54;}}
+            // The top of the mouthpiece is cut away underneath, to go between the lips.
+            int out=r*c;int low=-(80<<20);if(what==1&&s>2720){low=-((80-(s-2720)*90/215)<<20);}if(out<low){out=low;}
+            P3 q=on_pipe(0,0,0);int w=s*PER_MM-627*PER_MM;int o=(out>>10)*PER_MM;q=p3(-(((r*d)>>10)*PER_MM/10)*KEPT_UNIT/1024,(STANDS*PER_MM*1024+q_mul(w*1024,UPWARD.y)+q_mul(o,FACING.y))/10*KEPT_UNIT/1024,(q_mul(w*1024,UPWARD.z)+q_mul(o,FACING.z))/10*KEPT_UNIT/1024);k.p.push(q);k.g.push(p3(((r*d)>>20)*TENTH,s*TENTH,((r*c)>>20)*TENTH));}}f.lay(part,k);}
+const int ROUNDS_=128;
+export Carved tin_whistle(){Carved f=carved();int brass=f.part(OF_STEEL,0xB8954E,9);f.parts[brass].extra=260;int black=f.part(OF_KEY,0x17171A,6);f.parts[black].extra=330;int dark=f.part(OF_KEY,0x0B0807,7);f.parts[dark].extra=900;
+    pipe_part(f,brass,0,0,2350,4);pipe_part(f,black,1,2345,2935,4);pipe_part(f,dark,2,3,2900,40);size_up(f);return f;}
+// View 0 from in front, as somebody listening sees it; 1 what the player sees; 2 the lower hand from its own side; 3 from the left. `made` keeps the skin for the next picture.
+export Camera_ piping(Thing pipe,Piper p,int cell,int view,bool bare,List<Fleshed> made){bool again_=made.len()==2;P3 to=on_pipe(930,0,0);Camera_ c=hand_camera(to,166,20,900,62,0x46504A,0x2A1E18);if(view==1){c=hand_camera(to,6,50,760,60,0x46504A,0x2A1E18);}if(view==2){c=hand_camera(on_pipe(700,0,0),118,16,640,66,0x46504A,0x2A1E18);}if(view==3){c=hand_camera(to,232,22,760,62,0x46504A,0x2A1E18);}
+    c.sun_r=1150;c.sun_g=1100;c.sun_b=1010;for(int s=0;s<2;s+=1){PipeHand g=p.hands[s];At_ base=arm_of(g);if(!again_){made.push(seen_hand(g.h,base,s,person_of(230,500,140,years_old(33),83),cell,g.tube,bare));}Fleshed f=made[s];if(again_){f=carried_on(f,g.h,base);}f.stand(c);if(!bare){c.stand(long_sleeve(base,62,30,0x5A2A22,8+s));}}
+    c.l.push(pipe);return c;}

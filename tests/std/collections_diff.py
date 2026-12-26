@@ -12,6 +12,12 @@ Usage: python3 -I tests/std/collections_diff.py [ROOT] [--ops N] [--seed S] [--n
 """
 import bisect, os, random, subprocess, sys, tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 def show_recs(rs):
     return " ".join("%d:%d" % r for r in rs)
 
@@ -99,7 +105,7 @@ def main():
         builds = []
         c = os.path.join(tmp, "d.c"); exe = os.path.join(tmp, "d")
         subprocess.run([capstanc, "build", "--strict", "-o", c] + srcs, check=True)
-        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w",
+        subprocess.run([CAPSTAN_LINK, "-O2", "-std=gnu11", "-w",
                         "-I" + os.path.join(root, "runtime"), c, "-o", exe], check=True)
         builds.append(("C backend", exe))
         if "--native" in argv:

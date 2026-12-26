@@ -10,6 +10,7 @@ the reference implementation's (§4.5), verified in the source named.
 | The wording of diagnostics, and what they identify beyond file and line (§4.2) | `file:line:column: error[code]: message` (the column and the code are not always present), followed by the source line |
 | The wording of the message written when a program stops (§15.3) | `file:line: runtime check failed: description [identifier prevented]`; for `CWE-674`, the same without `file:line:`; `runtime/capstan_rt.h` |
 | The status reported when a program stops (§15.3) | 101 |
+| How a program establishes ASLR and DEP before it starts, and the status and diagnostic when it is refused (§15.1) | on Linux: the personality (the Linux execution domain, with no flag outside an allow-list of flags that leave memory alone: `ADDR_NO_RANDOMIZE` and `READ_IMPLIES_EXEC` are refused), `/proc/sys/kernel/randomize_va_space` equal to 2 (full randomisation; 1 and 0 are refused), a position-independent executable, no writable and executable line in `/proc/self/maps` and no executable stack, and no loaded object with a writable and executable `PT_LOAD` or a `PT_GNU_STACK` that is executable or absent; on macOS: `MH_PIE` and a nonzero slide, no image with `MH_ALLOW_STACK_EXECUTION` or a writable and executable segment, and no writable and executable region (submaps included); other systems are refused. Status 104, with `capstan: refusing to run: reason; to fix it, ... [ASLR and DEP are mandatory: ...]`; `runtime/capstan_platform.h`. Nothing of the program runs before the check, a constructor that runs before every other (priority 101): on Linux programs are static-pie against musl (`tools/capstan-cc`), with no dynamic loader and no library, and a program refuses to run if its executable has a `PT_INTERP` or a `DT_NEEDED`, so one linked dynamically (as a C compiler links by default, or with AddressSanitizer) is refused too; the program makes its `PT_GNU_RELRO` read-only, which musl's static start-up does not, and refuses to run if it is still writable. On macOS they are signed with the hardened runtime, and a program refuses to run unless the kernel reports the hardened runtime for it (`csops`, `CS_RUNTIME`) and every other loaded image is in the dyld shared cache or is dyld. The native backend's and the CCAM routes' executables make the same check (`lib/native/rt.cap`, `runtime/capstan_startup_x64.s`) and are not yet position-independent (docs/NATIVE-BACKEND.md) |
 | How the status of a program that finishes is represented to the environment (§15.2) | passed unchanged to the C library's `exit` (the native backend: the `exit_group` system call); a value outside 0 to 255 never reaches it (§15.2) |
 | When unreachable storage is reclaimed (§14.6) | by a garbage collector, at times it chooses; `runtime/capstan_gc.h` |
 
@@ -53,8 +54,9 @@ with a diagnostic; a program that exceeds an execution limit stops as §B.3 spec
 The reference runtime reads the environment variables `CAPSTAN_MAX_HEAP` (the storage limit: a
 decimal number of bytes, optionally followed by `K`, `M` or `G`), `CAPSTAN_GC_STRESS`,
 `CAPSTAN_GC_STATS`, `CAPSTAN_GC_GEN` (`0` makes every collection full; collection is
-generational otherwise) and `CAPSTAN_GC_GEN_VERIFY` (`1` checks every minor collection against
-a full one). An invalid value of the first stops the program at start-up with `CWE-1284`, and
+generational otherwise), `CAPSTAN_GC_GEN_VERIFY` (`1` checks every minor collection against
+a full one) and `CAPSTAN_GC_VERIFY` (`1` quarantines every freed block and stops the program with
+`CWE-416` if one changes). An invalid value of the first stops the program at start-up with `CWE-1284`, and
 of the others with `CWE-20`. Generational collection is arranged not to change what fits
 within the storage limit: above an eighth of it every collection is full, and a full collection
 always runs before the limit is reported exceeded. These variables are not part of the language.
