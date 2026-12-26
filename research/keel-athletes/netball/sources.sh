@@ -10,8 +10,9 @@ SQUAD_=""; for f in $WHO_ $TRAINING $BALL_ $N/lib/squad.cap; do case "$f" in */k
 MATCH="$SQUAD_ $N/lib/match.cap"                                                              # and playing
 M_=research/keel-athletes/football/moves
 BODIES="$WHO_ $TRAINING $BALL_ $N/lib/squad.cap $M_/form.cap $N/lib/moves.cap"                          # and real bodies doing it
+TAPED="$MATCH $M_/form.cap $N/lib/moves.cap research/keel-athletes/football/game/gait.cap $N/lib/tape.cap $N/lib/bodies.cap research/keel-athletes/lib/sender.cap $N/lib/moving.cap"      # everybody in a match, moment by moment
 SKETCH="$BODIES $M_/sketch.cap"
 S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEEP_; ARENA="$SPORT research/keel-athletes/tennis/lib/court.cap research/keel-athletes/tennis/venues/rod_laver.cap $N/lib/court.cap $N/venues/arena.cap"
 PLAY="$BODIES research/keel-athletes/football/match/footing.cap $N/lib/play.cap"
 PLAYED="$PLAY research/keel-athletes/football/moves/sketch.cap"
-CAST="$PLAY $N/lib/team.cap research/keel-athletes/lib/carry.cap"
+CAST="$PLAY $N/lib/team.cap research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"

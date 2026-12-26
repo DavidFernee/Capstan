@@ -1,0 +1,13 @@
+// A stretch of a match, written out for a page in a browser.        moved SEED FROM MANY WHAT > FILE        FROM: ms since the quarter began; MANY: moments, 40 ms apart
+//   WHAT 0 to 13: one player, by lib/moving: how tall she is and how wide between the shoulders, thousandths of that, and how long in the leg, two bytes each; then every moment
+//   14: the ball, 1/32 mm, three bytes each way with 2^23 added          15: how fingers close
+//   16: JSON: who has the ball when, the clock, and what the match tells of itself
+int main(){List<Tainted> l=args(4,8,32);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=4||n[3]<0||n[3]>16){return 2;}Tape t=taped(a_match(m_clamp(n[0],1,9999)),m_clamp(n[1],0,900000),m_clamp(n[2],50,30000));
+    if(n[3]==16){string s="";for(int k=0;k<t.spans.len();k+=1){Span p=t.spans[k];if(k>0){s=s+",";}s=s+$"[{p.who},{p.from_},{p.until},{p.came},{p.went}]";}println("{"+$"\"step\":{TAPE_MS},\"many\":{t.many},\"clock0\":{t.clock[0]},\"spans\":[{s}],\"said\":[");
+        for(int k=0;k<t.said.len();k+=1){Said u=t.said[k];string c=",";if(k==t.said.len()-1){c="";}println($"[{u.at_},\"{u.text}\",{u.a},{u.b},{u.goal}]{c}");}println("]}");return 0;}
+    if(let to=host_stdout()){Sender o=sender(to);
+        if(n[3]==15){fingers_sent_(o,t.able[0].body());}
+        else if(n[3]==14){List<Her> all_=new List<Her>();for(int w=0;w<14;w+=1){all_.push(her(t,w));}List<P3> b=ball_of(t,all_);for(int i=0;i<b.len();i+=1){send_place_(o,b[i]);}}
+        else{Her h=her(t,n[3]);o.bytes(h.b.tall,2);o.bytes(h.b.shoulder,2);o.bytes(h.b.legs,2);Rig rest=as_made_(h.b);for(int i=0;i<h.l.len();i+=1){moment_sent_(o,rest,h.b,h.l[i]);}}
+        o.flush_();return o.bad*3;}
+    return 5;}

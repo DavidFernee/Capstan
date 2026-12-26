@@ -22,13 +22,13 @@ export int going_at_(List<int> l,int v){for(int i=1;i<9;i+=1){if(v<AT_SPEEDS_[i]
 export int tenths_sine_(int t){return turn_sine_((((t%3600+3600)%3600)*WHOLE_TURN/3600)&65535);}
 export int tenths_cosine_(int t){return turn_cosine_((((t%3600+3600)%3600)*WHOLE_TURN/3600)&65535);}
 P3 path_at_(List<P3> q,int step,int ms){int n=q.len();int i=m_clamp(ms/step,0,n-2);if(ms<0){i=0;}int t=ms-i*step;return p3(q[i].x+(q[i+1].x-q[i].x)*t/step,0,q[i].z+(q[i+1].z-q[i].z)*t/step);}
-P3 speed_at_(List<P3> q,int step,int ms){int most=(q.len()-1)*step;int a=m_clamp(ms-60,0,most-120);P3 u=path_at_(q,step,a);P3 v=path_at_(q,step,a+120);return p3((v.x-u.x)*1000/120,0,(v.z-u.z)*1000/120);}
+export P3 speed_at_(List<P3> q,int step,int ms){int most=(q.len()-1)*step;int a=m_clamp(ms-60,0,most-120);P3 u=path_at_(q,step,a);P3 v=path_at_(q,step,a+120);return p3((v.x-u.x)*1000/120,0,(v.z-u.z)*1000/120);}
 P3 push_at_(List<P3> q,int step,int ms){P3 u=speed_at_(q,step,ms-120);P3 v=speed_at_(q,step,ms+120);P3 a=p3((v.x-u.x)*1000/240,0,(v.z-u.z)*1000/240);int l=whole_root_(a.x*a.x+a.z*a.z);if(l>6000){a=p3(a.x*6000/l,0,a.z*6000/l);}return a;}
-int long_flat_(P3 v){return whole_root_(v.x*v.x+v.z*v.z);}
+export int long_flat_(P3 v){return whole_root_(v.x*v.x+v.z*v.z);}
 int face_at_(List<int> f,int step,int ms){int i=m_clamp(ms/step,0,f.len()-2);int t=m_clamp(ms-i*step,0,step);return f[i]+(f[i+1]-f[i])*t/step;}
 P3 to_her_side_(P3 at_,int yaw,int left,int on){int s=tenths_sine_(yaw);int c=tenths_cosine_(yaw);return p3(at_.x+((left*c+on*s)>>20),at_.y,at_.z+((on*c-left*s)>>20));}
 // Where a foot that comes down at ms is put.
-Footstep_ put_down_(List<P3> q,List<int> face,int step,Physique b,int s,int ms,int v,int each){int down=going_at_(DOWN_FOR_,v)*each/1000;int half=m_min(down/2,240);int m=ms+half;P3 a=push_at_(q,step,m);int most=m_max(330-v/40,130);int ax=-a.x*92/1000;int az=-a.z*92/1000;int l=whole_root_(ax*ax+az*az);if(l>most){ax=ax*most/l;az=az*most/l;}
+export Footstep_ put_down_(List<P3> q,List<int> face,int step,Physique b,int s,int ms,int v,int each){int down=going_at_(DOWN_FOR_,v)*each/1000;int half=m_min(down/2,240);int m=ms+half;P3 a=push_at_(q,step,m);int most=m_max(330-v/40,130);int ax=-a.x*92/1000;int az=-a.z*92/1000;int l=whole_root_(ax*ax+az*az);if(l>most){ax=ax*most/l;az=az*most/l;}
     int yaw=face_at_(face,step,m);int out=1-2*s;P3 at_=to_her_side_(path_at_(q,step,m),yaw,out*going_at_(APART_,v),-b.tall*18/1000);return new Footstep_{from_:ms,to:1<<40,at_:p3(at_.x+ax,0,at_.z+az),yaw:yaw+out*70,fast:v};}
 bool in_reach_(List<P3> q,List<int> face,int step,Physique b,int s,Footstep_ f,int ms){int leg=b.tall*b.legs*926/1000000;int v=long_flat_(speed_at_(q,step,ms));P3 h=to_her_side_(path_at_(q,step,ms),face_at_(face,step,ms),(1-2*s)*b.hip*b.tall/2000,0);int deg=going_at_(LANDS_,v);if(ms>f.from_+(m_min(f.to,f.from_+480)-f.from_)/2){deg=going_at_(LEAVES_,v);}
     P3 a=turned_foot_(b,f,deg);int x=a.x/32-h.x;int z=a.z/32-h.z;int y=leg*going_at_(HIPS_AT_,v)/1000+b.tall*46/1000-10-a.y/32;return x*x+y*y+z*z<=leg*leg*985/1000*985/1000;}
@@ -56,7 +56,7 @@ export Tread treads(List<P3> q,List<int> face,int step,Physique b,int which){int
 // One foot at a moment: its ankle, 1/32 mm; how far its toes point down, degrees; which way it points.
 export struct Lifted_ { P3 at_;int down_by;int yaw;bool down; }
 // The ankle of a foot that turns about its toes, or about its heel where the toes are up.
-P3 turned_foot_(Physique b,Footstep_ f,int deg){int h=b.tall*32;int s=turn_sine_((deg*WHOLE_TURN/360)&65535);int c=turn_cosine_((deg*WHOLE_TURN/360)&65535);int far=h*106/1000;if(deg<0){far=-h*40/1000;}int up=h*46/1000;int on=far+((up*s-far*c)>>20);int y=(far*s+up*c)>>20;P3 q=to_her_side_(p3(f.at_.x*32,0,f.at_.z*32),f.yaw,0,on);return p3(q.x,y,q.z);}
+export P3 turned_foot_(Physique b,Footstep_ f,int deg){int h=b.tall*32;int s=turn_sine_((deg*WHOLE_TURN/360)&65535);int c=turn_cosine_((deg*WHOLE_TURN/360)&65535);int far=h*106/1000;if(deg<0){far=-h*40/1000;}int up=h*46/1000;int on=far+((up*s-far*c)>>20);int y=(far*s+up*c)>>20;P3 q=to_her_side_(p3(f.at_.x*32,0,f.at_.z*32),f.yaw,0,on);return p3(q.x,y,q.z);}
 int easing_(int t){return (t*t*(3072-2*t))>>20;}
 export Lifted_ foot_at_(Physique b,Tread t,int s,int ms){List<Footstep_> l=t.feet[s];int k=0;while(k+1<l.len()&&l[k+1].from_<=ms){k+=1;}Footstep_ f=l[k];int long_=f.to-f.from_;
     if(ms<=f.to){int deg=0;int in_=m_max(m_min(long_/6,70),1);int out=m_max(m_min(long_/2,230),1);if(ms-f.from_<in_&&k>0){deg=going_at_(LANDS_,f.fast)*(in_-(ms-f.from_))/in_;}else if(f.to-ms<out){int w=(out-(f.to-ms))*1024/out;deg=going_at_(LEAVES_,f.fast)*(w*w/1024)/1024;}return new Lifted_{at_:turned_foot_(b,f,deg),down_by:deg,yaw:f.yaw,down:true};}

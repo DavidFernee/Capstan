@@ -1,5 +1,5 @@
-// One player made once and written out for a page in a browser to move by her bones.      skin TEAM POS COARSE FEW CELL HAIRS > FILE
-//   COARSE in thousandths and FEW, hairs drawn as one, as programs/figure has them; CELL: corners closer than this, in 1/32 mm, become one, or 0 to keep them all; twice as close on a head or a hand. HAIRS: the same for hair, so that
+// One player made once and written out for a page in a browser to move by her bones.      skin TEAM POS COARSE FEW CELL HEAD HAIRS SEED > FILE
+//   COARSE in thousandths and FEW, hairs drawn as one, as programs/figure has them; CELL: corners closer than this, in 1/32 mm, become one; HEAD: the same on a head, and hands are between the two. HAIRS: the same for hair, so that
 //   locks that lie together become one sheet.
 //
 // THE FILE. The least byte comes first; places are 1/32 mm. "KNS1"; how many corners and how many triangles, four bytes each. Then the rest pose: for each of the 64 bones of lib/borne, where it begins,
@@ -20,8 +20,8 @@ void takes_(Corners_ o,Borne_ w,Camera_ c,P3 head){Carved f=w.f;Look_ k=c.k;int 
             o.rough.push(m_clamp(k.rough/4,1,255));for(int e=0;e<4;e+=1){o.bone.push(w.bone[i*4+e]);o.share.push(w.share[i*4+e]);}}
         o.tri.push(spot[at_]);}}}
 // Fewer corners: those of one stuff, on one bone, in one cube and turned one way, become the first of them moved to their middle. The open edges of anything move a third as far, and only with each other.
-Corners_ fewer_(Corners_ f,int cell,int hairs){Corners_ o=corners_();int n=f.of_.len();Table_ seen=pairs_(n+16);List<int> to=new List<int>();List<bool> edge=on_an_edge_(f.tri,n);List<int> many=new List<int>();
-    for(int i=0;i<n;i+=1){int x=f.nor[i*3];int y=f.nor[i*3+1];int z=f.nor[i*3+2];int way_=0;int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(f.nor[i*3+way_]<0){way_+=3;}int q0=f.bone[i*4];bool fine=q0==OF_HEAD_||(q0>=FIRST_SIDE&&((q0-FIRST_SIDE)%SIDE_BONES==IN_PALM||(q0-FIRST_SIDE)%SIDE_BONES>=IN_FINGERS));bool lone=f.of_[i]==4;int by=cell;if(fine){by=m_max(cell/2,1);}if(f.of_[i]==3){by=m_max(hairs,1);way_=0;}else if(edge[i]){by=m_max(by/3,1);way_=7;}
+Corners_ fewer_(Corners_ f,int cell,int head,int hairs){Corners_ o=corners_();int n=f.of_.len();Table_ seen=pairs_(n+16);List<int> to=new List<int>();List<bool> edge=on_an_edge_(f.tri,n);List<int> many=new List<int>();
+    for(int i=0;i<n;i+=1){int x=f.nor[i*3];int y=f.nor[i*3+1];int z=f.nor[i*3+2];int way_=0;int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(f.nor[i*3+way_]<0){way_+=3;}int q0=f.bone[i*4];bool hand=q0>=FIRST_SIDE&&((q0-FIRST_SIDE)%SIDE_BONES==IN_PALM||(q0-FIRST_SIDE)%SIDE_BONES>=IN_FINGERS);bool lone=f.of_[i]==4;int by=cell;if(q0==OF_HEAD_){by=head;}if(hand){by=m_min(cell,head*3/2);}if(f.of_[i]==3){by=m_max(hairs,1);way_=0;}else if(edge[i]){by=m_max(by/3,1);way_=7;}
         int a=((f.pos[i*3]+131072)/by)*65536+(f.pos[i*3+1]+131072)/by;int b=(((f.pos[i*3+2]+131072)/by)*64+f.bone[i*4])*64+f.of_[i]*8+way_;int k=-1;if(!lone){k=seen.find(a,b);}
         if(k<0){k=o.of_.len();if(!lone){seen.put(a,b,k);}for(int q=0;q<3;q+=1){o.pos.push(0);o.nor.push(0);}o.ink.push(f.ink[i]);o.of_.push(f.of_[i]);o.u.push(f.u[i]);o.v.push(f.v[i]);o.side.push(f.side[i]);o.rough.push(f.rough[i]);for(int e=0;e<4;e+=1){o.bone.push(f.bone[i*4+e]);o.share.push(f.share[i*4+e]);}many.push(0);}
         for(int q=0;q<3;q+=1){o.pos[k*3+q]=o.pos[k*3+q]+f.pos[i*3+q];o.nor[k*3+q]=o.nor[k*3+q]+f.nor[i*3+q];}many[k]=many[k]+1;to.push(k);}
@@ -30,9 +30,9 @@ Corners_ fewer_(Corners_ f,int cell,int hairs){Corners_ o=corners_();int n=f.of_
     for(int t=0;t+2<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int d=to[f.tri[t+2]];if(a!=b&&b!=d&&a!=d){int lo=m_min(a,m_min(b,d));int hi=m_max(a,m_max(b,d));int mid=a+b+d-lo-hi;if(had.find(lo*2097152+mid,hi)>=0){continue;}had.put(lo*2097152+mid,hi,1);o.tri.push(a);o.tri.push(b);o.tri.push(d);}}
     return o;}
 void place_(Sender o,P3 p){o.bytes(m_clamp(p.x+8388608,0,16777215),3);o.bytes(m_clamp(p.y+8388608,0,16777215),3);o.bytes(m_clamp(p.z+8388608,0,16777215),3);}
-int main(){List<Tainted> l=args(6,6,40);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=6||n[0]<0||n[0]>1||n[1]<0||n[1]>6){return 2;}
-    int born=n[0]*7+n[1];Able who=netballer(n[1],born);Paints p=paints();Athlete a=nb_player(p,n[0],n[1],who.body(),born);a.coarse=m_clamp(n[2],1000,6000);a.few=m_clamp(n[3],1,60);Borne w=borne_of(a,p);
-    if(let to=host_stdout()){Sender o=sender(to);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Corners_ f=corners_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){takes_(f,w.l[i],c,w.rest.head.o);}}if(n[4]>0){f=fewer_(f,n[4],n[5]);}
+int main(){List<Tainted> l=args(8,6,56);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=8||n[0]<0||n[0]>1||n[1]<0||n[1]>6){return 2;}
+    int born=3+n[0]*31+n[1]*5+n[7]%50*97;Able who=netballer(n[1],born);Paints p=paints();Athlete a=nb_player(p,n[0],n[1],who.body(),born);a.coarse=m_clamp(n[2],1000,6000);a.few=m_clamp(n[3],1,60);Borne w=borne_of(a,p);
+    if(let to=host_stdout()){Sender o=sender(to);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Corners_ f=corners_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){takes_(f,w.l[i],c,w.rest.head.o);}}if(n[4]>0){f=fewer_(f,n[4],n[5],n[6]);}
         int m=f.of_.len();o.bytes(0x31534E4B,4);o.bytes(m,4);o.bytes(f.tri.len()/3,4);List<At_> r=carriers_(w.rest);for(int i=0;i<BORNE_BONES;i+=1){place_(o,r[i].o);}
         for(int i=0;i<m;i+=1){place_(o,p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));for(int q=0;q<3;q+=1){o.bytes(m_clamp(f.nor[i*3+q]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.of_[i]);o.bytes(f.u[i]+32768,2);o.bytes(f.v[i]+32768,2);o.bytes(f.side[i]+32768,2);o.byte_(f.rough[i]);
             for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}int rest=255;List<int> s=new List<int>();for(int e=1;e<4;e+=1){int v=f.share[i*4+e]*255/1024;s.push(v);rest-=v;}o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(s[e]);}}
