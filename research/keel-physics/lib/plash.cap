@@ -3,6 +3,7 @@
 //   Plash p=plash(7);                                       7: the seed. The same water always sounds the same
 //   p.shuts(um,many,over,far,side);                         so many bubbles, micrometres in radius, are shut in over the next `over` thousandths of a second,
 //                                                           so far from the listener, mm; side: -1000 all to the left, 1000 all to the right
+//   p.falls(um,many,mm_s,far,side);                         so many drops, micrometres in radius, come down on the water at that speed now
 //   p.run(out);                                             one thousandth of a second: pushes 48 pairs, left and right, in sixteenths of a micropascal
 //
 // lib/splash gives the bubbles: for each batch b that is new, p.shuts(b.r,b.many,5,far,side).
@@ -10,7 +11,10 @@
 // Hardly anything is heard of water but its air: each bubble rings as it is shut in, at the pitch of its size, and dies away. That ringing is the ships' lib/physics/bubbles (keel-k7),
 // which gives the sources; it has 224 sizes from 0.3 to 40 mm. A batch here stands for a step of sizes, so its bubbles are spread over the sizes round it, a quarter either way.
 //
-// Left out: the slap of a flat hand or a flat belly; that air already in the water swallows some of the sound; that a bubble near the surface is weaker; and what is thrown up falling back.
+// Left out: the slap of a flat hand or a flat belly; that air already in the water swallows some of the sound; that a bubble near the surface is weaker.
+//
+// FALLING DROPS. A drop digs a hole whose lifting took all the energy it brought: its radius to the fourth is 8/3 r^3 v^2 / g. How big a bubble the closing hole
+// leaves, and how often, are guesses: a tenth of the hole across, from every second drop. Real drops do so only at some sizes and speeds.
 //
 // HOW LOUD is fitted, by one number: how far a new bubble is squeezed out of its size. The ships' 2 parts in 100 made a fast front crawl 143 dB a metre off under water, where swimmers
 // were measured at 110 to 131 (Erbe and others 2016, https://acoustics.org/1aao5-underwater-sound-from-recreational-swimmers-divers-surfers-and-kayakers-christine-erbe). A quarter of it gives 131: the loudest of them.
@@ -30,6 +34,10 @@ export struct Plash {
         int right = m_isqrt((1000 + side) * 500);
         int left = m_isqrt((1000 - side) * 500);
         self.due.push(new PlashBatch { kind: kind, many: many, left: over, to_left: near * left / 1000 * 1414 / 1000, to_right: near * right / 1000 * 1414 / 1000 });
+    }
+    void falls(int um, int many, int mm_s, int far, int side) {
+        int hole = m_isqrt(mm_s * m_isqrt(um * um * um / 10000 * 2718));
+        self.shuts(hole / 10, (many + (self.dice.toss() & 1)) / 2, 5, far, side);
     }
     void strikes_(PlashBatch b, int n) {
         int hits = m_min(n, PLASH_EACH);
