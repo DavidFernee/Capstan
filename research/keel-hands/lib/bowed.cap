@@ -48,11 +48,26 @@ export Stroked heard_(Air_ air,Phrasing p,bool listens){int all=p.ends+700;Strok
     for(int k=1;k<n;k+=1){int s=air.l[k].string_-air.l[k-1].string_;if(s==0){continue;}int at_=p.l[k].at_;for(int t=at_-OVER_;t<at_+OVER_;t+=1){b.lean[t]=air.l[k-1].string_*1024+s*part_of(t-at_+OVER_,OVER_*2);}}
     return b;}
 const int TURN_IN=44;const int TURN_OUT=30;const int WEIGHT_MOST=1900;const int BITES=60;const int BITE_BY=105;const int LANDS=26;const int STOPS_FROM=300;const int STARTS=170;const int STARTS_BY=45;const int EASES_=60;const int EASED_BY=620;const int OVER_=28;          // ms; mm/s; thousandths of a newton; hundredths; parts of 1024
-export Violinist violinist_of(Phrasing p,int tempo){Air_ air=air_said(p,tempo);Fiddler f=fiddler(air,1000,by_ear());f.sways=ROCKS_WARM;for(int i=0;i<p.l.len();i+=1){f.warm.push(p.l[i].warm);}BowHand r=bow_hand(1000);r.leaning=true;return new Violinist{left:f,right:r,strokes:bowing(air),said:heard_(air,p,true)};}
+// PRACTICE. The left hand plays the tune, as it will be said, and listens to every note: where it sat, and how far it was rocked. Next time each finger is put down that much the other way,
+// and the hand rocks more or less, until the notes are in tune, rocked as widely as they are meant to be, and under the middle of the fingertip. `by`, `wide` and `side` are what it has learnt, a number for each note.
+export struct Ear_ { List<int> by;List<int> wide;List<int> side; }
+// How far a note's sound should go either way, cents: 9 when soft and 20 when loud, as good players' does.
+int rocks_cents(int level){return 9+m_clamp((level-200)*11/800,0,11);}
+export Fiddler rocked_(Necked_ n,Air_ air,Ear_ e){Fiddler f=fiddler_on(n,air,1000,e.by);f.sways=ROCKS_WARM;for(int i=0;i<e.wide.len();i+=1){f.warm.push(e.wide[i]);}for(int i=0;i<e.side.len();i+=1){f.sides.push(e.side[i]);}return f;}
+export void rehearse_(Necked_ n,Air_ air,Phrasing p,Ear_ e,int rounds){for(int k=0;k<rounds;k+=1){Fiddler f=rocked_(n,air,e);for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];if(o.finger==0){continue;}int from=o.at_+90;int to=o.at_+o.long_-80;f.run(from-f.t);int many=0;int sum=0;int all=0;int off=0;int looks=0;int place=n.in_tune(o.midi-n.opens[o.string_]);
+            while(f.t<to){f.run(4);P3 q=f.pulp(o.finger-1);off+=q.y-n.across_neck(o.string_,q.x)+f.slips[o.finger-1]/64;looks+=1;int d=f.stop_of(o.string_)-place;if(m_abs(d)<n.whole/40){many+=1;sum+=d;all+=d*d;}}if(looks>0){e.side[i]=m_clamp(e.side[i]+off*7/10/looks,-SIDEWAYS,SIDEWAYS);}if(many<8){continue;}
+            // A player leans below the note and comes up to it.
+            int went=root_by_ear_(m_max(all*2*100/many-sum*sum*2*100/many/many,1));int want=rocks_cents(p.l[i].level)*(n.whole-place)*10/1731;e.by[i]=m_clamp(e.by[i]-sum*8/10/many-want*28/1000,-FAR_OFF,FAR_OFF);
+            if(o.long_>=330){e.wide[i]=m_clamp(e.wide[i]*m_clamp(want*1000/m_max(went,1),700,1500)/1000,80,WIDEST);}}}}
+// What the violin came to after practising ode_said(112), kept so that it need not be practised every time.
+export Ear_ learnt_by_ear(){return new Ear_{by:signed_("39 26 -33 -44 -19 -21 60 -7 -19 17 -1 -23 -20 -11 -12 -27 -16 -69 -140 -41 -65 5 -18 -26 20 -21 -2 -48 -80 13 -11 -11 -19 -30 -7 -11 -60 9 -39 -13 -8 -46 16 -16 -19 -37 -48 95 79 -38 12 -24 7 33 -24 -46 26 -35 -28 -77 -77 6"),wide:signed_("80 222 531 195 1119 1320 199 364 177 476 267 649 528 369 288 609 626 1487 222 900 900 1260 534 222 617 680 1116 722 268 450 471 460 686 105 400 310 422 840 130 539 388 245 1109 525 399 622 649 549 851 900 900 2200 1320 810 622 890 1146 840 1052 852 272 503"),side:signed_("0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0")};}
+int root_by_ear_(int x){int r=x;int y=(x+1)/2;while(y<r){r=y;y=(r+x/r)/2;}return r;}
+const int FAR_OFF=140;const int SIDEWAYS=120;const int WIDEST=2200;
+export Violinist violinist_of(Phrasing p,int tempo){Air_ air=air_said(p,tempo);Fiddler f=rocked_(violin_neck(),air,learnt_by_ear());BowHand r=bow_hand(1000);r.leaning=true;return new Violinist{left:f,right:r,strokes:bowing(air),said:heard_(air,p,true)};}
 // The same for any of the four. What a bigger instrument wants of its bow, against a violin's: `slow` its speed and `hard` its weight, hundredths; and the bow is as much further from the
 // bridge as the string is longer. These are guesses, for whoever makes the sound to correct.
 export struct Bowed4_ { Necked_ n;int higher;int slow;int hard; }
 export Bowed4_ bowed_one(int which){if(which==1){return new Bowed4_{n:viola_neck(),higher:0,slow:100,hard:120};}if(which==2){return new Bowed4_{n:cello_neck(),higher:-12,slow:90,hard:165};}if(which==3){return new Bowed4_{n:bass_neck(),higher:-24,slow:80,hard:260};}return new Bowed4_{n:violin_neck(),higher:0,slow:100,hard:100};}
 export Violinist player_of(Bowed4_ w,Phrasing p,int tempo){if(w.n.whole==STRING_LONG){return violinist_of(p,tempo);}Air_ plain=ode_on(w.n,tempo,w.higher);List<int> by=tuned(w.n,plain,1000,2);Air_ air=said_on(p,plain);Fiddler f=fiddler_on(w.n,air,1000,by);f.sways=ROCKS_WARM;for(int i=0;i<p.l.len();i+=1){f.warm.push(p.l[i].warm);}Stroked b=stroked(air,p);
     for(int i=0;i<b.speed.len();i+=1){b.speed[i]=b.speed[i]/100*w.slow;b.force[i]=b.force[i]/100*w.hard;b.bridge[i]=b.bridge[i]/STRING_LONG*w.n.whole;b.place[i]=1200*1024+(b.place[i]-1200*1024)/100*w.slow;}return new Violinist{left:f,right:bow_hand(1000),strokes:bowing(air),said:b};}
-const int ROCKS_WARM=56;                                                // sixteenths of a degree, for the warmest note
+const int ROCKS_WARM=88;                                                // sixteenths of a degree, for the warmest note

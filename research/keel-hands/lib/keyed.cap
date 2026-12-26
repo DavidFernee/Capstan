@@ -5,8 +5,9 @@
 // The right hand lies over D to A with a finger to each note. For the low A the thumb reaches down, and the hand comes back for the last phrase. A celesta's keys are taken to be a piano's: they are
 // as wide, but lighter, and that is not allowed for. How loud each note comes out is as the finger strikes; the phrase's loudness is not yet asked of it.
 List<int> keyed_fingers(Phrasing p){List<int> l=new List<int>();for(int i=0;i<p.l.len();i+=1){int m=p.l[i].midi;int f=1;if(m==64){f=2;}if(m==66){f=3;}if(m==67){f=4;}if(m==69){f=5;}l.push(f);}return l;}
-Pianist keyed_once(Phrasing p,int higher,int into){List<int> f=keyed_fingers(p);List<Note_> n=new List<Note_>();int place=1;for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];play_note(n,LEAD_IN+o.at_-p.l[0].at_,o.midi+higher,f[i],o.long_-o.rest+12);if(f[i]==1&&o.midi<62){place+=1;}else{n[i].place=place;}}List<Note_> nothing=new List<Note_>();return one_hand(nothing,n,536,into);}
-export int keyed_lasts(Phrasing p){return LEAD_IN+p.ends-p.l[0].at_+300;}
+Pianist keyed_once(Phrasing p,int higher,int into){List<int> f=keyed_fingers(p);List<Note_> n=new List<Note_>();int place=1;for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];play_note(n,LEAD_IN+SETTLES_+o.at_-p.l[0].at_,o.midi+higher,f[i],o.long_-o.rest+12);if(f[i]==1&&o.midi<62){place+=1;}else{n[i].place=place;}}List<Note_> nothing=new List<Note_>();return one_hand(nothing,n,536,into);}
+export int keyed_lasts(Phrasing p){return LEAD_IN+SETTLES_+p.ends-p.l[0].at_+300;}
 export Pianist keyed(Phrasing q,int higher,int into,int rounds,List<string> said){Lesson l=lesson(keyed_once(q,higher,into));int best=-1000000;List<int> kept=new List<int>();
     for(int r=0;r<rounds;r+=1){Pianist z=keyed_once(q,higher,into);taught(z,l);z.run(keyed_lasts(q));said.push($"round {r}: {z.struck} of {z.due}, {z.wrong} other keys");if(marks(z)>best){best=marks(z);kept=new List<int>();for(int i=0;i<l.n.len();i+=1){kept.push(l.n[i]);}}if(z.struck==z.due&&z.wrong==0){break;}learn(z,l,r);}
     Pianist p=keyed_once(q,higher,into);taught(p,new Lesson{n:kept,good:kept,saw:new List<int>()});return p;}
+const int SETTLES_=500;          // ms more than a study is given for the hand to find its first key

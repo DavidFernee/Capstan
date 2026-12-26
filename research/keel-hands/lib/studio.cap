@@ -9,29 +9,32 @@ export struct Paints { List<int> lin;int back;int floor;
 }
 export Paints studio(int back,int floor){List<int> l=new List<int>();for(int i=0;i<256;i+=1){int x=qn(i,255);if(i<11){l.push(q_to(q_div(x,qn(1292,100)),4096));}else{l.push(q_to(q_pow(q_div(x+qn(55,1000),qn(1055,1000)),qn(24,10)),4096));}}return new Paints{lin:l,back:back,floor:floor};}
 export int soft3(int x,int y,int z,int cell){return (soft(x+z/3,y+5000000,cell)+soft(z-x/4+3000000,y+5000000,cell))/2;}
-void times_(Look_ k,int r,int g,int b){k.r=k.r*r/1000;k.g=k.g*g/1000;k.b=k.b*b/1000;}
-void tint_to(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
-const List<int> TONE_R=nine_tones(2330,2170,1960,1690,1340,960,620,385,245);
-const List<int> TONE_G=nine_tones(1430,1240,1030,805,575,380,228,140,92);
-const List<int> TONE_B=nine_tones(1050,860,660,465,300,182,108,72,52);
+export void times_(Look_ k,int r,int g,int b){k.r=k.r*r/1000;k.g=k.g*g/1000;k.b=k.b*b/1000;}
+export void tint_to(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
+// From lib/paints: the paler four are the means measured on some 960 people (Xiao and others 2017, doi 10.1111/srt.12295), the darker ones by eye.
+export const List<int> TONE_R=nine_tones(2143,1930,1730,1521,1193,876,587,356,241);
+export const List<int> TONE_G=nine_tones(1500,1281,1083,861,615,429,293,193,151);
+export const List<int> TONE_B=nine_tones(1150,947,768,563,371,258,188,136,116);
 List<int> nine_tones(int a,int b,int c,int d,int e,int f,int g,int h,int i){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);return l;}
-int tone_at(List<int> l,int m){m=m_clamp(m,0,999);int i=m/125;return l[i]+(l[i+1]-l[i])*(m-i*125)/125;}
+export int tone_at(List<int> l,int m){m=m_clamp(m,0,999);int i=m/125;return l[i]+(l[i+1]-l[i])*(m-i*125)/125;}
 // red: how much blood shows; palm: how far round to the palm, where even dark skin is pale; dark: how deep in a line.
 void skin_look(Look_ k,Stock_ s,int red,int palm,int dark,int px,int py,int pz,int foot,bool near){
-    int m=s.which-m_max(s.which-150,0)*palm*62/100000;if(near&&foot<40){m+=(soft3(px,py,pz,46)-512)*20/512+(soft3(px+9999,py,pz,19)-512)*14/512;}
-    k.r=tone_at(TONE_R,m);k.g=tone_at(TONE_G,m);k.b=tone_at(TONE_B,m);int blush=m_clamp(red,-260,900);times_(k,1000-blush*40/1000,1000-blush*270/1000,1000-blush*225/1000);
-    if(dark>0){int w=m_min(dark,700);times_(k,1000-w*30/100,1000-w*46/100,1000-w*48/100);}
-    k.rough=470+s.which*60/1000-palm*30/1000+(soft3(px,py,pz,300)-512)*60/512;k.shine=520;k.through=-1;if(near){k.bump=m_clamp(1500-foot*70,0,1100);}}
+    int m=s.which-m_max(s.which-150,0)*palm*62/100000;m+=(soft3(px+5555,py,pz,420)-512)*34/512+(soft3(px+3333,py,pz,130)-512)*24/512;if(near&&foot<40){m+=(soft3(px,py,pz,46)-512)*20/512+(soft3(px+9999,py,pz,19)-512)*14/512;}
+    k.r=tone_at(TONE_R,m);k.g=tone_at(TONE_G,m);k.b=tone_at(TONE_B,m);int close=0;if(near){close=m_clamp(1150-foot*42,0,1000);}
+    blooded(k,s.which,red+(soft3(px+70000,py+40000,pz,95)-512)*150/512+(soft3(px+20000,py+40000,pz,28)-512)*90/512);
+    if(dark>0){int w=m_min(dark,700);times_(k,1000-w*34/100,1000-w*46/100,1000-w*47/100);}
+    // Sweat and oil lie unevenly, and the furrows between the diamonds of the skin are dull: the shine is broken up.
+    int oil=soft3(px,py,pz,340)-512;k.rough=500+s.which*30/1000-palm*20/1000+oil*70/512;k.shine=470;k.through=-1;k.bump=close;
+    if(close>0){int h=net_height(px,py,pz);int low=m_clamp(-h,0,1000)*close/1000;times_(k,1000-low*70/1000,1000-low*95/1000,1000-low*90/1000);k.rough+=low*160/1000;k.shine-=low*200/1000;}}
 export void hair_look(Look_ k,Stock_ s,int g0,int g1,int g2){k.r=300+g0/8;k.g=200+g1/900;k.b=130+g2/900;k.rough=600;k.shine=0;k.sheen=-1;if(s.which==0){k.r=200;}}
 export void blade_look(Paints p,Look_ k,int px,int py,int pz,int high,int own,int foot){p.rgb(k,p.floor);k.rough=900-(px+py+pz+high+own+foot)%2;k.shine=300;}
 export void ground_look(Paints p,Look_ k,int field,int px,int pz,int foot){p.rgb(k,p.floor);k.rough=820;k.shine=380;int v=(soft(px+9000000,pz+9000000,700)-512)*50/512;times_(k,1000+v,1000+v,1000+v);if(field==ON_GRASS&&foot<0){k.rough=900;}}
-export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){int cell=26;int m=5200;if(matter==OF_ROPE){return 0;}if(matter==OF_FLESH){cell=60;m=2600;x=g0*3;y=g1/4;z=g2;}if(matter==OF_TIMBER){x=g0;y=g1/9;z=g2;cell=30;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
+const int NET_TURNS=2100;                            // how far the net of the skin turns the light
+export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){if(matter==OF_SKIN){return skin_net(x,y,z,axis)*NET_TURNS/1000;}int cell=10;int m=2600;if(matter==OF_ROPE){return 0;}if(matter==OF_FLESH){cell=60;m=2600;x=g0*3;y=g1/4;z=g2;}if(matter==OF_TIMBER){x=g0;y=g1/9;z=g2;cell=30;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
 export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
     int m=s.matter;
     if(m==OF_SKIN){skin_look(k,s,g0,g1,g2,px,py,pz,foot,near);return;}
-    if(m==OF_NAIL){ // g0 across, g1 along: a pale half moon at the root, pink over its bed, white where it is free
-        int w=m_min(s.which,500)*40/100;k.r=2250-w*2;k.g=1330-w*13/10;k.b=1090-w;int moon=m_clamp((250-g1-g0*g0/7000)*4,0,330);tint_to(k,2400,1750,1550,moon);int free=m_clamp((g1-880+(1000-g0*g0/1000)*20/1000)*22,0,850);tint_to(k,2650,2400,2080,free);if(m_abs(g0)>930){times_(k,900,820,800);}
-        int rib=(soft(g0*4+90000,g1/6+9000,60)-512)*24/512;times_(k,1000+rib,1000+rib,1000+rib);k.rough=300;k.shine=640;return;}
+    if(m==OF_NAIL){nail_look(k,s.which,s.seed,g0,g1,g2);return;}
     if(m==OF_ROPE){ // g0 along, g1 round, g2 which strand: yarns lying slantwise, a little fuzzy
         p.rgb(k,s.which);int y=(g0+g1*2+900000)%46;int v=m_abs(y-23)*14;int d=(soft(g0/3+90000,g1*2+g2*7777+90000,26)-512)*260/512;times_(k,640+v+d,620+v+d,590+v+d);k.rough=880;k.shine=360;k.sheen=900;return;}
     if(m==OF_FLESH){ // g0 across the fibres, g1 along them, g2 how hard at work, thousandths

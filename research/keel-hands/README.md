@@ -173,7 +173,10 @@ horn, trumpet, trombone, tuba and kettledrums. `violin_rows`, `wind_rows` and `d
 keel-physics turns that into sound.
 
 - **Nobody tells a string it is stopped or a hole that it is shut.** Both are read off where the fingers have got to, and `orchestra_checks` asks, half way through each note, whether they are all right.
-- **The tune is said, not counted** (`lib/phrasing`). Four phrases grow and fall away, notes are joined, some start firmly, and it waits a little at the ends. `lib/bowed` makes that into a bow's speed, weight and distance from the bridge, and `lib/breath` into breath, lips and tongue. The numbers are our choice, as a player's are.
+- **The tune is said, not counted** (`lib/phrasing`). Its four phrases have a character each: quiet and joined; warmer; light, with the notes standing clear; full and broad, then dying away. `lib/bowed` makes that into a bow's speed, weight and distance from the bridge, and `lib/breath` into breath, lips and tongue. The numbers are our choice, as a player's are.
+- **The violin's bow lies as heavily as a finger makes it.** The first finger leans on the stick 39 mm in front of the thumb, so the same weight on the string takes little at the frog and a lot at the tip. Over the tune the string gets within about a sixth of what was meant, worst at accents. How fast the bow goes and where on the string are planned, for the arm has no muscles here.
+- **The clarinet player has a mouth.** Quiet is firm lips and a breath just over the least that speaks; loud is looser lips and a strong breath. The tongue touches the reed for about 40 ms, as players' do (Pàmies-Vilà and others 2018), and the breath stops and the lips open for about 430 ms between phrases. The lips are fitted to keel-physics's reed.
+- **What it sounds like, in keel-physics:** the violin from 62 to 85 dB in a hall, the clarinet from 64 to 92 dB without one, and no note missing on either. The players before these used 5 and 11 dB.
 - **A finger feels its string.** When it begins to slip off sideways, it aims back.
 - **On the big strings the arm helps.** On a viola, cello or double bass the arm carries the hand by up to 26 mm, so that each finger stands easily over its note.
 - **From published sources:** the clarinet's holes (Dalmont and others, arXiv:physics/0309051), the flute's (Boehm's schema), the violin's neck and bow, and the weight that holds a trumpet's valve half way.
@@ -228,7 +231,7 @@ Each turn round a post takes up part of the load by rubbing (Euler and Eytelwein
 
 ## A hand for a body to wear
 
-`worn_on` puts the wrist and hand, with the pose it has, into somebody else's clay, melted into the arm with no seam; `worn_skin` then lays its creases, veins and colour on that skin. `hand_at_rest`, `hand_curled` and `hand_shut` give a pose at once, with no time run.
+`worn_on` puts the wrist and hand, with the pose it has, into somebody else's clay, melted into the arm with no seam; `worn_skin` then lays its creases, veins, nail folds and colour on that skin. `hand_at_rest`, `hand_curled` and `hand_shut` give a pose at once, with no time run.
 
 `lib/worn` gives poses for figures in a picture. `wished(curl, fan, thumb)` takes three numbers from 0 to 1000. `closed_on_bar(size, stout, middle, along, thick)` closes each joint until the bone beyond it touches, and brings the thumb round from the other side. `worn_creases` presses in the lines of the skin and leaves its colour numbers alone. A body needs only the files listed as `WORN` in `sources.sh`.
 
@@ -274,6 +277,7 @@ These come from a simulated hand. No robot has played the concertina yet.
 - The body held in the lift is a padded cylinder, and the punch lands on a bag. There is no partner and no opponent.
 - A fist closes fingers first and then the thumb. Asked for all at once, the index finger is caught under the thumb.
 - Shapes, colour and poses are judged by eye. No anatomist, pianist, concertina player, dancer or martial artist has looked at them.
+- Skin has no mesh of its own to carry fine detail, so pores are laid on in the scene and would slide over a hand that moves. The finest lines of the fingertips are not there.
 - `lib/studio` repeats parts of `keel-athletes/lib/paints`; they should become one.
 - Pictures take minutes, and none of this is in CI. Those shown were taken before #1280 began leaving some grain in; new ones are a little grainier at the same samples.
 
