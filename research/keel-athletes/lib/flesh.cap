@@ -13,8 +13,9 @@ export struct Limb_ { Clay c;At_ f;int s;int g;int len;int h;           // s: 1 
     int full(int belly,int more,int now){return self.r(belly)*now/1000+self.r(more)*(now-1000)/1000;}
     void works(int x1,int y1,int z1,int r1,int x2,int y2,int z2,int r2,int belly,int more,int now){self.c.bar(self.at_(x1,y1,z1),self.at_(x2,y2,z2),self.r(r1),self.r(r2),self.full(belly,more,now));}
 }
-// How much room a body takes up, in cubic centimetres, its head allowed for.
-export int volume_of(Physique b){Clay q=body_clay(b,rigged(b,standing_pose()));Cast s=q.mould(320,0,p3(-34000,-1600,-18000),p3(34000,70000,18000));return s.f.volume(0,-1)+b.head*b.head*b.head/2650;}
+// How much room a body takes up, in cubic centimetres, its head allowed for. Its hands go by its height (94 parts of a woman's height cubed in a
+// million, 123 of a man's, from eight of them made): making the fine ones each time took two thirds of the work, for less than two parts in a thousand of the answer.
+export int volume_of(Physique b){Clay q=body_clay_(b,rigged(b,standing_pose()),false);Cast s=q.mould(320,0,p3(-34000,-1600,-18000),p3(34000,70000,18000));int palm=123;if(b.woman){palm=94;}return s.f.volume(0,-1)+palm*(b.tall*b.tall/1000*b.tall/1000)/1000+b.head*b.head*b.head/2650;}
 // The same body, a little stouter or slighter all over, so that it weighs what was asked.
 // The room its weight should take up, in cubic centimetres. Muscle and bone are denser than water and fat is lighter: about 1.065 for
 // somebody very lean, breath in the lungs allowed for, and 1.02 for somebody very fat (after W. E. Siri, 1961; the breath is a round figure).
@@ -26,6 +27,8 @@ export P3 breastbone_(Physique b,Rig r,int s){int per=PER_MM*(b.tall*1000/1750)/
 export Clay body_clay_(Physique b,Rig r,bool hands){return laid_clay_(b,r,hands,b.fat);}
 // The same person's muscle and bone with no fat laid over them; `lib/layers` then fits it beneath their skin.
 export Clay bare_clay_(Physique b,Rig r){return laid_clay_(b,r,true,0);}
+// The way between two ways.
+P3 half_way_(P3 a,P3 b){return one_long(p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2));}
 Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
     Clay c=clay();c.stout=b.stout;int h=b.tall*1000/1750;int mus=860+b.muscle*280/1000;int w=0;if(b.woman){w=1;}int per=PER_MM*h/1000;int ff=m_min(fat,900);List<int> sw=r.swell;if(sw.len()==0){sw=swells_of(b,r);}      // how full each muscle is in this pose
     int spine=b.tall*(1000-b.legs)/1000*PER_MM;      // hip joints to crown
@@ -127,10 +130,10 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
         Limb_ o=new Limb_{c:c,f:f,s:s,g:g,len:r.forearm,h:h};c.k=(12+fat*12/1000)*per;o.m(0,75,0,28+plump/2,0,700,0,20+plump/3,1);
         int d5=sw[o_+SW_FLEXORS];int d6=sw[o_+SW_EXTENSORS];c.stout=b.stout*share_of(b,M_FOREARMS)/1000;c.k=12*per;c.bar(l.at_(20,800,8),o.at_(8,520,14),o.r(12),o.r(8),o.full(13,20-w*8,d6));o.works(-19,20,4,18,-10,800,6,8,13,20-w*8,d5);o.works(-8,60,13,16,-3,820,9,8,10,20-w*8,d5);o.works(20,10,-6,15,9,820,-6,8,11,20-w*8,d6);o.works(6,60,-16,15,2,700,-13,8,8,20-w*8,d6);c.k=7*per;o.m(-7,40,-24,9,-13,960,-9,8,0);
         c.stout=b.stout;
-        // wrist, turned with the hand
-        c.k=16*per;c.flatten(d.x,740);int wr=l.r(26+plump/5)*100/m_max(g/10,1);if(b.woman){wr=l.r(25+plump/4)*92/m_max(g/10,1);}else{wr=l.r(28+plump/5)*88/m_max(g/10,1);}
-        c.flatten(d.x,900);c.bar(o.at_(0,560,0),o.at_(0,860,0),l.r(24+plump/3),l.r(23+plump/3),0);c.flatten(d.x,770);c.bar(o.at_(0,820,0),d.put(0,-6*per,0),l.r(24+plump/3),wr,0);c.round_();
-        At_ level_=unbent_(d,f);c.k=8*per;c.lump(level_.put(s*6*per,14*per,-21*per),9*per);       // the end of the ulna turns with the hand, but does not bend with it
+        // wrist: turned with the hand, but not bent with it, and at its very end half bent, or a hand laid back would push a ball out of the front of it
+        At_ level_=unbent_(d,f);c.k=16*per;int wr=l.r(26+plump/5)*100/m_max(g/10,1);if(b.woman){wr=l.r(25+plump/4)*92/m_max(g/10,1);}else{wr=l.r(28+plump/5)*88/m_max(g/10,1);}
+        c.flatten(level_.x,900);c.bar(o.at_(0,560,0),o.at_(0,860,0),l.r(24+plump/3),l.r(23+plump/3),0);c.flatten(half_way_(d.x,level_.x),770);c.bar(o.at_(0,820,0),d.put(0,-6*per,0),l.r(24+plump/3),wr,0);c.round_();
+        c.k=8*per;c.lump(level_.put(s*6*per,14*per,-21*per),9*per);       // the end of the ulna turns with the hand, but does not bend with it
         if(hands){handed_(c,b,r,i,per);}
     }
     // ---- legs

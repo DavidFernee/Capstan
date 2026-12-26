@@ -26,6 +26,8 @@ make_ doing_checks $SKILLED "$N/training/programs/doing_checks.cap"
 wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
+make_ vein_checks $DRESSED "$N/programs/vein_checks.cap"; "$N/build/vein_checks" || bad=1
+make_ wrist_checks $DRESSED "$N/programs/wrist_checks.cap"; "$N/build/wrist_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
 make_ borne_checks $DRESSED "$N/lib/touch.cap" "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1

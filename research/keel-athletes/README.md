@@ -50,7 +50,8 @@ Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with t
   measurements where we found any and by eye where we did not (`research/keel-visage/lib/folk` says which), and people from one place differ among themselves far more
   than places do. Nothing here can tell where a real person is from, and it must not be used to try.
 - **Hands** (`lib/palms`): nails, knuckles, creases in the palm and wrinkles over the joints, the last two thrown from the person's own number. ![Four hands](images/hands.jpg)
-- **Skin** (`lib/hide`): colour, undertone, mottling, freckles, moles and sun of one's own, with pores, fine creases and uneven oil close to. `lib/skin_tone` gives the colour for so much melanin and so much blood, worked out from how each takes up light; more blood shows in the face, less in the arms. The veins of an arm run on from the pattern Keel's hand library gives the same number.
+- **Skin** (`lib/hide`): colour, undertone, mottling, freckles, moles and sun of one's own, with pores, fine creases and uneven oil close to. `lib/skin_tone` gives the colour for so much melanin and so much blood, worked out from how each takes up light; more blood shows in the face, less in the arms. The veins of an arm run on from the pattern Keel's hand library gives the same number. Each runs one way, up the arm, and ends in a wider one; how the elbow is joined, and how often, follow counts on 1,602 people. No vein shows from end to end: each comes up to the skin for a few centimetres, kinks, forks and sinks, as photographs of ten athletes' and gym-goers' arms on Pexels and Wikimedia Commons show. The photographs were only looked at; none is kept here and nobody's own pattern is copied. The lean have more, side by side up the forearm.
+- **Wrist** (`lib/palms`): arm, wrist and hand are cut from one clay by one rule, so they neither gap nor overlap. The wrist has a mesh of its own, half a millimetre fine, with its creases and tendons. The finer mesh is only there.
 - **Hair** comes from Keel's hair, `research/keel-hair` (#1378): `anyone` gets a cut, a curl and a colour of their own from `hair_of`, and an old `cut` and `hair` still work (`lib/barber`). The files are copies of that branch at `e9976450`, unchanged and in the same places, so that the two meet cleanly.
 - **Shoulders and chests.** A shoulder hangs at 818 thousandths of height (Drillis and Contini, 1966), where it used to stand at 854, as if everybody were shrugging. A man's chest reaches down to a rounded fold below the nipple, about 17 cm under the notch of the breastbone; it used to end 5 cm higher. The proportions of a lean chest and middle follow one consenting adult's, judged by eye.
 - **Middles** (`lib/belly`): abs in two to four rows, never quite level; the teeth of the serratus; flat bellies; round ones; and navels of three kinds.
@@ -331,6 +332,16 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Calves trained by a quarter | Calves grow; arms and chest stay as they were |
 | The 70 rounded pieces, a man and a woman | No skin comes through them but on the hands. They stand off the middle bones of the fingers by 1.8 mm at most, the palm by about 14 mm and the trunk by up to 110 mm. Carried into a run, 2 places in a thousand come through by more than 6 mm, 12 mm at worst |
 
+`programs/vein_checks` has 11 and `programs/wrist_checks` 16:
+
+| What | Result |
+|---|---|
+| Veins of 800 arms | None turns back, all end in another or go deep, at most 10 in some 9,000 cross, no two arms alike |
+| How the two great veins join at the elbow | A slanting vein in 57 arms of 100, a fork 15, nothing 15, crossing over 10 (measured 57, 17, 14 and 10) |
+| How far one stays up at the skin | 120 mm at most, in 400 arms |
+| A wrist straight, and bent four ways, a man and a woman | The forearm above it thickens by no more than 4 mm. Before, a hand bent back pushed a ball out of the front |
+| Skin of arm, wrist and hand together | No gap, and under 3 percent of it twice |
+
 `programs/fat_checks` has 19 on fat:
 
 | What | Result |
@@ -398,7 +409,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,074 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,101 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -437,4 +448,5 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Necks: girth of 8 women who play university football ([PMC5349392](https://pmc.ncbi.nlm.nih.gov/articles/PMC5349392)); the angle from neck to ear, 98 young adults standing ([PMC11042887](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042887)); the upper neck's share of a turn ([PMC6467451](https://pmc.ncbi.nlm.nih.gov/articles/PMC6467451)); how far a neck goes, Celik and others (2023), as given in Keel's medical library (#1223), not read again here.
 - Chins: 3 measures of Nepalese adults ([Orthodontic Journal of Nepal](https://nepjol.info/index.php/OJN/article/view/51048/40642)); how a bend is shared, a review ([doi 10.1007/s10439-022-03088-8](https://link.springer.com/article/10.1007/s10439-022-03088-8)).
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
+- Veins of the arm: how they join at the elbow, 1,602 people (Melaku and others 2022, [doi 10.5115/acb.21.217](https://doi.org/10.5115/acb.21.217)) and 800 more (*Anatomy Journal of Africa* 7(2), 2018); the forearm, 300 arms, Anatomy Atlases; how wide, 12 adults ([doi 10.1016/j.artres.2009.10.127](https://doi.org/10.1016/j.artres.2009.10.127)). How long each shows is judged from photographs. One person in seven here lacks the long tendon in the middle of the wrist. That share is our estimate: according to PubMed, a review found that it differs with how it is tested (Pękala and others 2017, [doi 10.1016/j.bjps.2017.08.002](https://doi.org/10.1016/j.bjps.2017.08.002), abstract only).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
