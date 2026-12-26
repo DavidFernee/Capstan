@@ -118,7 +118,7 @@ Also: 9.90 N m holds up a rod that needs 9.81 and 9.72 N m does not; a rod falli
 **Still crude**
 
 - Joints that close a ring are not part of the tree: they are taken in turn with it, and will give a little under load.
-- A motor, a stop or a spring in the middle of a long chain feels only its own two bodies at first, and settles over the ten times round.
+- A stop or a spring in the middle of a long chain feels only its own two bodies at first, and settles over the ten times round. So does a motor, unless `w.firm=true;` is set: then motors are solved together with the joints, and one that is asked for more than it has gives all it has. A motor on a joint that closes a ring is still taken in turn. A light wrist told to hold a hand of four fingers still strayed 0.78 radians in two seconds without it, and 36 millionths with it. It is off unless asked for, because it changes a little how everything with a motor moves.
 - Bodies joined to each other do not touch each other.
 - Joints have no friction, play or strength: nothing breaks at a joint yet.
 - A spring swinging faster than about a fifth of the steps is not refused.
@@ -186,6 +186,8 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 Mistakes the checks found, stage 1. The value of g typed into the tests was wrong by 5 ppm, which showed as an error in free fall that the method cannot have. And masses were first counted in units of the heaviest body, which overflowed with a marble beside a roller; each blow is now counted in units of the lighter body.
 
 Stage 2. Towers fell for four reasons, one behind another: blows were handed from step to step by the names of corners, which change when two outlines coincide; a corner outside an outline by a hundred-millionth of a metre was cut off, and its support with it; the choice of four places out of eight wavered; and easing out overlaps in haste shook the stack.
+
+Found later, by a robot's blade held at 45 degrees: two blocks could overlap with no touch found. Where two faces of one are turned equally towards the other, the one cut to the other's outline could lie wholly outside it. The faces are then taken the other way about. `corners_in` checks 20,000 pairs.
 
 ## How it works
 

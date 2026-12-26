@@ -1,0 +1,77 @@
+// Keel robot: ground. A practice field to search and dig in: level, dry sand with things hidden in it, for lib/clearance.cap.
+//
+//   Site s=site_(world,guard,900,seed);   hide(s,STAND_IN,x,z,deep,...);
+//   s.hears();  s.seen(x,z);  s.tick();         what a robot may use: its detector, what it can see of the ground, and time
+//   Truth t=truth_of(s);  t.worst(i);           what really lies there, and how hard it was pressed: for whoever judges, not for the robot
+//
+// NOTHING HERE IS A MINE. What stands for one is a plain solid block or ball, held still, that gives a detector so much to hear and counts how
+// hard it is pressed. It has no inside, copies no real thing, and does nothing. How hard it may be pressed is an assumed number, the same for
+// all. A piece of scrap is a smaller block; a hot patch is ground that a detector hears and in which there is nothing.
+//
+// THE GROUND. A level field in cells of half a centimetre, each dug down so far. A blade that goes forward against ground that stands above its edge is
+// pushed back as a retaining wall is by dry sand that gives way in front of it (Rankine's passive pressure): half its weight, times how high
+// it stands squared, times (1+sin f)/(1-sin f), by the blade's width. Taken: 15 kN/m3 and f = 35 degrees, which are ordinary for loose sand.
+// Wet or stony ground, clay and roots would be far harder, and are not here. What is cut loose vanishes: a real robot would have to lift it out.
+// The sides of a hole stand by themselves, which dry sand's would not.
+//
+// THE DETECTOR. A thing's signal falls as the sixth power of its distance, as a small loop's does from a small piece of metal: strong things near
+// the surface drown weak ones beside them. Strengths are in what the least thing to be found gives at 16 cm. The ground can take some of it away.
+//
+// Places in the field: x across the lane from its middle, z along it from its start, metres; deep is downwards from the surface.
+export const int STAND_IN=0;export const int SCRAP=1;export const int HOT_PATCH=2;
+export const int SAFE_PRESS=5000;                                                     // mN: assumed, the same for every stand-in
+export const int FIELD_FLOOR=2000;                                                    // tenths of a millimetre: how high the surface is in the engine's world, whose own ground is under it all
+const int CELLS=200;const int ACROSS=320;const int BEHIND=160;const int FIELD_PAST=80;     // cells to a metre: across the lane, and behind and beyond it
+const int SANDS=27750;     // half of 15 000 N/m3, times 3.69
+const int AT_REACH=160;                                                               // mm: where a strength of 1 is heard as 1
+struct Hidden { int kind;int x;int z;int top;int half;int body;int strength;int gone;int pressed;int worst; }
+struct Painted { int x;int z;int colour; }
+export opaque struct Site { World w;Guard g;int long;List<int> dug;List<Hidden> things;List<Painted> paint;int bx;int bz;int keeps;int noise;int seed;int lx;int ly;int lz;int vx;int vy;int vz;int steps;int hardest_sand;int dragged;
+    // Where the robot's base stands, its shoulder over that place. It moves only with its arm up, and nothing here says how: it is there.
+    int base_x(){return self.bx;} int base_z(){return self.bz;}
+    void base_to(int x,int z){self.bx=x;self.bz=z;for(int i=0;i<self.things.len();i+=1){settle_(self,i);}}
+    // What the detector in the tool's edge hears now: 1 is the least thing to be found, 16 cm away. In tenths of a second it hears it many times over.
+    int hears(){Rigid b=self.w.bodies[self.g.tool_body()];int s=0;int x=tip_(b,b.x(),b.m13)+self.bx;int y=tip_(b,b.y(),b.m23)-mm(FIELD_FLOOR);int z=tip_(b,b.z(),b.m33)+self.bz;
+        for(int i=0;i<self.things.len();i+=1){Hidden t=self.things[i];if(t.gone>0){continue;}int dx=x-t.x;int dz=z-t.z;int dy=y+t.top;if(f_abs(dx)>F_ONE||f_abs(dz)>F_ONE){continue;}
+            int r=f_most(f_mul(dx,dx)+f_mul(dy,dy)+f_mul(dz,dz),si(9,10000));int c=f_div(si(AT_REACH*AT_REACH,1000000),r);s+=f_mul(t.strength,f_mul(c/16,f_mul(c/8,c/8)))*1024;}
+        self.seed=(self.seed*1103515245+12345)%2147483648;return f_mul(s/1024,self.keeps)*1024+f_mul(self.noise,si((self.seed/65536)%201-100,100));}
+    int w_hz(){return self.w.hz;}
+    // The least thing that must be found, buried so deep for the detector to be tried on; and taken up again.
+    int test_piece(int x,int z,int deep){self.things.push(new Hidden{kind:HOT_PATCH,x:x,z:z,top:deep,half:0,body:-1,strength:F_ONE,gone:0,pressed:0,worst:0});return self.things.len()-1;}
+    void lift_piece(int i){if(i==self.things.len()-1&&self.things[i].kind==HOT_PATCH){Hidden? _t=self.things.pop();}}
+    // How deep the hole is there, which anybody can see.
+    int seen(int x,int z){int i=cell_(self,x,z);if(i<0){return 0;}return self.dug[i];}
+    void paints(int x,int z,int colour){self.paint.push(new Painted{x:x,z:z,colour:colour});}
+    int marks(){return self.paint.len();}
+    void fill_in(){for(int i=0;i<self.dug.len();i+=1){self.dug[i]=0;}}
+    // People have been, and have taken away or dealt with whatever lies within 15 cm of there. What they do is no part of this.
+    int people_came(int x,int z){int n=0;for(int i=0;i<self.things.len();i+=1){Hidden t=self.things[i];if(t.gone==0&&f_length(t.x-x,0,t.z-z)<=mm(1500)){t.gone=1;n+=1;settle_(self,i);}}return n;}
+    void tick(){sand_(self);self.g.tick();self.steps+=1;
+        for(int i=0;i<self.things.len();i+=1){Hidden t=self.things[i];if(t.body<0||t.gone>0){continue;}int n=self.g.touches(t.body);int near=t.half+mm(300);if(self.sand_now()>0&&f_abs(self.lx+self.bx-t.x)<near&&f_abs(self.lz+self.bz-t.z)<near){n+=self.sand_now();}
+            t.pressed=t.pressed+(n-t.pressed)/4;t.worst=f_most(t.worst,t.pressed);}}
+    int sand_now(){return self.now_mn;} int now_mn;
+}
+int tip_(Rigid b,int at,int way){return at+f_mul(way,mm((TOOL_LONG-TOOL_FROM)/2));}
+int cell_(Site s,int x,int z){int i=f_to(x,CELLS)+ACROSS/2;int k=f_to(z,CELLS)+BEHIND;if(i<0||i>=ACROSS||k<0||k>=s.long){return -1;}return k*ACROSS+i;}
+void settle_(Site s,int i){Hidden t=s.things[i];if(t.body<0){return;}Rigid b=s.w.bodies[t.body];int y=mm(FIELD_FLOOR)-t.top-t.half;if(t.gone>0){y=-F_ONE*5;}b.put(t.x-s.bx,y,t.z-s.bz);s.w.appear(t.body);}
+// What the sand does to the blade in this step, and what the blade does to the sand.
+void sand_(Site s){Rigid b=s.w.bodies[s.g.tool_body()];int x=tip_(b,b.x(),b.m13);int y=tip_(b,b.y(),b.m23);int z=tip_(b,b.z(),b.m33);s.vx=s.vx+((x-s.lx)*s.w.hz-s.vx)/10;s.vy=s.vy+((y-s.ly)*s.w.hz-s.vy)/10;s.vz=s.vz+((z-s.lz)*s.w.hz-s.vz)/10;int vx=s.vx;int vy=s.vy;int vz=s.vz;          // as it has gone for 20 ms: sand does not notice a tremble
+    s.lx=x;s.ly=y;s.lz=z;s.now_mn=0;
+    int deep=mm(FIELD_FLOOR)-y;if(deep<=0||s.steps<2){return;}int flat=f_most(f_length(b.m13,0,b.m33),mm(100));int hx=f_div(b.m13,flat);int hz=f_div(b.m33,flat);int sum=0;
+    for(int i=-7;i<=7;i+=1){int e=mm(i*TOOL_WIDE/7);int ax=x+s.bx+f_mul(b.m12,e);int az=z+s.bz+f_mul(b.m32,e);int up=deep-s.seen(ax+f_mul(hx,mm(30)),az+f_mul(hz,mm(30)));if(up>0){sum+=f_mul(up,up);}
+        for(int d=0;d<=48;d+=1){int far=mm(d*50);int low=deep+f_mul(b.m23,far);if(low<=0){break;}int c=cell_(s,ax-f_mul(b.m13,far),az-f_mul(b.m33,far));if(c>=0&&low>s.dug[c]){if(d>6){s.dragged=f_most(s.dragged,low-s.dug[c]);}s.dug[c]=low;
+                for(int k=0;k<s.things.len();k+=1){Hidden t=s.things[k];if(t.kind==HOT_PATCH&&t.gone==0&&low>=t.top&&f_length(ax-t.x,0,az-t.z)<mm(150)){t.gone=2;}}}}}
+    int ahead=f_most(f_mul(vx,hx)+f_mul(vz,hz),0)+f_most(-vy,0);if(sum<=0||ahead<=0){return;}int n=sum*(SANDS*2*TOOL_WIDE/15/10000);n=f_mul(n,f_least(f_div(ahead,mm(50)),F_ONE));
+    int v=f_most(f_length(vx,vy,vz),mm(1));s.g.ground_pushes(-f_mul(n,f_div(vx,v)),-f_mul(n,f_div(vy,v)),-f_mul(n,f_div(vz,v)));s.now_mn=f_to(n,1000);s.hardest_sand=f_most(s.hardest_sand,s.now_mn);}
+// A field in front of a robot that has its tool: so many millimetres of lane. The ground keeps so much of every signal back, hundredths, and murmurs.
+export Site site_(World w,Guard g,int lane_mm,int keeps,int murmur,int seed){int long=lane_mm*CELLS/1000+BEHIND+FIELD_PAST;
+    return new Site{w:w,g:g,long:long,dug:new List<int>(long*ACROSS,0),things:new List<Hidden>(),paint:new List<Painted>(),bx:0,bz:0,keeps:si(100-keeps,100),noise:si(murmur,100),seed:seed,lx:0,ly:0,lz:0,vx:0,vy:0,vz:0,steps:0,hardest_sand:0,dragged:0,now_mn:0};}
+// Hides something: its middle at x, z, its top so deep, half as wide, all mm; and its strength in hundredths.
+export void hide(Site s,int kind,int x,int z,int deep,int half,bool round,int strength){Hidden t=new Hidden{kind:kind,x:si(x,1000),z:si(z,1000),top:si(deep,1000),half:si(half,1000),body:-1,strength:si(strength,100),gone:0,pressed:0,worst:0};
+    if(kind!=HOT_PATCH){Rigid b=lump_(t.half,round);b.held=true;b.grip=si(3,10);t.body=s.w.add(b);b.crew=s.g.tool_body()+1;}s.things.push(t);settle_(s,s.things.len()-1);}
+Rigid lump_(int half,bool round){if(round){return solid_ball(F_ONE,half);}return solid_block(F_ONE,half,half,half);}
+// What really lies there. Nothing in lib/clearance.cap has one.
+export opaque struct Truth { Site s;
+    int count(){return self.s.things.len();} int kind(int i){return self.s.things[i].kind;} bool there(int i){return self.s.things[i].gone==0;} int worst(int i){return self.s.things[i].worst;}
+    int x(int i){return self.s.things[i].x;} int z(int i){return self.s.things[i].z;} int sand(){return self.s.hardest_sand;} int dragged(){return self.s.dragged;} int steps(){return self.s.steps;} }
+export Truth truth_of(Site s){return new Truth{s:s};}

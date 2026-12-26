@@ -1,0 +1,27 @@
+// Keel movement: carry_asked. A thing taken from a table between the thumb and two fingers, lifted, taken across, turned if wanted, and put
+// down again, said once for whoever does it: an animated hand or a robot.
+//
+//   match(carry_asked(brick_of(400,1200,60),HAND_RIGHT,2500,-500,1000,-300,0)){case Fine(m){...}case Wrong(why){...}}
+//
+// The thing is a block that stands upright. Its frame is its middle. The hand comes from the front, its thumb uppermost, as one takes a glass.
+export struct Brick { int wide;int tall;int grams; }          // tenths of a millimetre, as wide as it is deep
+export Brick brick_of(int wide,int tall,int grams){return new Brick{wide:wide,tall:tall,grams:grams};}
+export const int CARRY_AT=2500;export const int CARRY_FOR=4000;          // ms: when it is taken hold of, if nobody says, and for how long
+const int TAKES_MS=60;const int UP_MS=1100;const int ACROSS_MS=1500;const int DOWN_MS=900;
+const int UP_BY=1200;const int DROPS=30; // tenths of a millimetre: how high it is lifted; and how far above the table it is let go, so that it is never pressed on it
+// One errand: what is taken, by which hand, from when (ms), from where to where on the table (tenths of a millimetre), and how far it is turned about
+// the upright on the way, thousandths of a radian.
+export struct Errand { Brick b;int hand;int at;int x;int z;int to_x;int to_z;int turned; }
+export Checked carry_asked(Brick b,int hand,int x,int z,int to_x,int to_z,int turned){List<Errand> l=new List<Errand>();l.push(new Errand{b:b,hand:hand,at:CARRY_AT,x:x,z:z,to_x:to_x,to_z:to_z,turned:turned});return errands_asked(l);}
+// Several, in the order in which they begin, each with a thing of its own: frame 1 is the first errand's.
+export Checked errands_asked(List<Errand> all){List<Contact> l=new List<Contact>();List<Track> tracks=new List<Track>();for(int i=0;i<all.len();i+=1){Errand e=all[i];Brick b=e.b;
+        int side=1;if(e.hand==HAND_LEFT){side=-1;}int press=f_push(b.grams);
+        // The thumb pushes one way, 24 mm below the top, which leaves the hand room above the table; and two fingers the other way, above it and below.
+        l.push(held_at(e,i+1,1,-side*b.wide/2,b.tall/2-240,side*1000,press));l.push(held_at(e,i+1,2,side*b.wide/2,b.tall/2-240+118,-side*1000,press/2));l.push(held_at(e,i+1,3,side*b.wide/2,b.tall/2-240-117,-side*1000,press/2));
+        List<Keep> r=new List<Keep>();int up=b.tall/2;int t=e.at;r.push(stands_(0,e.x,up,e.z,0));r.push(stands_(t+TAKES_MS,e.x,up,e.z,0));t+=TAKES_MS+UP_MS;r.push(stands_(t,e.x,up+UP_BY,e.z,0));t+=ACROSS_MS;r.push(stands_(t,e.to_x,up+UP_BY,e.to_z,e.turned));t+=DOWN_MS;r.push(stands_(t,e.to_x,up+DROPS,e.to_z,e.turned));
+        tracks.push(new Track{frame:i+1,rows:r});}
+    return checked(l,tracks);}
+// What the thumb must push with, mN, to hold so many grams by rubbing at 0.4, twice over.
+export int f_push(int grams){return grams*98/10*2*10/(2*4);}
+Contact held_at(Errand e,int frame,int part,int x,int y,int nx,int press){return new Contact{at:e.at,hold:CARRY_FOR,kind:HOLD,hand:e.hand,part:part,frame:frame,x:x,y:y,z:0,nx:nx,ny:0,nz:0,deep:0,speed:10,press:press};}
+Keep stands_(int at,int x,int y,int z,int turned){return new Keep{at:at,x:x,y:y,z:z,rx:0,ry:turned,rz:0,fx:0,fy:0,fz:0};}
