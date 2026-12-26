@@ -369,6 +369,8 @@ Limits, each refused rather than lowered some other way, except the last two:
 - A list belongs to its element's module, or to `core:list` for `int`, `bool` and `string`, and the
   types of functions to `core:fn`. Before a reserved module can validate, those two have to be
   reserved and pinned themselves: a reserved module may not depend on one that is not.
+  (Since then each such list, and each of its functions, is a module of its own, as
+  `core:list/int`, reserved where it has a pin: see hash() below.)
 - The record of a list is not opaque: its length and array are read in place, in every module.
 - Every expression takes a register of its own, and a function may have 4,096. The compiler's
   largest functions will need registers to be used again.
@@ -648,7 +650,7 @@ the pins of a second validator (`tools/privileged_table.py --ccam-program-pin`),
 
 **Step 2.13, second part (26 December 2026): the native code generator, and the corpus.** Run in the evaluator, `capstanc
 native` writes the same x86-64 program as the built compiler, byte for byte (455,912 bytes for a program of one line,
-since the runtime is compiled with it): 584 million steps, 100 seconds and 5 GiB.
+since the runtime is compiled with it): 584 million steps and 100 seconds.
 - **What made it possible.** The evaluator measured all that is reachable at every allocation, to know the peak. The
   driver no longer asks for the peak, so the machine measures only when an upper bound does not fit in the guarantee
   (`CCAM-V02-VALIDATOR.md` section 3a), and it reclaims what the program dropped (section 3b). A program of 40 lines
@@ -659,7 +661,9 @@ since the runtime is compiled with it): 584 million steps, 100 seconds and 5 GiB
   (`CCAM_M_COMPILER_ALL=1` compares them all).
 - **Found on the way:** the evaluator gave a checked or converted string (`validate_ident`, `bytes_of_text` and the like)
   the same bytes as the string it was made of, so reclaiming one of them wiped the other. Each now has its own.
-- **Still to come in 2.13:** the compiler compiling itself, and the comparison of CI's cost.
+- **The compiler on itself.** The compiler in the evaluator compiles the compiler: the C is the built one's, all 3,925,008
+  bytes. It takes 6.2 billion steps, 26 minutes and 7 GB, so CI does not run it.
+- **Still to come in 2.13:** the comparison of CI's cost.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|
