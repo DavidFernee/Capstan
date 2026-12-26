@@ -12,14 +12,14 @@ export struct Hanging { Physique b;Rig fit;List<int> x;List<int> was;List<int> r
     List<int> kind;List<int> side;List<int> rank;             // for each corner: which piece it belongs to; which front, 1 under or 2 over, or 0; how far out it lies among layers
     List<int> bone;List<int> share;List<int> held;List<int> hang;
     List<int> ea;List<int> eb;List<int> len;List<int> pull;    // threads: from, to, how long, and how firmly each is kept, thousandths
-    List<int> head;List<int> after;List<int> nx;List<int> off;int turn;List<int> tug;List<int> along;List<int> deep;List<int> whole;List<int> wet;
-    int lift;int grip;                                // along, deep, whole: where on a collar a corner is, from one end, from the fold or seam, and how deep it is cut there; wet: how full of water, thousandths; tug: a hand's pull to the side, mm/s^2, for each corner; how far cloth stays off skin, 1/32 mm; friction, thousandths of what presses
+    List<int> head;List<int> after;List<int> nx;List<int> off;int turn;List<int> tug;List<int> along;List<int> deep;List<int> whole;List<int> wet;List<int> laid;
+    int lift;int grip;                                // along, deep, whole: where on a collar a corner is, from one end, from the fold or seam, and how deep it is cut there; wet: how full of water, thousandths; laid: how firmly it lies on the front beneath it, thousandths of any gap taken up at a time; tug: a hand's pull to the side, mm/s^2, for each corner; how far cloth stays off skin, 1/32 mm; friction, thousandths of what presses
     int points(){return self.x.len()/3;}
     P3 at_(int i){return p3(self.x[i*3]/PIN,self.x[i*3+1]/PIN,self.x[i*3+2]/PIN);}
     P3 placed(int i){return p3(self.rest[i*3],self.rest[i*3+1],self.rest[i*3+2]);}      // where it was in the cut
     int corner(P3 p,P3 place,int kind,int side,int rank){int i=self.points();
         self.x.push(p.x*PIN);self.x.push(p.y*PIN);self.x.push(p.z*PIN);for(int c=0;c<3;c+=1){self.was.push(self.x[i*3+c]);self.hang.push(0);self.nx.push(0);}self.rest.push(place.x);self.rest.push(place.y);self.rest.push(place.z);
-        self.kind.push(kind);self.side.push(side);self.rank.push(rank);self.held.push(0);self.off.push(0);self.tug.push(0);self.along.push(0);self.deep.push(0);self.whole.push(0);self.wet.push(0);self.after.push(-1);return i;}
+        self.kind.push(kind);self.side.push(side);self.rank.push(rank);self.held.push(0);self.off.push(0);self.tug.push(0);self.along.push(0);self.deep.push(0);self.whole.push(0);self.wet.push(0);self.laid.push(0);self.after.push(-1);return i;}
     void face(int a,int b,int c){self.tri.push(a);self.tri.push(b);self.tri.push(c);}
     void thread(int a,int b,int scale,int pull){int dx=self.x[a*3]-self.x[b*3];int dy=self.x[a*3+1]-self.x[b*3+1];int dz=self.x[a*3+2]-self.x[b*3+2];self.ea.push(a);self.eb.push(b);self.len.push(m_max(whole_root_(dx*dx+dy*dy+dz*dz)*scale/1000,16));self.pull.push(pull);}
     // Threads along every side of every triangle, and a weaker one across each fold.
@@ -27,22 +27,22 @@ export struct Hanging { Physique b;Rig fit;List<int> x;List<int> was;List<int> r
         Table_ over=pairs_(self.tri.len()*2);List<int> ba=new List<int>();List<int> bb=new List<int>();List<int> fa=new List<int>();List<int> fb=new List<int>();
         for(int t=0;t<self.tri.len();t+=3){for(int e=0;e<3;e+=1){int i=self.tri[t+e];int j=self.tri[t+(e+1)%3];int z=self.tri[t+(e+2)%3];int a=m_min(i,j);int d=m_max(i,j);int f=over.find(a,d);
             if(f<0){over.put(a,d,z);int s=1000;if(self.kind[a]==IS_CUFF&&self.kind[d]==IS_CUFF){s=900;}self.thread(a,d,s,500);}else{ba.push(f);bb.push(z);fa.push(a);fb.push(d);}}}
-        for(int i=0;i<ba.len();i+=1){if(ba[i]!=bb[i]){int k=limp;int u=self.kind[ba[i]];int v=self.kind[bb[i]];if(u!=IS_BODY&&v!=IS_BODY){k=firm;}int e=self.ea.len();self.thread(ba[i],bb[i],1000,k);
+        for(int i=0;i<ba.len();i+=1){if(ba[i]!=bb[i]){int k=limp;int u=self.kind[ba[i]];int v=self.kind[bb[i]];if((u!=IS_BODY&&v!=IS_BODY)||u==IS_BAND||v==IS_BAND){k=firm;}int e=self.ea.len();self.thread(ba[i],bb[i],1000,k);
             // Cloth is cut from flat pieces and would lie flat if it were let. Only the collar's fold is pressed in.
             if(u!=IS_LEAF&&v!=IS_LEAF){self.len[e]=self.flat_(ba[i],bb[i],fa[i],fb[i]);}}}}
     // How far apart two corners would be with the two triangles between them opened out flat about the side a b that they share.
     int flat_(int p,int q,int a,int b){P3 o=self.fine_(a);P3 e=less(self.fine_(b),o);int l=m_max(whole_root_(e.x*e.x+e.y*e.y+e.z*e.z),1);P3 u=less(self.fine_(p),o);P3 v=less(self.fine_(q),o);int s=(u.x*e.x+u.y*e.y+u.z*e.z)/l;int t=(v.x*e.x+v.y*e.y+v.z*e.z)/l;int h=whole_root_(m_max(u.x*u.x+u.y*u.y+u.z*u.z-s*s,0))+whole_root_(m_max(v.x*v.x+v.y*v.y+v.z*v.z-t*t,0));return m_max(whole_root_(h*h+(s-t)*(s-t)),16);}
     P3 fine_(int i){return p3(self.x[i*3],self.x[i*3+1],self.x[i*3+2]);}
-    void button(int a,int b){self.ea.push(a);self.eb.push(b);self.len.push(5*PIN*PER_MM/2);self.pull.push(500);}
+    void button(int a,int b){self.ea.push(a);self.eb.push(b);self.len.push(4*PIN*PER_MM);self.pull.push(500);}
     // Moves every corner as the bones nearest it move from one rig to the next.
     void carry(Rig a,Rig b){List<At_> p=a.all();List<At_> q=b.all();List<int> x=self.x;List<int> was=self.was;
         for(int i=0;i<self.points();i+=1){int o=i*3;P3 at_=self.at_(i);int mx=0;int my=0;int mz=0;for(int k=0;k<3;k+=1){int w=self.share[o+k];if(w==0){continue;}P3 l=p[self.bone[o+k]].back(at_);P3 r=q[self.bone[o+k]].put(l.x,l.y,l.z);mx+=(r.x-at_.x)*w;my+=(r.y-at_.y)*w;mz+=(r.z-at_.z)*w;}
             mx=mx*PIN/1024;my=my*PIN/1024;mz=mz*PIN/1024;x[o]=x[o]+mx;x[o+1]=x[o+1]+my;x[o+2]=x[o+2]+mz;was[o]=was[o]+mx;was[o+1]=was[o+1]+my;was[o+2]=was[o+2]+mz;if(self.held[i]>0){for(int c=0;c<3;c+=1){self.hang[o+c]=x[o+c];}}}}
     // A sixtieth of a second in `steps` parts. air: the pull on the cloth, mm/s^2. keep: how much of its speed cloth keeps each step, thousandths.
     void live(Felt f,P3 air,int steps,int keep){
-        int n=self.points();List<int> x=self.x;List<int> was=self.was;List<int> ea=self.ea;List<int> eb=self.eb;List<int> len=self.len;List<int> pull=self.pull;int per=60*steps;int ax=air.x*512/per/per;int ay=air.y*512/per/per;int az=air.z*512/per/per;int m=ea.len();List<int> wet=self.wet;
-        for(int s=0;s<steps;s+=1){
-            for(int o=0;o<n*3;o+=1){int a=ax;if(o%3==0){a+=self.tug[o/3]*512/per/per;}if(o%3==1){a=ay;}if(o%3==2){a=az;}int v=m_clamp((x[o]-was[o])*keep/1000,-3000,3000);was[o]=x[o];x[o]=x[o]+v+a;}
+        int n=self.points();List<int> x=self.x;List<int> was=self.was;List<int> ea=self.ea;List<int> eb=self.eb;List<int> len=self.len;List<int> pull=self.pull;int per=60*steps;int m=ea.len();List<int> wet=self.wet;
+        for(int s=0;s<steps;s+=1){int ax=this_step(air.x,s,per);int ay=this_step(air.y,s,per);int az=this_step(air.z,s,per);
+            for(int o=0;o<n*3;o+=1){int a=ax;if(o%3==0){a+=this_step(self.tug[o/3],s,per);}if(o%3==1){a=ay;}if(o%3==2){a=az;}int v=m_clamp((x[o]-was[o])*keep/1000,-3000,3000);was[o]=x[o];x[o]=x[o]+v+a;}
             for(int e=0;e<m;e+=1){int a=ea[e]*3;int b=eb[e]*3;int dx=x[b]-x[a];int dy=x[b+1]-x[a+1];int dz=x[b+2]-x[a+2];int rest=len[e];int ll=dx*dx+dy*dy+dz*dz;int l=(rest+ll/rest)/2;if(l>rest*9/8||l<16){l=m_max((l+ll/m_max(l,1))/2,16);}int go=l-rest;int k=pull[e];if(k<500){k=k*(1000-(wet[ea[e]]+wet[eb[e]])*3/8)/1000;}else if(go<0){k=330;}
                 int w=go*k*1024/1000/l;int px=(dx*w)>>10;int py=(dy*w)>>10;int pz=(dz*w)>>10;x[a]=x[a]+px;x[a+1]=x[a+1]+py;x[a+2]=x[a+2]+pz;x[b]=x[b]-px;x[b+1]=x[b+1]-py;x[b+2]=x[b+2]-pz;}
             for(int i=0;i<n;i+=1){int o=i*3;int w=self.held[i];if(w>0){for(int c=0;c<3;c+=1){x[o+c]=x[o+c]+(self.hang[o+c]-x[o+c])*w/1000;}}
@@ -78,7 +78,7 @@ export struct Hanging { Physique b;Rig fit;List<int> x;List<int> was;List<int> r
         if(!facing&&!folded){int a=r[o]-r[p];int b=r[o+1]-r[p+1];int c=r[o+2]-r[p+2];if(a*a+b*b+c*c<200000){return;}}       // neighbours, within 14 mm of each other in the cut
         if((facing||folded)&&self.rank[i]!=self.rank[j]){ // one is meant to be outside the other
             int s=1;if(self.rank[i]<self.rank[j]){s=-1;}int ux=self.nx[o]+self.nx[p];int uy=self.nx[o+1]+self.nx[p+1];int uz=self.nx[o+2]+self.nx[p+2];int l=m_max(whole_root_(ux*ux+uy*uy+uz*uz),1);ux=ux*1024/l;uy=uy*1024/l;uz=uz*1024/l;
-            int h=((dx*ux+dy*uy+dz*uz)>>10)*s;if(h>=CLEAR){return;}int side=dd-h*h;if(side>CLEAR*CLEAR*4){return;}int go=(CLEAR-h)*s*300/1000;self.push_(o,p,ux*go/1024,uy*go/1024,uz*go/1024);return;}
+            int h=((dx*ux+dy*uy+dz*uz)>>10)*s;int side=dd-h*h;int hold=m_max(self.laid[i],self.laid[j]);if(h>=CLEAR){if(facing&&hold>0&&side<CLEAR*CLEAR*4){int go=(CLEAR-h)*s*hold/1000;self.push_(o,p,ux*go/1024,uy*go/1024,uz*go/1024);}return;}if(side>CLEAR*CLEAR*4){return;}int go=(CLEAR-h)*s*300/1000;self.push_(o,p,ux*go/1024,uy*go/1024,uz*go/1024);return;}
         if(dd>=CLEAR*CLEAR){return;}int l=m_max(whole_root_(dd),32);int go=(CLEAR-l)*400/1000;self.push_(o,p,dx*go/l,dy*go/l,dz*go/l);}
     // Pushed apart without being given speed.
     void push_(int o,int p,int a,int b,int c){List<int> x=self.x;List<int> w=self.was;x[o]=x[o]+a;x[o+1]=x[o+1]+b;x[o+2]=x[o+2]+c;x[p]=x[p]-a;x[p+1]=x[p+1]-b;x[p+2]=x[p+2]-c;w[o]=w[o]+a;w[o+1]=w[o+1]+b;w[o+2]=w[o+2]+c;w[p]=w[p]-a;w[p+1]=w[p+1]-b;w[p+2]=w[p+2]-c;}
@@ -87,4 +87,6 @@ export struct Hanging { Physique b;Rig fit;List<int> x;List<int> was;List<int> r
     int torn(){int n=0;for(int e=0;e<self.ea.len();e+=1){if(self.pull[e]>=500&&self.len[e]>=1024&&self.long_(e)>1250){n+=1;}}return n;}
     int long_(int e){int a=self.ea[e]*3;int b=self.eb[e]*3;int dx=self.x[a]-self.x[b];int dy=self.x[a+1]-self.x[b+1];int dz=self.x[a+2]-self.x[b+2];return whole_root_(dx*dx+dy*dy+dz*dz)*1000/self.len[e];}
 }
-export Hanging hanging(Physique b,Rig fit){return new Hanging{b:b,fit:fit,x:new List<int>(),was:new List<int>(),rest:new List<int>(),tri:new List<int>(),kind:new List<int>(),side:new List<int>(),rank:new List<int>(),bone:new List<int>(),share:new List<int>(),held:new List<int>(),hang:new List<int>(),ea:new List<int>(),eb:new List<int>(),len:new List<int>(),pull:new List<int>(),head:new List<int>(32768,-1),after:new List<int>(),nx:new List<int>(),off:new List<int>(),turn:0,tug:new List<int>(),along:new List<int>(),deep:new List<int>(),whole:new List<int>(),wet:new List<int>(),lift:96,grip:400};}
+// What a pull of so many mm/s^2 adds in one step, 1/512 mm. It comes to little more than one, so what a step leaves over is kept for the next.
+int this_step(int pull,int s,int per){int all_=pull*512/per;return (s+1)*all_/per-s*all_/per;}
+export Hanging hanging(Physique b,Rig fit){return new Hanging{b:b,fit:fit,x:new List<int>(),was:new List<int>(),rest:new List<int>(),tri:new List<int>(),kind:new List<int>(),side:new List<int>(),rank:new List<int>(),bone:new List<int>(),share:new List<int>(),held:new List<int>(),hang:new List<int>(),ea:new List<int>(),eb:new List<int>(),len:new List<int>(),pull:new List<int>(),head:new List<int>(32768,-1),after:new List<int>(),nx:new List<int>(),off:new List<int>(),turn:0,tug:new List<int>(),along:new List<int>(),deep:new List<int>(),whole:new List<int>(),wet:new List<int>(),laid:new List<int>(),lift:96,grip:400};}

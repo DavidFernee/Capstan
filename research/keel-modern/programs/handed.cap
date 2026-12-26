@@ -1,0 +1,29 @@
+// Sailing jackets for the crew of Enterprize, hung on each of them and written down for the ship's own program.     handed WHO CORNERS FEW OPEN RAIN
+// WHO: 0 to 7, the eight of research/keel-k7/people/crew_down.cap; CORNERS: about how many, 6000 or so; FEW: how many for a phone, 2000 or so; OPEN: how many mm the zip is open; RAIN: seconds of a downpour.
+//
+// Writes jacketWHO.csv, and jacketWHO_far.csv with the few, whole numbers only. First: corners, triangles, height of the person in mm. Then a line for each corner:
+//   where it is in the pose `hanging()`, 1/32 mm (x to their left, y up, z ahead, from the middle of the pelvis);  its normal, 1/16384;  its colour, 0xRRGGBB as a number;
+//   which piece (0 body, 1 flap over the zip, 2 the stand of the collar, 3 hood, 4 cuff);  how wet, thousandths, which for a coated shell says how many beads stand on it;
+//   then four of the 64 bones of research/keel-athletes/lib/borne.cap and the share it follows each by, 1024 in all.
+// Then a line for each triangle.
+int upto_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// The same people as in crew_down.cap: height, weight, age, how trained, breadth of the shoulders and length of the legs.
+Physique hand_(int i){int tall=1697;int kg=92;int age=58;bool she=false;int able=420;int wide=204;
+    if(i==1){tall=1607;kg=54;age=27;she=true;able=520;wide=191;}if(i==2){tall=1820;kg=92;age=34;able=860;wide=212;}if(i==3){tall=1667;kg=80;age=46;she=true;able=420;wide=196;}if(i==4){tall=1532;kg=49;age=22;she=true;able=560;wide=190;}if(i==5){tall=1777;kg=96;age=39;able=620;wide=211;}if(i==6){tall=1742;kg=65;age=31;able=600;wide=202;}if(i==7){tall=1642;kg=79;age=52;able=640;wide=208;}
+    Grown kind=Grown.Man;if(she){kind=Grown.Woman;}Physique b=adult_of(kind,tall,kg,age).trained(able);b.shoulder=wide;if(i==1){b.legs=525;}if(i==2){b.legs=530;}if(i==6){b.legs=531;}if(i==7){b.legs=516;}return b;}
+Stance on_deck(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*105,-260,0);p.forearm(s,a*80,-250,0);p.hand(s,a*305,-952,0);p.palm(s,-a*939,-300,170);p.fingers(s,330,120,240);p.thigh(s,a*10,-420,0);p.shin(s,a*5,-420,-10);}return p;}
+struct Lines { List<CsvText> l;CsvText now_;int n;
+    void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+int main(){List<Tainted> l=args(5,5,24);if(l.len()!=5){return 2;}int who=upto_(l[0],7);int most=upto_(l[1],30000);int few=upto_(l[2],30000);int open=upto_(l[3],600);int rain=upto_(l[4],600);if(who<0||most<500||few<500||open<0||rain<0){return 2;}
+    if(let here=host_start_directory("write,create")){Physique b=hand_(who);Shirt s=cut_shirt(b,sailing_jacket(!b.woman));if(s.over_at[1]<0){println("FAIL: could not be cut");return 1;}s.zipped(open);s.put_on(b,on_deck(),50,none,none);Hanging h=s.h;
+        for(int size=0;size<2;size+=1){if(size==1){most=few;}Fewer f=fewer(h,most);
+        // Deck colours: a red body, and navy over the shoulders, the hood and the cuffs; a band on each upper arm that sends light back.
+        int red=0xC8321E;int navy=0x1B2A44;Felt g=under_them(b,s.stood);int close=1<<30;Lines o=new Lines{l:new List<CsvText>(),now_:"",n:0};int n=f.from.len();o.add($"{n},{f.tri.len()/3},{b.tall}\n");P3 root=s.stood.pelvis.o;Rig cut_in=h.fit;lay_fingers(b,cut_in);Sharer w=sharer(b,cut_in);
+        for(int i=0;i<n;i+=1){int v=f.from[i];int k=h.kind[v];P3 at_=h.placed(v);int up=(at_.y-s.high)/s.per;bool arm=k==IS_BODY&&(s.past_armhole(at_,0)>0||s.past_armhole(at_,1)>0);int rgb=red;if(k==IS_STAND||k==IS_LEAF||up>-150){rgb=navy;}if(k==IS_BAND){rgb=red;}if(k==IS_CUFF){rgb=navy;}if(arm&&up< -205&&up> -245){rgb=0xD8DADC;}
+            g.feel(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);close=m_min(close,g.d);int damp=0;if(rain>0){damp=m_clamp(f.nor[i*3+1]*rain/200+rain*4,0,1000);}
+            w.of(at_);int z=i*4;o.add($"{f.pos[i*3]-root.x},{f.pos[i*3+1]-root.y},{f.pos[i*3+2]-root.z},{f.nor[i*3]},{f.nor[i*3+1]},{f.nor[i*3+2]},{rgb},{k},{damp},{w.bone[z]},{w.share[z]},{w.bone[z+1]},{w.share[z+1]},{w.bone[z+2]},{w.share[z+2]},{w.bone[z+3]},{w.share[z+3]}\n");}
+        for(int t=0;t<f.tri.len();t+=3){o.add($"{f.tri[t]},{f.tri[t+1]},{f.tri[t+2]}\n");}
+        println($"{who}: {b.tall} mm, {h.points()} corners made {n}, {f.tri.len()/3} triangles; nearest to skin {close}/32 mm; {h.torn()} of {h.ea.len()} threads drawn out");
+        string name=$"jacket{who}.csv";if(size==1){name=$"jacket{who}_far.csv";}if(let path=validate_path(name)){if(dir_write_csv(here,path,o.all())!=0){return 1;}}}return 0;}
+    return 5;}
