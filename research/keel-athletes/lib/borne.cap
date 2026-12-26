@@ -1,6 +1,6 @@
 // Keel athletes: borne. Somebody made once, in a rest pose, and then carried by their bones into any other, many times a second.
 //
-//   Borne w=borne_of(a,paints);                  once: a person takes a minute or two to make
+//   MovingPerson w=moving_person(a,paints);      once: a person takes a minute or two to make
 //   List<Carved> l=w.at_pose(stance);            again and again; each can be given to camera.stand
 //
 // THE BONES. 64 of them, always in this order: pelvis, waist, chest, the six joints of the neck from the lowest, head; then for the left side and
@@ -166,7 +166,7 @@ export void find_what_gives(Physique b,Rig r,List<Borne_> l){int per=PER_MM*(b.t
 bool gives_at_(int bone){if(bone==OF_HEAD_){return false;}if(bone<FIRST_SIDE){return true;}int k=(bone-FIRST_SIDE)%SIDE_BONES;return k!=IN_PALM&&k<IN_FOOT;}
 bool whole_with_(Borne_ w){for(int i=0;i<w.share.len();i+=44){if(w.share[i]!=1024||w.bone[i]!=w.bone[0]){return false;}}return true;}
 // Somebody whole.
-export struct Borne { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying sway;Lungs lungs;
+export struct MovingPerson { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying sway;Lungs lungs;
     // Their rig in another pose, as full of air as their lungs are, with the fingers' bones laid.
     Rig rigged_in(Stance p){Rig r=rigged(self.b,p);r.breathes(self.lungs.shows());lay_fingers(self.b,r);return r;}
     List<Carved> at_pose(Stance p){return self.at_rig(self.rigged_in(p));}
@@ -179,7 +179,9 @@ export struct Borne { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying sway;Lu
 export Felt trunk_felt_(Physique b,Rig r){P3 o=r.waist.o;return felt(body_clay_(b,r,false),p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000),200);}
 bool same_shape_(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.tri.len()){return false;}for(int i=0;i<a.pos.len();i+=97){if(a.pos[i]!=b.pos[i]){return false;}}return true;}
 // The person as they are: dressed as they are dressed, looking as they look. They are put into the rest pose, and left in it.
-export Borne borne_of(Athlete a,Paints paints){a.pose=rest_pose();a.minded=none;a.whole=true;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);Sharer s=sharer(a.b,r);Borne w=new Borne{b:a.b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(a.b)};
+export MovingPerson moving_person(Athlete a,Paints paints){a.pose=rest_pose();a.minded=none;a.whole=true;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);Sharer s=sharer(a.b,r);MovingPerson w=new MovingPerson{b:a.b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(a.b)};
     for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;for(int k=0;k<a.kept.len();k+=1){if(same_shape_(a.kept[k].f,f)){int what=a.kept[k].what;bone=OF_HEAD_;if(what<2){bone=FIRST_SIDE+what*SIDE_BONES+IN_FOOT;}}}
         if(f.parts.len()>0&&f.parts[0].matter==OF_EYEBALL){bone=OF_HEAD_;}if(bone>=0){w.l.push(borne_whole(f,bone));}else{s.cloth=f.parts.len()>0&&f.parts[0].matter==OF_CLOTH;w.l.push(borne_by(s,f));}}
     find_what_gives(a.b,r,w.l);return w;}
+// The old name of `moving_person`, kept for the programs that still use it.
+export MovingPerson borne_of(Athlete a,Paints paints){return moving_person(a,paints);}
