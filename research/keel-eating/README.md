@@ -11,6 +11,7 @@ for each Morsel q in m.taken: q.at, q.place, q.ml, q.bitten                     
 Floss left=m.food_at(ms);                           // what is left on the stick
 
 Drinks d=drinking(b,face,base,1,stands,150,24,2,seed);   Drinking g=d.at(base,ms);           // 150 ml in a tumbler, two sips of 24 ml
+Drinks c=drinking_mug(b,face,base,1,stands,250,24,2,seed);                                   // the same, from a mug by its handle
 
 Spooned y=spooning(b,face,base,1,stands,6,3,SWALLOWED,seed);     // yogurt from a bowl; `stands` is where the middle of the bowl's foot is
 Spooned f=forking(b,face,base,1,stands,4,3,40,seed);             // food of hardness 40 from a plate, chewed
@@ -23,7 +24,7 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 | `lib/arms` | Grips made by the hand's own muscles; an arm brought to where a hand must be; how far each joint is then bent |
 | `lib/reach` | A hand's way there and back; of all the ways to hold a thing somewhere, the one easiest on the wrist |
 | `lib/floss`, `lib/meal` | Fairy floss that gets smaller where it is taken, and somebody eating it |
-| `lib/sip` | Drinking from a tumbler that is tilted as far as the water in it needs |
+| `lib/sip` | Drinking from a tumbler, or from a mug by its handle, tilted as far as the water in it needs |
 | `lib/spoon` | Eating from a bowl with a spoon, or from a plate with a fork |
 | `lib/dinner` | Food held down with a fork, cut with a knife and eaten, both hands at once |
 | `lib/clear` | How near anything is to the face and to anything else, and how a face squeezes floss |
@@ -47,15 +48,17 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 No measurement was found for these, so they are guesses, and marked as such in the code: how long floss takes to melt in a mouth and how it tears; how deep a
 bite of it goes; how the number of chews goes with the size of a mouthful; how far a cheek fills; what the tongue does; how far a head tips back; the shape and size of the fork and the plate, how steeply
 a fork goes in (52 degrees); everything about the knife, the cutting and the food cut and how far past the lips; how far
-a tumbler leans in a hand (17 degrees, which is what lets the elbow stay down). A tumbler goes faster on its way than the twenty adults' did: up to 830 mm a second
+a tumbler leans in a hand (17 degrees, which is what lets the elbow stay down); and all of the mug: its size (82 by 110 mm, a large one with a handle for a whole hand), and that its handle
+rolls 20 degrees in the fingers between the table and the lips. Held one way throughout, either the wrist was bent too far at the table or the elbow was nearly as high as the shoulder. A tumbler goes faster on its way than the twenty adults' did: up to 830 mm a second
 against their 273 to the mouth, though the times taken are theirs.
 
 ## What is checked
 
-`sh research/keel-eating/check.sh`, a little over two minutes on four cores. It goes through whole meals and drinks of women and men, either hand, standing and sitting, and fails if
+`sh research/keel-eating/check.sh`, about two and a half minutes on four cores. It goes through whole meals and drinks of women and men, either hand, standing and sitting, and fails if
 
 - a wrist, forearm or elbow is bent further than people's go, or an arm does not reach;
 - a hand, stick, tumbler, spoon or fork is in the face, a spoon, fork or knife goes through its dish, the knife, the fork or either hand goes through another, a full spoon tips more than 12 degrees, a finger is in the tumbler or the table, or floss is in the face once squeezed;
+- a finger is more than 3 mm in a mug's handle, about what its flesh gives. The most found is 2.9, for a moment as the hand closes or the handle rolls; held, it is 1;
 - a drop would be spilt on the way, or the water is not at the lip while it is drunk;
 - chewing is off the measured counts, the lips part while chewing, or any part of the mouth jumps.
 
@@ -72,6 +75,7 @@ with nothing to photograph), `EATING` (pictures with floss and tumbler) and `SPO
 - Water does not slosh; it only lies level. Floss does not pull out into strands.
 - A spoon turns the forearm further than the 45 adults did, and bends the wrist back up to 51 degrees against their 25 to 32.
 - Inside the mouth itself, within 32 mm of the middle of the lips, nothing checks a spoon or fork against teeth or cheeks.
-- The fork and plate have no picture yet, and food on a plate does not get less.
+- At the lips a mug bends the elbow to 141 to 144 degrees, close to the 145 that is its limit here, against 136 with a tumbler. A small mug, held by two or three fingers, is not done.
+- The mug, the fork and the plate have no picture yet, and food on a plate does not get less.
 - How hard food is to cut is not worked out: a cut takes four strokes, stops about 4 mm above the plate, and what is left is taken to pull apart.
 - A cup by its handle; and the same holding and lifting by the robot hands.

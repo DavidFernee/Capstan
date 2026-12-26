@@ -4,8 +4,9 @@
 //   t.bring(pose,frames,base,ms);  t.lies(pose,ms);                              the arm and the hand at a moment
 //   Placed p=easiest(b,base,side,at,along,across,place,way,near,turns,back);     the way to hold something there that bends the wrist least
 export const int ON_CHEST=0;export const int ON_MOUTH=1;export const int ON_FOOD=2;export const int ON_ROOM=3;export const int AT_EASE=4;       // what a key goes with. AT_EASE: wherever the base has that hand
-// Where a hand is to be at a time, in the frame of what it goes with. shut: 0 its grip's `open`, 1024 its `shut`, below nought the base's own hand.
-export struct Key { int at;int on;At_ h;P3 elbow;int shut; }
+// Where a hand is to be at a time, in the frame of what it goes with. shut: 0 its grip's `open`, 1024 its `shut`, below nought the base's own hand. roll: 0 its first
+// grip, 1024 its second, if what it holds turns in the fingers.
+export struct Key { int at;int on;At_ h;P3 elbow;int shut;int roll; }
 export At_ within(At_ f,At_ h){return new At_{o:f.put(h.o.x,h.o.y,h.o.z),x:one_long(three_sum(f.x,h.x.x,f.y,h.x.y,f.z,h.x.z)),y:one_long(three_sum(f.x,h.y.x,f.y,h.y.y,f.z,h.y.z)),z:one_long(three_sum(f.x,h.z.x,f.y,h.z.y,f.z,h.z.z))};}
 export At_ seen_from(At_ f,At_ h){return new At_{o:f.back(h.o),x:way_seen_(f,h.x),y:way_seen_(f,h.y),z:way_seen_(f,h.z)};}
 export P3 way_seen_(At_ f,P3 a){return p3(dot_(f.x,a),dot_(f.y,a),dot_(f.z,a));}
@@ -29,15 +30,18 @@ export Placed easiest(Physique b,Stance base,int s,P3 at_,P3 along,P3 across,P3 
             if(k<best.strain){best=new Placed{h:h,elbow:e,strain:k};}}}
     return best;}
 export int by_seed_(int seed,int k,int most){return m_abs(fx_hash(seed,k,1171))%m_max(most,1);}
-export Key key_(int at,int on,At_ frame,At_ ch,Placed p,int shut){return new Key{at:at,on:on,h:seen_from(frame,p.h),elbow:way_seen_(ch,p.elbow),shut:shut};}
-export Key ease_key_(int at){return new Key{at:at,on:AT_EASE,h:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},elbow:p3(0,-WHOLE,0),shut:-1};}
+export Key key_(int at,int on,At_ frame,At_ ch,Placed p,int shut){return new Key{at:at,on:on,h:seen_from(frame,p.h),elbow:way_seen_(ch,p.elbow),shut:shut,roll:0};}
+export Key ease_key_(int at){return new Key{at:at,on:AT_EASE,h:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},elbow:p3(0,-WHOLE,0),shut:-1,roll:0};}
 // The same key, further from what it goes with.
-export Key further_(Key k,int at,P3 way,int far,int shut){At_ h=new At_{o:along_by(k.h.o,way,far),x:k.h.x,y:k.h.y,z:k.h.z};return new Key{at:at,on:k.on,h:h,elbow:k.elbow,shut:shut};}
-export Key stays_(Key k,int at,int shut){return new Key{at:at,on:k.on,h:k.h,elbow:k.elbow,shut:shut};}
+export Key further_(Key k,int at,P3 way,int far,int shut){At_ h=new At_{o:along_by(k.h.o,way,far),x:k.h.x,y:k.h.y,z:k.h.z};return new Key{at:at,on:k.on,h:h,elbow:k.elbow,shut:shut,roll:k.roll};}
+export Key stays_(Key k,int at,int shut){return new Key{at:at,on:k.on,h:k.h,elbow:k.elbow,shut:shut,roll:k.roll};}
 export At_ room_frame(){return new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
 // One arm's keys, in order of time.
-export struct Track { Physique b;int s;Grasp grip;List<Key> l;bool level;bool steady;          // level: what it holds must not tip on the way; steady: nor roll
+export struct Track { Physique b;int s;Grasp grip;Grasp then;List<Key> l;bool level;bool steady;bool hooks;          // level: what it holds must not tip on the way; steady: nor roll; hooks: fingers bend at their middles before their knuckles, as they do going into a handle
     void push(Key k){self.l.push(k);}
+    // How it is held when it has turned so far from the first grip to the second; and how it is held at a moment.
+    Grasp held_(int roll){if(roll<=0){return self.grip;}if(roll>=1024){return self.then;}Grasp a=self.grip;Grasp c=self.then;P3 y=one_long(partly_to(a.along,c.along,roll));return new Grasp{shut:between_(a.shut,c.shut,roll,1024),open:between_(a.open,c.open,roll,1024),at:partly_to(a.at,c.at,roll),along:y,across:square_to(partly_to(a.across,c.across,roll),y)};}
+    Grasp held(int ms){int i=self.after_(ms);Key a=self.l[i];Key c=self.l[i+1];return self.held_(a.roll+(c.roll-a.roll)*softly(m_clamp(ms,a.at,c.at),a.at,c.at)/1024);}
     int after_(int ms){int i=0;while(i<self.l.len()-2&&self.l[i+1].at<=ms){i+=1;}return i;}
     // The arm brought to where its keys have it; how far short it is, 1/32 mm. on: the frames ON_CHEST to ON_ROOM; base: the rest of the body then.
     // The hand goes by a curve through its keys, and stops where two of them are alike.
@@ -48,15 +52,17 @@ export struct Track { Physique b;int s;Grasp grip;List<Key> l;bool level;bool st
         At_ u=self.wrist_at_(p,w,ea);At_ d=self.wrist_at_(p,z,ec);At_ m=wrist_between_(u,d,k);
         int off=arm_to(self.b,p,s,new At_{o:o,x:w.x,y:w.y,z:w.z},one_long(partly_to(ea,ec,k)));At_ g=within(boned(self.b,p).fore[s],m);
         // Then turned, by the least that does it, so that the thing goes evenly from the way it points at one to the way it points at the other.
-        if(self.level&&(a.shut>0||c.shut>0)){P3 is=way_in_world(g,s,self.grip.along);P3 to=one_long(partly_to(way_in_world(w,s,self.grip.along),way_in_world(z,s,self.grip.along),k));g=new At_{o:g.o,x:swung_with_(g.x,is,to),y:swung_with_(g.y,is,to),z:swung_with_(g.z,is,to)};
-            if(self.steady){P3 up=way_in_world(g,s,self.grip.across);P3 ought=square_to(partly_to(way_in_world(w,s,self.grip.across),way_in_world(z,s,self.grip.across),k),to);g=new At_{o:g.o,x:swung_with_(g.x,up,ought),y:swung_with_(g.y,up,ought),z:swung_with_(g.z,up,ought)};}}
+        if(self.level&&(a.shut>0||c.shut>0)){Grasp ga=self.held_(a.roll);Grasp gc=self.held_(c.roll);Grasp now=self.held_(a.roll+(c.roll-a.roll)*k/1024);
+            P3 is=way_in_world(g,s,now.along);P3 to=one_long(partly_to(way_in_world(w,s,ga.along),way_in_world(z,s,gc.along),k));g=new At_{o:g.o,x:swung_with_(g.x,is,to),y:swung_with_(g.y,is,to),z:swung_with_(g.z,is,to)};
+            if(self.steady){P3 up=way_in_world(g,s,now.across);P3 ought=square_to(partly_to(way_in_world(w,s,ga.across),way_in_world(z,s,gc.across),k),to);g=new At_{o:g.o,x:swung_with_(g.x,up,ought),y:swung_with_(g.y,up,ought),z:swung_with_(g.z,up,ought)};}}
         turn_hand(p,s,g);return off;}
     // A hand as its own forearm has it, were it where it is asked to be.
     At_ wrist_at_(Stance p,At_ h,P3 e){Stance t=posed_again(p);arm_to(self.b,t,self.s,h,e);return seen_from(boned(self.b,t).fore[self.s],h);}
     At_ there_(Key k,List<At_> on,Rig base){if(k.on==AT_EASE){return base.hand[self.s];}return within(on[k.on],k.h);}
     P3 elbow_(Key k,List<At_> on,Rig base){if(k.on==AT_EASE){return elbow_now_(base,self.s);}At_ c=on[ON_CHEST];return one_long(three_sum(c.x,k.elbow.x,c.y,k.elbow.y,c.z,k.elbow.z));}
-    Wish lies(Stance p,int ms){int i=self.after_(ms);Key a=self.l[i];Key c=self.l[i+1];return between_(self.wish_(p,a.shut),self.wish_(p,c.shut),m_clamp(ms-a.at,0,c.at-a.at),m_max(c.at-a.at,1));}
-    Wish wish_(Stance p,int shut){if(shut<0){int o=12+self.s*27+21;return wished(p.n[o],p.n[o+1],p.n[o+2]);}return between_(self.grip.open,self.grip.shut,shut,1024);}
+    Wish lies(Stance p,int ms){int i=self.after_(ms);Key a=self.l[i];Key c=self.l[i+1];int t=m_clamp(ms-a.at,0,c.at-a.at);int all_=m_max(c.at-a.at,1);Wish u=self.wish_(p,a.shut,a.roll);Wish v=self.wish_(p,c.shut,c.roll);Wish w=between_(u,v,t,all_);
+        if(self.hooks&&a.shut>=0&&c.shut>=0&&a.shut!=c.shut){int late=m_max(2*t-all_,0);int soon=m_min(2*t,all_);if(a.shut>c.shut){late=m_min(2*t,all_);soon=m_max(2*t-all_,0);}Wish kn=between_(u,v,late,all_);Wish mi=between_(u,v,soon,all_);for(int f=0;f<4;f+=1){w.n[knuckle(f)]=kn.n[knuckle(f)];w.n[middle(f)]=mi.n[middle(f)];w.n[end_(f)]=mi.n[end_(f)];}}return w;}
+    Wish wish_(Stance p,int shut,int roll){if(shut<0){int o=12+self.s*27+21;return wished(p.n[o],p.n[o+1],p.n[o+2]);}Grasp g=self.held_(roll);return between_(g.open,g.shut,shut,1024);}
 }
 // A hand k of the way, 0 to 1024, from one way of being bent to another, all seen from the forearm. The turn of the forearm, the bend to palm or back and the bend to
 // thumb or little finger each go straight from what they are to what they will be, so none of them is ever further than at one of the two.
@@ -65,4 +71,4 @@ At_ wrist_between_(At_ a,At_ c,int k){P3 u=one_long(partly_to(p3(a.x.y,a.y.y,a.z
     P3 x=one_long(p3((t.x*w)>>20,u.x,(t.z*w)>>20));P3 y=square_to(p3((t.x*on+z.x*by)>>20,u.y,(t.z*on+z.z*by)>>20),x);return new At_{o:p3(0,0,0),x:x,y:y,z:across_both(x,y)};}
 // What becomes of v when `is` is turned to `to` by the shortest way.
 P3 swung_with_(P3 v,P3 is,P3 to){P3 m=p3(is.x+to.x,is.y+to.y,is.z+to.z);int by=m_max(WHOLE+dot_(is,to),WHOLE/8);int e=(dot_(v,m)<<20)/by;int d=2*dot_(v,is);return one_long(p3(v.x-((m.x*e)>>20)+((to.x*d)>>20),v.y-((m.y*e)>>20)+((to.y*d)>>20),v.z-((m.z*e)>>20)+((to.z*d)>>20)));}
-export Track track(Physique b,int s,Grasp g){return new Track{b:b,s:s,grip:g,l:new List<Key>(),level:false,steady:false};}
+export Track track(Physique b,int s,Grasp g){return new Track{b:b,s:s,grip:g,then:g,l:new List<Key>(),level:false,steady:false,hooks:false};}
