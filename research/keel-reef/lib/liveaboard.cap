@@ -75,6 +75,18 @@ struct Yard {
         self.pole(self.steel, x0, y + 700, z0, x1, y + 700, z1, 9);
         self.pole(self.steel, x0, y + 370, z0, x1, y + 370, z1, 9);
     }
+    // A place on the outer side of a hull, 20 mm proud of the plating: the same shape as `hull` lays.
+    P3 side_(int e, int y, int z) {
+        int u = (z + BOAT_LONG / 2) * 1000 / BOAT_LONG;
+        int fore = m_max(u - 560, 0) * 1000 / 440;
+        int half = 1380 * (1000 - fore * fore / 1000 * fore / 1000) / 1000;
+        int keel = -BOAT_DRAWS + fore * fore / 1000 * fore / 1000 * 1300 / 1000 + m_max(260 - u, 0) * 900 / 260;
+        int top = MAIN_DECK - 60 + fore * fore / 1000 * 900 / 1000;
+        int a = m_clamp((y - keel) * 1000 / (top - keel), 0, 1000);
+        int w = 1000 - (1000 - a) * (1000 - a) / 1000 * (1000 - a) / 1000;
+        w = w * (820 + a * 180 / 1000) / 1000;
+        return self.p(e * (HULL_OUT + half * w / 1000 + 20), y, z);
+    }
     // One hull. e: 1 to port, -1 to starboard.
     void hull(int e) {
         int rows = 60;
@@ -151,7 +163,7 @@ struct Yard {
         // cabins look out through a row of ports
         for (int k = 0; k < 7; k += 1) {
             int z = -8200 + k * 2450;
-            self.box(self.dark, e * (HULL_OUT + 1290), 780, z, e * (HULL_OUT + 1392), 1160, z + 900);
+            self.sheet(self.dark, self.side_(e, 780, z), self.side_(e, 1160, z), self.side_(e, 1160, z + 900), self.side_(e, 780, z + 900));
         }
     }
     // A house on a deck: walls with a band of glass, its front leaning back.
