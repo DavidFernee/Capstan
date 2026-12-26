@@ -47,6 +47,8 @@ export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest
 export void dress_in(List<Sewn> l,Physique b,Stance to,P3 air,int frames){
     Stance from=fitting_pose();Rig was=l[0].fit;for(int i=1;i<=frames;i+=1){Rig now=rigged(b,stance_between(from,to,i,frames));Felt f=under_them(b,now);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);l[g].live(f,air,16,990);}was=now;
         if(i==frames){for(int g=0;g<l.len();g+=1){for(int k=0;k<70;k+=1){l[g].live(f,air,32,988);if(g>0&&k%2==1){l[g].over(f,l[g-1].plain());}}}}}}
+// What was fitted on somebody breathed out as at rest, let out or in by the breath they have now.
+export void fitted_to_breath(List<Sewn> l,Physique b,Stance p,Rig now,P3 air){if(now.air==0){return;}Rig was=rigged(b,p);Felt f=under_them(b,now);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);for(int k=0;k<30;k+=1){l[g].live(f,air,32,988);if(g>0&&k%2==1){l[g].over(f,l[g-1].plain());}}}}
 export Felt under_them(Physique b,Rig now){P3 o=now.waist.o;return felt(body_clay_(b,now,false),p3(o.x-36000,o.y-40000,o.z-36000),p3(o.x+36000,o.y+34000,o.z+36000),288);}
 // How much further out a place must go to lie `clear` over a garment beneath it: from the skin straight below it, outward.
 export int above_(Felt f,Glade g,int x,int y,int z,int clear){f.feel(x,y,z);int d=f.d;if(d>3200||d< -600){return 0;}int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int ux=f.gx*WHOLE/l;int uy=f.gy*WHOLE/l;int uz=f.gz*WHOLE/l;int back=d+40;g.nearest(x-((ux*back)>>20),y-((uy*back)>>20),z-((uz*back)>>20),ux,uy,uz,2600);if(g.hit<0){return 0;}return m_max(g.at_-back+clear,0);}
