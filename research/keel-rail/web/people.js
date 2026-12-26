@@ -31,6 +31,8 @@ void main() {
     vec2 q = (vHue.rg * 255. - 128.) / 10.; float r = length(q), z = lumps(vec2(atan(q.y, q.x) * 7., r * 1.5)); vec3 iris = mix(mix(vec3(.10, .045, .018), vec3(.17, .10, .045), step(.45, vLuck)), vec3(.13, .19, .22), step(.72, vLuck)) * (.7 + .7 * z); iris *= mix(1., .35, smoothstep(4.6, 5.9, r)); c = mix(vec3(.004), iris, smoothstep(1.7, 2.1, r)); c = mix(c, vec3(.56, .52, .48) * (1. - .05 * max(r - 6., 0.)), smoothstep(5.7, 6.2, r)); rough = .07; open *= .75; }
   oOut = vec4(hazed(seen(vAt, n, g, c, rough, f0, open), vAt), 1.); }`;
 const TOPS = [0x23324F, 0xE9E6DF, 0x7A2A2C, 0x2F4A3C, 0x9AA3AA, 0x1E1F22, 0xC9A66B, 0x5C7FA3, 0xD8CFC0, 0x6B4E71, 0xB5583C, 0x3E5C76, 0xF2EFE8, 0x4B4F54, 0x8C9A6B, 0xC77D8E], BELOW = [0x1E2532, 0x2B3A55, 0x6E6350, 0x24262A, 0x4A4F57, 0x3A4C68, 0x8B7D63, 0x30343A];
+// Rows of seats in a carriage: metres to the first row, how many rows, and which way they face, 1 towards the carriage's far end.
+const SEATS = { lead: [[5.705, 4, 1], [8.865, 5, -1], [14.615, 5, 1], [18.565, 4, -1]], middle: [[3.645, 4, 1], [6.805, 5, -1], [12.795, 5, 1], [16.745, 3, -1]] }, SIT_ = 14;
 const EDGE = 1.15, APART = .72, STRIDE_ = 1.36, WALK_ = 6, tint_ = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => v / 255);
 
 class People {
@@ -51,18 +53,21 @@ class People {
         const go = Math.max(1.2 + luck() * 1.2, (d.last || 0) + 1.5 - far / 1.3); d.last = go + far / 1.3; d.n++; p.trip = { stop: i, go, far, wait, to: [d.x - d.q.r[0] * stop.side * 1.1, d.z - d.q.r[2] * stop.side * 1.1], y: q.p[1] + 1.19 }; }
       return doors; });
     // Riders, standing by the doors of any carriage: metres along it and across it.
-    for (const kind of ['lead', 'middle']) { const l = this.riders[kind] = [], X = kind === 'lead' ? [3.62, 13.32, 23.02] : [1.44, 11.38, 21.32]; for (let v = 0; v < 6; v++) { const r = []; for (const x of X) { if (kind === 'lead' && x < 5) continue; const n = 1 + (luck() * 3 | 0), seats = [[-.42, -.55], [.42, .55], [.40, -.5], [-.40, .5]]; for (let k = 0; k < n; k++) { const [a, b] = seats[(k + v) % 4]; const p = this.body(luck, [x + a, 1.19, b], 0); p.turn = luck() * 6.28; if (luck() < .45) p.pose = 5; else if (luck() < .5) p.pose = 3; r.push(p); } } l.push(r); } }
+    for (const kind of ['lead', 'middle']) { const l = this.riders[kind] = [], X = kind === 'lead' ? [3.62, 13.32, 23.02] : [1.44, 11.38, 21.32]; for (let v = 0; v < 6; v++) { const r = []; for (const x of X) { if (kind === 'lead' && x < 5) continue; const n = 1 + (luck() * 3 | 0), seats = [[-.42, -.55], [.42, .55], [.40, -.5], [-.40, .5]]; for (let k = 0; k < n; k++) { const [a, b] = seats[(k + v) % 4]; const p = this.body(luck, [x + a, 1.19, b], 0); p.turn = luck() * 6.28; if (luck() < .45) p.pose = 5; else if (luck() < .5) p.pose = 3; r.push(p); } }
+      // And sitting, somewhat more than a third of the seats taken. The rows are where the carriage's shape has them; the last pair at an end of the short carriage is left empty.
+      for (const [x0, n, face] of SEATS[kind]) for (let i = 0; i < n; i++) for (const b of [-1.20, -.75, .75, 1.20]) { if (luck() > .38) continue; const p = this.body(luck, [x0 + i * .79 - face * .10, 1.185, b], 0); p.turn = face > 0 ? 0 : Math.PI; p.pose = SIT_ + (luck() * 3 | 0); p.tall = .93 + luck() * .07; r.push(p); }
+      l.push(r); } }
   }
   own_(near, key, p) { return (near.get(key(p.p[0], p.p[2])) || []).find(q => q[0] === p.p[0] && q[1] === p.p[2]); }
   body(luck, p, turn) { const u = luck(), who = luck() * 8 | 0; return { p, turn, who, pose: u < .5 ? u * 6 | 0 : u < .74 ? 3 : u < .88 ? 4 : 5, tall: .915 + luck() * .12, tint: [...tint_(TOPS[luck() * TOPS.length | 0]), luck()], more: [...tint_(BELOW[luck() * BELOW.length | 0]), luck() < .7 ? 1 : 0] }; }
   begin() { for (const p of this.at) p.gone = false; }
-  // Everybody in sight of the eye: seconds; the stop where our doors stand open and for how long, or null; the trains, whose riders go with them.
-  seen(eye, t, open, trains) {
+  // Everybody in sight of the eye: aboard: whether the carriage the eye is in counts; seconds; the stop where our doors stand open and for how long, or null; the trains, whose riders go with them.
+  seen(eye, t, open, trains, aboard = true) {
     const l = []; for (const p of this.at) {
       const d = Math.hypot(p.p[0] - eye[0], p.p[2] - eye[2]); if (d > 420) continue; if (p.gone) continue; let at = p.p, turn = p.turn + .1 * Math.sin(t * .23 + p.tint[3] * 60), a = p.pose, b = a < 3 ? (a + 1) % 3 : a, k = a < 3 ? .5 + .5 * Math.sin(t * .31 + p.tint[3] * 90) : 0;
       if (p.trip && open && open.stop === p.trip.stop && open.t > p.trip.go) { const g = p.trip, v = 1.3, run = (open.t - g.go) * v, w = run - g.far; if (w > 1.75) { p.gone = true; continue; } const from = w < 0 ? [p.p[0], p.p[2]] : g.wait, to = w < 0 ? g.wait : g.to, f = w < 0 ? run / g.far : w / 1.75; at = [from[0] + (to[0] - from[0]) * f, w < 0 ? p.p[1] : p.p[1] + (g.y - p.p[1]) * Math.min(1, f * 1.4), from[1] + (to[1] - from[1]) * f]; const want = Math.atan2(to[1] - from[1], to[0] - from[0]); let da = (want - p.turn) % 6.2832; if (da > Math.PI) da -= 6.2832; if (da < -Math.PI) da += 6.2832; turn = w < 0 ? p.turn + da * Math.min(1, run / .7) : want; const s = run / (STRIDE_ * p.tall) * 8, i = Math.floor(s); a = WALK_ + i % 8; b = WALK_ + (i + 1) % 8; k = s - i; }
       l.push([p, [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]], turn, a, b, k, d]); }
-    let n = 0; for (const c of trains) { if (c.bare || !/lead|middle/.test(c.shape)) continue; const kind = /lead/.test(c.shape) ? 'lead' : 'middle', m = c.part; n++; if (Math.hypot(m[12], m[14]) > 160) continue; const sway = Math.sin(t * 1.9 + n) * .01, head = Math.atan2(m[2], m[0]); for (const p of this.riders[kind][n % 6]) { const [x, y, z] = p.p; l.push([p, [0, 1, 2].map(i => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]), p.turn + head + sway, p.pose, p.pose, 0, Math.hypot(m[12], m[14])]); } } return l; }
+    let n = 0; for (const c of trains) { if (c.bare || !/lead|middle/.test(c.shape)) continue; if (!aboard && c.own) { n++; continue; } const kind = /lead/.test(c.shape) ? 'lead' : 'middle', m = c.part; n++; if (Math.hypot(m[12], m[14]) > 160) continue; const sway = Math.sin(t * 1.9 + n) * .01, head = Math.atan2(m[2], m[0]); for (const p of this.riders[kind][n % 6]) { const [x, y, z] = p.p; l.push([p, [0, 1, 2].map(i => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]), p.turn + head + sway, p.pose, p.pose, 0, 0]); const q = l[l.length - 1]; q[6] = Math.hypot(...q[1]); } } return l; }
 }
 // ---- drawing them ----
 Object.assign(Painter.prototype, {

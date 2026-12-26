@@ -61,11 +61,12 @@ def person(path):
         if stuff == EYE: m = centres[(q[:, 2] > centres.mean(0)[2]).astype(int)]; rgb = np.column_stack([128 + (q[:, 1] - m[:, 1]) * 10, 128 + (q[:, 2] - m[:, 2]) * 10, np.full(len(q), 128)])          # where on the eye: the shader draws the rest
         elif stuff == SKIN: hid = np.clip((roots.query_ball_point(q, np.where((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32), 2.6, 5.5), return_length=True) - 4) / np.where((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32), 40., 22.), 0, np.where((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32), .62, .85)) * (q[:, 1] > 1500); rgb = rgb * (1 - hid[:, None]) + np.where((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32), .8, .62)[:, None] * hue * hid[:, None]
         out[k].append((q, src['n'][i], src['bone'][i], np.clip(rgb, 0, 255), np.full(len(q), stuff), f))
+    # Skin is made of patches that do not quite meet. Corners less than 0.8 mm apart are one, or the cracks between them hold the simplifier back and a face loses its shape.
     for m, stuff, sizes in kinds:
         if not m.any(): continue
-        a = p[m].reshape(-1, 3); d = c[m].reshape(-1, 8); v, first, back = np.unique(np.round(a * 4).astype(int), axis=0, return_index=True, return_inverse=True); f = back.reshape(-1, 3); f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+        a = p[m].reshape(-1, 3); d = c[m].reshape(-1, 8); grid = 1.25 if stuff == SKIN else 4.; v, first, back = np.unique(np.round(a * grid).astype(int), axis=0, return_index=True, return_inverse=True); f = back.reshape(-1, 3); f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
         part = connected_components(coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), shape=(len(v),) * 2))[1][f[:, 0]]; f = f[np.bincount(part)[part] > 30]                        # crumbs
-        src = dict(n=unfold(d[first, 6]), bone=np.column_stack([np.minimum(d[first, 3], 12), np.minimum(d[first, 4], 12), np.where(d[first, 3] < 13, d[first, 5], 0) // 257]), rgb=rgb_of(d[first, 7])); tree = cKDTree(v / 4.); q = v / 4.; care = None
+        src = dict(n=unfold(d[first, 6]), bone=np.column_stack([np.minimum(d[first, 3], 12), np.minimum(d[first, 4], 12), np.where(d[first, 3] < 13, d[first, 5], 0) // 257]), rgb=rgb_of(d[first, 7])); tree = cKDTree(v / grid); q = v / grid; care = None
         if m is head:                                                    # the face counts for most: eyes, nose, mouth and ears
             care = .6 + 3 * np.exp(-((q[:, 0] + 85) / 28) ** 2 - ((q[:, 1] - centres[0, 1] + 35) / 55) ** 2); skull = (q, src['n'])
         if stuff in (SHIRT, CLOTH):                                      # cloth hangs over what is under it: smoothed, its edges left where they are
@@ -85,7 +86,9 @@ def person(path):
         for k, want in enumerate(sizes): u, g = fewer(q, f, want, src['n'], 1. if care is None else care); add(k, u, g, src, tree, stuff)
     # Hair: solid from inside the skull out to where its strands lie, and never less than 3 mm above the skin it grows from.
     q, normal = skull; many = roots.query_ball_point(q, 8, return_length=True); grows = (many > 10) & ~((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32)); scalp = q[grows & (q[:, 1] > centres[0, 1] - 60)]; mid = np.array([5., centres[0, 1] + 25, 0]); fill = np.concatenate([mid + (scalp - mid) * k for k in np.arange(.5, 1.0, .06)])
-    lock = hair[(hair[:, 0] > -60) | (hair[:, 1] > centres[0, 1] + 26)]; far = cKDTree(q).query(lock)[0]; pts = np.concatenate([lock, fill]); w = np.concatenate([np.full(len(lock), 1.), np.full(len(fill), 1.5)]); q2, f = shell(pts, w, 5., 1.15, .30 * np.median(roots.query_ball_point(scalp, 5, return_length=True)).clip(3))
+    lock = hair[(hair[:, 0] > -60) | (hair[:, 1] > centres[0, 1] + 50)]; far = cKDTree(q).query(lock)[0]; pts = np.concatenate([lock, fill]); mop = np.median(far) > 12 and np.mean(lock[:, 1] < centres[0, 1] - 40) < .08          # thick hair that stays up: one round shape, not a spike for every curl
+    w = np.concatenate([np.full(len(lock), 1.), np.full(len(fill), 1.5)]); q2, f = shell(pts, w, 5., 2.4 if mop else 1.15, .30 * np.median(roots.query_ball_point(scalp, 5, return_length=True)).clip(3))
+    if mop: near, i = cKDTree(q).query(q2); q2 = q[i] + (q2 - q[i]) * (np.minimum(near, 30 + 25 * (1 - np.exp(-np.maximum(near - 30, 0) / 60))) / np.maximum(near, 1e-6))[:, None]
     near, i = cKDTree(q).query(q2); lift = np.einsum('ij,ij->i', q2 - q[i], normal[i]); up = grows[i] & (near < 16) & (lift < 3.5); q2[up] = q[i[up]] + normal[i[up]] * 3.5; down = ~grows[i] & (near < 9); q2[down] = q[i[down]] - normal[i[down]] * 5
     for k, want in enumerate((3200, 1000, 220)):
         u, g = fewer(q2, f, want); low = np.clip((u[:, 1] - 1480) / 60, 0, 1); bone = np.column_stack([np.full(len(u), 2), np.full(len(u), 1), (110 * (1 - low))]).astype(int); shade = .8 + .3 * np.clip((u[:, 1] - 1560) / 160, 0, 1)

@@ -5,8 +5,9 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 from ground import read, name, at
 
-# From, by way of, to: Flinders Street's platform 3, East Richmond's platform 2, Hawthorn's platform 2.
-START, VIA, END = ((-1640, -250), 'FSS Platform 3'), ((1035, 650), None), ((3336, 173.4), None)
+# From, by way of (two places), to: Flinders Street's platform 3, East Richmond's platform 2, Hawthorn's platform 2.
+# The first by-way is the left of the two local tracks, as trains keep left: the other is for those coming in, and would cross this one twice.
+START, KEEP, VIA, END = ((-1640, -250), 'FSS Platform 3'), ((-1025, -435), None), ((1035, 650), None), ((3336, 173.4), None)
 STOPS = [('FLINDERS STREET', -1629, -255, 170), ('RICHMOND', 375, 365, 60), ('EAST RICHMOND', 1035, 656, 60), ('BURNLEY', 2035, 790, 60), ('HAWTHORN', 3345, 165, 80)]
 # How high the rails lie, metres over the sea, at metres along the way. SUPPOSED: read off the satellite's rough heights and off which road passes over and which under.
 HIGH = [(0, 7.4), (110, 5.6), (300, 5.0), (650, 4.6), (900, 4.8), (1350, 6.0), (1700, 7.6), (1820, 8.6), (2090, 14.3), (2230, 14.3), (2366, 12.7), (2500, 12.2), (2860, 12.0), (3000, 11.0), (3160, 9.4), (3366, 8.8), (3647, 9.6), (4060, 12.4), (4182, 12.6), (4500, 12.3), (4807, 12.4), (5116, 14.6), (5300, 15), (5680, 15.4), (5932, 16.4), (6250, 18)]
@@ -37,16 +38,21 @@ class Line:
                 for r in G[q]:
                     a, b = np.subtract(q, p), np.subtract(r, q)
                     if r != p and a @ b > .94 * np.hypot(*a) * np.hypot(*b): L.add_edge((p, q), (q, r), w=G.edges[q, r]['w'])
-        def go(firsts, goal):
+        def go(firsts, goal, by='w'):
             best = None
             for e in firsts:
                 if e in L:
-                    d_, p = nx.single_source_dijkstra(L, e, weight='w')
+                    d_, p = nx.single_source_dijkstra(L, e, weight=by)
                     for m in G[goal]:
                         if (m, goal) in d_ and (best is None or d_[m, goal] < best[0]): best = d_[m, goal], p[m, goal]
             return best[1]
-        a, v, e = near(*START), near(*VIA), near(*END); one = go([(a, n) for n in G[a]], v); two = go([one[-1]], e); steps = one + two[1:]; way = [steps[0][0]] + [s[1] for s in steps]
-        self.find = lambda a, b: (lambda p: [p[0][0]] + [e[1] for e in p])(go([(near(a, None), n) for n in G[near(a, None)]], near(b, None)))
+        a, k, v, e = (near(*p) for p in (START, KEEP, VIA, END)); steps = go([(a, n) for n in G[a]], k)
+        for goal in (v, e): steps = steps + go([steps[-1]], goal)[1:]; way = [steps[0][0]] + [s[1] for s in steps]
+        def other(a, b, ours, room=2.8):               # a way that keeps off ours: a step within `room` of it counts as twelve
+            off = lambda n: ours.distance(shapely.Point(n[0] / 20, n[1] / 20)) >= room; free = [n for n in G if off(n)]; t = cKDTree(np.array(free) / 20); a, b = (free[t.query(p)[1]] for p in (a, b))
+            for (p, q), (_, r), k in L.edges(data=True): k['off'] = k['w'] * (1 if off(((q[0] + r[0]) / 2, (q[1] + r[1]) / 2)) else 12)
+            p = go([(a, n) for n in G[a]], b, 'off'); return [p[0][0]] + [e[1] for e in p]
+        self.find = other
         def on(way, far):
             gone = 0
             while gone < far:
@@ -66,9 +72,9 @@ class Line:
                     t = [self.l.project(shapely.Point(p)) for p in g.exterior.coords]; k = self.l.project(m); p, q = self.l.interpolate(k), self.l.interpolate(k + 5); side = np.sign((q.x - p.x) * (m.y - p.y) - (q.y - p.y) * (m.x - p.x)); self.stops.append((n_, min(t), max(t), int(side))); break
 
     def back(self, y_of):
-        """The way the other trains come: from Hawthorn's platform for the city to Flinders Street's platform 4, points two metres apart with their heights."""
+        """The way the other trains come: from Hawthorn's platform for the city by the through lines to Flinders Street's far side, never nearer to ours than two trains need to pass. The way into platform 4 is no use: it shares 130 m of rail with ours. Points two metres apart with their heights."""
         def beside(s, off): p, q = self.l.interpolate(s), self.l.interpolate(s + 2); return p.x - (q.y - p.y) / 2 * off, p.y + (q.x - p.x) / 2 * off
-        l = shapely.LineString(np.array(self.find(beside(5990, 4.), beside(200, 3.5))) / 20); n = int(l.length // 2); c = shapely.get_coordinates(shapely.line_interpolate_point(l, np.arange(n) * 2.)); c = np.column_stack([gaussian_filter1d(c[:, k], 5, mode='nearest') for k in (0, 1)]); return np.column_stack([c[:, 0], gaussian_filter1d(y_of(c), 6, mode='nearest'), c[:, 1]])
+        l = shapely.LineString(np.array(self.find(beside(5990, 4.), beside(80, 20.3), self.l)) / 20); n = int(l.length // 2); c = shapely.get_coordinates(shapely.line_interpolate_point(l, np.arange(n) * 2.)); c = np.column_stack([gaussian_filter1d(c[:, k], 5, mode='nearest') for k in (0, 1)]); near = float(shapely.distance(shapely.points(c), self.l).min()); assert near > 3.2, f'the other trains come within {near:.2f} m of ours'; return np.column_stack([c[:, 0], gaussian_filter1d(y_of(c), 6, mode='nearest'), c[:, 1]])
 
     def along(self, p):
         """How far along the way the nearest place to p is, and how far off it p lies."""

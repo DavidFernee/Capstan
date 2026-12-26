@@ -5,13 +5,17 @@ six kilometres of real track, with signals, speed limits, doors, a timetable and
 
 - `lib/driving.cap`: how the train moves and every rule of the game, in Capstan with fixed-point numbers. `programs/checks.cap` checks it.
 - `lib/wreck.cap`: what happens when the train reaches the train in front, or a car on the line. The physics is `lib/pileup.cap` and `lib/crumple.cap`, copied unchanged from `keel-physics`
-  (#1358, at 1a8360d3b; its CRASH.md says how it does against real crash tests). `web/crash.js` shows what they work out: crushed ends, dust, bits, and the same again slowly.
+  (#1358, at 623449c1b; its CRASH.md says how it does against real crash tests). `web/crash.js` shows what they work out: crushed ends, dust, bits, and the same again slowly.
 - `lib/route.cap`: the line's heights and stops, written by `web/world/route.py`.
 - `programs/bake.cap`: prints the carriages (`../keel-twin/metro`, `../keel-twin/lib/rail`) and Flinders Street's building as triangles; `web/pack_shapes.py` packs them.
 - `lib/grand.cap`: more of Flinders Street's building, laid over the twin's.
 - `programs/bake_car.cap` and `web/pack_car.py`: the crossing's car, from `../keel-twin/road`, made light enough for a page.
 - `people/passengers.cap` writes eight of Keel's people (`keel-athletes`, #1367) in ordinary clothes; `web/people.py` packs them in three sizes and `web/people.js` stands them on the platforms and in
-  the carriages. Nobody is ever put on the tracks.
+  the carriages, some of them sitting. Nobody is ever put on the tracks.
+- The mirror outside the cab and the camera in the saloon are the same scene drawn small from another eye, one of them every few frames (`reflect` in `web/draw.js`).
+- `web/test/gauge.js`, run by `web/check.mjs`, looks along the whole line for anything built where a train goes, and that trains the other way keep to a track of their own.
+- `web/check.mjs` also looks from the cab along the line, that nothing of the far country shows over the rails.
+- `../keel-twin/lib/rail` is copied from #1346, except that `lettered` is called `rail_letters` here: another library has that name too.
 - `web/world`: cuts track, bridges, platforms, buildings, water, trees and heights out of open maps into one file of 1.8 MB.
 - `web/world.js` gives those sides; `web/draw.js` and `web/shaders.js` draw them in WebGL 2 with three shadow maps; `web/train.js` places trains and signals; `web/sound.js` works the sound
   out from speed, effort and where each axle is; `web/play.js` is the page. What the driver reads is Shroud's display (`examples/shroud/huds/rail.cap`), told how things stand by `web/display.js`. Sky, haze and finish are `../keel-live/light.js`.
@@ -32,5 +36,5 @@ The data needs Python with numpy, scipy, shapely, pyproj, pyarrow, rasterio, cv2
 ## What it does not do
 
 How an X'Trapolis 100's ends crush is not published, so it is supposed; how far a real one would crumple may be very different. Carriages do not bend in the middle or lose whole parts, and one that
-falls over does not touch a train on the next track. The dust, the bits and the folds in the metal are for show and are not worked out. After a hard crash the carriages are drawn empty. There is no
+falls over does not touch a train on the next track. How much each end is crushed is worked out; the dust and bits are for show. The folds keep the metal's length and follow a US crash test of an older carriage (SOURCES.md); how long a fold is, is supposed. After a hard crash the carriages are drawn empty. There is no
 night. Points, crossings and overhead wire are simplified. Speed on a real phone's graphics chip has not been measured: the checks draw in software. Nobody has judged the sound by ear.
