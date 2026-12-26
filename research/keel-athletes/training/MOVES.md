@@ -28,6 +28,8 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Spin pass, at a run | checked; the turn of the wrists by eye | `spin_pass` | how high the head is, the elbows, how fast the hands go |
 | Shuffling sideways, 1 to 4 m/s, setting off, changing direction and stopping | order of the feet, time down and the turning knee checked; arms, trunk, how far apart the feet go and how long a stride takes, by eye | `shuffle_at`, `shuffled`, `lib/shuffle.cap` | which foot lands where and when both are down or off the ground, how much of the body the measured pushes hold up, how long the turning foot is down and how far its knee gives |
 | Going any way while facing any other: backwards, sideways, on the slant, and changing from one to the next | feet, knees, thighs and the rise of the hips checked backwards and sideways; arms, and speeds between those measured, by eye | `treads`, `going_there`, `gone`, `lib/footwork.cap` | how long a step takes, how long a foot is down, where the toes land and leave, how far a knee folds and a thigh swings, that no foot slides and no knee flicks |
+| Squat, deadlift, bench press, leg press, lunge, pull-up, chin-up, curl | the muscles move the bar; checked, and what does not match yet is listed; grips and stances by eye | `lift_of`, `lifting/` | the most for body weight, mean speeds, angles at the bottom, where the bar slows, how many repetitions: see `lifting/README.md` |
+| Six stretches after lifting | that the muscle is lengthened, and that a body can do it, are checked; the poses by eye | `stretched_at_`, `lib/stretches.cap` | |
 | Walking forwards, 0.7 to 2 m/s | checked; the ankle, and slower than 0.9 m/s, by eye | `going_there`, `lib/footwork.cap` | the knee as the heel comes down, as the weight comes on and in the air; how far the thigh goes; how long a foot is down; how far the hips tip, turn, sway and rise; how far the arms swing |
 | Walking made by the muscles, 0.8 to 1.7 m/s, each person their own way | checked | `stride_of`, `lib/stride.cap`; `own_walk`, `lib/walked.cap` | hip, knee and ankle beside measured people of the same sex, age, height and weight; speed; the floor carrying half of them on each foot; which muscles work when; a heavy body on a small, old person's muscles does not get far |
 | How the trunk goes with the legs, running | hips' tip and chest's turn checked, women's and men's apart; when each comes, and the elbows, by eye | `going_there` | how far the hips tip and the chest turns; how far forward the trunk is |
@@ -60,7 +62,7 @@ Walking, the hips ride over a leg that is nearly straight, tip and sway to the s
 used to tip back like a plank; and a foot goes down up to 43 cm to the outside of a tight corner. Somebody braking hard used to put down again, for a hundredth of a second or two, a foot that had just left
 the ground; now it waits its turn. Thirty metres in 4.2 s asks for a best speed of about 9 m/s, and at that the Illinois run takes ours 16.05 s: the 113 players measured took 16.28, and the professionals among them 16.01.
 
-Next, in this order: the run made by muscles pulling, and the walk's arms and sway; getting up from the back and the side; handball; then the swings of bat, racket, stick and club.
+Next, in this order: the run made by muscles pulling, and the walk's arms and sway; getting up from the back and the side; handball; then the swings of bat, racket, stick and club held to measurements.
 
 ## What nobody can do
 
@@ -92,9 +94,15 @@ a foot that is stood on stays where it is. The moment a ball is met is left alon
 draw what nobody can do.
 
 Both were run over every move in this list. Walking, running any way, the jump shot and the netball shot were clean as written. The other
-sports moves had 61 faults between them as written, and 12 after `lib/doable.cap`. Most of the 12 are the baseball swing, whose hands go round
-with the bat through its owner: that has to be written better, and so do the spike, which falls too fast, and the feet that skid as the mark, the
-header and the serve leave the ground.
+sports moves had 61 faults between them as written, and 12 after `lib/doable.cap`; now 2 and none (the serve's racket turns over too fast behind the back; the other shows only on the woman `doable_checks` uses). A leap or a kick now hangs from its weight: with the arms and trunk as the sport writes them, the middle of the body falls freely off the ground, and nothing pulls it down faster than that with a foot planted (`armed` in `lib/gait.cap`). The hips come out of a landing at the speed they fell, and over a braced leg as if thrown. The golf drive, hockey hit, baseball swing, cover
+drive, forehand, throw and spin pass ask for nothing a body cannot do. What is left as written: the legs of the drop punt and the shot at goal touch as the kick is
+drawn back, the spike falls too fast, and the bowler and the marker drop hard on to the front foot.
+
+A swing that is written pose by pose used to let its feet follow from the poses, so both slid, by up to 20 cm. It can now say where each foot is
+(`Movement.stand` and `swing`, `lib/moves.cap`): the hips go where the poses would have them over those feet, and the legs reach from there. A foot may roll
+on its toes or open on its heel, and nothing else. With both feet up, the body flies as a thrown thing does. The paths of the hands in these swings were found by trying a few hundred small
+changes to each and keeping what took the arms out of the body and the joints back within their range, with the moment of the hit held nearly where it was.
+Where the feet go in the swings is by eye, but for the golfer's and the batter's width of stance, which `holding/` checks.
 
 ## Where the figures come from
 
