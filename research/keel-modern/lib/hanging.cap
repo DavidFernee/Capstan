@@ -1,0 +1,90 @@
+// Keel modern: hanging. Cloth of one or more layers that hangs on somebody: a front that lies over another front, buttons, a collar.
+//
+//   Hanging h=hanging(b,rig);  h.corner(...);  h.face(...);  h.sew();  h.button(i,j);  h.live(felt,air,24);
+//
+// The same way of working as the shared tailor (research/keel-athletes/lib/tailor.cap: extended position based dynamics in small steps, Macklin,
+// Mueller and Chentanez 2016), in the same units, and on the same Felt of the body. What it adds is what an open shirt needs: a stiffness for
+// every thread, so that a front band and a collar hold their shape while the rest is limp; layers that know which of them is outside; cloth
+// that does not go through itself; and water, which makes cloth limp and has it hold on to skin.
+export const int IS_BODY=0;export const int IS_BAND=1;export const int IS_STAND=2;export const int IS_LEAF=3;export const int IS_CUFF=4;
+export const int CLEAR=1800;                      // cloth keeps 3.5 mm from other cloth, in 1/512 mm
+export struct Hanging { Physique b;Rig fit;List<int> x;List<int> was;List<int> rest;List<int> tri;
+    List<int> kind;List<int> side;List<int> rank;             // for each corner: which piece it belongs to; which front, 1 under or 2 over, or 0; how far out it lies among layers
+    List<int> bone;List<int> share;List<int> held;List<int> hang;
+    List<int> ea;List<int> eb;List<int> len;List<int> pull;    // threads: from, to, how long, and how firmly each is kept, thousandths
+    List<int> head;List<int> after;List<int> nx;List<int> off;int turn;List<int> tug;List<int> along;List<int> deep;List<int> whole;List<int> wet;
+    int lift;int grip;                                // along, deep, whole: where on a collar a corner is, from one end, from the fold or seam, and how deep it is cut there; wet: how full of water, thousandths; tug: a hand's pull to the side, mm/s^2, for each corner; how far cloth stays off skin, 1/32 mm; friction, thousandths of what presses
+    int points(){return self.x.len()/3;}
+    P3 at_(int i){return p3(self.x[i*3]/PIN,self.x[i*3+1]/PIN,self.x[i*3+2]/PIN);}
+    P3 placed(int i){return p3(self.rest[i*3],self.rest[i*3+1],self.rest[i*3+2]);}      // where it was in the cut
+    int corner(P3 p,P3 place,int kind,int side,int rank){int i=self.points();
+        self.x.push(p.x*PIN);self.x.push(p.y*PIN);self.x.push(p.z*PIN);for(int c=0;c<3;c+=1){self.was.push(self.x[i*3+c]);self.hang.push(0);self.nx.push(0);}self.rest.push(place.x);self.rest.push(place.y);self.rest.push(place.z);
+        self.kind.push(kind);self.side.push(side);self.rank.push(rank);self.held.push(0);self.off.push(0);self.tug.push(0);self.along.push(0);self.deep.push(0);self.whole.push(0);self.wet.push(0);self.after.push(-1);return i;}
+    void face(int a,int b,int c){self.tri.push(a);self.tri.push(b);self.tri.push(c);}
+    void thread(int a,int b,int scale,int pull){int dx=self.x[a*3]-self.x[b*3];int dy=self.x[a*3+1]-self.x[b*3+1];int dz=self.x[a*3+2]-self.x[b*3+2];self.ea.push(a);self.eb.push(b);self.len.push(m_max(whole_root_(dx*dx+dy*dy+dz*dz)*scale/1000,16));self.pull.push(pull);}
+    // Threads along every side of every triangle, and a weaker one across each fold.
+    void sew(int limp,int firm){
+        Table_ over=pairs_(self.tri.len()*2);List<int> ba=new List<int>();List<int> bb=new List<int>();List<int> fa=new List<int>();List<int> fb=new List<int>();
+        for(int t=0;t<self.tri.len();t+=3){for(int e=0;e<3;e+=1){int i=self.tri[t+e];int j=self.tri[t+(e+1)%3];int z=self.tri[t+(e+2)%3];int a=m_min(i,j);int d=m_max(i,j);int f=over.find(a,d);
+            if(f<0){over.put(a,d,z);int s=1000;if(self.kind[a]==IS_CUFF&&self.kind[d]==IS_CUFF){s=900;}self.thread(a,d,s,500);}else{ba.push(f);bb.push(z);fa.push(a);fb.push(d);}}}
+        for(int i=0;i<ba.len();i+=1){if(ba[i]!=bb[i]){int k=limp;int u=self.kind[ba[i]];int v=self.kind[bb[i]];if(u!=IS_BODY&&v!=IS_BODY){k=firm;}int e=self.ea.len();self.thread(ba[i],bb[i],1000,k);
+            // Cloth is cut from flat pieces and would lie flat if it were let. Only the collar's fold is pressed in.
+            if(u!=IS_LEAF&&v!=IS_LEAF){self.len[e]=self.flat_(ba[i],bb[i],fa[i],fb[i]);}}}}
+    // How far apart two corners would be with the two triangles between them opened out flat about the side a b that they share.
+    int flat_(int p,int q,int a,int b){P3 o=self.fine_(a);P3 e=less(self.fine_(b),o);int l=m_max(whole_root_(e.x*e.x+e.y*e.y+e.z*e.z),1);P3 u=less(self.fine_(p),o);P3 v=less(self.fine_(q),o);int s=(u.x*e.x+u.y*e.y+u.z*e.z)/l;int t=(v.x*e.x+v.y*e.y+v.z*e.z)/l;int h=whole_root_(m_max(u.x*u.x+u.y*u.y+u.z*u.z-s*s,0))+whole_root_(m_max(v.x*v.x+v.y*v.y+v.z*v.z-t*t,0));return m_max(whole_root_(h*h+(s-t)*(s-t)),16);}
+    P3 fine_(int i){return p3(self.x[i*3],self.x[i*3+1],self.x[i*3+2]);}
+    void button(int a,int b){self.ea.push(a);self.eb.push(b);self.len.push(5*PIN*PER_MM/2);self.pull.push(500);}
+    // Moves every corner as the bones nearest it move from one rig to the next.
+    void carry(Rig a,Rig b){List<At_> p=a.all();List<At_> q=b.all();List<int> x=self.x;List<int> was=self.was;
+        for(int i=0;i<self.points();i+=1){int o=i*3;P3 at_=self.at_(i);int mx=0;int my=0;int mz=0;for(int k=0;k<3;k+=1){int w=self.share[o+k];if(w==0){continue;}P3 l=p[self.bone[o+k]].back(at_);P3 r=q[self.bone[o+k]].put(l.x,l.y,l.z);mx+=(r.x-at_.x)*w;my+=(r.y-at_.y)*w;mz+=(r.z-at_.z)*w;}
+            mx=mx*PIN/1024;my=my*PIN/1024;mz=mz*PIN/1024;x[o]=x[o]+mx;x[o+1]=x[o+1]+my;x[o+2]=x[o+2]+mz;was[o]=was[o]+mx;was[o+1]=was[o+1]+my;was[o+2]=was[o+2]+mz;if(self.held[i]>0){for(int c=0;c<3;c+=1){self.hang[o+c]=x[o+c];}}}}
+    // A sixtieth of a second in `steps` parts. air: the pull on the cloth, mm/s^2. keep: how much of its speed cloth keeps each step, thousandths.
+    void live(Felt f,P3 air,int steps,int keep){
+        int n=self.points();List<int> x=self.x;List<int> was=self.was;List<int> ea=self.ea;List<int> eb=self.eb;List<int> len=self.len;List<int> pull=self.pull;int per=60*steps;int ax=air.x*512/per/per;int ay=air.y*512/per/per;int az=air.z*512/per/per;int m=ea.len();List<int> wet=self.wet;
+        for(int s=0;s<steps;s+=1){
+            for(int o=0;o<n*3;o+=1){int a=ax;if(o%3==0){a+=self.tug[o/3]*512/per/per;}if(o%3==1){a=ay;}if(o%3==2){a=az;}int v=m_clamp((x[o]-was[o])*keep/1000,-3000,3000);was[o]=x[o];x[o]=x[o]+v+a;}
+            for(int e=0;e<m;e+=1){int a=ea[e]*3;int b=eb[e]*3;int dx=x[b]-x[a];int dy=x[b+1]-x[a+1];int dz=x[b+2]-x[a+2];int rest=len[e];int ll=dx*dx+dy*dy+dz*dz;int l=(rest+ll/rest)/2;if(l>rest*9/8||l<16){l=m_max((l+ll/m_max(l,1))/2,16);}int go=l-rest;int k=pull[e];if(k<500){k=k*(1000-(wet[ea[e]]+wet[eb[e]])*3/8)/1000;}else if(go<0){k=330;}
+                int w=go*k*1024/1000/l;int px=(dx*w)>>10;int py=(dy*w)>>10;int pz=(dz*w)>>10;x[a]=x[a]+px;x[a+1]=x[a+1]+py;x[a+2]=x[a+2]+pz;x[b]=x[b]-px;x[b+1]=x[b+1]-py;x[b+2]=x[b+2]-pz;}
+            for(int i=0;i<n;i+=1){int o=i*3;int w=self.held[i];if(w>0){for(int c=0;c<3;c+=1){x[o+c]=x[o+c]+(self.hang[o+c]-x[o+c])*w/1000;}}
+                f.feel(x[o]/PIN,x[o+1]/PIN,x[o+2]/PIN);int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int gx=f.gx*1024/l;int gy=f.gy*1024/l;int gz=f.gz*1024/l;self.nx[o]=gx;self.nx[o+1]=gy;self.nx[o+2]=gz;self.off[i]=f.d;int d=f.d-self.lift;
+                if(d<0){int go=m_min(-d,900)*PIN;x[o]=x[o]+gx*go/1024;x[o+1]=x[o+1]+gy*go/1024;x[o+2]=x[o+2]+gz*go/1024;self.rub_(o,gx,gy,gz,go*self.grip/1000+2);}
+                // Wet cloth is drawn on to skin that it comes near, by the water between them, and slides on it less.
+                else if(wet[i]>0&&d<7*PER_MM&&self.kind[i]==IS_BODY){int go=m_min(d,PER_MM)*PIN*wet[i]/9000;x[o]=x[o]-gx*go/1024;x[o+1]=x[o+1]-gy*go/1024;x[o+2]=x[o+2]-gz*go/1024;self.rub_(o,gx,gy,gz,PER_MM*PIN*wet[i]/20000);}}
+            self.turn+=1;if(self.turn%4==0){self.apart();}
+        }}
+    // Friction as Coulomb has it: what presses cloth on skin sets how much of a slide is stopped, and a small one is stopped altogether.
+    void rub_(int o,int gx,int gy,int gz,int most){List<int> x=self.x;List<int> w=self.was;int a=x[o]-w[o];int b=x[o+1]-w[o+1];int c=x[o+2]-w[o+2];int n=(a*gx+b*gy+c*gz)>>10;a-=(n*gx)>>10;b-=(n*gy)>>10;c-=(n*gz)>>10;int l=whole_root_(a*a+b*b+c*c);if(l>most){a=a*most/l;b=b*most/l;c=c*most/l;}
+        w[o]=w[o]+a+((n*gx)>>10);w[o+1]=w[o+1]+b+((n*gy)>>10);w[o+2]=w[o+2]+c+((n*gz)>>10);}
+    // Rain on it for so many seconds. rain: mm an hour; blown: what the wind gives it, mm/s, as it falls at 6500; full: the most water a square metre holds, mg.
+    // A place takes what falls on it by how squarely it faces the rain. What it has no room for runs to the threads below, and water creeps from wet threads to dry.
+    void rained(int rain,int seconds,P3 blown,int full){int n=self.points();List<int> pos=new List<int>();for(int i=0;i<n*3;i+=1){pos.push(self.x[i]/PIN);}List<int> nor=slopes_(pos,self.tri);List<int> w=new List<int>();for(int i=0;i<n;i+=1){w.push(self.wet[i]*1000);}
+        for(int k=0;k<100;k+=1){for(int i=0;i<n;i+=1){int meets=(nor[i*3+1]*6500-nor[i*3]*blown.x-nor[i*3+2]*blown.z)/6500;if(self.kind[i]==IS_LEAF){meets=-meets;}if(meets>0){w[i]=w[i]+rain*278*seconds/100*meets/16384*1000/(full/1000);}}
+            for(int e=0;e<self.ea.len();e+=1){if(self.pull[e]<500){continue;}int a=self.ea[e];int b=self.eb[e];if(self.x[a*3+1]<self.x[b*3+1]){int c=a;a=b;b=c;}int over=w[a]-1000000;if(over>0){w[a]=w[a]-over/3;w[b]=w[b]+over/3;}int more=w[a]-w[b];if(m_abs(more)>300000){w[a]=w[a]-more/14;w[b]=w[b]+more/14;}}}
+        for(int i=0;i<n;i+=1){self.wet[i]=m_clamp(w[i]/1000,0,1000);}}
+    // What it weighs now against what it weighs dry, thousandths. full and dry in mg and g to the square metre.
+    int heavier(int full,int dry){int sum=0;for(int i=0;i<self.points();i+=1){sum+=self.wet[i];}return 1000+sum/m_max(self.points(),1)*(full/1000)/dry;}
+    // On a collar or hood: how far from its fold towards its edge, thousandths.
+    int deep_down(int i,ShirtCut w,int per){if(self.kind[i]!=IS_LEAF){return 0;}int point=1000-rise_(self.along[i],w.from_*per,w.over_*per);int all_=(w.collar+(w.point-w.collar)*point/1000)*per;return 1000-self.deep[i]*1000/m_max(all_,1);}
+    int box_(int x,int y,int z){return (((x*73856093)^(y*19349663)^(z*83492791))&0x7FFFFFFF)%32768;}
+    // Cloth out of cloth: two places that are not neighbours keep 3.5 mm apart, and of two layers the outer one goes outward.
+    void apart(){
+        List<int> x=self.x;int n=self.points();int cell=8*PER_MM*PIN;List<int> head=self.head;List<int> after=self.after;for(int i=0;i<head.len();i+=1){head[i]=-1;}
+        for(int i=0;i<n;i+=1){int h=self.box_(x[i*3]/cell,x[i*3+1]/cell,x[i*3+2]/cell);after[i]=head[h];head[h]=i;}
+        for(int i=0;i<n;i+=1){int o=i*3;int bx=x[o]/cell;int by=x[o+1]/cell;int bz=x[o+2]/cell;
+            for(int q=0;q<14;q+=1){int cx=bx+q%3-1;int cy=by+q/3%3-1;int cz=bz+q/9-1;int j=head[self.box_(cx,cy,cz)];
+                while(j>=0){if(q<13||j<i){int p=j*3;if(x[p]/cell==cx&&x[p+1]/cell==cy&&x[p+2]/cell==cz){self.two(i,j);}}j=after[j];}}}}
+    void two(int i,int j){List<int> x=self.x;List<int> r=self.rest;int o=i*3;int p=j*3;int dx=x[o]-x[p];int dy=x[o+1]-x[p+1];int dz=x[o+2]-x[p+2];int dd=dx*dx+dy*dy+dz*dz;if(dd>=16777216){return;}      // 8 mm
+        bool facing=self.side[i]!=self.side[j]&&self.side[i]>0&&self.side[j]>0;bool folded=(self.kind[i]==IS_LEAF)!=(self.kind[j]==IS_LEAF);
+        if(!facing&&!folded){int a=r[o]-r[p];int b=r[o+1]-r[p+1];int c=r[o+2]-r[p+2];if(a*a+b*b+c*c<200000){return;}}       // neighbours, within 14 mm of each other in the cut
+        if((facing||folded)&&self.rank[i]!=self.rank[j]){ // one is meant to be outside the other
+            int s=1;if(self.rank[i]<self.rank[j]){s=-1;}int ux=self.nx[o]+self.nx[p];int uy=self.nx[o+1]+self.nx[p+1];int uz=self.nx[o+2]+self.nx[p+2];int l=m_max(whole_root_(ux*ux+uy*uy+uz*uz),1);ux=ux*1024/l;uy=uy*1024/l;uz=uz*1024/l;
+            int h=((dx*ux+dy*uy+dz*uz)>>10)*s;if(h>=CLEAR){return;}int side=dd-h*h;if(side>CLEAR*CLEAR*4){return;}int go=(CLEAR-h)*s*300/1000;self.push_(o,p,ux*go/1024,uy*go/1024,uz*go/1024);return;}
+        if(dd>=CLEAR*CLEAR){return;}int l=m_max(whole_root_(dd),32);int go=(CLEAR-l)*400/1000;self.push_(o,p,dx*go/l,dy*go/l,dz*go/l);}
+    // Pushed apart without being given speed.
+    void push_(int o,int p,int a,int b,int c){List<int> x=self.x;List<int> w=self.was;x[o]=x[o]+a;x[o+1]=x[o+1]+b;x[o+2]=x[o+2]+c;x[p]=x[p]-a;x[p+1]=x[p+1]-b;x[p+2]=x[p+2]-c;w[o]=w[o]+a;w[o+1]=w[o+1]+b;w[o+2]=w[o+2]+c;w[p]=w[p]-a;w[p+1]=w[p+1]-b;w[p+2]=w[p+2]-c;}
+    // The longest any thread is drawn out, thousandths of its own length, and how many are past a quarter; those under 2 mm are not counted.
+    int strained(){int most=0;for(int e=0;e<self.ea.len();e+=1){if(self.pull[e]<500||self.len[e]<1024){continue;}most=m_max(most,self.long_(e));}return most;}
+    int torn(){int n=0;for(int e=0;e<self.ea.len();e+=1){if(self.pull[e]>=500&&self.len[e]>=1024&&self.long_(e)>1250){n+=1;}}return n;}
+    int long_(int e){int a=self.ea[e]*3;int b=self.eb[e]*3;int dx=self.x[a]-self.x[b];int dy=self.x[a+1]-self.x[b+1];int dz=self.x[a+2]-self.x[b+2];return whole_root_(dx*dx+dy*dy+dz*dz)*1000/self.len[e];}
+}
+export Hanging hanging(Physique b,Rig fit){return new Hanging{b:b,fit:fit,x:new List<int>(),was:new List<int>(),rest:new List<int>(),tri:new List<int>(),kind:new List<int>(),side:new List<int>(),rank:new List<int>(),bone:new List<int>(),share:new List<int>(),held:new List<int>(),hang:new List<int>(),ea:new List<int>(),eb:new List<int>(),len:new List<int>(),pull:new List<int>(),head:new List<int>(32768,-1),after:new List<int>(),nx:new List<int>(),off:new List<int>(),turn:0,tug:new List<int>(),along:new List<int>(),deep:new List<int>(),whole:new List<int>(),wet:new List<int>(),lift:96,grip:400};}
