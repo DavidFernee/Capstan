@@ -15,7 +15,7 @@ export const int SOLID=1;export const int CLEAR=2;export const int FLUFF=4;expor
 export Thing thing(Carved f){int kind=SOLID;if(f.parts.len()>0){Stock_ s=f.parts[0];if(s.matter==OF_CLEAR){kind=CLEAR;}if(s.matter==OF_FLOSS){kind=FLUFF;if(s.extra==1){kind=WISPS;}}}return new Thing{f:f,t:glade(f),blur:p3(0,0,0),kind:kind};}
 // Spun sugar, OF_FLOSS: fine clear threads and mostly air, so the sun goes some way in and comes out all over, and its shaded side glows. How much is left after so
 // far through it: a guess, by eye, against photographs. Stock_.extra 1 is its threads, each lit as a hair is; anything else is the body under them.
-const int FLUFF_DEEP=30*32;
+const int FLUFF_DEEP=44*32;
 // Glass and clear drink, OF_CLEAR: each surface parts two things light goes through. Stock_.extra is how much slower light is behind the surface than in nothing, and
 // Stock_.seed in front of it, thousandths, front being the side its slopes point to: 1000 air, 1333 drink, 1520 glass. Stock_.which is the colour of white light after
 // CLEAR_DEEP of the drink. Light bends and is mirrored as Snell and Fresnel have it. The sun reaches what is behind straight on, dimmed: it is NOT gathered into the
@@ -58,7 +58,7 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
     bool dim_(int ox,int oy,int oz,int dx,int dy,int dz){self.lit_r=self.sun_r;self.lit_g=self.sun_g;self.lit_b=self.sun_b;self.only=SOLID;bool hid=self.seek(ox,oy,oz,dx,dy,dz,1<<22,true);self.only=0;if(hid){return true;}if(self.panes>0){self.strained(ox,oy,oz,dx,dy,dz);}
         int far=0;for(int n=0;n<6;n+=1){self.only=FLUFF;bool more=self.seek(ox,oy,oz,dx,dy,dz,1<<22,false);self.only=0;if(!more){break;}int d=self.at_;P3 w=self.leans();if(w.x*dx+w.y*dy+w.z*dz>0){far+=d;}d+=6;ox+=(dx*d)>>20;oy+=(dy*d)>>20;oz+=(dz*d)>>20;}
         // Red goes a little further than the rest in pink sugar.
-        int k=FLUFF_DEEP*1024/(FLUFF_DEEP+far);k=k*k/1024*3/4;self.lit_r=self.lit_r*k/1024;k=k*(4096+k)/5120;self.lit_g=self.lit_g*k/1024;self.lit_b=self.lit_b*k/1024;return false;}
+        int k=FLUFF_DEEP*1024/(FLUFF_DEEP+far);k=k*k/1024*3/4;self.lit_r=self.lit_r*k/1024;k=k*(12288+k)/13312;self.lit_g=self.lit_g*k/1024;self.lit_b=self.lit_b*k/1024;return false;}
     Stock_ stuff_(){Thing q=self.l[self.lot];return q.f.parts[q.f.of_[self.hit]];}
     // Which way the surface that was met faces, smoothed, 1/2^14.
     P3 leans(){Thing q=self.l[self.lot];Carved f=q.f;int t=self.hit;int a=f.tri[t*3]*3;int b=f.tri[t*3+1]*3;int c=f.tri[t*3+2]*3;int wb=self.wb;int wc=self.wc;int wa=WHOLE-wb-wc;List<int> n=f.nor;P3 w=one_long(p3((n[a]*wa+n[b]*wb+n[c]*wc)>>14,(n[a+1]*wa+n[b+1]*wb+n[c+1]*wc)>>14,(n[a+2]*wa+n[b+2]*wb+n[c+2]*wc)>>14));return p3(w.x>>6,w.y>>6,w.z>>6);}
@@ -73,7 +73,7 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
         int e1x=p[b]-p[a];int e1y=p[b+1]-p[a+1];int e1z=p[b+2]-p[a+2];int e2x=p[c]-p[a];int e2y=p[c+1]-p[a+1];int e2z=p[c+2]-p[a+2];self.true_face(e1y*e2z-e1z*e2y,e1z*e2x-e1x*e2z,e1x*e2y-e1y*e2x);
         List<int> n=f.nor;int x=(n[a]*wa+n[b]*wb+n[c]*wc)>>20;int y=(n[a+1]*wa+n[b+1]*wb+n[c+1]*wc)>>20;int z=(n[a+2]*wa+n[b+2]*wb+n[c+2]*wc)>>20;List<int> r=f.grain;int g0=(r[a]*wa+r[b]*wb+r[c]*wc)>>20;int g1=(r[a+1]*wa+r[b+1]*wb+r[c+1]*wc)>>20;int g2=(r[a+2]*wa+r[b+2]*wb+r[c+2]*wc)>>20;
         if(s.matter==OF_HAIR||(s.matter==OF_FLOSS&&s.extra==1)){ // x,y,z is the way the hair runs; it is lit as a thread
-            if(s.matter==OF_FLOSS){self.paints.rgb(k,s.which);int pale=700+g0*34/100;times_(k,pale+30,pale-g0/40,pale-g0/40);k.rough=600;k.shine=0;k.sheen=-1;}else{hair_look(k,s,g0,g1,g2);}int d=(x*vx+y*vy+z*vz)>>14;int fx_=-vx+((x*d)>>14);int fy_=-vy+((y*d)>>14);int fz_=-vz+((z*d)>>14);self.gx=x;self.gy=y;self.gz=z;self.face(fx_,fy_,fz_);return;}
+            if(s.matter==OF_FLOSS){self.paints.rgb(k,s.which);int pale=620+g0*44/100;times_(k,pale+30,pale-g0/40,pale-g0/40);k.rough=600;k.shine=0;k.sheen=-1;}else{hair_look(k,s,g0,g1,g2);}int d=(x*vx+y*vy+z*vz)>>14;int fx_=-vx+((x*d)>>14);int fy_=-vy+((y*d)>>14);int fz_=-vz+((z*d)>>14);self.gx=x;self.gy=y;self.gz=z;self.face(fx_,fy_,fz_);return;}
         if(self.lot==-2){int sp=self.spin;if((sp&4)!=0){int m=x;x=z;z=m;m=self.gx;self.gx=self.gz;self.gz=m;}if((sp&1)!=0){x=-x;self.gx=-self.gx;}if((sp&2)!=0){z=-z;self.gz=-self.gz;}
             blade_look(self.paints,k,px,py,pz,g0,g1,foot);}
         else{seen_as(self.paints,k,s,g0,g1,g2,p[a],p[a+1],p[a+2],px,py,pz,foot,near);}
