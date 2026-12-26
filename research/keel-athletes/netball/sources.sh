@@ -18,3 +18,4 @@ S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEE
 PLAY="$BODIES research/keel-athletes/football/match/footing.cap $N/lib/play.cap"
 PLAYED="$PLAY research/keel-athletes/football/moves/sketch.cap"
 CAST="$PLAY $N/lib/team.cap research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"
+SKINNED="$CAST research/keel-athletes/lib/skins.cap"                                    # one player for a page to move

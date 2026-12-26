@@ -1,6 +1,6 @@
 // Keel athletes: skins. Somebody made once and written out for a page in a browser to move by their bones.
 //
-//   a.coarse=3000;a.few=60;   return skin_sent(a,paints,300,60,170);           0 if all of it could be written
+//   a.coarse=3000;a.few=60;   if(let to=host_stdout()){return skin_sent(sender(to),a,paints,300,60,170);}           0 if all of it could be written
 //
 // COARSE in thousandths and FEW, hairs drawn as one, as programs/figure has them; CELL: corners closer than this, in 1/32 mm, become one; HEAD: the same on a head, and hands are between the two. HAIRS: the same for hair, so that
 // locks that lie together become one sheet. Written for Keel netball; any sport can use it.
@@ -65,10 +65,9 @@ Corners_ dressed_(Corners_ f,P3 face){int n=f.of_.len();shaded_(f,face);Over_ g=
         for(int q=0;q<3;q+=1){int i=f.tri[t+q];if(spot[i]<0){spot[i]=o.of_.len();for(int e=0;e<3;e+=1){o.pos.push(f.pos[i*3+e]);o.nor.push(f.nor[i*3+e]);}o.ink.push(f.ink[i]);o.of_.push(f.of_[i]);o.u.push(f.u[i]);o.v.push(f.v[i]);o.side.push(f.side[i]);o.rough.push(f.rough[i]);for(int e=0;e<4;e+=1){o.bone.push(f.bone[i*4+e]);o.share.push(f.share[i*4+e]);}}o.tri.push(spot[i]);}}
     return o;}
 void place_(Sender o,P3 p){o.bytes(m_clamp(p.x+8388608,0,16777215),3);o.bytes(m_clamp(p.y+8388608,0,16777215),3);o.bytes(m_clamp(p.z+8388608,0,16777215),3);}
-export int skin_sent(Athlete a,Paints p,int cell,int head,int hairs){Borne w=borne_of(a,p);
-    if(let to=host_stdout()){Sender o=sender(to);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Corners_ f=corners_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){takes_(f,w.l[i],c,w.rest.head.o,w.rest.waist.o.y+640);}}if(cell>0){f=dressed_(fewer_(f,cell,head,hairs,w.rest.head.o),w.rest.head.o);}
-        int m=f.of_.len();o.bytes(0x31534E4B,4);o.bytes(m,4);o.bytes(f.tri.len()/3,4);List<At_> r=carriers_(w.rest);for(int i=0;i<BORNE_BONES;i+=1){place_(o,r[i].o);}
-        for(int i=0;i<m;i+=1){place_(o,p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));for(int q=0;q<3;q+=1){o.bytes(m_clamp(f.nor[i*3+q]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.of_[i]);o.bytes(f.u[i]+32768,2);o.bytes(f.v[i]+32768,2);o.bytes(f.side[i]+32768,2);o.byte_(f.rough[i]);
-            for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}int rest=255;List<int> s=new List<int>();for(int e=1;e<4;e+=1){int v=f.share[i*4+e]*255/1024;s.push(v);rest-=v;}o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(s[e]);}}
-        for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}o.flush_();return o.bad*3;}
-    return 5;}
+export int skin_sent(Sender o,Athlete a,Paints p,int cell,int head,int hairs){Borne w=borne_of(a,p);
+    Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Corners_ f=corners_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){takes_(f,w.l[i],c,w.rest.head.o,w.rest.waist.o.y+640);}}if(cell>0){f=dressed_(fewer_(f,cell,head,hairs,w.rest.head.o),w.rest.head.o);}
+    int m=f.of_.len();o.bytes(0x31534E4B,4);o.bytes(m,4);o.bytes(f.tri.len()/3,4);List<At_> r=carriers_(w.rest);for(int i=0;i<BORNE_BONES;i+=1){place_(o,r[i].o);}
+    for(int i=0;i<m;i+=1){place_(o,p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));for(int q=0;q<3;q+=1){o.bytes(m_clamp(f.nor[i*3+q]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.of_[i]);o.bytes(f.u[i]+32768,2);o.bytes(f.v[i]+32768,2);o.bytes(f.side[i]+32768,2);o.byte_(f.rough[i]);
+        for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}int rest=255;List<int> s=new List<int>();for(int e=1;e<4;e+=1){int v=f.share[i*4+e]*255/1024;s.push(v);rest-=v;}o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(s[e]);}}
+    for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}o.flush_();return o.bad*3;}

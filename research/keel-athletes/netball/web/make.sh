@@ -9,7 +9,7 @@ here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../../.." && pwd); out=
 cd "$root"; . research/keel-athletes/netball/sources.sh
 made() { [ "$work/$1" -nt "$here/../programs/$1.cap" ] && [ -z "$FRESH" ] || CC=clang bin/capstan build $2 "research/keel-athletes/netball/programs/$1.cap" -o "$work/$1" --release --strict; }
 if [ "$what" != moves ]; then
-    FRESH=1 made skin "$CAST"
+    FRESH=1 made skin "$SKINNED"
     # near: COARSE FEW CELL HEAD HAIRS; far: the same for whoever is a long way off
     for t in 0 1; do for p in 0 1 2 3 4 5 6; do echo "$t $p 3000 60 300 60 170 $seed n"; echo "$t $p 6000 60 700 110 800 $seed f"; done; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 \$2 \$3 \$4 \$5 \$6 \$7 > \"$work/skins/\$8\$0\$1.kns\""
 fi

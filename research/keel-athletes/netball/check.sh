@@ -16,7 +16,7 @@ make_ match_told $MATCH
 make_ acted_checks $CHECKED
 make_ moved $TAPED
 make_ acted $TAPED
-make_ skin $CAST
+make_ skin $SKINNED
 make_ strip $SKETCH
 make_ play_strip $PLAYED
 make_ figure $CAST
