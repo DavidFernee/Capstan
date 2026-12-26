@@ -3,7 +3,9 @@ int failed_(string what,bool ok,string say){if(ok){println("PASS: "+what);return
 int leg_long(List<int> j,int o){P3 a=p3(j[o*3],j[o*3+1],j[o*3+2]);P3 b=p3(j[o*3+3],j[o*3+4],j[o*3+5]);P3 c=p3(j[o*3+6],j[o*3+7],j[o*3+8]);return m_len(p_sub(b,a))+m_len(p_sub(c,b));}
 // The ground under an aircraft's wheels, near enough: the mean of a few places.
 int level(Country g,int half){int h=0;for(int i=-2;i<=2;i+=1){h+=g.height(i*half/4,0);}return h/5;}
-int main(){List<Tainted> only=args(1,2,1);int one_=-1;if(only.len()>0){for(int i=0;i<5;i+=1){if(only[0]==$"{i}"){one_=i;}}}             // a number alone: that way of getting in only
+int main(){List<Tainted> only=args(2,2,3);int one_=-1;if(only.len()>0){for(int i=0;i<5;i+=1){if(only[0]==$"{i}"){one_=i;}}}             // a number: that way of getting in only
+    // Everybody twice: 0 to 7 at the sizes the uniforms are cut on, 8 to 15 at those of Keel's newer bodies. A second number: that person only.
+    int first_=0;int last_=2*crew_size();if(only.len()>1){for(int i=0;i<2*crew_size();i+=1){if(only[1]==$"{i}"){first_=i;last_=i+1;}}}
     int bad=0;int n=0;Country g=land(sea(700,900),900,330);Carrier v=carrier(1);g=land(g.w,v.half_track,330);Parked b=set_down(1,g,0);
     Grounded hawk=standing_hawk();Footing hf=hawk.footing(level(g,hawk.a.length/2));
     Grounded pc=standing_trainer();Footing pf=pc.footing(level(g,pc.a.length/2));List<Soup> pp=pc.still(pf);
@@ -11,7 +13,7 @@ int main(){List<Tainted> only=args(1,2,1);int one_=-1;if(only.len()>0){for(int i
     // What each of them must not walk through: everything that stands still, and the part that opens, wherever it then is.
     List<int> shut=new List<int>(2,0);List<Spin> lids=b.opened(shut);List<Solid> all_=new List<Solid>();if(let s0=scene(b.parts)){all_.push(solid_of(s0));}if(let s1=scene(hawk.still(hf))){all_.push(solid_of(s1));}if(let s2=scene(pp)){all_.push(solid_of(s2));}if(let s3=scene(ch.still(cf))){all_.push(solid_of(s3));}if(all_.len()<4){println("FAIL: no scene");return 1;}
     // Two ways into the Black Hawk: 1 steps up, 4 sits on the edge of the floor and swings the legs in.
-    for(int way=0;way<5;way+=1){if(one_>=0&&way!=one_){continue;}int kind=way;if(way==4){kind=1;}for(int who=0;who<crew_size();who+=1){Boarding w=hawkei_driver(b,g,who);if(kind==1){w=hawk_passenger(hawk,hf,g,who,way==4);}if(kind==3){w=chinook_passenger(ch,cf,g,who);}if(kind==2){w=trainer_pilot(pc,pf,g,who);}string how="";if(way==1){how=" stepping up";}if(way==4){how=" sitting first";}string name=$"{w.into}{how}, {w.who.build.tall/10} cm person: ";int hip=0;int ht1=0;int knee=0;int astride=0;int tipped=0;int tt=0;int off_=0;int longest=0;
+    for(int way=0;way<5;way+=1){if(one_>=0&&way!=one_){continue;}int kind=way;if(way==4){kind=1;}for(int who=first_;who<last_;who+=1){Boarding w=hawkei_driver(b,g,who);if(kind==1){w=hawk_passenger(hawk,hf,g,who,way==4);}if(kind==3){w=chinook_passenger(ch,cf,g,who);}if(kind==2){w=trainer_pilot(pc,pf,g,who);}string how="";string whose="";if(who>=crew_size()){whose=" of the newer bodies";}if(way==1){how=" stepping up";}if(way==4){how=" sitting first";}string name=$"{w.into}{how}, {w.who.build.tall/10} cm person{whose}: ";int hip=0;int ht1=0;int knee=0;int astride=0;int tipped=0;int tt=0;int off_=0;int longest=0;
     Solid solid_=all_[kind];Scene? door_=scene(w.f.own());List<Touch> through=new List<Touch>();List<Touch> caught=new List<Touch>();int shut_at=520;if(kind==1){shut_at=720;}
     int grip=0;int gt=0;int loose=0;int lt=0;int stretch=0;int st=0;int high=0;int ht=0;int skip=0;int fast=0;int ft=0;int door=9999;int dt=0;int legs=421*w.who.build.legs()/1000*2;bool sat=false;Posed was=w.at_time(0);
     for(int t=0;t<=w.long_;t+=5){Posed q=w.at_time(t);
@@ -34,10 +36,8 @@ int main(){List<Tainted> only=args(1,2,1);int one_=-1;if(only.len()>0){for(int i
     bad+=failed_(name+$"no leg is stretched, within {stretch} mm",stretch<=6,$"{stretch} mm at {st}");n+=1;
     bad+=failed_(name+$"a foot that bears stays where it was, within {skip} mm",skip<=1,$"{skip} mm");n+=1;
     bad+=failed_(name+"there is always a foot down, or a seat under them",loose==0,$"{loose} moments with neither, the last at {lt}");n+=1;
-    // The PC-21 was made before these limits were known, and is past them. That is a fault still to be put right: it is said each time, and counted as neither.
-    if(kind==2){println("NOT YET RIGHT: "+name+$"hip {hip} degrees of {HIP_BENDS}, knee {knee} of {KNEE_BENDS}, leg out to the side {astride} of {LEG_ASIDE}, {tipped} mm past what holds them for {longest*10} ms");}else{
     bad+=failed_(name+$"no joint goes further than a real one: hip {hip} degrees of {HIP_BENDS}, knee {knee} of {KNEE_BENDS}, leg out to the side {astride} of {LEG_ASIDE}",hip<=HIP_BENDS&&knee<=KNEE_BENDS&&astride<=LEG_ASIDE,$"the hip at {ht1}");n+=1;
-    bad+=failed_(name+$"nobody hangs in the air: {tipped} mm past what is under them at most, and {longest*10} ms with nothing to hang on to",tipped<=450&&longest<=60,$"at {tt}");n+=1;}
+    bad+=failed_(name+$"nobody hangs in the air: {tipped} mm past what is under them at most, and {longest*10} ms with nothing to hang on to",tipped<=450&&longest<=60,$"at {tt}");n+=1;
     if(w.lintel.y<50000){bad+=failed_(name+$"the head goes under the door frame, {-high} mm to spare",high<0,$"{high} mm too high at {ht}");n+=1;}
     bad+=failed_(name+$"the door swings clear of the body, {door} mm from its middle",door>=170,$"{door} mm at {dt}");n+=1;
     bad+=failed_(name+$"no hand is flung: {fast*20/1000}.{fast*20%1000/100} m/s at most, as the head sees it",fast*20<=2500,$"{fast*20} mm/s at {ft}");n+=1;

@@ -1,0 +1,214 @@
+// Keel library: ships/first_rate. A three-decked ship of the line: hull form, painted bands, gunports and guns, head, stern and
+// quarter galleries, decks, and the parts of a full square rig. Heights h are measured from the water amidships, millimetres, and
+// follow the sheer; -X is the bow and +Z is port, as for every ship here.
+// The lines are lofted for K7 from published length, breadth and draught. They are not taken from a draught of any ship.
+export const int FR_STATIONS=13;
+export struct FirstRate {
+    int half;                                   // half breadth, mm
+    List<int> level;List<int> tab;              // heights, from the top down, and half breadths there in permille by station
+    List<int> stem;List<int> post;              // where the side begins and ends at each height
+    int split;                                  // above this row the bow is cut off square, by the beakhead bulkhead
+    List<int> step_x;List<int> step_h;          // where the top of the side steps, and how high it is from there aft
+    int black;int ochre;int copper;int inner;int deck;
+    List<int> bands;List<int> mouldings;        // the painted bands, from the top down: height of the middle, and half their depth; and the heights of the rails along her side
+}
+export void fr_row(FirstRate f,int h,int stem,int post,int a,int b,int c,int d,int e,int g,int i,int j,int k,int l,int m,int n,int o){
+    f.level.push(h);f.stem.push(stem);f.post.push(post);
+    f.tab.push(a);f.tab.push(b);f.tab.push(c);f.tab.push(d);f.tab.push(e);f.tab.push(g);f.tab.push(i);f.tab.push(j);f.tab.push(k);f.tab.push(l);f.tab.push(m);f.tab.push(n);f.tab.push(o);
+}
+// How far along her each station stands, permille: close together at the ends, where the shape is.
+int fr_share(int i){int k=m_clamp(i,0,12);if(k==0){return 0;}if(k==1){return 20;}if(k==2){return 50;}if(k==3){return 100;}if(k==4){return 170;}if(k==5){return 270;}if(k==6){return 400;}if(k==7){return 550;}if(k==8){return 680;}if(k==9){return 800;}if(k==10){return 890;}if(k==11){return 950;}return 1000;}
+export const int FR_END=12288;                  // t runs from 0 at the stem to this at the sternpost
+int fr_along(int t){int i=m_clamp(t/1024,0,11);int f=t-i*1024;return fr_share(i)*1000+(fr_share(i+1)-fr_share(i))*f*1000/1024;}   // millionths
+int fr_width(FirstRate f,int row,int t){int i=m_clamp(t/1024,0,11);int q=t-i*1024;int o=row*FR_STATIONS;return m_max(spline(f.tab[o+m_max(i-1,0)]*16,f.tab[o+i]*16,f.tab[o+i+1]*16,f.tab[o+m_min(i+2,12)]*16,q),0);}
+// Between uneven heights: a cubic through four, or straight where a run of rows begins or ends.
+int fr_cubic(int h0,int a,int h1,int b,int h2,int c,int h3,int d,int h){
+    int w=m_max(h1-h2,1);int u=(h1-h)*1024/w;int m1=(c-a)*w/m_max(h0-h2,1);int m2=(d-b)*w/m_max(h1-h3,1);int s=u*u/1024;int q=s*u/1024;
+    return (b*(1024-3*s+2*q)+m1*(u-2*s+q)+c*(3*s-2*q)+m2*(q-s))/1024;
+}
+int fr_find(FirstRate f,int h){int k=0;for(int i=0;i<f.level.len()-1;i+=1){if(h<f.level[i]){k=i;}}return k;}
+int fr_first(FirstRate f,int k){if(k>f.split){return f.split+1;}return 0;}
+int fr_last(FirstRate f,int k){if(k<f.split){return f.split;}return f.level.len()-1;}
+export int fr_curve(FirstRate f,List<int> v,int h){
+    int k=fr_find(f,h);if(k==f.split){int w=m_max(f.level[k]-f.level[k+1],1);return v[k]+(v[k+1]-v[k])*(f.level[k]-h)/w;}
+    int a=m_max(k-1,fr_first(f,k));int d=m_min(k+2,fr_last(f,k));return fr_cubic(f.level[a],v[a],f.level[k],v[k],f.level[k+1],v[k+1],f.level[d],v[d],h);
+}
+// The sheer: how much higher a line stands at x than amidships.
+export int fr_sheer(int x){int q=x-2000;if(q<0){return 700*(q*q/30000)/30000;}return 1550*(q*q/30000)/30000;}
+export int fr_y(int x,int h){return h+fr_sheer(x)*m_clamp((h+3500)*1024/3500,0,1024)/1024;}
+// A point of the side at t and height h, out_ millimetres beyond the plank.
+export P3 fr_at(FirstRate f,int t,int h0,int side,int out_){
+    int h=m_clamp(h0,f.level[f.level.len()-1],f.level[0]);int a=fr_curve(f,f.stem,h);int b=fr_curve(f,f.post,h);int x=a+(b-a)/1000*fr_along(t)/1000;
+    int k=fr_find(f,h);int z=0;
+    if(k==f.split){int w=m_max(f.level[k]-f.level[k+1],1);int p=fr_width(f,k,t);z=p+(fr_width(f,k+1,t)-p)*(f.level[k]-h)/w;}
+    else{int i=m_max(k-1,fr_first(f,k));int d=m_min(k+2,fr_last(f,k));z=fr_cubic(f.level[i],fr_width(f,i,t),f.level[k],fr_width(f,k,t),f.level[k+1],fr_width(f,k+1,t),f.level[d],fr_width(f,d,t),h);}
+    return p3(x,fr_y(x,h),side*(m_max(z,0)*f.half/16000+out_));
+}
+// Which t lies at x, at height h.
+export int fr_t(FirstRate f,int x,int h){
+    int a=fr_curve(f,f.stem,h);int b=fr_curve(f,f.post,h);int want=(x-a)*1000/m_max((b-a)/1000,1);int lo=0;int hi=FR_END;
+    for(int i=0;i<15;i+=1){int m=(lo+hi)/2;if(fr_along(m)<want){lo=m;}else{hi=m;}}return hi;
+}
+export P3 fr_side(FirstRate f,int x,int h,int side,int out_){return fr_at(f,fr_t(f,x,h),h,side,out_);}
+export int fr_top(FirstRate f,int x){int h=f.step_h[0];for(int i=0;i<f.step_x.len();i+=1){if(x>=f.step_x[i]){h=f.step_h[i+1];}}return h;}
+// Yellow along each tier of guns, black between: the bands follow the decks, and so the sheer.
+export const int LOWER_PORT=2050;export const int MIDDLE_PORT=4250;export const int UPPER_PORT=6500;export const int QUARTER_PORT=8650;
+int fr_paint(FirstRate f,int h){
+    if(h< -100){return f.copper;}for(int i=0;i<f.bands.len();i+=2){if(m_abs(h-f.bands[i])<f.bands[i+1]){return f.ochre;}}return f.black;
+}
+// The heights at which one plank stops and the next begins. Every edge of a band is one of them.
+export List<int> fr_edges(FirstRate f){
+    List<int> stops=new List<int>();stops.push(f.level[0]);stops.push(f.level[f.split]);stops.push(f.level[f.split+1]);for(int i=0;i<f.bands.len();i+=2){stops.push(f.bands[i]+f.bands[i+1]);stops.push(f.bands[i]-f.bands[i+1]);}stops.push(-100);stops.push(-3000);stops.push(f.level[f.level.len()-1]);
+    List<int> e=new List<int>();for(int i=0;i<stops.len()-1;i+=1){int d=stops[i]-stops[i+1];int each=300;if(stops[i]<=-100){each=700;}int n=m_max(d/each,1);for(int k=0;k<n;k+=1){e.push(stops[i]-d*k/n);}}e.push(stops[stops.len()-1]);return e;
+}
+// The thick stuff: the main wale stands well proud, the two above it less.
+export int fr_proud(int h){if(h<=1250&&h>=150){return 130;}if(h<=3560&&h>=2800){return 70;}if(h<=5860&&h>=4940){return 50;}return 0;}
+export const int FR_COLUMNS=112;
+int fr_column(int i){ // closer together at the bow
+    int u=i*1024/FR_COLUMNS;return FR_END*(u*(512+u/2)/1024)/1024;
+}
+export void fr_shell(Soup s,FirstRate f){
+    List<int> e=fr_edges(f);
+    for(int side=-1;side<=1;side+=2){int g=group(s);
+        for(int i=0;i<FR_COLUMNS;i+=1){int t0=fr_column(i);int t1=fr_column(i+1);P3 mid=fr_at(f,(t0+t1)/2,8000,1,0);int top=fr_top(f,mid.x);
+            for(int j=0;j<e.len()-1;j+=1){if(e[j+1]>=top){continue;}int h0=m_min(e[j],top);int h1=e[j+1];int m=(h0+h1)/2;int out_=fr_proud(m);int rgb=fr_paint(f,m);
+                int plank=i/9+j*3;rgb=shade_by(rgb,97+dice(plank,j*2+side+9)*6/1023);int mat=WEATHERED;if(m< -100){rgb=f.copper;}
+                P3 a=fr_at(f,t0,h0,side,out_);P3 b=fr_at(f,t1,h0,side,out_);P3 c=fr_at(f,t1,h1,side,out_);P3 d=fr_at(f,t0,h1,side,out_);int u0=(a.x+40000)/10;int u1=(b.x+40000)/10;
+                quad(s,g,mat,rgb,a,b,c,d,u0,0,u1,65535);
+            }
+            // Inside of the bulwark, down to the deck behind it, and a cap over all.
+            P3 q0=fr_at(f,t0,top,side,-60);P3 q1=fr_at(f,t1,top,side,-60);int floor_=top-1650;P3 r0=fr_at(f,t0,top,side,-260);P3 r1=fr_at(f,t1,top,side,-260);P3 w0=fr_at(f,t0,floor_,side,-260);P3 w1=fr_at(f,t1,floor_,side,-260);
+            quad(s,0,PLANKED,f.inner,r0,r1,w1,w0,i*30,0,i*30+30,900);quad(s,0,PAINT,f.black,p_add(q0,0,45,side*110),p_add(q1,0,45,side*110),p_add(r1,0,45,0),p_add(r0,0,45,0),0,0,30,30);
+            quad(s,0,PAINT,f.black,p_add(q0,0,45,side*110),p_add(q1,0,45,side*110),p_add(q1,0,-110,side*110),p_add(q0,0,-110,side*110),0,0,30,30);
+        }
+        // Mouldings, which run the whole length and draw the eye along her.
+        int n=60;for(int k=0;k<f.mouldings.len();k+=1){int h=f.mouldings[k];int w=60;List<P3> path=new List<P3>();for(int i=0;i<=n;i+=1){path.push(fr_at(f,60+(FR_END-60)*i/n,h,side,fr_proud(h)+20));}sweep(s,PAINT,f.black,path,w,60);}
+    }
+}
+// ---- gunports ----
+// A gun run out through its port: dark within, the lid triced up above, its inside painted like the band.
+export struct Tier { int h;int from;int gap;int count;int wide;int high;int bore;int out_;bool lids; }
+// Its four corners, on the ship's side: from the upper one on the side of the bow, along, and round. And which way is along her there, and out from her.
+struct Frame_ { List<P3> k;P3 d;P3 n; }
+Frame_ fr_frame(FirstRate f,Tier q,int x,int side){
+    int t=fr_t(f,x,q.h);P3 c=fr_at(f,t,q.h,side,20);P3 a=fr_at(f,m_max(t-90,0),q.h,side,20);P3 b=fr_at(f,t+90,q.h,side,20);P3 d=p_unit(p3(b.x-a.x,0,b.z-a.z));P3 n=p3(-d.z*side,0,d.x*side);
+    P3 e=fr_at(f,t,q.h+300,side,20);int lean=(e.z-c.z)*side*1024/300;                                                     // tumblehome
+    List<P3> k=new List<P3>();for(int i=0;i<4;i+=1){int w=q.wide;int v=q.high;if(i==0||i==3){w=-w;}if(i>1){v=-v;}k.push(p_add(c,d.x*w/16384+n.x*(14+v*lean/1024)/16384,v+d.y*w/16384,d.z*w/16384+n.z*(14+v*lean/1024)/16384));}
+    int proud=fr_proud(q.h);for(int i=0;i<4;i+=1){k[i]=p_add(k[i],n.x*proud/16384,0,n.z*proud/16384);}return new Frame_{k:k,d:d,n:n};
+}
+export void fr_port(Soup s,FirstRate f,Tier q,int x,int side,bool lid){
+    Frame_ u=fr_frame(f,q,x,side);List<P3> k=u.k;
+    if(side<0){quad(s,0,CLOTH,0x070605,k[0],k[1],k[2],k[3],0,0,60,60);}else{quad(s,0,CLOTH,0x070605,k[1],k[0],k[3],k[2],0,0,60,60);}
+    for(int i=0;i<4;i+=1){P3 y=k[i];P3 z=k[(i+1)%4];tube(s,PAINT,f.black,y,z,38,38,4,false);}
+    if(q.lids&&lid){fr_lid(s,f,q,x,side,LID_OPEN*1000);}
+}
+export int fr_lid_high(Tier q){return q.high*2*96/100;}export const int LID_THICK=85;
+// The lid of a port, so far open: thousandths of a degree from lying shut. Outside black, inside painted like the band, and its tackle.
+export void fr_lid(Soup s,FirstRate f,Tier q,int x,int side,int open){
+    Frame_ u=fr_frame(f,q,x,side);P3 h0=u.k[0];P3 h1=u.k[1];P3 n=u.n;P3 d=u.d;int far=fr_lid_high(q);P3 down=p_unit(p_sub(u.k[3],u.k[0]));P3 off=p_unit(p3(n.x-down.x*(down.x*n.x/16384+down.z*n.z/16384)/16384,-down.y*(down.x*n.x/16384+down.z*n.z/16384)/16384,n.z-down.z*(down.x*n.x/16384+down.z*n.z/16384)/16384));
+    int c=m_cos(open/100*4096/3600);int e=m_sin(open/100*4096/3600);P3 w=p3((down.x*c+off.x*e)/16384,(down.y*c+off.y*e)/16384,(down.z*c+off.z*e)/16384);P3 b=p3((off.x*c-down.x*e)/16384,(off.y*c-down.y*e)/16384,(off.z*c-down.z*e)/16384);
+    P3 o0=p_add(h0,w.x*far/16384,w.y*far/16384,w.z*far/16384);P3 o1=p_add(h1,w.x*far/16384,w.y*far/16384,w.z*far/16384);int thick=LID_THICK;P3 t=p3(b.x*thick/16384,b.y*thick/16384,b.z*thick/16384);
+    P3 h2=p_add(h0,t.x,t.y,t.z);P3 h3=p_add(h1,t.x,t.y,t.z);P3 o2=p_add(o0,t.x,t.y,t.z);P3 o3=p_add(o1,t.x,t.y,t.z);
+    for(int face_=0;face_<2;face_+=1){int rgb=f.ochre;P3 i0=h0;P3 i1=h1;P3 j1=o1;P3 j0=o0;if(face_==1){rgb=f.black;i0=h2;i1=h3;j1=o3;j0=o2;}if((face_==1)==(side<0)){quad(s,0,PLANKED,rgb,i0,j0,j1,i1,0,0,60,60);}else{quad(s,0,PLANKED,rgb,i0,i1,j1,j0,0,0,60,60);}}
+    quad(s,0,PAINT,f.black,o0,o1,o3,o2,0,0,9,9);quad(s,0,PAINT,f.black,h0,o0,o2,h2,0,0,9,9);quad(s,0,PAINT,f.black,h1,o1,o3,h3,0,0,9,9);
+    // Two hinge straps across its back, and the tackle from its lower edge up to the ship's side.
+    for(int i=-1;i<=1;i+=2){int z=q.wide*5/10*i;P3 top=p_add(p_mix(h2,h3,1,2),d.x*z/16384,0,d.z*z/16384);P3 low=p_add(p_mix(o2,o3,1,2),d.x*z/16384,0,d.z*z/16384);tube(s,METAL,0x141414,top,p_mix(top,low,86,100),24,18,4,true);
+        P3 to=p_add(p_mix(h0,h1,1,2),d.x*z/16384+n.x*far*13/100/16384,far*86/100,d.z*z/16384+n.z*far*13/100/16384);rope(s,low,to,14,0,0x2A1E14);}
+}
+// Where the muzzle of a gun is when it is run out, and which way it points: along the level, square to the side.
+export struct Muzzle { P3 at_;P3 way;P3 port; }
+export Muzzle fr_muzzle(FirstRate f,Tier q,int x,int side){
+    int t=fr_t(f,x,q.h);P3 c=fr_at(f,t,q.h,side,20);P3 a=fr_at(f,m_max(t-90,0),q.h,side,20);P3 b=fr_at(f,t+90,q.h,side,20);P3 d=p_unit(p3(b.x-a.x,0,b.z-a.z));P3 n=p3(-d.z*side,0,d.x*side);
+    int out_=q.out_+fr_proud(q.h);return new Muzzle{at_:p_add(c,n.x*out_/16384,q.high*-10/100,n.z*out_/16384),way:n,port:c};
+}
+export void fr_barrel(Soup s,FirstRate f,Tier q,int x,int side){
+    Muzzle u=fr_muzzle(f,q,x,side);P3 m=u.at_;P3 n=u.way;P3 in_=p_add(u.port,-n.x*500/16384,q.high*-10/100,-n.z*500/16384);int r=q.bore;
+    tube(s,METAL,0x16181A,in_,p_mix(in_,m,88,100),r*17/10,r*14/10,14,false);tube(s,METAL,0x16181A,p_mix(in_,m,88,100),p_mix(in_,m,96,100),r*14/10,r*18/10,14,false);tube(s,METAL,0x16181A,p_mix(in_,m,96,100),m,r*18/10,r*16/10,14,true);
+    tube(s,CLOTH,0x040404,p_mix(in_,m,99,100),p_add(m,n.x*4/16384,0,n.z*4/16384),r*9/10,r*9/10,12,true);
+}
+export void fr_tier(Soup s,FirstRate f,Tier q){for(int i=0;i<q.count;i+=1){for(int side=-1;side<=1;side+=2){fr_port(s,f,q,q.from+i*q.gap,side,true);}}}
+// ---- decks ----
+export P3 fr_deck_at(FirstRate f,int x,int z,int h){int w=m_max(m_abs(fr_side(f,x,h,1,-240).z),1);int k=m_clamp(m_abs(z)*1024/w,0,1024);return p3(x,fr_y(x,h)+150-150*k/1024*k/1024,z);}
+export int fr_room(FirstRate f,int x,int h){return m_abs(fr_side(f,x,h,1,-300).z);}
+// Planks laid straight fore and aft from x0 to x1, and a waterway round them that takes up what the curve of the side leaves over.
+export void fr_deck(Soup s,FirstRate f,int x0,int x1,int h,int step){
+    int wide=280;int cols=m_max((x1-x0)/step,1);List<int> room=new List<int>();for(int i=0;i<=cols;i+=1){room.push(fr_room(f,x0+(x1-x0)*i/cols,h));}
+    int half_=f.half/wide+1;
+    for(int i=0;i<cols;i+=1){int a=x0+(x1-x0)*i/cols;int b=x0+(x1-x0)*(i+1)/cols;int in_=m_min(room[i],room[i+1])/wide*wide;
+        for(int k=-half_;k<half_;k+=1){int z0=k*wide;int z1=z0+wide;if(m_max(m_abs(z0),m_abs(z1))>in_){continue;}
+            int run=(i+(k+half_)*3%7)/7;int g=1;P3 p=fr_deck_at(f,a,z0,h);P3 q=fr_deck_at(f,b,z0,h);P3 r=fr_deck_at(f,b,z1,h);P3 w=fr_deck_at(f,a,z1,h);int u0=(a+40000)/10;int u1=(b+40000)/10;int rgb=shade_by(f.deck,86+dice(k+60,run)*28/1023);
+            tri(s,g,PLANK,rgb,p,u0,0,w,u0,65535,r,u1,65535);tri(s,g,PLANK,rgb,p,u0,0,r,u1,65535,q,u1,0);}
+        for(int side=-1;side<=1;side+=2){P3 p=fr_deck_at(f,a,side*(in_-20),h);P3 q=fr_deck_at(f,b,side*(in_-20),h);P3 r=fr_side(f,b,h,side,-180);P3 w=fr_side(f,a,h,side,-180);r.y+=30;w.y+=30;p.y+=6;q.y+=6;if(side>0){quad(s,0,TIMBER,0x6B4A2C,p,w,r,q,0,0,90,90);}else{quad(s,0,TIMBER,0x6B4A2C,p,q,r,w,0,0,90,90);}}}
+}
+// The end of a deck that stops short: a beam, and a barricade of light rails and stanchions along its edge.
+export void fr_break(Soup s,FirstRate f,int x,int h,int down,int toward,bool wall){
+    int w=fr_room(f,x,h);int y=fr_y(x,h)+90;box(s,TIMBER,0x7A5432,p3(x,y-150,0),130,190,w);
+    if(wall){box(s,PLANKED,f.inner,p3(x-toward*90,y-down/2-150,0),40,down/2,w);for(int i=-2;i<=2;i+=1){if(i==0){continue;}box(s,GLASS,0x141C20,p3(x+toward*-40,y-down*42/100,i*w*36/100),22,360,430);box(s,PAINT,0xE2D8BE,p3(x+toward*-48,y-down*42/100,i*w*36/100),16,430,500);}for(int i=-1;i<=1;i+=2){box(s,TIMBER,0x5A3820,p3(x+toward*-40,y-down*56/100,i*w*17/100),30,900,430);}}
+    for(int i=-8;i<=8;i+=1){tube(s,TIMBER,f.inner,p3(x,y,i*w/8),p3(x,y+1000,i*w/8),45,38,8,true);}box(s,TIMBER,0x4A3220,p3(x,y+1030,0),75,45,w);
+}
+// Hammocks in their nettings along the top of the side: a roll to every man, on end, close together.
+export void fr_hammocks(Soup s,FirstRate f,int x0,int x1){
+    int n=(x1-x0)/330;for(int side=-1;side<=1;side+=2){for(int i=0;i<n;i+=1){int x=x0+(x1-x0)*(2*i+1)/(2*n);P3 p=fr_side(f,x,fr_top(f,x),side,-160);int d=dice(i,side+71);tube(s,CLOTH,shade_by(0xC6BCA0,90+d*18/1023),p_add(p,d/30-17,30,0),p_add(p,17-d/30,600+d/12,0),158,140,9,true);}
+        for(int k=0;k<2;k+=1){P3 last=p3(0,0,0);for(int i=0;i<=n/4;i+=1){int x=x0+(x1-x0)*i*4/n;x=m_min(x,x1);P3 p=fr_side(f,x,fr_top(f,x),side,40);p.y+=240+k*330;if(i>0){rope(s,last,p,12,0,0x2A1E14);}last=p;}}}
+}
+// ---- the rig ----
+// One mast in its three pieces, stepped one before another at the caps. Heights are from the water.
+export struct Tall { int x;int rake;int foot;int top;int cap;int trees;int head;int truck;int r;int shrouds;int span; }
+// How far up a topgallant mast stands when it is sent down: housed, its head a little above the topmast cap.
+export P3 tall_at(Tall m,int y){return p3(m.x+(y-m.top)*m.rake/1000,y,0);}
+export int tall_ahead(Tall m,int y){if(y>m.trees){return m.r*17/10+m.r*9/10;}if(y>m.top){return m.r*17/10;}return 0;}
+export P3 tall_axis(Tall m,int y){P3 p=tall_at(m,y);p.x-=tall_ahead(m,y);return p;}
+export const int MAST_OCHRE=0xC79A54;export const int SPAR_BLACK=0x17130F;export const int SPAR_PALE=0x9A7040;
+// The top: a broad platform, round before and square behind, on its trees.
+void fighting_top(Soup s,Tall m){
+    P3 c=tall_at(m,m.top);int w=m.r*82/10;int fore=m.r*66/10;int aft=m.r*42/10;int n=16;List<P3> e=new List<P3>();e.push(p_add(c,aft,0,w));for(int i=0;i<=n;i+=1){int a=1024+2048*i/n;e.push(p_add(c,fore*m_cos(a)/16384,0,w*m_sin(a)/16384));}e.push(p_add(c,aft,0,-w));int k=e.len();
+    for(int i=0;i<k;i+=1){P3 a=e[i];P3 b=e[(i+1)%k];tri(s,0,TIMBER,0x7A5C38,p_add(c,0,130,0),0,0,p_add(b,0,130,0),300,0,p_add(a,0,130,0),0,300);tri(s,0,TIMBER,0x3E2C1C,p_add(c,0,0,0),0,0,a,300,0,b,0,300);quad(s,0,PAINT,SPAR_BLACK,a,b,p_add(b,0,150,0),p_add(a,0,150,0),0,0,30,30);}
+    for(int i=-1;i<=1;i+=2){box(s,TIMBER,SPAR_BLACK,p_add(c,-m.r/2,-190,i*(m.r+130)),m.r*52/10,170,110);}for(int i=-1;i<=1;i+=1){box(s,TIMBER,SPAR_BLACK,p_add(c,i*m.r*26/10-m.r/2,-60,0),100,80,m.r*66/10);}
+    for(int i=-3;i<=3;i+=1){tube(s,TIMBER,SPAR_BLACK,p_add(c,aft-60,130,i*w/3),p_add(c,aft-60,1130,i*w/3),38,32,6,true);}tube(s,TIMBER,SPAR_BLACK,p_add(c,aft-60,1130,-w),p_add(c,aft-60,1130,w),42,42,6,true);
+}
+export void tall_mast(Soup s,Tall m){
+    P3 a=tall_at(m,m.foot);P3 b=tall_at(m,m.cap);P3 h=tall_at(m,m.top-900);tube(s,PAINT,MAST_OCHRE,a,h,m.r,m.r*90/100,28,false);tube(s,PAINT,SPAR_BLACK,h,b,m.r*90/100,m.r*74/100,24,true);
+    for(int y=m.foot+2600;y<m.top-1500;y+=1500){tube(s,PAINT,MAST_OCHRE,tall_at(m,y),tall_at(m,y+140),m.r+14,m.r+14,24,true);}
+    fighting_top(s,m);box(s,PAINT,SPAR_BLACK,p_add(b,-m.r*8/10,0,0),m.r*21/10,210,m.r*13/10);
+    // The topmast stands before the head of the lower mast, and its own cross trees carry the topgallant.
+    P3 c=tall_axis(m,m.top+10);P3 d=tall_axis(m,m.trees);P3 e=p3(d.x+(m.head-m.trees)*m.rake/1000,m.head,0);int r=m.r*56/100;tube(s,TIMBER,SPAR_PALE,c,d,r,r*76/100,20,true);tube(s,PAINT,SPAR_BLACK,d,e,r*76/100,r*66/100,16,true);
+    box(s,TIMBER,SPAR_BLACK,p_add(d,-r/2,-60,-r-30),r*3,80,50);box(s,TIMBER,SPAR_BLACK,p_add(d,-r/2,-60,r+30),r*3,80,50);for(int i=-1;i<=1;i+=1){box(s,TIMBER,SPAR_BLACK,p_add(d,i*r*2-r/2,50,0),60,50,r*7);}box(s,PAINT,SPAR_BLACK,p_add(e,-r*7/10,-40,0),r*2,120,r);
+}
+// The topgallant mast and all above it, up or housed: sent down until its head is no higher than the topmast's.
+export void tall_upper(Soup s,Soup lines,Tall m,bool housed){
+    int r=m.r*31/100;int fall=0;if(housed){fall=m.truck-m.head-40;}P3 a=tall_axis(m,m.trees+20);a.y-=fall;P3 b=p3(a.x+(m.truck-m.trees)*m.rake/1000,m.truck-fall,0);P3 h=p_mix(a,b,52,100);tube(s,TIMBER,SPAR_PALE,a,h,r,r*76/100,14,true);tube(s,TIMBER,SPAR_PALE,h,b,r*66/100,r*34/100,12,true);ball(s,PAINT,MAST_OCHRE,p_add(b,0,40,0),150,60,150);
+    if(housed){return;}
+    // Its shrouds and backstays.
+    for(int side=-1;side<=1;side+=2){for(int i=-1;i<=1;i+=1){P3 t=tall_axis(m,m.trees);t=p_add(t,i*m.r*56/50-m.r*28/100,60,side*m.r*56*7/100*96/100);rope(lines,h,t,15,0,0x15110E);}}
+}
+// Shrouds, ratlines, deadeyes and the channel they stand on; futtocks and topmast shrouds; backstays.
+export void tall_rigging(Soup s,Soup solid,FirstRate f,Tall m,int channel){
+    int tar=0x15110E;int n=m.shrouds;for(int side=-1;side<=1;side+=2){
+        P3 top=p_add(tall_at(m,m.top+260),0,0,side*m.r*8/10);List<P3> foot=new List<P3>();List<P3> shelf=new List<P3>();
+        for(int i=0;i<n;i+=1){int x=m.x+300+i*m.span/m_max(n-1,1);P3 r=fr_side(f,x,channel,side,760);P3 dead=p_add(r,0,260,0);P3 up=p_mix(dead,top,1,14);foot.push(up);rope(s,top,up,34,0,tar);ball(solid,TIMBER,0x14100C,dead,150,150,75);ball(solid,TIMBER,0x14100C,up,150,150,75);for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*80,0,0),p_add(up,k*80,0,0),13,0,0x3A2C1C);}
+            P3 low=fr_side(f,x,channel-1500,side,120);tube(solid,METAL,0x141414,dead,low,34,34,5,true);}
+        for(int i=0;i<=10;i+=1){shelf.push(fr_side(f,m.x-500+(m.span+2400)*i/10,channel,side,430));}sweep(solid,TIMBER,f.black,shelf,450,65);
+        int rows=(top.y-foot[0].y)/400;for(int j=1;j<rows-2;j+=1){for(int k=0;k<n-1;k+=1){rope(s,p_mix(foot[k],top,j,rows),p_mix(foot[k+1],top,j,rows),9,0,tar);}}
+        // Futtock shrouds under the top, topmast shrouds above it.
+        P3 at_=tall_at(m,m.top);int wide=m.r*80/10;P3 head=tall_axis(m,m.trees-120);int nt=m_max(n*5/9,4);List<P3> feet=new List<P3>();
+        for(int i=0;i<nt;i+=1){P3 e=p_add(at_,-m.r*6/10+i*m.r*42/10/m_max(nt-1,1),180,side*(wide-i*60));P3 d=p_mix(e,head,1,12);feet.push(d);rope(s,p_add(head,0,0,side*m.r*45/100),d,24,0,tar);ball(solid,TIMBER,0x14100C,e,95,95,55);ball(solid,TIMBER,0x14100C,d,95,95,55);rope(s,e,d,12,0,0x3A2C1C);rope(s,e,p_add(at_,m.r/3,-1700,side*m.r*95/100),20,0,tar);}
+        int up_=(head.y-feet[0].y)/400;for(int j=1;j<up_-2;j+=1){for(int k=0;k<nt-1;k+=1){rope(s,p_mix(feet[k],p_add(head,0,0,side*m.r*45/100),j,up_),p_mix(feet[k+1],p_add(head,0,0,side*m.r*45/100),j,up_),8,0,tar);}}
+        // Backstays from the topmast head to the after end of the channel.
+        for(int i=0;i<3;i+=1){P3 r=p_add(fr_side(f,m.x+m.span+800+i*520,channel,side,700),0,240,0);rope(s,p_add(tall_axis(m,m.trees+100),0,0,side*m.r*4/10),r,26,0,tar);ball(solid,TIMBER,0x14100C,r,120,120,65);}
+    }
+}
+// ---- yards and sails ----
+// A yard with its foot ropes, lifts and slings, and either its sail set or the sail furled along it. It is drawn about the axis of its
+// mast, at x nought, so that whoever draws it can brace it round. up: how far its lifts go above it.
+export struct Spread { int y;int half;int r;int ahead;int foot_y;int foot_half;int hollow;int up; }
+export void fr_yard(Soup s,Soup canvas_,Spread q,bool set,bool bare){
+    P3 c=p3(-q.ahead,q.y,0);yard(s,c,q.half,q.r,0,1,SPAR_BLACK);
+    P3 lift=p3(-q.ahead*45/100,q.y+q.up,0);for(int k=-1;k<=1;k+=2){rope(s,yard_at(c,q.half,k*975,0,1),lift,15,0,0x2A1E14);rope(s,yard_at(c,q.half,k*420,0,1),lift,13,0,0x2A1E14);
+        // The studdingsail boom, run in along the yard.
+        P3 a=yard_at(c,q.half,k*430,0,1);P3 b=yard_at(c,q.half,k*1010,0,1);if(q.half>9000){tube(s,TIMBER,SPAR_PALE,p_add(a,-q.r-60,q.r*7/10,0),p_add(b,-q.r-60,q.r*7/10,0),q.r*42/100,q.r*34/100,8,true);}}
+    if(bare){return;}
+    if(set){SailCut e=square_sail(canvas_,c,q.half,p3(-q.ahead,q.foot_y,0),q.foot_half,0,1,q.hollow);
+        // Buntlines down the face of the sail.
+        for(int k=1;k<4;k+=1){for(int j=0;j<6;j+=1){P3 a=p_add(sail_at(e,k*6+1,j*4+1,26),-25,0,0);P3 b=p_add(sail_at(e,k*6+1,j*4+5,26),-25,0,0);rope(canvas_,a,b,9,0,0x8B7A5E);}}
+    }else{stowed(canvas_,p_add(yard_at(c,q.half,-900,0,1),-40,q.r+150,0),p_add(yard_at(c,q.half,900,0,1),-40,q.r+150,0),q.half/62+90,12,new Under{drop:q.r+150,r:q.r*8/10});}
+}

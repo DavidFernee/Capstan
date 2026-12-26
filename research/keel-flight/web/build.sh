@@ -7,3 +7,4 @@ python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I $F/web 
 sh examples/shroud/menus/build.sh panel; M=examples/shroud/menus/web
 mkdir -p $F/build/page; cp build/menu-panel.wasm build/menu-sounds.wasm $M/sound.js $M/menus.js $M/front.js $F/build/page/
 cp research/keel-live/light.js $F/web/index.html $F/web/land.js $F/web/draw.js $F/web/play.js $F/build/flight.wasm $F/build/page/
+sh examples/shroud/huds/build.sh solo; cp build/hud-solo.js $F/build/page/hud.js; cp $F/web/display.js $F/build/page/

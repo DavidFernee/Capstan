@@ -1,0 +1,11 @@
+- **Research prototype: Keel athletes, one body and one head.** The athletes, their muscled neck and their
+  new chin are joined. Their face is now one shared head, `research/keel-visage/`, which has no neck of
+  its own, so a new face cannot thicken a neck or drag the shoulders. The neck leans further forward.
+  Invented faces now differ in cheekbones, jaw, nose and mouth about as much as surveyed people do.
+  Mouths no longer pout, brows and temples are smooth, and a head is sculpted in less than half the
+  time. Each invented person now has skin, veins, moles, a navel, a belly and a share of each muscle of
+  their own, and a body can say how far anything is from its skin. A person can be made once and carried
+  by 64 bones. Brows no longer stand too far in front of the eyes, which had made every face look archaic,
+  shoulders hang at their published height instead of being shrugged, and lean chests and middles are reshaped.
+  Everybody wears hair from `research/keel-hair/`, singlets end short of the shoulder, and mouths no longer look pursed. Their hands are now those of `research/keel-hands/`,
+  with nails, creases and a grip that closes on the shape of what is held. `research/keel-athletes/`, Capstan only. The language is unchanged.

@@ -71,6 +71,21 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 | Royal Terrace | Every size (A); every room, stair and back (C) | A, C |
 | Commercial Bank, banking chamber | The dome's curve, which arches cross, heights, columns, colours, the floor's pattern (A). Counters and strong room left out (D) | A, D |
 | St Patrick's Cathedral | The bays, every height but the ridges' and spires', windows, tracery, thicknesses, roof timbers, pews. Carving, stained glass, organ and sacristies left out | A, B |
+| St Paul's Cathedral | Every breadth, the front towers' heights, windows, tracery, timbers, how far apart the stripes are, the patterns of tiles, pews and pulpit. Carving, stained glass, mosaics, organ, stalls and fonts left out | A, B |
+| Parliament House | How high the floor stands, so its 36 steps; fourteen columns; length, depth, wings, windows, roofs, lamps. Figures are plain blocks. The inside is left out on purpose (D) | A, D |
+| Flinders Street Station | **Every size** but the block it fills and the breadth of the streets; nine clocks; seven pavilions; the bands' spacing. A plain box stands for the concourse | A, B |
+| Melbourne Town Hall | **Every size** but the clock's; numbers of windows and columns; the tower above the attic; the arches under the portico. Everything within left out | A, B |
+| General Post Office | **Every size**; the number of arches; the tower's place and stages; its clock. Everything within left out | A, B |
+| Old Treasury | The drawing's **scale** (a door in it taken as 2.9 m, so the front is 56 m), and so every size but the thickness of the floor over the vaults; the depths of the building and its porches; the sides and the back; the terrace's shape. The front's proportions and its numbers of windows, doors and arches are Clark's. Everything within left out | A, B |
+| State Library, the front | **Every size** but the dome's; numbers of windows; the steps, lawns and where the dome stands. A plain figure stands for Sir Redmond Barry's statue | A, B |
+| Government House | **Every size** but the tower's 145 ft; numbers of windows; roofs, drive and lawns; which way the porch looks. Everything within, and anything about how it is guarded, left out on purpose | A, B |
+| Princes Bridge | Its height over the water, the rise of its arches, piers, girders and deck, lattice, brackets, colours, banks and stairs; that it is square, where the real one is slightly skewed. The river is brown lacquer, quite still. Coats of arms left blank | A, B |
+| Manchester Unity Building | How long each front is, its bays, each storey's height, the ribs, awning and shopfronts, how the tower's 78 ft divide, the party walls and lift house. Its moulded ornament is left plain, and nothing is drawn inside | A, B |
+| Luna Park | Every size of the face, arch and towers; the face itself, drawn afresh and copied from no photograph; the park's plan and corners; every height of the Scenic Railway but its highest; where its laps change places; the train's drag, 12 thousandths of its weight, and the air's | A, B |
+| Coop's Shot Tower | Breadth of the tower, stairs of twenty-five flights, windows, crown, factory, furnace, pot, sieve and tub | A, B |
+| Customs House | Every size; its windows, stairs, the Long Room's sixteen columns, its lantern and benches | A, B |
+| Old Melbourne Gaol | **Every size** but the wall's height; 32, 24 and 16 cells to the three tiers; galleries, stairs, roof lights, windows, the central hall's shape, the gate. The scaffold is left out on purpose, the cells are shut, the chapel and entrance buildings are not drawn | A, B |
+| Royal Arcade | **Every size** but its length and the giants'; how the shops divide, roof frames, fronts, colours. Father Time, the arm to Elizabeth Street and the shops' insides left out; Gog and Magog are plain stand-ins | A, B |
 | State Library, domed reading room | Heights of the galleries and of the springing, arches, ribs, panes, shelves, books, stairs, lamps, colours; which sides the stairs are on | A, B |
 | Shrine of Remembrance | Every size but those of the terrace; the height is 31 m, where only "over 30" is published. Sculpture is plain blocks | A |
 | Maryborough station | The size of the building, its plan, every height, where each gable stands, the verandah's posts and roof, furniture | A, B |

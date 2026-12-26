@@ -1,0 +1,10 @@
+// For tests/test_wake.py: what one bubble does, how many there are of each size, and how loud the water is at each speed.
+int main(){
+    int hz=48000;Bubbles b=bubbles(hz);for(int i=0;i<SIZES;i+=16){println($"size {b.radius[i]} {b.pitch[i]} {b.upto[i]}");}println($"mean {b.mean}");
+    // One bubble of each of three sizes, struck once.
+    for(int k=20;k<200;k+=60){Water w=still_water(hz);w.hit[k*AT_ONCE*2]=b.strike[k]>>8;w.live[k]=1;int turns=0;int last=0;int top=0;int later=0;for(int t=0;t<100;t+=1){w.ring();for(int i=0;i<AT_ONCE;i+=1){int y=w.left[i];if(t<10){if(y>0&&last<=0){turns+=1;}top=m_max(top,y);}if(t>=10&&t<20){later=m_max(later,y);}last=y;}}println($"one {b.radius[k]} {b.pitch[k]} {turns} {top} {later}");}
+    for(int v=500;v<=3000;v+=500){Water w=still_water(hz);Dicer d=new Dicer{s:7};Breaking l=breaking_at(0,0,100);int sum=0;int count=0;
+        for(int t=0;t<2000;t+=1){int n=shut_in(l,d,t,v,b.mean)/1000;count+=n;for(int q=0;q<n;q+=1){w.bubble(d,heap(v)*40,6554,6554);}w.ring();for(int i=0;i<AT_ONCE;i+=1){sum+=w.left[i]/16*(w.left[i]/16)/1000;}}
+        println($"speed {v} {air_down(v)} {count} {m_isqrt(sum/(2000*AT_ONCE)*1000)}");}
+    return 0;
+}

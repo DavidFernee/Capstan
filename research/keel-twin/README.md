@@ -26,7 +26,8 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `yard/yard` | A ship described as a short list of parts: houses, bridges, masts, funnels, decks, cranes, numbers. The library lays the plating, both sides, windows, doors, rails and boot top |
 | `water/sea` | Open water for any vessel, by wind speed. #1219's sea carried from its C host and shaders into Capstan |
 | `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers, draught marks and the ensign, put on every ship without asking |
-| `yard/crew` | #1219's people aboard, posed by its own bones; spray thrown from the bow; pitch and heel |
+| `yard/crew` | Somebody posed by #1219's bones; spray thrown from the bow; pitch and heel |
+| `yard/aboard` | A ship's crew on deck: the eight people that Keel's athletes made, in plain working dress |
 | `render/tree`, `render/path` | **The reference renderer.** Follows light as it bounces: sun, sky, plate to plate, ship to sea and back |
 | `yard/loft` | Smooth bodies through a few ribs, for anything faired: curves that never overshoot, blended skins, wings and fins from their taper, swellings |
 | `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
@@ -408,9 +409,57 @@ This is a model of each kind. It is not yet a twin in the full sense, which foll
 
 ![Its trusses](images/all-saints-inside.jpg)
 
+![St Patrick's Cathedral](images/st-patricks.jpg)
+
+![Its nave](images/st-patricks-nave.jpg)
+
+![St Paul's Cathedral](images/st-pauls.jpg)
+
+![Its nave](images/st-pauls-nave.jpg)
+
+![The State Library's domed reading room](images/reading-room.jpg)
+
+![Its dome](images/reading-room-dome.jpg)
+
+![The Shrine of Remembrance](images/shrine-of-remembrance.jpg)
+
+![Flinders Street Station](images/flinders-street.jpg)
+
+![Parliament House](images/parliament-house.jpg)
+
+![Melbourne Town Hall](images/melbourne-town-hall.jpg)
+
+![The General Post Office](images/general-post-office.jpg)
+
+![The Old Treasury](images/old-treasury.jpg)
+
+![The State Library](images/state-library.jpg)
+
+![Government House](images/government-house.jpg)
+
+![Princes Bridge](images/princes-bridge.jpg)
+
+![The Royal Arcade](images/royal-arcade.jpg)
+
+![The Manchester Unity Building](images/manchester-unity.jpg)
+
+![The Old Melbourne Gaol](images/melbourne-gaol.jpg)
+
+![Luna Park, St Kilda](images/luna-park.jpg)
+
+![The Scenic Railway at the foot of its first drop](images/scenic-railway.jpg)
+
+![Coop's Shot Tower as it stood in 1890](images/coops-shot-tower.jpg)
+
+![The Customs House, Flinders Street](images/customs-house.jpg)
+
+![Its Long Room](images/long-room.jpg)
+
+**The Scenic Railway runs.** `buildings/scenic` lays one closed line twice round a park on a wooden trestle, and lets a train go at the top. Only the length, the greatest height and the top speed are published: 967 m, 16 m and 60 km/h. With the first two right, ours comes to 57.7 km/h on its weight alone, gets round both laps in a little over three minutes with the lift, and never lifts a rider off the seat. The drag of its wheels is supposed, and so is every height between. `programs/ride_film` draws it from the front bench.
+
 **Something is invented in every one of these pictures.** [INVENTED.md](INVENTED.md) says what, building by building, and why.
 
-**The Victorian Heritage Register** has 2,431 entries. Fifty-five are touched, thirty-six of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Fourteen were described one by one: St Patrick's Cathedral, the domed reading room of the State Library, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+**The Victorian Heritage Register** has 2,431 entries. Sixty-nine are touched, forty-four of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Twenty-nine were described one by one: Luna Park's face, towers and Scenic Railway, Coop's Shot Tower, the Customs House (an outline), the Manchester Unity Building (its outside), the Old Melbourne Gaol (an outline), Princes Bridge, the Royal Arcade (an outline), St Patrick's Cathedral, St Paul's Cathedral, Parliament House (its outside only), Flinders Street Station, Melbourne Town Hall, the General Post Office, the Old Treasury and Government House (outlines, seen from outside), the State Library's front (an outline) and its domed reading room, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 **The town hall of Port Melbourne** is listed by the National Trust and was not found on the Register, so it is not counted there. It is drawn because its published sizes are good enough to test the civic builder: two offices 18 feet wide, a library 62 feet long and four walls of 18 inches make up its 104 feet of front exactly. That the walls are 18 inches is supposed; the sum is why.
 
@@ -559,7 +608,29 @@ Light that reaches a surface by way of a chance flash off glass or steel is now 
 
 ## Getting in
 
-One of #1219's people opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, outside the product, joins the frames.
+Somebody opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, outside the product, joins the frames. `programs/boarding_poses.cap` writes the same movement down as numbers, every joint in every frame, for whoever cuts the clothes.
+
+![Into the Black Hawk by a step up, and by sitting on the edge first](images/black-hawk-both-ways.jpg)
+
+![Into the Hawkei](images/hawkei-getting-in.jpg)
+
+**Who they are.** Head, neck and hands are those of the people of [Keel's athletes](../keel-athletes/README.md), each with a face, skin and marks of their own. That library and this one are together too big for one program, so `people/written_down NUMBER FINE` makes somebody once and writes `person.csv`; put beside the film, it is read by `land/somebody` and carried by the boarding's bones. The rest is under the uniform, and there the body is still #1219's, which the cloth is hung on and the checks of reach and touching were made with. Her hair is that library's, one strand in eight and each drawn wider, put up in a bun that shows below a hat or helmet. Not done yet: fingers that close on what they hold, and the body under the uniform. The boardings suit the sizes of the newer bodies too (`boarder` 8 to 15 in `land/boarding`), and wait for uniforms that fit them.
+
+**Newer people in uniform, part of the way in.** One of them, 186 cm tall, has been dressed at nineteen moments: Army 4A for both ways into the Black Hawk, Army 4B and a helmet for the Hawkei, a flying suit and a padded helmet for the PC-21. The clothes are cut and draped by `research/keel-cloth` on somebody of `research/keel-athletes`, skin and boots included. The two libraries meet only in tables of whole numbers: `programs/boarding_poses.cap` writes where the joints are, the clothing library writes the dressed person back, `land/attired` reads that, `programs/attired_photo.cap` draws it and `programs/attired_report.cap` says where they go through anything. A table is 15 MB and none is kept here. These are stills. The clothes are hung afresh for each, so the films still show the older bodies.
+
+![Pulling the Hawkei's door to](images/attired-hawkei.jpg)
+
+![Up into the Black Hawk](images/attired-black-hawk-step.jpg)
+
+![Sitting in first](images/attired-black-hawk-sit.jpg)
+
+![Into the PC-21](images/attired-pc21.jpg)
+
+![A newer person in Army 4B](images/attired-4b.jpg)
+
+**The crews on the warships' decks** are the newer people from head to foot. `research/keel-k7/tools/crew_down.sh` makes the eight of them, in about three minutes; copy `crew0.csv` to `crew7.csv` from its `build/people` to where `photo` is run. Without them the decks are empty, and it says so. Dressing them takes one to three minutes a picture. `photo` view 3 stands close to them. Not right yet: a sliver of skin shows through a sleeve under a raised arm.
+
+![The crew on an Anzac class frigate's foredeck](images/anzac-crew.jpg)
 
 | | What opens | How they get in |
 |---|---|---|
@@ -577,11 +648,13 @@ The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the fron
 
 ![The PC-21 opened up](images/pc-21-open.jpg)
 
+![Getting into the PC-21](images/pc-21-getting-in.jpg)
+
 Eight people of different builds, 158 to 186 cm booted, do each of the five. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): lines along every limb, the trunk and the head, and round the boots and hands, are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut.
 
 Boots and hands were left out of that test at first, and a boot went through the foot of the Hawkei's door. They are in it now. `programs/touching_report.cap` also makes a separate, slower test of the body as it is drawn, every edge of it, ten times a second, and is run by hand. Both leave out soft seats under whoever sits on them, dangling hair, and a hand on what it holds; the second also leaves out the soles, which rest on things. Feet tilt to a slope, such as a ramp or a wing. Fingers do not close.
 
-**Could a real person do it?** Not the first way into the Black Hawk: David saw that nobody's leg lifts like that. Measured, her hip bent 154 degrees, and her weight hung 304 mm past anything that held it. `land/able` now measures both, against the joint ranges the US Centers for Disease Control found in healthy adults (hip 130 degrees, knee 137), and both ways in keep inside them for all eight people. While somebody steps up or gets off the floor their weight may be up to 450 mm past what is under them, hanging from a hand on something fixed or, for up to 0.6 s, carried by the push that started it; those two figures are ours. How hard anybody has to push or pull is **not** worked out. The Hawkei had the same fault (hips to 147 degrees, knees to 151) and is put right. **The PC-21 still fails**: its knees folded to 175 degrees and now reach 138 to 148 as a leg comes over a step or the sill, where 137 is the limit. The checks say so each time they run, and count it neither way.
+**Could a real person do it?** Not the first way into the Black Hawk: David saw that nobody's leg lifts like that. Measured, her hip bent 154 degrees, and her weight hung 304 mm past anything that held it. `land/able` now measures both, against the joint ranges the US Centers for Disease Control found in healthy adults (hip 130 degrees, knee 137), and both ways in keep inside them for all eight people. While somebody steps up or gets off the floor their weight may be up to 450 mm past what is under them, hanging from a hand on something fixed or, for up to 0.6 s, carried by the push that started it; those two figures are ours. How hard anybody has to push or pull is **not** worked out. The Hawkei had the same fault (hips to 147 degrees, knees to 151) and is put right. The PC-21 took longest: its knees first folded to 175 degrees, and whoever let themselves down into the seat had nothing to hold. Now the heel comes up for the push off the ground, a hand takes the canopy on the way up the step, both hands take the cockpit's edges on the way down, and all eight stay inside the limits (hip 129 degrees at most, knee 137, a leg 45 out to the side). The tallest and the smallest are right at them, so a taller or smaller person may not manage this way in.
 
 No openly published account of how passengers climb into a UH-60 was found, and the photographs of it could not be opened. Both ways are what fits a floor 680 mm up with no step; nothing found says that people stand on the wheel's leg, so nobody does.
 
@@ -625,8 +698,10 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
-| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 439 pass; the PC-21's joints are printed as not yet right |
-| Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 27 pass |
+| Whole dressed people read from a table (`programs/attired_checks.cap`) | 7 pass |
+| Getting in: eight people, each at two sets of sizes, into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 903 pass |
+| Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 83 pass |
+| Luna Park, Coop's Shot Tower and the Customs House: the same, a train run round the Scenic Railway, and 327 steps climbed (`programs/landmark_checks.cap`) | 18 pass |
 | Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 82 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
 | The Victorian buildings against their published sizes, where there are any, walked and rained on, and 56 churches, terraces, houses, shops, stations and schools nobody built, to try the types (`programs/vic_checks.cap`) | 82 pass: every published size within 180 mm, no leaks, every room reached |
