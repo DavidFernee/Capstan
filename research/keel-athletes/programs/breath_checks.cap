@@ -1,0 +1,26 @@
+// Lungs that hold what people's do, and a trunk that moves as they fill.     breath_checks
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+Rig full_(Physique b,int shows){Rig r=rigged(b,standing_pose());r.breathes(shows);return r;}
+int room_in_(Physique b,int shows){Rig r=full_(b,shows);Cast s=body_clay_(b,r,false).mould(256,0,p3(-34000,-1600,-18000),p3(34000,70000,18000));return s.f.volume(0,-1);}
+// A tape round the trunk at a height above the middle of the chest, over nothing of the arms, mm.
+int round_at_(Physique b,int shows,int y){Rig r=full_(b,shows);Clay q=body_clay_(b,r,false);q.all_bars();List<int> own=new List<int>();for(int i=0;i<q.pick.len();i+=1){if(q.b[q.pick[i]+15]==IN_TRUNK){own.push(q.pick[i]);}}q.pick=own;int per=PER_MM*(b.tall*1000/1750)/1000;return tape_round(q,r.chest,r.chest.put(0,y*per,0),230*per);}
+void people_(Tally t,string what,int is_,int want,int within){t.that(m_abs(is_-want)<=within,$"{what}: {is_}, measured in people {want} give or take {within}");}
+int main(){Tally t=new Tally{good:0,bad:0};Physique m=weighed(adult_of(Grown.Man,1790,78,25).trained(600));Physique w=weighed(adult_of(Grown.Woman,1655,60,25).trained(500));
+    Lungs a=lungs_of(m);Lungs c=lungs_of(w);people_(t,"a man of 25 and 179 cm, millilitres when full",a.total,7430,980);people_(t,"  at the end of a quiet breath out",a.rest,3780,730);people_(t,"  emptied",a.least,1940,460);people_(t,"a woman of 25 and 165.5 cm, millilitres when full",c.total,5550,710);people_(t,"  at the end of a quiet breath out",c.rest,2920,540);people_(t,"  emptied",c.least,1680,390);
+    Lungs old=lungs_of(adult_of(Grown.Man,1790,82,55));people_(t,"a man of 55, millilitres when full",old.total,7560,1030);people_(t,"  emptied",old.least,2490,460);t.that(lungs_of(adult_of(Grown.Man,1950,90,25)).total>a.total+1000,"a taller man's hold more");
+    // nobody breathes what they have not got
+    int in_=0;for(int i=0;i<200;i+=1){in_+=a.moves(6000,17);}t.that(in_==a.total-a.rest&&a.shows()==1000,$"breathing in hard for 3 seconds, no more goes in than there is room for: {in_} ml");
+    int out=0;int ms=0;while(a.left()>0&&ms<100000){out+=a.moves(-300,17);ms+=17;}t.that(-out==a.total-a.least&&a.shows()== -1000,$"blowing 300 ml a second lasts {ms/1000} seconds and gives {-out} ml, all there is");t.that(a.moves(-300,17)==0,"  and then nothing comes");
+    int slow=0;for(int i=0;i<1000;i+=1){slow+=c.moves(7,17);}t.that(m_abs(slow-119)<=1,$"a trickle of 7 ml a second for 17 seconds is {slow} ml, however short the steps");
+    Lungs q=lungs_of(m);int low=99999;int high=0;int back=0;int turned=0;bool rising=true;for(int i=0;i<3600;i+=1){int d=q.quietly(17);if(i>600){low=m_min(low,q.air);high=m_max(high,q.air);}if(d>0&&!rising){rising=true;turned+=1;}if(d<0){rising=false;}back+=d;}
+    people_(t,"quiet breaths in a minute",turned,15,4);people_(t,"  millilitres in each",high-low,m.weight*75/10,250);t.that(m_abs(back)<=high-low,"  and as much goes out as comes in");
+    // the outside of the body
+    for(int i=0;i<2;i+=1){Physique b=m;string who="a man";int wide=71;int high_=59;int off=19;Lungs l=lungs_of(m);if(i==1){b=w;who="a woman";wide=57;high_=45;off=16;l=lungs_of(w);}
+        people_(t,$"{who}, from emptied to full, mm more round the end of the breastbone",round_at_(b,1000,60)-round_at_(b,-1000,60),wide,off);people_(t,"  and mm more round under the arms",round_at_(b,1000,170)-round_at_(b,-1000,170),high_,off);
+        int v=room_in_(b,0);int more=room_in_(b,1000)-v;int less_by=v-room_in_(b,-1000);int air=l.total-l.rest;t.that(m_abs(more-air)*100<=air*20,$"{who}'s body takes up {more} ml more when full, and {air} ml went in");t.that(m_abs(less_by-(l.rest-l.least))*100<=(l.rest-l.least)*25,$"  and {less_by} less when emptied, and {l.rest-l.least} went out");
+        Rig up=full_(b,1000);Rig still=full_(b,0);t.that(far_apart(up.head.o,still.head.o)==0&&far_apart(up.pelvis.o,still.pelvis.o)==0&&up.upper[0].o.y-still.upper[0].o.y>5*PER_MM,"  the shoulders ride up, and the head and hips stay where they were");}
+    // carried by their bones, they breathe as the clay does
+    Rig z=rigged(m,rest_pose());lay_fingers(m,z);P3 o=z.waist.o;Borne_ k=borne_by(sharer(m,z),body_clay(m,z).mould(320,0,p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000)).f);List<Borne_> l2=new List<Borne_>();l2.push(k);find_what_gives(m,z,l2);
+    for(int i=0;i<2;i+=1){int shows=1000;string what="full";if(i==1){shows=-1000;what="emptied";}Rig r=full_(m,shows);lay_fingers(m,r);Felt f=trunk_felt_(m,r);List<int> by=giving(m,z,r);int now=trunk_out_(k.given_way(moves_between(z,r),by),k,f);by[by.len()-1]=0;int was=trunk_out_(k.given_way(moves_between(z,r),by),k,f);t.that(now*3<was,$"carried, {what}: the skin of the trunk is {now} thousandths of a mm from the clay, and {was} if it did not breathe");}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+int trunk_out_(Carved f,Borne_ w,Felt q){int sum=0;int n=0;for(int i=0;i<f.pos.len();i+=3){if(w.bone[i/3*4]>2){continue;}q.feel(f.pos[i],f.pos[i+1],f.pos[i+2]);if(m_abs(q.d)>40*PER_MM){continue;}sum+=m_abs(q.d);n+=1;}return sum*1000/PER_MM/m_max(n,1);}

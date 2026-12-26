@@ -10,9 +10,11 @@ export int soft3(int x,int y,int z,int cell){return (soft(x+z/3,y+5000000,cell)+
 export void times_(Look_ k,int r,int g,int b){k.r=k.r*r/1000;k.g=k.g*g/1000;k.b=k.b*b/1000;}
 export void tint_to(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
 // Skin from pale to deep: the logarithm of what comes back falls evenly with melanin, blue fastest. Tables are 1/4096 at melanin 0, 125 ... 1000.
-export const List<int> TONE_R=nine_tones(2330,2170,1960,1690,1330,930,600,375,235);
-export const List<int> TONE_G=nine_tones(1430,1240,1030,810,595,412,280,196,146);
-export const List<int> TONE_B=nine_tones(1050,860,660,475,320,214,156,122,102);
+// Nine skins from the palest to the darkest. How red and how yellow goes with how light: the paler four are held to the means measured on some
+// 960 people (Xiao and others 2017, doi 10.1111/srt.12295: L* 58 to 61, a* 9 to 10, b* 15 to 18); the darker ones carry on from them by eye.
+export const List<int> TONE_R=nine_tones(2143,1930,1730,1521,1193,876,587,356,241);
+export const List<int> TONE_G=nine_tones(1500,1281,1083,861,615,429,293,193,151);
+export const List<int> TONE_B=nine_tones(1150,947,768,563,371,258,188,136,116);
 export List<int> nine_tones(int a,int b,int c,int d,int e,int f,int g,int h,int i){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);return l;}
 export int tone_at(List<int> l,int m){m=m_clamp(m,0,999);int i=m/125;return l[i]+(l[i+1]-l[i])*(m-i*125)/125;}
 export void skin_look(Look_ k,Stock_ s,int red,int lip,int shadow,int px,int py,int pz,int foot,bool near){
@@ -85,6 +87,7 @@ export int digit_on(int n,int x,int y){                 // is a place inside fig
 export bool number_on(int n,int x,int y,int high){int u=0;if(n<10){return digit_on(n,x*1000/high+300,y*1000/high)==1;}u=x*1000/high;if(u<0){return digit_on(n/10,u+660,y*1000/high)==1;}return digit_on(n%10,u-60,y*1000/high)==1;}
 // Clothes: x to the wearer's left, y up from the hip joints, z to the front, 1/32 mm, as they hung in the fitting room on a body of usual height.
 export void kit_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int foot,bool near){
+    if(c.cloth>=5){knit_look(p,k,c,gx,gy,gz,foot,near);return;}                                            // cut from cloth by keel-cloth
     int x=gx/PER_MM;int y=gy/PER_MM;bool front=gz>0;p.rgb(k,c.a);k.rough=640;k.shine=520;k.sheen=2600;k.through=0;int i=c.style;
     if(s.extra==2){p.rgb(k,c.c);k.bump=260;return;}                                                         // the band round every edge
     if(i==1){if(y>250){p.rgb(k,c.b);}if(m_abs(y-250)<26){p.rgb(k,c.c);}}                                    // a yoke

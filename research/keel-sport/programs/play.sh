@@ -18,10 +18,10 @@ lines=$(sed 's/#.*//' "$play" | awk -v n="$shot" '$1=="view"{k++}k==n'); rows=$(
 set -- $(echo "$lines" | awk '$1=="times"{$1="";print}'); from=${FROM:-$1} every=${EVERY:-$2} many=${MANY:-$3}
 # Everybody is made once, as many at a time as there are processors; each is kept, by what she does and how finely.
 # Two in contact are told of each other, so that neither goes into the other.
-echo "$rows" | while read -r side who move coarse few before after rest; do f=${stamp}_${side}_${who}_${move}_${every}_${coarse}_${few}_${before}_${after}.kfm; other=
+echo "$rows" | while read -r side who move coarse few before after rest; do [ -n "$side" ] || continue; f=${stamp}_${side}_${who}_${move}_${every}_${coarse}_${few}_${before}_${after}.kfm; other=
     if [ "$move" -ge 200 ] && [ "$move" -lt 10000 ]; then other=$(echo "$rows" | awk -v m="$move" '$3==m+100||($3==m-100&&m>=300){print $1,$2;exit}'); fi; [ -s "$f" ] || echo "$f $side $who $move $every $coarse $few $before $after${other:+ $other}"; done |
 ( cd "$takes"; export mover figures; xargs -r -P "$cpus" -L 1 sh -c 'f=$figures/$1; shift; "$mover" "$@" > "$f.part" && mv "$f.part" "$f"' make )
-them=$(echo "$rows" | while read -r side who move coarse few before after x z turn met has; do echo "${stamp}_${side}_${who}_${move}_${every}_${coarse}_${few}_${before}_${after}.kfm $x $z $turn $met $has"; done)
+them=$(echo "$rows" | while read -r side who move coarse few before after x z turn met has; do [ -n "$side" ] || continue; echo "${stamp}_${side}_${who}_${move}_${every}_${coarse}_${few}_${before}_${after}.kfm $x $z $turn $met $has"; done)
 set -- $(echo "$lines" | awk '$1=="match"{$1="";print}')
 if [ $# -ge 5 ]; then stage=$(cat "$cast" "$parted" "$dressed" | cksum | cut -d' ' -f1)_$1_$2_$3; stretch="$1 $2 $3"; place="$4 $5"; cut=$(echo "$lines" | awk '$1!="match"&&NF==3')
     # First what everybody does; then two in contact are kept out of each other, one contest after another; then each is dressed.
