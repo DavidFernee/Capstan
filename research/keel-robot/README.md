@@ -116,7 +116,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | Two arms, two errands each, 30 g to 100 g | All four put down within 3.3 mm. No joint went at more than 47 percent of its greatest speed |
 | Errands nobody picked: both arms, random weights, sizes, places and turns | Twelve starts run by hand, 24 blocks of 37 to 119 g, all put down within 5 mm. The check keeps two of the starts that found faults |
 | A block out of reach, 400 g, the wrong hand, two too close together in time, arms that would meet, a grip on something fixed | Refused before moving |
-| A post in one arm's way | Both arms still in 193 ms, of the 200 allowed. One key starts both |
+| A post in one arm's way | Both arms still in 87 ms, of the 200 allowed. One key starts both |
 | Two arms told anything at all, as fast and as hard as they can, restarted after every stop | Seven starts since the last change, four of them never tried before: no nearer to each other than 10.0 mm, nothing below the table but a fingertip pressed on it, by 0.5 mm, no joint above 101 percent of its limit. The check keeps three |
 | The same run twice | The same to the last bit |
 
