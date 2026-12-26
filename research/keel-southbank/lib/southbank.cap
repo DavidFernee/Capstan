@@ -1,0 +1,333 @@
+// Keel Southbank: the buildings along the south bank of the Yarra in Melbourne, from Hamer Hall down to the exhibition centre.
+//
+//   Southbank s = southbank().built();          every building, 27,000 triangles
+//   Southbank s = southbank().light().built();  the tall and the near ones, plainer, for a reflection or a slow machine
+//   s.down();                                   prints a triangle to a line: kind colour x y z x y z x y z
+//
+// Millimetres: x east, y up from the river, z south, from 144.9725 E 37.8197 S. Outlines and heights are the city's survey
+// (lib/survey.cap). Fronts are lib/fronts.cap's kinds, which web/fronts.js draws. Left out on purpose: names, signs and logos.
+//
+// Eureka Tower's gold crown, slanted edge and red stripe, Australia 108's star and the footbridge are ours, measured off photographs
+// against the survey's heights: good to about a metre.
+
+export struct Southbank {
+    List<int> faces;                           // a triangle to a row of eleven: kind, colour, three corners
+    bool plainer;
+    int buildings;
+    int seen;                                  // how many of them have a front that was looked at
+
+    Southbank light() {
+        self.plainer = true;
+        return self;
+    }
+
+    int triangles() {
+        return self.faces.len() / 11;
+    }
+
+    void corner(SouthPoint p) {
+        self.faces.push(p.x);
+        self.faces.push(p.y);
+        self.faces.push(p.z);
+    }
+
+    // A triangle, seen from the side where a, b, c go round against the clock.
+    void tri(int kind, int rgb, SouthPoint a, SouthPoint b, SouthPoint c) {
+        self.faces.push(kind);
+        self.faces.push(rgb);
+        self.corner(a);
+        self.corner(b);
+        self.corner(c);
+    }
+
+    void quad(int kind, int rgb, SouthPoint a, SouthPoint b, SouthPoint c, SouthPoint d) {
+        self.tri(kind, rgb, a, b, c);
+        self.tri(kind, rgb, a, c, d);
+    }
+
+    // A wall from p to q, with whoever sees it on the left of somebody walking from p to q.
+    void wall(int kind, int rgb, SouthPoint p, SouthPoint q, int foot, int head) {
+        self.quad(kind, rgb, p.at(foot), p.at(head), q.at(head), q.at(foot));
+    }
+
+    // Eureka's walls: near a corner only every other floor's white line goes on.
+    void eureka_wall(int rgb, SouthPoint p, SouthPoint q, int foot, int head) {
+        int l = south_apart(p, q);
+        if (self.plainer || l < 12000) {
+            self.wall(SOUTH_EUREKA_ENDS, rgb, p, q, foot, head);
+            return;
+        }
+        SouthPoint a = p.towards(q, 4200, l);
+        SouthPoint b = p.towards(q, l - 4200, l);
+        self.wall(SOUTH_EUREKA_ENDS, rgb, p, a, foot, head);
+        self.wall(SOUTH_EUREKA, rgb, a, b, foot, head);
+        self.wall(SOUTH_EUREKA_ENDS, rgb, b, q, foot, head);
+    }
+
+    // A flat roof over any outline without holes: cut off one corner after another.
+    void roof(int rgb, List<SouthPoint> ring, int y) {
+        List<int> left = new List<int>();
+        for (int i = 0; i < ring.len(); i += 1) {
+            left.push(i);
+        }
+        while (left.len() > 2) {
+            int cut = south_ear(ring, left);
+            int n = left.len();
+            SouthPoint a = ring[left[(cut + n - 1) % n]];
+            SouthPoint b = ring[left[cut]];
+            SouthPoint c = ring[left[(cut + 1) % n]];
+            if (south_turn(a, b, c) > 0) {
+                self.tri(SOUTH_ROOF, rgb, a.at(y), c.at(y), b.at(y));
+            }
+            List<int> rest = new List<int>();
+            for (int i = 0; i < n; i += 1) {
+                if (i != cut) {
+                    rest.push(left[i]);
+                }
+            }
+            left = rest;
+        }
+    }
+
+    // A roof that comes to a point over the middle of the outline.
+    void pointed(int rgb, List<SouthPoint> ring, int foot, int head) {
+        int x = 0;
+        int z = 0;
+        int n = ring.len();
+        for (int i = 0; i < n; i += 1) {
+            x += ring[i].x;
+            z += ring[i].z;
+        }
+        SouthPoint top = south_point(x / n, head, z / n);
+        for (int i = 0; i < n; i += 1) {
+            self.tri(SOUTH_PLAIN, rgb, ring[i].at(foot), top, ring[(i + 1) % n].at(foot));
+        }
+    }
+
+    // A panel standing `out` before the wall from p to q; it may lean: at its head it reaches from p to r.
+    void panel(int kind, int rgb, SouthPoint p, SouthPoint q, SouthPoint r, int out, int foot, int head) {
+        SouthPoint o = south_outward(p, q, out);
+        SouthPoint a = p.plus(o);
+        SouthPoint b = q.plus(o);
+        SouthPoint c = r.plus(o);
+        self.quad(kind, rgb, a.at(foot), a.at(head), c.at(head), b.at(foot));
+        self.quad(SOUTH_PLAIN, rgb, p.at(foot), p.at(head), a.at(head), a.at(foot));
+        self.quad(SOUTH_PLAIN, rgb, b.at(foot), c.at(head), r.at(head), q.at(foot));
+        self.quad(SOUTH_PLAIN, rgb, p.at(foot), a.at(foot), b.at(foot), q.at(foot));
+        self.quad(SOUTH_PLAIN, rgb, a.at(head), p.at(head), r.at(head), c.at(head));
+    }
+
+    // One side of Eureka's crown; the other is the same, turned half round. a to b: the long upright edge of her core, as seen from
+    // the north-east. Going up, a slab of white-lined glass and then of gold draws back from b towards a, and leaves a strip of blue
+    // between itself and a narrow column of gold; a cap of gold goes over all of it.
+    void eureka_side(SouthPoint a, SouthPoint b) {
+        int gold = 0xC9A95C;
+        int white = 0xEDEFF0;
+        int l = south_apart(a, b);
+        SouthPoint low = b;
+        SouthPoint mid = a.towards(b, 76, 100);
+        SouthPoint high = a.towards(b, 64, 100);
+        self.panel(SOUTH_EUREKA, white, a, low, mid, 900, 210000, 256000);
+        self.panel(SOUTH_GOLD, gold, a, mid, high, 1100, 256000, 293500);
+        self.panel(SOUTH_GOLD, gold, a, b, b, 1100, 293500, 299500);
+        self.panel(SOUTH_GOLD, gold, a.towards(b, 82, 100), b, b, 1300, 258000, 299500);
+        self.slant(white, low, mid, a, 210000, 256000);
+        self.slant(white, mid, high, a, 256000, 293500);
+        SouthPoint r0 = a.towards(b, l * 33 / 100 - 900, l);
+        SouthPoint r1 = a.towards(b, l * 33 / 100 + 900, l);
+        self.panel(SOUTH_PLAIN, 0xC23A4A, r0, r1, r1, 1900, 247000, 264000);
+    }
+
+    // The white edge up the slab's slant, from p at its foot to q at its head, laid just in from the edge towards `a`.
+    void slant(int rgb, SouthPoint p, SouthPoint q, SouthPoint a, int foot, int head) {
+        SouthPoint o = south_outward(a, p, 1200);
+        SouthPoint c = q.towards(a, 600, south_apart(q, a)).plus(o);
+        SouthPoint d = p.towards(a, 600, south_apart(p, a)).plus(o);
+        self.quad(SOUTH_PLAIN, rgb, d.at(foot), c.at(head), q.plus(o).at(head), p.plus(o).at(foot));
+    }
+
+    // One of the open boxes of Australia 108's star: it starts at the wall from p to q and grows wider outwards.
+    void star_box(SouthPoint p, SouthPoint q) {
+        int gold = 0xC8A24A;
+        int l = south_apart(p, q);
+        SouthPoint o = south_outward(p, q, 6000);
+        SouthPoint a = p.towards(q, -2600, l).plus(o);
+        SouthPoint b = p.towards(q, l + 2600, l).plus(o);
+        int low = 212000;
+        int high = 221000;
+        int foot = 208500;
+        int head = 223500;
+        self.quad(SOUTH_GOLD, gold, p.at(high), q.at(high), b.at(head), a.at(head));
+        self.quad(SOUTH_GOLD, gold, q.at(low), p.at(low), a.at(foot), b.at(foot));
+        self.quad(SOUTH_GOLD, gold, p.at(low), p.at(high), a.at(head), a.at(foot));
+        self.quad(SOUTH_GOLD, gold, q.at(high), q.at(low), b.at(foot), b.at(head));
+        // the rim, and the glass a little way in
+        SouthPoint c = p.towards(q, -1000, l).plus(o);
+        SouthPoint d = p.towards(q, l + 1000, l).plus(o);
+        SouthPoint back = south_outward(p, q, -900);
+        int in_low = foot + 1700;
+        int in_high = head - 1700;
+        self.quad(SOUTH_GOLD, gold, a.at(foot), a.at(head), c.at(in_high), c.at(in_low));
+        self.quad(SOUTH_GOLD, gold, d.at(in_low), d.at(in_high), b.at(head), b.at(foot));
+        self.quad(SOUTH_GOLD, gold, c.at(in_high), a.at(head), b.at(head), d.at(in_high));
+        self.quad(SOUTH_GOLD, gold, a.at(foot), c.at(in_low), d.at(in_low), b.at(foot));
+        self.quad(SOUTH_CURVED, 0x3E4A52, c.plus(back).at(in_low), c.plus(back).at(in_high), d.plus(back).at(in_high), d.plus(back).at(in_low));
+    }
+
+    // A square bar from p to q.
+    void bar(int rgb, SouthPoint p, SouthPoint q, int thick) {
+        SouthPoint o = south_outward(p, q, thick / 2);
+        SouthPoint up = south_point(0, thick / 2, 0);
+        SouthPoint a = p.plus(o).plus(up);
+        SouthPoint b = p.plus(o).less(up);
+        SouthPoint c = p.less(o).less(up);
+        SouthPoint d = p.less(o).plus(up);
+        SouthPoint go = q.less(p);
+        self.quad(SOUTH_PLAIN, rgb, b, a, a.plus(go), b.plus(go));
+        self.quad(SOUTH_PLAIN, rgb, d, c, c.plus(go), d.plus(go));
+        self.quad(SOUTH_PLAIN, rgb, a, d, d.plus(go), a.plus(go));
+        self.quad(SOUTH_PLAIN, rgb, c, b, b.plus(go), c.plus(go));
+    }
+
+    // The Evan Walker footbridge: its line is the survey's, its longest span 45 m under a steel arch set across the deck. How high the
+    // deck and the arch stand is supposed.
+    void footbridge() {
+        List<SouthPoint> way = new List<SouthPoint>();
+        way.push(south_point(-653400, 6500, 51000));
+        way.push(south_point(-661000, 7200, 19600));
+        way.push(south_point(-652300, 7400, 13900));
+        way.push(south_point(-645100, 6500, -33700));
+        for (int i = 0; i + 1 < way.len(); i += 1) {
+            SouthPoint p = way[i];
+            SouthPoint q = way[i + 1];
+            SouthPoint o = south_outward(p, q, 3000);
+            SouthPoint deep = south_point(0, 700, 0);
+            self.quad(SOUTH_PLAIN, 0x9A948A, p.plus(o), p.less(o), q.less(o), q.plus(o));
+            self.quad(SOUTH_PLAIN, 0xC9CBCB, p.plus(o).less(deep), p.plus(o), q.plus(o), q.plus(o).less(deep));
+            self.quad(SOUTH_PLAIN, 0xC9CBCB, q.less(o).less(deep), q.less(o), p.less(o), p.less(o).less(deep));
+            self.bar(0xD8DADB, p.plus(o).at(p.y + 1100), q.plus(o).at(q.y + 1100), 90);
+            self.bar(0xD8DADB, p.less(o).at(p.y + 1100), q.less(o).at(q.y + 1100), 90);
+        }
+        SouthPoint from = south_point(-656000, 6900, 13000);
+        SouthPoint to = south_point(-643500, 6500, -30200);
+        SouthPoint last = from;
+        for (int i = 1; i <= 16; i += 1) {
+            SouthPoint next = south_point(from.x + (to.x - from.x) * i / 16, 6700 + 9000 * 4 * i * (16 - i) / 256, from.z + (to.z - from.z) * i / 16);
+            self.bar(0xE4E6E6, last, next, 700);
+            if (i < 16) {
+                self.bar(0xE4E6E6, next, next.at(6700), 80);
+            }
+            last = next;
+        }
+    }
+
+    // One line of the survey: a piece of a building standing on another, or on the ground.
+    void piece(List<int> v, int top, bool lowest) {
+        int id = v[0];
+        int foot = v[1] * 100;
+        int head = v[2] * 100;
+        if (lowest) {
+            foot = 400;                        // down into the ground of whatever page it stands in
+        }
+        List<SouthPoint> ring = new List<SouthPoint>();
+        for (int i = 5; i + 1 < v.len(); i += 2) {
+            // the survey gives Eureka's core a splinter of the wing below it: left out, so that her long wall is one
+            bool splinter = id == 815210 && v[1] == 2090 && (v[i] == -6934 || v[i] == -6913 || v[i] == -6962);
+            if (!splinter) {
+                ring.push(south_point(v[i] * 100, 0, v[i + 1] * 100));
+            }
+        }
+        SouthFront f = south_front(id, v[1], top);
+        if (v[3] == 1) {
+            int rgb = 0x9A9C98;
+            if (id == 809212) {
+                rgb = 0xB9CDB6;                // the Langham's pale green cap
+            }
+            self.pointed(rgb, ring, foot, head);
+            return;
+        }
+        int n = ring.len();
+        for (int i = 0; i < n; i += 1) {
+            if (f.kind == SOUTH_EUREKA) {
+                self.eureka_wall(f.rgb, ring[i], ring[(i + 1) % n], foot, head);
+            } else {
+                SouthPoint out = south_outward(ring[i], ring[(i + 1) % n], 1000);
+                int kind = f.kind;
+                if (id == 900471 && (out.x < 0 || out.z > 0)) {
+                    kind = SOUTH_DARK;         // Focus has its white lines only towards the gardens
+                }
+                self.wall(kind, f.rgb, ring[i], ring[(i + 1) % n], foot, head);
+            }
+        }
+        self.roof(0x787876, ring, head);
+    }
+
+    // Puts all of it up. Quick: well under a second.
+    Southbank built() {
+        List<string> lines = survey_near();
+        if (self.plainer) {
+            lines = survey_far();
+        }
+        List<List<int>> pieces = new List<List<int>>();
+        for (int i = 0; i < lines.len(); i += 1) {
+            pieces.push(south_numbers(lines[i]));
+        }
+        int i = 0;
+        while (i < pieces.len()) {
+            int end = i;
+            int top = 0;
+            int low = 1000000;
+            while (end < pieces.len() && pieces[end][0] == pieces[i][0]) {
+                top = south_more(top, pieces[end][2]);
+                low = south_less(low, pieces[end][1]);
+                end += 1;
+            }
+            self.buildings += 1;
+            if (south_front(pieces[i][0], 0, top).seen) {
+                self.seen += 1;
+            }
+            for (int k = i; k < end; k += 1) {
+                self.piece(pieces[k], top, pieces[k][1] == low);
+            }
+            i = end;
+        }
+        // Eureka's core, from the survey's corners
+        self.eureka_side(south_point(-712300, 0, 187800), south_point(-687600, 0, 203500));
+        self.eureka_side(south_point(-688800, 0, 230100), south_point(-713400, 0, 214100));
+        // Australia 108's star: three boxes, and the same three turned half round her middle
+        for (int turned = 0; turned < 2; turned += 1) {
+            self.star_box(south_star(-736000, 365500, turned), south_star(-724800, 376000, turned));
+            self.star_box(south_star(-725700, 378800, turned), south_star(-733300, 394600, turned));
+            self.star_box(south_star(-761500, 366000, turned), south_star(-749500, 363500, turned));
+        }
+        // the bronze edge of Melbourne Square's taller tower
+        SouthPoint edge = south_point(-770300, 0, 656300);
+        self.panel(SOUTH_PLAIN, 0x86663A, south_point(-778300, 0, 658700), edge, edge, 1500, 34400, 230000);
+        if (!self.plainer) {
+            self.footbridge();
+        }
+        return self;
+    }
+
+    void down() {
+        for (int i = 0; i < self.faces.len(); i += 11) {
+            string s = $"{self.faces[i]}";
+            for (int k = 1; k < 11; k += 1) {
+                s = s + $" {self.faces[i + k]}";
+            }
+            println(s);
+        }
+    }
+}
+
+// A place on Australia 108, or the one across from it.
+SouthPoint south_star(int x, int z, int turned) {
+    if (turned == 1) {
+        return south_point(-1503000 - x, 0, 768400 - z);
+    }
+    return south_point(x, 0, z);
+}
+
+export Southbank southbank() {
+    return new Southbank{faces: new List<int>(), plainer: false, buildings: 0, seen: 0};
+}

@@ -1,0 +1,164 @@
+// Keel Southbank: fronts. What each building's outside is made of, and its colour.
+//
+// The kinds are numbers that web/fronts.js draws: how far apart the floors and windows are, the glass, the lines across. The colour
+// is that of whatever stands between the glass: stone, concrete, panels or frames.
+//
+// SEEN: from photographs of the south bank, looked at and not kept (SOURCES.md). SUPPOSED: nobody's photograph was good enough, so the
+// building has a plain front of its age and use, and only its outline and height are known.
+
+export const int SOUTH_ROOF = 4;               // the rowing page's own roof
+export const int SOUTH_EUREKA = 40;            // blue glass, a white line at every floor
+export const int SOUTH_GOLD = 41;              // panels of gold glass
+export const int SOUTH_BANDED = 42;            // blue-green glass, white bands wider apart the lower they are
+export const int SOUTH_GRANITE = 43;           // polished stone with square windows
+export const int SOUTH_CREAM = 44;             // pale stone, windows in pairs
+export const int SOUTH_DARK = 45;              // nearly black curtain wall
+export const int SOUTH_GRID = 46;              // white grid of concrete before dark glass
+export const int SOUTH_BRONZE = 47;            // grey-bronze glass, smooth
+export const int SOUTH_GREEN = 48;             // teal glass among green panels
+export const int SOUTH_BALCONIES = 49;         // white balconies, shadow behind them
+export const int SOUTH_SLABS = 50;             // flats: edges of floors, glass set back
+export const int SOUTH_CURVED = 51;            // dark blue glass, faint uprights
+export const int SOUTH_LINED = 52;             // blue glass, thin white line at every floor
+export const int SOUTH_OFFICES = 53;           // dark blue glass in a square white grid
+export const int SOUTH_SHOPS = 54;             // tall shop windows under canopies
+export const int SOUTH_HOTEL = 55;             // plain wall, small windows
+export const int SOUTH_LOUVRES = 56;           // car park behind bars
+export const int SOUTH_CROWN = 57;             // beige stone, dark strips of glass
+export const int SOUTH_PALE = 58;              // pale green glass in a cream frame
+export const int SOUTH_EUREKA_ENDS = 59;       // as SOUTH_EUREKA, but only every other floor's line comes this far
+export const int SOUTH_PLAIN = 60;             // metal or concrete with nothing on it
+
+export struct SouthFront {
+    int kind;
+    int rgb;
+    bool seen;                                 // false: supposed
+}
+
+SouthFront south_seen(int kind, int rgb) {
+    return new SouthFront{kind: kind, rgb: rgb, seen: true};
+}
+
+SouthFront south_supposed(int kind, int rgb) {
+    return new SouthFront{kind: kind, rgb: rgb, seen: false};
+}
+
+// Those nobody photographed well: flats and offices of the last thirty years, turned out by turns from their numbers.
+SouthFront south_plain_front(int id, int top) {
+    int turn = (id * 7 + id / 100) % 5;
+    if (top < 200) {
+        return south_supposed(SOUTH_SHOPS, 0xB4AEA2);
+    }
+    if (turn == 0) {
+        return south_supposed(SOUTH_SLABS, 0xC9C6BE);
+    }
+    if (turn == 1) {
+        return south_supposed(SOUTH_BALCONIES, 0xD6D3CA);
+    }
+    if (turn == 2) {
+        return south_supposed(SOUTH_SLABS, 0x8D9297);
+    }
+    if (turn == 3) {
+        return south_supposed(SOUTH_LINED, 0xBFC6CB);
+    }
+    return south_supposed(SOUTH_HOTEL, 0xC4B9A6);
+}
+
+// The front of building `id` (the survey's number) where a piece of it stands on `base`; decimetres above the river. `top`: the
+// whole building's.
+export SouthFront south_front(int id, int base, int top) {
+    if (id == 815210) {                        // Eureka Tower: a podium of car park and shops to 33.5 m, then the tower
+        if (base < 335) {
+            return south_seen(SOUTH_LOUVRES, 0x9AA3AA);
+        }
+        return south_seen(SOUTH_EUREKA, 0xEDEFF0);
+    }
+    if (id == 900483) {                        // Australia 108
+        if (base < 364) {
+            return south_supposed(SOUTH_DARK, 0x3A4348);
+        }
+        return south_seen(SOUTH_BANDED, 0xF0F2F2);
+    }
+    if (id == 815445) {                        // Prima Pearl
+        return south_seen(SOUTH_CURVED, 0x4C5862);
+    }
+    if (id == 810264) {                        // Freshwater Place, flats
+        if (base >= 1570) {
+            return south_seen(SOUTH_BRONZE, 0x504F4C);
+        }
+        return south_seen(SOUTH_GRID, 0xDCDDDA);
+    }
+    if (id == 801668) {                        // 2 Southbank Boulevard
+        return south_seen(SOUTH_DARK, 0x23292F);
+    }
+    if (id == 816936) {                        // Crown Towers
+        return south_seen(SOUTH_PALE, 0xD9D0BA);
+    }
+    if (id == 811161) {                        // Crown's casino and shops
+        return south_seen(SOUTH_CROWN, 0xC9B99B);
+    }
+    if (id == 801384 || id == 813488) {        // Crown Promenade hotel; Crown's car park
+        if (id == 813488) {
+            return south_supposed(SOUTH_LOUVRES, 0xB5AFA3);
+        }
+        return south_supposed(SOUTH_CROWN, 0xCBC3B3);
+    }
+    if (id == 812639) {                        // 50 City Road, once IBM's
+        return south_seen(SOUTH_GRANITE, 0x82716A);
+    }
+    if (id == 804609) {                        // 30 City Road, once the Herald and Weekly Times'
+        return south_seen(SOUTH_GRANITE, 0x86645B);
+    }
+    if (id == 809212) {                        // the Langham
+        return south_seen(SOUTH_CREAM, 0xCDBB9A);
+    }
+    if (id == 804083) {                        // Southgate's shops
+        return south_seen(SOUTH_SHOPS, 0xC8B08C);
+    }
+    if (id == 813107) {                        // Quay West
+        return south_seen(SOUTH_BALCONIES, 0xC9CAC6);
+    }
+    if (id == 810909) {                        // 28 Southgate Avenue
+        return south_seen(SOUTH_BALCONIES, 0xE4E2DC);
+    }
+    if (id == 801935) {                        // 2 Riverside Quay
+        return south_seen(SOUTH_LINED, 0xE6E7E8);
+    }
+    if (id == 812314 || id == 819187 || id == 816627) {
+        return south_seen(SOUTH_OFFICES, 0xD9DDE0);
+    }
+    if (id == 900471) {                        // Focus
+        return south_seen(SOUTH_LINED, 0xDDE1E6);
+    }
+    if (id == 801763) {                        // the green one behind the Arts Centre
+        return south_seen(SOUTH_GREEN, 0x24483E);
+    }
+    if (id == 819287) {                        // the white hotel beside it
+        return south_seen(SOUTH_HOTEL, 0xE6E8EA);
+    }
+    if (id == 818853) {
+        return south_seen(SOUTH_SLABS, 0xA08C6C);
+    }
+    if (id == 800312 || id == 808676) {        // the Mercure
+        return south_seen(SOUTH_HOTEL, 0xD6C9B0);
+    }
+    if (id == 801515) {
+        return south_seen(SOUTH_SLABS, 0x3A3A44);
+    }
+    if (id == 900623) {                        // Melbourne Square
+        return south_seen(SOUTH_CURVED, 0x3B4650);
+    }
+    if (id == 819286) {                        // Southbank Place
+        return south_supposed(SOUTH_LINED, 0xB9C2C8);
+    }
+    if (id == 802800) {                        // Eureka's car park
+        return south_supposed(SOUTH_LOUVRES, 0x7F878D);
+    }
+    if (id == 805197 || id == 815363) {        // the exhibition centre
+        return south_supposed(SOUTH_PLAIN, 0xB9BCBD);
+    }
+    if (id == 814826 || id == 803607) {        // the Tea House and the Bond Store: brick of the 1880s
+        return south_supposed(SOUTH_HOTEL, 0x8A5440);
+    }
+    return south_plain_front(id, top);
+}
