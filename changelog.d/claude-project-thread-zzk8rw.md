@@ -5,4 +5,8 @@
   and buttocks thicken as they shorten. Calves bunch on the toes, and triceps and forearms change
   with the arm and hand. People made once and carried by their bones, as games do, now bulge, and
   sway when told how time passes. `dancer_of` builds a ballerina to published measurements.
+  A third look close to mended square abs, hard chests, ribs like a comb, stepped knees and shins,
+  and the hip's fold on carried people. Everybody has lungs that hold what measured people's do and
+  can blow only as hard; ribs, belly and shoulders move as they fill, and an instrument can use them
+  by themselves (`lib/lungs`).
   `research/keel-athletes/`, Capstan only. The language is unchanged.

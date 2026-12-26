@@ -1,0 +1,56 @@
+// Keel athletes: relief. The edges of the muscles of arms and legs, pressed into finished skin as furrows and rises.
+//
+//   relieved(cast,body,rig);      after moulding, before anything is cut from it
+//
+// Flesh (`lib/flesh`) gives a limb its mass; what makes it look like a limb is where one muscle meets the next. Each edge here is a line on the
+// limb, given by how far down it runs and how far round, so that it goes with the bone. It is deep on somebody lean and strong, shallow on
+// most, and gone under fat, and it deepens as the muscle beside it tightens: the biceps as the elbow bends, the calf as the foot points, the
+// thigh as a bent knee is held. Which muscles there are and where they meet is ordinary anatomy. How deep they show is judged by eye.
+// Round a limb: 0 the front, 900 the outside, 1800 the back, 2700 the inside. Down it: 0 the upper joint, 1000 the lower.
+struct Seam_ { int a1;int y1;int a2;int y2;int wide;int deep;int by;bool across; }       // wide: tenths of a mm; deep: hundredths; by: which muscle deepens it; across: runs round the limb, not down it
+struct Rise_ { int a;int y;int wide;int high;int by; }                                   // a rounded rise: wide in tenths of a mm, high in hundredths
+struct Limbed_ { List<Seam_> seams;List<Rise_> pads;
+    void down(int a1,int y1,int a2,int y2,int wide,int deep,int by){self.seams.push(new Seam_{a1:a1,y1:y1,a2:a2,y2:y2,wide:wide,deep:deep,by:by,across:false});}
+    void over(int a1,int y1,int a2,int y2,int wide,int deep,int by){self.seams.push(new Seam_{a1:a1,y1:y1,a2:a2,y2:y2,wide:wide,deep:deep,by:by,across:true});}
+    void pad(int a,int y,int wide,int high,int by){self.pads.push(new Rise_{a:a,y:y,wide:wide,high:high,by:by});}
+}
+export const int BY_BICEPS=0;export const int BY_TRICEPS=1;export const int BY_GRIP=2;export const int BY_THIGH=3;export const int BY_HAMS=4;export const int BY_CALF=5;
+Limbed_ limbed_(int which){Limbed_ l=new Limbed_{seams:new List<Seam_>(),pads:new List<Rise_>()};
+    if(which==0){ // upper arm: the two edges of the deltoid run down to a point on the outside; biceps from triceps, outside and in; the flat tendon behind
+        l.down(330,120,840,500,55,170,BY_TRICEPS);l.down(1480,150,1000,500,55,170,BY_TRICEPS);l.down(900,520,760,930,55,170,BY_BICEPS);l.down(2760,260,2820,930,60,170,BY_BICEPS);
+        l.down(1560,330,1640,720,60,120,BY_TRICEPS);l.down(2020,420,1960,740,60,100,BY_TRICEPS);l.over(1450,700,2150,760,70,110,BY_TRICEPS);l.pad(100,600,330,210,BY_BICEPS);l.pad(1330,470,280,140,BY_TRICEPS);}
+    if(which==1){ // forearm: the mass on the thumb's side, the flexors, and the edge of the ulna
+        l.down(150,60,350,620,55,130,BY_GRIP);l.down(1050,100,850,700,50,100,BY_GRIP);l.down(1900,120,2050,900,40,120,BY_GRIP);l.down(3000,200,3250,760,50,70,BY_GRIP);l.pad(600,200,270,120,BY_GRIP);}
+    if(which==2){ // thigh: the tailor's muscle from hip to inner knee, the parts of the quadriceps, the band down the outside, the two hamstrings
+        l.down(280,60,2830,860,90,190,BY_THIGH);l.down(420,260,330,860,80,170,BY_THIGH);l.down(3330,520,3420,850,70,170,BY_THIGH);l.down(1010,200,900,900,85,200,BY_THIGH);
+        l.down(1800,420,1800,930,80,130,BY_HAMS);l.down(2500,300,2350,930,80,130,BY_HAMS);l.pad(3120,850,270,470,BY_THIGH);l.pad(560,680,400,360,BY_THIGH);l.pad(20,480,430,150,BY_THIGH);l.pad(1500,560,360,150,BY_HAMS);
+        l.over(250,900,3350,900,75,140,BY_THIGH);}
+    if(which==3){ // shin: the edge of the bone, the muscles outside it, the two heads of the calf and where they end, the sides of the heel's tendon
+        l.down(3560,120,3500,860,45,110,BY_CALF);l.down(620,140,560,760,55,120,BY_CALF);l.down(1080,150,1000,800,60,170,BY_CALF);l.down(2720,130,2700,800,60,120,BY_CALF);
+        l.down(1800,80,1830,460,55,190,BY_CALF);l.over(1830,560,2560,440,75,240,BY_CALF);l.over(1080,400,1800,480,75,210,BY_CALF);l.down(1560,600,1660,960,55,170,BY_CALF);l.down(2050,620,1950,960,55,170,BY_CALF);
+        l.pad(2260,290,380,370,BY_CALF);l.pad(1400,250,340,290,BY_CALF);l.pad(330,280,260,150,BY_CALF);}
+    return l;}
+// Nought to 3600 round from the front, by way of `side_`.
+export int round_from_(int x,int z){int e=m_abs(x);int a=900*e/m_max(e+m_abs(z),1);if(z<0){a=1800-a;}if(x<0){a=3600-a;}return a;}
+int turn_between_(int a,int b){int d=(a-b)%3600;if(d>1800){d-=3600;}if(d< -1800){d+=3600;}return d;}
+// How hard each works on a side, thousandths, as far as the pose tells: a joint that is bent, a foot that points, a knee that is held bent.
+export List<int> limb_work(Rig r,int i){List<int> w=new List<int>();int e=m_clamp(r.elbow[i]*800/WHOLE,0,1000);int k=m_clamp(r.knee[i]*1000/WHOLE,0,1000);int foot=m_clamp(pointed(r,i)*1300/1000,0,1000);int held=k*4;if(k>250){held=1000-(k-250)*800/750;}
+    w.push(e);w.push(m_clamp(300+r.raise[i]*200/WHOLE-e/3,0,1000));w.push(m_clamp(250+r.grip[i*3]*600/1000,0,1000));w.push(m_clamp(300+held*700/1000,0,1000));w.push(k);w.push(m_clamp(250+foot*750/1000,0,1000));return w;}
+// How far a foot points down from square to the shin, thousandths: 1000 in line with it.
+export int pointed(Rig r,int i){return m_clamp(-dot_(r.foot[i].z,r.shin[i].y)*1000/WHOLE,0,1000);}
+export void relieved(Cast m,Physique b,Rig r){
+    int lean=m_clamp((600-b.fat)*1000/420,0,1000);int much=lean*(380+b.muscle*720/1000)/1000;if(b.woman){much=much*34/100;}      // under a woman's skin lies more fat for the same training, so that hard edges are rare
+    if(much<50){return;}int per=PER_MM*(b.tall*1000/1750)/1000;Carved f=m.f;int n=m.near.len();List<int> go=new List<int>(n,0);
+    List<Limbed_> all=new List<Limbed_>();for(int k=0;k<4;k+=1){all.push(limbed_(k));}List<List<int>> work=new List<List<int>>();for(int i=0;i<2;i+=1){work.push(limb_work(r,i));}
+    for(int v=0;v<n;v+=1){int tag=m.near[v];int which=-1;if(tag==30||tag==31){which=0;}if(tag==40||tag==41){which=1;}if(tag==50||tag==51){which=2;}if(tag==60||tag==61){which=3;}if(which<0){continue;}
+        int i=tag%2;int s=1-2*i;At_ d=r.upper[i];int long_=r.arm;if(which==1){d=r.fore[i];long_=r.forearm;}if(which==2){d=r.thigh[i];long_=r.leg;}if(which==3){d=r.shin[i];long_=r.shank;}
+        int o=v*3;P3 q=d.back(p3(f.pos[o],f.pos[o+1],f.pos[o+2]));int y=-q.y*1000/long_;if(y< -60||y>1040){continue;}int a=round_from_(q.x*s,q.z);int rad=whole_root_(q.x*q.x+q.z*q.z)*10/per;int span=long_*10/per;int g=0;Limbed_ l=all[which];
+        for(int k=0;k<l.seams.len();k+=1){Seam_ e=l.seams[k];int far=0;int on=0;
+            if(e.across){int whole=turn_between_(e.a2,e.a1);int t=turn_between_(a,e.a1)*1000/whole;if(t< -200||t>1200){continue;}int u=m_clamp(t,0,1000);int sag=u*(1000-u)/250;far=(y-e.y1-(e.y2-e.y1)*u/1000-sag*30/1000)*span/1000;on=rise_(t,-200,200)*(1000-rise_(t,800,1200))/1000;}
+            else{int t=(y-e.y1)*1000/(e.y2-e.y1);if(t< -200||t>1200){continue;}int u=m_clamp(t,0,1000);far=turn_between_(a,e.a1+turn_between_(e.a2,e.a1)*u/1000)*rad/573;on=rise_(t,-200,200)*(1000-rise_(t,800,1200))/1000;}
+            int near_=m_abs(far);if(near_>e.wide*6){continue;}g+=(-e.deep*hump_(near_,e.wide)+e.deep*45/100*hump_(near_-e.wide*26/10,e.wide*13/10))/1000*on/1000*(600+work[i][e.by]*700/1000)/1000;}
+        for(int k=0;k<l.pads.len();k+=1){Rise_ e=l.pads[k];int x=turn_between_(a,e.a)*rad/573;int h=(y-e.y)*span*7/10000;g+=e.high*hump_(whole_root_(x*x+h*h),e.wide)/1000*(500+work[i][e.by]*900/1000)/1000;}
+        if(g>0&&which==2){g=g*rise_(y,260,460)/1000;}if(g>0&&which==0){g=g*rise_(y,120,420)/1000;}      // nothing swells where a sleeve or a leg of shorts lies close
+        go[v]=g*much*14/10000*per/100;}
+    for(int v=0;v<n;v+=1){if(go[v]==0){continue;}int o=v*3;f.pos[o]=f.pos[o]+f.nor[o]*go[v]/16384;f.pos[o+1]=f.pos[o+1]+f.nor[o+1]*go[v]/16384;f.pos[o+2]=f.pos[o+2]+f.nor[o+2]*go[v]/16384;}
+    turned_again_(f,go);}

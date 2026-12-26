@@ -1,0 +1,21 @@
+// Keel hair: proof. Whether any hair that lib/solid has put out of the body goes through it all the same. For checks only.
+// The proof of it, and nothing to do with any grid: how many of these hairs go through a triangle of the body, each piece of each hair against every
+// triangle it could meet. The first 1.5 mm is let off, where a hair comes out of the skin. Slow; for checks.
+const int BINS=262144;
+int bin_of(int x,int y,int z){return ((x*73856093)^(y*19349663)^(z*83492791))&(BINS-1);}
+export int gone_through(Solid_ s,List<int> from,List<int> p){
+    List<int> t=s.made_of;int w=128;List<int> next=s.next;List<int> which=s.which;bool sorted_=s.first.len()>0;if(!sorted_){s.first=new List<int>(BINS,-1);}List<int> first=s.first;                     // 8 mm
+    for(int i=0;i+8<t.len()&&!sorted_;i+=9){int x0=m_min(t[i],m_min(t[i+3],t[i+6]))+80000;int x1=m_max(t[i],m_max(t[i+3],t[i+6]))+80000;int y0=m_min(t[i+1],m_min(t[i+4],t[i+7]))+80000;int y1=m_max(t[i+1],m_max(t[i+4],t[i+7]))+80000;int z0=m_min(t[i+2],m_min(t[i+5],t[i+8]))+80000;int z1=m_max(t[i+2],m_max(t[i+5],t[i+8]))+80000;
+        for(int x=x0/w;x<=x1/w;x+=1){for(int y=y0/w;y<=y1/w;y+=1){for(int z=z0/w;z<=z1/w;z+=1){int c=bin_of(x,y,z);next.push(first[c]);which.push(i);first[c]=which.len()-1;}}}}
+    int bad=0;int f=w*16;int far=80000*16;for(int h=0;h+1<from.len();h+=1){int along=0;bool through=false;for(int i=from[h];i+1<from[h+1]&&!through;i+=1){int o=i*3;int dx=p[o+3]-p[o];int dy=p[o+4]-p[o+1];int dz=p[o+5]-p[o+2];int len=root_of(dx*dx+dy*dy+dz*dz);int was=along;along+=len;if(was<384||len==0){continue;}
+            int x0=(m_min(p[o],p[o+3])+far)/f;int x1=(m_max(p[o],p[o+3])+far)/f;int y0=(m_min(p[o+1],p[o+4])+far)/f;int y1=(m_max(p[o+1],p[o+4])+far)/f;int z0=(m_min(p[o+2],p[o+5])+far)/f;int z1=(m_max(p[o+2],p[o+5])+far)/f;
+            for(int x=x0;x<=x1&&!through;x+=1){for(int y=y0;y<=y1&&!through;y+=1){for(int z=z0;z<=z1&&!through;z+=1){int e=first[bin_of(x,y,z)];while(e>=0&&!through){if(pierces(p,o,t,which[e])){through=true;}e=next[e];}}}}}
+        if(through){bad+=1;}}
+    return bad;
+}
+// Whether the piece from p[o] to p[o+3] goes through a triangle: Moller and Trumbore's test, in whole numbers.
+bool pierces(List<int> p,int o,List<int> t,int i){
+    int ax=t[i]*16;int ay=t[i+1]*16;int az=t[i+2]*16;int ex=t[i+3]*16-ax;int ey=t[i+4]*16-ay;int ez=t[i+5]*16-az;int fx=t[i+6]*16-ax;int fy=t[i+7]*16-ay;int fz=t[i+8]*16-az;int dx=p[o+3]-p[o];int dy=p[o+4]-p[o+1];int dz=p[o+5]-p[o+2];
+    int cx=dy*fz-dz*fy;int cy=dz*fx-dx*fz;int cz=dx*fy-dy*fx;int det=ex*cx+ey*cy+ez*cz;if(det==0){return false;}int sign=1;if(det<0){sign=-1;}int all=det*sign;int sx=p[o]-ax;int sy=p[o+1]-ay;int sz=p[o+2]-az;
+    int u=(sx*cx+sy*cy+sz*cz)*sign;if(u<0||u>all){return false;}int qx=sy*ez-sz*ey;int qy=sz*ex-sx*ez;int qz=sx*ey-sy*ex;int v=(dx*qx+dy*qy+dz*qz)*sign;if(v<0||u+v>all){return false;}int r=(fx*qx+fy*qy+fz*qz)*sign;return r>=0&&r<=all;
+}

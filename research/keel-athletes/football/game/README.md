@@ -15,7 +15,7 @@ Player p = player(able_of(SALTBUSH, 7), new Temperament{ risk: 700, passes_first
 
 ## How it compares
 
-Ten matches (7 to 11 and 107 to 111) come to about 51 points a side; the league's average is 43.9. A side handballs 97 times, tackles 82 times and enters its forward fifty 38 times.
+Ten matches (7 to 11 and 107 to 111) come to about 54 points a side; the league's average is 43.9. A side handballs 92 times, tackles 79 times and enters its forward fifty 42 times.
 How wide kicks go, how often a tackle holds and how often players handball were set by us to come near the league, so agreement there proves nothing.
 
 ## Limits

@@ -79,7 +79,7 @@ P3 flat_if_(P3 d,bool flat){if(flat){return p3(d.x,0,d.z);}return d;}
 // How deep the two are in each other, mm, and how many points of 14 mm are more than 10 mm in.
 export struct Overlap_ { int deep;int points;int part;int part2; }          // and the bones the deepest is by, as lib/borne numbers them: the one that is in, and the one it is in
 export Overlap_ overlap_of(Hide_ a,Stance p,Hide_ b,Stance q){Two_ t=new Two_{a:a,b:b,deepest:0,points:0,part:-1,part2:-1,amiss:0,caught:false};Posed_ x=posed_(a,p);Posed_ y=posed_(b,q);Pushed_ u=pushed_();t.into(a,x,u,false,b,y,u,false);t.into(b,y,u,false,a,x,u,false);return new Overlap_{deep:t.deepest/PER_MM,points:t.points,part:t.part,part2:t.part2};}
-const int FIRST_ROUNDS=8;const int LAST_ROUNDS=24;const int NOWHERE_NEAR=2600;                  // mm between hips
+const int SEEN_DEEP=20;const int SEEN_COSTS=30;const int FIRST_ROUNDS=8;const int LAST_ROUNDS=24;const int NOWHERE_NEAR=2600;                  // mm between hips
 void evened_(List<Pushed_> l,int wide){List<List<P3> > o=new List<List<P3> >();int n=l.len();for(int i=0;i<n;i+=1){List<P3> v=new List<P3>();for(int k=0;k<PLACES_;k+=1){int x=0;int y=0;int z=0;int sum=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 a=l[m_clamp(i+j,0,n-1)].by_[k];x+=a.x*w;y+=a.y*w;z+=a.z*w;sum+=w;}v.push(p3(x/sum,y/sum,z/sum));}o.push(v);}for(int i=0;i<n;i+=1){l[i].by_=o[i];}}
 void kept_of_(Pushed_ a,Pushed_ b){for(int k=0;k<PLACES_;k+=1){a.by_[k]=b.by_[k];}}
 void takes_(Pushed_ a,Pushed_ b){kept_of_(a,b);for(int k=0;k<PLACES_;k+=1){a.sum[k]=p3(0,0,0);a.over[k]=0;}}
@@ -87,7 +87,8 @@ void takes_(Pushed_ a,Pushed_ b){kept_of_(a,b);for(int k=0;k<PLACES_;k+=1){a.sum
 int settles_(Hide_ a,Stance s,Hide_ b,Stance s2,Pushed_ x,Pushed_ y,int rounds,bool busy,Held h){int least=1<<60;Pushed_ u=pushed_();Pushed_ v=pushed_();
     for(int k=0;k<=rounds;k+=1){Stance p=shoved_by_(a.w.b,s,x);Stance q=shoved_by_(b.w.b,s2,y);Two_ t=new Two_{a:a,b:b,deepest:0,points:0,part:-1,part2:-1,amiss:0,caught:k>=FIRST_ROUNDS};Posed_ c=posed_(a,p);Posed_ d=posed_(b,q);
         t.into(a,c,x,busy,b,d,y,false);t.into(b,d,y,false,a,c,x,busy);t.ground(a,c,x,busy);t.ground(b,d,y,false);if(busy){P3 o=x.by_[THE_HIPS];t.ball(b,d,y,new Held{mid:summed_(h.mid,o),along:h.along,rad:h.rad,half:h.half});}
-        if(t.amiss<least){least=t.amiss;kept_of_(u,x);kept_of_(v,y);}if(k==rounds||least==0){break;}
+        // One deep point is worse than many shallow ones, and is seen first.
+        int bad=t.amiss+m_max(t.deepest-SEEN_DEEP*PER_MM,0)*SEEN_COSTS;if(bad<least){least=bad;kept_of_(u,x);kept_of_(v,y);}if(k==rounds||least==0){break;}
         int far=m_max(x.gather(),y.gather());if(far<PER_MM/2){break;}}
     takes_(x,u);takes_(y,v);return least;}
 // busy: the first has the ball in her hands; balls: where it is then, which goes with her hips and is changed too.
