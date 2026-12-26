@@ -50,7 +50,7 @@ Nothing sets a pipe's note directly. The voicer listens to the pipe and changes 
 | --- | --- | --- |
 | open diapason | 6 to 11 dB | 7 to 13 dB |
 | stopped pipe | 4 to 13 dB | 3 to 7 dB |
-| trumpet | 4 to 9 dB | 6 to 9 dB |
+| trumpet | 4 to 7 dB below middle C, 4 to 9 above | 6 to 9 dB |
 
 - The full Great against a real full organ, by octaves of pitch for five keys: most of the bands that carry the sound are within 5 dB, some are up to 10 out. The deepest key has more at the very bottom than the real one.
 
@@ -58,7 +58,7 @@ The real pipes are from other organs than this one. Recordings were used only to
 
 ## Not right yet
 
-- Low trumpet notes are duller than real ones: their second to eighth tones are up to 10 dB weak.
+- Low trumpet notes are still a little duller than real ones: their second to sixth tones are weak against the first.
 - Pipes above about 4,700 Hz do not speak and are left out of the mixture. The trumpet's top three notes are flue pipes.
 - Only the Great and part of the Pedal are here; not the Swell, Choir or Solo.
 - The case and its painted front pipes are not drawn: no photograph we may use has been found yet.
