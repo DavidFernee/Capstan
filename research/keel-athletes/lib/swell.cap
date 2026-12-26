@@ -3,12 +3,22 @@
 //   List<int> w=swells_of(b,r);     fifteen a side, left first; 1000 is standing easy;  w[SWELLS_+SW_CALF] is the right calf
 //
 // What a muscle holds stays the same, so it fattens as its ends come together and thins as they part. A long tendon does not shorten, so where there is one the
-// belly takes all of it: the calf's hardly moves the heel and bunches a good deal. A muscle that pulls hard stands out a little more; how hard is not known here,
-// but may be given in `r.pulls`, thirty numbers in the order of lib/pulls. lib/flesh lays its clay by these, and lib/borne moves carried skin by them.
+// belly takes all of it: the calf's hardly moves the heel and bunches a good deal. A muscle that pulls hard stands out more; how hard is not known here,
+// but may be given: `strained(r,side,leg,arm)` takes what each muscle of lib/brawn pulls, or `r.pulls` thirty numbers in the order of lib/pulls. lib/flesh lays its clay by these, and lib/borne moves carried skin by them.
 // How far each muscle's tendon moves is worked out from where it is fastened; how much that thickens it, and the forearm, are set by eye.
 export const int SW_SIDE=0;export const int SW_FRONT=1;export const int SW_BACK=2;export const int SW_CHEST=3;export const int SW_SEAT=4;export const int SW_RECTUS=5;export const int SW_VASTI=6;export const int SW_HAMS=7;
 export const int SW_BICEPS=8;export const int SW_TRICEPS=9;export const int SW_FLEXORS=10;export const int SW_EXTENSORS=11;export const int SW_CALF=12;export const int SW_SOLEUS=13;export const int SW_SHIN=14;export const int SWELLS_=15;
-const int FLATTEST_=840;const int FULLEST_=1190;const int STANDS_OUT=70;       // at a full pull, thousandths; by eye
+const int FLATTEST_=840;const int FULLEST_=1190;
+// How much further each stands out at its hardest, joints held still, thousandths. Scans measured from skin to bone: the calf's outer head and the soleus get 36 to 47 parts in 100 thicker,
+// its inner head no thicker (Maganaris and others 1998); the front of the thigh 18 (15 soccer players, 2013). A muscle that thickens narrows, and pushes its neighbours in as well as the
+// skin out, so half of that is taken here, which is ours, and the calf's two heads share theirs. No figure was found for the others: 70, by eye.
+const List<int> STANDS_=stands_();List<int> stands_(){List<int> l=six_(70,70,70,70,70,90);l.push(90);l.push(70);l.push(70);l.push(70);l.push(70);l.push(70);l.push(105);l.push(205);l.push(70);return l;}
+// Most of it comes early: those players' thighs had two thirds of it at a quarter of their hardest, and nine tenths at half.
+export int stands_out(int pull){pull=m_clamp(pull,0,1000);if(pull<250){return pull*667/250;}if(pull<500){return 667+(pull-250)*215/250;}return 882+(pull-500)*118/500;}
+// How hard one side's muscles pull, thousandths of the most each can, in the order of `leg_brawn` and `arm_brawn` (lib/brawn). An empty list says nothing of that limb.
+export void strained(Rig r,int side,List<int> leg,List<int> arm){if(r.strain.len()!=SWELLS_*2){r.strain=new List<int>(SWELLS_*2,0);}int o=side*SWELLS_;
+    if(leg.len()==9){r.strain[o+SW_SEAT]=leg[1];r.strain[o+SW_HAMS]=leg[2];r.strain[o+SW_RECTUS]=leg[3];r.strain[o+SW_VASTI]=leg[4];r.strain[o+SW_CALF]=leg[5];r.strain[o+SW_SOLEUS]=leg[6];r.strain[o+SW_SHIN]=leg[7];}
+    if(arm.len()==13){r.strain[o+SW_FRONT]=arm[0];r.strain[o+SW_SIDE]=arm[1];r.strain[o+SW_BACK]=arm[2];r.strain[o+SW_CHEST]=m_max(arm[3],arm[4]);r.strain[o+SW_BICEPS]=m_max(arm[8],arm[9]);r.strain[o+SW_EXTENSORS]=arm[10];r.strain[o+SW_TRICEPS]=m_max(arm[11],arm[12]);}}
 // Which of lib/pulls's fifteen works each of these.
 const List<int> PULLED_BY=pulled_by_();
 List<int> pulled_by_(){List<int> l=six_(9,9,9,7,0,2);l.push(2);l.push(3);l.push(10);l.push(11);l.push(12);l.push(12);l.push(4);l.push(4);l.push(5);return l;}
@@ -32,6 +42,6 @@ export List<int> swells_of(Physique b,Rig r){List<int> l=new List<int>();int per
         // calf: the two heads from above the knee, and the one beneath them from the shin, all to the heel; and the shin's own, which lifts the foot
         P3 heel=d.put(0,-20*per,-46*per);int far=r.shank+42*per;l.push(bunched_(u_knee_(q,r.leg,per),heel,whole_root_(far*far+400*per*per),r.shank*55/100));far=r.shank*7/10+20*per;l.push(bunched_(f.put(0,-r.shank*3/10,-17*per),heel,whole_root_(far*far+841*per*per),r.shank*45/100));
         far=r.shank*9/10;l.push(bunched_(f.put(0,-r.shank/10,14*per),d.put(0,0,40*per),whole_root_(far*far+676*per*per),r.shank/2));
-        for(int k=0;k<SWELLS_;k+=1){int o=i*SWELLS_+k;int pull=0;if(r.pulls.len()==30){pull=m_clamp(r.pulls[i*15+PULLED_BY[k]],0,1000);}l[o]=m_clamp(l[o],FLATTEST_,FULLEST_)+pull*STANDS_OUT/1000;}}
+        for(int k=0;k<SWELLS_;k+=1){int o=i*SWELLS_+k;int pull=0;if(r.strain.len()==SWELLS_*2){pull=r.strain[o];}else if(r.pulls.len()==30){pull=m_clamp(r.pulls[i*15+PULLED_BY[k]],0,1000);}l[o]=m_clamp(l[o],FLATTEST_,FULLEST_)+stands_out(pull)*STANDS_[k]/1000;}}
     return l;}
 P3 u_knee_(At_ q,int leg,int per){return q.put(0,22*per-leg,-26*per);}
