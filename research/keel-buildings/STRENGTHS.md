@@ -28,6 +28,18 @@ The sign post test is set up as the real one was: a car on wheels, posts 1.07 m 
 stood in. Until 26 December it was set up wrongly, with the posts 0.6 m apart and a car that dragged along the ground, and was out by 37% and 27%. The car takes the project's one crush law
 (`research/keel-physics/lib/clash.cap`), and none of it was set from this test. In one brick test there was plywood behind the brick.
 
+## A concrete pillar
+
+`lib/pillar.cap` has its strengths from published building codes, not from tests: shear and cracking from ACI 318-19, a blow near the foot from Eurocode 2, 1.3 times as much because it is quick
+from [Collapse of Reinforced Concrete Column by Vehicle Impact](https://www.sciencedirect.com/science/article/pii/S1093968726014970). None was fitted. Compared in `programs/pillar_checks.cap`:
+
+| Test | Found | Here |
+|---|---|---|
+| Four round columns 330 mm thick, a hard 1,582 kg cart at 4.5 m/s, 400 mm up ([Materials 16, 2425](https://www.mdpi.com/1996-1944/16/6/2425)) | all cut through aslant | all four |
+| Slender square columns 120, 150 and 180 mm thick, carts of 1.2 t and more at 0.3 to 1.3 m/s, 1.2 m up ([Buildings 12, 669](https://mdpi.com/2075-5309/12/5/669/htm)) | cracked across; two of thirteen failed, by crushing at the foot | cracked across, all three sizes; the two failures are not foreseen |
+
+Those are easy cases: far past the limit, or far below it. No published test of a car against a pillar with its damage described was found, so how much a car breaks off is a GUESS built on the codes.
+
 ## Guesses
 
 - How strongly panels, posts and rafters are fixed together, how far a fixing stretches, and that it bears five times as much pressed as pulled.

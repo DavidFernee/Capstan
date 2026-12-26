@@ -31,11 +31,18 @@ A building is 28 to 50 pieces. All of them stand still until something is about 
 - **A vehicle's front** is twelve strips that fold where they are pressed, by the project's one crush law (`research/keel-physics/lib/clash.cap`), and drag their neighbours
   along. The energy that takes is taken from the vehicle.
 
+## A struck pillar
+
+`lib/pillar.cap` is a post of reinforced concrete, square or round, that takes paint, chips along its edges, cracks across and aslant, bursts its cover off its steel and at last
+gives way, by how hard and how high it is pushed. `lib/rubble.cap` drops what came off as loose bodies and `draw/pillar_seen.cap` draws it all for Keel's renderers.
+`programs/pillar_photo.cap` runs the red hatch into one. At 50 km/h she pushes a 300 mm pillar with 443 kN, which is more than it holds; a 500 mm one only chips and cracks.
+The pillar itself never moves, so `p.state==GIVES` means that the real one would have.
+
 ## Checks
 
 `research/keel-buildings/check.sh`, about half a minute. For each kind of building: let go all at once it stands by itself; neither a person nor a football knocks it down; 1,200 kg at 45 m/s down on to
 the roof breaks it (a tin shed loses 24 of its 38 pieces); the wreckage comes to rest; the total energy never rises by more than 0.2 per cent of the blow in a step (0.1 at
-worst so far); the same crash comes out the same to the last bit. Then `strength_trials` compares with published tests: see [STRENGTHS.md](STRENGTHS.md).
+worst so far); the same crash comes out the same to the last bit. `pillar_checks` strikes a pillar harder and harder. Then `strength_trials` compares with published tests: see [STRENGTHS.md](STRENGTHS.md).
 
 `web/sweep.mjs` sends every thing into every building from three sides at three speeds, 270 crashes, and looks for any that stops the physics or sinks into the ground.
 
