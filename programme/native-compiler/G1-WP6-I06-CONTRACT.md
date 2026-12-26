@@ -6,8 +6,9 @@
   December 2026: I06 v0.1.0 specifies a static position-independent executable, and the present
   fixed-address emitters are a recorded code gap (G1-C6); layout S is specified in both its
   emitter and its published form (G1-C4). Still unmet: the acknowledgements, and the conditions of
-  `G1-DECISION-RECORD.md` §6, among them integration train 4 merged to `main`, since §3.1
-  describes its published image. David's decisions on every question this
+  `G1-DECISION-RECORD.md` §6. Met since: integration train 4, whose published image §3.1
+  describes, merged to `main` on 25 December 2026 (UTC, `dfc764e2`), and the citations were
+  re-checked at `main` `8625c498` (`G1-POST-MERGE-CITATIONS.md`). David's decisions on every question this
   contract raised are written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
   frozen when the acknowledgements in §13 are recorded, by David or an outside reviewer he
   engages; until then nothing here is normative. It is stacked on WP3 (I03, `G1-WP3-I03-CONTRACT.md`, pull request #1004): the
@@ -907,7 +908,7 @@ Missing: N01–N14 as in §9. None has been added since 9 December. Two more com
 | ID | Vector | Status |
 | --- | --- | --- |
 | N15 | a published layout-S image whose emitter image is 1,044,827 bytes or more: one ceiling, checked by the emitter or the wrap and by the validator alike | missing (R3) |
-| N16 | wrapping an image that already has the start-up check is refused | missing (R3; a second wrap is accepted today) |
+| N16 | wrapping an image that already has the start-up check is refused | existing since train 4's final head (#1185): `tests/unit/ccam_startup_verify.py`, which also refuses a jump into the check, its padding, or outside the image (part of N27). It was missing at `1a4204ec` (R3) |
 
 ### Ledger items
 
@@ -954,5 +955,7 @@ contract:
 
 R2 and R5 to R10 keep the dispositions given above. R4's question (that `native_check`, extended
 to layout S, stays the validator of record, and that the post-link and start-up checks are
-additional defences) was not among the decisions of 23 December, and stays for David to confirm;
-§5.6 is written on that assumption.
+additional defences) was not among G1-C1 to G1-C11. **G1-C13 answers it** (23 December 2026, by the
+design principle at David's direction; §5.5a): `native_check` stays the validator of record, and
+the driver runs it before publishing any native image. At `main` `8625c498` `bin/capstan` still
+never runs it, so that code gap stands. N16 is closed in the code; N15 stays a G2 code gap.

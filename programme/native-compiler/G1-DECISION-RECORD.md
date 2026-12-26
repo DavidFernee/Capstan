@@ -1,17 +1,23 @@
 # G1 decision record (WP9)
 
-- **Status:** prepared 23 December 2026; decisions G1-C1 to G1-C11 **taken by David on 23 December
-  2026** (§4); the contracts carry them; the interfaces are not yet acknowledged as frozen and G1 is
-  **not accepted**. Prepared by Claude
+- **Status:** prepared 23 December 2026, reconciled 27 December 2026 (proposed; §5a). Decisions
+  G1-C1 to G1-C11 **taken by David on 23 December 2026** (§4), with G1-C3 revised to reading (ii),
+  G1-C12 withdrawn and G1-C13 accepted the same day; the contracts carry them; the interfaces are
+  not yet acknowledged as frozen and G1 is **not accepted**. Prepared by Claude
   (review session) at David's request ("closing out G1", 23 December 2026), two months ahead of
   `G1-ACTION-PLAN.md` §6.
-- **Candidate commit:** the head of integration train 4, recorded in `G1-BUILD-READINESS.md`
-  ("Candidate run") once its full run is green. Contracts re-grounded against `main` 66ea208b and
-  the train 4 stack 1a4204ec.
+- **Candidate commit:** the head of integration train 6, `fa12dbf56aca3610e3a0a563033eb1d153fa8116`
+  (tree `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd`), chosen by David on 27 December 2026 (§3c) for G1
+  and G2. It replaces train 4's head, `38c9e81456a0f38a1cc65215614e51f4655fb51a`, whose own full run
+  did not pass (`G1-BUILD-READINESS.md`). Contracts
+  re-grounded against `main` 66ea208b and the train 4 stack 1a4204ec, with citations re-checked at
+  `main` 8625c498 (`G1-POST-MERGE-CITATIONS.md`).
 - **G0 acceptance identity:** accepted by David on 5 December 2026
   (`G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md`, #875).
 - **Independent review:** GPT, of this pull request and the candidate commit (exit criterion 5); its
-  findings and their triage are added below before David decides.
+  findings and their triage are added below before David decides (§5, and §5a for the second
+  review).
+- **Files under review:** `G1-CONTRACT-MANIFEST.md` pins each contract by its SHA-256 and blob.
 
 ## 0. Scope (GPT review H05)
 
@@ -26,11 +32,11 @@ v0.2-M interface. v0.2-M receives its own contracts and gate.
 
 | # | Criterion | Position |
 |---|---|---|
-| 1 | I01–I07 frozen at exact versions | Each is a v0.1.0 freeze candidate, re-grounded, carrying decisions G1-C1 to G1-C11; none is frozen until acknowledged, in the order and under the conditions of §6 |
+| 1 | I01–I07 frozen at exact versions | Each is a v0.1.0 freeze candidate, re-grounded, carrying decisions G1-C1 to G1-C11 and G1-C13; none is frozen until acknowledged, in the order and under the conditions of §6 |
 | 2 | X01–X12 resolved, deferred by a recorded decision, or rejected | `G1-DECISION-LEDGER.md`, close-out table: X09 open (snapshot not built), X10 specified only, X07 and X12 in part; by G1-C8 each open part is a G2 obligation blocking the G2 gate |
-| 3 | D-G1-1 to D-G1-6 recorded | Recorded (6 December 2026). D-G1-6's file type is settled by G1-C6: static-pie |
-| 4 | Build-readiness matrix on the exact candidate commit | Train 4's full run (Ubuntu gcc, Ubuntu clang, macOS clang, CodeQL, formal verification), recorded in `G1-BUILD-READINESS.md` |
-| 5 | Independent review, findings triaged | GPT's review, triaged in §5 |
+| 3 | D-G1-1 to D-G1-6 recorded | Recorded (6 December 2026), in §3a and now in the ledger. D-G1-6's file type is settled by G1-C6: static-pie |
+| 4 | Build-readiness matrix on the exact candidate commit | Full green run on the candidate David chose, train 6's head (§3c; `G1-BUILD-READINESS.md`, with its limits). It was not met on train 4's head, whose full run was cancelled in Ubuntu clang at GitHub's six-hour limit |
+| 5 | Independent review, findings triaged | GPT's two reviews, triaged in §5 and §5a. Whether GPT is an eligible reviewer is for David to confirm (§5a, R5); the final pinned files have not been reviewed |
 
 ## 2. Interfaces
 
@@ -38,9 +44,9 @@ v0.2-M interface. v0.2-M receives its own contracts and gate.
 |---|---|---|---|---|
 | I02 CCAM program bytes | `G1-WP1-I02-CONTRACT.md` | v0.1.0 | Ready once acknowledged | G1-C1 |
 | I01 checked source | `G1-WP2-I01-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C1, G1-C2, G1-C3 |
-| I03 result transport | `G1-WP3-I03-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C4, G1-C5, G1-C12 |
+| I03 result transport | `G1-WP3-I03-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C3, G1-C4, G1-C5 (G1-C12 is withdrawn, §4) |
 | I04 memory | `G1-WP4-I04-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C9, G1-C10 |
-| I05 effects and capabilities | `G1-WP5-I05-CONTRACT.md` | v0.1.0 | Ready with conditions; conditions Q2 and Q3 **met** on `main` | G1-C4, G1-C11 |
+| I05 effects and capabilities | `G1-WP5-I05-CONTRACT.md` | v0.1.0 | Ready with conditions; conditions Q2 and Q3 **met** on `main`; RG-12 to RG-14 open if the baseline is train 6 or later (§3b) | G1-C4, G1-C11, and the proposed G1-C14 |
 | I06 target image | `G1-WP6-I06-CONTRACT.md` | v0.1.0 | Ready with conditions: specifies static-pie (G1-C6); the fixed-address emitter is a recorded gap blocking the default and release routes | G1-C6, G1-C4, G1-C13 |
 | I07 certificates | `G1-WP7-I07-CONTRACT.md` | v0.1.0 | Ready with conditions (I06 first) | G1-C7 |
 
@@ -59,7 +65,8 @@ of a code obligation.
   code revalidates in part. *Recommended:* confirm the snapshot, as a type only the checker can construct, so that a lowering
 cannot be handed an unchecked or altered tree at all (not merely refuse one it notices); building
 it is a G2 obligation that blocks the G2 gate.
-- **G1-C3. I01 and the exit-status rule (CWE-681, #1134).** `main`'s status range is checked on the
+- **G1-C3. I01 and the exit-status rule (CWE-681, #1134).** *[Superseded the same day by reading
+  (ii): see "G1-C3, revised question" below and §4. No code fix is owed.]* `main`'s status range is checked on the
   production routes and not on the CCAM route, so acceptance depends on the route. *Recommended:*
   the rule holds on every route: the checker applies it on the CCAM route too, so no route admits a
   program another refuses, and the process boundary keeps its run-time check (CWE-681, status 101).
@@ -125,6 +132,7 @@ it is a G2 obligation that blocks the G2 gate.
   G2-17), but I03 v0.1.0's closed code list has no such code. *Recommended (design principle):* add
   the `exit_status` trap code to I03 v0.1.0, so the record route reports a failed run-time check as
   every other route does, and no route can report an out-of-range status as a result.
+  *[Withdrawn 23 December 2026 with G1-C3 reading (ii): §4.]*
 - **G1-C13. The image validator of record (I06 R4).** Train 4 adds a post-link check and a start-up
   check, but `bin/capstan` never runs `native_check`, which I06 names as the validator of record.
   *Recommended (design principle):* `native_check` stays the validator of record, and the driver
@@ -161,6 +169,41 @@ Native, Formal, Security and Integration; I07: Formal, Native and Security). Eve
 agent lane, so under §6 each acknowledgement is David's (or an outside reviewer's he engages); none
 is an agent's. They are recorded in §4.
 
+## 3b. Proposed after train 6, not decided (27 December 2026)
+
+- **G1-C14. I05's lists and rules after train 6.** Train 6 (#1370) added `unmark()` to the builtins
+  that count as harmless before an access decision (class E0), labelled numbers computed from input,
+  refused fixed text that input chooses where control repeats, and removed `trust()`. I05 §1 makes
+  a change of classification a new version (I05 findings RG-12 to RG-14). The assured scalar scope,
+  I05-S, is not affected. *Recommended:* if the baseline is train 6 or later, accept these as
+  v0.1.0's before I05 freezes, with `unmark()` named as the one audited exception to I05 §10
+  item 6. If the baseline is train 4 or 5, no decision is needed now.
+- **I01's ceilings.** A change of two I01 §5 ceilings (tokens 500,000 to 1,000,000; syntax nodes
+  250,000 to 500,000) has been proposed for after the concurrency train. David has not decided it.
+  Freezing I01 v0.1.0 first is sound, and makes that change a new I01 version. *Recommended:* freeze
+  first; the assured scalar programs are far below both ceilings.
+
+## 3c. Which commit is the candidate (for David; second review, R4)
+
+Criterion 4 asks for the build-readiness matrix on the **exact** candidate commit. The split run on
+`e49ccc97` is **not** a pass on `38c9e814`: it is another commit, and it is recorded as evidence only.
+
+| Option | Commit and tree | For | Against |
+|---|---|---|---|
+| A. Keep train 4, and run it again with the split workflow | `38c9e814`, tree `66d06d61` | No re-baseline. GPT's preferred resolution | Needs a new workflow that checks out one commit and runs another's scripts, and 6 to 8 hours of GitHub's queue. That commit has the contracts before their re-grounding and has no decision record, so the frozen texts would have to be pinned elsewhere |
+| B. Re-baseline to train 5 | `9a23d5b36892bf59d33607ccc1a8659fc1c8b9dc`, tree `d79d144809ff2b5acb0128ac9d03164dd9926536` | Full run green in one attempt on the exact commit ([51819811739](https://github.com/DavidFernee/Capstan/actions/runs/51819811739)); it holds the contracts, the decision record and the split workflow; I05's lists are exact there | Behind `main`: it lacks train 6's untrusted-text rules, and G2 would start from an older compiler |
+| **C. Re-baseline to train 6 (recommended)** | `fa12dbf56aca3610e3a0a563033eb1d153fa8116`, tree `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` (`main` `8625c498` has the same tree) | Full run green on the exact commit ([51880414391](https://github.com/DavidFernee/Capstan/actions/runs/51880414391)); everything in B; the same commit serves as the G2 candidate | One Mac part passed on the second attempt, because GitHub had no Mac for the first; needs G1-C14 before I05 freezes |
+
+The scalar sources that I02, I03 and layout S rest on (`verification/ccam_core.cap`, `ccam_calls.cap`,
+`ccam_direct_elf.cap`, `ccam_native_x64.cap`, `native_elf64.cap`, `CCAM.md`, `CCAM-JSON-DECODER.md`,
+`ccam-v0.1.schema.json`) are byte for byte the same from `66ea208b` to `8625c498`, so the choice does
+not change them. The next train (concurrency, #1355) changes the checker, so `main` will move past
+any of these commits; the candidate is a commit, not a branch.
+
+**David's choice:** option C, train 6 (`fa12dbf5`, tree `95f8b82c`), as the version that G1 and G2 are
+judged on. Taken on a decision card in the project thread. **Date:** 27 December 2026. It accepts
+neither gate and freezes no contract. G1-C14 (§3b) is therefore needed before I05 freezes.
+
 ## 4. Acknowledgement and acceptance
 
 To be completed by David (or an outside reviewer he engages for an interface):
@@ -170,6 +213,9 @@ To be completed by David (or an outside reviewer he engages for an interface):
 | G1-C3 (revised), G1-C12, G1-C13 | David directed that these be answered by the design principle (every vulnerability inexpressible: "I think you can answer them with the design principle!"). Applied: **G1-C3 reading (ii)**: the 0..255 rule binds every route that turns `main`'s value into a process status, and none narrows without the check; the direct route makes no process status, keeps CCAM's full signed 64-bit Halt value and is a test-toolchain evidence route only (G1-C5); silent narrowing (CWE-681) is inexpressible on every route. **G1-C12 withdrawn** (it followed only from reading (i)). **G1-C13 accepted**: `native_check` is the validator of record and the driver runs it before publishing any native image; until it does, that gap blocks the native backend's default and release routes | David (by the principle), applied by the review session | 23 December 2026 |
 | G1-C1 to G1-C11 | Decided as recommended in §3 (in his conversation with the review session: "Yes, OK to proceed", after the recommendations were revised under the design principle) | David | 23 December 2026 |
 | I01–I07 frozen at v0.1.0 | | | |
+| Candidate commit (§3c) | Train 6, `fa12dbf5`, tree `95f8b82c` | David | 27 December 2026 |
+| G1-C14 (§3b), if the candidate is train 6 or later | | | |
+| Reviewer eligibility (§5a, R5) | | | |
 | G1 accepted | | | |
 
 ## 5. Independent review and triage
@@ -193,6 +239,37 @@ to the repository. Triage:
 | H04 Generational collection in I04 | Done in `3a988b50` (G1-C9, G1-C10): I04 §5.1 item 4, §8, §10 item 8 (invariant (I), the remembered set, the compiler-only barrier) and §4.5 (the envelope; the relation to the native heap limit a G2 obligation) |
 | H05 Scope | §0 |
 
+## 5a. Second review and triage (proposed 27 December 2026)
+
+**GPT (OpenAI Codex), 26 December 2026**, "Capstan G1 | Second readiness review for Claude": a
+follow-up evidence review of #1208 at `93b49242c121f7f62c95055bf964ea48258b1612`, the records then on
+`main`, and #1217. Recommendation: **hold promotion**. It says itself that GPT has prior programme
+involvement, claims no organisational independence and no authority to sign, and did not rebuild,
+repeat the vector tests, check every citation, or reproduce proofs. It is therefore not recorded
+here as an acknowledgement, and David's sign-off should not read as if it were one. The seven
+contracts at the reviewed commit are the same files as on `main` `8625c498`. Triage:
+
+| Finding | Assessment, checked against `main` 8625c498 | Disposition | Owner | Evidence | Date |
+|---|---|---|---|---|---|
+| R1 All seven contracts are still candidates | Agreed | **Open.** Files pinned; citations re-checked; the "train 4 merged" conditions of I03, I05 and I06 marked met. The role acknowledgements are David's | David | `G1-CONTRACT-MANIFEST.md`, `G1-POST-MERGE-CITATIONS.md` | 27 December 2026 |
+| R2 X01–X12 need producer and consumer acknowledgements | Agreed: no name or date was recorded for any row | **Prepared, open.** The ledger has a row for each X item with its versioned deferral and blank acknowledgement fields | David | `G1-DECISION-LEDGER.md`, "Acknowledgements" | 27 December 2026 |
+| R3 Ledger not reconciled | Agreed: it still said "G0 HOLD" and "all decisions pending", omitted D-G1-5 and D-G1-6, and called G1-C4 pending | **Done**, by an added reconciliation; the original text is kept | This session | `G1-DECISION-LEDGER.md`, "Reconciliation" | 27 December 2026 |
+| R4 No green matrix on the exact candidate | Agreed for train 4. New since the review: trains 5 and 6 each passed a full run on one exact commit, with the split workflow in it | **Resolved by re-baselining:** David chose train 6 (§3c) | David | `G1-BUILD-READINESS.md`, "Runs after the split" | 27 December 2026 |
+| R5 Triage, reviewer eligibility, final set | Agreed | **Open.** This table is the triage. David confirms whether GPT is an eligible reviewer; the final pinned files then need a review of what changed since `93b49242` | David | The manifest lists what changed | 27 December 2026 |
+| R6 §6 and the I03 row are out of date | Agreed. Reading (i) of G1-C3 was also left in I01 (Status, §2, §10.2, §10.5, §10.6) and I03 (§4.2, §14.6), which the review did not report | **Done** | This session | §2, §6; I01 §10.7; I03 §4.2 | 27 December 2026 |
+
+**Contract checks the review asked for.**
+
+| Contract | Result |
+|---|---|
+| I02 | Unchanged. Its bound documents are the same files as at the grounding commit. The 23 scalar vectors ran in memory at `8625c498`, not through a decoder, because no decoder exists |
+| I04 | Unchanged. G1-C9 and G1-C10 stand; the heap-limit relation stays a G2 blocker |
+| I01 | Reading (ii) is now stated everywhere; the 0..255 rule binds process-status routes only |
+| I03 | §§4.2, 7 and 8 re-checked: the start-up check's source and the emitter are unchanged since train 4's stack; status 104 stands |
+| I05 | §§4.2, 5.2 and 10 re-checked for the prologue: they hold. Train 6 changed §§3.5, 4.5, 8 and 10 item 6 (RG-12 to RG-14, G1-C14). Descriptor allocation stays under X07 |
+| I06 | §§3.1 and 8.1 re-checked: they hold. The padding and repeat-wrap refusals ran and passed at `8625c498` (`tests/unit/ccam_startup_verify.py`), so N16 is closed. Fixed-address output is still barred from conforming publication and from default or release use |
+| I07 | Unchanged. Freezes after I06. The #871 record is still refused by its own tool at `8625c498`, with 11 errors, and is not cited |
+
 ## 6. Conditions before freezing
 
 Every item below must be true before the interface it names can be acknowledged as frozen at
@@ -206,7 +283,8 @@ run. No interface is frozen by this record until then.
    (exit criterion 5).
 2. Integration train 4's full run (Ubuntu gcc, Ubuntu clang, macOS clang, CodeQL, formal
    verification) is green on the candidate commit and recorded in `G1-BUILD-READINESS.md`
-   (exit criterion 4).
+   (exit criterion 4). [27 December 2026: not met for train 4's head. David has since chosen
+   train 6 (§3c), so this condition reads on `fa12dbf5`, whose full run passed.]
 3. Each role of the contract's acknowledgement table is acknowledged by David or an outside
    reviewer he engages, and by no agent (decision Q1 of 9 December 2026).
 
@@ -222,8 +300,14 @@ run. No interface is frozen by this record until then.
 | I06 | (a) Integration train 4 is merged to `main`, because §3.1 specifies layout S's published image and §8.1 the prologue (G1-C4); the citations are re-checked after the merge. (b) I03 is frozen with or before it, since the executable is what produces the I03 record | G1-C4, G1-C6 |
 | I07 | I06 is frozen first, because a record's `profile` names the frozen I06 contract file (decision Q2 of 9 December 2026) | G1-C7 |
 
-So the order is: I02 and I04 when the general conditions hold; I01 once the CCAM exit-status fix
-has landed; I03, I05 and I06 once train 4 has merged; I07 after I06.
+**Position on 27 December 2026.** Train 4 merged to `main` on 25 December 2026 (UTC, `dfc764e2`), and
+the citations were re-checked at `8625c498`, so condition (a) of I03 and I06 and the condition of I05
+are met. On a baseline of train 6 or later, I05 also needs G1-C14 (§3b).
+
+So the order is: I02 and I04 when the general conditions hold; I01 with or after I02; I03 with or
+after I02; I05 when the general conditions hold; I06 with or after I03; I07 after I06. (An earlier
+text of this sentence made I01 wait for a CCAM exit-status fix. That condition was withdrawn with
+G1-C3 reading (ii).)
 
 **Not conditions of freezing.** The following were decided as obligations elsewhere, and none
 holds a freeze:

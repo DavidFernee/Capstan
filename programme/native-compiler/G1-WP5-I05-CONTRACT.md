@@ -8,9 +8,11 @@
   `Directory` (Q2), are **met on `main` at `66ea208b`**; the evidence is in the section
   "Re-grounding for the G1 close (23 December 2026)" near the end, with its findings. David
   decided those findings on 23 December 2026 (G1-C4 and G1-C11, with G1-C5 and G1-C8), and the
-  text carries the decisions. Still unmet: the acknowledgements, and the conditions of
-  `G1-DECISION-RECORD.md` §6, among them integration train 4 merged to `main`, since §4.2
-  describes its platform prologue [G1-C4, David, 23 December 2026]. It becomes frozen when the
+  text carries the decisions. Still unmet: the acknowledgements, the conditions of
+  `G1-DECISION-RECORD.md` §6, and findings RG-12 to RG-14, which train 6 raised and David has not
+  decided. Met since: integration train 4, whose platform prologue §4.2 describes [G1-C4, David,
+  23 December 2026], merged to `main` on 25 December 2026 (UTC, `dfc764e2`), and the citations were
+  re-checked at `main` `8625c498` (`G1-POST-MERGE-CITATIONS.md`). It becomes frozen when the
   acknowledgements in §13 are recorded; until then nothing here is normative. It is stacked on WP4 (I04, `G1-WP4-I04-CONTRACT.md`, branch
   `lane/native/g1-wp4-i04`) and depends on WP2 (I01) and WP3 (I03,
   `G1-WP3-I03-CONTRACT.md`, branch `lane/native/g1-wp3-i03`).
@@ -768,7 +770,9 @@ by David on 23 December 2026 (G1-C4, G1-C11) and are in the text of v0.1.0, so n
 needed. Because §4.2, §5.2 item 8 and §10 item 1 now describe train 4's platform prologue, train 4
 merged to `main` is a condition of freezing I05, as for I03 and I06 (G1-C4). With it, and the §13
 rows acknowledged by David or an outside reviewer he engages, I05 can be acknowledged as frozen at
-v0.1.0 (`G1-DECISION-RECORD.md` §6).
+v0.1.0 (`G1-DECISION-RECORD.md` §6). [27 December 2026: train 4 is merged. Train 6 then changed what
+the checker enforces, so findings RG-12 to RG-14 below come before the freeze if the baseline is
+train 6 or later.]
 
 ### Ledger items
 
@@ -808,3 +812,20 @@ contract:
 RG-2, RG-3 and RG-7 to RG-11 keep the dispositions given above. I05's compile-time rules and
 I01's exit-status rule (G1-C3) are separate: CWE-681 is not added to §6.1's list, which is that of
 the effect rules.
+
+### After trains 4, 5 and 6 (27 December 2026)
+
+Proposed by Claude (G1/G2 readiness session). Trains 5 (`9a23d5b3`) and 6 (`fa12dbf5`) merged after
+the re-grounding above. The label sources (§3.4), class E1, the reading methods, the host kinds and
+the runtime (`lib/native/rt.cap`) are the same at `8625c498` as at train 4. Train 6 (untrusted text,
+#1370) changed three things that this contract states. I05-S is untouched by all three: its effect
+set is still empty, and its emitter is byte for byte the same.
+
+| ID | The contract says | `main` at `8625c498` does | Proposed disposition |
+| --- | --- | --- | --- |
+| RG-12 | §3.5 lists the E0 builtins; §1 makes a change of classification a new version | `unmark(n)`, new in train 6, is in class E0 (`rt_effect_builtin`, `compiler/checker.cap` from line 15719). It turns a `Tainted int` or `Tainted bool` into a plain one, only in a file pinned as an audited decoder, and every site is reported in the audit. `build_source_pins()`, also new, is on no list, so it is E2 by the allow-list rule | **For David to accept before the freeze** (proposed G1-C14, `G1-DECISION-RECORD.md` §3b): v0.1.0's E0 list is the list at the baseline commit, with `unmark` in it. Not applied to §3.5 |
+| RG-13 | §4.5 "Untrusted input (D3)"; §10 item 6: "no operation turns `Tainted` into a trusted or contextual type except a registered validator or escaper that succeeded" | Numbers and Booleans computed from input are labelled as well (`Tainted int`, `Tainted bool`). Where control repeats, a literal that the sink's encoder would have changed is refused under a choice that input made (CWE-20; `docs/SPEC.md`, "Text that input chooses"). `unmark()` is an audited exception to item 6's sentence, for numbers only. The rule is tested, not proved | **For David to accept before the freeze** (proposed G1-C14): add both rules to §4.5, and `unmark()` as the one named exception in §10 item 6. The rules are strengthenings; the exception is not. Not applied |
+| RG-14 | §8 and §10 item 6: `trust()` is an error under `--release` and is to be removed; RG-7 | Removed from the language: any use is an error (CWE-20) in every build (`compiler/checker.cap` line 6149) | Factual correction once G1-C14 is taken: the sentences about `trust()` become "removed". RG-7's correction to `CCAM-V02-MANAGED.md` is no longer needed |
+
+If David keeps train 4 or train 5 as the baseline, the lists and rules above are accurate there as
+written, and RG-12 to RG-14 become the first items of a later I05 version.

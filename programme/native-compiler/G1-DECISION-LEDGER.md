@@ -1,5 +1,9 @@
 # G1 decision and acceptance ledger
 
+> **Read this first (27 December 2026, proposed).** The text down to "Close-out dispositions" is the
+> original ledger of early December and is kept as written. Where it says "G0 HOLD" or "all decisions
+> pending", the "Reconciliation" section at the end supersedes it.
+
 Inputs #575–580; CAP-006. Candidate disposition, not approval. G0 HOLD. Existing scalar rules retained; extension proposals cannot silently change v0.1.
 
 | ID | Proposed disposition | Producer / consumer | Acceptance evidence |
@@ -43,3 +47,59 @@ reviewer he engages) gives, in `G1-DECISION-RECORD.md`.
 
 By decision G1-C8 (David, 23 December 2026), each part of X07, X09, X10 and X12 that is open above is
 a G2 obligation and blocks the G2 gate (`G1-DECISION-RECORD.md` §3 and §6).
+
+## Reconciliation (27 December 2026, proposed)
+
+Added after GPT's second readiness review (finding R3). It records decisions already taken; it takes
+none, and it acknowledges nothing.
+
+**G0.** "G0 HOLD" above is superseded: David accepted G0 on 5 December 2026
+(`G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md`, #875).
+
+**Decisions.** "All decisions pending" above is superseded by these. The canonical table is
+`G1-DECISION-RECORD.md` §3a.
+
+| Id | Decision | Bears on | Taken |
+|---|---|---|---|
+| D-G1-1 | Keep v0.1's integer reading of JSON numbers; a strict profile is a new version | X01; I02 | David, 6 December 2026 |
+| D-G1-2 | Reserve the platform record kind until its registry is approved | X03; I03 | David, 6 December 2026 |
+| D-G1-3 | Distinguish physical failure from quota in a versioned extension (I04-PA) | X04; I04 | David, 6 December 2026 |
+| D-G1-4 | Defer noninterference explicitly | X11; I05 | David, 6 December 2026 |
+| D-G1-5 | Keep both source-ceiling layers, the tighter applying | X10; I01 | David, 6 December 2026 |
+| D-G1-6 | First frozen target Linux x86-64 SysV static ELF | I06 | David, 6 December 2026; file type static-pie by G1-C6, 23 December 2026 |
+| G1-C1 | I01 and I02 were freeze candidates; they freeze with the decision record | I01, I02 | David, 23 December 2026 |
+| G1-C2 | The checked boundary is a snapshot only the checker can construct | X09; I01 | David, 23 December 2026 |
+| G1-C3 | Reading (ii): the 0..255 rule binds every route that makes a process status; the direct route makes none | I01, I03 | David (by the design principle), 23 December 2026 |
+| G1-C4 | The start-up check is a fixed platform prologue; status 104 is a refusal with no record | X03; I03, I05, I06 | David, 23 December 2026 |
+| G1-C5 | I03 is the test toolchain's evidence interface; the descriptor clash goes to G2 | X07; I03, I05 | David, 23 December 2026 |
+| G1-C6 | Native executables are static-pie; fixed-address output is a recorded gap | I06, I07 | David, 23 December 2026 |
+| G1-C7 | I07 freezes the class, not the #871 instance; freshness checked on every change | X12; I07 | David, 23 December 2026 |
+| G1-C8 | The open parts of X07, X09, X10 and X12, with the missing vectors above, are G2 obligations that block the G2 gate | X07, X09, X10, X12 | David, 23 December 2026 |
+| G1-C9 | Generational collection is inside I04-G | I04 | David, 23 December 2026 |
+| G1-C10 | Adopt the heap envelope; its relation to the native limit is a G2 obligation | X04, X10; I04 | David, 23 December 2026 |
+| G1-C11 | I05's updated lists are v0.1.0's; `NetAddress` is data | X06; I05 | David, 23 December 2026 |
+| G1-C12 | Withdrawn with G1-C3 reading (ii) | I03 | 23 December 2026 |
+| G1-C13 | `native_check` is the validator of record; the driver runs it before publishing | I06 | David (by the design principle), 23 December 2026 |
+
+In the close-out table above, X03's "pending decision G1-C4", X07's "decision G1-C5" and X09's
+"decision G1-C2" are settled by the rows here.
+
+## Acknowledgements (for David, or an outside reviewer David engages)
+
+Finding R2 asks for a name, a date and evidence for each row. By decision Q1 of 9 December 2026 no
+agent may fill these in. The role names are those of the contracts; the blanks are deliberate.
+
+| ID | Disposition | Deferred to, or open part | Producer role: name, date | Consumer roles: name, date | Evidence link |
+|---|---|---|---|---|---|
+| X01 | Resolved (D-G1-1) | none; decoder vectors are G2 | CCAM: ______ | Frontend, Formal: ______ | |
+| X02 | Resolved | none; decoder-route vectors are G2 | Frontend, CCAM: ______ | Native, Formal: ______ | |
+| X03 | Resolved (D-G1-2, G1-C4) | none; vector I03 M17 is G2 | CCAM: ______ | Native, launcher: ______ | |
+| X04 | Deferred (D-G1-3) | **I04 v0.2.0** (I04-PA) | Runtime: ______ | CCAM, Native: ______ | |
+| X05 | Resolved (I04 §4.6) | none; vectors I04 M17 and M18 are G2; liveness proof is G3 | Frontend: ______ | Runtime, Native: ______ | |
+| X06 | Resolved (I05 §4.1) | none; vectors I05 M01 to M07 are G2 | Security, Runtime: ______ | CCAM: ______ | |
+| X07 | Resolved in part (I05 §4.2) | **G2 blocker**, landing in I03 and I05 v0.2.0 | Native: ______ | Security, Runtime: ______ | |
+| X08 | Resolved (I05 §4.3) | none; vectors I05 M11 to M15 are G2 | Runtime: ______ | Security, Native: ______ | |
+| X09 | Open: specified, not built (G1-C2) | **G2 blocker**, landing in I01 v0.2.0 | Frontend: ______ | CCAM, Security: ______ | |
+| X10 | Open: specified, not implemented | **G2 blocker**, landing in I01, I02, I06 and I07 v0.2.0 | CCAM, Runtime: ______ | Native, Formal: ______ | |
+| X11 | Deferred (D-G1-4) | **I05 v0.2.0** (observer model and relational property) | Security: ______ | Formal, Native: ______ | |
+| X12 | Resolved for sources and artifacts; open for profile, budget and map | **G2 blocker**, landing in I01 and I07 v0.2.0 | Frontend, CCAM: ______ | Native, Formal: ______ | |
