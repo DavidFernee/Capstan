@@ -313,7 +313,8 @@ def check_way(i, way, tmp, tsan):
     if status:
         return [f"threads: '{what}' does not build\n{text}"]
     path = os.path.join(HERE, name + ".cap")
-    for turn in range(10):
+    # A race that a fault makes possible need not happen in a run, less so on a busy computer.
+    for turn in range(60 if sanitized and old else 10):
         try:
             status, text, left = run_with([exe], {**VERIFY, "CAPSTAN_WORKERS": str(2 + turn % 3)}, standard_input(path), 60 if old else 300)
         except subprocess.TimeoutExpired:      # as in notices(): a broken runtime may never end
