@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."; M=research/keel-modern; mkdir -p "$M/build"
 . "$M/sources.sh"
 make_() { out=$1; shift; build/capstanc build --release -o "$M/build/$out.c" "$@"; cc -O3 -std=gnu11 -w -Iruntime "$M/build/$out.c" -o "$M/build/$out" -lm; }
-for p in checks photo hang; do make_ $p $MODERN "$M/programs/$p.cap" & done; wait
+for p in checks photo hang handed; do make_ $p $MODERN "$M/programs/$p.cap" & done; wait
 bad=0; T=$(mktemp -d)
 # WHO MASK RAIN: two at a time, half a minute each
 set -- "4 127 0" "4 126 0" "4 124 0" "4 120 0" "4 112 0" "4 0 0" "4 8 0" "4 42 0" "1 127 0" "1 112 0" "1 0 0" "4 120 60" "1 120 60" "4 260 0" "1 260 0"
