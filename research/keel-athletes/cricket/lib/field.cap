@@ -29,7 +29,7 @@ export List<P3> usual_field(){List<P3> l=new List<P3>();l.push(p3(300,0,16000));
 export Able fields_too(Able p){p.played_before("a catch",CATCHING,900);p.played_before("a throw in",THROWING,500);p.trains(week().lifts(ALL_OVER,2).sprints(2).runs(2).drills("a catch",CATCHING,3).drills("a throw in",THROWING,2),120);return p;}
 // Whether a catch is held: the hands have to close at the right moment and be in the right place. The faster the ball the shorter the moment, and at a stretch there is less of both.
 export bool holds_on(Able f,int speed,bool stretched,int seed){return closes_on(f,speed,stretched,1,seed);}
-bool closes_on(Able f,int speed,bool stretched,int gloves,int seed){int window=SOFT_HANDS*gloves*1000000/m_max(speed,1000);int palm=45*gloves;if(stretched){window=window*3/4;palm=34*gloves;}Effort calm=effort(700);int late=m_abs(bell_(seed,61))*f.late_by(CATCHING,"a catch",calm)/1000;int wide=m_abs(bell_(seed,62))*f.wide_by(CATCHING,"a catch",calm)/1000*700/1000;return late<=window&&wide<=palm;}
+bool closes_on(Able f,int speed,bool stretched,int gloves,int seed){int window=SOFT_HANDS*gloves*1000000/m_max(speed,1000);int palm=45*gloves;if(stretched){window=window*3/4;palm=34*gloves;}Effort calm=effort(700);int late=m_abs(bell_curve_(seed,61))*f.late_by(CATCHING,"a catch",calm)/1000;int wide=m_abs(bell_curve_(seed,62))*f.wide_by(CATCHING,"a catch",calm)/1000*700/1000;return late<=window&&wide<=palm;}
 // How far somebody gets from a standing start, mm, every STEP ms.
 export List<int> dash(Able p,int share,int lasts){List<int> l=new List<int>();int top=p.top_speed()*share/1000;int v=0;int gone=0;for(int t=0;t<=lasts;t+=STEP){l.push(gone/1000);v=m_min(v+m_max(p.set_off()*(top-v)/m_max(top,1),50)*STEP/1000,top);gone+=v*STEP;}return l;}
 export int time_for(List<int> d,int far){for(int i=0;i<d.len();i+=1){if(d[i]>=far){return i*STEP;}}return d.len()*STEP;}
@@ -59,11 +59,11 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
         // Then the throw, to whichever end is nearer.
         P3 bat_end=p3(0,700,0);P3 bowl_end=p3(0,700,-PITCH_MM);P3 to=bat_end;if(level_(r.met_at,bowl_end)<level_(r.met_at,bat_end)){to=bowl_end;r.end=1;}int far=level_(r.met_at,to);int out=level_(self.stood[r.who],to);int gather=GATHERS;if(far>out+3000){gather+=TURNS_ROUND;}if(r.dropped){gather+=1200;}
         if(far<4000){r.back_ms=r.met_ms+gather*2/3+far/5;}else{int quick=f.best(THROWING,"a throw in",0,1)*85/100;r.back_ms=r.met_ms+gather+flies_for(far,quick)+BREAKS;}
-        int astray=m_abs(bell_(seed,63))*f.wide_by(THROWING,"a throw in",effort(850))/1000*far/1000;bool good=astray<=TIDY;
+        int astray=m_abs(bell_curve_(seed,63))*f.wide_by(THROWING,"a throw in",effort(850))/1000*far/1000;bool good=astray<=TIDY;
         self.run_between(r,seed,good);int _ran=f.runs(flat_out(),m_max(r.met_ms-SEES,0));return r;}
     // Both batters run, or neither: a run is made when the slower of them is home.
     void run_between(Play_ r,int seed,bool good){List<int> a=dash(self.facing,PADDED,20000);List<int> b=dash(self.other,PADDED,20000);int t=0;int n=0;bool on_=true;
-        while(on_&&n<4){int far=GUARDED-BAT_AHEAD;int mine=time_for(a,far)+TURNED;int theirs=time_for(b,far)+TURNED;if(n==0){mine=time_for(a,far)+SETS_OFF;theirs=time_for(b,far-BACKED_UP)+SEES;}int home=t+m_max(mine,theirs);int guess=r.back_ms+bell_(seed,64+n)*MISJUDGES/1000;
+        while(on_&&n<4){int far=GUARDED-BAT_AHEAD;int mine=time_for(a,far)+TURNED;int theirs=time_for(b,far)+TURNED;if(n==0){mine=time_for(a,far)+SETS_OFF;theirs=time_for(b,far-BACKED_UP)+SEES;}int home=t+m_max(mine,theirs);int guess=r.back_ms+bell_curve_(seed,64+n)*MISJUDGES/1000;
             if(home+SURE>guess){on_=false;continue;}
             if(home>r.back_ms&&good){                                                       // sent back too late: whoever runs to the end that was thrown to is out
                 bool to_bowler=r.end==1;bool striker_goes=(n%2==0)==to_bowler;int one=theirs;if(striker_goes){one=mine;}if(t+one>r.back_ms){r.runs=n;r.score=off_bat(n,false);r.score.out=RUN_OUT;r.score.other_out=!striker_goes;r.score.crossed=r.back_ms>t+(mine+theirs)/4;self.tires(t+one);return;}}
