@@ -30,3 +30,5 @@
 - Keel, research: the outback game's people are remade from the newest shared people: Keel's own hands, open eyes, lighter brows and measured skin.
 - Keel, research: the outback game follows the shared people to their measured faces and new hair, brows and muscles. Skin has no shiny blotches, no shoulder shows
   through a shirt, and the display fits half a phone's screen each for two players.
+- Keel, research: the outback game follows the shared people to their new skulls and faces, with a correction of their own for the women, and to the toe
+  joint, which goes with the foot here. The mouth is drawn finer than the rest of a face, so that the lips part along a line and not a row of pits.
