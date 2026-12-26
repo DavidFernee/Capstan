@@ -1,0 +1,33 @@
+// A round spar with a hole bored through it, or a slot cut through it for a sheave: what is left of its strength.
+//
+//   bored_facing(qn(20,1000),qn(75,1000))                            a 20 mm bolt hole through the middle of a 150 mm spar, bent so that the hole opens on the stretched side and the pressed one: the share of its strength in bending that is left. A slot the same: facing the way the spar bends
+//   bored_facing_stiff(qn(20,1000),qn(75,1000))                      and of its stiffness, there
+//   bored_crosswise(qn(20,1000),qn(75,1000))                         bent the other way, the hole lying across at mid depth: the share left of both
+//   slot_crosswise(qn(30,1000),qn(200,1000),qn(75,1000),q_int(2))    a slot 30 mm wide and 200 long, bent across it: each cheek also bends by itself. The last is the reach: the bending there over the sideways force there, metres, much as the way to where the force acts
+//   cheek_takes(qn(30,1000),qn(75,1000))                           one cheek of a slot bent by itself, against its outer face, for a radius of one
+//   bored_area(qn(20,1000),qn(75,1000))                              the share of its section left, for a spar pressed or pulled endways
+//   sheave_bears(bolt_along(gravity_of(q_int(530))),qn(16,1000),qn(30,1000),qn(75,1000))     newtons that a sheave's pin, 16 mm thick, can bear down on the two cheeks before it crushes into them
+//   beam_bored(qn(302,1000),qn(102,1000),qn(100,1000))               a sawn beam so deep, a hole through its side so wide, with so much sound wood between it and the nearer edge: the share left in bending
+//
+// Lengths metres, bearing MPa. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated. Needs real.cap and load.cap.
+//
+// THE RULE is the wood that is left: plane bending of the section through the hole, with no more taken off for the crowding of stress beside it, and no help from what fills it. Tests on beams of glued veneer bear that out: Yeh and Herzog, APA, 2012 (https://www.apawood.org/Data/Sites/1/documents/technicalresearch/MAT-012-04_Effect-of-Holes-on-the-Structural-Capacities-of-LVL_FullPaper.pdf , read in a summary): 0.95, 0.69 and 0.71 of whole beams where it gives 0.96, 0.69 and 0.64.
+// That a round spar of solid wood does the same is ASSUMED. A slot's cheeks are taken as two posts fixed at both ends of the slot that share the sideways force alike: textbook, ASSUMED to hold for a slot rounded at its ends.
+// A hole or slot of eight tenths of the spar's thickness or more counts as leaving nothing.
+const int BORED_MOST=214748365;const int BORED_QUARTER_PI=210828714;const int BORED_HALF_PI=421657428;
+// The share of the spar's radius that half the hole takes; and three sums from the middle out to it, by Gauss's rule at five places, for a spar of radius one: of the height of the section, of its cube, and of the height times the way out squared.
+int bored_share(int wide,int radius){if(wide<=0){return 0;}if(radius<=0){return Q_ONE;}return up(q_min(lg(wide)-lg(radius)-LN_2,0));}
+int bored_part(int x,int kind){int h2=Q_ONE-q_mul(x,x);int h=q_sqrt(h2);if(kind==0){return h;}if(kind==1){return q_mul(h,h2);}return q_mul(h,q_mul(x,x));}
+int bored_sum(int w,int kind){return q_mul(w,q_mul(31799788,bored_part(q_mul(w,12592328),kind)+bored_part(q_mul(w,255843128),kind))+q_mul(64240453,bored_part(q_mul(w,61945601),kind)+bored_part(q_mul(w,206489855),kind))+q_mul(76354974,bored_part(w/2,kind)));}
+export int bored_facing_stiff(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}return Q_ONE-q_div(q_mul(4*Q_ONE/3,bored_sum(w,1)),BORED_QUARTER_PI);}
+export int bored_facing(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}return q_div(bored_facing_stiff(wide,radius),q_sqrt(Q_ONE-q_mul(w,w)));}
+export int bored_crosswise(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}return Q_ONE-q_div(4*bored_sum(w,2),BORED_QUARTER_PI);}
+export int bored_area(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}return Q_ONE-q_div(bored_sum(w,0),BORED_QUARTER_PI);}
+// One cheek of a slot, the spar's radius being one: how it stands to being bent about its own middle, at its outer face.
+export int cheek_takes(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}int a=BORED_HALF_PI-2*bored_sum(w,0);int h2=Q_ONE-q_mul(w,w);int c=q_div(q_mul(2*Q_ONE/3,q_mul(h2,q_sqrt(h2))),a);return q_div(BORED_QUARTER_PI/2-2*bored_sum(w,2)-q_mul(a,q_mul(c,c)),Q_ONE-c);}
+export int slot_crosswise(int wide,int long_,int radius,int reach){int z=cheek_takes(wide,radius);if(z<=0||reach<=0){return 0;}int whole=bored_crosswise(wide,radius);if(wide<=0||long_<=0){return whole;}
+    int alone=lg(long_)-lg(reach)+lg(BORED_QUARTER_PI/4)-lg(z);if(alone>=MILLION){return 0;}return q_div(Q_ONE,q_div(Q_ONE,whole)+up(alone));}
+export int sheave_bears(int along,int pin,int wide,int radius){int cheeks=2*radius-q_max(wide,0);if(along<=0||pin<=0||cheeks<=0){return 0;}return up(q_min(lg(along)+MILLION+lg(pin)+lg(cheeks),LN_FULL));}
+export int beam_bored(int deep,int hole,int clear){if(deep<=0){return 0;}if(hole<=0){return Q_ONE;}if(hole>=deep){return 0;}int d=up(lg(hole)-lg(deep));if(d>=Q_ONE*9/10){return 0;}int e=0;if(clear>0){e=q_min(up(q_min(lg(clear)-lg(deep),0)),(Q_ONE-d)/2);}
+    int off=Q_ONE/2-e-d/2;int rest=Q_ONE-d;int shift=q_div(q_mul(d,off),rest);                                 // how far the hole's middle lies from the beam's, and how far the middle of what is left moves the other way
+    int i=Q_ONE/12+q_mul(shift,shift)-q_mul(d,q_mul(d,d)/12+q_mul(off+shift,off+shift));int rest_=Q_ONE-d-e;return q_clamp(q_max(q_div(6*i,Q_ONE/2+shift),q_mul(rest_,rest_)),0,Q_ONE);}                                 // or, if that is stronger, with the thin strip beside the hole gone

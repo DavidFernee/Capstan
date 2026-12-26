@@ -10,7 +10,9 @@
 export const int REACH=31;
 const int PASSES=5;const int SHARP=0;const int SEA=3;const int TRUST=16;
 export const int GUIDE=9;                         // numbers a pixel: normal (3), colour (3), kind, distance, grain (variance of the mean brightness)
-export List<int> clean(List<int> light,List<int> guide,int w){
+export List<int> clean(List<int> light,List<int> guide,int w){return passes(light,guide,w,false);}
+// Fair: two spots are compared by the grain of both. By the grain of the one alone, a dim spot turns its bright neighbours away while they take it in, and faint light is lost.
+List<int> passes(List<int> light,List<int> guide,int w,bool fair){
     int n=light.len()/3;int h=n/w;List<int> fade=new List<int>();for(int i=0;i<512;i+=1){fade.push(q_to(q_exp(qn(-i,64)),4096));}Roots root=roots();
     List<int> c=light;List<int> v=new List<int>();
     // The grain of a few samples is itself grainy: smooth it over three by three first.
@@ -23,10 +25,39 @@ export List<int> clean(List<int> light,List<int> guide,int w){
                 int q=yy*w+xx;int p=q*GUIDE;int k=guide[p+6];int e=m_abs(k-k0)>>1;if(e>=512){continue;}int r1=c[q*3];int g1=c[q*3+1];int b1=c[q*3+2];int l1=(r1*213+g1*715+b1*72)>>10;
                 int turn=m_abs(guide[p]-n0)+m_abs(guide[p+1]-n1)+m_abs(guide[p+2]-n2);int paint=m_abs(guide[p+3]-a0)+m_abs(guide[p+4]-a1)+m_abs(guide[p+5]-a2);
                 // Water is told apart by its slope, which the light follows closely; solid things by their paint, compared with how dark it is.
-                if(k0>1500){e+=(turn>>3)+((paint*pale)>>(8+SHARP));}else{e+=(turn>>SEA)+(paint>>3);}e+=((m_abs(l1-l0)*per)>>16)*TRUST/8;
+                if(k0>1500){e+=(turn>>3)+((paint*pale)>>(8+SHARP));}else{e+=(turn>>SEA)+(paint>>3);}int near=per;if(fair){near=65536*24/(root.of((v[o]+v[q])/2)*3+(l0+l1)/800+6);}e+=((m_abs(l1-l0)*near)>>16)*TRUST/8;
                 if(k0>1500){e+=(m_abs(guide[p+7]-d0)*far)>>(8+pass);}if(e>=512){continue;}int t=fade[e];if(i==0||j==0){t=t*2;}
                 sw+=t;r+=r1*t;gg+=g1*t;b+=b1*t;sv+=v[q]*t/16384*t;}}
             out_.push(r/sw);out_.push(gg/sw);out_.push(b/sw);v2.push(sv/sw*16384/sw);}}
         c=out_;v=v2;}
     return c;
 }
+// For pictures of few samples, before clean(): a spot much brighter or darker than all but one of its eight neighbours is chance, not a thing
+// seen, and is brought back to them. A line or an edge has more than one neighbour like itself, and is left alone.
+export List<int> calmed(List<int> light,int w){int h=light.len()/3/w;List<int> r=new List<int>(light.len(),0);for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=(y*w+x)*3;int me=light[o]+light[o+1]*2+light[o+2];int m1=0;int m2=0;int l1=2000000000;int l2=l1;
+    for(int j=-1;j<=1;j+=1){for(int i=-1;i<=1;i+=1){if(i==0&&j==0){continue;}int q=(m_clamp(y+j,0,h-1)*w+m_clamp(x+i,0,w-1))*3;int v=light[q]+light[q+1]*2+light[q+2];if(v>m1){m2=m1;m1=v;}else if(v>m2){m2=v;}if(v<l1){l2=l1;l1=v;}else if(v<l2){l2=v;}}}
+    int to=m_clamp(me,l2*85/100,m2*115/100+4);int d=m_max(me,1);for(int c=0;c<3;c+=1){if(to==me){r[o+c]=light[o+c];}else if(me<4){r[o+c]=to/4;}else{r[o+c]=light[o+c]*(to*256/d)/256;}}}}
+    return r;}
+// Now and then one ray in a room finds the sun by a long way round, and its spot is many times as bright as the wall about it. What it has over four times the mean of the spots around
+// that face the same way is shared out among them. None is lost. A real patch of sun is left alone: there the rays agree with each other.
+List<int> share(List<int> l,List<int> g,int w){
+    int n=l.len()/3;int h=n/w;List<int> out_=new List<int>();for(int i=0;i<n*3;i+=1){out_.push(l[i]);}
+    for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=y*w+x;int f=o*GUIDE;int m=(l[o*3]*213+l[o*3+1]*715+l[o*3+2]*72)>>10;if(g[f+3]==0||g[f+8]*6<m*m){continue;}
+        List<int> near=new List<int>();int sum=0;for(int j=m_max(y-6,0);j<=m_min(y+6,h-1);j+=1){for(int i=m_max(x-6,0);i<=m_min(x+6,w-1);i+=1){int q=j*w+i;int k=q*GUIDE;if(q==o||g[k+3]==0||m_abs(g[k]-g[f])+m_abs(g[k+1]-g[f+1])+m_abs(g[k+2]-g[f+2])>512||m_abs(g[k+7]-g[f+7])*16>g[f+7]){continue;}near.push(q);sum+=(l[q*3]*213+l[q*3+1]*715+l[q*3+2]*72)>>10;}}
+        int many=near.len();if(many<16){continue;}int most=sum*4/many;if(m<=most){continue;}
+        for(int c=0;c<3;c+=1){int over=l[o*3+c]-l[o*3+c]*most/m;out_[o*3+c]=out_[o*3+c]-over;int each=over/many;for(int i=0;i<many;i+=1){int q=near[i]*3+c;out_[q]=out_[q]+each;}}}}
+    return out_;}
+// The same for a room. The light that falls on a surface is cleaned apart from the surface's own colour, which the guide gives almost without grain: so boards, joints and patterns do
+// not stand in the way of averaging, and come back as sharp as they were. Glass has no colour to divide by and is left as it is.
+// Light in a room is faint, a few dozen steps where daylight is thousands, and every pass rounds down: it is cleaned in steps FINE times smaller, or walls would come out dark and yellow.
+const int FINE=64;
+export List<int> clean_indoors(List<int> light,List<int> guide,int w){
+    int n=light.len()/3;List<int> l=new List<int>();List<int> g=new List<int>();List<int> by=new List<int>();
+    for(int i=0;i<n;i+=1){int o=i*GUIDE;bool glass=guide[o+3]+guide[o+4]+guide[o+5]<30;int all=0;for(int c=0;c<3;c+=1){int k=1024;if(!glass){k=guide[o+3+c]+90;}by.push(k);all+=k;l.push(light[i*3+c]*1024*FINE/k);}
+        for(int c=0;c<3;c+=1){g.push(guide[o+c]/2);}for(int c=0;c<3;c+=1){if(glass){g.push(0);}else{g.push(1365);}}g.push(guide[o+6]);g.push(guide[o+7]);int k=all/3;g.push(m_min(guide[o+8],1<<32)*FINE*FINE*1024/k*1024/k);}
+    List<int> a=passes(share(l,g,w),g,w,true);
+    // Where surfaces meet, a spot that is part one and part the other finds no fellow to be averaged with, and is left a dark or a bright speck. Its light is brought within that of
+    // its eight neighbours, leaving out the greatest and the least of them.
+    List<int> out_=new List<int>();int h=n/w;for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=y*w+x;int m=(a[o*3]*213+a[o*3+1]*715+a[o*3+2]*72)>>10;int hi=-1;int hi2=-1;int lo=1<<60;int lo2=lo;int seen=0;
+        for(int j=m_max(y-1,0);j<=m_min(y+1,h-1);j+=1){for(int i=m_max(x-1,0);i<=m_min(x+1,w-1);i+=1){int q=j*w+i;if(q==o||g[q*GUIDE+3]==0){continue;}int v=(a[q*3]*213+a[q*3+1]*715+a[q*3+2]*72)>>10;seen+=1;if(v>hi){hi2=hi;hi=v;}else if(v>hi2){hi2=v;}if(v<lo){lo2=lo;lo=v;}else if(v<lo2){lo2=v;}}}
+        int to=m;if(seen>=5&&g[o*GUIDE+3]>0){to=m_clamp(m,lo2,hi2);}for(int c=0;c<3;c+=1){int v=a[o*3+c];if(to!=m){if(m*8<to){v=to;}else{v=v*to/m_max(m,1);}}out_.push((v*by[o*3+c]+512*FINE)/(1024*FINE));}}}return out_;}

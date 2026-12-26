@@ -1,0 +1,13 @@
+// C. P. E. Bach's scales, each played by the hand he fingers it for.     versuch STEP FIRST EVERY ROUNDS
+//
+// Every EVERYth of his 134 fingerings from FIRST, STEP ms a note, practised for up to ROUNDS rounds or until it has no fault; the best round is
+// counted, and each round's notes struck and other keys pressed are printed, as 10-1. The table is lib/bach in keel-movement (#1366), which the
+// robot hand reads too. A left hand's notes are printed at the right's pitch and are played an octave lower.
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> a=args(4,8,32);if(a.len()!=4){return 2;}int step=number_(a[0],900);int first=number_(a[1],200);int every=number_(a[2],200);int rounds=number_(a[3],60);if(step<120||first<0||every<1||rounds<1){return 2;}
+    List<Fingering> l=bach_scales();int struck=0;int due=0;int wrong=0;int clean=0;int many=0;
+    for(int i=first;i<l.len();i+=every){Fingering f=l[i];int side=1;string who="right";if(f.hand==HAND_LEFT){side=0;who="left ";}List<int> k=new List<int>();for(int j=0;j<f.notes.len();j+=1){int m=f.notes[j];if(side==0){m-=12;}k.push(m);}
+        Scale_ s=line_of(side,k,f.fingers,step,1000);Lesson l2=lesson(s.p);int best=-1000000;string how="";for(int r=0;r<rounds;r+=1){Scale_ z=line_of(side,k,f.fingers,step,1000);taught(z.p,l2);z.play();int m=marks(z.p);how=how+$" {z.p.struck}-{z.p.wrong}";if(m>best){best=m;s=z;}learn(z.p,l2,r);if(z.p.struck==k.len()&&z.p.wrong==0){break;}}struck+=s.p.struck;due+=k.len();wrong+=s.p.wrong;many+=1;if(s.p.struck==k.len()&&s.p.wrong==0){clean+=1;}
+        string bad="";List<Note_> n=s.p.parts[0].n;for(int j=0;j<n.len();j+=1){if(!n[j].done){bad=bad+$" missed {n[j].midi} by {n[j].finger} off {n[j].off_}";}}for(int j=0;j<s.p.blows.len();j+=1){Blow b=s.p.blows[j];if(!b.meant){bad=bad+$" also {b.midi} at note {(b.at_-LEAD_IN+step/2)/step} by {b.finger}";}}
+        println($"figure {f.figure} part {f.part} way {f.way} {who} {s.p.struck} of {k.len()}, {s.p.wrong} others{how}{bad}");}
+    println($"{many} fingerings: {struck} of {due} notes, {wrong} other keys, {clean} without a fault");return 0;}

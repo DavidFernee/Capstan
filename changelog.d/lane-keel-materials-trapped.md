@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has fresh water trapped in timber: how wet a joint in a deck or frame gets day by day, and when it starts to rot.

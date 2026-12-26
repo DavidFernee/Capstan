@@ -1,0 +1,68 @@
+// Keel athletes: shuffle. Somebody going sideways without crossing their feet, low, with their front to whoever they are guarding.
+//
+//   Movement m=shuffle_at(b,2300);                      steadily to their own left at 2.3 m/s, two strides that can be joined end to end; -2300 is to the right
+//   List<int> way=new List<int>();way.push(1500);way.push(2400);way.push(-2000);way.push(0);
+//   Movement m=shuffled(b,way,400);                     or a journey: they stand for 400 ms, set off, change direction and stop, each number the speed after one stride
+//
+// The order of the feet is as Yamashita and others (2017) found: the trailing foot lands where the leading one was, the leading foot lands out to the side before the trailing one
+// has left, then it pushes them up and both are off the ground. How long a foot is down was not in what we could read. It is worked out from how hard each foot was measured to push
+// (Kuntze and others 2009: 1.9 and 2.2 times their weight at 3 m/s): over a stride the two pushes have to hold the body up, no more and no less. The papers are in training/MOVES.md.
+const int SH_WIDE=170;                                              // half the width of the stance they start and end in, thousandths of their height; by eye
+const int SH_TURN=350;                                              // the foot they turn round on is down so long, ms (Han and others 2026: 0.35 in men and 0.29 to 0.32 in women, at 2 m/s)
+export struct Slider { Goer g;Physique b;List<Fall_> falls;List<int> x;List<int> up;int at;int v;int px;int low;int fz;int tall;
+    int dir_(int v){if(v<0){return -1;}return 1;}
+    // How long a stride takes, how long a foot is down, and how long both are, ms, by speed.
+    int stride_(int v){return at_speed_(four_(1000,500,2000,420,3000,360,4000,290),m_abs(v))/GT*GT;}
+    int holds_(int v){return at_speed_(four_(1000,270,2000,200,3000,150,4000,130),m_abs(v))/GT*GT;}
+    int both_(int v){return at_speed_(four_(1000,60,2000,40,3000,20,4000,-50),m_abs(v))/GT*GT;}
+    // Half the way between where the two feet are, under the body, at the middle of their time down.
+    int apart_(int v){return (m_abs(v)*(self.stride_(v)-self.holds_(v)+self.both_(v))/1000+self.b.tall*at_speed_(four_(1000,75,2000,30,3000,20,4000,60),m_abs(v))/1000)/2;}
+    void goes_(int to,int from_,int until){while(self.x.len()*GT<until){int t=self.x.len()*GT;self.x.push(self.px);int v=self.v+(to-self.v)*soft_step_(t,from_,until)/1024;self.px+=v*PER_MM*GT/1000;}self.v=to;}
+    void keeps_(int until){while(self.x.len()*GT<until){self.x.push(self.px);self.px+=self.v*PER_MM*GT/1000;}}
+    int over_foot_(int ms){return self.x[m_clamp(ms/GT,0,self.x.len()-1)];}
+    void lands_(int s,int on,int off,int x,int push,bool stays){int o=1-2*s;self.falls.push(new Fall_{s:s,on:on,off:off,next:off,at:p3(x,0,self.fz),face:o*10*64,hit:-7*64,push:push*64,flat:0,level:0,dip:0,speed:0,ax:0,az:0,stays:stays,stiff:0,aside:0,leaves:0});}
+    // One stride, to be going at `v` once it is done.
+    void stride(int v,bool from_stand){int d=self.dir_(v);int m=(m_abs(v)+m_abs(self.v))/2;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int both=self.both_(m);int t=self.at;int on=t+down-both;int was=self.v;
+        self.goes_(v,t,on+down);self.keeps_(t+self.stride_(m)+GT);int lean=0-self.b.tall*560/1000*(v-was)/(on+down-t)*1000/G_*4/10*PER_MM;int most=self.b.tall*70/1000*PER_MM;lean=m_clamp(lean,-most,most);
+        if(from_stand){Fall_ f=self.falls[1-lead];f.off=t+down;f.next=f.off;f.stays=false;Fall_ q=self.falls[lead];q.off=t+60;q.next=q.off;q.stays=false;}else{self.lands_(1-lead,t,t+down,self.over_foot_(t+down/2)-d*self.apart_(m)*PER_MM+lean,-30,false);}
+        self.lands_(lead,on,on+down,self.over_foot_(on+down/2)+d*self.apart_(m)*PER_MM+lean,-22,false);self.at=t+self.stride_(m);}
+    // The leading foot is planted out to the side and they go back the other way off it.
+    void turns_back(int v){int d=self.dir_(self.v);int m=self.v;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int t=self.at;int on=t+down-self.both_(m);self.keeps_(on);self.goes_(v,on,on+SH_TURN);int n=on+SH_TURN-self.both_(v);int hold=self.holds_(v);self.keeps_(n+self.stride_(v)+GT);
+        self.lands_(1-lead,t,on+130,self.over_foot_(t+down/2)-d*self.apart_(m)*PER_MM,-26,false);self.lands_(lead,on,on+SH_TURN,self.over_foot_(on+SH_TURN/2)+d*self.b.tall*215/1000*PER_MM,-20,false);
+        self.lands_(1-lead,n,n+hold,self.over_foot_(n+hold/2)-d*self.apart_(v)*PER_MM,-22,false);self.at=n-(hold-self.both_(v))+self.stride_(v);}
+    // The last stride: the leading foot out to stop on, the other put down under them, and then they stand for `ms`.
+    void stops(int ms){int d=self.dir_(self.v);int m=self.v*7/10;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int t=self.at;int on=t+down-self.both_(m);self.goes_(0,t,on+260);self.keeps_(on+560+ms);int end=self.over_foot_(on+400);int wide=self.b.tall*SH_WIDE/1000*PER_MM;
+        self.lands_(1-lead,t,t+down+40,self.over_foot_(t+down/2)-d*self.apart_(m)*PER_MM,-26,false);self.lands_(lead,on,on+560+ms,end+d*wide,0,true);self.lands_(1-lead,t+down+230,on+560+ms,end-d*wide,0,true);self.at=on+560+ms;}
+    // ---- once every footfall is known
+    bool held_up_(int ms){for(int i=0;i<self.falls.len();i+=1){Fall_ f=self.falls[i];if(ms>=f.on&&ms<f.off){return true;}}return false;}
+    // How the hips rise and fall about their level: nothing but the pull of the earth in the air, and caught and sent up again while a foot is down.
+    void rises_(){int n=self.x.len();List<int> on=new List<int>();for(int i=0;i<n;i+=1){if(self.held_up_(i*GT)){on.push(1);}else{on.push(0);}}self.up=new List<int>(n,0);int i=0;int sent=0;
+        while(i<n){int j=i;while(j<n&&on[j]==on[i]){j+=1;}int all_=(j-i)*GT;if(on[i]==0){if(j==n){break;}int go=G_*all_/2000;for(int k=i;k<j;k+=1){int t=(k-i)*GT;self.up[k]=G_*t/1000*(all_-t)*PER_MM/2000;}sent=go;i=j;continue;}
+            int k=j;while(k<n&&on[k]==0){k+=1;}int next=0;if(k<n){next=G_*(k-j)*GT/2000;}int half=m_min(all_/2,240);for(int q=i;q<j;q+=1){int t=(q-i)*GT;int y=0;if(t<half*2&&t<all_){y-=falls_in_(sent,t,half*2);}if(all_-t<half*2){y-=falls_in_(next,all_-t,half*2);}self.up[q]=y*PER_MM/1000;}i=j;}}
+    int pitch_(Fall_ f,int ms){if(f.stays){return f.hit*(1024-soft_step_(ms-f.on,0,90))/1024;}int t=(ms-f.on)*1000/m_max(f.off-f.on,1);int p=f.push*soft_step_(t,620,1000)/1024;if(f.on>0){p+=f.hit*(1024-soft_step_(t,0,220))/1024;}return p;}
+    int change_(int ms){int a=self.over_foot_(ms-70);int c=self.over_foot_(ms);int e=self.over_foot_(ms+70);if(ms<70||ms/GT+7>=self.x.len()){return 0;}return (e-2*c+a)/PER_MM*1000/70*1000/70;}      // mm a second a second to the left
+    At_ hips_(int ms){int over=m_clamp(self.change_(ms)*64*20/10000,-15*64,15*64);return turned_finely(p3(0,0,0),0,24*64,over);}
+    P3 joint_(int ms,int s,int level){At_ p=self.hips_(ms);int o=(1-2*s)*self.g.wide;return p3(self.over_foot_(ms)+((p.x.x*o)>>20),level+self.up[m_clamp(ms/GT,0,self.up.len()-1)]+((p.x.y*o)>>20),(p.x.z*o)>>20);}
+    // The hips are as high as the furthest foot lets them be, all the way.
+    int level_(){int most=1<<40;for(int i=0;i<self.falls.len();i+=1){Fall_ f=self.falls[i];for(int t=f.on;t<=m_min(f.off,(self.x.len()-1)*GT);t+=GT){P3 a=self.g.ankle_at_(f,self.pitch_(f,t));P3 h=self.joint_(t,f.s,0);int x=h.x-a.x;int z=h.z-a.z;int l=self.g.leg_(14);most=m_min(most,a.y+whole_root_(m_max(l*l-x*x-z*z,0))-h.y);}}return m_min(most,self.g.leg_(62)+self.g.sole);}
+    Leg_ leg_at_(int s,int ms){int was=-1;int next=-1;P3 hip=self.joint_(ms,s,self.low);int o=1-2*s;P3 way_=flat_way_(o*14*64);for(int i=0;i<self.falls.len();i+=1){Fall_ f=self.falls[i];if(f.s!=s){continue;}if(ms>=f.on&&ms<=f.off){int p=self.pitch_(f,ms);return self.g.held_leg_(hip,self.g.ankle_at_(f,p),way_,self.g.toes_at_(f,p));}if(f.off<ms){was=i;}if(f.on>ms&&next<0){next=i;}}
+        if(next<0){Fall_ f=self.falls[was];int p=self.pitch_(f,f.off);return self.g.held_leg_(hip,self.g.ankle_at_(f,p),way_,self.g.toes_at_(f,p));}
+        Fall_ f=self.falls[was];Fall_ e=self.falls[next];int p=self.pitch_(f,f.off);int q=self.pitch_(e,e.on);P3 a=self.g.ankle_at_(f,p);P3 c=self.g.ankle_at_(e,q);int t=soft_step_(ms,f.off,e.on);int lift=turn_sine_(m_clamp((ms-f.off)*32768/m_max(e.on-f.off,1),0,32768))>>10;int high=((lift*lift)>>10)*self.b.tall*28/1000*PER_MM/1024;
+        return self.g.held_leg_(hip,p3(a.x+(c.x-a.x)*t/1024,a.y+(c.y-a.y)*t/1024+high,a.z+(c.z-a.z)*t/1024),way_,self.g.toes_at_(f,p+(q-p)*t/1024));}
+    int on_(int ms){int o=IN_AIR;for(int i=0;i<self.falls.len();i+=1){Fall_ f=self.falls[i];if(ms>=f.on&&(ms<f.off||f.stays)){if(o==IN_AIR||o==f.s){o=f.s;}else{o=BOTH_FEET;}}}return o;}
+    Stance pose_(int ms){Stance p=standing_pose();p.n[75]=1000;int a=self.change_(ms);p.finely(0,0,24*64,m_clamp(a*64*20/10000,-15*64,15*64));p.finely(1,0,33*64,m_clamp(a*64*26/10000,-20*64,20*64));p.finely(2,0,5*64,0);
+        for(int s=0;s<2;s+=1){Leg_ l=self.leg_at_(s,ms);p.thigh(s,l.thigh.x>>8,l.thigh.y>>8,l.thigh.z>>8);p.shin(s,l.shin.x>>8,l.shin.y>>8,l.shin.z>>8);p.foot(s,l.foot.x>>8,l.foot.y>>8,l.foot.z>>8);P3 w=flat_way_((1-2*s)*14*64);p.knee(s,w.x>>8,0,w.z>>8);
+            int o=1-2*s;swung_arm_(p,s,0,34*64,62*64,40*64,-14*64);p.palm(s,0-o*24,-10,96);p.fingers(s,160,190,260);}return p;}
+    Movement moves_(string name,int from_,int to){self.rises_();self.low=self.level_();Movement m=movement(name,BY_FOOT,RIGHT_SIDE,0);m.maker=self.b.tall*self.b.legs;int o=self.over_foot_(from_);for(int t=from_;t<=to;t+=GT){m.beat(t-from_,self.pose_(t),self.on_(t));m.way.push(p3(self.over_foot_(t)-o,self.low+self.up[m_clamp(t/GT,0,self.up.len()-1)],0));}return m;}
+}
+// How far below where it was somebody is, mm a second times ms, `t` after coming down at `go`, when they are to be back up `all_` after.
+int falls_in_(int go,int t,int all_){int u=t*1024/m_max(all_,1);int left=1024-u;return go*t/1024*left/1024*left;}
+Slider slider_(Physique b,int speed){Goer g=goer(b,0);Slider s=new Slider{g:g,b:b,falls:new List<Fall_>(),x:new List<int>(),up:new List<int>(),at:0,v:speed,px:0,low:0,fz:0,tall:b.tall};
+    // Bent forward like this, their weight is so far in front of their hips: the feet go under it.
+    Stance p=standing_pose();p.finely(0,0,24*64,0);p.finely(1,0,33*64,0);for(int e=0;e<2;e+=1){int o=1-2*e;p.thigh(e,o*30,-80,55);p.shin(e,o*25,-92,-30);swung_arm_(p,e,0,34*64,62*64,40*64,-14*64);}Rig r=boned(b,p);s.fz=centre_of(r).z-r.pelvis.o.z-b.tall*25/1000*PER_MM;return s;}
+// How long one stride takes at a steady speed, ms: a shuffle_at repeats after this.
+export int shuffle_ms(Physique b,int speed){return slider_(b,speed).stride_(speed);}
+export Movement shuffle_at(Physique b,int speed){Slider s=slider_(b,speed);for(int i=0;i<5;i+=1){s.stride(speed,false);}int one=s.stride_(speed);return s.moves_("shuffling",one,one*3+GT);}
+// Speeds after each stride, mm a second, to their left if more than nothing; a change of sign is a change of direction, and nothing at the end is a stop. `stand`: how long they stand first, ms.
+export Movement shuffled(Physique b,List<int> way,int stand){Slider s=slider_(b,0);int wide=b.tall*SH_WIDE/1000*PER_MM;for(int e=0;e<2;e+=1){s.lands_(e,0,99999,(1-2*e)*wide,-26,true);}s.at=stand+100;s.keeps_(stand);
+    for(int i=0;i<way.len();i+=1){int v=way[i];if(v==0){s.stops(400);break;}if(i==0){s.stride(v,true);}else if((v<0)!=(s.v<0)){s.turns_back(v);}else{s.stride(v,false);}}return s.moves_("shuffling",0,m_min(s.at,(s.x.len()-1)*GT)-GT);}

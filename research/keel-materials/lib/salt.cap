@@ -1,0 +1,28 @@
+// Salt in timber: how strong the brine in it is, how much that slows rot, and how much damper it keeps the wood. Sea water soaked in, or rock salt packed between a ship's frames.
+//
+//   int b=brine(qn(26,10),q_int(40));                       wood with 2.6% of its dry weight in salt, at 40% moisture, holds brine of so many moles to the kilogram of water
+//   int r=salt_slows(brine_holds(b));                        and rot goes at this share of its usual rate in it: none
+//
+// Salt and moisture are per cent of the dry wood; damp is a share of 1. Any argument from 0 to 1,000,000 is safe; nothing here allocates or stops the program. Needs real.cap and load.cap.
+//
+// THE BRINE. All the salt is taken as dissolved in all the water, ASSUMED, up to as much as water will take, 6.16 moles to the kilogram. Table salt weighs 58.44 grams to the mole.
+export const int BRINE_FULL=1653562409;const int LN_MOLES=762290846;            // 6.16; and 1000 over 58.44
+export int brine(int salt,int moisture){if(salt<=0){return 0;}if(moisture<=0){return BRINE_FULL;}return q_min(up(LN_MOLES+lg(salt)-lg(moisture)),BRINE_FULL);}
+// How tightly brine holds its water: the damp of air that neither takes water from it nor gives it any, 1 for fresh water. Robinson and Stokes's figures at 25 degrees, as https://chem.academy/notes/water-activity.html lists them, straight lines between.
+int between_(int m,int a,int p,int b,int q){return p+q_mul(q-p,q_div(m-a,b-a));}
+int osmotic_(int m){if(m<=Q_ONE/10){return between_(m,0,Q_ONE,qn(1,10),qn(9324,10000));}if(m<=Q_ONE/5){return between_(m,qn(1,10),qn(9324,10000),qn(2,10),qn(9245,10000));}if(m<=qn(3,10)){return between_(m,qn(2,10),qn(9245,10000),qn(3,10),qn(9215,10000));}
+    if(m<=Q_ONE/2){return between_(m,qn(3,10),qn(9215,10000),qn(5,10),qn(9209,10000));}if(m<=Q_ONE){return between_(m,qn(5,10),qn(9209,10000),Q_ONE,qn(9355,10000));}if(m<=qn(15,10)){return between_(m,Q_ONE,qn(9355,10000),qn(15,10),qn(9568,10000));}
+    if(m<=q_int(2)){return between_(m,qn(15,10),qn(9568,10000),q_int(2),qn(9833,10000));}if(m<=q_int(3)){return between_(m,q_int(2),qn(9833,10000),q_int(3),qn(10453,10000));}if(m<=q_int(4)){return between_(m,q_int(3),qn(10453,10000),q_int(4),qn(11158,10000));}
+    if(m<=q_int(5)){return between_(m,q_int(4),qn(11158,10000),q_int(5),qn(11916,10000));}if(m<=q_int(6)){return between_(m,q_int(5),qn(11916,10000),q_int(6),qn(12716,10000));}return between_(m,q_int(6),qn(12716,10000),qn(616,100),qn(12788,10000));}
+export int brine_holds(int brine_){int m=q_clamp(brine_,0,BRINE_FULL);return up(-q_mul(q_mul(osmotic_(m),m),qn(36030,1000000)));}
+//
+// ROT IN IT. The dry rot fungus grew best where its water was held at 0.993, and with table salt would not grow at all below 0.963 (Journal of Applied Microbiology 111, 1436, 2011, https://www.academia.edu/32534605/Modelling_the_effect_of_temperature_water_activity_and_pH_on_the_growth_of_Serpula_lacrymans); the limit for twelve
+// other rot fungi was much the same, 0.968 (https://www.sciencedirect.com/science/article/abs/pii/S0007153683801752, seen in a search extract). Between, the usual curve for such limits, which that paper fits, with 1 as its far end. ASSUMED: that rot goes as the fungus grows, and that wood wet with fresh water is as good for it as 0.993.
+const int STOPS_AT=258503344;const int BEST_AT=266556408;                       // 0.963; 0.993
+export int salt_slows(int held){if(held>=BEST_AT){return Q_ONE;}if(held<=STOPS_AT){return 0;}int x=q_div(held-STOPS_AT,BEST_AT-STOPS_AT);int top=q_mul(q_mul(x,x),qn(37,30)-x);return q_clamp(q_div(top,Q_ONE-x-q_mul(qn(7,30),Q_ONE-2*x)),0,Q_ONE);}
+// The least salt that stops rot at so much moisture: 6.50 grams to 100 of water, 1.11 moles to the kilogram. Twice as wet needs twice as much, which is why rain undoes it.
+export int salt_needed(int moisture){return up(lg(q_max(moisture,0))-733593218);}
+// The salt left by sea water of so many grams of it to the kilogram, when the wood has been soaked to so much moisture. The sea itself, 35, only slows rot; it is as the wood dries that the brine grows strong enough to stop it.
+export int sea_salts(int moisture,int salty_){int s=q_clamp(salty_,0,q_int(300));return up(lg(q_max(moisture,0))+lg(s)-lg(q_int(1000)-s));}
+// THE PRICE. In air damper than 0.753 salt draws water to itself, until the brine is as weak as the air is damp: how much moisture that adds to the wood's own. Brine so made holds its water too tightly for rot unless the air is over 0.963, but it is brine, against iron. The most it is let add is 200.
+export int salt_draws(int salt,int damp){int h=q_clamp(damp,0,Q_ONE);if(salt<=0||h<=brine_holds(BRINE_FULL)){return 0;}int lo=0;int hi=BRINE_FULL;for(int i=0;i<30;i+=1){int m=(lo+hi)/2;if(brine_holds(m)>h){lo=m;}else{hi=m;}}if(hi<=1000){return q_int(200);}return q_min(up(LN_MOLES+lg(salt)-lg(hi)),q_int(200));}

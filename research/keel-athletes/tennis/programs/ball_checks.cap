@@ -1,0 +1,38 @@
+// Checks on the ball, the strings, the court and the score. Where a figure is published, it is held to that and not to what this library said before.
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
+bool near(int a,int b,int by){return m_abs(a-b)<=by;}
+string m3(int a){string s="";if(a<0){s="-";a=-a;}int f=a%1000;string z="";if(f<100){z="0";}if(f<10){z="00";}return s+$"{a/1000}."+z+$"{f}";}
+Fly at_angle(int y,int speed,int hundredths,int spin){int a=q_degrees(hundredths);return fly(p3(0,y+BALL_ROUND,-11885),p3(0,q_to(q_sin(a),speed),q_to(q_cos(a),speed)),p3(spin,0,0));}
+int main(){Tally t=new Tally{good:0,bad:0};
+    // R. Cross, "Ball trajectories": hit level at 30 m/s from 1.0 m. He gives 0.470 s and 12.46 m without spin, 0.410 s and 10.85 m with 20 turns a second.
+    Flown a=flown(at_angle(1000,30000,0,0),HARD_COURT);t.that(near(a.ms,470,5)&&near(a.z+11885,12460,130),$"level at 30 m/s from 1 m, no spin: {a.ms} ms and {m3(a.z+11885)} m (published 470 and 12.46)");
+    Flown b=flown(at_angle(1000,30000,0,rpm(1200)),HARD_COURT);t.that(near(b.ms,410,5)&&near(b.z+11885,10850,130),$"and with topspin of 20 turns a second: {b.ms} ms and {m3(b.z+11885)} m (published 410 and 10.85)");
+    // The angles he gives for just over the net and for the far baseline: 4.0 and 8.1 degrees without spin, 5.5 and 11.9 with.
+    for(int s=0;s<2;s+=1){int spin=rpm(1200*s);int low=0;int high=0;for(int d=200;d<1500;d+=5){Flown f=flown(at_angle(1000,30000,d,spin),HARD_COURT);if(low==0&&f.net>=914+BALL_ROUND){low=d;}if(high==0&&f.z>=11885){high=d;}}int w0=400+s*150;int w1=810+s*380;t.that(near(low,w0,40)&&near(high,w1,45),$"{20*s} turns a second: over the net from {low/100}.{low%100/10} degrees and in up to {high/100}.{high%100/10} (published {w0/100}.{w0%100/10} and {w1/100}.{w1%100/10})");}
+    int fast_=q_to(drag_share(q_int(30),q_int(1000)),1000);t.that(near(fast_,840,15),$"drag at very high spin is {m3(fast_)} (published about 0.84)");t.that(near(q_to(lift_share(q_int(30),qn(99,10)),1000),200,3),"lift at 30 m/s and 300 radians a second is 0.20, as published");
+    Fly q=fly(p3(0,2000,0),p3(0,0,44444),p3(0,0,0));int us=0;while(q.at.z<qn(17888,1000)&&us<900000){q.at=p3(0,q_int(2),q.at.z);q.v=p3(0,0,q.v.z);onward(q,1000);us+=1000;}t.that(near(us/1000,484,8),$"at 160 km/h, 17.888 m takes {us/1000} ms (published 484)");int left_=fast(q)*36/1000;t.that(near(left_,1136,25),$"and by then it is down to {left_/10}.{left_%10} km/h (published 113.6)");
+    // Off the court.
+    Fly d=fly(p3(0,2540+BALL_ROUND,0),p3(0,0,0),p3(0,0,0));Flown g=flown(d,HARD_COURT);Fly u=g.b;int top=0;for(int i=0;i<1000&&u.v.y>0;i+=1){onward(u,1000);top=q_to(u.at.y,1000);}top-=BALL_ROUND;t.that(top>=1350&&top<=1470,$"dropped from 2540 mm it comes back to {top} (the rules ask 1350 to 1470)");
+    int p=pace_of(HARD_COURT);t.that(p>=400&&p<450,$"the court's pace is {p/10}.{p%10} on the ITF's scale: medium-fast is 40 to 45");
+    Fly k=fly(p3(0,BALL_ROUND,0),p3(0,-8000,25000),p3(0,0,0));bounced(k,HARD_COURT);t.that(k.w.x>0&&q_to(k.v.z,1000)<25000,$"a ball with no spin at 25 m/s along and 8 down leaves with topspin, {spins(k)} turns a minute, and slower, {m3(q_to(k.v.z,1000))}");
+    Fly e0=fly(p3(0,BALL_ROUND,0),p3(700,-9000,20000),p3(rpm(-2000),0,rpm(500)));int was=e_(e0);bounced(e0,HARD_COURT);t.that(e_(e0)<was,"no bounce gives back more than came in");
+    Fly s1=fly(p3(0,BALL_ROUND,0),p3(0,-8000,20000),p3(rpm(3000),0,0));Fly s2=fly(p3(0,BALL_ROUND,0),p3(0,-8000,20000),p3(rpm(-3000),0,0));bounced(s1,HARD_COURT);bounced(s2,HARD_COURT);t.that(s1.v.z>s2.v.z,"topspin comes on faster than slice off the same landing");
+    // Strings: what is asked for is what comes.
+    int worst=0;int worst_w=0;for(int i=0;i<12;i+=1){Fly c=fly(p3(0,1000,0),p3(i*300-1500,-1500+i*350,-9000-i*900),p3(rpm(-2600+i*200),0,rpm(i*50)));Fly w=fly(p3(0,1000,0),p3(1200-i*250,2500+i*250,25000+i*700),p3(rpm(2800-i*400),0,0));Fly o=struck(c,needed(c,w));P3 dv=from_q(q_more(o.v,w.v,-Q_ONE));worst=m_max(worst,m_abs(dv.x)+m_abs(dv.y)+m_abs(dv.z));worst_w=m_max(worst_w,rpm_of(m_abs(o.w.x-w.w.x)));}
+    t.that(worst<=5&&worst_w<=60,$"a racquet swung as `needed` says sends the ball as asked: {worst} mm/s and {worst_w} turns a minute out at worst, of twelve");
+    Fly wall=struck(fly(p3(0,0,0),p3(0,0,-20000),p3(0,0,0)),new Swing{v:p3(0,0,0),face:p3(0,0,Q_ONE),off:0});t.that(near(fast(wall),8000,5),"a still racquet gives back four tenths of the speed");
+    // Aim.
+    int missed=0;int short_=0;for(int i=0;i<9;i+=1){int x=(i%3-1)*3400;int z=8200+i/3*1300;if(let m=aimed(p3(1500,950,-12600),x,z,27000,rpm(2500),0)){if(!near(m.f.x,x,15)||!near(m.f.z,z,70)){missed+=1;}if(clears(m.f)<100){short_+=1;}}else{missed+=1;}}t.that(missed==0,"nine places are aimed at from behind the baseline, and hit");t.that(short_==0,"each over the net by 100 mm or more");
+    bool no=true;if(let _m=aimed(p3(0,900,-12000),0,11000,9000,0,0)){no=false;}t.that(no,"nothing is offered where 9 m/s cannot reach");
+    // Lines.
+    t.that(in_singles(4115,11885,1)&&!in_singles(4160,11000,1)&&!in_singles(0,11930,1)&&in_doubles(5485,11885,1)&&!in_singles(0,-3000,1),"on the line is in; past it is out; short of the net is out");
+    t.that(in_service(2000,6000,1,true)&&!in_service(-2000,6000,1,true)&&in_service(-2000,6000,1,false)&&!in_service(2000,6500,1,true)&&in_service(-2000,-6000,-1,true),"a serve must fall in the court across from the server");
+    t.that(net_top(0)==914&&net_top(5029)==1070&&on_line(4100,0)&&on_line(0,6390)&&!on_line(0,8000)&&on_line(0,11800)&&!on_line(4600,3000),"the net is 914 in the middle and 1070 at a post, and the lines are where Rule 1 has them");
+    // Score.
+    Match_ x=match_of(3);x.point(0);t.that(x.said()=="15 love","one point: "+x.said());x.point(1);x.point(1);t.that(x.said()=="15 30","server first: "+x.said());x.point(0);x.point(0);x.point(1);t.that(x.said()=="deuce","three each: "+x.said());x.point(1);t.that(x.said()=="advantage receiver",x.said());x.point(0);x.point(0);x.point(0);t.that(x.games[0]==1&&x.server()==1&&x.ends_changed()==1,"a game: the other serves, and ends change after the first");
+    Match_ y=match_of(3);for(int i=0;i<12;i+=1){for(int j=0;j<4;j+=1){y.point(i%2);}}t.that(y.tie&&y.server()==0,"six all is a tie-break, begun by whose turn it is");string order="";for(int i=0;i<7;i+=1){order+=$"{y.server()}";y.point(0);}t.that(order=="0110011","one serve, then two each: "+order);t.that(y.sets[0]==1&&y.past[0]==7&&y.past[1]==6&&y.server()==1,"seven to nothing takes the set 7-6, and who received first in the tie-break serves next");
+    for(int i=0;i<24;i+=1){y.point(1);}t.that(y.sets[1]==1&&y.past[3]==6,"six games to love level the match");for(int i=0;i<12;i+=1){for(int j=0;j<4;j+=1){y.point(i%2);}}for(int i=0;i<9;i+=1){y.point(1);}t.that(y.won_by()== -1,"nine is not enough in the last set");y.point(1);t.that(y.won_by()==1,"ten is: "+y.said());
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+int rpm_of(int w){return q_to(w,1000)*1000/104720;}
+// Energy a gram of it has, of going and of turning.
+int e_(Fly b){int r=qn(BALL_ROUND,1000);return q_to((q_dot(b.v,b.v)+q_mul(q_dot(b.w,b.w),q_mul(r,r))*550/1000)/2,1000);}

@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library says what a real board with knots and sloping grain bears when pulled, for ties and joints.

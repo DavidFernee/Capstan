@@ -168,6 +168,10 @@ Running is held to what was measured on real runners: how long each foot is down
 
 `programs/match WHICH LATER SAMPLES WIDE` takes the twelve pictures above; `LATER` is 1000 for the moment the ball is met, more for after and less for before. `lib/gear` makes the bat, racquet, stick, round bat, club, pads and cap.
 
+## Football
+
+[`football/moves`](football/README.md) has the moves of Australian rules, women's game first. `football/match` has two invented sides of sixteen and an umpire, sized as a women's league squad was measured. Each player's body, and how fast she runs, how high she leaps and how hard she kicks, come from the training that goes with where she plays ([`training/`](training/README.md)); `match/theirs.cap` puts a football move to her own time, with the ball in step. Tackles and rucks are the exception: they are recordings, made for two bodies of a given size. `figure`, which writes one player at one moment to a file (`lib/carry`) for [`research/keel-sport`](../keel-sport/README.md) to stand on a ground. For players seen from the stands `a.few` and `a.coarse` draw fewer, thicker hairs and simpler clothes: a player who took two and a half minutes to make takes 30 to 50 seconds.
+
 ## The neck
 
 ![Three heads and necks, before above and after below](images/necks.jpg)
