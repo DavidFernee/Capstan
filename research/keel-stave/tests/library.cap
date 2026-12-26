@@ -3,7 +3,7 @@ bool close(int a,int b,int by){return w_abs(a-b)<=by;}
 Tainted untrusted(string s){if(let t=text_of_bytes(bytes_of_text(s))){return t;}exit(3);}
 List<Tainted> lines(string a){List<Tainted> l=new List<Tainted>();int from=0;for(int i=0;i<=a.len();i+=1){if(i==a.len()||a.at(i)=='\n'){l.push(untrusted(a.slice(from,i)));from=i+1;}}return l;}
 const string HEAD="score A test\nbeats 4\ntempo 60\nbar 1\n";
-const string ARMS_DOWN="lh front out 3 waist-4 bend level out 7 waist+1, rh front out 3 waist-4 bend level out 7 waist+1";
+const string ARMS_DOWN="lh front out 3 waist-3 bend level out 7 waist+1, rh front out 3 waist-3 bend level out 7 waist+1";
 Score score_of(string a){match(read_score(lines(a))){case Fine(s){return s;}case Refused(w){println(w[0].why);exit(3);}}}
 Dance dance_of(string a){match(perform(score_of(a))){case Fine(d){return d;}case Refused(w){println(w[0].why);exit(3);}}}
 test "roots, sines and angles" {
@@ -32,10 +32,21 @@ test "a turn goes the way it is told" {
     assert(score_of(a+"face left\n").frame(1).facing==900);assert(score_of(a+"face left by right\n").frame(1).facing==-2700);assert(score_of(a+"face audience by left turns 2\n").frame(1).facing==7200);assert(score_of(a+"face right\n").frame(1).facing==-900);
 }
 test "a foot that stands does not move while the other steps" {
-    Dance d=dance_of(HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n2 lf flat front out 1 by 7, rf demi behind out 1 by 7\n3 lf flat level centre, rf front in 1 knee bend front out 9 waist-2\n");
+    Dance d=dance_of(HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n2 lf flat front out 1 by 7, rf demi behind out 1 by 7\n3 lf flat level centre, rf front in 1 knee bend front out 9 waist-2, lh front out 2 waist+4 bend front out 9 waist+4, rh front out 2 waist+4 bend front out 9 waist+4\n");
     V r=d.at(0).right.at;V l=d.at(1000).left.at;int far=0;
     for(int ms=0;ms<=2000;ms+=20){Moment m=d.at(ms);if(ms<=1000){assert(size(sub(m.right.at,r))<=2&&m.right.contact>0);}else{assert(size(sub(m.left.at,l))<=2&&m.left.contact==3);}far=m.hips.z;}
     assert(far>25000);                                                         // and she has got somewhere
+}
+test "a leg is turned out by the degrees that are written" {
+    turned_by(0);turned_by(45);turned_by(70);
+}
+void turned_by(int by){
+    Moment m=dance_of("score A test\nbeats 4\ntempo 60\nturnout "+$"{by}"+"\nbar 1\n1 lf flat level out 3, rf flat level out 3, "+ARMS_DOWN+"\n").at(0);
+    assert(close(between(m.left.foot,v(0,0,UNIT)),by*10,6)&&close(between(m.right.foot,v(0,0,UNIT)),by*10,6)&&m.left.foot.x>=0&&m.right.foot.x<=0);
+}
+test "a leg that passes the other goes round it" {
+    Dance d=dance_of(HEAD+"1 lf flat level centre, rf front out 1 floor+4, lh level out 20 shoulder, rh level out 20 shoulder\n2 rf behind in 3 floor+5\n");
+    int most=-TALL;for(int ms=0;ms<=1000;ms+=10){most=w_max(most,legs_meet(d.at(ms)));}assert(most<=400);
 }
 test "the weight is over the foot" {
     Dance d=dance_of(HEAD+"1 lf flat front out 1, rf flat behind out 1, "+ARMS_DOWN+"\n3 lf pointe behind out 2, rf flat level centre, lh level out 20 shoulder, rh front out 5 shoulder+2\n4 lf behind out 4 waist\n");

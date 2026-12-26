@@ -25,7 +25,7 @@ its line and the reason, when:
 - a jump or a run goes too far for its time, or a hand, elbow or the head would be in the floor;
 - both feet move and nothing says which one the body went from.
 
-`refused/*.txt` has 30 such scores, each with the reason it must be given.
+`refused/*.txt` has 32 such scores, each with the reason it must be given.
 
 This is not a safety case. A `Dance` is possible for the plain body measured here, by limits that are partly set by eye. A robot
 still needs its own limits and guard.
@@ -94,10 +94,22 @@ them, so the same file moves a body of any size.
 
 ## What was checked
 
-`check.py`: 15 tests of the parts; the refusals above; the same movement, to the digit, from the native and the C build; no bone going
+`check.py`: 17 tests of the parts; the refusals above; the same movement, to the digit, from the native and the C build; no bone going
 faster than 1300 degrees a second in our scores, or changing its pace by 10 degrees from one fiftieth of a second to the next; and two scores danced, written back down from the movement alone
-and danced again, with every arm and leg within 18 degrees (simple positions) and 3 degrees (the arabesque) in all 17 positions.
+and danced again, with every arm and leg within 18 degrees (simple positions) and 1 degree (the arabesque) in all 18 positions.
 Depth is the weak part: near full length, a pen's width on the page is many degrees out of it.
+
+### Legs and arms never go through each other
+
+Two good positions can have a leg on either side of the other, so that the straight way between them goes through it. `perform` takes
+the leg that travels round the one that stands, by the smallest way that is clear, and in front or behind as the signs at the two ends
+have it (`lib/apart.cap`, `gone_round`). A foot that stands is never moved for it. Tiny steps are put down a little further apart
+where the feet would meet. A position with one limb inside another, or a way from one to the next that cannot be cleared, is refused.
+Limbs are rods with round ends, as thick as a slim adult's by eye, and flesh gives 20 mm. `check.py` measures it again from the
+movement alone.
+
+It found faults of ours: the turnout was read as tenths of a degree, so dancers stood 6 degrees turned out instead of 60, and the
+soutenu turned the way that ties the legs together. Both are put right.
 
 ## What it does not do yet
 
