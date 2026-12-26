@@ -30,7 +30,7 @@ p{max-width:66ch;margin:0 0 14px}
 <p>The violin's higher tones are fitted to real violins, and are not yet worked out from its wood.</p>
 </main>
 <script>{
-const WASM="@WASM@",ROWS={violin:"@VIOLIN@",clarinet:"@CLARINET@"},WIDE={violin:11,clarinet:14};
+const WASM="@WASM@",ROWS={violin:"@VIOLIN@",clarinet:"@CLARINET@"},WIDE={violin:11,clarinet:14},LOUD={violin:.36,clarinet:.8};
 const $=i=>document.getElementById(i),bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 // The worker makes the sound, 40 thousandths of a second at a time, when asked.
 const work=()=>{let e,rows,wide,at;onmessage=async m=>{const d=m.data;
@@ -46,7 +46,7 @@ w.onerror=e=>{$('say').textContent='This browser stopped the sound engine: '+(e.
 w.onmessage=m=>{const d=m.data;if(d.ready){$('violin').disabled=$('clarinet').disabled=false;$('say').textContent='Ready.';return}
   asked--;if(d.id!==id||!now){ask();return}
   took.push(d.took);if(took.length>25)took.shift();$('load').textContent=Math.round(took.reduce((a,b)=>a+b)/took.length/.4)+'%';
-  const b=c.createBuffer(2,1920,48000);for(let k=0;k<2;k++){const x=b.getChannelData(k);for(let i=0;i<1920;i++)x[i]=d.out[2*i+k]*.75}
+  const b=c.createBuffer(2,1920,48000);for(let k=0;k<2;k++){const x=b.getChannelData(k);for(let i=0;i<1920;i++)x[i]=d.out[2*i+k]*LOUD[now]}
   if(when<c.currentTime+.005){if(when)$('gaps').textContent=++gaps;when=c.currentTime+.15}
   const s=c.createBufferSource();s.buffer=b;s.connect(ears);s.start(when);live.push(s);s.onended=()=>{live=live.filter(x=>x!==s)};when+=.04;if(d.done){ended=1;const i=id;setTimeout(()=>i===id&&stop('Finished.'),(when-c.currentTime)*1000)}ask()};
 const play=async k=>{if(now===k)return stop('Stopped.');stop('');if(!c){c=new AudioContext({sampleRate:48000});ears=c.createAnalyser();ears.fftSize=2048;ears.connect(c.destination)}await c.resume();now=k;when=0;ended=1;gaps=0;took=[];$('gaps').textContent=0;$(k).setAttribute('aria-pressed','true');$(k).textContent='Stop the '+k;$('say').textContent='Playing. The tune lasts 36 seconds.';
