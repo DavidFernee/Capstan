@@ -8,6 +8,7 @@
 const int ROOM_FLOOR=675;const int ROOM_TOP=2262;const int ROOM_WHITE=0xDFE1E0;const int ROOM_BLACK=0x141618;const int ROOM_GOLD=0xE0A818;const int ROOM_GREY=0x7C8288;
 export void ambulance_room(Rescue e,Motor m,Soup s){Machine w=e.w;e.eye=p3(2010,1830,-430);
     cockpit(s,new Seating{foot:1050,dash:1330,high:1320,driver:1990,hip:1080,across:-430,half:930,floor:640,cloth:0x24282D,upright:true});for(int k=-1;k<=1;k+=2){seat(s,1990,1080,430*k,520,0x24282D,150);belt_of(s,1990,1080,430*k,2330,1700,915);}
+    slab_to_(s,TRIM,0x17181A,915,560,-925,930,1440,925);quad(s,0,TRIM,0x1E2022,p3(928,1452,-900),p3(1300,1332,-925),p3(1300,1332,925),p3(928,1452,900),0,0,9,9);for(int k=-1;k<=1;k+=2){slab_to_(s,TRIM,0x1A1C1E,928,700,925*k,1330,1440,930*k);}
     room_shell_(s,m);right_wall_(w,s);left_wall_(w,s);by_the_cab_(w,s);
     cot_table(s,2960,5690,-775,-140,ROOM_FLOOR,800);int _p=stretcher_on(w,0,3390,-455,820,2330);}
 // A box by its two corners.
@@ -21,7 +22,7 @@ void room_shell_(Soup s,Motor m){slab_to_(s,UPHOLSTERY,0x5C7386,2400,ROOM_FLOOR-
     slab_to_(s,PAINT,ROOM_WHITE,2430,ROOM_FLOOR,-925,5700,1375,-905);slab_to_(s,PAINT,ROOM_WHITE,3985,ROOM_FLOOR,905,5700,1375,925);for(int i=0;i<14;i+=1){int y=1400+i*50;slab_to_(s,PIANO,0x0C0D0E,3300,y,-899,5000,y+26,-896);}
     Leaf f=m.leaves[m.leaves.len()-1];slab_to_(f.plain,PAINT,0xC9CDCE,2520,440,915,3890,1330,932);slab_to_(f.plain,TRIM,0x202325,3700,1130,896,3830,1230,916);}
 // A row of lockers with clear fronts that lift. front: z of the doors; f: which way they face, 1 to her left.
-void clear_row_(Machine w,Soup s,string name,int x0,int x1,int y0,int y1,int front,int f,int deep,int n){int back=front-deep*f;slab_to_(s,PAINT,ROOM_WHITE,x0,y0-26,m_min(front,back),x1,y0,m_max(front,back));slab_to_(s,PAINT,ROOM_WHITE,x0,y1,m_min(front,back),x1,ROOM_TOP,m_max(front,back));int one=(x1-x0)/n;
+void clear_row_(Machine w,Soup s,string name,int x0,int x1,int y0,int y1,int front,int f,int deep,int n){int back=front-deep*f;slab_to_(s,PAINT,ROOM_WHITE,x0,y0-26,m_min(front,back),x1,y0,m_max(front,back));int far=-770*f;slab_to_(s,PAINT,ROOM_WHITE,x0,y1,m_min(front,far),x1,ROOM_TOP,m_max(front,far));int one=(x1-x0)/n;
     for(int i=0;i<=n;i+=1){int x=m_clamp(x0+one*i,x0+14,x1-14);slab_to_(s,PAINT,ROOM_WHITE,x-14,y0,m_min(front,back),x+14,y1,m_max(front,back));}
     for(int i=0;i<n;i+=1){clear_front_(w,s,$"{name} {i+1}",x0+one*i+16,x0+one*(i+1)-16,y0,y1,front,f,deep);}}
 void clear_front_(Machine w,Soup s,string name,int a,int b,int y0,int y1,int front,int f,int deep){int back=front-deep*f;
@@ -54,7 +55,7 @@ void right_wall_(Machine w,Soup s){clear_row_(w,s,"right locker",2700,5400,1890,
     slab_to_(s,TRIM,ROOM_BLACK,5520,ROOM_FLOOR,-905,5700,1500,-770);}
 void left_wall_(Machine w,Soup s){clear_row_(w,s,"left locker",3990,5080,1890,2190,560,-1,280,3);
     // the tall cupboard in the back corner: two clear fronts, a door on shelves, a door on the oxygen
-    int a=5080;int b=5640;int z=590;slab_to_(s,PAINT,ROOM_WHITE,a,ROOM_FLOOR,870,b,ROOM_TOP,900);for(int q=0;q<2;q+=1){int x=a+(b-a-20)*q;slab_to_(s,PAINT,ROOM_WHITE,x,ROOM_FLOOR,z,x+20,ROOM_TOP,900);}int seams=5;for(int q=0;q<seams;q+=1){int y=nth_(nums("675 1290 1600 1895 2190"),q);int t=22;if(q==4){t=ROOM_TOP-2190;}slab_to_(s,PAINT,ROOM_WHITE,a,y,z,b,y+t,900);}
+    int a=5080;int b=5640;int z=590;slab_to_(s,PAINT,ROOM_WHITE,a,ROOM_FLOOR,855,b,2190,875);for(int q=0;q<2;q+=1){int x=a+(b-a-20)*q;slab_to_(s,PAINT,ROOM_WHITE,x,ROOM_FLOOR,z,x+20,2190,870);slab_to_(s,PAINT,ROOM_WHITE,x,2190,z,x+20,ROOM_TOP,770);}int seams=5;for(int q=0;q<seams;q+=1){int y=nth_(nums("675 1290 1600 1895 2190"),q);int t=22;if(q==4){t=ROOM_TOP-2190;}int deep=865;if(q==4){deep=770;}slab_to_(s,PAINT,ROOM_WHITE,a,y,z,b,y+t,deep);}
     clear_front_(w,s,"corner locker 1",a+22,b-22,1622,1893,z,-1,250);clear_front_(w,s,"corner locker 2",a+22,b-22,1918,2188,z,-1,250);white_door_(w,s,"corner cupboard",a+20,b-20,1312,1600,z,-1,true,270,DRUGS);white_door_(w,s,"oxygen cupboard",a+20,b-20,697,1290,z,-1,true,280,BARE);
     for(int k=0;k<2;k+=1){P3 c=p3(5230+k*230,700,740);bottle_(s,c,72,430,0xEDEEEC);box(s,ALLOY,0xA9ADB0,p_add(c,0,230,-76),80,14,5);tube(s,TRIM,0x17191B,p_add(c,0,520,0),p3(5340,1240,840),7,7,8,true);}
     yellow_(s,p3(5612,1450,540),p3(5612,1900,540));for(int k=0;k<2;k+=1){yellow_(s,p3(5612,1450+450*k,540),p3(5612,1450+450*k,592));}
