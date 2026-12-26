@@ -65,5 +65,10 @@ void main(){
   sky=mix(sky,L*(.055+.35*hg(c,.7))+zen*.5,hi);
   float dist=mw>0.?mean/mw:0.;float air=1.-exp(-dist*mix(1.1e-5,4.4e-5,uCfg.y));
   S=mix(S,sky*(1.-T),air);
-  o=vec4(sky*T+S,mix(T,1.,air*.5)*(1.-hi*.6));
+  sky=sky*T+S;float see=mix(T,1.,air*.5)*(1.-hi*.6);
+  // A solid overcast: three times as bright overhead as at the horizon (the standard overcast sky, CIE), ragged underneath where rain hangs from it.
+  float ov=overcast();if(ov>0.){vec2 b=d.xz/(d.y+.16);float rag=fbm(b*.55+2.)*.6+fbm(b*1.7+vec2(5.,1.))*.4,dark=fbm(b*vec2(.23,.31)+7.);
+    float up=(1.+2.*max(d.y,0.))/3.,lay=smoothstep(.0,.10,d.y);float I=dot(L,vec3(.2126,.7152,.0722))/((1.-.45*uHull.w)*(1.-.985*ov))*max(l.y,.05)*mix(.085,.055,smoothstep(.8,1.,uHull.w));
+    vec3 g=I*up*vec3(.93,.98,1.06)*mix(1.,mix(.50,1.28,smoothstep(.28,.72,rag))*mix(.62,1.18,smoothstep(.3,.7,dark)),lay);sky=mix(sky,g,ov);see*=1.-ov;}
+  o=vec4(sky,see);
 }

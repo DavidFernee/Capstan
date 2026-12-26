@@ -36,5 +36,5 @@ void main(){
     vec3 c=uSunCol.rgb*(lit*.60+.26*(.45+.55*lit))*phase*.32*exp(-min(vHow.x,5.)*.05)+sky*(.52+.32*lit+.16*q.y)*1.12;
     c*=water?vec3(.62,.66,.69):kind==2.?vec3(.52,.46,.39):kind==5.?mix(vec3(.16,.145,.13),vec3(.50,.475,.45),smoothstep(1.5,9.,t)):vec3(.80,.775,.735);if(kind!=5.)c+=vec3(34.,12.5,2.8)*vHow.y*max(1.1-dot(q,q),0.);
     float al=1.-exp(-ds*dt);sum+=T*al*c;T*=1.-al;if(T<.02)break;}
-  float mid=.5*(a+b),fog=1.-exp(-mid*mix(6e-6,1.6e-4,uCfg.y*uCfg.y));sum=mix(sum,textureLod(uSky,skyUV(normalize(vec3(V.x,.03,V.z))),3.).rgb*(1.-T),fog);o=vec4(min(sum,vec3(60.)),1.-T);
+  float mid=.5*(a+b),fog=1.-exp(-mid*(mix(6e-6,1.6e-4,uCfg.y*uCfg.y)+rainVeil()));sum=mix(sum,textureLod(uSky,skyUV(normalize(vec3(V.x,.03,V.z))),3.).rgb*(1.-T),fog);o=vec4(min(sum,vec3(60.)),1.-T);
 }

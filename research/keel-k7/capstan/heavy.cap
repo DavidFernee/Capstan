@@ -1,0 +1,81 @@
+// Enterprize in weather: how much sail she can carry, and when each comes in. Nothing here goes by the clock. The wind decides, from what leans her and
+// what rights her; and at the last the berth, for she goes in under engine with everything stowed.
+// First the topsail and the main topmast staysail, which are highest; then a reef in the mainsail; then the mainsail and the jib; and last the foresail and the
+// staysail, which a schooner keeps longest because they are low and in the middle of her. Whole sails come in more often than they are reefed.
+// Assumed, for nobody has published them: that her weight lies at the waterline, and that her master wants no gust to lean her more than fifteen degrees.
+export const int LEAN_MOST=171;                  // 15 degrees, 4096ths
+export const int ALL_PLAIN=0;export const int NO_TOPS=1;export const int REEFED=2;export const int TWO_LOW=3;export const int NO_SAIL=4;
+Canvas one_sail(int x0,int y0,int x1,int y1,int x2,int y2,int x3,int y3){Canvas c=canvas_new();List<int> x=new List<int>();List<int> y=new List<int>();x.push(x0);y.push(y0);x.push(x1);y.push(y1);x.push(x2);y.push(y2);x.push(x3);y.push(y3);c.sail(x,y,1100);return c;}
+Canvas on_a_stay(int part){OnStay s=headstay(part);P3 a=up_stay(s,s.tack);P3 b=up_stay(s,s.head);return one_sail(a.x,a.y,b.x,b.y,s.clew_x,s.clew_y,s.clew_x,s.clew_y);}
+export Canvas set_as(int plan){
+    Canvas c=one_sail(-7500,0,-7500,2200,9200,1900,9200,0);c.take(one_sail(-150,2000,-150,18000,150,18000,150,2000),2);c.take(one_sail(-600,3000,-200,14000,200,14000,600,3000),1);   // her side, her masts, and what hangs about them
+    if(plan==NO_SAIL){return c;}
+    c.take(one_sail(0,3700,0,FORE_THROAT,3250,FORE_THROAT+FORE_PEAK,4850,3920),1);c.take(on_a_stay(STAYSAIL),1);if(plan==TWO_LOW){return c;}
+    int low=0;if(plan==REEFED){low=REEF_GAP+130;}c.take(one_sail(0,3700,0,MAIN_THROAT-low,4500,MAIN_THROAT+MAIN_PEAK-low,8500,4080),1);c.take(on_a_stay(JIB),1);if(plan!=ALL_PLAIN){return c;}
+    c.take(one_sail(-2500,TOPSAIL_UP-100,2500,TOPSAIL_UP-100,3900,LOWER_YARD+250,-3900,LOWER_YARD+250),1);c.take(on_a_stay(HIGHSAIL),1);return c;
+}
+export int stands(Buoyancy b,int plan){return wind_for(b,set_as(plan).lift,LEAN_MOST);}      // the hardest gust she carries it in, cm/s
+const int SPARE=900;                             // they begin while the gusts are nine tenths of that, for it takes some minutes
+const int NEVER=100000000;
+// The day that somebody asks for by name.
+export int day_named(Tainted a){if(a=="front"){return FRONT;}if(a=="rain"){return STEADY_RAIN;}if(a=="squalls"){return SQUALLS;}return FAIR;}
+export bool heavy(Voyage v){return v.day.day!=FAIR;}
+// The first moment, from a tick on, that the gusts are more than a plan can stand; or `latest`.
+int too_much(Voyage v,Buoyancy b,int plan,int from,int latest){int most=stands(b,plan)*SPARE/1000;for(int t=from;t<latest;t+=20){if(weather_at(v.day,GUST,t)>most){return t;}}return latest;}
+export void when_to_shorten(Voyage v){
+    if(!heavy(v)){return;}Buoyancy b=v.floats;int all_=v.more_at+3000;int last=v.hand_at;      // everything has to be in by then, for the berth
+    v.tops_at=too_much(v,b,ALL_PLAIN,all_,last-3500);v.reef_by=too_much(v,b,NO_TOPS,v.tops_at+1000,last-2900);if(v.reef_by>=last-2900){v.reef_by=NEVER;}
+    int from=v.tops_at+2500;if(v.reef_by<NEVER){from=m_max(from,v.reef_by+1900);}
+    int plan=REEFED;if(v.reef_by==NEVER){plan=NO_TOPS;}v.main_at=too_much(v,b,plan,from,last-1000);v.hand_at=too_much(v,b,TWO_LOW,v.main_at+1000,last);
+    // How hard each of them leans her: bare, and then sail by sail.
+    v.leans.push(set_as(NO_SAIL).lift);for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){v.leans.push(0);}
+    int two=set_as(TWO_LOW).lift;Canvas s=on_a_stay(STAYSAIL);v.leans[STAYSAIL]=s.lift;v.leans[FORESAIL]=two-v.leans[0]-s.lift;Canvas j=on_a_stay(JIB);v.leans[JIB]=j.lift;v.leans[MAINSAIL]=set_as(NO_TOPS).lift-two-j.lift;
+    Canvas h=on_a_stay(HIGHSAIL);v.leans[HIGHSAIL]=h.lift;v.leans[TOPSAIL]=set_as(ALL_PLAIN).lift-set_as(NO_TOPS).lift-h.lift;
+}
+// How far this second's wind leans her, thousandths of a degree: only as much of it as comes across her.
+export int leans_now(Voyage v){
+    int lift=v.leans[0];for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){lift+=v.leans[i]*hoisted(v,i,0)/1000;}int r=g_signed(wind_from(v)-v.heading);int k=t_sin(r);return -lean_in(v.floats,lift,wind_now(v.day,v.time)*m_isqrt(m_abs(k)*1000)/1000)*360000/4096*g_sign(k);
+}
+int g_sign(int a){if(a<0){return -1;}return 1;}
+// ---- the hands ----
+// The topsail and the main topmast staysail come down together, and the two who eased the topsail go up and stow it. They are the same pulls as when the
+// sails came up, at the same pins; the order is ours.
+export void shorten(Voyage v,Hand mate,Hand f1,Hand f2,Hand w1,Hand w2,Hand a1){
+    int y=v.tops_at;int k=v.reef_by;int g=v.main_at;int d=v.hand_at;
+    task(mate,y-60,3450,0,200,SIGNAL,0);task(mate,y+300,7050,-1560,0,LOOKOUT,0);
+    task(f2,y-60,-3300,1650,3300,HAUL,0);task(f1,y-10,-3300,-1650,300,HAUL,0);task(w1,y,2750,-1650,3300,HAUL,0);task(w1,y+430,1200,-1650,300,STAND,0);task(w2,y,2750,1650,300,HAUL,0);task(w2,y+430,1500,1650,900,LOOKOUT,0);
+    gear_and_stow(v,f1,f2);int c=stowed_by(v);task(f1,c+GEAR_LONG,-5040,-1200,0,LOOKOUT,0);task(f2,c+10,-1450,1500,900,STAND,0);below_for_gear(f2,c+80,1);task(f2,c+80+GEAR_LONG,-3700,-1650,0,LOOKOUT,0);
+    if(k<NEVER){
+        task(mate,k-60,3450,0,200,SIGNAL,0);task(mate,k+250,3450,0,1300,SIGNAL,0);task(mate,k+1500,7050,-1560,0,LOOKOUT,0);
+        task(w1,k,2750,-1650,3300,HAUL,0);task(w1,k+520,2050,-640,900,REEF,0);task(w1,k+1400,2750,-1650,3300,HAUL,0);task(w1,k+1750,1200,-1650,300,STAND,0);
+        task(w2,k,2750,1650,300,HAUL,0);task(w2,k+520,7050,1080,2700,REEF,0);task(w2,k+980,7600,1160,2700,REEF,0);task(w2,k+1400,2750,1650,300,HAUL,0);task(w2,k+1750,1500,1650,900,LOOKOUT,0);
+        task(a1,k+470,8250,1190,2700,REEF,0);task(a1,k+1400,7900,-1100,0,STAND,0);
+    }
+    // The mainsail and the jib.
+    task(mate,g-60,3450,0,200,SIGNAL,0);if(g+1400<d){task(mate,g+960,7050,-1560,0,LOOKOUT,0);}
+    task(w1,g,2750,-1650,3300,HAUL,0);task(w1,g+830,1200,-1650,300,STAND,0);task(w2,g,2750,1650,300,HAUL,0);task(w2,g+830,1500,1650,900,LOOKOUT,0);task(a1,g+60,5000,-1650,3300,HEAVE,0);task(a1,g+900,7900,-1100,0,STAND,0);
+    task(f2,g-30,-3300,1650,3300,STAND,0);task(f1,g,-4640,-1350,300,HEAVE,0);task(f2,g+30,-4640,1350,3300,HEAVE,0);task(f1,g+520,-5040,-1200,0,LOOKOUT,0);task(f2,g+520,-3700,-1650,400,STAND,0);
+    // The foresail and the staysail: and then she has nothing up.
+    task(mate,d-60,3450,0,200,SIGNAL,0);task(mate,d+300,7050,-1560,0,LOOKOUT,0);
+    task(w1,d,-2600,-1650,3300,HAUL,0);task(w1,d+750,1200,-1650,300,STAND,0);task(w2,d,-2600,1650,300,HAUL,0);task(w2,d+750,1500,1650,900,LOOKOUT,0);
+    task(f2,d-30,-4640,1350,3300,HEAVE,0);task(f1,d,-4640,-1350,300,HEAVE,0);task(f1,d+420,-5040,-1200,0,LOOKOUT,0);task(f2,d+800,-3700,-1650,400,STAND,0);
+}
+// When a sail comes in: from, and until. hoist.cap.
+export int comes_in(Voyage v,int part,int which){
+    int y=v.tops_at;int g=v.main_at;int d=v.hand_at;int a=0;int b=0;if(part==TOPSAIL){a=y+140;b=y+540;}if(part==HIGHSAIL){a=y+90;b=y+370;}if(part==MAINSAIL){a=g+110;b=g+760;}if(part==JIB){a=g+110;b=g+330;}if(part==FORESAIL){a=d+80;b=d+700;}if(part==STAYSAIL){a=d+110;b=d+320;}
+    if(which==0){return a;}return b;
+}
+// How much lower the throat of the mainsail is for its reef, mm; and how far the reef is tied: -1 before, 0 to 2.
+export int reef_low(Voyage v,int centi){if(!heavy(v)||v.time<v.reef_by){return 0;}return (REEF_GAP+130)*ease(m_clamp(((v.time-v.reef_by)*10+centi-700)*1024/3700,0,1024))/1024;}
+export int reef_tied(Voyage v){int r=v.time-v.reef_by;if(!heavy(v)||r<450){return -1;}if(r<900){return 0;}if(r<1350){return 1;}return 2;}
+export int heavy_stage(Voyage v){int t=v.time;if(t<v.tops_at+90){return 6;}if(t<v.main_at+760){return 4;}if(t<v.hand_at+700){return 2;}return 0;}
+export int heavy_camera(Voyage v){
+    int t=v.time;if(t>=v.tops_at&&t<v.tops_at+800){return 3;}if(t>=v.reef_by&&t<v.reef_by+1700){return 7;}if(t>=v.main_at&&t<v.main_at+850){return 7;}if(t>=v.hand_at&&t<v.hand_at+800){return 0;}return -1;
+}
+// What the renderer is told of the sky, in the view's own numbers: stage.cap.
+export void weather_seen(Voyage v,List<int> f,int sheltered){
+    Weather w=v.day;int t=v.time;int wet=weather_at(w,RAIN,t);int cloud=weather_at(w,CLOUD,t);int wind=weather_at(w,WIND,t);f[9]=cloud;f[10]=haze_of(weather_at(w,SIGHT,t));f[11]=m_min(wind*(1024-sheltered/2)/1024,2500);
+    // The seas run with the wind that raised them, and turn when the change comes: not with every shift of it, for a sea does not.
+    f[12]=63000;if(weather_at(w,FROM,t)<2800){f[12]=305000;}
+f[23]=m_clamp((cloud-560)*1000/400,0,1000);f[13]+=f[23]*6/10;f[22]+=m_min((wet+9)/10,120)*16384;
+}

@@ -6,13 +6,13 @@ const int FLEET=74;const int CARGO=76;const int MINI=69;const int STREET=78;    
 export const int FIRST_PART=83;                 // FIRST_GUEST+GUESTS*2
 const int HARNESS=FIRST_PART+HOISTS*2+1;         // one cut for each of the two who go aloft
 export const int HEAVING=HARNESS+2;             // a heaving line; after it a coil by a post, and a monkey's fist
-export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;const int CONCERTINA=HEAVING+6;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
-export int stage_count(){return HEAVING+7;}
+export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;const int CONCERTINA=HEAVING+6;const int REEF_PACK=HEAVING+7;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
+export int stage_count(){return HEAVING+10;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
     if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return $"cup{i-10}";}if(i==FLEET){return "fleet";}if(i==CARGO){return "cargo";}if(i==STREET){return "street";}if(i==MINI||i==MINI+3){return $"mini{(i-MINI)/3}";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
-    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}if(i==CONCERTINA){return "concertina";}
+    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}if(i==CONCERTINA){return "concertina";}if(i>=REEF_PACK){return $"reef{i-REEF_PACK}";}
     if(i>=HARNESS){return $"harness{i-HARNESS}";}
     if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
@@ -44,7 +44,7 @@ export int director(Voyage v){
     int t=v.time;int b=v.berth_at;if(t>v.again_at-120){int o=v.again_at;if(t<o+40){return 1;}if(t<o+230){return 3;}if(t<o+470){return 6;}if(t<v.shift_at+60){return 1;}if(t<v.shift_at+700){return 5;}if(t<v.shift_at+1700){return 8;}if(t<v.shift_at+2900){return 13;}b=v.last_at;if(t<b-1500){return 0;}}
     if(t<130){return 1;}if(t<330){return 6;}if(t<560){return 3;}if(t<960){return 1;}if(t<GO+300){return 5;}if(t<GO+700){return 2;}int up=aloft_clock(v,t*10);if(up>=0){if(up<1900||up>ALOFT_LONG-1700){return 11;}return 12;}if(t<v.set_at){return 0;}if(t<v.set_at+550){return 3;}
     if(t<ABEAM-330){return 5;}if(t<ABEAM+230){return 9;}if(t<ABEAM+520){return 10;}if(t<v.more_at-900){return 5;}if(t<v.more_at){return 2;}if(t<v.more_at+500){return 3;}if(t<v.more_at+1400){return 7;}if(t<v.more_at+2200){return 0;}
-    if(listening(v)){return 16;}if(t<v.hand_at){int k=((t-v.more_at)/1300)%5;if(k==0){return 0;}if(k==1){return 4;}if(k==2){return 5;}if(k==3){return 2;}return 8;}
+    if(heavy(v)){int k=heavy_camera(v);if(k>=0){return k;}}if(listening(v)){return 16;}if(t<v.hand_at){int k=((t-v.more_at)/1300)%5;if(k==0){return 0;}if(k==1){return 4;}if(k==2){return 5;}if(k==3){return 2;}return 8;}
     if(t<v.hand_at+800){return 7;}if(t<v.hand_at+1500){return 0;}if(t<v.hand_at+2300){return 3;}if(t<v.rig_at-20){return 5;}if(t<v.rig_at+70){return 7;}if(t<v.rig_at+390){return 14;}if(t<all_rigged(v)+20){return 15;}if(t<b-1500){return 5;}if(t<b-860){return 2;}if(t<b-330){return 8;}if(t<b-60){return 1;}if(t<b+200){return 6;}if(t<b+400){return 1;}if(t<b+560){return 3;}if(t<b+760){return 6;}return 1;
 }
 // Lady Cutler, and when she is near enough to matter the people dancing on her. now: hundredths of a second.
@@ -66,7 +66,7 @@ export void line_aboard(Stage s,P3 a,P3 b){draw_(s,17,b.x,b.y,b.z,a.x,6,a.y,a.z)
 bool under_way_(Voyage v,int c){if(cast_off(v,c)>0){return true;}int up=0;int down=0;for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,c);if(h<1000){down+=1;}if(h>0){up+=1;}}return up>0&&down>0;}
 void canvas(Stage s,Voyage v,int c){
     draw_(s,FIRST_PART+STILL,0,0,0,0,3,0,0);
-    for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,c);if(h==0){int off=cast_off(v,c);int p=FIRST_PART+i;if(i==TOPSAIL&&off>0){p=6+off;}draw_(s,p,0,0,0,0,3,0,0);continue;}Rise r=rise(v,i,c);draw_(s,FIRST_PART+HOISTS+i,r.pivot,r.swing,r.steep*1024+r.droop,r.slope,5,r.down,r.foot*200+r.head);}
+    for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,c);if(h==0){int off=cast_off(v,c);int p=FIRST_PART+i;if(i==TOPSAIL&&off>0){p=6+off;}draw_(s,p,0,0,0,0,3,0,0);continue;}Rise r=rise(v,i,c);int p=FIRST_PART+HOISTS+i;if(i==MAINSAIL&&reef_tied(v)>=0){p=REEF_PACK+reef_tied(v);}draw_(s,p,r.pivot,r.swing,r.steep*1024+r.droop,r.slope,5,r.down,r.foot*200+r.head);}
     List<P3> l=new List<P3>();int n=lines_of(v,l,c);for(int i=0;i<n;i+=1){line_aboard(s,l[i*2],l[i*2+1]);}
 }
 // When she is abeam, in ticks, or nearly: the cameras go by it.
@@ -100,7 +100,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     if(fov>0){wide=fov;}s.f[6]=wide;pointed(s,fine);
     // Late afternoon in late December: sun due west and 38 degrees up. Light northerly.
     s.f[7]=180000;s.f[8]=38000;s.f[9]=400;s.f[10]=285;s.f[11]=300;s.f[12]=62000;s.f[13]=1000;s.f[14]=30;s.f[15]=66;s.f[16]=52;{int k3=m_clamp((-s.z/1000-600)*1024/1800,0,1024);s.f[14]+=50*k3/1024;s.f[15]+=36*k3/1024;s.f[16]+=26*k3/1024;}   // the bay is green; the Yarra carries its silt
-    s.f[17]=m_clamp(m_abs(v.speed)/10,0,1500);s.f[18]=heel;s.f[19]=15300;s.f[20]=5000;s.f[21]=17000;s.f[22]=HULL_AFT*2;s.f[23]=0;
+    s.f[17]=m_clamp(m_abs(v.speed)/10,0,1500);s.f[18]=heel;s.f[19]=15300;s.f[20]=5000;s.f[21]=17000;s.f[22]=HULL_AFT*2;s.f[23]=0;if(heavy(v)){weather_seen(v,s.f,m_clamp((-s.z/1000-1300)*1024/1300,0,1024));}
     // ---- the scene ----
     // Gem Pier and the ship lying there are left out until she is within a few kilometres of them, behind the bends of the river.
     bool far_off=s.z< -2600000;draw_(s,0,0,0,0,0,0,0,0);draw_(s,1,0,0,0,0,0,0,0);if(!far_off){draw_(s,2,0,0,0,0,0,0,0);draw_(s,FLEET,0,0,0,0,0,0,0);}draw_(s,31,0,0,0,0,0,0,0);draw_(s,CARGO,0,0,0,0,0,0,0);draw_(s,STREET,0,0,0,0,0,0,0);// The armour stones of the reach she is in: Williamstown, the lower river, the upper.
@@ -118,7 +118,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     Traffic r=v.traffic;int d=gone(r,now);if(d<r.total-200000){int m=d+131000;int hx=course_at(r,m,95000);draw_(s,37,track_at(r,m,0),0,-track_at(r,m,1),hx*10+90000-360000*((hx*10+90000)/360000),4,pace(r,now),0);
         int q=m_clamp((d-5600000)/40,0,60000);int lead=d+232000-q*4;if(lead>0){int hy=course_at(r,m_max(lead,20000),14000);int sn=m_sin(hy*4096/36000);int cn=m_cos(hy*4096/36000);int side=22500+q;
             draw_(s,38,track_at(r,lead,0)-cn*side/16384,0,-(track_at(r,lead,1)+sn*side/16384),hy*10+90000-360000*((hy*10+90000)/360000),4,pace(r,now),0);}}
-    if(!far_off){Round u=cup_round();int turned=sailed(u,now,2);draw_(s,11-sailed(u,now,3),sailed(u,now,0),near_sin(now*900)*70/16384,-sailed(u,now,1),(turned/10+90000)%360000,0,0,0);
+    if(!far_off&&!heavy(v)){Round u=cup_round();int turned=sailed(u,now,2);draw_(s,11-sailed(u,now,3),sailed(u,now,0),near_sin(now*900)*70/16384,-sailed(u,now,1),(turned/10+90000)%360000,0,0,0);
         u=small_round();turned=sailed(u,now,2);if(s.z>-2300000){draw_(s,MINI+3-3*sailed(u,now,3),sailed(u,now,0),0,-sailed(u,now,1),(turned/10+90000)%360000,4,1800,0);}}
     the_party(v,s,now);
     for(int i=0;i<voyage_crew(v)&&s.poses<MOST_POSES;i+=1){

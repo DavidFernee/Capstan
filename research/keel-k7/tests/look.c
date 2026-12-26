@@ -8,7 +8,7 @@
 #include <math.h>
 static char said[128][32];
 int main(int c,char**v){
-    v_start();printf("set %d more %d hand %d rig %d berth %d again %d shift %d last %d end %d\n",v_read(11),v_read(21),v_read(12),v_read(13),v_read(14),v_read(22),v_read(23),v_read(24),v_read(15));if(getenv("LOOK_TIMES")||c<5)return c<5&&!getenv("LOOK_TIMES")?2:0;
+    v_start();printf("set %d more %d hand %d rig %d berth %d again %d shift %d last %d end %d tops %d reef %d main %d\n",v_read(11),v_read(21),v_read(12),v_read(13),v_read(14),v_read(22),v_read(23),v_read(24),v_read(15),v_read(28),v_read(29),v_read(30));if(getenv("LOOK_TIMES")||c<5)return c<5&&!getenv("LOOK_TIMES")?2:0;
     setvbuf(stdout,0,_IOLBF,0);int w=atoi(v[2]),h=atoi(v[3]);
     EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);eglInitialize(d,0,0);eglBindAPI(EGL_OPENGL_ES_API);EGLint a[]={EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_SURFACE_TYPE,0,EGL_NONE};EGLConfig g;EGLint k;eglChooseConfig(d,a,&g,1,&k);
     EGLint ca[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_NONE};EGLContext x=eglCreateContext(d,k?g:NULL,0,ca);if(!eglMakeCurrent(d,0,0,x))return 3;

@@ -48,8 +48,16 @@ void main(){
     if(e>.01){float k=smoothstep(0.,.08,e),t=uSwell.w;vec2 q=textureLod(uSwellMap,m,0.).rg;vec2 g=vec2(textureLod(uSwellMap,m+vec2(t,0),0.).r-textureLod(uSwellMap,m-vec2(t,0),0.).r,textureLod(uSwellMap,m+vec2(0,t),0.).r-textureLod(uSwellMap,m-vec2(0,t),0.).r)/(4.*uSwell.z*t);
       s+=g*k;h+=q.r*k;float w=q.g*k;if(w>.02){float tx=fbm(vQ*1.1)*.5+fbm(vQ*3.9+7.)*.5;foam=max(foam,smoothstep(.30,.80,w*.95+tx*.62-.22)*smoothstep(.02,.16,w));near=max(near,w*.8);var+=w*.010;}}
   }
-  float brk=mix(.40,.02,clamp((uWater.w-4.)/9.,0.,1.));if(fold-.1<brk){float cap=smoothstep(brk,-.25,fold+.22*fbm(vQ*2.2)-.1);
+  float brk=mix(.40,.02,clamp((uWater.w-4.)/9.,0.,1.))+.70*smoothstep(7.,17.,uWater.w);if(fold-.1<brk){float cap=smoothstep(brk,-.25,fold+.22*fbm(vQ*2.2)-.1);
     if(cap>0.)foam=max(foam,cap*.8*smoothstep(.42,.62,fbm(vQ*3.4)));}
+  // White horses: in more than a fresh breeze the tops of the higher seas spill, here and there, and leave a thin patch behind them.
+  if(uWater.w>7.5){float big=.072*uWater.w*.42,w=smoothstep(7.5,17.,uWater.w),top_=h/big+(fbm(vQ*.42+3.)-.5)*2.6;float cap=smoothstep(1.85-.65*w,2.35-.6*w,top_)*smoothstep(.36,.66,fbm(vQ*vec2(1.6,1.9))+.25*w*smoothstep(.9,2.,top_));
+    foam=max(foam,cap*.80);}
+  // Rain: rings where the drops fall, a stipple of small splashes, and, further off, a surface too broken to mirror anything. It beats the smallest waves flat.
+  if(uHull2.w>.05){float R=uHull2.w,few=clamp(.10+R*.035,0.,.95),nr=1.-smoothstep(9.,34.,dist);
+    if(nr>0.){s+=(drops(vP.xz,.16,uEye.w,few)*.34+drops(vP.xz+31.,.29,uEye.w*.83,few)*.22)*nr;}
+    var+=.0035*min(R/12.,1.6);float n=uEye.w*11.,sp_=h12(floor(vP.xz*7.)+floor(n)*vec2(3.7,9.1));vec2 cf=fract(vP.xz*7.)-.5;float hit=step(1.-min(R*.0016,.07),sp_)*smoothstep(.20,.05,length(cf));foam=max(foam,hit*.30*(1.-smoothstep(3.,11.,dist)));
+    foam=max(foam,.10*min(R/30.,1.)*smoothstep(.45,.8,fbm(vQ*.23+uEye.w*.4))*smoothstep(20.,70.,dist));}
   // The shore, and anything else that stands in the water. The depth pass knows what the line of sight meets next:
   // from that come how much water it goes through, how deep it is there and how far off the edge lies.
   float tr=0.,silt=0.;if(dist<900.){
@@ -110,7 +118,7 @@ void main(){
   if(foam>.01){vec2 fq=vQ-(uHull.x>0.?vec2(0.):vec2(0.));float b1=fbm(fq*4.1+3.),b2=n12(fq*19.),b3=n12(fq*47.);float nr=1.-smoothstep(15.,70.,dist);
     float lace=smoothstep(.34,.62,b1*.62+b2*.26*nr+b3*.12*nr+.13*(1.-nr)+foam*.24-.06);fo*=mix(.92,.62+.30*b2+.22*b3,nr);foam*=mix(.78,.30+.70*lace,.35+.65*nr);}
   foam=clamp(foam,0.,.94);c=mix(c,fo,foam);float see=tr*(1.-F)*(1.-foam);
-  float fog=1.-exp(-dist*mix(1.2e-5,1.9e-4,uCfg.y*uCfg.y));
+  float fog=1.-exp(-dist*(mix(1.2e-5,1.9e-4,uCfg.y*uCfg.y)+rainVeil()));
   c=mix(c,textureLod(uSky,skyUV(normalize(vec3(-V.x,.012,-V.z))),2.).rgb,fog);
   o=vec4(min(c,vec3(120.)),1.-clamp(see,0.,1.)); // the bottom shows through what is left
 }

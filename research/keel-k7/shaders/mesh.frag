@@ -656,6 +656,13 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     float seam=vM==22?min(vT.y/65535.,1.-vT.y/65535.):.5;float w=vM==22?fwidth(vT.y/65535.):1.;float line_=(1.-smoothstep(.030,.030+max(.035,w*1.3),seam))*mix(.45,1.,1.-smoothstep(.10,.6,w))*(1.-smoothstep(.6,1.4,w));float id=fract(vC.r*331.+vC.g*197.);
     alb=vec3(.86,.86,.845)*(1.-.42*line_)*(.965+.045*id)*(.985+.03*fbm(vL.xy*vec2(.5,1.6)));rough=.20+.07*id+.08*n12(vL.xy*vec2(1.7,5.));cavity=1.-.25*line_;
     float wet=smoothstep(.40,.02,vP.y+.10*n12(vL.xz*2.3));alb*=1.-.22*wet;N=normalize(mix(normalize(vN)*sign(dot(vN,N)),N,.55));}
+  // Wet through or wet over. Water fills the pores of cloth, rope, stone and bare timber and darkens them; on paint and metal it lies as a film, which mirrors.
+  if(uHull2.w>.05&&dist<4000.){float wet=wetted(),open=smoothstep(-.35,.45,N.y+.25*n12(vL.xz*3.1)),flat_=smoothstep(.80,.97,N.y);bool cloth=vM==1||vM==29||vM==4||vM==17,skin=vM==20||vM==32||vM==21;
+    if(flat_>.5)N=normalize(mix(N,vec3(0,1,0),.6*wet)); /* water lies level over the grain */
+    float k=wet*(cloth?.9:skin?.35:mix(.35,1.,open));
+    if(skin){rough=mix(rough,rough*.6,k);}else if(cloth){alb*=mix(1.,.66+.12*fbm(vL.xy*.9+vL.z),k);trans*=mix(1.,.75,k);rough=mix(rough,.55,k);}
+    else{float drink=flat_>.5&&metal<.5&&dot(alb,vec3(.33))>.03?.74:vM==2||vM==7||vM==3||vM==5||vM==15?.46:.20;alb*=1.-drink*k;alb=mix(alb,alb*alb*1.35,.25*k*step(.3,drink));rough=mix(rough,mix(.30,.07,flat_*smoothstep(.36,.60,fbm(vL.xz*vec2(.8,2.1)))),k*.92);
+      if(flat_>0.&&dist<26.){vec2 g=drops(vL.xz,.13,uEye.w,clamp(.10+uHull2.w*.03,0.,.9))*(1.-smoothstep(8.,26.,dist))*flat_*wet;N=normalize(N+vec3(-g.x,0.,-g.y)*.22);}}}
   float ao=.85;if(uPass==0){vec2 u=gl_FragCoord.xy*uRes.zw,e=uRes.zw*2.;ao=(texture(uAO,u+e*vec2(-.75,-.75)).r+texture(uAO,u+e*vec2(.75,-.75)).r+texture(uAO,u+e*vec2(-.75,.75)).r+texture(uAO,u+e*vec2(.75,.75)).r)*.25;}ao*=mix(1.,cavity,.5);
   // Light that has bounced in a hollow takes the colour of its walls, so pale things are never shaded grey.
   vec3 al=clamp(alb,0.,.9);vec3 aoc=max(vec3(ao),((ao*(2.0404*al-.3324)+(-4.7951*al+.6417))*ao+(2.7552*al+.6903))*ao);
@@ -694,7 +701,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     c+=(vec3(.014)*s1+alb*.38*s2)*uSunCol.rgb*sh*smoothstep(-.35,.35,nl);}
   // Light bounced off the sea onto the undersides.
   c+=dif*uWater.rgb*uSunCol.rgb*.055*max(-N.y*.6+.4,0.)*exp(-max(vP.y,0.)*.12)*max(L.y,0.)*ao;
-  float fog=1.-exp(-dist*mix(6e-6,1.6e-4,uCfg.y*uCfg.y));
+  float fog=1.-exp(-dist*(mix(6e-6,1.6e-4,uCfg.y*uCfg.y)+rainVeil()));
   c=mix(c,env(normalize(vec3(-V.x,.03,-V.z)),3.),fog);
   o=vec4(min(c,vec3(60.)),vM==27||vM==21?gCov:vM==5||vM==26?vCov:1.);
 }

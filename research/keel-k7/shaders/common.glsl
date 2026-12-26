@@ -21,12 +21,16 @@ layout(std140) uniform Frame {
   vec4 uRes;         // w h 1/w 1/h
   vec4 uCasc;        // cascade tile sizes in metres
   vec4 uShip2;       // the same as uShip for the largest other vessel under way
-  vec4 uHull2;       // half length, half beam, speed m/s
+  vec4 uHull2;       // half length, half beam, speed m/s, rain mm an hour
   vec4 uClip;        // nearest and farthest that is drawn, metres
   vec4 uLand;        // the map of the land: its middle (x, z), half its side, one over its texels
   vec4 uSwell;       // the map of what has been thrown into the sea: its middle (x, z), half its side or nought, one over its texels
 };
 const float PI=3.14159265;
+// Rain between the eye and what it sees: light lost over a metre, 1.076 R^0.67 decibels a kilometre (Carbonneau and Wisely, 1998; ITU-R P.1814).
+float rainVeil(){return uHull2.w>0.?.000248*pow(uHull2.w,.67):0.;}
+float wetted(){return smoothstep(.1,2.5,uHull2.w);}      // how wet whatever lies open to the sky is
+float overcast(){return smoothstep(.45,.95,uHull.w);}
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n12(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -64,6 +68,11 @@ float cells(vec2 p,out vec2 id,out float edge){vec2 i=floor(p),f=fract(p);float 
 vec2 skyUV(vec3 d){return vec2(atan(d.z,d.x)/(2.*PI)+.5,sqrt(clamp(asin(clamp(d.y,0.,1.))/(.5*PI),0.,1.)));}
 vec3 skyDir(vec2 uv){float a=(uv.x-.5)*2.*PI,e=uv.y*uv.y*.5*PI;return vec3(cos(a)*cos(e),sin(e),sin(a)*cos(e));}
 float metres(float z){return 2.*uClip.x*uClip.y/(uClip.y+uClip.x-(z*2.-1.)*(uClip.y-uClip.x));} // from a depth in the buffer
+// Drops striking a film of water: rings that open and fade, in cells of size s metres. Returns the slope they make. few: how many cells have one, 0 to 1.
+vec2 drops(vec2 p,float s,float t,float few){
+  vec2 g=vec2(0);for(int k=0;k<2;k++){vec2 q=p/s+float(k)*vec2(3.7,8.1),i=floor(q),f=fract(q)-.5;float a=h12(i+float(k)*17.),T=t*1.9+a*9.,n=floor(T),u=T-n;if(h12(i*1.7+n)>few)continue;
+    vec2 c=(vec2(h12(i+n*3.1),h12(i+n*5.3+9.))-.5)*.5,d=f-c;float r=length(d)+1e-4,R=u*.42,w=(r-R)*30.;g+=d/r*sin(w)*exp(-w*w*.10)*(1.-u)*(1.-u)*step(r,.5);}
+  return g;}
 // Is a fragment behind everything the depth pass laid down? The neighbours are asked too, so that the edges of nearer things keep all their samples.
 bool hidden(sampler2D d,vec4 f){
   vec2 u=f.xy*uRes.zw,e=uRes.zw;float z=max(max(textureLod(d,u+e,0.).r,textureLod(d,u-e,0.).r),max(textureLod(d,u+vec2(e.x,-e.y),0.).r,textureLod(d,u+vec2(-e.x,e.y),0.).r));

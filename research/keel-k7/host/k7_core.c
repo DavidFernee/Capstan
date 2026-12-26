@@ -320,7 +320,7 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     /* Every handle and the whole work charge are settled before the first GL call. */
     inst in[K7_MAX_DRAW];const int32_t*v=f->view;float time=f->time_ms*.001f;
     D.npress=(int)f->npress;for(int i=0;i<D.npress;i++)for(int k=0;k<12;k++)D.press[i*3+k/4][k%4]=k==11?(float)f->press[i][k]:f->press[i][k]*(k>=4&&k<7?1.f/16384.f:.001f);
-    float calm=fminf(1.f,v[11]/560.f);static float bones[K7_MAX_POSE][(K7_BONES+K7_HANDS)*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE+K7_HANDS];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);
+    float calm=v[11]<560?v[11]/560.f:1.f+fminf((v[11]-560)/900.f,1.3f); /* she works more in a sea; and no more than a ship of her length does in a bay */static float bones[K7_MAX_POSE][(K7_BONES+K7_HANDS)*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE+K7_HANDS];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);
     for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].aboard=kind==3&&!d->x&&!d->y&&!d->z&&!d->heading;in[i].bone=NULL;memset(in[i].drop,0,sizeof in[i].drop);memset(in[i].gaff,0,sizeof in[i].gaff);if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
         if(kind==5){if(i==f->ndraw-1)return K7_E_ARG;{float g=d->y*.001f*PI/180,u=d->x*.001f,cg=cosf(g),sg=sinf(g);float rk=d->z?d->heading*.001f:0; /* about a mast, which rakes */ float t[16]={cg,0,sg,0, rk-rk*cg,1,-rk*sg,0, -sg,0,cg,0, u-u*cg,0,-u*sg,1};mul(in[i].m,in[f->ndraw-1].m,t);}in[i].drop[0]=d->pitch*.001f;if(d->z){in[i].gaff[0]=(d->z&1023)*.001f;in[i].gaff[1]=(d->z>>10)*.001f;in[i].gaff[2]=d->x*.001f;}in[i].drop[1]=(d->roll/200)*.1f;in[i].drop[2]=(d->roll%200)*.1f;in[i].drop[3]=d->heading*.001f;in[i].sway=1;continue;}
         if(kind==6){if(i==f->ndraw-1)return K7_E_ARG;in[i].sway=K7_SPAN;}
@@ -358,14 +358,15 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     {float r2=fmaxf(rad*2,460.f);v3 fl=V(F.x,0,F.z);float ll=sqrtf(dot(fl,fl));if(ll>1e-4f)fl=V(fl.x/ll,0,fl.z/ll);v3 c2=V(eye.x+fl.x*r2*.72f,0,eye.z+fl.z*r2*.72f);float t2=2*r2/D.shadown*8;
         float x2=floorf(dot(SR,c2)/t2)*t2,y2=floorf(dot(SU,c2)/t2)*t2,z2=dot(L,c2);
         float s2[16]={SR.x/r2,SU.x/r2,-L.x/(4*r2),0,SR.y/r2,SU.y/r2,-L.y/(4*r2),0,SR.z/r2,SU.z/r2,-L.z/(4*r2),0,-x2/r2,-y2/r2,z2/(4*r2),1};memcpy(u.svp2,s2,64);u.sun[3]=2*r2/D.shadown;}
-    float cl=v[9]*.001f,hz=v[10]*.001f,st=v[23]*.001f,wind=fmaxf(v[11]*.01f,.5f),waz=v[12]*.001f*PI/180;v3 sc=sun_light(L,hz);float dim=1-.45f*st;
+    float cl=v[9]*.001f,hz=v[10]*.001f,st=v[23]*.001f,wind=fmaxf(v[11]*.01f,.5f),waz=v[12]*.001f*PI/180;v3 sc=sun_light(L,hz);float ov=fminf(1,fmaxf(0,(st-.45f)/.5f));ov=ov*ov*(3-2*ov);float dim=(1-.45f*st)*(1-.985f*ov); /* no sun comes through a solid overcast */
     SET(u.eye,eye.x,eye.y,eye.z,time);SET(u.fwd,F.x,F.y,F.z,th);SET(u.right,R.x,R.y,R.z,as);SET(u.up,Up.x,Up.y,Up.z,tx);SET(u.sun,L.x,L.y,L.z,u.sun[3]);
     SET(u.suncol,sc.x*dim,sc.y*dim,sc.z*dim,v[13]*.001f*.52f);SET(u.water,v[14]*.001f,v[15]*.001f,v[16]*.001f,wind);
-    float hd=f->ndraw?f->draw[f->ndraw-1].heading*.001f*PI/180:0;float aft=(v[22]>>1)*.001f; /* how far the middle of her hull is abaft the point she is placed by */
+    float hd=f->ndraw?f->draw[f->ndraw-1].heading*.001f*PI/180:0;float aft=((v[22]&16383)>>1)*.001f; /* how far the middle of her hull is abaft the point she is placed by */
     SET(u.ship,f->ndraw?f->draw[f->ndraw-1].x*.001f+aft*cosf(hd):0,f->ndraw?f->draw[f->ndraw-1].z*.001f+aft*sinf(hd):0,cosf(hd),sinf(hd));
     /* The other vessel under way (kind 4) that looms largest from here has a wake too: her size from her pack, her speed from pitch. */
     {float best=0;for(uint32_t i=0;i<f->ndraw;i++)if((f->draw[i].sway&0xFFFFu)==4){const k7_draw*d=&f->draw[i];const k7_pack*k=&in[i].p->pk;float hl=0,hb=0;for(uint32_t j=0;j<k->nmesh;j++){float a=(k->mesh[j].hi[0]-k->mesh[j].lo[0])*.0005f,b=(k->mesh[j].hi[2]-k->mesh[j].lo[2])*.0005f;if(a>hl)hl=a;if(b>hb)hb=b;}
         float ex=v[0]-(float)d->x,ez=v[2]-(float)d->z,near=sqrtf(hl)/(1+sqrtf(ex*ex+ez*ez)*.001f);if(near>best){best=near;float y=d->heading*.001f*PI/180;SET(u.ship2,d->x*.001f,d->z*.001f,cosf(y),sinf(y));SET(u.hull2,hl,hb,d->pitch*.001f,0);}}}
+    u.hull2[3]=(float)(v[22]>>14); /* rain, mm an hour */
     SET(u.hull,v[19]*.0005f,v[20]*.0005f,v[17]*.01f,st);SET(u.cfg,cl,hz,(float)(v[22]&1),waz);SET(u.res,(float)t->w,(float)t->h,1.f/t->w,1.f/t->h);SET(u.casc,CASC[0],CASC[1],CASC[2],CASC[3]);memcpy(u.swell,D.swellat,sizeof u.swell);if(D.swellat[2]>0)tex(14,GL_TEXTURE_2D,D.swell);
     glBindBuffer(GL_UNIFORM_BUFFER,D.ubo);glBindBufferBase(GL_UNIFORM_BUFFER,0,D.ubo);glBufferData(GL_UNIFORM_BUFFER,sizeof u,&u,GL_DYNAMIC_DRAW);
     glDisable(GL_BLEND);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDepthMask(1);glColorMask(1,1,1,1);

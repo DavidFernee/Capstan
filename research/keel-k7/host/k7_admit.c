@@ -9,12 +9,13 @@ static int in(int32_t v,int32_t lo,int32_t hi){return v>=lo&&v<=hi;}
 #define POS 80000000
 int k7_view_ok(const int32_t v[24]){
     static const int32_t lo[24]={-POS,200,-POS,-POS,-POS,-POS,100,-360000,500,0,0,0,-360000,50,0,0,0,0,-30000,0,0,4000,0,0};
-    static const int32_t hi[24]={POS,POS,POS,POS,POS,POS,1600,360000,90000,1000,1000,2500,360000,8000,1000,1000,1000,1500,30000,200000,40000,2000000,8001,1000};
+    static const int32_t hi[24]={POS,POS,POS,POS,POS,POS,1600,360000,90000,1000,1000,2500,360000,8000,1000,1000,1000,1500,30000,200000,40000,2000000,(120<<14)+8001,1000};
     for(int i=0;i<24;i++)if(!in(v[i],lo[i],hi[i]))return 0;
     /* The camera must look somewhere, and never straight up or down. */
     int64_t dx=(int64_t)v[3]-v[0],dz=(int64_t)v[5]-v[2];
     if(dx*dx+dz*dz<10000)return 0;
     if((v[19]==0)!=(v[20]==0))return 0;
+    if((v[22]&16383)>8001)return 0;       /* the sky's flag and the hull's offset; above them rain, mm an hour */
     return 1;
 }
 int k7_frame_ok(const k7_frame *f){

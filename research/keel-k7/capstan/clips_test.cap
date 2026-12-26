@@ -22,9 +22,14 @@ int told(string name,Soup canvas,Soup rig,bool show){
 int main(){
     List<Tainted> a=args(3,8,24);bool only=a.len()>0;Soup rig=enterprize_set(1,1,-1).rig;int bad=0;
     if(!only||a[0]=="set"){for(int cut=0;cut<3;cut+=1){for(int k=0;k<10;k+=1){if(a.len()>1&&a[1]!=$"{cut}"){continue;}int n=told($"cut {cut} set {k}",enterprize_set(1,cut,k).canvas,rig,true);println($"set {cut} {k} {n}");bad+=n;}}}
-    if(!only||a[0]=="hoist"){Voyage v=voyage_new();List<int> was=new List<int>(8,-1);
-        for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){Soup up=enterprize_parts(1,1,6,i+HOISTS).canvas;int most=0;int looks=0;
-            for(int t=v.set_at;t<v.hand_at+2600;t+=10){v.time=t;int h=hoisted(v,i,0);if(h==0||h==1000||m_abs(h-was[i])<25){continue;}was[i]=h;Rise r=rise(v,i,0);int n=told($"part {i} at {h}, tick {t}",risen(up,r,1),rig,true);looks+=1;most=m_max(most,n);bad+=n;}
+    if(!only||a[0]=="hoist"||a[0]=="front"){
+        // The mainsail in weather is four sails: whole, and with its reef not tied, half tied and tied.
+        int day=FAIR;if(only&&a[0]=="front"){day=FRONT;}Voyage v=voyage_in(day);List<int> was=new List<int>(8,-1);
+        for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int most=0;int looks=0;int cut=-2;Soup up=soup();
+            for(int t=v.set_at;t<v.hand_at+2600;t+=10){
+                v.time=t;int h=hoisted(v,i,0);int now=-1;if(i==MAINSAIL){now=reef_tied(v);}if(now!=cut){cut=now;int k=6;if(now==0){k=8;}if(now==1){k=9;}if(now==2){k=7;}up=enterprize_parts(1,1,k,i+HOISTS).canvas;was[i]=-1;}
+                Rise r=rise(v,i,0);bool part=h>0&&h<1000;if(!part&&!(h==1000&&i==MAINSAIL&&(was[i]<0||(reef_low(v,0)>0&&now<0&&t%50==0)))){continue;}if(part&&m_abs(h-was[i])<25){continue;}
+                was[i]=h;int n=told($"part {i} at {h}, reef {now}, tick {t}",risen(up,r,1),rig,true);looks+=1;most=m_max(most,n);bad+=n;}
             println($"hoist {i} {looks} {most}");}}
     println($"total {bad}");if(bad>0){return 1;}println("PASS: nothing of hers goes through anything of hers");return 0;
 }

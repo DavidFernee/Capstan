@@ -8,7 +8,7 @@ const int OUTWARD=500;const int EACH=1200;const int SHIFT=250;
 const int MOUNT=140;const int CLIMB_=1900;const int CLIPS=550;              // on to the rail and the ratlines, up them, and the clips changed over at the top
 export const int TOP_OF_SHROUDS=2320;export const int YARD_FROM=3320;   // MOUNT*3+CLIMB_, and UP_LONG
 export int loosing_at(Voyage v){return v.set_at-1200;}      // in ticks: when they start up
-export int stowing_at(Voyage v){return v.hand_at+2750;}
+export int stowing_at(Voyage v){if(heavy(v)){return v.tops_at+810;}return v.hand_at+2750;}
 // Hundredths of a second into the climb, always counted as if they were casting loose; or -1 while nobody is aloft.
 export int aloft_clock(Voyage v,int T){
     int a=T-loosing_at(v)*10;if(a>=0&&a<=ALOFT_LONG){return a;}
@@ -165,11 +165,11 @@ export Hold holding_on(Ladder l,int which,int w,int t,bool stow,P3 deck){
     }
     g-=MOUNT*3;if(g<CLIMB_){int k=g*1024/CLIMB_;k=(k*3+ease(k))/4;Hold r0=on_ratlines(l,-1024+(last+1024)*k/1024);if(which==0){return hold_across(r0);}return r0;}
     // At the head of the shrouds one hand holds on, and the other changes the clips over: from the harness to the strop, and then the
-    // first off the safety line and back to the harness.
+    // first off the safety line and back to the harness: leaning out a little for that one, to bring an elbow past the crosstrees.
     g-=CLIMB_;Hold top_=on_ratlines(l,last);List<Hold> n=new List<Hold>();P3 a=on_step(l,last+1024,1900);P3 b=on_step(l,last+1024,1300);
     if(g<CLIPS){
         P3 ring_=p_add(ring_of(top_),-60,-10,-30);n.push(top_);
-        for(int i=0;i<4;i+=1){Hold c=on_ratlines(l,last);Grasp at_ring=free_(p_add(ring_,0,78,0));if(i%2==1){P3 to=strop_at();if(i==3){to=safety_at(l,top_.chest.y+120);}at_ring=grasp(to,p3(0,16384,0),c.chest,14,700);}else{at_ring.closed=620;}c.right=at_ring;n.push(c);}
+        for(int i=0;i<4;i+=1){Hold c=on_ratlines(l,last);Grasp at_ring=free_(p_add(ring_,0,78,0));if(i%2==1){P3 to=strop_at();if(i==3){to=safety_at(l,top_.chest.y+120);}at_ring=grasp(to,p3(0,16384,0),c.chest,14,700);}else{at_ring.closed=620;}c.right=at_ring;if(i==3){c.chest.z-=40;}n.push(c);}
         n.push(top_);Hold c0=by_steps(n,g,CLIPS/5);if(which==0){return hold_across(c0);}return c0;
     }
     g-=CLIPS;Hold t0=on_ratlines(l,last);t0.foot_l=a;t0.foot_r=b;t0.hip=p_add(t0.hip,-150,470,-200);t0.chest=p_add(t0.chest,-190,500,-150);t0.right=on_trestle(-330,t0.chest);t0.left=on_trestle(60,t0.chest);t0.face=3500;

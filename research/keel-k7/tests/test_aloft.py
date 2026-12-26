@@ -6,4 +6,6 @@ ROOT = Path(__file__).resolve().parents[3]; K = "research/keel-k7/"; sys.path.in
 SRC = [K + n for n in ALOFT]; B = K + "build/"
 run = lambda *c: subprocess.run(c, cwd=ROOT, capture_output=True, text=True)
 for c in (("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", B + "aloft-native", *SRC),): r = run(*c); assert r.returncode == 0, r.stdout + r.stderr
-(ROOT / B / "aloft-native").chmod(0o700); r = run(B + "aloft-native"); print(r.stdout, end=""); sys.exit(r.returncode)
+(ROOT / B / "aloft-native").chmod(0o700); rs = [subprocess.Popen([B + "aloft-native", d], cwd=ROOT, stdout=subprocess.PIPE, text=True) for d in ("fair", "front", "rain", "squalls")]   # and in the days when the sails come in early
+for r in rs: print(r.communicate()[0], end="")
+sys.exit(any(r.returncode for r in rs))
