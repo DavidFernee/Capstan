@@ -48,6 +48,10 @@ int main() {
         view = view % 4;
         P3 at_ = reef_mm(-2300, 9300, 8200);
         int round = 70;
+        if (view == 0) {
+            at_ = reef_mm(-3000, 9000, 7600);
+            round = 112;
+        }
         int t = round * WHOLE_TURN / 360;
         P3 ahead = p3(turn_sine_(t), 0, turn_cosine_(t));
         P3 side = p3(turn_cosine_(t), 0, -turn_sine_(t));
@@ -58,6 +62,11 @@ int main() {
         if (view == 2) {
             mid = along_by(at_, ahead, 620 * PER_MM);
             from_ = along_by(along_by(mid, side, 620 * PER_MM), ahead, 760 * PER_MM);
+        }
+        if (view == 0) {
+            from_ = reef_mm(-4500, 8800, 4300);
+            mid = reef_mm(-2500, 8700, 8500);
+            lens = 21;
         }
         if (view == 3) {
             mid = along_by(at_, ahead, 350 * PER_MM);
@@ -72,14 +81,19 @@ int main() {
         List<Diver> dives = new List<Diver>();
         dives.push(v);
         if (view == 0) {
-            // the second is behind the first and nearer the bottom, half a kick later
-            P3 by = along_by(along_by(at_, ahead, -900 * PER_MM), side, -1500 * PER_MM);
-            dives.push(goes_down_(c, p, 1, d, heading(p3(by.x, by.y - 500 * PER_MM, by.z), round - 14, 6, 4), draft));
+            // the second is further off, higher up and coming round towards the first
+            dives.push(goes_down_(c, p, 1, d, heading(reef_mm(-3500, 9900, 11200), 138, 4, 6), draft));
         }
         ReefWorld w = reef_world(7);
         if (plain) {
             w.stood.clear();
             grows(w, MASSIVE, 0, 40000, 300, 3);
+        }
+        if (view == 0 && !plain) {
+            w.school(CHROMIS, 60, reef_mm(-1300, 9300, 9400), 800, 60, 40, 3);
+            w.school(FUSILIER, 50, reef_mm(-5200, 9800, 14500), 2000, 200, 10, 4);
+            w.school(ANTHIAS, 40, reef_mm(-2300, 8300, 7000), 700, 90, 60, 5);
+            w.school(BUTTERFLY, 2, reef_mm(-3300, 7600, 6500), 300, 100, 50, 6);
         }
         w.ready();
         Under u = under(c, w, lee_of_reef(), water_of(outer_reef()));
