@@ -20,7 +20,8 @@ What may and may not be here is in [SCOPE.md](SCOPE.md). Where every figure come
 
 On top of that: guns and bombs as weights that fly through the air (`lib/ordnance.cap`), gunners who fire back where their mounts and
 their own tail let them (`lib/gunners.cap`), formations in which each man steers
-for his own place (`lib/patterns.cap`), and an RAF Attack No. 1, a Ju 87's dive and a pushover (`lib/combat.cap`).
+for his own place (`lib/patterns.cap`), and an RAF Attack No. 1, a Ju 87's dive and a pushover (`lib/combat.cap`). A man can go over the
+side and come down by parachute (`lib/bail_out.cap`, below).
 
 ## How close it comes
 
@@ -56,9 +57,36 @@ about 4 in either.
 Wing, tail and fin are drawn from the same rows of numbers that are flown, so their area and span are the published ones.
 Bodies, engines, glass and fins were corrected against photographs and outline drawings, read off by eye to about 10 cm, and
 the bombers' wings were moved to where those show them; [SOURCES.md](SOURCES.md) lists them. Some show later marks. The
-camouflage is in the manner of the time and not one aircraft's; unit letters are invented; the swastika is left off. The crews
-are simple stand-ins, not Keel's newer people. Joints, rivets, doors, soot and worn paint are laid on by `lib/skin.cap`: the main joints
+camouflage is in the manner of the time and not one aircraft's; unit letters are invented; the swastika is left off. Joints, rivets, doors, soot and worn paint are laid on by `lib/skin.cap`: the main joints
 were read off the same pictures, how dirty she is is supposed.
+
+**The crews** are six invented young men, two of them shared between bombers, nobody's likeness. Their bodies, faces, hair and hands are Keel's shared
+ones, not copies: `crew/make.sh` seats them, dresses them in uniforms hung by `research/keel-cloth` and writes each to a table, so running it again
+takes in whatever has since improved. `lib/aircrew.cap` reads a table and makes the flying kit over it. The tables are 13 MB each, too large for GitHub;
+without them simple stand-ins are drawn. `programs/crew_checks.cap` finds nobody touching the glass, the skin, a wall or another man in any of the eight.
+
+**Hoods open** as the real ones did: back along rails on the Spitfire, Hurricane and Ju 87, over to starboard on hinges on the Bf 109, up on hinges on the
+Bf 110. On the Do 17 and Ju 88 the back of the roof goes. The He 111 pilot's own sliding panel is not drawn, so hers does not open.
+
+## Leaving by parachute
+
+A man goes over the side with her speed, the air takes it off him, he falls, the canopy fills, and he comes down with the wind. Nothing says beforehand
+whether he misses the tail: that comes from where the tail is.
+
+| | Model | Published |
+|---|---|---|
+| Falling, 93 kg with his pack | 63.5 m/s | 63.2 (NACA Technical Note 1315) |
+| Under a 24 ft silk canopy, 300 lb | 7.9 m/s | 7.5 (the same) |
+| Under it, 93 kg | 6.5 m/s | 4.9 (the makers' claim, 1930) |
+| Time to open | 0.8 s from the ring, falling at full speed | 1.6 (the makers, 1930) |
+
+From a Spitfire, the middle of him passes 2.6 m from her tail at 120 mph, 1.4 m at 180, 0.6 m at 240, and he hits it by 360. The Hurricane's
+handbook told pilots the same: slow down first.
+
+![A Hurricane's pilot every tenth of a second, at 180 mph](images/leaving.jpg)
+
+**Not right yet:** how hard he pushes off is supposed, and only going over the side is modelled, though bombers' crews mostly left by hatches. Nobody
+steers, tumbles or lands. Daylight does not come through the silk, so the canopy's inside is too dark.
 
 ![The Spitfire](images/spitfire.jpg)
 
@@ -68,6 +96,9 @@ were read off the same pictures, how dirty she is is supposed.
 make native
 research/keel-1940/check.sh                      # builds everything and runs the checks
 research/keel-1940/build/report                  # the model beside the published figures
-research/keel-1940/build/portrait 0 64 0 1280    # a picture: type 0 to 7, samples, view 0 to 4, width
+research/keel-1940/build/portrait 0 64 0 1280    # a picture: type 0 to 7, samples, view 0 to 6, width
+research/keel-1940/crew/make.sh PEOPLE CLOTH        # the crews: about an hour; its first lines say how
+(cd research/keel-1940/build/crew && ../portrait 0 64 6 1280 1000)     # into the cockpit, hood open
+(cd research/keel-1940/build/crew && ../leaving 1 64 1 180)            # falling past the tail at 180 mph
 research/keel-1940/build/battle_film 0 899 1 8 960   # a 36 second film, frame by frame
 ```

@@ -22,6 +22,9 @@ web in December 2026.
 | Bombs' outside sizes and weights | ww2data.blogspot.com |
 | Fighter Command's numbered attacks | thehistorymanatlarge.blogspot.com |
 | Schwarm and Rotte | classicwarbirds.co.uk, dingeraviation.net |
+| A falling man's speed, drag of silk canopies | NACA Technical Note 1315 (Webster, 1947), ntrs.nasa.gov |
+| The Irvin parachute: 24 ft across, 18 lb, 1.6 s to open, 16 ft/s | Motor Sport, January 1930, motorsportmagazine.com |
+| Leaving a Hurricane: slow down, hood fully open first, dive over the side | airpages.ru, `hur_03.shtml` |
 
 Some lines in `lib/kites.cap` say "usual figure". Those are repeated in many books and were **not** traced to a page.
 
@@ -56,6 +59,11 @@ The Smithsonian's three are later marks than those of 1940: noses, spinners and 
   thousandths of a radian, and his hands follow a quarter of a second late. An open hand-held gun of a B-24, on the ground, scattered twelve rounds over
   35.6 thousandths (a book, *Gunner*, as quoted on bbs.hitechcreations.com); the rest is supposed. How far each mount swings is supposed too.
 - Rivets, soot, oil and worn paint; the main joints were read off the pictures below.
+- Flying kit: what each thing looks like and where it sits, by eye. Which crews wore which is simplified: one British set and one German.
+- Where each man's eyes, hands and feet are, by eye, moved until he touched nothing.
+- German parachutes are given the same 24 ft as the Irvin; their size was not found. The canopy's area grows as the square of the time over eight
+  diameters, the usual figure for flat round ones, from memory.
+- A man leaves at 2 m/s sideways and 1 m/s up, and weighs 93 kg with clothes, life jacket and pack.
 - All colours, and the width of every body, by eye. Heights and lengths were read off the pictures below, to about 10 cm.
 
 ## Where sources disagree

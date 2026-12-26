@@ -4,7 +4,7 @@
 //   skinned(p,SPITFIRE);        after the camouflage and markings, before p.done()
 //
 // Where the joints are: by eye from the photographs and outlines in SOURCES.md, main ones only, to about 10 cm. How many rivets, and how dirty: supposed.
-const int JOINT=560;const int RIVET=690;const int BARE_METAL=0x6C6F6E;const int SOOT_1940=0x2A2622;const int OIL_1940=0x2E2820;
+const int JOINT=560;const int RIVET=690;const int SOOT_1940=0x2A2622;const int OIL_1940=0x2E2820;
 struct Riveter { Painter p;Rows w;Rows t;Rows f;
     int up_(int which,int v){return v+self.p.row0(which);}
     // A joint, and a row of rivets either side of it. All mm; joint: how dark, thousandths.
@@ -26,8 +26,8 @@ struct Riveter { Painter p;Rows w;Rows t;Rows f;
     void frames(string at_,int low,int high,int half){List<int> l=nums(at_);for(int i=0;i<l.len();i+=1){int x=l[i]*10;self.joint(FAIR_SIDE,x,low*10,x,high*10,JOINT+60);self.joint(FAIR_TOP,x,0,x,half*10,JOINT+60);self.joint(FAIR_UNDER,x,0,x,half*10,JOINT+60);}}
     // Soot, laid on by the air: from a row of exhausts at x, high or out at v, drawn aft and spreading.
     void soot(int which,int side,int x,int v,int long_,int wide,int much,int falls){Dye d=self.p.on(which,side);int c=d.cell;int v0=self.up_(which,v);for(int i=m_max(x/c,0);i<m_min((x+long_)/c,d.w);i+=1){int s=(i*c-x)*1000/long_;int half=wide*(350+s*65/100)/1000;int mid=v0-falls*s/1000;for(int j=m_max((mid-half)/c,0);j<=m_min((mid+half)/c,d.h-1);j+=1){int e=(j*c-mid)*1000/m_max(half,1);int k=(1000-e*e/1000)*(1000-s)/1000*m_min(s*14+200,1000)/1000;int n=300+drift(i*c/6+side*4000,j*c*3+which*900,190)*11/10;k=k*n/1000*much/1000;int o=j*d.w+i;d.ink[o]=lay_over_(d.ink[o],SOOT_1940,m_clamp(k*256/1000,0,210));}}}
-    // Paint gone to bare metal: within r of a place, more in the middle; small flakes in companies.
-    void worn(int which,int side,int x0,int v0,int x1,int v1,int much){Dye d=self.p.on(which,side);int c=d.cell;int a=self.up_(which,v0);int b=self.up_(which,v1);for(int j=m_max(a/c,0);j<=m_min(b/c,d.h-1);j+=1){for(int i=m_max(x0/c,0);i<=m_min(x1/c,d.w-1);i+=1){int ex=(i*c*2-x0-x1)*1000/m_max(x1-x0,1);int ev=(j*c*2-a-b)*1000/m_max(b-a,1);int in_=1000-m_max(m_abs(ex),m_abs(ev));if(in_<=0){continue;}int n=drift(i*c*2+side*3000,j*c*3+which*700,38)*6/10+drift(i*c+900,j*c+side*500,240)*4/10+m_min(in_,400)*much/3600;int k=m_clamp((n-725)*4,0,175);if(k>0){int o=j*d.w+i;d.ink[o]=lay_over_(d.ink[o],BARE_METAL,k);}}}}
+    // Paint gone to bare metal: within a patch, more in the middle. Only how worn it is goes on the drawing, in the top byte; render/coats cuts the chips.
+    void worn(int which,int side,int x0,int v0,int x1,int v1,int much){Dye d=self.p.on(which,side);int c=d.cell;int a=self.up_(which,v0);int b=self.up_(which,v1);for(int j=m_max(a/c,0);j<=m_min(b/c,d.h-1);j+=1){for(int i=m_max(x0/c,0);i<=m_min(x1/c,d.w-1);i+=1){int ex=(i*c*2-x0-x1)*1000/m_max(x1-x0,1);int ev=(j*c*2-a-b)*1000/m_max(b-a,1);int in_=1000-m_max(m_abs(ex),m_abs(ev));if(in_<=0){continue;}int n=m_min(in_*2,1000)*(78+much/7)/1000*(350+drift(i*c+900,j*c+side*500,260)*13/10)/1000;int o=j*d.w+i;if(d.ink[o]>=0){d.ink[o]=(d.ink[o]&0xFFFFFF)|(m_max(d.ink[o]>>24,m_clamp(n,0,230))<<24);}}}}
     // The front edge of a wing, sanded by dust and rain.
     void edge(int from,int to,int much){for(int z=from;z<to;z+=300){int x=row_at_(self.w,1,z+150);for(int s=0;s<2;s+=1){self.worn(FAIR_TOP,s,x-60,z-150,x+90,z+450,much);self.worn(FAIR_UNDER,s,x-60,z-150,x+70,z+450,much);}}}
 }

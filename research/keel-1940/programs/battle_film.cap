@@ -40,9 +40,9 @@ int main(){List<Tainted> a=args(5,5,40);if(a.len()<5){return 2;}List<int> cuts=c
             // The light is measured once, on the shot's first frame.
             for(int go=0;go<2;go+=1){bool measure_=ex==0;if(!measure_&&go==0){continue;}if(!measure_){while(s.t<start+(f-cuts[k])*STEPS_1940/25){s.tick();}}
                 List<Spin> things=new List<Spin>();List<Livery> coats=new List<Livery>();for(int i=0;i<s.planes.len();i+=1){int kind=s.kinds[i];if(kind==STUKA&&s.dive[0].fell){kind=KITES;}int at_=-1;for(int j=0;j<which.len();j+=1){if(which[j]==kind){at_=j;}}
-                    if(at_<0){Airframe b=drawn_as(m_min(kind,STUKA),kind<KITES);if(let r=ready(b)){at_=kept.len();kept.push(r);which.push(kind);}else{println("too big a mesh");return 3;}}
-                    Airborne p=s.planes[i];put_in(things,coats,kept[at_],mm_(p.place),fine_(p.ahead),fine_(p.up),2600,s.t*8191+i*9001);}
-                if(s.dive.len()>0&&s.dive[0].fell){Flown b=s.dive[0].bomb;if(let r=ready(drawn_bomb())){V3 way=v_unit(b.speed);V3 up=v_unit(v_cross(v3(0,0,Q_ONE),way));put_in(things,coats,r,mm_(b.place),fine_(way),fine_(up),0,0);}}
+                    if(at_<0){Airframe b=drawn_as(m_min(kind,STUKA),kind<KITES,true);if(let r=ready(b,opening_of(m_min(kind,STUKA)))){at_=kept.len();kept.push(r);which.push(kind);}else{println("too big a mesh");return 3;}}
+                    Airborne p=s.planes[i];put_in(things,coats,kept[at_],mm_(p.place),fine_(p.ahead),fine_(p.up),2600,s.t*8191+i*9001,0);}
+                if(s.dive.len()>0&&s.dive[0].fell){Flown b=s.dive[0].bomb;if(let r=ready(drawn_bomb(),opening_of(STUKA))){V3 way=v_unit(b.speed);V3 up=v_unit(v_cross(v3(0,0,Q_ONE),way));put_in(things,coats,r,mm_(b.place),fine_(way),fine_(up),0,0,0);}}
                 Shoot v=shoot_(s,ms);P3 v0_=v.cam;Soup lit=soup();box(lit,PAINT,0x808080,p3(0,-9000000,0),10,10,10);if(s.fight.len()>0){for(int whose=0;whose<2;whose+=1){List<Tracer> l=s.fight[0].air;if(whose==1){l=s.fight[0].back;}for(int i=0;i<l.len();i+=1){Tracer q=l[i];if(q.left>0&&q.seen){P3 h=mm_(q.f.place);P3 g=mm_(v_add(q.f.place,v_unit(q.f.speed),-qn(26,10)));int r=m_max(m_len(p_sub(h,v0_))/1100,16);tube(lit,GLOWING,0xFF0000,g,h,r*2/3,r,5,true);}}}}
                 List<Soup> parts=new List<Soup>();parts.push(lit);if(let whole=scene(parts)){Eye y=aloft(whole,plain(),sky,w);y.spins=things;y.coats=coats;y.embers=1000;y.brief=m_max(n/3,3);y.rich=1120;y.grain=14;Lens q=lens(v.cam,v.to,v.fov,wide,tall);
                     if(measure_){ex=y.meter(q)*112/100;continue;}

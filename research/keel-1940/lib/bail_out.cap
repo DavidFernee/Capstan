@@ -1,0 +1,43 @@
+// Keel 1940: leaving by parachute. A man goes over the side at the speed she was flying, the air takes that speed off him, he falls, the canopy fills, and he
+// comes down with the wind. Whether he misses the tail is worked out from where the tail is, not laid down.
+//
+//   Leaver m=over_the_side(SPITFIRE,0,place,velocity,ahead,up,true);     m.on(200);  ...  m.pull();       int g=tail_gap(SPITFIRE,0,speed,inverted);
+//
+// Sources: a falling man's speed, NACA Technical Note 1315 (Webster, 1947), from drops of men and dummies: 85.418 times the sixth root of his weight in pounds, ft/s;
+// drag of a silk canopy, the same, the mean of drops with silk ones: 0.828 of its flat area. Its size, weight and 1.6 seconds to open: the Irvin parachute as described in Motor Sport,
+// January 1930. How the area grows while it fills (as the square of the time, over eight diameters) is the usual figure for flat circular canopies, from memory.
+// What the German ones measured was not found: they are given the same 24 feet. Which way he pushes off, and how hard, is supposed.
+export const int SILK_M=7315;                                  // across the flat canopy, mm: 24 ft
+const int SILK_DRAG=828;const int FILLS_IN=8;
+export const int FALLING=0;export const int FILLING=1;export const int HANGING=2;export const int DOWN_1940=3;
+export struct Leaver { V3 place;V3 speed;int weight;int body;int state;int since;int fills;int shock;V3 wind;
+    // Half the air's density, times his front and what is open of the canopy.
+    void on(int n){if(self.state==DOWN_1940){return;}Air a=air_m(q_clamp(self.place.y,0,q_int(15000)));V3 v=v_add(self.speed,self.wind,-Q_ONE);int fast=v_len(v);int front=self.body;int whole=silk_area_();
+        if(self.state==FILLING){self.since+=Q_ONE/n;int t=q_min(q_div(self.since,self.fills),Q_ONE);front+=q_mul(whole,q_mul(t,t));if(t>=Q_ONE){self.state=HANGING;}}else if(self.state==HANGING){front+=whole;}
+        // Under a canopy the air is thick to him, so the drag is taken at the speed he will have, not the one he had: that cannot overshoot.
+        int slow=q_div(q_mul3(a.density/2,front,fast),self.weight);int k=q_div(Q_ONE,Q_ONE+slow/n);V3 was=self.speed;V3 to=v_add(self.wind,v3(v.x,v.y-G_1940/n,v.z),k);self.speed=to;
+        V3 felt=v3((to.x-was.x)*n,(to.y-was.y)*n+G_1940,(to.z-was.z)*n);self.shock=q_max(self.shock,q_div(v_len(felt),G_1940));self.place=v_add(self.place,v_add(was,to,Q_ONE),Q_ONE/2/n);if(self.place.y<=0){self.place=v3(self.place.x,0,self.place.z);self.state=DOWN_1940;}}
+    // The ring is pulled: the sooner it fills the faster he falls.
+    void pull(){if(self.state==FALLING){self.state=FILLING;self.since=0;self.fills=q_div(qn(SILK_M*FILLS_IN,1000),q_max(v_len(v_add(self.speed,self.wind,-Q_ONE)),q_int(10)));}}
+}
+int silk_area_(){int d=qn(SILK_M,1000);return q_mul(q_mul3(PI_1940/4,d,d),qn(SILK_DRAG,1000));}
+// The front of a falling man times his drag, m2, so that he falls as fast as the report says men of his weight do.
+int body_of_(int kg){int lb=qn(kg*220462,100000);int v=q_mul3(qn(85418,1000),q_pow(lb,Q_ONE/6),qn(3048,10000));return q_div(2*q_mul(q_int(kg),G_1940),q_mul(qn(1225,1000),q_mul(v,v)));}
+export int falls_at(int kg){int lb=qn(kg*220462,100000);return q_mul3(qn(85418,1000),q_pow(lb,Q_ONE/6),qn(3048,10000));}
+// How fast he comes down under it, near the sea, m/s: the sum, not the steps.
+export int comes_down(int kg){return q_sqrt(q_div(2*q_mul(q_int(kg),G_1940),q_mul(qn(1225,1000),silk_area_()+body_of_(kg))));}
+// Weight of a man in his clothes with the pack: 75 kg, 10 of clothing and life jacket, 8 of parachute.
+export const int MAN_AND_PACK=93;
+// Where he starts from: just outside the edge of the cockpit, by the crew's seats, in her own frame (ahead, up, right), metres.
+V3 start_(int kite_,int eye_x,int eye_y,bool right){Kite k=kite(kite_);int b=balance_of(new Rows{v:numbers_(k.plan),wide:5});int s=1;if(!right){s=-1;}return v3(b-qn(eye_x,100),qn(eye_y-200-5,100),qn(75*s,100));}
+export Leaver over_the_side(int kite_,int eye_x,int eye_y,V3 place,V3 speed,V3 ahead,V3 up,bool right){V3 o=start_(kite_,eye_x,eye_y,right);V3 r=v_cross(ahead,up);V3 at_=v_add(v_add(v_add(place,ahead,o.x),up,o.y),r,o.z);int s=1;if(!right){s=-1;}V3 v=v_add(v_add(speed,r,q_int(2*s)),up,q_int(1));
+    return new Leaver{place:at_,speed:v,weight:q_int(MAN_AND_PACK),body:body_of_(MAN_AND_PACK),state:FALLING,since:0,fills:Q_ONE,shock:0,wind:v3(0,0,0)};}
+// How near he comes to her tail, cm, if she flies on straight at so many m/s: from the middle of him to the nearest of tailplane and fin. Inverted: she has been rolled on her back first.
+export int tail_gap(int kite_,int eye_x,int eye_y,int fast,bool inverted){Kite k=kite(kite_);int b=q_to(balance_of(new Rows{v:numbers_(k.plan),wide:5}),100);Rows t=new Rows{v:numbers_(k.tail),wide:5};Rows f=new Rows{v:numbers_(k.fin),wide:3};V3 up=v3(0,Q_ONE,0);if(inverted){up=v3(0,-Q_ONE,0);}V3 ahead=v3(Q_ONE,0,0);V3 r=v_cross(ahead,up);
+    V3 her=v3(0,q_int(1500),0);V3 speed=v3(q_int(fast),0,0);Leaver m=over_the_side(kite_,eye_x,eye_y,her,speed,ahead,up,true);int best=1000000;for(int i=0;i<800;i+=1){m.on(400);her=v_add(her,speed,Q_ONE/400);V3 d=v_add(m.place,her,-Q_ONE);int x=b-q_to(v_dot(d,ahead),100);int y=200+q_to(v_dot(d,up),100);int z=q_to(v_dot(d,r),100);
+        int out_=m_big_(z,-z);int o=m_small_(out_,t.last());int lead=t.at(o,1)/1000;int chord=t.at(o,2)/1000;best=m_small_(best,apart_(m_out_(x,lead,lead+chord),y-t.at(o,3)/1000,out_-o));
+        int h=m_big_(m_small_(y,f.last()),f.v[0]);int l2=f.at(h,1)/1000;int c2=f.at(h,2)/1000;best=m_small_(best,apart_(m_out_(x,l2,l2+c2),y-h,out_-k.fin_out));if(x>k.length.said().as_mm()/10+200){break;}}return best;}
+int m_big_(int a,int b){if(a>b){return a;}return b;}
+int m_small_(int a,int b){if(a<b){return a;}return b;}
+int m_out_(int v,int lo,int hi){if(v<lo){return lo-v;}if(v>hi){return v-hi;}return 0;}
+int apart_(int a,int b,int c){return q_to(q_sqrt(q_int(a*a+b*b+c*c)),1);}
