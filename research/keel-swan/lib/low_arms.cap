@@ -6,13 +6,14 @@
 // is quick enough for a score that somebody has just typed. A forearm or a hand that is under where the skirt lies goes up and out, or straight out if that is less, over half a second before and after.
 // rest: the skirt's sheet as it lies when nothing touches it, three numbers to a place, ring after ring (Tutu's `rest`).
 export Shape_ skirt_only(Physique b,List<int> rest){Shape_ o=new Shape_{b:b,thick:new List<int>(),per:PER_MM*(b.tall*1000/1750)/1000,skirt_out:new List<int>(),skirt_high:new List<int>()};
+    if(rest.len()<RINGS*AROUND*3){return o;}                // no skirt: nothing is under it
     for(int j=0;j<RINGS;j+=1){int sum=0;for(int a=0;a<AROUND;a+=1){int c=(j*AROUND+a)*3;sum+=whole_root_(rest[c]*rest[c]+rest[c+2]*rest[c+2]);}o.skirt_out.push(sum/AROUND);o.skirt_high.push(rest[j*AROUND*3+1]);}return o;}
 // How far a place on her has to go to be over the skirt, and which way: nothing if it is.
 P3 out_of_skirt_(P3 at_,At_ pel,Shape_ k){P3 rel=less(at_,pel.o);P3 q=p3(dot_(rel,pel.x),dot_(rel,pel.y)-OVER_NET*k.per,dot_(rel,pel.z));int by=k.under_skirt(q);if(by<=0){return p3(0,0,0);}
     int out=m_max(whole_root_(q.x*q.x+q.z*q.z),1);int left=k.skirt_out[RINGS-1]-out+k.per;int high=WHOLE*85/100;int go=by*85/100;int flat=WHOLE*53/100;if(left<go){high=0;go=left;flat=WHOLE;}
     P3 w=p3(q.x*flat/out,high,q.z*flat/out);w=p3((pel.x.x*(w.x>>10)+pel.y.x*(w.y>>10)+pel.z.x*(w.z>>10))>>10,(pel.x.y*(w.x>>10)+pel.y.y*(w.y>>10)+pel.z.y*(w.z>>10))>>10,(pel.x.z*(w.x>>10)+pel.y.z*(w.y>>10)+pel.z.z*(w.z>>10))>>10);return along_by(p3(0,0,0),one_long(w),go);}
 // One go. Says at how many moments an arm was still in the skirt.
-int over_skirt_once_(Dance d,Physique b,List<Fit> fit,Shape_ k){int n=d.moments();List<Rig> rigs=new List<Rig>();Pushes_ elbows=no_pushes_(n*2);Pushes_ wrists=no_pushes_(n*2);int found=0;
+int over_skirt_once_(Dance d,Physique b,List<Fit> fit,Shape_ k){if(k.skirt_out.len()==0){return 0;}int n=d.moments();List<Rig> rigs=new List<Rig>();Pushes_ elbows=no_pushes_(n*2);Pushes_ wrists=no_pushes_(n*2);int found=0;
     for(int i=0;i<n;i+=1){Rig r=placed(b,d.at(d.n[i*MOMENT]),fit);rigs.push(r);if(r.pelvis.y.y<=WHOLE*8/10){continue;}bool any=false;         // bent over, or on the floor, she has it all about her
         for(int s=0;s<2;s+=1){for(int t=0;t<4;t+=1){P3 at_=r.fore[s].put(0,-r.forearm/2,0);if(t>0){at_=r.hand[s].put(0,-(t-1)*75*k.per,0);}P3 to=out_of_skirt_(at_,r.pelvis,k);int go=whole_root_(to.x*to.x+to.y*to.y+to.z*to.z);if(go<=0){continue;}any=true;P3 w=one_long(to);wrists.most(s*n+i,w,go);elbows.most(s*n+i,w,go/2);}}if(any){found+=1;}}
     if(found==0){return 0;}
