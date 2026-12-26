@@ -64,8 +64,10 @@ against their 273 to the mouth, though the times taken are theirs.
 
 ## Size
 
-The compiler takes 250,000 syntax nodes in a program, and the shared people nearly fill that. So `sources.sh` has three lists: `CHECKING` (bodies, faces and hands,
-with nothing to photograph), `EATING` (pictures with floss and tumbler) and `SPOONING` (pictures with spoon and bowl). There is no list yet for a picture of knife and fork.
+The compiler takes 250,000 syntax nodes in a program, and the shared people nearly fill that. So `sources.sh` has four lists: `CHECKING` (bodies, faces and hands,
+with nothing to photograph), `EATING` (pictures with floss, tumbler and mug), `SPOONING` (pictures with spoon and bowl) and `DINING` (pictures with plate, knife and fork).
+
+The people in the pictures come from `person_for`, by a number, so background, face, skin, hair and eyes belong together. `dressed_clear_of` (`lib/laid.cap`) dresses them before the arm comes up: otherwise the arm sweeps a singlet off the chest.
 
 ## What is not done
 
@@ -76,6 +78,6 @@ with nothing to photograph), `EATING` (pictures with floss and tumbler) and `SPO
 - A spoon turns the forearm further than the 45 adults did, and bends the wrist back up to 51 degrees against their 25 to 32.
 - Inside the mouth itself, within 32 mm of the middle of the lips, nothing checks a spoon or fork against teeth or cheeks.
 - At the lips a mug bends the elbow to 141 to 144 degrees, close to the 145 that is its limit here, against 136 with a tumbler. A small mug, held by two or three fingers, is not done.
-- The mug, the fork and the plate have no picture yet, and food on a plate does not get less.
+- A picture shows what is cut from the food and what has been eaten of it; the checks still take the food as whole. The dinner is a plain slab, about 15 mm thick, and nothing lies beside it.
 - How hard food is to cut is not worked out: a cut takes four strokes, stops about 4 mm above the plate, and what is left is taken to pull apart.
-- A cup by its handle; and the same holding and lifting by the robot hands.
+- The same holding and lifting by the robot hands: the spoon is handed over, the rest is not started.

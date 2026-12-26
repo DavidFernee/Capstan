@@ -1,0 +1,31 @@
+// Keel eating: cutlery. A plate, a fork, a knife, and what is being cut with them, as things to stand before a camera. The sizes are dinner's.
+// What is on the plate, from one place to another across it, lying in `c`: x across, y up from the plate, z away from who eats it. mm.
+Carved slab_drawn_(At_ c,int from_,int to,int skin,int inside,int seed){Carved g=carved();int k=g.part(OF_PLAIN,skin,seed);g.parts[k].extra=430;int cut_=g.part(OF_PLAIN,inside,seed+1);g.parts[cut_].extra=380;int rows=m_max((to-from_)/2,2);int round=48;int half_=SLAB/2;
+    for(int e=0;e<rows+3;e+=1){int i=m_clamp(e-1,0,rows);int u=from_*32+(to-from_)*32*i/rows;int left=m_max(1024-(u/32)*(u/32)*1024/(half_*half_),0);int size=whole_root_(whole_root_(left*1024)*1024);
+        for(int j=0;j<round;j+=1){int t=j*WHOLE_TURN/round;int co=turn_cosine_(t)/1024;int si=turn_sine_(t)/1024;int z=whole_root_(m_abs(co)*1024);int y=whole_root_(m_abs(si)*1024);if(co<0){z=-z;}if(si<0){y=-y;}
+            int lump=fx_noise(u*3,z*FOOD_DEEP/20,y*20,8,seed)*24/65536;P3 q=c.put(u,(1024+y)*FOOD_TALL*PER_MM/2048*(700+size*324/1024)/1024+m_max(y,0)*lump/1024,z*FOOD_DEEP*PER_MM/2048*size/1024+lump);g.pos.push(q.x);g.pos.push(q.y);g.pos.push(q.z);P3 w=c.way(0,si<<10,co<<10);g.nor.push(w.x>>6);g.nor.push(w.y>>6);g.nor.push(w.z>>6);for(int n=0;n<3;n+=1){g.grain.push(0);}}}
+    for(int i=1;i<rows+1;i+=1){for(int j=0;j<round;j+=1){int a=i*round+j;int b=i*round+(j+1)%round;g.face_(k,a,b,a+round,false);g.face_(k,b,b+round,a+round,false);}}smoothed_out_(g);
+    // The two ends, flat where it has been cut.
+    for(int s=0;s<2;s+=1){int base=s*(rows+2)*round;int n=2*s-1;P3 w=c.way(n*WHOLE,0,0);for(int j=0;j<round;j+=1){int at_=(base+j)*3;g.nor[at_]=w.x>>6;g.nor[at_+1]=w.y>>6;g.nor[at_+2]=w.z>>6;}for(int j=1;j<round-1;j+=1){g.face_(cut_,base,base+j,base+j+1,s==1);}}
+    size_up(g);return g;}
+const int FOOD_TALL=15;const int FOOD_DEEP=62;                       // mm: how thick it is, as the plate's `full` has it, and how far from front to back
+P3 moved_with_(At_ was,At_ now,P3 q){P3 v=was.back(q);return now.put(v.x,v.y,v.z);}
+// All that is left of the food: what lies on the plate, and the piece on the fork from when it is cut off until it is in the mouth.
+export List<Carved> food_drawn(Dinner d,Stance base,int ms,At_ now,int skin,int inside){List<Carved> l=new List<Carved>();Physique b=d.eats.b;At_ ch=chest_frame(b,boned(b,d.eats.leaning(base,0)));int a=2*d.eats.side-1;a=-a;P3 ahead=one_long(p3(ch.z.x,0,ch.z.z));P3 aside=one_long(p3(ch.x.x,0,ch.x.z));
+    At_ c=new At_{o:along_by(d.eats.stands,p3(0,WHOLE,0),FLOOR*PER_MM/10),x:aside,y:p3(0,WHOLE,0),z:ahead};int lies=d.slab/2;
+    for(int i=0;i<d.cut.len();i+=1){if(ms<d.cut[i]){continue;}int near=lies-PIECE;if(ms<d.eats.taken[i].there+320){At_ was=d.at(base,d.cut[i]).fork;P3 o=moved_with_(was,now,c.o);At_ e=new At_{o:o,x:one_long(less(moved_with_(was,now,along_by(c.o,c.x,4096)),o)),y:one_long(less(moved_with_(was,now,along_by(c.o,c.y,4096)),o)),z:one_long(less(moved_with_(was,now,along_by(c.o,c.z,4096)),o))};l.push(slab_drawn_(e,m_min(a*near,a*lies),m_max(a*near,a*lies),skin,inside,9));}lies=near;}
+    if(lies> -d.slab/2){l.push(slab_drawn_(c,m_min(-a*d.slab/2,a*lies),m_max(-a*d.slab/2,a*lies),skin,inside,9));}return l;}
+// A fork of steel with four tines, their tips down: its back is up.
+export Carved fork_drawn(Tool w,At_ z){Carved g=carved();int k=g.part(OF_PLAIN,0xB9BDC2,6);g.parts[k].extra=260;int half_=w.head/2;List<P3> p=new List<P3>();List<int> wide=new List<int>();List<int> thick=new List<int>();
+    for(int i=0;i<=16;i+=1){int far=(w.long_-w.head)*(16-i)/16;p.push(spoon_handle(w,z,far));wide.push(55+45*far/(w.long_-w.head));thick.push(m_min(w.thick,30+far/6));}
+    for(int i=1;i<=8;i+=1){int far=-half_+i*(half_-40)/8;p.push(z.put(0,arched_(w,far)*PER_MM/10,far*PER_MM/10));wide.push(55+(w.wide-55)*softly(i,0,7)/1024);thick.push(24);}bar_along_(g,k,p,wide,thick,z.x);
+    for(int n=0;n<4;n+=1){List<P3> q=new List<P3>();List<int> a=new List<int>();List<int> t=new List<int>();for(int i=0;i<=8;i+=1){int far=-70+(half_+70)*i/8;q.push(z.put((2*n-3)*(w.wide-34)/6*PER_MM/10,arched_(w,far)*PER_MM/10,far*PER_MM/10));a.push(34-i*2);t.push(24-i*2);}bar_along_(g,k,q,a,t,z.x);}
+    size_up(g);return g;}
+int arched_(Tool w,int far){int half_=w.head/2;return w.deep*(half_*half_-far*far)/(half_*half_);}
+// A table knife: its blade on its edge, as dinner has it.
+export Carved knife_drawn(At_ z){Carved g=carved();int k=g.part(OF_PLAIN,0xB9BDC2,6);g.parts[k].extra=240;List<P3> p=new List<P3>();List<int> tall=new List<int>();List<int> thick=new List<int>();
+    for(int i=0;i<=20;i+=1){int far=60-BLADE*i/20;int up=BLADE_TALL;if(i<5){up=40+(BLADE_TALL-40)*(1024-(5-i)*(5-i)*1024/25)/1024;}p.push(z.put(0,up*PER_MM/20,far*PER_MM/10));tall.push(up);thick.push(18);}bar_along_(g,k,p,tall,thick,z.y);
+    List<P3> q=new List<P3>();List<int> a=new List<int>();List<int> t=new List<int>();int back=60-BLADE;for(int i=0;i<=12;i+=1){q.push(z.put(0,BLADE_TALL*PER_MM/20,(back+20-(KNIFE_LONG-BLADE+20)*i/12)*PER_MM/10));int fat=80;if(i==0||i==12){fat=56;}a.push(fat);t.push(fat);}bar_along_(g,k,q,a,t,z.y);size_up(g);return g;}
+// A plate, as the checks have it: flat to its foot, then up to its rim.
+export Carved plate_drawn(Dish d,P3 stands,int rgb){Carved g=carved();int k=g.part(OF_PLAIN,rgb,8);g.parts[k].extra=260;string far="0 0";string out=$"0 {d.foot/2+30}";for(int i=1;i<=9;i+=1){far=far+$" {d.tall*i/9}";out=out+$" {dish_wall(d,d.tall*i/9)+30}";}for(int i=9;i>=3;i-=1){far=far+$" {d.tall*i/9+4}";out=out+$" {dish_wall(d,d.tall*i/9)}";}
+    lathe_(g,k,stands,p3(0,WHOLE,0),nums(far+$" {FLOOR} {FLOOR}"),nums(out+$" {d.foot/2} 0"),96);size_up(g);return g;}
