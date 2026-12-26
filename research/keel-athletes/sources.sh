@@ -20,6 +20,11 @@ BODIES=$(without "touch face feeling weather curl weathered rod solid skull any_
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
-MATCHES="$(without "likeness feeling tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
-TRAINED="$(without "outline scenes anyone likeness crowd feeling tape oval touch borne") $N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"      # what training does to somebody, and what they can then do: in place of $PHOTO
+LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
+PEELED="$BODIES $EASEL $LAYERS"
+SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
+MATCHES="$(without "likeness feeling crowd tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"
+TRAINED="$(without "outline scenes anyone likeness crowd feeling tape oval touch borne") $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
+SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
 K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body

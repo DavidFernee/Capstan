@@ -22,7 +22,8 @@ export void eye_look(Look_ k,Stock_ s,int x,int y,int z){
     k.rough=70;k.shine=560;int r=whole_root_(x*x+y*y);if(z<0){r=1000;}int iris=198;int pupil=56;
     if(r>iris){k.r=1190;k.g=1080;k.b=990;int w=m_clamp((r-iris-60)*3,0,500);tint_to(k,1230,760,640,w);int v=soft(x*3+y,y*2,60);if(v>700){tint_to(k,1230,520,450,(v-700)*w/900);}int l=m_clamp((iris+26-r)*30,0,700);tint_to(k,700,650,650,l);}
     else if(r>pupil){int a=0;if(r>0){a=(x*1000/r+1000)*40+(y*1000/r+1000)*7;}int v=dice(a/2600,s.seed)/3+500+(r-pupil)*2;int c=s.which;k.r=((c>>16)&255)*((c>>16)&255)*4096/65025*v/800;k.g=((c>>8)&255)*((c>>8)&255)*4096/65025*v/800;k.b=(c&255)*(c&255)*4096/65025*v/800;int grey=(k.r+k.g+k.b)/3;tint_to(k,grey,grey,grey,120);times_(k,640,640,640);int edge=m_clamp((r-iris+44)*20,0,640);times_(k,1000-edge,1000-edge,1000-edge);}
-    else{k.r=22;k.g=20;k.b=20;}}
+    else{k.r=22;k.g=20;k.b=20;}
+    int lid=m_clamp((y-30)*4,0,480);times_(k,1000-lid,1000-lid,1000-lid);}                                  // the shade of the upper lid and its lashes
 // Hair: which is its colour, g0 what is this one hair's own, g1 how far along from the root.
 export void hair_look(Look_ k,Stock_ s,int g0,int g1,int g2){int c=s.which;int v=640+g0*1150/1000;if(g1<120){v=v*(700+g1*300/120)/1000;}k.r=((c>>16)&255)*((c>>16)&255)*4096/65025*v/1000;k.g=((c>>8)&255)*((c>>8)&255)*4096/65025*v/1000;k.b=(c&255)*(c&255)*4096/65025*v/1000;if(g2>0){int w=m_min(g2,1000);k.r=(k.r*(1000-w)+2300*w)/1000;k.g=(k.g*(1000-w)+2280*w)/1000;k.b=(k.b*(1000-w)+2260*w)/1000;}k.rough=600;k.shine=0;k.sheen=-1;}
 export void blade_look(Paints p,Look_ k,int px,int py,int pz,int high,int own,int foot){
@@ -35,7 +36,7 @@ export void ground_look(Paints p,Look_ k,int field,int px,int pz,int foot){
     int x=px/PER_MM;int z=pz/PER_MM;p.rgb(k,p.court_a);bool key=x>-2450&&x<2450&&z>-1500&&z<4300;if(key){p.rgb(k,p.court_b);}int r=whole_root_(x*x+(z+1500)*(z+1500));
     bool line=(m_abs(m_abs(x)-2450)<26&&z>-1500&&z<4326)||(m_abs(z-4300)<26&&m_abs(x)<2476)||(m_abs(r-6750)<26&&z>-1500)||(z< -1450&&z> -1500)||(m_abs(whole_root_(x*x+(z-4300)*(z-4300))-1800)<26);
     if(line){tint_to(k,2900,2900,2850,900-soft(px,pz,900)/5);}int v=(soft(px,pz,48)-512)*110/512+(soft(px+77777,pz,2600)-512)*130/512+(soft(px+7777,pz,16000)-512)*120/512;times_(k,1000+v,1000+v,1000+v);k.rough=560;k.shine=560;}
-export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){if(matter==OF_SKIN){return skin_net(x,y,z,axis)*2100/1000;}int cell=34;int m=5200;if(matter==OF_BALL){cell=52;m=6400;x=g0;y=g1;z=g2;}if(matter==OF_CLOTH){cell=70;m=2600;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
+export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){if(matter==OF_SKIN){return skin_net(x,y,z,axis)*5200/1000;}int cell=34;int m=5200;if(matter==OF_BALL){cell=52;m=6400;x=g0;y=g1;z=g2;}if(matter==OF_CLOTH){cell=70;m=2600;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
 export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
     int m=s.matter;
     if(m==OF_SKIN&&s.extra>0){own_look(k,p.hides[(s.extra-1)/32],(s.extra-1)%32,g0,g1,g2,px,py,pz,foot,near);return;}
