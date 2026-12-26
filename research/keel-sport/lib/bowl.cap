@@ -58,6 +58,7 @@ export struct Bowl { int rx;int rz;List<Tier> tiers;List<P3> edge;List<P3> outwa
         for(int k=i-1;k<=i;k+=1){self.strip(s,CONCRETE,stone,k,o,y,in_,y);self.strip(s,CONCRETE,dark,k,e,high,in_,high);self.strip(s,CONCRETE,stone,k,e,high,e,t.level[b]+950);self.strip(s,CONCRETE,stone,k,e+130,t.level[b],e+130,t.level[b]+950);self.strip(s,CONCRETE,stone,k,e,t.level[b]+950,e+130,t.level[b]+950);self.strip(s,CONCRETE,dark,k,in_,y,in_,high);}
         for(int side=-1;side<=1;side+=2){int k=i+side;for(int r=a;r<b;r+=1){int o0=t.back+r*t.run;int top=t.level[r]+950;quad(s,0,CONCRETE,stone,self.at_(k,o0,y),self.at_(k,o0+t.run,y),self.at_(k,o0+t.run,top),self.at_(k,o0,top),0,0,9,9);P3 p=self.at_(k,o0,top);P3 q=self.at_(k,o0+t.run,top);tube(s,METAL,0xB9BEC2,p_add(p,0,40,0),p_add(q,0,40,0),28,28,6,false);}
             quad(s,0,CONCRETE,dark,self.at_(k,e,y),self.at_(k,in_,y),self.at_(k,in_,high),self.at_(k,e,high),0,0,9,9);}}
+    // Everybody faces the ground, whichever way round the fence was laid out.
     // How far round the fence, mm, at an offset; and every seat, in bays with a stair between. Stood in the estate as kinds: the seat itself, or
     // somebody in it. full: how many of each thousand are taken, tier by tier. Gives how many seats there are.
     int seat(Estate e,int empty,Audience who,List<int> full){int n=0;for(int q=0;q<self.tiers.len();q+=1){Tier t=self.tiers[q];int tenants=0;if(q<full.len()){tenants=full[q];}for(int r=0;r<t.rows;r+=1){n+=self.row_(e,t,q,r,empty,who,tenants);}}return n;}
@@ -70,7 +71,7 @@ export struct Bowl { int rx;int rz;List<Tier> tiers;List<P3> edge;List<P3> outwa
             int many=m_max(l-left-right,0)/t.seat_every;int at_=left+(l-left-right-many*t.seat_every)/2+t.seat_every/2;int k=0;int party=0;int gap=0;bool fresh=true;int first=0;
             for(int c=0;c<many;c+=1){while(k<BAY-1&&far[k+1]<at_){k+=1;}P3 a=p[k];P3 b=p[k+1];P3 m=p_mix(a,b,at_-far[k],m_max(far[k+1]-far[k],1));P3 w=p_sub(b,a);int seed=q*7919+r*977*31+i0*37+c;n+=1;at_+=t.seat_every;if(empty<0&&tenants==0){continue;}
                 bool free=true;for(int g=0;g<self.bare.len();g+=1){Clearing_ z=self.bare[g];int dx=m.x-z.at_.x;int dz=m.z-z.at_.z;if(dx*dx+dz*dz<z.r*z.r&&m_abs(m.y-z.at_.y)<3500){free=false;}}if(!free){n-=1;continue;}
-                int face_=turned_to(w.z,-w.x);int here=tenants*(500+soft(m.x+500000,m.z+500000+q*9000,9000))/1000;
+                P3 away=self.outward[self.turn_(i0+k)];int face_=turned_to(-w.z,w.x);if(w.z*away.x-w.x*away.z<0){face_=turned_to(w.z,-w.x);}int here=tenants*(500+soft(m.x+500000,m.z+500000+q*9000,9000))/1000;
                 if(party==0&&gap==0){int z=dice(seed,21);party=1;if(z>184){party=2;}if(z>573){party=3;}if(z>757){party=4;}if(z>931){party=5+dice(seed,24)/341;}gap=(party*(1000-m_clamp(here,1,1000))*dice(seed,25)/m_clamp(here,1,1000)+256)/512;if(fresh&&gap>0){int cut=dice(seed,26)*(party+gap)/1024;if(cut>=party){gap=party+gap-cut;party=0;}else{party-=cut;}}fresh=false;first=seed;}
                 if(here>0&&party>0){party-=1;e.put_at(who.kind(e,m,face_,seed,first,false),m,face_,TO_A_MM,seed);}else{if(gap>0){gap-=1;}if(empty>=0){e.put_at(empty,m,face_,1,seed);}}
                 // Now and then somebody on the stairs, going for something or coming back.

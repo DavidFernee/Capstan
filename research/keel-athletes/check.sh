@@ -65,6 +65,9 @@ make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 
 # A whole match: the score, the running and the temperaments, about a minute through C and several in the native compiler's program.
 make_ whole_match $ACTS_ "$N/football/game/match.cap"
 make_ cast $ACTS_ "$N/football/game/cast.cap"; ( cd "$N/football/takes"; ../../build/cast 8 1044700 100 97 && ../../build/cast 8 1197200 60 97 && ../../build/cast 8 1044700 100 96 && ../../build/cast 8 1197200 60 96 ) || bad=1
+# The training drills whose movement is clean so far (football/training): 900000 and a drill's number in place of a match. 5, 7, 8 and 10 to 13 have faults still, listed in its README.
+( cd "$N/football/takes"; for k in 1 2 3 4 6 9; do ../../build/cast 90000$k 1000 180 96 || exit 1; done ) || bad=1
+make_ timed $ACTS_ "$N/football/training/timed.cap"; for k in 1 2 4; do ( cd "$N/football/takes"; ../../build/timed $k ) || bad=1; done
 make_ whistles $WHISTLES_ "$N/football/game/whistles.cap"
 make_ dressed $DRESSED_ "$N/football/game/dressed.cap"
 make_ parted $MOVER_ "$N/football/game/acted.cap" "$N/football/game/parted.cap"

@@ -46,8 +46,11 @@ export Sitter? sitter(Tainted t){
     if(r.at_!=t.len()){return none;}return s;}
 int which_husk_(int detail){if(detail>FELT_AS_FAR){return (FELT_AS_FAR+1)*(FACES_+1)+(detail-FELT_AS_FAR-1)*2;}return detail*(FACES_+1);}
 // Somebody in the act of whatever it is, in triangles, sixteenths of a millimetre, facing -x. detail: 0 for all they have, up to DETAILS-1 for the least. The face goes with what they are doing; from far off it cannot be seen.
+// A thick coat is pressed flat by the back of the seat and does not come out through it. The back stands 200 mm behind them at its foot and 290 at its top, 400 and 800 mm up (seat_ in lib/bowl).
+const int PRESSED_=8;                              // mm of cloth left between them and the plastic
+void leant_back_(Scene s){List<int> p=s.pos;for(int i=0;i+2<p.len();i+=3){int up=p[i+1]/TO_A_MM;if(up<250||up>815){continue;}int back=(200+(up-400)*90/400-PRESSED_)*TO_A_MM;if(p[i]>back){p[i]=back;}}}
 export Scene likeness(Sitter who,int how,int step,int gaze,int detail){
-    bool near=detail<=FELT_AS_FAR;int k=which_husk_(detail);int from=seat_pose(how,step,gaze)*POSE_LONG;Scene s=bent_body(who.husks[k],who.moves,from,near,true);int face=0;if(near){face=who.face[how];}bent_too(s,who.husks[k+1+face],who.moves,from,near,true);if(near){box_of(s);}else{smoothed_(s);}return s;}
+    bool near=detail<=FELT_AS_FAR;int k=which_husk_(detail);int from=seat_pose(how,step,gaze)*POSE_LONG;Scene s=bent_body(who.husks[k],who.moves,from,near,true);int face=0;if(near){face=who.face[how];}bent_too(s,who.husks[k+1+face],who.moves,from,near,true);if(!on_feet(how)){leant_back_(s);}if(near){box_of(s);}else{smoothed_(s);}return s;}
 void smoothed_(Scene s){List<int> p=s.pos;List<int> m=s.nor;List<int> f=s.tri;for(int i=0;i<m.len();i+=1){m[i]=0;}for(int i=0;i+2<f.len();i+=3){int a=f[i]*3;int b=f[i+1]*3;int d=f[i+2]*3;int ux=p[b]-p[a];int uy=p[b+1]-p[a+1];int uz=p[b+2]-p[a+2];int vx=p[d]-p[a];int vy=p[d+1]-p[a+1];int vz=p[d+2]-p[a+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;
         m[a]=m[a]+x;m[a+1]=m[a+1]+y;m[a+2]=m[a+2]+z;m[b]=m[b]+x;m[b+1]=m[b+1]+y;m[b+2]=m[b+2]+z;m[d]=m[d]+x;m[d+1]=m[d+1]+y;m[d+2]=m[d+2]+z;}
     for(int i=0;i+2<m.len();i+=3){P3 q=p_unit(p3(m[i],m[i+1],m[i+2]));m[i]=q.x;m[i+1]=q.y;m[i+2]=q.z;}box_of(s);}

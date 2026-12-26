@@ -21,3 +21,5 @@
   Twenty-four different people make up the crowds, and they wear outfits from the modern fashion library.
   Perth Stadium, Adelaide Oval, Sydney Football Stadium, Melbourne Rectangular Stadium, Stadium Australia, Western Sydney Stadium, Lang Park and Kardinia Park have outsides of their own, and three grounds that were mirror images are the right way round.
   In a match nobody is drawn in a position a body can't reach, and two players who are not in a contest never go through each other.
+  Footballers can be put through thirteen training drills, from the 20 metre sprint to tackling and ruck work, and be timed at them.
+  Spectators sit facing the ground, which they did not before, and no coat comes out through the back of a seat.

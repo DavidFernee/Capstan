@@ -9,7 +9,7 @@
 // THE RULES are the women's league's, 2026: sixteen on the ground and five waiting, sixty changes; four quarters of fifteen minutes in which the clock stops only for a goal, and two more in which it stops whenever the ball is dead;
 // the ball thrown up, never bounced; five, six and five at a centre ball-up; between the arcs, out of bounds off a kick or a handball is a free kick to the others; eight seconds to kick in.
 // x runs from goal to goal and z across, mm, from the middle.
-export const int BEAT_MS=100;const int A_SIDE=16;export const int SQUAD=21;export const int UMPIRES=9;export const int ON_GROUND=2*A_SIDE+UMPIRES;
+export const int BEAT_MS=100;export const int A_SIDE=16;export const int SQUAD=21;export const int UMPIRES=9;export const int ON_GROUND=2*A_SIDE+UMPIRES;
 const int GOAL_HALF=3200;const int BEHIND_HALF=9600;const int ARC=50000;
 // What the ball is doing.
 export const int IT_IS_DEAD=0;export const int IT_IS_LOOSE=1;export const int IT_IS_HELD=2;export const int IT_IS_IN_FLIGHT=3;export const int IT_IS_GRABBED=4;      // GRABBED: she who has it has been tackled, and it is being settled
@@ -38,10 +38,10 @@ export Her her(int side,int who){Able p=able_of(side,who);int foot=p.best(KICKIN
     spot:-1,x:0,z:0,vx:0,vz:0,down:0,ran:0,lately:0,lead_x:0,lead_z:0,lead_till:0,quickest:0,over:0,did:new List<int>(DEEDS,0),metres:0,plays:0,to_x:0,to_z:0,to_till:0};}
 // How far a ball kicked so fast, mm/s, goes: 35 degrees up, the air slowing it as keel-sport/lib/ball has it.
 int carries_(int v){Flight_ f=flies_(v,35);return f.far;}
-struct Flight_ { int far;int ms;int high; }
+export struct Flight_ { int far;int ms;int high; }
 Flight_ flies_(int v,int deg){int vx=v*(turn_cosine_(deg*WHOLE_TURN/360)>>10)/1024;int vy=v*(turn_sine_(deg*WHOLE_TURN/360)>>10)/1024;int x=0;int y=500000;int t=0;int high=0;while(y>0&&t<8000){int s=whole_root_(vx*vx+vy*vy);int d=6*281*420*(s/10)/430/10;vx-=vx*d/100000000;vy-=vy*d/100000000+98;x+=vx/100*1000/1000;y+=vy*10;high=m_max(high,y/1000);t+=10;}return new Flight_{far:x,ms:t,high:high};}
 // How long a kick of so far is in the air, ms, and how high it goes, mm: short ones are kicked flat and hard.
-Flight_ kicked_so_far_(int far){int deg=35;if(far<28000){deg=24;}int lo=6000;int hi=34000;for(int i=0;i<11;i+=1){int v=(lo+hi)/2;if(flies_(v,deg).far<far){lo=v;}else{hi=v;}}return flies_(hi,deg);}
+export Flight_ kicked_so_far_(int far){int deg=35;if(far<28000){deg=24;}int lo=6000;int hi=34000;for(int i=0;i<11;i+=1){int v=(lo+hi)/2;if(flies_(v,deg).far<far){lo=v;}else{hi=v;}}return flies_(hi,deg);}
 export struct Moment { int ms;int quarter;int clock;int ball;int bx;int by;int bz;int holder;List<int> x;List<int> z;List<int> who; }           // holder: which of the people has it, or -1; who: which of her squad each is
 List<int> nine_(int a,int b,int c,int d,int e,int f,int g,int h,int i){List<int> q=new List<int>();q.push(a);q.push(b);q.push(c);q.push(d);q.push(e);q.push(f);q.push(g);q.push(h);q.push(i);return q;}
 List<int> these_(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k,int l,int m,int n,int o,int p){List<int> r=nine_(a,b,c,d,e,f,g,h,i);r.push(j);r.push(k);r.push(l);r.push(m);r.push(n);r.push(o);r.push(p);return r;}
@@ -56,8 +56,8 @@ export List<int> comes_to_rest(int take){List<int> l=new List<int>();int a=116;i
 const int THROWN_FROM=8400;                    // mm a boundary umpire throws the ball in, as in the takes
 const int THROWN_UP=0;const int OUT_BY_HAND=1;const int FREE_TO_HER=2;const int FREE_AGAINST=3;const int SPILLED=4;        // what comes of a tackle
 const int OUT_BY_HAND_OF=300;                  // of a thousand tackles from the front or the side, how many times she gets a handball away
-const int RUCKS_LAND=900;const int THEY_LAND=900;       // ms after the ball is touched
-const int GETS_UP=3900;                        // ms from the meeting to when both are up and can play again
+export const int RUCKS_LAND=900;export const int THEY_LAND=900;       // ms after the ball is touched
+export const int GETS_UP=3900;                        // ms from the meeting to when both are up and can play again
 // How much wider the ball goes in a match than on the training track, thousandths, and wider again at goal: set so that shots are as good as the league's.
 const int IN_A_MATCH=1950;const int AT_GOAL=2700;
 // Near goal the ground is crowded, and fewer kicks to somebody of her own are held.
@@ -87,7 +87,7 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
     void sends(int i,int x,int z,bool foot,bool shot){Her h=self.on_(i);self.fx=h.x;self.fz=h.z;int near=9000;int o=self.nearest(1-i/A_SIDE,h.x,h.z,-1);if(o>=0){near=far_off_(h.x,h.z,self.on_(o).x,self.on_(o).z);}int far=m_max(far_off_(h.x,h.z,x,z),1);int hurry=1000+m_max(5000-near,0)*1500/5000;if(self.since>9000){hurry=1000;}hurry=hurry*IN_A_MATCH/1000;if(shot){hurry=hurry*AT_GOAL/1000;}hurry=m_max(hurry*h.t.of_calm(1200,800)/1000,1000);
         int ways=self.luck.about(h.wide*hurry/1000);int over=self.luck.about(75*hurry/1000);if(!foot){ways=self.luck.about(70*hurry/1000);over=self.luck.about(60);}int go=m_min(far*(1000+over)/1000,h.far);if(!foot){go=m_min(go,15000);}int dx=x-h.x;int dz=z-h.z;
         self.tx=h.x+(dx-dz*ways/1000)*go/far;self.tz=h.z+(dz+dx*ways/1000)*go/far;self.flat_=go;self.state=IT_IS_IN_FLIGHT;self.from_kick=foot;self.shot=shot;self.t0=self.now;self.holder=-1;self.touched=-1;self.last_side=i/A_SIDE;self.last_disposed=true;self.kicker=i;
-        if(foot){Flight_ f=kicked_so_far_(go);self.t1=self.now+f.ms;self.high=f.high;h.metres+=go/1000;self.tell(DID_KICK,i/A_SIDE,i,go);if(shot){self.tell(DID_SHOT,i/A_SIDE,i,far);}}else{self.t1=self.now+m_max(go*1000/9500,150);self.high=1500;self.tell(DID_HANDBALL,i/A_SIDE,i,go);}}
+        if(foot){Flight_ f=kicked_so_far_(go);self.t1=self.now+f.ms;self.high=f.high;h.metres+=go/1000;self.tell(DID_KICK,i/A_SIDE,i,go);if(shot){self.tell(DID_SHOT,i/A_SIDE,i,far);}}else{self.t1=self.now+m_max(go*1000/9500,150);self.high=hand_high_(self.t1-self.now);self.tell(DID_HANDBALL,i/A_SIDE,i,go);}}
     // ---- what she does with it
     int room_about(int i,int x,int z){int o=self.nearest(1-i/A_SIDE,x,z,-1);if(o<0){return 20000;}return far_off_(x,z,self.on_(o).x,self.on_(o).z);}
     bool shoots(int i,int most){Her h=self.on_(i);int s=i/A_SIDE;int d=self.to_goal(s,h.x,h.z);if(d>m_min(h.far-2000,most)){return false;}int open=m_abs(h.x-self.way(s)*self.e)*1000/m_max(d,1);return open>560||d<12000;}                    // open: how square on she is
@@ -221,7 +221,9 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
     // Until the last siren, or until to_ms. kept: a moment is kept every so many tenths of a second, or none if it is 0.
     void plays_on(int kept){int n=0;while(self.step()){if(self.now>self.to_ms){break;}if(kept>0&&n%kept==0&&self.now>=self.from_ms){self.keeps();}n+=1;if(n>120000){break;}}}
 }
-int m_isqrt_(int v){return whole_root_(m_max(v,0));}
+// How high something rises between two of a height, in so long, mm: half as long up, as the earth pulls.
+export int hand_high_(int ms){return EARTH*(ms*ms/1000)/8000;}
+export int m_isqrt_(int v){return whole_root_(m_max(v,0));}
 export Game game(int first,int second,int long_,int wide,int seed){List<Her> l=new List<Her>();List<int> on=new List<int>();for(int s=0;s<2;s+=1){int side=first;if(s==1){side=second;}for(int i=0;i<SQUAD;i+=1){Her h=her(side,i);if(i<A_SIDE){h.spot=i;on.push(s*SQUAD+i);}l.push(h);}}
     Game g=new Game{e:long_/2,w:wide/2,luck:new Luck_{s:(seed*7919+104729)&0x7FFFFFFF},all_:l,on:on,goals:new List<int>(2,0),behinds:new List<int>(2,0),changes:new List<int>(2,0),told:new List<Told>(),film:new List<Moment>(),contests:new List<Contest_>(),now:0,quarter:0,clock:0,ticking:false,siren:false,state:IT_IS_DEAD,again:FROM_CENTRE,wait:3000,side_to:-1,kicker:-1,bx:0,bz:0,by:0,bvy:0,bvx:0,bvz:0,holder:-1,since:0,run_from_x:0,run_from_z:0,fx:0,fz:0,tx:0,tz:0,t0:0,t1:0,high:0,flat_:0,shot:false,from_kick:false,touched:-1,last_side:-1,last_disposed:false,tackler:-1,how:0,think:0,ux:nine_(-30000,0,30000,-20000,20000,-20000,20000,-long_/2,long_/2),uz:nine_(0,1000,0,-60000,-60000,60000,60000,0,0),inside:0,breath:0,why:0,rest_:0,from_ms:0,to_ms:1<<40};
     for(int i=0;i<8;i+=1){int _v=g.luck.next();}for(int i=0;i<2*A_SIDE;i+=1){Her h=g.on_(i);Spot_ q=g.home_(i);h.x=q.x;h.z=q.z;}return g;}
