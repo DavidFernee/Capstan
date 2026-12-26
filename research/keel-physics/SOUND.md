@@ -148,30 +148,31 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 
 | Part | How | From |
 |---|---|---|
-| Jet and edge | A bend that grows on its way to the edge and arrives late | the flute model of [arXiv 1402.3143](https://arxiv.org/abs/1402.3143). That bends travel at 0.3 of the jet is the low end of what it gives; how much of the jet lags, the hiss, and a loss in the window 0.3 of theirs are ours |
+| Jet and edge | A bend that grows on its way to the edge and arrives late | the flute model of [arXiv 1402.3143](https://arxiv.org/abs/1402.3143). That bends travel at 0.3 of the jet is the low end of what it gives; how much of the jet lags, and a loss in the window 0.3 of theirs are ours |
 | Chamber, with a pea | A round box 19 mm across, slit 1.6 mm, edge 6.4 mm away | the police whistle described under [Physics of whistles](https://en.wikipedia.org/wiki/Physics_of_whistles); 16 mm wide is ours, and how much air moves in the window is **set by the pitch of a real one** |
 | Chambers, without | Three pipes shut at one end, 6.82 mm across, 21.5, 21.75 and 23 mm long | [US patent 4,821,670](https://patents.google.com/patent/US4821670); slit and windows are ours, and the air that moves outside each, 10 mm of it, is **set by the pitch of a real one** |
 | Pea | A cork ball of 10 mm that rubs, bounces, wanders from side to side, and is struck by the jet as it passes the window | sizes, rubbing, how hard and how unevenly it is struck, and how much it hinders the window are ours |
 | The blow (`blast`) | The breath comes on over up to 90 thousandths of a second, wavers and falls away | shaped after the recordings |
 
-Held beside real whistles, which are a yardstick only: a ball whistle from [VCSL](https://github.com/sgossner/VCSL) (CC0), and three blows of a Fox 40, which has no pea, recorded by a robot football team. Ours is heard in the hall.
+Held beside real whistles, which are a yardstick only: a ball whistle from [VCSL](https://github.com/sgossner/VCSL) (CC0), a short and a long blow of another with a pea from the [General MIDI sound sets](https://github.com/paulrosen/midi-js-soundfonts), and of a third, lower one from [freepats](https://github.com/feross/freepats); and three blows of a Fox 40, which has no pea, recorded by a robot football team. Ours is heard in the hall.
 
 | | Ours | Real |
 |---|---|---|
-| Pitch with a pea, blown firmly | 2,719 a second on average, mostly 2,624 to 2,789 | 2,670, mostly 2,555 to 2,777 |
-| The pea's trill | about 40 times a second and uneven | 34 to 42, uneven |
-| How far the loudness strays | 4.0 dB | 3.5 dB |
-| Tones without a pea | 2,597, 2,689 and 2,795 | 2,602, 2,700 and 2,808 |
-| Noise between the tones, with a pea | 55 dB under the note | 40 to 48 |
-| Noise between the tones, without | 56 dB under | 35 to 39, in a noisy room |
+| Pitch with a pea, blown firmly | 2,721 a second on average, mostly 2,637 to 2,777 | 2,670, mostly 2,555 to 2,777; 2,763, mostly 2,578 to 2,883; a lower one 2,080 |
+| The pea's trill | about 70 times a second and uneven | 34 to 42; 75; 100 |
+| How far the loudness strays | 3.6 dB | 3.5; 2.3; 1.5 dB |
+| Tones without a pea | 2,643 and 2,748 (the two shortest pipes sound as one) | 2,602, 2,700 and 2,808 |
+| Noise between the tones, with a pea | 41 dB under the note | 34 to 49 |
+| Noise between the tones, without | 45 dB under | 35 to 39, in a noisy room |
 | Loudness at a metre | 106 dB, blown firmly | [about 103 dB(A)](https://www.windytan.com/2015/10/pea-whistle-steganography.html) for one with a pea; peaks of [113 to 126](https://physics.byu.edu/docs/thesis/342) over 26 recordings |
 | Blown harder | the note rises 11% | rises only slightly (the police whistle) |
 
 **Not right yet**
 
-- There is less noise between the tones than in the recordings. How much of theirs is the room and the microphone is not known.
-- Only one real whistle with a pea has been compared, and it was made for music. How far a real pea bends the note is from that one.
-- A real whistle often slides up into its note from an overtone in the first few hundredths of a second. This one slides, but without the overtone.
+- The noise is **set by the recordings**, and how much of theirs is the room and the microphone is not known. Without a pea ours is still 6 to 10 dB too clean.
+- The three real whistles with a pea were recorded for music, and none is known to be an umpire's.
+- One of the three slides into its note through an overtone in the first few hundredths of a second. This one slides, but without the overtone; the other two start as quickly as ours.
+- Without a pea a real one sounds three tones; two of our pipes pull each other into one.
 - One breath blown firmly lasts 1.6 seconds. That rests on the slit's height, and a whistle for sport may have a narrower one.
 - That a whistle sends about 20 dB less behind the whistler is [measured](https://phys.org/news/2019-05-loud-sports.html); that it falls evenly from front to back (`facing`) is supposed.
 
