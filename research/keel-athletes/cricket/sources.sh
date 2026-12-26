@@ -12,6 +12,6 @@ FIELD_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap"                
 GROUND_="$PEOPLE research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"                          # and written out for a stadium
 SEEN_="$WHO_ $MOVES_ $N/lib/drawn.cap"                       # and what it looks like: Keel's athletes and their camera
 RUNS_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap $N/lib/fielding.cap $N/lib/running.cap $N/lib/keeping.cap"          # and running between the wickets
-RUNS_=$(undrawn $RUNS_)      # nobody is drawn: under what the compiler takes
+RUNS_=$(undrawn $RUNS_);FIELD_=$(undrawn $FIELD_)      # nobody is drawn: under what the compiler takes
 PLAYED_="$PEOPLE $TRAINING $N/lib/laws.cap $N/lib/over.cap $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap $N/lib/fielding.cap $N/lib/running.cap $N/lib/keeping.cap research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"          # a ball of that game, written out for a stadium
 FEW_=""; for f in $PLAYED_; do case "$f" in */shroud/png.cap|*/holding/three.cap|*/training/roles.cap) ;; *) FEW_="$FEW_ $f";; esac; done; PLAYED_=$FEW_

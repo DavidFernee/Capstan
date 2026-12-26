@@ -21,10 +21,15 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Cover drive | by eye here; the cricket library has its own | `lib/sports.cap` | |
 | Serve, forehand | by eye here; the tennis library has its own | `lib/sports.cap` | |
 | Netball passes, catch and shot | the netball library has its own, with its own checks | `netball/lib/moves.cap` | |
-| Spin pass, jump shot, spike | by eye | `lib/sports.cap` | |
-| Walking, jogging backwards, shuffling sideways, getting up | not made here yet | | |
+| Overarm throw, off two running steps | checked; the free arm, and what follows the ball, by eye | `throw_`, `lib/sports.cap` | the stride, the times from foot to foot and on to letting go, the front knee, how fast the hips and then the chest turn, the elbow, how far the arm lies back, how far the trunk comes forward and leans aside |
+| Jump shot | checked; the free arm by eye | `jump_shot`, by way of `jumped_` | knee, hip and elbow at the deepest, how fast knee and elbow open, how high the ball is let go, how high the heels are, the time it takes |
+| Take-off from two feet at a run, one after the other | checked | `Goer.leaps_off_two`, `lib/gait.cap` | speed coming in, the last two steps, both knees, how fast they open, how far the hips go up |
+| Spike | checked; the free arm by eye | `spike` | the take-off, how far the trunk leans and the arms go back before it, the elbow, how far the upper arm is lifted and lies back |
+| Spin pass, at a run | checked; the turn of the wrists by eye | `spin_pass` | how high the head is, the elbows, how fast the hands go |
+| Shuffling sideways, 1 to 4 m/s, setting off, changing direction and stopping | order of the feet, time down and the turning knee checked; arms, trunk, how far apart the feet go and how long a stride takes, by eye | `shuffle_at`, `shuffled`, `lib/shuffle.cap` | which foot lands where and when both are down or off the ground, how much of the body the measured pushes hold up, how long the turning foot is down and how far its knee gives |
+| Walking, jogging backwards, getting up | not made here yet | | |
 
-Next, in this order: throwing, then the jump shot, spike and spin pass.
+Next, in this order: the turning player's standing knee; walking and jogging backwards; getting up from the ground; handball; then the swings of bat, racket, stick and club.
 
 ## Where the figures come from
 
@@ -55,5 +60,21 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | The same from a shorter run: 3.5 to 4.5 m/s in | [Tai 2026](https://doi.org/10.3390/life16010160), 25 students, found on the web |
 | A header: hips open to 35 degrees past straight as the body arches | [Becker 2017](https://doi.org/10.3390/sports5010010), 29 players, found on the web |
 | A header: legs all but straight at the ball, the head still gaining speed | [Kristensen 2002](https://ojs.ub.uni-konstanz.de/cpa/article/view/726/648), five skilled players, conference paper, found on the web |
+| Overarm throw: stride 52% of height, ball 21.6 m/s, hips turning at 432 and chest at 646 degrees a second | [Owens 2024](https://doi.org/10.1177/23259671241288889), 36 overhead throwers, found on the web |
+| As the front foot lands: elbow bent 95 degrees, upper arm lifted 85 and laid back 30 to 45; laid back 159 to 168 at most; elbow 32 as the ball leaves and the trunk 24 to 34 aside | [Manzi 2023](https://doi.org/10.1177/23259671221147874), 418 baseball pitchers, found on the web |
+| Front knee from 45 to 30 degrees; trunk 35 forward and 20 aside as the ball leaves | [Diffendaffer 2023](https://doi.org/10.1177/19417381221078537), a review, found on the web |
+| When each part of a throw comes | [Boland 2023](https://doi.org/10.26603/001c.75224), young pitchers, found on the web |
+| Jump shot: knee 110 and hip 136 degrees open at the deepest, elbow 60; let go at 1.39 of height; heels 21 to 30 cm up | [Cabarkapa 2021](https://doi.org/10.3390/sports10010002), 13 good shooters, found on the web |
+| Jump shot: knee opening at 743 and elbow at 1658 degrees a second; 0.58 s in all | [Li 2025](https://doi.org/10.7717/peerj.19983), 12 players, found on the web |
+| Spike: 3.75 m/s in; last two steps 1.52 and 0.24 m; knees 90 and 116 degrees open; trunk 38 forward, arms 87 back; hips up 0.64 m; knees opening at 884 and 757 degrees a second | [Fuchs 2019](https://doi.org/10.1080/02640414.2019.1639437), 15 elite men, found on the web |
+| Spike: upper arm lifted 130 to 133 degrees and laid back 160 to 163, elbow bent 34; ball 15.7 m/s | [Reeser 2010](https://doi.org/10.1177/1941738110374624), 14 women, found on the web |
+| Jump serve: the hand at 15.7 m/s | [Liu 2025](https://doi.org/10.1186/s13102-025-01421-x), found on the web |
+| Spin pass at a run: the head at 88% of standing height as an 8 m pass is let go | Worsfold and Page 2014, Int J Performance Analysis in Sport 14(1), 296 to 306, 30 players, found on the web |
+| Spin pass from the ground: ball 12.3 m/s, elbows opening at 199 and 317 degrees a second | [Sayers and Ballon 2017](https://core.ac.uk/download/235627574.pdf), 13 players, conference paper, found on the web |
+| Shuffling: the trailing foot lands, then the leading one before the trailing one has left, and then both are off the ground; seen from 1.0 to 3.0 m/s | [Yamashita 2017](https://doi.org/10.1016/j.jbiomech.2017.03.027) (not read in full), seven men, found through PubMed |
+| Shuffling at 3 m/s: the leading foot pushes up with 1.91 times their weight and the trailing one with 2.19 | [Kuntze 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC3737798), nine badminton players, found on the web |
+| Changing direction in a shuffle at 2.1 m/s: the foot is down 0.36 s in men and 0.32 in women, a little under half of it slowing down | [Han 2026](https://doi.org/10.24985/kjss.2026.37.2.367), 22 adults, found on the web |
+| The knee gives 64 to 66 degrees, each 7 to 10, on the leg they turn on | [Tang 2023](https://doi.org/10.37190/abb-02400-2024-02), 16 basketball players, found through PubMed |
+| Professionals shuffle 5 m out and back in 2.67 to 2.87 s, which is 3.5 to 3.7 m/s with the turn in it | [Leidersdorf 2022](https://doi.org/10.3390/sports10110186), 140 players, found on the web |
 
 **Not measured, and by eye:** how the arms swing and how far the elbows bend; how much the chest turns against the hips; the thigh and knee at speeds between the ones above; how the toes point in the air.
