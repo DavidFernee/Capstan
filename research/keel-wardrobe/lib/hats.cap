@@ -1,0 +1,20 @@
+// Keel wardrobe: hats. A cap with a peak, a bucket hat and a wide sun hat, to go on anybody of research/keel-athletes. Plain cuts that belong to nobody.
+//
+//   c.stand(hat_on(a,kit,CAP));          a must have been entered: a hat is cut from the head as it stands. kit: its cloth, from paints
+//
+// The knitted hat is still in research/keel-modern/lib/wardrobe (beanie_on). Which hair a hat covers: below_hat, in the same place.
+// The crown and brim began as those of the crowd's own hats, research/keel-athletes/crowd/lib/flock.
+export const int CAP=2;export const int SUN_HAT=3;export const int BUCKET=4;
+export Carved hat_on(Athlete a,int kit,int which){Sculptor s=a.face;At_ h=hat_frame(s);int u=s.u;P3 o=h.o;int per=PER_MM;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:1,f:h,g:h,a:0,b:0,c:0,d:0,r:0});
+    Cast crown=worn_tight(a.clay,14*per,96,p3(o.x-5600,o.y-3600,o.z-5600),p3(o.x+5600,o.y+5600,o.z+5600),l);Carved f=crown.f;f.parts.clear();f.parts.push(stock_of(OF_CLOTH,kit,0,2500));for(int i=0;i<f.of_.len();i+=1){f.of_[i]=0;}
+    // A bucket hat is flatter on top than a head is.
+    if(which!=CAP){int top=0;for(int i=0;i<f.pos.len();i+=3){top=m_max(top,h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2])).y);}for(int i=0;i<f.pos.len();i+=3){P3 v=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int up=m_clamp(v.y*1024/m_max(top,1),0,1024);int out=1024+up*70/1024;if(which==SUN_HAT){out=1024+up*30/1024;}P3 p=h.put(v.x*out/1024,m_min(v.y,top*94/100),v.z*out/1024);f.pos[i]=p.x;f.pos[i+1]=p.y;f.pos[i+2]=p.z;}}
+    // How far out the edge is in each of 48 directions, and the brim from there.
+    List<int> far=new List<int>(48,0);for(int i=0;i<f.pos.len();i+=3){P3 v=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));f.grain[i]=round_from(v.x,v.z,95*per);f.grain[i+1]=v.y;f.grain[i+2]=0;if(v.y>14*per){continue;}int best=0;int most=-(1<<60);for(int k=0;k<48;k+=1){int on=v.z*turn_cosine_(k*WHOLE_TURN/48)+v.x*turn_sine_(k*WHOLE_TURN/48);if(on>most){most=on;best=k;}}far[best]=m_max(far[best],whole_root_(v.x*v.x+v.z*v.z));}
+    for(int k=0;k<48;k+=1){if(far[k]==0){far[k]=m_max(far[(k+47)%48],far[(k+1)%48]);}}
+    int reach=58;int drop=28;if(which==SUN_HAT){reach=92;drop=30;}if(which==BUCKET){reach=52;drop=7;}
+    // Two sides, 4 mm apart, that meet at the rim.
+    for(int side=0;side<2;side+=1){int base=f.pos.len()/3;for(int k=0;k<=48;k+=1){int t=k%48;int co=turn_cosine_(t*WHOLE_TURN/48);int si=turn_sine_(t*WHOLE_TURN/48);int wide=reach*u;if(which==CAP){int on=m_max((co>>10)-330,0);wide=whole_root_(on*1000)*74*u/830;}int wave=0;if(which==SUN_HAT){wave=turn_sine_((t*3+5)*WHOLE_TURN/48%WHOLE_TURN)>>13;}
+            for(int e=0;e<4;e+=1){int r=far[t]-3*per+wide*e/3;int y=per*(2-side*4)*(3-e)/3-wide*e*e/9*4/drop+wave*e*u/90;P3 p=h.put((si*r)>>20,y,(co*r)>>20);f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);for(int c=0;c<3;c+=1){f.nor.push(0);}f.grain.push(t*12*per);f.grain.push(-wide*e/3);f.grain.push(0);}}
+        for(int k=0;k<48;k+=1){for(int e=0;e<3;e+=1){int i=base+k*4+e;f.face_(0,i,i+1,i+4,side==1);f.face_(0,i+1,i+5,i+4,side==1);}}}
+    List<int> n=slopes_(f.pos,f.tri);for(int i=0;i<n.len();i+=1){f.nor[i]=n[i];}size_up(f);return f;}

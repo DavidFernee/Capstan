@@ -61,7 +61,7 @@ Enterprize's crew, "They'll all have the top button undone. Some will have two u
 
 The front below the placket is really two layers sewn together; the outer is brought down and in beneath the other so that no edge shows, but a faint line can be seen in hard light.
 
-Under a polo, trousers and skirts are drawn without the 45 mm at the waist, and a man's vest is left out (a woman keeps a bra's worth of top): both are always covered, and both came through the knit as lines.
+Trousers and skirts are drawn without the 45 mm at the waist, and under a polo or a shirt done up a man's vest is left out (a woman keeps a bra's worth of top): both are always covered, and both came through as lines.
 
 ## Outfits
 
