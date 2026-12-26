@@ -98,7 +98,10 @@ void once_apart_(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,List<bool> busy,L
         for(int i=0;i<n;i+=1){if(m_abs(l[i].n[0]-m[i].n[0])+m_abs(l[i].n[2]-m[i].n[2])>NOWHERE_NEAR){continue;}left[i]=settles_(a,l[i],b,m[i],x[i],y[i],rounds,busy[i],balls[i]);}
         // The shortest way out can be the wrong way, with a hand or a shin between two others. A moment before or after it was on the right side of them.
         if(stage==2){for(int way_=1;way_>=-1;way_-=2){for(int k=0;k<n;k+=1){int i=k;if(way_<0){i=n-1-k;}int j=i-way_;if(j<0||j>=n||left[i]<=CAUGHT_BY*PER_MM||left[j]>=left[i]){continue;}Pushed_ u=pushed_();Pushed_ v=pushed_();takes_(u,x[j]);takes_(v,y[j]);int now_=settles_(a,l[i],b,m[i],u,v,rounds,busy[i],balls[i]);if(now_<left[i]){left[i]=now_;x[i]=u;y[i]=v;}}}}}
+    // Each moment found its own way out, so a hand may dart from one to the next. Where half-way between its neighbours does as well, or well enough, it is that.
+    for(int i=1;i<n-1;i+=1){Pushed_ u=pushed_();Pushed_ v=pushed_();for(int k=0;k<PLACES_;k+=1){u.by_[k]=evener_(x,i,k);v.by_[k]=evener_(y,i,k);}int now_=settles_(a,l[i],b,m[i],u,v,0,busy[i],balls[i]);if(now_<=m_max(left[i],CAUGHT_BY*PER_MM)){left[i]=now_;x[i]=u;y[i]=v;}}
     for(int i=0;i<n;i+=1){Stance p=shoved_by_(a.w.b,l[i],x[i]);Stance q=shoved_by_(b.w.b,m[i],y[i]);put_into_(l[i],p);put_into_(m[i],q);if(busy[i]){balls[i].mid=summed_(balls[i].mid,x[i].by_[THE_HIPS]);}}}
+P3 evener_(List<Pushed_> l,int i,int k){P3 a=l[i-1].by_[k];P3 b=l[i].by_[k];P3 c=l[i+1].by_[k];return p3((a.x+2*b.x+c.x)/4,(a.y+2*b.y+c.y)/4,(a.z+2*b.z+c.z)/4);}
 void put_into_(Stance a,Stance b){for(int i=0;i<a.n.len();i+=1){a.n[i]=b.n[i];}a.up=b.up;a.on=b.on;}
 // The mend moves feet that were standing, and standing them firm again brings a little of it back, so each is done twice; what is left after that is mended last, and there a foot that is pushed gives a little.
 export void keeps_apart(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,int step,List<bool> busy,List<Held> balls){for(int k=0;k<2;k+=1){once_apart_(a,l,b,m,busy,balls);stands_firm(a.w.b,l,step);stands_firm(b.w.b,m,step);}once_apart_(a,l,b,m,busy,balls);}
