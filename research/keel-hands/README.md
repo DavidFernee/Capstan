@@ -78,7 +78,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 
 ## Checked
 
-`research/keel-hands/check.sh`, after `make native`, about five minutes on four free cores:
+`research/keel-hands/check.sh`, after `make native`, about nine minutes on four free cores:
 
 | What | Result, native compiler |
 |---|---|
@@ -99,6 +99,10 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | C. P. E. Bach's C major, figure I, right hand | 11 of 11 notes, no other key. Checked only where keel-movement (#1366) is present |
 | Étude at ♩ = 88, not practised | 115 of 140, 26 grazed. Not good enough to be a check |
 
+| Eight winds, trombone included, first two phrases of the orchestra's tune | 30 of 30 notes on each with every finger, key, hole and slide right |
+| Violin, whole tune, said in phrases and rocked for warmth | 62 of 62 notes stopped in their places |
+| Viola, cello and double bass, first two phrases | 30 of 30 on each, within 13 cents of where the finger was meant to be |
+| Kettledrums | 40 strokes of 40, none more than 3 ms off its beat |
 | Tin whistle, its seven notes blown as hard as a real one was | 6 to 20 cents from true. All holes shut and blown twice as hard, it jumps the octave |
 | Amazing Grace on it, at ♩ = 100, not practised | 35 of 35 notes with every hole shut or open as it should be |
 | The Drunken Sailor, verse and chorus, at ♩ = 100, after practice | 119 of 119 notes, no other button, 1 ms out on average. Before practice, 4 other buttons |
@@ -174,7 +178,7 @@ keel-physics turns that into sound.
 - **On the big strings the arm helps.** On a viola, cello or double bass the arm carries the hand by up to 26 mm, so that each finger stands easily over its note.
 - **From published sources:** the clarinet's holes (Dalmont and others, arXiv:physics/0309051), the flute's (Boehm's schema), the violin's neck and bow, and the weight that holds a trumpet's valve half way.
 - **Assumed:** where nearly all other keys lie, how far they go and what they take to press; the necks of the three larger strings; the trombone's weight and places; everything about breath and lips; the arms' paths.
-- **Not here yet:** bows for the viola, cello and double bass; the horn player's right hand in the bell and the trombonist's left; percussion with sticks other than kettledrums; harp and celesta. Whether the pinch on the trombone's slide would hold is not worked out. The bassoon's half hole is late on two quavers in the third phrase, which the check does not reach.
+- **Not here yet:** the bow hand on a viola, cello and double bass is the violin's, and how much heavier and slower those bows go is a guess; the horn player's right hand in the bell and the trombonist's left; percussion with sticks other than kettledrums; harp and celesta. Whether the pinch on the trombone's slide would hold is not worked out. The bassoon's half hole is late on two quavers in the third phrase, which the check does not reach.
 
 ## The concertina
 

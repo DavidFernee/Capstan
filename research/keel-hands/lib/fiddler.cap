@@ -52,7 +52,9 @@ export struct Fiddler { Air_ air;LivingHand h;Will k;Bones b;Lay_ lay;List<Held_
     Wish wanted(int t){Wish w=self.idle.again_();w.firm=1500;self.carried(t);if(self.sways>0){w.wrist(0,0);w.n[1]=self.swing(t);}
         for(int f=0;f<4;f+=1){int i=self.at_note(f,t);if(i<0){continue;}Bowed_ o=self.air.l[i];int to=0;if(o.at_-SOON<=t&&self.stays(i,t)){to=1024;}self.put_[f]=self.put_[f]+m_clamp(to-self.put_[f],-36,48);int e=eased_to(self.put_[f],1024);int k=knuckle(f);
             // It feels the string under it, and aims back towards it when it begins to slip off to the side.
-            if(self.put_[f]<1000||o.finger==0){self.slips[f]=self.slips[f]*31/32;}else{P3 p=self.pulp(f);int off=p.y-self.lay.n.across_neck(o.string_,p.x);if(m_abs(off)<NEAR_){self.slips[f]=self.slips[f]*SLACKENS/256;}else{self.slips[f]=m_clamp(self.slips[f]+m_clamp(off,-40,40)*3,-MOST_SLIP*64,MOST_SLIP*64);}}
+            if(self.put_[f]<1000||o.finger==0){self.slips[f]=self.slips[f]*31/32;}else{P3 p=self.pulp(f);int off=p.y-self.lay.n.across_neck(o.string_,p.x);if(m_abs(off)<NEAR_){self.slips[f]=self.slips[f]*SLACKENS/256;}else{self.slips[f]=m_clamp(self.slips[f]+m_clamp(off,-40,40)*3,-MOST_SLIP*64,MOST_SLIP*64);}
+            // Pressed hard it would stick where it is, so it eases until it has come back.
+            e=e-m_clamp((m_abs(off)-EASES_FROM)*EASES,0,220);}
             for(int j=k;j<k+4;j+=1){int aim=(self.over[i].n[j]*(1024-e)+self.down[i].n[j]*e)/1024+(self.aside[i].n[j]-self.down[i].n[j])*self.slips[f]/(64*SIDE);w.n[j]=aim;}}
         return w;}
     // The arm takes the hand, thumb and all, to where the note's finger stands easily: most of the way in a twentieth of a second.
@@ -66,7 +68,7 @@ export struct Fiddler { Air_ air;LivingHand h;Will k;Bones b;Lay_ lay;List<Held_
 }
 // How far a finger means to press into the board, tenths of a millimetre: the second has the furthest to bend and needs the most, or it comes off when the hand rocks.
 int bears(int f){return signed_("50 48 44 50")[f];}
-const int FAR_BY=100;const int NEAR_=12;const int SLACKENS=254;const int SIDE=30;const int MOST_SLIP=90;const int ROCKS_FROM=500;const int ALWAYS=300;const int BACK=60;const int SOON=70;const int STRING_HIGH=2;const int PULP_HALF=45;const int WAITS_UP=80;         // ms before the note a finger starts; tenths of a millimetre: how near the board a pulp must be to stop a string, half its width, how high a finger waits, how far it means to press in
+const int FAR_BY=100;const int NEAR_=12;const int EASES_FROM=26;const int EASES=8;const int SLACKENS=254;const int SIDE=30;const int MOST_SLIP=90;const int ROCKS_FROM=500;const int ALWAYS=300;const int BACK=60;const int SOON=70;const int STRING_HIGH=2;const int PULP_HALF=45;const int WAITS_UP=80;         // ms before the note a finger starts; tenths of a millimetre: how near the board a pulp must be to stop a string, half its width, how high a finger waits, how far it means to press in
 // Plays the tune through, hears how far each stopped note is from its place, and next time sets the finger that much the other way.
 export List<int> tuned(Necked_ n,Air_ air,int strength,int rounds){List<int> by=new List<int>(air.l.len(),0);for(int k=0;k<rounds;k+=1){Fiddler p=fiddler_on(n,air,strength,by);for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];if(o.finger==0){continue;}p.run(o.at_+o.long_/2-p.t);int got=p.stop_of(o.string_);if(got>0){by[i]=m_clamp(by[i]+n.in_tune(o.midi-n.opens[o.string_])-got,-FAR_BY,FAR_BY);}}}return by;}
 // What it came to for the tune below at 112 crotchets a minute, after hearing itself twice, kept so that it need not be practised every time.
@@ -86,7 +88,8 @@ List<int> carried_by(Necked_ n,Air_ air){List<int> l=new List<int>();List<int> e
 const int MOST_CARRY=260;
 // The theme of the last movement of Beethoven's ninth symphony (1824), in D, for a violin in first position. `tempo` crotchets a minute.
 export Air_ ode_to_joy(int tempo){return ode_on(violin_neck(),tempo,0);}
-// The same for any of the four, so many semitones higher or lower: on the string that sounds it open or, if none does, the highest below it.
+// The same for any of the four, so many semitones higher or lower: on the string that sounds it open or, if none does, the highest below it. But the
+// A of 440 on a violin is stopped by the fourth finger, as players do in a tune like this one, since an open string cannot be rocked and rings out from the rest.
 export Air_ ode_on(Necked_ k,int tempo,int higher){List<int> n=signed_("66 66 67 69 69 67 66 64 62 62 64 66 66 64 64 66 66 67 69 69 67 66 64 62 62 64 66 64 62 62 64 64 66 62 64 66 67 66 62 64 66 67 66 64 62 64 57 66 66 67 69 69 67 66 64 62 62 64 66 64 62 62");
     List<int> d=signed_("2 2 2 2 2 2 2 2 2 2 2 2 3 1 4 2 2 2 2 2 2 2 2 2 2 2 2 3 1 4 2 2 2 2 2 1 1 2 2 2 1 1 2 2 2 2 4 2 2 2 2 2 2 2 2 2 2 2 2 3 1 4");List<Bowed_> l=new List<Bowed_>();int t=600;int half=30000/tempo;
-    for(int i=0;i<n.len();i+=1){int m=n[i]+higher;int s=0;for(int j=1;j<4;j+=1){if(m>=k.opens[j]){s=j;}}int up=m-k.opens[s];int f=0;if(up>0){f=k.frames[m_min(up,k.frames.len())-1];}l.push(new Bowed_{at_:t,long_:d[i]*half,midi:m,string_:s,finger:f});t+=d[i]*half;}return new Air_{l:l,ends:t,name:"Ode to Joy"};}
+    for(int i=0;i<n.len();i+=1){int m=n[i]+higher;int s=0;for(int j=1;j<4;j+=1){if(m>=k.opens[j]&&(m>69||k.opens[j]<69||k.whole!=STRING_LONG)){s=j;}}int up=m-k.opens[s];int f=0;if(up>0){f=k.frames[m_min(up,k.frames.len())-1];}l.push(new Bowed_{at_:t,long_:d[i]*half,midi:m,string_:s,finger:f});t+=d[i]*half;}return new Air_{l:l,ends:t,name:"Ode to Joy"};}
