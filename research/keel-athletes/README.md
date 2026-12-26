@@ -57,6 +57,8 @@ Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with t
 ```java
 Physique b=weighed(adult_of(Grown.Woman,1640,88,44).trained(250));   // where her fat lies follows from sex, weight and her own number
 Physique d=weighed(dancer_of(1650,49,27));                           // a ballerina: slight above, long and strong in the leg
+Physique f=weighed(footballer_of(Grown.Woman,1690,66,25,7));         // a footballer, build number 7: fuller hips, seat, thighs and calves, under a layer of fat
+Athlete a=somebody_with(player_of(Grown.Woman,7),7,p);               // number 7 of a whole list, height, weight, face and skin and all
 Swaying w=swaying();   w.live(b,r,17);                               // before each body_clay of a film: what is soft lags and settles
 Girths g=girths(b);Girths e=expected(b);                             // what a tape finds, and what it finds on the average person
 ```
@@ -81,7 +83,7 @@ Girths g=girths(b);Girths e=expected(b);                             // what a t
 | Back of the thigh | Two, from the seat bone to either side of the shin | Fatten as the knee bends, thin as the hip does |
 | Calf, shin, outer shin | Two heads, one beneath, two in front | The two heads and the one beneath bunch, and their lower edge climbs a little, as the heel comes up; the shin's own fills as the toes do |
 
-`programs/sheet WHO POSE HIGH` draws any of twelve builds in nineteen poses in plain clay from four sides; `programs/jog WHO FRAME HIGH` is one frame of somebody jogging, with the sway.
+`programs/sheet WHO POSE HIGH` draws any of sixteen builds in nineteen poses in plain clay from four sides; `programs/jog WHO FRAME HIGH` is one frame of somebody jogging, with the sway.
 
 ## Breathing
 
@@ -98,13 +100,13 @@ l.gulps(1800,1);               // a quick breath in through the mouth
 
 ## Made once, then carried
 
-Making somebody takes a minute or two. `borne_of(a,paints)` does it once, in a rest pose, and gives a `Borne`: every corner of their skin, clothes, hair and shoes with four bones at most and its share of each.
+Making somebody takes about two minutes on one core. `borne_of(a,paints)` does it once, in a rest pose, and gives a `Borne`: every corner of their skin, clothes, hair and shoes with four bones at most and its share of each.
 
 - `at_pose(stance)` and `at_rig(rig)` carry them by those bones alone, which is what a game needs. Skin is within 0.6 mm of the clay on the average standing, 1.1 mm running, 1.7 mm in a kick or sitting and 2.5 bowling: 19 corners in 20 are within 7 mm in a kick and 11 bowling. The fold where thigh meets trunk is learnt from the clay when somebody is made, as the swelling is.
 - `settled_at(stance)` also puts trunk, arms and legs back on the clay, for a film: 0.2 mm on the average.
 - `moves_between(rest,rig)` is the 64 moves by themselves, twelve numbers each, for a program that carries the skin its own way.
 
-**Bulge.** `at_pose` and `at_rig` also swell each muscle as `lib/swell` says. When somebody is made, each muscle's clay is thickened in turn, and each corner of skin and close cloth keeps how far that moved it. Carrying adds those up. On one core, 64,000 corners take 4 thousandths of a second to carry without the bulge and 8 with it. A man on his toes had calves 2.1 mm from the clay on the average, and now 0.6 mm. Fill `rig.pulls` first and muscles that work hard stand out.
+**Bulge.** `at_pose` and `at_rig` also swell each muscle as `lib/swell` says. When somebody is made, each muscle's clay is thickened in turn, and each corner of skin and close cloth keeps how far that moved it. Carrying adds those up. On one core, 64,000 corners take 12 to 13 thousandths of a second to carry with the bulge and the hip's fold (a whole person of 1.1 million, 220). A man on his toes had calves 2.1 mm from the clay on the average, and now 0.6 mm. Fill `rig.pulls` first and muscles that work hard stand out.
 
 **Sway.** `w.lively(w.rigged_in(stance),ms)` in place of `at_pose(stance)`, `ms` being the time since the last one, and what is soft lags, bounces and settles.
 
@@ -262,6 +264,16 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | 25 pictures a second or 50 | The same sway, to 3 percent |
 | A ballerina's calf | 338 mm round (ten of the Cuban National Ballet, 336, spread 13), and 351 on her toes |
 
+`programs/build_checks` has 14 on whole lists of players, twelve women of 1692 mm and 62 kg with a build each:
+
+| What | Found |
+|---|---|
+| The average of the twelve, against 173 women of the Italian first division | Waist 685 mm (692), hips 954 (940), flexed arm 281 to 284 (280), thigh 544 (536), calf 361 (359) |
+| From one to the next | Girths differ by 10 to 20 mm at one weight; real players, who differ in weight too, by 20 to 48 |
+| Where fat sits | Waist against hips runs from about 0.69 to 0.76: some carry it high, some low |
+| Three hundred on paper | Fat from the least a woman player is given to twice the average; fewer than one in sixteen at the least |
+| Against a ballerina | Thigh, hips and arm all much rounder |
+
 `programs/breath_checks` has 28 and `programs/lung_checks` 21 on breathing:
 
 | What | Result |
@@ -286,7 +298,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves |
 | A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
 
-424 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+438 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -294,6 +306,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - **The ponytail is a copy.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279).
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. The shared head has since been made to sculpt in well under half the time (a head alone, 46 seconds before and 18 after, three at once); the whole person has not been timed again. The native compiler's code is slower. Not for live display.
 - **Breath.** Ribs move as one and not each on its own joint. How far each part of the trunk goes was fitted to girths and volumes, not to a scan. How fast air can be drawn in is by eye, talking and sniffing are not made, and nostrils and throat do not move.
+- **Footballers.** Their girths come from one Italian study and their heights and weights from one Australian club; how fat and muscle spread between players is our estimate. No photograph or film of real players was used.
 - **Fat and muscle.** Very heavy people's hips come out 5 percent too wide, and calves of slight people 5 to 7 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
 - **Muscle under a shirt is not seen through it,** and loose shorts gather into too many even pleats.
 - **Hands are posed, not worked by their muscles.** For a hand that must hold a weight, use `research/keel-hands` itself. At the distance of a whole figure their finest creases cannot be seen, and are made all the same.
@@ -316,6 +329,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).
 - Fat: girths for a body's size, sex and age, S. B. Heymsfield and others, *Nutrition & Metabolism* 5:24 (2008) ([doi 10.1186/1743-7075-5-24](https://doi.org/10.1186/1743-7075-5-24)), agreeing within about 2 cm at hip and arm with the means of the US survey of 2021 to 2023 ([CDC 174595](https://stacks.cdc.gov/view/cdc/174595)); how thick fat is at each place, by ultrasound ([PMC11869708](https://pmc.ncbi.nlm.nih.gov/articles/PMC11869708)); breasts two to three times as large on heavy women, C. E. Coltman, J. R. Steele and D. E. McGhee, *Ergonomics* 60 (2017), abstract only. The papers were read through an automatic summary of their text, so check a number there before reusing it.
 - Lungs, all found with PubMed: how much they hold, 5,371 healthy Austrians (Mraz and others 2024, [doi 10.1186/s12931-024-02782-6](https://doi.org/10.1186/s12931-024-02782-6)); how far a chest widens, 53 adults with a tape (Debouche and others 2016, [doi 10.1016/j.jmpt.2016.05.004](https://doi.org/10.1016/j.jmpt.2016.05.004)); the shares of ribs and belly in a quiet breath, 83 adults (Mendes and others 2020, [doi 10.1016/j.bjpt.2019.02.007](https://doi.org/10.1016/j.bjpt.2019.02.007)); breaths a minute sitting (Kaneko and Horie 2012, [doi 10.4187/respcare.01655](https://doi.org/10.4187/respcare.01655), abstract only); the hardest people blow and draw at each filling, 48 adults (Lausted and others 2006, [doi 10.1186/1475-925X-5-29](https://doi.org/10.1186/1475-925X-5-29)). The spring of the chest, 4,000 Pa full and -2,000 emptied, is read off the curve in Zhang 2016 ([doi 10.1016/j.jvoice.2015.09.015](https://doi.org/10.1016/j.jvoice.2015.09.015)), through an automatic summary.
+- Women footballers, found with PubMed: the girths of 173 players of the Italian first division (2024, [doi 10.3390/sports12030069](https://doi.org/10.3390/sports12030069)). Height, weight and fat of 22 players of one Australian football club (2022, [doi 10.3389/fspor.2022.963946](https://doi.org/10.3389/fspor.2022.963946)).
 - Ballet dancers: ten women of the Cuban National Ballet (apunts.org, 13135384) and thirty Croatian professionals (hrcak.srce.hr, file 44645). The Cuban paper's English table, as we could read it, gives 33.6 cm as a "maximum thigh" under a mid-thigh of 48.1; we take it for the calf. The Croatian calves are 34.2 and 34.9 cm on women some 4 kg heavier.
 - Necks: girth of 8 women who play university football ([PMC5349392](https://pmc.ncbi.nlm.nih.gov/articles/PMC5349392)); the angle from neck to ear, 98 young adults standing ([PMC11042887](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042887)); the upper neck's share of a turn ([PMC6467451](https://pmc.ncbi.nlm.nih.gov/articles/PMC6467451)); how far a neck goes, Celik and others (2023), as given in Keel's medical library (#1223), not read again here.
 - Chins: 3 measures of Nepalese adults ([Orthodontic Journal of Nepal](https://nepjol.info/index.php/OJN/article/view/51048/40642)); how a bend is shared, a review ([doi 10.1007/s10439-022-03088-8](https://link.springer.com/article/10.1007/s10439-022-03088-8)).

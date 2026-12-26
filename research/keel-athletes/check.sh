@@ -13,6 +13,7 @@ make_ move_checks $PHOTO "$N/programs/move_checks.cap"; "$N/build/move_checks" |
 make_ body_checks $PHOTO "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ borne_checks $PHOTO "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ fat_checks $PHOTO "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ build_checks $PHOTO "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ swell_checks $PHOTO "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $PHOTO "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
