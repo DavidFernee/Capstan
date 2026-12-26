@@ -16,7 +16,7 @@ export int home_of(Physique b,Countenance l){if(l.home>=0){return l.home;}return
 export Looks_ looks_of(Physique b,Countenance l){
     if(let g=l.given){return g;}
     int one=home_of(b,l);Somebody a=somebody(l.seed).aged(b.age.years()).skin(26+b.melanin*330/1000).from(one);if(l.other>=0){a=a.mixed(one,l.other);}if(b.woman){a=a.woman();}else{a=a.man();}
-    Looks_ w=a.done();Shaping s=w.shape;s.flesh=m_clamp(s.flesh/2+m_clamp((b.fat-420)/11,-34,48),-58,92);w.life.sun=m_max(w.life.sun,40);w.life.smoke=0;return w;}
+    Looks_ w=a.done();Shaping s=w.shape;s.flesh=m_clamp(s.flesh/2+m_clamp((b.fat-420)/30,-14,24),-58,92);w.life.sun=m_max(w.life.sun,40);w.life.smoke=0;return w;}
 // What the muscles are doing, from the few things a pose says about a face. No face is quite even, and one that is working least of all.
 export Pulls pulls_of(Countenance l){
     Pulls p=at_rest_();int sm=l.smile/10;if(l.frown<200){sm+=9;}     // nobody at ease looks sour: the corners of the mouth are held up a little
@@ -31,9 +31,11 @@ export struct Sculptor { List<Setting> sets;Clay c;At_ f;int u;bool woman;Counte
     int hairline(int x,int y,int z){return m_clamp(within_hair(self.face.who.mane,self.l.seed,spot(-tenths(z+FORE),tenths(y),tenths(x)),z+FORE,y,m_abs(x))*10+500,0,1000);}
 }
 // A millimetre of the usual head the face is sculpted on, for this one, 1/32 mm.
+// How much more or less fat than usual there is on a face, tenths of a unit of body mass index. Two people of one weight carry up to a third more or less of it there.
+export int face_fat(Physique b,int seed){int more=(b.fat-450)*10/110;return m_clamp(more*(1000+by_chance_(seed,71)*33/100)/1000,-45,130);}
 export int head_unit(Physique b){if(b.woman){return b.head*PER_MM/214;}return b.head*PER_MM/224;}
 export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=head_unit(b);
-    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};List<Setting> sets=new List<Setting>();if(let mine=h.who.set){sets.push(mine);}else{sets.push(shared_setting());if(b.woman){sets.push(her_setting());}sets.push(home_setting(h.who.shape));sets.push(own_setting(h.who.seed));}return new Sculptor{sets:sets,c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
+    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};List<Setting> sets=new List<Setting>();if(let mine=h.who.set){sets.push(mine);}else{sets.push(shared_setting());if(b.woman){sets.push(her_setting());}sets.push(home_setting(h.who.shape));sets.push(fat_setting(b.woman,face_fat(b,l.seed)));sets.push(own_setting(h.who.seed));}return new Sculptor{sets:sets,c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
 // The head on its neck. This body has a neck of its own, and it moves.
 export Sculptor headed(Clay c,Physique b,Rig r,Countenance l,Mane m){
     Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-50*u,-85*u),24*u,150*u);c.tag=200;      // skull and nape are one slope; along the jaw the two melt less and less, and at the chin hardly at all
