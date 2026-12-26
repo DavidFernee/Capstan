@@ -19,14 +19,17 @@ export At_ mouth_frame(Rig r,P3 lips){return new At_{o:r.head.put(lips.x,lips.y,
 P3 elbow_now_(Rig r,int s){P3 a=r.upper[s].z;P3 c=r.fore[s].z;return one_long(p3(-a.x-c.x,-a.y-c.y,-a.z-c.z));}
 // The easiest of all the ways to have a hand somewhere, and `back` 1/32 mm back along `way` from there, since it has to come and go: turned about `way`,
 // and with the elbow higher or lower.
+const int ELBOW_OUT=100;                         // mm from the middle of the chest: nearer than that, and past it, an elbow is held across the body, which people do not do to eat or drink
 export struct Placed { At_ h;P3 elbow;int strain; }
-export Placed easiest(Physique b,Stance base,int s,P3 at_,P3 along,P3 across,P3 place,P3 way,P3 near,int turns,int back){
+export Placed easiest(Physique b,Stance base,int s,P3 at_,P3 along,P3 across,P3 place,P3 way,P3 near,int turns,int back){return easiest_under(b,base,s,at_,along,across,place,way,near,turns,back,180);}
+// The same for somebody who keeps the elbow down: an upper arm further than `most_up` degrees from hanging costs more with every degree.
+export Placed easiest_under(Physique b,Stance base,int s,P3 at_,P3 along,P3 across,P3 place,P3 way,P3 near,int turns,int back,int most_up){
     Placed best=new Placed{h:new At_{o:place,x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},elbow:p3(0,-WHOLE,0),strain:1<<40};Rig r0=boned(b,base);At_ ch=chest_frame(b,r0);int a=1-2*s;
     for(int t=0;t<turns;t+=1){At_ h=hand_for(s,at_,along,across,place,way,turned_about(near,way,t*360/turns));
         // Not through their own chest.
         P3 w=ch.back(h.o);if(w.z<110*PER_MM&&w.y<40*PER_MM&&m_abs(w.x)<170*PER_MM){continue;}
         for(int out=0;out<5;out+=1){P3 e=ch.way(a*(150+out*350),-900+out*out*50,-150);Stance p=posed_again(base);int off=arm_to(b,p,s,h,e);Rig r=boned(b,p);int k=bent(r,s).strain()+off*20/PER_MM;if(k>=best.strain){continue;}if(back>0){At_ g=new At_{o:along_by(h.o,way,-back),x:h.x,y:h.y,z:h.z};off=arm_to(b,p,s,g,e);r=boned(b,p);k=m_max(k,bent(r,s).strain()+off*20/PER_MM);}
-            P3 el=ch.back(r.fore[s].o);k+=m_max(el.y+170*PER_MM,0)*2/(5*PER_MM)+m_max(el.y+110*PER_MM,0)*4/PER_MM+out*3;if(a*el.x<130*PER_MM&&el.z<90*PER_MM){k+=60;}       // an elbow held up tires, and one pressed into the ribs does not go
+            P3 el=ch.back(r.fore[s].o);k+=m_max(el.y+170*PER_MM,0)*2/(5*PER_MM)+m_max(el.y+110*PER_MM,0)*4/PER_MM+out*3;if(a*el.x<130*PER_MM&&el.z<90*PER_MM){k+=60;}else if(a*el.x<ELBOW_OUT*PER_MM){k+=(ELBOW_OUT*PER_MM-a*el.x)/PER_MM;}if(most_up<180){int down=r.upper[s].y.y;k+=m_max(degrees_to(whole_root_(m_max(WHOLE*WHOLE-down*down,0)),down)-most_up,0)*8;}       // an elbow held up tires, and one pressed into the ribs does not go
             if(k<best.strain){best=new Placed{h:h,elbow:e,strain:k};}}}
     return best;}
 export int by_seed_(int seed,int k,int most){return m_abs(fx_hash(seed,k,1171))%m_max(most,1);}
