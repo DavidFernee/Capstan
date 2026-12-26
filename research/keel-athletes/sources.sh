@@ -21,6 +21,7 @@ BODIES=$(without "viewing relief face touch feeling weather curl weathered rod s
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these
+POSSIBLE="$N/lib/possible.cap"                                          # whether what somebody did is something a body can do: after any of these that has holding
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 BRAWN="$N/lib/brawn.cap"                                                # what each muscle can do: after $PHOTO, or after $MOVING with nobody drawn
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
