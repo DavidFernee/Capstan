@@ -34,11 +34,11 @@ export RollFile roll_from(Tainted t){
 export const int MOMENTS=24;
 export struct Trooper { Horse h;Kit kit;List<Scene> saddles; }       // saddles: his saddle and what is strapped to it, each with fewer corners than the last, as they lie on a trunk that is neither lifted nor tipped
 export struct Troop { Directory d;List<Trooper> l; }
-// The same figure with every corner in one cell of a grid made one: for a man far enough off that a cell is less than a dot. Steel is left
+// The same figure with every corner in one cell of a grid made one, but not those that face away from each other, which are the two sides of a cloth: for a man far enough off that a cell is less than a dot. Steel is left
 // as it is until he is far away, for a blade is thinner than a cell; and so are his face and hands near by.
 export Figure fewer(Figure f,int cell){List<int> c=f.c;int lx=1<<30;int ly=1<<30;int lz=1<<30;int hx=-lx;int hy=-ly;int hz=-lz;for(int i=0;i<f.corners;i+=1){int o=i*7;lx=m_min(lx,c[o]);hx=m_max(hx,c[o]);ly=m_min(ly,c[o+1]);hy=m_max(hy,c[o+1]);lz=m_min(lz,c[o+2]);hz=m_max(hz,c[o+2]);}
-    int nx=(hx-lx)/cell+1;int ny=(hy-ly)/cell+1;int nz=(hz-lz)/cell+1;List<int> in_=new List<int>(nx*ny*nz,-1);List<int> now=new List<int>(f.corners,0);List<int> out=new List<int>();List<int> t=new List<int>();
-    for(int i=0;i<f.corners;i+=1){int o=i*7;int g=((c[o]-lx)/cell*ny+(c[o+1]-ly)/cell)*nz+(c[o+2]-lz)/cell;int kind=(c[o+6]>>24)&3;if((kind==2&&cell<30)||(kind!=0&&cell<=5)){now[i]=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}continue;}if(in_[g]<0){in_[g]=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}}now[i]=in_[g];}
+    int nx=(hx-lx)/cell+1;int ny=(hy-ly)/cell+1;int nz=(hz-lz)/cell+1;List<int> in_=new List<int>(nx*ny*nz,-1);List<int> also=new List<int>();List<int> now=new List<int>(f.corners,0);List<int> out=new List<int>();List<int> t=new List<int>();
+    for(int i=0;i<f.corners;i+=1){int o=i*7;int g=((c[o]-lx)/cell*ny+(c[o+1]-ly)/cell)*nz+(c[o+2]-lz)/cell;int kind=(c[o+6]>>24)&3;if((kind==2&&cell<30)||(kind!=0&&cell<=5)){now[i]=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}also.push(-1);continue;}int q=in_[g];while(q>=0&&out[q*7+3]*c[o+3]+out[q*7+4]*c[o+4]+out[q*7+5]*c[o+5]<0){q=also[q];}if(q<0){q=out.len()/7;for(int k=0;k<7;k+=1){out.push(c[o+k]);}also.push(in_[g]);in_[g]=q;}now[i]=q;}
     for(int i=0;i<f.triangles;i+=1){int a=now[f.tri[i*3]];int b=now[f.tri[i*3+1]];int e=now[f.tri[i*3+2]];if(a!=b&&b!=e&&e!=a){t.push(a);t.push(b);t.push(e);}}
     return new Figure{n:f.n,c:out,tri:t,corners:out.len()/7,triangles:t.len()/3,gaps:new List<int>(),moved:f.moved};}
 // Fitted to his horse at one moment of its stride, and written down again as he lies on a trunk that is neither lifted nor tipped. No two of his corners are kept within

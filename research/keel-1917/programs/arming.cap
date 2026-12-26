@@ -1,0 +1,61 @@
+// arming FROM MANY        gives the riders of onto/riders.cap their rifles and bayonets: reads rider-00.csv, stands-00.csv, bayonet.csv and rifle.csv (programs/blade.cap) where it is started, and writes going-00.csv and so
+// on for programs/fitting.cap.
+//
+const int BLADE=2;                                       // mat of steel in a figure file
+const int SITTING=760;                                   // hundredths of a second into the mounting drill (#1225), where the irons are turned to his feet and the reins are in his hand
+const int WIND=9500;                                     // mm/s: the gallop of lib/battle, in still air
+int number_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
+int beside_(int s){return m_isqrt(m_max(1000000000000-s*s,0));}
+int whole_mm(int a){return (a+128+(1<<30))/256-(1<<22);}
+struct Axes { P3 o;P3 x;P3 y;P3 z; P3 of(int x,int y,int z){return p3(self.o.x+(self.x.x*x+self.y.x*y+self.z.x*z)/640,self.o.y+(self.x.y*x+self.y.y*y+self.z.y*z)/640,self.o.z+(self.x.z*x+self.y.z*y+self.z.z*z)/640);}      // tenths of a mm to 256ths
+    P3 turned(int a,int b,int c){return p_unit(p3((self.x.x*a+self.y.x*b+self.z.x*c)/16384,(self.x.y*a+self.y.y*b+self.z.y*c)/16384,(self.x.z*a+self.y.z*b+self.z.z*c)/16384));} }
+// The bayonet, its grip across the palm: forward and up, edge down and forward.
+void takes_blade(Mesh_ m,List<int> blade,P3 palm,P3 point,P3 edge){P3 x=p_unit(point);P3 z=p_unit(p_cross(x,edge));P3 y=p_cross(z,x);y=p_unit(p3(y.x/4,y.y/4,y.z/4));
+    for(int i=1;i+9<blade.len();i+=10){List<P3> c=new List<P3>();for(int k=0;k<3;k+=1){int a=-blade[i+1+k*3];int u=-blade[i+2+k*3];int v=blade[i+3+k*3];c.push(p3(palm.x+(x.x*a+y.x*u+z.x*v)/163840,palm.y+(x.y*a+y.y*u+z.y*v)/163840,palm.z+(x.z*a+y.z*u+z.z*v)/163840));}
+        P3 n=p_unit(p_cross(p_sub(c[1],c[0]),p_sub(c[2],c[0])));if(n.x==0&&n.y==0&&n.z==0){continue;}for(int k=0;k<3;k+=1){m.corner.push(c[k].x);m.corner.push(c[k].y);m.corner.push(c[k].z);m.corner.push(n.x);m.corner.push(n.y);m.corner.push(n.z);m.corner.push((BLADE<<24)|((blade[i]&0xFEFEFE)>>1));m.tri.push(m.corner.len()/7-1);}}}
+// ---- his rifle ----
+// "Their rifles were slung over their backs": the Anzac Portal, https://anzacportal.dva.gov.au/wars-and-missions/ww1/military-organisation/australian-imperial-force/australian-light-horse. How it hung is from the photographs named above. In A03313
+// its muzzle stands up behind his near shoulder as high as the brim of his hat, 18 degrees further back than he is upright, and nothing of its butt is seen behind him: so it is steep, and the butt is beside his off hip. The
+// line at the gallop shows the same. That its bolt is outwards is supposed. It is laid as near to him as it can rest at that slant without going in, and
+// so far to his off side that his coat's skirt does not hold it away: then its top is 40 to 50 mm behind his shoulder, and in A03313 about 50. Its sling
+// is a tape drawn tight round him, so in the plane it lies in it goes straight wherever he is hollow. LEFT OUT: that it slaps his back at every stride, and that cloth and straps give under it.
+const int STEEP=860;const int BACKWARD=-350;const int WEIGHT_AT=5900;const int WEIGHT_UP=-2500;const int WEIGHT_OVER=-1000;       // thousandths: how much of its length goes down him, and how far it comes forward as it does; tenths of a mm: from its muzzle to where it crosses his back, how far that is below the root of his neck, and how far to his off side of his spine
+const int SLING=0x8F8562;const int SLING_WIDE=152;const int SLUNG_FROM=3055;const int SLUNG_TO=10450;
+int dot_(P3 a,P3 b){return (a.x*b.x+a.y*b.y+a.z*b.z)/16384;}
+// How near a corner is to the middle of either arm below the shoulder, mm.
+bool on_an_arm(List<int> j,P3 p){for(int q=0;q<2;q+=1){for(int k=3;k<5;k+=1){P3 a=joint_in(j,k+q*3);P3 d=p_sub(joint_in(j,k+1+q*3),a);P3 e=p_sub(p,a);int u=m_clamp((e.x*d.x+e.y*d.y+e.z*d.z)*100/m_max(d.x*d.x+d.y*d.y+d.z*d.z,1),0,100);if(k==3&&u<18){continue;}int x=e.x-d.x*u/100;int y=e.y-d.y*u/100;int z=e.z-d.z*u/100;if(x*x+y*y+z*z<95*95){return true;}}}return false;}
+// Every corner of his clothes, in the frame of his chest, tenths of a mm.
+struct Trunk_ { List<P3> p;List<bool> arm; void takes(Mesh_ m,Axes c,List<int> j){for(int i=0;i<m.corner.len();i+=7){if(((m.corner[i+6]>>24)&3)!=0){continue;}int x=m.corner[i]*256-c.o.x;int y=m.corner[i+1]*256-c.o.y;int z=m.corner[i+2]*256-c.o.z;int v=(x*c.y.x+y*c.y.y+z*c.y.z)/16384*10/256;if(v>450||v< -6500){continue;}
+        self.p.push(p3((x*c.x.x+y*c.x.y+z*c.x.z)/16384*10/256,v,(x*c.z.x+y*c.z.y+z*c.z.z)/16384*10/256));self.arm.push(on_an_arm(j,p3(m.corner[i],m.corner[i+1],m.corner[i+2])));}} }
+struct Slung { P3 o;P3 x;P3 y;P3 z; P3 at_(int a,int b,int c){return p3(self.o.x+(self.x.x*a+self.y.x*b+self.z.x*c)/16384,self.o.y+(self.x.y*a+self.y.y*b+self.z.y*c)/16384,self.o.z+(self.x.z*a+self.y.z*b+self.z.z*c)/16384);} }
+Slung laid_on(Trunk_ k){
+    P3 x=p3(0,-STEEP*16384/1000,-beside_(STEEP*1000)*16384/1000000);P3 y=p_cross(p3(-16384,0,0),x);y=p3(y.x/16384,y.y/16384,y.z/16384);
+    // How far back he comes under each centimetre of it.
+    List<int> back=new List<int>(114,-9999);for(int i=0;i<k.p.len();i+=1){P3 p=p3(k.p[i].x,k.p[i].y-WEIGHT_UP,k.p[i].z-WEIGHT_OVER);int a=dot_(p,x)+WEIGHT_AT;int b=dot_(p,y);if(a<0||a>=11400||b< -900||b>420){continue;}back[a/100]=m_max(back[a/100],p.x+245);}
+    int best=BACKWARD;int least=-9999;for(int i=0;i<114;i+=1){least=m_max(least,back[i]-(i*100+50-WEIGHT_AT)*best/1000);}
+    x=p_unit(p3(best*16384/1000,x.y,x.z));P3 z=p_unit(p_cross(x,y));P3 u=p_cross(z,x);y=p_unit(p3(u.x/4,u.y/4,u.z/4));
+    return new Slung{o:p3(least-x.x*WEIGHT_AT/16384,WEIGHT_UP-x.y*WEIGHT_AT/16384,WEIGHT_OVER-x.z*WEIGHT_AT/16384),x:x,y:y,z:z};}
+void corner_(Mesh_ m,Axes c,P3 p,P3 n,int colour){P3 q=c.of(p.x,p.y,p.z);P3 v=c.turned(n.x,n.y,n.z);m.corner.push(whole_mm(q.x));m.corner.push(whole_mm(q.y));m.corner.push(whole_mm(q.z));m.corner.push(v.x);m.corner.push(v.y);m.corner.push(v.z);m.corner.push(colour);}
+void slings(Mesh_ m,Axes c,List<int> j,List<int> rifle){
+    Trunk_ k=new Trunk_{p:new List<P3>(),arm:new List<bool>()};k.takes(m,c,j);Slung g=laid_on(k);
+    for(int i=1;i+9<rifle.len();i+=10){List<P3> q=new List<P3>();for(int e=0;e<3;e+=1){q.push(g.at_(rifle[i+1+e*3],rifle[i+2+e*3],rifle[i+3+e*3]));}P3 n=p_unit(p_cross(p_sub(q[1],q[0]),p_sub(q[2],q[0])));if(n.x==0&&n.y==0&&n.z==0){continue;}for(int e=0;e<3;e+=1){corner_(m,c,q[e],n,rifle[i]);m.tri.push(m.corner.len()/7-1);}}
+    // The plane of the sling: through both its swivels, and straight out before him.
+    P3 from=g.at_(SLUNG_FROM,-560,0);P3 to=g.at_(SLUNG_TO,-1215,0);P3 d=p_sub(to,from);int long_=p_len_(d);P3 e=p_unit(d);P3 f=p_unit(p3(-16384+e.x*e.x/16384,e.y*e.x/16384,e.z*e.x/16384));P3 n=p_unit(p_cross(e,f));
+    List<int> out_=new List<int>(long_/100+1,-(1<<20));for(int i=0;i<k.p.len();i+=1){if(k.arm[i]){continue;}P3 p=p_sub(k.p[i],from);if(m_abs(dot_(p,n))>SLING_WIDE){continue;}int a=dot_(p,e);if(a<=0||a>=long_){continue;}out_[a/100]=m_max(out_[a/100],dot_(p,f)+25);}
+    out_[0]=0;out_[out_.len()-1]=0;List<int> hull=new List<int>();for(int i=0;i<out_.len();i+=1){if(out_[i]< -(1<<19)){continue;}while(hull.len()>1){int a=hull[hull.len()-2];int b=hull[hull.len()-1];if((out_[b]-out_[a])*(i-a)<=(out_[i]-out_[a])*(b-a)){if(let _gone=hull.pop()){}}else{break;}}hull.push(i);}
+    // Its two faces; each corner of it faces between the stretches that meet there.
+    for(int side=0;side<2;side+=1){int way=1-side*2;int base=m.corner.len()/7;for(int h=0;h<hull.len();h+=1){int a=hull[m_max(h-1,0)];int b=hull[m_min(h+1,hull.len()-1)];int da=(b-a)*100;int df=out_[b]-out_[a];P3 up=p_unit(p3((f.x*da-e.x*df)/1000*way,(f.y*da-e.y*df)/1000*way,(f.z*da-e.z*df)/1000*way));int at_=hull[h]*100;int o=out_[hull[h]]+way*6;
+            P3 mid=p3(from.x+(e.x*at_+f.x*o)/16384,from.y+(e.y*at_+f.y*o)/16384,from.z+(e.z*at_+f.z*o)/16384);for(int w=-1;w<2;w+=2){corner_(m,c,p3(mid.x+n.x*w*SLING_WIDE/16384,mid.y+n.y*w*SLING_WIDE/16384,mid.z+n.z*w*SLING_WIDE/16384),up,SLING);}
+            if(h>0){int i=base+h*2;m.tri.push(i-2);m.tri.push(i-1+side);m.tri.push(i-side);m.tri.push(i+1);m.tri.push(i-side);m.tri.push(i-1+side);}}}}
+int p_len_(P3 d){return m_isqrt(d.x*d.x+d.y*d.y+d.z*d.z);}
+// His leather is near red as #1225 has it, and in a low sun looks painted. Brown, as the bandolier of 1903 is in museums: taken two fifths of the way to its own grey.
+void browned(Mesh_ m){for(int i=6;i<m.corner.len();i+=7){int c=m.corner[i];int r=(c>>16)&255;int g=(c>>8)&255;int b=c&255;if((c>>24)!=0||r*100<=g*135||r<50){continue;}int e=(r*3+g*5+b)/9;m.corner[i]=(((r*6+e*4)/11)<<16)|(((g*6+e*4)/11)<<8)|((b*6+e*4)/11);}}
+// rider-00.csv: corners, triangles, then where the reins are in his hand, the middle of the grip and which way it runs, mm; the corners, as a figure file has them, and the triangles.
+bool whole_rider(List<int> n){if(n.len()<11||n[0]<3||n[1]<1||n.len()!=11+n[0]*7+n[1]*3){return false;}for(int i=11+n[0]*7;i<n.len();i+=1){if(n[i]<0||n[i]>=n[0]){return false;}}return true;}
+int armed(Directory here,List<int> n,List<int> s,List<int> blade,List<int> rifle,int i){Mesh_ m=new Mesh_{corner:new List<int>(),tri:new List<int>(),fine:false};int o=11;for(int k=0;k<n[0]*7;k+=1){m.corner.push(n[o+k]);}o+=n[0]*7;for(int k=0;k<n[1]*3;k+=1){m.tri.push(n[o+k]);}browned(m);
+    List<int> j=new List<int>();for(int k=0;k<54;k+=1){j.push(s[k]);}Axes c=new Axes{o:p3(s[57],s[58],s[59]),x:p3(s[60],s[61],s[62]),y:p3(s[63],s[64],s[65]),z:p3(s[66],s[67],s[68])};slings(m,c,j,rifle);takes_blade(m,blade,p3(n[5],n[6],n[7]),p3(n[8],n[9],n[10]),p3(0,-16384,0));
+    Build b=person_from(0).build;b.thigh=s[55];if(let name=validate_path($"going-{i/10}{i%10}.csv")){if(dir_write_csv(here,name,handed_over(m,SITTING,p3(n[2],n[3],n[4]),s[54],p3(WIND,0,0),j,b))==0){return 0;}}return 4;}
+int main(){List<Tainted> a=args(2,2,4);if(a.len()!=2){return 2;}int from=number_(a[0],63);int many=number_(a[1],64);if(from<0||many<1){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let u=dir_read(here,"bayonet.csv",1<<22)){if(let v=dir_read(here,"rifle.csv",1<<23)){List<int> blade=numbers_in(u,1<<20);List<int> rifle=numbers_in(v,1<<20);if(blade.len()<11||blade.len()!=1+blade[0]*10||rifle.len()<11||rifle.len()!=1+rifle[0]*10){println("bayonet.csv or rifle.csv is cut short");return 3;}
+        for(int i=from;i<from+many;i+=1){bool done=false;if(let x=validate_path($"rider-{i/10}{i%10}.csv")){if(let y=validate_path($"stands-{i/10}{i%10}.csv")){if(let t=dir_read(here,x,1<<27)){if(let w=dir_read(here,y,1<<16)){List<int> n=numbers_in(t,1<<24);List<int> s=numbers_in(w,1<<10);if(!whole_rider(n)||s.len()!=71){println("a rider is cut short");return 3;}int e=armed(here,n,s,blade,rifle,i);if(e!=0){return e;}done=true;}}}}if(!done){println($"There is no rider at {i}.");return 1;}}return 0;}}}
+    println("bayonet.csv and rifle.csv are wanted here");return 1;}
