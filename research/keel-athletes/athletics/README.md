@@ -3,8 +3,8 @@
 Track and field, by the shared Keel people. The rule is the one the swimmers and gymnasts follow: **no time, distance or speed is
 written down**. They come out of a body, what its muscles can do, and Newton's laws, and are then held beside published studies.
 
-So far: a flat-out sprint from the blocks, the whole body through it, dressed sprinters, and their training: strides, high knees, A
-skips and heel flicks.
+So far: a flat-out sprint from the blocks and its training (strides, high knees, A skips, heel flicks); the long jump from three steps
+to eighteen; and the shot put, standing and after a glide.
 
 ## The sprint
 
@@ -126,6 +126,29 @@ much, and a toe that trails when the push is over, the foot stays put to 3 mm, t
 **Wrong.** They leave a little too flat, and from three steps much too flat (21 degrees against 26.7). Ten steps from a standstill bring a woman to 8.0 m/s, not 8.6; many jumpers walk into it,
 which may be why. **By eye:** the hang in the air, the arms, the landing after the heels touch, how the foot rolls, and how well they hit the board. Turning over in the air is not worked out.
 
+## The shot put
+
+`lib/put`: `standing_put(p,seed)`, feet in place, which is how everybody learns it, and `glide_put(p,seed)` across the circle, which is how it is done in competition. Right-handed.
+
+**Nothing was fitted to a shot.** What somebody can give is `Able`'s throw, which was set on the arms of baseball pitchers. Out of it comes the work of lifting the thrower from the crouch,
+of lifting the shot, and of whatever speed the thrower still has as it goes, all three taken from the drawn body; the shot and the forearm behind it get what is left. They let go at the
+angle that sends it farthest. The poses were set by eye and by the joint angles that were measured, and they matter: legs that are still moving when the arm strikes cost over a metre.
+They were worked on with these results in view, so the figures below are a fair test of the strength and not a blind one of the whole.
+
+| after a glide | ours | measured |
+|---|---|---|
+| world class men (1.95 m, 124 kg): speed, angle, height, distance | 12.72 m/s, 40, 2.28 m, 18.65 m | 12.66, 39.4, 2.27, 19.18 (20) |
+| how far they push the shot, and for how long | 1.60 m, 0.26 s | 1.46, 0.29 to 0.35 (21) |
+| college men, college women | 16.1, 13.8 m | 16.9 (2.5), 15.2 (2.8) (22) |
+| what the glide adds to a standing throw, light men | 6 per cent | 5 (23) |
+| and light women | 9 per cent | 11 (23) |
+
+**Training first.** The standing throw was built and checked first, and the glide put in front of it. What checking it showed: a foot drawn on the ball turned with the shin above it and slid 4 cm while the
+hips drove; the timing let nobody move for the first third of the push and then turned them at 10,000 degrees a second; and hips that rose with the arm instead of before it took a metre and a half off every throw.
+
+**Wrong.** The drawn hand is going up at 26 degrees as it lets go, not 40. The thrower is still moving at 1.7 m/s then, not 1.2 (20). Light men throw 11.4 m where three measured ones threw 9.0; ours have trained for five years.
+**By eye:** the poses, that the push grows along the way, the timing of the glide, and what they do after it. Nobody fouls, and nobody spins.
+
 ## Sources
 
 Most were read as web pages through a summarising reader, not in print.
@@ -152,6 +175,10 @@ Most were read as web pages through a summarising reader, not in print.
 17. Lees, Derby and Fowler, six finalists of 1991, ISBS archive 2855.
 18. Short approach jumps beside competition ones, one woman of the first rank, ISBS archive 6954.
 19. Nemtsev and others, seven jumpers from 3, 8 and 12 strides, ISBS archive 6066.
+20. Mastalerz and Sadowski 2022, doi 10.3390/ijerph19031751.
+21. Dessureault 1978 and Tsirakos and others 1995, as Willwacher and others 2011 give them, ISBS archive 4865.
+22. Judge and others 2013, 53 American college throwers, PMC5466404. The means are of their best throws, by glide or spin.
+23. Howard, Conway and Harrison 2015, three men and three women, ISBS archive 6363.
 
 ## Building
 
