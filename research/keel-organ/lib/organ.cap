@@ -25,7 +25,9 @@ export struct Organ { Plan plan;List<bool> out;List<Key> keys;List<Pipe> pipes;B
         for(int i=0;i<self.pipes.len();i+=1){Pipe p=self.pipes[i];Rank o=p.own;if(o.f.kind==kind&&o.note==r.note&&o.less==r.less&&o.pitch==r.pitch&&o.f.two==r.f.two){if(p.ours){like=i;}if(p.stop==stop&&p.key==key){return i;}}}
         Voiced v=roughly(r);if(ours){if(like>=0){v=self.pipes[like].v;}else{v=voiced(r);if(!v.ok&&self.wrong==""){self.wrong=$"a pipe that will not speak: {self.plan.stops[stop].name} {key}";}}}
         int seed=(key*31+r.less+r.note/100*7+stop*13+8)*7919;int long_=v.long_+q_mul(v.long_,qn(seed/7919%5-2,3000));                                                       // no two pipes are tuned quite alike: up to a hundredth of a semitone or so
-        Flue? f=none;Reed? g=none;if(kind==REED){g=reed(v.t,long_,v.wind,seed);}else{f=flue(v.s,long_,v.wind,seed);}
+        Flue? f=none;Reed? g=none;if(kind==REED){g=reed(v.t,long_,v.wind,seed);}else{Flue own=flue(v.s,long_,v.wind,seed);
+            // A pipe made plainer on the bench takes a hair more or less wind. Whoever works out only a share of the pipes cannot know that of the others, so all are taken to draw what they were first made to.
+            Sizes first=sizes_of(r,100);if(ours&&(first.flue!=v.s.flue||first.mouth!=v.s.mouth)){own.takes=flue(first,long_,v.wind,seed).takes;}f=own;}
         int place=r.note/100%2;if(kind==REED||r.note<4000){place+=2;}int apart=0;if(kind!=REED){apart=q_to(q_mul(q_div(v.long_,q_int(SOUND)),q_int(O_RATE/2)),1)*(30+seed%40)/100;}                 // the top of a tube is not where its mouth is, so its sound comes a little apart
         Pipe p=new Pipe{stop:stop,key:key,own:r,v:v,f:f,g:g,wanted:false,from:0,open:0,idle:0,sounds:false,ours:ours,place:place,apart:apart,late:new List<int>(apart+1,0),now:0,mouth:new List<int>(6,0),top:new List<int>(6,0)};self.pipes.push(p);return self.pipes.len()-1;}
     // A thousandth of a second: twelve steps of the wind, eight of the pipes in each.

@@ -48,6 +48,7 @@ To add an organ, copy `organs/st_petri.cap`: give its pitch, its tuning, its win
 - how size changes along a stop: halved every sixteenth step, Töpfer's rule;
 - the width of the slit the wind leaves by, and where the lip stands;
 - every size of the stopped pipes and of the reeds. The reeds' were searched for until they sounded most like a real trumpet stop, so their likeness to it is not independent evidence;
+- how fast the jet's bends grow, a little over what has been measured, and where the lip stands: both set so that notes start as promptly as real ones;
 - how much pipes differ from one another (up to 1 part in 100 in width, 6 in how high the mouth is cut, 8 in the slit), and how much the wind and the jet waver;
 - the pedal's wider scale; one wind pressure for all the pedal's flues, and the Great reeds' for its Posaune;
 - the sizes of the bellows, trunks and chests, and where St Petri's mixtures break;
@@ -55,7 +56,7 @@ To add an organ, copy `organs/st_petri.cap`: give its pitch, its tuning, its win
 
 ## How close it is
 
-- Lewis's pipe comes out 552 mm long. Cavaillé-Coll's rule, found from real pipes, gives 547. The pipe's own correction for its mouth is a measured rule too (Ingerslev and Frobenius, 1947), so this shows two rules agreeing, not a proof. Lewis says "very nearly" two feet, 610 mm, which neither agrees with.
+- Lewis's pipe comes out 554 mm long. Cavaillé-Coll's rule, found from real pipes, gives 547. The pipe's own correction for its mouth is a measured rule too (Ingerslev and Frobenius, 1947), so this shows two rules agreeing, not a proof. Lewis says "very nearly" two feet, 610 mm, which neither agrees with.
 - A fifth more wind sharpens it slightly, and four times the wind makes it leap to its octave, as real pipes do. A stopped pipe of the same note is half as long and has almost no even tones.
 - Against real pipes, tone by tone over the first twelve, weighted by loudness. "Neighbours" is how far two pipes next to each other in the real stop are from one another. These were measured on a trial version, before pipes were made to differ.
 
@@ -66,14 +67,14 @@ To add an organ, copy `organs/st_petri.cap`: give its pitch, its tuning, its win
 | trumpet | 4 to 7 dB below middle C, 4 to 9 above | 6 to 9 dB |
 
 - The full Great against a real full organ, by octaves of pitch for five keys: most of the bands that carry the sound are within 5 dB, some are up to 10 out. The deepest key has more at the very bottom than the real one. This too was before pipes were made to differ.
-- Held notes, real against ours: a real diapason's second to fourth tones waver by 0.2 to 3.7 dB. Ours did by 0.0 to 0.6, and now by 0.2 to 2.5. The first tone still wavers less than a real one's. The breath between the tones has been brought down where it was too loud, above 2,000 a second.
+- Held notes, real against ours: a real diapason's second to fourth tones waver by 0.2 to 3.7 dB. Ours did by 0.0 to 0.6, and now by 0.2 to 1.8. The first tone still wavers less than a real one's. The breath between the tones has been brought down where it was too loud, above 2,000 a second.
 
 The real pipes are from other organs than this one. Recordings were used only to measure against and are not in the repository: the Versilian Studios VSCO 2 Community Edition organ (CC0) and Lars Palo's GrandOrgue demonstration set (CC BY-SA 2.5 SE).
 
 ## Not right yet
 
 - Low trumpet notes are still a little duller than real ones: their second to sixth tones are weak against the first. A longer search for sizes gained only 0.2 dB, less than real neighbours differ, so it was not taken.
-- Low notes take longer to start than the real pipes measured, up to half a second for the lowest G.
+- The lowest notes take longer to start than the real pipes measured: the lowest G 0.31 seconds, against 0.13. From the next G up they agree to about 0.02.
 - Stopped pipes have too strong a third tone.
 - St Paul's trumpet has flue pipes for its top three notes.
 - Only St Paul's Great and part of its Pedal are here; not the Swell, Choir or Solo.

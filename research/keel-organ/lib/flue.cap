@@ -19,7 +19,8 @@ export struct Flue { Sizes s;Jet j;Side side;Passage up;Passage down;Open_ top;O
         // The wind, eight steps at a time.
         if(self.tick%8==0){self.gust+=o_times(self.c.next()-self.gust,SLOWLY/self.times);self.lean+=o_times(self.c.next()-self.lean,SLOWLY/self.times);
             self.chest+=o_times(o_times(self.wind+o_times(self.wind,self.gust)*GUSTS/100,open)-self.chest,self.settles);int d=self.chest-self.foot;int v=self.r.of(q_abs(d));if(d<0){v=-v;}int u=self.r.of(q_max(self.foot,0));
-            self.foot+=o_times(self.fills,v)-o_times(self.leaks,u);self.blows=o_times(u,self.speeds);}            // blows: parts of its full speed
+            int in_=o_times(self.fills,v);if(q_abs(in_)>q_abs(d)){in_=d;}
+            self.foot=q_max(self.foot+in_-o_times(self.leaks,u),0);self.blows=o_times(u,self.speeds);}            // Wind stops when both sides are even: a step never carries the foot past its chest, or below still air. blows: parts of its full speed
         // Where the jet meets the lip.
         if(self.tick%EACH==0){int b=0;if(self.blows>Q_ONE/7){List<int> k=self.j.counts;List<int> h=self.swing;int m=h.len()-1;int n=k.len();int at=self.now-1;
                 if(self.blows>qn(995,1000)&&self.blows<qn(1005,1000)){for(int i=0;i<n;i+=1){b+=k[i]*h[(at-i)&m];}b=b>>28;}
@@ -43,7 +44,7 @@ export Flue flue(Sizes s,int long_,int wind,int chance){
     int slit=q_mul(s.mouth*64,s.flue*64);int share=q_div(slit*95/100,q_mul(s.hole*4096,qn(75,100)));int foot=q_div(wind,Q_ONE+q_mul(share,share));int speed=q_sqrt(q_mul(foot,q_div(q_int(2000),HEAVY)));
     int room=q_mul(s.across,s.across*64)*4/100;int fast=q_sqrt(q_div(q_int(2000),HEAVY));int fill=q_div(q_int(1404)/10*8,q_int(rate));          // how much a foot's own volume of wind raises it, thousands of pascals, eight steps
     int fills=q_div(q_mul3(q_mul(s.hole*4096,qn(75,100)),fast,fill),room*64);int leaks=q_div(q_mul3(slit*95/100,fast,fill),room*64);
-    Jet j=jet(s.cut,s.flue,speed,qn(45,100),rate);int u=q_mul(j.slows,speed);
+    Jet j=jet(s.cut,s.flue,speed,qn(50,100),rate);int u=q_mul(j.slows,speed);
     int inside=q_mul(qn(386,1000),q_sqrt(gap)/64);int gives=q_div(q_int(1000),q_mul(q_mul(q_mul(HEAVY,inside),narrow),q_int(rate)));
     int reach=q_mul(qn(12732,10000),q_sqrt(q_mul(2*s.flue*256,s.cut*256))/256);int push=q_mul(q_mul(q_div(q_mul(HEAVY,reach),s.cut),q_mul(j.wide,u)),q_int(rate/1000));
     int turns=Q_ONE-q_exp(-q_div(u/2,2*j.wide)/rate);
