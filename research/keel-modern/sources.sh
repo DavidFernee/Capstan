@@ -3,5 +3,10 @@ N=research/keel-athletes; . "$N/sources.sh"; N=research/keel-athletes
 # Its colours, with one line added to `kit_look` as it is read: a cloth numbered 40 or more is asked for in lib/cottons. A copy made each time, so that what changes there changes here.
 sed 's/^export void kit_look([^)]*){/&if(c.cloth>=40){modern_look(p,k,c,s,gx,gy,gz,foot,near);return;}/' "$N/lib/paints.cap" > "$M/build/paints.cap"
 grep -q modern_look "$M/build/paints.cap" || { echo "FAIL: kit_look has changed; sources.sh must be mended"; exit 1; }
-PEOPLE=""; for f in $PHOTO; do case "$f" in */matches.cap|*/sports.cap|*/outline.cap|*/easel.cap) ;; "$N/lib/paints.cap") PEOPLE="$PEOPLE $M/build/paints.cap";; *) PEOPLE="$PEOPLE $f";; esac; done
-MODERN="$PEOPLE $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap"
+# One line of its scenes, which gives a number to a piece of clothing; the scenes themselves are left out.
+grep '^export int kit_(' "$N/lib/scenes.cap" > "$M/build/kits.cap" || { echo "FAIL: kit_ has moved; sources.sh must be mended"; exit 1; }
+# The compiler takes a program of a certain size and no more, so what these programs do not use is left out: sport, films and likenesses.
+ours() { kept_=""; for f in $(without "$1"); do if [ "$f" = "$N/lib/paints.cap" ]; then f=$M/build/paints.cap; fi; kept_="$kept_ $f"; done; echo "$kept_"; }
+CLOTHES="$M/build/kits.cap $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap"
+MODERN="$(ours "likeness outline tape touch feeling crowd sports gait borne oval three scenes plays") $CLOTHES"      # with the people themselves
+HANDED="$(ours "likeness outline tape touch feeling crowd sports gait three scenes plays") $CLOTHES"                             # and with the 64 bones that carry them
