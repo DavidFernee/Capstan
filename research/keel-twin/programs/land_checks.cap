@@ -1,0 +1,26 @@
+// Checks of the ground vehicles: do they stand as physics says, and are they the size they should be?
+int failed_(string name,bool ok,string said){if(ok){println("PASS: "+name+": "+said);return 0;}println("FAIL: "+name+": "+said);return 1;}
+int main(){
+    int bad=0;int n=0;Country g=land(sea(700,900),1050,330);
+    // Four equal springs on a level floor, load in the middle: each takes a quarter, and squats by load over stiffness.
+    List<Contact> c=new List<Contact>();for(int i=0;i<4;i+=1){int x=2000;int z=1000;if(i<2){x=-2000;}if(i%2==1){z=-1000;}c.push(new Contact{x:x,z:z,hang:0,ground:0,stiff:300});}Ride r=stand(c,12000);int each=12000*9807/4000;
+    bad+=failed_("level stand",m_abs(r.load[0]-each)<each/200&&m_abs(r.squat[0]-each/300)<=1&&r.nose==0,$"{r.load[0]} N a wheel, {each} by hand; squat {r.squat[0]} mm");n+=1;
+    // Load a quarter of the wheelbase ahead of the middle: three quarters on the front pair.
+    for(int i=0;i<4;i+=1){c[i].x=c[i].x+1000;}r=stand(c,12000);int front=r.load[0]+r.load[1];int all=front+r.load[2]+r.load[3];bad+=failed_("load forward",m_abs(front*1000/all-750)<=3,$"{front*1000/all} thousandths on the front pair, 750 by moments");n+=1;
+    // One wheel over a hole deeper than its spring can follow carries nothing, and the rest carry everything.
+    for(int i=0;i<4;i+=1){c[i].x=c[i].x-1200;c[i].z=c[i].z+100;}c[0].ground=-2000;r=stand(c,12000);all=0;for(int i=0;i<4;i+=1){all+=r.load[i];}bad+=failed_("wheel over a hole",r.load[0]==0&&m_abs(all-12000*9807/1000)<1200&&m_abs(r.load[3]*1000/all-100)<4,$"loads {r.load[0]} {r.load[1]} {r.load[2]} {r.load[3]}, together {all} of {12000*9807/1000} N; {r.load[3]*1000/all} thousandths on the far corner, 100 by moments");n+=1;
+    // No drag, no resistance but the slope: speed is power over weight times slope.
+    int v=fastest(10000,200,1000,0,100,0);int hand=200*1000000/(10000*9807/1000*100/1000);bad+=failed_("speed up a slope",m_abs(v-hand)<hand/100,$"{v} mm/s, {hand} by hand");n+=1;
+    // The belt: round two equal rollers it is a circumference and twice the distance.
+    List<P3> two=new List<P3>();two.push(p3(0,0,400));two.push(p3(3000,0,400));Belt b=belt_round(two,0);bad+=failed_("track round two rollers",m_abs(b.long_-8513)<30,$"{b.long_} mm, 8513 by hand");n+=1;
+    for(int i=0;i<LAND_TYPES;i+=1){Carrier k=carrier(i);g=land(g.w,k.half_track,330);Parked p=park(i,g);bool size=m_abs(p.length-k.length)<=k.length/100+1&&m_abs(p.width-k.width)<=k.width/100+1&&m_abs(p.height-k.height)<=k.height/100+1;
+        bad+=failed_(k.short_+" size",size,$"{p.length} x {p.width} x {p.height} cm drawn, {k.length} x {k.width} x {k.height} published");n+=1;
+        int s=0;int least=1000000000;int fx=0;int fz=0;for(int q=0;q<p.feet.len();q+=1){int l=p.r.load[q];s+=l;least=m_min(least,l);fx+=l*p.feet[q].x;fz+=l*p.feet[q].z;}int w=k.laden*9807/1000;
+        bad+=failed_(k.short_+" on rough ground",m_abs(s-w)<w/50&&m_abs(fx/s)<=40&&m_abs(fz/s)<=40,$"wheels carry {s} N of {w}; their middle is {fx/s} mm and {fz/s} mm from her weight; lightest {least} N");n+=1;
+        int roll=15;if(k.tracked){roll=30;}int fast=fastest(k.laden,k.kilowatts,750,roll,0,k.drag)*36/10000;bad+=failed_(k.short_+" power",fast>=k.top_kmh*95/100,$"power enough for {fast} km/h on a level road; {k.top_kmh} published, where a governor may hold her");n+=1;}
+    // Rolling: while the shutter is open the foot of a wheel must go aft exactly as far as the ground does, or it is slipping.
+    Soup bit=soup();tube(bit,METAL,0x808080,p3(0,-10,0),p3(0,10,0),50,50,8,true);List<Soup> bits=new List<Soup>();bits.push(bit);if(let s=scene(bits)){int past=ground_past(1000,40000);int worst=0;for(int q=520;q<=660;q+=70){Spin w=spin(s,p3(0,q,0),p3(0,0,16384),p3(16384,0,0),rolled(q,past),0);w.set(0);P3 a=w.out_of(0,0,16384);w.set(65536);P3 e=w.out_of(0,0,16384);int foot=(e.x-a.x)*q/16384;worst=m_max(worst,m_abs(foot-past));if(a.y>-16000){worst=1000;}}bad+=failed_("wheels roll without slipping",past==40&&worst<=1,$"ground goes {past} mm aft, the foot of the wheel within {worst} mm of that");n+=1;}else{bad+=1;n+=1;println("FAIL: no wheel to roll");}
+    // Each link moves whole, along the piece of track its middle is on. Its end is up to (194+96)/2 = 145 mm further on, which round the tightest roller, 344 mm, is 145 x 145 / 688 = 31 mm off the line at most.
+    int off=track_stray(96);bad+=failed_("links follow the track",off<=31,$"while it runs on 96 mm no link strays more than {off} mm from it, 31 allowed by its length and the tightest bend");n+=1;
+    println($"{n-bad} passed, {bad} failed");if(bad>0){return 1;}return 0;
+}

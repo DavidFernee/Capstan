@@ -1,0 +1,119 @@
+// Keel library: land/coachwork. Pressed car bodies: one fair skin from a few curves, then cut exactly into panels, glass and lamps.
+//
+//   Coach c=coach(0,4600);  c.top=fine_curve("0 780 900 1010 ...");  c.belt=...            curves along the length, mm
+//   Facets skin=c.skin(45);                                                               both sides and both ends
+//   Facets pane=take(skin,BESIDE,outline,200,WIDE);                                         what lies inside an outline comes off as its own piece
+//   lay(soup,pane,WINDOW_GLASS,0xC8D2CC);   Scene s=fair_scene(fair,plain);
+//
+// Gloss paint is a mirror: a skin rounded to whole millimetres would ripple in it by a degree. So places are kept to 1/64 mm and each corner
+// carries the true direction of the surface there, which goes with it through every cut and is used for the light in place of the triangle's own.
+// An outline has no hollows. For the back corners the view is her whole length, from which x is taken. Views: BESIDE looks along z and measures x and y; ABOVE looks down and measures x and z; ALONG looks along x and
+// measures z and y; CORNERS looks at an end's corners aslant, both sides at once, and measures how far x and z together, and y. The two numbers after the outline say how deep to reach along the line of sight.
+// x runs aft from the front, y up from the road, z to the left; the driver sits at the right, at negative z.
+export const int BESIDE=0;export const int ABOVE=1;export const int ALONG=2;export const int CORNERS=3;export const int WIDE=1000000;
+const int FINE=64;const int FLANK=22;const int GLAZED=9;const int BENT=8;const int ACROSS=14;const int END_WIDE=28;
+const int ROUND_ALL=54;                                 // FLANK+GLAZED+BENT+ACROSS+1
+// x and y in mm; y is kept in 1/64.
+export Curve fine_curve(string s){List<int> l=nums(s);for(int i=1;i<l.len();i+=2){l[i]=l[i]*FINE;}return curve(l);}
+int fine_at_(Curve c,int p){int i=p>>6;int f=p&63;int a=c.at(i);if(f==0){return a;}return a+(c.at(i+1)-a)*f/64;}
+// A quarter of an ellipse: how far in a corner has come, 1/64 mm, so far (mm) from where it begins.
+int eased_in_(int from,int reach,int amount){if(reach<=0||from>=reach){return 0;}int t=(reach-from)*16384/reach;return amount*FINE*(16384-m_isqrt(m_max(268435456-t*t,0)))/16384;}
+export struct Facets { List<int> t; }              // eighteen numbers a triangle: each corner's place, 1/64 mm, and which way the skin faces there, 1/16384
+export Facets facets(){return new Facets{t:new List<int>()};}
+export struct Coach {
+    Curve top;Curve belt;Curve half;Curve sill;    // along the length: middle of the roof or bonnet; the shoulder below the windows; half width; lower edge
+    Curve flank;                                   // from sill (0) to shoulder (1000): how far the side lies in from full width
+    Curve nose;Curve tail;                         // by height: how far the front lies aft of the foremost place, and the back forward of the hindmost
+    int lean;                                      // how fast the glass leans in, thousandths
+    int x0;int length;int plan_x;int plan_z;int lip;int back_x;int back_z;int back_lip;     // corners seen from above: how long, how far in; and how far the top edge rolls down
+    int crown;int corner;int bow;int fade;int back_fade;        // roof's rise across; radius along its edge; bow of the ends; how far along the ends' slope is felt
+    // The section at x, one side, from the sill over the shoulder to the middle of the roof. 1/64 mm.
+    List<P3> ring(int x){int s=x-self.x0-self.bow;int e=self.x0+self.length-self.bow-x;int w=self.half.at(x)-eased_in_(s,self.plan_x,self.plan_z)-eased_in_(e,self.back_x,self.back_z);int yt=self.top.at(x)-eased_in_(s,self.plan_x,self.lip)-eased_in_(e,self.back_x,self.back_lip);int yb=self.sill.at(x);int ys=m_min(self.belt.at(x),yt-24*FINE);
+        List<P3> r=new List<P3>();for(int j=0;j<FLANK;j+=1){r.push(p3(x*FINE,yb+(ys-yb)*j/FLANK,w-self.flank.at(j*1000/FLANK)));}
+        int zs=w-self.flank.at(1000);int h=yt-ys;int c=m_min(self.crown*FINE,h*6/10);int zr=zs-(h-c)*self.lean/1000;int yr=yt-c;int up=m_isqrt((yr-ys)*(yr-ys)+(zs-zr)*(zs-zr));int k=m_min(self.corner*FINE,m_min(up*8/10,zr/2));
+        P3 foot=p3(x*FINE,ys,zs);P3 edge=p3(x*FINE,yr,zr);P3 a=p_mix(edge,foot,k,m_max(up,1));int zb=zr-k;P3 b=p3(x*FINE,yt-c*(zb/64)/(zr/64)*(zb/64)/(zr/64),zb);
+        for(int j=0;j<GLAZED;j+=1){r.push(p_mix(foot,a,j,GLAZED));}
+        for(int j=0;j<BENT;j+=1){int t=j*1024/BENT;int u=1024-t;r.push(p3(x*FINE,(a.y*u*u+edge.y*2*u*t+b.y*t*t)/1048576,(a.z*u*u+edge.z*2*u*t+b.z*t*t)/1048576));}
+        for(int j=0;j<=ACROSS;j+=1){int z=zb*(ACROSS-j)/ACROSS;r.push(p3(x*FINE,yt-c*(z/64)/(zr/64)*(z/64)/(zr/64),z));}
+        for(int j=0;j<r.len();j+=1){r[j].x=r[j].x+self.shifted(x,r[j].y);}return r;}
+    // The slope of the ends dies away along the side.
+    int shifted(int x,int y){int m=0;int s=x-self.x0-self.bow;int e=self.x0+self.length-self.bow-x;if(s<self.fade){int f=(self.fade-s)*1024/self.fade;m+=fine_at_(self.nose,y)*(f*f/1024)/1024;}if(e<self.back_fade){int f=(self.back_fade-e)*1024/self.back_fade;m-=fine_at_(self.tail,y)*(f*f/1024)/1024;}return m;}
+    List<int> stations(int step){List<int> l=new List<int>();int a=self.x0+self.bow;int b=self.x0+self.length-self.bow;int n=10;for(int i=0;i<n;i+=1){int x=a+self.plan_x*(16384-m_cos(i*1024/n))/16384;if(l.len()==0||x>l[l.len()-1]+1){l.push(x);}}int p=a+self.plan_x;int q=b-self.back_x;int m=m_max((q-p)/step,1);for(int i=0;i<m;i+=1){l.push(p+(q-p)*i/m);}for(int i=0;i<=n;i+=1){int x=q+self.back_x*m_sin(i*1024/n)/16384;if(x>l[l.len()-1]+1||i==n){l.push(x);}}return l;}
+    Facets skin(int step){Facets o=facets();List<int> at_=self.stations(step);int n=at_.len();List<P3> p=new List<P3>();for(int i=0;i<n;i+=1){List<P3> r=self.ring(at_[i]);for(int j=0;j<ROUND_ALL;j+=1){p.push(r[j]);}}
+        List<P3> d=new List<P3>();for(int i=0;i<n;i+=1){for(int j=0;j<ROUND_ALL;j+=1){P3 u=p_sub(p[m_min(i+1,n-1)*ROUND_ALL+j],p[m_max(i-1,0)*ROUND_ALL+j]);P3 v=p_sub(p[i*ROUND_ALL+m_min(j+1,ROUND_ALL-1)],p[i*ROUND_ALL+m_max(j-1,0)]);P3 k=p_unit(p_cross(u,v));if(j==ROUND_ALL-1){k=p_unit(p3(k.x,k.y,0));}d.push(k);}}
+        for(int s=-1;s<=1;s+=2){for(int i=0;i+1<n;i+=1){for(int j=0;j+1<ROUND_ALL;j+=1){int a=i*ROUND_ALL+j;int b=a+ROUND_ALL;patch_(o,p[a],d[a],p[b],d[b],p[b+1],d[b+1],p[a+1],d[a+1],s);}}}
+        self.end_(o,p,d,0,-1);self.end_(o,p,d,(n-1)*ROUND_ALL,1);return o;}
+    // An end: straight across from side to side at every height, a little bowed.
+    void end_(Facets o,List<P3> p,List<P3> d,int from,int way){List<P3> g=new List<P3>();for(int j=0;j<ROUND_ALL;j+=1){P3 a=p[from+j];for(int k=0;k<=END_WIDE;k+=1){int f=(k*2-END_WIDE)*1024/END_WIDE;g.push(p3(a.x+way*self.bow*FINE*(1048576-f*f)/1048576,a.y,a.z*f/1024));}}
+        int w=END_WIDE+1;List<P3> m=new List<P3>();for(int j=0;j<ROUND_ALL;j+=1){for(int k=0;k<w;k+=1){P3 u=p_sub(g[j*w+m_min(k+1,w-1)],g[j*w+m_max(k-1,0)]);P3 v=p_sub(g[m_min(j+1,ROUND_ALL-1)*w+k],g[m_max(j-1,0)*w+k]);P3 q=p_unit(p_cross(u,v));if(q.x*way<0){q=p3(-q.x,-q.y,-q.z);}if(j>=ROUND_ALL-2||(q.x==0&&q.y==0&&q.z==0)){q=d[from+j];if(k*2<w){q=p3(q.x,q.y,-q.z);}}m.push(q);}}
+        for(int j=0;j+1<ROUND_ALL;j+=1){for(int k=0;k+1<w;k+=1){int a=j*w+k;patch_(o,g[a],m[a],g[a+1],m[a+1],g[a+w+1],m[a+w+1],g[a+w],m[a+w],1);}}}
+    // Measures for laying out windows and doors, mm: the side at x and y; where the roof's edge begins to turn; how far out the flat of the top reaches; its height.
+    int out_at(int x,int y){List<P3> r=self.ring(x);int best=r[0].z;for(int j=0;j+1<=FLANK+GLAZED+BENT;j+=1){if(y*FINE>=r[j].y&&y*FINE<=r[j+1].y&&r[j+1].y>r[j].y){best=r[j].z+(r[j+1].z-r[j].z)*(y*FINE-r[j].y)/(r[j+1].y-r[j].y);}}if(y*FINE>r[FLANK+GLAZED+BENT].y){best=r[FLANK+GLAZED+BENT].z;}return best/FINE;}
+    int rail_at(int x){return self.ring(x)[FLANK+GLAZED].y/FINE;}
+    int flat_at(int x){return self.ring(x)[FLANK+GLAZED+BENT].z/FINE;}
+    int high_at(int x){return self.ring(x)[ROUND_ALL-1].y/FINE;}
+    int belt_at(int x){return self.belt.at(x)/FINE;}
+    int sill_at(int x){return self.sill.at(x)/FINE;}
+    int half_at(int x){return self.half.at(x)/FINE;}
+}
+export Coach coach(int x0,int length){Curve z=fine_curve("0 0 10 0");return new Coach{top:z,belt:z,half:z,sill:z,flank:z,nose:z,tail:z,lean:260,x0:x0,length:length,plan_x:260,plan_z:200,lip:60,back_x:220,back_z:160,back_lip:60,crown:45,corner:110,bow:50,fade:700,back_fade:600};}
+void put_(List<int> t,P3 p,P3 d,int s){t.push(p.x);t.push(p.y);t.push(p.z*s);t.push(d.x);t.push(d.y);t.push(d.z*s);}
+void patch_(Facets o,P3 a,P3 da,P3 b,P3 db,P3 c,P3 dc,P3 e,P3 de,int s){put_(o.t,a,da,s);put_(o.t,b,db,s);put_(o.t,c,dc,s);put_(o.t,a,da,s);put_(o.t,c,dc,s);put_(o.t,e,de,s);}
+
+// ---- outlines ----
+// Places given as u v u v, mm.
+export List<P3> outline(string s){List<int> q=nums(s);List<P3> l=new List<P3>();for(int i=0;i+1<q.len();i+=2){l.push(p3(q[i],q[i+1],0));}return l;}
+int cross_at_(P3 a,P3 b,P3 c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);}
+// The tightest outline without hollows round some places, in order round it.
+export List<P3> wrapped(List<P3> q){List<P3> l=new List<P3>();for(int i=0;i<q.len();i+=1){l.push(q[i]);}for(int i=1;i<l.len();i+=1){P3 k=l[i];int j=i-1;while(j>=0&&(l[j].x>k.x||(l[j].x==k.x&&l[j].y>k.y))){l[j+1]=l[j];j-=1;}l[j+1]=k;}
+    List<P3> h=new List<P3>();for(int pass=0;pass<2;pass+=1){int base=h.len();for(int i=0;i<l.len();i+=1){P3 p=l[i];if(pass==1){p=l[l.len()-1-i];}while(h.len()>=base+2&&cross_at_(h[h.len()-2],h[h.len()-1],p)<=0){if(let _gone=h.pop()){}}h.push(p);}if(let _end=h.pop()){}}return h;}
+// The same outline drawn in by d mm. Each side moves in square to itself and cuts off what is beyond it, so that a corner tighter than d simply closes.
+export List<P3> drawn_in(List<P3> l,int d){int n=l.len();int turn=0;int u0=WIDE;int u1=-WIDE;int v0=WIDE;int v1=-WIDE;for(int i=0;i<n;i+=1){P3 a=l[i];P3 b=l[(i+1)%n];turn+=a.x*b.y-b.x*a.y;u0=m_min(u0,a.x);u1=m_max(u1,a.x);v0=m_min(v0,a.y);v1=m_max(v1,a.y);}
+    int k=64;List<P3> r=oblong((u0-9)*k,(v0-9)*k,(u1+9)*k,(v1+9)*k);
+    for(int i=0;i<n;i+=1){P3 a=l[i];P3 e=p_unit(p_sub(l[(i+1)%n],a));if(e.x==0&&e.y==0){continue;}int p=-e.y;int q=e.x;if(turn<0){p=-p;q=-q;}int au=a.x*k+p*d*k/16384;int av=a.y*k+q*d*k/16384;List<P3> o=new List<P3>();for(int j=0;j<r.len();j+=1){P3 f=r[j];P3 g=r[(j+1)%r.len()];int df=((f.x-au)*p+(f.y-av)*q)>>14;int dg=((g.x-au)*p+(g.y-av)*q)>>14;if(df>=0){o.push(f);}if((df>0&&dg<0)||(df<0&&dg>0)){o.push(p_mix(f,g,m_abs(df),m_abs(df)+m_abs(dg)));}}r=o;if(r.len()<3){return new List<P3>();}}
+    List<P3> w=new List<P3>();for(int i=0;i<r.len();i+=1){P3 m=p3((r[i].x+32)>>6,(r[i].y+32)>>6,0);if(w.len()==0||w[w.len()-1].x!=m.x||w[w.len()-1].y!=m.y){w.push(m);}}return wrapped(w);}
+export List<P3> rounded_off(List<P3> l,int r){List<P3> o=new List<P3>();int n=l.len();for(int i=0;i<n;i+=1){P3 a=l[(i+n-1)%n];P3 b=l[i];P3 c=l[(i+1)%n];int la=m_len(p_sub(a,b));int lc=m_len(p_sub(c,b));int k=m_min(r,m_min(la,lc)*45/100);P3 p=p_mix(b,a,k,m_max(la,1));P3 q=p_mix(b,c,k,m_max(lc,1));int m=5;for(int j=0;j<=m;j+=1){int t=j*1024/m;int u=1024-t;P3 e=p3((p.x*u*u+b.x*2*u*t+q.x*t*t)/1048576,(p.y*u*u+b.y*2*u*t+q.y*t*t)/1048576,0);if(o.len()==0||o[o.len()-1].x!=e.x||o[o.len()-1].y!=e.y){o.push(e);}}}return wrapped(o);}
+export List<P3> circle(int x,int y,int r,int n){List<P3> l=new List<P3>();for(int i=0;i<n;i+=1){l.push(p3(x+r*m_cos(i*4096/n)/16384,y+r*m_sin(i*4096/n)/16384,0));}return l;}
+export List<P3> oblong(int u0,int v0,int u1,int v1){List<P3> l=new List<P3>();l.push(p3(u0,v0,0));l.push(p3(u1,v0,0));l.push(p3(u1,v1,0));l.push(p3(u0,v1,0));return l;}
+// Its fellow on the other side, for outlines seen from above (v is z) or along (u is z).
+export List<P3> flipped(List<P3> l,int view){List<P3> r=new List<P3>();for(int i=0;i<l.len();i+=1){if(view==ABOVE){r.push(p3(l[i].x,-l[i].y,0));}else{r.push(p3(-l[i].x,l[i].y,0));}}return r;}
+
+// ---- cutting ----
+struct Edge_ { int u;int v;int a;int b; }           // a place on it, 1/64 mm, and which way is in
+int seen_u_(int view,List<int> l,int o){if(view==ALONG){return l[o+2];}if(view==CORNERS){return l[o]+m_abs(l[o+2]);}if(view>CORNERS){return view*FINE-l[o]+m_abs(l[o+2]);}return l[o];}
+int seen_v_(int view,List<int> l,int o){if(view==ABOVE){return l[o+2];}return l[o+1];}
+int seen_w_(int view,List<int> l,int o){if(view==BESIDE){return l[o+2];}if(view==ABOVE){return l[o+1];}return l[o];}
+int beyond_(Edge_ e,int u,int v){return ((u-e.u)*e.a+(v-e.v)*e.b)>>14;}
+void corner_(List<int> r,List<int> l,int o){for(int c=0;c<6;c+=1){r.push(l[o+c]);}}
+// Where the edge crosses from one corner to the next. Worked out the same way whichever end it is asked from, so that neighbours meet.
+void crossed_(List<int> r,List<int> l,int a,int b,int da,int db){bool swap=l[a]>l[b]||(l[a]==l[b]&&(l[a+1]>l[b+1]||(l[a+1]==l[b+1]&&l[a+2]>l[b+2])));if(swap){int k=a;a=b;b=k;k=da;da=db;db=k;}int n=m_abs(da);int d=n+m_abs(db);for(int c=0;c<6;c+=1){r.push(l[a+c]+(l[b+c]-l[a+c])*n/d);}}
+List<int> kept_side_(List<int> l,Edge_ e,int view,bool near){List<int> r=new List<int>();int n=l.len()/6;for(int i=0;i<n;i+=1){int a=i*6;int b=(i+1)%n*6;int da=beyond_(e,seen_u_(view,l,a),seen_v_(view,l,a));int db=beyond_(e,seen_u_(view,l,b),seen_v_(view,l,b));if(!near){da=-da;db=-db;}if(da>=0){corner_(r,l,a);}if((da>0&&db<0)||(da<0&&db>0)){crossed_(r,l,a,b,da,db);}}return r;}
+void fanned_(List<int> o,List<int> l){int n=l.len()/6;for(int i=1;i+1<n;i+=1){corner_(o,l,0);corner_(o,l,i*6);corner_(o,l,i*6+6);}}
+// Everything inside the outline, seen from that side and lying_in lo and hi along the line of sight, mm. It is gone from s afterwards.
+export Facets take(Facets s,int view,List<P3> hole,int lo,int hi){
+    Facets out_=facets();int n=hole.len();if(n<3){return out_;}int turn=0;int u0=WIDE*FINE;int v0=u0;int u1=-u0;int v1=-u0;for(int i=0;i<n;i+=1){P3 a=hole[i];P3 b=hole[(i+1)%n];turn+=a.x*b.y-b.x*a.y;u0=m_min(u0,a.x*FINE);u1=m_max(u1,a.x*FINE);v0=m_min(v0,a.y*FINE);v1=m_max(v1,a.y*FINE);}
+    List<Edge_> e=new List<Edge_>();for(int i=0;i<n;i+=1){P3 a=hole[i];P3 d=p_unit(p_sub(hole[(i+1)%n],a));if(d.x==0&&d.y==0){continue;}int p=-d.y;int q=d.x;if(turn<0){p=-p;q=-q;}e.push(new Edge_{u:a.x*FINE,v:a.y*FINE,a:p,b:q});}
+    List<int> old=s.t;s.t=new List<int>();List<int> keep=s.t;lo=lo*FINE;hi=hi*FINE;
+    for(int o=0;o<old.len();o+=18){int ua=seen_u_(view,old,o);int ub=seen_u_(view,old,o+6);int uc=seen_u_(view,old,o+12);int va=seen_v_(view,old,o);int vb=seen_v_(view,old,o+6);int vc=seen_v_(view,old,o+12);int wa=seen_w_(view,old,o);int wb=seen_w_(view,old,o+6);int wc=seen_w_(view,old,o+12);
+        bool off=(ua<=u0&&ub<=u0&&uc<=u0)||(ua>=u1&&ub>=u1&&uc>=u1)||(va<=v0&&vb<=v0&&vc<=v0)||(va>=v1&&vb>=v1&&vc>=v1)||wa<lo||wb<lo||wc<lo||wa>hi||wb>hi||wc>hi;
+        for(int i=0;i<e.len()&&!off;i+=1){if(beyond_(e[i],ua,va)<=0&&beyond_(e[i],ub,vb)<=0&&beyond_(e[i],uc,vc)<=0){off=true;}}
+        if(off){for(int c=0;c<18;c+=1){keep.push(old[o+c]);}continue;}
+        List<int> l=new List<int>();for(int c=0;c<18;c+=1){l.push(old[o+c]);}
+        for(int i=0;i<e.len();i+=1){if(l.len()<18){break;}bool all_=true;for(int c=0;c<l.len();c+=6){if(beyond_(e[i],seen_u_(view,l,c),seen_v_(view,l,c))<0){all_=false;}}if(all_){continue;}List<int> away=kept_side_(l,e[i],view,false);if(away.len()>=18){fanned_(keep,away);}l=kept_side_(l,e[i],view,true);}
+        if(l.len()>=18){fanned_(out_.t,l);}}
+    return out_;}
+// The same skin moved in along its own directions, or out below nought; turned to face the other way if it is a lining.
+export Facets moved_in(Facets s,int d,bool turned){Facets o=facets();for(int k=0;k<s.t.len();k+=6){for(int c=0;c<3;c+=1){o.t.push(s.t[k+c]-s.t[k+3+c]*d*FINE/16384);}for(int c=3;c<6;c+=1){if(turned){o.t.push(-s.t[k+c]);}else{o.t.push(s.t[k+c]);}}}return o;}
+export Facets pushed(Facets s,int x,int y,int z){Facets o=facets();for(int k=0;k<s.t.len();k+=6){o.t.push(s.t[k]+x*FINE);o.t.push(s.t[k+1]+y*FINE);o.t.push(s.t[k+2]+z*FINE);for(int c=3;c<6;c+=1){o.t.push(s.t[k+c]);}}return o;}
+// Only the triangles wholly lying_in two heights and two places along her.
+export Facets lying_in(Facets s,int x0,int x1,int y0,int y1){Facets o=facets();for(int k=0;k<s.t.len();k+=18){bool in_=true;for(int j=0;j<18;j+=6){int x=s.t[k+j];int y=s.t[k+j+1];if(x<x0*FINE||x>x1*FINE||y<y0*FINE||y>y1*FINE){in_=false;}}if(in_){for(int c=0;c<18;c+=1){o.t.push(s.t[k+c]);}}}return o;}
+export void joined(Facets s,Facets more){for(int k=0;k<more.t.len();k+=1){s.t.push(more.t[k]);}}
+int whole_(int a){return (a+32)>>6;}
+// Into a soup, each corner's direction carried where paint has its place in a drawing.
+export void lay(Soup o,Facets s,int mat,int rgb){List<int> t=s.t;for(int k=0;k<t.len();k+=18){P3 a=p3(whole_(t[k]),whole_(t[k+1]),whole_(t[k+2]));P3 b=p3(whole_(t[k+6]),whole_(t[k+7]),whole_(t[k+8]));P3 c=p3(whole_(t[k+12]),whole_(t[k+13]),whole_(t[k+14]));P3 n=p_cross(p_sub(b,a),p_sub(c,a));if(n.x==0&&n.y==0&&n.z==0){continue;}int da=oct16(t[k+3],t[k+4],t[k+5]);int db=oct16(t[k+9],t[k+10],t[k+11]);int dc=oct16(t[k+15],t[k+16],t[k+17]);tri(o,1,mat,rgb,a,da&65535,(da>>16)&65535,b,db&65535,(db>>16)&65535,c,dc&65535,(dc>>16)&65535);}}
+// A scene of skins laid so, whose light follows the carried directions, and of plain parts.
+export Scene? fair_scene(List<Soup> fair,List<Soup> plain){if(let a=scene(fair)){if(let b=scene(plain)){a.nor=new List<int>();for(int i=0;i<a.tex.len();i+=1){unfold(a.nor,a.tex[i]);}
+        int base=a.col.len();for(int i=0;i<b.pos.len();i+=1){a.pos.push(b.pos[i]);a.nor.push(b.nor[i]);}for(int i=0;i<b.col.len();i+=1){a.col.push(b.col[i]);a.tex.push(b.tex[i]);}for(int i=0;i<b.tri.len();i+=1){a.tri.push(b.tri[i]+base);}
+        a.lo=p3(m_min(a.lo.x,b.lo.x),m_min(a.lo.y,b.lo.y),m_min(a.lo.z,b.lo.z));a.hi=p3(m_max(a.hi.x,b.hi.x),m_max(a.hi.y,b.hi.y),m_max(a.hi.z,b.hi.z));return a;}}return none;}
+// A carried direction once its part has been laid on its side for a hinge across her (render/opening's axis 2): x, z, -y.
+export void tipped(Soup s){for(int k=0;k<s.t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;List<int> n=new List<int>();unfold(n,(s.t[o+3]&65535)|((s.t[o+4]&65535)<<16));int d=oct16(n[0],n[2],-n[1]);s.t[o+3]=d&65535;s.t[o+4]=(d>>16)&65535;}}}

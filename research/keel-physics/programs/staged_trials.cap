@@ -1,0 +1,13 @@
+// Where each car of twelve staged crashes comes to rest, against where the real one did. See staged.cap and CARS.md.
+string tenths(int q){int n=q_to(q,10);string s="";if(n<0){n=-n;s="-";}return s+$"{n/10}.{n%10}";}
+int main(){
+    List<Tainted> a=args(6,8,60);List<int> o=figures_of("480,55,300,87,0,12");for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){o[i]=v;}}int hz=f_most(f_least(o[0],4800),60);int sum=0;int count=0;
+    // steps a second, rubbing and digging x100, friction of the road x100, first test, one past the last
+    println("test car | rest x ft, y ft, heading: ours | measured | miss ft, share of the way it went, heading miss | speed change mph | dent in, measured | energy kJ dented, lost");
+    for(int n=f_most(o[4],0);n<f_least(o[5],12);n+=1){Staged s=staged(n,hz,si(o[3],100));s.c.rub=qn(o[1],100);s.c.digs=qn(o[2],100);List<int> vx=new List<int>();List<int> vz=new List<int>();for(int k=0;k<2;k+=1){vx.push(s.hull(k).vx);vz.push(s.hull(k).vz);}
+        int before=s.joules();s.run(hz*3/10);int lost=before-s.joules();List<int> dv=new List<int>();for(int k=0;k<2;k+=1){dv.push(q_mul(f_to_q(f_length(s.hull(k).vx-vx[k],s.hull(k).vz-vz[k],0)),qn(22369363,10000000)));}
+        string out_="";for(int k=0;k<2;k+=1){Rigid b=s.w.bodies[s.v[k].hull];int along=f_to_q(-f_mul(b.m11,b.vx)-f_mul(b.m31,b.vz));int right=f_to_q(-f_mul(b.m13,b.vx)-f_mul(b.m33,b.vz));int m=qn(22369363,10000000);out_=out_+" "+tenths(q_mul(along,m))+","+tenths(q_mul(right,m))+","+tenths(-f_to_q(f_div(b.wy,DEG_)));}println($"  {s.named} parting"+out_);int took=s.rest(30);for(int k=0;k<2;k+=1){int r=9+k*3;int x=qn(s.figure(r),100);int y=qn(s.figure(r+1),100);int h=qn(s.figure(r+2),100);int dx=s.north(k)-x;int dy=s.east(k)-y;int miss=q_sqrt(q_mul(dx,dx)+q_mul(dy,dy));int i=3+k*3;int gx=x-qn(s.figure(i),100);int gy=y-qn(s.figure(i+1),100);int gone=q_sqrt(q_mul(gx,gx)+q_mul(gy,gy));
+            int turn=s.heading(k)-h;while(turn>q_int(180)){turn-=q_int(360);}while(turn< -q_int(180)){turn+=q_int(360);}int m=0;for(int j=0;j<6;j+=1){m=q_max(m,qn(s.figure(31+k*8+j),10));}
+            int share=q_div(miss,gone);sum+=share;count+=1;
+            println($"{s.named} {k+1} | "+tenths(s.north(k))+" "+tenths(s.east(k))+" "+tenths(s.heading(k))+" | "+tenths(x)+" "+tenths(y)+" "+tenths(h)+" | "+tenths(miss)+$" {q_to(share,100)}% "+tenths(turn)+" | "+tenths(dv[k])+" | "+tenths(f_to_q(f_div(s.c.cars[k].worst(),si(254,10000))))+" "+tenths(m)+$" | {q_to(s.c.cars[k].took,1)/1000} {q_to(lost,1)/1000} at {took} eighths");}}
+    println($"mean miss: {q_to(sum/count,100)}% of the way each car went");return 0;}
