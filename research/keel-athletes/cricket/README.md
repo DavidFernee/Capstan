@@ -11,7 +11,7 @@ run what they can. The players are invented.
   slant if the ball is spun about the seam's own axis; spun any other way it tumbles and goes nearly straight. Drift and turn come from spin.
   It is also what the seam does off the pitch: the seam stands proud, so a ball that lands with it leaning is pushed over. A seam that nods in the air may lean either way as it lands, and nobody can say which.
 - `lib/batting.cap`: the stance, forward and back defensive, a drive off the front foot and a pull off the back foot, with where each hand and elbow goes and how firmly each hand holds. The hold itself is `holding/`'s, the one every sport here shares.
-  `people_checks` measures every 20 ms that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
+  `people_checks` measures, the bat every 5 ms and the arms every 20, that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
   what a wrist can do. A batter gets down to a lower ball with the knees, not the hands. The bat's path in the drive and the pull was found by
   `programs/settle_bat.cap`, which looks for one the arms can make. Where each elbow goes is chosen for the whole stroke at once, so that it never snaps from one place to another.
 - `lib/bowling.cap`: the run-up and action (keel-athletes' own, held to measurements of elite men), both players in their places, and how near the ball comes to everything it passes.
@@ -57,3 +57,5 @@ Not here yet: a catch dived for, a taker who moves for a throw that comes wide, 
 A batter's best bat speed comes from `training/`, and is about a third above what has been measured in good hitters, so these strokes are played at 65 parts in a hundred of the most they can do.
 Scoring leaves out retiring, five-run penalties, short runs, declaring and following on. In the clean-bowled film the ball's speed, 40 m/s, is set by hand; everywhere else it comes from the bowler.
 Grounds come from the stadiums' own work.
+
+`clear_checks` puts everybody in each ball, their bats and the stumps into `keel-physics`' `lib/apart`, moment by moment (`lib/clear`), and says who had to be moved out of whom, and how far.

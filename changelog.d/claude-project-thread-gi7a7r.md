@@ -28,3 +28,5 @@
   background, and their hair goes under the cap.
   The cricketers go through seven training drills, which show what a match hides. Strokes, the bowler's follow-through, keeping, fielding and running
   were written again for it: feet stay where they are put, people turn and step instead of gliding, and batters brake before they turn.
+  A whole ball of the match is watched for people, bats and stumps going through each other, by the rules of `keel-physics`. A batter gives way to a bowler
+  who is after the ball, and a bowler who picks it up near the bat no longer winds up to throw. The people are the newest shared ones, whose toes bend.
