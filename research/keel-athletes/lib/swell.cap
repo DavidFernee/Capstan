@@ -1,0 +1,37 @@
+// Keel athletes: swell. How much thicker each muscle is in a pose than on somebody standing easy.
+//
+//   List<int> w=swells_of(b,r);     fifteen a side, left first; 1000 is standing easy;  w[SWELLS_+SW_CALF] is the right calf
+//
+// What a muscle holds stays the same, so it fattens as its ends come together and thins as they part. A long tendon does not shorten, so where there is one the
+// belly takes all of it: the calf's hardly moves the heel and bunches a good deal. A muscle that pulls hard stands out a little more; how hard is not known here,
+// but may be given in `r.pulls`, thirty numbers in the order of lib/pulls. lib/flesh lays its clay by these, and lib/borne moves carried skin by them.
+// How far each muscle's tendon moves is worked out from where it is fastened; how much that thickens it, and the forearm, are set by eye.
+export const int SW_SIDE=0;export const int SW_FRONT=1;export const int SW_BACK=2;export const int SW_CHEST=3;export const int SW_SEAT=4;export const int SW_RECTUS=5;export const int SW_VASTI=6;export const int SW_HAMS=7;
+export const int SW_BICEPS=8;export const int SW_TRICEPS=9;export const int SW_FLEXORS=10;export const int SW_EXTENSORS=11;export const int SW_CALF=12;export const int SW_SOLEUS=13;export const int SW_SHIN=14;export const int SWELLS_=15;
+const int FLATTEST_=840;const int FULLEST_=1190;const int STANDS_OUT=70;       // at a full pull, thousandths; by eye
+// Which of lib/pulls's fifteen works each of these.
+const List<int> PULLED_BY=pulled_by_();
+List<int> pulled_by_(){List<int> l=six_(9,9,9,7,0,2);l.push(2);l.push(3);l.push(10);l.push(11);l.push(12);l.push(12);l.push(4);l.push(4);l.push(5);return l;}
+// How much thicker a muscle is than at rest, thousandths: what it holds stays the same, so as its ends come together it fattens and as they part it thins.
+export int fuller_(P3 a,P3 b,int rest){return m_clamp(whole_root_(rest*1000/m_max(far_apart(a,b),1)*1000),FLATTEST_,FULLEST_);}
+// The same for one whose belly, `long` at rest, takes up all that its tendon is let out or drawn in.
+int bunched_(P3 a,P3 b,int rest,int long){return m_clamp(whole_root_(long*1000/m_max(long-rest+far_apart(a,b),long/4)*1000),FLATTEST_,FULLEST_);}
+export List<int> swells_of(Physique b,Rig r){List<int> l=new List<int>();int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int w=0;if(b.woman){w=1;}int sx=b.shoulder*b.tall/2000*PER_MM;int sy=spine*340/1000;int sd=shoulder_drop(b)*per;int hj=b.hip*b.tall*PER_MM/2000;At_ t=r.chest;At_ p=r.pelvis;
+    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];At_ q=r.thigh[i];At_ f=r.shin[i];At_ d=r.foot[i];int e=r.elbow[i];
+        // the shoulder's three parts and the chest, against an arm that hangs
+        At_ idle=new At_{o:t.put(s*sx,spine*(338-w*12)/1000-sd,-spine*30/1000),x:t.x,y:t.y,z:t.z};P3 all_=p3(u.o.x-idle.o.x,u.o.y-idle.o.y,u.o.z-idle.o.z);int reach=r.arm*6/10;
+        P3 over=t.put(s*(sx-w*4*per),sy+(20-w*8)*per-sd,-26*per);P3 ahead=t.put(s*sx*86/100,sy+14*per-sd,2*per);P3 astern=t.put(s*sx*90/100,sy+8*per-sd,-50*per);
+        l.push(fuller_(moved_(over,all_,700),u.put(s*18*per,-reach,2*per),far_apart(over,idle.put(s*18*per,-reach,2*per))));l.push(fuller_(moved_(ahead,all_,700),u.put(s*15*per,-reach,9*per),far_apart(ahead,idle.put(s*15*per,-reach,9*per))));l.push(fuller_(moved_(astern,all_,700),u.put(s*15*per,-reach,-5*per),far_apart(astern,idle.put(s*15*per,-reach,-5*per))));
+        P3 from_=t.put(s*56*per,sy-128*per,(61+b.muscle*12/1000+m_min(b.fat,900)*10/1000)*per);l.push(fuller_(from_,u.put(-s*2*per,-62*per,18*per),far_apart(from_,idle.put(-s*2*per,-62*per,18*per))));
+        // seat, and the thigh in front and behind
+        P3 sacrum=p.put(s*46*per,30*per,-52*per);l.push(fuller_(sacrum,q.put(-s*2*per,-60*per,-34*per),far_apart(sacrum,p.put(s*(hj-2*per),-60*per,-34*per))));
+        P3 iliac=p.put(s*74*per,58*per,34*per);l.push(fuller_(iliac,q.put(s*4*per,-r.leg*88/100,30*per),far_apart(iliac,p.put(s*hj,-r.leg*88/100,30*per))));l.push(1000-r.knee[i]*80/WHOLE);
+        P3 sit=p.put(s*48*per,-14*per,-58*per);l.push(fuller_(sit,f.put(s*28*per,-20*per,-18*per),far_apart(sit,p.put(s*hj,-r.leg-20*per,-18*per))));
+        // upper arm: the elbow bends by the one and stretches the other. Forearm: the wrist and a closing hand
+        l.push(1000+e*110/WHOLE);l.push(1000-e*75/WHOLE);int curl=(r.grip[i*3]-260)*60/740;int bow=dot_(r.fore[i].y,r.hand[i].x)*-s*90/WHOLE;l.push(1000+curl+bow);l.push(1000+curl/2-bow+e*50/WHOLE);
+        // calf: the two heads from above the knee, and the one beneath them from the shin, all to the heel; and the shin's own, which lifts the foot
+        P3 heel=d.put(0,-20*per,-46*per);int far=r.shank+42*per;l.push(bunched_(u_knee_(q,r.leg,per),heel,whole_root_(far*far+400*per*per),r.shank*55/100));far=r.shank*7/10+20*per;l.push(bunched_(f.put(0,-r.shank*3/10,-17*per),heel,whole_root_(far*far+841*per*per),r.shank*45/100));
+        far=r.shank*9/10;l.push(bunched_(f.put(0,-r.shank/10,14*per),d.put(0,0,40*per),whole_root_(far*far+676*per*per),r.shank/2));
+        for(int k=0;k<SWELLS_;k+=1){int o=i*SWELLS_+k;int pull=0;if(r.pulls.len()==30){pull=m_clamp(r.pulls[i*15+PULLED_BY[k]],0,1000);}l[o]=m_clamp(l[o],FLATTEST_,FULLEST_)+pull*STANDS_OUT/1000;}}
+    return l;}
+P3 u_knee_(At_ q,int leg,int per){return q.put(0,22*per-leg,-26*per);}

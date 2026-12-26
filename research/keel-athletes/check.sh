@@ -21,6 +21,8 @@ make_ holding_checks $(without "likeness anyone outline tape touch") "$N/holding
 make_ body_checks $(without "likeness outline tape touch") "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $(without "likeness anyone outline scenes") "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
 make_ borne_checks $(without "likeness anyone outline tape") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ fat_checks $(without "likeness anyone outline scenes") "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ swell_checks $(without "likeness anyone outline tape") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ carried $(without "likeness outline tape") "$N/programs/carried.cap"
 make_ borne_fit $(without "likeness anyone outline tape") "$N/programs/borne_fit.cap"
 make_ minding $(without "likeness anyone tape outline touch") $EASEL "$N/programs/minding.cap"

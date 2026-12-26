@@ -4,7 +4,7 @@ A road bicycle that works, and people who ride it. Nothing about a ride is place
 rider balances, steers, picks gears, pedals and brakes. Everything is written in Capstan, with whole numbers only.
 
 ```
-research/keel-cycle/check.sh             builds it all and measures it: about eight minutes on four cores
+research/keel-cycle/check.sh             builds it all and measures it: about twelve minutes on four cores
 research/keel-cycle/pictures.sh stills   pictures; `film` draws a ride, in about an hour
 ```
 
@@ -21,7 +21,10 @@ research/keel-cycle/pictures.sh stills   pictures; `film` draws a ride, in about
 | `lib/ability` | What somebody's own body and training let them do, and where their weight is |
 | `lib/parts`, `lib/chain` | The bicycle to look at, and its chain laid tooth by tooth as the drive has it |
 | `lib/saddled` | One of Keel's athletes fitted to the bicycle, dressed and in place, in the saddle or standing |
-| `lib/written` | A rider and a bicycle written to files, for a program that cannot hold this library |
+| `lib/written` | A rider and a bicycle written to files, for a program that cannot hold this library: 48 poses round the pedals, and how each muscle swells in them |
+
+The riders are Keel's own people: bodies, faces and hands come from `keel-athletes`, so what gets better there gets better here. Only the
+kit, the shoes, the helmet and how a body fits a bicycle are made in this folder.
 
 `programs/ride` works out a ride and writes it down; `programs/film` draws it. They are two programs because one with the engine and
 the people is past the compiler's limit on size.
@@ -39,6 +42,8 @@ The checks print what they measured. In short:
 - **Climbing.** Up 8 in 100 at 300 W the rider turns 70 a minute; seven professionals on the high passes of three-week races turned
   71.0, give or take 1.4 (Lucía and others, 2001).
 - **Ability.** Eight men and eight women of each kind of training fall in the ratings of Allen and Coggan (2010) that go with it.
+- **Muscles.** Thighs, calves and seat swell and thin as each leg goes round, by up to 6 mm. When the front and the back of the thigh pull is as
+  da Silva and others (2016) measured it with wires in the muscle; the seat and the shin follow Pouliquen and others (2021).
 - **Fit.** The knee is bent 31 degrees at the bottom of the turn; 25 to 35 is what fitters aim at.
 - **Nothing passes through anything**, but for where weight presses: the saddle up to 27 mm into flesh that does not give yet, and the
   hoods up to 11 mm into the palms.
@@ -53,10 +58,11 @@ The checks print what they measured. In short:
 - Tyres: doi 10.1007/s11012-023-01684-z. Speed and power: arXiv 2005.04229.
 - Sprints: PMC11027132 (1,523 W, 135 turns a minute, nothing left at 270) and Martin and others, 1998 (abstract only).
 - Fit: PMC9219349 (knee 25 to 35 degrees). Cadence: Lucía and others, 2001, doi 10.1097/00005768-200108000-00018 (abstract only).
+- Which muscles pull when: da Silva and others, 2016, doi 10.1007/s00421-016-3428-5; Pouliquen and others, 2021, doi 10.3389/fspor.2020.516911.
 - Ratings of power: Allen and Coggan, *Training and Racing with a Power Meter*, 2010, as Garmin's manuals print them.
 - Shares of a body's weight: de Leva, 1996.
 
-**Assumed, not measured:** what each part weighs; the brakes' lever to pad; camber thrust; 0.2 kg m² for legs; how a push is shared
+**Assumed, not measured:** when the calf pulls, and how hard any muscle does; what each part weighs; the brakes' lever to pad; camber thrust; 0.2 kg m² for legs; how a push is shared
 round the turn; how far the toes point; 3.6 mm between sprockets; 22 parts in 100 of breath turned into work; 65 to 84 parts in 100 of
 the most breath held for an hour; 50 W for each kg of leg muscle in a sprint; the 7 degrees a bicycle is tipped under a standing rider.
 
@@ -64,7 +70,7 @@ the most breath held for an hour; 50 W for each kg of leg muscle in a sprint; th
 
 - Set off from standing still, put a foot down, or fall.
 - Stand on the pedals in the physics. Standing is a pose, for pictures and for the files.
-- Flesh does not flatten on the saddle, and cloth keeps the shape of the body.
+- Flesh does not flatten on the saddle, nothing on a rider jolts with the road, and cloth keeps the shape of the body.
 - A rider sees no road: `power`, `curve` and `brakes` are wishes given from outside.
 - Bumps, wet roads, a crosswind and punctures.
 - `legs(...)` takes any numbers, for checking against published riders. Anything about somebody should come through `legs_of`.

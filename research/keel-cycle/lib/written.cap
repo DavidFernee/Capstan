@@ -8,11 +8,14 @@
 // THE RIDER is written as football's players are (keel-athletes/football/match/mover), so what reads one reads the other: "KFM1"; how many moments, two bytes, how many come before the first, and ms between
 // them at 90 turns a minute. Poses 0 to 23 are in the saddle, 24 to 47 out of it. The ball is never in sight. Marks: 1 jersey, 2 shorts, 3 helmet, 4 skin, 0 as its light says.
 //
+// WHAT SWELLS. After the last triangle: "KGV1"; how many things can swell or hang, two bytes; for each of the 48 poses how far each has, v, two bytes each with 2^15 added; how many entries, four bytes, and for each
+// the corner, three bytes, the thing, one byte, and how the place d and the slope n change, two bytes each with 2^15 added. Before the bones carry a corner, add d v / 2^10 to its place and n v / 2^6 to its slope.
+//
 // THE BICYCLE. The least byte comes first. "KBK1"; for each of 24 steps the angle the bicycle is tipped to the right when the rider stands, and the angle the left and the right pedal lie at, toe up, each four bytes
 // with 2^31 added, radians of 2^20; how many parts, one byte. For each part its number (PART_ names below), one byte; its pivot, three bytes each with 2^23 added; its axis, four bytes each with 2^31 added, of 2^20:
 // turning by a right hand rule about it, forwards for wheels and cranks, and to the left for the fork; then its shape as crowd/lib/bundle has one, the bones all 0. Corners marked 1 take a team's paint. The cranks are
 // drawn as at step 0. There are four chains, each half a link further on: at a crank turned by c of a whole turn, the one to show is number floor(2 c teeth) mod 4, teeth being the ring's.
-export const int STEPS_ROUND=24;
+export const int STEPS_ROUND=24;const int LEAST_GIVEN=14;             // what moves a corner by less than about a fifteenth of a mm is left out
 export const int WRITTEN_FRAME=0;export const int WRITTEN_FORK=1;export const int WRITTEN_FRONT=2;export const int WRITTEN_REAR=3;export const int WRITTEN_CRANKS=4;export const int WRITTEN_LEFT=5;export const int WRITTEN_RIGHT=6;export const int WRITTEN_CHAIN=7;
 // The crank as the rest of this library has it, from the right crank straight up.
 export int crank_at(int step){return (Q_TURN/4*3+Q_TURN/STEPS_ROUND*step)%Q_TURN;}
@@ -23,9 +26,18 @@ void put_by_(Flock_ f,P3 by){for(int i=0;i<f.pos.len();i+=3){f.pos[i]=f.pos[i]+b
 void word_(Sender o,int v){o.bytes(v+2147483648,4);}
 export void write_rider(Sender o,Rider w,Machine m,Camera_ c,int most){
     o.bytes(0x314D464B,4);o.bytes(STEPS_ROUND*2,2);o.bytes(0,2);o.bytes(28,2);int back=-m.cranks_at.z;
-    for(int i=0;i<STEPS_ROUND*2;i+=1){Riding r=riding();r.g.crank=crank_at(i%STEPS_ROUND);if(i>=STEPS_ROUND){r.up=1024;}Rig g=w.rig_on(m,r);g.shift(0,0,back);for(int k=0;k<g.rods.len();k+=1){g.rods[k]=shift_by(g.rods[k],0,0,back);}send_moves_(o,moves_between(w.rest,g));o.byte_(0);send_place_(o,p3(0,0,0));word_(o,0);word_(o,0);word_(o,WHOLE);}
+    for(int i=0;i<STEPS_ROUND*2;i+=1){Rig g=posed_(w,m,i);g.shift(0,0,back);for(int k=0;k<g.rods.len();k+=1){g.rods[k]=shift_by(g.rods[k],0,0,back);}send_moves_(o,moves_between(w.rest,g));o.byte_(0);send_place_(o,p3(0,0,0));word_(o,0);word_(o,0);word_(o,WHOLE);}
     o.bytes(700,2);Flock_ all_=flock_();for(int i=0;i<w.w.l.len();i+=1){Borne_ e=w.w.l[i];if(e.f.of_.len()==0){continue;}int from=all_.of_.len();gather_in_(all_,e,c,w.rest.head.o,w.jersey,w.shorts,-1);if(i==w.helmet){mark_(all_,from,e.f,0,3);}}
-    send_flock_(o,no_more_than(all_,most));}
+    Flock_ few=no_more_than(all_,most);send_flock_(o,few);send_gives_(o,w,m,few);}
+// The same rig a pose is written from, before it is moved to the bracket.
+Rig posed_(Rider w,Machine m,int i){Riding r=riding();r.g.crank=crank_at(i%STEPS_ROUND);if(i>=STEPS_ROUND){r.up=1024;}return w.rig_on(m,r);}
+// A corner that several have become moves as they do on the whole.
+void send_gives_(Sender o,Rider w,Machine m,Flock_ f){int things=giving(w.w.b,w.w.rest,w.w.rest).len();int n=f.of_.len();List<int> sum=new List<int>(n*things*6,0);List<int> many=new List<int>(n,0);int base=0;bool same=f.became.len()==0;
+    for(int i=0;i<w.w.l.len();i+=1){Borne_ e=w.w.l[i];if(e.f.of_.len()==0){continue;}int c=e.f.pos.len()/3;for(int k=0;k<c;k+=1){int to=base+k;if(!same){to=f.became[to];}many[to]=many[to]+1;}
+        for(int k=0;k<e.gives.len();k+=8){int to=base+e.gives[k]/3;if(!same){to=f.became[to];}int at_=(to*things+e.gives[k+1])*6;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]+e.gives[k+2+q];}}base+=c;}
+    List<int> kept=new List<int>();for(int v=0;v<n;v+=1){for(int t=0;t<things;t+=1){int at_=(v*things+t)*6;int most=0;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]/(m_max(many[v],1)*16);if(q<3){most=m_max(most,m_abs(sum[at_+q]));}}if(most>=LEAST_GIVEN){kept.push(v*things+t);}}}
+    o.bytes(0x3156474B,4);o.bytes(things,2);for(int i=0;i<STEPS_ROUND*2;i+=1){List<int> l=giving(w.w.b,w.w.rest,posed_(w,m,i));for(int t=0;t<things;t+=1){o.bytes(m_clamp(l[t]+32768,0,65535),2);}}
+    o.bytes(kept.len(),4);for(int i=0;i<kept.len();i+=1){o.bytes(kept[i]/things,3);o.byte_(kept[i]%things);for(int q=0;q<6;q+=1){o.bytes(m_clamp(sum[kept[i]*6+q]+32768,0,65535),2);}}}
 void part_out(Sender o,int which,P3 at_,P3 axis,List<Carved> l,int paint,Camera_ c,P3 by,int most){o.byte_(which);send_place_(o,plus(at_,by));word_(o,axis.x);word_(o,axis.y);word_(o,axis.z);Flock_ f=flock_();for(int i=0;i<l.len();i+=1){if(l[i].of_.len()==0){continue;}int from=f.of_.len();gather_in_(f,borne_whole(l[i],0),c,p3(0,0,0),-1,-1,-1);if(i==0&&paint>=0){mark_(f,from,l[i],paint,1);}}put_by_(f,by);send_flock_(o,no_more_than(f,most));}
 List<Carved> just_(Carved a){List<Carved> l=new List<Carved>();l.push(a);return l;}
 // most: how many triangles the whole of it may have, more or less.
