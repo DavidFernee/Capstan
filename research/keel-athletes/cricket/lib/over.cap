@@ -12,6 +12,7 @@ export struct Ended { int way;int speed;P3 pitched;P3 left;bool forward;bool bef
 }
 const int OFF_GLOVES=qn(2,10);                                     // how much of its pace a ball keeps off padded gloves, which give; assumed
 const int LENGTH_FORWARD=7500;                                    // mm from the stumps: fuller than this and the batter goes forward
+const int UNDER_THE_EYES=550;                                       // thousandths: how much less a batter is out by in line for a ball at the stumps, which comes under the eyes, than for one 300 mm wide of them; more again for a wider one
 const int READS_FROM=5600;                                        // mm: what an error of so many thousandths of a radian is worth in the bat's line. Set so that a trained batter is out of control about one ball in six
 const int FULL_TO=5200;const int SHORT_FROM=7800;                            // mm from the stumps: pitched up to here a ball can be driven, and from here on pulled, if it comes up high enough
 const int HITS_AT=650;                                          // thousandths of the fastest they could swing: a stroke meant to score and not to clear the ground
@@ -44,7 +45,7 @@ export struct Crease_ { Able bowler;Able batter;Movement action;List<Ball_> stro
         if(goes&&k==FORWARD_DEFENCE&&far>=FULL_TO&&at_bat> -200&&at_bat<400&&dice(seed,60)<512){k=THE_PUSH;}
         // Is it high enough for a pull, and not too high? The bat comes round level at the height of the chest, or lower if the batter gets down to it.
         int down=0;if(k==THE_PULL){Ball_ q=self.strokes[k];q.aim_=a;q.bat_=self.level;bool there=on_time(q,0)&&line_up(q,0)&&on_time(q,0);down= -height_off(q);if(!there||down< -45||down>DOWN_TO+45){k=BACK_DEFENCE;}}r.stroke=k;
-        Ball_ d=self.strokes[k];d.aim_=a;d.turn=0;Effort calm=effort(500);if(k>=THE_DRIVE){calm=effort(HITS_AT);}if(k==THE_PUSH){calm=effort(PUSHES_AT);}if(k==OVER_THE_TOP){calm=effort(LOFTS_AT);}string of_="a cover drive";if(k==THE_PULL){of_="a pull";}int f=STRIKING;int miss=bell_curve_(seed,53)*self.batter.wide_by(f,of_,calm)/1000*READS_FROM/1000;int late=bell_curve_(seed,54)*self.batter.late_by(f,of_,calm)/1000*TIMING/1000000;if(k==OVER_THE_TOP){late-=LOFT_EARLY;}
+        Ball_ d=self.strokes[k];d.aim_=a;d.turn=0;Effort calm=effort(500);if(k>=THE_DRIVE){calm=effort(HITS_AT);}if(k==THE_PUSH){calm=effort(PUSHES_AT);}if(k==OVER_THE_TOP){calm=effort(LOFTS_AT);}string of_="a cover drive";if(k==THE_PULL){of_="a pull";}int f=STRIKING;int miss=bell_curve_(seed,53)*self.batter.wide_by(f,of_,calm)/1000*READS_FROM/1000;miss=miss*(UNDER_THE_EYES+m_min(m_abs(at_bat),500)*3/2)/1000;int late=bell_curve_(seed,54)*self.batter.late_by(f,of_,calm)/1000*TIMING/1000000;if(k==OVER_THE_TOP){late-=LOFT_EARLY;}
         // A drive goes where the ball asks for it: to the on side of the bowler if it is on the stumps, and through the covers if it is wide of the off one. From there both strokes are turned towards the nearest gap.
         int about=m_clamp(at_bat/12+4,-6,30);if(at_bat<ON_STUMPS){about=ON_SIDE;}if(k==THE_DRIVE||k==OVER_THE_TOP){d.turn=self.gap(about,0,DRIVE_WIDER);}
         if(k==THE_PUSH){d.turn=self.gap(about,0,PUSH_WIDER);}
