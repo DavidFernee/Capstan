@@ -30,7 +30,7 @@ export struct Moment { Stance p;Lead l;P3 hip;int on; }                         
 export struct Print_ { P3 ball;P3 toe; }                                                    // where the ball of a foot is, and which way the foot points
 export int smooth_(int u){u=m_clamp(u,0,1024);return (((u*u)>>10)*(3072-2*u))>>10;}
 export P3 yawed_(P3 a,int degrees){int an=degrees*WHOLE_TURN/360;int s=turn_sine_(an)>>4;int c=turn_cosine_(an)>>4;return p3((a.x*c+a.z*s)/65536,a.y,(a.z*c-a.x*s)/65536);}
-export P3 ball_of_foot_(Physique b,Rig r,int s){int h=b.tall*PER_MM;return r.foot[s].put(0,-h*46/1000,h*152/1000*70/100);}
+export P3 ball_of_foot_(Physique b,Rig r,int s){return sole_of(b,r,s,TOE_END);}
 int bearing_(P3 d){int l=whole_root_(d.x*d.x+d.z*d.z);if(l==0){return 0;}int best=0;int most=-(1<<60);for(int a=-180;a<180;a+=2){P3 q=yawed_(p3(0,0,WHOLE),a);int v=(q.x>>8)*d.x+(q.z>>8)*d.z;if(v>most){most=v;best=a;}}return best;}
 // Going along a line from one place to another, setting out and arriving at given speeds, mm and mm a second.
 export struct Leg_of_way { int from;int till;P3 a;P3 b;P3 va;P3 vb;
@@ -126,11 +126,13 @@ void falls_past_(Stance p,Stance a,Stance z,int s,int w){for(int q=0;q<3;q+=1){P
 // One leg to its print, the foot tipped up on its ball as far as it must be to reach, or for the ankle to fold no further than one does, the knee going the way `knee` points. How far short it falls, 1/32 mm.
 const int FOLDS_=47;                                                                            // degrees an ankle is let fold before the heel comes up
 export int leg_to(Physique b,Stance p,int s,P3 h,Print_ f,P3 knee,bool held){int short_=0;P3 flat=one_long(p3(f.toe.x,0,f.toe.z));int down=m_min(-one_long(f.toe).y,WHOLE*88/100);
-    for(int tip=down;tip<=WHOLE*9/10;tip+=WHOLE/24){int level=whole_root_(m_max(WHOLE*WHOLE-tip*tip,0));p.foot(s,(flat.x>>10)*level/WHOLE,-tip/1024,(flat.z>>10)*level/WHOLE);
+    for(int tip=down;tip<=WHOLE*9/10;tip+=WHOLE/24){int level=whole_root_(m_max(WHOLE*WHOLE-tip*tip,0));p.foot(s,(flat.x>>10)*level/WHOLE,-tip/1024,(flat.z>>10)*level/WHOLE);p.n[76+s]=toes_on_ground_(p,s,f.ball.y);
         for(int go=0;go<3;go+=1){settled_(b,p,h);Rig r=boned(b,p);put_hips_(r,h);P3 q=ball_of_foot_(b,r,s);P3 ankle=r.foot[s].o;P3 want=p3(f.ball.x+ankle.x-q.x,f.ball.y+ankle.y-q.y,f.ball.z+ankle.z-q.z);P3 o=r.thigh[s].o;P3 d=less(want,o);int l=m_max(whole_root_(d.x*d.x+d.y*d.y+d.z*d.z),1);int most=(r.leg+r.shank)*990/1000;short_=l-most;l=m_min(l,most);P3 y=one_long(d);
             int c=(r.leg*r.leg-r.shank*r.shank+l*l)/(2*l);int e=whole_root_(m_max(r.leg*r.leg-c*c,0));int k=dot_(knee,y);P3 x=one_long(p3(knee.x-((y.x*k)>>20),knee.y-((y.y*k)>>20),knee.z-((y.z*k)>>20)));P3 j=along_by(p3((y.x*c)>>20,(y.y*c)>>20,(y.z*c)>>20),x,e);P3 z=p3(((y.x*l)>>20)-j.x,((y.y*l)>>20)-j.y,((y.z*l)>>20)-j.z);p.thigh(s,j.x/8,j.y/8,j.z/8);p.shin(s,z.x/8,z.y/8,z.z/8);p.knee(s,knee.x/1024,0,knee.z/1024);}
         if(!held||(short_<=0&&joints_of(boned(b,p))[9+s*10]<=FOLDS_)){return short_;}}
     return short_;}
+// How far the toes of a foot that points down are bent up, 64ths of a degree: flat on the ground while they are on it, and let go as the foot leaves it. up: how high their ends are, 1/32 mm.
+export int toes_on_ground_(Stance p,int s,int up){P3 f=p.w(s,6);int down=angle_of_(0-f.y,whole_root_(f.x*f.x+f.z*f.z))*(360*64)/WHOLE_TURN;if(down<=0){return 0;}return toes_bend_(down)*m_clamp((90*PER_MM-up)*1024/(80*PER_MM),0,1024)/1024;}
 // A pose put with its hips at a place, 1/32 mm, as near as whole millimetres go.
 export void settled_(Physique b,Stance p,P3 h){p.on=-1;p.up=0;p.n[0]=h.x/PER_MM;p.n[2]=h.z/PER_MM;p.up=(h.y-boned(b,p).pelvis.o.y)/PER_MM;}
 export List<Print_> prints_(Physique b,Stance p,P3 h){Rig r=boned(b,p);put_hips_(r,h);List<Print_> l=new List<Print_>();for(int s=0;s<2;s+=1){P3 f=p.w(s,6);l.push(new Print_{ball:ball_of_foot_(b,r,s),toe:one_long(p3(f.x*1000,f.y*1000,f.z*1000))});}return l;}

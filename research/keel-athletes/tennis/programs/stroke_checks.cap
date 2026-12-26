@@ -2,7 +2,7 @@
 //
 // Ranges are PUBLISHED ones, given as mean and spread, taken at two spreads either way unless said otherwise; the sources are in ../README.md.
 struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
-P3 heel_(Physique b,Rig r,int s,int which){int h=b.tall*PER_MM;int z=-h*152/1000*26/100;if(which==1){z=h*152/1000*70/100;}return r.foot[s].put(0,-h*46/1000,z);}
+P3 heel_(Physique b,Rig r,int s,int which){return sole_of(b,r,s,which);}          // of a foot whose toes bend: HEEL_END or TOE_END
 int arc_(int s){int v=m_clamp(m_abs(s),0,1024)*1024;int a=0;while(a<90&&turn_sine_((a+1)*WHOLE_TURN/360)<=v+400){a+=1;}if(s<0){return -a;}return a;}
 int turned_apart_(P3 a,P3 c){return 90-arc_(m_clamp(dot_(a,c)>>10,-1024,1024));}
 int elbow_(Stance p,int s){return turned_apart_(one_long(p.w(s,0)),one_long(p.w(s,1)));}
@@ -24,7 +24,7 @@ void joints(Tally t,Physique b,string who,bool left){int r=RIGHT_SIDE;int l=LEFT
 void feet(Tally t,Physique b,string who){for(int i=0;i<STROKES;i+=1){Played g=at_stroke_(b,i,false);Movement m=g.m;int slid=0;int sunk=0;int broken=0;int over=0;int when=0;P3 last=p3(0,0,0);int was=-1;
     for(int ms=0;ms<=m.lasts();ms+=10){Rig r=boned(b,g.at(b,ms));P3 h=g.hip_at(ms);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);int on=m.on_at(ms);
         for(int s=0;s<2;s+=1){if(on==s||on==BOTH_FEET){int up=lowest(b,r,s)/PER_MM;if(up>over){over=up;when=ms;}}}
-        for(int s=0;s<2;s+=1){sunk=m_max(sunk,-m_min(heel_(b,r,s,0).y,heel_(b,r,s,1).y)/PER_MM);if(m_abs(far_apart(r.upper[s].o,r.fore[s].o)-r.arm)>40||m_abs(far_apart(r.thigh[s].o,r.shin[s].o)-r.leg)>40){broken+=1;}}
+        for(int s=0;s<2;s+=1){sunk=m_max(sunk,-m_min(m_min(heel_(b,r,s,0).y,heel_(b,r,s,1).y),heel_(b,r,s,BALL_END).y)/PER_MM);if(m_abs(far_apart(r.upper[s].o,r.fore[s].o)-r.arm)>40||m_abs(far_apart(r.thigh[s].o,r.shin[s].o)-r.leg)>40){broken+=1;}}
         if(on<2){int e=0;if(heel_(b,r,on,1).y<heel_(b,r,on,0).y){e=1;}P3 q=heel_(b,r,on,e);if(was==on*2+e){slid=m_max(slid,whole_root_((q.x-last.x)*(q.x-last.x)+(q.z-last.z)*(q.z-last.z))*10/PER_MM);}was=on*2+e;last=q;}else{was=-1;}}
     string n=$"{who}, {stroke_name(i)}";t.that(slid<=20,$"{n}: a foot that is down slips by {slid/10}.{slid%10} mm in a hundredth of a second at most");t.that(over<=30,$"{n}: a foot said to be down is never more than {over} mm off the ground, at {when} ms");t.that(sunk<=15,$"{n}: no foot goes more than {sunk} mm into the ground");t.that(broken==0,$"{n}: every bone keeps its length");}}
 // Nothing may go through anything (lib/clear).

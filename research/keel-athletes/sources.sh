@@ -52,3 +52,4 @@ ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "swell 
 # One player who has been told what to do, dressed: the other half of that.
 DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
 CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
+RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding

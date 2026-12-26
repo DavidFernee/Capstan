@@ -5,7 +5,7 @@ const int HARDEST=9500;                       // mm/s2: what shoes on a hard cou
 // What the published study measured (tennis/README.md): mm gone in a set, and how long the set took; 0 where it did not look.
 int gone_for(int which){if(which==SIDE_TO_SIDE){return 19000;}if(which==THE_CROSS){return 31000;}return 0;}
 int spread_of(int which){if(which==SIDE_TO_SIDE){return 6000;}return 8000;}               // twice the study's standard deviation
-int main(){List<Tainted> l=args(1,1,4);int only=-1;if(l.len()>0){if(let v=validate_int(l[0])){only=v;}else{return 2;}}Tally t=new Tally{good:0,bad:0};Physique b=player_build(THE_MAN);
+int main(){List<Tainted> l=args(1,1,4);int only=-1;if(l.len()>0){if(let v=validate_int(l[0])){only=v;}else{return 2;}}Tally t=new Tally{good:0,bad:0};Physique b=player_build(AT_TRAINING);
     for(int w=0;w<DRILLS;w+=1){if(only>=0&&only!=w){continue;}Drill d=drill(w,b);string n=drill_name(w);string wrong="";for(int i=0;i<d.r.wrong.len();i+=1){wrong+=d.r.wrong[i]+"; ";}t.that(d.r.wrong.len()==0,$"{n}: every ball is played and goes in. {wrong}");
         int hard=0;int from=-1;int to=0;for(int i=0;i<d.r.shots.len();i+=1){Shot s=d.r.shots[i];if(s.who!=0){continue;}if(from<0){from=s.set();}to=s.free();Run u=d.r.run_to(i);for(int k=0;k<u.way.len();k+=1){hard=m_max(hard,u.way[k].hardest());}}t.that(hard<=HARDEST,$"{n}: nobody pushes off or stops harder than {hard} mm a second each second");
         Able a=able_player(d.r,0);Watch v=seen_doing(n,b,all_of(a),5);string say=v.says(8);t.that(v.faults.len()==0,$"{n}: nothing a body cannot do ({v.faults.len()} found; {a.changed()} moments of {a.asked.len()} were put right)");if(v.faults.len()>0){println(say);}
