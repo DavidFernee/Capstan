@@ -9,7 +9,7 @@ const int CONDUCTORS_Z=3000;
 void desk_(List<Place_> l,int kind,int r,int degrees){int a=degrees*WHOLE_TURN/360;P3 out=p3(turn_sine_(a),0,-turn_cosine_(a));P3 side=p3(-out.z,0,out.x);P3 c=along_by(p3(0,0,CONDUCTORS_Z*PER_MM),out,r*PER_MM);P3 f=less_(out);
     int half=370;if(kind==CELLO_){half=430;}for(int e=0;e<2;e+=1){int w=half*(1-2*e);Place_ p=new Place_{kind:kind,at:along_by(c,side,w*PER_MM),face:f,late:0,stand:1-e};l.push(p);}}
 void desks_round_(List<Place_> l,int kind,int r,int many,int from,int to){for(int i=0;i<many;i+=1){desk_(l,kind,r,from+(to-from)*(i*2+1)/(many*2));}}
-void row_(List<Place_> l,int kind,int x,int apart,int many,int y,int z){for(int i=0;i<many;i+=1){P3 o=p3((x+apart*i)*PER_MM,y*PER_MM,z*PER_MM);P3 f=one_long(p3(-o.x,0,CONDUCTORS_Z*PER_MM-o.z));l.push(new Place_{kind:kind,at:o,face:f,late:0,stand:1});}}
+void chairs_(List<Place_> l,int kind,int x,int apart,int many,int y,int z){for(int i=0;i<many;i+=1){P3 o=p3((x+apart*i)*PER_MM,y*PER_MM,z*PER_MM);P3 f=one_long(p3(-o.x,0,CONDUCTORS_Z*PER_MM-o.z));l.push(new Place_{kind:kind,at:o,face:f,late:0,stand:1});}}
 export List<Place_> places(){List<Place_> l=new List<Place_>();
     desks_round_(l,VIOLIN_,2000,1,-86,-46);desks_round_(l,VIOLIN_,3350,1,-84,-50);desks_round_(l,VIOLIN_,4650,2,-87,-47);desks_round_(l,VIOLIN_,5950,2,-87,-50);desks_round_(l,VIOLIN_,7200,1,-80,-60);
     desks_round_(l,VIOLIN_,2000,1,-44,-4);desks_round_(l,VIOLIN_,3350,1,-46,-10);desks_round_(l,VIOLIN_,4650,2,-47,-9);desks_round_(l,VIOLIN_,5950,2,-48,-12);
@@ -17,7 +17,7 @@ export List<Place_> places(){List<Place_> l=new List<Place_>();
     desks_round_(l,CELLO_,2050,1,42,84);desks_round_(l,CELLO_,3450,1,34,76);desks_round_(l,CELLO_,4850,2,30,76);
     for(int i=0;i<4;i+=1){int a=(37+i*13)*WHOLE_TURN/360;P3 o=p3(((6300*turn_sine_(a))>>20)*PER_MM,0,(CONDUCTORS_Z-((6300*turn_cosine_(a))>>20))*PER_MM);l.push(new Place_{kind:BASS_,at:o,face:one_long(p3(-o.x,0,CONDUCTORS_Z*PER_MM-o.z)),late:0,stand:1});}
     for(int i=0;i<2;i+=1){int a=(52+i*12)*WHOLE_TURN/360;P3 o=p3(((7600*turn_sine_(a))>>20)*PER_MM,0,(CONDUCTORS_Z-((7600*turn_cosine_(a))>>20))*PER_MM);l.push(new Place_{kind:BASS_,at:o,face:one_long(p3(-o.x,0,CONDUCTORS_Z*PER_MM-o.z)),late:0,stand:1});}
-    row_(l,FLUTE_,-1550,950,2,200,-3750);row_(l,OBOE_,500,950,2,200,-3750);row_(l,CLARINET_,-1550,950,2,400,-5350);row_(l,BASSOON_,500,950,2,400,-5350);row_(l,HORN_,-5500,950,4,400,-5350);row_(l,TRUMPET_,-500,950,2,600,-7050);row_(l,DRUMS_,0,1000,1,800,-9500);
+    chairs_(l,FLUTE_,-1550,950,2,200,-3750);chairs_(l,OBOE_,500,950,2,200,-3750);chairs_(l,CLARINET_,-1550,950,2,400,-5350);chairs_(l,BASSOON_,500,950,2,400,-5350);chairs_(l,HORN_,-5500,950,4,400,-5350);chairs_(l,TRUMPET_,-500,950,2,600,-7050);chairs_(l,DRUMS_,0,1000,1,800,-9500);
     l.push(new Place_{kind:CONDUCTING_,at:p3(0,180*PER_MM,CONDUCTORS_Z*PER_MM),face:p3(0,0,-WHOLE),late:0,stand:1});
     for(int i=0;i<l.len()-1;i+=1){l[i].late=dice(i,41)%45;}return l;}
 // ---- things heaped into one
@@ -33,7 +33,7 @@ void broader_(Carved f){for(int i=0;i+5<f.pos.len();i+=6){for(int j=0;j<3;j+=1){
 export struct Shapes { List<Carved> l;List<Played> tunes;Carved of(int kind){if(kind<KINDS_){return self.l[kind];}return self.l[kind-20+KINDS_];} }
 export Shapes? shapes_heard(Directory here){Shapes s=new Shapes{l:new List<Carved>(),tunes:new List<Played>()};for(int i=0;i<KINDS_+6;i+=1){int k=i;if(i>=KINDS_){k=20+i-KINDS_;}if(let f=heard_shape(here,$"shape-{k}.txt")){for(int j=0;j<f.parts.len();j+=1){int m=f.parts[j].matter;if(m==18){f.parts[j].matter=OF_VARNISHED;}if(m==OF_STEEL){f.parts[j].matter=OF_METAL;}}s.l.push(f);}else{return none;}}if(let l=tunes_heard(here)){s.tunes=l;return s;}return none;}
 export List<Played>? tunes_heard(Directory here){List<Played> l=new List<Played>();for(int i=0;i<KINDS_;i+=1){if(let p=heard_played(here,$"play-{i}.txt")){if(i==CELLO_){bowed_from_below(p,80*PER_MM);}if(i==BASS_){bowed_from_below(p,124*PER_MM);}l.push(p);}else{return none;}}return l;}
-export struct Seated { Place_ p;Borne w;Holding h;At_ room;Shapes s;Carved still;List<Sleeve> sleeves;int kit;
+export struct Seated { Place_ p;MovingPerson w;Holding h;At_ room;Shapes s;Carved still;List<Sleeve> sleeves;int kit;
     Rig rig_at(int t){Rig r=self.w.rest;if(self.p.kind==CONDUCTING_){r=beating(self.w,t,535);}else{r=self.h.at_ms(self.s.tunes[self.p.kind],m_max(t-self.p.late,0));}return r;}
     Thing at_ms(int t){Rig r=self.rig_at(t);Carved o=carved();List<int> was=new List<int>();heap(o,was,self.still,self.still.pos);int kind=self.p.kind;
         if(kind==CONDUCTING_){heap(o,was,put_at_(self.s.of(24),place_through_(self.room,batons_place(r))),self.s.of(24).pos);}
