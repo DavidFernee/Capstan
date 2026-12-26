@@ -4,7 +4,7 @@
 //   List<Carved> l=mug_drawn(v,cup,way,ml,glaze,drink);        a mug of glazed stoneware. way: which way its handle is (Drinks.handle_way)
 //
 // The surface of a drink is level in the room however its glass is tilted, and no higher than the lip.
-const int GLASS_SIDES=96;const int CORNER=60;                  // CORNER: how the inside turns from wall to floor, tenths of a millimetre
+const int GLASS_SIDES=96;const int CORNER=60;const int FILLET=45;                  // CORNER: how the inside turns from wall to floor, tenths of a millimetre
 export List<Carved> tumbler_drawn(Vessel v,At_ c,int ml,int drink){List<Carved> l=new List<Carved>();Carved g=carved();int r=v.wide/2;int in_=r-v.wall;int lip=v.wall/2;int out=g.part(OF_CLEAR,drink,AS_AIR);g.parts[out].extra=AS_GLASS;
     // Outside: a floor a little hollow, a rounded edge to stand on, the wall, and a lip melted round.
     lathe_(g,out,c.o,c.y,nums($"16 14 6 1 0 1 5 14 28 200 {v.tall/2} {v.tall-lip} {v.tall-lip*3/10} {v.tall} {v.tall-lip*3/10} {v.tall-lip}"),nums($"0 {r-140} {r-70} {r-50} {r-38} {r-26} {r-12} {r-4} {r} {r} {r} {r} {r-lip*3/10} {r-lip} {r-lip*17/10} {in_}"),GLASS_SIDES);
@@ -20,10 +20,11 @@ export List<Carved> mug_drawn(Vessel v,At_ c,P3 way,int ml,int glaze,int drink){
     int clay=g.part(OF_PLAIN,0xB79272,5);g.parts[clay].extra=880;lathe_(g,clay,c.o,c.y,nums("26 26 20 5 0 0 5 22 34"),nums($"0 {r-110} {r-98} {r-94} {r-88} {r-68} {r-62} {r-60} {r-58}"),64);
     lathe_(g,k,c.o,c.y,nums($"32 36 44 58 80 110 150 200 {v.tall/2} {v.tall-60} {v.tall-lip} {v.tall-lip/2} {v.tall-lip/7} {v.tall} {v.tall-lip/7} {v.tall-lip/2} {v.tall-lip} {v.tall-70} {v.tall/2} {foot+130} {foot+80} {foot+40} {foot+12} {foot} {foot}"),nums($"{r-60} {r-48} {r-36} {r-24} {r-13} {r-6} {r-1} {r} {r} {r} {r} {r-lip*13/100} {r-lip/2} {r-lip} {r-lip*3/2} {r-lip*187/100} {in_} {in_} {in_} {in_} {in_-12} {in_-40} {in_-85} {in_-140} 0"),96);
     // The handle, a pulled strap: wide where it joins, narrower where it is held, and the clay smoothed into the wall.
-    List<P3> p=new List<P3>();List<int> w=new List<int>();List<int> t=new List<int>();List<Bend_> b=handle_line(v);int n=b.len();for(int i=0;i<n;i+=1){P3 q=along_by(along_by(c.o,way,b[i].out*PER_MM/10),c.y,b[i].up*PER_MM/10);p.push(q);int end=m_min(i,n-1-i);int more=0;if(end<4){more=(4-end)*(4-end);}w.push(HANDLE_STRAP+2*HANDLE_ROLL+more*8);t.push(HANDLE_STRAP+more*3);
-            // By the wall it opens out quickly, as clay does that has been pressed on.
-            if(i==0){w[0]=w[0]+60;t[0]=t[0]+50;}if(i==n-1){w[i]=w[i]+60;t[i]=t[i]+50;}}
-    bar_along_(g,k,p,w,t,across_both(way,c.y));for(int i=0;i<g.pos.len();i+=3){P3 q=c.back(p3(g.pos[i],g.pos[i+1],g.pos[i+2]));g.grain[i]=q.x;g.grain[i+1]=q.y;g.grain[i+2]=q.z;}size_up(g);l.push(g);if(ml<20){return l;}
+    List<P3> p=new List<P3>();List<int> w=new List<int>();List<int> t=new List<int>();List<Bend_> b=handle_line(v);int n=b.len();for(int i=0;i+1<n;i+=1){int parts=1;if(i<3||i>=n-4){parts=6;}for(int j=0;j<parts||(i==n-2&&j==parts);j+=1){int out=b[i].out+(b[i+1].out-b[i].out)*j/parts;int up=b[i].up+(b[i+1].up-b[i].up)*j/parts;p.push(along_by(along_by(c.o,way,out*PER_MM/10),c.y,up*PER_MM/10));
+            // It is widest by the wall, and rounded into it.
+            int off=out-r;int near=m_clamp(FILLET-off,0,FILLET);int more=FILLET-whole_root_(FILLET*FILLET-near*near);int taper=m_clamp(v.handle*7/10-off,0,v.handle)/8;w.push(HANDLE_STRAP+2*HANDLE_ROLL+taper+more*2);t.push(HANDLE_STRAP+taper/4+more*2);}}
+    for(int i=0;i<g.pos.len();i+=3){P3 q=c.back(p3(g.pos[i],g.pos[i+1],g.pos[i+2]));g.grain[i]=q.x;g.grain[i+1]=q.y;g.grain[i+2]=q.z;}size_up(g);l.push(g);
+    Carved h=carved();int k2=h.part(OF_GLAZE,glaze,v.tall*PER_MM/10);h.parts[k2].extra=110;bar_along_(h,k2,p,w,t,across_both(way,c.y));for(int i=0;i<h.pos.len();i+=3){P3 q=c.back(p3(h.pos[i],h.pos[i+1],h.pos[i+2]));h.grain[i]=q.x;h.grain[i+1]=q.y;h.grain[i+2]=q.z;}smoothed_out_(h);size_up(h);l.push(h);if(ml<20){return l;}
     Carved s=carved();int top=s.part(OF_PLAIN,drink,5);s.parts[top].extra=40;surface_(s,top,v,c,level_of_(v,c,ml),in_-2,false);size_up(s);l.push(s);return l;}
 const int MENISCUS=14;                     // how far a drink climbs a wall that it wets, tenths of a millimetre
 void point_(Carved g,At_ c,int x,int y,int z,P3 lean){P3 q=c.put(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);P3 n=c.way(lean.x>>10,lean.y>>10,lean.z>>10);n=one_long(n);g.pos.push(q.x);g.pos.push(q.y);g.pos.push(q.z);g.nor.push(n.x>>6);g.nor.push(n.y>>6);g.nor.push(n.z>>6);for(int e=0;e<3;e+=1){g.grain.push(0);}}
