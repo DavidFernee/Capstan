@@ -28,7 +28,7 @@ export struct Loose_ { string name;int mass;int ease;int about;int along_;P3 at_
         P3 w=v_by(self.spin,DT);Seat_ s=self.axis;s.y=v_unit(v_add(s.y,v_cross(w,s.y)));P3 x=v_add(s.x,v_cross(w,s.x));s.x=v_unit(v_on(x,s.y,-v_dot(x,s.y)));s.z=v_cross(s.x,s.y);self.push=p3(0,0,0);self.twist=p3(0,0,0);}
     int energy(){P3 w=self.spin;return q_mul(self.mass,q_mul(v_dot(self.speed,self.speed),Q_ONE/2)+q_mul(v_dot(w,self.turning),Q_ONE/2)+q_mul(qn(980665,100000),self.at_.y))+self.held;}
 }
-export Loose_ loose_(string name,int grams,int about_mm2,int along_mm2){int m=qn(grams,1000);P3 o=p3(0,0,0);return new Loose_{name:name,mass:m,ease:q_div(DT,m),about:qn(1000000,1)/about_mm2,along_:qn(1000000,1)/along_mm2,at_:o,speed:o,turning:o,axis:plain_seat(),push:o,twist:o,spin:o,out:false,clear:false,held:0};}
+export Loose_ comes_loose_(string name,int grams,int about_mm2,int along_mm2){int m=qn(grams,1000);P3 o=p3(0,0,0);return new Loose_{name:name,mass:m,ease:q_div(DT,m),about:qn(1000000,1)/about_mm2,along_:qn(1000000,1)/along_mm2,at_:o,speed:o,turning:o,axis:plain_seat(),push:o,twist:o,spin:o,out:false,clear:false,held:0};}
 // How two things press on each other where they touch: one push along `n`, from a to b, and rubbing across it. Gives how hard.
 export int touch_(Loose_ a,Loose_? b,P3 p,P3 n,int deep,int stiff,int back,int rub){
     P3 v=v_neg(a.speed_at(p));int light=a.gives(p,n);if(let q=b){v=v_add(v,q.speed_at(p));light+=q.gives(p,n);}int m=q_div(Q_ONE,light);
@@ -109,12 +109,12 @@ export Wicket wicket(int soil_kpa,Make_ k){
     // The stump: a cylinder above ground and a tapering spike below, cut into a hundred slices.
     int deep=qn(k.deep_mm,1000);int all_=STUMP_HIGH+deep;int m=0;int mz=0;int mzz=0;int rr=0;for(int i=0;i<200;i+=1){int z=all_*(2*i+1)/400;int r=thick_at(z,deep);int a=q_mul(r,r);m+=a;mz+=q_mul(a,z);mzz+=q_mul3(a,z,z);rr+=q_mul(a,a);}
     int mid=q_div(mz,m);int across=q_div(mzz,m)-q_mul(mid,mid)+q_div(rr,m)/4;int round_=q_div(rr,m)/2;int grams=q_to(q_mul3(q_mul(m/200,qn(314159,100000)),all_,k.timber*Q_ONE),1000);
-    List<Loose_> st=new List<Loose_>();List<Hole> h=new List<Hole>();for(int i=0;i<3;i+=1){string name="middle";if(i==0){name="leg";}if(i==2){name="off";}Loose_ s=loose_(name,grams,q_to(across,1000000),q_to(round_,1000000));s.at_=p3((i-1)*APART,mid-deep,0);st.push(s);h.push(new Hole{foot:p3((i-1)*APART,0,0),deep:deep,soil:soil_kpa*1000*Q_ONE,gone:new List<int>(LAYERS*4,0),stick:soil_kpa*100*Q_ONE});}
+    List<Loose_> st=new List<Loose_>();List<Hole> h=new List<Hole>();for(int i=0;i<3;i+=1){string name="middle";if(i==0){name="leg";}if(i==2){name="off";}Loose_ s=comes_loose_(name,grams,q_to(across,1000000),q_to(round_,1000000));s.at_=p3((i-1)*APART,mid-deep,0);st.push(s);h.push(new Hole{foot:p3((i-1)*APART,0,0),deep:deep,soil:soil_kpa*1000*Q_ONE,gone:new List<int>(LAYERS*4,0),stick:soil_kpa*100*Q_ONE});}
     // The bails: a barrel between two spigots, the longer of them on the outside stump (Law 8). Made one end first, then turned about for the other side.
     List<Loose_> ba=new List<Loose_>();List<int> r0=new List<int>();List<int> r1=new List<int>();List<int> en=new List<int>();int long_=qn(349,10000);int short_=qn(206,10000);
     for(int i=0;i<2;i+=1){int a=long_;int c=short_;if(i==1){a=short_;c=long_;}int lo=-BAIL_HALF+a;int hi=BAIL_HALF-c;int bm=0;int bz=0;int bzz=0;int br=0;for(int j=0;j<200;j+=1){int z=-BAIL_HALF+BAIL_HALF*(2*j+1)/200;int r=SPIGOT;if(z>lo&&z<hi){r=BAIL_BARREL;}int w=q_mul(r,r);bm+=w;bz+=q_mul(w,z);bzz+=q_mul3(w,z,z);br+=q_mul(w,w);}
-        int off=q_div(bz,bm);string name="leg";if(i==1){name="off";}Loose_ b=loose_(name,m_max(q_to(q_mul3(q_mul(bm/200,qn(314159,100000)),2*BAIL_HALF,k.bail_timber*Q_ONE),1000),1),q_to(q_div(bzz,bm)-q_mul(off,off)+q_div(br,bm)/4,1000000),q_to(q_div(br,bm)/2,1000000));
+        int off=q_div(bz,bm);string name="leg";if(i==1){name="off";}Loose_ b=comes_loose_(name,m_max(q_to(q_mul3(q_mul(bm/200,qn(314159,100000)),2*BAIL_HALF,k.bail_timber*Q_ONE),1000),1),q_to(q_div(bzz,bm)-q_mul(off,off)+q_div(br,bm)/4,1000000),q_to(q_div(br,bm)/2,1000000));
         // y along the bail, which lies along x
         b.axis=new Seat_{o:p3(0,0,0),x:p3(0,-Q_ONE,0),y:p3(Q_ONE,0,0),z:p3(0,0,Q_ONE)};int side=2*i-1;b.at_=p3(side*(BAIL_HALF+qn(5,10000))+off,STUMP_HIGH-GROOVE_DEEP+SPIGOT,0);ba.push(b);r0.push(lo-off);r1.push(hi-off);en.push(-off);}
-    Loose_ c=loose_("ball",160,520,520);
+    Loose_ c=comes_loose_("ball",160,520,520);
     return new Wicket{stumps:st,bails:ba,holes:h,ball:c,on_:false,t:0,low:-mid,top:all_-mid,log:new List<Struck>(),told:new List<bool>(30,false),hardest:0,reach0:r0,reach1:r1,ends:en,hard_ball:600000*Q_ONE,waste_ball:waste(50),waste_wood:waste(45),given:false};}

@@ -11,7 +11,7 @@ run what they can. The players are invented.
   slant if the ball is spun about the seam's own axis; spun any other way it tumbles and goes nearly straight. Drift and turn come from spin.
   It is also what the seam does off the pitch: the seam stands proud, so a ball that lands with it leaning is pushed over. A seam that nods in the air may lean either way as it lands, and nobody can say which.
 - `lib/batting.cap`: the stance, forward and back defensive, a drive off the front foot and a pull off the back foot, with where each hand and elbow goes and how firmly each hand holds. The hold itself is `holding/`'s, the one every sport here shares.
-  `people_checks` measures every 20 ms that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
+  `people_checks` measures, the bat every 5 ms and the arms every 20, that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
   what a wrist can do. A batter gets down to a lower ball with the knees, not the hands. The bat's path in the drive and the pull was found by
   `programs/settle_bat.cap`, which looks for one the arms can make. Where each elbow goes is chosen for the whole stroke at once, so that it never snaps from one place to another.
 - `lib/bowling.cap`: the run-up and action (keel-athletes' own, held to measurements of elite men), both players in their places, and how near the ball comes to everything it passes.
@@ -51,9 +51,11 @@ Left to it for 320 overs, with a bowler who plans, these batters score at about 
 Batters who mean to score sometimes drive over the top, nearly as hard as they can, and nobody times a ball perfectly: that is what puts balls in the air to be caught.
 Out leg before is still commoner beside being caught than in Tests, and being bowled rarer: SOURCES.md has the count.
 
-`programs/able_checks.cap` watches every movement here with the athletes' `lib/possible`, and finds 216 things no body can do: shoulders turned too far in every stroke, wrists folded back in keeping, arms and legs through each other in fielding. `lib/doable` would halve them, but takes the hands off the bat or the ball by as much as 36 cm, so the game does not use it yet: the movements have to be written better.
+`programs/able_checks.cap` watches every movement here with the athletes' `lib/possible`, and finds 108 things no body can do (216 before the training below). `programs/training_checks.cap` puts six men and women of different builds through seven drills: shadow batting, nets, bowling at targets, keeping, catching, fielding and throwing, and running between the wickets. It counts the goes with something no body can do, and may not count more than last time. The strokes were worked out again by a search over the trunk, hips, hands and bat, with the feet held; `lib/turning` takes somebody from one way of standing to another by turning and stepping, and `put_right_from` there puts a whole run or throw right with `lib/doable`.
 
 Not here yet: a catch dived for, a taker who moves for a throw that comes wide, throws after a dropped catch or of less than 4 m, left-handed throwers, a second bowler with other habits, a captain who moves the field, a keeper who dives or stands up to the stumps, and other strokes than these five and a push for one. Nothing but the far stumps and the fielders who go for it is in the ball's way.
 A batter's best bat speed comes from `training/`, and is about a third above what has been measured in good hitters, so these strokes are played at 65 parts in a hundred of the most they can do.
 Scoring leaves out retiring, five-run penalties, short runs, declaring and following on. In the clean-bowled film the ball's speed, 40 m/s, is set by hand; everywhere else it comes from the bowler.
 Grounds come from the stadiums' own work.
+
+`clear_checks` puts everybody in each ball, their bats and the stumps into `keel-physics`' `lib/apart`, moment by moment (`lib/clear`), and says who had to be moved out of whom, and how far.

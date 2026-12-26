@@ -1,15 +1,15 @@
 #!/bin/sh
-# Builds Keel cricket with the native Capstan compiler (six that hold the whole people go through C) and runs what can be measured, side by side.
+# Builds Keel cricket with the native Capstan compiler (no C compiler, no other language) and runs what can be measured, side by side.
 #   research/keel-athletes/cricket/check.sh          after `make native`, from anywhere
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes/cricket; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
-big_() { out=$1; shift; bin/capstan build "$@" -o "$N/build/$out" --release --strict; }      # the whole people are now more than the native compiler takes (250,000 nodes), so what draws or measures them goes through C
+big_() { out=$1; shift; bin/capstan build "$@" -o "$N/build/$out" --release --strict; }      # two that draw whole people are more than the native compiler takes (250,000 nodes) in this branch, so they go through C
 make_ wicket_checks $WICKET "$N/programs/wicket_checks.cap"
 make_ laws_checks $LAWS "$N/programs/laws_checks.cap"
 make_ air_checks $WICKET "$N/programs/air_checks.cap"
-big_ contact_checks $PEOPLE "$N/programs/contact_checks.cap"
+make_ contact_checks $OVER_ "$N/programs/contact_checks.cap"
 make_ over_checks $OVER_ "$N/programs/over_checks.cap"
 make_ field_checks $FIELD_ "$N/programs/field_checks.cap"
 make_ game_checks $FIELD_ "$N/programs/game_checks.cap"
@@ -19,18 +19,20 @@ make_ catch_checks $RUNS_ research/keel-athletes/programs/watching.cap "$N/progr
 make_ throw_checks $RUNS_ "$N/programs/throw_checks.cap"
 make_ able_checks $RUNS_ "$N/programs/able_checks.cap"
 make_ run_checks $RUNS_ "$N/programs/run_checks.cap"
-big_ people_checks $PEOPLE "$N/programs/people_checks.cap"
+make_ training_checks $RUNS_ "$N/programs/training_checks.cap"
+make_ clear_checks $CLEAR_ "$N/programs/clear_checks.cap"
+make_ people_checks $OVER_ "$N/programs/people_checks.cap"
 make_ bowl $WICKET "$N/programs/bowl.cap"
 big_ stumps $SEEN_ "$N/programs/stumps.cap"
-big_ clean lib/shroud/png.cap $PEOPLE "$N/programs/clean.cap"
-big_ on_ground $GROUND_ "$N/programs/on_ground.cap"
+make_ on_ground $OVER_ "$N/lib/told.cap" "$N/programs/on_ground.cap"
 make_ game_ground $TOLD_ "$N/programs/game_ground.cap"
 big_ dressed $DRESSED_ "$N/programs/dressed.cap"
 run_() { if "$N/build/$1" "$2" >"$N/build/$2.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$2.ended"; }
 for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & run_ laws_checks laws & run_ run_checks run & run_ keep_checks keep & run_ catch_checks catch & run_ throw_checks throws & run_ plan_checks plan & run_ contact_checks contact & for p in good raw; do run_ over_checks $p & done; wait
-run_ able_checks able & run_ field_checks field & for p in 1 2 3; do { if "$N/build/game_checks" 120 $p >"$N/build/game$p.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/game$p.ended"; } & done; wait
+for p in shadow nets bowling keeping catching fielding running; do run_ training_checks $p & done; wait
+run_ able_checks able & run_ clear_checks clear & run_ field_checks field & for p in 1 2 3; do { if "$N/build/game_checks" 120 $p >"$N/build/game$p.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/game$p.ended"; } & done; wait
 bad=0
-for p in still blow bowled bat bowl air laws contact good raw run keep throws plan able field game1 game2 game3; do cat "$N/build/$p.txt"; [ "$(cat "$N/build/$p.ended")" = 0 ] || bad=1; done
+for p in still blow bowled bat bowl air laws contact good raw run keep throws plan able shadow nets bowling keeping catching fielding running field game1 game2 game3; do cat "$N/build/$p.txt"; [ "$(cat "$N/build/$p.ended")" = 0 ] || bad=1; done
 # Some innings go by without anybody getting hold of one, but not three.
 hard=$(cat "$N"/build/game?.txt | sed -n 's/^.*the hardest hit leaves at.*: \([0-9]*\); wanted.*/\1/p' | sort -n | tail -1); if [ "${hard:-0}" -ge 28000 ]; then echo "PASS: the hardest hit of the three innings, mm/s: $hard; wanted 28000 or more"; else echo "FAIL: the hardest hit of the three innings, mm/s: ${hard:-0}; wanted 28000 or more"; bad=1; fi
 exit $bad

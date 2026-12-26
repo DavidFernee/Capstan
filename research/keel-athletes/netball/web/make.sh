@@ -8,17 +8,19 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../../.." && pwd); out=${1:?where to}; what=${2:-all}; seed=${SEED:-13}; from=${FROM:-0}; many=${MOMENTS:-22500}; work=$out/work; mkdir -p "$work/skins" "$work/moves"
 cd "$root"; N=research/keel-athletes/netball; . $N/sources.sh
 made() { [ "$work/$1" -nt "$here/../programs/$1.cap" ] && [ -z "$FRESH" ] || CC=clang bin/capstan build $2 "research/keel-athletes/netball/programs/$1.cap" -o "$work/$1" --release --strict; }
+# Everybody gives way to everybody, so the fourteen come out of one program together: m0 to m13, each as long as the next.
+apart() { split -n 14 -d -a 2 "$1/m0" "$1/of"; for w in 0 1 2 3 4 5 6 7 8 9; do mv "$1/of0$w" "$1/m$w"; done; for w in 10 11 12 13; do mv "$1/of$w" "$1/m$w"; done; }
 if [ "$what" = people ] || [ "$what" = all ]; then
     FRESH=1 made skin "$SKINNED"
     # near: COARSE FEW CELL HEAD HAIRS; far: the same for whoever is a long way off
-    for q in '0 0' '0 1' '0 2' '0 3' '0 4' '0 5' '0 6' '1 0' '1 1' '1 2' '1 3' '1 4' '1 5' '1 6' '2 0' '2 1'; do echo "$q 1500 40 330 40 110 $seed n"; echo "$q 6000 60 700 110 800 $seed f"; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 \$2 \$3 \$4 \$5 \$6 \$7 > \"$work/skins/\$8\$0\$1.kns\""
+    for q in '0 0' '0 1' '0 2' '0 3' '0 4' '0 5' '0 6' '1 0' '1 1' '1 2' '1 3' '1 4' '1 5' '1 6' '2 0' '2 1'; do echo "$q 1500 20 330 40 100 $seed n"; echo "$q 6000 60 700 110 800 $seed f"; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 \$2 \$3 \$4 \$5 \$6 \$7 > \"$work/skins/\$8\$0\$1.kns\""
     python3 -I "$here/pack.py" "$work/skins" - "$out"
 fi
-if [ "$what" = moves ] || [ "$what" = all ]; then FRESH=1 made moved "$TAPED"; for w in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do echo $w; done | xargs -P 4 -I W sh -c "\"$work/moved\" $seed $from $many W > \"$work/moves/mW\""
+if [ "$what" = moves ] || [ "$what" = all ]; then FRESH=1 made moved "$TAPED"; for w in 0 14 15 16 17 18; do echo $w; done | xargs -P 4 -I W sh -c "\"$work/moved\" $seed $from $many W > \"$work/moves/mW\""; apart "$work/moves"
     FRESH=1 made whistle "$WHISTLED"      # the umpires' whistle, nine blows of it; needs ffmpeg
     for k in 0 1 2 3; do echo "begin$k 5000 380 $((k + 1))"; echo "call$k 5600 290 $((k + 11))"; done > "$work/blows"; echo "end0 5400 1500 21" >> "$work/blows"
     while read -r n pa ms s; do "$work/whistle" $pa $ms $s | ffmpeg -v error -y -f s16le -ar 48000 -ac 2 -i - -b:a 96k "$out/$n.mp3"; done < "$work/blows"
     mkdir -p "$out/match"; python3 -I "$here/pack.py" - "$work/moves" "$out/match"; fi
-if [ "$what" = drills ] || [ "$what" = all ]; then FRESH=1 made drilled "$DRILLED"; drills="${DRILLS:-0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16}"      # lib/drills has them in this order, and so has page.js
-    for k in $drills; do mkdir -p "$work/drill$k" "$out/drill$((k + 1))"; for w in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do echo "$k $w"; done; done | xargs -P 4 -L 1 sh -c "\"$work/drilled\" \$0 \$1 > \"$work/drill\$0/m\$1\""
-    for k in $drills; do python3 -I "$here/pack.py" - "$work/drill$k" "$out/drill$((k + 1))"; done; fi
+if [ "$what" = drills ] || [ "$what" = all ]; then FRESH=1 made drilled "$DRILLED"; drills="${WHICH:-0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16}"      # lib/drills has them in this order, and so has page.js
+    for k in $drills; do mkdir -p "$work/drill$k" "$out/drill$((k + 1))"; for w in 0 14 15 16 17 18; do echo "$k $w"; done; done | xargs -P 4 -L 1 sh -c "\"$work/drilled\" \$0 \$1 > \"$work/drill\$0/m\$1\""
+    for k in $drills; do apart "$work/drill$k"; python3 -I "$here/pack.py" - "$work/drill$k" "$out/drill$((k + 1))"; done; fi
