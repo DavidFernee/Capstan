@@ -3,7 +3,6 @@
 
     python3 -I research/keel/tidy.py FILE.cap...          rewrites each file
     python3 -I research/keel/tidy.py --check FILE.cap...  lists the files it would change
-    python3 -I research/keel/tidy.py --filter             standard input to standard output, for git (see STYLE.md)
 
 It moves words and never changes them. Before anything is written, the words of the new text are compared with the words of the old, in order,
 strings included, and its comments likewise; if either differ the file is left as it was. A line that already fits, with no more than a
@@ -241,14 +240,6 @@ def tidied(text):
 
 
 def main(args):
-    if args == ['--filter']:
-        text = sys.stdin.read()
-        try:
-            new = tidied(text)
-            sys.stdout.write(new if same(text, new) else text)
-        except Unread:
-            sys.stdout.write(text)
-        return 0
     check = args[:1] == ['--check']
     files = args[1:] if check else args
     if not files or any(f.startswith('-') for f in files):

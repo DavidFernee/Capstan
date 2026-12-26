@@ -26,6 +26,11 @@ KeelPerson anna = keel_person(12)
 - **No bare `true` or `false` in a call.** Nobody can read what it means.
 - **Say what is slow.** If a call takes minutes, its comment says so.
 
+## Private names
+
+Capstan keeps every name of a whole program apart, private ones too, so two libraries that each have a helper called `apart_` cannot be used together. Begin a helper's name, and a constant's, with
+a few letters of the library's own: `f_apart_` in physics. `keel together` finds the clashes.
+
 ## Friendly is not loose
 
 - What nobody may do stays impossible to write: nobody under 18, nobody undressed, nobody stronger than their body and training. A front door must not open a way round a sealed limit, and hands out nothing the library keeps private.
@@ -43,8 +48,8 @@ KeelPerson anna = keel_person(12)
 One statement to a line. `keel tidy FILE` does it and changes no word: it compares the words before and after, and leaves the file alone if any differs. Then
 the program is the same; only the line numbers in its failure messages move. A comment above a function says what it is for, in words that need no other file open.
 
-**Merging a branch that is tidied with one that is not** makes conflicts all over, unless git is told to look past the spacing. Use `research/keel/keel merge BRANCH` in place of
-`git merge BRANCH`. New files the other branch brought are not tidied by it; run `keel tidy` on them afterwards.
+**Merging a branch that is tidied with one that is not** makes conflicts all over, unless their spacing is made the same first. Use `research/keel/keel merge BRANCH` in place of
+`git merge BRANCH`. It tidies both versions of a file that both sides changed, and then joins them, so only real differences are conflicts. New files the other branch brought are not tidied by it; run `keel tidy` on them afterwards.
 
 ## Before it is shared
 

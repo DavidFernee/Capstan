@@ -42,7 +42,8 @@ files_of() {
     here "$1" || stop "'$1' is not in this copy of Capstan yet: it is on the branch $(about "$1" branch)"
     (
         set +eu
-        home=$(about "$1" home); list=$(about "$1" list); door=$(about "$1" door);
+        home=$(about "$1" home); list=$(about "$1" list); door=$(about "$1" door)
+        leaves=$(about "$1" leaves)      # files of that list this library does without, by name
         # Each sources.sh calls its own folder by a letter of its own; `base` is for one that keeps N for another library's.
         N=$home; J=$home; M=$home; R=$home; S=$home; T=$home
         base=$(about "$1" base); [ -z "$base" ] || N=$base
@@ -51,7 +52,9 @@ files_of() {
         for one in $list; do
             eval "chosen=\$$one"
             [ -n "$chosen" ] || stop "'$1' names a list of files, $one, which $home/sources.sh does not have"
-            printf '%s\n' $chosen
+            for file in $chosen; do
+                case " $leaves " in *" $(basename "$file" .cap) "*) ;; *) printf '%s\n' "$file" ;; esac
+            done
         done
         [ -n "$door" ] && printf '%s\n' "$door"
         exit 0
@@ -112,11 +115,6 @@ together)
 tidy)
     shift; [ $# -gt 0 ] || stop "which files?"
     [ -x build/capstanfmt ] || stop "build the formatter first: make build/capstanfmt"
-    if [ "$1" = --filter ]; then          # for `merge`, below: one file in, the same file tidied out
-        scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT; cat > "$scratch/a.cap"
-        python3 -I $KEEL/tidy.py "$scratch/a.cap" >&2 && build/capstanfmt "$scratch/a.cap" >&2 || true
-        cat "$scratch/a.cap"; exit 0
-    fi
     for file in "$@"; do
         file=$(from_top "$file"); case "$file" in *.cap) ;; *) stop "$file is not Capstan" ;; esac
         python3 -I $KEEL/tidy.py "$file"; build/capstanfmt "$file"
@@ -125,9 +123,20 @@ merge)
     [ $# -eq 2 ] || stop "which branch?"
     [ -x build/capstanfmt ] || stop "build the formatter first: make build/capstanfmt"
     git rev-parse --verify --quiet "$2^{commit}" > /dev/null || stop "there is no branch $2 here; fetch it first"
-    # Git tidies all three versions of a file before it compares them. The settings are for this one merge and are not kept.
-    scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT; echo '/research/keel*/**/*.cap filter=keel' > "$scratch/attributes"
-    git -c core.attributesFile="$scratch/attributes" -c filter.keel.clean="'$top/$KEEL/keel' tidy --filter" -c merge.renormalize=true merge --no-edit "$2" ;;
+    # Where both sides changed a file, Git asks `keel both` to join its versions. The settings are for this one merge and are not kept.
+    scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT; echo '/research/keel*/**/*.cap merge=keel' > "$scratch/attributes"
+    git -c core.attributesFile="$scratch/attributes" -c merge.keel.name="tidied first" \
+        -c merge.keel.driver="'$top/$KEEL/keel' both %O %A %B" merge --no-edit "$2" ;;
+both)      # for `merge`, above: the version both sides began from, ours and theirs are tidied, then joined into ours
+    [ $# -eq 4 ] || stop "'both' is for keel merge to call"
+    scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
+    was=$(from_top "$2"); ours=$(from_top "$3"); theirs=$(from_top "$4")
+    cp "$was" "$scratch/was.cap"; cp "$ours" "$scratch/ours.cap"; cp "$theirs" "$scratch/theirs.cap"
+    for one in was ours theirs; do      # a version that cannot be tidied is joined as it stands
+        python3 -I $KEEL/tidy.py "$scratch/$one.cap" >&2 && build/capstanfmt "$scratch/$one.cap" >&2 || true
+    done
+    joined=0; git merge-file -L ours -L "where both began" -L theirs "$scratch/ours.cap" "$scratch/was.cap" "$scratch/theirs.cap" || joined=$?
+    cp "$scratch/ours.cap" "$ours"; exit "$joined" ;;
 help|-h|--help) sed -n 's/^#   \(research.*\)/\1/p' $KEEL/keel ;;
 *) stop "I do not know '$1'. Try: research/keel/keel help" ;;
 esac
