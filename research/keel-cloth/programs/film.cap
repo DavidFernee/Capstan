@@ -1,0 +1,27 @@
+// film SHOT WIDTH HEIGHT FIRST LAST: frames of a short film, twenty-five a second, as raw bytes, red green blue, for any program that makes
+// a video of them. Shots: 0 wool in a breeze, 1 oilskin as a squall comes on, 2 a cape in a gale, 3 linen getting wet, 4 a cloth from a photograph, 5 a tiered summer dress.
+struct Sent { StandardOutput to;string part;List<string> code;int bad; }
+void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
+int slide(int t,int a,int b,int from,int to){return from+(to-from)*ease(m_clamp((t-a)*1024/(b-a),0,1024))/1024;}
+int main(){
+    List<Tainted> a=args(5,12,60);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5){return 2;}int shot=n[0];int w=m_clamp(n[1],32,1920);int h=m_clamp(n[2],32,1200);
+    if(let out_=host_stdout()){if(let dir=host_start_directory("read")){
+        Sent to=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){to.code.push(char_str(i));}
+        Outfit o=dress(person_from(1));
+        if(shot==0){o.wear(jumper(knitted_wool()));o.wear(skirt(tartan_wool()));}
+        if(shot==1){o=dress(person_from(2));o.wear(trousers(denim()));o.wear(coat(oilskin()));}
+        if(shot==2){o=dress(person_from(23));o.wear(jumper(knitted_wool().dyed(0xB9AE98)));o.wear(trousers(wool_serge()));o.wear(cape(wool_coating()));}
+        if(shot==3){o=dress(person_from(4));o.wear(shirt(linen().dyed(0x6F93A8)));o.wear(skirt(linen()));}
+        if(shot==4){o=dress(person_from(7));match(made_from(AS_SKIRT,dir,"photo.jpg",420)){case Made(g){o.wear(shirt(linen()));o.wear(g);o.wear(scarf(knitted_wool()));}case NotMade(why){println(why);return 5;}}}
+        if(shot==5){o=dress_for_summer(person_from(1));o.wear(tiered(sundress(viscose().dyed(0xF1ECE0).spotted(0x23365E,26)),2));}
+        Build b=o.wearer_().person().build;Actor act=actor(shot,b);List<int> j=new List<int>(54,0);act.walk(0).solve(j,0,b);o.stand(j);
+        int gone=0;int pace=125;for(int t=-100;t<=n[4]*4;t+=1){
+            gone+=pace;act.walk(gone/10).solve(j,0,b);Weather k=breeze();
+            if(shot==1){int s=m_max(t,0);k=breeze().windy(slide(s,80,420,350,1700),300).gusting(550).sunny(slide(s,40,200,600,0)).degrees(12);int r=slide(s,90,300,0,45);if(r>0){k=k.raining(r);}}
+            if(shot==2){k=gale().windy(slide(m_max(t,0),0,250,800,1900),500).sunny(260);}
+            if(shot==3){int s=m_max(t,0);k=breeze().windy(320,300).sunny(slide(s,40,160,600,0)).degrees(14);int r=slide(s,90,220,0,50);if(r>0){k=k.raining(r);}}
+            o.live(k.felt_at(pace),j);if(shot==3&&t>90&&t%10==0){o.soak(k,14);}                   // water alone goes at some 140 times its real pace here
+            if(t>=n[3]*4&&t%4==0&&t/4<n[4]){List<Outfit> all=new List<Outfit>();all.push(o);int turn_=1720+slide(t,0,500,0,330)-shot%2*slide(t,0,500,0,500);int far=3500;P3 eye=p3(far*m_cos(turn_)/16384,1450,far*m_sin(turn_)/16384);send(to,picture(stage_of(all),k,look(eye,p3(60,900,0),520,w,h),t*10));if(to.bad!=0){return 3;}}}
+        return 0;}}
+    return 1;
+}

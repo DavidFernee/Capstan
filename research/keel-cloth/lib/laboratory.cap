@@ -1,0 +1,55 @@
+// Keel cloth: laboratory. A cloth from a mill's own test sheet, and the tests a mill would do.
+//
+//   Fabric f=from_kawabata("shirting",125,76,62,1939,1977);     weight in g/m2, then B, 2HB, G and 2HG in thousandths of their usual units
+//   int d=drape_of(f);                                           how much of its shadow it keeps, thousandths, on Cusick's drapemeter
+//
+// The Kawabata system (KES-F) bends a cloth and pulls it out of square, there and back. B: gf cm2/cm, bending rigidity. 2HB: gf cm/cm, the gap between there and
+// back. G: gf/cm degree, how hard it is to pull out of square. 2HG: gf/cm, the gap at half a degree. All four are in most mills' reports.
+export Fabric from_kawabata(string name,int grams,int b,int hb2,int g,int hg2){
+    int w=m_clamp(grams,20,2000);int c=100;while(c<900&&(c+1)*(c+1)*(c+1)<b*10000000/w){c+=1;}                         // the bending length, tenths of a millimetre: c^3 = B over weight
+    return rubbing(make_fabric(name,w,c,c,7000,7000,m_max(g*5619/100000,5),40,120),m_clamp(hb2*500/m_max(b,1),0,4000),m_clamp(hg2*8727/m_max(g,1)/1000,0,200));   // 2HB and 2HG are both ways, so half of each; a degree is 17.45 thousandths
+}
+// Cusick's test: a disc of cloth 30 cm across is held between plates 18 cm across and let down gently. What its shadow keeps of the ring outside the plates, thousandths:
+// a card keeps all of it, and a silk scarf perhaps a quarter.
+export int drape_of(Fabric f){
+    int step_=100;int half=1600/step_+1;int n=half*2+1;Cloth c=blank(f,n,n,false);List<bool> in_=new List<bool>();
+    for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){int x=(j-half)*step_;int z=(i-half)*step_;in_.push(m_isqrt(x*x+z*z)<=1500+step_/4);c.put(i*n+j,x*UNIT/10,(i*7919+j*104729)%97*UNIT/200,z*UNIT/10);}}   // never perfectly flat, or it would not know which way to fold
+    c.cut();for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){int x=(j-half)*step_;int z=(i-half)*step_;if(m_isqrt(x*x+z*z)<=900+step_*4/10){c.hold(i*n+j);}}}
+    int flat=shadow_of(c,in_,n);c.trimmed(in_);c.in_thick_air(2000);c.in_finer_steps(8);c.live(fine().windy(0,0).gusting(0),nobody(),200);
+    return (shadow_of(c,in_,n)-PLATES)*1000/(flat-PLATES);
+}
+const int PLATES=6362;                           // shadow of the plates, squares of 2 mm
+const int BOARD=170;
+int shadow_of(Cloth c,List<bool> in_,int n){
+    List<int> map=new List<int>(BOARD*BOARD,0);for(int i=0;i+1<n;i+=1){for(int j=0;j+1<n;j+=1){int m=i*n+j;if(in_[m]&&in_[m+1]&&in_[m+n]&&in_[m+n+1]){cast_on(map,c.sixteenth(m),c.sixteenth(m+1),c.sixteenth(m+n));cast_on(map,c.sixteenth(m+n+1),c.sixteenth(m+1),c.sixteenth(m+n));}}}
+    int all=0;for(int i=0;i<map.len();i+=1){all+=map[i];}return all;
+}
+int turned_from(P3 a,P3 b,int x,int z){return (b.x-a.x)*(z-a.z)-(b.z-a.z)*(x-a.x);}
+void cast_on(List<int> map,P3 a,P3 b,P3 c){
+    int x0=m_min(a.x,m_min(b.x,c.x))/32;int x1=m_max(a.x,m_max(b.x,c.x))/32;int z0=m_min(a.z,m_min(b.z,c.z))/32;int z1=m_max(a.z,m_max(b.z,c.z))/32;
+    for(int z=z0-1;z<=z1+1;z+=1){for(int x=x0-1;x<=x1+1;x+=1){int X=x*32+16;int Z=z*32+16;int p=turned_from(a,b,X,Z);int q=turned_from(b,c,X,Z);int r=turned_from(c,a,X,Z);if((p<0||q<0||r<0)&&(p>0||q>0||r>0)){continue;}int k=(z+BOARD/2)*BOARD+x+BOARD/2;if(k>=0&&k<map.len()){map[k]=1;}}}
+}
+// Bent double over a finger for a second, then let hang: how far it still stands out from straight, tenths of a millimetre. What is left is the crease.
+export int crease_left(Fabric f){
+    Cloth c=blank(f,4,21,false);for(int i=0;i<21;i+=1){for(int j=0;j<4;j+=1){c.put(i*4+j,j*10*UNIT,1000*UNIT-i*10*UNIT,0);}}c.cut();for(int j=0;j<4;j+=1){c.hold(j);c.hold(80+j);}Weather w=fine().windy(0,0).gusting(0);
+    for(int t=1;t<=100;t+=1){for(int j=0;j<4;j+=1){c.carry(80+j,j*10*UNIT,(800+190*t/100)*UNIT,14*UNIT*t/100);}c.live(w,nobody(),1);}c.live(w,nobody(),100);
+    for(int j=0;j<4;j+=1){c.let_go(80+j);}c.in_thick_air(300);c.live(w,nobody(),400);int most=0;for(int i=0;i<21;i+=1){most=m_max(most,m_abs(c.sixteenth(i*4+1).z));}return most*10/16;
+}
+// A panel held by both its sides sags in the middle only by going out of square: weight x width^2 / 8 G. Thousandths of a millimetre, as measured and as it should be.
+export P3 sag_of(Fabric f){
+    Cloth c=blank(f,41,21,false);for(int i=0;i<21;i+=1){for(int j=0;j<41;j+=1){c.put(i*41+j,j*20*UNIT,-i*20*UNIT,0);}}c.cut();for(int i=0;i<21;i+=1){c.hold(i*41);c.hold(i*41+40);}c.in_thick_air(200);c.live(fine().windy(0,0).gusting(0),nobody(),200);
+    int sum=0;for(int i=0;i<21;i+=1){sum-=(c.sixteenth(i*41+20).y+i*20*16);}
+    return p3(sum*1000/16/21,f.grams*981*64/m_max(f.skew,1)/80,0);
+}
+// A square of it let fall over a round stand 26 cm across, the way a shop shows a cloth. For pictures: stage_with() in lib/draw.
+export Piece over_a_stand(Fabric f){
+    int n=44;int step_=18;Cloth c=blank(f,n,n,false);for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){c.put(i*n+j,(i*2-n+1)*step_/2*UNIT,1010*UNIT+(i*7919+j*104729)%97*UNIT/100,(j*2-n+1)*step_/2*UNIT);}}
+    c.hemmed(3);c.cut();c.lies_off(1);Shape s=nobody();s.rod(p3(0,100,0),p3(0,870,0),ROUND_STAND,ROUND_STAND);c.in_thick_air(900);c.live(fine().windy(0,0).gusting(0),s,170);c.in_thick_air(0);c.live(fine().windy(0,0).gusting(0),s,30);
+    return new Piece{cloth:c,of:f,at_:new List<Place>(),name:"swatch",order:1,from:0,to:0,give:0,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
+}
+const int ROUND_STAND=130;
+// The bottom of a hanging, as it is held up to the light in a shop: a gentle wave, and a hem. Nothing moves it, so every cloth is seen from the same place.
+export Piece held_up(Fabric f){
+    int n=16;Cloth c=blank(f,n,n,false);for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){c.put(i*n+j,(12*m_sin(j*380)/16384+i*i/12)*UNIT,(1000-i*10)*UNIT,(j*10-75)*UNIT);}}c.cut();
+    return new Piece{cloth:c,of:f,at_:new List<Place>(),name:"swatch",order:1,from:0,to:0,give:0,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
+}
