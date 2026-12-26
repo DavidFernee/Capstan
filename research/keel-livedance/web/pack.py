@@ -87,6 +87,15 @@ def eased(V, order, items, G, who, part, first, ring, cuts, spot):
     other += [d[0] for d in done]; extra = [d[1] for d in done]; tilt = np.concatenate([d[2] for d in done]); tilt = tilt[np.argsort(tilt[:, 0], kind='stable')]; begin2 = np.r_[0, np.cumsum(np.bincount(tilt[:, 0], minlength=len(pick)))]; tilt = np.stack([*(two(tilt[:, c], tilt[:, c + 1]) for c in range(1, 13, 2)), tilt[:, 13].astype(np.uint32), tilt[:, 13].astype(np.uint32)], 1); print('tilting:', len(tilt))
     print('drawn smooth:', n, 'corners,', len(pick), 'of them sent,', q / max(len(pick), 1), 'bones each;', B, 'bones'); extra = np.concatenate(extra); extra = extra[np.argsort(extra[:, 0], kind='stable')]; begin = np.r_[0, np.cumsum(np.bincount(extra[:, 0], minlength=len(pick)))]; print('turning another way:', len(extra)); extra = np.stack([two(extra[:, 1], extra[:, 2]), two(extra[:, 3], extra[:, 4] | extra[:, 5] << 8)], 1)
     return np.concatenate(other), np.c_[np.array(firsts), begin, begin2], extra, tilt, np.concatenate(names), np.concatenate(put)
+def thinned(p, begin, end, mm):
+    """Which points of many strands to keep so that none of the others is further than `mm` from the line between those kept: the furthest is kept, and each half looked at again."""
+    keep = np.zeros(len(p), bool); keep[begin] = keep[end] = True; a, b = begin, end
+    while len(a):
+        ok = b - a > 1; a, b = a[ok], b[ok]
+        if not len(a): break
+        n = b - a - 1; at = np.repeat(np.cumsum(n) - n, n); i = np.arange(n.sum()) - at + np.repeat(a, n) + 1; o, w = p[a], p[b] - p[a]; w2 = np.maximum((w * w).sum(1), 1e-9); d = p[i] - np.repeat(o, n, 0); W = np.repeat(w, n, 0); t = np.clip((d * W).sum(1) / np.repeat(w2, n), 0, 1); e = ((d - W * t[:, None]) ** 2).sum(1)
+        first = np.cumsum(n) - n; most = np.maximum.reduceat(e, first); hit = np.flatnonzero(e == np.repeat(most, n)); own = np.repeat(np.arange(len(a)), n)[hit]; _, u = np.unique(own, return_index=True); at = i[hit[u]]; far = most > mm * mm; keep[at[far]] = True; a, b = np.r_[a[far], at[far]], np.r_[at[far], b[far]]
+    return keep
 def main(folder, out):
     os.makedirs(out, exist_ok=True); d = kept.dancer(folder); look, more, head = kept.looks(folder, len(d['items'])); items = d['items']; parts = {}; meta = dict(mid=MID, eye=d['eye'].tolist(), head=head.tolist(), items=[])
     V = []; order = []; base = 0; gives = []; learn_of = []; learn = []; who_all = []; ring = []; first = [0]; part_w = []; edge_total = 0; cuts = {k: [] for k in range(4)}; learnt = {l[0]: l for l in d['learnt']}
@@ -147,7 +156,9 @@ def main(folder, out):
         z, e = begins[s], ends[s]
         if e - z < 2: continue
         k = np.arange(z, e + 1); rows.append(k); seg.append(np.arange(at, at + len(k) - 1)); at += len(k); amount.append(len(k) - 1)
-    k = np.concatenate(rows); c, _ = looks_packed(l[k]); q = np.round((m[k] - mid) * 4); parts['hair'] = np.stack([two(q[:, 0], q[:, 1]), two(q[:, 2], np.round(wide[k] * 16)), c], 1); parts['long'] = np.array(amount, np.uint16); meta['hair'] = dict(mid=mid.tolist(), points=at, strands=len(amount))
+    # Points that the strand passes within 0.2 mm of anyway are left out; those that would still be there at 1.5 mm are marked, for hair seen from far off and for its shadow.
+    k = np.concatenate(rows); amount = np.array(amount); q = m[k] / 32; z = np.cumsum(amount + 1) - amount - 1; near_, far_ = thinned(q, z, z + amount, .2), thinned(q, z, z + amount, 1.5); near_ |= far_; amount = np.add.reduceat(near_.astype(int), z) - 1; k, far_ = k[near_], far_[near_]
+    c, _ = looks_packed(l[k]); q = np.round((m[k] - mid) * 4); parts['hair'] = np.stack([two(q[:, 0], q[:, 1]), two(q[:, 2], np.round(wide[k] * 16).astype(int) | far_ * 32768), c], 1); parts['long'] = amount.astype(np.uint16); meta['hair'] = dict(mid=mid.tolist(), points=len(k), strands=len(amount)); print('hair:', at, 'points,', len(k), 'sent,', far_.sum(), 'for far off')
     plan = kept.Row(os.path.join(folder, 'plan.txt')); meta['per'] = plan.one(); net = plan.all().reshape(-1, 4); fea = plan.all().reshape(-1, 12); assert plan.done()
     parts['net'] = net.astype(np.int32); parts['plume'] = fea.astype(np.int32); parts['sheet'] = np.concatenate([[len(a), *a] for a in (d['rest'], d['spoke'], d['hoop'])]).astype(np.int32)
     ready = kept.Row(os.path.join(folder, 'ready.txt')); r = ready.n; parts['ready'] = r.astype(np.int32); meta['stage'] = []
