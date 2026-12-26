@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+STDLIB = os.path.join(os.path.dirname(os.path.dirname(HERE)), "lib", "std")
 NATIVE_RUNTIME = os.path.join(os.path.dirname(os.path.dirname(HERE)), "lib", "native", "rt.cap")
 
 
@@ -38,7 +39,7 @@ def built(compiler, path, out):
     with open(path, encoding="utf-8") as f:
         has_main = "\nactor struct Main " in f.read()
     failures = []
-    for how in (["build"], ["native", "--rt", NATIVE_RUNTIME]):
+    for how in (["build", "--stdlib", STDLIB], ["native", "--rt", NATIVE_RUNTIME, "--stdlib", STDLIB]):
         status, text = run(compiler, [*how, path, "-o", out])
         if has_main and (status != 0 or text or not os.path.exists(out)):
             failures.append(f"{name}: {how[0]} does not build it\n{text}")
@@ -46,7 +47,7 @@ def built(compiler, path, out):
             failures.append(f"{name}: {how[0]} did not ask for a Main\n{text}")
         if os.path.exists(out):
             os.remove(out)
-    status, text = run(compiler, ["native", "--kernel", "--rt", NATIVE_RUNTIME, path, "-o", out])
+    status, text = run(compiler, ["native", "--kernel", "--rt", NATIVE_RUNTIME, "--stdlib", STDLIB, path, "-o", out])
     if status != 1 or os.path.exists(out) or "cannot be built for the Helm kernel yet" not in text:
         failures.append(f"{name}: it was not refused for the Helm kernel\n{text}")
     return failures
@@ -63,7 +64,7 @@ def main():
         for path in cases:
             name = os.path.basename(path)
             want = expected(path)
-            status, text = run(compiler, ["check", path])
+            status, text = run(compiler, ["check", "--stdlib", STDLIB, path])
             if want is None:
                 if status != 0 or text:
                     failures.append(f"{name}: should be accepted\n{text}")

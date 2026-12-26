@@ -1,0 +1,185 @@
+// std/actors: what programs with actors write again and again. Load it with `import std "actors";`,
+// in a program that declares an actor.
+//
+//   Pool<A>              workers of one kind, for work that any of them can do
+//   pool_new()           an empty one
+//   pool_add(p, link)    p with one more worker
+//   pool_next(p)         Ready(p, credit): the right to send one message to a worker that has room for it;
+//                        or Busy(p): no worker has
+//   pool_share(p, n)     Part(p, link): n credits of the next worker, to send to another actor, which may have a pool
+//                        of its own; or Short(p): it cannot spare them and keep one. Call it p.size() times to
+//                        ask each worker once
+//   pool_take(p)         Took(p, link): the next worker, which is no longer in the pool; or Empty(p)
+//   pool_release(p)      gives every link up
+//   p.size()             how many workers
+//   Gather<T>            the answers to several requests, until the last has come
+//   gather_new()         waits for none yet
+//   g.asked()            one more request was sent
+//   g.answered(a)        one was answered or refused
+//   g.waits()            whether any is still to come
+//   g.values(), g.refused()
+//
+// Nothing here can wait, start an actor or make room for a message: a pool has the workers that its owner
+// spawned, from its own budget, and sends no more to each than its mailbox holds (CWE-400, CWE-770).
+//
+// When a pool is Busy, keep the work, and ask to be told when there is room. An answer does not say that there
+// is: it can come before the worker's handler has ended, which is when the credit returns. Only an actor's own code can
+// ask, because the notice runs its behaviour credit_returned():
+//
+//     match (pool_take(self.pool)) {
+//         case Took(q, link) {
+//             match (link.notify()) { case Asked {} case HopsSpent { ... give the work up ... } }
+//             self.pool = pool_add<Worker>(q, link);
+//         }
+//         case Empty(q) { self.pool = q; }
+//     }
+//
+// Go on both then and when an answer comes, because the answer frees the slot that the next request needs.
+//
+// A pool is linear, as links are (CWE-772), and stays with its actor, since only links can be sent. Each
+// function takes the pool and gives it back:
+//
+//     match (pool_next(self.pool)) {
+//         case Ready(p, credit) { self.pool = p; ... send with credit ... }
+//         case Busy(p) { self.pool = p; ... keep the work, and ask as above ... }
+//     }
+
+// The workers take turns: the next one is the first of `next`, and then goes to `had`, the last first.
+// When `next` is empty, `had` turned round takes its place. So a turn costs O(1) amortised, when workers have room.
+export linear struct Pool<A> {
+    Workers<A> next;
+    Workers<A> had;
+    int count;
+
+    int size() { return self.count; }
+}
+
+export enum Workers<A> { End, More(Link<A> link, Workers<A> rest) }
+
+// Whether a worker has room for a message, and the pool as it is afterwards.
+export enum Turn<A> { Ready(Pool<A> pool, Credit<A> credit), Busy(Pool<A> pool) }
+
+export enum Share<A> { Part(Pool<A> pool, Link<A> link), Short(Pool<A> pool) }
+
+export enum Taken<A> { Took(Pool<A> pool, Link<A> link), Empty(Pool<A> pool) }
+
+export Pool<A> pool_new<A>() { return new Pool<A>{next: Workers.End, had: Workers.End, count: 0}; }
+
+export Pool<A> pool_add<A>(Pool<A> p, Link<A> link) {
+    Workers<A> had = p.had;
+    p.had = Workers.More(link, had);
+    p.count += 1;
+    return p;
+}
+
+export Turn<A> pool_next<A>(Pool<A> p) {
+    // Each worker is asked once.
+    for (int i = 0; i < p.size(); i += 1) {
+        match (pool_take(p)) {
+            case Empty(q) { p = q; }
+            case Took(q, link) {
+                Credit<A>? got = link.credit();
+                p = pool_add<A>(q, link);
+                if (let credit = got) { return Turn.Ready(p, credit); }
+            }
+        }
+    }
+    return Turn.Busy(p);
+}
+
+// Makes sure that `next` has a worker, if there is one.
+Pool<A> pool_turned<A>(Pool<A> p) {
+    match (p.next) {
+        case End {
+            Workers<A> had = p.had;
+            p.had = Workers.End;
+            p.next = workers_onto(had, Workers.End);
+        }
+        case More(link, rest) { p.next = Workers.More(link, rest); }
+    }
+    return p;
+}
+
+// The workers of `from`, the last first, before those of `to`.
+Workers<A> workers_onto<A>(Workers<A> from, Workers<A> to) {
+    Workers<A> left = from;
+    Workers<A> out = to;
+    while (true) {
+        match (left) {
+            case End { return out; }
+            case More(link, rest) {
+                out = Workers.More(link, out);
+                left = rest;
+            }
+        }
+    }
+}
+
+export Share<A> pool_share<A>(Pool<A> p, int credits) {
+    match (pool_take(p)) {
+        case Empty(q) { return Share.Short(q); }
+        case Took(q, link) {
+            // A worker without a credit would stay in the pool and never have room again.
+            if (let kept = link.credit()) {
+                Link<A>? part = link.split(credits);
+                kept.give_back();
+                if (let l = part) { return Share.Part(pool_add<A>(q, link), l); }
+            }
+            return Share.Short(pool_add<A>(q, link));
+        }
+    }
+}
+
+export Taken<A> pool_take<A>(Pool<A> p) {
+    p = pool_turned(p);
+    match (p.next) {
+        case End {
+            p.next = Workers.End;
+            return Taken.Empty(p);
+        }
+        case More(link, rest) {
+            p.next = rest;
+            p.count -= 1;
+            return Taken.Took(p, link);
+        }
+    }
+}
+
+export void pool_release<A>(Pool<A> p) {
+    Workers<A> left = workers_onto(p.next, p.had);
+    destroy(p);
+    while (true) {
+        match (left) {
+            case End { return; }
+            case More(link, rest) {
+                link.release();
+                left = rest;
+            }
+        }
+    }
+}
+
+export struct Gather<T> {
+    int open;
+    int lost;
+    List<T> got;
+
+    void asked() { self.open += 1; }
+
+    void answered(Answer<T> a) {
+        if (self.open > 0) { self.open -= 1; }
+        match (a) {
+            case Value(v) { self.got.push(v); }
+            case Refused(_why) { self.lost += 1; }
+        }
+    }
+
+    bool waits() { return self.open > 0; }
+
+    // In the order they came, which is not the order in which they were asked for.
+    List<T> values() { return self.got; }
+
+    int refused() { return self.lost; }
+}
+
+export Gather<T> gather_new<T>() { return new Gather<T>{open: 0, lost: 0, got: new List<T>()}; }

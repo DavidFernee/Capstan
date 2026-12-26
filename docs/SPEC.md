@@ -916,6 +916,12 @@ actor struct Main {
 - **Workers.** Without a seed, as many threads run actors as the machine has cores, or as
   `CAPSTAN_WORKERS=N` says (at most 64). An actor is never run by two at a time. Nothing is promised about
   the order in which different actors run.
+- **`std/actors`** (`import std "actors";`, not yet stable) holds what such programs write again and again.
+  `Pool<A>` holds links to workers of one kind: `pool_next(p)` gives `Ready(p, credit)` for one that has
+  room, each in turn, or `Busy(p)`. `pool_share(p, n)` parts `n` credits of a worker for another actor, and
+  `pool_take(p)` takes a worker out, which is also how an actor asks to be told when there is room. `Gather<T>`
+  counts the requests that are still open and keeps their answers. For a program with one thread and no
+  actors there is `lib/watch/watch.cap`, whose event loop runs its handlers one at a time.
 
 ## Statements
 

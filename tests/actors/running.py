@@ -25,6 +25,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+STDLIB = os.path.join(ROOT, "lib", "std")
 CC = os.environ.get("CC", os.path.join(ROOT, "tools", "capstan-cc"))
 HOST_CC = os.environ.get("HOST_CC", "cc")
 FLAGS = ["-O2", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime")]
@@ -138,7 +139,7 @@ def run(args, env=None, stdin=None, limit=300, cwd=None):
 
 
 def build(compiler, source, out):
-    status, text = run([compiler, "build", source, "-o", out + ".c"])
+    status, text = run([compiler, "build", "--stdlib", STDLIB, source, "-o", out + ".c"])
     if status == 0:
         status, text = run([CC, *FLAGS, out + ".c", "-o", out])
     return text if status else ""

@@ -141,7 +141,7 @@ def faults(tmp, name, long, pool):
 def prepare(compiler, tmp, name, has_tsan):
     """Builds one program three ways: as it is, for ThreadSanitizer and with the places that refuse."""
     exe = os.path.join(tmp, name)
-    status, text = running.run([compiler, "build", os.path.join(HERE, name + ".cap"), "-o", exe + ".c"])
+    status, text = running.run([compiler, "build", "--stdlib", running.STDLIB, os.path.join(HERE, name + ".cap"), "-o", exe + ".c"])
     if status:
         return f"{name}: does not build\n{text}"
     with open(exe + ".c", encoding="utf-8") as f:

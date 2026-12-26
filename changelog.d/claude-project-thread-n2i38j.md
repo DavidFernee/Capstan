@@ -68,3 +68,5 @@
   separate copy and no heap refers into another, what one event causes is bounded, every actor that is ready gets its
   turn, and the same choices give the same run. They are about models of the rules; that the runtimes follow them is
   tested. `verification/actor_scheduler.cap` checks how workers wake each other, in every state of small systems.
+- Concurrency L1: `std/actors`, a pool of workers that never sends more than they have room for, and a count of
+  the requests that are still open.

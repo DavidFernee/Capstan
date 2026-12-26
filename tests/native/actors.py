@@ -84,7 +84,7 @@ FAULTS = (
 
 
 def build_native(compiler, rt, source, out):
-    status, text = running.run([compiler, "native", "-o", out, "--rt", rt, source])
+    status, text = running.run([compiler, "native", "-o", out, "--rt", rt, "--stdlib", running.STDLIB, source])
     if status == 0:
         os.chmod(out, 0o700)
     return text if status else ""
