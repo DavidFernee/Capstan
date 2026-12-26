@@ -109,6 +109,31 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 - The front elbow is at 151 degrees (give or take 14) and the back one at 126 (13) when hitting hard: McErlain-Naylor, above.
 - **Assumed**: which balls are driven (pitching 1.5 to 5.2 m from the stumps) and pulled (from 7.8 m, and chest high), and that batters see the gaps.
 
+## Over the top, and how well a ball is timed
+
+- **Timing**: hitting a moving thing in a laboratory, people are out by about 6 ms, one time in three by more:
+  [a laboratory at the Vrije Universiteit, Amsterdam, 2012](https://personal.fbw.vu.nl/~jsmeets/2012/Impact_timing-ACTA12.pdf), who also give about 7 ms for batters (McLeod and Jenkins 1991) and 2 to 3 ms
+  for the best (Regan 1997); [another account of Regan's 2.5 ms](https://link.springer.com/article/10.3758/s13414-011-0102-1). Here a trained batter is out by 4 ms, which is **set** between them.
+- **The lofted drive**: the ball left at 33.5 m/s and carried 80.7 m for men, 27.3 and 57.7 for women: McErlain-Naylor, above. Here it leaves at about 33 m/s and 25 degrees up,
+  by meeting it 24 ms early. **Assumed**: that four in ten drives at a ball high enough are meant to go over the top.
+- **Ways of being out**: of the twenty best Test batters, 33 to 52 in 100 were caught by fielders, 14 to 29 caught behind, 11 to 24 bowled, 7 to 24 leg before and 1 to 6 run out:
+  [Narayanan, ESPNcricinfo](https://www.espncricinfo.com/story/anantha-naryanan-an-anaylsis-of-modes-of-dismissals-in-tests-712341). Here, of 48 in 1,920 balls, 29 were caught, 16 leg before,
+  2 bowled and 1 run out. Leg before is commoner than theirs and bowled rarer. It was 35 of 73 while the pitch was too dead: a quarter of all balls would have hit the stumps.
+
+## The pitch's bounce, and where the bowler aims
+
+- **Lengths**: against seam in Tests, by Hawk-Eye, 10 balls in 100 pitched less than 5 m from the stumps, 13 at 5 to 6, 43 at 6 to 8, 15 at 8 to 9 and 7 further; in England 28, 22, 10, 2 and 1 in 100 of each would have hit the stumps:
+  [The Cricket Monthly](https://www.thecricketmonthly.com/story/1154076/what-is-the-best-length-to-bowl-in-tests). Here, over 1,920 balls, 8, 13, 59, 9 and 12 in 100.
+- **Bounce**: the 0.3 to 0.4 of its speed that a ball keeps is from dropping it 2.4 m on clay in a laboratory, by [Howard](https://www-geo.eng.cam.ac.uk/sites/default/files/howard.pdf), who says the model there gives too low a rebound for a bowled one.
+  `cricket_pitch` in `keel-ball` is **set** so that a ball at 133 km/h pitched 8 m out goes over the stumps, as those lengths say it nearly always does: 774 mm up, where it was 523.
+- **Assumed**: where each kind of ball is aimed; that a batter judges the line of a ball at the stumps better than of a wide one; and that a ball is full enough to drive up to 6 m from the stumps.
+
+## Catching
+
+- **Assumed**, all of it: a catch is easiest 1.4 m up in front of the chest, and 3 mm above or below that is as bad as one too far away; the hands go up 350 ms before; they give as the
+  ball comes in; and a dropped ball keeps 15 parts in a hundred of its speed. How fast a fielder runs, brakes and turns is the athletes' shared footwork, whose papers are in its `training/MOVES.md`.
+- `programs/catch_checks.cap` measures nine kinds of catch: feet that slip, the speed of the body and hands, where the eyes are, how near the palms are to the ball, and arms against legs and trunk.
+
 ## The field, and runs
 
 - The rope is 59.43 to 82.29 m from the middle: [ICC, clause 19](https://www.icc-cricket.com/news/mens-odi-match-clause-19-boundaries). Here 70 m straight and 65 m square, women 62 and 58.
@@ -118,6 +143,6 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
   and 0.4 s more to turn round; pads slow a runner by 45 parts in a thousand; a ball keeps a fifth of its pace off the gloves; and how well batters judge a run.
 - Blocking: the ball comes off slower if the bat is moving back as they meet: [Physics Stop](https://blog.waikato.ac.nz/physicsstop/?p=1449), a physicist's explanation. **Assumed**: how much it gives, 3 to 4 m/s;
   no measured figure was found.
-- Running between the wickets is written by eye: the bat ahead in one hand, the reach for the crease over the last 2.3 m, where each batter runs (1.7 m and 2.5 m from the middle), and the walk of 3.4 m
+- Running between the wickets is written by eye: the bat ahead in one hand, the reach for the crease over the last 2.3 m, where each batter runs (1.7 m and 2.5 m from the middle, or round a bowler who is going that way), and the walk of 3.4 m
   down the pitch at the bowler's end. The speeds are each batter's own.
 - Keeping is written by eye too. **Assumed**: a keeper is moving 0.28 s before the ball reaches the stumps, gloves close on a ball over twice the time and width that bare hands do, and are drawn back 190 mm with it.

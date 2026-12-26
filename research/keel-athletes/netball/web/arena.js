@@ -33,9 +33,8 @@ function standsBuilt() {
   for (const x of LAMPS.x) for (let z = -LAMPS.z; z <= LAMPS.z; z += 2.6) s.box(x - .55, LAMPS.y, z - .8, x + .55, LAMPS.y + .25, z + .8, [1, .97, .9], 9);
   return { s, seats: new Float32Array(seats) }; }
 const LAMPS = { x: [-9.5, 9.5], y: 23.6, z: 19.5 };
-function postsBuilt() { const s = new Soup(), steel = ink(0xf1f3f4), C = COURT; const cord = [];
+function postsBuilt() { const s = new Soup(), steel = ink(0xf1f3f4), C = COURT;
   for (const e of [-1, 1]) { const foot = e * (C.long / 2 - C.post / 2), mid = e * (C.long / 2 - C.ringOut), top = C.high - C.rod / 2, pad = ink(e > 0 ? 0x14323e : 0x5b2348);
     s.tube([0, 0, foot], [0, C.high - .19, foot], C.post / 2 + C.pad, 28, pad); s.tube([0, C.high - .19, foot], [0, C.high, foot], C.post / 2, 24, steel); s.quad([-.04, C.high, foot - .04], [.04, C.high, foot - .04], [.04, C.high, foot + .04], [-.04, C.high, foot + .04], [0, 1, 0], steel); s.tube([0, top, foot - e * C.post / 2], [0, top, mid + e * (C.ringIn + C.rod / 2)], C.rod / 2 + .001, 12, steel);
-    const r = C.ringIn + C.rod / 2, at = (i, n, r, y) => [r * Math.sin(i / n * 2 * Math.PI), y, mid + r * Math.cos(i / n * 2 * Math.PI)]; for (let i = 0; i < 48; i++) s.tube(at(i, 48, r, top), at(i + 1, 48, r, top), C.rod / 2, 10, steel);
-    const cords = 16, rows = 8; for (let j = 0; j < rows; j++) for (let i = 0; i < cords; i++) for (const w of [1, -1]) for (let h = 0; h < 2; h++) { const p = h / 2, q = (h + 1) / 2, y = t => top - C.rod / 2 - C.netDeep * (j + t) / rows, rr = t => C.ringIn + .006 - .055 * (j + t) / rows, k = i * 2 + j % 2; s.tube(at(k + w * p, cords * 2, rr(p), y(p)), at(k + w * q, cords * 2, rr(q), y(q)), .0021, 5, ink(0xf7f7f4), 0); } }
+    const r = C.ringIn + C.rod / 2, at = (i, n, r, y) => [r * Math.sin(i / n * 2 * Math.PI), y, mid + r * Math.cos(i / n * 2 * Math.PI)]; for (let i = 0; i < 48; i++) s.tube(at(i, 48, r, top), at(i + 1, 48, r, top), C.rod / 2, 10, steel); }
   return s; }

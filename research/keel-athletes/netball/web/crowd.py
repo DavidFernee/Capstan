@@ -7,12 +7,12 @@ Twelve people across and five things they do down: sitting two ways, clapping at
 """
 import sys, numpy as np
 from PIL import Image
-FIG, OUT = sys.argv[1:3]
+FIG, OUT = sys.argv[1:3]; BONES = 66      # lib/carriers
 MOMENTS = 6; KEEP = {4, 8, 10, 11, 12}          # clapping, arms up, getting up, cheering and a fist up have six moments, the rest one
 ACROSS, DOWN, SS = 80, 112, 4
 def figure(path):
     b = np.fromfile(path, dtype=np.uint8); poses = int(b[5]) | int(b[6]) << 8; o = 7
-    m = b[o:o + poses * 64 * 48].view('<u4').astype(np.int64).reshape(poses, 64, 12) - 2**31; o += poses * 64 * 48 + 27 + 16; parts = []
+    m = b[o:o + poses * BONES * 48].view('<u4').astype(np.int64).reshape(poses, BONES, 12) - 2**31; o += poses * BONES * 48 + 27 + 16; parts = []
     for rung in range(5):
         for k in range(1 + (7 if rung < 3 else 1)):
             n, t = b[o:o + 8].view('<u4'); o += 8; n, t = int(n), int(t); c = b[o:o + n * 28].reshape(n, 28); o += n * 28; tri = b[o:o + t * 9].reshape(t, 3, 3).astype(np.int64); o += t * 9

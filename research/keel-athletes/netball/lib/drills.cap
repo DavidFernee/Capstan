@@ -1,0 +1,98 @@
+// Keel netball: drills. What a side does at training, each written as who goes where and who throws to whom; the ball does the rest by its own weight, as it does in a match.
+//
+//   Drill_ d=drill(3);   Tape t=d.taped_();        as lib/tape's stretch of a match, for lib/bodies to move everybody by
+//
+// The seven of team 0 do it and the other seven stand along the side line and watch. The drills are the ones coaches' sheets have (SOURCES.md): the same few in every one of them. How long hands keep a ball, how
+// fast each kind of pass goes and how high it is taken are as they were timed in films of drills, watched and not kept.
+export struct Way_ { int at_;int x;int z;int top; }                                // from ms at_ on she makes for there, mm, no faster than top, mm/s
+export struct Drill_ { string name;string says;int now;int holder;Ball b;Post_ post;List<Able> able;List<List<Way_>> ways;List<P3> ten;List<Seat_> lies;List<bool> free;List<Span> spans;int open;int next;int hoop;List<Wall_> walls;
+    void starts(int w,int x,int z){self.ways[w]=new List<Way_>();self.ways[w].push(new Way_{at_:-1,x:x,z:z,top:0});}
+    void goes(int w,int at_,int x,int z,int top){self.ways[w].push(new Way_{at_:at_,x:x,z:z,top:top});}
+    // Where she is, every 10 ms up to a time: she gets going as she comes round to it, speeds up less and less as she nears her best, and begins to stop as far back as she has to.
+    List<P3> walked(int w,int until){List<Way_> l=self.ways[w];List<P3> o=new List<P3>();int x=l[0].x*1000;int z=l[0].z*1000;int vx=0;int vz=0;int k=0;for(int ms=0;ms<=until;ms+=BALL_MS){while(k+1<l.len()&&l[k+1].at_<=ms){k+=1;}int wx=0;int wz=0;
+            if(k>0){int dx=l[k].x-x/1000;int dz=l[k].z-z/1000;int far=whole_root_(dx*dx+dz*dz);int v=m_min(l[k].top,whole_root_(2*BRAKES_*m_max(far-20,0)));if(far>0){wx=dx*v/far;wz=dz*v/far;}}
+            int ax=wx-vx;int az=wz-vz;int a=whole_root_(ax*ax+az*az);int most=PUSHES_*m_min(450+whole_root_(vx*vx+vz*vz)/2,1000)/1000*BALL_MS/1000;if(a>most){ax=ax*most/a;az=az*most/a;}vx+=ax;vz+=az;x+=vx*BALL_MS;z+=vz*BALL_MS;o.push(p3(x/1000,0,z/1000));}return o;}
+    P3 spot(int w,int ms){List<P3> l=self.walked(w,ms);return l[l.len()-1];}
+    // The ball alone, until a time.
+    void flies_(int until){while(self.now<until){if(self.now%BALL_MS==0){self.kept_(true);}on_court_with(self.b,self.post);self.now+=1;}}
+    void kept_(bool free_){self.ten.push(mm32_(self.b.at_));self.lies.push(self.b.lies);self.free.push(free_);}
+    void held_(int until){while(self.now<until){if(self.now%BALL_MS==0){self.kept_(false);}self.now+=1;}}
+    // Somebody has it from now on.
+    void has(int w,int how){self.open=self.spans.len();self.holder=w;P3 at_=self.spot(w,self.now);self.spans.push(new Span{who:w,from_:0,until:0,came:how,went:TO_KEEP,got:mm32_(self.b.at_),sent:p3(0,0,0),to:p3(0,0,0),marked:false,at_ms:self.now,gone_ms:0,came_at:mm1_(self.b.speed),left_at:p3(0,0,0),live:0,came_on:at_,went_on:p3(0,0,0)});}
+    void gone_(int kind,P3 v,P3 to){Span s=self.spans[self.open];s.gone_ms=self.now;s.went=kind;s.sent=mm32_(self.b.at_);s.left_at=mm1_(v);s.to=to;s.went_on=self.spot(s.who,self.now);self.spans[self.open]=s;self.b.going(v);self.b.bounces=0;self.b.down=false;self.open=-1;}
+    // Where it leaves her hands, for each kind, towards somewhere.
+    P3 leaves_from_(int w,int kind,P3 at_,P3 to){int t=self.able[w].tall();int dx=to.x-at_.x;int dz=to.z-at_.z;int d=m_max(whole_root_(dx*dx+dz*dz),1);int on=leaves_ahead(kind);int right=leaves_right(kind);int up=t*leaves_high(kind)/1000;return p3(at_.x+dx*on/d-dz*right/d,up,at_.z+dz*on/d+dx*right/d);}
+    // Held so long, and then thrown to where the other will be; high: how high she takes it, thousandths of her height. With it, time goes on until it is in her hands.
+    void pass(int to,int kind,int hold,int high){int w=self.holder;self.held_(self.now+hold);P3 me=self.spot(w,self.now);int ms=500;P3 at_=me;P3 from_=me;P3 v=p3(0,0,0);int d=1;self.next+=1;int vary=self.next*37%11-5;int up=self.able[to].tall()*(high+vary*5)/1000;P3 spin=p3(0,0,0);
+        for(int go=0;go<4;go+=1){P3 her_=self.spot(to,self.now+ms);from_=self.leaves_from_(w,kind,me,her_);int dx=her_.x-from_.x;int dz=her_.z-from_.z;d=m_max(whole_root_(dx*dx+dz*dz),1);int before=taken_ahead(high);at_=p3(her_.x-dx*before/d,up,her_.z-dz*before/d);d-=before;
+            int fast=5200+d*45/100+vary*50;if(kind==A_SHOULDER){fast=6600+d*50/100+vary*60;}if(kind==AN_OVERHEAD){fast=5200+d*40/100+vary*50;}spin=v_by(p3(-qn(at_.z-from_.z,d),0,qn(at_.x-from_.x,d)),qn(turns_so_fast(kind,(vary+5)*100),10));
+            if(kind==A_BOUNCE){Bounce_ o=bounce_to(self.b,in_metres_(from_),in_metres_(at_),qn(7300+d*20/100+vary*40,1000),spin);v=o.going;ms=o.ms;}
+            else{ms=d*1000/fast;if(kind==A_LOB){int top=m_max(from_.y,at_.y)+500+d*13/100;ms=whole_root_(2*(top-from_.y)*1000000/EARTH)+whole_root_(2*(top-at_.y)*1000000/EARTH);}v=throw_to(self.b,in_metres_(from_),in_metres_(at_),ms,spin);}}
+        self.b.put(in_metres_(from_));self.b.spin=spin;self.gone_(kind,v,at_);self.flies_(self.now+ms);self.has(to,BY_CATCH);}
+    // A shot at the post; it is in the air when this is done.
+    void shoots(int hold){int w=self.holder;self.held_(self.now+hold);P3 me=self.spot(w,self.now);P3 ring=in_mil_(self.post.ring);P3 from_=self.leaves_from_(w,A_SHOT_,me,ring);int dx=ring.x-from_.x;int dz=ring.z-from_.z;int d=m_max(whole_root_(dx*dx+dz*dz),1);P3 spin=v_by(p3(-qn(dz,d),0,qn(dx,d)),qn(110,10));self.b.put(in_metres_(from_));self.b.spin=spin;self.post.ready();P3 v=shot_at(self.b,self.b.at_,self.post,steep_for(self.b.at_,self.post)+2,spin);self.gone_(A_SHOT_,v,ring);}
+    // Somebody takes a ball that is falling, once it is as low as that, mm.
+    void takes(int w,int high){int n=0;while(n<4000&&!(self.b.speed.y<0&&q_to(self.b.at_.y,1000)<=high&&self.post.scored)){self.flies_(self.now+BALL_MS);n+=BALL_MS;}self.has(w,BY_CATCH);}
+    void ends(int hold){self.held_(self.now+hold);self.now=self.now/TAPE_MS*TAPE_MS;}
+    void guards(int w,int from_,int until,int whom){self.walls.push(new Wall_{who:w,from_:from_,until:until,whom:whom});}
+    Tape taped_(){int many=self.now/TAPE_MS+1;while(self.ten.len()<(many-1)*4+1){self.kept_(false);}while(self.ten.len()>(many-1)*4+1){self.ten.pop();self.lies.pop();self.free.pop();}
+        Tape t=new Tape{many:many,path:new List<List<P3>>(),up:new List<List<bool>>(),hands:new List<List<P3>>(),ball:new List<P3>(),ten:self.ten,lies:self.lies,free:self.free,state:new List<int>(many,IN_FLIGHT),holder:new List<int>(many,-1),shooting:new List<bool>(many,false),clock:new List<int>(many,0),spans:new List<Span>(),leaps:new List<NbLeap>(),touches:new List<Touch>(),said:new List<Said>(),calls:new List<Called>(),able:self.able,settled:false};
+        for(int w=0;w<14;w+=1){List<P3> l=self.walked(w,(many-1)*TAPE_MS);List<P3> o=new List<P3>();for(int i=0;i<many;i+=1){o.push(l[i*4]);}t.path.push(o);t.up.push(new List<bool>(many,false));t.hands.push(new List<P3>(many,p3(0,0,0)));}
+        for(int k=0;k<self.spans.len();k+=1){Span s=self.spans[k];if(s.went==TO_KEEP){s.gone_ms=(many-1)*TAPE_MS;}s.from_=(s.at_ms+TAPE_MS/2)/TAPE_MS;s.until=m_min(m_max((s.gone_ms+TAPE_MS/2)/TAPE_MS,s.from_+1),many-1);if(s.from_>=many-1){continue;}s.live=s.from_;P3 before=p3(0,0,0);if(s.at_ms==0){P3 me=t.path[s.who][0];int dx=s.to.x-me.x;int dz=s.to.z-me.z;int d=m_max(whole_root_(dx*dx+dz*dz),1);before=p3(dx*330/d*PER_MM,0,dz*330/d*PER_MM);s.got=both_of_(chest_of_(t,s.who,0),before);s.came_at=p3(0,0,0);}for(int i=s.from_;i<=s.until;i+=1){t.state[i]=IN_HAND;t.holder[i]=s.who;t.shooting[i]=s.went==A_SHOT_;}
+            for(int i=(s.at_ms+BALL_MS-1)/BALL_MS;i<t.ten.len()&&i*BALL_MS<=s.gone_ms;i+=1){t.ten[i]=both_of_(chest_of_(t,s.who,i/4),before);t.free[i]=false;}t.spans.push(s);}
+        for(int i=0;i<many;i+=1){t.ball.push(t.ten[i*4]);}
+        for(int k=0;k<self.walls.len();k+=1){Wall_ g=self.walls[k];for(int i=g.from_/TAPE_MS;i<g.until/TAPE_MS&&i<many;i+=1){P3 me=t.path[g.who][i];P3 it=t.path[g.whom][i];int dx=it.x-me.x;int dz=it.z-me.z;int d=m_max(whole_root_(dx*dx+dz*dz),1);t.up[g.who][i]=true;t.hands[g.who][i]=p3(me.x+dx*430/d,self.able[g.who].tall()*1130/1000,me.z+dz*430/d);}}
+        roomy_(t);return t;}
+}
+export struct Wall_ { int who;int from_;int until;int whom; }
+const int PUSHES_=5200;const int BRAKES_=3600;                               // mm/s2: what a netballer pushes off with, and stops with. By eye, inside what training's bodies do
+P3 in_metres_(P3 a){return p3(qn(a.x,1000),qn(a.y,1000),qn(a.z,1000));}
+P3 in_mil_(P3 a){return p3(q_to(a.x,1000),q_to(a.y,1000),q_to(a.z,1000));}
+export int taken_ahead(int high){if(high>1000){return 330;}if(high<560){return 380;}return 500;}
+Drill_ drill_(string name,string says){List<Able> l=new List<Able>();for(int i=0;i<14;i+=1){l.push(nb_whom(13,i));}Drill_ d=new Drill_{name:name,says:says,now:0,holder:0,b:netball(),post:goalpost(0),able:l,ways:new List<List<Way_>>(),ten:new List<P3>(),lies:new List<Seat_>(),free:new List<bool>(),spans:new List<Span>(),open:-1,next:0,hoop:0,walls:new List<Wall_>()};
+    for(int w=0;w<14;w+=1){List<Way_> q=new List<Way_>();int z=-8400+w*1250+w*w%3*110;q.push(new Way_{at_:-1,x:-8700-w%3*170,z:z,top:0});d.ways.push(q);}return d;}
+void begins_with_(Drill_ d,int w){P3 q=d.spot(w,0);d.b.put(p3(qn(q.x,1000),qn(1200,1000),qn(q.z,1000)));d.has(w,BY_TOSS);}
+// ---- the drills
+export const int DRILLS=17;
+Drill_ pairs_(string name,string says,int apart,int kind,int high,int hold,int times){Drill_ d=drill_(name,says);d.starts(3,2500,-apart/2);d.starts(2,2500,apart/2);begins_with_(d,3);for(int i=0;i<times;i+=1){int to=2;if(i%2==1){to=3;}int k=hold;if(i==0){k=1000;}d.pass(to,kind,k+(i*53%7-3)*20,high);}d.ends(1200);return d;}
+export Drill_ drill(int k){
+    if(k==0){return pairs_("Chest pass in pairs","Three and a half metres apart. A step on to the front foot, the push from the chest, and the arms stay out after it.",3800,A_CHEST,790,820,8);}
+    if(k==1){return pairs_("Shoulder pass in pairs","Seven metres apart, one hand behind the ball, the other foot forward.",7000,A_SHOULDER,860,980,7);}
+    if(k==2){return pairs_("Bounce pass in pairs","From the hip, down at the floor two thirds of the way there.",4300,A_BOUNCE,560,960,7);}
+    if(k==3){return pairs_("High ball in pairs","Up over a defender's arms and taken at full stretch.",7600,A_LOB,1210,980,6);}
+    if(k==4){return pairs_("Overhead pass in pairs","Two hands, from above the forehead.",5400,AN_OVERHEAD,1040,900,7);}
+    if(k==5){Drill_ d=drill_("Corner spry","A thrower and five in an arc: out to each in turn and back again.");d.starts(3,600,0);for(int i=0;i<5;i+=1){int a=-600+i*300;d.starts(order_(i),600+((tenths_cosine_(a)*3700)>>20),((tenths_sine_(a)*3700)>>20));}begins_with_(d,3);for(int i=0;i<5;i+=1){int h=640;if(i==0){h=1000;}d.pass(order_(i),A_CHEST,h,790);d.pass(3,A_CHEST,560,790);}d.ends(1000);return d;}
+    if(k==6){Drill_ d=drill_("Lead, land and pivot","She runs on to the ball, lands, turns on the foot she came down on and gives it to the next.");d.starts(3,2600,-5200);int z0=5200;d.starts(2,2600,z0);d.starts(1,3500,z0+300);d.starts(4,1800,z0+900);begins_with_(d,3);int first=0;for(int i=0;i<3;i+=1){int w=2;if(i==1){w=1;}if(i==2){w=4;}int t=d.now+first;d.goes(w,t+120,1900+i*500,-1500,5200);int hold=1380;if(i>0){hold=1250;}d.pass(w,A_CHEST,hold,840);first=0;d.goes(w,d.now+30,d.spot(w,d.now+420).x,-1500,2400);d.pass(3,A_SHOULDER,1100,860);d.goes(w,d.now+500,-300+i*300,z0-600+i*900,3300);}d.ends(1600);return d;}
+    if(k==7){Drill_ d=drill_("Cross ball","Two lines face each other and the ball goes down between them and back.");for(int i=0;i<6;i+=1){int x=700;if(i%2==1){x=5000;}d.starts(order6_(i),x,-3600+i*1450);}begins_with_(d,order6_(0));for(int go=0;go<2;go+=1){for(int i=0;i<5;i+=1){int j=i+1;if(go==1){j=4-i;}int h=690;if(i==0&&go==0){h=1000;}int kind=A_CHEST;if(go==1){kind=AN_OVERHEAD;}d.pass(order6_(j),kind,h,800+go*180);}}d.ends(1000);return d;}
+    if(k==8){Drill_ d=drill_("Box drill","Four corners: throw it on, and follow it.");List<P3> c=new List<P3>();c.push(p3(0,0,-3300));c.push(p3(5600,0,-3300));c.push(p3(5600,0,3300));c.push(p3(0,0,3300));List<int> at_=new List<int>();for(int i=0;i<4;i+=1){at_.push(order_(i));d.starts(order_(i),c[i].x,c[i].z);}d.starts(3,c[0].x-1500,c[0].z-900);int spare=3;begins_with_(d,at_[0]);
+        for(int i=0;i<7;i+=1){int a=i%4;int e=(i+1)%4;int by=at_[a];int h=900;if(i==0){h=1000;}d.pass(at_[e],A_SHOULDER,h,860);P3 q=c[a];d.goes(spare,d.now-300,q.x,q.z,3600);at_[a]=spare;spare=by;P3 o=c[e];d.goes(by,d.now-60,o.x+(o.x-2800)*45/100,o.z+o.z*32/100+(1-e%2*2)*600,4300);}d.ends(1300);return d;}
+    if(k==9){Drill_ d=drill_("Arms over the pass","A defender three feet away, arms up, and the ball goes over her.");d.starts(3,2500,-2900);d.starts(2,2500,2900);d.starts(5,2500,-1650);begins_with_(d,3);
+        for(int i=0;i<5;i+=1){int to=2;int z=2900;if(i%2==1){to=3;z=-2900;}int s=-1;if(z<0){s=1;}int t0=d.now;int h=1150;if(i==0){h=1300;}d.guards(5,t0+350,t0+h+260,3-i%2);d.pass(to,A_LOB,h,1190);d.goes(5,t0+h+330,2500,z+s*1250,4300);}d.ends(1500);return d;}
+    if(k==10){Drill_ d=drill_("Shoot and rebound","One shoots, one takes it out of the net and gives it back.");int g=NET_LONG/2;d.starts(0,1100,g-2700);d.starts(1,-450,g-620);begins_with_(d,0);for(int i=0;i<3;i+=1){int h=1250;if(i==0){h=1500;}d.shoots(h);d.takes(1,1500);d.pass(0,A_CHEST,950,800);}d.ends(1100);return d;}
+    if(k==11){Drill_ d=drill_("Three player weave","Throw it, and run round behind whoever you threw it to.");d.starts(3,2500,-7000);d.starts(2,5600,-6900);d.starts(4,-500,-6900);begins_with_(d,3);return weaves_(d);}
+    if(k==12){return dodges_(drill_("Dodge and drive","A step one way to send the defender, then hard the other way and on to the ball."));}
+    if(k==13){return shadows_(drill_("Shadow the attacker","Stay within an arm's length of her wherever she goes, until the ball comes."));}
+    if(k==14){return cuts_(drill_("Intercept","Wait off the pass, then go through the line of it and take the ball."));}
+    if(k==15){return spots_(drill_("Shooting round the circle","Five shots from five places, close in and out near the edge."));}
+    return centre_(drill_("Centre pass play","Out of the centre circle, through three pairs of hands and up to the shooter."));}
+Drill_ dodges_(Drill_ d){d.starts(3,2500,-4300);d.starts(2,2500,1700);d.starts(5,2500,2750);d.starts(1,5200,3300);begins_with_(d,3);
+    for(int i=0;i<4;i+=1){int s=1;if(i%2==1){s=-1;}int t=d.now+500;d.goes(2,t,2500-s*1000,1500,3000);d.goes(5,t+190,2500-s*900,2450,2900);d.goes(2,t+620,2500+s*1500,-1100,5200);d.goes(5,t+860,2500+s*1000,300,4600);
+        d.pass(2,A_CHEST,1420,850);d.goes(2,d.now+20,2500+s*1650,-1500,2300);d.pass(3,A_CHEST,1000,830);d.goes(2,d.now+100,2500,1700,3200);d.goes(5,d.now-300,2500,2750,3000);d.held_(d.now+1500);}d.ends(700);return d;}
+Drill_ shadows_(Drill_ d){d.starts(3,2500,-4600);d.starts(1,2500,900);d.starts(5,2500,-80);begins_with_(d,3);
+    for(int go=0;go<2;go+=1){int t=d.now+500;for(int i=0;i<4;i+=1){int s=1;if((i+go)%2==1){s=-1;}int x=2500+s*(1300+i*150);int z=900+(i%2)*500;d.goes(1,t+i*1000,x,z,3300);d.goes(5,t+i*1000+170,x-s*150,z-980,3300);}int e=1;if(go==1){e=-1;}d.goes(1,t+4100,2500+e*2700,-900,4700);d.goes(5,t+4330,2500+e*1350,-1550,4300);
+        d.pass(1,A_SHOULDER,5250,880);d.goes(1,d.now+20,2500+e*3000,-1200,2200);d.pass(3,A_CHEST,1100,830);d.goes(1,d.now+100,2500,900,3000);d.goes(5,d.now+300,2500,-80,2600);d.held_(d.now+1700);}d.ends(600);return d;}
+Drill_ cuts_(Drill_ d){d.starts(3,2500,-3700);d.starts(2,2500,3700);d.starts(5,4900,2300);d.starts(4,100,-2300);begins_with_(d,3);
+    for(int i=0;i<4;i+=1){int from_=3;int by=5;int s=1;if(i%2==1){from_=2;by=4;s=-1;}int hold=1500;d.goes(by,d.now+hold-560,2500-s*900,s*250,5400);d.pass(by,A_SHOULDER,hold,900);d.goes(by,d.now+60,2500-s*1500,-s*250,3000);int back=2;if(from_==2){back=3;}d.pass(back,A_CHEST,1050,830);d.goes(by,d.now+150,2500+s*2400,s*2300,3000);}d.ends(1300);return d;}
+Drill_ spots_(Drill_ d){int g=NET_LONG/2;d.starts(0,-2300,g-1500);d.starts(1,-450,g-620);begins_with_(d,0);
+    for(int i=0;i<5;i+=1){int h=1250;if(i==0){h=1500;}d.shoots(h);d.goes(0,d.now+500,spot_x_(i+1),g-spot_z_(i+1),3000);d.takes(1,1500);d.pass(0,A_CHEST,1500,800);}d.ends(1200);return d;}
+int spot_x_(int i){if(i==1){return -1900;}if(i==2){return 300;}if(i==3){return 2400;}if(i==4){return 1700;}return 800;}
+int spot_z_(int i){if(i==1){return 3100;}if(i==2){return 4100;}if(i==3){return 3000;}if(i==4){return 1100;}return 2000;}
+// The court's middle third ends 5083 mm either side of the centre. She must give it within three seconds, and it must be touched in the middle third first.
+Drill_ centre_(Drill_ d){int g=NET_LONG/2;d.starts(3,0,0);d.starts(2,-3900,5500);d.starts(1,4100,5550);d.starts(4,-4300,-5500);d.starts(5,4000,-5550);d.starts(0,900,g-1500);begins_with_(d,3);
+    int t=d.now+900;d.goes(2,t,-1500,2900,5200);d.goes(1,t+150,2600,3600,4600);d.goes(4,t,-2700,-1500,4600);d.goes(5,t+100,2500,-1900,4400);d.pass(2,A_CHEST,1550,850);d.goes(2,d.now+20,-1450,2500,2200);d.goes(3,d.now+200,300,3300,4600);d.goes(1,d.now-100,3300,6700,4900);
+    d.pass(1,A_SHOULDER,1050,900);d.goes(1,d.now+20,3450,7000,2200);d.goes(2,d.now-150,-1300,9300,5000);d.goes(3,d.now,1200,7600,4300);d.pass(2,A_CHEST,1100,850);d.goes(2,d.now+20,-1350,9600,2200);d.goes(0,d.now+250,100,g-1400,3000);d.goes(1,d.now+100,2300,g-3300,4300);d.pass(0,A_LOB,1100,1190);d.shoots(1700);d.goes(1,d.now-900,900,g-700,3600);d.goes(0,d.now+250,-300,g-2100,2400);d.takes(1,1500);d.ends(1300);return d;}
+// The middle one throws to one side and goes round behind her; she throws across to the third and does the same.
+Drill_ weaves_(Drill_ d){List<int> l=new List<int>();l.push(3);l.push(2);l.push(4);d.goes(2,500,4300,-3600,4200);d.goes(4,900,300,-1600,4000);d.pass(2,A_CHEST,1000,830);d.goes(3,d.now-200,5900,-900,4300);d.goes(2,d.now+500,2300,-1200,3300);
+    d.pass(4,A_CHEST,900,830);d.goes(2,d.now-100,-900,1700,4300);d.goes(4,d.now+500,1700,1300,3300);d.goes(3,d.now-200,4400,3200,4000);d.pass(3,A_CHEST,900,830);d.goes(4,d.now-100,5900,4600,4300);d.goes(3,d.now+500,2600,4600,3300);d.goes(2,d.now-200,300,5600,4000);d.pass(2,A_CHEST,900,830);d.goes(2,d.now+100,700,6900,3000);d.ends(1500);return d;}
+int order_(int i){if(i==0){return 1;}if(i==1){return 2;}if(i==2){return 4;}if(i==3){return 5;}return 6;}
+int order6_(int i){if(i==5){return 3;}return order_(i);}

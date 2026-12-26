@@ -65,10 +65,10 @@ export Lifted_ foot_at_(Physique b,Tread t,int s,int ms){List<Footstep_> l=t.fee
     int lift=going_at_(LIFTED_,(f.fast+g.fast)/2);lift=m_min(lift,40+far*3/10);int bump=((w*(1024-w))>>10)*(1024-w)/1024*27/4;P3 at_=p3(a.x+(((c.x-a.x)*e)>>10),a.y+(((c.y-a.y)*e)>>10)+lift*32*bump/1024*b.tall/1700,a.z+(((c.z-a.z)*e)>>10));
     return new Lifted_{at_:at_,down_by:d0+(d1-d0)*e/1024+lift*bump/1024*55/580,yaw:f.yaw+(g.yaw-f.yaw)*e/1024,down:false};}
 // A leg bent so that its ankle is at a place, 1/32 mm, or as near to it as the leg is long; the knee goes the way of `pole`. The hips stay where they are.
-export void leg_to_(Physique b,Stance p,int s,P3 to,P3 pole){Rig r=rigged(b,p);P3 hip=r.thigh[s].o;int upper=r.leg;int lower=r.shank;P3 v=less(to,hip);int far=m_clamp(long_(v),m_abs(upper-lower)+(upper+lower)/4,(upper+lower)*997/1000);P3 u=one_long(v);int along=(upper*upper-lower*lower+far*far)/(2*far);int off=whole_root_(m_max(upper*upper-along*along,0));
+export void game_leg_to_(Physique b,Stance p,int s,P3 to,P3 pole){Rig r=rigged(b,p);P3 hip=r.thigh[s].o;int upper=r.leg;int lower=r.shank;P3 v=less(to,hip);int far=m_clamp(long_(v),m_abs(upper-lower)+(upper+lower)/4,(upper+lower)*997/1000);P3 u=one_long(v);int along=(upper*upper-lower*lower+far*far)/(2*far);int off=whole_root_(m_max(upper*upper-along*along,0));
     int on=dot_(pole,u);P3 w=one_long(p3(pole.x-((u.x*on)>>20),pole.y-((u.y*on)>>20),pole.z-((u.z*on)>>20)));P3 q=p3(((u.x*along)>>20)+((w.x*off)>>20),((u.y*along)>>20)+((w.y*off)>>20),((u.z*along)>>20)+((w.z*off)>>20));P3 thigh=one_long(q);P3 shin=one_long(p3(((u.x*far)>>20)-q.x,((u.y*far)>>20)-q.y,((u.z*far)>>20)-q.z));
-    p.thigh(s,thigh.x,thigh.y,thigh.z);p.shin(s,shin.x,shin.y,shin.z);p.knee(s,w.x,w.y,w.z);hips_to_(b,p,r.pelvis.o.y);}
-export void hips_to_(Physique b,Stance p,int y){p.on=-1;p.up=p.up+(y-rigged(b,p).pelvis.o.y)/PER_MM;}
+    p.thigh(s,thigh.x,thigh.y,thigh.z);p.shin(s,shin.x,shin.y,shin.z);p.knee(s,w.x,w.y,w.z);game_hips_to_(b,p,r.pelvis.o.y);}
+export void game_hips_to_(Physique b,Stance p,int y){p.on=-1;p.up=p.up+(y-rigged(b,p).pelvis.o.y)/PER_MM;}
 export void steps_in(Physique b,Tread t,int i,Stance p,int near){int v=t.fast[i];int low=t.high[i]*(1000-m_max(1400-v,0)*near/1024*70/1400)/1000;List<Lifted_> f=new List<Lifted_>();
     for(int s=0;s<2;s+=1){f.push(foot_at_(b,t,s,i*t.step));int d=(f[s].down_by*WHOLE_TURN/360)&65535;int c=turn_cosine_(d)>>10;p.foot(s,(tenths_sine_(f[s].yaw)*c)>>10,-turn_sine_(d),(tenths_cosine_(f[s].yaw)*c)>>10);}
-    hips_to_(b,p,low);for(int s=0;s<2;s+=1){int yaw=(f[s].yaw+t.face[i]+(1-2*s)*60)/2;leg_to_(b,p,s,f[s].at_,p3(tenths_sine_(yaw),WHOLE/6,tenths_cosine_(yaw)));}}
+    game_hips_to_(b,p,low);for(int s=0;s<2;s+=1){int yaw=(f[s].yaw+t.face[i]+(1-2*s)*60)/2;game_leg_to_(b,p,s,f[s].at_,p3(tenths_sine_(yaw),WHOLE/6,tenths_cosine_(yaw)));}}

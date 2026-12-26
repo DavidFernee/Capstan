@@ -19,7 +19,7 @@ const int PASSES=5;
 export const int BACK_WALL=21500;                                                    // mm from the middle of the net to the wall behind either baseline
 const int WAITS=1500;                                                               // ms before the first return that is walked through
 
-P3 whole_mm_(P3 a){return p3(a.x/PER_MM,a.y/PER_MM,a.z/PER_MM);}
+P3 rally_mm_(P3 a){return p3(a.x/PER_MM,a.y/PER_MM,a.z/PER_MM);}
 P3 to_long_(P3 a){return p3(q_to(a.x,WHOLE),q_to(a.y,WHOLE),q_to(a.z,WHOLE));}
 export struct Rally { List<P3> seen;List<Player> who;List<Shot> shots;List<string> wrong;List<Run> runs;List<int> run_of;                // runs: those that have been asked for; run_of: which shot each leads up to
     // A player at any moment of the point, in their own terms: they face +z, and `about` turns a place to the court's.
@@ -45,12 +45,12 @@ export struct Rally { List<P3> seen;List<Player> who;List<Shot> shots;List<strin
     // From the right or the left of the centre mark, a foot behind the line.
     void serve(bool deuce,int x,int z,int speed,int top){
         Player p=self.who[0];Movement plain=self.with_hand_(p,FLAT_SERVE);int side=-1;if(!deuce){side=1;}P3 home=p3(side*750,0,-COURT_LONG/2-430);Movement m=plain;Played g=played(p.b,m);
-        for(int i=0;i<3;i+=1){P3 h=whole_mm_(g.hit(p.b).place);P3 at_=p3(home.x+h.x,h.y,home.z+h.z);if(let a=aimed(at_,x,z,speed,top,0)){Fly toss=fly(at_,p3(0,-1500,0),p3(0,0,0));Swing s=needed(toss,a.go);m=to_send(p.b,plain,from_q(s.v),to_long_(s.face));g=played(p.b,m);
+        for(int i=0;i<3;i+=1){P3 h=rally_mm_(g.hit(p.b).place);P3 at_=p3(home.x+h.x,h.y,home.z+h.z);if(let a=aimed(at_,x,z,speed,top,0)){Fly toss=fly(at_,p3(0,-1500,0),p3(0,0,0));Swing s=needed(toss,a.go);m=to_send(p.b,plain,from_q(s.v),to_long_(s.face));g=played(p.b,m);
                 if(i==2){self.put_(0,FLAT_SERVE,m.strikes,at_,home,toss,a,s,m,g);Shot t=self.last();if(!in_service(t.f.x,t.f.z,-p.end,deuce)){self.wrong.push("the serve is out");}}}else{self.wrong.push("no way up takes the serve there");return;}}}
     // `kept` is in the court's terms.
     void put_(int who,int kind,int at,P3 place,P3 home,Fly in_,Aimed a,Swing s,Movement m,Played g){
         int e=self.who[who].end;int n=self.shots.len();if(clears(a.f)<0){self.wrong.push($"shot {n} is in the net, {-clears(a.f)} mm down");}Flown f=a.f;Flown w=new Flown{x:f.x,z:f.z,ms:f.ms,net:f.net,net_x:f.net_x,landed:about_ball(f.landed,e),b:about_ball(f.b,e)};if(e>0){w.x=-f.x;w.z=-f.z;w.net_x=-f.net_x;}
-        int ran=0;int run_ms=0;for(int i=0;i<n;i+=1){Shot q=self.shots[i];if(q.who==who){P3 c=whole_mm_(q.g.hip_at(q.m.lasts()));P3 h=about(p3(q.home.x*-e+c.x,0,q.home.z*-e+c.z),e);if(e<0){h=p3(q.home.x+c.x,0,q.home.z+c.z);}P3 o=about(home,e);ran=whole_root_((o.x-h.x)*(o.x-h.x)+(o.z-h.z)*(o.z-h.z));run_ms=at-m.strikes-q.ends();}}
+        int ran=0;int run_ms=0;for(int i=0;i<n;i+=1){Shot q=self.shots[i];if(q.who==who){P3 c=rally_mm_(q.g.hip_at(q.m.lasts()));P3 h=about(p3(q.home.x*-e+c.x,0,q.home.z*-e+c.z),e);if(e<0){h=p3(q.home.x+c.x,0,q.home.z+c.z);}P3 o=about(home,e);ran=whole_root_((o.x-h.x)*(o.x-h.x)+(o.z-h.z)*(o.z-h.z));run_ms=at-m.strikes-q.ends();}}
         self.shots.push(new Shot{who:who,kind:kind,at:at,place:about(place,e),home:about(home,e),in_:about_ball(in_,e),go:about_ball(a.go,e),f:w,swing:new Swing{v:about(s.v,e),face:about(s.face,e),off:s.off},m:m,g:g,ran:ran,run_ms:run_ms,bounced_at:at+a.f.ms});}
     // The other player sends it back.
     void reply(int kind,int x,int z,int speed,int top){self.reply_(kind,x,z,speed,top,false);}
@@ -63,7 +63,7 @@ export struct Rally { List<P3> seen;List<Player> who;List<Shot> shots;List<strin
         Fly t=about_ball(l.go,e);if(in_air){like= -2600;}else{t=about_ball(l.f.b,e);}int there=0;int top_=0;for(int us=0;us<1500000;us+=4000){onward(t,4000);int y=q_to(t.at.y,1000);if(y<BALL_ROUND){break;}if(!in_air||q_to(t.at.z,1000)< -400){top_=m_max(top_,y);}if(q_to(t.at.z,1000)>like){there=y;}}
         int want=m_min(there,top_-70);Movement base=plain;int up=0;
         // The stroke, how high it is met and where the ball is taken hang on each other, so they are settled together; only the last pass counts.
-        for(int i=0;i<PASSES;i+=1){P3 h=whole_mm_(g.hit(p.b).place);if(i<PASSES-1){up=m_clamp(up+want-h.y,-260,260);plain=raised(base,up);}int at=0;Fly b=about_ball(l.go,e);int start=l.at;if(!in_air){b=about_ball(l.f.b,e);start=l.bounced_at;}
+        for(int i=0;i<PASSES;i+=1){P3 h=rally_mm_(g.hit(p.b).place);if(i<PASSES-1){up=m_clamp(up+want-h.y,-260,260);plain=raised(base,up);}int at=0;Fly b=about_ball(l.go,e);int start=l.at;if(!in_air){b=about_ball(l.f.b,e);start=l.bounced_at;}
             // The ball is at the height this body meets it at twice, going up and coming down. It is met where that lets the player stand nearest to where they would like to: a step behind the baseline, or at the net for a volley.
             int best=1<<40;Fly met=same_ball(b);int over=q_to(b.at.y,1000)-h.y;
             for(int us=1000;us<1800000;us+=1000){onward(b,1000);int y=q_to(b.at.y,1000);if(y<BALL_ROUND){break;}int now=y-h.y;if((now<0)!=(over<0)||now==0){int z1=q_to(b.at.z,1000);int far=m_abs(z1-like);if(far<best&&z1< -400){best=far;met=same_ball(b);at=start+us/1000;}}over=now;}
