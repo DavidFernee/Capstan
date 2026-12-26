@@ -1,5 +1,5 @@
 // Checks on somebody shuffling sideways, against what was measured on badminton and basketball players and on young adults. The papers are in training/MOVES.md.
-int foot_x_(Physique b,Played g,int ms,int s){return put_down_(b,g,ms).foot[s].o.x/PER_MM;}
+int foot_x_(Physique b,Played g,int ms,int s){return where_they_are_(b,g,ms).foot[s].o.x/PER_MM;}
 int main(){Marks t=new Marks{good:0,bad:0};
     for(int w=0;w<2;w+=1){Physique b=adult_of(Grown.Man,1980,96,24).trained(700);string who="a man";if(w==1){b=adult_of(Grown.Woman,1750,68,24).trained(700);who="a woman";}
         for(int v=1000;v<=4000;v+=1000){Movement m=shuffle_at(b,v);Played g=played(b,m);Seen q=seen(b,m);int one=shuffle_ms(b,v);string what=$"{who} shuffling at {v/1000} m/s";
@@ -16,8 +16,8 @@ int main(){Marks t=new Marks{good:0,bad:0};
         List<int> way=new List<int>();way.push(1500);way.push(2100);way.push(-2000);way.push(-2300);way.push(0);Movement trip=shuffled(b,way,300);g=played(b,trip);Seen q=seen(b,trip);t.that(q.slid<=25&&q.low<=5,$"{who} there and back: a planted foot moves {q.slid/10}.{q.slid%10} mm in a hundredth of a second at most, and nothing goes more than {q.low} mm into the ground");
         int top=0;for(int ms=0;ms<trip.lasts();ms+=10){if(g.hip_at(ms).x>g.hip_at(top).x){top=ms;}}int on=top;while(on>0&&(trip.on_at(on)==LEFT_SIDE||trip.on_at(on)==BOTH_FEET)){on-=10;}int off=top;while(trip.on_at(off)==LEFT_SIDE||trip.on_at(off)==BOTH_FEET){off+=10;}
         int most=0;for(int ms=on+10;ms<off;ms+=10){most=m_max(most,bent_at_(g.at(b,ms),LEFT_SIDE));}t.near(most,48,76,$"{who} changing direction: the most the knee of the outside leg gives, degrees (64 to 66 measured, each 7 to 10)");
-        P3 c=centre_of(put_down_(b,g,top));t.that(foot_x_(b,g,top,0)-c.x/PER_MM>b.tall/5,$"{who} changing direction: the outside foot is {foot_x_(b,g,top,0)-c.x/PER_MM} mm out from under them");
-        int end=trip.lasts()-10;c=centre_of(put_down_(b,g,end));t.that(c.x/PER_MM<foot_x_(b,g,end,0)&&c.x/PER_MM>foot_x_(b,g,end,1),who+": having stopped, they stand between their feet");
+        P3 c=centre_of(where_they_are_(b,g,top));t.that(foot_x_(b,g,top,0)-c.x/PER_MM>b.tall/5,$"{who} changing direction: the outside foot is {foot_x_(b,g,top,0)-c.x/PER_MM} mm out from under them");
+        int end=trip.lasts()-10;c=centre_of(where_they_are_(b,g,end));t.that(c.x/PER_MM<foot_x_(b,g,end,0)&&c.x/PER_MM>foot_x_(b,g,end,1),who+": having stopped, they stand between their feet");
         int still=0;for(int ms=trip.lasts()-200;ms<end;ms+=10){still=m_max(still,far_apart(g.hip_at(ms),g.hip_at(ms+10))*10/PER_MM);}t.that(still<=5,who+": and are still");
         // Nothing jumps.
         int jump=0;for(int ms=0;ms<end;ms+=10){Stance p=g.at(b,ms);Stance r=g.at(b,ms+10);for(int s=0;s<2;s+=1){for(int k=4;k<6;k+=1){jump=m_max(jump,angle_of(p.w(s,k),r.w(s,k)));}}}t.that(jump<=14,$"{who} there and back: no thigh or shin turns more than {jump} degrees in a hundredth of a second");}

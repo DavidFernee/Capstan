@@ -116,22 +116,31 @@ Movement spike(){Goer g=goer(adult_of(Grown.Man,1750,72,25),2600);g.step(3100,0)
     p=standing_pose();arm_(p,LEFT_SIDE,40,-80,30,-20,-60,76,420);arm_(p,RIGHT_SIDE,-24,20,95,-4,-26,96,200);w.beat(k+60,p,BOTH_FEET);p=standing_pose();arm_(p,LEFT_SIDE,40,-86,10,0,-60,80,400);arm_(p,RIGHT_SIDE,-8,-72,68,10,-86,48,260);w.beat(k+150,p,BOTH_FEET);
     p=standing_pose();both_arms_(p,40,-70,56,-10,-20,96,380);w.beat(d+90,p,BOTH_FEET);p=standing_pose();both_arms_(p,20,-90,36,-20,-10,96,400);w.beat(d+500,p,BOTH_FEET);w.beat(d+900,p,BOTH_FEET);with_arms(m,w);return m;}
 // ---- a hard overarm throw from a couple of steps, right handed: the back foot lands side on, the front foot strides, and hips, chest, upper arm and forearm come round one after another
-Movement throw_(){Goer g=goer(adult_of(Grown.Man,1750,72,25),3000);g.step(3200,0);g.step(3300,0);
-    int b=g.at;g.later=-20;g.steps(0,2700,0,260,-10);g.braced(0,28);int c=g.at;g.near=0;g.steps(0,1500,0,330,0);g.braced(38,0);int k=c+150;g.step(1500,0);g.step(1200,0);g.stops(500);
-    g.twist(b-300,0,0,0,0,0,0,0);g.twist(b-40,-52,0,0,-58,-2,-4,0);g.twist(b+110,-74,0,-2,-84,-4,-8,2);g.twist(c-50,-62,0,0,-90,-4,-8,2);g.twist(c,-54,2,0,-86,-2,-6,2);g.twist(c+60,-28,8,4,-58,6,6,2);g.twist(c+112,-7,14,6,-24,18,16,2);g.twist(k,3,24,8,0,46,28,6);g.twist(k+110,22,26,5,34,56,22,10);g.twist(k+260,20,14,2,26,34,8,8);g.twist(k+700,0,0,0,0,0,0,0);
-    Movement m=g.moves("an overarm throw");int o=g.begun;m.limb=RIGHT_SIDE;m.with_=BY_HAND;m.strikes=k-o;Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);k-=o;b-=o;c-=o;
+// It can be thrown any way at the end of any run: `throws_it` puts the steps of it on somebody who is about to land on the right foot, facing `face` degrees (as gait counts them), and `throwing_arms` writes the arms, as if towards +Z.
+export struct Throwing { int lands;int strides;int leaves; }          // when the back foot comes down, and the front, and when the ball goes, ms on the goer's own clock
+// hard: how fast the trunk and the arm come through, in thousandths of the throws that were measured, whose balls left at 21.6 m/s: the same movement in less time, about the moment it goes.
+int whips_(int at,int k,int hard){return k+(at-k)*1000/hard;}
+export Throwing throws_it(Goer g,int face,int hard){int s=si64_(face*64)>>10;int e=co64_(face*64)>>10;
+    int b=g.at;g.later=-20;g.steps((2700*s)>>10,(2700*e)>>10,face,260,-10);g.braced(0,28);int c=g.at;g.near=0;g.steps((1500*s)>>10,(1500*e)>>10,face,330,0);g.braced(38,0);int k=c+150;g.steps((1500*s)>>10,(1500*e)>>10,face,0,0);g.steps((1200*s)>>10,(1200*e)>>10,face,0,0);g.stops(500);
+    if(g.twists.len()==0||g.twists[g.twists.len()-1].at<b-300){g.twist(b-300,0,0,0,0,0,0,0);}
+    g.twist(b-40,-52,0,0,-58,-2,-4,0);g.twist(b+110,-74,0,-2,-84,-4,-8,2);g.twist(whips_(c-50,k,hard),-62,0,0,-90,-4,-8,2);g.twist(whips_(c,k,hard),-54,2,0,-86,-2,-6,2);g.twist(whips_(c+60,k,hard),-28,8,4,-58,6,6,2);g.twist(whips_(c+112,k,hard),-7,14,6,-24,18,16,2);g.twist(k,3,24,8,0,46,28,6);g.twist(whips_(k+110,k,hard),22,26,5,34,56,22,10);g.twist(whips_(k+260,k,hard),20,14,2,26,34,8,8);g.twist(k+700,0,0,0,0,0,0,0);
+    return new Throwing{lands:b,strides:c,leaves:k};}
+// b, c, k: the same three moments on the clock of the movement they are for.
+export void throwing_arms(Movement w,int b,int c,int k,int hard){
     Stance p=standing_pose();arm_(p,LEFT_SIDE,24,-84,46,-50,0,84,360);arm_(p,RIGHT_SIDE,-24,-84,46,50,0,84,300);w.beat(b-120,p,BOTH_FEET);
     p=standing_pose();arm_(p,LEFT_SIDE,-10,-84,50,-70,-10,66,360);arm_(p,RIGHT_SIDE,-30,-92,20,-50,-70,46,280);w.beat(b+20,p,BOTH_FEET);
     p=standing_pose();arm_(p,LEFT_SIDE,-14,-50,84,-10,-20,96,360);arm_(p,RIGHT_SIDE,-14,-80,-56,-20,-86,-46,260);w.beat(b+130,p,BOTH_FEET);
-    p=standing_pose();arm_(p,LEFT_SIDE,6,-8,98,2,8,99,340);arm_(p,RIGHT_SIDE,8,-34,-92,-50,-34,-78,260);w.beat(c-60,p,BOTH_FEET);
-    p=standing_pose();arm_(p,LEFT_SIDE,16,-8,97,4,2,99,340);arm_(p,RIGHT_SIDE,14,-4,-98,-77,64,-4,260);w.beat(c,p,BOTH_FEET);
-    p=standing_pose();arm_(p,LEFT_SIDE,50,-46,70,-20,-30,92,440);arm_(p,RIGHT_SIDE,-44,8,-88,-50,84,-20,260);w.beat(c+60,p,BOTH_FEET);
-    p=standing_pose();arm_(p,LEFT_SIDE,64,-72,10,0,-20,98,480);arm_(p,RIGHT_SIDE,-94,30,6,4,58,-81,260);w.beat(c+112,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,6,-8,98,2,8,99,340);arm_(p,RIGHT_SIDE,8,-34,-92,-50,-34,-78,260);w.beat(whips_(c-60,k,hard),p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,16,-8,97,4,2,99,340);arm_(p,RIGHT_SIDE,14,-4,-98,-77,64,-4,260);w.beat(whips_(c,k,hard),p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,50,-46,70,-20,-30,92,440);arm_(p,RIGHT_SIDE,-44,8,-88,-50,84,-20,260);w.beat(whips_(c+60,k,hard),p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,64,-72,10,0,-20,98,480);arm_(p,RIGHT_SIDE,-94,30,6,4,58,-81,260);w.beat(whips_(c+112,k,hard),p,BOTH_FEET);
     p=standing_pose();arm_(p,LEFT_SIDE,60,-72,-34,20,-10,97,480);arm_(p,RIGHT_SIDE,-88,38,28,-52,70,50,200);w.beat(k,p,BOTH_FEET);
-    p=standing_pose();arm_(p,LEFT_SIDE,58,-70,-40,30,-20,92,460);arm_(p,RIGHT_SIDE,-54,6,84,-20,-24,95,220);w.beat(k+45,p,BOTH_FEET);
-    p=standing_pose();arm_(p,LEFT_SIDE,56,-70,-44,34,-40,84,440);arm_(p,RIGHT_SIDE,20,-52,83,56,-78,28,260);w.beat(k+120,p,BOTH_FEET);
-    p=standing_pose();arm_(p,LEFT_SIDE,40,-88,-26,14,-60,78,420);arm_(p,RIGHT_SIDE,30,-84,44,70,-66,-14,320);w.beat(k+240,p,BOTH_FEET);
-    p=standing_pose();arm_(p,LEFT_SIDE,22,-96,-8,4,-80,60,420);arm_(p,RIGHT_SIDE,-22,-96,8,4,-76,64,420);w.beat(k+620,p,BOTH_FEET);w.beat(k+900,p,BOTH_FEET);with_arms(m,w);return m;}
+    p=standing_pose();arm_(p,LEFT_SIDE,58,-70,-40,30,-20,92,460);arm_(p,RIGHT_SIDE,-54,6,84,-20,-24,95,220);w.beat(whips_(k+45,k,hard),p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,56,-70,-44,34,-40,84,440);arm_(p,RIGHT_SIDE,20,-52,83,56,-78,28,260);w.beat(whips_(k+120,k,hard),p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,40,-88,-26,14,-60,78,420);arm_(p,RIGHT_SIDE,30,-84,44,70,-66,-14,320);w.beat(whips_(k+240,k,hard),p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,22,-96,-8,4,-80,60,420);arm_(p,RIGHT_SIDE,-22,-96,8,4,-76,64,420);w.beat(k+620,p,BOTH_FEET);w.beat(k+900,p,BOTH_FEET);}
+Movement throw_(){Goer g=goer(adult_of(Grown.Man,1750,72,25),3000);g.step(3200,0);g.step(3300,0);Throwing t=throws_it(g,0,1000);
+    Movement m=g.moves("an overarm throw");int o=g.begun;m.limb=RIGHT_SIDE;m.with_=BY_HAND;m.strikes=t.leaves-o;Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);throwing_arms(w,t.lands-o,t.strides-o,t.leaves-o,1000);with_arms(m,w);return m;}
 export Movement sport(int which){
     if(which==DROP_PUNT){return drop_punt();}if(which==HANDBALL_){return handball_();}if(which==HIGH_MARK){return high_mark();}if(which==JUMP_SHOT){return jump_shot();}if(which==FAST_BOWL){return fast_bowl();}if(which==COVER_DRIVE){return cover_drive();}if(which==INSTEP_KICK){return instep_kick();}if(which==JUMP_HEADER){return jump_header();}
     if(which==SERVE){return serve();}if(which==FOREHAND){return forehand();}if(which==NET_SHOT){return net_shot();}if(which==SPIN_PASS){return spin_pass();}if(which==SPIKE){return spike();}if(which==HOCKEY_HIT){return hockey_hit();}if(which==BAT_SWING){return bat_swing();}if(which==GOLF_DRIVE){return golf_drive();}if(which==THROW){return throw_();}return running_();}
