@@ -237,7 +237,7 @@ export struct World {
     void placed(){for(int i=1;i<self.bodies.len();i+=1){Rigid b=self.bodies[i];int o=i*7;bool turned=b.qw!=self.pose[o+3]||b.qx!=self.pose[o+4]||b.qy!=self.pose[o+5]||b.qz!=self.pose[o+6];
             if(turned||b.px!=self.pose[o]||b.py!=self.pose[o+1]||b.pz!=self.pose[o+2]){self.stir_[i]=true;self.moves[i]=true;if(!self.going[i]){self.goal[i*3]=b.px;self.goal[i*3+1]=b.py;self.goal[i*3+2]=b.pz;}}
             if(!self.going[i]){if(self.stir_[i]){self.rouse(i,0);}continue;}
-            self.stir_[i]=true;int x=self.goal[i*3]-b.px;int y=self.goal[i*3+1]-b.py;int z=self.goal[i*3+2]-b.pz;int most=FASTEST/self.hz/2*FINE_PER_F;
+            self.stir_[i]=true;int x=self.goal[i*3]-b.px;int y=self.goal[i*3+1]-b.py;int z=self.goal[i*3+2]-b.pz;int most=F_FASTEST/self.hz/2*FINE_PER_F;
             // It strikes at the speed it was asked to go. What it fell behind by when something stopped it is made up at a walk, or a thing caught between it and a wall would be struck harder and harder.
             if(b.held&&f_abs(x)<most&&f_abs(y)<most&&f_abs(z)<most){int far=f_length(x,y,z)/FINE_PER_F*self.hz;int asked=f_length(self.goal[i*3]-self.last[i*3],self.goal[i*3+1]-self.last[i*3+1],self.goal[i*3+2]-self.last[i*3+2])/FINE_PER_F*self.hz+CATCH_UP;int c=F_ONE;if(far>asked){c=f_div(asked,far);}b.vx=f_mul(x/FINE_PER_F*self.hz,c);b.vy=f_mul(y/FINE_PER_F*self.hz,c);b.vz=f_mul(z/FINE_PER_F*self.hz,c);}
             for(int k=0;k<3;k+=1){self.last[i*3+k]=self.goal[i*3+k];}self.rouse(i,(f_abs(x)+f_abs(y)+f_abs(z))/FINE_PER_F);}}

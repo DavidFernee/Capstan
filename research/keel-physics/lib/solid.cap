@@ -26,7 +26,7 @@ export Solid wrap_(List<int> p){
         List<int> on=new List<int>();for(int q=0;q<n;q+=1){if(f_abs(f_dot(x,y,z,p[q*3],p[q*3+1],p[q*3+2])-d)<=slack){on.push(q);}}
         int first=on[0];for(int q=1;q<on.len();q+=1){if(p[on[q]*3]<p[first*3]||(p[on[q]*3]==p[first*3]&&(p[on[q]*3+1]<p[first*3+1]||(p[on[q]*3+1]==p[first*3+1]&&p[on[q]*3+2]<p[first*3+2])))){first=on[q];}}
         int start=rings.len();int now=first;for(int turn=0;turn<on.len()+1;turn+=1){rings.push(now);used[now]=true;int next=-1;
-            for(int q=0;q<on.len();q+=1){int c=on[q];if(c==now){continue;}if(next<0){next=c;continue;}int side=turn_side(p,now,next,c,x,y,z,size);if(side<-slack||(f_abs(side)<=slack&&apart_(p,now,c)>apart_(p,now,next))){next=c;}}
+            for(int q=0;q<on.len();q+=1){int c=on[q];if(c==now){continue;}if(next<0){next=c;continue;}int side=turn_side(p,now,next,c,x,y,z,size);if(side<-slack||(f_abs(side)<=slack&&f_apart_(p,now,c)>f_apart_(p,now,next))){next=c;}}
             now=next;if(now==first){break;}}
         s.fn.push(x);s.fn.push(y);s.fn.push(z);s.fd.push(d);s.fs.push(start);s.fc.push(rings.len()-start);s.nf+=1;}}}
     List<int> name_=new List<int>(n,-1);for(int i=0;i<n;i+=1){if(used[i]){name_[i]=s.nv;s.nv+=1;for(int c=0;c<3;c+=1){s.v.push(p[i*3+c]);}}}
@@ -39,4 +39,4 @@ export Solid wrap_(List<int> p){
 }
 int turn_side(List<int> p,int o,int a,int b,int x,int y,int z,int size){int ux=f_div(p[a*3]-p[o*3],size);int uy=f_div(p[a*3+1]-p[o*3+1],size);int uz=f_div(p[a*3+2]-p[o*3+2],size);int vx=f_div(p[b*3]-p[o*3],size);int vy=f_div(p[b*3+1]-p[o*3+1],size);int vz=f_div(p[b*3+2]-p[o*3+2],size);
     return f_mul(f_dot(f_mul(uy,vz)-f_mul(uz,vy),f_mul(uz,vx)-f_mul(ux,vz),f_mul(ux,vy)-f_mul(uy,vx),x,y,z),size);}
-int apart_(List<int> p,int a,int b){return f_length(p[a*3]-p[b*3],p[a*3+1]-p[b*3+1],p[a*3+2]-p[b*3+2]);}
+int f_apart_(List<int> p,int a,int b){return f_length(p[a*3]-p[b*3],p[a*3+1]-p[b*3+1],p[a*3+2]-p[b*3+2]);}

@@ -214,16 +214,16 @@ Rigid body_(Form_ f,int kg,int k1,int k2,int k3){
 int ratio(int a,int b){return q_to_f(q_div(a,b));}
 // Uniform solids. Masses in kg, sizes in metres.
 export Rigid solid_ball(int kg,int radius){int k=gyration(radius,5)*2;return round_form(body_(Form_.Ball(radius),kg,k,k,k),1,radius,0);}
-export Rigid solid_block(int kg,int hx,int hy,int hz){int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return faced(body_(Form_.Block(hx,hy,hz),kg,b+c,a+c,a+b),brick_(hx,hy,hz));}
+export Rigid solid_block(int kg,int hx,int hy,int hz){int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return with_faces(body_(Form_.Block(hx,hy,hz),kg,b+c,a+c,a+b),brick_(hx,hy,hz));}
 // Against a slope a drum is truly round; against other bodies it has sixteen sides.
-export Rigid solid_drum(int kg,int radius,int half){int r=gyration(radius,2);int across=gyration(radius,4)+gyration(half,3);return faced(body_(Form_.Drum(radius,half),kg,across,across,r),prism_(radius,half,16));}
+export Rigid solid_drum(int kg,int radius,int half){int r=gyration(radius,2);int across=gyration(radius,4)+gyration(half,3);return with_faces(body_(Form_.Drum(radius,half),kg,across,across,r),prism_(radius,half,16));}
 // A cylinder with a half ball on each end; half: of the straight part.
 export Rigid solid_pill(int kg,int radius,int half){
     // Shares of the volume: 2 h to 4 r / 3. Ends: 2/5 r2 about their axis; across, moved out by h and 3 h r / 4.
     int tube_=q_div(f_to_q(half)*2,f_to_q(half)*2+f_to_q(radius)*4/3);int ends=Q_ONE-tube_;int r=gyration(radius,1);int h=gyration(half,1);int hr=gyration(half+radius,1)-r-h;
     int about=q_mul(tube_,r/2)+q_mul(ends,r*2/5);int across=q_mul(tube_,r/4+h/3)+q_mul(ends,r*2/5+h+hr*3/8);return round_form(body_(Form_.Pill(radius,half),kg,across,across,about),2,radius,half);}
 Rigid round_form(Rigid b,int kind,int radius,int half){b.kind=kind;b.radius=radius;b.half=half;b.reach=radius+half;return b;}
-Rigid faced(Rigid b,Solid s){b.kind=3;b.solid=s;int m=0;for(int i=0;i<s.nv;i+=1){m=f_most(m,f_length(s.v[i*3],s.v[i*3+1],s.v[i*3+2]));}b.reach=m;b.wv=new List<int>(s.nv*3,0);b.wn=new List<int>(s.nf*3,0);b.wd=new List<int>(s.nd*3,0);return b;}
+Rigid with_faces(Rigid b,Solid s){b.kind=3;b.solid=s;int m=0;for(int i=0;i<s.nv;i+=1){m=f_most(m,f_length(s.v[i*3],s.v[i*3+1],s.v[i*3+2]));}b.reach=m;b.wv=new List<int>(s.nv*3,0);b.wn=new List<int>(s.nf*3,0);b.wd=new List<int>(s.nd*3,0);return b;}
 // Any solid without hollows, from points on it (x y z, metres; 64 at most). It is given back lying just as the points lay: its centre of
 // mass and the axes it turns about most simply are worked out from its shape.
 // None if they enclose nothing: all in one plane, or fewer than four.
@@ -243,7 +243,7 @@ export Rigid? solid_hull(int kg,List<int> points){
     int det=q_mul(e[0],q_mul(e[4],e[8])-q_mul(e[5],e[7]))-q_mul(e[1],q_mul(e[3],e[8])-q_mul(e[5],e[6]))+q_mul(e[2],q_mul(e[3],e[7])-q_mul(e[4],e[6]));if(det<0){for(int k=0;k<3;k+=1){e[k*3+2]=-e[k*3+2];}}
     int gx=mx+f_mul(q_to_f(c[0]),size);int gy=my+f_mul(q_to_f(c[1]),size);int gz=mz+f_mul(q_to_f(c[2]),size);List<int> own=new List<int>();
     for(int i=0;i<n;i+=1){int x=s.v[i*3]-gx;int y=s.v[i*3+1]-gy;int z=s.v[i*3+2]-gz;for(int k=0;k<3;k+=1){own.push(f_dot(q_to_f(e[k]),q_to_f(e[3+k]),q_to_f(e[6+k]),x,y,z));}}
-    int sq=gyration(size,1);Rigid b=faced(body_(Form_.Hull,kg,q_mul(m[4]+m[8],sq),q_mul(m[0]+m[8],sq),q_mul(m[0]+m[4],sq)),wrap_(own));b.put(gx,gy,gz);b.attitude(e);return b;
+    int sq=gyration(size,1);Rigid b=with_faces(body_(Form_.Hull,kg,q_mul(m[4]+m[8],sq),q_mul(m[0]+m[8],sq),q_mul(m[0]+m[4],sq)),wrap_(own));b.put(gx,gy,gz);b.attitude(e);return b;
 }
 // The ground: nothing moves it.
 export Rigid ground_(){Rigid b=body_(Form_.Ground,F_ONE,1<<K_BITS,1<<K_BITS,1<<K_BITS);b.held=true;return b;}
