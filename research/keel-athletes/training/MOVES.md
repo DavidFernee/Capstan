@@ -9,7 +9,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Setting off from a stand | feet and ground checked; timing by eye | `sets_off` | no figures found yet for the first steps of a field player |
 | Stopping hard | checked | `stops` | time, distance, how far the braking knee gives |
 | Turning a corner, 90 degrees | partly | `steps` | how far the chest tips, how long the feet are down, how far the knee they turn on bends. The knee of the step before bends more, 90 degrees; that it bends more was measured, how much was not found |
-| Jump off both feet, and landing | checked | `jump_up` | time down and up, time in the air, knee at landing and at its deepest |
+| Jump off both feet, and landing | checked; how far the toes bend is by eye | `jump_up` | time down and up, time in the air, knee at landing and at its deepest; heels, then ball, then toes leave the ground, and ball before heel coming down |
 | Golf, baseball and hockey strokes | grip, stance and speed checked | `holding/` | see `holding/README.md` |
 | Drop punt, with its run-up | checked; the arms, and when the ball is let go, by eye | `drop_punt`, `lib/sports.cap`, by way of `Goer.kicks` | last step, speed coming in and at the ball, both knees, how fast the knee opens, speed of the foot |
 | Leap off one foot at a run | checked | `Goer.leaps`, `lib/gait.cap` | how long the last foot is down, how far its knee gives and how straight it leaves, how far the hips go up |
@@ -67,6 +67,18 @@ Next, in this order: the run made by muscles pulling, and the walk's arms and sw
 joint or a body turning faster than anybody's, somebody faster than they can run or stopping harder than the ground lets them, hanging in the
 air, feet under the ground or sliding while they stand on them, and a part of a body inside itself, somebody else or a thing. A match gives it
 every player and everything they could hit, and reads the list. `looked_over` does the same for one movement.
+
+The foot bends at the ball. `Stance.n[76]` and `n[77]` say how far the left and right toes are bent up, 64ths of a degree, `Rig.toes` is their frame, and `sole_of` gives the heel, the ball and the end of the toes. The jump is
+the first move to use it: the heels come up over flat toes about a sixth of a second before the feet leave, the ball goes 40 ms before, and the toes last. Yamauchi and Koyama 2022 (PubMed, https://doi.org/10.1371/journal.pone.0268634)
+found people jump lower with that joint held still; we found no published angle for it in a jump, so 48 degrees at the most is ours. Ankles went through 61 to 68 degrees in thirty-eight men's jumps (Dynamic loading and kinematics analysis of
+vertical jump, 2016, PubMed, https://doi.org/10.1186/s40064-016-3682-3), and here through about 100: the shins still lean too far forward at the bottom of the dip.
+
+`lib/limits.cap` is the rule nobody gets round: `Athlete.enter` and `MovingPerson.rigged_in`, the two ways of drawing somebody, take every pose through it first, so no body is drawn with a joint past where it stops or an arm or leg through its
+owner. A pose that can be done is not touched. One that cannot becomes the nearest that can, and `limits.says()` counts them, so that whoever wrote the movement can mend it. Somebody who has stretched for years goes further: `body.limbered(1000)`, which `dancer_of` does by itself. A dancer's pointed foot is 89 degrees
+(fifteen women, https://wlv.openrepository.com/items/b34e62b0-06b0-4ca1-b2ea-c6f32b4f6add, not read in full) and a professional's thigh turns out 30 to 80 (twenty dancers, https://www.artanim.ch/pdf/publications/7.pdf, not read in full), both found by the
+ballet studio work; the rest of what is added for them is ours. 1,500 poses thrown together by dice, 720 of them with a joint
+past its stop and 586 with a body inside itself, all came back right (`programs/limits_checks.cap`). Of the ten poses written by hand in `lib/plays.cap`, eight were already within it; the mark's foot moved 8 degrees and the bowler's
+front forearm 31. What is held is put where the hands are after that: take them from `w.rig` or `a.where()`. What is between two bodies, or a body and a thing, is `research/keel-physics/lib/apart.cap`, and `yielding` takes its pushes.
 
 `lib/doable.cap` goes one better: it takes how a game asks somebody to stand, moment by moment, and gives back the nearest thing a body can
 do. Joints stop where they stop, arms and legs go round the body and not through it, what is too fast is spread over the moments beside it, and

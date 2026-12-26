@@ -34,3 +34,7 @@
 - Keel athletes: training drills for every sport to load (`lib/drills.cap`): ten courses with witches hats, or a sport's own. A session says how long somebody took and lists whatever they did that no body can.
   What the drills turned up is mended for everybody: going sideways or turning back, one leg closes up to the other and no longer goes through it; the turn starts before the foot that makes it is down; a course can ask for the
   front to be kept one way, and going over a mark and back costs what a stop costs; and somebody getting up brings a knee through between their arms.
+- Keel athletes: no Keel body can be drawn in a pose no body can be in (`lib/limits.cap`). However a game asks somebody to stand, joints stop where they stop and no arm or leg goes through its owner; what had to be put right is
+  counted and said, for whoever wrote the movement to mend. `yielding` lets an arm or a leg give way to somebody else, a bat or a post.
+- Keel athletes: feet bend at the ball. People jump by dipping, driving the hips and knees, coming up on to the balls of their feet and pushing off their toes last, and land on the ball of the foot before the heel. Dancers and gymnasts can be given
+  looser joints (`limbered`).
