@@ -3,7 +3,7 @@
 
   pack.py SKINS MOVES OUT
 
-SKINS holds, or is - to leave the bodies as they are, nTP.kns and fTP.kns, near and far, by programs/skin for team T and position P; and f20, f21, n20, n21 for the umpires; MOVES holds m0 to m18 by programs/moved. Nothing is worked out here: numbers are only
+Either of the first two may be - to leave that out. SKINS holds nTP.kns and fTP.kns, near and far, by programs/skin for team T and position P; and f20, f21, n20, n21 for the umpires; MOVES holds m0 to m18 by programs/moved. Nothing is worked out here: numbers are only
 rounded, put in an order that packs well, and compressed.
 
   far.bin, nearTP.bin     corners of 32 bytes: place in 1/16 mm, what it is made of, roughness; slope; colour; where on the cloth, 1/16 mm; four bones and four shares; then triangles
@@ -31,6 +31,7 @@ for team in range(3) if SK != '-' else []:
         far += body(*skin(f'{SK}/f{team}{pos}.kns'))
         if os.path.exists(f'{SK}/n{team}{pos}.kns'): write(f'near{team}{pos}.bin', body(*skin(f'{SK}/n{team}{pos}.kns')))
 if far: write('far.bin', far)
+if MV == '-': sys.exit()
 def turns(b, n):                                             # so many turns of five bytes, a moment to a row, each going on from the one before
     many = len(b); q5 = b.reshape(-1, n, 5).astype(np.uint64); bits = sum(q5[..., k] << np.uint64(8 * k) for k in range(5)); big = (bits & np.uint64(3)).astype(int)
     three = np.stack([((bits >> np.uint64(2 + 12 * k)) & np.uint64(4095)).astype(float) - 2048 for k in range(3)], -1) / 2895; last = np.sqrt(np.maximum(1 - (three**2).sum(-1), 0)); q = np.zeros((many, n, 4))

@@ -26,7 +26,7 @@ const BENT = [.08, .24, .43, .6, .73, .8], WRUNG = [.04, .1, .17, .24, .32, .4];
 const COLS = 71, ALL = 16;
 class Moves {
   constructor(meta) { this.meta = meta; this.minutes = []; this.asked = []; const f = Uint8Array.from(atob(meta.fingers), c => c.charCodeAt(0)), u = new Uint16Array(f.buffer); this.close = new Float32Array(u.length); for (let i = 0; i < u.length; i++) this.close[i] = (u[i] - 32768) / 32768; }
-  async want(k) { if (k < 0 || k * this.meta.minute >= this.meta.many || this.asked[k]) return this.asked[k]; return this.asked[k] = fetched(`move${k}.bin`).then(b => {
+  async want(k) { if (k < 0 || k * this.meta.minute >= this.meta.many || this.asked[k]) return this.asked[k]; return this.asked[k] = fetched(`${this.meta.folder || ''}move${k}.bin`).then(b => {
       const cols = ALL * COLS, n = b.length / 3 / cols, all = n * cols, a = new Int32Array(all);
       for (let c = 0; c < cols; c++) { let v = 0, d = 0; for (let i = 0; i < n; i++) { const p = c * n + i, z = b[p] | b[p + all] << 8 | b[p + 2 * all] << 16, e = z >>> 1 ^ -(z & 1); if (i === 0) v = e; else { d = i === 1 ? e : d + e; v += d; } a[i * cols + c] = v; } }
       this.minutes[k] = { a, n, cols }; }).catch(e => { this.asked[k] = null; throw e; }); }
