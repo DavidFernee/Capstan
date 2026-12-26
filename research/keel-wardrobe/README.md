@@ -29,7 +29,7 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/headwear.cap` | `cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves; `lib/hats.cap` draws them on a person |
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
 
-Underwear and swimwear are being written by the historical fashions session, and shoes by the sneakers session.
+Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
 The cutting itself is still in `research/keel-modern`, and its names go on working.
 
 ## What the figures rest on

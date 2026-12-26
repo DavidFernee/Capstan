@@ -4,7 +4,7 @@ M=research/keel-modern; mkdir -p "$M/build"; . "$M/sources.sh"; D=research/keel-
 sed -n '/^export struct Finish {/,/^}/p' research/keel-cloth/lib/finery.cap > "$D/build/finish.cap"
 grep -q 'Fabric? other' "$D/build/finish.cap" || { echo "FAIL: Finish has moved; sources.sh must be mended"; exit 1; }
 CLOTH="$D/build/finish.cap research/keel-cloth/lib/fabric.cap"
-KINDS="$D/lib/loose.cap $D/lib/garment.cap $D/lib/shirts.cap $D/lib/trousers.cap $D/lib/skirts.cap $D/lib/jackets.cap $D/lib/socks.cap $D/lib/gloves.cap"
+KINDS="$D/lib/loose.cap $D/lib/garment.cap $D/lib/shirts.cap $D/lib/trousers.cap $D/lib/skirts.cap $D/lib/jackets.cap $D/lib/socks.cap $D/lib/gloves.cap $D/lib/underwear.cap"
 GARMENTS="$MODERN $CLOTH $KINDS"                       # to cut one
 HEADWEAR="$GARMENTS $D/lib/headwear.cap"               # to cut a hat, which needs a head
 LOOSE="$D/lib/loose.cap"                                                                                  # to read one: this file and no other

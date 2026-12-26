@@ -39,10 +39,11 @@ export GarmentSize womens(SizeLetter l) {
     return new GarmentSize{tall: 1660 + k * 18, kg: 64 + k * 8 + m_max(k, 0) * k, woman: true, foot: 241 + k * 5, band: 750 + k * 50,
         cup: 1 + m_max(k, 0) / 2};
 }
+// Somebody of that size: as big round as they weigh.
 export Physique standing_in(GarmentSize s) {
     Grown k = Grown.Man;
     if (s.woman) { k = Grown.Woman; }
-    return adult_of(k, s.tall, s.kg, 35).trained(450);
+    return weighed(adult_of(k, s.tall, s.kg, 35).trained(450));
 }
 // cut: for what is pulled on; front, front_woman: a man's cut and a woman's, for what opens down the front. paint, pattern: which cloth of the painter's it is drawn in, and how it is laid out. ink: up to three colours.
 export struct PlainGarment {
@@ -61,7 +62,7 @@ export struct PlainGarment {
     PlainGarment in_cloth(Fabric f, int paint) {
         self.cloth = f;
         self.paint = paint;
-        self.most = most_of(f);
+        self.most = mostly_made_of(f);
         return self;
     }
     PlainGarment coloured(int a, int b, int c) {
@@ -97,10 +98,10 @@ export PlainGarment plain_garment(string name, Fabric cloth, int paint, Pattern 
     c.push(0x2A3444);
     c.push(0x9A3B34);
     return new PlainGarment{name: name, cloth: cloth, paint: paint, pattern: 0, ink: c, cut: cut, front: none,
-        front_woman: none, open: 0, least: 0, made: 60, most: most_of(cloth)};
+        front_woman: none, open: 0, least: 0, made: 60, most: mostly_made_of(cloth)};
 }
 // How far a cloth may be drawn before it is held: a knit a long way, a woven cloth hardly at all. Set by us.
-export int most_of(Fabric f) {
+export int mostly_made_of(Fabric f) {
     if (f.firm < 700) { return 1350; }
     if (f.firm < 4000) { return 1120; }
     return 1040;
