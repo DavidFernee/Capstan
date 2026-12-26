@@ -18,6 +18,7 @@ export const int JERSEY=0;export const int SHORTS=1;export const int DRESS=2;
 export const int KIT_FRONT=20;export const int KIT_BACK=21;export const int KIT_SLEEVE=22;export const int KIT_LEG=23;export const int KIT_ROLL=24;export const int KIT_SOCK=25;     // what a Strip_'s cloth says it is a piece of: see strip_look in onto/knit.cap
 export const int PARTS_=20;                       // how many parts a sixtieth of a second is taken in
 export const int HUGS=260;                              // how hard the tailor holds a waistband, thousandths, and only a waistband
+const int LEG_OFF=160;                                // how far off the thigh a loose leg is drawn at the least, 1/32 mm
 const int ROOM_UNDER=230;                       // how far from the armpit there is room let in, mm
 const int TAKEN_ALONG=22;                       // how the tailor marks a sleeve's threads
 const int NO_SLEEVE=200*32;                      // how high over the hip joints a sleeve can begin: wide hips are not one, 1/32 mm
@@ -126,7 +127,9 @@ List<int> ironed_(List<int> x,Sewn s){int n=x.len()/3;List<int> sum=new List<int
 export Carved sewn_up(Garb g,Paints p,Felt f,Glade? beneath){
     List<int> pos=new List<int>();Sewn s=g.fine;int n=s.points();for(int i=0;i<n*3;i+=1){pos.push(s.x[i]);}pos=ironed_(ironed_(pos,s),s);for(int i=0;i<n*3;i+=1){pos[i]=pos[i]/PIN;}List<int> nor=slopes_(pos,s.cast.f.tri);
     for(int i=0;i<g.up_a.len();i+=1){int lo=g.up_a[i]*3;int hi=g.up_b[i]*3;int dx=pos[hi]-pos[lo];int dy=pos[hi+1]-pos[lo+1];int dz=pos[hi+2]-pos[lo+2];int up=(((dx*nor[hi]+dy*nor[hi+1]+dz*nor[hi+2])-(dx*nor[lo]+dy*nor[lo+1]+dz*nor[lo+2]))/8)>>14;for(int c=0;c<3;c+=1){pos.push((pos[lo+c]+pos[hi+c])/2+((up*(nor[lo+c]+nor[hi+c]))>>15));}}
-    for(int i=0;i<pos.len();i+=3){f.feel(pos[i],pos[i+1],pos[i+2]);int d=f.d-s.off*7/10;if(d<0&&d> -900){int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);pos[i]=pos[i]-f.gx*d/l;pos[i+1]=pos[i+1]-f.gy*d/l;pos[i+2]=pos[i+2]-f.gz*d/l;}}
+    // The legs of shorts are drawn at least 5 mm off, coming to that from the waistband down: hung at 2 mm, the front of a thigh showed through them near the hem on a runner.
+    At_ hips=s.fit.pelvis;int mm=PER_MM*(g.b.tall*1000/1750)/1000;
+    for(int i=0;i<pos.len();i+=3){f.feel(pos[i],pos[i+1],pos[i+2]);int off=s.off*7/10;if(g.what==SHORTS){int y=hips.back(p3(g.fit[i],g.fit[i+1],g.fit[i+2])).y;off+=m_max(LEG_OFF-off,0)*m_clamp((70*mm-y)*1024/(60*mm),0,1024)/1024;}int d=f.d-off;if(d<0&&d> -900){int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);pos[i]=pos[i]-f.gx*d/l;pos[i+1]=pos[i+1]-f.gy*d/l;pos[i+2]=pos[i+2]-f.gz*d/l;}}
     if(let u=beneath){for(int turn=0;turn<2;turn+=1){for(int i=0;i<pos.len();i+=3){int go=above_(f,u,pos[i],pos[i+1],pos[i+2],84);if(go>0){int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);pos[i]=pos[i]+f.gx*go/l;pos[i+1]=pos[i+1]+f.gy*go/l;pos[i+2]=pos[i+2]+f.gz*go/l;}}}}
     nor=slopes_(pos,g.tri);Carved a=carved();a.part(0,0,0);a.pos=pos;a.nor=nor;a.grain=g.fit;a.tri=g.tri;a.of_=new List<int>(g.tri.len()/3,0);Cast all_=new Cast{f:a,near:g.rim};
     Carved o=carved();int roll=o.part(OF_CLOTH,panel_kit(g,p,KIT_ROLL),0);Rig r=s.fit;At_ h=r.pelvis;P3 ch=h.back(r.chest.o);int per=PER_MM*(g.b.tall*1000/1750)/1000;
@@ -176,7 +179,7 @@ export void enter_in(Athlete a,Camera_ c,List<Garb> kit,int sock){a.worn.clear()
     int per=PER_MM*(a.b.tall*1000/1750)/1000;At_ h=r.pelvis;List<Edge_> l=new List<Edge_>();int up=74;if(kit[1].what==DRESS){up=96;}l.push(new Edge_{kind:0,f:h,g:h,a:up*per,b:0,c:0,d:0,r:0});for(int i=0;i<2;i+=1){l.push(new Edge_{kind:3,f:r.thigh[i],g:h,a:-150*per,b:0,c:8,d:1-2*i,r:0});}
     Design_ d=kit[0].look;Clay body=a.clay;Cast brief=largest_(worn_tight(body,40,80,p3(h.o.x-9000,h.o.y-9000,h.o.z-9000),p3(h.o.x+9000,h.o.y+6000,h.o.z+9000),l));brief.f.parts[0]=stock_of(OF_CLOTH,c.paints.kit(new Strip_{style:0,a:d.a,b:d.a,c:d.a,number:0,cloth:5}),0,0);Glade close=glade(brief.f);
     for(int i=from+2;i<c.l.len();i+=1){Carved q=c.l[i].f;if(q.parts.len()>0&&q.parts[0].matter==OF_SKIN&&q.lo.y<h.o.y&&q.hi.y>h.o.y-150*per){c.l[i]=thing(less_what(q,close));}}
-    Carved low=brief.f;if(kit[1].what!=DRESS){low=sewn_up(kit[0],c.paints,f,none);c.stand(brief.f);}Glade under=glade(low);Carved high=sewn_up(kit[1],c.paints,f,under);if(kit[1].what==DRESS){low=less_about(low,glade(high));}c.l[from]=thing(low);      // the shorts' waistband is left out where the dress lies close to it, or it would show as a fleck of colour in a crease
+    Carved low=brief.f;if(kit[1].what!=DRESS){low=sewn_up(kit[0],c.paints,f,none);c.stand(brief.f);}Glade under=glade(low);Carved high=sewn_up(kit[1],c.paints,f,under);c.l[from]=thing(less_about(low,glade(high)));      // the shorts are left out where the dress or the shirt that hangs over them lies close, or they would show as a fleck of colour in a crease; nothing here is tucked in
     c.l[from+1]=thing(high);
     for(int i=from+2;i<c.l.len();i+=1){Carved q=c.l[i].f;if(sock>=0&&q.parts.len()>0&&q.parts[0].matter==OF_SOCK){c.l[i]=thing(sock_of(q,sock));}}}
 // Skin that lies straight beneath a close garment is left out, so that it cannot show through it.

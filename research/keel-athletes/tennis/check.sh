@@ -13,7 +13,7 @@ make_ agility_checks $AGILITY "$T/programs/agility_checks.cap"; "$T/build/agilit
 make_ settle $MEASURED "$T/programs/settle.cap"
 make_ acting $COACHED "$T/programs/acting.cap"
 make_ photo $(leaving borne $KITTED) lib/shroud/png.cap "$T/programs/photo.cap"
-make_ figure $KITTED $FIGURE_ "$T/programs/figure.cap"
+make_ figure $FIGURED "$T/programs/figure.cap"
 make_ crew $CREWED "$T/programs/crew.cap"
 make_ crew_checks $CREWED "$T/programs/crew_checks.cap"; "$T/build/crew_checks" || bad=1
 make_ arena_checks $ARENA "$T/programs/arena_checks.cap"; "$T/build/arena_checks" || bad=1
