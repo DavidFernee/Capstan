@@ -9,8 +9,9 @@ A tape measure on the real one would settle it.
 
 | Part | Drawn as | Where from |
 |---|---|---|
-| Width, height | 2,350 and 2,900 mm | Published, maker's data sheet, for the shorter demonstrator |
-| Length | 7,900 mm | Published by a magazine as 26 ft |
+| Width | 2,350 mm | Published by Fire Rescue Victoria (2,550 mm over her cameras, which are not drawn to that) |
+| Length | 7,957 mm with everything bolted on | Published by Fire Rescue Victoria as "8m" |
+| Height | 2,900 mm to the roof | Maker's data sheet, for the shorter demonstrator. Fire Rescue Victoria prints 3.1 m when working, 3.2 on the road, 3.3 off it and 3.4 for fording, without saying over what |
 | Wheelbase | 4,400 mm | Photograph, scaled |
 | Doors, glass, lockers, arches, bumper, slant of roof and tail | to about 30 mm | Photograph from the side |
 | Front: cut corners, black band, lamps, lime frames, tow eyes, mesh and lamps over the glass | to about 40 mm | Photographs from the front |
@@ -21,7 +22,7 @@ A tape measure on the real one would settle it.
 | Water cannon, white cooling unit, white hard hose, ladders | place as seen; shapes simplified | Photographs |
 | Batteries | two of 66 kWh, one flat under the floor, one upright behind the crew | Energy: Fire Rescue Victoria. Places: cutaway in the maker's brochure |
 | Motors, pump, generator | one motor on each axle, pump over the back axle, generator above it | Cutaway. Shapes by eye |
-| Water, foam, diesel | 1,500, 200 and 125 L | Published; each tank is as large as its litres need |
+| Water, foam, diesel | 1,600, 200 and 125 L | Published by Fire Rescue Victoria; each tank is as large as its litres need |
 | Floor between the crew doors | 335 mm above the road | Published: 260 mm when she kneels, and she rides higher |
 | One open cabin, front seats that turn, screens in place of dials | layout | Maker's brochure |
 | Dashboard, wheel, number and places of crew seats, helmets, radios | by eye | Guess |

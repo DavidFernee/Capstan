@@ -4,7 +4,7 @@
   tanks are as large as their litres need. The electric truck's worked-out use of energy is within 7% of a published figure.
   The ambulance goes furthest: outline from the maker's drawing, and a back room whose lockers, drawers and stretcher
   move, with a list of what is measured, from photographs or guessed.
-  The electric fire truck and the pumper are rebuilt edge by edge from photographs, with full cabins, the pumper with its
-  pump panel, and lockers hold real kinds of gear.
+  The electric fire truck, the pumper and the bush fire tanker are rebuilt edge by edge from photographs, with full cabins,
+  the pumps' panels and the tanker's sheltered crew deck, and lockers hold real kinds of gear.
   Paint carries road dirt and rain marks, and lamps have bowls, reflectors and rows of small lights.
   Capstan only. The language is unchanged.

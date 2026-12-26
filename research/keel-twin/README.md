@@ -299,11 +299,11 @@ What the checks say (`programs/emergency_checks.cap`, built once for the fire ve
 | Ladder platform, hands of somebody in the cage | 45.0 m | 45.0 m. Fitted: the lengths of the booms were chosen to give it |
 | Ladder platform, reach with 325 kg | not found | 24.2 m foretold, from the printed 26.5 m with 130 kg and 22.4 m with 500 kg |
 | Ladder platform, footing | not found | The printed limits need feet at least 2.22 m from the middle. They are drawn at 2.65 m, which is supposed |
-| Electric pumper, energy to drive | 800 Wh a km, from 100 km on eight tenths of 100 kWh | 854 Wh a km. The printed figure was known when the supposed drag, stops and losses were chosen, so this is not a blind forecast |
-| Electric pumper, range before her generator starts | about 100 km on the earlier 100 kWh | 123 km foretold on her own 132 kWh |
-| Electric pumper, pumping 4,000 L a minute on the batteries alone | not found | 55 minutes foretold |
+| Electric pumper, energy to drive | 800 Wh a km, from 100 km on eight tenths of 100 kWh | 871 Wh a km at 16.5 t. The printed figure was known when the supposed drag, stops and losses were chosen, so this is not a blind forecast |
+| Electric pumper, range before her generator starts | about 100 km on the earlier 100 kWh | 121 km foretold on her own 132 kWh |
+| Electric pumper, pumping 4,000 L a minute on the batteries alone | not found | 55 minutes foretold, and too hopeful: at 2,000 L a minute the same sum gives 84 minutes for Berlin's 100 kWh, whose fire service prints 65 |
 
-**Compared with photographs, not plans,** except the ambulance, which follows the maker's own drawing of the van. The electric fire truck and the pumper were read off photographs edge by edge; `emergency/ELECTRIC.md`, `emergency/PUMPER.md` and `emergency/AMBULANCE.md` say of each part whether it is measured, photographed or guessed. Photographs of the real vehicles were looked at and none is kept.
+**Compared with photographs, not plans,** except the ambulance, which follows the maker's own drawing of the van. The electric fire truck, the pumper and the bush fire tanker were read off photographs edge by edge; `emergency/ELECTRIC.md`, `emergency/PUMPER.md`, `emergency/TANKER.md` and `emergency/AMBULANCE.md` say of each part whether it is measured, photographed or guessed. Photographs of the real vehicles were looked at and none is kept.
 
 **Not real:** no badge, crest, fleet number or number plate is drawn. Colours and chequers are of the usual kind and are no service's exact markings, except the ambulance's, which follow photographs closely but leave out the crest, the service's name and its numbers. What is in the lockers, the inside of the helicopter, the engines' shapes, the undersides, and the sizes marked as supposed in `emergency/fleet` are by eye. Nothing is drawn or said of police methods, weapons, or how anybody is kept secure. They do not drive yet, and their hoses carry no water.
 
