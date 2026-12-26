@@ -95,7 +95,7 @@ LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 launch_wrap() {
   mv -f -- "$1" "$1.bin" && printf '#!/bin/sh\nexec python3 -I -S "%s" "%s.bin" "$@"\n' "$ROOT/bin/capstan-launch" "$1" >"$1" && chmod 755 -- "$1"
 }
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,native_arm,native_schooner,native_schooner_arm,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
 # The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
 # native backend seals Seachest's image) by its pinned text, with no option (PRIV_SEACHEST_INTERNAL).
 SRCF="$SRC"
