@@ -1,0 +1,4 @@
+- Keel cycling (`research/keel-cycle`): an unbranded road bicycle that works on Keel's physics engine, with a chain, two rings, twelve
+  sprockets, derailleurs that shift, a freewheel, disc brakes, tyres and steering, checked against published equations and measurements;
+  a second, plain bicycle; and riders from Keel's athletes who balance, steer, choose gears, pedal and brake within their own ability.
+  Riders and bicycles can be written to files for other programs.

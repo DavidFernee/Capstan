@@ -2,7 +2,7 @@
 const int HZ=2000;
 Drive in_gear(int ring,int cog,int wheel){Sizes z=road_bike();Drive d=drive(z);d.ring=ring;d.ring_was=ring;d.want_ring=ring;d.cog=cog;d.cog_was=cog;d.want_cog=cog;d.guide_x=q_int(cog);d.cage_x=q_int(ring);d.spin=q_div(wheel*z.cogs[cog],q_int(z.rings[ring]));return d;}
 void loops(Tester t){Sizes z=road_bike();int bad=0;int most=0;int lo=1<<40;int hi=-lo;int near=1<<40;
-    for(int r=0;r<z.rings.len();r+=1){for(int c=0;c<z.cogs.len();c+=1){Path p=path_of(z,z.cogs[c],z.rings[r]);if(!p.taut){bad+=1;}most=q_max(most,q_abs(p.all_()-q_int(z.links)));lo=q_min(lo,p.swing);hi=q_max(hi,p.swing);
+    for(int r=0;r<z.rings.len();r+=1){for(int c=0;c<z.cogs.len();c+=1){ChainPath p=path_of(z,z.cogs[c],z.rings[r]);if(!p.taut){bad+=1;}most=q_max(most,q_abs(p.all_()-q_int(z.links)));lo=q_min(lo,p.swing);hi=q_max(hi,p.swing);
             // The chain's own evenness: every link the same length from the last wherever it lies on a straight, and on a wheel no longer.
             p.place(0);int hz=p.hz_;int hy=p.hy_;for(int k=1;k<=z.links;k+=1){p.place(q_int(k));int dz=p.hz_-hz;int dy=p.hy_-hy;near=q_min(near,q_sqrt(q_mul(dz,dz)+q_mul(dy,dy)));hz=p.hz_;hy=p.hy_;}}}
     t.that(bad==0,$"one loop of {z.links} links reaches round all 24 pairs of sprockets, with the cage between {q_to(lo*360,1000)/6283} and {q_to(hi*360,1000)/6283} degrees");
