@@ -5,6 +5,8 @@ struct Ride_ { World w;Clash c;Moving m;Guard g;int k;int touched;
     void goes(int steps){for(int i=0;i<steps;i+=1){self.g.looks();self.m.act();self.c.act();self.w.step();self.g.act();if(self.touched<0&&self.c.force>0){self.touched=self.g.steps-1;}}}
     // Until she touches something, or has braked by herself to a stop: how fast she then went, km/h.
     int waits(int most){int fast=0;for(int n=0;n<most;n+=1){if(self.touched>=0||(self.g.braked>=0&&self.m.kmh()<=5)){return fast;}fast=self.m.kmh()/10;self.goes(1);}return fast;}
+    // How she slows, step by step, m/s2.
+    List<int> slows(int most){List<int> l=new List<int>();Rigid b=self.w.bodies[self.m.v.hull];for(int i=0;i<most;i+=1){int was=b.vx;self.goes(1);l.push((b.vx-was)*4*480);}return l;}
     int short_of(int half){return f_to(self.w.bodies[self.m.v.hull].x()-self.c.cars[1].body.x(),1000)-self.m.body_x-half;}
     int ms(int at){if(at<0){return -1;}return (at-self.touched)*1000/480;}
 }
@@ -19,7 +21,10 @@ int main(){Marks_ t=new Marks_{passed:0,failed:0};
     for(int i=0;i<4;i+=1){int mph=8;if(i==1){mph=14;}if(i==2){mph=16;}if(i==3){mph=25;}Ride_ r=at_wall_(1,DRY,100,mph*447);r.goes(200);int at=r.ms(r.g.front);t.that($"a sedan into a wall at {mph} mph: front airbags let off {at} thousandths of a second after the touch (-1 never; published: at the like of 8 to 14 mph and up)",(at>=0)==(mph>=14));}
     Ride_ a=at_wall_(1,DRY,100,15575);a.g.seats(true);a.goes(200);if(let d=a.g.driver){d.over();t.that($"at 56 km/h, as the 2019 Honda Insight of test v10387: let off after {a.ms(a.g.front)} ms; side bags {a.g.port} {a.g.starboard} (the Honda's did not go either)",a.g.port<0&&a.g.starboard<0&&a.ms(a.g.front)<30);
         int touch=a.touched*1000/480;t.that($"  its dummy's head {q_to(d.d.head,10)} tenths of a g after {d.t_head-touch} ms, HIC {q_to(d.d.hic,1)}; the Honda's 496 after 66, 202",q_to(d.d.head,10)>372&&q_to(d.d.head,10)<620&&q_to(d.d.hic,1)<404);t.that($"  its chest {q_to(d.chest,10)} tenths of a g for 3 ms after {d.t_chest-touch} ms; the Honda's 460, its most after 71",q_to(d.chest,10)>345&&q_to(d.chest,10)<575);}
-    Ride_ b=at_wall_(1,DRY,100,15575);b.g.seats(false);b.goes(200);
+    // The same slowing without the bag, and without belt or bag. At so high a speed a belt alone lets the head reach the wheel.
+    Ride_ h=at_wall_(1,DRY,100,15575);List<int> v=h.slows(140);int with_=0;for(int k=0;k<3;k+=1){Seated d=seated(k<2,k==0);for(int i=0;i<v.len()*50;i+=1){d.tick(v[i/50]);}d.over();int hic=q_to(d.d.hic,1);if(k==0){with_=hic;continue;}string how="belted, no bag";if(k==2){how="neither belt nor bag";}t.that($"  {how}: head {q_to(d.d.head,10)} tenths of a g, HIC {hic}, the column pushed in {q_to(d.shoved,1000)} mm; worse than with both, HIC {with_}",q_to(d.d.head,1)>62&&hic>2*with_);}
+    // Struck from behind as the seat tests of the American insurers have it: 16 km/h more in 91 ms, most at 27 ms, 10 g.
+    int kept=0;for(int k=0;k<2;k+=1){Seated d=seated(true,true);if(k==1){d.rest=Q_ONE;}int back=0;for(int i=0;i<4800;i+=1){int push=0;if(i<648){push=-qn(981*i,6480);}else if(i<2184){push=-qn(981*(2184-i),15360);}d.tick(push);back=q_max(back,d.d.a[2]-d.d.a[0]);}int bend=q_to(back,573)/10;if(k==0){kept=bend;t.that($"struck from behind at 16 km/h: the headrest lets the neck bend back {bend} degrees, and no bag goes off",bend<20&&d.fired<0);}else{t.that($"  without a headrest {bend} degrees",bend>3*kept);}}
     // Sideways into a pole, and struck in the side.
     Ride_ p=ride_(1,DRY);int _p=p.c.block(si(1,10),si(2400,1000),si(127,1000),si(127,1000),-si(1,1),si(4,1));p.w.load();sent_off(p.m.v,p.w.bodies[p.m.v.hull].x(),0,0,0);p.w.bodies[p.m.v.hull].vz=si(8900,1000);p.g.was_z=si(8900,1000);p.goes(300);t.that($"a sedan sideways into a pole at 32 km/h: that side's bags let off after {p.ms(p.g.port)} ms, full 25 later (published: about 30 after the touch); the other side's {p.g.starboard}",p.g.port>=0&&p.ms(p.g.port)<=12&&p.g.starboard<0);
     for(int i=0;i<8;i+=1){alone_(t,DRY,"dry",10+i*10);}alone_(t,WET,"wet",60);alone_(t,ICY,"icy",60);

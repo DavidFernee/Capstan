@@ -38,25 +38,25 @@ RICSAC, twelve staged crashes, Calspan, 1978 (public domain; printed whole in ED
 
 | | 480 steps a second | 240 |
 |---|---|---|
-| jolt each car takes (speed change), out by, mean of 23 | 13% | 15% |
-| worst | 43% | 46% |
-| where they come to rest, half within | 41% of the way they went | not measured |
+| jolt each car takes (speed change), out by, mean of 23 | 14% | 13% |
+| worst | 41% | 43% |
+| where they come to rest, half within | 40% of the way they went | not measured |
 | three in four within | 78% | |
 
 For comparison, the best known program for this (SMAC, in SAE 900102) missed the paths by about 25% before tuning and 9% after.
 
-A Toyota Yaris into a wall at 56.3 km/h: 394 mm dented on the mean stiffness of cars of its weight, 451 mm measured.
+A Toyota Yaris into a wall at 56.3 km/h: 383 mm dented on the mean stiffness of cars of its weight, 451 mm measured.
 
 **Into a post.** A post drags in the metal to either side of it, sloping 2 to 1, so a front folds round it. Against Nystrom and Kost's line through 19 real cars driven into rigid posts (SAE 920605), a 1,270 kg car, middle on:
 
 | km/h | ours, mm | the line |
 |---|---|---|
-| 30 | 446 | 400 |
-| 40 | 577 | 583 |
-| 50 | 701 | 765 |
-| 60 | 817 | 947 |
+| 30 | 418 | 400 |
+| 40 | 538 | 583 |
+| 50 | 651 | 765 |
+| 60 | 756 | 947 |
 
-The slope was picked from four (0.7, 1, 2, none) as nearest to that line, so this is a fit and not a test.
+The slope was picked from four (0.7, 1, 2, none) as nearest to that line, so this is a fit and not a test. It was picked before fronts went in further than the dent they keep (below), which has taken a little off each.
 
 **In the side.** 70 tests by the United States' agency, cars of 1994 to 2006, a 1,356 kg barrier at 54 or 62 km/h, as Johnson tables them (thesis, Virginia Tech, 2011, appendix B). Every other test was set aside before anything was run. The rest gave one figure: how fast a side stiffens, 7.0 (WinSMASH, the agency's program, has 8.1 on the mean of its cars). On the 35 set aside:
 
@@ -99,7 +99,7 @@ Driven round and round at 80 km/h the cars hold 0.71 to 0.87 g and lean 4.0 to 6
 
 Each is marked ASSUMED or SUPPOSED where it stands in the code.
 
-- Metal on metal rubs at 0.55. Springing back: 3 cm at first, and less the deeper the dent.
+- Metal on metal rubs at 0.55. Springing back at once: 3 cm at first, and less the deeper the dent. A front then comes out to its lasting dent at a metre a second.
 - Vans, utes and tall wagons have a car's back, though WinSMASH has them stiffer.
 - Past 0.6 of the way out from the middle a front is less and less braced, and past 0.75 not at all, as it is past the rails.
 - In the side tests: the cars' lengths and widths, by weight, and a barrier that rolls freely.
@@ -131,6 +131,29 @@ SUPPOSED, and marked so in the code: how far a frame or a lamp may bend before i
 
 The pillar's damage is not here. It is `research/keel-buildings/lib/pillar.cap`, of the building crashes (#1405).
 
+## What keeps people safe
+
+`lib/seated.cap` sits a crash test dummy in a front seat: `lib/dummy.cap`'s, with Hybrid III's published weights, seen from the side. `keel-twin/road/guarding` lets the airbags off, brakes by itself and draws them. It is a safety study: a dummy, never a person, and in no game. `keel-twin/programs/guard_checks.cap` checks it.
+
+| What | Published | Ours |
+|---|---|---|
+| Head, belted, wall at 56 km/h | 49.6 g after 66 ms, HIC 202 ([2019 Honda Insight](https://nrd-static.nhtsa.dot.gov/reports/vehdb/v10000/v10300/v10387R001.pdf)) | 57.4 g after 45 ms, HIC 276 |
+| Chest, for 3 ms together | 46 g, its most after 71 ms (the same) | 50.8 g after 70 ms |
+| The same, belted without a bag; with neither | not found | HIC 2,629; 15,318, its head stopped dead by the wheel |
+| When a front bag goes off | at the like of a wall at 8 to 14 mph and up (NHTSA) | not at 8 mph, at 14 mph and over |
+| Side bags in that wall test | did not go off | do not |
+| Pole into her side at 32 km/h | curtain full about 30 ms after the touch ([Volvo, 1998](https://developer.volvocars.com/assets/eva/1990-1999/TheInflatableCurtainICANewHeadProtectionSysteminSideImpactsOhlundAPalmertzCKornerJNygrenMBohmanK1998.pdf)) | let off after 10, full after 35 |
+| Struck from behind at 16 km/h, the [insurers' seat test](https://www.iihs.org/media/d71952c9-4e3a-4e43-ab6e-eae25f59972a/oRbIIA/Ratings/Protocols/current/head_restraint_protocol_dynamic.pdf) | | neck bends back 8 degrees; 47 without a headrest |
+| Brakes by herself for something standing, dry road, 10 to 80 km/h | must not touch it ([49 CFR 571.127](https://www.law.cornell.edu/cfr/text/49/571.127)) | stops 1.6 to 23 m short |
+| The same at 60 km/h, wet; icy | no rule | stops 4 m short; hits at 51 km/h |
+
+One car's dummy is one test, not proof. The speed at which bags go off was set between the two published ones, so that row is no test of it. The head's peak comes 20 ms too early. How much gas the bag holds is SUPPOSED, and matters: with 78 litres in place of 90 the head all but reaches the wheel. The dummy moves only fore and aft, so it is not used for blows from the side, and how hard its chest is pressed in is not worked out. Real radars often miss walls and posts; ours does not.
+
+**Putting right how suddenly a front stops.** The dummy showed that our cars stopped in 40 ms, too soon. The crush law's figures are for the dent left afterwards, but a front goes in further than that and comes back out: 1.39 times as far at 56 km/h, by [a fit to US wall tests of cars from 2004 on](https://engrxiv.org/preprint/download/7697/12575/10872) (Vaughan, a preprint; the tests scatter widely). Fronts now do. The energy is the same and so is the dent; the sedan stops in about 53 ms, and the twelve staged crashes come out as before. The rebound is still sharper than a real one: our car is free of the wall some 60 ms after the touch, the Honda was after 93.
+
+**Steam** rises from the coolant as a plume does over a small hot place (Morton, Taylor and Turner, 1956). How much of the coolant's heat goes into it, and how soon it fades, are SUPPOSED.
+
 ## Not here
 
-The metal does not tear. Nothing rides up over anything. Trucks with trailers cannot be crushed. Bits do not knock against each other. The engine is drawn moving back but does not stiffen the front when it meets the bulkhead. Hot coolant does not steam. Airbags, belts and whoever sits in her are not in it. How far the metal is in is the crash's; the folds, cracks and bits are drawn from that and change nothing in it.
+
+The metal does not tear. Nothing rides up over anything. Trucks with trailers cannot be crushed. Bits do not knock against each other. The engine is drawn moving back but does not stiffen the front when it meets the bulkhead. How far the metal is in is the crash's; the folds, cracks and bits are drawn from that and change nothing in it.

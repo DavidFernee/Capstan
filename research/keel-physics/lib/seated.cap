@@ -11,7 +11,9 @@
 // PUBLISHED. How far it sits from the wheel and the dash: the driver of the US National Highway Traffic Safety Administration's test v10387, a 2019 Honda Insight
 // (chest to hub 320 mm, nose to rim 378, knees to dash 165 to 184). Webbing stretches about a tenth at 11 kN. The belt gives at 4 kN: the Administration's own
 // occupant models (DOT HS 812 087). Whether a front bag should go off: at the like of a wall at 8 to 14 mph and up (NHTSA).
-// SUPPOSED. The rule that lets it off, the gas and the holes that let it out again, the bag's shape, where the belt is held, how stiff seat, dash and headrest are.
+// Two holes 45 mm across, straps that let the bag stand out 360 mm, full in 25 to 30 ms: a study of a driver's bag (ATS 2016, paper 510, infats.fulbin.com).
+// SUPPOSED. The rule that lets it off, set between those two speeds; 90 litres of gas for a bag of 60; the bag's shape; the pretensioner; the steering column; where the belt is held;
+// how stiff seat, dash and headrest are. The gas matters much: with 78 litres the head all but reaches the wheel. None of them was set to bring the dummy nearer to the Honda's.
 export const int TICKS=24000;
 const int EARTH=2632478900;
 // What lets a front bag off: once the car has lost FIRES_AT hundredths of a metre a second within a hundredth of a second. It is felt a thousand times a second.
@@ -32,9 +34,9 @@ export struct Seated { Dummy d;bool belted;bool bag;int ticks;int fired;int hub_
     // The seat back, one board that leans with the torso as it sat, and the headrest, out before it (gap below nought: behind). It pushes square to itself, and gives a tenth back.
     void leans(int c,int px,int py,int gap,int stiff,int damp){List<int> p=self.spot(c,px,py);int s=q_sin(self.lean);int e=q_cos(self.lean);int out_=q_mul(p[0]-self.board,e)-q_mul(p[1],s)-gap;if(out_<=0){return;}int fast=q_mul(p[2],e)-q_mul(p[3],s);
         int f=q_mul(out_,q_int(stiff));if(fast<0){f=f/10;}else{f+=q_mul(fast,q_int(damp));}self.d.push(c,p[4],p[5],-q_mul(f,e),q_mul(f,s));}
-    // The steering wheel, 370 mm across, where the hub is; its column gives way at 8 kN, forward, and stays there. Above it is only the windscreen, 250 mm further on.
+    // The steering wheel, 370 mm across, where the hub is; its column gives way at 8 kN, forward by up to 100 mm, and stays there. Above it is only the windscreen, 250 mm further on.
     void wheel_(int c,int px,int py){List<int> p=self.spot(c,px,py);int at=self.hub_x-self.shoved;bool over=p[1]-self.hub_y>qn(185,1000);if(over){at=self.hub_x-qn(250,1000);}int in_=at-p[0];if(in_<=0){return;}int f=q_mul(in_,q_int(200000));if(p[2]<0){f-=q_mul(p[2],q_int(400));}
-        if(f>q_int(COLUMN)){if(!over){self.shoved+=q_min(in_-q_div(q_int(COLUMN),q_int(200000)),-p[2]/TICKS);self.shoved=q_max(self.shoved,0);}f=q_int(COLUMN);}self.d.push(c,p[4],p[5],f,0);}
+        if(f>q_int(COLUMN)&&(over||self.shoved<qn(100,1000))){if(!over){self.shoved+=q_min(in_-q_div(q_int(COLUMN),q_int(200000)),-p[2]/TICKS);self.shoved=q_max(self.shoved,0);}f=q_int(COLUMN);}self.d.push(c,p[4],p[5],f,0);}
     int reach_(List<int> p,int ax,int ay){int x=ax-p[0];int y=ay-p[1];return q_sqrt(q_mul(x,x)+q_mul(y,y));}
     void pulls_(int c,List<int> p,int ax,int ay,int t){int l=q_max(self.reach_(p,ax,ay),qn(1,100));self.d.push(c,p[4],p[5],q_mul(t,q_div(ax-p[0],l)),q_mul(t,q_div(ay-p[1],l)));}
     void belts_(){int drawn=0;if(self.fired>=0){drawn=q_min(q_mul(qn(80,1000),qn(self.ticks-self.fired,TICKS*8/1000)),qn(80,1000));}

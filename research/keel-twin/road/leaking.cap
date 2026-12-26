@@ -2,7 +2,7 @@
 //
 //   Leaks k=leaks(c,a,m,foot);                              once she has stopped: what has broken, by how far the front has gone in
 //   k.runs(600);                                            so many hundred-and-twentieths of a second of it
-//   parts of a scene: k.seen(at_x,at_z)
+//   parts of a scene: k.seen(at_x,at_z);   eye.dust=k.steams(seconds,at_x,at_z);  eye.steam=true;      so long after she stopped
 //
 // How much there is: a Toyota Corolla hybrid's handbook (manual.toyota.jp, 2026): coolant 5.5 l in the engine's circuit, oil 4.2 l, washer fluid 4.8 l. The Leaf that
 // was run into a post left a pool of coolant under her, and a 1996 Caravan that was, at 55 km/h, lost oil, coolant, brake fluid and washer fluid as well (US National
@@ -14,6 +14,12 @@ export struct Leak { Spilt pool;int x;int z;int left;int full;int hole;      // 
             // As from any hole in a tank: 0.6 of the hole times the root of 2 g h.
             int fast=m_isqrt(2*9807*300*(self.left/1000)/m_max(self.full/1000,1));int out_=m_min(self.hole*fast*6/10/120+1,self.left);self.left-=out_;self.pool.pour(self.x,self.z,60,out_);}self.pool.step();} }
 export struct Leaks { List<Leak> all_;
+    // Steam off the hot coolant, as clouds for render/path. Each tenth of a second sends one up, and it goes as a plume over a small hot place does (Morton, Taylor and Turner,
+    // 1956: it takes in a tenth of its speed of the air round it): with 2 kW, 0.97 m/s at a metre, slower as the cube root of its height, 0.12 of it in radius.
+    // SUPPOSED: the 2 kW, a twentieth of the heat that runs out with coolant at 95 C, less as it runs dry; that it has mixed away, and is no longer seen, by a metre and a half; a breath of wind, 0.25 m/s.
+    List<Puff> steams(int seconds,int at_x,int at_z){List<Puff> l=new List<Puff>();for(int i=0;i<self.all_.len();i+=1){Leak k=self.all_[i];if(k.pool.kind!=COOLANT){continue;}int strong=300+700*(k.left/1000)/m_max(k.full/1000,1);
+            for(int s=1;s<=m_min(seconds*10,40);s+=1){int age=s*100-dice(s,seconds)*80/1023;int grown=q_to(q_pow(qn(1297*age,1000000),qn(3,4)),1000);if(grown>2600){break;}int size=60+grown*12/100;int fade=q_to(q_exp(-qn(grown,1100)),1000);
+                l.push(new Puff{at_:p3(k.x-at_x+age/4+(dice(s,seconds+5)-512)*(60+grown/6)/512,80+grown,k.z-at_z+(dice(s,seconds+9)-512)*(60+grown/6)/512),size:size,deep:1800*strong/1000*fade/1000*60/size});}}return l;}
     void runs(int n){for(int s=0;s<n;s+=1){for(int i=0;i<self.all_.len();i+=1){self.all_[i].runs();}}}
     List<Soup> seen(int at_x,int at_z){List<Soup> l=new List<Soup>();for(int i=0;i<self.all_.len();i+=1){Soup s=soup();pool_(s,self.all_[i].pool,at_x,at_z,i+1);if(s.t.len()>0){l.push(s);}}return l;}
 }
