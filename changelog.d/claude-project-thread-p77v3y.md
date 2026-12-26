@@ -2,6 +2,6 @@
   sprockets, derailleurs that shift, a freewheel, disc brakes, tyres and steering, checked against published equations and measurements;
   a second, plain bicycle; and riders from Keel's athletes who balance, steer, choose gears, pedal and brake within their own ability.
   Riders are put through a cyclist's training: pedalling drills, climbs, sprints, bends, stops, drinking, getting on and off, and riding
-  in line. Riders and bicycles can be written to files for other programs.
+  in line. Two fingers of each hand rest on the brake levers and pull them, and helmets have straps. Riders and bicycles can be written to files for other programs.
 - Keel athletes: programs that draw people no longer carry the furniture library's room builder, so the new muscles and movement fit the native
   compiler together.

@@ -4,7 +4,7 @@ A road bicycle that works, and people who ride it. Nothing about a ride is place
 rider balances, steers, picks gears, pedals and brakes. Everything is written in Capstan, with whole numbers only.
 
 ```
-research/keel-cycle/check.sh             builds it all and measures it: about twelve minutes on four cores
+research/keel-cycle/check.sh             builds it all and measures it: about fifteen minutes on four cores
 research/keel-cycle/pictures.sh stills   pictures; `film` draws a ride, in about an hour
 ```
 
@@ -27,7 +27,10 @@ research/keel-cycle/pictures.sh stills   pictures; `film` draws a ride, in about
 | `lib/written` | A rider and a bicycle written to files, for a program that cannot hold this library: 48 poses round the pedals, and how each muscle swells in them and as they breathe in |
 
 The riders are Keel's own people: bodies, faces and hands come from `keel-athletes`, so what gets better there gets better here. Only the
-kit, the shoes, the helmet and how a body fits a bicycle are made in this folder.
+kit, the shoes, the helmet and how a body fits a bicycle are made in this folder. The helmet's straps are laid over
+each rider's own face: one before the ear, one behind it, a slider below the lobe and one under the jaw, drawn straight over hollows as webbing is. Two fingers of each hand
+rest on the brake levers, and the levers swing on their pins as far as the brakes are on, the fingers with them. `touch_checks` asks whether a lever is inside a finger in two
+ways: by counting how often a line goes through the hand's skin, and by how near the lever comes to the line of the finger's bones. The shortest riders' second finger does not quite reach.
 
 `programs/ride` works out a ride and writes it down; `programs/film` draws it. They are two programs because one with the engine and
 the people is past the compiler's limit on size.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds Keel's bicycle and riders with the native Capstan compiler (no C compiler, no other language) and runs what can be measured.
-#   research/keel-cycle/check.sh          after `make native`, from anywhere. About twelve minutes on four cores.
+#   research/keel-cycle/check.sh          after `make native`, from anywhere. About fifteen minutes on four cores.
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-cycle; mkdir -p "$N/build"
 . "$N/sources.sh"; picture_sources
