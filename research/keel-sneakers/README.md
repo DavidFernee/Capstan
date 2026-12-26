@@ -4,7 +4,7 @@ Fourteen types of sneaker, five of them for basketball and all our own designs, 
 floor. No recording is in the sound. Clips of real courts were played in a browser and
 measured, to compare with; nothing of them was kept.
 
-    research/keel-sneakers/check.sh                 after `make native`: 84 checks, about a minute
+    research/keel-sneakers/check.sh                 after `make native`: 86 checks, about a minute
     build/portrait WHICH TURN BEND WIDE SAMPLES     a picture of one shoe
     build/worn WHICH POSE WIDE SAMPLES              a picture of one on a person's feet
     build/squeaks WHICH SPEED FLOOR HALL            one landing slide, as pascals, 48,000 a second
@@ -99,6 +99,18 @@ the force right from how fast they go and what the foot is doing. Until then a c
 2. **What the floor gives:** 0.785 of the load at most, from the rubber's own grip. Below that the shoe stands, silent.
 3. **How far it slides:** what is left over drives the foot, the shin and half the thigh, some 8 kg, and the leg gives as it slides away (`squeak.cap`, `slips`). A hard step that asks 0.92 slips 5 cm at 0.5 m/s and is all but silent; one that asks 1.15 slides 11 cm at 1.6 m/s, some 28 dB louder. Under two thirds of the load both are far fainter.
    That a slow slide is silent was not put in. Nor was this: on a slicker floor the same slide hardly sounds at all.
+
+**The sixth, 27 December, beside two real practices** (heard in a browser, counted by the same code; ours is 58 seconds of ten people in basketball shoes, moved as in our netball match, three runs with different chances):
+
+| | Two real practices | Fifth | Sixth, three runs |
+|---|---|---|---|
+| Clear squeaks a minute, 26 dB over the hall | 12.5 and 19.3 | 30 | 13.4, 14.5, 16.6 |
+| Very loud ones, 32 dB over | 0 to 2.5 | 6 | 4.1, 2.1, 3.1 |
+| Faint ones too, 20 dB over | 49 and 63 | 51 | 26, 25, 27 |
+| How long one is heard, middle, ms | 25 and 32 | 42 | 45, 50, 45 |
+
+Nearly all come from sharp turns and stops. **Taken together it is no closer than the fifth** (1.76 on our one measure, on average, against 1.74): nearer in how often shoes squeak loudly, further in how few faint ones there are. A squeak still
+lasts too long, and neither 5 kg behind the foot instead of 8 nor half the echo made it shorter. Nobody has yet listened to it and said that it convinces.
 
 Landing at 3 m/s with 15 kg behind the foot on a swept floor, each shoe stops itself in 55 to 58 thousandths of a second, over 103 to 109 mm. dB at 1 m, above 800 a second, in the loudest hundredth:
 

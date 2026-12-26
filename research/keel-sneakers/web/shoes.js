@@ -5,12 +5,12 @@
 //   shoes.moment(ms, people);                                  the game's own clock, once a picture, in order. people: [{ id, shoe, hips: [x, y, z], feet: [{ at: [x, y, z], turn }, { ... }], kg }]
 //                                                              shoe: Shoes.BASKETBALL (Court high), HIGH_LEATHER, GUARD_LOW, KNIT_MID, BIG_HIGH or NETBALL; at: the ankle; turn: which way the foot points, radians about the upright; kg: what they weigh, 75 if left out
 //   shoes.air();                                             a hall is never quite silent: leave out if the game has its own crowd or air
-//   shoes.play(kind, shoe, { speed, push, at, loud });         or by hand: kind 'slide', 'turn' or 'step'; speed m/s, or for a slide `ask`, 0.93 to 1.2; push newtons
+//   shoes.play(kind, shoe, { speed, push, at, loud });         or by hand: kind 'slide', 'turn' or 'step'; speed m/s, or for a slide `ask`, 0.84 to 1.2; push newtons
 // A game that jumps, rewinds or stops needs do nothing: a gap in the clock is taken as a fresh start.
 //
 // WHEN IT SQUEAKS. Seldom: only when a shoe slides, and it slides only when the body asks the floor for more push along it than the rubber can give. What a body asks is worked out from how its hips slow, turn or set off: a m/s2 takes a / 9.81 of
 // its weight along the floor. An easy running step asks 0.2 to 0.5, a hard stop or a turn 0.7 to 0.9; measured cuts ask 0.53 to 0.77 of the load at that moment, 0.74 give or take 0.20 at their worst. A clean court gives 0.785
-// (squeak.cap): past that a shoe starts to slip, but so slowly at first that it makes no sound, and only from LETS_GO on is there anything to play. A step does not press down by just the body's need: it varies by some 10 in 100 from step to
+// (squeak.cap): past that a shoe starts to slip, but so slowly at first that it makes no sound, and only from LETS_GO on is there anything to play. A step does not press down by just the body's need: it varies by some 14 in 100 from step to
 // step, and from pair to pair as much again (SUPPOSED, within the measured spread). How far past the grip it was picks the slide, worked out from that push, that load, the rubber's own grip and the leg: just past it the shoe slips 5 cm and
 // chirps faintly; well past it 11 cm at 1.6 m/s, some 28 dB louder. ASKS_MOST: nobody leans further than they can stand up again from.
 // Real practices, by the same count: 12 and 19 clear squeaks a minute, unevenly spaced, and a few dozen faint ones.
@@ -77,5 +77,5 @@ class Shoes {
     if (k.round >= .04 && ms - (k.landed || 0) > 60 && ms > m.quiet) { k.round = -1e9; m.quiet = ms + 380; this.play('turn', p.shoe, { speed: heel, push: 1400, at: f.at, pitch: m.pitch }); }
     k.y = y; k.ms = ms; k.turn = f.turn; }
 }
-Shoes.BASKETBALL = 0; Shoes.NETBALL = 1; Shoes.HIGH_LEATHER = 10; Shoes.GUARD_LOW = 11; Shoes.KNIT_MID = 12; Shoes.BIG_HIGH = 13; Shoes.QUIET = .5; Shoes.CLOSER = 5; Shoes.THUMP = .1; Shoes.AIR = .02; Shoes.ROOM = .9; Shoes.VARIES = .11; Shoes.ASKS_MOST = .95; Shoes.LETS_GO = .93; Shoes.LANDS = 2;
+Shoes.BASKETBALL = 0; Shoes.NETBALL = 1; Shoes.HIGH_LEATHER = 10; Shoes.GUARD_LOW = 11; Shoes.KNIT_MID = 12; Shoes.BIG_HIGH = 13; Shoes.QUIET = .5; Shoes.CLOSER = 5; Shoes.THUMP = .07; Shoes.AIR = .02; Shoes.ROOM = .9; Shoes.VARIES = .14; Shoes.ASKS_MOST = .95; Shoes.LETS_GO = .84; Shoes.LANDS = 2.2;
 if (typeof module !== 'undefined') module.exports = { Shoes };
