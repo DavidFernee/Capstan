@@ -60,10 +60,6 @@ export struct Athlete { Physique b;Countenance l;Stance pose;int cut;int hair;in
     // Something kept from an earlier moment, put where its bone is now. False if there is none yet.
     bool again(Camera_ c,int what,At_ to){bool any=false;for(int i=0;i<self.kept.len();i+=1){Kept_ k=self.kept[i];if(k.what==what){c.stand(carried_(k.f,k.at,to));any=true;}}return any;}
 }
-// The part of a cast that is a head (0) or a hand (1 left, 2 right), or everything but that part. What a raised hand is held near is not hand.
-export Cast trimmed_by(Cast s,Rig r,int which,bool rest,int per){List<int> g=new List<int>();At_ a=r.neck;P3 mid=r.head.o;int at_=4*per;int far=172*per;if(rest){at_+=5*per;}       // the two meet with a little to spare, or their edges leave pinholes
-    if(which>0){a=r.hand[which-1];mid=a.put(0,-84*per,0);at_=12*per;far=113*per;if(rest){far=110*per;}}      // no more than hand_skin draws, or a much bent wrist takes a piece out of the forearm
-    for(int i=0;i<s.near.len();i+=1){P3 p=p3(s.f.pos[i*3],s.f.pos[i*3+1],s.f.pos[i*3+2]);P3 q=a.back(p);int v=0;if(which==0){v=at_-q.y;}else{v=q.y-at_;int n=s.near[i];if(n<40||n>=50||n%2!=which-1){v=far;}}v=m_max(v,far_apart(p,mid)-far);if(rest){v=-v-1;}g.push(v);}return cut_along(s,g);}
 // What lies within `far` of a place on the front of the trunk, or everything but that.
 Cast ring_(Cast s,P3 at_,At_ f,int far,bool rest){List<int> g=new List<int>();P3 a=f.back(at_);for(int k=0;k<s.near.len();k+=1){P3 q=f.back(p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]));int v=4*far;if(m_abs(q.z-a.z)<2*far){int x=q.x-a.x;int y=q.y-a.y;v=whole_root_(x*x+y*y)-far;}if(rest){v=-v-1;}g.push(v);}return cut_along(s,g);}
 // The elastic of the shorts, drawn in to the skin, and let go a little at a time below it.

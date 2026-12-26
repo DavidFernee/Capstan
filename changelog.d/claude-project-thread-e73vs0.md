@@ -4,10 +4,15 @@
   of the ground no longer jumps, which had made kicks measure faster than they were.
   They shuffle sideways, low and facing whoever they guard, and change direction off the outside foot (`lib/shuffle.cap`).
   They breathe: in before a blow, held through it, in step with their feet when they run, and harder as they tire, which leaves
-  less for the next kick.
+  less for the next kick. Their own lungs fill with that breath, so it shows in the chest and the belly.
+  No two are the same size or shape: squads of women and men footballers spread in height, weight and fat as measured squads do.
   Golf clubs, baseball bats and hockey sticks are gripped, and stood ready with, as published measurements and coaching have it.
   Running, sprinting, stopping, turning and jumping are worked out step by step from each body and its speed
   (`lib/gait.cap`), held to published measurements of real runners, and `lib/pulls.cap` says which muscles are pulling when.
   The drop punt, the shot at goal, fast bowling, a running mark and a header, an overarm throw, a jump shot, a spike and a
   spin pass are worked out the same way and held to measurements of players. A lifted foot no longer jumps a few centimetres
   sideways, and shorts no longer come open between the legs in a long stride.
+  Players go backwards, sideways and on the slant with legs of their own (`lib/footwork.cap`), held to published measurements,
+  where the games' runners used to swing their legs forwards while going backwards.
+  A trained footballer is now drawn with the muscle and fat they carry: a list of women matches a tape put round 173 professionals
+  at waist, hips, arm, thigh and calf, where they had been drawn with under half that muscle.
