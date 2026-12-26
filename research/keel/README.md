@@ -37,7 +37,7 @@ The line `// uses: physics` is how a program says which libraries it wants. Seve
 | ask whether two can share a program | `research/keel/keel together movement furniture` |
 | look for mistakes without building | `research/keel/keel check my.cap` |
 
-## Two front doors so far
+## Three front doors so far
 
 **People** (`doors/people.cap`). Say what matters to you, and the rest comes from the number:
 
@@ -45,6 +45,15 @@ The line `// uses: physics` is how a program says which libraries it wants. Seve
 KeelPerson anna = keel_person(12).woman().tall(1690).aged(26).doing(KeelPose.Running);
 Pixmap picture = anna.photo(KeelCare.Quick);              // several minutes, even so
 ```
+
+**Athletes** (`doors/athletes.cap`, on the athletes' branch until it joins this one). What somebody can do, and how they move when they do it:
+
+```java
+KeelAthlete ava = keel_athlete(7).woman().tall(1720).trains(KeelTraining.Sprinting, 100);      // weeks
+KeelMotion kick = ava.plays(KeelMove.DropPunt, KeelEffort.FlatOut);
+```
+
+An effort is a share of her own best, so there is nowhere to ask for more than she has.
 
 **Physics** (`doors/physics.cap`). Balls and boxes on level or sloping ground, in grams, millimetres and milliseconds.
 

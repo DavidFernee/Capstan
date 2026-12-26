@@ -33,6 +33,7 @@ a few letters of the library's own: `f_apart_` in physics. `keel together` finds
 
 ## Friendly is not loose
 
+- Whatever a call gives back to be drawn has been through the limits of a body, `lib/limits.cap` in keel-athletes. A front door never hands out a `Rig` to be bent by hand.
 - What nobody may do stays impossible to write: nobody under 18, nobody undressed, nobody stronger than their body and training. A front door must not open a way round a sealed limit, and hands out nothing the library keeps private.
 - A number out of range is brought to the nearest that is allowed, and the comment says what the range is.
 - What a library will not do is shown in its `refused/` folder, and the compiler must go on refusing it.

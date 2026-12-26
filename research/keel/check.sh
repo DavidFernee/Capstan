@@ -42,6 +42,20 @@ sed 's|^// last$|// last, otherwise|' "$scratch/was.cap" > "$scratch/theirs.cap"
 if "$K/keel" both "$scratch/was.cap" "$scratch/ours.cap" "$scratch/theirs.cap" 2> /dev/null; then fail "two changes to one line were joined in silence"
 else pass "two changes to one line are a conflict"; fi
 
+# The athletes' front door, where the athletes' training is: what comes out of it, and that there is no way round it.
+if "$K/keel" files athletes > /dev/null 2>&1; then
+    if "$K/keel" build "$K/examples/athletes.cap" "$scratch/athletes" > /dev/null && "$scratch/athletes" > "$scratch/said"; then pass "the athletes example builds and runs"
+    else fail "the athletes example"; fi
+    refused() {      # WHY LINE
+        printf '// uses: athletes\nint main() {\n    KeelAthlete a = keel_athlete(1);\n    %s\n    return 0;\n}\n' "$2" > "$scratch/refused.cap"
+        if "$K/keel" check "$scratch/refused.cap" > "$scratch/said" 2>&1; then fail "$1 was allowed"
+        elif grep -q "$3" "$scratch/said"; then pass "$1 is refused"; else fail "$1 is refused for another reason"; head -3 "$scratch/said"; fi
+    }
+    refused "reaching past the door for somebody's strength" "a.able.quick = 99;" "private field 'able'"
+    refused "making somebody up without training them" "KeelAthlete b = new KeelAthlete{number: 1};" "opaque struct KeelAthlete may"
+    refused "making up a movement" "KeelMotion m = new KeelMotion{over: 1};" "opaque struct KeelMotion may"
+fi
+
 if "$K/keel" show nobody > /dev/null 2>&1; then fail "a library that does not exist was shown"; else pass "a library that does not exist is refused by name"; fi
 if "$K/keel" show ../../README.md > /dev/null 2>&1; then fail "a path was taken for a library's name"; else pass "a path is not taken for a library's name"; fi
 exit $bad

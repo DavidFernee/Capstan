@@ -1,0 +1,235 @@
+// Keel athletes, the simple way in: what somebody can do, and how they move when they do it. It draws nobody.
+//
+//     KeelAthlete ava = keel_athlete(7).woman().tall(1720).weighs(64).aged(22)      // 7 decides what she was born with
+//         .trains(KeelTraining.Sprinting, 100)                                      // weeks
+//         .practises(KeelMove.DropPunt, 3, 100);                                    // hours a week, and weeks
+//     println($"she runs {ava.top_speed()} mm a second at her fastest");
+//     KeelMotion kick = ava.plays(KeelMove.DropPunt, KeelEffort.FlatOut);
+//     Stance how_she_stands = kick.pose(500);                                       // half a second in
+//
+// Nobody can be asked for more than they have. An effort is a share of a person's own best, and their best comes only from
+// their body and their training, so there is nowhere to write a speed, a height or a strength.
+// Everything a KeelMotion gives has been through the limits of a body: no joint past where it stops, no limb through another.
+// Up is height, ahead is the way they face at the start, and across is to their left. Millimetres and milliseconds.
+
+export enum KeelTraining { Resting, Running, Sprinting, Lifting, AllRound }
+export enum KeelEffort { Easy, Steady, Hard, FlatOut }
+export enum KeelMove {
+    DropPunt, Handball, HighMark, JumpShot, FastBowl, CoverDrive, InstepKick, JumpHeader, Serve,
+    Forehand, NetShot, SpinPass, Spike, HockeyHit, BatSwing, GolfDrive, Throw
+}
+// Runs that coaches set, round witches hats.
+export enum KeelDrill {
+    Sprint, TeeTest, Illinois, FiveOhFive, FiveTenFive, Box, Weave, Shuttle, BackAndGo, Zigzag
+}
+
+export opaque struct KeelAthlete {
+    int number;
+    Grown kind;
+    int tall_mm;
+    int kilograms;
+    int years;
+    Able able;
+
+    // Who they are. Say this first: changing a body begins that person again, untrained.
+    KeelAthlete woman() {
+        return keel_begins(self.number, Grown.Woman, self.tall_mm, self.kilograms, self.years);
+    }
+    KeelAthlete man() { return keel_begins(self.number, Grown.Man, self.tall_mm, self.kilograms, self.years); }
+    // 1,400 to 2,150 millimetres.
+    KeelAthlete tall(int millimetres) {
+        return keel_begins(self.number, self.kind, m_clamp(millimetres, 1400, 2150), self.kilograms, self.years);
+    }
+    // 38 to 180 kilograms, before any training.
+    KeelAthlete weighs(int kg) {
+        return keel_begins(self.number, self.kind, self.tall_mm, m_clamp(kg, 38, 180), self.years);
+    }
+    // 18 to 100, before any training: years go by as they train.
+    KeelAthlete aged(int years) {
+        return keel_begins(self.number, self.kind, self.tall_mm, self.kilograms, m_clamp(years, 18, 100));
+    }
+
+    // So many weeks of one kind of training, up to ten years at a time.
+    KeelAthlete trains(KeelTraining kind, int weeks) {
+        self.able.trains(keel_week(kind), m_clamp(weeks, 0, 520));
+        return self;
+    }
+    // Practice of one move: up to 25 hours a week, for up to ten years at a time.
+    KeelAthlete practises(KeelMove move, int hours, int weeks) {
+        Movement m = keel_movement(move);
+        self.able.trains(week().drills(m.name, family_of(m), m_clamp(hours, 0, 25)), m_clamp(weeks, 0, 520));
+        return self;
+    }
+
+    // What they can do now.
+    int top_speed() { return self.able.top_speed(); }          // millimetres a second
+    int leap() { return self.able.leap(); }                    // how far they rise off both feet, millimetres
+    int weight() { return self.able.grams() / 1000; }          // kilograms
+    Physique body() { return self.able.body(); }
+
+    // One go at a move, as well as they can do it.
+    KeelMotion plays(KeelMove move, KeelEffort effort) {
+        Doing d = does(self.able, keel_movement(move), keel_effort(effort), self.number);
+        Hit hit = d.hit();
+        return keel_motion(d.body(), d.movement(), d.strikes(), hit.speed, 0);
+    }
+    // Straight up off both feet, and down again.
+    KeelMotion jumps(KeelEffort effort) {
+        Physique b = self.able.body();
+        return keel_motion(b, jump_up(b, self.able.leap() * keel_effort(effort).thousandths() / 1000, 300), 0, 0, 0);
+    }
+    // Running, and then off another way: 20 to 180 degrees to their left, or to their right if it is less than nothing.
+    KeelMotion turns(int degrees, KeelEffort effort) {
+        Physique b = self.able.body();
+        Going g = keel_going(self.able, KeelEffort.FlatOut);
+        return keel_motion(b, cut_at(b, g, degrees, g.best * keel_effort(effort).thousandths() / 1000).m, 0, 0, 0);
+    }
+    // From mark to mark, as keel_course() sets them out. They run through the last one and pull up beyond it.
+    KeelMotion goes(KeelCourse way, KeelEffort effort) {
+        Physique b = self.able.body();
+        Course c = course(way.marks, keel_going(self.able, effort), false);
+        return keel_motion(b, round_it(b, c, false, self.number), 0, 0, c.over);
+    }
+    // A drill, timed, with whatever was seen that no body can do. Ten seconds or so to work out.
+    KeelSession drills(KeelDrill drill) {
+        Session s = trained_on(self.able.body(), keel_going(self.able, KeelEffort.FlatOut), keel_drill(drill));
+        return new KeelSession{name: s.name, ms: s.ms, faults: s.faults(), said: s.says(6)};
+    }
+}
+
+// Somebody moving, from beginning to end.
+export opaque struct KeelMotion {
+    Doable how;
+    Played path;
+    int over;
+    int met;
+    int speed;
+    int there;
+
+    int lasts() { return self.over; }                          // milliseconds
+    // How they stand at a moment, for a person of the same body to be drawn in.
+    Stance pose(int ms) { return self.how.at(m_clamp(ms, 0, self.over) / self.how.every()); }
+    // Where their hips are at a moment.
+    int across(int ms) { return self.path.hip_at(m_clamp(ms, 0, self.over)).x / PER_MM; }
+    int height(int ms) { return self.path.hip_at(m_clamp(ms, 0, self.over)).y / PER_MM; }
+    int ahead(int ms) { return self.path.hip_at(m_clamp(ms, 0, self.over)).z / PER_MM; }
+    // When the ball is met or let go, and how fast the hand, foot, head or bat is then, millimetres a second. Nothing if there is no ball.
+    int strikes_at() { return self.met; }
+    int strikes_with() { return self.speed; }
+    // When they pass the last mark of a course. Nothing if there is no course.
+    int arrives_at() { return self.there; }
+}
+
+export struct KeelSession {
+    string name;
+    int ms;              // how long they took
+    int faults;          // how many things were seen that no body can do; there should be none
+    string said;         // and what they were, one to a line, the worst first
+}
+
+// Places to go, one after another. They begin at the first mark.
+export opaque struct KeelCourse {
+    List<Mark> marks;
+
+    // Straight over a place.
+    KeelCourse to(int across, int ahead) { return self.adds(across, ahead, 0, 0); }
+    // Round a place, keeping it on their left or their right, 300 mm from their hips.
+    KeelCourse round_leftwards(int across, int ahead) { return self.adds(across, ahead, 1, 300); }
+    KeelCourse round_rightwards(int across, int ahead) { return self.adds(across, ahead, -1, 300); }
+
+    KeelCourse adds(int across, int ahead, int side, int near) {
+        List<Mark> all = new List<Mark>();
+        for (int i = 0; i < self.marks.len(); i += 1) { all.push(self.marks[i]); }
+        // The ground is 200 m each way, and there are never more than 100 marks.
+        if (all.len() < 100) {
+            all.push(mark(m_clamp(across, -100000, 100000), m_clamp(ahead, -100000, 100000), side, near));
+        }
+        return new KeelCourse{marks: all};
+    }
+}
+
+// Somebody untrained. The same number is always born with the same gifts.
+export KeelAthlete keel_athlete(int number) {
+    return keel_begins(m_clamp(number, 0, 1000000), Grown.Woman, 1700, 65, 24);
+}
+
+// A course that begins where they stand.
+export KeelCourse keel_course() {
+    KeelCourse empty = new KeelCourse{marks: new List<Mark>()};
+    return empty.to(0, 0);
+}
+
+KeelAthlete keel_begins(int number, Grown kind, int tall, int kg, int years) {
+    return new KeelAthlete{
+        number: number, kind: kind, tall_mm: tall, kilograms: kg, years: years,
+        able: comer(adult_of(kind, tall, kg, years), number)
+    };
+}
+KeelMotion keel_motion(Physique b, Movement m, int met, int speed, int there) {
+    return new KeelMotion{how: doable_move(b, m), path: played(b, m), over: m.lasts(), met: met, speed: speed,
+        there: there};
+}
+// How they get about: up to speed in a time of their own, and pushing sideways and to stop in step with how fast they are,
+// between the two runners lib/errand was tried with (9.0 and 7.5 metres a second).
+Going keel_going(Able able, KeelEffort effort) {
+    int top = able.top_speed();
+    return new Going{
+        best: m_max(top * keel_effort(effort).thousandths() / 1000, 1000),
+        ready: m_clamp(top * 1000 / m_max(able.set_off(), 1), 900, 1600),
+        turns: m_clamp(top + 500, 3000, 10500),
+        brakes: m_clamp(top - 500, 2500, 9500)
+    };
+}
+Effort keel_effort(KeelEffort effort) {
+    match (effort) {
+        case Easy { return keel_share(400); }
+        case Steady { return keel_share(600); }
+        case Hard { return keel_share(850); }
+        case FlatOut { return flat_out(); }
+    }
+}
+Effort keel_share(int thousandths) { return effort(thousandths); }
+Week keel_week(KeelTraining kind) {
+    match (kind) {
+        case Resting { return week(); }
+        case Running { return week().runs(6).lifts(ALL_OVER, 1); }
+        case Sprinting { return week().sprints(4).lifts(LOWER, 3).runs(1); }
+        case Lifting { return week().lifts(ALL_OVER, 6).runs(1); }
+        case AllRound { return week().runs(3).sprints(2).lifts(ALL_OVER, 3); }
+    }
+}
+int keel_drill(KeelDrill drill) {
+    match (drill) {
+        case Sprint { return SPRINT_; }
+        case TeeTest { return TEE; }
+        case Illinois { return ILLINOIS; }
+        case FiveOhFive { return FIVE_OH_FIVE; }
+        case FiveTenFive { return FIVE_TEN_FIVE; }
+        case Box { return BOX; }
+        case Weave { return WEAVE; }
+        case Shuttle { return SHUTTLE; }
+        case BackAndGo { return BACK_AND_GO; }
+        case Zigzag { return ZIGZAG; }
+    }
+}
+Movement keel_movement(KeelMove move) {
+    match (move) {
+        case DropPunt { return sport(DROP_PUNT); }
+        case Handball { return sport(HANDBALL_); }
+        case HighMark { return sport(HIGH_MARK); }
+        case JumpShot { return sport(JUMP_SHOT); }
+        case FastBowl { return sport(FAST_BOWL); }
+        case CoverDrive { return sport(COVER_DRIVE); }
+        case InstepKick { return sport(INSTEP_KICK); }
+        case JumpHeader { return sport(JUMP_HEADER); }
+        case Serve { return sport(SERVE); }
+        case Forehand { return sport(FOREHAND); }
+        case NetShot { return sport(NET_SHOT); }
+        case SpinPass { return sport(SPIN_PASS); }
+        case Spike { return sport(SPIKE); }
+        case HockeyHit { return sport(HOCKEY_HIT); }
+        case BatSwing { return sport(BAT_SWING); }
+        case GolfDrive { return sport(GOLF_DRIVE); }
+        case Throw { return sport(THROW); }
+    }
+}
