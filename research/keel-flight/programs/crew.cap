@@ -13,12 +13,12 @@ P3 to_them(int x,int y,int z){return p3(z*UP_MM,y*UP_MM,-x*UP_MM);}
 P3 to_her(P3 p){return p3(-p.z,p.y,p.x);}
 struct Seat { int which;int x;int y;P3 stick;P3 lever;P3 left;P3 right; }
 Seat seat_of(int i){int dx=1420*i;int dy=90*i;return new Seat{which:i,x:4240+dx,y:1560+dy,stick:to_them(3749+dx,1696+dy,0),lever:to_them(3790+dx,1790+dy,288),left:to_them(3352+dx,1448+dy/2,118),right:to_them(3352+dx,1448+dy/2,-118)};}
-int kit_(Paints p,int rgb,int trim){return p.kit(new Strip_{style:0,a:rgb,b:rgb,c:trim,number:0,cloth:2});}
+int cloth_kit_(Paints p,int rgb,int trim){return p.kit(new Strip_{style:0,a:rgb,b:rgb,c:trim,number:0,cloth:2});}
 Athlete flyer(int i,Paints p,int coarse){
     Grown g=Grown.Woman;int tall=1720;int kg=66;int age=29;int seed=512;int skin=430;if(i==1){g=Grown.Man;tall=1740;kg=76;age=41;seed=77;skin=210;}
-    Physique b=adult_of(g,tall,kg,age).trained(640);b.melanin=skin;b.own=seed;Athlete a=athlete(b,seed);Somebody s=somebody(seed).aged(age).skin(26+skin*330/1000);if(i==0){s=s.woman();}else{s=s.man();}a.l.given=s.done();
-    a.cut=CROP;a.hair=0x1C1512;a.eyes=0x4A3220;a.shadow=0;if(i==1){a.hair=0x4A3A2C;a.eyes=0x5E7A82;a.shadow=260;}a.l.frown=20;a.l.squint=120;a.l.smile=90;
-    int suit=0x2F4054;a.top=kit_(p,suit,0x26354A);a.bottoms=kit_(p,suit,0x26354A);a.under=kit_(p,0x22262B,0x22262B);a.socks=a.under;a.sock_top=100;
+    Physique b=adult_of(g,tall,kg,age).trained(640);b.melanin=skin;b.own=seed;Athlete a=person_with_skin(b,seed,p);          // a face, skin and eyes that belong together
+    a.cut=CROP;a.hairdo=none;a.l.frown=20;a.l.squint=120;a.l.smile=90;
+    int suit=0x2F4054;a.top=cloth_kit_(p,suit,0x26354A);a.bottoms=cloth_kit_(p,suit,0x26354A);a.under=cloth_kit_(p,0x22262B,0x22262B);a.socks=a.under;a.sock_top=100;
     a.sleeve=575;a.hem=-70;a.neck=68;a.ease=14;a.leg=815;a.loose=6;a.shoe=new Shoe{upper:0x1E1C1A,sole:0x15140F,trim:0x181614,kind:2};a.coarse=coarse;return a;}
 // Hip, knee and ankle, so that the ankle comes where it is wanted, the knee up and a little out.
 void leg_to(Physique b,Stance p,int s,P3 ankle){for(int k=0;k<3;k+=1){Rig r=boned(b,p);P3 o=r.thigh[s].o;P3 v=less(ankle,o);int d=m_min(far_apart(ankle,o),(r.leg+r.shank)*995/1000);P3 u=one_long(v);P3 hint=one_long(p3((1-2*s)*220,1000,250));
@@ -58,7 +58,7 @@ Heap_ heap_(){return new Heap_{c:new List<Corner_>(),tri:new List<int>(),slot:ne
 int cut_to(int v,int g){int d=g*UP_MM;return (v+d*1000)/d-1000;}
 struct Dressed { Paints paints;List<int> tone;List<Heap_> to;
     int light(int v){return self.tone[m_clamp(v,0,4095)];}
-    void take(Rig r,List<Carved> l){int per=UP_MM;Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};int face=-1;
+    void take(Rig r,List<Carved> l){int per=UP_MM;Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0,dent_x:0,dent_y:0,dent_z:0};int face=-1;
         for(int i=0;i<l.len();i+=1){Carved f=l[i];Carved c=f;int n=f.pos.len()/3;if(n==0||f.parts.len()==0){continue;}int matter=f.parts[0].matter;if(matter==OF_SKIN&&face<0){face=i;}if(matter==OF_HAIR||matter==OF_SOCK||matter==OF_FINGERNAIL){continue;}
             List<int> kind=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int j=0;j<3;j+=1){kind[f.tri[t*3+j]]=f.of_[t];}}List<int> to=new List<int>(n,-1);List<int> limb=new List<int>(n,4);
             for(int v=0;v<n;v+=1){int o=v*3;P3 at_=p3(f.pos[o],f.pos[o+1],f.pos[o+2]);bool shod_=matter==OF_RUBBER||matter==OF_PLAIN;int m=limb_at(r,at_,per,i==1||matter==OF_SKIN||!(shod_||matter==OF_CLOTH),i!=1&&matter!=OF_SKIN);int hand=0;if(m<2&&r.hand[m].back(at_).y<12*per){hand=1024;}if(i==face||matter==OF_EYEBALL||matter==OF_TOOTH){m=5;}
@@ -109,7 +109,7 @@ int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;
 int main(){List<Tainted> l=args(2,8,48);if(l.len()!=2){return 2;}int i=whole_(l[0],1);int coarse=whole_(l[1],4000);if(i<0||coarse<1000){return 2;}Paints paints=paints();Seat t=seat_of(i);
     Athlete a=flyer(i,paints,coarse);Physique b=a.b;P3 hips=to_them(t.x-135,t.y+100,0);
     if(coarse==1000){Rig r=boned(b,sat_in(b,t,hips));P3 h=to_her(r.head.o);println($"# head {h.x/32} {h.y/32}");return 0;}
-    Stance p=sat_in(b,t,hips);dressed_sat(a,p);a.pose=p;a.minded=none;a.whole=true;Camera_ see=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(see);Rig r=a.rig;List<Carved> c=new List<Carved>();for(int k=0;k<see.l.len();k+=1){c.push(see.l[k].f);}
+    Stance p=within_limits(b,sat_in(b,t,hips),true,true,a.limits);println($"# {a.limits.says()}");dressed_sat(a,p);a.pose=p;a.minded=none;a.whole=true;Camera_ see=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(see);Rig r=a.rig;List<Carved> c=new List<Carved>();for(int k=0;k<see.l.len();k+=1){c.push(see.l[k].f);}
     // How far down into the cushion and back into the seat the cloth goes, to be seen by whoever changes them: `down` and `aft` in seat_of are set by it.
     int low=1<<30;int aft=1<<30;for(int k=0;k<c.len();k+=1){if(c[k].parts.len()==0||c[k].parts[0].matter!=OF_CLOTH){continue;}List<int> q=c[k].pos;for(int v=0;v<q.len();v+=3){if(m_abs(q[v])>150*UP_MM){continue;}if(q[v+2]<hips.z+120*UP_MM){low=m_min(low,q[v+1]);}aft=m_min(aft,q[v+2]);}}println($"# lowest {low/32} of {t.y}, furthest back {-aft/32} of {t.x}");
     List<int> tone=new List<int>();for(int v=0;v<4096;v+=1){tone.push(q_to(q_pow(qn(m_max(v,1),4096),qn(4545,10000)),255));}
