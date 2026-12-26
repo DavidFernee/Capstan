@@ -10,6 +10,7 @@ HOOPERS="$WHOM_ $NET_/lib/match.cap $OURS_"                                     
 GAME="$HOOPERS $N/lib/match.cap"                                                              # and playing
 MOVES="$WHOM_ $SHOOTS_ $MADE_/form.cap $NET_/lib/moves.cap $OURS_ $N/lib/moves.cap"                 # their bodies doing it
 STEPS_="$POSSIBLE $ATHLETES_/football/match/footing.cap $NET_/lib/play.cap $N/lib/play.cap"
+DRILLED="$MOVES $STEPS_ $ATHLETES_/lib/footwork.cap $ATHLETES_/lib/bearing.cap $ATHLETES_/lib/rising.cap $ATHLETES_/lib/errand.cap $N/lib/drills.cap $MADE_/sketch.cap"                      # the training they do
 SET="$MOVES $STEPS_"                                                                          # four of them in a drawn play
 SKETCHED="$MOVES $MADE_/sketch.cap"
 SETTLED="$SET $MADE_/sketch.cap"
