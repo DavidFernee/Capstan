@@ -23,3 +23,6 @@
   when nobody can be there in time.
   Batters sometimes drive over the top, and no longer time every ball almost perfectly, so balls go up to be caught. Fielders back
   away, step across or turn and run under a high ball with their eyes on it, and take it in both hands, or one at full stretch.
+  The pitch bounces a bowled ball as high as Hawk-Eye's lengths say it should, and the bowler aims nearer to where Test bowlers do, so far fewer
+  batters are out leg before. The batter at the bowler's end goes round a bowler who is after the ball. Every player's skin, hair and eyes come from one
+  background, and their hair goes under the cap.

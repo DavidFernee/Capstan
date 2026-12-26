@@ -20,9 +20,9 @@ undrawn() { echo "research/keel-athletes/football/game/undrawn.cap $(leaving "me
 # The same with nobody's hair, for a program that dresses people and draws none of them.
 hairless() { bald_=""; for f in $(without "$1 weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */barber.cap) ;; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 # Only what moves somebody: the bones, the hands that hold things, breath and every movement, and no flesh, face, hair or clothes. For a program that measures and draws nobody.
-MOVING=$(without "viewing measured settle relief face png neck swell flesh touch ear visage feeling folk crowd head belly tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne tape outline scenes anyone likeness")
+MOVING=$(without "viewing measured settle relief face png neck swell flesh touch ear visage feeling folk crowd head belly tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne tape outline viewing scenes anyone likeness")
 # Bodies and faces with no hair or clothes on: for measuring or looking at the shape of somebody.
-BODIES=$(without "viewing relief face touch feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber tailor shod oval gait gear person borne holding three sports scenes anyone likeness")
+BODIES=$(without "viewing relief face touch feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber tailor shod oval gait gear person borne holding three sports viewing scenes anyone likeness")
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these

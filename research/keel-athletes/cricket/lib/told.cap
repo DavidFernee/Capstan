@@ -26,8 +26,8 @@ export struct Told_ { int since;int coarse;string line;
 export Told_ told_as(int since,int coarse){return new Told_{since:since,coarse:coarse,line:""};}
 // One line read back. Whatever is not a number, or is out of all bounds, makes it not ok, and it is then to be thrown away.
 export struct Heard_ { Tainted t;int at_;bool ok;
-    int next(){int v=0;bool below=false;int n=0;if(self.at_<self.t.len()&&self.t.at(self.at_)==45){below=true;self.at_+=1;}while(self.at_<self.t.len()){int c=self.t.at(self.at_);if(c<48||c>57){break;}v=v*10+c-48;n+=1;self.at_+=1;if(v>FURTHEST_){self.ok=false;return 0;}}if(n==0){self.ok=false;return 0;}
-        if(self.at_<self.t.len()){if(self.t.at(self.at_)!=32){self.ok=false;}self.at_+=1;}if(below){return -v;}return v;}
+    int next(){int from=self.at_;int end=from;while(end<self.t.len()&&self.t.at(end)!=32){end+=1;}self.at_=end+1;if(end-from<1||end-from>14){self.ok=false;return 0;}
+        if(let v=validate_int(self.t.slice(from,end))){if(v>=-FURTHEST_&&v<=FURTHEST_){return v;}}self.ok=false;return 0;}
     int within(int lo,int hi){int v=self.next();if(v<lo||v>hi){self.ok=false;return lo;}return v;}
     P3 place(int most){int x=self.within(-most,most);int y=self.within(-most,most);int z=self.within(-most,most);return p3(x,y,z);}
     Stance stance(){Stance a=standing_pose();for(int i=0;i<a.n.len();i+=1){a.n[i]=self.within(-1000000,1000000);}a.up=self.within(-20000,20000);a.on=self.within(-1,1);return a;}

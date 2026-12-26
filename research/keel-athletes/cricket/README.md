@@ -46,10 +46,12 @@ run what they can. The players are invented.
 A batter defends with soft hands: the bat gets there early and is already drawing back, so a fast ball drops at about 5 m/s off the front foot and 8 off the back.
 
 A batter goes to where the ball was going as it landed, and has no time to follow what the seam then does, so a ball that seams finds the edge far oftener than one that does not.
-Left to it for 320 overs, with a bowler who plans, these batters score at about four an over and lose a wicket for every 18 runs or so, still far more often than in Tests.
+Left to it for 320 overs, with a bowler who plans, these batters score at about four an over and lose a wicket for every 26 runs or so, still far more often than in Tests.
 
 Batters who mean to score sometimes drive over the top, nearly as hard as they can, and nobody times a ball perfectly: that is what puts balls in the air to be caught.
-Out leg before is still far too common beside being caught: SOURCES.md has the count.
+Out leg before is still commoner beside being caught than in Tests, and being bowled rarer: SOURCES.md has the count.
+
+`programs/able_checks.cap` watches every movement here with the athletes' `lib/possible`, and finds 216 things no body can do: shoulders turned too far in every stroke, wrists folded back in keeping, arms and legs through each other in fielding. `lib/doable` would halve them, but takes the hands off the bat or the ball by as much as 36 cm, so the game does not use it yet: the movements have to be written better.
 
 Not here yet: a catch dived for, a taker who moves for a throw that comes wide, throws after a dropped catch or of less than 4 m, left-handed throwers, a second bowler with other habits, a captain who moves the field, a keeper who dives or stands up to the stumps, and other strokes than these five and a push for one. Nothing but the far stumps and the fielders who go for it is in the ball's way.
 A batter's best bat speed comes from `training/`, and is about a third above what has been measured in good hitters, so these strokes are played at 65 parts in a hundred of the most they can do.
