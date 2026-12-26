@@ -40,6 +40,7 @@ import CapstanVerification.NativeRegisterHeapBridge
 import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
+import CapstanVerification.Compiler.Example
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -575,3 +576,17 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.BosunRecovery.log_ack
 #print axioms CapstanVerification.BosunRecovery.stable_log
 #print axioms CapstanVerification.BosunRecovery.acknowledged_recovery
+
+#print axioms CapstanVerification.Compiler.X64.cmp_lt
+#print axioms CapstanVerification.Compiler.X64.cmp_le
+#print axioms CapstanVerification.Compiler.X64.cmp_eq
+#print axioms CapstanVerification.Compiler.Ccam.runs_total
+#print axioms CapstanVerification.Compiler.Ccam.runs_deterministic
+#print axioms CapstanVerification.Compiler.step_sim
+#print axioms CapstanVerification.Compiler.compile_correct
+#print axioms CapstanVerification.Compiler.compile_terminates
+#print axioms CapstanVerification.Compiler.compile_refines
+#print axioms CapstanVerification.Compiler.compile_never_faults
+#print axioms CapstanVerification.Compiler.validate_sound
+#print axioms CapstanVerification.Compiler.factorial_compiled
+#print axioms CapstanVerification.Compiler.factorial_starts

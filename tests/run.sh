@@ -1208,6 +1208,14 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
   fi
 fi
 
+section "The CCAM backend gives the code of the compiler proved in Lean"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lean_compiler_tests.cap" 2>&1)" &&
+   grep -q "pass  Lean compiler output" <<<"$out"; then
+  ok "the emitter and the Lean compiler give the same assembly (docs/architecture/LEAN-COMPILER-PROOF.md)"
+else
+  bad "the emitter and the Lean compiler differ" "$out"
+fi
+
 section "Capstan-native verification: freestanding Linux x86-64 native backend"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_native_x64.cap" 2>&1)"; then
   ok "CCAM emits freestanding x86-64 assembly without C runtime references"
