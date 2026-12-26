@@ -19,12 +19,12 @@ What a soccer player does with the ball that no other sport here does, and two i
 | Standing block tackle | By eye | Nothing measured was found. Nobody is on the other side of the ball yet |
 | Shot, header | Measured elsewhere | `lib/sports`'s own: see [training/MOVES.md](../training/MOVES.md) |
 
-`check.sh` builds everything and runs 56 checks: the figures above, planted feet that stay put, nothing under the ground, no limb that jumps, and a ball that goes no faster than it should. `programs/strip` draws a move as a row of small figures.
+`check.sh` builds everything and runs 64 checks: the figures above, planted feet that stay put, nothing under the ground, no limb that jumps, and a ball that goes no faster than it should. `programs/strip` draws a move as a row of small figures.
 
 ## Limits
 
 - **A move plays at the speed it was written, whoever does it.** What training makes somebody able to do (`training/doing`) is not asked yet.
-- Everybody is right-footed, and a keeper dives only to their left. `mirrored` gives the other side for one stance, not for a whole move.
+- Moves are written right-footed, and a dive to the keeper's left. `moment_of(b,which,ms,true)`, or 50 more than a move's number, gives the other side.
 - Keepers have no gloves.
 - Nobody plays a match: these are single moves. There is no defender, no wall and no offside.
 - Sizes, faces and numbers are made up. No club's, league's or maker's mark is here, and nobody is real.

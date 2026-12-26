@@ -102,3 +102,7 @@ export Round soccer_at(Physique b,Soccer f,Played g,int ms){int k=f.m.strikes;in
     if(with_>0){o=ball_met(b,f,g,k+with_);return new Round{mid:p3(o.x,rad,o.z+rolled(f.goes,t-with_)*PER_MM),shown:true};}
     if(f.up!=0){int y=o.y+(f.up*t/1000-EARTH*t/1000*t/2000)*PER_MM;return new Round{mid:held_up_(p3(o.x,y,o.z+f.goes*t/1000*PER_MM)),shown:true};}return new Round{mid:p3(o.x,rad,o.z+rolled(f.goes,t)*PER_MM),shown:true};}
 P3 held_up_(P3 a){return p3(a.x,m_max(a.y,ROUND_RAD*PER_MM),a.z);}
+// A moment of a move, ms from its start, with the place where they are when the ball is met as the origin, or where a keeper stood before a dive. other: the same with left and right changed over: a left foot, or a dive to the right.
+export struct Moment { Stance s;P3 mid;bool shown;bool in_hands; }
+export Moment moment_of(Physique b,int which,int ms,bool other){Soccer f=soccer(which);Played g=played(b,f.m);ms=m_clamp(ms,0,f.m.lasts()-1);P3 home=g.hip_at(f.m.strikes);if(which==KEEPER_DIVE){home=p3(0,0,0);}Stance p=g.at(b,ms);p.n[0]=p.n[0]-home.x/PER_MM;p.n[2]=p.n[2]-home.z/PER_MM;Round o=soccer_at(b,f,g,ms);P3 at_=p3(o.mid.x-home.x,o.mid.y,o.mid.z-home.z);
+    if(other){Stance q=mirrored(p);q.n[75]=p.n[75];q.up=p.up;q.on=p.on;p=q;at_=p3(0-at_.x,at_.y,at_.z);}return new Moment{s:p,mid:at_,shown:o.shown,in_hands:(which==THROW_IN&&ms<=f.m.strikes)||(which==KEEPER_DIVE&&ms>=f.m.strikes)};}

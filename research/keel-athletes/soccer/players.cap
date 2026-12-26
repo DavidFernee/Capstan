@@ -31,5 +31,6 @@ Stance brought_back_(Stance p,P3 home){p.n[0]=p.n[0]-home.x/PER_MM;p.n[2]=p.n[2]
 // Puts somebody at a moment, ms from the start of a move. Where they are when the ball is met is the origin, and they face +Z; a keeper's dive starts from it.
 export Placed_ set_moving(Athlete a,int move,int ms,bool ball){Placed_ t=new Placed_{mid:p3(0,0,0),has:false};a.held=new List<Held>();if(move==ON_WATCH){a.pose=on_watch_(ms);return t;}
     if(move==AT_A_JOG||move==AT_FULL_RUN){int v=3300;if(move==AT_FULL_RUN){v=6900;}Goer g=goer(a.b,v);for(int i=0;i<4;i+=1){g.steps(0,v,0,0,25);}Movement m=g.moves("a run");Played q=played(a.b,m);ms=m_clamp(ms,0,m.lasts());a.pose=brought_back_(q.at(a.b,ms),q.hip_at(ms));return t;}
-    Soccer f=soccer(m_clamp(move,0,SOCCER_MOVES-1));Played g=played(a.b,f.m);ms=m_clamp(ms,0,f.m.lasts()-1);P3 home=g.hip_at(f.m.strikes);if(move==KEEPER_DIVE){home=p3(0,0,0);}a.pose=brought_back_(g.at(a.b,ms),home);
-    Round o=soccer_at(a.b,f,g,ms);if(ball&&o.shown){t.mid=p3(o.mid.x-home.x,o.mid.y,o.mid.z-home.z);t.has=true;if((move==THROW_IN&&ms<=f.m.strikes)||(move==KEEPER_DIVE&&ms>=f.m.strikes)){a.holds(t.mid,p3(0,1,0),ROUND_RAD*PER_MM,ROUND_RAD*PER_MM);}}return t;}
+    Moment o=moment_of(a.b,m_clamp(move%OTHER_SIDE,0,SOCCER_MOVES-1),ms,move>=OTHER_SIDE);a.pose=o.s;if(ball&&o.shown){t.mid=o.mid;t.has=true;if(o.in_hands){a.holds(t.mid,p3(0,1,0),ROUND_RAD*PER_MM,ROUND_RAD*PER_MM);}}return t;}
+export const int OTHER_SIDE=50;                                          // more than a move's number: with left and right changed over
+export bool is_a_move(int n){return (n>=0&&n<SOCCER_MOVES)||(n>=OTHER_SIDE&&n<OTHER_SIDE+SOCCER_MOVES)||(n>=ON_WATCH&&n<=AT_FULL_RUN);}
