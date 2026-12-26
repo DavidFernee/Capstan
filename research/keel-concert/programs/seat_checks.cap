@@ -1,0 +1,12 @@
+// Do players of different builds reach their instruments? Reads play-0.txt to play-10.txt in the folder it is started in, which hands_play writes.
+// For each kind of instrument and each build, over the whole tune: how far a wrist is out of reach, how far any joint of a finger is from where the simulated hand had it, and how far a wrist is bent.
+const int BUILDS_=4;
+Physique some_build_(int i){if(i==0){return adult_of(Grown.Woman,1580,55,31).trained(420);}if(i==1){return adult_of(Grown.Woman,1700,66,44).trained(450);}if(i==2){return adult_of(Grown.Man,1760,78,38).trained(450);}return adult_of(Grown.Man,1900,92,57).trained(430);}
+int main(){int bad=0;int good=0;List<string> names=new List<string>();names.push("violin");names.push("viola");names.push("cello");names.push("double bass");names.push("clarinet");names.push("flute");names.push("trumpet");names.push("oboe");names.push("bassoon");names.push("horn");names.push("kettledrums");
+    if(let here=host_start_directory("read")){if(let s=tunes_heard(here)){for(int kind=0;kind<KINDS_;kind+=1){Played l=s[kind];for(int k=0;k<BUILDS_;k+=1){Physique b=some_build_(k);Rig r=rigged(b,rest_pose());Borne w=new Borne{b:b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(b)};Holding h=holding_of(kind,w);h.fit(l);
+            int off=0;int most=0;int n=l.l.len();for(int i=0;i<n;i+=5){int t=i*EACH;Rig q=h.at_ms(l,t);Touch_ m=l.l[i];for(int e=0;e<2;e+=1){for(int j=0;j<RODS_;j+=1){off=m_max(off,far_apart(q.rods[e*RODS_+j],through_(h.v,m.rods[e][j])));}int c=dot_(q.fore[e].y,q.hand[e].y);most=m_max(most,WHOLE-c);}}
+            int bend=0;while(bend<180&&WHOLE-turn_cosine_(bend*WHOLE_TURN/360)<most){bend+=1;}int tall=b.tall;
+            // A finger may be 2 mm off its place, which is less than the pulp of a fingertip gives.
+            bool ok=off<=2*PER_MM&&bend<=100;string say="ok  ";if(ok){good+=1;}else{bad+=1;say="FAIL";}println($"{say} {names[kind]}, a player of {tall} mm: fingers {off*10/PER_MM} tenths of a mm from their places, wrists bent up to {bend} degrees");}}
+        println($"{good} passed, {bad} failed");if(bad>0){return 1;}return 0;}}
+    println("no played hands here");return 2;}
