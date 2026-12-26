@@ -41,7 +41,7 @@ export const CAST = FRAME + /* wgsl */`
 @group(0) @binding(1) var<storage, read> posed: array<vec4f>;
 struct Which { map: u32, flip: u32, a: u32, b: u32 }
 @group(1) @binding(0) var<uniform> W: Which;
-@vertex fn cast(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> @builtin(position) vec4f { var p = posed[i].xyz; if (k == 1u) { p.z = 2.0 * F.glass - p.z; } return F.maps[W.map] * vec4f(p, 1.0); }
+@vertex fn thrown(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> @builtin(position) vec4f { var p = posed[i].xyz; if (k == 1u) { p.z = 2.0 * F.glass - p.z; } return F.maps[W.map] * vec4f(p, 1.0); }
 `;
 const SHADE = /* wgsl */`
 fn vogel(i: i32, n: i32, turn: f32) -> vec2f { let r = sqrt((f32(i) + 0.5) / f32(n)); let a = f32(i) * 2.39996323 + turn; return r * vec2f(cos(a), sin(a)); }
@@ -55,7 +55,7 @@ fn sees(l: u32, b: u32, p0: vec3f, n: vec3f, turn: f32, looks: i32, dots: i32) -
   let m = b * 12u + l; let q = F.maps[m] * vec4f(p0 + n * 0.010, 1.0); let c = q.xyz / q.w; if (q.w <= 0.0 || any(abs(c.xy) >= vec2f(0.985))) { return 1.0; }
   let L = pane(l); let R = F.bodies[b].w; let far = distance(L.at, F.bodies[b].xyz); let near = far - R - select(0.0, 2.7, L.glass > 0.5); let back = far + R; let d = q.w; let k = 1.0 / tan(asin(min(R / far, 0.9))); let tile = vec2f(f32(l), f32(b)); let sheet = vec2f(12.0, 6.0);
   let uv = c.xy * vec2f(0.5, -0.5) + 0.5; let window = vec2f(L.broad, L.high) * 0.5 * k; let edge = vec2f(0.6 / 256.0); let depth = c.z - 0.0007;
-  // `window` over the depth of what blocks times how much further off this place is: how far apart on the picture the rays to two sides of the window pass what stands between.
+  // The window over the depth of what blocks times how much further off this place is: how far apart on the picture the rays to two sides of the window pass what stands between.
   let widest = window * (d - max(near, d - 1.3)) / (d * max(near, d - 1.3)); var sum = 0.0; var hits = 0.0;
   for (var i = 0; i < looks; i++) { let z = textureLoad(sheet_, vec2i((clamp(uv + vogel(i, looks, turn) * widest, edge, 1.0 - edge) + tile) * ${TILE}.0), 0); if (z < depth) { sum += near * back / (back - z * (back - near)); hits += 1.0; } }
   if (hits == 0.0) { return 1.0; } let e = sum / hits; let wide = max(window * max(d - e, 0.0) / (d * e), vec2f(0.8 / 256.0)); var s = 0.0;
@@ -111,7 +111,7 @@ export const FLOOR = LIGHT_IN + SHADE + /* wgsl */`
 // ---- the light on hair, at places along each strand: after Kajiya and Kay, with a second, coloured gleam ----
 export const HAIR = SMALL + FRAME + /* wgsl */`
 struct Lit { broad: vec3f, hidden: f32, sees: vec3u, pad: u32 }
-struct Head { base: u32, from: u32, many: u32, me: u32, frame: mat4x4f }
+struct Head { base: u32, begins: u32, many: u32, me: u32, frame: mat4x4f }
 @group(0) @binding(1) var<uniform> H: Head;
 @group(0) @binding(2) var<storage, read> hair: array<vec4u>;
 @group(0) @binding(3) var<storage, read> lit: array<Lit>;
@@ -121,7 +121,7 @@ struct Head { base: u32, from: u32, many: u32, me: u32, frame: mat4x4f }
   let out_ = normalize(p - (H.frame * vec4f(0.0, 0.0, 0.0, 1.0)).xyz); var o = c * (GLOW + vec3f(430.0, 370.0, 300.0)) * open_;
   for (var l = 0u; l < 12u; l++) { let L = F.lamps[l * 3u]; let W = F.lamps[l * 3u + 1u]; let to = L.xyz - p; let d2 = dot(to, to); let w = to / sqrt(d2); let g = L.w * W.w * 1.302 / d2 * max(-dot(w, W.xyz), 0.0); let own = f32((k.sees[l >> 2u] >> ((l & 3u) * 8u)) & 255u) / 255.0; let round_ = clamp(dot(out_, w) * 1.6 + 0.55, 0.0, 1.0); let s = round_ * open_ * mix(1.0, own, 0.5); if (s <= 0.0) { continue; }
     let tl = dot(t, w); let sl = sqrt(max(1.0 - tl * tl, 0.0)); let wrap = clamp((dot(n, w) + 0.55) / 1.55, 0.0, 1.0); let g1 = pow(max(sl * sv - tl * (tv - 0.067), 0.0), 40.0); let g2 = pow(max(sl * sv - tl * (tv + 0.0916), 0.0), 8.0); o += F.lamps[l * 3u + 2u].xyz * (g * s * wrap) * (c * (sl * 0.8125) + g1 * 0.046 + c * (g2 * 0.52)); }
-  shone[H.from + i] = a_colour(o / LIT); }
+  shone[H.begins + i] = a_colour(o / LIT); }
 `;
 // ---- the picture ----
 export const DRAW = SMALL + FRAME + /* wgsl */`
@@ -158,19 +158,19 @@ fn eye_of(g: vec3f, c: vec3f) -> vec3f { var r = length(g.xy); if (g.z > 0.5) { 
   if (r > iris) { k = mix(vec3f(1190.0, 1080.0, 990.0), vec3f(1230.0, 760.0, 640.0), clamp((r - iris - 60.0) * 0.003, 0.0, 0.5)); k = mix(k, vec3f(700.0, 650.0, 650.0), clamp((iris + 26.0 - r) * 0.03, 0.0, 0.7)) / 4096.0; }
   else if (r > 56.0) { let a = atan2(g.y, g.x); let v = (hash1(u32(a * 40.0 + 200.0)) * 0.34 + hash1(u32(a * 17.0 + 700.0)) * 0.1 + 0.45 + (r - 56.0) * 0.002) * 1.25; k = c * v; let grey = dot(k, vec3f(1.0 / 3.0)); k = mix(k, vec3f(grey), 0.12) * 0.64 * (1.0 - clamp((r - iris + 44.0) * 0.02, 0.0, 0.64)); } else { k = vec3f(0.005); }
   return k * (1.0 - clamp((g.y - 30.0) * 0.004, 0.0, 0.48)); }
-@fragment fn her(i: Out) -> @location(0) vec4f { let mir = i.kind >> 8u; if (!in_glass(i.p, mir)) { discard; } let kind = i.kind & 255u; let e = stood(mir); let v = normalize(e - i.p); var n = normalize(i.n); let look = dot(n, v); if (look < 0.0244) { n = normalize(n + v * (0.028 - look)); } var c = i.colour; var rough = i.look.x; var shine = i.look.y; let nv = max(dot(n, v), 0.0122);
+@fragment fn her(i: Out) -> @location(0) vec4f { let broad = fwidth(i.grain.x); let mir = i.kind >> 8u; if (!in_glass(i.p, mir)) { discard; } let kind = i.kind & 255u; let e = stood(mir); let v = normalize(e - i.p); var n = normalize(i.n); let look = dot(n, v); if (look < 0.0244) { n = normalize(n + v * (0.028 - look)); } var c = i.colour; var rough = i.look.x; var shine = i.look.y; let nv = max(dot(n, v), 0.0122);
   if (kind == 2u) { c = eye_of(i.grain, vec3f(0.12, 0.055, 0.03)); rough = 0.07; shine = 0.0342; }
   // Tights: skin shows through where one looks straight at them, and hardly at all along their sides (keel-studio's lib/studiocloth).
   if (kind == 4u) { let through = 1.0 - i.grain.x; let q = clamp(nv, 0.117, 1.0); let bare = clamp(through * q * (1.3 - 0.3 / q), 0.0, through); let d = i.grain.y; c = mix(c, vec3f(2700.0 - d * 2300.0, 1760.0 - d * 1640.0, 1330.0 - d * 1270.0) / 4096.0, bare); }
-  if (kind == 5u && i.grain.x < 250.0) { let one = max(fwidth(i.grain.x), 1.0); let sewn = clamp((14.0 - abs(i.grain.x - 226.0)) / one + 0.5, 0.0, 1.0) * min(28.0 / one, 1.0); c *= (1.0 - 0.36 * sewn); }
+  if (kind == 5u && i.grain.x < 250.0) { let one = max(broad, 1.0); let sewn = clamp((14.0 - abs(i.grain.x - 226.0)) / one + 0.5, 0.0, 1.0) * min(28.0 / one, 1.0); c *= (1.0 - 0.36 * sewn); }
   let graze = 1.0 - nv; let q5 = graze * graze * graze * graze * graze; let fr = shine + (1.0 - shine) * q5 * (1.0 - 0.8 * rough); let r = reflect(-v, n); let gleam = gleams(i.p, r, rough, i.seen, 0.0) + (probe(i.p, r) * 1.0 + GLOW) * (1.0 - i.hidden);
   return filmed((i.broad * c * (1.0 - fr + i.look.z * q5) + gleam * fr / (1.0 + rough * graze)) * tint(mir), i.at.xy); }
 // ---- hair ----
-struct Head { base: u32, from: u32, many: u32, me: u32, frame: mat4x4f, wide: f32 }
+struct Head { base: u32, begins: u32, many: u32, me: u32, frame: mat4x4f, wide: f32 }
 @group(1) @binding(0) var<uniform> H: Head; @group(1) @binding(1) var<storage, read> hair: array<vec4u>; @group(1) @binding(2) var<storage, read> seg: array<vec2u>;
 struct Strand { @builtin(position) at: vec4f, @location(0) @interpolate(perspective, centroid) colour: vec3f, @location(1) p: vec3f, @location(2) @interpolate(flat, either) kind: u32, @location(3) @interpolate(flat, either) thick: f32 }
 fn hair_at(i: u32) -> vec3f { let h = hair[i]; return (H.frame * vec4f(vec3f(un16(h.x), un16(h.y).x) / 128000.0, 1.0)).xyz; }
-@vertex fn strand(@builtin(vertex_index) vi: u32, @builtin(instance_index) k: u32) -> Strand { let s = seg[vi / 6u]; let c = vi % 6u; let far = c == 1u || c == 2u || c == 4u; let left_ = c == 0u || c == 1u || c == 3u; let j = select(s.x, s.y, far); let a = hair_at(s.x); let b = hair_at(s.y); var p = select(a, b, far); let e = stood(k); var o: Strand; let v = normalize(e - p); let side = normalize(cross(b - a, v) + vec3f(1e-9)); let wide = f32(hair[j].y >> 16u) / 512000.0 * H.wide; let w = max(wide, distance(p, e) * F.dot_ * 0.8); p += side * select(-0.5, 0.5, left_) * w; o.p = p; o.at = placed_at(p, k); o.colour = un_colour(shone[H.from + j]) * LIT; o.kind = k; o.thick = min(wide / w, 1.0); return o; }
+@vertex fn strand(@builtin(vertex_index) vi: u32, @builtin(instance_index) k: u32) -> Strand { let s = seg[vi / 6u]; let c = vi % 6u; let far = c == 1u || c == 2u || c == 4u; let left_ = c == 0u || c == 1u || c == 3u; let j = select(s.x, s.y, far); let a = hair_at(s.x); let b = hair_at(s.y); var p = select(a, b, far); let e = stood(k); var o: Strand; let v = normalize(e - p); let side = normalize(cross(b - a, v) + vec3f(1e-9)); let wide = f32(hair[j].y >> 16u) / 512000.0 * H.wide; let w = max(wide, distance(p, e) * F.dot_ * 0.8); p += side * select(-0.5, 0.5, left_) * w; o.p = p; o.at = placed_at(p, k); o.colour = un_colour(shone[H.begins + j]) * LIT; o.kind = k; o.thick = min(wide / w, 1.0); return o; }
 struct Some { @location(0) c: vec4f, @builtin(sample_mask) mask: u32 }
 @fragment fn threads(i: Strand) -> Some { if (!in_glass(i.p, i.kind)) { discard; } var o: Some; let r = hash2(i.at.xy + i.p.xy * 977.0); let many = u32(i.thick * 4.0 + r); let turn = u32(r * 4.0) & 3u; let m = (1u << many) - 1u; o.mask = ((m << turn) | (m >> (4u - turn))) & 15u; if (o.mask == 0u) { discard; } o.c = filmed(i.colour * tint(i.kind), i.at.xy); return o; }
 // ---- the room ----

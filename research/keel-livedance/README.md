@@ -32,8 +32,10 @@ Nothing about her is made here. Her body, clothes, stage and the way she moves a
 
 ## What is wrong
 
-- **Her legs come through the net** in 65 of 867 pictures, five a second over the whole dance, counted on 27 December on the skin that is drawn (297 before the skirt was given `keel-athletes`' `lib/cloth_limbs.cap`). 60 of them are the last fold on the floor, in the crease between belly and thigh; the others are the two low lunges at 35 and 64 s, where the front of the skirt also falls in stiff folds. Her hands touch the net in 21, where they rest on it.
-- **Her shins and feet pass through each other** in some of the small steps. The movement is being mended.
+- **Her legs come through the net** in 63 of 867 pictures, five a second over the whole dance, counted on 27 December on the skin that is drawn. All of them are the last fold on the floor, in the crease between belly and thigh. Her hands touch the net in 18, where they rest on it.
+- **In typed scores, hands sink into the net** where a score brings both arms low in front of her: there her hands are 18 to 28 mm from her thighs, which leaves no room for ten layers of net. Nearly all of `small-jumps`, the first four seconds of the typed `dying-swan` and of `getting-about`, and moments in eight others. Her arms should rest over the skirt instead.
+- A leg lifted high tips the whole skirt, as a stiff tutu does: 26 to 41 cm up at the hem on that side, and up to 11 cm down on the other.
+- **Her feet pass through each other** in some small steps of typed scores: `getting-about`, 30 of 951 moments.
 - Against the film: feathers are crisper, lips paler, lashes heavier, and the edge of her can show a thin dark line. Light passes between parts of her by some 6,000 places and not everywhere.
 - A typed score is kept to what a body can do (`keel-athletes`' `lib/recording.cap`, then `lib/limits.cap` at each step), so no limb goes through another by more than 12 mm. Where a score sends one foot through the other leg, as `getting-about` does, the leg is moved aside in one step, and that shows as a jerk of up to 28 cm. The score reader has to choose another way for the foot.
 - Speed: 113.6 ms a picture on a MacBook Pro with an Apple chip at 1496 by 1104 on 26 December, before most of the work above. Not measured there since.

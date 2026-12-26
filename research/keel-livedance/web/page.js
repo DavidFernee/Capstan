@@ -2,7 +2,7 @@
 import { live, planned } from './live.js';
 const $ = i => document.getElementById(i), said = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 const canvas = $('c'), music = $('music'); let her, going = false, at = 20000, sound = true, typed = false, own = null, scale = 1, busy = false, last = 0, frames = [], lost = 0;
-const WHOLE = 24.1e6; const got = {};
+const WHOLE = 24.2e6; const got = {};
 try { her = window.live = await live(canvas, { tell: (part, n) => { got[part] = n; $('got').value = Math.min(Object.values(got).reduce((a, x) => a + x, 0) / WHOLE, 1); } }); $('wait').hidden = true; $('play').disabled = $('measure').disabled = $('score').disabled = false; $('at').max = her.lasts; her.begin(at); window.ready = 'yes'; requestAnimationFrame(turn); setTimeout(() => kept({ chip: her.chip, parts: her.marks?.ms, wrong: her.wrong.slice(0, 5) }), 6000); }
 catch (e) { kept({ failed: String(e.stack || e) }); window.ready = String(e.stack || e); $('got').hidden = true; $('told').textContent = navigator.gpu ? 'She could not be drawn here: ' + e.message : 'This browser cannot reach the graphics chip. Open this page in a recent Chrome, Edge or Safari, or in the Claude desktop app.'; }
 
