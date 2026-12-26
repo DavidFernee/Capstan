@@ -14,11 +14,11 @@ export Role cast_of(int n){
     if(n==1){return new Role{woman:false,tall:1810,kg:74,age:28,trained:520,melanin:720,face:31,hair:0x14100E,eyes:0x2E1D12,cut:"Short afro",top:0xDCDCD8,sleeve:170,hose:0x26272C,knit:1000,shoe:0x18181A,canvas:0,loose:0};}
     if(n==2){return new Role{woman:true,tall:1700,kg:56,age:33,trained:400,melanin:600,face:7,hair:0x120E0D,eyes:0x2B1A10,cut:"Bun",top:0x5A1526,sleeve:430,hose:0x7A4C36,knit:640,shoe:0x7C4E39,canvas:1,loose:0};}
     if(n==3){return new Role{woman:false,tall:1765,kg:69,age:22,trained:470,melanin:170,face:19,hair:0x4A3020,eyes:0x5D7484,cut:"Side parting",top:0x6F747B,sleeve:150,hose:0x26272C,knit:1000,shoe:0xE2E0DA,canvas:1,loose:0};}
-    if(n==PIANIST){return new Role{woman:false,tall:1760,kg:75,age:57,trained:140,melanin:150,face:52,hair:0x77726C,eyes:0x4A4034,cut:"Side parting",top:0x39424F,sleeve:505,hose:0x2A2A2D,knit:1000,shoe:0x141314,canvas:0,loose:11};}
+    if(n==PIANIST){return new Role{woman:false,tall:1750,kg:74,age:57,trained:140,melanin:150,face:52,hair:0x77726C,eyes:0x4A4034,cut:"Side parting",top:0x39424F,sleeve:505,hose:0x2A2A2D,knit:1000,shoe:0x141314,canvas:0,loose:11};}
     return new Role{woman:true,tall:1615,kg:49,age:41,trained:330,melanin:270,face:44,hair:0x1A1312,eyes:0x3A2415,cut:"Low bun",top:0x1D3A4A,sleeve:95,hose:0xE3BDB0,knit:760,shoe:0xCF9A8B,canvas:1,loose:0};}
-export Physique body_for(Role e){Grown k=Grown.Man;if(e.woman){k=Grown.Woman;}Physique b=adult_of(k,e.tall,e.kg,e.age).trained(e.trained);b.own=e.face;b.melanin=e.melanin;if(e.woman){b.legs=528;b.shoulder-=8;}else{b.legs=527;}
+export Physique body_for(Role e){Grown k=Grown.Man;if(e.woman){k=Grown.Woman;}Physique b=adult_of(k,e.tall,e.kg,e.age).trained(e.trained);b.own=e.face;b.melanin=e.melanin;if(e.woman){b=dancer_of(e.tall,e.kg,e.age);b.own=e.face;b.melanin=e.melanin;return b;}b.legs=527;
     // A dancer's back is long and narrow: the broad muscles of the back and the slope of the neck are small beside those of the legs.
-    List<int> l=new List<int>(MUSCLES_,1000);l[M_BACK]=640;l[M_TRAPS]=720;l[M_CHEST]=860;l[M_SHOULDERS]=900;l[M_BICEPS]=880;l[M_CALVES]=1120;l[M_THIGHS]=1040;b.shares=l;return b;}
+    if(e.loose>0){return b;}List<int> l=new List<int>(MUSCLES_,1000);l[M_BACK]=640;l[M_TRAPS]=720;l[M_CHEST]=860;l[M_SHOULDERS]=900;l[M_BICEPS]=880;l[M_CALVES]=1120;l[M_THIGHS]=1040;b.shares=l;return b;}
 // Where cloth ends: each says how far outside an edge a place is, 1/32 mm, less than nothing on the cloth.
 export struct Cutter { Rig r;Role e;int per;int sx;int sy;
     int neck_at(P3 v){int rx=86;int fore=150;int behind=196;int up=70;if(self.e.sleeve>0){rx=98;fore=140;behind=176;}if(!self.e.woman){rx=76;fore=112;behind=84;}if(self.e.loose>0){rx=70;fore=86;behind=74;}int w=m_clamp((v.z+30*self.per)*1024/(60*self.per),0,1024);int ry=(behind*(1024-w)+fore*w)/1024*self.per;rx=rx*self.per;int y=self.sy+up*self.per-v.y;int x=m_abs(v.x);if(y<=0){return rx-x;}int a=x*1024/rx;int b=y*1024/ry;return (1024-whole_root_(a*a+b*b))*rx/1024;}
@@ -101,7 +101,7 @@ export Performer performer(Role e,Paints p,int coarse){
     Athlete a=athlete(body_for(e),e.face);a.coarse=coarse;a.hair=e.hair;a.eyes=e.eyes;a.bare=true;a.flush=110;a.shadow=0;if(!e.woman){a.shadow=170;}int plain=p.kit(new Strip_{style:0,a:0xE9E9EC,b:0xE9E9EC,c:0xE9E9EC,number:0,cloth:0});a.under=plain;a.bottoms=plain;a.socks=plain;a.cut=SHORT;if(e.woman){a.cut=BUN;}int curl=2;if(e.melanin>500){curl=7;}
     a.hairdo=new Hair_of{cut_:find_style(e.cut),is_:dry_hair(hair_type(curl).grey(0)),rgb:e.hair,curl:curl,colour:-1,grey:0};a.feels(150,10,0,0);int skins=p.hides.len();
     Borne w=borne_in(a,p,class_pose());for(int i=skins;i<p.hides.len();i+=1){p.hides[i].freckled=p.hides[i].freckled/4;p.hides[i].moles=1;p.hides[i].sun=0;}
-    Physique b=a.b;Rig r=w.rest;Clay q=a.clay;int per=PER_MM*(b.tall*1000/1750)/1000;Cutter c=cutter(b,r,e);Sharer s=sharer(b,r);List<Borne_> l=new List<Borne_>();int last=w.l.len()-1;int trunk=0;P3 mid=r.waist.o;
+    Physique b=a.b;Rig r=w.rest;Clay q=a.clay;if(e.woman){q=dancers_back(q,b,r);}int per=PER_MM*(b.tall*1000/1750)/1000;Cutter c=cutter(b,r,e);Sharer s=sharer(b,r);List<Borne_> l=new List<Borne_>();int last=w.l.len()-1;int trunk=0;P3 mid=r.waist.o;
     Borne_ base=no_spares(borne_by(s,q.mould(80*m_max(coarse,1000)/1000,0,p3(mid.x-46000,mid.y-46000,mid.z-46000),p3(mid.x+46000,mid.y+46000,mid.z+46000)).f));
     for(int i=0;i<w.l.len();i+=1){Borne_ x=w.l[i];Stock_ k=x.f.parts[0];if(k.matter==OF_SOCK||k.matter==OF_RUBBER||k.matter==OF_CLOTH||(k.matter==OF_PLAIN&&x.bone.len()>0&&x.bone[0]>=FIRST_SIDE)){continue;}
         if(i==last){x=borne_by(s,whole_skin(q,b,r,p.hides[skins],per,coarse,a.flush));}if(k.matter==OF_SKIN){x.f=shown_(x.f,c);}

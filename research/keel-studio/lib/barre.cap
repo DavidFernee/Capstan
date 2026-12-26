@@ -50,11 +50,11 @@ export Exercise morning_class(){Exercise e=new Exercise{l:new List<Line_>()};   
 // What a dancer does differently from the others.
 export struct Habit { int turnout;int deep;int high;int late;int arch; }              // turnout: degrees each; deep: thousandths; high: degrees above the pointed toe on the floor; late: ms
 export Habit habit_of(int n){if(n==0){return new Habit{turnout:74,deep:1000,high:80,late:0,arch:1000};}if(n==1){return new Habit{turnout:64,deep:930,high:62,late:28,arch:880};}if(n==2){return new Habit{turnout:72,deep:980,high:88,late:-18,arch:1000};}if(n==3){return new Habit{turnout:62,deep:950,high:56,late:44,arch:900};}return new Habit{turnout:68,deep:930,high:68,late:16,arch:950};}
-int deg(int d){return d*WHOLE_TURN/360;}
-At_ fine_turned(P3 o,int yaw,int lean,int roll){int s1=turn_sine_(yaw);int c1=turn_cosine_(yaw);int s2=turn_sine_(lean);int c2=turn_cosine_(lean);int s3=turn_sine_(roll);int c3=turn_cosine_(roll);P3 x=p3(c1,0,-s1);P3 z=p3(s1,0,c1);P3 y=p3(0,WHOLE,0);P3 y2=spun_(y,z,s2,c2);P3 z2=spun_(z,less_(y),s2,c2);return new At_{o:o,x:spun_(x,less_(y2),s3,c3),y:spun_(y2,x,s3,c3),z:z2};}
+export int deg(int d){return d*WHOLE_TURN/360;}
+export At_ fine_turned(P3 o,int yaw,int lean,int roll){int s1=turn_sine_(yaw);int c1=turn_cosine_(yaw);int s2=turn_sine_(lean);int c2=turn_cosine_(lean);int s3=turn_sine_(roll);int c3=turn_cosine_(roll);P3 x=p3(c1,0,-s1);P3 z=p3(s1,0,c1);P3 y=p3(0,WHOLE,0);P3 y2=spun_(y,z,s2,c2);P3 z2=spun_(z,less_(y),s2,c2);return new At_{o:o,x:spun_(x,less_(y2),s3,c3),y:spun_(y2,x,s3,c3),z:z2};}
 // The end of a two-boned limb from a to b, its bend towards `out`: which way the first bone goes.
-P3 first_bone(P3 a,P3 b,int one,int two,P3 out){P3 w=one_long(less(b,a));int far=m_clamp(far_apart(a,b),m_abs(one-two)+32,(one+two)*9996/10000);int c=((one*one+far*far-two*two)<<20)/(2*one*far);c=m_clamp(c,-WHOLE,WHOLE);int e=whole_root_(m_max(WHOLE*WHOLE-c*c,0));int d=dot_(out,w);P3 q=one_long(p3(out.x-((w.x*d)>>20),out.y-((w.y*d)>>20),out.z-((w.z*d)>>20)));return one_long(spun_(w,q,e,c));}
-P3 flat_way(int az){return p3(turn_sine_(az),0,turn_cosine_(az));}
+export P3 first_bone(P3 a,P3 b,int one,int two,P3 out){P3 w=one_long(less(b,a));int far=m_clamp(far_apart(a,b),m_abs(one-two)+32,(one+two)*9996/10000);int c=((one*one+far*far-two*two)<<20)/(2*one*far);c=m_clamp(c,-WHOLE,WHOLE);int e=whole_root_(m_max(WHOLE*WHOLE-c*c,0));int d=dot_(out,w);P3 q=one_long(p3(out.x-((w.x*d)>>20),out.y-((w.y*d)>>20),out.z-((w.z*d)>>20)));return one_long(spun_(w,q,e,c));}
+export P3 flat_way(int az){return p3(turn_sine_(az),0,turn_cosine_(az));}
 // A way tipped down by `an`.
 P3 tipped(P3 w,int an){int c=turn_cosine_(an);int s=turn_sine_(an);return p3((w.x*c)>>20,-s,(w.z*c)>>20);}
 struct Foot_ { P3 ankle;P3 way;P3 side;int toes; }
@@ -63,6 +63,11 @@ Foot_ on_floor(P3 ball,int az,int an,int high,int fl){int most=deg(48);int toes=
     // the ball is `high` under the ankle's level in the foot's own frame
     P3 at_=p3(ball.x,ball.y+y,ball.z);return new Foot_{ankle:p3(at_.x-((w.x*z-up.x*high)>>20),at_.y-((w.y*z-up.y*high)>>20),at_.z-((w.z*z-up.z*high)>>20)),way:w,side:s,toes:toes};}
 P3 mix_way(P3 a,P3 b,int w){return one_long(partly_to(a,b,w));}
+// The trunk's three frames and a head on its neck, turned to the left and bowed as much as is asked.
+export void with_head(Rig r,Physique b,At_ pel,At_ mid,At_ ch,int turned,int bowed){int spine=b.tall*PER_MM*(1000-b.legs)/1000;At_ hd=within_reach(ch,fine_turned(p3(0,0,0),turned,bowed,-turned/6));P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*74/1000,b.head);hd=nape[JOINTS_];nape.pop();List<At_> upright=necked_(root,ch,ch,spine*145/1000,spine*74/1000,b.head);
+    r.pelvis=pel;r.waist=mid;r.chest=ch;r.neck=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};r.head=hd;r.nape=nape;r.level=upright[JOINTS_];r.straight=upright[4];}
+// Where a shoulder is when the arm goes the way `ua`: it rises with a lifted arm and comes forward with one held forward.
+export P3 shoulder_at(Physique b,At_ ch,int s,P3 ua){int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int sx=b.shoulder*h/2000;int sy=spine*338/1000;if(b.woman){sy=spine*326/1000;}sy-=shoulder_drop(b)*h/1750;int up=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);return ch.put((1-2*s)*(sx-((sx*up)>>20)*12/100),sy+((h*up)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);}
 export Rig at_barre(Performer d,Exercise e,Habit n,int ms,int place){
     Physique b=d.b;Rig r=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int fl=foot_long(b);int t=ms-n.late;List<int> v=new List<int>();
     for(int i=0;i<e.l.len();i+=1){int lag=0;if(i==C_LEAN||i==C_TILT){lag=60;}if(i==C_HEAD||i==C_BOW){lag=130;}if(i>=C_ARM){lag=90;}v.push(e.l[i].at(t-lag));}
@@ -91,13 +96,12 @@ export Rig at_barre(Performer d,Exercise e,Habit n,int ms,int place){
         feet[1]=new Foot_{ankle:an,way:way_,side:f.side,toes:f.toes*(1024-air)/1024};}
     // The trunk over the hips, the chest upright over tilted hips, breathing.
     int lean=(v[C_LEAN]*WHOLE_TURN/3600)>>10;int breath=turn_sine_((ms+n.late*40+90000)*WHOLE_TURN/3900)>>10;int chest_roll=-roll*18/100;At_ ch=fine_turned(pel.o,-deg(2),lean-deg(2)+breath*deg(1)/2048,chest_roll);At_ mid=fine_turned(pel.o,-deg(1),lean/2,(roll+chest_roll)/2);mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
-    At_ hd=within_reach(ch,fine_turned(p3(0,0,0),-((v[C_HEAD]*WHOLE_TURN/3600)>>10),(v[C_BOW]*WHOLE_TURN/3600)>>10,((v[C_HEAD]*WHOLE_TURN/3600)>>10)/6));P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*74/1000,b.head);hd=nape[JOINTS_];nape.pop();List<At_> upright=necked_(root,ch,ch,spine*145/1000,spine*74/1000,b.head);
-    r.pelvis=pel;r.waist=mid;r.chest=ch;r.neck=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};r.head=hd;r.nape=nape;r.level=upright[JOINTS_];r.straight=upright[4];
+    with_head(r,b,pel,mid,ch,-((v[C_HEAD]*WHOLE_TURN/3600)>>10),(v[C_BOW]*WHOLE_TURN/3600)>>10);
     // Arms. The right one by its lines; the left one from the shoulder to a hand that rests on the barre.
     List<P3> arm=new List<P3>();for(int q=0;q<4;q+=1){int x=0;int y=0;int z=0;for(int w=0;w<4;w+=1){int lag=v[C_ARM+w];if(q>=2){lag=e.l[C_ARM+w].at(t-190);}if(q==0){lag=e.l[C_ARM+w].at(t-20);}string which=ARM_LOW;if(w==1){which=ARM_FORE;}if(w==2){which=ARM_SIDE;}if(w==3){which=ARM_OVER;}List<int> l=signed_nums_(which);x+=l[q*3]*lag;y+=l[q*3+1]*lag;z+=l[q*3+2]*lag;}arm.push(one_long(p3(x/16,y/16,z/16)));}
     P3 rail=p3((BARRE_Z+STAND_Z_)*-PER_MM,(BARRE_Y)*PER_MM,150*per);
-    for(int s=0;s<2;s+=1){int a=1-2*s;P3 ua=arm[0];P3 fa=arm[1];P3 hn=arm[2];P3 pm=arm[3];int sx=b.shoulder*h/2000;int sy=spine*338/1000;if(b.woman){sy=spine*326/1000;}sy-=shoulder_drop(b)*h/1750;P3 so=p3(0,0,0);P3 wrist=p3(0,0,0);
-        for(int turn=0;turn<3;turn+=1){int up=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);so=ch.put(a*(sx-((sx*up)>>20)*12/100),sy+((h*up)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);if(s==1){break;}
+    for(int s=0;s<2;s+=1){int a=1-2*s;P3 ua=arm[0];P3 fa=arm[1];P3 hn=arm[2];P3 pm=arm[3];P3 so=p3(0,0,0);P3 wrist=p3(0,0,0);
+        for(int turn=0;turn<3;turn+=1){so=shoulder_at(b,ch,s,ua);if(s==1){break;}
             // Across the rail, palm down, the wrist a little above it, following the forearm part of the way.
             hn=one_long(p3(fa.x/4+WHOLE*70/100,m_clamp(fa.y,-WHOLE/2,WHOLE/2)/3-WHOLE*12/100,fa.z/4+WHOLE*18/100));if(turn==0){hn=one_long(p3(WHOLE,-WHOLE/8,WHOLE/4));}P3 sq=one_long(p3(-hn.x*(hn.y>>10)/1024,WHOLE-((hn.y*hn.y)>>20),-hn.z*(hn.y>>10)/1024));pm=less_(sq);wrist=along_by(along_by(rail,sq,BARRE_R*PER_MM+17*per),hn,-70*per);
             ua=first_bone(so,wrist,r.arm,r.forearm,p3(-WHOLE*10/100,-WHOLE*80/100,-WHOLE*58/100));fa=one_long(less(wrist,along_by(so,ua,r.arm)));}
@@ -112,3 +116,5 @@ export Rig at_barre(Performer d,Exercise e,Habit n,int ms,int place){
 export const int STAND_Z_=3250;               // how far their heels are from the middle of the room, mm
 P3 roomwards(P3 w){return p3(w.z,w.y,-w.x);}
 void into_room(Rig r,int place){List<At_> l=r.all();for(int i=0;i<l.len();i+=1){At_ q=l[i];P3 o=roomwards(q.o);q.o=p3(o.x+place*PER_MM,o.y,o.z-STAND_Z_*PER_MM);q.x=roomwards(q.x);q.y=roomwards(q.y);q.z=roomwards(q.z);}for(int i=0;i<r.held.len();i+=1){Held q=r.held[i];P3 o=roomwards(q.mid);q.mid=p3(o.x+place*PER_MM,o.y,o.z-STAND_Z_*PER_MM);q.along=roomwards(q.along);}r.rods.clear();}
+// Where each stands along the barre, mm, the first of them foremost.
+export int place_of(int n){return 2900-n*1450;}

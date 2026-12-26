@@ -1,0 +1,14 @@
+// The minuet played once by two simulated hands, and where every bone of them and every key was, written to minuet.txt.     record STEP      reads learnt.txt
+//
+// It needs the hands library as it is on lane/keel/hands (#1312), where the fingers learn; the studio only reads what is written. Whole numbers with spaces between; for
+// each moment, STEP ms apart from nought: for the left hand and then the right, where its wrist is before the bend (x to the player's right from the middle of the keyboard, y from the floor, z
+// towards the player from the front of the keys, 1/100 mm) and its 22 joints (thousandths of a radian); then how many keys are down, and for each its number
+// from the lowest and how far down it is, 1/100 mm. First come 44 STEP FIRST: FIRST is when the music begins, ms. After a last -1, every string
+// struck: its key, when, how fast the key went (mm a second), and whether it was meant.
+string only_numbers_(Tainted text){string s="";for(int i=0;i<text.len();i+=1){int c=text.at(i);if(c==32){s=s+" ";}if(c==45){s=s+"-";}if(c>47&&c<58){s=s+$"{c-48}";}}return s;}
+int main(){List<Tainted> a=args(1,8,16);int step=20;if(a.len()==1){if(let v=validate_int(a[0])){step=m_clamp(v,2,100);}}
+    if(let here=host_start_directory("read,write,create")){if(let text=dir_read(here,"learnt.txt",1048576)){Pianist p=minuet(1);taught(p,lesson_of(only_numbers_(text)));List<string> l=new List<string>();l.push($"44 {step} {LEAD_IN}");int middle_=52*KEY_WIDE/2;
+        for(int t=0;t<=minuet_lasts(1);t+=step){List<string> row=new List<string>();for(int s=0;s<2;s+=1){Part_ q=p.parts[s];row.push($"{(q.arm-middle_+KEY_WIDE/2)*10}");row.push($"{(7250-key_top(q.way)+q.lift(p.t))*10}");row.push($"{-(key_front(q.way)+q.track(q.fore,p.t))*10}");for(int j=0;j<BENDS;j+=1){row.push($"{q_to(q.h.bend(j),1000)}");}}
+            int down=0;List<string> keys=new List<string>();for(int i=0;i<KEYS;i+=1){int d=q_to(p.keys[i].slid,100000);if(d>10){down+=1;keys.push($"{i} {d}");}}row.push($"{down}");l.push(join(row," ")+" "+join(keys," "));p.run(step);}
+        l.push("-1");for(int i=0;i<p.blows.len();i+=1){Blow b=p.blows[i];int meant=0;if(b.meant){meant=1;}l.push($"{b.midi} {b.at_} {b.hard} {meant}");}
+        println($"{p.struck} of {p.due} notes, {p.wrong} other keys");if(dir_write_log(here,"minuet.txt",escape_log(join(l," ")))!=0){println("could not be written");return 1;}return 0;}}return 1;}
