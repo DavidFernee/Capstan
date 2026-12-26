@@ -14,6 +14,12 @@ import subprocess
 import sys
 import tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = Path(__file__).resolve().parents[2]
 # Decision 18: a compiler built here reaches its sources only through the directories
 # bin/capstan-launch opens and passes.
@@ -68,7 +74,7 @@ def check_outcome(observed, status, expected):
 
 
 def main():
-    cc = os.environ.get("CC", "cc")
+    cc = CAPSTAN_LINK
     revision = require(["git", "rev-parse", "HEAD"]).stdout.decode().strip()
     tree = require(["git", "rev-parse", "HEAD^{tree}"]).stdout.decode().strip()
     if require(["git", "status", "--porcelain", "--untracked-files=no"]).stdout:

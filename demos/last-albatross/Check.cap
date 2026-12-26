@@ -1,0 +1,29 @@
+bool inspect(Tainted data,bool sound) {
+ List<int> bytes=new List<int>();
+ for(int i=0;i<data.len();i+=1){bytes.push(data.at(i));}
+ HalyardByteSourceResult made=halyard_source_from_list(bytes,4000000);
+ if(let source=made.source){
+  if(sound){
+   ShantyWaveResult parsed=shanty_wave_parse(source);
+   if(let audio=parsed.wave){
+    ShantyPcmResult decoded=shanty_wave_decode_samples(audio);
+    if(let pcm=decoded.buffer){return pcm.frame_count==480000 && pcm.sample_rate==48000 && pcm.channels==2;}
+   }
+  } else {
+   DeadeyeImageResult result=deadeye_bmp_decode(source);
+   if(let image=result.frame){return image.width==1280 && image.height==720 && deadeye_presentation_frame_valid(image);}
+  }
+ }
+ return false;
+}
+int main(){
+ if(let cwd=host_start_directory("read")){
+  for(int j=0;j<18;j+=1){
+   if(let path=validate_name($"part{j}.wav")){if(let raw=dir_read(cwd,path,4000000)){if(!inspect(raw,true)){println("Audio check failed"); return 1;}}else{return 1;}}else{return 1;}
+   if(let path=validate_name($"shot{j}.bmp")){if(let bmp=dir_read(cwd,path,4000000)){if(!inspect(bmp,false)){println("Frame check failed"); return 1;}}else{return 1;}}else{return 1;}
+   println($"Checked shot {j}");
+  }
+  return 0;
+ }
+ return 1;
+}
