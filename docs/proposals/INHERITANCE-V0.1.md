@@ -1,0 +1,257 @@
+# Inheritance v0.1
+
+**Status:** design proposal for review; nothing here is implemented. Work on the compilers starts only
+after concurrency (#1355) is merged and David has accepted this design.
+**Asked for by:** David, 27 December 2026 (Melbourne)
+**Would amend:** [V0.5 design, section 1](../V0.5-DESIGN.md), which leaves inheritance out and gives no reason
+**Judged by:** the principle that vulnerabilities should be inexpressible
+([construction-safety contract](../architecture/CONSTRUCTION-SAFETY-CONTRACT.md))
+**Repository snapshot:** the experiments in section 9 were run on #1355 at `9b59bbd9`
+
+## 1. Summary
+
+```java
+open struct Person { private int years; int tall; int age() { return self.years; } }
+
+struct Athlete extends Person { int skill; }
+
+int f(Athlete a) { return a.tall + a.age() + a.skill; }     // Person's parts, used as Athlete's own
+```
+
+- An `Athlete` **contains a whole `Person`**, and the compiler lets a program use the person's fields
+  and methods as if they were the athlete's. Improve `Person`, rebuild, and every child has the
+  improvement.
+- **Nothing is ever overridden.** A child adds. It never replaces what its parent does.
+- **A child does not turn into its parent, nor a parent into its child.** A function that wants a
+  `Person` is given the athlete's person, written `a as Person`. Nothing converts the other way.
+- It is **rewritten into ordinary Capstan before it is checked**, as generics are. Every existing rule
+  about secrets, untrusted text, private fields, locks and actors then applies unchanged.
+
+This is less than Java or C++ calls inheritance. Section 3 says why the missing part, overriding, is
+where the vulnerabilities are, and section 7 says what to use in its place.
+
+## 2. The three starting rules, tested
+
+The offer David accepted had three rules. Two do not hold as they were worded.
+
+| Starting rule | Finding | In this design |
+|---|---|---|
+| Nothing can be overridden unless its author allows it, and a method that does a security check never can be | **The second half cannot be enforced.** The compiler recognises Capstan's own checks (`authorize`, policies, `protected` functions, validators). It cannot recognise one a programmer wrote, such as `bool may_enter()` that compares two numbers: whether a method "is a security check" is a question about what its author meant. | Stronger: no method can be overridden at all, so nothing needs to be recognised. |
+| A parent can never be treated as a child | Holds. It is already the rule for every struct: types are equal or they do not fit. | Kept, with no cast, no type test and no "any child of" type. |
+| A class's protections are part of its type; children are checked again when a parent changes; the build stops if a protection got weaker | **The first two hold.** Every build checks the whole program, and a parent's field is always judged by the parent's own rules. **"Got weaker" cannot be enforced from the source alone:** the compiler sees today's text and has no record of yesterday's. Deleting `private` from a parent leaves a correct program with less protection. | A child can never be weaker than its parent (R5). Weaker than last week needs a recorded baseline, which is a separate tool (section 10). |
+
+## 3. Holes looked for, and what closes each
+
+| Hole | How it appears in other languages | Here |
+|---|---|---|
+| A check is skipped | A child overrides `check()` with `return true` | No overriding (R3) |
+| A parent's code calls a child's method that it did not expect | Any overridable call the parent makes on itself | A parent's methods are compiled against the parent and always call the parent's own methods (R3) |
+| Type confusion (CWE-843) | A wrong downcast | No downcast, no type test (R4) |
+| Construction order (CWE-457, CWE-908) | A parent's constructor calls an overridden method on a half-built child | The parent is a complete value before the child exists (R6) |
+| A secret or untrusted text is carried out through a parent type | A child with a `Secret` is handed over as its parent, whose type says nothing of it | `a as Person` is the person only. The child's fields are not in it, so there is nothing to carry (R4) |
+| A replacement returns untrusted data where trusted was promised | An override with a looser signature | No overriding. If it is ever added, signatures must be compared with labels: `type_eq` in `compiler/ast.cap` treats `Tainted int` and `int` as equal, and would let this through by itself (section 7) |
+| **A new method on the parent opens a door on the child** | `KeelPerson` gains `tall(mm)`; now anyone can change the height of an athlete whose training was worked out for the old one | A child that guards anything inherits only what it names (R7). *None of the three starting rules covers this.* |
+| **Someone keeps hold of the parent and changes it behind the child's back** | The parent object was made first and is still held elsewhere | The parent must be new, and the compiler must see that nobody else holds it (R6). *Not covered by the starting rules. Section 9 shows it working against today's hand-written form.* |
+| **A child's new fields are less protected than its parent's** | A `sensitive` parent, and a child that adds a diagnosis anyone may read | Parents with such rules cannot be extended (R5). *Not covered by the starting rules; section 9.* |
+| A linear value is lost or released twice | A copy or a view of a resource | `linear` structs cannot be extended (R5) |
+| A lock is bypassed | A child's field, or a parent's method, reached without the lock | `lockable` structs cannot be extended (R5) |
+| An actor shares state | A reference to an actor's parent part | Actors neither extend nor are extended (R5). An actor may *hold* a struct that extends another |
+| A grant is used for the wrong object | A grant for a parent accepted for a child | Policies take exact types, and a grant is bound to the object's identity. Unchanged |
+| The parent's version is called to dodge the child's stricter one | `Person.m(athlete)` | A guarded child's person cannot be reached from outside its file, so the parent's method is not there to call (R7) |
+| Two parents disagree | Multiple inheritance (CWE-1055) | One parent (R1) |
+| Chains nobody can follow | CWE-1074 | At most 8 levels (R1) |
+
+## 4. Rules
+
+**R1. One parent, by invitation.** `struct C extends P { ... }` requires `P` to be declared
+`open struct P`. `export open struct` may be extended from any file that can see it, and
+`open struct` without `export` only in its own file. A struct has at most one parent, a chain has at
+most 8 levels, and a cycle is an error. In v0.1 neither `P` nor `C` is generic. `open`, `extends`,
+`offering` and `as` are words only in these positions and stay free as names.
+
+**R2. A child has everything its parent has.** `c.f` and `c.m(...)` find the child's own members first,
+then the parent's, and so on up. No level may declare a field or method with the name of an inherited
+one, so what a name means never depends on which is found first. If a parent later gains a name that
+a child already uses, the build stops at the child, except under R7.
+
+**R3. Nothing is overridden.** Inside `P`'s methods `self` is a `P`, and a call on it is `P`'s own
+method, whoever the child is. Which code a call runs is fixed before the program runs and can be read
+from the source.
+
+**R4. The parent inside.** `c as P` is the `P` inside `c`: the same object each time, not a copy, so a
+change made through it shows in `c`. It is written out and never implied, so `assignable` does not
+change. There is no way from a `P` to the `C` around it, no test for which child something is, and no
+type meaning "any child of `P`". A list of people from different sports is
+`List<Person>`, filled with `x as Person`. A list that must give the players back is an enum of them.
+
+**R5. Protection.**
+- `open` cannot be combined with `sensitive`, `linear`, `lockable` or `actor`, and no struct of
+  Seachest can be open. It can be combined with `opaque`: outside its file nobody can make one except
+  through its own functions, and that stays true for a child (R6). A child cannot be `sensitive`, `linear`, `lockable` or `actor`.
+- `public struct C extends P` requires `P` to be `public` too.
+- A field of `P` is always reached as a field of `P`. If it is `private` it belongs to `P`'s file, and
+  the child cannot read, write or initialise it.
+- An `impl` for `P` is not one for `C`. Whoever wrote it had not seen the child. The child writes its own,
+  which may call the inherited methods.
+
+**R6. The parent is made first, and is new.** `new C{P: e, skill: 3}` gives the parent's value under the
+parent's name. `e` is evaluated before `C` exists, so there is no half-built child and no constructor
+order to get wrong, and `P`'s private fields are set only by `P`'s own functions. `e` must be new and
+held by nobody else:
+- `new P{...}` written there; or
+- a call of a function each of whose `return`s is one of these; or
+- a variable given one of these, whose every use before it is given to the child only lends it.
+
+This is the rule a `Secret` or a host handle must already meet to be sent to another actor
+(`check_giving` in #1355; `docs/SPEC.md`, "Sending a host handle or a Secret"), applied in one more place.
+It covers the parent object. An object that a parent's *field* refers to can still be shared, as it can
+for any struct today, and remains the parent's own module's business.
+
+**R7. A child that guards something names what it offers.** If `C` is `opaque` or has a `private` field, it
+must say which inherited methods the rest of the program may use:
+
+```java
+export open opaque struct KeelAthlete extends KeelPerson offering wearing, doing, photo {
+    Able able;
+    KeelAthlete tall(int mm) { ... }     // its own: changing a body starts the training again
+}
+```
+
+- Outside `C`'s file, only the named methods are inherited. The parent's fields, its other methods and
+  `c as P` are not available there.
+- Inside `C`'s file everything is, and `C` may declare a method with the name of one it does not offer.
+  This is not overriding: the parent's code never calls it (R3), and outside only one is visible.
+- There is no "offer everything". An improvement to an offered method reaches the child by itself. A
+  *new* method reaches it when the child's author adds the name.
+- A guarded child can be a parent too. Its own children in other files see what anyone there sees: what it
+  declares and what it offers. So `KeelFootballer extends KeelAthlete` can use `photo`, and cannot reach
+  the person to change their height.
+- A child with nothing private offers everything without saying so. It has nothing to protect.
+
+**R8. Methods that hand back the object.** Keel's calls are chained: `keel_person(7).tall(1690).aged(26)`.
+Declared as returning `KeelPerson`, an inherited `tall` would turn an athlete into a person halfway along the
+chain. So a method may have the result `Self`:
+
+```java
+open struct KeelPerson { Self tall(int mm) { self.tall_mm = mm; return self; } }
+```
+
+Every `return` in it must be `return self;`. On a child, the call gives back the child it was called on,
+which is evaluated once. `Self` may be used only as such a result.
+
+## 5. What it is rewritten into
+
+| Written | Becomes |
+|---|---|
+| `struct C extends P { int skill; }` | `struct C { P parent$; int skill; }` |
+| `c.tall`, `c.age()` | `c.parent$.tall`, `c.parent$.age()` |
+| `c as P` | `c.parent$` |
+| `new C{P: e, skill: 3}` | `new C{parent$: e, skill: 3}` |
+| `c.tall(9)` with result `Self` | `c` is evaluated once, `parent$.tall(9)` is called on it, and the value is `c` |
+
+`$` cannot appear in a written name, so `parent$` cannot be written or collide (`docs/SPEC.md`,
+"Generated names cannot be written"). In a guarded child `parent$` is private to the child's file.
+
+What follows:
+
+- **The rules are inherited because there are none to rewrite.** A parent's field is an access to a `P`,
+  and is judged as one. Whether a child can be sent to an actor, what a public route may show, where a
+  label goes and what may be printed are all worked out by the existing rules from an ordinary struct.
+- **CCAM, both backends, the runtimes and the proofs from CCAM down see nothing new.** No virtual table,
+  no indirect call, no run-time type.
+- **Program size.** A parent's method is compiled once, however many children there are. Copying it into
+  each child would be the other way to do this, and Keel's people alone already use 230,313 of the
+  250,000 nodes a program may have.
+- **Cost at run time.** One more object for each level, and one more step to reach a parent's field.
+
+The rewriting needs the type of the receiver. The instantiation pass already works that out for
+generic calls and is the likely place. The stages after it stay as they are, apart from R6, R7 and the error
+messages, which should say `Person` and never `parent$`. Stage 0 has no types, so it refuses `extends`,
+and the compiler's own sources and Seachest do not use it.
+
+## 6. What must be shown before it is merged
+
+1. **Twin programs.** For each accepted test, the same program with the holding written by hand gives
+   byte-for-byte the same C and the same native program, apart from the generated name.
+2. **One refused program for each rule**, and for each hole in section 3.
+3. **The mixture table.** `extends` against every struct modifier, `private`, generics, interfaces,
+   closures, actors, sendability, public routes, input labels, and constants read too early, each accepted
+   or refused as this document says.
+4. **R6 from both sides.** Every way of keeping the parent (a field, a list, a closure, a returned value,
+   a second name, a call that stores it) is refused.
+5. A model of the rewriting, with a proof that no accepted program can reach a guarded child's parent from
+   outside, or get a child from a parent. The proofs thread decides whether it is written in HOL or Lean.
+6. The CWE catalogue says that inheritance does not exist (CWE-1045, 1055, 1062, 1074, 1086, 1087 and
+   1091). Those entries must be rewritten with the reason that then applies, or say honestly that it no
+   longer is one: a class with many children (CWE-1086) becomes expressible.
+
+## 7. Overriding, if it is ever wanted
+
+What overriding is used for has other forms already, and each is visible where it is used:
+
+- **The parent lets something vary:** it takes a function value or an enum. Temperament in Keel's players
+  is a value given when they are made.
+- **The same operation on unlike things:** an interface, resolved before the program runs.
+- **A child wants its own version for its own users:** R7.
+
+If a real need is left, a later version could let a parent mark a method `replaceable`. That would need at
+least: the same signature exactly, labels, `const` and `take` included; no policy, access rule or protected
+function able to reach a replaceable method; `c as P` refused once something is replaced, since the person
+inside would answer differently from the athlete; and a copy, for each child, of every parent method that
+reaches one. The first thing it would bring back is a home-made check that a child can switch off, and no rule
+here can detect that. The recommendation is not to add it without a program that needs it.
+
+## 8. Is inheritance needed at all?
+
+Holding the parent by hand works today in both backends and already gives "improve it once". This adds:
+
+- shorter programs: `a.age()` in place of `a.person.age()`, with no forwarding methods;
+- three protections that hand-written holding does not have: a parent nobody else holds (R6), a list of what is
+  offered (R7) and no weaker child (R5).
+
+It does not make a program faster or let it do anything it could not do before. Nothing in Keel needs to
+wait for it.
+
+**Moving Keel later.** These make it a change of declaration and not a rewrite:
+
+1. Hold exactly one parent, in a field used for nothing else, and give it when the object is made.
+2. Never give two levels a member with the same name, unless the child hides its parent.
+3. Reach a parent from outside through methods or one function, not through `a.person.body.x`.
+4. Make the parent there and then, from its own function, and keep no other name for it.
+5. Keep children whose numbers depend on each other (training and body) `opaque`, with a short list of
+   forwarding methods. That list becomes `offering`.
+
+## 9. Experiments
+
+Run with the compiler of #1355 at `9b59bbd9`, on the hand-written form (`struct Athlete { Person parent; ... }`).
+
+| Program | Result |
+|---|---|
+| `struct Athlete extends Person` | refused by the parser |
+| An athlete given where a person is wanted, and the reverse | both refused, type mismatch |
+| The child's file reads, writes or initialises the parent's `private` field | refused, `CAP-PRIVATE` |
+| An `opaque` child's parent reached from another file | refused, `CAP-PRIVATE` |
+| A public child's plain parent shown by a public route | refused, `CWE-862` |
+| Plain child of a `linear` parent | refused, `CWE-772` |
+| A `lockable` parent's field without its lock | refused, `CWE-667` |
+| A `Secret` in a child, printed; and the child's sendable class | refused, `CWE-532`; NotSendable |
+| **Plain child of a `sensitive` parent, its own new field printed with no grant** | **accepted**, so R5 is needed |
+| **Two athletes made from one person** | **accepted**: changing one changes the other |
+| **An `opaque` athlete made from a person the caller kept; the caller changes the person** | **accepted**: the sealed athlete's result changed from 1705 to 14, so R6 is needed |
+
+The last three are not faults in today's compiler. They are what holding a reference means, and what a
+word like "inherits" would wrongly suggest cannot happen.
+
+## 10. Open
+
+- **David's choices:** whether children may ever replace a parent's method (recommended: no); and, when
+  the time comes, the merge.
+- **Protections across time.** A file recording each exported struct's protections, checked in CI, would
+  stop a build when one gets weaker. It is useful for every struct and not only for parents, so it is a proposal of
+  its own.
+- **R6's reach.** Chained calls (`keel_person(7).tall(1690)`) must count as new when each method only
+  returns `self` and keeps no other name for it. Whether `check_giving` can show this as it stands has not been
+  tried. If it cannot, the fallback is to accept fewer programs, never to skip the check.
+- **Generic parents and children** are left out of v0.1.
+- **G1.** The first frozen profile of interface I01 covers `int`, `bool` and direct calls only and
+  rejects structs, so this does not change it. It would belong to a later profile.
