@@ -39,6 +39,12 @@ Feet come first. Each is put down at a place on the court and stays there until 
 
 ![Setting off to a wide ball, in a dress that swings](images/running.jpg) ![The hop as the other one strikes](images/hop.jpg)
 
+## Nothing a body cannot do
+
+Whatever a stroke or a run asks for, a player is drawn as `lib/able` gives it back, and from nowhere else. First every foot is made to stay where it is put: where a stroke would have skated it from one place to the next, it is lifted, one foot at a time, and put down where the stroke wants it. A foot that swings past the leg that is stood on goes round it, a heel comes up before an ankle folds too far, and a knee comes in before a hip turns too far. Then Keel athletes' `lib/doable` puts right whatever is left: no joint past where it stops, none faster than has been measured, no arm or leg through the same body.
+
+`programs/able_checks` looks at the result with `lib/possible`, every hundredth of a second, in every stroke by itself and in both players through the whole point: it finds nothing a body cannot do, the hand is where the ball is met to within 15 mm, and the racquet goes through nobody. `programs/crew_checks` does the same for the umpire and the ball crew.
+
 ## The umpire and the ball crew
 
 Everybody watches the ball. The umpire turns from the high chair, and once the point is over the nearest of the four at the back runs to the ball, bends over the front foot and picks it up as it rolls. `work(rally)` works that out from where the ball goes.
@@ -51,11 +57,13 @@ Everybody watches the ball. The umpire turns from the high chair, and once the p
 Rally r=first_point();                      // seven strokes: r.shots, and r.wrong if a rule was broken
 Movement m=stroke(FOREHAND_DRIVE);          // or left_handed(m), raised(m,mm), through_ball_
 Moment w=r.stance(0,ms);                   // a player at any moment of the point, at a stroke or running
+Able e=able_player(r,0);                    // the same as near as a body can do it, which is what is drawn: e.at(ms)
 Work k=work(r);                             // the umpire and the ball crew through the same point: k.at(i,ms), k.ball(ms)
-Athlete a=player_like(IN_WHITE,paints());   // a player as a person, with the body the strokes were worked out for
+Athlete a=player_like(IN_WHITE,paints());   // a player as a person, with the body the strokes were worked out for, and a face, skin and hair that belong together
 ```
 
 - `programs/acting` works out what a player does, by the bones, and writes it down: `acting 0 STROKE LATER` at a stroke, `acting 1 STROKE PART` running to one of the rally's, `acting 2 WHO MS` at a moment of the point. Each holds the half second before, for the clothes to swing through. Drawing is for other programs (`lib/told` is the file between them), because working a rally out and drawing people are together more than the compiler takes.
+- `programs/crew WHICH FROM EVERY MANY` writes down the umpire or one of the ball crew in the same way.
 - `programs/photo FILE SAMPLES WIDE [TURN]` photographs what `acting` wrote, or the hand on the racquet from close by. The player wears a dress or a shirt cut, hung and swung as cloth by [Keel cloth](../../keel-cloth/README.md) (`lib/kit`), a sixtieth of a second at a time. It takes several minutes and up to 5 GB.
 - `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES [PLAYERS]]]` takes the arena from one of nine places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
 - `programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES` takes the rally at a moment, with both players, the ball, the umpire and the ball crew. It writes each player (`programs/acting`, then `programs/figure`) and each of the crew (`programs/crew`, then `programs/figure`) to a file with the athletes, then stands them in the arena. The main camera, 0, uses 12 GB with everybody in: on a 16 GB computer set CAPSTAN_MAX_HEAP=13300000000 for it. The crowd is Keel sport's; the first picture makes it, which takes a quarter of an hour.

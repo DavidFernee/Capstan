@@ -24,7 +24,7 @@ P3 to_long_(P3 a){return p3(q_to(a.x,WHOLE),q_to(a.y,WHOLE),q_to(a.z,WHOLE));}
 export struct Rally { List<P3> seen;List<Player> who;List<Shot> shots;List<string> wrong;List<Run> runs;List<int> run_of;                // runs: those that have been asked for; run_of: which shot each leads up to
     // A player at any moment of the point, in their own terms: they face +z, and `about` turns a place to the court's.
     // Their head turns after the ball, as far as a neck goes.
-    Moment stance(int who,int ms){Moment m=self.stance_(who,ms);Player p=self.who[who];Rig g=boned(p.b,m.p);put_hips_(g,m.hip);P3 h=p3(g.head.o.x/PER_MM,g.head.o.y/PER_MM,g.head.o.z/PER_MM);List<P3> l=new List<P3>();for(int i=-4;i<=4;i+=1){l.push(less(about(self.where_(ms-30+i*30),p.end),h));}m.p=watching(m.p,l);return m;}
+    Moment stance(int who,int ms){Moment m=self.stance_(who,ms);Player p=self.who[who];Rig g=boned(p.b,m.p);put_hips_(g,m.hip);P3 h=p3(g.head.o.x/PER_MM,g.head.o.y/PER_MM,g.head.o.z/PER_MM);List<P3> l=new List<P3>();for(int i=-4;i<=4;i+=1){l.push(less(about(self.where_(ms-30+i*45),p.end),h));}m.p=looking_at(m.p,l);return m;}
     // Where the ball is, mm, from a list made once: every hundredth of a second.
     P3 where_(int ms){if(self.seen.len()==0){Fly b=self.ball(0);for(int t=0;t<=self.after();t+=10){if(t%200==0||t<=self.last().bounced_at){b=self.ball(t);}else{self.rolls_(b,10);}self.seen.push(from_q(b.at));}}return self.seen[m_clamp(ms/10,0,self.seen.len()-1)];}
     Moment stance_(int who,int ms){int next=-1;int last=-1;for(int i=self.shots.len()-1;i>=0;i-=1){if(self.shots[i].who==who){if(self.shots[i].begins()>ms){next=i;}else if(last<0){last=i;}}}
@@ -88,7 +88,7 @@ export Rally rally(Player a,Player c){a.end=-1;c.end=1;List<Player> l=new List<P
 export Rally first_point(){Player a=player(player_build(NEAR_ONE),false,-1);Player c=player(player_build(FAR_ONE),true,1);Rally r=rally(a,c);
     r.serve(true,2600,5300,46000,rpm(1500));r.reply(BACKHAND_DRIVE,1900,8300,30000,rpm(2100));r.reply(FOREHAND_DRIVE,2400,9800,32000,rpm(2900));r.reply(FOREHAND_DRIVE,2200,9700,31000,rpm(2900));r.reply(BACKHAND_SLICE,-900,8600,22000,rpm(-1900));r.reply(FOREHAND_DRIVE,0,9700,30000,rpm(2900));r.reply(FOREHAND_DRIVE,-3500,9400,36000,rpm(2300));return r;}
 // The same pose looking at something: `at_` is where it is from the head at a few moments about now, mm, so that the head follows and does not jerk. The chest stays as it is.
-export Stance watching(Stance p,List<P3> at_){P3 s=p3(0,0,0);for(int i=0;i<at_.len();i+=1){P3 a=one_long(p3(at_[i].x*64,at_[i].y*64,at_[i].z*64));s=p3(s.x+a.x/64,s.y+a.y/64,s.z+a.z/64);}int flat=whole_root_(s.x*s.x+s.z*s.z);if(flat<WHOLE/64){return p;}
+export Stance looking_at(Stance p,List<P3> at_){P3 s=p3(0,0,0);for(int i=0;i<at_.len();i+=1){P3 a=one_long(p3(at_[i].x*64,at_[i].y*64,at_[i].z*64));s=p3(s.x+a.x/64,s.y+a.y/64,s.z+a.z/64);}int flat=whole_root_(s.x*s.x+s.z*s.z);if(flat<WHOLE/64){return p;}
     int yaw=d64_of_(s.x,s.z);int bow=-d64_of_(s.y,flat);int c=p.fine(3);int by=yaw-c;while(by>180*64){by-=360*64;}while(by< -180*64){by+=360*64;}
     // Further round than a neck goes, 72 degrees, the eyes do the rest; and past behind them they do not look.
     int most=72*64;int w=1024-m_clamp((m_abs(by)-110*64)*1024/(50*64),0,1024);by=m_clamp(by,-most,most);int down=m_clamp(bow,p.fine(4)-65*64,p.fine(4)+38*64);Stance q=stance_between(p,p,0,1);q.finely(2,p.fine(6)+(c+by-p.fine(6))*w/1024,p.fine(7)+(down-p.fine(7))*w/1024,p.fine(8)*(1024-w)/1024);return q;}

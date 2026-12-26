@@ -1,0 +1,62 @@
+// Keel tennis: able. Everything a player does, put as near as a body can do it (the athletes' lib/doable), a hundredth of a second at a time. Players are drawn from here and from nowhere else.
+//
+//   Able a=able_stroke(body,played);   Able a=able_player(rally,0);          at a stroke by itself; through a whole point
+//   Moment m=a.at(ms);                                                       how they are then, and where
+//
+// Whatever is moved, the racquet stays in the hand: a hand that holds it keeps its place, and at the moment a ball is met nobody is moved.
+const int LOOKS_=10;                          // ms
+export struct Able { Physique b;Doable d;List<Moment> asked;
+    Moment at(int ms){int i=m_clamp(ms/LOOKS_,0,self.d.many()-1);Stance p=self.d.at(i);if(ms%LOOKS_>0&&i+1<self.d.many()){p=stance_between(p,self.d.at(i+1),ms%LOOKS_,LOOKS_);}Moment m=self.asked[i];return new Moment{p:p,l:m.l,hip:boned(self.b,p).pelvis.o,on:m.on};}
+    int changed(){return self.d.changed();} }
+// The same pose with its hips where they are on the court, mm for mm.
+Stance placed_(Physique b,Moment m){Stance p=stance_between(m.p,m.p,0,1);p.on=-1;p.up=m.p.up;p.n[0]=0;p.n[2]=0;P3 h=boned(b,p).pelvis.o;p.n[0]=(m.hip.x-h.x)/PER_MM;p.n[2]=(m.hip.z-h.z)/PER_MM;p.up=p.up+(m.hip.y-h.y)/PER_MM;return p;}
+// ---- steps
+// The strokes were written pose by pose, and between two poses with both feet down a foot would skate from one place to the next. Here it stays where it is put until it has to go, and then it is lifted, one foot at a time, and
+// put down where the stroke wants it. SUPPOSED: how far out of place a foot is let get, and how long a small step takes.
+const int OUT_OF_PLACE=70;const int STEP_TAKES=200;const int LONGEST_STEP=420;                    // mm; ms
+struct Tread_ { P3 at;P3 last;P3 from;P3 to;int since;int till;bool up;bool off; }                         // at: where it is held; last: where it was a moment ago; from, to: of a step under way, from `since` to `till`; up: stepping; off: in the air because the stroke says so
+int flat_apart_(P3 a,P3 c){return far_apart(p3(a.x,0,a.z),p3(c.x,0,c.z))/PER_MM;}
+// In the air is more than a finger's breadth up at some time between two touches, and not down again until it has stopped going along.
+const int LANDS_AT=1200;                                                                        // mm a second
+List<bool> in_the_air_(List<int> low,List<int> fast,List<Moment> l){List<bool> o=new List<bool>(low.len(),false);int i=0;while(i<low.len()){if(low[i]<=6*PER_MM){i+=1;continue;}int j=i;int most=0;while(j<low.len()&&low[j]>6*PER_MM){most=m_max(most,low[j]);if(l[j].on==IN_AIR){most=WHOLE;}j+=1;}if(most>25*PER_MM){while(j<low.len()&&fast[j]>LANDS_AT){j+=1;}int k=i;while(k>0&&fast[k-1]>LANDS_AT&&!o[k-1]){k-=1;}while(k<j){o[k]=true;k+=1;}}i=j;}return o;}
+// Where an ankle would flick quicker than one goes, as a running foot is lifted or put down, which way it points is taken from a little before and a little after as well.
+const int FLICKS=13;                                                                            // degrees in a hundredth of a second
+void eased_ankles_(List<List<Print_>> ask,List<List<int>> ankles){int n=ask.len();for(int s=0;s<2;s+=1){List<P3> toes=new List<P3>();for(int i=0;i<n;i+=1){int most=0;for(int k=m_max(i-4,1);k<=m_min(i+4,n-1);k+=1){most=m_max(most,m_abs(ankles[s][k]-ankles[s][k-1]));}P3 v=p3(0,0,0);for(int k=-3;k<=3;k+=1){P3 q=ask[m_clamp(i+k,0,n-1)][s].toe;v=p3(v.x+q.x/8,v.y+q.y/8,v.z+q.z/8);}if(most>FLICKS){toes.push(one_long(v));}else{toes.push(ask[i][s].toe);}}
+        for(int i=0;i<n;i+=1){ask[i][s]=new Print_{ball:ask[i][s].ball,toe:toes[i]};}}}
+// A foot that swings through goes round the leg that is stood on, on its own side, and begins to in good time.
+const int ROUND_BY=150;                                                                         // mm from ankle to ankle
+const int IN_TIME=15;                                                                           // hundredths of a second before and after
+List<P3> goes_round_(List<List<Print_>> ask,List<List<bool>> air,List<P3> sides,int s){int n=ask.len();List<int> by=new List<int>();for(int i=0;i<n;i+=1){int d=ROUND_BY;if(air[s][i]&&!air[1-s][i]){P3 a=less(ask[i][s].ball,ask[i][1-s].ball);int near=flat_apart_(ask[i][s].ball,ask[i][1-s].ball);if(near<ROUND_BY){int out=dot_(a,sides[i])/PER_MM*(1-2*s);d=out+ROUND_BY-whole_root_(m_max(ROUND_BY*ROUND_BY-m_max(near*near-out*out,0),0));}}by.push(m_max(ROUND_BY-d,0));}
+    List<P3> l=new List<P3>();for(int i=0;i<n;i+=1){int most=0;if(air[s][i]){for(int k=m_max(i-IN_TIME,0);k<=m_min(i+IN_TIME,n-1);k+=1){most=m_max(most,by[k]*smooth_((IN_TIME-m_abs(k-i))*1024/IN_TIME)/1024);}
+            int edge=IN_TIME;for(int k=1;k<IN_TIME;k+=1){if((i-k>=0&&!air[s][i-k])||(i+k<n&&!air[s][i+k])){edge=k;break;}}most=most*smooth_(edge*1024/IN_TIME)/1024;}P3 v=sides[i];l.push(p3(((v.x*most)>>20)*PER_MM*(1-2*s),0,((v.z*most)>>20)*PER_MM*(1-2*s)));}return l;}
+// A knee is brought in where the thigh would be turned further than a hip lets it.
+const int TURNED_=62;                                                                           // degrees; the watch lets 65 by
+void unwound_(Physique b,Stance p,P3 h,List<Print_> f,List<P3> knees,int i,List<bool> held){for(int s=0;s<2;s+=1){P3 k=knees[i*2+s];for(int go=0;go<8;go+=1){Rig r=boned(b,p);if(m_abs(joints_of(r)[7+s*10])<=TURNED_){break;}k=one_long(partly_to(k,one_long(p3(r.pelvis.z.x,0,r.pelvis.z.z)),160));int _short=leg_to(b,p,s,h,f[s],k,held[s]);settled_(b,p,h);}}}
+export List<Moment> stepped(Physique b,List<Moment> l,List<int> mets){int n=l.len();List<List<Print_>> ask=new List<List<Print_>>();List<List<int>> lows=new List<List<int>>();lows.push(new List<int>());lows.push(new List<int>());List<P3> knees=new List<P3>();List<P3> sides=new List<P3>();List<List<int>> ankles=new List<List<int>>();ankles.push(new List<int>());ankles.push(new List<int>());
+    for(int i=0;i<n;i+=1){Stance p=placed_(b,l[i]);Rig r=boned(b,p);ask.push(prints_(b,p,l[i].hip));sides.push(one_long(p3(r.pelvis.x.x,0,r.pelvis.x.z)));List<P3> q=soles_of_(b,r);List<int> j=joints_of(r);for(int s=0;s<2;s+=1){ankles[s].push(j[9+s*10]);lows[s].push(m_min(q[s*2].y,q[s*2+1].y));P3 out=less(r.shin[s].o,partly_to(r.thigh[s].o,r.foot[s].o,512));out=p3(out.x,0,out.z);if(far_apart(out,p3(0,0,0))<30*PER_MM){out=p.w(s,8);out=p3(out.x*1000,0,out.z*1000);}knees.push(one_long(out));}}
+    List<List<Print_>> wrote=new List<List<Print_>>();for(int i=0;i<n;i+=1){List<Print_> two=new List<Print_>();two.push(ask[i][0]);two.push(ask[i][1]);wrote.push(two);}eased_ankles_(ask,ankles);
+    List<List<bool>> air=new List<List<bool>>();List<List<int>> pace=new List<List<int>>();for(int s=0;s<2;s+=1){List<int> fast=new List<int>();for(int i=0;i<n;i+=1){int j=m_min(i+1,n-1);fast.push(flat_apart_(ask[m_max(j-1,0)][s].ball,ask[j][s].ball)*1000/LOOKS_);}air.push(in_the_air_(lows[s],fast,l));pace.push(fast);}List<List<P3>> round=new List<List<P3>>();for(int s=0;s<2;s+=1){round.push(goes_round_(ask,air,sides,s));}List<Tread_> f=new List<Tread_>();for(int s=0;s<2;s+=1){P3 o=ask[0][s].ball;f.push(new Tread_{at:o,last:o,from:p3(0,0,0),to:o,since:0,till:1,up:false,off:air[s][0]});}
+    List<List<Print_>> put=new List<List<Print_>>();List<List<bool>> held=new List<List<bool>>();List<int> sinks=new List<int>();
+    for(int i=0;i<n;i+=1){int far=99999;for(int k=0;k<mets.len();k+=1){far=m_min(far,m_abs(mets[k]-i*LOOKS_));}List<Print_> two=new List<Print_>();List<bool> down=new List<bool>();
+        for(int s=0;s<2;s+=1){Tread_ t=f[s];P3 q=ask[i][s].ball;if(air[s][i]){if(!t.off){t.off=true;t.from=p3(t.last.x-q.x,0,t.last.z-q.z);t.up=false;t.since=i;t.till=i+1;while(t.till<n&&air[s][t.till]&&t.till<i+15){t.till+=1;}}}else if(t.off){t.off=false;t.at=q;}
+            if(t.up&&i>=t.till){t.up=false;t.at=t.to;}}
+        // Who has to go: whoever is furthest out of place, now or in a moment, if the other foot is down.
+        int goes=-1;int most=OUT_OF_PLACE;for(int s=0;s<2;s+=1){Tread_ t=f[s];Tread_ o=f[1-s];if(t.off||t.up||o.off||o.up||far<60){continue;}int j=m_min(i+8,n-1);bool leaves=false;for(int k=i;k<=j;k+=1){if(air[s][k]||air[1-s][k]){leaves=true;}}if(leaves){continue;}int d=m_max(flat_apart_(ask[i][s].ball,t.at),flat_apart_(ask[j][s].ball,t.at));if(d>most){most=d;goes=s;}}
+        if(goes>=0){Tread_ t=f[goes];int e=m_min(i+STEP_TAKES/LOOKS_,n-1);while(e+1<n&&e<i+LONGEST_STEP/LOOKS_&&!air[goes][e+1]&&flat_apart_(ask[e][goes].ball,ask[e+1][goes].ball)*1000/LOOKS_>900){e+=1;}int look=m_min(e+12,n-1);while(look>e&&(air[goes][look]||flat_apart_(ask[look][goes].ball,ask[e][goes].ball)>250)){look-=1;}t.up=true;t.from=t.at;t.to=ask[look][goes].ball;t.since=i;t.till=m_max(e,i+1);}
+        for(int s=0;s<2;s+=1){Tread_ t=f[s];Print_ q=ask[i][s];P3 o=p3(t.at.x,q.ball.y-lows[s][i],t.at.z);if(t.off){int w=1024-smooth_((i-t.since)*1024/(t.till-t.since));o=p3(q.ball.x+t.from.x*w/1024,q.ball.y+m_max(m_clamp((pace[s][i]-400)/150,0,15)*PER_MM-lows[s][i],0),q.ball.z+t.from.z*w/1024);}
+            if(t.up){int u=(i-t.since)*1024/(t.till-t.since);P3 g=partly_to(t.from,t.to,smooth_(u));int high=m_min(35+flat_apart_(t.from,t.to)/6,90);o=p3(g.x,o.y+high*PER_MM*u/1024*(1024-u)/256,g.z);}if(t.off){P3 g=round[s][i];o=p3(o.x+g.x,o.y,o.z+g.z);}t.last=o;two.push(new Print_{ball:o,toe:q.toe});down.push(!t.off&&!t.up);}
+        put.push(two);held.push(down);
+        int short_=0;for(int s=0;s<2;s+=1){if(down[s]&&far_apart(two[s].ball,ask[i][s].ball)>PER_MM){Stance p=placed_(b,l[i]);short_=m_max(short_,leg_to(b,p,s,l[i].hip,two[s],knees[i*2+s],true));}}sinks.push(m_min(short_,90*PER_MM));}
+    // Where a leg is too short for that the hips come down, a little before and a little after as well, but not as a ball is met.
+    List<Moment> o=new List<Moment>();for(int i=0;i<n;i+=1){int sink=0;for(int k=-12;k<=12;k+=1){if(i+k>=0&&i+k<n){sink=m_max(sink,sinks[i+k]*(1024-k*k*7)/1024);}}for(int k=0;k<mets.len();k+=1){sink=sink*m_min(m_abs(mets[k]-i*LOOKS_)*1024/150,1024)/1024;}
+        Moment m=l[i];P3 h=p3(m.hip.x,m.hip.y-sink,m.hip.z);List<int> j=joints_of(boned(b,placed_(b,m)));bool any=sink>PER_MM||m_abs(j[7])>TURNED_||m_abs(j[17])>TURNED_;for(int s=0;s<2;s+=1){any=any||far_apart(put[i][s].ball,wrote[i][s].ball)>PER_MM||far_apart(put[i][s].toe,wrote[i][s].toe)>WHOLE/200;}if(!any){o.push(m);continue;}
+        Stance p=placed_(b,m);for(int s=0;s<2;s+=1){int _short=leg_to(b,p,s,h,put[i][s],knees[i*2+s],held[i][s]);}settled_(b,p,h);unwound_(b,p,h,put[i],knees,i,held[i]);o.push(new Moment{p:p,l:m.l,hip:h,on:m.on});}
+    return o;}
+// Twice, for what putting one thing right does to the next.
+export Doable doable_twice(Physique b,List<Stance> l,int ms,List<int> holds,int met){Doable d=doable_holding(b,l,ms,holds,met);List<Stance> again=new List<Stance>();for(int i=0;i<d.many();i+=1){again.push(d.at(i));}return doable_holding(b,again,ms,holds,met);}
+Able able_(Physique b,List<Moment> written,List<int> holds,List<int> mets){List<Moment> asked=stepped(b,written,mets);int met=-1;if(mets.len()==1){met=mets[0];}List<Stance> l=new List<Stance>();for(int i=0;i<asked.len();i+=1){l.push(placed_(b,asked[i]));}return new Able{b:b,d:doable_twice(b,l,LOOKS_,holds,met),asked:asked};}
+int holding_(int hand,int hands){if(hands>1){return 3;}return 1+hand;}
+export Able able_stroke(Physique b,Played g){List<Moment> l=new List<Moment>();List<int> h=new List<int>();for(int t=0;t<=g.m.lasts();t+=LOOKS_){l.push(new Moment{p:g.at(b,t),l:g.m.led_at(t),hip:g.hip_at(t),on:g.m.on_at(t)});h.push(holding_(g.m.limb,g.m.hands));}List<int> mets=new List<int>();mets.push(g.m.strikes);return able_(b,l,h,mets);}
+export Able able_player(Rally r,int who){Player p=r.who[who];int hand=RIGHT_SIDE;if(p.left){hand=LEFT_SIDE;}List<Moment> l=new List<Moment>();List<int> h=new List<int>();for(int t=0;t<=r.after();t+=LOOKS_){l.push(r.stance(who,t));int hands=1;for(int i=0;i<r.shots.len();i+=1){Shot s=r.shots[i];if(s.who==who&&t>=s.begins()&&t<=s.ends()){hands=s.m.hands;}}h.push(holding_(hand,hands));}List<int> mets=new List<int>();for(int i=0;i<r.shots.len();i+=1){if(r.shots[i].who==who){mets.push(r.shots[i].at);}}return able_(p.b,l,h,mets);}
+// Who plays which stroke in the pictures.
+export int plays_(int stroke){if(stroke==BACKHAND_DRIVE||stroke==FOREHAND_VOLLEY){return IN_YELLOW;}if(stroke==FLAT_SERVE||stroke==SMASH){return IN_WHITE;}return THE_MAN;}

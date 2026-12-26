@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../../.."; T=research/keel-athletes/tennis; mkdir -p "$T/bui
 . "$T/sources.sh"
 make_() { out=$1; shift; rm -f "$T/build/$out"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$T/build/$out" "$@" && chmod 700 "$T/build/$out"; }
 bad=0
-for p in ball stroke run; do make_ "${p}_checks" $MEASURED "$T/programs/${p}_checks.cap"; "$T/build/${p}_checks" || bad=1; done
+for p in ball stroke run able; do make_ "${p}_checks" $MEASURED "$T/programs/${p}_checks.cap"; "$T/build/${p}_checks" || bad=1; done                                     # able: nobody does what a body cannot
 make_ settle $MEASURED "$T/programs/settle.cap"
 make_ acting $MEASURED "$T/programs/acting.cap"
 make_ photo $(leaving borne $KITTED) lib/shroud/png.cap "$T/programs/photo.cap"

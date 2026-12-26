@@ -3,4 +3,5 @@
   players, the ball, an umpire and a ball crew on its court, as a still or as a film. Each stroke has its own grip, and the arm is worked out from it.
   Between strokes players recover, hop as the other one strikes and go to the ball, sideways or at a run; everybody's head follows the
   ball, and after the point one of the ball crew fetches it. In stills the
-  players' clothes hang and swing as cloth does.
+  clothes of everybody on court hang and swing as cloth does. Everybody is drawn only in stances a body can do: no foot slides, no joint goes
+  past where it stops and nothing goes through anything, checked through every stroke and a whole point.

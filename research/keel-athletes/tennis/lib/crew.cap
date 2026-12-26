@@ -26,7 +26,7 @@ export Stance waits_(Physique b,int i){if(i==0){return in_the_chair_();}if(i<3){
 Stance in_the_chair_(){Stance p=sitting();p.chest(0,10,0);p.head(0,8,0);for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*18,-94,28);p.forearm(s,-a*20,-50,84);p.hand(s,-a*26,-40,88);p.palm(s,-a*30,-88,-30);p.fingers(s,300,60,240);}
     p.shin(RIGHT_SIDE,-3,-98,6);p.shin(LEFT_SIDE,3,-98,6);p.up=CHAIR_FOOT;return p;}
 // Standing with the arms hanging as near as this body lets them.
-Stance at_ease_(Physique b){Stance p=standing_pose();int out=20+m_min(b.fat,1300)*12/1000+b.muscle*7/1000;if(b.woman){out+=5;}for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*out,-97,-4);p.forearm(s,a*(out-6-m_min(b.fat,900)*5/1000),-94,20+a*3);p.hand(s,a*4,-96,16);p.palm(s,-a*96,0,-20);p.fingers(s,300,100,280);p.thigh(s,a*(6+b.fat*3/1000),-99,2+a*2);p.shin(s,a*2,-99,-3);}return p;}
+Stance at_ease_(Physique b){Stance p=standing_pose();int out=20+m_min(b.fat,1300)*12/1000+b.muscle*7/1000;if(b.woman){out+=5;}for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*out,-97,-4);p.forearm(s,a*(out-m_min(b.fat,900)*5/1000),-94,17);p.hand(s,a*4,-96,16);p.palm(s,-a*96,0,-20);p.fingers(s,300,100,280);p.thigh(s,a*(6+b.fat*3/1000),-99,2+a*2);p.shin(s,a*2,-99,-3);}return p;}
 // ---- during a point
 export struct Poised { Stance p;Post at; }
 export struct Work { Rally r;List<Physique> who;int fetcher;List<Run> go;int sets_off;int has_it;          // go: the run to the ball, bending to it, and up again
@@ -36,16 +36,18 @@ export struct Work { Rally r;List<Physique> who;int fetcher;List<Run> go;int set
         // Where the head would be turned at nine moments about this one, and it is turned to the middle of them: a ball that goes by close does not whip it round.
         P3 h=boned(b,p).head.o;h=p3(h.x/PER_MM,h.y/PER_MM,h.z/PER_MM);int yaw=0;int bow=0;int roll=0;for(int k=-4;k<=4;k+=1){int t=ms-40+k*50;P3 c=less(own_to_(q,on_floor_(self.r.where_(m_min(t,self.has_it)))),h);
             // With the ball in their hand they look up again, across the court.
-            if(away&&t>self.has_it){c=partly_to(c,p3(0,-250,6000),smooth_((t-self.has_it)*1024/700));}List<P3> l=new List<P3>();for(int n=0;n<9;n+=1){l.push(c);}Stance s=watching(p,l);yaw+=s.fine(6);bow+=s.fine(7);roll+=s.fine(8);}
+            if(away&&t>self.has_it){c=partly_to(c,p3(0,-250,6000),smooth_((t-self.has_it)*1024/700));}List<P3> l=new List<P3>();for(int n=0;n<9;n+=1){l.push(c);}Stance s=looking_at(p,l);yaw+=s.fine(6);bow+=s.fine(7);roll+=s.fine(8);}
         // The shoulders come round with the head, a little.
         Stance s=stance_between(p,p,0,1);s.finely(2,yaw/9,bow/9,roll/9);if(i==0||(i>2&&!away)){s.finely(1,p.fine(3)+(yaw/9-p.fine(6))/5,p.fine(4),p.fine(5));}return new Poised{p:s,at:q};}
     P3 ball(int ms){if(ms<self.has_it){return on_floor_(self.r.where_(ms));}Poised w=self.at(self.fetcher,ms);P3 a=grasp_(self.who[self.fetcher],w.p);return floor_of_(w.at,p3(a.x/PER_MM,a.y/PER_MM,a.z/PER_MM));} }
+// One of them at `many` moments, `every` thousandths of a ms from `from` on, put as near as a body can do it (the athletes' lib/doable), in the terms of where they wait. They are drawn from here.
+export Doable crew_doable(Work w,int i,int from,int every,int many){Post own=crew_post(i);Physique b=w.who[i];List<Stance> l=new List<Stance>();for(int k=0;k<many;k+=1){Poised q=w.at(i,m_clamp(from+every*k/1000,0,w.r.after()));P3 a=own_to_(own,p3(q.at.x,0,q.at.z));Stance p=stance_between(q.p,q.p,0,1);p.on=-1;p.up=q.p.up;p.n[0]=q.p.n[0]+a.x;p.n[2]=q.p.n[2]+a.z;l.push(p);}return doable_twice(b,l,m_max(every/1000,1),new List<int>(),-1);}
 // From the arena's floor to somebody's own terms, and back.
 export P3 own_to_(Post q,P3 a){int x=a.x-q.x;int z=a.z-q.z;return p3(q.dz*x-q.dx*z,a.y,q.dx*x+q.dz*z);}
 P3 floor_of_(Post q,P3 a){return p3(q.x+q.dz*a.x+q.dx*a.z,a.y,q.z+q.dz*a.z-q.dx*a.x);}
 P3 on_floor_(P3 court){return p3(court.z,court.y,-court.x);}
 // Bent over the front foot, the left, reaching down for something on the ground so high, mm; the hips are STOOPS_TO of their height up. The chest goes down until the hand is there.
-const int STOOPS_TO=310;const int BENDS_FOR=640;const int RISES_FOR=900;               // thousandths; ms. SUPPOSED, all three
+const int STOOPS_TO=340;const int BENDS_FOR=640;const int RISES_FOR=900;               // thousandths; ms. SUPPOSED, all three
 Stance picking_up_(Physique b,int high){Stance p=at_ease_(b);p.pelvis(-8,34,0);p.chest(-14,50,0);p.head(-8,30,0);p.upper_arm(RIGHT_SIDE,-8,-96,24);p.forearm(RIGHT_SIDE,2,-98,16);p.hand(RIGHT_SIDE,2,-94,34);p.palm(RIGHT_SIDE,20,-30,-90);p.fingers(RIGHT_SIDE,420,120,420);
     p.upper_arm(LEFT_SIDE,30,-78,30);p.forearm(LEFT_SIDE,-34,-60,72);p.hand(LEFT_SIDE,-40,-50,76);p.fingers(LEFT_SIDE,300,80,280);P3 h=p3(0,b.tall*STOOPS_TO/1000*PER_MM,0);int low=30;int most=100;while(most-low>1){int m=(low+most)>>1;p.chest(-14,m,0);settled_(b,p,h);if(grasp_(b,p).y>high*PER_MM){low=m;}else{most=m;}}return p;}
 // The middle of a ball in the right hand.
