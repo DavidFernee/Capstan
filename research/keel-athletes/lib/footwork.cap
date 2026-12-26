@@ -182,8 +182,11 @@ export void leg_to_(Physique b,Stance p,int s,P3 to,P3 pole){Rig r=boned(b,p);P3
     p.thigh(s,thigh.x,thigh.y,thigh.z);p.shin(s,shin.x,shin.y,shin.z);p.knee(s,w.x,w.y,w.z);hips_to_(b,p,r.pelvis.o.y);}
 export void hips_to_(Physique b,Stance p,int y){p.on=-1;p.up=p.up+(y-boned(b,p).pelvis.o.y)/PER_MM;}
 export Footstep_ footprint_(Tread t,int s,int ms){List<Footstep_> l=t.feet[s];int k=0;while(k+1<l.len()&&l[k+1].from_<=ms){k+=1;}return l[k];}
+// A foot in the air goes round the leg they stand on.
+export void keeps_clear_(List<Lifted_> l,int face){int si=tenths_sine_(face)>>10;int co=tenths_cosine_(face)>>10;int x=(l[0].at_.x-l[1].at_.x)/PER_MM;int z=(l[0].at_.z-l[1].at_.z)/PER_MM;int by=crowds_((x*co-z*si)/1024,(x*si+z*co)/1024);if(by<=0){return;}int one=by;int two=0;if(l[0].down&&l[1].down){return;}if(l[0].down){one=0;two=by;}else if(!l[1].down){one=by/2;two=by/2;}
+    l[0].at_=to_her_side_(l[0].at_,face,one*PER_MM,0);l[1].at_=to_her_side_(l[1].at_,face,-two*PER_MM,0);}
 export void steps_in(Physique b,Tread t,int i,Stance p,int near){int v=t.fast[i];int low=t.high[i]*(1000-m_max(1400-v,0)*near/1024*70/1400)/1000;List<Lifted_> f=new List<Lifted_>();
-    for(int s=0;s<2;s+=1){f.push(foot_at_(b,t,s,i*t.step));}
+    for(int s=0;s<2;s+=1){f.push(foot_at_(b,t,s,i*t.step));}keeps_clear_(f,t.face[i]);
     hips_to_(b,p,low);Rig r=boned(b,p);int long_=(r.leg+r.shank)*996/1000;
     // Leaning tips the pelvis, which takes a hip a little further from its foot: the hips give by as much.
     int sink=0;for(int s=0;s<2;s+=1){if(f[s].down){P3 h=r.thigh[s].o;P3 c=f[s].at_;int x=h.x-c.x;int z=h.z-c.z;sink=m_max(sink,h.y-c.y-whole_root_(m_max(long_*long_-x*x-z*z,long_*long_/4)));}}
