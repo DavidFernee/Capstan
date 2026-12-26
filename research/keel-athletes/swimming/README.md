@@ -20,7 +20,8 @@ w.step();                                                 // 1/200 s more
 Athlete a=in_the_water(0,paints());a.placed=w.lay(rigged(a.b,nearest_doable(a.b,w.c.at(w.phase))),0,TOP_);      // a picture of that very moment
 ```
 
-`programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE DRILL` takes the pictures, and `programs/swim_checks PART` (0 to 7) holds it to the figures below.
+`programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE DRILL` takes the pictures, and `programs/swim_checks PART` (0 to 9) holds it to the figures below.
+`web/make.sh OUT` makes a page that plays in a browser: a woman and a man dive, swim and turn, seen from the poolside, under water or above, with the water worked out here and drawn there.
 
 ![Under water](images/under-water.jpg)
 
@@ -78,13 +79,40 @@ What it turned up, and what was mended:
 
 At 2.0 m/s the legs still push four times as hard as was measured (32 N against 8.5). Something that spoils a kick at speed is missing.
 
+## Dive, push-off and tumble turn
+
+`lib/walls.cap` pushes a swimmer off a wall or a block with their own legs, lets them fly by gravity, and glides, kicks and turns them by the same water. A turn begins at whatever distance
+lets that one person's feet land, and 60 of 60 different swimmers land it.
+
+| | Measured, men and women | Ours |
+|---|---|---|
+| Time from the signal to leaving the block | 0.71 s | 0.745 and 0.76 |
+| Speed off the block | 4.67 and 4.56 m/s | 4.26 and 3.9: **too slow** |
+| Where the head goes in | 3.12 and 2.75 m | 3.02 and 2.84 |
+| Deepest | 0.88 and 0.94 m | 0.98 and 0.89 |
+| Feet on the wall in a turn | 0.37 and 0.30 s | 0.32 |
+| Hardest push on it | 1061 and 1044 N; 973 in another study | 990 to 1550 |
+| Speed off the wall | 2.19 and 1.83 m/s | 2.48 and 2.27: **too fast** |
+
+## The water's side of it
+
+`lib/wake.cap` tells [keel-physics' splash](../../keel-physics/lib/splash.cap) how each piece of the body bears on the water and goes through its surface. The bow wave, the trough beside
+the body, the wake, foam, bubbles and drops come from that, and `programs/splash_checks.cap` there holds them to Kelvin's wake and to the bubble sizes measured in breaking waves.
+
+## Bodies
+
+Swimmers have the lats and shoulders that their hours in the water would give them. Thirty-three trained men measured 47.1 cm across the deltoids, give or take 1.9, and 99.5 cm round the chest,
+give or take 5.2. Ours are 49 to 55 cm and about 110: **too deep in the chest and too wide**. The published widths of shoulder bone agree.
+
 ## What is not here
 
-- The bow wave holds a swimmer back, by a rule, but the surface stays flat: no wake or splash is worked out. The white water in the pictures is laid on where hands and feet break the surface, and there are no bubbles.
+
+- The waves do not push back on the swimmer yet: the bow wave holds them back by a rule, beside the waves that are drawn. Waves do not break, and do not bounce off walls or ropes.
+- On the page, going from a dive or a turn into the stroke is a blend of the two movements, not a swim worked out in one piece. The hedge and the sky are drawn, not a real pool.
 - The trunk rolls because the stroke says so, not because the water turns it. Both arms do the same thing half a stroke apart; real swimmers favour a side.
-- Set by eye: how far the hips roll, when the head turns, how deep a breath is, the beginner's wasted hand, bare toes, the swimming cap and the ripples.
+- Set by eye: how far the hips roll, when the head turns, how deep a breath is, the beginner's wasted hand, bare toes, how long foam lasts and the ripples.
 - How the kick is shared between hip and knee is taken from a study of a different kick, with both legs together under water, because we found no figures for this one.
-- Only front crawl. No starts, turns, or other strokes yet.
+- Only front crawl: no other strokes, and no dolphin kicks under water after a dive or a turn.
 
 ## Sources
 
@@ -116,3 +144,12 @@ Found on the web unless it says otherwise. Papers marked "not read in full" were
 | Hip and knee in a kick, both legs together | [Yamakawa and others 2022](https://doi.org/10.3389/fspor.2022.829618) |
 | Weight of each part of a body | Winter, *Biomechanics and Motor Control of Human Movement* |
 | Colour of deep water | Pope and Fry 1997, *Applied Optics* 36 |
+| Tumble turns: time on the wall, push, speeds, where the turn begins | [PMC9354539](https://pmc.ncbi.nlm.nih.gov/articles/PMC9354539), [Puel 2023](https://doi.org/10.52082/jssm.2023.571) and [PMC6409673](https://pmc.ncbi.nlm.nih.gov/articles/PMC6409673) |
+| Racing starts: block, flight, entry, depth | [elite starts](https://ojs.ub.uni-konstanz.de/cpa/article/view/6050/5530), [Honda](https://coachsci.sdsu.edu/swim/biomechs/honda.htm), [van Dijk 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7598512), [Thng 2020](https://peerj.com/articles/9208) |
+| How a swimmer turns over in the air | [Taladriz 2016](https://doi.org/10.1016/j.jbiomech.2016.04.012) (not read in full) |
+| Drag gliding under water | [Tor](https://coachsci.sdsu.edu/swim/hydros/tor.htm) |
+| Bodies of trained swimmers | [33 men](https://wnus.usz.edu.pl/public_files/6/articles/1/190/1/367.pdf), [PeerJ 14635](https://doi.org/10.7717/peerj.14635), [Cortesi 2020](https://doi.org/10.3390/ijerph17062002), found through PubMed |
+| Wave drag from towing: 13.7 per cent at 1.7 m/s, 11.5 at 2.1 | [Banks 2014](https://eprints.soton.ac.uk/371941) |
+| Sizes of bubbles in breaking waves | [Deane and Stokes 2002](https://doi.org/10.1038/nature00967) |
+| Lane ropes: 150 mm polyethylene discs on a 4 mm cable | [Malmsten](https://www.klubben.no/media/multicase/documents/1010002_information_gold_racing_line.pdf) and [Anti Wave](https://www.srsmith.com/media/177298/anti-wave-lane-line-data-sheet-1218.pdf) |
+| Caps and suits: silicone, and knits for swimwear | [Wacker](https://www.wacker.com/h/en-us/medias/6858-EN.pdf) and [PMC12692783](https://pmc.ncbi.nlm.nih.gov/articles/PMC12692783), in `research/keel-materials` |

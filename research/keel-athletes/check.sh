@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $(without "png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(without "swim_cap suit png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
@@ -39,6 +39,9 @@ swimmers=""; for i in 0 1 2 3 4 5 6 7 8 9; do "$N/build/swim_checks" $i > "$N/bu
 for i in $swimmers; do wait "$i" || bad=1; done; cat "$N"/build/swim_[0-9].txt
 make_ swim_trial $SKILLED $SWIMMING "$N/swimming/programs/trial.cap"
 make_ swims $SWIMMERS "$N/swimming/lib/pool.cap" "$N/swimming/programs/swims.cap"
+# What the page in swimming/web is made with: nobody is drawn, so one has no hair and neither has grass.
+make_ page_clips $(hairless "touch feeling crowd gait outline three sports likeness tape scenes plays anyone oval") "$N/lib/no_grass.cap" $POSSIBLE "$N/training/frame.cap" "$N/training/able.cap" $SWIMMING "$N/lib/sender.cap" "$N/swimming/programs/page_clips.cap"
+make_ page_skin $(without "touch feeling crowd gait outline three sports likeness tape scenes plays oval holding") "$N/lib/no_grass.cap" "$N/training/frame.cap" "$N/training/able.cap" $(printf '%s\n' $STROKES | grep -v "splash\|wake") "$N/swimming/lib/dressed.cap" "$N/lib/sender.cap" "$N/lib/skins.cap" "$N/swimming/programs/page_skin.cap"
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
