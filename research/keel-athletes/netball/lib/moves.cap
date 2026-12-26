@@ -8,7 +8,7 @@
 int nsi_(int deg){return turn_sine_(deg*WHOLE_TURN/360)>>10;}
 int nco_(int deg){return turn_cosine_(deg*WHOLE_TURN/360)>>10;}
 export struct Hold_ { int at;P3 ball;P3 lf;P3 la;P3 rf;P3 ra;int left; }                          // ball: mm before her chest for a body of 1750; for each hand the way the palm faces and the fingers point, as her chest is turned; left: how much the left hand is on it, 0 to 1024
-export struct Nb { Movement m;List<Hold_> h;int gets;int lets;int curl;                            // gets: when it comes into her hands, 0 if she has it at the start, -1 if never; lets: when it leaves them
+export struct Nb { Movement m;List<Hold_> h;int gets;int lets;int curl;int rad;                            // gets: when it comes into her hands, 0 if she has it at the start, -1 if never; lets: when it leaves them; rad: how big the ball is, mm
     Played on(Physique b){return played(b,self.m);}
     bool has(int ms){return self.gets>=0&&ms>=self.gets&&ms<self.lets;}
     Hold_ hold(int ms){List<Hold_> l=self.h;int n=l.len();int i=0;while(i<n-2&&l[i+1].at<=ms){i+=1;}Hold_ b=l[i];Hold_ c=l[m_min(i+1,n-1)];Hold_ a=l[m_max(i-1,0)];Hold_ d=l[m_min(i+2,n-1)];int t=m_clamp(ms,b.at,c.at);if(b.at>=c.at){return b;}int w=(t-b.at)*1024/(c.at-b.at);w=(w*w*(3072-2*w))>>20;
@@ -18,23 +18,27 @@ export struct Nb { Movement m;List<Hold_> h;int gets;int lets;int curl;         
     // The right hand under and behind it, so many degrees up from level that its palm faces, the left at its side.
     void one(int at,int x,int y,int z,int up,int left){self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(-1000,0,120),la:way(0,960,280),rf:way(0,nsi_(up),nco_(up)),ra:way(0,nco_(up),-nsi_(up)),left:left});}
 }
-export Nb nb_(Movement m){return new Nb{m:m,h:new List<Hold_>(),gets:-1,lets:-1,curl:230};}
+export Nb nb_(Movement m){return new Nb{m:m,h:new List<Hold_>(),gets:-1,lets:-1,curl:230,rad:NB_RAD};}
 const int REACHES_FOR=200;const int LETS_FALL=170;                                                   // ms before a catch that hands set out for the ball, and after a release that they are back to what the arms were doing
-P3 chest_way_(Rig r,P3 v){At_ c=r.chest;return c.way(v.x>>10,v.y>>10,v.z>>10);}
+export P3 chest_way_(Rig r,P3 v){At_ c=r.chest;return c.way(v.x>>10,v.y>>10,v.z>>10);}
+// One hand on the ball at a place, its palm facing f and its fingers along a; much: how far on its way there it is, 0 to 1024. Gives how far short of it the hand falls, mm.
+const int WRIST_MOST=145000;                                                                   // the cosine of 82 degrees, of WHOLE: about as far as a hand bends back or over
+export int hand_to_(Physique b,Stance p,int s,P3 ball,P3 f,P3 a,int rad,int curl,int much){return hand_to_by_(b,p,s,ball,f,a,rad,curl,much,p3(600,-700,-300));}
+export int hand_to_by_(Physique b,Stance p,int s,P3 ball,P3 f,P3 a,int rad,int curl,int much,P3 elbow){if(much<=0){return 0;}Stance q=stance_between(p,p,0,1);int off=palm_to_by(b,q,s,along_by(ball,f,-rad*PER_MM),f,a,elbow);
+    // A wrist bends only so far: past that the hand goes round the ball until the forearm is far enough in line with it.
+    P3 af=a;P3 ff=f;for(int go=0;go<4;go+=1){Rig r=boned(b,q);P3 fore=one_long(less(r.hand[s].o,r.fore[s].o));P3 al=one_long(less(r.hand[s].put(0,-1000,0),r.hand[s].o));int c=dot_(fore,al);if(c>=WRIST_MOST){break;}af=one_long(partly_to(al,fore,m_min((WRIST_MOST-c)*1024/(WHOLE-c)*13/10+8,700)));int w=dot_(ff,af);ff=one_long(p3(ff.x-((af.x*w)>>20),ff.y-((af.y*w)>>20),ff.z-((af.z*w)>>20)));off=palm_to_by(b,q,s,along_by(ball,ff,-rad*PER_MM),ff,af,elbow);}
+    q.fingers(s,curl,380,curl/3);
+    for(int k=0;k<4;k+=1){P3 v=p.w(s,k);P3 u=q.w(s,k);P3 e=one_long(partly_to(one_long(p3(v.x*1000,v.y*1000,v.z*1000)),one_long(p3(u.x*1000,u.y*1000,u.z*1000)),much));p.way_(s,k,e.x>>10,e.y>>10,e.z>>10);}P3 v=p.w(s,7);P3 u=q.w(s,7);p.fingers(s,v.x+(u.x-v.x)*much/1024,v.y+(u.y-v.y)*much/1024,v.z+(u.z-v.z)*much/1024);if(much>1000){return off;}return 0;}
 // Both hands on the ball at a place; w: how far on their way there they are, 0 to 1024. Gives how far short of it the worse hand falls, mm.
-int hands_to_(Physique b,Stance p,Hold_ h,P3 ball,int curl,int w){Stance q=stance_between(p,p,0,1);Rig r=boned(b,q);int short_=0;
-    for(int s=0;s<2;s+=1){int much=w;P3 f=chest_way_(r,h.lf);P3 a=chest_way_(r,h.la);if(s==1){f=chest_way_(r,h.rf);a=chest_way_(r,h.ra);}else{much=w*h.left/1024;}if(much<=0){continue;}
-        int off=palm_to(b,q,s,along_by(ball,f,-NB_RAD*PER_MM),f,a);if(much>1000){short_=m_max(short_,off);}q.fingers(s,curl,380,curl/3);
-        for(int k=0;k<4;k+=1){P3 v=p.w(s,k);P3 u=q.w(s,k);P3 e=one_long(partly_to(one_long(p3(v.x*1000,v.y*1000,v.z*1000)),one_long(p3(u.x*1000,u.y*1000,u.z*1000)),much));p.way_(s,k,e.x>>10,e.y>>10,e.z>>10);}for(int k=7;k<8;k+=1){P3 v=p.w(s,k);P3 u=q.w(s,k);p.fingers(s,v.x+(u.x-v.x)*much/1024,v.y+(u.y-v.y)*much/1024,v.z+(u.z-v.z)*much/1024);}}
-    return short_;}
+export int hands_to_(Physique b,Stance p,Hold_ h,P3 ball,int curl,int rad,int w){Rig r=boned(b,p);int l=hand_to_(b,p,LEFT_SIDE,ball,chest_way_(r,h.lf),chest_way_(r,h.la),rad,curl,w*h.left/1024);return m_max(l,hand_to_(b,p,RIGHT_SIDE,ball,chest_way_(r,h.rf),chest_way_(r,h.ra),rad,curl,w));}
 export P3 held_place(Physique b,Stance p,Hold_ h){return before_chest(b,boned(b,p),h.ball.x,h.ball.y,h.ball.z);}
 export int nb_hands(Physique b,Nb f,Stance p,int ms){if(f.gets<0||f.h.len()==0){return 0;}int w=0;int at=ms;if(f.has(ms)){w=1024;}else if(ms<f.gets){at=f.gets;w=m_clamp((ms-f.gets+REACHES_FOR)*1024/REACHES_FOR,0,1024);}else{at=f.lets;w=m_clamp((f.lets+LETS_FALL-ms)*1024/LETS_FALL,0,1024);}
-    w=(w*w*(3072-2*w))>>20;if(w==0){return 0;}Hold_ h=f.hold(at);return hands_to_(b,p,h,held_place(b,p,h),f.curl,w);}
+    w=(w*w*(3072-2*w))>>20;if(w==0){return 0;}Hold_ h=f.hold(at);return hands_to_(b,p,h,held_place(b,p,h),f.curl,f.rad,w);}
 export Stance nb_at(Physique b,Nb f,Played g,int ms){Stance p=g.at(b,ms);int _s=nb_hands(b,f,p,ms);return p;}
 export P3 nb_ball(Physique b,Nb f,Played g,int ms){Stance p=g.at(b,ms);return held_place(b,p,f.hold(ms));}
 // ---- stances
-void feet_(Stance p,int lt,int lk,int lo,int rt,int rk,int ro){leg_(p,LEFT_SIDE,lt,lk,lt-lk,lo);leg_(p,RIGHT_SIDE,rt,rk,rt-rk,ro);p.foot(LEFT_SIDE,120,0,990);p.foot(RIGHT_SIDE,-120,0,990);}
-void arms_(Stance p,int lr,int le,int lo,int rr,int re,int ro){armed_(p,LEFT_SIDE,lr,le,lo,8,260);armed_(p,RIGHT_SIDE,rr,re,ro,8,260);}
+export void feet_(Stance p,int lt,int lk,int lo,int rt,int rk,int ro){leg_(p,LEFT_SIDE,lt,lk,lt-lk,lo);leg_(p,RIGHT_SIDE,rt,rk,rt-rk,ro);p.foot(LEFT_SIDE,120,0,990);p.foot(RIGHT_SIDE,-120,0,990);}
+export void arms_(Stance p,int lr,int le,int lo,int rr,int re,int ro){armed_(p,LEFT_SIDE,lr,le,lo,8,260);armed_(p,RIGHT_SIDE,rr,re,ro,8,260);}
 // Knees bent, weight forward, hands up where a pass would come.
 export Stance waits_(){Stance p=standing_pose();trunk(p,0,14,0,0,10,0,0,-14);feet_(p,30,52,26,30,52,26);arms_(p,24,88,34,24,88,34);return p;}
 export Stance stands_(){Stance p=standing_pose();trunk(p,0,2,0,0,2,0,0,0);feet_(p,5,9,16,5,9,16);arms_(p,4,18,14,4,18,14);return p;}
