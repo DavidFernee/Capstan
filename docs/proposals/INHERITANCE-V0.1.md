@@ -103,11 +103,15 @@ parent's name. `e` is evaluated before `C` exists, so there is no half-built chi
 order to get wrong, and `P`'s private fields are set only by `P`'s own functions. `e` must be new and
 held by nobody else:
 - `new P{...}` written there; or
-- a call of a function each of whose `return`s is one of these; or
-- a variable given one of these, whose every use before it is given to the child only lends it.
+- a call of a *maker*: a function each of whose `return`s is itself one of these forms; or
+- either of those followed by calls of `Self` methods (R8) that do not keep `self`, as in
+  `keel_person(7).tall(1690)`.
 
-This is the rule a `Secret` or a host handle must already meet to be sent to another actor
-(`check_giving` in #1355; `docs/SPEC.md`, "Sending a host handle or a Secret"), applied in one more place.
+A method *does not keep* `self` if it uses it only to reach a field, to call another method of which the same is
+true, or in `return self`. It may not store it, pass it, or capture it in a closure. A value that has been given a
+name is refused in v0.1, even if nothing else was done with it. The rule can be decided from the text of the functions,
+and refuses what it cannot decide.
+
 It covers the parent object. An object that a parent's *field* refers to can still be shared, as it can
 for any struct today, and remains the parent's own module's business.
 
@@ -180,9 +184,15 @@ What follows:
   250,000 nodes a program may have.
 - **Cost at run time.** One more object for each level, and one more step to reach a parent's field.
 
-The rewriting needs the type of the receiver. The instantiation pass already works that out for
-generic calls and is the likely place. The stages after it stay as they are, apart from R6, R7 and the error
-messages, which should say `Person` and never `parent$`. Stage 0 has no types, so it refuses `extends`,
+The rewriting needs the type of the receiver, so it belongs where the checker resolves a field or a method, which
+is after generics are instantiated. The instantiation pass cannot do it: `generic_recv_type` knows names, fields and
+list elements, and says nothing about call results, so it would miss every chain. Two consequences:
+
+- A member that cannot be resolved is an error, never passed over.
+- Where instantiation infers a type argument from a field, it must look through parents too, or say that the
+  argument has to be written out.
+
+Every pass after the checker sees the rewritten program. Messages say `Person` and never `parent$`. Stage 0 has no types, so it refuses `extends`,
 and the compiler's own sources and Seachest do not use it.
 
 ## 6. What must be shown before it is merged
@@ -269,9 +279,9 @@ word like "inherits" would wrongly suggest cannot happen.
 - **Protections across time.** A file recording each exported struct's protections, checked in CI, would
   stop a build when one gets weaker. It is useful for every struct and not only for parents, so it is a proposal of
   its own.
-- **R6's reach.** Chained calls (`keel_person(7).tall(1690)`) must count as new when each method only
-  returns `self` and keeps no other name for it. Whether `check_giving` can show this as it stands has not been
-  tried. If it cannot, the fallback is to accept fewer programs, never to skip the check.
+- **R6's friction.** It needs a check of its own. The one #1355 has for sending a `Secret` (`check_giving`) starts only
+  from the built-ins that issue secrets and handles, and does not fit. Whether refusing named values gets in Keel's
+  way has not been tried.
 - **Generic parents and children** are left out of v0.1.
 - **G1.** The first frozen profile of interface I01 covers `int`, `bool` and direct calls only and
   rejects structs, so this does not change it. It would belong to a later profile.
