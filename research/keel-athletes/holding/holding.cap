@@ -34,10 +34,10 @@ export Holding holding_of(string name,int gear,int front,int ready,int top){retu
 // For those who think in where the V of thumb and first finger points: degrees round the handle from the middle of the back of the bat (away from the face that hits), over 0 towards the side the palm turns under to. The V is a quarter turn from the palm.
 export int v_points(int degrees){int t=degrees+90;if(t>180){t-=360;}return t;}
 // ---- angles
-// Degrees between two directions.
-export int angle_of(P3 a,P3 c){P3 d=less(one_long(a),one_long(c));int half=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)/2;int lo=0;int hi=WHOLE_TURN/4;while(hi-lo>8){int m=(lo+hi)/2;if(turn_sine_(m)<=half){lo=m;}else{hi=m;}}return (lo*2*360+WHOLE_TURN/2)/WHOLE_TURN;}
 P3 middle_of_(P3 a,P3 c,int w){return p3(a.x+(c.x-a.x)*w/1000,a.y+(c.y-a.y)*w/1000,a.z+(c.z-a.z)*w/1000);}
 // The centre of mass. Shares of weight and where along each part it lies: Winter's textbook table, after Dempster (1955).
+// Degrees between two directions.
+export int angle_of(P3 a,P3 c){return degrees_apart_(a,c);}
 export P3 centre_of(Rig r){int x=0;int y=0;int z=0;List<P3> q=new List<P3>();List<int> w=new List<int>();q.push(r.head.put(0,60*PER_MM,0));w.push(81);q.push(middle_of_(r.pelvis.o,r.neck.o,500));w.push(497);
     for(int s=0;s<2;s+=1){q.push(middle_of_(r.upper[s].o,r.fore[s].o,436));w.push(28);q.push(middle_of_(r.fore[s].o,r.hand[s].o,430));w.push(16);q.push(r.hand[s].put(0,-80*PER_MM,0));w.push(6);q.push(middle_of_(r.thigh[s].o,r.shin[s].o,433));w.push(100);q.push(middle_of_(r.shin[s].o,r.foot[s].o,433));w.push(46);q.push(r.foot[s].put(0,-40*PER_MM,40*PER_MM));w.push(15);}
     int all_=0;for(int i=0;i<q.len();i+=1){x+=q[i].x*w[i];y+=q[i].y*w[i];z+=q[i].z*w[i];all_+=w[i];}return p3(x/all_,y/all_,z/all_);}

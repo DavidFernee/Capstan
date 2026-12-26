@@ -1,0 +1,73 @@
+// Keel athletes: possible. Whether what somebody was seen to do is something a body can do. For any sport, over a whole match, with nobody drawn.
+//
+//   Watch w=watching();
+//   int her=w.player("goal attack",body,8100);                everybody once: who they are, their body, and the fastest they can run, mm/s
+//   w.sees(her,ms,rig);                                       where they are, at every moment, in any order of players; the ground at nothing
+//   w.thing(ms,"the post",from_,to,16*PER_MM);                anything they could pass through, a rod with round ends; a ball is one with both ends the same
+//   w.together(ms);                                           when everybody and everything of that moment has been seen: who is inside whom
+//   w.faults                                                  what could not have happened: when, who, what, by how much and what the most is
+//   w.says(20)                                                the same in words, the worst first
+//
+// FIVE THINGS ARE LOOKED FOR. A joint past where it goes. A joint, or a whole body, turning faster than anybody's. Running faster, or speeding up or stopping harder, than this person can. Hanging in the air, or going
+// through the ground, or a foot sliding under somebody standing on it. And a part of somebody inside another part, another person or a thing.
+//
+// Where joints stop, how fast they go and how thick the parts of a body are is in lib/limits, since nobody can be drawn outside those.
+export enum Wrong { PastItsRange, TooFast, FasterThanTheyRun, HarderThanTheyPush, HangsInTheAir, UnderTheGround, FootSlides, InsideThemselves, InsideSomebody, InsideAThing }
+export struct Fault { Wrong kind;int at;int until;int who;int other;string part;int much;int most;int worst_at; }       // at, until, worst_at: ms; other: who or which thing, or -1; much and most: degrees, degrees a second, mm, mm/s or mm/s2
+export struct Watched_ { string name;Physique b;int best;List<int> was;int was_at;List<P3> hips;List<P3> mids;List<int> at;List<bool> up;P3 down_;P3 faced;List<P3> soles;List<P3> put_down;List<int> planted;List<P3> slid;List<int> slid_all; }
+export struct Stuff_ { string name;BodyRod r; }
+export struct Stood_ { int who;List<BodyRod> l;P3 at_; }
+export struct Watch { List<Watched_> people;List<string> things;List<Stood_> now;List<Stuff_> stuff;List<Fault> faults;int own;int others;int stuffs;int looks;        // own, others, stuffs: how deep flesh may give before it counts, mm. Two people in a tackle give more than two passing by
+    int player(string name,Physique b,int best){self.people.push(new Watched_{name:name,b:b,best:best,was:new List<int>(),was_at:0,hips:new List<P3>(),mids:new List<P3>(),at:new List<int>(),up:new List<bool>(),down_:p3(0,0,0),faced:p3(0,0,0),soles:new List<P3>(),put_down:new List<P3>(4,p3(0,0,0)),planted:new List<int>(4,0),slid:new List<P3>(),slid_all:new List<int>(4,0)});return self.people.len()-1;}
+    // The same thing going on, with gaps under a third of a second, is one fault: from when until when, and the worst of it.
+    void wrong(Wrong kind,int ms,int who,int other,string part,int much,int most){for(int i=self.faults.len()-1;i>=0&&i>self.faults.len()-60;i-=1){Fault f=self.faults[i];if(f.kind==kind&&f.who==who&&f.other==other&&f.part==part&&ms-f.until<340){f.until=ms;if(m_abs(much)>m_abs(f.much)){f.much=much;f.most=most;f.worst_at=ms;}return;}}
+        self.faults.push(new Fault{kind:kind,at:ms,until:ms,who:who,other:other,part:part,much:much,most:most,worst_at:ms});}
+    void sees(int who,int ms,Rig r){Watched_ p=self.people[who];self.looks+=1;List<int> now=joints_of(r);int dt=ms-p.was_at;bool follows=p.was.len()==JOINTS_SEEN&&dt>0&&dt<=60;
+        for(int k=0;k<JOINTS_SEEN;k+=1){if(now[k]>MOST_GOES_[k]){self.wrong(Wrong.PastItsRange,ms,who,-1,JOINT_NAMES[k],now[k],MOST_GOES_[k]);}if(now[k]<LEAST_GOES_[k]){self.wrong(Wrong.PastItsRange,ms,who,-1,JOINT_NAMES[k],now[k],LEAST_GOES_[k]);}
+            // Which way round a limb is turned means little while it is nearly straight, or while a joint beside it points along the same line.
+            if(follows&&now[k]!=0&&p.was[k]!=0){int go=m_abs(now[k]-p.was[k]);if(go>180){go=360-go;}int fast=m_max(go-2,0)*1000/dt;if(fast>QUICKEST_[k]&&!self.unsure_(now,p.was,k)){self.wrong(Wrong.TooFast,ms,who,-1,JOINT_NAMES[k],fast,QUICKEST_[k]);}}}
+        List<P3> soles=new List<P3>();int low=1<<40;for(int s=0;s<2;s+=1){for(int e=0;e<2;e+=1){int h=p.b.tall*PER_MM;int z=-h*152/1000*26/100;if(e==1){z=h*152/1000*70/100;}P3 q=r.foot[s].put(0,-h*46/1000,z);soles.push(q);low=m_min(low,q.y);}}
+        List<BodyRod> rods=rods_of(p.b,r);int under=low;int least=under;string which="foot";for(int k=0;k<RODS_;k+=1){if((k-5)%6==5&&k>5){continue;}int y=m_min(rods[k].a.y,rods[k].b.y)-rods[k].rad*8/10;if(y<least){least=y;which=ROD_NAMES[k];}}
+        // On the ground; somebody twisting in the air goes round faster than this.
+        P3 face=r.pelvis.z;if(follows&&least<25*PER_MM&&m_abs(face.y)<WHOLE*8/10){int go=m_max(angle_of(p3(face.x,0,face.z),p3(p.faced.x,0,p.faced.z))-1,0)*1000/dt;if(go>900){self.wrong(Wrong.TooFast,ms,who,-1,"whole body turning",go,900);}}
+        if(least< -25*PER_MM){self.wrong(Wrong.UnderTheGround,ms,who,-1,which,-least/PER_MM,25);}
+        // Standing on a foot: an end of a sole that is the lowest thing several looks running, and how far it has got from where it was at the second. How far it is, and not how far it has been: places are kept to the millimetre, so a foot that is quite still seems to tremble. The last three hundredths of a second are left out, when it may be leaving and only skims
+        // the ground; and a foot that turns on its toe or its heel is turning, not sliding.
+        for(int e=0;e<4;e+=1){bool on=follows&&soles[e].y<low+PER_MM&&low<5*PER_MM/2;List<P3> late=new List<P3>();for(int i=0;i<p.slid.len();i+=1){if(p.slid[i].x!=e){late.push(p.slid[i]);}else if(on&&p.slid[i].y<=ms-30){p.slid_all[e]=m_max(p.slid_all[e],p.slid[i].z);}else if(on){late.push(p.slid[i]);}}p.slid=late;
+            if(!on){p.planted[e]=0;p.slid_all[e]=0;continue;}p.planted[e]+=1;if(p.planted[e]<3){p.put_down[e]=soles[e];}else{p.slid.push(p3(e,ms,far_apart(p3(soles[e].x,0,soles[e].z),p3(p.put_down[e].x,0,p.put_down[e].z))));}
+            int o=e+1-e%2*2;bool turns=p.planted[o]>3&&p.slid_all[o]<=30*PER_MM;if(p.slid_all[e]>30*PER_MM&&!turns){self.wrong(Wrong.FootSlides,ms,who,-1,"foot",p.slid_all[e]/PER_MM,30);}}
+        bool up=least>25*PER_MM;P3 mid=centre_of(r);p.hips.push(r.pelvis.o);p.mids.push(mid);p.at.push(ms);p.up.push(up);while(p.at.len()>40){p.hips=all_but_first_(p.hips);p.mids=all_but_first_(p.mids);p.at=all_but_first_(p.at);p.up=all_but_first_(p.up);}
+        // How fast they go over a fifth of a second, and how that changes over the next. The middle of the weight and not the hips, which swing.
+        int n=p.at.len()-1;int i=n;while(i>0&&ms-p.at[i]<200){i-=1;}int j=i;while(j>0&&p.at[i]-p.at[j]<200){j-=1;}int t1=ms-p.at[i];int t0=p.at[i]-p.at[j];
+        if(t1>=200&&t1<320){P3 v=per_second_(p.mids[i],mid,t1);int go=whole_root_(v.x*v.x+v.z*v.z);if(go>p.best*106/100+150){self.wrong(Wrong.FasterThanTheyRun,ms,who,-1,"whole body",go,p.best);}
+            if(t0>=200&&t0<320){P3 u=per_second_(p.mids[j],p.mids[i],t0);int hard=whole_root_((v.x-u.x)*(v.x-u.x)+(v.z-u.z)*(v.z-u.z))*2000/(t0+t1);if(hard>11000){self.wrong(Wrong.HarderThanTheyPush,ms,who,-1,"whole body",hard,11000);}}}
+        // Off the ground they fall as anything does.
+        int a=n;while(a>0&&p.up[a]&&ms-p.at[a]<80){a-=1;}int c=a;while(c>0&&p.up[c]&&p.at[a]-p.at[c]<80){c-=1;}int g1=ms-p.at[a];int g0=p.at[a]-p.at[c];if(g1>=80&&g1<140&&g0>=80&&g0<140&&p.up[a]&&p.up[c]&&up){int fall=((mid.y-p.mids[a].y)*1000/g1-(p.mids[a].y-p.mids[c].y)*1000/g0)*2000/(g0+g1)/PER_MM;if(fall> -5500||fall< -15500){self.wrong(Wrong.HangsInTheAir,ms,who,-1,"whole body",-fall,9810);}}
+        for(int k=5;k<RODS_;k+=1){for(int m=0;m<k;m+=1){if(parts_joined_(m,k)){continue;}int give=self.own;int f=(k-5)%6;int e=-1;if(m>=5){e=(m-5)%6;}if((f==3&&e==3)||(f==0&&m<5)||(f==1&&m<3)){give+=15;}int in_=deep_in(rods[m],rods[k])/PER_MM;if(in_>give){self.wrong(Wrong.InsideThemselves,ms,who,-1,ROD_NAMES[k]+" in "+ROD_NAMES[m],in_,give);}}}
+        self.now.push(new Stood_{who:who,l:rods,at_:r.pelvis.o});p.was=now;p.was_at=ms;p.faced=face;p.soles=soles;}
+    // Turning about a line that has itself swung round, or a limb as good as straight.
+    bool unsure_(List<int> now,List<int> was,int k){if(k<5){return k==0&&m_abs(now[1])>60;}int s=(k-5)/10;int e=(k-5)%10;int o=5+s*10;if(e==2){return m_min(now[o+3],was[o+3])<35||m_abs(now[o+1])>50;}if(e==0){return m_abs(now[o+1])>50;}if(e==6){return m_min(now[o+7],was[o+7])<40;}if(e==9){return m_min(now[o+7],was[o+7])<40||m_abs(now[o+8])>60;}return false;}
+    void thing(int ms,string name,P3 a,P3 c,int rad){int k=-1;for(int i=0;i<self.things.len();i+=1){if(self.things[i]==name){k=i;}}if(k<0){self.things.push(name);}self.stuff.push(new Stuff_{name:name,r:new BodyRod{a:a,b:c,rad:rad}});}
+    void together(int ms){for(int i=0;i<self.now.len();i+=1){Stood_ a=self.now[i];
+            for(int j=0;j<i;j+=1){Stood_ c=self.now[j];if(m_abs(a.at_.x-c.at_.x)>72000||m_abs(a.at_.z-c.at_.z)>72000){continue;}int worst=0;int pk=0;for(int k=0;k<RODS_;k+=1){for(int m=0;m<RODS_;m+=1){int in_=deep_in(a.l[k],c.l[m]);if(in_>worst){worst=in_;pk=k;}}}if(worst>self.others*PER_MM){self.wrong(Wrong.InsideSomebody,ms,a.who,c.who,ROD_NAMES[pk],worst/PER_MM,self.others);}}
+            for(int j=0;j<self.stuff.len();j+=1){Stuff_ t=self.stuff[j];if(m_abs(t.r.a.x-a.at_.x)>90000&&m_abs(t.r.b.x-a.at_.x)>90000&&(t.r.a.x>a.at_.x)==(t.r.b.x>a.at_.x)){continue;}int o=0;for(int k=0;k<self.things.len();k+=1){if(self.things[k]==t.name){o=k;}}for(int k=0;k<RODS_;k+=1){int in_=deep_in(a.l[k],t.r)/PER_MM;if(in_>self.stuffs){self.wrong(Wrong.InsideAThing,ms,a.who,o,ROD_NAMES[k],in_,self.stuffs);}}}}
+        self.now=new List<Stood_>();self.stuff=new List<Stuff_>();}
+    string say(int i){Fault f=self.faults[i];string who=self.people[f.who].name;string when=$"{f.at/1000}.{f.at/100%10} s";if(f.until>f.at+99){when+=$" to {f.until/1000}.{f.until/100%10}";}
+        if(f.kind==Wrong.PastItsRange){return $"{when}: {who}, {f.part} {f.much} degrees, and it stops at {f.most}";}if(f.kind==Wrong.TooFast){return $"{when}: {who}, {f.part} at {f.much} degrees a second; nobody's goes over {f.most}";}
+        if(f.kind==Wrong.FasterThanTheyRun){return $"{when}: {who} goes {f.much} mm/s and can run {f.most}";}if(f.kind==Wrong.HarderThanTheyPush){return $"{when}: {who} speeds up or stops at {f.much} mm/s2; the ground gives {f.most}";}
+        if(f.kind==Wrong.HangsInTheAir){return $"{when}: {who} falls at {f.much} mm/s2 in the air, and everything falls at {f.most}";}if(f.kind==Wrong.UnderTheGround){return $"{when}: {who}, {f.part} {f.much} mm under the ground";}
+        if(f.kind==Wrong.FootSlides){return $"{when}: {who}, a foot they stand on slides {f.much} mm";}if(f.kind==Wrong.InsideThemselves){return $"{when}: {who}, {f.part}, {f.much} mm deep";}
+        if(f.kind==Wrong.InsideSomebody){return $"{when}: {who}, {f.part} {f.much} mm inside "+self.people[f.other].name;}return $"{when}: {who}, {f.part} {f.much} mm inside "+self.things[f.other];}
+    int how_bad(int i){Fault f=self.faults[i];int over=m_abs(f.much)*1000/m_max(m_abs(f.most),1);if(f.kind==Wrong.HangsInTheAir){over=1000+m_abs(f.much-f.most)*1000/f.most;}return over;}
+    // The worst first, so many of them, a line each; and how many there were.
+    string says(int most){List<bool> told=new List<bool>(self.faults.len(),false);string s=$"{self.faults.len()} things that could not happen, in {self.looks} looks at {self.people.len()} people\n";for(int k=0;k<most;k+=1){int best=-1;for(int i=0;i<told.len();i+=1){if(!told[i]&&(best<0||self.how_bad(i)>self.how_bad(best))){best=i;}}if(best<0){break;}told[best]=true;s+=self.say(best)+"\n";}return s;}
+    int count(Wrong kind){int n=0;for(int i=0;i<self.faults.len();i+=1){if(self.faults[i].kind==kind){n+=1;}}return n;}
+}
+P3 per_second_(P3 a,P3 c,int ms){return p3((c.x-a.x)*1000/(PER_MM*ms),(c.y-a.y)*1000/(PER_MM*ms),(c.z-a.z)*1000/(PER_MM*ms));}
+List<T> all_but_first_<T>(List<T> l){List<T> n=new List<T>();for(int i=1;i<l.len();i+=1){n.push(l[i]);}return n;}
+export Watch watching(){return new Watch{people:new List<Watched_>(),things:new List<string>(),now:new List<Stood_>(),stuff:new List<Stuff_>(),faults:new List<Fault>(),own:20,others:35,stuffs:20,looks:0};}
+// The same for one movement by itself, from beginning to end.
+export Watch looked_over(string name,Physique b,Movement m,int best){Watch w=watching();int k=w.player(name,b,best);Played g=played(b,m);for(int t=0;t<m.lasts();t+=10){Rig r=boned(b,g.at(b,t));P3 h=g.hip_at(t);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);w.sees(k,t,r);w.together(t);}return w;}
+// By the names games know them.
+export List<int> joints_of(Rig r){return joint_angles_of(r);}
+export List<BodyRod> rods_of(Physique b,Rig r){return body_rods_of(b,r);}

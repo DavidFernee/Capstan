@@ -23,4 +23,6 @@
   elbows have three points of bone, ankles a tendon that stands clear of the shin, and collarbones curve; raised arms no
   longer push a collar of flesh up behind the neck; shorts have no peaks at the hips;
   fat lies on the face as thickly as it was measured, place by place; and skin is blotched, faintly dented and, on men's
-  arms and legs, hairy, so it no longer looks like clay from across a room. `research/keel-athletes/`, Capstan only. The language is unchanged.
+  arms and legs, hairy, so it no longer looks like clay from across a room;
+  men no longer look heavy-browed, noses are level underneath with nostrils that open downwards, eyes are longer and have
+  no gap beside the ball, lips are redder and free of stubble, and the palest skin is as light as was measured and no lighter. `research/keel-athletes/`, Capstan only. The language is unchanged.
