@@ -72,3 +72,6 @@
   the requests that are still open.
 - Input labels (CWE-862) follow what an actor learns without being sent it: which behaviour a branch on outside data
   asked, refused or stopped, and what a `start_` function's answer brings in.
+- Text that input chooses, between actors: a behaviour counts as repeated code that input chose, because input can
+  decide which message comes next and when. Fixed text that an encoder would change cannot be added to a text there.
+- `Bytes` may be sent between actors, and an actor may read and build `Bytes`; they counted as waiting before.
