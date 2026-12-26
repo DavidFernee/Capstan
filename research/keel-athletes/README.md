@@ -88,7 +88,7 @@ Girths g=girths(b);Girths e=expected(b);                             // what a t
 ## Breathing
 
 ```java
-Lungs l=lungs_of(b);           // how much this person's hold: full, at rest and emptied. An Athlete and a Borne have theirs already: a.lungs
+Lungs l=lungs_of(b);           // how much this person's hold: full, at rest and emptied. An Athlete and a MovingPerson have theirs already: a.lungs
 l.quietly(17);                 // somebody at rest, about fifteen breaths a minute; or
 l.moves(-900,17);              // out at 900 ml a second for 17 ms: never more than is there
 r.breathes(l.shows());         // the ribs, the belly and the shoulders follow, on the clay and on people carried by their bones
@@ -100,7 +100,7 @@ l.gulps(1800,1);               // a quick breath in through the mouth
 
 ## Made once, then carried
 
-Making somebody takes a minute or two. `borne_of(a,paints)` does it once, in a rest pose, and gives a `Borne`: every corner of their skin, clothes, hair and shoes with four bones at most and its share of each.
+Making somebody takes a minute or two. `moving_person(a,paints)` does it once, in a rest pose, and gives a `MovingPerson`: every corner of their skin, clothes, hair and shoes with four bones at most and its share of each.
 
 - `at_pose(stance)` and `at_rig(rig)` carry them by those bones alone, which is what a game needs. Skin is within 0.6 mm of the clay on the average standing, 1.1 mm running, 1.7 mm in a kick or sitting and 2.5 bowling: 19 corners in 20 are within 7 mm in a kick and 11 bowling. The fold where thigh meets trunk is learnt from the clay when somebody is made, as the swelling is.
 - `settled_at(stance)` also puts trunk, arms and legs back on the clay, for a film: 0.2 mm on the average.
