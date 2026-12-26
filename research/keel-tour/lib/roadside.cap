@@ -6,7 +6,12 @@
 // They stand where there is ground to stand on, clear of the road's edge and so of the riders, who cannot leave it (lib/race). Most are at the bends. Whoever has riders coming near them cheers, holds a fist up or films; the rest wait and
 // look down the road. Grown, invented people, as research/keel-athletes/crowd makes them. How thick they stand is supposed.
 const int NEAR_THEM=45000;                         // mm of road within which riders are somebody's business
-const int PERSON=520;                              // room for one, mm
+const int PERSON=800;                              // room for one, mm, with an arm up or a telephone held out: programs/tour_crowd finds nobody inside anybody at this
+// Who comes first has the place: on the inside of a bend, and where two stretches of the road run side by side, there is less ground than the road is long.
+// taken_by: for each plot of APART_ by APART_, wrapped round, where the last to stand on it stands.
+const int PLOTS=65536;const int NOBODY_=1<<40;const int APART_=740;
+bool room_among_(List<int> taken_by,P3 g){int x=(g.x+400000000)/APART_;int z=(g.z+400000000)/APART_;for(int j=-1;j<2;j+=1){for(int i=-1;i<2;i+=1){int o=(((z+j)&255)*256+((x+i)&255))*2;int dx=taken_by[o]-g.x;int dz=taken_by[o+1]-g.z;if(m_abs(dx)<APART_&&m_abs(dz)<APART_&&dx*dx+dz*dz<APART_*APART_){return false;}}}
+    int me=((z&255)*256+(x&255))*2;taken_by[me]=g.x;taken_by[me+1]=g.z;return true;}
 export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int clock;int people;int flags;
     void look(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);}
     int detail_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<1){return 0;}if(d<3){return 1;}if(d<7){return 2;}if(d<20){return 3;}return 4;}
@@ -14,16 +19,16 @@ export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int c
     // How far off the nearest rider still to come past a place on the road is, mm of road; or a great way.
     int coming_(Race c,int s){int best=1<<40;for(int i=0;i<c.l.len();i+=1){int d=s-c.l[i].s;if(d> -6000&&d<best){best=m_abs(d);}}return best;}
     // from, to: mm up the road. Gives how many there are.
-    int lines(Estate e,Relief r,Race c,int from,int to){int n=0;if(self.cast.len()<12){return 0;}
-        for(int k=from/PERSON;k<to/PERSON;k+=1){int s=k*PERSON;int bend=m_abs(r.bend(s));int near_=self.coming_(c,s);int party=k/5;
+    int lines(Estate e,Relief r,Race c,int from,int to){int n=0;if(self.cast.len()<12){return 0;}List<int> taken_by=new List<int>(PLOTS*2,NOBODY_);
+        for(int k=from/PERSON;k<to/PERSON;k+=1){int s=k*PERSON;int bend=m_abs(r.bend(s));int near_=self.coming_(c,s);int party=k/3;
             for(int hand=-1;hand<2;hand+=2){int h=k*61+hand*7+90001;
                 // Thick at the bends, where the race is slowest and is seen twice; in knots elsewhere.
-                int thick=420+m_min(bend*26,900)+(dice(k/16*3+hand,21)-400)*7/10+(dice(k/60*5+hand,22)-512)/2;
-                for(int row=0;row<5;row+=1){int q=h*8+row;if(dice(q,1)>thick-row*230){continue;}int out_=r.half(s)+330+row*640+dice(q,2)*260/1023;int at=s+(dice(q,3)-512)*130/512+row%2*260;P3 p=r.on_way(at,hand*out_);P3 g=p3(p.x,r.height(p.x,p.z),p.z);
+                int thick=700+m_min(bend*26,900)+(dice(k/16*3+hand,21)-400)*7/10+(dice(k/60*5+hand,22)-512)/2;
+                for(int row=0;row<5;row+=1){int q=h*8+row;if(dice(q,1)>thick-row*230){continue;}int out_=r.half(s)+330+row*780+dice(q,2)*70/1023;int at=s+(dice(q,3)-512)*40/512+row%2*400;P3 p=r.on_way(at,hand*out_);P3 g=p3(p.x,r.height(p.x,p.z),p.z);
                     // Not on a bank too steep to stand on, nor over a drop
                     int a=r.height(g.x+350,g.z)-r.height(g.x-350,g.z);int b=r.height(g.x,g.z+350)-r.height(g.x,g.z-350);if(m_abs(a)+m_abs(b)>430||m_abs(g.y-p.y)>1500){continue;}
                     // On a bend the inside and the outside may be the same piece of ground: nobody stands on another stretch of tarmac.
-                    r.soil(sea_none_(self),g.x,g.z,400);if(r.paved){continue;}
+                    r.soil(sea_none_(self),g.x,g.z,400);if(r.paved||!room_among_(taken_by,g)){continue;}
                     int how=ON_FEET;int warm=dice(q,4);if(near_<NEAR_THEM){how=CHEERING;if(warm<420){how=FIST_UP;}if(warm<170){how=FILMING;}if(warm>900){how=ON_FEET;}}else if(warm<60){how=FILMING;}int step=0;if(keeps_moving(how)){int turn=520+dice(q,5)*300/1023;step=(self.clock+dice(q,6))%turn*MOMENTS/turn;}
                     int look_=s-7000+dice(q,7)*5;if(near_<NEAR_THEM){look_=s-m_clamp(near_/2,0,14000);}P3 t=r.on_way(m_max(look_,1000),0);int face=(turned_to(t.x-g.x,t.z-g.z)+(dice(q,8)-512)*220/512)&4095;int who=dice(party*3+row+dice(q,9)%5,10)*12/1024;
                     int detail=self.detail_(g);int gaze=1+dice(q,11)*3/1024;if(detail<3){gaze=2;}int size_=16;int kind=self.kind_(e,who,how,step,gaze,detail);e.put_at(kind,p3(g.x,g.y-15,g.z),face,size_,q&0xFFFFFF);n+=1;

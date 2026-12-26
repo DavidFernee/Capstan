@@ -16,7 +16,7 @@ export const int TEAMS=20;export const int EACH=8;
 export const int CAPTAIN=0;export const int CLIMBER=1;export const int HELPER=2;export const int FAST=3;
 const int UP_FRONT=14;
 export const int BIKE_LONG=1690;                  // from the front of one wheel to the back of the other, mm
-const int BIKE_WIDE=560;                          // elbows and all, with a hand's breadth to spare
+const int BIKE_WIDE=790;                          // elbows and all, with three fingers to spare: the riders drawn are 754 across at most
 const int ASIDE=1300;const int WAKE=11500;const int WHEEL=2105;const int AIR=1045;       // mm to the side, and behind, that a wake is felt; round a tyre; thousandths of a kg in a cubic metre at 1300 m and 22 degrees
 const int GRIP=36;                                // rolling, ten-thousandths of the weight
 export struct Rider { int team;int number;int job;int kg;int cp;int store;int left;int cda;
@@ -24,7 +24,7 @@ export struct Rider { int team;int number;int job;int kg;int cp;int store;int le
 // crank: 1/65536 of a turn; gear: how far one turn of it goes, mm; beat: turns a minute; attack: ms of an attack still to come; tempo: ms of hard riding after it; home: ms when the line was crossed, or 0; creep: what is left of a gain in speed too small to count yet, thousandths of a mm/s; rise: how far out of the saddle, thousandths
 export struct Race { Relief r;List<Rider> l;List<int> order;int now;int seed;int finish;int attacks;int last_attack;
     // ---- places ----
-    int room(int s){return m_max(self.r.half(m_clamp(s,0,self.finish))-430,900);}
+    int room(int s){return m_max(self.r.half(m_clamp(s,0,self.finish))-650,900);}
     // Whether a rider can be there: clear of everybody else and on the tarmac.
     bool free_(int me,int s,int side){if(m_abs(side)>self.room(s)){return false;}int k=self.place_[me];List<int> o=self.order;for(int i=k-1;i>=0;i-=1){Rider q=self.l[o[i]];if(q.s-s>BIKE_LONG+2500){break;}if(m_abs(q.s-s)<BIKE_LONG+60&&m_abs(q.side-side)<BIKE_WIDE){return false;}}for(int i=k+1;i<o.len();i+=1){Rider q=self.l[o[i]];if(s-q.s>BIKE_LONG+2500){break;}if(m_abs(q.s-s)<BIKE_LONG+60&&m_abs(q.side-side)<BIKE_WIDE){return false;}}return true;}
     List<int> place_;
