@@ -1,0 +1,312 @@
+// Keel buildings: building. Walls, roofs and frames that dent, tear, shatter and fall down when something hits them, on the shared engine (research/keel-physics).
+//
+//   Building b=building(w,spares);                         in any World; spares: how many pieces may be made by breaking
+//   int p=b.panel(make,x,y,z,ux,uy,uz,vx,vy,vz,hu,hv);     a wall or roof bay: its middle, the way its breadth runs and the way its height runs, and half of each
+//   int p=b.post(make,x,y,z,x2,y2,z2);                     from one end to the other
+//   b.tie(p,q,x,y,z);  b.foot(p,x,y,z);                    fixed to one another, or to the ground, at a place
+//   b.stands_up();                                         when all is there.  lib/houses.cap does all of this for whole buildings
+//   b.striker(body,newtons,soft);                          something that may hit it: which body, what force crushes it, and whether it is soft like a person or a ball
+//   b.before();  w.step();                                 each step, so long as b.near() or b.awake>0
+//   b.piece(i)  b.pieces[i].on                             where a piece is, and whether there is one;   b.ties[k].on   whether a fixing still holds
+//   b.marks, b.marked   b.sounds, b.sounded                dents and holes to draw; what has broken, for noise and dust
+//
+// Places are the engine's numbers (1/2^26), y up. Forces are science/real's (1/2^28). SI.
+//
+// HOW IT WORKS. Every piece stands quite still, and costs next to nothing, until something is about to touch it. Then it is worked out from lib/makes.cap what the blow does:
+//   the thing goes through and leaves a hole, if it is small, hard and quick enough for that to be easier than pulling the piece off its fixings;
+//   glass shatters; brickwork falls if the blow sets it moving faster than its own weight can bring back; a post bends or breaks where it is struck;
+//   or the piece is set loose, and hangs on its fixings, which stretch, give and let go.
+// The thing that strikes loses the energy that this takes. All the rest is the engine's: weight, what things weigh against each other, tumbling, friction, and nothing going through anything.
+// A piece that is still is woken when its fixings are pulled harder than it stands, or when one that carried it goes. So a building comes down as far as it must and no further.
+// WHAT IT IS NOT. Pieces are stiff: a sheet folds along one line and does not crumple. Fire, dust and people are not here. Not for engineering, safety or any real building.
+export const int BOX=0;export const int GABLE=1;
+export const int HOLE=1;export const int DENT=2;export const int CRACK=3;export const int FOLD=4;export const int SNAP=5;export const int LOOSE=6;export const int SMASH=7;export const int FALL=8;
+const int BEARS=5;                                // how many times as much a fixing bears pressed down as pulled (GUESS)
+const int SLACK=134218;                          // 2 mm, or 0.002 radians: how far a fixing springs before it is said to have given
+const int ROUNDS=8;
+const int PULLS=33554432;                        // 0.5 m/s: how fast, at most, a fixing draws its two sides together again; faster, and things that swing would be given speed by it
+const int SOFT=268435;                           // a thousandth: so that nothing is quite too light to be counted
+export struct Piece { int body;Make make;int form;int hu;int hv;int hw;bool on;bool live;bool adrift;bool cut;bool tied;int stands;int load;int over;int quiet;int since;int from;int gu;int gv; }
+// hu hv hw: half its breadth, height and thickness, along its own x, y and z. adrift: it has come away from everything; tied: something that stands still has hold of it. from: the piece it broke off; gu gv: where its middle was in that one.
+export struct Tie { int a;int b;int ax;int ay;int az;int bx;int by_;int bz;int pull;int gives;int bends;int turns;bool props;      // pieces, -1 for the ground; places along the axes of each; props: a is carried by b
+    Weigh pull_w;Weigh turn_w;int ma;int mb;int limit;bool gone;bool bowed;int rx;int ry;int rz;int sx;int sy;int sz;int ex;int ey;int ez;int ux;int uy;int uz;int jx;int jy;int jz;int tx;int ty;int tz;int ox;int oy;int oz;int gave;int bent;int px;int py;int pz;bool on;bool fresh; }
+// How two things joined at a place yield there, as three rows, the same either way across; turned over, what it takes to move them.
+export struct Weigh { int a;int b;int c;int d;int e;int f;int x;int y;int z;                          // a b c / b d e / c e f
+    void clear_(){self.a=0;self.b=0;self.c=0;self.d=0;self.e=0;self.f=0;}
+    void add(int i,int x,int y,int z){if(i==0){self.a+=x;self.b+=y;self.c+=z;}else if(i==1){self.d+=y;self.e+=z;}else{self.f+=z;}}
+    // The rows are in the engine's numbers and stand for m times as much. First by the largest, so that none is above one.
+    void turns_over(int m){int s=f_to_q(f_most(self.a,f_most(self.d,self.f)));int a=q_div(f_to_q(self.a),s);int b=q_div(f_to_q(self.b),s);int c=q_div(f_to_q(self.c),s);int d=q_div(f_to_q(self.d),s);int e=q_div(f_to_q(self.e),s);int f=q_div(f_to_q(self.f),s);
+        a+=SOFT;d+=SOFT;f+=SOFT;int p=q_mul(d,f)-q_mul(e,e);int q=q_mul(c,e)-q_mul(b,f);int r=q_mul(b,e)-q_mul(c,d);int all=q_mul(q_mul(a,p)+q_mul(b,q)+q_mul(c,r),q_mul(m,s));if(all<=0){self.clear_();return;}
+        self.a=q_div(p,all);self.b=q_div(q,all);self.c=q_div(r,all);self.d=q_div(q_mul(a,f)-q_mul(c,c),all);self.e=q_div(q_mul(b,c)-q_mul(a,e),all);self.f=q_div(q_mul(a,d)-q_mul(b,b),all);}
+    void of(int vx,int vy,int vz){int x=f_to_q(vx);int y=f_to_q(vy);int z=f_to_q(vz);self.x=q_mul(self.a,x)+q_mul(self.b,y)+q_mul(self.c,z);self.y=q_mul(self.b,x)+q_mul(self.d,y)+q_mul(self.e,z);self.z=q_mul(self.c,x)+q_mul(self.e,y)+q_mul(self.f,z);}
+}
+Weigh weigh(){return new Weigh{a:0,b:0,c:0,d:0,e:0,f:0,x:0,y:0,z:0};}
+export struct Striker { int body;int bears;bool soft;int weight; }
+export struct Mark { int piece;int u;int v;int hu;int hv;int kind;int deep; }                 // on a piece, along its breadth and height, m
+export struct Sound { int x;int y;int z;int kind;int make;int hard;int tick; }                // hard: joules
+export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ties;List<Striker> strikers;int made;int spares;int awake;int ticks;int x;int y;int z;int reach;int loose;
+    List<Mark> marks;int marked;List<Sound> sounds;int sounded;int hx;int hy;int hz_;int gu;int gv;int gx;int gy;int gz;int taken;int struck;int stamp;bool again;bool flying;int pad;Striker debris;List<int> seen;List<int> pull_;
+
+    Rigid piece(int i){return self.w.bodies[self.pieces[i].body];}
+    // ---- making
+    int panel(Make m,int x,int y,int z,int ux,int uy,int uz,int vx,int vy,int vz,int hu,int hv){
+        Rigid b=slab_of(m,hu,hv);b.put(x,y,z);face_to(b,ux,uy,uz,vx,vy,vz);return self.enters(b,m,BOX,hu,hv,b_most(m.skin,si(5,1000)));}
+    // Half of a gable: a triangle with its square corner at x y z, going `along` u and `up` v.
+    int gable(Make m,int x,int y,int z,int ux,int uz,int along,int up){
+        List<int> p=new List<int>();int t=b_most(m.skin,si(5,1000));for(int k=0;k<2;k+=1){int c=t;if(k==1){c=-t;}int cx=-along/3;int cy=-up/3;p.push(cx);p.push(cy);p.push(c);p.push(cx+along);p.push(cy);p.push(c);p.push(cx);p.push(cy+up);p.push(c);}
+        int kg=q_mul(m.kg,q_mul(f_to_q(along),f_to_q(up)))/2;if(let b=solid_hull(b_most(q_to_f(kg),F_ONE/4),p)){b.put(x+f_mul(ux,along/3),y+up/3,z+f_mul(uz,along/3));face_to(b,ux,0,uz,0,F_ONE,0);return self.enters(b,m,GABLE,along/2,up/2,t);}
+        return self.panel(m,x,y,z,ux,0,uz,0,F_ONE,0,along/4,up/4);}
+    int post(Make m,int x,int y,int z,int x2,int y2,int z2){
+        int l=f_length(x2-x,y2-y,z2-z);int dx=f_div(x2-x,l);int dy=f_div(y2-y,l);int dz=f_div(z2-z,l);int ux=0;int uy=0;int uz=0;if(f_abs(dy)>si(99,100)){ux=F_ONE;}else{int n=f_length(dz,0,dx);ux=f_div(dz,n);uz=-f_div(dx,n);}
+        Rigid b=stick_of(m,l/2);b.put((x+x2)/2,(y+y2)/2,(z+z2)/2);face_to(b,ux,uy,uz,dx,dy,dz);return self.enters(b,m,BOX,m.skin,l/2,m.skin);}
+    int enters(Rigid b,Make m,int form,int hu,int hv,int hw){b.held=true;b.asleep=true;b.crew=self.crew;b.grip=si(45,100);int i=self.w.add(b);
+        self.pieces.push(new Piece{body:i,make:m,form:form,hu:hu,hv:hv,hw:hw,on:true,live:false,adrift:false,cut:false,tied:false,stands:stands_of(m,hu,hv),load:0,over:0,quiet:0,since:0,from:-1,gu:0,gv:0});self.made+=1;return self.pieces.len()-1;}
+    // b carries a if props. As strong as the weaker of the two.
+    void tie(int a,int b,int x,int y,int z,bool props){Make m=self.pieces[a].make;Make n=self.pieces[b].make;int pull=self.fixed_by(a);int gives=m.gives;int other=self.fixed_by(b);if(other<pull){pull=other;gives=n.gives;}int bends=0;int turns=0;if(is_post(m)&&is_post(n)){bends=q_min(m.bend,n.bend)*7/10;turns=q_min(m.turns,n.turns);}self.join(a,b,x,y,z,pull,gives,bends,turns,props);}
+    // One of a panel's fixings stands for all the screws and nails in a quarter of it, so a bigger one is held by more: `ties` is for 8 square metres.
+    int fixed_by(int i){Piece p=self.pieces[i];if(is_post(p.make)){return p.make.ties;}return q_mul(p.make.ties,q_clamp(q_mul(f_to_q(p.hu),f_to_q(p.hv))/2,Q_ONE/2,q_int(8)));}
+    void foot(int a,int x,int y,int z){Make m=self.pieces[a].make;int bends=0;int turns=0;if(is_post(m)){bends=m.bend*7/10;turns=m.turns;}self.join(a,-1,x,y,z,self.fixed_by(a),m.gives,bends,turns,true);}
+    void join(int a,int b,int x,int y,int z,int pull,int gives,int bends,int turns,bool props){
+        Rigid p=self.piece(a);self.w.own(p,x,y,z);int ax=p.h1;int ay=p.h2;int az=p.h3;int bx=x;int by_=y;int bz=z;if(b>=0){Rigid q=self.piece(b);self.w.own(q,x,y,z);bx=q.h1;by_=q.h2;bz=q.h3;}
+        self.ties.push(new Tie{a:a,b:b,ax:ax,ay:ay,az:az,bx:bx,by_:by_,bz:bz,pull:pull,gives:gives,bends:bends,turns:turns,props:props,pull_w:weigh(),turn_w:weigh(),ma:0,mb:0,limit:0,gone:false,bowed:false,rx:0,ry:0,rz:0,sx:0,sy:0,sz:0,ex:0,ey:0,ez:0,ux:0,uy:0,uz:0,jx:0,jy:0,jz:0,tx:0,ty:0,tz:0,ox:0,oy:0,oz:0,gave:0,bent:0,px:0,py:0,pz:0,on:true,fresh:true});}
+    // Everything is there: room for what will break off, and how far the building reaches.
+    void stands_up(){
+        int x0=1<<50;int x1=-x0;int y0=x0;int y1=x1;int z0=x0;int z1=x1;for(int i=0;i<self.pieces.len();i+=1){Rigid b=self.piece(i);x0=f_least(x0,b.x()-b.reach);x1=f_most(x1,b.x()+b.reach);y0=f_least(y0,b.y()-b.reach);y1=f_most(y1,b.y()+b.reach);z0=f_least(z0,b.z()-b.reach);z1=f_most(z1,b.z()+b.reach);}
+        self.x=(x0+x1)/2;self.y=(y0+y1)/2;self.z=(z0+z1)/2;self.reach=f_length(x1-x0,y1-y0,z1-z0)/2;Make m=boards(12);
+        for(int i=0;i<self.spares;i+=1){Rigid b=solid_ball(F_ONE,si(1,10));self.parks(b,self.crew*200+i);int k=self.w.add(b);self.pieces.push(new Piece{body:k,make:m,form:BOX,hu:0,hv:0,hw:0,on:false,live:false,adrift:false,cut:false,tied:false,stands:0,load:0,over:0,quiet:0,since:0,from:-1,gu:0,gv:0});}
+        self.w.load();for(int i=0;i<self.pieces.len();i+=1){self.w.moves[self.pieces[i].body]=false;self.w.thin[self.pieces[i].body]=FREELY;}self.seen=new List<int>(self.pieces.len(),-1);}
+    void parks(Rigid b,int n){b.held=true;b.asleep=true;b.crew=self.crew;b.put(si(-900,1)+si(n%64,1),si(-400,1)-si(n/4096,1),si(-900,1)+si(n/64%64,1));}
+    void striker(int body,int bears,bool soft){self.strikers.push(new Striker{body:body,bears:bears,soft:soft,weight:0});}
+
+    // ---- the step
+    // Whether anything that may hit it is close enough to matter within a tenth of a second.
+    bool near(){for(int k=0;k<self.strikers.len();k+=1){Rigid s=self.w.bodies[self.strikers[k].body];if(s.held){continue;}int r=self.reach+s.reach+f_length(s.vx,s.vy,s.vz)/10;if(f_abs(s.x()-self.x)<r&&f_abs(s.y()-self.y)<r&&f_abs(s.z()-self.z)<r){return true;}}return false;}
+    void before(){
+        self.ticks+=1;bool close=self.near();if(!close&&self.awake==0){return;}
+        if(close){for(int k=0;k<self.strikers.len();k+=1){Striker s=self.strikers[k];Rigid b=self.w.bodies[s.body];if(!b.held){self.stamp=self.ticks*64+k;self.looks(s,b);}}}
+        if(self.awake==0){return;}
+        // What has broken off and flies strikes what still stands.
+        for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];if(!p.on||!p.live||!p.adrift){continue;}Rigid b=self.w.bodies[p.body];if(f_length(b.vx,b.vy,b.vz)<si(3,1)){continue;}Striker s=self.debris;s.body=p.body;s.bears=tough(p.make);self.stamp=self.ticks*64+40+i%24;self.flying=true;self.looks(s,b);self.flying=false;}
+        for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];if(p.on&&p.live){self.rests(i,p);}}
+        for(int i=0;i<self.pieces.len();i+=1){self.pieces[i].load=0;}
+        self.pull_=new List<int>();for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(t.on&&(self.pieces[t.a].live||(t.b>=0&&self.pieces[t.b].live))){self.bears(t);self.pull_.push(k);}}
+        for(int k=0;k<self.pull_.len();k+=1){Tie t=self.ties[self.pull_[k]];if(t.on){t.tx-=t.tx/32;t.ty-=t.ty/32;t.tz-=t.tz/32;t.jx-=t.jx/64;t.jy-=t.jy/64;t.jz-=t.jz/64;self.gives_(t,t.jx,t.jy,t.jz);if(t.bends>0){self.wrings(t,t.tx,t.ty,t.tz);}}}
+        int gy=self.w.gy/(self.hz*2);for(int r=0;r<ROUNDS;r+=1){int most=0;for(int k=0;k<self.pull_.len();k+=1){Tie t=self.ties[self.pull_[k]];if(t.on){most=f_most(most,self.presses(t,gy));}}if(most<si(1,1000)){break;}}
+        for(int k=0;k<self.pull_.len();k+=1){Tie t=self.ties[self.pull_[k]];if(!t.on){continue;}int f=self.long_(t.jx,t.jy,t.jz)*self.hz;self.pieces[t.a].load+=f;if(t.b>=0){self.pieces[t.b].load+=f;}}
+        for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];if(!p.on){continue;}if(!p.live){if(p.load>p.stands){p.over+=1;if(p.over>self.hz/50){self.wakes(i);}}else if(p.over>0){p.over-=1;}}}
+        if(self.ticks%8==0){self.drifts();}
+    }
+    // One thing that may hit against every piece it could touch in this step, the nearest first, for what is behind is met only after what is before it is broken.
+    void looks(Striker s,Rigid b){
+        int v=f_length(b.vx,b.vy,b.vz)+f_mul(f_length(b.wx,b.wy,b.wz),b.reach);if(v<si(3,10)){return;}int go=v/self.hz*5/4+si(4,1000);self.pad=0;if(self.awake>0&&!self.flying){self.pad=f_least(si(5,100)+v/60,si(6,10));}
+        for(int round=0;round<4;round+=1){int best=-1;int least=1<<50;
+            for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];if(!p.on||self.seen[i]==self.stamp||(self.flying&&p.live)){continue;}Rigid q=self.w.bodies[p.body];if(q.crew==b.crew){continue;}int r=q.reach+b.reach+go;if(f_abs(q.x()-b.x())>r||f_abs(q.y()-b.y())>r||f_abs(q.z()-b.z())>r){continue;}
+                int gap=self.meets(b,p,q);gap-=self.pad;if(gap<=go&&gap<least&&self.closing(b,q)>f_most(si(3,10),(gap-si(4,1000))*self.hz*4/5)){least=gap;best=i;}}
+            if(best<0){return;}self.blow(s,b,best);}}
+    // With pieces about, some are likely to be caught between the thing and what it meets next: so that is met a little sooner, by `pad`.
+    // How far apart a thing and a piece are, and where they will meet: gu gv, half its breadth and height as the piece sees it in hx hy; the way into the piece's face in gx gy gz; which of its own lines that is in hz_.
+    int meets(Rigid b,Piece p,Rigid q){
+        q.inward(b.x()-q.x(),b.y()-q.y(),b.z()-q.z());int u=q.h1;int v=q.h2;int n=q.h3;int eu=extent(b,q.m11,q.m21,q.m31);int ev=extent(b,q.m12,q.m22,q.m32);int en=extent(b,q.m13,q.m23,q.m33);
+        int su=f_abs(u)-eu-p.hu;int sv=f_abs(v)-ev-p.hv;int sn=f_abs(n)-en-p.hw;int most=f_most(su,f_most(sv,sn));int sign=F_ONE;
+        if(most==sn||(p.make.way<BENDS&&su<=0&&sv<=0)){if(n>0){sign=-F_ONE;}self.gx=f_mul(q.m13,sign);self.gy=f_mul(q.m23,sign);self.gz=f_mul(q.m33,sign);self.hz_=3;most=sn;}
+        else if(most==su){if(u>0){sign=-F_ONE;}self.gx=f_mul(q.m11,sign);self.gy=f_mul(q.m21,sign);self.gz=f_mul(q.m31,sign);self.hz_=1;}
+        else{if(v>0){sign=-F_ONE;}self.gx=f_mul(q.m12,sign);self.gy=f_mul(q.m22,sign);self.gz=f_mul(q.m32,sign);self.hz_=2;}
+        if((su>0&&self.hz_!=1)||(sv>0&&self.hz_!=2)||(sn>0&&self.hz_!=3)){return 1<<50;}
+        int u0=f_most(u-eu,-p.hu);int u1=f_least(u+eu,p.hu);int v0=f_most(v-ev,-p.hv);int v1=f_least(v+ev,p.hv);self.gu=(u0+u1)/2;self.gv=(v0+v1)/2;self.hx=f_most((u1-u0)/2,0);self.hy=f_most((v1-v0)/2,0);return most;}
+    // How fast they are coming together where they will meet, m/s.
+    int closing(Rigid b,Rigid q){q.arm(self.gu,self.gv,0);int x=q.x()+q.h1;int y=q.y()+q.h2;int z=q.z()+q.h3;b.speed_at(x-b.x(),y-b.y(),z-b.z());int vx=b.h1;int vy=b.h2;int vz=b.h3;if(!q.held){q.speed_at(q.h1,q.h2,q.h3);vx-=q.h1;vy-=q.h2;vz-=q.h3;}return f_dot(vx,vy,vz,self.gx,self.gy,self.gz);}
+
+    // ---- what a blow does
+    void blow(Striker s,Rigid b,int i){
+        Piece p=self.pieces[i];self.again=self.ticks-p.since<self.hz/10&&p.since>0;Rigid q=self.w.bodies[p.body];p.since=self.ticks;self.seen[i]=self.stamp;Make m=p.make;int _g=self.meets(b,p,q);int face=self.hz_;int gu=self.gu;int gv=self.gv;int hu=f_most(self.hx,si(1,100));int hv=f_most(self.hy,si(1,100));int v=self.closing(b,q);if(v<=0){return;}
+        q.arm(gu,gv,0);int x=q.x()+q.h1;int y=q.y()+q.h2;int z=q.z()+q.h3;int rx=x-b.x();int ry=y-b.y();int rz=z-b.z();b.on_skin(rx,ry,rz);rx=b.h1;ry=b.h2;rz=b.h3;
+        // What it weighs there: less, struck off its middle, for it turns.
+        b.yield_(rx,ry,rz,self.gx,self.gy,self.gz);int ease=f_most(f_dot(b.h1,b.h2,b.h3,self.gx,self.gy,self.gz),F_ONE);int kg=q_div(f_to_q(b.mass),f_to_q(ease));if(s.weight>0){kg=q_div(s.weight,f_to_q(ease));}
+        int vq=f_to_q(v);int push=q_mul(kg,vq);int work=q_mul(push,vq)/2;int spent=0;if(!self.flying&&work>q_int(200)){self.struck=self.ticks;}int around=f_to_q(hu+hv)*4;
+        if(m.way>=BENDS){spent=self.on_post(s,i,p,gv,work,x,y,z);}
+        else if(face!=3){if(work>q_int(30)){self.wakes(i);}}
+        else if(m.way==SHATTERS){bool goes=push>m.knock||work>m.chip;if(s.soft){goes=push>m.nudge;}if(goes||p.adrift){spent=q_min(work/20,q_int(200));if(!p.cut){self.lumps(i,gu,gv,true);}self.says(x,y,z,SMASH,m,work);}}
+        else{
+            int holds=m.holds(around);int takes=m.takes(around);int fixed=self.fixings(i);bool through=work>takes&&s.bears>holds&&!p.adrift&&p.form==BOX&&!p.cut;
+            if(m.way==TEARS||m.way==SPLITS){
+                // A hole, if that is easier than pulling it off, or than setting a third of it going as fast as the thing in no time; else off its fixings, folded where it was struck.
+                int heavy=q_mul(f_to_q(q.mass)/6,q_mul(vq,vq));if(through&&(holds<fixed||heavy>takes||m.way==SPLITS)&&f_least(hu*2,hv*2)<f_least(p.hu,p.hv)*3/2){spent=takes;self.hole(i,gu,gv,hu,hv);self.says(x,y,z,HOLE,m,work);}
+                else if(work>q_int(40)){if(work>q_int(200)){self.scar(i,gu,gv,hu,hv,DENT,q_div(work,q_max(holds,q_int(1000))));}self.wakes(i);if(work>q_int(3000)&&s.bears>q_int(3000)&&!p.cut&&p.form==BOX){self.folds(i,gu,gv);self.says(x,y,z,FOLD,m,work);}else if(work>q_int(200)){self.says(x,y,z,DENT,m,work);}}}
+            else if(m.way==HOLES){
+                if(through){spent=takes;self.hole(i,gu,gv,hu,hv);self.says(x,y,z,HOLE,m,work);}
+                else if(work>m.knock){self.scar(i,gu,gv,hu,hv,CRACK,0);self.says(x,y,z,CRACK,m,work);if(p.live||work>q_int(2000)){self.wakes(i);}}}
+            else{
+                // A wall: does the thing go through it, and does the wall come down?
+                bool falls=false;if(m.way==CRUMBLES){falls=push>self.topples(p,q)&&s.bears>m.bows();}else{falls=s.bears>m.bows()&&work>q_mul(m.bows(),qn(12,100));}
+                if(p.cut||p.form!=BOX){if(work>q_int(500)){self.wakes(i);}}
+                else if(falls){spent=q_min(q_mul(q_min(m.bows(),holds),qn(12,100)),work/2);self.lumps(i,gu,gv,false);self.says(x,y,z,FALL,m,work);}
+                else if(through){spent=takes;self.hole(i,gu,gv,hu,hv);self.says(x,y,z,HOLE,m,work);}
+                else if(work>q_int(150)){self.scar(i,gu,gv,hu,hv,CRACK,0);self.says(x,y,z,CRACK,m,work);}}}
+        if(spent>0){self.taken+=spent;self.slows(b,rx,ry,rz,ease,kg,v,q_min(spent,work));}
+        self.carries(b,x,y,z,rx,ry,rz,ease,kg);
+    }
+    // Whatever it has set loose just before it goes on with it from this moment: a blow between the two that leaves them at one speed where they touch. What the thing gives, the pieces take.
+    // The engine would find the same blow, but what is thin and struck so fast it stops instead, and the thing with it, for safety's sake.
+    void carries(Rigid b,int x,int y,int z,int rx,int ry,int rz,int ease,int kg){
+        int nx=self.gx;int ny=self.gy;int nz=self.gz;List<int> who=new List<int>();int go=f_length(b.vx,b.vy,b.vz)/self.hz*5/4+si(5,100)+self.pad;
+        for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];if(!p.on||!p.live){continue;}Rigid q=self.w.bodies[p.body];if(q.crew==b.crew||!self.w.close_by(b,q,go)){continue;}int gap=self.meets(b,p,q);if(gap>go||f_dot(self.gx,self.gy,self.gz,nx,ny,nz)<si(7,10)){continue;}who.push(i);}
+        for(int round=0;round<3;round+=1){for(int k=0;k<who.len();k+=1){Piece p=self.pieces[who[k]];Rigid q=self.w.bodies[p.body];int _g=self.meets(b,p,q);self.gx=nx;self.gy=ny;self.gz=nz;q.arm(self.gu,self.gv,0);int ax=q.h1;int ay=q.h2;int az=q.h3;int bx=q.x()+ax-b.x();int by_=q.y()+ay-b.y();int bz=q.z()+az-b.z();b.on_skin(bx,by_,bz);bx=b.h1;by_=b.h2;bz=b.h3;
+            b.speed_at(bx,by_,bz);int v=f_dot(b.h1,b.h2,b.h3,nx,ny,nz);q.speed_at(ax,ay,az);v-=f_dot(q.h1,q.h2,q.h3,nx,ny,nz);if(v<=0){continue;}
+            b.yield_(bx,by_,bz,nx,ny,nz);int eb=f_most(f_dot(b.h1,b.h2,b.h3,nx,ny,nz),F_ONE);q.yield_(ax,ay,az,nx,ny,nz);int eq=f_most(f_dot(q.h1,q.h2,q.h3,nx,ny,nz),F_ONE);
+            int mb=f_to_q(b.mass);int mq=f_to_q(q.mass);int j=q_div(f_to_q(v),q_div(f_to_q(eb),mb)+q_div(f_to_q(eq),mq));int db=q_to_f(q_div(j,mb));int dq=q_to_f(q_div(j,mq));
+            b.blow(bx,by_,bz,-f_mul(db,nx),-f_mul(db,ny),-f_mul(db,nz));q.blow(ax,ay,az,f_mul(dq,nx),f_mul(dq,ny),f_mul(dq,nz));}}}
+    // The energy that breaking takes comes out of the thing's speed at the place where it struck. (Same direction as blow found, in gx gy gz, which nothing between has changed.)
+    void slows(Rigid b,int rx,int ry,int rz,int ease,int kg,int v,int spent){int left=f_to_q(v);left=q_mul(left,left)-2*q_div(spent,kg);int then=0;if(left>0){then=q_to_f(q_sqrt(left));}int d=-f_div(v-then,ease);b.blow(rx,ry,rz,f_mul(d,self.gx),f_mul(d,self.gy),f_mul(d,self.gz));}
+    // What still holds a piece, N.
+    int fixings(int i){int n=0;for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(t.on&&(t.a==i||t.b==i)){n+=t.pull;}}return n;}
+    // The blow, N s, that sets a wall moving fast enough at its middle to go past the point where its own weight would bring it back: thickness times the root of 12 g over its height, on a third of its weight.
+    int topples(Piece p,Rigid q){int t=p.make.thick;int h=f_to_q(p.hv*2);return q_mul(f_to_q(q.mass)/3,q_mul(t,q_sqrt(q_div(q_mul(q_int(12),qn(980665,100000)),h))));}
+    // A post struck part way up, N m against the lever it has. It bends or breaks there if the blow is more than it can spring back from.
+    int on_post(Striker s,int i,Piece p,int at_,int work,int x,int y,int z){Make m=p.make;int l=f_to_q(p.hv*2);int holds=q_div(m.bend*4,q_max(l,Q_ONE/2));int springs=q_mul(holds,l)/60;
+        if(work<springs||s.bears<holds){if(work>q_int(60)){self.says(x,y,z,DENT,m,work);}if(p.live||work>springs/4){self.wakes(i);}return 0;}
+        int most=p.hv-si(35,100);self.wakes(i);if(most<=0||p.cut){return 0;}at_=f_least(f_most(at_,-most),most);int other=self.spare();if(other<0){return 0;}
+        int h1=(p.hv+at_)/2;int h2=(p.hv-at_)/2;int c1=(at_-p.hv)/2;int c2=(at_+p.hv)/2;List<int> now=new List<int>();now.push(other);now.push(i);self.takes_place(now,i,two(0,0),two(c1,c2),two(p.hu,p.hu),two(h1,h2));self.pieces[i].cut=true;self.pieces[other].cut=true;
+        if(m.way==BENDS){self.join_at(other,i,0,h1,m.seam,qn(5,100),m.bend,m.turns);self.says(x,y,z,FOLD,m,work);return 0;}self.says(x,y,z,SNAP,m,work);return springs*2;}
+
+    // ---- cutting pieces up
+    int spare(){for(int i=0;i<self.pieces.len();i+=1){if(!self.pieces[i].on){return i;}}return -1;}
+    int spare_count(){int n=0;for(int i=0;i<self.pieces.len();i+=1){if(!self.pieces[i].on){n+=1;}}return n;}
+    // Piece i becomes several, each a box within it: middles cu cv and halves hu hv along its breadth and height. The first of `now` is any spare; i itself must be one of them. Fixings go to whichever has their place.
+    void takes_place(List<int> now,int i,List<int> cu,List<int> cv,List<int> hu,List<int> hv){
+        Piece p=self.pieces[i];Rigid q=self.w.bodies[p.body];Make m=p.make;int n=now.len();bool live=p.live;
+        List<Rigid> fresh=new List<Rigid>();for(int k=0;k<n;k+=1){Rigid b=cut_from(m,hu[k],hv[k]);q.arm(cu[k],cv[k],0);int ax=q.h1;int ay=q.h2;int az=q.h3;b.px=q.px+ax*FINE_PER_F;b.py=q.py+ay*FINE_PER_F;b.pz=q.pz+az*FINE_PER_F;b.tw=q.qw;b.tx=q.qx;b.ty=q.qy;b.tz=q.qz;b.adopt();
+            if(!q.held){q.speed_at(ax,ay,az);b.moving(q.h1,q.h2,q.h3);b.spinning(q.wx,q.wy,q.wz);}b.held=!live;b.asleep=!live;b.crew=q.crew;b.grip=si(45,100);fresh.push(b);}
+        for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(!t.on||(t.a!=i&&t.b!=i)){continue;}int u=t.ax;int v=t.ay;if(t.b==i){u=t.bx;v=t.by_;}int best=0;int least=1<<60;
+            for(int j=0;j<n;j+=1){int du=f_most(f_abs(u-cu[j])-hu[j],0);int dv=f_most(f_abs(v-cv[j])-hv[j],0);if(du+dv<least){least=du+dv;best=j;}}
+            t.fresh=true;t.jx=0;t.jy=0;t.jz=0;t.tx=0;t.ty=0;t.tz=0;if(t.a==i){t.a=now[best];t.ax-=cu[best];t.ay-=cv[best];}else{t.b=now[best];t.bx-=cu[best];t.by_-=cv[best];}}
+        for(int k=0;k<n;k+=1){int j=now[k];Piece c=self.pieces[j];c.make=m;c.form=BOX;c.hu=hu[k];c.hv=hv[k];c.hw=p.hw;c.on=true;c.live=live;c.adrift=p.adrift;c.stands=stands_of(m,hu[k],hv[k]);c.load=0;c.quiet=0;c.since=self.ticks;self.seen[j]=self.stamp;if(j!=i){c.from=i;c.gu=cu[k];c.gv=cv[k];}
+            if(live&&j!=i){self.awake+=1;}self.changes(c.body,fresh[k]);}}
+    // Another body in the same place in the World.
+    void changes(int k,Rigid b){World w=self.w;w.bodies[k]=b;w.thin[k]=FREELY;w.moves[k]=!b.held;w.going[k]=false;w.back[k]=false;w.mark(k);w.stir_[k]=!b.held;self.anew(k);}
+    void anew(int k){World w=self.w;for(int j=0;j<w.met;j+=1){Meeting m=w.pool[w.now_[j]];if(m.a==k||m.b==k){m.count=0;w.dress(m);}}}
+    void join_at(int a,int b,int u,int v,int pull,int gives,int bends,int turns){Rigid q=self.piece(a);q.arm(u,v,0);self.join(a,b,q.x()+q.h1,q.y()+q.h2,q.z()+q.h3,pull,gives,bends,turns,false);}
+    // What is struck out goes with the thing that struck it; the rest stays, in up to four pieces round the hole, held to one another.
+    void hole(int i,int gu,int gv,int hu,int hv){
+        Piece p=self.pieces[i];Make m=p.make;int least=si(15,100);hu+=si(4,100);hv+=si(4,100);int u0=gu-hu;int u1=gu+hu;int v0=gv-hv;int v1=gv+hv;if(u0+p.hu<least){u0=-p.hu;}if(p.hu-u1<least){u1=p.hu;}if(v0+p.hv<least){v0=-p.hv;}if(p.hv-v1<least){v1=p.hv;}
+        List<int> cu=new List<int>();List<int> cv=new List<int>();List<int> su=new List<int>();List<int> sv=new List<int>();int nu=1;int nv=1;if(m.way!=TEARS){nu=m_within((u1-u0)/m.lump+1,1,3);nv=m_within((v1-v0)/m.lump+1,1,3);}
+        int sides=0;if(u0> -p.hu){sides+=1;}if(u1<p.hu){sides+=1;}if(v0> -p.hv){sides+=1;}if(v1<p.hv){sides+=1;}int room=self.spare_count()+1;while(nu*nv+sides>room&&nu*nv>1){if(nu>=nv){nu-=1;}else{nv-=1;}}if(nu*nv+sides>room){self.wakes(i);return;}
+        if(u0> -p.hu){cu.push((u0-p.hu)/2);su.push((u0+p.hu)/2);cv.push(0);sv.push(p.hv);}if(u1<p.hu){cu.push((u1+p.hu)/2);su.push((p.hu-u1)/2);cv.push(0);sv.push(p.hv);}
+        int first=cu.len();if(v0> -p.hv){cv.push((v0-p.hv)/2);sv.push((v0+p.hv)/2);cu.push((u0+u1)/2);su.push((u1-u0)/2);}if(v1<p.hv){cv.push((v1+p.hv)/2);sv.push((p.hv-v1)/2);cu.push((u0+u1)/2);su.push((u1-u0)/2);}
+        int plugs=cu.len();for(int a=0;a<nu;a+=1){for(int b=0;b<nv;b+=1){su.push(f_most((u1-u0)/2/nu-si(1,100),si(1,100)));sv.push(f_most((v1-v0)/2/nv-si(1,100),si(1,100)));cu.push(u0+(u1-u0)*(2*a+1)/(2*nu));cv.push(v0+(v1-v0)*(2*b+1)/(2*nv));}}
+        List<int> now=self.names(i,cu.len());self.takes_place(now,i,cu,cv,su,sv);
+        // The strips above and below hang from those at the sides.
+        for(int k=first;k<plugs;k+=1){for(int j=0;j<first;j+=1){int e=su[k];if(cu[j]<cu[k]){e=-e;}self.join_at(now[k],now[j],e,0,q_mul(m.seam,f_to_q(sv[k]*2)),q_min(m.gives,qn(5,100)),q_mul(m.bend,f_to_q(sv[k]*2)),m.turns);self.ties[self.ties.len()-1].props=true;}}
+        for(int k=plugs;k<now.len();k+=1){self.free_of(now[k]);self.wakes(now[k]);}for(int k=0;k<plugs;k+=1){self.pieces[now[k]].cut=true;self.unsupported(now[k]);}for(int k=plugs;k<now.len();k+=1){self.pieces[now[k]].cut=true;}}
+    List<int> names(int i,int n){List<int> now=new List<int>();now.push(i);self.pieces[i].on=true;for(int k=0;k<self.pieces.len()&&now.len()<n;k+=1){if(!self.pieces[k].on){now.push(k);}}return now;}
+    void free_of(int i){for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(t.on&&(t.a==i||t.b==i)){self.lets_go(t);}}}
+    // Folded along a line through where it was struck, across its longer way.
+    void folds(int i,int gu,int gv){Piece p=self.pieces[i];int most=0;Make m=p.make;if(self.spare_count()<1){return;}List<int> now=self.names(i,2);
+        if(p.hu>=p.hv){most=p.hu-si(3,10);if(most<=0){return;}int a=f_least(f_most(gu,-most),most);int h1=(p.hu+a)/2;int h2=(p.hu-a)/2;int hv=p.hv;self.takes_place(now,i,two((a-p.hu)/2,(a+p.hu)/2),two(0,0),two(h1,h2),two(hv,hv));self.creased(now[0],now[1],h1,0,q_mul(m.seam,f_to_q(hv*2)),q_mul(m.bend,f_to_q(hv*2)),m);}
+        else{most=p.hv-si(3,10);if(most<=0){return;}int a=f_least(f_most(gv,-most),most);int h1=(p.hv+a)/2;int h2=(p.hv-a)/2;int hu=p.hu;self.takes_place(now,i,two(0,0),two((a-p.hv)/2,(a+p.hv)/2),two(hu,hu),two(h1,h2));self.creased(now[0],now[1],0,h1,q_mul(m.seam,f_to_q(hu*2)),q_mul(m.bend,f_to_q(hu*2)),m);}
+        self.pieces[now[0]].cut=true;self.pieces[now[1]].cut=true;}
+    void creased(int a,int b,int u,int v,int pull,int bends,Make m){if(m.way==SPLITS){pull=pull/4;}self.join_at(a,b,u,v,pull,qn(5,100),bends,m.turns);}
+    // All of it in lumps, held to those beside them by what is left of the mortar or the steel; glass by nothing.
+    void lumps(int i,int gu,int gv,bool apart){Piece p=self.pieces[i];Make m=p.make;int nu=m_within(p.hu*2/m.lump,1,4);int nv=m_within(p.hv*2/m.lump,1,4);int room=self.spare_count()+1;while(nu*nv>room){if(nu>=nv){nu-=1;}else{nv-=1;}}
+        List<int> cu=new List<int>();List<int> cv=new List<int>();List<int> su=new List<int>();List<int> sv=new List<int>();for(int b=0;b<nv;b+=1){for(int a=0;a<nu;a+=1){su.push(p.hu/nu-si(4,1000));sv.push(p.hv/nv-si(2,1000));cu.push(-p.hu+p.hu*(2*a+1)/nu);cv.push(-p.hv+p.hv*(2*b+1)/nv);}}
+        List<int> now=self.names(i,nu*nv);self.takes_place(now,i,cu,cv,su,sv);
+        for(int k=0;k<now.len();k+=1){self.pieces[now[k]].cut=true;if(apart){self.free_of(now[k]);self.wakes(now[k]);continue;}int a=k%nu;int b=k/nu;int hu=su[0];int hv=sv[0];
+            if(a+1<nu){self.join_at(now[k],now[k+1],hu,0,q_mul(m.seam,f_to_q(hv*2)),q_min(m.gives,qn(4,100)),q_mul(m.bend,f_to_q(hv*2)),m.turns);}if(b+1<nv){self.join_at(now[k+nu],now[k],0,-hv,q_mul(m.seam,f_to_q(hu*2)),q_min(m.gives,qn(4,100)),q_mul(m.bend,f_to_q(hu*2)),m.turns);}}
+        if(!apart){for(int k=0;k<now.len();k+=1){self.wakes(now[k]);}}}
+
+    // ---- waking, resting, coming away
+    void wakes(int i){Piece p=self.pieces[i];if(p.live||!p.on){return;}p.live=true;p.over=0;p.quiet=0;self.awake+=1;Rigid b=self.w.bodies[p.body];b.held=false;b.asleep=false;b.quiet=0;self.w.moves[p.body]=true;self.w.mark(p.body);self.w.stir_[p.body]=true;self.anew(p.body);
+        for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(t.a==i||t.b==i){t.fresh=true;}}}
+    void rests(int i,Piece p){Rigid b=self.w.bodies[p.body];b.inward(b.wx,b.wy,b.wz);int s=f_length(b.vx,b.vy,b.vz)+f_mul(f_abs(b.h1),f_most(p.hv,p.hw))+f_mul(f_abs(b.h2),f_most(p.hu,p.hw))+f_mul(f_abs(b.h3),f_most(p.hu,p.hv));
+        // Rocking and creeping die away in grass, dust and bent metal.
+        if(s<si(2,1)||p.tied){int g=b.mass*2;b.push(-f_big(g,b.vx),0,-f_big(g,b.vz));}
+        // So does swinging on what still holds it.
+        if(s<si(2,1)||p.tied){int t=q_to_f(easiest(b)*4);b.twist(-f_big(t,b.wx),-f_big(t,b.wy),-f_big(t,b.wz));}
+        // What came down on it earlier was only lying there, and goes when it goes.
+        if(s>si(3,10)&&(self.ticks+i)%16==0){for(int j=0;j<self.pieces.len();j+=1){Piece o=self.pieces[j];if(o.on&&!o.live&&o.adrift&&j!=i&&self.w.close_by(b,self.w.bodies[o.body],si(2,100))){self.wakes(j);}}}
+        // The longer since the last blow, the sooner it is taken to be at rest: from 8 cm a second to 30 after eight seconds, and more after that.
+        int ago=(self.ticks-self.struck)/self.hz;int calm=si(8,100)+si(28,1000)*ago;if(ago>8){calm+=si(1,10)*(ago-8);}if(s<calm){p.quiet+=1;}else{p.quiet=0;}if(p.quiet<self.hz/2){return;}p.stands=q_max(p.stands,p.load*3/2);p.live=false;p.quiet=0;self.awake-=1;b.halt();b.held=true;b.asleep=true;self.w.moves[p.body]=false;self.anew(p.body);for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(t.a==i||t.b==i){t.fresh=true;}}}
+    // A piece that nothing carries any more.
+    void unsupported(int i){for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(t.on&&t.props&&t.a==i){return;}}self.wakes(i);}
+    void lets_go(Tie t){if(!t.on){return;}t.on=false;self.loose+=1;if(t.props){int left=0;for(int k=0;k<self.ties.len();k+=1){Tie o=self.ties[k];if(o.on&&o.props&&o.a==t.a){left+=1;}}if(left<2){self.wakes(t.a);}}Piece p=self.pieces[t.a];if(p.on&&t.pull>q_int(500)){Rigid b=self.w.bodies[self.pieces[t.a].body];self.says(b.x(),b.y(),b.z(),LOOSE,p.make,q_mul(t.pull,t.gives));}}
+    // What no fixing joins to anything that stands is its own thing from then on, and nothing goes through it, once it is clear of the rest.
+    void drifts(){int n=self.pieces.len();for(int i=0;i<n;i+=1){Piece p=self.pieces[i];if(!p.on||!p.live||p.adrift){continue;}List<int> all=new List<int>();all.push(i);bool fast=false;
+            for(int a=0;a<all.len()&&!fast;a+=1){for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(!t.on){continue;}int o=-2;if(t.a==all[a]){o=t.b;}else if(t.b==all[a]){o=t.a;}if(o==-2){continue;}if(o==-1||!self.pieces[o].live){fast=true;break;}if(!has(all,o)){all.push(o);}}}
+            p.tied=fast;if(fast){continue;}bool clear_=true;for(int a=0;a<all.len()&&clear_;a+=1){int k=self.pieces[all[a]].body;for(int j=0;j<n;j+=1){Piece o=self.pieces[j];if(o.on&&!has(all,j)&&self.w.bodies[o.body].crew==self.crew&&self.inside_(k,o.body)){clear_=false;self.eases(k,o.body);}}}
+            if(clear_){for(int a=0;a<all.len();a+=1){Piece o=self.pieces[all[a]];o.adrift=true;self.w.bodies[o.body].crew=self.crew*1000+i+1;}}}}
+    bool inside_(int a,int b){if(a>b){int c=a;a=b;b=c;}World w=self.w;Rigid p=w.bodies[a];Rigid q=w.bodies[b];if(!w.close_by(p,q,0)){return false;}int t=w.f.tick;w.f.tick=-9;p.fresh=-1;q.fresh=-1;bool in_=w.inside(a,b,-1)>si(2,1000);w.f.tick=t;p.fresh=-1;q.fresh=-1;return in_;}
+    // Still caught in something it came off: pushed gently out.
+    void eases(int a,int b){Rigid p=self.w.bodies[a];Rigid q=self.w.bodies[b];int x=p.x()-q.x();int z=p.z()-q.z();int d=f_most(f_length(x,0,z),si(1,10));p.push(f_big(p.mass*8,f_div(x,d)),0,f_big(p.mass*8,f_div(z,d)));}
+
+    // ---- fixings: each keeps two places together as hard as it must, up to its strength; pulled harder it gives and stays bent, and lets go when it has given too much.
+    // All of them are found together, a few times round, as blows that leave the places still next to one another: so a heavy roof on light posts stands as steadily as any.
+    // How light its two sides are, one over their weights; what they weigh together at it, whichever way it is pulled, is found afresh each step.
+    void fits(Tie t){t.fresh=false;t.ma=0;t.mb=0;t.gone=false;t.bowed=false;Rigid a=self.w.bodies[self.pieces[t.a].body];if(!a.held){t.ma=q_div(Q_ONE,f_to_q(a.mass));}if(t.b>=0){Rigid b=self.w.bodies[self.pieces[t.b].body];if(!b.held){t.mb=q_div(Q_ONE,f_to_q(b.mass));}}}
+    // The blow at the fixing that changes the speed there by one along each line, and the twist that changes the turning: what is lightest at it counts for most.
+    void weighs(Tie t){Rigid a=self.w.bodies[self.pieces[t.a].body];Rigid b=a;if(t.b>=0){b=self.w.bodies[self.pieces[t.b].body];}
+        int m=f_most(t.ma,t.mb);int fa=q_to_f(q_div(t.ma,m));int fb=q_to_f(q_div(t.mb,m));Weigh w=t.pull_w;w.clear_();for(int i=0;i<3;i+=1){int x=0;int y=0;int z=0;if(i==0){x=F_ONE;}else if(i==1){y=F_ONE;}else{z=F_ONE;}
+            if(t.ma>0){a.yield_(t.rx,t.ry,t.rz,x,y,z);w.add(i,f_mul(a.h1,fa),f_mul(a.h2,fa),f_mul(a.h3,fa));}if(t.mb>0){b.yield_(t.sx,t.sy,t.sz,x,y,z);w.add(i,f_mul(b.h1,fb),f_mul(b.h2,fb),f_mul(b.h3,fb));}}w.turns_over(m);
+        if(t.bends<=0){return;}int ia=0;int ib=0;if(t.ma>0){ia=q_div(Q_ONE,a.moment());}if(t.mb>0){ib=q_div(Q_ONE,b.moment());}m=f_most(ia,ib);fa=q_to_f(q_div(ia,m));fb=q_to_f(q_div(ib,m));w=t.turn_w;w.clear_();for(int i=0;i<3;i+=1){int x=0;int y=0;int z=0;if(i==0){x=F_ONE/16;}else if(i==1){y=F_ONE/16;}else{z=F_ONE/16;}
+            if(ia>0){a.turn_for(x,y,z);w.add(i,f_mul(a.h1,fa),f_mul(a.h2,fa),f_mul(a.h3,fa));}if(ib>0){b.turn_for(x,y,z);w.add(i,f_mul(b.h1,fb),f_mul(b.h2,fb),f_mul(b.h3,fb));}}w.turns_over(m*16);}
+    // At the start of a step: where its two sides are, what it has given, and what it bore last time, which is a good guess at what it must bear now.
+    void bears(Tie t){
+        if(t.fresh){self.fits(t);}Rigid a=self.w.bodies[self.pieces[t.a].body];a.arm(t.ax,t.ay,t.az);t.rx=a.h1;t.ry=a.h2;t.rz=a.h3;int bx=t.bx;int by_=t.by_;int bz=t.bz;
+        if(t.b>=0){Rigid b=self.w.bodies[self.pieces[t.b].body];b.arm(t.bx,t.by_,t.bz);t.sx=b.h1;t.sy=b.h2;t.sz=b.h3;bx=b.x()+t.sx;by_=b.y()+t.sy;bz=b.z()+t.sz;}
+        // How far a's side is from b's, less what it has given for good, which goes round with a.
+        a.arm(t.ox,t.oy,t.oz);int dx=a.x()+t.rx-bx-a.h1;int dy=a.y()+t.ry-by_-a.h2;int dz=a.z()+t.rz-bz-a.h3;int far=f_length(dx,dy,dz);if(far>si(3,1)){self.lets_go(t);return;}
+        if(t.gone&&far>SLACK){int keep=f_div(SLACK,far);int go=F_ONE-keep;a.inward(f_mul(dx,go),f_mul(dy,go),f_mul(dz,go));t.ox+=a.h1;t.oy+=a.h2;t.oz+=a.h3;dx=f_mul(dx,keep);dy=f_mul(dy,keep);dz=f_mul(dz,keep);t.gave+=f_to_q(far-SLACK);if(t.gave>t.gives){self.lets_go(t);return;}}
+        int back=self.hz/20;t.ex=f_mul(dx,back*F_ONE);t.ey=f_mul(dy,back*F_ONE);t.ez=f_mul(dz,back*F_ONE);int fast=f_length(t.ex,t.ey,t.ez);if(fast>PULLS){int k=f_div(PULLS,fast);t.ex=f_mul(t.ex,k);t.ey=f_mul(t.ey,k);t.ez=f_mul(t.ez,k);}
+        // Both are pushed at the one place, b's, however far a's has come from it: pushed at two, they would set each other turning for ever.
+        t.rx=bx-a.x();t.ry=by_-a.y();t.rz=bz-a.z();
+        // What rests on something else and presses down on it is borne by more than its screws.
+        t.limit=t.pull/self.hz;if(t.props&&t.jy>q_abs(t.jx)&&t.jy>q_abs(t.jz)){t.limit=t.limit*BEARS;}int j=self.long_(t.jx,t.jy,t.jz);if(j>t.limit){int k=q_div(t.limit,j);t.jx=q_mul(t.jx,k);t.jy=q_mul(t.jy,k);t.jz=q_mul(t.jz,k);}
+        if(t.bends>0){self.turns_back(t,a);}if(t.on&&(t.ma>0||t.mb>0)){self.weighs(t);}}
+    int long_(int x,int y,int z){return q_sqrt(q_mul(x,x)+q_mul(y,y)+q_mul(z,z));}
+    void gives_(Tie t,int x,int y,int z){if(t.ma>0){self.w.bodies[self.pieces[t.a].body].blow(t.rx,t.ry,t.rz,q_to_f(q_mul(x,t.ma)),q_to_f(q_mul(y,t.ma)),q_to_f(q_mul(z,t.ma)));}if(t.mb>0){self.w.bodies[self.pieces[t.b].body].blow(t.sx,t.sy,t.sz,-q_to_f(q_mul(x,t.mb)),-q_to_f(q_mul(y,t.mb)),-q_to_f(q_mul(z,t.mb)));}}
+    // Once round for one fixing. Gives how much it still changed the speeds there, m/s.
+    int presses(Tie t,int gy){if(t.ma==0&&t.mb==0){return 0;}int vx=t.ex;int vy=t.ey;int vz=t.ez;
+        if(t.ma>0){Rigid a=self.w.bodies[self.pieces[t.a].body];a.speed_at(t.rx,t.ry,t.rz);vx+=a.h1;vy+=a.h2+gy;vz+=a.h3;}if(t.mb>0){Rigid b=self.w.bodies[self.pieces[t.b].body];b.speed_at(t.sx,t.sy,t.sz);vx-=b.h1;vy-=b.h2+gy;vz-=b.h3;}
+        Weigh w=t.pull_w;w.of(vx,vy,vz);int x=t.jx-w.x;int y=t.jy-w.y;int z=t.jz-w.z;int j=self.long_(x,y,z);t.gone=j>t.limit;if(t.gone){int k=q_div(t.limit,j);x=q_mul(x,k);y=q_mul(y,k);z=q_mul(z,k);}
+        int cx=x-t.jx;int cy=y-t.jy;int cz=z-t.jz;t.jx=x;t.jy=y;t.jz=z;self.gives_(t,cx,cy,cz);int left=0;if(!t.gone){left=f_most(f_abs(vx),f_most(f_abs(vy),f_abs(vz)));}
+        if(t.bends<=0){return left;}
+        int wx=t.ux;int wy=t.uy;int wz=t.uz;if(t.ma>0){Rigid a=self.w.bodies[self.pieces[t.a].body];wx+=a.wx;wy+=a.wy;wz+=a.wz;}if(t.mb>0){Rigid b=self.w.bodies[self.pieces[t.b].body];wx-=b.wx;wy-=b.wy;wz-=b.wz;}
+        w=t.turn_w;w.of(wx,wy,wz);x=t.tx-w.x;y=t.ty-w.y;z=t.tz-w.z;int most=t.bends/self.hz;j=self.long_(x,y,z);t.bowed=j>most;if(t.bowed){int k=q_div(most,j);x=q_mul(x,k);y=q_mul(y,k);z=q_mul(z,k);}
+        cx=x-t.tx;cy=y-t.ty;cz=z-t.tz;t.tx=x;t.ty=y;t.tz=z;self.wrings(t,cx,cy,cz);return left;}
+    void wrings(Tie t,int x,int y,int z){if(t.ma>0){wrung(self.w.bodies[self.pieces[t.a].body],x,y,z);}if(t.mb>0){wrung(self.w.bodies[self.pieces[t.b].body],-x,-y,-z);}}
+    // The turn since the fixing was made is added up from the two spins, step by step, in px py pz: good for the turns of a radian or two that a fixing lasts.
+    void turns_back(Tie t,Rigid a){int wx=0;int wy=0;int wz=0;if(!a.held){wx=a.wx;wy=a.wy;wz=a.wz;}if(t.b>=0){Rigid b=self.w.bodies[self.pieces[t.b].body];if(!b.held){wx-=b.wx;wy-=b.wy;wz-=b.wz;}}
+        t.px+=f_over(wx,self.hz);t.py+=f_over(wy,self.hz);t.pz+=f_over(wz,self.hz);int far=f_length(t.px,t.py,t.pz);
+        if(t.bowed&&far>SLACK){int keep=f_div(SLACK,far);t.bent+=f_to_q(far-SLACK);t.px=f_mul(t.px,keep);t.py=f_mul(t.py,keep);t.pz=f_mul(t.pz,keep);if(t.bent>t.turns){self.lets_go(t);return;}}
+        int back=self.hz/20*F_ONE;int most=si(2,1);t.ux=m_within(f_mul(t.px,back),-most,most);t.uy=m_within(f_mul(t.py,back),-most,most);t.uz=m_within(f_mul(t.pz,back),-most,most);}
+
+    // ---- for drawing, noise and dust
+    void scar(int i,int u,int v,int hu,int hv,int kind,int deep){if(self.again){return;}Mark m=self.marks[self.marked%self.marks.len()];m.piece=i;m.u=u;m.v=v;m.hu=hu;m.hv=hv;m.kind=kind;m.deep=q_to_f(q_min(deep,qn(12,100)));self.marked+=1;}
+    void says(int x,int y,int z,int kind,Make m,int hard){if(self.again&&(kind==DENT||kind==CRACK)){return;}Sound s=self.sounds[self.sounded%self.sounds.len()];s.x=x;s.y=y;s.z=z;s.kind=kind;s.make=m.id;s.hard=hard;s.tick=self.ticks;self.sounded+=1;}
+    // How many pieces still stand where they were built, out of `made`.
+    int standing(){int n=0;for(int i=0;i<self.made;i+=1){Piece p=self.pieces[i];if(p.on&&!p.adrift&&!p.cut){n+=1;}}return n;}
+}
+export bool is_post(Make m){return m.way>=BENDS;}
+List<int> two(int a,int b){List<int> l=new List<int>();l.push(a);l.push(b);return l;}
+// What force crushes a flying piece itself, N. GUESSES.
+int tough(Make m){if(m.way==SHATTERS){return q_int(5000);}if(m.id==BRICK){return q_int(150000);}if(m.id==CONCRETE){return q_int(400000);}if(is_post(m)){return q_int(60000);}return q_int(18000);}
+bool has(List<int> l,int a){for(int i=0;i<l.len();i+=1){if(l[i]==a){return true;}}return false;}
+export int b_most(int a,int b){if(a>b){return a;}return b;}
+export int m_within(int a,int lo,int hi){if(a<lo){return lo;}if(a>hi){return hi;}return a;}
+export int f_big(int big,int small){return q_to_f(q_mul(f_to_q(big),f_to_q(small)));}
+// How far a piece may go in one step before the engine follows its whole way for fear of its passing through something. Told its true thickness, it does so for every sheet that moves at all, and on finding one a hair
+// too deep in a car it stops them both dead, car and all. The blows themselves look far enough ahead for these speeds, so it is told this instead: 72 m/s at 480 steps a second.
+const int FREELY=10066330;                        // 0.15 m
+Rigid slab_of(Make m,int hu,int hv){int kg=q_mul(m.kg,q_mul(f_to_q(hu*2),f_to_q(hv*2)));return solid_block(b_most(q_to_f(kg),F_ONE/8),hu,hv,b_most(m.skin,si(5,1000)));}
+Rigid stick_of(Make m,int half){return solid_block(b_most(q_to_f(q_mul(m.kg,f_to_q(half*2))),F_ONE/8),m.skin,half,m.skin);}
+Rigid cut_from(Make m,int hu,int hv){if(is_post(m)){return stick_of(m,hv);}return slab_of(m,hu,hv);}
+// What pull on its fixings a piece stands before it moves: a post, what bends it over from the top; a panel, half of what holds it.
+int stands_of(Make m,int hu,int hv){if(is_post(m)){return q_div(m.bend,q_max(f_to_q(hv*2),Q_ONE/2));}return m.ties*2;}
+// Half its size along a line, m.
+int extent(Rigid b,int x,int y,int z){if(b.kind==1){return b.radius;}if(b.kind==2){return b.radius+f_mul(b.half,f_abs(f_dot(x,y,z,b.m13,b.m23,b.m33)));}if(!b.solid.brick){b.face_world(-9);int l=-b.low(x,y,z);int h=-b.low(-x,-y,-z);b.fresh=-1;return (l+h)/2;}return -b.low(x,y,z);}
+int turned_(int a,int by){return q_to_f(q_clamp(q_div(a,by),q_int(-300),q_int(300)));}
+// A twist all at once, N m s.
+void wrung(Rigid b,int x,int y,int z){int by_=b.moment();int d=turned_(x,by_);int e=turned_(y,by_);int f=turned_(z,by_);b.sx+=d;b.sy+=e;b.sz+=f;b.whirl();}
+int easiest(Rigid b){return q_mul(f_to_q(b.mass),f_least(b.k1,f_least(b.k2,b.k3))>>12);}
+// Turned so that its own x lies along u and its own y along v.
+void face_to(Rigid b,int ux,int uy,int uz,int vx,int vy,int vz){int nx=f_mul(uy,vz)-f_mul(uz,vy);int ny=f_mul(uz,vx)-f_mul(ux,vz);int nz=f_mul(ux,vy)-f_mul(uy,vx);List<int> e=new List<int>();e.push(f_to_q(ux));e.push(f_to_q(vx));e.push(f_to_q(nx));e.push(f_to_q(uy));e.push(f_to_q(vy));e.push(f_to_q(ny));e.push(f_to_q(uz));e.push(f_to_q(vz));e.push(f_to_q(nz));b.attitude(e);}
+export Building building(World w,int spares){int crew=100+w.bodies.len();List<Mark> marks=new List<Mark>();for(int i=0;i<48;i+=1){marks.push(new Mark{piece:-1,u:0,v:0,hu:0,hv:0,kind:0,deep:0});}List<Sound> sounds=new List<Sound>();for(int i=0;i<64;i+=1){sounds.push(new Sound{x:0,y:0,z:0,kind:0,make:0,hard:0,tick:0});}
+    return new Building{w:w,hz:w.hz,crew:crew,pieces:new List<Piece>(),ties:new List<Tie>(),strikers:new List<Striker>(),made:0,spares:spares,awake:0,ticks:0,x:0,y:0,z:0,reach:0,loose:0,marks:marks,marked:0,sounds:sounds,sounded:0,hx:0,hy:0,hz_:0,gu:0,gv:0,gx:0,gy:0,gz:0,taken:0,struck:0,stamp:0,again:false,flying:false,pad:0,debris:new Striker{body:0,bears:0,soft:false,weight:0},seen:new List<int>(),pull_:new List<int>()};}
