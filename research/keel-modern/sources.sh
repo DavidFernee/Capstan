@@ -1,5 +1,5 @@
 # Which files make up each program. Sourced by check.sh; $M is this folder. Everybody and everything but the clothes comes from research/keel-athletes, unchanged.
-N=research/keel-athletes; . "$N/sources.sh"; N=research/keel-athletes
+M=research/keel-modern; mkdir -p "$M/build"; N=research/keel-athletes; . "$N/sources.sh"; N=research/keel-athletes
 # Its colours, with one line added to `kit_look` as it is read: a cloth numbered 40 to 99 is asked for in lib/cottons. A copy made each time, so that what changes there changes here.
 sed 's/^export void kit_look([^)]*){/&if(c.cloth>=40\&\&c.cloth<100){modern_look(p,k,c,s,gx,gy,gz,foot,near);return;}/' "$N/lib/paints.cap" > "$M/build/paints.cap"
 grep -q modern_look "$M/build/paints.cap" || { echo "FAIL: kit_look has changed; sources.sh must be mended"; exit 1; }
@@ -7,10 +7,17 @@ grep -q modern_look "$M/build/paints.cap" || { echo "FAIL: kit_look has changed;
 grep '^export int kit_(' "$N/lib/viewing.cap" > "$M/build/kits.cap" || { echo "FAIL: kit_ has moved; sources.sh must be mended"; exit 1; }
 # The compiler takes a program of a certain size and no more, so what these programs do not use is left out: sport, films and likenesses.
 ours() { kept_=""; for f in $(bare $(without "$1")); do if [ "$f" = "$N/lib/paints.cap" ]; then f=$M/build/paints.cap; fi; kept_="$kept_ $f"; done; echo "$kept_"; }
-WARDROBE="research/keel-wardrobe/lib/cuts.cap research/keel-wardrobe/lib/hats.cap research/keel-wardrobe/lib/carried.cap"
-CLOTHES="$M/build/kits.cap $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap $M/lib/fabrics.cap $M/lib/wardrobe.cap $WARDROBE $M/lib/outfit.cap"
+WARDROBE="research/keel-wardrobe/lib/hats.cap research/keel-wardrobe/lib/carried.cap"
+# The plain garments an outfit is a list of. What a cloth is made of comes from research/keel-cloth; its finery, which would clash with the people's own names, is left out but for one type.
+W=research/keel-wardrobe
+sed -n '/^export struct Finish {/,/^}/p' research/keel-cloth/lib/finery.cap > "$M/build/finish.cap"
+grep -q 'Fabric? other' "$M/build/finish.cap" || { echo "FAIL: Finish has moved; sources.sh must be mended"; exit 1; }
+CLOTH="$M/build/finish.cap research/keel-cloth/lib/fabric.cap"
+NAMED="$M/lib/cloth_numbers.cap $M/lib/shirt_cut.cap $W/lib/cuts.cap $CLOTH $W/lib/garment.cap $W/lib/shirts.cap $W/lib/trousers.cap $W/lib/skirts.cap $W/lib/jackets.cap $W/lib/sports.cap"      # only to name garments, which is little: to wear on an athlete, with $W/lib/kit.cap, after any of research/keel-athletes' lists that has the tailor
+RACK="$NAMED $W/lib/loose.cap $W/lib/by_itself.cap"      # and to have one by itself, for physics, which no outfit needs
+CLOTHES="$M/build/kits.cap $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap $M/lib/fabrics.cap $M/lib/wardrobe.cap $WARDROBE $NAMED $M/lib/outfit.cap $M/lib/dressing.cap"
 MODERN="$(ours "viewing likeness outline tape girths touch feeling crowd sports gait borne oval three scenes plays") $CLOTHES"      # with the people themselves
 HANDED="$(ours "viewing likeness outline tape girths touch feeling crowd sports gait three scenes plays") $CLOTHES"                             # and with the 66 bones that carry them
-ALL_="$HANDED $N/lib/ease.cap $M/lib/packed.cap"; PACKED=""; HANDED=""; for f in $ALL_; do case $f in */drops.cap|*/anyone.cap) ;; *) HANDED="$HANDED $f";; esac; done
+ALL_="$HANDED $N/lib/ease.cap $M/lib/packed.cap"; PACKED=""; HANDED=""; for f in $ALL_; do case $f in */drops.cap|*/anyone.cap) ;; *) HANDED="$HANDED $f";; esac; done; HANDED=$(blind $HANDED)
 for f in $ALL_; do case $f in */drops.cap|*/fewer.cap|*/anyone.cap) ;; *) PACKED="$PACKED $f";; esac; done; PACKED=$(blind $PACKED)      # outfits written down, for a crowd
 SEATED="$(without "viewing likeness outline tape girths touch feeling crowd sports gait three scenes plays") $M/build/kits.cap $N/lib/hometown.cap $N/crowd/lib/fan.cap $M/lib/unpacked.cap"      # and read again, on the crowd's own builds, with none of this library but the reader
