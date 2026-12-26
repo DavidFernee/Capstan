@@ -31,14 +31,19 @@ Use the takes with the photographic people: those and the physics together are m
 
 - Nobody is a dropped doll (`moves/alive.cap`). Each sees the other or the ball coming and turns her head to it, braces, folds up as she falls, lets go, gets up by way of hands and knees and one knee, and steps clear. A tackle takes about five seconds and ends with both standing.
   How long getting up takes and how far she turns are judged by eye, not measured.
-- The front tackle hits at about 2.4 kN between two alike, 3.0 when a tall player tackles a small one and 4.8 the other way about, where men in a rugby shoulder tackle measure 2.9 ± 0.7. How soft the flesh is was chosen with that figure in view, so the agreement does not prove it. No figure was found for women.
+- They run into every tackle and bump as `lib/gait.cap` has people run, which was fitted to measurements. In what moment of her stride one meets the other is chosen, and it matters: a player caught between steps goes further.
+- She gets up with the ball drawn in under the arm that is nearer it, and steps up with the other foot, so that her knee does not come up into it.
+- The front tackle checks the runner at about 2.1 kN between two alike, and at 3.6 to 4.3 when one is tall and the other small, where men in a rugby shoulder tackle measure 2.9 ± 0.7. So the mixed pairs hit harder than that measure, and that is not yet explained: the most of it comes when a head or a shoulder is stopped by bone, but softer heads, shoulders and forearms were each tried and none of them lowers it. From the side it is 2.6 to 4.8, from behind 2.9 to 3.6. How soft the flesh is was chosen with the rugby figure in view, so no agreement here proves it. No figure was found for women.
 - The ball in a tackle has its own weight and stays only as long as her hands can hold it. `tackled_with(kind, a, b, GRASP_LOOSE)` spills it; `tackled_out(kind, a, b)` gets a handball away, from the front or the side. From behind her arms are pinned and she cannot.
   A handball's speed and heading are given, not made by the fist. How hard hands hold a ball is assumed.
 - Who wins the tap in a ruck is given, not fought for.
 - Nothing goes through anything: `check.sh` holds that no two parts are left in each other and that the ball is in nobody. A tap goes to the nearest side with room for it.
   Hips stop where a hip's ligament stops them, and the ground's push goes up through her middle, so she lands on her feet. Knees, elbows and necks have no such stop yet.
 - Hands and heads are drawn a little differently from the solid parts that touch, so fingers can still overlap another player by a finger's breadth or so.
-- A bump carries on for both at a run: the one who is hit goes off her line, a small player further than a tall one. How hard bumps are between women was not found.
+- A bump carries on for both at a run: the one who is hit goes off her line, a small player further than a tall one. She reaches for the ground with whichever leg is free and keeps her feet. The knock is 0.5 to 1.6 kN; how hard bumps are between women was not found.
+- A contested mark is taken from three steps of a run-up and a leap off one foot, and both run on after they land. The ball is met about 1.5 s into the take: read `hit_at`, and do not assume it.
+- A hand turns no faster than 24 degrees from one kept pose to the next (assumed, about a throw's forearm roll). Without that a hand put to the grass turned over between two rows of a take, and the pose between them went through the ground.
+- A tackler taller than the one she tackles drops her hips by the difference in their heights. Otherwise her arms are at the other's head, which the rules forbid.
 - In a marking contest the ball is a thing with weight, kicked in, and whoever reaches it first has it: hands that close on it mark it, a fist knocks it on. `pack(MARK_HELD, a, b)` has the spoiler set out late and `MARK_SPOILED` in time, but a short spoiler in time behind a tall marker still misses out.
   Both keep to the leap they have made until 580 ms, when they are coming down; only then do their weight and the knocks move them. How far a fist sends the ball is given, and how far apart they jump is chosen.
 - Feet slide a little while two rucks wrestle.

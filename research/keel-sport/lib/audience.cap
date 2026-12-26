@@ -21,7 +21,7 @@ export bool on_feet(int how){return how==ON_FEET||how==CHEERING||how==FIST_UP||h
 export const int PAN=425;                         // the seat's height, mm
 const int FELT_AS_FAR=2;                          // the last of them at which a face moves
 const int HELD_AS_FAR=3;                          // and at which what is in the hand is drawn
-const int VARIETY=6;                              // different bodies with a hat, and as many without. Which of them somebody has goes by their seat, so that they are the same whatever they do
+const int VARIETY=12;                             // different bodies with a hat, and as many without. Which of them somebody has goes by their seat, so that they are the same whatever they do
 export const int DETAILS=5;                       // how many degrees of detail
 export const int MOMENTS=6;                       // of what they are doing, for those who do not keep still: getting up out of the seat, or at a turn of what goes round and round, hands that clap, arms that pump
 export bool keeps_moving(int how){return how==CLAPPING||how==CHEERING||how==ARMS_UP||how==FIST_UP;}
@@ -54,7 +54,7 @@ void smoothed_(Scene s){List<int> p=s.pos;List<int> m=s.nor;List<int> f=s.tri;fo
 // ---- all of them ----
 const int UP_IN=42;const int DOWN_IN=70;           // hundredths of a second to get up, and to sit down again
 export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int whose;int since;int clock;int step;List<int> made;List<Sitter> cast;int alone;int sitting;int hats;int sunny;int up;
-    // Who comes: twelve, as crowd_from reads them. Until they have, every seat is empty.
+    // Who comes: twenty-four, as crowd_from reads them. Until they have, every seat is empty.
     bool comes(List<Sitter> l){self.cast=l;self.forget();return l.len()==VARIETY*2;}
     void watches(P3 at_){self.ball=at_;}
     // Where they are looked at from, and with what lens: focal length in pixels. Each is given the detail that can be seen from there.
@@ -96,6 +96,6 @@ export void in_hand_(Soup s,Sitter w,int how,int pose,int seed){if(how!=HOLDING_
 export Scene together_(Scene s,Soup more){List<Soup> l=new List<Soup>();l.push(more);if(let c=scene(l)){Scene o=no_scene_();int n=s.pos.len()/3;for(int i=0;i<s.pos.len();i+=1){o.pos.push(s.pos[i]);o.nor.push(s.nor[i]);}for(int i=0;i<n;i+=1){o.col.push(s.col[i]);o.tex.push(s.tex[i]);}for(int i=0;i<s.tri.len();i+=1){o.tri.push(s.tri[i]);}
         for(int i=0;i<c.pos.len();i+=1){o.pos.push(c.pos[i]*TO_A_MM);o.nor.push(c.nor[i]);}for(int i=0;i<c.col.len();i+=1){o.col.push(c.col[i]);o.tex.push(c.tex[i]);}for(int i=0;i<c.tri.len();i+=1){o.tri.push(c.tri[i]+n);}box_of(o);return o;}return s;}
 export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,whose:HOME,since:-1,clock:0,step:0,made:new List<int>(MANNERS*2*VARIETY*GAZES*DETAILS*2*MOMENTS,-1),cast:new List<Sitter>(),alone:-1,sitting:0,hats:0,sunny:0,up:0};}
-// The twelve who come, from the folder a program is started in, where programs/crowd.sh has put them; nobody if any of them is missing or damaged.
+// The twenty-four who come, from the folder a program is started in, where programs/crowd.sh has put them; nobody if any of them is missing or damaged.
 export List<Sitter> crowd_from(Directory here){List<Sitter> l=new List<Sitter>();for(int i=0;i<VARIETY*2;i+=1){if(let file=validate_path($"crowd_{i}.kfn")){if(let t=dir_read(here,file,FAN_MOST)){if(let s=sitter(t)){l.push(s);continue;}}}return new List<Sitter>();}return l;}
 const int FAN_MOST=33554432;
