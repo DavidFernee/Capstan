@@ -1,0 +1,17 @@
+// Keel sneakers: on feet. A pair of sneakers on one of Keel's shared people.
+//
+//   Athlete a=anyone(n,paints());  a.pose=dribbling();  puts_on(a,sneaker(COURT_HIGH),0);  a.enter(camera);
+//
+// The person's own code is not changed: it already keeps a shoe it has made and carries it with the foot, so a pair made here is handed to it as the pair it kept. For a film, call it again
+// for each new pose, since the sole bends differently; `cobbled` is the slow part, so make the shoe once and use `steps_in`.
+// The bend is in the shoe alone: the shared rig has no toe joint, and nobody sees the toes inside.
+// A shoe gives where the foot in it is stouter than the last it was made on: whatever would lie inside the sock is moved out through it, and keeps its place among the layers. The sole does not give.
+export void puts_on(Athlete a,Sneaker w,int ground){steps_in(a,w,cobbled(w),ground);}
+export void steps_in(Athlete a,Sneaker w,Carved made,int ground){Rig r=a.where();Clay body=body_clay(a.b,r);int high=0;for(int i=1;i<w.rim.len();i+=2){high=m_max(high,w.rim[i]);}Clay last=last_(high);last.all_bars();
+    List<int> layer=new List<int>();for(int k=0;k<made.pos.len();k+=3){int l= -1;if(made.pos[k+1]> -46*PER_MM){l=m_clamp(last.look(made.pos[k]*1000/ROOM,made.pos[k+1],made.pos[k+2]*1000/ROOM)/FINE_+64,0,320)+80;}layer.push(l);}
+    List<Kept_> kept=new List<Kept_>();for(int i=0;i<a.kept.len();i+=1){if(a.kept[i].what>1){kept.push(a.kept[i]);}}
+    for(int i=0;i<2;i+=1){At_ d=r.foot[i];At_ low=turned_to_(d,(STANDS-GROUND_)*PER_MM*a.b.tall/1750);Carved f=worn_by(made,low,i,a.b.tall,bends_by(r,i,ground,a.b.tall));Felt q=felt(body,p3(d.o.x-9000,d.o.y-9000,d.o.z-9000),p3(d.o.x+9000,d.o.y+9000,d.o.z+9000),96);
+        for(int k=0;k<layer.len();k+=1){int l=layer[k];if(l<0||made.pos[k*3+2]>70*PER_MM){continue;}int o=k*3;q.feel(f.pos[o],f.pos[o+1],f.pos[o+2]);int by=l-q.d;if(by<=0){continue;}
+            by=by*m_min(made.pos[o+1]+46*PER_MM,6*PER_MM)/(6*PER_MM)*m_min(70*PER_MM-made.pos[o+2],20*PER_MM)/(20*PER_MM);int g=m_max(whole_root_(q.gx*q.gx+q.gy*q.gy+q.gz*q.gz),64);f.pos[o]=f.pos[o]+q.gx*by/g;f.pos[o+1]=f.pos[o+1]+q.gy*by/g;f.pos[o+2]=f.pos[o+2]+q.gz*by/g;}
+        size_up(f);kept.push(new Kept_{what:i,f:f,at:d});}a.kept=kept;}
+At_ turned_to_(At_ d,int up){return new At_{o:d.put(0,up,0),x:d.x,y:d.y,z:d.z};}

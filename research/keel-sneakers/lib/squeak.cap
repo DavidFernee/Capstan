@@ -100,7 +100,9 @@ export Squeak ridged(Tread t,Boards on,int seed,int ridges,int cell){
     q.press_=from_real(q_mul(micro,two));q.spring=from_real(q_mul(q_div(q_mul(q_mul(micro,two),t.foam),t.foam_thick),Q_ONE/1000000));
     // 12 x 0.0000181 Pa s / 101,325 Pa, with lengths in thousandths of a millimetre and time in 48,000ths of a second.
     int half=q_div(t.wide,2*t.rough);int lag=q_mul(q_mul(half,half),qn(1029,10000000));q.creep=from_real(q_div(Q_ONE,Q_ONE+lag));
-    int still=q_mul3(two,q_sqrt(q_mul(t.foam,t.foam_heavy)),step)/1000;q.drag=from_real(still);q.lift=from_real(still*16/10);
+    int still=q_mul3(two,q_sqrt(q_mul(t.foam,t.foam_heavy)),step)/1000;int push=still*16/10;
+    // Taken from the speed halfway through the step, so that no backing, however stiff, takes away more than there is.
+    q.drag=from_real(q_div(still,Q_ONE+still/2));q.lift=from_real(q_div(push,Q_ONE+push/2));
     for(int j=0;j<up;j+=1){if(j<low){q.stiff.push(FINE_ONE);}else{q.stiff.push(from_real(wide));}}
     for(int j=0;j<=up;j+=1){int m=Q_ONE;if(j==0){m=Q_ONE/2;}else if(j==low){m=(Q_ONE+wide)/2;}else if(j==up){m=wide/2;}else if(j>low){m=wide;}for(int i=0;i<n1;i+=1){int s=m;if(i==0||i==across){s=m/2;}q.light.push(from_real(q_div(Q_ONE,s)));}}
     // No foot presses evenly: each ridge carries within a tenth of its share, and it wanders by 15 in 100 along it.
@@ -114,3 +116,6 @@ export Skid skid(Squeak q,int area,int kg,int speed,List<int> loads){
     for(int i=0;i<loads.len();i+=1){int mega=q_div(loads[i],area)/1000000;int grip=q.run(v,mega,s.sound);s.speeds.push(v);s.grips.push(grip);
         if(s.ends<0){v-=q_div(q_mul(grip,loads[i]),kg)/1000;s.far+=v/1000;if(v<=qn(3,1000)){v=0;s.ends=i;}}}
     int groups=q_sqrt(q_div(area,q.patch));int all=q_mul(q.patch,groups);for(int i=0;i<s.sound.len();i+=1){s.sound[i]=q_mul(s.sound[i],all);}return s;}
+// The part of a sole a player lands and pushes on in a cut, m2, and how hard: 1,500 newtons, twice the weight of 76 kg, reached in 30 thousandths of a second. Both SUPPOSED, in round figures.
+export const int FOREFOOT=qn(95,10000);
+export List<int> cut_loads(int ms){List<int> l=new List<int>();for(int i=0;i<ms;i+=1){int n=1500*q_min(qn(i+1,30),Q_ONE);l.push(n);}return l;}
