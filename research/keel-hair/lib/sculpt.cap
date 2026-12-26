@@ -10,7 +10,7 @@
 export const int CLAY_=516;                                                   // a corner's code: skin of the sculpture. CLAY_+1: low on the neck, where it is squeezed into the collar
 const int NET_=2;const int NET_X=124;const int NET_Y=156;const int NET_Z=106;const int FROM_X_=-128;const int FROM_Y_=-178;const int FROM_Z_=-105;
 export struct Sculpt_ {
-    Looks_ who;Face_ h;List<Bricks> b;List<Bricks> earless;List<int> box;Complexion skin;P3 o;P3 ax;P3 ay;P3 az;int long2;int crown;int mouth_y;int nose_y;int chin_y;int chin_was;int lean_;
+    Looks_ who;HairFace_ h;List<Bricks> b;List<Bricks> earless;List<int> box;Complexion skin;P3 o;P3 ax;P3 ay;P3 az;int long2;int crown;int mouth_y;int nose_y;int chin_y;int chin_was;int lean_;
     List<int> pos;List<int> nor;List<int> tri;List<int> low;List<int> ear;List<int> brows;List<int> off;List<int> own;List<int> neck;                    // own: where each corner was before the neck was squeezed, 1/1024 mm
     int which(int x,int y,int z){for(int i=self.b.len()-1;i>0;i-=1){int e=i*6;List<int> l=self.box;if(x>l[e]&&x<l[e+1]&&y>l[e+2]&&y<l[e+3]&&z>l[e+4]&&z<l[e+5]){return i;}}return 0;}
     // The neck of the sculpture stands a little further back than #1219's collars are cut for: low down, it leans forward to meet them.
@@ -73,7 +73,7 @@ export Sculpt_ sculpt_for(Wearer w,Person p){return sculpt_of(w,p,looks_like(p),
 P3 carried_(Wearer w,int x,int y,int z){List<int> t=new List<int>(3,0);w.carry_fine(p3(x*4,y*4,z*4),514,0,t,0);return p3(t[0]/4096,t[1]/4096,t[2]/4096);}
 export Sculpt_ sculpt_of(Wearer w,Person p,Looks_ looks,Pulls pulls){
     int throat_=m_clamp((p.build.throat()*88/100-545)/10,-14,20);FaShape s=looks.shape;
-    Face_ h=new Face_{who:looks,p:pulls,skin:clay(SKIN_)};List<Clay> all=whole_head(h);all[0]=plainer(necked(all[0],looks,throat_*3));List<Clay> l=new List<Clay>();for(int i=0;i<all.len();i+=1){if(all[i].tissue!=COTTON){l.push(all[i]);}}
+    HairFace_ h=new HairFace_{who:looks,p:pulls,skin:clay(SKIN_)};List<Clay> all=whole_head(h);all[0]=plainer(necked(all[0],looks,throat_*3));List<Clay> l=new List<Clay>();for(int i=0;i<all.len();i+=1){if(all[i].tissue!=COTTON){l.push(all[i]);}}
     List<Bricks> b=new List<Bricks>();b.push(bricks_of(l,spot(-134,-184,-108),spot(122,136,108),11));
     b.push(bricks_of(l,spot(-134,-120,-64),spot(-58,40,64),10));List<Clay> only_skin=new List<Clay>();only_skin.push(l[0]);for(int i=1;i>=-1;i-=2){b.push(bricks_of(only_skin,spot(-16,-44,fx_min(62*i,100*i)),spot(30,40,fx_max(62*i,100*i)),10));}
     List<Clay> no_ears=new List<Clay>();no_ears.push(without_ears(l[0],h));List<Bricks> earless=new List<Bricks>();for(int i=1;i>=-1;i-=2){earless.push(bricks_of(no_ears,spot(-26,-46,fx_min(48*i,102*i)),spot(44,46,fx_max(48*i,102*i)),11));}
@@ -84,7 +84,7 @@ export Sculpt_ sculpt_of(Wearer w,Person p,Looks_ looks,Pulls pulls){
     k.lean_=4*1024;return k;
 }
 // The clay of a head but for its ears. Their lumps lie together in it, and are known by being the very ones that making the ears alone gives.
-Clay without_ears(Clay whole,Face_ h){
+Clay without_ears(Clay whole,HairFace_ h){
     Clay e=clay(SKIN_);fa_ears(e,h);int n=e.l.len();int from=0;while(from+n<=whole.l.len()){bool same=true;for(int i=0;i<n;i+=1){if(whole.l[from+i]!=e.l[i]){same=false;break;}}if(same){break;}from+=REC;}
     Clay o=clay(SKIN_);for(int i=0;i<whole.l.len();i+=1){if(i<from||i>=from+n){o.l.push(whole.l[i]);}}return o;
 }
@@ -167,7 +167,7 @@ void hair_from(Sculpt_ s,int x,int y,int z,Spot first,Spot then_,int long_,int k
     l.push(p.x/16);l.push(p.y/16);l.push(p.z/16);l.push(q.x/16);l.push(q.y/16);l.push(q.z/16);l.push(r.x/16);l.push(r.y/16);l.push(r.z/16);l.push(kind);
 }
 void brows_on(Sculpt_ s){
-    Face_ h=s.h;FaShape sh=s.who.shape;Chance c=chance(s.who.seed*31+7);int old=grown_on(s.who);int bh=sh.brow_high/2-slack(s.who)*14/100;
+    HairFace_ h=s.h;FaShape sh=s.who.shape;Chance c=chance(s.who.seed*31+7);int old=grown_on(s.who);int bh=sh.brow_high/2-slack(s.who)*14/100;
     for(int i=1;i>=-1;i-=2){
         List<Spot> line=curve(way4(h.at(930+sh.ridge,150+bh,(98+sh.brow_gap)*i,0),h.at(915+sh.ridge,176+bh+sh.brow_tilt/6,(250+sh.brow_gap/2)*i,0),h.at(868+sh.ridge,192+bh+sh.brow_arch+sh.brow_tilt/2,390*i,0),h.at(775+sh.ridge/2,138+bh+sh.brow_arch/3+sh.brow_tilt,520*i,0)),24);int last=line.len()-1;
         for(int e=0;e<1050*(100+sh.brow_thick*8/10)/100;e+=1){
