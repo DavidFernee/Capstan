@@ -243,7 +243,9 @@ f.says(20);                                                         // what had 
 
 `apart_checks`: a ball at 160 km/h a thousand ways past a stump, 566 of them through it, and none went through; a bat through a hanging ball 200 times; two people who run into each other; eighteen people pressing into one place too small for them. Distances are measured there another way. Thirty-six people take about 1 ms a frame on one core of this cloud machine; a crush like the eighteen takes far longer.
 
-It does not cover one body's own limbs, which `keel-athletes` keeps right, nor a hand on a bat; and things that begin inside each other with no room to part are only counted, in `f.tangled`.
+A bat is an owner too: `f.carries(her,bat)` takes it where she goes, and it is kept out of all of her but the hands and forearms that `f.holds()` names.
+
+It does not cover one body's own limbs, which `keel-athletes` keeps right; and things that begin inside each other with no room to part are only counted, in `f.tangled`.
 
 ### Sails and clothes
 

@@ -9,6 +9,8 @@ int root_(int a){int lo=0;int hi=1<<31;while(hi-lo>1){int m=(lo+hi)/2;if(m*m<=a)
 export struct Dice { int seed;int of(int n){self.seed=(self.seed*1103515245+12345)%2147483648;return self.seed/65536%n;}int about(int n){return self.of(n*2+1)-n;} }
 // How far the middles of two rods are apart, 1/32 mm: every one of 65 places along one against the nearest of the other. Never nearer than the truth, and further by under a hundredth of a rod's length.
 int measured(Clear c,int r,int q){int best=1<<60;for(int i=0;i<=64;i+=1){int x=c.end(r,0)+(c.end(r,3)-c.end(r,0))*i/64;int y=c.end(r,1)+(c.end(r,4)-c.end(r,1))*i/64;int z=c.end(r,2)+(c.end(r,5)-c.end(r,2))*i/64;best=less_(best,from_line(x,y,z,c.end(q,0),c.end(q,1),c.end(q,2),c.end(q,3),c.end(q,4),c.end(q,5)));}return best;}
+// The same for where they are asked to be.
+int from_rods(Apart f,int r,int q){int best=1<<60;List<int> a=f.asked;int o=r*6;int p=q*6;for(int i=0;i<=64;i+=1){best=less_(best,from_line(a[o]+(a[o+3]-a[o])*i/64,a[o+1]+(a[o+4]-a[o+1])*i/64,a[o+2]+(a[o+5]-a[o+2])*i/64,a[p],a[p+1],a[p+2],a[p+3],a[p+4],a[p+5]));}return best;}
 int from_line(int x,int y,int z,int ax,int ay,int az,int bx,int by,int bz){int vx=bx-ax;int vy=by-ay;int vz=bz-az;int l=vx*vx+vy*vy+vz*vz;int t=0;if(l>0){t=within_(((x-ax)*vx+(y-ay)*vy+(z-az)*vz)*1024/l,0,1024);}int dx=x-ax-vx*t/1024;int dy=y-ay-vy*t/1024;int dz=z-az-vz*t/1024;return root_(dx*dx+dy*dy+dz*dz);}
 // The most that any rod of one is inside any of another, 1/32 mm.
 int inside(Apart f,Clear c){int most=0;for(int r=0;r<f.of_.len();r+=1){for(int q=r+1;q<f.of_.len();q+=1){if(f.of_[r]==f.of_[q]||f.may_touch(r,q)){continue;}int need=f.rad[r]+f.rad[q]-f.give[r]-f.give[q]-f.gripped(f.of_[r],f.of_[q]);int near=need;for(int k=0;k<3;k+=1){int a=c.end(r,k)-c.end(q,k);if(size_(a)>mm(2000)){near=-1;}}if(near<0){continue;}most=more_(most,need-measured(c,r,q));}}return most;}
@@ -60,6 +62,11 @@ int main(){
     // What look() says would put an arm out of a trunk, and mostly by the arm.
     Apart l=keep_apart();int _a=person(l,"one",70000);int _b=person(l,"other",70000);stand(l,0,0,0,0,0);stand(l,17,230,400,128,0);l.look();int arm=0;int trunk=0;for(int e=0;e<2;e+=1){for(int k=0;k<3;k+=1){arm=more_(arm,size_(l.push(7,e,k)));for(int r=17;r<20;r+=1){trunk=more_(trunk,size_(l.push(r,e,k)));}}}
     t.that(arm>mm(20)&&trunk*5<arm,$"a hand in somebody's belly is told to go {arm/32} mm, and the belly {trunk/32}");
+    // A bat swung back through the head and chest of whoever holds it, and out again, while somebody else runs into them.
+    Apart z=keep_apart();int bats=person(z,"a batter",80000);int own=z.owner("their bat",1200);int zb=z.rod(own,mm(35),0);int _runs=person(z,"a runner",70000);z.carries(bats,own);for(int k=6;k<=7;k+=1){z.holds(k,own,true);z.holds(k+6,own,true);}
+    int asks=0;int deepest=0;int carried=0;for(int k=0;k<60;k+=1){stand(z,0,0,0,0,0);stand(z,18,0,-1500+k*25,0,0);int a=k*3-90;int x=230+wave(a)*700/1024;int hz=300;z.at(zb,mm(230),mm(1020),mm(hz),mm(x-460+wave(a+64)*200/1024),mm(1500),mm(hz-wave(a+64)*900/1024));
+        int clear_=0;for(int b2=0;b2<17;b2+=1){if(z.may_touch(b2,zb)){continue;}clear_=more_(clear_,z.rad[b2]+z.rad[zb]-z.give[b2]-from_rods(z,b2,zb));}if(clear_>mm(5)){asks+=1;}Clear c2=z.settle();deepest=more_(deepest,inside(z,c2));if(c2.z(bats)>mm(20)&&c2.z(own)>mm(20)){carried+=1;}}
+    t.that(asks>=5&&deepest<=mm(2)&&carried>5&&z.tangled==0,$"a bat asked to go through its own holder in {asks} frames is in them by at most {deepest*100/32} hundredths of a mm, and goes with them in {carried} frames when they are pushed; {z.kept_back} times held");
     // The ground.
     Apart e=keep_apart();e.floor(0,0);int drop=e.owner("a ball",430);int eb=e.rod(drop,mm(110),0);e.at(eb,0,mm(500),0,0,mm(500),0);c=e.settle();e.at(eb,mm(300),mm(-900),0,mm(300),mm(-900),0);c=e.settle();t.that(size_(c.end(eb,1)-mm(110))<=mm(1),$"a ball sent 900 mm under the ground lies on it, its middle at {c.end(eb,1)/32} mm");
     println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

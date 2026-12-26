@@ -19,6 +19,8 @@
 //   f.says(20)                                what had to be put right, the worst first
 //
 //   f.holds(r,ball,true);                     the hand r has hold of the ball: they may touch. false when it is let go
+//   f.carries(her,bat);                       the bat is an owner too, and goes where she goes. With f.holds() for her hands and forearms it is kept out of the rest of her;
+//                                             c.x(bat) is then how far it had to move, and her hands go with it. f.carries(-1,bat) when she drops it
 //   f.grips(her,him,40*AP_MM);                two people who hold each other, as in a tackle: they may press this much further in. 0 when they part
 //   f.stands(her,true);                       on her feet: she is pushed along the ground and not lifted
 //
@@ -28,7 +30,7 @@
 //
 // HOW. Each pair is followed along its way from the frame before to where it is asked to be, and stopped where it first touches; it may slide on, but not in. Each gives way by the other's weight. That is done until all are clear.
 //
-// NOT HERE. One body's own arms and legs (keel-athletes lib/limits); what is not round, which must be made of rods; bouncing, which is the game's, or lib/world's. What is drawn must fit inside its rods.
+// NOT HERE. One body's own arms and legs, and hands that follow a bat (keel-athletes lib/limits); what is not round, which must be made of rods; bouncing, which is the game's, or lib/world's. What is drawn must fit inside its rods.
 export const int AP_MM=32;
 const int NEAR_AP=32;const int ALONG_AP=1048576;const int WAY_AP=65536;const int UNIT_AP=16384;const int ROUNDS_AP=40;const int PATIENCE_AP=10;
 
@@ -52,7 +54,7 @@ export opaque struct Clear { List<int> off;List<bool> held;List<int> ends;
 }
 
 export struct Apart {
-    List<string> names;List<int> grams;List<bool> standing;                     // owners
+    List<string> names;List<int> grams;List<bool> standing;List<int> carrier;                     // owners
     List<int> of_;List<int> rad;List<int> give;List<bool> known;                 // rods: whose, how thick; known: has been somewhere before
     List<int> asked;List<int> was;                                              // six numbers a rod: asked for now, and where it was drawn last
     List<int> off;List<bool> held;List<int> box;List<int> rod_box;             // how far each owner is moved; put back; six numbers, all that an owner passes through, and a rod
@@ -64,7 +66,7 @@ export struct Apart {
     int far;int nx;int ny;int nz;int s;int t;                                   // what near_() found
     int when;int a0;int a1;int a2;int a3;int a4;int a5;int b0;int b1;int b2;int b3;int b4;int b5;
 
-    int owner(string name,int weight){self.names.push(name);self.grams.push(weight);self.standing.push(false);self.held.push(false);self.stirred.push(false);self.stirs.push(false);for(int i=0;i<3;i+=1){self.off.push(0);}for(int i=0;i<6;i+=1){self.box.push(0);}return self.names.len()-1;}
+    int owner(string name,int weight){self.names.push(name);self.grams.push(weight);self.standing.push(false);self.carrier.push(-1);self.held.push(false);self.stirred.push(false);self.stirs.push(false);for(int i=0;i<3;i+=1){self.off.push(0);}for(int i=0;i<6;i+=1){self.box.push(0);}return self.names.len()-1;}
     int fixed(string name){return self.owner(name,0);}
     int rod(int owner,int rad,int give){self.of_.push(owner);self.rad.push(rad);self.give.push(give);self.known.push(false);for(int i=0;i<6;i+=1){self.asked.push(0);self.was.push(0);self.pushes.push(0);self.rod_box.push(0);}return self.of_.len()-1;}
     void floor(int y,int sinks){self.ground=true;self.level=y;self.sinks=sinks;}
@@ -74,6 +76,9 @@ export struct Apart {
     void appears(int owner){for(int r=0;r<self.of_.len();r+=1){if(self.of_[r]==owner){self.known[r]=false;}}}
     void holds(int r,int owner,bool on){List<int> h=self.hands;for(int i=0;i<h.len();i+=3){if(h[i]==r&&h[i+1]==owner){h[i+2]=0;if(on){h[i+2]=1;}return;}}if(on){h.push(r);h.push(owner);h.push(1);}}
     void grips(int a,int b,int more){List<int> g=self.grip;for(int i=0;i<g.len();i+=3){if((g[i]==a&&g[i+1]==b)||(g[i]==b&&g[i+1]==a)){g[i+2]=more;return;}}g.push(a);g.push(b);g.push(more);}
+    void carries(int who,int thing){self.carrier[thing]=who;}
+    // How far an owner is moved: as far as it is itself, and as far as whoever carries it.
+    int moved(int o,int k){int c=self.carrier[o];if(c<0){return self.off[o*3+k];}return self.off[o*3+k]+self.off[c*3+k];}
     int push(int r,int end,int axis){return self.pushes[r*6+end*3+axis];}
     int met(){return self.met_n;}
     Met met_at(int i){return self.mets[i];}
@@ -81,7 +86,7 @@ export struct Apart {
     bool may_touch(int r,int q){List<int> h=self.hands;for(int i=0;i<h.len();i+=3){if(h[i+2]==1&&((h[i]==r&&h[i+1]==self.of_[q])||(h[i]==q&&h[i+1]==self.of_[r]))){return true;}}return false;}
     int gripped(int a,int b){List<int> g=self.grip;for(int i=0;i<g.len();i+=3){if((g[i]==a&&g[i+1]==b)||(g[i]==b&&g[i+1]==a)){return g[i+2];}}return 0;}
     // Where a coordinate of a rod is at `when` of the frame: from where it was drawn last to where it is asked to be, moved as its owner is moved.
-    int going(int r,int k,int when){int to=self.asked[r*6+k]+self.off[self.of_[r]*3+k%3];if(self.held[self.of_[r]]){to=self.was[r*6+k];}if(!self.known[r]||when>=WAY_AP){return to;}int from_=self.was[r*6+k];return from_+(to-from_)*when/WAY_AP;}
+    int going(int r,int k,int when){int to=self.asked[r*6+k]+self.moved(self.of_[r],k%3);if(self.held[self.of_[r]]){to=self.was[r*6+k];}if(!self.known[r]||when>=WAY_AP){return to;}int from_=self.was[r*6+k];return from_+(to-from_)*when/WAY_AP;}
     void put_a(int r,int w){self.a0=self.going(r,0,w);self.a1=self.going(r,1,w);self.a2=self.going(r,2,w);self.a3=self.going(r,3,w);self.a4=self.going(r,4,w);self.a5=self.going(r,5,w);}
     void put_b(int r,int w){self.b0=self.going(r,0,w);self.b1=self.going(r,1,w);self.b2=self.going(r,2,w);self.b3=self.going(r,3,w);self.b4=self.going(r,4,w);self.b5=self.going(r,5,w);}
     // How far apart the middles of two rods are at their nearest at `w` of the frame, where along each, and the way from the second to the first.
@@ -138,11 +143,11 @@ export struct Apart {
     int outwards(int a,int b,int d,bool anywhere){int x=self.middle(a,0)-self.middle(b,0);int y=self.middle(a,1)-self.middle(b,1);int z=self.middle(a,2)-self.middle(b,2);if(self.standing[a]&&self.standing[b]){y=0;}int l=ap_root(x*x+y*y+z*z);if(l<AP_MM){return d;}x=x*UNIT_AP/l;y=y*UNIT_AP/l;z=z*UNIT_AP/l;int along=(x*self.nx+y*self.ny+z*self.nz)/UNIT_AP;if(!anywhere){if(along<UNIT_AP/3){return d;}d=d*UNIT_AP/along;}self.nx=x;self.ny=y;self.nz=z;return d;}
     int middle(int o,int k){int r=self.first_of(o);int s=0;int n=0;while(r<self.of_.len()&&self.of_[r]==o){s+=self.going(r,k,WAY_AP)+self.going(r,k+3,WAY_AP);n+=2;r+=1;}return s/ap_most(n,1);}
     // How much of what is between them the first gives, thousandths. What never moves, or has been put back, gives nothing.
-    int share(int a,int b){int wa=self.grams[a];int wb=self.grams[b];if(self.held[a]){wa=0;}if(self.held[b]){wb=0;}if(wa==0&&wb==0){return -1;}if(wa==0){return 0;}if(wb==0){return 1000;}return wb*1000/(wa+wb);}
+    int share(int a,int b){if(self.carrier[a]==b){return 1000;}if(self.carrier[b]==a){return 0;}int wa=self.grams[a];int wb=self.grams[b];if(self.held[a]){wa=0;}if(self.held[b]){wb=0;}if(wa==0&&wb==0){return -1;}if(wa==0){return 0;}if(wb==0){return 1000;}return wb*1000/(wa+wb);}
     int under(int r){if(!self.ground||self.grams[self.of_[r]]==0){return 0;}int low=ap_least(self.going(r,1,WAY_AP),self.going(r,4,WAY_AP));return ap_most(self.level-self.sinks-(low-self.rad[r]+self.give[r]),0);}
     // Every pair once. what: 0 only looks, and leaves the pushes; 1 parts them; 2 counts what is still wrong, and marks it.
     int round(int what,bool first){
-        int worst=0;self.boxes();int n=self.names.len();int m=self.of_.len();for(int o=0;o<n;o+=1){self.stirred[o]=self.stirs[o]||first||what!=1;self.stirs[o]=false;}
+        int worst=0;self.boxes();int n=self.names.len();int m=self.of_.len();for(int o=0;o<n;o+=1){int c=self.carrier[o];self.stirred[o]=self.stirs[o]||first||what!=1||(c>=0&&self.stirs[c]);}for(int o=0;o<n;o+=1){self.stirs[o]=false;}
         for(int r=0;r<m;r+=1){int d=self.under(r);if(d>0){int o=self.of_[r];if(what==0){for(int e=0;e<2;e+=1){int dy=self.level-self.sinks-(self.going(r,e*3+1,WAY_AP)-self.rad[r]+self.give[r]);if(dy>self.pushes[r*6+e*3+1]){self.pushes[r*6+e*3+1]=dy;}}}
                 if(d>NEAR_AP/2){worst=ap_most(worst,d);if(what==1){if(first){self.nx=0;self.ny=UNIT_AP;self.nz=0;self.when=WAY_AP;self.note_met(r,-1,d);self.note_right(o,-1,d);}self.off[o*3+1]=self.off[o*3+1]+d;self.stirs[o]=true;}}if(what==2&&d>NEAR_AP&&!self.held[o]){self.keep(o);}}}
         for(int a=0;a<n;a+=1){for(int b=a+1;b<n;b+=1){int part=self.share(a,b);if((part<0&&what!=2)||!(self.stirred[a]||self.stirred[b])||!self.meet(a,b)){continue;}
@@ -154,7 +159,8 @@ export struct Apart {
         return worst;}
     // Each owner's rods are one after another.
     int first_of(int o){int lo=0;int hi=self.of_.len();while(lo<hi){int mid=(lo+hi)/2;if(self.of_[mid]<o){lo=mid+1;}else{hi=mid;}}return lo;}
-    void keep(int o){int r=self.first_of(o);if(r>=self.of_.len()||!self.known[r]){return;}self.held[o]=true;self.kept_back+=1;for(int k=0;k<3;k+=1){self.off[o*3+k]=0;}}
+    void keep(int o){int r=self.first_of(o);if(r>=self.of_.len()||!self.known[r]){return;}self.held[o]=true;self.kept_back+=1;for(int k=0;k<3;k+=1){self.off[o*3+k]=0;}
+        int c=self.carrier[o];if(c>=0&&!self.held[c]){self.keep(c);}for(int i=0;i<self.names.len();i+=1){if(self.carrier[i]==o&&!self.held[i]){self.keep(i);}}}
     // What each end of two rods should do about each other: a light limb gives way to a heavy trunk, and the end that is nearer goes further.
     void lean(int r,int q,int d){int x=self.nx;int y=self.ny;int z=self.nz;int _f=self.near_(r,q,self.when);int s=self.s;int t=self.t;int wr=self.bulk(r);int wq=self.bulk(q);if(self.grams[self.of_[r]]==0){self.lean_one(q,t,-x,-y,-z,d);return;}if(self.grams[self.of_[q]]==0){self.lean_one(r,s,x,y,z,d);return;}int part=wq*1000/ap_most(wr+wq,1);self.lean_one(r,s,x,y,z,d*part/1000);self.lean_one(q,t,-x,-y,-z,d*(1000-part)/1000);}
     int bulk(int r){int l=ap_size(self.asked[r*6]-self.asked[r*6+3])+ap_size(self.asked[r*6+1]-self.asked[r*6+4])+ap_size(self.asked[r*6+2]-self.asked[r*6+5]);int c=self.rad[r]/AP_MM;return ap_most(c*c*(l+self.rad[r])/AP_MM,1);}
@@ -169,7 +175,7 @@ export struct Apart {
         for(int i=0;i<most;i+=1){self.rounds+=1;self.stuck=i>=PATIENCE_AP;if(self.round(1,i==0)==0){break;}}
         // Whatever could not be parted goes back to where it was drawn last, and so does whatever that is in the way of.
         for(int i=0;i<=self.names.len();i+=1){int before=self.kept_back;int left=self.round(2,false);if(self.kept_back==before){if(left>0){self.tangled+=1;}break;}}
-        Clear c=self.now;c.off.clear();c.held.clear();c.ends.clear();for(int i=0;i<self.off.len();i+=1){c.off.push(self.off[i]);}for(int i=0;i<self.held.len();i+=1){c.held.push(self.held[i]);}
+        Clear c=self.now;c.off.clear();c.held.clear();c.ends.clear();for(int i=0;i<self.off.len();i+=1){c.off.push(self.moved(i/3,i%3));}for(int i=0;i<self.held.len();i+=1){c.held.push(self.held[i]);}
         for(int r=0;r<self.of_.len();r+=1){for(int k=0;k<6;k+=1){c.ends.push(self.going(r,k,WAY_AP));}}
         for(int r=0;r<self.of_.len();r+=1){for(int k=0;k<6;k+=1){self.was[r*6+k]=c.ends[r*6+k];}self.known[r]=true;}
         return c;}
@@ -181,4 +187,4 @@ export struct Apart {
 }
 // Where along a line a place is, from its share of the line's own length.
 int ap_part(int dot,int whole){if(dot<=0){return 0;}if(dot>=whole){return ALONG_AP;}int h=0;while((dot>>h)>4000000000000){h+=1;}return ap_between((dot>>h)*ALONG_AP/ap_most(whole>>h,1),0,ALONG_AP);}
-export Apart keep_apart(){return new Apart{names:new List<string>(),grams:new List<int>(),standing:new List<bool>(),of_:new List<int>(),rad:new List<int>(),give:new List<int>(),known:new List<bool>(),asked:new List<int>(),was:new List<int>(),off:new List<int>(),held:new List<bool>(),box:new List<int>(),rod_box:new List<int>(),stirred:new List<bool>(),stirs:new List<bool>(),hands:new List<int>(),grip:new List<int>(),pushes:new List<int>(),mets:new List<Met>(),met_n:0,righted:new List<Put_right>(),ground:false,level:0,sinks:0,frame:0,tangled:0,kept_back:0,rounds:0,stuck:false,now:new Clear{off:new List<int>(),held:new List<bool>(),ends:new List<int>()},far:0,nx:0,ny:0,nz:0,s:0,t:0,when:0,a0:0,a1:0,a2:0,a3:0,a4:0,a5:0,b0:0,b1:0,b2:0,b3:0,b4:0,b5:0};}
+export Apart keep_apart(){return new Apart{names:new List<string>(),grams:new List<int>(),standing:new List<bool>(),carrier:new List<int>(),of_:new List<int>(),rad:new List<int>(),give:new List<int>(),known:new List<bool>(),asked:new List<int>(),was:new List<int>(),off:new List<int>(),held:new List<bool>(),box:new List<int>(),rod_box:new List<int>(),stirred:new List<bool>(),stirs:new List<bool>(),hands:new List<int>(),grip:new List<int>(),pushes:new List<int>(),mets:new List<Met>(),met_n:0,righted:new List<Put_right>(),ground:false,level:0,sinks:0,frame:0,tangled:0,kept_back:0,rounds:0,stuck:false,now:new Clear{off:new List<int>(),held:new List<bool>(),ends:new List<int>()},far:0,nx:0,ny:0,nz:0,s:0,t:0,when:0,a0:0,a1:0,a2:0,a3:0,a4:0,a5:0,b0:0,b1:0,b2:0,b3:0,b4:0,b5:0};}
