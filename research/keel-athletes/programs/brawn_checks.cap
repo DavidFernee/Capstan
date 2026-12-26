@@ -1,6 +1,6 @@
 // What each muscle of the leg can do, held to what was measured in people.     brawn_checks
 struct Sum_ { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
-const List<string> CALLED_=called_();List<string> called_(){List<string> l=new List<string>();l.push("hip flexors");l.push("glutes");l.push("hamstrings");l.push("rectus femoris");l.push("vasti");l.push("gastrocnemius");l.push("soleus");l.push("shin");return l;}
+const List<string> CALLED_=called_();List<string> called_(){List<string> l=new List<string>();l.push("hip flexors");l.push("glutes");l.push("hamstrings");l.push("rectus femoris");l.push("vasti");l.push("gastrocnemius");l.push("soleus");l.push("shin");l.push("great adductor");return l;}
 int mm_of_(Brawn m,int joint,int angle){return (m.lever(joint,angle)*10+PER_MM/2)/PER_MM;}                   // tenths of a millimetre
 int long_when_(Brawn m,int joint,int angle){int h=200;int k=200;int a=0;if(joint==AT_HIP){h=angle;}if(joint==AT_KNEE){k=angle;}if(joint==AT_ANKLE){a=angle;}return m.long_at(h,k,a);}
 // Newton metres at four angles, beside the mean of the people measured, thousandths of it.
@@ -12,6 +12,8 @@ int main(){Sum_ t=new Sum_{good:0,bad:0};Physique then_=adult_of(Grown.Man,1700,
     // levers as measured
     t.that(m_abs(mm_of_(l[LEG_GLUTES],AT_HIP,0)+790)<=20,"the glutes pass 79 mm behind the hip of somebody standing");t.that(m_abs(mm_of_(l[LEG_HAMS],AT_HIP,0)+610)<=20,"  and the hamstrings 61 mm");
     int far=0;int at=0;for(int a=0;a<=900;a+=50){int r=-l[LEG_HAMS].lever(AT_HIP,a);if(r>far){far=r;at=a;}}t.that(m_abs(at-350)<=100,$"  most with the hip bent {at/10} degrees (measured 35)");
+    far=0;at=0;for(int a=0;a<=1200;a+=50){int r=-l[LEG_ADDUCTOR].lever(AT_HIP,a);if(r>far){far=r;at=a;}}t.that(m_abs(mm_of_(l[LEG_ADDUCTOR],AT_HIP,0)+150)<=10&&m_abs(at-750)<=150,$"the great adductor passes 15 mm behind it, and most with the hip bent {at/10} degrees (measured 75)");
+    int deep=l[LEG_GLUTES].borne(0,1200,1200,150);t.that(deep>300&&l[LEG_GLUTES].borne(0,300,300,0)<40&&l[LEG_GLUTES].borne(1000,1200,1200,150)>=l[LEG_GLUTES].held(1000,1200,1200,150)+200,$"deep in a squat the stretched glutes hold {deep} N by themselves, and next to nothing standing");
     far=0;at=0;for(int a=0;a<=1200;a+=50){int r=-l[LEG_VASTI].lever(AT_KNEE,a);if(r>far){far=r;at=a;}}t.that(m_abs(far*10/PER_MM-470)<=20&&m_abs(at-250)<=100,$"the kneecap gives the vasti {far/PER_MM} mm, most at {at/10} degrees (47 mm at 25)");
     int near=mm_of_(l[LEG_SOLEUS],AT_ANKLE,150);int back=mm_of_(l[LEG_SOLEUS],AT_ANKLE,-300);t.that(m_abs(near+430)<=20&&m_abs(back+560)<=20,"the heel's tendon passes 43 mm behind the ankle, toes up, and 56 with them down");
     near=mm_of_(l[LEG_SHIN],AT_ANKLE,150);back=mm_of_(l[LEG_SHIN],AT_ANKLE,-300);t.that(m_abs(near-450)<=20&&m_abs(back-290)<=20,"  and the shin's 45 and 29 mm in front");

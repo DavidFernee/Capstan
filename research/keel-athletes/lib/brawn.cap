@@ -1,6 +1,6 @@
 // Keel athletes: brawn. What each muscle can do: how hard it pulls, how long it is, how quickly it shortens, and how far from each joint it passes.
 //
-//   List<Brawn> l=leg_brawn(b);                       a Physique; eight muscles, and both legs have the same.  l[LEG_HAMS]
+//   List<Brawn> l=leg_brawn(b);                       a Physique; nine muscles, and both legs have the same.  l[LEG_HAMS]
 //   l[LEG_HAMS].lever(AT_HIP,300)                     how far it passes from the hip, bent 30 degrees; 1/32 mm
 //   l[LEG_HAMS].long_at(300,150,0)                    from end to end, its tendon with it, with hip, knee and ankle so; 1/32 mm
 //   l[LEG_HAMS].held(1000,300,150,0)                  newtons on its tendon when nothing moves, at a full 1000 thousandths of effort
@@ -10,12 +10,13 @@
 // its joint that way. Length is worked out from the lever and nothing else, so the two never disagree. Nothing here needs flesh, a face or cloth.
 //
 // Read from papers (README, "What a muscle can do"): size, fibres, slope and tendons, Rajagopal and others 2016, with the longer fibres and tendons of Lai and
-// others 2017; the lever of the seat 79 mm and of the hamstrings 61 mm, standing, the second greatest near 35 degrees, Nemeth and Ohlsen 1985; the kneecap's 47 mm at
+// others 2017; the lever of the seat 79 mm and of the hamstrings 61 mm, standing, the second greatest near 35 degrees, and of the inner thigh's great adductor
+// 15 mm, standing, and greatest at 75, Nemeth and Ohlsen 1985; the kneecap's 47 mm at
 // 25 degrees, Arnold and others 2010; the heel's 43 to 56 mm and the shin's 29 to 45 mm, at rest, Maganaris and others 2000 and Maganaris 2000; top speeds, Song and
 // Geyer 2015. Chosen here: every lever between and beyond those, the hip flexors', the calf's at the knee, the angles at which each is at its best length (so that
 // strength changes with angle as Anderson and others 2007 measured), and 35 newtons a square centimetre. The papers on models used 60, which their authors call high.
 // Not for medical use.
-export const int LEG_FLEXORS=0;export const int LEG_GLUTES=1;export const int LEG_HAMS=2;export const int LEG_RECTUS=3;export const int LEG_VASTI=4;export const int LEG_GASTROC=5;export const int LEG_SOLEUS=6;export const int LEG_SHIN=7;export const int LEG_MUSCLES=8;
+export const int LEG_FLEXORS=0;export const int LEG_GLUTES=1;export const int LEG_HAMS=2;export const int LEG_RECTUS=3;export const int LEG_VASTI=4;export const int LEG_GASTROC=5;export const int LEG_SOLEUS=6;export const int LEG_SHIN=7;export const int LEG_ADDUCTOR=8;export const int LEG_MUSCLES=9;
 export const int AT_HIP=0;export const int AT_KNEE=1;export const int AT_ANKLE=2;export const int LEG_JOINTS=3;
 const int LEAN_THEN_=61000;const int TALL_THEN_=1700;const int LEGS_THEN_=522;       // the body those figures are for: 75 kg and 1700 mm, taken here to be 61 kg lean
 const int PULLS_AT_=35;const int PULLED_AT_=60;                      // newtons a square centimetre
@@ -35,6 +36,8 @@ export struct Brawn { int most;int best;int slack;int quick;int slope;      // n
     int tendon_(int all_,int k){return tendon_at((all_-self.best*k/1000*self.slope/1000-self.slack)*1000000/self.slack);}
     // What its own work adds, without what a stretched muscle pulls by itself.
     int held(int effort,int hip,int knee,int ankle){return self.most*(strong_at(self.fibre_at(effort,hip,knee,ankle))*m_clamp(effort,0,1000)/1000)/1000*self.slope/1000;}
+    // All that is on its tendon: that, and what it pulls because it is stretched, which costs no effort. Low in a squat the seat has a good deal of this.
+    int borne(int effort,int hip,int knee,int ankle){int k=self.fibre_at(effort,hip,knee,ankle);return self.most*(strong_at(k)*m_clamp(effort,0,1000)/1000+taut_at(k))/1000*self.slope/1000;}
 }
 // How hard muscle can pull at a length, thousandths of each: most at its best length, a twentieth at 65 parts in 100 from it. One fibre falls off sooner, at 56; the
 // fibres of a whole muscle are not all alike (Rajagopal and others widen theirs too), and at 65 the hip keeps its strength over as many degrees as measured people's.
@@ -56,13 +59,15 @@ List<int> angles_(int a,int c,int d){List<int> l=new List<int>();l.push(a);l.pus
 export List<Brawn> leg_brawn(Physique b){List<Brawn> l=new List<Brawn>();List<int> cap_=six_(-430,-470,-420,-340,-270,-220);List<int> heel=six_(-500,-540,-560,-520,-480,-430);heel.push(-370);
     // newtons at 60 a square centimetre, fibres and tendon in tenths of a millimetre, top speed, slope, whose share; and the angles of its prime
     Brawn m=brawn_(b,3776,1097,1000,12,977,M_THIGHS,angles_(300,0,0));m.arm[AT_HIP]=six_(300,380,440,450,400,320);l.push(m);          // iliacus and psoas, with the long adductor and the tensor of the thigh's sheath, which help
-    m=brawn_(b,3338,1570,1000,12,934,M_GLUTES,angles_(300,0,0));m.arm[AT_HIP]=six_(-800,-790,-700,-550,-380,-250);l.push(m);
+    m=brawn_(b,3338,1570,1000,12,934,M_GLUTES,angles_(300,0,0));m.arm[AT_HIP]=six_(-800,-790,-640,-450,-320,-270);l.push(m);
     m=brawn_(b,4105,1050,3190,12,974,M_HAMS,angles_(700,0,0));m.arm[AT_HIP]=six_(-480,-610,-670,-630,-520,-380);m.arm[AT_KNEE]=six_(220,290,320,320,270,200);l.push(m);
     m=brawn_(b,2192,760,4500,12,977,M_THIGHS,angles_(100,550,0));m.arm[AT_HIP]=six_(340,400,440,420,340,240);m.arm[AT_KNEE]=cap_;l.push(m);
     m=brawn_(b,9594,1150,2140,12,964,M_THIGHS,angles_(0,700,0));m.arm[AT_KNEE]=cap_;l.push(m);
     m=brawn_(b,4691,624,3830,12,984,M_CALVES,angles_(0,150,100));m.arm[AT_KNEE]=six_(170,200,210,200,180,160);m.arm[AT_ANKLE]=heel;l.push(m);
     m=brawn_(b,6195,440,2810,6,928,M_CALVES,angles_(0,0,200));m.arm[AT_ANKLE]=heel;l.push(m);
     m=brawn_(b,2116,690,2890,12,980,M_CALVES,angles_(0,0,0));List<int> shin=six_(240,260,290,330,390,450);shin.push(460);m.arm[AT_ANKLE]=shin;l.push(m);          // the shin's front, with the long toe lifters
+    // The great adductor: four fifths of 2388 N, the rest being fibres that run across and mostly close the thighs (Takahashi and others 2025). It runs straight from the seat bone to the thigh, so its lever goes as the sine of the angle: 15 mm standing and most at 75 degrees make that most 58 mm.
+    m=brawn_(b,1910,1665,1510,12,984,M_THIGHS,angles_(950,0,0));m.arm[AT_HIP]=six_(150,-150,-410,-560,-560,-410);l.push(m);
     return l;}
 // The most the leg can turn a joint one way (1) or the other (-1) when nothing moves, newton metres.
 export int turns_at(List<Brawn> l,int joint,int way,int hip,int knee,int ankle){int a=hip;if(joint==AT_KNEE){a=knee;}if(joint==AT_ANKLE){a=ankle;}int sum=0;for(int i=0;i<l.len();i+=1){int r=l[i].lever(joint,a)*way;if(r>0){sum+=l[i].held(1000,hip,knee,ankle)*r/PER_MM;}}return sum/1000;}
