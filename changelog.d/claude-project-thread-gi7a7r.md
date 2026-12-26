@@ -26,3 +26,5 @@
   The pitch bounces a bowled ball as high as Hawk-Eye's lengths say it should, and the bowler aims nearer to where Test bowlers do, so far fewer
   batters are out leg before. The batter at the bowler's end goes round a bowler who is after the ball. Every player's skin, hair and eyes come from one
   background, and their hair goes under the cap.
+  The cricketers go through seven training drills, which show what a match hides. Strokes, the bowler's follow-through, keeping, fielding and running
+  were written again for it: feet stay where they are put, people turn and step instead of gliding, and batters brake before they turn.
