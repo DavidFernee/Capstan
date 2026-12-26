@@ -45,3 +45,4 @@ import CapstanVerification.TransactionPrincipals
 import CapstanVerification.TransactionIndependence
 import CapstanVerification.BosunRecovery
 import CapstanVerification.Compiler.Example
+import CapstanVerification.Source.Layout

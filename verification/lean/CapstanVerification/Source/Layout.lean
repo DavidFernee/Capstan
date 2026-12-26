@@ -1,3 +1,4 @@
+import CapstanVerification.Compiler.Correct
 import CapstanVerification.Source.Run
 
 /-!
@@ -5,7 +6,7 @@ A heap that holds a program ready to run, as `ccam_call_machine_create` leaves i
 evaluator then does with every valid program.
 
 `layout P lim` is written in Lean: that the evaluator's own creation of a machine leaves such a heap is
-tested (`check_evaluator_source.py`), not proved.
+tested (`check_evaluator_source.py --lean`), not proved.
 -/
 
 namespace CapstanVerification.Source
@@ -326,5 +327,16 @@ theorem evaluator_refines {P : Compiler.Ccam.Program} {lim : Limits} (V : Valid 
   obtain ⟨o, n, hn⟩ := runs_total P lim
   obtain ⟨h', D, E⟩ := drive_refines V hF n R hn
   exact ⟨o, h', ⟨n, hn⟩, D, E⟩
+
+/-- **From the evaluator's source to machine code.** The compiled code of a valid program stops, and
+shows the outcome that the evaluator's own source ends with. -/
+theorem compiled_as_evaluated {P : Compiler.Ccam.Program} {lim : Limits} {E : Compiler.X64.Env}
+    {frame : Nat} {s : Compiler.X64.State} (H : Compiler.Fits P lim E frame) (V : Valid P)
+    (hs : Compiler.Start lim E s) (S : Small P lim) {F : Nat} (hF : Enough P lim F) :
+    ∃ o h' n k w, Drive (layout P lim).2 (F + 1) (layout P lim).1 h' ∧ Ends h' (layout P lim).2 P o ∧
+      Compiler.X64.run E n s = some (.stop k w) ∧ Compiler.Shows o k w := by
+  obtain ⟨o, h', hr, D, e⟩ := evaluator_refines V S hF
+  obtain ⟨n, k, w, h1, h2⟩ := Compiler.compile_correct H V hs hr
+  exact ⟨o, h', n, k, w, D, e, h1, h2⟩
 
 end CapstanVerification.Source

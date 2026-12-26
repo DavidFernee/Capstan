@@ -4,6 +4,9 @@ The Lean package `verification/lean` proves that a compiler from the Capstan Cor
 (CCAM v0.1) to x86-64 is correct for every valid program. This page says what the theorem states,
 what it leaves out, and how to check it.
 
+[LEAN-EVALUATOR-PROOF.md](LEAN-EVALUATOR-PROOF.md) says how the CCAM model used here is tied to the
+source of the CCAM evaluator.
+
 It stands beside the HOL proofs in `lib/hol`, which remain the proof of record
 ([RFC section 22, decision D4](NATIVE-COMPILER-ARCHITECTURE-RFC.md)). The Lean text was written from
 [CCAM.md](CCAM.md) and the Intel instruction descriptions, not translated from the HOL.

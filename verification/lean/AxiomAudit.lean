@@ -41,6 +41,7 @@ import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
 import CapstanVerification.Compiler.Example
+import CapstanVerification.Source.Layout
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -590,3 +591,23 @@ import CapstanVerification.Compiler.Example
 #print axioms CapstanVerification.Compiler.validate_sound
 #print axioms CapstanVerification.Compiler.factorial_compiled
 #print axioms CapstanVerification.Compiler.factorial_starts
+
+#print axioms CapstanVerification.Source.arith_refines
+#print axioms CapstanVerification.Source.read_int_run
+#print axioms CapstanVerification.Source.read_bool_run
+#print axioms CapstanVerification.Source.write_int_run
+#print axioms CapstanVerification.Source.write_bool_run
+#print axioms CapstanVerification.Source.registers_create_run
+#print axioms CapstanVerification.Source.machine_step_refines
+#print axioms CapstanVerification.Source.unwind_run
+#print axioms CapstanVerification.Source.call_trap_run
+#print axioms CapstanVerification.Source.retInt_run
+#print axioms CapstanVerification.Source.retBool_run
+#print axioms CapstanVerification.Source.retVoid_run
+#print axioms CapstanVerification.Source.call_run
+#print axioms CapstanVerification.Source.call_machine_step_refines
+#print axioms CapstanVerification.Source.drive_refines
+#print axioms CapstanVerification.Source.Drive.unique
+#print axioms CapstanVerification.Source.layout_rep
+#print axioms CapstanVerification.Source.evaluator_refines
+#print axioms CapstanVerification.Source.compiled_as_evaluated

@@ -1264,6 +1264,19 @@ else
   bad "the emitter and the Lean compiler differ" "$out"
 fi
 
+section "The Lean theorems about the CCAM evaluator are about its source"
+if out="$($PY "$ROOT/verification/lean/check_evaluator_source.py" 2>&1)"; then
+  ok "Lean reads the evaluator's source as it is now, and a changed evaluator is noticed (docs/architecture/LEAN-EVALUATOR-PROOF.md)"
+else
+  bad "the Lean theorems are about another version of the CCAM evaluator" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lean_evaluator_tests.cap" 2>&1)" &&
+   grep -q "pass  Lean reading of the evaluator" <<<"$out"; then
+  ok "Lean and Capstan run the evaluator's source to the same machine, field for field"
+else
+  bad "Lean and Capstan differ on what the evaluator's source does" "$out"
+fi
+
 section "Capstan-native verification: freestanding Linux x86-64 native backend"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_native_x64.cap" 2>&1)"; then
   ok "CCAM emits freestanding x86-64 assembly without C runtime references"

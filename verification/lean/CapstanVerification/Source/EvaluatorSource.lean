@@ -1,3 +1,5 @@
+-- verification/ccam_core.cap is git blob a929d58bc48e3917c454b7a24af685b5c94e2db8
+-- verification/ccam_calls.cap is git blob a3a80966b0176e5a248653aca0167e25fdd08d7f
 import CapstanVerification.Source.Lang
 
 /-! Written by `source_export.cap` from the CCAM evaluator's Capstan source. Do not edit:
