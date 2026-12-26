@@ -1,0 +1,16 @@
+// Keel library: render/dyes. Paint in more than one colour: small pictures laid on a smooth skin, which a Livery (render/coats) carries.
+// ink: 0xRRGGBB a square, or -1 for the skin's own. The top byte is how worn the paint is there: chips are cut from that by a grain far finer than the squares.
+export struct Dye { int cell;int w;int h;List<int> ink; }
+// The colour at a place on the drawing, mm: between the middles of four squares, so that no edge shows its steps. -1: the skin's own.
+export int dye_at(Dye d,int u,int v){int c=d.cell;int i=u/c;int j=v/c;if(i<0||j<0||i>=d.w||j>=d.h){return -1;}int own=d.ink[j*d.w+i];if(own<0){return own;}
+    int a=m_max(u*2-c,0);int b=m_max(v*2-c,0);i=a/(c*2);j=b/(c*2);int f=a%(c*2)*64/(c*2);int g=b%(c*2)*64/(c*2);int k=m_min(i+1,d.w-1);int l=m_min(j+1,d.h-1);
+    int p=d.ink[j*d.w+i];int q=d.ink[j*d.w+k];int r=d.ink[l*d.w+i];int s=d.ink[l*d.w+k];if(p<0||q<0||r<0||s<0){return own;}
+    int o=0;for(int n=0;n<24;n+=8){o=o|(dye_among_(p>>n,q>>n,r>>n,s>>n,f,g)<<n);}
+    int worn=dye_among_(p>>24,q>>24,r>>24,s>>24,f,g);if(worn>0){int n=(paint_grain_(u,v,31)*11+paint_grain_(u+700,v,11)*6+paint_grain_(u,v+900,4)*3)/20-940+worn*2;
+        if(n>45){return 0x6C6F6E+paint_grain_(u,v,60)/90*0x010101;}          // down to the metal
+        if(n>0){return ((o>>1)&0x7F7F7F)+0x1C2018;}}                         // the edge of a chip: rubbed thin
+    return o;}
+int dye_among_(int p,int q,int r,int s,int f,int g){return (((p&255)*(64-f)+(q&255)*f)*(64-g)+((r&255)*(64-f)+(s&255)*f)*g)>>12;}
+// Smooth noise, 0 to 1000, with bumps so many millimetres across.
+int paint_grain_(int x,int y,int size){int i=x/size;int j=y/size;int f=x%size*64/size;int g=y%size*64/size;return ((paint_fleck_(i,j)*(64-f)+paint_fleck_(i+1,j)*f)*(64-g)+(paint_fleck_(i,j+1)*(64-f)+paint_fleck_(i+1,j+1)*f)*g)>>12;}
+int paint_fleck_(int i,int j){int h=((i&0xFFFFF)*374761+(j&0xFFFFF)*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*65599)&0x3FFFFFFF;return (h>>7)%1001;}

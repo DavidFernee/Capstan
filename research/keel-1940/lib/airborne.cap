@@ -1,0 +1,101 @@
+// Keel 1940: an aircraft as a solid body in moving air. Her wings, tail and fin are cut into strips; each strip meets the air at its own speed and
+// angle, and lifts, drags or stalls for itself. What a pilot would call handling is not written down anywhere: rolling is damped because the
+// falling wing meets the air from below; one wing drops because it stalls first; she swings when the ailerons are used; the fin and tailplane bring
+// her back; the propeller twists her one way and its wash hits her tail.
+//
+//   Airborne a=airborne(machine(kite(SPITFIRE)),place,speed);     a.step(Stick{...});      STEPS_1940 times a second
+//
+// World: x east, y up, z south, metres. Her own frame: ahead, up, right. Turning: rolling to the right, nose left, nose up are positive.
+// Figures come from kites and performance; how her weight is spread about is the usual share of span and length for her kind (Raymer's radii of gyration).
+export const int STEPS_1940=240;
+const int TICK=1118481;                            // 1/240 s
+export struct V3 { int x;int y;int z; }
+export V3 v3(int x,int y,int z){return new V3{x:x,y:y,z:z};}
+export int v_dot(V3 a,V3 b){return q_mul(a.x,b.x)+q_mul(a.y,b.y)+q_mul(a.z,b.z);}
+export V3 v_cross(V3 a,V3 b){return v3(q_mul(a.y,b.z)-q_mul(a.z,b.y),q_mul(a.z,b.x)-q_mul(a.x,b.z),q_mul(a.x,b.y)-q_mul(a.y,b.x));}
+export V3 v_add(V3 a,V3 b,int k){return v3(a.x+q_mul(b.x,k),a.y+q_mul(b.y,k),a.z+q_mul(b.z,k));}
+export int v_len(V3 a){return q_sqrt(v_dot(a,a));}
+export V3 v_unit(V3 a){int l=q_max(v_len(a),1000);return v3(q_div(a.x,l),q_div(a.y,l),q_div(a.z,l));}
+// The angle whose tangent is y over x, radians, -pi to pi.
+export int v_angle(int y,int x){if(x==0&&y==0){return 0;}int ax=q_abs(x);int ay=q_abs(y);bool steep=ay>ax;int t=0;if(steep){t=q_div(ax,ay);}else{t=q_div(ay,ax);}
+    int more=0;if(t>qn(41421,100000)){t=q_div(t-Q_ONE,t+Q_ONE);more=PI_1940/4;}int s=q_mul(t,t);int r=0;for(int k=17;k>=1;k-=2){r=Q_ONE/k-q_mul(s,r);}r=q_mul(t,r)+more;if(steep){r=PI_1940/2-r;}if(x<0){r=PI_1940-r;}if(y<0){r=-r;}return r;}
+// Where the controls are, thousandths of their travel: back pulls the nose up; right drops the right wing; foot swings the nose right. throttle to 1000. brakes: a dive bomber's.
+export struct Stick { int back;int right;int foot;int throttle;bool brakes; }
+export Stick hands_off_1940(){return new Stick{back:0,right:0,foot:0,throttle:0,brakes:false};}
+const int FIXED=0;const int AILERON=1;const int ELEVATOR=2;const int RUDDER=3;
+// A strip: the middle of its lift line from where she balances (ahead, up, right); area; the way its lift goes; the angle it is set at; the most it lifts.
+export struct Slice { V3 at_;int area;V3 lift;int set_;int most;int slope;int spread;int part;int moves;bool washed; }
+export struct Airborne {
+    Machine m;List<Slice> strips;V3 place;V3 speed;V3 ahead;V3 up;V3 right;V3 turning;       // turning: about ahead, up and right, radians a second
+    int stiff_x;int stiff_y;int stiff_z;int spun;                                          // moments of inertia; the propeller's spin, kg m2/s, one engine
+    int fuel;int weight;int power;int cut;int wash;int lifted;int nose;int slip;int felt;int air;int stalled;int steps;int brakes;int brake_area;int alive;Motor rating;
+    // lifted: coefficient of the whole wing a moment ago; nose: angle to the air; felt: weights on the pilot; stalled: how much of the wing, thousandths; alive: what is left of her engines after being hit; cut: how long a floating carburettor has starved, steps
+    V3 out(V3 b){V3 r=v_add(v3(0,0,0),self.ahead,b.x);r=v_add(r,self.up,b.y);return v_add(r,self.right,b.z);}
+    V3 in_(V3 w){return v3(v_dot(w,self.ahead),v_dot(w,self.up),v_dot(w,self.right));}
+    int height(){return self.place.y;}
+    int bank(){return v_angle(-self.right.y,self.up.y);}
+    void step(Stick s){
+        self.steps+=1;Machine m=self.m;V3 v=self.in_(self.speed);int fast=v_len(v);self.air=fast;Air a=air_m(q_clamp(self.place.y,0,q_int(15000)));int rho=a.density;int press=q_mul(rho,q_mul(fast,fast))/2;
+        self.nose=v_angle(-v.y,v.x);self.slip=v_angle(v.z,v.x);
+        // A float chamber runs dry a moment after she is pushed over, and takes a second or so to pick up again. Injection does not care.
+        if(m.k.floats&&self.felt<qn(1,10)&&self.steps>10){self.cut=q_min(self.cut+3,STEPS_1940);}else{self.cut=q_max(self.cut-1,0);}int asked=q_clamp(s.throttle,0,1000)*Q_ONE/1000;if(self.cut>STEPS_1940/3){asked=0;}
+        self.power+=q_mul(asked-self.power,qn(1,120));int watts=q_mul3(engine(self.rating,q_max(self.place.y,0),fast),self.power,self.alive);int spin=q_div(q_mul(q_int(m.k.turns.taken()),2*PI_1940),q_int(60));
+        int w=driven(q_mul(watts,qn(SHARE,1000)),q_max(v.x,0),rho,m.disc);self.wash=w;int pull=m.k.engines*2*q_mul(q_mul(rho,m.disc),q_mul(w,q_max(v.x,0)+w));int twist=q_div(watts,spin);
+        // The wash behind a propeller goes round with it, right-handed: how fast, at two thirds of its radius.
+        int reach=m.k.screw.taken().real_m()/2;int round_=0;if(w>0){round_=q_div(twist,q_mul(q_mul(q_mul(rho,m.disc),q_max(v.x,0)+w),reach*2/3));}
+        int arm=q_max(press,1000);int light=q_mul(qn(6125,10000),q_int(m.k.light*m.k.light));int stiff=q_min(q_div(light,arm),Q_ONE);          // what one arm can still move
+        int stick_x=q_mul(q_clamp(s.right,-1000,1000)*Q_ONE/1000,stiff);int stick_y=q_clamp(s.back,-1000,1000)*Q_ONE/1000;// Full aileron at low speed rolls a Spitfire at a wingtip angle of 0.08, as NACA measured. At speed the ailerons twist the wing against themselves: 65% of the roll is gone at 400 mph (NACA Report 868, of a Spitfire), so all of it at 222 m/s near the ground. The others are supposed alike.
+        int ailerons=q_mul(qn(8,100),q_max(Q_ONE-q_div(press,q_mul(qn(6125,10000),q_int(49284))),0));int foot=q_mul(q_clamp(s.foot,-1000,1000)*Q_ONE/1000,q_min(stiff*2,Q_ONE));
+        V3 f=v3(0,0,0);V3 t=v3(0,0,0);int lost=0;int whole=0;int lift_sum=0;int down=q_mul(2*self.lifted,m.spread);
+        for(int i=0;i<self.strips.len();i+=1){Slice p=self.strips[i];
+            // the air it meets: her own way, her turning, and the wash
+            V3 u=v_add(v,v_cross(self.turning,p.at_),Q_ONE);if(p.washed){u=v3(u.x+w*3/2,u.y,u.z);int off=q_max(q_abs(p.at_.y)+q_abs(p.at_.z),qn(3,10));int k=q_mul(round_,q_min(q_div(off,reach),Q_ONE));k=q_div(k,off)/2;u=v3(u.x,u.y-q_mul(k,-p.at_.z),u.z-q_mul(k,p.at_.y));}
+            int up_=v_dot(u,p.lift);int along=u.x;int v2=q_mul(up_,up_)+q_mul(along,along);if(v2<Q_ONE){continue;}int one=q_sqrt(v2);int angle=v_angle(-up_,along);
+            int set_=p.set_;int moved=0;if(p.moves==AILERON){moved=-q_mul(stick_x,ailerons);if(p.at_.z<0){moved=-moved;}}if(p.moves==ELEVATOR){moved=-q_mul(stick_y,qn(24,100));set_-=down;}if(p.moves==RUDDER){moved=-q_mul(foot,qn(22,100));}
+            int l=q_mul(p.slope,angle+set_+moved);int most=p.most;int past=0;if(q_abs(l)>most){past=q_min(q_div(q_abs(l)-most,q_mul(p.slope,qn(14,100))),Q_ONE);}int sn=q_div(-up_,one);int cs=q_div(along,one);
+            int c=q_clamp(l,-most,most);c=q_mul(c,Q_ONE-past*45/100);int d=q_mul3(p.spread,c,c)+q_mul(past,q_mul(q_mul(sn,sn),qn(16,10))+qn(6,100));if(cs<0){c=q_mul(2*sn,cs);d=q_mul(2*sn,sn);}
+            int force=q_mul(q_mul(rho,v2)/2,p.area);int lift=q_mul(force,c);int hold=q_mul(force,d);
+            // lift stands square to the air it meets, drag lies along it
+            int fx=q_mul(lift,sn)-q_mul(hold,cs);int fn=q_mul(lift,cs)+q_mul(hold,sn);V3 g=v3(fx+q_mul(fn,p.lift.x),q_mul(fn,p.lift.y),q_mul(fn,p.lift.z));f=v_add(f,g,Q_ONE);t=v_add(t,v_cross(p.at_,g),Q_ONE);
+            if(p.moves==FIXED||p.moves==AILERON){whole+=p.area;lift_sum+=q_mul(p.area,c);lost+=q_mul(p.area,past);}}
+        self.lifted=q_div(lift_sum,whole);self.stalled=q_to(q_div(lost,whole),1000);
+        // Everything that does not lift: her one fitted figure. The body, sideways and from below; dive brakes.
+        self.brakes+=q_clamp(-self.brakes+Q_ONE*b2i_(s.brakes),-qn(1,240),qn(1,240));int flat=q_mul(m.plain,m.wing)+q_mul(self.brakes,self.brake_area);int hold=q_mul(flat,Q_ONE+near_sound(q_div(fast,a.sound)));if(fast>Q_ONE){f=v_add(f,v,-q_div(q_mul(press,hold),fast));}
+        f=v3(f.x+pull,f.y,f.z-q_mul(press,q_mul(m.wing*12/100,self.slip)));
+        // The engine: twist the other way, and a heavy propeller that answers a push a quarter of a turn late. Pairs here both turn the same way, as they did.
+        t=v3(t.x-m.k.engines*twist,t.y,t.z);V3 h=v3(m.k.engines*self.spun,0,0);V3 own=v3(q_mul(self.stiff_x,self.turning.x),q_mul(self.stiff_y,self.turning.y),q_mul(self.stiff_z,self.turning.z));t=v_add(t,v_cross(self.turning,v_add(own,h,Q_ONE)),-Q_ONE);
+        int weight=self.weight;int mass=q_div(weight,G_1940);self.felt=q_div(f.y,weight);V3 push=self.out(f);
+        self.speed=v3(self.speed.x+q_mul(q_div(push.x,mass),TICK),self.speed.y+q_mul(q_div(push.y,mass)-G_1940,TICK),self.speed.z+q_mul(q_div(push.z,mass),TICK));self.place=v_add(self.place,self.speed,TICK);
+        self.turning=v3(self.turning.x+q_mul(q_div(t.x,self.stiff_x),TICK),self.turning.y+q_mul(q_div(t.y,self.stiff_y),TICK),self.turning.z+q_mul(q_div(t.z,self.stiff_z),TICK));
+        V3 r=self.out(self.turning);V3 na=v_add(self.ahead,v_cross(r,self.ahead),TICK);V3 nu=v_add(self.up,v_cross(r,self.up),TICK);self.ahead=v_unit(na);self.right=v_unit(v_cross(self.ahead,nu));self.up=v_cross(self.right,self.ahead);
+    }
+}
+int b2i_(bool b){if(b){return 1;}return 0;}
+int degrees_(int tenths){return q_mul(q_int(tenths),PI_1940)/1800;}
+// Cut a surface into strips. Rows are centimetres; scale puts the area right. Lift slope: a thin wing's, less what a wing of finite span loses.
+void cut_(List<Slice> l,Rows r,int n,int scale,int from,int balance_x,int thrust,int root_set,int tip_set,int most,int span2_over_area,int moves,int a0,int a1,int wash,bool slats){
+    int two_pi=2*PI_1940*95/100;int slope=q_div(two_pi,Q_ONE+q_div(two_pi,q_mul3(PI_1940,span2_over_area,qn(90,100))));int spread=q_div(Q_ONE,q_mul3(PI_1940,span2_over_area,qn(SPAN_WORTH,1000)));int end=r.last();
+    for(int i=0;i<n;i+=1){int z0=from+(end-from)*i/n;int z1=from+(end-from)*(i+1)/n;int z=(z0+z1)/2;int chord=q_mul(qn((r.at(z0,2)+r.at(z,2)*4+r.at(z1,2))/6,100000),scale);int lead=qn(r.at(z,1),100000);int y=qn(r.at(z,3),100000)-thrust;int tilt=v_angle(qn(r.at(m_least_(z+10,end),3)-r.at(m_most_(z-10,0),3),100000),qn(m_least_(z+10,end)-m_most_(z-10,0),100));
+        int part=z*1000/end;int does=FIXED;if(part>=a0&&part<=a1){does=moves;}int limit=most;if(slats&&part>500){limit=most*130/100;}
+        for(int s=-1;s<=1;s+=2){l.push(new Slice{at_:v3(balance_x-lead-chord/4,y,qn(z*s,100)),area:q_mul(chord,qn(z1-z0,100)),lift:v3(0,q_cos(tilt),-q_sin(tilt)*s),set_:degrees_(root_set+(tip_set-root_set)*part/1000),most:limit,slope:slope,spread:spread,part:part,moves:does,washed:z<wash});}}
+}
+export int m_least_(int a,int b){if(a<b){return a;}return b;}
+// How far aft of the nose she balances, m: at 29 hundredths of the wing's mean chord, usual for these, and near where NACA found a Spitfire (31).
+export int balance_of(Rows w){int area=0;int middle=0;for(int i=0;i<40;i+=1){int z=w.last()*(i*2+1)/80;int c=w.at(z,2);int x=w.at(z,1)+c*29/100;area+=c;middle+=c/100*x/1000;}return qn(middle*100/area*1000,100000);}
+export Airborne airborne(Machine m,V3 place,V3 speed){
+    Kite k=m.k;List<Slice> l=new List<Slice>();Rows w=new Rows{v:numbers_(k.plan),wide:5};Rows t=new Rows{v:numbers_(k.tail),wide:5};Rows f=new Rows{v:numbers_(k.fin),wide:3};int scale=q_div(m.wing,qn(w.area(),10000));int span2=q_div(q_mul(m.span,m.span),m.wing);
+    int balance=balance_of(w);int reach=k.screw.taken().as_mm()/20;int near=reach;if(k.engines==2){near=0;}cut_(l,w,9,scale,0,balance,qn(200,100),k.root_set,k.tip_set,m.lift*104/100,span2,AILERON,560,950,near,k.slats);
+    int ts=q_div(q_mul(qn(t.last()*2,100),qn(t.last()*2,100)),qn(t.area(),10000));cut_(l,t,3,Q_ONE,0,balance,qn(200,100),0,0,qn(11,10),ts,ELEVATOR,0,1000,near*8/10,false);
+    int tall=f.last()-f.v[0];int fins=1;if(k.fin_out>0){fins=2;}int fa=0;for(int i=0;i+1<f.n();i+=1){fa+=(f.v[(i+1)*3]-f.v[i*3])*(f.v[i*3+2]+f.v[(i+1)*3+2])/2;}int fs=q_div(q_mul(qn(tall,100),qn(tall,100))*155/100,qn(fa,10000));int two_pi=2*PI_1940*95/100;int slope=q_div(two_pi,Q_ONE+q_div(two_pi,q_mul(PI_1940,fs)));
+    for(int e=0;e<fins;e+=1){for(int i=0;i<3;i+=1){int y0=f.v[0]+tall*i/3;int y1=f.v[0]+tall*(i+1)/3;int y=(y0+y1)/2;int c=qn(f.at(y,2),100000);int z=qn(k.fin_out*(1-2*e),100);if(k.fin_out==0){z=0;}l.push(new Slice{at_:v3(balance-qn(f.at(y,1),100000)-c/4,qn(y-200,100),z),area:q_mul(c,qn(y1-y0,100)),lift:v3(0,0,Q_ONE),set_:0,most:qn(11,10),slope:slope,spread:q_div(Q_ONE,q_mul3(PI_1940,fs,qn(8,10))),part:0,moves:RUDDER,washed:near>0});}}
+    // Radii of gyration as shares of span and length: single propeller in the nose 0.25, 0.38, 0.39; engines on the wings 0.34, 0.29, 0.44.
+    int rx=250;int ry=380;int rz=390;if(k.engines==2){rx=340;ry=290;rz=440;}int mass=q_int(k.mass.said().as_kg());int long_=k.length.said().real_m();int a=m.span*rx/2000;int b=long_*ry/2000;int c=(m.span+long_)*rz/4000;
+    int d=k.screw.taken().real_m()/2;int spin=q_div(q_mul(q_int(k.turns.taken()),2*PI_1940),q_int(60));V3 ahead=v_unit(speed);V3 right=v_unit(v_cross(ahead,v3(0,Q_ONE,0)));
+    return new Airborne{m:m,strips:l,place:place,speed:speed,ahead:ahead,up:v_cross(right,ahead),right:right,turning:v3(0,0,0),stiff_x:q_mul(mass,q_mul(a,a)),stiff_y:q_mul(mass,q_mul(c,c)),stiff_z:q_mul(mass,q_mul(b,b)),spun:q_mul(q_mul(q_int(150),q_mul(d,d)*22/100),spin),
+        fuel:0,weight:m.weight,power:Q_ONE*6/10,cut:0,wash:0,lifted:qn(2,10),nose:0,slip:0,felt:Q_ONE,air:0,stalled:0,steps:0,brakes:0,brake_area:brakes_for_(m),alive:Q_ONE,rating:k.level};
+}
+// The Stuka's slatted brakes are made as large as holds her to 150 m/s, engine idling, in an 80 degree dive at 2,500 m: 500 to 600 km/h is published,
+// the brakes' own size is not. The Ju 88 had brakes too; no speed for its dive was found, so it has none here.
+int brakes_for_(Machine m){if(m.k.short_!="Ju 87 B"){return 0;}int press=q_mul(air_m(q_int(2500)).density,q_int(22500))/2;return q_div(q_mul(m.weight,qn(9848,10000)),press)-q_mul(m.plain,m.wing);}
+// Whole numbers in a row.
+export List<int> numbers_(string s){List<int> l=new List<int>();int v=0;bool any=false;for(int i=0;i<s.len();i+=1){string c=s.slice(i,i+1);int d=-1;for(int k=0;k<10;k+=1){if(c==$"{k}"){d=k;}}if(d>=0){v=v*10+d;any=true;}else if(any){l.push(v);v=0;any=false;}}if(any){l.push(v);}return l;}

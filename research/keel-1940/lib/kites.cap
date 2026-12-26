@@ -1,0 +1,118 @@
+// Keel 1940: the aircraft of the Battle of Britain, as figures. Everything else in this library is worked out from what is here.
+//
+//   Kite k=kite(SPITFIRE);      k.span.said()      k.span.source()      k.screw.reason()
+//
+// A figure somebody has printed is Printed and carries who. A figure chosen here is a Guess and carries why: the compiler will not let one
+// stand in for the other. (They are science/evidence's Published and Assumed without the doubt, which nobody printed for these aircraft.) Pages are in SOURCES.md. "Kite" is what the Air Force's own slang called an aeroplane.
+export const int KITES=8;
+export const int SPITFIRE=0;export const int HURRICANE=1;export const int EMIL=2;export const int DESTROYER=3;export const int HEINKEL=4;export const int DORNIER=5;export const int JUNKERS=6;export const int STUKA=7;
+export const int ROYAL_AIR_FORCE=0;export const int LUFTWAFFE=1;
+export opaque struct Printed<T> { T value;string by; T said(){return self.value;} string source(){return self.by;} }
+export Printed<T> printed<T>(T value,string by){return new Printed<T>{value:value,by:by};}
+export opaque struct Guess<T> { T value;string why; T taken(){return self.value;} string reason(){return self.why;} }
+export Guess<T> guessed<T>(T value,string why){return new Guess<T>{value:value,why:why};}
+// An engine at one setting: power at sea level, and the most it gives, at the height where its supercharger can no longer keep up: in still air, or,
+// if climbed, as found on the climb, where the air packed into the intake has already been counted.
+export struct Motor { string name;Printed<Power> high;Printed<Length> full;Guess<Power> low;bool climbed; }
+// One line of a flight test, to be held against the model. what: LEVEL speed, m/s in thousandths, at a height; RATE_UP, mm/s at a height; MINUTES, in
+// hundredths, to a height; CEILING, where she still climbs 100 feet a minute; SUSTAINED, the smallest circle at a height, its radius in mm.
+export const int LEVEL=0;export const int RATE_UP=1;export const int MINUTES=2;export const int CEILING=3;export const int SUSTAINED=4;
+export struct Trial { int what;Length height;int value;string by; }
+export struct Kite {
+    string name;string short_;int side;int crew;int engines;
+    Printed<Length> length;Printed<Length> span;Printed<Length> height;Printed<Area> wing;Printed<Mass> mass;
+    Motor level;Motor climbing;Guess<Length> screw;Guess<int> turns;                    // turns: of the propeller, a minute
+    Printed<Speed> fast;Printed<Length> fast_at;                                        // THE ONE FIGURE FITTED: her drag is set so that she does this
+    Guess<int> lift;                                                                      // the most lift her wing gives, coefficient in thousandths, flaps up
+    bool floats;                                                                            // a float carburettor: the engine stops when she is pushed over
+    bool slats;                                                                             // slats along the outer wing that open by themselves
+    // Her shape, by eye, cm: rows of z out from the middle, leading edge aft of the nose, chord, height (thrust line 200), thickness in thousandths. Chords are then
+    // scaled so that the area is the published one. The same rows are drawn, and cut into strips to be flown.
+    string plan;string tail;string fin;int fin_out;                                         // fin: rows of height, leading edge, chord; fin_out: how far out each of a pair stands, or nought for one
+    int root_set;int tip_set;                                                               // the angle the wing is set at, tenths of a degree
+    int light;                                                                              // ailerons: the speed, m/s at sea level, up to which one arm can hold them hard over
+    List<Trial> trials;
+}
+const string A_AEE="Aeroplane and Armament Experimental Establishment";const string RAE="Royal Aircraft Establishment";const string BFW="Messerschmitt data sheet";const string WIKI="Wikipedia";const string PAGES="airpages.ru";
+Printed<Length> cm_(int cm,string by){return printed(millimetres(cm*10),by);}
+Printed<Length> up_(int m,string by){return printed(metres(m,0),by);}
+Printed<Length> ft_(int n,string by){return printed(millimetres(n*3048/10),by);}
+Printed<Area> dm2_(int n,string by){return printed(square_centimetres(n*100),by);}
+Printed<Mass> kg_(int n,string by){return printed(kilograms(n),by);}
+Printed<Speed> kmh_(int n,string by){return printed(millimetres_a_second(n*10000/36),by);}
+Printed<Speed> mph_(int n,string by){return printed(millimetres_a_second(n*44704/100),by);}
+Printed<Power> hp_(int n,string by){return printed(watts(n*7457/10),by);}
+Printed<Power> ps_(int n,string by){return printed(watts(n*7355/10),by);}
+Guess<Power> low_(int w,string why){return guessed(watts(w),why);}
+Guess<Length> circle_of_(int cm,string why){return guessed(millimetres(cm*10),why);}
+Guess<int> turning_(int rpm,int gear,string why){return guessed(rpm*gear/1000,why);}
+Trial mph_at(int ft,int mph,string by){return new Trial{what:LEVEL,height:feet(ft),value:mph*44704/100,by:by};}
+Trial kmh_at(int m,int kmh,string by){return new Trial{what:LEVEL,height:metres(m,0),value:kmh*10000/36,by:by};}
+Trial fpm_at(int ft,int fpm,string by){return new Trial{what:RATE_UP,height:feet(ft),value:fpm*3048/600,by:by};}
+Trial mins_to(int m,int hundredths,string by){return new Trial{what:MINUTES,height:metres(m,0),value:hundredths,by:by};}
+Trial mins_to_ft(int ft,int hundredths,string by){return new Trial{what:MINUTES,height:feet(ft),value:hundredths,by:by};}
+Trial ceiling_(int m,string by){return new Trial{what:CEILING,height:metres(m,0),value:m*1000,by:by};}
+Trial circle_(int ft,int radius_ft,string by){return new Trial{what:SUSTAINED,height:feet(ft),value:radius_ft*3048/10,by:by};}
+// Engines. The high figures are printed; what each gave at sea level at the same boost is worked back from them and marked as a guess, except where printed.
+const string BOOST="6 1/4 lb of boost";
+export Motor merlin(int rating){
+    if(rating==0){return new Motor{name:"Merlin III, 3,000 rpm, "+BOOST,high:hp_(1030,"Rolls-Royce, as printed by "+WIKI+" for the Merlin II and III"),full:ft_(16250,"Rolls-Royce rating, as usually quoted; Wikipedia's page prints 10,250 and 5,500 feet, which the A&AEE's speeds rule out"),low:low_(708000,"950 hp: the same boost low down is worth less, for the air going in is warmer"),climbed:false};}
+    if(rating==1){return new Motor{name:"Merlin III, 2,600 rpm, "+BOOST+", as climbed",high:hp_(990,"Rolls-Royce international rating, as usually quoted"),full:ft_(11000,A_AEE+", N.3171, March 1940: she climbed fastest at 11,000 ft. The 12,250 usually quoted with the rating is more than the engine kept up"),low:low_(641000,"860 hp, as above"),climbed:true};}
+    return new Motor{name:"Merlin III, 3,000 rpm, 12 lb of boost on 100 octane, five minutes",high:hp_(1310,"Rolls-Royce, by "+WIKI),full:ft_(9000,"the same"),low:low_(887000,"1,190 hp, as above"),climbed:false};}
+Motor daimler(int rating){
+    if(rating==0){return new Motor{name:"DB 601 A-1, 2,400 rpm, five minutes",high:ps_(1020,WIKI),full:up_(4500,WIKI),low:low_(728000,"990 PS: a French test of a captured E-3 worked with this"),climbed:false};}
+    return new Motor{name:"DB 601 A-1, 2,300 rpm, thirty minutes",high:ps_(1000,"DB 601 A table, as quoted from Radinger and Schick: 1,000 PS at 4 km, kept up"),full:up_(4500,WIKI),low:low_(699000,"950 PS, printed in the same table"),climbed:false};}
+Motor jumo(){return new Motor{name:"Jumo 211 B or D, high gear of the supercharger",high:ps_(975,WIKI+", variant not given"),full:up_(4200,WIKI),low:low_(750000,"1,020 PS, printed for five minutes at sea level"),climbed:false};}
+Motor bramo(){return new Motor{name:"Bramo 323 P",high:ps_(940,WIKI),full:up_(4000,WIKI),low:low_(735000,"1,000 PS, printed for take-off"),climbed:false};}
+export Kite kite(int i){List<Trial> t=new List<Trial>();
+    if(i==SPITFIRE){string by=A_AEE+", N.3171, March 1940";
+        t.push(mph_at(0,283,by));t.push(mph_at(10000,320,by));t.push(mph_at(15000,339,by));t.push(mph_at(25000,345,by));t.push(mph_at(30000,319,by));t.push(fpm_at(2000,2820,by));t.push(fpm_at(10000,2895,by));t.push(fpm_at(15000,2430,by));t.push(fpm_at(20000,1840,by));t.push(fpm_at(25000,1250,by));t.push(fpm_at(30000,660,by));t.push(mins_to_ft(20000,770,by));t.push(ceiling_(10577,by));t.push(circle_(12000,696,RAE+", 1940, worked out"));
+        return new Kite{name:"Supermarine Spitfire Mk I",short_:"Spitfire I",side:ROYAL_AIR_FORCE,crew:1,engines:1,length:cm_(912,"NACA WR L-334, a Mk V of the same body"),span:cm_(1123,"NACA WR L-334, rounded up from 35 ft 11 in to the usual 36 ft 10 in"),height:cm_(330,"NACA WR L-334, tail down"),wing:dm2_(2248,"NACA WR L-334: 242 sq ft"),mass:kg_(2744,by+": 6,050 lb"),
+            level:merlin(0),climbing:merlin(1),screw:circle_of_(328,"the Hurricane's 10 ft 9 in Rotol; hers is not printed in what was read"),turns:turning_(3000,477,"gear 0.477, "+WIKI),fast:mph_(354,by),fast_at:ft_(18900,by),lift:guessed(1210,"1.21 measured by NACA in turns with a Mk V; the RAE's own turning sums need about 1.45"),floats:true,slats:false,
+            plan:"0 211 254 146 132 100 212 250 150 130 200 216 237 160 124 300 221 215 171 115 400 230 178 181 102 460 239 145 188 92 500 246 115 192 84 530 254 83 195 76 550 262 50 197 68 561 274 8 198 60",tail:"0 745 122 226 100 60 748 118 226 98 110 754 104 226 94 150 767 72 226 88 160 780 30 226 80",fin:"215 742 160 250 760 146 290 782 122 320 803 88 336 822 40 341 838 10",fin_out:0,root_set:20,tip_set:-5,light:80,trials:t};}
+    if(i==HURRICANE){string by=A_AEE+", L.2026, June 1940";
+        t.push(mph_at(5000,276,by));t.push(mph_at(10000,291,by));t.push(mph_at(15000,307,by));t.push(mph_at(25000,307,by));t.push(mph_at(30000,292,by));t.push(fpm_at(2000,2610,by));t.push(fpm_at(10000,2640,by));t.push(fpm_at(15000,2250,by));t.push(fpm_at(20000,1675,by));t.push(fpm_at(25000,1100,by));t.push(fpm_at(30000,530,by));t.push(mins_to_ft(20000,835,by));t.push(ceiling_(10287,by));
+        return new Kite{name:"Hawker Hurricane Mk I",short_:"Hurricane I",side:ROYAL_AIR_FORCE,crew:1,engines:1,length:cm_(955,"usual figure, 31 ft 4 in"),span:cm_(1219,WIKI),height:cm_(400,WIKI),wing:dm2_(2392,WIKI),mass:kg_(2865,by+": 6,316 lb"),
+            level:merlin(0),climbing:merlin(1),screw:circle_of_(328,"printed: Rotol, 10 ft 9 in, "+by),turns:turning_(3000,477,"gear 0.477, "+WIKI),fast:mph_(316,by),fast_at:ft_(17750,by),lift:guessed(1300,"a thicker wing than the Spitfire's; no measured figure found"),floats:true,slats:false,
+            plan:"0 205 245 142 190 145 205 245 142 185 300 214 219 152 165 450 226 188 162 142 540 236 166 167 128 585 249 134 170 122 602 268 90 171 120 609 296 28 172 118",tail:"0 755 128 246 110 60 758 124 246 108 120 768 106 246 100 155 784 74 246 92 167 804 30 246 90",fin:"225 752 190 260 768 176 300 790 150 335 816 112 356 840 62 362 862 18",fin_out:0,root_set:20,tip_set:10,light:80,trials:t};}
+    if(i==EMIL){string by=BFW+", Bf 109 E-3, as quoted from Radinger and Schick";
+        t.push(kmh_at(0,467,BFW+", E-3 recalculated, 14 October 1939"));t.push(new Trial{what:MINUTES,height:metres(1000,0),value:100,by:by});t.push(mins_to(3000,300,by));t.push(mins_to(6000,630,by));t.push(ceiling_(10300,by));t.push(circle_(12000,885,RAE+", 1940, worked out"));
+        return new Kite{name:"Messerschmitt Bf 109 E-3",short_:"Bf 109 E",side:LUFTWAFFE,crew:1,engines:1,length:cm_(864,"usual figure"),span:cm_(987,"usual figure"),height:cm_(250,"usual figure, tail down"),wing:dm2_(1617,"RAE: 174 sq ft"),mass:kg_(2610,by),
+            level:daimler(0),climbing:daimler(1),screw:circle_of_(310,"VDM, usual figure"),turns:turning_(2400,645,"gear 1 to 1.55, "+WIKI),fast:kmh_(550,"Messerschmitt, between the 342 and 348 mph of its tests, 1938 and 1939"),fast_at:up_(4950,"Messerschmitt, 26 April 1938"),lift:guessed(1400,"the RAE's turning sums need about 1.55 with the slats out"),floats:false,slats:true,
+            plan:"0 206 214 148 142 100 208 197 156 140 300 213 163 178 128 420 217 142 192 118 460 221 127 196 115 480 231 98 199 114 489 247 58 200 113 493 262 24 200 113",tail:"0 700 106 262 90 60 703 100 262 88 115 709 84 262 84 143 722 58 262 80 150 736 26 262 80",fin:"225 700 150 262 716 136 300 734 118 330 752 92 345 768 48 350 782 18",fin_out:0,root_set:17,tip_set:17,light:80,trials:t};}
+    if(i==DESTROYER){
+        t.push(kmh_at(0,475,WIKI));t.push(new Trial{what:RATE_UP,height:metres(0,0),value:11000,by:WIKI});t.push(ceiling_(10000,WIKI));
+        return new Kite{name:"Messerschmitt Bf 110 C",short_:"Bf 110 C",side:LUFTWAFFE,crew:2,engines:2,length:cm_(1207,WIKI),span:cm_(1625,WIKI),height:cm_(413,WIKI),wing:dm2_(3840,WIKI),mass:kg_(6028,WIKI),
+            level:daimler(0),climbing:daimler(1),screw:circle_of_(310,"the Bf 109's"),turns:turning_(2400,645,"gear 1 to 1.55, "+WIKI),fast:kmh_(541,WIKI),fast_at:up_(6000,WIKI),lift:guessed(1400,"as the Bf 109's"),floats:false,slats:true,
+            plan:"0 268 318 162 150 100 274 306 168 150 220 281 288 176 145 500 308 216 194 128 720 330 162 209 115 775 342 134 213 112 800 360 92 215 110 812 386 30 216 110",tail:"0 1010 150 278 100 120 1016 140 278 100 235 1024 126 278 100 250 1040 90 278 100",fin:"213 1088 96 225 1080 118 270 1078 124 320 1086 112 350 1104 90 364 1126 60 368 1150 26",fin_out:236,root_set:20,tip_set:10,light:90,trials:t};}
+    if(i==HEINKEL){
+        t.push(new Trial{what:MINUTES,height:metres(5185,0),value:2000,by:WIKI});t.push(ceiling_(7800,"oocities.org, normal load; "+WIKI+" prints 6,500 m"));
+        return new Kite{name:"Heinkel He 111 H-3",short_:"He 111 H",side:LUFTWAFFE,crew:5,engines:2,length:cm_(1640,WIKI),span:cm_(2260,WIKI),height:cm_(400,WIKI),wing:dm2_(8760,WIKI),mass:kg_(12030,WIKI+", an H-6's gross weight"),
+            level:jumo(),climbing:jumo(),screw:circle_of_(350,"VDM, usual figure"),turns:turning_(2200,645,"gear 0.645, "+WIKI),fast:kmh_(415,"battleofbritain1940.com; another source says when empty"),fast_at:up_(4877,"battleofbritain1940.com, 16,000 ft"),lift:guessed(1350,"usual for the time"),floats:false,slats:false,
+            plan:"0 242 560 190 180 130 248 548 190 178 280 272 508 194 172 500 306 432 220 158 700 337 362 244 145 900 370 288 268 132 1030 395 232 283 122 1090 416 180 290 118 1120 444 112 293 115 1130 484 30 294 115",tail:"0 1345 244 268 110 150 1356 226 268 108 300 1376 190 268 104 385 1402 142 268 100 420 1430 88 268 96 433 1466 26 268 95",fin:"272 1330 292 375 1360 264 445 1398 222 500 1440 166 530 1478 96 538 1512 44 542 1536 8",fin_out:0,root_set:30,tip_set:10,light:70,trials:t};}
+    if(i==DORNIER){
+        t.push(kmh_at(0,350,WIKI));t.push(ceiling_(8200,WIKI));
+        return new Kite{name:"Dornier Do 17 Z-2",short_:"Do 17 Z",side:LUFTWAFFE,crew:4,engines:2,length:cm_(1580,WIKI),span:cm_(1800,WIKI),height:cm_(456,WIKI),wing:dm2_(5500,WIKI),mass:kg_(8040,WIKI+", as flown for her speeds"),
+            level:bramo(),climbing:bramo(),screw:circle_of_(350,"VDM, usual figure"),turns:turning_(2500,620,"supposed"),fast:kmh_(410,WIKI),fast_at:up_(5000,WIKI),lift:guessed(1350,"usual for the time"),floats:false,slats:false,
+            plan:"0 432 420 262 160 110 434 414 262 158 250 442 390 264 152 500 474 316 272 136 700 502 246 279 122 820 526 188 283 114 870 552 134 285 112 892 590 70 286 110 900 616 22 286 110",tail:"0 1330 170 258 110 150 1332 168 258 110 310 1336 162 258 110",fin:"224 1392 160 240 1388 172 300 1400 146 360 1422 100 388 1438 66 396 1446 44",fin_out:312,root_set:30,tip_set:15,light:75,trials:t};}
+    if(i==JUNKERS){
+        t.push(ceiling_(6797,"historyofwar.org, 22,300 ft"));
+        return new Kite{name:"Junkers Ju 88 A-1",short_:"Ju 88 A",side:LUFTWAFFE,crew:4,engines:2,length:cm_(1435,"battleofbritain1940.com"),span:cm_(1825,"battleofbritain1940.com"),height:cm_(480,WIKI),wing:dm2_(5250,"usual figure; "+WIKI+" prints the longer A-4's 54.5"),mass:kg_(10360,"usual figure"),
+            level:jumo(),climbing:jumo(),screw:circle_of_(360,"usual figure"),turns:turning_(2200,645,"gear 0.645, "+WIKI),fast:kmh_(450,"historyofwar.org, 280 mph"),fast_at:ft_(18050,"historyofwar.org"),lift:guessed(1400,"usual for the time"),floats:false,slats:false,
+            plan:"0 295 408 208 170 110 299 398 210 168 270 307 362 218 158 500 327 292 235 142 700 345 232 250 128 830 359 188 260 118 880 375 150 264 114 903 403 88 266 112 912 437 28 267 112",tail:"0 1120 214 270 110 150 1130 196 270 108 300 1144 168 270 104 378 1160 132 270 100 400 1186 74 270 98",fin:"262 1128 270 330 1172 236 400 1214 196 445 1246 150 464 1278 90 470 1306 44 474 1328 10",fin_out:0,root_set:25,tip_set:5,light:85,trials:t};}
+    t.push(mins_to(4000,1200,PAGES));t.push(ceiling_(8000,PAGES));
+    return new Kite{name:"Junkers Ju 87 B-2",short_:"Ju 87 B",side:LUFTWAFFE,crew:2,engines:1,length:cm_(1110,PAGES),span:cm_(1380,PAGES),height:cm_(401,PAGES),wing:dm2_(3190,PAGES),mass:kg_(4250,PAGES),
+        level:jumo(),climbing:jumo(),screw:circle_of_(340,"Junkers VS 5, usual figure"),turns:turning_(2200,645,"gear 0.645, "+WIKI),fast:kmh_(380,PAGES),fast_at:up_(4090,PAGES),lift:guessed(1450,"a thick wing with a slot ahead of its flaps"),floats:false,slats:false,
+        plan:"0 262 306 152 170 95 264 300 136 170 175 266 292 122 168 300 278 268 138 158 450 292 236 156 144 600 306 204 174 130 660 314 186 181 126 682 330 154 184 124 690 346 124 185 124",tail:"0 908 150 254 100 100 914 140 254 100 235 924 122 254 100 250 934 106 254 100",fin:"222 890 190 270 908 178 330 930 160 372 946 146 384 954 130",fin_out:0,root_set:25,tip_set:15,light:75,trials:t};
+}
+// What only a shape gives: her area by the rows, before it is scaled to the published one. cm2, both sides.
+export struct Rows { List<int> v;int wide;                                                  // so many numbers to a row, the first being the place along
+    int n(){return self.v.len()/self.wide;}
+    int at(int k,int col){int i=0;while(i+2<self.n()&&k>self.v[(i+1)*self.wide]){i+=1;}int a=self.v[i*self.wide];int b=self.v[(i+1)*self.wide];int p=self.v[i*self.wide+col];int q=self.v[(i+1)*self.wide+col];return (p*1000*(b-k)+q*1000*(k-a))/m_most_(b-a,1);}   // thousandths
+    int last(){return self.v[(self.n()-1)*self.wide];}
+    int area(){int s=0;for(int i=0;i+1<self.n();i+=1){s+=(self.v[(i+1)*self.wide]-self.v[i*self.wide])*(self.v[i*self.wide+2]+self.v[(i+1)*self.wide+2]);}return s;}
+}
+export int m_most_(int a,int b){if(a>b){return a;}return b;}
+// Who sits where: which airman of lib/aircrew, the middle of the eyes in cm, 1 for facing aft, and 1 for a stick or 2 for a yoke in their hands.
+export string seats_of(int i){if(i==SPITFIRE){return "0 421 271 0 0 1";}if(i==HURRICANE){return "1 434 288 0 0 1";}if(i==EMIL){return "2 432 273 0 0 1";}if(i==DESTROYER){return "2 276 288 0 0 1 4 459 291 0 1 0";}
+    if(i==HEINKEL){return "3 196 306 30 0 2 5 204 306 -30 0 0 4 554 388 0 1 0";}if(i==DORNIER){return "3 202 283 13 0 2 5 284 282 -14 0 0 4 377 289 0 1 0";}if(i==JUNKERS){return "3 196 315 16 0 2 5 254 310 -20 0 0 4 321 322 0 1 0";}return "2 394 281 0 0 1 4 513 285 0 1 0";}

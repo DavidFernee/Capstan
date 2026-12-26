@@ -1,0 +1,54 @@
+// Keel 1940: what an aircraft can do, by textbook methods from her figures. Straight flight, steady climbs, steady turns, dives.
+//
+//   Machine m=machine(kite(SPITFIRE));     m.top(height,weight)   m.climb(height,weight)   m.minutes(...)   m.turn(...)
+//
+// The engine: at one boost its power grows a little with height, to where the supercharger can keep up no longer; above that it falls with the
+// density of the air, by Gagg and Ferrar's rule. Moving fast packs air into the intake, which lifts that height. The propeller: Rankine and Froude's
+// ideal disc, less a fixed share. Drag: one figure for the whole aircraft without lift, and the usual cost of lift by span.
+//
+// ONE number is fitted to each aircraft, her drag, from ONE published speed. SHARE was settled once, for all of them, on the Spitfire's climb. Every
+// other speed, climb, ceiling and circle is foretold. Numbers are science/real's: metres, seconds, kilograms, newtons, watts.
+export const int SHARE=860;                        // of the engine's power, what the disc gets, thousandths: blades' own drag, tips, radiators, cooling
+export const int RAM=700;                          // of the pressure of her speed, what reaches the intake, thousandths. Supposed
+export const int SPAN_WORTH=800;                   // span efficiency, supposed: 0.75 to 0.85 was usual
+export const int G_1940=2632478900;               // 9.80665
+export Air air_m(int h){return air_at(millimetres(q_to(h,1000)));}
+// How hard a supercharged engine works in this air: power at full boost, W.
+export int engine(Motor m,int h,int v){if(m.climbed){v=0;}
+    Air a=air_m(h);Air c=air_at(m.full.said());int pushed=a.pressure+q_mul(qn(RAM,1000),q_mul(a.density,q_mul(v,v))/2);int high=q_int(m.high.said().as_watts());int low=q_int(m.low.taken().as_watts());
+    if(pushed>=c.pressure){return low+q_mul(high-low,q_min(q_div(h,m.full.said().real_m()),Q_ONE));}
+    int s=q_div(q_mul(q_div(pushed,q_int(101325)),qn(28815,100)),a.temperature);int s0=q_div(q_mul(q_div(c.pressure,q_int(101325)),qn(28815,100)),c.temperature);
+    return q_max(q_mul(high,q_div(q_mul(qn(1132,1000),s)-qn(132,1000),q_mul(qn(1132,1000),s0)-qn(132,1000))),0);}
+// How fast an ideal disc drives the air through itself, over and above her own speed, to use this power: P = 2 rho A w (V+w)^2.
+export int driven(int watts,int v,int density,int disc){
+    if(watts<=0){return 0;}int k=q_div(watts,2*q_mul(density,disc));int lo=0;int hi=q_int(120);for(int i=0;i<30;i+=1){int w=(lo+hi)/2;int t=v+w;if(q_mul(q_mul(w,t),t)<k){lo=w;}else{hi=w;}}return (lo+hi)/2;}
+// The cost of flying near the speed of sound, as a share of drag; nothing below seven tenths of it. A shape of the usual sort, supposed: it matters only in dives.
+export int near_sound(int mach){int over=mach-qn(70,100);if(over<=0){return 0;}return q_mul(qn(60,1),q_mul(over,q_mul(over,over)))*3;}
+export struct Circle { int radius;int seconds;int weights;int speed; }
+export struct Machine { Kite k;int wing;int span;int disc;int plain;int spread;int lift;int weight;
+    int push(Motor m,int h,int v){int d=air_m(h).density;int w=driven(q_mul(engine(m,h,v),qn(SHARE,1000)),v,d,self.disc);return self.k.engines*2*q_mul(q_mul(d,self.disc),q_mul(w,v+w));}
+    // weights: how many times her weight the wing carries.
+    int drag(int h,int v,int weight,int weights){Air a=air_m(h);int q=q_mul(a.density,q_mul(v,v))/2;int l=q_div(q_mul(weight,weights),q_mul(q,self.wing));return q_mul(q_mul(q,self.wing),q_mul(self.plain,Q_ONE+near_sound(q_div(v,a.sound)))+q_mul3(self.spread,l,l));}
+    int slowest(int h,int weight){return q_sqrt(q_div(2*weight,q_mul(q_mul(air_m(h).density,self.wing),self.lift)));}
+    int top(int h,int weight){int lo=self.slowest(h,weight)*3/2;int hi=q_int(260);for(int i=0;i<30;i+=1){int v=(lo+hi)/2;if(self.push(self.k.level,h,v)>self.drag(h,v,weight,Q_ONE)){lo=v;}else{hi=v;}}return lo;}
+    // The best she climbs, m/s. Climbing at one reading of the dial she goes faster and faster through thinning air, and some of her power goes into that:
+    // v dv/dh / g of what is left, dv/dh = v/2 times the share of its density the air loses in a metre.
+    int climb(int h,int weight){int best=-q_int(50);Air a=air_m(h);int thins=q_div(a.density-air_m(h+q_int(200)).density,a.density)/200;int v=self.slowest(h,weight)*12/10;for(int i=0;i<34;i+=1){int c=q_div(q_mul(self.push(self.k.climbing,h,v)-self.drag(h,v,weight,Q_ONE),v),weight);c=q_div(c,Q_ONE+q_mul(q_div(q_mul(v,v),2*G_1940),thins));if(c>best){best=c;}v+=q_int(3);}return best;}
+    // Seconds to a height; nought if she cannot get there.
+    int seconds_to(int h,int weight){int t=0;int step=h/40;for(int i=0;i<40;i+=1){int c=self.climb(step*i+step/2,weight);if(c<qn(3,10)){return 0;}t+=q_div(step,c);}return t;}
+    int ceiling(int weight){int lo=0;int hi=q_int(14000);for(int i=0;i<16;i+=1){int h=(lo+hi)/2;if(self.climb(h,weight)>qn(508,1000)){lo=h;}else{hi=h;}}return lo;}
+    // The smallest circle she can keep up without sinking.
+    Circle turn(Motor m,int h,int weight,int lift){Circle best=new Circle{radius:q_int(30000),seconds:0,weights:0,speed:0};int d=air_m(h).density;
+        for(int i=0;i<160;i+=1){int v=q_int(40)+i*Q_ONE*3/4;int qs=q_mul(q_mul(d,q_mul(v,v))/2,self.wing);int spare=q_div(self.push(m,h,v),qs)-self.plain;if(spare<=0){continue;}
+            int l=q_min(q_sqrt(q_div(spare,self.spread)),lift);int n=q_div(q_mul(l,qs),weight);if(n<=qn(105,100)){continue;}int side=q_mul(G_1940,q_sqrt(q_mul(n,n)-Q_ONE));int r=q_div(q_mul(v,v),side);
+            if(r<best.radius){best=new Circle{radius:r,seconds:q_div(q_mul(2*PI_1940,r),v),weights:n,speed:v};}}
+        return best;}
+    // The fastest she falls, engine throttled back, in a dive so many degrees below level, at a height. brakes: their area, m2.
+    int falling(int h,int weight,int degrees,int brakes){int pull=q_mul(weight,q_sin(q_mul(q_int(degrees),PI_1940)/180));int lo=q_int(50);int hi=q_int(400);for(int i=0;i<24;i+=1){int v=(lo+hi)/2;Air a=air_m(h);int q=q_mul(a.density,q_mul(v,v))/2;int across=q_mul(weight,q_cos(q_mul(q_int(degrees),PI_1940)/180));if(self.drag(h,v,across,Q_ONE)+q_mul(q,brakes)<pull){lo=v;}else{hi=v;}}return lo;}
+}
+export const int PI_1940=843314857;
+// Her drag comes out of her one published speed: what the propeller pulls there, less what lift costs, is all that is left.
+export Machine machine(Kite k){
+    int span=k.span.said().real_m();int s=k.wing.said().real_m2();int d=k.screw.taken().real_m();int spread=q_div(Q_ONE,q_mul3(PI_1940,q_div(q_mul(span,span),s),qn(SPAN_WORTH,1000)));
+    Machine m=new Machine{k:k,wing:s,span:span,disc:q_mul3(PI_1940,d,d)/4,plain:0,spread:spread,lift:qn(k.lift.taken(),1000),weight:q_mul(q_int(k.mass.said().as_kg()),G_1940)};
+    int h=k.fast_at.said().real_m();int v=k.fast.said().real_ms();int q=q_mul(q_mul(air_m(h).density,q_mul(v,v))/2,s);int l=q_div(m.weight,q);m.plain=q_div(m.push(k.level,h,v),q)-q_mul3(spread,l,l);return m;}

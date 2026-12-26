@@ -1,0 +1,50 @@
+// Five things from the summer of 1940, 25 frames to the second. Every aircraft in it is flown by lib/airborne and lib/pilot as the film is made; nothing is
+// moved by hand but the camera.
+//   battle_film FIRST LAST STEP SAMPLES ACROSS        writes f0000.png ...      0 a squadron turns, 1 bombers and escort, 2 Attack No. 1, 3 and 4 a Ju 87's dive, 5 a turning fight
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+const int SHOTS=6;
+List<int> cuts_(){return nums("0 150 275 475 600 775 900");}
+// How long each has been going on when the film joins it, hundredths of a second.
+List<int> joined_(){return nums("250 400 1500 380 3640 1200");}
+struct Stage { int shot;int t;List<int> kinds;List<Airborne> planes;List<Formation> flights;List<Attack> fight;List<Dive> dive;List<Airman> pair;
+    void tick(){self.t+=1;
+        if(self.shot==0){Formation f=self.flights[0];V3 way=v3(Q_ONE,0,0);if(self.t>STEPS_1940*2){way=v3(Q_ONE,0,-Q_ONE*2);}f.tick(f.men[0].leading(q_int(2500),way,q_int(115)));}
+        if(self.shot==1){for(int i=0;i<2;i+=1){Formation f=self.flights[i];f.tick(f.men[0].level(q_int(4000+i*70),v3(Q_ONE,0,0),q_int(95+i*4)));}}
+        if(self.shot==2){self.fight[0].tick();}if(self.shot==3||self.shot==4){self.dive[0].tick();}
+        if(self.shot==5){Airman a=self.pair[0];Airman b=self.pair[1];Stick s=a.round(q_int(3600),qn(23,10),1,q_int(115));Airborne e=a.a;V3 way=v_unit(e.speed);V3 aside=v_unit(v_cross(way,v3(0,Q_ONE,0)));int turn=q_div(q_mul(G_1940,qn(207,100)),q_max(e.air,q_int(50)));V3 at_=v_add(e.place,way,-q_int(62));at_=v_add(at_,aside,qn(38,10));V3 go=v_add(e.speed,aside,-q_mul(turn,q_int(62)));Stick p=b.follow(at_,go,v_add(v3(0,0,0),aside,q_mul(G_1940,qn(207,100))));a.a.step(s);b.a.step(p);}}
+    V3 of(int i){return self.planes[i].place;}
+}
+Stage stage(int shot){Stage s=new Stage{shot:shot,t:0,kinds:new List<int>(),planes:new List<Airborne>(),flights:new List<Formation>(),fight:new List<Attack>(),dive:new List<Dive>(),pair:new List<Airman>()};
+    if(shot==0){s.flights.push(formation(vics_of_three(4),machine(kite(SPITFIRE)),v3(0,q_int(2500),0),v3(q_int(115),0,0)));enlist_(s,s.flights[0],SPITFIRE);}
+    if(shot==1){s.flights.push(formation(bombers_(3,260),machine(kite(HEINKEL)),v3(0,q_int(4000),0),v3(q_int(95),0,0)));s.flights.push(formation(finger_four(),machine(kite(EMIL)),v3(-q_int(70),q_int(4070),q_int(20)),v3(q_int(99),0,0)));enlist_(s,s.flights[0],HEINKEL);enlist_(s,s.flights[1],EMIL);}
+    if(shot==2){Attack a=attack_one(HURRICANE,DORNIER);s.fight.push(a);enlist_(s,a.fighters,HURRICANE);enlist_(s,a.bombers,DORNIER);}
+    if(shot==3||shot==4){Dive d=stuka_dive();s.dive.push(d);s.kinds.push(STUKA);s.planes.push(d.man.a);}
+    if(shot==5){Airborne a=airborne(machine(kite(EMIL)),v3(0,q_int(3600),0),v3(q_int(112),0,0));Airborne b=airborne(machine(kite(SPITFIRE)),v3(-q_int(75),q_int(3600),0),v3(q_int(112),0,0));s.pair.push(airman(a));s.pair.push(airman(b));s.kinds.push(EMIL);s.kinds.push(SPITFIRE);s.planes.push(a);s.planes.push(b);}
+    return s;}
+void enlist_(Stage s,Formation f,int kind){for(int i=0;i<f.men.len();i+=1){s.kinds.push(kind);s.planes.push(f.men[i].a);}}
+// The sun stands where the side of her that is seen is lit.
+Heaven daylight_(int shot){P3 sun=p3(-5200,9800,-10400);if(shot==3||shot==4){sun=p3(8200,9000,-9000);}Heaven h=heaven(p_unit(sun),40,470);h.keep();return h;}
+P3 mm_(V3 a){return p3(q_to(a.x,1000),q_to(a.y,1000),q_to(a.z,1000));}
+P3 fine_(V3 a){return p3(q_to(a.x,EYE),q_to(a.y,EYE),q_to(a.z,EYE));}
+struct Shoot { P3 cam;P3 to;int fov; }
+Shoot shoot_(Stage s,int ms){P3 a=mm_(s.of(0));V3 way=v_unit(v3(s.planes[0].speed.x,0,s.planes[0].speed.z));V3 side=v_cross(way,v3(0,Q_ONE,0));
+    if(s.shot==0){return new Shoot{cam:p_add(a,30000-ms*5/2,9500,-38000),to:p_add(a,-26000,-3500,7000),fov:620};}
+    if(s.shot==1){return new Shoot{cam:p_add(a,56000-ms*3,-15000,-58000),to:p_add(a,-22000,12000,8000),fov:640};}
+    if(s.shot==2){P3 e=p_add(mm_(s.of(0)),-15500,3900,-4600);P3 b=mm_(s.of(3));P3 far=p_mix(e,b,20000,m_max(m_len(p_sub(b,e)),1));return new Shoot{cam:e,to:p_add(far,0,-1500,1900),fov:560};}
+    if(s.shot==3){return new Shoot{cam:p_add(a,21000,5000-ms,-19000),to:p_add(a,0,600,0),fov:680};}
+    if(s.shot==4){return new Shoot{cam:p_add(a,17000-ms*2,-3000+ms*2,-22000),to:p_add(a,0,-600,0),fov:720};}
+    P3 b=mm_(s.of(1));P3 m=p_mix(a,b,1,2);P3 q=mm_(v_add(v_add(v3(0,0,0),side,q_int(34)),way,-q_int(46)));return new Shoot{cam:p_add(p3(b.x+q.x*6/10,b.y,b.z+q.z*6/10),0,13000,0),to:m,fov:620};}
+int main(){List<Tainted> a=args(5,5,40);if(a.len()<5){return 2;}List<int> cuts=cuts_();int end=cuts[SHOTS];int from=number_(a[0],end-1);int last=number_(a[1],end-1);int by=number_(a[2],end);int n=number_(a[3],256);int wide=number_(a[4],1280);if(from<0||last<from||by<1||n<1||wide<320){return 2;}
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){Heaven sky=daylight_(0);Sea w=sea(600,900);List<Ready> kept=new List<Ready>();List<int> which=new List<int>();int tall=wide*9/16/8*8;Stage s=stage(0);int shot=-1;int ex=0;
+        for(int f=from;f<=last;f+=by){int t0=clock_now_ms(c);int k=0;while(k+1<SHOTS&&f>=cuts[k+1]){k+=1;}int start=joined_()[k]*STEPS_1940/100;if(k!=shot){if(shot<0||(k==3||k==4)!=(shot==3||shot==4)){sky=daylight_(k);}shot=k;s=stage(k);ex=0;while(s.t<start){s.tick();}}int ms=(f-cuts[k])*40;
+            // The light is measured once, on the shot's first frame.
+            for(int go=0;go<2;go+=1){bool measure_=ex==0;if(!measure_&&go==0){continue;}if(!measure_){while(s.t<start+(f-cuts[k])*STEPS_1940/25){s.tick();}}
+                List<Spin> things=new List<Spin>();List<Livery> coats=new List<Livery>();for(int i=0;i<s.planes.len();i+=1){int kind=s.kinds[i];if(kind==STUKA&&s.dive[0].fell){kind=KITES;}int at_=-1;for(int j=0;j<which.len();j+=1){if(which[j]==kind){at_=j;}}
+                    if(at_<0){Airframe b=drawn_as(m_min(kind,STUKA),kind<KITES,true);if(let r=ready(b,opening_of(m_min(kind,STUKA)))){at_=kept.len();kept.push(r);which.push(kind);}else{println("too big a mesh");return 3;}}
+                    Airborne p=s.planes[i];put_in(things,coats,kept[at_],mm_(p.place),fine_(p.ahead),fine_(p.up),2600,s.t*8191+i*9001,0);}
+                if(s.dive.len()>0&&s.dive[0].fell){Flown b=s.dive[0].bomb;if(let r=ready(drawn_bomb(),opening_of(STUKA))){V3 way=v_unit(b.speed);V3 up=v_unit(v_cross(v3(0,0,Q_ONE),way));put_in(things,coats,r,mm_(b.place),fine_(way),fine_(up),0,0,0);}}
+                Shoot v=shoot_(s,ms);P3 v0_=v.cam;Soup lit=soup();box(lit,PAINT,0x808080,p3(0,-9000000,0),10,10,10);if(s.fight.len()>0){for(int whose=0;whose<2;whose+=1){List<Tracer> l=s.fight[0].air;if(whose==1){l=s.fight[0].back;}for(int i=0;i<l.len();i+=1){Tracer q=l[i];if(q.left>0&&q.seen){P3 h=mm_(q.f.place);P3 g=mm_(v_add(q.f.place,v_unit(q.f.speed),-qn(26,10)));int r=m_max(m_len(p_sub(h,v0_))/1100,16);tube(lit,GLOWING,0xFF0000,g,h,r*2/3,r,5,true);}}}}
+                List<Soup> parts=new List<Soup>();parts.push(lit);if(let whole=scene(parts)){Eye y=aloft(whole,plain(),sky,w);y.spins=things;y.coats=coats;y.embers=1000;y.brief=m_max(n/3,3);y.rich=1120;y.grain=14;Lens q=lens(v.cam,v.to,v.fov,wide,tall);
+                    if(measure_){ex=y.meter(q)*112/100;continue;}
+                    List<int> light=clean(calmed(y.gather(q,n,0,tall),wide),y.guide,wide);bool ok=false;if(let name=validate_name($"f{f/1000}{f/100%10}{f/10%10}{f%10}.png")){ok=png_write(dir,name,y.develop(q,light,ex,0));}if(!ok){return 4;}println($"{f}: shot {shot}, {clock_now_ms(c)-t0} ms");}else{println("no scene");return 3;}}}}}
+    return 0;}

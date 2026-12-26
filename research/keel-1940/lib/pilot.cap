@@ -1,0 +1,35 @@
+// Keel 1940: a pair of hands and feet. Whoever flies says only how the aircraft should be made to curve and how fast it should go; this works the
+// stick, rudder and throttle to get as near to that as the wing, the engine and one arm allow.
+//
+//   Stick s=steer(a,want,speed);        want: the way she should be pushed, m/s2, leaving gravity out;  speed m/s
+//   Stick s=follow(a,place,velocity,push);       to a moving place, as a wingman does
+//   Stick s=round(a,height,weights,hand);        a level turn        level(a,height,heading,speed)
+//
+// Nothing is moved by hand: an aircraft that cannot do what is asked does not do it.
+export const int PULL_MOST=6;                      // weights a sitting man can bear for a few seconds before his sight goes; supposed for 1940, no suit
+// How far the stick must come back for a given lift: learnt as he goes, like a trim wheel.
+export struct Airman { Airborne a;int trim;int most;int held;int sideways;int leaning;
+    Stick steer(V3 want,int fast){
+        Airborne a=self.a;V3 l=v3(want.x,want.y+G_1940,want.z);V3 way=v_unit(a.speed);l=v_add(l,way,-v_dot(l,way));int up=v_dot(l,a.up);int side=v_dot(l,a.right);int off=v_angle(side,up);int size=v_len(l);
+        // Roll towards the way the lift is wanted; pull only as far as the wing already points that way.
+        int quick=q_mul(q_clamp(q_mul(off,qn(26,10)),-qn(17,10),qn(17,10)),q_min(q_div(size,q_int(3)),Q_ONE));int bite=q_div(q_int(75),q_max(a.air,q_int(30)));int right=q_mul(quick,bite)*110/100+q_mul(quick-a.turning.x,bite)*90/100;self.sideways=q_clamp(self.sideways+q_mul(quick-a.turning.x,qn(4,1000)),-qn(4,10),qn(4,10));
+        int n=q_div(q_mul(size,q_max(q_cos(q_clamp(off,-PI_1940,PI_1940)),-qn(3,10))),G_1940);n=q_clamp(n,-q_int(3),q_int(self.most));
+        // The angle to the air that would carry that, no nearer the stall than nine tenths.
+        Machine m=a.m;int press=q_max(q_mul(air_m(q_clamp(a.place.y,0,q_int(15000))).density,q_mul(a.air,a.air))/2,qn(100,1));int c=q_div(q_mul(n,a.weight),q_mul(press,m.wing));int limit=m.lift*92/100;c=q_clamp(c,-limit*7/10,limit);
+        int miss=c-a.lifted;self.trim=q_clamp(self.trim+q_mul(miss,qn(5,1000)),-Q_ONE,Q_ONE);int rate=0;if(a.air>q_int(20)){rate=q_div(q_mul(G_1940,a.felt-a.up.y),a.air);}
+        int back=self.trim+q_mul(miss,qn(5,10))-q_mul(a.turning.z-rate,qn(35,100));if(a.stalled>120){back=q_min(back,self.trim-qn(3,10));}
+        int foot=q_mul(a.slip,qn(35,10))+q_mul(a.turning.y+q_div(q_mul(G_1940,a.right.y),q_max(a.air,q_int(30))),qn(8,10));int coming=v_dot(want,way);
+        int slow=fast-a.air;self.held=q_clamp(self.held+q_mul(slow,qn(1,6000)),0,Q_ONE);int give=self.held+q_mul(slow,qn(40,100))+q_mul(coming,qn(5,100));
+        return new Stick{back:q_to(q_clamp(back,-Q_ONE,Q_ONE),1000),right:q_to(q_clamp(right+self.sideways,-Q_ONE,Q_ONE),1000),foot:q_to(q_clamp(foot,-Q_ONE,Q_ONE),1000),throttle:q_to(q_clamp(give,0,Q_ONE),1000),brakes:false};}
+    // Keep a place that moves: how far out, how fast it closes, and what the leader himself is doing.
+    Stick follow(V3 place,V3 speed,V3 push){Airborne a=self.a;V3 d=v_add(place,a.place,-Q_ONE);V3 e=v_add(speed,a.speed,-Q_ONE);V3 way=v_unit(speed);int along=v_dot(d,way);V3 off=v_add(d,way,-along);V3 drift=v_add(e,way,-v_dot(e,way));
+        int far=v_len(off);if(far>q_int(60)){off=v_add(v3(0,0,0),off,q_div(q_int(60),far));}V3 want=v_add(push,off,qn(35,100));want=v_add(want,drift,qn(95,100));int size=v_len(want);if(size>q_int(35)){want=v_add(v3(0,0,0),want,q_div(q_int(35),size));}return self.steer(want,v_len(speed)+q_clamp(along/8,-q_int(20),q_int(25)));}
+    Stick level(int height,V3 way,int fast){Airborne a=self.a;int climb=q_clamp((height-a.place.y)/5,-q_int(12),q_int(12));V3 flat=v_unit(v3(way.x,0,way.z));V3 now=v_unit(v3(a.speed.x,0,a.speed.z));int off=v_angle(v_dot(v_cross(now,flat),v3(0,-Q_ONE,0)),v_dot(now,flat));V3 aside=v_cross(now,v3(0,Q_ONE,0));
+        V3 want=v_add(v3(0,climb-a.speed.y,0),aside,q_mul(q_clamp(off,-qn(6,10),qn(6,10)),a.air/4));return self.steer(want,fast);}
+    // As level, but turning as a man does who has others on his wingtips: bank put on slowly, and never much.
+    Stick leading(int height,V3 way,int fast){Airborne a=self.a;int climb=q_clamp((height-a.place.y)/5,-q_int(12),q_int(12));V3 now=v_unit(v3(a.speed.x,0,a.speed.z));V3 aside=v_cross(now,v3(0,Q_ONE,0));V3 flat=v_unit(v3(way.x,0,way.z));int off=v_angle(v_dot(flat,aside),v_dot(flat,now));int asked=q_mul(q_clamp(off,-Q_ONE,Q_ONE),q_int(8));self.leaning+=q_clamp(asked-self.leaning,-q_int(2)/STEPS_1940,q_int(2)/STEPS_1940);
+        return self.steer(v_add(v3(0,climb-a.speed.y,0),aside,self.leaning),fast);}
+    // Round and round at one height: hand 1 to the right.
+    Stick round(int height,int weights,int hand,int fast){Airborne a=self.a;int climb=q_clamp((height-a.place.y)/3,-q_int(15),q_int(15))-a.speed.y;V3 aside=v_unit(v_cross(v3(a.speed.x,0,a.speed.z),v3(0,Q_ONE,0)));int side=q_mul(G_1940,q_sqrt(q_max(q_mul(weights,weights)-Q_ONE,0)));return self.steer(v_add(v3(0,climb,0),aside,side*hand),fast);}
+}
+export Airman airman(Airborne a){return new Airman{a:a,trim:0,most:PULL_MOST,held:Q_ONE*6/10,sideways:0,leaning:0};}

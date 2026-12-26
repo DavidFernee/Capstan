@@ -1,0 +1,23 @@
+// Pictures of somebody leaving by parachute, everybody placed by lib/bail_out.
+//   leaving TYPE SAMPLES VIEW MPH      writes leaving_TYPE_VIEW.png     TYPE 0 to 3 or 7, those with a pilot who goes over the side. VIEW 0 climbing out, hood open; 1 the first second and a half of his fall, every tenth of
+//   a second in one picture, seen from beside her; 2 under his parachute, she flying on. Needs WHO_POSE.csv in the folder it is run from (crew/make.sh).
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+P3 in_mm_(V3 a){return p3(q_to(a.x,1000),q_to(a.y,1000),q_to(a.z,1000));}
+P3 way_(V3 a){return p3(q_to(a.x,1048576),q_to(a.y,1048576),q_to(a.z,1048576));}
+// Somebody with their back towards back and their head towards up, both 1/2^20; hub is where their eyes are.
+void adrift_(Eye y,Carried c,P3 hub,P3 back,P3 up){P3 z=eye_cross(back,up);y.spins.push(borne_by(c,hub,back,up,z));y.coats.push(plain());}
+int main(){List<Tainted> a=args(4,4,40);if(a.len()<4){return 2;}int kind=count_(a[0],KITES-1);int n=count_(a[1],512);int view=count_(a[2],2);int mph=count_(a[3],400);if(kind<0||n<1||view<0||mph<60){return 2;}int who=0;if(kite(kind).side==LUFTWAFFE){who=2;}
+    if(let dir=host_start_directory("read,write,create")){Airframe f=drawn_as(kind,true,false);List<int> s=nums(seats_of(kind));P3 mid=her_middle(f);P3 eye=p3(s[1]*10-mid.x,s[2]*10-mid.y,s[3]*10);if(let r=ready(f,opening_of(kind))){
+        // The rest of the crew stay where they are for these pictures.
+        List<Carried> all_=crew_of(dir,kind,f);for(int i=1;i<all_.len();i+=1){r.crew.push(all_[i]);}int pose=CLIMBING_OUT;if(view==1){pose=IN_THE_AIR;}if(view==2){pose=UNDER_SILK;}if(let p=from_table(dir,who,pose,p3(0,0,0),false)){Carried him=carried(p);
+        Soup speck=soup();box(speck,PAINT,0x808080,p3(0,-9000000,0),10,10,10);List<Soup> none_=new List<Soup>();none_.push(speck);if(let w=scene(none_)){Eye y=aloft(w,plain(),heaven(p_unit(p3(-6500,9500,-9500)),260,430),sea(700,900));int high=900000;P3 o=p3(0,high,0);P3 ahead=p3(-1048576,0,0);P3 up=p3(0,1048576,0);P3 e=p3(0,0,0);P3 to=e;int fov=430;P3 back=p3(1048576,0,0);
+        if(view==0){put_in(y.spins,y.coats,r,o,ahead,up,2500,300,1000);P3 at_=p_add(o,eye.x+40,eye.y+650,eye.z-60);adrift_(y,him,at_,back,up);e=p_add(at_,-3000,500,-3900);to=p_add(at_,250,-650,0);}
+        if(view==1){put_in(y.spins,y.coats,r,o,ahead,up,2500,300,1000);V3 v=v3(-q_int(mph*447)/1000,0,0);V3 her=v3(0,q_int(900),0);int b=q_to(balance_of(new Rows{v:numbers_(kite(kind).plan),wide:5}),1000);V3 mine=v3(her.x,her.y,her.z);Leaver m=over_the_side(kind,s[1],s[2],mine,v,v3(-Q_ONE,0,0),v3(0,Q_ONE,0),true);
+            // From her balance to her middle, which is where the drawing's nought is.
+            for(int i=0;i<=300;i+=1){if(i%20==0&&i>0){P3 q=in_mm_(v_add(m.place,her,-Q_ONE));int turn=i*3;P3 bk=p3(m_cos(turn)*64,m_sin(turn)*64,0);P3 uq=p3(-m_sin(turn)*64,m_cos(turn)*64,0);adrift_(y,him,p_add(o,q.x+b-mid.x+uq.x*650/1048576,q.y+uq.y*650/1048576,q.z),bk,uq);}m.on(200);her=v_add(her,v,Q_ONE/200);}
+            println($"{tail_gap(kind,s[1],s[2],mph*447/1000,false)} cm from the tail");e=p_add(o,2800,900,-15500);to=p_add(o,3300,-1500,0);fov=470;}
+        if(view==2){V3 v=v3(-q_int(mph*447)/1000,0,0);Leaver m=over_the_side(kind,s[1],s[2],v3(0,q_int(1500),0),v,v3(-Q_ONE,0,0),v3(0,Q_ONE,0),true);m.wind=v3(0,0,q_int(6));for(int i=0;i<12*200;i+=1){m.on(200);if(i==2*200){m.pull();}}println($"after 12 s he is {q_to(m.place.y,1)} m up, coming down at {q_to(-m.speed.y,10)} tenths of a m/s");P3 q=in_mm_(m.place);adrift_(y,him,q,back,up);if(let c=silk(1000)){adrift_(y,carried(c),q,back,up);}
+            // She is let go on for the picture where she would be in it, not where she has got to: by now she is a kilometre off.
+            put_in(y.spins,y.coats,r,p_add(q,-21000,5500,34000),way_(v_unit(v3(-q_int(9),-Q_ONE,Q_ONE))),way_(v_unit(v3(-Q_ONE,q_int(9),0))),2500,300,1000);e=p_add(q,2500,700,-16500);to=p_add(q,-3000,2700,0);fov=520;}
+        int wide=1280;int tall=wide*9/16/8*8;Lens l=lens(e,to,fov,wide,tall);int ex=y.meter(l);List<int> light=clean(calmed(y.gather(l,n,0,tall),wide),y.guide,wide);if(let name=validate_name($"leaving_{kind}_{view}.png")){if(png_write(dir,name,y.develop(l,light,ex*114/100,0))){return 0;}}}}else{println("no table of him here: crew/make.sh makes them");}}}
+    return 3;}
