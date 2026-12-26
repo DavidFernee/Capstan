@@ -31,7 +31,7 @@ Use the takes with the photographic people: those and the physics together are m
 
 - Nobody is a dropped doll (`moves/alive.cap`). Each sees the other or the ball coming and turns her head to it, braces, folds up as she falls, lets go, gets up by way of hands and knees and one knee, and steps clear. A tackle takes about five seconds and ends with both standing.
   How long getting up takes and how far she turns are judged by eye, not measured.
-- The front tackle hits at about 3.0 kN between two alike, 4.8 when a small player tackles a tall one, where men in a rugby shoulder tackle measure 2.9. How soft the flesh is was chosen with that figure in view, so the agreement does not prove it. No figure was found for women.
+- The front tackle hits at about 2.4 kN between two alike, 3.0 when a tall player tackles a small one and 4.8 the other way about, where men in a rugby shoulder tackle measure 2.9 ± 0.7. How soft the flesh is was chosen with that figure in view, so the agreement does not prove it. No figure was found for women.
 - The ball in a tackle has its own weight and stays only as long as her hands can hold it. `tackled_with(kind, a, b, GRASP_LOOSE)` spills it; `tackled_out(kind, a, b)` gets a handball away, from the front or the side. From behind her arms are pinned and she cannot.
   A handball's speed and heading are given, not made by the fist. How hard hands hold a ball is assumed.
 - Who wins the tap in a ruck is given, not fought for.
