@@ -36,6 +36,14 @@ first, and each fault was mended where every skill uses it.
   dip, far beyond the same woman's best jump. Take-offs in the drills are now muscle alone. The take-offs of the four skills
   are still planned, with a charge for asking a joint for more than it holds.
 - **Only hands and feet used to meet the ground.** Knees, seat, back and head do now, or nobody could roll.
+- **What looks like a roll may be a jump.** The first forward rolls passed every check, and only a slow strip of moments showed
+  that both of them leapt over without the back ever touching. A roll now has to bring seat, loins, back and shoulder blades to
+  the floor, and may not leave it for long. The same looking found a back handspring that bounced off the hands back to where it
+  began.
+- **Arms on the table were as stiff as the plan said.** Wrists, shoulders and hips now go after the plan only as far as their
+  muscles take them, and a wrist stops where the shared body rules stop it.
+- **Practising one part alone finds what practising the whole does not.** Vaults that fell over after landing were mended by
+  practising only the numbers of the landing.
 
 ## How it works
 
@@ -117,6 +125,7 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
   gymnasts prepare better.
 - Splits, bridges, leaps and beam work need more range than the shared joints allow. That should come with training, on the
   shared people, and has been asked for there.
+- Every skill is drawn with a different face, but only one woman and one man have practised, so the build is theirs.
 - She wears a plain one-piece suit to a hand's breadth down the thigh and he a singlet and shorts, all without a design. Both suit and
   bare feet are the swimmers' (`../swimming`).
 - The man's double somersault is landed so deep that he is nearly kneeling.
