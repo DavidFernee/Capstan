@@ -179,6 +179,21 @@ theorem loop_steps {env0 : Env} {h0 : Heap} {m : Nat} (E : Nat → Env) (H : Nat
   | succ k ih =>
     rw [show n + (k + 1) = (n + 1) + k by omega, ih _ (fun i h => hi i (by omega)),
       hi k (by omega)]
+
+/-- A loop that takes a heap in `Inv i` to one in `Inv (i + 1)`, for the first `k` iterations. -/
+theorem loop_inv {env0 : Env} {h0 : Heap} (E : Nat → Env) (Inv : Nat → Heap → Prop) (k : Nat)
+    (he : env0 = E 0) (hh : Inv 0 h0)
+    (hi : ∀ i, i < k → ∀ h, Inv i h → ∃ h', Inv (i + 1) h' ∧ ∀ n,
+      loopN glob call fuel c body step (n + 1) (E i) h = loopN glob call fuel c body step n (E (i + 1)) h') :
+    ∃ h', Inv k h' ∧ ∀ n, loopN glob call fuel c body step (n + k) env0 h0 =
+      loopN glob call fuel c body step n (E k) h' := by
+  subst he
+  induction k with
+  | zero => exact ⟨h0, hh, fun _ => rfl⟩
+  | succ k ih =>
+    obtain ⟨h1, i1, e1⟩ := ih fun i h => hi i (by omega)
+    obtain ⟨h2, i2, e2⟩ := hi k (by omega) h1 i1
+    exact ⟨h2, i2, fun n => by rw [show n + (k + 1) = (n + 1) + k by omega, e1, e2]⟩
 end
 
 /-- What a function leaves when its body ends. -/
@@ -269,6 +284,15 @@ theorem holds_set_ne {h : Heap} {a b : Nat} {o o' : Obj} (e : h[a]? = some o) (n
 
 theorem holds_set {h : Heap} {a : Nat} {o : Obj} (e : h[a]? = some o) (o' : Obj) :
     (h.set a o')[a]? = some o' := by simp [lt_of_holds e]
+
+/-- Storing what is already there changes nothing. -/
+theorem set_same {h : Heap} {a : Nat} {o : Obj} (e : h[a]? = some o) : h.set a o = h := by
+  apply List.ext_getElem? fun i => ?_
+  by_cases hi : a = i
+  · subst hi; rw [holds_set e, e]
+  · rw [List.getElem?_set_ne hi]
+
+theorem zero_cast : ((0 : Nat) : Int) = 0 := id rfl
 
 theorem Returns.of_add {P : Program} {f : String} {vs : List Val} {h h' : Heap} {v : Val} (k : Nat)
     (H : ∀ n, callN P (n + k) f vs h = .ok (v, h')) : Returns P f vs h v h' :=
