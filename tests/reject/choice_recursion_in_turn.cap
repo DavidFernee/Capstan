@@ -1,0 +1,27 @@
+// expect: fixed text that input picked is joined into CsvText under a choice
+// IMPLICIT-FLOW-V0.1 R4. Two functions that call each other build one text in turn.
+void odd(CsvText so_far, Directory d) {
+    if (let p = read_line(4)) {
+        if (p == "c") { even(so_far + ",", d); return; }
+        even(so_far + "=", d);
+        return;
+    }
+    if (dir_write_csv(d, "a.csv", so_far) != 0) { println("not written"); }
+}
+
+void even(CsvText so_far, Directory d) {
+    if (let p = read_line(4)) {
+        if (p == "c") { odd(so_far + ",", d); return; }
+        odd(so_far + "=", d);
+        return;
+    }
+    if (dir_write_csv(d, "a.csv", so_far) != 0) { println("not written"); }
+}
+
+int main() {
+    if (let d = host_start_directory("write,create")) {
+        odd("", d);
+        host_close(d);
+    }
+    return 0;
+}

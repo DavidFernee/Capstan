@@ -6,7 +6,7 @@
 // build of a copy that calls host_udp4).
 struct Count { int n; }
 
-void check(Count c, bool ok, string what) {
+void check(Count c, Tainted bool ok, string what) {
     if (!ok) {
         println("FAIL " + what);
         exit(1);
@@ -28,8 +28,8 @@ void run(Count c, MonotonicClock clock, SeachestModule m, SeachestAeadKey key, U
     SealedUdp b = sealed_udp(cb, m, key, key, clock, false);
     NetDeadline d = net_deadline_after(clock, 10000);
     // Both ends speak first, so the relay learns where each is.
-    check(c, sealed_send(a, "hello from a", d) == 0, "a sends");
-    check(c, sealed_send(b, "hello from b", d) == 0, "b sends");
+    check(c, sealed_send(a, taint("hello from a"), d) == 0, "a sends");
+    check(c, sealed_send(b, taint("hello from b"), d) == 0, "b sends");
     // Before forwarding a's datagram the relay sends b four bad ones: too short, wrong
     // version, reserved flag bits, and a's datagram with one ciphertext bit flipped.
     check(c, expect_message(c, b, d, "b") == "hello from a", "b receives a's message, and only it");
@@ -40,7 +40,7 @@ void run(Count c, MonotonicClock clock, SeachestModule m, SeachestAeadKey key, U
     check(c, expect_message(c, a, d, "a") == "hello from b", "a receives b's message");
     check(c, sealed_unauthenticated(a) == 1, "a's own datagram reflected back is refused: " + int_to_str(sealed_unauthenticated(a)));
     // The relay delivers a's next datagram twice: the replay closes b's association (NS3).
-    check(c, sealed_send(a, "second", d) == 0, "a sends again");
+    check(c, sealed_send(a, taint("second"), d) == 0, "a sends again");
     check(c, expect_message(c, b, d, "b") == "second", "b receives the second message");
     match (sealed_receive(b, d)) {
         case Message(_t) { check(c, false, "a replayed datagram was delivered"); }
@@ -49,10 +49,10 @@ void run(Count c, MonotonicClock clock, SeachestModule m, SeachestAeadKey key, U
     }
     check(c, sealed_refused(b) == 1, "one authentic datagram refused");
     check(c, sealed_closed(b), "and the association closed");
-    check(c, sealed_send(b, "after", d) == HOST_INVALID_CAPABILITY, "a closed association sends nothing");
+    check(c, sealed_send(b, taint("after"), d) == HOST_INVALID_CAPABILITY, "a closed association sends nothing");
     check(c, sealed_events(b).len() == 1, "events are rate-limited to one a second: " + int_to_str(sealed_events(b).len()));
     // Sizes.
-    check(c, sealed_send(a, "", d) == HOST_LIMIT_EXCEEDED, "an empty message is refused");
+    check(c, sealed_send(a, taint(""), d) == HOST_LIMIT_EXCEEDED, "an empty message is refused");
 }
 
 int main() {

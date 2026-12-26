@@ -1,11 +1,7 @@
 // Lists a large directory for tests/fs/fs_ops.py --big: arguments are the root and a
-// limit; prints each name's bytes as decimal values, one name per line, or "none" and
-// the error.
-string shown(Tainted t) {
-    List<string> parts = new List<string>();
-    for (int i = 0; i < t.len(); i += 1) { parts.push(int_to_str(t.at(i))); }
-    return join(parts, ".");
-}
+// limit; prints each name's bytes in hexadecimal (lib/std/encoding: byte access to input is for
+// decoders, IMPLICIT-FLOW-V0.1 R1), one name per line, or "none" and the error.
+import std "encoding";
 
 int main() {
     List<Tainted> a = args(2, 4096, 8192);
@@ -14,7 +10,7 @@ int main() {
     if (let m = validate_int(a[1])) { max = m; }
     if (let d = host_arg_directory(0, "list")) {
         if (let names = dir_list(d, max)) {
-            for (int i = 0; i < names.len(); i += 1) { println(shown(names[i])); }
+            for (int i = 0; i < names.len(); i += 1) { println(escape_log(enc_hex(names[i]))); }
         } else {
             println("none " + int_to_str(dir_error(d)));
         }

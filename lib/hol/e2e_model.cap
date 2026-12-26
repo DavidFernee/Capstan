@@ -1,9 +1,9 @@
 // The model compiler's code for a function, encoded as compiler/native.cap encodes it, for
 // translation validation of the end-to-end slice (docs/architecture/E2E-SLICE.md, theorem 7).
 //
-//     capstan run lib/hol/e2e_model.cap -- trees.txt
-//
-// Each line of trees.txt is "name<TAB>nv<TAB>tree" (tools/e2e_tree.cap). For each, the HOL kernel
+// tests/native/e2e_trees.py writes the program that calls e2e_model() once for each function, with
+// its name, frame size (nv) and tree (tools/e2e_tree.cap) as fixed text: the trees are part of the
+// program, not its input, so nothing has to be declared trusted. For each, the HOL kernel
 // proves |- FNC desc data lim so nv tree 0 = [i0; i1; ...] by rewriting with the definitions of the
 // model compiler (compile_e.cap, compile_s.cap), and the list is encoded to bytes. The theorem is
 // the model compiler's output; only the encoding is outside the logic. Printed: "name<TAB>bytes",
@@ -14,65 +14,37 @@
 
 import "e2e_eval.cap";
 
-int main() {
-    List<Tainted> a = args(1, 4096, 8192);
-    if (a.len() != 1) {
-        println("usage: e2e_model trees.txt");
-        return 2;
-    }
-    E2E s = e2e_setup();
+// Print the model compiler's code for one function; 0, or 1 if there is none.
+export int e2e_model(E2E s, string name, string nv, string tree) {
     TvEval ev = s.ev;
-    Tainted? arg_file_0 = none;
-    if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 16777216); } }
-    Tainted? src = arg_file_0;
-    if (let text = src) {
-        string all = trust(text, "the trees file is written by tools/e2e_tree.cap within the translation-validation test, and every tree is re-parsed and type-checked by the HOL term parser");
-        int start = 0;
-        int status = 0;
-        for (int i = 0; i <= all.len(); i += 1) {
-            if (i == all.len() || all.at(i) == 10) {
-                string line = all.slice(start, i);
-                start = i + 1;
-                int t1 = tv_tab(line, 0);
-                if (t1 > 0) {
-                    string name = line.slice(0, t1);
-                    string rest = line.slice(t1 + 1, line.len());
-                    int t2 = tv_tab(rest, 0);
-                    string nv = rest.slice(0, t2);
-                    string tree = rest.slice(t2 + 1, rest.len());
-                    Thm? th = e2e_fnc(s, nv, tree);
-                    TvEnc e = new TvEnc{bytes: new List<string>(), ok: true, err: ""};
-                    if (let tc = concl_of(th)) {
-                        if (let lst = rhs_of(tc)) {
-                            List<HolTerm> items = tv_list_items(lst);
-                            List<int> offs = new List<int>();
-                            int p = 0;
-                            for (int j = 0; j < items.len(); j += 1) {
-                                offs.push(p);
-                                p += tv_ins_size(ev, items[j]);
-                            }
-                            offs.push(p);
-                            for (int j = 0; j < items.len(); j += 1) { tv_enc_ins(ev, e, items[j], j, offs); }
-                            if (items.len() == 0) {
-                                e.ok = false;
-                                e.err = "no list: " + hol_tm_string(lst).slice(0, 300);
-                            }
-                        }
-                    } else {
-                        e.ok = false;
-                        e.err = "rewriting failed";
-                    }
-                    if (e.ok) {
-                        println(name + "\t" + join(e.bytes, " "));
-                    } else {
-                        println(name + "\tERROR " + e.err);
-                        status = 1;
-                    }
-                }
+    int status = 0;
+    Thm? th = e2e_fnc(s, nv, tree);
+    TvEnc e = new TvEnc{bytes: new List<string>(), ok: true, err: ""};
+    if (let tc = concl_of(th)) {
+        if (let lst = rhs_of(tc)) {
+            List<HolTerm> items = tv_list_items(lst);
+            List<int> offs = new List<int>();
+            int p = 0;
+            for (int j = 0; j < items.len(); j += 1) {
+                offs.push(p);
+                p += tv_ins_size(ev, items[j]);
+            }
+            offs.push(p);
+            for (int j = 0; j < items.len(); j += 1) { tv_enc_ins(ev, e, items[j], j, offs); }
+            if (items.len() == 0) {
+                e.ok = false;
+                e.err = "no list: " + hol_tm_string(lst).slice(0, 300);
             }
         }
-        return status;
+    } else {
+        e.ok = false;
+        e.err = "rewriting failed";
     }
-    println("e2e_model: cannot read " + escape_log(a[0]));
-    return 2;
+    string result = join(e.bytes, " ");
+    if (!e.ok) {
+        result = "ERROR " + e.err;
+        status = 1;
+    }
+    println(name + "\t" + result);
+    return status;
 }

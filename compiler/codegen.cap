@@ -905,7 +905,7 @@ CSource gen_call(Gen g, Node e) {
         Seq s = hoist(g, codes, simple);
         return wrap(s, c_ident("cv_fn_", cn(f)) + "(" + call_list(s.names, 0) + ")");
     }
-    if (f == "trust" || f == "taint" || f == "json_text" || f == "file_bytes") { return gen_expr(g, e.kids[0]); }
+    if (f == "taint" || f == "unmark" || f == "json_text" || f == "file_bytes") { return gen_expr(g, e.kids[0]); }
     if (f == "to_text") {
         Type xt = ty_of(e.kids[0]);
         if (xt.k == TY_INT) { return "cap_int_to_str(" + gen_expr(g, e.kids[0]) + ")"; }
@@ -1478,6 +1478,9 @@ List<CChunk> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     // without it the IPv4 calls do not exist and the program does not compile.
     if (c.net_ipv4) { g.out.push("/* Built with --net-ipv4: compile with -DCAPSTAN_NET_IPV4=1. */\n"); }
     g.out.push("#include \"capstan_rt.h\"\n");
+    // The program entry (runtime/capstan_platform.h): the ASLR and DEP start-up check, as a
+    // constructor that only generated programs have, so the runtime's own C unit tests do not.
+    g.out.push("CAP_PROGRAM_ENTRY\n");
     emit(g, "");
     List<CSource> fnames = new List<CSource>();
     // The names run-time check messages give: what main recorded for each file (never an

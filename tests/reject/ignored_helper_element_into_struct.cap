@@ -1,0 +1,30 @@
+// expect: error[CWE-252]: 'b' may hold, passed with it to put_first(), the unread result held in 'ys'
+// spec: types.enum types.list types.struct decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A helper may copy an element of a list of results into a struct passed with it (b.s = ys[0];,
+// B1 of #1188). The list is read afterwards, but the struct, which may now hold the result, is not.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+struct Box {
+    Saved s;
+}
+void put_first(Box b, List<Saved> ys) {
+    b.s = ys[0];
+}
+int main() {
+    Box b = new Box{s: Saved.Written};
+    List<Saved> ys = new List<Saved>();
+    ys.push(save(-1));
+    put_first(b, ys);
+    return count_written(ys);
+}

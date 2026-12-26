@@ -1,16 +1,13 @@
-// Differential driver for lib/std/encoding.cap (run by tests/std/encoding_diff.py). Input:
-// records of a two-byte big-endian length and that many bytes. Output, one line per record:
+// Differential driver for lib/std/encoding.cap (run by tests/std/encoding_diff.py). Input: one
+// record per line in hexadecimal, read with lib/std/text and decoded with enc_hex_decode (byte
+// access to input is for decoders, IMPLICIT-FLOW-V0.1 R1). Output, one line per record:
 //   hex | base64 | base64url | hex-decoded | base64-decoded | base64url-decoded
-// with every byte string as comma-separated decimal values and a failed decode as "none".
-string show(Tainted t) {
-    List<string> parts = new List<string>();
-    for (int i = 0; i < t.len(); i += 1) { parts.push(int_to_str(t.at(i))); }
-    return join(parts, ",");
-}
+// with every byte string in hexadecimal and a failed decode as "none".
+LogText show(Tainted t) { return escape_log(enc_hex(t)); }
 
-string opt(Tainted? t) {
-    if (let v = t) { return "[" + show(v) + "]"; }
-    return "none";
+LogText opt(Tainted? t) {
+    if (let v = t) { return escape_log("[") + show(v) + "]"; }
+    return escape_log("none");
 }
 
 int main() {
@@ -19,14 +16,15 @@ int main() {
     Tainted? arg_file_0 = none;
     if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 16777216); } }
     if (let data = arg_file_0) {
-        int i = 0;
-        while (i + 2 <= data.len()) {
-            int n = (data.at(i) << 8) | data.at(i + 1);
-            Tainted r = data.slice(i + 2, i + 2 + n);
-            i += 2 + n;
-            println(show(enc_hex(r)) + " | " + show(enc_base64(r)) + " | " + show(enc_base64url(r)) + " | "
-                + opt(enc_hex_decode(r, 64)) + " | " + opt(enc_base64_decode(r, 64)) + " | "
-                + opt(enc_base64url_decode(r, 64)));
+        // The input ends with a line break, so its last part is empty.
+        if (let lines = text_split(data, 10, 1048576)) {
+            for (int k = 0; k + 1 < lines.len(); k += 1) {
+                Tainted r = taint("");
+                if (let b = enc_hex_decode(lines[k], 1048576)) { r = b; }
+                println(show(enc_hex(r)) + " | " + show(enc_base64(r)) + " | " + show(enc_base64url(r)) + " | "
+                    + opt(enc_hex_decode(r, 64)) + " | " + opt(enc_base64_decode(r, 64)) + " | "
+                    + opt(enc_base64url_decode(r, 64)));
+            }
         }
         return 0;
     }

@@ -10,12 +10,12 @@ const int SHANTY_WAV_MAX_CHANNELS = 8;
 const int SHANTY_WAV_MAX_SAMPLE_RATE = 384000;
 
 struct ShantyWave {
-    int sample_rate;
-    int channels;
-    int bits_per_sample;
-    int block_align;
-    int byte_rate;
-    List<int> pcm_bytes;
+    Tainted int sample_rate;
+    Tainted int channels;
+    Tainted int bits_per_sample;
+    Tainted int block_align;
+    Tainted int byte_rate;
+    List<Tainted int> pcm_bytes;
 }
 
 struct ShantyWaveResult {
@@ -25,11 +25,11 @@ struct ShantyWaveResult {
 }
 
 struct ShantyPcmBuffer {
-    int sample_rate;
-    int channels;
-    int bits_per_sample;
-    int frame_count;
-    List<int> samples;
+    Tainted int sample_rate;
+    Tainted int channels;
+    Tainted int bits_per_sample;
+    Tainted int frame_count;
+    List<Tainted int> samples;
 }
 
 struct ShantyPcmResult {
@@ -38,21 +38,21 @@ struct ShantyPcmResult {
     string error;
 }
 
-int shanty_u16_le(List<int> bytes, int at) {
+Tainted int shanty_u16_le(List<Tainted int> bytes, int at) {
     return bytes[at] | (bytes[at + 1] << 8);
 }
 
-int shanty_u32_le(List<int> bytes, int at) {
+Tainted int shanty_u32_le(List<Tainted int> bytes, int at) {
     return bytes[at] | (bytes[at + 1] << 8) |
         (bytes[at + 2] << 16) | (bytes[at + 3] << 24);
 }
 
-bool shanty_is_fourcc(List<int> bytes, int at, int a, int b, int c, int d) {
+Tainted bool shanty_is_fourcc(List<Tainted int> bytes, int at, int a, int b, int c, int d) {
     return bytes[at] == a && bytes[at + 1] == b &&
         bytes[at + 2] == c && bytes[at + 3] == d;
 }
 
-bool shanty_supported_pcm_bits(int bits) {
+Tainted bool shanty_supported_pcm_bits(Tainted int bits) {
     return bits == 8 || bits == 16 || bits == 24 || bits == 32;
 }
 
@@ -72,7 +72,7 @@ ShantyWaveResult shanty_wave_parse_internal(
     if (!halyard_source_shape_valid(source)) {
         return shanty_wave_error("invalid_source");
     }
-    int source_length = halyard_source_length(source);
+    Tainted int source_length = halyard_source_length(source);
     if (source_length > SHANTY_WAV_MAX_INPUT_BYTES) {
         return shanty_wave_error("input_limit");
     }
@@ -101,7 +101,7 @@ ShantyWaveResult shanty_wave_parse_internal(
         return shanty_wave_error("not_wave");
     }
 
-    int riff_size = shanty_u32_le(header.bytes, 4);
+    Tainted int riff_size = shanty_u32_le(header.bytes, 4);
     if (riff_size < 4) { return shanty_wave_error("invalid_riff_size"); }
     if (riff_size - 4 != halyard_source_remaining(source)) {
         return shanty_wave_error("riff_size_mismatch");
@@ -109,12 +109,12 @@ ShantyWaveResult shanty_wave_parse_internal(
 
     bool format_seen = false;
     bool data_seen = false;
-    int channels = 0;
-    int sample_rate = 0;
-    int bits_per_sample = 0;
-    int block_align = 0;
-    int byte_rate = 0;
-    List<int> pcm_bytes = new List<int>();
+    Tainted int channels = 0;
+    Tainted int sample_rate = 0;
+    Tainted int bits_per_sample = 0;
+    Tainted int block_align = 0;
+    Tainted int byte_rate = 0;
+    List<Tainted int> pcm_bytes = new List<Tainted int>();
     int chunk_count = 0;
 
     while (halyard_source_remaining(source) > 0) {
@@ -129,15 +129,15 @@ ShantyWaveResult shanty_wave_parse_internal(
         if (!chunk_header.ok) {
             return shanty_wave_error("truncated_chunk_header");
         }
-        int chunk_size = shanty_u32_le(chunk_header.bytes, 4);
-        int remaining = halyard_source_remaining(source);
-        int padding = chunk_size % 2;
+        Tainted int chunk_size = shanty_u32_le(chunk_header.bytes, 4);
+        Tainted int remaining = halyard_source_remaining(source);
+        Tainted int padding = chunk_size % 2;
         if (chunk_size > remaining || padding > remaining - chunk_size) {
             return shanty_wave_error("truncated_chunk");
         }
 
-        bool is_format = shanty_is_fourcc(chunk_header.bytes, 0, 'f', 'm', 't', ' ');
-        bool is_data = shanty_is_fourcc(chunk_header.bytes, 0, 'd', 'a', 't', 'a');
+        Tainted bool is_format = shanty_is_fourcc(chunk_header.bytes, 0, 'f', 'm', 't', ' ');
+        Tainted bool is_data = shanty_is_fourcc(chunk_header.bytes, 0, 'd', 'a', 't', 'a');
 
         if (is_format) {
             if (format_seen) { return shanty_wave_error("duplicate_fmt"); }
@@ -146,7 +146,7 @@ ShantyWaveResult shanty_wave_parse_internal(
             HalyardBytesResult fmt = halyard_read_exact(source, 16);
             if (!fmt.ok) { return shanty_wave_error("truncated_fmt"); }
 
-            int format_tag = shanty_u16_le(fmt.bytes, 0);
+            Tainted int format_tag = shanty_u16_le(fmt.bytes, 0);
             channels = shanty_u16_le(fmt.bytes, 2);
             sample_rate = shanty_u32_le(fmt.bytes, 4);
             byte_rate = shanty_u32_le(fmt.bytes, 8);
@@ -170,8 +170,8 @@ ShantyWaveResult shanty_wave_parse_internal(
             if (!shanty_supported_pcm_bits(bits_per_sample)) {
                 return shanty_wave_error("unsupported_bit_depth");
             }
-            int expected_align = channels * (bits_per_sample / 8);
-            int expected_rate = sample_rate * expected_align;
+            Tainted int expected_align = channels * (bits_per_sample / 8);
+            Tainted int expected_rate = sample_rate * expected_align;
             if (block_align != expected_align || byte_rate != expected_rate) {
                 return shanty_wave_error("invalid_pcm_alignment");
             }
@@ -245,9 +245,9 @@ ShantyPcmResult shanty_wave_decode_samples_internal(
         return new ShantyPcmResult{ok: false, buffer: none, error: "invalid_wave"};
     }
 
-    int bytes_per_sample = wave.bits_per_sample / 8;
-    int expected_align = wave.channels * bytes_per_sample;
-    int expected_rate = wave.sample_rate * expected_align;
+    Tainted int bytes_per_sample = wave.bits_per_sample / 8;
+    Tainted int expected_align = wave.channels * bytes_per_sample;
+    Tainted int expected_rate = wave.sample_rate * expected_align;
     if (wave.block_align <= 0 || wave.block_align != expected_align ||
         wave.byte_rate != expected_rate ||
         wave.pcm_bytes.len() > SHANTY_WAV_MAX_INPUT_BYTES ||
@@ -269,8 +269,8 @@ ShantyPcmResult shanty_wave_decode_samples_internal(
         }
     }
 
-    int frame_count = wave.pcm_bytes.len() / wave.block_align;
-    int sample_count = wave.pcm_bytes.len() / bytes_per_sample;
+    Tainted int frame_count = wave.pcm_bytes.len() / wave.block_align;
+    Tainted int sample_count = wave.pcm_bytes.len() / bytes_per_sample;
     if (let budget_value = budget) {
         HalyardConsumptionCharge charge = new HalyardConsumptionCharge{
             input_bytes: 0, output_bytes: sample_count * bytes_per_sample,
@@ -280,11 +280,11 @@ ShantyPcmResult shanty_wave_decode_samples_internal(
             return new ShantyPcmResult{ok: false, buffer: none, error: "budget_exceeded"};
         }
     }
-    List<int> samples = new List<int>();
+    List<Tainted int> samples = new List<Tainted int>();
 
     for (int i = 0; i < sample_count; i += 1) {
-        int at = i * bytes_per_sample;
-        int value = 0;
+        Tainted int at = i * bytes_per_sample;
+        Tainted int value = 0;
         if (wave.bits_per_sample == 8) {
             value = wave.pcm_bytes[at] - 128;
         } else if (wave.bits_per_sample == 16) {
@@ -326,20 +326,20 @@ ShantyPcmResult shanty_wave_decode_samples_budgeted(
     return shanty_wave_decode_samples_internal(wave, budget);
 }
 
-void shanty_test_push_u16_le(List<int> bytes, int value) {
+void shanty_test_push_u16_le(List<Tainted int> bytes, int value) {
     bytes.push(value & 0xFF);
     bytes.push((value >>> 8) & 0xFF);
 }
 
-void shanty_test_push_u32_le(List<int> bytes, int value) {
+void shanty_test_push_u32_le(List<Tainted int> bytes, int value) {
     bytes.push(value & 0xFF);
     bytes.push((value >>> 8) & 0xFF);
     bytes.push((value >>> 16) & 0xFF);
     bytes.push((value >>> 24) & 0xFF);
 }
 
-List<int> shanty_test_stereo_wave() {
-    List<int> bytes = new List<int>();
+List<Tainted int> shanty_test_stereo_wave() {
+    List<Tainted int> bytes = new List<Tainted int>();
     bytes.push('R'); bytes.push('I'); bytes.push('F'); bytes.push('F');
     shanty_test_push_u32_le(bytes, 44);
     bytes.push('W'); bytes.push('A'); bytes.push('V'); bytes.push('E');
@@ -361,7 +361,7 @@ List<int> shanty_test_stereo_wave() {
 }
 
 test "Shanty parses bounded stereo PCM WAVE metadata" {
-    List<int> bytes = shanty_test_stereo_wave();
+    List<Tainted int> bytes = shanty_test_stereo_wave();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 64);
     assert(made.ok);
     if (let source = made.source) {
@@ -383,7 +383,7 @@ test "Shanty parses bounded stereo PCM WAVE metadata" {
 }
 
 test "Shanty decodes signed interleaved 16-bit PCM exactly" {
-    List<int> bytes = shanty_test_stereo_wave();
+    List<Tainted int> bytes = shanty_test_stereo_wave();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 64);
     assert(made.ok);
     if (let source = made.source) {
@@ -411,7 +411,7 @@ test "Shanty decodes signed interleaved 16-bit PCM exactly" {
 }
 
 test "Shanty rejects malformed RIFF signatures and declared sizes" {
-    List<int> bad_signature = shanty_test_stereo_wave();
+    List<Tainted int> bad_signature = shanty_test_stereo_wave();
     bad_signature[0] = 'X';
     HalyardByteSourceResult first = halyard_source_from_list(bad_signature, 64);
     assert(first.ok);
@@ -422,7 +422,7 @@ test "Shanty rejects malformed RIFF signatures and declared sizes" {
         assert(false);
     }
 
-    List<int> bad_size = shanty_test_stereo_wave();
+    List<Tainted int> bad_size = shanty_test_stereo_wave();
     bad_size[4] = 45;
     HalyardByteSourceResult second = halyard_source_from_list(bad_size, 64);
     assert(second.ok);
@@ -435,7 +435,7 @@ test "Shanty rejects malformed RIFF signatures and declared sizes" {
 }
 
 test "Shanty rejects unsupported format and invalid PCM alignment" {
-    List<int> compressed = shanty_test_stereo_wave();
+    List<Tainted int> compressed = shanty_test_stereo_wave();
     compressed[20] = 3;
     HalyardByteSourceResult first = halyard_source_from_list(compressed, 64);
     assert(first.ok);
@@ -446,7 +446,7 @@ test "Shanty rejects unsupported format and invalid PCM alignment" {
         assert(false);
     }
 
-    List<int> bad_align = shanty_test_stereo_wave();
+    List<Tainted int> bad_align = shanty_test_stereo_wave();
     bad_align[32] = 3;
     HalyardByteSourceResult second = halyard_source_from_list(bad_align, 64);
     assert(second.ok);
@@ -459,7 +459,7 @@ test "Shanty rejects unsupported format and invalid PCM alignment" {
 }
 
 test "Shanty decodes unsigned 8-bit PCM around zero" {
-    List<int> bytes = new List<int>();
+    List<Tainted int> bytes = new List<Tainted int>();
     bytes.push(0); bytes.push(128); bytes.push(255);
     ShantyWave wave = new ShantyWave{
         sample_rate: 48000, channels: 1, bits_per_sample: 8,
@@ -478,7 +478,7 @@ test "Shanty decodes unsigned 8-bit PCM around zero" {
 }
 
 test "Shanty decodes signed 24-bit and 32-bit PCM boundaries" {
-    List<int> bytes24 = new List<int>();
+    List<Tainted int> bytes24 = new List<Tainted int>();
     bytes24.push(0); bytes24.push(0); bytes24.push(128);
     bytes24.push(255); bytes24.push(255); bytes24.push(127);
     ShantyWave wave24 = new ShantyWave{
@@ -494,7 +494,7 @@ test "Shanty decodes signed 24-bit and 32-bit PCM boundaries" {
         assert(false);
     }
 
-    List<int> bytes32 = new List<int>();
+    List<Tainted int> bytes32 = new List<Tainted int>();
     bytes32.push(0); bytes32.push(0); bytes32.push(0); bytes32.push(128);
     bytes32.push(255); bytes32.push(255); bytes32.push(255); bytes32.push(127);
     ShantyWave wave32 = new ShantyWave{
@@ -512,7 +512,7 @@ test "Shanty decodes signed 24-bit and 32-bit PCM boundaries" {
 }
 
 test "Shanty rejects a source that was mutated after construction" {
-    List<int> bytes = shanty_test_stereo_wave();
+    List<Tainted int> bytes = shanty_test_stereo_wave();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 64);
     assert(made.ok);
     if (let source = made.source) {
@@ -526,8 +526,8 @@ test "Shanty rejects a source that was mutated after construction" {
 
 
 test "Shanty skips bounded unknown chunks and RIFF odd-byte padding" {
-    List<int> base = shanty_test_stereo_wave();
-    List<int> bytes = new List<int>();
+    List<Tainted int> base = shanty_test_stereo_wave();
+    List<Tainted int> bytes = new List<Tainted int>();
     for (int i = 0; i < 12; i += 1) { bytes.push(base[i]); }
     bytes[4] = 54;
     bytes.push('J'); bytes.push('U'); bytes.push('N'); bytes.push('K');
@@ -552,7 +552,7 @@ test "Shanty skips bounded unknown chunks and RIFF odd-byte padding" {
 }
 
 test "Shanty rejects forged PCM byte arrays and inconsistent byte rates" {
-    List<int> invalid_bytes = new List<int>();
+    List<Tainted int> invalid_bytes = new List<Tainted int>();
     invalid_bytes.push(999);
     ShantyWave invalid_wave = new ShantyWave{
         sample_rate: 48000, channels: 1, bits_per_sample: 8,
@@ -561,7 +561,7 @@ test "Shanty rejects forged PCM byte arrays and inconsistent byte rates" {
     ShantyPcmResult invalid = shanty_wave_decode_samples(invalid_wave);
     assert(!invalid.ok && invalid.error == "invalid_sample_byte");
 
-    List<int> valid_bytes = new List<int>();
+    List<Tainted int> valid_bytes = new List<Tainted int>();
     valid_bytes.push(128);
     ShantyWave bad_rate = new ShantyWave{
         sample_rate: 48000, channels: 1, bits_per_sample: 8,
@@ -573,7 +573,7 @@ test "Shanty rejects forged PCM byte arrays and inconsistent byte rates" {
 
 
 test "Shanty budgeted parse and decode charge before materialising output" {
-    List<int> bytes = shanty_test_stereo_wave();
+    List<Tainted int> bytes = shanty_test_stereo_wave();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 64);
     HalyardConsumptionBudgetResult budget_result =
         halyard_consumption_budget_create(64, 24, 4, 128);
@@ -602,7 +602,7 @@ bool shanty_test_decode_and_discard(ShantyWave wave, HalyardConsumptionBudget bu
 }
 
 test "Shanty repeated decode-and-discard consumes cumulative allowance" {
-    List<int> bytes = shanty_test_stereo_wave();
+    List<Tainted int> bytes = shanty_test_stereo_wave();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 64);
     HalyardConsumptionBudgetResult budget_result =
         halyard_consumption_budget_create(64, 24, 4, 128);
@@ -629,7 +629,7 @@ test "Shanty repeated decode-and-discard consumes cumulative allowance" {
 }
 
 test "Shanty budget rejects PCM copy before allocation and keeps failure atomic" {
-    List<int> bytes = shanty_test_stereo_wave();
+    List<Tainted int> bytes = shanty_test_stereo_wave();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 64);
     HalyardConsumptionBudgetResult budget_result =
         halyard_consumption_budget_create(64, 7, 4, 128);

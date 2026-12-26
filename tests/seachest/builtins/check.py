@@ -189,7 +189,7 @@ def main():
         with open(os.path.join(d, "dotdot.cap"), "w") as f:
             f.write("export void peek() { println(to_text(os_random_bytes(16).len())); }\n")
         with open(os.path.join(d, "compiler", "peek.cap"), "w") as f:
-            f.write("export void peek() { println(to_text(sc_sha256(new List<int>()).len())); }\n")
+            f.write("export void peek() { println(to_text(sc_sha256(new List<Tainted int>()).len())); }\n")
         with open(os.path.join(d, "boundary.cap"), "w") as f:
             f.write('import "real/lib/seachest/api.cap";\nvoid main() { peek(); }\n')
         for via, why in [("x/lib/seachest/../../../dotdot.cap", "os_random_bytes() is reserved for Seachest"),
@@ -243,7 +243,7 @@ def main():
             path = os.path.join(d, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as f:
-                f.write('import "../../real/lib/seachest/api.cap";\nvoid main() { println(to_text(sc_sha256(new List<int>()).len())); }\n'.replace('import "../../real/lib/seachest/api.cap";\n', ''))
+                f.write('import "../../real/lib/seachest/api.cap";\nvoid main() { println(to_text(sc_sha256(new List<Tainted int>()).len())); }\n'.replace('import "../../real/lib/seachest/api.cap";\n', ''))
             api_path = os.path.join(real, "api.cap")
             r = build(capstanc, [api_path, path], os.path.join(d, "t.c"))
             if r.returncode == 0 or "sc_sha256() is internal to Seachest" not in r.stdout:

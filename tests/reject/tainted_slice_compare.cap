@@ -1,0 +1,11 @@
+// expect: slice() on untrusted input is reserved for the audited decoders
+// spec: types.tainted
+// IMPLICIT-FLOW-V0.1 R2 and R6: only a whole Tainted value compared with fixed text is a
+// decision. A one-byte slice compared with fixed text is a decision about one byte of input, so
+// it stays a Tainted bool there. Outside decoders R1 now refuses the slice itself, earlier.
+int main() {
+    Tainted a = taint("x");
+    bool first = a.slice(0, 1) == "x";
+    if (first) { return 1; }
+    return 0;
+}

@@ -24,7 +24,7 @@ const int FULL_COVER = 4096;            // FX * SUBSAMPLES
 export const int MAX_PIXMAP_SIDE = 16384;
 const int MAX_PIXMAP_PIXELS = 16777216;
 
-export bool pixmap_size_valid(int w, int h) {
+export Tainted bool pixmap_size_valid(Tainted int w, Tainted int h) {
     if (w < 1 || h < 1 || w > MAX_PIXMAP_SIDE || h > MAX_PIXMAP_SIDE) { return false; }
     // Division avoids overflowing w * h while validating attacker-controlled sizes.
     return w <= MAX_PIXMAP_PIXELS / h;
@@ -32,24 +32,24 @@ export bool pixmap_size_valid(int w, int h) {
 
 // Premultiplied 0xAARRGGBB pixels, row by row.
 export struct Pixmap {
-    int w;
-    int h;
-    List<int> px;
+    Tainted int w;
+    Tainted int h;
+    List<Tainted int> px;
 
-    int get(int x, int y) { return self.px[y * self.w + x]; }
+    Tainted int get(Tainted int x, Tainted int y) { return self.px[y * self.w + x]; }
 
-    void clear(int color) {
-        int p = premultiply(color);
+    void clear(Tainted int color) {
+        Tainted int p = premultiply(color);
         for (int i = 0; i < self.px.len(); i += 1) { self.px[i] = p; }
     }
 }
 
-export Pixmap new_pixmap(int w, int h) {
+export Pixmap new_pixmap(Tainted int w, Tainted int h) {
     if (!pixmap_size_valid(w, h)) {
         println("shroud: pixmap size out of range");
         exit(101);
     }
-    List<int> px = new List<int>();
+    List<Tainted int> px = new List<Tainted int>();
     for (int i = 0; i < w * h; i += 1) { px.push(0); }
     return new Pixmap{w: w, h: h, px: px};
 }
@@ -63,17 +63,17 @@ const int PAINT_LINEAR = 1;
 // to (x1, y1) in colour c1 (coordinates in FX, colours straight).
 export struct Paint {
     int kind;
-    int color;
-    int x0;
-    int y0;
-    int x1;
-    int y1;
-    int c1;
+    Tainted int color;
+    Tainted int x0;
+    Tainted int y0;
+    Tainted int x1;
+    Tainted int y1;
+    Tainted int c1;
 }
 
-export Paint solid(int color) { return new Paint{kind: PAINT_SOLID, color: color, x0: 0, y0: 0, x1: 0, y1: 0, c1: 0}; }
+export Paint solid(Tainted int color) { return new Paint{kind: PAINT_SOLID, color: color, x0: 0, y0: 0, x1: 0, y1: 0, c1: 0}; }
 
-export Paint linear_gradient(int x0, int y0, int c0, int x1, int y1, int c1) {
+export Paint linear_gradient(Tainted int x0, Tainted int y0, Tainted int c0, Tainted int x1, Tainted int y1, Tainted int c1) {
     return new Paint{kind: PAINT_LINEAR, color: c0, x0: x0, y0: y0, x1: x1, y1: y1, c1: c1};
 }
 
@@ -100,20 +100,20 @@ export struct DisplayCommand {
     Rect bounds;
     Rect clip;
     Paint paint;
-    int rule;
+    Tainted int rule;
     Segments? segments;
-    List<int>? mask_alpha;
-    int mask_w;
-    int mask_h;
-    int x;
-    int y;
-    int coverage;
-    int opacity;
+    List<Tainted int>? mask_alpha;
+    Tainted int mask_w;
+    Tainted int mask_h;
+    Tainted int x;
+    Tainted int y;
+    Tainted int coverage;
+    Tainted int opacity;
 }
 
 export struct DisplayList {
-    int width;
-    int height;
+    Tainted int width;
+    Tainted int height;
     List<DisplayCommand> commands;
 }
 
@@ -122,29 +122,29 @@ export struct DisplayList {
 export struct Canvas {
     Pixmap pm;
     List<Rect> clips;
-    int opacity;
+    Tainted int opacity;
     bool recording;
     List<DisplayCommand> commands;
-    List<int> budget;
+    List<Tainted int> budget;
 
     Rect clip() { return self.clips[self.clips.len() - 1]; }
 
     // Clips to r (in FX), rounded outward to whole pixels, within the current clip.
     void push_clip(Rect r) {
-        int x0 = fx_floor(r.x);
-        int y0 = fx_floor(r.y);
-        int x1 = fx_ceil(r.right());
-        int y1 = fx_ceil(r.bottom());
+        Tainted int x0 = fx_floor(r.x);
+        Tainted int y0 = fx_floor(r.y);
+        Tainted int x1 = fx_ceil(r.right());
+        Tainted int y1 = fx_ceil(r.bottom());
         Rect parent = self.clip();
         Rect clipped = parent.intersect(rect(x0, y0, x1 - x0, y1 - y0));
         // Canonicalise empty intersections. A disjoint child can otherwise
         // retain an origin beyond the parent surface, which is invalid metadata
         // for a published display-list command even though it draws no pixels.
-        int left = clamp(clipped.x, parent.x, parent.right());
-        int top = clamp(clipped.y, parent.y, parent.bottom());
-        int right = clamp(clipped.right(), parent.x, parent.right());
-        int bottom = clamp(clipped.bottom(), parent.y, parent.bottom());
-        self.clips.push(rect(left, top, int_max(0, right - left), int_max(0, bottom - top)));
+        Tainted int left = clamp_in(clipped.x, parent.x, parent.right());
+        Tainted int top = clamp_in(clipped.y, parent.y, parent.bottom());
+        Tainted int right = clamp_in(clipped.right(), parent.x, parent.right());
+        Tainted int bottom = clamp_in(clipped.bottom(), parent.y, parent.bottom());
+        self.clips.push(rect(left, top, max_in(0, right - left), max_in(0, bottom - top)));
     }
 
     void pop_clip() {
@@ -153,7 +153,7 @@ export struct Canvas {
         }
     }
 
-    void fill_path(Path p, Paint paint, int rule) {
+    void fill_path(Path p, Paint paint, Tainted int rule) {
         // Validate all callers before flatten() can index malformed point streams
         // or allocate unbounded parallel segment arrays.
         int upper_bound = path_flatten_segment_bound(p);
@@ -191,20 +191,20 @@ export struct Canvas {
             return;
         }
         Rect c = self.clip();
-        int px0 = int_max(fx_floor(r.x), c.x);
-        int py0 = int_max(fx_floor(r.y), c.y);
-        int px1 = int_min(fx_ceil(r.right()), c.right());
-        int py1 = int_min(fx_ceil(r.bottom()), c.bottom());
-        for (int y = py0; y < py1; y += 1) {
-            int cov_y = overlap(r.y, r.bottom(), y * FX);
-            for (int x = px0; x < px1; x += 1) {
-                int cov = cov_y * overlap(r.x, r.right(), x * FX);   // up to 65536
+        Tainted int px0 = max_in(fx_floor(r.x), c.x);
+        Tainted int py0 = max_in(fx_floor(r.y), c.y);
+        Tainted int px1 = min_in(fx_ceil(r.right()), c.right());
+        Tainted int py1 = min_in(fx_ceil(r.bottom()), c.bottom());
+        for (Tainted int y = py0; y < py1; y += 1) {
+            Tainted int cov_y = overlap(r.y, r.bottom(), y * FX);
+            for (Tainted int x = px0; x < px1; x += 1) {
+                Tainted int cov = cov_y * overlap(r.x, r.right(), x * FX);   // up to 65536
                 self.blend(x, y, paint, (cov * 255 + 32768) >> 16);
             }
         }
     }
 
-    void fill_round_rect(Rect r, int radius, Paint paint) {
+    void fill_round_rect(Rect r, Tainted int radius, Paint paint) {
         if (radius <= 0) {
             self.fill_rect(r, paint);
         } else {
@@ -212,13 +212,13 @@ export struct Canvas {
         }
     }
 
-    void stroke_round_rect(Rect r, int radius, int width, Paint paint) {
+    void stroke_round_rect(Rect r, Tainted int radius, Tainted int width, Paint paint) {
         self.fill_path(path_round_rect_ring(r, radius, width), paint, FILL_NONZERO);
     }
 
     // Draw a cached glyph/image alpha mask. A recording canvas retains the
     // immutable frame-owned mask as one command rather than expanding it to pixels.
-    void draw_mask(List<int> alpha, int width, int height, int x, int y, Paint paint) {
+    void draw_mask(List<Tainted int> alpha, Tainted int width, Tainted int height, Tainted int x, Tainted int y, Paint paint) {
         // Spaces and other empty glyphs have a valid 0x0 mask.
         if (width == 0 && height == 0 && alpha.len() == 0) { return; }
         if (width < 1 || height < 1 || width > alpha.len() / height ||
@@ -245,7 +245,7 @@ export struct Canvas {
             }
             // Snapshot cached glyph pixels into frame-owned storage. A later font
             // cache eviction/rebuild must not change an already-recorded frame.
-            List<int> mask_copy = new List<int>();
+            List<Tainted int> mask_copy = new List<Tainted int>();
             for (int i = 0; i < alpha.len(); i += 1) { mask_copy.push(alpha[i]); }
             DisplayCommand cmd = new DisplayCommand{
                 kind: DISPLAY_MASK, bounds: rect(0, 0, 0, 0), clip: c,
@@ -256,29 +256,29 @@ export struct Canvas {
             display_list_append(self, cmd, alpha.len(), alpha.len() * 8);
             return;
         }
-        int x0 = int_max(x, c.x);
-        int x1 = int_min(x + width, c.right());
-        int y0 = int_max(y, c.y);
-        int y1 = int_min(y + height, c.bottom());
-        for (int yy = y0; yy < y1; yy += 1) {
-            int row = (yy - y) * width;
-            for (int xx = x0; xx < x1; xx += 1) {
-                int a = alpha[row + xx - x];
+        Tainted int x0 = max_in(x, c.x);
+        Tainted int x1 = min_in(x + width, c.right());
+        Tainted int y0 = max_in(y, c.y);
+        Tainted int y1 = min_in(y + height, c.bottom());
+        for (Tainted int yy = y0; yy < y1; yy += 1) {
+            Tainted int row = (yy - y) * width;
+            for (Tainted int xx = x0; xx < x1; xx += 1) {
+                Tainted int a = alpha[row + xx - x];
                 if (a > 0) { self.blend(xx, yy, paint, a); }
             }
         }
     }
 
     // Puts paint at (x, y) with coverage 0..255.
-    void blend(int x, int y, Paint paint, int coverage) {
+    void blend(Tainted int x, Tainted int y, Paint paint, Tainted int coverage) {
         // Keep the primitive safe even when called directly rather than through
         // fill_rect/fill_path/draw_mask. This also makes replayed blend commands
         // obey the same clip and surface boundary as every other command.
         if (x < 0 || y < 0 || x >= self.pm.w || y >= self.pm.h) { return; }
         Rect c = self.clip();
         if (x < c.x || y < c.y || x >= c.right() || y >= c.bottom()) { return; }
-        int bounded_coverage = clamp(coverage, 0, 255);
-        int bounded_opacity = clamp(self.opacity, 0, 255);
+        Tainted int bounded_coverage = clamp_in(coverage, 0, 255);
+        Tainted int bounded_opacity = clamp_in(self.opacity, 0, 255);
         if (bounded_coverage == 0 || bounded_opacity == 0) { return; }
         if (self.recording) {
             DisplayCommand cmd = new DisplayCommand{
@@ -289,10 +289,10 @@ export struct Canvas {
             display_list_append(self, cmd, 0, 0);
             return;
         }
-        int cv = div255(bounded_coverage * bounded_opacity);
+        Tainted int cv = div255(bounded_coverage * bounded_opacity);
         if (cv <= 0) { return; }
-        int src = scale_px(premultiply(paint_at(paint, x, y)), cv);
-        int i = y * self.pm.w + x;
+        Tainted int src = scale_px(premultiply(paint_at(paint, x, y)), cv);
+        Tainted int i = y * self.pm.w + x;
         self.pm.px[i] = over(src, self.pm.px[i]);
     }
 }
@@ -302,7 +302,7 @@ export Canvas new_canvas(Pixmap pm) {
     clips.push(rect(0, 0, pm.w, pm.h));
     return new Canvas{
         pm: pm, clips: clips, opacity: 255, recording: false,
-        commands: new List<DisplayCommand>(), budget: new List<int>()
+        commands: new List<DisplayCommand>(), budget: new List<Tainted int>()
     };
 }
 
@@ -316,7 +316,7 @@ export Canvas new_recording_canvas(Pixmap pm) {
     return cv;
 }
 
-export bool display_list_payload_fits(Canvas cv, int payload, int bytes) {
+export Tainted bool display_list_payload_fits(Canvas cv, Tainted int payload, Tainted int bytes) {
     // One element-count limit and one byte limit cover all retained payloads.
     // Charge command metadata before publishing a new command.
     if (!cv.recording || cv.budget.len() != 2 ||
@@ -329,7 +329,7 @@ export bool display_list_payload_fits(Canvas cv, int payload, int bytes) {
     return payload <= MAX_DISPLAY_SEGMENTS - cv.budget[0];
 }
 
-export bool display_mask_admissible(Canvas cv, int width, int height, int pixels) {
+export Tainted bool display_mask_admissible(Canvas cv, Tainted int width, Tainted int height, Tainted int pixels) {
     if (pixels < 0 || pixels > MAX_DISPLAY_MASK_PIXELS || width < 0 || height < 0) {
         return false;
     }
@@ -341,7 +341,7 @@ export bool display_mask_admissible(Canvas cv, int width, int height, int pixels
     return display_list_payload_fits(cv, pixels, pixels * 8);
 }
 
-export void display_list_append(Canvas cv, DisplayCommand cmd, int payload, int bytes) {
+export void display_list_append(Canvas cv, DisplayCommand cmd, Tainted int payload, Tainted int bytes) {
     // Recheck at publication: callers must not bypass admission or exceed a
     // budget after a prior pre-allocation check.
     if (!display_list_payload_fits(cv, payload, bytes)) {
@@ -356,8 +356,8 @@ export void display_list_append(Canvas cv, DisplayCommand cmd, int payload, int 
 // Copy nested variable-sized payloads as well as the outer command sequence.
 // Capstan Lists are mutable values; copying only DisplayCommand structs would leave
 // path segments and glyph alpha shared with the recorder.
-List<int> display_alpha_copy(List<int> source) {
-    List<int> copy = new List<int>();
+List<Tainted int> display_alpha_copy(List<Tainted int> source) {
+    List<Tainted int> copy = new List<Tainted int>();
     for (int i = 0; i < source.len(); i += 1) { copy.push(source[i]); }
     return copy;
 }
@@ -371,17 +371,17 @@ Segments display_segments_copy(Segments source) {
     };
 }
 
-export bool display_snapshot_fits(Canvas cv) {
+export Tainted bool display_snapshot_fits(Canvas cv) {
     if (cv.commands.len() > MAX_DISPLAY_COMMANDS || cv.budget.len() != 2 ||
         cv.budget[0] < 0 || cv.budget[0] > MAX_DISPLAY_SEGMENTS ||
         cv.budget[1] < 0 || cv.budget[1] > MAX_DISPLAY_PAYLOAD_BYTES) { return false; }
-    int payload = 0;
-    int payload_bytes = cv.commands.len() * DISPLAY_COMMAND_BUDGET_BYTES;
+    Tainted int payload = 0;
+    Tainted int payload_bytes = cv.commands.len() * DISPLAY_COMMAND_BUDGET_BYTES;
     if (payload_bytes > MAX_DISPLAY_PAYLOAD_BYTES) { return false; }
     for (int i = 0; i < cv.commands.len(); i += 1) {
         DisplayCommand cmd = cv.commands[i];
         if (let segments = cmd.segments) {
-            int n = segments.x0.len();
+            Tainted int n = segments.x0.len();
             if (n > MAX_DISPLAY_SEGMENTS_PER_PATH || segments.y0.len() != n ||
                 segments.x1.len() != n || segments.y1.len() != n ||
                 n > MAX_DISPLAY_SEGMENTS - payload ||
@@ -414,7 +414,7 @@ export DisplayList finish_display_list(Canvas cv) {
     for (int i = 0; i < cv.commands.len(); i += 1) {
         DisplayCommand cmd = cv.commands[i];
         Segments? owned_segments = none;
-        List<int>? owned_alpha = none;
+        List<Tainted int>? owned_alpha = none;
         if (let segments = cmd.segments) {
             owned_segments = display_segments_copy(segments);
         }
@@ -441,7 +441,7 @@ const int MAX_DISPLAY_COORD = MAX_PIXMAP_SIDE * FX * 2;
 
 // Glyph masks are an internal raster primitive and a public display-list payload.
 // Enforce one canonical alpha representation at both boundaries.
-export bool display_mask_alpha_valid(List<int> alpha) {
+export bool display_mask_alpha_valid(List<Tainted int> alpha) {
     if (alpha.len() > MAX_DISPLAY_MASK_PIXELS) { return false; }
     for (int i = 0; i < alpha.len(); i += 1) {
         if (alpha[i] < 0 || alpha[i] > 255) { return false; }
@@ -449,20 +449,20 @@ export bool display_mask_alpha_valid(List<int> alpha) {
     return true;
 }
 
-export bool display_coord_valid(int v) { return v >= -MAX_DISPLAY_COORD && v <= MAX_DISPLAY_COORD; }
+export Tainted bool display_coord_valid(Tainted int v) { return v >= -MAX_DISPLAY_COORD && v <= MAX_DISPLAY_COORD; }
 
-bool display_rect_valid(Rect r) {
+Tainted bool display_rect_valid(Rect r) {
     if (!display_coord_valid(r.x) || !display_coord_valid(r.y) || r.w < 0 || r.h < 0 ||
         r.w > MAX_DISPLAY_COORD * 2 || r.h > MAX_DISPLAY_COORD * 2) { return false; }
     return display_coord_valid(r.x + r.w) && display_coord_valid(r.y + r.h);
 }
 
-export bool display_clip_valid(Rect r, int width, int height) {
+export Tainted bool display_clip_valid(Rect r, Tainted int width, Tainted int height) {
     if (r.x < 0 || r.y < 0 || r.w < 0 || r.h < 0 || r.x > width || r.y > height) { return false; }
     return r.w <= width - r.x && r.h <= height - r.y;
 }
 
-export bool display_paint_valid(Paint p) {
+export Tainted bool display_paint_valid(Paint p) {
     if (p.color < 0 || p.color > 4294967295) { return false; }
     if (p.kind == PAINT_SOLID) { return true; }
     if (p.kind != PAINT_LINEAR || p.c1 < 0 || p.c1 > 4294967295) { return false; }
@@ -470,7 +470,7 @@ export bool display_paint_valid(Paint p) {
         display_coord_valid(p.x1) && display_coord_valid(p.y1);
 }
 
-int display_sort_levels(int n) {
+int display_sort_levels(Tainted int n) {
     int levels = 1;
     while (n > 1) { n = (n + 1) / 2; levels += 1; }
     return levels;
@@ -489,15 +489,15 @@ export bool display_list_valid(DisplayList dl, Pixmap pm) {
     if (!pixmap_size_valid(pm.w, pm.h) || pm.px.len() != pm.w * pm.h ||
         dl.width != pm.w || dl.height != pm.h || dl.commands.len() > MAX_DISPLAY_COMMANDS) { return false; }
 
-    int payload = 0;
+    Tainted int payload = 0;
     // Charge a conservative record size for each command plus its variable payload.
-    int payload_bytes = dl.commands.len() * DISPLAY_COMMAND_BUDGET_BYTES;
+    Tainted int payload_bytes = dl.commands.len() * DISPLAY_COMMAND_BUDGET_BYTES;
     if (payload_bytes > MAX_DISPLAY_PAYLOAD_BYTES) { return false; }
 
     // Charge command traversal and the scratch-surface copy plus final commit.
     // Rendering never writes the caller's surface until the entire frame succeeds.
-    int work = dl.commands.len();
-    int surface_pixels = pm.w * pm.h;
+    Tainted int work = dl.commands.len();
+    Tainted int surface_pixels = pm.w * pm.h;
     if (surface_pixels > (MAX_DISPLAY_WORK - work) / 2) { return false; }
     work += 2 * surface_pixels;
 
@@ -508,12 +508,12 @@ export bool display_list_valid(DisplayList dl, Pixmap pm) {
 
         if (cmd.kind == DISPLAY_RECT) {
             if (!display_command_payload_empty(cmd) || !display_rect_valid(cmd.bounds)) { return false; }
-            int x0 = int_max(fx_floor(cmd.bounds.x), cmd.clip.x);
-            int y0 = int_max(fx_floor(cmd.bounds.y), cmd.clip.y);
-            int x1 = int_min(fx_ceil(cmd.bounds.right()), cmd.clip.right());
-            int y1 = int_min(fx_ceil(cmd.bounds.bottom()), cmd.clip.bottom());
-            int width = int_max(0, x1 - x0);
-            int height = int_max(0, y1 - y0);
+            Tainted int x0 = max_in(fx_floor(cmd.bounds.x), cmd.clip.x);
+            Tainted int y0 = max_in(fx_floor(cmd.bounds.y), cmd.clip.y);
+            Tainted int x1 = min_in(fx_ceil(cmd.bounds.right()), cmd.clip.right());
+            Tainted int y1 = min_in(fx_ceil(cmd.bounds.bottom()), cmd.clip.bottom());
+            Tainted int width = max_in(0, x1 - x0);
+            Tainted int height = max_in(0, y1 - y0);
             if (height > 0 && width > (MAX_DISPLAY_WORK - work) / height) { return false; }
             work += width * height;
 
@@ -521,7 +521,7 @@ export bool display_list_valid(DisplayList dl, Pixmap pm) {
             if (let _alpha = cmd.mask_alpha) { return false; }
             if (cmd.rule != FILL_NONZERO && cmd.rule != FILL_EVENODD) { return false; }
             if (let seg = cmd.segments) {
-                int n = seg.x0.len();
+                Tainted int n = seg.x0.len();
                 if (n > MAX_DISPLAY_SEGMENTS_PER_PATH || seg.y0.len() != n ||
                     seg.x1.len() != n || seg.y1.len() != n ||
                     n > MAX_DISPLAY_SEGMENTS - payload ||
@@ -530,36 +530,36 @@ export bool display_list_valid(DisplayList dl, Pixmap pm) {
                 payload_bytes += n * 32;
 
                 if (n > 0) {
-                    int min_x = int_min(seg.x0[0], seg.x1[0]);
-                    int max_x = int_max(seg.x0[0], seg.x1[0]);
-                    int min_y = int_min(seg.y0[0], seg.y1[0]);
-                    int max_y = int_max(seg.y0[0], seg.y1[0]);
+                    Tainted int min_x = min_in(seg.x0[0], seg.x1[0]);
+                    Tainted int max_x = max_in(seg.x0[0], seg.x1[0]);
+                    Tainted int min_y = min_in(seg.y0[0], seg.y1[0]);
+                    Tainted int max_y = max_in(seg.y0[0], seg.y1[0]);
                     for (int j = 0; j < n; j += 1) {
                         if (!display_coord_valid(seg.x0[j]) || !display_coord_valid(seg.y0[j]) ||
                             !display_coord_valid(seg.x1[j]) || !display_coord_valid(seg.y1[j])) { return false; }
-                        min_x = int_min(min_x, int_min(seg.x0[j], seg.x1[j]));
-                        max_x = int_max(max_x, int_max(seg.x0[j], seg.x1[j]));
-                        min_y = int_min(min_y, int_min(seg.y0[j], seg.y1[j]));
-                        max_y = int_max(max_y, int_max(seg.y0[j], seg.y1[j]));
+                        min_x = min_in(min_x, min_in(seg.x0[j], seg.x1[j]));
+                        max_x = max_in(max_x, max_in(seg.x0[j], seg.x1[j]));
+                        min_y = min_in(min_y, min_in(seg.y0[j], seg.y1[j]));
+                        max_y = max_in(max_y, max_in(seg.y0[j], seg.y1[j]));
                     }
 
-                    int x0 = int_max(fx_floor(min_x), cmd.clip.x);
-                    int x1 = int_min(fx_ceil(max_x), cmd.clip.right());
-                    int width = int_max(0, x1 - x0);
-                    int y0 = int_max(fx_floor(min_y), cmd.clip.y);
-                    int y1 = int_min(fx_ceil(max_y), cmd.clip.bottom());
-                    int rows = int_max(0, y1 - y0);
+                    Tainted int x0 = max_in(fx_floor(min_x), cmd.clip.x);
+                    Tainted int x1 = min_in(fx_ceil(max_x), cmd.clip.right());
+                    Tainted int width = max_in(0, x1 - x0);
+                    Tainted int y0 = max_in(fx_floor(min_y), cmd.clip.y);
+                    Tainted int y1 = min_in(fx_ceil(max_y), cmd.clip.bottom());
+                    Tainted int rows = max_in(0, y1 - y0);
 
                     // Charge validation and edge orientation, scratch setup,
                     // each row's n-edge scan, all 16 crossing builds/traversals,
                     // stable merge-sort comparisons AND copies, and pixel blending.
                     // display_sort_levels() is ceil(log2(n)) + 1, deliberately
                     // conservative for the runtime's stable merge sort.
-                    int base = 8 * n + 2 * width;
+                    Tainted int base = 8 * n + 2 * width;
                     if (base > MAX_DISPLAY_WORK - work) { return false; }
                     work += base;
                     int row_factor = 1 + SUBSAMPLES * (3 + 2 * display_sort_levels(n));
-                    int per_row = width + SUBSAMPLES + 1 + n * row_factor;
+                    Tainted int per_row = width + SUBSAMPLES + 1 + n * row_factor;
                     if (rows > 0 && per_row > (MAX_DISPLAY_WORK - work) / rows) { return false; }
                     work += rows * per_row;
                 }
@@ -649,103 +649,103 @@ export void execute_display_list(DisplayList dl, Pixmap pm) {
 }
 
 // How much of the pixel [p, p + FX) lies in [a, b), in FX.
-export int overlap(int a, int b, int p) {
-    return int_max(0, int_min(b, p + FX) - int_max(a, p));
+export Tainted int overlap(Tainted int a, Tainted int b, Tainted int p) {
+    return max_in(0, min_in(b, p + FX) - max_in(a, p));
 }
 
 // The paint's straight colour at the centre of pixel (x, y).
-int paint_at(Paint paint, int x, int y) {
+Tainted int paint_at(Paint paint, Tainted int x, Tainted int y) {
     if (paint.kind == PAINT_SOLID) { return paint.color; }
-    int dx = paint.x1 - paint.x0;
-    int dy = paint.y1 - paint.y0;
-    int len2 = fx_mul(dx, dx) + fx_mul(dy, dy);
+    Tainted int dx = paint.x1 - paint.x0;
+    Tainted int dy = paint.y1 - paint.y0;
+    Tainted int len2 = fx_mul(dx, dx) + fx_mul(dy, dy);
     if (len2 <= 0) { return paint.color; }
-    int qx = x * FX + FX_HALF - paint.x0;
-    int qy = y * FX + FX_HALF - paint.y0;
-    int dot = fx_mul(qx, dx) + fx_mul(qy, dy);
-    return mix(paint.color, paint.c1, mul_div(clamp(dot, 0, len2), 255, len2));
+    Tainted int qx = x * FX + FX_HALF - paint.x0;
+    Tainted int qy = y * FX + FX_HALF - paint.y0;
+    Tainted int dot = fx_mul(qx, dx) + fx_mul(qy, dy);
+    return mix_in(paint.color, paint.c1, mul_div(clamp_in(dot, 0, len2), 255, len2));
 }
 
 // ---- scanline fill -----------------------------------------------------------------
 
-export void fill_segments(Canvas cv, Segments s, Paint paint, int rule) {
-    int n = s.x0.len();
+export void fill_segments(Canvas cv, Segments s, Paint paint, Tainted int rule) {
+    Tainted int n = s.x0.len();
     if (n == 0) { return; }
     // Orient every segment downwards, remembering its winding direction.
-    List<int> ex0 = new List<int>();
-    List<int> ey0 = new List<int>();
-    List<int> ex1 = new List<int>();
-    List<int> ey1 = new List<int>();
+    List<Tainted int> ex0 = new List<Tainted int>();
+    List<Tainted int> ey0 = new List<Tainted int>();
+    List<Tainted int> ex1 = new List<Tainted int>();
+    List<Tainted int> ey1 = new List<Tainted int>();
     List<int> dir = new List<int>();
-    int minx = UNBOUNDED;
-    int miny = UNBOUNDED;
-    int maxx = -UNBOUNDED;
-    int maxy = -UNBOUNDED;
+    Tainted int minx = UNBOUNDED;
+    Tainted int miny = UNBOUNDED;
+    Tainted int maxx = -UNBOUNDED;
+    Tainted int maxy = -UNBOUNDED;
     for (int i = 0; i < n; i += 1) {
         if (s.y0[i] < s.y1[i]) {
             ex0.push(s.x0[i]); ey0.push(s.y0[i]); ex1.push(s.x1[i]); ey1.push(s.y1[i]); dir.push(1);
         } else {
             ex0.push(s.x1[i]); ey0.push(s.y1[i]); ex1.push(s.x0[i]); ey1.push(s.y0[i]); dir.push(-1);
         }
-        minx = int_min(minx, int_min(s.x0[i], s.x1[i]));
-        maxx = int_max(maxx, int_max(s.x0[i], s.x1[i]));
-        miny = int_min(miny, int_min(s.y0[i], s.y1[i]));
-        maxy = int_max(maxy, int_max(s.y0[i], s.y1[i]));
+        minx = min_in(minx, min_in(s.x0[i], s.x1[i]));
+        maxx = max_in(maxx, max_in(s.x0[i], s.x1[i]));
+        miny = min_in(miny, min_in(s.y0[i], s.y1[i]));
+        maxy = max_in(maxy, max_in(s.y0[i], s.y1[i]));
     }
     Rect c = cv.clip();
-    int px0 = int_max(fx_floor(minx), c.x);
-    int px1 = int_min(fx_ceil(maxx), c.right());
-    int py0 = int_max(fx_floor(miny), c.y);
-    int py1 = int_min(fx_ceil(maxy), c.bottom());
+    Tainted int px0 = max_in(fx_floor(minx), c.x);
+    Tainted int px1 = min_in(fx_ceil(maxx), c.right());
+    Tainted int py0 = max_in(fx_floor(miny), c.y);
+    Tainted int py1 = min_in(fx_ceil(maxy), c.bottom());
     if (px0 >= px1 || py0 >= py1) { return; }
-    int width = px1 - px0;
-    List<int> cov = new List<int>();
-    List<int> diff = new List<int>();
+    Tainted int width = px1 - px0;
+    List<Tainted int> cov = new List<Tainted int>();
+    List<Tainted int> diff = new List<Tainted int>();
     for (int k = 0; k <= width; k += 1) {
         cov.push(0);
         diff.push(0);
     }
-    List<int> row = new List<int>();         // segments that touch the current row
-    List<int> keys = new List<int>();        // crossings of one sub-scanline
-    int lo_x = px0 * FX;
-    int hi_x = px1 * FX;
-    for (int y = py0; y < py1; y += 1) {
-        int top = y * FX;
-        int bot = top + FX;
+    List<int> row = new List<int>();                         // segments that touch the current row
+    List<Tainted int> keys = new List<Tainted int>();        // crossings of one sub-scanline
+    Tainted int lo_x = px0 * FX;
+    Tainted int hi_x = px1 * FX;
+    for (Tainted int y = py0; y < py1; y += 1) {
+        Tainted int top = y * FX;
+        Tainted int bot = top + FX;
         row = new List<int>();
         for (int e = 0; e < n; e += 1) {
             if (ey0[e] < bot && ey1[e] > top) { row.push(e); }
         }
         if (row.len() == 0) { continue; }
         for (int sub = 0; sub < SUBSAMPLES; sub += 1) {
-            int sy = top + sub * SUB_STEP + SUB_STEP / 2;
-            keys = new List<int>();
+            Tainted int sy = top + sub * SUB_STEP + SUB_STEP / 2;
+            keys = new List<Tainted int>();
             for (int r = 0; r < row.len(); r += 1) {
                 int ei = row[r];
                 if (ey0[ei] <= sy && sy < ey1[ei]) {
-                    int x = ex0[ei] + mul_div(sy - ey0[ei], ex1[ei] - ex0[ei], ey1[ei] - ey0[ei]);
+                    Tainted int x = ex0[ei] + mul_div(sy - ey0[ei], ex1[ei] - ex0[ei], ey1[ei] - ey0[ei]);
                     // Sort key: x in the high bits, direction (0 down-left, 2 up) in the low two.
                     keys.push(x * 4 + dir[ei] + 1);
                 }
             }
             keys.sort();
-            int wind = 0;
+            Tainted int wind = 0;
             for (int q = 0; q + 1 < keys.len(); q += 1) {
                 wind += (keys[q] & 3) - 1;
-                bool inside = wind != 0;
+                Tainted bool inside = wind != 0;
                 if (rule == FILL_EVENODD) { inside = (wind & 1) != 0; }
                 if (inside) {
-                    int xa = clamp(keys[q] >> 2, lo_x, hi_x);
-                    int xb = clamp(keys[q + 1] >> 2, lo_x, hi_x);
+                    Tainted int xa = clamp_in(keys[q] >> 2, lo_x, hi_x);
+                    Tainted int xb = clamp_in(keys[q + 1] >> 2, lo_x, hi_x);
                     add_span(cov, diff, xa - lo_x, xb - lo_x);
                 }
             }
         }
-        int run = 0;
+        Tainted int run = 0;
         for (int x2 = 0; x2 < width; x2 += 1) {
             run += diff[x2];
-            int total = cov[x2] + run;
-            if (total > 0) { cv.blend(px0 + x2, y, paint, (int_min(total, FULL_COVER) * 255 + FULL_COVER / 2) / FULL_COVER); }
+            Tainted int total = cov[x2] + run;
+            if (total > 0) { cv.blend(px0 + x2, y, paint, (min_in(total, FULL_COVER) * 255 + FULL_COVER / 2) / FULL_COVER); }
             cov[x2] = 0;
             diff[x2] = 0;
         }
@@ -755,16 +755,16 @@ export void fill_segments(Canvas cv, Segments s, Paint paint, int rule) {
 }
 
 // Adds the span [a, b) (in FX, relative to the row's first pixel) to one sub-scanline.
-void add_span(List<int> cov, List<int> diff, int a, int b) {
+void add_span(List<Tainted int> cov, List<Tainted int> diff, Tainted int a, Tainted int b) {
     if (b <= a) { return; }
-    int ia = a >> 8;
-    int ib = b >> 8;
+    Tainted int ia = a >> 8;
+    Tainted int ib = b >> 8;
     if (ia == ib) {
         cov[ia] += b - a;
         return;
     }
     cov[ia] += FX - (a & 255);
-    int next = ia + 1;
+    Tainted int next = ia + 1;
     if (next < ib) {
         diff[next] += FX;
         diff[ib] -= FX;

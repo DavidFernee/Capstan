@@ -2,8 +2,8 @@
 // independently, with Python's hashlib and hmac and its own copy of the typed encoding, by
 // tests/aldis/check.py, which fails if any differs. Inputs are the byte patterns of aldis_pat.
 
-List<int> aldis_pat(int n, int v) {
-    List<int> out = new List<int>();
+List<Tainted int> aldis_pat(int n, int v) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
     return out;
 }
@@ -13,64 +13,64 @@ SeachestModule kat_module() {
 }
 
 const string KAT_ENC = "2a000000030a1118";
-const string KAT_P4_SK_OPK = "7989fda80dc415f4802986f52a53d178e5b0ec1323f1f484b76d7177873c18ccc281857eb6f7898f18c7bb0981ad910b";
-const string KAT_P4_SK_NO_OPK = "1d939249fae5decb13c1c87273c51392543fefd35190e605ca09c22b14ac008984a3ec1ffe4e8bf57777f8d6a17da46b";
-const string KAT_P5_MK = "f785768067e09b1467357c5acf4ef441fd81412d4c7897b406425a6807d8f5e612500bb43ac61ed58feb3659cf25fa72";
-const string KAT_P5_CK1 = "cb73238b0dde28dfd056ed7b9334a07416fce2fa7f58384733526ac97db17d49a5ad98521a72ebc16432d9645de8ddf4";
-const string KAT_P5_CK3 = "3dd87dcfd1ee643b427335e05190384956aa48af8cea6c30aaed4d80246b26e0387d13c1342655dd6d9090e6a4a2a049";
-const string KAT_P5_MK3_LAST = "cb98d8d3f8886aad";
+const string KAT_P4_SK_OPK = "690d5d13c239ab2dfc142a6376978816d094aa300d24e395237eae2356548171";
+const string KAT_P4_SK_NO_OPK = "7e9bf3d71cad07fb5f6bb727b34aa78a5e817e5151324769c77542d325b41ec0";
+const string KAT_P5_MK = "cbd7548e0057e70a0c566514e2ad579f90b15dd6b9dcd58b9c4a68f2fd6191c2";
+const string KAT_P5_CK1 = "966e8c0b8e6c3d4f9cbc69d180fb1a30b5c87ce0ad0964233bcd4d06bb7a4912";
+const string KAT_P5_CK3 = "e1871b1759c5f2d720fb1bf7429a7ce2adf406b77185c229b5f5628b7e9da1c9";
+const string KAT_P5_MK3 = "1866829b7fc5625fbfe06940a74e9dcea48916f138f3425420fa65c5db181ae4";
 const string KAT_TRANSCRIPT_OPK = "7b74239bbbb140e39891408c539396b82936bee9e10e022e6e4b1d7210dd538f0429353c0902edfb5bfb5cbef159bce7";
 const string KAT_TRANSCRIPT_NO_OPK = "f69d0543bf11eef90fb434fcd6bf1bed633882cb7b0887e3be27f457e7ada77b82d92eb7f56d5b33feae3b10b9436b3f";
 const string KAT_RECORD_MESSAGE = "1f838f0b57d4248fd127e7c6bedd7434e761e1e692b7fe75897dd9df6c7478a8b028a307f2cc3b0c0fb30a7ec881484f";
 
 test "typed encoding: tag, four-byte big-endian length, bytes" {
-    List<int> b = new List<int>();
+    List<Tainted int> b = new List<Tainted int>();
     b.push(10);
     b.push(17);
     b.push(24);
     assert(aldis_hex(aldis_enc(42, b)) == KAT_ENC);
 }
 
-test "P4 key schedule: SK with a one-time prekey" {
-    SeachestModule m = kat_module();
-    List<int>? d4 = aldis_pat(48, 4);
-    List<int>? ss = aldis_pat(32, 5);
-    match (aldis_p4_kdf(m, aldis_pat(48, 1), aldis_pat(48, 2), aldis_pat(48, 3), d4, ss, aldis_pat(48, 6))) {
-        case Ok(sk) { assert(aldis_hex(sk) == KAT_P4_SK_OPK); }
-        case Error(_why) { assert(false); }
+// A secret's bytes never leave Seachest, so each is checked by the AES-256 key it leads to (probe,
+// in agree_double.cap), against the key the Python model derives in the same way.
+bool leads_to(AldisWork w, AldisSecret s, SeachestUsage usage, string key) {
+    match (seachest_aead_key_import(w.m, test_unhex(key))) {
+        case Ok(k, _a) { return same_key(w.m, probe(w, s, usage), k); }
+        case Error(_why) { return false; }
     }
 }
 
-test "P4 key schedule: SK without a one-time prekey" {
-    SeachestModule m = kat_module();
-    List<int>? ss = aldis_pat(32, 5);
-    match (aldis_p4_kdf(m, aldis_pat(48, 1), aldis_pat(48, 2), aldis_pat(48, 3), none, ss, aldis_pat(48, 6))) {
-        case Ok(sk) { assert(aldis_hex(sk) == KAT_P4_SK_NO_OPK); }
-        case Error(_why) { assert(false); }
-    }
+AldisSecret shared(AldisWork w, List<Tainted int> bytes) { return test_got(test_secret(w, SeachestUsage.Shared, bytes)); }
+
+test "P4 key schedule: SK with a one-time prekey, and without" {
+    AldisWork w = test_work(kat_module());
+    AldisSecret d1 = shared(w, aldis_pat(48, 1));
+    AldisSecret d2 = shared(w, aldis_pat(48, 2));
+    AldisSecret d3 = shared(w, aldis_pat(48, 3));
+    AldisSecret ss = shared(w, aldis_pat(32, 5));
+    AldisSecret with_opk = test_got(aldis_p4_kdf(w, d1, d2, d3, shared(w, aldis_pat(48, 4)), ss, aldis_pat(48, 6)));
+    assert(leads_to(w, with_opk, SeachestUsage.Root, KAT_P4_SK_OPK));
+    AldisSecret without = test_got(aldis_p4_kdf(w, d1, d2, d3, none, ss, aldis_pat(48, 6)));
+    assert(leads_to(w, without, SeachestUsage.Root, KAT_P4_SK_NO_OPK));
+    assert(!leads_to(w, without, SeachestUsage.Root, KAT_P4_SK_OPK));
 }
 
-test "P5 chain: one step gives the message key and the next chain key" {
-    SeachestModule m = kat_module();
-    List<int>? ck = aldis_pat(48, 9);
-    match (aldis_chain_step(m, ck)) {
+test "P5 chain: three steps give their message keys and the chain key after them" {
+    AldisWork w = test_work(kat_module());
+    AldisSecret? ck = test_got(test_secret(w, SeachestUsage.Chain, aldis_pat(48, 9)));
+    match (aldis_chain_step(w, ck)) {
         case Ok(next, mk) {
-            assert(aldis_hex(mk) == KAT_P5_MK);
-            assert(aldis_hex(next) == KAT_P5_CK1);
+            assert(leads_to(w, mk, SeachestUsage.Message, KAT_P5_MK));
+            assert(leads_to(w, next, SeachestUsage.Chain, KAT_P5_CK1));
         }
         case Error(_why) { assert(false); }
     }
-}
-
-test "P5 chain: chain G 3 agrees with three steps" {
-    SeachestModule m = kat_module();
-    List<int>? ck = aldis_pat(48, 9);
-    match (aldis_chain(m, 3, ck)) {
+    match (aldis_chain(w, 3, ck)) {
         case Ok(mks, last) {
             assert(mks.len() == 3);
-            assert(aldis_hex(mks[0]) == KAT_P5_MK);
-            assert(aldis_hex(aldis_slice(mks[2], 0, 8)) == KAT_P5_MK3_LAST);
-            assert(aldis_hex(last) == KAT_P5_CK3);
+            assert(leads_to(w, mks[0], SeachestUsage.Message, KAT_P5_MK));
+            assert(leads_to(w, mks[2], SeachestUsage.Message, KAT_P5_MK3));
+            assert(leads_to(w, last, SeachestUsage.Chain, KAT_P5_CK3));
         }
         case Error(_why) { assert(false); }
     }
@@ -110,7 +110,7 @@ test "P4 transcript: SHA-384(T) without a one-time prekey, with PQLR" {
 
 test "P4 signed records: SHA-384 of the signed message" {
     SeachestModule m = kat_module();
-    List<int> msg = aldis_record_message(aldis_pat(48, 90), ALDIS_TAG_SPK, 7, 1900000000, aldis_pat(ALDIS_P384_POINT, 91));
+    List<Tainted int> msg = aldis_record_message(aldis_pat(48, 90), ALDIS_TAG_SPK, 7, 1900000000, aldis_pat(ALDIS_P384_POINT, 91));
     match (aldis_sha384(m, msg)) {
         case Ok(h) { assert(aldis_hex(h) == KAT_RECORD_MESSAGE); }
         case Error(_why) { assert(false); }

@@ -19,7 +19,7 @@ Every claim refers to a document, implementation path or test in the repository.
 
 | Adversary | Capability assumed | Capstan's defence |
 |---|---|---|
-| **A1. Remote or local user of a Capstan program** (the main adversary) | Controls any input the program reads: standard input, files, environment variables | Input arrives as `Tainted`; it reaches queries, commands, logs, HTML, files and policies only through validators and escapers, or an audited `trust()`. Source-level checked operations reject invalid bounds and stop on specified overflow; this does not make the C runtime, compiler, libc or host platform memory-safe (section 5) |
+| **A1. Remote or local user of a Capstan program** (the main adversary) | Controls any input the program reads: standard input, files, environment variables | Input arrives as `Tainted`; it reaches queries, commands, logs, HTML, files and policies only through validators and escapers. Source-level checked operations reject invalid bounds and stop on specified overflow; this does not make the C runtime, compiler, libc or host platform memory-safe (section 5) |
 | **A2. A well-meaning developer who makes mistakes** | Writes ordinary code under time pressure | Targeted static checks reject specified prohibited constructs with CWE-labelled diagnostics; they do not prove every application free of every weakness. `--strict` and `--release` add stricter checks, including mandatory denial tests for policies |
 | **A3. A supplier of hostile source to the compiler** | Gives the compiler arbitrary bytes as source | The compiler reads source as `Tainted` and emits text into C only through `validate_ident()`, `validate_int()` and `escape_c()`; mutation fuzzing checks that corrupted programs never crash or hang it and that accepted programs give valid C ([TESTING.md](../TESTING.md), fuzz); 100,000-deep nesting gets a diagnostic, not a crash (limits) |
 | **A4. Someone who tampers with a compiler binary or build** | Replaces a compiler binary, C compiler or build input with one that inserts flaws | The compiler's self-hosting fixpoint and diverse bootstrap checks provide evidence about compiler reproduction, not a proof against a malicious toolchain. The release workflow defines SHA-256 checksums, keyless Sigstore signatures, CycloneDX/SPDX SBOMs and GitHub artifact attestations; each published release still requires verification of its actual assets and attestations |
@@ -191,3 +191,15 @@ The exact-head assurance recheck associated with issue #428 found the allocator/
 
 A program Capstan accepts that contains a weakness it claims to prevent, or any way around its
 checks, is a vulnerability: see [SECURITY.md](../../SECURITY.md).
+
+Triage of every in-scope finding records a CVSS v4.0 Base (CVSS-B) vector and score, computed with
+the pinned calculator. In scope are every vulnerability in Capstan's own deliverables (the compiler,
+CCAM, lowering, the native backend, the runtime, the host adapters, the standard library, the
+toolchain and the release artefacts) and any failure of a language guarantee in a program the
+compiler admits; application logic in user programs is not. Under the severity gate adopted on
+23 December 2026, any unresolved in-scope finding at 4.0 or higher, or without a vector, blocks the
+1.0 release, with no waivers. Library code is scored for the worst case any admitted program
+allows, chains are scored as the chain, and the highest defensible rating governs. The residual
+risks in section 7 are not accepted risks under the gate: any of them that becomes a finding at
+4.0 or higher must be fixed and retested. The rule and its definitions are in the
+[release scorecard](V1-RELEASE-SCORECARD.md#severity-gate).

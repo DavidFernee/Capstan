@@ -16,6 +16,7 @@
 // only ccam_m_validate makes, and works on its own copy of the resolved program.
 
 import "ccam_m_labels.cap";
+import "ccam_m_choices.cap";
 
 // ---------------------------------------------------------------------------------------------
 // The in-memory document. Each struct mirrors one object of the JSON schema.
@@ -617,6 +618,11 @@ export CCAMMTypeResult ccam_m_parse_type(string s, Map<int> names, bool allow_vo
     if (s == "int") { return ccam_m_type_ok(ccam_m_t_int()); }
     if (s == "bool") { return ccam_m_type_ok(ccam_m_t_bool()); }
     if (s == "int?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, true, -1, 0, 0)); }
+    // A number or truth value that comes from input (decision 9, I3; decision 19).
+    if (s == "int tainted") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, false, -1, CCAM_M_LABEL_TAINTED, 0)); }
+    if (s == "bool tainted") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, false, -1, CCAM_M_LABEL_TAINTED, 0)); }
+    if (s == "int tainted?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, true, -1, CCAM_M_LABEL_TAINTED, 0)); }
+    if (s == "bool tainted?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, true, -1, CCAM_M_LABEL_TAINTED, 0)); }
     if (s == "bool?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, true, -1, 0, 0)); }
     if (s == "void") {
         if (allow_void) { return ccam_m_type_ok(ccam_m_t_void()); }
@@ -849,6 +855,15 @@ bool ccam_m_is(CCAMMCheck c, CCAMMRFunction f, int r, CCAMMType t) {
 bool ccam_m_is_int(CCAMMCheck c, CCAMMRFunction f, int r) { return ccam_m_is(c, f, r, ccam_m_t_int()); }
 bool ccam_m_is_bool(CCAMMCheck c, CCAMMRFunction f, int r) { return ccam_m_is(c, f, r, ccam_m_t_bool()); }
 
+// An int or a bool, labelled or not; how its label follows from others is the label checker's.
+bool ccam_m_any(CCAMMCheck c, CCAMMRFunction f, int r, int kind) {
+    if (f.types[r].kind != kind || f.types[r].optional) { return ccam_m_fail(c, "type_mismatch"); }
+    return true;
+}
+
+bool ccam_m_any_int(CCAMMCheck c, CCAMMRFunction f, int r) { return ccam_m_any(c, f, r, CCAM_M_INT); }
+bool ccam_m_any_bool(CCAMMCheck c, CCAMMRFunction f, int r) { return ccam_m_any(c, f, r, CCAM_M_BOOL); }
+
 bool ccam_m_target_ok(CCAMMCheck c, CCAMMRFunction f, int t) {
     if (t < 0 || t >= f.instructions.len()) { return ccam_m_fail(c, "invalid_target"); }
     return true;
@@ -910,7 +925,8 @@ bool ccam_m_validate_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
     }
     if (op == "arg_count") {
         if (!ins.has_dst || ins.args.len() != 0) { return ccam_m_fail(c, "effect_signature"); }
-        return ccam_m_is_int(c, f, ins.regs[0]);
+        // How many arguments there are is input, as the arguments are.
+        return ccam_m_is(c, f, ins.regs[0], ccam_m_type(CCAM_M_INT, false, -1, CCAM_M_LABEL_TAINTED, 0));
     }
     if (op == "arg" || op == "read_line" || op == "read_bytes") {
         // G2-2a: arg(i, max), read_line(max) and read_bytes(n) give `bytes tainted?` (None out of
@@ -920,6 +936,8 @@ bool ccam_m_validate_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
         if (op == "arg") { nargs = 2; }
         if (!ins.has_dst || ins.args.len() != nargs) { return ccam_m_fail(c, "effect_signature"); }
         for (int a = 0; a < nargs; a += 1) {
+            // Which argument is read may be input's choice; how much may be read may not.
+            if (nargs == 2 && a == 0) { if (!ccam_m_any_int(c, f, ins.args[a])) { return false; } continue; }
             if (!ccam_m_is_int(c, f, ins.args[a])) { return false; }
         }
         return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, true));
@@ -943,12 +961,12 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
     if (op == "const_i") {
         if (!ccam_m_shape(c, ins, 1, true, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
-        return ccam_m_is_int(c, f, g[0]);
+        return ccam_m_any_int(c, f, g[0]);
     }
     if (op == "const_b") {
         if (!ccam_m_shape(c, ins, 1, false, 0, false, false, true)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
-        return ccam_m_is_bool(c, f, g[0]);
+        return ccam_m_any_bool(c, f, g[0]);
     }
     if (op == "move") {
         if (!ccam_m_shape(c, ins, 2, false, 0, false, false, false)) { return false; }
@@ -958,17 +976,17 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
     if (op == "add_i" || op == "sub_i" || op == "mul_i" || op == "div_i" || op == "rem_i") {
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
-        return ccam_m_is_int(c, f, g[0]) && ccam_m_is_int(c, f, g[1]) && ccam_m_is_int(c, f, g[2]);
+        return ccam_m_any_int(c, f, g[0]) && ccam_m_any_int(c, f, g[1]) && ccam_m_any_int(c, f, g[2]);
     }
     if (op == "eq_i" || op == "lt_i") {
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
-        return ccam_m_is_bool(c, f, g[0]) && ccam_m_is_int(c, f, g[1]) && ccam_m_is_int(c, f, g[2]);
+        return ccam_m_any_bool(c, f, g[0]) && ccam_m_any_int(c, f, g[1]) && ccam_m_any_int(c, f, g[2]);
     }
     if (op == "not_b") {
         if (!ccam_m_shape(c, ins, 2, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
-        return ccam_m_is_bool(c, f, g[0]) && ccam_m_is_bool(c, f, g[1]);
+        return ccam_m_any_bool(c, f, g[0]) && ccam_m_any_bool(c, f, g[1]);
     }
     if (op == "jump") {
         if (!ccam_m_shape(c, ins, 0, false, 1, false, false, false)) { return false; }
@@ -978,7 +996,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_shape(c, ins, 1, false, 2, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         if (!ccam_m_target_ok(c, f, ins.targets[0]) || !ccam_m_target_ok(c, f, ins.targets[1])) { return false; }
-        if (op == "branch") { return ccam_m_is_bool(c, f, g[0]); }
+        if (op == "branch") { return ccam_m_any_bool(c, f, g[0]); }
         if (!f.types[g[0]].optional) { return ccam_m_fail(c, "type_mismatch"); }
         return true;
     }
@@ -1121,13 +1139,14 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         int d = ccam_m_ref_of(c, r.descs, f.types[g[0]], CCAM_M_DESC_ARRAY);
         if (d < 0) { return false; }
         if (r.descs[d].name != ins.name) { return ccam_m_fail(c, "descriptor_mismatch"); }
+        // A size that input chose is not a size of the program's (decision 19): the length is a plain int.
         return ccam_m_is_int(c, f, g[1]) && ccam_m_is(c, f, g[2], r.descs[d].element);
     }
     if (op == "array_len") {
         if (!ccam_m_shape(c, ins, 2, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         if (ccam_m_ref_of(c, r.descs, f.types[g[1]], CCAM_M_DESC_ARRAY) < 0) { return false; }
-        return ccam_m_is_int(c, f, g[0]);
+        return ccam_m_any_int(c, f, g[0]);
     }
     if (op == "array_get" || op == "array_set") {
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
@@ -1142,7 +1161,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         }
         int d = ccam_m_ref_of(c, r.descs, f.types[arr], CCAM_M_DESC_ARRAY);
         if (d < 0) { return false; }
-        return ccam_m_is_int(c, f, idx) && ccam_m_is(c, f, val, r.descs[d].element);
+        return ccam_m_any_int(c, f, idx) && ccam_m_is(c, f, val, r.descs[d].element);
     }
     if (op == "array_copy") {
         if (!ccam_m_shape(c, ins, 5, false, 0, false, false, false)) { return false; }
@@ -1150,7 +1169,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (ccam_m_ref_of(c, r.descs, f.types[g[0]], CCAM_M_DESC_ARRAY) < 0) { return false; }
         // Layouts are nominal (§1): both arrays have the same descriptor.
         if (!ccam_m_is(c, f, g[2], f.types[g[0]])) { return false; }
-        return ccam_m_is_int(c, f, g[1]) && ccam_m_is_int(c, f, g[3]) && ccam_m_is_int(c, f, g[4]);
+        return ccam_m_any_int(c, f, g[1]) && ccam_m_any_int(c, f, g[3]) && ccam_m_any_int(c, f, g[4]);
     }
     // Byte strings (§6). The label rules are the label checker's.
     if (op == "bytes_lit") {
@@ -1166,15 +1185,15 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_shape(c, ins, n, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         if (ccam_m_bytes_of(c, f.types[g[1]]) == 0) { return false; }
-        if (n == 3 && !ccam_m_is_int(c, f, g[2])) { return false; }
-        return ccam_m_is_int(c, f, g[0]);
+        if (n == 3 && !ccam_m_any_int(c, f, g[2])) { return false; }
+        return ccam_m_any_int(c, f, g[0]);
     }
     if (op == "bytes_slice") {
         if (!ccam_m_shape(c, ins, 4, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         if (ccam_m_bytes_of(c, f.types[g[1]]) == 0) { return false; }
         // Label preserved.
-        return ccam_m_is(c, f, g[0], f.types[g[1]]) && ccam_m_is_int(c, f, g[2]) && ccam_m_is_int(c, f, g[3]);
+        return ccam_m_is(c, f, g[0], f.types[g[1]]) && ccam_m_any_int(c, f, g[2]) && ccam_m_any_int(c, f, g[3]);
     }
     if (op == "bytes_concat") {
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
@@ -1188,7 +1207,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_shape(c, ins, 2, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         if (ccam_m_bytes_of(c, f.types[g[0]]) == 0) { return false; }
-        return ccam_m_is_int(c, f, g[1]);
+        return ccam_m_any_int(c, f, g[1]);
     }
     if (op == "bytes_eq" || op == "bytes_cmp") {
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
@@ -1196,13 +1215,13 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         int la = ccam_m_bytes_of(c, f.types[g[1]]);
         int lb = ccam_m_bytes_of(c, f.types[g[2]]);
         if (la == 0 || lb == 0) { return false; }
-        if (op == "bytes_eq") { return ccam_m_is_bool(c, f, g[0]); }
-        return ccam_m_is_int(c, f, g[0]);
+        if (op == "bytes_eq") { return ccam_m_any_bool(c, f, g[0]); }
+        return ccam_m_any_int(c, f, g[0]);
     }
     if (op == "int_to_bytes") {
         if (!ccam_m_shape(c, ins, 2, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
-        return ccam_m_is(c, f, g[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false)) && ccam_m_is_int(c, f, g[1]);
+        return ccam_m_bytes_of(c, f.types[g[0]]) != 0 && ccam_m_any_int(c, f, g[1]);
     }
     // Optionals (§2, §6).
     if (op == "some" || op == "unwrap") {
@@ -1228,7 +1247,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         CCAMMType s = f.types[g[1]];
         if (s.kind != CCAM_M_INT && s.kind != CCAM_M_BOOL) { return ccam_m_fail(c, "type_mismatch"); }
         if (s.optional) { return ccam_m_fail(c, "type_mismatch"); }
-        return ccam_m_is(c, f, g[0], ccam_m_type(s.kind, true, -1, 0, 0));
+        return ccam_m_is(c, f, g[0], ccam_m_type(s.kind, true, -1, s.label, 0));
     }
     if (op == "unbox") {
         // Amendment 1, G1-5: `int?`/`bool?` to `int`/`bool`; `None` traps none_unwrapped.
@@ -1236,7 +1255,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         CCAMMType s = f.types[g[1]];
         if ((s.kind != CCAM_M_INT && s.kind != CCAM_M_BOOL) || !s.optional) { return ccam_m_fail(c, "type_mismatch"); }
-        return ccam_m_is(c, f, g[0], ccam_m_type(s.kind, false, -1, 0, 0));
+        return ccam_m_is(c, f, g[0], ccam_m_type(s.kind, false, -1, s.label, 0));
     }
     if (op == "as_group") {
         // G1-1: a member's reference becomes a reference to its group; it cannot fail.
@@ -1307,13 +1326,13 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         if (ccam_m_bytes_of(c, f.types[g[1]]) == 0 || ccam_m_bytes_of(c, f.types[g[2]]) == 0) { return false; }
-        return ccam_m_is_bool(c, f, g[0]);
+        return ccam_m_any_bool(c, f, g[0]);
     }
     if (op == "check") {
         if (!ccam_m_shape(c, ins, 1, true, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         if (ins.imm < 0 || ins.imm >= r.diagnostics.len()) { return ccam_m_fail(c, "invalid_diagnostic"); }
-        return ccam_m_is_bool(c, f, g[0]);
+        return ccam_m_any_bool(c, f, g[0]);
     }
     if (op == "effect") {
         int nregs = 1;
@@ -1862,13 +1881,13 @@ int ccam_m_desc_index(CCAMMResolved r, string name) {
     return -1;
 }
 
-bool ccam_m_terminal(string op) {
+export bool ccam_m_terminal(string op) {
     return op == "jump" || op == "branch" || op == "branch_none" || op == "match_tag" || op == "ret" ||
         op == "ret_void" || op == "trap";
 }
 
 // The successors of the instruction at `pc`; -1 for falling off the end of the function.
-List<int> ccam_m_successors(CCAMMRFunction f, int pc) {
+export List<int> ccam_m_successors(CCAMMRFunction f, int pc) {
     CCAMMInstr ins = f.instructions[pc];
     List<int> succ = new List<int>();
     if (ins.op == "jump" || ins.op == "branch" || ins.op == "branch_none" || ins.op == "match_tag") {
@@ -2975,6 +2994,13 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     if (!ccam_m_validate_binding(c, r, fnames)) { return false; }
     // Labels (§4), checked by the independent label checker on the resolved program.
     CCAMMLabelResult lr = ccam_m_check_labels(r.descs, r.functions);
+    if (!lr.ok) {
+        c.function = lr.function;
+        c.pc = lr.pc;
+        return ccam_m_fail(c, lr.error);
+    }
+    // Text that input chooses (R3 to R6), on a program whose labels hold.
+    lr = ccam_m_check_choices(r.descs, r.functions, r.literals, r.globals);
     if (!lr.ok) {
         c.function = lr.function;
         c.pc = lr.pc;

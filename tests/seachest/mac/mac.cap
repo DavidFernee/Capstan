@@ -2,16 +2,24 @@
 // AES-256-CMAC and AES-GMAC through the public API. One line per case; check.py checks every
 // value against pyca/cryptography and every other line against what it must be.
 
-List<int> counting(int n, int start) {
-    List<int> out = new List<int>();
+List<Tainted int> counting(Tainted int n, int start) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push((start + 7 * i) & 0xFF); }
     return out;
 }
 
-string hex(List<int> b) {
-    string digits = "0123456789abcdef";
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
+string hex(List<Tainted int> b) {
     string out = "";
-    for (int i = 0; i < b.len(); i += 1) { out = out + digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1) + digits.slice(b[i] & 15, (b[i] & 15) + 1); }
+    for (int i = 0; i < b.len(); i += 1) { out = out + hex_nibble(b[i] >>> 4) + hex_nibble(b[i] & 15); }
     return out;
 }
 
@@ -40,7 +48,7 @@ void main() {
     match (seachest_cmac_key_import(m, counting(32, 1))) {
         case Ok(k, ka) {
             println("cmac-import " + tf(ka));
-            List<int> lens = new List<int>();
+            List<Tainted int> lens = new List<Tainted int>();
             lens.push(0); lens.push(15); lens.push(16); lens.push(17); lens.push(32); lens.push(1000);
             for (int i = 0; i < lens.len(); i += 1) {
                 println("cmac-" + to_text(lens[i]) + " " + bytes_line(seachest_cmac(m, k, counting(lens[i], 9))));
@@ -48,7 +56,7 @@ void main() {
             match (seachest_cmac(m, k, counting(17, 9))) {
                 case Ok(tag, _a) {
                     println("cmac-verify " + check_line(seachest_cmac_verify(m, k, counting(17, 9), tag)));
-                    List<int> bad = new List<int>();
+                    List<Tainted int> bad = new List<Tainted int>();
                     for (int j = 0; j < tag.len(); j += 1) { bad.push(tag[j]); }
                     bad[15] = bad[15] ^ 0x80;
                     println("cmac-verify-changed-tag " + check_line(seachest_cmac_verify(m, k, counting(17, 9), bad)));
@@ -85,7 +93,7 @@ void main() {
                 case Ok(mac, ma) {
                     println("gmac-generated " + to_text(mac.len()) + " " + tf(ma));
                     println("gmac-verify " + check_line(seachest_gmac_verify(m, ak, counting(50, 5), mac)));
-                    List<int> bad = new List<int>();
+                    List<Tainted int> bad = new List<Tainted int>();
                     for (int j = 0; j < mac.len(); j += 1) { bad.push(mac[j]); }
                     bad[27] = bad[27] ^ 1;
                     println("gmac-verify-changed-tag " + check_line(seachest_gmac_verify(m, ak, counting(50, 5), bad)));
