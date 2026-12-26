@@ -87,7 +87,7 @@ Fat inside the belly lies behind the muscle and pushes it out. Its amount follow
 
 `programs/peeled WHO POSE HIGH` draws the muscles from three sides, the fat laid over half of them, the skin, and the belly cut across. Forty-seven muscles, tendons and bones are named there, each with its fibres; deep muscles are left out. `muscle_at` says which is uppermost at a place on a limb. `programs/layered WHO VIEW SAMPLES WIDE` photographs the same layers, and the same person in their own skin; `peeled` is quicker and shades everything in one plain light.
 
-**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known (`r.pulls`) stands out up to 7 percent more. What is there, and what each does:
+**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known stands out more. `strained(r,side,leg,arm)`, or `a.strains(side,leg,arm)` for an `Athlete`, takes how hard each muscle of `lib/brawn` pulls; `r.pulls` takes the fifteen groups of `lib/pulls`. How much, at the hardest pull with the joints held still: the calf's two heads 10.5 percent and the soleus 20.5, half of how much thicker scans found them ([Maganaris and others 1998](https://doi.org/10.1111/j.1469-7793.1998.603be.x): the outer head 36 to 47 percent, the inner none, the soleus 38 to 47); the front of the thigh 9, half of what 15 soccer players' did ([SpringerPlus 2013](https://doi.org/10.1186/2193-1801-2-548)). Half, because a muscle that thickens pushes in as well as out; that half is ours. The rest have 7, by eye: no figure was found. Two thirds of it is there at a quarter of the hardest pull, as in those players. What is there, and what each does:
 
 | Muscle | At rest | Moving |
 |---|---|---|
@@ -317,7 +317,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Bones | Keep their length |
 | Somebody 0.6 seconds in the air | Rises 421 mm; a stone would rise 441 |
 
-`programs/body_checks` has 30 on what makes a body somebody's own:
+`programs/body_checks` has 17 on what makes a body somebody's own:
 
 | What | Result |
 |---|---|
@@ -373,7 +373,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Fat inside the belly, by age | 62 to 154 square cm in men from 25 to 65, 28 to 120 in women; more in heavier people |
 | Waists at 20, 35, 50 and 65 | Within 7.5 percent of measured people's |
 
-`programs/swell_checks` has 13 on muscles that work and on people carried by their bones:
+`programs/swell_checks` has 15 on muscles that work and on people carried by their bones:
 
 | What | Result |
 |---|---|
@@ -394,7 +394,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,069 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,071 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 

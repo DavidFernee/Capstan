@@ -16,5 +16,5 @@
   belly that makes waists grow with age. `programs/layered` photographs them.
   `lib/brawn` gives each muscle of the leg, hip, waist and arm its force, length, speed and lever from published studies,
   scaled to the person, for movement made by muscles. A deep breath straightens the back and lifts
-  the shoulders, and a shirt goes with it.
+  the shoulders, and a shirt goes with it. A muscle stands out by how hard it pulls, as scans found.
   `research/keel-athletes/`, Capstan only. The language is unchanged.
