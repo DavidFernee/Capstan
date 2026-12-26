@@ -80,7 +80,7 @@ export struct Dance { List<int> n;List<int> mend;int rate;
 }
 // How the shoe of a foot meets the floor, in the foot's own frame, 1/32 mm: its tip on pointe, and under the ball.
 export struct Fit { P3 tip;P3 ball; }
-At_ turned_by(P3 o,int yaw,int lean,int roll){int k=WHOLE_TURN;int all_=3600*TURNS_FINE;yaw=yaw*k/all_;lean=lean*k/all_;roll=roll*k/all_;int s1=turn_sine_(yaw);int c1=turn_cosine_(yaw);int s2=turn_sine_(lean);int c2=turn_cosine_(lean);int s3=turn_sine_(roll);int c3=turn_cosine_(roll);
+At_ turned_all_(P3 o,int yaw,int lean,int roll){int k=WHOLE_TURN;int all_=3600*TURNS_FINE;yaw=yaw*k/all_;lean=lean*k/all_;roll=roll*k/all_;int s1=turn_sine_(yaw);int c1=turn_cosine_(yaw);int s2=turn_sine_(lean);int c2=turn_cosine_(lean);int s3=turn_sine_(roll);int c3=turn_cosine_(roll);
     P3 x=p3(c1,0,-s1);P3 z=p3(s1,0,c1);P3 y=p3(0,WHOLE,0);P3 y2=spun_(y,z,s2,c2);P3 z2=spun_(z,less_(y),s2,c2);return new At_{o:o,x:spun_(x,less_(y2),s3,c3),y:spun_(y2,x,s3,c3),z:z2};}
 // A foot's side is square to shin and foot. On pointe the two are nearly one line and that says little, so there the knee's own side is taken instead.
 At_ footed_(P3 ankle,P3 shin,P3 way_,P3 side){P3 c=across_both(less_(shin),way_);int l=whole_root_(c.x*c.x+c.y*c.y+c.z*c.z);int w=dot_(side,way_);P3 own=one_long(p3(side.x-((way_.x*w)>>20),side.y-((way_.y*w)>>20),side.z-((way_.z*w)>>20)));P3 x=own;if(l>WHOLE/4){x=one_long(partly_to(own,one_long(c),m_clamp((l-WHOLE/4)/256,0,1024)));}
@@ -97,7 +97,7 @@ int in_mm(Moment m,int k,int leg){return m.n[k]*leg/1000;}
 int hips_mm(Moment m,int k,int leg){return m.n[k]*leg/(1000*HIPS_FINE);}
 int slow_in_(int u){u=m_clamp(u,0,1024);return (u*u/1024)*(3072-2*u)/1024;}
 // A knee that rests on the floor says how high the hips are: as far above it as the thigh stands up. How much higher that is than `high`.
-int knees_ask(Physique b,Rig r,Moment m,int high){int from=high;At_ pel=turned_by(p3(0,high,0),m.n[4],m.n[5],m.n[6]);for(int s=0;s<2;s+=1){int rest=m.down_l;if(s==1){rest=m.down_r;}if(rest==0||m.n[M_FEET+s*3]!=DOWN_NOT){continue;}P3 hj=pel.put((1-2*s)*b.hip*(b.tall*PER_MM)/2000,0,0);int knee=hj.y+((r.leg*(m.way_at(s,4).y>>4))>>16);pel.o=p3(0,pel.o.y+(b.tall*PER_MM*31/1000-knee)*rest/1024,0);}return pel.o.y-from;}
+int knees_ask(Physique b,Rig r,Moment m,int high){int from=high;At_ pel=turned_all_(p3(0,high,0),m.n[4],m.n[5],m.n[6]);for(int s=0;s<2;s+=1){int rest=m.down_l;if(s==1){rest=m.down_r;}if(rest==0||m.n[M_FEET+s*3]!=DOWN_NOT){continue;}P3 hj=pel.put((1-2*s)*b.hip*(b.tall*PER_MM)/2000,0,0);int knee=hj.y+((r.leg*(m.way_at(s,4).y>>4))>>16);pel.o=p3(0,pel.o.y+(b.tall*PER_MM*31/1000-knee)*rest/1024,0);}return pel.o.y-from;}
 // How much under the floor a knee would come, and 1 mm so that it does not flicker between the two sides, if it hung straight below the line from hip to ankle, 1/32 mm. Past 12 mm it is less again, and past 24 none:
 // that knee lies well out to the side, as when she folds to the floor, and does not cross.
 int knee_lacks(Physique b,Rig r,int s){P3 hj=r.thigh[s].o;P3 k=r.foot[s].o;int far=m_max(far_apart(k,hj),1);P3 way_=one_long(less(k,hj));int c=m_clamp(((r.leg*r.leg+far*far-r.shank*r.shank)<<20)/(2*r.leg*far),-WHOLE,WHOLE);int e=whole_root_(WHOLE*WHOLE-c*c);
@@ -108,14 +108,14 @@ export Rig placed(Physique b,Moment m,List<Fit> fit){
     Stance p=standing_pose();p.pelvis(m.n[4]/(10*TURNS_FINE),m.n[5]/(10*TURNS_FINE),m.n[6]/(10*TURNS_FINE));p.chest(m.n[7]/(10*TURNS_FINE),m.n[8]/(10*TURNS_FINE),m.n[9]/(10*TURNS_FINE));p.head(m.n[10]/(10*TURNS_FINE),m.n[11]/(10*TURNS_FINE),m.n[12]/(10*TURNS_FINE));
     for(int s=0;s<2;s+=1){for(int k=0;k<7;k+=1){int o=M_WAYS+s*27+k*3;p.way_(s,k,m.n[o],m.n[o+1],m.n[o+2]);}int o=M_WAYS+s*27+24;p.knee(s,m.n[o],m.n[o+1],m.n[o+2]);p.fingers(s,m.n[M_FINGERS+s*3],m.n[M_FINGERS+s*3+1],m.n[M_FINGERS+s*3+2]);}
     Rig r=rigged(b,p);int leg=r.leg+r.shank;int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;
-    P3 o=p3(hips_mm(m,1,leg),hips_mm(m,2,leg),hips_mm(m,3,leg));bool mended=m.mend.len()==MENDS;At_ pel=turned_by(o,m.n[4],m.n[5],m.n[6]);
+    P3 o=p3(hips_mm(m,1,leg),hips_mm(m,2,leg),hips_mm(m,3,leg));bool mended=m.mend.len()==MENDS;At_ pel=turned_all_(o,m.n[4],m.n[5],m.n[6]);
     if(mended){pel.o=p3(pel.o.x,pel.o.y+m.mend[0],pel.o.z);}
     if(!mended){pel.o=p3(pel.o.x,pel.o.y+knees_ask(b,r,m,pel.o.y),pel.o.z);}
     // The hips come down until both feet that are down can be reached.
     for(int turn=0;turn<3&&!mended;turn+=1){for(int s=0;s<2;s+=1){int down=m.n[M_FEET+s*3];if(down==DOWN_NOT){continue;}int a=1-2*s;P3 at_=p3(in_mm(m,M_FEET+s*3+1,leg),0,in_mm(m,M_FEET+s*3+2,leg));P3 on=fit[s].ball;if(down==DOWN_TIP){on=fit[s].tip;}
             P3 out_=one_long(across_both(less_(m.way_at(s,4)),m.way_at(s,8)));P3 ft=m.way_at(s,6);if(down==DOWN_BALL){ft=laid_back(fit[s],m.way_at(s,5),ft,out_);}P3 k=ankle_for(at_,on,m.way_at(s,5),ft,out_);P3 hj=pel.put(a*b.hip*h/2000,0,0);int far=leg*998/1000;int dx=hj.x-k.x;int dz=hj.z-k.z;int up=whole_root_(m_max(far*far-dx*dx-dz*dz,0));int over=hj.y-k.y-up;if(over>0){pel.o=p3(pel.o.x,pel.o.y-over,pel.o.z);}}}
-    At_ mid=turned_by(pel.o,(m.n[4]+near_turn(m.n[4],m.n[7]))/2,(m.n[5]+m.n[8])/2,(m.n[6]+m.n[9])/2);At_ ch=turned_by(pel.o,m.n[7],m.n[8],m.n[9]);mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
-    At_ hd=within_reach(ch,turned_by(p3(0,0,0),m.n[10],m.n[11],m.n[12]));P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*74/1000,b.head);hd=nape[JOINTS_];nape.pop();
+    At_ mid=turned_all_(pel.o,(m.n[4]+near_turn(m.n[4],m.n[7]))/2,(m.n[5]+m.n[8])/2,(m.n[6]+m.n[9])/2);At_ ch=turned_all_(pel.o,m.n[7],m.n[8],m.n[9]);mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
+    At_ hd=within_reach(ch,turned_all_(p3(0,0,0),m.n[10],m.n[11],m.n[12]));P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*74/1000,b.head);hd=nape[JOINTS_];nape.pop();
     List<At_> upright=necked_(root,ch,ch,spine*145/1000,spine*74/1000,b.head);r.pelvis=pel;r.waist=mid;r.chest=ch;r.neck=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};r.head=hd;r.nape=nape;r.level=upright[JOINTS_];r.straight=upright[4];
     for(int s=0;s<2;s+=1){int a=1-2*s;P3 ua=m.way_at(s,0);P3 fa=m.way_at(s,1);P3 hn=m.way_at(s,2);P3 pm=m.way_at(s,3);
         // The shoulder rides up, in and forward or back as the arm rises: as lib/rig has it.
