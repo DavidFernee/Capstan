@@ -39,7 +39,7 @@ P3 twist_to_(At_ f,At_ g){P3 a=across_both(f.x,g.x);P3 b=across_both(f.y,g.y);P3
     if(dot_(f.x,g.x)+dot_(f.y,g.y)+dot_(f.z,g.z)<WHOLE){int l=long_(e);if(l>WHOLE/200){int m=2*WHOLE-l;e=p3((e.x>>4)*(m>>4)/(l>>8),(e.y>>4)*(m>>4)/(l>>8),(e.z>>4)*(m>>4)/(l>>8));}}return e;}
 // A thigh swings behind the hips as far as the ligament in front of the joint lets it, some 25 degrees, and there it stops dead.
 const int HIP_BACK_=443140;
-int back_of_(At_ pelvis,At_ thigh){return dot_(thigh.y,pelvis.z);}
+export int back_of_(At_ pelvis,At_ thigh){return dot_(thigh.y,pelvis.z);}
 At_ hip_lets_(At_ pelvis,At_ g){int z=back_of_(pelvis,g);if(z<=HIP_BACK_){return g;}P3 d=off_(pelvis,less_(g.y));d.z=0;if(long_(d)<WHOLE/50){d=p3(0,-WHOLE,0);}d=one_long(d);int c=950000;return hung_(g.o,onto_(pelvis,p3((d.x*c)>>20,(d.y*c)>>20,-HIP_BACK_)),g.x);}
 // A place in 1/32 mm and newtons: the turning force of the one at the other, thousandths of a newton metre.
 P3 across_mm_(P3 r,P3 f){return p3((r.y*f.z-r.z*f.y)/PER_MM,(r.z*f.x-r.x*f.z)/PER_MM,(r.x*f.y-r.y*f.x)/PER_MM);}
@@ -80,7 +80,7 @@ export struct Doll { Physique b;World w;List<int> id;List<P3> mid;List<P3> hangs
     void muscles_(){for(int k=0;k<PARTS_;k+=1){int most=STRONG_[k]*self.vigour;int heavy=HEAVY_[k];int q=PARENT_[k];At_ f=self.frame(k);At_ g=self.up_want;P3 v=self.swing[k];Rigid c=self.w.bodies[self.id[k]];int wx=c.wx;int wy=c.wy;int wz=c.wz;
             if(q<0){heavy=1800;most=450*1000;if(!self.carried){most=self.upright*self.bearing*self.vigour/1000;}}
             else if(most==0){continue;}else{Rigid d=self.w.bodies[self.id[q]];wx-=d.wx;wy-=d.wy;wz-=d.wz;if(self.forced[k]){g=self.set_[k];}else if(self.plants&&k>=D_THIGH&&k<D_FOOT){g=self.level[k];v=p3(0,0,0);}else if(k==D_HEAD&&self.gazes){g=self.eyes_to_();v=p3(0,0,0);}else{At_ p=self.frame(q);g=from_frame_(p,self.want[k]);v=onto_(p,v);}}
-            if(k>=D_THIGH&&k<D_SHIN){At_ p=self.frame(q);g=hip_lets_(p,g);if(back_of_(p,f)>HIP_BACK_+WHOLE/50){most=most*4;}}
+            if(k>=D_THIGH&&k<D_SHIN){At_ p=self.frame(q);g=hip_lets_(p,g);if(back_of_(p,f)>HIP_BACK_+WHOLE/50){most=most*4;heavy=heavy*2;v=p3(0,0,0);}}
             int keen=KEEN_;if(k>=D_UPPER&&k<D_THIGH){keen=ARMS_;}P3 e=twist_to_(f,g);P3 t=p3(pull_(heavy,keen,e.x,v.x-(wx>>6)),pull_(heavy,keen,e.y,v.y-(wy>>6)),pull_(heavy,keen,e.z,v.z-(wz>>6)));P3 along=f.y;if(k>=D_FOOT){along=f.z;}if(q>=0){int share=dot_(t,along)*(heavy-SPUN_[k])/heavy;t=p3(t.x-((along.x*share)>>20),t.y-((along.y*share)>>20),t.z-((along.z*share)>>20));}int l=m_max(long_(t),1);if(l>most){t=times_(t,most,l);}int n=F_ONE/1000;c.twist(t.x*n,t.y*n,t.z*n);if(q>=0){self.w.bodies[self.id[q]].twist(-t.x*n,-t.y*n,-t.z*n);}}}
     void looks_at(P3 o){self.gaze=o;self.gazes=true;}
     // Her head turned to what she looks at, as far as a neck goes: some 70 degrees from the way her chest faces.
@@ -167,6 +167,7 @@ bool flesh_(Doll a,Doll b){P3 apart=less(a.middle(D_BELLY),b.middle(D_BELLY));bo
 // It is taken to be stouter when it is turned, as the limbs are and for the same reason, so it tumbles more slowly than a real one.
 // A football between the first one's hands: a thing with weight, that stays there only as long as her hands can hold it. grasp: what one hand can stand before it slips, N.
 const int AHEAD_=30;                                                            // tenths of a ms: how far ahead a squash is judged, a tick and a half. Judged where the ball is now, it is always a tick late, and every bounce came up higher than the last
+const int STOPS_IN_=120;const int GIVES_=150;                                    // ms and mm. Assumed
 const int OVAL_GRAMS_=440;const int GRASP_OPEN_=95;const int SQUASH_=36;const int OPENING_=140;                                                                  // assumed; mm it may slide in a hand before that hand has lost it; how far it squashes, mm; ms her hands take to open out of its way
 export struct Carried { int id;int grasp;List<bool> on;List<P3> place;List<P3> shots;int lost_at;bool handed;int caught_at;int many_;int now_;          // which body; where on it each hand is, along its own axes; where it was every SHOT_ ms; when it left her hands, ms, or -1; whether she handballed it, or it was punched; when it was marked, ms, or -1
     P3 middle(World w){Rigid r=w.bodies[self.id];return p3(r.px*1000*PER_MM/F_ONE/FINE_PER_F,r.py*1000*PER_MM/F_ONE/FINE_PER_F,r.pz*1000*PER_MM/F_ONE/FINE_PER_F);}
@@ -182,7 +183,8 @@ export struct Carried { int id;int grasp;List<bool> on;List<P3> place;List<P3> s
         for(int k=0;k<2;k+=1){Doll d=a;if(k==1){d=b;}for(int i=0;i<PARTS_;i+=1){if(k==0&&opening&&i>=D_FORE&&i<D_THIGH){continue;}Rigid q=w.bodies[d.id[i]];P3 qm=d.middle(i);int near=f_mm(q.radius)+OVAL_RAD*PER_MM;if(long_(less(qm,o))>f_mm(q.reach)+OVAL_HALF*PER_MM){continue;}P3 qa=as_way(q.m13,q.m23,q.m33);int qh=f_mm(q.half);P3 c=qm;P3 e=o;
                 for(int t=0;t<4;t+=1){e=along_pill_(r,o,ax,half,c);c=along_pill_(q,qm,qa,qh,e);}P3 v=less(e,c);int far=long_(v);if(far>=near||far<PER_MM){continue;}P3 n=one_long(v);P3 qr=plus_(less(c,qm),times_(n,f_mm(q.radius),WHOLE));self.pressed_(r,less(e,o),n,m_min(near-far,SQUASH_*PER_MM),q,qr);if(k==1){theirs=true;}}}
         for(int s=-1;s<2;s+=2){P3 e=p3((ax.x*half*s)>>20,(ax.y*half*s)>>20,(ax.z*half*s)>>20);int in_=OVAL_RAD*PER_MM-o.y-e.y;if(in_>0){self.pressed_(r,e,p3(0,WHOLE,0),m_min(in_,SQUASH_*PER_MM),w.bodies[0],p3(0,0,0));}}return theirs;}
-    void holds_(Doll d,int ms){if(self.lost_at>=0){return;}At_ f=self.frame_(d.w);Rigid r=d.w.bodies[self.id];for(int s=0;s<2;s+=1){if(!self.on[s]){continue;}P3 e=d.finger_end(s);P3 arm=onto_(f,self.place[s]);P3 to=less(e,plus_(f.o,arm));if(long_(to)>GRASP_OPEN_*PER_MM){self.on[s]=false;continue;}
+    // A ball coming at them pushes the hands back a little further before they have stopped it.
+    void holds_(Doll d,int ms){if(self.lost_at>=0){return;}int opens=GRASP_OPEN_;if(self.caught_at>=0&&ms-self.caught_at<STOPS_IN_){opens=GIVES_;}At_ f=self.frame_(d.w);Rigid r=d.w.bodies[self.id];for(int s=0;s<2;s+=1){if(!self.on[s]){continue;}P3 e=d.finger_end(s);P3 arm=onto_(f,self.place[s]);P3 to=less(e,plus_(f.o,arm));if(long_(to)>opens*PER_MM){self.on[s]=false;continue;}
             Rigid m=d.w.bodies[d.id[D_FORE+s]];P3 mine=less(e,d.middle(D_FORE+s));P3 v=less(speeds_at_(m,mine),speeds_at_(r,arm));P3 n=p3(to.x*4/PER_MM+v.x*25/1000,to.y*4/PER_MM+v.y*25/1000,to.z*4/PER_MM+v.z*25/1000);int l=m_max(long_(n),1);if(l>self.grasp){n=times_(n,self.grasp,l);}pushed_at_(r,arm,n);pushed_at_(m,mine,p3(-n.x,-n.y,-n.z));r.twist(-r.wx/2/20,-r.wy/2/20,-r.wz/2/20);}      // a palm holds its turning too
         if(!self.on[0]&&!self.on[1]){self.gone_(d,ms);}}
     // Out of her hands: from now on they push it as anything else does.
