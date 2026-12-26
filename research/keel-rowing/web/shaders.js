@@ -12,7 +12,7 @@ vec3 lit(vec3 c,vec3 n,vec3 v,float sh,float gloss,float spec){float d=max(dot(n
 vec3 seen(vec3 c,vec3 p){float d=distance(p,eye);c=mix(c,vec3(.60,.71,.84),1.-exp(-d*.00016));c*=.92;c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);return pow(c,vec3(1./2.2));}
 `;
 const STATIC_VS = `in vec3 pos;in vec4 nor,col;uniform mat4 view,model;out vec3 P,N,L;out vec4 C;void main(){vec4 p=model*vec4(pos,1.);P=p.xyz;L=pos;N=mat3(model)*nor.xyz;C=col;gl_Position=view*p;}`;
-const STATIC_FS = LIGHT + `in vec3 P,N,L;in vec4 C;out vec4 o;
+const STATIC_FS = LIGHT + SOUTHBANK_FRONTS + `in vec3 P,N,L;in vec4 C;out vec4 o;
 void main(){if(clip>0.&&P.y<0.)discard;int k=int(C.a*255.+.5);vec3 v=normalize(eye-P),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 c=pow(C.rgb,vec3(2.2));float gloss=20.,spec=.12;float far=distance(eye,P),fine;
  vec3 t=abs(n.y)>.7?vec3(P.xz,0.):vec3(abs(n.x)>abs(n.z)?P.z:P.x,P.y,0.);vec2 q=t.xy;vec2 step_=fwidth(q);fine=1.-smoothstep(.018,.075,max(step_.x,step_.y));c*=.94+.12*fbm(q*1.7);
  if(k==1){float b=fract(q.y/.17);c*=1.-fine*(.42*smoothstep(.12,.0,b)-.05*b);}
@@ -32,7 +32,7 @@ void main(){if(clip>0.&&P.y<0.)discard;int k=int(C.a*255.+.5);vec3 v=normalize(e
  else if(k==22){c*=.85+.3*noise(P.xz*22.)*fine;}
  else if(k==23&&abs(n.y)<.5){vec2 b=q/vec2(3.1,3.5),f=fract(b);float w=step(.16,f.x)*step(f.x,.86)*step(.28,f.y)*step(f.y,.84);vec3 r=reflect(-v,n);r.y=abs(r.y);float g=1.-smoothstep(150.,700.,far);c=mix(c,mix(vec3(.03,.045,.06),sky(r)*.8,.28+.3*hash(floor(b))),mix(.45,w*.9,g));c*=1.-(1.-g)*.18*step(fract(q.y/3.5/6.),.12);}
  else if(k==24){vec2 b=q/vec2(.9,.45);b.x+=.5*mod(floor(b.y),2.);c*=.75+.4*hash(floor(b));}
- float sh=shade(P,n);vec3 r=lit(c,n,v,sh,gloss,spec);if(k==10)r*=.3;o=vec4(seen(r,P),1.);}`;
+ float sh=shade(P,n);if(k>=40&&k<=60){o=vec4(seen(southbank_front(k,P,n,v,pow(C.rgb,vec3(2.2)),sh),P),1.);return;}vec3 r=lit(c,n,v,sh,gloss,spec);if(k==10)r*=.3;o=vec4(seen(r,P),1.);}`;
 // People: four of the poses they were made in, mixed by where in the stroke they are and whether the blade is in.
 const CREW_VS = `in vec4 pos,pos1,pos2,pos3;in vec4 nor,nor1,nor2,nor3,col;vec3 open(vec4 q){vec3 n=vec3(q.xy,1.-abs(q.x)-abs(q.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x<0.?-1.:1.,n.y<0.?-1.:1.);return normalize(n);}uniform mat4 view,model;uniform vec4 part;uniform float mirror;out vec3 P,N;out vec4 C;out vec3 L;flat out float kind;
 void main(){vec3 a=(pos.xyz*part.x+pos1.xyz*part.y+pos2.xyz*part.z+pos3.xyz*part.w)*.00025;vec3 n=open(nor)*part.x+open(nor1)*part.y+open(nor2)*part.z+open(nor3)*part.w;a.x*=mirror;n.x*=mirror;vec4 p=model*vec4(a,1.);P=p.xyz;L=a;N=mat3(model)*n;C=col;kind=col.a;gl_Position=view*p;}`;

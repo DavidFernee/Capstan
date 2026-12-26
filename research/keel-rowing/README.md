@@ -20,7 +20,7 @@ eddies a blade leaves, the heap in front of a blade and the hollow behind it (`u
 - Supposed: a boat's waves are for her mean speed, though she surges; how thick the film of water on a blade is and how fast it runs off; and in `lib/splash`, the shares of the energy that go to drops and to air, and how fast an eddy spreads.
 - Drawn by eye: the pattern of the foam and the fine ridges round an eddy. Each drop drawn stands for several.
 
-Behind the river `web/landmarks.py` puts the MCG (keel-sport, #1381), Hamer Hall and the Arts Centre spire (keel-twin's theatres, #1385) at their places on the map, with what can't be seen from the water left out.
+Behind the river `web/landmarks.py` puts the MCG (keel-sport, #1381), Hamer Hall and the Arts Centre spire (keel-twin's theatres, #1385) at their places on the map, with what can't be seen from the water left out. Southbank's riverside buildings are `research/keel-southbank` (#1425), and stand in place of 92 plain blocks.
 
 ## Held to published measurements
 
@@ -56,6 +56,7 @@ a rower's bones are placed on the handle and not posed. The outside elbow comes 
 Tried with one oar each: the near knee further out frees the chest and puts the thigh into the arm; more lean, or thighs further up, reaches further and presses harder.
 
 Each cox can call through a headset or an old-fashioned megaphone strapped to the head, whichever the visitor picks (`web/calls.js`). A call comes 0.16 s before the blades go in and another as the hands go away, off the same stroke the boat is moved by.
+Heard aloud, both have the one voice that the visitor's own device speaks with: how each would change it is not worked out.
 Spoken aloud, once asked for, they are in the voice of the visitor's own device, and sound the same through either.
 
 The page has the same drills, with a pause and square blades. The speed of each is worked out for that drill; the bodies in them are taken from the whole stroke, at the same place of the handle.

@@ -2,3 +2,5 @@
   the blades, the drag of the hull and the crew's weight on the slide, and is held to published measurements of single sculls, pairs and the rowing machine.
   They train as rowers do, and a playable page shows an eight, a coxed four and two single sculls. Splashes, puddles, drips and
   wakes come from the force on each blade and the weight and speed of each hull; the MCG, Hamer Hall and the Arts Centre spire stand behind.
+  Sixteen different people sit in the seats, each boat is drawn from its real parts, the University boat shed is made all the way round from photographs, and the
+  coxswains call the stroke through a headset or a megaphone. A leaning person's chin no longer follows the neck (`keel-athletes`, `lib/borne`).
