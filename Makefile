@@ -177,6 +177,8 @@ PRIV_TABLE      = build/privileged_table.cap
 # tools/privileged_table.py as PRIV_TABLE, from the same lists: one source of truth.
 CCAM_PINS       = build/ccam_pins.cap
 CCAM_PINS_TEST  = build/ccam_pins_test.cap
+# The reviewed digests of the CCAM modules that are pinned (amendment 1, G2-4c).
+CCAM_FRAGMENT_PINS = tools/ccam-fragment-pins.txt
 SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/authority_production.cap compiler/main.cap
 # The test toolchain (option B, CSOURCE-V0.2 section 12): the same compiler with the test authority
 # module and the test table, which adds Seachest's tests. Nothing released is built from it.
@@ -190,11 +192,12 @@ RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 # tests/run.sh does so itself.
 all: bootstrap fmt lsp $(CCAM_PINS)
 
-$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
+$(PRIV_TABLE): Makefile tools/privileged_table.py $(CCAM_FRAGMENT_PINS) $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
 	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) \
-	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --ccam-out $(CCAM_PINS)
+	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --ccam-out $(CCAM_PINS) \
+	    --ccam-fragment-pins $(CCAM_FRAGMENT_PINS)
 
 # Written as a side output of PRIV_TABLE's rule; if it is missing, that rule runs again.
 $(CCAM_PINS): $(PRIV_TABLE)
@@ -219,14 +222,14 @@ PRIV_TEST_MODULES = $(shell grep -v '^\#' tests/privileged-test-modules.txt)
 
 # The test table: the production table, Seachest's tests (PRIV_SEACHEST_TESTS) and the fixed test
 # modules (PRIV_TEST_MODULES). Only the test toolchain is built with it.
-$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_SEACHEST_TEST_SERVICES) $(PRIV_SEACHEST_TEST_DEPENDENCIES) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_NET_RECEIVE_TESTS) $(PRIV_TEST_MODULES)
+$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py $(CCAM_FRAGMENT_PINS) tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_SEACHEST_TEST_SERVICES) $(PRIV_SEACHEST_TEST_DEPENDENCIES) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_NET_RECEIVE_TESTS) $(PRIV_TEST_MODULES)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
 	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS) \
 	    --seachest-test-services $(PRIV_SEACHEST_TEST_SERVICES) \
 	    --dependencies $(PRIV_DEPENDENCIES) $(PRIV_SEACHEST_TEST_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) \
 	    --net-receive-tests $(PRIV_NET_RECEIVE_TESTS) --test-modules $(PRIV_TEST_MODULES) \
-	    --ccam-out $(CCAM_PINS_TEST) --ccam-test-toolchain
+	    --ccam-out $(CCAM_PINS_TEST) --ccam-fragment-pins $(CCAM_FRAGMENT_PINS) --ccam-test-toolchain
 
 # Stage 0 (Python) translates the compiler so it can run once.
 build/stage1.py: bootstrap/capstan0.py $(SRC)

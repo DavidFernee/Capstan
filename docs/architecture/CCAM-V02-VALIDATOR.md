@@ -109,7 +109,8 @@ exactly the code the build pinned.
   Seachest's files. 1–256 bytes of letters, digits, `_`, `.`, `:`, `/` and `-`; a letter or `_`
   first; no empty segment, no `..` segment, no trailing `/` (`invalid_module`). Descriptors,
   functions and `private_to` all use this form.
-- **Reserved modules:** every name beginning `seachest:` or `lib/`, and every path the compiler
+- **Reserved modules:** every name beginning `seachest:` or `lib/`, `core:path` (the module of paths
+  that the lowering writes; migration plan, step 2.10), and every path the compiler
   pins as privileged (all the lists `tools/privileged_table.py` is given). A reserved module named
   by any descriptor or function must have a pin, and the program's fragment for it must have
   exactly the pinned digest (`module_not_pinned` without a pin, `module_pin_mismatch` with a
@@ -120,8 +121,8 @@ exactly the code the build pinned.
   `build/privileged_table.cap`, into `build/ccam_pins.cap` (`ccam_privileged_path`,
   `ccam_fragment_pin`). The validator calls both, so a program built without the pins does not
   compile: there is no empty-table mode. `tests/ccam_m.sh test|check FILE...` adds the pins to
-  every run (tests/run.sh, the forge probes). Until the lowering exists (step 2.1) the production
-  table pins no fragment, so every reserved module is refused. The vectors that exercise a
+  every run (tests/run.sh, the forge probes). The digests are in `tools/ccam-fragment-pins.txt`,
+  which pins `core:path`; every other reserved module is refused until it is pinned there. The vectors that exercise a
   matching pin use a table generated from `tests/ccam/fragment-pins.txt`.
 - **What pinned code may depend on** (review of #1133): a reserved module's functions call only
   reserved modules' functions, its types and fields name only reserved descriptors, and its
@@ -401,7 +402,7 @@ operands', read a byte string's bytes, or hand one to a sink:
 | New bytes (§6, decision 11) | `bytes_from_byte` and `int_to_bytes` of a labelled integer only into `tainted`; of a plain one, into `trusted` or `tainted`, and `int_to_bytes` also into `csv`, since digits need no quoting | `label_result` |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
 | Escapers (R1) | `escape_log`, `escape_html` and `escape_csv` take any text but `secret` and give `log`, `html` and `csv`; `escape_json` and `escape_c` give `trusted`. Each makes new bytes, encoded | `label_secret_read`, `label_result` |
-| Validators (R1) | `validate_ident` takes `tainted` text and gives `bytes trusted?`; `validate_int` and `validate_range` give a plain `int?` | `label_secret_read`, `label_operand`, `label_result` |
+| Validators (R1) | `validate_ident` takes `tainted` text and gives `bytes trusted?`, `validate_path` and `validate_name` `trusted` text too; `validate_int` and `validate_range` give a plain `int?` | `label_secret_read`, `label_operand`, `label_result` |
 
 `relabel` is not admitted (Q-L2). So no label is ever lowered but by an intrinsic, which computes its
 result: tainted bytes and what is computed from them reach a sink only encoded for it, or once a

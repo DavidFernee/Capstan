@@ -24,6 +24,7 @@ import "ccam_core.cap";
 import "ccam_m.cap";
 import "ccam_m_choices.cap";
 import "ccam_m_intrinsics.cap";
+import "ccam_m_names.cap";
 
 export const int CCAM_M_V_UNINIT = 0;
 export const int CCAM_M_V_INT = 1;
@@ -1061,8 +1062,12 @@ bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args)
     if (name == "escape_csv") { return ccam_m_new_bytes(m, dst, ccam_m_escape_csv(s)); }
     if (name == "escape_json") { return ccam_m_new_bytes(m, dst, ccam_m_escape_json(s)); }
     if (name == "escape_c") { return ccam_m_new_bytes(m, dst, ccam_m_escape_c(s)); }
-    if (name == "validate_ident") {
-        if (ccam_m_is_ident(s)) { return ccam_m_new_bytes(m, dst, s); }
+    if (name == "validate_ident" || ccam_m_intrinsic_of_path(name)) {
+        bool valid = false;
+        if (name == "validate_ident") { valid = ccam_m_is_ident(s); }
+        if (name == "validate_path") { valid = ccam_m_is_path(s); }
+        if (name == "validate_name") { valid = ccam_m_is_name(s, 0, s.len()); }
+        if (valid) { return ccam_m_new_bytes(m, dst, s); }
         ccam_m_put(m, dst, ccam_m_vnone());
         return true;
     }

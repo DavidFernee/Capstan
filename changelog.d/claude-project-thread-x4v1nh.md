@@ -9,5 +9,6 @@
   results (R1). Printing and exiting are effects there, and only a function that needs one is given
   the capability for it. Untrusted text, and the numbers and truth values computed from it, keep
   their labels all the way, and the validator works the labels out again. `args`, `read_line` and
-  `read_bytes` are lowered; files and the environment are still refused. No production program uses
+  `read_bytes` are lowered. `RelPath` and `PathName` are types that only one pinned module of the
+  document can make or read (CWE-22). Files and the environment are still refused. No production program uses
   it yet: the native compiler does not go through CCAM until step 3.

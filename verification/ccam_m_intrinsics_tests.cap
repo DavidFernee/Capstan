@@ -5,6 +5,7 @@
 import "ccam_m.cap";
 import "ccam_m_eval.cap";
 import "ccam_m_intrinsics.cap";
+import "ccam_m_names.cap";
 import "ccam_m_testkit.cap";
 
 List<int> hex(string s) {
@@ -354,6 +355,59 @@ test "v0.2-M R1: the machine runs each validator, and the escapers that give pla
     assert(halts(run(number("validate_range", "42", 42, 50).p), 42) && halts(run(number("validate_range", "42", 1, 42).p), 42));
     assert(halts(run(number("validate_range", "42", 43, 50).p), 200) && halts(run(number("validate_range", "42", 1, 41).p), 200));
     assert(halts(run(number("validate_range", "x", 0, 9).p), 200));
+}
+
+// Does the intrinsic `name` accept the text? It must then give it back as it is.
+bool accepts(string name, string text) {
+    Prog g = prog(names("stdout", "", "", ""), names("bytes tainted", "bytes trusted?", "bytes trusted", "int"), "int");
+    g.f.register_types.push("bytes log");
+    g.p.literals.push(hex(text));
+    emit(g, ccam_m_bytes_lit(1, 0));
+    emit(g, ccam_m_intrinsic(2, name, ccam_m_ints1(1)));
+    emit(g, ccam_m_branch_none(2, 8, 3));
+    emit(g, ccam_m_op2("unwrap", 3, 2));
+    emit(g, ccam_m_intrinsic(5, "escape_log", ccam_m_ints1(3)));
+    emit(g, ccam_m_effect(0, false, 0, "print", ccam_m_ints1(5)));
+    emit(g, ccam_m_const_i(4, 1));
+    emit(g, ccam_m_op1("ret", 4));
+    emit(g, ccam_m_const_i(4, 0));
+    emit(g, ccam_m_op1("ret", 4));
+    CCAMMMachine m = run(g.p);
+    if (halts(m, 0)) { return false; }
+    List<int> want = hex(text);
+    List<int> got = ccam_m_stdout(m);
+    assert(halts(m, 1) && got.len() == want.len());
+    for (int i = 0; i < want.len(); i += 1) { assert(got[i] == want[i]); }
+    return true;
+}
+
+// tests/unit/path_names_agree.py has the rule itself, over a corpus; these are the two in the machine.
+test "v0.2-M G2-6: the machine runs validate_name and validate_path" {
+    assert(accepts("validate_name", "61") && accepts("validate_path", "61"));                          // a
+    assert(!accepts("validate_name", "612f62") && accepts("validate_path", "612f62"));                 // a/b
+    assert(!accepts("validate_name", "") && !accepts("validate_path", ""));
+    assert(!accepts("validate_path", "2f61") && !accepts("validate_path", "612f"));                    // /a a/
+    assert(!accepts("validate_path", "612f2e2e2f62") && !accepts("validate_path", "2e2e"));            // a/../b ..
+    assert(!accepts("validate_path", "6100") && !accepts("validate_path", "615c62"));                  // NUL, a\b
+    assert(!accepts("validate_name", "636f6e") && !accepts("validate_path", "612f4e554c2e63"));        // con a/NUL.c
+    assert(accepts("validate_name", "c3a9") && !accepts("validate_name", "65cc81"));                   // composed, and not
+    assert(!accepts("validate_name", "c3") && !accepts("validate_name", "efbc8f"));                    // not UTF-8, a full-width slash
+}
+
+test "v0.2-M G2-6: escape_log keeps every character that a name may hold, so a path prints as it stands" {
+    int held = 0;
+    for (int c = 32; c < 0x110000; c += 1) {
+        List<int> s = new List<int>();
+        if (c < 0x80) { s.push(c); }
+        else if (c < 0x800) { s.push(0xC0 + c / 64); s.push(0x80 + c % 64); }
+        else if (c < 0x10000) { s.push(0xE0 + c / 4096); s.push(0x80 + c / 64 % 64); s.push(0x80 + c % 64); }
+        else { s.push(0xF0 + c / 262144); s.push(0x80 + c / 4096 % 64); s.push(0x80 + c / 64 % 64); s.push(0x80 + c % 64); }
+        if (ccam_m_is_name(s, 0, s.len())) {
+            held += 1;
+            assert(ccam_m_escape_log(s).len() == s.len());
+        }
+    }
+    assert(held > 140000);
 }
 
 test "v0.2-M R1: an intrinsic's name, arguments and types are checked" {

@@ -417,7 +417,7 @@ export const List<string> CCAM_M_INTRINSICS = ccam_m_intrinsic_names();
 List<string> ccam_m_intrinsic_names() {
     List<string> l = new List<string>();
     l.push("escape_log"); l.push("escape_html"); l.push("escape_csv"); l.push("escape_json"); l.push("escape_c");
-    l.push("validate_ident"); l.push("validate_int"); l.push("validate_range");
+    l.push("validate_ident"); l.push("validate_int"); l.push("validate_range"); l.push("validate_path"); l.push("validate_name");
     return l;
 }
 
@@ -429,8 +429,11 @@ export int ccam_m_intrinsic_index(string name) {
 
 // Does it give its result, or none for text that it refuses?
 export bool ccam_m_intrinsic_validates(string name) {
-    return name == "validate_ident" || name == "validate_int" || name == "validate_range";
+    return name == "validate_ident" || name == "validate_int" || name == "validate_range" || ccam_m_intrinsic_of_path(name);
 }
+
+// Does it decide whether text is a path or a name? The source gives it untrusted text and its own.
+export bool ccam_m_intrinsic_of_path(string name) { return name == "validate_path" || name == "validate_name"; }
 
 export CCAMMInstr ccam_m_intrinsic(int dst, string name, List<int> args) {
     CCAMMInstr i = ccam_m_op1("intrinsic", dst);
@@ -2207,12 +2210,16 @@ export bool ccam_m_valid_module(string s) {
     return true;
 }
 
+// The module of paths, which the lowering writes (G2-6): the sink types RelPath and PathName.
+export const string CCAM_M_PATH_MODULE = "core:path";
+
 // Reserved module names, valid only when their fragment is pinned: Seachest's files, the
-// libraries, and every module the compiler pins as privileged (ccam_privileged_path, generated
+// libraries, the module of paths, and every module the compiler pins as privileged (ccam_privileged_path, generated
 // with build/privileged_table.cap).
 export bool ccam_m_reserved_module(string name) {
     if (name.len() >= 9 && name.slice(0, 9) == "seachest:") { return true; }
     if (name.len() >= 4 && name.slice(0, 4) == "lib/") { return true; }
+    if (name == CCAM_M_PATH_MODULE) { return true; }
     return ccam_privileged_path(name);
 }
 

@@ -318,6 +318,18 @@ test "v0.2-M labels: a validator takes untrusted text and gives a plain value or
     assert(validates("validate_range", C, "int?") == "label_operand");
 }
 
+test "v0.2-M labels: a validator of paths takes the program's own text too, and no other (R1, G2-6)" {
+    List<string> of = new List<string>();
+    of.push("validate_path"); of.push("validate_name");
+    for (int i = 0; i < of.len(); i += 1) {
+        assert(validates(of[i], U, "bytes trusted?") == "ok" && validates(of[i], T, "bytes trusted?") == "ok");
+        assert(validates(of[i], U, "bytes tainted?") == "label_result" && validates(of[i], T, "bytes log?") == "label_result");
+        assert(validates(of[i], H, "bytes trusted?") == "label_operand" && validates(of[i], L, "bytes trusted?") == "label_operand");
+        assert(validates(of[i], C, "bytes trusted?") == "label_operand" && validates(of[i], S, "bytes trusted?") == "label_secret_read");
+        assert(validates(of[i], U, "int?") == "type_mismatch");
+    }
+}
+
 test "v0.2-M labels: errors are located, in every function" {
     Prog g = labelled(one(out(U)));
     CCAMMValidation v = ccam_m_validate(g.p);

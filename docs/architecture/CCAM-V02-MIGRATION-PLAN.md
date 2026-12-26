@@ -124,7 +124,7 @@ question.
 | `Tainted` | `bytes tainted` | Direct; lowered (2.14, first part). Its sources are the rest of 2.10 |
 | `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct; `secret_env` admitted; `Secret` being Move is not represented (P7) |
 | `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted); `LogText` lowered (2.10) |
-| `escape_*`, `validate_*` | intrinsics that compute their result (R1) | Lowered (2.10, 2.11), but for `validate_path`, `validate_name` and `url`, whose results are restricted records (G2-6) |
+| `escape_*`, `validate_*` | intrinsics that compute their result (R1) | Lowered (2.10, 2.11), but for `url`, whose result is a restricted record (G2-6) |
 | `Bytes`, `ByteBuffer`, `ByteInt` (S2: binary data is not text) | `bytes` with a **binary** label (P16), or a restricted descriptor; `ByteInt` as a labelled integer | **Blocked (P16, step 2.14)**: nothing in CCAM today stops binary data from becoming text; S2's rules (no sink, no conversion but the `text_of_bytes` decoder, which gives `tainted?`) need a label or a descriptor the validator checks |
 | `Box<T>` and other generic library structs | records after monomorphisation (G1-14) | Direct |
 | `print`/`println` (the compiler encodes computed parts), `flush`, `exit` | `print` and `println` of `log` after `escape_log` (G1-11), `flush`, `exit` | Lowered (2.10, 2.14) |
@@ -461,10 +461,24 @@ capability for each of `args` and `stdin` passed as output's is.
   digits, and a minus sign, need no quoting.
 - **Kinds of markup.** `Html<Flow>`, `Html<Phrasing>` and the others share the label `html`. Which may go inside
   which is checked by the source checker alone.
-- **Refused for now:** `Html<Url>` and `url()`, `validate_path` and `validate_name`, whose results the profile makes
-  restricted records (G2-6), and a `const string` parameter joined to `Html` or `CsvText`.
+- **Refused for now:** `Html<Url>` and `url()`, whose result the profile makes a restricted record (G2-6), and a
+  `const string` parameter joined to `Html` or `CsvText`.
 - **Not yet in the profile:** the `derived` mark, under which a digest may only be compared and not
   escaped or validated (R1, R2). It comes with the compare-only digests of 2.14.
+
+**Step 2.10, paths (26 December 2026).** `RelPath` and `PathName` are the profile's sink types of those names,
+and `validate_path`, `validate_name`, `path_join`, `path_name`, `path_parent`, `path_text`, `==` and `!=` are lowered.
+- **One module makes and reads them.** The lowering writes the module `core:path`, the same in every program
+  that has a path: the two records, and the functions that make one of text that `validate_path` or
+  `validate_name` accepts, join two, take one apart, or give its text. The name is reserved, and its digest is
+  pinned in `tools/ccam-fragment-pins.txt`, so a document in which any of it differs is refused.
+- **Fixed text** that the source checker accepted as a path is validated again where it runs, and unwrapped.
+- **Validators of paths** take the program's own text as well as untrusted text, as in the source.
+- **What a name is** has a definition of its own for the evaluator (`verification/ccam_m_names.cap`), written over
+  characters rather than bytes, with the Unicode tables that `tools/unicode/gen_names.py` generates for the other
+  four. `tests/unit/path_names_agree.py` compares it with them and with the rule over Python's Unicode data.
+- **Printing a path** goes through `escape_log`, which keeps every character that a name may hold (a test tries
+  them all).
 
 **Step 2.14, first part (26 December 2026): untrusted text, and what is computed from it.** `Tainted`,
 `Tainted int` and `Tainted bool` are lowered wherever a value may stand: locals, parameters,

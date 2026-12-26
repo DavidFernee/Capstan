@@ -145,6 +145,9 @@ const int CCAM_LOWER_M_LIST_MAX = 0x100000000000;
 export const string CCAM_LOWER_M_LIST_MODULE = "core:list";
 export const string CCAM_LOWER_M_MAP_MODULE = "core:map";
 export const string CCAM_LOWER_M_FUNCTION_MODULE = "core:fn";
+// The two types of a path, in the module of paths (CCAM_M_PATH_MODULE), as every program has them.
+export const string CCAM_LOWER_M_PATH = "ref core.path:RelPath";
+export const string CCAM_LOWER_M_NAME = "ref core.path:PathName";
 export const string CCAM_LOWER_M_GLOBALS = "core.globals:all";
 export const string CCAM_LOWER_M_INIT = "core.init";
 // Bounds on the lowering's own recursion: above the parser's nesting limit, so no parsed
@@ -219,6 +222,7 @@ struct CCAMMLowerShared {
     Map<int> literal_index;
     int literal_bytes;
     Map<int> diagnostic_index;
+    bool paths;                   // the program has a path, so the document has the module of paths
     Map<int> authorities;         // function name -> the authorities it needs (ccam_lower_m_authorities)
 }
 
@@ -307,6 +311,7 @@ CCAMMLowerPart? ccam_lower_m_part(CCAMMLowerShared sh, Type t) {
     string key = type;
     if (el.k == TY_TAINT) { key = "string:tainted"; }
     if (is_labelled(el)) { key = ccam_lower_m_plain(type) + ":tainted"; }
+    if (el.k == TY_PATH) { key = el.name; }
     if (el.k == TY_STR) { key = "string"; }
     if (ccam_lower_m_is_typed_text(type)) { key = "string:" + type.slice(6, type.len()); }
     if (el.k == TY_STRUCT || el.k == TY_ENUM || el.k == TY_LIST || el.k == TY_MAP) { key = type.slice(4, type.len()); }
@@ -318,7 +323,7 @@ CCAMMLowerPart? ccam_lower_m_part(CCAMMLowerShared sh, Type t) {
 //
 // A list or a map belongs to the module that declares its element's type and is as visible as that
 // type is, so that a list of a module's private struct is as private as the struct. One of int,
-// bool or string belongs to `module`, for every module.
+// bool, text or paths belongs to `module`, for every module.
 void ccam_lower_m_part_home(CCAMMLowerShared sh, CCAMMLowerPart part, Type t, string module) {
     Type el = t.args[0];
     part.module = module;
@@ -412,6 +417,11 @@ string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
     if (t.k == TY_TAINT) { return CCAM_LOWER_M_TAINTED; }
     if (t.k == TY_LOG) { return CCAM_LOWER_M_LOG; }
     if (t.k == TY_CSV) { return CCAM_LOWER_M_CSV; }
+    if (t.k == TY_PATH) {
+        ccam_lower_m_declare_paths(sh);
+        if (t.name == "PathName") { return CCAM_LOWER_M_NAME; }
+        return CCAM_LOWER_M_PATH;
+    }
     // Every category of markup (Html<Flow> and the rest) has the one label; a Url is not markup (G2-6).
     if (t.k == TY_HTML && t.name != "Url") { return CCAM_LOWER_M_HTML; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) {
@@ -537,12 +547,13 @@ bool ccam_lower_m_reads_input(CCAMMLower l, int r) {
     return ccam_lower_m_is_input(t) || (t.len() > 6 && t.slice(0, 6) == "bytes " && t != CCAM_LOWER_M_STRING);
 }
 
-// The value in v where one of type `want` is expected: a plain number or truth value converts to
+// The value in v where one of type `want` is expected: a name is also a path, and a plain number or truth value converts to
 // input's, and trusted text does where the source says so (taint(), join()'s separator); never back.
 // A value of another type is left as it is, for the caller to refuse.
 int ccam_lower_m_as(CCAMMLower l, int v, string want) {
     if (v < 0 || l.error != "") { return -1; }
     string have = l.types[v];
+    if (have == CCAM_LOWER_M_NAME && want == CCAM_LOWER_M_PATH) { return ccam_lower_m_path_call(l, "path_of_name", ccam_m_ints1(v), want); }
     if (have == want || !ccam_lower_m_is_input(want)) { return v; }
     if (want == CCAM_LOWER_M_TAINTED && have == CCAM_LOWER_M_STRING) {
         int empty = ccam_lower_m_own_text(l, mk_node(N_STR, 0, 0), "", 0, want);
@@ -979,6 +990,7 @@ int ccam_lower_m_typed_at(CCAMMLower l, Node e, string to) {
             return ccam_lower_m_typed(l, of, to);
         }
         if (e.s == encoder) { return ccam_lower_m_encoded(l, encoder, to, ccam_lower_m_expr(l, of)); }
+        if ((e.s == "to_text" || e.s == "path_text") && from.k == TY_PATH) { return ccam_lower_m_encoded(l, encoder, to, ccam_lower_m_path_text(l, of)); }
         if (e.s == "to_text" && from.k == TY_BOOL && (!is_labelled(from) || to != CCAM_LOWER_M_CSV)) {
             int b = ccam_lower_m_expr(l, of);
             if (!is_labelled(from)) { return ccam_lower_m_bool_text(l, e, b, to); }
@@ -990,6 +1002,7 @@ int ccam_lower_m_typed_at(CCAMMLower l, Node e, string to) {
         // A constant whose value is fixed text: that text.
         if (let d = l.shared.consts.get(e.s)) { return ccam_lower_m_typed(l, d.kids[0], to); }
     }
+    if (t.k == TY_PATH) { return ccam_lower_m_encoded(l, ccam_lower_m_encoder(to), to, ccam_lower_m_path_text(l, e)); }
     if (same && e.k != N_BIN && !builtin) { return ccam_lower_m_expr(l, e); }
     if (e.k == N_VAR && t.k == TY_STR) {
         if (let r = l.fixed_text.get(e.s)) {
@@ -1021,6 +1034,7 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     if (n == 1 && (e.s == "to_text" || e.s == "int_to_str")) {
         Type from = ty_of(e.kids[0]);
         if (e.s == "to_text" && from.k == TY_STR) { return ccam_lower_m_expr(l, e.kids[0]); }
+        if (e.s == "to_text" && from.k == TY_PATH) { return ccam_lower_m_path_text(l, e.kids[0]); }
         if (e.s == "to_text" && from.k == TY_TAINT) {
             // A value of its own, also where it is a slice (R6 asks which).
             int whole = ccam_lower_m_reg(l, CCAM_LOWER_M_TAINTED);
@@ -1039,6 +1053,7 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     if ((n == 1 && (e.s == "validate_ident" || e.s == "validate_int")) || (n == 3 && e.s == "validate_range")) {
         return ccam_lower_m_validated(l, e);
     }
+    if (n == 1 && ccam_lower_m_is_path_builtin(e.s)) { return ccam_lower_m_path_builtin(l, e); }
     if (n == 1 && e.s == "taint") { return ccam_lower_m_as(l, ccam_lower_m_expr(l, e.kids[0]), CCAM_LOWER_M_TAINTED); }
     if (n == 1 && (e.s == "exit" || e.s == "char_str" || e.s == "assert")) {
         int v = ccam_lower_m_expr(l, e.kids[0]);
@@ -1993,6 +2008,7 @@ int ccam_lower_m_constant(CCAMMLower l, Node e, string type) {
 
 int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     string type = ccam_lower_m_type(l.shared, ty_of(e));
+    if (ty_of(e).k == TY_PATH && (e.k == N_STR || e.k == N_BIN || ccam_lower_m_is_text_constant(l, e))) { return ccam_lower_m_fixed_path(l, e, type); }
     if (ccam_lower_m_is_typed_text(type) && (e.k == N_BIN || (e.k == N_CALL && !l.function_indices.has(e.s)))) { return ccam_lower_m_typed(l, e, type); }
     if (e.k == N_INT) {
         if (e.kids.len() != 0 || ccam_lower_m_plain(type) != "int") {
@@ -2103,8 +2119,16 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
         if ((e.s == "==" || e.s == "!=") && ty_of(e.kids[0]).k != ty_of(e.kids[1]).k && type == "bool") {
             return ccam_lower_m_decision(l, e);
         }
-        int left = ccam_lower_m_expr(l, e.kids[0]);
-        int right = ccam_lower_m_expr(l, e.kids[1]);
+        bool paths = ty_of(e.kids[0]).k == TY_PATH && ty_of(e.kids[1]).k == TY_PATH;
+        int left = -1;
+        int right = -1;
+        if (paths) {
+            left = ccam_lower_m_path_text(l, e.kids[0]);
+            right = ccam_lower_m_path_text(l, e.kids[1]);
+        } else {
+            left = ccam_lower_m_expr(l, e.kids[0]);
+            right = ccam_lower_m_expr(l, e.kids[1]);
+        }
         if (left < 0 || right < 0) { return -1; }
         string operand = ccam_lower_m_plain(l.types[left]);
         bool text = ccam_lower_m_is_text(l.types[left]) && ccam_lower_m_is_text(l.types[right]);
@@ -2965,6 +2989,214 @@ string ccam_lower_m_map_function(CCAMMLowerShared shared, CCAMMLowerMapOp made) 
     return l.error;
 }
 
+// ---- Paths (step 2.10) ----
+//
+// A path is a value of a sink type (G2-6): a record of a reserved module that only that module makes,
+// from text that validate_path or validate_name accepted, and reads. The module is the lowering's own,
+// the same in every program that has a path, and its SHA-256 is pinned (tools/ccam-fragment-pins.txt),
+// so a document in which any of it differs is refused.
+
+void ccam_lower_m_declare_paths(CCAMMLowerShared sh) {
+    if (sh.paths) { return; }
+    sh.paths = true;
+    ccam_lower_m_declare_path(sh, "RelPath");
+    ccam_lower_m_declare_path(sh, "PathName");
+}
+
+void ccam_lower_m_declare_path(CCAMMLowerShared sh, string kind) {
+    CCAMMDescriptor r = ccam_m_record("core.path:" + kind);
+    r.module = CCAM_M_PATH_MODULE;
+    r.exported = true;
+    r.attributes.push("opaque");
+    r.sink = kind;
+    ccam_m_add_field(r, CCAM_LOWER_M_STRING, false);
+    sh.program.descriptors.push(r);
+}
+
+int ccam_lower_m_path_call(CCAMMLower l, string op, List<int> args, string ret) {
+    for (int i = 0; i < args.len(); i += 1) { if (args[i] < 0) { return -1; } }
+    return ccam_lower_m_call_made(l, "core.path:" + op, args, ret);
+}
+
+bool ccam_lower_m_is_path_builtin(string name) {
+    return name == "validate_path" || name == "validate_name" || name == "path_text" || name == "path_name" || name == "path_parent";
+}
+
+int ccam_lower_m_path_builtin(CCAMMLower l, Node e) {
+    if (e.s == "path_text") { return ccam_lower_m_path_text(l, e.kids[0]); }
+    ccam_lower_m_declare_paths(l.shared);
+    if (e.s == "path_name" || e.s == "path_parent") {
+        int p = ccam_lower_m_coerced(l, e.kids[0], CCAM_LOWER_M_PATH);
+        return ccam_lower_m_path_call(l, e.s, ccam_m_ints1(p), ccam_lower_m_type(l.shared, ty_of(e)));
+    }
+    string made = CCAM_LOWER_M_PATH;
+    if (e.s == "validate_name") { made = CCAM_LOWER_M_NAME; }
+    return ccam_lower_m_path_from(l, ccam_lower_m_expr(l, e.kids[0]), made);
+}
+
+// The path (or name) that the text in register s is, or none.
+int ccam_lower_m_path_from(CCAMMLower l, int s, string made) {
+    if (s < 0) { return -1; }
+    string op = "path_of_";
+    if (made == CCAM_LOWER_M_NAME) { op = "name_of_"; }
+    if (l.types[s] == CCAM_LOWER_M_TAINTED) { op += "input"; } else { op += "text"; }
+    return ccam_lower_m_path_call(l, op, ccam_m_ints1(s), made + "?");
+}
+
+// The text of the path that is the value of e.
+int ccam_lower_m_path_text(CCAMMLower l, Node e) {
+    int p = ccam_lower_m_expr(l, e);
+    if (p < 0) { return -1; }
+    string op = "text_of_path";
+    if (l.types[p] == CCAM_LOWER_M_NAME) { op = "text_of_name"; }
+    return ccam_lower_m_path_call(l, op, ccam_m_ints1(p), CCAM_LOWER_M_STRING);
+}
+
+// Is e the name of a constant that is text?
+bool ccam_lower_m_is_text_constant(CCAMMLower l, Node e) {
+    if (e.k != N_VAR || e.n != 1) { return false; }
+    if (let d = l.shared.consts.get(e.s)) { return ty_of(d).k == TY_STR; }
+    return false;
+}
+
+// Fixed text that the checker accepted where a path is wanted: the path that it is. Or a join, which the
+// checker wrote as (a + "/") + b (lower_path_join).
+int ccam_lower_m_fixed_path(CCAMMLower l, Node e, string type) {
+    if (e.k == N_BIN && e.kids.len() == 2 && ty_of(e.kids[0]).k == TY_PATH) {
+        Node left = e.kids[0];
+        if (left.k != N_BIN || left.kids.len() != 2 || left.kids[1].k != N_STR || left.kids[1].s != "/") {
+            ccam_lower_m_err(l, "unsupported_path_join");
+            return -1;
+        }
+        int a = ccam_lower_m_coerced(l, left.kids[0], CCAM_LOWER_M_PATH);
+        int b = ccam_lower_m_coerced(l, e.kids[1], CCAM_LOWER_M_PATH);
+        return ccam_lower_m_path_call(l, "join", ccam_m_ints2(a, b), CCAM_LOWER_M_PATH);
+    }
+    int s = -1;
+    if (e.k == N_STR) { s = ccam_lower_m_fixed(l, e, CCAM_LOWER_M_STRING); }
+    if (e.k == N_BIN && e.kids.len() == 2) {
+        s = ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_STRING, ccam_lower_m_expr(l, e.kids[0]), ccam_lower_m_expr(l, e.kids[1]));
+    }
+    if (e.k == N_VAR) { s = ccam_lower_m_constant(l, e, CCAM_LOWER_M_STRING); }
+    int made = ccam_lower_m_path_from(l, s, type);
+    if (made < 0) { return -1; }
+    return ccam_lower_m_unary(l, "unwrap", type, made);
+}
+
+// A new path of the text in register s, which is one.
+int ccam_lower_m_path_record(CCAMMLower l, string type, int s) {
+    int d = ccam_lower_m_reg(l, type);
+    if (d < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_new_record(d, type.slice(4, type.len()), ccam_m_ints1(s)));
+    return d;
+}
+
+CCAMMLower ccam_lower_m_path_function(CCAMMLowerShared sh, string first, string second) {
+    CCAMMLower l = ccam_lower_m_new(sh, new List<Node>(), new Map<int>(), mk_type(TY_VOID));
+    ccam_lower_m_reg(l, first);
+    if (second != "") { ccam_lower_m_reg(l, second); }
+    return l;
+}
+
+string ccam_lower_m_path_end(CCAMMLower l, string op, string ret) {
+    int params = 1;
+    if (op == "join") { params = 2; }
+    ccam_lower_m_finish(l, "core.path:" + op, params, ret, CCAM_M_PATH_MODULE, op != "last_slash");
+    return l.error;
+}
+
+// The function that makes a path (or name) of text of one label, if `validate` accepts it.
+string ccam_lower_m_path_maker(CCAMMLowerShared sh, string op, string from, string validate, string made) {
+    CCAMMLower l = ccam_lower_m_path_function(sh, from, "");
+    int absent = ccam_lower_m_label(l);
+    int present = ccam_lower_m_label(l);
+    int valid = ccam_lower_m_encoded(l, validate, CCAM_LOWER_M_STRING + "?", 0);
+    ccam_lower_m_emit(l, ccam_m_branch_none(valid, absent, present));
+    ccam_lower_m_place(l, present);
+    int text = ccam_lower_m_unary(l, "unwrap", CCAM_LOWER_M_STRING, valid);
+    ccam_lower_m_return_of(l, ccam_lower_m_present(l, ccam_lower_m_path_record(l, made, text)));
+    ccam_lower_m_place(l, absent);
+    ccam_lower_m_return_of(l, ccam_lower_m_none(l, made + "?"));
+    return ccam_lower_m_path_end(l, op, made + "?");
+}
+
+// last_slash(text): where the last "/" is, or -1.
+string ccam_lower_m_path_last_slash(CCAMMLowerShared sh) {
+    CCAMMLower l = ccam_lower_m_path_function(sh, CCAM_LOWER_M_STRING, "");
+    int one = ccam_lower_m_const_i(l, 1);
+    int slash = ccam_lower_m_const_i(l, '/');
+    int i = ccam_lower_m_unary(l, "bytes_len", "int", 0);
+    int loop = ccam_lower_m_label(l);
+    int more = ccam_lower_m_label(l);
+    int done = ccam_lower_m_label(l);
+    ccam_lower_m_place(l, loop);
+    ccam_lower_m_move(l, i, ccam_lower_m_minus(l, i, one));
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, i, ccam_lower_m_const_i(l, 0)), done, more));
+    ccam_lower_m_place(l, more);
+    int found = ccam_lower_m_op(l, "eq_i", "bool", ccam_lower_m_op(l, "bytes_at", "int", 0, i), slash);
+    ccam_lower_m_emit(l, ccam_m_branch(found, done, loop));
+    ccam_lower_m_place(l, done);
+    ccam_lower_m_return_of(l, i);
+    return ccam_lower_m_path_end(l, "last_slash", "int");
+}
+
+// path_name(path), what follows its last "/", or path_parent(path), what is before it, if anything is.
+string ccam_lower_m_path_part(CCAMMLowerShared sh, string op) {
+    CCAMMLower l = ccam_lower_m_path_function(sh, CCAM_LOWER_M_PATH, "");
+    int text = ccam_lower_m_get(l, 0, 0, CCAM_LOWER_M_STRING);
+    int slash = ccam_lower_m_path_call(l, "last_slash", ccam_m_ints1(text), "int");
+    int zero = ccam_lower_m_const_i(l, 0);
+    int part = ccam_lower_m_reg(l, CCAM_LOWER_M_STRING);
+    if (op == "path_name") {
+        int from = ccam_lower_m_plus(l, slash, ccam_lower_m_const_i(l, 1));
+        ccam_lower_m_emit(l, ccam_m_op4("bytes_slice", part, text, from, ccam_lower_m_unary(l, "bytes_len", "int", text)));
+        ccam_lower_m_return_of(l, ccam_lower_m_path_record(l, CCAM_LOWER_M_NAME, part));
+        return ccam_lower_m_path_end(l, op, CCAM_LOWER_M_NAME);
+    }
+    int only = ccam_lower_m_label(l);
+    int under = ccam_lower_m_label(l);
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, slash, zero), only, under));
+    ccam_lower_m_place(l, under);
+    ccam_lower_m_emit(l, ccam_m_op4("bytes_slice", part, text, zero, slash));
+    ccam_lower_m_return_of(l, ccam_lower_m_present(l, ccam_lower_m_path_record(l, CCAM_LOWER_M_PATH, part)));
+    ccam_lower_m_place(l, only);
+    ccam_lower_m_return_of(l, ccam_lower_m_none(l, CCAM_LOWER_M_PATH + "?"));
+    return ccam_lower_m_path_end(l, op, CCAM_LOWER_M_PATH + "?");
+}
+
+// The functions of the module of paths; the first error, or "".
+string ccam_lower_m_path_functions(CCAMMLowerShared sh) {
+    string text = CCAM_LOWER_M_STRING;
+    string failed = ccam_lower_m_path_maker(sh, "path_of_text", text, "validate_path", CCAM_LOWER_M_PATH);
+    if (failed == "") { failed = ccam_lower_m_path_maker(sh, "path_of_input", CCAM_LOWER_M_TAINTED, "validate_path", CCAM_LOWER_M_PATH); }
+    if (failed == "") { failed = ccam_lower_m_path_maker(sh, "name_of_text", text, "validate_name", CCAM_LOWER_M_NAME); }
+    if (failed == "") { failed = ccam_lower_m_path_maker(sh, "name_of_input", CCAM_LOWER_M_TAINTED, "validate_name", CCAM_LOWER_M_NAME); }
+    if (failed == "") { failed = ccam_lower_m_path_last_slash(sh); }
+    if (failed == "") { failed = ccam_lower_m_path_part(sh, "path_name"); }
+    if (failed == "") { failed = ccam_lower_m_path_part(sh, "path_parent"); }
+    if (failed != "") { return failed; }
+    CCAMMLower of_path = ccam_lower_m_path_function(sh, CCAM_LOWER_M_PATH, "");
+    ccam_lower_m_return_of(of_path, ccam_lower_m_get(of_path, 0, 0, text));
+    failed = ccam_lower_m_path_end(of_path, "text_of_path", text);
+    if (failed != "") { return failed; }
+    CCAMMLower of_name = ccam_lower_m_path_function(sh, CCAM_LOWER_M_NAME, "");
+    ccam_lower_m_return_of(of_name, ccam_lower_m_get(of_name, 0, 0, text));
+    failed = ccam_lower_m_path_end(of_name, "text_of_name", text);
+    if (failed != "") { return failed; }
+    // A name is a path of one name.
+    CCAMMLower name = ccam_lower_m_path_function(sh, CCAM_LOWER_M_NAME, "");
+    ccam_lower_m_return_of(name, ccam_lower_m_path_record(name, CCAM_LOWER_M_PATH, ccam_lower_m_get(name, 0, 0, text)));
+    failed = ccam_lower_m_path_end(name, "path_of_name", CCAM_LOWER_M_PATH);
+    if (failed != "") { return failed; }
+    // join(a, b): a path under a path is a path, of any length: as in the source, what opens it checks that.
+    CCAMMLower join = ccam_lower_m_path_function(sh, CCAM_LOWER_M_PATH, CCAM_LOWER_M_PATH);
+    int slash = ccam_lower_m_unary(join, "bytes_from_byte", text, ccam_lower_m_const_i(join, '/'));
+    int above = ccam_lower_m_op(join, "bytes_concat", text, ccam_lower_m_get(join, 0, 0, text), slash);
+    int whole = ccam_lower_m_op(join, "bytes_concat", text, above, ccam_lower_m_get(join, 1, 0, text));
+    ccam_lower_m_return_of(join, ccam_lower_m_path_record(join, CCAM_LOWER_M_PATH, whole));
+    return ccam_lower_m_path_end(join, "join", CCAM_LOWER_M_PATH);
+}
+
 // ---- Declarations ----
 
 // Adds the descriptors of a struct or an enum; the error, or "".
@@ -3079,7 +3311,7 @@ export CCAMMLoweringResult ccam_lower_checked_program_m(Ctx ctx, List<Node> decl
         const_fields: new Map<int>(), lists: new Map<CCAMMLowerList>(), list_op_names: new Map<bool>(),
         list_ops: new List<CCAMMLowerListOp>(), maps: new Map<CCAMMLowerMap>(), map_op_names: new Map<bool>(),
         map_ops: new List<CCAMMLowerMapOp>(), modules: new Map<string>(), function_module: "",
-        literal_index: new Map<int>(), literal_bytes: 0, diagnostic_index: new Map<int>(), authorities: new Map<int>()
+        paths: false, literal_index: new Map<int>(), literal_bytes: 0, diagnostic_index: new Map<int>(), authorities: new Map<int>()
     };
     List<Node> source_functions = new List<Node>();
     Map<int> function_indices = new Map<int>();
@@ -3163,6 +3395,10 @@ export CCAMMLoweringResult ccam_lower_checked_program_m(Ctx ctx, List<Node> decl
     }
     for (int i = 0; i < shared.list_ops.len(); i += 1) {
         string failed = ccam_lower_m_list_function(shared, shared.list_ops[i]);
+        if (failed != "") { return ccam_lower_m_fail(failed); }
+    }
+    if (shared.paths) {
+        string failed = ccam_lower_m_path_functions(shared);
         if (failed != "") { return ccam_lower_m_fail(failed); }
     }
     CCAMMValidation validation = ccam_m_validate(program);
@@ -3580,6 +3816,41 @@ test "CCAM v0.2-M lowering: a validator gives a plain value, or none" {
     assert(ccam_lower_m_error("int main() { if (let u = url(taint(\"a\"))) { return 1; } return 0; }") != "");
 }
 
+// The verdict on the program with `ins` in the place of the first instruction `op` of function `name`.
+string ccam_lower_m_altered(string text, string name, string op, CCAMMInstr ins) {
+    CCAMMLoweringResult m = ccam_lower_m_text(text);
+    assert(m.ok);
+    CCAMMFunction f = ccam_lower_m_find_function(m.program, name);
+    for (int i = 0; i < f.instructions.len(); i += 1) {
+        if (f.instructions[i].op == op) {
+            f.instructions[i] = ins;
+            return ccam_m_validate(m.program).error;
+        }
+    }
+    return "no such instruction";
+}
+
+test "CCAM v0.2-M lowering: only the module of paths makes or reads a path (G2-6, CWE-22)" {
+    string text = "string of(PathName n) { return path_text(n); }\nint main() { RelPath p = path_join(\"a\", \"b/c\"); return path_text(p).len() + of(path_name(p)).len(); }\n";
+    CCAMMLoweringResult m = ccam_lower_m_text(text);
+    assert(m.ok && ccam_m_validate(m.program).ok);
+    CCAMMDescriptor path = ccam_lower_m_find(m.program, "core.path:RelPath");
+    assert(path.sink == "RelPath" && path.module == CCAM_M_PATH_MODULE && path.exported);
+    assert(path.attributes.len() == 1 && path.attributes[0] == "opaque" && !path.fields[0].mutable);
+    assert(!ccam_lower_m_find_function(m.program, "core.path:last_slash").exported);
+    // Fixed text is validated where it runs too: "a", and "b/c".
+    assert(ccam_lower_m_uses(m.program, "validate_path") == 2 && ccam_lower_m_uses(m.program, "validate_name") == 2);
+    // The program may not read the text of one by itself, nor make one of a text it has.
+    assert(ccam_lower_m_altered(text, "of", "call", ccam_m_get_field(1, 0, 0)) == "private_field");
+    assert(ccam_lower_m_altered("RelPath of(string s, RelPath p) { return p; }\nint main() { return path_text(of(\"..\", \"a\")).len(); }\n", "of", "move",
+        ccam_m_new_record(1, "core.path:RelPath", ccam_m_ints1(0))) == "construction_restricted");
+    // The module is pinned whole: nothing in it may differ, and no other module has the name.
+    assert(ccam_lower_m_altered(text, "core.path:path_of_input", "intrinsic", ccam_m_intrinsic(1, "validate_ident", ccam_m_ints1(0))) == "module_pin_mismatch");
+    assert(ccam_lower_m_altered(text, "core.path:last_slash", "const_i", ccam_m_const_i(1, 2)) == "module_pin_mismatch");
+    CCAMMLoweringResult plain = ccam_lower_m_text("int main() { return 0; }");
+    assert(plain.program.functions.len() == 1 && plain.program.descriptors.len() == 0);
+}
+
 // The register types of a function's parameters.
 string ccam_lower_m_parameters(CCAMMProgram p, string name) {
     List<string> types = new List<string>();
@@ -3700,6 +3971,26 @@ test "CCAM v0.2-M lowering: a list is as visible as its element, and its functio
     CCAMMFunction push = ccam_lower_m_find_function(m.program, "core.list:P.push");
     assert(push.module == "user:t.cap" && !push.exported);
     assert(ccam_lower_m_find_function(m.program, "core.list:int.push").exported);
+}
+
+// A document that holds the module of paths alone, as every program with a path has it.
+CCAMMProgram ccam_lower_m_path_module() {
+    CCAMMLowerShared sh = new CCAMMLowerShared{
+        ctx: ccam_lower_m_ctx(), program: ccam_m_program("main"), structs: new Map<Node>(), enums: new Map<Node>(), consts: new Map<Node>(),
+        const_fields: new Map<int>(), lists: new Map<CCAMMLowerList>(), list_op_names: new Map<bool>(),
+        list_ops: new List<CCAMMLowerListOp>(), maps: new Map<CCAMMLowerMap>(), map_op_names: new Map<bool>(),
+        map_ops: new List<CCAMMLowerMapOp>(), modules: new Map<string>(), function_module: "", paths: false,
+        literal_index: new Map<int>(), literal_bytes: 0, diagnostic_index: new Map<int>(), authorities: new Map<int>()
+    };
+    ccam_lower_m_declare_paths(sh);
+    assert(ccam_lower_m_path_functions(sh) == "");
+    return sh.program;
+}
+
+test "CCAM v0.2-M lowering: the module of paths is the one that was reviewed and pinned" {
+    string digest = ccam_m_fragment_digest(ccam_lower_m_path_module(), CCAM_M_PATH_MODULE);
+    if (digest != ccam_fragment_pin(CCAM_M_PATH_MODULE)) { println("review the module, then pin it in tools/ccam-fragment-pins.txt: " + digest); }
+    assert(digest == ccam_fragment_pin(CCAM_M_PATH_MODULE));
 }
 
 test "CCAM v0.2-M lowering: a map is as visible as its values, with keys() a list of core:list" {

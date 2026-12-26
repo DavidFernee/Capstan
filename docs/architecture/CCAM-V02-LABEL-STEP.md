@@ -63,6 +63,7 @@ The intrinsics of R1 compute their result and keep the operand's mark:
 | `escape_html`, `escape_log`, `escape_csv` | `bytes L m`, L not `secret` | `bytes html/log/csv m` |
 | `escape_json` | `bytes L m` | `bytes trusted m` |
 | `validate_ident` | `bytes tainted m` | `bytes trusted? m` |
+| `validate_path`, `validate_name` | `bytes tainted m` or `bytes trusted m` | `bytes trusted? m` |
 | `validate_int`, `validate_range` | `bytes tainted m` | `int? marked` (origin-marked, not labelled) |
 | `taint` | `bytes L m`, L not `secret` | `bytes tainted m`, bytes unchanged |
 

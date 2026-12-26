@@ -546,6 +546,57 @@ int main() {
 """, [((x,), b"") for x in ("a", "_9", "9a", "", "a-b", "x" * 255, "x" * 256, "0", "-0", "00", "+1", " 1", "1 ", "-", "5", "6", "-5", "-6",
                             "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "99999999999999999999")]
       + [(("7", "7", "9"), b""), (("7", "5", "7"), b""), (("7", "8", "9"), b""), (("7", "9", "5"), b"")]),
+    "paths": (r"""const string DIR = "logs";
+const RelPath FIXED = "a/b/é.txt";
+const string DEEP = DIR + "/2026";
+enum Where { At(RelPath path), Named(PathName name), Nowhere }
+struct Entry { PathName name; RelPath? under; int size; }
+string show(RelPath p) { return path_text(p); }
+RelPath? some(bool yes) { if (yes) { return "x/y"; } return none; }
+Where find(string s) {
+    if (let n = validate_name(s)) { return Where.Named(n); }
+    if (let p = validate_path(s)) { return Where.At(p); }
+    return Where.Nowhere;
+}
+void tell(string s) {
+    match (find(s)) {
+        case At(p) { println("path " + path_text(p) + " name " + path_text(path_name(p))); }
+        case Named(n) { println("name " + path_text(n) + " as path " + show(n)); }
+        case Nowhere { println("refused"); }
+    }
+}
+int main() {
+    println(FIXED);
+    println(show(DIR) + " " + show(DEEP) + " " + show("k" + "/" + DIR));
+    println($"{path_join(DIR, "x" + "y", FIXED)} {path_name(FIXED)}");
+    RelPath qw = "q/w.txt"; RelPath r = path_join(DEEP, path_name(qw));
+    println(r); print(r); println("");
+    PathName only = "one";
+    RelPath wide = only;
+    println(to_text(wide)); println(to_text(only));
+    if (let u = path_parent(wide)) { println("no " + path_text(u)); } else { println("no parent"); }
+    if (let u = path_parent(r)) { println(u); if (let v = path_parent(u)) { println(v); } }
+    if (let s = some(true)) { println(s); }
+    if (let s = some(false)) { println(s); } else { println("none"); }
+    List<RelPath> l = new List<RelPath>(); l.push("a/b"); l.push(only); l.push(path_join("z", only));
+    for (int i = 0; i < l.len(); i += 1) { println(l[i]); }
+    Map<PathName> m = new Map<PathName>(); m.set("k", "v.txt");
+    if (let v = m.get("k")) { println(v); }
+    Entry e = new Entry{name: "f.c", under: "src", size: 3};
+    if (let u = e.under) { println(path_join(u, e.name)); }
+    e.under = none; e.name = "g.c"; println(e.name);
+    bool same = r == "logs/2026/w.txt"; bool other = only != path_name(path_join("a", "one")); println($"{same} {other} {wide == only}");
+    tell("a"); tell("a/b"); tell("../a"); tell(""); tell("/a"); tell("con"); tell("a//b"); tell("\\"); tell("cafe\\"); tell("é/x");
+    List<Tainted> a = args(64, 5000, 100000);
+    for (int i = 0; i < a.len(); i += 1) {
+        if (let p = validate_path(a[i])) { println("ok " + path_text(p) + " | " + path_text(path_name(p))); if (let u = path_parent(p)) { println(u); } }
+        else { println("bad"); }
+        if (let n = validate_name(a[i])) { println(n); if (path_text(n) == "name") { println("is name"); } }
+    }
+    return 0;
+}
+""", [((), b""), (("name", "a/b/c", "../x", "a b", "a//b", "/a"), b""), (("\uff2e\uff35\uff2c", "\uac00", "x~1", "PROGRA\uff5e1", "e\u0301", "\u00e9/\u212b"), b""),
+      ((b"\xff/a", b"a\n", "aux.c/b", "COM\u00b9", "x" * 255 + "/" + "y" * 255, "x" * 256), b""), (("a/" * 2047 + "ab", "a/" * 2048 + "b"), b"")]),
     "typed_text": ("""const string HEAD = "x,y";
 struct Page { Html body; List<CsvText> rows; }
 Html cell(Tainted t) { return "<td>" + escape_html(t) + "</td>"; }

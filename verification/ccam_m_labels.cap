@@ -209,11 +209,12 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
     }
     if (op == "intrinsic") {
         // §4's table and R1: an escaper takes any text but a secret and gives the label it encodes
-        // for; a validator takes untrusted text and gives a plain value, which keeps the origin mark
-        // (ccam_m_choices.cap).
+        // for; a validator takes untrusted text (one of paths, the program's own too) and gives a plain
+        // value, which keeps the origin mark (ccam_m_choices.cap).
         int of = ccam_m_label_at(f, ins.args[0]);
         if (of == secret) { return "label_secret_read"; }
-        if (ccam_m_intrinsic_validates(ins.name) && of != CCAM_M_LABEL_TAINTED) { return "label_operand"; }
+        bool own = of == CCAM_M_LABEL_TRUSTED && ccam_m_intrinsic_of_path(ins.name);
+        if (ccam_m_intrinsic_validates(ins.name) && of != CCAM_M_LABEL_TAINTED && !own) { return "label_operand"; }
         int to = CCAM_M_LABEL_TRUSTED;
         if (ins.name == "escape_log") { to = CCAM_M_LABEL_LOG; }
         if (ins.name == "escape_html") { to = CCAM_M_LABEL_HTML; }
