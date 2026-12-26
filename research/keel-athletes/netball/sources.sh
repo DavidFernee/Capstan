@@ -23,3 +23,4 @@ PLAY="$BODIES research/keel-athletes/football/match/footing.cap $N/lib/play.cap"
 PLAYED="$PLAY research/keel-athletes/football/moves/sketch.cap"
 W_=research/keel-physics/lib; K_=research/keel-k7/lib
 WHISTLED="research/keel-twin/lib/science/real.cap $K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap research/keel-athletes/lib/lungs.cap $W_/orchestra/winded.cap $W_/orchestra/player.cap $W_/orchestra/hall.cap $W_/whistle.cap research/keel-athletes/lib/sender.cap"      # the umpires' whistle, by keel-physics
+DRILLED="$TAPED $N/lib/drills.cap"      # and at training
