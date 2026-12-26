@@ -241,6 +241,20 @@ build/gowned 8 24 560 -30                        # in a photographer's room, see
 
 ![The eight gowns on newer people](images/gowns-worn.jpg)
 
+Team clothes are cut and hung on the new people themselves, and swing: `onto/teamwear.cap`. It starts from a cut by that library's own tailor, or one of its own without sleeves, makes the net twice as fine, and steps the cloth 1,200 times a second. Gravity, the threads next to it, the air, and the skin it rubs on are all that move it, so a hem lags behind a hip that turns. `onto/teams.cap` has four kits, for teams that do not exist, with no maker's or sponsor's mark. Everybody has close shorts under theirs.
+
+```
+build/kitted 3 1 1290 0 35 24 560          # the third invented person, in the shirt with sleeves, 1.29 s into a run at 5 m/s, all of them, from 35 degrees round
+build/kit_checks 3 1                       # a quarter of a second of that run: is anything in the body, stretched, slack or climbing?
+```
+
+![Team clothes](images/team-kit.jpg)
+
+- Between two parts of the body with less than about 14 mm between them, such as the thighs as they pass, there is no room for cloth, and it goes into one or the other. The check counts those times and leaves them out.
+- Arms are held a little further out than `lib/gait.cap` has them (`clear_of_cloth`), or a wrist would pin the shirt to the hip.
+- The air is given a fifth of its push, and folds their stiffness, by eye. Nothing here has been measured against a filmed runner.
+- With three programs at once on four cores, somebody took one and a half to two minutes to dress for a standing picture, and about 3 seconds more for each sixtieth of a second they then moved. It is for pictures and films, not for a game as it is played.
+
 A net is not a cloth with a thin look: `onto/netted.cap` lays every thread of its six-sided holes, 2.5 mm from one hole to the next, over the triangles it is handed, so that an arm shows through a net sleeve and the sleeve closes up where it is seen along its edge. Skin under a net is kept, and a net is not counted as covering anybody. Rumpled cloth has fine creases (`crease_at` in `lib/finery.cap`): long soft lines a little off the thread, others across them, and short sharp ones here and there. How high they stand was judged by eye.
 
 Each corner then also says whether it is velvet, satin or metal thread, and `onto/knit.cap` has a look for each, judged by eye. The second of the three holds her hands before her waist, for skirts so wide that an arm at her side would go through them: 1000, 1004 and 1007. In the pairs drawn, no hand or forearm comes nearer to a skirt than 29 mm. Nobody here is laced, so waists are the women's own and not those of 1887. Net is drawn as if it were close cloth. The slippers are the athletes' lightest boot, cut down.
