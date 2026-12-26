@@ -15,7 +15,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/fewer.cap` | The same hung cloth in far fewer corners, for a game or a phone |
 | `programs/photo.cap` | Photographs of somebody in a shirt or jacket, once for each way of doing it up |
 | `programs/checks.cap` | Hangs one and measures it |
-| `programs/hang.cap` | A quick look at the cloth on a clay figure, to work by. Not for showing: the figure is undressed |
+| `programs/hang.cap` | A quick look at the cloth on a plain clay figure, to work by; a woman's is drawn without the figure |
 | `programs/handed.cap` | Jackets for Enterprize's crew, written down for the ship's own program |
 
 The people, their hair, their jeans and the camera are those of `research/keel-athletes`, used as they are, so an improvement there arrives here by itself.

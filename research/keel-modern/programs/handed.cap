@@ -3,7 +3,9 @@
 //
 // Writes jacketWHO.csv, and jacketWHO_far.csv with the few, whole numbers only. First: corners, triangles, height of the person in mm. Then a line for each corner:
 //   where it is in the pose `hanging()`, 1/32 mm (x to their left, y up, z ahead, from the middle of the pelvis);  its normal, 1/16384;  its colour, 0xRRGGBB as a number;
-//   which piece (0 body, 1 flap over the zip, 2 the stand of the collar, 3 hood, 4 cuff);  how wet, thousandths, which for a coated shell says how many beads stand on it;
+//   which piece (0 body, 1 flap over the zip, 2 the stand of the collar, 3 hood, 4 cuff, 5 sleeve);  how wet, thousandths, which for a coated shell says how many beads stand on it;
+//   how high it was on the jacket as cut, 1/32 mm on somebody of 1750 mm, 0 at the top of the zip: colours change between corners, so a shader should draw them from this. Navy is above
+//   -150 mm but for the flap, and the pale band on the sleeves is from -205 to -245 mm;
 //   then four of the 64 bones of research/keel-athletes/lib/borne.cap and the share it follows each by, 1024 in all.
 // Then a line for each triangle.
 int upto_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
@@ -21,8 +23,8 @@ int main(){List<Tainted> l=args(5,5,24);if(l.len()!=5){return 2;}int who=upto_(l
         // Deck colours: a red body, and navy over the shoulders, the hood and the cuffs; a band on each upper arm that sends light back.
         int red=0xC8321E;int navy=0x1B2A44;Felt g=under_them(b,s.stood);int close=1<<30;Lines o=new Lines{l:new List<CsvText>(),now_:"",n:0};int n=f.from.len();o.add($"{n},{f.tri.len()/3},{b.tall}\n");P3 root=s.stood.pelvis.o;Rig cut_in=h.fit;lay_fingers(b,cut_in);Sharer w=sharer(b,cut_in);
         for(int i=0;i<n;i+=1){int v=f.from[i];int k=h.kind[v];P3 at_=h.placed(v);int up=(at_.y-s.high)/s.per;bool arm=k==IS_BODY&&(s.past_armhole(at_,0)>0||s.past_armhole(at_,1)>0);int rgb=red;if(k==IS_STAND||k==IS_LEAF||up>-150){rgb=navy;}if(k==IS_BAND){rgb=red;}if(k==IS_CUFF){rgb=navy;}if(arm&&up< -205&&up> -245){rgb=0xD8DADC;}
-            g.feel(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);close=m_min(close,g.d);int damp=0;if(rain>0){damp=m_clamp(f.nor[i*3+1]*rain/200+rain*4,0,1000);}
-            w.of(at_);int z=i*4;o.add($"{f.pos[i*3]-root.x},{f.pos[i*3+1]-root.y},{f.pos[i*3+2]-root.z},{f.nor[i*3]},{f.nor[i*3+1]},{f.nor[i*3+2]},{rgb},{k},{damp},{w.bone[z]},{w.share[z]},{w.bone[z+1]},{w.share[z+1]},{w.bone[z+2]},{w.share[z+2]},{w.bone[z+3]},{w.share[z+3]}\n");}
+            g.feel(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);close=m_min(close,g.d);int sort=k;if(arm){sort=5;}int damp=0;if(rain>0){damp=m_clamp(f.nor[i*3+1]*rain/200+rain*4,0,1000);}
+            w.of(at_);int z=i*4;o.add($"{f.pos[i*3]-root.x},{f.pos[i*3+1]-root.y},{f.pos[i*3+2]-root.z},{f.nor[i*3]},{f.nor[i*3+1]},{f.nor[i*3+2]},{rgb},{sort},{damp},{(at_.y-s.high)*1750/b.tall},{w.bone[z]},{w.share[z]},{w.bone[z+1]},{w.share[z+1]},{w.bone[z+2]},{w.share[z+2]},{w.bone[z+3]},{w.share[z+3]}\n");}
         for(int t=0;t<f.tri.len();t+=3){o.add($"{f.tri[t]},{f.tri[t+1]},{f.tri[t+2]}\n");}
         println($"{who}: {b.tall} mm, {h.points()} corners made {n}, {f.tri.len()/3} triangles; nearest to skin {close}/32 mm; {h.torn()} of {h.ea.len()} threads drawn out");
         string name=$"jacket{who}.csv";if(size==1){name=$"jacket{who}_far.csv";}if(let path=validate_path(name)){if(dir_write_csv(here,path,o.all())!=0){return 1;}}}return 0;}
