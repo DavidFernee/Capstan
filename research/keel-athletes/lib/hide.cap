@@ -14,6 +14,7 @@ export struct OwnSkin { int seed;int melanin;int age;
     int mottle;int ruddy;               // how uneven; how red at knees, elbows, knuckles and cheeks
     int freckled;int moles;int sun;     // thousandths; sun: how much browner what is seldom covered has gone
     int veins;int lean;                 // how far veins stand up; how little lies over them
+    int hairy;                          // how thickly hair grows on the arms and legs, thousandths
     int oily;int wet;                   // wet: how much they are sweating, thousandths
     List<At_> now;List<At_> rest;       // every bone where it is, and where it is when standing
     List<P3> teat;List<P3> vein_at;List<int> vein_r;List<int> vein_in;List<bool> vein_new;
@@ -30,11 +31,11 @@ List<At_> bones_of_(Rig r){List<At_> l=new List<At_>();l.push(r.chest);l.push(r.
 export int bone_under(int tag){if(tag>=200){return H_HEAD;}if(tag>=110){return H_NECK;}if(tag>=100||tag<30){return H_CHEST;}int i=tag%2;if(tag<40){return H_UPPER+i;}if(tag<46){return H_FORE+i;}if(tag<50){return H_HAND+i;}if(tag<60){return H_THIGH+i;}if(tag<70){return H_SHIN+i;}return H_FOOT+i;}
 int bone_above_(int bone){if(bone==H_CHEST){return -1;}if(bone==H_NECK||bone==H_UPPER||bone==H_UPPER+1||bone==H_THIGH||bone==H_THIGH+1){return H_CHEST;}if(bone==H_HEAD){return H_NECK;}return bone-2;}
 export OwnSkin hide_of(Physique b,int seed,Rig r){
-    OwnSkin h=new OwnSkin{seed:seed,melanin:b.melanin,age:b.age.years(),gold:0,pink:0,mottle:0,ruddy:0,freckled:0,moles:0,sun:0,veins:0,lean:m_clamp(1000-b.fat,0,1000),oily:0,wet:0,now:bones_of_(r),rest:bones_of_(rigged(b,standing_pose())),teat:new List<P3>(),vein_at:new List<P3>(),vein_r:new List<int>(),vein_in:new List<int>(),vein_new:new List<bool>()};
+    OwnSkin h=new OwnSkin{seed:seed,melanin:b.melanin,age:b.age.years(),gold:0,pink:0,mottle:0,ruddy:0,freckled:0,moles:0,sun:0,veins:0,lean:m_clamp(1000-b.fat,0,1000),hairy:0,oily:0,wet:0,now:bones_of_(r),rest:bones_of_(rigged(b,standing_pose())),teat:new List<P3>(),vein_at:new List<P3>(),vein_r:new List<int>(),vein_in:new List<int>(),vein_new:new List<bool>()};
     h.gold=(h.by(1,1000)+h.by(2,1000))-1000;h.pink=h.by(3,1000);h.mottle=500+h.by(4,1000);h.ruddy=300+h.by(5,900);h.moles=h.by(6,1000)*h.by(7,1000)/1000;h.oily=h.by(8,1000);
     // Freckles are for pale skin, and for few of those who have it to be thick with them; sun shows most between pale and brown.
     int pale=m_clamp((420-b.melanin)*4,0,1000);int f=h.by(9,1000);h.freckled=(120+f*f/1000*f/1000*880/1000)*(250+pale*750/1000)/1000;h.sun=(20+h.by(10,110))*(1000-m_min(b.melanin,900))/1000;
-    int v=(900-m_min(b.fat,900))*75/100+b.muscle*25/100+(h.age-30)*7+h.by(11,520)-300;if(b.woman){v-=330;}h.veins=m_clamp(v,45,1000);return h;}   // never none: everybody has some that show
+    int v=(900-m_min(b.fat,900))*75/100+b.muscle*25/100+(h.age-30)*7+h.by(11,520)-300;if(b.woman){v-=330;}h.veins=m_clamp(v,45,1000);h.hairy=250+h.by(12,750);if(b.woman){h.hairy=h.by(12,90);}return h;}   // never none: everybody has some that show
 // ---- veins
 export int swing_(int seed,int k,int most){return (dice(seed,k)-512)*most/512;}
 // The way out of a limb at an angle: 0 to the thumb's side, 90 to the front, which is the palm's, 180 to the little finger's side, 270 the back.
@@ -51,9 +52,9 @@ struct Laying_ { OwnSkin h;Clay c;Rig r;int i;int per;int group;int seed;
     // Puts one place of a vein down: from outside, inwards along `out` until the flesh is met.
     void down(P3 axis,P3 out,int from,int r){int g=self.group;P3 at_=met_(self.c,g,axis,out,from);if(g>=HAND_L){P3 on=met_(self.c,ARM_L+self.i,axis,out,from);if(far_apart(on,axis)>far_apart(at_,axis)){at_=on;g=ARM_L+self.i;}}      // over the wrist it lies on whichever stands higher
         if(far_apart(at_,axis)<5*self.per){return;}
-        int in_=(r*10/10+(22-self.h.lean*16/1000-self.h.veins*5/1000)*self.per/10);self.h.vein_at.push(along_by(at_,out,-in_));self.h.vein_r.push(r);self.h.vein_in.push(g);if(self.h.vein_new.len()<self.h.vein_at.len()){self.h.vein_new.push(false);}}
+        int j=self.h.vein_at.len();int dives=soft(j*300+90000,self.seed%9000*70+90000,1000)*9/1024;int in_=r+(38+dives-self.h.lean*15/1000-self.h.veins*6/1000)*self.per/10;self.h.vein_at.push(along_by(at_,out,-in_));self.h.vein_r.push(r);self.h.vein_in.push(g);if(self.h.vein_new.len()<self.h.vein_at.len()){self.h.vein_new.push(false);}}
     // From one place to another along an arm, wandering. Along is counted on from the shoulder: 0 to 1000 the upper arm, 1000 to 2000 the forearm.
-    void run(int t0,int a0,int t1,int a1,int r0,int r1,int stray,int k){int far=m_abs(t1-t0)+m_abs(a1-a0)*3;int n=m_max(far/52,3);self.begin();for(int i=0;i<=n;i+=1){int t=t0+(t1-t0)*i/n;int e=i*1024/n;int bow=e*(1024-e)/262;int a=a0+(a1-a0)*i/n+(soft(t*9+dice(self.seed,k)*4000+90000,k*70000+90000,1300)-512)*stray*2/512*m_min(bow,1000)/1000;bool fore=t>=1000;int u=t;if(fore){u=t-1000;}int thick=(r0+(r1-r0)*i/n)*(88+dice(self.seed,k*31+i/3)*24/1024)/100;self.down(self.axis(fore,u),self.out(fore,u,a),70*self.per,thick);}}
+    void run(int t0,int a0,int t1,int a1,int r0,int r1,int stray,int k){int far=m_abs(t1-t0)+m_abs(a1-a0)*3;int n=m_max(far/52,3);self.begin();for(int i=0;i<=n;i+=1){int t=t0+(t1-t0)*i/n;int e=i*1024/n;int bow=e*(1024-e)/262;int a=a0+(a1-a0)*i/n+(soft(t*9+dice(self.seed,k)*4000+90000,k*70000+90000,1300)-512)*stray*2/512*m_min(bow,1000)/1000;bool fore=t>=1000;int u=t;if(fore){u=t-1000;}int thick=(r0+(r1-r0)*i/n)*(86+soft(i*350+90000,(self.seed%7000)*41+k*7000+90000,1000)*28/1024)/100;self.down(self.axis(fore,u),self.out(fore,u,a),70*self.per,thick);}}
 }
 // Where a line from `from` out along `out`, followed back inwards, first meets the flesh of one group; `axis` itself if it never does.
 export P3 met_(Clay c,int group,P3 axis,P3 out,int from){P3 at_=along_by(axis,out,from);c.choose(at_.x-((out.x*(from/2))>>20),at_.y-((out.y*(from/2))>>20),at_.z-((out.z*(from/2))>>20),from*3/4);List<int> keep=new List<int>();for(int i=0;i<c.pick.len();i+=1){if(c.b[c.pick[i]+15]==group){keep.push(c.pick[i]);}}if(keep.len()==0){return axis;}c.pick=keep;
@@ -75,7 +76,7 @@ export void veins_under(OwnSkin h,Clay c,Physique b,Rig r){
         // up the back of the forearm, from the arch of the hand
         if(dice(d,214)>330){int a=262+swing_(d,215,22);l.run(1950,a,1420,a+swing_(d,216,30),w*7/10,w*9/10,22,41);l.run(1420,a+swing_(d,216,30),1130,c2+346,w*9/10,w,18,42);}
         back_of_hand_(h,c,b,r,i,d,l);
-        int n=h.vein_at.len();c.k=30*per/10;for(int j=from+1;j<n;j+=1){if(h.vein_new[j]){continue;}int g=h.vein_in[j];c.tag=40+i;if(g>=HAND_L){c.tag=46+i;}else if(off_line_(h.vein_at[j],r.upper[i].o,r.fore[i].o)<off_line_(h.vein_at[j],r.fore[i].o,r.hand[i].o)){c.tag=30+i;}c.again(g);c.bar(h.vein_at[j-1],h.vein_at[j],h.vein_r[j-1],h.vein_r[j],0);}
+        int n=h.vein_at.len();c.k=60*per/10;for(int j=from+1;j<n;j+=1){if(h.vein_new[j]){continue;}int g=h.vein_in[j];c.tag=40+i;if(g>=HAND_L){c.tag=46+i;}else if(off_line_(h.vein_at[j],r.upper[i].o,r.fore[i].o)<off_line_(h.vein_at[j],r.fore[i].o,r.hand[i].o)){c.tag=30+i;}c.again(g);c.bar(h.vein_at[j-1],h.vein_at[j],h.vein_r[j-1],h.vein_r[j],0);}
         from=n;}
     c.stout=stout;c.again(0);}
 // The back of the hand, after Keel's hands: up from between the knuckles, an arch that gathers them, and two that leave by the wrist. The same
@@ -127,31 +128,49 @@ export void own_colours(Cast m,OwnSkin h,Physique b,Rig r,int flush,bool head){
             int k=0;while(k<r.joints.len()){if(r.joint_of[k]==side_){int far=far_apart(p,r.joints[k]);int wide=13*per;if(k%3!=0){wide=9*per;}rub=m_max(rub,(1000-far*1000/wide)*(1000-palm)/1000);}k+=1;}
             if(q.y< -110*per){red+=60;}if(tag>=48){red+=260;palm=700;}}
         red+=rub*h.ruddy/1000*(1100-deep)/1000*26/100;brown+=rub*deep/1000*150/1000;if(tag==60||tag==61){red+=40;}
-        int e=vein[v]*(1000-palm)/1000*(250+m_min(h.veins,750))/1000;red-=e*150/1000;dark+=e*(60+m_max(700-deep,0)*180/700)/1000;
+        int e=vein[v]*(1000-palm)/1000*(250+m_min(h.veins,750))/1000;red-=e*420/1000;dark+=e*(40+m_max(700-deep,0)*70/700)/1000;
         f.grain[o]=red;if(palm>0){f.grain[o+1]=palm-brown*(1000-palm)/1000;}else{f.grain[o+1]=-brown;}f.grain[o+2]=dark;}
 }
 // Each bone's skin becomes a part of its own, so that freckles and moles can be asked where on it they are. n: which hide.
 export void own_parts(Carved f,List<int> near,int n,OwnSkin h){f.parts.clear();for(int b=0;b<H_BONES;b+=1){f.parts.push(stock_of(OF_SKIN,h.melanin,h.seed,1+n*32+b));}for(int t=0;t<f.of_.len();t+=1){f.of_[t]=bone_under(near[f.tri[t*3]]);}}
 // What skin looks like at a place, given what its corners carry.
 export void own_look(Look_ k,OwnSkin h,int bone,int red,int lip,int dark,int px,int py,int pz,int foot,bool near){
-    int m=h.melanin+h.usual();bool hand=bone==H_HAND||bone==H_HAND+1;int palm=0;if(hand){palm=m_max(lip,0);m-=m_max(m-150,0)*palm*62/100000;if(lip<0){m-=lip;}lip=0;}else if(lip<0||bone!=H_HEAD){m-=lip;lip=0;}
+    // The palest: people from northern Europe measured L* 61 to 63 where the sun seldom reaches (Xiao and others 2017), which is the second row of the table and not the first, so the pale end is drawn together.
+    int m=h.melanin+h.usual();if(m<200){m=200-(200-m)*55/100;}bool hand=bone==H_HAND||bone==H_HAND+1;int palm=0;if(hand){palm=m_max(lip,0);m-=m_max(m-150,0)*palm*62/100000;if(lip<0){m-=lip;}lip=0;}else if(lip<0||bone!=H_HEAD){m-=lip;lip=0;}
     int blush=red;int rough=0;
-    if(near){P3 v=h.now[bone].back(p3(px,py,pz));int o=3000000+(h.seed*7919+bone*1301)%900000;int x=v.x+o;int y=v.y+o;int z=v.z+o;int fine=soft3(x,y,z,150)-512;m+=fine*12/512;blush+=(soft3(x,y+70000,z,115)-512)*70/512+(soft3(x+30000,y,z,420)-512)*70/512;if(foot<40){m+=(soft3(x,y,z,44)-512)*18/512+(soft3(x+9999,y,z,19)-512)*9/512;}rough=(soft3(x,y,z,300)-512)*50/512;
+    if(near){P3 v=h.now[bone].back(p3(px,py,pz));int o=3000000+(h.seed*7919+bone*1301)%900000;int x=v.x+o;int y=v.y+o;int z=v.z+o;int fine=soft3(x,y,z,150)-512;m+=fine*12/512;blush+=(soft3(x,y+70000,z,115)-512)*90/512+(soft3(x+30000,y,z,420)-512)*170/512+(soft3(x+60000,y,z+9000,1000)-512)*130/512;m+=(soft3(x+20000,y,z,620)-512)*22/512;if(foot<40){m+=(soft3(x,y,z,44)-512)*18/512+(soft3(x+9999,y,z,19)-512)*9/512;}rough=(soft3(x,y,z,300)-512)*110/512;
         if(palm<300){
             // Freckles: where the sun has been, gathered here and thin there. Moles: few, and always the same ones.
             int more=h.freckled;if(bone==H_CHEST||bone==H_FOOT||bone==H_FOOT+1){more=more/3;}int here=soft3(x,y+50000,z,1300)-512;int f=m_max(freckle_(x,y,z,PER_MM*34/10,h.seed+3,more/3+here*more/2400),freckle_(x+7000,y,z,PER_MM*22/10,h.seed+4,more/3+here*more/1800)*7/10);if(f>0){m+=f*(90+more*90/1000)/1000*(1100-m_min(h.melanin,1000))/1000;}
             m+=mole_(h,bone,v);}}
-    m=m_max(m,0);int w_=m_clamp(lip,0,1000);m+=w_*(60-m*6/100)/1000;blush+=w_*11/10;          // the red of a lip is blood seen through thin skin that nothing dries; it has as much pigment as its neighbours, and is no paler than they are
-    skin_tone(k,m,blush);times_(k,1000-w_*70/1000,1000-w_*150/1000,1000-w_*270/1000);
+    m=m_max(m,0);int w_=m_clamp(lip,0,1000);m+=w_*(45-m*10/100)/1000;blush+=w_*13/10;          // the red of a lip is blood seen through thin skin that nothing dries; it has as much pigment as its neighbours, and is no paler than they are
+    if(m<330&&w_==0){int more=(330-m)*1000/210;blush+=m_max(blush,0)*more*55/100000;}          // and the blood shows through it more unevenly: cheeks, nose, ears and knuckles
+    if(m>500){blush=blush*(1000-m_min(m-500,500))/1000;}          // in deep brown skin a flush shows less than the sum behind the table says: with all of it the face went purple. By eye
+    skin_tone(k,m,blush);times_(k,1000-w_*70/1000,1000-w_*165/1000,1000-w_*175/1000);
     // Yellower or rosier than most, under the brown.
     times_(k,1000+h.gold*14/1000,1000+h.gold*18/1000-h.pink*46/1000,1000-h.gold*110/1000-h.pink*12/1000);
     if(dark>0){int w=m_min(dark,1000);tint_to(k,k.r*45/100,k.g*48/100,k.b*56/100,w);}
     // Oil lies unevenly, and most on the nose, the forehead and the chin; the furrows between the little diamonds of the skin are dull and a shade darker, so the shine is broken up.
-    k.rough=560-h.oily*90/1000-m_max(lip,0)*150/1000-palm*20/1000+rough;k.shine=480;k.through=-1;
+    k.rough=520-h.oily*110/1000-m_max(lip,0)*150/1000-palm*20/1000+rough;k.shine=480;k.through=-1;
     if(near&&foot<27){int close=m_min(1150-foot*42,1000);P3 v=h.now[bone].back(p3(px,py,pz));int film=soft3(v.x+4000000,v.y+4000000,v.z+4000000,330)-512+(soft3(v.x+5000000,v.y+5000000,v.z+5000000,90)-512)/2;k.rough+=film*95/512;int low=m_clamp(-net_height(px,py,pz),0,1000)*close/1000;times_(k,1000-low*110/1000,1000-low*150/1000,1000-low*150/1000);k.rough+=low*200/1000;k.shine-=low*260/1000;
         // Pores: a small dark mouth where a hair or an oil gland opens, a millimetre or so apart; widest and closest about the nose, and finer out along the cheeks and brow.
         if(bone==H_HEAD&&lip<=0&&v.z>0){int mid=m_clamp(1150-m_abs(v.x)*1000/(75*PER_MM),250,1000)*m_clamp(v.z*1000/(50*PER_MM),0,1000)/1000;int x=v.x+3000000;int y=v.y+3000000;int z=v.z+3000000;int e=m_max(freckle_(x,y,z,36,h.seed+11,700),freckle_(x+517,y+211,z+97,29,h.seed+12,600))*mid/1000*close/1000;if(e>0){times_(k,1000-e*300/1000,1000-e*400/1000,1000-e*430/1000);k.rough+=e*250/1000;k.shine-=e*380/1000;}}}
+    // Hair on the back of the forearm and on the leg, too fine to be made as hair: thin streaks down the limb, in patches, and from afar only a shade darker.
+    if(h.hairy>60&&(bone==H_FORE||bone==H_FORE+1||bone==H_SHIN||bone==H_SHIN+1||bone==H_THIGH||bone==H_THIGH+1)){P3 v=h.now[bone].back(p3(px,py,pz));int c=h.hairy*(450+m_min(h.melanin,300)*3/2)/1000;if(bone<=H_FORE+1){c=c*m_clamp(620-v.z*22/PER_MM,0,1000)/1000*m_clamp(-v.y*1000/(95*PER_MM),0,1000)/1000*m_clamp((v.y+250*PER_MM)*1000/(70*PER_MM),150,1000)/1000;}else if(bone>=H_SHIN){c=c*m_clamp(700+v.z*14/PER_MM,250,1000)/1000;}else{c=c*m_clamp((-v.y-150*PER_MM)*1000/(160*PER_MM),0,700)/1000;}
+        // each hair is there by itself, lying down the limb and a little across it, and hides as much of a dot as it is wide; what is too far off to be told apart is an even shade
+        int d=60+(soft3(v.x+7000000,v.y+7000000,v.z+7000000,900)-512)*50/512;if(near&&foot<60){d+=hairs_(v,h.seed+bone,foot);}d=m_clamp(d,0,620)*c/1000;times_(k,1000-d,1000-d*103/100,1000-d*106/100);}
+    // Skin lies over lobules of fat, small vessels and the roots of hairs, so it is never as even as clay: dents of a twentieth of a millimetre or so, 5 and 14 mm across, each gone
+    // before it is too small to draw. They break up the shine, and are what is seen of skin from across a room. Deeper with the years. By eye.
+    if(near&&foot<240&&lip<200){P3 v=h.now[bone].back(p3(px,py,pz));int one=m_clamp(1400-foot*16,0,1000);int two=m_clamp(1400-foot*6,0,1000);int deep=DENTED*(850+m_clamp(h.age-25,0,50)*14)/1000;k.dent_x=dent_(v,0,one,two)*deep/1000;k.dent_y=dent_(v,1,one,two)*deep/1000;k.dent_z=dent_(v,2,one,two)*deep/1000;}
     if(h.wet>0){damp_(k,h,bone,px,py,pz,palm);}if(near&&foot<27){k.bump=(1150-42*foot)*m_min(800+m_max(h.age-20,0)*8,1200)/1000;}}
+// How much of a dot `foot` across is hidden by hairs, thousandths. They stand in a net wrapped round the bone, one to a cell of 2 mm by 9, each with a lean and a length of its own.
+int hairs_(P3 v,int seed,int foot){int out=m_max(whole_root_(v.x*v.x+v.z*v.z),1);int c=v.x*1024/out;int s=v.z*1024/out;int a=c;if(m_abs(c)>m_abs(s)){a=s;if(c>0){a=2048-s;}else{a=6144+s;}}else if(s<0){a=4096-c;}      // round a square, not a circle: near enough, and quick
+    int u=(a+1024)*36*PER_MM/1024+4000*PER_MM;int w=v.y+4000*PER_MM;int wide=2*PER_MM;int long_=9*PER_MM;int i0=u/wide;int j0=w/long_;int all_=0;
+    for(int j=j0;j<=j0+1;j+=1){for(int i=i0-2;i<=i0+2;i+=1){int key=seed*8191+i*17389+j*7919;if(dice(key,1)>830){continue;}int down=j*long_+dice(key,2)*long_/1024-w;int most=long_*(45+dice(key,3)*55/1024)/100;if(down<0||down>most){continue;}
+        int lean_=(dice(key,4)-512)*down/1100+(dice(key,5)-512)*down/1024*down/most/2;int off=m_abs(i*wide+dice(key,6)*wide/1024+lean_-u);int half=foot*6/10+1;if(off<half){all_+=(half-off)*1000/half*m_min(6500/(foot+1),700)/700*(1100-down*600/most)/1000;}}}
+    return m_min(all_,900);}
+const int DENTED=950;
+int dent_(P3 v,int axis,int one,int two){int o=6000000+axis*911111;return ((soft3(v.x+o,v.y+o,v.z+o,160)-512)*one+(soft3(v.x+o,v.y+o+300000,v.z+o,450)-512)*two)/512;}
 // Sweat: a film that comes out first and thickest on the face, neck and chest, lies in patches and gleams; in a real sweat it runs together.
 void damp_(Look_ k,OwnSkin h,int bone,int px,int py,int pz,int palm){int most=600;if(bone<=H_HEAD){most=1000;}else if(bone<H_FORE){most=850;}else if(bone>=H_SHIN){most=420;}int w=h.wet*most/1000*(1000-palm)/1000;P3 v=h.now[bone].back(p3(px,py,pz));int o=3000000+(h.seed*7919+bone*1301)%900000;
     int lies=soft3(v.x+o,(v.y+o)*6/10,v.z+o,520)*6/10+soft3(v.x+o,v.y+o+40000,v.z+o,120)*4/10;int on=m_clamp((lies-840+w*7/10)*4,0,1000);if(on==0){return;}
