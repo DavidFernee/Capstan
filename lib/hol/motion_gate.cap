@@ -71,7 +71,11 @@ export GateProof gate_proof() { return gate_proof_from(authority_kernel_words())
 export GateProof gate_proof_from(AuthorityKernel a) {
     GateProof g = gate_words(a);
     List<Thm> rules = new List<Thm>();
-    for (int i = 0; i < gate_rule_count(); i += 1) { add_all(rules, thms(gate_rule(g, i), none, none, none)); }
+    for (int i = 0; i < gate_rule_count(); i += 1) {
+        List<Thm> cases = new List<Thm>();
+        for (int n = 0; n < gate_case_count(g, i); n += 1) { add_all(cases, thms(gate_case(g, i, n), none, none, none)); }
+        add_all(rules, thms(gate_rule(g, i, cases), none, none, none));
+    }
     gate_conclude(g, rules);
     return g;
 }
@@ -308,46 +312,61 @@ bool is_equation(Thm th) {
     return false;
 }
 
-// |- RULES ==> SAFE ==> the operation takes k to t ==> goal
-Thm? of_operation(GateProof g, string op, string goal, List<Thm> means, List<Thm> more) {
+// The rules about single operations: what each keeps, in the order of gate_ops(), then what the emergency
+// stop does, then what the gate answers.
+export int gate_rule_count() { return gate_ops().len() + 2; }
+
+// What rule i says of its operation, and the facts that say it more plainly.
+struct GateRule {
+    string op;
+    string goal;
+    List<Thm> means;
+    List<Thm> more;
+}
+
+GateRule rule_words(GateProof g, int i) {
     AuthorityKernel a = g.a;
-    List<string> cases = gate_cases(op);
+    List<string> ops = gate_ops();
+    List<Thm> nothing = new List<Thm>();
+    if (i == ops.len()) { return new GateRule{op: "gate_stop", goal: "~(t Gate_state 0 = STATE_Running)", means: nothing, more: nothing}; }
+    if (i > ops.len()) {
+        Thm? here = disch(ak(a, "GENTLE jn ns nt k"), at(a, "x", unfolded(a, "GENTLE", "GENTLE jn ns nt k")));
+        List<Thm> means = thms(definition(a, "ANSWERS"), definition(a, "CALM_ANSWER"), none, none);
+        return new GateRule{op: "gate_output", goal: "ANSWERS " + W + " now x o os oq t", means: means, more: thms(at(a, "x", g.limits[2]), here, none, none)};
+    }
+    string says = "KEEPS";
+    if (ops[i] == RESET) { says = "RESETS"; }
+    return new GateRule{op: ops[i], goal: says + " " + W + " k t", means: thms(definition(a, says), definition(a, "SAFE_GATE"), none, none), more: nothing};
+}
+
+// Rule i for each case of its operation. They can be proved one by one, because all of them together
+// need much memory while proofs are logged.
+export int gate_case_count(GateProof g, int i) { return gate_cases(rule_words(g, i).op).len(); }
+
+export Thm? gate_case(GateProof g, int i, int n) {
+    GateRule r = rule_words(g, i);
+    return from_case(g, gate_cases(r.op)[n], r.goal, r.means, r.more);
+}
+
+// |- RULES ==> SAFE ==> the operation takes k to t ==> the goal, from its cases
+export Thm? gate_rule(GateProof g, int i, List<Thm> proved) {
+    AuthorityKernel a = g.a;
+    string op = rule_words(g, i).op;
+    if (proved.len() != gate_cases(op).len()) { return none; }
     Thm? ways = unfolded(a, "OP_" + op, op_of(op, "k", "t"));
     Thm? out = none;
     if (let any = concl_of(ways)) {
         List<HolTerm> rests = new List<HolTerm>();
         HolTerm rest = any;
-        for (int i = 0; i + 1 < cases.len(); i += 1) {
+        for (int n = 0; n + 1 < proved.len(); n += 1) {
             rests.push(rest);
             if (let two = dest_binop(or_const(), rest)) { rest = two.body; }
         }
-        out = from_case(g, cases[cases.len() - 1], goal, means, more);
-        for (int i = cases.len() - 2; i >= 0; i -= 1) {
-            out = disj_cases(hol_assume(rests[i]), from_case(g, cases[i], goal, means, more), out);
-        }
+        out = proved[proved.len() - 1];
+        for (int n = proved.len() - 2; n >= 0; n -= 1) { out = disj_cases(hol_assume(rests[n]), proved[n], out); }
         out = mp(disch(any, out), ways);
     }
     return rule(a, W + " " + A + " k t", texts(RULES, SAFE, op_of(op, "k", "t"), ""), out);
-}
-
-// The rules about single operations: what each keeps, in the order of gate_ops(), then what the emergency
-// stop does, then what the gate answers.
-export int gate_rule_count() { return gate_ops().len() + 2; }
-
-// They are proved one by one, because all of them together need much memory while proofs are logged.
-export Thm? gate_rule(GateProof g, int i) {
-    AuthorityKernel a = g.a;
-    List<string> ops = gate_ops();
-    List<Thm> nothing = new List<Thm>();
-    if (i == ops.len()) { return of_operation(g, "gate_stop", "~(t Gate_state 0 = STATE_Running)", nothing, nothing); }
-    if (i > ops.len()) {
-        Thm? here = disch(ak(a, "GENTLE jn ns nt k"), at(a, "x", unfolded(a, "GENTLE", "GENTLE jn ns nt k")));
-        List<Thm> means = thms(definition(a, "ANSWERS"), definition(a, "CALM_ANSWER"), none, none);
-        return of_operation(g, "gate_output", "ANSWERS " + W + " now x o os oq t", means, thms(at(a, "x", g.limits[2]), here, none, none));
-    }
-    string says = "KEEPS";
-    if (ops[i] == RESET) { says = "RESETS"; }
-    return of_operation(g, ops[i], says + " " + W + " k t", thms(definition(a, says), definition(a, "SAFE_GATE"), none, none), nothing);
 }
 
 // The rest follows from those rules.

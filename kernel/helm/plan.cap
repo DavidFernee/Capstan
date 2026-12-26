@@ -167,6 +167,12 @@ int count_of(Plan p, Role role) {
     return n;
 }
 
+// Whether some program serves the door.
+bool has_server(Plan p, Door d) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == server_of(d)) { return true; } }
+    return false;
+}
+
 bool linked(Plan p, Role role, Door d) {
     for (int i = 0; i < p.links.len(); i += 1) {
         if (p.links[i].door == d && p.programs[p.links[i].program].role == role) { return true; }
@@ -189,7 +195,7 @@ export string plan_fault(Plan p) {
         PlanLink l = p.links[i];
         if (l.program < 0 || l.program >= p.programs.len()) { return "a link names no program"; }
         if (!may_use(p.programs[l.program].role, l.door)) { return "a program is linked to a door its role may not use"; }
-        if (count_of(p, server_of(l.door)) == 0) { return "a link leads to a service that is not there"; }
+        if (!has_server(p, l.door)) { return "a link leads to a service that is not there"; }
         for (int j = 0; j < i; j += 1) {
             if (p.links[j].program == l.program && p.links[j].door == l.door) { return "a link is given twice"; }
         }

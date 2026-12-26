@@ -105,15 +105,15 @@ void changes(List<int> before, List<int> after) {
     }
 }
 
-ObjKind any_kind(Random r) {
-    int n = below(r, 7);
-    if (n == 0) { return ObjKind.Frame; }
-    if (n == 1) { return ObjKind.CNode; }
-    if (n == 2) { return ObjKind.Thread; }
-    if (n == 3) { return ObjKind.Endpoint; }
-    if (n == 4) { return ObjKind.Notification; }
-    if (n == 5) { return ObjKind.Untyped; }
-    return ObjKind.Free;
+// Retype to kind number n.
+KResult retype(Kernel k, int n, int me, int slot, int pages, int into) {
+    if (n == 0) { return k_retype(k, me, slot, ObjKind.Frame, pages, into); }
+    if (n == 1) { return k_retype(k, me, slot, ObjKind.CNode, pages, into); }
+    if (n == 2) { return k_retype(k, me, slot, ObjKind.Thread, pages, into); }
+    if (n == 3) { return k_retype(k, me, slot, ObjKind.Endpoint, pages, into); }
+    if (n == 4) { return k_retype(k, me, slot, ObjKind.Notification, pages, into); }
+    if (n == 5) { return k_retype(k, me, slot, ObjKind.Untyped, pages, into); }
+    return k_retype(k, me, slot, ObjKind.Free, pages, into);
 }
 
 string arg(string name, int value) { return " " + name + "=" + int_to_str(value); }
@@ -192,7 +192,8 @@ string request(Random r, Kernel k, List<int> threads) {
     }
     if (act < 14) {
         int pages = 1 + below(r, 3);
-        return said(k_retype(k, me, slot, any_kind(r), pages, into), "k_retype" + by + arg("pages", pages) + arg("into", into));
+        int kind = below(r, 7);
+        return said(retype(k, kind, me, slot, pages, into), "k_retype" + by + arg("pages", pages) + arg("into", into));
     }
     if (act == 14 && below(r, 3) == 0) {
         return said(k_reclaim(k, me, slot), "k_reclaim" + by);
