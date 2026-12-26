@@ -22,6 +22,7 @@ Run `check.sh` after `make native`. It takes about four minutes on four cores.
 | `lib/sailor` | One person in the dinghy: steer, trim, hike, tack, gybe, get out of irons, capsize and right her |
 | `lib/watch_on_deck` | A ship's hands: brace, full and by, tack, miss stays, wear, box-haul, heave to, set, reef and furl |
 | `lib/crew_aboard` | Four people on the keelboat: winches, headsail, two reefs, spinnaker set, gybed and dropped, broach and recovery |
+| `lib/errands` | The keelboat goes back for somebody overboard, picks up a mooring, or anchors and falls back on her chain |
 | `lib/berths` | Where a body is at each of eight jobs, with hands on the tiller, sheet, rope, wheel, sail, winch or halyard |
 | `lib/drawn`, `programs/aboard` | A plain boat and gear, and a plain figure, to look at the eight jobs |
 
@@ -39,6 +40,8 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 | Bark, head off the wind | 67 to 68 degrees | About six points, 67.5 |
 | Bark tacking | 213 s from "ready about" | No measured time found |
 | Bark's speed in force 2, 3 and 4 | 2.5, 4.2 and 6.1 knots | Beaufort's own: 1 to 2, 3 to 4, 5 to 6 |
+| Keelboat back beside somebody overboard, 4 to 14 m/s | 60 to 88 s, one of twelve tries missing the first time and taking 144 s | Within four minutes in 155 of 179 tries under sail |
+| How fast she comes up to them | 2.0 to 2.5 knots | 1 to 3 knots |
 
 `programs/berth_checks` holds three bodies (1.64 m, 1.80 m, 1.92 m) to every job: hands and feet land where they belong, and no joint goes past its limit. `programs/seat_checks` holds them to sinking no more than 25 mm into the dinghy (15 mm at worst). The boom goes over their heads.
 
@@ -48,11 +51,14 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 - The keelboat's expected speeds and angles are assumed. So are the bark's drag and windage, set so that her speeds agree with Beaufort's table.
 - A cloth's shape is not worked out here. A sail is one angle and one push; `research/keel-materials` has cloth that fills and flogs.
 - Nobody walks from one job to the next on the keelboat or the bark, and `berths` has no job on a bowsprit.
-- Mooring, anchoring, and man overboard are not here. Enterprize's mooring lines are in `research/keel-k7`.
+- Man overboard, moorings and anchoring work from 4 to 14 m/s. Above that the keelboat, with two reefs and her whole jib, misses again and again: there is no storm sail and no engine here. Nobody is lifted back aboard yet, and somebody in the water stays where they fell instead of drifting.
+- The chain's weight, what the anchor holds (4,000 N, then it drags), the snubber's stretch and a boathook's reach are assumed.
+- Enterprize's own mooring lines are in `research/keel-k7`.
 - The pictures use a plain figure. Finished people are the athletes' library's (`borne_of`), and take minutes each to make.
 
 ## Where the figures come from
 
+- US Sailing's 2005 Crew Overboard Symposium, final report: the figure of eight, how long the tries took and how fast to come up. Practical Sailor on the loads in anchor rodes, for the size of the pull.
 - A. H. Day, *Performance prediction for sailing dinghies* (2017), strathprints.strath.ac.uk/59980: sail lift and drag, and how a dinghy is modelled.
 - J. Taylor (2016), eprints.soton.ac.uk/400462: hiking moments and righting.
 - *Applied Sciences* 15(15), 8629 (2025): tacks measured on the water.

@@ -10,6 +10,7 @@ make_ dinghy_checks $SAILING $T "$N/programs/dinghy_checks.cap" & b=$!
 make_ ship_checks $SAILING $T "$N/programs/ship_checks.cap" & c=$!
 make_ crew_checks $SAILING $T "$N/programs/crew_checks.cap" & d=$!
 wait $a; wait $b; wait $c; wait $d
+make_ errand_checks $SAILING $T "$N/programs/errand_checks.cap"
 make_ berth_checks $PLACED $T "$N/programs/berth_checks.cap" & a=$!
 make_ seat_checks $DRAWN "$N/programs/seat_checks.cap" & b=$!
 make_ aboard $DRAWN "$N/programs/aboard.cap" & c=$!
@@ -19,10 +20,11 @@ wait $a; wait $b; wait $c
 "$N/build/ship_checks" > "$N/build/ship.txt" & c=$!
 "$N/build/crew_checks" > "$N/build/crew.txt" & d=$!
 wait $a || bad=1; wait $b || bad=1; wait $c || bad=1; wait $d || bad=1
+"$N/build/errand_checks" > "$N/build/errand.txt" || bad=1
 for who in 0 1 2; do
   "$N/build/berth_checks" $who > "$N/build/berth_$who.txt" & a=$!
   "$N/build/seat_checks" $who > "$N/build/seat_$who.txt" & b=$!
   wait $a || bad=1; wait $b || bad=1
 done
-for f in foil dinghy ship crew berth_0 berth_1 berth_2 seat_0 seat_1 seat_2; do grep FAIL "$N/build/$f.txt" || true; echo "$f: $(tail -n 1 "$N/build/$f.txt")"; done
+for f in foil dinghy ship crew errand berth_0 berth_1 berth_2 seat_0 seat_1 seat_2; do grep FAIL "$N/build/$f.txt" || true; echo "$f: $(tail -n 1 "$N/build/$f.txt")"; done
 exit $bad

@@ -10,10 +10,11 @@
 // fills costs nothing, and one left late has to be ground in, which is why the timing matters. Easing is letting go.
 //
 // ASSUMED: 180 W from somebody grinding for some seconds, 1.2 m of slack sheet a second, 60 kg of pull by hand, and how long each job on the foredeck and at the mast takes.
-export const int UNDER_WAY=0;export const int GOES_ABOUT=1;export const int GRINDS_IN=2;export const int BEARS_OFF=3;export const int BOOM_OVER=4;export const int REEFING=5;export const int HOISTS=6;export const int DROPS=7;export const int ROUNDS_UP=8;
-const int GRINDS=q_int(180);const int PULLS=q_int(600);const int SLACK=qn(12,10);const int WHEEL_SPEED=degrees(35);const int WHEEL_MOST=degrees(32);
+export const int UNDER_WAY=0;export const int GOES_ABOUT=1;export const int GRINDS_IN=2;export const int BEARS_OFF=3;export const int BOOM_OVER=4;export const int REEFING=5;export const int HOISTS=6;export const int DROPS=7;export const int ROUNDS_UP=8;export const int LIES_TO=9;
+const int GRINDS=q_int(180);const int PULLS=q_int(600);const int SLACK=qn(12,10);const int WHEEL_SPEED=degrees(35);const int BITES=degrees(22);const int WHEEL_MOST=degrees(32);
 const int RAIL=qn(13,10);const int WALKS=qn(8,10);                        // how far out the crew's weight is, sitting on the windward rail, m; how fast they cross the cabin top, m/s
 export struct Crew { Boat b;int people;int doing;int since;int want;bool beating;int to;int main_in;int jib_in;int kite_in;int jib_side;int out;int reef;int reef_to;int step;int carries;int tacks_done;int gybes_done;int broaches;int kite;int jib_up;int ground;string call;
+    int main_up;int loose;bool hands_sail;                                               // thousandths: how much of the mainsail is hoisted, and how far the sheets are let out past where the sails draw, to take way off her
     int side(){if(self.b.true_angle()>0){return 1;}return -1;}
     void now(int d,string says){self.doing=d;self.since=0;self.step=0;if(says.len()>0){self.call=says;}}
     void beats(int side){self.beating=true;self.want=side*degrees(33);}
@@ -26,7 +27,8 @@ export struct Crew { Boat b;int people;int doing;int since;int want;bool beating
     void drops(){if(self.doing==UNDER_WAY&&self.kite>0){self.now(DROPS,"Ease the guy! Gather it in!");}}
     void wheel_(int to,int hz){self.b.rudder=nearer_to(self.b.rudder,q_clamp(to,-WHEEL_MOST,WHEEL_MOST),WHEEL_SPEED/hz);}
     int helm_for_(int angle,bool felt){Boat b=self.b;int is=b.true_angle();if(felt){is=b.apparent();}int off=turned_to(is-angle);return q_mul(off,qn(15,10))-q_mul(b.turning,qn(9,10));}
-    void steers_(int angle,bool felt,int hz){int h=self.helm_for_(angle,felt);self.carries=q_clamp(self.carries+h/(6*hz),-degrees(18),degrees(18));self.wheel_(h+self.carries,hz);}
+    // With way on, a rudder put over past where it bites stalls and turns her less, so the helm stops short of it.
+    void steers_(int angle,bool felt,int hz){int h=self.helm_for_(angle,felt);self.carries=q_clamp(self.carries+h/(6*hz),-degrees(18),degrees(18));int most=WHEEL_MOST;if(self.b.u>qn(25,10)){most=BITES;}self.wheel_(q_clamp(h+self.carries,-most,most),hz);}
     // One sheet, hauled or eased to a boom angle. What it costs is what the sail pulls.
     int sheet_(int i,int now,int to,int hands,int hz){Sail e=self.b.sails[i];if(to>=now){return q_min(to,now+q_div(q_int(5),e.foot)/hz);}
         int load=long_of(e.p.x/16,e.p.y/16)*8;int fast=SLACK;if(load>PULLS){self.ground+=Q_ONE/hz;fast=q_min(SLACK/2,q_div(GRINDS*q_max(hands,1),load));}return q_max(to,now-q_div(fast,e.foot)/hz);}
@@ -37,22 +39,24 @@ export struct Crew { Boat b;int people;int doing;int since;int want;bool beating
         int m=q_clamp(app-degrees(20)-q_mul(q_clamp(q_div(app-degrees(40),degrees(80)),0,Q_ONE),degrees(10)),degrees(3),degrees(80))+q_mul(q_int(2),over);
         // She will not bear away with the main in: it holds her up to the wind harder than the rudder can turn her. Out with it until she is round.
         if(!self.beating&&q_abs(self.want)-q_abs(b.true_angle())>degrees(12)&&q_abs(b.rudder)>degrees(15)){m=degrees(80);}
+        if(self.loose>0){m+=q_max(q_min(app,degrees(85))-m,0)/1000*self.loose;}
         self.main_in=self.sheet_(MAIN_,self.main_in,m,1,hz);b.sails[MAIN_].sheet(self.main_in);}
+    // The jib is let out with the main to take way off her, but not while she is bearing away: it is what pulls her bow round.
     void trims_ahead_(int hz){Boat b=self.b;int app=q_abs(b.apparent());int lee=-self.side();
-        int j=q_clamp(app-degrees(19),degrees(10),degrees(70));self.jib_in=self.sheet_(JIB_,self.jib_in,j,self.people-3,hz);self.jib_side=lee;self.jib_(lee,self.jib_in);
+        int j=q_clamp(app-degrees(19),degrees(10),degrees(70));bool bears=!self.beating&&q_abs(self.want)-q_abs(b.true_angle())>degrees(12);if(self.loose>0&&!bears){j+=q_max(q_min(app,degrees(85))-j,0)/1000*self.loose;}self.jib_in=self.sheet_(JIB_,self.jib_in,j,self.people-3,hz);self.jib_side=lee;self.jib_(lee,self.jib_in);
         int k=q_clamp(app-degrees(42),degrees(20),degrees(85));self.kite_in=self.sheet_(KITE_,self.kite_in,k,self.people-3,hz);b.sails[KITE_].sheet(self.kite_in);}
     void rail_(int side,int hz){int leans=q_mul(self.b.heel,q_int(-side));int o=q_clamp(q_mul(q_int(8),leans-degrees(2)),0,RAIL);self.out=nearer_to(self.out,side*o,WALKS/hz);self.b.hands_out=self.out;}
-    void canvas_(){Boat b=self.b;int m=1000;if(self.reef==1){m=760;}if(self.reef==2){m=540;}if(self.doing==REEFING&&self.step>0&&self.step<3){m=m*6/10;}b.sails[MAIN_].set=qn(m,1000);b.sails[MAIN_].up=qn(18,10)+qn(48,10)*(400+600*m/1000)/1000;b.sails[JIB_].set=qn(self.jib_up,1000);b.sails[KITE_].set=qn(self.kite,1000);}
+    void canvas_(){Boat b=self.b;int m=1000;if(self.reef==1){m=760;}if(self.reef==2){m=540;}if(self.doing==REEFING&&self.step>0&&self.step<3){m=m*6/10;}m=m*self.main_up/1000;b.sails[MAIN_].set=qn(m,1000);b.sails[MAIN_].up=qn(18,10)+qn(48,10)*(400+600*m/1000)/1000;b.sails[JIB_].set=qn(self.jib_up,1000);b.sails[KITE_].set=qn(self.kite,1000);}
     void goes(int hz){Boat b=self.b;self.since+=Q_ONE/hz;int d=self.doing;int s=self.side();int t=self.to;int past=t*b.true_angle();
         // Over too far, and her rudder comes out of the water: she rounds up whatever the helm does. Let everything fly.
         int far=degrees(58);if(self.kite>0){far=degrees(45);}if(d!=ROUNDS_UP&&q_abs(b.heel)>far){self.broaches+=1;self.now(ROUNDS_UP,"Ease! Ease the sheets!");d=ROUNDS_UP;}
         if(d==UNDER_WAY){self.steers_(self.want,self.beating,hz);self.trims_(hz);self.rail_(s,hz);}
         else if(d==GOES_ABOUT){
             // The jib holds until it backs, then flies; whoever is on the new side has it in before the wind fills it.
-            self.wheel_(-t*degrees(24),hz);self.main_in=self.sheet_(MAIN_,self.main_in,degrees(5),1,hz);b.sails[MAIN_].sheet(self.main_in);self.rail_(t,hz);
+            int in_=degrees(5);int helm=-t*degrees(24);if(b.u<0){helm=-helm;}if(past>degrees(6)){if(b.u<Q_ONE*3/2){in_=degrees(35);}}self.wheel_(helm,hz);self.main_in=self.sheet_(MAIN_,self.main_in,in_,1,hz);b.sails[MAIN_].sheet(self.main_in);self.rail_(t,hz);
             if(past>-degrees(5)){if(self.jib_side!=-t){self.jib_side=-t;self.jib_in=degrees(45);self.call="Let go! Haul!";}self.jib_in=self.sheet_(JIB_,self.jib_in,degrees(11),self.people-3,hz);self.jib_(-t,self.jib_in);}
             if(past>degrees(36)){self.tacks_done+=1;self.carries=-self.carries;self.want=t*q_abs(self.want);self.now(GRINDS_IN,"Grind!");}
-            if(self.since>q_int(15)){self.want=s*q_abs(self.want);self.now(UNDER_WAY,"She won't come round. Bear away and try again.");}}
+            if(self.since>q_int(40)||(self.since>q_int(15)&&past<0)){self.want=s*q_abs(self.want);self.now(UNDER_WAY,"She won't come round. Bear away and try again.");}}
         else if(d==GRINDS_IN){self.steers_(self.want,self.beating,hz);self.trims_(hz);self.rail_(s,hz);if(self.since>q_int(5)){self.now(UNDER_WAY,"");}}
         else if(d==BEARS_OFF){
             self.steers_(-t*degrees(172),false,hz);self.trims_ahead_(hz);self.rail_(s,hz);if(q_abs(b.true_angle())<=degrees(160)){self.trims_main_(hz);}else{
@@ -73,7 +77,13 @@ export struct Crew { Boat b;int people;int doing;int since;int want;bool beating
             self.main_in=degrees(80);b.sails[MAIN_].sheet(self.main_in);self.jib_in=degrees(70);self.jib_(-s,self.jib_in);self.kite_in=degrees(89);b.sails[KITE_].sheet(self.kite_in);self.rail_(s,hz);self.wheel_(0,hz);self.carries=0;
             if(self.kite>0&&self.since>q_int(5)){self.kite=q_max(0,self.kite-q_max(1,120/hz));if(self.kite==0){self.jib_up=1000;}}
             if(q_abs(b.heel)<degrees(25)&&self.kite==0&&self.since>q_int(4)){self.want=s*q_max(q_abs(self.want),degrees(50));self.now(UNDER_WAY,"Bear away!");}}
+        else if(d==LIES_TO){
+            // Everything loose, and the sails coming down: she lies to a line, or to nothing.
+            self.main_in=degrees(85);b.sails[MAIN_].sheet(self.main_in);self.jib_in=degrees(80);self.jib_(-s,self.jib_in);self.rail_(s,hz);// With no sail and no line to lie to, the helm is lashed to leeward to keep her across the wind; amidships she would run off before it.
+            if(self.hands_sail){int lash=0;if(b.tug_x==0&&b.tug_y==0){lash=s*WHEEL_MOST;}self.wheel_(lash,hz);}else{
+                // Hove to: the jib aback and the helm to leeward, so that she can neither fall off nor sail away.
+                self.main_in=degrees(72);b.sails[MAIN_].sheet(self.main_in);self.jib_(s,degrees(12));self.wheel_(s*WHEEL_MOST,hz);}if(self.hands_sail){self.jib_up=q_max(0,self.jib_up-q_max(1,160/hz));self.main_up=q_max(0,self.main_up-q_max(1,100/hz));}}
         self.canvas_();b.step(hz);}
-    string reads(){int d=self.doing;if(d==UNDER_WAY){if(self.kite>0){return "sails under spinnaker";}return "sails";}if(d==GOES_ABOUT){return "goes about";}if(d==GRINDS_IN){return "grinds the jib in";}if(d==BEARS_OFF){return "bears away to gybe";}if(d==BOOM_OVER){return "gybes";}if(d==REEFING){return "reefs";}if(d==HOISTS){return "hoists the spinnaker";}if(d==DROPS){return "drops the spinnaker";}return "rounds up";}
+    string reads(){int d=self.doing;if(d==UNDER_WAY){if(self.kite>0){return "sails under spinnaker";}return "sails";}if(d==GOES_ABOUT){return "goes about";}if(d==GRINDS_IN){return "grinds the jib in";}if(d==BEARS_OFF){return "bears away to gybe";}if(d==BOOM_OVER){return "gybes";}if(d==REEFING){return "reefs";}if(d==HOISTS){return "hoists the spinnaker";}if(d==DROPS){return "drops the spinnaker";}if(d==LIES_TO){return "lies with her sails loose";}return "rounds up";}
 }
-export Crew crew_of(Boat b,int people){people=q_clamp(people,4,10);b.crew=people*80;return new Crew{b:b,people:people,doing:UNDER_WAY,since:0,want:degrees(33),beating:true,to:1,main_in:degrees(10),jib_in:degrees(12),kite_in:degrees(60),jib_side:-1,out:0,reef:0,reef_to:0,step:0,carries:0,tacks_done:0,gybes_done:0,broaches:0,kite:0,jib_up:1000,ground:0,call:""};}
+export Crew crew_of(Boat b,int people){people=q_clamp(people,4,10);b.crew=people*80;return new Crew{b:b,people:people,doing:UNDER_WAY,since:0,want:degrees(33),beating:true,to:1,main_in:degrees(10),jib_in:degrees(12),kite_in:degrees(60),jib_side:-1,out:0,reef:0,reef_to:0,step:0,carries:0,tacks_done:0,gybes_done:0,broaches:0,kite:0,jib_up:1000,ground:0,call:"",main_up:1000,loose:0,hands_sail:false};}

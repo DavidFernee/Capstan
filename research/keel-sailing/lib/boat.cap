@@ -24,7 +24,7 @@ Push still_(){return new Push{x:0,y:0,angle:0,aback:false};}
 
 export struct Boat { string name;int kg;int length;int beam;int turns_like;int rolls_like;                         // kg; waterline, m; how far out her weight lies in a turn and in a roll, m
     List<Sail> sails;List<Fin> fins;List<int> drags;List<int> rights;int side_air;int front_air;int air_up;               // fins[0] is the rudder. drag area, m2, for each tenth of Froude's number; righting arm, m, each 15 degrees; what the wind catches with no sail set, m2
-    int crew;int hands_out;int pulled;                                                                           // kg that can shift; how far to starboard it is, m; and any other pull that leans her to starboard, N m
+    int crew;int hands_out;int pulled;int tug_x;int tug_y;int tug_at;                                                                           // kg that can shift; how far to starboard it is, m; any other pull that leans her to starboard, N m; and a line made fast to her: its pull ahead and to starboard, N, and how far ahead of her middle it is, m
     int wind;int blows;int seas;int rudder;                                                                                   // where from; m/s; how high the waves are, m; to starboard above nought: a rudder to starboard turns her to starboard
     int east;int north;int heading;int u;int v;int turning;int heel;int rolling;int ax;int ay;
     void wind_from(int from_,int speed){self.wind=from_;self.blows=speed;}
@@ -57,7 +57,7 @@ export struct Boat { string name;int kg;int length;int beam;int turns_like;int r
             Push p=fin_push(f,q_mul(x,rc)+q_mul(y,rs),q_mul(y,rc)-q_mul(x,rs));int px=q_mul(p.x,rc)-q_mul(p.y,rs);int py=q_mul(p.y,rc)+q_mul(p.x,rs);int side=q_mul(py,q_max(upright,Q_ONE/5));fx+=px;fy+=side;turn+=q_mul(f.along,side)-q_mul(q_mul(-f.down,s),px);lean-=q_mul(f.down,py);}
         // Waves come with the wind. They throw a fifth of themselves back off her (ASSUMED), which drives her to leeward; and meeting her bow first, they push that away.
         if(self.seas>0){int h=q_mul(q_mul(WATER_HALF*q_mul(EARTHS_PULL,self.beam),q_mul(self.seas,self.seas)/8),qn(2,10));int wavex=-q_mul(h,q_cos(off));int wavey=-q_mul(h,q_sin(off));fx+=wavex;fy+=wavey;turn+=q_mul(q_mul(self.length/5,q_cos(off)),wavey);}
-        fx-=self.holds_back(self.u);
+        fx+=self.tug_x;fy+=self.tug_y;turn+=q_mul(self.tug_at,self.tug_y);fx-=self.holds_back(self.u);
         // Her crew, and her own shape. On her side with the masts in the water, she drags them through it.
         int k=q_int(self.crew);lean+=q_mul(q_mul(q_mul(k,EARTHS_PULL),self.hands_out),c)+self.pulled-self.stands(self.heel);bool flat=self.on_her_side();
         int m=q_int(self.kg+self.crew);int mx=m*105/100;int my=m*17/10;int about=q_mul(m*12/10,q_mul(self.turns_like,self.turns_like));int over=q_mul(m*12/10,q_mul(self.rolls_like,self.rolls_like));
