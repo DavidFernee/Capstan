@@ -9,7 +9,7 @@
 // the rest), then by the GAZES ways of looking. Then where the right wrist, the right elbow and the left wrist are at rest. Then which of FACES faces goes with each manner, a byte for each; then
 // DETAILS degrees of detail, from the finest: at each a body, and then a face for each of FACES, or from the fourth on only the first of them. Each of these is how many corners and how many
 // triangles, four bytes each; the corners, 28 bytes: place; slope, two bytes each with 2^15 added; light, ten bits of red, green and blue in four bytes, and then a bit for hair; what it is made of, one byte
-// (0 as its light says, 1 a top, 2 trousers, 3 a hat, whose colours the seat gives, 4 skin); four bones; and their shares, of 255; and the triangles, three bytes to a corner.
+// (0 as its light says, 1 a top, 2 trousers, 3 a hat, whose colours the seat gives, 4 skin, 5 cloth that keeps its own colour); four bones; and their shares, of 255; and the triangles, three bytes to a corner.
 export const int GAZES=5;                         // ways the head is turned
 export const int GAZE_STEP=25;                    // and how far apart, degrees
 export const int DETAILS=5;
@@ -42,6 +42,7 @@ export int poses_of_all(){int n=0;for(int how=0;how<MANNERS;how+=1){n+=moments_o
 // ---- clothes ----
 // Somebody dressed from the modern fashion library: research/keel-modern/lib/packed cuts an outfit for one body and writes it down. Their own top and trousers come off for it, but not a woman's close top, nor anybody's briefs.
 export bool whole_outfit(Unfolded? u){if(let w=u){return w.tri.len()>0;}return false;}
+const int CLOTH_OWN_=5;
 bool own_clothes_(Carved f,Athlete a){return f.parts[0].matter==OF_CLOTH&&(f.parts[0].which==a.top||f.parts[0].which==a.bottoms);}
 // The skin that goes under it is drawn in a little, but never that of the head, hands or feet, which nothing here covers.
 void under_cloth_(Unfolded u,Borne_ w){Carved f=w.f;List<int> pos=new List<int>();List<int> nor=new List<int>();List<int> whose=new List<int>();for(int i=0;i<f.pos.len()/3;i+=1){if(bare_there_(w.bone[i*4])){continue;}whose.push(i*3);for(int c=0;c<3;c+=1){pos.push(f.pos[i*3+c]);nor.push(f.nor[i*3+c]);}}
@@ -54,7 +55,7 @@ int foremost_(List<int> up,int i){while(up[i]!=i){up[i]=up[up[i]];i=up[i];}retur
 List<int> pieces_of_(Unfolded u){int n=u.kind.len();List<int> up=new List<int>();Table_ at_=pairs_(n+16);for(int i=0;i<n;i+=1){up.push(i);int a=(u.pos[i*3]+131072)*262144+u.pos[i*3+1]+131072;int b=u.pos[i*3+2]+131072;int k=at_.find(a,b);if(k<0){at_.put(a,b,i);}else{up[i]=k;}}
     for(int t=0;t<u.tri.len();t+=3){for(int q=1;q<3;q+=1){int a=foremost_(up,u.tri[t]);int b=foremost_(up,u.tri[t+q]);if(a!=b){up[m_max(a,b)]=m_min(a,b);}}}
     List<int> o=new List<int>();List<int> name=new List<int>(n,0);int many=0;for(int i=0;i<n;i+=1){int r=foremost_(up,i);if(name[r]==0){many+=1;name[r]=many;}o.push(m_min(name[r],255));}return o;}
-void outfit_in_(Flock_ o,Unfolded u){int base=o.of_.len();List<int> on=pieces_of_(u);for(int i=0;i<on.len();i+=1){o.piece.push(on[i]);}for(int i=0;i<u.pos.len();i+=1){o.pos.push(u.pos[i]);o.nor.push(u.nor[i]);}for(int i=0;i<u.kind.len();i+=1){o.ink.push(u.ink[i]);o.of_.push(u.kind[i]);o.hair.push(false);}for(int i=0;i<u.bone.len();i+=1){o.bone.push(u.bone[i]);o.share.push(u.share[i]);}for(int i=0;i<u.tri.len();i+=1){o.tri.push(u.tri[i]+base);}}
+void outfit_in_(Flock_ o,Unfolded u){int base=o.of_.len();List<int> on=pieces_of_(u);for(int i=0;i<on.len();i+=1){o.piece.push(on[i]);}for(int i=0;i<u.pos.len();i+=1){o.pos.push(u.pos[i]);o.nor.push(u.nor[i]);}for(int i=0;i<u.kind.len();i+=1){o.ink.push(u.ink[i]);int kind=u.kind[i];if(kind==0){kind=CLOTH_OWN_;}o.of_.push(kind);o.hair.push(false);}for(int i=0;i<u.bone.len();i+=1){o.bone.push(u.bone[i]);o.share.push(u.share[i]);}for(int i=0;i<u.tri.len();i+=1){o.tri.push(u.tri[i]+base);}}
 // clothes: from lib/unpacked, cut for this number; none, and they have a plain top and trousers.
 export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Paints p){
     Athlete a=fan(n,woman,p);a.coarse=2600;a.few=6;Borne w=made_fan(a,p);Rig r=w.rest;Clay q=body_clay(a.b,r);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);int hat=kit_(p,0,0x707070,0x707070,0x707070,0,0);
