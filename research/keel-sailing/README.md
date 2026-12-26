@@ -1,0 +1,63 @@
+# Keel sailing
+
+Sailing, for Keel: boats moved only by what wind and water do to them, and the skills people need to sail them, from a one-person dinghy to a square-rigged bark. A tack begun too slowly fails. A gybe let slam can put the boat over. Nothing is played back from a recording.
+
+```
+Boat d=dinghy();d.wind_from(0,q_int(8));d.heading=-degrees(45);
+Sailor s=sails_with(d,body,700);          // body: a shared Keel body (lib/person); 700 of 1000 skilled
+s.goes(100);                              // a hundredth of a second later
+s.tacks();                                // and s.gybes(), s.reads() says what they are at
+Rig g=steers_dinghy(body,s.out,d.rudder,d.sails[0].turn).laid(body);      // where every limb is, for drawing them
+```
+
+Run `check.sh` after `make native`. It takes about four minutes on four cores.
+
+## What is here
+
+| File | What it does |
+|---|---|
+| `lib/foils` | What air does to a sail, and water to a keel, board or rudder, at any angle |
+| `lib/boat` | A boat: sails, fins, hull drag, waves, heel, and lying flat on her side |
+| `lib/fleet` | Three boats: a dinghy, a ten-metre keelboat, a bark. None is a maker's or class's design |
+| `lib/sailor` | One person in the dinghy: steer, trim, hike, tack, gybe, get out of irons, capsize and right her |
+| `lib/watch_on_deck` | A ship's hands: brace, full and by, tack, miss stays, wear, box-haul, heave to, set, reef and furl |
+| `lib/crew_aboard` | Four people on the keelboat: winches, headsail, two reefs, spinnaker set, gybed and dropped, broach and recovery |
+| `lib/berths` | Where a body is at each of eight jobs, with hands on the tiller, sheet, rope, wheel, sail, winch or halyard |
+| `lib/drawn`, `programs/aboard` | A plain boat and gear, and a plain figure, to look at the eight jobs |
+
+Skill changes how late somebody notices, how fast their hands are and how well timed they are. Strength and weight come from the body. Rope comes in only as fast as the hands on it can pull against the load that is in the sail.
+
+## How true it is
+
+| | Here | Measured or published |
+|---|---|---|
+| Dinghy close hauled, course off the wind | 47 to 48 degrees | 40 to 51 taken as the range |
+| Dinghy tack, change of course | 93 degrees | 69 to 91 |
+| Dinghy tack, until four fifths of her speed is back | 5.75 s | 6.5 to 8.7 s for whole tacks: **ours is quicker than real** |
+| Hiking, 1.80 m body, weight out from the middle | 0.97 m | 1.03 m, worked out from 713 N m measured on real sailors |
+| Keelboat close hauled | 44 to 52 degrees, 6.6 to 6.9 knots | Range assumed, not measured |
+| Bark, head off the wind | 67 to 68 degrees | About six points, 67.5 |
+| Bark tacking | 213 s from "ready about" | No measured time found |
+| Bark's speed in force 2, 3 and 4 | 2.5, 4.2 and 6.1 knots | Beaufort's own: 1 to 2, 3 to 4, 5 to 6 |
+
+`programs/berth_checks` holds three bodies (1.64 m, 1.80 m, 1.92 m) to every job: hands and feet land where they belong, and no joint goes past its limit. `programs/seat_checks` holds them to sinking no more than 25 mm into the dinghy (15 mm at worst). The boom goes over their heads.
+
+## What is not known, or not done
+
+- **Box-hauling** follows usual descriptions; the seamanship manual's own chapter could not be read. Here it loses more ground than wearing, about 290 to 340 m against 235 m. It is meant to save room, so treat it as unfinished.
+- The keelboat's expected speeds and angles are assumed. So are the bark's drag and windage, set so that her speeds agree with Beaufort's table.
+- A cloth's shape is not worked out here. A sail is one angle and one push; `research/keel-materials` has cloth that fills and flogs.
+- Nobody walks from one job to the next on the keelboat or the bark, and `berths` has no job on a bowsprit.
+- Mooring, anchoring, and man overboard are not here. Enterprize's mooring lines are in `research/keel-k7`.
+- The pictures use a plain figure. Finished people are the athletes' library's (`borne_of`), and take minutes each to make.
+
+## Where the figures come from
+
+- A. H. Day, *Performance prediction for sailing dinghies* (2017), strathprints.strath.ac.uk/59980: sail lift and drag, and how a dinghy is modelled.
+- J. Taylor (2016), eprints.soton.ac.uk/400462: hiking moments and righting.
+- *Applied Sciences* 15(15), 8629 (2025): tacks measured on the water.
+- Beaufort's scale as printed in 1838, fatbadgers.co.uk/beaufort.htm: canvas and knots for a ship in each wind.
+- Willis (2003), ancientportsantiques.com: how square-riggers sailed to windward.
+- R. H. Dana on tacking the *Alert*, pdavis.nl/Dana.htm; Bark Europa's logbook on changing tack, barkeuropa.com; Sail Training International's square-rig masterclass; B. Beuse on heaving to.
+- sea.museum and the Captain Cook Society on the *Endeavour* replica: her size, and all hands taking twenty minutes to wear in a strong wind.
+- Pierson and Moskowitz: how high a sea a wind raises.
