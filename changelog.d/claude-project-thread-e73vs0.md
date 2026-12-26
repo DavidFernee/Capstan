@@ -41,3 +41,6 @@
 - Keel athletes: nobody can be drawn round the body rules any more. People placed bone by bone, and the bones a web page or a game is sent, are put right like poses, and the only way round it has to be asked for in plain words.
   `lib/recording.cap` keeps a whole recorded movement to what a body can do, smoothly, before it is handed to another program.
 - Keel athletes: feet bend at the ball in running, walking, turning and getting up, not only in a jump.
+- Keel athletes: turning right round is done on a foot. Somebody running or backing away counts their steps in, plants the foot on the side they came towards well out, sinks over it, and has the other down before it leaves; both feet
+  used to be off the ground there. In tight turns the legs no longer cross, a foot is never put down further off than they can reach without sitting, a free foot does not drag its toes, and heads turn back by the same side as the hips.
+  `lib/drills.cap` has an eleventh drill, the spider run tennis players do. Over twenty-two sessions three things are left that no body can do, from twenty.
