@@ -16,9 +16,11 @@ make_ sport_checks $(without "likeness feeling anyone tape outline oval scenes")
 "$N/build/gait_checks" || bad=1
 wait $sports || bad=1; cat "$N/build/sport_checks.txt"
 make_ ability_checks $TRAINED "$N/training/programs/ability_checks.cap"
+make_ breathing_checks $TRAINED "$N/training/programs/breathing_checks.cap"
 make_ doing_checks $TRAINED "$N/training/programs/doing_checks.cap"
 "$N/build/doing_checks" 0 > "$N/build/doing_0.txt" & half=$!
 "$N/build/ability_checks" || bad=1
+"$N/build/breathing_checks" || bad=1
 "$N/build/doing_checks" 1 || bad=1
 wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ holding_checks $(without "likeness anyone outline tape touch") "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
