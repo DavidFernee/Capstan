@@ -22,17 +22,18 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 | `lib/tape.cap` | a stretch of a match kept moment by moment, 40 ms apart, with what players do while the ball is dead, and room between them |
 | `lib/bodies.cap` | everybody in that stretch as real bodies: football's planted feet, turning about the landed foot, reaching, catching, throwing, shooting, arms over a throw |
 | `lib/umpires.cap` | the two umpires, who go up and down the side lines and round behind the goals with the play, whistle, and signal what they gave |
+| `lib/drills.cap` | twelve drills any netball side trains with, thrown and caught by the same players: passes in pairs, corner spry, lead, land and pivot, cross ball, box, arms over the pass, shoot and rebound, weave |
 | `lib/moving.cap` | those bodies as bones and turns, 93 bytes a moment, for a browser; and the ball, with its spin, every 10 ms |
-| `web/` | a page that plays a quarter: arena, cameras, score |
+| `web/` | a page that plays the drills and a match: arena, cameras, score |
 | `venues/arena.cap` | a netball floor, posts, rings and nets, laid in the arena Keel tennis describes |
 
-`programs/whistle.cap` makes the umpires' whistle from the air blown through it (`research/keel-physics/lib/whistle.cap`). `programs/match_told.cap` tells a quarter in words. `programs/play_strip.cap` and `programs/strip.cap` draw a play or a move quickly. `programs/film.sh` films the play in the arena, or takes one moment of it.
+`programs/whistle.cap` makes the umpires' whistle from the air blown through it (`research/keel-physics/lib/whistle.cap`). `programs/match_told.cap` tells a quarter in words. `programs/drilled.cap` writes a drill out for the page, and `programs/possible_drills.cap` says what in a drill or a stretch of match no body could do, by the training library's `lib/possible.cap`. `programs/play_strip.cap` and `programs/strip.cap` draw a play or a move quickly. `programs/film.sh` films the play in the arena, or takes one moment of it.
 
 ## The page
 
-`web/make.sh OUT` makes everything the page needs: the fourteen players and two umpires from the shared Keel people as they are at that moment (bodies, faces, hair, hands), and the match. Run it again after the shared bodies improve and the page has the improvement; nothing of a body is kept here. What it makes, about 60 MB, is not in the repository. `web/crowd.py` makes the crowd's pictures.
+`web/make.sh OUT` makes everything the page needs: the fourteen players and two umpires from the shared Keel people as they are at that moment (bodies, faces, hair, hands), and the match. `people`, `moves` or `drills` after OUT makes only that. Run it again after the shared bodies improve and the page has the improvement; nothing of a body is kept here. What it makes, about 60 MB, is not in the repository. `web/crowd.py` makes the crowd's pictures.
 
-Capstan works out the match, the ball, the people and every movement. The page itself (`web/index.html`, `arena.js`, `figures.js`, `net.js`, `page.js`: WebGL 2 and no library) draws them, and works out one thing of its own, how the cords of the two nets hang, stretch and swing as the ball goes through: it carries each body by its 64 bones, with two shadows, a glossy floor and cloth panels and letters drawn sharp at any distance. It keeps two of each player, one for near and one for far, and draws less when a computer is slow.
+Capstan works out the match, the ball, the people and every movement. The page itself (`web/index.html`, `arena.js`, `figures.js`, `net.js`, `page.js`: WebGL 2 and no library) draws them, and works out two things of its own, how the cords of the two nets hang, stretch and swing as the ball goes through, and the sound of the ball on the floor and in hands, from how stiff a blown up ball is: it carries each body by its 64 bones, with two shadows, a glossy floor, a ball that squashes where it meets the floor, and cloth panels and letters drawn sharp at any distance. It keeps two of each player, one for near and one for far, and draws less when a computer is slow.
 
 ## The ball
 
@@ -50,9 +51,10 @@ It is the same ball all quarter. When it goes out it rolls on or comes off the w
 
 ## Limits
 
+- `possible_drills` counts what `lib/possible.cap` says no body can do. In the twelve drills together it finds about 20, each a few centimetres or a moment, and about 94 in 28 seconds of a match among sixteen people: a forearm brushing the other, a thigh too far out, a hard stop, sometimes an arm in somebody else or in a post.
 - A quarter has about 30 goals for both sides together, against 25 to 32 in the British Superleague, and shots go in about 83 times in a hundred, against 86 to 90. The two sides together lose the ball about 24 times a quarter, against 12 to 14: still too often. That is 48 quarters from different beginnings: 23 to 37 goals, 29 on average.
 - The match is decided by round pillars with reaching arms; the bodies follow it afterwards. So a hand sometimes meets the ball a little aside of where the pillar caught it, legs that run side by side can brush, and an elbow can swing faster than it should for a moment as a catch begins. `acted_checks` counts all of these.
-- In the page muscles do not bulge and flesh does not sway, though the shared bodies now can: the page moves skin by bones only. Faces do not change and nobody blinks. The crowd are flat pictures. The only sound is the umpires' whistle, and nobody has compared it with a real one by ear.
+- In the page muscles do not bulge and flesh does not sway, though the shared bodies now can: the page moves skin by bones only. Faces do not change and nobody blinks. The crowd are flat pictures. The sounds are the umpires' whistle and the ball; nobody has compared either with real ones by ear. Shoes are silent.
 - Published release speeds for shots (3.1 to 3.7 m/s) are too slow to reach the ring from the height they were let go at. Here a ball leaves as fast as it must, 4.7 to 7.3 m/s.
 - The hands push the ball at 3 to 7 m/s when it leaves; what is still missing to the ball's own speed would come from the wrist and fingers, which do not flick yet.
 - They wear singlets and shorts: there is no skirt or netball dress in the wardrobe yet. In the arena pictures the net on the ring hangs still as the ball goes through it; in the page it bulges, is carried along and swings.

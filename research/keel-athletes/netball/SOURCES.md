@@ -14,9 +14,15 @@
 | Shooting: crouch, knee and elbow angles, release | club players, and England seniors of 1993 | [ISBS 276](https://ojs.ub.uni-konstanz.de/cpa/article/view/276), [ISBS 2736](https://ojs.ub.uni-konstanz.de/cpa/article/view/2736) |
 | Goals, shots, centre passes, turnovers | British Netball Superleague, medians per team | Hersant and Oates, 2025, University of Kent repository |
 | Passes in a centre pass that scores; how many passes are completed | 5 in the middle of the range; 89 in a hundred | a thesis at [wiredspace.wits.ac.za](https://wiredspace.wits.ac.za) |
+| What the drills are, and how each pass is made | the coaches' sheets of Netball WA, and the drills page of [UCL](https://www.homepages.ucl.ac.uk/~uczcw11/drills/passing.htm) | read, and written anew |
+| Height, mass and fat by position | 77 elite South African players | Sinclair and others, 2020, [doi 10.17159/2078-516X/2020/v32i1a6545](https://doi.org/10.17159/2078-516X/2020/v32i1a6545) |
+| How fast elbow, wrist and shoulder turn in a chest pass | about 1,265, 1,530 and 730 degrees a second | Li and others, 2021, [doi 10.3390/ijerph18020700](https://doi.org/10.3390/ijerph18020700) |
 
 ## Supposed
 
+- When each part of a throw and a catch comes in the drills: timed by eye from coaching films (0.55 s from waist to release for a high ball, hands up 0.4 s before a high catch, and so on). Nothing was copied, traced or kept.
+- How hard anybody stops and starts, about 0.6 of her weight (`lib/tape.cap`), and how far she leans.
+- How loud the ball is on the floor and in hands, how the boards ring, and the marks on it, which are nobody's.
 - How lively a netball is (it comes back with 0.785 of its speed) and its pressure: the rules leave the pressure to the maker, and no measurement was found.
 - How stiff and how heavy the net is, how it slows the ball and how it swings. Set so that a ball takes 0.6 to 0.7 s from the ring to the foot of the net, as it was seen to when matches were watched.
 - How long things take in real play: how soon a ball is passed on, how long a centre pass takes to come after a goal, how it gets back to the middle. Watched in broadcast matches for timing only; nothing was copied, traced or kept, and nobody here is modelled on anybody seen.

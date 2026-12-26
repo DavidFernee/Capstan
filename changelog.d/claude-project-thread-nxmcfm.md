@@ -5,3 +5,5 @@
   shared Keel people on planted feet; one command makes the players again when those people improve. The ball is one ball
   all quarter: it goes out, is fetched and thrown in, and comes back to the centre after a goal by hand. Nets swing. Two
   umpires follow the play, signal, and blow a whistle whose sound is worked out from the air in it.
+  The page also plays twelve training drills, and every drill is put through the training library's check for what no body
+  can do.
