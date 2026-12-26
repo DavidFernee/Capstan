@@ -1,0 +1,111 @@
+// Keel hair: picker. The hair, brows and beard that go with where somebody's people come from. Face, skin and hair must all
+// follow from one choice of place, made first, or a face from one part of the world wears the hair of another.
+//
+//   Hair_of h=hair_from(EAST_ASIA,EAST_ASIA,woman,age,melanin,seed);         the places are those of research/keel-visage, lib/folk; two different ones for mixed parents
+//   Hair_of g=tied_for_sport(h,woman,seed);                                   the same hair, out of the way
+//   h.brows                                                                  give it to roots_painted and face_hair_on: it carries how thickly the beard grows as well
+//
+// WHAT A PLACE MEANS HERE. It moves the odds; it settles nothing. People from every place differ among themselves, and the same kinds of hair are found in many.
+// Nothing here can tell where a real person is from, and it must not be used to try.
+//
+// WHERE THE NUMBERS COME FROM. Published, and read:
+//   Curl. Europeans: 45 in 100 straight, 40 wavy, 15 curly (Medland and others 2009, who cite Loussouarn and others 2007). Africans: 95 in 100 curly, 5 wavy, of
+//     only 39 people (cited in PMC6894537). That survey's Asian figure is left out: it put east and west Asia together.
+//   Hairs to the square centimetre, at the crown: white Americans 226, Hispanic 178, African descent 149 (Birnbaum and others 2017); Asian 163 (as given in PMC7035527).
+//   Area across one hair, square micrometres: European 4266, African 4690, Asian 7352 (Lasisi and others 2016), but 3857, 4274 and 4804 in PMC7187942. The
+//     thicknesses below lie between the two.
+//   Fair hair in Melanesia comes from a gene of its own that is no lighter skin: carried on 26 in 100 of its copies in the Solomon Islands, and needing two (Kenny and
+//     others 2012), so about 7 people in 100 there.
+//   Beards of Chinese men are thinner than elsewhere and lie mostly round the mouth (Wu and others 2012, in words, not numbers).
+// JUDGED BY US: everything else, which is how the eight types of curl are shared out within those figures, every place that no figure is given for, the colours, the rest of
+// the beards, and the brows. No survey was found for First Nations Australia, Polynesia or the First Nations of the Americas: those rows most need somebody who knows.
+export struct Hair_of { Haircut cut_;Head_ is_;int rgb;int curl;int colour;int grey;Brows brows; }        // curl: 1 to 8; colour: a number of `dye`, or -1 if dyed; grey: percent
+int odds_(int seed,int k,int most){return dice(seed*29+11,k)*most/1024;}
+string one_in(List<string> l,int seed,int k){return l[odds_(seed,k,l.len())];}
+List<string> names_(string a,string b,string c,string d,string e,string f){List<string> l=new List<string>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}
+void and_(List<string> l,List<string> m){for(int i=0;i<m.len();i+=1){l.push(m[i]);}}
+struct Origin_ { List<int> curl;                // in 100 people: the eight types of curl, straight to tightest
+    int thick;int many;                         // a hair's thickness, tenths of a micrometre; hairs to the square centimetre
+    List<int> shade;                            // in 100: black, darkest brown, brown, light brown, fair, red; the last two are not used
+    int beard;                                  // how thickly the beard grows, percent
+    int brow;                                   // and the brows
+}
+Origin_ row_(List<int> curl,int thick,int many,List<int> shade,int beard,int brow){return new Origin_{curl:curl,thick:thick,many:many,shade:shade,beard:beard,brow:brow};}
+Origin_ origin_(int place){
+    if(place==0){return row_(ten(20,26,26,14,9,4,1,0),710,226,ten(3,15,27,21,28,6,0,0),100,100);}     // northern Europe
+    if(place==1){return row_(ten(13,23,29,18,12,4,1,0),715,220,ten(14,38,30,10,7,1,0,0),120,115);}    // southern Europe
+    if(place==2){return row_(ten(4,10,21,25,22,12,5,1),720,195,ten(46,38,13,2,1,0,0,0),115,115);}     // north Africa
+    if(place==3){return row_(ten(0,0,0,1,4,15,35,45),750,149,ten(90,10,0,0,0,0,0,0),80,95);}          // west Africa
+    if(place==4){return row_(ten(0,0,2,6,14,26,30,22),740,155,ten(88,12,0,0,0,0,0,0),70,95);}         // east Africa
+    if(place==5){return row_(ten(0,0,0,1,3,9,29,58),745,150,ten(88,12,0,0,0,0,0,0),65,90);}           // southern Africa
+    if(place==6){return row_(ten(11,21,29,20,12,6,1,0),735,205,ten(42,40,14,2,1,1,0,0),135,125);}     // the Middle East
+    if(place==7){return row_(ten(22,31,28,12,5,2,0,0),760,185,ten(76,22,2,0,0,0,0,0),125,120);}       // south Asia
+    if(place==8){return row_(ten(41,34,17,6,2,0,0,0),800,175,ten(52,34,10,3,1,0,0,0),75,100);}        // central Asia
+    if(place==9){return row_(ten(62,27,8,2,1,0,0,0),850,163,ten(73,25,2,0,0,0,0,0),50,90);}           // east Asia
+    if(place==10){return row_(ten(44,31,16,6,3,0,0,0),830,165,ten(80,19,1,0,0,0,0,0),45,90);}         // southeast Asia
+    if(place==11){return row_(ten(7,20,33,25,12,3,0,0),740,185,ten(54,34,8,2,2,0,0,0),125,120);}      // First Nations Australia
+    if(place==12){return row_(ten(0,0,2,6,13,25,32,22),750,155,ten(72,20,1,0,7,0,0,0),115,115);}      // Melanesia
+    if(place==13){return row_(ten(13,25,31,20,9,2,0,0),800,170,ten(66,31,3,0,0,0,0,0),90,110);}       // Polynesia
+    return row_(ten(60,28,9,2,1,0,0,0),840,170,ten(82,17,1,0,0,0,0,0),45,90);                         // the First Nations of the Americas
+}
+export const int ORIGINS=15;
+// Which of eight shares a chance in 1024 falls on, 1 to 8.
+int falls_on(List<int> l,int roll){int all=0;for(int i=0;i<l.len();i+=1){all+=l[i];}int at_=roll*all/1024;for(int i=0;i<l.len();i+=1){at_-=l[i];if(at_<0){return i+1;}}return l.len();}
+int from_two(int seed,int k,int a,int b){return a+(b-a)*(256+dice(seed*23+5,k)/2)/1024;}       // between two parents, seldom at the middle
+export Hair_of hair_from(int place,int other,bool woman,int age,int melanin,int seed){
+    Origin_ a=origin_(place);Origin_ b=origin_(other);
+    // Its curl. One of two parents' or anything between: tight curl shows in part in the children.
+    int curl=falls_on(a.curl,dice(seed*23+5,1));if(place!=other){curl=m_clamp((from_two(seed,2,curl*100,falls_on(b.curl,dice(seed*23+5,3))*100)+50)/100,1,8);}
+    // Its colour. Darker mostly wins. In Europe and around the Mediterranean fair hair goes with paler skin; in Melanesia and Australia it does not.
+    int shade=falls_on(a.shade,dice(seed*23+5,4));if(place!=other){shade=m_min(shade,falls_on(b.shade,dice(seed*23+5,5)));}
+    bool of_its_own=place==11||place==12;if(!of_its_own&&shade>=4&&melanin>150&&odds_(seed,31,220)<melanin-150){shade=2+odds_(seed,32,2);}
+    int colour=shade-1;if(shade==5){colour=4+odds_(seed,33,2);if(place==0&&odds_(seed,34,100)<15){colour=6;}}if(shade==6){colour=7+odds_(seed,35,2);}
+    int rgb=natural(colour);int from=27+odds_(seed,8,18)+odds_(seed,9,18);int grey=m_clamp((age-from)*(20+odds_(seed,10,16))/10,0,100);
+    if(odds_(seed,11,1000)<60){grey=0;int d=odds_(seed,36,100);colour=-1;if(d<35){rgb=natural(0);}else if(d<62){rgb=natural(2);}else if(d<78){rgb=natural(7);}else if(d<88){rgb=natural(4);}else if(d<94){rgb=0x8E2F3A;}else{rgb=0x3F6A78;}}
+    bool roots_=curl>=6&&(braids_(place)||braids_(other));
+    HairType t=hair_type(curl);t.thick=from_two(seed,6,a.thick,b.thick)*(86+odds_(seed,14,29))/100;t.many=from_two(seed,7,a.many,b.many)*(86+odds_(seed,15,29))/100;
+    return new Hair_of{cut_:find_style(one_in(cuts_for(curl,woman,roots_,age,seed),seed,16)),is_:dry_hair(t.grey(grey)),rgb:rgb,curl:curl,colour:colour,grey:grey,brows:brows_from(place,other,woman,curl,seed)};
+}
+// For whoever knows only how dark the skin is (melanin, thousandths): a place where that is usual, and then its hair. Where the place is known, say it: skin alone does not tell.
+export Hair_of hair_of(bool woman,int age,int melanin,int seed){
+    List<int> usual=new List<int>();for(int i=0;i<ORIGINS;i+=1){int m=skin_of(i);int off=m_abs(melanin-m)*100/(60+m/4);usual.push(m_max(100-off,0));}
+    int all=0;int best=0;for(int i=0;i<ORIGINS;i+=1){all+=usual[i];if(m_abs(melanin-skin_of(i))<m_abs(melanin-skin_of(best))){best=i;}}int at_=odds_(seed,51,m_max(all,1));if(all>0){for(int i=0;i<ORIGINS;i+=1){at_-=usual[i];if(at_<0){best=i;break;}}}
+    return hair_from(best,best,woman,age,melanin,seed);}
+// How dark skin is about the middle of each place, thousandths of melanin. The middles in keel-visage's lib/folk, which are by eye, brought to this scale.
+export int skin_of(int place){List<int> l=ten(113,189,291,761,626,578,232,427);List<int> m=ten(205,178,286,616,734,362,319,0);if(place<8){return l[place];}return m[place-8];}
+// Braids, twists, locs and cornrows belong to people whose own they are; others with tight curls wear them loose or short here.
+export bool braids_(int place){return (place>=3&&place<=5)||place==12;}
+export List<string> cuts_for(int curl,bool woman,bool braids,int age,int seed){
+    bool long_=woman;if(odds_(seed,12,100)<8){long_=!woman;}int kind=odds_(seed,13,100);List<string> l=new List<string>();
+    if(curl<=4){
+        if(long_){l=names_("Long layers","Shoulder length","Collarbone cut","Lob","Bob","Long, one length");
+            if(kind>=60&&kind<84){l=names_("Ponytail","Low ponytail","High ponytail","Low bun","Bun","Half-up tail");}else if(kind>=84&&kind<92){l=names_("Single plait","Two plaits","French plait","Side plait","Half-up plait","Plaited ponytail");}else if(kind>=92){l=names_("Pixie","Long pixie","Gamine crop","Graduated bob","French bob","Curtains");}
+            else if(curl>=3){l=names_("Wavy lob","Beach waves","Long layers","Big curls","Shag","Shoulder length");}else if(kind<30){and_(l,names_("Blunt bob","Short layers","French bob","Butterfly cut","Feathered","Lob"));}}
+        else{l=names_("Crew cut","Side parting","Textured crop","Taper","Ivy League","Short, brushed up in front");
+            if(kind>=45&&kind<66){l=names_("Quiff","French crop","Caesar","Low fade","Mid fade","Comb over");}else if(kind>=66&&kind<82){l=names_("Buzz cut","Burr cut","Butch cut","High and tight","Brush cut","Crew cut");}else if(kind>=82&&kind<95){l=names_("Slicked back","Undercut","Curtains","Two-block","Mop top","Textured crop");if(curl==4){l=names_("Curly top with a fade","Undercut","Curtains","Curly top with a fade","Taper","Textured crop");}}else if(kind>=95){l=names_("Shag","Man bun","Shoulder length","Low ponytail","Man bun","Low ponytail");}}
+    }else if(curl==5||!braids){
+        if(long_){l=names_("Curly bob","Beach waves","Wash and go","Curly fringe","Big curls","Wash and go");if(kind>=60){l=names_("Ponytail","Low bun","High ponytail","Low ponytail","Bun","Half-up tail");}}
+        else{l=names_("Taper","Low fade","Curly top with a fade","Textured crop","Mid fade","French crop");if(kind>=65){l=names_("Buzz cut","Crew cut","Burr cut","High and tight","Low fade","Taper");}}
+    }else{
+        if(long_){l=names_("Afro","Short afro","Tapered afro","Rounded curls","Wash and go","Close afro");
+            if(kind>=36&&kind<68){l=names_("Box braids","Small box braids","Two-strand twists","Shoulder locs","Long twists","Box-braid bob");}else if(kind>=68&&kind<90){l=names_("Cornrows, eight","Cornrows, ten","Cornrows to the crown","Flat twists","Low bun","Two low buns");}else if(kind>=90){l=names_("High ponytail","Bantu knots","Top knot","Large afro","Micro braids","Top knot");}}
+        else{l=names_("Close afro","Short afro","Tapered afro","Low fade","Mid fade","Afro with a fade");
+            if(kind>=45&&kind<74){l=names_("Buzz cut","Burr cut","Induction cut","High fade","Skin fade","Buzz cut");}else if(kind>=74&&kind<92){l=names_("Starter locs","Short locs","Two-strand twists","Cornrows, six","Shoulder locs","Mini twists");}else if(kind>=92){l=names_("Afro","High top","Cornrows, eight","Afro","High top","Short afro");}}
+    }
+    return l;
+}
+// Whether short hair comes down over the brow as far as the eyes.
+export bool in_the_eyes(Haircut c){int longest=0;for(int i=0;i<5;i+=1){longest=m_max(longest,c.long_[i]);}return c.fringe!=NO_FRINGE&&c.gather==NOT_GATHERED&&c.long_[0]>=70&&longest<230;}
+// Long hair that hangs free, tied up as players tie it; hair that is short, tied or braided close stays as it is.
+export Hair_of tied_for_sport(Hair_of h,bool woman,int seed){
+    // Nor does a player leave a fringe to hang in their eyes: short hair that has one is cut in some way that has none.
+    if(in_the_eyes(h.cut_)){List<string> clear_=names_("Short, brushed up in front","Taper","Textured crop","Side parting","Low fade","Ivy League");if(woman){clear_=names_("Pixie","Micro bob","Shingle bob","Pixie","Micro bob","Shingle bob");if(h.curl>=5){clear_=names_("Ponytail","Low bun","High ponytail","Low ponytail","Bun","High ponytail");}}h.cut_=find_style(one_in(clear_,seed,43));return h;}
+    Haircut c=h.cut_;int longest=0;for(int i=0;i<5;i+=1){longest=m_max(longest,c.long_[i]);}bool hangs=(c.gather==NOT_GATHERED||c.above>0)&&c.comb!=OUTWARD;if(c.gather==IN_CELLS){hangs=true;}if(!hangs||longest<230){return h;}
+    List<string> l=names_("Ponytail","High ponytail","Low ponytail","Ponytail","Plaited ponytail","Bun");if(!woman){l=names_("Man bun","Low ponytail","Man bun","Low ponytail","Man bun","Low ponytail");}
+    if(c.gather==IN_CELLS){l=names_("Cornrows, eight","Cornrows, ten","Cornrows to the crown","Flat twists","Cornrows, eight","Cornrows, ten");}
+    h.cut_=find_style(one_in(l,seed,41));return h;
+}
+Brows brows_from(int place,int other,bool woman,int curl,int seed){
+    int full=from_two(seed,21,origin_(place).brow,origin_(other).brow);int beard=from_two(seed,22,origin_(place).beard,origin_(other).beard);if(woman){full=full*84/100;beard=0;}else{full=full*108/100;}
+    Brows b=natural_brows();b.full=full*(80+odds_(seed,23,40))/100;b.straight=odds_(seed,24,60);b.down=odds_(seed,25,9);if(woman){b.straight=b.straight/2;b.down=0;}b.curl=curl;b.beard=beard*(65+odds_(seed,26,70))/100;return b;
+}
