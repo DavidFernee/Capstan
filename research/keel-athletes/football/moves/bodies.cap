@@ -50,10 +50,10 @@ P3 twist_to_(At_ f,At_ g){P3 a=across_both(f.x,g.x);P3 b=across_both(f.y,g.y);P3
 const int HIP_BACK_=443140;
 export int back_of_(At_ pelvis,At_ thigh){return dot_(thigh.y,pelvis.z);}
 // Nor an arm: some 105 degrees either way from how it hangs, as lib/possible.cap reckons it.
-bool arm_over_(At_ c,At_ f,int s){int a=1-2*s;P3 u=less_(f.y);P3 side=p3(c.x.x*a,c.x.y*a,c.x.z*a);P3 zero=against_(c.z,side,u);P3 out=across_both(zero,u);int spun=bearing_of_(dot_(f.z,zero),a*dot_(f.z,out));int on=dot_(u,c.z);int ahead=70;if(on<0){ahead=60;}
+bool arm_over_(At_ c,At_ f,int s){int a=1-2*s;P3 u=less_(f.y);P3 side=p3(c.x.x*a,c.x.y*a,c.x.z*a);P3 zero=carried_round_(c.z,side,u);P3 out=across_both(zero,u);int spun=bearing_of_(dot_(f.z,zero),a*dot_(f.z,out));int on=dot_(u,c.z);int ahead=70;if(on<0){ahead=60;}
     spun-=(10*m_max(dot_(u,side),0)+ahead*on+85*m_max(dot_(u,c.y),0))/WHOLE;if(spun>180){spun-=360;}if(spun< -180){spun+=360;}return m_abs(spun)>105;}
 // Nor does a thigh turn round in its socket for ever: some 55 degrees out and 50 in, from the way the hips face.
-bool thigh_over_(At_ pelvis,At_ f,int s){P3 d=less_(f.y);if(dot_(d,pelvis.y)>WHOLE/2){return false;}P3 fore=against_(pelvis.z,less_(pelvis.y),d);P3 side=against_(pelvis.x,less_(pelvis.y),d);int on=dot_(f.z,fore);int out=dot_(f.z,side)*(1-2*s);return on<0||out>858000||out< -803000;}
+bool thigh_over_(At_ pelvis,At_ f,int s){P3 d=less_(f.y);if(dot_(d,pelvis.y)>WHOLE/2){return false;}P3 fore=carried_round_(pelvis.z,less_(pelvis.y),d);P3 side=carried_round_(pelvis.x,less_(pelvis.y),d);int on=dot_(f.z,fore);int out=dot_(f.z,side)*(1-2*s);return on<0||out>858000||out< -803000;}
 // So does a back: some 35 degrees behind, 80 forward, 40 to a side and 50 round. How far it is past that, thousandths of a whole turn's sine; nothing when it is not.
 int back_over_(At_ pelvis,At_ f){int fore=dot_(f.y,pelvis.z);int side=m_abs(dot_(f.y,pelvis.x));int round=dot_(f.z,pelvis.z);int up=dot_(f.y,pelvis.y);int over=m_max(m_max(-fore-601432,side-674012),m_max(182083-up,0));if(up>WHOLE/2){over=m_max(over,(WHOLE*62/100-round)/2);}if(up<0){over=m_max(over,WHOLE*8/10);}return m_max(over,0)/1049;}
 // An ankle stops as well: the toes come up some 45 degrees from square to the shin and go down some 60, and a foot that is past that is pulled back hard.

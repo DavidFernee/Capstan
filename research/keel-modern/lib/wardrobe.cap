@@ -16,7 +16,28 @@ export Pattern a_skirt(int down,int flare){return new Pattern{kind:Kind.Skirt,ea
 export Pattern a_dress(int sleeve,int down,int neck,int flare){return new Pattern{kind:Kind.Dress,ease:8,sleeve:sleeve,hem:-down,neck:neck,leg:down,loose:0,flare:flare};}
 // The hole for the neck has to be wider than the neck and what the cloth stands off it, or it climbs to the chin. `open`: mm more than that.
 export int neck_for(Physique b,int ease,int open){int nape=66+b.fat*14/1000+b.muscle*6/1000;if(b.woman){nape-=8;}return nape+ease+open;}
-export Sewn pulled_on(Physique b,Pattern s){
+// A top without sleeves: a strap over each shoulder, 34 mm wide at least on somebody of 1750, whatever the build, and a neck scooped out in front.
+Sewn cut_singlet_(Physique b,Pattern s){
+    Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;
+    int rib=145+b.muscle*10/1000+b.fat*19/1000;if(b.woman){rib=124+b.muscle*8/1000+b.fat*23/1000;}int straight=m_max(-pushed_out(b),0);q.again(IN_TRUNK);
+    if(s.ease>=HANGS){q.k=70*per;q.flatten(t.z,730);q.bar(r.pelvis.put(0,-40*per,2*per),t.put(0,110*per,4*per),(rib+26+straight)*per,(rib+4)*per,0);q.round_();}
+    if(b.woman){q.k=50*per;q.bar(t.put(-60*per,sy-122*per,58*per),t.put(60*per,sy-122*per,58*per),56*per,56*per,0);}
+    int in_=sx-34*per;int neck=m_min(s.neck*per,in_-34*per);int up=(s.ease+30)*per;
+    List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:1,f:r.pelvis,g:r.pelvis,a:mm_of(s.hem)*b.tall/1750,b:0,c:0,d:0,r:0});
+    // The opening is a ball set above the shoulders, so that nothing wider than it is cut out of the straps, and forward, for the scoop.
+    l.push(new Edge_{kind:2,f:t,g:t,a:neck,b:sy+up+26*per,c:28*per,d:0,r:0});
+    int round=(86+b.fat*14/1000+b.muscle*14/1000)*per;if(b.woman){round-=13*per;}for(int i=0;i<2;i+=1){l.push(new Edge_{kind:3,f:r.upper[i],g:t,a:90*per,b:in_,c:3,d:1-2*i,r:round});}
+    P3 o=r.waist.o;Sewn g=sewn_from(b,r,q,s.ease*per,224,p3(o.x-30000,o.y-9000,o.z-11000),p3(o.x+30000,o.y+24000,o.z+11000),l,1000);
+    for(int i=0;i<g.points();i+=1){P3 v=t.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>sy-24*per-shoulder_drop(b)*per*m_abs(v.x)/sx&&m_abs(v.x)<sx-32*per){g.held[i]=90;g.bone[i*3]=2;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}
+    return g;}
+// The cutting leaves out a single patch now and then, 7 mm across. Such a hole, of six sides or fewer, is closed.
+export Sewn darned(Sewn g){Carved f=g.cast.f;int m=f.tri.len();int n=g.points();Table_ way=pairs_(m);for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;way.put(f.tri[i],f.tri[j],1);}
+    List<int> next_=new List<int>(n,-1);for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;if(way.find(f.tri[j],f.tri[i])<0){next_[f.tri[j]]=f.tri[i];}}
+    for(int i=0;i<n;i+=1){if(next_[i]<0){continue;}List<int> l=new List<int>();int k=i;while(k>=0&&l.len()<7){l.push(k);k=next_[k];if(k==i){break;}}if(k!=i||l.len()<3||l.len()>6){continue;}
+        for(int e=1;e+1<l.len();e+=1){put3_(f.tri,l[0],l[e],l[e+1]);f.of_.push(f.of_[0]);}for(int e=0;e<l.len();e+=1){next_[l[e]]=-1;}}return g;}
+export Sewn pulled_on(Physique b,Pattern s){return darned(cut_out_(b,s));}
+Sewn cut_out_(Physique b,Pattern s){
+    if(s.kind==Kind.Top&&s.sleeve==0){return cut_singlet_(b,s);}
     if(s.kind==Kind.Top){Sewn g=cut_top(b,s.ease,s.sleeve,s.hem,s.neck);if(s.sleeve>100){drawn_in_(g,b,s);}return g;}
     if(s.kind==Kind.Legs){return cut_shorts(b,s.ease,s.leg,s.loose);}
     return cut_skirt_(b,s);}

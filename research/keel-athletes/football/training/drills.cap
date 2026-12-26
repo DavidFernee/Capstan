@@ -1,0 +1,106 @@
+// Keel football, training: drills. The same players as in a match, sent through what a team does at training, so that every movement can be looked at by itself: a match hides what a drill shows.
+//
+//   Game g=drill(DRILL_LANES);         a Game with its film, its contests and what was done already written, for football/game/cast.cap to draw as it draws a match: cast 900001 2000 200 96
+//
+// A drill is told and not played: who runs where and how hard, and when the ball goes from whom to whom. How quickly she gets there is hers, by training/able.cap, and a corner is taken no quicker than a body can turn there.
+// Where the drills come from: AFL "Prep to Play" coaches manual (play.afl: stutter steps, 45 degree cuts, 30 m sprints, ground balls, tackling from the front, the side and behind, marking contests), WA Football's women and girls handbook (kicking pairs and triangles,
+// the handball square, marking on the lead, front and centre). The Illinois run and the T-test are laid out as published (topendsports.com; amateur women who play soccer take 19.1 s and 12.2 s: Yilmaz and others 2017, PMC5384069). The 20 m sprint is the AFLW draft's
+// (the ten best of 2025: 3.15 to 3.29 s, afl.com.au). ASSUMED: how the lanes, the bouncing run and the ruck drill are laid out, which is ours.
+export const int DRILL_SPRINT=1;export const int DRILL_ILLINOIS=2;export const int DRILL_CUTS=3;export const int DRILL_TEE=4;export const int DRILL_SQUARE=5;export const int DRILL_LANES=6;export const int DRILL_LEADS=7;export const int DRILL_GROUND=8;export const int DRILL_BOUNCES=9;
+export const int DRILL_GOALS=10;export const int DRILL_MARKS=11;export const int DRILL_TACKLES=12;export const int DRILL_RUCKS=13;export const int DRILLS=14;
+const int TICK_=20;const int DRILL_MS=60000;
+// What a body holds on a turn and in slowing down, mm/s/s: soccer's drills use the same two.
+const int HOLDS_=8200;const int SLOWS_=5200;const int PLANTS_=2400;         // the last, ASSUMED: how quickly she can come into the sharpest turn, off a foot planted beyond it
+export struct Session { Game g;int n;List<List<int>> x;List<List<int>> z;List<int> sure;List<int> in_it;List<int> held;List<int> bx;List<int> by;List<int> bz;List<int> done;int ends;string name;List<int> laps;
+    int i_(int ms){return m_clamp(ms/TICK_,0,self.n-1);}
+    // Where she is told to begin; from there she stands until she is sent.
+    void stands(int w,int x,int z){if(!self.is_in(w)){self.in_it.push(w);}for(int i=0;i<self.n;i+=1){self.x[w][i]=x;self.z[w][i]=z;}self.sure[w]=0;}
+    bool is_in(int w){for(int k=0;k<self.in_it.len();k+=1){if(self.in_it[k]==w){return true;}}return false;}
+    P3 where_(int w,int ms){int i=self.i_(ms);return p3(self.x[w][i],0,self.z[w][i]);}
+    // From `from_` ms she goes by these places, three numbers each: x, z and how hard, thousandths of her best. She stops at the last, or runs on through it and pulls up. Gives when she is at each.
+    List<int> goes_round(int w,int from_,List<int> l,bool through){Her h=self.g.on_(w);int k0=m_max(self.i_(from_),1);List<int> px=self.x[w];List<int> pz=self.z[w];List<int> when=new List<int>();int m=l.len()/3;int x=px[k0]*1000;int z=pz[k0]*1000;int vx=(px[k0]-px[k0-1])*1000/TICK_;int vz=(pz[k0]-pz[k0-1])*1000/TICK_;int k=0;int i=k0;
+        while(i+1<self.n){int tx=x/1000;int tz=z/1000;int go=0;int dx=0;int dz=0;int d=1;if(k<m){int gx=l[k*3];int gz=l[k*3+1];dx=gx-tx;dz=gz-tz;d=m_max(far_off_(tx,tz,gx,gz),1);bool last=k+1==m;int corner=0;if(!last){corner=turned_at_(tx,tz,gx,gz,l[k*3+3],l[k*3+4]);
+                    // And slow enough for the corner after that.
+                    if(k+2<m){int c=turned_at_(gx,gz,l[k*3+3],l[k*3+4],l[k*3+6],l[k*3+7]);corner=m_min(corner,m_isqrt_(c*c+2*SLOWS_*far_off_(gx,gz,l[k*3+3],l[k*3+4])));}}else if(through){corner=99000;}
+                int v=m_isqrt_(vx*vx+vz*vz);int near=350+v/25;if(last){near=120;if(through){near=250+v/50;}}if(d<near){when.push(i*TICK_);k+=1;continue;}go=m_min(h.top*l[k*3+2]/1000,m_isqrt_(corner*corner+2*SLOWS_*m_max(d-near,0)));}
+            int wx=dx*go/d;int wz=dz*go/d;if(k>=m){wx=0;wz=0;if(m_abs(vx)+m_abs(vz)<60){break;}}
+            // What she has less what she wants, and no more of it at once than legs give: forward as she sets off, sideways and back as she holds.
+            int v=m_isqrt_(vx*vx+vz*vz);int ax=wx-vx;int az=wz-vz;int ux=0;int uz=0;if(v>200){ux=vx*1000/v;uz=vz*1000/v;}else{int a=m_max(m_isqrt_(ax*ax+az*az),1);ux=ax*1000/a;uz=az*1000/a;}int on=(ax*ux+az*uz)/1000;int side=(ax*uz-az*ux)/1000;
+            int most=m_max(h.go*(1000-m_min(v*1000/m_max(h.top,1),1000))/1000,300);on=m_clamp(on,-SLOWS_*TICK_/1000,most*TICK_/1000);side=m_clamp(side,-HOLDS_*TICK_/1000,HOLDS_*TICK_/1000);
+            vx+=(on*ux+side*uz)/1000;vz+=(on*uz-side*ux)/1000;x+=vx*TICK_;z+=vz*TICK_;i+=1;px[i]=x/1000;pz[i]=z/1000;}
+        for(int j=i+1;j<self.n;j+=1){px[j]=px[i];pz[j]=pz[i];}self.sure[w]=i;while(when.len()<m){when.push(self.n*TICK_);}return when;}
+    // ---- the ball
+    int on_beat_(int ms){return (ms+BEAT_MS/2)/BEAT_MS*BEAT_MS;}
+    void has(int w,int from_,int till){for(int i=self.i_(from_);i<=self.i_(till);i+=1){self.held[i]=w;self.bx[i]=self.x[w][i];self.by[i]=1050;self.bz[i]=self.z[w][i];}}
+    void rests(int x,int z,int from_,int till){for(int i=self.i_(from_);i<=self.i_(till);i+=1){self.held[i]=-1;self.bx[i]=x;self.by[i]=90;self.bz[i]=z;}}
+    void told_(int ms,int w,int what,int more){P3 o=self.where_(w,ms);self.g.told.push(new Told{at_:ms,quarter:0,clock:ms,what:what,side:w/A_SIDE,who:w%A_SIDE,x:o.x,z:o.z,more:more});}
+    // Through the air from one place to another, as a thing that is thrown goes.
+    void flies(P3 a,P3 c,int t0,int t1,int high){for(int i=self.i_(t0)+1;i<self.i_(t1);i+=1){int t=i*TICK_-t0;int all_=m_max(t1-t0,1);int u=2*t*1024/all_-1024;self.held[i]=-1;self.bx[i]=a.x+(c.x-a.x)*t/all_;self.bz[i]=a.z+(c.z-a.z)*t/all_;self.by[i]=a.y+(c.y-a.y)*t/all_+high*(1048576-u*u)/1048576;}}
+    // By hand to somebody, wherever she will be by then. Gives when she has it.
+    int handballs(int ms,int w,int to){int t=self.on_beat_(ms);P3 a=self.where_(w,t);int takes_=400;for(int k=0;k<6;k+=1){P3 c=self.where_(to,t+takes_);takes_=m_max(far_off_(a.x,a.z,c.x,c.z)*1000/9500,150);}int e=self.on_beat_(t+takes_);P3 c=self.where_(to,e);self.flies(p3(a.x,1050,a.z),p3(c.x,1050,c.z),t,e,hand_high_(e-t));self.told_(t,w,DID_HANDBALL,far_off_(a.x,a.z,c.x,c.z));self.told_(e,to,DID_GATHER,1);return e;}
+    // By foot, to be marked. what: DID_MARK, DID_CONTESTED.
+    int kicks(int ms,int w,int to,int what){int t=self.on_beat_(ms);P3 a=self.where_(w,t);int takes_=1200;int high=0;for(int k=0;k<8;k+=1){P3 c=self.where_(to,t+takes_);Flight_ f=kicked_so_far_(far_off_(a.x,a.z,c.x,c.z));takes_=f.ms;high=f.high;}int e=self.on_beat_(t+takes_);P3 c=self.where_(to,e);self.flies(p3(a.x,600,a.z),p3(c.x,600,c.z),t,e,high);self.told_(t,w,DID_KICK,far_off_(a.x,a.z,c.x,c.z));if(what>=0){self.told_(e,to,what,0);}return e;}
+    int shoots(int ms,int w,int x,int z){int t=self.on_beat_(ms);P3 a=self.where_(w,t);Flight_ f=kicked_so_far_(far_off_(a.x,a.z,x,z));int e=self.on_beat_(t+f.ms);self.flies(p3(a.x,600,a.z),p3(x,600,z),t,e,f.high);self.told_(t,w,DID_KICK,far_off_(a.x,a.z,x,z));return e;}
+    // Rolled along the grass to where she will meet it.
+    void rolled(int from_,P3 a,int w,int at_){int e=self.on_beat_(at_);P3 c=self.where_(w,e);int t0=self.on_beat_(from_);for(int i=self.i_(t0);i<self.i_(e);i+=1){int all_=m_max(e-t0,1);int u=1024-(i*TICK_-t0)*1024/all_;u=(u*u/1024*400+u*624)/1024;self.held[i]=-1;self.bx[i]=c.x+(a.x-c.x)*u/1024;self.bz[i]=c.z+(a.z-c.z)*u/1024;self.by[i]=90;}self.told_(e,w,DID_GATHER,0);}
+    // With nothing to look at but where she goes, she looks there: a place well ahead of her.
+    void looks_ahead(int w){for(int i=0;i<self.n;i+=1){int j=m_min(i+12,self.n-1);int dx=self.x[w][j]-self.x[w][i];int dz=self.z[w][j]-self.z[w][i];int d=far_off_(0,0,dx,dz);self.held[i]=-1;self.by[i]=1500;if(d<250){if(i==0){self.bx[i]=self.x[w][i];self.bz[i]=self.z[w][i]+30000;}else{self.bx[i]=self.bx[i-1];self.bz[i]=self.bz[i-1];}}else{self.bx[i]=self.x[w][i]+dx*30000/d;self.bz[i]=self.z[w][i]+dz*30000/d;}}}
+    // Two at it: second gets hold of first, who runs along (fx, fz), thousandths.
+    void meet(int ms,int take,int first,int second,int fx,int fz,int lasts,int ball){int t=self.on_beat_(ms);P3 o=self.where_(first,t);if(first%A_SIDE==7&&second%A_SIDE==7){o=p3(self.bx[self.i_(t)],0,self.bz[self.i_(t)]);}self.g.contests.push(new Contest_{at_:t,take:take,first:first,second:second,x:o.x,z:o.z,fx:fx,fz:fz,flip:false,ends:t+lasts,ball_till:t+ball});}
+    // And both are left where a take leaves them.
+    void left_lying(int ms,int take,int w,int x,int z,int fx,int fz,int k){List<int> to=comes_to_rest(take);int a=to[k*2];int c=to[k*2+1];int gx=x+(a*fz+c*fx)/1000;int gz=z+(c*fz-a*fx)/1000;for(int i=self.i_(ms);i<self.n;i+=1){int u=m_min((i*TICK_-ms)*1024/2400,1024);P3 q=self.where_(w,ms);self.x[w][i]=q.x+(gx-q.x)*u/1024;self.z[w][i]=q.z+(gz-q.z)*u/1024;}}
+    void lap(int from_,int till){self.laps.push(till-from_);}
+    // Everything written down as a match is.
+    Game written(){Game g=self.g;int last=m_min(self.ends/BEAT_MS,self.n*TICK_/BEAT_MS-1);for(int b=0;b<=last;b+=1){int i=self.i_(b*BEAT_MS);List<int> x=new List<int>();List<int> z=new List<int>();List<int> who=new List<int>();for(int w=0;w<ON_GROUND;w+=1){x.push(self.x[w][i]);z.push(self.z[w][i]);who.push(w%A_SIDE);if(w>=2*A_SIDE){who[w]=w-2*A_SIDE;}}
+            g.film.push(new Moment{ms:b*BEAT_MS,quarter:0,clock:b*BEAT_MS,ball:0,bx:self.bx[i],by:self.by[i],bz:self.bz[i],holder:self.held[i],x:x,z:z,who:who});}return g;}
+}
+// How quickly a turn can be taken: on as wide a circle as leaves its middle half a metre inside the corner, or half the next stretch. As soccer's drills have it.
+int turned_at_(int fx,int fz,int x,int z,int nx,int nz){int ax=x-fx;int az=z-fz;int bx=nx-x;int bz=nz-z;int a=m_max(far_off_(0,0,ax,az),1);int b=m_max(far_off_(0,0,bx,bz),1);int cos=m_clamp((ax*bx+az*bz)*1000/(a*b),-1000,1000);int c=m_isqrt_((1000+cos)*500);int s=m_isqrt_((1000-cos)*500);int round=m_min(500*c/m_max(1000-c,4),b*c/m_max(2*s,2));return m_clamp(m_isqrt_(HOLDS_*round),PLANTS_,12000);}
+Session session_(string name){Game g=game(SALTBUSH,HERONS,160000,141000,1);int n=DRILL_MS/TICK_;Session s=new Session{g:g,n:n,x:new List<List<int>>(),z:new List<List<int>>(),sure:new List<int>(ON_GROUND,0),in_it:new List<int>(),held:new List<int>(n,-1),bx:new List<int>(n,0),by:new List<int>(n,90),bz:new List<int>(n,0),done:new List<int>(),ends:DRILL_MS,name:name,laps:new List<int>()};
+    // The rest of the squad are out of the way along the far wing.
+    for(int w=0;w<ON_GROUND;w+=1){s.x.push(new List<int>(n,w*2500-50000));s.z.push(new List<int>(n,60000));}return s;}
+List<int> way_(){return new List<int>();}
+void on_to_(List<int> l,int x,int z,int hard){l.push(x);l.push(z);l.push(hard);}
+const int SETS_OFF=2000;
+Session sprint_(){Session s=session_("20 m sprint");int w=9;s.stands(w,0,-10000);List<int> l=way_();on_to_(l,0,10000,1000);List<int> t=s.goes_round(w,SETS_OFF,l,true);s.looks_ahead(w);s.lap(SETS_OFF,t[0]);s.ends=t[0]+4500;return s;}
+Session illinois_(){Session s=session_("Illinois run");int w=2;int x=-900;s.stands(w,x-1650,-5000);x=-1650;List<int> l=way_();on_to_(l,-2900,5350,1000);on_to_(l,-2100,5350,1000);on_to_(l,-500,-5300,1000);on_to_(l,450,-5350,1000);for(int i=0;i<6;i+=1){on_to_(l,(i%2*(1-2*(i/2%2)))*-430,-3350+i*1650,1000);}
+    on_to_(l,0,5450,1000);on_to_(l,430,4900,1000);on_to_(l,0,3250,1000);on_to_(l,-430,1600,1000);on_to_(l,0,-50,1000);on_to_(l,430,-1700,1000);on_to_(l,0,-3350,1000);on_to_(l,-430,-5000,1000);on_to_(l,0,-5500,1000);on_to_(l,480,-5150,1000);on_to_(l,2100,5350,1000);on_to_(l,2750,5350,1000);on_to_(l,2850,-5000,1000);
+    s.stands(w,-2900,-5000);List<int> t=s.goes_round(w,SETS_OFF,l,true);s.looks_ahead(w);s.lap(SETS_OFF,t[t.len()-1]);s.ends=t[t.len()-1]+3000;return s;}
+Session cuts_(){Session s=session_("45 degree cuts");int w=5;s.stands(w,0,-18000);List<int> l=way_();on_to_(l,0,-13000,850);for(int i=0;i<6;i+=1){on_to_(l,(i%2*-2+1)*2500,-9500+i*5000,850);}on_to_(l,0,20000,850);List<int> t=s.goes_round(w,SETS_OFF,l,true);s.looks_ahead(w);s.lap(SETS_OFF,t[t.len()-1]);s.ends=t[t.len()-1]+3000;return s;}
+Session tee_(){Session s=session_("T-test");int w=10;s.stands(w,0,-9140);List<int> l=way_();on_to_(l,0,-300,1000);on_to_(l,4400,-300,620);on_to_(l,-4400,-300,620);on_to_(l,0,-300,620);on_to_(l,0,-9440,560);List<int> t=s.goes_round(w,SETS_OFF,l,false);for(int i=0;i<s.n;i+=1){s.bx[i]=0;s.by[i]=1400;s.bz[i]=16000;}s.lap(SETS_OFF,t[t.len()-1]);s.ends=t[t.len()-1]+2500;return s;}
+// Four at the corners of eight metres, two rounds of it; each follows her handball half way and backs off to her place.
+Session square_(){Session s=session_("handball square");List<int> w=of_four_(3,8,12,14);List<int> x=of_four_(-4000,-4000,4000,4000);List<int> z=of_four_(-4000,4000,4000,-4000);for(int k=0;k<4;k+=1){s.stands(w[k],x[k],z[k]);}int t=SETS_OFF;int since=0;for(int k=0;k<8;k+=1){int a=k%4;int c=(k+1)%4;
+        // The one it is coming to walks on to it.
+        List<int> in_=way_();on_to_(in_,x[c]*3/4,z[c]*3/4,300);int _u=s.goes_round(w[c],t-250,in_,false).len();s.has(w[a],since,t);int e=s.handballs(t,w[a],w[c]);List<int> l=way_();on_to_(l,(x[a]*3+x[c])/4,(z[a]*3+z[c])/4,450);on_to_(l,x[a],z[a],300);int _v=s.goes_round(w[a],t+300,l,false).len();since=e;t=s.on_beat_(e+1100);}
+    s.has(w[0],since,DRILL_MS);s.ends=t+1200;return s;}
+// Two lines, face to face and thirty metres apart: she runs at them with it, gives it by hand to the one who runs at her and goes on to the back of the other line.
+Session lanes_(){Session s=session_("handball lanes");List<int> w=of_four_(9,10,1,5);for(int k=0;k<4;k+=1){int e=1;if(k%2==0){e=-1;}s.stands(w[k],(k/2)*e*-900,e*(15000+k/2*2000));}int t=SETS_OFF;int since=0;int from_=SETS_OFF;for(int k=0;k<4;k+=1){int me=w[k];int e=1;if(k%2==0){e=-1;}List<int> l=way_();on_to_(l,e*700,0,800);on_to_(l,e*1500,-e*13000,650);on_to_(l,e*2500,-e*19000,400);int off=from_;List<int> q=s.goes_round(me,off,l,false);
+        if(k==0){since=0;}else{t=s.handballs(t,w[k-1],me);since=t;}int out=m_max(since+900,q[0]-400);if(k==0){out=q[0]-700;}out=s.on_beat_(out);from_=out-1700;t=out;if(k<3){s.has(me,since,out);}else{s.has(me,since,DRILL_MS);s.ends=since+3500;}}
+    return s;}
+// Two ends fifty metres apart: she leads at the kicker, marks it on the way, goes back behind her mark, comes in and kicks to whoever leads from the other end.
+Session leads_(){Session s=session_("leading and kicking");int a=9;int b=11;int c=6;s.stands(a,0,-24000);s.stands(b,2000,20000);s.stands(c,-3000,-28000);
+    List<int> in_=way_();on_to_(in_,0,-19000,550);on_to_(in_,1500,-12000,350);List<int> k=s.goes_round(a,SETS_OFF,in_,false);List<int> l=way_();on_to_(l,1000,2000,900);on_to_(l,1500,-3000,500);int _q=s.goes_round(b,k[0]-300,l,false).len();s.has(a,0,s.on_beat_(k[0]));int e=s.kicks(k[0],a,b,DID_MARK);
+    // Back off her mark, and in again.
+    P3 m=s.where_(b,e+1200);List<int> r=way_();on_to_(r,m.x,m.z+7000,400);List<int> u=s.goes_round(b,e+1200,r,false);int go=u[0]+900;List<int> v=way_();on_to_(v,m.x-300,m.z+1000,560);on_to_(v,m.x-900,m.z-4000,350);List<int> h=s.goes_round(b,go,v,false);List<int> d=way_();on_to_(d,-3500,-21000,900);on_to_(d,-3000,-16000,500);int _w=s.goes_round(c,h[0]-1500,d,false).len();
+    s.has(b,e,s.on_beat_(h[0]));int f=s.kicks(h[0],b,c,DID_MARK);s.has(c,f,DRILL_MS);s.ends=f+3000;return s;}
+// The ball is rolled out; she runs on to it, gets down to it, comes up and gives it off by hand to one running past.
+Session ground_(){Session s=session_("ground balls");int a=8;int b=13;int c=3;s.stands(a,0,-12000);s.stands(b,3500,-14000);s.stands(c,0,14000);int t=SETS_OFF;List<int> l=way_();on_to_(l,0,0,800);on_to_(l,0,7000,650);List<int> k=s.goes_round(a,t,l,false);s.has(c,0,t-600);s.told_(t-600,c,DID_HANDBALL,0);s.rolled(t-500,p3(0,0,13000),a,k[0]);int up=s.on_beat_(k[0]+1000);
+    List<int> r=way_();on_to_(r,3500,2000,800);on_to_(r,2500,14000,700);int _q=s.goes_round(b,t+400,r,false).len();s.has(a,s.on_beat_(k[0]),up);int e=s.handballs(up,a,b);
+    // And one that stands still.
+    s.has(b,e,DRILL_MS);s.ends=e+3000;return s;}
+// Sixty metres with the ball, and it touches the ground at least every fifteen, as the laws have it; then a kick.
+Session bounces_(){Session s=session_("running bounces");int w=12;int o=4;s.stands(w,0,-38000);s.stands(o,2000,36000);List<int> l=way_();for(int i=0;i<4;i+=1){on_to_(l,0,-30000+i*12000,850);}on_to_(l,0,16000,700);List<int> t=s.goes_round(w,SETS_OFF,l,true);for(int i=0;i<3;i+=1){s.told_(s.on_beat_(t[i]),w,DID_BOUNCE,0);}int k=s.on_beat_(t[3]+500);s.has(w,0,k);int e=s.kicks(k,w,o,DID_MARK);s.has(o,e,DRILL_MS);s.lap(SETS_OFF,t[3]);s.ends=e+2500;return s;}
+// A set shot from thirty metres, and then one on the run.
+Session goals_(){Session s=session_("goal kicking");int w=11;s.stands(w,41000,0);int t=SETS_OFF;List<int> l=way_();on_to_(l,49000,0,480);on_to_(l,53000,0,300);List<int> k=s.goes_round(w,t,l,false);int a=s.on_beat_(k[0]);s.has(w,0,a);int e=s.shoots(a,w,84000,300);s.rests(84000,300,e,DRILL_MS);int c=5;int again=e+1200;s.stands(c,38000,-14000);List<int> r=way_();on_to_(r,54000,-9000,900);on_to_(r,62000,-7000,600);
+    List<int> q=s.goes_round(c,again,r,false);int b=s.on_beat_(q[0]);s.has(c,again-1000,b);int f=s.shoots(b,c,84000,-1000);s.rests(84000,-1000,f,DRILL_MS);s.ends=f+1500;return s;}
+Session marks_(){Session s=session_("marking contests");int k=9;int a=11;int d=A_SIDE+4;s.stands(k,0,-26000);s.stands(a,0,8000);s.stands(d,400,9200);int t=SETS_OFF+1000;s.has(k,0,t);for(int i=0;i<2;i+=1){int take=CONTESTED_HELD+i;List<int> l=way_();P3 o=s.where_(a,t);on_to_(l,0,o.z-7000,700);List<int> r=way_();on_to_(r,300,o.z-5900,700);int _q=s.goes_round(a,t-300,l,false).len();int _u=s.goes_round(d,t-200,r,false).len();
+        int what=DID_CONTESTED;if(i==1){what=-1;}int e=s.kicks(t,k,a,what);s.meet(e,take,a,d,0,-1000,THEY_LAND,0);if(i==0){int back=e+2600;s.has(a,e,back);t=s.on_beat_(s.handballs(back,a,k)+2600);s.has(k,s.on_beat_(t-2600),t);List<int> m=way_();on_to_(m,0,8000,400);int _y=s.goes_round(a,back+400,m,false).len();List<int> n=way_();on_to_(n,400,9200,400);int _x=s.goes_round(d,back+300,n,false).len();}else{P3 z=s.where_(a,e);s.rests(z.x+1500,z.z-2500,e+500,DRILL_MS);s.ends=e+3000;}}
+    return s;}
+// One after the other: from in front, from the side, from behind. She with the ball runs on, and the other runs at her.
+Session tackles_(){Session s=session_("tackling");int t=SETS_OFF;for(int i=0;i<3;i+=1){int a=2+i*3;int b=A_SIDE+3+i*3;int x=i*12000-12000;s.stands(a,x,-9000);int bx=x;int bz=9000;if(i==1){bx=x-8000;bz=-1000;}if(i==2){bx=x;bz=-12500;}s.stands(b,bx,bz);int go=t+i*7500;List<int> l=way_();on_to_(l,x,3000,620);List<int> k=s.goes_round(a,go,l,true);int hit=go+1700;P3 m=s.where_(a,hit);List<int> r=way_();on_to_(r,m.x,m.z,900);int _q=s.goes_round(b,go+200*(1-i/2),r,true).len();int _z=k.len();
+        s.has(a,m_max(go-3000,0),s.on_beat_(hit)+3200);s.meet(hit,TACKLE_FRONT+i,a,b,0,1000,GETS_UP,3200);s.told_(s.on_beat_(hit),b,DID_TACKLE,i);s.left_lying(s.on_beat_(hit),TACKLE_FRONT+i,a,m.x,m.z,0,1000,0);s.left_lying(s.on_beat_(hit),TACKLE_FRONT+i,b,m.x,m.z,0,1000,1);s.ends=hit+6000;}return s;}
+// An umpire throws it up between two rucks, and one of her own side runs on to what is tapped down.
+Session rucks_(){Session s=session_("ruck work");int a=7;int b=A_SIDE+7;int c=8;int u=2*A_SIDE;s.stands(a,-5500,0);s.stands(b,5500,0);s.stands(u,0,1000);s.stands(c,-3000,-5000);int t=SETS_OFF+2500;List<int> l=way_();on_to_(l,-600,0,700);List<int> r=way_();on_to_(r,600,0,700);int _q=s.goes_round(a,t-1500,l,false).len();int _w=s.goes_round(b,t-1500,r,false).len();
+    s.has(u,0,t-1300);s.flies(p3(0,1050,1000),p3(0,2700,0),t-1300,t,0);s.held[s.i_(t)]=-1;s.bx[s.i_(t)]=0;s.by[s.i_(t)]=2700;s.bz[s.i_(t)]=0;s.meet(t,RUCK_LEAP,a,b,1000,0,RUCKS_LAND,0);s.told_(t,a,DID_HIT_OUT,0);List<int> m=way_();on_to_(m,-1500,-3600,500);on_to_(m,-500,-12000,850);int _e=s.goes_round(c,t-300,m,false).len();int e=s.on_beat_(t+700);P3 o=s.where_(c,e);s.flies(p3(0,2700,0),p3(o.x,1200,o.z),t,e,hand_high_(e-t));s.told_(e,c,DID_GATHER,1);s.has(c,e,DRILL_MS);s.ends=e+2600;return s;}
+List<int> of_four_(int a,int b,int c,int d){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);return l;}
+export Session drilled(int k){if(k==DRILL_SPRINT){return sprint_();}if(k==DRILL_ILLINOIS){return illinois_();}if(k==DRILL_CUTS){return cuts_();}if(k==DRILL_TEE){return tee_();}if(k==DRILL_SQUARE){return square_();}if(k==DRILL_LANES){return lanes_();}if(k==DRILL_LEADS){return leads_();}if(k==DRILL_GROUND){return ground_();}if(k==DRILL_BOUNCES){return bounces_();}if(k==DRILL_GOALS){return goals_();}if(k==DRILL_MARKS){return marks_();}if(k==DRILL_TACKLES){return tackles_();}return rucks_();}

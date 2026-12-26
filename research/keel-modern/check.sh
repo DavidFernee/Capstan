@@ -11,7 +11,7 @@ for p in checks photo hang rack worn chosen; do make_ $p $MODERN "$M/programs/$p
 make_ handed $HANDED "$M/programs/handed.cap" & make_ packed $PACKED "$M/programs/packed.cap" & make_ seated $SEATED "$M/programs/seated.cap" & wait
 bad=0; T=$(mktemp -d)
 # WHO MASK RAIN: two at a time, half a minute each
-set -- "4 127 0" "4 126 0" "4 124 0" "4 120 0" "4 112 0" "4 0 0" "4 8 0" "4 42 0" "1 127 0" "1 112 0" "1 0 0" "4 120 60" "1 120 60" "4 260 0" "1 260 0"
+set -- "4 127 0" "4 126 0" "4 124 0" "4 120 0" "4 112 0" "4 0 0" "4 8 0" "4 42 0" "1 127 0" "1 112 0" "1 0 0" "4 120 60" "1 120 60" "4 260 0" "1 260 0" "4 401 0" "4 402 0" "1 401 0" "1 402 0"
 while [ $# -gt 0 ]; do
     a=$1; shift; b=${1-}; [ $# -eq 0 ] || shift
     "$M/build/checks" $a > "$T/a" 2>&1 & A=$!; B=; if [ -n "$b" ]; then "$M/build/checks" $b > "$T/b" 2>&1 & B=$!; fi

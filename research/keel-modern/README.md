@@ -1,6 +1,6 @@
 # Keel modern
 
-Contemporary clothes for Keel's people: a shirt that buttons down the front, a sailing jacket, and a library of outfits that Keel's crowds are dressed from. Research, written in Capstan.
+Contemporary clothes for Keel's people: a shirt that buttons down the front, a polo, a sailing jacket, and a library of outfits that Keel's crowds are dressed from. Research, written in Capstan.
 
 David asked, on 26 December 2026, to see shirts worn open "with all different button combinations", and sailing jackets that take the rain as cloth would, and "some more interesting outfits" for the crowds: "you can start the modern fashion library. And that's where all of the outfits will come from."
 
@@ -9,7 +9,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | File | What it does |
 | --- | --- |
 | `lib/hanging.cap` | Cloth in several layers that hangs on somebody: bands and collars stiffer than the rest, one front lying over the other, buttons, rain soaked up |
-| `lib/shirt.cap` | The cut of a shirt and of a sailing jacket to anybody of `research/keel-athletes`, and which buttons are done up |
+| `lib/shirt.cap` | The cut of a shirt, a polo and a sailing jacket to anybody of `research/keel-athletes`, and which buttons are done up |
 | `lib/cottons.cap` | What poplin, chambray, oxford, a coated shell, a button and a drop of water look like, dry and wet |
 | `lib/drops.cap` | Drops standing on a coated shell |
 | `lib/fewer.cap` | The same hung cloth in far fewer corners, for a game or a phone |
@@ -17,11 +17,12 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/fabrics.cap` | What jersey, knitting, fleece, denim, cord, flannel, prints, quilting, wool and drill look like |
 | `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather |
 | `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file |
+| `lib/beneath.cap` | Which skin a garment hides, so that it can be left out and never come through as somebody moves. Needs nothing else here |
 | `lib/unpacked.cap` | Reads that file. Needs nothing else here, so a stadium's program can use it |
 | `programs/photo.cap` | Photographs of somebody in a shirt or jacket, once for each way of doing it up |
 | `programs/checks.cap` | Hangs one and measures it |
 | `programs/hang.cap` | A quick look at the cloth on a plain clay figure, to work by; a woman's is drawn without the figure |
-| `programs/handed.cap` | Jackets for Enterprize's crew, written down for the ship's own program |
+| `programs/handed.cap` | Jackets and polos for Enterprize's crew, written down for the ship's own program |
 | `programs/rack.cap` | Outfits as they hang on somebody, with nobody drawn in them |
 | `programs/worn.cap` | Somebody in one of them |
 | `programs/packed.cap` | Writes an outfit down for a crowd |
@@ -52,14 +53,24 @@ How far apart the fronts of a dry shirt stand, mm, at the top button and 100, 20
 After a minute of heavy rain the man's shirt weighs 1.76 times as much as dry and the woman's 1.82 times, and with the first three undone the man's fronts stand 110, 121, 22, 5 and 13 mm apart. These come from the
 model and have not been compared with a real shirt.
 
+## The polo
+
+`polo_shirt(man)` is a knitted shirt pulled on over the head: short ribbed sleeves, three buttons in a placket, and a collar knitted in one straight strip, whose ends hang down along the opening. In cloth `PIQUE` it is plain, has
+a line round the collar and sleeves, has broad stripes, or has a collar of another colour. `pulled_on_with(undone)` says how many buttons are undone. David, 26 December 2026: "I don't know anybody who does all of the buttons up all of the way on the Polo", and, of
+Enterprize's crew, "They'll all have the top button undone. Some will have two undone." So `outfit` undoes the first or the first two for everybody who wears one, and `programs/chosen.cap` requires it.
+
+The front below the placket is really two layers sewn together; the outer is brought down and in beneath the other so that no edge shows, but a faint line can be seen in hard light.
+
+Trousers and skirts are drawn without the 45 mm at the waist, and under a polo or a shirt done up a man's vest is left out (a woman keeps a bra's worth of top): both are always covered, and both came through as lines.
+
 ## Outfits
 
 `outfit(n,woman,age,warmth)` always gives the same clothes for the same four. The number picks one of sixteen sets of colours that go together, then what is worn next the skin, below, over it, and round
 the neck and on the head. `warmth` runs from 0, a cold wet night, to 1000, a hot day. About one in three comes in a team's colours, which the crowd gives; the teams are invented.
-How often anybody wears anything is supposed, not measured.
+How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
 
 For a crowd, an outfit is made once to somebody's own measurements and written down in 20,000 corners or fewer, about a megabyte. The crowd's program moves it with the same bones as the body beneath, so
-it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is drawn out into sharp folds below the arms when they are raised.
+it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is drawn out into sharp folds below the arms, and turns in on itself in front of the shoulders, when they are raised.
 
 ### Shoes
 

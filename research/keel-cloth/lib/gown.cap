@@ -108,7 +108,8 @@ int skirt_at(Tape k,Gown w,int y,int b){int t=m_clamp((w.waist-y)*1024/m_max(w.w
 Piece gown_bodice(Tape k,Fabric f,Gown w,int off){
     int cols=128;int rows=30;Cloth c=blank(f,cols,rows,true);List<Place> l=new List<Place>();int high=14500;int low=w.waist-w.point*10-60;int steps=72;List<int> far=new List<int>();
     for(int i=0;i<steps;i+=1){int y=high-(high-low)*i/(steps-1);for(int j=0;j<cols;j+=1){int b=3072+j*4096/cols;int e=k.girth(m_max(y,9200),b);if(y>12900){e=m_min(e,k.girth(12900,b)+40);}far.push(e);}}
-    spanned(far,cols,steps,true,high,low,true);
+    // Smooth over the bust; but its bones follow the stays beneath, so from the ribs down it goes all the way in to the waist.
+    List<int> own=new List<int>();for(int i=0;i<far.len();i+=1){own.push(far[i]);}spanned(far,cols,steps,true,high,low,true);for(int i=0;i<steps;i+=1){int part=m_clamp(12700-(high-(high-low)*i/(steps-1)),0,1000);part=part*part/1000*(3000-2*part)/1000;for(int j=0;j<cols;j+=1){int at_=i*cols+j;far[at_]=far[at_]+(own[at_]-far[at_])*part/1000;}}
     for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){int b=3072+j*4096/cols;int top=neck_at(w,b);
         int front_=m_max(m_cos(b-3072),0);int down=front_*front_/16384;down=down*down/16384;down=down*down/16384;int bottom=w.waist-60-w.point*10*down/16384;int y=top-(top-bottom)*i/(rows-1);
         int v=(high-y)*(steps-1)*16/(high-low);int r=m_clamp(v/16,0,steps-2);int part=m_clamp(v-r*16,0,16);int e=(far[r*cols+j]*(16-part)+far[(r+1)*cols+j]*part)/16+off*10+8;if(y<w.waist-60){e=m_max(e,skirt_at(k,w,y,b)+off*10+50);}
