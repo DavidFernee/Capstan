@@ -1,6 +1,6 @@
 // Stage 2 held to known answers: collisions, bounces, stacks, hills, rolling resistance, sleep. Tolerances were set before the first run.
 int main(){
-    Tester t=new Tester{passed:0,failed:0};shapes(t);collisions(t);bouncing(t);cradle(t);surfaces(t);hills(t);dragging(t);stack(t);neighbours(t);crowd(t);sleepers(t);
+    Tester t=new Tester{passed:0,failed:0};shapes(t);collisions(t);bouncing(t);cradle(t);surfaces(t);hills(t);dragging(t);stack(t);neighbours(t);corners_in(t);crowd(t);sleepers(t);
     println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }
 int q26(int a){return a*4;}
@@ -77,6 +77,19 @@ void scatter(World w,int n,int across,int gap){for(int i=0;i<n;i+=1){Rigid b=any
 void neighbours(Tester t){
     // The grid must find exactly the meetings that looking at every pair finds.
     World a=world(240);World b=world(240);scatter(a,300,8,17);scatter(b,300,8,17);a.load();b.load();b.cell=1;a.step();b.step();int missing=0;for(int k=0;k<b.met;k+=1){if(a.find(b.pool[b.now_[k]].key)<0){missing+=1;}}t.that(missing==0&&a.met==b.met&&a.met>300&&a.lost==0&&b.lost==0,$"300 mixed bodies close together: the grid finds the same {a.met} meetings as looking at all 44,850 pairs");
+}
+// A corner of one block put inside another by a known depth: whichever way they are turned, a touch must be found, and one at least that is in. Half of them are
+// turned by 45 degrees or nearly, where two faces are as good as each other.
+void corners_in(Tester t){
+    Finder f=finder();Meeting m=meeting_();int seed=7;int missed=0;int shallow=0;int n=20000;List<int> r=new List<int>(12,0);
+    for(int i=0;i<n;i+=1){for(int k=0;k<12;k+=1){seed=(seed*1103515245+12345)%2147483648;r[k]=(seed/65536)%2001-1000;}
+        int hx=si(1100+r[0],20000);int hy=si(1100+r[1],20000);int hz=si(1100+r[2],20000);Rigid a=solid_block(si(1,1),hx,hy,hz);int bx=si(1100+r[3],20000);int by_=si(1100+r[4],20000);int bz=si(1100+r[5],20000);Rigid b=solid_block(si(1,1),bx,by_,bz);
+        if(i%2==0){a.turned(F_ONE,si(r[6],50000),si(r[7],50000),turn_of(45,1)+si(r[8],50000));}else{a.turned(si(r[6],1000),si(r[7],1000)+si(3,2),si(r[8],1000),turn_of(f_abs(r[9])%360,1));}
+        if((r[0]&1)==0){hx=-hx;}if((r[1]&1)==0){hy=-hy;}if((r[2]&1)==0){hz=-hz;}a.arm(hx,hy,hz);int cx=a.h1;int cy=a.h2;int cz=a.h3;int deep=si(1+f_abs(r[10])%20,10000);
+        int x=f_mul(bx-deep,si(r[9],1000));int y=f_mul(by_-deep,si(r[11],1000));int z=f_mul(bz-deep,si(r[7],1000));int side=i/2%6;int way=1;if(side%2==0){way=-1;}if(side<2){x=way*(bx-deep);}else if(side<4){y=way*(by_-deep);}else{z=way*(bz-deep);}
+        b.put(cx-x,cy-y,cz-z);a.fresh=-1;b.fresh=-1;
+        for(int turn=0;turn<2;turn+=1){m.count=0;if(turn==0){f.meet(a,b,m);}else{f.meet(b,a,m);}int least=0;for(int k=0;k<m.count;k+=1){least=f_least(least,m.t[k].gap);}if(m.count==0){missed+=1;}else if(least> -si(1,100000)){shallow+=1;}}}
+    t.that(missed==0&&shallow==0,$"{n} pairs of blocks, a corner of one 0.1 to 2 mm inside the other, looked at both ways: no touch found {missed} times, and only touches that are not in {shallow} times");
 }
 void crowd(Tester t){
     // A cloud drawn together and colliding in empty space: momentum and angular momentum stay as they were.

@@ -6,6 +6,8 @@ Two robot hands that play bars 1 and 2 of Chopin's op. 10 no. 1 as he wrote them
 
 The same hands can also hang on two arms at a table. There they take things between the thumb and two fingers, lift them, carry them across, turn them and put them down, both arms at once.
 
+One arm can carry a detector and a blade instead, and clear a simulated lane of buried stand-ins. [Mine clearance](#mine-clearance) says how, and why that is not real clearance.
+
 ![The right hand in Bach's G major, its thumb passing under the forefinger](images/playing.png)
 
 ## How a movement reaches a motor
@@ -37,6 +39,21 @@ Two things had to change for it. The hand stands 1 cm higher, because the thumb 
 
 The guard keeps the arms 10 mm apart, off the table and off their own forearms, whatever is ordered. One stop and one key cover both. Stopped, an arm holds itself up; and if a finger is still pressed hard against something, the shoulder or elbow draws it straight back, at 10 mm a second and no more than 5 mm, so that nothing is left pinned.
 
+### Mine clearance
+
+**A simulation with harmless stand-ins. It clears no real ground, and nothing here makes a real robot safe near a mine.** Real clearance needs accredited people, tested equipment and an independent check of the ground afterwards ([IMAS 09.10](https://www.mineactionstandards.org/fileadmin/uploads/imas/Standards/English/IMAS_09.10_Ed.2_Am.6.pdf)). What is buried here is plain solid blocks and balls that count how hard they are pressed. No real mine is modelled, inside or out, and nothing says how to disarm one: the robot finds, uncovers, marks and stops.
+
+One arm carries a tool bolted to the back of its palm (`guard_with_tool`): a detector, and a flat blade 6 cm wide on a spring that gives the way it is pushed along. `lib/ground` is the field and `lib/clearance` is the work, which follows published humanitarian practice ([Lebanon's NMAS 09.13](https://lebmac.org/wp-content/uploads/2025/01/LEBANON_NMAS_09.13_Minefield_Clearance_E3.pdf) and [Andy Smith's notes on excavating](https://www.nolandmines.com)):
+
+1. **Try the detector on this ground first,** over a test piece as faint and as deep as anything it must find, and over nothing. If it cannot tell them apart, the robot refuses to search.
+2. **Search** a lane 1 m wide, and 10 cm past each side, in rows 5 cm apart. Each strip overlaps the last, and the base stands only on ground already searched.
+3. **Mark** every signal with paint from above, so nothing is planted in the ground. Scrap is treated like anything else.
+4. **Dig in from the side.** A hole 16 cm wide goes down to 15 cm, starting at least 15 cm short of the signal and further if the ground there is not quiet. Then level bites go on towards it, at 2 cm a second near it.
+5. **Stop at the first firm touch,** at 2 N. Draw back level, mark the place, go back half a metre and wait for people.
+6. **Search again** once they have been, and call the lane clear only when the detector has been over all of it and heard nothing.
+
+The blade has its own limit in the guard, 3.5 N where a fingertip may push with 8. It may go no deeper than 16 cm, and near the ground no faster than 15 cm a second, or 4 downwards. In clearance it goes down only into an open hole, or slantwise in ground that was quiet. The robot never decides that something is harmless: whatever it touches, it waits for a person.
+
 ### Several keys at once
 
 A finger with nothing to do moves out of the way of one that reaches, and the hand slides further in when a finger would otherwise be nearly straight, because a straight finger lands too hard. A finger that is wanted again at once lets go of its key in time, and does not set off before it has.
@@ -54,6 +71,13 @@ The aim is that an unsafe program cannot be written, not that it is caught. Thes
 - playing a plan that was not rehearsed, or rehearsing a movement that was not checked;
 - starting again without the operator's key, or making a key.
 
+In mine clearance the same goes for these, each refused by the compiler too:
+
+- digging where the detector heard nothing: only the detector makes a signal, and only a signal can be dug for;
+- touching, moving or digging near what was found: no function takes one, and while it lies there the robot neither searches nor digs;
+- going on without the people who were called: their key is given out once, like the operator's;
+- calling ground clear without a search of all of it.
+
 The guard gives its key out once, to whoever sets the robot up, and a stop stays until that key is used.
 
 While it runs, the guard stops the robot for: a stop asked for by anybody, no order for 25 ms, a joint too fast, a joint out of range, a joint not where it was told to be for 30 ms, more than 8 N on a fingertip, a finger or the palm, or more than 1 N against the side of a finger. It also slows a finger, along its own path, whenever it could not otherwise stop short of another finger, the palm or the bed under the keys, and does not let one sweep fast across keys it is down among. The wrist and the two hands are held apart from things in the same way. It keeps every fingertip out of the slots between the black keys, and from below the keys' tops just in front of them: a finger driven into either could jam and spring out, and no music needs it there. Stopped, it brakes and then goes slack enough to be pushed away.
@@ -65,6 +89,11 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **Held things turn a little on the way,** up to 0.09 radians (5 degrees) more or less than asked, and are put down up to 5 mm out.
 - On the arms, wild orders have made two fingers of a hand touch, by up to 0.3 mm, mostly when pressed on the table. At the piano they never have.
 - The arms' rules cover each other, the table and their own forearms, and nothing else that stands about. Meeting anything else stops them, by touch.
+- **The minefield is far kinder than a real one.** The sand is level, dry and even, with no stones, roots, slopes, wet or plants. What is cut loose vanishes, where a real robot would have to lift it out, and the sides of a hole stand by themselves.
+- **The detector is ideal,** a sixth power law with a little noise. Anything it does not hear at 13 cm is not found, and is only noticed if the blade happens to touch it. There are no tripwires, and nothing on the surface is looked for.
+- **How the base moves is not simulated.** With its arm up it is simply somewhere else, always on ground already searched.
+- The touch that is safe, 5 N, is an assumed number for every stand-in. It says nothing about any real mine.
+- **It is slow:** four to seven minutes a hole.
 - **The soft sleeves give to the side only.** Each part of a finger is a bone in a light sleeve on a spring, which gives up to 4 mm to either side, so a knock from the side is spread out. Up and along the bone it does not give, so a fingertip brought straight down on something hard still knocks it with the finger's whole weight; the guard only limits how fast it may be coming down. Nor does the palm give.
 - Fingers that have sunk between the white keys can be pushed together by them, by up to 0.4 mm, though not by an order.
 - **It now spans a ninth, not a tenth.** The hand could go lower again for wide chords, but nothing does that yet.
@@ -79,7 +108,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 ## Checked
 
-`research/keel-robot/check.sh`, after `make native`, about twenty-five minutes on four cores:
+`research/keel-robot/check.sh`, after `make native`, about forty-five minutes (an estimate since mine clearance was added; the whole of it has not been run since the engine's last mend) on four cores:
 
 | What | Result |
 |---|---|
@@ -118,6 +147,11 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | A block out of reach, 400 g, the wrong hand, two too close together in time, arms that would meet, a grip on something fixed | Refused before moving |
 | A post in one arm's way | Both arms still in 87 ms, of the 200 allowed. One key starts both |
 | Two arms told anything at all, as fast and as hard as they can, restarted after every stop | Seven starts since the last change, four of them never tried before: no nearer to each other than 10.0 mm, nothing below the table but a fingertip pressed on it, by 0.5 mm, no joint above 101 percent of its limit. The check keeps three |
+| Clearing: an empty lane | Searched, nothing dug, called clear |
+| Clearing: a ball at the lane's edge 12 cm down, a block just under the surface, a 1 cm ball of scrap, scrap and a stand-in 12 cm apart | Each found, touched from the side with 2.3 N at most of the 5 allowed, marked, and left for people |
+| Clearing: strange, strong ground that people must see to | Dug to, nothing felt, and people called all the same |
+| Clearing: ground that hides 60 percent of every signal | Refused before searching |
+| Clearing: fields nobody picked, up to 30 cm long, whose ground hides up to 20 percent | Eight run by hand, all called clear: 17 things hidden, none missed, the hardest press 2.34 N. They ran just before the engine's last mend, below, and have not been run again since. A ninth is the one that found that fault; its scrap and stand-in, set out again by themselves, now pass at 2.03 N |
 | The same run twice | The same to the last bit |
 
 ## What the animated hands taught it, and what did not carry over
@@ -139,6 +173,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 **What the black keys brought out.** The check of wild orders failed as soon as there were black keys, several times over. The guard knew only how high the white ones stand. Fingers were driven into the slots between the black ones, jammed, and sprang out at more than four times their speed limit; others caught on the front corner of a white key. Then the wrist's weakest motor could not hold the hand when the carriage made its hardest stop, and once that motor alone was made stronger, the wrist shook. All three are alike now. Last, a light part was set spinning too fast for the engine to count, which the physics and materials thread had already fixed. A held key was also pressed with 0.64 N instead of 1.5 while the hand slid over it, because the finger was told the exact place where the key stops.
 
 **What the arms brought out.** Blocks crept out of the fingers at 3 mm a second and tilted, until the 100 g one caught the table as it landed. The engine was not working the grip out finely enough: it goes round the touches ten times a step, and with arms it now goes round 24 times (`World.passes`). With that, all the errands picked by hand passed, and two of the first four picked at random did not. The thumb landed at 30 mm/s, too hard for the guard, and lands at 10 now; and a firm thumb wedged a heavy block against the table, so the hand now lifts as it takes hold. Then wild orders from starts never tried before found two more. The guard did not watch what sticks out behind the palm, which went 4 mm below the level of the table. And a stopped arm was left leaning on a fingertip with 25 N, three times the limit, so that it stopped again as often as it was restarted; that is why it now draws back. The guard's limits were not changed for any of these, though a thumb on an arm has been allowed 2 N from the side from the start, twice a finger's, because it bears the push of both.
+
+**What the minefields brought out.** The small fields picked by hand passed, and random ones then found three faults. A very faint reading came out below nought, which stood for "not searched yet", so a searched lane was never called clear. Two things hidden in one place pushed each other out of theirs. And in one field a piece of scrap was pressed with 9.2 N of the 5 allowed, and the guard stopped the robot. That one was in the physics engine: two blocks that met at close to 45 degrees could overlap with no touch found, and were then thrown apart. The blade digs at 45 degrees. An overlap now always gives a touch, and the engine's checks look at 20,000 pairs of blocks for it; 6 looks of the 40,000 missed one before.
 
 **The films were mirror images** until 26 December 2026, low notes on the wrong side: the renderer's third axis runs the other way. The robot itself was right.
 

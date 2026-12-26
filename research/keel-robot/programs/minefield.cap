@@ -16,7 +16,8 @@ void clears(Tester t,Field f,int long,int most,string what){match(sweeper(f.g,f.
 void unfit(Tester t,Field f,string what){string said="";match(sweeper(f.g,f.l,f.s,150)){case Works(s){said=$"accepted, {s.strips()}";}case Unfit(why){said=why;}}t.that(said.len()>40&&f.s.marks()==0,what+" is not searched at all: "+said);}
 int dice(List<int> seed,int lo,int hi){seed[0]=(seed[0]*1103515245+12345)%2147483648;return lo+(seed[0]/65536)%(hi-lo+1);}
 // A field that nobody picked: so many things of any kind, size, depth and place, as near each other as they fall.
-void unpicked(Tester t,int seed,int long,int many){Field f=field(long,seed%3*10,5,seed);List<int> d=new List<int>();d.push(seed);for(int i=0;i<many;i+=1){int k=dice(d,0,9);int x=dice(d,-480,480);int z=dice(d,10,long-10);bool round=dice(d,0,1)==1;
+void unpicked(Tester t,int seed,int long,int many){Field f=field(long,seed%3*10,5,seed);List<int> d=new List<int>();d.push(seed);for(int i=0;i<many;i+=1){int k=dice(d,0,9);int x=dice(d,-480,480);int z=dice(d,10,long-10);bool round=dice(d,0,1)==1;Truth so_far=truth_of(f.s);bool taken=false;for(int o=0;o<so_far.count();o+=1){if(f_abs(so_far.x(o)-si(x,1000))<si(120,1000)&&f_abs(so_far.z(o)-si(z,1000))<si(120,1000)){taken=true;}}if(taken){continue;}          // two solid things cannot be in one place
+        
         if(k<5){hide(f.s,STAND_IN,x,z,dice(d,0,DEPTH),dice(d,20,60),round,dice(d,150,400));}else if(k<9){hide(f.s,SCRAP,x,z,dice(d,0,DEPTH),dice(d,4,10),round,dice(d,150,300));}else{hide(f.s,HOT_PATCH,x,z,dice(d,20,100),0,false,150);}}
     clears(t,f,long,99,$"a field from start {seed}, {long} mm long, whose ground takes {seed%3*10} percent of every signal");}
 int main(){List<Tainted> a=args(1,9,20);Tester t=new Tester{passed:0,failed:0};if(let v=validate_int(a[0])){
@@ -26,5 +27,6 @@ int main(){List<Tainted> a=args(1,9,20);Tester t=new Tester{passed:0,failed:0};i
         else if(v==3){Field f=field(150,0,5,v);hide(f.s,SCRAP,-150,30,40,5,true,100);clears(t,f,150,1,"a ball of scrap 1 cm across, 4 cm down");}
         else if(v==4){unfit(t,field(150,60,5,v),"ground that takes 60 percent of every signal");}
         else if(v==5){Field f=field(150,0,5,v);hide(f.s,HOT_PATCH,100,60,60,0,false,150);clears(t,f,150,99,"a patch that is heard and has nothing in it");}
+        else if(v==6){Field f=field(300,20,5,1007);hide(f.s,SCRAP,-261,204,22,7,false,257);hide(f.s,STAND_IN,-136,212,46,26,false,278);clears(t,f,300,99,"scrap and a stand-in 12 cm apart");}
         else if(v>=1000){unpicked(t,v,150+v%2*150,2+v%3);}}
     if(t.failed>0){return 1;}return 0;}

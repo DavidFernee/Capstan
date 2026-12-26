@@ -4,8 +4,13 @@
   fingers and hands apart, and latches one stop. They pass the thumb under in scales, reach black
   keys, and read C. P. E. Bach's fingerings of 1753, scales, chords, thirds and held notes, from a table.
   On two simulated arms the same hands take blocks of up to 120 g from a table, carry them and put them
-  down, both at once. Simulation only.
+  down, both at once. One arm clears a simulated lane of buried stand-ins: it searches with a detector,
+  digs to each signal from the side with a sprung blade that feels a touch, marks it, backs away and
+  waits for people. The stand-ins are plain blocks and balls with a greatest safe press, not models of
+  any mine. Simulation only.
 - `research/keel-physics`: light jointed parts knocked into each other no longer overflow the engine,
   and motors can be solved together with the joints they turn (`World.firm`, off unless set).
   Nothing can be set spinning too fast for the engine to count.
   No step ends with two things further into each other than a thing under load sinks in.
+  Two blocks that overlap at about 45 degrees no longer go unnoticed.
+  A scene can ask for fewer passes while nothing touches (`World.brisk`, off unless set).

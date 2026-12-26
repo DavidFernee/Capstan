@@ -187,6 +187,8 @@ Mistakes the checks found, stage 1. The value of g typed into the tests was wron
 
 Stage 2. Towers fell for four reasons, one behind another: blows were handed from step to step by the names of corners, which change when two outlines coincide; a corner outside an outline by a hundred-millionth of a metre was cut off, and its support with it; the choice of four places out of eight wavered; and easing out overlaps in haste shook the stack.
 
+Found later, by a robot's blade held at 45 degrees: two blocks could overlap with no touch found. Where two faces of one are turned equally towards the other, the one cut to the other's outline could lie wholly outside it. The faces are then taken the other way about. `corners_in` checks 20,000 pairs.
+
 ## How it works
 
 - **The step** is RATTLE (Andersen 1983): half the push, move, half the push, with the pins and the ground satisfied at both ends. It is exact for a constant force and treats past and future alike, which is why energy does not drift.

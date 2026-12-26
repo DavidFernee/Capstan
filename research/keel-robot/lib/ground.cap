@@ -53,7 +53,7 @@ export opaque struct Site { World w;Guard g;int long;List<int> dug;List<Hidden> 
 }
 int tip_(Rigid b,int at,int way){return at+f_mul(way,mm((TOOL_LONG-TOOL_FROM)/2));}
 int cell_(Site s,int x,int z){int i=f_to(x,CELLS)+ACROSS/2;int k=f_to(z,CELLS)+BEHIND;if(i<0||i>=ACROSS||k<0||k>=s.long){return -1;}return k*ACROSS+i;}
-void settle_(Site s,int i){Hidden t=s.things[i];if(t.body<0){return;}Rigid b=s.w.bodies[t.body];int y=mm(FIELD_FLOOR)-t.top-t.half;if(t.gone>0){y=-F_ONE*5;}b.put(t.x-s.bx,y,t.z-s.bz);}
+void settle_(Site s,int i){Hidden t=s.things[i];if(t.body<0){return;}Rigid b=s.w.bodies[t.body];int y=mm(FIELD_FLOOR)-t.top-t.half;if(t.gone>0){y=-F_ONE*5;}b.put(t.x-s.bx,y,t.z-s.bz);s.w.appear(t.body);}
 // What the sand does to the blade in this step, and what the blade does to the sand.
 void sand_(Site s){Rigid b=s.w.bodies[s.g.tool_body()];int x=tip_(b,b.x(),b.m13);int y=tip_(b,b.y(),b.m23);int z=tip_(b,b.z(),b.m33);s.vx=s.vx+((x-s.lx)*s.w.hz-s.vx)/10;s.vy=s.vy+((y-s.ly)*s.w.hz-s.vy)/10;s.vz=s.vz+((z-s.lz)*s.w.hz-s.vz)/10;int vx=s.vx;int vy=s.vy;int vz=s.vz;          // as it has gone for 20 ms: sand does not notice a tremble
     s.lx=x;s.ly=y;s.lz=z;s.now_mn=0;
@@ -68,7 +68,7 @@ export Site site_(World w,Guard g,int lane_mm,int keeps,int murmur,int seed){int
     return new Site{w:w,g:g,long:long,dug:new List<int>(long*ACROSS,0),things:new List<Hidden>(),paint:new List<Painted>(),bx:0,bz:0,keeps:si(100-keeps,100),noise:si(murmur,100),seed:seed,lx:0,ly:0,lz:0,vx:0,vy:0,vz:0,steps:0,hardest_sand:0,dragged:0,now_mn:0};}
 // Hides something: its middle at x, z, its top so deep, half as wide, all mm; and its strength in hundredths.
 export void hide(Site s,int kind,int x,int z,int deep,int half,bool round,int strength){Hidden t=new Hidden{kind:kind,x:si(x,1000),z:si(z,1000),top:si(deep,1000),half:si(half,1000),body:-1,strength:si(strength,100),gone:0,pressed:0,worst:0};
-    if(kind!=HOT_PATCH){Rigid b=lump_(t.half,round);b.held=true;b.grip=si(3,10);t.body=s.w.add(b);}s.things.push(t);settle_(s,s.things.len()-1);}
+    if(kind!=HOT_PATCH){Rigid b=lump_(t.half,round);b.held=true;b.grip=si(3,10);t.body=s.w.add(b);b.crew=s.g.tool_body()+1;}s.things.push(t);settle_(s,s.things.len()-1);}
 Rigid lump_(int half,bool round){if(round){return solid_ball(F_ONE,half);}return solid_block(F_ONE,half,half,half);}
 // What really lies there. Nothing in lib/clearance.cap has one.
 export opaque struct Truth { Site s;

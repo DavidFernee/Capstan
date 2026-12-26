@@ -1,18 +1,20 @@
 #!/bin/sh
 # Builds Keel's robot hand with the native Capstan compiler (no C compiler, no other language), runs its checks side by side, and requires
 # the compiler to refuse each program in refused/ for the reason on its first line.
-#   research/keel-robot/check.sh          after `make native`, from anywhere; about twenty-five minutes on four cores
+#   research/keel-robot/check.sh          after `make native`, from anywhere; about forty-five minutes on four cores
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-robot; mkdir -p "$N/build"
 . "$N/sources.sh"
 native() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap "$@"; }
 native -o "$N/build/checks" $ROBOT "$N/programs/checks.cap"; chmod 700 "$N/build/checks"
 native -o "$N/build/arms" $ROBOT "$N/programs/arms.cap"; chmod 700 "$N/build/arms"
-bad=0; parts="0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29"
+native -o "$N/build/minefield" $ROBOT "$N/programs/minefield.cap"; chmod 700 "$N/build/minefield"
+# Mine clearance: a field that nobody picked, which takes longest and so goes first, and seven small ones.
+bad=0; parts="mines-1006 mines-5 mines-6 mines-1 mines-3 mines-2 mines-0 mines-4 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29"
 # Hands on arms: five parts, wild orders from three starts, and errands that nobody picked from two. Four of the five once found a fault.
 arms="0 1 2 3 4 402 404 409 1003 1005"; for i in $arms; do parts="$parts arms-$i"; done
 # As many at once as there are processors.
-export N; printf '%s\n' $parts | xargs -P "$(nproc)" -I{} sh -c 'case {} in arms-*) p=arms;; *) p=checks;; esac; i={}; if "$N/build/$p" "${i#arms-}" > "$N/build/part{}" 2>&1; then echo 0; else echo 1; fi > "$N/build/end{}"'
+export N; printf '%s\n' $parts | xargs -P "$(nproc)" -I{} sh -c 'case {} in arms-*) p=arms;; mines-*) p=minefield;; *) p=checks;; esac; i={}; i=${i#mines-}; if "$N/build/$p" "${i#arms-}" > "$N/build/part{}" 2>&1; then echo 0; else echo 1; fi > "$N/build/end{}"'
 for i in $parts; do cat "$N/build/part$i"; [ "$(cat "$N/build/end$i")" = 0 ] || { echo "FAIL: part $i"; bad=1; }; done
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f"); what=$(basename "$f" .cap | tr _ ' ')

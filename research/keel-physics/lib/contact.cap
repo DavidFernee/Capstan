@@ -102,7 +102,10 @@ export struct Finder {
             // d is the gap times the length of the crossed edges, which is under one: compare squares before taking any root.
             if(d<0){if(bar_>=0){continue;}if(d>-(1<<30)&&bar_>-(1<<30)&&d*d>=((bar_*bar_)>>F_BITS)*l2){continue;}}int l=f_root(l2*F_ONE);d=f_div(d,l);if(d>self.near){return;}if(d>bar_){bar_=d;ei=i;ej=j;es=sg;}}}
         if(ei>=0){self.edges(a,b,ei,ej,es);return;}
-        if(best_a>=best_b-STAY){self.clip(a,fa,b,dx,dy,dz,true);}else{self.clip(b,fb,a,-dx,-dy,-dz,false);}
+        bool first=best_a>=best_b-STAY;if(first){self.clip(a,fa,b,dx,dy,dz,true);}else{self.clip(b,fb,a,-dx,-dy,-dz,false);}
+        // Two that are in each other touch. Where two faces are turned as much towards the outline as each other, at 45 degrees, the one that was cut to it
+        // may lie wholly outside: then the other way about.
+        if(self.n==0&&best<0){if(first){self.clip(b,fb,a,-dx,-dy,-dz,false);}else{self.clip(a,fa,b,dx,dy,dz,true);}}
     }
     // The two edges, one of each direction, that lie furthest towards each other; and their nearest places.
     void edges(Rigid a,Rigid b,int i,int j,int sg){
