@@ -120,7 +120,7 @@ question.
 | `unmark` (decision 10), allowed only in a whole pinned program | an intrinsic from a labelled to an unlabelled integer | **Blocked: step 2.14 and P15** (how CCAM represents the pinned-program exemption without making it expressible elsewhere) |
 | Digests of marked data compare-only (decision 14b); stored or published only through AES-CMAC under a deployment key (14c) | the digest's result carries the origin mark; a marked digest is accepted only by a comparison | **Blocked: step 2.14**, and on Seachest's labelled interface (decision 1 of 14 December, #1126) |
 | I8: CCAM mirrors each source rule in the same release | the label checker | The rule for steps 2.14 and 2.11: no CCAM label rule lands before, or after, its source rule |
-| `join` | Library loop over `bytes_concat` (or `array_copy` into a buffer) | Library |
+| `join` | Library function over `bytes_concat` | Library; lowered for `string` (2.4) |
 | `Tainted` | `bytes tainted` | Direct; sources blocked (Q-E1) |
 | `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct; `secret_env` admitted; `Secret` being Move is not represented (P7) |
 | `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted) |
@@ -130,17 +130,17 @@ question.
 | `print`/`println` (the compiler encodes computed parts) | `print` of `log` after `escape_log` (G1-11) | Blocked on G1-7 (`escape_log`) and the output split |
 | `stdout_write` (data channel) | `write` of `trusted` (G1-11) | Direct once the output split lands |
 | `trust()` | none | Deleted (G1-12, accepted) |
-| Structs | records; fields `get_field`/`set_field` | Direct |
-| `sensitive`, `opaque`, `public` structs, opaque enums (#1116) | records and variant groups with descriptor attributes (G2-4) | **Blocked until G2-4 is in the validator**: lowering them before would drop the protections |
-| `List<T>` | Library record `{array, length}` over `new_array`/`array_copy` | Library |
+| Structs | records; fields `get_field`/`set_field` | Direct; lowered (2.4) |
+| `sensitive`, `opaque`, `public` structs, opaque enums (#1116) | records and variant groups with descriptor attributes (G2-4) | `opaque` and private fields lowered (2.4, 2.6), as the validator now has G2-4; `public` asks nothing of CCAM; `sensitive` waits for the roles of 2.12 |
+| `List<T>` | Library record `{length, array}` over `new_array`/`array_copy` | Library; lowered (2.4) |
 | `Map<T>` (273 uses in the compiler) | Library table over arrays: deterministic, buckets past a bound become balanced trees, insertion order kept (G2-3) | **Blocked on implementation** (G2-3 approved; a language change to SPEC's `Map` row, no key and no randomness) |
-| `T?` of a reference, string or struct | `ref D?`, `bytes L?`, `some`, `branch_none`, `unwrap` | Direct |
-| `int?`, `bool?` | `box`, `branch_none`, `unbox` | Direct (G1-5, #1103) |
-| Enums, `match`, `Result<T, E>`, `?` | variant groups, `as_group`, `match_tag` | Direct (G1-1, #1103); `match_tag` counts as a branch on the tag's label once the pc rule lands (2.14) |
+| `T?` of a reference, string or struct | `ref D?`, `bytes L?`, `some`, `branch_none`, `unwrap` | Direct; lowered (2.4) |
+| `int?`, `bool?` | `box`, `branch_none`, `unbox` | Direct (G1-5, #1103); lowered (2.6) |
+| Enums, `match`, `Result<T, E>`, `?` | variant groups, `as_group`, `match_tag` | Direct (G1-1, #1103); lowered (2.6); `match_tag` counts as a branch on the tag's label once the pc rule lands (2.14) |
 | Generics | Monomorphised before lowering (V0.5-DESIGN §1) | Direct after monomorphisation (G1-14) |
 | Interfaces and impls | Static calls after monomorphisation | Direct |
-| Closures and function types (41 uses of `fn(` in the compiler) | defunctionalised into variant groups and dispatch functions (G1-13); no indirect call | Direct once the lowering defunctionalises (2.9) |
-| Constants (initialised before `main`, in order) | write-once globals set by init (G1-6, #1103) | Direct |
+| Closures and function types (41 uses of `fn(` in the compiler) | defunctionalised into variant groups and dispatch functions (G1-13); no indirect call | Direct: the checker defunctionalises them, and the enums and dispatchers it makes are lowered (2.9) |
+| Constants (initialised before `main`, in order) | write-once globals set by init (G1-6, #1103) | Direct; lowered (2.5) |
 | `assert`, runtime checks | `check` with the diagnostic table | Direct |
 | `exit` | `exit` effect | Direct |
 | `args()` | `Args`: `arg_count`, `arg` (G2-2) | `arg` blocked (Q-E1, G2-2) |
@@ -341,6 +341,48 @@ void functions), through the test-only parity driver `verification/ccam_lowering
 `for` jumping to the condition, `>` without its operands swapped, `&&` with its targets swapped);
 the corpus's allowance for a message-less scalar trap is limited to the build's own check for
 the same failure, in a program without strings, and its count is pinned.
+
+**Steps 2.4, 2.5, 2.6 and 2.9 (26 December 2026): data.** The one lowering now takes structs,
+`List<T>`, optionals, constants, enums with `match`, and closures. *Structs* are records, field for
+field, with `opaque` and each private field's module; `linear`, `lockable` and `sensitive` structs
+are refused as gated. A literal's values are evaluated as written and stored in the order of the
+declaration. *Optionals* are `ref D?`, `bytes trusted?`, `int?` and `bool?`; `if (let x = e)` is
+`branch_none`. *`List<T>`* is a record of a length and an array whose cells are the elements of an
+`int` or `bool` list and otherwise optionals, None where the list holds nothing, so that a popped
+or removed element is not kept alive. Reads and writes are lowered in place with the source's checks
+and diagnostics (CWE-125 to read, CWE-787 to write or insert, CWE-789 for a size), in the source's
+order: the check of `l[i] = v` is made after `v`, against the length the list has then. `push`,
+`pop`, `insert`, `remove_at`, `clear`, `sort` and `join` are functions the lowering makes for each
+list type that uses them, written in CCAM instructions: there is no source text for them, so they
+are part of what step 3 has to trust or have proved. *Constants* whose initialiser is a literal are
+read as that literal; the others are fields of the globals record, each set through a function in
+the constant's own module, in the order of the declarations. *Enums* are variant groups with
+immutable payloads; `==` compares the variants' places. An `else`, which `match_tag` does not have,
+is entered from every variant that no case names. *Closures* needed nothing of their own but a
+module: the checker has already replaced function types with enums, and calls through them with a
+dispatcher. The scalar subset is unchanged (M-SUB-01), and so are the validator and the evaluator.
+
+`tests/test_ccam_m_data.py` runs the driver against builds of programs written for a rule each, of
+programs of two modules and of generated ones, and requires eight wrong lowerings to be told apart.
+`tests/accept` gains almost nothing, since nearly every program there prints (2.10).
+
+Limits, each refused rather than lowered some other way, except the last two:
+- A number labelled as input (`Tainted int`, `ByteInt`) in a field, payload, element, optional or
+  constant waits for integer labels (2.14).
+- Names private to two modules cannot meet in one function: constants whose types are private to
+  two different modules, and in a program of several modules a closure that captures a private type
+  or a function type that names one, are `private_type`. So is a function that holds another
+  module's private type without naming it. The compiler's own modules have to be measured against
+  this before 2.13.
+- A list belongs to its element's module, or to `core:list` for `int`, `bool` and `string`, and the
+  types of functions to `core:fn`. Before a reserved module can validate, those two have to be
+  reserved and pinned themselves: a reserved module may not depend on one that is not.
+- The record of a list is not opaque: its length and array are read in place, in every module.
+- Every expression takes a register of its own, and a function may have 4,096. The compiler's
+  largest functions will need registers to be used again.
+- `new List<T>(n, v)` for n above the evaluator's array limit (2^31) is the evaluator's trap
+  (`invalid_length` or `heap_exhausted`), where a build runs out of memory with CWE-400.
+- Overflow and division are still v0.1's traps without a message, as step 2.3 records.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

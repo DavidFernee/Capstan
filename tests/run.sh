@@ -821,7 +821,7 @@ fi
 out2=""
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
    out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
-  ok "v0.2-M lowering (steps 2.1, 2.3): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs lowered to v0.1's instructions and run as under v0.1 (M-SUB-01), strings and their diagnostics, gated builtins refused"
+  ok "v0.2-M lowering (steps 2.1, 2.3 to 2.6, 2.9): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs lowered to v0.1's instructions and run as under v0.1 (M-SUB-01), strings and their diagnostics, structs, lists, constants, enums and closures with their modules and privacy, gated constructs refused"
 else
   bad "CCAM v0.2-M lowering" "$out${out2:-}"
 fi
@@ -869,6 +869,14 @@ if out="$($PY "$ROOT/tests/test_ccam_m_strings.py" 2>&1)"; then
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
   bad "CCAM v0.2-M strings and run-time checks (step 2.3)" "$out"
+fi
+# CCAM migration plan steps 2.4 to 2.6 and 2.9: structs, lists, optionals, constants, enums and
+# closures in the one lowering, through the driver, against a build of each program, with
+# deliberately wrong lowerings as controls and what no step has opened yet refused.
+if out="$($PY "$ROOT/tests/test_ccam_m_data.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M data (steps 2.4 to 2.6, 2.9)" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"

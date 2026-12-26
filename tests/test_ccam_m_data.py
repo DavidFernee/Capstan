@@ -1,0 +1,569 @@
+#!/usr/bin/env python3
+"""Structs, lists, optionals, constants, enums and closures in the CCAM v0.2-M lowering
+(migration plan steps 2.4, 2.5, 2.6 and 2.9).
+
+As tests/test_ccam_m_strings.py, whose driver and comparison this uses: the lowering
+(verification/ccam_lowering_m.cap) is run through tools/ccam_m_eval.cap and compared with a build
+of the same program (the C backend and its runtime): the same status and the same run-time check
+message, byte for byte. Nothing is compared with a value written here.
+
+1. PROGRAMS: written for one rule each (the order values are evaluated in, what a second name for
+   a list or struct sees, every bounds check of a list at both of its edges, a list that shrinks
+   while an element is assigned, a constant's initialiser that fails, private and exported types
+   of several modules, closures of several modules).
+2. Generated programs (fixed seed, CCAM_M_DATA_SEED to change it): lists of int, string, bool,
+   structs and lists, with every list operation, optionals, enums and match.
+3. Negative controls: deliberately wrong lowerings, each of which must be told apart from the
+   build on the programs of part 1.
+4. What the lowering does not open yet is refused (status 3) with its step, never run.
+
+Run: python3 -I tests/test_ccam_m_data.py (after make; CC as tests/run.sh sets it).
+"""
+import concurrent.futures
+import importlib.util
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_spec = importlib.util.spec_from_file_location("ccam_m_strings", os.path.join(ROOT, "tests", "test_ccam_m_strings.py"))
+S = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(S)
+WORKERS = max(2, min(4, os.cpu_count() or 2))
+GENERATED = 60
+
+RESULT = "enum Result<T, E> { Ok(T value), Err(E error) }\n"
+# Shared by the programs below: a trace of the order things happen in, and lists to fail on.
+TRACE = """struct Trace { int n; }
+int note(Trace t, int v) { t.n = (t.n * 7 + v) % 100003; return v; }
+List<int> three() { List<int> l = new List<int>(); l.push(10); l.push(20); l.push(30); return l; }
+int shrink(List<int> l) { l.clear(); return 5; }
+"""
+
+
+def main_of(body, before=""):
+    return before + "int main() {\n" + body + "\n}\n"
+
+
+def failing(statement):
+    return main_of("    List<int> l = three();\n    int x = 1;\n    " + statement + "\n    return (x + l.len()) % 200;", TRACE)
+
+
+PROGRAMS = {
+    "struct_literal_order": main_of("""    Trace t = new Trace{n: 1};
+    Three a = new Three{c: note(t, 3), a: note(t, 1), b: note(t, 2)};
+    return (t.n + a.a * 100 + a.b * 10 + a.c) % 251;""", TRACE + "struct Three { int a; int b; int c; }\n"),
+    "payload_and_argument_order": main_of("""    Trace t = new Trace{n: 1};
+    E e = E.Two(note(t, 4), note(t, 5));
+    match (e) { case Two(a, b) { return (t.n + a * 10 + b + sub(note(t, 9), note(t, 2))) % 251; } case Never { return 1; } }""",
+                                          TRACE + "enum E { Never, Two(int a, int b) }\nint sub(int a, int b) { return a - b; }\n"),
+    "struct_names_share": main_of("""    P a = new P{x: 1, in: new Q{y: 2}};
+    P b = a;
+    b.x = 40;
+    Q q = a.in;
+    q.y += 3;
+    b.in.y += 10;
+    P c = new P{x: a.x, in: a.in};
+    c.x += 1;
+    c.in = new Q{y: 100};
+    return a.x + a.in.y + c.x;""", "struct Q { int y; }\nstruct P { int x; Q in; }\n"),
+    "assign_field_order": main_of("""    Trace t = new Trace{n: 2};
+    P p = new P{x: 5};
+    pick(t, p).x = note(t, 6);
+    pick(t, p).x += bump(p);
+    return (t.n + p.x) % 251;""", TRACE + """struct P { int x; }
+P pick(Trace t, P p) { t.n += 3; return p; }
+int bump(P p) { p.x = 90; return 1; }
+"""),
+    "assign_index_order": main_of("""    Trace t = new Trace{n: 2};
+    List<int> l = three();
+    l[note(t, 1)] = note(t, 6);
+    int i = 2;
+    l[i] += note(t, 3) + move(l);
+    return (t.n + l[0] + l[1] * 3 + l[2] * 5) % 251;""", TRACE + "int move(List<int> l) { l[2] = 1000; return 1; }\n"),
+    "fields_and_methods": main_of("""    Account a = new Account{name: "x", total: 0, open: true};
+    for (int i = 0; i < 5; i += 1) { a.add(i * 3); }
+    a.name += "yz";
+    a.open = !a.open;
+    if (a.open || a.shut()) { return a.total + a.name.len(); }
+    return 0;""", """struct Account { private int total; string name; bool open;
+    void add(int n) { self.total += n; }
+    bool shut() { return !self.open; }
+}
+"""),
+    "optionals": main_of("""    int r = first(new List<int>()) + first(three()) * 2;
+    N tail = new N{v: 1, next: none, label: none, n: none, b: none};
+    N head = new N{v: 2, next: tail, label: "ab", n: 7, b: false};
+    N? at = head;
+    bool more = true;
+    while (more) {
+        if (let one = at) {
+            r += one.v;
+            if (let s = one.label) { r += s.len(); } else if (let k = one.n) { r += k * 50; } else { r += 3; }
+            if (let k = one.n) { r += k; }
+            if (let b = one.b) { if (b) { r += 100; } else { r += 11; } }
+            at = one.next;
+        } else { more = false; }
+    }
+    head.n = none; tail.n = head.v; head.next = none; tail.label = "q";
+    if (let k = head.n) { r += k * 90; }
+    if (let k = tail.n) { r += k; }
+    if (let s = pass("abc")) { r += s.len(); }
+    if (let s = pass(none)) { r += 99; }
+    return r % 251;""", TRACE + """struct N { int v; N? next; string? label; int? n; bool? b; }
+int? head_of(List<int> l) { if (l.len() == 0) { return none; } return l[0]; }
+int first(List<int> l) { if (let v = head_of(l)) { return v; } return 4; }
+string? pass(string? s) { return s; }
+"""),
+    "list_growth": main_of("""    List<int> l = new List<int>();
+    int sum = 0;
+    for (int i = 0; i < 70; i += 1) { l.push(i); sum = (sum * 3 + l[l.len() - 1] + l[i / 2]) % 10007; }
+    List<int> same = l;
+    while (l.len() > 1) { if (let v = same.pop()) { sum = (sum * 3 + v) % 10007; } }
+    same.push(5);
+    return (sum + l.len() * 7 + l[1]) % 251;"""),
+    "list_edit": main_of("""    List<string> l = new List<string>();
+    l.insert(0, "c"); l.insert(0, "a"); l.insert(1, "b"); l.insert(3, "e"); l.insert(3, "d");
+    for (int i = 0; i < 6; i += 1) { l.insert(l.len(), "f" + l[i]); }
+    string out = join(l, "-");
+    string a = l.remove_at(0);
+    string b = l.remove_at(l.len() - 1);
+    string c = l.remove_at(4);
+    l[2] += "!"; l[0] = l[1];
+    out += "|" + join(l, "") + "|" + a + b + c;
+    l.clear();
+    out += join(l, ",") + "#";
+    l.push("z");
+    out += join(l, ",");
+    return digest(out);""", "int digest(string s) { int h = 7; for (int i = 0; i < s.len(); i += 1) { h = (h * 31 + s.at(i)) % 100003; } return h % 251; }\n"),
+    "list_sort": main_of("""    int r = 0;
+    for (int n = 0; n < 24; n += 1) {
+        List<int> l = new List<int>();
+        List<string> w = new List<string>();
+        int x = n * 37 + 5;
+        for (int i = 0; i < n; i += 1) {
+            x = (x * 109 + 89) % 1009;
+            l.push(x % 17 - 8);
+            w.push("ab\\0ba\\xc3\\xa9b".slice(x % 4, x % 4 + x % 5));
+        }
+        l.sort(); w.sort();
+        l.push(3);
+        for (int i = 0; i < n; i += 1) { r = (r * 5 + l[i] + 8 + w[i].len()) % 100003; }
+        r = (r + mix(join(w, "."))) % 100003;
+    }
+    return r % 251;""", "int mix(string s) { int h = 7; for (int i = 0; i < s.len(); i += 1) { h = (h * 31 + s.at(i)) % 100003; } return h; }\n").replace("\\xc3\\xa9", "é"),
+    "list_kinds": main_of("""    List<bool> b = new List<bool>(3, true);
+    b[1] = false; b.push(false); b.insert(0, false);
+    bool gone = b.remove_at(4);
+    int r = 0;
+    for (int i = 0; i < b.len(); i += 1) { r = r * 2; if (b[i]) { r += 1; } }
+    if (let last = b.pop()) { if (last && !gone) { r += 40; } }
+    List<List<int>> g = new List<List<int>>(2, three());
+    g[0][1] = 7; g.push(new List<int>()); g[2].push(g[1][1]);
+    List<P> ps = new List<P>();
+    ps.push(new P{x: 4}); ps.insert(0, new P{x: 9}); ps[1].x += g[2][0];
+    P moved = ps.remove_at(0);
+    ps[0] = moved; moved.x += 1;
+    if (let p = ps.pop()) { r += p.x; }
+    if (let p = ps.pop()) { r += 100; }
+    return r + g[1].len() + ps.len();""", TRACE + "struct P { int x; }\n"),
+    "read_empty": main_of("    List<string> l = new List<string>();\n    return l[0].len();"),
+    "read_in_index": failing("x = l[l[0]];"),
+    "read_negative": failing("x = l[x - 2];"),
+    "read_length": failing("x = l[\n        3];"),
+    "read_far": failing("x = l[-9223372036854775807 - 1];"),
+    "read_last": failing("x = l[2];"),
+    "receiver_before_index": failing("x = l[l.remove_at(0)] + l[1];"),
+    "write_negative": failing("l[-1] = 4;"),
+    "write_length": failing("l[3] = 4;"),
+    "write_last": failing("l[2] = 4;"),
+    "write_after_shrink": failing("l[1] = shrink(l);"),
+    "write_value_first": failing("l[7] = l[8];"),
+    "add_length": failing("l[3] += 4;"),
+    "add_after_shrink": failing("l[1] += shrink(l);"),
+    "remove_negative": failing("x = l.remove_at(-1);"),
+    "remove_length": failing("x = l.remove_at(3);"),
+    "insert_negative": failing("l.insert(-1, 4);"),
+    "insert_past": failing("l.insert(4, 4);"),
+    "insert_length": failing("l.insert(3, 4);"),
+    "insert_value_first": failing("l.insert(2, shrink(l));"),
+    "size_negative": failing("List<int> m = new List<int>(x - 2, 1); x = m.len();"),
+    "size_limit": failing("List<bool> m = new List<bool>(17592186044417, true); x = m.len();"),
+    "size_zero": failing("List<string> m = new List<string>(0, \"a\"); m.push(\"b\"); x = m[0].len();"),
+    "constants": main_of("""    if (!ON || OFF) { return 1; }
+    int r = LOW + TOTAL + NAME.len() * 3 + TABLE.len() + TABLE[4] + FIRST.x;
+    if (let n = MAYBE) { r += n; }
+    if (NAME + "!" == GREETING) { r += 60; }
+    match (KIND) { case B { r += 5; } else { r += 9; } }
+    return r % 251;""", """const string GREETING = "hi " + "you!";
+const int LOW = -7; const int BASE = 5; const bool ON = true; const bool OFF = !ON; const string NAME = "hi you";
+const int TOTAL = BASE * 2 + twice(BASE);
+const List<int> TABLE = numbers(TOTAL);
+struct P { int x; }
+enum K { A, B }
+const P FIRST = new P{x: TABLE[3]};
+const int? MAYBE = 11;
+const K KIND = K.B;
+int twice(int x) { return x * BASE; }
+List<int> numbers(int n) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(i * i); } return l; }
+"""),
+    "constant_fails": main_of("    return LATE + EARLY;", TRACE + "const int EARLY = 3;\nconst int LATE = three()\n    [EARLY];\n"),
+    "enum_tags": main_of("""    List<C> l = new List<C>();
+    l.push(C.Red); l.push(C.Green); l.push(C.Blue); l.push(C.Red);
+    int r = 0;
+    for (int i = 0; i < l.len(); i += 1) { for (int j = 0; j < l.len(); j += 1) {
+        r = r * 2 % 10007;
+        if (l[i] == l[j]) { r += 1; }
+        if (l[i] != C.Green && next(l[j]) == l[i]) { r += 5; }
+    } }
+    return r % 251;""", "enum C { Red, Green, Blue }\nC next(C c) { match (c) { case Green { return C.Blue; } case Red { return C.Green; } case Blue { return C.Red; } } }\n"),
+    "match_control": main_of("""    List<S> l = new List<S>();
+    for (int i = 0; i < 12; i += 1) {
+        if (i % 4 == 0) { l.push(S.Dot); } else if (i % 4 == 1) { l.push(S.Sq(i)); } else if (i % 4 == 2) { l.push(S.Named("n", none)); } else { l.push(S.Named("mm", l[i - 1])); }
+    }
+    int r = 0;
+    for (int i = 0; i < l.len(); i += 1) {
+        match (l[i]) {
+            case Dot { while (r % 5 != 3) { r += 1; } if (i == 4) { continue; } r += 2; }
+            case Sq(side) { side += 1; r += side; if (r > 5000) { break; } }
+            case Named(name, inner) { r += name.len() * 7; if (let s = inner) { match (s) { case Named(n, m) { r += n.len(); } else { r += 50; } } } }
+        }
+        match (l[i]) { case Sq(side) { r += side * 3; } else { r += 1; } }
+        r += i;
+        if (i == 10) { break; }
+    }
+    return r % 251;""", "enum S { Dot, Sq(int side), Named(string name, S? inner) }\n"),
+    "result_and_try": main_of("""    int r = 0;
+    for (int i = 0; i < 20; i += 1) { match (eighth(i)) { case Ok(v) { r += v * 40; } case Err(e) { r += e.len(); } } }
+    return r % 251;""", RESULT + """Result<int, string> half(int x) { if (x % 2 != 0) { return Result.Err("odd" + "er".slice(0, x % 3)); } return Result.Ok(x / 2); }
+Result<int, string> eighth(int x) { int a = half(x)?; int b = half(a)?; return Result.Ok(half(b)? + 1); }
+"""),
+    "generics": main_of("""    Pair<int, string> p = new Pair<int, string>{a: 3, b: "four"};
+    Pair<string, List<int>> q = new Pair<string, List<int>>{a: p.b, b: new List<int>(p.a, 6)};
+    List<Pair<int, string>> l = new List<Pair<int, string>>(2, p);
+    l[1].a += 5;
+    return last(q.b) + last(l).a * 10 + q.a.len();""", """struct Pair<A, B> { A a; B b; }
+T last<T>(List<T> l) { return l[l.len() - 1]; }
+"""),
+    "closures": main_of("""    int k = 7;
+    P p = new P{x: 1};
+    fn(int) -> int add = |int x| x + k;
+    k = 100;
+    List<fn(int) -> int> l = new List<fn(int) -> int>();
+    fn(int) -> int twofold = |int x| x * 2;
+    l.push(add); l.push(twofold);
+    l.push(|int x| -> int { p.x += x; return p.x; });
+    int r = 0;
+    for (int i = 0; i < 6; i += 1) { fn(int) -> int f = l[i % 3]; r = (r * 3 + twice(f, i)) % 10007; }
+    H h = new H{f: l[0]};
+    fn(int) -> int g = h.f;
+    return (r + g(1) + p.x) % 251;""", """struct P { int x; }
+struct H { fn(int) -> int f; }
+int twice(fn(int) -> int f, int x) { return f(f(x)); }
+"""),
+    "function_type_without_a_closure": main_of("    List<fn(int) -> int> l = new List<fn(int) -> int>();\n    if (l.len() > 0) { return call(l[0]); }\n    return 6;",
+                                               "int call(fn(int) -> int f) { return f(1); }\n"),
+    "tree": main_of("""    T root = new T{key: 50, left: none, right: none};
+    int x = 7;
+    for (int i = 0; i < 40; i += 1) { x = (x * 109 + 89) % 101; add(root, x); }
+    List<int> out = new List<int>();
+    walk(root, out);
+    int r = 0;
+    for (int i = 0; i < out.len(); i += 1) { r = (r * 7 + out[i]) % 10007; }
+    return (r + out.len()) % 251;""", """struct T { int key; T? left; T? right; }
+void add(T t, int k) {
+    if (k == t.key) { return; }
+    if (k < t.key) { if (let l = t.left) { add(l, k); } else { t.left = new T{key: k, left: none, right: none}; } return; }
+    if (let r = t.right) { add(r, k); } else { t.right = new T{key: k, left: none, right: none}; }
+}
+void walk(T t, List<int> out) { if (let l = t.left) { walk(l, out); } out.push(t.key); if (let r = t.right) { walk(r, out); } }
+"""),
+}
+
+# Programs of two files: main.cap imports other.cap. The driver takes no imports, so it is given both
+# files, with the import (always line 1) taken out.
+MODULES = {
+    "exported_types": ("""import "other.cap";
+int main() {
+    Shape s = square(4);
+    List<Shape> l = new List<Shape>(); l.push(s); l.push(Shape.Dot); l.push(Shape.Tagged(new Tag{n: 5}));
+    Counter c = counter(3);
+    c.add(2);
+    return area(l) + LIMIT + SIZES[1] + c.value() + own(3);
+}
+struct Hidden { int n; }
+const Hidden KEPT = new Hidden{n: 2};
+int own(int k) { return KEPT.n * k; }
+""", """export struct Tag { int n; }
+export enum Shape { Dot, Sq(int side), Tagged(Tag tag) }
+export const int LIMIT = 9;
+const int SECOND = LIMIT + 1;
+export const List<int> SIZES = sizes();
+struct Hidden2 { int n; }
+export struct Counter { private int n; void add(int k) { self.n += k; } int value() { return self.n; } }
+export Counter counter(int n) { return new Counter{n: n}; }
+export List<int> sizes() { List<Hidden2> l = new List<Hidden2>(); l.push(new Hidden2{n: LIMIT}); List<int> out = new List<int>(); out.push(l[0].n); out.push(SECOND); return out; }
+export Shape square(int n) { return Shape.Sq(n); }
+export int area(List<Shape> l) { int t = 0; for (int i = 0; i < l.len(); i += 1) { match (l[i]) { case Dot { t += 1; } case Sq(a) { t += a * a; } case Tagged(g) { t += g.n; } } } return t; }
+"""),
+    "closures": ("""import "other.cap";
+int main() {
+    int k = 4;
+    fn(int) -> int near = |int x| x + k;
+    fn(int) -> int far = times(k);
+    return run(near, 5) + run(far, 6) + far(k);
+}
+""", """export int run(fn(int) -> int f, int x) { return f(x) * 2; }
+export fn(int) -> int times(int n) { return |int x| x * n; }
+"""),
+    "failing_in_the_other": ("""import "other.cap";
+int main() { return at(new List<int>(2, 3), 2); }
+""", """// a line, so that the line differs
+export int at(List<int> l, int i) { return l[i]; }
+"""),
+}
+
+# Deliberately wrong lowerings: (name, text in the lowering, replacement).
+MUTANTS = [
+    ("a list index check that admits the length",
+     'ccam_lower_m_emit_check(l, ccam_lower_m_op(l, "lt_i", "bool", i, length), diag);\n    }',
+     'ccam_lower_m_check_not_lt(l, length, i, diag);\n    }'),
+    ("an element written before the list's length is checked again",
+     '        ccam_lower_m_check_index(l, list, i, ccam_lower_m_diagnostic(l, st, CCAM_LOWER_M_MSG_LIST_INDEX, CCAM_LOWER_M_CWE_WRITE), false);\n', ''),
+    ("a struct literal's values in the order they are written", "            args[at] = v;\n", "            args[i] = v;\n"),
+    ("if-let with its branches swapped", "ccam_m_branch_none(v, absent, present)", "ccam_m_branch_none(v, present, absent)"),
+    ("every enum value equal", "ccam_m_const_i(tag, i)", "ccam_m_const_i(tag, 0)"),
+    ("a sort that ignores the last run",
+     "ccam_lower_m_less(l, width, n), begin, done", "ccam_lower_m_less(l, ccam_lower_m_plus(l, width, width), n), begin, done"),
+    ("a list that is copied when it is pushed to",
+     "    int cap = ccam_lower_m_unary(l, \"array_len\", \"int\", items);\n", "    int cap = ccam_lower_m_const_i(l, 0);\n"),
+    ("clear() that keeps the length", "    ccam_lower_m_set_length(l, 0, zero);\n", ""),
+]
+
+# (name, program, what the driver says, after "ccam: unsupported: ").
+REFUSED = [
+    ("a map", 'int main() { Map<int> m = new Map<int>(); m.set("a", 1); return 0; }\n', "unsupported_local_type"),
+    ("untrusted text in a struct", "struct P { Tainted t; }\nint main() { return 0; }\n", "unsupported_field_type"),
+    ("a labelled number in a struct", "struct P { Tainted int t; }\nint main() { return 0; }\n", "unsupported_field_type"),
+    ("a list of labelled numbers", "int main() { List<Tainted int> l = new List<Tainted int>(); l.push(1); return 0; }\n", "unsupported_local_type"),
+    ("a sensitive struct", "sensitive struct P { int t; }\nint main() { return 0; }\n", "gated: sensitive structs (step 2.12)"),
+]
+
+
+class Gen:
+    """Random programs over lists of each kind of element, optionals, a struct and an enum. An
+    index is mostly in range (a number modulo the length, or 0 for an empty list, which fails)."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.lines = []
+        self.lists = {"int": [], "string": [], "bool": [], "P": [], "E": []}
+        self.n = 0
+
+    def value(self, kind):
+        r = self.rng
+        if kind == "int":
+            ints = self.lists["int"]
+            if ints and r.random() < 0.3:
+                return "tail(%s, %d)" % (r.choice(ints), r.randint(-9, 9))
+            return "(%d)" % r.randint(-50, 50)
+        if kind == "string":
+            return '"%s"' % "".join(r.choice("abcz") for _ in range(r.randint(0, 4)))
+        if kind == "bool":
+            return r.choice(["true", "false", "r % 2 == 0"])
+        if kind == "P":
+            return "new P{%s}" % ", ".join(r.sample(["x: " + self.value("int"), "s: " + self.value("string"),
+                                                     "o: " + r.choice(["none", "3", "r"])], 3))
+        return r.choice(["E.A", "E.B(%s)" % self.value("int"), "E.C(%s, %s)" % (self.value("string"), r.choice(["none", self.value("P")]))])
+
+    def index(self, name, extra=0):
+        if self.rng.random() < 0.03:
+            return self.rng.choice(["-1", "%s.len() + %d" % (name, extra), "%s.len() + 3" % name])
+        return "at(%d, %s.len() + %d)" % (self.rng.randint(0, 99), name, extra)
+
+    def read(self, kind, e):
+        return {"int": "r = mix(r, %s);", "string": "r = mix(r, text(%s));", "bool": "if (%s) { r = mix(r, 1); }",
+                "P": "r = mix(r, point(%s));", "E": "r = mix(r, kind(%s));"}[kind] % e
+
+    def statement(self, depth):
+        r = self.rng
+        kind = r.choice(sorted(self.lists))
+        if not self.lists[kind] or r.random() < 0.08:
+            self.n += 1
+            name = "l%d" % self.n
+            make = r.choice(["new List<%s>()" % kind, "new List<%s>(%d, %s)" % (kind, r.randint(1, 9), self.value(kind))])
+            self.lines.append("List<%s> %s = %s;" % (kind, name, make))
+            if depth == 0:
+                self.lists[kind].append(name)
+            return
+        name = r.choice(self.lists[kind])
+        k = r.random()
+        if k < 0.25:
+            self.lines.append("%s.push(%s);" % (name, self.value(kind)))
+        elif k < 0.33:
+            self.lines.append("%s.insert(%s, %s);" % (name, self.index(name, 1), self.value(kind)))
+        elif k < 0.43:
+            self.lines.append("if (%s.len() > 0) { %s }" % (name, self.read(kind, "%s.remove_at(%s)" % (name, self.index(name)))))
+        elif k < 0.52:
+            self.lines.append("if (let v = %s.pop()) { %s } else { r = mix(r, 77); }" % (name, self.read(kind, "v")))
+        elif k < 0.70:
+            self.lines.append("if (%s.len() > 0) { %s }" % (name, self.read(kind, "%s[%s]" % (name, self.index(name)))))
+        elif k < 0.80:
+            if kind in ("int", "string") and r.random() < 0.5:
+                self.lines.append("if (%s.len() > 0) { int j = %s; %s[j] += %s; }" % (name, self.index(name), name, self.value(kind)))
+            else:
+                self.lines.append("if (%s.len() > 0) { %s[%s] = %s; }" % (name, name, self.index(name), self.value(kind)))
+        elif k < 0.84 and kind in ("int", "string"):
+            self.lines.append("%s.sort();" % name)
+        elif k < 0.86:
+            self.lines.append("%s.clear();" % name)
+        elif k < 0.92 and depth < 2:
+            self.lines.append("for (int i%d = 0; i%d < %d; i%d += 1) {" % (len(self.lines), len(self.lines), r.randint(1, 6), len(self.lines)))
+            for _ in range(r.randint(1, 3)):
+                self.statement(depth + 1)
+            self.lines.append("}")
+        elif kind == "P":
+            i = self.index(name)
+            self.lines.append("if (%s.len() > 0) { P p = %s[%s]; p.x = r %% 50; p.o = %s; p.s += \"y\"; }" % (name, name, i, r.choice(["none", "p.x", "8"])))
+        elif kind == "string":
+            self.lines.append("r = mix(r, text(join(%s, %s)));" % (name, self.value("string")))
+        else:
+            self.lines.append("r = mix(r, %s.len());" % name)
+
+    def program(self):
+        for _ in range(self.rng.randint(15, 40)):
+            self.statement(0)
+        for kind in sorted(self.lists):
+            for name in self.lists[kind]:
+                self.lines.append("for (int i = 0; i < %s.len(); i += 1) { %s }" % (name, self.read(kind, name + "[i]")))
+        return """struct P { int x; string s; int? o; }
+enum E { A, B(int n), C(string s, P? p) }
+int mix(int r, int v) { return ((r * 31 + v) % 100003 + 100003) % 100003; }
+int at(int k, int n) { if (n <= 0) { return 0; } return k % n; }
+int tail(List<int> l, int other) { if (l.len() == 0) { return other; } return l[l.len() - 1] % 1000; }
+int text(string s) { int h = s.len(); for (int i = 0; i < s.len(); i += 1) { h = mix(h, s.at(i)); } return h; }
+int point(P p) { int h = mix(p.x, text(p.s)); if (let o = p.o) { h = mix(h, o); } return h; }
+int kind(E e) { match (e) { case A { return 1; } case B(n) { return n * 3; } case C(s, p) { if (let q = p) { return mix(text(s), point(q)); } return text(s); } } }
+int main() {
+    int r = 1;
+    """ + "\n    ".join(self.lines) + "\n    return r % 251;\n}\n"
+
+
+def fail(msg):
+    print("FAIL " + msg)
+    sys.exit(1)
+
+
+def run_two(driver, d):
+    """The driver's run of the two files of directory d (run_build's is of its main.cap)."""
+    apart = tempfile.mkdtemp(dir=d)
+    shutil.copy(os.path.join(d, "other.cap"), apart)
+    with open(os.path.join(d, "main.cap"), encoding="utf-8") as f:
+        text = f.read()
+    with open(os.path.join(apart, "main.cap"), "w", encoding="utf-8") as f:
+        f.write(text.replace('import "other.cap";\n', "\n", 1))
+    r = subprocess.run(S.LAUNCH + [driver, "main.cap", "other.cap"], cwd=apart, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       check=False, timeout=600)
+    return r.returncode, S.plain(r.stdout.decode("latin-1")), r.stderr.decode("latin-1")
+
+
+def main():
+    seed = int(os.environ.get("CCAM_M_DATA_SEED", "20261226"))
+    top = tempfile.mkdtemp(prefix="ccam-m-data-")
+    S.BIN_DIR[0] = top
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS)
+    try:
+        programs = []
+        for name in sorted(PROGRAMS):
+            p = os.path.join(top, name + ".cap")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(PROGRAMS[name])
+            programs.append((name, p))
+        generated = []
+        for k in range(GENERATED):
+            p = os.path.join(top, "g%03d.cap" % k)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(Gen(random.Random(seed * 1000 + k)).program())
+            generated.append(("generated %d (seed %d)" % (k, seed), p))
+        modules = []
+        for name in sorted(MODULES):
+            d = os.path.join(top, "modules-" + name)
+            os.makedirs(d)
+            for file, text in zip(("main.cap", "other.cap"), MODULES[name]):
+                with open(os.path.join(d, file), "w", encoding="utf-8") as f:
+                    f.write(text)
+            modules.append((name, d))
+
+        # The driver and the wrong ones are built while the programs are.
+        text = open(S.LOWER, encoding="utf-8").read()
+        lowerings = [("m", S.LOWER)]
+        for k, (name, old, new) in enumerate(MUTANTS):
+            if text.count(old) != 1:
+                fail("negative control '%s': its text is not in the lowering exactly once" % name)
+            vdir = os.path.join(top, "mutant%d" % k, "verification")
+            shutil.copytree(os.path.join(ROOT, "verification"), vdir)
+            with open(os.path.join(vdir, "ccam_lowering_m.cap"), "w", encoding="utf-8") as f:
+                f.write(text.replace(old, new))
+            lowerings.append(("mutant%d" % k, os.path.join(vdir, "ccam_lowering_m.cap")))
+        drivers = [ex.submit(S.build_driver, os.path.join(top, n + "-driver"), low) for n, low in lowerings]
+        built = [ex.submit(S.run_build, p) for _, p in programs + generated]
+        two = [ex.submit(S.run_build, os.path.join(d, "main.cap")) for _, d in modules]
+        for (name, _), done in zip(lowerings, drivers):
+            if done.result():
+                fail("building the %s driver: %s" % (name, done.result()))
+        built = [b.result() for b in built]
+        two = [b.result() for b in two]
+        driver = os.path.join(top, "m-driver")
+
+        # 1 and 2. Every program ends as its build does.
+        for (name, p), b in list(zip(programs + generated, built)) + list(zip(modules, two)):
+            if b[0] < 0:
+                fail("%s does not compile: %s" % (name, b[1][-1500:]))
+        ran = list(ex.map(lambda x: S.run_driver(driver, x[1]), programs + generated))
+        ends = {"exit": 0, "check": 0}
+        for (name, p), m, b in zip(programs + generated, ran, built):
+            diff = S.compare(m, b)
+            if diff:
+                fail("%s: %s\n%s" % (name, diff, open(p, encoding="utf-8").read()))
+            if p.startswith(os.path.join(top, "g0")):
+                ends["exit" if b[2] == "" else "check"] += 1
+        if min(ends.values()) < 3:
+            fail("the generated programs do not cover both outcomes: %r (seed %d)" % (ends, seed))
+        for (name, d), b in zip(modules, two):
+            diff = S.compare(run_two(driver, d), b)
+            if diff:
+                fail("modules %s: %s" % (name, diff))
+        print("pass  v0.2-M data (steps 2.4 to 2.6, 2.9): %d programs written for a rule each, %d of two modules and %d generated ones"
+              " (%d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
+              % (len(programs), len(modules), len(generated), ends["exit"], ends["check"], seed))
+
+        # 3. Negative controls.
+        caught = []
+        for k, (name, _, _) in enumerate(MUTANTS):
+            mdriver = os.path.join(top, "mutant%d-driver" % k)
+            results = list(ex.map(lambda x, md=mdriver: S.run_driver(md, x[1]), programs))
+            told = sum(1 for m, b in zip(results, built) if S.compare(m, b) != "")
+            if told == 0:
+                fail("negative control '%s' is not told apart from the build on any program" % name)
+            caught.append("%s (%d programs)" % (name, told))
+        print("pass  v0.2-M data: the differential tells apart " + ", ".join(caught))
+
+        # 4. What is refused.
+        for name, prog, message in REFUSED:
+            p = os.path.join(top, "refused.cap")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(prog)
+            s, o, _ = S.run_driver(driver, p)
+            if s != 3 or ("ccam: unsupported: " + message) not in o:
+                fail("refused %s: status %d, output %r" % (name, s, o[-500:]))
+        print("pass  v0.2-M data: " + ", ".join(r[0] for r in REFUSED) + " refused (status 3), never run")
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)
+        shutil.rmtree(top, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
