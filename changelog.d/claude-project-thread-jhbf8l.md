@@ -9,3 +9,7 @@
 - Research prototype (`research/keel-hair/`): hair, brows and stubble on Keel's athletes grow out of the skin. The edge of the hair is thin and
   uneven, the skin beneath it darkens gradually, and brows and stubble are single hairs (`onto/face.cap`). There is a short men's cut brushed up in
   front, with the temples set back, and tied hair lies in strands with some body, not smooth as a cap.
+- Research prototype (`research/keel-hair/`): hair, brows and beard now follow from where somebody's people come from (`hair_from` in
+  `onto/picker.cap`), so a face from one part of the world no longer wears the hair of another. Curl, thickness, number and colour follow
+  published figures where there are any; the README says which are judged. Players can have long hair tied back. Long hair goes round an arm that is
+  held up, and curly hair no longer stands out from the sides of the head in a ledge.
