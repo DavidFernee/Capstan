@@ -2,8 +2,9 @@
 FOR_=$N; N=$N/football; . "$N/sources.sh"; N=$FOR_
 SOCCER_="$N/soccer/moves.cap"
 BONES_="$MOVES $N/programs/watching.cap $SOCCER_"                                                 # the moves on the bones alone, with nobody lifelike
-PLAYERS_="$SOCCER_ $N/soccer/players.cap"
+PLAYERS_="$SOCCER_ $N/soccer/sides.cap $N/soccer/players.cap"
 SOCCER_PHOTO_="$LEAN_ $PLAYERS_"                                         # lifelike players, photographed
 SOCCER_FIGURE_="$(leaving "png touch crowd anyone" $LEAN_) $N/lib/sender.cap $N/lib/carry.cap $PLAYERS_"      # and written out for a stadium
 SOCCER_ABLE_="$TRAINING $N/soccer/squad.cap"                              # what they can do: after $PLAYERS_
 SOCCER_SKIN_="$(leaving "png touch crowd anyone" $LEAN_) $N/lib/sender.cap $N/lib/carry.cap $N/lib/skins.cap $PLAYERS_ $SOCCER_ABLE_"      # one player for a page in a browser to move
+CLIPS_="$(undrawn $(leaving "easel outline anyone touch feeling crowd scenes matches viewing" $LEAN_)) $TRAINING $N/lib/sender.cap $N/lib/palms.cap $N/lib/unborne.cap $N/lib/footwork.cap $SOCCER_ $N/soccer/sides.cap $N/soccer/squad.cap $N/netball/lib/moving.cap"      # what the players of a game move by, with nobody drawn
