@@ -6,6 +6,7 @@ int until_done_(Ship s){for(int i=1;i<36000;i+=1){s.goes(10);if(s.doing==STANDS_
 int knots_(int v){return q_mul(v,qn(19438,10000));}
 // How far she is to windward ten minutes after an order, m.
 int gains_(Ship s,int from_){return q_to(s.b.north-from_,1);}
+int room_(int wind,bool box){Ship s=at_(wind,40);for_(s,400);int n=s.b.north;int lee=0;if(box){s.box_hauls();}else{s.wears();}for(int i=0;i<9000&&s.doing!=STANDS_ON;i+=1){s.goes(10);lee=q_max(lee,n-s.b.north);}return q_to(lee,1);}
 int main(){Tester t=tester();
     // ---- close hauled. Willis 2003: a square rig lies no nearer the wind than six points, 67 degrees, more often seven or eight, and slides about one point, 11 degrees.
     List<int> winds=whole_row("50 80 100");for(int i=0;i<winds.len();i+=1){int w=winds[i];Ship s=at_(w,40);for_(s,600);Boat b=s.b;t.within(q_int(-in_degrees(b.true_angle())),q_int(65),q_int(80),$"wind {w/10} m/s, {canvas_reads(s.canvas)}: her head lies off the true wind by, degrees");t.within(q_int(in_degrees(b.leeway())),q_int(6),q_int(18),"  and she slides, degrees");t.that(b.made_good()>0&&b.made_good()<Q_ONE,$"  gaining {hundredths_(b.made_good())} m/s to windward at {hundredths_(knots_(b.u))} knots");}
@@ -24,6 +25,7 @@ int main(){Tester t=tester();
     t.that(times[0]>times[1]&&times[1]>times[2],$"bracing every yard from square to sharp up with 10 m/s in the sails takes 6 hands {times[0]} s, 20 hands {times[1]} s and 60 hands {times[2]} s");
     // ---- box-hauling: she stops, goes astern, and spins on her heel
     Ship x=at_(80,40);for_(x,400);x.box_hauls();bool astern=false;for(int i=0;i<9000&&x.doing!=STANDS_ON;i+=1){x.goes(10);if(x.b.u< -Q_ONE/5&&x.doing==BOXES_OFF){astern=true;}}t.that(astern&&x.wears_done==1&&x.b.true_angle()>0,"box-hauled, she gathers sternway, falls off, and comes up on the other tack");
+    int wore=room_(50,false);int boxed=room_(50,true);t.that(boxed<wore,$"  in 5 m/s it takes {boxed} m to leeward, and wearing {wore} m");
     // ---- heaving to
     Ship h=at_(80,40);for_(h,400);int fast=h.b.speed();h.heaves_to();for_(h,600);t.that(h.b.speed()<fast*55/100,$"hove to she slows from {hundredths_(knots_(fast))} to {hundredths_(knots_(h.b.speed()))} knots");int lies=h.b.true_angle();for_(h,300);t.that(q_abs(h.b.true_angle()-lies)<degrees(8),$"  and lies steady with the wind {in_degrees(q_abs(lies))} degrees off");h.fills_away();for_(h,400);t.that(h.b.speed()>fast*85/100,"  and fills away again");
     // ---- shortening sail as it blows up, from 8 m/s to a storm

@@ -102,12 +102,14 @@ export struct Ship { Boat b;int hands;int aloft;int doing;int since;int want;boo
         else if(d==LUFFS_UP){
             // Box-hauling: run her up into the wind to kill her way, and lay the head yards flat aback.
             self.courses=q_max(0,self.courses-q_max(1,100/hz));self.wheel_(-t*RUDDER_MOST,hz);self.sheets_(HEADSAILS,degrees(80));self.sheets_(STAYSAILS,degrees(80));self.sheets_(DRIVER,degrees(3));
-            if(q_abs(off)<degrees(20)||b.u<qn(6,10)){self.brailed=true;self.now(BOXES_OFF,"Lay the head yards abox!");}}
+            if(q_abs(off)<degrees(20)||b.u<qn(6,10)||self.since>q_int(60)){self.brailed=true;self.now(BOXES_OFF,"Lay the head yards abox!");}}
         else if(d==BOXES_OFF){
-            // Going astern: the bow is blown away and the rudder, turned the other way, swings her stern up into the wind. She spins on her heel.
-            self.trim_(FORE_,-self.drawing_(-t*degrees(70)));int edge=self.edge_on_(felt);self.trim_(MAIN_YARDS,edge);self.trim_(MIZZEN_YARD,edge);b.sails[HEADSAILS].aback(-t,degrees(-20));
-            if(b.u<0){if(b.rudder*t>=0){self.order="Shift the helm!";}self.wheel_(-t*RUDDER_MOST,hz);}else{self.wheel_(0,hz);}
-            if(q_abs(off)>degrees(110)&&past<0){self.boxed=true;self.now(WEARS_UP,"Square the head yards! She gathers way.");}}
+            // As the manuals have it: the yards laid aback to drive her astern, the head yards braced abox once her bow has paid off, the head sheets to windward, the after sails in,
+            // and the helm shifted as soon as she gathers sternway. Her main yards are trimmed for a ship sailing backwards. The bow is blown away and the rudder swings her stern to the wind.
+            int back=self.drawing_(turned_to(felt+SEA_TURN/2));if(b.u>-Q_ONE/10&&q_abs(felt)>degrees(90)){back=self.edge_on_(felt);}self.trim_(MAIN_YARDS,back);self.trim_(MIZZEN_YARD,self.edge_on_(felt));b.sails[HEADSAILS].aback(-t,degrees(-20));
+            if(q_abs(off)>degrees(35)||b.u<-Q_ONE){self.trim_(FORE_,-self.drawing_(-t*degrees(70)));}else{self.trim_(FORE_,back);}
+            if(b.u<0){if(b.rudder*t>=0){self.order="Shift the helm!";}self.wheel_(-t*RUDDER_MOST,hz);}else if(q_abs(off)>degrees(60)){self.wheel_(t*RUDDER_MOST,hz);}else{self.wheel_(-t*RUDDER_MOST,hz);}
+            if(q_abs(off)>degrees(150)||past>0||(q_abs(off)>degrees(90)&&b.u>qn(8,10))){self.boxed=true;self.now(WEARS_UP,"Square the head yards! She gathers way.");}}
         else if(d==HOVE_TO){
             // The fore sails pull ahead and the main ones push astern, and the main yard is squared or let go until they balance: she lies nearly still and drifts.
             self.courses=q_max(0,self.courses-q_max(1,100/hz));self.trims_all_();self.sheets_(HEADSAILS,degrees(70));self.sheets_(STAYSAILS,degrees(80));self.sheets_(DRIVER,degrees(12));self.trim_(MAIN_YARDS,s*degrees(15));self.trim_(MIZZEN_YARD,s*degrees(15));self.wheel_(self.helm_for_(s*degrees(66),false),hz);}

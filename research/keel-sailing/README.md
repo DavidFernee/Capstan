@@ -44,7 +44,7 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 
 ## What is not known, or not done
 
-- **Box-hauling** follows usual descriptions; the seamanship manual's own chapter could not be read. Here it loses more ground than wearing, about 290 to 340 m against 235 m. It is meant to save room, so treat it as unfinished.
+- **Box-hauling** now follows the manuals (Smyth's word-book, *Under Square Sail*): yards aback, helm shifted as she gathers sternway. In 5 m/s it takes 154 m to leeward against 220 m for wearing, and in 8 m/s about the same, 232 against 215 m. In 11 m/s and more it takes more room than wearing, because she drifts while she is stopped. No measured figure was found to hold that against.
 - The keelboat's expected speeds and angles are assumed. So are the bark's drag and windage, set so that her speeds agree with Beaufort's table.
 - A cloth's shape is not worked out here. A sail is one angle and one push; `research/keel-materials` has cloth that fills and flogs.
 - Nobody walks from one job to the next on the keelboat or the bark, and `berths` has no job on a bowsprit.
@@ -57,6 +57,7 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 - J. Taylor (2016), eprints.soton.ac.uk/400462: hiking moments and righting.
 - *Applied Sciences* 15(15), 8629 (2025): tacks measured on the water.
 - Beaufort's scale as printed in 1838, fatbadgers.co.uk/beaufort.htm: canvas and knots for a ship in each wind.
+- Smyth on box-hauling, wehd.com/11/Box-haul.html; *Under Square Sail: a Manual*, boatregister.net; Falconer's dictionary, 1789, on when it is done.
 - Willis (2003), ancientportsantiques.com: how square-riggers sailed to windward.
 - R. H. Dana on tacking the *Alert*, pdavis.nl/Dana.htm; Bark Europa's logbook on changing tack, barkeuropa.com; Sail Training International's square-rig masterclass; B. Beuse on heaving to.
 - sea.museum and the Captain Cook Society on the *Endeavour* replica: her size, and all hands taking twenty minutes to wear in a strong wind.
