@@ -1,0 +1,38 @@
+// Two sheets for people: the fleet drawn to one scale (fleet.png), and a twin beside the truth it was not shown (twin.png).
+// Run from the repository root, for the fonts; writes into the folder it is started in.
+// Shroud's text wants this limit from its layout, which wants all the rest of Shroud. The value is Shroud's own.
+export const int MAX_FRAME_LINES=131072;
+void words(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+void slab_(Pixmap p,int x,int y,int w,int h,int rgb){for(int j=m_max(y,0);j<m_min(y+h,p.h);j+=1){for(int i=m_max(x,0);i<m_min(x+w,p.w);i+=1){p.px[j*p.w+i]=(255<<24)|rgb;}}}
+void fleet_sheet(Pixmap p,Canvas cv,Font f,Font b){
+    int pw=680;int ph=150;int top=18;slab_(p,0,0,p.w,p.h,0x10202C);
+    for(int i=0;i<CLASSES;i+=1){Class_ c=class_(i);match(model_of_class(c)){case Refused(why){println(why);}case Good(m){Yard y=draw_class(i,m,false);if(let s=scene(y.parts())){
+        Studio st=studio(s,fair());int far=2500000;P3 eye=p3(-50000,190000,-far);Lens l=lens(eye,p3(0,13000,0),400,pw,ph);l.focal=far*26/10000;Pixmap one=st.take(l,new Wake{f:m.form,speed:0});
+        int k=i;int px=(k%2)*pw;int py=top+(k/2)*ph;for(int v=0;v<ph-4;v+=1){for(int u=0;u<pw-4;u+=1){p.px[(py+v)*p.w+px+u]=one.px[v*pw+u];}}
+        words(cv,b,13,px+10,py+18,0xFFFFFF,c.name);words(cv,f,11,px+10,py+34,0xD5DEE4,$"{c.ships.len()} in commission, {show_m(c.overall.said())} overall, {c.displacement.said().as_tonnes()} tonnes");}}}}
+    int x=pw+16;int y=top+4*ph+30;words(cv,b,16,x,y,0xFFFFFF,"Surface ships of the Royal Australian Navy");words(cv,f,12,x,y+20,0xD5DEE4,"28 ships in 9 classes, all to one scale. Hulls are fitted to published figures;");words(cv,f,12,x,y+36,0xD5DEE4,"upperworks are laid out by eye. Unofficial: no part of this is the Navy's.");
+    slab_(p,x,y+56,260,3,0xFFFFFF);words(cv,f,12,x+268,y+62,0xFFFFFF,"100 metres");words(cv,f,12,x,y+86,0xD5DEE4,"Drawn on the processor by Capstan alone.");
+}
+Model? good(int i){match(model_of_class(class_(i))){case Good(m){return m;}case Refused(_w){return none;}}}
+void twin_sheet(Pixmap p,Canvas cv,Font f,Font b,Trial t){
+    slab_(p,0,0,p.w,p.h,0xFBFAF7);int x0=90;int x1=1300;int y0=640;int y1=130;int most=220000;
+    for(int k=0;k<=4;k+=1){int y=y0-(y0-y1)*k*50000/most;slab_(p,x0,y,x1-x0,1,0xDDDAD2);words(cv,f,13,x0-46,y+5,0x5A5F63,$"{k*5}%");}
+    for(int d=0;d<=180;d+=30){int x=x0+(x1-x0)*d/180;words(cv,f,13,x-10,y0+24,0x5A5F63,$"{d}");}words(cv,f,13,x0+520,y0+48,0x5A5F63,"days since docking");
+    for(int x=x0;x<x1;x+=1){int at_=(x-x0)*180000/(x1-x0);int i=0;while(i<t.days.len()-1&&t.days[i+1].day*1000<=at_){i+=1;}Day a=t.days[i];if(at_<a.day*1000){continue;}Day c=t.days[m_min(i+1,t.days.len()-1)];int u=m_clamp(at_-a.day*1000,0,1000);
+        int best=a.best+(c.best-a.best)*u/1000;int sd=a.spread+(c.spread-a.spread)*u/1000;int hi=y0-(y0-y1)*(best+2*sd)/most;int lo=y0-(y0-y1)*(best-2*sd)/most;slab_(p,x,hi,1,m_min(lo,y0)-hi,0xC9DDEB);}
+    int py=0;int ty=0;for(int x=x0;x<x1;x+=1){int at_=(x-x0)*180000/(x1-x0);int i=0;while(i<t.days.len()-1&&t.days[i+1].day*1000<=at_){i+=1;}Day a=t.days[i];if(at_<a.day*1000){continue;}Day c=t.days[m_min(i+1,t.days.len()-1)];int u=m_clamp(at_-a.day*1000,0,1000);
+        int e=y0-(y0-y1)*(a.best+(c.best-a.best)*u/1000)/most;int r=y0-(y0-y1)*(a.truth+(c.truth-a.truth)*u/1000)/most;if(py==0){py=e;ty=r;}slab_(p,x,m_min(e,py)-1,2,m_abs(e-py)+3,0x1F6FA8);slab_(p,x,m_min(r,ty)-1,2,m_abs(r-ty)+3,0xC2571A);py=e;ty=r;}
+    slab_(p,x0,y0,x1-x0,1,0x5A5F63);int xc=x0+(x1-x0)*100/180;for(int y=y1;y<y0;y+=9){slab_(p,xc,y,1,5,0x8A8F93);}words(cv,f,13,xc+8,y1+12,0x5A5F63,"hull cleaned; the twin is not told");
+    words(cv,b,20,x0-46,44,0x1B2226,"A twin that has to earn its estimate");words(cv,f,14,x0-46,68,0x3E464B,"Added friction from hull growth, % of a clean hull's. A synthetic ship of the Anzac form; no real ship's records.");
+    slab_(p,x0-46,88,26,4,0xC2571A);words(cv,f,14,x0-14,95,0x1B2226,"truth, sealed from the twin");slab_(p,x0+200,88,26,4,0x1F6FA8);slab_(p,x0+420,82,26,16,0xC9DDEB);words(cv,f,14,x0+232,95,0x1B2226,"the twin's estimate");words(cv,f,14,x0+452,95,0x1B2226,"two standard deviations either way");
+    words(cv,f,13,x0-46,p.h-34,0x3E464B,$"{t.sent} reports sent; {t.lost} never arrived; {t.post.refused()} refused (duplicate, late or stuck); {t.health.outliers} wild ones set aside. Truth inside the band on {t.inside} of {t.judged} days.");
+}
+int main(){
+    if(let here=host_start_directory("read,write,create")){
+        if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let q=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let b=font_load(q)){
+            Pixmap p=new_pixmap(1360,768);Canvas cv=new_canvas(p);fleet_sheet(p,cv,f,b);if(!png_write(here,"research/keel-twin/build/fleet.png",p)){return 4;}
+            if(let m=good(4)){Trial t=sail(m,20261224,180);twin_sheet(p,cv,f,b,t);if(!png_write(here,"research/keel-twin/build/twin.png",p)){return 4;}}
+            return 0;
+        }}}}}
+    println("run from the repository root");return 1;
+}

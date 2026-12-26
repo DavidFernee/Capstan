@@ -1,0 +1,28 @@
+// Keel athletes: tail. Copied as it stands from Keel's hair library (#1279, `research/keel-hair/lib/tail.cap`), which is not yet beneath this one.
+//
+// How a tied tail spreads below its tie: the ponytail equation of Goldstein, Warren and Ball (Phys. Rev. Lett. 108, 078101, 2012),
+//     l^3 R'''' - (L - s) R'' + R' - P0 (1 - R/R1) 2s/L1 = 0        R(0)=Rc  R'(0)=tan 17 degrees  R''(L)=R'''(L)=0
+// with their P0 = 0.85, R1 = 60 mm, L1 = 250 mm, measured on tails of 9,500 hairs whose random curvature was 39 to the metre. P0 is taken to
+// grow with the curvature, which is our own step from it: so damp hair, which curls more on its own account, makes a fuller tail.
+export const int TAIL_PARTS=40;
+// Radii at 41 places down the tail, 65536ths of a millimetre. droop and tie in hundredths of a millimetre; long_ in millimetres; swell: P0, thousandths.
+export List<int> tail_shape(int droop,int long_,int tie,int swell){
+    int m=TAIL_PARTS;int one=268435456;int hh=long_*1000/m;                                             // a step, micrometres
+    int l3=m_max(droop*droop/100*droop/100,1)*10;int h3=hh*hh/1000*hh/1000;int h4=h3*hh/1000;         // l^3, h^3, h^4 in mm, a thousand times
+    int c1=one/1024*h3/l3*1024/2;
+    List<int> a=new List<int>((m+1)*5,0);List<int> b=new List<int>(m+1,0);int unit=65536;int r0=tie*unit/100;int slope=20037;    // tan 17, 65536ths
+    for(int i=1;i<=m;i+=1){
+        int s=hh*i/1000;int c2=one/1024*((long_-s)*hh/1000*hh)/l3*1024;int c0=one/1024*(h4*swell/1000*2*s/250)/l3*1024;
+        int o=i*5;a[o]=one;a[o+1]=-4*one-c2-c1;a[o+2]=6*one+2*c2+c0/60;a[o+3]=-4*one-c2+c1;a[o+4]=one;b[i]=c0/4096*unit/(one/4096);
+        if(i==1){b[1]=b[1]-times28(a[o+1],r0);a[o+2]=a[o+2]+one;b[1]=b[1]+2*slope*hh/1000;}      // one before the tie: R(1) - 2 h R'
+        if(i==2){b[2]=b[2]-times28(a[o],r0);}
+        if(i==m-1){a[o+3]=a[o+3]+2*a[o+4];a[o+2]=a[o+2]-a[o+4];a[o+4]=0;}
+        if(i==m){int e=a[o+4];int f=a[o+3];a[o]=a[o]+e;a[o+1]=a[o+1]-4*e-f;a[o+2]=a[o+2]+4*e+2*f;a[o+3]=0;a[o+4]=0;}
+    }
+    // Straight elimination down a band five wide.
+    for(int i=1;i<=m;i+=1){for(int k=1;k<=2;k+=1){if(i+k>m){break;}int o=(i+k)*5+2-k;int f=ratio28(a[o],a[i*5+2]);if(f==0){continue;}a[o]=0;for(int j=1;j<=2;j+=1){a[o+j]=a[o+j]-times28(f,a[i*5+2+j]);}b[i+k]=b[i+k]-times28(f,b[i]);}}
+    List<int> r=new List<int>(m+1,r0);for(int i=m;i>0;i-=1){int t=b[i];for(int j=1;j<=2;j+=1){if(i+j<=m){t-=times28(a[i*5+2+j],r[i+j]);}}r[i]=ratio28(t,a[i*5+2]);}
+    for(int i=1;i<=m;i+=1){r[i]=m_clamp(r[i],r0/2,90*unit);}return r;
+}
+int times28(int a,int b){return a*b/268435456;}
+int ratio28(int a,int b){if(b==0){return 0;}return a*268435456/b;}

@@ -81,4 +81,11 @@ export void limbs_in(List<int> l,Rig r,bool all){int per=PER_MM;
     limb_(l,r.head.put(0,40*per,0),r.head.put(0,-30*per,10*per),95*per);limb_(l,r.upper[0].o,r.upper[1].o,60*per);limb_(l,r.chest.o,r.nape[0].o,115*per);limb_(l,r.pelvis.o,r.chest.o,115*per);
 }
 // Whether hair is long enough to swing: over 60 mm somewhere, as all hair that is tied or plaited is. Shorter hair can be carried whole with the head.
-export bool swings_free(Haircut c){for(int i=0;i<5;i+=1){if(c.long_[i]>60){return true;}}return false;}
+bool swings_free(Haircut c){for(int i=0;i<5;i+=1){if(c.long_[i]>60){return true;}}return false;}
+// The hair somebody wears, and what swings it if they are to be carried from pose to pose and it is long enough to.
+export struct HairWorn { Carved f;Swinger? swings; }
+export HairWorn hair_worn(Clay q,Sculptor s,List<Carved> cloth_,Hair_of h,int seed,P3 air,Rig r,bool carried_on){
+    Skull k=skull_for_cut(q,s,cloth_,h.cut_);HairWorn o=new HairWorn{f:carved(),swings:none};
+    if(carried_on&&swings_free(h.cut_)){Hairdo d=do_hair(k,h.cut_,h.is_,14);o.f=ribbons_of(d.grown(130,seed),s,h.rgb,seed);o.swings=swinging(d,s,r,h.rgb,seed);return o;}
+    o.f=hair_on(k,s,h.cut_,h.is_,h.rgb,seed,air);return o;
+}

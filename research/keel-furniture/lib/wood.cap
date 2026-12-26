@@ -1,0 +1,51 @@
+// Keel furniture: wood. The timbers and coverings a piece can be made of.
+//
+//   Wood w=walnut_wood();   Wood w=white_oak_wood().finished(OILED);   w.name();   w.stuff()      what is known of its strength, or none
+//
+// All but walnut are in the materials library (research/keel-materials), so a piece in one of them has a weight and a strength with a
+// source behind it. Walnut is looks only: it answers none, not a guess.
+// COLOURS ARE BY EYE. No board was measured. Pale and dark are the two ends of a growth ring, freshly finished.
+export const int MATTER_WOOD=0;export const int MATTER_CLOTH=1;export const int MATTER_LEATHER=2;export const int MATTER_METAL=3;export const int MATTER_TAPE=4;
+export const int MATTER_PLASTER=5;export const int MATTER_PAINT=6;export const int MATTER_GLAZE=7;export const int MATTER_PAPER=8;export const int MATTER_LINEN=9;export const int MATTER_RUG=10;
+// extra, for these: STRAW 0 a mat, 1 a seat wound from its four sides, 2 basketwork. PEARL: the pattern's cell, 1/32 mm.
+export const int MATTER_STRAW=11;export const int MATTER_PALM=12;export const int MATTER_MARBLE=13;export const int MATTER_CLAY=14;export const int MATTER_PEARL=15;export const int MATTER_TILES=16;export const int MATTER_CANE=17;export const int MATTER_FLAGS=18;
+export const int WOOD_WHITE_OAK=0;export const int WOOD_WALNUT=1;export const int WOOD_JARRAH=2;export const int WOOD_SPOTTED_GUM=3;export const int WOOD_IRONBARK=4;export const int WOOD_HOOP_PINE=5;export const int WOOD_RED_GUM=6;
+export const int WOOD_OREGON=7;export const int WOOD_BALTIC_PINE=8;export const int WOOD_HUON_PINE=9;export const int WOOD_ASH=10;export const int WOOD_BEECH=11;export const int WOOD_CHERRY=12;export const int WOOD_TEAK=13;export const int WOOD_MAPLE=14;export const int WOOD_MOUNTAIN_ASH=15;export const int WOOD_KARRI=16;export const int WOODS=17;
+export const int UNFINISHED=0;export const int OILED=1;export const int SATINED=2;export const int POLISHED=3;                    // how it is finished
+export struct Wood { int species;int finish_;
+    string name(){return wood_name(self.species);}
+    Wood finished(int how){return new Wood{species:self.species,finish_:m_clamp(how,UNFINISHED,POLISHED)};}
+    int which(){return self.species*4+self.finish_;}
+    Stuff? stuff(){int s=self.species;if(s==WOOD_WHITE_OAK){return white_oak_stuff();}if(s==WOOD_JARRAH){return jarrah_stuff();}if(s==WOOD_SPOTTED_GUM){return spotted_gum_stuff();}if(s==WOOD_IRONBARK){return ironbark_stuff();}if(s==WOOD_HOOP_PINE){return hoop_pine_stuff();}if(s==WOOD_RED_GUM){return red_gum_stuff();}if(s==WOOD_OREGON){return oregon_stuff();}if(s==WOOD_BALTIC_PINE){return baltic_pine_stuff();}if(s==WOOD_HUON_PINE){return huon_pine_stuff();}if(s==WOOD_ASH){return ash_wood_stuff();}if(s==WOOD_BEECH){return beech_stuff();}if(s==WOOD_CHERRY){return cherry_stuff();}if(s==WOOD_TEAK){return teak_stuff();}if(s==WOOD_MAPLE){return maple_stuff();}if(s==WOOD_MOUNTAIN_ASH){return mountain_ash_stuff();}if(s==WOOD_KARRI){return karri_stuff();}return none;}
+}
+export string wood_name(int s){if(s==WOOD_WHITE_OAK){return "white oak";}if(s==WOOD_WALNUT){return "walnut";}if(s==WOOD_JARRAH){return "jarrah";}if(s==WOOD_SPOTTED_GUM){return "spotted gum";}if(s==WOOD_IRONBARK){return "grey ironbark";}if(s==WOOD_HOOP_PINE){return "hoop pine";}if(s==WOOD_RED_GUM){return "river red gum";}if(s==WOOD_OREGON){return "Oregon";}if(s==WOOD_BALTIC_PINE){return "Baltic pine";}if(s==WOOD_HUON_PINE){return "Huon pine";}if(s==WOOD_ASH){return "ash";}if(s==WOOD_BEECH){return "beech";}if(s==WOOD_TEAK){return "teak";}if(s==WOOD_MAPLE){return "maple";}if(s==WOOD_MOUNTAIN_ASH){return "mountain ash";}if(s==WOOD_KARRI){return "karri";}return "cherry";}
+export Wood wood_of(int species){return new Wood{species:m_clamp(species,0,WOODS-1),finish_:SATINED};}
+export Wood white_oak_wood(){return wood_of(WOOD_WHITE_OAK);} export Wood walnut_wood(){return wood_of(WOOD_WALNUT);} export Wood jarrah_wood(){return wood_of(WOOD_JARRAH);} export Wood spotted_gum_wood(){return wood_of(WOOD_SPOTTED_GUM);}
+export Wood ironbark_wood(){return wood_of(WOOD_IRONBARK);} export Wood hoop_pine_wood(){return wood_of(WOOD_HOOP_PINE);} export Wood red_gum_wood(){return wood_of(WOOD_RED_GUM);} export Wood oregon_wood(){return wood_of(WOOD_OREGON);}
+export Wood baltic_pine_wood(){return wood_of(WOOD_BALTIC_PINE);} export Wood huon_pine_wood(){return wood_of(WOOD_HUON_PINE);} export Wood ash_wood(){return wood_of(WOOD_ASH);} export Wood beech_wood(){return wood_of(WOOD_BEECH);} export Wood cherry_wood(){return wood_of(WOOD_CHERRY);}
+export Wood teak_wood(){return wood_of(WOOD_TEAK);} export Wood maple_wood(){return wood_of(WOOD_MAPLE);} export Wood mountain_ash_wood(){return wood_of(WOOD_MOUNTAIN_ASH);} export Wood karri_wood(){return wood_of(WOOD_KARRI);}
+// How it looks. ring: a year's growth, 1/100 mm. sort: 0 pores strewn evenly, 1 pores in a ring each spring, 2 a softwood with none.
+export struct WoodLook { int pale;int dark;int ring;int sort;int pores;int streak;int rays;int figure;int patch; }     // thousandths, but the first four
+export WoodLook look_of(int s){
+    if(s==WOOD_WHITE_OAK){return new WoodLook{pale:0xC9A985,dark:0xA5805A,ring:240,sort:1,pores:620,streak:240,rays:700,figure:45,patch:140};}
+    if(s==WOOD_WALNUT){return new WoodLook{pale:0x7A5C46,dark:0x4B3529,ring:420,sort:0,pores:420,streak:420,rays:0,figure:90,patch:420};}
+    if(s==WOOD_JARRAH){return new WoodLook{pale:0x8C503E,dark:0x63332A,ring:560,sort:0,pores:460,streak:300,rays:0,figure:80,patch:260};}
+    if(s==WOOD_SPOTTED_GUM){return new WoodLook{pale:0xAA8767,dark:0x785B45,ring:620,sort:0,pores:380,streak:380,rays:0,figure:120,patch:420};}
+    if(s==WOOD_IRONBARK){return new WoodLook{pale:0x82564A,dark:0x583A33,ring:560,sort:0,pores:300,streak:280,rays:0,figure:90,patch:260};}
+    if(s==WOOD_HOOP_PINE){return new WoodLook{pale:0xDFCBA8,dark:0xCDB187,ring:480,sort:2,pores:0,streak:150,rays:0,figure:25,patch:120};}
+    if(s==WOOD_RED_GUM){return new WoodLook{pale:0x965746,dark:0x6B372F,ring:600,sort:0,pores:460,streak:320,rays:0,figure:130,patch:320};}
+    if(s==WOOD_OREGON){return new WoodLook{pale:0xD3AB86,dark:0xA26C4C,ring:280,sort:2,pores:0,streak:180,rays:0,figure:20,patch:140};}
+    if(s==WOOD_BALTIC_PINE){return new WoodLook{pale:0xDFC59B,dark:0xBA8C5E,ring:260,sort:2,pores:0,streak:160,rays:0,figure:20,patch:140};}
+    if(s==WOOD_HUON_PINE){return new WoodLook{pale:0xDBC693,dark:0xC2A463,ring:130,sort:2,pores:0,streak:140,rays:0,figure:70,patch:160};}
+    if(s==WOOD_ASH){return new WoodLook{pale:0xDACBB0,dark:0xB79D78,ring:330,sort:1,pores:520,streak:180,rays:0,figure:45,patch:160};}
+    if(s==WOOD_BEECH){return new WoodLook{pale:0xD5B494,dark:0xBD9673,ring:320,sort:0,pores:90,streak:120,rays:420,figure:20,patch:110};}
+    if(s==WOOD_TEAK){return new WoodLook{pale:0xB08A5E,dark:0x7C5A38,ring:380,sort:1,pores:420,streak:300,rays:0,figure:50,patch:300};}
+    if(s==WOOD_MAPLE){return new WoodLook{pale:0xE0C9A6,dark:0xCBAB80,ring:300,sort:0,pores:70,streak:110,rays:90,figure:90,patch:110};}
+    if(s==WOOD_MOUNTAIN_ASH){return new WoodLook{pale:0xD2B493,dark:0xB08C6A,ring:640,sort:0,pores:380,streak:230,rays:0,figure:90,patch:180};}
+    if(s==WOOD_KARRI){return new WoodLook{pale:0xA9684E,dark:0x7E4636,ring:600,sort:0,pores:430,streak:290,rays:0,figure:120,patch:260};}
+    return new WoodLook{pale:0xAE7A5A,dark:0x88573F,ring:330,sort:0,pores:120,streak:220,rays:120,figure:60,patch:220};
+}
+// What seats are covered with.
+export struct Covering { int matter;int rgb;
+    Covering coloured(int rgb){return new Covering{matter:self.matter,rgb:rgb&0xFFFFFF};} }
+export Covering wool_cover(){return new Covering{matter:MATTER_CLOTH,rgb:0x8C8F88};} export Covering canvas_cover(){return new Covering{matter:MATTER_LINEN,rgb:0xB9A888};} export Covering linen_cover(){return new Covering{matter:MATTER_LINEN,rgb:0xD8CDB8};} export Covering hide_cover(){return new Covering{matter:MATTER_LEATHER,rgb:0x7A4526};}

@@ -142,7 +142,9 @@ Otherwise it keeps the hairline that their own face has. It hangs as it should f
 
 **A hair does not crawl over a body.** One that comes out inside a shoulder or a shirt is moved out by the shortest way. For a few hairs of a ponytail that way led round the neck, and they lay over the chest in curls. A long hair now ends where it would have to be moved more than 70 mm, or 30 mm and more round a corner that it did not have. Both figures are judged.
 
-**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `05c7d479`, with one change to its camera (below). `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 256,023 hairs went through** head, body or shirt, 450 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
+**Joined to the people.** #1367's branch is merged into this one at `10a47061`, so both are in one place: whoever builds with `research/keel-athletes/sources.sh` here has this hair, and `MovingPerson.lively` swings it when it is long. Where nobody moves (`without "... borne"`), `sources.sh` puts `lib/unmoving` and `onto/still` in the place of `lib/moving` and `onto/swings`, because the compiler takes a program of a certain size and no more. All 46 programs of keel-athletes' `check.sh` build so; of its checks, those of bodies, clothes, carrying, breathing and swelling were run again and pass, and the rest were not. Making somebody with a ponytail and moving them six times takes about two minutes, nearly all of it the making.
+
+**`onto/` is not built by `check.sh` here yet.** It was first built and run against that branch at `05c7d479`, with one change to its camera (below). `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 256,023 hairs went through** head, body or shirt, 450 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
 
 ## Use it
 
@@ -191,6 +193,7 @@ Brows and lashes grow where and how #1289 grows them, each drawn as the one thin
 | `lib/fibre` | One hair: its thickness, weight, stiffness, curl and colour, and how water changes them |
 | `lib/curl` | How far a curl opens under a pull: the helix that costs least energy |
 | `lib/weathered` | Water in the hair and on it, ice, rime, snow, salt, sunshine; how long a set lasts |
+| `lib/skies` | More weathers by name |
 | `lib/rod` | A lock as an elastic rod that keeps its length, solved for all its joints at once |
 | `face/`, `lib/sculpt` | #1289's sculpture, a copy; and how it is set on a body, with its neck |
 | `lib/flesh_light` | Skin, eyes and mouth in the light that the hair lets through |
@@ -198,6 +201,7 @@ Brows and lashes grow where and how #1289 grows them, each drawn as the one thin
 | `lib/scalp` | #1219's people as such a shape, and where their hair grows |
 | `onto/` | The same for any other head, and for the people of `research/keel-athletes`; `onto/swings` when they move |
 | `lib/solid`, `lib/proof` | The body and what is worn, as a solid thing that no hair goes through; and the check that none does |
+| `lib/moving`, `lib/unmoving` | The same when somebody moves; and what takes its place where nobody does |
 | `lib/tail` | How a ponytail spreads: the equation of Goldstein, Warren and Ball |
 | `lib/style`, `lib/catalogue`, `lib/ways` | What a style is; the named ones; every way to wear each |
 | `lib/beard`, `lib/beards` | How beards, moustaches, whiskers, brows and lashes grow; the named beards |

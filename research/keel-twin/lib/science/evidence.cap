@@ -1,0 +1,24 @@
+// Digital twins: science/evidence. How a value came to be known is part of its type.
+//
+//   Published<T>   somebody responsible has printed it: carries who
+//   Assumed<T>     chosen here for want of better: carries why
+//   Observed<T>    an instrument said so: carries when, in what order, and which instrument
+//   Estimated<T>   worked out from observations: carries its uncertainty and how fresh it is
+//   Simulated<T>   a model said so: carries which model and version, and whether it was inside the range it is good for
+//
+// They are five unrelated types and nothing here turns one into another, so a simulation cannot be stored, passed or printed as
+// a measurement by mistake: the program does not compile (refused/). A planned or counterfactual value is a Simulated one whose
+// scenario is not None.
+export enum Doubt { Unknown, Within(int permille) }                          // no figure given is Unknown; it is never nought
+export enum Fitness { Inside, Outside(string why) }                          // of a model, for the case it was given
+export enum Scenario { None, What_if(string supposing) }
+export opaque struct Published<T> { T value;string by;Doubt doubt; T said(){return self.value;} string source(){return self.by;} Doubt give(){return self.doubt;} }
+export Published<T> published<T>(T value,string by,Doubt doubt){return new Published<T>{value:value,by:by,doubt:doubt};}
+export opaque struct Assumed<T> { T value;string why;Doubt doubt; T taken(){return self.value;} string reason(){return self.why;} Doubt give(){return self.doubt;} }
+export Assumed<T> assumed<T>(T value,string why,Doubt doubt){return new Assumed<T>{value:value,why:why,doubt:doubt};}
+export opaque struct Observed<T> { T value;string by;int at_;int seq; T read(){return self.value;} string instrument(){return self.by;} int when(){return self.at_;} int sequence(){return self.seq;} }
+export Observed<T> observed<T>(T value,string instrument,int at_,int seq){return new Observed<T>{value:value,by:instrument,at_:at_,seq:seq};}
+export opaque struct Estimated<T> { T value;T spread;int at_;string method; T best(){return self.value;} T deviation(){return self.spread;} int as_of(){return self.at_;} string by_(){return self.method;} }
+export Estimated<T> estimated<T>(T value,T deviation,int as_of,string method){return new Estimated<T>{value:value,spread:deviation,at_:as_of,method:method};}
+export opaque struct Simulated<T> { T value;string model;Fitness fit;Scenario under; T worked_out(){return self.value;} string from_model(){return self.model;} Fitness fitness(){return self.fit;} Scenario scenario(){return self.under;} }
+export Simulated<T> simulated<T>(T value,string model,Fitness fit,Scenario under){return new Simulated<T>{value:value,model:model,fit:fit,under:under};}

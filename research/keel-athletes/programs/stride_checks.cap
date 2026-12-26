@@ -1,0 +1,19 @@
+// Walking made by the muscles (lib/stride): six people and four speeds, held to how measured people walk, to the floor's push, and to what weakness does. And what it becomes on a path (lib/walked).
+struct Case_ { string who;Physique b;int v; }
+List<Case_> cases_(){List<Case_> l=new List<Case_>();Physique man=adult_of(Grown.Man,1800,80,25).trained(500);Physique woman=adult_of(Grown.Woman,1680,62,27).trained(550);
+    l.push(new Case_{who:"a man of 80 kg",b:man,v:1300});l.push(new Case_{who:"a woman of 62 kg",b:woman,v:1500});l.push(new Case_{who:"a man of 98 kg",b:adult_of(Grown.Man,1920,98,30).trained(600),v:1050});l.push(new Case_{who:"a woman of 50 kg",b:adult_of(Grown.Woman,1550,50,45).trained(350),v:1200});
+    l.push(new Case_{who:"a man of 95 kg, 50 years old",b:adult_of(Grown.Man,1720,95,50).trained(300),v:1150});l.push(new Case_{who:"a tall woman",b:adult_of(Grown.Woman,1820,78,24).trained(650),v:1500});l.push(new Case_{who:"the man of 80 kg, slowly",b:man,v:1000});l.push(new Case_{who:"the woman of 62 kg, slowly",b:woman,v:1000});return l;}
+// How far a joint is, on average, from what was measured of somebody of their sex, age, height and weight at that speed, tenths of a degree.
+int off_by_(Physique b,Stride s,int joint){List<List<int>> m=measured_walk(b,s.speed);int all=0;for(int i=0;i<40;i+=1){int d=(s.at(joint,i*1024/40)-m[joint][i])*10/65536;all+=d*d;}return whole_root_(all/40);}
+int most_(Stride s,int what,int from_,int to){int m=-(1<<40);for(int i=from_;i<to;i+=8){m=m_max(m,s.at(what,i));}return m;}
+int works_most_at_(Stride s,int muscle){int m=-1;int at_=0;for(int i=0;i<1024;i+=16){int w=s.works(muscle,i);if(w>m){m=w;at_=i;}}return at_*100/1024;}
+int mean_work_(Stride s,int muscle,int from_,int to){int all=0;int n=0;for(int i=from_;i<to;i+=1){all+=s.works(muscle,(i*1024/100+1024)&1023);n+=1;}return all/n;}
+int main(){Marks t=new Marks{good:0,bad:0};List<Case_> l=cases_();for(int i=0;i<l.len();i+=1){Case_ c=l[i];Stride s=stride_of(c.b,c.v);int one=0;if(s.steady){one=1;}t.near(one,1,1,$"{c.who} at {c.v} mm/s: still walking evenly after eight seconds");if(!s.steady){continue;}
+        t.near(s.speed,c.v-150,c.v+150,$"{c.who}: goes as fast as they mean to, mm/s");t.near(off_by_(c.b,s,HIP_),0,60,$"{c.who}: the hip is this far from measured people, tenths of a degree");t.near(off_by_(c.b,s,KNEE_),0,70,$"{c.who}: the knee");t.near(off_by_(c.b,s,ANKLE_),0,65,$"{c.who}: the ankle");
+        int all=0;for(int k=0;k<1024;k+=8){all+=s.at(FLOOR_,k)*100/65536;}t.near(all/128,46,54,$"{c.who}: a foot carries half of them over a stride, hundredths of their weight");
+        // Which muscles work when, as everybody's do: the calf late on the ground, the front of the shin as the foot comes through, the hamstrings before it lands and the buttock after.
+        t.near(works_most_at_(s,LEG_SOLEUS),35,62,$"{c.who}: the calf works hardest at this part in 100 of a stride");int swing=mean_work_(s,LEG_SHIN,65,95);int push=mean_work_(s,LEG_SHIN,42,54);t.near(swing-push,30,1000,$"{c.who}: the front of the shin works harder as the foot comes through than as it pushes off, thousandths");
+        t.near(mean_work_(s,LEG_HAMS,90,108)-mean_work_(s,LEG_HAMS,40,70),30,1000,$"{c.who}: the hamstrings work harder about landing than about leaving");t.near(mean_work_(s,LEG_GLUTES,2,25)-mean_work_(s,LEG_GLUTES,45,80),30,1000,$"{c.who}: the buttock works harder as they land than as they leave");}
+    // Nothing but the muscles holds them up: the same body with a small, old and untrained person's.
+    Physique big=adult_of(Grown.Man,1920,120,30).trained(500);Stride weak=strides_(big,adult_of(Grown.Woman,1500,38,85).trained(0),1300,20000);int up=0;if(weak.steady){up=1;}t.near(up,0,0,"120 kg on the muscles of somebody of 38 kg, 85 years old, does not get far");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

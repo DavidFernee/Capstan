@@ -1,0 +1,23 @@
+// Aircraft of the Royal Australian Air Force: published figures, each with who published it. See SOURCES.md.
+// Not here, and not to be added: weapons, sensors, signatures, tactics, where any aircraft is. See SCOPE.md.
+const string RAAF="Royal Australian Air Force";const string USAF="U.S. Air Force";const string MAKER="Lockheed Martin";
+export struct Type_ { string name;string short_;int number;Published<Length> length;Published<Length> span;Published<Length> height;Published<Length> tail_span;Published<Area> wing;Published<Mass> empty;Published<Mass> heaviest;
+    List<Published<Mass>> fuel;List<Published<Force>> lit;Published<Force> dry;Published<int> mach;Published<Length> range_;Published<Length> ceiling; }
+Published<Length> long_(int mm,string by){return published(millimetres(mm),by,Doubt.Unknown);}
+export Type_ lightning_ii(){
+    List<Published<Mass>> fuel=new List<Published<Mass>>();fuel.push(published(kilograms(8278),RAAF,Doubt.Unknown));fuel.push(published(kilograms(8391),USAF+", as 18,498 lb",Doubt.Unknown));
+    List<Published<Force>> lit=new List<Published<Force>>();lit.push(published(pounds_force(40000),RAAF,Doubt.Unknown));lit.push(published(pounds_force(43000),USAF,Doubt.Unknown));
+    return new Type_{name:"Lockheed Martin F-35A Lightning II",short_:"F-35A",number:72,length:long_(15700,RAAF),span:long_(10700,RAAF),height:long_(4380,MAKER),tail_span:long_(6860,MAKER),wing:published(square_centimetres(427000),RAAF,Doubt.Unknown),
+        empty:published(kilograms(13290),RAAF,Doubt.Unknown),heaviest:published(kilograms(29900),RAAF,Doubt.Unknown),fuel:fuel,lit:lit,dry:published(pounds_force(25000),RAAF,Doubt.Unknown),mach:published(1600,RAAF,Doubt.Unknown),range_:long_(2200000000,RAAF),ceiling:published(feet(50000),RAAF,Doubt.Unknown)};
+}
+// The model of a type: figures as published, and the surface, girth and length measured from what is drawn.
+export const string AIR_MODEL="level-flight/1 (flight-measured skin friction, drawn surface)";
+export const int LIFTING=800;                     // span efficiency, supposed; 0.75 to 0.85 is usual for fighters
+export const int THROTTLE=1070;                   // where the engine begins to be held back by heat, supposed; published for no F135
+export const int BURN=800;                        // fuel an hour for each unit of thrust, cruising: Raymer's figure for low-bypass engines
+export const int MOUTH_CM2=9000;                  // what the intakes swallow does not have to be pushed aside; by eye from the drawing
+export Flyer flyer(Type_ t,Measured m,int skin,int waves,int lit){int span=t.span.said().real_m();int s=t.wing.said().real_m2();
+    return new Flyer{wing:s,aspect:q_div(q_mul(span,span),s),wet:qn(m.wetted_cm2,10000),girth:qn(m.widest_cm2-MOUTH_CM2,10000),length:t.length.said().real_m(),skin:skin,waves:waves,lifting:LIFTING,dry:q_int(t.dry.said().as_newtons()),wet_thrust:q_int(t.lit[lit].said().as_newtons()),throttle:THROTTLE};}
+// Any type whose engines are jets, with thrust as published: newtons for all engines together. mouth: what her intakes swallow, cm2.
+export Flyer jet_flyer(Craft c,Measured m,int skin,int waves,int dry,int lit,int mouth){int span=qn(c.span,100);int s=qn(c.area,10000);return new Flyer{wing:s,aspect:q_div(q_mul(span,span),s),wet:qn(m.wetted_cm2,10000),girth:qn(m.widest_cm2-mouth,10000),length:qn(c.length,100),skin:skin,waves:waves,lifting:LIFTING,dry:q_int(dry),wet_thrust:q_int(lit),throttle:THROTTLE};}
+export int newtons_of(Mass m){return q_mul(q_int(m.as_kg()),qn(980665,100000));}

@@ -1,0 +1,55 @@
+// Every check of the twin that a running program can make, in Capstan. Ends with status 1 if any fails. What the compiler must
+// refuse is in refused/, tried by check.sh.
+struct Tester { int passed;int failed;
+    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
+    void near(int got,int want,int slack,string what){self.that(q_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");}
+}
+int main(){
+    Tester t=new Tester{passed:0,failed:0};numbers(t);published_example(t);fleet(t);gatekeeping(t);voyages(t);
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
+void numbers(Tester t){
+    int n=1000000000;t.near(q_to(q_ln(qn(2,1)),n),693147181,20,"ln 2, thousand-millionths");t.near(q_to(q_exp(qn(1,1)),n),2718281828,60,"e");t.near(q_to(q_sqrt(qn(2,1)),n),1414213562,8,"root 2");
+    t.near(q_to(q_cos(qn(10,1)),n),-839071529,30,"cos 10");t.near(q_to(q_pow(qn(15,100),qn(378613,100000)),n),759582,8,"0.15 to the 3.78613");t.near(q_to(q_mul(qn(-37500,1),qn(1,3)),1000),-12500000,1,"-37,500 thirds");
+    int bad=0;for(int i=1;i<400;i+=1){int a=qn(i*i*i,777);if(q_abs(q_exp(q_ln(a))-a)>q_max(a/5000000,16)){bad+=1;}if(q_abs(q_div(q_mul(a,qn(i,13)),qn(i,13))-a)>q_max(a/20000000,64)){bad+=1;}}
+    t.that(bad==0,"exp undoes ln, and division multiplication, to 1 part in 5 million, over 399 numbers from 0.001 to 81,000");
+    t.near(knots(27,0).as_mms(),13890,0,"27 knots in mm/s");t.near(knots(27,0).over(hours(1)).as_mm()/1852000,27,0,"27 knots for an hour, nautical miles");
+}
+// Holtrop and Mennen (1982), section 5: a single-screw ship at 25 knots. Figures on the right are the paper's.
+void published_example(Tester t){
+    Immersed h=new Immersed{l:q_int(205),b:q_int(32),t:q_int(10),volume:q_int(37500),lcb:qn(-75,100),cm:qn(98,100),cwp:qn(75,100),wetted:0,transom:q_int(16),bulb:q_int(20),bulb_up:q_int(4),appendages:q_int(50),form2:qn(15,10),stern:q_int(10)};
+    h.wetted=wetted_guess(h);Tow q=tow(h,HM1982,sea_water());Drag d=drag(q,knots(25,0));
+    t.near(q_to(run_length(h),1000),81385,2,"Holtrop's example: length of run, mm");t.near(q_to(h.wetted,100),738145,5,"wetted surface, 1/100 m2");t.near(q_to(q.factor,1000),1156,1,"form factor, 1/1000");t.near(q_to(d.froude,10000),2868,1,"Froude number, 1/10000");
+    t.near(q_to(d.friction,100),86963,30,"friction, 1/100 kN");t.near(q_to(d.appendage,100),883,3,"appendages, 1/100 kN");t.near(q_to(d.wave,100),55711,120,"waves, 1/100 kN");t.near(q_to(d.bulb,1000),49,1,"bulb, N");t.near(q_to(d.transom,100),0,0,"transom, 1/100 kN");
+    t.near(q_to(d.allowance,100),22198,60,"allowance, 1/100 kN");t.near(q_to(d.total,100),179326,200,"total, 1/100 kN");
+}
+void fleet(Tester t){
+    int ships=0;int made=0;bool floats=true;bool rising=true;bool skin=true;
+    for(int i=0;i<CLASSES;i+=1){Class_ c=class_(i);ships+=c.ships.len();match(model_of_class(c)){case Refused(why){t.that(false,c.short_+": "+why);}case Good(m){made+=1;
+        int kg=litres(q_to(m.water.volume,1000)).of_water(sea_water()).as_kg();if(q_abs(kg-c.displacement.said().as_kg())>c.displacement.said().as_kg()/500){floats=false;}
+        int guess=wetted_guess(m.body);int slack=6;match(within(m.body,knots(10,0))){case Inside {}case Outside(_why){slack=8;}}if(q_abs(m.water.wetted-guess)>guess*slack/100){skin=false;}
+        int last=0;for(int k=6;k<=30;k+=1){int n=m.resistance(knots(k,0)).worked_out().as_newtons();if(n<=last){rising=false;}last=n;}}}}
+    t.that(ships==28&&made==CLASSES,$"{ships} ships, and a model for each of {made} classes");t.that(floats,"every hull displaces its printed weight, within 0.2%");t.that(skin,"wetted surface measured on each hull is within 6% of Holtrop's separate formula (8% for hulls outside its range)");t.that(rising,"resistance rises with speed from 6 to 30 knots for every class");
+    // Speeds foretold from printed dimensions and power, never fitted to the printed speed.
+    foretold(t,4,2700,300,"Anzac");foretold(t,5,2000,1200,"Arafura");foretold(t,6,2600,800,"Cape");foretold(t,8,1400,1500,"Huon");
+    match(model_of_class(class_(3))){case Good(m){int v=m.speed_for(kilowatts(35000),1000,THRUST).centiknots();t.that(v>=2800,$"Hobart makes the 28 knots or more printed for her: {show_2(v)}");t.that(m.notes.len()==2,"both of Hobart's printed draughts are set aside, with reasons");t.that(!m.as_printed,"and her hull draught is worked out");}case Refused(why){t.that(false,why);}}
+}
+void foretold(Tester t,int i,int printed,int slack,string name){Class_ c=class_(i);match(model_of_class(c)){case Good(m){if(let p=c.driving){int v=m.speed_for(p.said(),1000,THRUST).centiknots();int off=(v-printed)*10000/printed;t.that(q_abs(off)<=slack,name+$": foretold {show_2(v)} knots, printed {show_2(printed)}, out by {off/100}% (allowed {slack/100}%)");}}case Refused(why){t.that(false,why);}}}
+Observed<Report> letter(int mms,int kw,int at_,int seq){return observed(new Report{log:millimetres_a_second(mms),shaft:kilowatts(kw),sea:0},"test",at_,seq);}
+bool lets(Gate g,Observed<Report> o,int now){if(let r=g.admit(o,now)){return r.sequence()==o.sequence();}return false;}
+void gatekeeping(Tester t){
+    Gate g=gate();t.that(lets(g,letter(7000,3000,1000,1),1000),"a good report is admitted");t.that(!lets(g,letter(7000,3000,1000,1),1010),"the same report again is refused");t.that(lets(g,letter(7010,3000,2200,3),2200)&&lets(g,letter(7020,3000,1600,2),2300),"one that overtook another: both admitted");
+    t.that(!lets(g,letter(7000,3000,2000,4),40000),"one ten hours old is refused");t.that(!lets(g,letter(7000,3000,90000,5),40000),"one from the future is refused");t.that(!lets(g,letter(-5,3000,40000,6),40000)&&!lets(g,letter(7000,900000,40000,7),40000),"a negative speed and an impossible power are refused");
+    int through=0;for(int i=0;i<30;i+=1){if(lets(g,letter(6000,3000,50000+i*600,20+i),50000+i*600)){through+=1;}}t.near(through,9,0,"a stuck log is caught at its tenth reading; let through");t.that(lets(g,letter(6100,3000,70000,60),70000),"and believed again when it moves");
+}
+void voyages(Tester t){
+    match(model_of_class(class_(4))){case Refused(why){t.that(false,why);}case Good(m){
+        Trial a=sail(m,5,150);Trial b=sail(m,5,150);bool same=a.days.len()==b.days.len();for(int i=0;i<a.days.len()&&same;i+=1){same=a.days[i].best==b.days[i].best&&a.days[i].truth==b.days[i].truth;}t.that(same,"a voyage sailed again gives the same estimates, to the last digit");}}
+    // Held out: neither these seeds nor three of these four forms were used when the estimator's settings were chosen.
+    int judged=0;int inside=0;int noticed=0;int false_=0;int sum=0;int runs=0;
+    for(int k=0;k<4;k+=1){int i=4;if(k==1){i=3;}if(k==2){i=5;}if(k==3){i=1;}match(model_of_class(class_(i))){case Refused(why){t.that(false,why);}case Good(m){
+        int j=0;int n=0;for(int seed=1;seed<=6;seed+=1){Trial r=sail(m,seed*101+k,180);runs+=1;judged+=r.judged;inside+=r.inside;j+=r.judged;n+=r.inside;sum+=r.sum;Trial early=sail(m,seed*101+k,99);int late=r.health.resets-early.health.resets;if(late>0){noticed+=1;}false_+=early.health.resets;}
+        println($"      {m.name}: truth inside two standard deviations on {n*100/j}% of days");}}}
+    println($"      all: {judged} days, inside on {inside*1000/judged/10}.{inside*1000/judged%10}%, mean error {pc(sum/judged)}% of clean friction, alarms before the cleaning {false_}");
+    t.that(inside*100>=judged*90,"over 24 voyages never seen before, the truth is inside two standard deviations on at least 90% of days");t.near(noticed,runs,1,"voyages on which the unannounced cleaning was noticed");t.that(false_<=runs/4,$"false alarms of a change, {false_} in {runs} voyages of 99 days");
+}

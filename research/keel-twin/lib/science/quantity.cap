@@ -1,0 +1,58 @@
+// Digital twins: science/quantity. A length is not a mass. Each physical quantity is a type of its own, sealed, so the compiler
+// refuses to add tonnes to metres or to put a power where a force goes, and nobody outside this file can make one from a bare
+// number without saying the unit.
+//
+//   Length l=metres(118,0);      Speed v=knots(27,0);      Mass m=tonnes(3600);
+//   Power p=force.at_speed(v);   Length d=v.over(hours(24));
+//
+// SI inside: millimetres, kilograms, seconds, millimetres a second, newtons, watts, and fixed-point where a formula needs it.
+export opaque struct Length { int mm;
+    int as_mm(){return self.mm;}
+    int real_m(){return qn(self.mm,1000);}
+    Length plus(Length o){return new Length{mm:self.mm+o.mm};}
+    Length minus(Length o){return new Length{mm:self.mm-o.mm};}
+    Length scaled(int permille){return new Length{mm:self.mm*permille/1000};}
+    bool beyond(Length o){return self.mm>o.mm;}
+}
+export Length millimetres(int mm){return new Length{mm:mm};}
+export Length metres(int whole,int thousandths){return new Length{mm:whole*1000+thousandths};}
+export opaque struct Mass { int kg;
+    int as_kg(){return self.kg;}
+    int as_tonnes(){return (self.kg+500)/1000;}
+    Mass plus(Mass o){return new Mass{kg:self.kg+o.kg};}
+    Mass scaled(int permille){return new Mass{kg:self.kg*permille/1000};}
+    Volume in_water(Water w){return new Volume{litres:self.kg*1000/w.grams_per_litre()};}
+}
+export Mass tonnes(int t){return new Mass{kg:t*1000};}
+export Mass kilograms(int kg){return new Mass{kg:kg};}
+export opaque struct Volume { int litres; int as_litres(){return self.litres;} int real_m3(){return qn(self.litres,1000);} Mass of_water(Water w){return new Mass{kg:self.litres*w.grams_per_litre()/1000};} }
+export Volume litres(int n){return new Volume{litres:n};}
+export opaque struct Area { int cm2; int as_cm2(){return self.cm2;} int real_m2(){return qn(self.cm2,10000);} }
+export Area square_centimetres(int n){return new Area{cm2:n};}
+export opaque struct Speed { int mms;
+    int as_mms(){return self.mms;}
+    int real_ms(){return qn(self.mms,1000);}
+    int centiknots(){return (self.mms*3600+9260)/18520;}   // 1852 m an hour, exactly
+    Speed plus(Speed o){return new Speed{mms:self.mms+o.mms};}
+    Speed scaled(int permille){return new Speed{mms:self.mms*permille/1000};}
+    Length over(Duration t){return new Length{mm:self.mms*t.as_seconds()};}
+}
+export Speed knots(int whole,int hundredths){return new Speed{mms:((whole*100+hundredths)*18520+1800)/3600};}
+export Speed millimetres_a_second(int n){return new Speed{mms:n};}
+export opaque struct Duration { int s; int as_seconds(){return self.s;} int as_hours(){return self.s/3600;} }
+export Duration seconds(int n){return new Duration{s:n};}
+export Duration hours(int n){return new Duration{s:n*3600};}
+export opaque struct Force { int n; int as_newtons(){return self.n;} Force plus(Force o){return new Force{n:self.n+o.n};}
+    Power at_speed(Speed v){return new Power{w:self.n*v.as_mms()/1000};} }
+export Force newtons(int n){return new Force{n:n};}
+export opaque struct Power { int w; int as_watts(){return self.w;} int as_kw(){return (self.w+500)/1000;}
+    Power plus(Power o){return new Power{w:self.w+o.w};}
+    Power scaled(int permille){return new Power{w:self.w*permille/1000};}
+    Energy over(Duration t){return new Energy{kj:self.w/1000*t.as_seconds()};} }
+export Power kilowatts(int kw){return new Power{w:kw*1000};}
+export Power watts(int w){return new Power{w:w};}
+export opaque struct Energy { int kj; int as_kwh(){return self.kj/3600;}
+    Mass of_fuel(int grams_per_kwh){return new Mass{kg:self.kj/3600*grams_per_kwh/1000};} }
+// Sea water at 15 degrees C, ITTC: 1025.9 kg/m3 and 1.1883 mm2/s. The older 1025 and 1.1883 are what Holtrop's example uses.
+export opaque struct Water { int g_per_l;int visc; int grams_per_litre(){return self.g_per_l;} int real_density(){return qn(self.g_per_l,1);} int picoviscosity(){return self.visc;} }   // visc: 1e-10 m2/s
+export Water sea_water(){return new Water{g_per_l:1025,visc:11883};}

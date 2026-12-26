@@ -1,0 +1,35 @@
+// Keel furniture: tables. Table, CoffeeTable, Desk.
+//
+//   table()     table().of_wood(walnut_wood())     table().in_style(Style.Farmhouse).of_wood(oregon_wood())     table_of(dimensions(1800,740,900),Style.Modern,ash_wood())
+export Dimensions usual_table(Style s){if(s==Style.Windsor){return dimensions(1200,740,1200);}return dimensions(1800,740,900);}
+// Boards glued edge to edge: how broad each is, tenths of a millimetre. The joints are drawn by the grain, not cut in the shape.
+export void planked(Maker m,int part,int broad){m.f.parts[part].extra=broad*PER_MM/10;}
+export Furnishing make_table(Dimensions d,Style style,Wood wood,int fine,string name){
+    Maker m=maker(wood,fine);int x=d.wide*5;int z=d.deep*5;int h=d.high*10;bool low=d.high<560;int leg=350;int thick=280;if(low){leg=230;thick=220;}int broad=1450;P3 zz=p3(0,0,WHOLE);
+    match(style){
+        case Farmhouse{ // Planks held flat by a board across each end; four square legs, tapered on the inside.
+            int e=560;if(low){e=400;}int part=m.timber();planked(m,part,broad);m.block(part,0,h-thick/2,0,x-e,thick/2,z,ALONG_X,18);for(int s=-1;s<2;s+=2){m.eased(s*(x-e/2),h-thick/2,0,e/2-3,thick/2,z+12,ALONG_Z,18);}
+            int lx=x-e-leg/2;int lz=z-leg-150;int deep=500;if(low){deep=300;}for(int a=-1;a<2;a+=2){for(int b=-1;b<2;b+=2){m.eased(a*lx,h-thick-deep,b*lz,leg,deep,leg,ALONG_Y,20);m.stick(tenths_(a*lx,h-thick-deep*2+40,b*lz),tenths_(a*(lx+60),0,b*(lz+40)),leg-4,leg-4,leg*62/100,leg*62/100,20,zz);}m.board(a*lx,h-thick-deep+60,0,110,deep-80,lz,ALONG_Z);}
+            for(int b=-1;b<2;b+=2){m.board(0,h-thick-deep+60,b*lz,lx,deep-80,110,ALONG_X);}m.bearer("apron",lx*2/10,22,deep*2/10-16);}
+        case Shaker{ // A thin top with its edge cut away below, on legs turned to a slender foot.
+            m.top(0,h,0,x,z,thick*8/10,40,40,140,0,ALONG_X);planked(m,m.f.parts.len()-1,broad);int lx=x-leg-650;int lz=z-leg-500;if(low){lx=x-leg-250;lz=z-leg-200;}int deep=430;if(low){deep=280;}int under=h-thick*8/10;
+            for(int a=-1;a<2;a+=2){for(int b=-1;b<2;b+=2){m.eased(a*lx,under-deep-40,b*lz,leg*8/10,deep+40,leg*8/10,ALONG_Y,18);List<int> s=nums_("0 420 70 470 300 620 700 790 880 800 930 660 950 800 975 780 1000 700");for(int i=1;i<s.len();i+=2){s[i]=s[i]*leg/1000;}m.turned(tenths_(a*lx,0,b*lz),tenths_(a*lx,under-deep*2-60,b*lz),s);}m.board(a*lx,under-deep+20,0,100,deep-30,lz,ALONG_Z);}
+            for(int b=-1;b<2;b+=2){m.board(0,under-deep+20,b*lz,lx,deep-30,100,ALONG_X);}m.bearer("apron",lx*2/10,20,deep*2/10-6);}
+        case Windsor{ // A round top on one turned pillar and three or four bent feet.
+            m.top(0,h,0,x,z,thick,m_min(x,z),130,110,0,ALONG_X);planked(m,m.f.parts.len()-1,broad);int k=leg*24/10;List<int> s=nums_("0 560 60 700 130 760 170 560 185 640 205 640 220 480 300 520 450 860 560 940 650 760 720 480 735 600 755 600 770 450 900 520 1000 820");for(int i=1;i<s.len();i+=2){s[i]=s[i]*k/1000;}int base=h*20/100;
+            m.turned(tenths_(0,base-300,0),tenths_(0,h-thick-180,0),s);m.board(0,h-thick-95,0,x*62/100,95,260,ALONG_X);m.board(0,h-thick-95,0,260,94,z*62/100,ALONG_Z);
+            int n=4;int far=m_min(x,z)*68/100;for(int i=0;i<n;i+=1){int a=8192+i*WHOLE_TURN/n;int c=turn_cosine_(a);int q=turn_sine_(a);List<P3> l=new List<P3>();for(int j=0;j<4;j+=1){int r=0;int y=0;if(j==0){r=k*40/100;y=base+500;}if(j==1){r=far*38/100;y=base+420;}if(j==2){r=far*74/100;y=base*56/100;}if(j==3){r=far;y=130;}l.push(tenths_(r*c/WHOLE,y,r*q/WHOLE));}m.bent(l,nums_("175 170 160 175"),nums_("420 340 230 150"),45,p3(0,WHOLE,0));m.block(m.timber(),far*c/WHOLE,65,far*q/WHOLE,230,65,230,ALONG_X,40);}
+            m.bearer("top board",far*2/10,d.deep/2,thick/10);}
+        case Modern{ // Rounded corners, an edge that thins to nothing, round legs set at a slant into a slim frame.
+            int cr=900;if(low){cr=m_min(x,z)*7/10;}m.top(0,h,0,x,z,thick,cr,90,260,0,ALONG_X);planked(m,m.f.parts.len()-1,broad);int fx=x-1500;int fz=z-1100;if(low){fx=x-1300;fz=z-750;}int deep=300;if(low){deep=180;}int under=h-thick;List<int> s=nums_("0 480 300 640 800 960 1000 960");for(int i=1;i<s.len();i+=2){s[i]=s[i]*leg*8/10000;}
+            for(int a=-1;a<2;a+=2){for(int b=-1;b<2;b+=2){m.turned(tenths_(a*(fx+h/11),0,b*(fz+h/16)),tenths_(a*(fx-90),under-10,b*(fz-60)),s);}m.bent(points_(tenths_(a*fx,under-deep,-fz),tenths_(a*fx,under-deep+30,0),tenths_(a*fx,under-deep,fz)),nums_("105 105 105"),scaled_(nums_("1000 900 1000"),deep),60,p3(0,WHOLE,0));}
+            for(int b=-1;b<2;b+=2){m.bent(points_(tenths_(-fx,under-deep,b*fz),tenths_(0,under-deep+40,b*fz),tenths_(fx,under-deep,b*fz)),nums_("105 105 105"),scaled_(nums_("1000 860 1000"),deep),60,p3(0,WHOLE,0));}m.bearer("rail",fx*2/10,21,deep*2/10*86/100);}
+    }
+    return m.done(name,d,d.high);}
+export List<int> scaled_(List<int> l,int by){for(int i=0;i<l.len();i+=1){l[i]=l[i]*by/1000;}return l;}
+
+export Furnishing make_desk(Dimensions d,Style style,Wood wood,int fine){Maker m=maker(wood,fine);int x=d.wide*5;int z=d.deep*5;int h=d.high*10;int box=700;int under=h-240;m.top(0,h,0,x,z,240,m_min(400,z),60,60,0,ALONG_X);planked(m,m.f.parts.len()-1,1300);
+    int bx=x-260;int bz=z-240;for(int s=-1;s<2;s+=2){m.board(s*(bx-90),under-box,0,90,box,bz,ALONG_Z);}m.board(0,under-box,bz-90,bx-180,box,90,ALONG_X);m.board(0,under-box*2+60,0,bx-180,60,bz,ALONG_X);
+    int n=m_clamp(d.wide/480,2,4);int each=(bx-180)*2/n;for(int i=0;i<n;i+=1){int cx=-(bx-180)+each*i+each/2;m.eased(cx,under-box+30,-bz+95,each/2-22,box-110,95,ALONG_X,12);if(i>0){m.board(cx-each/2,under-box,0,12,box-20,bz-200,ALONG_Z);}if(style!=Style.Modern){m.knob(cx,under-box+30,-bz+8,120,style!=Style.Shaker);}else{m.eased(cx,under-120,-bz-10,each/7,28,60,ALONG_X,12);}}
+    for(int a=-1;a<2;a+=2){for(int b=-1;b<2;b+=2){if(style==Style.Farmhouse){m.stick(tenths_(a*(bx-230),under-box*2+100,b*(bz-230)),tenths_(a*(bx-230),0,b*(bz-230)),230,230,150,150,20,p3(0,0,WHOLE));}else{int out_=0;if(style==Style.Modern){out_=420;}m.lathe(a*(bx-330+out_),0,b*(bz-330+out_/2),a*(bx-330),under-box*2+100,b*(bz-330),"0 100 400 145 900 215 1000 215");}}}
+    m.bearer("top",d.wide-90,d.deep,24);return m.done("desk",d,d.high);}

@@ -1,0 +1,85 @@
+// Stage 1 held to known answers. Prints what was measured, what theory says and the error, whether or not the check passes; ends
+// with status 1 if any fails. Tolerances were set before the first run: 100 parts in a million at 240 steps a second for anything
+// with a formula.
+int main(){
+    Tester t=new Tester{passed:0,failed:0};edges(t);falling(t);tumbling(t);pendulums(t);rods(t);slipping(t);rolling(t);unlike(t);again(t);
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
+void edges(Tester t){
+    int top=2047*F_ONE;t.that(f_mul(top,F_ONE)==top&&f_mul(-top,F_ONE)==-top&&f_mul(512*F_ONE,3*F_ONE)==1536*F_ONE,"f_mul is exact at 2,047 either side of nought, the edge of its range");
+    t.that(f_mul(FASTEST,F_ONE)+f_mul(FASTEST,F_ONE)==1024*F_ONE&&f_div(top,F_ONE)==top,"two products of 512 add up, and f_div holds 2,047");
+    int bad=0;for(int i=1;i<20000;i+=1){int a=(i*7919%2000003-1000001)*33;int b=(i*104729%2000003-1000001)*57;int e=f_mul(a,b)*F_ONE-a*b;if(f_abs(e)>F_HALF){bad+=1;}}t.that(bad==0,"f_mul is within half of its last place, 19,999 pairs");
+    t.that(f_length(3*F_ONE,4*F_ONE,0)==5*F_ONE&&f_length(1<<58,0,0)==(1<<58),"length of a vector, small and at 2^58");
+    Rigid b=solid_ball(si(1,1),si(1,200));b.moving(FASTEST,-FASTEST,FASTEST);b.spinning(0,FASTEST,0);World w=world(240);int i=w.add(b);w.gravity(0,0,0);w.run(2400);
+    int lost=f_abs(w.bodies[i].px-(5120<<32))*1000/4294967;int slow=f_abs(w.bodies[i].wy-FASTEST);t.that(lost<=1000&&slow<=64,$"a 5 mm ball at 512 m/s along each axis and 512 radians a second flies 5,120 m in ten seconds, to {lost} thousand-millionths of a metre (allowed 1,000); its spin is out by {slow} of its last place");
+}
+void falling(Tester t){
+    World w=world(240);int b=w.add(solid_ball(si(3,1),si(1,10)));w.run(720);t.near(-(w.bodies[b].py>>4),STANDARD_G*9/2,100,"free fall for 3 s, metres");t.near(-w.bodies[b].vy*4,STANDARD_G*3,100,"and its speed, m/s");
+    // Range at three angles: where it comes back to the height it left, between steps by straight line.
+    for(int k=0;k<3;k+=1){int deg=30+15*k;int an=f_to_q(turn_of(deg,1));World u=world(240);int c=u.add(solid_ball(si(1,1),si(1,10)));Rigid p=u.bodies[c];p.moving(q_to_f(q_mul(q_int(30),q_cos(an))),q_to_f(q_mul(q_int(30),q_sin(an))),0);
+        int lx=0;int ly=0;for(int i=0;i<4000&&p.py>=0;i+=1){lx=p.px;ly=p.py;u.step();}int range=(lx>>4)+q_mul(q_div(ly,ly-p.py),(p.px-lx)>>4);
+        t.near(range,q_div(q_mul(q_int(900),q_sin(2*an)),STANDARD_G),100,$"range of a shot at 30 m/s and {deg} degrees, metres");}
+}
+void tumbling(Tester t){
+    // A brick thrown spinning about its middle axis, the unstable one.
+    World w=world(240);w.gravity(0,0,0);Rigid b=solid_block(si(2,1),si(1,10),si(5,100),si(3,100));b.spinning(si(1,100),si(10,1),si(1,100));int _i=w.add(b);w.load();int sx=b.sx;int sy=b.sy;int sz=b.sz;int e=w.energy();int early=0;int late=0;int flips=0;bool up=true;
+    for(int k=0;k<144000;k+=1){w.step();int d=q_abs(ppm(w.energy(),e));if(k<14400){early=q_max(early,d);}if(k>=129600){late=q_max(late,d);}int along=f_mul(b.m12,sx)+f_mul(b.m22,sy)+f_mul(b.m32,sz);if(up&&along< -si(5,1)){up=false;flips+=1;}if(!up&&along>si(5,1)){up=true;flips+=1;}}
+    t.that(b.sx==sx&&b.sy==sy&&b.sz==sz,$"a brick tumbling for ten minutes, turning end for end {flips} times: angular momentum the same to the last bit");
+    t.that(flips>100&&late<=early*3/2+1&&early<=1000,$"its energy strays by {early} parts in a million in the first minute and {late} in the last: it does not drift");
+    // A drum spinning about its own axis and a little across it: its axis goes round the angular momentum at s radians a second.
+    World u=world(240);u.gravity(0,0,0);Rigid d=solid_drum(si(2,1),si(1,10),si(2,10));d.spinning(si(3,1),0,si(40,1));int _j=u.add(d);int s=f_length(d.sx,d.sy,d.sz);int nx=f_div(d.sx,s);int nz=f_div(d.sz,s);u.run(2400);
+    // Turn z about n by s times 10 s (Rodrigues): z cos + (n x z) sin + n (n.z)(1 - cos).
+    int a=f_to_q(s)*10;int c=q_to_f(q_cos(a));int g=q_to_f(q_sin(a));int one=F_ONE-c;int x=f_mul(f_mul(nx,nz),one);int y=-f_mul(nx,g);int z=c+f_mul(f_mul(nz,nz),one);
+    int off=f_length(d.m13-x,d.m23-y,d.m33-z);t.that(off<=si(1,10000),$"a spinning drum's axis after ten seconds of free precession is {f_to(off,1000000)} millionths of a radian from theory (allowed 100)");
+}
+void pendulums(Tester t){
+    int k=solid_ball(si(1,1),si(1,20)).k>>12;
+    for(int i=0;i<4;i+=1){int deg=5;if(i==1){deg=30;}if(i==2){deg=90;}if(i==3){deg=150;}int a=turn_of(deg,1);t.near(swing_time(hung(240,a),1,20),true_period(Q_ONE,k,f_to_q(a)),100,$"period of a 1 m pendulum let go at {deg} degrees, seconds");}
+    // Halving the step should quarter the error.
+    int a=turn_of(90,1);int want=true_period(Q_ONE,k,f_to_q(a));int e1=q_to(q_div(swing_time(hung(60,a),1,20)-want,want),100000000);int e2=q_to(q_div(swing_time(hung(120,a),1,20)-want,want),100000000);int r=e1*100/f_most(f_abs(e2),1)*sign_(e2);t.that(r>=350&&r<=450,$"at 60 and 120 steps a second the period is out by {e1/100} and {e2/100} parts in a million: {r/100}.{r%100/10} times smaller for half the step (4 expected)");
+    World w=hung(240,a);int e=w.energy();int deep=Q_ONE;deep=q_mul(deep,STANDARD_G);int early=0;int late=0;int gap=0;
+    for(int i=0;i<864000;i+=1){w.step();int d=q_to(q_div(q_abs(w.energy()-e),deep),100000000);if(i<14400){early=q_max(early,d);}if(i>=849600){late=q_max(late,d);}Rigid b=w.bodies[1];gap=f_most(gap,f_abs(f_length(b.x(),b.y(),b.z())-F_ONE));}
+    t.that(late<=early*3/2+10&&early<=10000,$"swinging for an hour, its energy strays by {early} parts in a hundred million of m g l in the first minute and {late} in the last");
+    t.that(gap<=si(1,100000),$"and the rod is never more than {f_to(gap,1000000000)} thousand-millionths of a metre too long or short");
+}
+int sign_(int a){if(a<0){return -1;}return 1;}
+void rods(Tester t){
+    // Small swings of two equal thin rods: w2 = 3 g/l (1 -+ 2/root 7). These rods are 40 mm thick, so the two rates are worked out
+    // for k = (l2 + 4 h2)/12 instead: roots of det(K - w2 M) = 0.
+    int k=solid_block(si(1,1),si(1,50),si(1,2),si(1,50)).k3>>12;int m11=Q_ONE*5/4+k;int m12=Q_ONE/2;int m22=Q_ONE/4+k;int c1=STANDARD_G*3/2;int c2=STANDARD_G/2;
+    int aa=q_mul(m11,m22)-q_mul(m12,m12);int bb=q_mul(c1,m22)+q_mul(c2,m11);int cc=q_mul(c1,c2);int root=q_sqrt(q_mul(bb,bb)-4*q_mul(aa,cc));
+    for(int i=0;i<2;i+=1){int w2=q_div(bb-root,2*aa);string which="slow";if(i==1){w2=q_div(bb+root,2*aa);which="quick";}
+        int shape=q_div(c1-q_mul(w2,m11),q_mul(w2,m12));int one=turn_of(1,10);World w=two_rods(240,one,q_to_f(q_mul(f_to_q(one),shape)));
+        t.near(swing_time(w,1,10),q_div(2*HALF_TURN,q_sqrt(w2)),100,"double pendulum of rods, "+which+" small swing, period in seconds");}
+    // Let go high it is chaotic, and turns at up to 20 radians a second. The error in its energy should go with the square of the step and not grow.
+    int quick=stray(t,240);int fine=stray(t,480);t.that(fine<=1000,$"at 480 steps a second that is under a thousandth");t.that(quick*10>=fine*25&&quick*10<=fine*60,$"and half the step makes it {quick*10/fine/10}.{quick*10/fine%10} times smaller (4 expected; chaos makes it uneven)");
+}
+int stray(Tester t,int hz){World w=two_rods(hz,turn_of(120,1),turn_of(170,1));int e=w.energy();int early=0;int late=0;int n=hz*600;for(int i=0;i<n;i+=1){w.step();int d=q_to(q_div(q_abs(w.energy()-e),2*STANDARD_G),1000000);if(i<n/10){early=q_max(early,d);}if(i>=n*9/10){late=q_max(late,d);}}
+    t.that(late<=early*2+10,$"double pendulum let go high, ten minutes at {hz} steps a second: energy strays by {early} parts in a million of its scale in the first minute and {late} in the last");return early;}
+void slipping(Tester t){
+    // The steepest slope on which a block stays put, by halving: put down, given ten seconds; staying means under a tenth of a millimetre.
+    for(int i=0;i<4;i+=1){int mu=si(1+2*i,10);int lo=0;int hi=turn_of(60,1);for(int k=0;k<16;k+=1){int m=(lo+hi)/2;World w=on_slope(solid_block(si(1,1),si(1,10),si(5,100),si(1,10)),240,m,mu,si(5,100));Rigid b=w.bodies[1];int x=b.px;int y=b.py;w.run(2400);if(gone(b,x,y)<qn(1,10000)){lo=m;}else{hi=m;}}
+        int a=0;int z=f_to_q(turn_of(60,1));for(int k=0;k<28;k+=1){int m=(a+z)/2;if(q_sin(m)<q_mul(f_to_q(mu),q_cos(m))){a=m;}else{z=m;}}
+        int off=(f_to_q(lo)-a)*180;t.that(q_abs(q_div(off,HALF_TURN))<=qn(1,100),$"friction 0.{1+2*i}: a block slips past "+millionths(q_div(f_to_q(lo)*180,HALF_TURN))+" degrees; theory "+millionths(q_div(a*180,HALF_TURN))+" (allowed 0.01)");}
+    World s=on_slope(solid_block(si(5,1),si(1,10),si(5,100),si(1,10)),240,turn_of(30,1),si(3,10),si(5,100));int an=f_to_q(turn_of(30,1));t.near(pull_down(s,3),q_mul(STANDARD_G,q_sin(an)-q_mul(qn(3,10),q_cos(an))),100,"a block sliding down 30 degrees with friction 0.3, m/s2");
+    World w=on_slope(solid_block(si(5,1),si(1,10),si(5,100),si(1,10)),240,turn_of(20,1),si(5,10),si(5,100));Rigid b=w.bodies[1];int x=b.px;int y=b.py;w.run(14400);int far=q_to(gone(b,x,y),1000000000);t.that(far<=1000,$"a block that should stay, on 20 degrees with friction 0.5, creeps {far} thousand-millionths of a metre in a minute (allowed 1,000)");
+}
+void rolling(Tester t){
+    int an=turn_of(20,1);int g=q_mul(STANDARD_G,q_sin(f_to_q(an)));int r=si(1,10);
+    t.near(pull_down(on_slope(solid_ball(si(1,1),r),240,an,si(6,10),r),3),g*5/7,100,"a solid ball rolling down 20 degrees, 5/7 g sin, m/s2");
+    t.near(pull_down(on_slope(solid_drum(si(1,1),r,si(2,10)),240,an,si(6,10),r),3),g*2/3,100,"a solid cylinder rolling down 20 degrees, 2/3 g sin, m/s2");
+    // Too steep to grip: friction mu slows the ball and spins it up at 5/2 mu g cos / r.
+    int st=turn_of(45,1);int c=q_mul(STANDARD_G,q_cos(f_to_q(st)));World w=on_slope(solid_ball(si(1,1),r),240,st,si(1,10),r);t.near(pull_down(w,2),q_mul(c,qn(9,10)),100,"a ball on 45 degrees with friction 0.1 slides as it rolls, m/s2");t.near(-f_to_q(w.bodies[1].wz)/2,c*5/2,100,"and gains spin, radians a second each second");
+    // The same arithmetic for a marble of 4 g and a roller of 60 tonnes, in one world.
+    World v=on_slope(solid_ball(si(4,1000),si(7,1000)),240,an,si(6,10),si(7,1000));Rigid big=solid_drum(si(60000,1),si(1,1),si(2,1));big.put(q_to_f(q_sin(f_to_q(an))),q_to_f(q_cos(f_to_q(an))),si(10,1));int j=v.add(big);v.load();Rigid m=v.bodies[1];int x=m.px;int y=m.py;int p=big.px;int q=big.py;v.run(720);
+    t.near(2*gone(m,x,y)/9,g*5/7,1000,"a 4 g marble in the same world as the next, fifteen million times lighter, m/s2");t.near(2*gone(v.bodies[j],p,q)/9,g*2/3,100,"a 60 tonne roller, m/s2");
+}
+void unlike(Tester t){
+    // A 10 g ball and a 10 tonne one pinned together and thrown spinning, touching nothing: their momentum and angular momentum must not change.
+    World w=world(240);w.gravity(0,0,0);Rigid a=solid_ball(si(1,100),si(2,100));Rigid b=solid_ball(si(10000,1),si(1,1));b.put(si(12,10),0,0);b.spinning(0,si(2,1),si(1,1));a.moving(0,si(-12,10),si(24,10));int i=w.add(a);int j=w.add(b);w.pin(i,j,si(2,100),0,0);w.load();w.run(1);
+    int px=heft(a.vx,b.vx);int py=heft(a.vy,b.vy);int pz=heft(a.vz,b.vz);w.run(14400);int off=q_abs(heft(a.vx,b.vx)-px)+q_abs(heft(a.vy,b.vy)-py)+q_abs(heft(a.vz,b.vz)-pz);int apart=f_length(a.x()-b.x(),a.y()-b.y(),a.z()-b.z())-f_length(si(12,10),0,0);
+    t.that(q_to(off,1000000)<=1000,$"10 g pinned to 10 tonnes, spinning together for a minute: momentum changes by {q_to(off,1000000)} millionths of a kg m/s (allowed 1,000)");t.that(f_abs(apart)<=si(1,100000)*100,$"their centres stay as far apart to {f_to(f_abs(apart),1000000)} millionths of a metre");
+}
+int heft(int a,int b){return q_mul(qn(1,100),f_to_q(a))+q_mul(q_int(10000),f_to_q(b));}
+World muddle(){World w=two_rods(240,turn_of(100,1),turn_of(-60,1));w.slope_at(turn_of(12,1),si(4,10),0,si(-3,1),0);for(int i=0;i<12;i+=1){Rigid b=solid_block(si(1+i%3,2),si(1,10),si(6,100),si(2,10));b.put(si(i,2),si(20+i,10),si(i%4,1));b.turned(F_ONE,i*F_ONE/3,F_ONE/2,turn_of(37*i,1));b.spinning(si(i,1),si(3,1),0);int _i=w.add(b);}w.load();return w;}
+void again(Tester t){World a=muddle();World b=muddle();a.run(5000);b.run(5000);t.that(a.checksum()==b.checksum(),$"a muddle of 14 bodies run twice for 5,000 steps: the same checksum, {a.checksum()}");b.bodies[3].vx+=1;a.run(100);b.run(100);t.that(a.checksum()!=b.checksum(),"and one speed changed by its last bit changes it");}

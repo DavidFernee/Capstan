@@ -1,0 +1,80 @@
+// Keel materials: change. What damp, warmth, cold, fire, weather, time and repetition do to a material's figures.
+//
+//   int b=damp_timber(dry_bending,green_bending,q_int(18),MEETS);      its strength at 18% moisture
+//   b=warm_timber(b,BENDING,q_int(18),q_int(35));                       and at 35 degrees
+//   b=q_mul(b,held_share(q_int(3600)));                                 and under a load left on for an hour
+//
+// UNITS as in load.cap, and: moisture per cent of the timber's dry weight; warmth degrees Celsius; time seconds, minutes or years as each says; rust thousandths of a millimetre;
+// expansion millionths per K. Numbers are science/real's, and long bare constants are natural logarithms in the same count. Arguments from nought up, but degrees, which may be under it. Nothing here allocates, and nothing stops the program: an answer
+// too big comes back as FULL. Figures read in a source name it; what is ASSUMED says so.
+int slides(int x,int x0,int y0,int x1,int y1){if(x<=x0){return y0;}if(x>=x1){return y1;}return y0+q_mul(q_div(x-x0,x1-x0),y1-y0);}      // a straight line from one point to the next
+int change_deg_(int whole){return q_int(whole);}
+
+// DAMP. Wood Handbook, chapter 5, equation 5-3: a figure goes by equal ratios for equal steps of moisture, from its green value at the moisture where drying begins to tell (MEETS, 25%, unless the
+// species' own is known: table 5-13 has 21 to 28) to its value at 12%. Under 8% it is answered as at 8. The Handbook says it is not for strength pulled across the grain.
+export const int MEETS=6710886400;                                         // 25
+export int damp_timber(int dry_,int green_,int moisture,int meets){if(moisture>=meets){return green_;}int room=q_max(meets-change_deg_(12),Q_ONE);int m=q_max(moisture,change_deg_(8));return up(lg(dry_)+q_mul(lg(dry_)-lg(green_),q_div(change_deg_(12)-m,room)));}
+// WARM TIMBER. Table 5-15: change from 20 degrees to -50 and to 50, by how damp it is, and a straight line between. Good to 50; carried on to 100 and no further. What long heat ruins is left out.
+// The table has no stiffness for green timber over 20 degrees: that for 12% is used. A property it does not have, or that this does not know, comes back unchanged.
+export int warm_timber(int value,int property,int moisture,int celsius){int cold=0;int hot=0;
+    if(property==BENDING){if(moisture<change_deg_(8)){cold=18;hot=10;}else if(moisture<qn(165,10)){cold=35;hot=20;}else if(moisture<MEETS){cold=60;hot=25;}else{cold=110;hot=25;}}
+    else if(property==STIFFNESS){if(moisture<change_deg_(6)){cold=11;hot=6;}else if(moisture<MEETS){cold=17;hot=7;}else{cold=50;hot=7;}}
+    else if(property==CRUSH){if(moisture<change_deg_(6)){cold=20;hot=10;}else{cold=50;hot=25;}}
+    else if(property==CRUSH_ACROSS||property==STIFFNESS_ACROSS){hot=35;}
+    if(celsius<change_deg_(20)){return q_mul(value,Q_ONE+q_mul(qn(cold,7000),change_deg_(20)-q_max(celsius,change_deg_(-50))));}
+    return q_mul(value,q_max(Q_ONE-q_mul(qn(hot,3000),q_min(celsius,change_deg_(100))-change_deg_(20)),0));}
+// HELD. What timber bears, over what it bears in a five-minute test, when the load stays on so many seconds: chapter 5 gives 1.10 for one second and 0.60 for ten years. A straight line on the
+// logarithm of time through those three, and on past the last; never over 1.10. Loads that come and go add up.
+export int held_share(int seconds){if(seconds<=Q_ONE){return qn(11,10);}int l=lg(seconds);int five=1531097450;
+    if(l<five){return qn(11,10)-q_div(l,five)/10;}return q_max(Q_ONE-q_mul(q_div(l-five,3722160292),qn(4,10)),0);}
+
+// HOT STEEL. How much of its yield stress and stiffness carbon steel keeps: EN 1993-1-2, table 3.1, as https://steelcalculator-dev.pages.dev/reference/thermal-action/ gives it
+// (seen in a search extract; a second page of that site differs over stiffness past 500 degrees, and worked examples in New Steel Construction, April 2024, agree with this one). Nought by 1,200 degrees.
+export int hot_steel_yield(int celsius){int t=celsius;if(t<change_deg_(500)){return slides(t,change_deg_(400),Q_ONE,change_deg_(500),qn(78,100));}if(t<change_deg_(600)){return slides(t,change_deg_(500),qn(78,100),change_deg_(600),qn(47,100));}if(t<change_deg_(700)){return slides(t,change_deg_(600),qn(47,100),change_deg_(700),qn(23,100));}
+    if(t<change_deg_(800)){return slides(t,change_deg_(700),qn(23,100),change_deg_(800),qn(11,100));}if(t<change_deg_(900)){return slides(t,change_deg_(800),qn(11,100),change_deg_(900),qn(6,100));}return slides(t,change_deg_(900),qn(6,100),change_deg_(1200),0);}
+export int hot_steel_stiffness(int celsius){int t=celsius;if(t<change_deg_(500)){if(t<change_deg_(400)){return slides(t,change_deg_(100),Q_ONE,change_deg_(400),qn(7,10));}return slides(t,change_deg_(400),qn(7,10),change_deg_(500),qn(6,10));}if(t<change_deg_(600)){return slides(t,change_deg_(500),qn(6,10),change_deg_(600),qn(31,100));}
+    if(t<change_deg_(700)){return slides(t,change_deg_(600),qn(31,100),change_deg_(700),qn(13,100));}if(t<change_deg_(800)){return slides(t,change_deg_(700),qn(13,100),change_deg_(800),qn(9,100));}return slides(t,change_deg_(800),qn(9,100),change_deg_(1200),0);}
+// CHAR. How deep a flat face of timber burns, m, in so many minutes of a full fire. chars_deep is EN 1995-1-2: 0.65 mm a minute, or 0.5 for hardwood over 450 kg/m3. burns_deep goes by density at 12% moisture, as AS 1720.4 does:
+// 0.4 + (280 / density)^2. Both as Cachim and Franssen give them (https://orbi.uliege.be/handle/2268/15085, seen in a search extract). What is under the char keeps its strength. Densities under 250 count as 250. Against twenty timbers burnt in a furnace
+// (Njankouo and others 2005) burns_deep is out by 15% on average and 40% at worst, and chars_deep by 13%.
+export int burns_deep(int minutes,int density){int k=q_div(q_int(280),q_max(density,q_int(250)));return q_mul(minutes,qn(4,10)+q_mul(k,k))/1000;}
+export int chars_deep(int minutes,bool dense){int rate=qn(65,100);if(dense){rate=qn(5,10);}return q_mul(minutes,rate)/1000;}
+
+// RUST. The first year's loss from bare metal in the open, thousandths of a millimetre, least and greatest for each kind of air, C1 indoors to C5 on a surf coast: EN ISO 9223, as
+// https://doi.org/10.3390/ma14185219 gives it. After that it slows: so many years' loss is the first year's times years to a power, 0.523 for steel and 0.813 for zinc, ISO 9224's, from memory: ASSUMED. It is published as usually
+// between 0.5 and 1 (https://doi.org/10.3390/ma17246211), so a bad site can lose several times this in 20 years.
+export const int STEEL_SLOWS=140391743;export const int ZINC_SLOWS=218238026;
+export int first_rust(int air,bool zinc,bool most){int k=air;if(!most){k-=1;}if(k<1){return 0;}int t=0;if(zinc){t=84;if(k==1){t=1;}else if(k==2){t=7;}else if(k==3){t=21;}else if(k==4){t=42;}}else{t=2000;if(k==1){t=13;}else if(k==2){t=250;}else if(k==3){t=500;}else if(k==4){t=800;}}return qn(t,10);}
+export int rusts_away(int first,int years,int slows){if(years<=0){return 0;}return up(lg(first)+q_mul(lg(years),slows));}
+
+// TIRE. A stress put on and taken off, or turned about, breaks metal long before its strength does. The stress swings so far each way: 0.9 of the strength in tension for 1,000 swings, `share` of it at `knee`
+// swings, and a straight line on logarithms between (http://www.engineering.iastate.edu/~gkstarns/me325/fatigue_1.pdf, seen in a search extract). Steel under its share never breaks; aluminium goes on tiring. For
+// smooth polished bars in dry air: notches, rust, welds and salt water all make it far worse, and are left out. Timber's share is the Wood Handbook's, table 5-17, turned about; its 0.9 at 1,000 is ASSUMED.
+// What a shape or a finish leaves of a steel's resting swing, over a smooth polished bar's: Moore and Kommers, University of Illinois, 1921, for 0.49 carbon steel (https://www.ideals.illinois.edu/items/5148). Multiply `share` or the swing by it.
+export const int SQUARE_SHOULDER=0;export const int SHARP_NOTCH=1;export const int SMALL_FILLET=2;export const int ROUGH_TURNED=3;
+export int shape_rests(int shape){if(shape==SQUARE_SHOULDER){return qn(49,100);}if(shape==SHARP_NOTCH){return qn(40,100);}if(shape==SMALL_FILLET){return qn(92,100);}return qn(82,100);}
+export opaque struct Tires { int share;int ln_knee;bool rests;
+    // The swing that breaks it after so many, MPa.
+    int bears(int pull,int swings){int l=q_max(lg(swings),0);int first=1854286438;if(l<=first){return up(lg(pull)-q_mul(q_div(l,first),28282498));}if(self.rests&&l>=self.ln_knee){return q_mul(pull,self.share);}
+        return up(lg(pull)-28282498-q_mul(q_div(l-first,self.ln_knee-first),-28282498-lg(self.share)));}
+    // How many swings it bears: FULL if they never break it.
+    int lasts(int pull,int swing){if(swing<=0){return FULL;}if(swing>=pull){return Q_ONE;}int first=1854286438;int d=lg(pull)-lg(swing);if(self.rests&&d>= -lg(self.share)){return FULL;}if(d<=28282498){return up(q_mul(q_div(d,28282498),first));}
+        return up(q_min(first+q_mul(q_div(d-28282498,-28282498-lg(self.share)),self.ln_knee-first),LN_FULL));}
+}
+export Tires steel_tires(){return new Tires{share:qn(5,10),ln_knee:3708572876,rests:true};}                    // 0.5 at 1,000,000, for strengths up to 1,400 MPa
+export Tires aluminium_tires(){return new Tires{share:qn(4,10),ln_knee:5376794035,rests:false};}               // 0.4 at 500 million, for strengths under 330 MPa
+export Tires timber_tires(){return new Tires{share:qn(3,10),ln_knee:4621574847,rests:false};}                  // 0.3 at 30 million, of its strength in bending
+// A swing about a steady pull is as bad as a greater one about nothing: Goodman's rule. And how much of its life so many swings use up, to be added to what is used: at 1 it breaks (Miner).
+export int swing_worth(int swing,int steady,int pull){if(steady<=0){return swing;}if(steady>=pull){return FULL;}return up(lg(swing)-lg(Q_ONE-q_div(steady,pull)));}
+export int life_used(int swings,int lasts_){if(lasts_>=FULL){return 0;}return up(lg(swings)-lg(lasts_));}
+
+// WARMTH. Growth of a length, m; the stress in something held at both ends, MPa, pressed if warmed; watts through a wall; degrees that so many joules warm it by; and the sudden chill of its face that cracks
+// something brittle, in degrees. That is for a chill so fierce that the face is cold before the inside knows: ice water on a thick plate at the least. chill_share says how much of that stress a real one makes, from how fast
+// the heat leaves the face, W/m2 K (moving air 10 to 600, water some thousands), half the plate's thickness if chilled on both sides, and what it conducts: Manson's fit for a flat plate, its numbers from memory, ASSUMED.
+// The degrees it bears are chill_cracks over chill_share.
+export int grows_by(int swells,int degrees_,int long_){int g=up(lg(swells)+lg(q_abs(degrees_))+lg(long_)-MILLION);if(degrees_<0){return -g;}return g;}
+export int held_stress(int stiff,int swells,int degrees_){return up(lg(stiff)+lg(swells)+lg(q_abs(degrees_))-MILLION);}
+export int heat_through(int conducts,int area,int thick,int degrees_){return up(lg(conducts)+lg(area)+lg(q_abs(degrees_))-lg(thick));}
+export int warms_by(int joules,int kilograms,int heat){return up(lg(joules)-lg(kilograms)-lg(heat));}
+export int chill_cracks(int strength,int stiff,int swells,int poisson){return up(lg(strength)+lg(Q_ONE-poisson)+MILLION-lg(stiff)-lg(swells));}
+export int chill_share(int leaves,int half_thick,int conducts){if(leaves<=0||half_thick<=0){return 0;}int l=lg(leaves)+lg(half_thick)-lg(conducts);int slow=up(316392791-l);if(slow>=FULL/2){return 0;}return q_min(q_div(Q_ONE,q_max(Q_ONE*3/2+slow-up(-up(LN_8+LN_2-l))/2,Q_ONE)),Q_ONE);}

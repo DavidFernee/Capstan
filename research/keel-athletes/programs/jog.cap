@@ -1,0 +1,17 @@
+// Somebody at a jog, in plain clay from half in front and from the side, so that what sways can be seen: not a picture of anybody.
+//     jog WHO FRAME HIGH         writes jog.png, frame 0 to 23 of one stride of 720 ms. WHO: 0 a man of 104 kg, 1 a woman of 88 kg, 2 a lean man. HOLD as a fourth word keeps the fat stiff.
+const int STRIDE=720;const int FRAMES=24;
+int word_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+Stance passing(){Stance p=jogging();p.pelvis(0,6,0);p.chest(0,9,0);p.head(0,3,0);p.thigh(0,4,-98,18);p.shin(0,1,-97,-22);p.foot(0,8,-8,97);p.thigh(1,-4,-94,34);p.shin(1,-2,-40,-91);p.foot(1,-4,-80,-50);for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*26,-95,-16);p.forearm(s,-a*10,-6,98);p.hand(s,-a*12,2,98);}return p;}
+// The stance at a moment of the stride: off one foot, over the other, and the same again on the other side.
+Stance at_stride(int ms){ms=ms%STRIDE;int part=STRIDE/4;int k=ms/part;int u=(ms-k*part)*1000/part;Stance a=jogging();Stance b=mirrored(passing());if(k>=2){a=mirrored(a);b=mirrored(b);}if(k%2==0){return stance_between(a,b,u,1000);}if(k==1){return stance_between(b,mirrored(jogging()),u,1000);}return stance_between(b,jogging(),u,1000);}
+Rig striding(Physique b,int ms){Rig r=rigged(b,at_stride(ms));int up=turn_cosine_(WHOLE_TURN/STRIDE*(ms*2%STRIDE));int hips=b.tall*b.legs/1000-30+((up*38)>>20);r.shift(0,hips*PER_MM-r.pelvis.o.y,0);return r;}
+int main(){List<Tainted> l=args(3,4,8);if(l.len()<3){return 2;}int who=word_(l[0],2);int frame=word_(l[1],FRAMES-1);int high=word_(l[2],1000);if(who<0||frame<0||high<100){return 2;}
+    Physique b=weighed(adult_of(Grown.Man,1760,104,46).trained(320));if(who==1){b=weighed(adult_of(Grown.Woman,1640,88,44).trained(250));}if(who==2){b=weighed(adult_of(Grown.Man,1820,84,25).trained(800));}
+    // two strides first, so that the sway has settled into its own rhythm
+    Swaying s=swaying();int end=STRIDE*2+frame*STRIDE/FRAMES;Rig r=striding(b,0);for(int ms=0;ms<=end;ms+=10){r=striding(b,ms);s.live(b,r,10);}if(l.len()==4){r.felt=pads_at_rest();}
+    Clay q=body_clay(b,r);headed(q,b,r,looks(5),plain_looks(27).mane);OwnSkin own=hide_of(b,3,r);middle_under(own,q,b,r);P3 o=r.waist.o;Cast c=q.mould(128,0,p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000));muscled(c,own,b,r);
+    int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int wide=high*70/100;Pixmap x=new_pixmap(wide*2,high);P3 mid=p3(0,b.tall*PER_MM*52/100,r.pelvis.o.z);int dot=b.tall*PER_MM*116/100/high;
+    for(int v=0;v<2;v+=1){Seen e=easel(x,v*wide,0,wide,high,dot,30+v*60,0,mid);List<P3> at=new List<P3>();List<P3> n=new List<P3>();for(int i=0;i<c.f.pos.len();i+=3){at.push(e.at_(c.f.pos[i],c.f.pos[i+1],c.f.pos[i+2]));n.push(e.facing_(c.f.nor[i],c.f.nor[i+1],c.f.nor[i+2]));}
+        for(int t=0;t<c.f.tri.len();t+=3){int i=c.f.tri[t];int j=c.f.tri[t+1];int k=c.f.tri[t+2];int g=c.near[i];int kind=0;P3 p=p3(c.f.pos[i*3],c.f.pos[i*3+1],c.f.pos[i*3+2]);P3 a=r.pelvis.back(p);if(g==100&&a.y<70*per){kind=2;}if(g==50||g==51){P3 u=r.thigh[g-50].back(p);if(u.y> -150*per&&a.y<70*per){kind=2;}}if(b.woman&&g==100){int up=r.chest.back(p).y-sy;if(up<-30*per&&up> -215*per){kind=2;}}e.put(at[i],at[j],at[k],n[i],n[j],n[k],0,0,0,kind);}}
+    if(let here=host_start_directory("write,create")){if(!png_write(here,"jog.png",x)){return 1;}}return 0;}

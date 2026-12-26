@@ -20,3 +20,5 @@
 - Research prototype (`research/keel-hair/`): every style that a shared person can be given was drawn and looked at. Afros are round, short sides lie
   to the head, long tops are blended into them, short locs hang, waves stay off the face, and loose hairs of a ponytail no longer crawl over a shirt.
   Ten styles that are not good enough yet are no longer given to anybody. A curly top with a fade no longer stops the program on some heads.
+- Research prototypes (`research/keel-hair/`, `research/keel-athletes/`): the newest people and the newest hair are in one place. Somebody made with
+  `anyone` or `person_for` has this hair without a program choosing it, and long hair swings when they are carried by `lively`.

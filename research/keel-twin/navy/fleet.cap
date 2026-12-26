@@ -1,0 +1,63 @@
+// The surface ships of the Royal Australian Navy, from published figures only. As at 24 December 2026.
+//
+// Every figure says who printed it. Where nobody has, the entry says None or is an Assumed value with its reason; no figure here
+// is a guess dressed as a fact. SOURCES.md gives the pages. This is not a Navy, Defence or shipbuilder's product and none of them
+// has seen it. Submarines are left out on purpose, and so is everything about weapons, sensors, signatures, damage and where any
+// ship is: see SCOPE.md.
+export const string NAVY="Royal Australian Navy";
+export const string SEAPOWER="Sea Power Centre - Australia";
+export enum Standing { In_commission, Leaving(string what) }
+export struct Ship { string name;string pennant;string commissioned;Standing standing; }     // commissioned "" when sources disagree
+export struct Class_ {
+    string name;string short_;Kind kind;Published<Mass> displacement;Published<Length> overall;Published<Length> beam;
+    Published<Length>? waterline;Published<Length>? beam_there;List<Published<Length>> draughts;
+    Published<Power>? driving;bool ceiling;Published<Speed> top;bool or_more;Published<Length>? range_;Speed at_;List<Ship> ships;
+}
+// Lengths of voyage are in nautical miles; a Length holds them exactly, in millimetres.
+export Length nautical(int n){return millimetres(n*1852000);}
+Published<Length> m_(int mm,string by){return published(millimetres(mm),by,Doubt.Unknown);}
+Published<Mass> t_(int t,string by){return published(tonnes(t),by,Doubt.Unknown);}
+Published<Power> kw_(int kw,string by){return published(kilowatts(kw),by,Doubt.Unknown);}
+Published<Speed> kn_(int n,string by){return published(knots(n,0),by,Doubt.Unknown);}
+void add(List<Ship> l,string name,string pennant,string on){l.push(new Ship{name:"HMAS "+name,pennant:pennant,commissioned:on,standing:Standing.In_commission});}
+export const int CLASSES=9;
+export Class_ class_(int i){
+    List<Ship> s=new List<Ship>();List<Published<Length>> d=new List<Published<Length>>();
+    if(i==0){
+        add(s,"Canberra","L02","28 November 2014");add(s,"Adelaide","L01","4 December 2015");d.push(m_(7000,NAVY));d.push(m_(7080,"Wikipedia"));
+        return new Class_{name:"Canberra class landing helicopter dock",short_:"Canberra",kind:amphibious(),displacement:t_(27800,NAVY),overall:m_(230800,SEAPOWER),beam:m_(32000,NAVY),waterline:m_(207200,SEAPOWER),beam_there:m_(29500,SEAPOWER),draughts:d,
+            driving:kw_(22000,"GlobalSecurity"),ceiling:false,top:kn_(20,NAVY),or_more:true,range_:published(nautical(9000),NAVY,Doubt.Unknown),at_:knots(15,0),ships:s};}
+    if(i==1){
+        add(s,"Choules","L100","13 December 2011");d.push(m_(5800,NAVY));
+        return new Class_{name:"Bay class landing ship dock",short_:"Choules",kind:amphibious(),displacement:t_(16190,NAVY),overall:m_(176000,NAVY),beam:m_(26400,NAVY),waterline:none,beam_there:none,draughts:d,
+            driving:kw_(11200,NAVY),ceiling:true,top:kn_(18,NAVY),or_more:false,range_:published(nautical(8100),NAVY,Doubt.Unknown),at_:knots(15,0),ships:s};}
+    if(i==2){
+        add(s,"Supply","A195","10 April 2021");add(s,"Stalwart","A304","13 November 2021");d.push(m_(8000,NAVY));
+        return new Class_{name:"Supply class replenishment ship",short_:"Supply",kind:tanker(),displacement:t_(19500,NAVY),overall:m_(173900,NAVY),beam:m_(23000,NAVY),waterline:none,beam_there:none,draughts:d,
+            driving:none,ceiling:false,top:kn_(20,NAVY),or_more:false,range_:published(nautical(5940),NAVY,Doubt.Unknown),at_:knots(13,0),ships:s};}
+    if(i==3){
+        add(s,"Hobart","D39","23 September 2017");add(s,"Brisbane","D41","27 October 2018");add(s,"Sydney","D42","19 May 2020");d.push(m_(7200,NAVY));d.push(m_(5170,"Wikipedia"));
+        return new Class_{name:"Hobart class destroyer",short_:"Hobart",kind:escort(),displacement:t_(7000,NAVY),overall:m_(146700,NAVY),beam:m_(18600,NAVY),waterline:m_(133200,"navypedia, for the parent F100 design"),beam_there:m_(17500,"Haze Gray, for the parent F100 design"),draughts:d,
+            driving:kw_(35000,NAVY),ceiling:false,top:kn_(28,NAVY),or_more:true,range_:published(nautical(4500),NAVY,Doubt.Unknown),at_:knots(18,0),ships:s};}
+    if(i==4){
+        s.push(new Ship{name:"HMAS Arunta",pennant:"FFH 151",commissioned:"12 December 1998",standing:Standing.Leaving("announced to leave service in 2026; no notice found that she has")});
+        add(s,"Warramunga","FFH 152","31 March 2001");add(s,"Stuart","FFH 153","17 August 2002");add(s,"Parramatta","FFH 154","4 October 2003");add(s,"Ballarat","FFH 155","26 June 2004");add(s,"Toowoomba","FFH 156","8 October 2005");add(s,"Perth","FFH 157","26 August 2006");
+        d.push(m_(4500,NAVY));d.push(m_(4350,"Wikipedia"));
+        return new Class_{name:"Anzac class frigate",short_:"Anzac",kind:escort(),displacement:t_(3600,NAVY),overall:m_(118000,NAVY),beam:m_(14800,NAVY),waterline:m_(109000,"Wikipedia"),beam_there:none,draughts:d,
+            driving:kw_(22500,"Seaforces Online"),ceiling:false,top:kn_(27,NAVY),or_more:false,range_:published(nautical(6000),NAVY,Doubt.Unknown),at_:knots(18,0),ships:s};}
+    if(i==5){
+        add(s,"Arafura","OPV 203","28 June 2025");add(s,"Eyre","OPV 204","30 May 2026");d.push(m_(4000,NAVY));
+        return new Class_{name:"Arafura class offshore patrol vessel",short_:"Arafura",kind:patrol(),displacement:t_(1640,SEAPOWER),overall:m_(80000,NAVY),beam:m_(13000,NAVY),waterline:none,beam_there:none,draughts:d,
+            driving:kw_(8500,NAVY),ceiling:false,top:kn_(20,NAVY),or_more:false,range_:published(nautical(4000),NAVY,Doubt.Unknown),at_:knots(12,0),ships:s};}
+    if(i==6){
+        add(s,"Cape Naturaliste","P316","");add(s,"Cape Capricorn","P317","");add(s,"Cape Woolamai","P318","");add(s,"Cape Pillar","P319","");add(s,"Cape Solander","P312","");add(s,"Cape Schanck","P313","");add(s,"Cape Spencer","P225","");add(s,"Cape Hawke","P226","");d.push(m_(3100,NAVY));
+        return new Class_{name:"Evolved Cape class patrol boat",short_:"Cape",kind:patrol(),displacement:t_(400,"Janes, \"about 400 tonnes\""),overall:m_(58100,NAVY),beam:m_(10600,NAVY),waterline:none,beam_there:none,draughts:d,
+            driving:kw_(5050,"Austal"),ceiling:false,top:kn_(26,NAVY),or_more:false,range_:published(nautical(4000),NAVY,Doubt.Unknown),at_:knots(12,0),ships:s};}
+    if(i==7){
+        add(s,"Leeuwin","A245","27 May 2000");d.push(m_(4300,NAVY));
+        return new Class_{name:"Leeuwin class survey ship",short_:"Leeuwin",kind:workship(),displacement:t_(2205,NAVY),overall:m_(71200,NAVY),beam:m_(15200,NAVY),waterline:none,beam_there:none,draughts:d,
+            driving:none,ceiling:false,top:kn_(14,NAVY),or_more:false,range_:none,at_:knots(12,0),ships:s};}
+    add(s,"Diamantina","M86","4 May 2002");add(s,"Yarra","M87","1 March 2003");d.push(m_(3000,NAVY));
+    return new Class_{name:"Huon class minehunter",short_:"Huon",kind:workship(),displacement:t_(732,NAVY),overall:m_(52500,NAVY),beam:m_(9900,NAVY),waterline:none,beam_there:none,draughts:d,
+        driving:kw_(1480,"MaritimeQuest, 1,985 brake horsepower"),ceiling:false,top:kn_(14,NAVY),or_more:false,range_:published(nautical(1600),NAVY,Doubt.Unknown),at_:knots(12,0),ships:s};
+}
