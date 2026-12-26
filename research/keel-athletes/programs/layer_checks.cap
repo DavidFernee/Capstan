@@ -1,0 +1,29 @@
+// Muscle, fat and skin as three layers, measured: whether the fat is as thick at each place as studies found, whether any muscle comes through it, whether
+// every named muscle can be found on both sides, and whether what lies inside the belly grows with age as scans show.
+//     layer_checks PART        0 to 3, a quarter each, so that they can run side by side; 4 is what needs no surface
+struct Tally_y { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+string called_(int who){if(who==0){return "a woman who does judo";}if(who==1){return "a man who does judo";}if(who==2){return "a woman of ordinary weight";}if(who==3){return "an overweight woman";}if(who==4){return "a woman with obesity";}if(who==5){return "a man of ordinary weight";}if(who==6){return "an overweight man";}return "a man with obesity";}
+int main(){List<Tainted> l=args(1,1,8);if(l.len()!=1){return 2;}int part=whole_(l[0],4);if(part<0){return 2;}Tally_y t=new Tally_y{good:0,bad:0};
+    if(part==4){aged_(t);}else{layered_(t,part);layered_(t,part+4);}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+// Whether a study measured this place on people like these, or its figure is ours.
+bool measured_(bool woman,int who,int site){if(who<2){return site<=CALF;}if(site==BY_NAVEL||site==FRONT_THIGH){return true;}if(woman){return site==OVER_HIP||site==BACK_OF_ARM;}return site==CHEST_SIDE;}
+void layered_(Tally_y t,int who){Physique b=layered_body(who);Rig r=rigged(b,standing_pose());Clay s=body_clay(b,r);P3 lo=p3(-34000,-1600,-18000);P3 hi=p3(34000,70000,18000);Cast m=muscles_of(b,r,176,lo,hi);string name=called_(who);
+    List<int> got=fat_found(b,r,m);int near_=0;int held=0;int known=0;string o="";for(int i=0;i<SITES_;i+=1){if(b.woman&&i==CHEST_SIDE){continue;}int want=usual_fat(b,i);held+=1;if(measured_(b.woman,who,i)){known+=1;}if(m_abs(got[i]-want)<=m_max(want*30/100,25)){near_+=1;}else{o=o+$" {site_name(i)} {got[i]/10}.{got[i]%10} mm (wanted {want/10}.{want%10})";}}
+    t.that(near_==held,$"{name}: fat as thick as it should be, to 3 parts in 10 or 2.5 mm, at {near_} of {held} places; {known} of them were measured on people, the rest are our estimate{o}");
+    int through=0;int least=FAR_;for(int v=0;v<m.near.len();v+=1){if(!fitted_(m.near[v])){continue;}P3 p=p3(m.f.pos[v*3],m.f.pos[v*3+1],m.f.pos[v*3+2]);s.choose(p.x,p.y,p.z,1600);int g=-s.look(p.x,p.y,p.z)/FINE_;least=m_min(least,g);if(g<=0){through+=1;}}t.that(through==0,$"  no muscle comes through the skin: the least over any is {least*100/PER_MM} hundredths of a mm");
+    Laid_ w=muscles_laid(m,b,r);List<int> left=new List<int>(MUSCLES_NAMED,0);List<int> right=new List<int>(MUSCLES_NAMED,0);int bare=0;int all_=0;for(int v=0;v<w.of_.len();v+=1){if(!fitted_(m.near[v])&&m.near[v]!=110){continue;}all_+=1;int k=w.of_[v];if(k<0){bare+=1;}else if(k<100){left[k]=left[k]+1;}else{right[k-100]=right[k-100]+1;}}
+    string lost="";int even=0;for(int k=0;k<MUSCLES_NAMED;k+=1){if(left[k]+right[k]<12||(k<45&&m_min(left[k],right[k])<6)){lost=lost+", "+muscle_name(k);}int a=left[k]+right[k];if(k<45&&m_abs(left[k]-right[k])*100>a*20+800){even+=1;lost=lost+$", {muscle_name(k)} {left[k]} to {right[k]}";}}
+    t.that(lost==""&&bare*100<all_*6,$"  every one of {MUSCLES_NAMED} muscles and bones shows on both sides, alike, and {bare*1000/all_} thousandths of the surface is none of them{lost}");}
+// What is inside the belly, and the waist it makes, by age.
+void aged_(Tally_y t){
+    for(int k=0;k<2;k+=1){Grown g=Grown.Man;int tall=1770;int kg=74;string who="men";if(k==1){g=Grown.Woman;tall=1640;kg=61;who="women";}int was=0;bool grows=true;string o="";for(int y=25;y<=65;y+=10){Physique b=adult_of(g,tall,kg,y).trained(350);int in_=fat_inside(b);if(in_<was){grows=false;}was=in_;o=o+$" {in_}";}
+        Physique a=adult_of(g,tall,kg,45).trained(350);int want=131;if(k==1){want=66;}int is_=fat_inside(a);t.that(grows&&m_abs(is_-want)<=want*15/100,$"{who} from 25 to 65:{o} square cm of fat inside the belly; scans of 1,787 adults found {want} in those in their forties");
+        int most=0;string p="";for(int y=20;y<=65;y+=15){Physique b=weighed(adult_of(g,tall,kg,y).trained(350));Girths q=girths(b);Girths e=expected(b);int off=(q.waist-e.waist)*1000/e.waist;most=m_max(most,m_abs(off));p=p+$" {q.waist} ({e.waist})";}t.that(most<=75,$"  waists at 20, 35, 50 and 65:{p} mm, people in brackets");}
+    int was=0;bool grows=true;for(int kg=60;kg<=110;kg+=10){int in_=fat_inside(adult_of(Grown.Man,1770,kg,45).trained(350));if(in_<=was){grows=false;}was=in_;}t.that(grows,"and more the heavier somebody is");}
+// The people the studies measured, by their average height, weight and age.
+Physique layered_body(int who){
+    if(who==0){return weighed(adult_of(Grown.Woman,1681,65,22).trained(850));}if(who==1){return weighed(adult_of(Grown.Man,1763,82,24).trained(900));}      // judo athletes
+    if(who==2){return weighed(adult_of(Grown.Woman,1640,59,40).trained(300));}if(who==3){return weighed(adult_of(Grown.Woman,1640,73,45).trained(300));}if(who==4){return weighed(adult_of(Grown.Woman,1640,90,45).trained(300));}
+    if(who==5){return weighed(adult_of(Grown.Man,1770,72,38).trained(350));}if(who==6){return weighed(adult_of(Grown.Man,1770,85,45).trained(350));}return weighed(adult_of(Grown.Man,1770,104,45).trained(350));}

@@ -67,6 +67,20 @@ Girths g=girths(b);Girths e=expected(b);                             // what a t
 
 **Fat** (`lib/fat`). Men lay it down first at the belly, women at hips, thighs, breasts and the backs of the arms, and each person leans one way or the other by their own number. A heavy belly hangs over the groin, a heavy man has a chest, and skin folds where a trunk bends. Soft parts hang towards the ground whichever way a body is turned, and with `Swaying` they bounce on a spring: about three swings a second, settled within three.
 
+**Three layers** (`lib/layers`, `lib/muscles`). The skin is the body everybody wears. Beneath it the muscles can be had by themselves, and the fat is what lies between the two:
+
+```java
+Cast m=muscles_of(b,r,112,lo,hi);  Laid_ w=muscles_laid(m,b,r);  parted(m,w,b);   // the muscles, which one lies where, and the borders between them
+int t=fat_at(b,r,tag,p);                                                          // how thick the fat should be at a place, tenths of a mm
+int v=fat_inside(b);                                                              // fat inside the belly, square cm of a slice across it
+```
+
+How thick the fat is differs from place to place, between women and men, and from lean to heavy. Eight places come from ultrasound of 42 judo athletes, and three or four from some 1,900 Italian adults of ordinary weight and above. Between those, the figures are our estimate. Each muscle is then made larger or smaller until that much fat fits between it and the skin. Nothing about the skin changes, so clothes, tapes and carried people are as they were, but for the waist.
+
+Fat inside the belly lies behind the muscle and pushes it out. Its amount follows scans of 1,787 adults by sex and age; how it grows with weight is ours. It makes a waist grow with age, which it did not do before.
+
+`programs/peeled WHO POSE HIGH` draws the muscles from three sides, the fat laid over half of them, the skin, and the belly cut across. Forty-seven muscles, tendons and bones are named there, each with its fibres; deep muscles are left out.
+
 **Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known (`r.pulls`) stands out up to 7 percent more. What is there, and what each does:
 
 | Muscle | At rest | Moving |
@@ -249,7 +263,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 
 140 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
-`programs/move_checks` has 134 more, on a man of 1860 mm and a woman of 1640 mm going through all seventeen movements a hundredth of a second at a time:
+`programs/move_checks` has 140 more, on a man of 1860 mm and a woman of 1640 mm going through all seventeen movements a hundredth of a second at a time:
 
 | What | Result |
 |---|---|
@@ -284,9 +298,9 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 
 | What | Found |
 |---|---|
-| The average of the twelve, against 173 women of the Italian first division | Waist 685 mm (692), hips 954 (940), flexed arm 281 to 284 (280), thigh 544 (536), calf 361 (359) |
+| The average of the twelve, against 173 women of the Italian first division | Waist 673 mm (692), hips 956 (940), flexed arm 285 (280), thigh 548 (536), calf 361 (359) |
 | From one to the next | Girths differ by 10 to 20 mm at one weight; real players, who differ in weight too, by 20 to 48 |
-| Where fat sits | Waist against hips runs from about 0.69 to 0.76: some carry it high, some low |
+| Where fat sits | Waist against hips runs from about 0.68 to 0.74: some carry it high, some low |
 | Three hundred on paper | Fat from the least a woman player is given to twice the average; fewer than one in sixteen at the least |
 | Against a ballerina | Thigh, hips and arm all much rounder |
 
@@ -304,6 +318,16 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | A quiet note, 3,000 Pa and 200 ml a second | Lasts 23.6 seconds; muscle holds it back at first and pushes at the end |
 | A quick breath of 1.5 litres | A third of a second for a man, four tenths for a woman |
 
+`programs/layer_checks` has 29 on muscle, fat and skin as three layers, on eight builds from judo athletes to people with obesity:
+
+| What | Result |
+|---|---|
+| Fat at 12 places (11 on a woman, whose breast is held to no thickness) | Within 3 parts in 10, or 2.5 mm, of the figure wanted; on athletes eight of those figures were measured on people, on the others three or four |
+| Muscle beneath the skin | Nowhere through it |
+| Every named muscle and bone | Found on both sides, and alike |
+| Fat inside the belly, by age | 62 to 154 square cm in men from 25 to 65, 28 to 120 in women; more in heavier people |
+| Waists at 20, 35, 50 and 65 | Within 7.5 percent of measured people's |
+
 `programs/swell_checks` has 13 on muscles that work and on people carried by their bones:
 
 | What | Result |
@@ -314,7 +338,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves |
 | A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
 
-438 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+998 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -324,6 +348,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - **Breath.** Ribs move as one and not each on its own joint. How far each part of the trunk goes was fitted to girths and volumes, not to a scan. How fast air can be drawn in is by eye, talking and sniffing are not made, and nostrils and throat do not move.
 - **Footballers.** Their girths come from one Italian study and their heights and weights from one Australian club; how fat and muscle spread between players is our estimate. No photograph or film of real players was used.
 - **Fat and muscle.** Very heavy people's hips come out 5 percent too wide, and calves of slight people 5 to 7 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
+- **Layers.** Fat under the skin adds up to less than people of that weight usually carry, partly because skin itself is not counted and partly because places between those measured are our estimate. Muscles are uppermost ones only, laid by eye, and the picture of the belly cut across shows bowels and spine as plain shapes. Photographed people do not use the layers yet, beyond the waist.
 - **Muscle under a shirt is not seen through it,** and loose shorts gather into too many even pleats.
 - **Hands are posed, not worked by their muscles.** For a hand that must hold a weight, use `research/keel-hands` itself. At the distance of a whole figure their finest creases cannot be seen, and are made all the same.
 - **No film of a dressed person yet.** Bodies move through time and `Athlete` can carry its clothes from one moment to the next, but that has not been tried, and only single moments have been photographed.
@@ -344,6 +369,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
 - Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).
 - Fat: girths for a body's size, sex and age, S. B. Heymsfield and others, *Nutrition & Metabolism* 5:24 (2008) ([doi 10.1186/1743-7075-5-24](https://doi.org/10.1186/1743-7075-5-24)), agreeing within about 2 cm at hip and arm with the means of the US survey of 2021 to 2023 ([CDC 174595](https://stacks.cdc.gov/view/cdc/174595)); how thick fat is at each place, by ultrasound ([PMC11869708](https://pmc.ncbi.nlm.nih.gov/articles/PMC11869708)); breasts two to three times as large on heavy women, C. E. Coltman, J. R. Steele and D. E. McGhee, *Ergonomics* 60 (2017), abstract only. The papers were read through an automatic summary of their text, so check a number there before reusing it.
+- Fat in layers, all found with PubMed: ultrasound at eight places on 42 judo athletes ([doi 10.1111/sms.13508](https://doi.org/10.1111/sms.13508)), and where those places are ([doi 10.1136/bjsports-2015-095641](https://doi.org/10.1136/bjsports-2015-095641)); some 1,900 Italian adults by weight ([doi 10.1186/s12967-025-06159-1](https://doi.org/10.1186/s12967-025-06159-1)); fat inside the belly, 1,787 adults by scan ([doi 10.3389/fnut.2022.871697](https://doi.org/10.3389/fnut.2022.871697)).
 - Lungs, all found with PubMed: how much they hold, 5,371 healthy Austrians (Mraz and others 2024, [doi 10.1186/s12931-024-02782-6](https://doi.org/10.1186/s12931-024-02782-6)); how far a chest widens, 53 adults with a tape (Debouche and others 2016, [doi 10.1016/j.jmpt.2016.05.004](https://doi.org/10.1016/j.jmpt.2016.05.004)); the shares of ribs and belly in a quiet breath, 83 adults (Mendes and others 2020, [doi 10.1016/j.bjpt.2019.02.007](https://doi.org/10.1016/j.bjpt.2019.02.007)); breaths a minute sitting (Kaneko and Horie 2012, [doi 10.4187/respcare.01655](https://doi.org/10.4187/respcare.01655), abstract only); the hardest people blow and draw at each filling, 48 adults (Lausted and others 2006, [doi 10.1186/1475-925X-5-29](https://doi.org/10.1186/1475-925X-5-29)). The spring of the chest, 4,000 Pa full and -2,000 emptied, is read off the curve in Zhang 2016 ([doi 10.1016/j.jvoice.2015.09.015](https://doi.org/10.1016/j.jvoice.2015.09.015)), through an automatic summary.
 - Women footballers, found with PubMed: the girths of 173 players of the Italian first division (2024, [doi 10.3390/sports12030069](https://doi.org/10.3390/sports12030069)). Height, weight and fat of 22 players of one Australian football club (2022, [doi 10.3389/fspor.2022.963946](https://doi.org/10.3389/fspor.2022.963946)).
 - Ballet dancers: ten women of the Cuban National Ballet (apunts.org, 13135384) and thirty Croatian professionals (hrcak.srce.hr, file 44645). The Cuban paper's English table, as we could read it, gives 33.6 cm as a "maximum thigh" under a mid-thigh of 48.1; we take it for the calf. The Croatian calves are 34.2 and 34.9 cm on women some 4 kg heavier.
