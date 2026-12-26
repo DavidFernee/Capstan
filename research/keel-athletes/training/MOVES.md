@@ -57,7 +57,7 @@ Walking, the hips ride over a leg that is nearly straight, tip and sway to the s
 used to tip back like a plank; and a foot goes down up to 43 cm to the outside of a tight corner. Somebody braking hard used to put down again, for a hundredth of a second or two, a foot that had just left
 the ground; now it waits its turn. Thirty metres in 4.2 s asks for a best speed of about 9 m/s, and at that the Illinois run takes ours 16.05 s: the 113 players measured took 16.28, and the professionals among them 16.01.
 
-Next, in this order: the run made by muscles pulling, and the walk's arms and sway; getting up from the back and the side; handball; then the swings of bat, racket, stick and club.
+Next, in this order: the run made by muscles pulling, and the walk's arms and sway; getting up from the back and the side; handball; then the swings of bat, racket, stick and club held to measurements.
 
 ## What nobody can do
 
@@ -89,9 +89,15 @@ a foot that is stood on stays where it is. The moment a ball is met is left alon
 draw what nobody can do.
 
 Both were run over every move in this list. Walking, running any way, the jump shot and the netball shot were clean as written. The other
-sports moves had 61 faults between them as written, and 12 after `lib/doable.cap`. Most of the 12 are the baseball swing, whose hands go round
-with the bat through its owner: that has to be written better, and so do the spike, which falls too fast, and the feet that skid as the mark, the
-header and the serve leave the ground.
+sports moves had 61 faults between them as written, and 12 after `lib/doable.cap`; now 23 and 6. The golf drive, hockey hit, baseball swing, cover
+drive, forehand, throw and spin pass ask for nothing a body cannot do. What is left as written: the legs of the drop punt and the shot at goal touch as the kick is
+drawn back, the spike falls too fast, and the bowler and the marker drop hard on to the front foot.
+
+A swing that is written pose by pose used to let its feet follow from the poses, so both slid, by up to 20 cm. It can now say where each foot is
+(`Movement.stand` and `swing`, `lib/moves.cap`): the hips go where the poses would have them over those feet, and the legs reach from there. A foot may roll
+on its toes or open on its heel, and nothing else. With both feet up, the body flies as a thrown thing does. The paths of the hands in these swings were found by trying a few hundred small
+changes to each and keeping what took the arms out of the body and the joints back within their range, with the moment of the hit held nearly where it was.
+Where the feet go in the swings is by eye, but for the golfer's and the batter's width of stance, which `holding/` checks.
 
 ## Where the figures come from
 
