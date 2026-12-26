@@ -38,24 +38,25 @@ A lifter can also push sideways on a bar, or push the feet apart, with nothing m
 | Squat, mean speed at 60 and 80 parts in 100 of the most | 0.74 and 0.58 m/s | 0.95 and 0.67 m/s [1] |
 | Squat, hip, knee and trunk at the bottom | 110, 121 and 49 degrees | 112, 125 and 49 degrees [2] |
 | Squat, height where it sticks | 227 mm up | 240 mm up [2] |
-| Bench press, most for body weight | 1.41 | 1.24 [3] |
-| Bench press, mean speed at 60 | **not yet**: 0.55 m/s | 0.76 m/s [4] |
-| Bench press, mean speed at 80, how far the bar goes, height where it sticks | 0.36 m/s, 405 mm and, **not yet**, 88 mm | 0.47 m/s [4]; 373 mm, 186 mm [3] |
+| Bench press, most for body weight | 0.99 | 1.24 [3] |
+| Bench press, mean speed at 60 | 0.63 m/s | 0.76 m/s [4] |
+| Bench press, mean speed at 80, how far the bar goes, height where it sticks | 0.49 m/s, 405 mm and, **not yet**, 94 mm | 0.47 m/s [4]; 373 mm, 186 mm [3] |
 | Bench press, repetitions with 73, 81 and 88 parts of the most | 10, 7 and, **not yet**, 5 | 10, 6 and 3 [5] |
 | Deadlift, most for body weight | **not yet**: 1.27 | 1.81 [6] |
 | Deadlift, mean speed at 60 and 80 | 0.71 and 0.59 m/s | 0.80 and 0.57 m/s [6] |
 | Deadlift, hip at the floor | **not yet**: 114 degrees | 91 degrees [7] |
 | Leg press at 45 degrees, most for body weight | 3.5 | about 3.4 [8] |
-| Pull-up, most with the body's own weight, for body weight | 1.14 | 1.50, give or take 0.34 [9] |
+| Pull-up, most with the body's own weight, for body weight | 1.20 | 1.50, give or take 0.34 [9] |
 | Lunge, front knee and hip at the bottom | 118 and 93 degrees | 123 and 100 degrees [10] |
 
-No study was found to hold the most of a chin-up or a curl to: here he chins 13 kg more than himself, the same as his pull-up, and curls 56 kg in the two hands.
+No study was found to hold the most of a chin-up or a curl to: here he chins 30 kg more than himself, where his pull-up is 20, and curls 56 kg in the two hands.
 
 Every lift and stretch is also gone over by `lib/possible.cap` for joints past their range, anything too fast, and one part of the body inside another. Each of the four leg stretches makes the muscle it is for longer than it is standing.
 
 ## Ours, not measured
 
-- In the bench press and the chin-up, the turning strengths of the shoulder and elbow, each one number scaled by muscle and training. With `lib/brawn.cap`'s arm muscles in their place the same man presses 81 kg and falls 21 kg short of chinning himself. The number for pressing is set from a study of the bench press, so the most he presses is no test.
+- In the chin-up, the turning strengths of the shoulder and elbow, each one number scaled by muscle and training. With `lib/brawn.cap`'s arm muscles in their place the same man falls 15 kg short of chinning himself.
+- How wide a grip is. The studies give it in widths between the points of the shoulders, which we take as 236 thousandths of a man's height and 224 of a woman's: 415 and 365 mm in a [survey of the US Army](https://tools.openlab.psu.edu/publicData/ANSURII-TR15-007.pdf), over heights of about 1756 and 1629 mm, which we have not checked in the report.
 - Why the deadlift is weak: he leaves the floor with his hip bent 114 degrees, where the glutes and hamstrings run out. Bending the knees more was tried and does not change that. His lower back is already bowed 24 degrees there. Bowing it to 31 would lift 1.37 and bring the hip to 109, and two studies did see people round the back more as the bar gets heavier ([Shoji 2025](https://doi.org/10.3389/fspor.2025.1682991), [Gundersen 2025](https://doi.org/10.7717/peerj.20279)), but neither gives in its text how far, so we have not chosen a number to suit ourselves. His trunk also leans 79 degrees from upright, where lifters were seen at about 66 ([Snyder 2017](https://doi.org/10.1519/JSC.0000000000001723) (not read in full)): that is the next thing to mend.
 - The grips and stances, how quickly somebody lowers a bar, and how fast they tire.
 - The weights in the film: about three quarters of his most, and nothing added on the pull-up bar. The film holds a stretch for three seconds; the usual advice is 10 to 30 seconds, two to four times.

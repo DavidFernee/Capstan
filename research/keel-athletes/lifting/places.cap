@@ -69,16 +69,21 @@ Placed_ leg_press_(Physique b,int u){int knee=1100-u*1020/1000;Stance p=standing
 // ---- the bench press: on the back, feet flat; the bar comes down to the lower chest and goes back up over the shoulders
 const List<int> PRESS_UP_=six_(0,102,300,499,925,1000);const List<int> PRESS_ACROSS_=six_(131,121,90,56,-10,-4);          // thousandths of the way up, and mm towards the feet from the shoulders
 const int PRESS_LONG_=373;
-export int press_grip(Physique b){return b.shoulder*b.tall*140/200000*PER_MM;}          // from the middle to each hand: hands 1.4 times as far apart as the shoulders
+// Between the points of the shoulders, which is what studies give a grip in and stand further out than the joints: 236 thousandths of a man's height, 224 of a woman's.
+int points_apart_(Physique b){int wide=236;if(b.woman){wide=224;}return b.tall*wide*PER_MM/1000;}
+export int press_grip(Physique b){return points_apart_(b)*140/200;}          // from the middle to each hand
+void hold_press_(Physique b,Stance p,P3 hip,int x,P3 bar){for(int s=0;s<2;s+=1){int a=1-2*s;elbow_under_(b,p,hip,s,p3(a*x,bar.y,bar.z),p3(0,WHOLE*62/100,-WHOLE*78/100),p3(0,WHOLE*78/100,WHOLE*62/100),p3(a*WHOLE,-WHOLE*3/10,0),p3(0,-WHOLE*3/10,WHOLE));}}
 Placed_ bench_(Physique b,int u){Stance p=standing_pose();p.finely(0,0,-84*64,0);p.finely(1,0,-99*64,0);p.finely(2,0,-86*64,0);P3 hip=p3(0,BENCH_HIGH+b.tall*PER_MM*56/1000,0);
     for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,a*30,0,96);P3 o=less(boned(b,p).pelvis.o,hip);leg_to_(b,p,s,p3(a*230*PER_MM+o.x,ankle_high_(b)+o.y,b.tall*PER_MM*190/1000+o.z),p3(a*WHOLE/2,WHOLE,WHOLE/3));}
     Rig r=stood_at_(b,p,hip);P3 m=partly_to(r.upper[0].o,r.upper[1].o,512);int x=press_grip(b);int most=(r.arm+r.forearm)*985/1000;int dx=x-b.shoulder*b.tall*PER_MM/2000+14*PER_MM;int per=PER_MM*(b.tall*1000/1750)/1000;int top=whole_root_(most*most-dx*dx)+52*per;int long_=PRESS_LONG_*b.tall/1790*PER_MM;
-    P3 bar=p3(0,m.y+top-long_*(1000-u)/1000,m.z+along_line_(PRESS_UP_,PRESS_ACROSS_,u)*b.tall/1790*PER_MM);
+    // his shoulders come forward as he takes the bar: the bar starts from over where they are then
+    hold_press_(b,p,hip,x,p3(0,m.y+top-long_,m.z+along_line_(PRESS_UP_,PRESS_ACROSS_,0)*b.tall/1790*PER_MM));int over=stood_at_(b,p,hip).upper[0].o.z;
+    P3 bar=p3(0,m.y+top-long_*(1000-u)/1000,over+along_line_(PRESS_UP_,PRESS_ACROSS_,u)*b.tall/1790*PER_MM);
     // the wrist is a little back, the elbows between beside the ribs and straight out
-    for(int s=0;s<2;s+=1){int a=1-2*s;elbow_under_(b,p,hip,s,p3(a*x,bar.y,bar.z),p3(0,WHOLE*62/100,-WHOLE*78/100),p3(0,WHOLE*78/100,WHOLE*62/100),p3(a*WHOLE,-WHOLE*3/10,0),p3(0,-WHOLE*3/10,WHOLE));}
+    hold_press_(b,p,hip,x,bar);
     Placed_ w=new Placed_{p:p,hip:hip,load:new List<P3>()};w.load.push(bar);return w;}
 // ---- pull-up and chin-up: hands fixed to a bar overhead, palms away and wide, or towards the face and as wide as the shoulders
-export int chin_grip(Physique b,bool chin){int k=154;if(chin){k=100;}return b.shoulder*b.tall*k/200000*PER_MM;}
+export int chin_grip(Physique b,bool chin){int k=154;if(chin){k=100;}return points_apart_(b)*k/200;}
 Placed_ hung_up_(Physique b,int u,bool chin,int grams){int x=chin_grip(b,chin);int per=PER_MM*(b.tall*1000/1750)/1000;int lo=-420*PER_MM;int hi=420*PER_MM;Placed_ w=new Placed_{p:standing_pose(),hip:p3(0,0,0),load:new List<P3>()};int lean=-(4*64+u*30*64/1000);
     for(int k=0;k<13;k+=1){int z=(lo+hi)/2;Stance p=standing_pose();p.finely(0,0,lean*7/10,0);p.finely(1,0,lean,0);p.finely(2,0,-(4*64+u*16*64/1000),0);
         for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*30,-980+u*60/1000,120+u*280/1000);p.shin(s,-a*20,-900,-380);p.foot(s,a*6,-88,46);p.knee(s,a*8,0,99);p.upper_arm(s,a*50,85-u*150/1000,20);}
