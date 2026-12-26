@@ -1,0 +1,536 @@
+// The Big Wet, the start: your cell in Camp Freedom, in the dark.
+//
+// The hand holds a lit match. What can be chosen has been scratched into the wall with a
+// nail, and the match has to be near to read it. It burns down and another is struck.
+// Choose the way out and the match goes out, the bolt goes, and the door opens.
+
+export const int CELL_OUT = 1;
+export const int CELL_BOTH = 2;
+export const int CELL_DRIVE = 3;
+export const int CELL_NOISE = 4;
+export const int CELL_KNOW = 5;
+
+const int BURN = 1500;                  // steps a match lasts
+const int MATCH = 150;                  // its length, design pixels
+
+export struct Menu {
+    int w;
+    int h;
+    int dens;
+    bool tall;
+    Grain grain;
+    Stage stage;
+    int door_x;                 // the hinge
+    int door_y;
+    int door_w;
+    int door_h;
+    int title;                  // size of its letters
+    int big;                    // and of the choices
+    int small;
+    Spring hand_x;              // FX
+    Spring hand_y;
+    Spring other_x;
+    Spring other_y;
+    int burnt;                  // steps this match has burned
+    int flare;                  // 0 to 512
+    int dark;                   // steps until the next is struck
+    int tick;
+    int leaving;                // steps since the way was chosen
+    int going;                  // and which it was
+    int bolt;                   // lightning, 0 to 256
+    int next_bolt;
+    bool calm;                  // no lightning, no flicker
+    Ear ear;
+}
+
+export Menu menu_open(int w, int h, int dens, int seed) {
+    bool tall = h > w;
+    int door_w = 330;
+    int door_h = h - 120;
+    int door_x = w - door_w - 90;
+    int door_y = 70;
+    int title = int_min(132, (door_x - 170) * 40 / 295);
+    int big = 96;
+    int small = 60;
+    if (tall) {
+        door_w = 300;
+        door_h = int_min(640, h - 860);
+        door_x = w - door_w - 60;
+        door_y = h - door_h - 36;
+        title = (w - 100) * 40 / 295;
+        big = 92;
+        small = 58;
+    }
+    List<Prop> p = new List<Prop>();
+    if (tall) {
+        p.push(prop(CELL_OUT, PROP_CHOICE, "Get out", "Mission one. Somebody has just killed the guard outside.", 250, 440, 210, 75));
+        p.push(prop(CELL_BOTH, PROP_SWITCH, "Both of us", "Two players on one screen. The second plays Zahra.", w / 2, 580, w / 2 - 50, 62));
+        p.push(prop(CELL_DRIVE, PROP_CHOICE, "Just drive", "No fighting. Take the Bushmaster down the valley road.", w / 2, 710, w / 2 - 50, 62));
+        p.push(prop(CELL_NOISE, PROP_DIAL, "Noise", "How loud the game is.", 190, 900, 150, 80).range(0, 10, 7));
+        p.push(prop(CELL_KNOW, PROP_CHOICE, "What I know", "How to move, hide, fight and drive.", 190, 1070, 160, 80));
+    } else {
+        // A squarer window has a shorter wall, and smaller writing on it.
+        int col = 690;
+        if (door_x < 1020) {
+            big = 74;
+            small = 46;
+            col = door_x - 216;
+        }
+        int wide = both_from(small) + 58;
+        p.push(prop(CELL_OUT, PROP_CHOICE, "Get out", "Mission one. Somebody has just killed the guard outside.", 90 + big * 12 / 5, 498, big * 12 / 5, 78));
+        p.push(prop(CELL_BOTH, PROP_SWITCH, "Both of us", "Two players on one screen. The second plays Zahra.", 90 + wide / 2, 650, wide / 2, 56));
+        p.push(prop(CELL_DRIVE, PROP_CHOICE, "Just drive", "No fighting. Take the Bushmaster down the valley road.", 90 + wide / 2, 775, wide / 2, 56));
+        p.push(prop(CELL_NOISE, PROP_DIAL, "Noise", "How loud the game is.", col + 150, 510, 170, 90).range(0, 10, 7));
+        p.push(prop(CELL_KNOW, PROP_CHOICE, "What I know", "How to move, hide, fight and drive.", col + 150, 740, 170, 80));
+    }
+    Stage s = new_stage(p);
+    s.focus = 0;
+    return new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, door_x: door_x, door_y: door_y, door_w: door_w, door_h: door_h, title: title, big: big, small: small, hand_x: spring(fx(w / 2), 7, 44), hand_y: spring(fx(h + 200), 7, 44), other_x: spring(fx(w + 200), 4, 30), other_y: spring(fx(h), 4, 30), burnt: 0, flare: 0, dark: 26, tick: 0, leaving: 0, going: 0, bolt: 0, next_bolt: 420, calm: false, ear: new_ear()};
+}
+
+export Stage menu_stage(Menu m) { return m.stage; }
+
+export Ear menu_ear(Menu m) { return m.ear; }
+
+// What it will want to be heard, so that the page can have it ready.
+export List<int> menu_noises(Menu m) {
+    List<int> o = new List<int>();
+    o.push(NOISE_CELL);
+    o.push(NOISE_ROOF);
+    o.push(NOISE_PUDDLE);
+    o.push(NOISE_FLAME);
+    o.push(NOISE_MATCH);
+    o.push(NOISE_NAIL);
+    o.push(NOISE_BOLT);
+    o.push(NOISE_HINGE);
+    o.push(NOISE_THUNDER);
+    return o;
+}
+
+void listen(Menu m) {
+    Ear e = m.ear;
+    int open = ramp(110, 235, m.leaving);
+    e.volume = m.stage.named(CELL_NOISE).value;
+    e.echo = 150 - open / 3;
+    e.hum(0, NOISE_ROOF, 62 + open / 8, 256);
+    e.hum(1, NOISE_PUDDLE, open * 150 / 256, 256);
+    e.hum(2, NOISE_FLAME, m.flare * 70 / 256, 256);
+    // The head rasps before it catches.
+    if (m.leaving == 0 && m.dark == 7) { e.say(NOISE_MATCH, 150, side_of(m.hand_x.at / 256, m.w), 0); }
+    int door = side_of(m.door_x + m.door_w / 2, m.w);
+    if (m.leaving == 64) { e.say(NOISE_BOLT, 256, door, 0); }
+    if (m.leaving == 110) { e.say(NOISE_HINGE, 120, door, 0); }
+}
+
+export void menu_tell(Menu m, int what, int value) {
+    if (what == 1) { m.calm = value != 0; }
+    if (what == 2) { m.stage.named(CELL_BOTH).value = clamp(value, 0, 1); }
+    if (what == 3) { m.stage.named(CELL_NOISE).value = clamp(value, 0, 10); }
+}
+
+// ---- what it is made of ----------------------------------------------------------------
+
+const int S_WALL = 0;
+const int S_DOOR = 1;
+const int S_MATCH = 2;
+const int S_CHAR = 3;
+const int S_STROKE = 4;
+const int S_SLASH = 5;
+const int S_CIRCLE = 6;
+const int S_BOLT = 7;
+
+export int menu_surfaces(Menu m) { return 8; }
+
+export List<int> menu_surface(Menu m, int k) {
+    if (k == S_WALL) { return relief_pictures(cell_wall(m)); }
+    if (k == S_DOOR) { return relief_pictures(cell_door(m)); }
+    if (k == S_MATCH || k == S_CHAR) {
+        Relief r = new_relief(14, MATCH + 8, 512);
+        Form wood = form(fx(4), fx(4), 0xC9A56E, 200).rounded();
+        if (k == S_CHAR) { wood = form(fx(3), fx(3), 0x120D0A, 230).rounded(); }
+        r.box(fx(4), fx(4), fx(6), fx(MATCH), 512, wood);
+        if (k == S_CHAR) { r.disc(fx(7), fx(8), fx(5), form(fx(3), fx(4), 0x1A100C, 240).rounded()); }
+        return relief_pictures(r);
+    }
+    if (k == S_CIRCLE) {
+        // Round the two of them, twice, in a hurry.
+        Relief r = new_relief(150, 130, m.dens);
+        for (int t = 0; t < 2; t += 1) {
+            List<int> s = new List<int>();
+            for (int i = 0; i < 24; i += 1) {
+                for (int e = 0; e < 2; e += 1) {
+                    int a = (i + e) * 65536 / 24;
+                    s.push(fx(75) + cos16(a) * (58 - t * 5 + (i + e) / 6) / 256);
+                    s.push(fx(65) + sin16(a) * (48 - t * 3 + (i + e) / 8) / 256);
+                }
+            }
+            r.strokes(s, 420, cut(3));
+        }
+        return relief_pictures(r);
+    }
+    if (k == S_BOLT) {
+        Relief r = new_relief(120, 44, 384);
+        r.box(fx(4), fx(12), fx(112), fx(20), fx(8), form(fx(12), fx(8), 0x8C8880, 90).metallic(220).rounded());
+        r.box(fx(80), fx(4), fx(16), fx(36), fx(6), form(fx(8), fx(5), 0x9A958C, 80).metallic(220).rounded());
+        return relief_pictures(r);
+    }
+    Relief r = new_relief(130, 80, m.dens);
+    if (k == S_STROKE) { scratch(r, m.grain, stroke4(fx(14), fx(8), fx(12), fx(68)), 620, 500, 3, 5, cut(4)); } else { scratch(r, m.grain, stroke4(fx(8), fx(58), fx(122), fx(16)), 620, 500, 3, 9, cut(4)); }
+    return relief_pictures(r);
+}
+
+// What a nail leaves in painted concrete.
+Form cut(int deep) { return form(-fx(deep), 640, 0xF0EADB, 235); }
+
+Relief cell_wall(Menu m) {
+    Relief r = new_relief(m.w, m.h, m.dens);
+    Grain g = m.grain;
+    int line = 168;
+    if (m.tall) { line = 150; }
+    int floor = fx(m.h - 42);
+    for (int j = 0; j < r.th; j += 1) {
+        int y = r.mid(j);
+        // Boards that the concrete was poured against.
+        int board = (y + fx(40)) % fx(196);
+        int seam = int_min(board, fx(196) - board);
+        for (int i = 0; i < r.tw; i += 1) {
+            int x = r.mid(i);
+            int big = g.cloud(x, y, fx(420), 3, 3);
+            int fine = g.cloud(x, y, fx(9), 2, 40);
+            int mid = g.cloud(x, y, fx(60), 3, 20);
+            int high = (big - 128) * 6 + (mid - 128) * 3 + (fine - 128) * 2;
+            int rgb = shade_rgb(mix_rgb(0x8B867C, 0x6D675E, ramp(80, 190, mid)), 205 + fine / 5);
+            int rough = 225;
+            if (seam < fx(3)) { high += 300 - seam / 4; }
+            if (fine > 196 && mid > 120) { high -= (fine - 196) * 18; }
+            // Paint, once green, gone where the damp has got behind it.
+            int edge = fx(line) + (mid - 128) * 10;
+            int worn = g.cloud(x, y, fx(210), 4, 60) + (g.at(x / 7, y / 7, 90) - 128) / 9;
+            int kept = 256 - ramp(168, 171, worn);
+            if (y > edge && kept > 0) {
+                int coat = shade_rgb(mix_rgb(0x4C6A5A, 0x3C5548, ramp(90, 170, big)), 215 + mid / 5);
+                rgb = mix_rgb(rgb, coat, kept);
+                high += 330 * kept / 256;
+                rough = 225 - 85 * kept / 256;
+            }
+            // Water has been running down here for days.
+            int run = g.at(x / 26, y / 700, 120) + g.at(x / 9, y / 420, 130) / 3 - 60;
+            int wet = ramp(150, 200, run + big / 5);
+            if (wet > 0) {
+                rgb = shade_rgb(rgb, 256 - wet * 100 / 256);
+                rough -= (rough - 60) * wet / 256;
+                high -= high * wet / 1024;
+            }
+            if (y > floor) {
+                rgb = shade_rgb(0x5A554D, 150 + fine / 3);
+                high = fx(14) - (y - floor) / 40 + fine * 2;
+                rough = 90;
+            }
+            r.texel(j * r.tw + i, rgb, high, rough, 0);
+        }
+    }
+    // Where the ties went through.
+    for (int k = 0; k < 10; k += 1) { r.disc(fx(150 + k * 390), fx(m.h / 2 - 72 + k % 2 * 196), fx(9), form(-fx(7), fx(4), 0x3A3630, 240).rounded()); }
+
+    // A stencil, and what is behind the door.
+    int block = m.w / 2 - 80;
+    if (!m.tall) { block = int_min(block, m.door_x - 280); }
+    Form stencil = form(0, 256, 0x1F2A2E, 210).stained(190);
+    r.letters("BLOCK C", fx(block), fx(line - 104), fx(48), 1100, stencil);
+    int dx = fx(m.door_x);
+    int dy = fx(m.door_y);
+    r.box(dx - fx(30), dy - fx(30), fx(m.door_w + 60), fx(m.door_h + 60), fx(4), form(fx(12), fx(5), 0x4A4D4C, 150).metallic(120));
+    r.box(dx, dy, fx(m.door_w), fx(m.door_h + 7), 0, form(-fx(12), fx(2), 0x20262A, 230).glowing(0xB9CCD8));
+    // Outside it is day, of a kind, and raining hard.
+    for (int j = r.first(dy); j < r.first(dy + fx(m.door_h + 7)); j += 1) {
+        int y = r.mid(j);
+        for (int i = r.first(dx); i < r.first(dx + fx(m.door_w)); i += 1) {
+            int x = r.mid(i);
+            int far = g.cloud(x, y, fx(260), 3, 700);
+            int fall = g.at((x + y / 7) / 5, y / 130, 710) + g.at((x + y / 7) / 9, y / 200, 720);
+            int bright = 150 + far / 2 - ramp(dy + fx(m.door_h / 2), dy + fx(m.door_h), y) * 100 / 256;
+            r.glow[j * r.tw + i] = shade_rgb(0x9DB2BE, bright + ramp(330, 420, fall) / 3);
+        }
+    }
+
+    // The name, deep, over days. The rest in one night.
+    int left = fx(96);
+    int top = fx(line + 62);
+    if (m.tall) {
+        left = fx(48);
+        top = fx(line + 50);
+    }
+    scratch_words(r, g, "THE BIG WET", left, top, fx(m.title), fx(m.title) / 19, 11, cut(4));
+    Stage s = m.stage;
+    for (int i = 0; i < s.props.len(); i += 1) {
+        Prop p = s.props[i];
+        int x = fx(p.x - p.hw + 10);
+        int y = fx(p.y);
+        if (p.id == CELL_OUT) { scratch_words(r, g, "GET OUT", x, y - fx(m.big / 2), fx(m.big), 1080, 200, cut(4)); }
+        if (p.id == CELL_BOTH) {
+            scratch_words(r, g, "BOTH OF US", x, y - fx(m.small / 2), fx(m.small), 640, 240, cut(3));
+            for (int k = 0; k < 2; k += 1) { stick_man(r, g, fx(both_x(m) - 18 + k * 36), y - fx(32 - k * 5), fx(62 - k * 5), 300 + k * 9); }
+        }
+        if (p.id == CELL_DRIVE) {
+            scratch_words(r, g, "JUST DRIVE", x, y - fx(m.small / 2), fx(m.small), 640, 280, cut(4));
+            truck(r, g, fx(both_x(m) - 52), y - fx(26), 330);
+        }
+        if (p.id == CELL_NOISE) {
+            scratch_words(r, g, "NOISE", x, y - fx(76), fx(44), 520, 350, cut(3));
+            // Ten faint marks; the ones that count are cut again on top.
+            for (int k = 0; k < 10; k += 1) { if (k % 5 < 4) { r.strokes(stroke4(fx(tally_x(p, k)), fx(p.y - 10), fx(tally_x(p, k) - 2), fx(p.y + 50)), 260, form(-180, 256, 0x9AA294, 230).stained(110)); } }
+        }
+        if (p.id == CELL_KNOW) {
+            scratch_words(r, g, "WHAT", x, y - fx(56), fx(46), 520, 390, cut(3));
+            scratch_words(r, g, "I KNOW", x, y + fx(8), fx(46), 520, 420, cut(3));
+        }
+    }
+    // Days, by the door.
+    if (!m.tall && m.door_x >= 1020) {
+        for (int k = 0; k < 17; k += 1) {
+            int x = fx(m.door_x - 210 + k % 6 * 17 + k / 6 * 4);
+            int y = fx(470 + k / 6 * 50);
+            scratch(r, g, stroke4(x, y, x - fx(2), y + fx(34)), 330, 500, 2, 500 + k, cut(2));
+        }
+    }
+    return r;
+}
+
+int both_x(Menu m) {
+    Prop p = m.stage.named(CELL_BOTH);
+    return p.x - p.hw + both_from(m.small);
+}
+
+// From the start of the words to the middle of the two figures.
+int both_from(int small) { return 10 + stroke_width("BOTH OF US", small) + 62; }
+
+int tally_x(Prop p, int k) { return p.x - p.hw + 26 + k % 5 * 23 + k / 5 * 142; }
+
+void stick_man(Relief r, Grain g, int x, int y, int tall, int seed) {
+    Form f = cut(3);
+    List<int> s = new List<int>();
+    for (int i = 0; i < 10; i += 1) {
+        for (int e = 0; e < 2; e += 1) {
+            s.push(x + cos16((i + e) * 6554) * (tall / 8) / 65536);
+            s.push(y + tall / 8 + sin16((i + e) * 6554) * (tall / 8) / 65536);
+        }
+    }
+    s.push(x); s.push(y + tall / 4); s.push(x); s.push(y + tall * 5 / 8);
+    s.push(x - tall / 6); s.push(y + tall / 2); s.push(x); s.push(y + tall * 3 / 8);
+    s.push(x + tall / 6); s.push(y + tall / 2); s.push(x); s.push(y + tall * 3 / 8);
+    s.push(x - tall / 7); s.push(y + tall); s.push(x); s.push(y + tall * 5 / 8);
+    s.push(x + tall / 7); s.push(y + tall); s.push(x); s.push(y + tall * 5 / 8);
+    scratch(r, g, s, 400, 300, 2, seed, f);
+}
+
+void truck(Relief r, Grain g, int x, int y, int seed) {
+    // A box on wheels, as anyone would draw it.
+    List<int> at = new List<int>();
+    string shape = "0a0383b3e6eaea0a";
+    for (int i = 0; i < shape.len(); i += 1) { at.push(hex(shape.at(i)) * fx(8)); }
+    List<int> s = new List<int>();
+    for (int i = 0; i < at.len() / 2 - 1; i += 1) { for (int e = 0; e < 4; e += 1) { if (e % 2 == 0) { s.push(x + at[i * 2 + e]); } else { s.push(y + at[i * 2 + e] - fx(22)); } } }
+    for (int k = 0; k < 2; k += 1) {
+        for (int i = 0; i < 9; i += 1) {
+            for (int e = 0; e < 2; e += 1) {
+                s.push(x + fx(24 + k * 64) + cos16((i + e) * 7282) * 11 / 256);
+                s.push(y + fx(58) + sin16((i + e) * 7282) * 11 / 256);
+            }
+        }
+    }
+    scratch(r, g, s, 380, 400, 2, seed, cut(3));
+}
+
+int hex(int c) {
+    if (c >= 97) { return c - 87; }
+    return c - 48;
+}
+
+Relief cell_door(Menu m) {
+    Relief r = new_relief(m.door_w, m.door_h, m.dens);
+    Grain g = m.grain;
+    int w = fx(m.door_w);
+    int h = fx(m.door_h);
+    for (int j = 0; j < r.th; j += 1) {
+        int y = r.mid(j);
+        for (int i = 0; i < r.tw; i += 1) {
+            int x = r.mid(i);
+            int big = g.cloud(x, y, fx(190), 4, 150);
+            int fine = g.cloud(x, y, fx(7), 2, 170);
+            // Grey enamel over rust, worst at the foot and along the runs.
+            int rot = big + ramp(h * 6 / 10, h, y) / 6 + (g.at(x / 14, y / 260, 180) - 128) / 4;
+            int bad = ramp(158, 166, rot);
+            int rgb = mix_rgb(shade_rgb(0x6B7678, 200 + fine / 4), shade_rgb(mix_rgb(0x7A3C1E, 0x3B2015, ramp(90, 170, fine)), 180 + big / 2), bad);
+            int high = (big - 128) * 2 - 200 * bad / 256 + (fine - 128) * (2 + bad / 50);
+            r.texel(j * r.tw + i, rgb, high, 120 + bad * 100 / 256, 150 - bad * 120 / 256);
+        }
+    }
+    Form plate = form(fx(5), fx(3), 0, 0).stained(0);
+    int edge = fx(16);
+    r.box(edge, edge, w - edge * 2, fx(46), fx(3), plate);
+    r.box(edge, h - edge - fx(60), w - edge * 2, fx(60), fx(3), plate);
+    r.box(edge, h * 48 / 100, w - edge * 2, fx(46), fx(3), plate);
+    r.box(edge, edge, fx(40), h - edge * 2, fx(3), plate);
+    r.box(w - edge - fx(40), edge, fx(40), h - edge * 2, fx(3), plate);
+    Form rivet = form(fx(6), fx(6), 0x7C7E7A, 110).metallic(170).stained(120).rounded();
+    int rows = m.door_h / 74;
+    for (int k = 0; k <= rows; k += 1) {
+        int y = fx(39) + (h - fx(84)) * k / rows;
+        r.disc(fx(36), y, fx(7), rivet);
+        r.disc(w - fx(36), y, fx(7), rivet);
+    }
+    // The hatch, with a line of light along its foot.
+    int hx = w / 2 - fx(74);
+    int hy = h / 5;
+    r.box(hx - fx(12), hy - fx(12), fx(172), fx(88), fx(6), form(fx(8), fx(4), 0x5E6869, 120).metallic(150));
+    r.box(hx, hy, fx(148), fx(64), fx(3), form(-fx(6), fx(2), 0x4A5253, 130).metallic(150));
+    r.box(hx + fx(4), hy + fx(58), fx(140), fx(4), fx(1), form(-fx(1), 256, 0x202020, 220).glowing(0xC8D4D8));
+    for (int k = 0; k < 2; k += 1) { r.disc(hx + fx(22 + k * 104), hy + fx(30), fx(6), rivet); }
+    // A number on the inside, where only the prisoner reads it.
+    r.letters("C4", w / 2 - fx(32), h * 62 / 100, fx(56), 1500, form(0, 256, 0xC9C6B8, 200).stained(150));
+    // The keeper that the bolt goes into.
+    r.box(w - fx(104), h * 48 / 100 - fx(6), fx(74), fx(58), fx(5), form(fx(9), fx(5), 0x747672, 110).metallic(190).stained(210));
+    return r;
+}
+
+// ---- one sixtieth of a second ----------------------------------------------------------
+
+export void menu_step(Menu m) {
+    Stage s = m.stage;
+    s.step();
+    m.tick += 1;
+    // The match: a hand is never quite still.
+    int sway_x = sin16(m.tick * 311) / 60 + sin16(m.tick * 733) / 140;
+    int sway_y = sin16(m.tick * 417) / 80;
+    if (m.calm) {
+        sway_x = 0;
+        sway_y = 0;
+    }
+    if (s.pointing) {
+        m.hand_x.to = fx(s.px) + sway_x / 3;
+        m.hand_y.to = fx(s.py) + sway_y / 3;
+        m.hand_x.pull = 16;
+        m.hand_y.pull = 16;
+        m.hand_x.drag = 96;
+        m.hand_y.drag = 96;
+    } else if (s.focus >= 0) {
+        Prop p = s.props[s.focus];
+        m.hand_x.to = fx(p.x + p.hw / 3) + sway_x;
+        m.hand_y.to = fx(p.y + p.hh + 4) + sway_y;
+        m.hand_x.pull = 3;
+        m.hand_y.pull = 3;
+        m.hand_x.drag = 40;
+        m.hand_y.drag = 40;
+    }
+    m.hand_x.step();
+    m.hand_y.step();
+    if (s.named(CELL_BOTH).value > 0) {
+        m.other_x.to = m.hand_x.at + fx(210);
+        m.other_y.to = m.hand_y.at - fx(70) + sway_x;
+        if (m.other_x.to > fx(m.w - 40)) { m.other_x.to = m.hand_x.at - fx(230); }
+    } else {
+        m.other_x.to = fx(m.w + 260);
+        m.other_y.to = fx(m.h);
+    }
+    m.other_x.step();
+    m.other_y.step();
+    if (m.leaving == 0) {
+        if (m.dark > 0) {
+            m.dark -= 1;
+            m.flare -= m.flare / 8;
+            if (m.dark == 0) {
+                m.burnt = 0;
+                m.flare = 470;
+            }
+        } else {
+            m.burnt += 1;
+            m.flare += (256 - m.flare) / 14;
+            if (m.burnt >= BURN) { m.dark = 34; }
+        }
+    } else {
+        m.leaving += 1;
+        m.flare -= m.flare / 7;
+        // What was chosen is said again when the way is open, for the game to start.
+        if (m.leaving == 250) { s.act(100 + m.going, 1); }
+    }
+    if (m.bolt > 0) { m.bolt -= m.bolt / 9 + 1; }
+    listen(m);
+    m.next_bolt -= 1;
+    if (m.next_bolt <= 0) {
+        m.next_bolt = 700 + (m.tick * 7919 % 900);
+        if (!m.calm) {
+            m.bolt = 230;
+            // Seven hundred metres off, at 343 a second; the sound begins a tenth of a second before it is heard.
+            m.ear.say(NOISE_THUNDER, 190, -60, 1941);
+        }
+    }
+}
+
+// The page has read a choice. The two that lead out of here shut the stage.
+export void menu_chose(Menu m, int id) {
+    if (id == CELL_BOTH || id == CELL_NOISE) { m.ear.say(NOISE_NAIL, 90, side_of(m.stage.named(id).x, m.w), 0); }
+    if (m.leaving == 0 && (id == CELL_OUT || id == CELL_DRIVE)) {
+        m.leaving = 1;
+        m.going = id;
+        m.stage.shut = true;
+    }
+}
+
+export string menu_line(Menu m) {
+    if (m.leaving > 118) { return "Hurry."; }
+    if (m.leaving > 0) { return ""; }
+    if (m.stage.focus < 0) { return ""; }
+    return m.stage.props[m.stage.focus].hint;
+}
+
+export List<int> menu_frame(Menu m) {
+    Show o = new_show();
+    Stage s = m.stage;
+    int open = ramp(110, 235, m.leaving);
+    int slid = ramp(66, 84, m.leaving);
+    o.lay(S_WALL, fx(m.w / 2), fx(m.h / 2), 0, 256, 256, 0, 256, 70 + open * 3 / 2 + m.bolt / 3);
+    int noise = s.named(CELL_NOISE).value;
+    Prop np = s.named(CELL_NOISE);
+    for (int k = 0; k < noise; k += 1) {
+        if (k % 5 < 4) { o.lay(S_STROKE, fx(tally_x(np, k) + 52), fx(np.y + 21), (k * 7 % 5 - 2) * 180, 256, 256, 0, 256, 0); } else { o.lay(S_SLASH, fx(tally_x(np, k) - 57), fx(np.y + 21), 0, 256, 256, 0, 256, 0); }
+    }
+    if (s.named(CELL_BOTH).value > 0) { o.lay(S_CIRCLE, fx(both_x(m)), fx(s.named(CELL_BOTH).y), 0, 256, 256, 0, 256, 0); }
+    // The door swings in from its hinge, so it narrows as it comes.
+    int across = 256 - open * 170 / 256;
+    int jolt = 0;
+    if (m.leaving > 66 && m.leaving < 100) { jolt = sin16(m.leaving * 14000) / (120 + (m.leaving - 66) * 30); }
+    o.lay(S_DOOR, fx(m.door_x) + fx(m.door_w) * across / 512 + jolt, fx(m.door_y + m.door_h / 2), 0, across, 256 + open / 9, fx(2) + open * 60, 256, 256);
+    if (open == 0) { o.lay(S_BOLT, fx(m.door_x + m.door_w - 18) + slid * 62 + jolt, fx(m.door_y + m.door_h * 48 / 100 + 23), 0, 256, 256, fx(12), 256, 0); }
+
+    int flick = 256;
+    if (!m.calm) { flick = 232 + sin16(m.tick * 2900) / 2900 + sin16(m.tick * 5300) / 4200 + m.grain.at(m.tick * 60, 0, 7) / 8 - 14; }
+    int lit = m.flare * flick / 256;
+    int gone = m.burnt * 210 / BURN;                        // 1/256 of the stick
+    match_at(m, o, m.hand_x.at, m.hand_y.at, gone, lit, 256 - ramp(10, 60, m.leaving));
+    if (m.other_x.at < fx(m.w + 200)) { match_at(m, o, m.other_x.at, m.other_y.at, 70, int_min(lit + 30, 256) * ramp(0, 30, m.tick) / 256 * (256 - ramp(1, 20, m.leaving)) / 256, 256 - ramp(10, 60, m.leaving)); }
+    if (m.bolt > 0) { o.lamp(fx(m.w / 2), fx(-160), fx(420), 1500, m.bolt * 3 / 4, m.bolt * 7 / 8, m.bolt, 0); }
+    // Light from outside, in at the door.
+    if (open > 0) { o.lamp(fx(m.door_x + m.door_w) - open * 40, fx(m.door_y + m.door_h / 2), fx(240), 1300, open * 3, open * 27 / 8, open * 15 / 4, 0); }
+    o.sky(18 + m.bolt / 10 + open / 7, 22 + m.bolt / 9 + open / 6, 26 + m.bolt / 8 + open / 6);
+    o.white = ramp(215, 262, m.leaving);
+    o.rain = 0;
+    return o.pack();
+}
+
+// The flame is where the hand points; the stick hangs away below it to the right.
+void match_at(Menu m, Show o, int x, int y, int gone, int lit, int solid) {
+    if (solid <= 0) { return; }
+    int turn = 58400;                                      // leaning back into the hand
+    int s = sin16(turn);
+    int c = cos16(turn);
+    int down = fx(MATCH / 2) - fx(MATCH) * gone / 256;      // flame to the middle of the stick
+    int high = fx(46);
+    o.lay(S_MATCH, x - s * down / 65536, y + c * down / 65536, turn, 256, 256, high, solid, 0);
+    int part = int_max(10, gone + 14);
+    int back = down - fx(MATCH / 2) + fx(MATCH) * part / 512;
+    o.lay(S_CHAR, x - s * back / 65536, y + c * back / 65536, turn, 250, part, high + 128, solid, 0);
+    if (lit > 6) {
+        o.flame(x, y, int_min(lit, 420));
+        o.lamp(x, y - fx(22), fx(112), 760, lit * 11 / 2, lit * 13 / 4, lit * 3 / 2, 0);
+    }
+}

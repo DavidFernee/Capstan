@@ -1,0 +1,155 @@
+// Shroud's stage and relief: what is chosen, what is refused, and what a shape leaves on a
+// surface. Built with lib/shroud/*.cap and run by tests/shroud/check.py.
+
+struct Count {
+    int failed;
+    int passed;
+}
+
+void want(Count c, int got, int expected, string name) {
+    if (got == expected) { c.passed += 1; } else {
+        c.failed += 1;
+        println($"FAIL {name}: got {got}, want {expected}");
+    }
+}
+
+// A row of three with a dial in the middle, and one below that is off.
+Stage row_of() {
+    List<Prop> p = new List<Prop>();
+    p.push(prop(11, PROP_CHOICE, "left", "", 100, 100, 40, 40));
+    p.push(prop(12, PROP_DIAL, "dial", "", 300, 100, 40, 40).range(0, 3, 1));
+    p.push(prop(13, PROP_SWITCH, "right", "", 500, 100, 40, 40));
+    p.push(prop(14, PROP_CHOICE, "off", "", 300, 300, 40, 40));
+    p[3].off = true;
+    return new_stage(p);
+}
+
+void wait(Stage s, int n) { for (int i = 0; i < n; i += 1) { s.step(); } }
+
+void stage_checks(Count c) {
+    Stage s = row_of();
+    // The press that opened the menu must not choose from it.
+    s.look_at(11);
+    s.press();
+    s.down(100, 100);
+    s.up(100, 100);
+    want(c, s.took_id(), 0, "a press as the stage opens is ignored");
+    wait(s, 30);
+    s.press();
+    want(c, s.took_id(), 11, "a press later chooses");
+    s.took();
+    want(c, s.took_id(), 0, "an act is read once");
+
+    // Keys: over to the dial, along it, and off its far end.
+    s.go(WAY_RIGHT);
+    want(c, s.focus, 1, "right goes to the dial");
+    s.go(WAY_RIGHT);
+    s.go(WAY_RIGHT);
+    want(c, s.props[1].value, 3, "right turns the dial");
+    s.go(WAY_RIGHT);
+    want(c, s.focus, 2, "right at the end of the dial goes on");
+    s.go(WAY_RIGHT);
+    want(c, s.focus, 2, "nothing further right");
+    s.go(WAY_LEFT);
+    s.go(WAY_DOWN);
+    want(c, s.focus, 1, "a prop that is off is not gone to");
+    while (s.took_id() != 0) { s.took(); }
+
+    // A finger: down on one thing and up on another chooses neither.
+    s.down(100, 100);
+    s.up(500, 100);
+    want(c, s.took_id(), 0, "sliding off cancels");
+    s.down(100, 100);
+    s.cancel();
+    s.up(100, 100);
+    want(c, s.took_id(), 0, "a cancelled press chooses nothing");
+    s.down(300, 300);
+    s.up(300, 300);
+    want(c, s.took_id(), 0, "a prop that is off cannot be pressed");
+    s.down(500, 100);
+    s.up(500, 100);
+    want(c, s.took_id() * 10 + s.took_value(), 131, "a switch goes over");
+    s.took();
+    s.down(300, 100);
+    s.point(300 - 500, 100);
+    want(c, s.props[1].value, 0, "dragging a dial stops at its end");
+    s.up(300 - 500, 100);
+    while (s.took_id() != 0) { s.took(); }
+
+    // Far more acts than are ever waiting: the newest are dropped and nothing breaks.
+    s.look_at(13);
+    for (int i = 0; i < 200; i += 1) { s.press(); }
+    int n = 0;
+    while (s.took_id() != 0) {
+        s.took();
+        n += 1;
+    }
+    want(c, n, 16, "waiting acts are bounded");
+    s.shut = true;
+    s.press();
+    s.down(100, 100);
+    s.up(100, 100);
+    want(c, s.took_id(), 0, "a shut stage takes nothing");
+
+    Spring k = spring(0, 14, 90);
+    k.to = 1000;
+    for (int i = 0; i < 400; i += 1) { k.step(); }
+    want(c, k.at / 10, 100, "a spring comes to rest where it was sent");
+}
+
+void relief_checks(Count c) {
+    want(c, sin16(0), 0, "sine of nothing");
+    want(c, sin16(16384), 65536, "sine of a quarter turn");
+    want(c, sin16(49152), -65536, "sine of three quarters");
+    want(c, cos16(-65536), 65536, "cosine of a turn back");
+    int off = 0;
+    for (int i = 0; i < 65536; i += 97) {
+        int s = sin16(i) / 16;
+        int k = cos16(i) / 16;
+        off = int_max(off, int_abs(s * s + k * k - 16777216));
+    }
+    // Each may be out by 1 in 600, so their squares together by less than 1 in 150.
+    if (off > 16777216 / 150) { want(c, off, 0, "sine and cosine make a circle"); }
+
+    Relief r = new_relief(40, 40, 256);
+    r.disc(fx(20), fx(20), fx(10), form(fx(4), fx(2), 0x102030, 50).metallic(200));
+    want(c, r.high[20 * 40 + 20], fx(4), "a disc stands at its height");
+    want(c, r.rgb[20 * 40 + 20], 0x102030, "in its colour");
+    want(c, r.cover[0], 0, "and nowhere else");
+    int area = 0;
+    for (int i = 0; i < 1600; i += 1) { area += r.cover[i]; }
+    // Pi times ten squared is 314.
+    if (area / 256 < 311 || area / 256 > 317) { want(c, area / 256, 314, "a disc covers its area"); }
+    // Crossing strokes are one cut, not two.
+    List<int> x = new List<int>();
+    x.push(fx(10)); x.push(fx(10)); x.push(fx(30)); x.push(fx(30));
+    x.push(fx(30)); x.push(fx(10)); x.push(fx(10)); x.push(fx(30));
+    Relief q = new_relief(40, 40, 256);
+    q.strokes(x, fx(3), form(-512, 256, 0xFFFFFF, 200));
+    want(c, q.high[20 * 40 + 20], -512, "strokes that cross are cut once");
+    // Shapes that hang over every edge are clipped.
+    q.disc(fx(-3), fx(41), fx(30), form(9, 9, 1, 1));
+    q.box(fx(-900), fx(-900), fx(2000), fx(2000), fx(5), form(9, 9, 1, 1));
+    want(c, q.letters("", 0, 0, fx(10), 100, form(1, 1, 1, 1)), 0, "no words, no width");
+    for (int k = 0; k < 256; k += 1) { if (glyph_strokes(stroke_glyph(k), 0, 0, fx(8)).len() % 4 != 0) { want(c, k, -1, "a letter has whole strokes"); } }
+    want(c, relief_pictures(r).len(), 5 + 3 * 1600, "three pictures and what they are");
+
+    want(c, bit(relief_size_valid(1600, 900, 256)), 1, "a screen is allowed");
+    want(c, bit(relief_size_valid(4096, 4096, 256)), 0, "too many texels are refused");
+    want(c, bit(relief_size_valid(0, 9, 256)), 0, "nothing is refused");
+    want(c, bit(relief_size_valid(9223372036854775807, 9223372036854775807, 256)), 0, "absurd sizes are refused");
+}
+
+int bit(bool b) {
+    if (b) { return 1; }
+    return 0;
+}
+
+int main() {
+    Count c = new Count{failed: 0, passed: 0};
+    stage_checks(c);
+    relief_checks(c);
+    if (c.failed > 0) { return 1; }
+    println($"{c.passed} checks passed");
+    return 0;
+}
