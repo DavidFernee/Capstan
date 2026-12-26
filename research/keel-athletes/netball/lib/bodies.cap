@@ -97,6 +97,8 @@ Tread set_down_(Tread t,Physique b){for(int s=0;s<2;s+=1){int out=1-2*s;for(int 
 const int STEPS_AT=430;const int STEP_LANDS=120;const int STEP_STAYS=560;               // ms before the ball goes that the foot leaves the floor and comes down, and after it that it stays there. As timed in drills watched
 export int steps_out(int kind){if(kind==A_SHOULDER||kind==A_LOB||kind==A_FEED){return 640;}if(kind==A_BOUNCE){return 460;}if(kind==A_CHEST||kind==AN_OVERHEAD){return 540;}return 0;}          // mm from one ankle to the other
 export int weight_on(int kind){return steps_out(kind)*30/100;}                                       // mm her hips have come forward as it goes
+// How far her hips have come over that foot, `e` ms after the ball goes, if they go home from `home` ms on.
+int comes_forward_(int far,int e,int home){int d=far*smooth_(e+330,330)/1024-60*smooth_(e+650,320)/1024*(1024-smooth_(e+330,330))/1024;if(e>0){d=far+far*smooth_(e,220)*20/100/1024;d=d*(1024-smooth_(e-home,500))/1024;}return d;}
 void lunges_(Tape t,Her h,List<Span> mine){int n=t.many;Tread r=h.t;for(int k=0;k<mine.len();k+=1){Span s=mine[k];int out=steps_out(s.went);int g=s.gone_ms;if(s.went==TO_KEEP||out==0||g-s.at_ms<520||g/TAPE_MS>n-4){continue;}
         int i0=m_clamp((g-STEPS_AT)/TAPE_MS,0,n-1);if(r.fast[i0]>700||r.fast[g/TAPE_MS]>700){continue;}int side=1;for(int j=0;j<h.pins.len();j+=1){if(h.pins[j].from_<g&&h.pins[j].to>g){side=h.pins[j].side;}}int free=1-side;Footstep_ on=footprint_(r,side,g-50);if(on.from_>g-STEPS_AT||on.to<g){continue;}
         int yaw=near_to_(towards_(h.path[g/TAPE_MS],s.to),h.face[m_min(g/TAPE_MS,n-1)]);int left=1;if(free==1){left=-1;}int leaves=g-STEPS_AT;int stays=g+STEP_STAYS;bool off=false;for(int i=g/TAPE_MS;i<(g+900)/TAPE_MS&&i<n;i+=1){if(r.fast[i]>800&&!off){off=true;stays=m_clamp(i*TAPE_MS-60,g+120,stays);}}
@@ -106,7 +108,9 @@ void lunges_(Tape t,Her h,List<Span> mine){int n=t.many;Tread r=h.t;for(int k=0;
         // The foot she turned on is still down until the other is back beside it.
         if(!off){List<Footstep_> o=new List<Footstep_>();int keeps=stays+460;for(int j=0;j<r.feet[side].len();j+=1){Footstep_ f=r.feet[side][j];if(f.from_==on.from_){f.to=m_max(f.to,keeps);}else if(f.from_>on.from_&&f.from_<keeps+150){if(f.to<keeps+300){continue;}f.from_=keeps+150;}o.push(f);}r.feet[side]=o;for(int j=0;j<h.pins.len();j+=1){Pin_ p=h.pins[j];if(p.from_<g&&p.to>g){p.to=keeps;h.pins[j]=p;}}}
         int far=weight_on(s.went);int si=tenths_sine_(yaw)>>10;int co=tenths_cosine_(yaw)>>10;
-        for(int i=m_max(i0-6,0);i<n&&i*TAPE_MS<stays+520;i+=1){int e=i*TAPE_MS-g;int d=far*smooth_(e+330,330)/1024-60*smooth_(e+650,320)/1024*(1024-smooth_(e+330,330))/1024;if(e>0){d=far+far*smooth_(e,220)*20/100/1024;int home=stays-g;d=d*(1024-smooth_(e-home,500))/1024;}h.path[i]=p3(h.path[i].x+si*d/1024,0,h.path[i].z+co*d/1024);}}
+        for(int i=m_max(i0-6,0);i<n&&i*TAPE_MS<stays+520;i+=1){int d=comes_forward_(far,i*TAPE_MS-g,stays-g);h.path[i]=p3(h.path[i].x+si*d/1024,0,h.path[i].z+co*d/1024);}
+        // Whatever foot she puts down next goes down under where she is now.
+        for(int e=0;e<2;e+=1){for(int j=0;j<r.feet[e].len();j+=1){Footstep_ f=r.feet[e][j];if(f.from_<=g||f.from_>=stays+520||(e==free&&f.from_==stays+300&&!off)){continue;}int d=comes_forward_(far,f.from_-g,stays-g);r.feet[e][j]=new Footstep_{from_:f.from_,to:f.to,at_:p3(f.at_.x+si*d/1024,f.at_.y,f.at_.z+co*d/1024),yaw:f.yaw,fast:f.fast};}}}
     h.t=new Tread{path:h.path,face:r.face,step:r.step,feet:r.feet,phase:r.phase,fast:r.fast,high:r.high,push:r.push};h.t.high=hips_high_(h.b,h.t);}
 // Where she is once she turns about the foot she came down on.
 Her on_her_way_(Tape t,int w,List<Span> mine){Physique b=t.able[w].body();int n=t.many;List<P3> q=new List<P3>();for(int i=0;i<n;i+=1){q.push(t.path[w][i]);}
