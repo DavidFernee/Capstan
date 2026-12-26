@@ -10,6 +10,7 @@ anywhere. The players are invented adults, and the tune is Beethoven's (*Ode to 
 |---|---|
 | The hall | `research/keel-twin/theatres/hamer.cap`: platform, seat count, reflectors and overall size as published; heights between levels, and the count and places of lamps, are supposed. The rock bands and lamps are of our own drawing, on purpose |
 | Hands | `research/keel-hands`: a pair of simulated hands, moved by tendons, for each of eleven kinds of instrument. `lib/playing.cap` writes down where every finger joint, wrist, bow and stick was, 25 times a second, and how hard the hardest finger pressed |
+| Instruments | `lib/instruments.cap`: the violin, clarinet, flute, trumpet, drums and bow are keel-hands'. The viola, cello and double bass are that violin drawn out to their own string lengths, widths and bridge heights (about 87 mm on the cello and 159 on the bass, by eye, with no source looked for). The oboe, bassoon and horn are shaped here round the keys |
 | Arms | `lib/seated.cap`: each player takes the instrument up in the way that brings both wrists to where the simulated hands were, with the wrists bent least and no wood in the ribs, legs or face. A cellist's knees open until they clear the cello, and an elbow rides with the bow so that no joint goes past where a body's stop. This is searched for and is not the work of muscles |
 | Sleeves | `lib/sleeve.cap`: the arms of a black shirt, worked out as cloth: sewn to a clean armhole, started on a straight arm and bent with it, so that they stay on at the elbow |
 | Players | Invented adults from the shared Keel people (`research/keel-athletes`), one for each seat and nobody drawn twice. Hair that is dyed, a pairing of colours that is real but rare, and one style that is not drawn well enough yet are passed over (`lib/dress.cap`). Whoever sits more than five metres from the camera is drawn from a lighter copy (`lib/light.cap`) |
@@ -30,7 +31,7 @@ Each section shares one simulated player: 26 violinists' hands do the same thing
   measured at a little over 4.5 N at the peak of slow notes and 1.7 N in very fast ones ([Kinoshita and Obata, 2009](https://doi.org/10.1121/1.3139908)).
   The hardest single moment is 12.6 N, which is **too hard**: the simulated finger lands heavily. No published figures were looked for on the other ten.
 - **Within what a body can do.** `check.sh FOLDER` also goes over the 66 who were made, through 34 seconds: no joint is more than 3 degrees past where joints stop
-  (`research/keel-athletes/lib/limits.cap`), and no arm, leg or instrument is more than 20 mm inside another part, which is what flesh and cloth give.
+  (`research/keel-athletes/lib/limits.cap`), no arm or leg is deeper in another part than those shared rules let by, and no instrument is more than 20 mm inside its player.
 - **Echo.** Every band from 125 Hz to 8 kHz fades within 8% of the measured hall (2.66 s at 125 Hz, 2.09 s at 1 kHz, with people in).
 
 Known faults: the bassoon's hands miss two half-holed quavers (found by the hands' library); the bassoon's, oboe's and horn's bodies are shaped by eye; trousers and hair are coarse near by.
@@ -42,8 +43,9 @@ After `make native`, `draw.sh NAME` builds each program. In one folder, which is
     hands_play KIND 35400        eleven times, KIND 0 to 10
     shapes_made                  the instruments, chairs and stands
     players_made N               for each of the 66, 0 to 65; about four minutes each
+    seat_found FROM TO           how those players hold their instruments, some ten seconds each; without it every picture works it out again
     seat_limits FROM TO          looks over the players made, FROM one number to before another
-    concert VIEW MS SAMPLES WIDE TALL PEOPLE        one picture, concert.png
+    concert VIEW MS SAMPLES WIDE TALL PEOPLE        one picture, concert.png; with FRAMES EVERY after it, that many pictures so many ms apart
 
 The hall is read from tables that `research/keel-twin`'s `theatre_export` writes, under the names `regent-*.csv` that the swan's reader asks for. They are large and
 are not kept here. `orchestra_sound MS` reads `violin-said-112.txt` and `clarinet-said-112.txt`, written by keel-hands' `violin_rows` and `wind_rows`.
