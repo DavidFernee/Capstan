@@ -6,11 +6,15 @@
 set -eu
 cd "$(dirname "$0")/../../.."; R=$PWD; K=$R/research/keel-k7; T=${PEOPLE_TREE:-$R}; test -f $T/research/keel-athletes/lib/barber.cap || { echo "no people at $T/research/keel-athletes"; exit 1; }
 mkdir -p $K/build/people $T/build/crew
+# Their polos, one table to each, cut on these bodies by research/keel-modern: say where they are, or the shirts are cut here, more plainly.
+if [ -n "${POLOS:-}" ]; then cp "$POLOS"/polo[0-7].csv $K/build/people/; fi
 $R/build/capstanc build --strict --release --root . -o $K/build/joints.c $(python3 $K/sources.py joints); cc -O2 -std=gnu11 -w -Iruntime $K/build/joints.c -o $K/build/joints -lm; $K/build/joints > $K/build/people/joints.txt
 cp $K/people/crew_down.cap $T/build/crew/; cd $T; N=research/keel-athletes; . $N/sources.sh; K=$R/research/keel-k7                 # that list has a K of its own
 $R/build/capstanc build --strict --release --root . -o $K/build/crew_down.c $PHOTO build/crew/crew_down.cap; cc -O2 -std=gnu11 -w -I$R/runtime $K/build/crew_down.c -o $K/build/crew_down -lm
 cd $K/build/people; seq 0 21 | xargs -P4 -I{} sh -c '../crew_down {} $(sed -n "$(({}+1))p" joints.txt)'
 for i in 22 24 27 28 29; do echo $i; done | xargs -P4 -I{} sh -c '../crew_down {} $(sed -n "$(({}-21))p" joints.txt)'   # five of the crew again, plainer, for Victory's boats: run build_packs.py for those afterwards
+# lib/people/made_from reads no table larger than MADE_MOST, and somebody without a table is drawn as an old figure: say so here.
+MOST=$(sed -n 's/.*MADE_MOST=\([0-9]*\).*/\1/p' $K/lib/people/made_from.cap); for f in crew*.csv guest*.csv; do [ $(wc -c < $f) -lt $MOST ] || { echo "$f is larger than MADE_MOST"; exit 1; }; done
 cd $R; build/capstanc build --strict --release --root . -o $K/build/crew_pack.c $(python3 $K/sources.py crew_pack); cc -O2 -std=gnu11 -w -Iruntime -DCAP_ARENA=0 $K/build/crew_pack.c -o $K/build/crew_pack-c
 cd $K; mkdir -p build/light build/first; for i in 0 1 2 3 4 5 6 7; do echo "crew$i > build/crew$i.k7"; for k in light first; do echo "crew$i $k > build/$k/crew$i.k7"; done; done | xargs -P4 -I{} sh -c 'build/crew_pack-c {}'
 for i in 0 1; do build/crew_pack-c harness$i > build/harness$i.k7; done

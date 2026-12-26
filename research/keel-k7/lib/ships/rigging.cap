@@ -140,16 +140,19 @@ export void hank(Soup s,P3 at_,int in_,int seed,int len,int turns,int r,int rgb)
     rope(s,p_add(at_,20,-70-len*14/100,in_*g),p_add(at_,6,95,in_*34),r,0,rgb);
     for(int k=0;k<3;k+=1){int o=k*r*2;rope(s,p_add(at_,-34,60+o,in_*26),p_add(at_,34,-75-o,in_*30),r,0,rgb);rope(s,p_add(at_,34,60+o,in_*30),p_add(at_,-34,-75-o,in_*26),r,0,rgb);}
 }
-// A turned belaying pin: round head, swelling grip, shoulder and a plain shank below the rail.
+// A turned belaying pin, stood in its hole: p is on top of the board. Its shape is Keel sailing's, one for every ship: a rounded head on a shoulder that is wider
+// than the hole, so that it cannot fall through (David).
 export void belaying_pin(Soup s,P3 p){
-    int rgb=0x7A4B26;ball(s,TIMBER,rgb,p_add(p,0,205,0),21,18,21);tube(s,TIMBER,rgb,p_add(p,0,205,0),p_add(p,0,110,0),19,25,8,false);tube(s,TIMBER,rgb,p_add(p,0,110,0),p_add(p,0,28,0),25,17,8,false);tube(s,TIMBER,rgb,p_add(p,0,28,0),p_add(p,0,-200,0),17,12,8,true);
+    int rgb=0x7A4B26;int g=group(s);int low=group(s);for(int i=0;i+1<PIN_HALF.len();i+=1){int y=PIN_UP_FROM_BOARD[i]/10;int z=PIN_UP_FROM_BOARD[i+1]/10;int r=PIN_HALF[i];int q=PIN_HALF[i+1];int of_=g;if(z<=0){of_=low;}
+        for(int k=0;k<10;k+=1){int c=m_cos(k*4096/10);int d=m_sin(k*4096/10);int e=m_cos((k+1)*4096/10);int f=m_sin((k+1)*4096/10);
+            quad(s,of_,TIMBER,rgb,p_add(p,r*c/163840,y,r*d/163840),p_add(p,r*e/163840,y,r*f/163840),p_add(p,q*e/163840,z,q*f/163840),p_add(p,q*c/163840,z,q*d/163840),k*26,y,k*26+26,z);}}
 }
 export void rail_gear(Ship v,int from,int to,int step){
     // Pin rails along both sides, a pin every step, and the falls hung on them.
     int n=0;for(int x=from;x<to;x+=step){for(int side=-1;side<=1;side+=2){
         P3 p=rail_at(v.h,x,side,-215);p.y-=175;P3 e=rail_at(v.h,x+step,side,-215);e.y-=175;
         P3 d=p_sub(e,p);for(int k=-1;k<=1;k+=1){P3 a=p_add(p,0,0,k*42);tube(v.gear,TIMBER,0x5B3520,a,p_add(a,d.x,d.y,d.z),30,30,6,true);}
-        belaying_pin(v.gear,p);n+=1;int k=dice(613,n);int rgb=0x9C8C6C;if(k%4==0){rgb=0x857862;}if(k%5==1){rgb=0xB0A07C;}if(v.h.id==1){rgb=TARRED;if(k%4==0){rgb=0x4C3219;}if(k%5==1){rgb=0x6E4E2C;}}
+        belaying_pin(v.gear,p_add(p,0,30,0));n+=1;int k=dice(613,n);int rgb=0x9C8C6C;if(k%4==0){rgb=0x857862;}if(k%5==1){rgb=0xB0A07C;}if(v.h.id==1){rgb=TARRED;if(k%4==0){rgb=0x4C3219;}if(k%5==1){rgb=0x6E4E2C;}}
         hank(v.gear,p,-side,n*17,300+k*300/1023,4+k%5,10+k%3,rgb);
     }}
 }
@@ -162,7 +165,7 @@ export void pin_board(Ship v,int mid,int pins,int side,int seed){
     for(int i=0;i<=8;i+=1){P3 p=rail_at(v.h,mid-half+half*i/4,side,-200);p.y-=190;path.push(p);}
     sweep(v.gear,TIMBER,0x6B3A20,path,85,27);
     for(int i=0;i<3;i+=1){P3 p=rail_at(v.h,mid+(i-1)*(half-190),side,-165);box(v.gear,TIMBER,0x5B3520,p_add(p,0,-275,0),38,58,48);}
-    for(int k=0;k<pins;k+=1){P3 p=pin_at(v.h,mid,pins,k,side);belaying_pin(v.gear,p_add(p,0,14,0));
+    for(int k=0;k<pins;k+=1){P3 p=pin_at(v.h,mid,pins,k,side);belaying_pin(v.gear,p_add(p,0,27,0));
         int d=dice(613,seed+k);int rgb=TARRED;if(d%4==0){rgb=0x4C3219;}if(d%5==1){rgb=0x6E4E2C;}
         if(v.h.id==1&&((mid==-2700&&k<4)||(mid==3250&&k==1))){continue;}   // these are worked: falls.cap
         hank(v.gear,p,-side,(seed+k)*17,300+d*260/1023,4+d%4,9+d%3,rgb);}

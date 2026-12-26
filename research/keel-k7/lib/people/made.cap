@@ -11,7 +11,7 @@ const int ROUND=96;const int HANG_LEVELS=66;const int LEVEL0=8600;             /
 // 3 the collar, 5 a sleeve, 6 a button), and how far it is from the nearest edge as cut, 1/32 mm.
 export struct Garment { List<int> at_;List<int> code;List<int> along_;List<int> tri;List<int> piece;List<int> edge; }
 export struct Made {
-    List<int> held;P3 hips;Garment? shirt;List<int> over;bool dressed;List<int> stood;List<int> faced_;List<bool> hid;                                // the bones they were written down on, and the middle between the hips there, 1/32 mm; the shirt they wear, if it was made for them
+    List<int> held;P3 hips;Garment? shirt;List<int> over;bool dressed;List<int> stood;List<int> faced_;List<int> hid;                                // the bones they were written down on, and the middle between the hips there, 1/32 mm; the shirt they wear, if it was made for them
     List<int> at_;List<int> nor;List<int> rgb;List<int> what;List<int> code;List<int> along_;List<int> tri;   // corners at rest, 1/40 mm; normals, 1/16384; how each is bound
     List<int> hair;List<int> strand;                                      // for each hair where it starts in `strand`, how many places, its colour, and how many it stands for
     List<P3> land;                                                        // the eyes, the corners of the mouth and its middle, at rest, 1/40 mm; then the size of an eye
@@ -78,7 +78,7 @@ export const int NECK_LINE=61200;                                               
 // sleeve: how high up the arm a sleeve may leave it bare. legs: whether they are bare.
 export void made_limbs(Soup s,Made m,int sleeve,bool legs){
     int open_=56000;if(let _g=m.shirt){open_=54000;}                      // a collar with its buttons undone is open further down
-    int g=group(s);for(int i=0;i<m.tri.len();i+=3){int a=m.tri[i];int b=m.tri[i+1];int c=m.tri[i+2];if(m.what[a]!=IS_SKIN){continue;}if(m.hid.len()>0&&m.hid[a]&&m.hid[b]&&m.hid[c]&&((m.code[a]&15)>2||m.at_[a*3+1]<57200)){continue;}int y=m.at_[a*3+1];int bone=m.code[a]&15;int high=m_max(y,m_max(m.at_[b*3+1],m.at_[c*3+1]));if(high>=NECK_LINE){continue;}
+    int g=group(s);for(int i=0;i<m.tri.len();i+=3){int a=m.tri[i];int b=m.tri[i+1];int c=m.tri[i+2];if(m.what[a]!=IS_SKIN){continue;}if(m.hid.len()>0&&m.hid[a]+m.hid[b]+m.hid[c]==3&&((m.code[a]&15)>2||m.at_[a*3+1]<57200)){continue;}int y=m.at_[a*3+1];int bone=m.code[a]&15;int high=m_max(y,m_max(m.at_[b*3+1],m.at_[c*3+1]));if(high>=NECK_LINE){continue;}
         bool seen=false;if(bone<=2){seen=y>open_;}else if(bone<=6){seen=y<sleeve*4;}else if(legs){seen=y<28800&&y>6000&&bone!=9&&bone!=12;}if(seen){living_piece(s,m,g,a,b,c);}}}
 void living_piece(Soup s,Made m,int g,int a,int b,int c){s.t.push(g);s.t.push(LIVING);s.t.push(s.paint.len());skin_corner(s,m,a,4,m.code[a],m.along_[a]);skin_corner(s,m,b,4,m.code[b],m.along_[b]);skin_corner(s,m,c,4,m.code[c],m.along_[c]);}
 // The same for evening clothes. low: how far down the chest and the back clothes may leave bare; bare_arms: up to the shoulder; legs: from under a skirt to the

@@ -24,7 +24,7 @@
 - Research prototype (`research/keel-k7/`): the seamen in *Redoutable*'s boats and in the water are the new people too, in a plain make for the distance;
   those in the stern sheets sit facing one another, no longer with their legs through the planking.
 - Research prototype (`research/keel-k7/`): *Enterprize* and *Victory* are corrected against photographs. *Enterprize* has her masts, rake, gaffs, separate
-  jibboom, main topmast staysail, furled course, headstays, cathead anchors, bow plates and two-coloured side; *Victory* has her figurehead with the royal
+  jibboom, main topmast staysail, furled course, headstays, cathead anchors and bow plates; *Victory* has her figurehead with the royal
   arms, deeper head rails, stern of three rows of upright lights between balustrades, carving, name, lanterns and paler masts and sides.
 - Research prototype (`research/keel-k7/`): *Enterprize* sails to Williamstown in the rain. Four rough days join the fair one, one of them measured (Melbourne
   Cup morning, 2018), with rain, low cloud, wet decks and breaking seas, and the wind decides when her crew shorten sail and douse it (`capstan/heavy.cap`, `lib/weather`, `lib/sails`).
@@ -32,3 +32,8 @@
 - Research prototype (`research/keel-k7/`): the page of *Enterprize*'s voyage opens at once on pictures of her that a finger turns, while she herself is fetched
   behind them (`tools/round_pictures.py`), and says what is not right yet.
 - Research prototype (`research/keel-k7/`): *Enterprize* gybes when the wind crosses her stern (Cup morning), and her flags stream with the wind felt aboard.
+- Research prototype (`research/keel-k7/`): *Enterprize* is put right as David describes her: one brown side to the waterline; four open eyes a side, with the mooring
+  lines led out through them and lying coiled, ready to throw; deadeyes, blocks and unbroken halyards; wooden rings on the stays; the heaving line kept in the bosun's locker;
+  halyards belayed turn by turn (`research/keel-sailing/lib/belaying.cap`); a line no longer goes through the pier.
+- Research prototype (`research/keel-k7/`): her crew are the newest of Keel's people, in the library's polo (`research/keel-modern`) with its collar open, and the finer
+  skin round their eyes and lips now settles with the rest of the face, which it had torn away from.

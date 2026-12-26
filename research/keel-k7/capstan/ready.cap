@@ -4,17 +4,20 @@
 // When that is done, and which way they walk, are our choice.
 const int LEADS=60;                              // ticks to pass a line out, round and in, and lay it down
 const int ROUND_COIL=200;const int COIL_SEGS=LINKS*2;     // how wide it lies, and in how many lengths it is drawn
-const int LOCKER_X=-2050;const int LOCKER_BACK=856;const int AT_LOCKER=1500;
+const int LOCKER_X=-2050;const int ABAFT_HOUSE=-930;const int LOCKER_BACK=856;const int AT_LOCKER=1500;
 // When they begin: well before the forward spring's strain, and not until the boards are over the side.
 export int ready_from(Voyage v,int b){if(b==v.berth_at){return m_max(b-1650,all_rigged(v)+40);}return b-1650;}
 int leads_at(Voyage v,int b,int i){int r=ready_from(v,b);if(i==1){return r+230;}return r+70+i*12;}
 int fetches(Voyage v,int b){return ready_from(v,b);}
 // Places are given for the starboard side, like every task: muster turns them to port. The locker is to starboard whichever way she lies.
-void leads_out(Voyage v,Hand h,int b,int i){int t=leads_at(v,b,i);by_the_rail(v,h,t-60,i,STAND);by_the_rail(v,h,t,i,TEND);by_the_rail(v,h,t+LEADS-22,i,BOLLARD);by_the_rail(v,h,t+LEADS+10,i,STAND);}
+void leads_out(Voyage v,Hand h,int b,int i){int t=leads_at(v,b,i);int near_=60;
+    if(i==0){near_=46;if(b==v.berth_at){task(h,t-70,-4640,-1000,2700,STAND,0);}task(h,t-60,-5871,-860,2700,STAND,0);}   // forward between the post and the bulwark, where they are already the second time
+    by_the_rail(v,h,t-near_,i,STAND);by_the_rail(v,h,t,i,TEND);if(i==0){task(h,t+LEADS-22,-5915,-500,2700,BOLLARD,0);}else{by_the_rail(v,h,t+LEADS-22,i,BOLLARD);}   // she narrows there, and they bend down
+    by_the_rail(v,h,t+LEADS+10,i,STAND);}
 export void gets_ready(Voyage v,int b,Hand f1,Hand f2,Hand w1,Hand a1){
     leads_out(v,f1,b,0);leads_out(v,w1,b,2);leads_out(v,a1,b,3);
-    int t=fetches(v,b);task(f2,t,-960,-1550,900,STAND,0);task(f2,t+38,-960,1650,900,STAND,13);task(f2,t+66,LOCKER_X,AT_LOCKER,2700,STAND,0);task(f2,t+80,LOCKER_X,AT_LOCKER,2700,BOLLARD,0);task(f2,t+112,LOCKER_X,AT_LOCKER,2700,STAND,0);
-    task(f2,t+120,-960,1650,2700,STAND,0);task(f2,t+130,-960,-1550,2700,STAND,13);leads_out(v,f2,b,1);
+    int t=fetches(v,b);task(f2,t,ABAFT_HOUSE,-1550,900,STAND,0);task(f2,t+38,ABAFT_HOUSE,1650,900,STAND,13);task(f2,t+66,LOCKER_X,AT_LOCKER,2700,STAND,0);task(f2,t+80,LOCKER_X,AT_LOCKER,2700,BOLLARD,0);task(f2,t+112,LOCKER_X,AT_LOCKER,2700,STAND,0);
+    task(f2,t+120,ABAFT_HOUSE,1650,2700,STAND,0);task(f2,t+130,ABAFT_HOUSE,-1550,2700,STAND,13);leads_out(v,f2,b,1);
 }
 // The lid: how far it is up, 0 to 1024.
 export int lid_up(Voyage v,int T){int k=0;for(int n=0;n<2;n+=1){int b=v.berth_at;if(n==1){b=v.last_at;}int t=fetches(v,b)*10;k=m_max(k,m_min(part_of(T,t+800,t+890),1024-part_of(T,t+1100,t+1180)));}return k;}
