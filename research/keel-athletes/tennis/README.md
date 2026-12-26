@@ -10,7 +10,9 @@ A court, a ball that flies and bounces, strings, eight strokes with the hand on 
 
 ![A rally in Rod Laver Arena at night, from behind the player](images/rally.jpg)
 
-![The same moment from the main camera](images/rally-from-the-main-camera.jpg)
+![The rally by day, the sun over half the court](images/rally-by-day.jpg)
+
+![The same night from the main camera](images/rally-from-the-main-camera.jpg)
 
 ![The umpire in the high chair, and one of the ball crew kneeling by the net post](images/umpire.jpg)
 
@@ -35,7 +37,7 @@ The hop leaves the ground within 5 ms of the other's stroke and lands 126 to 133
 
 Feet come first. Each is put down at a place on the court and stays there until it is lifted, and the hips, knees and ankles are worked out over it, so no foot slides. How long a foot is down at a run, how it rolls and how the hips rise and fall is Keel athletes' own footwork (`../lib/gait.cap`).
 
-![Running to a wide ball](images/running.jpg)
+![Setting off to a wide ball](images/running.jpg) ![The hop as the other one strikes](images/hop.jpg)
 
 ## The umpire and the ball crew
 

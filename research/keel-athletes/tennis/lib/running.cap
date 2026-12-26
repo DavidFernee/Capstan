@@ -45,7 +45,7 @@ export struct Run { Physique b;Movement m;End_ a;End_ r;End_ z;List<Leg_of_way> 
         for(int i=0;i<3;i+=1){q=in_reach_(q,self.over(on),self.b.tall*34/100);q=in_reach_(q,self.over(on+down),self.b.tall*29/100);}
         return new Print_{ball:p3(q.x*PER_MM+((toe.x*115*PER_MM)>>20),0,q.z*PER_MM+((toe.z*115*PER_MM)>>20)),toe:toe};}
     // Steps from one moment to another, `first` the foot that goes first; the last of each foot is put down as `last` says, if it says.
-    void steps_(int from,int till,int n,int first,int low,List<Print_> last,int i){int pace=self.way[i].pace();int each=(till-from)/m_max(n,1);bool runs=pace>SIDEWAYS;for(int k=0;k<n;k+=1){int s=(first+k)%2;int on=from+(k+1)*(till-from)/n;int down=each;int swing=m_max(each*3/4+each*pace/4500,150);if(runs){down=each*68/100;swing=each*132/100;}
+    void steps_(int from,int till,int n,int first,int low,List<Print_> last,int i){int pace=self.way[i].pace();int each=(till-from)/m_max(n,1);bool runs=pace>SIDEWAYS;for(int k=0;k<n;k+=1){int s=(first+k)%2;int on=from+(k+1)*(till-from)/n;int down=each;int swing=m_max(each*3/4+each*pace/4500,150);if(runs){down=each*7/10;swing=each*13/10;}
             for(int j=self.g.falls.len()-1;j>=0;j-=1){Fall_ f=self.g.falls[j];if(f.s==s){f.off=m_max(on-swing,f.on+50);break;}}
             Print_ q=self.under_(s,on,down,0);if(last.len()>0&&k>=n-2){q=last[s];}int v=m_min(pace,900);if(runs){v=whole_root_(self.speed(on).x*self.speed(on).x+self.speed(on).z*self.speed(on).z);}self.falls_(s,on,q,0,low,v);}}
     // Where a foot is and which way it points: on the ground, or on its way.
@@ -138,7 +138,7 @@ Run run_between(Physique b,End_ a,End_ r,End_ z,int hit,int ms,int hand,bool hol
         int wide=b.tall*135/1000;Print_ p=u.under_(side,on,90,wide);Print_ q=u.under_(1-side,on,220,wide);p=u.no_further_(side,p,on);q=u.no_further_(1-side,q,on);if(n==0){p=z.f[side];}if(n<2){q=z.f[1-side];}
         u.falls_(1-side,on,q,0,85,900);u.falls_(side,on+10,p,0,85,900);g.falls[c-1].next=on;
         if(n>0){u.steps_(on,ms-40,n,side,55,z.f,2);}}
-    int c=g.falls.len();u.steps=c-2;for(int s=0;s<2;s+=1){int i=c-1;while(g.falls[i].s!=s){i-=1;}g.falls[i].stays=true;g.falls[i].off=m_max(ms,g.falls[i].on)+300;}u.lifts_in_time_();g.levels_();int top=g.leg_(15)+g.sole;for(int i=0;i<c;i+=1){g.falls[i].level=m_clamp(g.falls[i].level,top-130*PER_MM,top);}return u;}      // no lower than a crouch, whatever the longest reach asks: the heel comes up instead
+    int c=g.falls.len();u.steps=c-2;for(int s=0;s<2;s+=1){int i=c-1;while(g.falls[i].s!=s){i-=1;}g.falls[i].stays=true;g.falls[i].off=m_max(ms,g.falls[i].on)+300;}u.lifts_in_time_();g.levels_();int top=g.leg_(15)+g.sole;for(int i=0;i<c;i+=1){g.falls[i].level=m_clamp(g.falls[i].level,top-130*PER_MM,top);g.falls[i].leaves=g.falls[i].level;}return u;}      // no lower than a crouch, whatever the longest reach asks: the heel comes up instead
 
 bool same_prints_(List<Print_> a,List<Print_> z){return far_apart(a[0].ball,z[0].ball)+far_apart(a[1].ball,z[1].ball)<4*PER_MM;}
 int steps_in_(Leg_of_way w,int ms){int v=w.pace();int each=250;if(v<300){each=330;}if(v>SIDEWAYS){each=m_clamp(step_ms(v)*85/100,240,330);}return (ms+each/2)/each;}
