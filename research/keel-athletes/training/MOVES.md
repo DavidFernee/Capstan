@@ -35,6 +35,8 @@ names as `football/game/gait.cap`, whose legs were drawn by eye and swung forwar
 4.3 m/s its thighs swing 56 to 60 degrees where 38 to 42 were measured, people differing by 9.6: about two of those, so at the top of what
 people do. The feet are held to where and for how long real ones are down, and that asks for more thigh than the average measured.
 Setting off and stopping hard, the steps shorten and quicken by up to a quarter, and the hips stay above 43 percent of height: by eye.
+Looked at beside slow-motion film of two people running backwards and one forwards (watched only, nothing kept): backwards, the foot went by too high at an easy pace,
+and the knee now folds less there; forwards, the real runner leaned a little further than ours do.
 Players in a game hardly ever run backwards for more than a step or two: past about 1.8 m/s they turn their hips and run, with the head round to the ball.
 
 Next, in this order: walking forwards; getting up from the ground; handball; then the swings of bat, racket, stick and club.
