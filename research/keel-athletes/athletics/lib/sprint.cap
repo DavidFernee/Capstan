@@ -22,17 +22,17 @@
 //
 // UNITS. mm, microseconds, mm a second; pushes in thousandths of body weight.
 const int TURNS_=7054;const int STRAIGHTENS_=2488;const int SPARES_=40;       // fitted: how hard and how fast the legs work; what is left of a push's leverage when the leg is all but straight
-const int LOW_AT_FIRST_=726;const int HIGH_AT_LAST_=872;const int RISES_=827;           // fitted: how high the middle of the body is, thousandths of its greatest, on the first step and at the end, and how much of the way is still to go after each step
+const int LOW_AT_FIRST_=726;export const int HIGH_AT_LAST_=872;export const int RISES_=827;           // fitted: how high the middle of the body is, thousandths of its greatest, on the first step and at the end, and how much of the way is still to go after each step
 const int BACK_LEG_=665;                                         // fitted: how much of its strength the back leg finds, folded behind them in the blocks
 const int ROUND_US_=260000;const int ROUND_BY_=95;               // a leg takes 0.26 s to come round, and 9.5 ms more for each metre a second: read off the same 28
 const int REACH_=1265;                                           // from the middle of the body to the ball of the foot, at full stretch on tiptoe, thousandths of a leg
 const int LEG_THEN_=906;const int REACH_THEN_=1146;               // the leg those numbers were fitted with, and its reach
 const int WOMANS_=860;                                           // as in training/able: a woman's muscle gives this much of its strength at speed
 // Sprinters push harder in the first half of a step than in the second, 2.65 of their weight against 1.71 at 10.4 m/s (Clark and Weyand 2014), and the more the faster they go. So the push acts, on the average, a little before the middle of the step.
-const int SOONER_=341;const int BEFORE_=54;const int SOONER_AT_=10400;                 // how much of a second wave that is, over the first; how much of the step's length before its middle, thousandths of it; and at what speed
-int sooner_(int v){return m_min(v,SOONER_AT_)*1000/SOONER_AT_;}
+const int SOONER_=341;export const int BEFORE_=54;const int SOONER_AT_=10400;                 // how much of a second wave that is, over the first; how much of the step's length before its middle, thousandths of it; and at what speed
+export int sooner_(int v){return m_min(v,SOONER_AT_)*1000/SOONER_AT_;}
 // How much higher the middle of the body is for that as the foot leaves, mm, after so long on the ground of a step so long; and how much of it there is when `turn` of the time on the ground has gone, 1/65536.
-int higher_(int v,int tc,int all_){return EARTH*(all_/100)/10000*(tc/100)/10000*SOONER_/1000*sooner_(v)/6283;}
+export int higher_(int v,int tc,int all_){return EARTH*(all_/100)/10000*(tc/100)/10000*SOONER_/1000*sooner_(v)/6283;}
 int higher_at_(int most,int turn){return most*(turn*1024/65536*6434/1024-((turn_sine_(turn&65535)>>10)))/6434;}
 export const int FASTEST_START=100000;                               // World Athletics Technical Rules: sooner than this after the gun is a false start
 // Somebody's legs, as a sprint asks of them.
@@ -58,14 +58,14 @@ export Legs legs_of(Able p){int l=p.leg_mm_();int strong=p.legs_grams_()*1000/p.
 export struct Tread { int s;int on;int off;int next;int at;int z;int y;int v;int up;int gains;int lifts;int push;int forward;
     int long_(){return self.v*((self.next-self.on)/1000)/1000+self.gains*((self.off-self.on)/2000+(self.next-self.off)/1000)/1000;}         // how far they went from this landing to the next
 }
-struct Need_ { int over;int tc;int tf;int fv;int fh;int dv; }
+export struct Need_ { int over;int tc;int tf;int fv;int fh;int dv; }
 // What it would take to push from `a` mm ahead of the foot to `b`, `h` mm up, and by how much that is more than the leg has.
-Need_ need_(Legs l,int v,int h,int a,int b,int round_,int wind){int w=v;int tc=0;int tf=0;int fv=0;int fh=0;int dv=0;
+export Need_ need_(Legs l,int v,int h,int a,int b,int round_,int wind){int w=v;int tc=0;int tf=0;int fv=0;int fh=0;int dv=0;
     for(int i=0;i<3;i+=1){tc=(b-a)*1000000/m_max(w,500);tf=m_max((round_-tc)/2,30000);fv=1000+tf*1000/tc;fh=fv*((a+b)/2-(b-a)*BEFORE_/1000*sooner_(v)/1000)/h;dv=(EARTH*fh/1000*(tc/100)-l.air(v,wind)*((tc+tf)/100))/10000;w=v+dv/2;}
     int lever=0;for(int k=0;k<6;k+=1){int x=a+(b-a)*(2*k+1)/12;lever+=folded_(l.reach_mm(),h,x);}int least=h;if(a>0){least=whole_root_(h*h+a*a);}
     return new Need_{over:whole_root_(fv*fv+fh*fh)-l.push(lever/6,(l.reach_mm()-least)*1000000/tc),tc:tc,tf:tf,fv:fv,fh:fh,dv:dv};}
 // How folded a leg is whose foot is x behind and h under the middle of the body: nothing at full stretch.
-int folded_(int reach,int h,int x){return whole_root_(m_max(1000000-(h*h+x*x)*1000/reach*1000/reach,0));}
+export int folded_(int reach,int h,int x){return whole_root_(m_max(1000000-(h*h+x*x)*1000/reach*1000/reach,0));}
 // Where the middle of the body is at a moment, and what holds it up. foot: which one is down, or -1; at: where; from_, to: when that began and ends.
 // A jump off the last step of a run: where the middle of the body goes, a thousandth of a second at a time while the foot is down, from `on`; then through the air till the heels meet the sand at `lands`, and down after them. at: the ball of the
 // foot; heel: the mark in the sand; ends: where the middle of the body comes to rest. Only lib/leap makes one.
@@ -78,9 +78,11 @@ export struct LongLeap { List<Pushed_> path;int tread;int on;int off;int lands;i
 }
 export const int STOPS_US_=420000;
 export struct Going_ { int z;int y;int v;int up;int foot;int at;int from_;int to;int tread; }
-export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int leaves;int back_leaves;int far;int front;int back;int reach;int react;DrillWay? how;int effort;LongLeap? jump;
+export struct Barrier { int tread;int z;int high;int over; }                      // a hurdle: the tread they leave the ground from, where its bar is and how high, mm, and when the middle of the body goes by it
+export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int leaves;int back_leaves;int far;int front;int back;int reach;int react;DrillWay? how;int effort;LongLeap? jump;List<Barrier> bars;
     int tries(){return self.effort;}                                          // how much of what they have it takes, thousandths
     DrillWay? manner(){return self.how;}                                       // none for a sprint: only a drill is done in a manner
+    List<Barrier> hurdles_on(){return self.bars;}                                 // what they go over on the way: lib/hurdle
     LongLeap? leaps(){return self.jump;}                                          // how it ends, if it is the run-up to a jump: lib/leap
     int treads(){return self.l.len();}
     Tread tread(int i){Tread t=self.l[m_clamp(i,0,self.l.len()-1)];return new Tread{s:t.s,on:t.on,off:t.off,next:t.next,at:t.at,z:t.z,y:t.y,v:t.v,up:t.up,gains:t.gains,lifts:t.lifts,push:t.push,forward:t.forward};}
@@ -105,7 +107,7 @@ export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int lea
     // How many steps before the line.
     int steps_to(int mm){int n=0;for(int i=0;i<self.l.len();i+=1){if(self.l[i].at<mm){n+=1;}}return n;}
 }
-int fell_(int us){return EARTH/10*(us/100)/1000*(us/100)/20000;}
+export int fell_(int us){return EARTH/10*(us/100)/1000*(us/100)/20000;}
 // ---- the blocks
 export const int BLOCK_US_=1000;
 export struct Pushed_ { int z;int y;int v;int up; }                                // 1/1000 mm, and that a second
@@ -117,7 +119,7 @@ export int bell_(int seed,int k){return bell_curve_(seed,k);}
 // One person's flat-out run. It takes it out of them: `p` is as tired afterwards as they would be.
 export Sprint sprint(Able p,int far,int wind,int seed){
     Legs l=legs_of(p);int reach=l.reach_mm();int k=reach*1000/REACH_THEN_;int react=m_max(155000+bell_curve_(seed,61)*10,FASTEST_START);
-    Sprint s=new Sprint{l:new List<Tread>(),blocks:new List<Pushed_>(),gun:0,leaves:0,back_leaves:-1,far:m_clamp(far,10000,400000),front:-FRONT_BLOCK*k/1000,back:-BACK_BLOCK*k/1000,reach:reach,react:react,how:none,effort:1000,jump:none};
+    Sprint s=new Sprint{l:new List<Tread>(),blocks:new List<Pushed_>(),gun:0,leaves:0,back_leaves:-1,far:m_clamp(far,10000,400000),front:-FRONT_BLOCK*k/1000,back:-BACK_BLOCK*k/1000,reach:reach,react:react,how:none,effort:1000,jump:none,bars:new List<Barrier>()};
     Pushed_ b=new Pushed_{z:-SET_BACK*k,y:SET_HIGH*k,v:0,up:0};int t=0;
     while(t<800000){s.blocks.push(new Pushed_{z:b.z,y:b.y,v:b.v,up:b.up});List<int> f=new List<int>(2,0);if(s.back_leaves<0){if(leg_push_(l,b,s.back,100*k/1000,BACK_LEG_,t,f)*1000>=reach*930){s.back_leaves=react+t;}}int had=f[0]+f[1];int far_=leg_push_(l,b,s.front,80*k/1000,1000,t,f);if(far_*1000>=reach*985&&f[0]+f[1]==had){break;}
         int up=f[1]-1000;if(up<0&&b.up<=0&&s.back_leaves<0){up=0;}              // until then the hands carry what the feet do not
@@ -137,7 +139,9 @@ export Sprint sprint(Able p,int far,int wind,int seed){
 // The same run, with its step number `i` a take-off: they come down on to it lower, all of the way down made in the step before. Two steps that are never taken are kept after it, for the free leg to swing towards.
 export int comes_down_(Sprint s,int i,int high){Tread e=s.l[i-1];Tread f=s.l[i];int t=((e.off-e.on)/2+e.next-e.off)/1000;return f.up-m_max(f.y-high,0)*1000/t;}
 export Sprint ends_in_(Sprint s,int i,LongLeap j,int high){List<Tread> l=new List<Tread>();for(int k=0;k<i+3&&k<s.l.len();k+=1){Tread t=s.tread(k);if(k==i-1){t.lifts-=s.l[i].up-comes_down_(s,i,high);}if(k==i){t.off=j.off;t.next=j.lands;t.at=j.at;t.y=high;}if(k>i){int late=j.off+60000+(k-i)*200000-t.on;t.on+=late;t.off+=late;t.next+=late;}l.push(t);}
-    return new Sprint{l:l,blocks:s.blocks,gun:s.gun,leaves:s.leaves,back_leaves:s.back_leaves,far:s.far,front:s.front,back:s.back,reach:s.reach,react:s.react,how:none,effort:s.effort,jump:j};}
+    return new Sprint{l:l,blocks:s.blocks,gun:s.gun,leaves:s.leaves,back_leaves:s.back_leaves,far:s.far,front:s.front,back:s.back,reach:s.reach,react:s.react,how:none,effort:s.effort,jump:j,bars:new List<Barrier>()};}
+// The start of a run with other steps after it: lib/hurdle, which works them out.
+export Sprint steps_after_(Sprint s,List<Tread> l,int far,List<Barrier> bars){return new Sprint{l:l,blocks:s.blocks,gun:s.gun,leaves:s.leaves,back_leaves:s.back_leaves,far:far,front:s.front,back:s.back,reach:s.reach,react:s.react,how:none,effort:s.effort,jump:none,bars:bars};}
 // ---- what sprinters do in training
 //
 //   Sprint s=strides(p,8000,20)                     twenty steps at 8 m/s, as easily as it can be done
@@ -155,9 +159,9 @@ export DrillWay heel_flicks(){return new DrillWay{name:"heel flicks",high:32,mos
 DrillWay striding_(){return new DrillWay{name:"strides",high:-1,most:-1,lean:-1};}
 const int LONG_AGO_=1<<40;const int WARMING_=16;
 const int LANDS_ON_=957;                                         // how stretched the leg is as the foot lands, thousandths of its reach: what HIGH_AT_LAST_ comes to at top speed, and the same leg lands so at any speed
-Sprint under_way_(int reach,DrillWay how,int far,int effort){return new Sprint{l:new List<Tread>(),blocks:new List<Pushed_>(),gun:0,leaves:-LONG_AGO_,back_leaves:-LONG_AGO_,far:far,front:0,back:0,reach:reach,react:-LONG_AGO_,how:how,effort:effort,jump:none};}
+Sprint under_way_(int reach,DrillWay how,int far,int effort){return new Sprint{l:new List<Tread>(),blocks:new List<Pushed_>(),gun:0,leaves:-LONG_AGO_,back_leaves:-LONG_AGO_,far:far,front:0,back:0,reach:reach,react:-LONG_AGO_,how:how,effort:effort,jump:none,bars:new List<Barrier>()};}
 Legs easier_(Legs l,int effort){return new Legs{long_:l.long_,reach:l.reach,turns:l.turns*effort/1000,straightens:l.straightens,kg:l.kg,catches:l.catches,like:l.like,nimble:l.nimble};}
-int landing_high_(int reach,int ahead){int r=reach*LANDS_ON_/1000;return whole_root_(m_max(r*r-ahead*ahead,reach*reach/4));}
+export int landing_high_(int reach,int ahead){int r=reach*LANDS_ON_/1000;return whole_root_(m_max(r*r-ahead*ahead,reach*reach/4));}
 // One contact and the flight after it, going up as they must to be `next` mm up when the next foot lands.
 void bounces_(Sprint s,int side,int v,int next,int a,int tc,int tf,List<int> now){int z=now[1];int y=now[2];int up=now[3];int hi=higher_(v,tc,tc+tf);int lifts=(next-y-hi-up*(tc/1000)/2000+fell_(tf))*1000/((tc/2+tf)/1000);int push=1000+(lifts-up)*1000/m_max(EARTH*(tc/1000)/1000,1);
     s.l.push(new Tread{s:side,on:now[0],off:now[0]+tc,next:now[0]+tc+tf,at:z-a,z:z,y:y,v:v,up:up,gains:0,lifts:lifts,push:push,forward:0});now[1]=z+v*((tc+tf)/100)/10000;now[2]=y+hi+(up+lifts)*(tc/1000)/2000+lifts*(tf/1000)/1000-fell_(tf);now[3]=lifts-EARTH*(tf/100)/10000;now[0]=now[0]+tc+tf;}

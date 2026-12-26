@@ -4,7 +4,7 @@ Track and field, by the shared Keel people. The rule is the one the swimmers and
 written down**. They come out of a body, what its muscles can do, and Newton's laws, and are then held beside published studies.
 
 So far: a flat-out sprint from the blocks and its training (strides, high knees, A skips, heel flicks); the long jump from three steps
-to eighteen; and the shot put, standing and after a glide.
+to eighteen; the shot put, standing and after a glide; and the high hurdles, with low hurdles and walkovers before them.
 
 ## The sprint
 
@@ -149,6 +149,34 @@ hips drove; the timing let nobody move for the first third of the push and then 
 **Wrong.** The drawn hand is going up at 26 degrees as it lets go, not 40. The thrower is still moving at 1.7 m/s then, not 1.2 (20). Light men throw 11.4 m where three measured ones threw 9.0; ours have trained for five years.
 **By eye:** the poses, that the push grows along the way, the timing of the glide, and what they do after it. Nobody fouls, and nobody spins.
 
+## The hurdles
+
+`lib/hurdle`: `hurdles(p,high_hurdles(),seed)` is a race on the sprint's own legs: eight steps, over, three steps, over. Only the rules' numbers are given: where the hurdles stand, how high, and how many steps between.
+The rest has to fit. A sprinter's own steps are too long for a man between hurdles, so the free leg comes round quicker, down to a least, and past that he pushes for less. Going over, the push that throws somebody up also slows them,
+the more the harder it has to be. `lib/over` is how the body lies as it goes over, and `lib/walkover` the drill.
+
+| eight men over 1.067 m, eight women over 0.838 m | ours | finalists (24) |
+|---|---|---|
+| **fitted:** men's time | 13.29 s | 13.27 |
+| **fitted:** how long men are on the ground as they take off | 105 ms | 100 (25) |
+| **read off them, and so no test:** highest point, share of height, men and women | 0.721, 0.674 | 0.71, 0.67 |
+| **and:** time in the air, which follows from how high they land | 0.35, 0.28 s | 0.33, 0.28 |
+| step over the hurdle, men | 3.70 m | 3.80 (0.13) |
+| from the foot to the bar, men and women | 2.23, 1.99 m | 2.24, 2.09 |
+| men's speed as they leave | 8.8 m/s | 8.7 to 9.0 (25) |
+| men's speed upwards as they leave | 1.9 m/s | 1.8 to 2.35 (25) |
+
+**Training first.** *Walkovers*: over a row of low bars, slowly. Where they press on the ground passes from foot to foot, and the body goes where it has to for that, so they are never out of balance. *Low hurdles*: five, lower and closer.
+What the drills and the whole body showed: a bar higher than about half a leg cannot be walked over by keeping level, for with both feet down it is between the thighs; over a low bar a runner who only just clears it is
+down again before they reach it; the arm went through the following thigh until it was swept wide of it; and a landing leg measured from the middle of the body, and not from the hip, was on the ground for a hundredth of a second.
+
+Nothing touches a bar, no joint goes past where joints stop and no part is inside another, over eight hurdles by two men and two women.
+
+**Wrong.** Women come down 0.75 m past the bar, not 1.07, so their step over it is 2.8 m and not 3.16. Their race takes 13.5 s against 12.76, and only 1.2 s longer than their flat 100 m, where about 1.4 is usual: ours are slower runners than finalists.
+The first step after a hurdle is too long for men (1.8 m, not 1.4) and the second too short (1.6, not 2.0). Men are on the ground 60 ms as they land, not 80. For a hundredth of a second at take-off and landing the knee, the ankle or an arm turns faster than anybody's was measured to.
+No hurdle is ever hit or knocked over.
+**By eye:** the shape over the bar, the arms, and the pace and rhythm of the walkover.
+
 ## Sources
 
 Most were read as web pages through a summarising reader, not in print.
@@ -179,8 +207,11 @@ Most were read as web pages through a summarising reader, not in print.
 21. Dessureault 1978 and Tsirakos and others 1995, as Willwacher and others 2011 give them, ISBS archive 4865.
 22. Judge and others 2013, 53 American college throwers, PMC5466404. The means are of their best throws, by glide or spin.
 23. Howard, Conway and Harrison 2015, three men and three women, ISBS archive 6363.
+24. Hanley and others 2021, the finals of the 2017 world championships in London, men's sixth hurdle and women's fifth, https://doi.org/10.3389/fspor.2021.704308. Heights 1.87 and 1.68 m, times 13.27 and 12.76 s, on average.
+25. Two of the fastest men, one hurdle each, https://www.mdpi.com/2076-3417/10/9/3302.
+26. World Athletics competition rules: 13.72 m to the first hurdle and 9.14 m between for men, 13.00 and 8.50 for women, ten of them; rule 22 for how a hurdle is made.
 
 ## Building
 
 `check.sh`, after `make native`. `leap_table.cap` prints jumps, `leap_strip.cap` draws one with a wooden figure and `jumpers.cap` photographs one. `programs/sprint_table.cap WOMAN BORN` prints one runner's steps, `drills_table.cap` the drills;
-`sprinters.cap` makes a picture, and `sprint_strip.cap` and `drill_strip.cap` a strip of moments with a wooden figure.
+`hurdlers.cap` photographs a hurdler; `sprinters.cap` makes a picture, and `sprint_strip.cap` and `drill_strip.cap` a strip of moments with a wooden figure.

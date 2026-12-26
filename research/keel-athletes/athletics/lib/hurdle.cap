@@ -1,0 +1,77 @@
+// Keel athletics: hurdle. A hurdle race on the legs of lib/sprint: so many steps to the first, over it, so many between.
+//
+//   Hurdled? h=hurdles(p,high_hurdles(),seed);      an Able, which race, and which go of theirs it is; none if they cannot do it
+//   h.run                                        the whole of it, for lib/sprinting to draw
+//   h.touchdown(k)                               when the foot comes down after hurdle k, microseconds from the gun, as coaches time it
+//
+// NO TIME, SPEED OR LENGTH OF STEP IS WRITTEN HERE but for the rules' own: where the hurdles stand, how high they are and how many steps go between them. The rest comes out of these:
+//
+//   1. Every step is one of lib/sprint's: the same legs, as strong and as quick.
+//   2. Over a hurdle the middle of the body has to be so far above the bar as it goes by. That is measured from the body itself, drawn as it is then (over_bar).
+//   3. The last push throws them up for that. The harder it has to, the longer the foot is on the ground and the further in front of them it comes down, and so the more it slows them.
+//   4. They come down on a leg at full stretch, and that push has first to stop them falling.
+//   5. The steps between have to end in the right place. A sprinter's own are too long for a man between hurdles: so the free leg comes round quicker than in a sprint, down to a least, and past that they push for a shorter time.
+//
+// FITTED (README): how much quicker the leg can come round, and how long the leading leg needs to get up over the bar.
+const int LEG_ROUND_LEAST_=900;                                         // the least time for a leg to come round, thousandths of what it takes in a sprint
+const int PASSES_OVER_=273;                                            // the middle of the body over the bar as it goes by, mm: what the body drawn in lib/over needs to clear it by a finger or two
+const int UP_AND_OVER_=195000;                                    // from leaving the ground until the middle of the body goes by the bar, microseconds
+const int IN_FRONT_=110;                                                // and that first foot comes down so far in front of them, thousandths of a leg, so as to be on the ground about as long as was measured
+const int IN_FRONT_ALREADY_=100000;                                 // after that step they are in the air only so long, microseconds, for the following leg has had the whole hurdle to come round: read off the same finalists
+// How high the middle of the body is as they land, thousandths of a stretched leg: from the finalists who were measured (README), who come down higher behind a bar that is high for them, the following leg being still up. `high`: the bar in thousandths of how tall they are; a straight line between the men and the women.
+int lands_so_high_(int high){return m_clamp(962+(high-499)*43/72,930,1005);}
+const int BRACED_=1300;                                               // how hard the take-off leg pushes, thousandths of what a running one does, for it comes down stiff: FITTED to how long finalists are on the ground there
+const int RISES_ON_=50;                                                  // and how much higher they are over the hips by the end of that push, the leading leg being up, mm: BY EYE, from the body as it is drawn
+const int STILL_FALLING_=60;                                         // over a low bar they go no higher than they need to come down on that leg from a little above, mm
+// Off a hurdle the middle of the body is higher over the hips than in a run, for the other leg is still up beside them: so what the leg has to push with is its own stretch as it lands, thousandths, at the 15 or 25 degrees of bend that were measured; and by the time it leaves they are down to where they run.
+const int LANDS_BENT_=975;
+// What is run: mm. to_first, between: how many steps, of which the last is the one they take off from; between counts the one they land on.
+export struct Hurdles_ { string name;int first;int apart;int high;int many;int far;int to_first;int between; }
+export Hurdles_ high_hurdles(){return new Hurdles_{name:"110 m hurdles",first:13720,apart:9140,high:1067,many:10,far:110000,to_first:8,between:4};}
+export Hurdles_ womens_hurdles(){return new Hurdles_{name:"100 m hurdles",first:13000,apart:8500,high:838,many:10,far:100000,to_first:8,between:4};}
+// In training: lower and closer, so that the steps between can be quick and nobody is afraid of them. Five of them, and only the shape and the rhythm matter. The distances are ours.
+export Hurdles_ low_hurdles(bool woman){if(woman){return new Hurdles_{name:"low hurdles",first:12500,apart:7800,high:686,many:5,far:55000,to_first:8,between:4};}return new Hurdles_{name:"low hurdles",first:13000,apart:8500,high:838,many:5,far:60000,to_first:8,between:4};}
+export struct Hurdled { Sprint run;Hurdles_ race;List<int> over;
+    int bar(int k){return self.race.first+k*self.race.apart;}
+    Tread off(int k){return self.run.tread(self.over[k]);}
+    int touchdown(int k){return self.off(k).next;}
+    int take_off(int k){return self.bar(k)-self.off(k).at;}                  // from the ball of the foot to the bar, and from the bar to where the ball of the other comes down
+    int landing(int k){return self.run.tread(self.over[k]+1).at-self.bar(k);}
+    int step(int k,int i){int j=self.over[k]+i;return self.run.tread(j+1).at-self.run.tread(j).at;}          // 0 the hurdle step; 1, 2, 3 those after it
+    int highest(int k){Tread t=self.off(k);int y=self.run.at(t.off).y;int u=self.run.at(t.off).up;return y+u*u/(2*EARTH);}
+}
+struct Runs_ { Legs l;int now;int z;int y;int v;int up;int side; }
+struct Stepped_ { int a;int b;int tc;int tf;int dv;int lifts;int over;int push;int forward; }
+// One push whose lift is told, and the time in the air after it: from `a` ahead of the foot to `b`, h up.
+Stepped_ told_(Runs_ r,int h,int a,int b,int lifts,int tf){int w=r.v;Stepped_ s=new Stepped_{a:a,b:b,tc:0,tf:tf,dv:0,lifts:lifts,over:0,push:0,forward:0};int fv=0;int fh=0;
+    for(int i=0;i<3;i+=1){s.tc=(b-a)*1000000/m_max(w,500);fv=1000+(lifts-r.up)*1000/m_max(EARTH*(s.tc/100)/10000,1);fh=fv*((a+b)/2-(b-a)*BEFORE_/1000*sooner_(r.v)/1000)/h;s.dv=(EARTH*fh/1000*(s.tc/100)-r.l.air(r.v,0)*((s.tc+tf)/100))/10000;w=r.v+s.dv/2;}
+    int lever=0;for(int k=0;k<6;k+=1){lever+=folded_(r.l.reach_mm(),h,a+(b-a)*(2*k+1)/12);}int least=h;if(a>0){least=whole_root_(h*h+a*a);}s.push=whole_root_(fv*fv+fh*fh);s.forward=fh*1000/m_max(s.push,1);s.over=s.push-r.l.push(lever/6,(r.l.reach_mm()-least)*1000000/s.tc);return s;}
+// The push that is taken: the foot as far back as the leg has the strength for. kind 0, a step to be `next` mm up as the other foot lands; 1, a take-off, to be `next` up in UP_AND_OVER_; 2, the first off a hurdle, on to a leg that is in front already.
+Stepped_ tries_(Runs_ r,int kind,int h,int a,int b,int next,int round_){int lifts=0;int tf=0;Stepped_ s=told_(r,h,a,b,0,0);
+    for(int i=0;i<4;i+=1){int tc=s.tc;if(kind!=1){tf=m_max((round_-tc)/2,30000);if(kind==2){tf=IN_FRONT_ALREADY_;}int t=(tc/2+tf)/1000;lifts=(next-r.y-higher_(r.v,tc,tc+tf)-r.up*(tc/1000)/2000+fell_(tf))*1000/t;}
+        else{int t=(tc/2+UP_AND_OVER_)/1000;lifts=(next-r.y-higher_(r.v,tc,tc+UP_AND_OVER_)-r.up*(tc/1000)/2000+fell_(UP_AND_OVER_))*1000/t;tf=UP_AND_OVER_*3/2;}s=told_(r,h,a,b,lifts,tf);}return s;}
+bool too_hard_(Runs_ r,int kind,int h,int a,int b,int next,int round_){Stepped_ s=tries_(r,kind,h,a,b,next,round_);if(kind==1){return s.push*1000/BRACED_>s.push-s.over;}return s.over>0;}
+Stepped_ taken_(Runs_ r,int kind,int h,int next,int round_,int cut){int reach=r.l.reach_mm();int end=h;if(kind==1){end=h+RISES_ON_;}int out=whole_root_(m_max(reach*reach-end*end,0))*cut/1000;int step=m_max(out*3/100,4);int a=out*60/100;if(kind==2){a=-reach*IN_FRONT_/1000;}while(a> -out*14/10-60&&too_hard_(r,kind,h,a,out,next,round_)){a-=step;}int hi=a+step;while(hi-a>1){int m=(a+hi)/2;if(!too_hard_(r,kind,h,m,out,next,round_)){a=m;}else{hi=m;}}return tries_(r,kind,h,a,out,next,round_);}
+// They have taken it: where they are as the next foot lands.
+Tread goes_on_(Runs_ r,Stepped_ s){int hi=higher_(r.v,s.tc,s.tc+s.tf);Tread f=new Tread{s:r.side,on:r.now,off:r.now+s.tc,next:r.now+s.tc+s.tf,at:r.z-s.a,z:r.z,y:r.y,v:r.v,up:r.up,gains:s.dv,lifts:s.lifts,push:s.push,forward:s.forward};
+    r.z=r.z+(r.v+s.dv/2)*(s.tc/100)/10000+(r.v+s.dv)*(s.tf/100)/10000;r.y=r.y+hi+(r.up+s.lifts)*(s.tc/100)/20000+s.lifts*(s.tf/100)/10000-fell_(s.tf);r.v+=s.dv;r.up=s.lifts-EARTH*(s.tf/100)/10000;r.now=f.next;r.side=1-r.side;return f;}
+Runs_ as_they_are_(Runs_ r){return new Runs_{l:r.l,now:r.now,z:r.z,y:r.y,v:r.v,up:r.up,side:r.side};}
+// `n` steps and the take-off after them, or up to it only; the legs coming round in `quick` thousandths of a sprint's time and the pushes cut to `cut`. Heights go from where they are to `high`, a share of the way each step.
+void steps_(Runs_ r,int n,int high,int share,int quick,int cut,bool over,List<Tread>? into){for(int i=0;i<n;i+=1){int h=r.y;int next=high-(high-r.y)*share/1000;int kind=0;if(over&&i==0){kind=2;h=(m_min(h,r.l.reach_mm()*LANDS_BENT_/1000)+high)/2;next=high;}Stepped_ s=taken_(r,kind,h,next,r.l.round_us(r.v)*quick/1000,cut);Tread t=goes_on_(r,s);if(let l=into){l.push(t);}}}
+// The race.
+export Hurdled? hurdles(Able p,Hurdles_ race,int seed){return over_them_(p,race,seed,LEG_ROUND_LEAST_,race.high+PASSES_OVER_);}
+export Hurdled? over_them_(Able p,Hurdles_ race,int seed,int quickest,int clears){Sprint s=sprint(p,10000,0,seed);Tread f=s.tread(0);Runs_ r=new Runs_{l:legs_of(p),now:f.on,z:f.z,y:f.y,v:f.v,up:f.up,side:f.s};int reach=r.l.reach_mm();int high=reach*HIGH_AT_LAST_/1000;int down=reach*lands_so_high_(race.high*1000/p.body().tall)/1000;clears=m_max(clears,down+STILL_FALLING_);List<Tread> l=new List<Tread>();List<int> over=new List<int>();List<Barrier> bars=new List<Barrier>();
+    for(int k=0;k<race.many;k+=1){int bar=race.first+k*race.apart;int n=race.between-1;int share=500;if(k==0){n=race.to_first-1;share=RISES_;}r.l=legs_of(p);
+        // How quick the legs come round, so that the take-off is where it has to be.
+        int lo=quickest;int hi=1400;int cut=1000;if(misses_(r,n,high,share,lo,cut,bar,clears,k>0)>0){hi=lo;int less=300;int more=1000;while(more-less>3){int m=(less+more)/2;if(misses_(r,n,high,share,lo,m,bar,clears,k>0)>0){more=m;}else{less=m;}}cut=less;}
+        else{while(hi-lo>1){int m=(lo+hi)/2;if(misses_(r,n,high,share,m,cut,bar,clears,k>0)>0){hi=m;}else{lo=m;}}}
+        steps_(r,n,high,share,lo,cut,k>0,l);Stepped_ t=taken_(r,1,m_min(r.y,reach*995/1000),clears,0,1000);if(t.push*1000/BRACED_>t.push-t.over+10||t.lifts<0){return none;}
+        // Down on to a leg at full stretch.
+        int y=r.y+higher_(r.v,t.tc,t.tc+t.tf)+(r.up+t.lifts)*(t.tc/100)/20000;t.tf=falls_in_(t.lifts,y,down);over.push(l.len());bars.push(new Barrier{tread:l.len(),z:bar,high:race.high,over:r.now+t.tc+UP_AND_OVER_});l.push(goes_on_(r,t));if(r.v<3000){return none;}p.spends_(r.v,(r.now-l[m_max(l.len()-race.between,0)].on)/1000,p.holds_fresh(),p.reserve());}
+    bool first=true;while(r.z<race.far+4000){steps_(r,1,high,500,1000,1000,first,l);first=false;}
+    return new Hurdled{run:steps_after_(s,l,race.far,bars),race:race,over:over};}
+// How far past its place, mm, the take-off after so many steps would be.
+int misses_(Runs_ from,int n,int high,int share,int quick,int cut,int bar,int clears,bool over){Runs_ r=as_they_are_(from);steps_(r,n,high,share,quick,cut,over,none);Stepped_ t=taken_(r,1,m_min(r.y,r.l.reach_mm()*995/1000),clears,0,1000);int v=r.v+t.dv;return r.z+(r.v+t.dv/2)*(t.tc/100)/10000+v*(UP_AND_OVER_/100)/10000-bar;}
+// ---- people who hurdle. Heights are those of the finalists who were measured; all are invented.
+export Able hurdler(Grown k,int born){bool w=false;match(k){case Woman {w=true;}case Man {}}int t=1870;int bmi=226;int strong=300;if(w){t=1680;bmi=210;strong=130;}t+=bell_curve_(born,31)*45/1000;bmi+=bell_curve_(born,32)*8/1000;Physique b=adult_of(k,t,bmi*(t*t/10000)/1000,19).trained(strong);b.shoulder+=bell_curve_(born,33)*5/1000;b.legs+=bell_curve_(born,35)*7/1000;b.own=1+m_abs(born)%900*32+21;
+    Able p=comer(b,born);p.eats(-40);p.played_before("running",RUNNING,900);p.trains(week().lifts(LOWER,4).lifts(UPPER,2).sprints(7).drills("running",RUNNING,4),300);return p;}

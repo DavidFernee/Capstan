@@ -1,0 +1,43 @@
+// Keel athletics: over. How somebody lies as they go over a hurdle, for lib/sprinting: the leading leg up and nearly straight, the trunk down over it, and the following leg brought round flat out at the side.
+//
+// Where the middle of the body goes, and when, is lib/hurdle's. THE SHAPE IS BY EYE, a common one: coaches' words and photographs of nobody in particular, no measured angles. It is checked: nothing touches the bar, and no joint goes past where joints go.
+// Heights count: over a low bar the trunk stays up more and the following leg is not brought so far out.
+export struct Over_ { Barrier bar;int off;int lands;int leaves;int next;int s;int up;int fold; }                         // when the foot leaves, when the other lands, and leaves, and the first is down again; whose side the foot that left is on; and how soon the leading knee is up, thousandths of the way to the bar, and how far folded, degrees
+// How much of a full hurdle's shape it takes, thousandths: all of it from a bar of 0.8 m.
+int all_of_it_(Over_ o){return m_clamp((o.bar.high-300)*1000/500,0,1000);}
+int shared_64_(int least,int most,Over_ o){return (least*G64)+(most-least)*G64*all_of_it_(o)/1000;}
+// The trunk from upright.
+export int leans_over_(Over_ o,int was,int next,int us){int down=shared_64_(12,38,o);int a=o.off-60000;int b=o.off+(o.bar.over-o.off)*85/100;if(us<b){return eased_64_(was,down,us,a,b);}int up=m_max(next,shared_64_(10,20,o));if(us<o.lands){return eased_64_(down,up,us,b,o.lands);}return eased_64_(up,next,us,o.lands,o.leaves+60000);}
+// The leading leg: the knee comes up first, folded; then the shin goes out; once the bar is behind the knee the whole leg is brought down behind the bar, straight.
+// How fast an angle goes, 64ths of a degree a second: so many degrees in a race, and slower as the whole of it is.
+int speed_(int race,int t){return race*G64*195/m_max(t/1000,1);}
+export Bent_ leads_over_(Over_ o,Bent_ was,Bent_ lands,int us){int t=o.bar.over-o.off;int m=o.off+t*o.up/1000;int up=shared_64_(80,102,o);int bar=shared_64_(60,91,o);int late=o.bar.over;int a=0;int k=0;
+    if(us<m){a=across_(was.a,up,speed_(120,t),0,us,o.off,m);k=across_(was.knee,o.fold*G64,0,speed_(-520,t),us,o.off,m);}else if(us<late){a=across_(up,bar,0,speed_(-420,t),us,m,late);k=across_(o.fold*G64,12*G64,speed_(-520,t),0,us,m,late);}else{a=across_(bar,lands.a,speed_(-420,t),speed_(-700,t),us,late,o.lands);k=across_(12*G64,lands.knee,0,0,us,late,o.lands);}
+    int p=0;if(us<o.bar.over){p=eased_64_(was.point,-2*G64,us,o.off,m);}else{p=eased_64_(-2*G64,lands.point,us,o.bar.over,o.lands);}return new Bent_{a:a,knee:m_max(k,4*G64),point:p,out:eased_64_(was.out,lands.out,us,o.off,o.lands)};}
+// The following leg as the arms and the count of the weight see it before it is put where it goes.
+export Bent_ follows_flat_(Over_ o,Bent_ was,Bent_ then,int us){int w=eased_64_(0,1024,us,o.lands,round_by_(o));return new Bent_{a:eased_64_(eased_64_(eased_64_(was.a,-10*G64,us,o.off,o.bar.over),70*G64,us,o.bar.over,o.lands),then.a,w,0,1024),knee:then.knee,point:then.point,out:then.out};}
+// The following leg from the side it is on, in five looks: as it left the ground, folding behind, flat out at the side over the bar, the knee brought round to the front and high, and running again.
+int round_by_(Over_ o){return o.lands+(o.next-o.lands)*80/100;}
+export void follows_over_(Stance p,Over_ o,int us){int s=o.s;int k=1-2*s;int t=o.bar.over-o.off;int over=o.bar.over+t*12/100;List<int> at=new List<int>();at.push(o.off);at.push(o.off+t*46/100);at.push(over);at.push(m_max(o.lands-10000,over+(o.next-over)*35/100));at.push(m_max(round_by_(o),over+(o.next-over)*75/100));if(us>=at[4]){return;}
+    int full=all_of_it_(o);List<P3> l=new List<P3>();for(int j=4;j<7;j+=1){l.push(p.w(s,j));}int i=0;while(i<3&&us>at[i+1]){i+=1;}
+    for(int j=0;j<3;j+=1){List<P3> q=new List<P3>();for(int n=0;n<5;n+=1){q.push(looks_flat_(n,j,k,full,l[j]));}this_way_(p,s,4+j,one_long(p3(through_(at,q[0].x,q[1].x,q[2].x,q[3].x,q[4].x,i,us),through_(at,q[0].y,q[1].y,q[2].y,q[3].y,q[4].y,i,us),through_(at,q[0].z,q[1].z,q[2].z,q[3].z,q[4].z,i,us))));}
+    int knee=eased_64_(0,4096,us,at[0],at[2]);if(us>at[2]){knee=eased_64_(4096,0,us,at[2],at[4]);}p.knee(s,k*8+k*(-30)*knee/4096,60*knee/4096,99-20*knee/4096);}
+// Through five values at five times without stopping at any.
+int through_(List<int> at,int a,int b,int c,int d,int e,int i,int us){List<int> v=new List<int>();v.push(a);v.push(b);v.push(c);v.push(d);v.push(e);int h=m_max((at[i+1]-at[i])/100,1);int m1=0;int m2=0;if(i>0){m1=(v[i+1]-v[i-1])/m_max((at[i+1]-at[i-1])/100,1)*h;}if(i<3){m2=(v[i+2]-v[i])/m_max((at[i+2]-at[i])/100,1)*h;}
+    int t=(us-at[i])/100*4096/h;int tt=(t*t)>>12;int ttt=(tt*t)>>12;return v[i]+(((3*tt-2*ttt)*(v[i+1]-v[i])+(ttt-2*tt+t)*m1+(ttt-tt)*m2)>>12);}
+P3 way_(int k,int x,int y,int z){return one_long(p3(k*x*1024,y*1024,z*1024));}
+// look: which of the five; part: thigh, shin, foot.
+P3 looks_flat_(int look,int part,int k,int full,P3 own){if(look==0||look==4){return own;}P3 high=own;P3 low=own;
+    if(look==1){if(part==0){high=way_(k,45,-85,-10);low=way_(k,25,-95,0);}else if(part==1){high=way_(k,15,-15,-98);low=way_(k,5,-35,-93);}else{high=way_(k,40,-90,-15);low=way_(k,15,-95,20);}}
+    if(look==2){if(part==0){high=way_(k,70,15,60);low=way_(k,66,-24,62);}else if(part==1){high=way_(k,20,-8,-95);low=way_(k,14,-36,-90);}else{high=way_(k,92,6,30);low=way_(k,70,-40,45);}}
+    if(look==3){if(part==0){high=way_(k,34,-2,94);low=way_(k,15,-15,97);}else if(part==1){high=way_(k,6,-74,-62);low=way_(k,3,-76,-60);}else{high=way_(k,25,-30,90);low=way_(k,10,-30,92);}}
+    return one_long(mixed_(low,high,full*4096/1000));}
+// The arm across from the leading leg goes forward with it and opens; then it is swept back, wide of the following knee as that comes round. The other stays folded by the ribs.
+export void arms_over_(Stance p,Over_ o,int us){int from_=o.bar.over-(o.bar.over-o.off)*30/100;int back=o.bar.over+(o.lands-o.bar.over)*40/100;int w=0;if(us<back){w=eased_64_(0,1024,us,o.off-40000,from_);}else{w=eased_64_(1024,0,us,o.lands,o.next);}if(w<=0){return;}Stance g=stance_between(p,p,0,1);int s=o.s;
+    int k=1-2*s;int most=(from_+back)/2;swung_arm_(g,s,0,shared_64_(58,74,o),shared_64_(60,91,o),6*G64,8*G64);
+    if(us>from_){for(int j=0;j<2;j+=1){P3 a=way_(k,97,0,12);P3 c=way_(k,52,-55,-65);if(j==1){a=way_(k,55,10,82);c=way_(k,45,-38,80);}P3 v=p3(0,0,0);if(us<most){v=mixed_(g.w(s,j),a,eased_64_(0,4096,us,from_,most));}else{v=mixed_(a,c,eased_64_(0,4096,us,most,back));}this_way_(g,s,j,one_long(v));}
+        P3 f=g.w(s,1);P3 in_=way_(k,-80,-60,0);int e=dot_(in_,f);this_way_(g,s,2,f);this_way_(g,s,3,one_long(p3(in_.x-((f.x*e)>>20),in_.y-((f.y*e)>>20),in_.z-((f.z*e)>>20))));}
+    swung_arm_(g,1-s,0,-38*G64,95*G64,16*G64,4*G64);
+    for(int a=0;a<2;a+=1){for(int n=0;n<4;n+=1){int e=12+a*27+n*3;P3 x=p3(p.n[e],p.n[e+1],p.n[e+2]);P3 y=p3(g.n[e],g.n[e+1],g.n[e+2]);this_way_(p,a,n,one_long(mixed_(x,y,w*4)));}}}
+// How far the nearest part of somebody is from a bar at z, so high, and from what is under it, mm; under nothing they have hit it. Their parts are lib/limits' seventeen round ones.
+export int clears_bar(Physique b,Rig r,int z,int high){List<BodyRod> q=body_rods_of(b,r);int least=9999;for(int i=0;i<q.len();i+=1){for(int e=0;e<=12;e+=1){int dz=(q[i].a.z+(q[i].b.z-q[i].a.z)*e/12)/PER_MM-z;int dy=(q[i].a.y+(q[i].b.y-q[i].a.y)*e/12)/PER_MM-high;int d=m_abs(dz);if(dy>0){d=whole_root_(dz*dz+dy*dy);}least=m_min(least,d-q[i].rad/PER_MM);}}return least;}

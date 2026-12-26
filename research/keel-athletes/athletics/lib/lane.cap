@@ -9,7 +9,8 @@ export Athlete racer(Physique b,int seed,Paints p,int coarse,int main_){Athlete 
     if(b.woman){a.bare=true;a.under=kit_(p,0,main_,main_,main_,0,0);a.bottoms=a.under;a.leg=110;a.loose=0;return a;}
     a.top=kit_(p,0,main_,main_,main_,0,0);a.ease=5;a.hem=-30;a.sleeve=0;a.neck=70;a.bottoms=kit_(p,0,0x23262C,0x23262C,0x23262C,0,0);a.leg=120;a.loose=10;return a;}
 // Their bones at a moment of the race, `x` mm to the left and `on` mm further along, with what they wear.
-export void take_place(Athlete a,Sprinting m,int us,int x,int on){Stance p=standing_pose();Rig r=m.rig_and(p,us);r.shift(x*PER_MM,0,on*PER_MM);a.pose=p;a.placed=r;
+export void take_place(Athlete a,Sprinting m,int us,int x,int on){Stance p=standing_pose();Rig r=m.rig_and(p,us);r.shift(x*PER_MM,0,on*PER_MM);placed_as(a,p,r);}
+export void placed_as(Athlete a,Stance p,Rig r){a.pose=p;a.placed=r;
     Sewn low=cut_shorts(a.b,7,a.leg,a.loose);low.off=64;Sewn high=cut_top(a.b,a.ease,a.sleeve,a.hem,a.neck);high.off=130;a.worn=new List<Sewn>();a.worn.push(low);a.worn.push(high);dress_in(a.worn,a.b,p,p3(0,-9800,0),40);Rig was=rigged(a.b,p);for(int i=0;i<2;i+=1){a.worn[i].carry(was,r);}}
 void flat_(Carved f,P3 a,P3 b,P3 c,P3 d){int k=f.pos.len()/3;P3 n=one_long(across_both(one_long(less(b,a)),one_long(less(d,a))));List<P3> l=new List<P3>();l.push(a);l.push(b);l.push(c);l.push(d);for(int i=0;i<4;i+=1){P3 q=l[i];f.pos.push(q.x);f.pos.push(q.y);f.pos.push(q.z);f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);f.grain.push(q.x);f.grain.push(q.y);f.grain.push(q.z);}f.tri.push(k);f.tri.push(k+1);f.tri.push(k+2);f.tri.push(k);f.tri.push(k+2);f.tri.push(k+3);f.of_.push(0);f.of_.push(0);}
 // A box with square corners: its middle, half of it each way, and how far it is tipped back about the line across the track, degrees; rough: thousandths, polished to dull.
@@ -33,3 +34,6 @@ Carved disc_(P3 mid,int rad,int thick,int colour,int rough){Carved f=carved();in
 void turned_to_(Carved f,int a,P3 at_){int s=si64_(a)>>10;int k=co64_(a)>>10;for(int i=0;i<f.pos.len();i+=3){int x=f.pos[i];int z=f.pos[i+2];f.pos[i]=(x*k+z*s)/1024+at_.x*PER_MM;f.pos[i+1]=f.pos[i+1]+at_.y*PER_MM;f.pos[i+2]=(z*k-x*s)/1024+at_.z*PER_MM;x=f.nor[i];z=f.nor[i+2];f.nor[i]=(x*k+z*s)/1024;f.nor[i+2]=(z*k-x*s)/1024;}size_up(f);}
 // The shot: turned iron or brass.
 export Carved shot_ball(P3 mid,int rad){Carved f=carved();int part=f.part(OF_STEEL,0x8C8478,5);List<int> far=new List<int>();List<int> t=new List<int>();for(int i=0;i<=24;i+=1){int a=i*15*G64/2;far.push(rad*10-rad*10*(co64_(a)>>10)/1024);t.push(m_max(rad*10*(si64_(a)>>10)/1024,1));}lathe_(f,part,along_by(mid,p3(0,-WHOLE,0),rad*PER_MM),p3(0,WHOLE,0),far,t,48);size_up(f);return f;}
+// A hurdle, its bar at z and so high: 1.2 m wide, the bar 70 mm deep, white with black and its light ends over 225 mm long; the feet 700 mm, towards whoever is coming, so that it tips over when it is hit (World Athletics rule 22).
+export void hurdle_at(Camera_ c,int x,int z,int high){int grey=0xB9BEC4;for(int s=-1;s<=1;s+=2){c.stand(crate(p3(x+s*570,20,z-340),18,18,350,0,0x2F4B7A,520));c.stand(crate(p3(x+s*570,(high-60)/2+20,z),14,(high-80)/2,12,0,grey,380));}c.stand(crate(p3(x,20,z-672),570,16,16,0,0x2F4B7A,520));
+    c.stand(crate(p3(x,high-35,z),600,35,8,0,0xF2F1EC,640));for(int i=-1;i<=1;i+=1){c.stand(crate(p3(x+i*220,high-35,z),58,35,9,0,0x1C1D20,640));}}

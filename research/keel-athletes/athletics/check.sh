@@ -10,9 +10,10 @@ make_ sprint_checks $SKILLED $SPRINT "$A_/programs/sprint_checks.cap" &
 make_ sprinting_checks $SKILLED $POSSIBLE $SPRINT $SPRINTING "$A_/programs/sprinting_checks.cap" &
 make_ leap_checks $SKILLED $POSSIBLE $SPRINT $SPRINTING $LEAP "$A_/programs/leap_checks.cap" &
 make_ put_checks $SKILLED $POSSIBLE $SPRINT $SPRINTING $PUT "$A_/programs/put_checks.cap" &
+make_ hurdle_checks $SKILLED $POSSIBLE $SPRINT $SPRINTING $LEAP $HURDLE "$A_/programs/hurdle_checks.cap" &
 make_ training_checks $SKILLED $POSSIBLE $SPRINT $SPRINTING "$A_/programs/training_checks.cap" &
 wait
-for p in sprint_checks sprinting_checks training_checks leap_checks put_checks; do "$B/$p" || bad=1; done
+for p in sprint_checks sprinting_checks training_checks leap_checks put_checks hurdle_checks; do "$B/$p" || bad=1; done
 for f in "$A_"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$B/refused" $SKILLED $SPRINT "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

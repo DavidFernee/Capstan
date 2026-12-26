@@ -12,22 +12,25 @@
 export const int G64=64;
 export struct Bent_ { int a;int knee;int point;int out; }                           // the thigh; the knee's bend; the foot pointed, 0 square to the shin; and the whole leg out to the left
 export struct Swing_ { int from_;int to;int c0;int c1;Bent_ a;Bent_ ra;Bent_ b;Bent_ rb;int v;int high;int most;int top; }              // a leg in the air: when it left and lands, the other foot's time on the ground, how it was and how fast its angles went (a second) at either end; how high the thigh comes and how far the knee folds; and when it is highest
-int eased_64_(int p,int q,int t,int a,int b){int u=m_clamp((t-a)*4096/m_max(b-a,1),0,4096);return p+((q-p)*((((u*u)>>12)*(12288-2*u))>>12))/4096;}
+export int eased_64_(int p,int q,int t,int a,int b){int u=m_clamp((t-a)*4096/m_max(b-a,1),0,4096);return p+((q-p)*((((u*u)>>12)*(12288-2*u))>>12))/4096;}
 // From p to q between two moments, setting out and arriving at given rates a second.
-int across_(int p,int q,int sp,int sq,int t,int a,int b){int h=m_max(b-a,1);int u=m_clamp((t-a)*4096/h,0,4096);int most=m_abs(q-p)*3+640;int m1=m_clamp(sp*(h/100)/10000,-most,most);int m2=m_clamp(sq*(h/100)/10000,-most,most);int uu=(u*u)>>12;int uuu=(uu*u)>>12;return p+(((3*uu-2*uuu)*(q-p)+(uuu-2*uu+u)*m1+(uuu-uu)*m2)>>12);}
+export int across_(int p,int q,int sp,int sq,int t,int a,int b){int h=m_max(b-a,1);int u=m_clamp((t-a)*4096/h,0,4096);int most=m_abs(q-p)*3+640;int m1=m_clamp(sp*(h/100)/10000,-most,most);int m2=m_clamp(sq*(h/100)/10000,-most,most);int uu=(u*u)>>12;int uuu=(uu*u)>>12;return p+(((3*uu-2*uuu)*(q-p)+(uuu-2*uu+u)*m1+(uuu-uu)*m2)>>12);}
 export int to_64ths_(int s,int c){return angle_of_(s,c)*(360*G64)/WHOLE_TURN;}
 export int arc_(int c){c=m_clamp(c,-WHOLE,WHOLE);return to_64ths_(whole_root_((1<<40)-c*c),c);}                              // the angle whose cosine it is
-P3 mixed_(P3 a,P3 b,int w){return p3(a.x+(b.x-a.x)*w/4096,a.y+(b.y-a.y)*w/4096,a.z+(b.z-a.z)*w/4096);}
+export P3 mixed_(P3 a,P3 b,int w){return p3(a.x+(b.x-a.x)*w/4096,a.y+(b.y-a.y)*w/4096,a.z+(b.z-a.z)*w/4096);}
 // How somebody is seen to lie from the side, degrees and mm: each leg left and right; the trunk from upright; where the middle of the weight is; and what each foot is on, a tread, -1 or -2 a block, or -9 the air.
 export struct Lies { List<int> thigh;List<int> knee;List<int> ankle;List<int> heel;List<int> on;List<P3> toe;int trunk;P3 mid;P3 hips; }
 export opaque struct Sprinting { Physique b;Sprint s;int thigh_;int shin_;int fore;int heel_;int sole;int wide;List<Swing_> swings;List<List<int>> of_;List<int> leans;List<P3> held;List<int> lands;int flat;
+    int hips_wide(){return self.wide;}
     P3 middle_at_(int us){Going_ g=self.s.at(us);return p3(0,g.y*PER_MM,g.z*PER_MM);}
     // How far the trunk leans from upright.
-    int lean_(int us){if(let j=self.s.leaps()){if(us>=j.on){return self.leans_in_jump_(j,us);}}if(let h=self.s.manner()){if(h.lean>=0){return h.lean*G64;}}int n=self.leans.len();if(us<=self.s.reacts()){return 114*G64;}if(us<self.s.clears()){return eased_64_(114*G64,self.leans[0],us,self.s.reacts(),self.s.clears());}
+    int lean_(int us){if(let o=self.goes_over_(us)){return leans_over_(o,self.leans[o.bar.tread],self.leans[o.bar.tread+1],us);}if(let j=self.s.leaps()){if(us>=j.on){return self.leans_in_jump_(j,us);}}if(let h=self.s.manner()){if(h.lean>=0){return h.lean*G64;}}int n=self.leans.len();if(us<=self.s.reacts()){return 114*G64;}if(us<self.s.clears()){return eased_64_(114*G64,self.leans[0],us,self.s.reacts(),self.s.clears());}
         int i=self.s.which(us);Tread f=self.s.tread(i);int m=(f.on+f.off)/2;if(us<m){int w=self.s.clears();int was=self.leans[0];if(i>0){Tread e=self.s.tread(i-1);w=(e.on+e.off)/2;was=self.leans[i-1];}return was+(self.leans[i]-was)*((us-w)/10)/m_max((m-w)/10,1);}
         if(i+1>=n){return self.leans[i];}Tread g=self.s.tread(i+1);int w=(g.on+g.off)/2;return self.leans[i]+(self.leans[i+1]-self.leans[i])*((us-m)/10)/m_max((w-m)/10,1);}
     // ---- the end of a run-up: the last push, the flight and the sand. The trunk, the arms and the free joints are BY EYE, a plain hang: upright off the board, a little arched in the middle, folded to land.
     int leans_in_jump_(LongLeap j,int us){int i=j.tread;if(us<j.off){return eased_64_(self.leans[m_max(i-1,0)],2*G64,us,j.on-40000,j.on+60000);}if(us>j.lands){return eased_64_(LANDS_LEANING_*G64,24*G64,us,j.lands,j.lands+STOPS_US_);}return keyed_(FLIGHT_,LEANS_,flown_(j,us),2*G64);}
+    // ---- over a hurdle, from the foot leaving the ground until the other leg is through: lib/over
+    Over_? goes_over_(int us){List<Barrier> l=self.s.hurdles_on();for(int k=0;k<l.len();k+=1){Barrier b=l[k];Tread f=self.s.tread(b.tread);if(us<f.on){break;}Tread n=self.s.tread(b.tread+1);if(us<=self.s.tread(b.tread+2).on){return new Over_{bar:b,off:f.off,lands:n.on,leaves:n.off,next:self.s.tread(b.tread+2).on,s:f.s,up:250,fold:34};}}return none;}
     int aloft_(){if(let j=self.s.leaps()){return j.off;}return 1<<60;}
     // A leg in the air: how it left the ground, or was as the other did, and from there through the hang to the landing.
     Bent_ hung_leg_(LongLeap j,int s,int us){int u=flown_(j,us);bool pushed=self.s.tread(j.tread).s==s;Swing_ w=self.swings[self.swing_of_(s,j.off)];Bent_ a=w.a;if(!pushed){a=self.swung_(w,j.off);}
@@ -81,11 +84,11 @@ export opaque struct Sprinting { Physique b;Sprint s;int thigh_;int shin_;int fo
         p.finely(0,-turn*7*G64/1024,lean-3*G64,0);p.finely(1,turn*11*G64/1024,lean+3*G64,0);p.finely(2,0,lean*lean/(lean+28*G64),0);
         for(int s=0;s<2;s+=1){int n=split;if(s==0){n=-split;}int up=(-lean*45/100)-(8*G64)+n*56*G64/1024;int bent=(95*G64)+n*12*G64/1024;swung_arm_(p,s,turn*11*G64/1024,up,bent,10*G64,(10*G64)+n*12*G64/1024);p.fingers(s,240,60,260);}}
     // One look at the whole body: the hips are put where they bring the middle of its weight to its place, and the leg on the ground follows, over and over until both hold.
-    Rig seen_(Stance p,int us,P3 off){P3 mid=self.middle_at_(us);P3 o=off;List<int> on=new List<int>();on.push(self.under_(0,us));on.push(self.under_(1,us));List<Bent_> l=new List<Bent_>();for(int s=0;s<2;s+=1){int k=self.swing_of_(s,us);l.push(self.swung_(self.swings[k],us));}
+    Rig seen_(Stance p,int us,P3 off){Over_? over=self.goes_over_(us);P3 mid=self.middle_at_(us);P3 o=off;List<int> on=new List<int>();on.push(self.under_(0,us));on.push(self.under_(1,us));List<Bent_> l=new List<Bent_>();for(int s=0;s<2;s+=1){int k=self.swing_of_(s,us);Bent_ e=self.swung_(self.swings[k],us);if(let v=over){if(s!=v.s&&us>v.off&&us<=v.lands){e=leads_over_(v,self.swung_(self.swings[k],v.off),self.swings[k].b,us);}if(s==v.s&&us>v.off){e=follows_flat_(v,self.swings[k].a,e,us);}}l.push(e);}
         List<Bent_> air=new List<Bent_>();air.push(l[0]);air.push(l[1]);bool hands=us<self.s.clears();Rig r=rigged_(self.b,p,p.frame_(2),new List<int>(THEWS*2,0));int rounds=5;
         LongLeap? jump=self.s.leaps();if(let j=jump){if(us>j.off){on[0]=-9;on[1]=-9;for(int s=0;s<2;s+=1){l[s]=self.hung_leg_(j,s,m_min(us,j.lands));}air[0]=l[0];air[1]=l[1];}}
-        for(int i=0;i<rounds;i+=1){self.upper_body_(p,us,l[0],l[1]);if(let j=jump){self.jumping_arms_(p,j,us);}At_ pel=p.frame_(0);P3 hips=less(mid,o);
-            for(int s=0;s<2;s+=1){if(on[s]> -9){int x=(1-2*s)*self.wide;P3 h=p3(hips.x+((pel.x.x*x)>>20),hips.y+((pel.x.y*x)>>20),hips.z+((pel.x.z*x)>>20));l[s]=self.stood_(h,s,on[s],us);}else{int x=(1-2*s)*self.wide;l[s]=self.cleared_(air[s],hips.y+((pel.x.y*x)>>20),self.clear_by_(s,us));}if(let j=jump){if(us>j.off){l[s]=air[s];}if(us>j.lands){int x=(1-2*s)*self.wide;l[s]=self.in_sand_(j,s,p3(hips.x+((pel.x.x*x)>>20),hips.y+((pel.x.y*x)>>20),hips.z+((pel.x.z*x)>>20)),us);}}self.put_leg_(p,s,l[s]);}
+        for(int i=0;i<rounds;i+=1){self.upper_body_(p,us,l[0],l[1]);if(let j=jump){self.jumping_arms_(p,j,us);}if(let v=over){arms_over_(p,v,us);}At_ pel=p.frame_(0);P3 hips=less(mid,o);
+            for(int s=0;s<2;s+=1){if(on[s]> -9){int x=(1-2*s)*self.wide;P3 h=p3(hips.x+((pel.x.x*x)>>20),hips.y+((pel.x.y*x)>>20),hips.z+((pel.x.z*x)>>20));l[s]=self.stood_(h,s,on[s],us);}else{int x=(1-2*s)*self.wide;l[s]=self.cleared_(air[s],hips.y+((pel.x.y*x)>>20),self.clear_by_(s,us));}if(let j=jump){if(us>j.off){l[s]=air[s];}if(us>j.lands){int x=(1-2*s)*self.wide;l[s]=self.in_sand_(j,s,p3(hips.x+((pel.x.x*x)>>20),hips.y+((pel.x.y*x)>>20),hips.z+((pel.x.z*x)>>20)),us);}}self.put_leg_(p,s,l[s]);if(let v=over){if(s==v.s&&us>v.off){follows_over_(p,v,us);}}}
             r=rigged_(self.b,p,p.frame_(2),new List<int>(THEWS*2,0));
             if(hands){P3 d=less(hips,r.pelvis.o);r.shift(d.x,d.y,d.z);Stance g=stance_between(p,p,0,1);self.on_hands_(g,r);int w=eased_64_(0,4096,us,self.s.reacts()+20000,self.s.clears()-60000);for(int s=0;s<2;s+=1){for(int k=0;k<4;k+=1){int e=12+s*27+k*3;P3 a=p3(g.n[e],g.n[e+1],g.n[e+2]);P3 b=p3(p.n[e],p.n[e+1],p.n[e+2]);this_way_(p,s,k,one_long(mixed_(a,b,w)));}for(int k=21;k<24;k+=1){int e=12+s*27+k;p.n[e]=g.n[e]+(p.n[e]-g.n[e])*w/4096;}}r=rigged_(self.b,p,p.frame_(2),new List<int>(THEWS*2,0));}
             o=less(weight_middle(self.b,r),r.pelvis.o);}
@@ -126,7 +129,7 @@ export P3 weight_middle(Physique b,Rig r){List<P3> q=new List<P3>();List<int> w=
 void lump_(List<P3> q,List<int> w,P3 a,P3 c,int far,int share){q.push(p3(a.x+(c.x-a.x)*far/1000,a.y+(c.y-a.y)*far/1000,a.z+(c.z-a.z)*far/1000));w.push(share/10);}
 P3 in_mm_(P3 p){return p3(p.x/PER_MM,p.y/PER_MM,p.z/PER_MM);}
 Bent_ pace_of_(Bent_ a,Bent_ b,int us){int k=1000000/us;return new Bent_{a:(b.a-a.a)*k,knee:(b.knee-a.knee)*k,point:(b.point-a.point)*k,out:0};}
-void this_way_(Stance p,int s,int k,P3 v){int o=12+s*27+k*3;p.n[o]=v.x;p.n[o+1]=v.y;p.n[o+2]=v.z;}
+export void this_way_(Stance p,int s,int k,P3 v){int o=12+s*27+k*3;p.n[o]=v.x;p.n[o+1]=v.y;p.n[o+2]=v.z;}
 Bent_ limb_(int a,int k,int p){return new Bent_{a:a*G64,knee:k*G64,point:p*G64,out:0};}
 export Sprinting sprinting(Physique b,Sprint s){Rig r=boned(b,standing_pose());int h=b.tall*PER_MM;Sprinting m=new Sprinting{b:b,s:s,thigh_:r.leg,shin_:r.shank,fore:h*152/1000*70/100,heel_:h*152/1000*26/100,sole:h*46/1000,wide:b.hip*h/2000,swings:new List<Swing_>(),of_:new List<List<int>>(),leans:new List<int>(),held:new List<P3>(),lands:new List<int>(s.treads(),-99*G64),flat:15*G64};
     m.of_.push(new List<int>());m.of_.push(new List<int>());for(int i=0;i<s.treads();i+=1){Tread f=s.tread(i);m.of_[f.s].push(i);m.leans.push((8*G64)+f.forward*92*G64/1000);}
