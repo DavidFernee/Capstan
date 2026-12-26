@@ -1,0 +1,21 @@
+// Keel live dance: live. A dancer's bones, face and skirt from moment to moment, for a page whose graphics chip carries her skin.
+//
+//   Living l=living(dance,rest,spoke,hoop,eyes);      l.begin(ms);      l.go(ms);      then l.moves, l.by, l.mood and the skirt's points are hers at that moment
+//
+// Everything here is keel-swan's own: the same rig, the same skirt and the same face as in the film. What the film does next, which is to carry a
+// million corners by these numbers and follow light to each dot, is done by web/ on the graphics chip.
+export const int STEP_MS=20;                    // the skirt goes forward in the film's own steps of 20 ms, whatever the screen does
+export struct Living { Physique b;Rig rest;List<Fit> fit;Dance dance;Tutu t;P3 middle_;Rig rig;List<int> moves;List<int> by;Mood mood;int now;P3 slow_;
+    Rig rigged_at(int ms){Rig r=placed(self.b,self.dance.at(ms),self.fit);int leg=r.leg+r.shank;r.shift(-self.middle_.x*leg/1000,0,-4900*PER_MM-self.middle_.z*leg/1000);return r;}
+    // Starts afresh at a moment: the skirt hangs still there, and is given a second to fall in with the dance.
+    void begin(int ms){int from=m_max(ms-1000,0);self.t.settle(self.rigged_at(from));self.now=from;while(self.now+STEP_MS<=ms){self.swing(STEP_MS);}self.pose();}
+    void swing(int ms){self.now+=ms;self.t.on(self.rigged_at(self.now),ms);}
+    // On to a later moment. Between two steps of the skirt nothing is made up: she is wherever the last whole step left her.
+    void go(int ms){bool moved=false;while(self.now+STEP_MS<=ms){self.swing(STEP_MS);moved=true;}if(moved){self.pose();}}
+    void pose(){Rig r=self.rigged_at(self.now);lay_fingers(self.b,r);self.rig=r;self.moves=moves_between(self.rest,r);self.by=giving(self.b,self.rest,r);self.mood=mood_at(self.b,self.fit,self.dance,self.now);
+        int sx=0;int sz=0;int high=0;for(int k=-6;k<=6;k+=1){Rig then=self.rigged_at(m_max(self.now+k*160,0));P3 o=then.pelvis.o;sx+=o.x;sz+=o.z;high+=then.head.o.y;}self.slow_=p3(sx/13,high/13,sz/13);}
+}
+// A dance that has been made ready before, and written down with what mends it, is taken as it is.
+export Dance ready_dance(List<int> n,List<int> mend){return new Dance{n:n,mend:mend,rate:50};}
+export Living living(Dance dance,List<int> rest,List<int> spoke,List<int> hoop){bool fresh=dance.mend.len()==0;Physique b=dancing_body();Rig r=rigged(b,toes_down());lay_fingers(b,r);Tutu t=bare_tutu(b);t.rest=rest;t.spoke=spoke;t.hoop=hoop;List<Fit> fit=new List<Fit>();for(int i=0;i<2;i+=1){fit.push(fit_of(b,i));}
+    P3 mid=dance.middle();if(fresh){dance.on(b,fit);}return new Living{b:b,rest:r,fit:fit,dance:dance,t:t,middle_:mid,rig:r,moves:new List<int>(),by:new List<int>(),mood:no_mood(),now:0,slow_:p3(0,0,0)};}

@@ -1,0 +1,42 @@
+/* Joins the C that capstanc made from the dance to the page: numbers in and out. No rule of the dance is here.
+ * The page puts three things in: the movement file, the cut of the skirt, and the moment it wants. */
+#define main cap_unused_main
+#include "live_web.gen.c"
+#undef main
+#define API(name) __attribute__((export_name(#name)))
+static cv_St_Living *V; static uintptr_t mark_; static bool set_; static char *text_; static int32_t *cut_; static int text_n, cut_n; static float out_[16384];
+/* Room for n bytes of movement file and m numbers of the skirt; what was here before is dropped. */
+API(room) char *room(int n, int m) {
+    if (!set_) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); mark_ = (cap_top + 15) & ~(uintptr_t)15; set_ = true; }
+    cap_top = mark_; V = NULL; text_n = n; cut_n = m; text_ = cap_alloc((size_t)n + 1); cut_ = cap_alloc((size_t)m * 4); return text_;
+}
+API(cut) int32_t *cut(void) { return cut_; }
+static CapList *take(int *at) { int n = *at < cut_n ? cut_[(*at)++] : 0; if (n < 0 || n > cut_n - *at) cap_stop(-20); CapList *l = cap_list_new(); for (int i = 0; i < n; i++) cap_ilist_push(l, cut_[(*at)++]); return l; }
+/* Reads the dance and makes it ready for her body. How long it lasts, ms; 0 if it could not be read. */
+API(ready) int ready(void) {
+    CapStr *s = cap_str_new(text_, text_n); int at = 0; CapList *a = take(&at), *b = take(&at), *c = take(&at);
+    cv_St_Dance *d = cv_fn_dance_from(s); if (cv_fn_Dance__moments(d) < 2) return 0; V = cv_fn_living(d, a, b, c); return (int)cv_fn_Dance__lasts(d);
+}
+/* The same for a dance that was made ready before: the numbers after the skirt's are its lines and what mends them. */
+API(ready_made) int ready_made(void) {
+    int at = 0; CapList *a = take(&at), *b = take(&at), *c = take(&at), *n = take(&at), *m = take(&at); cv_St_Dance *d = cv_fn_ready_dance(n, m);
+    if (cv_fn_Dance__moments(d) < 2 || m->len != cv_fn_Dance__moments(d) * 15) return 0; V = cv_fn_living(d, a, b, c); return (int)cv_fn_Dance__lasts(d);
+}
+static uintptr_t kept_;
+/* What a step makes is dropped at the next: all that lasts is copied out of the way first. The skirt keeps its lists; the rest is numbers of one moment. */
+API(begin) void begin(int ms) { if (!kept_) kept_ = (cap_top + 15) & ~(uintptr_t)15; cap_top = kept_; cv_fn_Living__begin(V, ms); }
+API(go) void go(int ms) { cap_top = kept_; cv_fn_Living__go(V, ms); }
+API(anew) void anew(void) { kept_ = 0; }
+API(at) int at(void) { return (int)V->cv_f_now; }
+/* 64 bones of 12, turns first and then shifts in mm/32; the things that give; five doings, eyes aside and up, breath; the hips, the mean place, the head; the skirt's points and speeds. */
+API(moment) float *moment(void) {
+    float *o = out_; CapList *m = V->cv_f_moves; for (int64_t i = 0; i < m->len; i++) *o++ = (float)((double)m->items[i].i / 1048576.0);
+    m = V->cv_f_by; for (int64_t i = 0; i < m->len; i++) *o++ = (float)m->items[i].i;
+    cv_St_Mood *f = V->cv_f_mood; for (int i = 0; i < 5; i++) *o++ = (float)f->cv_f_does->items[i].i; *o++ = (float)f->cv_f_aside; *o++ = (float)f->cv_f_up; *o++ = (float)f->cv_f_breath;
+    cv_St_P3 *p[2] = { ((cv_St_Rig *)V->cv_f_rig)->cv_f_pelvis->cv_f_o, V->cv_f_slow_ }; for (int i = 0; i < 2; i++) { *o++ = (float)p[i]->cv_f_x; *o++ = (float)p[i]->cv_f_y; *o++ = (float)p[i]->cv_f_z; }
+    return out_;
+}
+static float skirt_[3 * 2 * 16384];
+/* The skirt's sheet, 576 points and then their speeds, 1/128 of 1/32 mm. */
+API(skirt) float *skirt(void) { float *o = skirt_; CapList *l = V->cv_f_t->cv_f_x; for (int64_t i = 0; i < l->len; i++) *o++ = (float)l->items[i].i; l = V->cv_f_t->cv_f_v; for (int64_t i = 0; i < l->len; i++) *o++ = (float)l->items[i].i; return skirt_; }
+API(where) int where(void) { return cap_stopped_at; }
