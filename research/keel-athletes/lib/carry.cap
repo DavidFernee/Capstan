@@ -16,13 +16,15 @@ export struct Sender { StandardOutput to;string part;string bit;List<string> cod
 }
 export Sender sender(StandardOutput to){Sender s=new Sender{to:to,part:"",bit:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){s.code.push(char_str(i));}return s;}
 export struct Figure_ { List<int> pos;List<int> nor;List<int> ink;List<int> rough;List<int> tri;List<int> ends;List<bool> hairy; }
-// halves: how many times each triangle of cloth is cut in four.
+// halves: how many times each triangle of cloth is cut in four; below nothing, only those that a netballer's letters are on, which keeps a figure for a film small.
 export Figure_ figure_of(Camera_ c,P3 head,int halves){Figure_ f=new Figure_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),rough:new List<int>(),tri:new List<int>(),ends:new List<int>(),hairy:new List<bool>()};
     for(int i=0;i<c.l.len();i+=1){Carved t=c.l[i].f;List<int> spot=new List<int>(t.pos.len()/3*m_max(t.parts.len(),1),-1);int n=t.pos.len()/3;
         for(int k=0;k<t.of_.len();k+=1){Stock_ s=t.parts[t.of_[k]];int a=t.tri[k*3];int b=t.tri[k*3+1];int d=t.tri[k*3+2];
-            if(s.matter==OF_CLOTH&&halves>0){cut_(f,c,s,t,a,b,d,1<<halves);continue;}
+            if(s.matter==OF_CLOTH&&halves>0){cut_(f,c,s,t,a,b,d,1<<halves);continue;}if(halves<0&&bibbed_(c,s,t.grain,a,b,d)){cut_(f,c,s,t,a,b,d,1<<(-halves));continue;}
             for(int q=0;q<3;q+=1){int v=t.tri[k*3+q];int o=t.of_[k]*n+v;if(spot[o]<0){spot[o]=f.pos.len()/3;corner_(f,c,s,head,p3(t.pos[v*3],t.pos[v*3+1],t.pos[v*3+2]),p3(t.nor[v*3],t.nor[v*3+1],t.nor[v*3+2]),t.grain[v*3],t.grain[v*3+1],t.grain[v*3+2]);}f.tri.push(spot[o]);}}f.ends.push(f.tri.len()/3);f.hairy.push(t.parts.len()>0&&t.parts[0].matter==OF_HAIR);}
     return f;}
+// Does a triangle of cloth lie where the letters of a position go (lib/paints)?
+bool bibbed_(Camera_ c,Stock_ s,List<int> g,int a,int b,int d){if(s.matter!=OF_CLOTH||s.extra!=1||c.paints.kits[s.which].number<BIB_){return false;}int x=(g[a*3]+g[b*3]+g[d*3])/(3*PER_MM);int y=(g[a*3+1]+g[b*3+1]+g[d*3+1])/(3*PER_MM);return m_abs(x)<140&&y>180&&y<430;}
 int blend3_(int a,int b,int c,int j,int i,int n){return (a*(n-i-j)+b*i+c*j)/n;}
 void cut_(Figure_ f,Camera_ c,Stock_ s,Carved t,int a,int b,int d,int n){
     int base=f.pos.len()/3;for(int j=0;j<=n;j+=1){for(int i=0;i+j<=n;i+=1){List<int> v=new List<int>();for(int k=0;k<3;k+=1){v.push(blend3_(t.pos[a*3+k],t.pos[b*3+k],t.pos[d*3+k],j,i,n));}for(int k=0;k<3;k+=1){v.push(blend3_(t.nor[a*3+k],t.nor[b*3+k],t.nor[d*3+k],j,i,n));}for(int k=0;k<3;k+=1){v.push(blend3_(t.grain[a*3+k],t.grain[b*3+k],t.grain[d*3+k],j,i,n));}

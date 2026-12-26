@@ -3,7 +3,7 @@
 #   research/keel-athletes/netball/programs/film.sh OUT.rgb FROM MANY EVERY CAMERA W H SAMPLES [THRIFT [MINUTES [WORKERS]]]          after check.sh, which builds what it needs
 # FROM: ms from the beginning; MANY frames, EVERY so many ms. OUT.rgb is the frames one after another, three bytes a pixel; anything that knows W, H and the rate can make a film of it, such as
 #   ffmpeg -f rawvideo -pix_fmt rgb24 -s WxH -r 25 -i OUT.rgb -pix_fmt yuv420p film.mp4
-# With MANY 1 they are made afresh at that moment, as finely as can be, which is a still. BUILD is where the programs are, PLAYERS a folder to keep the women in and to use again for another camera.
+# With MANY 1 it is a still. BUILD is where the programs are, PLAYERS a folder to keep the women in and to use again for another camera.
 set -eu
 [ $# -ge 8 ] || { sed -n 2,7p "$0"; exit 2; }
 build=${BUILD:-$(cd "$(dirname "$0")/../build" && pwd)}; out=$1 from=$2 many=$3 every=$4 camera=$5 w=$6 h=$7 samples=$8 thrift=${9:-4} minutes=${10:-1200} workers=${11:-1}
@@ -11,7 +11,10 @@ part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM; players=${PLAYERS:-$part
 number() { od -An -tu"$2" -j"$1" -N"$2" "$3" | tr -d ' '; }
 # Parts what programs/figure wrote into a file for each frame: the length of each is in its own first bytes, but for the room it takes, at its end.
 apart() { i=0; at=0; while [ "$i" -lt "$many" ]; do n=$(number $((at+4)) 4 "$1.all"); t=$(number $((at+8)) 4 "$1.all"); size=$((12+n*20+t*9)); pills=$(number $((at+size)) 1 "$1.all"); size=$((size+1+pills*20)); tail -c +$((at+1)) "$1.all" | head -c "$size" > "$1.$i"; at=$((at+size)); i=$((i+1)); done; [ "$at" -eq "$(wc -c < "$1.all")" ]; rm "$1.all"; }
-pids=; for i in 0 1 2 3; do [ -s "$players/w$i.$((many-1))" ] || { ( if [ "$many" -eq 1 ]; then "$build/figure" "$i" "$from" 1500 3 > "$players/w$i.0"; else "$build/figure" "$i" "$from" "$every" "$many" 2000 10 > "$players/w$i.all" && apart "$players/w$i"; fi ) & pids="$pids $!"; }; done; for p in $pids; do wait "$p"; done
+coarse=3000 few=16; [ "$many" -gt 1 ] || { coarse=2000; few=10; }
+# Two at a time: each takes 3 GB and more.
+dress() { [ -s "$players/w$1.$((many-1))" ] && return; CAPSTAN_MAX_HEAP=4500000000 "$build/figure" "$1" "$from" "$every" "$many" "$coarse" "$few" > "$players/w$1.all"; apart "$players/w$1"; }
+for i in 0 2; do dress "$i" & one=$!; dress $((i+1)) & two=$!; wait "$one"; wait "$two"; done
 "$build/figure" places "$from" "$every" "$many" > "$part/places"
 # The crowd is Keel sport's twelve, made once and kept there; making them takes a quarter of an hour. CROWD names another folder to keep them in.
 seats=${CROWD:-$(cd "$(dirname "$0")/../../../keel-sport" && pwd)/build/figures}; "$(dirname "$0")/../../../keel-sport/programs/crowd.sh" "$seats"; cp "$seats"/crowd_*.kfn "$players/"
