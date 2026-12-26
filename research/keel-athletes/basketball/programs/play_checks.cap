@@ -9,6 +9,10 @@ Beads_ beads(Physique b,Stance p,bool arms){Rig r=rigged(b,p);Beads_ l=new Beads
 bool on_it(Bb f,int ms){for(int i=0;i+1<f.touch.len();i+=3){if(ms>=f.touch[i]&&ms<=f.touch[i+1]){return true;}}return false;}
 int gap_(Beads_ a,Beads_ b){int near=1<<40;for(int i=0;i<a.at_.len();i+=1){for(int k=0;k<b.at_.len();k+=1){near=m_min(near,long_(less(a.at_[i],b.at_[k]))/PER_MM-a.size[i]-b.size[k]);}}return near;}
 P3 mm_place_(P3 q){return p3(q_to(q.x,1000)*PER_MM,q_to(q.y,1000)*PER_MM,q_to(q.z,1000)*PER_MM);}
+// Every joint, foot and limb of all four and the loose ball, by the watch every sport shares (the athletes' lib/possible): what could not have happened, or nothing.
+string what_cannot_be_(Set_ y){Watch w=watching();for(int i=0;i<4;i+=1){Hand_ h=y.who[i];int _k=w.player(plays_at(h.o.pos),h.o.b,h.o.who.top_speed());}
+    for(int ms=0;ms<=y.lasts;ms+=MOMENT){for(int i=0;i<4;i+=1){w.sees(i,ms,rigged(y.who[i].o.b,y.stance(i,ms)));}bool held=ms<=y.thrown||(ms>=y.caught-MOMENT&&ms<=y.shot);if(!held){P3 b=mm_place_(y.ball(ms));w.thing(ms,"the ball",b,b,BB_RAD*PER_MM);}w.together(ms);}
+    string s=w.says(24);if(w.faults.len()==0){return "";}return s;}
 int main(){Told_ t=new Told_{good:0,bad:0};Set_ y=the_set();println($"thrown {y.thrown}, caught {y.caught}, shot {y.shot}, scored {y.scored}");
     for(int i=0;i<4;i+=1){Hand_ h=y.who[i];On_ o=h.o;int fast=0;int slid=0;int foot=0;int short_=0;int off_at=0;int up=0;int stood=o.b.tall;int jerk=0;int when=0;int jump=0;int sank=0;
         for(int k=5;k<o.l.len();k+=1){Stance a=o.l[k-5];Stance c=o.l[k];fast=m_max(fast,flat_mm(c.n[0]-a.n[0],c.n[2]-a.n[2])*10);}
@@ -26,4 +30,5 @@ int main(){Told_ t=new Told_{good:0,bad:0};Set_ y=the_set();println($"thrown {y.
     int near=1<<40;int when=0;int pair=0;int fms=0;int face=1<<40;for(int ms=0;ms<=y.lasts;ms+=MOMENT*2){List<Beads_> l=new List<Beads_>();for(int i=0;i<4;i+=1){l.push(beads(y.who[i].o.b,y.stance(i,ms),true));}for(int i=0;i<4;i+=1){for(int k=i+1;k<4;k+=1){int g=gap_(l[i],l[k]);if(g<near){near=g;when=ms;pair=i*10+k;}}}
         int has=-1;if(ms<=y.thrown){has=0;}if(ms>=y.caught&&ms<=y.shot){has=2;}if(has>=0){Beads_ b=new Beads_{at_:new List<P3>(),size:new List<int>()};b.at_.push(mm_place_(y.ball(ms)));b.size.push(BB_RAD);int fc=gap_(b,beads(y.who[has].o.b,y.stance(has,ms),false));if(fc<face){face=fc;fms=ms;}}}
     t.says($"nobody touches anybody: {near} mm between them at the nearest, at {when} ({pair})",near>0);t.says($"the ball in hand is clear of his own face and body by {face} mm at {fms}",face>=0);
+    string wrong=what_cannot_be_(y);t.says("nobody does what a body cannot",wrong=="");if(wrong!=""){println(wrong);}
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

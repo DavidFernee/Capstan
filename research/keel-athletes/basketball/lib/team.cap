@@ -2,11 +2,9 @@
 //
 //   Athlete a=bb_player(paints,0,SHOOTING_GUARD,p.body(),3);
 //
-// Both sides are invented and have no names, clubs or sponsors. The body, face, hair, hands and clothes are the shared ones of keel-athletes (athlete, lib/person), so whatever is improved there is improved here.
-export Athlete bb_player(Paints p,int team,int pos,Physique body,int born){int seed=911+team*101+pos*17+born;body.own=seed;Athlete a=athlete(body,seed);
-    // Skin and hair go together, and both sides are as mixed as each other.
-    int k=dice(seed,5);if(k<560){a.b.melanin=120+dice(seed,6)*240/1024;int h=dice(seed,7);a.hair=0x5A3D28;if(h<260){a.hair=0xA57C48;}else if(h<340){a.hair=0x7A3E22;}else if(h>700){a.hair=0x2C1D15;}}else{a.b.melanin=420+dice(seed,6)*540/1024;a.hair=0x16100E;}
-    int c=dice(seed,8);a.cut=SHORT;if(c<360){a.cut=CROP;}if(c>760&&a.b.melanin>=420){a.cut=CURLS;}a.shadow=dice(seed,10)*500/1024;a.feels(0,60+dice(seed,9)*140/1024,180,140);
+// Both sides are invented and have no names, clubs or sponsors. The body, face, skin, hair and hands are the shared ones of keel-athletes (`person_for` in lib/anyone, which
+// chooses a face, skin, hair and eyes that belong together), so whatever is improved there is improved here.
+export Athlete bb_player(Paints p,int team,int pos,Physique body,int born){int seed=911+team*101+pos*17+born;body.own=seed;Athlete a=person_for(body,seed,p);a.feels(0,60+dice(seed,9)*140/1024,180,140);
     int one=0x1F3F5C;int two=0xF0B429;int ink=0xF6F3EA;if(team==1){one=0xF1EEE6;two=0x9E2F3C;ink=0x9E2F3C;}
     a.top=kit_(p,5,one,two,ink,number_of(team,pos,born),0);a.bottoms=kit_(p,6,one,two,two,0,0);a.under=kit_(p,0,0x16191C,0x16191C,0x16191C,0,0);a.leg=340;a.loose=34;a.socks=kit_(p,0,0xF3F1EA,0,0,0,0);a.sock_top=170;a.shoe=new Shoe{upper:0xE9E9E4,sole:0xDAD6CA,trim:two,kind:1};a.air=p3(0,-9400,-1200);return a;}
 export int number_of(int team,int pos,int born){return 4+(team*31+pos*13+born*7)%50;}
