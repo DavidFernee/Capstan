@@ -1,17 +1,19 @@
 # Keel fire against real fires
 
-`programs/real_fires.cap` puts the recorded weather, dryness and fuel of each fire into the model and sets the distance it gives beside the distance the fire ran. No constant was changed to fit these fires.
+`programs/real_fires.cap` puts the recorded weather, dryness and fuel of each fire into the model and sets the distance it gives beside the distance the fire ran. No constant was fitted to these fires.
 
-**Victoria, 18 fires, 54 timed stretches:** 61% out on average, 9 within 35%, 13 within a factor of two. Mostly too fast (37%). Stretch by stretch it is far worse: 154% on average.
-**California, 4 fires, 7 stretches:** 25% out, all within 35%. Too few to prove much, and Australia's heath model stands in for chaparral.
+**Victoria, 18 fires, 54 timed stretches:** 54% out on average, 10 within 35%, 14 within a factor of two. Mostly too fast (30%). Stretch by stretch it is far worse: 133% on average.
+**California, 4 fires, 7 stretches:** 28% out, 3 within 35%. Too few to prove much, and Australia's heath model stands in for chaparral.
 
-The first run used the weather alone and was 72% out in Victoria. Two things in the records had been left out and were added after seeing that: the water measured in the litter at Bemm River (10.3%), and that the pastures near Mt Stapylton were grazed and 70 to 100% dead. We used 85%, and took Bellfield's pastures, burnt the same day, to be the same: ASSUMED. The program prints both results.
+The first run used the weather alone and was 72% out in Victoria. Two things in the records had been left out and were added after seeing that: the water measured in the litter at Bemm River (10.3%), and that the pastures near Mt Stapylton were grazed and 70 to 100% dead. We used 85%, and took Bellfield's pastures, burnt the same day, to be the same: ASSUMED. That made it 61%.
+
+Then new fires were made to build up speed, as published (Van Wagner 1985; nine tenths of full speed after half an hour), because these records showed they should. That made Victoria 54% and California slightly worse, 25% to 28%. The program prints all three results for Victoria.
 
 ## Why it can't follow the weather exactly
 
 - **The same weather gives different fires.** Near Mt Stapylton a fire ran at about 1.0 km/h for two hours and then at 7.6, in the same 44 km/h wind. The wind had turned, and the long side of the fire became its front. Two runs at Tahara in the same weather went 9.7 and 4.5 km/h.
 - **The published models are this far off too.** CSIRO tested the forest model used here on 71 wildfires and was out by about 80% on average (Cruz and others 2022).
-- **New fires are slow.** In all eight fires whose forest or mixed run is recorded from early on (Bemm River, Deans Marsh, Kilmore, Mt Stapylton, Bellfield, Staffordshire Reef, Bayindeen, Dereel) the first stretch was slower than the model, by 1.5 to over 10 times. The model starts every fire at full speed. This is the clearest fault to mend next.
+- **New fires are slow.** In all eight fires whose forest or mixed run is recorded from early on (Bemm River, Deans Marsh, Kilmore, Mt Stapylton, Bellfield, Staffordshire Reef, Bayindeen, Dereel) the first stretch was slower than the model, by 1.5 to over 10 times. Building up speed over half an hour, now in the model, mends only part of it.
 - **Late grass runs in 2024 were much slower** than the grass model, most likely because of roads, grazed ground and crews. We have no record that says how much each did.
 - **The fastest hours are missed.** Kilmore's 9.2 km/h, Murrindindi's 12 and Bayindeen's 5.3 came with embers starting fires far ahead. The figures here are the front alone.
 

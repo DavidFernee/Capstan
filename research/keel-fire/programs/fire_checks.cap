@@ -17,7 +17,8 @@ void vesta_table(Tally t){List<int> w=nums("70 115 140 76 143 168");List<int> h=
     List<int> a=nums("2 7 11 20 26 30 35 41 55 101 4 17 28 128 217 293 359 423 488 553 2 15 29 38 46 53 61 70 86 130 18 39 72 139 221 294 360 424 488 553 7 25 37 47 56 65 75 85 102 145 25 47 80 144 224 295 360 424 488 553 2 6 11 25 41 49 56 65 80 125 5 28 68 137 221 294 360 424 488 553 7 28 43 56 67 78 89 100 118 160 29 54 89 150 226 296 360 424 488 553 18 37 52 66 80 93 105 119 138 178 35 64 99 157 229 296 360 424 488 553");
     int most=0;int m=0;for(int f=0;f<6;f+=1){for(int k=0;k<2;k+=1){int e=qn(6,10);if(k==1){e=Q_ONE;}for(int i=0;i<10;i+=1){int v=q_to(vesta(q_int(5*i+5),e,qn(w[f],10),qn(h[f],100),qn(s[f],10)),100);int d=q_abs(v-a[f*20+k*10+i]);if(d>most){most=d;}if(d>1){m+=1;println($"  forest {f+1}, wind {5*i+5}: {v}, table {a[f*20+k*10+i]}");}}}}
     t.that(m==0,$"120 figures of CSIRO's forest tables, all within 0.01 km/h (most {most} hundredths)");}
-Country plain(int kind,int wind,int from){Country c=country(200,20);c.embers=false;for(int i=0;i<40000;i+=1){c.cover[i]=kind;}c.load();c.sky=air(35,15,wind,from,0);return c;}
+// At full speed from the start, so that what is measured is the published steady speed; new_fire checks how a fire builds up to it.
+Country plain(int kind,int wind,int from){Country c=country(200,20);c.embers=false;c.grows=false;for(int i=0;i<40000;i+=1){c.cover[i]=kind;}c.load();c.sky=air(35,15,wind,from,0);return c;}
 int head(Country c,int x0,int z0){int far=0;for(int z=0;z<c.n;z+=1){for(int x=0;x<c.n;x+=1){if(c.lit[c.at(x,z)]>=0){far=q_max(far,(x-x0)*c.wx+(z-z0)*c.wz);}}}return far*c.cell/16384;}
 int digest(Country c){int h=7;for(int i=0;i<c.lit.len();i+=1){h=(h*31+c.lit[i]+2)%1000000007;}return h;}
 void shape(Tally t){int least=1000000;int most=0;int want=0;int few=1000000;int many=0;for(int k=0;k<12;k+=1){Country c=plain(2,30,k*30+7);t.that(c.light(100,100),$"wind from {k*30+7} degrees: lit");for(int m=0;m<11;m+=1){c.minute();}want=q_to(c.paces[1].kmh,1000)*11/60;int f=head(c,100,100);least=q_min(least,f);most=q_max(most,f);few=q_min(few,c.burnt);many=q_max(many,c.burnt);}
@@ -28,6 +29,7 @@ void shape(Tally t){int least=1000000;int most=0;int want=0;int few=1000000;int 
     t.that(e==w&&n==s&&e==n,$"no wind: a round fire, {e} cells every way");}
 void slopes(Tally t){int up=0;int down=0;for(int k=0;k<2;k+=1){Country c=plain(2,20,0);for(int z=0;z<200;z+=1){for(int x=0;x<200;x+=1){int g=z*35;if(k==0){g=-g;}c.ground[c.at(x,z)]=7000+g;}}c.load();c.light(100,60);for(int m=0;m<8;m+=1){c.minute();}if(k==1){up=head(c,100,60);}else{down=head(c,100,60);}}
     t.that(up>down*2,$"up a 10 degree hill {up} m, down it {down} m, in the same wind");}
+void new_fire(Tally t){int far=0;int full=0;for(int k=0;k<2;k+=1){Country c=plain(2,25,0);c.grows=k==0;c.light(100,30);for(int m=0;m<20;m+=1){c.minute();}int h=head(c,100,30);if(k==0){far=h;}else{full=h;}}int want=q_to(built_up(0,20),100);int got=far*100/q_max(full,1);t.that(q_abs(got-want)<=6,$"a new fire's first 20 minutes take it {got}% as far as full speed would, against {want}% worked out");}
 void change(Tally t){Country c=plain(2,30,270);c.light(60,60);for(int m=0;m<10;m+=1){c.minute();}int one=c.burnt;for(int m=0;m<5;m+=1){c.minute();}int before=c.burnt-one;Country d=plain(2,30,270);d.light(60,60);for(int m=0;m<10;m+=1){d.minute();}d.sky=air(35,15,30,0,0);for(int m=0;m<5;m+=1){d.minute();}int after=d.burnt-one;
     t.that(after>before*2,$"the wind swings a quarter turn: in the next five minutes {after} cells burn, not {before}, for the long side becomes the head");}
 void rain(Tally t){
@@ -48,4 +50,4 @@ Cover cover_of_kilmore(){Cover c=dry_forest();c.load=qn(168,10);c.high=qn(11,10)
 int main(){Tally t=new Tally{bad:0};piles(t);
     beds(t,"red pine needles",nums("108 63 100 355 321 364 297 284 278 506 628 184 224 170 299 996 123 170 192 242 243"),nums("6 6 6 6 6 6 5 5 4 15 22 7 3 2 5 19 58 8 12 16 18"),55);
     beds(t,"black spruce slash",nums("228 136 209 326 427"),nums("13 8 8 8 14"),35);
-    rooms(t);vesta_table(t);shape(t);slopes(t);change(t);rain(t);water(t);road(t);same(t);kilmore();if(t.bad>0){return 1;}return 0;}
+    rooms(t);vesta_table(t);shape(t);new_fire(t);slopes(t);change(t);rain(t);water(t);road(t);same(t);kilmore();if(t.bad>0){return 1;}return 0;}

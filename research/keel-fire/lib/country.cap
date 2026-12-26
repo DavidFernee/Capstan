@@ -22,19 +22,19 @@ export struct Country { int n;int cell;List<int> cover;List<int> ground;List<Cov
     List<int> lit;List<int> fierce;List<int> laid;                                       // second it caught, or -1; kW/m as it burnt; water, thousandths of a mm
     List<Pace> paces;List<int> hills;int steepest;
     Air sky;Damp damp;int clock;int hour0;                                               // seconds since the start; hour of the day at the start
-    int burnt;int spots;int litres;int fastest;int hottest;int gone;bool embers;int seed;int wx;int wz;                // cells; spot fires; poured; km/h and kW/m in the last minute; cells of the map's rim reached
+    int burnt;int spots;int litres;int fastest;int hottest;int gone;bool embers;List<int> born;List<int> built;bool grows;int seed;int wx;int wz;                // cells; spot fires; poured; km/h and kW/m in the last minute; cells of the map's rim reached
     int at(int x,int z){return z*self.n+x;}
     int hour(){return (self.hour0+self.clock/3600)%24;}
     void load(){self.steepest=Q_ONE;int tilt=0;for(int z=0;z<self.n;z+=1){for(int x=0;x<self.n-1;x+=1){tilt=q_max(tilt,q_abs(self.ground[self.at(x+1,z)]-self.ground[self.at(x,z)]));tilt=q_max(tilt,q_abs(self.ground[self.at(z,x+1)]-self.ground[self.at(z,x)]));}}
         int i=q_min(128,tilt*256*5/(self.cell*40))+128;self.steepest=self.hills[i]*16384;}
     void wake(int i){if(self.on[i]==0){self.on[i]=1;self.alive.push(i);}}
-    void round(int i){int x=i%self.n;int z=i/self.n;if(x<4||z<4||x>=self.n-4||z>=self.n-4){self.gone+=1;return;}for(int b=-3;b<=3;b+=1){for(int a=-3;a<=3;a+=1){self.wake(i+b*self.n+a);}}}
+    void round(int i){int b0=self.born[i];int x=i%self.n;int z=i/self.n;if(x<4||z<4||x>=self.n-4||z>=self.n-4){self.gone+=1;return;}for(int b=-3;b<=3;b+=1){for(int a=-3;a<=3;a+=1){int j=i+b*self.n+a;if(self.lit[j]<0&&b0<self.born[j]){self.born[j]=b0;}self.wake(j);}}}
     // Burnt, and so is everything three cells round it that can burn: the edge has gone by.
     bool past(int i){if(self.lit[i]>=0||self.cover[i]==BARE){return true;}int x=i%self.n;int z=i/self.n;if(x<3||z<3||x>=self.n-3||z>=self.n-3){return true;}Cover c=self.kinds[self.cover[i]-1];return c.fuel==GRASS&&c.cured<q_int(20);}
     bool within(int i){int f=3*self.n;if(i<f+3||i>=self.lit.len()-f-3){return true;}if(self.phi[i]> -CELL&&!self.past(i)){return false;}return self.past(i-3)&&self.past(i+3)&&self.past(i-f)&&self.past(i+f)&&self.past(i-f-3)&&self.past(i-f+3)&&self.past(i+f-3)&&self.past(i+f+3);}
     bool burns(int i){return self.cover[i]!=BARE&&self.cover[i]<=self.kinds.len();}
     bool light(int x,int z){if(x<5||z<5||x>=self.n-5||z>=self.n-5){return false;}int i=self.at(x,z);if(!self.burns(i)||self.phi[i]<=0){return false;}
-        for(int b=-3;b<=3;b+=1){for(int a=-3;a<=3;a+=1){int j=i+b*self.n+a;int far=root_((a*a+b*b)*CELL*CELL)-CELL*7/10;if(far<self.phi[j]){self.phi[j]=far;}self.wake(j);}}
+        for(int b=-3;b<=3;b+=1){for(int a=-3;a<=3;a+=1){int j=i+b*self.n+a;int far=root_((a*a+b*b)*CELL*CELL)-CELL*7/10;if(far<self.phi[j]){self.phi[j]=far;}if(self.lit[j]<0){self.born[j]=q_min(self.born[j],self.clock);}self.wake(j);}}
         self.caught(i,0);return true;}
     void caught(int i,int power){if(self.lit[i]<0){self.lit[i]=self.clock;self.fierce[i]=power;self.burnt+=1;}}
     // Litres over a round patch, evenly.
@@ -57,6 +57,8 @@ export struct Country { int n;int cell;List<int> cover;List<int> ground;List<Cov
         int len=root_(gx*gx+gz*gz);int nx=gx*16384/len;int nz=gz*16384/len;
         int down=(nx*self.wx+nz*self.wz)>>14;int share=a.share[q_clamp((down+16448)/128,0,256)];
         int up=((self.ground[i+1]-self.ground[i-1])*nx+(self.ground[i+n]-self.ground[i-n])*nz)*256/(self.cell*20*16384);share=(share*self.hills[q_clamp(up,-128,128)+128])>>14;
+        // A new fire builds up to its full speed: nine tenths of it after half an hour (Van Wagner 1985; real ones took 15 to 48 minutes). Each spot fire has its own age.
+        if(self.grows){share=(share*self.built[q_clamp((self.clock-self.born[i])/60,0,90)])>>14;}
         int power=(a.power*share)>>14;
         if(self.laid[i]>0&&power>0){int need=(234+power*168/100);if(power>HOSE_LIMIT){need=need*power/HOSE_LIMIT;}if(self.laid[i]>=need){return 0;}share=share*(need-self.laid[i])/need;}
         if(note){self.fierce[i]=power;}
@@ -99,6 +101,9 @@ int lean(int behind,int ahead){if((behind>0)!=(ahead>0)||behind==0||ahead==0){re
 export Country country(int n,int cell){int m=n*n;List<Pace> p=new List<Pace>();List<Cover> k=new List<Cover>();k.push(paddock());k.push(long_grass());k.push(woodland());k.push(dry_forest());k.push(young_forest());k.push(heathland());k.push(green_grass());
     for(int i=0;i<k.len();i+=1){p.push(new Pace{share:new List<int>(257,0),go:0,power:0,kmh:0});}
     List<int> h=new List<int>();for(int i=0;i<=256;i+=1){int t=i-128;int d=t*2238*Q_ONE/10000;if(q_abs(t)>40){d=q_mul(d,qn(97,100));}h.push(hill_16(d));}
+    List<int> up=new List<int>();for(int i=0;i<=90;i+=1){up.push(built_up(i,1)>>14);}
     return new Country{n:n,cell:cell,cover:new List<int>(m,1),ground:new List<int>(m,0),kinds:k,phi:new List<int>(m,CLEAR),next:new List<int>(m,CLEAR),first:new List<int>(m,CLEAR),alive:new List<int>(),on:new List<int>(m,0),lit:new List<int>(m,-1),fierce:new List<int>(m,0),laid:new List<int>(m,0),
-        paces:p,hills:h,steepest:Q_ONE,sky:air(30,20,20,0,0),damp:damp(q_int(100)),clock:0,hour0:12,burnt:0,spots:0,litres:0,fastest:0,hottest:0,gone:0,embers:true,seed:1939,wx:0,wz:0};}
+        paces:p,hills:h,steepest:Q_ONE,sky:air(30,20,20,0,0),damp:damp(q_int(100)),clock:0,hour0:12,burnt:0,spots:0,litres:0,fastest:0,hottest:0,gone:0,embers:true,born:new List<int>(m,1000000000),built:up,grows:true,seed:1939,wx:0,wz:0};}
+// The share of its full speed a fire makes on average over `minutes` minutes, from `age` minutes after it was lit.
+export int built_up(int age,int minutes){int k=qn(768,10000);int a=q_exp(-q_min(k*age,q_int(20)));int b=q_exp(-q_min(k*(age+minutes),q_int(20)));return Q_ONE-q_div(a-b,k*minutes);}
 int hill_16(int degrees){int s=q_clamp(degrees,-q_int(20),q_int(20));int c=q_exp(q_mul(q_abs(s),qn(693147,10000000)));int r=c;if(s<0){r=q_div(c,2*c-Q_ONE);}return r>>14;}
