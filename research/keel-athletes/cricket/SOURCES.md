@@ -71,12 +71,12 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 ## Fast bowling
 
 - Back foot down to front foot down 197 ± 59 ms, front foot down to the ball going 126 ± 37 ms, in 92 bowlers averaging 17 years old:
-  [PMC11235705](https://pmc.ncbi.nlm.nih.gov/articles/PMC11235705). Here 160 and 100 ms.
+  [PMC11235705](https://pmc.ncbi.nlm.nih.gov/articles/PMC11235705). Here 210 and 90 ms.
 - The fastest bowlers run in faster, keep the front knee straighter and bring the arm over later:
   [Worthington and others 2013](https://dspace.lboro.ac.uk/2134/12151).
 - The arm may straighten by 15 degrees; some part of the front foot must be behind the popping crease (Law 21).
-- **Assumed**: the shapes between those moments, written by eye. The ball's speed, 40 m/s, is set for this film; it will come from the
-  bowler's own body and training.
+- The action itself, its timing, the braced knee and the lean of the trunk are keel-athletes' own, and their papers are in its `training/MOVES.md`. The arms and what follows the ball are by eye there.
+- The ball's speed, 40 m/s, is set for the clean-bowled film; everywhere else it comes from the bowler's own body and training.
 
 ## The laws
 
