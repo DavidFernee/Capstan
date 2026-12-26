@@ -11,11 +11,17 @@ const int BEHIND_=430;const int LEVEL_=200;const int BESIDE_=430;const int CLOSE
 const int PUNCHED_=5200;const int UP_BY_=580;                                     // and ms: when both are off the ground; both keep to the leap they have made until then, whatever brushes them, and after that their weight and the knocks decide
 bool closes_(Bout t,Carried c,Doll d,int ms){P3 o=c.middle(t.w);for(int s=0;s<2;s+=1){if(long_(less(d.finger_end(s),o))>(OVAL_RAD+75)*PER_MM){return false;}}At_ f=c.frame_(t.w);for(int s=0;s<2;s+=1){c.on[s]=true;c.place[s]=off_(f,times_(one_long(less(d.finger_end(s),o)),(OVAL_RAD+25)*PER_MM,WHOLE));t.w.bodies[d.id[D_FORE+s]].crew=7;}t.w.bodies[c.id].crew=7;c.lost_at=-1;c.caught_at=ms;return true;}
 void lands_(Doll d,int when,int high){d.plants=when>640;d.upright=300;d.steadies(300);d.push_=700;d.stand=high;d.lifts=1700;if(when<720){d.lifts=0;}d.vigour=1000;}
+const int PACK_LASTS_=2600;
+// Down again. With the ball she keeps it at her chest in both hands and looks up at the other, who backs off the mark; if it was spoiled both turn after it.
+void moves_on_(Bout t,List<Riser> l,Carried c,P3 o){if(c.caught_at<0){l[0].follows_(t.a,t.b,o,-1);l[1].follows_(t.b,t.a,o,-1);return;}
+    l[0].stands_(t.a,t.b,-1);l[1].stands_(t.b,t.a,-1);l[0].up_at+=10;if(l[0].up_at>500){t.a.looks_at(t.b.middle(D_HEAD));}At_ ch=t.a.frame(D_SHOULDERS);
+    for(int s=0;s<2;s+=1){int x=1-2*s;t.a.arm_to(s,ch.put(x*92*PER_MM,-150*PER_MM,240*PER_MM),one_long(p3((ch.x.x>>10)*x*800-(ch.y.x>>10)*600,(ch.x.y>>10)*x*800-(ch.y.y>>10)*600,(ch.x.z>>10)*x*800-(ch.y.z>>10)*600)));}}
 export Bout pack(int kind,Physique a,Physique b){Footy f=footy(FOOTY_CONTESTED_MARK);Footy h=footy(FOOTY_SPOIL);Played ga=footy_played(a,f);Played gb=footy_played(b,h);int late=0;int behind=LEVEL_+m_max(a.tall-b.tall,0)*4/10;int beside=BESIDE_;if(kind==MARK_HELD){late=LATE_;behind=BEHIND_;}     // a bigger player in front takes up more of the room
     P3 meet=held_at_(a,ga,BALL_BOTH,MEETS);P3 pa=ga.hip_at(MEETS);P3 pb=gb.hip_at(MEETS);P3 off=p3(pa.x-pb.x+beside*PER_MM,0,pa.z-pb.z-behind*PER_MM);Bout t=new_bout(a,f.m.posed(0),ga.hip_at(0),b,h.m.posed(0),plus_(gb.hip_at(0),p3(off.x,0,off.z-CLOSES_*PER_MM)));
     set_off_(t.a,3000,0);set_off_(t.b,3000,0);t.takes_ball(GRASP_FIRM);if(let c=t.ball){c.gone_(t.a,-1000);c.lost_at=0;Rigid r=t.w.bodies[c.id];int up=EARTH*MEETS/1000-DROPS;r.put(mm_f(meet.x),mm_f(meet.y-(up*MEETS-EARTH*MEETS/2000*MEETS)/1000*PER_MM),mm_f(meet.z+KICKED_IN*MEETS/1000*PER_MM));r.moving(0,si(up,1000),si(-KICKED_IN,1000));}
-    for(int ms=0;ms<1500;ms+=10){t.shoots(ms);int since=0;if(ms>0){since=10;}
-        for(int i=0;i<2;i+=1){Doll d=t.a;Played g=ga;P3 o=p3(0,0,0);int when=ms;if(i==1){d=t.b;g=gb;when=m_max(ms-late,0);o=p3(off.x,0,off.z-CLOSES_*PER_MM*m_max(400-when,0)/400);}int last=g.m.lasts();when=m_min(when,last);d.tries(g.m.posed(when),since);P3 n=plus_(g.hip_at(when),o);P3 q=plus_(g.hip_at(m_min(when+10,last)),o);
+    List<Riser> after=new List<Riser>();for(int ms=0;ms<PACK_LASTS_;ms+=10){t.shoots(ms);int since=0;if(ms>0){since=10;}if(ms==1160){after.push(settles_(t.a,ms));after.push(settles_(t.b,ms));}
+        if(let c=t.ball){P3 o=c.middle(t.w);t.a.looks_at(o);t.b.looks_at(o);if(after.len()==2){moves_on_(t,after,c,o);}}
+        for(int i=0;i<2;i+=1){if(after.len()==2){continue;}Doll d=t.a;Played g=ga;P3 o=p3(0,0,0);int when=ms;if(i==1){d=t.b;g=gb;when=m_max(ms-late,0);o=p3(off.x,0,off.z-CLOSES_*PER_MM*m_max(400-when,0)/400);}int last=g.m.lasts();when=m_min(when,last);d.tries(g.m.posed(when),since);P3 n=plus_(g.hip_at(when),o);P3 q=plus_(g.hip_at(m_min(when+10,last)),o);
             if(d.carried){d.hips_want=n;d.hips_going=p3((q.x-n.x)*100/PER_MM,(q.y-n.y)*100/PER_MM,(q.z-n.z)*100/PER_MM);if(i==1&&when<400){d.hips_going.z+=CLOSES_*1000/400;}}else{lands_(d,when,g.hip_at(when).y/PER_MM);}}
         if(let c=t.ball){P3 o=c.middle(t.w);
             // Hands to either side of the ball and a little behind it, following it in.
@@ -24,4 +30,4 @@ export Bout pack(int kind,Physique a,Physique b){Footy f=footy(FOOTY_CONTESTED_M
             if(!c.handed&&c.caught_at<0&&ms>MEETS-60&&long_(less(t.b.finger_end(RIGHT_SIDE),o))<(OVAL_RAD+85)*PER_MM){c.handed=true;c.lost_at=ms;t.w.bodies[c.id].moving(si(-900,1000),si(-600,1000),si(PUNCHED_,1000));}
             if(c.caught_at<0&&!c.handed&&ms>MEETS-40&&closes_(t,c,t.a,ms)){t.met_ball=ms;}}
         for(int i=0;i<HZ_/100;i+=1){t.tick_();if(t.met_at<0&&ms>=UP_BY_&&t.bodies_touch()){t.met_at=ms;t.a.carried=false;t.b.carried=false;}}if(ms>690){t.a.carried=false;t.b.carried=false;}}
-    t.shoots(1500);return t;}
+    t.shoots(PACK_LASTS_);return t;}
