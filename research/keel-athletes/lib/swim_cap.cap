@@ -1,0 +1,35 @@
+// Keel athletes: swim_cap. The one swimming cap, and goggles.
+//
+// A cap is a bag of silicone about 0.7 mm thick (makers sell one 22 cm by 19 cm that weighs 55 g), smaller than a head and stretched over it. So it lies tight on brow and
+// nape, spans the hollows round the ears and keeps their shape, stands up where hair is packed under it, and ends in a moulded rim. Its edge runs two fingers above the
+// brows, down in front of the ears, under them or over their lobes, and round to the hairline at the nape.
+//
+//   Carved on=swim_cap(clay,sculptor,fine,rgb,cut);      int up=hair_lifts(cut,x,y,z);      // a place on the usual head, mm; how far hair holds a cap off the scalp there, 1/100 mm
+const int CAP_EDGE_FROM=-110;const int CAP_EDGE_BY=10;
+// How high the edge runs, mm above the eyes, by how far forward: from 110 mm behind the middle of the head to 110 mm before it.
+const List<int> CAP_EDGE=nums("-60 -60 -59 -57 -55 -52 -49 -46 -43 -39 -35 -30 -21 -8 7 20 30 37 42 45 47 48 48");
+int cap_edge_(int z){int t=m_clamp(z-CAP_EDGE_FROM*32,0,(CAP_EDGE.len()-1)*CAP_EDGE_BY*32-1);int i=t/(CAP_EDGE_BY*32);int by=t%(CAP_EDGE_BY*32);return CAP_EDGE[i]*32+(CAP_EDGE[i+1]-CAP_EDGE[i])*by/CAP_EDGE_BY;}
+// Hair under a cap. Cropped hair is pressed to a couple of millimetres; long hair is wound up on the back of the crown, and shows.
+export int hair_lifts(int cut,int x,int y,int z){if(cut==SHAVED){return 0;}int flat=160;int knot=0;if(cut==CURLS){flat=420;}if(cut==BOB){flat=380;knot=500;}if(cut==PONYTAIL||cut==BUN){flat=300;knot=1700;}
+    int dx=x;int dy=y-62;int dz=z+78;int far=dx*dx+dy*dy*13/10+dz*dz;int to=62*62;int w=0;if(far<to){w=(to-far)*1000/to;w=w*w/1000;}int near_edge=m_clamp((y*32-cap_edge_(z*32))*1000/(26*32),0,1000);return (flat+knot*w/1000)*near_edge/1000;}
+// The surface a stretched sheet takes over a head: ten millimetres out, where every hollow is spanned, and back in along its own slopes.
+Cast sheeted_(Clay q,Sculptor s,int cell,int cut,int more){At_ h=s.f;int u=s.u;int out=5400;P3 o=h.put(0,20*u,-6*u);Cast on=q.mould(cell,10*u,p3(o.x-out,o.y-out,o.z-out),p3(o.x+out,o.y+out,o.z+out));Carved f=on.f;
+    List<int> n=slopes_(f.pos,f.tri);for(int i=0;i<f.pos.len();i+=3){P3 a=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=a.x*32/u;int y=a.y*32/u;int z=a.z*32/u;
+        // fine folds where the sheet has been pulled over the crown to the nape, and a rim twice as thick as the sheet
+        int up=hair_lifts(cut,x/32,y/32,z/32);int high=y-cap_edge_(z);int fold=0;if(z<0&&up>0){int t=turn_sine_((x*3+(turn_sine_(z*9)>>15)*5)*46)>>10;fold=m_max(t-500,0)*m_clamp(-z/32,0,60)*m_clamp((high-300),0,900)/90000/8;}int rim=0;if(high>-64&&high<120){rim=70;}
+        int in_=(1000-70-up-fold-rim-more)*u/100;f.pos[i]=f.pos[i]-n[i]*in_/16384;f.pos[i+1]=f.pos[i+1]-n[i+1]*in_/16384;f.pos[i+2]=f.pos[i+2]-n[i+2]*in_/16384;}
+    List<int> m=slopes_(f.pos,f.tri);for(int i=0;i<m.len();i+=1){f.nor[i]=m[i];}return on;}
+export Carved swim_cap(Clay q,Sculptor s,int fine,int rgb,int cut){int u=s.u;Cast on=sheeted_(q,s,48*fine/1000,cut,0);List<int> g=new List<int>();for(int k=0;k<on.near.len();k+=1){P3 a=s.f.back(p3(on.f.pos[k*3],on.f.pos[k*3+1],on.f.pos[k*3+2]));g.push(cap_edge_(a.z*32/u)-a.y*32/u);}
+    Cast c=largest_(cut_along(on,g));c.f.parts[0]=stock_of(OF_RUBBER,rgb,SMOOTH_,300);return c.f;}
+// Goggles: a strap round the head over the cap, and two tinted lenses in soft seals over the eyes.
+export Carved goggles(Clay q,Sculptor s,int fine,int rgb,int cut){int u=s.u;At_ h=s.f;Cast on=sheeted_(q,s,48*fine/1000,cut,170);List<int> g=new List<int>();
+    for(int k=0;k<on.near.len();k+=1){P3 a=h.back(p3(on.f.pos[k*3],on.f.pos[k*3+1],on.f.pos[k*3+2]));int y=a.y*32/u;int z=a.z*32/u;int mid=(2*32)+m_clamp(70*32-z,0,160*32)*34/160;int wide=120;int off=m_abs(y-mid)-wide;if(z>72*32){off=m_max(off,z-72*32);}g.push(off);}
+    Cast band=cut_along(on,g);band.f.parts[0]=stock_of(OF_RUBBER,rgb,SMOOTH_,420);Carved o=band.f;
+    for(int i=0;i<2;i+=1){int e=1-2*i;Clay c=clay();int x=s.eye_x+10;int y=s.eye_y-5;int z=s.eye_z+s.eye_r;P3 way=one_long(h.way(e*300,0,900));
+        c.k=6*u;c.flatten(way,420);c.bar(s.p(e*(x-85),y,z+72),s.p(e*(x+110),y+15,z+20),17*u,16*u,2*u);Cast seal=c.mould(28*fine/1000,0,p3(s.p(e*x,y,z).x-1500,s.p(e*x,y,z).y-1500,s.p(e*x,y,z).z-1500),p3(s.p(e*x,y,z).x+1500,s.p(e*x,y,z).y+1500,s.p(e*x,y,z).z+1500));seal.f.parts[0]=stock_of(OF_RUBBER,rgb,SMOOTH_,380);o.take(seal.f,0,0,0);
+        Clay l=clay();l.k=6*u;l.flatten(way,250);l.bar(s.p(e*(x-70),y,z+100),s.p(e*(x+92),y+12,z+52),14*u,13*u,2*u);Cast lens=l.mould(28*fine/1000,0,p3(s.p(e*x,y,z).x-1500,s.p(e*x,y,z).y-1500,s.p(e*x,y,z).z-1500),p3(s.p(e*x,y,z).x+1500,s.p(e*x,y,z).y+1500,s.p(e*x,y,z).z+1500));lens.f.parts[0]=stock_of(OF_RUBBER,0x10202C,SMOOTH_,60);o.take(lens.f,0,0,0);}
+    Clay b=clay();b.bar(s.p(-90,s.eye_y,s.eye_z+s.eye_r+82),s.p(90,s.eye_y,s.eye_z+s.eye_r+82),2*u,2*u,0);P3 m=s.p(0,s.eye_y,s.eye_z+s.eye_r+80);Cast br=b.mould(28*fine/1000,0,p3(m.x-900,m.y-900,m.z-900),p3(m.x+900,m.y+900,m.z+900));br.f.parts[0]=stock_of(OF_RUBBER,rgb,SMOOTH_,380);o.take(br.f,0,0,0);size_up(o);return o;}
+// A rubber thing with this for its seed is smooth and wet, not ribbed or dusty.
+export const int SMOOTH_=9;
+// And this for hard shiny plastic, a little of whose light comes through it.
+export const int MOULDED_=10;

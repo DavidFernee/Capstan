@@ -1,0 +1,36 @@
+// Keel rowing: boats. A shell, her riggers, her slides and her oars, to be drawn. Sizes are lib/shell's; the shape of the sections and everything on her is supposed. No maker's boat.
+//
+//   Built_ s=hull_of(eight());  oar_of(eight())  slide_()  foot_plate()
+//
+// In the frame of the rowers, who face the stern: +z is the stern, y up from the water, x to their left, and nothing is half way between the first and last pins.
+export int pins_at(Shell b,int seat){return (b.seats-1)*b.between/2-seat*b.between;}           // seat 0 is the one nearest the stern, who sets the stroke
+void round_bar(Built_ s,int kind,int rgb,P3 a,P3 b,int ra,int rb,int n){P3 w=one_long(less(b,a));P3 u=one_long(across_both(w,p3(0,WHOLE,1000)));if(m_abs(w.y)>WHOLE*9/10){u=p3(WHOLE,0,0);}P3 v=across_both(w,u);for(int i=0;i<n;i+=1){int t0=WHOLE_TURN*i/n;int t1=WHOLE_TURN*(i+1)/n;P3 d0=round_(u,v,t0);P3 d1=round_(u,v,t1);
+        s.quad(kind,rgb,along_by(a,d0,ra),along_by(a,d1,ra),along_by(b,d1,rb),along_by(b,d0,rb));s.tri(kind,rgb,b,along_by(b,d0,rb),along_by(b,d1,rb));s.tri(kind,rgb,a,along_by(a,d1,ra),along_by(a,d0,ra));}}
+P3 round_(P3 u,P3 v,int t){int c=turn_cosine_(t);int n=turn_sine_(t);return p3((u.x*c+v.x*n)>>20,(u.y*c+v.y*n)>>20,(u.z*c+v.z*n)>>20);}
+// Half her breadth at the water, thousandths of the most, so many thousandths of the way from the middle to an end.
+int breadth_(int u){int v=m_abs(u);int w=v*v/1000;return 1000-(w*620+w*v/1000*380)/1000;}
+const int SECTION_=15;
+P3 section_(Shell b,int z,int i,bool cockpit){int u=z*2000/b.long_;int half=b.wide/2*breadth_(u)/1000;int deep=(70+b.wide/6)*m_max(breadth_(u)*13/10,0)/1000;deep=m_min(deep,70+b.wide/6);int top=95+b.wide/12;int far=m_abs(u);if(far>550){top-=(far-550)*60/450;}half=m_max(half,4);
+    if(i<2){return p3(-half,top-i*top,z);}if(i>SECTION_-3){return p3(half,(i-SECTION_+2)*top,z);}int t=(i-1)*WHOLE_TURN/2/(SECTION_-3);if(cockpit){t=t+0;}return p3(-((half*turn_cosine_(t))>>20),-((deep*turn_sine_(t))>>20),z);}
+export Built_ hull_of(Shell b,int rgb,int deck){Built_ s=built();int n=48;int open_a=pins_at(b,b.seats-1)-1250;int open_b=pins_at(b,0)+850;if(b.cox){open_b+=1250;}
+    for(int k=0;k<n;k+=1){int z0=-b.long_/2+b.long_*k/n;int z1=-b.long_/2+b.long_*(k+1)/n;for(int i=0;i+1<SECTION_;i+=1){s.quad(BT_SHELL_,rgb,section_(b,z0,i,false),section_(b,z0,i+1,false),section_(b,z1,i+1,false),section_(b,z1,i,false));}
+        P3 a=section_(b,z0,0,false);P3 c=section_(b,z0,SECTION_-1,false);P3 d=section_(b,z1,SECTION_-1,false);P3 e=section_(b,z1,0,false);if(z1<=open_a||z0>=open_b){P3 m0=p3(0,a.y+c.x/5,z0);P3 m1=p3(0,e.y+d.x/5,z1);s.quad(BT_SHELL_,deck,c,m0,m1,d);s.quad(BT_SHELL_,deck,m0,a,e,m1);}
+        else{int in_=12;s.quad(BT_INSIDE,0x34373A,p3(a.x+in_,a.y,z0),p3(a.x+in_,-20,z0),p3(e.x+in_,-20,z1),p3(e.x+in_,e.y,z1));s.quad(BT_INSIDE,0x34373A,p3(c.x-in_,-20,z0),p3(c.x-in_,c.y,z0),p3(d.x-in_,d.y,z1),p3(d.x-in_,-20,z1));s.quad(BT_INSIDE,0x2C2F32,p3(c.x-in_,-20,z0),p3(a.x+in_,-20,z0),p3(e.x+in_,-20,z1),p3(d.x-in_,-20,z1));s.quad(BT_SHELL_,deck,a,p3(a.x+in_,a.y,z0),p3(e.x+in_,e.y,z1),e);s.quad(BT_SHELL_,deck,p3(c.x-in_,c.y,z0),c,d,p3(d.x-in_,d.y,z1));}}
+    // a white ball on the bow, as the rules ask, and a fin beneath
+    round_bar(s,BT_PAINTED,0xF4F3EE,p3(0,75,-b.long_/2-30),p3(0,75,-b.long_/2+10),24,24,8);
+    int pin=PIN_UP-12;int metal=0xB9BDC1;for(int i=0;i<b.seats;i+=1){int z=pins_at(b,i);int half=section_(b,z,SECTION_-1,false).x;int top=section_(b,z,0,false).y;for(int e=0;e<2;e+=1){int a=1-2*e;if(b.sweep&&(i%2==0)!=(e==0)){continue;}P3 p=p3(a*b.pin_out(),pin-45,0+z);
+            round_bar(s,BT_PAINTED,metal,p3(a*(half-6),top-15,z+330),p,13,11,6);round_bar(s,BT_PAINTED,metal,p3(a*(half-6),top-15,z-330),p,13,11,6);round_bar(s,BT_PAINTED,metal,p3(a*(half-6),top-85,z),p3(p.x,p.y-10,z),11,9,6);round_bar(s,BT_PAINTED,0x6E7276,p3(p.x,pin-60,z),p3(p.x,pin+75,z),8,8,6);
+            s.box(BT_PAINTED,0x24272A,p.x-28,pin-26,z-24,p.x+28,pin-18,z+30);s.box(BT_PAINTED,0x24272A,p.x-28,pin+38,z-24,p.x+28,pin+46,z+30);}
+        // the slides, and wings under them where she is narrow
+        for(int e=0;e<2;e+=1){int a=(1-2*e)*115;if(half<230){a=(1-2*e)*92;}s.box(BT_PAINTED,metal,a-12,SEAT_UP-62,z-820,a+12,SEAT_UP-46,z+60);}if(half<230){s.box(BT_INSIDE,0x3A3D40,-118,SEAT_UP-75,z-830,118,SEAT_UP-60,z+60);}}
+    if(b.cox){int z=pins_at(b,0)+1500;s.box(BT_INSIDE,0x3A3D40,-190,20,z+180,190,60,z+560);s.box(BT_INSIDE,0x3A3D40,-190,60,z+540,190,260,z+580);}
+    return s;}
+// An oar lying out from its pin along +x, the way its blade faces when it pulls being +z. The page turns it.
+export Built_ oar_of(Shell b,int rgb,int tip){Built_ s=built();int out=b.oar-b.inboard;int r=19;if(b.sweep){r=22;}round_bar(s,BT_SHELL_,0x1E2022,p3(-b.inboard+130,0,0),p3(out-b.blade_long,0,0),r,r-6,8);int grip=130;if(b.sweep){grip=560;}round_bar(s,BT_PLANKS,0xB99A6A,p3(-b.inboard,0,0),p3(-b.inboard+grip,0,0),16,16,8);round_bar(s,BT_PAINTED,0xD8D6CE,p3(-40,0,0),p3(160,0,0),r+7,r+7,8);
+    // the blade: hung low from the end of the shaft, hollow on the side that pulls
+    int l=b.blade_long;int h=b.blade_high;int n=8;for(int i=0;i<n;i+=1){for(int j=0;j<4;j+=1){P3 a=blade_place_(l,h,out,i*1000/n,j*250);P3 c=blade_place_(l,h,out,(i+1)*1000/n,j*250);P3 d=blade_place_(l,h,out,(i+1)*1000/n,j*250+250);P3 e=blade_place_(l,h,out,i*1000/n,j*250+250);int k=rgb;if(i>=n-3){k=tip;}s.quad(BT_SHELL_,k,a,c,d,e);P3 w=p3(0,0,7);s.quad(BT_SHELL_,k,plus(e,w),plus(d,w),plus(c,w),plus(a,w));}}
+    round_bar(s,BT_SHELL_,rgb,p3(out-l,0,0),p3(out-l/3,-10,-8),r-7,5,6);return s;}
+P3 blade_place_(int l,int h,int out,int u,int v){int wide=1000-(1000-u)*(1000-u)/1000*62/100;int top=h*45/100*wide/1000;int low=-h*55/100*wide/1000;int y=top+(low-top)*v/1000;int hollow=(u-500)*(u-500)/12000+(v-500)*(v-500)/16000;return p3(out-l+l*u/1000,y,-hollow);}
+export Built_ slide_(){Built_ s=built();s.box(BT_PLANKS,0x2B2A28,-150,-18,-125,150,0,120);for(int e=0;e<4;e+=1){int x=115-230*(e%2);int z=-90+180*(e/2);s.box(BT_PAINTED,0xD8D8D4,x-10,-46,z-22,x+10,-12,z+22);}return s;}
+// Where the feet go: its ball at nothing, sloping as lib/seated has it.
+export Built_ foot_plate(){Built_ s=built();int w=degrees_turn(PLATE_SLOPE*10);P3 up=p3(0,turn_sine_(w),turn_cosine_(w));P3 off=p3(0,-turn_cosine_(w),turn_sine_(w));for(int k=0;k<2;k+=1){int t=k*14;P3 a=along_by(along_by(p3(-160,0,0),up,-210),off,8+t);P3 b=along_by(along_by(p3(160,0,0),up,-210),off,8+t);P3 c=along_by(along_by(p3(160,0,0),up,110),off,8+t);P3 d=along_by(along_by(p3(-160,0,0),up,110),off,8+t);if(k==0){s.quad(BT_INSIDE,0x4A4D50,b,a,d,c);}else{s.quad(BT_INSIDE,0x4A4D50,a,b,c,d);}}return s;}

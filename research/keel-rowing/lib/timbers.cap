@@ -1,0 +1,35 @@
+// Keel rowing: timbers. The few shapes a boathouse is put together from, each with what it is made of, for the page to draw.
+//
+//   Built_ s=built();  s.box(BT_BRICK,0x7A3B2E,x0,y0,z0,x1,y1,z1);  s.quad(BT_BOARDS,rgb,a,b,c,d);  s.down()     prints it
+//
+// Millimetres. A house faces the river, which is away from +z: x to the east, which is the left of whoever looks at it from the water, y up, and z into the house from its front wall at nothing.
+export const int BT_PAINTED=0;export const int BT_BOARDS=1;export const int BT_BRICK=2;export const int BT_GLASS=3;export const int BT_CONCRETE=4;export const int BT_BATTENS=5;export const int BT_CORRUGATED=6;export const int BT_ROLLER=7;export const int BT_PEBBLES=8;export const int BT_ROOF=9;export const int BT_INSIDE=10;export const int BT_PLANKS=11;export const int BT_SHELL_=12;export const int BT_SHADED=13;
+export struct Built_ { List<int> t;                               // a face to a row: kind, colour, four corners
+    void quad(int kind,int rgb,P3 a,P3 b,P3 c,P3 d){self.t.push(kind);self.t.push(rgb);for(int i=0;i<4;i+=1){P3 q=a;if(i==1){q=b;}if(i==2){q=c;}if(i==3){q=d;}self.t.push(q.x);self.t.push(q.y);self.t.push(q.z);}}
+    void tri(int kind,int rgb,P3 a,P3 b,P3 c){self.quad(kind,rgb,a,b,c,c);}
+    void box(int kind,int rgb,int x0,int y0,int z0,int x1,int y1,int z1){P3 a=p3(x0,y0,z0);P3 b=p3(x1,y0,z0);P3 c=p3(x1,y1,z0);P3 d=p3(x0,y1,z0);P3 e=p3(x0,y0,z1);P3 f=p3(x1,y0,z1);P3 g=p3(x1,y1,z1);P3 h=p3(x0,y1,z1);
+        self.quad(kind,rgb,b,a,d,c);self.quad(kind,rgb,e,f,g,h);self.quad(kind,rgb,a,e,h,d);self.quad(kind,rgb,f,b,c,g);self.quad(kind,rgb,d,h,g,c);self.quad(kind,rgb,a,b,f,e);}
+    // A wall in a plane across the house, from x0 to x1, with openings left out: each four numbers, from, to, foot and head.
+    void wall(int kind,int rgb,int x0,int x1,int y0,int y1,int z,List<int> holes){int x=x0;for(int i=0;i+3<holes.len();i+=4){int a=holes[i];int b=holes[i+1];self.box(kind,rgb,x,y0,z,a,y1,z+160);if(holes[i+2]>y0){self.box(kind,rgb,a,y0,z,b,holes[i+2],z+160);}if(holes[i+3]<y1){self.box(kind,rgb,a,holes[i+3],z,b,y1,z+160);}x=b;}self.box(kind,rgb,x,y0,z,x1,y1,z+160);}
+    // The end of a pitched roof: a triangle standing on y0 with its top at y1.
+    void gable(int kind,int rgb,int x0,int x1,int y0,int y1,int z){P3 top=p3((x0+x1)/2,y1,z);self.tri(kind,rgb,p3(x1,y0,z),p3(x0,y0,z),top);}
+    // A pitched roof over all of it, its edges `over` past the walls and boards of another colour along its ends.
+    void pitched(int kind,int rgb,int trim,int x0,int x1,int eave,int top,int z0,int z1,int over){int mid=(x0+x1)/2;int half=mid-x0;int low=eave-(top-eave)*over/half;int a=x0-over;int b=x1+over;for(int e=0;e<2;e+=1){int x=a;if(e==1){x=b;}
+            P3 p=p3(x,low+120,z0);P3 q=p3(x,low+120,z1);P3 r=p3(mid,top+120,z1);P3 s=p3(mid,top+120,z0);if(e==0){self.quad(kind,rgb,p,q,r,s);}else{self.quad(kind,rgb,q,p,s,r);}
+            P3 dn=p3(0,-150,0);P3 p2=plus(p,dn);P3 q2=plus(q,dn);P3 r2=plus(r,dn);P3 s2=plus(s,dn);if(e==0){self.quad(BT_PAINTED,0xD9D6CC,q2,p2,s2,r2);}else{self.quad(BT_PAINTED,0xD9D6CC,p2,q2,r2,s2);}self.quad(BT_PAINTED,trim,p2,q2,q,p);
+            P3 deep=p3(0,-300,0);P3 out=p3(0,0,-40);self.quad(BT_PAINTED,trim,plus(plus(p,deep),out),plus(plus(s,deep),out),plus(s,out),plus(p,out));self.quad(BT_PAINTED,trim,plus(plus(p,deep),out),plus(p,deep),plus(s,deep),plus(plus(s,deep),out));self.quad(BT_PAINTED,trim,plus(q,deep),plus(r,deep),r,q);}}
+    // A window or a wall of glass, its frames `many` across and `high` up.
+    void glazed(int rgb,int x0,int x1,int y0,int y1,int z,int many,int high,int bar){self.quad(BT_GLASS,0x2A3A40,p3(x1,y0,z+50),p3(x0,y0,z+50),p3(x0,y1,z+50),p3(x1,y1,z+50));for(int i=0;i<=many;i+=1){int x=x0+(x1-x0-bar)*i/many;self.box(BT_PAINTED,rgb,x,y0,z,x+bar,y1,z+70);}for(int i=0;i<=high;i+=1){int y=y0+(y1-y0-bar)*i/high;self.box(BT_PAINTED,rgb,x0,y,z,x1,y+bar,z+70);}}
+    // A rail with uprights: `gap` between them, each `bar` thick.
+    void rail(int rgb,int x0,int x1,int y,int z,int tall,int gap,int bar){self.box(BT_PAINTED,rgb,x0,y+tall-60,z-30,x1,y+tall,z+40);self.box(BT_PAINTED,rgb,x0,y+90,z-20,x1,y+130,z+25);int n=(x1-x0)/gap;for(int i=0;i<=n;i+=1){int x=x0+(x1-x0-bar)*i/m_max(n,1);self.box(BT_PAINTED,rgb,x,y+100,z-bar/2,x+bar,y+tall-50,z+bar/2);}}
+    void post(int kind,int rgb,int x,int z,int y0,int y1,int thick){self.box(kind,rgb,x-thick/2,y0,z-thick/2,x+thick/2,y1,z+thick/2);}
+    // A boat bay: a door shut, or open on racks of boats.
+    void bay(int kind,int rgb,int x0,int x1,int head,int z,bool open_){if(!open_){self.quad(kind,rgb,p3(x1,0,z+130),p3(x0,0,z+130),p3(x0,head,z+130),p3(x1,head,z+130));return;}
+        int far=z+19000;self.quad(BT_INSIDE,0x8A8070,p3(x0-400,0,z+170),p3(x1+400,0,z+170),p3(x1+400,0,far),p3(x0-400,0,far));self.quad(BT_INSIDE,0x6B6459,p3(x0-400,0,z+170),p3(x0-400,0,far),p3(x0-400,head+200,far),p3(x0-400,head+200,z+170));self.quad(BT_INSIDE,0x6B6459,p3(x1+400,0,far),p3(x1+400,0,z+170),p3(x1+400,head+200,z+170),p3(x1+400,head+200,far));self.quad(BT_INSIDE,0x5A544B,p3(x1+400,0,far),p3(x0-400,0,far),p3(x0-400,head+200,far),p3(x1+400,head+200,far));self.quad(BT_INSIDE,0x4A453E,p3(x0-400,head+200,far),p3(x1+400,head+200,far),p3(x1+400,head+200,z+170),p3(x0-400,head+200,z+170));
+        for(int e=0;e<2;e+=1){int side=x0-100;int s=1;if(e==1){side=x1+100;s=-1;}for(int k=0;k<4;k+=1){int y=450+k*640;int x=side+s*430;for(int j=0;j<3;j+=1){int zz=z+2200+j*4500;self.box(BT_PAINTED,0x9A9C9E,m_min(side-s*200,x+s*330),y-60,zz,m_max(side-s*200,x+s*330),y,zz+60);}
+                // a hull upside down, seen from its end
+                int n=6;int hull=0xE9E7DF;if((k+e)%3==1){hull=0xD8C27A;}for(int i=0;i<n;i+=1){int a0=x-270+540*i/n;int a1=x-270+540*(i+1)/n;int b0=y+280-(a0-x)*(a0-x)/290;int b1=y+280-(a1-x)*(a1-x)/290;self.quad(BT_SHELL_,hull,p3(a1,b1,z+1300),p3(a0,b0,z+1300),p3(a0,b0,z+15500),p3(a1,b1,z+15500));self.quad(BT_SHELL_,hull,p3(a1,y+20,z+1300),p3(a0,y+20,z+1300),p3(a0,b0,z+1300),p3(a1,b1,z+1300));}}}}
+    void down(string name){println($"house {name}");for(int i=0;i<self.t.len();i+=14){string s=$"{self.t[i]}";for(int k=1;k<14;k+=1){s=s+$" {self.t[i+k]}";}println(s);}}
+}
+export Built_ built(){return new Built_{t:new List<int>()};}
+export List<int> holes_(int n,int first,int wide,int between,int foot,int head){List<int> l=new List<int>();for(int i=0;i<n;i+=1){int x=first+i*(wide+between);l.push(x);l.push(x+wide);l.push(foot);l.push(head);}return l;}

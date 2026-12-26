@@ -1,0 +1,51 @@
+// What the water does, written down for the page: every blade's splash, puddle and drips through one whole stroke, and the waves each hull leaves behind her. The water is keel-physics lib/splash; what
+// goes into it is lib/stroke's own force on the blade and speed through the water. Nothing here is drawn, and the page adds no waves of its own to these.
+//   splash_down            rings, then a stroke at a time, in the order strokes_down gives them. Places: mm from the pin, first towards the bow, then up, then out from the boat; speeds mm/s over the river bed
+//   splash_down 0          the first boat of the four alone, with the rings; 1, 2 and 3 the others: four can run at once
+//   splash_down check      what the waves cost each boat, beside what was measured
+//
+// The blade is a plate in still water. While it is in, the water piles up in front of it and hollows out behind it, both by the height its speed is worth, u^2/2g. What it is pushed with stays behind as a pair of
+// eddies. Going in, and coming out, it goes through the surface at the speed the two have past each other, and that is what throws water up: a blade put in too slowly for the boat throws it at the bow.
+//
+// The hull is a row of patches, each bearing down with its share of the weight, and what is under water there is put back over it, so that a boat lying still makes no wave. SUPPOSED: that her weight is spread as the
+// rows of her outline are, that a patch is as wide as she is, and that she goes at one speed the whole stroke, where a real one surges. ALSO SUPPOSED: a film a fifth of a millimetre thick on both faces of a blade as it comes out,
+// half of which has run off in 350 ms.
+const int FILM=200;const int RUNS_OFF=350;                                 // FILM: micrometres
+int sine_of(int turn){return splash_wave(si(turn*6283,65536*1000));}
+int cosine_of(int turn){return splash_wave(si(turn*6283,65536*1000)+105414357);}
+int mm(int a){return f_to(a,1000);}
+struct Blow_ { int ms;int x;int z;int newtons; }
+void blade_(Crew_ c,Row_ r,int seed){Shell h=c.shell;Splash s=splash(seed);int reach=si(h.out_(),1000);int wide=si(h.blade_long,1000);int high=si(h.blade_high,1000);int n=r.at_.len();int dt=si(20,1000);int gate=f_div(si(h.out_()+h.in_(),1000),si(h.in_(),1000));int film=0;int last=0;int out_at=0;
+    int foam=0;int heap=0;bool full_=false;
+    for(int t=0;t<n;t+=20){Moment_ m=r.at_[t];Moment_ q=r.at_[m_min(t+20,n-1)];int turn=(m.turn+q.turn)/2;int along=si((m.along+q.along)/2,1000);int cos_=cosine_of(turn);int sin_=sine_of(turn);
+        int x=along-f_mul(reach,sin_);int z=f_mul(reach,cos_);int w=f_div(si((q.turn-m.turn)*6283,65536*1000),si(m_max(q.ms-m.ms,1),1000));int v=si(m.speed,1000);
+        int vx=v-f_mul(f_mul(w,reach),cos_);int vz=-f_mul(f_mul(w,reach),sin_);int wet=si(m.wet+q.wet,2000);int past=-(f_mul(vx,cos_)+f_mul(vz,sin_));                       // past: how fast the blade goes through the water, the way it pushes
+        if(wet>0){int f=f_div(si(m.pull,1),f_mul(gate,cos_));int fx=-f_mul(f,cos_);int fz=-f_mul(f,sin_);if(f>0){s.sweeps(x,-high/2,z,fx,fz,wide,f_most(f_mul(high,wet),si(5,100)),dt);}
+            // through the surface: down going in and up coming out, with whatever speed is left between blade and water square to its face
+            int up=-f_div(f_mul(high,si(q.wet-m.wet,1000)),dt);if(up!=0){int band=f_mul(wide,f_least(f_mul(f_abs(up),dt),high));s.crosses(x,0,z,-f_mul(past,cos_),up,-f_mul(past,sin_),band,dt);}
+            film=f_mul(f_mul(wide,high),si(FILM*2,1000000));out_at=t;}
+        else if(film>0&&t>out_at){int gone=film*20*693/1000/RUNS_OFF;film-=gone;int hang=si(90,1000);s.drips(x,hang,z,vx,0,vz,gone);}
+        for(int i=last;i<s.drops.len();i+=1){Drops d=s.drops[i];println($"d {t} {mm(d.x-along)} {mm(d.y)} {mm(d.z)} {mm(d.vx)} {mm(d.vy)} {mm(d.vz)} {d.r} {d.many}");}
+        for(int i=foam;i<s.foam.len();i+=1){Lather l=s.foam[i];if(l.r>si(3,100)){println($"f {t} {mm(l.x-along)} {mm(l.z)} {mm(l.r)} {l.much}");}}
+        int now_=f_to(f_mul(past,f_abs(past)),1000)*1000/19620;println($"m {t} {now_}");
+        // What is heaped up and hollowed out is let go of as a ring, once when the blade has gone in and begun to hold, and again when it has left.
+        if(!full_&&wet>=F_ONE*9/10){full_=true;println($"b {t} {mm(x-along)} {mm(z)} {now_}");}if(wet>si(1,2)){heap=now_;}if(full_&&q.wet==0&&heap!=0){println($"b {t} {mm(x-along)} {mm(z)} {-heap}");heap=0;}
+        if(wet>0&&q.wet==0&&t>200){for(int i=0;i<s.swirls.len();i+=2){Swirl a=s.swirls[i];Swirl b=s.swirls[i+1];println($"p {t} {mm((a.x+b.x)/2-along)} {mm((a.z+b.z)/2)} {mm(a.turns)} {mm(a.core)} {mm(f_length(a.x-b.x,a.z-b.z,0))} {mm(a.drift_x)} {mm(a.drift_z)}");}}
+        s.step(dt);last=s.drops.len();foam=s.foam.len();}
+    println($"e {f_to(s.struck,10)} {f_to(s.to_air,10)} {f_to(s.to_drops,10)}");}
+// The hull going by at one speed for as long as her oldest wave is still followed.
+struct Hull_ { Splash s;List<int> at;List<int> bears;int a;int bow; }
+Hull_ goes_by(Crew_ c,int speed){Splash s=splash(3);Shell h=c.shell;int a=si(h.wide/2,1000);int n=h.long_*10/(h.wide*6);int all_=0;List<int> share=new List<int>();for(int i=0;i<n;i+=1){int u=(2*i+1-n)*1000/n;int w=1000-m_abs(u)*u/1000*u/1000*m_abs(u)/1000;if(u<0){w=1000-u*u/1000*u/1000*u/1000;}share.push(w);all_+=w;}
+    int newtons=q_to_f(c.mass/16)*981/100*16;List<int> at=new List<int>();List<int> bears=new List<int>();for(int i=0;i<n;i+=1){at.push(si(h.long_*(2*i+1-n),n*2000));bears.push(newtons/all_*share[i]);}
+    int v=si(speed,1000);int dt=f_div(a*8/10,v);int old=f_mul(f_root(f_div(a,658113141))*8192,40*F_ONE);int steps=old/dt+1;for(int t=0;t<steps;t+=1){for(int i=0;i<n;i+=1){s.bears(at[i]+f_mul(v,dt*t+dt/2-dt*steps),0,a,bears[i],dt);}s.now+=dt;}
+    for(int i=0;i<n;i+=1){s.under(at[i],0,a,bears[i]/9780);}return new Hull_{s:s,at:at,bears:bears,a:a,bow:si(h.long_,2000)};}
+// What going up her own waves costs her: every patch's weight by the slope it rides on.
+int uphill_(Hull_ h){int f=0;int d=si(5,100);for(int i=0;i<h.at.len();i+=1){f+=f_mul(h.bears[i]/64,f_div(h.s.felt(h.at[i]+d,0,h.a)-h.s.felt(h.at[i]-d,0,h.a),2*d))*64;}return f;}
+const int WAKE_LONG=160;const int WAKE_WIDE=56;                                          // a height every 0.3 m astern of the bow, less 1.5 m, and every 0.25 m out from her middle, 1/10 mm
+void goes_(Crew_ c,int i,int men,int part){int rates=5;if(part>0){rates=1;}for(int k=0;k<rates;k+=1){int rate=18000+k*4500;int effort=330+k*75;if(part>0){rate=22000;effort=350;}Row_ r=rows(c,rate,effort);int q=i-1;if(i==0){q=0;}println($"crew {q} {men} {rate} {part}");blade_(c,r,i*50+k*7+part);
+        if(part==0){Hull_ h=goes_by(c,r.speed);for(int b=0;b<WAKE_WIDE;b+=1){string s="w";for(int a=0;a<WAKE_LONG;a+=1){s=$"{s} {f_to(h.s.high(h.bow+si(3,2)-si(a*3,10),si(b,4)),10000)}";}println(s);}}}}
+void costs_(string name,Crew_ c,int speed){Hull_ h=goes_by(c,speed);int f=f_to(uphill_(h),1);int all_=q_to(c.drag,1000)*speed/1000*speed/1000/1000;println($"{name} at {speed} mm/s: waves take {f} N of {all_}, {f*1000/m_max(all_,1)} thousandths");}
+int main(){List<Tainted> l0=args(1,16,64);bool check=l0.len()>0&&l0[0]=="check";int only=-1;for(int i=0;i<4;i+=1){if(l0.len()>0&&l0[0]==$"{i}"){only=i;}}if(!check&&only<1){Splash s=splash(1);string l="rings";for(int i=0;i<s.table.len();i+=1){l=$"{l} {f_to(s.table[i],10000)}";if(i%160==159){println(l);l="rings";}}}
+    for(int i=0;i<4;i+=1){if(only>=0&&i!=only){continue;}Shell b=single();List<Able> who=who_rows(i);int men=1;int cox=0;if(i==1){men=0;}if(i==2){b=coxed_four();men=0;cox=55000;}if(i==3){b=eight();cox=55000;}
+        Crew_ c=crew_of(b,crewed(b,who),cox);if(check){costs_(b.name,c,4500);costs_(b.name,c,5500);continue;}goes_(c,i,men,0);
+        for(int k=1;k<4;k+=1){Part part=Part.ArmsOnly;if(k==2){part=Part.ArmsAndBack;}if(k==3){part=Part.HalfSlide;}List<Oarsman> l=new List<Oarsman>();for(int j=0;j<b.seats;j+=1){l.push(oarsman_doing(who[0],b,1,part));}goes_(crew_of(b,l,cox),i,men,k);}}return 0;}

@@ -37,6 +37,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | A cut by itself, 20 to 180 degrees at any speed, off the outside foot | how long that foot is down checked | `cut_at`, `lib/errand.cap` | turning right round, the foot is down 0.31 to 0.38 s and 0.42 to 0.52 is measured; the trunk's lean; a dodge with no turn |
 | Which way they face and look, and how fast they can go that way | best speed backwards checked; when they turn, and how often they look round, by eye | `bearing`, `share_of_best`, `lib/bearing.cap` | backwards 0.7 of forwards, sideways 0.45 |
 | Getting up from the back or the side | not made here yet | | |
+| Front crawl | checked; hip roll, breath and head by eye; the stroke lengthens too little as they slow | `swimming/` | speed, strokes a minute, metres a stroke, elbow, depth of the hand, toes, what the kick adds, pull on a rope: see `swimming/README.md` |
 
 `lib/footwork.cap` is what a game should use: it takes a path and a facing and gives the whole stance at every moment, and it has the same
 names as `football/game/gait.cap`, whose legs were drawn by eye and swung forwards even when going backwards. Going backwards at 3.4 to
