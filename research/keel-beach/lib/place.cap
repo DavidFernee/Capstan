@@ -1,0 +1,128 @@
+// Keel beach: place. A real piece of coast: how high the ground is, how deep the sea is, and what colour the land is.
+//
+//   if (let p = place_from(dir_read(here, "whitehaven.place", 8000000)!, 4105000, 4505000)) { ... }
+//   p.ground(x, z)                height of the ground or the sea floor, mm above the middle of the tide; east and south, mm
+//   p.look(x, z);  p.r p.g p.b    what share of light the land sends back, 1/65,536; p.sea is how much of it is sea floor
+//
+// The two numbers are where the middle of the world (0, 0) falls on the map, mm east and south of its corner.
+// A map is a square of cells, made from satellite pictures and a height map by tools/make_place.py, which says how.
+
+const int PLACE_HEAD = 64;
+const int PLACE_COLOURS = 256;
+
+export struct Coast {
+    int across;                                   // cells along each side
+    int cell;                                     // mm
+    int at_x;
+    int at_z;
+    List<int> high;                               // mm
+    List<int> code;                               // a colour's number; 0 is sea
+    List<int> colour;                             // three for each number, 1/65,536
+    int r;
+    int g;
+    int b;
+    int sea;
+    int green;                                    // how much of it is growing, 1/1024
+
+    // Heights run through the cells as a smooth curve, with no crease where one cell meets the next.
+    int ground(int x, int z) {
+        int n = self.across;
+        if (self.off_map(x, z)) { return -30000; }
+        int u = m_clamp((x + self.at_x) * 64 / (self.cell / 16), 1024, (n - 3) * 1024);
+        int v = m_clamp((z + self.at_z) * 64 / (self.cell / 16), 1024, (n - 3) * 1024);
+        int i = u >> 10;
+        int j = v >> 10;
+        u = u & 1023;
+        v = v & 1023;
+        int a0 = (1024 - u) * (1024 - u) / 2048;
+        int a2 = u * u / 2048;
+        int a1 = 1024 - a0 - a2;
+        int b0 = (1024 - v) * (1024 - v) / 2048;
+        int b2 = v * v / 2048;
+        int b1 = 1024 - b0 - b2;
+        int k = (j - 1) * n + i - 1;
+        List<int> h = self.high;
+        int top = h[k] * a0 + h[k + 1] * a1 + h[k + 2] * a2;
+        k += n;
+        int mid = h[k] * a0 + h[k + 1] * a1 + h[k + 2] * a2;
+        k += n;
+        int low = h[k] * a0 + h[k + 1] * a1 + h[k + 2] * a2;
+        return (top * b0 + mid * b1 + low * b2) >> 20;
+    }
+
+    // Past the edges of the map there is only sea.
+    bool off_map(int x, int z) {
+        int side = self.across * self.cell;
+        int u = x + self.at_x;
+        int v = z + self.at_z;
+        return u < 20000 || v < 20000 || u > side - 40000 || v > side - 40000;
+    }
+
+    // Cells are ten metres wide and nature's edges are not: where a colour is read wanders by a few metres, so that the
+    // edge of the trees and the sand is ragged and not a soft blur.
+    void look(int x, int z) {
+        int n = self.across;
+        if (self.off_map(x, z)) {
+            self.r = 0;
+            self.g = 0;
+            self.b = 0;
+            self.sea = 1024;
+            self.green = 0;
+            return;
+        }
+        x += (soft(x + 7000000, z + 9000000, 5200) - 512) * 10 + (soft(x + 9000000, z + 7000000, 1100) - 512) * 4;
+        z += (soft(x + 3000000, z + 8000000, 5200) - 512) * 10 + (soft(x + 8000000, z + 3000000, 1100) - 512) * 4;
+        int u = m_clamp((x + self.at_x) * 64 / (self.cell / 16) - 512, 1024, (n - 3) * 1024);
+        int v = m_clamp((z + self.at_z) * 64 / (self.cell / 16) - 512, 1024, (n - 3) * 1024);
+        int i = u >> 10;
+        int j = v >> 10;
+        u = u & 1023;
+        v = v & 1023;
+        int sr = 0;
+        int sg = 0;
+        int sb = 0;
+        int land = 0;
+        int leaf = 0;
+        for (int q = 0; q < 4; q += 1) {
+            int k = j * n + i;
+            int w = (1024 - u) * (1024 - v);
+            if (q == 1) { k += 1; w = u * (1024 - v); }
+            if (q == 2) { k += n; w = (1024 - u) * v; }
+            if (q == 3) { k += n + 1; w = u * v; }
+            w = w >> 10;
+            int c = self.code[k];
+            if (c > 0) {
+                int r = self.colour[c * 3];
+                int g = self.colour[c * 3 + 1];
+                sr += r * w;
+                sg += g * w;
+                sb += self.colour[c * 3 + 2] * w;
+                land += w;
+                if (g > r && g < 9000) { leaf += w; }
+            }
+        }
+        int over = m_max(land, 1);
+        self.r = sr / over;
+        self.g = sg / over;
+        self.b = sb / over;
+        self.sea = 1024 - m_min(land, 1024);
+        self.green = leaf;
+    }
+}
+
+int place_two(Tainted t, int i) { return t.at(i) * 256 + t.at(i + 1); }
+
+// None if the file is not a map, or is cut short.
+export Coast? place_from(Tainted t, int at_x, int at_z) {
+    int n = 1200;
+    int heights = PLACE_HEAD + PLACE_COLOURS * 6;
+    if (t.len() != heights + n * n * 3) { return none; }
+    Coast p = new Coast{across: n, cell: 10000, at_x: at_x, at_z: at_z, high: new List<int>(), code: new List<int>(), colour: new List<int>(),
+        r: 0, g: 0, b: 0, sea: 0, green: 0};
+    for (int i = 0; i < PLACE_COLOURS * 3; i += 1) { p.colour.push(place_two(t, PLACE_HEAD + i * 2)); }
+    for (int i = 0; i < n * n; i += 1) {
+        p.high.push(place_two(t, heights + i * 2) * 20 - 100000);
+        p.code.push(t.at(heights + n * n * 2 + i));
+    }
+    return p;
+}

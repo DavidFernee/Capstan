@@ -1,0 +1,173 @@
+// Keel beach: optics. What colour water is, from what is in it, how deep it is and what lies under it.
+//
+//   SeaWater w = whitehaven_water();              or clear_reef_water(), inlet_water(), or water_with(...)
+//   w.absorbs(490)    w.sends_back(490)        1/1,000,000 for each metre, at a wavelength in nm
+//   w.dims(490)                                how fast daylight fades going straight down, the same unit
+//   WaterLight l = water_light(w);
+//   l.through(path);  l.r l.g l.b              what is left of white light after a path through it, mm; 1/65,536
+//   l.glow(path);     l.r l.g l.b              what the water itself sends back up along that path; 1/65,536
+//
+// Draws nothing. No colour is chosen here: turquoise comes out because water takes red in a metre or two, green in ten, and
+// white sand sends back what is left.
+//
+// WATER ITSELF. Absorption: Pope and Fry 1997, https://omlc.org/spectra/water/data/pope97.txt (theirs is for each centimetre).
+//   Scattering: Smith and Baker 1981, table I, https://frouingroup.ucsd.edu/Aw_Chl/REFRENCES/Smith-Baker-1981.pdf ; half goes back.
+// WHAT IS IN IT is three numbers: microscopic plants, brown stain with dead matter, and fine particles.
+//   The stain fades as e^(-0.0135 nm) and particles send back less towards the red as 1/wavelength, the middle of Pacific reefs,
+//   https://www.mdpi.com/2072-4292/11/15/1757
+//   The shape of what the plants take is Prieur and Sathyendranath's of 1981. CARRIED FROM MEMORY, not checked at the page.
+// FROM THAT TO WHAT IS SEEN: Lee and others 1999, https://misclab.umeoce.maine.edu/ftp/classes/OO2015/Readings/Lee_HS_shallow_waters2_AO1999.pdf
+// COLOUR: the CIE 1931 observer and D65 daylight, to the red, green and blue of a screen (sRGB, before its curve).
+
+const int WATER_BANDS = 31;                             // 400 to 700 nm, every 10
+
+// Whole numbers, with a comma between one and the next.
+List<int> water_list(string written) {
+    List<int> out_ = new List<int>();
+    int n = 0;
+    for (int i = 0; i < written.len(); i += 1) {
+        int c = written.at(i);
+        if (c == 44) {
+            out_.push(n);
+            n = 0;
+        }
+        if (c >= 48 && c <= 57) { n = n * 10 + c - 48; }
+    }
+    out_.push(n);
+    return out_;
+}
+
+// 1/100,000 for each metre, a band at a time.
+const string WATER_TAKES = "663, 473, 454, 495, 635, 922, 979, 1060, 1270, 1500, 2040, 3250, 4090, 4340, 4740, 5650, 6190, 6950, 8960, 13510, 22240, 26440, 27550, 29160, 31080, 34000, 41000, 43900, 46500, 51600, 62400";
+const string WATER_SCATTERS = "76, 68, 61, 55, 49, 45, 41, 37, 34, 31, 29, 26, 24, 22, 21, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 10, 8, 8, 7, 7, 7";
+// Thousandths of what the plants take at 440 nm.
+const string WATER_PLANTS = "687, 828, 913, 973, 1000, 944, 917, 870, 798, 750, 668, 618, 528, 474, 416, 357, 294, 276, 291, 282, 236, 252, 276, 317, 334, 356, 441, 595, 502, 329, 215";
+// 1/100,000.
+const string WATER_SEES_X = "1431, 4351, 13438, 28390, 34828, 33620, 29080, 19536, 9564, 3201, 490, 930, 6327, 16550, 29040, 43345, 59450, 76210, 91630, 102630, 106220, 100260, 85445, 64240, 44790, 28350, 16490, 8740, 4677, 2270, 1136";
+const string WATER_SEES_Y = "40, 121, 400, 1160, 2300, 3800, 6000, 9098, 13902, 20802, 32300, 50300, 71000, 86200, 95400, 99495, 99500, 95200, 87000, 75700, 63100, 50300, 38100, 26500, 17500, 10700, 6100, 3200, 1700, 821, 410";
+const string WATER_SEES_Z = "6785, 20740, 64560, 138560, 174706, 177211, 166920, 128764, 81295, 46518, 27200, 15820, 7825, 4216, 2030, 875, 390, 210, 165, 110, 80, 34, 19, 5, 2, 0, 0, 0, 0, 0, 0";
+// Hundredths.
+const string WATER_DAYLIGHT = "8275, 9149, 9343, 8668, 10486, 11701, 11781, 11486, 11592, 10881, 10935, 10780, 10479, 10769, 10441, 10405, 10000, 9633, 9579, 8869, 9001, 8960, 8770, 8329, 8370, 8003, 8021, 8228, 7828, 6972, 7161";
+
+export struct SeaWater {
+    List<int> takes;                              // 1/m, science/real's numbers, a band at a time
+    List<int> back;
+
+    int band(List<int> of_, int nm) {
+        int at_ = m_clamp(nm, 400, 700) - 400;
+        int i = m_min(at_ / 10, WATER_BANDS - 2);
+        int part = at_ - i * 10;
+        return (of_[i] * (10 - part) + of_[i + 1] * part) / 10;
+    }
+
+    int absorbs(int nm) { return q_to(self.band(self.takes, nm), 1000000); }
+    int sends_back(int nm) { return q_to(self.band(self.back, nm), 1000000); }
+    // Straight down, under a sun 30 degrees from overhead: 22 in the water, whose cosine is 0.93.
+    int dims(int nm) { return (self.absorbs(nm) + self.sends_back(nm)) * 100 / 93; }
+}
+
+// plants and stain: what they take at 440 nm. particles: what they send back at 532 nm. All 1/100,000 for each metre.
+export SeaWater water_with(int plants, int stain, int particles) {
+    List<int> own = water_list(WATER_TAKES);
+    List<int> scatter = water_list(WATER_SCATTERS);
+    List<int> shape = water_list(WATER_PLANTS);
+    SeaWater w = new SeaWater{takes: new List<int>(), back: new List<int>()};
+    for (int i = 0; i < WATER_BANDS; i += 1) {
+        int nm = 400 + i * 10;
+        int brown = q_exp(-qn(135 * (nm - 440), 10000));
+        w.takes.push(qn(own[i], 100000) + q_mul(qn(plants, 100000), qn(shape[i], 1000)) + q_mul(qn(stain, 100000), brown));
+        w.back.push(qn(scatter[i], 200000) + q_mul(qn(particles, 100000), qn(532, nm)));
+    }
+    return w;
+}
+
+// Whitehaven's, on clear winter mornings of 2023 and 2024. The stain and the particles are the pair that best fit how
+// fast blue and green fade with depth over the sand in four Sentinel-2 pictures (tools/README.md). They were not
+// chosen by eye, and they land beside the reefs' own middle values, 4,500 and 800.
+export SeaWater whitehaven_water() { return water_with(3000, 4900, 1230); }
+// The middle of the Pacific reefs measured, Heron and Lizard Islands among them.
+export SeaWater clear_reef_water() { return water_with(3000, 4500, 800); }
+// Hill Inlet as it empties: ASSUMED, three times the stain and twice the particles.
+export SeaWater inlet_water() { return water_with(4000, 14700, 2500); }
+
+export const int LIGHT_STEP = 50;                 // mm between one entry and the next
+const int LIGHT_ENTRIES = 1600;                   // 80 m of path
+
+export struct WaterLight {
+    List<int> through_;
+    List<int> glow_;
+    int r;
+    int g;
+    int b;
+
+    void look_up(List<int> t, int path) {
+        int p = m_clamp(path, 0, LIGHT_STEP * (LIGHT_ENTRIES - 2));
+        int i = p / LIGHT_STEP;
+        int part = p - i * LIGHT_STEP;
+        i = i * 3;
+        self.r = t[i] + (t[i + 3] - t[i]) * part / LIGHT_STEP;
+        self.g = t[i + 1] + (t[i + 4] - t[i + 1]) * part / LIGHT_STEP;
+        self.b = t[i + 2] + (t[i + 5] - t[i + 2]) * part / LIGHT_STEP;
+    }
+    void through(int path) { self.look_up(self.through_, path); }
+    void glow(int path) { self.look_up(self.glow_, path); }
+}
+
+// A spectrum, a band at a time, as red, green and blue; white daylight comes out as 65,536 of each. Pure greens and
+// blues fall outside what a screen can show, and one of the three is then under nought.
+void water_colour(List<int> light, List<int> x, List<int> y, List<int> z, List<int> day, List<int> out_) {
+    int sx = 0;
+    int sy = 0;
+    int sz = 0;
+    int wx = 0;
+    int wy = 0;
+    int wz = 0;
+    for (int i = 0; i < WATER_BANDS; i += 1) {
+        int l = q_to(light[i], 1000000);
+        sx += l * x[i] / 1000 * day[i] / 100;
+        sy += l * y[i] / 1000 * day[i] / 100;
+        sz += l * z[i] / 1000 * day[i] / 100;
+        wx += x[i] * day[i] / 100;
+        wy += y[i] * day[i] / 100;
+        wz += z[i] * day[i] / 100;
+    }
+    // Now a thousand for white in each, times 65,536; then daylight's own white, which is not even.
+    int a = sx * 65536 / wx * 9505 / 10000;
+    int b = sy * 65536 / wy;
+    int c = sz * 65536 / wz * 10888 / 10000;
+    out_.push((a * 32405 - b * 15371 - c * 4985) / 10000 / 1000);
+    out_.push((-a * 9693 + b * 18760 + c * 416) / 10000 / 1000);
+    out_.push((a * 556 - b * 2040 + c * 10572) / 10000 / 1000);
+}
+
+export WaterLight water_light(SeaWater w) {
+    List<int> x = water_list(WATER_SEES_X);
+    List<int> y = water_list(WATER_SEES_Y);
+    List<int> z = water_list(WATER_SEES_Z);
+    List<int> day = water_list(WATER_DAYLIGHT);
+    WaterLight l = new WaterLight{through_: new List<int>(), glow_: new List<int>(), r: 0, g: 0, b: 0};
+    // For each band: how fast light fades over the bottom's path and over the water's own, and what deep water sends back.
+    List<int> fades = new List<int>();
+    List<int> fades_own = new List<int>();
+    List<int> deep = new List<int>();
+    for (int i = 0; i < WATER_BANDS; i += 1) {
+        int k = w.takes[i] + w.back[i];
+        int u = q_div(w.back[i], k);
+        // Light coming up is not all going straight up, so its half of the path counts for more.
+        fades.push(q_mul(k, (Q_ONE + q_mul(qn(104, 100), q_sqrt(Q_ONE + q_mul(qn(54, 10), u)))) / 2));
+        fades_own.push(q_mul(k, (Q_ONE + q_mul(qn(103, 100), q_sqrt(Q_ONE + q_mul(qn(24, 10), u)))) / 2));
+        deep.push(q_mul(q_mul(qn(84, 1000) + q_mul(qn(17, 100), u), u), qn(314159, 100000)));
+    }
+    for (int n = 0; n < LIGHT_ENTRIES; n += 1) {
+        int path = qn(n * LIGHT_STEP, 1000);
+        List<int> a = new List<int>();
+        List<int> b = new List<int>();
+        for (int i = 0; i < WATER_BANDS; i += 1) {
+            a.push(q_exp(-q_mul(fades[i], path)));
+            b.push(q_mul(deep[i], Q_ONE - q_exp(-q_mul(fades_own[i], path))));
+        }
+        water_colour(a, x, y, z, day, l.through_);
+        water_colour(b, x, y, z, day, l.glow_);
+    }
+    return l;
+}

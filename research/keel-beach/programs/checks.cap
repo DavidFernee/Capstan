@@ -1,0 +1,139 @@
+// What must stay true of the water and the sea. Prints each check; any FAIL makes the program fail.
+struct Tally { int bad; }
+void near_(Tally t, string what, int got, int want, int within) {
+    if (m_abs(got - want) <= within) {
+        println($"PASS: {what}: {got}, wanted {want} give or take {within}");
+    } else {
+        t.bad += 1;
+        println($"FAIL: {what}: {got}, wanted {want} give or take {within}");
+    }
+}
+void yes_(Tally t, string what, bool ok) {
+    if (ok) { println($"PASS: {what}"); } else { t.bad += 1; println($"FAIL: {what}"); }
+}
+// How fast what is seen of the bottom fades, between 1 and 3 m down, looked at from above under a sun 50 degrees from overhead, less what deep
+// water shows: millionths a metre. bottom: what share of light it sends back, hundredths. Lee and others, 1999, as in lib/optics.cap.
+int fading(SeaWater w, int nm, int half, int bottom) {
+    int near = 0;
+    int far = 0;
+    // The satellite's bands are broad: seven looks across each.
+    for (int i = -3; i <= 3; i += 1) {
+        int l = nm + half * i / 3;
+        int deep = seen(w, l, bottom, 60);
+        near += seen(w, l, bottom, 1) - deep;
+        far += seen(w, l, bottom, 3) - deep;
+    }
+    return q_to(q_ln(q_div(near, far)) / 2, 1000000);
+}
+int seen(SeaWater w, int nm, int bottom, int m) {
+    int b = w.band(w.back, nm);
+    int k = w.band(w.takes, nm) + b;
+    int u = q_div(b, k);
+    int own = q_mul(qn(84, 1000) + q_mul(qn(17, 100), u), u);
+    int down = qn(122, 100);
+    int from_bottom = q_exp(-q_mul(k, down + q_mul(qn(104, 100), q_sqrt(Q_ONE + 54 * u / 10))) * m);
+    int from_water = Q_ONE - q_exp(-q_mul(k, down + q_mul(qn(103, 100), q_sqrt(Q_ONE + 24 * u / 10))) * m);
+    int r = q_mul(own, from_water) + q_mul(qn(bottom * 10000, 3141593), from_bottom);
+    return q_div(r / 2, Q_ONE - 3 * r / 2);
+}
+int main() {
+    Tally t = new Tally{bad: 0};
+    SeaWater w = whitehaven_water();
+    WaterLight l = water_light(w);
+    l.through(0);
+    near_(t, "no water leaves white white: red", l.r, 65536, 100);
+    near_(t, "green", l.g, 65536, 100);
+    near_(t, "blue", l.b, 65536, 100);
+    l.through(8000);
+    yes_(t, "through 8 m of path green and blue outlast red ten times over", l.g > l.r * 10 && l.b > l.r * 10);
+    int was = 1 << 40;
+    bool falls = true;
+    for (int m = 0; m < 70; m += 1) {
+        l.through(m * 1000);
+        if (l.g > was) { falls = false; }
+        was = l.g;
+    }
+    yes_(t, "green only ever fades with depth", falls);
+    // Four Sentinel-2 pictures, over the sand: for each part that red fades with depth, green fades by 0.31 to 0.33 and blue by 0.24 to
+    // 0.27 (tools/README.md). Water itself takes nearly all the red, so red is the ruler. The stain was fitted to these two, with
+    // the particles; that two numbers can meet them at all, and stay beside the reefs' own, is the check.
+    int red = fading(w, 665, 15, 56);
+    near_(t, "green fades against red, thousandths", fading(w, 560, 17, 52) * 1000 / red, 317, 50);
+    near_(t, "blue fades against red, thousandths", fading(w, 492, 32, 47) * 1000 / red, 258, 35);
+    SeaWater reef = clear_reef_water();
+    yes_(t, "reef water is clearer than Whitehaven's", reef.dims(490) < w.dims(490));
+
+    if (let here = host_start_directory("read")) {
+        if (let raw = dir_read(here, "whitehaven.place", 8000000)) {
+            if (let p = place_from(raw, 4105000, 4505000)) {
+                BeachSea s = beach_sea(p, 260, 300);
+                yes_(t, "dry sand 25 m up the beach", s.depth_mm(-25000, 0) < 0);
+                yes_(t, "a swimmer's depth 60 m out", s.depth_mm(60000, 0) > 1500);
+                int x = 60000 * 32;
+                yes_(t, "the same moment gives the same answer", s.at(x, 0, 5000) == s.at(x, 0, 5000));
+                yes_(t, "the sea moves", s.at(x, 0, 5000) != s.at(x, 0, 5700));
+                int sum = 0;
+                int square = 0;
+                int fastest = 0;
+                int jump = 0;
+                int last = s.at(x, 0, 0);
+                for (int i = 0; i < 12000; i += 1) {
+                    int h = s.at(x, 0, i * 5);
+                    sum += h / 32;
+                    square += (h / 32 - 300) * (h / 32 - 300);
+                    jump = m_max(jump, m_abs(h - last));
+                    last = h;
+                }
+                for (int i = 0; i < 600; i += 1) {
+                    s.flow(x, 0, 0, i * 100);
+                    fastest = m_max(fastest, m_isqrt(s.u * s.u + s.v * s.v + s.w * s.w) / 32);
+                }
+                near_(t, "the minute's mean height is the tide, mm", sum / 12000, 300, 15);
+                near_(t, "wave height, four times the spread of the surface, mm", 4 * m_isqrt(square / 12000), 260, 70);
+                yes_(t, "no jump of over 3 mm between a swimmer's 200 looks a second", jump < 96);
+                yes_(t, "water moves at under 1 m/s there, and over a hand's breadth", fastest < 1000 && fastest > 80);
+                // Nor from place to place: a step in the sea shows as a hard line across the water. Along the shallows, 40 mm at a time.
+                int step = 0;
+                for (int row = 0; row < 12; row += 1) {
+                    int z = row * 7300 - 40000;
+                    int before = s.at(0, z * 32, 41300);
+                    for (int e = 1; e < 1500; e += 1) {
+                        int h = s.at(e * 40 * 32, z * 32, 41300);
+                        step = m_max(step, m_abs(h - before));
+                        before = h;
+                    }
+                }
+                yes_(t, $"no step in the water: the most in 40 mm is {step / 32} mm", step / 32 < 14);
+                // The speed the surface rises must be the speed the water under it rises.
+                int worst = 0;
+                for (int i = 0; i < 200; i += 1) {
+                    int ms = 137 * i;
+                    int rise = (s.at(x, 0, ms + 50) - s.at(x, 0, ms - 50)) * 10;
+                    s.flow(x, s.at(x, 0, ms), 0, ms);
+                    worst = m_max(worst, m_abs(rise - s.v) / 32);
+                }
+                yes_(t, $"the surface rises as fast as the water in it: worst {worst} mm/s apart", worst < 60);
+                s.flow(-25000 * 32, 0, 0, 1000);
+                yes_(t, "no water, no flow", s.u == 0 && s.v == 0 && s.w == 0);
+                int k = clock_free(s);
+                println($"asked {k} times");
+            }
+        } else {
+            t.bad += 1;
+            println("FAIL: whitehaven.place is not in this folder");
+        }
+    }
+    if (t.bad > 0) { return 1; }
+    return 0;
+}
+// How dear it is to ask: sixty pieces of a body, 200 times a second, for ten seconds. Time the whole program to see.
+int clock_free(BeachSea s) {
+    int n = 0;
+    for (int i = 0; i < 2000; i += 1) {
+        for (int k = 0; k < 60; k += 1) {
+            s.flow(1920000 + k * 900, -k * 100, 0, i * 5);
+            n += 1;
+        }
+    }
+    return n;
+}
