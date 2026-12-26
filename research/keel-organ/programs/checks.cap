@@ -1,0 +1,27 @@
+// Checks of the pipes against what is known of real ones.      checks
+int strength(List<int> l,int pitch){Look k=look(l,l.len()-20000,16000,pitch);return q_sqrt(q_mul(k.x,k.x)*16+q_mul(k.y,k.y)*16)/4;}
+bool say(string what,bool right){string o="WRONG";if(right){o="ok   ";}println($"{o} {what}");return right;}
+int main(){int bad=0;
+    // The pipe Lewis printed: 2 3/16 inches across, 267 1/2 a second.
+    Voiced v=voiced(new Rank{kind:0,note:6000,less:0});int rule=q_div(q_int(SOUND),2*pitch_of(6000))-v.s.across*5/3;int out=q_div(v.long_-rule,rule);
+    if(!say($"Lewis's 2 ft pipe is {q_to(v.long_,1000)} mm long; Cavaille-Coll's rule for real pipes, half a wave less 5/3 of its width, gives {q_to(rule,1000)}",v.ok&&q_abs(out)<qn(2,100))){bad+=1;}
+    List<int> l=trial(v,60000);List<int> again=trial(v,60000);bool same=true;for(int i=0;i<l.len();i+=1){if(l[i]!=again[i]){same=false;}}if(!say("the same pipe twice sounds the same, number for number",same)){bad+=1;}
+    int one=strength(l,pitch_of(6000));int two=strength(l,2*pitch_of(6000));if(!say($"it sings its own note: {q_to(one,1000)} thousandths of a pascal at a metre, and its octave {q_to(two,1000)}",one>two&&two*30>one)){bad+=1;}
+    int was=v.wind;v.wind=was*12/10;int up=off(trial(v,60000),pitch_of(6000),true);v.wind=was*4;l=trial(v,60000);int over=strength(l,2*pitch_of(6000)+pitch_of(6000)/50);int low=strength(l,pitch_of(6000));v.wind=was;Flue f=flue(v.s,v.long_,v.wind,7);int most=0;for(int i=0;i<20000;i+=1){f.step(0);most=q_max(most,q_abs(f.from_mouth));}
+    if(!say($"a fifth more wind sharpens it: {q_to(up,1000000)} millionths",up>0&&up<qn(2,100))){bad+=1;}
+    if(!say($"four times the wind makes it leap to the octave: own note {q_to(low,1000)}, octave {q_to(over,1000)}",over>low*10)){bad+=1;}
+    if(!say($"the key up, no sound: {q_to(most,1000000)} millionths of a pascal",q_to(most,1000000)<20)){bad+=1;}
+    // Shut the top, and the same note needs half the length; the even tones go.
+    Voiced s=voiced(new Rank{kind:1,note:6000,less:0});l=trial(s,60000);one=strength(l,pitch_of(6000));two=strength(l,2*pitch_of(6000));int three=strength(l,3*pitch_of(6000));
+    if(!say($"a stopped pipe is {q_to(q_div(s.long_,v.long_),100)} hundredths as long; tones {q_to(one,1000)} {q_to(two,1000)} {q_to(three,1000)}",s.ok&&s.long_*100>v.long_*45&&s.long_*100<v.long_*56&&two<three&&three<one)){bad+=1;}
+    // The trumpet's tube sets its note.
+    Voiced t=voiced(new Rank{kind:2,note:5700,less:0});l=trial(t,60000);one=strength(l,pitch_of(5700));two=strength(l,2*pitch_of(5700));int six=strength(l,6*pitch_of(5700));was=t.long_;t.long_=was*98/100;up=off(trial(t,60000),pitch_of(5700),true);t.long_=was;
+    if(!say($"a trumpet's tones hold up: first {q_to(one,1000)}, second {q_to(two,1000)}, sixth {q_to(six,1000)}",t.ok&&six*8>one)){bad+=1;}
+    if(!say($"its tube a fiftieth shorter, it is sharper by {q_to(up,1000000)} millionths",up>qn(8,1000)&&up<qn(21,1000))){bad+=1;}
+    // The church.
+    Wheels w=wheels(18);Both c=clap(w,0,new Chance{seed:3},1<<18);Wheels part=wheels(14);int early=0;int late=0;for(int side=0;side<2;side+=1){List<int> from=c.left;if(side==1){from=c.right;}for(int k=0;k<2;k+=1){List<int> x=quiet(1<<14);List<int> y=quiet(1<<14);for(int i=0;i<16384;i+=1){x[i]=from[i+4800+57600*k]*4;}part.turn(x,y,false,false);
+        for(int i=137;i<410;i+=1){int e=o_times(x[i],x[i])+o_times(y[i],y[i]);if(k==0){early+=e/256;}else{late+=e;}}}}                       // 400 to 1,200 a second
+    int fell=q_mul(q_div(q_ln(q_div(early,late))+q_ln(q_int(256)),q_ln(q_int(10))),q_int(10));
+    if(!say($"middling notes' echo falls {q_to(fell,10)} tenths of a decibel in 1.2 seconds; 3.6 seconds to fall 60 would be 200",fell>q_int(17)&&fell<q_int(24))){bad+=1;}
+    List<int> x=quiet(1<<18);List<int> y=quiet(1<<18);x[777]=Q_ONE;x[90000]=-Q_ONE/2;w.turn(x,y,false,false);w.turn(x,y,true,true);if(!say("Fourier's sum there and back",q_abs(x[777]-Q_ONE)<3000&&q_abs(x[90000]+Q_ONE/2)<3000&&q_abs(x[5])<3000)){bad+=1;}
+    if(bad>0){println($"{bad} wrong");return 1;}println("all right");return 0;}

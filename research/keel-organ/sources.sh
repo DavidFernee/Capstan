@@ -1,0 +1,5 @@
+# Which files make up each program. Sourced by check.sh and play.sh; $N is this folder.
+REAL=research/keel-twin/lib/science/real.cap
+PIPES="$REAL $N/lib/wind.cap $N/lib/jet.cap $N/lib/flue.cap $N/lib/reed.cap"
+ORGAN="$PIPES $N/lib/lewis.cap"
+PLAYED="$ORGAN $N/lib/place.cap $N/lib/pieces.cap"

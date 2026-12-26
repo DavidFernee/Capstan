@@ -1,0 +1,34 @@
+// Keel organ: place. A great stone church, as an ear in the nave hears it: a few first reflections, then the sound the walls hand on to one another until the stone and the air have taken it.
+//
+//   Both b=heard(four,seconds)        four lists of sound, one from each part of the case, thousandths of a pascal and up at a metre; what comes to the left ear and the right
+//
+// Sabine's rule gives how loud the sound that fills the room is, from its volume and how long it takes to die. High notes die sooner, for the air itself takes them.
+// SUPPOSED, not measured: no figures for St Paul's Cathedral, Melbourne, were found. 35,000 cubic metres and 3.6 seconds are what a stone church of its kind and size has. The listener is 18 metres away.
+export struct Both { List<int> left;List<int> right; }
+const int VOLUME=35000;const int FADES=qn(36,10);const int BANDS=9;
+// The sum of turning wheels every sound is made of (Fourier), by halves (Cooley and Tukey, 1965). `small` halves at every step so that nothing grows.
+export struct Wheels { int bits;List<int> c;List<int> s;
+    void turn(List<int> x,List<int> y,bool back,bool small){int n=1<<self.bits;int j=0;for(int i=1;i<n;i+=1){int b=n/2;while((j&b)!=0){j=j-b;b=b/2;}j+=b;if(i<j){int t=x[i];x[i]=x[j];x[j]=t;t=y[i];y[i]=y[j];y[j]=t;}}
+        List<int> cl=self.c;List<int> sl=self.s;int sign=-1;if(back){sign=1;}
+        for(int half=1;half<n;half=half*2){int skip=n/2/half;for(int k=0;k<half;k+=1){int c=cl[k*skip];int s=sl[k*skip]*sign;for(int i=k;i<n;i+=half*2){int m=i+half;int a=x[m];int b=y[m];int p=(a*c-b*s)>>28;int q=(a*s+b*c)>>28;a=x[i];b=y[i];
+                    if(small){x[i]=(a+p)/2;y[i]=(b+q)/2;x[m]=(a-p)/2;y[m]=(b-q)/2;}else{x[i]=a+p;y[i]=b+q;x[m]=a-p;y[m]=b-q;}}}}}
+}
+export Wheels wheels(int bits){List<int> c=new List<int>();List<int> s=new List<int>();int n=1<<bits;for(int i=0;i<n/2;i+=1){int a=q_div(q_int(i),q_int(n));a=q_mul(a,2*O_PI);c.push(q_cos(a));s.push(q_sin(a));}return new Wheels{bits:bits,c:c,s:s};}
+export List<int> quiet(int n){List<int> l=new List<int>();for(int i=0;i<n;i+=1){l.push(0);}return l;}
+// One place's answer to a single clap, both ears.
+export Both clap(Wheels w,int place,Chance c,int all){int n=1<<w.bits;List<int> left=quiet(all);List<int> right=quiet(all);int rate=O_RATE/2;
+    List<int> walls=o_numbers("115 112 105 100 97 92 85 80 75");List<int> airs=o_numbers("0 0 1 3 10 24 61 215 700");           // hundredths of FADES; what a metre of air takes, ten-thousandths (ISO 9613-1, 20 degrees, half damp)
+    for(int b=0;b<BANDS;b+=1){int fades=q_div(Q_ONE,q_div(Q_ONE,q_mul(FADES,qn(walls[b],100)))+q_mul(q_div(q_int(343),qn(138,10)),qn(airs[b],10000)));int mid=q_mul(q_int(63),q_int(1<<b));
+        List<int> x=quiet(n);List<int> y=quiet(n);int root=q_div(qn(17320508,10000000),q_sqrt(q_int(n)));
+        for(int k=1;k<n;k+=1){int f=k;if(k>n/2){f=n-k;}int hz=q_div(q_mul(q_int(f),q_int(rate)),q_int(n));int g=0;if(b==0&&hz<mid){g=Q_ONE;}else if(hz>mid/2&&hz<mid*2){g=Q_ONE-q_abs(q_div(q_ln(q_div(hz,mid)),q_ln(2*Q_ONE)));g=q_sqrt(q_max(g,0));}if(g>0){g=o_times(g,root);x[k]=o_times(c.next(),g);y[k]=o_times(c.next(),g);}}
+        w.turn(x,y,true,false);
+        int takes=q_div(q_mul(qn(161,1000),q_int(VOLUME)),fades);int loud=q_sqrt(q_div(q_mul(q_div(16*O_PI,takes),q_div(qn(138,10),fades)),q_int(rate)));int each=q_exp(-q_div(qn(69,10),q_mul(fades,q_int(rate/16))));                  // Sabine
+        int now=loud;for(int i=0;i<n&&i<all;i+=1){if(i%16==0&&i>0){now=q_mul(now,each);}int up=Q_ONE;if(i<2400){up=q_sqrt(qn(i,2400));}int v=o_times(now,up);left[i]=left[i]+o_times(x[i],v);right[i]=right[i]+o_times(y[i],v);}}
+    // Straight across the nave, and the first few walls: seconds and metres.
+    for(int ear=0;ear<2;ear+=1){List<int> to=left;if(ear==1){to=right;}List<int> late=new List<int>();late.push(0);late.push(3100+700*place+400*ear);late.push(17000+2000*place-1000*ear);late.push(26000+3000*ear);late.push(41000+4000*place);List<int> far=o_numbers("18 20 24 28 33");int side=0;if(place%2!=ear){side=14;}
+        for(int i=0;i<5;i+=1){int at=late[i]*rate/1000000+side;to[at]=to[at]+q_div(Q_ONE,q_int(far[i]));}}
+    return new Both{left:left,right:right};}
+export Both heard(List<List<int>> four,int seed){int len=four[0].len();int bits=18;while((1<<bits)<len+(1<<18)){bits+=1;}int n=1<<bits;Wheels big=wheels(bits);Wheels some=wheels(18);Chance c=new Chance{seed:seed};List<int> x=quiet(n);List<int> y=quiet(n);
+    for(int p=0;p<four.len();p+=1){List<int> a=quiet(n);List<int> b=quiet(n);List<int> l=four[p];for(int i=0;i<len;i+=1){a[i]=l[i]*4;}big.turn(a,b,false,true);Both h=clap(some,p,c,n);big.turn(h.left,h.right,false,false);
+        for(int i=0;i<n;i+=1){int u=h.left[i];int v=h.right[i];x[i]=x[i]+((a[i]*u-b[i]*v)>>28);y[i]=y[i]+((a[i]*v+b[i]*u)>>28);}}
+    big.turn(x,y,true,false);List<int> left=new List<int>();List<int> right=new List<int>();for(int i=0;i<len+(1<<18)&&i<n;i+=1){left.push(x[i]/4);right.push(y[i]/4);}return new Both{left:left,right:right};}

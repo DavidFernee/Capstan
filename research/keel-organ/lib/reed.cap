@@ -1,0 +1,53 @@
+// Keel organ: reed. A trumpet pipe: a brass tongue beating on a slotted tube, the shallot, under a tube that widens upward.
+//
+//   Reed r=reed(tongue,long_,wind);       Tongue; the tube's length, metres; the wind, thousands of pascals
+//   r.step(valve);  r.from_top
+//
+// THE TONGUE is a strip of brass, a little curved, held at one end. Wind presses it down onto the shallot, and as it goes down it rolls: it lies flat first where it is held, and the part
+// still free gets shorter and stiffer. Euler and Bernoulli's rule for a strip gives its shape at every press, and `presses` and `opens` list what that takes and what gap it leaves.
+// It moves in those shapes only, with the weight that gives its known pitch when it swings freely. It never shuts softly, which is where the brightness comes from.
+// THE TUBE is a cone, so its waves are a ball's waves (Benade, 1976). The tube sets the pitch; the tongue follows it, until the tongue is tuned too far down and flies off the note.
+export struct Tongue { int long_;int thick;int wide;int curve;int bends;int throat;int bell;int cup;int lively;int opens; }   // metres; curve: how far the tip stands off at rest; bends: how late along it the curve comes; cup: the shallot's room, litres; lively: how many swings before it dies
+export const int BRASS=qn(343,100);                       // thousands of metres a second: how fast sound goes along it. 100 thousand million pascals, 8,500 kg a cubic metre
+const int ROLLS=160;const int TABLE=96;const int SMALL=8;
+export int free_pitch(int long_,int thick){return q_mul(q_div(q_div(q_mul(qn(1615,10000),thick*64),long_),long_*64),BRASS*1000);}     // of a strip held at one end
+export int long_for(int pitch,int thick){return q_sqrt(q_div(q_mul(q_mul(qn(1615,10000),thick*64),BRASS*1000),pitch))/8;}
+export struct Reed { Tongue s;List<int> presses;List<int> opens;Way up;Way down;Open_ top;Roots r;Chance c;int fine;int goes;int chest;int wind;int cup;int leaves;int widens;int widens_top;int spreads;int gathers;int light;int dies;int pushes;int blows;int fills;int shut;int air;int air_top;int last;int from_top;int shape;int tick;int settles;int ragged;
+    void step(int open){
+        if(self.tick%8==0){self.chest+=o_times(o_times(self.wind,open)-self.chest,self.settles);}self.tick+=1;
+        self.ragged+=o_times(self.c.next()-self.ragged,qn(3,10));int blows=(self.blows+o_times(self.blows/16,self.ragged/58)*16)/16;                     // a sixteenth, so that the largest pipes stay in range
+        int y=o_times(self.down.out(),self.gathers);int x=o_times(self.up.out(),self.spreads);
+        List<int> pl=self.presses;List<int> ol=self.opens;int p=self.cup;
+        for(int k=0;k<SMALL;k+=1){
+            int z=self.fine>>12;int at=z*64;int i=at>>28;if(i>TABLE-2){i=TABLE-2;}int part=at-(i<<28);int up=pl[i]+o_times(pl[i+1]-pl[i],part);int gap=ol[i]+o_times(ol[i+1]-ol[i],part);
+            int d=self.chest-p;int u=self.r.of(q_abs(d));if(d<0){u=-u;}u=(o_times(gap,u)*blows)>>24;
+            self.goes+=o_times(up-d,self.light)-o_times(self.goes,self.dies);self.fine+=self.goes;if(self.fine<0){self.fine=0;if(self.goes<0){self.goes=-self.goes/5;}}
+            int into=u-o_times(self.goes,self.pushes)-self.air;p=o_times(p+o_times(self.fills,into)+o_times(self.leaves,2*y),self.shut);self.air+=o_times(p,self.widens);}
+        self.cup=p;self.up.in_(p-y);
+        int q=self.top.meets(2*x+o_times(self.air_top,AIR),AIR);self.air_top+=o_times(q,self.widens_top);self.down.in_(q-x);
+        self.from_top=q_mul(self.shape,self.top.out-self.last);self.last=self.top.out;}
+}
+export Reed reed(Tongue s,int long_,int wind,int chance){
+    // The tongue's shapes. s runs 0 to 1 along it; the curve at rest is s^bends. While it lies flat as far as `a`, the press is what just lifts it there.
+    // y(s) = rest(s) - rest(a) - rest'(a)(s-a) - press x [ (1-s)^4/24 - (1-a)^4/24 + (1-a)^3 (s-a)/6 ], all in parts of the curve.
+    int n=s.bends;List<int> room=new List<int>();List<int> press=new List<int>();List<int> gap=new List<int>();int pieces=48;int rest=q_div(Q_ONE,n+Q_ONE);
+    for(int k=0;k<=ROLLS+1;k+=1){int a=0;int f=0;if(k==0){f=-6*Q_ONE*4;}else{a=qn((k-1)*(k-1),ROLLS*ROLLS)*94/100;int l=Q_ONE-a;if(a>0){f=2*q_div(q_mul(q_mul(n,n-Q_ONE),q_pow(a,n-2*Q_ONE)),q_mul(l,l));}}
+        int l=Q_ONE-a;int ra=0;int sa=0;if(a>0){ra=q_pow(a,n);sa=q_mul(n,q_pow(a,n-Q_ONE));}int sum=0;int tip=0;int l3=q_mul3(l,l,l);
+        for(int i=1;i<=pieces;i+=1){int at=a+l*i/pieces;int b=Q_ONE-at;int h=q_pow(at,n)-ra-q_mul(sa,at-a)-q_mul(f,q_mul3(q_mul(b,b),b,b)/24-q_mul(l3,l)/24+q_mul(l3,at-a)/6);h=q_max(h,0);if(i==pieces){sum+=h/2;tip=h;}else{sum+=h;}}
+        sum=q_mul(sum,l)/pieces;room.push(q_div(sum,rest));press.push(f);gap.push(q_mul(s.wide,tip)+2*q_mul(s.long_,sum));}
+    // Turned round: read by how much room is left under the tongue, 0 to 1.5 of what there is at rest, 64 places for each 1.
+    int thin=q_div(s.thick*64,s.long_);int each=q_mul3(q_mul3(thin,thin,thin),q_div(s.curve,s.long_),qn(31789,1000));          // thousands of pascals for one of `press`: E t^3 c / 12 l^4
+    List<int> pl=new List<int>();List<int> ol=new List<int>();int slot=s.wide/2;
+    for(int i=0;i<TABLE;i+=1){int v=qn(i,64);int j=0;while(j<room.len()-2&&room[j+1]>v){j+=1;}int span=room[j]-room[j+1];int part=0;if(span>0){part=q_clamp(q_div(room[j]-v,span),0,Q_ONE);}int f=press[j]+q_mul(press[j+1]-press[j],part);if(v>room[0]){f=press[0]+q_mul(q_div(v-room[0],room[0]-room[1]),press[0]-press[1]);}
+        int g=q_mul(q_div(gap[j]+q_mul(gap[j+1]-gap[j],part),s.long_),s.curve);if(v>room[0]){g=q_mul(q_div(gap[0],s.long_),s.curve);}
+        pl.push(q_clamp(q_mul(f,each),-100*Q_ONE,100*Q_ONE));g=q_div(q_mul(g*64,slot*64),q_sqrt(q_mul(g*64,g*64)+q_mul(slot*64,slot*64)));ol.push(g);}                       // the slot in the shallot is half as wide as the tongue; g: metres of width, 64 times, for each metre of tongue
+    int fs=O_RATE*SMALL;int pitch=free_pitch(s.long_,s.thick);int w=q_div(q_mul(2*O_PI,pitch),q_int(fs));
+    // Press against room, about rest: with the pitch it gives the weight. `light`: how much 1,000 pascals speeds the room up, parts of rest a step a step, 2^12 times.
+    int slope=(pl[65]-pl[63])*32;slope=q_abs(slope);int light=q_div(q_mul(w*4096,w*256),slope)/256;
+    int r0=s.throat;int a0=q_mul(r0*64,r0*64);a0=q_mul(a0,O_PI);int x0=q_div(q_mul(r0,long_),s.bell-r0);int x1=x0+long_;                                   // a0: the throat, 4096 times
+    int volume=q_mul(q_mul(rest,s.curve*64),q_mul(s.wide*64,s.long_));                                             // 4096 times
+    int fills=q_div(q_mul(qn(140360,fs),a0),s.cup*4096);
+    int leaves=q_div(fills,AIR);int across=q_div(2*(s.bell-r0),q_ln(q_div(s.bell,r0)));int bell=q_mul(O_PI,q_mul(s.bell,s.bell));
+    int blow=q_mul(q_mul(qn(65,100),q_sqrt(q_div(q_int(2000),HEAVY))),q_div(s.long_*64,a0));                      // speed in the throat for a gap g and one root of a thousand pascals
+    return new Reed{s:s,presses:pl,opens:ol,up:way(across,long_),down:way(across,long_),top:open_(bell,Q_ONE),r:roots(),c:new Chance{seed:chance},fine:Q_ONE*4096,goes:0,chest:0,wind:wind,cup:0,leaves:leaves,widens:q_div(q_int(1000),q_mul(q_mul(HEAVY,x0),q_int(fs))),widens_top:q_div(q_int(1000),q_mul(q_mul(HEAVY,x1),q_int(O_RATE))),
+        spreads:q_div(x0,x1),gathers:q_div(x1,x0),light:light,dies:q_div(w,s.lively),pushes:q_mul(q_div(volume,a0),q_int(fs/4096))+q_mul(q_div(volume,a0),qn(fs%4096,4096)),blows:blow,fills:fills,shut:q_div(Q_ONE,Q_ONE+leaves),air:0,air_top:0,last:0,from_top:0,shape:q_mul(q_div(HEAVY,4*O_PI),bell*O_RATE),tick:0,settles:Q_ONE-q_exp(-qn(8*333,O_RATE)),ragged:0};}
