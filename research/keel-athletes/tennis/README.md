@@ -37,7 +37,7 @@ The hop leaves the ground within 5 ms of the other's stroke and lands 126 to 133
 
 Feet come first. Each is put down at a place on the court and stays there until it is lifted, and the hips, knees and ankles are worked out over it, so no foot slides. How long a foot is down at a run, how it rolls and how the hips rise and fall is Keel athletes' own footwork (`../lib/gait.cap`).
 
-![Setting off to a wide ball](images/running.jpg) ![The hop as the other one strikes](images/hop.jpg)
+![Setting off to a wide ball, in a dress that swings](images/running.jpg) ![The hop as the other one strikes](images/hop.jpg)
 
 ## The umpire and the ball crew
 
@@ -68,6 +68,7 @@ Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the
 ## What it does not do
 
 - **Nobody slides into a ball or lunges for one**, and how the arms swing at a run is supposed, not measured.
+- **Only one runner's clothes hang and swing as cloth** (`programs/kit_photo`). Everybody else wears the athletes' older kit.
 - **Clothes do not swing in a film.** `lib/cast` makes each player once and carries them by their bones, so cloth goes with the skin under it. A still is dressed afresh for its moment. Players are kept apart from each other but not checked against the net.
 - **The ball crew** are held clear of the net, the chair, the benches and the wall by their bones, not by every fold of their clothes. Those by the net stay on one knee, and nobody throws a ball back. They are all grown up, and there are no line judges because the Australian Open has called its lines by camera since 2021.
 - **The wrist on the forehand volley** is bent 54° from straight as the ball is met; published volleys have 16 to 23. It is no check, because it would fail.
