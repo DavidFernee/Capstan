@@ -12,7 +12,7 @@ without() { kept_=""; for f in $PHOTO; do case " $1 " in *" $(basename "$f" .cap
 # The same with nobody's hair, for a program that dresses people and draws none of them.
 hairless() { bald_=""; for f in $(without "$1 weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */barber.cap) ;; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 # Only what moves somebody: the bones, the hands that hold things, breath and every movement, and no flesh, face, hair or clothes. For a program that measures and draws nobody.
-MOVING=$(without "viewing measured relief face png neck swell flesh touch ear visage feeling folk crowd head belly tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne tape outline scenes anyone likeness")
+MOVING=$(without "viewing measured settle relief face png neck swell flesh touch ear visage feeling folk crowd head belly tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne tape outline scenes anyone likeness")
 # Bodies and faces with no hair or clothes on: for measuring or looking at the shape of somebody.
 BODIES=$(without "viewing relief face touch feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber tailor shod oval gait gear person borne holding three sports scenes anyone likeness")
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
@@ -20,8 +20,10 @@ DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 FOOTWORK="$N/lib/footwork.cap"                                           # going along any path, facing any way: after any of these
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
+LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
+PEELED="$BODIES $EASEL $LAYERS"
 SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
-MATCHES="$(without "scenes likeness feeling tape outline anyone touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+MATCHES="$(without "crowd scenes likeness feeling tape outline anyone touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"
 TRAINED="$(without "viewing outline scenes anyone likeness crowd feeling tape oval touch borne") $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
