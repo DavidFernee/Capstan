@@ -1233,7 +1233,7 @@ fi
 fi  # shard rest
 if in_shard native; then  # shard native
 section "Production native code-label fixups"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/native_schooner.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
   ok "production rel32 boundaries and failure atomicity"
 else
   bad "production rel32 fixups" "$out"

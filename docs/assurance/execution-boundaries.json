@@ -4,7 +4,7 @@
   "production_path": [
     {
       "path": "compiler/main.cap",
-      "sha256": "c66fc278322a8ad4a8f1394d693f2b23149e951f50a8759e6d4284ce8e9b899a"
+      "sha256": "8fee661823eea67f884c7ce68f650c01f24b49db23e55446158982e35e00ea07"
     },
     {
       "path": "compiler/checker.cap",
@@ -24,7 +24,7 @@
     },
     {
       "path": "compiler/native.cap",
-      "sha256": "1c8ca6ae532db7346ddccde6780071f651121b7d007d620e116b377d3b6884dc"
+      "sha256": "41965deae69a5ad23ae303640165cfdc69c029a8471fb1c5c4a7e8af81c1c045"
     },
     {
       "path": "lib/native/rt.cap",
@@ -32,7 +32,7 @@
     },
     {
       "path": "Makefile",
-      "sha256": "800fed46973161460b986e45e50828df03b5d0992472018f94941739c8c8dd16"
+      "sha256": "6c53a36b898cdd33c9f5753b552e8a4f89eb3ce2837f8ffe65d6667245d85111"
     }
   ],
   "target_path": [
@@ -282,7 +282,11 @@
       "artifacts": [
         {
           "path": "compiler/native.cap",
-          "sha256": "1c8ca6ae532db7346ddccde6780071f651121b7d007d620e116b377d3b6884dc"
+          "sha256": "41965deae69a5ad23ae303640165cfdc69c029a8471fb1c5c4a7e8af81c1c045"
+        },
+        {
+          "path": "compiler/native_schooner.cap",
+          "sha256": "2e42b5837d4a087db48a52df6b22f6fa16214240b70f9a150dfc81943c578021"
         },
         {
           "path": "lib/native/rt.cap",
@@ -290,7 +294,7 @@
         },
         {
           "path": "docs/NATIVE-BACKEND.md",
-          "sha256": "479de67c2710bcc9294ccf67b30186bfaf12473f54834f95eeeda7d830ffb0b1"
+          "sha256": "8a239930be70a46c4005c02f38bddc6bce874fd4aff099fd94a88f08c520e492"
         },
         {
           "path": "tests/native/features.cap",
@@ -355,7 +359,8 @@
         "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation, with freed blocks quarantined by CAPSTAN_GC_VERIFY so that a missed root is reported) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts. Its raw memory accesses are confined to named functions that check each address against its region at run time, so a collector bug stops the program instead of corrupting memory (tests/native/checked_collector.py, which plants collector bugs); that is a run-time containment, not a proof that the checks never fire, and reads of the compiler's tables are checked against a lower bound only.",
         "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review. tools/native_check.cap independently validates each executable's image (segment permissions, layout, entry) and collector metadata tables, but not that the recorded roots are complete.",
         "x86-64 Linux only; no macOS or Windows target.",
-        "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level."
+        "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level.",
+        "The machine code that keeps Schooner's programs apart (compiler/native_schooner.cap: entering and leaving user mode, the interrupt gates, the timer, and a program's start) is trusted, hand-encoded and has had no independent review. It is evidenced by hostile programs on an emulated processor (tests/helm/isolation.py), not on a real one, and tools/native_check.cap does not cover it."
       ]
     },
     {
@@ -407,7 +412,7 @@
         },
         {
           "path": "Makefile",
-          "sha256": "800fed46973161460b986e45e50828df03b5d0992472018f94941739c8c8dd16"
+          "sha256": "6c53a36b898cdd33c9f5753b552e8a4f89eb3ce2837f8ffe65d6667245d85111"
         },
         {
           "path": "tools/capstan-cc",
@@ -419,7 +424,7 @@
         },
         {
           "path": "compiler/native.cap",
-          "sha256": "1c8ca6ae532db7346ddccde6780071f651121b7d007d620e116b377d3b6884dc"
+          "sha256": "41965deae69a5ad23ae303640165cfdc69c029a8471fb1c5c4a7e8af81c1c045"
         }
       ],
       "open": [

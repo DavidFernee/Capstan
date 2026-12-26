@@ -77,7 +77,8 @@ and CWE on the serial port and halts with status 101.
 2. it **boots** on `-cpu max`, its self-tests pass, and it halts cleanly;
 3. a failed overflow check stops it with the **CWE-190** message, and execution does not continue;
 4. unbounded recursion stops at the stack limit with **CWE-674**, not past the end of the stack;
-5. a CPU **without no-execute** is refused before paging is enabled;
+5. a CPU **without no-execute** is refused before paging is enabled, and one without SMEP or SMAP before
+   any Capstan code runs;
 6. a CPU **without RDRAND** is refused by the runtime;
 7. a machine with **too little memory** (512 MiB) is refused from the memory map, before the
    kernel's stack or memory region is touched;
@@ -134,4 +135,6 @@ on every push to main and every pull request; there a deferral fails the job.
    Its smaller points in `ksys` are fixed in H0-C2: a zero-length mmap gets EINVAL, write's
    length is capped at 2^31, an RDRAND value of all ones is treated as a failure and retried,
    and the convention notes that the call changes the flags.
-4. H1: user mode and the first address space.
+4. ~~H1: user mode and the first address space.~~ Done on 26 December 2026
+   ([robot RFC](../schooner/RFC-schooner-robot.md), section 6.2). It also brought a TSS with a stack of its
+   own for double faults, NMIs and machine checks.

@@ -49,7 +49,7 @@ NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "ma
 # are the ones read for mutation sites, and the Seachest files the compiler is built with.
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
-           "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
+           "compiler/codegen.cap", "compiler/native.cap", "compiler/native_schooner.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
            "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
            "compiler/authority_production.cap", "compiler/main.cap")
 # The test toolchain's sources (option B, the Makefile's TEST_SRC): the same modules with the test

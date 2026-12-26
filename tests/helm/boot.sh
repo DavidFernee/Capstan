@@ -109,10 +109,17 @@ build recursion "$ROOT/tests/helm/recursion.cap" && {
 cp "$tmp/helm.elf" "$tmp/nonx.elf"
 st="$(boot nonx qemu64,-nx)"
 expect nonx "$st" 5 "Helm: this CPU lacks long mode or no-execute; halted"
+# So is one that could not keep the kernel off a program's pages.
+for lacks in smep smap; do
+    cp "$tmp/helm.elf" "$tmp/no$lacks.elf"
+    st="$(boot "no$lacks" "max,-$lacks")"
+    expect "no$lacks" "$st" 5 "Helm: this CPU lacks SMEP or SMAP; halted"
+    if grep -a -q "self-tests" "$tmp/no$lacks.out"; then fail "no$lacks: the kernel ran on such a processor"; fi
+done
 
 # 6. Without a hardware random generator the runtime refuses to run (maps need secure keys).
 cp "$tmp/helm.elf" "$tmp/nornd.elf"
-st="$(boot nornd qemu64,-rdrand)"
+st="$(boot nornd max,-rdrand)"
 expect nornd "$st" 207 "capstan: no secure randomness available"
 
 # 7. Too little memory for the layout: refused from the PVH memory map (H0-C1), before the

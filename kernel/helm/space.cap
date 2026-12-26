@@ -2,9 +2,10 @@
 //
 // The processor reaches memory only through tables: an address leads through four of them to a page of
 // memory, or to nothing. This file builds those tables, as the numbers an x86-64 or a 64-bit ARM processor
-// reads, and checks them before anything may use them. Loading them needs kernel code that the compiler
-// cannot generate yet, so nothing here turns isolation on. tests/helm/space.py loads the same numbers
-// into emulated processors of both kinds and lets programs try what they may not do.
+// reads, and checks them before anything may use them. On x86-64, start.cap puts them in memory and runs
+// every program in its own (tests/helm/isolation.py attacks that). On ARM nothing uses them yet:
+// tests/helm/space.py loads the same numbers into emulated processors of both kinds and lets programs try
+// what they may not do.
 //
 // How an insecure map is kept from being written:
 //   1. A page has one use for as long as the system runs, and the use fixes what may be done with it.
@@ -16,8 +17,10 @@
 //      from.
 //   4. What was built is read back entry by entry (`spaces_safe`), not trusted.
 //
-// The kernel is in every map, where a program's own instructions can neither read nor write it. Whether
-// it should be in none, against processors that leak through that rule, is open (RFC section 6.3).
+// A small part of the kernel is in every map, where a program's own instructions can neither read nor
+// write it: its code, the processor's tables, and the page that a program's registers are kept in. Some
+// processors leak what is closed in this way, so nothing secret from another program is there. The
+// kernel's data and the rest of memory are in no program's map.
 //
 // Both processors have four levels of tables with 512 entries each, so only the bits of an entry differ.
 // On ARM two settings outside the tables decide what these bits mean, and the kernel must set them so

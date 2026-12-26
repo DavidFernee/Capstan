@@ -31,8 +31,8 @@
 // - Code is mapped read+execute and data read+write: no page is both writable
 //   and executable, and the stack is not executable.
 
-const int NX_TEXT_BASE = 4194304;          // 0x400000
-const int NX_DATA_BASE = 268435456;        // 0x10000000
+const int NX_TEXT_BASE = 4194304;                 // 0x400000
+const int NX_DATA_BASE = 268435456;               // 0x10000000
 export const int NX_HDR = 232;                    // ELF header + 3 program headers
 // The most stack words one frame may use below its descriptor: slots plus the deepest run of
 // temporaries. The prologue checks only the frame's top against the stack limit, so the whole
@@ -118,7 +118,7 @@ const int NX_PROGRAM_BOOT_HEAP = 65536;    // ... of a program for Schooner, whi
 export const int NK_TABLES = 16777216;            // 0x01000000: PML4, PDPT and PD, one page each
 export const int NK_STATE = 16789504;             // 0x01003000: the region's next free byte, then its end
 export const int NK_IDT = 16793600;               // 0x01004000: 32 exception gates
-const int NK_STACK_TOP = 536870912;        // 0x20000000: the stack, 8 MiB below this
+const int NK_STACK_TOP = 536870912;               // 0x20000000: the stack, 8 MiB below this
 const int NK_STACK_BYTES = 8388608;
 const int NK_REGION = 536870912;           // 0x20000000: memory that mmap hands out, up to the
 // end of usable RAM from the memory map (H0-C2)
@@ -3720,6 +3720,12 @@ void emit_kernel_entry(NGen g) {
     patch32(g.code, nocpu_ref, k_message(g, "Helm: this CPU lacks long mode or no-execute; halted\n"));
     int exc_msg = k_message(g, "Helm: CPU exception; halted\n");
     int mem_msg = k_message(g, "Helm: no PVH memory map with RAM from 4 MiB to 576 MiB; halted\n");
+
+    int old_msg = k_message(g, "Helm: this CPU lacks SMEP or SMAP; halted\n");
+    bind(g, rt_label(g, "machine_too_old"));
+    mov_ri(g, RSI, old_msg);
+    k_print_loop(g);
+    k_halt(g, 2);
 
     // Every CPU exception: report and stop with exit code 3. Nothing is resumed.
     int handler = k_addr(g, g.code.len());
