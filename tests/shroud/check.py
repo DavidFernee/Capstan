@@ -26,6 +26,7 @@ import hashlib, os, random, re, struct, subprocess, sys, tempfile, zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIB = sorted(os.path.join("lib/shroud", f) for f in os.listdir(os.path.join(ROOT, "lib/shroud")) if f.endswith(".cap"))
 FONTS = ["lib/shroud/fonts/DejaVuSans-Latin.ttf", "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf"]
+HUDS = [("wet", "BarlowCondensed-SemiBold", "BarlowCondensed-Medium"), ("solo", "B612-Bold", "B612-Regular"), ("rail", "Overpass-ExtraBold", "Overpass-SemiBold")]
 GOLDEN = os.path.join(ROOT, "tests/shroud/golden.txt")
 
 
@@ -34,10 +35,10 @@ GOLDEN = os.path.join(ROOT, "tests/shroud/golden.txt")
 LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 
 
-def build(capstanc, cc, cflags, tmp, main, name):
+def build(capstanc, cc, cflags, tmp, main, name, more=()):
     c = os.path.join(tmp, name + ".c")
     exe = os.path.join(tmp, name)
-    r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + [main], cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + list(more) + [main], cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"{name}: does not compile:\n{r.stdout}{r.stderr}")
     r = subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe], capture_output=True, text=True)
@@ -535,6 +536,26 @@ def main():
         if r.returncode != 0:
             sys.exit(f"behaviour:\n{r.stdout}{r.stderr}")
         report.append("behaviour: " + r.stdout.strip().split("\n")[-1])
+        r = run(build(capstanc, cc, cflags, tmp, "tests/shroud/stage.cap", "stage"), check=False)
+        if r.returncode != 0:
+            sys.exit(f"stage and relief:\n{r.stdout}{r.stderr}")
+        report.append("stage and relief: " + r.stdout.strip().split("\n")[-1])
+        r = run(build(capstanc, cc, cflags, tmp, "tests/shroud/hud.cap", "hud"), check=False)
+        if r.returncode != 0:
+            sys.exit(f"heads-up displays:\n{r.stdout}{r.stderr}")
+        report.append("heads-up displays: " + r.stdout.strip().split("\n")[-1])
+        for game, heavy, plain in HUDS:
+            parts = ["examples/shroud/huds/parts.cap", f"examples/shroud/huds/{game}.cap"]
+            exe = build(capstanc, cc, cflags, tmp, "tests/shroud/hud_games.cap", "hud_" + game, parts)
+            r = run(exe, *(f"examples/shroud/huds/fonts/{n}-Latin.ttf" for n in (heavy, plain)), *(["two"] if game == "wet" else []), check=False)
+            if r.returncode != 0:
+                sys.exit(f"display {game}:\n{r.stdout}{r.stderr}")
+            report.append(f"display {game}: " + r.stdout.strip().split("\n")[-1])
+        parts = [f"examples/shroud/menus/sound/{n}.cap" for n in ("real", "struck", "thunder", "propeller", "numbers", "noises")]
+        r = run(build(capstanc, cc, cflags, tmp, "tests/shroud/noises.cap", "noises", parts), check=False)
+        if r.returncode != 0:
+            sys.exit(f"menu sounds:\n{r.stdout}{r.stderr}")
+        report.append("menu sounds: " + r.stdout.strip().split("\n")[-1])
         vec = build(capstanc, cc, cflags, tmp, "tests/shroud/vectors.cap", "vectors")
         report.append("raster: " + check_raster(vec, tmp))
         if update:

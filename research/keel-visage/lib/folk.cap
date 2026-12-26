@@ -1,0 +1,169 @@
+// Keel visage: folk. The easy way to people, from Keel's face library (#1289, `folk`). Every whole number is somebody, always the same somebody, invented:
+//   Looks_ a=anybody(4711);                                   // from anywhere at all
+//   Looks_ b=somebody(4711).from(SOUTH_ASIA).woman().aged(34).cheeks(HIGH_CHEEKS).jaw(POINTED_JAW).done();
+//   Looks_ c=somebody(12).mixed(POLYNESIA,EUROPE_NORTH).man().hair(COILED,20).skin(120).done();
+// What is not asked for is left to chance, and what comes back is Looks_, of which any number may still be changed.
+//
+// WHERE THE NUMBERS COME FROM. The size of the head, face, jaw, nose and mouth in women and men, and how much each varies, are
+// those of 3,997 people at work in the United States (Z. Zhuang and B. Bradtmiller, 2005, table VI). That survey also found noses 7.6 mm
+// broader and 2.3 mm shallower, and mouths 3.7 mm wider, in African American than in white workers (Zhuang and others, 2010).
+// All else about where people come from is by eye.
+// WHAT A PLACE MEANS HERE. It moves the middle of a few numbers, and by less than people from that same place differ among
+// themselves, skin apart. So every place holds broad noses and narrow ones, high cheekbones and low. The names are of parts of
+// the world, not of kinds of people. Nothing here can tell where a real person is from, and it must not be used to try.
+export const int EUROPE_NORTH=0;export const int EUROPE_SOUTH=1;export const int NORTH_AFRICA=2;export const int WEST_AFRICA=3;export const int EAST_AFRICA=4;export const int SOUTHERN_AFRICA=5;export const int MIDDLE_EAST=6;export const int SOUTH_ASIA=7;export const int CENTRAL_ASIA=8;export const int EAST_ASIA=9;export const int SOUTHEAST_ASIA=10;export const int FIRST_AUSTRALIA=11;export const int MELANESIA=12;export const int POLYNESIA=13;export const int FIRST_AMERICAS=14;export const int PLACES=15;
+export string place_name(int p){
+    if(p==0){return "northern Europe";}if(p==1){return "southern Europe";}if(p==2){return "north Africa";}if(p==3){return "west Africa";}if(p==4){return "east Africa";}if(p==5){return "southern Africa";}if(p==6){return "the Middle East";}if(p==7){return "south Asia";}if(p==8){return "central Asia";}if(p==9){return "east Asia";}if(p==10){return "southeast Asia";}if(p==11){return "First Nations Australia";}if(p==12){return "Melanesia";}if(p==13){return "Polynesia";}return "the First Nations of the Americas";
+}
+// What may be asked for by name. 0 is always whatever chance brings.
+export const int LOW_CHEEKS=1;export const int HIGH_CHEEKS=2;export const int WIDE_CHEEKS=3;export const int FLAT_CHEEKS=4;export const int SHARP_CHEEKS=5;export const int FULL_CHEEKS=6;export const int CHEEKS=7;
+export const int ROUND_JAW=1;export const int SQUARE_JAW=2;export const int POINTED_JAW=3;export const int LONG_JAW=4;export const int WIDE_JAW=5;export const int NARROW_JAW=6;export const int SOFT_JAW=7;export const int STRONG_JAW=8;export const int JAWS=9;
+export const int BROAD_NOSE=1;export const int NARROW_NOSE=2;export const int ARCHED_NOSE=3;export const int SCOOPED_NOSE=4;export const int LONG_NOSE=5;export const int SMALL_NOSE=6;export const int LOW_NOSE=7;export const int NOSES=8;
+export const int HOODED_EYES=1;export const int DEEP_EYES=2;export const int ROUND_EYES=3;export const int NARROW_EYES=4;export const int FOLDED_EYES=5;export const int UPTURNED_EYES=6;export const int EYES=7;
+export const int SLENDER_NECKED=1;export const int THICK_NECKED=2;export const int LONG_NECKED=3;export const int SHORT_NECKED=4;export const int STRONG_NECKED=5;export const int NECKS=6;
+export const int JOINED_LOBES=1;export const int FREE_LOBES=2;export const int LONG_LOBES=3;export const int POINTED_EARS=4;export const int STANDING_EARS=5;export const int SMALL_EARS=6;export const int LARGE_EARS=7;export const int EARS_=8;
+export const int FULL_LIPS=1;export const int THIN_LIPS=2;export const int WIDE_LIPS=3;export const int BOWED_LIPS=4;export const int LIPS=5;
+// ---- chance ----
+// How far from the middle somebody falls: as people do, mostly near it, seldom far, and never past two and three quarter spreads.
+int bell(EarChance c,int spread){int s=0;for(int i=0;i<12;i+=1){s+=c.ratio();}return (fx_clamp(s-6*ONE_,-180000,180000)*spread)>>16;}
+int from_to(EarChance c,int a,int b){return a+((c.ratio()*(b-a+1))>>16);}
+int percent(EarChance c){return (c.ratio()*100)>>16;}
+bool happens(EarChance c,int of_100){return c.ratio()*100<of_100*ONE_;}
+// ---- places ----
+struct Homeland_ { List<int> n;
+    void five(int a,int b,int c,int d,int e){self.n.push(a);self.n.push(b);self.n.push(c);self.n.push(d);self.n.push(e);}
+}
+const int P_SKIN=0;const int P_SKINS=1;const int P_FRECKLES=2;const int P_RUDDY=3;const int P_BEARD=4;
+const int P_STRAIGHT=5;const int P_COILED=6;const int P_FAIR=7;const int P_RED=8;const int P_BLACK=9;
+const int P_BLUE=10;const int P_GREEN=11;const int P_HOOD=12;const int P_FOLD=13;const int P_DEEP=14;
+const int P_NOSE=15;const int P_OUT=16;const int P_HUMP=17;const int P_ROOT=18;const int P_SHORT=19;
+const int P_BONE=20;const int P_WIDE=21;const int P_LIPS=22;const int P_MOUTH=23;const int P_RIDGE=24;
+Homeland_ homeland_(int w){
+    Homeland_ p=new Homeland_{n:new List<int>()};
+    // Skin: middle, spread, freckles, ruddiness, beard. Hair, in hundredths of people: straight, coiled, fair, red; how black. Eyes: blue, green, in hundredths; hood, fold, depth. Nose: breadth, reach, hump, root, shortness. Cheekbones, breadth of face, lips, mouth, ridge.
+    if(w==EUROPE_NORTH){p.five(42,11,26,18,100);p.five(45,0,46,7,20);p.five(52,18,4,0,2);p.five(-14,6,2,0,0);p.five(-2,-1,-6,-6,4);return p;}
+    if(w==EUROPE_SOUTH){p.five(70,18,10,8,120);p.five(35,1,12,1,60);p.five(12,14,2,0,4);p.five(-10,12,12,0,0);p.five(-2,-1,0,-2,4);return p;}
+    if(w==NORTH_AFRICA){p.five(108,34,4,2,115);p.five(18,14,3,0,85);p.five(4,8,2,0,4);p.five(2,8,12,0,0);p.five(2,-1,8,2,2);return p;}
+    if(w==WEST_AFRICA){p.five(282,42,0,0,80);p.five(0,97,0,0,100);p.five(0,1,0,2,-2);p.five(64,-20,-4,10,8);p.five(6,1,34,22,-4);return p;}
+    if(w==EAST_AFRICA){p.five(232,50,0,0,70);p.five(2,80,0,0,100);p.five(0,1,0,2,0);p.five(24,-2,2,4,0);p.five(6,-3,20,8,-2);return p;}
+    if(w==SOUTHERN_AFRICA){p.five(214,52,2,0,65);p.five(1,96,0,0,100);p.five(0,2,10,14,-4);p.five(54,-20,-6,12,8);p.five(12,1,30,18,-6);return p;}
+    if(w==MIDDLE_EAST){p.five(86,26,6,6,135);p.five(28,4,5,1,80);p.five(6,16,6,0,6);p.five(0,16,18,-2,0);p.five(0,0,4,0,4);return p;}
+    if(w==SOUTH_ASIA){p.five(158,52,2,0,125);p.five(45,2,0,0,97);p.five(1,4,4,2,4);p.five(12,2,8,0,0);p.five(0,-1,10,2,2);return p;}
+    if(w==CENTRAL_ASIA){p.five(76,22,10,18,75);p.five(68,0,6,1,85);p.five(6,12,24,34,-6);p.five(6,-8,0,8,2);p.five(18,4,0,0,-2);return p;}
+    if(w==EAST_ASIA){p.five(66,17,4,4,50);p.five(88,0,0,0,96);p.five(0,1,28,52,-12);p.five(14,-18,-8,12,4);p.five(14,3,4,-4,-8);return p;}
+    if(w==SOUTHEAST_ASIA){p.five(106,30,3,2,45);p.five(74,1,0,0,97);p.five(0,1,20,34,-10);p.five(30,-18,-8,12,6);p.five(10,2,14,2,-8);return p;}
+    if(w==FIRST_AUSTRALIA){p.five(228,56,0,0,125);p.five(22,8,6,0,90);p.five(1,2,8,2,10);p.five(56,-6,0,-6,2);p.five(4,1,14,16,20);return p;}
+    if(w==MELANESIA){p.five(272,44,0,0,115);p.five(1,92,6,0,96);p.five(0,1,4,2,6);p.five(54,-6,4,2,2);p.five(4,1,20,14,12);return p;}
+    if(w==POLYNESIA){p.five(134,30,2,2,90);p.five(24,8,0,0,95);p.five(0,1,8,10,-2);p.five(36,-6,0,4,2);p.five(10,4,16,8,0);return p;}
+    p.five(118,32,2,6,45);p.five(88,0,0,0,96);p.five(0,1,14,24,-4);p.five(18,2,8,4,0);p.five(16,3,6,4,0);return p;
+}
+// ---- somebody ----
+export struct Somebody { int number;int place_;int other;int sex;int years;int cheek;int jaw_;int nose_;int eye;int lip;int neck_;int ear_;int style;int long_;int melanin;
+    // Where their people are from: one place, or two, taking after each in some things.
+    Somebody from(int place__){self.place_=place__;self.other=-1;return self;}
+    Somebody mixed(int a,int b){self.place_=a;self.other=b;return self;}
+    Somebody woman(){self.sex=1;return self;}
+    Somebody man(){self.sex=0;return self;}
+    Somebody aged(int years){self.years=fx_max(years,18);return self;}      // nobody can be made who is not grown
+    Somebody cheeks(int which){self.cheek=which;return self;}
+    Somebody jaw(int which){self.jaw_=which;return self;}
+    Somebody nose(int which){self.nose_=which;return self;}
+    Somebody eyes(int which){self.eye=which;return self;}
+    // Everybody has their own two ears already. This changes one thing about both, and leaves the rest theirs.
+    Somebody ears(int which){self.ear_=which;return self;}
+    Somebody neck(int which){self.neck_=which;return self;}
+    Somebody lips(int which){self.lip=which;return self;}
+    // How coiled hair is made up, or how close cropped hair is clipped at the sides, is left to chance unless it is changed after done().
+    Somebody hair(int style,int millimetres){self.style=style;self.long_=millimetres;return self;}
+    Somebody skin(int melanin){self.melanin=fx_clamp(melanin,20,360);return self;}
+    Looks_ done(){return made_up(self);}
+}
+export Somebody somebody(int number){return new Somebody{number:number,place_:-1,other:-1,sex:-1,years:-1,cheek:0,jaw_:0,nose_:0,eye:0,lip:0,neck_:0,ear_:0,style:-1,long_:-1,melanin:-1};}
+export Looks_ anybody(int number){return somebody(number).done();}
+export Looks_ anybody_from(int place__,int number){return somebody(number).from(place__).done();}
+Looks_ made_up(Somebody a){
+    // Each part of somebody has a chance of its own, so that asking for one thing does not change the others.
+    EarChance c=ear_chance(a.number*7919+101);EarChance f=ear_chance(a.number*7919+103);EarChance k=ear_chance(a.number*7919+107);EarChance d=ear_chance(a.number*7919+109);
+    int one=from_to(c,0,PLACES-1);int two=from_to(c,0,PLACES-1);bool both_=happens(c,18);bool she=c.ratio()<ONE_/2;int years=18+((c.ratio()*34)>>16)+((((c.ratio()*c.ratio())>>16)*40)>>16);
+    // Whoever is asked for by skin alone has people from somewhere such skin is common.
+    if(a.place_<0&&a.melanin>=0){List<int> may=new List<int>();for(int i=0;i<PLACES;i+=1){Homeland_ h=homeland_(i);if(fx_abs(h.n[P_SKIN]-a.melanin)<=h.n[P_SKINS]*3/2+4){may.push(i);}}if(may.len()>0){one=may[one%may.len()];two=may[two%may.len()];}}
+    if(a.place_>=0){one=fx_clamp(a.place_,0,PLACES-1);both_=a.other>=0;two=fx_clamp(a.other,0,PLACES-1);}if(a.sex>=0){she=a.sex==1;}if(a.years>=0){years=a.years;}
+    List<int> p=homeland_(one).n;List<int> r=homeland_(two).n;for(int i=0;i<p.len();i+=1){int take=c.ratio();if(both_){p[i]=p[i]+(((r[i]-p[i])*take)>>16);}}
+    Looks_ w=plain_looks(years);if(she){w=plain_woman(years);}w.seed=(a.number&1048575)+200;w.given_ears(a.number);
+    shaped(w,p,she,f);lived(w,p,k);haired(w,p,she,a,d);if(a.melanin>=0){w.hide.melanin=a.melanin;}asked(w,a,ear_chance(a.number*7919+113));within_reason(w.shape);return w;
+}
+// The bones and the flesh. Spreads are such that whole crowds measure as the survey's did: #1289's own tests check that they do.
+void shaped(Looks_ w,List<int> p,bool she,EarChance c){
+    Shaping s=w.shape;int strong=bell(c,100);                                   // heavy bones go together: brow, jaw and chin
+    int m=100;int apart=0;if(she){m=62;apart=-17;}
+    s.face_wide+=p[P_WIDE]+bell(c,8)-6;if(she){s.face_wide-=4;}s.face_long+=bell(c,5)+3;s.skull_wide=bell(c,27)-20;s.skull_long=bell(c,76)-22;if(she){s.skull_long-=46;}s.skull+=bell(c,10);s.crown=bell(c,36);s.brow_out+=bell(c,14);
+    s.bone+=p[P_BONE]+bell(c,19);s.bone_high=bell(c,38);s.bone_wide=bell(c,26)+p[P_BONE]/2;s.hollow=fx_max(bell(c,36)-8,0);s.flesh+=bell(c,28)+4;if(she){s.flesh+=8;s.hollow=s.hollow*7/10;}
+    s.jaw_wide+=bell(c,185)+strong*50/100+22;if(she){s.jaw_wide+=bell(c,100)-88;}s.jaw_low+=bell(c,44);s.jaw_back=bell(c,46);s.jaw_square=bell(c,46)+strong*24/100*m/100;s.chin_long+=bell(c,30);s.chin_out=bell(c,23)+strong*5/100;s.chin_wide+=bell(c,92)+strong*18/100;if(happens(c,14)){s.cleft=from_to(c,40,150);}
+    s.nose_wide+=p[P_NOSE]+bell(c,24);if(she){s.nose_wide+=24;}s.nose_out+=p[P_OUT]+bell(c,20)-6;if(she){s.nose_out+=8;}s.nose_long+=-p[P_SHORT]+bell(c,20);s.hump+=p[P_HUMP]+bell(c,18);s.root+=p[P_ROOT]+bell(c,6);s.ridge_wide+=p[P_NOSE]/4+bell(c,13);s.tip_up+=bell(c,13)-22;s.tip_full+=p[P_NOSE]/5+bell(c,10);s.nose_lean=bell(c,6);
+    s.ridge+=(p[P_RIDGE]+strong*16/100)*m/100+bell(c,14);s.brow_high+=bell(c,18)+4;s.brow_arch+=bell(c,13);s.brow_tilt=bell(c,13);s.brow_thick+=bell(c,26)-8+(p[P_BEARD]-80)/4;s.brow_gap+=bell(c,11);
+    s.ear_size+=bell(c,7);s.ear_out+=bell(c,13);s.lobe=bell(c,14);s.ear_tilt=bell(c,4);
+    s.hood=fx_max(p[P_HOOD]+bell(c,18),-10);s.fold=fx_clamp(p[P_FOLD]+bell(c,18)-6,0,100);if(p[P_FOLD]<12){s.fold=fx_max(s.fold-16,0);}s.eye_deep+=p[P_DEEP]+bell(c,9);s.eye_apart=bell(c,36)+p[P_MOUTH]/2+apart;s.eye_open+=bell(c,13)+20;s.eye_tilt+=bell(c,11)+p[P_FOLD]/8;s.eye_wide+=bell(c,14);
+    s.lip_up+=p[P_LIPS]+bell(c,23);s.lip_low+=p[P_LIPS]*8/10+bell(c,20);s.mouth_wide+=p[P_MOUTH]+bell(c,34)-20;if(she){s.mouth_wide+=30;s.jaw_wide-=40;}s.bow+=bell(c,30);s.neck+=bell(c,78)+strong*36/100;s.neck_long+=bell(c,78)+10;s.traps+=bell(c,42)+strong*20/100*m/100;s.slope=bell(c,90);s.broad+=bell(c,64)+strong*20/100;s.cords=bell(c,38)-s.flesh/3;s.apple=0;if(!she){s.apple=fx_max(38+bell(c,30)-fx_max(s.flesh,0)/3,0);}
+}
+// Skin, and what a life has done to it; and how they show what they feel.
+void lived(Looks_ w,List<int> p,EarChance c){
+    int tan=0;w.life=new Life{sun:fx_clamp(34+bell(c,24),0,100),smoke:0,tired:fx_clamp(16+bell(c,17),0,90),smiles:fx_clamp(48+bell(c,24),0,100),frowns:fx_clamp(36+bell(c,24),0,100)};if(happens(c,17)){w.life.smoke=from_to(c,15,90);}tan=(w.life.sun-34)/6;
+    int m=fx_clamp(p[P_SKIN]+bell(c,p[P_SKINS])+tan,24,345);
+    int spots=0;if(happens(c,p[P_FRECKLES]*2)){spots=from_to(c,15,85);}w.hide=new Hide{melanin:m,oil:fx_clamp(6+bell(c,17)-fx_max(w.age.years()-50,0),-60,40),freckles:spots,ruddy:fx_clamp(p[P_RUDDY]+bell(c,12),0,70),smooth:fx_clamp(w.hide.smooth+bell(c,16),0,100)};
+    w.iris=1;int e=percent(c);if(e<p[P_BLUE]){w.iris=0;}else if(e<p[P_BLUE]+p[P_GREEN]){w.iris=2;}
+    w.manner=new Manner{shows:fx_clamp(88+bell(c,24),25,130),brow:fx_clamp(100+bell(c,15),60,135),mouth:fx_clamp(100+bell(c,12),65,130),lopsided:fx_max(bell(c,14),0),guarded:fx_max(bell(c,20)-8,0)};
+}
+void haired(Looks_ w,List<int> p,bool she,Somebody a,EarChance c){
+    Mane m=w.mane;int y=w.age.years();int kind=percent(c);bool coils=kind>=100-p[P_COILED];bool straight=kind<p[P_STRAIGHT];
+    // Colour: black, through browns, to fair and red.
+    int tint=percent(c);int light=c.ratio();m.red=520;m.green=410;m.blue=365;
+    if(tint<p[P_RED]){m.red=4300+light/40;m.green=1700+light/90;m.blue=760+light/300;}
+    else if(tint<p[P_RED]+p[P_FAIR]){m.red=3200+light/26;m.green=2050+light/34;m.blue=1150+light/50;}
+    else if(tint>=p[P_BLACK]){int b=light;m.red=800+((b*1500)>>16);m.green=540+((b*860)>>16);m.blue=420+((b*430)>>16);}
+    int from=38+bell(c,7);m.grey=fx_clamp((y-from)*(16+from_to(c,0,12))/10,0,97);m.lash=fx_max(m.lash+bell(c,16),0);m.recede=0;m.beard=0;
+    int way=percent(c);int style=CROPPED;int long_=from_to(c,8,100);
+    if(she){style=FALLING;if(way>=58){style=TIED_BACK;}if(way>=86){style=CROPPED;}if(way>=98){style=SHAVEN;}}
+    else{if(way>=74){style=SHAVEN;}if(way>=88){style=FALLING;}if(way>=94){style=TIED_BACK;}}
+    // Coiled hair stands as it grows, or is drawn back, or is made into plaits, twists, locs or rows.
+    m.fade=0;m.apart=from_to(c,125,230);m.rope=PLAITED_;int made=percent(c);if(made>=55){m.rope=TWISTED_;}if(made>=78){m.rope=LOCKED_;}
+    if(coils&&style!=SHAVEN&&style!=TIED_BACK){int how=percent(c);style=COILED;if(she){if(how>=44){style=BRAIDED_;}if(how>=78){style=ROWS_;}}else{if(how>=76){style=BRAIDED_;}if(how>=88){style=ROWS_;}}}
+    if(!she&&happens(c,46)){m.fade=from_to(c,45,94);}
+    if(a.style>=0){style=a.style;}
+    if(style==FALLING){long_=from_to(c,115,340);if(!she){long_=from_to(c,130,250);}m.wave=from_to(c,24,78);if(straight){m.wave=from_to(c,0,14);}else if(happens(c,42)){m.wave=from_to(c,112,195);}m.part=0;if(happens(c,62)){m.part=from_to(c,60,230);if(happens(c,40)){m.part=-m.part;}}m.fringe=0;if(she&&straight&&happens(c,26)){m.fringe=1;m.part=0;}}
+    if(style==COILED){long_=from_to(c,5,30);if(!she){long_=from_to(c,3,13);}if(happens(c,14)){long_=from_to(c,30,52);}}if(style==BRAIDED_){long_=from_to(c,110,320);if(!she){long_=from_to(c,60,190);}if(m.rope==LOCKED_){m.apart=fx_max(m.apart,170);}}if(style==ROWS_){long_=from_to(c,0,210);m.apart=from_to(c,130,210);if(m.rope==LOCKED_){m.rope=PLAITED_;}}if(a.long_>=0){long_=a.long_;}m.style=style;m.long_=long_;
+    if(!she){
+        int bald=percent(c);if(y>27&&bald<58){m.recede=fx_clamp((y-27)*(20+from_to(c,0,150))/100,0,82);}if(m.recede>48&&style!=CROPPED&&style!=SHAVEN&&style!=COILED&&a.style<0){m.style=CROPPED;m.long_=0;}
+        int b=percent(c);int thick=p[P_BEARD];if(b<24){m.beard=fx_min(34*thick/100,60);m.beard_long=8;}else if(b<42){m.beard=fx_min(66*thick/100,85);m.beard_long=from_to(c,34,58);}else if(b<47){m.beard=fx_min(70*thick/100,85);m.beard_long=from_to(c,60,110);}else{m.beard=10*thick/100;m.beard_long=4;}
+    }
+}
+// What was asked for by name: the numbers that make it so, a little different in everybody.
+void asked(Looks_ w,Somebody a,EarChance c){
+    Shaping s=w.shape;int by=bell(c,8);
+    if(a.cheek==LOW_CHEEKS){s.bone_high=-60+by;s.bone=fx_min(s.bone,6);s.flesh=fx_max(s.flesh,8);}if(a.cheek==HIGH_CHEEKS){s.bone_high=72+by;s.bone+=40;s.hollow=fx_max(s.hollow,46);}if(a.cheek==WIDE_CHEEKS){s.bone_wide=70+by;s.bone=fx_max(s.bone,20);}if(a.cheek==FLAT_CHEEKS){s.bone=-52+by;s.bone_wide=-28;s.hollow=0;}
+    if(a.cheek==SHARP_CHEEKS){s.bone=54+by;s.bone_high=34;s.hollow=128+by*2;s.flesh=fx_min(s.flesh,-34);}if(a.cheek==FULL_CHEEKS){s.hollow=0;s.flesh=fx_max(s.flesh,58+by);}
+    int base=-60;if(w.she){base=-190;}
+    if(a.jaw_==ROUND_JAW){s.jaw_square=-34;s.jaw_wide=base+50+by;s.jaw_low=-30;s.chin_long=-24;s.chin_wide=base/2+40;}if(a.jaw_==SQUARE_JAW){s.jaw_square=96+by;s.jaw_wide=base+150+by;s.jaw_low=26;s.jaw_back=20;s.chin_wide=base/2+130;}
+    if(a.jaw_==POINTED_JAW){s.jaw_square=-22;s.jaw_wide=base-150+by;s.chin_wide=-190+by;s.chin_out=20;s.chin_long=fx_max(s.chin_long,4);}if(a.jaw_==LONG_JAW){s.chin_long=66+by;s.jaw_low=50;s.face_long+=7;}
+    if(a.jaw_==WIDE_JAW){s.jaw_wide=base+210+by;}if(a.jaw_==NARROW_JAW){s.jaw_wide=base-170+by;s.jaw_square=-10;}if(a.jaw_==SOFT_JAW){s.jaw_square=-44;s.flesh=fx_max(s.flesh,24);s.chin_out=-34+by;}if(a.jaw_==STRONG_JAW){s.jaw_square=62+by;s.jaw_low=30;s.chin_out=42+by;s.chin_long=fx_max(s.chin_long,16);}
+    if(a.nose_==BROAD_NOSE){s.nose_wide=62+by*2;s.tip_full=fx_max(s.tip_full,16);}if(a.nose_==NARROW_NOSE){s.nose_wide=-62+by;s.ridge_wide=-20;}if(a.nose_==ARCHED_NOSE){s.hump=38+by;s.nose_out=fx_max(s.nose_out,14);}if(a.nose_==SCOOPED_NOSE){s.hump=-32+by;s.tip_up=30;}
+    if(a.nose_==LONG_NOSE){s.nose_long=36+by;s.nose_out=fx_max(s.nose_out,18);s.tip_up=fx_min(s.tip_up,0);}if(a.nose_==SMALL_NOSE){s.nose_long=-34;s.nose_out=-34+by;s.nose_wide=fx_min(s.nose_wide,-30);}if(a.nose_==LOW_NOSE){s.root=22;s.ridge_wide=20;s.nose_out=-42+by;s.hump=-16;}
+    if(a.eye==HOODED_EYES){s.hood=52+by;}if(a.eye==DEEP_EYES){s.eye_deep=22;s.ridge+=16;s.hood=fx_min(s.hood,8);}if(a.eye==ROUND_EYES){s.eye_open=34+by;s.eye_wide=-2;s.hood=0;}if(a.eye==NARROW_EYES){s.eye_open=-26+by;}if(a.eye==FOLDED_EYES){s.fold=74+by*2;s.hood=fx_max(s.hood,24);}if(a.eye==UPTURNED_EYES){s.eye_tilt=28+by;}
+    if(a.ear_>0){eared(w.left,a.ear_);eared(w.right,a.ear_);}
+    int nb=0;if(w.she){nb=-140;}
+    if(a.neck_==SLENDER_NECKED){s.neck=nb-90+by;s.traps=-46;s.neck_long=fx_max(s.neck_long,36);s.broad=fx_min(s.broad,-40);s.cords=26;}if(a.neck_==THICK_NECKED){s.neck=nb+130+by;s.neck_long=-20;s.traps=fx_max(s.traps,16);}if(a.neck_==LONG_NECKED){s.neck_long=210+by;s.traps=-24;}
+    if(a.neck_==SHORT_NECKED){s.neck_long=-120+by;s.neck=fx_max(s.neck,nb+30);}if(a.neck_==STRONG_NECKED){s.traps=98+by;s.neck=nb+90;s.broad=100;s.slope=-20;s.cords=44;}
+    if(a.lip==FULL_LIPS){s.lip_up=58+by*2;s.lip_low=48+by;}if(a.lip==THIN_LIPS){s.lip_up=-32+by;s.lip_low=-28;}if(a.lip==WIDE_LIPS){s.mouth_wide=54+by;}if(a.lip==BOWED_LIPS){s.bow=104+by*2;}
+}
+void eared(Ear e,int which){
+    if(which==JOINED_LOBES){e.joined=100;}if(which==FREE_LOBES){e.joined=0;e.lobe=fx_max(e.lobe,6);}if(which==LONG_LOBES){e.lobe=80;e.joined=0;}if(which==POINTED_EARS){e.knob=100;}if(which==STANDING_EARS){e.out=46;}if(which==SMALL_EARS){e.size=-14;}if(which==LARGE_EARS){e.size=15;}
+}
+// However chance falls, nobody goes past what a face can be, and everybody keeps the proportions of somebody grown.
+void within_reason(Shaping s){
+    s.nose_wide=fx_clamp(s.nose_wide,-100,130);s.nose_out=fx_clamp(s.nose_out,-66,58);s.nose_long=fx_clamp(s.nose_long,-56,60);s.hump=fx_clamp(s.hump,-46,64);s.root=fx_clamp(s.root,-24,40);s.ridge_wide=fx_clamp(s.ridge_wide,-40,60);s.tip_full=fx_clamp(s.tip_full,-40,60);
+    s.jaw_wide=fx_clamp(s.jaw_wide,-460,235);s.jaw_low=fx_clamp(s.jaw_low,-84,90);s.jaw_square=fx_clamp(s.jaw_square,-60,110);s.chin_long=fx_clamp(s.chin_long,-70,80);s.chin_wide=fx_clamp(s.chin_wide,-210,170);
+    // Over a jaw as wide as the face the cheek cannot fall in: it would leave the bone standing out like a rim.
+    int broad_=fx_max(s.jaw_wide-20,0);s.hollow=fx_clamp(s.hollow,0,fx_max(136-broad_*6/10,0));s.flesh=fx_max(s.flesh,broad_*30/100-58);
+    s.face_wide=fx_clamp(s.face_wide,-22,16);s.face_long=fx_clamp(s.face_long,-14,16);s.flesh=fx_clamp(s.flesh,-58,92);s.eye_open=fx_clamp(s.eye_open,-28,36);s.eye_apart=fx_clamp(s.eye_apart,-62,72);s.brow_thick=fx_clamp(s.brow_thick,-84,60);s.lip_up=fx_clamp(s.lip_up,-46,88);s.lip_low=fx_clamp(s.lip_low,-42,76);s.bow=fx_clamp(s.bow,-70,130);s.ear_out=fx_clamp(s.ear_out,-30,48);s.neck=fx_clamp(s.neck,-260,230);s.neck_long=fx_clamp(s.neck_long,-125,220);s.traps=fx_clamp(s.traps,-56,140);s.slope=fx_clamp(s.slope,-110,190);s.broad=fx_clamp(s.broad,-190,190);s.cords=fx_clamp(s.cords,-60,80);s.apple=fx_clamp(s.apple,0,96);
+    // A high brow over a small, short face with large eyes is a child's. Here the face keeps its length below the eyes.
+    s.crown=fx_min(s.crown,60);if(s.face_long<-6){s.crown=fx_min(s.crown,20);s.eye_open=fx_min(s.eye_open,20);s.chin_long=fx_max(s.chin_long,-40);}
+}

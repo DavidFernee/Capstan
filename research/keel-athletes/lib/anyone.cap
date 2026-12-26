@@ -1,0 +1,23 @@
+// Keel athletes: anyone. A whole person from a number: build, age, face, skin, hair and eyes, all invented and always the same for the number.
+//
+//   Athlete a=anyone(12,p);  a.pose=...;  a.enter(camera);
+//
+// They come dressed for training. Builds spread about as adults' do, the active ones; skin runs evenly from the palest to the deepest.
+// The body alone, before it is weighed.
+export Physique build_of(int n){
+    bool she=chance_(n,1,100)<50;int age=19+chance_(n,2,30)+chance_(n,3,18);int tall=1765+(chance_(n,4,140)+chance_(n,5,140)-140);int bmi=200+chance_(n,6,50)+chance_(n,7,40);if(chance_(n,16,100)<28){bmi+=25+chance_(n,17,60);}if(she){tall-=130;bmi-=11;}Grown kind=Grown.Man;if(she){kind=Grown.Woman;}
+    int skin=50+(n*381+chance_(n,8,160))%880;Physique b=adult_of(kind,tall,bmi*tall/1000*tall/10000,age).trained(180+chance_(n,9,420)+chance_(n,18,330));b.own=n+1;b.shoulder+=chance_(n,19,9)+chance_(n,20,9)-9;b.hip+=chance_(n,21,7)-3;b.legs+=chance_(n,22,9)+chance_(n,23,9)-9;b.melanin=skin;return b;}
+export Athlete anyone(int n,Paints p){
+    Physique b=build_of(n);bool she=b.woman;int age=b.age.years();int skin=b.melanin;Athlete a=athlete(b,n);a.l.smile=40+chance_(n,23,200);
+    int c=chance_(n,10,100);a.hair=0x15100E;a.eyes=0x3A2616;if(skin<520){a.hair=0x2A1C15;a.eyes=0x4A3220;}
+    if(skin<260){a.hair=0x3E2A1D;if(c<42){a.hair=0x7A5636;}if(c<22){a.hair=0xB08C58;}if(c>90){a.hair=0x7C3C1E;}int e=chance_(n,11,100);if(e<70){a.eyes=0x6B7A5A;}if(e<45){a.eyes=0x6E8C9A;}}
+    int cut=chance_(n,12,3);a.cut=SHORT;if(cut==1){a.cut=CROP;}if(cut==2&&skin>450){a.cut=CURLS;}if(she){a.cut=PONYTAIL;if(cut==1){a.cut=BUN;}if(cut==2){a.cut=BOB;}}
+    if(!she){a.shadow=150+chance_(n,13,550);if(chance_(n,14,100)<22){a.beard=2;}}
+    Hair_of h=hair_of(she,age,skin,n);a.hairdo=h;a.grey=h.grey*10;if(h.colour>=0){a.hair=h.rgb;}
+    int black=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);a.under=black;int k=chance_(n,15,6);int main_=0x35506B;if(k==1){main_=0x7A2F36;}if(k==2){main_=0x3F5B45;}if(k==3){main_=0xD8D5CB;}if(k==4){main_=0x2B2D33;}if(k==5){main_=0xB9812E;}
+    a.top=kit_(p,0,main_,main_,main_,0,0);a.bottoms=kit_(p,0,0x22252B,0x22252B,0x22252B,0,0);a.leg=170;a.loose=4;a.socks=kit_(p,0,0xE6E5E0,0xE6E5E0,0xE6E5E0,0,0);a.sock_top=300;return a;}
+export int chance_(int n,int k,int most){return dice(n*31+7,k)*most/1024;}
+// Standing at rest, the weight a little more on one leg; the arms hang as near as this body lets them.
+export Stance easy(Physique b){Stance p=standing_pose();int out=20+m_min(b.fat,1300)*12/1000+b.muscle*7/1000;if(b.woman){out+=5;}for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*out,-97,-4);p.forearm(s,a*(out-6-m_min(b.fat,900)*5/1000),-94,20+a*3);p.hand(s,a*4,-96,16);p.palm(s,-a*96,0,-20);p.fingers(s,300,100,280);p.thigh(s,a*(6+b.fat*3/1000),-99,2+a*2);p.shin(s,a*2,-99,-3);}return p;}
+// Standing, with one forearm held across so that the back of the hand is seen.
+export Stance showing(){Stance p=standing_pose();p.upper_arm(LEFT_SIDE,18,-92,26);p.forearm(LEFT_SIDE,-46,22,84);p.hand(LEFT_SIDE,-70,22,62);p.palm(LEFT_SIDE,-55,-10,-70);p.fingers(LEFT_SIDE,170,300,200);p.fingers(RIGHT_SIDE,260,120,200);return p;}

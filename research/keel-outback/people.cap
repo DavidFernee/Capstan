@@ -1,0 +1,157 @@
+// The Big Wet: people. Everybody in it, made by Keel's athletes (research/keel-athletes) from bones, muscle, skin and cloth, and laid out for a game.
+//
+//   Laid_ p=laid_person(3,paints());   p.near(...)          a minute or two each, once, by programs/people.cap
+//
+// A person is made in the rest pose of `borne_of`, carried by its 64 bones into the way the game's own rest stands (arms at the sides), and drawn to the
+// lengths of that rest. The page bends skin by 25 moves: the thirteen bones the game works out, and twelve that lie at a joint and turn half as far
+// as it does, so that an elbow or a knee keeps its thickness. Every corner follows two of them.
+//
+// Nobody here is a likeness of a real person. What they wear is by eye, and no army's pattern or badge.
+export const int CAST_=9;
+// Bones as the page has them: 0 hips, 1 chest, 2 head, upper arm and forearm of the left 3 4 and right 5 6, thigh shin foot 7 8 9 and 10 11 12; then half way: 13 the waist,
+// 14 the neck, and by sides shoulders 15 16, elbows 17 18, hips 19 20, knees 21 22, ankles 23 24.
+export const int PAGE_BONES=25;
+const int IS_CLOTH=12;const int IS_SKIN=13;const int IS_CAMO=19;const int IS_HAIR=20;const int IS_EYE=21;const int IS_BOOT=22;
+export struct Role_ { int who;bool she;int tall;int kg;int age;int fit;int melanin;int place;int cut;int hair;int eyes;int shirt;int trousers;int boot;int web;int seed; }
+export Role_ role_(int i){
+    Role_ p=new Role_{who:i,she:false,tall:1810,kg:86,age:35,fit:760,melanin:215,place:EUROPE_NORTH,cut:CROP,hair:0x3A2A20,eyes:0x5E7A82,shirt:0x59604A,trousers:0x5E5C46,boot:0x4A3826,web:0x3E3D2E,seed:41};
+    if(i==1){p.she=true;p.tall=1690;p.kg=64;p.age=33;p.fit=720;p.melanin=390;p.place=NORTH_AFRICA;p.cut=BUN;p.hair=0x1A1310;p.eyes=0x4A3020;p.seed=118;p.shirt=0x5C6350;p.trousers=0x5A5945;}
+    if(i==2){p.tall=1830;p.kg=90;p.age=29;p.melanin=700;p.place=POLYNESIA;p.cut=CROP;p.hair=0x15100E;p.eyes=0x33211A;p.seed=77;}
+    if(i==3){p.she=true;p.tall=1665;p.kg=60;p.age=26;p.fit=700;p.melanin=140;p.place=EUROPE_NORTH;p.cut=BUN;p.hair=0x6A4326;p.eyes=0x66805C;p.seed=203;}
+    if(i==4){p.tall=1760;p.kg=84;p.age=44;p.fit=560;p.melanin=240;p.place=EUROPE_SOUTH;p.hair=0x4A3E34;p.eyes=0x4E3A28;p.seed=310;}
+    if(i>=2&&i<5){p.shirt=0x646A50;p.trousers=0x5C5C46;}
+    if(i>=5){p.boot=0x211D1A;p.web=0x2C2820;p.hair=0x17110E;p.eyes=0x33211A;p.cut=CROP;p.seed=400+i*13;p.fit=560;
+        if(i==5){p.tall=1720;p.kg=68;p.age=27;p.melanin=420;p.place=SOUTHEAST_ASIA;p.shirt=0x33373A;p.trousers=0x4C4636;}if(i==6){p.tall=1790;p.kg=86;p.age=36;p.melanin=230;p.place=EUROPE_NORTH;p.shirt=0x463E34;p.trousers=0x2E3233;}
+        if(i==7){p.tall=1690;p.kg=74;p.age=43;p.melanin=520;p.place=MELANESIA;p.shirt=0x3A4146;p.trousers=0x50503E;}if(i==8){p.tall=1755;p.kg=66;p.age=23;p.melanin=330;p.place=CENTRAL_ASIA;p.shirt=0x504536;p.trousers=0x3A352D;}}
+    return p;}
+export Athlete recruit(int i,Paints p,int coarse){Role_ q=role_(i);Grown g=Grown.Man;if(q.she){g=Grown.Woman;}Physique b=adult_of(g,q.tall,q.kg,q.age).trained(q.fit);b.melanin=q.melanin;b.own=q.seed;Athlete a=athlete(b,q.seed);
+    Somebody s=somebody(q.seed).from(q.place).aged(q.age).skin(26+q.melanin*330/1000);if(q.she){s=s.woman();}else{s=s.man();}Looks_ l=s.done();l.life.sun=30;l.life.smoke=0;l.life.tired=0;l.life.frowns=20;a.l.given=l;
+    a.cut=q.cut;a.hair=q.hair;a.eyes=q.eyes;a.shadow=0;if(!q.she){a.shadow=m_min(260+(q.seed*37)%300,420);}if(q.age>42){a.grey=220;}a.l.smile=10;
+    a.top=outfit_(p,0,q.shirt,q.shirt,dim_(q.shirt,92),0,2);a.bottoms=outfit_(p,0,q.trousers,q.trousers,dim_(q.trousers,92),0,2);a.under=outfit_(p,0,0x3A3C32,0x3A3C32,0x3A3C32,0,0);a.socks=a.under;a.sock_top=100;
+    a.sleeve=575;a.hem=-70;a.neck=68;a.ease=15;a.leg=815;a.loose=6;a.shoe=new Shoe{upper:q.boot,sole:0x15140F,trim:dim_(q.boot,80),kind:2};a.coarse=coarse;return a;}
+int outfit_(Paints p,int style,int a,int b,int c,int number,int cloth){return p.kit(new Strip_{style:style,a:a,b:b,c:c,number:number,cloth:cloth});}
+export int dim_(int rgb,int by){return (m_min(((rgb>>16)&255)*by/100,255)<<16)|(m_min(((rgb>>8)&255)*by/100,255)<<8)|m_min((rgb&255)*by/100,255);}
+// ---- from the athletes' rest to the game's
+// The game's joints at rest, mm, facing -x, left +z, as research/keel-k7/lib/people/skin.cap has them: hip, chest, head; shoulder, elbow, wrist; hip, knee, ankle.
+P3 there_(int j,int s){int m=1-2*s;if(j==0){return p3(0,1430,185*m);}if(j==1){return p3(0,1170,290*m);}if(j==2){return p3(0,920,370*m);}if(j==3){return p3(0,930,95*m);}if(j==4){return p3(0,510,105*m);}return p3(10,90,110*m);}
+Stance at_sides_(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int m=1-2*s;p.upper_arm(s,105*m,-260,0);p.forearm(s,80*m,-250,0);p.hand(s,60*m,-250,10);p.thigh(s,10*m,-420,0);p.shin(s,5*m,-420,-10);p.foot(s,15*m,0,98);p.knee(s,8*m,0,99);}
+    // The right hand closes round a grip, the left is half turned to lie under a barrel.
+    p.palm(RIGHT_SIDE,94,0,-12);p.fingers(RIGHT_SIDE,640,40,520);p.palm(LEFT_SIDE,-72,0,68);p.fingers(LEFT_SIDE,520,90,300);return p;}
+// One stretch of a limb, from where it is to where it should be; past its ends it is only moved.
+export struct Bar_ { P3 a;P3 b;P3 to;P3 way_;int l;int want;
+    P3 put(P3 p){P3 d=less(p,self.a);int t=dot_(d,self.way_);int u=t;if(t>=self.l){u=t-self.l+self.want;}else if(t>0){u=t*self.want/self.l;}P3 q=along_by(d,self.way_,u-t);return p3(q.x+self.to.x,q.y+self.to.y,q.z+self.to.z);}}
+P3 turned_(P3 p){return p3(-p.z,p.y,p.x);}
+P3 full_(P3 p){return p3(p.x*PER_MM,p.y*PER_MM,p.z*PER_MM);}
+Bar_ bar_(P3 a,P3 b,P3 c,P3 d){return new Bar_{a:a,b:b,to:c,way_:one_long(less(b,a)),l:far_apart(a,b),want:far_apart(c,d)};}
+export struct Laid_ { Role_ who;Athlete a;Borne w;Rig now;List<int> moves;List<Bar_> bars;P3 hips;P3 tops;P3 soles;List<int> tone;Paints paints;
+    // Where a place on bone b, in the page's order and with no half ones, is in the game's rest.
+    P3 warped(int b,P3 p){
+        if(b<3){int span=m_max(self.tops.y-self.hips.y,1);int t=m_clamp((p.y-self.hips.y)*1024/span,-600,1024);int y=p.y-self.tops.y+1430*PER_MM;if(p.y<self.tops.y){y=930*PER_MM+(p.y-self.hips.y)*500*PER_MM/span;}return p3(p.x-self.hips.x-(self.tops.x-self.hips.x)*m_max(t,0)/1024,y,p.z);}
+        if(b<7){return self.bars[b-3].put(p);}int s=(b-7)/3;int k=(b-7)%3;if(k<2){return self.bars[4+s*2+k].put(p);}P3 f=there_(5,s);P3 o=turned_(self.now.foot[s].o);return p3(p.x-o.x+f.x*PER_MM,p.y,p.z-o.z+f.z*PER_MM);}
+    P3 settle(P3 p,List<int> w,int o){int x=0;int y=0;int z=0;for(int b=0;b<PAGE_BONES;b+=1){int k=w[o+b];if(k==0){continue;}for(int e=0;e<2;e+=1){int c=b;if(b>12){c=ends_(b,e);}P3 q=self.warped(c,p);x+=q.x*k;y+=q.y*k;z+=q.z*k;}}return p3((x+1024)>>11,(y+1024)>>11,(z+1024)>>11);}
+    int light(int v){return self.tone[m_clamp(v,0,4095)];}
+}
+// The two bones one of the half ones lies between.
+export int ends_(int b,int e){if(b==13){return e;}if(b==14){return 1+e;}int s=(b-15)%2;int k=(b-15)/2;if(k==0){if(e==0){return 1;}return 3+s*2;}if(k==1){return 3+s*2+e;}if(k==2){if(e==0){return 0;}return 7+s*3;}return 7+s*3+k-3+e;}
+// The athletes' 64 bones as the page's 25, w parts of 1024.
+void shared_out_(List<int> l,int o,int b,int w){
+    if(b==0){l[o]=l[o]+w;return;}if(b==1){l[o+13]=l[o+13]+w;return;}if(b==2){l[o+1]=l[o+1]+w;return;}if(b==OF_HEAD_){l[o+2]=l[o+2]+w;return;}
+    if(b<OF_HEAD_){int f=BENT_[b-3];int a=1;int c=14;if(f>500){a=14;c=2;f-=500;}int m=w*f/500;l[o+a]=l[o+a]+w-m;l[o+c]=l[o+c]+m;return;}
+    int s=(b-FIRST_SIDE)/SIDE_BONES;int k=(b-FIRST_SIDE)%SIDE_BONES;int to=4+2*s;if(k==IN_SHOULDER){to=15+s;}if(k==IN_UPPER){to=3+2*s;}if(k==IN_ELBOW){to=17+s;}if(k==IN_HIP){to=19+s;}if(k==IN_THIGH){to=7+3*s;}if(k==IN_KNEE){to=21+s;}if(k==IN_SHIN){to=8+3*s;}if(k==IN_ANKLE){to=23+s;}if(k==IN_FOOT){to=9+3*s;}l[o+to]=l[o+to]+w;}
+// Sleeves and trouser legs, which hang off a limb held out, belong to that limb all the way round, and are drawn in some of the way to it.
+void fitted_(Physique b,Rig r,Borne_ e){List<int> p=e.f.pos;Sharer s=sharer(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;
+    for(int i=0;i<p.len();i+=3){P3 v=p3(p[i],p[i+1],p[i+2]);
+        // The cap of a sleeve sits on the shoulder and does not puff.
+        for(int side=0;side<2;side+=1){P3 a=r.upper[side].o;P3 h=r.chest.back(v);P3 j=r.chest.back(a);int out_=h.x-j.x;if(side==1){out_=-out_;}int d=far_apart(v,a);int most=(60-m_clamp((h.y-j.y)*24/m_max(d,1),0,24))*per;if(d<most||d>220*per||h.y<j.y-110*per){continue;}int by=m_clamp((out_+45*per)*1000/(60*per),0,1000)*m_clamp((h.y-j.y+110*per)*1000/(60*per),0,1000)/1000;int now=d-(d-most)*by*84/100000;v=partly_to(a,v,now*1024/d);p[i]=v.x;p[i+1]=v.y;p[i+2]=v.z;}
+        P3 as_=v;P3 best=v;int near=1<<40;int want=0;bool on=false;
+        for(int side=0;side<2;side+=1){for(int k=0;k<4;k+=1){P3 a=r.upper[side].o;P3 c=r.fore[side].o;int wide=72;int end_=64;if(k==1){a=c;c=r.hand[side].o;wide=64;end_=45;}if(k==2){a=r.thigh[side].o;c=r.shin[side].o;wide=100;end_=80;}if(k==3){a=r.shin[side].o;c=r.foot[side].o;wide=80;end_=62;}
+            int l=far_apart(a,c);int t=dot_(less(v,a),one_long(less(c,a)));if(k%2==0&&t<l*36/100){continue;}int u=m_clamp(t,0,l);P3 at_=partly_to(a,c,u*1024/l);int d=far_apart(v,at_);if(d<near){near=d;best=at_;want=(wide+(end_-wide)*u/l)*per;on=d<230*per;if(k%2==0){int soft_=m_clamp((t-l*36/100)*1000/(l*24/100),0,1000);want=want+(m_max(d,want)-want)*(1000-soft_)/1000;}}}}
+        if(on){int in_=m_min(near,46*per);as_=partly_to(best,v,in_*1024/m_max(near,1));if(near>want){v=partly_to(best,v,(want+(near-want)*28/100)*1024/near);p[i]=v.x;p[i+1]=v.y;p[i+2]=v.z;}}s.of(as_);}
+    e.bone=s.bone;e.share=s.share;}
+export Laid_ laid_person(int i,Paints p,int coarse){Athlete a=recruit(i,p,coarse);Borne w=borne_of(a,p);for(int k=0;k<w.l.len();k+=1){if(w.l[k].f.parts.len()>0&&w.l[k].f.parts[0].matter==OF_CLOTH){fitted_(a.b,w.rest,w.l[k]);}}Rig r=w.rigged_in(at_sides_());List<Bar_> l=new List<Bar_>();
+    for(int s=0;s<2;s+=1){l.push(bar_(turned_(r.upper[s].o),turned_(r.fore[s].o),full_(there_(0,s)),full_(there_(1,s))));l.push(bar_(turned_(r.fore[s].o),turned_(r.hand[s].o),full_(there_(1,s)),full_(there_(2,s))));}
+    for(int s=0;s<2;s+=1){l.push(bar_(turned_(r.thigh[s].o),turned_(r.shin[s].o),full_(there_(3,s)),full_(there_(4,s))));l.push(bar_(turned_(r.shin[s].o),turned_(r.foot[s].o),full_(there_(4,s)),full_(there_(5,s))));}
+    List<int> tone=new List<int>();for(int v=0;v<4096;v+=1){tone.push(q_to(q_pow(qn(m_max(v,1),4096),qn(4545,10000)),255));}
+    P3 h=turned_(partly_to(r.thigh[0].o,r.thigh[1].o,512));P3 t=turned_(partly_to(r.upper[0].o,r.upper[1].o,512));return new Laid_{who:role_(i),a:a,w:w,now:r,moves:moves_between(w.rest,r),bars:l,hips:h,tops:t,soles:p3(0,0,0),tone:tone,paints:p};}
+// ---- corners drawn together
+// All the fine corners that share a square of a grid become one, where they are on the whole, facing as they do on the whole and of their usual colour. The slopes come from the
+// fine skin, so a cheek stays round and a sleeve keeps its creases with a tenth of the corners.
+struct Drawn_ { List<int> sum;List<int> w;List<int> stuff;List<int> tri;List<int> slot;List<int> key;int n;
+    int corner(int piece,int gx,int gy,int gz,int stuff){int m=self.slot.len()-1;int a=piece*4096+gx+1500;int b=(gy+1500)*8192+gz+1500;int h=(mix_hash(mix_hash(31,a),b)>>>20)&m;
+        while(self.slot[h]>=0){int e=self.slot[h];if(self.key[e*2]==a&&self.key[e*2+1]==b){return e;}h=(h+1)&m;}self.slot[h]=self.n;self.key.push(a);self.key.push(b);return self.fresh(stuff);}
+    int fresh(int stuff){for(int i=0;i<10;i+=1){self.sum.push(0);}for(int i=0;i<PAGE_BONES;i+=1){self.w.push(0);}if(self.key.len()<self.n*2+2){self.key.push(-1);self.key.push(-1);}self.stuff.push(stuff);self.n+=1;return self.n-1;}
+    void add(int e,P3 p,P3 n,int r,int g,int b,List<int> w,int o){int q=e*10;List<int> s=self.sum;s[q]=s[q]+p.x;s[q+1]=s[q+1]+p.y;s[q+2]=s[q+2]+p.z;s[q+3]=s[q+3]+n.x;s[q+4]=s[q+4]+n.y;s[q+5]=s[q+5]+n.z;s[q+6]=s[q+6]+r;s[q+7]=s[q+7]+g;s[q+8]=s[q+8]+b;s[q+9]=s[q+9]+1;for(int i=0;i<PAGE_BONES;i+=1){if(w[o+i]>0){self.w[e*PAGE_BONES+i]=self.w[e*PAGE_BONES+i]+w[o+i];}}}
+    void face(int a,int b,int c){if(a!=b&&b!=c&&a!=c){self.tri.push(a);self.tri.push(b);self.tri.push(c);}}
+    // What cloth follows, evened out over a hand's breadth: next to each other at an armpit are places that the arm took and places that it did not, and cloth can't tear.
+    void settled(int turns){for(int i=0;i<self.n;i+=1){int all=0;for(int b=0;b<PAGE_BONES;b+=1){all+=self.w[i*PAGE_BONES+b];}all=m_max(all,1);for(int b=0;b<PAGE_BONES;b+=1){self.w[i*PAGE_BONES+b]=self.w[i*PAGE_BONES+b]*65536/all;}}
+        List<int> many=new List<int>(self.n,0);List<int> o=new List<int>(self.n*PAGE_BONES,0);for(int turn=0;turn<turns;turn+=1){for(int i=0;i<o.len();i+=1){o[i]=0;}for(int i=0;i<self.n;i+=1){many[i]=0;}
+            for(int t=0;t<self.tri.len();t+=1){int a=self.tri[t];int c=self.tri[t/3*3+(t+1)%3];if(!cloth_(self.stuff[a])||!cloth_(self.stuff[c])){continue;}many[a]=many[a]+1;many[c]=many[c]+1;for(int b=0;b<PAGE_BONES;b+=1){int u=self.w[a*PAGE_BONES+b];int v=self.w[c*PAGE_BONES+b];if(u!=v){int m=o[c*PAGE_BONES+b];o[c*PAGE_BONES+b]=m+u-v;o[a*PAGE_BONES+b]=o[a*PAGE_BONES+b]+v-u;}}}
+            for(int i=0;i<self.n;i+=1){if(many[i]>0){for(int b=0;b<PAGE_BONES;b+=1){int m=o[i*PAGE_BONES+b];if(m!=0){self.w[i*PAGE_BONES+b]=self.w[i*PAGE_BONES+b]+m/(many[i]*3/2+1);}}}}}}
+    // Into a model. Quarters of a millimetre.
+    void into(Pack k){List<int> to=new List<int>(self.n,-1);Table_ seen=pairs_(self.tri.len()/3+8);
+        for(int t=0;t<self.tri.len();t+=3){int a=self.tri[t];int b=self.tri[t+1];int c=self.tri[t+2];int lo=m_min(a,m_min(b,c));int hi=m_max(a,m_max(b,c));int mid=a+b+c-lo-hi;int two=lo*200000+mid;if(seen.find(two,hi)>=0){continue;}seen.put(two,hi,1);
+            for(int e=0;e<3;e+=1){int i=self.tri[t+e];if(to[i]<0){to[i]=k.rgb.len();self.one_into(k,i);}k.tri.push(to[i]);}}}
+    void one_into(Pack k,int i){int q=i*10;List<int> s=self.sum;int n=m_max(s[q+9],1);for(int j=0;j<3;j+=1){k.pos.push(near_unit_(s[q+j],n*8));}k.face_.push(small_way(oct_of(s[q+3],s[q+4],s[q+5])));k.rgb.push(((s[q+6]/n)<<16)|((s[q+7]/n)<<8)|(s[q+8]/n));k.stuff.push(self.stuff[i]);
+        // The three bones it follows most, the least of them less by what a fourth would have had, so that nothing jumps where one takes another's place.
+        List<int> who=new List<int>(4,0);List<int> much=new List<int>(4,0);for(int b=0;b<PAGE_BONES;b+=1){int v=self.w[i*PAGE_BONES+b];int j=3;if(v<=much[3]){continue;}while(j>0&&v>much[j-1]){much[j]=much[j-1];who[j]=who[j-1];j-=1;}much[j]=v;who[j]=b;}
+        int all=m_max(much[0]+much[1]+much[2]-much[3]*3,1);int second=(much[1]-much[3])*255/all;int third=(much[2]-much[3])*255/all;k.bone.push(who[0]|((who[2]&7)<<5)|(who[1]<<8)|((who[2]>>3)<<13)|(second<<16)|(third<<24));}
+}
+bool cloth_(int stuff){return stuff==IS_CLOTH||stuff==IS_CAMO;}
+int near_unit_(int v,int n){int h=n/2;if(v<0){return -((h-v)/n);}return (v+h)/n;}
+Drawn_ drawn_together_(){return new Drawn_{sum:new List<int>(),w:new List<int>(),stuff:new List<int>(),tri:new List<int>(),slot:new List<int>(1<<20,-1),key:new List<int>(),n:0};}
+int square_(int v,int g){return near_unit_(v,g*8);}
+// How fine a square, quarters of a millimetre. how: 0 close to, 1 far off, 2 your own arms.
+int grid_(int how,int matter,int piece,P3 p,int face){int y=p.y/PER_MM;int x=p.x/PER_MM;bool hand=matter==OF_SKIN&&piece!=face&&y<960;
+    if(how==2){if(hand){return 15;}return 48;}if(how==1){if(piece==face){return 60;}if(hand){return 70;}return 150;}
+    if(matter==OF_EYEBALL){return 6;}if(piece==face){if(x< -45&&y>1455){return 11;}return 30;}if(hand){return 20;}if(matter==OF_SKIN){return 36;}if(matter==OF_RUBBER||matter==OF_PLAIN){return 44;}if(matter==OF_TOOTH){return 10;}return 62;}
+// Skin that is well inside a sleeve, a trouser leg or a shirt is never seen, and is left out.
+bool hidden_(P3 p){int y=p.y/PER_MM;int z=m_abs(p.z)/PER_MM;return !(z>200&&y<985)&&!(z<112&&y>1395);}
+bool on_arm_(List<int> w,int o){return w[o+3]+w[o+4]+w[o+5]+w[o+6]+w[o+17]+w[o+18]>700;}
+// Cloth goes over from one bone to the next little by little: each corner takes some of what its neighbours follow, a few times over, so that no seam at an armpit or a hem tears.
+List<int> cloth_eased_(List<int> w,List<int> tri,int n){for(int turn=0;turn<7;turn+=1){List<int> o=new List<int>(n*PAGE_BONES,0);List<int> many=new List<int>(n,0);
+        for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int a=tri[t+e];int b=tri[t+(e+1)%3];many[a]=many[a]+1;many[b]=many[b]+1;for(int k=0;k<PAGE_BONES;k+=1){int u=w[a*PAGE_BONES+k];int v=w[b*PAGE_BONES+k];if(u>0){o[b*PAGE_BONES+k]=o[b*PAGE_BONES+k]+u;}if(v>0){o[a*PAGE_BONES+k]=o[a*PAGE_BONES+k]+v;}}}}
+        for(int i=0;i<n;i+=1){int sum=0;int most=0;for(int k=0;k<PAGE_BONES;k+=1){int q=i*PAGE_BONES+k;int v=w[q];if(many[i]>0){v=(v+o[q]/many[i])/2;}w[q]=v;sum+=v;if(v>w[i*PAGE_BONES+most]){most=k;}}w[i*PAGE_BONES+most]=w[i*PAGE_BONES+most]+1024-sum;}}return w;}
+// The side of a shirt goes with the chest and not with the arm above it. In the rest pose the arms are held out: what is below the shoulder and further from the arm than a sleeve is wide was
+// only nearest to it.
+void off_the_arms_(Rig r,List<int> pos,List<int> w,int tall){int per=PER_MM*tall/1750;for(int v=0;v<pos.len()/3;v+=1){P3 p=p3(pos[v*3],pos[v*3+1],pos[v*3+2]);int o=v*PAGE_BONES;for(int s=0;s<2;s+=1){P3 a=r.upper[s].o;if(p.y>a.y){continue;}
+            P3 d=less(p,a);int t=dot_(d,one_long(less(r.fore[s].o,a)));int far=m_isqrt(m_max(dot_3_(d)-t*t,0));int away=m_clamp((far-80*per)*1024/(45*per),0,1024);int near=m_clamp((90*per-t)*1024/(70*per),0,1024)*m_clamp((a.y-p.y-45*per)*1024/(45*per),0,1024)/1024;int by=m_max(away,near);
+            for(int k=0;k<4;k+=1){int b=15+s;if(k==1){b=3+2*s;}if(k==2){b=17+s;}if(k==3){b=4+2*s;}int m=w[o+b]*by/1024;w[o+b]=w[o+b]-m;w[o+1]=w[o+1]+m;}}}}
+int dot_3_(P3 d){return d.x*d.x+d.y*d.y+d.z*d.z;}
+// Which limb a corner goes with: 0 the trunk, then the two arms and the two legs.
+int limb_with_(List<int> w,int o){int most=0;int which=0;for(int l=0;l<5;l+=1){int m=0;for(int b=0;b<PAGE_BONES;b+=1){int at_=0;if(b>2&&b<7){at_=1+(b-3)/2;}if(b>6&&b<13){at_=3+(b-7)/3;}if(b>16&&b<19){at_=b-16;}if(b>20){at_=3+(b-21)%2;}if(at_==l){m+=w[o+b];}}if(m>most){most=m;which=l;}}return which;}
+// The whole of somebody but what they carry.
+export Pack bodied(Laid_ q,int how){Drawn_ d=drawn_together_();Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};int face=-1;int hairs=0;bool camo=q.who.who<5;
+    for(int i=0;i<q.w.l.len();i+=1){Borne_ e=q.w.l[i];Carved f=e.f;int n=f.pos.len()/3;if(n==0||f.parts.len()==0){continue;}int matter=f.parts[0].matter;Carved c=e.carried(q.moves);if(matter==OF_SKIN&&face<0){face=i;}if(matter==OF_SOCK){continue;}
+        List<int> w=new List<int>(n*PAGE_BONES,0);for(int v=0;v<n;v+=1){for(int j=0;j<4;j+=1){if(e.share[v*4+j]>0){shared_out_(w,v*PAGE_BONES,e.bone[v*4+j],e.share[v*4+j]);}}}
+        bool shirt=false;if(matter==OF_CLOTH){for(int v=0;v<n;v+=1){if(f.pos[v*3+1]>q.w.rest.chest.o.y){shirt=true;}}if(shirt){off_the_arms_(q.w.rest,f.pos,w,q.a.b.tall);}w=cloth_eased_(w,f.tri,n);}
+        if(matter==OF_HAIR){hairs+=1;if(how==0){strands_(q,d,f,c,w,hairs==1&&q.a.cut!=SHAVED);}continue;}
+        List<int> to=new List<int>(n,-1);List<int> kind=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int j=0;j<3;j+=1){kind[f.tri[t*3+j]]=f.of_[t];}}
+        for(int v=0;v<n;v+=1){int o=v*3;if(how==2&&(piece_is_head_(i,face)||!on_arm_(w,v*PAGE_BONES))){continue;}P3 p=q.settle(turned_(p3(c.pos[o],c.pos[o+1],c.pos[o+2])),w,v*PAGE_BONES);if((matter==OF_SKIN&&i!=face&&hidden_(p))||(matter==OF_CLOTH&&p.y>1458*PER_MM&&m_abs(p.z)<82*PER_MM)){continue;}P3 m=turned_(p3(c.nor[o],c.nor[o+1],c.nor[o+2]));if(shirt&&p.y<1000*PER_MM&&m_abs(p.z)<200*PER_MM){p=along_by(p,one_long(p3(m.x,0,m.z)),m_clamp((1000*PER_MM-p.y)/5,0,9*PER_MM));}Stock_ s=f.parts[kind[v]];
+            seen_as(q.paints,k,s,f.grain[o],f.grain[o+1],f.grain[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],40,true);int stuff=IS_CLOTH;if(matter==OF_CLOTH&&camo){stuff=IS_CAMO;}if(matter==OF_SKIN){stuff=IS_SKIN;}if(matter==OF_EYEBALL||matter==OF_TOOTH){stuff=IS_EYE;}if(matter==OF_RUBBER||matter==OF_PLAIN){stuff=IS_BOOT;}
+            // A shirt under the shirt, as high as the root of the neck and lower in front; and no pale laces.
+            int own=i;int red=q.light(k.r);int green=q.light(k.g);int blue=q.light(k.b);if(matter==OF_SKIN&&p.y>1200*PER_MM&&p.y<1455*PER_MM+p.x/3){own=i+50;stuff=IS_CLOTH;red=46;green=48;blue=40;}if(stuff==IS_BOOT&&red>150){red=62;green=54;blue=44;}
+            // A sleeve that hangs against the side, or one thigh against the other, is not the same cloth because it is near.
+            if(matter==OF_CLOTH){own=i+100*limb_with_(w,v*PAGE_BONES);}
+            int g=grid_(how,matter,i,p,face);int x=d.corner(own,square_(p.x,g),square_(p.y,g),square_(p.z,g),stuff);to[v]=x;d.add(x,p,m,red,green,blue,w,v*PAGE_BONES);}
+        for(int t=0;t<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int c2=to[f.tri[t+2]];if(a>=0&&b>=0&&c2>=0){d.face(a,b,c2);}}
+        if(i==face&&how!=2){worn_on_head_(q,d,f,c,w,how);}}
+    if(how==1){d.settled(4);}else{d.settled(14);}Pack p=pack(1);p.unit=4;d.into(p);return p;}
+bool piece_is_head_(int i,int face){return i==face;}
+// Hair by the strand, but fewer and thicker: from the root to the end by way of the middle.
+void strands_(Laid_ q,Drawn_ d,Carved f,Carved c,List<int> w,bool scalp){int n=f.pos.len()/6;int start=0;int count=0;int one_in=2;int wide=210;if(scalp){one_in=34;wide=900;if(q.who.who==2||q.who.who>=5){return;}}Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};P3 mid=turned_(q.now.head.o);int band=0;
+    for(int i=0;i<n;i+=1){if(f.grain[i*6+1]<1000){continue;}int m=i-start+1;int from=start;start=i+1;count+=1;if(count%one_in!=0||m<2){continue;}int steps=2;int a=-1;int b=-1;
+        for(int j=0;j<=steps;j+=1){int v=(from+j*(m-1)/steps)*2;P3 l=turned_(p3(c.pos[v*3],c.pos[v*3+1],c.pos[v*3+2]));P3 r=turned_(p3(c.pos[v*3+3],c.pos[v*3+4],c.pos[v*3+5]));P3 o=partly_to(l,r,512);P3 out_=one_long(less(o,mid));int by=wide;if(j==steps){by=wide/2;}
+            hair_look(k,f.parts[band],f.grain[v*3],m_max(f.grain[v*3+1],80),f.grain[v*3+2]);int x=d.fresh(IS_HAIR);int y=d.fresh(IS_HAIR);P3 pl=q.settle(p3(o.x+(l.x-o.x)*by/100,o.y+(l.y-o.y)*by/100,o.z+(l.z-o.z)*by/100),w,v*PAGE_BONES);P3 pr=q.settle(p3(o.x+(r.x-o.x)*by/100,o.y+(r.y-o.y)*by/100,o.z+(r.z-o.z)*by/100),w,v*PAGE_BONES);
+            P3 u=p3(out_.x>>6,out_.y>>6,out_.z>>6);d.add(x,pl,u,q.light(k.r),q.light(k.g),q.light(k.b),w,v*PAGE_BONES);d.add(y,pr,u,q.light(k.r),q.light(k.g),q.light(k.b),w,v*PAGE_BONES);if(a>=0){d.face(a,b,x);d.face(b,y,x);}a=x;b=y;}}}
+// A second skin over part of the head: the mass of the hair under its strands, a cap or a cloth, and a scarf over the nose and mouth.
+void worn_on_head_(Laid_ q,Drawn_ d,Carved f,Carved c,List<int> w,int how){int i=q.who.who;for(int layer=0;layer<3;layer+=1){if((layer==1&&i!=2&&i<5)||(layer==2&&(i<5||i==6))||(layer==0&&i>=5)){continue;}
+        int n=f.pos.len()/3;List<int> on=new List<int>(n,0);List<int> to=new List<int>(n,-1);Sculptor s=q.a.face;int rgb=q.who.hair;int stuff=IS_HAIR;int thick=9;if(q.who.cut==CROP){thick=4;}if(q.who.cut==BUN){thick=6;}
+        if(layer>0){stuff=IS_CLOTH;rgb=0x6A6A4C;thick=9;if(i>=5){rgb=0x1E1F20;if(i==6){rgb=0x4A3E2E;}if(i==7){rgb=0x2A3036;}if(i==8){rgb=0x5A5240;}thick=8;}}if(layer==2){rgb=dim_(rgb,122);thick=6;}
+        for(int v=0;v<n;v+=1){P3 h=s.f.back(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]));int x=h.x*10/s.u;int y=h.y*10/s.u;int z=h.z*10/s.u;int m=0;
+            if(layer==0){if(y> -650){m=s.hairline(x,y,z);if(m_abs(x)>715&&z<75&&z> -190&&y<290&&y> -330){m=0;}}}
+            if(layer==1){m=m_clamp((y-120-z*32/100)*8+500,0,1000);if(i==2){m=m_clamp((y-220-z*22/100)*8+500,0,1000);}}
+            if(layer==2){m=m_min(m_clamp((-170-y)*7+500,0,1000),m_clamp((y+1450)*5,0,1000));m=m_min(m,m_clamp((z+500)*4,0,1000));}
+            on[v]=m;if(m<200){continue;}int by=m_clamp((m-250)*thick*PER_MM/550,-PER_MM,thick*PER_MM);P3 p=turned_(p3(c.pos[v*3],c.pos[v*3+1],c.pos[v*3+2]));P3 u=turned_(p3(c.nor[v*3],c.nor[v*3+1],c.nor[v*3+2]));
+            int lump=soft3(f.pos[v*3]*3,f.pos[v*3+1]/2,f.pos[v*3+2]/2,60);if(layer==0){by=by*(760+lump*480/1024)/1000;}else{by=by*(880+soft3(f.pos[v*3],f.pos[v*3+1]*2,f.pos[v*3+2],300)*240/1024)/1000;}
+            P3 at_=q.settle(p3(p.x+((u.x*by)>>14),p.y+((u.y*by)>>14),p.z+((u.z*by)>>14)),w,v*PAGE_BONES);int g=22;if(layer==1){g=26;}if(how==1){g=70;}int e=d.corner(100+layer,square_(at_.x,g),square_(at_.y,g),square_(at_.z,g),stuff);to[v]=e;int c2=rgb;if(layer==0){c2=dim_(rgb,70+lump*60/1024);}d.add(e,at_,u,(c2>>16)&255,(c2>>8)&255,c2&255,w,v*PAGE_BONES);}
+        for(int t=0;t<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int c2=to[f.tri[t+2]];if(a>=0&&b>=0&&c2>=0){d.face(a,b,c2);}}}}

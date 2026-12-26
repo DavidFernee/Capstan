@@ -1,0 +1,63 @@
+// Keel athletes: palms. The hand each person wears is the one from Keel's hands (research/keel-hands): sixteen bones, the pads between them,
+// tendons, nails that lie in their beds, and the creases of a palm and a knuckle. Here a body's own pose is put into its terms.
+//
+// Every bone's skin has a number of its own, HAND_BONE for each bone above the hand's 46 or 47. What asks the clay hears 46 or 47, unless the
+// clay is `finely`, which only the pressing of creases wants.
+export const int HAND_BONE=1000;
+const int WRIST_MELTS=8;                      // mm over which hand and arm run into each other; more of it and the wrist swells
+// The hand of one side in this rig's pose, before it is flesh.
+// Which of the things held is in this hand: the one that passes nearest its palm.
+int nearest_held_(Rig r,int i){int best=0;int least=1<<40;P3 o=r.hand[i].o;for(int k=0;k<r.held.len();k+=1){Held h=r.held[k];P3 d=less(o,h.mid);int t=m_clamp((d.x*h.along.x+d.y*h.along.y+d.z*h.along.z)>>20,-h.half,h.half);P3 p=along_by(h.mid,h.along,t);int f=far_apart(p,o);if(f<least){least=f;best=k;}}return best;}
+LivingHand posed_hand_(Physique b,Rig r,int i,int per){int size=per*1000/PER_MM;if(b.woman){size=size*915/1000;}int stout=1000+b.fat*120/1000;Wish w=rested_(r.grip[i*3],r.grip[i*3+1],r.grip[i*3+2]);if(r.held.len()>0){w=closed_on_(size,stout,w,r.held[nearest_held_(r,i)],r.hand[i],i);}return hand_posed(size,stout,w);}
+// What a pose asks for. In a hand left alone, neither spread nor shut nor reaching over the palm, the thumb lies in beside the first finger.
+const int THUMB_NEAR=26;                      // degrees nearer than Keel's hands have it
+Wish rested_(int curl,int fan,int thumb){Wish w=wished(curl,fan,thumb);int left_alone=m_clamp(1000-m_max(fan*10/7,m_max(m_max(curl,0)*10/7,thumb)),0,1000);w.n[THUMB_LIFT]=w.n[THUMB_LIFT]-THUMB_NEAR*16*left_alone/1000;w.n[THUMB_MID]=w.n[THUMB_MID]+10*16*left_alone/1000;return w;}
+// The bones of the fingers, two ends of each: fingers from the first, then the thumb, three from the knuckle out; and where each bends.
+void fingers_laid_(Rig r,int i,LivingHand h){Bones b=h.bones_();Laid l=h.laid_();for(int f=0;f<5;f+=1){for(int k=0;k<3;k+=1){int p=piece(f%4,k);if(f==4){p=1+k;}Seat_ s=l.at_[p];int long_=b.long_[p];if(k==2){long_-=b.thick[p];}
+    P3 mid=v_on(s.o,s.x,-b.thick[p]/28);      // a finger has a little more flesh on its palm side: this is the middle of it, found by trial
+    r.rods.push(place_in(mid,r.hand[i],i));r.rods.push(place_in(v_on(mid,s.y,-long_),r.hand[i],i));if(f<4){r.joints.push(place_in(s.o,r.hand[i],i));r.joint_of.push(i);}}}}
+export void handed_(Clay c,Physique b,Rig r,int i,int per){LivingHand h=posed_hand_(b,r,i,per);if(r.rods.len()<60){fingers_laid_(r,i,h);}
+    int from=c.b.len();Fleshed s=worn_on(c,h,r.hand[i],i,person_of(b.melanin,0,b.fat,b.age,1),HAND_L+i*6,0,ARM_L+i);c.knit[(HAND_L+i*6)*6+4]=(WRIST_MELTS*per+m_clamp(WHOLE-dot_(r.hand[i].y,r.fore[i].y),0,WHOLE)/1024*8*per/1024)*FINE_;for(int o=from;o<c.b.len();o+=BAR){c.b[o+16]=46+i+(c.b[o+16]+1)*HAND_BONE;}if(r.wears.len()<2){r.wears.push(s);}}
+// A hand's frame as it would lie with the wrist straight, by the shortest turn.
+export At_ unbent_(At_ hand,At_ fore){P3 a=hand.y;P3 b=fore.y;int by=WHOLE+dot_(a,b);if(by<WHOLE/16){return hand;}return new At_{o:hand.o,x:turned_on_(hand.x,a,b,by),y:b,z:turned_on_(hand.z,a,b,by)};}
+P3 turned_on_(P3 v,P3 a,P3 b,int by){int d=dot_(v,a);int e=(d+dot_(v,b))*1024/(by>>10);return p3(v.x-(((a.x+b.x)*e)>>20)+((b.x*d)>>19),v.y-(((a.y+b.y)*e)>>20)+((b.y*d)>>19),v.z-(((a.z+b.z)*e)>>20)+((b.z*d)>>19));}
+// The way on from arm to hand: half way between the two, so that a bent wrist is cut across its crease.
+export P3 wrist_way_(Rig r,int i){P3 a=r.hand[i].y;P3 b=r.fore[i].y;return one_long(p3(-a.x-b.x,-a.y-b.y,-a.z-b.z));}
+// A rig that body_clay has not been called with has no fingers yet.
+export void lay_fingers(Physique b,Rig r){if(r.rods.len()>0){return;}int per=PER_MM*(b.tall*1000/1750)/1000;for(int i=0;i<2;i+=1){fingers_laid_(r,i,posed_hand_(b,r,i,per));}}
+// Every joint of a finger bends until the bone beyond it meets what is held, and those after it go on; a finger that meets nothing stays as
+// it was asked to be. As closed_on_bar has it, but round the thing itself, whatever its shape.
+Wish closed_on_(int size,int stout,Wish asked,Held t,At_ wrist,int side){Bones b=bones(size,stout);Wish w=asked.again_();for(int f=0;f<4;f+=1){w.finger(f,-4,2-f*2,2,2);}w.thumb(-6,34,4,4);List<int> on=new List<int>(4,0);
+    for(int step=0;step<120;step+=1){Laid l=lies_(b,w);bool more=false;
+        for(int f=0;f<4;f+=1){for(int k=on[f];k<3;k+=1){if(off_held_(b,l,piece(f,k),t,wrist,side)<0){on[f]=k+1;}}
+            if(on[f]<1&&w.n[knuckle(f)]<90*16){w.n[knuckle(f)]=w.n[knuckle(f)]+15;more=true;}if(on[f]<2&&w.n[middle(f)]<104*16){w.n[middle(f)]=w.n[middle(f)]+17;more=true;}if(on[f]<3&&w.n[end_(f)]<70*16){w.n[end_(f)]=w.n[end_(f)]+11;more=true;}}
+        if(!more){break;}}
+    bool any=false;for(int f=0;f<4;f+=1){if(on[f]>0){any=true;continue;}for(int j=knuckle(f);j<=end_(f);j+=1){w.n[j]=asked.n[j];}}if(!any){return asked;}
+    // The thumb comes round from the other side. Of all the ways it can lie, the best has its tip on what is held, by the tips of the first two fingers, and little bend.
+    List<int> at_=new List<int>();at_.push(18);at_.push(24);at_.push(23);at_.push(32);int score=1<<30;
+    for(int fine=0;fine<3;fine+=1){List<int> mid=new List<int>();for(int k=0;k<4;k+=1){mid.push(at_[k]);}int most=81;if(fine==0){most=9*8*5*5;}
+        for(int n=0;n<most;n+=1){int swing=0;int lift=0;int bend=0;int end=0;if(fine==0){swing=n%9*7-10;lift=n/9%8*8-4;bend=n/72%5*11;end=n/360*16;}else{int by=5-fine*2;swing=mid[0]+(n%3-1)*by;lift=mid[1]+(n/3%3-1)*by;bend=mid[2]+(n/9%3-1)*by;end=mid[3]+(n/27-1)*by*2;}
+            Wish u=w.again_();u.thumb(m_clamp(swing,-10,46),m_clamp(lift,-4,52),m_clamp(bend,0,46),m_clamp(end,0,66));int bad=thumb_lies_(b,lies_(b,u),t,wrist,side)+m_max(bend,0)*2/3+m_max(end,0)/3;if(bad<score){score=bad;at_.clear();at_.push(swing);at_.push(lift);at_.push(bend);at_.push(end);}}}
+    return w.thumb(m_clamp(at_[0],-10,46),m_clamp(at_[1],-4,52),m_clamp(at_[2],0,46),m_clamp(at_[3],0,66));}
+// How badly a thumb lies, about in millimetres: what it is inside of, how far its tip is from what is held, and how far from the tips of the first two fingers.
+int thumb_lies_(Bones b,Laid l,Held t,At_ wrist,int side){int in_=0;int off=0;for(int p=1;p<=3;p+=1){off=off_held_(b,l,p,t,wrist,side);in_+=m_max(-off-PER_MM/2,0);}
+    int bad=(in_*6+m_max(off,0)*8)/PER_MM;P3 e=b.tip(l,0);bad+=m_min(q_to(v_len(v_sub(e,b.tip(l,1))),1000),q_to(v_len(v_sub(e,b.tip(l,2))),1000));
+    P3 a=l.at_[3].o;for(int f=0;f<4;f+=1){for(int k=1;k<3;k+=1){int p=piece(f,k);P3 o=l.at_[p].o;Near_ n=nearest_(a,v_on(a,l.at_[3].y,-b.long_[3]),o,v_on(o,l.at_[p].y,-b.long_[p]));bad+=q_to(m_max(b.thick[3]+b.thick[p]-v_len(v_sub(n.p,n.q)),0),1000)*6;}}return bad;}
+Laid lies_(Bones b,Wish w){Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);return l;}
+// How far a bone's skin is from what is held, 1/32 mm; below nought they overlap.
+int off_held_(Bones b,Laid l,int p,Held t,At_ wrist,int side){Seat_ s=l.at_[p];int best=1<<30;for(int i=0;i<=6;i+=1){best=m_min(best,t.off(place_in(v_on(s.o,s.y,-b.long_[p]*i/6),wrist,side)));}return best-kept_(b.thick[p]);}
+// Creases, wrinkles and the fine net of furrows, pressed into skin moulded `finely`. The three numbers given back for every corner are how
+// red, how far round to the palm and how dark the hands' own library has it, and the skin's tags are then the plain ones.
+export List<int> creases_in(Cast m,Rig r,int i,int seed){Fleshed s=r.wears[i];s.p.seed=seed;P3 on=wrist_way_(r,i);List<int> plain=new List<int>();for(int v=0;v<m.near.len();v+=1){int n=m.near[v];int was=n%HAND_BONE;int own=0;if(was==40+i&&dot_(less(p3(m.f.pos[v*3],m.f.pos[v*3+1],m.f.pos[v*3+2]),r.hand[i].o),on)>0){was=46+i;}if(was==46+i){own=300+m_max(n/HAND_BONE-1,0);}plain.push(was);m.near[v]=own;}      // what the arm lends the hand below the wrist is hand
+    worn_skin(s,m,300);List<int> had=new List<int>();for(int v=0;v<m.f.grain.len();v+=1){int g=m.f.grain[v];if(m.near[v/3]==0){g=0;}had.push(g);}for(int v=0;v<plain.len();v+=1){m.near[v]=plain[v];}return had;}
+// Those three numbers laid into what the skin already has, coming in over the wrist.
+export void crease_colours(Cast m,Rig r,int i,int per,List<int> had,int flush){P3 on=wrist_way_(r,i);for(int v=0;v<m.near.len();v+=1){if(m.near[v]!=46+i){continue;}int o=v*3;int t=m_clamp((dot_(less(p3(m.f.pos[o],m.f.pos[o+1],m.f.pos[o+2]),r.hand[i].o),on)-4*per)*1000/(24*per),0,1000);
+    m.f.grain[o]=(m.f.grain[o]*(1000-t)+(had[o]-60+flush)*t)/1000;if(had[o+1]>0){m.f.grain[o+1]=(m.f.grain[o+1]*(1000-t)+had[o+1]*t)/1000;}m.f.grain[o+2]=m.f.grain[o+2]+had[o+2]*t/1000;}even_out_(m.f,1,14);}
+// One of the three numbers of every corner shared with those beside it, so many times over: the edge of the palm is no line.
+void even_out_(Carved f,int which,int times){int n=f.grain.len()/3;for(int k=0;k<times;k+=1){List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int c=f.tri[t+2];int all=f.grain[a*3+which]+f.grain[b*3+which]+f.grain[c*3+which];sum[a]=sum[a]+all;sum[b]=sum[b]+all;sum[c]=sum[c]+all;many[a]=many[a]+3;many[b]=many[b]+3;many[c]=many[c]+3;}for(int v=0;v<n;v+=1){if(many[v]>0){f.grain[v*3+which]=sum[v]/many[v];}}}}
+// A whole hand down to a little above the wrist, creased and coloured. cell: how fine, 1/32 mm; flush: how much blood shows.
+export const int HAND_ROOM=120;               // mm each way from the middle of a hand that are searched for its skin
+export Cast hand_skin(Clay q,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush){P3 g=r.hand[i].put(0,-90*per,0);int e=HAND_ROOM*per;q.finely=true;Cast m=q.mould(cell,0,p3(g.x-e,g.y-e,g.z-e),p3(g.x+e,g.y+e,g.z+e));q.finely=false;
+    List<int> had=creases_in(m,r,i,own.seed);own_colours(m,own,b,r,flush,false);crease_colours(m,r,i,per,had,flush);return trimmed_by(m,r,1+i,false,per);}
+// The five nails of a hand, to stand.
+export List<Carved> nails_on(Rig r,int i){List<Carved> l=r.wears[i].nails;for(int d=0;d<l.len();d+=1){l[d].parts[0].matter=OF_FINGERNAIL;}return l;}

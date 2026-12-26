@@ -1,0 +1,10 @@
+// A simple driver for the checks, which steers by the track itself, and what the checks count.
+export struct Sum { int ok;int bad; }
+export void expect(Sum s,bool good,string what){if(good){s.ok+=1;println("ok   "+what);}else{s.bad+=1;println("FAIL "+what);}}
+export int digest(Game g,int h){List<int> l=live_frame(g);for(int i=0;i<l.len();i+=1){h=mix_hash(h,l[i]&0xFFFFFFFF);}return h;}
+// Heads for a point of the track a little way on, slower where it bends.
+export void pilot(Game g,int p,List<int> tape){Rigid h=g.w.bodies[g.trucks[p].v.hull];List<Place> l=g.g.way;int x=f_to(h.x(),1000);int z=f_to(h.z(),1000);int at_=g.along[p];int k=at_;int gone=0;for(int i=at_;i+1<l.len()&&gone<16000;i+=1){gone+=m_isqrt((l[i+1].x-l[i].x)*(l[i+1].x-l[i].x)+(l[i+1].z-l[i].z)*(l[i+1].z-l[i].z));k=i+1;}
+    int dx=l[k].x-x;int dz=l[k].z-z;int d=m_max(m_isqrt(dx*dx+dz*dz),1);int fx= -f_to(h.m11,1000);int fz= -f_to(h.m31,1000);int left=(fz*dx-fx*dz)/d;int ahead=(fx*dx+fz*dz)/d;int turn=m_clamp(left*3,-1000,1000);if(ahead<0){turn=1000;}int want=52-m_abs(left)*40/1000;int go=m_clamp((want-live_get(g,p,0))*120,-400,900);
+    put_(g,p,0,turn/50*50,tape);put_(g,p,1,go/100*100,tape);}
+void put_(Game g,int p,int what,int much,List<int> tape){if(g.press[p*PRESSES+what]==much){return;}live_press(g,p,what,much);tape.push(g.ticks);tape.push(p);tape.push(what);tape.push(much);}
+export bool upright(Game g,int p){Rigid h=g.w.bodies[g.trucks[p].v.hull];return h.m22>F_ONE*9/10;}

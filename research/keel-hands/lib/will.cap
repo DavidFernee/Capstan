@@ -1,0 +1,52 @@
+// Keel hands: will. From what is wanted to what the nerves say.
+//
+//   Wish w=wish_of(fist());   Will k=will_();   k.order(h,w);          every few milliseconds, before h.live
+//
+// A wish is a pose in degrees and how firmly to hold it. The will compares it with how the hand feels, works out how hard each joint
+// should be turned, and shares that among the muscles that cross it so that the least effort is spent, as people very nearly do
+// (Crowninshield and Brand 1981). It has no way to move a joint. If the muscles are too weak for the wish, the wish is not met.
+export struct Wish { List<int> n;int firm;          // twenty-two angles in degrees x 16; firm: thousandths
+    Wish set(int j,int d){self.n[j]=d*16;return self;}
+    Wish finger(int f,int kn,int sp,int mi,int en){self.n[knuckle(f)]=kn*16;self.n[spread(f)]=sp*16;self.n[middle(f)]=mi*16;self.n[end_(f)]=en*16;return self;}
+    Wish thumb(int swing,int lift,int mid,int en){self.n[2]=swing*16;self.n[3]=lift*16;self.n[4]=mid*16;self.n[5]=en*16;return self;}
+    Wish wrist(int bend,int lean){self.n[0]=bend*16;self.n[1]=lean*16;return self;}
+    Wish firmly(int k){self.firm=k;return self;}
+    List<int> degrees(){List<int> l=new List<int>();for(int i=0;i<self.n.len();i+=1){l.push(self.n[i]/16);}return l;}
+    Wish again_(){List<int> l=new List<int>();for(int i=0;i<self.n.len();i+=1){l.push(self.n[i]);}return new Wish{n:l,firm:self.firm};}
+}
+export Wish wish_of(List<int> d){List<int> l=new List<int>();for(int i=0;i<BENDS;i+=1){l.push(d[i]*16);}return new Wish{n:l,firm:1000};}
+export Wish at_rest(){return wish_of(resting());}
+export Wish flat_open(){return at_rest().wrist(-8,0).thumb(-12,20,2,0).finger(0,2,12,4,3).finger(1,2,2,4,3).finger(2,3,-7,5,3).finger(3,4,-17,6,3);}
+export Wish fist(){return at_rest().wrist(-18,-4).thumb(44,30,46,66).finger(0,90,0,101,80).finger(1,90,0,101,80).finger(2,90,0,101,80).finger(3,90,0,101,80).firmly(1500);}
+// Part of the way from one wish to another, i of n, starting and stopping gently.
+export Wish between_(Wish a,Wish b,int i,int n){int t=m_clamp(i,0,n)*4096/m_max(n,1);int e=t*t/4096*(12288-2*t)/4096;Wish w=a.again_();for(int j=0;j<BENDS;j+=1){w.n[j]=a.n[j]+(b.n[j]-a.n[j])*e/4096;}w.firm=a.firm+(b.firm-a.firm)*e/4096;return w;}
+export struct Will { List<int> want;List<int> last;List<int> each;List<int> left;
+    void order(LivingHand h,Wish w,int every){         // every: how many milliseconds since the last order
+        int n=BENDS;int ms=h.sinews_();List<int> t=self.left;
+        for(int j=0;j<n;j+=1){int aim=deg_(1)*w.n[j]/16;int hurry=0;if(self.last[j]!=NEVER){hurry=q_clamp((aim-self.last[j])*1000/every,-20*Q_ONE,20*Q_ONE);}self.last[j]=aim;int k=q_mul(firm_(j),Q_ONE*w.firm/1000);int d=q_mul(firm_(j),qn(18,1000));
+            int off=q_clamp(aim-h.bend(j),deg_(-45),deg_(45));t[j]=q_mul(k,off)+q_mul(d,hurry-h.speed(j))-h.idle_(j);self.want[j]=t[j];}
+        List<int> f=self.each;for(int m=0;m<ms;m+=1){f[m]=h.could(m);}
+        // Start from what was told last time, and settle one muscle after another.
+        for(int m=0;m<ms;m+=1){Sinew s=h.sinew(m);int u=q_mul(h.told_(m),f[m]);for(int i=0;i<s.on.len();i+=1){t[s.on[i]]=t[s.on[i]]-q_mul(h.arm(m,i),u);}}
+        List<int> told=new List<int>();for(int m=0;m<ms;m+=1){told.push(h.told_(m));}
+        for(int r=0;r<24;r+=1){for(int m=0;m<ms;m+=1){Sinew s=h.sinew(m);int up=-q_mul(EFFORT,told[m]);int down=EFFORT;for(int i=0;i<s.on.len();i+=1){int j=s.on[i];int g=q_mul(h.arm(m,i),f[m]);int gw=q_mul(g,care_(j));up+=q_mul(gw,t[j]);down+=q_mul(gw,g);}
+            int to=q_clamp(told[m]+q_div(up,down),qn(1,100),Q_ONE);int by=to-told[m];if(by==0){continue;}told[m]=to;int u=q_mul(by,f[m]);for(int i=0;i<s.on.len();i+=1){t[s.on[i]]=t[s.on[i]]-q_mul(h.arm(m,i),u);}}}
+        for(int m=0;m<ms;m+=1){h.nerve(m,told[m]);}}
+}
+const int NEVER=1<<60;const int EFFORT=800000;      // effort: about three thousandths
+export Will will_(){return new Will{want:new List<int>(BENDS,0),last:new List<int>(BENDS,NEVER),each:new List<int>(SINEWS,0),left:new List<int>(BENDS,0)};}
+int firm_(int j){if(j<2){return 16*Q_ONE;}if(j<4){return qn(22,10);}if(j==THUMB_MID){return qn(9,10);}if(j<6){return qn(6,10);}int k=(j-6)%4;if(k==0){return qn(16,10);}if(k==1){return qn(9,10);}if(k==2){return qn(10,10);}return qn(15,100);}
+int care_(int j){if(j<2){return Q_ONE;}if(j<4){return 4*Q_ONE;}int k=(j-6)%4;if(j==THUMB_END){return 4*Q_ONE;}if(j<6||k==2){return 8*Q_ONE;}if(k==3){return 3*Q_ONE;}return 6*Q_ONE;}
+// The bends that bring a fingertip nearest to a place, found by small steps from a wish. This changes a wish, never a hand.
+export Wish reaching(Bones b,Wish w0,int digit,P3 to){Wish w=w0.again_();Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}List<int> c=new List<int>();if(digit==0){c.push(2);c.push(3);c.push(4);c.push(5);}else{int f=digit-1;c.push(knuckle(f));c.push(spread(f));c.push(middle(f));c.push(end_(f));}
+    // Damped least squares: the smallest change of the joints that closes the gap, middle joints a little less willing than knuckles.
+    int tiny=qn(4,1000000);
+    for(int i=0;i<60;i+=1){b.lay(l,q);P3 at_=b.tip(l,digit);P3 e=v_sub(to,at_);if(v_len(e)<mm_(2)){break;}int far=v_len(e);if(far>mm_(150)){e=v_by(e,q_div(mm_(150),far));}
+        List<P3> col=new List<P3>();int xx=tiny;int yy=tiny;int zz=tiny;int xy=0;int xz=0;int yz=0;
+        for(int k=0;k<c.len();k+=1){int j=c[k];P3 g=v_cross(l.axis[j],v_sub(at_,l.mid[j]));if(digit>0&&k==2){P3 g2=v_cross(l.axis[c[3]],v_sub(at_,l.mid[c[3]]));g=v_on(g,g2,qn(45,100));}if(digit==0&&k==2){P3 g2=v_cross(l.axis[c[3]],v_sub(at_,l.mid[c[3]]));g=v_add(g,g2);}int will=Q_ONE;if(digit>0&&k==2){will=qn(6,10);}if(digit>0&&k==3){will=0;}if(digit==0&&k==2){will=qn(10,100);}if(digit==0&&k==3){will=0;}
+            // A joint already at its stop, and asked to go past it, is left out.
+            int way=v_dot(g,e);if((way>0&&q[j]>=greatest_(j)*96/100)||(way<0&&q[j]<=least_(j)*96/100)){will=0;}P3 h=v_by(g,will);col.push(h);xx+=q_mul(g.x,h.x);yy+=q_mul(g.y,h.y);zz+=q_mul(g.z,h.z);xy+=q_mul(g.x,h.y);xz+=q_mul(g.x,h.z);yz+=q_mul(g.y,h.z);}
+        P3 r0=p3(xx*1000,xy*1000,xz*1000);P3 r1=p3(xy*1000,yy*1000,yz*1000);P3 r2=p3(xz*1000,yz*1000,zz*1000);P3 c0=v_cross(r1,r2);P3 c1=v_cross(r2,r0);P3 c2=v_cross(r0,r1);int det=v_dot(r0,c0);if(det<=0){break;}
+        P3 u=p3(q_div(v_dot(c0,p3(e.x*1000,e.y*1000,e.z*1000)),det),q_div(v_dot(c1,p3(e.x*1000,e.y*1000,e.z*1000)),det),q_div(v_dot(c2,p3(e.x*1000,e.y*1000,e.z*1000)),det));
+        for(int k=0;k<c.len();k+=1){int j=c[k];if(k==3){continue;}q[j]=q_clamp(q[j]+q_clamp(v_dot(col[k],u),deg_(-12),deg_(12)),least_(j)*97/100,greatest_(j)*97/100);if(k==2&&digit>0){q[c[3]]=q[j]*45/100;}if(k==2&&digit==0){q[c[3]]=q[j]+deg_(5);}}}         // the end joint goes with the middle one, as it very nearly has to
+    for(int k=0;k<c.len();k+=1){w.n[c[k]]=q_to(q_div(q[c[k]],deg_(1)),16);}return w;}

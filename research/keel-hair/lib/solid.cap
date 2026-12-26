@@ -1,0 +1,125 @@
+// Keel hair: solid. The body as a solid thing, which no hair goes through: head, ears, neck, trunk, arms and whatever is worn.
+//
+//   Solid_ s=solid_of(corners_);             corners_: nine numbers to a triangle, 1/16 mm
+//                                           fat: to each triangle, how much thicker to take it, 1/256 mm: for what is as thin as the grid, ears and fingers
+//   s.feel(x,y,z);                           1/256 mm; then s.far: how far off the surface, less than nothing inside; and s.nx s.ny s.nz: the way out
+//
+// It is made of the very triangles that are drawn. First how far the nearest one is, on a grid; then, from out in the open, every place that a small
+// ball can be rolled to without touching any. What the ball sweeps is free, and all the rest is solid: the inside, whatever way its triangles face,
+// and also cracks too narrow for the ball, such as behind an ear or down a collar. A place is only called free if it lies in some ball that holds
+// no triangle, so the solid is never smaller than the body. The head has a finer grid (2.5 mm) than the rest (6 mm).
+const int UNKNOWN=1000000;
+export struct Block_ { int ox;int oy;int oz;int cell;int nx;int ny;int nz;int ball;List<int> d; }          // ox.. cell: 1/16 mm; ball and d: 1/256 mm
+export struct Solid_ { int high;int care;Skull? on;List<int> fat;List<int> made_of;List<int> first;List<int> next;List<int> which;Block_ head;Block_ body;int cx;int cy;int far;int nx;int ny;int nz;                 // high: how high up shoulders come beside the head's own grid, 1/16 mm
+    // The trunk and arms are only made solid when some hair first comes down to them; and below 60 cm under the head, when one comes down to that.
+    bool feel(int x,int y,int z){if(self.felt_in(self.head,x,y,z)){return true;}if(y>=self.high*16){return false;}if(self.body.nx==0||(y<self.body.oy*16+1536&&self.body.ny<200)){int rows=122;if(y<(self.cy-9576)*16+1536){rows=216;}if(let k=self.on){self.body=block_of(k,self.made_of,self.fat,self.cx-3600,self.cy-18600+(216-rows)*96,-7200,96,76,rows,151,1800);}else{return false;}}self.care=self.care+240;bool in_=self.felt_in(self.body,x,y,z);self.care=self.care-240;if(!in_){return false;}self.far=self.far-240;return true;}       // taken a millimetre thicker where the grid is coarse, for the edge of a collar
+    // How far on along a hair nothing can be met, from the place last felt: nearly as far as the body is off. Out beyond the grid, 2 mm at a time.
+    int spare(){if(self.far>=UNKNOWN-1000){return 512;}return m_max(self.far-360,0);}
+    // Between eight places of the grid, and how it slopes there.
+    bool felt_in(Block_ b,int x,int y,int z){
+        int s=b.cell*16;int a=x-b.ox*16;int c=y-b.oy*16;int e=z-b.oz*16;self.far=UNKNOWN;self.nx=0;self.ny=0;self.nz=0;if(a<0||c<0||e<0){return false;}int i=a/s;int j=c/s;int k=e/s;if(i+1>=b.nx||j+1>=b.ny||k+1>=b.nz){return false;}
+        int f=(a-i*s)*1024/s;int g=(c-j*s)*1024/s;int h=(e-k*s)*1024/s;int o=(k*b.ny+j)*b.nx+i;int p=o+b.nx;int q=o+b.nx*b.ny;int r=q+b.nx;List<int> d=b.d;
+        int d0=d[o];if(d0>=b.ball*2&&d[r+1]>=b.ball*2&&d[p]>=b.ball*2&&d[q+1]>=b.ball*2){self.far=d0;return true;}
+        int a0=d0*(1024-f)+d[o+1]*f;int a1=d[p]*(1024-f)+d[p+1]*f;int a2=d[q]*(1024-f)+d[q+1]*f;int a3=d[r]*(1024-f)+d[r+1]*f;int b0=(a0*(1024-g)+a1*g)/1024;int b1=(a2*(1024-g)+a3*g)/1024;self.far=(b0*(1024-h)+b1*h)/1048576;if(self.far>self.care){return true;}                     // too far off for the way out to matter to whoever asks
+        int gx=(((d[o+1]-d0)*(1024-g)+(d[p+1]-d[p])*g)*(1024-h)+((d[q+1]-d[q])*(1024-g)+(d[r+1]-d[r])*g)*h)/1048576;int gy=((a1-a0)*(1024-h)+(a3-a2)*h)/1048576;int gz=(b1-b0)/1024;
+        int l=m_max(root_of(gx*gx+gy*gy+gz*gz),1);self.nx=gx*16384/l;self.ny=gy*16384/l;self.nz=gz*16384/l;return true;}
+}
+export Solid_ solid_of(Skull k,List<int> t,List<int> fat,int cx,int cy){Skull? on_whom=some_skull(k);List<int> thick_=fat;return new Solid_{high:cy-2400,care:1000,on:on_whom,fat:thick_,made_of:t,first:new List<int>(),next:new List<int>(),which:new List<int>(),head:block_of(k,t,fat,cx-2200,cy-2400,-1800,40,112,108,91,900),body:no_block(),cx:cx,cy:cy,far:0,nx:0,ny:0,nz:0};}
+Block_ no_block(){return new Block_{ox:0,oy:0,oz:0,cell:1,nx:0,ny:0,nz:0,ball:1,d:new List<int>()};}
+Skull? some_skull(Skull k){return k;}
+export Solid_ no_solid(){Skull? on_whom=none;List<int> thick_=new List<int>();Block_ b=no_block();return new Solid_{high:0,care:1000,on:on_whom,fat:thick_,made_of:new List<int>(),first:new List<int>(),next:new List<int>(),which:new List<int>(),head:b,body:b,cx:0,cy:0,far:0,nx:0,ny:0,nz:0};}
+Block_ block_of(Skull k,List<int> t,List<int> fat,int ox,int oy,int oz,int cell,int nx,int ny,int nz,int ball){
+    Block_ b=new Block_{ox:ox,oy:oy,oz:oz,cell:cell,nx:nx,ny:ny,nz:nz,ball:ball,d:new List<int>(nx*ny*nz,UNKNOWN)};int reach=ball/16+cell*5/4;
+    // Each place next to a triangle learns how far it is; then the places beyond ask only after the triangles that their neighbours found nearest.
+    List<int> who=new List<int>(nx*ny*nz,-1);for(int i=0;i+8<t.len();i+=9){nearest_to(b,t,i,fat[i/9],cell*9/10,who);}
+    List<int> ring=new List<int>();for(int o=0;o<who.len();o+=1){if(who[o]>=0){ring.push(o);}}int next_=0;int far_=reach*16;while(next_<ring.len()){int o=ring[next_];next_+=1;int is=b.d[o];if(is>far_){continue;}int w=who[o];int i=o%nx;int j=(o/nx)%ny;int m=o/(nx*ny);
+        if(i>0){handed(b,t,fat,who,ring,w,o-1,i-1,j,m);}if(i<nx-1){handed(b,t,fat,who,ring,w,o+1,i+1,j,m);}if(j>0){handed(b,t,fat,who,ring,w,o-nx,i,j-1,m);}if(j<ny-1){handed(b,t,fat,who,ring,w,o+nx,i,j+1,m);}if(m>0){handed(b,t,fat,who,ring,w,o-nx*ny,i,j,m-1);}if(m<nz-1){handed(b,t,fat,who,ring,w,o+nx*ny,i,j,m+1);}}
+    // The mesh has holes, at the crown and elsewhere, some people's larger than others'. What is 3 mm inside the outline of the head, neck or shoulders is inside.
+    // To the very corners of the head's grid, or a shoulder that is raised into one would be hollow, and open where the grid ends.
+    int round_=5000000;if(cell<=40){round_=9000000;}
+    for(int e=0;e<nz;e+=1){int z=oz+e*cell;for(int j=0;j<ny;j+=1){int y=oy+j*cell;if(y<k.middle_y()-3600||y>k.middle_y()+1900||z*z>4000000){continue;}for(int i=0;i<nx;i+=1){int x=ox+i*cell;int o=(e*ny+j)*nx+i;if(b.d[o]>ball&&(x-k.middle_x())*(x-k.middle_x())+z*z<round_&&height_over(k,p3(x,y,z))< -48){b.d[o]=ball;}}}}
+    // Roll the ball in from outside; across and down, but never up: #1219's clothes are open between the legs and at the cuffs, and hair does not come from below.
+    List<int> d=b.d;int all=nx*ny*nz;List<int> open=new List<int>(all,0);List<int> todo=new List<int>();
+    for(int e=0;e<nz;e+=1){for(int j=0;j<ny;j+=1){for(int i=0;i<nx;i+=1){if(i>0&&i<nx-1&&e>0&&e<nz-1&&j<ny-1){continue;}int o=(e*ny+j)*nx+i;if(j>0&&d[o]>ball){open[o]=1;todo.push(o);}}}}
+    int at_=0;while(at_<todo.len()){int o=todo[at_];at_+=1;int i=o%nx;int j=(o/nx)%ny;int m=o/(nx*ny);for(int w=0;w<6;w+=1){int q=o;if(w==0){if(i==0){continue;}q=o-1;}else if(w==1){if(i==nx-1){continue;}q=o+1;}else if(w==2){if(j==0){continue;}q=o-nx;}else if(w==3){continue;}else if(w==4){if(m==0){continue;}q=o-nx*ny;}else{if(m==nz-1){continue;}q=o+nx*ny;}if(open[q]==0&&d[q]>ball){open[q]=1;todo.push(q);}}}
+    // How far each shut place is from the edge of what the ball sweeps: the ball at each open place next to shut ones is as big as will fit there.
+    List<int> s=new List<int>();for(int o=0;o<all;o+=1){if(open[o]==1){s.push(m_min(d[o],reach*16));}else{s.push(-UNKNOWN);}}
+    int r=(ball/16+cell)/cell+1;List<int> away=new List<int>();for(int e=0;e<=r*r*3;e+=1){away.push(root_of(e*65536)*cell/16);}
+    for(int q=0;q<todo.len();q+=1){int o=todo[q];int i=o%nx;int j=(o/nx)%ny;int m=o/(nx*ny);bool edge_=false;if(i>0&&open[o-1]==0){edge_=true;}if(i<nx-1&&open[o+1]==0){edge_=true;}if(j>0&&open[o-nx]==0){edge_=true;}if(j<ny-1&&open[o+nx]==0){edge_=true;}if(m>0&&open[o-nx*ny]==0){edge_=true;}if(m<nz-1&&open[o+nx*ny]==0){edge_=true;}if(!edge_){continue;}
+        int own=m_min(d[o],reach*16);for(int c=m_max(-r,-m);c<=m_min(r,nz-1-m);c+=1){for(int e=m_max(-r,-j);e<=m_min(r,ny-1-j);e+=1){int row=o+(c*ny+e)*nx;for(int a=m_max(-r,-i);a<=m_min(r,nx-1-i);a+=1){int p=row+a;if(open[p]==0){int v=own-away[a*a+e*e+c*c];if(v>s[p]){s[p]=v;}}}}}}
+    // Further in, a cell deeper with each cell.
+    for(int turn_=0;turn_<2;turn_+=1){
+        for(int o=0;o<all;o+=1){if(open[o]==1){continue;}int v=s[o];if(o%nx>0){v=m_max(v,s[o-1]-cell*16);}if((o/nx)%ny>0){v=m_max(v,s[o-nx]-cell*16);}if(o>=nx*ny){v=m_max(v,s[o-nx*ny]-cell*16);}s[o]=v;}
+        for(int o=all-1;o>=0;o-=1){if(open[o]==1){continue;}int v=s[o];if(o%nx<nx-1){v=m_max(v,s[o+1]-cell*16);}if((o/nx)%ny<ny-1){v=m_max(v,s[o+nx]-cell*16);}if(o+nx*ny<all){v=m_max(v,s[o+nx*ny]-cell*16);}s[o]=v;}}
+    b.d=s;return b;
+}
+// A place is told of a triangle by the one beside it, and passes it on if it is nearer than any it knew.
+void handed(Block_ b,List<int> t,List<int> fat,List<int> who,List<int> ring,int w,int o,int i,int j,int m){
+    if(who[o]==w){return;}int ax=t[w];int ay=t[w+1];int az=t[w+2];int ex=t[w+3]-ax;int ey=t[w+4]-ay;int ez=t[w+5]-az;int fx=t[w+6]-ax;int fy=t[w+7]-ay;int fz=t[w+8]-az;
+    int v=off_triangle(b.ox+i*b.cell-ax,b.oy+j*b.cell-ay,b.oz+m*b.cell-az,ex,ey,ez,fx,fy,fz,ex*ex+ey*ey+ez*ez,ex*fx+ey*fy+ez*fz,fx*fx+fy*fy+fz*fz)-fat[w/9];if(v<b.d[o]){b.d[o]=v;who[o]=w;ring.push(o);}
+}
+// Every place of the grid within reach of a triangle learns how far it is from it, if nothing is nearer.
+void nearest_to(Block_ b,List<int> t,int i,int fat,int reach,List<int> who){
+    int lx=m_min(t[i],m_min(t[i+3],t[i+6]))-reach-b.ox;int hx=m_max(t[i],m_max(t[i+3],t[i+6]))+reach-b.ox;int ly=m_min(t[i+1],m_min(t[i+4],t[i+7]))-reach-b.oy;int hy=m_max(t[i+1],m_max(t[i+4],t[i+7]))+reach-b.oy;int lz=m_min(t[i+2],m_min(t[i+5],t[i+8]))-reach-b.oz;int hz=m_max(t[i+2],m_max(t[i+5],t[i+8]))+reach-b.oz;int s=b.cell;
+    if(hx<0||hy<0||hz<0||lx>=b.nx*s||ly>=b.ny*s||lz>=b.nz*s){return;}int i0=(m_max(lx,0)+s-1)/s;int i1=m_min(hx/s,b.nx-1);int j0=(m_max(ly,0)+s-1)/s;int j1=m_min(hy/s,b.ny-1);int k0=(m_max(lz,0)+s-1)/s;int k1=m_min(hz/s,b.nz-1);
+    int mx=(t[i]+t[i+3]+t[i+6])/3-b.ox;int my=(t[i+1]+t[i+4]+t[i+7])/3-b.oy;int mz=(t[i+2]+t[i+5]+t[i+8])/3-b.oz;int wide=0;for(int c=0;c<3;c+=1){int x=t[i+c*3]-b.ox-mx;int y=t[i+c*3+1]-b.oy-my;int z=t[i+c*3+2]-b.oz-mz;wide=m_max(wide,x*x+y*y+z*z);}wide=root_of(wide)+2;List<int> d=b.d;int most=(reach+wide)*(reach+wide);
+    int ax=t[i]-b.ox;int ay=t[i+1]-b.oy;int az=t[i+2]-b.oz;int ex=t[i+3]-t[i];int ey=t[i+4]-t[i+1];int ez=t[i+5]-t[i+2];int fx=t[i+6]-t[i];int fy=t[i+7]-t[i+1];int fz=t[i+8]-t[i+2];int ee=ex*ex+ey*ey+ez*ez;int ef=ex*fx+ey*fy+ez*fz;int ff=fx*fx+fy*fy+fz*fz;
+    for(int k=k0;k<=k1;k+=1){for(int j=j0;j<=j1;j+=1){int o=(k*b.ny+j)*b.nx;int y=j*s;int z=k*s;int flat=(y-my)*(y-my)+(z-mz)*(z-mz);if(flat>most){continue;}
+        for(int c=i0;c<=i1;c+=1){int x=c*s;int far=flat+(x-mx)*(x-mx);if(far>most){continue;}int is=d[o+c];if(is<UNKNOWN){int no=m_max(is+fat,0)/16+wide+1;if(far>no*no){continue;}}
+            int v=off_triangle(x-ax,y-ay,z-az,ex,ey,ez,fx,fy,fz,ee,ef,ff)-fat;if(v<is){d[o+c]=v;who[o+c]=i;}}}}
+}
+// How far a place is from a triangle, 1/256 mm; all from its first corner.
+int off_triangle(int px,int py,int pz,int ex,int ey,int ez,int fx,int fy,int fz,int ee,int ef,int ff){
+    int pe=px*ex+py*ey+pz*ez;int pf=px*fx+py*fy+pz*fz;int det=ee*ff-ef*ef;
+    if(det>0){int u=pe*ff-pf*ef;int v=pf*ee-pe*ef;if(u>=0&&v>=0&&u+v<=det){int c=u*4096/det;int g=v*4096/det;return length_(px*16-(ex*c+fx*g)/256,py*16-(ey*c+fy*g)/256,pz*16-(ez*c+fz*g)/256);}}
+    int a=off_edge(px,py,pz,ex,ey,ez);int b=off_edge(px,py,pz,fx,fy,fz);int d=off_edge(px-ex,py-ey,pz-ez,fx-ex,fy-ey,fz-ez);return m_min(a,m_min(b,d));
+}
+int off_edge(int px,int py,int pz,int ex,int ey,int ez){int l=m_max(ex*ex+ey*ey+ez*ez,1);int c=m_clamp((px*ex+py*ey+pz*ez)*4096/l,0,4096);return length_(px*16-ex*c/256,py*16-ey*c/256,pz*16-ez*c/256);}
+int length_(int x,int y,int z){return root_of(x*x+y*y+z*z);}
+// The last word on every hair drawn: nothing of it is in the body or goes through. Each place is put out along the shortest way; between places it is
+// felt for as closely; and a hair that would still have to go through something to get where it was going ends there. Answers with how many did.
+export int kept_out(Solid_ s,List<int> from,List<int> p){
+    int ended=0;List<int> was=new List<int>();for(int i=0;i<p.len();i+=1){was.push(p[i]);}List<int> long_=new List<int>(1200,0);
+    for(int h=0;h+1<from.len();h+=1){int a=from[h];int b=from[h+1];while(long_.len()<=b-a){long_.push(0);}int along=0;int stop=-1;int free_=0;bool sound=false;bool moved=false;
+        for(int i=a;i<b;i+=1){int o=i*3;if(i>a){int l=length_(p[o]-p[o-3],p[o+1]-p[o-2],p[o+2]-p[o-1]);long_[i-a-1]=l;along+=l;}if(along<free_){continue;}int off=m_min(40+along*6/10,OFF_);if(freed(s,p,o,off)){moved=true;}free_=along+m_max(s.far-off-60,0);}
+        if(moved){ease_along(p,was,a,b);}
+        for(int turn_=0;turn_<10;turn_+=1){int worst=0;along=0;free_=0;
+            for(int i=a;i+1<b;i+=1){int o=i*3;int dx=p[o+3]-p[o];int dy=p[o+4]-p[o+1];int dz=p[o+5]-p[o+2];int len=long_[i-a];if(moved&&(p[o]!=was[o]||p[o+3]!=was[o+3]||p[o+1]!=was[o+1]||p[o+4]!=was[o+4])){len=length_(dx,dy,dz);}int off=m_min(30+along*3/10,220);along+=len;if(len==0||along<free_){continue;}
+                s.care=off;if(holds(s,p[o],p[o+1],p[o+2],dx,dy,dz,len,off)){free_=along-len/2+m_max(s.far-280,0);continue;}
+                worst+=1;moved=true;int by=m_min((off-s.far)*3/2,1500)+90;int nx=s.nx;int ny=s.ny;int nz=s.nz;for(int c=0;c<2;c+=1){if(c==0&&i==a){continue;}int q=o+c*3;p[q]=p[q]+nx*by/16384;p[q+1]=p[q+1]+ny*by/16384;p[q+2]=p[q+2]+nz*by/16384;bool _more=freed(s,p,q,off+80);}}
+            if(worst==0){sound=true;break;}ease_along(p,was,a,b);}
+        if(!sound){stop=blocked(s,p,a,b);}if(stop>=0&&along>6400){lie_over(s,p,was,a,b);stop=blocked(s,p,a,b);}
+        // A short hair that was thrown clear of something, as from behind an ear, is left out.
+        if(moved&&stop<0&&along<6400){for(int i=a+1;i<b;i+=1){int o=i*3;if(m_abs(p[o]-was[o])+m_abs(p[o+1]-was[o+1])+m_abs(p[o+2]-was[o+2])>1800){stop=a;break;}}}
+        // Nor is one left that was drawn out into a spike in getting round something: it ends where that begins.
+        if(moved&&stop<0){for(int i=a;i+1<b;i+=1){int o=i*3;if(length_(p[o+3]-p[o],p[o+4]-p[o+1],p[o+5]-p[o+2])>long_[i-a]*3+500){stop=i;break;}}}
+        if(stop>=0){ended+=1;for(int i=stop+1;i<b;i+=1){p[i*3]=p[stop*3];p[i*3+1]=p[stop*3+1];p[i*3+2]=p[stop*3+2];}}}
+    s.care=1000;return ended;
+}
+// Whether a piece of hair stays so far off everywhere along it. Where its middle is far enough off, all of it must be; where not, its halves are asked, down to
+// 0.4 mm. If not, what was felt last is where it does not.
+bool holds(Solid_ s,int x,int y,int z,int dx,int dy,int dz,int len,int off){
+    int hx=dx/2;int hy=dy/2;int hz=dz/2;if(!s.feel(x+hx,y+hy,z+hz)){s.far=800;}int is=s.far;if(is<off){return false;}if(len<110||is-len*36/64>=off){return true;}
+    return holds(s,x,y,z,hx,hy,hz,len/2,off)&&holds(s,x+hx,y+hy,z+hz,dx-hx,dy-hy,dz-hz,len/2+1,off);
+}
+// What moves one place of a hair moves those next to it, less with each millimetre: gone by a third in 12. So a hair that is put over something bends
+// over it, and is not left with a kink. Its root stays.
+void ease_along(List<int> p,List<int> was,int a,int b){
+    for(int way=0;way<2;way+=1){int i=a+1;if(way==1){i=b-2;}while(i>a&&i<b){int o=i*3;int q=o-3;if(way==1){q=o+3;}if(p[q]==was[q]&&p[q+1]==was[q+1]&&p[q+2]==was[q+2]){if(way==0){i+=1;}else{i-=1;}continue;}int len=length_(was[o]-was[q],was[o+1]-was[q+1],was[o+2]-was[q+2]);int left=dies_away(len*65536/7600)/64;
+            int nx=(p[q]-was[q])*left/1024;int ny=(p[q+1]-was[q+1])*left/1024;int nz=(p[q+2]-was[q+2])*left/1024;int x=p[o]-was[o];int y=p[o+1]-was[o+1];int z=p[o+2]-was[o+2];if(nx*nx+ny*ny+nz*nz>x*x+y*y+z*z+400){p[o]=was[o]+nx;p[o+1]=was[o+1]+ny;p[o+2]=was[o+2]+nz;}if(way==0){i+=1;}else{i-=1;}}}
+}
+// The first place from which a hair, from place a to b, would have to go through something; -1 if there is none.
+int blocked(Solid_ s,List<int> p,int a,int b){
+    s.care=0;int along=0;int free_=0;for(int i=a;i+1<b;i+=1){int o=i*3;int dx=p[o+3]-p[o];int dy=p[o+4]-p[o+1];int dz=p[o+5]-p[o+2];int len=length_(dx,dy,dz);int n=len/100+1;along+=len;if(along<400){continue;}for(int e=1;e<=n;e+=1){int at_=along-len+len*e/n;if(at_<free_){continue;}if(s.feel(p[o]+dx*e/n,p[o+1]+dy*e/n,p[o+2]+dz*e/n)&&s.far<m_min(at_/8,130)){return i;}free_=at_+s.spare();}}return -1;
+}
+// A hair caught between the two sides of something, as an ear, lies over it: away from the middle of the head or the neck, until it is clear.
+void lie_over(Solid_ s,List<int> p,List<int> was,int a,int b){
+    for(int i=a*3+3;i<b*3;i+=1){p[i]=was[i];}                 // from how it was, not from where the nearest way out has got it to
+    for(int turn_=0;turn_<60;turn_+=1){int along=0;bool clear=true;
+        for(int i=a;i+1<b;i+=1){int o=i*3;int dx=p[o+3]-p[o];int dy=p[o+4]-p[o+1];int dz=p[o+5]-p[o+2];int len=length_(dx,dy,dz);int n=len/100+1;along+=len;if(along<400){continue;}int least=UNKNOWN;for(int e=1;e<=n;e+=1){if(s.feel(p[o]+dx*e/n,p[o+1]+dy*e/n,p[o+2]+dz*e/n)&&s.far<m_min((along-len+len*e/n)/6,200)){least=0;}}
+            if(least>0){continue;}clear=false;for(int c=0;c<2;c+=1){if(i+c==a){continue;}int q=o+c*3;int ux=p[q]/16-s.cx;int uy=m_max(p[q+1]/16-s.cy,0);int uz=p[q+2]/16;int l=m_max(length_(ux,uy,uz),1);p[q]=p[q]+ux*180/l;p[q+1]=p[q+1]+uy*180/l;p[q+2]=p[q+2]+uz*180/l;}}
+        if(clear){return;}ease_along(p,was,a,b);}
+}
+const int OFF_=400;                              // how far off a hair lies at least, once it has left its root, 1/256 mm. Between its places it is felt for every 0.4 mm, and may
+                                                 // not come within 0.5: the grid is out by about that at most, now that thin edges are taken thicker than they are
+bool freed(Solid_ s,List<int> p,int o,int off){s.care=off;bool any=false;for(int again=0;again<6;again+=1){if(!s.feel(p[o],p[o+1],p[o+2])||s.far>=off){return any;}any=true;int by=off-s.far+4;p[o]=p[o]+s.nx*by/16384;p[o+1]=p[o+1]+s.ny*by/16384;p[o+2]=p[o+2]+s.nz*by/16384;}return any;}

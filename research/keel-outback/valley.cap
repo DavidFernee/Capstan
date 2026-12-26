@@ -1,0 +1,78 @@
+// The Big Wet: valley. Real country with an invented valley laid in it. The rise and fall of the plain, the ranges beyond and the colour of the ground are a
+// piece of the Kimberley from open data (country.cap, land.py). The creek, the track, the cliffs, the base and the airstrip are invented, and none of them
+// is there. No site, no art and no name of anybody's country is shown.
+//
+//   Valley g=valley(seed);   g.height(x,z)   g.land()   g.colour(x,z,h,steep)
+//
+// Millimetres; x and z are level, y is up. One list of heights serves the wheels and the picture alike, so nothing floats. The sides of the
+// valley are cliffs that no vehicle climbs, so there is no wall that cannot be seen.
+export const int CELLS=768;export const int STEP=2000;export const int EDGE_=-768000;       // the ground is a square of cells this wide; where it starts, mm
+export const int WATER=-1600;                                                               // how high the creek stands, mm
+const int FAR_=200000;
+export struct Place { int x;int z; }
+export struct Valley { int seed;List<int> high;List<int> road;List<int> creek;List<Place> way;List<Place> stream;List<Place> hills;bool camp;List<int> near;List<int> far;      // heights; how far off the track and the creek are, mm; their middles; outcrops
+    int at_(int i,int k){return self.high[m_clamp(k,0,CELLS)*(CELLS+1)+m_clamp(i,0,CELLS)];}
+    // As the physics reads it: two flat triangles to a cell.
+    int height(int x,int z){int u=m_clamp(x-EDGE_,0,CELLS*STEP-1);int w=m_clamp(z-EDGE_,0,CELLS*STEP-1);int i=u/STEP;int k=w/STEP;u-=i*STEP;w-=k*STEP;int a=self.at_(i,k);int d=self.at_(i+1,k+1);if(u>=w){int b=self.at_(i+1,k);return a+((b-a)*u+(d-b)*w)/STEP;}int c=self.at_(i,k+1);return a+((c-a)*w+(d-c)*u)/STEP;}
+    int off(List<int> l,int x,int z){return l[m_clamp((z-EDGE_+STEP/2)/STEP,0,CELLS)*(CELLS+1)+m_clamp((x-EDGE_+STEP/2)/STEP,0,CELLS)];}
+    // The ground's own fall over four metres, thousandths.
+    int steep(int x,int z){int a=self.height(x+STEP,z)-self.height(x-STEP,z);int b=self.height(x,z+STEP)-self.height(x,z-STEP);return m_isqrt(a*a+b*b)*1000/(STEP*2);}
+    // For the physics engine: metres, 1/2^26.
+    Land land(){List<int> h=new List<int>();for(int i=0;i<self.high.len();i+=1){h.push(si(self.high[i],1000));}return new Land{x0:si(EDGE_,1000),z0:si(EDGE_,1000),cell:si(STEP,1000),nx:CELLS+1,nz:CELLS+1,high:h,friction:si(8,10)};}
+    // Red earth, green where the rain has brought it on, sand by the water, bands in the rock.
+    int colour(int x,int z,int h,int steep){int s=self.seed;int c=blend(0xA4502C,0x8C4025,500+lump(x,z,9000,s+21)/66);
+        int green=ramp(-13000,5000,lump(x,z,34000,s+22)*6/10+lump(x,z,7000,s+23)*4/10);c=blend(c,0x66753A,green*82/100);c=blend(c,0x8E8A4C,ramp(6000,20000,lump(x,z,15000,s+24))*50/100);
+        int r=self.off(self.road,x,z);int k=self.off(self.creek,x,z);c=blend(c,0xC58C62,(1000-ramp(1800,4600,r))*85/100);c=blend(c,0xC79A6B,(1000-ramp(15000,24000,k))*85/100);if(h<WATER+350){c=blend(c,0x6B4A33,700);}
+        int rock=ramp(420,760,steep);if(rock>0){int band=lump(x/14,h*5,5200,s+25)+lump(x/9,h*17,5200,s+26)/2;int stone=blend(0xB8602F,0xD8945A,ramp(-16000,18000,band));stone=blend(stone,0x5B3A2C,ramp(9000,24000,lump(x+h*2,z-h,11000,s+27))*70/100);c=blend(c,stone,rock);}
+        if(self.camp&&x>-590000&&x< -84000&&z>216000&&z<428000){int bare=ramp(-12000,8000,lump(x,z,16000,s+44)+lump(x,z,5000,s+45)/2);
+            // Inside the wire most of it is trodden bare; what grows is in patches where nobody walks, and along the foot of the walls, where the roofs shed.
+            int patch=ramp(1000,13000,lump(x,z,19000,s+46)+lump(x,z,5200,s+47)*7/10);if(under_roof(x,z,3400)&&!under_roof(x,z,900)){patch=m_max(patch,ramp(-16000,6000,lump(x,z,4100,s+48)));}
+            int keep=650+bare*35/100;if(z>268000&&x> -430000){keep=940;}c=blend(blend(c,0x84472E,keep),0x6E7A3C,patch*72/100);if(under_roof(x,z,1000)){return 0x241812;}}
+        return shade_by(c,92+(lump(x,z,3000,s+28)+32768)*16/65536);}
+    bool strip(int x,int z){return m_abs(x-STRIP_X)<STRIP_HALF&&m_abs(z-STRIP_Z)<18000;}
+}
+export const int STRIP_X=-330000;export const int STRIP_Z=250000;export const int STRIP_HALF=235000;                   // an airstrip on a cattle station, invented
+export int ramp(int a,int b,int x){if(x<=a){return 0;}if(x>=b){return 1000;}int t=(x-a)*1000/(b-a);return t*t/1000*(3000-2*t)/1000;}
+// Under the roof of one of the camp's huts, give or take so much.
+export bool under_roof(int x,int z,int more){return (x> -399000-more&&x< -371000+more&&z>387000-more&&z<397000+more)||(x> -401000-more&&x< -379000+more&&z>340000-more&&z<350000+more)||(x> -335000-more&&x< -315000+more&&z>390500-more&&z<399500+more)||(x> -319000-more&&x< -301000+more&&z>337000-more&&z<347000+more);}
+export int blend(int a,int b,int k){k=m_clamp(k,0,1000);int o=0;for(int s=16;s>=0;s-=8){int u=(a>>s)&255;int v=(b>>s)&255;o=o|((u+(v-u)*k/1000)<<s);}return o;}
+// Smooth lumps so wide, mm: -32,768 to 32,767.
+export int lump(int x,int z,int wide,int seed){int i=down_(x,wide);int k=down_(z,wide);int u=ease_((x-i*wide)*4096/wide);int v=ease_((z-k*wide)*4096/wide);int a=toss(i,k,seed);int b=toss(i+1,k,seed);int c=toss(i,k+1,seed);int d=toss(i+1,k+1,seed);int e=a*4096+(b-a)*u;int f=c*4096+(d-c)*u;return (e+(f-e)/4096*v)/4096;}
+export int toss(int a,int b,int seed){int h=mix_hash(mix_hash(mix_hash(4801,a),b),seed);return ((h>>>20)&65535)-32768;}
+int down_(int x,int w){int q=x/w;if(x<0&&q*w!=x){q-=1;}return q;}
+int ease_(int t){return t*t/4096*(12288-2*t)/4096;}
+// The fourth root of x^4 + z^4: a square with its corners rounded off. mm.
+export int round_square(int x,int z){int a=m_abs(x)/100;int b=m_abs(z)/100;return m_isqrt(m_isqrt(a*a*a*a+b*b*b*b))*100;}
+// A curve through places given in metres, a point every so often along it.
+List<Place> curve_(List<int> q,int parts){List<Place> l=new List<Place>();int n=q.len()/2;for(int i=0;i+1<n;i+=1){int a=m_max(i-1,0);int d=m_min(i+2,n-1);for(int j=0;j<parts;j+=1){int t=j*1000/parts;l.push(new Place{x:bend_(q[a*2],q[i*2],q[i*2+2],q[d*2],t),z:bend_(q[a*2+1],q[i*2+1],q[i*2+3],q[d*2+1],t)});}}l.push(new Place{x:q[n*2-2]*1000,z:q[n*2-1]*1000});return l;}
+int bend_(int a,int b,int c,int d,int t){int tt=t*t/1000;int ttt=tt*t/1000;return (2000*b+(c-a)*t+(2*a-5*b+4*c-d)*tt+(3*b-a-3*c+d)*ttt)/2;}
+// How far each place on the ground is from a line, no further than `most`.
+void near_(List<int> to,List<Place> l,int most){for(int j=0;j+1<l.len();j+=1){Place a=l[j];Place b=l[j+1];int ux=b.x-a.x;int uz=b.z-a.z;int uu=m_max(ux*ux+uz*uz,1);
+        int i0=m_clamp((m_min(a.x,b.x)-most-EDGE_)/STEP,0,CELLS);int i1=m_clamp((m_max(a.x,b.x)+most-EDGE_)/STEP+1,0,CELLS);int k0=m_clamp((m_min(a.z,b.z)-most-EDGE_)/STEP,0,CELLS);int k1=m_clamp((m_max(a.z,b.z)+most-EDGE_)/STEP+1,0,CELLS);
+        for(int k=k0;k<=k1;k+=1){for(int i=i0;i<=i1;i+=1){int x=i*STEP+EDGE_-a.x;int z=k*STEP+EDGE_-a.z;int t=m_clamp((x*ux+z*uz)*1000/uu,0,1000);int dx=x-ux*t/1000;int dz=z-uz*t/1000;int dd=dx*dx+dz*dz;int o=k*(CELLS+1)+i;if(dd<to[o]*to[o]){to[o]=m_isqrt(dd);}}}}}
+export Valley valley(int seed,bool camp){
+    List<Place> way=curve_(figures("520 380 430 320 300 390 160 310 70 150 0 20 -70 -90 -60 -220 -200 -330 -370 -250 -470 -90 -470 90 -520 190 -480 250"),12);
+    // With the camp in it, the road is the one out of the camp's gate, over the same creek and away south.
+    if(camp){way=curve_(figures("-290 345 -200 345 -120 345 -60 345 -10 325 24 270 34 190 18 100 0 20 -26 -70 -20 -160 50 -235 150 -262 240 -300 330 -370"),12);}
+    List<Place> stream=curve_(figures("760 -400 600 -330 420 -230 210 -70 0 20 -170 0 -330 40 -470 0 -600 40 -760 60"),12);
+    List<Place> hills=new List<Place>();List<int> q=figures("250 90 -250 -130 410 60 90 -350 -580 -330 -120 430 380 -480 -260 440");if(camp){q=figures("250 90 -250 -130 410 60 60 -390 -580 -330 440 -480");}for(int i=0;i+1<q.len();i+=2){hills.push(new Place{x:q[i]*1000,z:q[i+1]*1000});}
+    int all=(CELLS+1)*(CELLS+1);Valley g=new Valley{seed:seed,high:new List<int>(),road:new List<int>(all,FAR_),creek:new List<int>(all,FAR_),way:way,stream:stream,hills:hills,camp:camp,near:read_heights(near_heights()),far:read_heights(far_heights())};near_(g.road,way,16000);near_(g.creek,stream,FAR_);
+    for(int k=0;k<=CELLS;k+=1){for(int i=0;i<=CELLS;i+=1){int o=k*(CELLS+1)+i;g.high.push(rise_(g,i*STEP+EDGE_,k*STEP+EDGE_,g.road[o],g.creek[o]));}}return g;}
+// Two letters a height, as country.cap keeps them: mm.
+List<int> read_heights(string s){List<int> l=new List<int>();for(int i=0;i+1<s.len();i+=2){l.push((six_(s.at(i))*64+six_(s.at(i+1))-1024)*100);}return l;}
+int six_(int c){if(c>=97){return c-71;}if(c>=65){return c-65;}if(c>=48){return c+4;}if(c==43){return 62;}return 63;}
+// How high the real plain stands, mm: smooth between what was measured, and level on past the edge.
+export int stands_at(List<int> l,int side,int step,int x,int z){int half=(side-1)/2*step;int u=m_clamp(x+half,0,(side-1)*step-1);int w=m_clamp(z+half,0,(side-1)*step-1);int i=u/step;int k=w/step;int a=ease_((u-i*step)*4096/step);int b=ease_((w-k*step)*4096/step);int o=k*side+i;int p=l[o]*4096+(l[o+1]-l[o])*a;int q=l[o+side]*4096+(l[o+side+1]-l[o+side])*a;return (p+(q-p)/4096*b)/4096;}
+// Up in shelves, as sandstone weathers.
+int shelves_(int t,int n){int a=t*n/1000;int f=t*n-a*1000;return (a*1000+ramp(560,1000,f))/n;}
+int rise_(Valley g,int x,int z,int road,int creek){int s=g.seed;int wild=ramp(0,140000,creek);int h=ramp(12000,FAR_,creek)*6;
+    int big=stands_at(g.far,FAR_SIDE,FAR_STEP,x,z);if(road>4000){big+=(stands_at(g.near,NEAR_SIDE,NEAR_STEP,x,z)-big)*ramp(4000,15999,road)/1000;}int small=lump(x,z,17000,s+3)*420/32768+lump(x,z,5600,s+4)*120/32768;h+=big*(140+wild*86/100)/1000;
+    int flat=1000;if(road<16000){flat=ramp(3500,15000,road);}int fx=m_max(m_abs(x-STRIP_X)-STRIP_HALF,0);int fz=m_max(m_abs(z-STRIP_Z)-20000,0);if(g.camp){fx=m_max(m_max(-600000-x,x+68000),0);fz=m_max(m_max(208000-z,z-436000),0);}int f=m_isqrt(fx*fx+fz*fz);if(f<60000){int k=ramp(0,60000,f);h=4200+(h-4200)*k/1000;flat=flat*k/1000;}
+    h+=small*(80+flat*92/100)/1000;if(g.camp&&f<1){return 4200;}
+    if(creek<26000){int deep=2700-(1000-ramp(5000,12000,road))*650/1000;h-=deep*(1000-ramp(7000,15000,creek))/1000;}
+    if(road<3000&&creek>15000){h-=70*ramp(300,900,road)/1000*(1000-ramp(1400,2200,road))/1000;}
+    // Outcrops, and the walls of the valley.
+    int top=0;for(int i=0;i<g.hills.len();i+=1){Place p=g.hills[i];int dx=x-p.x;int dz=z-p.z;if(m_abs(dx)>110000||m_abs(dz)>110000){continue;}int d=m_isqrt(dx*dx+dz*dz)+lump(x,z,31000,s+7)*15000/32768+lump(x,z,8000,s+8)*3500/32768;int t=1000-ramp(26000,66000+toss(i,1,s)*14000/32768,d);if(t>0){top=m_max(top,shelves_(t,4)*(26000+toss(i,2,s)*9000/32768)/1000);}}
+    int r=round_square(x,z)+lump(x,z,130000,s+5)*42000/32768+lump(x,z,36000,s+6)*13000/32768+lump(x,z,9000,s+8)*3500/32768;int t=ramp(618000,735000,r);if(t>0){top=m_max(top,shelves_(t,6)*(16000+ramp(-9000,14000,lump(x,z,430000,s+9))*52+lump(x,z,210000,s+9)*3000/32768)/1000);}
+    if(top>0){top=top*ramp(6000,30000,road)/1000;h+=top+lump(x,z,4000,s+10)*m_min(top,2600)/32768/4;}return h;}
+export List<int> figures(string s){List<int> l=new List<int>();int v=0;bool minus=false;bool any=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==45){minus=true;}else if(c>=48&&c<=57){v=v*10+c-48;any=true;}else{if(any){if(minus){v=-v;}l.push(v);}v=0;minus=false;any=false;}}return l;}

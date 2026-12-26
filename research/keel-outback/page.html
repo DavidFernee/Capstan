@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>The Big Wet</title>
+<meta name="claude:search" content="The Big Wet: get out of Camp Freedom in the middle of a cyclone, or just take the Bushmaster for a drive. One or two players. Written in Capstan.">
+<style>
+:root{--paper:#f3e9d8;--ink:#22150e;--rust:#c4532a}*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1c120d;color:var(--paper);font:500 17px/1.42 Wet,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+#see{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;pointer-events:none;text-shadow:0 1px 3px #000b;font-variant-numeric:tabular-nums}
+.hud .words{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);max-width:88%;width:max-content;padding:7px 14px;background:#1c120dc9;border-left:3px solid var(--rust);font-size:clamp(14px,1.5vw,18px);text-shadow:none;transition:opacity .25s}
+.hud .words:empty{visibility:hidden}
+.hud .dial{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));text-align:right;line-height:1}
+.hud .dial b{font-size:clamp(34px,5vw,58px);font-weight:650;letter-spacing:-.03em}.hud .dial span{display:block;font-size:14px;margin-top:4px}
+.hud .goal{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));font-size:15px}
+.touch .hud .dial{bottom:auto;top:64px}.touch .hud .goal{bottom:auto;top:66px}
+/* On foot */
+.hud .aim{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:.9}.hud .aim i{position:absolute;background:#fbf3e4;box-shadow:0 0 2px #000a}.hud .aim i:nth-child(1),.hud .aim i:nth-child(2){left:12px;width:2px;height:7px}.hud .aim i:nth-child(1){top:0}.hud .aim i:nth-child(2){bottom:0}.hud .aim i:nth-child(3),.hud .aim i:nth-child(4){top:12px;height:2px;width:7px}.hud .aim i:nth-child(3){left:0}.hud .aim i:nth-child(4){right:0}
+.hud .aim.on i{background:#ff6a4a}.hud .aim.near{opacity:.35}.hud .aim.bare i{display:none}.hud .aim.bare::after{content:"";position:absolute;left:11px;top:11px;width:4px;height:4px;border-radius:50%;background:#fbf3e4}
+.hud .hit{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;opacity:0;transform:rotate(45deg);background:linear-gradient(#fff,#fff) 14px 0/2px 9px,linear-gradient(#fff,#fff) 14px 21px/2px 9px,linear-gradient(#fff,#fff) 0 14px/9px 2px,linear-gradient(#fff,#fff) 21px 14px/9px 2px;background-repeat:no-repeat}.hud .hit.a{opacity:.95}.hud .hit.b{opacity:1;filter:sepia(1) saturate(9) hue-rotate(-28deg)}
+.hud .pain{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 50% 50%,transparent 45%,#8c1408 120%);transition:opacity .18s}.hud .from{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}.hud .from::before{content:"";position:absolute;left:-46px;top:-150px;width:92px;height:16px;border-radius:50% 50% 0 0/100% 100% 0 0;border-top:7px solid #e2452b}
+.hud .way{position:absolute;left:50%;top:50%;width:0;height:0}.hud .way b{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:600;font-size:14px;text-align:center;line-height:1.15}.hud .way b::before{content:"";display:block;width:11px;height:11px;margin:0 auto 5px;transform:rotate(45deg);border:2px solid #ffd9a0;background:#c4532a}
+.hud .do{position:absolute;left:50%;top:62%;transform:translateX(-50%);padding:7px 13px;background:#1c120dd0;font-weight:600;white-space:nowrap;text-shadow:none}.hud .do:empty{display:none}.hud .do kbd{font:inherit;color:var(--ink);background:var(--paper);border-radius:3px;padding:0 7px;margin-right:9px}
+.hud .life{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(46px,calc(env(safe-area-inset-bottom) + 28px));width:min(220px,30vw);height:8px;background:#1c120db0}.hud .life i{display:block;height:100%;width:100%;background:var(--paper)}.hud .life.low i{background:#e2452b}
+.hud .seen{position:absolute;left:50%;top:calc(50% - 74px);width:86px;height:5px;margin-left:-43px;background:#1c120da0;opacity:0}.hud .seen i{display:block;height:100%;background:#ffc46a}.hud .seen.on{opacity:1}.hud .seen.hot i{background:#ff5a38}
+.hud .black{position:absolute;inset:0;background:#0b0705;opacity:0;transition:opacity .9s}.hud .black.on{opacity:.62}
+.hud:not(.foot) :is(.aim,.hit,.pain,.from,.life,.seen,.black){display:none}.hud:not(.told) .way{display:none}
+.touch .hud.foot .life{bottom:auto;top:58px}.touch .hud.foot .goal{bottom:auto;top:72px;max-width:44vw}.touch .hud.foot .dial{top:58px}.touch .hud .do{top:56%}
+#front{position:fixed;inset:0;display:flex;align-items:flex-end;padding:clamp(20px,5vw,64px);background:linear-gradient(80deg,#1c120df0 0,#1c120dd0 36rem,#1c120d10 60rem);overflow:auto;touch-action:pan-y}.touch #front #how{display:none}
+#front[hidden]{display:none}#front>div{max-width:34rem;margin-top:auto}
+h1{font-size:clamp(44px,8vw,92px);line-height:.92;letter-spacing:-.01em;font-weight:780;margin:0 0 .28em}
+p{margin:0 0 1em;max-width:32rem}small{display:block;font-size:15px;color:#dccbb5;margin-top:1.4em;max-width:32rem}
+.go{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;font-weight:650;color:var(--ink);background:var(--paper);border:0;border-radius:3px;padding:12px 20px;min-height:46px;cursor:pointer}
+button.main{background:var(--rust);color:#fff}button:hover{filter:brightness(1.08)}button:focus-visible{outline:3px solid #ffd9a0;outline-offset:3px}button:disabled{opacity:.55;cursor:default}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 18px;margin:0 0 1.4em;font-size:15px}dt{font-weight:650}dd{margin:0}
+#pads{display:none}.touch #pads.on{display:block}.pad{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));background:#1c120d80;border:1px solid #f3e9d866;color:var(--paper);display:grid;place-items:center;font-size:14px;font-weight:650}
+#wheel{left:18px;width:176px;height:92px;border-radius:46px}#wheel i{position:absolute;width:64px;height:64px;border-radius:50%;background:#f3e9d8c4;left:56px;top:14px}
+.foot :is(#wheel,#gas,#stop),#pads:not(.foot) :is(#stick,#fire,#use,#duck,#load,#zoom){display:none}#stick{left:22px;width:132px;height:132px;border-radius:50%}#stick i{position:absolute;width:58px;height:58px;border-radius:50%;background:#f3e9d8c4;left:36px;top:36px}#fire{right:20px;width:96px;height:96px;border-radius:50%;background:#8c2a16b0}#use{right:128px;width:74px;height:74px;border-radius:50%}#duck{right:26px;bottom:128px;width:66px;height:52px;border-radius:8px}#load{right:104px;bottom:128px;width:72px;height:52px;border-radius:8px}#zoom{right:188px;bottom:128px;width:56px;height:52px;border-radius:8px}
+#gas,#stop{width:92px;height:92px;border-radius:14px}#gas{right:18px}#stop{right:122px}
+#menu{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:none;padding:8px 14px;min-height:40px;background:#1c120da0;color:var(--paper);font-weight:500;font-size:14px}#menu.on{display:block}
+/* Shroud's display draws all of it; the page's buttons lie over their pictures, and what is said is kept for a screen reader. */
+.hud.drawn>:not(canvas,.words,.black,.pain,.menu2){display:none}.hud.drawn .words{left:0;top:0;transform:none;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+.menu2{display:none}.hud.drawn .menu2{display:block;pointer-events:auto}#menu.drawn,.menu2{background:none;color:transparent;padding:0;min-height:0;min-width:0}#pads.drawn .pad{background:none;border-color:transparent;color:transparent}#pads.drawn i{display:none}
+@media(hover:hover){#menu.drawn:hover,.menu2:hover{background:#f3e9d824}}
+</style></head><body>
+<canvas id="see" aria-label="The game"></canvas>
+<div class="hud" id="h0" hidden><div class="black"></div><div class="pain"></div><div class="from"></div><div class="way"><b></b></div><div class="seen"><i></i></div><div class="aim"><i></i><i></i><i></i><i></i></div><div class="hit"></div><div class="do"></div><div class="words" role="status"></div><div class="life"><i></i></div><div class="goal"></div><div class="dial"><b>0</b><span>km/h</span></div></div>
+<div class="hud" id="h1" hidden><div class="black"></div><div class="pain"></div><div class="from"></div><div class="way"><b></b></div><div class="seen"><i></i></div><div class="aim"><i></i><i></i><i></i><i></i></div><div class="hit"></div><div class="do"></div><div class="words" role="status"></div><div class="life"><i></i></div><div class="goal"></div><div class="dial"><b>0</b><span>km/h</span></div><button class="menu2" id="menu2">Menu</button></div>
+<div id="pads"><div class="pad" id="wheel"><i></i></div><div class="pad" id="stop">Brake</div><div class="pad" id="gas">Go</div><div class="pad" id="stick"><i></i></div><div class="pad" id="fire">Fire</div><div class="pad" id="use">Use</div><div class="pad" id="duck">Low</div><div class="pad" id="load">Reload</div><div class="pad" id="zoom">Aim</div></div>
+<button id="menu">Menu</button>
+<div id="front"><div>
+<h1>The Big Wet</h1>
+<p id="intro">Camp Freedom is lost. The radar went dark, the Holy Brotherhood came ashore under a cyclone, and you woke up behind a locked door. Somebody has just killed the guard outside it.</p>
+<div class="go"><button class="main" id="one" disabled>Loading</button><button id="two" hidden>Two players</button><button id="drive" hidden>Just drive</button><button id="right" hidden>Back on the road</button><button id="again" hidden>Start over</button></div>
+<div id="how" hidden><dl><dt>Move, look</dt><dd>W A S D and the mouse</dd><dt>Use, take down</dt><dd>E</dd><dt>Fire, aim</dt><dd>Left and right mouse button</dd><dt>Stay low, run</dt><dd>C, Shift</dd><dt>Reload, swap</dt><dd>R, Q</dd><dt>Sound on or off</dt><dd>M</dd><dt>In the truck</dt><dd>W A S D, Space to brake, V for the view, R if she rolls</dd><dt>Gamepad</dt><dd>Sticks and triggers; X to use, B to stay low, Y to swap</dd><dt>On a phone</dt><dd>The pads on the screen; drag anywhere else to look</dd><dt>Two players</dt><dd>The second plays Zahra. A gamepad each is best. On the keys: arrows to walk and turn, Enter to fire, Right Shift to use, / to stay low.</dd></dl><p>The land is a real piece of the Kimberley, turned and fitted round an invented base. Its colours contain modified Copernicus Sentinel data 2026. Its shape is made with Copernicus DEM, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>
+<small>Everyone in it is invented, and so are the group, the base and its layout, and how anything shoots, drives or breaks. It says nothing about real equipment. Not connected with, or approved by, the Australian Defence Force.</small>
+</div></div>
+<script>
+/*LIVE*/
+/*MENUS*/
+/*NOISE*/
+/*HUD*/
+/*DISPLAY*/
+/*PARTS*/
+// A heavy part, whichever way it comes: inside the page, or from a file beside it. told: how many bytes have come so far.
+const part=async(name,told=()=>{})=>{const p=PARTS[name];if(typeof p==='string')return Uint8Array.from(atob(p),c=>c.charCodeAt(0));const r=await fetch(name);if(!r.ok)throw Error(name+' did not arrive ('+r.status+').');if(!r.body)return new Uint8Array(await r.arrayBuffer());
+ const o=[],from=r.body.getReader();let n=0;for(;;){const{done,value}=await from.read();if(done)break;o.push(value);n+=value.length;told(n)}const all=new Uint8Array(n);n=0;for(const b of o){all.set(b,n);n+=b.length}return all[0]===34?Uint8Array.from(atob(new TextDecoder().decode(all.subarray(1,-1))),c=>c.charCodeAt(0)):all};
+// Shapes as page.py packs them, in the rows Live takes.
+const shapes=b=>{const n=new DataView(b.buffer).getUint32(0,true),l=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));let at=4+n;return l.map(r=>{const d=b.subarray(at,at+=r[4]);return[r[0],r[1],r[2],r[3],d,r[5]]})};
+</script>
+<script>
+(async()=>{const $=i=>document.getElementById(i);
+const W=[1,1000],S=[1,-1000],A=[0,1000],D=[0,-1000];let live,camp=true;const CAMP=8,VALLEY=7;
+const STORM={sun:[.80,.20,.56],sunlight:[2.6,1.30,.55],cover:.66,storm:.9,dust:.5,under:.2,gap:1,strength:.5,lift:[.018,.030,.046],thick:.0012,exposure:1.45,contrast:1.24,glow:.07,wetair:.012,tide:-1.6,mud:1,rain:1,wind:[4.5,0,2.4]},FINE={tide:-1.6,sun:[.56,.50,.48],thick:.00020,cover:.42};
+const fail=(e,where)=>{if(window.front)window.front.close();$('front').hidden=false;if(document.pointerLockElement)document.exitPointerLock();$('intro').textContent='The game has stopped. '+(e&&e.message||e)+(where?' (at '+where+')':'')+' Reload the page to try again.';for(const i of['one','two','again','right','drive'])$(i).hidden=true;console.error(e)};
+const GUNS=['','AK-47','Rifle','Pistol'],put=(e,t)=>{if(e.textContent!==t)e.textContent=t},is=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on)},far_=m=>m>=1000?(m/1000).toFixed(1)+' km':m+' m',clock=s=>`${Math.floor(s/600)}:${String(Math.floor(s/10)%60).padStart(2,'0')}`;
+// One player for the menus and the game, so that the noise setting covers both.
+const sound=Sound.open(),quiet={tick(){},bolt(){},still(){}};let heard=quiet,bolt=0,next_=240;
+const told=g=>{heard.tick(g,camp);if(camp){if(--next_<0){next_=300+Math.random()*900;const away=350+Math.random()*2300;bolt=1.1-away/4000;heard.bolt(away,g.get(0,31))}bolt*=.80;g.sky.flash=bolt>.02?bolt*(.6+.4*Math.random()):0}
+ for(let p=0;p<g.players;p++){const h=$('h'+p),q=s=>h.querySelector(s),slow=g.ticks%6===0,seat=camp?g.get(p,13):1;if(camp){const down=g.get(p,20),pain=g.get(p,18),life=g.get(p,9),hit=g.get(p,17);
+  is(h,'foot',seat!==1);is(h,'told',true);is(q('.hit'),'a',hit===1);is(q('.hit'),'b',hit===2);q('.pain').style.opacity=down?.9:Math.max(pain/14*.7,(60-life)/90);const f=q('.from');f.style.opacity=pain/14;if(pain)f.style.transform=`rotate(${g.get(p,19)/65536}turn)`;is(q('.black'),'on',down);
+  const v=g.view(p),w=q('.way');if(v){const o=[0,1,2].map(j=>g.get(p,28+j)/1000-v.eye[j]),z=v.dot(o,v.fwd),x=v.dot(o,v.right)/Math.abs(z)*v.fy,y=v.dot(o,v.up)/Math.abs(z)*v.fy,H=h.clientHeight/2,X=h.clientWidth/2;let a=x*H,b=-y*H;if(z<0){b=H;a=Math.sign(a||1)*X}const m=(X-60),n=H-(H>220?120:70);a=Math.max(-m,Math.min(m,a));b=Math.max(-n+20,Math.min(n,b));w.firstElementChild.style.transform=`translate(calc(${a}px - 50%),calc(${b}px - 50%))`}
+  if(slow){const gun=g.get(p,11),k=g.get(p,21),loud=g.get(p,26),load=g.get(p,23);put(q('.way b'),far_(g.get(p,14)));const l=q('.life');l.firstElementChild.style.width=life+'%';is(l,'low',life<35);const s=q('.seen');is(s,'on',!loud&&k>40);is(s,'hot',k>600);s.firstElementChild.style.width=k/10+'%';const a=q('.aim');is(a,'bare',!gun);is(a,'on',gun&&g.get(p,27));is(a,'near',g.get(p,24));
+   const d=g.say(p,2),e=q('.do');if(e.dataset.t!==d){e.dataset.t=d;e.replaceChildren();if(d){const b=document.createElement('kbd');b.textContent=document.body.classList.contains('touch')?'Use':g.players>1&&p?'Shift':'E';e.append(b,d)}}
+   put(q('.goal'),g.say(p,1)+(g.get(p,8)>6?' in '+clock(g.ticks/6):''));put(q('.dial b'),seat===1?String(g.get(p,0)):!gun?'':load?'…':String(g.get(p,10)));put(q('.dial span'),seat===1?(g.get(p,7)?'km/h, reversing':'km/h'):!gun?'':load?'Reloading':`${GUNS[gun]}, ${Math.min(g.get(p,12),999)} spare`)}}
+  if(slow){put(q('.words'),g.say(p,0));if(!camp){is(h,'foot',0);is(h,'told',0);put(q('.do'),'');put(q('.dial b'),String(g.get(p,0)));put(q('.dial span'),g.get(p,7)?'km/h, reversing':'km/h');const m=g.get(p,1);put(q('.goal'),g.get(p,2)?`Strip Nine in ${clock(g.get(p,3))}`:`Strip Nine ${far_(m>=1000?m:Math.round(m/10)*10)}`)}}}
+ for(let p=0;p<g.players;p++)Display.tell(g,p,camp,far0);
+ if(camp&&g.ticks%6===0){is($('pads'),'foot',g.get(0,13)!==1);}};
+const lay=n=>{const w=innerWidth,h=innerHeight,side=w>h*1.9,box=n<2?[[0,0,w,h]]:side?[[0,0,w/2,h],[w/2,0,w/2,h]]:[[0,0,w,h/2],[0,h/2,w,h/2]];[0,1].forEach(p=>{const e=$('h'+p),b=box[p];e.hidden=!b||!$('front').hidden;if(b)Object.assign(e.style,{left:b[0]+'px',top:b[1]+'px',width:b[2]+'px',height:b[3]+'px'})})};
+const go=n=>{if(!live){shut();wanted=()=>go(n);$('front').hidden=false;$('how').hidden=false;return}shut();$('front').hidden=true;$('menu').classList.add('on');$('pads').classList.toggle('on',n===1);live.weather(camp?STORM:FINE);live.play(n,camp?CAMP:VALLEY);if(!camp)far0=Math.max(1,live.get(0,1));lay(n);grab()};
+const grab=()=>{if(camp&&!document.body.classList.contains('touch')&&see.requestPointerLock)try{const q=see.requestPointerLock();if(q&&q.catch)q.catch(()=>{})}catch(e){}};
+// ---- The menus: a cell wall at the start, a map when it is paused (examples/shroud/menus). If one cannot be shown, the plain buttons are there.
+const unpacked=new Map(),bytes=n=>{if(!unpacked.has(n))unpacked.set(n,Uint8Array.from(atob(MENUS[n]),c=>c.charCodeAt(0)));return unpacked.get(n)};
+let front=null,opening=0,noise=7,hushed=false,both=0,far0=1;const shut=()=>{opening++;if(front){front.close();front=null}};
+const SMALL='Everyone in it is invented, and so are the group, the base and its layout, and how anything shoots, drives or breaks. Not connected with, or approved by, the Australian Defence Force.';
+// How far down the valley road, in thousandths of the sheet of paper. On foot you have not gone far from the camp.
+const ROAD=[[450,480],[520,520],[585,537]];
+const where=()=>{const m=camp?0:live.get(0,1),t=camp?0:Math.max(0,Math.min(.999,1-m/far0))*(ROAD.length-1),i=Math.floor(t),u=t-i;return[0,1].map(k=>Math.round(ROAD[i][k]*(1-u)+ROAD[i+1][k]*u))};
+const menu=async which=>{shut();const mine=opening,pause=which==='map',at=pause?where():null;both=begun&&live&&live.players>1?1:both;$('front').hidden=true;[0,1].forEach(p=>$('h'+p).hidden=true);
+ const on=(id,v)=>{if(id===(pause?6:2))both=v;if(id===4){noise=v;hushed=false}if(id===5)front.sheet($('how'));
+  if(id===101){if(pause&&both===(live.players>1?1:0))rest(false);else{if(!pause)camp=true;begun=true;go(both+1)}}
+  if(id===102){camp=true;go(both+1)}if(id===103){camp=false;begun=true;go(both+1)}};
+ const more=pause&&live.driving(0)?[['Back on the road',()=>{rest(false);live.touch.set(5,1000);setTimeout(()=>live.touch.delete(5),150)}]]:[];
+ try{const f=await Front.show({wasm:bytes(which),sounds:bytes('sounds'),sound,on,more,note:SMALL,back:pause?()=>rest(false):null,tell:[[2,both],[3,noise],...(at?[[10,at[0]],[11,at[1]]]:[])],failed:()=>plain(pause)});if(mine!==opening)f.close();else{front=f;window.front=f}}catch(e){console.error(e);if(mine===opening)plain(pause)}};
+const plain=paused=>{front=null;$('front').hidden=false;if(paused)words()};
+const rest=on=>{live.pause(on);if(on)heard.still();if(!on)shut();$('menu').classList.toggle('on',!on);$('pads').classList.toggle('on',!on&&live.players===1);lay(live.players);if(!on){$('front').hidden=true;lay(live.players);grab()}else{if(document.pointerLockElement)document.exitPointerLock();menu('map')}};
+// ---- What has to come, in the order it is wanted: the game and its small shapes; then sound, the land's colours, and people and the truck close up.
+let wanted=null;const FIRST=['game.wasm','models.json'],come={},size=n=>typeof PARTS[n]==='string'?1:PARTS[n],far_on=(n,b)=>{come[n]=b;let a=0,o=0;for(const f of FIRST){a+=Math.min(come[f]||0,size(f));o+=size(f)}$('one').textContent=a<o?'Loading '+Math.round(a/o*100)+'%':'Building the camp'};
+const loaded=async()=>{try{const[wasm,small]=await Promise.all(FIRST.map(n=>part(n,b=>far_on(n,b))));$('one').textContent='Building the camp';await new Promise(r=>setTimeout(r,60));
+live=await Live.start({canvas:$('see'),wasm,baked:shapes(small),told,dry:p=>camp&&live&&live.get(p,31),failed:fail,far:7000,near:.07,grass:152,floors:[-399.6,386.4,-370.4,397.6,-401.6,339.4,-378.4,350.6,-335.6,390,-314.4,400,-319.6,336.4,-300.4,347.6],plain:matchMedia('(pointer:coarse)').matches,sky:STORM,land:{half:[1000,6000]},
+ hands:{channels:16,keys:[{KeyW:W,KeyS:S,KeyA:A,KeyD:D,Space:[4,1000],KeyE:[8,1000],KeyF:[8,1000],KeyR:[[9,1000],[5,1000]],KeyV:[6,1000],KeyC:[10,1000],ControlLeft:[10,1000],ShiftLeft:[14,1000],KeyQ:[[15,1000],[4,1000]]},
+  {ArrowUp:[1,1000],ArrowDown:[1,-1000],ArrowLeft:[[0,1000],[12,-62]],ArrowRight:[[0,-1000],[12,62]],Enter:[7,1000],ShiftRight:[8,1000],Slash:[[10,1000],[4,1000]],Period:[9,1000],Comma:[15,1000],Backspace:[5,1000],Quote:[11,1000]}],
+  pad:{axes:[[0,0,-1000],[1,1,-1000],[2,12,76],[3,13,-52],[2,2,1000],[3,3,1000]],buttons:[[7,7,1000],[6,11,1000],[2,8,1000],[1,10,1000],[3,15,1000],[0,9,1000],[10,14,1000],[7,1,1000,1],[6,1,-1000,1],[5,4,1000],[8,5,1000],[11,6,1000]]}}});live.driving=p=>!camp||live.get(p,13)===1;live.open(1,CAMP);live.draw(1)}catch(e){return fail(e)}
+ window.live=live;$('one').disabled=false;$('one').textContent='Mission one';$('two').hidden=$('drive').hidden=false;$('intro').textContent=STORY;if(wanted){const f=wanted;wanted=null;f()}
+ // None of these stops the game if it does not come.
+ const later=async(n,f)=>{try{await f(await part(n))}catch(e){console.error(e)}await new Promise(r=>setTimeout(r,30))},seen=(b,k)=>{const u=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));return live.ground(k,u).finally(()=>URL.revokeObjectURL(u))};
+ await later('sounds.json',b=>{heard=Noise.open(JSON.parse(new TextDecoder().decode(b)),sound)});await later('near.jpg',b=>seen(b,0));await later('far.jpg',b=>seen(b,1));await later('menu-map.wasm',b=>{unpacked.set('map',b)});
+ await later('more.json',async b=>{for(const one of shapes(b)){live.bake([one]);await new Promise(r=>setTimeout(r,30))}});window.whole=true};
+const words=()=>{$('intro').textContent='Paused.';$('one').textContent='Carry on';$('again').hidden=false;$('right').hidden=!live.driving(0);$('two').textContent=live.players>1?'One player':'Two players';$('drive').textContent=camp?'Just drive':'Mission one';$('one').focus()};
+let begun=false;const see=$('see');const STORY=$('intro').textContent;$('drive').onclick=()=>{camp=begun?!camp:false;begun=true;go(1)};$('how').hidden=false;
+$('one').onclick=()=>{if(begun)rest(false);else{begun=true;go(1)}};$('two').onclick=()=>{const n=begun&&live.players>1?1:2;begun=true;go(n)};$('right').onclick=()=>{rest(false);live.touch.set(5,1000);setTimeout(()=>live.touch.delete(5),150)};$('again').onclick=()=>go(live.players);$('menu').onclick=$('menu2').onclick=()=>rest(true);Display.letters();
+addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat&&!front){hushed=!hushed;sound.loudness(hushed?0:noise)}});
+addEventListener('keydown',e=>{if((e.code==='Escape'&&!front||e.code==='KeyP')&&begun&&live&&!e.repeat)rest(!live.paused)});addEventListener('resize',()=>{if(!live)return;lay(live.players);if(!begun)live.draw(1)});
+menu('cell').then(loaded);
+// A mouse, or a finger where there is no button, turns the view; letting go lets it swing back.
+let drag=null;see.addEventListener('contextmenu',e=>e.preventDefault());
+// On foot the mouse is held by the page and turns the head; its buttons fire and aim.
+const locked=()=>document.pointerLockElement===see;document.addEventListener('mousemove',e=>{if(!locked()||live.paused)return;if(live.driving(0)){live.touch.delete(2);return}live.slide(12,e.movementX*2.6);live.slide(13,-e.movementY*2.6)});document.addEventListener('mousedown',e=>{if(!locked()){if(camp&&begun&&live&&!live.paused&&e.target===see&&!document.body.classList.contains('touch'))grab();return}if(e.button===0)live.touch.set(7,1000);if(e.button===2)live.touch.set(11,1000)});document.addEventListener('mouseup',e=>{if(!camp)return;if(e.button===0)live.touch.delete(7);if(e.button===2)live.touch.delete(11)});document.addEventListener('pointerlockchange',()=>{if(!locked()&&camp&&begun&&!live.paused&&!document.body.classList.contains('touch'))rest(true)});
+let look=null;see.addEventListener('pointerdown',e=>{if(!live.driving(0)){look=[e.pointerId,e.clientX,e.clientY];return}drag=[e.pointerId,e.clientX,e.clientY];see.setPointerCapture(e.pointerId)});see.addEventListener('pointermove',e=>{if(look&&look[0]===e.pointerId&&!locked()){live.slide(12,(e.clientX-look[1])*4.4);live.slide(13,-(e.clientY-look[2])*4.0);look[1]=e.clientX;look[2]=e.clientY;return}if(drag&&drag[0]===e.pointerId){live.touch.set(2,Math.max(-1000,Math.min(1000,(e.clientX-drag[1])*3)));live.touch.set(3,Math.max(-1000,Math.min(1000,(e.clientY-drag[2])*3)))}});const let_=e=>{if(look&&look[0]===e.pointerId)look=null;if(drag&&drag[0]===e.pointerId){drag=null;live.touch.delete(2);live.touch.delete(3)}};see.addEventListener('pointerup',let_);see.addEventListener('pointercancel',let_);
+if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');addEventListener('touchstart',()=>document.body.classList.add('touch'),{once:true,passive:true});
+const hold=(id,what,much)=>{const e=$(id);e.addEventListener('pointerdown',v=>{e.setPointerCapture(v.pointerId);live.touch.set(what,much)});for(const t of['pointerup','pointercancel'])e.addEventListener(t,()=>live.touch.delete(what))};hold('gas',1,1000);hold('stop',1,-1000);hold('fire',7,1000);hold('use',8,1000);hold('duck',10,1000);hold('load',9,1000);hold('zoom',11,1000);
+const stick=$('stick'),nub=stick.firstElementChild,push=e=>{const b=stick.getBoundingClientRect();const m=b.width/2;let x=(e.clientX-b.left-m)/(m*.7),y=(e.clientY-b.top-m)/(m*.7);const l=Math.max(1,Math.hypot(x,y));x/=l;y/=l;Display.lean.x=x;Display.lean.y=y;nub.style.transform=`translate(${x*38}px,${y*38}px)`;live.touch.set(0,Math.round(-x*1000));live.touch.set(1,Math.round(-y*1000))};stick.addEventListener('pointerdown',e=>{stick.setPointerCapture(e.pointerId);push(e)});stick.addEventListener('pointermove',e=>{if(stick.hasPointerCapture(e.pointerId))push(e)});for(const t of['pointerup','pointercancel'])stick.addEventListener(t,()=>{live.touch.delete(0);live.touch.delete(1);Display.lean.x=Display.lean.y=0;nub.style.transform=''});
+const wheel=$('wheel'),knob=wheel.firstElementChild,turn=e=>{const b=wheel.getBoundingClientRect(),x=Math.max(-1,Math.min(1,(e.clientX-b.left-b.width/2)/(b.width*.375)));Display.lean.x=x;knob.style.transform=`translateX(${x*50}px)`;live.touch.set(0,-x*1000)};wheel.addEventListener('pointerdown',e=>{wheel.setPointerCapture(e.pointerId);turn(e)});wheel.addEventListener('pointermove',e=>{if(wheel.hasPointerCapture(e.pointerId))turn(e)});for(const t of['pointerup','pointercancel'])wheel.addEventListener(t,()=>{live.touch.delete(0);Display.lean.x=0;knob.style.transform=''});
+})();
+</script></body></html>

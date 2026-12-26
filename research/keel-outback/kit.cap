@@ -1,0 +1,43 @@
+// The Big Wet: kit. What people wear over their clothes: belts, pockets, pads, pouches and a holster. By eye, no pattern of any army's, and nothing in any of it.
+//
+//   kitted_out(pack,3,0);     onto a body that is already laid out, close to or far off
+//
+// Everything is hung on the outline of the body that is there, so it fits every build. Quarters of a millimetre, facing -x.
+const int Q=4;
+// Which part of the body a bone belongs to: 0 trunk, 1 head, then arms 2 3 and legs 4 5.
+int limb_of_(int b){if(b==2||b==14){return 1;}if(b<2||b==13){return 0;}if(b<7){return 2+(b-3)/2;}if(b<13){return 4+(b-7)/3;}int s=(b-15)%2;if(b<19){return 2+s;}return 4+s;}
+bool worn_cloth_(Pack k,int i,int body){int s=k.stuff[i];return (s==12||s==19||s==22)&&limb_of_(k.bone[i]&31)==body;}
+void kit_onto_(Pack k,Soup s,int bone){if(let d=shade_soup(s)){for(int i=0;i<s.t.len()/18;i+=1){if(d.gone[i]==1){continue;}int o=i*18;List<int> c=new List<int>();for(int j=0;j<3;j+=1){int q=o+3+j*5;c.push(corner_of(k,s.t[q],s.t[q+1],s.t[q+2],small_way(d.normal[i*3+j]),s.t[o+2]&0xFFFFFF,s.t[o+1],bone|(bone<<8)));}if(c[0]!=c[1]&&c[1]!=c[2]&&c[0]!=c[2]){for(int j=0;j<3;j+=1){k.tri.push(c[j]);}}}}}
+void pouch_(Pack k,int rgb,int x,int y,int z,int hx,int hy,int hz,int bone){Soup s=soup();int r=m_min(hx,m_min(hy,hz))*Q*4/10;
+    // A block with its edges taken off, wider at the foot than at the top as a full pocket is.
+    List<P3> l=new List<P3>();for(int row=0;row<4;row+=1){int h=hy*Q;int in_=r;if(row==1||row==2){h=hy*Q-r;in_=0;}if(row<2){h=-h;}int a=hx*Q-in_;int b=hz*Q-in_;if(row>=2){a-=r/3;b-=r/4;}for(int e=0;e<8;e+=1){int u=a;int v=b;int c=r/2;if(e==0){v=b-c;}if(e==1){u=a-c;}if(e==2){u=c-a;}if(e==3){u=-a;v=b-c;}if(e==4){u=-a;v=c-b;}if(e==5){u=c-a;v=-b;}if(e==6){u=a-c;v=-b;}if(e==7){v=c-b;}l.push(p3(x*Q+u,y*Q+h,z*Q+v));}}
+    for(int row=0;row<3;row+=1){for(int e=0;e<8;e+=1){int f=(e+1)%8;quad(s,1,12,rgb,l[row*8+e],l[row*8+f],l[row*8+8+f],l[row*8+8+e],0,0,9,9);}}for(int e=1;e<7;e+=1){tri(s,0,12,rgb,l[24],0,0,l[24+e],0,0,l[24+e+1],0,0);tri(s,0,12,rgb,l[0],0,0,l[e+1],0,0,l[e],0,0);}kit_onto_(k,s,bone);}
+void web_(Pack k,int rgb,P3 a,P3 b,int r,int bone){Soup s=soup();tube(s,12,rgb,p3(a.x*Q,a.y*Q,a.z*Q),p3(b.x*Q,b.y*Q,b.z*Q),r*Q,r*Q,8,true);kit_onto_(k,s,bone);}
+// How far out the body is at a place on its front (way -1) or back (1): mm along x.
+int out_at_(Pack k,int y,int z,int reach,int way_){int far=0;for(int i=0;i<k.rgb.len();i+=1){if(m_abs(k.pos[i*3+1]/Q-y)<reach&&m_abs(k.pos[i*3+2]/Q-z)<reach&&worn_cloth_(k,i,0)){far=m_max(far,k.pos[i*3]*way_/Q);}}return far*way_;}
+// A band round part of the body: the bone it goes with, how high, half its width, how far it stands off, and which part of the way round, in 24ths from the front by the left.
+void band_round_(Pack k,int rgb,int stuff,int bone,int y,int half,int thick,int from,int to){int n=24;int body=limb_of_(bone);List<int> far=new List<int>(n*2,0);int cx=0;int cz=0;int m=0;int count=k.rgb.len();
+    for(int turn=0;turn<2;turn+=1){for(int i=0;i<count;i+=1){int up=k.pos[i*3+1]/Q-y;if(m_abs(up)>half+22||!worn_cloth_(k,i,body)){continue;}int x=k.pos[i*3]/Q;int z=k.pos[i*3+2]/Q;if(body==0&&m_abs(z)>185){continue;}if(turn==0){cx+=x;cz+=z;m+=1;continue;}
+            int w=0;int best= -1;for(int j=0;j<n;j+=1){int v=(cx-x)*m_cos(j*4096/n)+(z-cz)*m_sin(j*4096/n);if(v>best){best=v;w=j;}}int r=m_isqrt((x-cx)*(x-cx)+(z-cz)*(z-cz));if(up> -14){far[w]=m_max(far[w],r);}if(up<14){far[w+n]=m_max(far[w+n],r);}}if(turn==0){if(m==0){return;}cx=cx/m;cz=cz/m;}}
+    List<P3> at=new List<P3>();for(int row=0;row<4;row+=1){int o=n;int h= -half;int off=thick;if(row>=2){o=0;h=half;}if(row==0||row==3){off= -7;}for(int w=0;w<n;w+=1){int r=0;int g=0;for(int j= -1;j<=1;j+=1){int v=far[o+(w+j+n)%n];int c=2-m_abs(j);if(v>0){r+=v*c;g+=c;}}if(g>0){r=m_max(r/g,far[o+w]-3);}else{r=70;}if(stuff==22&&row<2&&to-from==n){r=m_min(r,m_max(far[w],58)+4);}int a=w*4096/n;at.push(p3((cx-(r+off)*m_cos(a)/16384)*Q,(y+h)*Q,(cz+(r+off)*m_sin(a)/16384)*Q));}}
+    Soup s=soup();for(int w=from;w<to;w+=1){int a=(w+n)%n;int b=(w+1+n)%n;for(int row=0;row<3;row+=1){int c=rgb;if(row!=1){c=dim_(rgb,78);}quad(s,1+row,stuff,c,at[row*n+a],at[row*n+b],at[row*n+n+b],at[row*n+n+a],0,0,9,9);}}
+    if(to-from<n){for(int e=0;e<2;e+=1){int a=(from+n)%n;if(e==1){a=(to+n)%n;}quad(s,0,stuff,dim_(rgb,78),at[a],at[n+a],at[n*2+a],at[n*3+a],0,0,9,9);}}kit_onto_(k,s,bone);}
+// A collar: up from the edge of the shirt all round the neck, over, and down again on the outside. It is open in front, where the shirt is lowest.
+void collar_(Pack k,int rgb,int stuff){int n=24;List<int> far=new List<int>(n,0);List<int> top=new List<int>(n,0);List<int> skin=new List<int>(n,0);int cx=0;int cz=0;int m=0;int count=k.rgb.len();
+    for(int turn=0;turn<3;turn+=1){for(int i=0;i<count;i+=1){int x=k.pos[i*3]/Q;int y=k.pos[i*3+1]/Q;int z=k.pos[i*3+2]/Q;bool neck=k.stuff[i]==13&&y>1455&&y<1500&&m_abs(z)<100;if(turn==0){if(neck){cx+=x;cz+=z;m+=1;}continue;}bool cloth=k.stuff[i]==stuff&&y>1380&&y<1530&&m_abs(z)<115;if(!neck&&!cloth){continue;}
+            int w=0;int best= -1;for(int j=0;j<n;j+=1){int v=(cx-x)*m_cos(j*4096/n)+(z-cz)*m_sin(j*4096/n);if(v>best){best=v;w=j;}}int r=m_isqrt((x-cx)*(x-cx)+(z-cz)*(z-cz));
+            if(neck){if(turn==1){skin[w]=m_max(skin[w],r);}continue;}if(turn==1){top[w]=m_max(top[w],y);}else if(y>top[w]-14){far[w]=m_max(far[w],r);}}if(turn==0){if(m==0){return;}cx=cx/m;cz=cz/m;}}
+    List<P3> at=new List<P3>();for(int row=0;row<5;row+=1){for(int w=0;w<n;w+=1){int r=0;int y=0;int g=0;int s=0;int t=0;for(int j= -2;j<=2;j+=1){int u=(w+j+n)%n;int c=3-m_abs(j);if(top[u]>0){y+=top[u]*c;r+=far[u]*c;g+=c;}if(skin[u]>0){s+=skin[u]*c;t+=c;}}if(g==0){r=80;y=1440;g=1;}r=r/g;y=y/g;int in_=r-8;if(t>0){in_=s/t+7;}int side=m_min(w,n-w);int up=22;int out_=14;int down=20;if(side<4){up=8+side*4;out_=11;down=28;}
+            int a=w*4096/n;if(row==0){r=r-3;y=y-16;}if(row==1){r=in_;y=y+up;}if(row==2){r=in_+5;y=y+up+3;}if(row==3){r=(r+out_+in_+5)/2+3;y=y+(up-down)/2+4;}if(row==4){r=r+out_;y=y-down;}at.push(p3((cx-r*m_cos(a)/16384)*Q,y*Q,(cz+r*m_sin(a)/16384)*Q));}}
+    Soup s=soup();for(int w=1;w<n-1;w+=1){int b=w+1;for(int row=0;row<4;row+=1){int c=rgb;if(row==0){c=dim_(rgb,70);}quad(s,1+row/2,stuff,c,at[row*n+w],at[row*n+b],at[row*n+n+b],at[row*n+n+w],0,0,9,9);quad(s,1+row/2,stuff,c,at[row*n+n+w],at[row*n+n+b],at[row*n+b],at[row*n+w],0,0,9,9);}}kit_onto_(k,s,1);}
+export void kitted_out(Pack k,int i,int how){Role_ q=role_(i);bool ours=i<5;bool far=how==1;int camo=12;if(ours){camo=19;}int web=q.web;int shirt=dim_(q.shirt,96);int legs=dim_(q.trousers,96);
+    collar_(k,dim_(q.shirt,92),camo);band_round_(k,web,12,0,985,23,6,0,24);if(!far){band_round_(k,0x23241F,22,0,985,27,12,-1,1);}
+    for(int s=0;s<2;s+=1){int thigh=7+s*3;int side=6;if(s==1){side=18;}band_round_(k,legs,camo,thigh,650,82,16,side-3,side+3);band_round_(k,q.boot,22,thigh+1,150,62,5,0,24);if(far){continue;}
+        band_round_(k,dim_(legs,86),camo,thigh,716,20,21,side-3,side+3);band_round_(k,dim_(q.boot,70),22,thigh+1,206,8,8,0,24);if(ours){band_round_(k,0x34352B,22,thigh+1,462,58,22,-4,4);band_round_(k,web,12,thigh+1,462,12,6,4,20);}}
+    if(i<2){for(int e= -1;e<=1;e+=2){int c=e*3;band_round_(k,shirt,camo,1,1330,52,9,c-1,c+2);if(!far){band_round_(k,dim_(shirt,86),camo,1,1376,15,13,c-1,c+2);}}}
+    if(ours){band_round_(k,web,12,10,770,16,6,0,24);if(!far){band_round_(k,0x26271F,22,10,690,95,30,16,19);}}
+    if(i>=2){int rig=0x55593F;if(!ours){rig=0x6A5A3C;if(i%2==1){rig=0x3E3A2C;}}
+        for(int z=-1;z<=1;z+=1){int x=out_at_(k,1165,z*90,45,-1);pouch_(k,rig,x-14,1165,z*90,24,72,40,1);if(!far){pouch_(k,dim_(rig,84),x-22,1222,z*90,25,18,42,1);pouch_(k,0x2A2A24,x-42,1204,z*90,3,7,8,1);}}
+        if(ours){int back=out_at_(k,1290,0,120,1);pouch_(k,0x5C6046,back+22,1285,0,38,150,125,1);if(!far){pouch_(k,0x525640,back+66,1230,0,24,80,95,1);band_round_(k,0x3E3D2E,12,1,1120,18,8,0,24);}}
+        // The straps of it, over the shoulders in short lengths that lie on the cloth.
+        for(int s= -1;s<=1;s+=2){int z=s*88;P3 a=p3(out_at_(k,1225,z,26,-1)-2,1225,z);for(int j=1;j<=8;j+=1){P3 b=a;int y=1225+j*56;if(j<=4){b=p3(out_at_(k,y,z,26,-1)-2,y,z);if(b.x> -20||y>1455){continue;}}else{y=1225+(8-j)*56;b=p3(out_at_(k,y,z,26,1)+2,y,z);if(b.x<20||y>1455){continue;}}web_(k,dim_(rig,86),a,b,8,1);a=b;}}}}

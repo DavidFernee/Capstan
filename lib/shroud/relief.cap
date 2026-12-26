@@ -1,0 +1,558 @@
+// Shroud: relief, for things that have to look like things.
+//
+// A Pixmap holds finished pixels. A Relief holds what a surface is made of: its
+// colour, how high it stands, how rough and how metallic it is, and where it glows.
+// Whoever shows it adds the light, so a lamp can move over it and every scratch, rivet
+// and knob answers. Shapes are laid on or cut in by their distance from an edge, which
+// gives them true bevels and smooth outlines at any size.
+//
+// Lengths are design pixels in FX (1/256), as elsewhere in Shroud. `dens` says how many
+// texels, in 1/256, stand to one design pixel. Everything is integer arithmetic, so a
+// surface is the same on every machine.
+
+export const int MAX_RELIEF_SIDE = 4096;
+const int MAX_RELIEF_TEXELS = 4194304;
+const int MAX_RELIEF_MARKS = 4096;       // numbers in one list of strokes or corners
+
+export bool relief_size_valid(int w, int h, int dens) {
+    if (w < 1 || h < 1 || w > MAX_RELIEF_SIDE || h > MAX_RELIEF_SIDE || dens < 64 || dens > 1024) { return false; }
+    int tw = w * dens / 256;
+    int th = h * dens / 256;
+    return tw >= 1 && th >= 1 && tw <= MAX_RELIEF_SIDE && th <= MAX_RELIEF_SIDE && tw * th <= MAX_RELIEF_TEXELS;
+}
+
+// How a shape is laid on (rise above 0) or cut in (below 0).
+export struct Form {
+    int rise;       // height at the middle, FX
+    int bevel;      // how far in from the edge that height is reached, FX
+    bool round;     // a rounded shoulder, not a flat chamfer
+    int rgb;        // 0xRRGGBB
+    int ink;        // how much of the colour takes, 0 to 256
+    int rough;      // 0 polished to 255 dull
+    int metal;      // 0 to 255
+    int glow;       // 0xRRGGBB given off when lit from within
+    bool own;       // stands on ground of its own, not on what lies under it
+    int ground;     // how high that is, FX
+
+    // A plate or a dial face hides the roughness of what it is fixed to.
+    Form from_level(int ground) {
+        self.own = true;
+        self.ground = ground;
+        return self;
+    }
+
+    Form rounded() {
+        self.round = true;
+        return self;
+    }
+
+    Form stained(int ink) {
+        self.ink = clamp(ink, 0, 256);
+        return self;
+    }
+
+    Form metallic(int metal) {
+        self.metal = clamp(metal, 0, 255);
+        return self;
+    }
+
+    Form glowing(int rgb) {
+        self.glow = rgb & 0xFFFFFF;
+        return self;
+    }
+}
+
+export Form form(int rise, int bevel, int rgb, int rough) {
+    return new Form{rise: rise, bevel: int_max(1, bevel), round: false, rgb: rgb & 0xFFFFFF, ink: 256, rough: clamp(rough, 0, 255), metal: 0, glow: 0, own: false, ground: 0};
+}
+
+// ---- grain ---------------------------------------------------------------------------
+
+// A table of chance that every surface is roughened from; the same seed, the same grain.
+export struct Grain {
+    List<int> t;
+
+    // Smooth noise, 0 to 255. x and y in 1/256 of a cell.
+    int at(int x, int y, int seed) { return self.fine(x, y, seed) >> 8; }
+
+    int fine(int x, int y, int seed) {
+        int ix = (x >> 8) + seed * 71;
+        int iy = (y >> 8) + seed * 113;
+        int fx_ = x & 255;
+        int fy_ = y & 255;
+        int u = (fx_ * fx_ * (768 - 2 * fx_)) >> 16;
+        int v = (fy_ * fy_ * (768 - 2 * fy_)) >> 16;
+        int row0 = (iy & 255) << 8;
+        int row1 = ((iy + 1) & 255) << 8;
+        int col0 = ix & 255;
+        int col1 = (ix + 1) & 255;
+        int a = self.t[row0 | col0] * (256 - u) + self.t[row0 | col1] * u;
+        int b = self.t[row1 | col0] * (256 - u) + self.t[row1 | col1] * u;
+        return (a * (256 - v) + b * v) >> 8;
+    }
+
+    // Several sizes of noise together, 0 to 256 and about 128 in the middle. x, y and
+    // the largest cell in FX.
+    int cloud(int x, int y, int cell, int octaves, int seed) { return self.land(x, y, cell, octaves, seed) >> 8; }
+
+    // The same, 256 times finer, for ground whose contours will be drawn.
+    int land(int x, int y, int cell, int octaves, int seed) {
+        int c = int_max(1, cell);
+        int sum = 0;
+        int weight = 0;
+        int k = 128;
+        for (int i = 0; i < octaves; i += 1) {
+            sum += self.fine(x * 256 / c, y * 256 / c, seed + i) * k;
+            weight += k;
+            k = int_max(1, k / 2);
+            c = int_max(1, c / 2);
+        }
+        return sum / int_max(1, weight);
+    }
+}
+
+export Grain new_grain(int seed) {
+    List<int> t = new List<int>();
+    int s = (seed & 0xFFFFFFF) + 77777;
+    for (int i = 0; i < 65536; i += 1) {
+        s = (s * 1103515245 + 12345) & 0x7FFFFFFF;
+        t.push((s >> 16) & 255);
+    }
+    return new Grain{t: t};
+}
+
+export int mix_rgb(int a, int b, int k) {
+    int n = 256 - k;
+    int r = (((a >> 16) & 255) * n + ((b >> 16) & 255) * k) >> 8;
+    int g = (((a >> 8) & 255) * n + ((b >> 8) & 255) * k) >> 8;
+    int l = ((a & 255) * n + (b & 255) * k) >> 8;
+    return (r << 16) | (g << 8) | l;
+}
+
+// rgb made lighter or darker: 256 leaves it alone.
+export int shade_rgb(int rgb, int k) {
+    int r = clamp((((rgb >> 16) & 255) * k) >> 8, 0, 255);
+    int g = clamp((((rgb >> 8) & 255) * k) >> 8, 0, 255);
+    int b = clamp(((rgb & 255) * k) >> 8, 0, 255);
+    return (r << 16) | (g << 8) | b;
+}
+
+// 0 at or below lo, 256 at or above hi, smooth between.
+export int ramp(int lo, int hi, int v) {
+    if (v <= lo) { return 0; }
+    if (v >= hi) { return 256; }
+    int t = (v - lo) * 256 / int_max(1, hi - lo);
+    return (t * t * (768 - 2 * t)) >> 16;
+}
+
+int length_of(int dx, int dy) {
+    int x = int_abs(dx);
+    int y = int_abs(dy);
+    if (x == 0) { return y; }
+    if (y == 0) { return x; }
+    int n = x * x + y * y;
+    // A first guess within a tenth, then two of Newton's steps.
+    int g = int_max(x, y) + int_min(x, y) * 3 / 8;
+    g = (g + n / g) / 2;
+    return (g + n / g) / 2;
+}
+
+// Sine of an angle where 65536 is a whole turn, -65536 to 65536; right to about 1 in 600.
+export int sin16(int turn) {
+    int t = turn & 32767;
+    int a = t * (32768 - t);                      // up to 2^28
+    int s = clamp(a * 262144 / (1342177280 - a), 0, 65536);
+    if ((turn & 32768) != 0) { return -s; }
+    return s;
+}
+
+export int cos16(int turn) { return sin16(turn + 16384); }
+
+// ---- the surface ---------------------------------------------------------------------
+
+export struct Relief {
+    int tw;                 // texels across and down
+    int th;
+    int dens;
+    List<int> rgb;
+    List<int> cover;        // 0 to 256: how much of each texel is there at all
+    List<int> high;         // FX design pixels
+    List<int> stuff;        // roughness | metal << 8
+    List<int> glow;
+
+    // The middle of texel column or row i, in FX design pixels.
+    int mid(int i) { return (i * 512 + 256) * 128 / self.dens; }
+    int first(int v) { return fx_floor(v * self.dens / 256); }
+
+    void texel(int i, int rgb, int high, int rough, int metal) {
+        self.rgb[i] = rgb;
+        self.cover[i] = 256;
+        self.high[i] = high;
+        self.stuff[i] = rough | (metal << 8);
+    }
+
+    // Lays the form on texel i, whose middle is `d` outside the edge (inside if below 0).
+    void lay(int i, int d, Form f) {
+        int soft = 32768 / self.dens;                 // half a texel
+        if (d >= soft) { return; }
+        int cov = clamp((soft - d) * 256 / (2 * soft), 0, 256);
+        int t = clamp(-d, 0, f.bevel) * 256 / f.bevel;
+        if (f.round) {
+            int left = 256 - t;
+            t = isqrt(65536 - left * left);
+        }
+        if (f.own) {
+            self.high[i] = (self.high[i] * (256 - cov) + (f.ground + f.rise * t / 256) * cov) / 256;
+        } else { self.high[i] = self.high[i] + f.rise * t / 256; }
+        int k = (cov * f.ink) >> 8;
+        if (k > 0) {
+            if (self.cover[i] == 0) { self.rgb[i] = f.rgb; } else { self.rgb[i] = mix_rgb(self.rgb[i], f.rgb, k); }
+            int s = self.stuff[i];
+            int rough = ((s & 255) * (256 - k) + f.rough * k) >> 8;
+            int metal = ((s >> 8) * (256 - k) + f.metal * k) >> 8;
+            self.stuff[i] = rough | (metal << 8);
+            if (f.glow != 0) { self.glow[i] = mix_rgb(self.glow[i], f.glow, cov); }
+        }
+        self.cover[i] = int_max(self.cover[i], cov);
+    }
+
+    // A box with rounded corners.
+    void box(int x, int y, int w, int h, int radius, Form f) {
+        int r = clamp(radius, 0, int_min(w, h) / 2);
+        int cx = x + w / 2;
+        int cy = y + h / 2;
+        int hw = w / 2 - r;
+        int hh = h / 2 - r;
+        int x0 = int_max(0, self.first(x) - 1);
+        int x1 = int_min(self.tw, self.first(x + w) + 2);
+        int y1 = int_min(self.th, self.first(y + h) + 2);
+        for (int j = int_max(0, self.first(y) - 1); j < y1; j += 1) {
+            int qy = int_abs(self.mid(j) - cy) - hh;
+            for (int i = x0; i < x1; i += 1) {
+                int qx = int_abs(self.mid(i) - cx) - hw;
+                int d = int_min(int_max(qx, qy), 0) - r;
+                if (qx > 0 || qy > 0) { d = length_of(int_max(qx, 0), int_max(qy, 0)) - r; }
+                self.lay(j * self.tw + i, d, f);
+            }
+        }
+    }
+
+    void disc(int cx, int cy, int r, Form f) { self.ring(cx, cy, 0, r, f); }
+
+    // A ring `half` wide on either side of the circle of radius r; a disc if r is 0.
+    void ring(int cx, int cy, int r, int half, Form f) {
+        int far = r + half;
+        int x0 = int_max(0, self.first(cx - far) - 1);
+        int x1 = int_min(self.tw, self.first(cx + far) + 2);
+        int y1 = int_min(self.th, self.first(cy + far) + 2);
+        for (int j = int_max(0, self.first(cy - far) - 1); j < y1; j += 1) {
+            int dy = self.mid(j) - cy;
+            for (int i = x0; i < x1; i += 1) {
+                self.lay(j * self.tw + i, int_abs(length_of(self.mid(i) - cx, dy) - r) - half, f);
+            }
+        }
+    }
+
+    // Strokes: four numbers each, from and to. They are one shape, so crossings are
+    // cut once and not twice.
+    void strokes(List<int> s, int half, Form f) {
+        int n = s.len() / 4;
+        if (n < 1) { return; }
+        if (s.len() > MAX_RELIEF_MARKS) {
+            println("shroud: too many strokes in one mark");
+            exit(101);
+        }
+        int lx = s[0];
+        int hx = s[0];
+        int ly = s[1];
+        int hy = s[1];
+        for (int k = 0; k < n * 2; k += 1) {
+            lx = int_min(lx, s[k * 2]);
+            hx = int_max(hx, s[k * 2]);
+            ly = int_min(ly, s[k * 2 + 1]);
+            hy = int_max(hy, s[k * 2 + 1]);
+        }
+        int x0 = int_max(0, self.first(lx - half) - 1);
+        int x1 = int_min(self.tw, self.first(hx + half) + 2);
+        int y1 = int_min(self.th, self.first(hy + half) + 2);
+        for (int j = int_max(0, self.first(ly - half) - 1); j < y1; j += 1) {
+            int y = self.mid(j);
+            for (int i = x0; i < x1; i += 1) {
+                int d = near_stroke(s, n, self.mid(i), y, half + 512);
+                if (d < half + 512) { self.lay(j * self.tw + i, d - half, f); }
+            }
+        }
+    }
+
+    // A closed shape with corners x, y, x, y...
+    void shape(List<int> p, Form f) {
+        int n = p.len() / 2;
+        if (n < 3) { return; }
+        if (p.len() > MAX_RELIEF_MARKS) {
+            println("shroud: too many corners in one shape");
+            exit(101);
+        }
+        List<int> s = new List<int>();
+        int lx = p[0];
+        int hx = p[0];
+        int ly = p[1];
+        int hy = p[1];
+        for (int k = 0; k < n; k += 1) {
+            int m = (k + 1) % n;
+            s.push(p[k * 2]);
+            s.push(p[k * 2 + 1]);
+            s.push(p[m * 2]);
+            s.push(p[m * 2 + 1]);
+            lx = int_min(lx, p[k * 2]);
+            hx = int_max(hx, p[k * 2]);
+            ly = int_min(ly, p[k * 2 + 1]);
+            hy = int_max(hy, p[k * 2 + 1]);
+        }
+        int x0 = int_max(0, self.first(lx) - 1);
+        int x1 = int_min(self.tw, self.first(hx) + 2);
+        int y1 = int_min(self.th, self.first(hy) + 2);
+        int most = f.bevel + 512;
+        for (int j = int_max(0, self.first(ly) - 1); j < y1; j += 1) {
+            int y = self.mid(j);
+            for (int i = x0; i < x1; i += 1) {
+                int x = self.mid(i);
+                bool inside = false;
+                for (int k = 0; k < n; k += 1) {
+                    int ay = s[k * 4 + 1];
+                    int by = s[k * 4 + 3];
+                    if ((ay > y) != (by > y)) {
+                        int cross = s[k * 4] + (s[k * 4 + 2] - s[k * 4]) * (y - ay) / (by - ay);
+                        if (x < cross) { inside = !inside; }
+                    }
+                }
+                int d = near_stroke(s, n, x, y, most);
+                if (inside) { self.lay(j * self.tw + i, -d, f); } else { self.lay(j * self.tw + i, d, f); }
+            }
+        }
+    }
+
+    // Letters in single strokes, as an engraver or a nail makes them. `size` is the
+    // height of a capital. Returns where the next letter would start.
+    int letters(string words, int x, int y, int size, int half, Form f) {
+        int at = x;
+        for (int i = 0; i < words.len(); i += 1) {
+            string g = stroke_glyph(words.at(i));
+            if (g.len() > 0) { self.strokes(glyph_strokes(g, at, y, size), half, f); }
+            at += stroke_advance(g, size);
+        }
+        return at;
+    }
+}
+
+int near_stroke(List<int> s, int n, int x, int y, int most) {
+    int best = most;
+    for (int k = 0; k < n; k += 1) {
+        int ax = s[k * 4];
+        int ay = s[k * 4 + 1];
+        int bx = s[k * 4 + 2];
+        int by = s[k * 4 + 3];
+        // Most strokes are nowhere near: leave them by their box.
+        if (x < int_min(ax, bx) - best || x > int_max(ax, bx) + best || y < int_min(ay, by) - best || y > int_max(ay, by) + best) { continue; }
+        int vx = bx - ax;
+        int vy = by - ay;
+        int wx = x - ax;
+        int wy = y - ay;
+        int len = vx * vx + vy * vy;
+        if (len > 0) {
+            int t = clamp((wx * vx + wy * vy) * 256 / len, 0, 256);
+            wx -= vx * t / 256;
+            wy -= vy * t / 256;
+        }
+        best = int_min(best, length_of(wx, wy));
+    }
+    return best;
+}
+
+export Relief new_relief(int w, int h, int dens) {
+    if (!relief_size_valid(w, h, dens)) {
+        println("shroud: relief size out of range");
+        exit(101);
+    }
+    int tw = w * dens / 256;
+    int th = h * dens / 256;
+    int n = tw * th;
+    return new Relief{tw: tw, th: th, dens: dens, rgb: relief_zeros(n), cover: relief_zeros(n), high: relief_zeros(n), stuff: relief_zeros(n), glow: relief_zeros(n)};
+}
+
+List<int> relief_zeros(int n) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < n; i += 1) { l.push(0); }
+    return l;
+}
+
+// The surface as three pictures for a graphics card, one word a texel with red lowest:
+// colour and cover; slope across, slope down, height and roughness; glow and metal.
+// First come the size, the lowest and highest ground, in FX, that heights run between,
+// and the density.
+export List<int> relief_pictures(Relief r) {
+    int n = r.tw * r.th;
+    int lo = r.high[0];
+    int hi = r.high[0];
+    for (int i = 0; i < n; i += 1) {
+        if (r.cover[i] > 0) {
+            lo = int_min(lo, r.high[i]);
+            hi = int_max(hi, r.high[i]);
+        }
+    }
+    int span = int_max(1, hi - lo);
+    List<int> o = new List<int>();
+    o.push(r.tw);
+    o.push(r.th);
+    o.push(lo);
+    o.push(hi);
+    o.push(r.dens);
+    for (int i = 0; i < n; i += 1) {
+        int c = r.rgb[i];
+        o.push(((c >> 16) & 255) | (c & 0xFF00) | ((c & 255) << 16) | (int_min(255, r.cover[i]) << 24));
+    }
+    for (int y = 0; y < r.th; y += 1) {
+        for (int x = 0; x < r.tw; x += 1) {
+            int i = y * r.tw + x;
+            int l = i;
+            int e = i;
+            int u = i;
+            int d = i;
+            if (x > 0) { l = i - 1; }
+            if (x < r.tw - 1) { e = i + 1; }
+            if (y > 0) { u = i - r.tw; }
+            if (y < r.th - 1) { d = i + r.tw; }
+            // The slope over two texels, then a unit normal's first two parts.
+            int sx = (r.high[l] - r.high[e]) * r.dens / 512;
+            int sy = (r.high[u] - r.high[d]) * r.dens / 512;
+            int len = isqrt(sx * sx + sy * sy + 65536);
+            int nx = clamp(128 + sx * 127 / len, 0, 255);
+            int ny = clamp(128 + sy * 127 / len, 0, 255);
+            int high = clamp((r.high[i] - lo) * 255 / span, 0, 255);
+            o.push(nx | (ny << 8) | (high << 16) | ((r.stuff[i] & 255) << 24));
+        }
+    }
+    for (int i = 0; i < n; i += 1) {
+        int g = r.glow[i];
+        o.push(((g >> 16) & 255) | (g & 0xFF00) | ((g & 255) << 16) | ((r.stuff[i] >> 8) << 24));
+    }
+    return o;
+}
+
+// ---- single stroke letters -----------------------------------------------------------
+
+// A capital stands on a grid 8 high. Each letter is its width, then strokes with a space
+// between: two digits a point, across and down, and ~ before a point that a curve is
+// drawn towards but does not reach.
+export string stroke_glyph(int c) {
+    if (c >= 97 && c <= 122) { c -= 32; }
+    if (c == 65) { return "6 083068 1555"; }
+    if (c == 66) { return "5 0008 0030~5052~543404 34~5456~583808"; }
+    if (c == 67) { return "5 52~5030~000305~0838~5856"; }
+    if (c == 68) { return "5 0008 0020~505355~582808"; }
+    if (c == 69) { return "5 50000858 0444"; }
+    if (c == 70) { return "5 500008 0444"; }
+    if (c == 71) { return "5 52~5030~000305~0838~58565434"; }
+    if (c == 72) { return "5 0008 5058 0454"; }
+    if (c == 73) { return "0 0008"; }
+    if (c == 74) { return "4 4046~4828~0806"; }
+    if (c == 75) { return "5 0008 0550 2358"; }
+    if (c == 76) { return "5 000858"; }
+    if (c == 77) { return "6 0800356068"; }
+    if (c == 78) { return "5 08005850"; }
+    if (c == 79 || c == 48) { return "5 03~002030~505355~583828~080503"; }
+    if (c == 80) { return "5 080030~5052~543404"; }
+    if (c == 81) { return "5 03~002030~505355~583828~080503 3658"; }
+    if (c == 82) { return "5 080030~5052~543404 2458"; }
+    if (c == 83) { return "5 52~503020~0002~042434~5456~583828~0806"; }
+    if (c == 84) { return "6 0060 3038"; }
+    if (c == 85) { return "5 0005~082838~585550"; }
+    if (c == 86) { return "6 003860"; }
+    if (c == 87) { return "8 0028426880"; }
+    if (c == 88) { return "5 0058 5008"; }
+    if (c == 89) { return "6 003460 3438"; }
+    if (c == 90) { return "5 00500858"; }
+    if (c == 49) { return "2 022028"; }
+    if (c == 50) { return "5 02~002030~5052~540858"; }
+    if (c == 51) { return "5 02~002030~5052~543424 34~5456~583828~0806"; }
+    if (c == 52) { return "5 400656 4348"; }
+    if (c == 53) { return "5 50000333~5355~583828~0806"; }
+    if (c == 54) { return "5 4030~000306~082838~5856~543424~0406"; }
+    if (c == 55) { return "5 005028"; }
+    if (c == 56) { return "5 24~0402~002030~5052~543424~0406~082838~5856~5434"; }
+    if (c == 57) { return "5 28~585552~503020~0002~042434~5452"; }
+    if (c == 46) { return "0 0808"; }
+    if (c == 45) { return "3 0434"; }
+    if (c == 47) { return "4 0840"; }
+    if (c == 58) { return "0 0303 0707"; }
+    if (c == 39) { return "0 0001"; }
+    if (c == 33) { return "0 0005 0808"; }
+    if (c == 43) { return "4 2226 0444"; }
+    return "";
+}
+
+export int stroke_advance(string glyph, int size) {
+    int w = 2;
+    if (glyph.len() > 0) { w = glyph.at(0) - 48; }
+    return (w * 4 + 9) * size / 40;
+}
+
+export int stroke_width(string words, int size) {
+    int w = 0;
+    for (int i = 0; i < words.len(); i += 1) { w += stroke_advance(stroke_glyph(words.at(i)), size); }
+    return w;
+}
+
+// The strokes of one letter with its top left at (x, y), curves cut into straight pieces.
+export List<int> glyph_strokes(string g, int x, int y, int size) {
+    List<int> s = new List<int>();
+    int i = 2;
+    int px = 0;
+    int py = 0;
+    int cx = 0;
+    int cy = 0;
+    int points = 0;
+    bool bend = false;
+    while (i < g.len()) {
+        int c = g.at(i);
+        if (c == 32) {
+            points = 0;
+            bend = false;
+            i += 1;
+        } else if (c == 126) {
+            cx = x + (g.at(i + 1) - 48) * size / 10;
+            cy = y + (g.at(i + 2) - 48) * size / 8;
+            bend = true;
+            i += 3;
+        } else {
+            int nx = x + (c - 48) * size / 10;
+            int ny = y + (g.at(i + 1) - 48) * size / 8;
+            if (points > 0) {
+                int steps = 1;
+                if (bend) { steps = 7; }
+                int fx_ = px;
+                int fy_ = py;
+                for (int k = 1; k <= steps; k += 1) {
+                    int tx = nx;
+                    int ty = ny;
+                    if (k < steps) {
+                        int a = steps - k;
+                        tx = (px * a * a + cx * 2 * a * k + nx * k * k) / (steps * steps);
+                        ty = (py * a * a + cy * 2 * a * k + ny * k * k) / (steps * steps);
+                    }
+                    s.push(fx_);
+                    s.push(fy_);
+                    s.push(tx);
+                    s.push(ty);
+                    fx_ = tx;
+                    fy_ = ty;
+                }
+            }
+            px = nx;
+            py = ny;
+            points += 1;
+            bend = false;
+            i += 2;
+        }
+    }
+    return s;
+}
