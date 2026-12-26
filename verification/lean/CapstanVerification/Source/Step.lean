@@ -107,6 +107,9 @@ theorem Later.trans {h h' h'' M} (H : Later h h' M) (H' : Later h' h'' M) : Late
   ⟨by have := H.1; have := H'.1; omega, fun a ha hm =>
     (H'.2 a (by have := H.1; omega) hm).trans (H.2 a ha hm)⟩
 
+theorem Later.mono {h h' M M'} (H : Later h h' M) (i : ∀ a, M a → M' a) : Later h h' M' :=
+  ⟨H.1, fun a ha hm => H.2 a ha fun h => hm (i a h)⟩
+
 theorem later_append (h l : Heap) (M) : Later h (h ++ l) M :=
   ⟨by simp, fun _ ha _ => List.getElem?_append_left ha⟩
 
