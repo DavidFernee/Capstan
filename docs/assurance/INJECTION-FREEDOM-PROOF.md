@@ -37,7 +37,7 @@ A theorem about an abstract transfer function is not a theorem about the compile
 
 ## 4. Current implementation evidence
 
-`docs/assurance/INJECTION-CHECKER-CORRESPONDENCE.md` records the manually reviewed mapping from the current `compiler/checker.cap` laundering analysis to `verification/lean/CapstanVerification/InjectionChecker.lean`.
+`docs/assurance/INJECTION-CHECKER-CORRESPONDENCE.md` records the manually reviewed mapping from the former `compiler/checker.cap` laundering analysis (deleted on 25 December 2026) to `verification/lean/CapstanVerification/InjectionChecker.lean`.
 
 The Lean module currently proves local algebraic transfer lemmas for the restricted name-mark analysis, summary argument propagation, and monotonicity. It also contains gap witnesses for several currently missing transfers. The mapping to `checker.cap` is not machine-checked. The current production checker remains part of the trusted computing base.
 

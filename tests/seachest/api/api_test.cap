@@ -6,35 +6,43 @@
 // seeded from fixed bytes, so the output is reproducible; every result from it must say
 // approved = false.
 
-string hex(List<int> bytes) {
-    string digits = "0123456789abcdef";
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
+string hex(List<Tainted int> bytes) {
     string out = "";
     for (int i = 0; i < bytes.len(); i += 1) {
-        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+        out = out + hex_nibble(bytes[i] >>> 4) + hex_nibble(bytes[i] & 15);
     }
     return out;
 }
 
-List<int> text(string s) {
-    List<int> out = new List<int>();
+List<Tainted int> text(string s) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
 
-List<int> counting(int n, int start) {
-    List<int> out = new List<int>();
+List<Tainted int> counting(int n, int start) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push((start + i * 7) & 0xFF); }
     return out;
 }
 
-List<int> flipped(List<int> b, int at) {
-    List<int> out = new List<int>();
+List<Tainted int> flipped(List<Tainted int> b, Tainted int at) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
     out[at] = out[at] ^ 1;
     return out;
 }
 
-bool same_bytes(List<int> a, List<int> b) {
+bool same_bytes(List<Tainted int> a, List<Tainted int> b) {
     if (a.len() != b.len()) { return false; }
     for (int i = 0; i < a.len(); i += 1) {
         if (a[i] != b[i]) { return false; }
@@ -42,14 +50,14 @@ bool same_bytes(List<int> a, List<int> b) {
     return true;
 }
 
-List<int> slice_of(List<int> a, int from, int to) {
-    List<int> out = new List<int>();
+List<Tainted int> slice_of(List<Tainted int> a, int from, Tainted int to) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = from; i < to; i += 1) { out.push(a[i]); }
     return out;
 }
 
-List<int> concat(List<int> a, List<int> b) {
-    List<int> out = slice_of(a, 0, a.len());
+List<Tainted int> concat(List<Tainted int> a, List<Tainted int> b) {
+    List<Tainted int> out = slice_of(a, 0, a.len());
     for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
     return out;
 }
@@ -61,10 +69,10 @@ string bytes_result(SeachestBytes r) {
     }
 }
 
-List<int> bytes_of(SeachestBytes r) {
+List<Tainted int> bytes_of(SeachestBytes r) {
     match (r) {
         case Ok(b, _approved) { return b; }
-        case Error(_why) { return new List<int>(); }
+        case Error(_why) { return new List<Tainted int>(); }
     }
 }
 
@@ -94,10 +102,10 @@ void fresh_handle_lines() {
     println("open-digest " + bytes_result(seachest_digest(m, SEACHEST_SHA3_256, text("abc"))));
     println("open-self-test " + to_text(seachest_self_test(m).operational));
     // An approved handle, seeded from the operating system: every service end to end.
-    List<int> msg = text("approved path");
+    List<Tainted int> msg = text("approved path");
     match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
         case Ok(k, approved) {
-            List<int> pk = seachest_signing_public_key(k);
+            List<Tainted int> pk = seachest_signing_public_key(k);
             match (seachest_sign(m, k, msg, text("ctx"))) {
                 case Ok(sig, a2) { println("open-hybrid-sign " + to_text(approved) + " " + to_text(a2) + " " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, text("ctx"), sig))); }
                 case Error(why) { println("open-hybrid-sign error " + why); }
@@ -182,14 +190,14 @@ void failure_lines() {
 }
 
 void digest_lines(SeachestModule m) {
-    List<int> msg = counting(200, 3);
+    List<Tainted int> msg = counting(200, 3);
     println("digest-sha256 " + bytes_result(seachest_digest(m, SEACHEST_SHA256, msg)));
     println("digest-sha384 " + bytes_result(seachest_digest(m, SEACHEST_SHA384, msg)));
     println("digest-sha512 " + bytes_result(seachest_digest(m, SEACHEST_SHA512, msg)));
     println("digest-sha3-256 " + bytes_result(seachest_digest(m, SEACHEST_SHA3_256, msg)));
     println("digest-sha3-512 " + bytes_result(seachest_digest(m, SEACHEST_SHA3_512, msg)));
     println("digest-unknown " + bytes_result(seachest_digest(m, 1, msg)));
-    List<int> bad = counting(3, 0);
+    List<Tainted int> bad = counting(3, 0);
     bad.push(300);
     println("digest-not-bytes " + bytes_result(seachest_digest(m, SEACHEST_SHA256, bad)));
     println("random-0 " + bytes_result(seachest_random(m, 0)));
@@ -198,12 +206,12 @@ void digest_lines(SeachestModule m) {
 }
 
 void mac_lines(SeachestModule m) {
-    List<int> keyb = counting(32, 9);
-    List<int> msg = text("Seachest MAC message");
+    List<Tainted int> keyb = counting(32, 9);
+    List<Tainted int> msg = text("Seachest MAC message");
     match (seachest_mac_key_import(m, SEACHEST_SHA512, keyb)) {
         case Ok(k, approved) {
             println("mac-import " + to_text(approved));
-            List<int> tag = bytes_of(seachest_mac(m, k, msg));
+            List<Tainted int> tag = bytes_of(seachest_mac(m, k, msg));
             println("mac-sha512 " + hex(tag));
             println("mac-verify " + check_result(seachest_mac_verify(m, k, msg, tag)));
             println("mac-verify-truncated-refused " + check_result(seachest_mac_verify(m, k, msg, slice_of(tag, 0, 16))));
@@ -220,7 +228,7 @@ void mac_lines(SeachestModule m) {
     }
     match (seachest_mac_key_import_truncated(m, SEACHEST_SHA512, keyb, 20)) {
         case Ok(t, _a) {
-            List<int> short_tag = bytes_of(seachest_mac(m, t, msg));
+            List<Tainted int> short_tag = bytes_of(seachest_mac(m, t, msg));
             println("mac-truncated-20 " + hex(short_tag));
             println("mac-truncated-verify " + check_result(seachest_mac_verify(m, t, msg, short_tag)));
             println("mac-truncated-16-refused " + check_result(seachest_mac_verify(m, t, msg, slice_of(short_tag, 0, 16))));
@@ -239,14 +247,14 @@ void mac_lines(SeachestModule m) {
 
 void kdf_lines(SeachestModule m) {
     println("hkdf-sha256 " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 42)));
-    println("hkdf-sha512 " + bytes_result(seachest_hkdf(m, SEACHEST_SHA512, counting(64, 1), new List<int>(), text("info"), 100)));
+    println("hkdf-sha512 " + bytes_result(seachest_hkdf(m, SEACHEST_SHA512, counting(64, 1), new List<Tainted int>(), text("info"), 100)));
     println("hkdf-short " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 15)));
-    println("hkdf-empty-ikm " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, new List<int>(), counting(13, 0), counting(10, 240), 32)));
+    println("hkdf-empty-ikm " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, new List<Tainted int>(), counting(13, 0), counting(10, 240), 32)));
     println("kdf-onestep " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 100)));
-    println("kdf-onestep-no-info " + bytes_result(seachest_kdf(m, counting(32, 3), new List<int>(), 16)));
+    println("kdf-onestep-no-info " + bytes_result(seachest_kdf(m, counting(32, 3), new List<Tainted int>(), 16)));
     println("kdf-short " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 15)));
     println("kdf-long " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 1025)));
-    println("kdf-empty-secret " + bytes_result(seachest_kdf(m, new List<int>(), counting(20, 200), 32)));
+    println("kdf-empty-secret " + bytes_result(seachest_kdf(m, new List<Tainted int>(), counting(20, 200), 32)));
     println("kdf-long-info " + bytes_result(seachest_kdf(m, counting(48, 7), counting(65537, 0), 32)));
     println("pbkdf2-sha256 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("correct horse battery staple"), counting(16, 5), 1000, 32)));
     println("pbkdf2-sha512 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA512, text("correct horse battery staple"), counting(16, 5), 2000, 64)));
@@ -256,12 +264,12 @@ void kdf_lines(SeachestModule m) {
 }
 
 void aead_lines(SeachestModule m) {
-    List<int> aad = text("Seachest header");
-    List<int> pt = text("Attack at dawn, said the Seachest test, in plain text.");
+    List<Tainted int> aad = text("Seachest header");
+    List<Tainted int> pt = text("Attack at dawn, said the Seachest test, in plain text.");
     match (seachest_aead_key_import(m, counting(32, 77))) {
         case Ok(k, approved) {
             println("aead-import " + to_text(approved));
-            List<int> sealed = bytes_of(seachest_aead_seal(m, k, aad, pt));
+            List<Tainted int> sealed = bytes_of(seachest_aead_seal(m, k, aad, pt));
             println("aead-sealed " + hex(sealed));
             println("aead-open " + bytes_result(seachest_aead_open(m, k, aad, sealed)));
             println("aead-open-flipped-iv " + bytes_result(seachest_aead_open(m, k, aad, flipped(sealed, 0))));
@@ -269,7 +277,7 @@ void aead_lines(SeachestModule m) {
             println("aead-open-flipped-tag " + bytes_result(seachest_aead_open(m, k, aad, flipped(sealed, sealed.len() - 1))));
             println("aead-open-other-aad " + bytes_result(seachest_aead_open(m, k, text("Seachest headex"), sealed)));
             println("aead-open-short " + bytes_result(seachest_aead_open(m, k, aad, slice_of(sealed, 0, 27))));
-            List<int> again = bytes_of(seachest_aead_seal(m, k, aad, pt));
+            List<Tainted int> again = bytes_of(seachest_aead_seal(m, k, aad, pt));
             println("aead-fresh-iv " + to_text(!same_bytes(slice_of(again, 0, 12), slice_of(sealed, 0, 12))));
             seachest_aead_key_zeroise(k);
             println("aead-after-zeroise " + bytes_result(seachest_aead_open(m, k, aad, sealed)));
@@ -282,20 +290,20 @@ void aead_lines(SeachestModule m) {
     }
     match (seachest_aead_key_generate(m)) {
         case Ok(k3, _a) {
-            List<int> s3 = bytes_of(seachest_aead_seal(m, k3, new List<int>(), pt));
-            println("aead-generated-roundtrip " + bytes_result(seachest_aead_open(m, k3, new List<int>(), s3)));
+            List<Tainted int> s3 = bytes_of(seachest_aead_seal(m, k3, new List<Tainted int>(), pt));
+            println("aead-generated-roundtrip " + bytes_result(seachest_aead_open(m, k3, new List<Tainted int>(), s3)));
         }
         case Error(why) { println("aead-generate error " + why); }
     }
 }
 
-void signature_lines(SeachestModule m, int kind, string name, List<int> ctx) {
-    List<int> msg = text("Seachest signs this message.");
+void signature_lines(SeachestModule m, int kind, string name, List<Tainted int> ctx) {
+    List<Tainted int> msg = text("Seachest signs this message.");
     match (seachest_signing_key_generate(m, kind)) {
         case Ok(k, approved) {
-            List<int> pk = seachest_signing_public_key(k);
+            List<Tainted int> pk = seachest_signing_public_key(k);
             println("sig-" + name + "-keygen " + to_text(approved) + " pk " + hex(pk));
-            List<int> sig = bytes_of(seachest_sign(m, k, msg, ctx));
+            List<Tainted int> sig = bytes_of(seachest_sign(m, k, msg, ctx));
             println("sig-" + name + "-signature " + hex(sig));
             println("sig-" + name + "-verify " + check_result(seachest_verify(m, kind, pk, msg, ctx, sig)));
             println("sig-" + name + "-other-msg " + check_result(seachest_verify(m, kind, pk, text("Seachest signs this messagf"), ctx, sig)));
@@ -313,38 +321,38 @@ void signature_lines(SeachestModule m, int kind, string name, List<int> ctx) {
 
 void hybrid_halves_lines(SeachestModule m) {
     // Each half of a hybrid signature alone must not verify as the hybrid.
-    List<int> msg = text("hybrid halves");
+    List<Tainted int> msg = text("hybrid halves");
     match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
         case Ok(k, _a) {
-            List<int> pk = seachest_signing_public_key(k);
-            List<int> sig = bytes_of(seachest_sign(m, k, msg, new List<int>()));
-            List<int> zero_ec = concat(counting(96, 0), slice_of(sig, 96, sig.len()));
-            println("hybrid-ecdsa-half-zeroed " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, new List<int>(), zero_ec)));
-            List<int> pq_flip = flipped(sig, 200);
-            println("hybrid-mldsa-half-flipped " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, new List<int>(), pq_flip)));
+            List<Tainted int> pk = seachest_signing_public_key(k);
+            List<Tainted int> sig = bytes_of(seachest_sign(m, k, msg, new List<Tainted int>()));
+            List<Tainted int> zero_ec = concat(counting(96, 0), slice_of(sig, 96, sig.len()));
+            println("hybrid-ecdsa-half-zeroed " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, new List<Tainted int>(), zero_ec)));
+            List<Tainted int> pq_flip = flipped(sig, 200);
+            println("hybrid-mldsa-half-flipped " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, new List<Tainted int>(), pq_flip)));
             // The ML-DSA half alone does not verify under the bare ML-DSA key: it is bound.
-            println("hybrid-mldsa-half-alone " + check_result(seachest_verify(m, SEACHEST_MLDSA_87, slice_of(pk, 96, pk.len()), msg, new List<int>(), slice_of(sig, 96, sig.len()))));
+            println("hybrid-mldsa-half-alone " + check_result(seachest_verify(m, SEACHEST_MLDSA_87, slice_of(pk, 96, pk.len()), msg, new List<Tainted int>(), slice_of(sig, 96, sig.len()))));
         }
         case Error(why) { println("hybrid-halves error " + why); }
     }
     println("sig-ecdsa-with-context " + check_result(seachest_verify(m, SEACHEST_ECDSA_P256, counting(64, 0), msg, text("x"), counting(64, 0))));
-    println("sig-unknown-kind " + check_result(seachest_verify(m, 99, counting(64, 0), msg, new List<int>(), counting(64, 0))));
+    println("sig-unknown-kind " + check_result(seachest_verify(m, 99, counting(64, 0), msg, new List<Tainted int>(), counting(64, 0))));
 }
 
 void kem_lines(SeachestModule m, int kind, string name) {
-    List<int> info = text("Seachest session 1");
+    List<Tainted int> info = text("Seachest session 1");
     match (seachest_kem_key_generate(m, kind)) {
         case Ok(k, approved) {
-            List<int> pk = seachest_kem_public_key(k);
+            List<Tainted int> pk = seachest_kem_public_key(k);
             println("kem-" + name + "-keygen " + to_text(approved) + " pk-bytes " + to_text(pk.len()));
             match (seachest_kem_encapsulate(m, kind, pk, info, 32)) {
                 case Ok(ct, key, a2) {
                     println("kem-" + name + "-encapsulate " + to_text(a2) + " ct-bytes " + to_text(ct.len()) + " key-bytes " + to_text(key.len()));
-                    List<int> back = bytes_of(seachest_kem_decapsulate(m, k, ct, info, 32));
+                    List<Tainted int> back = bytes_of(seachest_kem_decapsulate(m, k, ct, info, 32));
                     println("kem-" + name + "-agree " + to_text(same_bytes(key, back)));
-                    List<int> other_info = bytes_of(seachest_kem_decapsulate(m, k, ct, text("Seachest session 2"), 32));
+                    List<Tainted int> other_info = bytes_of(seachest_kem_decapsulate(m, k, ct, text("Seachest session 2"), 32));
                     println("kem-" + name + "-other-info-differs " + to_text(!same_bytes(key, other_info)));
-                    List<int> longer = bytes_of(seachest_kem_decapsulate(m, k, ct, info, 64));
+                    List<Tainted int> longer = bytes_of(seachest_kem_decapsulate(m, k, ct, info, 64));
                     println("kem-" + name + "-length-64 " + to_text(longer.len()) + " differs " + to_text(!same_bytes(key, slice_of(longer, 0, 32))));
                     SeachestBytes tampered = seachest_kem_decapsulate(m, k, flipped(ct, ct.len() - 1), info, 32);
                     match (tampered) {
@@ -369,7 +377,7 @@ void kem_lines(SeachestModule m, int kind, string name) {
 string aead_roundtrip(SeachestModule m, SeachestAeadKeyResult r, SeachestAeadKey opener) {
     match (r) {
         case Ok(k, approved) {
-            List<int> sealed = bytes_of(seachest_aead_seal(m, k, text("h"), text("stored message")));
+            List<Tainted int> sealed = bytes_of(seachest_aead_seal(m, k, text("h"), text("stored message")));
             return to_text(approved) + " " + bytes_result(seachest_aead_open(m, opener, text("h"), sealed));
         }
         case Error(why) { return "error " + why; }
@@ -398,7 +406,7 @@ void wrap_lines(SeachestModule m) {
             println("wrap-key-import " + to_text(approved));
             match (seachest_aead_key_import(m, counting(32, 77))) {
                 case Ok(k, _a) {
-                    List<int> wrapped = bytes_of(seachest_aead_key_wrap(m, kek, k));
+                    List<Tainted int> wrapped = bytes_of(seachest_aead_key_wrap(m, kek, k));
                     println("wrap-aead " + bytes_result(seachest_aead_key_wrap(m, kek, k)));
                     println("wrap-aead-deterministic " + to_text(same_bytes(wrapped, bytes_of(seachest_aead_key_wrap(m, kek, k)))));
                     println("wrap-aead-unwrap " + aead_roundtrip(m, seachest_aead_key_unwrap(m, kek, wrapped), k));
@@ -416,8 +424,8 @@ void wrap_lines(SeachestModule m) {
                     // key that unwraps what it wrapped.
                     match (seachest_wrap_key_generate(m)) {
                         case Ok(inner, a3) {
-                            List<int> blob = bytes_of(seachest_aead_key_wrap(m, inner, k));
-                            List<int> wrapped_inner = bytes_of(seachest_wrap_key_wrap(m, kek, inner));
+                            List<Tainted int> blob = bytes_of(seachest_aead_key_wrap(m, inner, k));
+                            List<Tainted int> wrapped_inner = bytes_of(seachest_wrap_key_wrap(m, kek, inner));
                             println("wrap-hierarchy-generate " + to_text(a3) + " " + to_text(wrapped_inner.len()));
                             match (seachest_wrap_key_unwrap(m, kek, wrapped_inner)) {
                                 case Ok(back, a4) {
@@ -441,11 +449,11 @@ void wrap_lines(SeachestModule m) {
                         case Ok(ct, sender, _a6) {
                             match (seachest_kem_decapsulate_aead(m, kk, ct, text("store"))) {
                                 case Ok(receiver, _a7) {
-                                    List<int> w2 = bytes_of(seachest_aead_key_wrap(m, kek, receiver));
+                                    List<Tainted int> w2 = bytes_of(seachest_aead_key_wrap(m, kek, receiver));
                                     match (seachest_aead_key_unwrap(m, kek, w2)) {
                                         case Ok(back2, _a8) {
                                             println("wrap-open-only-seal " + bytes_result(seachest_aead_seal(m, back2, text("h"), text("x"))));
-                                            List<int> s2 = bytes_of(seachest_aead_seal(m, sender, text("h"), text("for the receiver")));
+                                            List<Tainted int> s2 = bytes_of(seachest_aead_seal(m, sender, text("h"), text("for the receiver")));
                                             println("wrap-open-only-open " + bytes_result(seachest_aead_open(m, back2, text("h"), s2)));
                                         }
                                         case Error(why) { println("wrap-open-only error " + why); }
@@ -477,8 +485,8 @@ void main() {
     mac_lines(m);
     kdf_lines(m);
     aead_lines(m);
-    signature_lines(m, SEACHEST_ECDSA_P256, "p256", new List<int>());
-    signature_lines(m, SEACHEST_ECDSA_P384, "p384", new List<int>());
+    signature_lines(m, SEACHEST_ECDSA_P256, "p256", new List<Tainted int>());
+    signature_lines(m, SEACHEST_ECDSA_P384, "p384", new List<Tainted int>());
     signature_lines(m, SEACHEST_MLDSA_87, "mldsa87", text("Seachest context"));
     signature_lines(m, SEACHEST_SIG_HYBRID, "hybrid", text("Seachest context"));
     hybrid_halves_lines(m);

@@ -51,9 +51,9 @@ const int SC_AES_MAX_PARALLEL = 4;
 // already repeated across the four block groups, plus scratch planes (q: the state,
 // t: MixColumns' temporary).
 opaque struct ScAes256 {
-    List<int> rk;
-    List<int> q;
-    List<int> t;
+    List<Tainted int> rk;
+    List<Tainted int> q;
+    List<Tainted int> t;
     bool wiped;
 }
 
@@ -61,133 +61,133 @@ opaque struct ScAes256 {
 // the S-box circuit of Boyar and Peralta, "A depth-16 circuit for the AES S-box" (2011),
 // in the form BearSSL's aes_ct uses. Checked against FIPS 197's S-box on all 256 inputs
 // by tests/seachest/l3-aes-gcm/check.py.
-void sc_aes_sbox_planes(List<int> q) {
-    int x0 = q[7];
-    int x1 = q[6];
-    int x2 = q[5];
-    int x3 = q[4];
-    int x4 = q[3];
-    int x5 = q[2];
-    int x6 = q[1];
-    int x7 = q[0];
+void sc_aes_sbox_planes(List<Tainted int> q) {
+    Tainted int x0 = q[7];
+    Tainted int x1 = q[6];
+    Tainted int x2 = q[5];
+    Tainted int x3 = q[4];
+    Tainted int x4 = q[3];
+    Tainted int x5 = q[2];
+    Tainted int x6 = q[1];
+    Tainted int x7 = q[0];
     // Top linear transformation.
-    int y14 = x3 ^ x5;
-    int y13 = x0 ^ x6;
-    int y9 = x0 ^ x3;
-    int y8 = x0 ^ x5;
-    int t0 = x1 ^ x2;
-    int y1 = t0 ^ x7;
-    int y4 = y1 ^ x3;
-    int y12 = y13 ^ y14;
-    int y2 = y1 ^ x0;
-    int y5 = y1 ^ x6;
-    int y3 = y5 ^ y8;
-    int t1 = x4 ^ y12;
-    int y15 = t1 ^ x5;
-    int y20 = t1 ^ x1;
-    int y6 = y15 ^ x7;
-    int y10 = y15 ^ t0;
-    int y11 = y20 ^ y9;
-    int y7 = x7 ^ y11;
-    int y17 = y10 ^ y11;
-    int y19 = y10 ^ y8;
-    int y16 = t0 ^ y11;
-    int y21 = y13 ^ y16;
-    int y18 = x0 ^ y16;
+    Tainted int y14 = x3 ^ x5;
+    Tainted int y13 = x0 ^ x6;
+    Tainted int y9 = x0 ^ x3;
+    Tainted int y8 = x0 ^ x5;
+    Tainted int t0 = x1 ^ x2;
+    Tainted int y1 = t0 ^ x7;
+    Tainted int y4 = y1 ^ x3;
+    Tainted int y12 = y13 ^ y14;
+    Tainted int y2 = y1 ^ x0;
+    Tainted int y5 = y1 ^ x6;
+    Tainted int y3 = y5 ^ y8;
+    Tainted int t1 = x4 ^ y12;
+    Tainted int y15 = t1 ^ x5;
+    Tainted int y20 = t1 ^ x1;
+    Tainted int y6 = y15 ^ x7;
+    Tainted int y10 = y15 ^ t0;
+    Tainted int y11 = y20 ^ y9;
+    Tainted int y7 = x7 ^ y11;
+    Tainted int y17 = y10 ^ y11;
+    Tainted int y19 = y10 ^ y8;
+    Tainted int y16 = t0 ^ y11;
+    Tainted int y21 = y13 ^ y16;
+    Tainted int y18 = x0 ^ y16;
     // Non-linear section.
-    int t2 = y12 & y15;
-    int t3 = y3 & y6;
-    int t4 = t3 ^ t2;
-    int t5 = y4 & x7;
-    int t6 = t5 ^ t2;
-    int t7 = y13 & y16;
-    int t8 = y5 & y1;
-    int t9 = t8 ^ t7;
-    int t10 = y2 & y7;
-    int t11 = t10 ^ t7;
-    int t12 = y9 & y11;
-    int t13 = y14 & y17;
-    int t14 = t13 ^ t12;
-    int t15 = y8 & y10;
-    int t16 = t15 ^ t12;
-    int t17 = t4 ^ t14;
-    int t18 = t6 ^ t16;
-    int t19 = t9 ^ t14;
-    int t20 = t11 ^ t16;
-    int t21 = t17 ^ y20;
-    int t22 = t18 ^ y19;
-    int t23 = t19 ^ y21;
-    int t24 = t20 ^ y18;
-    int t25 = t21 ^ t22;
-    int t26 = t21 & t23;
-    int t27 = t24 ^ t26;
-    int t28 = t25 & t27;
-    int t29 = t28 ^ t22;
-    int t30 = t23 ^ t24;
-    int t31 = t22 ^ t26;
-    int t32 = t31 & t30;
-    int t33 = t32 ^ t24;
-    int t34 = t23 ^ t33;
-    int t35 = t27 ^ t33;
-    int t36 = t24 & t35;
-    int t37 = t36 ^ t34;
-    int t38 = t27 ^ t36;
-    int t39 = t29 & t38;
-    int t40 = t25 ^ t39;
-    int t41 = t40 ^ t37;
-    int t42 = t29 ^ t33;
-    int t43 = t29 ^ t40;
-    int t44 = t33 ^ t37;
-    int t45 = t42 ^ t41;
-    int z0 = t44 & y15;
-    int z1 = t37 & y6;
-    int z2 = t33 & x7;
-    int z3 = t43 & y16;
-    int z4 = t40 & y1;
-    int z5 = t29 & y7;
-    int z6 = t42 & y11;
-    int z7 = t45 & y17;
-    int z8 = t41 & y10;
-    int z9 = t44 & y12;
-    int z10 = t37 & y3;
-    int z11 = t33 & y4;
-    int z12 = t43 & y13;
-    int z13 = t40 & y5;
-    int z14 = t29 & y2;
-    int z15 = t42 & y9;
-    int z16 = t45 & y14;
-    int z17 = t41 & y8;
+    Tainted int t2 = y12 & y15;
+    Tainted int t3 = y3 & y6;
+    Tainted int t4 = t3 ^ t2;
+    Tainted int t5 = y4 & x7;
+    Tainted int t6 = t5 ^ t2;
+    Tainted int t7 = y13 & y16;
+    Tainted int t8 = y5 & y1;
+    Tainted int t9 = t8 ^ t7;
+    Tainted int t10 = y2 & y7;
+    Tainted int t11 = t10 ^ t7;
+    Tainted int t12 = y9 & y11;
+    Tainted int t13 = y14 & y17;
+    Tainted int t14 = t13 ^ t12;
+    Tainted int t15 = y8 & y10;
+    Tainted int t16 = t15 ^ t12;
+    Tainted int t17 = t4 ^ t14;
+    Tainted int t18 = t6 ^ t16;
+    Tainted int t19 = t9 ^ t14;
+    Tainted int t20 = t11 ^ t16;
+    Tainted int t21 = t17 ^ y20;
+    Tainted int t22 = t18 ^ y19;
+    Tainted int t23 = t19 ^ y21;
+    Tainted int t24 = t20 ^ y18;
+    Tainted int t25 = t21 ^ t22;
+    Tainted int t26 = t21 & t23;
+    Tainted int t27 = t24 ^ t26;
+    Tainted int t28 = t25 & t27;
+    Tainted int t29 = t28 ^ t22;
+    Tainted int t30 = t23 ^ t24;
+    Tainted int t31 = t22 ^ t26;
+    Tainted int t32 = t31 & t30;
+    Tainted int t33 = t32 ^ t24;
+    Tainted int t34 = t23 ^ t33;
+    Tainted int t35 = t27 ^ t33;
+    Tainted int t36 = t24 & t35;
+    Tainted int t37 = t36 ^ t34;
+    Tainted int t38 = t27 ^ t36;
+    Tainted int t39 = t29 & t38;
+    Tainted int t40 = t25 ^ t39;
+    Tainted int t41 = t40 ^ t37;
+    Tainted int t42 = t29 ^ t33;
+    Tainted int t43 = t29 ^ t40;
+    Tainted int t44 = t33 ^ t37;
+    Tainted int t45 = t42 ^ t41;
+    Tainted int z0 = t44 & y15;
+    Tainted int z1 = t37 & y6;
+    Tainted int z2 = t33 & x7;
+    Tainted int z3 = t43 & y16;
+    Tainted int z4 = t40 & y1;
+    Tainted int z5 = t29 & y7;
+    Tainted int z6 = t42 & y11;
+    Tainted int z7 = t45 & y17;
+    Tainted int z8 = t41 & y10;
+    Tainted int z9 = t44 & y12;
+    Tainted int z10 = t37 & y3;
+    Tainted int z11 = t33 & y4;
+    Tainted int z12 = t43 & y13;
+    Tainted int z13 = t40 & y5;
+    Tainted int z14 = t29 & y2;
+    Tainted int z15 = t42 & y9;
+    Tainted int z16 = t45 & y14;
+    Tainted int z17 = t41 & y8;
     // Bottom linear transformation.
-    int t46 = z15 ^ z16;
-    int t47 = z10 ^ z11;
-    int t48 = z5 ^ z13;
-    int t49 = z9 ^ z10;
-    int t50 = z2 ^ z12;
-    int t51 = z2 ^ z5;
-    int t52 = z7 ^ z8;
-    int t53 = z0 ^ z3;
-    int t54 = z6 ^ z7;
-    int t55 = z16 ^ z17;
-    int t56 = z12 ^ t48;
-    int t57 = t50 ^ t53;
-    int t58 = z4 ^ t46;
-    int t59 = z3 ^ t54;
-    int t60 = t46 ^ t57;
-    int t61 = z14 ^ t57;
-    int t62 = t52 ^ t58;
-    int t63 = t49 ^ t58;
-    int t64 = z4 ^ t59;
-    int t65 = t61 ^ t62;
-    int t66 = z1 ^ t63;
-    int s0 = t59 ^ t63;
-    int s6 = t56 ^ (~t62);
-    int s7 = t48 ^ (~t60);
-    int t67 = t64 ^ t65;
-    int s3 = t53 ^ t66;
-    int s4 = t51 ^ t66;
-    int s5 = t47 ^ t65;
-    int s1 = t64 ^ (~s3);
-    int s2 = t55 ^ (~t67);
+    Tainted int t46 = z15 ^ z16;
+    Tainted int t47 = z10 ^ z11;
+    Tainted int t48 = z5 ^ z13;
+    Tainted int t49 = z9 ^ z10;
+    Tainted int t50 = z2 ^ z12;
+    Tainted int t51 = z2 ^ z5;
+    Tainted int t52 = z7 ^ z8;
+    Tainted int t53 = z0 ^ z3;
+    Tainted int t54 = z6 ^ z7;
+    Tainted int t55 = z16 ^ z17;
+    Tainted int t56 = z12 ^ t48;
+    Tainted int t57 = t50 ^ t53;
+    Tainted int t58 = z4 ^ t46;
+    Tainted int t59 = z3 ^ t54;
+    Tainted int t60 = t46 ^ t57;
+    Tainted int t61 = z14 ^ t57;
+    Tainted int t62 = t52 ^ t58;
+    Tainted int t63 = t49 ^ t58;
+    Tainted int t64 = z4 ^ t59;
+    Tainted int t65 = t61 ^ t62;
+    Tainted int t66 = z1 ^ t63;
+    Tainted int s0 = t59 ^ t63;
+    Tainted int s6 = t56 ^ (~t62);
+    Tainted int s7 = t48 ^ (~t60);
+    Tainted int t67 = t64 ^ t65;
+    Tainted int s3 = t53 ^ t66;
+    Tainted int s4 = t51 ^ t66;
+    Tainted int s5 = t47 ^ t65;
+    Tainted int s1 = t64 ^ (~s3);
+    Tainted int s2 = t55 ^ (~t67);
     q[7] = s0;
     q[6] = s1;
     q[5] = s2;
@@ -199,36 +199,36 @@ void sc_aes_sbox_planes(List<int> q) {
 }
 
 // ShiftRows on one plane: row r of each block rotates left by r columns (FIPS 197 §5.1.2).
-int sc_aes_shift_rows_plane(int w) {
-    int r1 = ((w & SC_AES_R1_HI) >>> 4) | wrapping_shl(w & SC_AES_R1_LO, 12);
-    int r2 = ((w & SC_AES_R2_HI) >>> 8) | wrapping_shl(w & SC_AES_R2_LO, 8);
-    int r3 = ((w & SC_AES_R3_HI) >>> 12) | wrapping_shl(w & SC_AES_R3_LO, 4);
+Tainted int sc_aes_shift_rows_plane(Tainted int w) {
+    Tainted int r1 = ((w & SC_AES_R1_HI) >>> 4) | wrapping_shl(w & SC_AES_R1_LO, 12);
+    Tainted int r2 = ((w & SC_AES_R2_HI) >>> 8) | wrapping_shl(w & SC_AES_R2_LO, 8);
+    Tainted int r3 = ((w & SC_AES_R3_HI) >>> 12) | wrapping_shl(w & SC_AES_R3_LO, 4);
     return (w & SC_AES_ROW0) | r1 | r2 | r3;
 }
 
 // The plane with each lane replaced by the lane k rows further down its column (mod 4).
-int sc_aes_rot1(int w) {
+Tainted int sc_aes_rot1(Tainted int w) {
     return ((w >>> 1) & SC_AES_M7) | (wrapping_shl(w, 3) & SC_AES_M8);
 }
 
-int sc_aes_rot2(int w) {
+Tainted int sc_aes_rot2(Tainted int w) {
     return ((w >>> 2) & SC_AES_M3) | (wrapping_shl(w, 2) & SC_AES_MC);
 }
 
-int sc_aes_rot3(int w) {
+Tainted int sc_aes_rot3(Tainted int w) {
     return ((w >>> 3) & SC_AES_ROW0) | (wrapping_shl(w, 1) & SC_AES_ME);
 }
 
 // MixColumns on the planes q[0..7] (FIPS 197 §5.1.3), in place, using t[0..7] as scratch:
 // b = 2(a + rot1 a) + rot1 a + rot2 a + rot3 a in GF(2^8), and multiplying by 2 (xtime) is
 // a fixed rewiring of the planes with the reduction polynomial x^8 + x^4 + x^3 + x + 1.
-void sc_aes_mix_columns(List<int> q, List<int> t) {
+void sc_aes_mix_columns(List<Tainted int> q, List<Tainted int> t) {
     for (int b = 0; b < 8; b += 1) { t[b] = q[b] ^ sc_aes_rot1(q[b]); }
-    int hi = t[7];
+    Tainted int hi = t[7];
     for (int b2 = 0; b2 < 8; b2 += 1) {
-        int a = q[b2];
-        int rest = sc_aes_rot1(a) ^ sc_aes_rot2(a) ^ sc_aes_rot3(a);
-        int x = 0;
+        Tainted int a = q[b2];
+        Tainted int rest = sc_aes_rot1(a) ^ sc_aes_rot2(a) ^ sc_aes_rot3(a);
+        Tainted int x = 0;
         if (b2 == 0) { x = hi; }
         if (b2 == 1 || b2 == 3 || b2 == 4) { x = t[b2 - 1] ^ hi; }
         if (b2 == 2 || b2 >= 5) { x = t[b2 - 1]; }
@@ -237,20 +237,20 @@ void sc_aes_mix_columns(List<int> q, List<int> t) {
     for (int z = 0; z < 8; z += 1) { t[z] = 0; }
 }
 
-void sc_aes_add_round_key(List<int> q, List<int> rk, int round) {
+void sc_aes_add_round_key(List<Tainted int> q, List<Tainted int> rk, int round) {
     for (int b = 0; b < 8; b += 1) { q[b] = q[b] ^ rk[round * 8 + b]; }
 }
 
 // The 4 bytes w[at..at+4) put through the S-box in place, using q[0..15] as scratch.
-void sc_aes_sub_word(List<int> w, int at, List<int> q) {
+void sc_aes_sub_word(List<Tainted int> w, Tainted int at, List<Tainted int> q) {
     for (int b = 0; b < 8; b += 1) {
-        int p = 0;
+        Tainted int p = 0;
         for (int i = 0; i < 4; i += 1) { p = p | (((w[at + i] >>> b) & 1) << i); }
         q[b] = p;
     }
     sc_aes_sbox_planes(q);
     for (int i2 = 0; i2 < 4; i2 += 1) {
-        int v = 0;
+        Tainted int v = 0;
         for (int b2 = 0; b2 < 8; b2 += 1) { v = v | (((q[b2] >>> i2) & 1) << b2); }
         w[at + i2] = v;
     }
@@ -261,22 +261,22 @@ void sc_aes_sub_word(List<int> w, int at, List<int> q) {
 // validates the key (the API and gcm.cap do); for a key of any other length the context
 // is born wiped, so it refuses to encipher. Returns a context the caller must wipe with
 // sc_aes256_wipe.
-ScAes256 sc_aes256_init(List<int> key) {
-    List<int> q = new List<int>();
+ScAes256 sc_aes256_init(List<Tainted int> key) {
+    List<Tainted int> q = new List<Tainted int>();
     for (int z = 0; z < 16; z += 1) { q.push(0); }
-    List<int> t = new List<int>();
+    List<Tainted int> t = new List<Tainted int>();
     for (int z3 = 0; z3 < 8; z3 += 1) { t.push(0); }
-    if (key.len() != SC_AES256_KEY_BYTES) { return new ScAes256{rk: new List<int>(), q: q, t: t, wiped: true}; }
+    if (key.len() != SC_AES256_KEY_BYTES) { return new ScAes256{rk: new List<Tainted int>(), q: q, t: t, wiped: true}; }
     // w: the 60 words of the expanded key, as 240 bytes.
-    List<int> w = new List<int>();
+    List<Tainted int> w = new List<Tainted int>();
     for (int i = 0; i < 32; i += 1) { w.push(key[i] & 0xFF); }
     int rcon = 1;
     for (int i2 = 8; i2 < 60; i2 += 1) {
-        int at = w.len();
+        Tainted int at = w.len();
         for (int j = 0; j < 4; j += 1) { w.push(w[at - 4 + j]); }
         if (i2 % 8 == 0) {
             // RotWord, SubWord, then Rcon (public, from the word index).
-            int first = w[at];
+            Tainted int first = w[at];
             w[at] = w[at + 1];
             w[at + 1] = w[at + 2];
             w[at + 2] = w[at + 3];
@@ -289,10 +289,10 @@ ScAes256 sc_aes256_init(List<int> key) {
         for (int j2 = 0; j2 < 4; j2 += 1) { w[at + j2] = w[at + j2] ^ w[at - 32 + j2]; }
     }
     // Pack each round key into planes, repeated in all four block groups.
-    List<int> rk = new List<int>();
+    List<Tainted int> rk = new List<Tainted int>();
     for (int r = 0; r <= SC_AES256_ROUNDS; r += 1) {
         for (int b = 0; b < 8; b += 1) {
-            int p = 0;
+            Tainted int p = 0;
             for (int i3 = 0; i3 < 16; i3 += 1) { p = p | (((w[r * 16 + i3] >>> b) & 1) << i3); }
             rk.push(p | (p << 16) | (p << 32) | wrapping_shl(p, 48));
         }
@@ -312,12 +312,12 @@ void sc_aes256_wipe(ScAes256 ctx) {
 // Encipher n blocks (1 <= n <= 4) at once: src[sat .. sat + 16n) to dst[dat .. dat + 16n).
 // The bytes must be 0..255 and the ranges in bounds; src and dst may be the same list.
 // Returns false, writing nothing, if the context is wiped or n is out of range.
-bool sc_aes256_encrypt_blocks(ScAes256 ctx, List<int> src, int sat, List<int> dst, int dat, int n) {
+bool sc_aes256_encrypt_blocks(ScAes256 ctx, List<Tainted int> src, int sat, List<Tainted int> dst, int dat, Tainted int n) {
     if (ctx.wiped || n < 1 || n > SC_AES_MAX_PARALLEL) { return false; }
-    List<int> q = ctx.q;
+    List<Tainted int> q = ctx.q;
     // Load: lane 16k + i, bit b, is bit b of byte i of block k.
     for (int b = 0; b < 8; b += 1) {
-        int p = 0;
+        Tainted int p = 0;
         for (int i = 0; i < 16 * n; i += 1) { p = p | wrapping_shl((src[sat + i] >>> b) & 1, i); }
         q[b] = p;
     }
@@ -333,7 +333,7 @@ bool sc_aes256_encrypt_blocks(ScAes256 ctx, List<int> src, int sat, List<int> ds
     sc_aes_add_round_key(q, ctx.rk, SC_AES256_ROUNDS);
     // Store.
     for (int i2 = 0; i2 < 16 * n; i2 += 1) {
-        int v = 0;
+        Tainted int v = 0;
         for (int b4 = 0; b4 < 8; b4 += 1) { v = v | (((q[b4] >>> i2) & 1) << b4); }
         dst[dat + i2] = v;
     }
@@ -344,14 +344,14 @@ bool sc_aes256_encrypt_blocks(ScAes256 ctx, List<int> src, int sat, List<int> ds
 // AES-256 of one 16-byte block under a 32-byte key: a convenience for tests and
 // known-answer self-tests. The expanded key is wiped before it returns. A key that is not
 // 32 bytes or a block that is not 16 gives an empty list.
-List<int> sc_aes256_encrypt(List<int> key, List<int> block) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_aes256_encrypt(List<Tainted int> key, List<Tainted int> block) {
+    List<Tainted int> out = new List<Tainted int>();
     if (key.len() != SC_AES256_KEY_BYTES || block.len() != 16) { return out; }
     for (int i = 0; i < 16; i += 1) { out.push(0); }
     ScAes256 ctx = sc_aes256_init(key);
     bool done = sc_aes256_encrypt_blocks(ctx, block, 0, out, 0, 1);
     sc_aes256_wipe(ctx);
-    if (!done) { return new List<int>(); }
+    if (!done) { return new List<Tainted int>(); }
     return out;
 }
 
@@ -360,15 +360,15 @@ List<int> sc_aes256_encrypt(List<int> key, List<int> block) {
 // The inverse affine map B of the S-box, applied to x ^ 0x63, on the planes q[0..7] in place:
 // bit i of the result is bit (i + 2) ^ bit (i + 5) ^ bit (i + 7) of x ^ 0x63 (indices mod 8).
 // The XOR with 0x63 (bits 0, 1, 5 and 6) is a NOT of those planes.
-void sc_aes_inv_affine_planes(List<int> q) {
-    int q0 = ~q[0];
-    int q1 = ~q[1];
-    int q2 = q[2];
-    int q3 = q[3];
-    int q4 = q[4];
-    int q5 = ~q[5];
-    int q6 = ~q[6];
-    int q7 = q[7];
+void sc_aes_inv_affine_planes(List<Tainted int> q) {
+    Tainted int q0 = ~q[0];
+    Tainted int q1 = ~q[1];
+    Tainted int q2 = q[2];
+    Tainted int q3 = q[3];
+    Tainted int q4 = q[4];
+    Tainted int q5 = ~q[5];
+    Tainted int q6 = ~q[6];
+    Tainted int q7 = q[7];
     q[7] = q1 ^ q4 ^ q6;
     q[6] = q0 ^ q3 ^ q5;
     q[5] = q7 ^ q2 ^ q4;
@@ -384,17 +384,17 @@ void sc_aes_inv_affine_planes(List<int> q) {
 // S^-1(y) = B(S(B(y ^ 0x63)) ^ 0x63) with B = A^-1 (the construction BearSSL's aes_ct uses).
 // Only & | ^ ~ on the planes: no table, no branch. Checked against FIPS 197's inverse S-box
 // on all 256 inputs by tests/seachest/kw/check.py.
-void sc_aes_inv_sbox_planes(List<int> q) {
+void sc_aes_inv_sbox_planes(List<Tainted int> q) {
     sc_aes_inv_affine_planes(q);
     sc_aes_sbox_planes(q);
     sc_aes_inv_affine_planes(q);
 }
 
 // InvShiftRows on one plane: row r of each block rotates right by r columns (FIPS 197 §5.3.1).
-int sc_aes_inv_shift_rows_plane(int w) {
-    int r1 = wrapping_shl(w & SC_AES_IR1_LO, 4) | ((w & SC_AES_IR1_HI) >>> 12);
-    int r2 = ((w & SC_AES_R2_HI) >>> 8) | wrapping_shl(w & SC_AES_R2_LO, 8);
-    int r3 = ((w & SC_AES_IR3_HI) >>> 4) | wrapping_shl(w & SC_AES_IR3_LO, 12);
+Tainted int sc_aes_inv_shift_rows_plane(Tainted int w) {
+    Tainted int r1 = wrapping_shl(w & SC_AES_IR1_LO, 4) | ((w & SC_AES_IR1_HI) >>> 12);
+    Tainted int r2 = ((w & SC_AES_R2_HI) >>> 8) | wrapping_shl(w & SC_AES_R2_LO, 8);
+    Tainted int r3 = ((w & SC_AES_IR3_HI) >>> 4) | wrapping_shl(w & SC_AES_IR3_LO, 12);
     return (w & SC_AES_ROW0) | r1 | r2 | r3;
 }
 
@@ -402,10 +402,10 @@ int sc_aes_inv_shift_rows_plane(int w) {
 // The inverse matrix circ(0e, 0b, 0d, 09) is circ(02, 03, 01, 01) times circ(05, 00, 04, 00),
 // so each byte first becomes a_i ^ 4(a_i ^ a_{i+2}) (rows mod 4), then MixColumns runs.
 // Multiplying by 4 is xtime twice: fixed rewirings of the planes.
-void sc_aes_inv_mix_columns(List<int> q, List<int> t) {
+void sc_aes_inv_mix_columns(List<Tainted int> q, List<Tainted int> t) {
     for (int b = 0; b < 8; b += 1) { t[b] = q[b] ^ sc_aes_rot2(q[b]); }
     for (int twice = 0; twice < 2; twice += 1) {
-        int hi = t[7];
+        Tainted int hi = t[7];
         t[7] = t[6];
         t[6] = t[5];
         t[5] = t[4];
@@ -424,11 +424,11 @@ void sc_aes_inv_mix_columns(List<int> q, List<int> t) {
 // The same contract as sc_aes256_encrypt_blocks: bytes 0..255, ranges in bounds, src and dst
 // may be the same list, and false, writing nothing, if the context is wiped or n is out of
 // range.
-bool sc_aes256_decrypt_blocks(ScAes256 ctx, List<int> src, int sat, List<int> dst, int dat, int n) {
+bool sc_aes256_decrypt_blocks(ScAes256 ctx, List<Tainted int> src, int sat, List<Tainted int> dst, int dat, int n) {
     if (ctx.wiped || n < 1 || n > SC_AES_MAX_PARALLEL) { return false; }
-    List<int> q = ctx.q;
+    List<Tainted int> q = ctx.q;
     for (int b = 0; b < 8; b += 1) {
-        int p = 0;
+        Tainted int p = 0;
         for (int i = 0; i < 16 * n; i += 1) { p = p | wrapping_shl((src[sat + i] >>> b) & 1, i); }
         q[b] = p;
     }
@@ -443,7 +443,7 @@ bool sc_aes256_decrypt_blocks(ScAes256 ctx, List<int> src, int sat, List<int> ds
     sc_aes_inv_sbox_planes(q);
     sc_aes_add_round_key(q, ctx.rk, 0);
     for (int i2 = 0; i2 < 16 * n; i2 += 1) {
-        int v = 0;
+        Tainted int v = 0;
         for (int b4 = 0; b4 < 8; b4 += 1) { v = v | (((q[b4] >>> i2) & 1) << b4); }
         dst[dat + i2] = v;
     }

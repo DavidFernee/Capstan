@@ -33,9 +33,12 @@ PRIV_ALL = 7
 PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
 PRIV_SEACHEST_TEST_SERVICES = 128
-# The Aldis known-answer tests, which need Seachest's known-answer-test handle (a test service).
-ALDIS_KAT_TESTS = ["tests/aldis/p4_fail_closed.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
-                   "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap"]
+# The Aldis known-answer tests, which need Seachest's known-answer-test handle (a test service), the
+# key agreement double they use, which makes secrets of chosen bytes (another), and the test of
+# Seachest's secrets themselves.
+SERVICE_TESTS = ["tests/aldis/agree_double.cap", "tests/aldis/p4_fail_closed.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
+                 "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap",
+                 "tests/seachest/secrets/secrets.cap"]
 
 
 def fail(msg):
@@ -115,10 +118,10 @@ def check_table(root):
         fail("PRIV_SEACHEST_COMPILER names a file that is not the compiler's: %s" % sorted(set(sc_compiler) - set(compiler)))
     if not sc_tests or any(not f.startswith("tests/seachest/") for f in sc_tests):
         fail("PRIV_SEACHEST_TESTS must name Seachest's own tests and only them: %s" % sc_tests)
-    # The tests granted Seachest's test services alone: exactly the five Aldis known-answer tests.
+    # The tests granted Seachest's test services alone: exactly those above.
     sc_services = make_list(root, "PRIV_SEACHEST_TEST_SERVICES")
-    if sorted(sc_services) != ALDIS_KAT_TESTS:
-        fail("PRIV_SEACHEST_TEST_SERVICES must be exactly the Aldis known-answer tests %s: %s" % (ALDIS_KAT_TESTS, sc_services))
+    if sorted(sc_services) != SERVICE_TESTS:
+        fail("PRIV_SEACHEST_TEST_SERVICES must be exactly %s: %s" % (SERVICE_TESTS, sc_services))
     seachest_roles = PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_SEACHEST_TEST_SERVICES
     want = {}
     for f in compiler + compiler_test:

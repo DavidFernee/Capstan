@@ -6,12 +6,17 @@
 //   aldis_chain_step G in aldisChainScript.sml: a chain key to (next chain key, message key).
 //   aldis_chain      chain G n c: n message keys and the chain key after them.
 //
+// Every secret is a Seachest handle (SeachestSecret): its bytes never leave the module, it has one
+// usage (Root, Chain, Header, Message or Shared), and Seachest binds that usage, the output's
+// length and its position into every derivation (the suffix seachest_part_info adds to each info
+// below), so the bytes of one key can never be those of another.
+//
 // Every function returns an enum with an Error variant and never partial output. A function
 // that needs a key takes it as an optional and refuses when it is absent, so no key is ever
 // derived from an unset or default value (P5.11; the 2026 uninitialised-chain-key attack).
 
 export const int ALDIS_SK_LEN = 48;       // SK and every root and chain key: the SHA-384 size
-export const int ALDIS_DH_LEN = 48;       // one elliptic-curve contribution (aldis_agree's output)
+export const int ALDIS_DH_LEN = 48;       // one elliptic-curve contribution (aldis_agree's output), a Shared secret
 export const int ALDIS_SS_LEN = 32;       // the ML-KEM-1024 contribution
 
 export const string ALDIS_LABEL_P4 = "Aldis-v1-P4";
@@ -20,37 +25,89 @@ const string ALDIS_LABEL_P5_MK = "Aldis-v1-P5-MK";
 const string ALDIS_LABEL_P5_CK = "Aldis-v1-P5-CK";
 
 // SHA-384 of a transcript (or any public encoding).
-export AldisBytes aldis_sha384(SeachestModule m, List<int> data) {
+export AldisBytes aldis_sha384(SeachestModule m, List<Tainted int> data) {
     match (seachest_digest(m, SEACHEST_SHA384, data)) {
         case Ok(d, _approved) { return AldisBytes.Ok(d); }
         case Error(why) { return AldisBytes.Error("SHA-384 refused: " + why); }
     }
 }
 
-// HMAC-SHA-384(key, msg).
-AldisBytes aldis_hmac384(SeachestModule m, List<int> key, List<int> msg) {
-    match (seachest_mac_key_import(m, SEACHEST_SHA384, key)) {
-        case Ok(k, _ka) {
-            match (seachest_mac(m, k, msg)) {
-                case Ok(tag, _ta) {
-                    seachest_mac_key_zeroise(k);
-                    return AldisBytes.Ok(tag);
-                }
-                case Error(why) {
-                    seachest_mac_key_zeroise(k);
-                    return AldisBytes.Error("HMAC-SHA-384 refused: " + why);
-                }
-            }
-        }
-        case Error(why) { return AldisBytes.Error("HMAC-SHA-384 key refused: " + why); }
-    }
+// --- Secrets ------------------------------------------------------------------------------------
+
+// A secret and a mark the sweep uses (aldis_commit_secrets).
+export struct AldisSecret {
+    SeachestSecret secret;
+    bool keep;
 }
 
-// HKDF-SHA-384(salt, ikm, info), length bytes.
-export AldisBytes aldis_hkdf384(SeachestModule m, List<int> ikm, List<int> salt, List<int> info, int length) {
-    match (seachest_hkdf(m, SEACHEST_SHA384, ikm, salt, info, length)) {
-        case Ok(out, _approved) { return AldisBytes.Ok(out); }
-        case Error(why) { return AldisBytes.Error("HKDF-SHA-384 refused: " + why); }
+export enum AldisSecretResult { Ok(AldisSecret secret), Error(string reason) }
+
+// One operation on a conversation: the module, the conversation's Seachest session, whose fixed
+// allowance bounds every secret the conversation can hold, and what the operation has made so far.
+// If it fails, everything it made is zeroised and the conversation is as it was; if it succeeds,
+// what the conversation no longer holds is zeroised (aldis_abandon, aldis_commit_secrets).
+export struct AldisWork {
+    SeachestModule m;
+    SeachestSession session;
+    List<AldisSecret> made;
+    List<SeachestKemKey> made_keys;
+    List<SeachestKemKey> retire_keys;
+}
+
+export AldisWork aldis_work(SeachestModule m, SeachestSession session) {
+    return new AldisWork{m: m, session: session, made: new List<AldisSecret>(), made_keys: new List<SeachestKemKey>(), retire_keys: new List<SeachestKemKey>()};
+}
+
+// Take charge of a secret Seachest has just made.
+export AldisSecret aldis_own(AldisWork w, SeachestSecret secret) {
+    AldisSecret s = new AldisSecret{secret: secret, keep: false};
+    w.made.push(s);
+    return s;
+}
+
+export void aldis_drop(AldisSecret s) { seachest_secret_zeroise(s.secret); }
+
+export void aldis_opt_drop(AldisSecret? s) {
+    if (let x = s) { aldis_drop(x); }
+}
+
+// The operation failed: zeroise everything it made. held is what the conversation holds.
+export void aldis_abandon(AldisWork w, List<AldisSecret> held) {
+    for (int i = 0; i < w.made.len(); i += 1) { w.made[i].keep = false; }
+    for (int i = 0; i < held.len(); i += 1) { held[i].keep = true; }
+    for (int i = 0; i < w.made.len(); i += 1) {
+        if (!w.made[i].keep) { aldis_drop(w.made[i]); }
+    }
+    for (int i = 0; i < w.made_keys.len(); i += 1) { seachest_kem_key_zeroise(w.made_keys[i]); }
+}
+
+// The operation succeeded: zeroise every secret the conversation held before (before) or that was
+// made on the way and that it does not hold now (after), and the key pairs replaced.
+export void aldis_commit_secrets(AldisWork w, List<AldisSecret> before, List<AldisSecret> after) {
+    for (int i = 0; i < w.made.len(); i += 1) { w.made[i].keep = false; }
+    for (int i = 0; i < before.len(); i += 1) { before[i].keep = false; }
+    for (int i = 0; i < after.len(); i += 1) { after[i].keep = true; }
+    for (int i = 0; i < w.made.len(); i += 1) {
+        if (!w.made[i].keep) { aldis_drop(w.made[i]); }
+    }
+    for (int i = 0; i < before.len(); i += 1) {
+        if (!before[i].keep) { aldis_drop(before[i]); }
+    }
+    for (int i = 0; i < w.retire_keys.len(); i += 1) { seachest_kem_key_zeroise(w.retire_keys[i]); }
+}
+
+export enum AldisSecrets { Ok(List<AldisSecret> secrets), Error(string reason) }
+
+// HKDF-SHA-384 of the secrets ikm, concatenated, with the secret salt (or 48 zero bytes), one new
+// secret for each of parts, each from its own expansion of info.
+export AldisSecrets aldis_hkdf384(AldisWork w, List<SeachestSecret> ikm, SeachestSecret? salt, List<Tainted int> info, List<SeachestPart> parts) {
+    match (seachest_hkdf_secrets(w.session, SEACHEST_SHA384, ikm, salt, info, parts)) {
+        case Ok(out, _approved) {
+            List<AldisSecret> made = new List<AldisSecret>();
+            for (int i = 0; i < out.len(); i += 1) { made.push(aldis_own(w, out[i])); }
+            return AldisSecrets.Ok(made);
+        }
+        case Error(why) { return AldisSecrets.Error("HKDF-SHA-384 refused: " + why); }
     }
 }
 
@@ -58,63 +115,55 @@ export AldisBytes aldis_hkdf384(SeachestModule m, List<int> ikm, List<int> salt,
 
 // p4_sk's KDF:
 //   SK = HKDF-SHA384(salt = 0^48, DH1 || DH2 || DH3 || DH4 || ss, "Aldis-v1-P4-SK" || th)
-// where th = SHA-384(T). DH4 is absent when Bob's bundle had no one-time prekey; the
+// a Root secret, where th = SHA-384(T). DH4 is absent when Bob's bundle had no one-time prekey; the
 // transcript records that absence, so the shorter input cannot be confused with another
 // (lib/aldis/README.md, decision A3). ss, the ML-KEM contribution, is required: without it
 // there is no session key (P4.8, fail closed).
-export AldisBytes aldis_p4_kdf(SeachestModule m, List<int> dh1, List<int> dh2, List<int> dh3, List<int>? dh4, List<int>? ss, List<int> th) {
-    if (dh1.len() != ALDIS_DH_LEN || dh2.len() != ALDIS_DH_LEN || dh3.len() != ALDIS_DH_LEN) {
-        return AldisBytes.Error("P4: an elliptic-curve contribution has the wrong length");
-    }
-    if (th.len() != ALDIS_HASH) { return AldisBytes.Error("P4: the transcript hash has the wrong length"); }
-    List<int> ikm = aldis_concat(aldis_concat(dh1, dh2), dh3);
-    if (let d4 = dh4) {
-        if (d4.len() != ALDIS_DH_LEN) {
-            aldis_wipe(ikm);
-            return AldisBytes.Error("P4: the one-time prekey contribution has the wrong length");
-        }
-        aldis_put(ikm, d4);
-    }
+export AldisSecretResult aldis_p4_kdf(AldisWork w, AldisSecret dh1, AldisSecret dh2, AldisSecret dh3, AldisSecret? dh4, AldisSecret? ss, List<Tainted int> th) {
+    if (th.len() != ALDIS_HASH) { return AldisSecretResult.Error("P4: the transcript hash has the wrong length"); }
+    List<SeachestSecret> ikm = new List<SeachestSecret>();
+    ikm.push(dh1.secret);
+    ikm.push(dh2.secret);
+    ikm.push(dh3.secret);
+    if (let d4 = dh4) { ikm.push(d4.secret); }
     if (let s = ss) {
-        if (s.len() != ALDIS_SS_LEN) {
-            aldis_wipe(ikm);
-            return AldisBytes.Error("P4: the ML-KEM contribution has the wrong length");
-        }
-        aldis_put(ikm, s);
+        ikm.push(s.secret);
     } else {
-        aldis_wipe(ikm);
-        return AldisBytes.Error("P4: no ML-KEM contribution; there is no elliptic-curve-only session");
+        return AldisSecretResult.Error("P4: no ML-KEM contribution; there is no elliptic-curve-only session");
     }
-    AldisBytes out = aldis_hkdf384(m, ikm, aldis_zeros(ALDIS_HASH), aldis_concat(aldis_text(ALDIS_LABEL_P4_SK), th), ALDIS_SK_LEN);
-    aldis_wipe(ikm);
-    return out;
+    List<SeachestPart> parts = new List<SeachestPart>();
+    parts.push(new SeachestPart{usage: SeachestUsage.Root, length: ALDIS_SK_LEN});
+    match (aldis_hkdf384(w, ikm, none, aldis_concat(aldis_text(ALDIS_LABEL_P4_SK), th), parts)) {
+        case Ok(out) { return AldisSecretResult.Ok(out[0]); }
+        case Error(why) { return AldisSecretResult.Error("P4: " + why); }
+    }
 }
 
 // --- P5 symmetric chain ---------------------------------------------------------------------
 
 // One step of a chain key: G in aldisChainScript.sml, where FST is the next chain key and
 // SND the message key.
-//   MK  = HMAC-SHA384(CK, 0x01 || "Aldis-v1-P5-MK")
-//   CK' = HMAC-SHA384(CK, 0x02 || "Aldis-v1-P5-CK")
-export enum AldisStep { Ok(List<int> next, List<int> mk), Error(string reason) }
+//   MK  = HMAC-SHA384(CK, 0x01 || "Aldis-v1-P5-MK"), a Message secret
+//   CK' = HMAC-SHA384(CK, 0x02 || "Aldis-v1-P5-CK"), a Chain secret
+export enum AldisStep { Ok(AldisSecret next, AldisSecret mk), Error(string reason) }
 
-export AldisStep aldis_chain_step(SeachestModule m, List<int>? ck) {
+AldisSecretResult aldis_chain_part(AldisWork w, AldisSecret ck, int first, string label, SeachestUsage usage) {
+    List<Tainted int> msg = new List<Tainted int>();
+    msg.push(first);
+    aldis_put(msg, aldis_text(label));
+    match (seachest_hmac_secret(w.session, SEACHEST_SHA384, ck.secret, msg, new SeachestPart{usage: usage, length: ALDIS_SK_LEN})) {
+        case Ok(made, _approved) { return AldisSecretResult.Ok(aldis_own(w, made)); }
+        case Error(why) { return AldisSecretResult.Error("P5: HMAC-SHA-384 refused: " + why); }
+    }
+}
+
+export AldisStep aldis_chain_step(AldisWork w, AldisSecret? ck) {
     if (let c = ck) {
-        if (c.len() != ALDIS_SK_LEN) { return AldisStep.Error("P5: a chain key has the wrong length"); }
-        List<int> mk_in = new List<int>();
-        mk_in.push(0x01);
-        aldis_put(mk_in, aldis_text(ALDIS_LABEL_P5_MK));
-        List<int> ck_in = new List<int>();
-        ck_in.push(0x02);
-        aldis_put(ck_in, aldis_text(ALDIS_LABEL_P5_CK));
-        match (aldis_hmac384(m, c, mk_in)) {
+        match (aldis_chain_part(w, c, 0x01, ALDIS_LABEL_P5_MK, SeachestUsage.Message)) {
             case Ok(mk) {
-                match (aldis_hmac384(m, c, ck_in)) {
+                match (aldis_chain_part(w, c, 0x02, ALDIS_LABEL_P5_CK, SeachestUsage.Chain)) {
                     case Ok(next) { return AldisStep.Ok(next, mk); }
-                    case Error(why) {
-                        aldis_wipe(mk);
-                        return AldisStep.Error(why);
-                    }
+                    case Error(why) { return AldisStep.Error(why); }
                 }
             }
             case Error(why) { return AldisStep.Error(why); }
@@ -124,26 +173,22 @@ export AldisStep aldis_chain_step(SeachestModule m, List<int>? ck) {
 }
 
 // chain G n c: the n message keys, in order, and the chain key after them. The intermediate
-// chain keys are wiped as soon as the next one exists.
-export enum AldisChain { Ok(List<List<int>> mks, List<int> ck), Error(string reason) }
+// chain keys are zeroised as soon as the next one exists.
+export enum AldisChain { Ok(List<AldisSecret> mks, AldisSecret ck), Error(string reason) }
 
-export AldisChain aldis_chain(SeachestModule m, int n, List<int>? ck) {
+export AldisChain aldis_chain(AldisWork w, int n, AldisSecret? ck) {
     if (n < 0) { return AldisChain.Error("P5: a negative chain length"); }
     if (let c0 = ck) {
-        List<List<int>> mks = new List<List<int>>();
-        List<int> c = aldis_copy(c0);
+        List<AldisSecret> mks = new List<AldisSecret>();
+        AldisSecret c = c0;
         for (int i = 0; i < n; i += 1) {
-            match (aldis_chain_step(m, c)) {
+            match (aldis_chain_step(w, c)) {
                 case Ok(next, mk) {
-                    aldis_wipe(c);
+                    if (i > 0) { aldis_drop(c); }
                     c = next;
                     mks.push(mk);
                 }
-                case Error(why) {
-                    aldis_wipe(c);
-                    for (int j = 0; j < mks.len(); j += 1) { aldis_wipe(mks[j]); }
-                    return AldisChain.Error(why);
-                }
+                case Error(why) { return AldisChain.Error(why); }
             }
         }
         return AldisChain.Ok(mks, c);

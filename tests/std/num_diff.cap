@@ -4,9 +4,10 @@
 //   <num_parse_hex 16> <num_parse_hex 4> | <num_to_dec> <int_to_str> <num_to_hex 1> <num_to_hex 8>
 // where a parse that fails prints "none", and the formatting part, for lines validate_int()
 // accepts, formats that value (otherwise "-").
-string opt(int? x) {
-    if (let v = x) { return num_to_dec(v); }
-    return "none";
+// A parse of input gives a labelled number, whose decimal text is Tainted (decision 11).
+Tainted opt(Tainted int? x) {
+    if (let v = x) { return int_to_str(v); }
+    return taint("none");
 }
 
 int main() {
@@ -15,18 +16,18 @@ int main() {
     Tainted? arg_file_0 = none;
     if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 16777216); } }
     if (let data = arg_file_0) {
-        int start = 0;
-        for (int i = 0; i < data.len(); i += 1) {
-            if (data.at(i) == 10) {
-                Tainted t = data.slice(start, i);
-                start = i + 1;
+        // Lines are split with lib/std/text: byte access to input is for decoders (IMPLICIT-FLOW-V0.1
+        // R1). The input ends with a line break, so its last part is empty.
+        if (let lines = text_split(data, 10, 1048576)) {
+            for (int r = 0; r + 1 < lines.len(); r += 1) {
+                Tainted t = lines[r];
                 string fmt = "-";
                 if (let v = validate_int(t)) {
                     fmt = num_to_dec(v) + " " + int_to_str(v) + " " + num_to_hex(v, 1) + " " + num_to_hex(v, 8);
                 }
-                println(opt(num_parse_dec(t)) + " " + opt(validate_int(t)) + " "
+                println(escape_log(opt(num_parse_dec(t)) + " " + opt(validate_int(t)) + " "
                     + opt(num_parse_dec_in(t, -1000, 1000)) + " " + opt(validate_range(t, -1000, 1000)) + " "
-                    + opt(num_parse_hex(t, 16)) + " " + opt(num_parse_hex(t, 4)) + " | " + fmt);
+                    + opt(num_parse_hex(t, 16)) + " " + opt(num_parse_hex(t, 4))) + " | " + fmt);
             }
         }
         return 0;

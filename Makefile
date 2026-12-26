@@ -38,12 +38,15 @@ PRIV_FILE_BYTES = tools/fmt.cap tools/native_driver.cap tools/native_aggregate_d
                   verification/ccam_aggregate_native_taint_validation.cap \
                   verification/ccam_aggregate_native_tainted_list.cap \
                   verification/ccam_aggregate_native_tainted_slice.cap
-PRIV_JSON_TEXT  = lib/shroud/a11y.cap
+PRIV_JSON_TEXT  = lib/shroud/a11y.cap tools/lsp.cap lib/std/json.cap
 # A pinned module keeps a privilege only while every declaration it uses is pinned too (the closure
 # rule, compiler/checker.cap privilege_closure; review rv37). The modules the file_bytes() and
 # json_text() modules use, which have no privilege of their own, are pinned here as their
 # dependencies: their text is fixed, and they may use those encoders no more than any program may.
-PRIV_DEPENDENCIES = lib/shroud/color.cap \
+PRIV_DEPENDENCIES = lib/std/core.cap \
+                  lib/std/collections.cap \
+                  lib/std/utf8.cap \
+                  lib/shroud/color.cap \
                   lib/shroud/compose.cap \
                   lib/shroud/compose_table.cap \
                   lib/shroud/geom.cap \
@@ -140,6 +143,7 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/jitter/health.cap \
                   tests/seachest/jitter/once.cap \
                   tests/seachest/jitter/platform.cap \
+                  tests/seachest/kat.cap \
                   tests/seachest/kw/kw.cap \
                   tests/seachest/l1b-sha2-hmac-kdf/l1b.cap \
                   tests/seachest/l2-drbg/l2.cap \
@@ -156,17 +160,19 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/timing/timing.cap \
                   tests/seachest/zeroise/zeroise.cap
 # The Aldis known-answer tests need Seachest's known-answer-test handle (a test service, CWE-489:
-# its DRBG is seeded from their own bytes) to make reproducible keys, and nothing else of
+# its DRBG is seeded from their own bytes) to make reproducible keys, and secrets of chosen bytes
+# (seachest_secret_import_for_test, made in tests/aldis/agree_double.cap), and nothing else of
 # Seachest's test authority: pinned in the test table only, for the test services alone
 # (PRIV_SEACHEST_TEST_SERVICES), not Seachest's internals, clock or jitter controls.
-PRIV_SEACHEST_TEST_SERVICES = tests/aldis/p4_fail_closed.cap tests/aldis/p4_handshake.cap \
-                  tests/aldis/p4_kat.cap tests/aldis/p5_kat.cap tests/aldis/p5_ratchet.cap
+PRIV_SEACHEST_TEST_SERVICES = tests/aldis/agree_double.cap tests/aldis/p4_fail_closed.cap tests/aldis/p4_handshake.cap \
+                  tests/aldis/p4_kat.cap tests/aldis/p5_kat.cap tests/aldis/p5_ratchet.cap \
+                  tests/seachest/secrets/secrets.cap
 # What the Aldis known-answer tests run besides Seachest: pinned, in the test table only, as
 # dependencies without a privilege of their own (PRIV_DEPENDENCY), so that the tests keep their
 # Seachest test role under the closure rule (compiler/checker.cap, privilege_closure).
 PRIV_SEACHEST_TEST_DEPENDENCIES = lib/aldis/agree.cap lib/aldis/bytes.cap lib/aldis/encoding.cap \
                   lib/aldis/handshake.cap lib/aldis/prekeys.cap lib/aldis/ratchet.cap \
-                  lib/aldis/schedule.cap lib/aldis/validate.cap tests/aldis/agree_double.cap
+                  lib/aldis/schedule.cap lib/aldis/validate.cap
 PRIV_TABLE      = build/privileged_table.cap
 # The CCAM v0.2-M validator's module pins (amendment 1, G2-4c), written by the same run of
 # tools/privileged_table.py as PRIV_TABLE, from the same lists: one source of truth.

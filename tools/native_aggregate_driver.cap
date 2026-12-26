@@ -160,8 +160,8 @@ int main() {
             break;
         }
         budget.files += 1;
-        int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
-        int file_limit = MAX_SOURCE_BYTES;
+        Tainted int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
+        Tainted int file_limit = MAX_SOURCE_BYTES;
         if (remaining < file_limit) { file_limit = remaining; }
         Tainted? loaded = none;
         if (let w = opened) {
@@ -227,6 +227,10 @@ int main() {
 
     Checker checker = new_checker(context);
     checker.seachest_files = members;
+    List<string> hashes = text_hashes(context.sources);
+    checker.decoder_files = decoder_members(hashes);
+    checker.build_pins = source_pins(hashes);
+    checker.whole_pinned = checker.build_pins == build_source_pins();
     // Which files are privileged (option A, and Seachest's test authority), as the compiler decides
     // it: by their content (compiler/privileged_pin.cap), never by their path.
     List<int> privileges = new List<int>();

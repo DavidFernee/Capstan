@@ -23,21 +23,9 @@
 // CSOURCE-V0.2 section 12). Only the test table has gated rows.
 int privileged_row(Tainted src) {
     if (!privileged_length(src.len())) { return 0; }
-    List<int> bytes = new List<int>();
-    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
-    return privileged_pinned(privileged_hex(sc_sha256(bytes)));
+    return privileged_pinned(text_sha256(src));
 }
 
 export int privileged_member(Tainted src) { return privileged_row(src) & 255; }
 
 export int privileged_gated(Tainted src) { return (privileged_row(src) >> 8) & 255; }
-
-string privileged_hex(List<int> b) {
-    string digits = "0123456789abcdef";
-    List<string> parts = new List<string>();
-    for (int i = 0; i < b.len(); i += 1) {
-        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
-        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
-    }
-    return join(parts, "");
-}

@@ -86,8 +86,8 @@ def check_tables(root, failures):
             failures.append(f"password scheme {e!r} is malformed, unsalted or weaker than {FLOOR} iterations")
     # The salt: 16 bytes, from a DRBG seeded from the OS for each record, never from the
     # caller; keys compared in constant time.
-    for n in ["const int SC_BUILTIN_SALT_BYTES = 16;", "List<int> salt = sc_builtin_salt();",
-              "string seachest_builtin_hash_password(string pw) {",
+    for n in ["const int SC_BUILTIN_SALT_BYTES = 16;", "List<Tainted int> salt = sc_builtin_salt();",
+              "string seachest_builtin_hash_password(Tainted pw) {",
               "ScDrbg d = sc_seed_drbg(e, j, sc_noise_samples(j, 1024),", "bool ok = sc_ct_equal(got, want);"]:
         if n not in nt:
             failures.append(f"Seachest builtins: salt or comparison invariant text missing: {n!r}")
@@ -140,16 +140,16 @@ def build(root, capstanc, cc, work, tag, entries, nt, native):
     table = ("List<string> sc_builtin_password_schemes() {\n    List<string> t = new List<string>();\n"
              + "".join(f'    t.push("{st}:pbkdf2-sha256${e}");\n' for st, e in entries) + "    return t;")
     tc = test_compiler(root, capstanc, cc, d, nt, table)
-    prog = os.path.join(root, "tests/native/crypto.cap")
+    prog = [os.path.join(root, "lib/std/text.cap"), os.path.join(root, "tests/native/crypto.cap")]
     out = {}
-    r = run(LAUNCH + [tc, "build", "-o", os.path.join(d, "crypto.c"), prog])
+    r = run(LAUNCH + [tc, "build", "-o", os.path.join(d, "crypto.c"), *prog])
     if r.returncode == 0:
         r = run([cc, "-O2", "-std=gnu11", "-w", "-I", os.path.join(root, "runtime"), os.path.join(d, "crypto.c"), "-o", os.path.join(d, "crypto_c")])
     if r.returncode != 0:
         raise RuntimeError(f"{tag}: C build failed: {(r.stdout + r.stderr)[:400]}")
     out["C"] = os.path.join(d, "crypto_c")
     if native:
-        r = run(LAUNCH + [tc, "native", "-o", os.path.join(d, "crypto_n"), "--rt", os.path.join(root, "lib/native/rt.cap"), prog])
+        r = run(LAUNCH + [tc, "native", "-o", os.path.join(d, "crypto_n"), "--rt", os.path.join(root, "lib/native/rt.cap"), *prog])
         if r.returncode != 0:
             raise RuntimeError(f"{tag}: native build failed: {(r.stdout + r.stderr)[:400]}")
         os.chmod(os.path.join(d, "crypto_n"), 0o700)

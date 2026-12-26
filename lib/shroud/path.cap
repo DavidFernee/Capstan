@@ -18,29 +18,29 @@ const int MAX_CURVE_SEGMENTS = 64;
 const int KAPPA_16 = 36195;
 
 export struct Path {
-    List<int> verbs;
-    List<int> pts;
+    List<Tainted int> verbs;
+    List<Tainted int> pts;
 
-    Path move_to(int x, int y) {
+    Path move_to(Tainted int x, Tainted int y) {
         self.verbs.push(VERB_MOVE);
         self.pts.push(x); self.pts.push(y);
         return self;
     }
 
-    Path line_to(int x, int y) {
+    Path line_to(Tainted int x, Tainted int y) {
         self.verbs.push(VERB_LINE);
         self.pts.push(x); self.pts.push(y);
         return self;
     }
 
-    Path quad_to(int cx, int cy, int x, int y) {
+    Path quad_to(Tainted int cx, Tainted int cy, Tainted int x, Tainted int y) {
         self.verbs.push(VERB_QUAD);
         self.pts.push(cx); self.pts.push(cy);
         self.pts.push(x); self.pts.push(y);
         return self;
     }
 
-    Path cubic_to(int c1x, int c1y, int c2x, int c2y, int x, int y) {
+    Path cubic_to(Tainted int c1x, Tainted int c1y, Tainted int c2x, Tainted int c2y, Tainted int x, Tainted int y) {
         self.verbs.push(VERB_CUBIC);
         self.pts.push(c1x); self.pts.push(c1y);
         self.pts.push(c2x); self.pts.push(c2y);
@@ -54,21 +54,21 @@ export struct Path {
     }
 }
 
-export Path new_path() { return new Path{verbs: new List<int>(), pts: new List<int>()}; }
+export Path new_path() { return new Path{verbs: new List<Tainted int>(), pts: new List<Tainted int>()}; }
 
 Path path_rect(Rect r) {
     return new_path().move_to(r.x, r.y).line_to(r.right(), r.y).line_to(r.right(), r.bottom()).line_to(r.x, r.bottom()).close();
 }
 
 // A rectangle with circular corners of radius `radius` (clamped to half the shorter side).
-export Path path_round_rect(Rect r, int radius) {
-    int rad = clamp(radius, 0, int_min(r.w, r.h) / 2);
+export Path path_round_rect(Rect r, Tainted int radius) {
+    Tainted int rad = clamp_in(radius, 0, min_in(r.w, r.h) / 2);
     if (rad == 0) { return path_rect(r); }
-    int k = mul_div(rad, KAPPA_16, 65536);
-    int x0 = r.x;
-    int y0 = r.y;
-    int x1 = r.right();
-    int y1 = r.bottom();
+    Tainted int k = mul_div(rad, KAPPA_16, 65536);
+    Tainted int x0 = r.x;
+    Tainted int y0 = r.y;
+    Tainted int x1 = r.right();
+    Tainted int y1 = r.bottom();
     Path p = new_path().move_to(x0 + rad, y0).line_to(x1 - rad, y0);
     p.cubic_to(x1 - rad + k, y0, x1, y0 + rad - k, x1, y0 + rad).line_to(x1, y1 - rad);
     p.cubic_to(x1, y1 - rad + k, x1 - rad + k, y1, x1 - rad, y1).line_to(x0 + rad, y1);
@@ -78,12 +78,12 @@ export Path path_round_rect(Rect r, int radius) {
 }
 
 export Path path_ellipse(Rect r) {
-    int rx = r.w / 2;
-    int ry = r.h / 2;
-    int cx = r.x + rx;
-    int cy = r.y + ry;
-    int kx = mul_div(rx, KAPPA_16, 65536);
-    int ky = mul_div(ry, KAPPA_16, 65536);
+    Tainted int rx = r.w / 2;
+    Tainted int ry = r.h / 2;
+    Tainted int cx = r.x + rx;
+    Tainted int cy = r.y + ry;
+    Tainted int kx = mul_div(rx, KAPPA_16, 65536);
+    Tainted int ky = mul_div(ry, KAPPA_16, 65536);
     Path p = new_path().move_to(cx + rx, cy);
     p.cubic_to(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
     p.cubic_to(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
@@ -95,11 +95,11 @@ export Path path_ellipse(Rect r) {
 // The outline of the band between rectangle r and r shrunk by `width`, both with
 // rounded corners: a border. Filled with the even-odd rule, or nonzero (the inner
 // contour runs the other way).
-export Path path_round_rect_ring(Rect r, int radius, int width) {
+export Path path_round_rect_ring(Rect r, Tainted int radius, Tainted int width) {
     Path p = path_round_rect(r, radius);
     Rect inner = r.inset(insets_all(width));
     if (inner.empty()) { return p; }
-    Path q = path_round_rect(inner, int_max(0, radius - width));
+    Path q = path_round_rect(inner, max_in(0, radius - width));
     append_reversed(p, q);
     return p;
 }
@@ -107,12 +107,12 @@ export Path path_round_rect_ring(Rect r, int radius, int width) {
 // Appends q's single closed contour to p, running in the opposite direction.
 void append_reversed(Path p, Path q) {
     // Collect q's points with the verb that ends at each, then walk them backwards.
-    List<int> xs = new List<int>();
-    List<int> ys = new List<int>();
-    List<int> vs = new List<int>();
+    List<Tainted int> xs = new List<Tainted int>();
+    List<Tainted int> ys = new List<Tainted int>();
+    List<Tainted int> vs = new List<Tainted int>();
     int j = 0;
     for (int i = 0; i < q.verbs.len(); i += 1) {
-        int v = q.verbs[i];
+        Tainted int v = q.verbs[i];
         int n = verb_points(v);
         for (int k = 0; k < n; k += 1) {
             xs.push(q.pts[j]);
@@ -122,11 +122,11 @@ void append_reversed(Path p, Path q) {
         }
     }
     if (xs.len() == 0) { return; }
-    int last = xs.len() - 1;
+    Tainted int last = xs.len() - 1;
     p.move_to(xs[last], ys[last]);
-    int at = last;
+    Tainted int at = last;
     while (at > 0) {
-        int v2 = vs[at];
+        Tainted int v2 = vs[at];
         if (v2 == VERB_LINE) {
             p.line_to(xs[at - 1], ys[at - 1]);
             at -= 1;
@@ -143,7 +143,7 @@ void append_reversed(Path p, Path q) {
     p.close();
 }
 
-int verb_points(int v) {
+int verb_points(Tainted int v) {
     if (v == VERB_MOVE || v == VERB_LINE) { return 1; }
     if (v == VERB_QUAD) { return 2; }
     if (v == VERB_CUBIC) { return 3; }
@@ -156,16 +156,16 @@ const int MAX_PATH_VERBS = 65536;
 const int MAX_PATH_FLATTENED_SEGMENTS = 65536;
 const int MAX_PATH_COORD = 8388608;
 
-bool path_coord_valid(int v) { return v >= -MAX_PATH_COORD && v <= MAX_PATH_COORD; }
+Tainted bool path_coord_valid(Tainted int v) { return v >= -MAX_PATH_COORD && v <= MAX_PATH_COORD; }
 
 export int path_flatten_segment_bound(Path p) {
-    int verb_count = p.verbs.len();
+    Tainted int verb_count = p.verbs.len();
     if (verb_count > MAX_PATH_VERBS) { return -1; }
     int point_at = 0;
     int bound = 0;
     bool open = false;
     for (int i = 0; i < verb_count; i += 1) {
-        int v = p.verbs[i];
+        Tainted int v = p.verbs[i];
         if (v == VERB_MOVE) {
             if (point_at > p.pts.len() - 2 ||
                 !path_coord_valid(p.pts[point_at]) || !path_coord_valid(p.pts[point_at + 1])) { return -1; }
@@ -209,12 +209,12 @@ export int path_flatten_segment_bound(Path p) {
 
 // Line segments, as parallel lists: segment i runs from (x0[i], y0[i]) to (x1[i], y1[i]).
 export struct Segments {
-    List<int> x0;
-    List<int> y0;
-    List<int> x1;
-    List<int> y1;
+    List<Tainted int> x0;
+    List<Tainted int> y0;
+    List<Tainted int> x1;
+    List<Tainted int> y1;
 
-    void add(int ax, int ay, int bx, int by) {
+    void add(Tainted int ax, Tainted int ay, Tainted int bx, Tainted int by) {
         if (ay == by) { return; }   // horizontal lines never cross a scanline
         self.x0.push(ax); self.y0.push(ay);
         self.x1.push(bx); self.y1.push(by);
@@ -222,13 +222,13 @@ export struct Segments {
 }
 
 export Segments new_segments() {
-    return new Segments{x0: new List<int>(), y0: new List<int>(), x1: new List<int>(), y1: new List<int>()};
+    return new Segments{x0: new List<Tainted int>(), y0: new List<Tainted int>(), x1: new List<Tainted int>(), y1: new List<Tainted int>()};
 }
 
-int curve_steps(int dd) {
+Tainted int curve_steps(Tainted int dd) {
     // A quadratic's flattening error with n segments is |p0 - 2p1 + p2| / (8 n^2).
     // With a tolerance of 13/256 px that gives n = sqrt(dd / 104).
-    return clamp(isqrt(dd / 104) + 1, 1, MAX_CURVE_SEGMENTS);
+    return clamp_in(isqrt(dd / 104) + 1, 1, MAX_CURVE_SEGMENTS);
 }
 
 // Every contour is closed implicitly, as fills require.
@@ -241,13 +241,13 @@ export Segments flatten(Path p) {
     }
     Segments s = new_segments();
     int j = 0;
-    int sx = 0;
-    int sy = 0;
-    int cx = 0;
-    int cy = 0;
+    Tainted int sx = 0;
+    Tainted int sy = 0;
+    Tainted int cx = 0;
+    Tainted int cy = 0;
     bool open = false;
     for (int i = 0; i < p.verbs.len(); i += 1) {
-        int v = p.verbs[i];
+        Tainted int v = p.verbs[i];
         if (v == VERB_MOVE) {
             if (open) { s.add(cx, cy, sx, sy); }
             sx = p.pts[j];
@@ -263,18 +263,18 @@ export Segments flatten(Path p) {
             open = true;
             j += 2;
         } else if (v == VERB_QUAD) {
-            int qx1 = p.pts[j];
-            int qy1 = p.pts[j + 1];
-            int qx2 = p.pts[j + 2];
-            int qy2 = p.pts[j + 3];
-            int n = curve_steps(int_abs(cx - 2 * qx1 + qx2) + int_abs(cy - 2 * qy1 + qy2));
-            int px = cx;
-            int py = cy;
+            Tainted int qx1 = p.pts[j];
+            Tainted int qy1 = p.pts[j + 1];
+            Tainted int qx2 = p.pts[j + 2];
+            Tainted int qy2 = p.pts[j + 3];
+            Tainted int n = curve_steps(abs_in(cx - 2 * qx1 + qx2) + abs_in(cy - 2 * qy1 + qy2));
+            Tainted int px = cx;
+            Tainted int py = cy;
             for (int k = 1; k <= n; k += 1) {
-                int u = n - k;
-                int d = n * n;
-                int nx = (u * u * cx + 2 * u * k * qx1 + k * k * qx2 + d / 2) / d;
-                int ny = (u * u * cy + 2 * u * k * qy1 + k * k * qy2 + d / 2) / d;
+                Tainted int u = n - k;
+                Tainted int d = n * n;
+                Tainted int nx = (u * u * cx + 2 * u * k * qx1 + k * k * qx2 + d / 2) / d;
+                Tainted int ny = (u * u * cy + 2 * u * k * qy1 + k * k * qy2 + d / 2) / d;
                 if (k == n) {
                     nx = qx2;
                     ny = qy2;
@@ -288,27 +288,27 @@ export Segments flatten(Path p) {
             open = true;
             j += 4;
         } else if (v == VERB_CUBIC) {
-            int c1x = p.pts[j];
-            int c1y = p.pts[j + 1];
-            int c2x = p.pts[j + 2];
-            int c2y = p.pts[j + 3];
-            int ex = p.pts[j + 4];
-            int ey = p.pts[j + 5];
-            int dd1 = int_abs(cx - 2 * c1x + c2x) + int_abs(cy - 2 * c1y + c2y);
-            int dd2 = int_abs(c1x - 2 * c2x + ex) + int_abs(c1y - 2 * c2y + ey);
+            Tainted int c1x = p.pts[j];
+            Tainted int c1y = p.pts[j + 1];
+            Tainted int c2x = p.pts[j + 2];
+            Tainted int c2y = p.pts[j + 3];
+            Tainted int ex = p.pts[j + 4];
+            Tainted int ey = p.pts[j + 5];
+            Tainted int dd1 = abs_in(cx - 2 * c1x + c2x) + abs_in(cy - 2 * c1y + c2y);
+            Tainted int dd2 = abs_in(c1x - 2 * c2x + ex) + abs_in(c1y - 2 * c2y + ey);
             // A cubic's second difference is up to three times a quadratic's.
-            int n2 = curve_steps(3 * int_max(dd1, dd2));
-            int qx = cx;
-            int qy = cy;
+            Tainted int n2 = curve_steps(3 * max_in(dd1, dd2));
+            Tainted int qx = cx;
+            Tainted int qy = cy;
             for (int k2 = 1; k2 <= n2; k2 += 1) {
-                int u2 = n2 - k2;
-                int d3 = n2 * n2 * n2;
-                int a0 = u2 * u2 * u2;
-                int a1 = 3 * u2 * u2 * k2;
-                int a2 = 3 * u2 * k2 * k2;
+                Tainted int u2 = n2 - k2;
+                Tainted int d3 = n2 * n2 * n2;
+                Tainted int a0 = u2 * u2 * u2;
+                Tainted int a1 = 3 * u2 * u2 * k2;
+                Tainted int a2 = 3 * u2 * k2 * k2;
                 int a3 = k2 * k2 * k2;
-                int mx = (a0 * cx + a1 * c1x + a2 * c2x + a3 * ex + d3 / 2) / d3;
-                int my = (a0 * cy + a1 * c1y + a2 * c2y + a3 * ey + d3 / 2) / d3;
+                Tainted int mx = (a0 * cx + a1 * c1x + a2 * c2x + a3 * ex + d3 / 2) / d3;
+                Tainted int my = (a0 * cy + a1 * c1y + a2 * c2y + a3 * ey + d3 / 2) / d3;
                 if (k2 == n2) {
                     mx = ex;
                     my = ey;

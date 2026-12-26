@@ -18,12 +18,8 @@ Tainted b4(int a, int b, int c, int d) {
     List<int> x = new List<int>(); x.push(a); x.push(b); x.push(c); x.push(d); return raw(x);
 }
 
-// The bytes of t, as a comma-separated list of decimal values.
-string show(Tainted t) {
-    List<string> parts = new List<string>();
-    for (int i = 0; i < t.len(); i += 1) { parts.push(int_to_str(t.at(i))); }
-    return join(parts, ",");
-}
+// U+FFFD, the replacement character, as UTF-8.
+Tainted fffd() { return b3(0xEF, 0xBF, 0xBD); }
 
 test "well-formed text of every width is accepted" {
     assert(utf8_error_offset(taint("")) == -1);
@@ -142,7 +138,7 @@ test "encoding refuses non-scalars and every result is well-formed" {
             assert(false);
         }
     }
-    List<int> bad = new List<int>();
+    List<Tainted int> bad = new List<Tainted int>();
     bad.push(0x41); bad.push(0xDC00);
     if (let _e = utf8_encode(bad)) { assert(false); }
 }
@@ -150,13 +146,13 @@ test "encoding refuses non-scalars and every result is well-formed" {
 test "scrubbing replaces each maximal subpart with one U+FFFD" {
     assert(utf8_scrub(taint("fine")) == taint("fine"));
     // E2 82 is a maximal subpart (one U+FFFD); then 'A'.
-    assert(show(utf8_scrub(b3(0xE2, 0x82, 0x41))) == "239,191,189,65");
+    assert(utf8_scrub(b3(0xE2, 0x82, 0x41)) == fffd() + taint("A"));
     // C0 and 80 are two separate subparts.
-    assert(show(utf8_scrub(b2(0xC0, 0x80))) == "239,191,189,239,191,189");
+    assert(utf8_scrub(b2(0xC0, 0x80)) == fffd() + fffd());
     // ED A0 80 (a surrogate): ED alone is the subpart, then A0 and 80 each.
-    assert(show(utf8_scrub(b3(0xED, 0xA0, 0x80))) == "239,191,189,239,191,189,239,191,189");
+    assert(utf8_scrub(b3(0xED, 0xA0, 0x80)) == fffd() + fffd() + fffd());
     // F0 9F 98 at the end is one subpart.
-    assert(show(utf8_scrub(taint("a") + b3(0xF0, 0x9F, 0x98))) == "97,239,191,189");
+    assert(utf8_scrub(taint("a") + b3(0xF0, 0x9F, 0x98)) == taint("a") + fffd());
     assert(utf8_is_valid(utf8_scrub(b4(0xFF, 0xC2, 0xE0, 0xF4))));
 }
 

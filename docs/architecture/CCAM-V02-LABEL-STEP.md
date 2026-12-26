@@ -1,7 +1,11 @@
 # CCAM v0.2-M label step: design notes for R1, R2 and G2-15
 
 **Status:** design notes, written on 14 December 2026 by the review session's CCAM sub-agent.
-**Nothing here is implemented.** It describes how CCAM will carry the approved answers R1, R2
+**Partly superseded (25 December 2026).** Scalar labels and the pc rule are implemented as the
+source rule was built, not as sketched here: the label is one, `tainted` (no `int binary` yet); the
+origin mark is derived by an analysis and is not written in a type; and the pc rule is the choice
+analysis of `CCAM-V02-VALIDATOR.md` §3c. The intrinsics (sections 3 and later) are not implemented.
+It describes how CCAM will carry the approved answers R1, R2
 and G2-15 of amendment 1 (`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`, approved as decision 2 of
 14 December), together with the integer labels and the pc rule they rest on (decisions 9–11 and
 14–19 of 13 December). This is step 2.14 of `CCAM-V02-MIGRATION-PLAN.md`.

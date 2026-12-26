@@ -19,39 +19,39 @@ export const int COMPOSE_CANCELLED = 3;
 export const int COMPOSE_IGNORED = 4;
 
 export struct ComposeTable {
-    Map<int> edges;          // "node,keysym" -> child node
-    List<Tainted> results;   // per node: UTF-8 result, empty if none
-    List<int> children;      // per node: number of children
+    Map<Tainted int> edges;          // "node,keysym" -> child node
+    List<Tainted> results;           // per node: UTF-8 result, empty if none
+    List<Tainted int> children;      // per node: number of children
 }
 
 export struct ComposeState {
     ComposeTable table;
-    int node;
+    Tainted int node;
     Tainted composed;        // the result of the last COMPOSED; text typed by
     // the user's choice of keys, so untrusted like any input
 }
 
-string compose_edge(int node, int sym) { return int_to_str(node) + "," + int_to_str(sym); }
+string compose_edge(Tainted int node, Tainted int sym) { return number_key($"k{node}_{sym}"); }
 
-int compose_new_node(ComposeTable t) {
+Tainted int compose_new_node(ComposeTable t) {
     t.results.push(taint(""));
     t.children.push(0);
     return t.results.len() - 1;
 }
 
 // UTF-8 for a code point from the trusted generated table.
-string compose_utf8(int cp) {
+Tainted compose_utf8(Tainted int cp) {
     if (cp < 0x80) { return char_str(cp); }
     if (cp < 0x800) { return char_str(0xC0 | (cp >> 6)) + char_str(0x80 | (cp & 0x3F)); }
     if (cp < 0x10000) { return char_str(0xE0 | (cp >> 12)) + char_str(0x80 | ((cp >> 6) & 0x3F)) + char_str(0x80 | (cp & 0x3F)); }
     return char_str(0xF0 | (cp >> 18)) + char_str(0x80 | ((cp >> 12) & 0x3F)) + char_str(0x80 | ((cp >> 6) & 0x3F)) + char_str(0x80 | (cp & 0x3F));
 }
 
-void compose_add(ComposeTable t, List<int> syms, Tainted result) {
-    int node = 0;
+void compose_add(ComposeTable t, List<Tainted int> syms, Tainted result) {
+    Tainted int node = 0;
     for (int i = 0; i < syms.len(); i += 1) {
         string key = compose_edge(node, syms[i]);
-        int child = -1;
+        Tainted int child = -1;
         if (let c = t.edges.get(key)) {
             child = c;
         } else {
@@ -72,14 +72,14 @@ void compose_add(ComposeTable t, List<int> syms, Tainted result) {
 }
 
 export ComposeTable compose_table() {
-    ComposeTable t = new ComposeTable{edges: new Map<int>(), results: new List<Tainted>(), children: new List<int>()};
+    ComposeTable t = new ComposeTable{edges: new Map<Tainted int>(), results: new List<Tainted>(), children: new List<Tainted int>()};
     compose_new_node(t);
     string text = compose_table_text();
     int n = text.len();
     int i = 0;
     while (i < n) {
-        List<int> syms = new List<int>();
-        int v = 0;
+        List<Tainted int> syms = new List<Tainted int>();
+        Tainted int v = 0;
         while (text.at(i) != 58) {
             int c = text.at(i);
             if (c == 44) {
@@ -92,7 +92,7 @@ export ComposeTable compose_table() {
         }
         syms.push(v);
         i += 1;
-        List<string> parts = new List<string>();
+        List<Tainted> parts = new List<Tainted>();
         v = 0;
         while (text.at(i) != 10) {
             int c = text.at(i);
@@ -106,7 +106,7 @@ export ComposeTable compose_table() {
         }
         parts.push(compose_utf8(v));
         i += 1;
-        compose_add(t, syms, taint(join(parts, "")));
+        compose_add(t, syms, join(parts, ""));
     }
     return t;
 }
@@ -115,13 +115,13 @@ export ComposeState compose_state(ComposeTable t) { return new ComposeState{tabl
 
 export void compose_reset(ComposeState s) { s.node = 0; }
 
-bool compose_is_modifier(int sym) {
+Tainted bool compose_is_modifier(Tainted int sym) {
     return (sym >= 0xFFE1 && sym <= 0xFFEE) || (sym >= 0xFE01 && sym <= 0xFE13) || sym == 0xFF7E || sym == 0xFF7F;
 }
 
-export int compose_feed(ComposeState s, int sym) {
+export int compose_feed(ComposeState s, Tainted int sym) {
     if (compose_is_modifier(sym)) { return COMPOSE_IGNORED; }
-    int from = s.node;
+    Tainted int from = s.node;
     s.node = 0;
     if (let child = s.table.edges.get(compose_edge(from, sym))) {
         if (s.table.children[child] > 0) {

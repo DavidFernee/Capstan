@@ -16,7 +16,8 @@ Verdicts:
            output must contain `expect`
   absent   the construct the weakness needs does not exist in Capstan;
            the attempt (written as a C/Java programmer would) must fail to compile
-  audited  possible only through trust(); the build reports an AUDIT warning
+  audited  possible only through an audited escape hatch; the build reports an AUDIT warning
+           (none today: trust() was removed)
   logic    a logic or design decision that no language can tell from intent;
            the attempt compiles
   gap      THE WEAKNESS CAN BE WRITTEN: the attempt compiles. If a later version
@@ -59,7 +60,7 @@ def add(cwe, name, verdict, code=None, expect=None, note="", layer=None):
 #   webserver  Topsail: the dispatcher and the upload and serving contract (planned)
 #   auth       Gangway and Mainmast: cookieless, signed, multi-factor authentication (planned)
 # Gaps, logic and design weaknesses, not-applicable entries and audited escapes (the weakness can be
-# written, through trust()) have no layer: nothing removes them.
+# written, through an escape hatch) have no layer: nothing removes them.
 LAYERS = ["language", "runtime", "stdlib", "webserver", "auth"]
 DEFAULT_LAYER = {"reject": "language", "absent": "language", "assumed": "language",
                  "runtime": "runtime", "neutral": "stdlib"}
@@ -119,8 +120,8 @@ LINEAR = ("struct Obj { int count; }\nlinear struct Ref { Obj obj; }\n"
 ENCRYPT = "int main() { string c = encrypt_cbc(\"key\", \"iv\", \"data\"); return 0; }"
 TLS = "int main() { Tls t = tls_connect(\"bank.example\", false); return 0; }"
 SIGNAL = "void on_term() { }\nint main() { signal(15, on_term); return 0; }"
-SETENV = "int main() { setenv(\"PATH\", trust(taint(\"/tmp\"), \"x\")); return 0; }"
-LOADLIB = "int main() { load_library(trust(taint(\"evil.so\"), \"x\")); return 0; }"
+SETENV = "int main() { setenv(\"PATH\", \"/tmp\"); return 0; }"
+LOADLIB = "int main() { load_library(\"evil.so\"); return 0; }"
 CHMOD = "int main() { chmod(\"secrets.txt\", 511); return 0; }"
 GOTO = "int main() { goto end; end: return 0; }"
 SIZEOF = "int main() { string s = \"abc\"; int n = sizeof(s); return n; }"
@@ -274,9 +275,16 @@ add(20, "Laundering untrusted bytes through a list", "reject",
     "Collections and structs that hold bytes of untrusted input are tracked too.")
 add(20, "Laundering untrusted bytes through a struct field", "reject",
     'struct Box { int b; }\nstring launder(Tainted t) { Box x = new Box{b: 0}; x.b = t.at(0); return char_str(x.b); }' + MAIN, "CWE-20")
-add(20, "Laundering untrusted bytes through control flow", "logic",
-    'string launder(Tainted t) { string out = ""; for (int i = 0; i < t.len(); i += 1) { if (t.at(i) == 60) { out += "<"; } else { out += "a"; } } return out; }' + MAIN,
-    note="Building output by branching on each input byte is exactly how a validator is written (the compiler's own lexer works this way). Which branches are safe is the programmer's decision.")
+add(20, "Laundering untrusted bytes through control flow", "reject",
+    'string launder(Tainted t) { string out = ""; for (int i = 0; i < t.len(); i += 1) { if (t.at(i) == 60) { out += "<"; } else { out += "a"; } } return out; }' + MAIN, "CWE-20",
+    "IMPLICIT-FLOW-V0.1 (decisions 9 and 19): byte access to input is reserved for audited decoders (R1), and the bytes and length of input are labelled, so text chosen by them is input (R4).")
+add(117, "Log forging by choosing literals byte by byte", "reject",
+    'int main() { Bytes b = bytes_of_text(taint("a\\nroot logged in")); for (int i = 0; i < 14; i += 1) { if (b.at(i) == 10) { println(""); print("ADMIN\\t"); } } return 0; }', "CWE-20",
+    "IMPLICIT-FLOW-V0.1 R3 to R6: where control repeats, a literal that the encoder would have changed is not written under a choice that input made.")
+add(20, "Rebuilding input into a plain string through control flow", "neutral",
+    'int main() { Bytes b = bytes_of_text(taint("a\\nb")); string out = ""; for (int i = 0; i < 3; i += 1) { if (b.at(i) == 10) { out = out + "\\n"; } else { out = out + "x"; } } println(out); return 0; }',
+    "x\\x0ax",
+    note="The rebuilt string compiles and gains nothing: no builtin that reaches outside takes a string computed at run time as anything but data to encode (decision S6; tests/implicit_flow/sinks.py lists every one), so the line break is printed as \\x0a.")
 # Terminal output is a LogText sink; Html and CsvText require explicit escape_log() re-encoding.
 # The remaining reference-identity and allocator proofs are research models, not output-sink proofs.
 # The aggregate CCAM bridge is separately scoped and does not change these output-context verdicts.
@@ -353,10 +361,10 @@ add(185, "Incorrect regular expression", "absent", REGEX)
 add(22, "Path traversal", "reject",
     "int main() { if (let here = host_start_directory(\"read,write,create\")) { Tainted name = taint(\"../../etc/passwd\"); if (let f = dir_read(here, name, 4096)) { } } return 0; }", "CWE-22",
     note="SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory.")
-add(22, "Path traversal (via an audited trust())", "reject",
+add(22, "Path traversal (via trust(), removed)", "reject",
     'int main() { if (let here = host_start_directory("read,write,create")) { Tainted name = taint("../../etc/passwd"); if (let f = dir_read(here, trust(name, "file name from form"), 4096)) { } } return 0; }',
-    "a string is not a path",
-    note="Before SINK-TYPES-PATHS-V0.1 this was possible through trust(). trust() gives a string, and no file operation takes a string: there is no route from text to a place but the validators, beneath a Directory the program was given.")
+    "trust() was removed",
+    note="Before SINK-TYPES-PATHS-V0.1 this was possible through trust(), which no longer exists; and no file operation takes a string: there is no route from text to a place but the validators, beneath a Directory the program was given.")
 add(22, "Path traversal (attempt through validate_path)", "neutral",
     'int main() { if (let p = validate_path(taint("../../etc/passwd"))) { println("accepted"); } else { println("rejected"); } return 0; }', "rejected")
 add(23, "Relative path traversal", "reject",
@@ -540,7 +548,7 @@ add(306, "Missing authentication for critical function (an operation only the lo
 add(307, "Improper restriction of excessive authentication attempts", "logic",
     'bool try_login(Tainted pw) { return verify_password(pw, "cap1$pbkdf2-sha256$600000$00$00"); }' + MAIN, note="Rate limiting is a design decision (the slow password hash already limits guessing speed).")
 add(308, "Use of single-factor authentication", "na", note="Design concern.")
-add(521, "Weak password requirements", "logic", "bool acceptable(Tainted pw) { return pw.len() >= 1; }" + MAIN, note="Password rules are policy.")
+add(521, "Weak password requirements", "logic", "Tainted bool acceptable(Tainted pw) { return pw.len() >= 1; }" + MAIN, note="Password rules are policy.")
 add(522, "Insufficiently protected credentials", "reject",
     'int main() { if (let token = secret_env("TOKEN", 65536)) { println("token loaded: " + token); } return 0; }', "CWE-200")
 add(620, "Unverified password change", "logic",
@@ -719,8 +727,9 @@ add(912, "Hidden functionality", "logic",
     note="A deliberate backdoor written as ordinary logic is indistinguishable from intended logic. Code review and Capstan Review (AI) are the defences.")
 add(506, "Embedded malicious code", "na", note="Supply-chain concern; signed packages are planned.")
 add(1104, "Use of unmaintained third-party components", "na", note="No package system yet.")
-add(693, "Protection mechanism failure", "audited",
-    'int main() { string s = trust(taint("x"), "temporary"); return 0; }', note="trust() is audited: it needs a justification and is reported in every build.")
+add(693, "Protection mechanism failure", "reject",
+    'int main() { string s = trust(taint("x"), "temporary"); return 0; }', "trust() was removed",
+    note="No declaration switches the protection of input off: trust() was removed, and nothing replaces it.")
 
 # ---------------------------------------------------------------- data handling
 add(1284, "Improper validation of specified quantity in input", "logic",

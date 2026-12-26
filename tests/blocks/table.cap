@@ -21,10 +21,10 @@ int pure(int n) { return n * 2 + int_to_str(n).len(); }
 int clocks(MonotonicClock m) { return clock_now_ms(m) + pure(1); }
 string hashes(string s) { if (verify_password(s, hash(s))) { return hash(s); } return ""; }
 
-int asks() { if (let line = read_line(64)) { return line.len(); } return 0; }  // blocks: asks(), which calls read_line()
+int asks() { if (let line = read_line(64)) { if (line == "") { return 1; } return 2; } return 0; }  // blocks: asks(), which calls read_line()
 int through() { return asks() + pure(2); }          // blocks: through(), which calls asks(), which calls read_line()
 int deeper() { return through(); }                  // blocks: deeper(), which calls through(), which calls asks()
-int files(Directory d) { if (let t = dir_read(d, "x.txt", 64)) { return t.len(); } return 0; } // blocks: files(), which calls dir_read()
+int files(Directory d) { if (let t = dir_read(d, "x.txt", 64)) { if (t == "") { return 1; } return 2; } return 0; } // blocks: files(), which calls dir_read()
 bool writes(Directory d) { return dir_write(d, "out.txt", "x") == 0; } // blocks: writes(), which calls dir_write()
 void says() { println("hello"); }                   // blocks: says(), which calls println()
 void runs() { run("true"); }                         // blocks: runs(), which calls run()
@@ -34,7 +34,7 @@ int odd(int n) { if (n > 0) { return even(n - 1); } return asks(); } // blocks: 
 int loops(DisplayConnection c) {                    // blocks: loops(), which calls display_receive()
     int got = 0;
     for (int i = 0; i < 3; i += 1) {
-        if (let t = display_receive(c, 64, 100)) { got += t.len(); }
+        if (let _t = display_receive(c, 64, 100)) { got += 1; }
     }
     return got;
 }

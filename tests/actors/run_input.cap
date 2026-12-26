@@ -4,13 +4,13 @@
 // Concurrency P5: standard input. Two actors ask for lines and neither waits. Lines go to whoever asked
 // first, each whole, and none at the end of input.
 actor struct Reader {
-    Reply<int>? done;
-    int got;
+    Reply<Tainted int>? done;
+    Tainted int got;
     new () {
         self.done = none;
         self.got = 0;
     }
-    behaviour read(Reply<int> r) {
+    behaviour read(Reply<Tainted int> r) {
         if (let old = self.done) { old.refuse(); }
         self.done = r;
         if (start_read_line(100, reply_to(line)) != StartOutcome.Started) { self.got = 0 - 100; }
@@ -67,7 +67,7 @@ actor struct Main {
         if (start_read_line(1 << 21, reply_to(mine)) == StartOutcome.OutOfRange) { self.right += 1; }
     }
     // The reader had the empty line, so the rest are Main's.
-    behaviour told(Answer<int> a) {
+    behaviour told(Answer<Tainted int> a) {
         match (a) {
             case Value(n) { if (n == 0) { self.right += 1; } }
             case Refused(_why) { self.right = 0 - 100; }
@@ -96,4 +96,4 @@ actor struct Main {
     }
 }
 
-bool as_long(Tainted t, string want) { return t.len() == want.len(); }
+Tainted bool as_long(Tainted t, string want) { return t.len() == want.len(); }

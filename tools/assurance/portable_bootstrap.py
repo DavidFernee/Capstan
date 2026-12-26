@@ -30,7 +30,7 @@ SRC = next(line.split("=", 1)[1].split() for line in (ROOT / "Makefile").read_te
 FIXTURES = [
     "accept/basics", "accept/compound_assignment_order",
     "accept/operand_evaluation_order", "accept/short_circuit",
-    "accept/remainder_min_minus_one", "accept/provenance_binding_identity",
+    "accept/remainder_min_minus_one", "accept/provenance_field_disjoint",
     "accept/collections", "gc/integrity", "gc/grant_roots",
     "runtime/integer_overflow", "runtime/integer_underflow",
     "runtime/remainder_by_zero", "runtime/runtime_division_by_zero",

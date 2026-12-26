@@ -1,0 +1,112 @@
+// expect: under a choice that input makes again and again
+// IMPLICIT-FLOW-V0.1 R4 and R5. What a way out skips is chosen by it, and an arm is over with the
+// repetition only if every way through it is. Each function here has one text that input chooses.
+enum Kind { Left(int n), Right }
+
+// Each call may stop before the text.
+void by_return(Tainted p) {
+    if (p == "a") { return; }
+    print("return\n");
+}
+
+// The same from inside a loop of its own.
+void from_loop(Tainted p) {
+    for (int i = 0; i < 2; i += 1) { if (p == "a") { return; } }
+    print("loop\n");
+}
+
+// Or stop the whole program, which could have gone on without it.
+void by_exit(Tainted p) {
+    if (p == "a") { exit(1); }
+    print("exit\n");
+}
+
+// A break skips the rest of a pass of the outer loop.
+void by_break() {
+    for (int i = 0; i < 3; i += 1) {
+        for (int j = 0; j < 3; j += 1) {
+            if (let p = read_line(8)) { if (p == "a") { break; } }
+            print("break\n");
+        }
+    }
+}
+
+// One arm of the match goes on.
+void by_match(Kind k) {
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") {
+                match (k) {
+                    case Left(n) { print("left\n"); }
+                    case Right { return; }
+                }
+            }
+        } else { return; }
+    }
+}
+
+// One arm of the inner branch goes on, or what stands after it does.
+void by_branch(int n) {
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") { if (n == 1) { return; } else { print("else\n"); } }
+            if (p == "b") { if (n == 2) { return; } print("half\n"); }
+        } else { return; }
+    }
+}
+
+// A field of a new object, whatever stands before it, and each part of what is printed.
+struct Line { int n; LogText text; }
+LogText by_object() {
+    LogText out = "";
+    Line l = new Line{n: 0, text: ""};
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") { l = new Line{n: 1, text: "field\n"}; }
+            if (p == "b") { println("a" + ("b" + "\t")); }
+            out = out + l.text;
+        } else { break; }
+    }
+    return out;
+}
+
+// What is left in a list that input takes from is chosen.
+LogText by_pop() {
+    List<LogText> parts = new List<LogText>();
+    for (int i = 0; i < 9; i += 1) { parts.push("a\n"); parts.push("b"); }
+    LogText out = "";
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") { if (let _q = parts.pop()) {} }
+            if (let q = parts.pop()) { out = out + q; }
+        } else { break; }
+    }
+    return out;
+}
+
+// Spreadsheet text: every byte but a letter, a digit, "_" and a space may mean something in it.
+CsvText around_words() {
+    CsvText out = "";
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") { out = out + "/"; }
+            if (p == "b") { out = out + ":"; }
+            if (p == "c") { out = out + "@"; }
+            if (p == "d") { out = out + "["; }
+            if (p == "e") { out = out + "`"; }
+            if (p == "f") { out = out + "{"; }
+        } else { break; }
+    }
+    return out;
+}
+
+int main() {
+    while (true) { if (let p = read_line(8)) { by_return(p); from_loop(p); by_exit(p); } else { break; } }
+    by_break();
+    by_match(Kind.Left(1));
+    by_branch(3);
+    println(by_object());
+    println(by_pop());
+    if (let so = host_stdout()) { return stdout_write(so, around_words()); }
+    return 0;
+}

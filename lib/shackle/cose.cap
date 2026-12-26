@@ -20,15 +20,15 @@ const int COSE_CRV_P384 = 2;
 export struct CoseKey {
     bool ok;
     string error;
-    int alg;
-    int size;        // coordinate and scalar size in bytes: 32 or 48
+    Tainted int alg;
+    Tainted int size;        // coordinate and scalar size in bytes: 32 or 48
     Tainted x;
     Tainted y;
 }
 
 export CoseKey cose_bad(string why) { return new CoseKey{ok: false, error: why, alg: 0, size: 0, x: taint(""), y: taint("")}; }
 
-export int cose_size_of(int alg) {
+export Tainted int cose_size_of(Tainted int alg) {
     if (alg == COSE_ALG_ES256) { return 32; }
     if (alg == COSE_ALG_ES384) { return 48; }
     return 0;
@@ -38,7 +38,7 @@ export int cose_size_of(int alg) {
 // a missing member or one of the wrong kind is refused, never misread.
 export CoseKey cose_key_from(CborDoc d, int n) {
     if (cbor_kind(d, n) != CBOR_MAP) { return cose_bad("COSE key is not a map"); }
-    int pairs = 0;
+    Tainted int pairs = 0;
     if (let c = cbor_get_count(d, n)) { pairs = c; }
     for (int i = 0; i < pairs; i += 1) {
         if (let label = cbor_get_int(d, cbor_map_key(d, n, i))) {
@@ -57,13 +57,13 @@ export CoseKey cose_key_from(CborDoc d, int n) {
     if (let t = cbor_get_int(d, kty)) {
         if (t != COSE_KTY_EC2) { return cose_bad("COSE key type is not EC2"); }
     }
-    int a = 0;
+    Tainted int a = 0;
     if (let av = cbor_get_int(d, alg)) { a = av; } else { return cose_bad("COSE algorithm is not an integer"); }
-    int size = cose_size_of(a);
+    Tainted int size = cose_size_of(a);
     if (size == 0) { return cose_bad("COSE algorithm not allowed"); }
     int want_crv = COSE_CRV_P256;
     if (a == COSE_ALG_ES384) { want_crv = COSE_CRV_P384; }
-    bool crv_ok = false;
+    Tainted bool crv_ok = false;
     if (cbor_kind(d, crv) == CBOR_UINT) {
         if (let cv = cbor_get_int(d, crv)) { crv_ok = cv == want_crv; }
     }
@@ -97,7 +97,7 @@ export struct EcdsaSig {
 export EcdsaSig ecdsa_bad(string why) { return new EcdsaSig{ok: false, error: why, r: taint(""), s: taint("")}; }
 
 // The curve order n, big-endian, as hex (trusted constants from FIPS 186-5 / SP 800-186).
-string ecdsa_order_hex(int size) {
+string ecdsa_order_hex(Tainted int size) {
     if (size == 32) { return "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"; }
     return "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973";
 }
@@ -108,24 +108,24 @@ int ecdsa_hex_digit(int c) {
 }
 
 // Compares a fixed-width big-endian value with the curve order: true if v < n.
-bool ecdsa_below_order(Tainted v, int size) {
+Tainted bool ecdsa_below_order(Tainted v, Tainted int size) {
     string n = ecdsa_order_hex(size);
     for (int i = 0; i < size; i += 1) {
         int nb = ecdsa_hex_digit(n.at(2 * i)) * 16 + ecdsa_hex_digit(n.at(2 * i + 1));
-        int vb = v.at(i);
+        Tainted int vb = v.at(i);
         if (vb != nb) { return vb < nb; }
     }
     return false;
 }
 
 // Reads one DER INTEGER at pos[0] within limit, as a fixed-width value; "" on error.
-Tainted ecdsa_der_integer(Tainted der, List<int> pos, int limit, int size, List<string> why) {
-    int p = pos[0];
+Tainted ecdsa_der_integer(Tainted der, List<Tainted int> pos, Tainted int limit, Tainted int size, List<string> why) {
+    Tainted int p = pos[0];
     if (limit - p < 2 || der.at(p) != 0x02) {
         why[0] = "expected a DER INTEGER";
         return taint("");
     }
-    int len = der.at(p + 1);
+    Tainted int len = der.at(p + 1);
     if (len >= 0x80) {
         why[0] = "long-form DER length";
         return taint("");
@@ -134,8 +134,8 @@ Tainted ecdsa_der_integer(Tainted der, List<int> pos, int limit, int size, List<
         why[0] = "DER INTEGER length out of range";
         return taint("");
     }
-    int a = p + 2;
-    int b = a + len;
+    Tainted int a = p + 2;
+    Tainted int b = a + len;
     if (der.at(a) >= 0x80) {
         why[0] = "negative DER INTEGER";
         return taint("");
@@ -145,7 +145,7 @@ Tainted ecdsa_der_integer(Tainted der, List<int> pos, int limit, int size, List<
         return taint("");
     }
     // Drop the sign byte, then left-pad to the fixed width.
-    int start = a;
+    Tainted int start = a;
     if (der.at(a) == 0 && len > 1) { start = a + 1; }
     if (b - start > size) {
         why[0] = "DER INTEGER larger than the curve";
@@ -166,13 +166,13 @@ bool ecdsa_is_zero(Tainted v) {
 }
 
 // Parses a DER ECDSA signature for a curve with size-byte scalars (32 or 48).
-export EcdsaSig ecdsa_sig_from_der(Tainted der, int size) {
+export EcdsaSig ecdsa_sig_from_der(Tainted der, Tainted int size) {
     if (size != 32 && size != 48) { return ecdsa_bad("unsupported curve"); }
     if (der.len() < 8 || der.len() > 2 * size + 8 || der.at(0) != 0x30) { return ecdsa_bad("not a DER SEQUENCE of the right size"); }
-    int len = der.at(1);
+    Tainted int len = der.at(1);
     if (len >= 0x80) { return ecdsa_bad("long-form DER length"); }
     if (len != der.len() - 2) { return ecdsa_bad("DER SEQUENCE length does not match"); }
-    List<int> pos = new List<int>();
+    List<Tainted int> pos = new List<Tainted int>();
     pos.push(2);
     List<string> why = new List<string>();
     why.push("");

@@ -5,19 +5,18 @@
 // nothing with the compiler's checker. It runs on a program the structural validator in
 // ccam_m.cap has resolved, and a program is valid only if both accept it.
 //
-// Why a pass over the instructions suffices: register, field, cell and return types are exact
-// and labels are part of them (§2, §4), so `move`, calls, fields, arrays and optionals carry a
-// label unchanged. Only the instructions checked here produce a byte string whose label differs
-// from its operands', read the bytes of one, or hand one to a sink. `relabel` and the
-// intrinsics, the profile's sanitiser routes, are not admitted yet (Q-L2, Q-I1), so no label is
-// ever raised or lowered: tainted bytes can reach no sink, and secret bytes leave only as the
-// boolean of `secret_eq`. Integers carry no label, which is why `bytes_from_byte` may make only
-// tainted bytes; `int_to_bytes` stays trusted because its output is only `-` and digits, which
-// carry no markup and from which no byte string but a tainted one can be rebuilt.
+// Why a pass over the instructions suffices for the labels: register, field, cell and return types
+// are exact and labels are part of them (§2, §4), so `move`, calls, fields, arrays and optionals carry
+// a label unchanged. Only the instructions checked here produce a byte string or a scalar whose label
+// differs from its operands', read the bytes of one, or hand one to a sink. `relabel` and the
+// intrinsics, the profile's sanitiser routes, are not admitted yet (Q-L2, Q-I1), so no label is ever
+// lowered: tainted bytes and the numbers and truth values computed from them reach no sink but as
+// tainted text, and secret bytes leave only as the boolean of `secret_eq`. What a branch on a tainted
+// value can choose is judged by ccam_m_choices.cap.
 //
 // It relies on ccam_m_parse_type (ccam_m.cap) for every type it inspects: the structural
 // validator has already parsed each register, field and return type through it, so a label here
-// is always one of the eight, and a byte-string operand of each checked instruction is known to
+// of a byte string is always one of the eight, and a byte-string operand of each checked instruction is known to
 // be a non-optional `bytes L` (review, LOW).
 //
 // Open points (docs/architecture/CCAM-V02-VALIDATOR.md §4) are rejected as undecided.
@@ -60,7 +59,24 @@ export int ccam_m_concat_label(int a, int b) {
 
 int ccam_m_label_at(CCAMMRFunction f, int r) { return f.types[r].label; }
 
-string ccam_m_label_instruction(CCAMMRFunction f, CCAMMInstr ins) {
+// Is the scalar or text in r input?
+bool ccam_m_label_input(CCAMMRFunction f, int r) { return f.types[r].label == CCAM_M_LABEL_TAINTED; }
+
+// A value of label `l` may be the source of a computed scalar: text that was escaped holds input too.
+bool ccam_m_label_reads_input(CCAMMRFunction f, int r) {
+    return f.types[r].label != 0 && f.types[r].label != CCAM_M_LABEL_TRUSTED;
+}
+
+// The scalar regs[0] is computed from the registers from..to-1 of regs: it is labelled if one of them
+// is input (decisions 9 and 19). A result may always carry the label: that only loses trust.
+string ccam_m_label_result_of(CCAMMRFunction f, List<int> g, int from, int to) {
+    for (int k = from; k < to; k += 1) {
+        if (ccam_m_label_reads_input(f, g[k]) && !ccam_m_label_input(f, g[0])) { return "label_scalar"; }
+    }
+    return "";
+}
+
+string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMInstr ins) {
     string op = ins.op;
     List<int> g = ins.regs;
     int secret = CCAM_M_LABEL_SECRET;
@@ -75,10 +91,38 @@ string ccam_m_label_instruction(CCAMMRFunction f, CCAMMInstr ins) {
         for (int k = 1; k < g.len(); k += 1) {
             if (ccam_m_label_at(f, g[k]) == secret) { return "label_secret_read"; }
         }
-        return "";
+        return ccam_m_label_result_of(f, g, 1, g.len());
     }
     if (op == "bytes_len" || op == "bytes_slice") {
         if (ccam_m_label_at(f, g[1]) == secret) { return "undecided:Q-S1"; }
+        if (op == "bytes_len") { return ccam_m_label_result_of(f, g, 1, 2); }
+        // A position that input made selects only input (decision 19).
+        if ((ccam_m_label_input(f, g[2]) || ccam_m_label_input(f, g[3])) && !ccam_m_label_input(f, g[1])) { return "label_position"; }
+        return "";
+    }
+    if (op == "add_i" || op == "sub_i" || op == "mul_i" || op == "div_i" || op == "rem_i" || op == "eq_i" || op == "lt_i" || op == "not_b") {
+        return ccam_m_label_result_of(f, g, 1, g.len());
+    }
+    if (op == "array_get") {
+        if (!ccam_m_label_input(f, g[2])) { return ""; }
+        // The register has the element's type, so what a labelled position selects must be labelled.
+        if (!ccam_m_label_input(f, g[0])) { return "label_position"; }
+        return "";
+    }
+    if (op == "array_set") {
+        if (ccam_m_label_input(f, g[1]) && !ccam_m_label_input(f, g[2])) { return "label_position"; }
+        return "";
+    }
+    if (op == "array_copy") {
+        if ((ccam_m_label_input(f, g[1]) || ccam_m_label_input(f, g[3]) || ccam_m_label_input(f, g[4])) &&
+            descs[f.types[g[0]].desc].element.label != CCAM_M_LABEL_TAINTED) { return "label_position"; }
+        return "";
+    }
+    if (op == "int_to_bytes") {
+        // Decision 11: a labelled number turned into text is tainted text.
+        int l = ccam_m_label_at(f, g[0]);
+        if (l != CCAM_M_LABEL_TAINTED && l != CCAM_M_LABEL_TRUSTED) { return "label_result"; }
+        if (ccam_m_label_input(f, g[1]) && l != CCAM_M_LABEL_TAINTED) { return "label_result"; }
         return "";
     }
     if (op == "bytes_concat") {
@@ -88,13 +132,11 @@ string ccam_m_label_instruction(CCAMMRFunction f, CCAMMInstr ins) {
         return "";
     }
     if (op == "bytes_from_byte") {
-        // Integers carry no label, so an integer may hold a byte read from tainted text
-        // (`bytes_at`). Making a trusted byte string from one would launder that byte (review
-        // finding B1; SPEC refuses `char_str()` of a byte of untrusted text, CWE-20, a rule that
-        // needs provenance CCAM does not have). Only `tainted` is admitted (Q-L6).
+        // A byte read from input is an `int tainted` (Q-L6, decided: I3), so a plain one is the
+        // program's own; whether input chose it is the origin mark's (ccam_m_choices.cap).
         int l = ccam_m_label_at(f, g[0]);
-        if (l == CCAM_M_LABEL_TRUSTED) { return "undecided:Q-L6"; }
-        if (l != CCAM_M_LABEL_TAINTED) { return "label_result"; }
+        if (l != CCAM_M_LABEL_TAINTED && l != CCAM_M_LABEL_TRUSTED) { return "label_result"; }
+        if (ccam_m_label_input(f, g[1]) && l != CCAM_M_LABEL_TAINTED) { return "label_result"; }
         return "";
     }
     if (op == "secret_eq") {
@@ -131,7 +173,7 @@ export CCAMMLabelResult ccam_m_check_labels(List<CCAMMDesc> descs, List<CCAMMRFu
         string e = ccam_m_label_type_error(f.return_type);
         if (e != "") { return ccam_m_label_fail(e, i, -1); }
         for (int pc = 0; pc < f.instructions.len(); pc += 1) {
-            string ie = ccam_m_label_instruction(f, f.instructions[pc]);
+            string ie = ccam_m_label_instruction(descs, f, f.instructions[pc]);
             if (ie != "") { return ccam_m_label_fail(ie, i, pc); }
         }
     }

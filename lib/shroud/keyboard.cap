@@ -32,17 +32,17 @@ const int KBD_KEYMAP_FORMAT_XKB_V1 = 1;
 export struct Keyboard {
     XkbKeysymTable table;
     XkbKeymap keymap;
-    int depressed;
-    int latched;
-    int locked;
-    int layout;
-    int rate;               // 0: no repeat
-    int delay_ms;
-    int repeat_key;         // evdev code being repeated, or -1
-    int repeat_next_ms;
+    Tainted int depressed;
+    Tainted int latched;
+    Tainted int locked;
+    Tainted int layout;
+    Tainted int rate;               // 0: no repeat
+    Tainted int delay_ms;
+    Tainted int repeat_key;         // evdev code being repeated, or -1
+    Tainted int repeat_next_ms;
     bool focused;
-    int keymap_size;        // size announced by the last keymap event, or -1
-    ComposeState? compose;  // dead keys and the Compose key, if enabled
+    Tainted int keymap_size;        // size announced by the last keymap event, or -1
+    ComposeState? compose;          // dead keys and the Compose key, if enabled
 }
 
 export Keyboard keyboard_new(XkbKeysymTable table) {
@@ -68,7 +68,7 @@ void kbd_compose_reset(Keyboard kb) {
 
 string kbd_keymap_error(Keyboard kb) { return kb.keymap.error; }
 
-export void kbd_set_modifiers(Keyboard kb, int depressed, int latched, int locked, int layout) {
+export void kbd_set_modifiers(Keyboard kb, Tainted int depressed, Tainted int latched, Tainted int locked, Tainted int layout) {
     kb.depressed = depressed & 0xFFFFFFFF;
     kb.latched = latched & 0xFFFFFFFF;
     kb.locked = locked & 0xFFFFFFFF;
@@ -77,7 +77,7 @@ export void kbd_set_modifiers(Keyboard kb, int depressed, int latched, int locke
 
 // wl_keyboard.repeat_info: rate in characters per second (0 disables repeat)
 // and delay in milliseconds. Negative values are a protocol violation.
-export bool kbd_set_repeat(Keyboard kb, int rate, int delay_ms) {
+export bool kbd_set_repeat(Keyboard kb, Tainted int rate, Tainted int delay_ms) {
     if (rate < 0 || delay_ms < 0) { return false; }
     kb.rate = rate;
     if (kb.rate > KBD_MAX_RATE) { kb.rate = KBD_MAX_RATE; }
@@ -99,14 +99,14 @@ export void kbd_leave(Keyboard kb) {
     kbd_compose_reset(kb);
 }
 
-int kbd_mask(Keyboard kb) { return kb.depressed | kb.latched | kb.locked; }
+Tainted int kbd_mask(Keyboard kb) { return kb.depressed | kb.latched | kb.locked; }
 
 // Shroud's MOD_* bits for the current modifier state.
 int kbd_shroud_mods(Keyboard kb) {
-    int real = xkb_effective_mods(kb.keymap, kbd_mask(kb));
-    int alt = kb.keymap.alt_mask;
+    Tainted int real = xkb_effective_mods(kb.keymap, kbd_mask(kb));
+    Tainted int alt = kb.keymap.alt_mask;
     if (alt == 0) { alt = XKB_MOD_MOD1; }
-    int sup = kb.keymap.super_mask;
+    Tainted int sup = kb.keymap.super_mask;
     if (sup == 0) { sup = XKB_MOD_MOD4; }
     int m = 0;
     if ((real & XKB_MOD_SHIFT) != 0) { m = m | MOD_SHIFT; }
@@ -117,7 +117,7 @@ int kbd_shroud_mods(Keyboard kb) {
 }
 
 // The Shroud key a keysym stands for, or 0.
-int kbd_shroud_key(int sym) {
+int kbd_shroud_key(Tainted int sym) {
     if (sym == 0xFF09 || sym == 0xFE20) { return KEY_TAB; }
     if (sym == 0xFF0D || sym == 0xFF8D) { return KEY_ENTER; }
     if (sym == 0x20 || sym == 0xFF80) { return KEY_SPACE; }
@@ -135,7 +135,7 @@ int kbd_shroud_key(int sym) {
     return 0;
 }
 
-bool kbd_printable(int cp) {
+Tainted bool kbd_printable(Tainted int cp) {
     if (cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp <= 0x9F)) { return false; }
     if (cp >= 0xD800 && cp <= 0xDFFF) { return false; }
     return cp <= 0x10FFFF;
@@ -143,7 +143,7 @@ bool kbd_printable(int cp) {
 
 // UTF-8 for one scalar value; the keysym came from untrusted input, so the
 // result stays Tainted.
-Tainted kbd_utf8(int cp) {
+Tainted kbd_utf8(Tainted int cp) {
     List<Tainted> parts = new List<Tainted>();
     if (cp < 0x80) {
         parts.push(taint_char(cp));
@@ -164,14 +164,14 @@ Tainted kbd_utf8(int cp) {
 }
 
 // The keysym an evdev key code gives in the current state.
-int kbd_keysym(Keyboard kb, int evdev) {
+Tainted int kbd_keysym(Keyboard kb, Tainted int evdev) {
     if (evdev < 0 || evdev > XKB_MAX_KEYCODE - 8) { return XKB_KEY_NOSYMBOL; }
     return xkb_keysym_for(kb.keymap, evdev + 8, kbd_mask(kb), kb.layout);
 }
 
 // Appends the events one press of a key produces; returns how many.
-int kbd_emit(Keyboard kb, int evdev, int time_ms, List<Event> out) {
-    int sym = kbd_keysym(kb, evdev);
+int kbd_emit(Keyboard kb, Tainted int evdev, Tainted int time_ms, List<Event> out) {
+    Tainted int sym = kbd_keysym(kb, evdev);
     if (sym == XKB_KEY_NOSYMBOL) { return 0; }
     int mods = kbd_shroud_mods(kb);
     bool shortcut = (mods & (MOD_CTRL | MOD_ALT | MOD_META)) != 0;
@@ -182,7 +182,7 @@ int kbd_emit(Keyboard kb, int evdev, int time_ms, List<Event> out) {
         n += 1;
     }
     if (key == 0 || key == KEY_SPACE) {
-        int cp = xkb_keysym_to_ucs(kb.table, sym);
+        Tainted int cp = xkb_keysym_to_ucs(kb.table, sym);
         if (!shortcut && kbd_printable(cp)) {
             out.push(text_event(kbd_utf8(cp), time_ms));
             n += 1;
@@ -193,7 +193,7 @@ int kbd_emit(Keyboard kb, int evdev, int time_ms, List<Event> out) {
 
 // wl_keyboard.key. state: 0 released, 1 pressed, 2 repeated by the compositor
 // (wl_keyboard version 10). Returns false for an invalid state.
-export bool kbd_key(Keyboard kb, int evdev, int state, int now_ms, List<Event> out) {
+export bool kbd_key(Keyboard kb, Tainted int evdev, Tainted int state, int now_ms, List<Event> out) {
     if (state < 0 || state > 2) { return false; }
     if (!kb.focused || !kb.keymap.ok) { return true; }
     if (state == 0) {
@@ -226,14 +226,14 @@ export bool kbd_key(Keyboard kb, int evdev, int state, int now_ms, List<Event> o
     return true;
 }
 
-int kbd_repeat_interval(Keyboard kb) {
-    int interval = 1000 / kb.rate;
+Tainted int kbd_repeat_interval(Keyboard kb) {
+    Tainted int interval = 1000 / kb.rate;
     if (interval < 1) { interval = 1; }
     return interval;
 }
 
 // When the host should call kbd_tick next, or -1 if no key is repeating.
-export int kbd_next_deadline(Keyboard kb) {
+export Tainted int kbd_next_deadline(Keyboard kb) {
     if (kb.repeat_key < 0 || kb.rate == 0) { return -1; }
     return kb.repeat_next_ms;
 }
@@ -241,7 +241,7 @@ export int kbd_next_deadline(Keyboard kb) {
 // Emits the repeats due by now_ms (host monotonic clock).
 export void kbd_tick(Keyboard kb, int now_ms, List<Event> out) {
     if (kb.repeat_key < 0 || kb.rate == 0 || !kb.focused) { return; }
-    int interval = kbd_repeat_interval(kb);
+    Tainted int interval = kbd_repeat_interval(kb);
     int count = 0;
     while (kb.repeat_next_ms <= now_ms && count < KBD_MAX_REPEATS_PER_TICK) {
         kbd_emit(kb, kb.repeat_key, kb.repeat_next_ms, out);
@@ -260,7 +260,7 @@ export const int KBD_WL_KEY = 3;
 export const int KBD_WL_MODIFIERS = 4;
 export const int KBD_WL_REPEAT_INFO = 5;
 
-int kbd_word(Tainted bytes, WaylandFrameHeader f, int at, List<bool> bad) {
+Tainted int kbd_word(Tainted bytes, WaylandFrameHeader f, Tainted int at, List<bool> bad) {
     WaylandPayloadWord v = wayland_payload_word(bytes, at, f.end_offset);
     if (v.status != 1) {
         bad[0] = true;
@@ -269,7 +269,7 @@ int kbd_word(Tainted bytes, WaylandFrameHeader f, int at, List<bool> bad) {
     return v.value;
 }
 
-int kbd_i32(Tainted bytes, WaylandFrameHeader f, int at, List<bool> bad) {
+Tainted int kbd_i32(Tainted bytes, WaylandFrameHeader f, Tainted int at, List<bool> bad) {
     WaylandPayloadWord v = wayland_payload_i32(bytes, at, f.end_offset);
     if (v.status != 1) {
         bad[0] = true;
@@ -286,14 +286,14 @@ int kbd_i32(Tainted bytes, WaylandFrameHeader f, int at, List<bool> bad) {
 // treat as a protocol error.
 export bool kbd_wayland_event(Keyboard kb, Tainted bytes, WaylandFrameHeader f, int surface_id, int now_ms, List<Event> out) {
     if (f.status != 1) { return false; }
-    int at = f.end_offset - f.size + WAYLAND_HEADER_BYTES;
+    Tainted int at = f.end_offset - f.size + WAYLAND_HEADER_BYTES;
     List<bool> bad = new List<bool>();
     bad.push(false);
     bool ok = true;
-    int used = 0;
+    Tainted int used = 0;
     if (f.opcode == KBD_WL_KEYMAP) {            // keymap(format, fd, size): the fd travels out of band
-        int format = kbd_word(bytes, f, at, bad);
-        int size = kbd_word(bytes, f, at + 4, bad);
+        Tainted int format = kbd_word(bytes, f, at, bad);
+        Tainted int size = kbd_word(bytes, f, at + 4, bad);
         used = 8;
         kb.keymap_size = -1;
         if (!bad[0]) {
@@ -307,7 +307,7 @@ export bool kbd_wayland_event(Keyboard kb, Tainted bytes, WaylandFrameHeader f, 
         }
     } else if (f.opcode == KBD_WL_ENTER) {      // enter(serial, surface, keys): held keys make no events
         kbd_word(bytes, f, at, bad);
-        int surface = kbd_word(bytes, f, at + 4, bad);
+        Tainted int surface = kbd_word(bytes, f, at + 4, bad);
         WaylandPayloadSpan keys = wayland_payload_array(bytes, at + 8, f.end_offset);
         if (keys.status != 1 || keys.length % 4 != 0 || keys.length / 4 > KBD_MAX_ENTER_KEYS) {
             ok = false;
@@ -317,27 +317,27 @@ export bool kbd_wayland_event(Keyboard kb, Tainted bytes, WaylandFrameHeader f, 
         }
     } else if (f.opcode == KBD_WL_LEAVE) {      // leave(serial, surface)
         kbd_word(bytes, f, at, bad);
-        int surface = kbd_word(bytes, f, at + 4, bad);
+        Tainted int surface = kbd_word(bytes, f, at + 4, bad);
         used = 8;
         if (!bad[0] && surface == surface_id) { kbd_leave(kb); }
     } else if (f.opcode == KBD_WL_KEY) {        // key(serial, time, key, state); time is not trusted
         kbd_word(bytes, f, at, bad);
         kbd_word(bytes, f, at + 4, bad);
-        int key = kbd_word(bytes, f, at + 8, bad);
-        int state = kbd_word(bytes, f, at + 12, bad);
+        Tainted int key = kbd_word(bytes, f, at + 8, bad);
+        Tainted int state = kbd_word(bytes, f, at + 12, bad);
         used = 16;
         if (!bad[0]) { ok = kbd_key(kb, key, state, now_ms, out); }
     } else if (f.opcode == KBD_WL_MODIFIERS) {  // modifiers(serial, depressed, latched, locked, group)
         kbd_word(bytes, f, at, bad);
-        int dep = kbd_word(bytes, f, at + 4, bad);
-        int lat = kbd_word(bytes, f, at + 8, bad);
-        int loc = kbd_word(bytes, f, at + 12, bad);
-        int grp = kbd_word(bytes, f, at + 16, bad);
+        Tainted int dep = kbd_word(bytes, f, at + 4, bad);
+        Tainted int lat = kbd_word(bytes, f, at + 8, bad);
+        Tainted int loc = kbd_word(bytes, f, at + 12, bad);
+        Tainted int grp = kbd_word(bytes, f, at + 16, bad);
         used = 20;
         if (!bad[0]) { kbd_set_modifiers(kb, dep, lat, loc, grp); }
     } else if (f.opcode == KBD_WL_REPEAT_INFO) { // repeat_info(rate, delay), signed
-        int rate = kbd_i32(bytes, f, at, bad);
-        int delay = kbd_i32(bytes, f, at + 4, bad);
+        Tainted int rate = kbd_i32(bytes, f, at, bad);
+        Tainted int delay = kbd_i32(bytes, f, at + 4, bad);
         used = 8;
         if (!bad[0]) { ok = kbd_set_repeat(kb, rate, delay); }
     } else {

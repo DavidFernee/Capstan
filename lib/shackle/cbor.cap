@@ -45,11 +45,11 @@ export opaque struct CborDoc {
     bool ok;
     string error;
     Tainted src;
-    int end_offset;          // where the top item ends
+    Tainted int end_offset;          // where the top item ends
     List<int> kinds;
-    List<int> values;        // integer value; for arrays and maps the number of items or pairs
-    List<int> starts;        // content span for byte and text strings
-    List<int> ends;
+    List<Tainted int> values;        // integer value; for arrays and maps the number of items or pairs
+    List<Tainted int> starts;        // content span for byte and text strings
+    List<Tainted int> ends;
     List<int> skips;         // index of the first node after this node's subtree
 }
 
@@ -61,19 +61,19 @@ bool cbor_fail(CborDoc d, string why) {
 }
 
 export CborDoc cbor_empty(Tainted src) {
-    return new CborDoc{ok: false, error: "", src: src, end_offset: 0, kinds: new List<int>(), values: new List<int>(), starts: new List<int>(), ends: new List<int>(), skips: new List<int>()};
+    return new CborDoc{ok: false, error: "", src: src, end_offset: 0, kinds: new List<int>(), values: new List<Tainted int>(), starts: new List<Tainted int>(), ends: new List<Tainted int>(), skips: new List<int>()};
 }
 
 // ---- decoding --------------------------------------------------------------------------
 
 // Strict UTF-8: no overlong forms, no surrogates, nothing above U+10FFFF.
-export bool cbor_utf8_valid(Tainted s, int a, int b) {
-    int i = a;
+export Tainted bool cbor_utf8_valid(Tainted s, Tainted int a, Tainted int b) {
+    Tainted int i = a;
     while (i < b) {
-        int c = s.at(i);
+        Tainted int c = s.at(i);
         int need = 0;
         int min = 0;
-        int cp = 0;
+        Tainted int cp = 0;
         if (c < 0x80) {
             i += 1;
             continue;
@@ -95,7 +95,7 @@ export bool cbor_utf8_valid(Tainted s, int a, int b) {
         }
         if (i + need >= b) { return false; }
         for (int k = 1; k <= need; k += 1) {
-            int t = s.at(i + k);
+            Tainted int t = s.at(i + k);
             if (t < 0x80 || t > 0xBF) { return false; }
             cp = (cp << 6) | (t & 0x3F);
         }
@@ -107,8 +107,8 @@ export bool cbor_utf8_valid(Tainted s, int a, int b) {
 
 // Reads a head's argument. Returns -1 (with an error) if it is malformed, not in
 // shortest form, or outside the signed 64-bit range; otherwise sets pos[0] past it.
-int cbor_argument(CborDoc d, int info, List<int> pos, int limit) {
-    int p = pos[0];
+Tainted int cbor_argument(CborDoc d, Tainted int info, List<Tainted int> pos, Tainted int limit) {
+    Tainted int p = pos[0];
     if (info < 24) { return info; }
     int n = 0;
     if (info == 24) { n = 1; }
@@ -131,7 +131,7 @@ int cbor_argument(CborDoc d, int info, List<int> pos, int limit) {
         cbor_fail(d, "integer outside the signed 64-bit range");
         return -1;
     }
-    int v = 0;
+    Tainted int v = 0;
     for (int k = 0; k < n; k += 1) { v = (v << 8) | d.src.at(p + k); }
     // Shortest form: the value must need this many bytes.
     int smallest = 24;
@@ -146,7 +146,7 @@ int cbor_argument(CborDoc d, int info, List<int> pos, int limit) {
     return v;
 }
 
-int cbor_push(CborDoc d, int kind, int value, int start, int end) {
+int cbor_push(CborDoc d, int kind, Tainted int value, Tainted int start, Tainted int end) {
     d.kinds.push(kind);
     d.values.push(value);
     d.starts.push(start);
@@ -155,10 +155,10 @@ int cbor_push(CborDoc d, int kind, int value, int start, int end) {
     return d.kinds.len() - 1;
 }
 
-bool cbor_same_key(CborDoc d, int a, int b) {
+Tainted bool cbor_same_key(CborDoc d, int a, int b) {
     if (d.kinds[a] != d.kinds[b]) { return false; }
     if (d.kinds[a] == CBOR_TEXT) {
-        int la = d.ends[a] - d.starts[a];
+        Tainted int la = d.ends[a] - d.starts[a];
         if (la != d.ends[b] - d.starts[b]) { return false; }
         for (int i = 0; i < la; i += 1) {
             if (d.src.at(d.starts[a] + i) != d.src.at(d.starts[b] + i)) { return false; }
@@ -169,13 +169,13 @@ bool cbor_same_key(CborDoc d, int a, int b) {
 }
 
 // Decodes one item at pos[0]; depth counts enclosing containers.
-bool cbor_item(CborDoc d, List<int> pos, int limit, int depth) {
+bool cbor_item(CborDoc d, List<Tainted int> pos, Tainted int limit, int depth) {
     if (d.kinds.len() >= CBOR_MAX_ITEMS) { return cbor_fail(d, "too many items"); }
     if (pos[0] >= limit) { return cbor_fail(d, "truncated item"); }
-    int ib = d.src.at(pos[0]);
+    Tainted int ib = d.src.at(pos[0]);
     pos[0] = pos[0] + 1;
-    int major = ib >> 5;
-    int info = ib & 31;
+    Tainted int major = ib >> 5;
+    Tainted int info = ib & 31;
     if (major == 7) {
         int code = -1;
         if (info == 20) { code = CBOR_FALSE; }
@@ -187,10 +187,10 @@ bool cbor_item(CborDoc d, List<int> pos, int limit, int depth) {
         return true;
     }
     if (major == 6) { return cbor_fail(d, "tags are not accepted"); }
-    int arg = cbor_argument(d, info, pos, limit);
+    Tainted int arg = cbor_argument(d, info, pos, limit);
     if (arg < 0) { return false; }
     if (major == 0 || major == 1) {
-        int v = arg;
+        Tainted int v = arg;
         int kind = CBOR_UINT;
         if (major == 1) {
             v = -1 - arg;
@@ -202,8 +202,8 @@ bool cbor_item(CborDoc d, List<int> pos, int limit, int depth) {
     }
     if (major == 2 || major == 3) {
         if (arg > limit - pos[0]) { return cbor_fail(d, "string longer than the input"); }
-        int a = pos[0];
-        int b = a + arg;
+        Tainted int a = pos[0];
+        Tainted int b = a + arg;
         if (major == 3 && !cbor_utf8_valid(d.src, a, b)) { return cbor_fail(d, "text string is not valid UTF-8"); }
         int kind = CBOR_BYTES;
         if (major == 3) { kind = CBOR_TEXT; }
@@ -245,7 +245,7 @@ bool cbor_item(CborDoc d, List<int> pos, int limit, int depth) {
     return true;
 }
 
-CborDoc cbor_decode_span(Tainted bytes, int start, bool allow_trailing) {
+CborDoc cbor_decode_span(Tainted bytes, Tainted int start, bool allow_trailing) {
     CborDoc d = cbor_empty(bytes);
     if (start < 0 || start > bytes.len()) {
         cbor_fail(d, "bad offset");
@@ -255,17 +255,17 @@ CborDoc cbor_decode_span(Tainted bytes, int start, bool allow_trailing) {
         cbor_fail(d, "input exceeds the size budget");
         return d;
     }
-    int limit = bytes.len();
+    Tainted int limit = bytes.len();
     if (limit - start > CBOR_MAX_BYTES) { limit = start + CBOR_MAX_BYTES; }
-    List<int> pos = new List<int>();
+    List<Tainted int> pos = new List<Tainted int>();
     pos.push(start);
     bool ok = cbor_item(d, pos, limit, 0);
     if (ok && !allow_trailing && pos[0] != bytes.len()) { ok = cbor_fail(d, "trailing bytes after the item"); }
     if (!ok) {
         d.kinds = new List<int>();
-        d.values = new List<int>();
-        d.starts = new List<int>();
-        d.ends = new List<int>();
+        d.values = new List<Tainted int>();
+        d.starts = new List<Tainted int>();
+        d.ends = new List<Tainted int>();
         d.skips = new List<int>();
         return d;
     }
@@ -278,7 +278,7 @@ CborDoc cbor_decode_span(Tainted bytes, int start, bool allow_trailing) {
 export CborDoc cbor_decode(Tainted bytes) { return cbor_decode_span(bytes, 0, false); }
 
 // Decodes one item at start, allowing bytes after it; end_offset tells where it ended.
-export CborDoc cbor_decode_prefix(Tainted bytes, int start) { return cbor_decode_span(bytes, start, true); }
+export CborDoc cbor_decode_prefix(Tainted bytes, Tainted int start) { return cbor_decode_span(bytes, start, true); }
 
 // ---- navigation (node 0 is the top item) --------------------------------------------------
 
@@ -293,21 +293,21 @@ export bool cbor_ok(CborDoc d) { return d.ok; }
 export string cbor_error(CborDoc d) { return d.error; }
 
 // Where the top item ends, for cbor_decode_prefix (meaningful only when the document decoded).
-export int cbor_end(CborDoc d) { return d.end_offset; }
+export Tainted int cbor_end(CborDoc d) { return d.end_offset; }
 
 // The checked accessors. Each checks that the document decoded, that n is a node and that the
 // node has the kind asked for, and gives none otherwise, so a missing map key (-1 from the
 // lookups below) or a node of another kind can never index out of range or be misread.
 
 // An integer node's value.
-export int? cbor_get_int(CborDoc d, int n) {
+export Tainted int? cbor_get_int(CborDoc d, int n) {
     int k = cbor_kind(d, n);
     if (k != CBOR_UINT && k != CBOR_NEGINT) { return none; }
     return d.values[n];
 }
 
 // The number of items of an array, or of pairs of a map.
-export int? cbor_get_count(CborDoc d, int n) {
+export Tainted int? cbor_get_count(CborDoc d, int n) {
     int k = cbor_kind(d, n);
     if (k != CBOR_ARRAY && k != CBOR_MAP) { return none; }
     return d.values[n];
@@ -381,7 +381,7 @@ export int cbor_map_value(CborDoc d, int n, int i) {
 
 // ---- encoding (CTAP2 canonical) ---------------------------------------------------------
 
-export Tainted cbor_head(int major, int arg) {
+export Tainted cbor_head(int major, Tainted int arg) {
     // Lengths and the encoded form of integers are never negative. A negative argument (a
     // defect in the caller) gives 0xFF, a break code that every strict decoder rejects, so a
     // bad head can never decode as some other value (CWE-20). It fails closed in the output
@@ -408,7 +408,7 @@ export Tainted cbor_head(int major, int arg) {
     return join(out, "");
 }
 
-export Tainted cbor_enc_int(int v) {
+export Tainted cbor_enc_int(Tainted int v) {
     if (v >= 0) { return cbor_head(0, v); }
     return cbor_head(1, -1 - v);
 }
@@ -459,7 +459,7 @@ export void cbor_put_int(CborMap m, int key, Tainted value) { cbor_map_put(m, cb
 void cbor_put_text(CborMap m, string key, Tainted value) { cbor_map_put(m, cbor_enc_text(key), value); }
 
 // Canonical order: shorter encoded key first, then bytewise.
-bool cbor_key_before(Tainted a, Tainted b) {
+Tainted bool cbor_key_before(Tainted a, Tainted b) {
     if (a.len() != b.len()) { return a.len() < b.len(); }
     for (int i = 0; i < a.len(); i += 1) {
         if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
@@ -471,7 +471,7 @@ bool cbor_key_before(Tainted a, Tainted b) {
 // accepts.
 export Tainted? cbor_enc_map(CborMap m) {
     if (!m.ok || m.keys.len() > CBOR_MAX_MAP_PAIRS) { return none; }
-    int n = m.keys.len();
+    Tainted int n = m.keys.len();
     List<int> order = new List<int>();
     for (int i = 0; i < n; i += 1) { order.push(i); }
     // Insertion sort: maps here are small (at most CBOR_MAX_MAP_PAIRS).

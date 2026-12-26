@@ -1,3 +1,7 @@
+// A coordinate of the pointer or a picture's size, as a plain number: both come from outside the
+// program, so they are validated before the game's own state may depend on them.
+int own(Tainted int v){if(let n=validate_int(int_to_str(v))){return n;}return 0;}
+
 // Windward | A field guide to the topsail schooner. See README.md.
 string sail_name(int k) {
     if (k == 0) { return "Fore topsail"; }
@@ -330,9 +334,10 @@ void triangle3(Pixmap pm,List<int> depth,KPoint3 a,KPoint3 b,KPoint3 c,int col) 
     int sign=1;
     if (area<0) { sign=-1; area=-area; }
     int l=int_max(0,int_min(a.x,int_min(b.x,c.x))/8);
-    int r=int_min(pm.w-1,int_max(a.x,int_max(b.x,c.x))/8);
+    int wide=own(pm.w);
+    int r=int_min(wide-1,int_max(a.x,int_max(b.x,c.x))/8);
     int top=int_max(0,int_min(a.y,int_min(b.y,c.y))/8);
-    int bot=int_min(pm.h-1,int_max(a.y,int_max(b.y,c.y))/8);
+    int bot=int_min(own(pm.h)-1,int_max(a.y,int_max(b.y,c.y))/8);
     int dp=(b.y-c.y)*8*sign;
     int dq=(c.y-a.y)*8*sign;
     for (int y=top;y<=bot;y+=1) {
@@ -341,7 +346,7 @@ void triangle3(Pixmap pm,List<int> depth,KPoint3 a,KPoint3 b,KPoint3 c,int col) 
         for (int x=l;x<=r;x+=1) {
             if (p>=0 && q>=0 && p+q<=area) {
                 int z=(p*a.z+q*b.z+(area-p-q)*c.z)/area;
-                int idx=y*pm.w+x;
+                int idx=y*wide+x;
                 if (z>depth[idx]) {
                     if (col<0) { pm.px[idx]=cloth_sample(-col-1,p,q,area,x,y); }
                     else { pm.px[idx]=col; }
@@ -460,7 +465,7 @@ void evening(Pixmap pm) {
     for (int j=-55;j<=55;j+=1) {
         for (int i=-55;i<=55;i+=1) {
             int idx=(512+j)*1440+1331+i;
-            pm.px[idx]=mix(pm.px[idx],hex_rgb(0xFFDA80),21000/(105+i*i+j*j));
+            pm.px[idx]=mix_in(pm.px[idx],hex_rgb(0xFFDA80),21000/(105+i*i+j*j));
         }
     }
 }
@@ -501,7 +506,7 @@ Pixmap draw_ship(Vessel v,Pixmap sky,Pixmap target,int k,int angle) {
                         int index=(y+j)*1440+x+u;
                         int amount=int_max(0,9800/(u*u+j*j+71)-13);
                         if (pm.px[index]!=hex_rgb(0xFFE499)) {
-                            pm.px[index]=mix(pm.px[index],hex_rgb(0xFF962A),amount);
+                            pm.px[index]=mix_in(pm.px[index],hex_rgb(0xFF962A),amount);
                         }
                     }
                 }
@@ -510,7 +515,7 @@ Pixmap draw_ship(Vessel v,Pixmap sky,Pixmap target,int k,int angle) {
     }
     // Shallow broken reflection from the visible hull at the waterline.
     for (int x=0;x<pm.w;x+=1) {
-        int base=pm.h-1;
+        int base=own(pm.h)-1;
         while (base>680 && depth[base*pm.w+x]==-100000) { base-=1; }
         if (base>680) {
             // Water contact is restricted to points near the bottom of the hull.
@@ -527,19 +532,19 @@ Pixmap draw_ship(Vessel v,Pixmap sky,Pixmap target,int k,int angle) {
                         int fall=int_max(0,255-int_abs(j)*255/(amplitude+1));
                         int opacity=fall*(noise+crest+50)/510;
                         int white=mix(hex_rgb(0x94CED9),hex_rgb(0xFFDEA3),clamp(320-x/2,0,255));
-                        pm.px[idx]=mix(pm.px[idx],white,opacity);
+                        pm.px[idx]=mix_in(pm.px[idx],white,opacity);
                     }
                 }
             }
 
             for (int d=1;d<145 && base+d<pm.h;d+=1) {
-                int refl=(base+d)*pm.w+x;
+                Tainted int refl=(base+d)*pm.w+x;
                 int offset=(mist(x+180,base+d,60,4)-128)*(d+19)/350;
-                int sx=clamp(x+offset,0,pm.w-1);
-                int src=(base-d)*pm.w+sx;
+                Tainted int sx=clamp_in(x+offset,0,pm.w-1);
+                Tainted int src=(base-d)*pm.w+sx;
                 if (depth[src]>-100000) {
                     int strength=(145-d)*(2+mist(x,base+d,48,4)/51)/4;
-                    pm.px[refl]=mix(pm.px[refl],pm.px[src],strength);
+                    pm.px[refl]=mix_in(pm.px[refl],pm.px[src],strength);
                 }
             }
         }
@@ -547,9 +552,9 @@ Pixmap draw_ship(Vessel v,Pixmap sky,Pixmap target,int k,int angle) {
     for (int y=0;y<500;y+=1) {
         for (int x=0;x<720;x+=1) {
             int idx=y*2880+x*2;
-            int a=pm.px[idx]; int b=pm.px[idx+1]; int c=pm.px[idx+1440]; int d=pm.px[idx+1441];
-            int rb=((a&0xFF00FF)+(b&0xFF00FF)+(c&0xFF00FF)+(d&0xFF00FF))/4;
-            int g=((a&0xFF00)+(b&0xFF00)+(c&0xFF00)+(d&0xFF00))/4;
+            Tainted int a=pm.px[idx]; Tainted int b=pm.px[idx+1]; Tainted int c=pm.px[idx+1440]; Tainted int d=pm.px[idx+1441];
+            Tainted int rb=((a&0xFF00FF)+(b&0xFF00FF)+(c&0xFF00FF)+(d&0xFF00FF))/4;
+            Tainted int g=((a&0xFF00)+(b&0xFF00)+(c&0xFF00)+(d&0xFF00))/4;
             target.px[(y+156)*target.w+x+30]=0xFF000000|(rb&0xFF00FF)|(g&0xFF00);
         }
     }
@@ -588,8 +593,8 @@ bool check_controls(Ui ui) {
         ui.render(guide(k,angle),t);
         if (let root = ui.root) {
             if (let n = find_laid(root,id)) {
-                int x = n.frame.x + n.frame.w/2;
-                int y = n.frame.y + n.frame.h/2;
+                int x = own(n.frame.x + n.frame.w/2);
+                int y = own(n.frame.y + n.frame.h/2);
                 List<Msg> moved = ui.handle(pointer_event(EV_POINTER_MOVE,x,y,t+5));
                 List<Msg> down = ui.handle(pointer_event(EV_POINTER_DOWN,x,y,t+10));
                 List<Msg> up = ui.handle(pointer_event(EV_POINTER_UP,x,y,t+90));

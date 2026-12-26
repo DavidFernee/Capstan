@@ -8,20 +8,119 @@
 // pairs are still real Seachest P-384 keys, and every received point is still validated by
 // aldis_check_p384 before it gets here.
 
-export AldisBytes aldis_agree(SeachestModule m, SeachestKemKey own, List<int> peer_public, List<int> info) {
-    if (seachest_kem_key_kind(own) != SEACHEST_ECDH_P384) { return AldisBytes.Error("test double: not a P-384 key"); }
-    if (peer_public.len() != ALDIS_P384_POINT) { return AldisBytes.Error("test double: not a P-384 point"); }
-    List<int> mine = seachest_kem_public_key(own);
-    List<int> lo = mine;
-    List<int> hi = peer_public;
+export AldisSecretResult aldis_agree(AldisWork w, SeachestKemKey own, List<Tainted int> peer_public, List<Tainted int> info) {
+    if (seachest_kem_key_kind(own) != SEACHEST_ECDH_P384) { return AldisSecretResult.Error("test double: not a P-384 key"); }
+    if (peer_public.len() != ALDIS_P384_POINT) { return AldisSecretResult.Error("test double: not a P-384 point"); }
+    List<Tainted int> mine = seachest_kem_public_key(own);
+    List<Tainted int> lo = mine;
+    List<Tainted int> hi = peer_public;
     if (aldis_compare(mine, peer_public) > 0) {
         lo = peer_public;
         hi = mine;
     }
-    List<int> input = aldis_text("Aldis test double: NOT key agreement");
+    List<Tainted int> input = aldis_text("Aldis test double: NOT key agreement");
     aldis_put(input, aldis_enc(ALDIS_TAG_EK, lo));
     aldis_put(input, aldis_enc(ALDIS_TAG_EK, hi));
     aldis_put(input, aldis_enc_label(""));
     aldis_put(input, info);
-    return aldis_sha384(m, input);
+    match (aldis_sha384(w.m, input)) {
+        case Ok(z) { return test_secret(w, SeachestUsage.Shared, z); }
+        case Error(why) { return AldisSecretResult.Error(why); }
+    }
+}
+
+// A secret of a chosen usage from chosen bytes, which only Seachest's tests can make.
+export AldisSecretResult test_secret(AldisWork w, SeachestUsage usage, List<Tainted int> bytes) {
+    match (seachest_secret_import_for_test(w.session, usage, bytes)) {
+        case Ok(s, _a) { return AldisSecretResult.Ok(aldis_own(w, s)); }
+        case Error(why) { return AldisSecretResult.Error(why); }
+    }
+}
+
+// The work of a new conversation.
+export AldisWork test_work(SeachestModule m) {
+    match (seachest_session_open(m)) {
+        case Ok(session, _a) { return aldis_work(m, session); }
+        case Error(why) {
+            println("FAIL no session: " + why);
+            exit(1);
+        }
+    }
+}
+
+// A secret's bytes never leave Seachest, so two keys are compared by use: what one seals, the
+// other opens.
+export bool same_key(SeachestModule m, SeachestAeadKey a, SeachestAeadKey b) {
+    match (seachest_aead_seal(m, a, aldis_text("test"), aldis_text("same key"))) {
+        case Ok(sealed, _s) {
+            match (seachest_aead_open(m, b, aldis_text("test"), sealed)) {
+                case Ok(_pt, _o) { return true; }
+                case Error(_why) { return false; }
+            }
+        }
+        case Error(why) {
+            println("FAIL sealing: " + why);
+            exit(1);
+        }
+    }
+}
+
+export SeachestAeadKey test_key(AldisAeadKey k) {
+    match (k) {
+        case Ok(key) { return key; }
+        case Error(why) {
+            println("FAIL no key: " + why);
+            exit(1);
+        }
+    }
+}
+
+export AldisSecret test_got(AldisSecretResult r) {
+    match (r) {
+        case Ok(s) { return s; }
+        case Error(why) {
+            println("FAIL no secret: " + why);
+            exit(1);
+        }
+    }
+}
+
+export AldisAeadKey header_key(AldisWork w, AldisSecret s) {
+    match (seachest_aead_key_from_secret(w.m, s.secret)) {
+        case Ok(key, _a) { return AldisAeadKey.Ok(key); }
+        case Error(why) { return AldisAeadKey.Error(why); }
+    }
+}
+
+int nibble(int c) {
+    if (c <= '9') { return c - '0'; }
+    return c - 'a' + 10;
+}
+
+export List<Tainted int> test_unhex(string s) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i + 1 < s.len(); i += 2) { out.push(nibble(s.at(i)) * 16 + nibble(s.at(i + 1))); }
+    return out;
+}
+
+// The AES-256 key a secret leads to by the schedule's own steps, one for each usage: a Header
+// secret is one; a Message secret derives one; a Chain secret steps to a Message secret; a Root
+// secret derives a Header secret under the label "probe".
+export SeachestAeadKey probe(AldisWork w, AldisSecret s, SeachestUsage usage) {
+    match (usage) {
+        case Header { return test_key(header_key(w, s)); }
+        case Message { return test_key(aldis_message_key(w, s)); }
+        case Chain {
+            AldisSecret? ck = s;
+            match (aldis_chain_step(w, ck)) {
+                case Ok(_next, mk) { return test_key(aldis_message_key(w, mk)); }
+                case Error(why) {
+                    println("FAIL no message key: " + why);
+                    exit(1);
+                }
+            }
+        }
+        case Root { return test_key(header_key(w, test_got(aldis_initial_header_key(w, s, "probe")))); }
+        case Shared { return test_key(header_key(w, test_got(aldis_initial_header_key(w, s, "probe")))); }
+    }
 }

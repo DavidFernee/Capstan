@@ -29,7 +29,7 @@ JsonObject json_bad(string why) {
 }
 
 int json_kind_at(Tainted s, int p) {
-    int ch = s.at(p);
+    Tainted int ch = s.at(p);
     if (ch == 34) { return JSON_STRING; }
     if (ch == 116) { return JSON_TRUE; }
     if (ch == 102) { return JSON_FALSE; }
@@ -50,7 +50,7 @@ export JsonObject json_object(Tainted text) {
     if (c.p >= text.len() || text.at(c.p) != 123) { return json_bad("not a JSON object"); }
     c.p += 1;
     json_ws(c);
-    bool empty = c.p < text.len() && text.at(c.p) == 125;
+    Tainted bool empty = c.p < text.len() && text.at(c.p) == 125;
     if (empty) { c.p += 1; }
     while (!empty) {
         if (o.names.len() >= CLIENTDATA_MAX_MEMBERS) { return json_bad("too many members"); }
@@ -78,7 +78,7 @@ export JsonObject json_object(Tainted text) {
         o.kinds.push(kind);
         json_ws(c);
         if (c.p >= text.len()) { return json_bad("unterminated object"); }
-        int t = text.at(c.p);
+        Tainted int t = text.at(c.p);
         c.p += 1;
         if (t == 125) { break; }
         if (t != 44) { return json_bad("expected ',' or '}'"); }

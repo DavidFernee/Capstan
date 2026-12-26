@@ -17,7 +17,7 @@ export const int MAX_TOTAL_AST_NODES = 250000;
 // One monotonic budget is shared by every source in a compilation/import graph.
 // It is also shared by interpolated-string sub-lexers.
 export struct CompileBudget {
-    int source_bytes;
+    Tainted int source_bytes;  // the bytes of input read so far (IMPLICIT-FLOW-V0.1 R2)
     int tokens;
     int ast_nodes;
     int files;
@@ -448,9 +448,60 @@ export Node mk_node_s(int k, string s, int file, int line) {
 
 // ---- type helpers -----------------------------------------------------------
 
+// Labelled scalars (IMPLICIT-FLOW-V0.1 R2, decision 9 of 13 December 2026): an int or bool
+// computed from Tainted input is `Tainted int` or `Tainted bool`, marked by the name "Tainted"
+// on a TY_INT or TY_BOOL. The label is part of the type: an unlabelled int or bool converts to a
+// labelled one, never back (assignable). type_eq ignores it, so that operators, generic
+// instantiation keys and the backends treat both alike; only assignability distinguishes them.
+export bool is_labelled(Type t) {
+    return (t.k == TY_INT || t.k == TY_BOOL) && t.name == "Tainted";
+}
+
+// A number or Boolean that says something about input: a labelled one, or a ByteInt. Bytes may
+// hold input (bytes_of_text() takes Tainted text), so a ByteInt always counts as labelled, and
+// this is how one number is both: a ByteInt computed with a Tainted int is a ByteInt, a Tainted
+// int converts to a ByteInt, a comparison of a ByteInt is a Tainted bool, and a ByteInt never
+// becomes a Tainted int, so nothing the ByteInt rules refuse is reached by way of the label.
+export bool carries_input(Type t) { return is_labelled(t) || is_byteint(t); }
+
+export Type mk_labelled(int k) { return mk_named(k, "Tainted"); }
+
+// The type of a scalar result computed from operands of types a and b: labelled if either is.
+export Type label_join(Type result, Type a, Type b) {
+    if (is_byteint(result)) { return result; }
+    if ((result.k == TY_INT || result.k == TY_BOOL) && (carries_input(a) || carries_input(b))) { return mk_labelled(result.k); }
+    return result;
+}
+
+// Does any part of t (an element, a payload, an optional) drop a label that `from` carries?
+bool drops_label(Type from, Type to) {
+    if (is_labelled(from) && (to.k == TY_INT || to.k == TY_BOOL) && !carries_input(to)) { return true; }
+    for (int i = 0; i < from.args.len() && i < to.args.len(); i += 1) {
+        if (drops_label(from.args[i], to.args[i])) { return true; }
+    }
+    return false;
+}
+
+// Do two types differ only in labels, in a position that cannot convert (inside a List or Map,
+// where a write through the other name would drop the label)?
+bool label_invariant_mismatch(Type a, Type b) {
+    if (a.k != b.k) { return false; }
+    if ((a.k == TY_LIST || a.k == TY_MAP) && a.args.len() == 1 && b.args.len() == 1) {
+        if (is_labelled(a.args[0]) != is_labelled(b.args[0]) && (a.args[0].k == TY_INT || a.args[0].k == TY_BOOL)) { return true; }
+        return label_invariant_mismatch(a.args[0], b.args[0]);
+    }
+    for (int i = 0; i < a.args.len() && i < b.args.len(); i += 1) {
+        if (label_invariant_mismatch(a.args[i], b.args[i])) { return true; }
+    }
+    return false;
+}
+
 export bool type_eq(Type a, Type b) {
     if (a.k != b.k) { return false; }
-    if (a.name != b.name) { return false; }
+    if (a.name != b.name) {
+        if (a.k != TY_INT && a.k != TY_BOOL) { return false; }
+        if (is_byteint(a) != is_byteint(b)) { return false; }
+    }
     if (a.args.len() != b.args.len()) { return false; }
     for (int i = 0; i < a.args.len(); i += 1) {
         if (!type_eq(a.args[i], b.args[i])) { return false; }
@@ -461,9 +512,13 @@ export bool type_eq(Type a, Type b) {
 export string type_str(Type t) {
     if (t.k == TY_INT) {
         if (t.name == BYTEINT) { return BYTEINT; }
+        if (is_labelled(t)) { return "Tainted int"; }
         return "int";
     }
-    if (t.k == TY_BOOL) { return "bool"; }
+    if (t.k == TY_BOOL) {
+        if (is_labelled(t)) { return "Tainted bool"; }
+        return "bool";
+    }
     if (t.k == TY_STR) { return "string"; }
     if (t.k == TY_VOID) { return "void"; }
     if (t.k == TY_TAINT) { return "Tainted"; }
@@ -518,9 +573,13 @@ export string html_category_join(string a, string b) {
 
 export bool assignable(Type from, Type to) {
     if (from.k == TY_ERR || to.k == TY_ERR) { return true; }
+    // A labelled scalar never becomes an unlabelled one (R2), and a List or Map of one is not a
+    // List or Map of the other in either direction.
+    if (drops_label(from, to) || label_invariant_mismatch(from, to)) { return false; }
+    if (to.k == TY_OPT && to.args.len() == 1 && from.k != TY_OPT && from.k != TY_NONE && (drops_label(from, to.args[0]) || label_invariant_mismatch(from, to.args[0]))) { return false; }
     if (type_eq(from, to)) { return true; }
     // An int may be used as a ByteInt; nothing converts the other way (type_eq above).
-    if (is_plain_int(from) && is_byteint(to)) { return true; }
+    if (from.k == TY_INT && is_byteint(to)) { return true; }
     // A PathName is a RelPath of one name; a RelPath is not a PathName (SINK-TYPES-PATHS-V0.1 C4).
     if (path_fits(from, to)) { return true; }
     if (to.k == TY_OPT && path_fits(from, to.args[0])) { return true; }
@@ -531,7 +590,7 @@ export bool assignable(Type from, Type to) {
     if (to.k == TY_OPT) {
         if (from.k == TY_NONE) { return true; }
         if (type_eq(from, to.args[0])) { return true; }
-        if (is_plain_int(from) && to.args.len() == 1 && is_byteint(to.args[0])) { return true; }
+        if (from.k == TY_INT && to.args.len() == 1 && is_byteint(to.args[0])) { return true; }
         if (is_cchunk(from) && to.args.len() == 1 && to.args[0].k == TY_CSRC && to.args[0].name == "") { return true; }
     }
     return false;
@@ -959,6 +1018,12 @@ export string pn_name_problem(string t, int s, int n) {
     if (!pn_ucd_is_nfc(cps)) { return "nfc"; }
     if (!pn_bf_images_ok(t, s, n)) { return "bfimage"; }
     return "";
+}
+
+// The key of a resolved binding ("" for none), as the CCAM lowerings index their registers.
+export string binding_path(int binding_id) {
+    if (binding_id <= 0) { return ""; }
+    return int_to_str(binding_id);
 }
 
 // validate_path() of the runtimes: one or more names joined by '/', at most 4,096 bytes.

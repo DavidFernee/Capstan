@@ -41,30 +41,30 @@ const int SC_DRBG_MAX_REQUEST = 65536;
 const int SC_DRBG_RESEED_INTERVAL = 1048576;
 
 opaque struct ScDrbg {
-    List<int> key;
-    List<int> v;
+    List<Tainted int> key;
+    List<Tainted int> v;
     int counter;
     int interval;
     bool live;
 }
 
-enum ScDrbgResult { Ok(List<int> bytes), ReseedRequired, Error(string reason) }
+enum ScDrbgResult { Ok(List<Tainted int> bytes), ReseedRequired, Error(string reason) }
 
-List<int> sc_drbg_fill(int n, int b) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_drbg_fill(int n, int b) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push(b); }
     return out;
 }
 
-List<int> sc_drbg_cat(List<int> a, List<int> b) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_drbg_cat(List<Tainted int> a, List<Tainted int> b) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
     for (int j = 0; j < b.len(); j += 1) { out.push(b[j]); }
     return out;
 }
 
 // x as a 4-byte big-endian integer, appended to out (lengths and counters: public).
-void sc_drbg_push_be32(List<int> out, int x) {
+void sc_drbg_push_be32(List<Tainted int> out, Tainted int x) {
     out.push((x >>> 24) & 0xFF);
     out.push((x >>> 16) & 0xFF);
     out.push((x >>> 8) & 0xFF);
@@ -72,10 +72,10 @@ void sc_drbg_push_be32(List<int> out, int x) {
 }
 
 // V = (V + 1) mod 2^128, big-endian: a fixed carry chain over all 16 bytes, whatever V is.
-void sc_drbg_increment(List<int> v) {
-    int carry = 1;
+void sc_drbg_increment(List<Tainted int> v) {
+    Tainted int carry = 1;
     for (int i = SC_DRBG_BLOCK - 1; i >= 0; i -= 1) {
-        int x = v[i] + carry;
+        Tainted int x = v[i] + carry;
         v[i] = x & 0xFF;
         carry = x >>> 8;
     }
@@ -83,8 +83,8 @@ void sc_drbg_increment(List<int> v) {
 
 // BCC (§10.3.3): the CBC-MAC of data (a whole number of blocks) under ctx, from a zero
 // chaining value.
-List<int> sc_drbg_bcc(ScAes256 ctx, List<int> data) {
-    List<int> chain = sc_drbg_fill(SC_DRBG_BLOCK, 0);
+List<Tainted int> sc_drbg_bcc(ScAes256 ctx, List<Tainted int> data) {
+    List<Tainted int> chain = sc_drbg_fill(SC_DRBG_BLOCK, 0);
     for (int at = 0; at < data.len(); at += SC_DRBG_BLOCK) {
         for (int i = 0; i < SC_DRBG_BLOCK; i += 1) { chain[i] = chain[i] ^ data[at + i]; }
         sc_aes256_encrypt_blocks(ctx, chain, 0, chain, 0, 1);
@@ -93,26 +93,26 @@ List<int> sc_drbg_bcc(ScAes256 ctx, List<int> data) {
 }
 
 // Block_Cipher_df (§10.3.2): SC_DRBG_SEEDLEN bytes derived from input.
-List<int> sc_drbg_df(List<int> input) {
+List<Tainted int> sc_drbg_df(List<Tainted int> input) {
     // S = L || N || input || 0x80, padded with zeros to a whole number of blocks.
-    List<int> s = new List<int>();
+    List<Tainted int> s = new List<Tainted int>();
     sc_drbg_push_be32(s, input.len());
     sc_drbg_push_be32(s, SC_DRBG_SEEDLEN);
     for (int i = 0; i < input.len(); i += 1) { s.push(input[i]); }
     s.push(0x80);
     while (s.len() % SC_DRBG_BLOCK != 0) { s.push(0); }
     // K = 0x00 01 .. 1F; temp = BCC(K, IV_0 || S) || BCC(K, IV_1 || S) || ...
-    List<int> k = new List<int>();
+    List<Tainted int> k = new List<Tainted int>();
     for (int j = 0; j < SC_DRBG_KEYLEN; j += 1) { k.push(j); }
     ScAes256 kc = sc_aes256_init(k);
-    List<int> temp = new List<int>();
+    List<Tainted int> temp = new List<Tainted int>();
     int block = 0;
     while (temp.len() < SC_DRBG_SEEDLEN) {
-        List<int> ivs = new List<int>();
+        List<Tainted int> ivs = new List<Tainted int>();
         sc_drbg_push_be32(ivs, block);
         for (int z = 4; z < SC_DRBG_BLOCK; z += 1) { ivs.push(0); }
         for (int m = 0; m < s.len(); m += 1) { ivs.push(s[m]); }
-        List<int> c = sc_drbg_bcc(kc, ivs);
+        List<Tainted int> c = sc_drbg_bcc(kc, ivs);
         for (int n = 0; n < SC_DRBG_BLOCK; n += 1) { temp.push(c[n]); }
         sc_ct_wipe(ivs);
         sc_ct_wipe(c);
@@ -121,14 +121,14 @@ List<int> sc_drbg_df(List<int> input) {
     sc_aes256_wipe(kc);
     sc_ct_wipe(s);
     // K = leftmost keylen bits of temp; X = the next outlen bits; then X = E(K, X) repeated.
-    List<int> k2 = new List<int>();
+    List<Tainted int> k2 = new List<Tainted int>();
     for (int a = 0; a < SC_DRBG_KEYLEN; a += 1) { k2.push(temp[a]); }
-    List<int> x = new List<int>();
+    List<Tainted int> x = new List<Tainted int>();
     for (int b = 0; b < SC_DRBG_BLOCK; b += 1) { x.push(temp[SC_DRBG_KEYLEN + b]); }
     sc_ct_wipe(temp);
     ScAes256 xc = sc_aes256_init(k2);
     sc_ct_wipe(k2);
-    List<int> out = new List<int>();
+    List<Tainted int> out = new List<Tainted int>();
     while (out.len() < SC_DRBG_SEEDLEN) {
         sc_aes256_encrypt_blocks(xc, x, 0, x, 0, 1);
         for (int o = 0; o < SC_DRBG_BLOCK; o += 1) { out.push(x[o]); }
@@ -139,10 +139,10 @@ List<int> sc_drbg_df(List<int> input) {
 }
 
 // CTR_DRBG_Update (§10.2.1.2): fold provided (SC_DRBG_SEEDLEN bytes) into Key and V.
-void sc_drbg_update(ScDrbg d, List<int> provided) {
+void sc_drbg_update(ScDrbg d, List<Tainted int> provided) {
     ScAes256 ctx = sc_aes256_init(d.key);
     // Three counter blocks V+1, V+2, V+3, enciphered at once.
-    List<int> temp = new List<int>();
+    List<Tainted int> temp = new List<Tainted int>();
     for (int blk = 0; blk < 3; blk += 1) {
         sc_drbg_increment(d.v);
         for (int i = 0; i < SC_DRBG_BLOCK; i += 1) { temp.push(d.v[i]); }
@@ -155,24 +155,24 @@ void sc_drbg_update(ScDrbg d, List<int> provided) {
     sc_ct_wipe(temp);
 }
 
-bool sc_drbg_len_ok(List<int> xs, int lo) {
+Tainted bool sc_drbg_len_ok(List<Tainted int> xs, int lo) {
     return xs.len() >= lo && xs.len() <= SC_DRBG_MAX_INPUT;
 }
 
 // Instantiate (§10.2.1.3.2) with the default reseed interval. The result is not live (and
 // every later call errs) if an input is outside its bounds.
-ScDrbg sc_drbg_instantiate(List<int> entropy, List<int> nonce, List<int> perso) {
+ScDrbg sc_drbg_instantiate(List<Tainted int> entropy, List<Tainted int> nonce, List<Tainted int> perso) {
     return sc_drbg_instantiate_with_interval(entropy, nonce, perso, SC_DRBG_RESEED_INTERVAL);
 }
 
 // Instantiate with a shorter reseed interval (1..SC_DRBG_RESEED_INTERVAL requests), so
 // tests can reach the limit. A longer one is refused.
-ScDrbg sc_drbg_instantiate_with_interval(List<int> entropy, List<int> nonce, List<int> perso, int interval) {
+ScDrbg sc_drbg_instantiate_with_interval(List<Tainted int> entropy, List<Tainted int> nonce, List<Tainted int> perso, int interval) {
     ScDrbg d = new ScDrbg{key: sc_drbg_fill(SC_DRBG_KEYLEN, 0), v: sc_drbg_fill(SC_DRBG_BLOCK, 0), counter: 0, interval: interval, live: false};
     if (!sc_drbg_len_ok(entropy, SC_DRBG_MIN_ENTROPY) || !sc_drbg_len_ok(nonce, SC_DRBG_MIN_NONCE) || !sc_drbg_len_ok(perso, 0)) { return d; }
     if (interval < 1 || interval > SC_DRBG_RESEED_INTERVAL) { return d; }
-    List<int> material = sc_drbg_cat(sc_drbg_cat(entropy, nonce), perso);
-    List<int> seed = sc_drbg_df(material);
+    List<Tainted int> material = sc_drbg_cat(sc_drbg_cat(entropy, nonce), perso);
+    List<Tainted int> seed = sc_drbg_df(material);
     sc_ct_wipe(material);
     sc_drbg_update(d, seed);
     sc_ct_wipe(seed);
@@ -183,11 +183,11 @@ ScDrbg sc_drbg_instantiate_with_interval(List<int> entropy, List<int> nonce, Lis
 
 // Reseed (§10.2.1.4.2) with fresh entropy and optional additional input. False, with the
 // state unchanged, if the DRBG is not live or an input is outside its bounds.
-bool sc_drbg_reseed(ScDrbg d, List<int> entropy, List<int> addl) {
+bool sc_drbg_reseed(ScDrbg d, List<Tainted int> entropy, List<Tainted int> addl) {
     if (!d.live) { return false; }
     if (!sc_drbg_len_ok(entropy, SC_DRBG_MIN_ENTROPY) || !sc_drbg_len_ok(addl, 0)) { return false; }
-    List<int> material = sc_drbg_cat(entropy, addl);
-    List<int> seed = sc_drbg_df(material);
+    List<Tainted int> material = sc_drbg_cat(entropy, addl);
+    List<Tainted int> seed = sc_drbg_df(material);
     sc_ct_wipe(material);
     sc_drbg_update(d, seed);
     sc_ct_wipe(seed);
@@ -199,19 +199,19 @@ bool sc_drbg_reseed(ScDrbg d, List<int> entropy, List<int> addl) {
 // predictionResistance asks for a reseed with prEntropy (and addl) first; otherwise
 // prEntropy is ignored. ReseedRequired once the reseed interval is used up and no
 // prediction resistance was asked for.
-ScDrbgResult sc_drbg_generate(ScDrbg d, int n, List<int> addl, bool predictionResistance, List<int> prEntropy) {
+ScDrbgResult sc_drbg_generate(ScDrbg d, int n, List<Tainted int> addl, bool predictionResistance, List<Tainted int> prEntropy) {
     if (!d.live) { return ScDrbgResult.Error("DRBG not instantiated"); }
     if (n < 1 || n > SC_DRBG_MAX_REQUEST) { return ScDrbgResult.Error("request outside 1..65536 bytes"); }
     if (!sc_drbg_len_ok(addl, 0)) { return ScDrbgResult.Error("additional input too long"); }
-    List<int> extra = addl;
+    List<Tainted int> extra = addl;
     if (predictionResistance) {
         if (!sc_drbg_reseed(d, prEntropy, addl)) { return ScDrbgResult.Error("prediction-resistance entropy outside bounds"); }
-        extra = new List<int>();
+        extra = new List<Tainted int>();
     }
     if (d.counter > d.interval) { return ScDrbgResult.ReseedRequired; }
     // Step 2: additional input through the derivation function and into the state, or
     // seedlen zero bytes when there is none.
-    List<int> folded = sc_drbg_fill(SC_DRBG_SEEDLEN, 0);
+    List<Tainted int> folded = sc_drbg_fill(SC_DRBG_SEEDLEN, 0);
     if (extra.len() > 0) {
         sc_ct_wipe(folded);
         folded = sc_drbg_df(extra);
@@ -219,10 +219,10 @@ ScDrbgResult sc_drbg_generate(ScDrbg d, int n, List<int> addl, bool predictionRe
     }
     // Steps 3-5: E(Key, V+1) || E(Key, V+2) || ..., four counter blocks at a time.
     ScAes256 ctx = sc_aes256_init(d.key);
-    List<int> out = new List<int>();
-    List<int> blocks = sc_drbg_fill(4 * SC_DRBG_BLOCK, 0);
+    List<Tainted int> out = new List<Tainted int>();
+    List<Tainted int> blocks = sc_drbg_fill(4 * SC_DRBG_BLOCK, 0);
     while (out.len() < n) {
-        int want = (n - out.len() + SC_DRBG_BLOCK - 1) / SC_DRBG_BLOCK;
+        Tainted int want = (n - out.len() + SC_DRBG_BLOCK - 1) / SC_DRBG_BLOCK;
         if (want > 4) { want = 4; }
         for (int b = 0; b < want; b += 1) {
             sc_drbg_increment(d.v);
@@ -255,8 +255,8 @@ bool sc_drbg_live(ScDrbg d) {
 
 // True when every byte of Key and V is zero: the state was wiped (for tests of
 // uninstantiation; it reveals nothing else).
-bool sc_drbg_state_wiped(ScDrbg d) {
-    int acc = 0;
+Tainted bool sc_drbg_state_wiped(ScDrbg d) {
+    Tainted int acc = 0;
     for (int i = 0; i < d.key.len(); i += 1) { acc = acc | d.key[i]; }
     for (int j = 0; j < d.v.len(); j += 1) { acc = acc | d.v[j]; }
     return acc == 0 && d.counter == 0;

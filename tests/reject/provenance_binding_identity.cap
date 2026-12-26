@@ -1,0 +1,21 @@
+// expect: at() on untrusted input is reserved for the audited decoders
+// spec: types.tainted
+// IMPLICIT-FLOW-V0.1, decision I9: this program branched on a byte of input and printed a trusted
+// literal it chose, rebuilding input through control flow. It was an accepted test; byte access
+// to input is now reserved for audited decoders (R1), and the region rules (R4, step 4) refuse the
+// same choice made through any other labelled value.
+bool choose_provenance_branch() { return true; }
+
+int main() {
+    if (choose_provenance_branch()) {
+        if (let input = read_line(1024)) {
+            int item = input.at(0);
+            if (item == 0) { println("input"); }
+        }
+    }
+    if (choose_provenance_branch()) {
+        int item = 65;
+        println(char_str(item));
+    }
+    return 0;
+}

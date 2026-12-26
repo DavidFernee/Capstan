@@ -44,11 +44,11 @@ export struct SealedUdp {
     SeachestAeadKey send_key;
     SeachestAeadKey receive_key;
     MonotonicClock clock;
-    int role;                   // 1 initiator, 2 responder: the role this end sends as
-    int next_send;              // sequence number of the next datagram sent
-    int last_received;          // highest sequence number accepted, or -1
-    int unauthenticated;        // datagrams dropped before or by authentication
-    int refused;                // authentic datagrams refused (each closes the association)
+    int role;                           // 1 initiator, 2 responder: the role this end sends as
+    int next_send;                      // sequence number of the next datagram sent
+    Tainted int last_received;          // highest sequence number accepted, or -1
+    int unauthenticated;                // datagrams dropped before or by authentication
+    int refused;                        // authentic datagrams refused (each closes the association)
     bool closed;
     string reason;              // why it closed
     int last_event_ms;
@@ -59,7 +59,7 @@ export enum SealedReceive { Message(Tainted text), Timeout, Closed(string reason
 
 // What came of one datagram, and of sealing a message.
 export enum SealedOpened { Message(Tainted text), Dropped, Timeout, Closed(string reason) }
-export enum SealedFrame { Frame(string datagram), Error(int error) }
+export enum SealedFrame { Frame(Bytes datagram), Error(int error) }
 
 // An association over an open channel. initiator says which role this end sends as.
 export SealedUdp sealed_udp(UdpChannel channel, SeachestModule module, SeachestAeadKey send_key, SeachestAeadKey receive_key, MonotonicClock clock, bool initiator) {
@@ -93,8 +93,8 @@ void sealed_close(SealedUdp p, string reason) {
     }
 }
 
-export List<int> sealed_header(int length, int sequence) {
-    List<int> h = new List<int>();
+export List<Tainted int> sealed_header(Tainted int length, int sequence) {
+    List<Tainted int> h = new List<Tainted int>();
     h.push(SEALED_VERSION);
     h.push(0);
     h.push(length / 256);
@@ -103,8 +103,8 @@ export List<int> sealed_header(int length, int sequence) {
     return h;
 }
 
-List<int> sealed_aad(List<int> header, int role) {
-    List<int> a = new List<int>();
+List<Tainted int> sealed_aad(List<Tainted int> header, int role) {
+    List<Tainted int> a = new List<Tainted int>();
     for (int i = 0; i < header.len(); i += 1) { a.push(header[i]); }
     string label = "net-sealed/1";
     for (int i = 0; i < label.len(); i += 1) { a.push(label.at(i)); }
@@ -115,26 +115,26 @@ List<int> sealed_aad(List<int> header, int role) {
 // Seal one message of 1..65,467 bytes, as the datagram to send next. Error is a HostError:
 // HOST_LIMIT_EXCEEDED for a bad size, HOST_INVALID_CAPABILITY once closed, or
 // HOST_PROTOCOL_VIOLATION if Seachest refuses to seal.
-export SealedFrame sealed_seal(SealedUdp p, string message) {
+export SealedFrame sealed_seal(SealedUdp p, Tainted message) {
     if (p.closed) { return SealedFrame.Error(HOST_INVALID_CAPABILITY); }
     if (message.len() < 1 || message.len() > SEALED_MAX_MESSAGE) { return SealedFrame.Error(HOST_LIMIT_EXCEEDED); }
-    List<int> header = sealed_header(message.len() + SEALED_OVERHEAD, p.next_send);
-    List<int> plain = new List<int>();
+    List<Tainted int> header = sealed_header(message.len() + SEALED_OVERHEAD, p.next_send);
+    List<Tainted int> plain = new List<Tainted int>();
     for (int i = 0; i < message.len(); i += 1) { plain.push(message.at(i)); }
     match (seachest_aead_seal(p.module, p.send_key, sealed_aad(header, p.role), plain)) {
         case Ok(sealed, _approved) {
-            List<string> parts = new List<string>();
-            for (int i = 0; i < header.len(); i += 1) { parts.push(char_str(header[i])); }
-            for (int i = 0; i < sealed.len(); i += 1) { parts.push(char_str(sealed[i])); }
+            ByteBuffer frame = byte_buffer(SEALED_HEADER);
+            for (int i = 0; i < header.len(); i += 1) { frame.push(header[i]); }
+            for (int i = 0; i < sealed.len(); i += 1) { frame.push(sealed[i]); }
             p.next_send += 1;
-            return SealedFrame.Frame(join(parts, ""));
+            return SealedFrame.Frame(frame.freeze());
         }
         case Error(_why) { return SealedFrame.Error(HOST_PROTOCOL_VIOLATION); }
     }
 }
 
 // Seal and send one message: 0, or a negative HostError (sealed_seal's or the UDP send's).
-export int sealed_send(SealedUdp p, string message, NetDeadline d) {
+export int sealed_send(SealedUdp p, Tainted message, NetDeadline d) {
     match (sealed_seal(p, message)) {
         case Frame(datagram) { return udp_send(p.channel, datagram, d); }
         case Error(e) { return e; }
@@ -148,9 +148,9 @@ export SealedOpened sealed_open(SealedUdp p, Tainted? received) {
     if (p.closed) { return SealedOpened.Closed(p.reason); }
     if (let got = received) {
         if (got.len() == 0) { return SealedOpened.Timeout; }
-        List<int> b = new List<int>();
+        List<Tainted int> b = new List<Tainted int>();
         for (int i = 0; i < got.len(); i += 1) { b.push(got.at(i)); }
-        int length = 0;
+        Tainted int length = 0;
         if (b.len() >= SEALED_HEADER) { length = b[2] * 256 + b[3]; }
         if (b.len() < SEALED_HEADER + SEALED_OVERHEAD || b[0] != SEALED_VERSION || b[1] != 0
             || length < SEALED_OVERHEAD + 1 || length != b.len() - SEALED_HEADER) {
@@ -158,15 +158,15 @@ export SealedOpened sealed_open(SealedUdp p, Tainted? received) {
             sealed_event(p, "unauthenticated: not a net-sealed/1 frame");
             return SealedOpened.Dropped;
         }
-        List<int> header = new List<int>();
+        List<Tainted int> header = new List<Tainted int>();
         for (int i = 0; i < SEALED_HEADER; i += 1) { header.push(b[i]); }
-        List<int> sealed = new List<int>();
+        List<Tainted int> sealed = new List<Tainted int>();
         for (int i = SEALED_HEADER; i < b.len(); i += 1) { sealed.push(b[i]); }
         int expect_role = 1;
         if (p.role == 1) { expect_role = 2; }
         match (seachest_aead_open(p.module, p.receive_key, sealed_aad(header, expect_role), sealed)) {
             case Ok(plain, _approved) {
-                int sequence = 0;
+                Tainted int sequence = 0;
                 for (int i = 4; i < 12; i += 1) { sequence = wrapping_add(wrapping_shl(sequence, 8), b[i]); }
                 if (sequence < 0 || sequence <= p.last_received) {
                     p.refused += 1;

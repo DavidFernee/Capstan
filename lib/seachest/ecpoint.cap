@@ -20,32 +20,32 @@
 import "ecfield.cap";
 
 struct ScEcPoint {
-    List<int> x;
-    List<int> y;
-    List<int> z;
+    List<Tainted int> x;
+    List<Tainted int> y;
+    List<Tainted int> z;
 }
 
 // Temporaries for the addition formulas, kept on the curve so that hot loops do not
 // allocate.
 struct ScEcScratch {
-    List<int> t0;
-    List<int> t1;
-    List<int> t2;
-    List<int> t3;
-    List<int> t4;
-    List<int> x3;
-    List<int> y3;
-    List<int> z3;
+    List<Tainted int> t0;
+    List<Tainted int> t1;
+    List<Tainted int> t2;
+    List<Tainted int> t3;
+    List<Tainted int> t4;
+    List<Tainted int> x3;
+    List<Tainted int> y3;
+    List<Tainted int> z3;
 }
 
 struct ScEcCurve {
     string name;
-    int bytes;       // length of a coordinate, a scalar and a private key: 32 or 48
-    ScEcMod p;       // the field
-    ScEcMod n;       // the group order (the cofactor is 1)
-    List<int> b;     // the coefficient b, in Montgomery form
-    List<int> gx;    // the base point, affine, Montgomery form
-    List<int> gy;
+    int bytes;               // length of a coordinate, a scalar and a private key: 32 or 48
+    ScEcMod p;               // the field
+    ScEcMod n;               // the group order (the cofactor is 1)
+    List<Tainted int> b;     // the coefficient b, in Montgomery form
+    List<Tainted int> gx;    // the base point, affine, Montgomery form
+    List<Tainted int> gy;
     ScEcScratch s;
 }
 
@@ -56,11 +56,11 @@ ScEcScratch sc_ec_scratch_new(int k) {
 ScEcCurve sc_ec_curve_new(string name, int k, int bytes, string p, string n, string b, string gx, string gy) {
     ScEcMod mp = sc_ec_mod_new(p, k, bytes);
     ScEcMod mn = sc_ec_mod_new(n, k, bytes);
-    List<int> bm = sc_ec_zero(k);
+    List<Tainted int> bm = sc_ec_zero(k);
     sc_ec_mod_to_mont(mp, bm, sc_ec_hex_limbs(b, k));
-    List<int> gxm = sc_ec_zero(k);
+    List<Tainted int> gxm = sc_ec_zero(k);
     sc_ec_mod_to_mont(mp, gxm, sc_ec_hex_limbs(gx, k));
-    List<int> gym = sc_ec_zero(k);
+    List<Tainted int> gym = sc_ec_zero(k);
     sc_ec_mod_to_mont(mp, gym, sc_ec_hex_limbs(gy, k));
     return new ScEcCurve{name: name, bytes: bytes, p: mp, n: mn, b: bm, gx: gxm, gy: gym, s: sc_ec_scratch_new(k)};
 }
@@ -107,7 +107,7 @@ void sc_ec_point_copy(ScEcPoint r, ScEcPoint a) {
     sc_ec_copy(r.z, a.z);
 }
 
-void sc_ec_point_cmov(ScEcPoint r, ScEcPoint a, int mask) {
+void sc_ec_point_cmov(ScEcPoint r, ScEcPoint a, Tainted int mask) {
     sc_ec_cmov(r.x, a.x, mask);
     sc_ec_cmov(r.y, a.y, mask);
     sc_ec_cmov(r.z, a.z, mask);
@@ -229,7 +229,7 @@ void sc_ec_point_double(ScEcCurve c, ScEcPoint r, ScEcPoint a) {
 // r = scalar * a, for a scalar given as big-endian bytes (each 0..255; any length,
 // usually c.bytes). The scalar is secret: every nibble costs the same 4 doublings, one
 // full-table scan and one addition, whatever its value. r may be a.
-void sc_ec_scalar_mul(ScEcCurve c, ScEcPoint r, ScEcPoint a, List<int> scalar) {
+void sc_ec_scalar_mul(ScEcCurve c, ScEcPoint r, ScEcPoint a, List<Tainted int> scalar) {
     // table[i] = i * a, for i = 0..15.
     List<ScEcPoint> table = new List<ScEcPoint>();
     table.push(sc_ec_point_identity(c));
@@ -247,11 +247,11 @@ void sc_ec_scalar_mul(ScEcCurve c, ScEcPoint r, ScEcPoint a, List<int> scalar) {
     }
     ScEcPoint acc = sc_ec_point_identity(c);
     ScEcPoint sel = sc_ec_point_identity(c);
-    int n = scalar.len();
+    Tainted int n = scalar.len();
     for (int w = 0; w < 2 * n; w += 1) {
         for (int d = 0; d < 4; d += 1) { sc_ec_point_double(c, acc, acc); }
-        int byte = scalar[w / 2];
-        int nib = (byte >>> (4 * (1 - (w % 2)))) & 15;
+        Tainted int byte = scalar[w / 2];
+        Tainted int nib = (byte >>> (4 * (1 - (w % 2)))) & 15;
         sc_ec_point_copy(sel, table[0]);
         for (int j = 1; j < 16; j += 1) { sc_ec_point_cmov(sel, table[j], sc_ec_ct_eq(j, nib)); }
         sc_ec_point_add(c, acc, acc, sel);
@@ -265,15 +265,15 @@ void sc_ec_scalar_mul(ScEcCurve c, ScEcPoint r, ScEcPoint a, List<int> scalar) {
 }
 
 // -1 if a is the identity (Z = 0), else 0.
-int sc_ec_point_is_identity(ScEcPoint a) {
+Tainted int sc_ec_point_is_identity(ScEcPoint a) {
     return sc_ec_is_zero(a.z);
 }
 
 // The affine coordinates of a non-identity point, out of Montgomery form: x and y each
 // k limbs, fully reduced. For the identity both are 0 (Z^-1 is then 0); callers check
 // sc_ec_point_is_identity first. Constant time (the inversion's exponent is public).
-void sc_ec_point_affine(ScEcCurve c, List<int> x, List<int> y, ScEcPoint a) {
-    List<int> zi = sc_ec_zero(c.p.k);
+void sc_ec_point_affine(ScEcCurve c, List<Tainted int> x, List<Tainted int> y, ScEcPoint a) {
+    List<Tainted int> zi = sc_ec_zero(c.p.k);
     sc_ec_mod_inv(c.p, zi, a.z);
     sc_ec_mod_mul(c.p, x, a.x, zi);
     sc_ec_mod_from_mont(c.p, x, x);
@@ -285,7 +285,7 @@ void sc_ec_point_affine(ScEcCurve c, List<int> x, List<int> y, ScEcPoint a) {
 
 // The point with affine coordinates (x, y), given as limbs below p (plain form), with
 // Z = 1. Does not check that it is on the curve; see sc_ec_on_curve.
-ScEcPoint sc_ec_point_from_affine(ScEcCurve c, List<int> x, List<int> y) {
+ScEcPoint sc_ec_point_from_affine(ScEcCurve c, List<Tainted int> x, List<Tainted int> y) {
     ScEcPoint pt = sc_ec_point_identity(c);
     sc_ec_mod_to_mont(c.p, pt.x, x);
     sc_ec_mod_to_mont(c.p, pt.y, y);
@@ -294,13 +294,13 @@ ScEcPoint sc_ec_point_from_affine(ScEcCurve c, List<int> x, List<int> y) {
 }
 
 // True if (x, y), given as limbs below p (plain form), satisfies y^2 = x^3 - 3x + b.
-bool sc_ec_on_curve(ScEcCurve c, List<int> x, List<int> y) {
+Tainted bool sc_ec_on_curve(ScEcCurve c, List<Tainted int> x, List<Tainted int> y) {
     ScEcMod f = c.p;
-    List<int> xm = sc_ec_zero(f.k);
-    List<int> ym = sc_ec_zero(f.k);
-    List<int> lhs = sc_ec_zero(f.k);
-    List<int> rhs = sc_ec_zero(f.k);
-    List<int> t = sc_ec_zero(f.k);
+    List<Tainted int> xm = sc_ec_zero(f.k);
+    List<Tainted int> ym = sc_ec_zero(f.k);
+    List<Tainted int> lhs = sc_ec_zero(f.k);
+    List<Tainted int> rhs = sc_ec_zero(f.k);
+    List<Tainted int> t = sc_ec_zero(f.k);
     sc_ec_mod_to_mont(f, xm, x);
     sc_ec_mod_to_mont(f, ym, y);
     sc_ec_mod_mul(f, lhs, ym, ym);
@@ -319,22 +319,22 @@ bool sc_ec_on_curve(ScEcCurve c, List<int> x, List<int> y) {
 // the identity), and the point is on the curve. The order check n*Q = O is not needed:
 // the cofactor of P-256 and P-384 is 1, so every curve point other than the identity
 // has order n. The key is public, so this function may branch.
-bool sc_ec_public_key_valid(ScEcCurve c, List<int> qx, List<int> qy) {
+Tainted bool sc_ec_public_key_valid(ScEcCurve c, List<Tainted int> qx, List<Tainted int> qy) {
     if (qx.len() != c.bytes || qy.len() != c.bytes) { return false; }
     for (int i = 0; i < c.bytes; i += 1) {
         if (qx[i] < 0 || qx[i] > 255 || qy[i] < 0 || qy[i] > 255) { return false; }
     }
-    List<int> x = sc_ec_bytes_limbs(qx, c.p.k);
-    List<int> y = sc_ec_bytes_limbs(qy, c.p.k);
+    List<Tainted int> x = sc_ec_bytes_limbs(qx, c.p.k);
+    List<Tainted int> y = sc_ec_bytes_limbs(qy, c.p.k);
     if (sc_ec_lt(x, c.p.m) == 0 || sc_ec_lt(y, c.p.m) == 0) { return false; }
     return sc_ec_on_curve(c, x, y);
 }
 
 // -1 if the big-endian scalar d (c.bytes bytes 0..255) is in [1, n - 1], else 0,
 // in constant time.
-int sc_ec_scalar_in_range(ScEcCurve c, List<int> d) {
-    List<int> v = sc_ec_bytes_limbs(d, c.n.k);
-    int ok = sc_ec_lt(v, c.n.m) & (~sc_ec_is_zero(v));
+Tainted int sc_ec_scalar_in_range(ScEcCurve c, List<Tainted int> d) {
+    List<Tainted int> v = sc_ec_bytes_limbs(d, c.n.k);
+    Tainted int ok = sc_ec_lt(v, c.n.m) & (~sc_ec_is_zero(v));
     sc_ec_wipe(v);
     return ok;
 }

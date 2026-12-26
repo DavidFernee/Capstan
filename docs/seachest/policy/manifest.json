@@ -439,6 +439,13 @@
       "limit": "SEACHEST_PBKDF2_REG_SHORT_OUTPUT",
       "reason": "selects-a-limit",
       "subject": "length"
+    },
+    {
+      "compare": ">",
+      "function": "seachest_session_charge",
+      "limit": "SEACHEST_SESSION_FLOOR",
+      "reason": "selects-an-allowance-charge",
+      "subject": "live"
     }
   ],
   "indicator": [
@@ -1043,6 +1050,70 @@
       ],
       "keyPurpose": "key-establishment"
     },
+    "kem-secret": {
+      "algorithms": [
+        "CTR_DRBG",
+        "ENTROPY",
+        "KAS-ECC-SSC",
+        "KDA-OneStep",
+        "ML-KEM-1024",
+        "SHA2-384",
+        "SHA3-256",
+        "SHA3-512",
+        "SHAKE128",
+        "SHAKE256"
+      ],
+      "bounds": {
+        "ciphertextBytes": {
+          "limit": {
+            "expression": "seachest_kem_ct_len(kind)"
+          },
+          "refuse": "!=",
+          "subject": "ciphertext.len()",
+          "unit": "bytes"
+        },
+        "infoBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_INFO",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "info.len()",
+          "unit": "bytes"
+        },
+        "longSecretBytes": {
+          "limit": {
+            "constant": "SEACHEST_LONG_SECRET_BYTES",
+            "value": 48
+          },
+          "refuse": "!=",
+          "subject": "length",
+          "unit": "bytes"
+        },
+        "publicKeyBytes": {
+          "limit": {
+            "expression": "seachest_kem_public_len(kind)"
+          },
+          "refuse": "!=",
+          "subject": "public_key.len()",
+          "unit": "bytes"
+        },
+        "shortSecretBytes": {
+          "limit": {
+            "constant": "SEACHEST_SECRET_BYTES",
+            "value": 32
+          },
+          "refuse": "!=",
+          "subject": "length",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_kem_encapsulate_secret",
+        "seachest_kem_decapsulate_secret"
+      ],
+      "keyPurpose": null
+    },
     "mac": {
       "algorithms": [
         "HMAC-SHA2",
@@ -1340,6 +1411,166 @@
       ],
       "keyPurpose": "digital-signature"
     },
+    "secret-aead-key": {
+      "algorithms": [
+        "AES-256-GCM",
+        "HKDF",
+        "HMAC-SHA2",
+        "SHA2-256",
+        "SHA2-384",
+        "SHA2-512"
+      ],
+      "bounds": {
+        "infoBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_INFO",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "info.len()",
+          "unit": "bytes"
+        },
+        "keyBytes": {
+          "limit": {
+            "literal": 32
+          },
+          "refuse": "!=",
+          "subject": "secret.cell.bytes.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_aead_key_from_secret",
+        "seachest_aead_key_derive"
+      ],
+      "keyPurpose": null
+    },
+    "secret-kdf": {
+      "algorithms": [
+        "HKDF",
+        "HMAC-SHA2",
+        "SHA2-256",
+        "SHA2-384",
+        "SHA2-512"
+      ],
+      "approved": false,
+      "bounds": {
+        "infoBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_INFO",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "info.len()",
+          "unit": "bytes"
+        },
+        "inputSecretsMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_SECRET_PARTS",
+            "value": 8
+          },
+          "refuse": ">",
+          "subject": "inputs.len()",
+          "unit": "secrets"
+        },
+        "inputSecretsMin": {
+          "limit": {
+            "literal": 1
+          },
+          "refuse": "<",
+          "subject": "inputs.len()",
+          "unit": "secrets"
+        },
+        "longSecretBytes": {
+          "limit": {
+            "constant": "SEACHEST_LONG_SECRET_BYTES",
+            "value": 48
+          },
+          "refuse": "!=",
+          "subject": "length",
+          "unit": "bytes"
+        },
+        "messageBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_KDF_INPUT",
+            "value": 65536
+          },
+          "refuse": ">",
+          "subject": "msg.len()",
+          "unit": "bytes"
+        },
+        "outputHashBytesMax": {
+          "limit": {
+            "expression": "255 * (alg / 8)"
+          },
+          "refuse": ">",
+          "subject": "total",
+          "unit": "bytes"
+        },
+        "outputSecretsMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_SECRET_PARTS",
+            "value": 8
+          },
+          "refuse": ">",
+          "subject": "parts.len()",
+          "unit": "secrets"
+        },
+        "outputSecretsMin": {
+          "limit": {
+            "literal": 1
+          },
+          "refuse": "<",
+          "subject": "parts.len()",
+          "unit": "secrets"
+        },
+        "shortSecretBytes": {
+          "limit": {
+            "constant": "SEACHEST_SECRET_BYTES",
+            "value": 32
+          },
+          "refuse": "!=",
+          "subject": "length",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_hkdf_secrets",
+        "seachest_hmac_secret",
+        "seachest_secret_copy"
+      ],
+      "keyPurpose": "key-derivation"
+    },
+    "secret-session": {
+      "algorithms": [],
+      "bounds": {
+        "sessionSecretsMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_SESSION_SECRETS",
+            "value": 8192
+          },
+          "refuse": ">",
+          "subject": "secrets",
+          "unit": "secrets"
+        },
+        "sessionSecretsMin": {
+          "limit": {
+            "literal": 0
+          },
+          "refuse": "<",
+          "subject": "secrets",
+          "unit": "secrets"
+        }
+      },
+      "functions": [
+        "seachest_session_close",
+        "seachest_session_has_room",
+        "seachest_session_live",
+        "seachest_session_open",
+        "seachest_session_reserve"
+      ],
+      "keyPurpose": null
+    },
     "self-test": {
       "algorithms": [
         "AES-256-CMAC",
@@ -1597,6 +1828,36 @@
       ],
       "keyPurpose": null
     },
+    "test-secrets": {
+      "algorithms": [],
+      "approved": false,
+      "bounds": {
+        "longSecretBytes": {
+          "limit": {
+            "constant": "SEACHEST_LONG_SECRET_BYTES",
+            "value": 48
+          },
+          "refuse": "!=",
+          "subject": "length",
+          "unit": "bytes"
+        },
+        "shortSecretBytes": {
+          "limit": {
+            "constant": "SEACHEST_SECRET_BYTES",
+            "value": 32
+          },
+          "refuse": "!=",
+          "subject": "length",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_secret_import_for_test",
+        "seachest_derived_seals_for_test",
+        "seachest_preset_derived_seals_for_test"
+      ],
+      "keyPurpose": "key-derivation"
+    },
     "wrap-key": {
       "algorithms": [
         "AES-256-KW",
@@ -1640,7 +1901,8 @@
         "seachest_signing_key_zeroise",
         "seachest_kem_key_zeroise",
         "seachest_wrap_key_zeroise",
-        "seachest_cmac_key_zeroise"
+        "seachest_cmac_key_zeroise",
+        "seachest_secret_zeroise"
       ],
       "keyPurpose": null,
       "stateOnly": [
