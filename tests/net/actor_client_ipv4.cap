@@ -10,6 +10,12 @@ T given<T>(T? it) {
     return given(it);
 }
 
+// A length as the program's own text.
+string num(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
+    return "?";
+}
+
 string scenario_named(Tainted name) {
     string all = "echo refused silent noread oversized close order revoke stop alone big";
     int from = 0;
@@ -68,7 +74,7 @@ actor struct Main limits { io: 9, replies: 9, heap: 64 << 20 } {
         NetDeadline d = net_deadline_after(self.clock, 5000);
         self.started(start_tcp_connect(s, d, reply_to(connected)));
         if (self.scenario == "echo" || self.scenario == "refused" || self.scenario == "alone") {
-            self.started(start_tcp_send(s, "ping", d, reply_to(sent)));
+            self.started(start_tcp_send(s, bytes("ping"), d, reply_to(sent)));
             self.started(start_tcp_receive(s, 4, d, reply_to(got)));
         }
         if (self.scenario == "big") {
@@ -76,16 +82,16 @@ actor struct Main limits { io: 9, replies: 9, heap: 64 << 20 } {
             List<string> numbers = new List<string>();
             for (int i = 0; i < 150000; i += 1) { numbers.push(int_to_str(i)); }
             string all = join(numbers, ",");
-            for (int i = 0; i < 7; i += 1) { self.started(start_tcp_send(s, all, d, reply_to(sent))); }
+            for (int i = 0; i < 7; i += 1) { self.started(start_tcp_send(s, bytes_of_text(all), d, reply_to(sent))); }
             self.started(start_tcp_receive(s, 4, d, reply_to(got)));
         }
         if (self.scenario == "order") {
             // What sends goes in order, and does not wait for what receives.
             self.started(start_tcp_receive(s, 4, d, reply_to(got)));
             self.started(start_tcp_receive(s, 64, net_deadline_after(self.clock, 1000), reply_to(got)));
-            self.started(start_tcp_send(s, "p", d, reply_to(sent)));
-            self.started(start_tcp_send(s, "in", d, reply_to(sent)));
-            self.started(start_tcp_send(s, "g", d, reply_to(sent)));
+            self.started(start_tcp_send(s, bytes("p"), d, reply_to(sent)));
+            self.started(start_tcp_send(s, bytes("in"), d, reply_to(sent)));
+            self.started(start_tcp_send(s, bytes("g"), d, reply_to(sent)));
         }
         if (self.scenario == "noread") { while (self.chunk.len() < 1048576) { self.chunk = self.chunk + self.chunk; } }
     }
@@ -110,10 +116,10 @@ actor struct Main limits { io: 9, replies: 9, heap: 64 << 20 } {
             NetDeadline soon = net_deadline_after(self.clock, 500);
             // More than the kernel holds: the first times out in the middle, and no other is sent.
             self.started(start_timer(self.clock, 100, reply_to(tick)));
-            for (int i = 0; i < 7; i += 1) { self.started(start_tcp_send(self.s, self.chunk, soon, reply_to(flood))); }
+            for (int i = 0; i < 7; i += 1) { self.started(start_tcp_send(self.s, bytes_of_text(self.chunk), soon, reply_to(flood))); }
         }
         if (self.scenario == "oversized") {
-            self.started(start_tcp_send(self.s, "x", net_deadline_after(self.clock, 2000), reply_to(sent)));
+            self.started(start_tcp_send(self.s, bytes("x"), net_deadline_after(self.clock, 2000), reply_to(sent)));
             self.started(start_tcp_receive(self.s, 4096, net_deadline_after(self.clock, 2000), reply_to(got)));
         }
         if (self.scenario == "close") { self.started(start_tcp_receive(self.s, 4096, net_deadline_after(self.clock, 2000), reply_to(got))); }
@@ -124,7 +130,7 @@ actor struct Main limits { io: 9, replies: 9, heap: 64 << 20 } {
         if (self.scenario == "stop") {
             // What it asked for ends with it: the program does not wait a minute for the peer.
             self.started(start_tcp_receive(self.s, 4096, net_deadline_after(self.clock, 60000), reply_to(got)));
-            self.started(start_tcp_send(self.s, "x", net_deadline_after(self.clock, 60000), reply_to(sent)));
+            self.started(start_tcp_send(self.s, bytes("x"), net_deadline_after(self.clock, 60000), reply_to(sent)));
             set_exit_status(0);
             stop();
         }
@@ -132,7 +138,7 @@ actor struct Main limits { io: 9, replies: 9, heap: 64 << 20 } {
     behaviour tick(Answer<int> _a) {
         self.note("t");
         if (self.scenario == "silent" && self.log == "c0 t ") {
-            self.started(start_tcp_send(self.s, "x", net_deadline_after(self.clock, 2000), reply_to(sent)));
+            self.started(start_tcp_send(self.s, bytes("x"), net_deadline_after(self.clock, 2000), reply_to(sent)));
         }
     }
     behaviour end_it(Answer<int> _a) { host_close(self.auth); }
@@ -160,7 +166,7 @@ actor struct Main limits { io: 9, replies: 9, heap: 64 << 20 } {
                     if (text.len() == 0) { self.note("r."); }
                     else if (text == "pong") { self.note("pong"); }
                     else if (text == "bye") { self.note("bye"); }
-                    else { self.note("r" + int_to_str(text.len())); }
+                    else { self.note("r" + num(text.len())); }
                 } else {
                     self.note("r" + int_to_str(net_status(self.s)));
                 }
@@ -171,7 +177,7 @@ actor struct Main limits { io: 9, replies: 9, heap: 64 << 20 } {
         if (self.scenario == "echo" && self.log == "c0 s0 pong ") {
             self.started(start_tcp_receive(self.s, 4, net_deadline_after(self.clock, 5000), reply_to(got)));
             host_close(self.s);
-            self.started(start_tcp_send(self.s, "late", net_deadline_after(self.clock, 5000), reply_to(sent)));
+            self.started(start_tcp_send(self.s, bytes("late"), net_deadline_after(self.clock, 5000), reply_to(sent)));
         }
     }
 }

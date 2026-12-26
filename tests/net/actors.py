@@ -23,6 +23,7 @@ ROOT = tcp_client.ROOT
 SCENARIOS = ["echo", "refused", "silent", "noread", "oversized", "close", "order", "revoke", "stop", "alone", "big"]
 CHECKED = {"CAPSTAN_SCHED_VERIFY": "1", "CAPSTAN_GC_STRESS": "1", "CAPSTAN_GC_GEN_VERIFY": "1", "CAPSTAN_GC_VERIFY": "1"}
 SEEDS = (1, 2, 3)
+BUSY = {"CAPSTAN_WORKERS": "4"}      # actor_busy.cap is about what several workers do at once
 # A fault, and a run that must fail with it.
 MUTANTS = (
     ("poll() says that a stream is ready and nobody listens", "j->polled->revents) j->ready = 1;", "j->polled->revents) j->ready = 0;", "echo"),
@@ -44,6 +45,7 @@ NATIVE_MUTANTS = (
     ("a stream closed meanwhile is not noticed", "    if (rt_net_check(s, s.kind) != 0) { size = -1; }\n", "", "revoke"),
     ("an actor stops and its operations stay", "    rt_actor_net_cancel(w, a);\n", "", "stop"),
     ("a stream in use is not kept", "    rt_mark_word(rt_word(RT_D_HELD), stack);\n", "", "alone"),
+    ("what poll() left behind is kept for the streams passed over", "        rt_actor_stream_polled(polls, n, false); ", "        if (w.asleep) { rt_actor_stream_polled(polls, n, false); } ", "busy"),
 )
 
 
@@ -94,17 +96,24 @@ def main():
             text = open(os.path.join(ROOT, ends)).read()
             ends = end + ".cap"
             open(ends, "w").write(text.replace("host_udp(", "host_udp4("))
-        files = sealed.FILES + ["lib/net/sealed_actor.cap", ends]
-        cmds = [[capstanc, "build", "--strict", *extra, "-o", end + ".c"] + files, [cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), end + ".c", "-o", end]]
-        if native:
-            cmds = [[capstanc, "native", "--strict", *extra, "-o", end, "--rt", "lib/native/rt.cap"] + files, ["chmod", "700", end]]
+        busy, busies = os.path.join(tmp, "actor_busy"), "tests/net/actor_busy.cap"
+        if not six:
+            text = open(os.path.join(ROOT, busies)).read()
+            busies = busy + ".cap"
+            open(busies, "w").write(text.replace("host_tcp(", "host_tcp4("))
+
+        def build(files, out, rt="lib/native/rt.cap"):
+            if native:
+                return [[capstanc, "native", "--strict", *extra, "-o", out, "--rt", rt] + files, ["chmod", "700", out]]
+            return [[capstanc, "build", "--strict", *extra, "-o", out + ".c"] + files, [cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), out + ".c", "-o", out]]
+        cmds = build(sealed.FILES + ["lib/net/sealed_actor.cap", ends], end) + build([busies], busy)
         for cmd in cmds:
             r = tcp_client.run(cmd)
             if r.returncode != 0:
-                sys.exit(f"actor_sealed does not compile:\n{r.stdout}{r.stderr}")
+                sys.exit(f"actor_sealed or actor_busy does not compile:\n{r.stdout}{r.stderr}")
         runs = [(name, env) for name in SCENARIOS + ["sealed"] for env in [{}, {"CAPSTAN_WORKERS": "1"}, CHECKED, dict(CHECKED, CAPSTAN_WORKERS="8")] + [dict(CHECKED, CAPSTAN_SCHED_SEED=str(s)) for s in SEEDS]
                 # In a seeded run timers go by a clock of their own, which does not wait for the peer.
-                if not (name == "silent" and "CAPSTAN_SCHED_SEED" in env)]
+                if not (name == "silent" and "CAPSTAN_SCHED_SEED" in env)] + [("busy", BUSY)] * 3
 
         def go(name, env, exe=client):
             env = dict(os.environ, **env)
@@ -116,9 +125,12 @@ def main():
                     return subprocess.run([end] + [tcp_client.peer_text(family, port) for port in relay.ports], capture_output=True, text=True, timeout=60, env=env)
                 finally:
                     relay.close()
-            peer = Peer({"order": "echo", "alone": "echo", "revoke": "silent", "stop": "silent"}.get(name, name), family)
+            if name == "busy" and exe == client:
+                exe = busy
+            peer = Peer({"order": "echo", "alone": "echo", "revoke": "silent", "stop": "silent", "busy": "silent"}.get(name, name), family)
             try:
-                return subprocess.run([exe, name, tcp_client.peer_text(family, peer.port)], capture_output=True, text=True, timeout=20, env=env)
+                named = [] if name == "busy" else [name]
+                return subprocess.run([exe, *named, tcp_client.peer_text(family, peer.port)], capture_output=True, text=True, timeout=20, env=env)
             finally:
                 peer.close()
 
@@ -143,13 +155,13 @@ def main():
             exe = os.path.join(d, "client")
             cmd = [cc, "-I", d] + cflags + ["-I", os.path.join(ROOT, "runtime"), source, "-o", exe]
             if native:
-                cmd = [tester, "native", "--privileged-tests", *extra, "-o", exe, "--rt", changed] + sources
+                cmd = [tester, "native", "--privileged-tests", *extra, "-o", exe, "--rt", changed] + (sources if name != "busy" else [busies])
             r = tcp_client.run(cmd)
             if r.returncode != 0:
                 sys.exit(f"the fault '{what}' does not compile:\n{r.stdout}{r.stderr}")
             os.chmod(exe, 0o700)
             try:
-                return go(name, CHECKED, exe).returncode != 0
+                return go(name, BUSY if name == "busy" else CHECKED, exe).returncode != 0
             except subprocess.TimeoutExpired:
                 return True
 

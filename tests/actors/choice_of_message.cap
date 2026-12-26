@@ -1,0 +1,37 @@
+// expect: fixed text is joined into LogText under a choice that input makes again and again
+// Input chooses which messages are sent: one for each letter would write the letters out in another actor.
+import std "text";
+
+actor struct Writer {
+    LogText line;
+    new () { self.line = ""; }
+    behaviour slash() { self.line = self.line + "\\"; }
+}
+
+void tell(Credit<Writer>? got) {
+    if (let c = got) {
+        match (c.slash()) {
+            case Sent {}
+            case Refused(credit, _kept, _why) { credit.give_back(); }
+        }
+    }
+}
+
+actor struct Main {
+    new (Budget b) {
+        if (let p = b.take_for(Writer)) {
+            match (spawn Writer() with p) {
+                case Spawned(link) {
+                    if (let t = read_line(80)) {
+                        for (int i = 0; i < 80; i += 1) {
+                            if (text_byte(t, i) == 92) { tell(link.credit()); }
+                        }
+                    }
+                    link.release();
+                }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        b.give_back();
+    }
+}

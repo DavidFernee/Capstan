@@ -21,6 +21,15 @@ int pure(int n) { return n * 2 + int_to_str(n).len(); }
 int clocks(MonotonicClock m) { return clock_now_ms(m) + pure(1); }
 string hashes(string s) { if (verify_password(s, hash(s))) { return hash(s); } return ""; }
 
+Bytes bytes_too(Bytes b) {
+    ByteBuffer to = byte_buffer(8);
+    to.push(b.at(0));
+    to.append(b.slice(0, 1));
+    to.set(0, to.at(1));
+    if (b == bytes("x") || to.len() == b.len()) { return b; }
+    return to.freeze();
+}
+
 int asks() { if (let line = read_line(64)) { if (line == "") { return 1; } return 2; } return 0; }  // blocks: asks(), which calls read_line()
 int through() { return asks() + pure(2); }          // blocks: through(), which calls asks(), which calls read_line()
 int deeper() { return through(); }                  // blocks: deeper(), which calls through(), which calls asks()

@@ -1252,6 +1252,10 @@ is not written, returned, stored or joined into a text type under a choice that 
   what the loop leaves in a variable, field or element, even if every pass writes the same constant.
   All instances of one generic function count as that function. What a clock answers counts as input,
   because input can decide how long the program takes.
+- In a program with actors, input can decide which message an actor handles next and how many there are, by
+  what is sent and by how long that takes. So every behaviour, and every constructor but actor Main's, runs as
+  repeated code that input chose, and what the runtime answers (whether a message was sent, a credit was there
+  or a request was refused) counts as input.
 
 The analysis covers the whole program. It is built to refuse more than it must rather than less; it is
 tested, not proved. What to write instead: keep the text `Tainted` and escape it where it is used
@@ -1626,7 +1630,9 @@ claimed to provide that property.
     flows (a branch on labelled data labels what it encloses, and the whole function if the branch
     can leave early; a function called under such a branch labels its heap writes), runs only for
     programs with a public type or route, and refuses to compile if it does not reach a fixpoint
-    within 200 rounds.
+    within 200 rounds. Between actors it follows messages, answers and refusals, the answers of
+    `start_` functions that bring something in, and what an actor can learn from whether it was asked,
+    started, refused or stopped.
 
   Protected handlers already hold a grant, and code reached only from `main` or a test is not
   affected (assumption A1: the operating system authenticates the user who runs `main`).

@@ -314,7 +314,10 @@ def check_way(i, way, tmp, tsan):
         return [f"threads: '{what}' does not build\n{text}"]
     path = os.path.join(HERE, name + ".cap")
     for turn in range(10):
-        status, text, left = run_with([exe], {**VERIFY, "CAPSTAN_WORKERS": str(2 + turn % 3)}, standard_input(path))
+        try:
+            status, text, left = run_with([exe], {**VERIFY, "CAPSTAN_WORKERS": str(2 + turn % 3)}, standard_input(path), 60 if old else 300)
+        except subprocess.TimeoutExpired:      # as in notices(): a broken runtime may never end
+            status, text, left = "none: it did not end", "", []
         good = status == 0 and "data race" not in text and left == leaves(path)
         if not good:
             break

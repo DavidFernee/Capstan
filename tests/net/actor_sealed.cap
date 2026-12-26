@@ -41,14 +41,14 @@ actor struct Main limits { io: 4, replies: 4, heap: 512 << 20 } {
         self.listen_a();
         self.listen_b();
         self.say_a("hello from a");
-        match (sealed_seal(self.b, "hello from b")) {
+        match (sealed_seal(self.b, taint("hello from b"))) {
             case Frame(f) { self.must(start_udp_send(self.cb, f, self.d, reply_to(sent)) == StartOutcome.Started); }
             case Error(_e) { self.must(false); }
         }
     }
-    void must(bool ok) { if (!ok) { self.log = "failed"; } }
+    void must(Tainted bool ok) { if (!ok) { self.log = "failed"; } }
     void say_a(string text) {
-        match (sealed_seal(self.a, text)) {
+        match (sealed_seal(self.a, taint(text))) {
             case Frame(f) { self.must(start_udp_send(self.ca, f, self.d, reply_to(sent)) == StartOutcome.Started); }
             case Error(_e) { self.must(false); }
         }

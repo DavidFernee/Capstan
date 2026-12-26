@@ -70,3 +70,5 @@
   tested. `verification/actor_scheduler.cap` checks how workers wake each other, in every state of small systems.
 - Concurrency L1: `std/actors`, a pool of workers that never sends more than they have room for, and a count of
   the requests that are still open.
+- Input labels (CWE-862) follow what an actor learns without being sent it: which behaviour a branch on outside data
+  asked, refused or stopped, and what a `start_` function's answer brings in.
