@@ -14,10 +14,12 @@ int seen_rgb(Paints p,Carved f,int part,int k){Look_ see=new Look_{r:0,g:0,b:0,r
 // Of tens of thousands of hairs one in so many is kept, at every few places along it, as a strip a little broader than the gap it leaves.
 // Each lies PROUD_OF proud of where it grew, for a straight piece between two places on a round head would pass under the skin. 1/32 mm.
 const int HAIRS=12000;const int STRIP=150;const int PROUD_OF=64;
+// A lock is round, so it faces a little to each side; and no two lie quite alike. Without both, combed hair shines like a helmet. Hundredths.
+const int ROUND=45;
 void strips(Table w,Carved f,Paints p,P3 mid){int many=0;int n=f.pos.len()/6;for(int i=0;i<n;i+=1){if(f.grain[i*6+1]==0){many+=1;}}int every=m_max(many/HAIRS,1);int hair=0;int i=0;
-    while(i<n){int to=i+1;while(to<n&&f.grain[to*6+1]!=0){to+=1;}hair+=1;if(hair%every==0){int step=m_max((to-i)/10,1);int last=-1;for(int e=i;e<to;e+=step){if(e+step>=to){e=to-1;}
+    while(i<n){int to=i+1;while(to<n&&f.grain[to*6+1]!=0){to+=1;}hair+=1;if(hair%every==0){int step=m_max((to-i)/10,1);int last=-1;int lean=(hair*37)%81-40;for(int e=i;e<to;e+=step){if(e+step>=to){e=to-1;}
             P3 a=p3(f.pos[e*6],f.pos[e*6+1],f.pos[e*6+2]);P3 b=p3(f.pos[e*6+3],f.pos[e*6+4],f.pos[e*6+5]);P3 side=one_long(less(b,a));P3 m=p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);int half=STRIP/2;if(e==to-1){half=STRIP/5;}P3 out_=one_long(less(m,mid));int rgb=seen_rgb(p,f,0,e*2);
-            for(int k=-1;k<=1;k+=2){P3 v=along_by(along_by(m,out_,PROUD_OF),side,k*half);w.add($"{v.x},{v.y},{v.z},{out_.x>>6},{out_.y>>6},{out_.z>>6},{rgb},3,0\n");w.corners+=1;}
+            for(int k=-1;k<=1;k+=2){P3 v=along_by(along_by(m,out_,PROUD_OF),side,k*half);P3 n_=one_long(p3(out_.x+side.x*(k*ROUND+lean)/100,out_.y+side.y*(k*ROUND+lean)/100,out_.z+side.z*(k*ROUND+lean)/100));w.add($"{v.x},{v.y},{v.z},{n_.x>>6},{n_.y>>6},{n_.z>>6},{rgb},3,0\n");w.corners+=1;}
             if(last>=0){w.tri.push(last);w.tri.push(last+1);w.tri.push(last+2);w.tri.push(last+1);w.tri.push(last+3);w.tri.push(last+2);}last=w.corners-2;}}i=to;}
     println($"  hair: {many}, one in {every}");}
 // One hand round something of the ship's. mid, along: mm, and thousandths; rad: its thickness, mm. A thick thing keeps the bones of the palm further off, by the flesh it presses on.
