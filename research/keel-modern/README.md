@@ -59,7 +59,7 @@ the neck and on the head. `warmth` runs from 0, a cold wet night, to 1000, a hot
 How often anybody wears anything is supposed, not measured.
 
 For a crowd, an outfit is made once to somebody's own measurements and written down in 20,000 corners or fewer, about a megabyte. The crowd's program moves it with the same bones as the body beneath, so
-it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is stretched below the arms when they are raised.
+it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is drawn out into sharp folds below the arms when they are raised.
 
 ### Shoes
 
