@@ -9,7 +9,7 @@
   image that runs it all in QEMU with a simulated arm.
 - Schooner: programs run in user mode, each in memory of its own at random addresses, for its own time,
   and are stopped by a timer (x86-64, tested on an emulated processor). `capstanc native --program` builds
-  one. `tests/helm/isolation.py` runs 53 hostile programs against it.
+  one. `tests/helm/isolation.py` runs 56 hostile programs against it.
 - HOL: `lib/hol/authority.cap` and `lib/hol/authority_kernel.cap` prove that a Schooner system started
   within its programs' roles stays within them, so only the motion gate can ever reach the motors. The
   proof is about the kernel's operations as `tools/hol_kernel_ops.py` reads them from
@@ -25,3 +25,6 @@
   the limits for a person near for at most ten seconds, and that only a reset starts it again. The proof is
   about the motion gate as `tools/hol_gate_ops.py` reads it from its source; a test checks that reading
   against running gates.
+- Helm: the kernel puts each part of itself at a random address at every start, and refuses a processor
+  that has no random numbers. Its map then holds nothing but those parts, so a stack that overflows, or an
+  address that is wrong, meets unmapped memory. A kernel that uses Seachest is refused for now.

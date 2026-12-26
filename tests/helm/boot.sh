@@ -117,10 +117,10 @@ for lacks in smep smap; do
     if grep -a -q "self-tests" "$tmp/no$lacks.out"; then fail "no$lacks: the kernel ran on such a processor"; fi
 done
 
-# 6. Without a hardware random generator the runtime refuses to run (maps need secure keys).
+# 6. Without a hardware random generator the kernel refuses to run: it cannot put itself at a random place.
 cp "$tmp/helm.elf" "$tmp/nornd.elf"
 st="$(boot nornd max,-rdrand)"
-expect nornd "$st" 207 "capstan: no secure randomness available"
+expect nornd "$st" 5 "Helm: this CPU gives no random numbers; halted"
 
 # 7. Too little memory for the layout: refused from the PVH memory map (H0-C1), before the
 #    stack or the memory region is touched.
@@ -150,29 +150,9 @@ build spin "$ROOT/tests/helm/spin.cap" && {
     expect spin "$st" 7 "Helm: CPU exception; halted"
 }
 
-# 10. No page is both writable and executable, and the code pages are not writable. QEMU's
-#     `info tlb` lists each 2 MiB mapping; flag X means no-execute and W writable.
-if [[ -f "$tmp/spin.elf" ]]; then
-    (sleep 3; printf 'info tlb\nquit\n') | timeout 60 "$QEMU" -cpu max -m 1G -no-reboot -display none \
-        -serial null -monitor stdio -kernel "$tmp/spin.elf" >"$tmp/tlb.txt" 2>&1 || :
-    if out="$($PY - "$tmp/tlb.txt" "$tmp/spin.elf" <<'PYEOF'
-import re, struct, sys
-pages = {}
-for line in open(sys.argv[1], errors="replace"):
-    m = re.match(r"^([0-9a-f]{16}): ([0-9a-f]{16}) (\S{9})\s*$", line.strip())
-    if m:
-        pages[int(m.group(1), 16)] = m.group(3)
-d = open(sys.argv[2], "rb").read()
-text_end = 0x400000 + struct.unpack_from("<Q", d, 64 + 32)[0]
-assert len(pages) >= 500, "only %d mappings listed" % len(pages)
-for va, f in pages.items():
-    assert not (f.endswith("W") and not f.startswith("X")), "page %#x is writable and executable" % va
-    if 0x400000 <= va < text_end:
-        assert not f.endswith("W") and not f.startswith("X"), "code page %#x is %s" % (va, f)
-print("%d mappings, none writable and executable" % len(pages))
-PYEOF
-)"; then pass; else fail "page permissions: $out"; fi
-fi
+# 10. At every start each part of the kernel is at another random place, nothing else is mapped, no page is
+#     both writable and executable, and the processor's protections are on, by QEMU's own account.
+if out="$($PY "$ROOT/tests/helm/kernel_places.py" "$tmp/helm.elf" "$QEMU" 2>&1)"; then pass; else fail "the kernel's places: $out"; fi
 
 # 11. The robot image starts from a checked plan and refuses an insecure one. Its eight programs run in
 #     memory of their own and reach each other only through the kernel's messages. A planner overruns, a
@@ -209,4 +189,4 @@ if [[ -n "$missing" ]]; then
     echo "the ARM memory maps were not tried ($missing); the other $passed checks pass"
     exit 3
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, no writable executable page, a robot whose programs each run in memory of their own, hostile programs kept in, page tables that keep programs apart on x86-64 and on 64-bit ARM)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, hostile programs kept in, page tables that keep programs apart on x86-64 and on 64-bit ARM)"
