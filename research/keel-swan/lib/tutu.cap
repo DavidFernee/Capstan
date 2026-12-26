@@ -7,12 +7,12 @@
 // distance from its neighbours; and it is put outside any part of her or the floor that it has come into. The layers are then hung from the sheet, each a little
 // lower and shorter than the one above, with ruffles of its own. Two hundred steps a second. Stiffness and damping are set by eye.
 export const int RINGS=9;export const int AROUND=64;const int FINE_R=16;const int FINE_A=384;const int U=128;      // U: finer units, to one of 1/32 mm
-export const int NETS=6;const int GIRTHS=9;const int HIPS_LOW=-90;const int HIPS_HIGH=110;const int HIPS_AT=6;const int CHEST_LOW=-240;const int CHEST_HIGH=210;const int CHEST_AT=10;const int MOST_ASIDE=8;const int FLING=2;
+export const int NETS=6;const int GIRTHS=9;const int HIPS_LOW=-90;const int HIPS_HIGH=110;const int HIPS_AT=6;const int CHEST_LOW=-240;const int CHEST_HIGH=210;const int CHEST_AT=10;const int MOST_ASIDE=8;const int FLING=2;const int TIPS_OVER=1200;const int SADDLES=0;
 export struct Bar_ { P3 a;P3 b;int ra;int rb; }
-export struct Tutu { int per;List<int> rest;List<int> x;List<int> v;List<int> last;List<int> spoke;List<int> hoop;int plumes;List<int> f;List<int> g;List<Bar_> were;List<int> sides;
+export struct Tutu { int per;List<int> rest;List<int> x;List<int> v;List<int> last;List<int> spoke;List<int> hoop;int plumes;List<int> f;List<int> g;List<Bar_> were;List<int> sides;List<int> tilt;
     P3 at_(List<int> l,int i){return p3(l[i*3],l[i*3+1],l[i*3+2]);}
     void wanted(At_ h,List<int> o){for(int i=0;i<RINGS*AROUND;i+=1){P3 p=h.put(self.rest[i*3],self.rest[i*3+1],self.rest[i*3+2]);o[i*3]=p.x*U;o[i*3+1]=p.y*U;o[i*3+2]=p.z*U;}}
-    void settle(Rig r){self.were=new List<Bar_>();self.sides=new List<int>(2,0);self.wanted(r.pelvis,self.x);for(int i=0;i<self.v.len();i+=1){self.v[i]=0;self.last[i]=self.x[i];}for(int k=0;k<60;k+=1){self.on(r,20);}}
+    void settle(Rig r){self.were=new List<Bar_>();self.sides=new List<int>(2,0);self.tilt=new List<int>(5,0);self.wanted(r.pelvis,self.x);for(int i=0;i<self.v.len();i+=1){self.v[i]=0;self.last[i]=self.x[i];}for(int k=0;k<60;k+=1){self.on(r,20);}}
     void hold(int i,int j,int want,int stiff,bool one){List<int> x=self.x;int dx=(x[j*3]-x[i*3])>>4;int dy=(x[j*3+1]-x[i*3+1])>>4;int dz=(x[j*3+2]-x[i*3+2])>>4;int l=m_max(whole_root_(dx*dx+dy*dy+dz*dz),1);int by=(l*16-want)*stiff/1024;int a=dx*by/l;int b=dy*by/l;int c=dz*by/l;if(one){a=a*2;b=b*2;c=c*2;}else{x[i*3]=x[i*3]+a;x[i*3+1]=x[i*3+1]+b;x[i*3+2]=x[i*3+2]+c;}x[j*3]=x[j*3]-a;x[j*3+1]=x[j*3+1]-b;x[j*3+2]=x[j*3+2]-c;}
     // Her limbs as tapered bars, a little stouter than they are.
     List<Bar_> limbs(Rig r){List<Bar_> l=new List<Bar_>();int p=self.per;for(int s=0;s<2;s+=1){At_ t=r.thigh[s];At_ k=r.shin[s];At_ u=r.upper[s];At_ f=r.fore[s];At_ h=r.hand[s];l.push(new Bar_{a:t.put(0,-90*p,0),b:k.o,ra:86*p,rb:60*p});l.push(new Bar_{a:k.o,b:r.foot[s].o,ra:60*p,rb:42*p});l.push(new Bar_{a:u.o,b:f.o,ra:52*p,rb:44*p});l.push(new Bar_{a:f.o,b:h.o,ra:42*p,rb:30*p});l.push(new Bar_{a:h.o,b:h.put(0,-160*p,10*p),ra:34*p,rb:28*p});}return l;}
@@ -25,17 +25,26 @@ export struct Tutu { int per;List<int> rest;List<int> x;List<int> v;List<int> la
             for(int turn=0;turn<4;turn+=1){bool still=true;for(int k=0;k<c.len();k+=1){ClothLimb m=c[k];int more=under;if(!m.leg&&m.side<0){more=over+10*p;}if(m.keep(qx,qy,qz,more)){qx=m.x;qy=m.y;qz=m.z;still=false;}}
                 for(int k=0;k<parts.len();k+=1){ClothPart m=parts[k];int more=over;if(k==0){more=m_min(under,24*p);}if(m.keep(qx,qy,qz,more)){qx=m.x;qy=m.y;qz=m.z;still=false;}}if(qy<low){qy=low;still=false;}if(still){break;}any=true;}
             if(any){x[i*3]=qx*U;x[i*3+1]=qy*U;x[i*3+2]=qz*U;}}}
+    // THE DISC. Ten or twelve layers tacked together about a hoop do not bend like one sheet: what lifts the hem on one side tips the whole skirt, and the far side goes down. So the
+    // shape it is drawn back to leans with it, for as long as a limb is against it (`tilt`: how far, across her, along her, and two that bend it like a saddle, then whether it is touched).
+    // Left to itself it goes back to lying level round her hips, and only trembles.
+    int leans(int a,int ring){List<int> t=self.tilt;int an=a*WHOLE_TURN/AROUND;int c=turn_cosine_(an)>>10;int s=turn_sine_(an)>>10;int c2=(c*c-s*s)/1024;int s2=2*c*s/1024;return (t[0]*c+t[1]*s+t[2]*c2+t[3]*s2)/1024*ring/(RINGS-1);}
+    void lean(P3 up,List<int> aim){List<int> x=self.x;List<int> t=self.tilt;List<int> sum=new List<int>(4,0);if(t[4]>0){for(int i=AROUND*3;i<RINGS*AROUND;i+=1){int o=i*3;int a=i%AROUND;int ring=i/AROUND;int off=(((x[o]-aim[o])>>4)*(up.x>>10)+((x[o+1]-aim[o+1])>>4)*(up.y>>10)+((x[o+2]-aim[o+2])>>4)*(up.z>>10))>>6;off=off*ring/(RINGS-1);int an=a*WHOLE_TURN/AROUND;int c=turn_cosine_(an)>>10;int s=turn_sine_(an)>>10;sum[0]=sum[0]+off*c/1024;sum[1]=sum[1]+off*s/1024;sum[2]=sum[2]+off*(c*c-s*s)/1048576;sum[3]=sum[3]+off*c*s/524288;}}
+        // the squares of the rings' shares, 3 to 8 eighths, add up to 199/64
+        for(int k=0;k<4;k+=1){int part=TIPS_OVER;if(k>1){part=SADDLES;}int want=sum[k]*2/AROUND*64/199*part/1024*t[4]/1024;t[k]=t[k]+(want-t[k])/12;}}
     // Her limbs part of the way from where they were to where they are, so that they push the skirt and do not land in it.
     List<Bar_> between(List<Bar_> to,int s,int steps){if(self.were.len()!=to.len()){return to;}List<Bar_> l=new List<Bar_>();for(int i=0;i<to.len();i+=1){Bar_ a=self.were[i];Bar_ b=to[i];l.push(new Bar_{a:p3(a.a.x+(b.a.x-a.a.x)*s/steps,a.a.y+(b.a.y-a.a.y)*s/steps,a.a.z+(b.a.z-a.a.z)*s/steps),b:p3(a.b.x+(b.b.x-a.b.x)*s/steps,a.b.y+(b.b.y-a.b.y)*s/steps,a.b.z+(b.b.z-a.b.z)*s/steps),ra:b.ra,rb:b.rb});}return l;}
     // ms later, with her in this rig.
     void on(Rig r,int ms){int steps=m_max(ms/5,1);int n=RINGS*AROUND;List<int> to=new List<int>(n*3,0);self.wanted(r.pelvis,to);List<int> from=self.last;List<int> x=self.x;List<int> v=self.v;List<Bar_> l=self.limbs(r);List<int> was=new List<int>(n*3,0);
-        for(int s=1;s<=steps;s+=1){for(int i=0;i<n*3;i+=1){was[i]=x[i];int ring=i/(AROUND*3);int go=(to[i]-from[i])/steps;int aim=from[i]+(to[i]-from[i])*s/steps;if(ring==0){x[i]=aim;continue;}
-                int pull=2400/ring+130;int vel=go+(v[i]-go)*985/1000;x[i]=x[i]+vel+(((aim-x[i])*pull)>>16);}
+        P3 up=r.pelvis.way(0,1<<20,0);List<int> aims=new List<int>(n*3,0);
+        for(int s=1;s<=steps;s+=1){for(int i=0;i<n*3;i+=1){aims[i]=from[i]+(to[i]-from[i])*s/steps;}self.lean(up,aims);for(int i=0;i<n;i+=1){int by=self.leans(i%AROUND,i/AROUND)>>4;aims[i*3]=aims[i*3]+((by*(up.x>>8))>>8);aims[i*3+1]=aims[i*3+1]+((by*(up.y>>8))>>8);aims[i*3+2]=aims[i*3+2]+((by*(up.z>>8))>>8);}
+            for(int i=0;i<n*3;i+=1){was[i]=x[i];int ring=i/(AROUND*3);int go=(to[i]-from[i])/steps;int aim=aims[i];if(ring==0){x[i]=aim;continue;}
+                int pull=3400/ring+260;int vel=go+(v[i]-go)*965/1000;x[i]=x[i]+vel+(((aim-x[i])*pull)>>16);}
             for(int e=0;e<3;e+=1){for(int i=AROUND;i<n;i+=1){int a=i%AROUND;int ring=i/AROUND;self.hold(i-AROUND,i,self.spoke[i],440,ring==1);self.hold(i,ring*AROUND+(a+1)%AROUND,self.hoop[ring],200,false);}}
             for(int i=0;i<n*3;i+=1){v[i]=x[i];}self.clear(self.between(l,s,steps),r);
             // She moves the net out of her way and does not fling it: no point is put aside faster than MOST_ASIDE, and it keeps none of what brought it in.
-            for(int i=0;i<n;i+=1){int o=i*3;P3 by=p3((x[o]-v[o])/U,(x[o+1]-v[o+1])/U,(x[o+2]-v[o+2])/U);int far=far_apart(by,p3(0,0,0));int most=MOST_ASIDE*self.per;P3 go=p3((v[o]-was[o])/U,(v[o+1]-was[o+1])/U,(v[o+2]-was[o+2])/U);int in_=0;int lift=0;if(far>0){in_=m_min((go.x*by.x+go.y*by.y+go.z*by.z)/far,0);lift=m_min(far,FLING*self.per);}
-                for(int k=0;k<3;k+=1){int push=x[o+k]-v[o+k];int before=v[o+k];if(far>most){push=push/far*most;x[o+k]=before+push;}v[o+k]=before-was[o+k];if(far>0){v[o+k]=v[o+k]+push/m_min(far,most)*(lift-in_);}}}}
+            int touched=0;for(int i=0;i<n;i+=1){int o=i*3;P3 by=p3((x[o]-v[o])/U,(x[o+1]-v[o+1])/U,(x[o+2]-v[o+2])/U);int far=far_apart(by,p3(0,0,0));int most=MOST_ASIDE*self.per;P3 go=p3((v[o]-was[o])/U,(v[o+1]-was[o+1])/U,(v[o+2]-was[o+2])/U);int in_=0;int lift=0;if(far>0){if(i>=AROUND*3){touched+=1;}in_=m_min((go.x*by.x+go.y*by.y+go.z*by.z)/far,0);lift=m_min(far,FLING*self.per);}
+                for(int k=0;k<3;k+=1){int push=x[o+k]-v[o+k];int before=v[o+k];if(far>most){push=push/far*most;x[o+k]=before+push;}v[o+k]=before-was[o+k];if(far>0){v[o+k]=v[o+k]+push/m_min(far,most)*(lift-in_);}}}self.tilt[4]=self.tilt[4]+(m_min(touched*256,1024)-self.tilt[4])/12;}
         self.were=l;for(int i=0;i<n*3;i+=1){from[i]=to[i];}}
     // The sheet drawn finer: places and slopes. The shares are rounded, so they are divided by what they add up to: by what they should, and the sheet jumps, the more the further she is from the middle of the stage.
     void refine(){List<int> x=self.x;List<int> f=self.f;List<int> g=self.g;int step=FINE_A/AROUND;
@@ -63,7 +72,7 @@ export struct Tutu { int per;List<int> rest;List<int> x;List<int> v;List<int> la
         P3 p=self.at_(l,j0*round_+a0);P3 q=self.at_(l,j0*round_+a1);P3 r=self.at_(l,(j0+1)*round_+a0);P3 s=self.at_(l,(j0+1)*round_+a1);int wp=(1024-u)*(1024-v);int wq=(1024-u)*v;int wr=u*(1024-v);int ws=u*v;return p3((p.x*wp+q.x*wq+r.x*wr+s.x*ws)>>20,(p.y*wp+q.y*wq+r.y*wr+s.y*ws)>>20,(p.z*wp+q.z*wq+r.z*wr+s.z*ws)>>20);}
 }
 // One that has not been cut yet.
-export Tutu bare_tutu(Physique b){int per=PER_MM*(b.tall*1000/1750)/1000;int n=RINGS*AROUND;return new Tutu{per:per,rest:new List<int>(n*3,0),x:new List<int>(n*3,0),v:new List<int>(n*3,0),last:new List<int>(n*3,0),spoke:new List<int>(n,0),hoop:new List<int>(RINGS,0),plumes:0,were:new List<Bar_>(),sides:new List<int>(2,0),f:new List<int>((FINE_R+1)*FINE_A*3,0),g:new List<int>((FINE_R+1)*FINE_A*3,0)};}
+export Tutu bare_tutu(Physique b){int per=PER_MM*(b.tall*1000/1750)/1000;int n=RINGS*AROUND;return new Tutu{per:per,rest:new List<int>(n*3,0),x:new List<int>(n*3,0),v:new List<int>(n*3,0),last:new List<int>(n*3,0),spoke:new List<int>(n,0),hoop:new List<int>(RINGS,0),plumes:0,were:new List<Bar_>(),sides:new List<int>(2,0),tilt:new List<int>(5,0),f:new List<int>((FINE_R+1)*FINE_A*3,0),g:new List<int>((FINE_R+1)*FINE_A*3,0)};}
 // Sewn round her just under the waist, from the body she has in her rest pose, as the skirts of professional dancers of this dance are: lower down, the waist is
 // lost in a long tube of bodice.
 export Tutu tutu(Clay q,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;int n=RINGS*AROUND;Tutu t=bare_tutu(b);q.all_bars();
