@@ -144,7 +144,7 @@ fn hair_lit(colour: vec3f, p: vec3f, t: vec3f, turn: f32, dots: i32) -> vec3f { 
 fn feather_there(g: u32) -> f32 { let t = f32(g & 1023u) / 1000.0; return t; }
 `;
 export const DRAW = SEEN + LIGHT + /* wgsl */`
-struct Out { @builtin(position) at: vec4f, @location(0) @interpolate(perspective, centroid) p: vec3f, @location(1) @interpolate(perspective, centroid) n: vec3f, @location(2) @interpolate(perspective, centroid) colour: vec3f, @location(3) look: vec4f, @location(4) grain: vec3f, @location(5) thread: vec3f, @location(6) @interpolate(flat, either) kind: u32, @location(7) bounce: vec3f, @location(8) rest: vec3f }
+struct Out { @builtin(position) at: vec4f, @location(0) @interpolate(perspective, centroid) p: vec3f, @location(1) @interpolate(perspective, centroid) n: vec3f, @location(2) @interpolate(perspective, centroid) colour: vec3f, @location(3) @interpolate(perspective, centroid) look: vec4f, @location(4) @interpolate(perspective, centroid) grain: vec3f, @location(5) @interpolate(perspective, centroid) thread: vec3f, @location(6) @interpolate(flat, either) kind: u32, @location(7) @interpolate(perspective, centroid) bounce: vec3f, @location(8) @interpolate(perspective, centroid) rest: vec3f }
 fn un_colour(c: u32) -> vec3f { let s = vec3f(f32(c & 2047u) / 2047.0, f32((c >> 11u) & 2047u) / 2047.0, f32(c >> 22u) / 1023.0); return s * s; }
 fn un_look(r: u32) -> vec4f { let s = f32((r >> 8u) & 255u) / 255.0; return vec4f(f32(r & 255u) / 255.0, s * s, f32((r >> 16u) & 255u) / 255.0 * 0.31738, f32(r >> 24u) / 255.0); }
 @vertex fn stand(@builtin(vertex_index) i: u32) -> Out { let v = V[i]; let q = posed[i]; var o: Out; o.p = q.xyz; o.n = un_octa(bitcast<u32>(q.w)); o.at = F.eye * vec4f(q.xyz, 1.0); o.colour = un_colour(v.colour); o.look = un_look(v.look); let k = (v.b >> 16u) & 255u; o.kind = k; let a = un16(v.a); o.rest = vec3f(a.x, a.y, un16(v.b).x);
@@ -161,21 +161,21 @@ fn eye_look(g: vec3f) -> Look { var k: Look; k.rough = 0.07; k.shine = 0.0342; v
   else if (r > 56.0) { let a = atan2(g.y, g.x); let v = (hash1(u32(a * 40.0 + 200.0)) * 0.34 + hash1(u32(a * 17.0 + 700.0)) * 0.1 + 0.45 + (r - 56.0) * 0.002) * 1.25; k.colour = c * v; let grey = dot(k.colour, vec3f(1.0 / 3.0)); k.colour = mix(k.colour, vec3f(grey), 0.12) * 0.64 * (1.0 - clamp((r - iris + 44.0) * 0.02, 0.0, 0.64)); } else { k.colour = vec3f(0.005); }
   k.colour *= 1.0 - clamp((g.y - 30.0) * 0.004, 0.0, 0.48); return k; }
 fn worn(i: Out) -> Look { var k: Look; k.colour = i.colour; k.rough = i.look.x; k.shine = i.look.y; k.sheen = i.look.z; k.through = i.look.w; if (i.kind == 1u) { k.through = 0.0; }
-  let fine = max(length(fwidth(i.rest)), 1.0);
+  let fine = max(length(fwidth(i.rest)), 1.0); let one = max(fwidth(i.grain.x), 1.0);
   if (i.kind == 4u) { let near = clamp((24.0 - fine) / 12.0, 0.0, 1.0); let q = i.rest; if (near > 0.0) { let u = fract((q.x + q.z + q.y * 2.0) / 26.0); let w = fract(q.y / 30.0); if (u < 0.346 || w < 0.267) { k.colour *= 1.0 - 0.07 * near; } } }
-  if (i.kind == 5u) { let s = abs(fract((i.grain.x + 2048.0) / 4096.0) * 4096.0 - 2048.0); if (s < 34.0) { k.colour *= vec3f(0.7, 0.7, 0.71); } else if (s < 230.0) { k.colour *= 1.04 - (230.0 - s) / 6000.0; } }
+  if (i.kind == 5u) { let s = abs(fract((i.grain.x + 2048.0) / 4096.0) * 4096.0 - 2048.0); let sewn = select(clamp((34.0 - s) / one + 0.5, 0.0, 1.0) * min(68.0 / one, 1.0), 0.0, one > 1500.0); if (s < 230.0) { k.colour *= 1.04 - (230.0 - s) / 6000.0; } k.colour *= 1.0 - 0.3 * sewn; }
   if (i.kind == 3u && fine < 40.0) { let b = fract((i.grain.x * 10.0 - abs(i.grain.y) * 1.9 + 4000.0) / 130.0) * 130.0; k.colour += (abs(b - 65.0) - 32.0) * 4.0 / 4096.0 * clamp((40.0 - fine) / 20.0, 0.0, 1.0); }
   if (i.kind == 6u) { k.thread = 0.52; } return k; }
 // Which way it faces whoever looks. Thin stuff is seen from both sides; skin and cloth over her only from without.
 fn facing(n0: vec3f, p: vec3f, thin: bool) -> vec3f { let v = normalize(F.stood - p); var n = normalize(n0); if (thin && dot(n, v) < 0.0) { n = -n; } let look = dot(n, v); if (look < 0.0244) { n = normalize(n + v * (0.028 - look)); } return n; }
 @fragment fn her(i: Out) -> Seen_part { let n = facing(i.n, i.p, i.kind == 3u); let turn = hash2(i.at.xy + F.seed) * 6.2832; var k = worn(i); if (i.kind == 2u) { k = eye_look(i.grain); } var o: Seen_part; o.mask = 15u; if (i.kind == 3u) { o.mask = some_of(feather_covers(i.grain), hash2(i.at.yx + F.seed * 3.7)); if (o.mask == 0u) { discard; } }
   if (i.kind == 7u) { o.other = vec4f(hair_lit(k.colour, i.p, normalize(i.n), turn, 6), 1.0); return o; }
-  let t = normalize(i.thread + vec3f(1e-6)); let s = shine_on(k, i.p, n, n, t, turn, i.kind == 1u, DOTS); let broad = s.broad + F.glow + i.bounce;
-  if (i.kind == 1u) { o.other = vec4f(s.gleam, 1.0); o.flesh = vec4f(broad, 1.0); o.skin = vec4f(k.colour, 1.0); } else { o.other = vec4f(broad * k.colour + s.gleam, 1.0); } return o; }
+  let t = normalize(i.thread + vec3f(1e-6)); let s = shine_on(k, i.p, n, n, t, turn, i.kind == 1u, DOTS); let broad = min(max(s.broad + F.glow + i.bounce, vec3f(0.0)), vec3f(60000.0)); let gleam = min(max(s.gleam, vec3f(0.0)), vec3f(30000.0)); k.colour = max(k.colour, vec3f(0.0));
+  if (i.kind == 1u) { o.other = vec4f(gleam, 1.0); o.flesh = vec4f(broad, 1.0); o.skin = vec4f(k.colour, 1.0); } else { o.other = vec4f(broad * k.colour + gleam, 1.0); } return o; }
 // Net: so thin that most of the light goes by it. All its layers are added up, and how much each lets by multiplied.
 struct Veil { @location(0) sum: vec4f, @location(1) left_: f32 }
-@fragment fn veil(i: Out) -> Veil { let n = facing(i.n, i.p, true); let v = normalize(F.stood - i.p); let k = Look(i.colour, i.look.x, i.look.y, i.look.z, i.look.w, 0.0); let w = min(i.grain.x / max(abs(dot(normalize(i.n), v)), 0.254), 1.0); let s = shine_on(k, i.p, n, n, vec3f(1.0, 0.0, 0.0), hash2(i.at.xy + F.seed) * 6.2832, false, 6); let c = (s.broad + F.glow + i.bounce) * k.colour + s.gleam;
-  let near = pow(max(1.0 - (distance(i.p, F.stood) - distance(F.mid, F.stood) + F.round_) / (2.0 * F.round_), 0.01), 3.0) * 60.0 + 0.01; var o: Veil; o.sum = vec4f(c, 1.0) * w * near; o.left_ = w; return o; }
+@fragment fn veil(i: Out) -> Veil { let n = facing(i.n, i.p, true); let v = normalize(F.stood - i.p); let k = Look(i.colour, i.look.x, i.look.y, i.look.z, i.look.w, 0.0); let w = min(i.grain.x / max(abs(dot(normalize(i.n), v)), 0.254), 1.0); let s = shine_on(k, i.p, n, n, vec3f(1.0, 0.0, 0.0), hash2(i.at.xy + F.seed) * 6.2832, false, 6); let c = clamp((s.broad + F.glow + i.bounce) * k.colour + s.gleam, vec3f(0.0), vec3f(8000.0));
+  let near = pow(max(1.0 - (distance(i.p, F.stood) - distance(F.mid, F.stood) + F.round_) / (2.0 * F.round_), 0.01), 3.0) + 0.0005; var o: Veil; o.sum = vec4f(c, 1.0) * w * near; o.left_ = w; return o; }
 // Hair, each a ribbon that faces whoever looks.
 struct Strand { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) t: vec3f, @location(2) colour: vec3f, @location(3) @interpolate(flat, either) thick: f32, @location(4) @interpolate(flat, either) own: u32 }
 fn hair_at(i: u32) -> vec3f { let h = hair[i]; return (F.head * vec4f(vec3f(un16(h[0]), un16(h[1]).x) / 4.0, 1.0)).xyz; }
