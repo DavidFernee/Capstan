@@ -1,0 +1,7 @@
+// Checks of the light vehicles alone: the ambulance's stretcher, and the helicopter measured with her rotors turning.
+export List<int> own_checks(){int bad=0;int n=0;
+    // The ambulance's stretcher: run out, it stands on the ground on its own wheels, its bed as high as is printed, clear of the step behind her.
+    Rescue u=rescue_of(5,0);List<int> out_=standing_so(u,RAISED);int low=MAX_POS;int front=MAX_POS;for(int i=1;i<u.w.parts.len();i+=1){if(begins_(u.w.parts[i].name,"stretcher")){Span_ r=part_span_(u.w,i,out_);low=m_min(low,r.lo.y);front=m_min(front,r.lo.x);}}int bed=cot_bed(u.w,out_);bad+=noted_("ambulance, stretcher",m_abs(low)<=10&&m_abs(bed-COT_HIGH)<=5&&front<5932,$"wheels at {low} mm, bed at {bed}; {COT_HIGH} printed; her head end still over the step, {5932-front} mm in");n+=1;
+    List<int> l=new List<int>();l.push(bad);l.push(n);return l;}
+// Length over the turning rotors, height, width.
+export P3 flown_size(Machine w,Span_ all_){int dl=0;int dh=all_.hi.y;int dw=0;List<int> shut=w.shut();int tip=0;int fore=0;int mast=w.named("rotor");int aft=w.named("tail rotor");for(int a=0;a<72;a+=1){shut[mast]=a*1000/72;Span_ r=part_span_(w,mast,shut);fore=m_min(fore,r.lo.x);shut[mast]=0;}for(int a=0;a<72;a+=1){Move t=turn_about(p3(13310,3630,0),ALONG_HER,0);P3 v=t.at(p3(13310+1350*m_cos(a*57)/16384,3630+1350*m_sin(a*57)/16384,0));tip=m_max(tip,v.x);dh=m_max(dh,v.y);}dl=tip-fore;dw=all_.hi.z-all_.lo.z;if(aft<0){dl=0;}return p3(dl,dh,dw);}

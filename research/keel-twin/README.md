@@ -292,7 +292,7 @@ The ambulance is the first to be taken further: outline from the maker's drawing
 
 ![The rescue helicopter, open](images/emergency-helicopter.jpg)
 
-What the checks say (`programs/emergency_checks.cap`, 42 pass):
+What the checks say (`programs/emergency_checks.cap`, built once for the fire vehicles and once for the others, 42 pass):
 
 | | Printed | Model |
 |---|---|---|
