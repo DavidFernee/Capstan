@@ -9,7 +9,7 @@ make_ goal_checks $THINGS
 make_ laws_checks $LAWS
 make_ squad_checks $SQUAD_
 make_ match_checks $MATCH
-make_ move_checks $BODIES
+make_ move_checks $MOVED_
 make_ play_checks $PLAY_
 make_ shot_checks $MATCH
 make_ match_told $MATCH
