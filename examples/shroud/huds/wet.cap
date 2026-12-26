@@ -108,6 +108,9 @@ export Hud display_hud(Display o) { return o.h; }
 
 bool narrow(Display o) { return o.h.right - o.h.left < o.h.px(640); }
 
+// Half of a phone's screen, for one of two players: there is room for one line of anything.
+bool short_(Display o) { return o.h.bottom - o.h.top < o.h.px(260); }
+
 // Where thumbs go. They are drawn where the page's buttons are, by the same numbers.
 void lay_spots(Display o) {
     Hud h = o.h;
@@ -272,7 +275,8 @@ void cross(Display o) {
         if (o.v[WET_SIGHTS] != 0) { a = 110; }
         h.line(x - g - l, y, x - g, y, wide, ink, a);
         h.line(x + g, y, x + g + l, y, wide, ink, a);
-        h.line(x, y + g, x, y + g + l, wide, ink, a);
+        // what a hand can do is written just under this when there is little room
+        if (!short_(o)) { h.line(x, y + g, x, y + g + l, wide, ink, a); }
         h.disc(x, y, h.px(1), ink, a);
     }
     if (o.hit_for < 26) {
@@ -302,6 +306,7 @@ void eyes(Display o) {
     int x = h.w / 2;
     int y = h.h / 2;
     int r = h.px(64);
+    if (short_(o)) { r = h.px(32); }
     int half = 7300;
     int ink = OCHRE;
     int a = 240;
@@ -313,6 +318,7 @@ void eyes(Display o) {
     int s = half * k / 1000;
     h.ring(x, y, r, h.px(5), -half, s, ink, a);
     h.ring(x, y, r, h.px(5), half - s, s, ink, a);
+    if (short_(o)) { return; }
     // an eye, opening as he sees more
     int ey = y - r - h.px(17);
     int lid = h.px(2) + h.px(4) * k / 1000;
@@ -430,6 +436,12 @@ void order(Display o) {
     int x = h.left + h.px(24);
     int y = h.top + h.px(40);
     int side = LEFT;
+    Face banner = o.head;
+    Face corner_ = o.body;
+    if (short_(o)) {
+        banner = o.name;
+        corner_ = o.small;
+    }
     int room = int_max(h.w / 2 - compass_wide(o) / 2 - h.left - h.px(70), h.px(140));
     if (narrow(o)) {
         y = h.top + h.px(76);
@@ -440,24 +452,25 @@ void order(Display o) {
         h.strong = a;
         int cx = h.w / 2;
         int cy = h.h * 27 / 100;
+        if (short_(o)) { cy = h.top + h.px(67); }
         int most = int_min(h.right - h.left - h.px(60), h.px(760));
-        room = h.even_room(o.head, o.name, o.order, most);
-        int lead = o.head.size * DOT * 108 / 100;
-        int lines = h.lay(o.head, o.name, o.order, room, cx, cy, MIDDLE, lead, PAPER, OCHRE, 0);
+        room = h.even_room(banner, o.name, o.order, most);
+        int lead = banner.size * DOT * 108 / 100;
+        int lines = h.lay(banner, o.name, o.order, room, cx, cy, MIDDLE, lead, PAPER, OCHRE, 0);
         int w = h.spare[0];
         h.shade(cx - w / 2 + h.px(30), cy - lead * 3 / 5, w - h.px(60), lead * lines, h.px(120), 120);
-        h.lay(o.head, o.name, o.order, room, cx, cy, MIDDLE, lead, PAPER, OCHRE, 255);
+        h.lay(banner, o.name, o.order, room, cx, cy, MIDDLE, lead, PAPER, OCHRE, 255);
         // a line that opens from the middle
         int half = int_min(w / 2, h.px(150)) * ease_out(0, 34, age) / 256;
         int ly = cy + lead * (lines - 1) + h.px(20);
-        h.line(cx - half, ly, cx + half, ly, h.px(2), OCHRE, 255);
+        if (!short_(o)) { h.line(cx - half, ly, cx + half, ly, h.px(2), OCHRE, 255); }
         h.strong = 256;
         return;
     }
     h.strong = clamp((age - stay) * 256 / 20, 0, 256);
-    int lead = o.body.size * DOT * 112 / 100;
-    diamond(h, x + h.px(4), y - o.body.cap / 2, h.px(4), OCHRE, 255);
-    int lines = h.lay(o.body, o.small, o.order, room, x + h.px(18), y, side, lead, PAPER, OCHRE, 245);
+    int lead = corner_.size * DOT * 112 / 100;
+    diamond(h, x + h.px(4), y - corner_.cap / 2, h.px(4), OCHRE, 255);
+    int lines = h.lay(corner_, o.small, o.order, room, x + h.px(18), y, side, lead, PAPER, OCHRE, 245);
     int road = o.v[WET_ROAD];
     if (o.v[WET_MODE] == 2 && road > 0) {
         // the road as a line, and how far down it you are
@@ -556,7 +569,7 @@ void rounds(Display o) {
     if (o.gun.n > 0 && seen > 0) { h.run(o.small, o.gun.cp, 0, o.gun.n, right, y + h.px(30), RIGHT, 0, DUST, seen * 245 / 256); }
     if (o.empty_for > 20 && load == 0 && o.v[WET_SPARE] > 0) {
         int a = breathing(h, 40, 120, 255);
-        h.words(o.name, "Reload", h.w / 2, h.h / 2 + h.px(54), MIDDLE, 0, BLOOD, a);
+        if (short_(o)) { h.words(o.small, "Reload", right, base - h.px(48), RIGHT, 0, BLOOD, a); } else { h.words(o.name, "Reload", h.w / 2, h.h / 2 + h.px(54), MIDDLE, 0, BLOOD, a); }
     }
 }
 
@@ -564,6 +577,7 @@ void wheel(Display o) {
     Hud h = o.h;
     if (h.strong <= 0) { return; }
     int r = h.px(66);
+    if (short_(o)) { r = h.px(48); }
     int x = h.right - h.px(24) - r;
     int y = h.bottom - h.px(18) - r;
     if (h.touch) {
@@ -597,11 +611,16 @@ void asked(Display o) {
     if (a <= 4 || o.offer.n == 0) { return; }
     int x = h.w / 2;
     int y = h.h * 63 / 100;
+    Face f = o.name;
+    if (short_(o)) {
+        y = h.h * 59 / 100;
+        f = o.small;
+    }
     h.strong = a;
-    h.lay(o.name, o.small, o.offer, h.w, x, y, MIDDLE, 0, PAPER, OCHRE, 0);
+    h.lay(f, o.small, o.offer, h.w, x, y, MIDDLE, 0, PAPER, OCHRE, 0);
     int w = h.spare[0];
     h.shade(x - w / 2 + h.px(10), y - h.px(12), w - h.px(20), h.px(12), h.px(46), 135);
-    h.lay(o.name, o.small, o.offer, h.w, x, y + h.px(5) * (256 - a) / 256, MIDDLE, 0, PAPER, OCHRE, 255);
+    h.lay(f, o.small, o.offer, h.w, x, y + h.px(5) * (256 - a) / 256, MIDDLE, 0, PAPER, OCHRE, 255);
     h.strong = 256;
 }
 
@@ -621,6 +640,24 @@ void talk(Display o) {
         }
     } else { most = int_min(most, h.right - h.left - h.px(500)); }
     most = int_max(most, h.px(230));
+    if (short_(o)) {
+        // small, low down, and the name before the words instead of over them
+        most = int_min(h.px(300), h.right - h.left - h.px(40));
+        int thin = h.even_room(o.small, o.small, o.says, most);
+        int down = o.small.size * DOT * 118 / 100;
+        int rows = h.lay(o.small, o.small, o.says, thin, 0, 0, LEFT, down, 0, 0, 0);
+        int across = h.spare[0];
+        int named = 0;
+        if (o.who.n > 0) { named = h.spread(o.small, o.who.cp, 0, o.who.n, 0) + h.px(8); }
+        int from = x - (across + named) / 2;
+        int top = h.bottom - h.px(40) - down * (rows - 1);
+        h.strong = a;
+        h.shade(from + h.px(20), top - h.px(8), across + named - h.px(40), down * (rows - 1) + h.px(6), h.px(50), 150);
+        if (named > 0) { h.run(o.small, o.who.cp, 0, o.who.n, from, top, LEFT, 0, OCHRE, 255); }
+        h.lay(o.small, o.small, o.says, thin, from + named, top, LEFT, down, PAPER, OCHRE, 255);
+        h.strong = 256;
+        return;
+    }
     int room = h.even_room(o.body, o.name, o.says, most);
     int lead = o.body.size * DOT * 118 / 100;
     int lines = h.lay(o.body, o.name, o.says, room, 0, 0, LEFT, lead, 0, 0, 0);
