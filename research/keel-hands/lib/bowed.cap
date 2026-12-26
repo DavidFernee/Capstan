@@ -15,7 +15,7 @@
 export struct Stroked { List<int> place;List<int> speed;List<int> force;List<int> bridge;List<int> lean;List<int> string_;
     Drawn_ drawn_at(int t){int i=m_clamp(t,0,self.place.len()-1);return new Drawn_{string_:self.string_[i],place:self.place[i]/1024,speed:self.speed[i],force:self.force[i],bridge:self.bridge[i],lean:self.lean[i]};}
 }
-int part_of(int u,int whole){return eased_to(m_clamp(u*1024/m_max(whole,1),0,1024),1024);}
+int bowed_part(int u,int whole){return eased_to(m_clamp(u*1024/m_max(whole,1),0,1024),1024);}
 // How much louder than the rest a violin of keel-physics gives each note bowed alike, tenths of a decibel, by its place in the tune: A below, D, E, F sharp, G, A. Heard in the sound itself.
 int rings_out(int midi){if(midi==57){return 26;}if(midi==62){return 105;}if(midi==64){return 17;}if(midi==66){return -70;}if(midi==67){return -49;}return -12;}
 const int EVENS=80;const int SPAN=290;                                 // hundredths of that a player puts right; how many tenths of a decibel there are between the quietest bow and the loudest
@@ -33,7 +33,7 @@ export Stroked heard_(Air_ air,Phrasing p,bool listens){int all=p.ends+700;Strok
     List<int> want=new List<int>(all,0);int leans=0;for(int t=0;t<all;t+=1){int i=p.note_at(t);if(listens){int to=-rings_out(p.l[i].midi)*EVENS/100*1000/SPAN*1024;leans+=(to-leans)/12;}int least=LEAST_BOWED;if(p.thrown){least=0;}want[t]=m_clamp(bowed_level(p,i,t)+leans/1024,least,1000);}
     int n=p.l.len();int i=0;int way=1;int place=900*1024;int done=0;while(i<n){int j=i+1;while(j<n&&(p.l[j].joined||p.l[j].carried)){j+=1;}Said_ first=p.l[i];Said_ last=p.l[j-1];int from=first.at_;int to=last.at_+last.long_-last.rest-last.gap;bool lifts=last.rest>0||j==n;bool lands=i==0||p.l[i-1].rest>0;
         bool stops=!lifts&&last.gap>0&&p.l[j].firm>=STOPS_FROM;int in_=TURN_IN-first.firm*(TURN_IN-16)/1000;int out=TURN_OUT;if(j==n&&last.gap==0){out=520;}else if(lifts&&last.gap==0){out=150;}else if(stops){out=22;}else if(last.gap>0){out=90;}if(j<n||last.gap>0){out=m_min(out,(to-from)*6/10);}if(lands==false&&first.midi==p.l[m_max(i-1,0)].midi&&p.l[m_max(i-1,0)].gap==0){in_=in_*TURNS_LIGHT/100;}if(j<n&&p.l[j].midi==last.midi&&last.gap==0&&!lifts){out=out*TURNS_LIGHT/100;}bool off=p.thrown&&last.gap>0;if(off){stops=false;in_=THROWN_IN;out=THROWN_OUT;}
-        List<int> quick=new List<int>();int far=0;int k=i;for(int t=from;t<to;t+=1){int v=bow_quick(want[t])*part_of(t-from+2,in_)/1024;v=v*part_of(to-t,out)/1024;
+        List<int> quick=new List<int>();int far=0;int k=i;for(int t=from;t<to;t+=1){int v=bow_quick(want[t])*bowed_part(t-from+2,in_)/1024;v=v*bowed_part(to-t,out)/1024;
             if(t-from<STARTS&&first.firm>0){v+=v*first.firm/1000*STARTS_BY/100*(STARTS-t+from)/STARTS;}
             while(k+1<j&&p.l[k+1].at_<=t){k+=1;}int near_=m_min(m_abs(t-p.l[k].at_),EASES_);if(k>i&&p.l[k].carried&&near_<EASES_){v=v*(1024-EASED_BY*(EASES_-near_)/EASES_)/1024;}if(k+1<j&&p.l[k+1].carried&&p.l[k+1].at_-t<EASES_){v=v*(1024-EASED_BY*(EASES_-p.l[k+1].at_+t)/EASES_)/1024;}
             quick.push(v);far+=v*1024/100;}
@@ -42,7 +42,7 @@ export Stroked heard_(Air_ air,Phrasing p,bool listens){int all=p.ends+700;Strok
         for(int t=from;t<to;t+=1){int v=quick[t-from]*saved/1024;place+=way*v*1024/100;b.place[t]=place;b.speed[t]=way*Q_ONE/1000*v;int level=want[t];int near_=bow_near(level);near_=near_*(saved+1024)/2048;int f=bow_weight(level,v,near_);int since=t-from;int left=to-t;
             // The least it lies with; a firm note's weight is there before its speed is.
             int least=60+level*120/1000;if(!p.thrown){least+=LAID_ON;}if(lands&&since<LANDS){least=least*since/LANDS;}if(lifts&&left<LANDS*3){least=least*left/(LANDS*3);}f=m_max(f,least);
-            if(since<BITES){f=m_max(f,bow_weight(level,bow_quick(level),near_)*first.firm/1000*(BITES-since)/BITES*BITE_BY/100);}if(stops&&left<30){f=m_max(f,300+level*400/1000);}if(off){f=f*part_of(left-6,LEAVES_IN)/1024;}if(p.thrown&&since<LEAVES_IN){f=f*part_of(since+2,LEAVES_IN)/1024;}
+            if(since<BITES){f=m_max(f,bow_weight(level,bow_quick(level),near_)*first.firm/1000*(BITES-since)/BITES*BITE_BY/100);}if(stops&&left<30){f=m_max(f,300+level*400/1000);}if(off){f=f*bowed_part(left-6,LEAVES_IN)/1024;}if(p.thrown&&since<LEAVES_IN){f=f*bowed_part(since+2,LEAVES_IN)/1024;}
             b.force[t]=Q_ONE/1000*f;b.bridge[t]=mm_(near_);}
         // In the gap it rests on the string with its weight, and stops it, or hardly at all.
         if(j<n&&!lifts){int next=p.l[j].at_;for(int t=to;t<next;t+=1){int f=12;if(stops){f=300+want[t]*400/1000;}if(off){f=0;}b.force[t]=Q_ONE/1000*f;b.bridge[t]=mm_(bow_near(want[t]));}}
@@ -50,7 +50,7 @@ export Stroked heard_(Air_ air,Phrasing p,bool listens){int all=p.ends+700;Strok
     for(int t=done;t<all;t+=1){b.place[t]=place;}
     // Where the bow is among the strings: it goes from one's height to the next one's about the moment the note changes.
     for(int k=0;k<n;k+=1){int end_=all;if(k+1<n){end_=p.l[k+1].at_;}for(int t=p.l[k].at_;t<end_;t+=1){b.string_[t]=air.l[k].string_;b.lean[t]=air.l[k].string_*1024;}}
-    for(int k=1;k<n;k+=1){int s=air.l[k].string_-air.l[k-1].string_;if(s==0){continue;}int at_=p.l[k].at_;for(int t=at_-OVER_;t<at_+OVER_;t+=1){b.lean[t]=air.l[k-1].string_*1024+s*part_of(t-at_+OVER_,OVER_*2);}}
+    for(int k=1;k<n;k+=1){int s=air.l[k].string_-air.l[k-1].string_;if(s==0){continue;}int at_=p.l[k].at_;for(int t=at_-OVER_;t<at_+OVER_;t+=1){b.lean[t]=air.l[k-1].string_*1024+s*bowed_part(t-at_+OVER_,OVER_*2);}}
     return b;}
 const int THROWN_IN=14;const int THROWN_OUT=24;const int LEAVES_IN=10;          // ms: a thrown bow comes down already moving, and is off the string before it has stopped
 const int TURNS_LIGHT=36;const int TURN_IN=46;const int TURN_OUT=32;const int WEIGHT_MOST=1900;const int BITES=60;const int BITE_BY=105;const int LANDS=26;const int STOPS_FROM=300;const int STARTS=170;const int STARTS_BY=45;const int EASES_=60;const int EASED_BY=620;const int OVER_=28;          // ms; mm/s; thousandths of a newton; hundredths; parts of 1024
