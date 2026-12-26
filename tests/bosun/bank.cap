@@ -45,12 +45,14 @@ export SeachestAeadKey bank_key(SeachestModule m) {
     }
 }
 
-export Bank bank_open() {
+export Bank bank_open() { return bank_with_key(|SeachestModule m| -> SeachestAeadKey { return bank_key(m); }); }
+
+export Bank bank_with_key(fn(SeachestModule) -> SeachestAeadKey key) {
     SeachestModule m = seachest_open();
     LockerDesign<Books> d = locker_design<Books>("bank");
     LockerTable<Books, int, Account> accounts = bank_table<int>(d, "accounts");
     LockerTable<Books, Tainted, Account> by_owner = bank_table<Tainted>(d, "by owner");
-    return new Bank{crypto: m, key: bank_key(m), design: d, accounts: accounts, by_owner: by_owner};
+    return new Bank{crypto: m, key: key(m), design: d, accounts: accounts, by_owner: by_owner};
 }
 
 export Locker<Books> bank_locker(Bank b) {
@@ -91,12 +93,13 @@ export string bank_list(Bank b, LockerCells<Books> cells) {
 
 export string bank_all(Bank b, Locker<Books> l) { return bank_list(b, locker_view(l).scan(b.accounts.all(), 1000)); }
 
-// The position a commit was applied at, -1 for a conflict, -2 for a refusal.
+// The position a commit was applied at, -1 for a conflict, -2 for a refusal, -3 if unknown.
 export int bank_commit(LockerTxn<Books> t) {
     match (locker_commit(t)) {
         case Applied(position) { return position; }
         case Conflict { return -1; }
         case Refused(_why) { return -2; }
+        case Unknown(_why) { return -3; }
     }
 }
 

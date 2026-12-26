@@ -1,16 +1,14 @@
 # Bosun's Locker: the transactional core, v0.1
 
-**Status:** built as a library, in memory; draft for review
+**Status:** built as a library, in memory or in a directory; draft for review
 **Code:** `lib/bosun/locker.cap` **Tests:** `tests/bosun/`
 **Parents:** [architecture](BOSUNS-LOCKER-ARCHITECTURE.md), [transaction semantics](TRANSACTION-HISTORY-SEMANTICS.md), [construction safety](BOSUN-CONSTRUCTION-SAFETY.md)
 
 This is the first working part of Bosun's Locker: typed tables, strictly serializable
-transactions, and a sealed log from which a database is opened again. It is a new module. It does
-not build on the BL1 storage prototype (`lib/bosun/storage.cap`), whose values can be forged.
+transactions, and a sealed log from which a database is opened again, kept in memory or in a
+directory on disk. It is a new module. It does not build on the BL1 storage prototype (`lib/bosun/storage.cap`), whose values can be forged.
 
-It is **not yet a production database**. It keeps nothing on disk: a program's data is gone when the
-program ends, unless something else keeps the log's bytes, and no Capstan library can write them to
-a file today (section 5).
+It is **not yet a production database**: see the limits in section 7.
 
 ## 1. Using it
 
@@ -34,8 +32,13 @@ match (locker_commit(t)) {
     case Applied(position) { ... }
     case Conflict { ... }          // another commit changed what this one read: try again
     case Refused(reason) { ... }   // a limit or a fault: trying again would not help
+    case Unknown(reason) { ... }   // the disk failed: open the database again and look
 }
 ```
+
+`locker_create_in(m, key, design, home)` and `locker_open_in(m, key, design, home, at_least)` keep the
+database in a directory of its own, given as a `Directory` with the rights read, write, create and
+list. `locker_create()` and `locker_open()` keep it in memory. Everything else is the same.
 
 `t.get(accounts.place(7))` and `t.scan(accounts.between(1, 100), 20)` read; `accounts.row()` and
 `accounts.rows()` turn what they give into rows. `locker_view(l)` reads one committed state with no
@@ -53,7 +56,10 @@ program that tries does not compile, and `tests/bosun/reject/` holds one that tr
 | Using a transaction after its end, ending it twice, forgetting it | `LockerTxn` is linear | Compiler |
 | Writing outside a transaction or through a view | No such operation exists | Compiler |
 | Forging a transaction or a cell; reaching the state or the key | The types are opaque | Compiler |
-| Ignoring whether a commit took effect | An enum result cannot be dropped | Compiler |
+| Ignoring whether a commit took effect, or that it may be unknown | An enum result cannot be dropped, and a match names every case | Compiler |
+| A disk of the program's own making, which says a commit is kept when it is not | Only a `Directory` is accepted | Compiler |
+| Writing the database's data to disk unsealed | Only sealed frames reach the disk | No such interface |
+| Two programs writing one database at once | The second to open it ends the first | Check at commit |
 | Trusting stored text | Text comes back as `Tainted` | Compiler |
 | Storing a `Secret` | There is no column for one | Compiler |
 | Weaker isolation, an unsealed log, a check turned off | There are no settings | No such interface |
@@ -64,9 +70,9 @@ program that tries does not compile, and `tests/bosun/reject/` holds one that tr
 | Reading what one table found as a row of another table of the same design | Each result carries its table | Check at `row()` and `rows()` |
 | Adding a table after the database is made | The late table belongs to no database | Check at each operation |
 
-Five of these are run-time checks. A row's values are only known when the program runs, and so is
-whether an operation reached a limit, so the first two stay. The last three are fixed by how the
-program is written, and could be compile errors with language changes (section 5).
+Six of these are run-time checks. A row's values are only known when the program runs, and so is
+whether an operation reached a limit, so the two about rows and halves stay, as does the one about another program. The other three are fixed by how the
+program is written, and could be compile errors with language changes (section 6).
 
 ## 3. Isolation
 
@@ -101,8 +107,9 @@ they stand. `locker_shorten()` does it on request. Positions go on, and transact
 not affected. Rows take at most 8 MiB of the 16 MiB, so a shortened log always has room, and a
 commit that removes rows is never refused for lack of it. What was removed or replaced is no longer
 in the new log; copies of the old one still hold it. The new log is built whole before it takes
-over. A storage device must make that replacement one step, so a log whose starting rows are not
-all there is refused, and never opened as an unfinished write.
+over, and a log whose starting rows are not all there is refused, never opened as an unfinished
+write. The new log also holds the tag that its next commit follows, which is the last commit's, so
+a commit is the same whether or not the log was shortened before it.
 
 `locker_open()` authenticates and checks every frame before any row can be reached. It gives:
 
@@ -121,11 +128,56 @@ log (one bit). The first version of the format
 failed: damage to the seal of the last commit but one passed for an unfinished write and lost two
 commits. Frames now carry the tag they follow, which closes it.
 
-## 5. What has to wait
+## 5. On disk
+
+This needed no change to the compiler or the runtime. A frame is ciphertext, so it is written as
+URL-safe base64 through `escape_log()` and the typed writer for `LogText` (SINK-TYPES-V0.1, S2), into
+files ending in `.log`. The directory holds three others:
+
+| File | Holds |
+|---|---|
+| `starts/P.log` | a log shortened at position P: its first frame and the rows as they stood |
+| `commits/P.log` | the commit at position P |
+| `openers/X.log` | the claim of the one opening that has the database; X is random |
+
+The database is the highest start and the commits after it.
+
+**A crash.** Nothing is written over. The runtime makes a file complete, flushes it, gives it its
+name only if the name is free, and flushes the directory. So a commit's file is whole or not there,
+and `locker_open_in()` never gives `Torn`. `Applied` is said only after all of that.
+
+**A failure.** An error can come after the file has its name, so an error does not say that the
+commit is not there. The answer is then `Unknown`, and that `Locker` takes no more commits. Opening
+the database again shows which it was.
+
+**Two programs.** One opening has the database. To open, a program makes a claim, removes every
+other claim, and only then reads. To commit, it makes the commit's file, and only then looks whether
+its own claim is still there. If it is, no other opening has begun to read, so each that does will
+find the commit. If it is gone, the answer is `Unknown`. Two programs cannot make one position's
+file, because the name is free only once. A transaction that only read is refused if the claim is
+gone, so it never passes off old rows as current. A `LockerView` does not look.
+
+**Shortening** makes the new start first, and removes what it replaces after that. An opening lists
+the commits before the starts, so a start made in between cannot hide them. The log is also
+shortened after 4,096 commits, to keep the number of files down.
+
+**Evidence, not proof.** `tests/bosun/check.py` runs:
+
+- the life of a small database on a disk that the test plays, with each operation in turn failing or
+  being the last before a crash, with its effect and without; with another program opening the
+  database there, committing and shortening; and with the last owner committing, shortening and being
+  killed at each point of another's opening;
+- three real programs on one real directory at once, twelve times one of them killed at a random
+  moment and replaced. Every commit reported as applied must be there, with no update lost.
+
+Nine faults put into the module on purpose (such as looking for the claim before the commit, removing
+the old files first, or allowing files to be written over) are each caught by one or both. No test
+cuts the power: that a flushed file survives it is what the file system and the disk promise.
+
+## 6. What has to wait
 
 | Missing | Needs | Waits for |
 |---|---|---|
-| **Keeping data on disk** | A writer for this format: append, flush, and report failure. `Bytes` and computed text have no writer (SINK-TYPES-V0.1, S2). It goes in `lk_append()` and `lk_shorten()`; the result is then `Durable` and not `Applied` | Compiler and runtime, after trains 4 and 5 |
 | **Several threads** | One actor that owns the Locker. An open Locker is for one thread | Concurrency (v0.7) |
 | **Reading one table's result as another's, refused by the compiler** | Methods with their own type parameters, or parameters that borrow a linear value, so that `get` can say which row type it gives | Language |
 | **Two designs of one type, or a late table, refused by the compiler** | A way to say that a type is used for one value only, or to return a linear value together with another without a type written for each case | Language |
@@ -136,16 +188,24 @@ Possible now, as a library, in this order: secondary indexes and
 unique columns, changing a table's columns (migration), a way to ask whether a commit whose answer
 was lost took effect, and typed joins.
 
-## 6. Limits
+## 7. Limits
 
 - One transaction: 10,000 keys and rows, and 1 MiB of changes. One row: 64 KiB. One key: 255 bytes.
   All rows: 8 MiB, after which only commits that do not add to them are accepted. The log: 16 MiB.
 - Shortening writes every row again, inside the commit that needed the room, so that commit is slow.
 - The whole state is in memory. In one run on a cloud machine, 20,000 one-row commits took 1.3
   seconds, start-up included. That says nothing about a disk.
-- Opening one log twice gives two databases that then differ. Only one can be the real one, and
-  nothing here prevents it: the storage device will have to.
+- On disk, each commit is a file of its own and waits for two flushes. On Linux and macOS only, and
+  not on a file system that can neither refuse to replace a file nor make a hard link. On macOS,
+  `fsync()` does not make the drive empty its own cache, so a power cut there may lose what was
+  reported as applied.
+- A program that may write to the directory can destroy the database, or put an older copy back.
+  Damage is refused and an older copy is found only through `at_least`.
+- Opening one image twice in memory (`locker_open()`) gives two databases that then differ. In a
+  directory, the second opening ends the first.
+- One key is for one database, and seals at most 2^32 times. Seachest counts that only from when a
+  key is loaded, so a database takes at most 134,217,728 commits in its life.
 - Whoever holds the key can write any log. Lengths, positions and the number of commits are visible
   without it.
 - The construction-safety contract's release rule still holds: this is no production or security
-  boundary until storage, its fault model and an outside review are done.
+  boundary until the storage above and its fault model have had an outside review.
