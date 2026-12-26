@@ -1,7 +1,7 @@
 # Inheritance v0.1
 
-**Status:** design proposal for review; nothing here is implemented. Work on the compilers starts only
-after concurrency (#1355) is merged and David has accepted this design.
+**Status:** accepted by David, 27 December 2026 (Melbourne); nothing here is implemented. Work on the compilers
+starts once concurrency (#1355) is merged. Merging that work needs David's yes.
 **Asked for by:** David, 27 December 2026 (Melbourne)
 **Would amend:** [V0.5 design, section 1](../V0.5-DESIGN.md), which leaves inheritance out and gives no reason
 **Judged by:** the principle that vulnerabilities should be inexpressible
@@ -288,7 +288,7 @@ word like "inherits" would wrongly suggest cannot happen.
 
 ## 10. Open
 
-- **David's choices:** accepting the whole design, and later the merge.
+- **For David:** the merge, when it is built.
 - **Protections across time.** A file recording each exported struct's protections, checked in CI, would
   stop a build when one gets weaker. It is useful for every struct and not only for parents, so it is a proposal of
   its own.
