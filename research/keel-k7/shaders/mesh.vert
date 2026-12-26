@@ -64,7 +64,7 @@ void main(){
   float t=uEye.w;
   vArm=0.;if(uSkin){int k=int(aUV.x*65535.+.5),i=k&15,j=(k>>8)&15;vArm=(i>2&&i<7?1.-aUV.y:0.)+(j>2&&j<7?aUV.y:0.);} // how much of it an arm holds: fragment, clothes
   if(uSkin&&m==32&&(int(aUV.x*65535.+.5)&3855)==514){ // the head of somebody that Keel's athletes made: lib/people/made
-    int k=int(aUV.x*65535.+.5),what=(k>>4)&15;if(what==0){float y=1.45+aUV.y*.4,s_=float(k>>12);p=lids(p,s_,.37,false,y);p=expression(p,false,y,1.);}
+    int k=int(aUV.x*65535.+.5),what=(k>>4)&15;if(what==0||what==2){float y=1.45+aUV.y*.4,s_=float(k>>12);p=lids(p,s_,.37,what==2,y);p=expression(p,false,y,1.);}
     p=(uBone[2]*vec4(p,1.)).xyz;n=normalize(mat3(uBone[2])*n);}
   else if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;bool bit=m==20&&p.y>1.505&&(k&3855)==514;int what=bit?(k>>4)&15:0;if(m!=21&&!bit)p+=n*float(k>>12)*uPull[(k>>4)&15]; // a muscle at work stands up under the skin and the sleeve
     if(bit&&what!=1&&what!=4&&what!=7){ // what the piece is: lib/people/face

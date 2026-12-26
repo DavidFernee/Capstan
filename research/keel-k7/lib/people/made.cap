@@ -105,6 +105,10 @@ export void made_head(Soup s,Made m){
             // The lips lie shut with a fold between them, which nobody sees: they are brought together where it begins.
             if(deep==3){continue;}if((deep>0||(up>0&&down>0))&&m_abs(t[0].f)<800&&m_abs(t[1].f)<800&&m_abs(t[2].f)<800){lip_piece(s,m,g,t,1,514+apart*4096);lip_piece(s,m,g,t,-1,514+apart*4096);continue;}}
         s.t.push(g);s.t.push(LIVING);s.t.push(s.paint.len());for(int k=0;k<3;k+=1){int e=m.tri[i+k];int u=m.code[e];int v=m.along_[e];if(what==IS_EYE){u=514+16+apart*4096;v=0;}else if(what==IS_TOOTH){u=514+64;v=0;}else if(u==514){u=514+apart*4096;v=height_code(known_height(m,m.at_[e*3+1],m.at_[e*3+2]));}skin_corner(s,m,e,1,u,v);}}}
+void lash_piece(Soup s,int g,Made m,int rgb,P3 a,P3 b,P3 c,int apart){
+    int eyes=(m.land[0].y+m.land[1].y)/2;s.t.push(g);s.t.push(LIVING);s.t.push(s.paint.len());P3 n=p3(-16384,0,0);int dark=(rgb>>1)&0x7F7F7F;   // lashes are darker than the hair of the head
+    for(int k=0;k<3;k+=1){P3 q=a;if(k==1){q=b;}if(k==2){q=c;}s.t.push(q.x);s.t.push(q.y);s.t.push(q.z);s.t.push(514+32+apart*4096);s.t.push(height_code(66040+q.y-eyes));s.paint.push(dark);s.paint.push(oct16(n.x,n.y,n.z));}
+}
 // Their hair, from the strands it was grown in: each of those kept is drawn as a narrow lock that stands for its neighbours, and the shaders divide that into
 // single hairs and give them to the wind. brim: a hat comes down so far, 1/40 mm; hair within it is not drawn.
 export void made_hair(Soup s,Made m,int brim){
@@ -116,10 +120,12 @@ export void made_hair(Soup s,Made m,int brim){
         int wide=100+m_min(long_/14,150);int stiff=6;int code=2+2*256;bool curled=reach*10<long_*7;if(own){wide=16+4*keep2;code+=256+7*32;}else{if(reach>2400&&!curled){stiff=3;}if(curled){stiff=7;reach=reach/3;}code+=stiff*32+m_clamp(reach/800,0,15)*4096;}
         // Drawn a little proud of the scalp, for a flat piece between two places on a round head would pass under the skin.
         for(int k=0;k<p.len();k+=1){P3 u=p_unit(p_sub(p[k],mid));p[k]=p_add(p[k],u.x*24/16384,u.y*24/16384,u.z*24/16384);}
+        // An eyelash goes with its lid, so it is bound as the lid is. Nothing else grows within 19 mm of the middle of an eye.
+        P3 eye=m.land[0];if((p[0].z>0)!=(eye.z>0)){eye=m.land[1];}bool lash=own&&m_len(p_sub(p[0],eye))<760;int apart=m_clamp(((m_abs(m.land[0].z)+m_abs(m.land[1].z))/2-1160+8)/16,0,15);if(lash){wide=wide*7/10;}
         int steps=m_min(p.len()-1,16);if(own){steps=m_min(3,p.len()-1);}int g=group(s);P3 pa=mid;P3 pb=mid;P3 side=p3(0,0,16384);
         for(int k=0;k<=steps;k+=1){int at_=k*(p.len()-1)/steps;P3 q=p[at_];P3 run=p_unit(p_sub(p[m_min(at_+1,p.len()-1)],p[m_max(at_-1,0)]));P3 x=p_unit(p_cross(run,p_unit(p_sub(q,mid))));if(m_len(x)>8000){if(k>0&&x.x*side.x+x.y*side.y+x.z*side.z<0){x=p3(-x.x,-x.y,-x.z);}side=x;}
             int w=wide*(1024-k*k*520/(steps*steps))/1024/2;P3 a=p_add(q,-side.x*w/16384,-side.y*w/16384,-side.z*w/16384);P3 b=p_add(q,side.x*w/16384,side.y*w/16384,side.z*w/16384);
-            if(k>0){int v0=(k-1)*65535/steps;int v1=k*65535/steps;tri(s,g,HAIR,m.hair[i+2],pa,code,v0,pb,code+16,v0,b,code+16,v1);tri(s,g,HAIR,m.hair[i+2],pa,code,v0,b,code+16,v1,a,code,v1);}pa=a;pb=b;}}
+            if(k>0&&lash){lash_piece(s,g,m,m.hair[i+2],pa,pb,b,apart);lash_piece(s,g,m,m.hair[i+2],pa,b,a,apart);}else if(k>0){int v0=(k-1)*65535/steps;int v1=k*65535/steps;tri(s,g,HAIR,m.hair[i+2],pa,code,v0,pb,code+16,v0,b,code+16,v1);tri(s,g,HAIR,m.hair[i+2],pa,code,v0,b,code+16,v1,a,code,v1);}pa=a;pb=b;}}
 }
 // ---- a shirt with short sleeves ----
 // Cut in one piece on the skin itself, trunk, shoulders and sleeves, so that there is no seam to come open: each corner of the skin is moved out by the looseness
