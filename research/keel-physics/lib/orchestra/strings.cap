@@ -69,9 +69,10 @@ export struct Cord { int fine;int top;int grip;int whole;int pull;int quick;int 
     // How each swing goes at this length, with the bow where it is.
     void set_(Box box){int l=self.stop;int f=q_div(self.quick,2*l);int n=q_to(q_div(self.top,f),1);int cap=q_to(q_div(q_int(S_RATE*self.fine*45/100),f),1);if(n>cap){n=cap;}if(n>MOST_CORD-45){n=MOST_CORD-45;}
         int at=self.place;if(at>l*3/10){at=l*3/10;}int turn=q_mul(PI_,q_div(self.quick,l));int slope=q_div(q_mul(PI_,at),l);int light=q_div(q_mul(2*self.quick,self.quick),q_mul(self.pull,l));int hard=q_div(self.pull,self.quick);int y=0;int dt=S_RATE*self.fine;
-        // An open string is held by the nut. A finger takes more, the more so the less firmly it is down.
-        int soft=qn(23,100000);int skin=0;if(self.stop<self.whole-qn(1,1000)){soft=qn(9,10000);skin=1;if(self.firm<Q_ONE/2){soft+=q_mul(qn(6,100),Q_ONE/2-q_max(self.firm,0));}}
-        for(int k=0;k<n;k+=1){int j=k+1;int q=q_div(j*PI_,l);int bent=q_mul3(self.bend,q,q);int w=q_mul(j*turn,q_sqrt(Q_ONE+bent));int lost=q_div(qn(4,10),w)+bent*5/100+soft+skin*w/33333333+q_div(2*q_mul(hard,box.gives(w)),j*PI_);
+        // An open string is held by the nut. A finger takes more, the more so the less firmly it is down: its flesh drains every swing at much the same pace, SET from 25 plucked notes of a real violin,
+        // whose swings die by a factor of e in 1/(13+w/3,500) seconds. So a finger, not the bow, is what ends a short note.
+        int soft=qn(23,100000);int skin=0;if(self.stop<self.whole-qn(1,1000)){soft=qn(33,100000);skin=q_int(25);if(self.firm<Q_ONE/2){soft+=q_mul(qn(6,100),Q_ONE/2-q_max(self.firm,0));}}
+        for(int k=0;k<n;k+=1){int j=k+1;int q=q_div(j*PI_,l);int bent=q_mul3(self.bend,q,q);int w=q_mul(j*turn,q_sqrt(Q_ONE+bent));int lost=q_div(qn(4,10),w)+bent*5/100+soft+q_div(skin,w)+q_div(2*q_mul(hard,box.gives(w)),j*PI_);
             self.swing(k,w,lost,q_sin((slope*j)%(2*PI_)),light,dt);self.lifts[k]=q_div(j*PI_,q_mul(w,l));y+=q_mul(self.way[k],self.da[k]);}
         // It rolls as well: waves of twist, 5.2 times as quick, that die fast.
         int m=n;if(self.force2>0||self.force>0){int rl=q_mul(light,q_mul(self.rolls,qn(52,10)));for(int k=0;k<40;k+=1){int j=k+1;int w=q_mul(j*turn,qn(52,10));if(w>q_int(125600)){break;}self.swing(m,w,qn(1,30),q_sin((slope*j)%(2*PI_)),rl,dt);self.lifts[m]=0;y+=q_mul(self.way[m],self.da[m]);m+=1;}}

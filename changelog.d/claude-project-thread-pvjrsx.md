@@ -13,3 +13,4 @@
 - Research prototype: Keel works out an umpire's whistle from the player's breath, the jet, the chamber and the pea, and one without a pea from its three pipes.
 - Research prototype: in Keel's physics engine, things that meet too fast for one step to see keep between them the push they brought; before, something light could stop something heavy dead.
 - Research prototype: Keel's clarinet is tuned as a maker tunes one, to within 5 cents on the notes tried with the register key, and its holes open and close smoothly, without clicks.
+- Research prototype: a stopped string on Keel's violin now dies as quickly as a real one does under a fingertip, and the listener sits nearer, so that one note no longer blurs the next.

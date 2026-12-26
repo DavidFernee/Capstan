@@ -126,9 +126,11 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 
 **Live.** `eases()` is a setting for games. As WebAssembly on a cloud machine, with the hall, the violin takes 31% of real time on one core and the clarinet 20%. `web/build.sh` builds it, `web/time.mjs` times it and `web/page.py` makes a page that plays both; in Chromium the page kept up with no gaps. No phone has been tried.
 
-**How loud.** Played softly to loudly by Keel's hands, in the hall, with the listener 4.7 m away (2.4 m in `rows_sound` since 26 December 2026), single notes of the violin run from 54 to 87 dB and of the clarinet from 49 to 84. Before the reed was turned to answer the lips as measured, the clarinet had only 80 to 91.
+**How loud.** Played softly to loudly by Keel's hands, in the hall, with the listener 4.7 m away (1.3 m in `rows_sound` and on the page since 26 December 2026, where a microphone for a soloist stands; at 2.4 m the last note, still in the hall, blurred the pitch of the next for a tenth of a second), single notes of the violin run from 54 to 87 dB and of the clarinet from 49 to 84. Before the reed was turned to answer the lips as measured, the clarinet had only 80 to 91.
 
 **In tune.** The violin's open strings come within 11 cents (hundredths of a semitone), and in a 36-second tune from Keel's hands no note is more than 23 out, the loudest and quickest most. The clarinet's six fingerings with the register key that the tune uses are within 5 cents, where they were 0 to 23 sharp before it was tuned; the same six without the key are 5 to 20 flat, and the open G 32. A real clarinet's twelfths are not true either. Real sustained notes (VSCO 2 CE, a yardstick only) begin within 5 cents of where they settle, half of the time, and within 11 nine times in ten, for the violin; 4 and 7 for the clarinet.
+
+**How a note ends.** A stopped string loses its sound to the fingertip that holds it. Since 26 December 2026 that loss is **set from a real violin**: 25 plucked notes of VSCO 2 CE (the recordings are measured, never heard) whose swings, from 200 to 12,000 a second, die by a factor of e in 1/(13 + w/3,500) seconds, w in radians a second. Before, ours rang about ten times as long in its low tones, and a short stroke took 580 thousandths of a second to fall by 20 dB. In the hall it now takes about 280, where a real solo violin's short strokes, in their own room, take about 185. Open strings were already near the real ones.
 
 **The keys.** No noise of keys, pads or springs is made here. Until 26 December 2026 holes opened and closed in jumps a thousandth of a second apart, and each slurred note began with a click of up to 30 dB over the hiss above 5,000 a second. Fingers now move smoothly between rows, and half of the note changes add nothing there. How loud a real clarinet's keys are at that distance was not found.
 
@@ -138,7 +140,7 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 
 - The clarinet's open G, with every hole open, is 32 cents flat. Real players hold it nearer: [measured at the University of New South Wales](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf). Notes above the written B of its second register have not been tried.
 - After a rest a clarinet note takes about 0.1 seconds to reach half its loudness, and a low note some 20 dB weaker sounds before it for a few hundredths of a second.
-- An open violin string rings long after the bow leaves it, about 8 seconds for the A to fall 60 dB. How heavy the box's swings are is ours, and that sets it. It has not been compared with a real one.
+- An open violin string rings long after the bow leaves it, about 8 seconds for the A to fall 60 dB. How heavy the box's swings are is ours, and that sets it. Beside a real violin's plucked open A and E (VSCO 2 CE), most of its tones die at about the same pace.
 - The violin's wood below 750 a second loses twice as much here as the one it was measured on, which hung from a thread: a chin and a shoulder damp it. That holding does so is measured; twice is supposed.
 - The viola, cello and double bass are the violin's box made larger, which is a guess, and nobody has compared them with real ones.
 - The strings in this library before 26 December 2026 lacked a factor of pi in the string's shape under the bow, which made their tone wrong.
