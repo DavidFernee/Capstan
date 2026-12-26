@@ -256,6 +256,7 @@ int near16_(int a){if(a<0){return -((-a+8)/16);}return (a+8)/16;}
 struct Carrying { Moves neck;Moves head;Moves dock;int now;P3 air;int seed;
     List<Tress> let_go(List<Hank> l,Moves m,int share,int rough,Flesh fl,List<int> bars,int clear,int more,int since){return streamed(l,m,new Air{by:p3(self.air.x*share/100,0,self.air.z),rough:rough,seed:self.seed+more},fl,bars,clear,self.now,since);} }
 const int SETTLES=1100;const int SETTLES_SHORT=640;       // ms by which hair has forgotten how it lay: a tail, a mane
+const int TAIL_AIR=140;                                 // what a tail catches of the air, hundredths of the first guess: set so that at 11 m/s it lies as five filmed horses' tails do (HORSES.md)
 const int BREEZE=700;                                   // a light air from the side, mm a second
 Carrying carrying_(Bones b){int speed=m_max(b.g.mms,b.wind*11000/56000);int round_ms=1000;int many=1;if(b.g.milli>0){round_ms=1000000/b.g.milli;many=24;for(int i=20;i<=32;i+=1){if(round_ms%i<round_ms%many){many=i;}}}
     int every=round_ms/many;Carrying c=new Carrying{neck:moves(every,true),head:moves(every,true),dock:moves(every,true),now:0,air:p3(speed,0,BREEZE),seed:b.h.nature.seed};
@@ -301,14 +302,14 @@ void maned(Scene s,Flesh fl,Horse h,Bones b,int locks){
             P3 r=p3(m.x-dw.y*co/16384*17/16384*k/1000,m.y+dw.x*co/16384*17/16384*k/1000,m.z+si*20/16384*k/1000);
             P3 st=p_unit(p3(dw.x+(-dw.y*co/16384)*34/100,dw.y+(dw.x*co/16384)*34/100-up/30,si*36/100));int l=tl*(690+v*45+dice(id,1)*90/1023)/1000;
             // Loose hair at the outside catches the air; the rest is shielded by its neighbours, and hangs heavier.
-            if(goes){int o=dice(id/2,7);free.push(hank(r,st,l,170+o*o/1023*36/100,v));continue;}
+            if(goes){int o=dice(id/2,7);free.push(hank(r,st,l,(170+o*o/1023*36/100)*TAIL_AIR/100,v));continue;}
             // It is fullest above the hocks and draws in below them.
             Pull w=new Pull{down:1000-up/130+bounce/3,back:26+up*140/10000+b.how.lift*22/100+some(id,3,22),side:swing*62/100+some(id,4,20)-si*(14-up/900)/16384,flutter:up*13/1000+34,phase:t0+c%ring*500+v*2100+some(id,5,3000)+seed_2*4000,stiff:700+dice(id,6)*90/1023};
             g.push(tress(fl,rear,r,st,l,w,4));}
         if(goes){g=go.let_go(free,go.dock,85,260,fl,rear,4,9,SETTLES);}
         fallen_(s,h,new Fall{hold:hold_,t:g},locks*64/10,seed_2+2600+v*50,fine,6+up/5000,330-up/300,p3(4000,3000,0));}
     // Longest of all, the core of it, which shows at the end as a few long wisps.
-    List<Tress> in_side=new List<Tress>();List<Hank> core=new List<Hank>();for(int c=0;c<=5;c+=1){if(goes){core.push(hank(p_mix(d0,d1,300+c*130,1000),p_unit(p3(dw.x,dw.y,some(c+seed_2,61,2500))),tl*(1030+dice(c+seed_2,62)*90/1023)/1000,140+dice(c+seed_2,64)*6/100,0));continue;}in_side.push(tress(fl,rear,p_mix(d0,d1,300+c*130,1000),p_unit(p3(dw.x,dw.y-up/30,some(c+seed_2,61,2500))),tl*(1030+dice(c+seed_2,62)*90/1023)/1000,new Pull{down:1000-up/130+bounce/3,back:26+up*140/10000,side:swing*62/100+some(c+seed_2,63,16),flutter:up*13/1000+34,phase:t0+c*900+seed_2*4000,stiff:720},4));}
+    List<Tress> in_side=new List<Tress>();List<Hank> core=new List<Hank>();for(int c=0;c<=5;c+=1){if(goes){core.push(hank(p_mix(d0,d1,300+c*130,1000),p_unit(p3(dw.x,dw.y,some(c+seed_2,61,2500))),tl*(1030+dice(c+seed_2,62)*90/1023)/1000,(140+dice(c+seed_2,64)*6/100)*TAIL_AIR/100,0));continue;}in_side.push(tress(fl,rear,p_mix(d0,d1,300+c*130,1000),p_unit(p3(dw.x,dw.y-up/30,some(c+seed_2,61,2500))),tl*(1030+dice(c+seed_2,62)*90/1023)/1000,new Pull{down:1000-up/130+bounce/3,back:26+up*140/10000,side:swing*62/100+some(c+seed_2,63,16),flutter:up*13/1000+34,phase:t0+c*900+seed_2*4000,stiff:720},4));}
     if(goes){in_side=go.let_go(core,go.dock,85,260,fl,rear,4,9,SETTLES);}
     fallen_(s,h,new Fall{hold:hold_,t:in_side},locks*3,seed_2+3100,fine,9+up/8000,450,p3(9000,3000,9000));
 }

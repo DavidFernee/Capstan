@@ -12,7 +12,7 @@
 - Keel's charge at Beersheba (`research/keel-1917`): each rider is one of Keel's shared people from head to foot, in a uniform cut to him,
   with his rifle slung over his back. Seat, rein hand, feet and rifles are set beside photographs of the Light Horse.
 - Keel's Walers: manes, forelocks and tails at a trot or faster are moved through time by their weight, the air and the stride
-  (`research/keel-twin/lib/animal/stream.cap`), so they stream, lag and swing. Any animal can use it. How much air a hank catches is supposed.
+  (`research/keel-twin/lib/animal/stream.cap`), so they stream, lag and swing. Any animal can use it. What a tail catches of the air is set beside films of five horses; a mane's is supposed.
 - Keel's Walers: strides a second and the gaps between the feet at a gallop follow measured Thoroughbreds.
 - Keel's Walers: the back, croup, hips and thighs follow published measurements, so the hump behind the saddle and the ball of the buttock
   are gone. At canter and gallop the body rises and falls, the pelvis turns and the head and neck swing as in filmed horses. How head and
