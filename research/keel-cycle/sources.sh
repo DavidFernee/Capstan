@@ -11,8 +11,9 @@ UNUSED="$UNUSED research/keel-athletes/holding/holding.cap research/keel-athlete
 picture_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; DRAWN=""; for f in $PHOTO $N/lib/no_sport.cap $LIGHT $N/lib/parts.cap $N/lib/chain.cap $N/lib/posture.cap $N/lib/saddled.cap; do case " $DRAWN $UNUSED " in *" $f "*) ;; *) DRAWN="$DRAWN $f";; esac; done; }
 WRITTEN="research/keel-athletes/lib/carry.cap research/keel-athletes/crowd/lib/bundle.cap $N/lib/written.cap"                # after $DRAWN: a rider and a bicycle written out for another program
 ABLE="research/keel-athletes/training/frame.cap research/keel-athletes/training/able.cap $N/lib/ability.cap"                  # after $DRAWN: what a body and its training can do on a bicycle
-# For a program that writes and draws no picture: call after picture_sources. The writers are close to the limit, so the picture file and the speeds are left out.
-writer_sources() { local f all=$DRAWN; DRAWN=""; for f in $all; do case $f in lib/shroud/png.cap|$N/lib/pace.cap) ;; *) DRAWN="$DRAWN $f";; esac; done; }
+# For a program that measures riders or writes them down and draws no picture: call after picture_sources. Those are close to the limit, so a stand-in takes the place of what draws.
+undrawn_sources() { local f all=$DRAWN; DRAWN="$N/lib/no_picture.cap"; for f in $all; do case $f in lib/shroud/*) ;; *) DRAWN="$DRAWN $f";; esac; done; }
+writer_sources() { local f all; undrawn_sources; all=$DRAWN; DRAWN=""; for f in $all; do case $f in $N/lib/pace.cap) ;; *) DRAWN="$DRAWN $f";; esac; done; }
 PRACTICE="$N/lib/drills.cap"                                                                                                   # after $DRAWN: what a rider does in training
 # The same with bones and no body, for a program that watches the training and draws nobody.
 bones_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; BONES="$MOVING research/keel-athletes/lib/possible.cap $LIGHT $N/lib/no_shapes.cap $N/lib/parts.cap $N/lib/chain.cap $N/lib/posture.cap $PRACTICE"; }

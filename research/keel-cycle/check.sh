@@ -9,7 +9,7 @@ T="$N/programs/tester.cap"; bad=0
 make_ drive_checks $CYCLE $T "$N/programs/drive_checks.cap" & a=$!
 make_ ride_checks $CYCLE $T "$N/programs/ride_checks.cap" & b=$!
 make_ line_checks $LINE $T "$N/programs/line_checks.cap" & e=$!
-make_ able_checks $DRAWN $ABLE $T "$N/programs/able_checks.cap" & c=$!
+( undrawn_sources; make_ able_checks $DRAWN $ABLE $T "$N/programs/able_checks.cap" ) & c=$!
 make_ touch_checks $DRAWN $T "$N/programs/touch_checks.cap" & d=$!
 wait $a; wait $b; wait $c; wait $d; wait $e
 make_ ride $CYCLE "$N/programs/ride.cap" & a=$!
