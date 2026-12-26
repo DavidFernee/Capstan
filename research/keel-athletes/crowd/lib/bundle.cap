@@ -1,0 +1,45 @@
+// Keel crowd: bundle. Somebody at rest gathered into one shape whose corners know the bones they follow, thinned for how far off they will be seen, and written out.
+//
+//   Flock_ f=flock_();  gather_in_(f,borne.l[i],camera,head,top,legs,hat);     each thing they are made of; top, legs and hat: the kits whose colours a seat gives, or -1
+//   f=eased_flock(f,32,1280,20000,true);  send_moves_(o,moves_between(rest,rig));  send_flock_(o,f);
+//
+// lib/flock gives the form of the file.
+const int PLAIN_=0;const int HATTED_=3;const int SKINNED_=4;export const int SKIN_KIND=4;
+export struct Flock_ { List<int> pos;List<int> nor;List<int> ink;List<int> of_;List<int> bone;List<int> share;List<int> tri;List<bool> hair;List<int> piece; }      // piece: which of several layers of cloth a corner is on; nought for everything else.
+export Flock_ flock_(){return new Flock_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),of_:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>(),hair:new List<bool>(),piece:new List<int>()};}
+// One thing they are made of, its colours worked out as the camera would. top, legs: the kits that wait for a seat's colours.
+export void gather_in_(Flock_ o,Borne_ w,Camera_ c,P3 head,int top,int legs,int hat){Carved f=w.f;Look_ k=c.k;int base=o.of_.len();int n=f.pos.len()/3;List<int> part=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int q=0;q<3;q+=1){part[f.tri[t*3+q]]=f.of_[t];}}
+    for(int i=0;i<n;i+=1){Stock_ s=f.parts[part[i]];P3 p=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);P3 m=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);k.sheen=0;k.through=0;k.bump=0;int kind=PLAIN_;bool hairy=s.matter==OF_HAIR;
+        if(hairy){hair_look(k,s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2]);k.r=k.r*13/16;k.g=k.g*13/16;k.b=k.b*13/16;P3 u=one_long(less(p,head));m=p3(u.x>>6,u.y>>6,u.z>>6);}
+        else if(s.matter==OF_CLOTH&&s.which==top){kind=1;}else if(s.matter==OF_CLOTH&&s.which==legs){kind=2;}else if(s.matter==OF_CLOTH&&s.which==hat){kind=HATTED_;}
+        else{if(s.matter==OF_SKIN){kind=SKINNED_;}seen_as(c.paints,k,s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2],p.x,p.y,p.z,p.x,p.y,p.z,110,true);}
+        o.pos.push(p.x);o.pos.push(p.y);o.pos.push(p.z);o.nor.push(m.x);o.nor.push(m.y);o.nor.push(m.z);o.of_.push(kind);o.hair.push(hairy);o.piece.push(0);if(kind>=1&&kind<=HATTED_){o.ink.push(0);}else{o.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));}
+        for(int e=0;e<4;e+=1){o.bone.push(w.bone[i*4+e]);o.share.push(w.share[i*4+e]);}}
+    for(int i=0;i<f.tri.len();i+=1){o.tri.push(base+f.tri[i]);}}
+// ---- fewer corners ----
+// Everything but the hair with fewer corners, by lib/ease: nothing is out of its place by more than `by`, 1/32 mm, no side is longer than `longest`, and it stops at `most` triangles. near: whether the rolled edges of cloth are kept, and every hole and lace; from far off they are a waste.
+export Flock_ eased_flock(Flock_ f,int by,int longest,int most,bool near){
+    List<bool> roll=new List<bool>(f.of_.len(),false);if(!near){roll=in_rolls_(f);}List<int> tag=new List<int>();for(int v=0;v<f.of_.len();v+=1){tag.push(f.piece[v]*8+f.of_[v]);}List<int> solid=new List<int>();List<int> hairs=new List<int>();for(int t=0;t+2<f.tri.len();t+=3){int a=f.tri[t];if(roll[a]){continue;}for(int q=0;q<3;q+=1){if(f.hair[a]){hairs.push(f.tri[t+q]);}else{solid.push(f.tri[t+q]);}}}
+    Easing e=easing(f.pos,f.nor,f.ink,tag,solid);e.loose=!near;e.ease(by,longest,most);
+    Flock_ o=flock_();List<int> to=new List<int>(f.of_.len(),-1);for(int i=0;i<e.own.len()+hairs.len();i+=1){int v=0;if(i<e.own.len()){v=e.own[i];}else{v=hairs[i-e.own.len()];}if(to[v]<0){to[v]=o.of_.len();copied_corner_(o,f,v);}o.tri.push(to[v]);}return o;}
+// All of one flock put into another.
+export void flock_in(Flock_ o,Flock_ f){int base=o.of_.len();for(int v=0;v<f.of_.len();v+=1){copied_corner_(o,f,v);}for(int t=0;t<f.tri.len();t+=1){o.tri.push(base+f.tri[t]);}}
+// The roll round an edge is a closed tube, a piece of its own: it alone has two triangles or more to a corner.
+List<bool> in_rolls_(Flock_ f){List<int> many=new List<int>(256,0);List<int> faces=new List<int>(256,0);for(int v=0;v<f.piece.len();v+=1){many[f.piece[v]]=many[f.piece[v]]+1;}for(int t=0;t<f.tri.len();t+=3){int k=f.piece[f.tri[t]];faces[k]=faces[k]+1;}List<bool> l=new List<bool>();for(int v=0;v<f.piece.len();v+=1){int k=f.piece[v];l.push(k>0&&faces[k]>=many[k]*2);}return l;}
+// Only places on the skin and the cloth, no nearer together than `cell`, for measuring by: one corner of those in each cube, as it is.
+export Flock_ places_of(Flock_ f,int cell){Flock_ o=flock_();Table_ seen=pairs_(f.of_.len()+16);for(int v=0;v<f.of_.len();v+=1){int a=((f.pos[v*3]+131072)/cell)*4096+(f.pos[v*3+1]+131072)/cell;int b=((f.pos[v*3+2]+131072)/cell)*64+f.bone[v*4];if(f.hair[v]||seen.find(a,b)>=0){continue;}seen.put(a,b,1);copied_corner_(o,f,v);}return o;}
+export void send_moves_(Sender o,List<int> m){for(int b=0;b<BORNE_BONES;b+=1){for(int k=0;k<9;k+=1){o.bytes(m[b*12+k]+2147483648,4);}for(int k=9;k<12;k+=1){o.bytes((m[b*12+k]>>12)+2147483648,4);}}}
+export void send_flock_(Sender o,Flock_ f){int n=f.of_.len();o.bytes(n,4);o.bytes(f.tri.len()/3,4);for(int i=0;i<n;i+=1){send_place_(o,p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));for(int q=0;q<3;q+=1){o.bytes(m_clamp(f.nor[i*3+q]+32768,0,65535),2);}int ink=f.ink[i];if(f.hair[i]){ink=ink|(1<<30);}o.bytes(ink,4);o.byte_(f.of_[i]);int rest=255;List<int> w=new List<int>();for(int e=1;e<4;e+=1){int s=f.share[i*4+e]*255/1024;w.push(s);rest-=s;}for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(w[e]);}}for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}}
+// ---- hair ----
+// A hair is a ribbon, two corners to a row (onto/athlete in keel-hair), and never knotted to its neighbours. So that there are no more than `most` of them, some are left out and the rest drawn wider; and no more than `rows` steps along each.
+export Flock_ combed(Flock_ f,int most,int rows){
+    int n=f.of_.len();List<bool> on=new List<bool>(n,false);List<bool> after=new List<bool>(n,false);List<int> rest=new List<int>();
+    for(int t=0;t+2<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int d=f.tri[t+2];if(!f.hair[a]){rest.push(t);}else if(b==a+1&&d==a+2){on[a]=true;after[d]=true;}else if(b!=a+2||d!=a+1){rest.push(t);}}
+    int many=0;for(int v=0;v<n;v+=1){if(on[v]&&!after[v]){many+=1;}}int every=m_max((many+most-1)/most,1);int wide=whole_root_(every*1500);if(every==1){wide=39;}
+    Flock_ o=flock_();List<int> to=new List<int>(n,-1);for(int i=0;i<rest.len();i+=1){for(int q=0;q<3;q+=1){int v=f.tri[rest[i]+q];if(to[v]<0){to[v]=o.of_.len();copied_corner_(o,f,v);}o.tri.push(to[v]);}}
+    int nth=0;for(int v=0;v<n;v+=1){if(!on[v]||after[v]){continue;}nth+=1;if(nth%every!=0){continue;}
+        int m=1;int z=v;while(z<n&&on[z]){z+=2;m+=1;}int step=m_max((m+rows-2)/rows,1);int before=-1;int k=0;
+        while(k<m){int w=v+k*2;int base=o.of_.len();copied_corner_(o,f,w);copied_corner_(o,f,w+1);for(int q=0;q<3;q+=1){int a=f.pos[w*3+q];int b=f.pos[w*3+3+q];o.pos[base*3+q]=(a+b)/2+(a-b)*wide/78;o.pos[base*3+3+q]=(a+b)/2+(b-a)*wide/78;}
+            if(before>=0){o.tri.push(before);o.tri.push(before+1);o.tri.push(base);o.tri.push(before+1);o.tri.push(base+1);o.tri.push(base);}before=base;if(k==m-1){break;}k=m_min(k+step,m-1);}}
+    return o;}
+void copied_corner_(Flock_ o,Flock_ f,int v){for(int q=0;q<3;q+=1){o.pos.push(f.pos[v*3+q]);o.nor.push(f.nor[v*3+q]);}for(int e=0;e<4;e+=1){o.bone.push(f.bone[v*4+e]);o.share.push(f.share[v*4+e]);}o.ink.push(f.ink[v]);o.of_.push(f.of_[v]);o.hair.push(f.hair[v]);o.piece.push(f.piece[v]);}

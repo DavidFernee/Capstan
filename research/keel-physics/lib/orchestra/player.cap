@@ -1,0 +1,12 @@
+// Keel physics, orchestra: player. What every instrument needs of the one who plays it: chance, and a hand that is never quite still.
+// Numbers are science/real's.
+export const int S_RATE=48000;export const int PI_=843314857;
+export int times(int a,int b){return (a*b)>>28;}                                                   // for numbers under 8 or so
+export struct Lot { int seed;int next(){self.seed=(self.seed*1664525+1013904223)%4294967296;return (self.seed>>8)*16;} }          // 0 to 1
+export int some(Lot l){int s=0;for(int i=0;i<6;i+=1){s+=l.next();}return q_mul(s-3*Q_ONE,qn(1414,1000));}      // a number by lot, mostly near 0 and seldom past 3
+// A slow wandering, as of a hand: pushed by lot, `quick` radians a second, let run by thousandths of a second.
+export struct Drift { int x;int v;int quick;int push;
+    int next(Lot l){int w=self.quick;self.v+=(-q_mul(q_mul(w,w),self.x)-q_mul(w*12/10,self.v))/1000+q_mul(self.push,some(l));self.x+=self.v/1000;return self.x;}}
+export Drift drift(int hundredths){int w=2*PI_*hundredths/100;return new Drift{x:0,v:0,quick:w,push:q_mul(q_mul(w,q_sqrt(w)),qn(48990,1000000))};}
+// A list written out: whole numbers with a space between.
+export List<int> numbers_(string s){List<int> l=new List<int>();int n=0;bool some=false;int sign=1;for(int i=0;i<=s.len();i+=1){if(i<s.len()&&s.at(i)==45){sign=-1;continue;}if(i<s.len()&&s.at(i)!=32){n=n*10+s.at(i)-48;some=true;}else if(some){l.push(sign*n);n=0;some=false;sign=1;}}return l;}

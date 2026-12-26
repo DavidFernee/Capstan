@@ -1,0 +1,71 @@
+// Keel athletes: matches. Somebody playing: a person, the movement they are making, and what they play with, at any moment of it.
+//
+//   Act x=act_of(3,p);  x.stand_in(c,ms);          a cricketer, `ms` into a cover drive, with bat and ball
+//
+// The people and their colours are invented, as in lib/scenes. Where a ball is before it is met and after comes from the hand or foot that has it
+// and from how fast that is going; the air is left out, for no more than a fifth of a second of flight is ever shown.
+export struct Act { Athlete a;Movement m;Played g;Paints p;int gear;int ball;int bounce;P3 home;P3 middle;int field;int turn;int far;int up;int lens;int high;int hood;    // home: what of the way travelled is left out; bounce: hundredths, how much faster the ball leaves than what struck it
+    Lead lead;
+    // The ball's middle at a moment, 1/32 mm, before `home` is taken off.
+    P3 ball_at(int ms){
+        Movement m=self.m;Physique b=self.a.b;int t=m.strikes;int rad=ball_size(self.ball)*PER_MM/10;Hit h=self.g.hit(b);P3 met=h.place;
+        if(m.with_==BY_HAND){if(ms<=t){return self.in_hand(boned(b,self.g.at(b,ms)),rad);}met=self.in_hand(boned(b,self.g.at(b,t)),rad);}
+        else if(m.with_==BY_FOOT){met=along_by(met,one_long(p3(0,WHOLE/3,WHOLE)),rad+24*PER_MM);}else if(m.with_==BY_HEAD){met=along_by(met,one_long(p3(0,0,WHOLE)),rad+56*PER_MM);}else{Lead l=self.g.gear_at(b,t);met=along_by(met,l.face,rad+20*PER_MM);}
+        int s=ms-t;if(s>=0){int k=self.bounce;return p3(met.x+h.going.x*PER_MM/1000*s/100*k,met.y+h.going.y*PER_MM/1000*s/100*k-EARTH*PER_MM/2000*s/1000*s,met.z+h.going.z*PER_MM/1000*s/100*k);}
+        if(self.ball==0){int let_go=t-250;P3 held=self.between(boned(b,self.g.at(b,m_min(ms,let_go))));if(ms<=let_go){return held;}int k=(ms-let_go)*1024/250;P3 q=partly_to(held,met,k);int drop=(held.y-met.y);return p3(q.x,held.y-drop*((k*k)>>10)/1024,q.z);}
+        if(self.ball==3&&m.with_==BY_FOOT){return met;}
+        return p3(met.x,met.y+m_min(-s,400)*PER_MM*2,met.z-s*PER_MM*14);}      // coming in at 14 m/s
+    P3 between(Rig r){int per=PER_MM*(self.a.b.tall*1000/1750)/1000;P3 l=r.hand[0].put(-70*per,-86*per,0);P3 q=r.hand[1].put(70*per,-86*per,0);return p3((l.x+q.x)/2,(l.y+q.y)/2,(l.z+q.z)/2);}
+    P3 in_hand(Rig r,int rad){int per=PER_MM*(self.a.b.tall*1000/1750)/1000;if(self.ball==0||self.ball==9){return self.between(r);}if(self.ball==2){return r.hand[1].put(50*per,-114*per,6*per);}return r.hand[1].put(rad+15*per,-105*per,0);}
+    Camera_ view(){P3 q=self.middle;Camera_ c=view_(self.p,p3(q.x*PER_MM,q.y*PER_MM,q.z*PER_MM),self.turn,self.far,self.up,self.lens,6);if(self.field==ON_COURT){c.field=ON_COURT;}else{grassed(c);}return c;}
+    void stand_in(Camera_ c,int ms){
+        Athlete a=self.a;Stance p=self.g.at(a.b,ms);p.n[0]=p.n[0]-self.home.x/PER_MM;p.n[2]=p.n[2]-self.home.z/PER_MM;a.pose=p;Rig r=boned(a.b,p);a.held=new List<Held>();P3 at_=self.ball_at(ms);int rad=ball_size(self.ball)*PER_MM/10;at_=p3(at_.x-self.home.x,m_max(at_.y,rad+12*PER_MM),at_.z-self.home.z);
+        if(self.m.led.len()>1){self.lead=self.g.gear_in(a.b,r,self.m.led_at(ms));a.holds(self.lead.grip,self.lead.along,15*PER_MM,1500*PER_MM);}
+        else if(ms<=self.m.strikes&&self.m.with_==BY_HAND&&self.m.name!="a spike"){int half=rad;if(self.ball==0){half=139*PER_MM;}if(self.ball==9){half=143*PER_MM;}a.holds(at_,self.lie(r),rad,half);}
+        a.enter(c);if(self.gear>=0){c.stand(gear_of(self.gear,seated(self.gear,self.lead,self.m)));}
+        if(self.hood>=0){c.stand(cap_on(a.face,a.clay,self.hood));}
+        c.stand(ball_of(self.ball,at_,self.lie(r),p3(3000,WHOLE/2,WHOLE*8/10)));}
+    P3 lie(Rig r){if(self.ball==0){return one_long(p3(0,WHOLE*8/10,-WHOLE/3));}if(self.ball==9){P3 l=r.hand[0].o;P3 q=r.hand[1].o;return one_long(p3((r.chest.z.x+r.chest.x.x/3)/2,(l.y-q.y)/64+WHOLE/9,(r.chest.z.z+r.chest.x.z/3)/2));}return one_long(p3(WHOLE/3,WHOLE,WHOLE/4));}
+}
+// A cloth cap: the skull's own shape a little larger and cut off level, six panels sewn together under a button, and a curved peak.
+export Carved cap_on(Sculptor s,Clay q,int rgb){
+    int u=s.u;P3 o=s.p(0,700,-300);At_ h=s.f;Cast m=q.mould(36,12*u,p3(o.x-5200,o.y-5200,o.z-5200),p3(o.x+5200,o.y+5200,o.z+5200));List<int> g=new List<int>();P3 top=p3(0,0,0);for(int i=0;i<m.near.len();i+=1){P3 v=h.back(p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]));if(v.y>top.y){top=v;}g.push(35*u-v.y+(v.z+90*u)/11);}
+    Cast c=cut_along(m,g);P3 mid=p3(0,0,top.z);List<int> in_=new List<int>();
+    // Where two panels meet the cloth dips by a millimetre, less towards the button; and it is taken in a little at the band.
+    for(int i=0;i<c.f.pos.len();i+=3){P3 v=h.back(p3(c.f.pos[i],c.f.pos[i+1],c.f.pos[i+2]));int x=v.x-mid.x;int z=v.z-mid.z;int out=m_max(whole_root_(x*x+z*z),1);int near=1<<30;for(int k=0;k<3;k+=1){int a=(k*2+1)*WHOLE_TURN/12;near=m_min(near,m_abs((x*(turn_cosine_(a)>>8)-z*(turn_sine_(a)>>8))>>12));}
+        int dip=m_max(5*u-near,0)*1000/(5*u);in_.push(dip*dip/1000*u*15/10000*m_min(out,30*u)/(30*u));}
+    for(int i=0;i<in_.len();i+=1){for(int k=0;k<3;k+=1){c.f.pos[i*3+k]=c.f.pos[i*3+k]-((c.f.nor[i*3+k]*in_[i])>>14);}}turned_again_(c.f,in_);
+    c.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);
+    Clay k=clay();k.k=5*u;k.flatten(h.y,300);for(int i=-15;i<=15;i+=1){int e=i*i;P3 a=s.p(i*41,610-e/2,640-e*19/10);P3 b=s.p(i*45,500-e*3/4,1330-e*25/10);k.bar(a,b,9*u,8*u,0);}
+    P3 p=s.p(0,520,900);Cast w=k.mould(32,0,p3(p.x-4600,p.y-4600,p.z-4600),p3(p.x+4600,p.y+4600,p.z+4600));w.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);c.f.take(w.f,0,0,0);
+    Clay n=clay();n.flatten(h.y,500);P3 e=h.put(0,top.y,top.z);n.bar(e,e,6*u,6*u,0);Cast d=n.mould(24,0,p3(e.x-600,e.y-600,e.z-600),p3(e.x+600,e.y+600,e.z+600));d.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);c.f.take(d.f,0,0,0);size_up(c.f);return c.f;}
+export const int MATCHES=12;
+Act acting_(Athlete a,int which,Paints p,int gear,int ball,int field){Movement m=sport(which);Played g=played(a.b,m);P3 h=g.hip_at(m.strikes);return new Act{a:a,m:m,g:g,p:p,gear:gear,ball:ball,bounce:120,home:p3(h.x,0,h.z),middle:p3(0,900,120),field:field,turn:-50,far:10000,up:1000,lens:165,high:125,hood:-1,lead:new Lead{at:0,grip:p3(0,0,0),along:p3(0,WHOLE,0),face:p3(0,0,WHOLE)}};}
+export void colours_(Athlete a,Paints p,int style,int one,int two,int three,int number,int cloth){a.top=kit_(p,style,one,two,three,number,cloth);a.bottoms=kit_(p,6,two,one,one,0,0);a.socks=kit_(p,1,one,two,0,0,0);}
+// Who is playing what: 0 a drop punt, 1 a cover drive, 2 a tennis serve, 3 a shot at goal in soccer, 4 a netball shot, 5 a rugby pass, 6 a volleyball spike, 7 a hockey hit, 8 a softball swing, 9 a golf drive, 10 a header, 11 a forehand.
+export Act act_of(int which,Paints p){
+    int black=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);
+    if(which==1){Athlete a=person_with_skin(skinned(adult_of(Grown.Man,1810,82,27).trained(760),480),58,p);a.feels(0,60,320,240);a.top=kit_(p,0,0xF2EFE4,0xF2EFE4,0x203A63,0,2);a.sleeve=215;a.neck=66;a.hem=-95;a.bottoms=kit_(p,0,0xF1EEE2,0xF1EEE2,0xF1EEE2,0,2);a.leg=796;a.loose=6;a.socks=kit_(p,0,0xF3F1EA,0,0,0,0);a.sock_top=300;a.shoe=new Shoe{upper:0xB8B6B0,sole:0xCFCABC,trim:0x9AA3AD,kind:3};a.air=p3(0,-9800,-1500);a.pads=0xD9D6CB;a.gloved=true;
+        Act x=acting_(a,COVER_DRIVE,p,CRICKET_BAT,2,ON_GRASS);x.bounce=130;x.turn=-38;x.middle=p3(-120,760,330);x.lens=170;x.hood=0x1F3A2C;return x;}
+    if(which==2){Athlete a=person_with_skin(skinned(adult_of(Grown.Woman,1790,69,25).trained(800),700),33,p);a.feels(0,320,260,240);a.under=black;colours_(a,p,2,0xF4F3EE,0x20304F,0x9ED0C6,0,0);a.leg=150;a.loose=26;a.sock_top=250;a.socks=kit_(p,0,0xF3F1EA,0,0,0,0);a.shoe=new Shoe{upper:0xD9D8D2,sole:0xDAD6CA,trim:0x2C8A86,kind:1};a.air=p3(0,-7000,-1800);
+        Act x=acting_(a,SERVE,p,RACQUET,4,ON_COURT);x.turn=-34;x.middle=p3(0,1520,40);x.lens=128;return x;}
+    if(which==3){Athlete a=person_with_skin(skinned(adult_of(Grown.Woman,1700,63,24).trained(820),240),71,p);a.feels(0,60,320,330);a.under=black;colours_(a,p,1,0xF2C230,0x1D4B36,0x1D4B36,9,0);a.sleeve=170;a.leg=190;a.loose=22;a.sock_top=100;a.air=p3(0,-9200,-4200);
+        Act x=acting_(a,INSTEP_KICK,p,-1,3,ON_GRASS);x.bounce=125;x.turn=-54;x.middle=p3(-60,790,330);x.lens=170;return x;}
+    if(which==4){Athlete a=person_with_skin(skinned(adult_of(Grown.Woman,1880,79,26).trained(700),860),24,p);a.feels(0,40,120,60);a.under=black;colours_(a,p,2,0x7B2D83,0xF3EFEA,0x2AA79B,0,0);a.leg=150;a.loose=22;a.sock_top=270;a.shoe=new Shoe{upper:0xCFCFCC,sole:0xDAD6CA,trim:0x7B2D83,kind:1};
+        Act x=acting_(a,NET_SHOT,p,-1,5,ON_COURT);x.turn=-36;x.middle=p3(0,1330,60);x.lens=142;x.bounce=100;return x;}
+    if(which==5){Athlete a=person_with_skin(skinned(adult_of(Grown.Woman,1680,82,28).trained(900),620),40,p);a.feels(0,200,200,260);colours_(a,p,3,0x15594A,0xF2EFE6,0xC9A227,12,3);a.sleeve=210;a.neck=66;a.leg=170;a.loose=12;a.sock_top=110;a.air=p3(0,-9000,-4600);
+        Act x=acting_(a,SPIN_PASS,p,-1,9,ON_GRASS);x.turn=20;x.middle=p3(100,840,100);x.lens=175;x.bounce=100;return x;}
+    if(which==6){Athlete a=person_with_skin(skinned(adult_of(Grown.Man,1960,90,25).trained(760),330),92,p);a.feels(0,300,260,360);colours_(a,p,4,0xD8432B,0x1B2230,0xF4F2EC,11,0);a.sleeve=190;a.neck=66;a.leg=190;a.loose=16;a.sock_top=230;a.shoe=new Shoe{upper:0xC9C9C6,sole:0xDAD6CA,trim:0xD8432B,kind:1};a.air=p3(0,-6400,-1200);
+        Act x=acting_(a,SPIKE,p,-1,6,ON_COURT);x.turn=-40;x.middle=p3(0,1650,120);x.lens=140;x.bounce=140;return x;}
+    if(which==7){Athlete a=person_with_skin(skinned(adult_of(Grown.Woman,1660,60,23).trained(780),440),15,p);a.feels(0,40,300,260);a.under=black;colours_(a,p,7,0x274B9B,0xF0EEE8,0xF0C64A,6,0);a.leg=170;a.loose=26;a.sock_top=95;a.shoe=new Shoe{upper:0x2A2C33,sole:0xB9B5A9,trim:0xF0C64A,kind:1};a.air=p3(0,-9400,-2400);
+        Act x=acting_(a,HOCKEY_HIT,p,HOCKEY_STICK,7,ON_GRASS);x.turn=-46;x.middle=p3(-160,640,160);x.lens=185;return x;}
+    if(which==8){Athlete a=person_with_skin(skinned(adult_of(Grown.Woman,1750,84,27).trained(840),160),62,p);a.feels(0,120,340,340);colours_(a,p,0,0x8E2331,0xEDEAE0,0xEDEAE0,21,0);a.sleeve=200;a.neck=64;a.bottoms=kit_(p,0,0xDFDCD2,0xDFDCD2,0xDFDCD2,0,2);a.leg=540;a.loose=-40;a.sock_top=110;a.air=p3(0,-9800,-1200);
+        Act x=acting_(a,BAT_SWING,p,ROUND_BAT,10,ON_GRASS);x.bounce=140;x.turn=-22;x.middle=p3(-190,900,130);x.lens=165;x.hood=0x8E2331;return x;}
+    if(which==9){Athlete a=person_with_skin(skinned(adult_of(Grown.Man,1770,74,58).trained(560),190),84,p);a.feels(0,0,260,120);a.top=kit_(p,0,0x2F6E8E,0x2F6E8E,0x2F6E8E,0,0);a.sleeve=230;a.ease=-8;a.neck=60;a.hem=-30;a.bottoms=kit_(p,0,0xB9AB8C,0xB9AB8C,0xB9AB8C,0,2);a.leg=800;a.loose=-8;a.socks=kit_(p,0,0xEDEBE4,0,0,0,0);a.sock_top=200;a.shoe=new Shoe{upper:0xE3E1DA,sole:0xDAD6CA,trim:0x3B4A55,kind:3};a.air=p3(0,-9800,-600);
+        Act x=acting_(a,GOLF_DRIVE,p,GOLF_CLUB,8,ON_GRASS);x.bounce=145;x.turn=-70;x.middle=p3(-170,860,40);x.lens=165;x.hood=0xEDEAE0;return x;}
+    if(which==10){Athlete a=person_with_skin(skinned(adult_of(Grown.Man,1840,80,22).trained(780),960),7,p);a.feels(0,160,420,360);colours_(a,p,5,0x3E8ED0,0xF5F4EF,0x14233F,5,0);a.sleeve=190;a.neck=66;a.leg=200;a.loose=20;a.sock_top=100;a.air=p3(0,-6200,-1800);
+        Act x=acting_(a,JUMP_HEADER,p,-1,3,ON_GRASS);x.turn=-52;x.middle=p3(0,1330,140);x.lens=165;x.bounce=300;return x;}
+    if(which==11){Athlete a=person_with_skin(skinned(adult_of(Grown.Man,1850,79,24).trained(740),280),48,p);a.feels(0,180,300,260);a.top=kit_(p,0,0xE7EDEB,0xE7EDEB,0x2B4C7E,0,0);a.sleeve=200;a.neck=66;a.bottoms=kit_(p,6,0x2B4C7E,0xE7EDEB,0xE7EDEB,0,0);a.leg=230;a.loose=24;a.socks=kit_(p,0,0xF3F1EA,0,0,0,0);a.sock_top=260;a.shoe=new Shoe{upper:0xD9D8D2,sole:0xDAD6CA,trim:0xD66A2C,kind:1};a.air=p3(2200,-9400,-1800);
+        Act x=acting_(a,FOREHAND,p,RACQUET,4,ON_COURT);x.turn=-30;x.middle=p3(-180,950,150);x.lens=160;return x;}
+    Athlete a=person_with_skin(skinned(adult_of(Grown.Man,1860,87,25).trained(880),210),31,p);a.feels(0,60,300,420);colours_(a,p,7,0x18233F,0xD9A520,0xF2F2EE,14,0);a.bottoms=kit_(p,6,0x18233F,0xD9A520,0xD9A520,0,0);a.leg=200;a.loose=14;a.air=p3(0,-9000,-4200);
+    Act x=acting_(a,DROP_PUNT,p,-1,0,ON_GRASS);x.turn=-62;x.middle=p3(0,860,300);x.lens=135;return x;}

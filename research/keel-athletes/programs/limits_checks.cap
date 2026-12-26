@@ -1,0 +1,19 @@
+// Checks on lib/limits: poses thrown together by dice, nearly all of them impossible, for bodies of every build. Whatever is asked, what would be drawn is a body.
+int dice_(Dice_ d,int least,int most){d.s=(d.s*1103515245+12345)&0x7fffffff;return least+(d.s>>8)%(most-least+1);}
+struct Dice_ { int s; }
+Stance tossed_(Dice_ d,int wild){Stance p=standing_pose();p.pelvis(dice_(d,-180,180),dice_(d,-40,60),dice_(d,-30,30));p.chest(p.n[3]+dice_(d,-wild,wild),p.n[4]+dice_(d,-wild,wild),p.n[5]+dice_(d,-wild,wild)/2);p.head(p.n[6]+dice_(d,-wild,wild),p.n[7]+dice_(d,-wild/2,wild/2),p.n[8]);
+    for(int s=0;s<2;s+=1){for(int k=0;k<9;k+=1){if(k==7){continue;}P3 v=p.w(s,k);p.way_(s,k,v.x+dice_(d,-wild,wild)*2,v.y+dice_(d,-wild,wild)*2,v.z+dice_(d,-wild,wild)*2);}}return p;}
+int past_worst_(List<int> j){int most=0;for(int k=0;k<JOINTS_SEEN;k+=1){int by=m_max(j[k]-most_of(k),least_of(k)-j[k]);if(by>most){most=by;}}return most;}
+int main(){Marks t=new Marks{good:0,bad:0};
+    for(int wild=30;wild<=90;wild+=30){Dice_ d=new Dice_{s:77+wild};BodyLimits k=body_limits();int bad=0;int bad_was=0;int deep=0;int deep_was=0;int worst=0;int sunk=0;int n=500;
+        for(int i=0;i<n;i+=1){Physique b=adult_of(Grown.Woman,1500+dice_(d,0,350),50+dice_(d,0,50),20+dice_(d,0,50));if(i%2==1){b=adult_of(Grown.Man,1600+dice_(d,0,400),60+dice_(d,0,60),20+dice_(d,0,50));}Stance p=tossed_(d,wild);Rig r=boned(b,p);if(past_worst_(joint_angles_of(r))>3){bad_was+=1;}if(inside_itself(b,r)>10){deep_was+=1;}
+            Rig q=boned(b,within_limits(b,p,false,false,k));int by=past_worst_(joint_angles_of(q));int in_=inside_itself(b,q);worst=m_max(worst,by);sunk=m_max(sunk,in_);if(by>3){bad+=1;}if(in_>10){deep+=1;}}
+        println($"tossed by {wild}: joints past {bad_was} to {bad}, worst {worst}; inside themselves {deep_was} to {deep}, worst {sunk}; {k.says()}");
+        t.that(bad==0,$"{n} poses thrown by {wild}: joints past where they stop, {bad_was} asked, {bad} left");t.that(deep==0,$"{n} poses thrown by {wild}: inside themselves, {deep_was} asked, {deep} left");}
+    // What a body can do already is not touched.
+    Physique b=adult_of(Grown.Woman,1750,68,24).trained(500);BodyLimits k=body_limits();List<Stance> l=new List<Stance>();l.push(standing_pose());Movement m=gone_steadily(b,4500,4500,2400);Played g=played(b,m);for(int ms=0;ms<m.lasts();ms+=20){l.push(g.at(b,ms));}int moved=0;for(int i=0;i<l.len();i+=1){Stance p=within_limits(b,l[i],false,false,k);for(int c=0;c<p.n.len();c+=1){if(p.n[c]!=l[i].n[c]){moved+=1;}}}t.that(moved==0&&k.mended==0,$"standing and running are given back as they were ({k.says()})");
+    // A rig bent by hand after it was made is noticed.
+    Rig by_hand=boned(b,standing_pose());BodyLimits seen=body_limits();looked_at(b,by_hand,seen);t.that(seen.bent==0,"a rig as it was made is let by");by_hand.fore[0]=hung_(by_hand.fore[0].o,p3(0,0,-WHOLE),by_hand.fore[0].x);looked_at(b,by_hand,seen);t.that(seen.bent==1,$"and one with an elbow bent backwards by hand is not ({seen.says()})");
+    // Something 60 mm into a hand from in front: the arm gives way, the feet stay.
+    Stance p=standing_pose();Rig r=boned(b,p);List<P3> push=new List<P3>(34,p3(0,0,0));push[14]=p3(60*PER_MM,0,0);push[15]=p3(60*PER_MM,0,0);push[13]=p3(60*PER_MM,0,0);Rig q=boned(b,yielding(b,p,push,k));t.near((q.hand[0].o.x-r.hand[0].o.x)/PER_MM,40,75,"a hand pushed 60 mm has gone, mm");t.near(far_apart(q.foot[0].o,r.foot[0].o)/PER_MM,0,1,"and the foot, mm");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

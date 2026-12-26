@@ -35,7 +35,10 @@ export struct Estate { List<Scene> kinds;List<Tree> trees;List<Lot> lots;Tree to
         while(true){
             bool found=false;while(top>0&&!found){top-=1;k=todo[top];found=when[top]<=(self.at_<<16);}if(!found){return;}
             bool down=true;while(down){down=false;int e=n[k*4+3];int c=e&MANY;
-                if(c>0){int a=e>>24;for(int i=a;i<a+c;i+=1){int id=t.own[i];if(self.into_(id,ox,oy,oz,dx,dz)){Tree q=self.trees[self.about[id*8]];int f=self.about[id*8+5];q.nearest(self.qx,self.qy,self.qz,self.px,dy,self.pz,self.at_*f);if(q.hit>=0){self.lot=id;self.hit=q.own[q.hit];self.at_=q.at_/f;self.wb=q.wb;self.wc=q.wc;}}}}
+                if(c>0){int a=e>>24;int near_=-1;for(int i=a;i<a+c;i+=1){int id=t.own[i];if(self.into_(id,ox,oy,oz,dx,dz)){Tree q=self.trees[self.about[id*8]];int f=self.about[id*8+5];int gone=0;
+                    // Something kept finer than a millimetre is looked for from just outside its box: a ray from across the ground would be out by several of its units on the way, and pass between hairs.
+                    if(f>1){if(near_<0){near_=m_max((m_max(t.enter(n,k*4,bx,by,bz,ix,iy,iz,fx,fy,fz,far<<16),0)>>16)-20,0);}gone=near_*f;self.qx+=self.px*gone/1048576;self.qy+=dy*gone/1048576;self.qz+=self.pz*gone/1048576;}
+                    q.nearest(self.qx,self.qy,self.qz,self.px,dy,self.pz,self.at_*f-gone);if(q.hit>=0){self.lot=id;self.hit=q.own[q.hit];self.at_=(q.at_+gone)/f;self.wb=q.wb;self.wc=q.wc;}}}}
                 else{int l=e>>24;int most=self.at_<<16;int a=t.enter(n,l*4,bx,by,bz,ix,iy,iz,fx,fy,fz,most);int b=t.enter(n,l*4+4,bx,by,bz,ix,iy,iz,fx,fy,fz,most);
                     if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;when[top]=b;k=l;}else{todo[top]=l;when[top]=a;k=l+1;}top+=1;down=true;}else if(a>=0){k=l;down=true;}else if(b>=0){k=l+1;down=true;}}}}
     }

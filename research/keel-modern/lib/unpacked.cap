@@ -1,0 +1,30 @@
+// Keel modern: unpacked. Reads an outfit that lib/packed wrote. It needs nothing else of this library, so that a program with little room can use it.
+//
+//   if(let w=unpacked(text)){...}     none if it is not whole, or a corner, bone or colour is not one there is
+//   tucked_in(w,pos,nor,tri,320);       the skin beneath it drawn in by 10 mm, so that no pose brings it through; not to be done to a head, hands or feet
+//
+// pos, nor: 1/32 mm and 1/16384, in the rest pose; ink: ten bits each of red, green and blue; kind: 0 its own colour, 1 and 2 the seat's two; bone, share: four to a corner, of the 64 bones of lib/borne, 1024 in all.
+export struct Unfolded { bool team;List<int> pos;List<int> nor;List<int> ink;List<int> kind;List<int> bone;List<int> share;List<int> tri; }
+struct Leaf_ { Tainted t;int at_;int next(int n){int v=0;for(int k=0;k<n;k+=1){v=v|(self.t.at(self.at_+k)<<(k*8));}self.at_+=n;return v;} }
+export const int OUTFIT_MOST=4000000;      // bytes
+export Unfolded? unpacked(Tainted t){
+    int all_=t.len();if(all_<13||all_>OUTFIT_MOST){return none;}Leaf_ r=new Leaf_{t:t,at_:0};if(r.next(4)!=0x314E574B){return none;}int team=r.next(1);int n=r.next(4);int m=r.next(4);if(team>1||n>65535||m>131071||all_!=13+n*28+m*9){return none;}
+    Unfolded o=new Unfolded{team:team==1,pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),kind:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>()};
+    for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){int v=r.next(3)-8388608;if(v>131071||v< -131071){return none;}o.pos.push(v);}for(int c=0;c<3;c+=1){o.nor.push(r.next(2)-32768);}int ink=r.next(4);int kind=r.next(1);if(ink>1073741823||kind>2){return none;}o.ink.push(ink);o.kind.push(kind);
+        for(int e=0;e<4;e+=1){int b=r.next(1);if(b>63){return none;}o.bone.push(b);}int sum=0;for(int e=0;e<4;e+=1){int s=r.next(1);sum+=s;o.share.push(s*1024/255);}if(sum!=255){return none;}int rest=1024;for(int e=1;e<4;e+=1){rest-=o.share[i*4+e];}o.share[i*4]=rest;}
+    for(int i=0;i<m*3;i+=1){int v=r.next(3);if(v>=n){return none;}o.tri.push(v);}return o;}
+// Skin that has cloth just outside it goes in by `by`, 1/32 mm. Nothing is taken away, so no hole can show; and it goes in little by little from the cloth's edge, so no step or gap does either. pos, nor, tri: the skin's own, in the same rest pose.
+export int tucked_in(Unfolded w,List<int> pos,List<int> nor,List<int> tri,int by){int n=pos.len()/3;List<int> far=drawn_in(under_it(w,new List<bool>(w.kind.len(),true),pos,nor),new List<bool>(n,true),pos,nor,tri,by);int many=0;for(int i=0;i<n;i+=1){if(far[i]>EDGE_NONE_){many+=1;}}return many;}
+// Which corners of the skin have cloth over them, of those triangles of it that have a corner in `which`.
+const int TUCK_CELL_=12*32;const int TUCK_SIZE_=1<<22;
+export List<bool> under_it(Unfolded w,List<bool> which,List<int> pos,List<int> nor){List<bool> near=new List<bool>(TUCK_SIZE_,false);
+    for(int t=0;t<w.tri.len();t+=3){int a=w.tri[t];int b=w.tri[t+1];int c=w.tri[t+2];if(!which[a]&&!which[b]&&!which[c]){continue;}int long=0;for(int q=0;q<3;q+=1){long=m_max(long,m_max(m_abs(w.pos[a*3+q]-w.pos[b*3+q]),m_max(m_abs(w.pos[b*3+q]-w.pos[c*3+q]),m_abs(w.pos[a*3+q]-w.pos[c*3+q]))));}
+        // A point of it in every cell it crosses, and the cells round those.
+        int m=long/TUCK_CELL_+1;for(int u=0;u<=m;u+=1){for(int v=0;u+v<=m;v+=1){int o=m-u-v;int x=((w.pos[a*3]*u+w.pos[b*3]*v+w.pos[c*3]*o)/m+131072)/TUCK_CELL_;int y=((w.pos[a*3+1]*u+w.pos[b*3+1]*v+w.pos[c*3+1]*o)/m+131072)/TUCK_CELL_;int z=((w.pos[a*3+2]*u+w.pos[b*3+2]*v+w.pos[c*3+2]*o)/m+131072)/TUCK_CELL_;for(int k=0;k<27;k+=1){near[tuck_(x+k%3-1,y+k/3%3-1,z+k/9-1)%TUCK_SIZE_]=true;}}}}
+    List<bool> l=new List<bool>();for(int i=0;i<pos.len();i+=3){bool hit=false;for(int out_=5*32;out_<=65*32&&!hit;out_+=15*32){hit=near[tuck_((pos[i]+nor[i]*out_/16384+131072)/TUCK_CELL_,(pos[i+1]+nor[i+1]*out_/16384+131072)/TUCK_CELL_,(pos[i+2]+nor[i+2]*out_/16384+131072)/TUCK_CELL_)%TUCK_SIZE_];}l.push(hit);}return l;}
+// Those covered go in, the whole way once they are EDGE_ALL_ along the skin from any that is not. What it gives is how far each one is from such an edge, up to DEEP_UNDER.
+const int EDGE_NONE_=20*32;const int EDGE_ALL_=60*32;export const int DEEP_UNDER=160*32;
+export List<int> drawn_in(List<bool> covered,List<bool> may,List<int> pos,List<int> nor,List<int> tri,int by){int n=covered.len();List<int> far=new List<int>();for(int i=0;i<n;i+=1){if(covered[i]){far.push(DEEP_UNDER);}else{far.push(0);}}
+    for(int pass=0;pass<200;pass+=1){bool more=false;for(int t=0;t<tri.len();t+=1){int a=tri[t];int b=tri[t-t%3+(t+1)%3];int lo=m_min(far[a],far[b]);if(lo>=DEEP_UNDER){continue;}int d=lo+far_apart(p3(pos[a*3],pos[a*3+1],pos[a*3+2]),p3(pos[b*3],pos[b*3+1],pos[b*3+2]));if(d<far[a]){far[a]=d;more=true;}if(d<far[b]){far[b]=d;more=true;}}if(!more){break;}}
+    for(int i=0;i<n;i+=1){if(!may[i]||far[i]<=EDGE_NONE_){continue;}int in_=by*(m_min(far[i],EDGE_ALL_)-EDGE_NONE_)/(EDGE_ALL_-EDGE_NONE_);for(int c=0;c<3;c+=1){pos[i*3+c]=pos[i*3+c]-nor[i*3+c]*in_/16384;}}return far;}
+int tuck_(int x,int y,int z){return m_max(x,0)*131101+m_max(y,0)*373+m_max(z,0);}

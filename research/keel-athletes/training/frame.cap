@@ -1,0 +1,18 @@
+// Keel athletes, training: frame. The one place where training meets Keel's bodies. When the bodies change, only this file does.
+//
+// A `Physique` says how much of a body is muscle as thousandths between somebody frail and the most people carry; here that is lean grams.
+export int lean_least_(bool woman){if(woman){return 155;}return 165;}                      // tenths of a kilogram for each square metre of height, as in lib/build
+export int lean_most_(bool woman){if(woman){return 233;}return 260;}
+// Nobody is outside what a person can be, whatever was written on the way here.
+export int lean_of(Physique b){int t=m_clamp(b.tall,1400,2150);int l=lean_least_(b.woman)+(lean_most_(b.woman)-lean_least_(b.woman))*m_clamp(b.muscle,0,1000)/1000;return m_min(l*(t*t/10000),m_clamp(b.weight,38,200)*1000*94/100);}
+// The same person with so much lean and so heavy.
+export Physique body_from(Physique b,int lean,int grams,int years){Grown k=Grown.Man;if(b.woman){k=Grown.Woman;}Physique c=adult_of(k,b.tall,(grams+500)/1000,years);int least=lean_least_(b.woman);
+    c=c.trained((lean/(c.tall*c.tall/10000)-least)*1000/(lean_most_(b.woman)-least));c.shoulder=m_clamp(b.shoulder,170,225);c.hip=m_clamp(b.hip,85,125);c.legs=m_clamp(b.legs,490,550);c.head=m_clamp(b.head,190,260);c.melanin=b.melanin;c.own=b.own;c.shares=shares_of_(b.shares);return c;}
+// How that is drawn. Lib/build's muscle and fat are held to the tape by what players look like, not by grams, so what somebody has is put beside whom it was held to:
+// a woman on a football list, 18.2 kg of lean for each square metre and 205 thousandths fat, is drawn at 690 and 310, and a man, 21.8 and 111, at 690 and 165.
+export Physique drawn_(Physique b,int lean,int grams){int tall=m_clamp(b.tall,1400,2150);int l=lean/(tall*tall/10000);int f=m_max(grams-lean,0)*1000/m_max(grams,1);int thin=165;int player=218;int most=260;int from_=200;int fat=165;int usual=111;if(b.woman){thin=155;player=182;most=233;from_=300;fat=310;usual=205;}
+    int m=from_+(l-thin)*(690-from_)/(player-thin);if(l>player){m=690+(l-player)*310/(most-player);}b.muscle=m_clamp(m,60,1000);b.fat=m_clamp(fat+(f-usual)*2,60,2000);return b;}
+export Physique copy_of_(Physique b){return new Physique{woman:b.woman,tall:b.tall,weight:b.weight,age:b.age,muscle:b.muscle,fat:b.fat,shoulder:b.shoulder,hip:b.hip,legs:b.legs,head:b.head,melanin:b.melanin,own:b.own,shares:shares_of_(b.shares),stout:b.stout};}
+List<int> shares_of_(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
+// Where training put it, over the shape they came with. `made` is each muscle beside what it was untrained, thousandths, and `whole` all of them together, which the body's own `muscle` already shows; a share is a thickness, and a muscle half as big again is not half as thick again.
+export Physique shown_where_(Physique b,List<int> made,int whole){List<int> l=new List<int>();l.push(1000);for(int i=0;i<made.len();i+=1){int s=whole_root_(made[i]*1000000/m_max(whole,1));if(b.shares.len()>i+1){s=s*b.shares[i+1]/1000;}l.push(s);}b.shares=l;return b;}

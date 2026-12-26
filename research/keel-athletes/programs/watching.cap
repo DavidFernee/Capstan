@@ -1,0 +1,15 @@
+// What the checks on movement share: going through a movement and measuring what the feet, knees and hips do in it. After $PHOTO.
+export struct Marks { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}void near(int v,int lo,int hi,string what){self.that(v>=lo&&v<=hi,$"{what}: {v}, wanted {lo} to {hi}");}}
+export struct Seen { int knee;int stand;int fore;int back;int slid;int low;int high;int deep;int down;int step;int hit; }
+export P3 sole_end_(Physique b,Rig r,int s,int toe){int h=b.tall*PER_MM;int z=-h*152/1000*26/100;if(toe==1){z=h*152/1000*70/100;}return r.foot[s].put(0,-h*46/1000,z);}
+export int bent_at_(Stance p,int s){return angle_of(p.w(s,4),p.w(s,5));}
+// Everything that is measured of a movement, by going through it every hundredth of a second. knee: the most a lifted leg bends; stand: the most a leg bends that is carrying them; fore, back: how far a thigh swings; slid: how far a planted foot
+// moves in 0.01 s, tenths of a mm; low: how far below ground anything goes, mm; deep, high: the hips; down: the first foot's time on the ground, ms; step: until the other lands; hit: how bent the knee is as a foot lands
+export Seen seen(Physique b,Movement m){Played g=played(b,m);Seen v=new Seen{knee:0,stand:0,fore:-90,back:90,slid:0,low:0,high:0,deep:99999,down:0,step:0,hit:0};P3 was=p3(0,0,0);int key=-1;int first=m.on_at(0);
+    for(int t=0;t<m.lasts();t+=10){Stance p=g.at(b,t);Rig r=boned(b,p);P3 h=g.hip_at(t);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);v.high=m_max(v.high,h.y/PER_MM);v.deep=m_min(v.deep,h.y/PER_MM);int on=m.on_at(t);if(on!=first&&v.down==0){v.down=t;}if(on<2&&on!=first&&v.step==0){v.step=t;v.hit=bent_at_(p,on);}
+        for(int s=0;s<2;s+=1){int k=bent_at_(p,s);int a=angle_of(p.w(s,4),p3(0,-WHOLE,0));if(p.w(s,4).z<0){a=0-a;}v.fore=m_max(v.fore,a);v.back=m_min(v.back,a);P3 e0=sole_end_(b,r,s,0);P3 e1=sole_end_(b,r,s,1);v.low=m_max(v.low,0-m_min(e0.y,e1.y)/PER_MM);if(on==s||on==BOTH_FEET){v.stand=m_max(v.stand,k);}else{v.knee=m_max(v.knee,k);}}
+        if(on<2){int e=0;if(sole_end_(b,r,on,1).y<sole_end_(b,r,on,0).y){e=1;}P3 q=sole_end_(b,r,on,e);if(key==on*2+e){v.slid=m_max(v.slid,far_apart(q,was)*10/PER_MM);}key=on*2+e;was=q;}else{key=-1;}}
+    return v;}
+export int knee_at_(Physique b,Played g,int ms,int s){return bent_at_(g.at(b,ms),s);}
+export Rig where_they_are_(Physique b,Played g,int ms){Rig r=boned(b,g.at(b,ms));P3 h=g.hip_at(ms);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);return r;}
+export Stance played_at_(Physique b,Movement m,int ms){return m.posed(ms);}

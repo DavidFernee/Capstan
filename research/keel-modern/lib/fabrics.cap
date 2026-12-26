@@ -1,0 +1,141 @@
+// Keel modern: fabrics. What the wardrobe's cloths look like: jersey, knitting, fleece, denim, corduroy, flannel, prints, quilting, wool and drill.
+//
+// `modern_look` hands over any cloth numbered 50 or more. Two kinds of place come here. On what lib/shirt cuts, gx is across the piece and gy up it, and s.extra, 1000 on, says which piece.
+// On what the tailor cuts, gx, gy, gz are where it hung in the fitting room, to the left, up from the hip joints and forward, and c.number (lib/wardrobe's sized_for) says where the shoulders were:
+// both become a piece, how far round it, and how far up. Strip_: a the ground, b and c the other colours; style as each cloth's table says. Every pattern, print and badge is made up here. By eye.
+export const int JERSEY=50;       // 0 plain; 1 sailor's stripes; 2 sleeves of another colour, raglan; 3 a printed sun over hills; 4 tie-dyed; 5 a broad band; 6 a pocket; 7 a printed wave; 8 narrow stripes in three colours; 9 broad stripes down
+export const int JUMPER_KNIT=51;      // 0 fisherman's rib; 1 cables; 2 a patterned yoke; 3 diamonds; 4 broad stripes; 5 two halves; 6 flecked
+export const int FLEECE=52;       // 0 plain; 1 shoulders and sleeves of another colour; 2 a stripe down the sleeves
+export const int DENIM=53;        // 0 worn blue; 1 dark; 2 black; the shade is a
+export const int CORD=54;
+export const int FLANNEL=55;      // 0 a broad check; 1 tartan; 2 gingham
+export const int PRINTED=56;      // 0 small flowers; 1 big leaves; 2 spots; 3 brush strokes
+export const int QUILTED=57;      // 0 one colour; 1 the shoulders another
+export const int WOOLLEN=58;      // 0 plain; 1 herringbone; 2 a faint windowpane check
+export const int DRILL=59;        // 0 chinos; 1 side pockets, for work; 2 stripes down the legs, for running
+export const int PIQUE=60;        // a polo's: 0 one colour; 1 a line round the collar and sleeves; 2 broad stripes; 3 a collar of another colour
+const int A_MM=32;
+// 0 the body, 1 a sleeve, 2 a leg, 3 a collar, band or cuff, 4 the scarf, 5 a hat
+struct Where_ { int piece;int u;int v;bool front;int left_;int low;int out; }       // u: round, v: up from the shoulder (from the hip joint, on legs); left_: across from the middle, to their left; low: above its foot
+int about_(int a,int b){return m_max(a,b)-m_min(a,b);}
+// The way round, from in front, as an arc on something that thick: near enough, and quick.
+int arc_(int x,int z,int thick){int ax=m_abs(x);int az=m_abs(z);if(ax+az==0){return 0;}int t=0;if(ax<az){int q=ax*1024/az;t=q*(995-((196*((q*q)>>10))>>10))/1024;}else{int q=az*1024/ax;t=1608-q*(995-((196*((q*q)>>10))>>10))/1024;}if(z<0){t=3217-t;}if(x<0){t=-t;}return t*thick/1024;}
+Where_ where_is_(Strip_ c,Stock_ s,int gx,int gy,int gz){
+    if(s.extra==2400){return new Where_{piece:4,u:gx,v:gy,front:true,left_:gx,low:9999*A_MM,out:gz};}if(s.extra>=2500){return new Where_{piece:5,u:gx,v:gy,front:true,left_:gx,low:gy,out:0};}
+    if(s.extra>=1000){int what=(s.extra-1000)/4;int piece=0;if(c.cloth==PIQUE&&what==IS_BAND&&gy< -PLACKET*A_MM){return new Where_{piece:0,u:gx,v:gy,front:true,left_:gx,low:9999*A_MM,out:9999};}if(what>=5){piece=1;}else if(what>=2){piece=3;}return new Where_{piece:piece,u:gx,v:gy,front:m_abs(gx)<250*A_MM,left_:gx,low:9999*A_MM,out:gz};}
+    int n=c.number;int sleeve=n%1000;n=n/1000;int hem=(n%2000-1000)*A_MM;n=n/2000;int sy=(n%1000)*A_MM;int sx=n/1000*A_MM;int x=m_abs(gx);
+    if(sy==0){if(gy<-20*A_MM&&c.cloth!=PRINTED&&c.style<100){int cx=sx+(-gy)/6;return new Where_{piece:2,u:arc_(x-cx,gz,72*A_MM),v:gy,front:gz>0,left_:x-cx,low:gy-hem,out:9999};}return new Where_{piece:0,u:arc_(gx,gz,165*A_MM),v:gy,front:gz>0,left_:gx,low:gy-hem,out:9999};}
+    int along=((x-sx)*4-(gy-sy)*3)/5;int off=((x-sx)*3+(gy-sy)*4)/5;
+    if(sleeve>0&&along>30*A_MM&&off> -(118*A_MM+m_max(along-100*A_MM,0)*45/100)&&x>sx-6*A_MM){return new Where_{piece:1,u:arc_(off,gz,62*A_MM),v:-along,front:gz>0,left_:off,low:sleeve*A_MM-along,out:9999};}
+    return new Where_{piece:0,u:arc_(gx,gz,165*A_MM),v:gy-sy,front:gz>0,left_:gx,low:gy-hem,out:9999};}
+// Which piece a place is on: 0 the body, 1 a sleeve, 2 a leg, 3 a collar, band or cuff, 4 the scarf, 5 a hat.
+export int piece_at(Strip_ c,Stock_ s,int gx,int gy,int gz){return where_is_(c,s,gx,gy,gz).piece;}
+int mottle_(int u,int v,int cell){return soft(u+8000000,v+8000000,cell)-512;}
+void all_by_(Look_ k,int d){times_(k,d,d,d);}
+void ink_(Paints p,Look_ k,int rgb,int w){int r=k.r;int g=k.g;int b=k.b;p.rgb(k,rgb);k.r=r+(k.r-r)*w/1000;k.g=g+(k.g-g)*w/1000;k.b=b+(k.b-b)*w/1000;}
+// 0 to 1000 as x goes past an edge a few tenths of a mm wide
+int edge_on_(int x){return m_clamp(500+x*40,0,1000);}
+export void fabric_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int foot,bool near){
+    Where_ w=where_is_(c,s,gx,gy,gz);bool trim=s.extra==2;p.rgb(k,c.a);k.rough=860;k.shine=330;k.sheen=1200;k.bump=80;k.through=70;bool close=near&&foot<40;int u=w.u+8000000;int v=w.v+8000000;
+    if(c.cloth==JERSEY){jersey_(p,k,c,w,trim,close,u,v);}
+    else if(c.cloth==PIQUE){polo_(p,k,c,s,w,close,u,v);}
+    else if(c.cloth==JUMPER_KNIT){knitted_(p,k,c,w,trim,close,u,v);}
+    else if(c.cloth==FLEECE){fleece_(p,k,c,w,trim,close,u,v);}
+    else if(c.cloth==DENIM){denim_(p,k,c,s,w,trim,close,u,v);}
+    else if(c.cloth==CORD){int q=u%(4*A_MM);int h=m_abs(q-2*A_MM);all_by_(k,1090-h*300/(2*A_MM)+mottle_(w.u,w.v/6,300)*160/512);k.sheen=3000;k.rough=900;seams_(p,k,c,s,w,close,c.a);}
+    else if(c.cloth==FLANNEL){flannel_(p,k,c,w,close,u,v);seams_(p,k,c,s,w,close,c.a);}
+    else if(c.cloth==PRINTED){printed_(p,k,c,w,u,v);k.sheen=500;k.rough=780;k.shine=420;}
+    else if(c.cloth==QUILTED){if(c.style==1&&((w.piece==0&&w.v>-190*A_MM)||(w.piece==1&&w.v>-60*A_MM)||w.piece==3)){p.rgb(k,c.b);}k.rough=430;k.shine=640;k.sheen=0;k.bump=130;k.through=20;int d=w.v+8000*TUCK;int t=m_min(d%TUCK,TUCK-d%TUCK);if(w.piece<2){all_by_(k,1000-m_max(5*A_MM-t,0)*380/(5*A_MM));if(t<9){all_by_(k,600);}int pull=mottle_(w.u*3,w.v/2,9*A_MM)*m_max(26*A_MM-t,0)/(26*A_MM);all_by_(k,1000+pull*170/512);}seams_(p,k,c,s,w,close,c.a);}
+    else if(c.cloth==WOOLLEN){int d=mottle_(w.u*2,w.v*2,70)*110/512+mottle_(w.u,w.v,900)*50/512;if(c.style==1){int q=(u/(11*A_MM))%2;int z=(v+(1-2*q)*(u%(11*A_MM))+4000*A_MM)%(5*A_MM);ink_(p,k,c.b,edge_on_(m_abs(z-5*A_MM/2)-A_MM*5/4)*45/100);}if(c.style==2){if(u%(64*A_MM)<A_MM||v%(76*A_MM)<A_MM){ink_(p,k,c.b,600);}}all_by_(k,1000+d);k.sheen=2200;k.rough=920;k.shine=200;k.bump=300;seams_(p,k,c,s,w,close,c.a);}
+    else{drill_(p,k,c,s,w,trim,close,u,v);}
+    int wet=m_clamp(s.seed,0,1000);if(s.extra<1000){wet=0;}if(wet>30&&c.cloth!=QUILTED){int x=1000-wet*380/1000;times_(k,x,x,x);k.rough-=wet*300/1000;k.shine+=wet*240/1000;k.sheen=k.sheen*(1000-wet)/1000;}
+}
+export const int TUCK=62*32;       // how far apart a quilted jacket is stitched, 1/32 mm
+// Seams on what is buttoned: a row of stitches 6 mm in, and the edge.
+void seams_(Paints p,Look_ k,Strip_ c,Stock_ s,Where_ w,bool close,int thread){if(s.extra<1000){return;}int off=m_abs(w.out-190);if(w.out<64){all_by_(k,930);}if(!close){return;}if(off<14){if((w.u+w.v+8000000)%96>24){ink_(p,k,thread,800);k.sheen=900;}else{all_by_(k,720);}}if(w.out<13){all_by_(k,650);}}
+// Knitted in small raised cells; its collar and the ends of its sleeves are ribbed.
+void polo_(Paints p,Look_ k,Strip_ c,Stock_ s,Where_ w,bool close,int u,int v){int what=(s.extra-1000)/4;bool collar=what==IS_LEAF||what==IS_STAND;bool foot=w.piece==1&&w.v< -POLO_SLEEVE*A_MM*2/3;bool edge=foot&&w.out<24*A_MM;k.sheen=1300;k.rough=880;k.shine=260;k.through=60;
+    if(c.style==2&&!collar&&(8000*64*A_MM+w.v)%(64*A_MM)<27*A_MM){p.rgb(k,c.b);}if(c.style==3&&(collar||edge)){p.rgb(k,c.b);}
+    if(c.style==1&&(collar||edge)){int x=m_abs(w.out-9*A_MM);if(what!=IS_STAND){ink_(p,k,c.b,edge_on_(5*A_MM/2-x));}}
+    if(edge&&m_abs(w.out-23*A_MM)<24){all_by_(k,800);}if((collar||edge)&&close){ribbed_(k,u,3*A_MM);}
+    if(!collar&&!edge){all_by_(k,1000+mottle_(u,v,900)*40/512);if(close){int a=(u/(A_MM*5/4)+(v/(A_MM*5/4))%2)%2;all_by_(k,1035-a*90);}seams_(p,k,c,s,w,close,c.a);}}
+void ribbed_(Look_ k,int u,int wide){int q=m_abs(u%wide-wide/2);all_by_(k,700+q*620/wide);}
+void jersey_(Paints p,Look_ k,Strip_ c,Where_ w,bool trim,bool close,int u,int v){int x=w.left_/A_MM;int y=w.v/A_MM;int i=c.style;bool body=w.piece==0;
+    if(i==1){bool on=!body||y<-85;int z=(8000*22*A_MM+w.v)%(22*A_MM);if(on&&!trim){ink_(p,k,c.b,edge_on_(z-14*A_MM)*edge_on_(22*A_MM-z)/1000);}}
+    if(i==2){if(w.piece==1||(body&&y>-170&&m_abs(x)>74-y*45/100)||trim){p.rgb(k,c.b);}}
+    if(i==3&&body&&w.front){sun_(p,k,c,x,y+215);}
+    if(i==4){int dx=x-20;int dy=y+230;if(!body){dx=w.u/A_MM/2;dy=y;}int r=whole_root_(dx*dx+dy*dy);int turn=arc_(dx*A_MM,dy*A_MM,1000);int z=(turn*5/2/6+r*11+mottle_(u/2,v/2,1600)*5/4+100000)%1000;int q=m_abs(z-500)*2;ink_(p,k,c.b,m_clamp((q-300)*22/10,0,1000));int q2=(z+640)%1000;ink_(p,k,c.c,m_clamp(900-m_abs(q2-500)*4,0,900));all_by_(k,1000+mottle_(u,v,700)*180/512);}
+    if(i==5){int z=y+205;if(m_abs(z)<62&&w.piece<2){p.rgb(k,c.b);}if(m_abs(m_abs(z)-72)<7&&w.piece<2){p.rgb(k,c.c);}if(w.piece==1&&y< -205){return;}}
+    if(i==6&&body&&w.front&&x>42&&x<142&&y<-135&&y>-250){int e=m_min(m_min(x-42,142-x),m_min(-135-y,y+250));if(e<4){all_by_(k,820);}ink_(p,k,c.b,1000);if(-135-y<16){all_by_(k,930);}}
+    if(i==7&&body&&w.front){wave_(p,k,c,x,y+205);}
+    if(i==9&&body&&!trim){if(((u+31*A_MM)/(62*A_MM))%2==0){p.rgb(k,c.b);}}
+    if(i==8){int z=(8000*54*A_MM+w.v)%(54*A_MM)/A_MM;if(!trim){if(z<9){p.rgb(k,c.b);}else if(z>=18&&z<23){p.rgb(k,c.c);}else if(z>=30&&z<33){p.rgb(k,c.b);}}}
+    if(w.low<20*A_MM&&w.piece<2&&close&&m_abs(w.low-18*A_MM)<8){all_by_(k,800);}
+    if(close){all_by_(k,1000+((u/9)%2)*40-20+mottle_(w.u*2,w.v,24)*80/512);}all_by_(k,1000+mottle_(w.u,w.v,2200)*40/512);k.sheen=1300;k.bump=70;}
+// A low sun with bars across it, over two lines of hills; 200 mm wide.
+void sun_(Paints p,Look_ k,Strip_ c,int x,int y){if(m_abs(x)>104||y>96||y< -100){return;}int r=x*x+(y-10)*(y-10);bool barred=y<6&&((6-y)%17)<(6-y)/8+2;if(r<74*74&&!barred){p.rgb(k,c.b);}int hill=-46+(soft(x*40+400000,900,1500)-512)*56/512;if(y<hill&&y>-92){p.rgb(k,c.c);}int far=-34+(soft(x*40+900000,2900,2100)-512)*40/512;if(y>=hill&&y<far&&r<104*104){ink_(p,k,c.c,520);}}
+// A breaking wave drawn in three bands inside a round window.
+void wave_(Paints p,Look_ k,Strip_ c,int x,int y){int r=whole_root_(x*x+y*y);if(r>92){return;}if(r>86){p.rgb(k,c.b);return;}p.rgb(k,c.c);int h=(turn_sine_((x*WHOLE_TURN/150+WHOLE_TURN*4)%WHOLE_TURN)>>10)*26/1024;for(int i=0;i<4;i+=1){int e=22-i*30+h*(4-i)/4;if(y<e){if(i%2==0){p.rgb(k,c.b);}else{p.rgb(k,c.c);}}if(i==0&&m_abs(y-e)<5){p.rgb(k,0xF2F1EA);}}}
+void knitted_(Paints p,Look_ k,Strip_ c,Where_ w,bool trim,bool close,int u,int v){int y=w.v/A_MM;int i=c.style;int st=6*A_MM;int row=5*A_MM;bool body=w.piece==0;bool rib=trim||w.piece==3||(w.low<60*A_MM&&w.piece<2);k.sheen=2600;k.rough=930;k.shine=160;k.bump=420;
+    if(w.piece==4){int z=(w.v/(52*A_MM))%4;if(i==1){if(z==1){p.rgb(k,c.b);}if(z==3){p.rgb(k,c.c);}}else if(i==2){if((w.v/(9*A_MM))%2==0&&((w.u+8000000)/(9*A_MM))%2==0){p.rgb(k,c.b);}}ribbed_(k,u,9*A_MM);all_by_(k,1000+mottle_(w.u,w.v,60)*160/512);return;}
+    if(w.piece==5){if(i==1&&w.v>52*A_MM){int z=(w.v/(20*A_MM))%3;if(z==0){p.rgb(k,c.b);}if(z==1){p.rgb(k,c.c);}}int wide=9*A_MM;if(w.v<52*A_MM){all_by_(k,940);}if(m_abs(w.v-52*A_MM)<2*A_MM){all_by_(k,560);}ribbed_(k,u,wide);all_by_(k,1000+mottle_(w.u,w.v,60)*160/512);return;}
+    // which stitch: patterns are made of whole ones
+    int a=u/st;int b=v/row;
+    if(i==2&&w.piece<2&&!rib){int z=(-y-52)/5;if(w.piece==1){z=(-y+22)/5;}int m=a%12;if(z>=0&&z<26){int q=m_abs(m-6);bool on=false;if(z<2||z==24){on=true;}if(z>=4&&z<9){on=q+m_abs(z-6)==2||(q==0&&z==6);}if(z>=11&&z<20){int e=m_abs(z-15);on=q+e<4||(q+e==5);}if(z==21||z==22){on=(a+z)%2==0;}if(on){p.rgb(k,c.b);if(z>=11&&z<20&&m_abs(m-6)+m_abs(z-15)<2){p.rgb(k,c.c);}}}}
+    if(i==3&&body&&w.front&&!rib){int cx=(u+45*A_MM)%(90*A_MM)-45*A_MM;int cy=(v+70*A_MM)%(140*A_MM)-70*A_MM;int d=m_abs(cx)*70+m_abs(cy)*45;int col=((u+45*A_MM)/(90*A_MM)+(v+70*A_MM)/(140*A_MM))%2;if(d<70*45*A_MM*98/100){if(col==0){p.rgb(k,c.b);}else{ink_(p,k,c.b,350);}}int e=about_(m_abs(cx)*70,m_abs(cy)*45);if(e<70*A_MM&&d<70*45*A_MM*2){p.rgb(k,c.c);}}
+    if(i==4&&!rib){int z=(8000*88*A_MM+w.v)%(88*A_MM);if(z<44*A_MM){p.rgb(k,c.b);}}
+    if(i==5&&!rib){bool other=y<-215;if(w.piece==1){other=y<-140;}if(other){p.rgb(k,c.b);}}
+    if(i==6){int q=dice(a*7919+b,17);if(q<70){ink_(p,k,c.b,850);}else if(q<120){ink_(p,k,c.c,850);}}
+    if(rib){ribbed_(k,u,8*A_MM);}
+    else if(i==0){ribbed_(k,u,7*A_MM);}
+    else if(i==1&&w.piece<2){int z=(u+44*A_MM)%(88*A_MM)-44*A_MM;if(m_abs(z)<17*A_MM){int ph=(v*WHOLE_TURN/(62*A_MM))%WHOLE_TURN;int s1=(turn_sine_(ph)>>10)*8*A_MM/1024;int d1=m_abs(z-s1);int d2=m_abs(z+s1);bool over=(turn_cosine_(ph)>0);int d=d1;if(!over){d=d2;}if(d>6*A_MM){d=m_min(d1,d2);if(d<7*A_MM){all_by_(k,880);}}all_by_(k,m_max(1130-m_min(d,8*A_MM)*560/(8*A_MM),540));}else if(m_abs(m_abs(z)-20*A_MM)<3*A_MM){all_by_(k,620);}else{int q=((u/(5*A_MM))+(v/(5*A_MM)))%2;all_by_(k,900+q*130);}}
+    // the stitches themselves, a column of vees
+    if(close&&(i!=1||rib)){int q=u%st;int r=(v+m_abs(q-st/2)*5/4)%row;int e=m_min(m_min(q,st-q),m_abs(q-st/2));all_by_(k,1000-m_max(20-e,0)*16-m_max(34-r,0)*6);}
+    all_by_(k,1000+mottle_(w.u*3,w.v*3,90)*110/512+mottle_(w.u,w.v,1800)*50/512);}
+void fleece_(Paints p,Look_ k,Strip_ c,Where_ w,bool trim,bool close,int u,int v){int x=w.left_/A_MM;int y=w.v/A_MM;k.sheen=1900;k.rough=930;k.shine=180;k.bump=160;if(c.style==1&&(w.piece==1||(w.piece==0&&y>-125))){p.rgb(k,c.b);}if(c.style==2&&w.piece==1&&m_abs(w.u)<16*A_MM){p.rgb(k,c.b);}
+    if(w.piece==0&&w.front&&w.low<9000*A_MM){int hang=w.low/A_MM;int e=138;if(hang>140){e=138-(hang-140)*6/10;}if(hang>54&&hang<235&&m_abs(x)<e+4){int d=m_min(e-m_abs(x),235-hang);if(d<3){all_by_(k,560);}else if(d>7&&d<10&&close){all_by_(k,840);}else if(d<22){all_by_(k,1040);}}}
+    if((w.low<62*A_MM&&w.piece<2)||trim){ribbed_(k,u,5*A_MM);}if(close){all_by_(k,1000+((u/11)%2)*36-18);}all_by_(k,1000+mottle_(w.u*2,w.v*2,80)*80/512+mottle_(w.u,w.v,2600)*60/512);}
+void denim_(Paints p,Look_ k,Strip_ c,Stock_ s,Where_ w,bool trim,bool close,int u,int v){k.sheen=300;k.rough=880;k.shine=260;k.bump=360;int x=w.left_/A_MM;int y=w.v/A_MM;int fade=mottle_(w.u/2,w.v/8,900)*160/512+mottle_(w.u,w.v/3,300)*110/512;
+    if(w.piece==2&&w.front&&c.style==0){int f=m_max(1000-m_abs(x)*13,0);int g=m_max(1000-m_abs(y+230)*4,0);fade+=f*g/1000*620/1000;int kn=m_max(1000-m_abs(y+440)*12,0);fade+=f*kn/1000*180/1000;}
+    int r=k.r;int g2=k.g;int b=k.b;tint_to(k,r+900,g2+960,b+1010,m_clamp(fade*4/10,0,330));if(fade<0){all_by_(k,1000+fade);}
+    if(close){int t=(u+v*2)%26;all_by_(k,890+t*9);}
+    if(s.extra>=1000){seams_(p,k,c,s,w,close,0xB9803E);return;}
+    // legs: the seams down both sides, pockets, fly, belt loops and hem
+    int stitch=0;if(w.piece==2){int a=m_abs(w.u)/A_MM;if(about_(a,113)<2){all_by_(k,650);}if(about_(a,108)<1){stitch=1;}if(m_abs(w.low-22*A_MM)<16){stitch=1;}}
+    if(w.piece==0&&!trim){int ax=m_abs(w.u)/A_MM;if(y>70){if(m_abs(w.v-72*A_MM)<16){stitch=1;}int q=(m_abs(w.u)/A_MM+20)%150;if(q<11){all_by_(k,1100);}if(q==0||q==11){all_by_(k,600);}}else if(w.front){int dx=ax-150;int dy=y-72;int d=whole_root_(dx*dx+dy*dy);if(about_(d,78)<2){all_by_(k,600);}if(about_(d,83)<1||about_(d,88)<1){stitch=1;}if(ax<2&&y<70){all_by_(k,600);}if(about_(w.left_/A_MM,36)<1&&y>-20){stitch=1;}}else{int px=about_(ax,430);px=about_(ax,415);if(px<62&&y<34&&y>-90){int d=m_min(62-px,34-y);if(d<2||d==7){stitch=1;}}}}
+    if(stitch==1){if((w.u+w.v+8000000)%96>26){p.rgb(k,0xB9803E);}else{all_by_(k,760);}}}
+void flannel_(Paints p,Look_ k,Strip_ c,Where_ w,bool close,int u,int v){int i=c.style;int n=96*A_MM;int a=u%n;int b=v%n;bool warp=((u/12+v/12)%4)<2;if(!close){warp=false;}
+    for(int e=0;e<2;e+=1){int q=a;if(e==1){q=b;}int wide=0;int thin=0;if(i==0){if(q<48*A_MM){wide=500;}}if(i==1){if(q<38*A_MM){wide=500;}if(about_(q,66*A_MM)<2*A_MM||about_(q,74*A_MM)<2*A_MM){thin=520;}if(about_(q,19*A_MM)<A_MM){thin=430;}}if(i==2){if(q%(16*A_MM)<8*A_MM){wide=500;}}
+        if(close){int lift=780;if((e==0)==warp){lift=1240;}wide=wide*lift/1000;thin=thin*lift/1000;}if(wide>0){ink_(p,k,c.b,wide);}if(thin>0){ink_(p,k,c.c,thin);}}
+    all_by_(k,1000+mottle_(w.u*2,w.v*2,70)*100/512);k.sheen=1700;k.rough=920;k.shine=200;k.bump=150;}
+// Petals about a middle, scattered so that no two stand alike.
+void printed_(Paints p,Look_ k,Strip_ c,Where_ w,int u,int v){int i=c.style%100;if(i==2){int n=26*A_MM;int row=v/n;int x=(u+(row%2)*n/2)%n-n/2;int y=v%n-n/2;if(x*x+y*y<(5*A_MM)*(5*A_MM)){p.rgb(k,c.b);}return;}
+    if(i==3){int q=mottle_(w.u/3+w.v/9,w.v*2,60*A_MM/2)+mottle_(w.u,w.v*4,300)/3;if(q>120){p.rgb(k,c.b);}int z=mottle_(w.u/2+70000,w.v*2+90000-w.u/3,24*A_MM)+mottle_(w.u*2,w.v*5,200)/4;if(z>190){p.rgb(k,c.c);}return;}
+    int n=40*A_MM;if(i==1){n=118*A_MM;}int best=-1;for(int layer=0;layer<2;layer+=1){int uu=u+layer*n/2;int vv=v+layer*n*7/10;int cu=uu/n;int cv=vv/n;for(int dx=-1;dx<=1;dx+=1){for(int dy=-1;dy<=1;dy+=1){int id=(cu+dx)*7919+(cv+dy)*104729+layer*31;int ox=(cu+dx)*n+n/2+(dice(id,1)-512)*n/2048;int oy=(cv+dy)*n+n/2+(dice(id,2)-512)*n/2048;int x=uu-ox;int y=vv-oy;int far=whole_root_(x*x+y*y);int size=n*(330+dice(id,3)*150/1024)/1000;if(far>size*3/2){continue;}int g=arc_(x,y,1024)+dice(id,4)*6;
+        if(i==0){int pet=(turn_cosine_(((g+20000)*WHOLE_TURN/6434*5)%WHOLE_TURN)>>10);int edge=size*(700+pet*300/1024)/1000*7/10;if(far<edge){int col=dice(id,5);if(col<560){p.rgb(k,c.b);}else{p.rgb(k,c.c);}if(far<size/5){p.rgb(k,0xE7B64A);}else{all_by_(k,820+far*260/m_max(edge,1));}best=id;}}
+        else{int co=turn_cosine_(dice(id,4)*WHOLE_TURN/1024)>>10;int si=turn_sine_(dice(id,4)*WHOLE_TURN/1024)>>10;int a=(x*co+y*si)/1024;int b=(y*co-x*si)/1024;int l=size*5/4;if(m_abs(a)<l){int half=(l*l-a*a)/l*30/100;int cutout=0;int rib=(a+m_abs(b)*7/10+4*l)%(l*22/100);if(m_abs(b)>half*35/100&&rib<l*5/100){cutout=1;}if(m_abs(b)<half&&cutout==0){if(dice(id,5)<560){p.rgb(k,c.b);}else{p.rgb(k,c.c);}if(m_abs(b)<A_MM){all_by_(k,700);}else{all_by_(k,900+m_abs(b)*200/m_max(half,1));}best=id;}}}}}}
+    all_by_(k,1000+mottle_(w.u,w.v,1500)*40/512);}
+void drill_(Paints p,Look_ k,Strip_ c,Stock_ s,Where_ w,bool trim,bool close,int u,int v){int y=w.v/A_MM;k.rough=840;k.shine=300;k.sheen=600;k.bump=200;int a=m_abs(w.u)/A_MM;
+    if(w.piece==2){bool outer=w.left_>0;if(c.style==2&&outer&&m_abs(w.u)>98*A_MM&&m_abs(w.u)<128*A_MM){int q=a-98;if(q<8||(q>12&&q<20)||q>24){p.rgb(k,c.b);}}
+        if(c.style==1&&a>72&&a<158&&y<-300&&y>-470){int d=m_min(m_min(a-72,158-a),m_min(-300-y,y+470));if(d<2){all_by_(k,600);}else if(d<5){all_by_(k,850);}if(-300-y>44&&-300-y<48){all_by_(k,620);}}
+        if(c.style!=2&&about_(a,113)<2){all_by_(k,760);}if(c.style!=2&&m_abs(w.low-30*A_MM)<14){all_by_(k,780);}if(c.style==0&&w.front&&a<2){all_by_(k,1060);}}
+    if(w.piece==0&&s.extra<1000&&!trim){int ax=m_abs(w.u)/A_MM;if(y>70){if(m_abs(w.v-72*A_MM)<16){all_by_(k,750);}if((ax+20)%150<11){all_by_(k,1060);}}else if(w.front){int d=ax-(170-(72-y)*3/10);if(m_abs(d)<2&&y>-80){all_by_(k,620);}if(ax<2){all_by_(k,650);}}else if(about_(ax,415)<58&&m_abs(y-20)<2){all_by_(k,560);}}
+    if(close){int t=(u+v)%20;all_by_(k,940+t*6);}all_by_(k,1000+mottle_(w.u*2,w.v/2,160)*70/512+mottle_(w.u,w.v,2600)*50/512);seams_(p,k,c,s,w,close,c.a);}
+// ---- quilting ----
+// Fills a jacket: between one row of stitching and the next the cloth stands out. Its corners must be close together, as lib/shirt leaves them; the first `solid` are its cloth, and the rest its turned edges, which stay flat, as the cloth does beside them.
+export void puffed(Carved f,int solid,int most){int n=f.pos.len()/3;List<int> part=new List<int>(n,-1);for(int t=0;t<f.of_.len();t+=1){int k=f.parts[f.of_[t]].extra;if(k<1000||k>=1900||f.tri[t*3]>=solid){continue;}int what=(k-1000)/4;if(what==1||what==2||what==4){continue;}for(int e=0;e<3;e+=1){part[f.tri[t*3+e]]=what;}}
+    // Seams have corners of their own on either side: those in one place are one here.
+    Table_ here=pairs_(n);List<int> same=new List<int>();for(int i=0;i<n;i+=1){int a=(f.pos[i*3]+131072)*262144+f.pos[i*3+1]+131072;int b=f.pos[i*3+2]+131072;int k=here.find(a,b);if(k<0){k=i;here.put(a,b,i);}same.push(k);}
+    Table_ sides=pairs_(f.tri.len());List<int> far=new List<int>(n,1000);for(int t=0;t<f.tri.len();t+=1){int a=same[f.tri[t]];int b=same[f.tri[t-t%3+(t+1)%3]];if(f.tri[t]>=solid){continue;}int lo=m_min(a,b);int hi=m_max(a,b);sides.put(lo,hi,m_max(sides.find(lo,hi),0)+1);}
+    for(int t=0;t<f.tri.len();t+=1){if(f.tri[t]>=solid){continue;}int a=same[f.tri[t]];int b=same[f.tri[t-t%3+(t+1)%3]];if(sides.find(m_min(a,b),m_max(a,b))==1){far[a]=0;far[b]=0;}}
+    // The collar has no filling, and what lies beneath it is pressed flat, or it would come through.
+    int cell=14*PER_MM;Table_ under=pairs_(n);for(int i=0;i<solid;i+=1){if(part[i]!=3){continue;}part[i]=-1;int x=(f.pos[i*3]+131072)/cell;int y=(f.pos[i*3+1]+131072)/cell;int z=(f.pos[i*3+2]+131072)/cell;if(under.find(x*1024+y,z)<0){under.put(x*1024+y,z,i);}}
+    for(int i=0;i<solid;i+=1){if(part[i]<0){continue;}int x=(f.pos[i*3]+131072)/cell;int y=(f.pos[i*3+1]+131072)/cell;int z=(f.pos[i*3+2]+131072)/cell;for(int k=0;k<27;k+=1){if(under.find((x+k%3-1)*1024+y+k/3%3-1,z+k/9-1)>=0){far[same[i]]=0;break;}}}
+    // Where it meets a band or the stand, which have no filling, it lies flat too, or the seam would tear.
+    for(int i=0;i<solid;i+=1){if(part[i]<0){far[same[i]]=0;}}
+    for(int pass=0;pass<4;pass+=1){for(int t=0;t<f.tri.len();t+=1){if(f.tri[t]>=solid){continue;}int a=same[f.tri[t]];int b=same[f.tri[t-t%3+(t+1)%3]];far[a]=m_min(far[a],far[b]+250);far[b]=m_min(far[b],far[a]+250);}}
+    List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n,0);for(int i=0;i<solid;i+=1){if(part[i]<0){continue;}int gx=f.grain[i*3];int gy=f.grain[i*3+1];int d=(gy+8000*TUCK)%TUCK;int h=4*d*1000/TUCK*(TUCK-d)/TUCK;h=h*(2000-h)/1000;int edge=m_clamp(f.grain[i*3+2]*1000/(16*PER_MM),0,1000);edge=m_min(edge,far[same[i]]);int lump=1000+(soft(gx+8000000,gy/2+8000000,1300)-512)*340/512;int up=most*PER_MM*h/1000*edge/1000*lump/1000;int k=same[i];sum[k]=sum[k]+up;many[k]=many[k]+1;}
+    // One height for each place, whichever pieces meet there, evened a little with its neighbours'.
+    for(int i=0;i<n;i+=1){if(many[i]>0){sum[i]=sum[i]/many[i];}}for(int pass=0;pass<2;pass+=1){List<int> s=new List<int>(n,0);List<int> w=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=1){if(f.tri[t]>=solid){continue;}int a=same[f.tri[t]];int b=same[f.tri[t-t%3+(t+1)%3]];s[a]=s[a]+sum[b];w[a]=w[a]+1;s[b]=s[b]+sum[a];w[b]=w[b]+1;}for(int i=0;i<n;i+=1){if(w[i]>0&&far[i]>0){sum[i]=(sum[i]+s[i]/w[i])/2;}}}
+    for(int i=0;i<solid;i+=1){int k=same[i];if(part[i]<0&&many[k]==0){continue;}for(int c=0;c<3;c+=1){f.pos[i*3+c]=f.pos[i*3+c]+f.nor[k*3+c]*sum[k]/16384;}}
+    List<int> nor=slopes_(f.pos,f.tri);for(int i=0;i<solid;i+=1){if(part[i]>=0){for(int c=0;c<3;c+=1){f.nor[i*3+c]=nor[i*3+c];}}}size_up(f);}

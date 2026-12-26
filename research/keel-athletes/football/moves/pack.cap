@@ -1,0 +1,50 @@
+// Keel Football: a marking contest. Two players go up for the same kick, one in front and one behind her, and what comes of their bodies meeting in the air is worked out from their weight.
+//
+//   Bout t=pack(MARK_HELD,a,b);          a is in front with her hands up, b comes over her shoulder with a fist;   t.ball has where the ball went
+//
+// MARK_HELD has b set out late and further back, MARK_SPOILED has her there in time. Who gets it is not given: the first to reach it does, so a short player in time behind a tall one still misses out.
+// The ball is a thing with weight, kicked in from in front of them. It is a's only when both her hands have closed on it, and stays only as long as they can hold it.
+// The Laws of Australian Football 2026: b may punch the ball and may meet a's body in going for it, but not push her in the back, hold her arms or hit her head.
+export const int MARK_HELD=0;export const int MARK_SPOILED=1;export const int PACKS=2;
+const int KICKED_IN=11500;const int DROPS=7000;                                   // mm a second: along the ground and down, as a long kick comes in. The kick is assumed, and how far a fist sends the ball
+const int BEHIND_=430;const int LEVEL_=60;const int BESIDE_=430;const int LATE_=110;                                          // mm: where b is from a, so that her right shoulder is beside a's head and her knee clear of a's back; behind her when she is late and when she is in time; ms: how late she is when she does not get there
+const int PUNCHED_=5200;const int UP_BY_=110;const int DOWN_BY_=330;const int RUNS_ON_=900;                                     // and ms after the ball is due: when both keep no longer to the leap they have made, whatever brushes them, and their weight and the knocks decide; when they land; how long they run on
+const int PACK_LASTS_=2130;                                                      // ms after the ball is due
+const int RISES_=400;const int TOPS_=300;const int PUSHES_=230;                   // mm from take-off to the top, ms from take-off to the ball, and how long the last foot is down. The leap is the one measured on men (lib/gait.cap, training/MOVES.md), a sixth lower: assumed for women
+bool closes_(Bout t,Carried c,Doll d,int ms){P3 o=c.middle(t.w);for(int s=0;s<2;s+=1){if(long_(less(d.finger_end(s),o))>(OVAL_RAD+75)*PER_MM){return false;}}At_ f=c.frame_(t.w);for(int s=0;s<2;s+=1){c.on[s]=true;c.place[s]=off_(f,times_(one_long(less(d.finger_end(s),o)),(OVAL_RAD+25)*PER_MM,WHOLE));t.w.bodies[d.id[D_FORE+s]].crew=7;}t.w.bodies[c.id].crew=7;c.lost_at=-1;c.caught_at=ms;return true;}
+// On the way down and after: each leg reaches for the ground, and she runs on, slower with every step.
+void lands_(Doll d,int since,int high){d.plants=true;d.upright=300;d.steadies(500);d.push_=560;d.stand=high;d.lifts=1700;if(since<DOWN_BY_-80){d.lifts=0;}else{d.drive.z=m_max(3000-(since-DOWN_BY_)*4,600);}d.vigour=1000;}
+// A run of three steps, a leap off one foot and three steps more. The one in front comes straight and marks it; the other comes in from her left and goes up with a fist.
+export struct Leaper_ { Movement m;Played g;int due; }
+export Leaper_ leaper_(Physique b,bool fist){int side=RIGHT_SIDE;int in_=0;if(fist){side=LEFT_SIDE;in_=-330;}Goer g=goer_on(b,4400,side);g.steps(in_,4900,0,0,0);g.steps(in_,5200,0,0,0);g.steps(in_/2,5100,0,0,25);
+    int a=g.at;int k=a+PUSHES_+TOPS_;g.leaps(new Leap{s:0,on:0,off:0,rise:RISES_,ball:TOPS_,up0:78,up1:74,up2:62,fold0:100,fold1:96,fold2:88,back1:-14,back2:-6,hang1:42,hang2:46},4000,0);int d=g.at;g.steps(0,3300,0,270,0);g.step(2800,0);g.step(2200,0);
+    int turn=0;if(fist){turn=16;}g.twist(a-160,0,0,0,0,0,0,0);g.twist(a+40,0,-8,0,0,-6,0,-12);g.twist(a+PUSHES_,0,-6,0,-turn/2,-10,0,-20);g.twist(k,turn/2,-8,0,turn,-12,0,-22);g.twist(d,0,2,0,0,12,0,14);g.twist(d+160,0,6,0,0,14,0,10);g.twist(d+700,0,0,0,0,0,0,0);
+    Movement m=g.moves("up for a mark");int o=g.begun;a-=o;k-=o;d-=o;m.strikes=k;Movement w=movement("arms",BY_HAND,LEFT_SIDE,0);
+    Stance p=standing_pose();both_arms_(p,18,-78,-58,6,-60,78,300);w.beat(a+30,p,BOTH_FEET);
+    p=standing_pose();both_arms_(p,16,-20,96,-6,50,86,260);if(fist){arm_(p,RIGHT_SIDE,-34,10,40,10,96,-30,1000);arm_(p,LEFT_SIDE,40,10,88,-10,70,70,500);}w.beat(a+190,p,BOTH_FEET);
+    p=marking();if(fist){p=standing_pose();arm_(p,RIGHT_SIDE,-20,84,40,8,80,58,1000);arm_(p,LEFT_SIDE,60,-50,40,-10,-20,96,500);}w.beat(k-60,p,BOTH_FEET);w.beat(k,p,BOTH_FEET);
+    p=standing_pose();both_arms_(p,16,30,92,-34,70,60,330);if(fist){arm_(p,RIGHT_SIDE,-24,30,92,4,30,95,900);arm_(p,LEFT_SIDE,60,-60,30,-10,-20,96,500);}w.beat(k+110,p,BOTH_FEET);
+    p=standing_pose();both_arms_(p,20,-74,62,-46,30,82,360);w.beat(d+40,p,BOTH_FEET);p=standing_pose();both_arms_(p,18,-90,34,-52,14,84,360);w.beat(d+260,p,BOTH_FEET);w.beat(d+900,p,BOTH_FEET);with_arms(m,w);return new Leaper_{m:m,g:played(b,m),due:k};}
+// Down again. With the ball she keeps it at her chest in both hands and looks up at the other, who backs off the mark; if it was spoiled both turn after it.
+void moves_on_(Bout t,List<Riser> l,Carried c,P3 o){if(c.caught_at<0){l[0].follows_(t.a,t.b,o,-1);l[1].follows_(t.b,t.a,o,-1);return;}
+    l[0].stands_(t.a,t.b,-1);l[1].stands_(t.b,t.a,-1);l[0].up_at+=10;if(l[0].up_at>500){t.a.looks_at(t.b.middle(D_HEAD));}At_ ch=t.a.frame(D_SHOULDERS);
+    for(int s=0;s<2;s+=1){int x=1-2*s;t.a.arm_to(s,ch.put(x*92*PER_MM,-60*PER_MM,250*PER_MM),one_long(p3((ch.x.x>>10)*x*800-(ch.y.x>>10)*600,(ch.x.y>>10)*x*800-(ch.y.y>>10)*600,(ch.x.z>>10)*x*800-(ch.y.z>>10)*600)));}}
+// Whoever gets to the ball first: a fist that meets it sends it on, two hands that close on it have it.
+void reached_(Bout t,Carried c,int ms,int on){if(long_(less(t.b.finger_end(RIGHT_SIDE),c.middle(t.w)))<(OVAL_RAD+85)*PER_MM){c.handed=true;c.lost_at=ms;t.w.bodies[c.id].moving(si(-900,1000),si(-600,1000),si(PUNCHED_,1000));return;}if(on>-40&&closes_(t,c,t.a,ms)){t.met_ball=ms;}}
+export Bout pack(int kind,Physique a,Physique b){Leaper_ la=leaper_(a,false);Leaper_ lb=leaper_(b,true);Played ga=la.g;Played gb=lb.g;int due=la.due;int late=lb.due-due;int behind=LEVEL_+m_max(a.tall-b.tall,0)*4/10;if(kind==MARK_HELD){late+=LATE_;behind=BEHIND_;}     // a bigger player in front takes up more of the room
+    // Both run in from as far out as it takes to be there when the ball is. It comes in a little lower than her arms could reach, so that they can bend and take it.
+    P3 meet=held_at_(a,ga,BALL_BOTH,due);meet.y-=200*PER_MM;meet.z+=130*PER_MM;P3 pa=ga.hip_at(due);P3 pb=gb.hip_at(due-late);P3 off=p3(pa.x-pb.x+BESIDE_*PER_MM,0,pa.z-pb.z-behind*PER_MM);P3 starts=gb.hip_at(0);Bout t=new_bout(a,la.m.posed(0),ga.hip_at(0),b,lb.m.posed(0),plus_(starts,off));
+    t.a.leaps=true;t.b.leaps=true;set_off_(t.a,4400,0);set_off_(t.b,4400,0);t.takes_ball(GRASP_FIRM);if(let c=t.ball){c.gone_(t.a,-1000);c.lost_at=0;Rigid r=t.w.bodies[c.id];int up=EARTH*due/1000-DROPS;r.put(mm_f(meet.x),mm_f(meet.y-(up*due-EARTH*due/2000*due)/1000*PER_MM),mm_f(meet.z+KICKED_IN*due/1000*PER_MM));r.moving(0,si(up,1000),si(-KICKED_IN,1000));}
+    int ends=due+PACK_LASTS_;ends=ends/SHOT_*SHOT_;List<Riser> after=new List<Riser>();for(int ms=0;ms<ends;ms+=10){t.shoots(ms);int on=ms-due;int since=0;if(ms>0){since=10;}if(on>=RUNS_ON_&&after.len()==0){after.push(settles_(t.a,ms));after.push(settles_(t.b,ms));}
+        if(let c=t.ball){P3 o=c.middle(t.w);t.a.looks_at(o);t.b.looks_at(o);if(after.len()==2){moves_on_(t,after,c,o);}}
+        for(int i=0;i<2;i+=1){if(after.len()==2){continue;}Doll d=t.a;Leaper_ l=la;P3 o=p3(0,0,0);int when=ms;if(i==1){d=t.b;l=lb;when=ms-late;o=off;}int last=l.m.lasts();int at_=m_clamp(when,0,last);d.tries(l.m.posed(at_),since);P3 n=plus_(l.g.hip_at(at_),o);P3 q=plus_(l.g.hip_at(m_min(at_+10,last)),o);
+            // One who is late has that much further to come: she is already running when the other's run begins.
+            if(when<0){n.z+=when*44*PER_MM/10;q=p3(n.x,n.y,n.z+44*PER_MM);}
+            if(d.carried){d.hips_want=n;d.hips_going=p3((q.x-n.x)*100/PER_MM,(q.y-n.y)*100/PER_MM,(q.z-n.z)*100/PER_MM);}else{lands_(d,when-l.due,l.g.hip_at(at_).y/PER_MM);}}
+        if(let c=t.ball){P3 o=c.middle(t.w);
+            // Hands to either side of the ball and a little behind it, following it in.
+            if(c.caught_at<0&&!c.handed&&on>-170&&on<60){for(int s=0;s<2;s+=1){int x=1-2*s;P3 to=p3(o.x+x*78*PER_MM,o.y-10*PER_MM,m_min(o.z,meet.z+60*PER_MM)-52*PER_MM);if(o.z>meet.z+500*PER_MM){to=p3(meet.x+x*110*PER_MM,meet.y,meet.z-40*PER_MM);}t.a.arm_to(s,to,one_long(p3(x*16000,-6000,4000)));}}
+            int when=on;if(kind==MARK_HELD){when-=LATE_;}if(when>-140&&when<40&&!c.handed){P3 to=p3(meet.x-160*PER_MM,meet.y+20*PER_MM,meet.z-150*PER_MM);if(when>-80){to=p3(meet.x-160*PER_MM,meet.y+20*PER_MM,meet.z+170*PER_MM);}if(c.caught_at<0){t.b.arm_to(RIGHT_SIDE,to,one_long(p3(-16000,-3000,2000)));}}}
+        // The ball and the hands close at some 16 m/s, a hand's length in ten ms, so who has reached it is asked at every tick.
+        for(int i=0;i<HZ_/100;i+=1){t.tick_();if(let c=t.ball){if(!c.handed&&c.caught_at<0&&on>-60){reached_(t,c,ms,on);}}if(t.met_at<0&&on>=UP_BY_&&t.bodies_touch()){t.met_at=ms;t.a.carried=false;t.b.carried=false;}}if(on>220){t.a.carried=false;t.b.carried=false;}}
+    t.shoots(ends);return t;}

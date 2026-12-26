@@ -3,7 +3,7 @@ struct Score { int good;int bad; void check(bool ok,LogText what){if(ok){self.go
 int print_of(Carved f){int h=7;for(int i=0;i<f.pos.len();i+=1){h=mix_hash(h,f.pos[i]);}for(int i=0;i<f.tri.len();i+=1){h=mix_hash(h,f.tri[i]);}for(int i=0;i<f.parts.len();i+=1){h=mix_hash(mix_hash(h,f.parts[i].which),f.parts[i].matter);}return h;}
 // Edges of the timber that do not belong to two triangles, run once each way: a closed skin has none.
 int open_edges(Carved f){Map<int> seen=new Map<int>();int n=0;for(int t=0;t<f.of_.len();t+=1){if(f.parts[f.of_[t]].matter!=MATTER_WOOD){continue;}for(int k=0;k<3;k+=1){int a=f.tri[t*3+k]*3;int b=f.tri[t*3+(k+1)%3]*3;string p=$"{f.pos[a]},{f.pos[a+1]},{f.pos[a+2]}";string q=$"{f.pos[b]},{f.pos[b+1]},{f.pos[b+2]}";string there=$"{f.of_[t]}:{p}>{q}";string back=$"{f.of_[t]}:{q}>{p}";int c=0;if(let v=seen.get(back)){c=v;}if(c>0){seen.set(back,c-1);n-=1;}else{int d=0;if(let v=seen.get(there)){d=v;}seen.set(there,d+1);n+=1;}}}return n;}
-int crooked(Carved f){int n=0;for(int i=0;i<f.nor.len();i+=3){int l=root_of(f.nor[i]*f.nor[i]+f.nor[i+1]*f.nor[i+1]+f.nor[i+2]*f.nor[i+2]);if(l<16200||l>16500){n+=1;}}return n;}
+int crooked(Carved f){int n=0;for(int i=0;i<f.nor.len();i+=3){int l=whole_root_(f.nor[i]*f.nor[i]+f.nor[i+1]*f.nor[i+1]+f.nor[i+2]*f.nor[i+2]);if(l<16200||l>16500){n+=1;}}return n;}
 struct Tried { List<string> what;List<Furnishing> it; void add(string s,Furnishing p){self.what.push(s);self.it.push(p);} }
 void each_way(Tried t,Style s,string how,int fine,int size){ // size: 0 as usual, 1 far too small, 2 far too large: both are held to what can be made
     Wood w=jarrah_wood();Dimensions d=dimensions(1,1,1);if(size==2){d=dimensions(90000,90000,90000);}Dimensions c=d;Dimensions st=d;Dimensions be=d;Dimensions ta=d;Dimensions co=d;Dimensions de=d;Dimensions bo=d;Dimensions dr=d;Dimensions si=d;Dimensions wa=d;Dimensions bd=d;Dimensions so=d;Dimensions ar=d;
@@ -13,8 +13,8 @@ void each_way(Tried t,Style s,string how,int fine,int size){ // size: 0 as usual
 bool starts_(string s,string with){if(s.len()<with.len()){return false;}for(int i=0;i<with.len();i+=1){if(s.at(i)!=with.at(i)){return false;}}return true;}
 // Four corners of a piece as it stands: do two such overlap? Tried on the lines square to each one's sides.
 struct Spot_ { int x;int z;int degrees;int wide;int deep; }
-bool overlap_(Spot_ a,Spot_ b){for(int k=0;k<4;k+=1){int turn=a.degrees;if(k>1){turn=b.degrees;}int t=turn*WHOLE_TURN/360+(k%2)*16384;int ax=fine_cos(t)>>8;int az=fine_sin(t)>>8;int gap=m_abs((b.x-a.x)*ax+(b.z-a.z)*az);if(gap>=reach_(a,ax,az)+reach_(b,ax,az)){return false;}}return true;}
-int reach_(Spot_ p,int ax,int az){int t=p.degrees*WHOLE_TURN/360;int c=fine_cos(t)>>8;int s=fine_sin(t)>>8;return m_abs(c*ax+s*az)/4096*p.wide/2+m_abs(-s*ax+c*az)/4096*p.deep/2;}
+bool overlap_(Spot_ a,Spot_ b){for(int k=0;k<4;k+=1){int turn=a.degrees;if(k>1){turn=b.degrees;}int t=turn*WHOLE_TURN/360+(k%2)*16384;int ax=turn_cosine_(t)>>8;int az=turn_sine_(t)>>8;int gap=m_abs((b.x-a.x)*ax+(b.z-a.z)*az);if(gap>=reach_(a,ax,az)+reach_(b,ax,az)){return false;}}return true;}
+int reach_(Spot_ p,int ax,int az){int t=p.degrees*WHOLE_TURN/360;int c=turn_cosine_(t)>>8;int s=turn_sine_(t)>>8;return m_abs(c*ax+s*az)/4096*p.wide/2+m_abs(-s*ax+c*az)/4096*p.deep/2;}
 void suites_(Score s){int out_=0;int hit=0;int shut=0;int n=0;int floating=0;
     // Four sizes for every use, then every room of Beersheba's houses, shops, offices, school, station and sheds, as buildings/rooms makes them: use, breadth and depth from the door.
     List<int> r=new List<int>();for(int size=0;size<4;size+=1){for(int use=1;use<9;use+=1){r.push(use);if(size==0){r.push(3400);r.push(3600);}if(size==1){r.push(4300);r.push(4000);}if(size==2){r.push(5200);r.push(4800);}if(size==3){r.push(7600);r.push(6400);}}}
@@ -72,5 +72,8 @@ int main(){
     // Pictures: the same to the last bit each time, and turning a piece turns nothing else.
     Room r=photo_studio();int k=furnish(r,stool_of(dimensions(360,460,360),Style.Windsor,jarrah_wood()).cut(FOR_GAMES),0,0,0);r.again(k,600,100,40);Viewfinder c=camera(p3(0,800,-2400),p3(200,250,0),50);Pixmap a=r.photograph(c,48,48,4);Pixmap b=r.photograph(c,48,48,4);int off=0;for(int i=0;i<a.px.len();i+=1){if(a.px[i]!=b.px[i]){off+=1;}}
     s.check(off==0,$"a picture taken twice is the same picture");s.check(r.triangles_seen()>r.triangles_kept(),$"a stool stood twice is kept once");
+    // Nine imperial gallons are 40,914 ml, three 13,638.
+    Carved tank=camel_tank().piece().f;int holds=tank.volume(0,-1);s.check(m_abs(holds-40914)<900,$"the camel tank, by its own skin, holds {holds} ml: nine gallons are 40,914");Carved pot=dixie().piece().f;int pot_=pot.volume(0,-1);s.check(m_abs(pot_-13638)<700,$"the dixie holds {pot_} ml: three gallons are 13,638");
+    Carved dug=dug_table().cut(FOR_GAMES).piece().f;int low=0;int rim=0;for(int i=0;i<dug.pos.len();i+=3){int q=whole_root_(dug.pos[i]*dug.pos[i]+dug.pos[i+2]*dug.pos[i+2])/PER_MM;int y=dug.pos[i+1]/PER_MM;if(q>520&&q<740&&y<15){low+=1;}if(q>900&&q<1300&&y>400){rim+=1;}}s.check(low>50&&rim>50,$"the dug table has a floor for the feet and a rim to sit on");
     period_(s);suites_(s);
     println($"{s.good} pass, {s.bad} fail");if(s.bad>0){return 1;}return 0;}

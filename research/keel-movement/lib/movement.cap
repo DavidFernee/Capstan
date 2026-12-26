@@ -1,0 +1,72 @@
+// Keel movement: movement. What is to be done, said once, for whoever does it: an animated hand, a robot, or something else.
+//
+//   List<Contact> l=new List<Contact>();   l.push(press_at(1200,300,HAND_RIGHT,2,5290,250,250));
+//   match(checked(l,new List<Track>())){case Fine(m){...}case Wrong(why){...}}
+//
+// It says which part of which hand touches what, where, when, how fast and how hard. It does not say how: no joint, muscle, motor or path
+// is here, because those belong to whoever does it. Places are in the frame of the thing being touched, not of the hand. Whole numbers.
+//
+// FRAMES. Frame 0 stands still. Any other is a thing that moves, such as one end of a concertina, a knife's handle or a ball, and has a
+// Track that says where it is to be. Letting go of a moving thing is a contact that ends while its frame is moving.
+//
+// A Movement is closed. The only way to have one is `checked`, so nobody who is given one need ask again whether its times are in order,
+// its numbers sensible, its frames known, or one part of a hand asked to do two things at once. It is not a promise that anything can or
+// may do it: that is for the robot's own plan and guard.
+export const int HAND_LEFT=0;export const int HAND_RIGHT=1;
+export const int PALM=6;export const int THUMB_SIDE=7;export const int INDEX_SIDE=8;export const int PARTS=8;      // 1 is the thumb's tip, to 5, the little finger's
+export const int PRESS=0;export const int HOLD=1;       // meet it at a speed and press; or rest on it and bear on it for as long as it lasts
+export struct Contact {
+    int at;int hold;                    // when it is to touch, and for how long, milliseconds
+    int kind;int hand;int part;
+    int frame;int x;int y;int z;        // where, tenths of a millimetre: for frame 0 of a keyboard, along it to the right, up, and in from its front edge
+    int nx;int ny;int nz;               // which way it pushes, thousandths: straight down is 0, -1000, 0
+    int deep;                           // how far what is touched gives way, tenths of a millimetre
+    int speed;int press;                // how fast it is to be met, millimetres a second; how hard it is then pushed, thousandths of a newton
+}
+// Where a moving frame is at a moment: its place, tenths of a millimetre; its turn, as an axis times an angle, thousandths of a radian; and
+// the push it is to have, thousandths of a newton.
+export struct Keep { int at;int x;int y;int z;int rx;int ry;int rz;int fx;int fy;int fz; }
+export struct Track { int frame;List<Keep> rows; }
+export opaque struct Movement { List<Contact> l;List<Track> tracks;
+    int count(){return self.l.len();}
+    // Copies, so that what was checked cannot be changed afterwards.
+    Contact get(int i){return copy_(self.l[i]);}
+    int frames(){return self.tracks.len();} Track track(int i){return copy_track(self.tracks[i]);}
+    int ends(){int e=0;for(int i=0;i<self.l.len();i+=1){Contact c=self.l[i];if(c.at+c.hold>e){e=c.at+c.hold;}}return e;}
+}
+export enum Checked { Fine(Movement m), Wrong(List<string> why) }
+export const int MOST_CONTACTS=4096;export const int MOST_ROWS=65536;
+const int LONGEST=3600000;const int FURTHEST=100000;const int QUICKEST=50000;const int HARDEST_PUSH=2000000;     // an hour; ten metres; 50 m/s; 2,000 N. Not what is safe: only what makes sense
+Contact copy_(Contact c){return new Contact{at:c.at,hold:c.hold,kind:c.kind,hand:c.hand,part:c.part,frame:c.frame,x:c.x,y:c.y,z:c.z,nx:c.nx,ny:c.ny,nz:c.nz,deep:c.deep,speed:c.speed,press:c.press};}
+Track copy_track(Track t){List<Keep> l=new List<Keep>();for(int i=0;i<t.rows.len();i+=1){Keep k=t.rows[i];l.push(new Keep{at:k.at,x:k.x,y:k.y,z:k.z,rx:k.rx,ry:k.ry,rz:k.rz,fx:k.fx,fy:k.fy,fz:k.fz});}return new Track{frame:t.frame,rows:l};}
+bool in_(int v,int lo,int hi){return v>=lo&&v<=hi;}
+bool all_in(int a,int b,int c,int most){return in_(a,-most,most)&&in_(b,-most,most)&&in_(c,-most,most);}
+export Checked checked(List<Contact> l,List<Track> tracks){
+    List<string> why=new List<string>();
+    if(l.len()==0){why.push("nothing is asked for");}
+    if(l.len()>MOST_CONTACTS){why.push($"{l.len()} contacts, and {MOST_CONTACTS} is the most");return Checked.Wrong(why);}
+    List<Track> kept_tracks=new List<Track>();int rows=0;
+    for(int i=0;i<tracks.len();i+=1){rows+=tracks[i].rows.len();}
+    if(rows>MOST_ROWS||tracks.len()>64){why.push("too many tracks, or too many rows in them");return Checked.Wrong(why);}
+    for(int i=0;i<tracks.len();i+=1){Track t=copy_track(tracks[i]);string who=$"track {i+1}: ";
+        if(t.frame<1||t.rows.len()==0){why.push(who+"it moves nothing, or frame 0, which stands still");}
+        for(int j=0;j<kept_tracks.len();j+=1){if(kept_tracks[j].frame==t.frame){why.push(who+$"frame {t.frame} already has one");}}
+        int last=-1;for(int j=0;j<t.rows.len();j+=1){Keep k=t.rows[j];if(k.at<=last||k.at>LONGEST||!all_in(k.x,k.y,k.z,FURTHEST)||!all_in(k.rx,k.ry,k.rz,3142)||!all_in(k.fx,k.fy,k.fz,HARDEST_PUSH)){why.push(who+$"row {j+1} is out of order or out of range");break;}last=k.at;}
+        kept_tracks.push(t);}
+    List<Contact> kept=new List<Contact>();List<int> busy=new List<int>(PARTS*2,-1);int before=0;
+    for(int i=0;i<l.len();i+=1){Contact c=copy_(l[i]);string who=$"contact {i+1}: ";
+        if(!in_(c.at,0,LONGEST)||!in_(c.hold,1,LONGEST)){why.push(who+"its time is out of range");continue;}
+        if(!in_(c.hand,0,1)||!in_(c.part,1,PARTS)||!in_(c.kind,PRESS,HOLD)){why.push(who+"there is no such hand, part of a hand or kind of touch");continue;}
+        if(!all_in(c.x,c.y,c.z,FURTHEST)||!in_(c.deep,0,1000)){why.push(who+"its place is out of range");continue;}
+        if(!all_in(c.nx,c.ny,c.nz,1000)||!in_(c.nx*c.nx+c.ny*c.ny+c.nz*c.nz,980000,1020000)){why.push(who+"the way it pushes is not one long");continue;}
+        if(!in_(c.speed,1,QUICKEST)||!in_(c.press,0,HARDEST_PUSH)){why.push(who+"its speed or its push is out of range");continue;}
+        if(c.frame!=0){bool known=false;for(int j=0;j<kept_tracks.len();j+=1){if(kept_tracks[j].frame==c.frame){known=true;}}if(!known){why.push(who+$"frame {c.frame} has no track");continue;}}
+        if(c.at<before){why.push(who+"it comes before the one ahead of it");continue;}
+        before=c.at;int p=c.hand*PARTS+c.part-1;
+        if(c.at<busy[p]){why.push(who+$"part {c.part} of that hand is still at something else");}
+        busy[p]=c.at+c.hold;kept.push(c);}
+    if(why.len()>0){return Checked.Wrong(why);}
+    return Checked.Fine(new Movement{l:kept,tracks:kept_tracks});
+}
+// A fingertip pressing a key that stands still, ten millimetres down, with a newton and a half.
+export Contact press_at(int at,int hold,int hand,int part,int x,int z,int speed){return new Contact{at:at,hold:hold,kind:PRESS,hand:hand,part:part,frame:0,x:x,y:0,z:z,nx:0,ny:-1000,nz:0,deep:100,speed:speed,press:1500};}

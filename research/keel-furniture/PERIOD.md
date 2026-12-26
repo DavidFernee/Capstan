@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap` and `lib/stations.cap` make forty-two pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap`, `lib/railway.cap` and `lib/wells.cap` make sixty-nine pieces for the houses, cafes, offices, camps, horse lines, a railway station and the wells of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
@@ -24,9 +24,9 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `coffee_house_bench()` | Described: wooden benches at Cairo coffee-houses. Size and pattern supposed | [V&A O1298979](https://collections.vam.ac.uk/item/O1298979/), about 1887 to 1908; [Wellcome 25224i](https://wellcomecollection.org/works/gfnrj2gu), 1871 |
 | `terrace_table()` | Photographed: a hotel terrace in Cairo, about March 1915. An oblong white top on scrolled wrought iron. That the top is marble is supposed | [AWM C02157](https://www.awm.gov.au/collection/C949) |
 | `wicker_armchair()` | Photographed: the same terrace, with four officers of the Medical Corps sitting in them. Dark, open work, with a plaited rim, a lattice below it and ball feet | [AWM C02157](https://www.awm.gov.au/collection/C949) |
-| `camp_table()` | In part measured: thirteen slats, 625 mm long. The rest is supposed | Top of C. B. B. White's camp table, [AWM C1018840](https://www.awm.gov.au/collection/C1018840), of the time of the South African war |
+| `camp_table()` | In part measured: twenty slats, each 800 mm long, under khaki canvas; two locking bars. The legs are drawn from the museum's photograph: four sides of crossed struts joined by brackets. Depth and height are supposed | C. B. B. White's folding table, about 1914, thought to be the one on which the evacuation of Anzac was written out: [top, AWM REL29684.001](https://www.awm.gov.au/collection/C974496), [legs, REL29684.002](https://www.awm.gov.au/collection/C986290) |
 | `trestle_table()` | In part measured: 183 x 72.5 cm. Height and trestles supposed | [Christopher Clarke 82379](https://campaignfurniture.com/long-portable-campaign-table), perhaps from a barrack room |
-| `camp_bed()` | Described; size supposed. **The bed described is of the Second World War** | AWM C1175241. Folding stretchers with the Light Horse about 1916: AWM P10519.007.003 |
+| `camp_bed()` | Measured, 200 x 78 cm, 55 high at the head, canvas 186 x 61 cm and 35 from the ground. The date is the dealer's. The trellis, and the foot's height, are drawn by choice | An officer's 'Cabinetta', W and S, Wales: dealer's record, [Vinterior 76988055](https://www.vinterior.co/furniture/beds/bed-frames/antique-ww1-military-officers-cabinetta-folding-campaign-bed-1900s-sku76988055) |
 | `brazier()` | Described; size and shape supposed | Lane |
 | `basin_and_ewer()` | Described: 14 in wide, 14 in high | Lane |
 | `water_jar()` | The porous grey earth is described; the large jar's size and shape are supposed | Lane |
@@ -57,6 +57,69 @@ A piece made to another size says `NOT AS RECORDED` first.
 
 **The room sets** (`lib/suites.cap`) are otherwise supposed: what a clerk, a ward or a shopkeeper in Beersheba had about him was not found. The remount depot has its own tents, trough and smithy, on `lane/keel/remount-depot`, and nothing here repeats them.
 
+## In the field
+
+| Piece | Standing | Source |
+|---|---|---|
+| `dug_table()` | Photographed: Shellal, May 1917, 3rd Light Horse Regiment. Size judged by eye from the four men | [AWM P10691.013](https://www.awm.gov.au/collection/C1292173), captioned "Note round table" |
+| `bivouac_sheet()` | Photographed: behind the men in the same picture. Size judged by eye | The same |
+| `packing_case()` `covered_box()` | Photographed: Palestine, about 1918. A trooper sits on an upended case; he and his horse are at a cloth-covered table. That a box is under the cloth is judged by eye | [AWM P00812.015](https://www.awm.gov.au/collection/C50439) |
+| `camel_tank()` | Photographed: a fantassie of the Australian Camel Corps, about 1916 to 1917, of riveted galvanised iron with a brass cap on a chain. Its record gives nine gallons and no measurements: it is drawn to hold nine gallons, and a check measures it | [AWM REL/09747](https://www.awm.gov.au/collection/C116032) |
+| `campaign_chair()` | In part measured: a canvas back 34.5 x 41.5 cm on uprights 58.4 cm long. The seat and legs do not survive and are supposed | C. B. B. White's folding chair, Gallipoli: [AWM C974493](https://www.awm.gov.au/collection/C974493) |
+| `canvas_bucket()` | Described: green canvas, a tarred rope through brass eyelets. Size supposed | Australian Light Horse, 1917: [AWM REL22201.009](https://www.awm.gov.au/collection/C268417) |
+| `dixie()` | Described: three gallons, a pan and a lid that serves as a dish; oval. It is drawn to hold three gallons, and a check measures it. Proportions supposed | [Australian Army Museum of WA](https://collectionswa.net.au/items/41558445-96f6-42aa-8f2d-4a23d2e03e80); the oval, [AWM C1221259](https://awm.gov.au/collection/C1221259) |
+
+### The horse lines and the signallers
+
+![Horse lines](images/horse-lines.jpg)
+
+![The field telephone and the saddle](images/telephone-and-saddle.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `field_forge()` `anvil()` | Photographed: blacksmiths of the 9th Light Horse in the Jordan Valley. A round hearth on pipe legs, a wind shield, a blower worked by a long handle; an anvil on a tree trunk. Sizes judged by eye. The anvil's shape is the common London one, and the shoe on it is supposed | [AWM P00812.012](https://www.awm.gov.au/collection/C50433). Its caption says 1916, which is earlier than the regiment is likely to have been there |
+| `horse_trough()` | Photographed: Palestine, about 1916, from a distance. Long, dark, raised on many feet. The painted boards and canvas lining are supposed | [AWM J01217](https://www.awm.gov.au/collection/C283040), captioned as portable horse troughs |
+| `heliograph()` | Photographed: a signaller of the 1st Light Horse Regiment at Beersheba. Mirrors 125 mm and a stand about 1.2 m high are measured, but on a Mark V of 1940. Its mahogany is drawn as teak; small parts supposed | [AWM P00228.060](https://www.awm.gov.au/collection/C45287); [Victorian Collections](https://victoriancollections.net.au/items/67e3ac52fc309446c57e860b) |
+| `field_telephone()` | Measured: 340 x 200 x 155 mm, a German set of 1915. One of about that year was taken at Beersheba on 31 October 1917; that record gives no size. The two sets may not be the same model | [Radio Museum, Moscow](https://rkk-museum.ru/vitr_all/exhibits/711_e.shtml); [AWM RELAWM00435A](https://www.awm.gov.au/collection/C166049) |
+| `troopers_saddle()` | Photographed: the 1912 Universal Pattern saddle with its wallets. No size is recorded: judged by eye. The stand is supposed. For a saddle fitted to a horse, see `research/keel-tack` (#1233) | [AWM REL30045.004](https://www.awm.gov.au/collection/C991152) |
+
+The picture is supposed as a whole: no photograph shows these things together. The coals do not glow: they are only painted red.
+
+### The wells of Beersheba
+
+![At the wells](images/wells.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `sakiya()` | Photographed at Beersheba, undated: two rough stone piers, a beam between them, a flat wheel under it with pegs round its rim, a smaller upright wheel geared into it behind, and a curved bar that a camel pulls. Sizes judged by eye from the camel. The rope ladder with earthen pots is described, for Egypt. The frames that carry the upright wheel, the pot wheel and the kerb cannot be made out in the photograph and are supposed | [Keystone-Mast KU24871](https://calisphere.org/item/ark:/13030/kt8779r5cm/), UCR/California Museum of Photography; [Fowler's lecture on Egypt, 1880, p. 48](https://digi.ub.uni-heidelberg.de/diglit/fowler1880/0076) |
+| `water_cart()` | Photographed: a captured Turkish one near Beersheba, about 1917: a barrel lying along a two-wheeled cart, straight shafts. Sizes judged by eye from the horse. Its seat, straps, tap and prop are supposed | [AWM P05109.003](https://www.awm.gov.au/collection/C1137960) |
+| `well_bucket()` | Photographed at a deep well near Beersheba: a dark bucket with a high round handle, and rope in coils. That it is leather is supposed | [AWM J03165](https://www.awm.gov.au/collection/C3453) |
+| `round_jar()` | Photographed at the same well: a big belly and a narrow neck. The handles are supposed | The same |
+
+The picture is supposed as a whole, and it has no camel. The Turks blew up the town's pumping plant before the charge reached it ([AWM P02268.008](https://www.awm.gov.au/collection/C304008)); that is not built. The wheel does not turn, and the pots stop at the mouth of the well.
+
+### The railway station
+
+![A small station](images/station.jpg)
+
+![The nine pieces](images/station-pieces.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `ticket_window()` | Supposed. Its panelling follows two photographs of the hall of the Hejaz terminus at Damascus, of 1913: very dark wood, small square panels above tall narrow ones, round-headed openings. That is a far grander station, so here it is of stained deal | Dosseman, Wikimedia Commons: [7623](https://commons.wikimedia.org/wiki/File:Damascus_Hejaz_railway_station_7623.jpg), [7624](https://commons.wikimedia.org/wiki/File:Damascus_Hejaz_railway_station_7624.jpg) |
+| `ticket_rack()` | Supposed: tubes for card tickets of the common pattern. No ticket of this line was found | |
+| `ticket_dater()` | Measured: 205 x 145 x 150 mm, iron and brass, worked by a treadle, and drawn from its photographs. From Lord Street station, Southport | [Science Museum 1978-7273](https://collection.sciencemuseumgroup.org.uk/objects/co209901) |
+| `morse_receiver()` | Measured: an ink-writer by Siemens and Halske, 1901 to 1925, 22 x 27.5 x 25.5 cm, and drawn from its photograph. That Beersheba had one is supposed | [Deutsches Historisches Museum HI 75/26.1](https://www.deutsche-digitale-bibliothek.de/item/3D2KAH7RKLA3CSNVZXM2N7MWUWT2K7ZO) |
+| `telegraph_table()` | Supposed: a deal table with a drawer, and the cells that worked the line in jars beneath | |
+| `station_clock()` | Measured: 60 x 40 x 10 cm, about 1900. Drawn from the museum's words, not to a picture: an eight-sided top, a lower part ending in a pointed arch, Ottoman numerals, spear hands, two winding holes, a pendulum behind glass. The glass itself is left out | [Clock no. 9, Turkish State Railways' museum, Izmir](https://dergipark.org.tr/tr/download/article-file/581972) |
+| `station_bench()` | Supposed: slats on cast-iron ends. No picture of a bench on this line was found | |
+| `luggage_trolley()` | Measured: 755 x 780 x 1230 mm, a wooden-bodied barrow on four wheels, once red, of the North British Railway. No picture of it is published, so its make is supposed | [Science Museum 1981-7031](https://collection.sciencemuseumgroup.org.uk/objects/co210041) |
+| `platform_scales()` | Described: Avery scales in black cast iron, with a fluted column, two wheels in front, a graduated bar and a pear-shaped poise. Size supposed | [Victorian Collections](https://victoriancollections.net.au/items/521606c119403a17c4ba1056) |
+
+The picture is supposed as a whole: no photograph of the inside of Beersheba's station was found, and a real one would hardly keep its scales, its bench and its clerk in one room.
+
+**The camp picture is supposed as a whole.** The pit, the sheets, the case and the tank are each from a photograph, but not all from one; and White served at Gallipoli and in France, so his table and chair stand in for some other officer's.
+
 ## The piano in the Wazza
 
 On Good Friday, 2 April 1915, Australian and New Zealand troops wrecked houses in the brothel quarter of Cairo, and a piano went into the street.
@@ -64,6 +127,34 @@ On Good Friday, 2 April 1915, Australian and New Zealand troops wrecked houses i
 - **The Light Horse:** [Eric Susman's diary](https://transcripts.sl.nsw.gov.au/page/item-01-eric-susman-war-diary-1-january-1915-4-april-1916-page-116) (State Library of NSW) says that a few New Zealanders and Australian Light Horsemen appear to have begun it, and that a piano was among what they and others emptied into the street. He gives this as what was said, and nobody as certain.
 - **The window:** two New Zealand papers printed soldiers' accounts in May 1915. One has the piano dropped [from a second storey](https://dynamic-rsnz.natlib.govt.nz/newspapers/STEP19150519.2.31), the other [from a third floor](https://dynamic-rsnz.natlib.govt.nz/newspapers/DOM19150518.2.68). Neither says that the Light Horse did it.
 - **The piano:** no account found says what kind it was. An upright is likelier than a grand on an upper floor, but that is a guess, and this is not that piano.
+
+### Dropping it
+
+![A walnut upright piano tipping in the air below an iron balcony](images/piano-falling.jpg)
+
+![The same piano burst open on the road, its iron frame and strings showing](images/piano-landed.jpg)
+
+```
+Wreck w = dropped(THIRD_RAIL, 1);      // 12.1 m up; the second number picks how it goes over the rail
+w.fall();                              // to the moment before it lands
+while (w.ms() < 4000) { w.step(); }
+Soup s = w.soup();                     // as it lies now, for a game; w.now() for the darkroom
+```
+
+The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, unchanged, works out where every piece goes. `open_piano()` is the same piano whole, with its panels off.
+
+![The same piano with its front panels off: iron frame, strings, hammers and keys](images/open-piano.jpg)
+
+| | What it rests on |
+|---|---|
+| The strings: 219 | An upright of 85 notes by Langer & Co, Berlin, in the Theatre Museum, Moscow: ten single, sixteen pairs, fifty-nine threes |
+| An iron frame and 85 notes | Karl Hiller, Berlin, 1890 to 1920, sold in Sydney: National Music Museum 5917 |
+| The house | Drawn from [AWM H00312](https://www.awm.gov.au/collection/C39226), taken in that street after the riot: three upper floors, iron balconies, louvred doors. Heights are judged by eye. The ground floor, neighbours, colours and road are **supposed**, and no source says which house it was |
+| The fall | Worked out. It lands after 1.54 s at 15.1 m/s, which is what gravity alone gives; air is left out |
+| The inside | The size of every part, and the frame's 75 kg, are **supposed**. A modern Steinway upright 111 cm high weighs 220 kg |
+| What breaks | The strength of each joint is **supposed**, and so is that a joint feels a blow spread over 8 ms. From 30 cm 141 pins part; from the third floor, 297 |
+
+**What it does not do.** Pieces do not bend, splinter or snap: a board parts only where it was glued. The iron frame does not crack, and strings do not whip. There is no dust and no sound. Keys and hammers count as 150 g each, because the engine cannot hold much lighter things under so heavy a frame. After five seconds some falls still creep by up to 44 mm a second. It has not been compared with a real fall.
 
 **Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
 
@@ -73,6 +164,7 @@ On Good Friday, 2 April 1915, Australian and New Zealand troops wrecked houses i
 
 Still wanted:
 
+- any photograph of the inside of a small station on the Hejaz line or its branch to Beersheba, and any of its tickets;
 - any photograph of an Ottoman office, or of any furnished room in Beersheba, before or after October 1917: none was found;
-- a dated camp bed and camp table of 1914 to 1918, and the Army & Navy Stores catalogue with its sizes;
+- the Army & Navy Stores catalogue of about 1914 with its sizes, and any measured bucket, dixie or fantassie;
 - S. Amiry and V. Tamari, *The Palestinian Village Home*, for stools, chests and storage;

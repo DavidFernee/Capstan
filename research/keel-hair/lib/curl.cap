@@ -1,0 +1,22 @@
+// Keel hair: curl. How far a curl opens under a pull.
+//
+// A hair with a natural curvature and twist, pulled at its end, is a helix. For each pull there is one that costs least:
+//     E = B/2 (W s - k)^2 + C/2 (W u - t)^2 - F u          s, u: sine and cosine of its slope; W: turn to the length; k, t: natural bend and twist
+// so u, the length it hangs to over its own length, W and its radius s/W follow from the pull alone. For a small pull this is the spring of
+// the engineering books, G d^4 / (64 R^3 n), and programs/checks holds it to that. The top of a curl carries all the hair below it and opens;
+// the tip carries nothing and does not: what Miller, Lazarus, Audoly and Reis (2014) saw. Their planar hook, near the very end, is left out.
+export const int PULLS=64;
+export struct Curl { int bend;List<int> u;List<int> turn;List<int> wide;       // by pull: length kept, 4096ths; radians to the metre; radius, micrometres
+    // pull: thousandths of B k^2.
+    int slot(int pull){return m_clamp(pull*PULLS*16/(m_max(pull,0)+1000),0,PULLS*16-1);}
+    int look(List<int> t,int pull){int q=self.slot(pull);int i=q/16;return t[i]+(t[i+1]-t[i])*(q%16)/16;}
+}
+export Curl curl_of(Fibre f){
+    Curl c=new Curl{bend:f.bend,u:new List<int>(),turn:new List<int>(),wide:new List<int>()};if(f.bend<3){for(int i=0;i<=PULLS;i+=1){c.u.push(4096);c.turn.push(0);c.wide.push(0);}return c;}
+    for(int i=0;i<=PULLS;i+=1){int pull=i*4096/m_max(PULLS-i,1);if(i==PULLS){pull=4096*400;}
+        int best=0;int most=1<<60;for(int step_=64;step_>0;step_=step_/8){int from=best-step_*8;int to=best+step_*8;if(step_==64){from=0;to=4090;}for(int u=m_max(from,0);u<=m_min(to,4092);u+=step_){int e=costs(f,u,pull);if(e<most){most=e;best=u;}}}
+        int s=root_of(16777216-best*best);int w=turns_at(f,best,s);c.u.push(best);c.turn.push(w*f.bend/4096);c.wide.push(s*1000/m_max(w,1)*1000/f.bend);}
+    return c;
+}
+int turns_at(Fibre f,int u,int s){return (s+f.twist*f.tau/1024*u/1024)*4096/m_max((s*s+u*u/1024*f.twist)/4096,1);}
+int costs(Fibre f,int u,int pull){int s=root_of(16777216-u*u);int w=turns_at(f,u,s);int a=w*s/4096-4096;int b=w*u/4096-f.tau*4;return a*a/2+b*b/1024*f.twist/2-pull*u;}

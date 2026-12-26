@@ -4,13 +4,12 @@
 // what is glossy is followed to whatever it mirrors. The first surface's own colour is kept apart from the light that falls on it, so
 // that lib/polish can take the grain of chance out of the light without touching the grain of the wood.
 // Light: 1024 is a white sheet of brightness one. Colours 1/4096. Directions 1/2^20 for tracing, 1/2^14 for shading.
-export const int ASIDE=14;                        // numbers a pixel: colour 3, normal 3, distance, gloss, grain of each, spare
 export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;List<int> sobol;List<int> ringx;int seed;int turn;int dim;
     int hit;int at_;int lot;int wb;int wc;int nx;int ny;int nz;int gx;int gy;int gz;
     int dr;int dg;int db;int sr;int sg;int sb;int a0;int a1;int a2;int m0;int m1;int m2;int far0;int gloss0;List<int> aside;List<int> diffuse;List<int> mirrored;int two;int cut_;
     // Two chance numbers, 0 to 65535, spread evenly over the square from sample to sample, and unlike any other pixel's or choice's.
     int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int i=self.turn^(h&self.cut_);self.two=self.sobol[i]^((h>>7)&65535);return self.flip_[i]^((h>>14)&65535);}
-    void face(int x,int y,int z){int l=m_max(root_of(x*x+y*y+z*z),1);self.nx=x*16384/l;self.ny=y*16384/l;self.nz=z*16384/l;}
+    void face(int x,int y,int z){int l=m_max(whole_root_(x*x+y*y+z*z),1);self.nx=x*16384/l;self.ny=y*16384/l;self.nz=z*16384/l;}
     void seek(int ox,int oy,int oz,int dx,int dy,int dz){
         List<Standing_> l=self.room.stood;int best=1<<30;int hit=-1;int lot=-1;int wb=0;int wc=0;int ix=inverse_(dx);int iy=inverse_(dy);int iz=inverse_(dz);
         for(int i=0;i<l.len();i+=1){Standing_ s=l[i];if(!in_the_way(s,ox,oy,oz,ix,iy,iz,best)){continue;}Glade t=self.room.kinds[s.kind].t;
@@ -32,7 +31,7 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
             List<int> k=f.grain;int g0=(k[a]*wa+k[b]*wb+k[c]*wc)>>20;int g1=(k[a+1]*wa+k[b+1]*wb+k[c+1]*wc)>>20;int g2=(k[a+2]*wa+k[b+2]*wb+k[c+2]*wc)>>20;
             // The two of its three measures that change most across this triangle are the two its pattern is drawn by.
             int d0=(k[b]-k[a])*1;int d1=k[b+1]-k[a+1];int d2=k[b+2]-k[a+2];int h0=k[c]-k[a];int h1=k[c+1]-k[a+1];int h2=k[c+2]-k[a+2];int d01=d0*h1-d1*h0;int d02=d0*h2-d2*h0;int d12=d1*h2-d2*h1;
-            int p0=d0;int p1=h0;int q0=d1;int q1=h1;int s0=g0;int s1=g1;int det=d01;if(m_abs(d02)>m_abs(det)){q0=d2;q1=h2;s1=g2;det=d02;}if(m_abs(d12)>m_abs(det)){p0=d1;p1=h1;q0=d2;q1=h2;s0=g1;s1=g2;det=d12;}int all_=root_of((d01>>10)*(d01>>10)+(d02>>10)*(d02>>10)+(d12>>10)*(d12>>10));int end=m_clamp((m_abs(d12>>10)*1000/m_max(all_,1)-450)*2,0,1000);
+            int p0=d0;int p1=h0;int q0=d1;int q1=h1;int s0=g0;int s1=g1;int det=d01;if(m_abs(d02)>m_abs(det)){q0=d2;q1=h2;s1=g2;det=d02;}if(m_abs(d12)>m_abs(det)){p0=d1;p1=h1;q0=d2;q1=h2;s0=g1;s1=g2;det=d12;}int all_=whole_root_((d01>>10)*(d01>>10)+(d02>>10)*(d02>>10)+(d12>>10)*(d12>>10));int end=m_clamp((m_abs(d12>>10)*1000/m_max(all_,1)-450)*2,0,1000);
             g.see(q,g0,g1,g2,s0,s1,foot,end);
             if((g.ta!=0||g.tb!=0)&&det!=0){int sg=1;if(det<0){sg=-1;}int ux=(e1x*q1-e2x*q0)*sg;int uy=(e1y*q1-e2y*q0)*sg;int uz=(e1z*q1-e2z*q0)*sg;int vx=(e2x*p0-e1x*p1)*sg;int vy=(e2y*p0-e1y*p1)*sg;int vz=(e2z*p0-e1z*p1)*sg;P3 pu=one_long(p3(ux,uy,uz));P3 pv=one_long(p3(vx,vy,vz));
                 x-=(pu.x*g.ta+pv.x*g.tb)>>20;y-=(pu.y*g.ta+pv.y*g.tb)>>20;z-=(pu.z*g.ta+pv.z*g.tb)>>20;}
@@ -50,7 +49,7 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
             self.seek(ox,oy,oz,dx,dy,dz);int d=self.at_;int lamp=-1;
             for(int i=0;i<np;i+=1){Panel p=r.panels[i];int down=(dx*p.n.x+dy*p.n.y+dz*p.n.z)>>14;if(down> -64){continue;}int up=(p.at_.x-ox)*p.n.x+(p.at_.y-oy)*p.n.y+(p.at_.z-oz)*p.n.z;int t=(up>>14)*WHOLE/down;if(t<8||t>=d){continue;}int x=ox+((dx*t)>>20)-p.at_.x;int y=oy+((dy*t)>>20)-p.at_.y;int z=oz+((dz*t)>>20)-p.at_.z;int a=x*p.u.x+y*p.u.y+z*p.u.z;int b=x*p.v.x+y*p.v.y+z*p.v.z;if(a>=0&&b>=0&&a<=p.uu&&b<=p.vv){d=t;lamp=i;}}
             if(lamp>=0){if(see){Panel p=r.panels[lamp];int k=1024;if(p.sky){k=sky_(dy);}self.add(first,p.r*k/1024,p.g*k/1024,p.b*k/1024,tr,tg,tb,depth);}return;}
-            if(self.hit<0){if(depth>0||see){self.add(first,r.env_r,r.env_g,r.env_b,tr,tg,tb,depth);}return;}
+            if(self.hit<0){if(depth>0||see){int er=r.env_r;int eg=r.env_g;int eb=r.env_b;if(r.open){int k=1024-m_clamp(dy>>10,0,1024);k=k*k/1024;k=k*k/1024*k/1024;er+=(r.rim.x-er)*k/1024;eg+=(r.rim.y-eg)*k/1024;eb+=(r.rim.z-eb)*k/1024;}self.add(first,er,eg,eb,tr,tg,tb,depth);}return;}
             int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;gone+=d;self.surface(vx,vy,vz,m_max(((gone>>8)*spread)>>12,1),depth==0);
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int ar=g.r;int ag=g.g;int ab=g.b;int rough=g.rough;bool metal=g.metal;
             if(depth==0){self.a0=ar;self.a1=ag;self.a2=ab;self.m0=nx;self.m1=ny;self.m2=nz;self.far0=d;self.gloss0=rough;}
@@ -58,25 +57,25 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
             int px=ox+((dx*d)>>20);int py=oy+((dy*d)>>20);int pz=oz+((dz*d)>>20);ox=px+((self.gx*10)>>14);oy=py+((self.gy*10)>>14);oz=pz+((self.gz*10)>>14);
             if(!metal){int in_=16384-fr;int into=first;if(depth==0){into=1;}
                 if(np>0){ // one spot on one panel
-                    int pick=self.chance();int i0=0;int i1=np;int share=1;if(depth>0){i0=m_min(self.two*np/65536,np-1);i1=i0+1;share=np;}for(int i=i0;i<i1;i+=1){Panel p=r.panels[i];int a=self.chance();int b=self.two;int x=p.at_.x+((p.u.x*a+p.v.x*b)>>16)-ox;int y=p.at_.y+((p.u.y*a+p.v.y*b)>>16)-oy;int z=p.at_.z+((p.u.z*a+p.v.z*b)>>16)-oz;int l2=x*x+y*y+z*z;int l=m_max(root_of(l2),1);int lx=x*WHOLE/l;int ly=y*WHOLE/l;int lz=z*WHOLE/l;
+                    int pick=self.chance();int i0=0;int i1=np;int share=1;if(depth>0){i0=m_min(self.two*np/65536,np-1);i1=i0+1;share=np;}for(int i=i0;i<i1;i+=1){Panel p=r.panels[i];int a=self.chance();int b=self.two;int x=p.at_.x+((p.u.x*a+p.v.x*b)>>16)-ox;int y=p.at_.y+((p.u.y*a+p.v.y*b)>>16)-oy;int z=p.at_.z+((p.u.z*a+p.v.z*b)>>16)-oz;int l2=x*x+y*y+z*z;int l=m_max(whole_root_(l2),1);int lx=x*WHOLE/l;int ly=y*WHOLE/l;int lz=z*WHOLE/l;
                     int nl=(nx*lx+ny*ly+nz*lz)>>20;int pl=-(p.n.x*lx+p.n.y*ly+p.n.z*lz)>>20;int gl=self.gx*lx+self.gy*ly+self.gz*lz;
                     if(nl>0&&pl>0&&gl>0&&pick>=0){int k=((((nl*pl)>>10)*(p.area>>6)/m_max(l2>>10,1))>>2)*share;     // 1/2^20: 28 bits of cosines, less 10, times 2^4 kept in the areas, less 2
                         k=m_min(k,30000000)*1304/4096;if(k>0&&!self.shaded(ox,oy,oz,lx,ly,lz,l-12)){int s=1024;if(p.sky){s=sky_(ly);}int e=((k>>2)*(in_>>4))>>10;                     // 1/2^18
                             self.pour(into,(((((p.r*s)>>10)*e)>>18)*ar)>>12,(((((p.g*s)>>10)*e)>>18)*ag)>>12,(((((p.b*s)>>10)*e)>>18)*ab)>>12,tr,tg,tb,depth);}}}}
             }
             if(r.sun.up){ // half a degree across, a little more for thin cloud
-                Sunbeam u=r.sun;int a=self.chance();int w=root_of(self.two*4)*24;int lx=u.to.x+((self.ringx[a>>6]*w)>>10);int ly=u.to.y+((self.ringx[((a>>6)+256)&1023]*w)>>10);int lz=u.to.z;int nl=(nx*lx+ny*ly+nz*lz)>>20;int gl=self.gx*lx+self.gy*ly+self.gz*lz;
+                Sunbeam u=r.sun;int a=self.chance();int w=whole_root_(self.two*4)*24;int lx=u.to.x+((self.ringx[a>>6]*w)>>10);int ly=u.to.y+((self.ringx[((a>>6)+256)&1023]*w)>>10);int lz=u.to.z;int nl=(nx*lx+ny*ly+nz*lz)>>20;int gl=self.gx*lx+self.gy*ly+self.gz*lz;
                 if(nl>0&&gl>0&&!self.shaded(ox,oy,oz,lx,ly,lz,1<<28)){int into=first;if(depth==0){into=1;}
                     if(!metal){int k=(16384-fr)*nl/16384;self.pour(into,((u.r*k)>>14)*ar/4096*1304/4096,((u.g*k)>>14)*ag/4096*1304/4096,((u.b*k)>>14)*ab/4096*1304/4096,tr,tg,tb,depth);}
                     // Its gleam: too small a thing to be met by chance.
-                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(root_of(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,30);int a2=m_max(al*al*16384/1000000,14);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);int cap=60000;if(depth>0){cap=900;}int k=m_min(((dd*fr)>>14)*4096/m_max(4*nv,2400),cap)*nl/16384;if(depth==0){into=2;}int cr=4096;int cg=4096;int cb=4096;if(metal){cr=ar;cg=ag;cb=ab;}self.pour(into,(((u.r*k)>>12)*cr)>>12,(((u.g*k)>>12)*cg)>>12,(((u.b*k)>>12)*cb)>>12,tr,tg,tb,depth);}}}
+                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(whole_root_(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,30);int a2=m_max(al*al*16384/1000000,14);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);int cap=60000;if(depth>0){cap=900;}int k=m_min(((dd*fr)>>14)*4096/m_max(4*nv,2400),cap)*nl/16384;if(depth==0){into=2;}int cr=4096;int cg=4096;int cb=4096;if(metal){cr=ar;cg=ag;cb=ab;}self.pour(into,(((u.r*k)>>12)*cr)>>12,(((u.g*k)>>12)*cg)>>12,(((u.b*k)>>12)*cb)>>12,tr,tg,tb,depth);}}}
             // On from here: off the face of the finish, or in among the fibres and out again anywhere.
             int keep=m_clamp(fr,900,15000);if(depth==0){keep=m_clamp(fr,3600,13000);}if(metal){keep=16384;}int pick=self.chance()>>2;
             if(pick<keep){if(depth==0){first=2;}
                 tr=tr*fr/keep;tg=tg*fr/keep;tb=tb*fr/keep;if(metal){tr=(tr*ar)>>12;tg=(tg*ag)>>12;tb=(tb*ab)>>12;}int al=rough*rough/1000;int a=self.chance();int u=self.bell[self.two>>6]*al/1000;int e1=(u*self.ringx[a>>6])>>10;int e2=(u*self.ringx[((a>>6)+256)&1023])>>10;
-                int bx=0;int by=nz;int bz=-ny;if(m_abs(nx)>12000){bx=-nz;by=0;bz=nx;}int l=m_max(root_of(bx*bx+by*by+bz*bz),1);bx=bx*16384/l;by=by*16384/l;bz=bz*16384/l;int cx=(ny*bz-nz*by)>>14;int cy=(nz*bx-nx*bz)>>14;int cz=(nx*by-ny*bx)>>14;
-                self.face(nx+((bx*e1+cx*e2)>>14),ny+((by*e1+cy*e2)>>14),nz+((bz*e1+cz*e2)>>14));int k=(-2*(vx*self.nx+vy*self.ny+vz*self.nz))>>14;int ex=vx+((k*self.nx)>>14);int ey=vy+((k*self.ny)>>14);int ez=vz+((k*self.nz)>>14);if(ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}l=m_max(root_of(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;see=true;}
-            else{if(depth==0){first=1;}int rest=16384-keep;int w=16384-fr;tr=((tr*ar)>>12)*w/rest;tg=((tg*ag)>>12)*w/rest;tb=((tb*ab)>>12)*w/rest;int a=self.chance();int up=self.two/2-16384;int side=root_of(m_max(268435456-up*up,0));int ex=nx+((side*self.ringx[a>>6])>>10);int ey=ny+up*16350/16384;int ez=nz+((side*self.ringx[((a>>6)+256)&1023])>>10);if(ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}int l=m_max(root_of(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;see=false;}
+                int bx=0;int by=nz;int bz=-ny;if(m_abs(nx)>12000){bx=-nz;by=0;bz=nx;}int l=m_max(whole_root_(bx*bx+by*by+bz*bz),1);bx=bx*16384/l;by=by*16384/l;bz=bz*16384/l;int cx=(ny*bz-nz*by)>>14;int cy=(nz*bx-nx*bz)>>14;int cz=(nx*by-ny*bx)>>14;
+                self.face(nx+((bx*e1+cx*e2)>>14),ny+((by*e1+cy*e2)>>14),nz+((bz*e1+cz*e2)>>14));int k=(-2*(vx*self.nx+vy*self.ny+vz*self.nz))>>14;int ex=vx+((k*self.nx)>>14);int ey=vy+((k*self.ny)>>14);int ez=vz+((k*self.nz)>>14);if(ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}l=m_max(whole_root_(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;see=true;}
+            else{if(depth==0){first=1;}int rest=16384-keep;int w=16384-fr;tr=((tr*ar)>>12)*w/rest;tg=((tg*ag)>>12)*w/rest;tb=((tb*ab)>>12)*w/rest;int a=self.chance();int up=self.two/2-16384;int side=whole_root_(m_max(268435456-up*up,0));int ex=nx+((side*self.ringx[a>>6])>>10);int ey=ny+up*16350/16384;int ez=nz+((side*self.ringx[((a>>6)+256)&1023])>>10);if(ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}int l=m_max(whole_root_(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;see=false;}
             int most=m_max(tr,m_max(tg,tb));if(most<700){return;}
             if(depth>1){int live=m_clamp(most,5000,62000);if(self.chance()>live){return;}tr=tr*65536/live;tg=tg*65536/live;tb=tb*65536/live;}
         }
@@ -91,7 +90,7 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
         for(int y=from;y<to;y+=1){for(int x=0;x<wide;x+=1){self.seed=y*wide+x+1;int d0=0;int d1=0;int d2=0;int s0=0;int s1=0;int s2=0;int a0=0;int a1=0;int a2=0;int m0=0;int m1=0;int m2=0;int far=0;int gloss=0;int v0=0;int v1=0;int v2=0;int v3=0;
             for(int i=0;i<samples;i+=1){self.turn=i;self.dim=0;int j=self.chance();int k=self.two;int u=((x*2-wide)*65536+j*2)/wide;int v=((tall-y*2)*65536-k*2)/wide;                 // 1/65536 of half the breadth
                 int hu=(u*half)>>16;int hv=(v*half)>>16;P3 d=one_long(p3(f.x+((rt.x*hu+up.x*hv)>>20),f.y+((rt.y*hu+up.y*hv)>>20),f.z+((rt.z*hu+up.z*hv)>>20)));int ox=c.from.x*PER_MM;int oy=c.from.y*PER_MM;int oz=c.from.z*PER_MM;
-                if(hole>0){int a=self.chance();int rad=root_of(self.two*16384)*hole/32768;int e=(rad*self.ringx[a>>6])>>10;int q=(rad*self.ringx[((a>>6)+256)&1023])>>10;int ex=(rt.x*e+up.x*q)>>20;int ey=(rt.y*e+up.y*q)>>20;int ez=(rt.z*e+up.z*q)>>20;int along=(d.x*f.x+d.y*f.y+d.z*f.z)>>20;int t=sharp*WHOLE/m_max(along,1);d=one_long(p3(((d.x*t)>>20)-ex,((d.y*t)>>20)-ey,((d.z*t)>>20)-ez));ox+=ex;oy+=ey;oz+=ez;}
+                if(hole>0){int a=self.chance();int rad=whole_root_(self.two*16384)*hole/32768;int e=(rad*self.ringx[a>>6])>>10;int q=(rad*self.ringx[((a>>6)+256)&1023])>>10;int ex=(rt.x*e+up.x*q)>>20;int ey=(rt.y*e+up.y*q)>>20;int ez=(rt.z*e+up.z*q)>>20;int along=(d.x*f.x+d.y*f.y+d.z*f.z)>>20;int t=sharp*WHOLE/m_max(along,1);d=one_long(p3(((d.x*t)>>20)-ex,((d.y*t)>>20)-ey,((d.z*t)>>20)-ez));ox+=ex;oy+=ey;oz+=ez;}
                 self.follow(ox,oy,oz,d.x,d.y,d.z,spread);int dr=m_min(self.dr,60000);int dg=m_min(self.dg,60000);int db=m_min(self.db,60000);int sr=m_min(self.sr,60000);int sg=m_min(self.sg,60000);int sb=m_min(self.sb,60000);
                 d0+=dr;d1+=dg;d2+=db;s0+=sr;s1+=sg;s2+=sb;a0+=self.a0;a1+=self.a1;a2+=self.a2;m0+=self.m0;m1+=self.m1;m2+=self.m2;far+=self.far0;gloss+=self.gloss0;int l=(dr+dg*2+db)/4*4096/((self.a0+self.a1*2+self.a2)/4+60);v0+=l;v1+=l*l;int q=(sr+sg*2+sb)/4;v2+=q;v3+=q*q;}
             int n=samples;List<int> o=self.aside;o.push(a0/n);o.push(a1/n);o.push(a2/n);o.push(m0/n);o.push(m1/n);o.push(m2/n);o.push(far/n);o.push(gloss/n);o.push(m_max(v1/n-(v0/n)*(v0/n),0)/m_max(n-1,1));o.push(m_max(v3/n-(v2/n)*(v2/n),0)/m_max(n-1,1));for(int k=10;k<ASIDE;k+=1){o.push(0);}
@@ -109,13 +108,13 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
             int grey=(r*213+g*715+b*72)/1000;r+=(grey-r)*12/100;g+=(grey-g)*12/100;b+=(grey-b)*12/100;int m=m_max(r,m_max(g,b));if(m>3000){int k=m_min((m-3000)/14,800);r+=(m-r)*k/1000;g+=(m-g)*k/1000;b+=(m-b)*k/1000;}int noise=dice(i,77)-512;p.px[i]=(255<<24)|(tone_(film,r,noise)<<16)|(tone_(film,g,noise)<<8)|tone_(film,b,noise);}
         return p;}
 }
-int tone_(List<int> film,int v,int noise){return m_clamp((film[m_clamp(root_of(m_max(v,0)*1024),0,4095)]+noise*12/512+8)>>4,0,255);}      // light 1024 is one: its root lands on the table's 1024
+int tone_(List<int> film,int v,int noise){return m_clamp((film[m_clamp(whole_root_(m_max(v,0)*1024),0,4095)]+noise*12/512+8)>>4,0,255);}      // light 1024 is one: its root lands on the table's 1024
 int sky_(int dy){if(dy>0){return 780+dy*560/WHOLE;}return 780+dy*640/WHOLE;}
 void this_way_(Darkroom d,int x,int y,int z){int m=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)));int k=0;while(m>1000000000){m=m>>2;k+=2;}d.face(x>>k,y>>k,z>>k);}
 int inverse_(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 68719476736/d;}
 bool in_the_way(Standing_ s,int ox,int oy,int oz,int ix,int iy,int iz,int far){int a=(s.lo.x-ox)*ix;int b=(s.hi.x-ox)*ix;if(a>b){int t=a;a=b;b=t;}int c=(s.lo.y-oy)*iy;int d=(s.hi.y-oy)*iy;if(c>d){int t=c;c=d;d=t;}if(c>a){a=c;}if(d<b){b=d;}c=(s.lo.z-oz)*iz;d=(s.hi.z-oz)*iz;if(c>d){int t=c;c=d;d=t;}if(c>a){a=c;}if(d<b){b=d;}return b>=0&&a<=b&&(a>>16)<far;}
 export Darkroom darkroom(Room r){
-    List<int> bell=new List<int>();for(int i=0;i<1024;i+=1){bell.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}List<int> ring=new List<int>();for(int i=0;i<1024;i+=1){ring.push(fine_cos(i*64)>>10);}
+    List<int> bell=new List<int>();for(int i=0;i<1024;i+=1){bell.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}List<int> ring=new List<int>();for(int i=0;i<1024;i+=1){ring.push(turn_cosine_(i*64)>>10);}
     List<int> flip_=new List<int>();List<int> sobol=new List<int>();for(int i=0;i<1024;i+=1){int a=0;int b=0;int v=32768;int k=i;for(int j=0;j<10;j+=1){if((k&1)==1){a=a|(32768>>j);b=b^v;}v=v^(v>>1);k=k>>1;}flip_.push(a);sobol.push(b);}
     return new Darkroom{room:r,grain:grain(),bell:bell,flip_:flip_,sobol:sobol,ringx:ring,seed:0,turn:0,dim:0,hit:-1,at_:0,lot:0,wb:0,wc:0,nx:0,ny:0,nz:0,gx:0,gy:0,gz:0,dr:0,dg:0,db:0,sr:0,sg:0,sb:0,a0:0,a1:0,a2:0,m0:0,m1:0,m2:0,far0:0,gloss0:0,aside:new List<int>(),diffuse:new List<int>(),mirrored:new List<int>(),two:0,cut_:1,way:p3(0,0,0),far:0};
 }

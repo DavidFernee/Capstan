@@ -1,0 +1,119 @@
+// Keel modern: packed. An outfit written down, for a program that has no room to make one: each garment once, in the rest pose of research/keel-athletes/lib/borne.cap, its corners following the same 64 bones.
+//
+//   Folded_ l=folded(a,o,paints,20000);     made for that body, with so many corners at most
+//   send_outfit(out,l);                     and written; lib/unpacked reads it
+//
+// THE FILE. The least byte comes first. "KWN1"; a byte, 1 if some of it takes the seat's colours; then one shape, laid out as the crowd's own are (crowd/lib/flock): how many corners and how many triangles, four bytes each; the
+// corners, 28 bytes: place, three bytes each with 2^23 added, 1/32 mm; slope, two bytes each with 2^15 added; light, ten bits of red, green and blue in four bytes; its kind, one byte (0 coloured as its light says, 1 the first of two
+// team colours, 2 the second); four bones, and their shares, of 255; and the triangles, three bytes to a corner.
+export struct Folded_ { bool team;List<int> pos;List<int> nor;List<int> ink;List<int> kind;List<int> bone;List<int> share;List<int> tri;
+    int corners(){return self.kind.len();} }
+export Folded_ empty_drawer(){return new Folded_{team:false,pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),kind:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>()};}
+const int BLACK_=0;const int TEAM_ONE=0xFFFFFF;
+// One garment with its colours worked out, and fewer corners: those in one cube `cell` wide, turned the same way and of one kind, become one.
+struct Bit_ { Carved f;List<int> ink;List<int> kind;List<int> limb;List<int> part;List<int> like;int foot; }       // foot: how wide a patch of the pattern each corner has its colour from; limb: 0 the body, 1 and 2 the sleeves, left and right, 3 and 4 the legs; part: of f.parts, which each corner is; like: the corner whose bones it follows, 5 a button
+// The colour, the part of the garment and the kind of one corner more.
+void tinted_(Paints p,Look_ k,Bit_ w,int i,bool team){Carved f=w.f;Stock_ s=f.parts[w.part[i]];int side=0;if(f.pos[i*3]<0){side=1;}int at_=0;if(s.extra<1900||s.extra>=2400){int on=piece_at(p.kits[s.which],s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2]);if(on==1){at_=1+side;}if(on==2){at_=3+side;}if(on==3&&m_abs(f.pos[i*3])>330*PER_MM){at_=1+side;}}else{at_=5;}w.limb.push(at_);k.sheen=0;k.through=0;k.bump=0;
+    seen_as(p,k,s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],w.foot,true);
+    if(team){int q=2;if(k.r>1200){q=1;}w.kind.push(q);w.ink.push(0);}else{w.kind.push(0);w.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));}}
+// Colour is kept only at corners, and the cloth's are up to a centimetre apart: too few for the edge of a stripe or a print. Any side longer than FINE_LINE_ whose two ends differ is cut in half, and again, and the new corner looked up in the pattern.
+const int FINE_FOOT_=12;const int WIDE_FOOT_=110;
+const int FINE_LINE_=2*PER_MM;const int DIFFER_=120;const int CUTS_=3;
+List<int> firsts_(Carved f){int n=f.pos.len()/3;List<int> l=new List<int>();Table_ here=pairs_(n+16);for(int i=0;i<n;i+=1){int a=(f.pos[i*3]+131072)*262144+f.pos[i*3+1]+131072;int b=f.pos[i*3+2]+131072;int k=here.find(a,b);if(k<0){here.put(a,b,i);k=i;}l.push(k);}return l;}
+bool differs_(Bit_ w,int a,int b){if(w.kind[a]!=w.kind[b]){return true;}for(int e=0;e<30;e+=10){if(m_abs(((w.ink[a]>>e)&1023)-((w.ink[b]>>e)&1023))>DIFFER_){return true;}}return false;}
+List<int> finer_(Paints p,Bit_ w,List<int> cloth,bool team){Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Look_ k=c.k;Carved f=w.f;List<int> tri=cloth;
+    for(int pass=0;pass<CUTS_;pass+=1){List<int> first=firsts_(f);Table_ cut_=pairs_(tri.len()+16);int cuts=0;
+        for(int t=0;t<tri.len();t+=1){int a=tri[t];int b=tri[t-t%3+(t+1)%3];if(!differs_(w,a,b)||far_apart(corner_(f,a),corner_(f,b))<FINE_LINE_/PER_MM){continue;}int x=first[a];int y=first[b];if(cut_.find(m_min(x,y),m_max(x,y))<0){cut_.put(m_min(x,y),m_max(x,y),1);cuts+=1;}}
+        if(cuts==0){break;}Table_ mid=pairs_(cuts*3+16);List<int> next=new List<int>();
+        for(int t=0;t<tri.len();t+=3){List<int> m=new List<int>();int many=0;for(int e=0;e<3;e+=1){int a=tri[t+e];int b=tri[t+(e+1)%3];int x=first[a];int y=first[b];if(cut_.find(m_min(x,y),m_max(x,y))<0){m.push(-1);continue;}many+=1;int v=mid.find(m_min(a,b),m_max(a,b));
+                if(v<0){v=w.kind.len();mid.put(m_min(a,b),m_max(a,b),v);int l=whole_root_(m_max((f.nor[a*3]+f.nor[b*3])*(f.nor[a*3]+f.nor[b*3])+(f.nor[a*3+1]+f.nor[b*3+1])*(f.nor[a*3+1]+f.nor[b*3+1])+(f.nor[a*3+2]+f.nor[b*3+2])*(f.nor[a*3+2]+f.nor[b*3+2]),1));
+                    for(int q=0;q<3;q+=1){f.pos.push((f.pos[a*3+q]+f.pos[b*3+q])/2);f.nor.push((f.nor[a*3+q]+f.nor[b*3+q])*16384/l);f.grain.push((f.grain[a*3+q]+f.grain[b*3+q])/2);}w.part.push(w.part[a]);tinted_(p,k,w,v,team);w.limb[v]=w.limb[a];}m.push(v);}
+            int a=tri[t];int b=tri[t+1];int d=tri[t+2];if(many==0){put3_(next,a,b,d);continue;}if(many==3){put3_(next,a,m[0],m[2]);put3_(next,m[0],b,m[1]);put3_(next,m[2],m[1],d);put3_(next,m[0],m[1],m[2]);continue;}
+            // Turned round so that the first side is cut, and if two are, the second as well.
+            while(m[0]<0||(many==2&&m[1]<0)){int s0=a;a=b;b=d;d=s0;int m0=m[0];m[0]=m[1];m[1]=m[2];m[2]=m0;}
+            if(many==1){put3_(next,a,m[0],d);put3_(next,m[0],b,d);}else{put3_(next,m[0],b,m[1]);put3_(next,a,m[0],m[1]);put3_(next,a,m[1],d);}}
+        tri=next;}
+    return tri;}
+Bit_ coloured_(Paints p,Carved f,bool team){
+    Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Look_ k=c.k;int n=f.pos.len()/3;List<int> part=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int q=0;q<3;q+=1){part[f.tri[t*3+q]]=f.of_[t];}}List<int> ink=new List<int>();List<int> kind=new List<int>();List<int> limb=new List<int>();
+    Bit_ w=new Bit_{f:f,ink:ink,kind:kind,limb:limb,part:part,like:new List<int>(),foot:FINE_FOOT_};
+    // The edge of a print is looked at closely, so that it stays an edge. A weave or a small check would only come out speckled, and is seen from further off.
+    int odd=0;int seen=0;for(int i=0;i<n;i+=n/4000+1){Stock_ s=f.parts[part[i]];List<int> hues=new List<int>();for(int foot=FINE_FOOT_;foot<=WIDE_FOOT_;foot+=WIDE_FOOT_-FINE_FOOT_){seen_as(p,k,s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],foot,true);hues.push(k.r);hues.push(k.g);hues.push(k.b);}seen+=1;if(m_max(m_abs(hues[0]-hues[3]),m_max(m_abs(hues[1]-hues[4]),m_abs(hues[2]-hues[5])))/4>LINE_){odd+=1;}}
+    if(odd*10>seen){w.foot=WIDE_FOOT_;}for(int i=0;i<n;i+=1){tinted_(p,k,w,i,team);}
+    // Pieces sewn together have corners of their own on either side of the seam. Here those in one place are made alike, so that they become one and no seam opens when an arm goes up.
+    Table_ here=pairs_(n);for(int i=0;i<n;i+=1){int a=(f.pos[i*3]+131072)*262144+f.pos[i*3+1]+131072;int b=f.pos[i*3+2]+131072;int first=here.find(a,b);if(first<0){here.put(a,b,i);continue;}
+        if(f.nor[i*3]*f.nor[first*3]+f.nor[i*3+1]*f.nor[first*3+1]+f.nor[i*3+2]*f.nor[first*3+2]<=0){continue;}limb[i]=limb[first];kind[i]=kind[first];for(int q=0;q<3;q+=1){f.nor[i*3+q]=f.nor[first*3+q];}}
+    return w;}
+// Which corners are on an edge of the cloth: where a side of it meets the thin strip between its two sides, or the two sides each other. Corners in one place count together.
+// The roll along an open side of a garment (hem_ in lib/tailor) is twelve corners of its own for each short side of the cloth, none of them joined to the next, and there are more of those than there is cloth. Here the rolls are taken off, and one goes round
+// again, in one piece, once the cloth itself has as few corners as it will.
+P3 corner_(Carved f,int i){return p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);}
+const int NEAR_ROLL_=2*PER_MM;
+int in_grid_(int v,int by){return (v+131072)/NEAR_ROLL_+by;}
+struct Rolls_ { List<int> cloth;Table_ ink; }                   // the triangles that are no roll, and what colour the roll is at each place that has one
+int first_in_(List<int> up,int i){while(up[i]!=i){up[i]=up[up[i]];i=up[i];}return i;}
+// A roll is known by standing alone: twelve corners that nothing else uses.
+Rolls_ without_rolls_(Bit_ w){Carved f=w.f;int n=w.kind.len();Rolls_ o=new Rolls_{cloth:new List<int>(),ink:pairs_(n+16)};List<int> up=new List<int>();List<int> many=new List<int>(n,0);for(int i=0;i<n;i+=1){up.push(i);}for(int t=0;t<f.tri.len();t+=1){int a=first_in_(up,f.tri[t]);int b=first_in_(up,f.tri[t-t%3+(t+1)%3]);if(a!=b){up[m_max(a,b)]=m_min(a,b);}}
+    for(int i=0;i<n;i+=1){int a=first_in_(up,i);many[a]=many[a]+1;}
+    for(int t=0;t<f.tri.len();t+=3){int a=first_in_(up,f.tri[t]);if(many[a]>12){for(int e=0;e<3;e+=1){o.cloth.push(f.tri[t+e]);}continue;}P3 m=corner_(f,f.tri[t]);o.ink.put(in_grid_(m.x,0)*8192+in_grid_(m.y,0),in_grid_(m.z,0),w.ink[f.tri[t]]);}return o;}
+int roll_ink_(Rolls_ l,P3 p,int own){for(int k=0;k<27;k+=1){int v=l.ink.find(in_grid_(p.x,k%3-1)*8192+in_grid_(p.y,k/3%3-1),in_grid_(p.z,k/9-1));if(v>=0){return v;}}return own;}
+const int ROUND_ROLL_=5;
+// What is left of a garment once it has been eased, with its edges rolled.
+Bit_ kept_of_(Bit_ w,Easing e,Rolls_ rolls){List<int> to=new List<int>();Carved r=carved();List<int> ink=new List<int>();List<int> kind=new List<int>();List<int> limb=new List<int>();List<int> like=new List<int>();for(int v=0;v<w.kind.len();v+=1){to.push(ink.len());if(!e.kept[v]){continue;}like.push(ink.len());for(int q=0;q<3;q+=1){r.pos.push(w.f.pos[v*3+q]);r.nor.push(w.f.nor[v*3+q]);}ink.push(w.ink[v]);kind.push(w.kind[v]);limb.push(w.limb[v]);}
+    for(int t=0;t<e.own.len();t+=1){r.tri.push(to[e.own[t]]);if(t%3==0){r.of_.push(0);}}
+    // Open sides, by place; and at each place on one, the way out of the cloth there.
+    Table_ sides=pairs_(e.tri.len()+16);for(int t=0;t<e.tri.len();t+=1){int a=e.tri[t];int b=e.tri[t-t%3+(t+1)%3];sides.put(m_min(a,b),m_max(a,b),m_max(sides.find(m_min(a,b),m_max(a,b)),0)+1);}
+    int n=w.kind.len();List<P3> out=new List<P3>(n,p3(0,0,0));List<int> open=new List<int>();for(int t=0;t<e.tri.len();t+=1){int v=t-t%3+(t+1)%3;int a=e.tri[t];int b=e.tri[v];if(sides.find(m_min(a,b),m_max(a,b))!=1){continue;}open.push(t);open.push(v);int c=e.own[t]*3;P3 d=one_long(across_both(one_long(less(corner_(w.f,b),corner_(w.f,a))),one_long(p3(w.f.nor[c]*64,w.f.nor[c+1]*64,w.f.nor[c+2]*64))));d=p3(d.x/8,d.y/8,d.z/8);out[a]=plus(out[a],d);out[b]=plus(out[b],d);}
+    List<int> ring=new List<int>(n,-1);for(int i=0;i<open.len();i+=1){int a=e.tri[open[i]];if(ring[a]>=0){continue;}int c=e.own[open[i]];ring[a]=ink.len();P3 m=one_long(p3(w.f.nor[c*3]*64,w.f.nor[c*3+1]*64,w.f.nor[c*3+2]*64));P3 d=one_long(out[a]);P3 p=corner_(w.f,a);int tint=roll_ink_(rolls,p,w.ink[c]);
+        for(int s=0;s<ROUND_ROLL_;s+=1){int co=turn_cosine_(s*WHOLE_TURN/ROUND_ROLL_);int si=turn_sine_(s*WHOLE_TURN/ROUND_ROLL_);P3 u=one_long(p3((m.x*(co>>10)+d.x*(si>>10))>>10,(m.y*(co>>10)+d.y*(si>>10))>>10,(m.z*(co>>10)+d.z*(si>>10))>>10));P3 g=along_by(p,u,46);r.pos.push(g.x);r.pos.push(g.y);r.pos.push(g.z);r.nor.push(u.x>>6);r.nor.push(u.y>>6);r.nor.push(u.z>>6);ink.push(tint);kind.push(w.kind[c]);limb.push(w.limb[c]);like.push(to[c]);}}
+    for(int i=0;i<open.len();i+=2){int a=ring[e.tri[open[i]]];int b=ring[e.tri[open[i+1]]];for(int s=0;s<ROUND_ROLL_;s+=1){int u=(s+1)%ROUND_ROLL_;put3_(r.tri,a+s,b+s,a+u);put3_(r.tri,a+u,b+s,b+u);r.of_.push(0);r.of_.push(0);}}
+    return new Bit_{f:r,ink:ink,kind:kind,limb:limb,part:new List<int>(),like:like,foot:w.foot};}
+// A skirt goes with both thighs together: shared between them by how far across it is, not split down the middle as trousers are, so that it lies over the lap of somebody sitting.
+void over_the_lap_(Physique b,Rig r,P3 at_,List<int> bone,List<int> share){int per=PER_MM*(b.tall*1000/1750)/1000;P3 v=r.pelvis.back(at_);int left_=gently_(v.x,-90*per,90*per);int t=gently_(-v.y,-70*per,90*per);int knee=gently_(-v.y,r.leg-30*per,r.leg+150*per);
+    int from=0;int near=1024-t;for(int s=0;s<2;s+=1){int o=FIRST_SIDE+s*SIDE_BONES;int w=left_;if(s==1){w=1024-left_;}int one=o+IN_HIP;int two=o+IN_THIGH;int k=0;if(t<512){one=0;two=o+IN_HIP;k=t*2;}else{k=(t-512)*2;}if(knee>0){one=o+IN_THIGH;two=o+IN_KNEE;k=knee;}bone.push(one);share.push(w*(1024-k)/1024);bone.push(two);share.push(w*k/1024);}
+    int base=share.len()-4;share[base]=share[base]+1024-share[base]-share[base+1]-share[base+2]-share[base+3]+from*near;}
+// The bell of a skirt, flatter from front to back below the hips: carried on the thighs of somebody sitting it cannot fall by its own weight, and would stand open.
+P3 lying_closer_(Physique b,Rig r,P3 q){int per=PER_MM*(b.tall*1000/1750)/1000;P3 v=r.pelvis.back(q);int on=gently_(-v.y,150*per,330*per);if(on==0){return q;}int thick=m_abs(v.z);int most=78*per;if(thick<=most){return q;}int z=most+(thick-most)*(1024-on*3/4)/1024;if(v.z<0){z=-z;}return r.pelvis.put(v.x,v.y,z);}
+// A loose sleeve hangs well clear of the arm, where the skin's own rule would take it for the trunk and leave it behind when the arm goes up: it is judged by the place beneath it, near the arm.
+export P3 within_sleeve_(Rig r,P3 q,int limb){if(limb!=1&&limb!=2){return q;}At_ u=r.upper[limb-1];P3 l=u.back(q);int on=gently_(-l.y,40*PER_MM,170*PER_MM);if(l.y< -r.arm){u=r.fore[limb-1];l=u.back(q);}int far=whole_root_(l.x*l.x+l.z*l.z);int most=44*PER_MM;if(far<=most||on==0){return q;}most=far-(far-most)*on/1024;return u.put(l.x*most/far,l.y,l.z*most/far);}
+// What each corner follows, evened out with its neighbours, or where a sleeve meets a body one thread would follow the arm and the next the chest.
+// `beneath`: those under an arm, which are evened out further, as cloth there is drawn up in one long slope.
+export void evened_out_(List<int> tri,List<int> bone,List<int> share,int n,List<bool> beneath){
+    List<int> a=new List<int>(n*BORNE_BONES,0);for(int i=0;i<n;i+=1){for(int e=0;e<4;e+=1){int k=i*BORNE_BONES+bone[i*4+e];a[k]=a[k]+share[i*4+e]*256;}}
+    for(int pass=0;pass<34;pass+=1){List<int> s=new List<int>(n*BORNE_BONES,0);List<int> many=new List<int>(n,0);for(int t=0;t<tri.len();t+=1){int i=tri[t];if(pass>=4&&!beneath[i]){continue;}int j=tri[t-t%3+(t+1)%3];many[i]=many[i]+1;for(int k=0;k<BORNE_BONES;k+=1){int v=a[j*BORNE_BONES+k];if(v>0){s[i*BORNE_BONES+k]=s[i*BORNE_BONES+k]+v;}}}
+        for(int i=0;i<n;i+=1){if(many[i]==0){continue;}for(int k=0;k<BORNE_BONES;k+=1){int o=i*BORNE_BONES+k;if(a[o]>0||s[o]>0){a[o]=(a[o]+s[o]/many[i])/2;}}}}
+    for(int i=0;i<n;i+=1){int sum=0;for(int e=0;e<4;e+=1){int most=0;int who=0;for(int k=0;k<BORNE_BONES;k+=1){if(a[i*BORNE_BONES+k]>most){most=a[i*BORNE_BONES+k];who=k;}}a[i*BORNE_BONES+who]=0;bone[i*4+e]=who;share[i*4+e]=most;sum+=most;}int rest=1024;for(int e=1;e<4;e+=1){int w=share[i*4+e]*1024/m_max(sum,1);share[i*4+e]=w;rest-=w;}share[i*4]=rest;}}
+// Which of these places are beneath an arm.
+export List<bool> beneath_arms(Rig r,List<int> pos){List<bool> l=new List<bool>();for(int v=0;v+2<pos.len();v+=3){P3 at_=p3(pos[v],pos[v+1],pos[v+2]);bool near=false;for(int e=0;e<2;e+=1){P3 u=r.upper[e].o;if(far_apart(at_,p3(u.x,u.y-240*PER_MM,u.z))<190*PER_MM){near=true;}}l.push(near);}return l;}
+// Everything over the skin, for a body in its rest pose. a: from athlete() or anyone(), not yet entered; its own clothes are left out.
+export Folded_ folded(Athlete a,Outfit o,Paints p,int most){
+    Physique b=a.b;a.pose=rest_pose();Outfit w=o;dress(a,o,p);Rig r=rigged(b,a.pose);a.rig=r;lay_fingers(b,r);Clay q=body_clay(b,r);a.clay=q;a.face=headed(q,b,r,a.l,a.mane_());Felt f=under_them(b,r);Folded_ out=empty_drawer();out.team=o.team;
+    List<Carved> l=new List<Carved>();List<int> what=new List<int>();bool skirt=o.skirted&&o.skirt.kind==Kind.Skirt;Carved low=a.worn[0].sewn(a.bottoms,false,f,none,false);Carved top=a.worn[1].sewn(a.top,true,f,none,false);if(!skirt){top=a.worn[1].sewn(a.top,true,f,glade(low),false);}
+    bool top_team=o.team&&o.scarf<0&&o.hat<0;if(o.outer!=NOTHING_OVER){top=under_jacket(o,top,b);}
+    // Only what the team's colours go on is dyed black and white, to see which of the two a place is.
+    if(top_team){Strip_ s=p.kits[a.top];s.a=TEAM_ONE;s.b=BLACK_;s.c=BLACK_;}
+    l.push(below_top_of(o,low));what.push(0);if(skirt){what[0]=3;}l.push(top);what.push(1);if(o.skirted&&!skirt){what[1]=3;}List<Carved> more=over_it(a,w,p,f);for(int i=0;i<more.len();i+=1){l.push(more[i]);int e=more[i].parts[0].extra;int k=2;if(e==2400){k=4;}if(e==2500){k=5;}if(e==GLASSES){k=6;}if(e==AT_HIP){k=7;}if(e==ON_BACK){k=8;}what.push(k);if((k==4||k==5)&&o.team&&o.hat<CAP){Strip_ s=p.kits[more[i].parts[0].which];s.a=TEAM_ONE;s.b=BLACK_;s.c=TEAM_ONE;}}
+    List<Bit_> bits=new List<Bit_>();for(int i=0;i<l.len();i+=1){bits.push(coloured_(p,l[i],(i==1&&top_team)||((what[i]==4||what[i]==5)&&o.team&&o.hat<CAP)));}
+    // Corners go where they are least missed (lib/ease): by up to half a millimetre at first, and by more only if there are still too many.
+    List<Easing> eased=new List<Easing>();List<Rolls_> rolls=new List<Rolls_>();for(int i=0;i<bits.len();i+=1){Bit_ g=bits[i];List<int> tag=new List<int>();bool shows=(i==1&&top_team)||((what[i]==4||what[i]==5)&&o.team&&o.hat<CAP);Rolls_ roll=without_rolls_(g);rolls.push(roll);List<int> cloth=finer_(p,g,roll.cloth,shows);for(int v=0;v<g.kind.len();v+=1){tag.push(g.kind[v]);}Easing one=easing(g.f.pos,g.f.nor,g.ink,tag,cloth);one.even(10);eased.push(one);}
+    int by=PER_MM/2;while(true){int n=0;for(int i=0;i<eased.len();i+=1){eased[i].ease(by,45*PER_MM,0);n+=eased[i].corners();}if(n<=most||by>12*PER_MM){break;}by=by*3/2;}for(int i=0;i<bits.len();i+=1){bits[i]=kept_of_(bits[i],eased[i],rolls[i]);}
+    Sharer sh=sharer(b,r);
+    for(int i=0;i<bits.len();i+=1){Bit_ g=bits[i];int base=out.corners();sh.cloth=true;sh.bone=new List<int>();sh.share=new List<int>();List<int> bone=sh.bone;List<int> share=sh.share;
+        for(int v=0;v<g.kind.len();v+=1){P3 at_=p3(g.f.pos[v*3],g.f.pos[v*3+1],g.f.pos[v*3+2]);if(what[i]==3){at_=lying_closer_(b,r,at_);g.f.pos[v*3]=at_.x;g.f.pos[v*3+1]=at_.y;g.f.pos[v*3+2]=at_.z;}if(what[i]>=5){int on=OF_HEAD_;if(what[i]==7){on=0;}if(what[i]==8){on=2;}for(int e=0;e<4;e+=1){bone.push(on);share.push(0);}share[v*4]=1024;}else if(what[i]==3&&r.pelvis.back(at_).y<70*PER_MM){over_the_lap_(b,r,at_,bone,share);}else{sh.of(within_sleeve_(r,at_,g.limb[v]));}
+            for(int c=0;c<3;c+=1){out.pos.push(g.f.pos[v*3+c]);out.nor.push(g.f.nor[v*3+c]);}out.ink.push(g.ink[v]);out.kind.push(g.kind[v]);
+        // Collars and scarves lie on the shoulders and stay there when the head turns.
+            for(int e=0;e<4;e+=1){int k=bone[v*4+e];if(k>2&&k<FIRST_SIDE&&what[i]<5){bone[v*4+e]=2;}}}
+        if(what[i]<5){List<int> first=firsts_(g.f);List<int> joined=new List<int>();for(int t=0;t<g.f.tri.len();t+=1){joined.push(first[g.f.tri[t]]);}evened_out_(joined,bone,share,g.kind.len(),beneath_arms(r,g.f.pos));
+            // Whatever is in one place, or is the roll at that place, goes with it.
+            for(int v=0;v<g.kind.len();v+=1){int k=first[g.like[v]];for(int e=0;e<4;e+=1){bone[v*4+e]=bone[k*4+e];share[v*4+e]=share[k*4+e];}}}for(int e=0;e<bone.len();e+=1){out.bone.push(bone[e]);out.share.push(share[e]);}
+        for(int t=0;t<g.f.tri.len();t+=1){out.tri.push(base+g.f.tri[t]);}}
+    return out;}
+// ---- sent ----
+struct Parcel_ { StandardOutput to;string part;string bit;List<string> code;bool bad;
+    void one(int v){self.bit+=self.code[v&255];if(self.bit.len()>=48){self.part+=self.bit;self.bit="";if(self.part.len()>3000){self.send();}}}
+    void many(int v,int n){for(int i=0;i<n;i+=1){self.one(v>>(i*8));}}
+    void send(){self.part+=self.bit;self.bit="";if(self.part.len()>0){if(stdout_write(self.to,self.part)!=0){self.bad=true;}self.part="";}} }
+export bool send_outfit(StandardOutput to,Folded_ f){Parcel_ o=new Parcel_{to:to,part:"",bit:"",code:new List<string>(),bad:false};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}
+    o.many(0x314E574B,4);int team=0;if(f.team){team=1;}o.one(team);int n=f.corners();o.many(n,4);o.many(f.tri.len()/3,4);
+    for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){o.many(m_clamp(f.pos[i*3+c]+8388608,0,16777215),3);}for(int c=0;c<3;c+=1){o.many(m_clamp(f.nor[i*3+c]+32768,0,65535),2);}o.many(f.ink[i],4);o.one(f.kind[i]);int rest=255;List<int> w=new List<int>();for(int e=1;e<4;e+=1){int s=f.share[i*4+e]*255/1024;w.push(s);rest-=s;}for(int e=0;e<4;e+=1){o.one(f.bone[i*4+e]);}o.one(rest);for(int e=0;e<3;e+=1){o.one(w[e]);}}
+    for(int i=0;i<f.tri.len();i+=1){o.many(f.tri[i],3);}o.send();return !o.bad;}
