@@ -124,6 +124,7 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 | St Paul's, Clunes, as in 1863 | **Every size**; its front, its shingles, its pews | A, B |
 | All Saints' Hall, Fitzroy | Heights; how many stanchions and windows; colours; benches. Its 25 by 8 m are published | A, B |
 | Beersheba, 1917 | All sizes but those in [SOURCES.md](SOURCES.md); that houses are of eight kinds; which stood where; every house's plan; how rooms were set out; which way the streets run; the ground beyond the town | A, B |
+| [Melbourne's theatres](theatres/SOURCES.md) | All sizes but those its table calls published: the shape of every auditorium, the heights and rows of its levels, the bays of most fronts, neighbours and streets; nearly all colours; the Astor's and the Comedy's insides almost whole | A, B |
 
 ## In the experiments
 

@@ -1,0 +1,8 @@
+// The Arts Centre's spire for a program with another camera, as plain tables of whole numbers, millimetres.   spire_export      (writes into the folder it is started in)
+//   spire-full.csv  spire-middle.csv  spire-far.csv     kind,ax,ay,az,bx,by,bz,ra,rb     tubes: 0 white steel, 1 gold net; 2 and 3 are lamps, at a, of radius ra
+//   spire-building.csv     red,green,blue,x,y,z,x,y,z,x,y,z     the triangles of the oval building under it
+CsvText joined_(List<CsvText> a){if(a.len()==0){return "";}while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];}
+CsvText rods_(List<int> r){List<CsvText> l=new List<CsvText>();for(int i=0;i+8<r.len();i+=9){l.push($"{r[i]},{r[i+1]},{r[i+2]},{r[i+3]},{r[i+4]},{r[i+5]},{r[i+6]},{r[i+7]},{r[i+8]}\n");}return joined_(l);}
+int main(){if(let d=host_start_directory("write,create")){int bad=0;List<int> a=arts_spire_rods(2);List<int> b=arts_spire_rods(1);List<int> c=arts_spire_rods(0);bad+=dir_write_csv(d,"spire-full.csv",rods_(a));bad+=dir_write_csv(d,"spire-middle.csv",rods_(b));bad+=dir_write_csv(d,"spire-far.csv",rods_(c));
+        Soup s=soup();arts_theatres(s);List<CsvText> l=new List<CsvText>();for(int i=0;i+17<s.t.len();i+=18){int g=s.t[i+2];l.push($"{(g>>16)&255},{(g>>8)&255},{g&255},{s.t[i+3]},{s.t[i+4]},{s.t[i+5]},{s.t[i+8]},{s.t[i+9]},{s.t[i+10]},{s.t[i+13]},{s.t[i+14]},{s.t[i+15]}\n");}bad+=dir_write_csv(d,"spire-building.csv",joined_(l));
+        println($"tubes and lamps: full {a.len()/9}, middle {b.len()/9}, far {c.len()/9}; building {l.len()} triangles");if(bad!=0){return 4;}return 0;}return 1;}

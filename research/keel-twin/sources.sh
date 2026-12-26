@@ -30,6 +30,7 @@ DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/twin/asset\.cap|$N/lib/twin/no_s
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/uniform_1917\.cap|$N/army/no_campaign.cap|")
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/buildings/fabric\.cap|$N/lib/buildings/no_buildings.cap|")          # and it draws no buildings
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/land/airfield\.cap|$N/lib/land/no_airfield.cap|;s| [^ ]*/land/groundplan\.cap||")          # nor an airfield
+DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/render/flame\.cap|$N/lib/render/no_flame.cap|")          # and nothing burns
 # The civil side: airliners and the airports they use. Without the ships' tables, the Air Force and the Army, which it does not need.
 CIVIL="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/undercarriage.cap $N/lib/air/hangar.cap $N/civil/airliners.cap $N/lib/land/airport.cap $N/civil/airports.cap $N/civil/cruise.cap"
 CIVIL_SHEET="$CIVIL $TEXT"
@@ -56,3 +57,5 @@ GREAT="$PARTS_ $STUFFS_ $N/lib/buildings/aisled.cap $N/victoria/st_patricks.cap 
 # More of the great places, in a third program for the same reason.
 LANDMARKS="$PARTS_ $STUFFS_ $N/lib/buildings/civic.cap $N/lib/buildings/orders.cap $N/lib/buildings/fronts.cap $N/lib/buildings/scenic.cap $N/victoria/luna_park.cap $N/victoria/coops_tower.cap $N/victoria/customs_house.cap"
 OLD="$VICTORIA $AGES_"
+# Melbourne's theatres, inside and out.
+THEATRES="$PARTS_ $STUFFS_ research/keel-k7/lib/core/letters.cap $N/lib/buildings/civic.cap $N/lib/buildings/aisled.cap $N/lib/buildings/theatre.cap $N/lib/buildings/theatre_front.cap $N/lib/buildings/theatre_hall.cap $N/theatres/regent.cap $N/theatres/regent_front.cap $N/theatres/princess.cap $N/theatres/her_majestys.cap $N/theatres/athenaeum.cap $N/theatres/palais.cap $N/theatres/forum.cap $N/theatres/comedy.cap $N/theatres/capitol.cap $N/theatres/spire.cap $N/theatres/arts_centre.cap $N/theatres/smaller.cap $N/theatres/all.cap"
