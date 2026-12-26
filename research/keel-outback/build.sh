@@ -21,8 +21,9 @@ one() { [ "$(cat "build/outback-people-$1.sum" 2>/dev/null)" = "$now" ] && retur
 for two in "0 1" "2 3" "4 5" "6 7" "8"; do jobs_=; for i in $two; do one "$i" & jobs_="$jobs_ $!"; done; for j in $jobs_; do wait "$j"; done; done
 wait $baking
 cat build/outback-people-?.txt >> build/outback-models.txt
+sh examples/shroud/huds/build.sh wet
 for m in cell map; do sh examples/shroud/menus/build.sh $m; done
 printf '{%s}' "$(tr -d '\n' < build/outback-sounds.txt | sed 's/,$//')" > build/outback-sounds.json
 python3 -I $L/page.py $G/page.html $L/live.js build/outback-models.txt build/outback.wasm build/outback.html beside=build/outback \
-  NOISE=$G/noise.js sounds.json:build/outback-sounds.json near.jpg:$G/land-near.jpg far.jpg:$G/land-far.jpg examples/shroud/menus/web build cell map
+  NOISE=$G/noise.js HUD=build/hud-wet.js DISPLAY=$G/display.js sounds.json:build/outback-sounds.json near.jpg:$G/land-near.jpg far.jpg:$G/land-far.jpg examples/shroud/menus/web build cell map
 ls -l build/outback.html build/outback

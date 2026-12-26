@@ -25,3 +25,5 @@
   shirt no longer tears under a raised arm. Shirts have collars, the dormitory is furnished, and wet season grass grows in patches through the camp.
 - Keel, research: in the outback game the tower's stairs are open steel treads, the Bushmaster has tail lamps and throws up mud, and the armoury is
   furnished. The road and the grass no longer run through the floors of huts, and lamps far overhead no longer shine through a roof.
+- Keel, research: the outback game's compass, objective, health, rounds, speech and speed are drawn by Shroud's displays (`examples/shroud/huds`), one for
+  each player; the page's plain boxes are there if a display cannot open.
