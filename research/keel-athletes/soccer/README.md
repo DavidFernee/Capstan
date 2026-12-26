@@ -1,5 +1,7 @@
 # Keel soccer: the players
 
+![A shot and a keeper's dive at Hindmarsh, in Keel](images/save.jpg)
+
 What a soccer player does with the ball that no other sport here does, and two invented sides to do it. The grounds, the pitch and the ball in flight are in [keel-sport](../../keel-sport/README.md#soccer).
 
     Soccer f=soccer(INSIDE_PASS);   Played g=played(b,f.m);   Stance p=g.at(b,ms);   Round o=soccer_at(b,f,g,ms);
