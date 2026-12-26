@@ -1,0 +1,50 @@
+// Keel gymnastics: parts. What each part of a body weighs, where its middle is, and how hard it is to turn; and from those, the same for the whole body in any shape.
+//
+//   Whole_ w=whole_of(b,boned(b,shaped(f)));     w.mid, w.t          its middle and its resistance to turning, in the frame of the hips
+//
+// Sixteen parts: a head, a trunk in three, and an upper arm, forearm, hand, thigh, shin and foot each side. Shares of weight, middles and radii of gyration
+// are de Leva's (1996, doi 10.1016/0021-9290(95)00178-6) for young adults, women and men apart. The three pieces of the trunk are a third of it each, set so that
+// a straight trunk turns as hard as de Leva's whole one: how a trunk's own thirds turn was not read, so that much is worked out here and not measured.
+//
+// UNITS. Places 1/32 mm; weights grams; resistance to turning 1/65536 kg m2, which is TURN_; ways 1/2^20.
+export const int TURN_=65536;
+export const int GRAM_LONG_=15625000;             // grams by (1/32 mm)^2 in one of those
+// A thing's resistance to turning about its middle: six numbers of a table that is the same across its corner.
+export struct Sluggish { int xx;int yy;int zz;int xy;int xz;int yz;
+    P3 of(P3 w){return p3((self.xx*w.x+self.xy*w.y+self.xz*w.z)>>20,(self.xy*w.x+self.yy*w.y+self.yz*w.z)>>20,(self.xz*w.x+self.yz*w.y+self.zz*w.z)>>20);}
+    // Which turning, radians a second in 1/2^20, goes with an amount of spin: the table the other way about.
+    P3 spin(P3 l){int a=self.yy*self.zz-self.yz*self.yz;int b=self.xz*self.yz-self.xy*self.zz;int c=self.xy*self.yz-self.xz*self.yy;int d=m_max((self.xx*a+self.xy*b+self.xz*c)>>20,1);int e=self.xx*self.zz-self.xz*self.xz;int f=self.xy*self.xz-self.xx*self.yz;int g=self.xx*self.yy-self.xy*self.xy;
+        a=(a<<20)/d;b=(b<<20)/d;c=(c<<20)/d;e=(e<<20)/d;f=(f<<20)/d;g=(g<<20)/d;return p3((a*l.x+b*l.y+c*l.z)>>20,(b*l.x+e*l.y+f*l.z)>>20,(c*l.x+f*l.y+g*l.z)>>20);}
+    void plus(int grams,P3 at_,At_ f,int kx,int ky,int kz){      // a part whose middle is at `at_` and whose radii of gyration about its own three ways are kx, ky, kz
+        self.xx+=grams*(at_.y*at_.y+at_.z*at_.z)/GRAM_LONG_;self.yy+=grams*(at_.x*at_.x+at_.z*at_.z)/GRAM_LONG_;self.zz+=grams*(at_.x*at_.x+at_.y*at_.y)/GRAM_LONG_;self.xy-=grams*(at_.x*at_.y)/GRAM_LONG_;self.xz-=grams*(at_.x*at_.z)/GRAM_LONG_;self.yz-=grams*(at_.y*at_.z)/GRAM_LONG_;
+        self.own_(f.x,grams*kx*kx/GRAM_LONG_);self.own_(f.y,grams*ky*ky/GRAM_LONG_);self.own_(f.z,grams*kz*kz/GRAM_LONG_);}
+    void own_(P3 d,int i){i=i*64;self.xx+=((((i*(d.x>>5))>>15)*(d.x>>5))>>15)/64;self.yy+=((((i*(d.y>>5))>>15)*(d.y>>5))>>15)/64;self.zz+=((((i*(d.z>>5))>>15)*(d.z>>5))>>15)/64;self.xy+=((((i*(d.x>>5))>>15)*(d.y>>5))>>15)/64;self.xz+=((((i*(d.x>>5))>>15)*(d.z>>5))>>15)/64;self.yz+=((((i*(d.y>>5))>>15)*(d.z>>5))>>15)/64;}
+}
+export Sluggish no_turning(){return new Sluggish{xx:0,yy:0,zz:0,xy:0,xz:0,yz:0};}
+export struct Part { int grams;P3 at_;At_ f;int kx;int ky;int kz; }
+export const int PARTS_OF_BODY=16;
+Part part_(int kg,int share,At_ f,P3 at_,int len,int kx,int ky,int kz){return new Part{grams:kg*share/10,at_:at_,f:f,kx:len*kx/1000,ky:len*ky/1000,kz:len*kz/1000};}
+// Shares are ten-thousandths of the whole; middles and radii thousandths of the part's own length. Radii come in the order: about the line across, along it, and from front to back.
+export List<Part> parts_of(Physique b,Rig r){List<Part> l=new List<Part>();int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int kg=b.weight;bool w=b.woman;
+    if(w){l.push(part_(kg,668,r.head,r.head.o,h*140/1000,295,261,271));}else{l.push(part_(kg,694,r.head,r.head.o,h*139/1000,315,261,303));}
+    int low=1247;int mid=1465;int top=1545;int tx=44;int ty=45;int tz=52;if(!w){low=1117;mid=1633;top=1596;tx=50;ty=52;tz=61;}
+    l.push(part_(kg,low,r.waist,r.waist.put(0,spine*50/1000,0),h,tx,ty,tz));l.push(part_(kg,mid,r.chest,r.chest.put(0,spine*106/1000,0),h,tx,ty,tz));l.push(part_(kg,top,r.chest,r.chest.put(0,spine*305/1000,0),h,tx,ty,tz));
+    int hand=h*45/1000;int foot=h*132/1000;if(!w){hand=h*50/1000;foot=h*148/1000;}
+    for(int s=0;s<2;s+=1){At_ f=r.foot[s];int back=foot*26/100;
+        if(w){l.push(part_(kg,255,r.upper[s],r.upper[s].put(0,-r.arm*575/1000,0),r.arm,260,148,278));l.push(part_(kg,138,r.fore[s],r.fore[s].put(0,-r.forearm*456/1000,0),r.forearm,257,94,261));l.push(part_(kg,56,r.hand[s],r.hand[s].put(0,-hand*747/1000,0),hand,454,335,531));
+            l.push(part_(kg,1478,r.thigh[s],r.thigh[s].put(0,-r.leg*361/1000,0),r.leg,364,162,369));l.push(part_(kg,481,r.shin[s],r.shin[s].put(0,-r.shank*435/1000,0),r.shank,263,92,267));l.push(part_(kg,129,f,f.put(0,-h*23/1000,foot*401/1000-back),foot,279,299,139));}
+        else{l.push(part_(kg,271,r.upper[s],r.upper[s].put(0,-r.arm*577/1000,0),r.arm,269,158,285));l.push(part_(kg,162,r.fore[s],r.fore[s].put(0,-r.forearm*457/1000,0),r.forearm,265,121,276));l.push(part_(kg,61,r.hand[s],r.hand[s].put(0,-hand*790/1000,0),hand,513,401,628));
+            l.push(part_(kg,1416,r.thigh[s],r.thigh[s].put(0,-r.leg*410/1000,0),r.leg,329,149,329));l.push(part_(kg,433,r.shin[s],r.shin[s].put(0,-r.shank*440/1000,0),r.shank,246,102,251));l.push(part_(kg,137,f,f.put(0,-h*23/1000,foot*442/1000-back),foot,245,257,124));}}
+    return l;}
+// The whole of somebody: grams, their middle, and how hard they are to turn about it.
+export struct Whole_ { int grams;P3 mid;Sluggish t; }
+export Whole_ whole_of(List<Part> l){int g=0;int x=0;int y=0;int z=0;for(int i=0;i<l.len();i+=1){Part p=l[i];g+=p.grams;x+=p.grams*p.at_.x;y+=p.grams*p.at_.y;z+=p.grams*p.at_.z;}P3 m=p3(x/g,y/g,z/g);Sluggish t=no_turning();for(int i=0;i<l.len();i+=1){Part p=l[i];t.plus(p.grams,less(p.at_,m),p.f,p.kx,p.ky,p.kz);}return new Whole_{grams:g,mid:m,t:t};}
+// Spin there is in the parts moving among themselves, from one moment to another `us` microseconds later, as seen from the hips: 1/65536 kg m2/s.
+export P3 moving_among(List<Part> a,P3 ma,List<Part> b,P3 mb,int us){int x=0;int y=0;int z=0;for(int i=0;i<a.len();i+=1){Part p=a[i];Part q=b[i];P3 u=less(p.at_,ma);P3 v=less(q.at_,mb);
+        x+=p.grams*(u.y*v.z-u.z*v.y)/1000;y+=p.grams*(u.z*v.x-u.x*v.z)/1000;z+=p.grams*(u.x*v.y-u.y*v.x)/1000;
+        // each part's own turning, from how its three ways have turned
+        P3 w=turned_by_(p.f,q.f);int wx=dot_(w,p.f.x);int wy=dot_(w,p.f.y);int wz=dot_(w,p.f.z);wx=(((p.grams*p.kx/1000*p.kx)>>10)*wx)>>10;wy=(((p.grams*p.ky/1000*p.ky)>>10)*wy)>>10;wz=(((p.grams*p.kz/1000*p.kz)>>10)*wz)>>10;
+        x+=(p.f.x.x*wx+p.f.y.x*wy+p.f.z.x*wz)>>20;y+=(p.f.x.y*wx+p.f.y.y*wy+p.f.z.y*wz)>>20;z+=(p.f.x.z*wx+p.f.y.z*wy+p.f.z.z*wz)>>20;}
+    int k=GRAM_LONG_/1000;return p3(x*1000/k*1000/us,y*1000/k*1000/us,z*1000/k*1000/us);}
+// The small turn between two frames, radians in 1/2^20.
+export P3 turned_by_(At_ a,At_ b){P3 x=across_both(a.x,b.x);P3 y=across_both(a.y,b.y);P3 z=across_both(a.z,b.z);return p3((x.x+y.x+z.x)/2,(x.y+y.y+z.y)/2,(x.z+y.z+z.z)/2);}

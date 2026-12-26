@@ -1,0 +1,16 @@
+// Keel gymnastics: figure. A jointed wooden figure in a red leotard, and the hall as plain blocks: quick to draw, for looking at a whole skill at once. It is nobody, and it is no picture of a gymnast.
+//
+//   strip(d,b,floor,times,1100)       a picture: the same skill at each of `times`, ms, each set 1100 mm further along than it was
+void peg_(Carved f,P3 a,P3 c,int ta,int tb){int l=far_apart(a,c)*10/PER_MM;if(l<4){return;}List<int> far=new List<int>();List<int> t=new List<int>();for(int i=0;i<=8;i+=1){far.push(l*i/8);int w=ta+(tb-ta)*i/8;if(i==0||i==8){w=w*55/100;}t.push(w);}lathe_(f,0,a,one_long(less(c,a)),far,t,18);}
+// Wood, and what the leotard covers.
+export void wooden(Seen e,Rig r){Carved f=carved();f.part(OF_PLAIN,0xFFFFFF,4);Carved worn=carved();worn.part(OF_PLAIN,0xFFFFFF,4);int T=10;int M=PER_MM;
+    peg_(worn,r.pelvis.put(0,-40*M,0),r.waist.o,128*T,108*T);peg_(worn,r.waist.o,r.neck.put(0,-20*M,0),106*T,128*T);peg_(worn,r.upper[0].o,r.upper[1].o,50*T,50*T);peg_(f,r.neck.put(0,-30*M,0),r.head.put(0,20*M,0),48*T,46*T);peg_(f,r.head.put(0,-45*M,10*M),r.head.put(0,150*M,0),76*T,80*T);peg_(f,r.head.put(0,40*M,60*M),r.head.put(0,40*M,112*M),16*T,12*T);
+    for(int s=0;s<2;s+=1){peg_(f,r.upper[s].o,r.fore[s].o,46*T,37*T);peg_(f,r.fore[s].o,r.hand[s].o,37*T,25*T);peg_(f,r.hand[s].o,r.hand[s].put(0,-150*M,0),30*T,20*T);peg_(f,r.thigh[s].o,r.shin[s].o,76*T,52*T);peg_(f,r.shin[s].o,r.foot[s].o,54*T,34*T);peg_(f,r.foot[s].put(0,-48*M,-40*M),r.foot[s].put(0,-58*M,150*M),32*T,26*T);}
+    size_up(f);size_up(worn);e.skin(f,new List<int>());List<int> red=new List<int>(worn.pos.len()/3,1000);e.skin(worn,red);}
+// A block from `z0` to `z1` along the run and `half` to each side, its top going from y0 to y1; mm.
+export void block(Seen e,int z0,int z1,int half,int y0,int y1,int kind){int w=half*PER_MM;P3 a=p3(-w,y0*PER_MM,z0*PER_MM);P3 b=p3(w,y0*PER_MM,z0*PER_MM);P3 c=p3(w,y1*PER_MM,z1*PER_MM);P3 d=p3(-w,y1*PER_MM,z1*PER_MM);face_(e,a,b,c,d,p3(0,WHOLE>>12,0),kind);
+    for(int i=0;i<2;i+=1){int x=w;if(i==0){x=-w;}P3 n=p3((2*i-1)*(WHOLE>>12),0,0);face_(e,p3(x,-300*PER_MM,z0*PER_MM),p3(x,-300*PER_MM,z1*PER_MM),p3(x,y1*PER_MM,z1*PER_MM),p3(x,y0*PER_MM,z0*PER_MM),n,kind);}}
+void face_(Seen e,P3 a,P3 b,P3 c,P3 d,P3 n,int kind){P3 p=e.at_(a.x,a.y,a.z);P3 q=e.at_(b.x,b.y,b.z);P3 r=e.at_(c.x,c.y,c.z);P3 s=e.at_(d.x,d.y,d.z);P3 m=e.facing_(n.x,n.y,n.z);if(m.z<0){m=p3(-m.x,-m.y,-m.z);}e.put(p,q,r,m,m,m,300,300,300,kind);e.put(p,r,q,m,m,m,300,300,300,kind);e.put(p,r,s,m,m,m,300,300,300,kind);e.put(p,s,r,m,m,m,300,300,300,kind);}
+export Pixmap strip(Done d,List<Pad> hall,List<int> times,int apart,int wide,int high,int dot,int turn,P3 mid){Pixmap x=new_pixmap(wide,high);Seen e=easel(x,0,0,wide,high,dot,turn,5,mid);
+    for(int i=0;i<hall.len();i+=1){Pad p=hall[i];int half=1250;if(p.name=="table"){half=TABLE_WIDE/2;}if(p.name=="board"){half=BOARD_WIDE/2;}if(p.name=="runway"){half=RUNWAY_WIDE/2;}int kind=2;if(p.name=="table"){kind=4;}if(p.name=="mat"||p.name=="floor"){kind=5;}block(e,p.from_,p.to,half,p.low,p.high,kind);}
+    for(int i=0;i<times.len();i+=1){if(times[i]*1000>=d.g.us-SHOWN_US*2){continue;}Rig r=d.g.rig(times[i]*1000);r.shift(0,0,i*apart*PER_MM);wooden(e,r);}return x;}

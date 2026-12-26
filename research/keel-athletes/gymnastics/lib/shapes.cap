@@ -1,0 +1,50 @@
+// Keel gymnastics: shapes. What a gymnast's joints are doing, moment by moment, written as angles; nothing here says which way up they are or where, which is for physics (lib/aloft).
+//
+//   Plan p=plan();  p.key(0,straight());  p.key(120,tucked());     Stance s=p.stance(b,60);
+//
+// The hips are drawn upright, facing +Z, and everything else is bent from there. Angles are 64ths of a degree, so that a joint goes round smoothly.
+export const int D=64;
+export const int CURL=0;      // the trunk bowed forward, chest against hips; less than nothing arched
+export const int NOD=1;       // the head bowed on the chest
+export const int WRING=2;     // the chest turned to the left on the hips
+export const int BEND=3;      // the chest leant to the right
+export const int HIP=4;       // left, then right: the thigh brought up in front
+export const int KNEE=6;      // bent
+export const int POINT=8;     // the foot pointed; 0 is square to the shin
+export const int APART=10;    // the thigh out to its own side
+export const int RAISE=12;    // the arm raised: 0 down, 180 overhead
+export const int WIDE=14;     // which way round it is raised: 0 in front, 90 at the side
+export const int ELBOW=16;    // bent
+export const int WRIST=18;    // bent back
+export const int ANGLES=20;
+export struct Joints { List<int> a;
+    Joints with(int which,int degrees){Joints s=new Joints{a:new List<int>()};for(int i=0;i<ANGLES;i+=1){s.a.push(self.a[i]);}s.a[which]=degrees*D;return s;}
+    // The same on both sides.
+    Joints both(int which,int degrees){return self.with(which,degrees).with(which+1,degrees);}
+    int of(int which){return self.a[which];}
+}
+// Straight as a pencil, arms by the ears.
+// The fastest a joint goes round, degrees a second: a little under the most measured of anybody (../../lib/possible).
+export int quickest_joint(int i){if(i<HIP){return 600;}if(i<KNEE){return 1100;}if(i<POINT){return 1900;}if(i<APART){return 1500;}if(i<RAISE){return 800;}if(i<ELBOW){return 2000;}return 2500;}
+export Joints straight(){Joints s=new Joints{a:new List<int>(ANGLES,0)};return s.both(POINT,62).both(RAISE,175).both(WIDE,20).both(APART,3);}
+export struct Key { int at;Joints s; }
+export struct Plan { List<Key> l;
+    void key(int at,Joints s){self.l.push(new Key{at:at,s:s});}
+    int lasts(){return self.l[self.l.len()-1].at;}
+    // Every joint goes along a smooth curve from key to key (Catmull and Rom's, as the athletes' movements do). us: a moment, in microseconds; keys are in milliseconds.
+    Joints at(int us){List<Key> l=self.l;int n=l.len();if(n==1){return l[0].s;}int i=0;while(i<n-2&&l[i+1].at*1000<=us){i+=1;}int b=m_max(i-1,0);int c=m_min(i+2,n-1);Joints s=new Joints{a:new List<int>()};int u=m_clamp(us,l[i].at*1000,l[i+1].at*1000);
+        for(int k=0;k<ANGLES;k+=1){s.a.push(eased_(l[b].s.a[k]*256,l[i].s.a[k]*256,l[i+1].s.a[k]*256,l[c].s.a[k]*256,l[b].at*1000,l[i].at*1000,l[i+1].at*1000,l[c].at*1000,u)/256);}return s;}
+}
+export Plan plan(){return new Plan{l:new List<Key>()};}
+void long_way_(Stance p,int s,int k,P3 v){int o=12+s*27+k*3;p.n[o]=v.x;p.n[o+1]=v.y;p.n[o+2]=v.z;}
+P3 from_chest_(At_ c,int x,int y,int z){return p3((c.x.x*x+c.y.x*y+c.z.x*z)>>20,(c.x.y*x+c.y.y*y+c.z.y*z)>>20,(c.x.z*x+c.y.z*y+c.z.z*z)>>20);}
+P3 weighed_(P3 a,int i,P3 b,int j){return p3((a.x*i+b.x*j)>>20,(a.y*i+b.y*j)>>20,(a.z*i+b.z*j)>>20);}
+// The same as a pose of the shared bodies.
+export Stance stance_of(Joints f){Stance p=standing_pose();p.finely(0,0,0,0);p.finely(1,f.of(WRING),f.of(CURL),-f.of(BEND));p.finely(2,f.of(WRING),f.of(CURL)+f.of(NOD),-f.of(BEND));At_ c=p.frame_(1);p.n[75]=0;
+    for(int s=0;s<2;s+=1){int a=1-2*s;int e=f.of(RAISE+s);int w=f.of(WIDE+s);P3 out=p3(a*sine_in_64ths_(w),0,cosine_in_64ths_(w));P3 up=p3(0,WHOLE,0);P3 arm=weighed_(out,sine_in_64ths_(e),up,-cosine_in_64ths_(e));P3 on=weighed_(out,cosine_in_64ths_(e),up,sine_in_64ths_(e));int k=f.of(ELBOW+s);P3 fore=weighed_(arm,cosine_in_64ths_(k),on,sine_in_64ths_(k));P3 bent=weighed_(on,cosine_in_64ths_(k),arm,-sine_in_64ths_(k));int j=f.of(WRIST+s);P3 hand=weighed_(fore,cosine_in_64ths_(j),bent,sine_in_64ths_(j));P3 palm=weighed_(fore,sine_in_64ths_(j),bent,-cosine_in_64ths_(j));
+        long_way_(p,s,0,from_chest_(c,arm.x,arm.y,arm.z));long_way_(p,s,1,from_chest_(c,fore.x,fore.y,fore.z));long_way_(p,s,2,from_chest_(c,hand.x,hand.y,hand.z));long_way_(p,s,3,from_chest_(c,palm.x,palm.y,palm.z));
+        int h=f.of(HIP+s);int n=f.of(KNEE+s);int o=f.of(APART+s);int t=h-n;int g=t+90*D-f.of(POINT+s);long_way_(p,s,4,p3(a*sine_in_64ths_(o),(-cosine_in_64ths_(h)*cosine_in_64ths_(o))>>20,(sine_in_64ths_(h)*cosine_in_64ths_(o))>>20));long_way_(p,s,5,p3(a*sine_in_64ths_(o),(-cosine_in_64ths_(t)*cosine_in_64ths_(o))>>20,(sine_in_64ths_(t)*cosine_in_64ths_(o))>>20));long_way_(p,s,6,p3(a*WHOLE*6/100,-cosine_in_64ths_(g),sine_in_64ths_(g)));long_way_(p,s,8,p3(a*WHOLE*8/100,sine_in_64ths_(h),cosine_in_64ths_(h)));p.fingers(s,120,120,120);}
+    return p;}
+// Of an angle in 64ths of a degree.
+int sine_in_64ths_(int a){return turn_sine_((a*WHOLE_TURN/(360*D)+WHOLE_TURN*4)&65535);}
+int cosine_in_64ths_(int a){return turn_cosine_((a*WHOLE_TURN/(360*D)+WHOLE_TURN*4)&65535);}
