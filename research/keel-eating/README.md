@@ -44,7 +44,7 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 | The airway shuts 179 ms after the hyoid sets off, for 436 ms | 38 adults, [10.1044/2019_JSLHR-S-18-0448](https://doi.org/10.1044/2019_JSLHR-S-18-0448) |
 | The larynx rises 25.7 mm and goes 6.7 mm forward | 21 adults, 5 ml, [PMC5330896](https://pmc.ncbi.nlm.nih.gov/articles/PMC5330896) |
 | Reaching, lifting, drinking and putting back take 1.21, 1.15, 1.71 and 1.77 s | 20 adults with a tumbler, [PMC1562432](https://pmc.ncbi.nlm.nih.gov/articles/PMC1562432) |
-| At the lips the elbow is bent 136 degrees and the upper arm raised 53.5 forward and 39.3 out, about 62 up from hanging; ours comes to 62 to 64, with the elbow at 133 or 134 | the same twenty adults; the 62 is worked out from their two angles |
+| At the lips the elbow is bent 136 degrees and the upper arm raised 53.5 forward and 39.3 out, about 62 up from hanging; ours comes to 70 to 73 with a tumbler and 64 with a mug, the elbow at 132 to 137 and 141. It was 62 with a tumbler only while the elbow was held across the chest, which people do not do | the same twenty adults; the 62 is worked out from their two angles |
 | With a spoon the elbow is bent 96 to 129 degrees and the forearm turns 81; ours is bent 91 to 133 and turns 127 to 133 | 45 seated adults eating yogurt, [PMC8553040](https://pmc.ncbi.nlm.nih.gov/articles/PMC8553040) |
 | A wrist bends 36 degrees to the little finger's side | our middle value: 28 in 120 adults ([abstract](https://synapse.koreamed.org/articles/1122791)), 39 ([10.1177/1558944717730604](https://doi.org/10.1177/1558944717730604)), 40 in everyday tasks ([Mayo Clinic](https://mayoclinic.elsevierpure.com/en/publications/functional-ranges-of-motion-of-the-wrist-joint/)) |
 | Fairy floss weighs about 0.05 g to the ml | [Physics World](https://physicsworld.com/a/the-physics-of-candyfloss-on-earth-and-in-space/) |
@@ -52,7 +52,7 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 No measurement was found for these, so they are guesses, and marked as such in the code: how long floss takes to melt in a mouth and how it tears; how deep a
 bite of it goes; how the number of chews goes with the size of a mouthful; how far a cheek fills; what the tongue does; how far a head tips back; the shape and size of the fork and the plate, how steeply
 a fork goes in (52 degrees); everything about the knife, the cutting and the food cut and how far past the lips; how far
-a tumbler leans in a hand (17 degrees, which is what lets the elbow stay down); and all of the mug: its size (88 by 125 mm, as large as a pint mug, so that a whole hand goes through the handle, whose joins are 10 mm in from lip and foot), and that its handle
+a tumbler leans in a hand (17 degrees at the table and 37 at the lips, which is what lets the elbow stay down and out); and all of the mug: its size (88 by 125 mm, as large as a pint mug, so that a whole hand goes through the handle, whose joins are 10 mm in from lip and foot), and that its handle
 rolls 20 degrees in the fingers between the table and the lips. Held one way throughout, either the wrist was bent too far at the table or the elbow was nearly as high as the shoulder. A tumbler goes faster on its way than the twenty adults' did: up to 830 mm a second
 against their 273 to the mouth, though the times taken are theirs.
 
@@ -86,6 +86,7 @@ The people in the pictures come from `person_for`, by a number, so background, f
 - Water does not slosh; it only lies level. Floss does not pull out into strands.
 - A spoon turns the forearm further than the 45 adults did, and bends the wrist back up to 51 degrees against their 25 to 32.
 - Inside the mouth itself, within 32 mm of the middle of the lips, nothing checks a spoon or fork against teeth or cheeks.
+- With knife and fork the upper arm is up to 47 to 62 degrees from hanging, and about 45 while cutting. No measurement was found to hold that against.
 - At the lips a mug bends the elbow to 141 to 144 degrees, close to the 145 that is its limit here, against 136 with a tumbler. A small mug, held by two or three fingers, is not done.
 - A picture shows what is cut from the food and what has been eaten of it; the checks still take the food as whole. The dinner is a plain slab, about 15 mm thick, and nothing lies beside it.
 - How hard food is to cut is not worked out: a cut takes four strokes, stops about 4 mm above the plate, and what is left is taken to pull apart.
