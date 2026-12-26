@@ -8,15 +8,31 @@
 //   his_setting()         the same for a man: the brow goes a millimetre and a half back and up, and the lid with it. Without it men looked heavy-browed.
 //   home_setting(shape)   what bones do that no single feature does: gums and lips that stand further forward, cheeks that are flat beside the nose.
 //   fat_setting(woman,more)  the flesh somebody carries on the face, or lacks, place by place, as measured.
+//   build_setting(number) the build of this person's skull: long or short, narrow or broad, sloping or upright.
 //   own_setting(number)   what is this person's alone: 35 places on the bone and flesh of the face, each moved its own way, the two sides nearly alike.
 //
 // The usual face is the canonical one of MediaPipe's face mesh (Apache 2.0), at the size of the people in the survey that lib/folk goes by, with that
 // survey's widths of mouth and nose. No face is even: the two sides differ by about half a millimetre, as they do in most of us.
 struct Owner_ { Setting s;EarChance c;
     int some(int spread){return ear_spread_(self.c,spread);}
+    // The two sides alike; each way has its own spread, thousandths.
+    void stands(int x,int y,int z,int a,int b,int d){int u=self.some(a);int v=self.some(b);int w=self.some(d);self.s.on(x,y,z,u,v,w);if(x!=0){self.s.on(-x,y,z,-u,v,w);}}
     // Left, up and front, tenths of a millimetre; how far it may go either way, thousandths.
     void place(int x,int y,int z,int by){int a=self.some(by*8/10);int b=self.some(by);int d=self.some(by);if(x==0){self.s.on(0,y,z,self.some(by/5),b,d);return;}int e=by*22/100;self.s.on(x,y,z,a+self.some(e),b+self.some(e),d+self.some(e));self.s.on(-x,y,z,-a+self.some(e),b+self.some(e),d+self.some(e));}
 }
+// The large differences between one person's skull and another's, each spread over a third of the head, where own_setting's are local: how long the face is below the eyes,
+// how far the chin, the jaw's corners, the mouth, the nose, the brow and the forehead stand out or lie back, and how wide it is at each height. They are independent
+// of one another, as they nearly are in people, so two that share one hardly ever share the rest. The numbers are standard deviations, thousandths of a millimetre.
+export Setting build_setting(int number){Owner_ o=new Owner_{s:new Setting{reach:1150,at:new List<int>(),by:new List<int>()},c:ear_chance(number*7919+149)};
+    o.stands(0,-1050,850,0,4200,3400);            // the chin: up and down, out and back
+    o.stands(0,-430,1080,0,2200,2100);            // the nose
+    o.stands(0,-690,980,0,1700,2300);             // the mouth, and the teeth behind it
+    o.stands(0,250,940,0,1900,2300);              // the brow
+    o.stands(0,720,800,0,0,4200);                 // the forehead: upright or sloping
+    o.stands(540,-700,360,2600,3500,2200);        // the corners of the jaw
+    o.stands(600,-190,520,2300,2000,2200);        // the cheekbones
+    o.stands(620,420,480,2100,0,1800);            // the temples
+    return o.s;}
 export Setting own_setting(int number){Owner_ o=new Owner_{s:new Setting{reach:420,at:new List<int>(),by:new List<int>()},c:ear_chance(number*7919+127)};
     o.place(0,488,920,1300);
     o.place(0,332,948,1300);
