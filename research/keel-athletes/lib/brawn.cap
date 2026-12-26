@@ -4,6 +4,7 @@
 //   l[LEG_HAMS].lever(AT_HIP,300)                     how far it passes from the hip, bent 30 degrees; 1/32 mm
 //   l[LEG_HAMS].long_at(300,150,0)                    from end to end, its tendon with it, with hip, knee and ankle so; 1/32 mm
 //   l[LEG_HAMS].held(1000,300,150,0)                  newtons on its tendon when nothing moves, at a full 1000 thousandths of effort
+//   hip_side_brawn(b)                                 six that move a leg out to the side or bring it in.  l[SIDE_MEDIUS]
 //   arm_brawn(b,ARM_FORWARD)                          thirteen muscles of an arm, for lifting it forward; or ARM_SIDEWAYS, or ARM_ACROSS the chest.  l[ARM_BICEPS]
 //   strong_at(k), quick_at(v), taut_at(k)             what is left of a pull at a length and at a speed, and the pull of a slack muscle stretched, thousandths
 //
@@ -72,8 +73,22 @@ export List<Brawn> leg_brawn(Physique b){List<Brawn> l=new List<Brawn>();List<in
     return l;}
 // The most the leg can turn a joint one way (1) or the other (-1) when nothing moves, newton metres.
 export int joint_turns_at(List<Brawn> l,int joint,int way,int hip,int knee,int ankle){int a=hip;if(joint==AT_KNEE){a=knee;}if(joint==AT_ANKLE){a=ankle;}int sum=0;for(int i=0;i<l.len();i+=1){int r=l[i].lever(joint,a)*way;if(r>0){sum+=l[i].held(1000,hip,knee,ankle)*r/PER_MM;}}return sum/1000;}
+// ---- the hip from the side: what holds somebody level on one leg, and brings the legs together. The leg's angle out to the side goes in the hip's place, nought straight down.
+//
+// Forces, fibres and tendons as for the leg. The middle and small seat muscles pass 42 to 53 mm outside the hip in healthy women walking, and the tensor of the thigh's sheath 38 to 47
+// (Song and others 2020). No measured lever was found for those that bring the legs together: theirs are from where they are fastened, and ours.
+export const int SIDE_MEDIUS=0;export const int SIDE_MINIMUS=1;export const int SIDE_TENSOR=2;export const int SIDE_ADDUCTORS=3;export const int SIDE_MAGNUS=4;export const int SIDE_GRACILIS=5;export const int SIDE_MUSCLES=6;
+export List<Brawn> hip_side_brawn(Physique b){List<Brawn> l=new List<Brawn>();
+    Brawn m=brawn_(b,2729,730,550,12,950,M_GLUTES,angles_(-50,0,0));m.arm[AT_HIP]=six_(460,520,460,360,260,200);l.push(m);
+    m=brawn_(b,1216,540,310,12,998,M_GLUTES,angles_(-50,0,0));m.arm[AT_HIP]=six_(420,480,420,320,230,170);l.push(m);
+    m=brawn_(b,411,950,4500,12,999,M_THIGHS,angles_(0,0,0));m.arm[AT_HIP]=six_(400,470,440,360,280,200);l.push(m);
+    // the long and the short adductor; the great one; and the slender muscle that runs from the crotch to below the knee
+    m=brawn_(b,1543,1060,940,12,991,M_THIGHS,angles_(150,0,0));m.arm[AT_HIP]=six_(-660,-740,-740,-660,-540,-420);l.push(m);
+    m=brawn_(b,2388,1443,980,12,976,M_THIGHS,angles_(150,0,0));m.arm[AT_HIP]=six_(-380,-450,-480,-450,-380,-300);l.push(m);
+    m=brawn_(b,281,2280,1720,12,985,M_THIGHS,angles_(150,0,0));m.arm[AT_HIP]=six_(-700,-780,-780,-700,-580,-460);l.push(m);return l;}
 // ---- the arm. A shoulder turns every way, and a muscle passes it differently in each, so a table of levers is for one of three movements, with the
-// shoulder's angle in the place of the hip's and the elbow's in the knee's: held(effort,shoulder,elbow,0). Nought is the arm hanging, and 900 level: forward; out
+// arm bone's angle against its shoulder blade in the place of the hip's and the elbow's in the knee's: held(effort,shoulder,elbow,0). Lifting an arm turns the
+// blade as well, so blade_less(a) says how much of an arm's angle against the chest that is; across the chest the blade is taken to keep still. Nought is the arm hanging, and 900 level: forward; out
 // to the side; or, for ARM_ACROSS, held level, from straight out at the side (0) round to straight ahead (900). The elbow bends above nought.
 //
 // Forces, fibres, tendons and slopes: Saul and others 2015, whose forces were fitted to young adults' measured strength. Levers forward and sideways: the
@@ -82,6 +97,8 @@ export int joint_turns_at(List<Brawn> l,int joint,int way,int hip,int knee,int a
 export const int ARM_FORWARD=0;export const int ARM_SIDEWAYS=1;export const int ARM_ACROSS=2;export const int AT_SHOULDER=0;export const int AT_ELBOW=1;
 export const int ARM_FRONT=0;export const int ARM_SIDE=1;export const int ARM_BACK=2;export const int ARM_CHEST_HIGH=3;export const int ARM_CHEST=4;export const int ARM_LATS=5;export const int ARM_TERES=6;export const int ARM_CUFF=7;
 export const int ARM_BICEPS=8;export const int ARM_BRACHIALIS=9;export const int ARM_BRACHIORADIALIS=10;export const int ARM_TRICEPS_LONG=11;export const int ARM_TRICEPS=12;export const int ARM_MUSCLES=13;
+// Past 30 degrees an arm goes up two parts at the shoulder's own joint for each one that the blade turns (as Ackland and others 2008 set it).
+export int blade_less(int arm){if(arm<=300){return arm;}return 300+(arm-300)*2/3;}
 List<int> seven_(int a,int b,int c,int d,int e,int f,int g){List<int> l=six_(a,b,c,d,e,f);l.push(g);return l;}
 // The shoulder's levers, tenths of a millimetre, from -30 degrees by thirties to 150, for the three movements.
 List<int> passes_(int way,List<int> on,List<int> out,List<int> over){if(way==ARM_FORWARD){return on;}if(way==ARM_SIDEWAYS){return out;}return over;}
@@ -91,18 +108,18 @@ int by_way_(int way,int on,int out,int over){if(way==ARM_FORWARD){return on;}if(
 Brawn arm_one_(Physique b,int newtons,int fibre,int tendon,int slope,int share,int shoulder,int elbow,List<int> passes){int size=b.tall*1000/TALL_THEN_;int s=share_of(b,share);if(b.woman){newtons=newtons*787/1000;}List<List<int>> l=new List<List<int>>();l.push(passes);l.push(new List<int>());l.push(new List<int>());
     return new Brawn{most:newtons*(lean_grams(b)*1000/LEAN_THEN_)/size*s/1000*s/1000,best:fibre*PER_MM/10*size/1000,slack:m_max(tendon,40)*PER_MM/10*size/1000,quick:10,slope:slope,arm:l,prime:angles_(shoulder,elbow,0),size:size};}
 export List<Brawn> arm_brawn(Physique b,int way){List<Brawn> l=new List<Brawn>();
-    l.push(arm_one_(b,1219,980,970,927,M_SHOULDERS,by_way_(way,600,600,300),0,passes_(way,seven_(80,120,200,280,350,400,400),seven_(0,20,80,160,240,302,310),seven_(150,180,220,260,280,280,260))));
+    l.push(arm_one_(b,1219,980,970,927,M_SHOULDERS,by_way_(way,200,600,300),0,passes_(way,seven_(80,120,200,280,350,400,400),seven_(0,20,80,160,240,302,310),seven_(150,180,220,260,280,280,260))));
     l.push(arm_one_(b,1104,1080,1100,966,M_SHOULDERS,by_way_(way,600,300,0),0,passes_(way,seven_(0,0,40,80,110,122,120),seven_(50,83,180,260,291,270,250),seven_(-50,-30,0,30,50,50,50))));
     l.push(arm_one_(b,202,1370,380,951,M_SHOULDERS,by_way_(way,300,300,300),0,passes_(way,seven_(-250,-290,-330,-300,-230,-163,-120),seven_(-150,-155,-130,-90,-40,20,30),seven_(-300,-330,-350,-330,-300,-250,-200))));
-    l.push(arm_one_(b,444,1440,30,956,M_CHEST,by_way_(way,600,600,300),0,passes_(way,seven_(40,96,300,520,500,360,250),seven_(-30,-30,0,30,70,112,110),seven_(220,260,360,450,500,500,480))));
+    l.push(arm_one_(b,444,1440,30,956,M_CHEST,by_way_(way,200,600,300),0,passes_(way,seven_(40,96,300,520,500,360,250),seven_(-30,-30,0,30,70,112,110),seven_(220,260,360,450,500,500,480))));
     l.push(arm_one_(b,1156,1380,1100,903,M_CHEST,by_way_(way,600,600,300),0,passes_(way,seven_(0,30,80,60,0,-20,-20),seven_(-250,-270,-325,-335,-270,-170,-120),seven_(220,260,360,450,500,500,480))));
     l.push(arm_one_(b,797,2530,1460,929,M_BACK,by_way_(way,600,600,300),0,passes_(way,seven_(-90,-110,-125,-125,-60,-15,-10),seven_(-90,-90,-190,-350,-330,-200,-130),seven_(-60,-80,-100,-100,-80,-60,-50))));
     l.push(arm_one_(b,144,1620,200,961,M_BACK,by_way_(way,450,450,300),0,passes_(way,seven_(-350,-420,-500,-543,-400,-197,-150),seven_(-100,-110,-220,-380,-455,-350,-250),seven_(-60,-80,-100,-100,-80,-60,-50))));
     l.push(arm_one_(b,499,680,400,993,M_SHOULDERS,by_way_(way,300,300,0),0,passes_(way,seven_(420,418,330,220,100,6,0),seven_(230,230,220,180,110,56,40),seven_(0,0,0,0,0,0,0))));
-    // over the elbow: the first and last of these over the shoulder too
-    Brawn m=arm_one_(b,842,1220,2480,1000,M_BICEPS,0,500,passes_(way,seven_(100,130,160,180,170,140,100),seven_(30,50,60,60,60,60,60),seven_(60,90,120,150,150,140,120)));m.arm[AT_ELBOW]=six_(200,290,400,470,390,250);l.push(m);
-    m=arm_one_(b,1177,860,540,1000,M_BICEPS,0,500,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(100,160,220,260,220,150);l.push(m);
-    m=arm_one_(b,276,1730,1330,1000,M_FOREARMS,0,500,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(220,360,540,690,770,680);l.push(m);
-    m=arm_one_(b,772,1340,1430,978,M_TRICEPS,0,700,passes_(way,seven_(-220,-240,-240,-210,-160,-100,-60),seven_(-100,-120,-140,-150,-140,-110,-80),seven_(0,0,0,0,0,0,0)));m.arm[AT_ELBOW]=six_(-210,-230,-220,-190,-170,-160);l.push(m);
-    m=arm_one_(b,1435,1140,950,988,M_TRICEPS,0,700,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(-210,-230,-220,-190,-170,-160);l.push(m);
+    // over the elbow: the first and last but one of these over the shoulder too. The three that bend it pull 85 parts in 100 of what is given there, so that people come out between the two studies of it here
+    Brawn m=arm_one_(b,716,1220,2480,1000,M_BICEPS,0,750,passes_(way,seven_(100,130,160,180,170,140,100),seven_(30,50,60,60,60,60,60),seven_(60,90,120,150,150,140,120)));m.arm[AT_ELBOW]=six_(200,290,400,470,390,250);l.push(m);
+    m=arm_one_(b,1000,860,540,1000,M_BICEPS,0,750,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(100,160,220,260,220,150);l.push(m);
+    m=arm_one_(b,235,1730,1330,1000,M_FOREARMS,0,750,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(220,360,540,690,770,680);l.push(m);
+    m=arm_one_(b,772,1340,1430,978,M_TRICEPS,0,900,passes_(way,seven_(-220,-240,-240,-210,-160,-100,-60),seven_(-100,-120,-140,-150,-140,-110,-80),seven_(0,0,0,0,0,0,0)));m.arm[AT_ELBOW]=six_(-210,-230,-220,-190,-170,-160);l.push(m);
+    m=arm_one_(b,1435,1140,950,988,M_TRICEPS,0,900,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(-210,-230,-220,-190,-170,-160);l.push(m);
     return l;}
