@@ -9,7 +9,7 @@ MEASURED="$(leaving "sports three" $MOVING) $RALLY $ROWS $POSSIBLE $T/lib/able.c
 # KITTED: the players drawn, in clothes that hang and swing (keel-cloth), with nothing that works a rally out.
 O=research/keel-cloth/onto; PEOPLE_="$(leaving "crowd feeling three sports plays scenes viewing gait png knit holding posing touch" $LEAN_)"
 KITTED="$PEOPLE_ $O/knit.cap $O/teamwear.cap $ROWS $T/lib/court.cap $T/lib/stage.cap $T/lib/who.cap $T/lib/told.cap $T/lib/player.cap $T/lib/kit.cap"
-TRAINING="$MEASURED $T/lib/drills.cap"                                   # one player and a ball feeder
+COACHED="$MEASURED $T/lib/drills.cap"                                   # one player and a ball feeder
 AGILITY="$MOVING $FOOTWORK $POSSIBLE $DRILLS $T/lib/court.cap $T/lib/agility.cap"      # the spider run, by the shared footwork
 CREWED="$MEASURED $T/lib/crew.cap"                                      # the umpire and the ball crew, by the bones too
 FIGURE_="$N/lib/sender.cap $N/lib/carry.cap $T/lib/actor.cap"            # after $KITTED: for one that writes people out for the arena
