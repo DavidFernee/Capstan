@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $(without "png neck touch feeling relief tail tresses combed weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding ready three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(without "png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding ready three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
@@ -19,6 +19,8 @@ make_ drills_checks $MOVING $FOOTWORK $POSSIBLE $DRILLS "$N/programs/watching.ca
 make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
+make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
+make_ kept_recording $MOVING $RECORDED "$N/programs/kept_recording.cap"
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
 "$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
 "$N/build/gait_checks" || bad=1
@@ -57,7 +59,7 @@ make_ layered $DRESSED $BYSPORT $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
 make_ glance $DRESSED "$N/programs/glance.cap"
-make_ faces $BODIES "$N/programs/faces.cap"
+make_ faces $BODIES "$N/lib/scalp.cap" "$N/programs/faces.cap"
 make_ crowd $BODIES "$N/programs/crowd.cap"
 make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"

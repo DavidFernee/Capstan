@@ -162,13 +162,13 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/outline`, `lib/easel` | The line of chin and throat, measured; and plain clay, for looking at a shape |
 | `lib/tape` | A tailor's tape, for holding a body against published girths |
 | `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
-| `lib/tresses`, `lib/combed`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
+| `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
 | `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
 | `lib/moves`, `lib/sports` | Movements through time, and the seventeen written so far |
 | `lib/gait` | Running, sprinting, stopping, setting off, turning and jumping, worked out step by step for one body |
 | `lib/pulls` | Which muscles are pulling at a moment of a movement, and how hard; after `$PHOTO`, as `$PULLS` |
 | `lib/gear`, `lib/matches` | What games are played with, and twelve people playing |
-| `lib/hide`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
+| `lib/hide`, `lib/veins`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
 | `lib/touch` | How far a place is from a body, and the body as rounded pieces |
 | `lib/person`, `lib/scenes` | Everything put together |
 
@@ -196,7 +196,7 @@ Running is held to what was measured on real runners: how long each foot is down
 - **Bodies fall as they should.** In the air the hips follow the pull of the earth from take-off to landing.
 - **Hands keep hold.** The path of a bat, stick, racquet or club is written, and the arms bend to reach it, whoever is holding it.
 
-`programs/match WHICH LATER SAMPLES WIDE` takes the twelve pictures above; `LATER` is 1000 for the moment the ball is met, more for after and less for before. `lib/gear` makes the bat, racquet, stick, round bat, club, pads and cap.
+`programs/match WHICH LATER SAMPLES WIDE` takes the twelve pictures above, with `lib/plain_arms` in place of `lib/veins` to fit the compiler, so nobody in them has veins on their arms; `LATER` is 1000 for the moment the ball is met, more for after and less for before. `lib/gear` makes the bat, racquet, stick, round bat, club, pads and cap.
 
 ## The neck
 
@@ -419,7 +419,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,574 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,600 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
