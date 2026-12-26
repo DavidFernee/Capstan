@@ -48,6 +48,7 @@ NOT_IN_GRAMMAR = {
     "a struct cannot be both public and sensitive": "modifiers of a feature that is not yet stable",
     "duplicate sensitive struct modifier": "modifiers of a feature that is not yet stable",
     "duplicate opaque struct modifier": "modifiers of a feature that is not yet stable",
+    "every field of an opaque struct is private": "modifiers of a feature that is not yet stable",
     "unknown HTML content category": "a feature that is not yet stable",
     "import graph exceeds total token budget": "a limit (Annex C)",
 }
