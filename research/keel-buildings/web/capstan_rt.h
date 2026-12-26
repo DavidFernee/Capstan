@@ -1,4 +1,4 @@
-/* Browser stand-in for the Capstan runtime, for ONE program: the flight game. From research/keel-maps (the campaign map), after the shim of
+/* Browser stand-in for the Capstan runtime, for ONE program: breaking buildings. The same as the flight game's, after the shims of research/keel-maps and
  * research/keel-k7/web. The C that capstanc generated includes it, unmodified. Arithmetic, bounds and shift checks are kept, the "proved" ones
  * too, and a failed one stops the program. There is no collector: each call from the page works in an arena that is emptied after it.
  * This is NOT the Capstan runtime and carries none of its assurance. */
