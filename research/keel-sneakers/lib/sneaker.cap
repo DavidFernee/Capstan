@@ -1,6 +1,6 @@
 // Keel sneakers: sneaker. Shoes cut from panels over a last, on a sole whose tread is the one that squeaks.
 //
-//   Sneaker w=sneaker(COURT_HIGH);                          one of ten, see lib/range.cap
+//   Sneaker w=sneaker(COURT_HIGH);                          one of fourteen, see lib/range.cap
 //   Carved c=cobbled(w);                                    a left shoe by itself: x outward, y up from the ankle, z to the toe, 1/32 mm
 //   Carved c=worn_by(made,r.foot[i],i,tall,bend);           the same on a foot: i 0 left, 1 right; tall the wearer's, mm; bend at the ball of the foot, degrees
 //   int bend=bends_by(r,i,ground,tall);                        how far the sole must bend for the toes to lie flat, from the pose; ground: how high the floor is, 1/32 mm
@@ -10,12 +10,12 @@
 // `Tread`, which squeak.cap shakes. All designs are our own: no maker's mark, stripe, star or pattern, and none is copied from a shoe on sale.
 //
 // Millimetres here are those of somebody 1,750 mm tall, whose foot is 266 long; `worn_by` makes the shoe their size.
-export const int WEAVE=101;export const int SUEDE=102;export const int SMOOTH=103;export const int KNITTED=104;export const int TUMBLED=105;export const int FOAMED=106;export const int SOLING=107;export const int CORDED=108;export const int NYLON=109;     // what a part is made of: kept in its stock's `seed`, for whoever paints it close to
+export const int WEAVE=101;export const int SUEDE=102;export const int SMOOTH=103;export const int KNITTED=104;export const int TUMBLED=105;export const int FOAMED=106;export const int SOLING=107;export const int CORDED=108;export const int NYLON=109;export const int MESHED=110;export const int MOULDED=111;export const int SCUFFED=112;     // what a part is made of: kept in its stock's `seed`, for whoever paints it close to
 export struct Piece { List<int> edge;int side;int stuff;int colour;int lift;int seam; }     // edge: z and y by turns, mm, seen from the side; or none, and `side` says which made to measure; seam: how far in the stitches run, 1/32 mm, 0 for none
 export struct Sneaker { string name;List<int> rim;int throat;int eyelets;int stuff;int colour;int tongue;int lining;int lace;int thread;
     List<Piece> panels;List<int> wall;List<int> wall2;int walls;int walls_stuff;int stripe;int under;       // wall: how far out and how high, by turns, up the side of the sole at the heel; wall2: at the toe; stripe: a line round it, or -1
     int spring;int pull;int toe_cap;Tread tread;int zigzag;int swoop;int creased; }                              // spring: toe lifted, mm; pull: a loop at the heel; zigzag: how far each ridge runs before it turns, mm, 0 straight, -1 cups;
-                                                                                             // swoop: how much the side of the sole rises at the heel and dips at the arch, mm; creased: how worn the toes' folds are, degrees
+                                                                                             // swoop: how much the side of the sole rises at the heel and dips at the arch, mm; creased: how deep the folds over the toes have set, tenths of a mm
 export const int GROUND_= -64;                                                              // the bottom of the sole, mm below the ankle
 const List<int> PLAN=whole_list("0 -78 -20 -73 -31 -56 -33 -30 -30 0 -29 30 -33 65 -42 97 -46 122 -44 148 -34 173 -18 189 -5 193 9 186 24 170 37 146 45 120 46 95 41 62 36 30 33 0 33 -30 31 -56 20 -73");
 export List<int> whole_list(string s){List<int> l=new List<int>();int n=0;int sign=1;bool some=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==45){sign= -1;}else if(c>=48&&c<=57){n=n*10+c-48;some=true;}else{if(some){l.push(n*sign);}n=0;sign=1;some=false;}}return l;}
@@ -34,7 +34,7 @@ export Clay last_(int high){Clay c=clay();int m=32;c.k=26*m;c.flatten(p3(0,WHOLE
 int throat_(Sneaker w,int x,int y,int z){int m=32;int half=8*m+m_clamp((96*m-z),0,70*m)*8/70;int a=m_abs(x+3*m)-half;int b=z-w.throat*m;int c= -z-2*m;int d= -y-14*m;return m_max(m_max(a,b),m_max(c,d));}
 int within(Sneaker w,Piece p,List<int> line,int x,int y,int z){int m=32;int g=0;
     if(p.edge.len()>0){g=off_line(line,z,y);if(p.side!=0){g=m_max(g,-x*p.side-2*m);}return g;}
-    int t=throat_(w,x,y,z);if(p.side==1){int half=23*m+m_clamp((96*m-z),0,70*m)*8/70;return m_max(m_max(m_abs(x+3*m)-half,-t),m_max(z-(w.throat+13)*m,8*m-z));}                                             // the stay the eyelets go through
+    int t=throat_(w,x,y,z);if(p.side==1){int half=23*m+m_clamp((96*m-z),0,70*m)*8/70;return m_max(m_max(m_abs(x+3*m)-half,-t),m_max(m_max(z-(w.throat+13)*m,8*m-z),-y-34*m));}                                             // the stay the eyelets go through
     if(p.side==2){return m_max(148*m-z-(x+9*m)*(x+9*m)/(60*m),-y-60*m);}                                                              // a cap over the toes
     return m_max(m_abs(x)-9*m,m_max(z+40*m,-y-40*m));}                                                                          // a strip up the back
 // The part of a skin where g is below nought, lifted off by so much, its edge turned down; what it was cut from keeps its places in `grain`.
@@ -56,8 +56,8 @@ void cord_(Carved o,int part,List<P3> at_,List<P3> out,int wide,int high,int up,
     for(int i=0;i<n;i+=1){int i0=m_max(i-1,0);int i1=m_min(i+1,n-1);if(shut&&i==0){i0=n-2;}if(shut&&i==n-1){i1=1;}P3 w=one_long(less(at_[i1],at_[i0]));P3 u=out[i];int d=dot_(u,w);u=one_long(p3(u.x-((w.x*d)>>20),u.y-((w.y*d)>>20),u.z-((w.z*d)>>20)));P3 r=across_both(u,w);if(i>0){run+=far_apart(at_[i],at_[i-1]);}
         P3 q=along_by(p3(at_[i].x*5/2,at_[i].y*5/2,at_[i].z*5/2),u,up*40);ribs.push(rib_at(q,r,u,wide*40,high*40,m_min(wide,high)*38,run*5/2));}
     if(!shut){ribs=closed(ribs,high*30,2);}o.loft(part,ribs,sides);}
-// Stitches: a thread in and out, 2.6 mm on and 1.1 off.
-void stitched(Carved o,int part,Lines_ l,int up){for(int q=0;q<l.at_.len();q+=1){List<P3> a=l.at_[q];List<P3> n=l.out[q];int done=0;int next=700;for(int i=1;i<a.len();i+=1){int far=far_apart(a[i],a[i-1]);
+// Stitches: a thread in and out, 2.6 mm on and 1.1 off. A line shorter than 60 mm is a dimple in the skin and not an edge.
+void stitched(Carved o,int part,Lines_ l,int up){for(int q=0;q<l.at_.len();q+=1){List<P3> a=l.at_[q];List<P3> n=l.out[q];int whole=0;for(int i=1;i<a.len();i+=1){whole+=far_apart(a[i],a[i-1]);}if(whole<60*512){continue;}int done=0;int next=700;for(int i=1;i<a.len();i+=1){int far=far_apart(a[i],a[i-1]);
             // Lay every stitch whose beginning falls on this bit; its end is found further on.
             while(far>0&&next<done+far){P3 s=way_between(a[i-1],a[i],next-done,far);int left=1330-(done+far-next);int k=i;P3 e=a[i];while(left>0&&k+1<a.len()){int f2=far_apart(a[k+1],a[k]);if(f2>=left){e=way_between(a[k],a[k+1],left,m_max(f2,1));left=0;}else{left-=f2;k+=1;e=a[k];}}
                 if(left<=0){List<P3> two=new List<P3>();List<P3> out=new List<P3>();two.push(s);two.push(way_between(s,e,1,2));two.push(e);for(int c=0;c<3;c+=1){out.push(n[i]);}cord_(o,part,two,out,11,9,up,1,false);}next+=1890;}
@@ -84,8 +84,15 @@ void treaded(Carved o,int part,Sneaker w,List<int> plan,int bottom){int apart=q_
                 P3 w_=one_long(p3((xb-xa)*64,0,(zb-za)*64));P3 r=p3(-w_.z,0,w_.x);List<Cut> l=new List<Cut>();int y=bottom+deep/2;for(int i=0;i<2;i+=1){int x=xa;int z=za;if(i==1){x=xb;z=zb;}l.push(rib_at(p3(x*40,y*40,z*40),r,p3(0,WHOLE,0),half*40,deep*20,30,i*400));}o.loft(part,l,0);}}}}
 int ends_up(Sneaker w,int z){int m=32;int y=0;if(z>104*m){int u=z-104*m;y+=u*u/(90*m)*w.spring*m/(90*m);}if(z< -52*m){int u= -52*m-z;y+=u*u/(26*m)*3*m/(26*m);}return y;}
 // ---- one shoe
+// Where a worn shoe has bent before: four folds across it over the ball of the foot, deepest on top, gone at the sole, none straight. How far in, 1/32 mm.
+int fold_(int x,int y,int z,int deep){if(y< -34*32){return 0;}int at_=z-90*32-x/5-((turn_sine_(x*WHOLE_TURN/(70*32))*90)>>20);int far=m_abs(at_);if(far>=24*32){return 0;}
+    int most=deep*32/10*m_clamp(y+34*32,0,16*32)/(16*32)*(24*32-far)/(24*32);int s=turn_sine_(at_*WHOLE_TURN/(12*32));int c=(WHOLE-s)/2;c=(((c*c)>>20)*c)>>20;return (most*c)>>20;}
+void folded(Carved f,int deep){if(deep==0){return;}for(int i=0;i<f.pos.len();i+=3){int x=f.pos[i];int y=f.pos[i+1];int z=f.pos[i+2];int d=fold_(x,y,z,deep);if(d==0){continue;}int l=m_max(whole_root_(f.nor[i]*f.nor[i]+f.nor[i+1]*f.nor[i+1]+f.nor[i+2]*f.nor[i+2]),1);
+        // Turned by how quickly the fold deepens, taken 1 mm either way and in sixteenths.
+        int gx=fold_(x+32,y,z,deep*16)-fold_(x-32,y,z,deep*16);int gz=fold_(x,y,z+32,deep*16)-fold_(x,y,z-32,deep*16);P3 q=one_long(p3(f.nor[i]*WHOLE/l+gx*1024,f.nor[i+1]*WHOLE/l,f.nor[i+2]*WHOLE/l+gz*1024));
+        for(int c=0;c<3;c+=1){f.pos[i+c]=f.pos[i+c]-f.nor[i+c]*d/l;}f.nor[i]=((q.x*l)>>20);f.nor[i+1]=((q.y*l)>>20);f.nor[i+2]=((q.z*l)>>20);}}
 export Carved cobbled(Sneaker w){Carved o=carved();int m=32;int high=0;for(int i=1;i<w.rim.len();i+=2){high=m_max(high,w.rim[i]);}
-    Clay last=last_(high);Cast skin=last.mould(46,0,p3(-60*m,-70*m,-90*m),p3(64*m,(high+60)*m,200*m));Carved f=skin.f;int n=f.pos.len()/3;List<int> plan=closed_line(PLAN,5);
+    Clay last=last_(high);Cast skin=last.mould(46,0,p3(-60*m,-70*m,-90*m),p3(64*m,(high+60)*m,200*m));Carved f=skin.f;folded(f,w.creased);int n=f.pos.len()/3;List<int> plan=closed_line(PLAN,5);
     List<int> rim=new List<int>();List<int> open=new List<int>();List<int> keep=new List<int>();List<int> tongue=new List<int>();List<int> inside=new List<int>();
     for(int i=0;i<n;i+=1){int x=f.pos[i*3];int y=f.pos[i*3+1];int z=f.pos[i*3+2];int top=y-along_(w.rim,z);int low= -y-54*m;int t=throat_(w,x,y,z);rim.push(top);open.push(t);keep.push(m_max(m_max(top,low),-t));inside.push(m_max(top,low));
         tongue.push(m_max(m_max(t-9*m,low),m_max(y-along_(w.rim,z)-13*m,-z-1*m)));}
@@ -98,7 +105,7 @@ export Carved cobbled(Sneaker w){Carved o=carved();int m=32;int high=0;for(int i
     // The panels, in order, and their stitches.
     int th=o.part(OF_PLAIN,w.thread,CORDED);o.parts[th].extra=700;
     for(int k=0;k<w.panels.len();k+=1){Piece p=w.panels[k];List<int> line=new List<int>();if(p.edge.len()>0){line=closed_line(p.edge,6);}List<int> g=new List<int>();List<int> own=new List<int>();for(int i=0;i<n;i+=1){int d=within(w,p,line,f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);own.push(m_max(d,inside[i]+2*m));g.push(m_max(d,keep[i]));}
-        Cast c=laid_over(skin,g,p.lift);c.f.parts[0]=stock_of(OF_PLAIN,p.colour,p.stuff,rough_of(p.stuff));o.take(c.f,0,0,0);if(p.seam>0){List<int> s=new List<int>();for(int i=0;i<n;i+=1){s.push(m_max(own[i],m_max(g[i],inside[i]+3*m)));}stitched(o,th,traced(f,s,-p.seam),p.lift+3);}}
+        int lift=p.lift+k*6;Cast c=laid_over(skin,g,lift);c.f.parts[0]=stock_of(OF_PLAIN,p.colour,p.stuff,rough_of(p.stuff));o.take(c.f,0,0,0);if(p.seam>0){List<int> s=new List<int>();for(int i=0;i<n;i+=1){s.push(m_max(own[i],m_max(g[i],inside[i]+3*m)));}stitched(o,th,traced(f,s,-p.seam),lift+3);}}
     laced(o,w,last);
     if(w.pull>0){last.all_bars();List<P3> a=new List<P3>();List<P3> b=new List<P3>();int top=along_(w.rim,-60*m);P3 q=dropped(last,0,top-10*m,-100*m,p3(0,0,WHOLE),0);for(int i=0;i<=12;i+=1){int t=i*32768/12;b.push(p3(0,0,-WHOLE));a.push(p3(0,(top-16*m+i*2*m)*16,(q.z-m-((turn_sine_(t)*7*m)>>20)+i*m/3)*16));}int lp=o.part(OF_PLAIN,w.pull,NYLON);o.parts[lp].extra=700;cord_(o,lp,a,b,7*m,m,0,2,false);}
     // The sole: a wall, a line round it if there is one, the sole under it and its tread.
@@ -117,7 +124,7 @@ Carved roomy(Carved f){for(int i=0;i<f.pos.len();i+=3){f.pos[i]=f.pos[i]*ROOM/10
     size_up(f);return f;}
 void roll_(Carved o,int part,List<P3> a,List<P3> b){cord_(o,part,a,b,4*32,3*32,-32,3,far_apart(a[0],a[a.len()-1])<3000);}
 void drawn_in(Carved f,int by){for(int i=0;i<f.pos.len();i+=3){int l=m_max(whole_root_(f.nor[i]*f.nor[i]+f.nor[i+1]*f.nor[i+1]+f.nor[i+2]*f.nor[i+2]),1);for(int c=0;c<3;c+=1){f.pos[i+c]=f.pos[i+c]-f.nor[i+c]*by/l;}}size_up(f);}
-export int rough_of(int stuff){if(stuff==SMOOTH){return 380;}if(stuff==TUMBLED){return 480;}if(stuff==NYLON){return 420;}if(stuff==SOLING){return 520;}if(stuff==FOAMED){return 700;}return 860;}
+export int rough_of(int stuff){if(stuff==SMOOTH){return 380;}if(stuff==TUMBLED){return 480;}if(stuff==NYLON){return 420;}if(stuff==SOLING){return 520;}if(stuff==FOAMED||stuff==SCUFFED){return 700;}if(stuff==MOULDED){return 200;}return 860;}
 // Laces: flat, crossed from side to side over the tongue, with a bow at the top.
 P3 dropped(Clay c,int x,int y,int z,P3 down,int up){P3 p=p3(x,y,z);for(int i=0;i<24;i+=1){int d=c.look(p.x,p.y,p.z)/FINE_-up;p=along_by(p,down,d*9/10);}return p;}
 P3 slope_at(Clay c,P3 p){int e=40;return one_long(p3((c.look(p.x+e,p.y,p.z)-c.look(p.x-e,p.y,p.z))*64,(c.look(p.x,p.y+e,p.z)-c.look(p.x,p.y-e,p.z))*64,(c.look(p.x,p.y,p.z+e)-c.look(p.x,p.y,p.z-e))*64));}

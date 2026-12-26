@@ -1,10 +1,10 @@
 # Keel sneakers
 
-Ten types of sneaker, all our own designs, on the feet of Keel's shared people, and the squeak each one makes on a court. The squeak is worked out from the rubber, the tread, the foam and the
+Fourteen types of sneaker, five of them for basketball and all our own designs, on the feet of Keel's shared people, and the squeak each one makes on a court. The squeak is worked out from the rubber, the tread, the foam and the
 floor. No recording is in the sound. Clips of real courts were listened to and
 measured, to compare with; nothing of them was kept.
 
-    research/keel-sneakers/check.sh                 after `make native`: 62 checks, under a minute
+    research/keel-sneakers/check.sh                 after `make native`: 78 checks, under a minute
     build/portrait WHICH TURN BEND WIDE SAMPLES     a picture of one shoe
     build/worn WHICH POSE WIDE SAMPLES              a picture of one on a person's feet
     build/squeaks WHICH SPEED FLOOR HALL            one landing slide, as pascals, 48,000 a second
@@ -35,6 +35,8 @@ along its length; **ours slips all along but lifts only near one end**, so the l
 | Ridges give a clear note, flat rubber a broad noise | Ridges give a clear note. **Flat soles were not compared** |
 
 ### Beside real courts
+
+**David listened on 26 December 2026 and says the squeaks "have a long way to go".** So the table below measures too little. No game should use these sounds yet.
 
 Four clips on public sound effect pages were played in a browser and measured there: two of a single shoe, two of players in a hall, some 45 squeaks. The game's sounds were measured the same way.
 
@@ -72,5 +74,7 @@ On a dusty floor Court high slides 143 mm and is silent (-14 dB).
 - The floor's own ringing, and ridges that bend sideways.
 - The people's skeleton has no toe joint: the shoe bends, the toes inside do not.
 - On a person the shoe's cloths and leathers show as plain colours; the weaves are in `lib/shelf.cap`, for shoes by themselves.
-- Pictures were judged by eye, not against photographs of shoes.
+- Pictures were judged by eye, not against photographs of shoes. The uppers still look soft, more like clay than like leather pulled over a last; edges of panels are too thin; the padding round the ankle
+  does not show.
+- Creases, scuffed foam and worn treads are drawn the same on every pair.
 - Netball and basketball have been handed `web/shoes.js`; see their own notes for whether they play it yet.
