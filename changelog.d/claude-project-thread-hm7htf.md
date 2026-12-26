@@ -26,4 +26,5 @@
   arms and legs, hairy, so it no longer looks like clay from across a room;
   men no longer look heavy-browed, noses are level underneath with nostrils that open downwards, eyes are longer and have
   no gap beside the ball, lips are redder and free of stubble, the palest skin is as light as was measured and
-  no lighter; and skulls differ in length, breadth and slope, so that two people are no longer taken for brothers. `research/keel-athletes/`, Capstan only. The language is unchanged.
+  no lighter; and skulls differ in length, breadth and slope, so that two people are no longer taken for brothers;
+  eyes stay behind their lids; and feet and shoes bend at the ball. `research/keel-athletes/`, Capstan only. The language is unchanged.
