@@ -51,6 +51,7 @@ export struct AldisP4Pending {
     AldisP4Public pub;
     List<Tainted int> first;        // the first P5 message, still to be decrypted
     List<Tainted int> replay_tag;   // SHA-384(EK_A || ct), recorded on acceptance if PQLR was used
+    AldisPrekey spk;                // Bob's signed prekey that Alice named: the ratchet's first DHs
     bool accepted;                  // aldis_p4_accept took it: its session is a conversation
 }
 
@@ -215,7 +216,7 @@ private int aldis_find(List<AldisPrekey> keys, Tainted int id) {
 }
 
 // The initial messages accepted under one last-resort key. Forgetting one would let it be replayed, so
-// at the limit the key accepts no more, and must be rotated.
+// at the limit the key accepts no more, and must be rotated (aldis_prekeys_rotate).
 const int ALDIS_MAX_SEEN = 10000;
 const string ALDIS_SEEN_FULL = "P4: the last-resort KEM prekey has been used too often and must be rotated";
 
@@ -226,10 +227,20 @@ private bool aldis_seen(List<List<Tainted int>> seen, List<Tainted int> tag) {
     return false;
 }
 
+private int aldis_find_retired(List<AldisRetiredKem> keys, Tainted int id) {
+    for (int i = 0; i < keys.len(); i += 1) {
+        if (keys[i].prekey.rec.id == id) { return i; }
+    }
+    return -1;
+}
+
+const string ALDIS_OWN_EXPIRED = "P4: the message names a prekey that expired too long ago";
+
 // Parse an initial message, look up the named prekeys, and derive SK and th. The store is not
 // changed. Refuses: malformed bytes; Alice's identity records not verifying under her IKsig;
-// an invalid EK_A; an unknown SPK; an unknown or already-used OPK or PQOPK; a repeat of an
-// initial message under PQLR. The returned
+// an invalid EK_A; an unknown SPK or PQLR; an unknown or already-used OPK or PQOPK; one of Bob's own
+// prekeys more than store.late seconds past its expiry; a repeat of an initial message under a PQLR.
+// A rotated-away SPK or PQLR still answers until then. The returned
 // peer identity (pending.pub.alice) must still be checked against key transparency by the
 // caller, and the session exists only once pending.first decrypts (aldis_p4_accept).
 export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore store, List<Tainted int> msg, int now) {
@@ -262,40 +273,54 @@ export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore st
     string bad = aldis_identity_check(m, alice, now);
     if (bad != "") { return AldisReceiveResult.Error(bad); }
     if (!aldis_check_p384(m, ek)) { return AldisReceiveResult.Error("P4: the ephemeral key is not a valid P-384 point"); }
-    if (spk_id != store.spk.rec.id) { return AldisReceiveResult.Error("P4: unknown signed prekey"); }
+    AldisPrekey spk = store.spk;
+    if (spk_id != store.spk.rec.id) {
+        int s = aldis_find(store.old_spks, spk_id);
+        if (s < 0) { return AldisReceiveResult.Error("P4: unknown signed prekey"); }
+        spk = store.old_spks[s];
+    }
+    if (aldis_prekey_over(store, spk, now)) { return AldisReceiveResult.Error(ALDIS_OWN_EXPIRED); }
     AldisSignedKey? opk_rec = none;
     SeachestKemKey? opk_key = none;
     if (opk_id >= 0) {
         int i = aldis_find(store.opks, opk_id);
         if (i < 0) { return AldisReceiveResult.Error("P4: unknown or already-used one-time prekey"); }
+        if (aldis_prekey_over(store, store.opks[i], now)) { return AldisReceiveResult.Error(ALDIS_OWN_EXPIRED); }
         opk_rec = store.opks[i].rec;
         opk_key = store.opks[i].key;
     }
     AldisPrekey pq = store.pqlr;
+    List<List<Tainted int>> seen = store.pqlr_seen;
     if (last_resort) {
-        if (pq_id != store.pqlr.rec.id) { return AldisReceiveResult.Error("P4: unknown last-resort KEM prekey"); }
+        if (pq_id != store.pqlr.rec.id) {
+            int k = aldis_find_retired(store.old_pqlrs, pq_id);
+            if (k < 0) { return AldisReceiveResult.Error("P4: unknown last-resort KEM prekey"); }
+            pq = store.old_pqlrs[k].prekey;
+            seen = store.old_pqlrs[k].seen;
+        }
     } else {
         int j = aldis_find(store.pqopks, pq_id);
         if (j < 0) { return AldisReceiveResult.Error("P4: unknown or already-used one-time KEM prekey"); }
         pq = store.pqopks[j];
     }
+    if (aldis_prekey_over(store, pq, now)) { return AldisReceiveResult.Error(ALDIS_OWN_EXPIRED); }
     List<Tainted int> replay_tag = new List<Tainted int>();
     match (aldis_sha384(m, aldis_concat(aldis_enc(ALDIS_TAG_EK, ek), aldis_enc(ALDIS_TAG_KEM_CT, ct)))) {
         case Ok(h) { replay_tag = h; }
         case Error(why) { return AldisReceiveResult.Error(why); }
     }
-    if (last_resort && aldis_seen(store.pqlr_seen, replay_tag)) {
+    if (last_resort && aldis_seen(seen, replay_tag)) {
         return AldisReceiveResult.Error("P4: replayed initial message");
     }
-    if (last_resort && store.pqlr_seen.len() >= ALDIS_MAX_SEEN) { return AldisReceiveResult.Error(ALDIS_SEEN_FULL); }
-    AldisP4Public pub = new AldisP4Public{alice: alice, bob: store.owner.pub, spk: store.spk.rec, opk: opk_rec, pq: pq.rec, ek: ek, ct: ct};
-    return aldis_p4_receive_derive(m, store, pub, opk_key, pq.key, first, replay_tag);
+    if (last_resort && seen.len() >= ALDIS_MAX_SEEN) { return AldisReceiveResult.Error(ALDIS_SEEN_FULL); }
+    AldisP4Public pub = new AldisP4Public{alice: alice, bob: store.owner.pub, spk: spk.rec, opk: opk_rec, pq: pq.rec, ek: ek, ct: ct};
+    return aldis_p4_receive_derive(m, store, pub, spk, opk_key, pq.key, first, replay_tag);
 }
 
-private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekeyStore store, AldisP4Public pub, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
+private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekeyStore store, AldisP4Public pub, AldisPrekey spk, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
     match (seachest_session_open(m)) {
         case Ok(session, _s) {
-            AldisReceiveResult out = aldis_p4_receive_with(aldis_work(m, session), store, pub, opk_key, pq_key, first, replay_tag);
+            AldisReceiveResult out = aldis_p4_receive_with(aldis_work(m, session), store, pub, spk, opk_key, pq_key, first, replay_tag);
             match (out) {
                 case Ok(_done) {}
                 case Error(_why) { seachest_session_close(session); }
@@ -306,11 +331,11 @@ private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekey
     }
 }
 
-private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore store, AldisP4Public pub, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
+private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore store, AldisP4Public pub, AldisPrekey spk, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
     List<AldisSecret> dh = new List<AldisSecret>();
-    string bad = aldis_p4_agree(w, store.spk.key, pub.alice.dh.key, ALDIS_LABEL_P4_DH1, dh);
+    string bad = aldis_p4_agree(w, spk.key, pub.alice.dh.key, ALDIS_LABEL_P4_DH1, dh);
     if (bad == "") { bad = aldis_p4_agree(w, store.owner.dh, pub.ek, ALDIS_LABEL_P4_DH2, dh); }
-    if (bad == "") { bad = aldis_p4_agree(w, store.spk.key, pub.ek, ALDIS_LABEL_P4_DH3, dh); }
+    if (bad == "") { bad = aldis_p4_agree(w, spk.key, pub.ek, ALDIS_LABEL_P4_DH3, dh); }
     if (let k = opk_key) {
         if (bad == "") { bad = aldis_p4_agree(w, k, pub.ek, ALDIS_LABEL_P4_DH4, dh); }
     }
@@ -323,7 +348,7 @@ private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore s
             match (aldis_sha384(w.m, aldis_p4_transcript(pub))) {
                 case Ok(th) {
                     match (aldis_p4_finish(w, dh, shared, th)) {
-                        case Ok(sk) { return AldisReceiveResult.Ok(new AldisP4Pending{work: w, sk: sk, th: th, pub: pub, first: first, replay_tag: replay_tag, accepted: false}); }
+                        case Ok(sk) { return AldisReceiveResult.Ok(new AldisP4Pending{work: w, sk: sk, th: th, pub: pub, first: first, replay_tag: replay_tag, spk: spk, accepted: false}); }
                         case Error(why) { return AldisReceiveResult.Error(why); }
                     }
                 }
@@ -343,8 +368,6 @@ export void aldis_p4_reject(AldisP4Pending pending) {
 
 export enum AldisAcceptResult { Ok(AldisPrekeyStore store), Error(string reason) }
 
-const string ALDIS_STORE_SPENT = "P4: this prekey store has been replaced by a newer one";
-
 // Is a key with this id in the list?
 private Tainted bool aldis_has_prekey(List<AldisPrekey> keys, Tainted int id) {
     Tainted bool found = false;
@@ -353,9 +376,10 @@ private Tainted bool aldis_has_prekey(List<AldisPrekey> keys, Tainted int id) {
 }
 
 // Commit an initial message whose first P5 message has decrypted under pending.sk: the OPK and
-// PQOPK used are deleted (their private keys zeroised), and if PQLR was used the message's
-// replay tag is recorded. Returns the new store, and marks the one passed in as spent: it is
-// refused from then on. An error changes nothing: the store is spent, or another message that used
+// PQOPK used are deleted (their private keys zeroised), and if a PQLR was used the message's
+// replay tag is recorded with that key. Returns the new store, and marks the one passed in as spent: it is
+// refused from then on. An error changes nothing: the store is spent, or the PQLR used has been
+// erased since aldis_p4_receive, or another message that used
 // the same one-time prekey, or this message itself, was accepted since aldis_p4_receive. Call it
 // only after that decryption succeeds: before then nothing has changed, so a forged message burns
 // nothing.
@@ -367,10 +391,32 @@ export AldisAcceptResult aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending 
     if (pending.pub.pq.role == ALDIS_TAG_PQOPK && !aldis_has_prekey(store.pqopks, pending.pub.pq.id)) {
         return AldisAcceptResult.Error("P4: the one-time KEM prekey has been used");
     }
-    if (pending.pub.pq.role == ALDIS_TAG_PQLR && aldis_seen(store.pqlr_seen, pending.replay_tag)) {
-        return AldisAcceptResult.Error("P4: this initial message has been accepted already");
+    List<List<Tainted int>> pqlr_seen = store.pqlr_seen;
+    List<AldisRetiredKem> old_pqlrs = store.old_pqlrs;
+    if (pending.pub.pq.role == ALDIS_TAG_PQLR) {
+        Tainted bool current = store.pqlr.rec.id == pending.pub.pq.id;
+        int k = aldis_find_retired(store.old_pqlrs, pending.pub.pq.id);
+        if (!current && k < 0) { return AldisAcceptResult.Error("P4: the last-resort KEM prekey has been erased"); }
+        List<List<Tainted int>> before = store.pqlr_seen;
+        if (!current) { before = store.old_pqlrs[k].seen; }
+        if (aldis_seen(before, pending.replay_tag)) { return AldisAcceptResult.Error("P4: this initial message has been accepted already"); }
+        if (before.len() >= ALDIS_MAX_SEEN) { return AldisAcceptResult.Error(ALDIS_SEEN_FULL); }
+        List<List<Tainted int>> seen = new List<List<Tainted int>>();
+        for (int i = 0; i < before.len(); i += 1) { seen.push(before[i]); }
+        seen.push(aldis_copy(pending.replay_tag));
+        if (current) {
+            pqlr_seen = seen;
+        } else {
+            old_pqlrs = new List<AldisRetiredKem>();
+            for (int i = 0; i < store.old_pqlrs.len(); i += 1) {
+                if (i == k) {
+                    old_pqlrs.push(new AldisRetiredKem{prekey: store.old_pqlrs[i].prekey, seen: seen});
+                } else {
+                    old_pqlrs.push(store.old_pqlrs[i]);
+                }
+            }
+        }
     }
-    if (pending.pub.pq.role == ALDIS_TAG_PQLR && store.pqlr_seen.len() >= ALDIS_MAX_SEEN) { return AldisAcceptResult.Error(ALDIS_SEEN_FULL); }
     List<AldisPrekey> opks = new List<AldisPrekey>();
     for (int i = 0; i < store.opks.len(); i += 1) {
         Tainted bool used = false;
@@ -389,10 +435,7 @@ export AldisAcceptResult aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending 
             pqopks.push(store.pqopks[i]);
         }
     }
-    List<List<Tainted int>> seen = new List<List<Tainted int>>();
-    for (int i = 0; i < store.pqlr_seen.len(); i += 1) { seen.push(store.pqlr_seen[i]); }
-    if (pending.pub.pq.role == ALDIS_TAG_PQLR) { seen.push(aldis_copy(pending.replay_tag)); }
     store.spent = true;
     pending.accepted = true;
-    return AldisAcceptResult.Ok(new AldisPrekeyStore{owner: store.owner, spk: store.spk, opks: opks, pqopks: pqopks, pqlr: store.pqlr, pqlr_seen: seen, spent: false});
+    return AldisAcceptResult.Ok(new AldisPrekeyStore{owner: store.owner, spk: store.spk, opks: opks, pqopks: pqopks, pqlr: store.pqlr, pqlr_seen: pqlr_seen, old_spks: store.old_spks, old_pqlrs: old_pqlrs, late: store.late, next_id: store.next_id, spent: false});
 }

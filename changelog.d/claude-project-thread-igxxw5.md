@@ -15,3 +15,6 @@
   Before, a side whose peer opened every epoch kept one key for the whole conversation. Late-message
   keys come from at most 200 chains, and a last-resort prekey accepts at most 10,000 first messages.
 - Seachest: the error state wipes every secret held in the module's sessions.
+- Aldis: prekeys rotate (`aldis_prekeys_rotate`). The old signed and last-resort prekeys go on answering
+  messages already on their way, with their own list of what they accepted, and every prekey is refused
+  30 days after it expires (up to 180 in field mode) and then erased.

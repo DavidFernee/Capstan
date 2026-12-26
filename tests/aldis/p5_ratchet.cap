@@ -532,6 +532,39 @@ test "Bob's signed prekey outlives the session's first ratchet step: it is share
     }
 }
 
+test "a conversation started on prekeys since rotated away goes on, even once they are erased" {
+    SeachestModule m = module();
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore old = new_store(m);
+    match (aldis_session_initiate(m, alice, bundle(old, -1, -1), T0, aldis_text("on its way"))) {
+        case Ok(a, first) {
+            match (aldis_prekeys_rotate(m, old, 0, 0, T0, LATER)) {
+                case Ok(store) {
+                    match (aldis_session_respond(m, store, first, T0, 0)) {
+                        case Ok(after, b, _peer, pt) {
+                            assert(aldis_same(pt, aldis_text("on its way")));
+                            // Past answering: the next rotation erases the signed prekey this session began on.
+                            match (aldis_prekeys_rotate(m, after, 0, 0, LATER + 200 * DAY, LATER + 300 * DAY)) {
+                                case Ok(last) { assert(last.old_spks.len() == 0 && last.old_pqlrs.len() == 0); }
+                                case Error(why) { fail(why); }
+                            }
+                            Sent more = send(m, a, "again", T0);
+                            AldisSession b2 = recv(m, b, more.message, "again", T0, 0);
+                            Sent reply = send(m, b2, "hello", T0);
+                            AldisSession a2 = recv(m, more.session, reply.message, "hello", T0, 0);
+                            Sent back = send(m, a2, "and back", T0);
+                            AldisSession _b3 = recv(m, reply.session, back.message, "and back", T0, 0);
+                        }
+                        case Error(why) { fail(why); }
+                    }
+                }
+                case Error(why) { fail(why); }
+            }
+        }
+        case Error(why) { fail(why); }
+    }
+}
+
 test "an epoch survives the loss of its chain's first message: every message of the chain carries it" {
     SeachestModule m = module();
     Pair p = pair(m);

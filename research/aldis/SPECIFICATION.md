@@ -94,6 +94,10 @@ P-384 secrets and one ML-KEM secret, bound to a hash of the whole exchange:
 SK = HKDF-SHA384(salt = 0^48, DH1 || DH2 || DH3 || DH4 || ss, "Aldis-v1-P4-SK" || SHA384(T))
 ```
 
+Every HKDF and HMAC label also carries a suffix naming the output's use, length and place; the P4 and
+P5 draft gives it exactly. Rotated prekeys answer messages already on their way until 30 days after
+they expire (180 at most, in field mode), and are then erased.
+
 Bob deletes one-time keys only after a message decrypts, so forged messages cannot use them up, and
 rejects replays. A bundle without a valid ML-KEM prekey is refused outright.
 

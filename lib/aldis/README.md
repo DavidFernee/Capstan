@@ -211,12 +211,12 @@ specification.
   enc(expiry) || enc(role tag, key)`. The owner fingerprint is SHA-384 of the encoded IKsig public
   key. Identity keys (IKdh, IKkem) are signed in the same way, with an id and an expiry. A record
   is valid only while `expiry > now`. Alice checks every record in the bundle, and Bob checks
-  Alice's identity records. Bob does not check the expiry of his own prekeys, because retiring
-  them is done by rotation.
+  Alice's identity records. Bob's own prekeys answer for 30 days after they expire, and are
+  then refused (A25).
 - **A8. Replay under PQLR.** The specification records SHA-384(EK_A || ct). This library hashes
   the typed encodings, `SHA-384(enc(EK) || enc(ct))`, which carry the same information. A PQLR
-  accepts at most 10,000 initial messages and must then be rotated: a tag is never forgotten to
-  make room.
+  accepts at most 10,000 initial messages and must then be rotated (A25): a tag is never forgotten
+  while its key can still answer.
 - **A9. "The first P5 message encrypted under SK."** This library reads it as the first message
   of a ratchet initialised from SK (RK = SK), with SHA-384(T) in its associated data, as the P5
   section describes. P4 carries that message as opaque bytes.
@@ -280,7 +280,7 @@ specification.
   that two derivations which differ in what the key is for can never give the same bytes. The
   specification's formulas hold with each label read as "label with that suffix"; the HOL4 models,
   where the labels are abstract distinct constants, are unchanged. An implementation that is to talk
-  to this one must add the same suffix.
+  to this one must add the same suffix. The P4 and P5 draft now gives it, byte for byte.
 - **A20. A full allowance.** A step has room set aside for the secrets it makes, so it is not refused
   for lack of room. When there is none left to store keys for late messages, a conversation stores fewer
   and gives up the oldest first, as it does past 2,000 (P5.7); it does so only once a message has
@@ -297,6 +297,17 @@ specification.
   from one secret. The receiver takes frames from the first sender that authenticates.
 - **A24. Cancelling.** The state machine has no event for a caller who gives up while the phone
   rings. `aldis_call_cancelled` treats it as a timeout, which ends the call without connecting.
+- **A25. Rotating prekeys.** The draft rotates SPK and PQLR weekly but does not say what happens to a
+  message already on its way to the old ones.
+  - `aldis_prekeys_rotate` makes a new SPK and PQLR, and any one-time keys asked for. The old pair is
+    no longer published but still answers, and the old PQLR keeps its list of accepted messages, so
+    a rotation never lets one be replayed. The new PQLR's list starts empty.
+  - Every prekey stops answering 30 days after it expires, as long as the server keeps a message, or
+    up to 180 days in field mode (`aldis_prekeys_set_late`). Bob checks this on each initial message,
+    so a missed rotation does not stretch it.
+  - The next rotation erases the private keys past that point, one-time keys nobody used included,
+    and keeps at most 30 retired pairs. A longer time costs forward secrecy: a seized device holds
+    the retired keys.
 
 ## Tests
 
