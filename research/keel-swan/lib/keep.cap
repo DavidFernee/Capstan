@@ -1,0 +1,48 @@
+// Keel swan: keep. The dancer written down once she is made, and read again: making her takes two minutes, and reading her a second or two.
+//
+//   Dancer d=dancer_kept(here,paints,face,coarse);        reads kept-dancer.txt and kept-dancer-2.txt if they are hers, and otherwise makes her and writes them
+//
+// The files are whole numbers with spaces between: what she is made of, how her skin goes with it, and the cut of the skirt. They are made again if
+// the face or the fineness asked for is another, or if they are not whole. Delete them when the code that makes her has changed.
+const int KEPT_AS=20266;
+struct Teller_ { List<string> lines;List<string> row;int n;
+    void say(int v){self.row.push($"{v}");self.n+=1;if(self.row.len()>=4096){self.lines.push(join(self.row," "));self.row.clear();}}
+    void all_of(List<int> l){self.say(l.len());for(int i=0;i<l.len();i+=1){self.say(l[i]);}}
+    void place(P3 p){self.say(p.x);self.say(p.y);self.say(p.z);}
+    void frames(List<At_> l){self.say(l.len());for(int i=0;i<l.len();i+=1){self.place(l[i].o);self.place(l[i].x);self.place(l[i].y);self.place(l[i].z);}}
+}
+struct Hearer_ { List<int> n;int at_;
+    int hear(){if(self.at_>=self.n.len()){self.at_+=1;return 0;}int v=self.n[self.at_];self.at_+=1;return v;}
+    bool whole(){return self.at_==self.n.len();}
+    int count(){return m_clamp(self.hear(),0,self.n.len());}
+    List<int> all_of(){int k=self.count();List<int> l=new List<int>();for(int i=0;i<k;i+=1){l.push(self.hear());}return l;}
+    P3 place(){int x=self.hear();int y=self.hear();int z=self.hear();return p3(x,y,z);}
+    List<At_> frames(){int k=self.count();List<At_> l=new List<At_>();for(int i=0;i<k;i+=1){P3 o=self.place();P3 x=self.place();P3 y=self.place();P3 z=self.place();l.push(new At_{o:o,x:x,y:y,z:z});}return l;}
+}
+void tell_skin(Teller_ t,OwnSkin o){t.say(o.seed);t.say(o.melanin);t.say(o.age);t.say(o.gold);t.say(o.pink);t.say(o.mottle);t.say(o.ruddy);t.say(o.freckled);t.say(o.moles);t.say(o.sun);t.say(o.veins);t.say(o.lean);t.say(o.oily);t.frames(o.now);t.frames(o.rest);
+    t.say(o.teat.len());for(int i=0;i<o.teat.len();i+=1){t.place(o.teat[i]);}t.say(o.vein_at.len());for(int i=0;i<o.vein_at.len();i+=1){t.place(o.vein_at[i]);}t.all_of(o.vein_r);t.all_of(o.vein_in);t.say(o.vein_new.len());for(int i=0;i<o.vein_new.len();i+=1){int v=0;if(o.vein_new[i]){v=1;}t.say(v);}}
+OwnSkin hear_skin(Hearer_ h){int a=h.hear();int b=h.hear();int c=h.hear();int d=h.hear();int e=h.hear();int f=h.hear();int g=h.hear();int i=h.hear();int j=h.hear();int k=h.hear();int l=h.hear();int m=h.hear();int n=h.hear();List<At_> now=h.frames();List<At_> rest=h.frames();
+    List<P3> teat=new List<P3>();int many=h.count();for(int q=0;q<many;q+=1){teat.push(h.place());}List<P3> vein=new List<P3>();many=h.count();for(int q=0;q<many;q+=1){vein.push(h.place());}List<int> thick=h.all_of();List<int> of_part=h.all_of();List<bool> fresh=new List<bool>();many=h.count();for(int q=0;q<many;q+=1){fresh.push(h.hear()==1);}
+    return new OwnSkin{seed:a,melanin:b,age:c,gold:d,pink:e,mottle:f,ruddy:g,freckled:i,moles:j,sun:k,veins:l,lean:m,oily:n,now:now,rest:rest,teat:teat,vein_at:vein,vein_r:thick,vein_in:of_part,vein_new:fresh};}
+void tell_all(Teller_ t,Dancer d,Paints p,int face,int coarse){t.say(KEPT_AS);t.say(face);t.say(coarse);t.say(p.hides.len());for(int i=0;i<p.hides.len();i+=1){tell_skin(t,p.hides[i]);}
+    t.say(d.w.l.len());for(int i=0;i<d.w.l.len();i+=1){Borne_ e=d.w.l[i];Carved f=e.f;t.say(f.parts.len());for(int k=0;k<f.parts.len();k+=1){Stock_ s=f.parts[k];t.say(s.matter);t.say(s.which);t.say(s.seed);t.say(s.extra);int flat=0;if(s.flat){flat=1;}t.say(flat);}
+        t.all_of(f.pos);t.all_of(f.nor);t.all_of(f.grain);t.all_of(f.tri);t.all_of(f.of_);t.all_of(e.bone);t.all_of(e.share);t.all_of(e.gives);}
+    t.place(d.act.eye[0]);t.place(d.act.eye[1]);t.say(d.act.per);t.say(d.act.eyes);t.say(d.act.l.len());for(int i=0;i<d.act.l.len();i+=1){Learnt e=d.act.l[i];t.say(e.item);t.all_of(e.who);t.all_of(e.about);t.all_of(e.by);}
+    t.all_of(d.t.rest);t.all_of(d.t.spoke);t.all_of(d.t.hoop);t.say(KEPT_AS);}
+Dancer? hear_all(Hearer_ h,Paints p,int face,int coarse){if(h.hear()!=KEPT_AS||h.hear()!=face||h.hear()!=coarse){return none;}int many=h.count();List<OwnSkin> hides=new List<OwnSkin>();for(int i=0;i<many;i+=1){hides.push(hear_skin(h));}
+    many=h.count();List<Borne_> l=new List<Borne_>();for(int i=0;i<many;i+=1){Carved f=carved();int parts=h.count();for(int k=0;k<parts;k+=1){int a=h.hear();int b=h.hear();int c=h.hear();int e=h.hear();int g=h.hear();Stock_ s=stock_of(a,b,c,e);s.flat=g==1;f.parts.push(s);}
+        f.pos=h.all_of();f.nor=h.all_of();f.grain=h.all_of();f.tri=h.all_of();f.of_=h.all_of();List<int> bone=h.all_of();List<int> share=h.all_of();List<int> gives=h.all_of();size_up(f);l.push(new Borne_{f:f,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:gives,now_pos:new List<int>(),now_nor:new List<int>()});}
+    P3 eye_l=h.place();P3 eye_r=h.place();int per=h.hear();int eyes=h.hear();int things=h.count();List<Learnt> taught=new List<Learnt>();for(int i=0;i<things;i+=1){int item=h.hear();List<int> who=h.all_of();List<int> about=h.all_of();List<int> by=h.all_of();taught.push(new Learnt{item:item,who:who,about:about,by:by});}
+    List<int> rest=h.all_of();List<int> spoke=h.all_of();List<int> hoop=h.all_of();if(h.hear()!=KEPT_AS||!h.whole()||rest.len()!=RINGS*AROUND*3||spoke.len()!=RINGS*AROUND||hoop.len()!=RINGS){return none;}
+    for(int i=0;i<taught.len();i+=1){Learnt e=taught[i];if(e.item<0||e.item>=l.len()||e.about.len()!=e.who.len()||e.by.len()!=e.who.len()*DOINGS*6){return none;}}if(eyes<0||eyes>=l.len()){return none;}
+    for(int i=0;i<l.len();i+=1){List<int> g=l[i].gives;int n=l[i].f.pos.len();if(g.len()%8!=0){return none;}for(int k=0;k<g.len();k+=8){if(g[k]<0||g[k]+2>=n||g[k+1]<0||g[k+1]>=GIVES_+PADS_*3){return none;}}}
+   List<P3> eye=new List<P3>();eye.push(eye_l);eye.push(eye_r);
+    for(int i=0;i<hides.len();i+=1){p.hides.push(hides[i]);}
+    Physique b=athlete(dancing_body(),face).b;Rig r=rigged(b,open_pose());lay_fingers(b,r);Tutu t=bare_tutu(b);t.rest=rest;t.spoke=spoke;t.hoop=hoop;List<Fit> fit=new List<Fit>();for(int i=0;i<2;i+=1){fit.push(fit_of(b,i));}
+    return new Dancer{w:new Borne{b:b,rest:r,l:l,rig:r,sway:swaying()},act:new Acting{l:taught,eye:eye,head:r.head,chest:r.chest,per:per,eyes:eyes,plain:new List<Carved>(),airy:new List<List<int>>()},mood:no_mood(),fit:fit,b:b,t:t,middle_:p3(0,0,0),trees:new List<Glade>(),give:new List<Supple>()};}
+// One file may hold 256 MB and she takes more, so she is in two halves.
+bool heard_from(Directory here,string half,Hearer_ h){if(let name=validate_name(half)){if(let text=dir_read(here,name,268435456)){int i=0;int n=text.len();while(i<n){int c=text.at(i);if(c<=32){i+=1;continue;}bool less_than=c==45;if(less_than){i+=1;}int v=0;int digits=0;while(i<n&&text.at(i)>=48&&text.at(i)<58&&digits<18){v=v*10+text.at(i)-48;i+=1;digits+=1;}if(digits==0){return false;}if(less_than){v=-v;}h.n.push(v);}return n>0;}}return false;}
+bool told_to(Directory here,string half,List<string> lines,int from,int to){List<string> l=new List<string>();for(int i=from;i<to;i+=1){l.push(lines[i]);}if(let name=validate_name(half)){return dir_write_log(here,name,escape_log(join(l," ")))==0;}return false;}
+export Dancer dancer_kept(Directory here,Paints p,int face,int coarse){
+    Hearer_ h=new Hearer_{n:new List<int>(),at_:0};if(heard_from(here,"kept-dancer.txt",h)&&heard_from(here,"kept-dancer-2.txt",h)){if(let d=hear_all(h,p,face,coarse)){return d;}}
+    Dancer d=dancer(p,face,coarse);Teller_ t=new Teller_{lines:new List<string>(),row:new List<string>(),n:0};tell_all(t,d,p,face,coarse);t.lines.push(join(t.row," "));int n=t.lines.len();if(!told_to(here,"kept-dancer.txt",t.lines,0,n/2)||!told_to(here,"kept-dancer-2.txt",t.lines,n/2,n)){println("she could not be written down; she will be made again next time");}return d;}
