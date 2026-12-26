@@ -1,0 +1,40 @@
+// Keel stave: apart. The limbs as rods with round ends, and whether one of them is inside another.
+//
+// Two positions can both be good and still have one leg on each side of the other, so that the straight way from one to the next
+// goes through it. perform() takes a leg round where it can, and refuses the score where it cannot.
+//
+// How thick each rod is, in 100,000ths of a height, is a slim adult's, by eye. It is the same as Keel's athletes are measured with.
+export struct Rod { V a;V b;int thick; }
+export const int GIVE=1250;                                                    // how far flesh gives where two limbs press together: some 20 mm
+const int FINE=8;                                                              // lengths are taken in eighths of a thousandth of a height, so that their fourth powers fit
+int less_dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+V finer(V a){return v(a.x/FINE,a.y/FINE,a.z/FINE);}
+// How far apart two rods are at their nearest, from middle to middle.
+export int rods_apart(Rod p,Rod q){
+    V u=finer(sub(p.b,p.a));V w=finer(sub(q.b,q.a));V r=finer(sub(p.a,q.a));
+    int uu=w_max(less_dot(u,u),1);int ww=w_max(less_dot(w,w),1);int uw=less_dot(u,w);int ur=less_dot(u,r);int wr=less_dot(w,r);
+    int det=uu*ww-uw*uw;int s=0;if(det>uu*ww/4096){s=w_clamp((uw*wr-ww*ur)/w_max(det/4096,1),0,4096);}
+    int t=w_clamp((uw*s+wr*4096)/ww,0,4096);s=w_clamp((uw*t-ur*4096)/uu,0,4096);
+    return size(v(r.x+(u.x*s-w.x*t)/4096,r.y+(u.y*s-w.y*t)/4096,r.z+(u.z*s-w.z*t)/4096))*FINE;
+}
+V partly(V a,V b,int hundredths){V d=sub(b,a);return v(a.x+d.x*hundredths/100,a.y+d.y*hundredths/100,a.z+d.z*hundredths/100);}
+// A leg: thigh, shin and foot. The thigh begins a quarter of the way down, since two thighs meet at the top on anybody.
+export List<Rod> leg_rods(V hip,V thigh,V shin,V foot){
+    List<Rod> l=new List<Rod>();V knee=add(hip,along(thigh,THIGH));V ankle=add(knee,along(shin,SHIN));
+    l.push(new Rod{a:partly(hip,knee,25),b:partly(hip,knee,95),thick:3600});l.push(new Rod{a:partly(knee,ankle,10),b:partly(knee,ankle,95),thick:2500});
+    l.push(new Rod{a:add(ankle,along(foot,-2000)),b:add(ankle,along(foot,9000)),thick:1800});return l;
+}
+// An arm: upper arm, forearm and hand.
+export List<Rod> arm_rods(V shoulder,V upper,V fore,V hand){
+    List<Rod> l=new List<Rod>();V elbow=add(shoulder,along(upper,UPPER));V wrist=add(elbow,along(fore,WRIST_AT));
+    l.push(new Rod{a:partly(shoulder,elbow,25),b:elbow,thick:2300});l.push(new Rod{a:elbow,b:wrist,thick:1800});l.push(new Rod{a:wrist,b:add(wrist,along(hand,7000)),thick:1000});return l;
+}
+const int WRIST_AT=14500;
+// The hips, across.
+export List<Rod> hips_rods(V hips,Turned pel){
+    List<Rod> l=new List<Rod>();l.push(new Rod{a:add(hips,pel.out_(v(-3800,2200,-600))),b:add(hips,pel.out_(v(3800,2200,-600))),thick:6000});return l;
+}
+// How deep any rod of one limb is in any of the other: nothing or less when they are clear.
+export int deepest(List<Rod> p,List<Rod> q){
+    int most=-TALL;for(int i=0;i<p.len();i+=1){for(int j=0;j<q.len();j+=1){most=w_max(most,p[i].thick+q[j].thick-GIVE-rods_apart(p[i],q[j]));}}return most;
+}

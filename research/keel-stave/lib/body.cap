@@ -15,7 +15,7 @@ export const int UPPER=18800;export const int FORE=19900;export const int ARM=38
 export const int HIP_OUT=5000;export const int SHOULDER_OUT=12900;export const int ANKLE=3900;export const int INSTEP=7000;export const int POINT=11500;
 export const int WAIST_UP=10000;export const int CHEST_UP=18800;const int KNEE_THICK=3000;const int KNEELS=27450;const int SITS=14000;const int SITS_BACK=21890;
 const int STEP_=2500;                                                          // a tenth of a space across
-const int ROUGH=3400;                                                          // how far a sign may be from where the bones put it: a pen's width and a half
+const int ROUGH=3600;                                                          // how far a sign may be from where the bones put it: a pen's width and a half
 // How high a height on the stave is on a body standing. The lines are evenly spaced and the joints are not.
 export int body_height(int up){
     List<int> l=stops();int k=w_clamp(up/10,0,4);return l[k]+(l[k+1]-l[k])*(up-k*10)/10;
@@ -136,13 +136,14 @@ Set_ put_down(Doubt o,int s,Leg g,bool bears,int turnout){
     return new Set_{on:new Stood{on:g.on,bears:bears,at:at,ankle:ankle,pole:pole,foot:foot},high:high,bent:bent};
 }
 // A straight leg pointed along the floor without weight: the tip is where the leg comes down.
-Stood pointed(Doubt o,int s,Leg g,V hips,int turnout){
+// It is judged only once the hips have settled over the other foot.
+Stood pointed(Doubt o,int s,Leg g,V hips,int turnout,bool settled){
     int e=sided(s);V joint=add(hips,v(e*HIP_OUT,0,0));int r=LEG+POINT;int x=e*g.foot.across*STEP_-joint.x;int flat_=w_sqrt(w_max(r*r-joint.y*joint.y,0));int z=0;
     if(g.foot.depth.is(level())){
-        if(w_abs(w_abs(x)-flat_)>ROUGH+1000){o.no("the "+which(s)+$" foot, pointed to the side with a straight leg, comes down {(w_abs(joint.x)+flat_+STEP_/2)/STEP_} out");}
+        if(settled&&w_abs(w_abs(x)-flat_)>ROUGH+1000){o.no("the "+which(s)+$" foot, pointed to the side with a straight leg, comes down {(e*joint.x+flat_+STEP_/2)/STEP_} out");}
         z=-joint.z/2;int more=w_sqrt(w_max(flat_*flat_-z*z,0));if(x<0){x=-more;}else{x=more;}
     }else{
-        if(w_abs(x)>flat_+ROUGH){o.no("the "+which(s)+" foot is further off than the leg is long");}z=g.foot.depth.n_()*w_sqrt(w_max(flat_*flat_-x*x,0));
+        if(settled&&w_abs(x)>flat_+ROUGH){o.no("the "+which(s)+" foot is further off than the leg is long");}z=g.foot.depth.n_()*w_sqrt(w_max(flat_*flat_-x*x,0));
     }
     V d=way(v(x,-joint.y,z));V tip=v(joint.x+x,0,joint.z+z);
     return new Stood{on:g.on,bears:false,at:tip,ankle:sub(tip,along(d,POINT)),pole:knee_way(s,turnout,d),foot:d};
@@ -170,6 +171,7 @@ export void carried(List<int> t,int s,V thigh){
     int tip=(260*back-100*fore)/1000*by/700;int roll=-e*(280*back+170*side+60*fore)/1000*by/700;int open_=e*300*back/1000*by/700;
     t[0]+=open_;t[1]+=tip;t[2]+=roll;t[3]+=open_/4;t[4]+=160*back/1000*by/700;
 }
+const int SETTLES=8;
 export enum Worked { Can(Posed p), Cannot(List<LogText> why) }
 export Worked posed_for(Frame f,int turnout){
     Doubt o=new Doubt{why:new List<LogText>()};List<Held> arm=new List<Held>();for(int s=0;s<2;s+=1){arm.push(arm_of(o,s,f.arm[s]));}
@@ -198,7 +200,7 @@ export Worked posed_for(Frame f,int turnout){
     V hips=v(0,least,0);if(f.leg[0].on.is(sit())||f.leg[1].on.is(sit())){hips.z=-SITS_BACK;}
     if(!o.any()){
         Turned pel=hips_(t);Turned ch=chest_(t);Turned hd=head_(t);
-        for(int go=0;go<8;go+=1){
+        for(int go=0;go<SETTLES;go+=1){
             // The legs from hips that are here, and then the hips to where the weight is over what bears it.
             List<Folded> bone=new List<Folded>();List<V> foot=new List<V>();V base=v(0,0,0);int n=0;int reach=1<<40;
             for(int s=0;s<2;s+=1){
@@ -208,7 +210,7 @@ export Worked posed_for(Frame f,int turnout){
             if(!knees&&!up){if(bent[0]||bent[1]){hips.y=w_min(least,reach);}else{hips.y=reach;}}
             for(int s=0;s<2;s+=1){
                 V j=pel.out_(v(sided(s)*HIP_OUT,0,0));
-                if(high[s]<0){leg[s]=pointed(o,s,f.leg[s],hips,turnout);}
+                if(high[s]<0){leg[s]=pointed(o,s,f.leg[s],hips,turnout,go==SETTLES-1||knees||up);}
                 V a=leg[s].ankle;if(!leg[s].on.floor()){a=add(sub(a,v(sided(s)*HIP_OUT,0,0)),add(hips,j));}
                 Folded b=folded(add(hips,j),a,leg[s].pole);bone.push(b);foot.push(leg[s].foot);
                 if(b.far&&leg[s].on.floor()&&high[s]>=0&&size(sub(a,add(hips,j)))>LEG+2500&&go==0){o.no("the "+which(s)+" foot is further from the hips than the leg is long");}

@@ -12,7 +12,7 @@
 // a place that was never checked.
 const int NUMBERS=93;                                                          // in a key: 3 hips, 9 turns, 26 for the arms, 26 a leg, how much each hand trembles, and the facing last
 const int TREMBLES=90;const int SHAKE=110;const int EACH=200;                  // a trembling hand goes 11 degrees either way, five times a second. By eye.
-struct Key { int ms;int line;List<int> n;List<int> warp;List<Footing> on;List<bool> bears;bool up;bool knees; }
+struct Key { int ms;int line;List<int> n;List<int> warp;List<Footing> on;List<bool> bears;bool up;bool knees;List<V> round; }   // round: how far each foot goes out of its straight way on the way here, and in y how early, in tenths
 export struct Side { V upper;V fore;V hand;V palm;V thigh;V shin;V foot;V toes;V knee;int curl;int contact;V at;bool kneels; }
 export struct Moment { int ms;V hips;List<int> turn;Side left;Side right;V chest;
     Side side(int s){if(s==0){return self.left;}return self.right;}
@@ -49,7 +49,7 @@ Key key_of(Posed p,Frame f,int ms,V middle){
         V from=v(sided(s)*HIP_OUT,0,0);Folded b=folded(from,hang,l.pole);put3(n,o+18,shin_frame(b.shin,knee_at(s,n[o+9],way(sub(hang,from)))).in_(l.foot));
         on.push(l.on);bears.push(l.bears);
     }
-    return new Key{ms:ms,line:f.line,n:n,warp:new List<int>(NUMBERS,0),on:on,bears:bears,up:p.up,knees:p.knees};
+    return new Key{ms:ms,line:f.line,n:n,warp:new List<int>(NUMBERS,0),on:on,bears:bears,up:p.up,knees:p.knees,round:new List<V>(2,v(0,0,0))};
 }
 int slope(int a,int b,int ta,int tb){                                          // of two runs next to each other, a thousandth of a ms
     if((a>0&&b>0)||(a<0&&b<0)){int p=a*1000/ta;int q=b*1000/tb;if(p+q==0){return 0;}int w1=2*tb+ta;int w2=tb+2*ta;if(p==0||q==0){return 0;}return (w1+w2)*1000/(w1*1000/p+w2*1000/q+sign_(p));}
@@ -96,14 +96,15 @@ Moment moment(List<Key> k,List<int> how,int ms,int tall){
     if(kind==1){int a=run_from(how,i);int b=run_to(how,i);hips.y-=900*w_clamp(w_min(ms-k[a].ms,k[b].ms-ms),0,300)/300;}                                                  // knees that are never quite straight. By eye.
     for(int s=0;s<2;s+=1){
         int o=LEGS+s*26;V f=to.out_(way(get3(n,o+12)));V p=get3(n,o);V a=add(p,to.out_(get3(n,o+3)));bool here=k[i].on[s].floor()&&k[next].on[s].floor()&&k[i].on[s].knee()==k[next].on[s].knee()&&kind!=2;int code=0;
+        V off=v(0,0,0);if(i!=next&&kind!=1){V r=k[next].round[s];off=to.out_(along(v(r.x,0,r.z),swell(ms-k[i].ms,k[next].ms-k[i].ms,r.y)));}
         if(ms==k[i].ms&&k[i].on[s].floor()){here=true;}if(ms==k[next].ms&&k[next].on[s].floor()){here=true;}
         if(kind==1){
             V q=tiny(k,how,i,ms,s);p=v(q.x,0,q.z);a=add(q,to.out_(get3(n,o+3)));here=true;if(q.y>0){code=-1;}
         }
-        if(here){if(code==0){int high=a.y;code=2;if(high<4500){code=3;}if(high>=tipped(k,i,next,s)){code=1;}if(k[i].on[s].knee()&&k[next].on[s].knee()){code=1;}}}
+        if(here){p=add(p,off);a=add(a,off);if(code==0){int high=a.y;code=2;if(high<4500){code=3;}if(high>=tipped(k,i,next,s)){code=1;}if(k[i].on[s].knee()&&k[next].on[s].knee()){code=1;}}}
         else{
             // From the hips, kept as long as it was meant to be, and kept off the floor.
-            a=add(add(hips,pel.out_(v(sided(s)*HIP_OUT,0,0))),to.out_(sub(get3(n,o+6),v(sided(s)*HIP_OUT,0,0))));V joint=add(hips,pel.out_(v(sided(s)*HIP_OUT,0,0)));V kn=to.out_(knee_at(s,n[o+9],to.in_(way(sub(a,joint)))));
+            a=add(add(hips,pel.out_(v(sided(s)*HIP_OUT,0,0))),to.out_(sub(get3(n,o+6),v(sided(s)*HIP_OUT,0,0))));a=add(a,off);V joint=add(hips,pel.out_(v(sided(s)*HIP_OUT,0,0)));V kn=to.out_(knee_at(s,n[o+9],to.in_(way(sub(a,joint)))));
             f=way(shin_frame(folded(joint,a,kn).shin,kn).out_(get3(n,o+18)));p=add(a,along(f,size(get3(n,o+3))));if(p.y<0){a.y-=p.y;p.y=0;}if(a.y<KNEE_LOW){a.y=KNEE_LOW;}code=0;
         }
         if(code<0){code=0;}ankle.push(a);contact.push(code);at.push(p);foot.push(f);down.push(here);
@@ -148,7 +149,69 @@ V tiny(List<Key> k,List<int> how,int i,int ms,int s){
 int lands(int n,int c,int rounds){if(n>=rounds-1){return rounds*1000;}return n*1000+c+500;}
 V stands(List<Key> k,int a,int b,int after,int o){
     int ms=k[a].ms+after;int i=stretch(k,ms);if(ms>=k[b].ms){return get3(k[b].n,o);}
-    return v(joined(k,i,ms,o),0,joined(k,i,ms,o+2));
+    V p=v(joined(k,i,ms,o),0,joined(k,i,ms,o+2));if(after<=0){return p;}return add(p,faced(facing_at(k,i,ms)).out_(k[b].round[(o-LEGS)/26]));
+}
+// How much of its way round a leg has gone out, of UNIT: nothing at either end, and nothing sudden.
+// With `early` it is furthest out before the middle, or after it where that is under nothing.
+int swell(int after,int whole,int early){int u=after*4096/w_max(whole,1);u+=u*(4096-u)/4096*early/10;int q=u*(4096-u)/1024;return q*q/256;}
+// How deep one leg is in the other, and how deep an arm is in a leg or in the other arm.
+List<Rod> leg_of(Moment m,int s){Side q=m.side(s);return leg_rods(add(m.hips,hips_(m.turn).out_(v(sided(s)*HIP_OUT,0,0))),q.thigh,q.shin,q.foot);}
+List<Rod> arm_in(Moment m,int s){Side q=m.side(s);return arm_rods(add(m.chest,chest_(m.turn).out_(v(sided(s)*SHOULDER_OUT,0,0))),q.upper,q.fore,q.hand);}
+export int legs_meet(Moment m){return deepest(leg_of(m,0),leg_of(m,1));}
+LogText which_meet(int i){
+    if(i==0){return "the two legs";}if(i==5){return "the two arms";}if(i>5){return "the "+side_(i-6)+" arm and the hips";}int s=(i-1)/2;return "the "+side_(s)+" arm and the "+side_((i-1)%2)+" leg";
+}
+const int TOUCH=400;                                                           // some 7 mm more than flesh gives, for what a pen cannot say
+const int HEELS=900;                                                           // and 15 mm for the legs, whose heels are pressed together in first position
+// Which limbs are inside each other: a number for which_meet, or -1.
+int who_meet(Moment m){
+    if(legs_meet(m)>HEELS){return 0;}List<List<Rod>> arm=new List<List<Rod>>();
+    List<Rod> hips=hips_rods(m.hips,hips_(m.turn));
+    for(int s=0;s<2;s+=1){arm.push(arm_in(m,s));if(deepest(arm[s],hips)>TOUCH){return 6+s;}for(int j=0;j<2;j+=1){if(deepest(arm[s],leg_of(m,j))>TOUCH){return 1+s*2+j;}}}
+    if(deepest(arm[0],arm[1])>TOUCH){return 5;}return -1;
+}
+// How many places between two positions are looked at: one each 20 ms, and never fewer than 16.
+int looks(int ms){return w_max(ms/20,16);}
+const int CLEAR=600;                                                           // a leg that goes round stays 10 mm further off than it must
+// The deepest that the legs are in each other on the way from one key to the next, more than the two ends make it: legs that are
+// pressed together at one end may be so for the first or last quarter of the way, less and less. It stops looking once that is more than `enough`.
+int legs_meet_on(List<Key> k,List<int> how,int i,int tall,int enough){
+    int t=k[i].ms-k[i-1].ms;int from=w_max(CLEAR+legs_meet(moment(k,how,k[i-1].ms,tall)),0);int to=w_max(CLEAR+legs_meet(moment(k,how,k[i].ms,tall)),0);int most=-TALL;int n=looks(t);
+    for(int j=1;j<n&&most<=enough;j+=1){most=w_max(most,CLEAR+legs_meet(moment(k,how,k[i-1].ms+t*j/n,tall))-w_max(from*(n-4*j)/n,0)-w_max(to*(4*j-3*n)/n,0));}return most;
+}
+// Tiny steps with one foot in front of the other pass close. On the way they are put down a little further apart, to the
+// side or to the front and back, by as little as clears them.
+void wide_steps(List<Key> k,List<int> how,int b,int tall){
+    int fore=1;if(k[b].n[LEGS+8]<k[b].n[LEGS+34]){fore=-1;}int a=run_from(how,b-1)+1;int bad=b;
+    for(int j=0;j<48;j+=1){
+        int wide=j/3*300;V d=v(wide,0,0);if(j%3==1){d=v(wide*7/10,0,fore*wide*7/10);}if(j%3==2){d=v(0,0,fore*wide);}
+        k[b].round[0]=d;k[b].round[1]=v(-d.x,0,-d.z);if(tiny_meet(k,how,bad,tall)){continue;}                  // where the last one failed is where this one is likeliest to
+        bool clear=true;for(int i=a;i<=b&&clear;i+=1){if(tiny_meet(k,how,i,tall)){clear=false;bad=i;}}
+        if(clear){return;}
+    }
+}
+bool tiny_meet(List<Key> k,List<int> how,int i,int tall){return legs_meet(moment(k,how,k[i].ms,tall))>0||legs_meet_on(k,how,i,tall,0)>0;}
+// A leg that would go through the other goes round it: the smallest way round that is clear, and in front or behind as the signs at
+// the two ends have it. The leg that travels further is the one that goes round, unless only the other can.
+// A foot that stands is never moved.
+void gone_round(List<Key> k,List<int> how,int i,int tall){
+    if(how[i]==1){if(i+1==how.len()||how[i+1]!=1){wide_steps(k,how,i,tall);}return;}
+    int deep=legs_meet_on(k,how,i,tall,TALL);if(deep<=0){return;}
+    List<int> far=new List<int>();for(int s=0;s<2;s+=1){int o=LEGS+s*26+6;if(how[i]==0&&k[i].on[s].floor()&&k[i-1].on[s].floor()){o-=6;}far.push(size(sub(get3(k[i].n,o),get3(k[i-1].n,o))));}
+    int goes=0;if(far[1]>far[0]){goes=1;}
+    int o=LEGS+goes*26+6;int p=LEGS+(1-goes)*26+6;int front=k[i-1].n[o+2]-k[i-1].n[p+2]+k[i].n[o+2]-k[i].n[p+2];
+    int who=goes;V least=v(0,0,0);                                             // where nothing is clear, what comes nearest to it
+    for(int turn=0;turn<6;turn+=1){
+        int early=0;if(turn==2||turn==3){early=8;}if(turn>3){early=-8;}int best=TALL;V way_=v(0,0,0);
+        if(far[goes]<1000){goes=1-goes;front=-front;continue;}                 // a foot that stands stays where it is
+        for(int by=1500;by<=24000;by+=1500){for(int a=0;a<3600;a+=300){
+            V d=v(w_sin(a)*by/UNIT,early,w_cos(a)*by/UNIT);int costs=by;if((d.z>0&&front<-2000)||(d.z<0&&front>2000)){costs+=w_abs(d.z);}
+            if(costs>=best){continue;}k[i].round[goes]=d;int now=legs_meet_on(k,how,i,tall,w_max(deep-1,0));
+            if(now<=0){best=costs;way_=d;}else if(now<deep){deep=now;who=goes;least=d;}
+        }}
+        k[i].round[goes]=way_;if(best<TALL){k[i].round[1-goes]=v(0,0,0);return;}goes=1-goes;front=-front;
+    }
+    k[i].round[who]=least;
 }
 struct Judge { List<Fault> why; void no(int line,LogText w){if(self.why.len()<20){self.why.push(new Fault{line:line,why:w});}} }
 LogText side_(int s){if(s==0){return "left";}return "right";}
@@ -187,7 +250,7 @@ export Performed perform(Score q){
         }
         k.push(key_of(p[i],f[i],q.ms(i)-start,middle));k[i].n[NUMBERS-1]=f[i].facing;how.push(kind);
     }
-    if(o.why.len()==0){evened(k);judged(o,q,k,how);}
+    if(o.why.len()==0){evened(k);for(int i=1;i<k.len();i+=1){gone_round(k,how,i,q.height());}judged(o,q,k,how);}
     if(o.why.len()>0){return Performed.Refused(o.why);}
     return Performed.Fine(new Dance{title:q.name(),tall:q.height(),k:k,how:how});
 }
@@ -195,6 +258,7 @@ const int FASTEST=1300;                                                        /
 void judged(Judge o,Score q,List<Key> k,List<int> how){
     for(int i=0;i<k.len();i+=1){
         Moment m=moment(k,how,k[i].ms,q.height());for(int s=0;s<2;s+=1){if(under(m,s)){o.no(k[i].line,"the "+side_(s)+" hand would be under the floor");}}
+        int in_=who_meet(m);if(in_>=0){o.no(k[i].line,which_meet(in_)+" would be inside each other");}
         V head=add(m.chest,head_(m.turn).out_(v(0,11500,1000)));if(head.y<6000){o.no(k[i].line,"the head would be in the floor");}
     }
     if(o.why.len()>0){return;}
@@ -223,8 +287,13 @@ void judged(Judge o,Score q,List<Key> k,List<int> how){
     }
 }
 bool under(Moment m,int s){Turned ch=chest_(m.turn);Side q=m.side(s);return add(add(add(m.chest,ch.out_(v(sided(s)*SHOULDER_OUT,0,0))),along(q.upper,UPPER)),along(q.fore,FORE)).y<500;}
-// The arms on their way. Two good positions can have a bad one between them.
+// The limbs on their way. Two good positions can have a bad one between them.
 void between_them(Judge o,int line,List<Key> k,List<int> how,int i,int tall){
+    int n=looks(k[i].ms-k[i-1].ms);
+    for(int j=1;j<n;j+=1){
+        int in_=who_meet(moment(k,how,k[i-1].ms+(k[i].ms-k[i-1].ms)*j/n,tall));
+        if(in_>=0){o.no(line,"on the way here "+which_meet(in_)+" would go through each other: write a position between");break;}
+    }
     for(int s=0;s<2;s+=1){for(int j=1;j<8;j+=1){
         Moment m=moment(k,how,k[i-1].ms+(k[i].ms-k[i-1].ms)*j/8,tall);Turned ch=chest_(m.turn);V u=ch.in_(m.side(s).upper);V f=ch.in_(m.side(s).fore);LogText who="on the way here the "+side_(s);
         if(between(u,f)>1520){o.no(line,who+" elbow would shut past 150 degrees: write a position between");break;}
