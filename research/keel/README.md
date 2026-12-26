@@ -78,7 +78,7 @@ Every person, garment and head of hair in every program comes from the same file
 
 Capstan has no inheritance yet, so each **holds** the one before it. A game asks for players, and makes no body, walk, clothes or hair of its own.
 
-**Down: when the shared files improve.** `research/keel/keel stale` says which programs were built from older files, and why; `research/keel/keel rebuild` builds and checks those, and leaves the last good one in place if a check fails. A program is known by its card in `programs/`.
+**Down: when the shared files improve.** `research/keel/keel stale` says which programs were built from older files, and why; `research/keel/keel rebuild` builds and checks those; one that fails is said to have failed and is not marked as built. A program is known by its card in `programs/`.
 
 **Up: when a program improves its people.** Mend the shared file, not a copy in the program's folder. `research/keel/keel lacks BRANCH` lists what a branch changed in the shared folders that is not here yet, and who looks after each ([shared](shared) is that list). The one who looks after it takes it in, it is joined here, and everybody else has it at their next rebuild. The list shows changes by commit, so one that was taken in by hand, or left behind for something better, can still be on it.
 
