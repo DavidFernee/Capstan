@@ -24,3 +24,14 @@ export Living living(Dance dance,List<int> rest,List<int> spoke,List<int> hoop){
 export const int PART_ABOUT=100;
 export Dance part_ready(Dance d,int from,int to){int a=m_max(from-PART_ABOUT,0);int c=m_min(to+PART_ABOUT,d.moments());List<int> n=new List<int>();for(int i=a*MOMENT;i<c*MOMENT;i+=1){n.push(d.n[i]);}Dance e=new Dance{n:n,mend:new List<int>(),rate:d.rate};
     Physique b=dancing_body();List<Fit> fit=new List<Fit>();for(int i=0;i<2;i+=1){fit.push(fit_of(b,i));}e.on(b,fit);Dance o=new Dance{n:new List<int>(),mend:new List<int>(),rate:d.rate};for(int i=(from-a)*MOMENT;i<(to-a)*MOMENT;i+=1){o.n.push(e.n[i]);}for(int i=(from-a)*MENDS;i<(to-a)*MENDS;i+=1){o.mend.push(e.mend[i]);}return o;}
+// Whether the line from a to b goes through the three-cornered piece p, q, r. Six times the room between four places, in tenths of a millimetre or so, tells on which side the fourth lies.
+int side_of_(P3 a,P3 b,P3 c,P3 d){int f=PER_MM/8;if(f<1){f=1;}int bx=(b.x-a.x)/f;int by=(b.y-a.y)/f;int bz=(b.z-a.z)/f;int cx=(c.x-a.x)/f;int cy=(c.y-a.y)/f;int cz=(c.z-a.z)/f;int dx=(d.x-a.x)/f;int dy=(d.y-a.y)/f;int dz=(d.z-a.z)/f;int v=(by*cz-bz*cy)*dx+(bz*cx-bx*cz)*dy+(bx*cy-by*cx)*dz;if(v>0){return 1;}if(v<0){return -1;}return 0;}
+bool goes_through_(P3 a,P3 b,P3 p,P3 q,P3 r){int s=side_of_(p,q,r,a);if(s==0||s==side_of_(p,q,r,b)){return false;}int u=side_of_(a,b,p,q);return u!=0&&u==side_of_(a,b,q,r)&&u==side_of_(a,b,r,p);}
+// The skirt's sheet as places.
+export List<P3> sheet_of(Tutu t){List<P3> l=new List<P3>();for(int i=0;i<RINGS*AROUND;i+=1){l.push(p3(t.x[i*3]/128,t.x[i*3+1]/128,t.x[i*3+2]/128));}return l;}
+// How many of the lines along a limb go through a sheet of rings of 64 places: eight along its surface, `slim` thousandths of the way out, and with `slim` 0 the one down its middle.
+export int pierced_by(List<P3> l,Bar_ b,int slim){P3 u=one_long(less(b.b,b.a));P3 o=p3(0,WHOLE,0);if(m_abs(u.y)>WHOLE*7/10){o=p3(WHOLE,0,0);}P3 v=one_long(across_both(u,o));P3 w=one_long(across_both(u,v));int lines=8;if(slim==0){lines=1;}int found=0;
+    for(int k=0;k<lines;k+=1){int c=turn_cosine_(k*WHOLE_TURN/8);int s=turn_sine_(k*WHOLE_TURN/8);P3 out=one_long(p3((v.x>>10)*(c>>10)+(w.x>>10)*(s>>10),(v.y>>10)*(c>>10)+(w.y>>10)*(s>>10),(v.z>>10)*(c>>10)+(w.z>>10)*(s>>10)));P3 from=along_by(b.a,out,b.ra*slim/1000);P3 to=along_by(b.b,out,b.rb*slim/1000);bool hit=false;
+        for(int j=0;j<RINGS-1&&!hit;j+=1){for(int i=0;i<AROUND;i+=1){int e=j*AROUND+i;int f=j*AROUND+(i+1)%AROUND;if(goes_through_(from,to,l[e],l[f],l[f+AROUND])||goes_through_(from,to,l[e],l[f+AROUND],l[e+AROUND])){hit=true;break;}}}if(hit){found+=1;}}return found;}
+// How far inside a limb a place is, or 0.
+export int inside_by(Bar_ b,P3 q){P3 w=less(b.b,b.a);P3 e=less(q,b.a);int t=m_clamp((e.x*w.x+e.y*w.y+e.z*w.z)*1024/m_max(w.x*w.x+w.y*w.y+w.z*w.z,1),0,1024);return m_max(b.ra+(b.rb-b.ra)*t/1024-far_apart(q,p3(b.a.x+w.x*t/1024,b.a.y+w.y*t/1024,b.a.z+w.z*t/1024)),0);}

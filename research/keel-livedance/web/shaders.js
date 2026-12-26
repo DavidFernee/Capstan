@@ -34,30 +34,25 @@ fn learnt(k: u32, d: u32, c: u32) -> f32 { let i = k * 30u + d * 6u + c; return 
   let o = vec4f(p, 1.0); posed[i] = vec4f(dot(r0, o), dot(r1, o), dot(r2, o), bitcast<f32>(octa(vec3f(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n))))); }
 `;
 // ---- the skin about her shoulders drawn smooth (keel-swan's lib/supple) ----
+// Where a corner of a sheet drawn smooth ends up is a sum over her bones whose terms never change (pack.py's `eased` works them out), so all of it takes one step here.
 export const EASE = COMMON + /* wgsl */`
-struct Many { who: u32, all: u32, pad0: u32, pad1: u32 }
-@group(0) @binding(0) var<uniform> many: Many;
-@group(0) @binding(1) var<storage, read> where_: array<vec2u>;           // which corner of hers each is, and how much of this it takes, of 1024
-@group(0) @binding(2) var<storage, read> first: array<u32>;
-@group(0) @binding(3) var<storage, read> ring: array<vec2u>;
-@group(0) @binding(4) var<storage, read_write> lost: array<vec4f>;
-@group(0) @binding(5) var<storage, read_write> posed: array<vec4f>;
-@group(0) @binding(6) var<storage, read> V: array<Corner>;
-@group(0) @binding(7) var<storage, read> bones: array<vec4f>;
-@group(1) @binding(0) var<storage, read_write> P: array<vec4f>;
-@group(1) @binding(1) var<storage, read_write> Q: array<vec4f>;
-@compute @workgroup_size(64) fn gather(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= many.all) { return; } let p = posed[where_[i].x]; P[i] = p; Q[i] = p; }
-@compute @workgroup_size(64) fn smooth_(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= many.who) { return; } var s = vec3f(0.0); let a = first[i]; let b = first[i + 1u]; let o = P[i].xyz; for (var k = a; k < b; k++) { let e = ring[k]; s += (P[e.x].xyz - o) + (P[e.y].xyz - o); } Q[i] = vec4f(o + s / f32(max(2u * (b - a), 1u)), 0.0); }
-@compute @workgroup_size(64) fn learn_lost(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= many.who) { return; } lost[i] = vec4f(posed[where_[i].x].xyz - P[i].xyz, 0.0); }
-// Q is left holding where each corner goes; its slope comes next, from how the triangles about it have turned.
-@compute @workgroup_size(64) fn put_back(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= many.all) { return; } let g = where_[i].x; let was = posed[g].xyz; if (i >= many.who) { Q[i] = vec4f(was, 0.0); return; }
-  let v = V[g]; let s = vec3f(f32(v.share & 1023u), f32((v.share >> 10u) & 1023u), f32((v.share >> 20u) & 1023u)) / 1024.0; let b = vec4u(v.bone & 255u, (v.bone >> 8u) & 255u, (v.bone >> 16u) & 255u, v.bone >> 24u) * 3u; let w0 = 1.0 - s.x - s.y - s.z; let l = lost[i].xyz * 32000.0; var back = vec3f(0.0);
-  for (var r = 0u; r < 3u; r++) { back[r] = dot(bones[b.x + r].xyz * w0 + bones[b.y + r].xyz * s.x + bones[b.z + r].xyz * s.y + bones[b.w + r].xyz * s.z, l); }
-  Q[i] = vec4f(mix(was, P[i].xyz + back, f32(where_[i].y) / 1024.0), 0.0); }
-@compute @workgroup_size(64) fn settle(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= many.who) { return; } var was = vec3f(0.0); var is = vec3f(0.0); let a0 = posed[where_[i].x].xyz; let a1 = Q[i].xyz;
-  for (var k = first[i]; k < first[i + 1u]; k++) { let e = ring[k]; was += cross(posed[where_[e.x].x].xyz - a0, posed[where_[e.y].x].xyz - a0); is += cross(Q[e.x].xyz - a1, Q[e.y].xyz - a1); }
-  let n = un_octa(bitcast<u32>(posed[where_[i].x].w)) + is / max(length(is), 1e-20) - was / max(length(was), 1e-20); P[i] = vec4f(a1, bitcast<f32>(octa(n))); }
-@compute @workgroup_size(64) fn scatter(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= many.who) { return; } posed[where_[i].x] = P[i]; }
+struct Term { more: vec4f, u: vec4f, v: vec4f, u0: vec4f, v0: vec4f }    // for one bone: what to add to the place, two edges of the smooth sheet there, and the same two as it was
+@group(0) @binding(0) var<storage, read> first: array<vec4u>;            // which corner of hers, where its terms begin, where what gives with other bones than its own, and where what gives to its edges
+@group(0) @binding(1) var<storage, read> bone: array<u32>;
+@group(0) @binding(2) var<storage, read> terms: array<Term>;
+@group(0) @binding(3) var<storage, read> bones: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> posed: array<vec4f>;
+@group(0) @binding(5) var<uniform> by: array<vec4f, 23>;
+@group(0) @binding(6) var<storage, read> gives: array<vec2u>;
+@group(0) @binding(7) var<storage, read> tilts: array<array<vec4u, 2>>;
+@group(0) @binding(8) var<storage, read> V: array<Corner>;
+@compute @workgroup_size(64) fn ease(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i + 1u >= arrayLength(&first)) { return; } let c = first[i].x; var more = vec3f(0.0); var u = vec3f(0.0); var v = vec3f(0.0); var u0 = vec3f(0.0); var v0 = vec3f(0.0);
+  for (var k = first[i].y; k < first[i + 1u].y; k++) { let b = bone[k] * 3u; let m = mat3x4f(bones[b], bones[b + 1u], bones[b + 2u]); let t = terms[k]; more += t.more * m; u += t.u * m; v += t.v * m; u0 += t.u0 * m; v0 += t.v0 * m; }
+  for (var k = first[i].z; k < first[i + 1u].z; k++) { let e = gives[k]; let g = (e.y >> 16u) & 255u; let w = by[g >> 2u][g & 3u]; if (abs(w) < 6.0) { continue; } let b = (e.y >> 24u) * 3u; more += vec4f(un16(e.x), un16(e.y).x, 0.0) * mat3x4f(bones[b], bones[b + 1u], bones[b + 2u]) * (w / 16384.0); }
+  if (first[i].w < first[i + 1u].w) { var d = array<vec3f, 4>(); for (var k = first[i].w; k < first[i + 1u].w; k++) { let e = tilts[k]; let w = by[e[1].z >> 2u][e[1].z & 3u]; if (abs(w) < 6.0) { continue; } let m = un16(e[0].y); let o = un16(e[1].x); d[0] += vec3f(un16(e[0].x), m.x) * w; d[1] += vec3f(m.y, un16(e[0].z)) * w; d[2] += vec3f(un16(e[0].w), o.x) * w; d[3] += vec3f(o.y, un16(e[1].y)) * w; }
+    let q = V[c]; let s = vec3f(f32(q.share & 1023u), f32((q.share >> 10u) & 1023u), f32((q.share >> 20u) & 1023u)) / 1024.0; let b = vec4u(q.bone & 255u, (q.bone >> 8u) & 255u, (q.bone >> 16u) & 255u, q.bone >> 24u) * 3u; let w0 = 1.0 - s.x - s.y - s.z; let m = mat3x4f(bones[b.x] * w0 + bones[b.y] * s.x + bones[b.z] * s.y + bones[b.w] * s.z, bones[b.x + 1u] * w0 + bones[b.y + 1u] * s.x + bones[b.z + 1u] * s.y + bones[b.w + 1u] * s.z, bones[b.x + 2u] * w0 + bones[b.y + 2u] * s.x + bones[b.z + 2u] * s.y + bones[b.w + 2u] * s.z);
+    u += vec4f(d[0], 0.0) * m / 4194304.0; v += vec4f(d[1], 0.0) * m / 4194304.0; u0 += vec4f(d[2], 0.0) * m / 4194304.0; v0 += vec4f(d[3], 0.0) * m / 4194304.0; }
+  let p = posed[c]; let is = cross(u, v); let out = cross(u0, v0); posed[c] = vec4f(p.xyz + more, bitcast<f32>(octa(un_octa(bitcast<u32>(p.w)) + is / max(length(is), 1e-20) - out / max(length(out), 1e-20)))); }
 `;
 // ---- the skirt (keel-swan's lib/tutu): the sheet drawn finer, then net and feathers hung from it ----
 export const SKIRT = COMMON + /* wgsl */`

@@ -48,6 +48,45 @@ def spots(items, V, order, meta):
         t = items[it['i']]; k = slice(it['base'], it['base'] + it['n']); old = order[k, 1]; at, p, n = tops.get(it['i'], every); q = np.c_[t['pos'][old], t['nor'][old] / 16384 * 700.]; d, j = cKDTree(np.c_[p, n * 700.]).query(q, k=5); w = np.maximum(1 / np.maximum(d[:, :4], 1) - 1 / np.maximum(d[:, 4:], 1), 1e-9) ** 1; w = w / w.sum(1)[:, None]; b = np.round(w * 255).astype(np.uint32); b[:, 0] += (255 - b.sum(1)).astype(np.uint32); j = (j + at).astype(np.uint32)
         near[k] = np.stack([j[:, 0] | j[:, 1] << 16, j[:, 2] | j[:, 3] << 16, b[:, 0] | b[:, 1] << 8 | b[:, 2] << 16 | b[:, 3] << 24], 1)
     print('spots', len(put)); o = np.zeros((len(put), 8), np.float32); o[:, 0] = put[:, 1]; o[:, 1:4] = put[:, 2:5]; u = o.view(np.uint32); u[:, 4] = put[:, 0].astype(np.uint32); u[:, 5] = put[:, 5].astype(np.uint32); return u, near
+def _give(k): return _given(k)                                                     # one of the things that give, in a process of its own
+DRAWN = 140                                                                        # how many times lib/supple draws the skin about her shoulders smooth
+def eased(V, order, items, G, who, part, first, ring, cuts, spot):
+    """The skin about her shoulders, drawn smooth (keel-swan's lib/supple), made ready beforehand. Drawing a sheet smooth is a sum over its corners, and each corner is a sum over her bones; so where a
+    corner ends up is a sum over her bones as well, whose terms never change. What is kept for a corner and each bone it feels: what to add to its place, and two edges of the sheet there, smooth and as it was, whose slopes say how far it has turned.
+    What gives (a breath, a muscle) is drawn smooth here too, and then turned as the corner itself is."""
+    from scipy import sparse
+    n = len(who); local = np.full(len(V), -1); local[who] = np.arange(n); out = np.unique(ring[local[ring] < 0]); local[out] = n + np.arange(len(out)); all_ = np.r_[who, out]; M = len(all_); count = np.diff(first); row = np.repeat(np.arange(n), count); e = local[ring]
+    A = sparse.csr_matrix((np.repeat(1 / (2 * np.maximum(count, 1)), count * 2), (np.repeat(row, 2), e.reshape(-1))), (n, M)); A = sparse.vstack([A, sparse.csr_matrix((np.ones(M - n), (np.arange(M - n), n + np.arange(M - n))), (M - n, M))]).tocsr()
+    def smooth(x):
+        for _ in range(DRAWN): x = A @ x
+        return x
+    x = np.concatenate([items[i]['pos'][order[all_[order[all_, 0] == i], 1]] for i in np.unique(order[all_, 0])]).astype(float); by_item = np.concatenate([np.flatnonzero(order[all_, 0] == i) for i in np.unique(order[all_, 0])]); y = np.empty_like(x); y[by_item] = x; x = y
+    v = V[all_]; bone = np.stack([v[:, 3] >> s & 255 for s in (0, 8, 16, 24)], 1).astype(np.int64); sh = np.stack([v[:, 4] >> s & 1023 for s in (0, 10, 20)], 1) / 1024; sh = np.c_[1 - sh.sum(1), sh]; here = np.unique(bone[sh > 0]); col = np.searchsorted(here, bone).clip(0, len(here) - 1); B = len(here)
+    W = np.zeros((M, B)); [np.add.at(W, (np.arange(M), col[:, c]), sh[:, c]) for c in range(4)]; X = (W[:, :, None] * np.c_[x, np.ones(M)][:, None, :]); m = np.r_[part / 1024, np.zeros(M - n)][:, None]
+    lost = np.c_[x - smooth(x), np.zeros(M)]; L = X * (1 - m)[:, :, None] + m[:, :, None] * (smooth(X.reshape(M, -1)).reshape(M, B, 4) + W[:, :, None] * lost[:, None, :])
+    want = np.zeros(len(V), bool); want[spot] = True
+    for c in cuts: want[c] = True
+    pick = np.flatnonzero(want[who]); put = []; names = []; firsts = [(0, 0)]; q = 0; slopes = []
+    before = X; W = W[:n]; X = X[:n]
+    for i in pick:
+        k = np.arange(first[i], first[i + 1]); nb = np.unique(e[k]); a, b = x[e[k, 0]] - x[i], x[e[k, 1]] - x[i]; nor = np.cross(a, b).sum(0); long = np.linalg.norm(nor)
+        nor = nor / max(long, 1e-9) if long > 1e-9 else np.array([0, 1., 0]); u = np.cross(nor, [1., 0, 0] if abs(nor[0]) < .7 else [0, 1., 0]); u /= np.linalg.norm(u); w = np.cross(nor, u); d = x[nb] - x[i]; c = np.linalg.pinv(np.stack([d @ u, d @ w], 1), rcond=1e-3); edge = np.concatenate([np.einsum('ck,kbd->cbd', c, l[nb] - l[i][None]) for l in (L, before)]); slopes += [(r, i, z, h) for r in (0, 1) for z, h in ((i, -c[r].sum()), *zip(nb, c[r]))]
+        D = L[i] - X[i]; heavy = np.abs(D[:, 3]) * 8000 + np.abs(L[i][:, 3]) * 200 + np.abs(edge[:, :, :3]).sum((0, 2)) * 100 + W[i] * 1e6; top = np.argsort(-heavy)[:8]; top = top[heavy[top] > 1]; rest = np.setdiff1d(np.arange(B), top); D[top[0]] += D[rest].sum(0); edge[:, top[0]] += edge[:, rest].sum(1)
+        put.append(np.concatenate([D[top], *(edge[z][top] for z in range(4))], 1)); names.append(here[top]); firsts[-1] = (who[i], q); q += len(top); firsts.append((0, q))
+    # What gives: its place goes with the rest of what gives, and what it does to the edges is kept by itself.
+    a = np.array(slopes); edges_of = [sparse.csr_matrix((a[a[:, 0] == r, 3], (a[a[:, 0] == r, 1].astype(int), a[a[:, 0] == r, 2].astype(int))), (n, M)) for r in (0, 1)]
+    inside = local[G[:, 0]]; mine = (inside >= 0) & (inside < n); other = [G[~mine]]; WM = np.zeros((M, B)); [np.add.at(WM, (np.arange(M), col[:, c]), sh[:, c]) for c in range(4)]; extra = []; place = np.full(n, -1); place[pick] = np.arange(len(pick))
+    def given(k):
+        r = G[(G[:, 7] == k) & (inside >= 0)]; g = np.zeros((M, 6)); np.add.at(g, local[r[:, 0]], r[:, 1:7]); gb = WM[:, :, None] * g[:, None, :3]; used = np.flatnonzero(np.abs(gb).max((0, 2)) > 0); gb = gb[:, used]; gb = (1 - m)[:, :, None] * gb + m[:, :, None] * smooth(gb.reshape(M, -1)).reshape(gb.shape)
+        s = g.copy(); s[:, :3] = gb.sum(1); ok = np.flatnonzero((np.abs(s[:n, :3]).max(1) >= 3) | (np.abs(s[:n, 3:]).max(1) >= 60)); ok = ok[want[who[ok]]]; t = np.concatenate([edges_of[r] @ l[:, :3] for l in (s, g) for r in (0, 1)], 1) * 256; f = np.flatnonzero((np.abs(t).max(1) >= 12) & (place >= 0))
+        # Where the skin about a corner follows other bones than it does, what gives there turns another way: the rest of it, bone by bone.
+        d = -W[:, :, None] * s[:n, None, :3]; d[:, used] += gb[:n]; i, b = np.nonzero((np.abs(d).max(2) >= 40) & (place >= 0)[:, None])
+        return np.c_[who[ok], np.round(s[ok]).astype(np.int64), np.full(len(ok), k)], np.c_[place[i], np.round(d[i, b]).astype(np.int64), np.full(len(i), k), here[b]], np.c_[place[f], np.round(t[f]).astype(np.int64), np.full(len(f), k)]
+    import multiprocessing as mp; global _given; _given = given
+    with mp.get_context('fork').Pool(4) as pool: done = pool.map(_give, np.unique(G[mine, 7]).tolist(), 1)
+    other += [d[0] for d in done]; extra = [d[1] for d in done]; tilt = np.concatenate([d[2] for d in done]); tilt = tilt[np.argsort(tilt[:, 0], kind='stable')]; begin2 = np.r_[0, np.cumsum(np.bincount(tilt[:, 0], minlength=len(pick)))]; tilt = np.stack([*(two(tilt[:, c], tilt[:, c + 1]) for c in range(1, 13, 2)), tilt[:, 13].astype(np.uint32), tilt[:, 13].astype(np.uint32)], 1); print('tilting:', len(tilt))
+    print('drawn smooth:', n, 'corners,', len(pick), 'of them sent,', q / max(len(pick), 1), 'bones each;', B, 'bones'); extra = np.concatenate(extra); extra = extra[np.argsort(extra[:, 0], kind='stable')]; begin = np.r_[0, np.cumsum(np.bincount(extra[:, 0], minlength=len(pick)))]; print('turning another way:', len(extra)); extra = np.stack([two(extra[:, 1], extra[:, 2]), two(extra[:, 3], extra[:, 4] | extra[:, 5] << 8)], 1)
+    return np.concatenate(other), np.c_[np.array(firsts), begin, begin2], extra, tilt, np.concatenate(names), np.concatenate(put)
 def main(folder, out):
     os.makedirs(out, exist_ok=True); d = kept.dancer(folder); look, more, head = kept.looks(folder, len(d['items'])); items = d['items']; parts = {}; meta = dict(mid=MID, eye=d['eye'].tolist(), head=head.tolist(), items=[])
     V = []; order = []; base = 0; gives = []; learn_of = []; learn = []; who_all = []; ring = []; first = [0]; part_w = []; edge_total = 0; cuts = {k: [] for k in range(4)}; learnt = {l[0]: l for l in d['learnt']}
@@ -80,20 +119,27 @@ def main(folder, out):
         if len(who):
             a, b, c = tri.astype(np.int64).T; e = np.concatenate([np.stack([a, b, c], 1), np.stack([b, c, a], 1), np.stack([c, a, b], 1)]); e = e[w[e[:, 0]] > 0]; e = e[np.argsort(e[:, 0], kind='stable')]; count = np.bincount(e[:, 0], minlength=n)[who]
             who_all.append(who + base); part_w.append(w[who]); ring.append(e[:, 1:] + base); first.extend((np.cumsum(count) + edge_total).tolist()); edge_total += len(e)
-        # Coarser cuts of the same corners: within 0.2, 0.7 and 2.5 mm.
-        whole = tri.reshape(-1); cuts[0].append(whole + base); f = np.ascontiguousarray(pos.astype(np.float32)); thin = matter[0] in (FEATHER, HAIR)
+        # Coarser cuts of the same corners: within 0.1, 0.2, 0.7 and 2.5 mm. Only corners that one of these keeps are sent.
+        whole = tri.reshape(-1); f = np.ascontiguousarray(pos.astype(np.float32)); thin = matter[0] in (FEATHER, HAIR)
         marks = np.ascontiguousarray(np.concatenate([nor / 16384, np.sqrt(np.maximum(l[:, :3], 0) / 4096), follows(bone, share)], 1).astype(np.float32))
-        for k, mm in ((1, .2), (2, .7), (3, 2.5)):
+        for k, mm in ((0, .1), (1, .2), (2, .7), (3, 2.5)):
             if thin: cuts[k].append(whole + base); continue
             o = np.zeros(whole.size, np.uint32); got = int(mo.simplify_with_attributes(o, whole.astype(np.uint32), f, marks, (WEIGHTS * mm * 32 / np.ptp(pos, 0).max()).astype(np.float32), target_index_count=12, target_error=mm * 32, options=mo.SIMPLIFY_ERROR_ABSOLUTE)); o = o[:got]; o2 = np.zeros(got, np.uint32); mo.optimize_vertex_cache(o2, o, got, n); cuts[k].append(o2 + base)
         meta['items'].append(dict(i=i, matter=int(matter[0]), base=base, n=n, cuts=[int(cuts[k][-1].size) for k in range(4)])); base += n
-    V = np.concatenate(V); order = np.concatenate(order); N = len(V); np.save(os.path.join(folder, 'order.npy'), order)
-    G = np.concatenate(gives); G = G[np.argsort(G[:, 0], kind='stable')]; start = np.zeros(N + 1, np.uint32); start[1:] = np.cumsum(np.bincount(G[:, 0], minlength=N)); lof = np.concatenate(learn_of); lid = np.full(N, 0xFFFFFFFF, np.uint32); lid[lof[:, 0]] = np.arange(len(lof)) | lof[:, 1] << 28
+    V = np.concatenate(V); order = np.concatenate(order); G = np.concatenate(gives); cuts = [np.concatenate(cuts[k]).astype(np.int64) for k in range(4)]; lof = np.concatenate(learn_of); learn = np.concatenate(learn)
+    spot, by = spots(items, V, order, meta); G, first, extra, tilt, bones, soft_ = eased(V, order, items, G, np.concatenate(who_all), np.concatenate(part_w), np.array(first), np.concatenate(ring).astype(np.int64), cuts, spot[:, 4])
+    # From here on, only the corners that are drawn or that light is worked out at.
+    kept_ = np.zeros(len(V), bool); kept_[spot[:, 4]] = True
+    for c in cuts: kept_[c] = True
+    new = np.cumsum(kept_) - 1; sizes = np.bincount(order[kept_, 0], minlength=len(items)); at = 0
+    for it in meta['items']: it['base'], it['n'] = at, int(sizes[it['i']]); at += it['n']
+    V, order, by = V[kept_], order[kept_], by[kept_]; N = len(V); np.save(os.path.join(folder, 'order.npy'), order); cuts = [new[c] for c in cuts]; spot[:, 4] = new[spot[:, 4]]
+    G = G[kept_[G[:, 0]]]; G[:, 0] = new[G[:, 0]]; G = G[np.argsort(G[:, 0], kind='stable')]; start = np.zeros(N + 1, np.uint32); start[1:] = np.cumsum(np.bincount(G[:, 0], minlength=N)); ok = kept_[lof[:, 0]]; lof, learn = lof[ok], learn.reshape(len(ok), -1)[ok]; lid = np.full(N, 0xFFFFFFFF, np.uint32); lid[new[lof[:, 0]]] = np.arange(len(lof)) | lof[:, 1] << 28
     small = lambda a: np.clip(np.round(a / 128), -127, 127).astype(np.int64) & 255       # a change of slope, 1/2^14 over 128
     parts['V'] = V; parts['start'] = start; parts['lid'] = lid; parts['gives'] = np.stack([two(G[:, 1], G[:, 2]), two(G[:, 3], G[:, 7] | small(G[:, 4]) << 8), (small(G[:, 5]) | small(G[:, 6]) << 8).astype(np.uint32)], 1)[:, :3]
-    parts['learn'] = i16(np.concatenate(learn)); parts['who'] = np.stack([np.concatenate(who_all), np.concatenate(part_w)], 1).astype(np.uint32); parts['first'] = np.array(first, np.uint32); parts['ring'] = np.concatenate(ring).astype(np.uint32)
-    for k in range(4): parts[f'cut{k}'] = np.concatenate(cuts[k]).astype(np.uint32)
-    parts['spots'], parts['by_spots'] = spots(items, V, order, meta)
+    parts['learn'] = i16(learn); parts['soft_first'] = np.stack([new[first[:, 0]].clip(0), first[:, 1], first[:, 2], first[:, 3]], 1).astype(np.uint32); parts['soft_bone'] = bones.astype(np.uint32); parts['soft'] = soft_.astype(np.float32); parts['soft_gives'] = extra; parts['soft_tilts'] = tilt; meta['soft'] = len(first) - 1
+    for k in range(4): parts[f'cut{k}'] = cuts[k].astype(np.uint32)
+    parts['spots'], parts['by_spots'] = spot, by
     # Hair: each strand a row of places along its middle, the strands in no order, so that any first part of them is thinner hair of the same shape.
     t = items[HAIR_ITEM]; p = t['pos']; m = (p[0::2] + p[1::2]) / 2; wide = np.linalg.norm(p[0::2] - p[1::2], axis=1); tr = t['tri']; a, b = tr.min(1) // 2, tr.max(1) // 2; link = np.zeros(len(m), bool); link[a[b == a + 1]] = True; ends = np.flatnonzero(~link); begins = np.r_[0, ends[:-1] + 1]; l = look[0][0::2]
     rng = np.random.default_rng(3); pick = rng.permutation(len(ends)); rows = []; seg = []; at = 0; mid = np.round(head[0]).astype(int); amount = []
