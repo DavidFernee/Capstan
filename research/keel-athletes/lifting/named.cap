@@ -7,6 +7,12 @@ export const int BENCH_HIGH=430*PER_MM;                               // the top
 export const int CHIN_BAR_HIGH=2300*PER_MM;
 export const int SEAT_LEAN=-64;                                       // the back of the leg press, degrees from upright
 export const int SEAT_HIGH=480*PER_MM;                                // the hips above the floor
+// How a bar bends: a round steel rod 28 mm through, 200 kilonewtons a square millimetre stiff, held at two places `half` mm either side of its middle, with a side's plates hung about 700 mm out. Its middle bows up and its ends hang
+// down, so in a deadlift the hands rise by all of bar_gives before the plates leave the floor. grams: bar and plates; the bar's own 20 kg is left out. All 1/32 mm, `x` mm from the middle, and how far below the hands.
+const int BAR_STIFF_=6034;const int PLATES_OUT_=700;                   // newton square metres; mm
+int side_newtons_(int grams){return m_max(grams-20000,0)*981/200000;}
+export int bar_hangs(int grams,int half,int x){int p=side_newtons_(grams);int a=PLATES_OUT_-half;int curve=p*a*1000/BAR_STIFF_;x=m_abs(x);if(x<=half){return 0-curve*(half*half-x*x)/2/1000000*PER_MM/1000;}int d=x-half;int e=m_min(d,a);int um=curve*half/1000*d/1000+p*e*e/1000*(3*a-e)/6/BAR_STIFF_;if(d>a){um+=p*a*a/2/BAR_STIFF_*(d-a)/1000;}return um*PER_MM/1000;}
+export int bar_gives(int grams,int half){return bar_hangs(grams,half,PLATES_OUT_);}
 // The nearest weight that a bar of 20 kg and pairs of plates can really make.
 export int near_plates(int grams){return 20000+m_max((grams-20000+1250)/2500,0)*2500;}
 export const int STRETCH_QUADS=0;export const int STRETCH_HAMSTRINGS=1;export const int STRETCH_CALF=2;export const int STRETCH_HIP=3;export const int STRETCH_CHEST=4;export const int STRETCH_TRICEPS=5;export const int STRETCHES=6;

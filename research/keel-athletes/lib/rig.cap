@@ -11,7 +11,7 @@ export struct At_ { P3 o;P3 x;P3 y;P3 z;
     P3 way(int a,int b,int c){return one_long(p3((self.x.x*a+self.y.x*b+self.z.x*c)>>4,(self.x.y*a+self.y.y*b+self.z.y*c)>>4,(self.x.z*a+self.y.z*b+self.z.z*c)>>4));}
 }
 export struct Stance { List<int> n;                  // 0 to 2 place of the hips in mm; 3 to 11 turns of pelvis, chest, head in degrees; then ways, twelve a side
-    // Turns are whole degrees in 3 to 11, and what is over, in 64ths of a degree, in 66 to 74, and in 75 how far the ankles roll to keep the soles level, thousandths; 76 and 77, how far the toes of the left and right foot are bent up at the ball, 64ths of a degree: a trunk that went round a degree at a time would jerk.
+    // Turns are whole degrees in 3 to 11, and what is over, in 64ths of a degree, in 66 to 74, and in 75 how far the ankles roll to keep the soles level, thousandths; 76 and 77, how far the toes of the left and right foot are bent up at the ball, 64ths of a degree; 78 and 79, how far a load draws the left and right shoulder out along its arm, 1/32 mm (`drawn_out`): a trunk that went round a degree at a time would jerk.
     void turns(int o,int yaw,int pitch,int roll){self.finely(o,yaw*64,pitch*64,roll*64);}
     void finely(int o,int yaw,int pitch,int roll){self.turn_(o*3,yaw);self.turn_(1+o*3,pitch);self.turn_(2+o*3,roll);}
     void turn_(int k,int v){self.n[3+k]=v/64;self.n[66+k]=v-v/64*64;}
@@ -31,10 +31,12 @@ export struct Stance { List<int> n;                  // 0 to 2 place of the hips
     void foot(int s,int x,int y,int z){self.way_(s,6,x,y,z);}
     void fingers(int s,int curl,int spread,int thumb){int o=12+s*27+21;self.n[o]=curl;self.n[o+1]=spread;self.n[o+2]=thumb;}       // thousandths: 0 straight, 1000 a fist
     void knee(int s,int x,int y,int z){self.way_(s,8,x,y,z);}         // which way a straight knee faces
+    // Hanging weights and long reaches pull collarbone and shoulder blade after the arm: down when it hangs, forward when it is in front. lib/limits stops it where people were measured to.
+    void drawn_out(int s,int by){self.n[78+s]=by;}
     P3 w(int s,int k){int o=12+s*27+k*3;return p3(self.n[o],self.n[o+1],self.n[o+2]);}
     int up;int on;                                  // up: how high the lower sole is off the ground, mm; on: the foot it is measured from, or -1 for whichever is lower
 }
-export Stance standing_pose(){Stance p=new Stance{n:new List<int>(78,0),up:0,on:-1};
+export Stance standing_pose(){Stance p=new Stance{n:new List<int>(80,0),up:0,on:-1};
     for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*52,-84,4);p.forearm(s,a*40,-88,22);p.hand(s,a*30,-90,24);p.palm(s,-a*92,-20,10);p.thigh(s,a*9,-99,2);p.shin(s,a*3,-99,-3);p.foot(s,a*20,0,98);p.knee(s,a*14,0,99);p.fingers(s,260,120,300);}return p;}
 export Stance stance_between(Stance a,Stance b,int i,int n){Stance p=new Stance{n:new List<int>(),on:b.on,up:a.up+(b.up-a.up)*i/n};for(int k=0;k<a.n.len();k+=1){p.n.push(a.n[k]+(b.n[k]-a.n[k])*i/n);}for(int k=0;k<9;k+=1){p.turn_(k,a.fine(k)+(b.fine(k)-a.fine(k))*i/n);}return p;}
 // Something round held in a hand: its middle, the way of its long axis, its thickness and half its length, 1/32 mm.
@@ -110,7 +112,7 @@ export Rig rigged_(Physique b,Stance p,At_ hd,List<int> working){
         P3 ua=one_long(p.w(s,0));P3 fa=one_long(p.w(s,1));P3 hn=one_long(p.w(s,2));P3 pm=one_long(p.w(s,3));
         // The shoulder rides up, in and forward or back as the arm rises.
         int rise=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);int sx=b.shoulder*h/2000;int sy=spine*338/1000-shoulder_drop(b)*h/1750;if(b.woman){sy=spine*326/1000-shoulder_drop(b)*h/1750;}
-        P3 so=ch.put(a*(sx-((sx*rise)>>20)*12/100),sy+((h*rise)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);
+        P3 so=ch.put(a*(sx-((sx*rise)>>20)*12/100),sy+((h*rise)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);if(p.n.len()>79){so=along_by(so,ua,p.n[78+s]);}
         P3 bend=across_both(fa,ua);int fold=whole_root_(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);P3 side=partly_to(ch.x,one_long(bend),m_clamp(fold/600,0,1024));if(fold<4000){side=ch.x;}
         At_ up=hung_(so,ua,one_long(side));r.upper.push(up);r.raise.push(rise);P3 eo=up.put(0,-r.arm,0);At_ fo=hung_(eo,fa,up.x);r.fore.push(fo);r.elbow.push(WHOLE-dot_(ua,fa));
         P3 wo=fo.put(0,-r.forearm,0);P3 hx=less_(pm);if(s==1){hx=pm;}r.hand.push(hung_(wo,hn,one_long(hx)));
