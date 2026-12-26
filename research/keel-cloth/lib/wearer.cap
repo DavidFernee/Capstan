@@ -255,9 +255,11 @@ void peak(Soup s,int mat,int rgb,int reach,int slope){
 void chin_strap(Soup s,int rgb){for(int q=-1;q<=1;q+=2){List<P3> l=new List<P3>();l.push(p3(100,17050,q*830));l.push(p3(-120,16400,q*800));l.push(p3(-480,15800,q*560));l.push(p3(-640,15560,0));for(int i=0;i<3;i+=1){int from=s.t.len();tube(s,CLOTH,rgb,l[i],l[i+1],38,38,5,true);bind_from(s,from,514);}}}
 // A brim all round, so far from the middle. shape: 1 turned up on the left, 2 down all round, 3 turned up in three places, 4 sloping down, further behind.
 void brim(Soup s,int mat,int rgb,int y,int reach,int shape){
-    int n=48;int r=5;int g=group(s);int g2=group(s);List<P3> p=new List<P3>();
+    int n=48;int r=5;int g=group(s);int g2=group(s);List<P3> p=new List<P3>();List<P3> under=new List<P3>();
     for(int i=0;i<=n;i+=1){int a=i*4096/n;int up=0;if(shape==1){int d=a;if(d>2048){d=4096-d;}up=1024-ease_n2((d-380)*1024/420);}if(shape==3){up=300+m_max(m_cos(a*3),0)*700/16384;}
+        // Its under side lies 2.5 mm below it, and where it is turned up, outside it.
+        int aside=25*m_clamp(up,0,1024)/1024;under.push(p3(aside*m_sin(a)/16384,aside-25,aside*m_cos(a)/16384));
         for(int e=0;e<=r;e+=1){int u=e*1024/r;int in_z=82;int in_x=105;int far=(reach-82)*u/1024;if(shape==4){up=0;}int flat_=far*(1024-up)/1024+far*up/1024*16/100;int rise=far*up/1024;int sag=0;if(shape==4){sag=far*300/1000+far*m_max(m_sin(a),0)/16384/4;}else if(up<200){sag=far*far*7/m_max(reach-82,1)/60;}p.push(p3((in_x+flat_)*m_sin(a)*10/16384,(y+rise-sag)*10,(in_z+flat_)*m_cos(a)*10/16384));}}
     for(int i=0;i<n;i+=1){for(int e=0;e<r;e+=1){P3 a=p[i*(r+1)+e];P3 b=p[(i+1)*(r+1)+e];P3 c=p[(i+1)*(r+1)+e+1];P3 d=p[i*(r+1)+e+1];bound(s,g,mat,rgb,a,514,0,b,514,0,c,514,0);bound(s,g,mat,rgb,a,514,0,c,514,0,d,514,0);
-        P3 dn=p3(0,-25,0);a=p_add(a,0,dn.y,0);b=p_add(b,0,dn.y,0);c=p_add(c,0,dn.y,0);d=p_add(d,0,dn.y,0);bound(s,g2,mat,rgb,a,514,0,c,514,0,b,514,0);bound(s,g2,mat,rgb,a,514,0,d,514,0,c,514,0);}}
+        P3 l=under[i];P3 o=under[i+1];a=p_add(a,l.x,l.y,l.z);b=p_add(b,o.x,o.y,o.z);c=p_add(c,o.x,o.y,o.z);d=p_add(d,l.x,l.y,l.z);bound(s,g2,mat,rgb,a,514,0,c,514,0,b,514,0);bound(s,g2,mat,rgb,a,514,0,d,514,0,c,514,0);}}
 }
