@@ -387,6 +387,9 @@ the first failing check determines the trap.
 
 | Instruction | Fields | Semantics and checks |
 |---|---|---|
+| `and_i`, `or_i`, `xor_i`, `not_i` | `dst, lhs, rhs`; `not_i`: `dst, src` | the bits of the two's complement integers (amendment 1, G2-1, as SPEC defines each operator). Labels and origin marks as for `add_i`. |
+| `shl_i`, `shr_i`, `ushr_i` | `dst, lhs, rhs` | `0 <= rhs <= 63`, else `invalid_shift`; `shl_i` stops with `integer_overflow` if `shr_i` of its result by `rhs` is not `lhs`; `shr_i` copies the sign bit in, `ushr_i` zeros. The count is an operand for labels (G2-1). |
+| `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_shl` | `dst, lhs, rhs` | the result modulo 2^64; `wrapping_shl` stops with `invalid_shift` as above (G2-1). |
 | `new_record` | `dst, desc, args` | Allocate a record of `desc` with fields initialised from `args` in order (types exact); `heap_exhausted` per section 7. |
 | `get_field` | `dst, obj, field` | `obj` a non-optional `ref D` (the lowering unwraps optionals first, as SPEC's `if (let …)` requires); field initialised; result type exact. |
 | `set_field` | `obj, field, src` | field mutable; `src` type exact. |
@@ -513,6 +516,7 @@ Source programs report a failed run-time check as `runtime check failed: <messag
 each entry is a message, a CWE identifier and a source location. `check_failed` carries
 an index into it, and every machine trap code maps to a fixed message and CWE (for
 example `integer_overflow` to the source runtime's overflow message and CWE-190/191,
+`invalid_shift` to CWE-1335,
 `index_out_of_bounds` to CWE-125/787 by access direction, `heap_exhausted` to CWE-400,
 `call_depth_exceeded` to CWE-674). The source-level output is therefore a function of
 the CCAM outcome, and the native backend reproduces it exactly.

@@ -978,6 +978,18 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         return ccam_m_any_int(c, f, g[0]) && ccam_m_any_int(c, f, g[1]) && ccam_m_any_int(c, f, g[2]);
     }
+    // Amendment 1, G2-1: bit operations and arithmetic modulo 2^64.
+    if (op == "and_i" || op == "or_i" || op == "xor_i" || op == "shl_i" || op == "shr_i" || op == "ushr_i" ||
+        op == "wrapping_add" || op == "wrapping_sub" || op == "wrapping_mul" || op == "wrapping_shl") {
+        if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
+        if (!ccam_m_regs_ok(c, f, g)) { return false; }
+        return ccam_m_any_int(c, f, g[0]) && ccam_m_any_int(c, f, g[1]) && ccam_m_any_int(c, f, g[2]);
+    }
+    if (op == "not_i") {
+        if (!ccam_m_shape(c, ins, 2, false, 0, false, false, false)) { return false; }
+        if (!ccam_m_regs_ok(c, f, g)) { return false; }
+        return ccam_m_any_int(c, f, g[0]) && ccam_m_any_int(c, f, g[1]);
+    }
     if (op == "eq_i" || op == "lt_i") {
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }

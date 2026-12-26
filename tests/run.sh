@@ -870,13 +870,18 @@ if out="$($PY "$ROOT/tests/test_ccam_m_strings.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M strings and run-time checks (step 2.3)" "$out"
 fi
-# CCAM migration plan steps 2.4 to 2.6 and 2.9: structs, lists, optionals, constants, enums and
-# closures in the one lowering, through the driver, against a build of each program, with
+# CCAM migration plan steps 2.4 to 2.7 and 2.9: structs, lists, optionals, constants, enums,
+# closures and bit operations in the one lowering, through the driver, against a build of each program, with
 # deliberately wrong lowerings as controls and what no step has opened yet refused.
 if out="$($PY "$ROOT/tests/test_ccam_m_data.py" 2>&1)"; then
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
-  bad "CCAM v0.2-M data (steps 2.4 to 2.6, 2.9)" "$out"
+  bad "CCAM v0.2-M data (steps 2.4 to 2.7, 2.9)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_bits_tests.cap" 2>&1)"; then
+  ok "v0.2-M bit operations and wrapping arithmetic (amendment 1, G2-1): values and traps against Python's integers"
+else
+  bad "CCAM v0.2-M bit operations (G2-1)" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"

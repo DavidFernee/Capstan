@@ -394,7 +394,7 @@ operands', read a byte string's bytes, or hand one to a sink:
 | | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
 | Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
 | Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
-| Scalars from input (I3, decision 19) | `bytes_at`, `bytes_len`, `bytes_eq`, `bytes_cmp` of any text but `trusted`, and arithmetic, `eq_i`, `lt_i` and `not_b` with a labelled operand: the result is labelled. A result may always carry the label, which only loses trust | `label_scalar` |
+| Scalars from input (I3, decision 19) | `bytes_at`, `bytes_len`, `bytes_eq`, `bytes_cmp` of any text but `trusted`, and arithmetic, bit operations (G2-1), `eq_i`, `lt_i` and `not_b` with a labelled operand: the result is labelled. A result may always carry the label, which only loses trust | `label_scalar` |
 | Positions (decision 19) | A labelled bound of `bytes_slice` only on `tainted`; a labelled index of `array_get`, `array_set` or `array_copy` only where the elements are labelled. An array's length is a plain `int` | `label_position` |
 | New bytes (§6, decision 11) | `bytes_from_byte` and `int_to_bytes` of a labelled integer only into `tainted`; of a plain one, into `trusted` or `tainted` | `label_result` |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |

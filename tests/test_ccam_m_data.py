@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Structs, lists, optionals, constants, enums and closures in the CCAM v0.2-M lowering
-(migration plan steps 2.4, 2.5, 2.6 and 2.9).
+"""Structs, lists, optionals, constants, enums, closures and bit operations in the CCAM
+v0.2-M lowering (migration plan steps 2.4 to 2.7 and 2.9).
 
 As tests/test_ccam_m_strings.py, whose driver and comparison this uses: the lowering
 (verification/ccam_lowering_m.cap) is run through tools/ccam_m_eval.cap and compared with a build
@@ -266,6 +266,25 @@ int twice(fn(int) -> int f, int x) { return f(f(x)); }
 """),
     "function_type_without_a_closure": main_of("    List<fn(int) -> int> l = new List<fn(int) -> int>();\n    if (l.len() > 0) { return call(l[0]); }\n    return 6;",
                                                "int call(fn(int) -> int f) { return f(1); }\n"),
+    "bits": main_of("""    int r = 0;
+    int x = 81985529216486895;
+    for (int i = 0; i < 64; i += 1) {
+        x = wrapping_add(wrapping_mul(x, 6364136223846793005), 1442695040888963407);
+        int n = (x >>> 58) & 63;
+        r = r ^ (x >> n) ^ wrapping_shl(~x, n) ^ (x >>> (63 - n));
+        r = wrapping_sub(r, (x | r) & 0xFFFF);
+        r = r ^ ((x >> 40) << (i % 40));
+    }
+    return (r >>> 56) ^ 3;"""),
+    "shift_edges": main_of("""    int least = -9223372036854775807 - 1;
+    if ((-1 << 63) != least || (least >> 63) != -1 || (least >>> 63) != 1 || (1 << 62) != 4611686018427387904) { return 1; }
+    return (5 << 0) + (-3 >> 1) + 7;"""),
+    "shift_overflow": failing("x = x\n        << 63;"),
+    "shift_overflow_negative": failing("x = -3 << 62;"),
+    "shift_left_count": failing("x = x << (l.len() + 61);"),
+    "shift_right_count": failing("x = x >> -l.len();"),
+    "shift_logical_count": failing("x = x >>> (64 * x);"),
+    "shift_wrapping_count": failing("x = wrapping_shl(x, 64 * x);"),
     "tree": main_of("""    T root = new T{key: 50, left: none, right: none};
     int x = 7;
     for (int i = 0; i < 40; i += 1) { x = (x * 109 + 89) % 101; add(root, x); }
@@ -340,6 +359,8 @@ MUTANTS = [
      "ccam_lower_m_less(l, width, n), begin, done", "ccam_lower_m_less(l, ccam_lower_m_plus(l, width, width), n), begin, done"),
     ("a list that is copied when it is pushed to",
      "    int cap = ccam_lower_m_unary(l, \"array_len\", \"int\", items);\n", "    int cap = ccam_lower_m_const_i(l, 0);\n"),
+    ("a shift count of 64 let through", "ccam_lower_m_const_i(l, 63), count, diag", "ccam_lower_m_const_i(l, 64), count, diag"),
+    (">>> that copies the sign", 'if (e.s == ">>>") { op = "ushr_i"; }', 'if (e.s == ">>>") { op = "shr_i"; }'),
     ("clear() that keeps the length", "    ccam_lower_m_set_length(l, 0, zero);\n", ""),
 ]
 
@@ -536,7 +557,7 @@ def main():
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.6, 2.9): %d programs written for a rule each, %d of two modules and %d generated ones"
+        print("pass  v0.2-M data (steps 2.4 to 2.7, 2.9): %d programs written for a rule each, %d of two modules and %d generated ones"
               " (%d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
               % (len(programs), len(modules), len(generated), ends["exit"], ends["check"], seed))
 

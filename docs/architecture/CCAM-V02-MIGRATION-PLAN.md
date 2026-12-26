@@ -108,8 +108,8 @@ question.
 | Feature (SPEC, DESIGN-MAP) | v0.2-M construct | Status |
 |---|---|---|
 | `int`, `bool`, `+ - * / %`, comparisons, `&&`/`||`, `if`, loops, calls, recursion | v0.1 instructions | Direct (the v0.1 lowering exists, `verification/ccam_lowering.cap`) |
-| Unary `-`, checked `<<` | `sub_i` from 0; `<<` as a checked multiplication loop, or a new instruction | `-` direct; `<<` blocked (P1, G2-1) |
-| `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | none | **Blocked (P1, G2-1)**: the profile has no bitwise or wrapping arithmetic; their label propagation follows decision 19 (G2-1 in #1100) |
+| Unary `-`, checked `<<` | `sub_i` from 0; `<<` as `wrapping_shl` and the source's check that `shr_i` undoes it | Direct; lowered (2.7) |
+| `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | `and_i`, `or_i`, `xor_i`, `not_i`, `shr_i`, `ushr_i`, `wrapping_*` (G2-1) | Direct; lowered (2.7). Labels propagate as through `add_i` (decision 19) |
 | `string` | `bytes trusted`; `len`, `at`, `slice`, `+`, `==`, `<` map to `bytes_*` | Direct |
 | `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19) |
 | `int_to_str` | `int_to_bytes` | The construct is direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); the lowering of `int_to_str` is still gated (step 2.14) |
@@ -383,6 +383,17 @@ Limits, each refused rather than lowered some other way, except the last two:
 - `new List<T>(n, v)` for n above the evaluator's array limit (2^31) is the evaluator's trap
   (`invalid_length` or `heap_exhausted`), where a build runs out of memory with CWE-400.
 - Overflow and division are still v0.1's traps without a message, as step 2.3 records.
+
+**Step 2.7 (26 December 2026): bit operations.** The profile has G2-1's eleven instructions, in the
+validator, the label checker, the evaluator and the schema: `and_i`, `or_i`, `xor_i`, `not_i`,
+`shl_i`, `shr_i`, `ushr_i` and the four `wrapping_*`. They are an addition within `ccam-0.2-m`, as
+the instructions of group 1 were: no earlier instruction changes. The lowering checks a shift's
+count with the source's own check (CWE-1335), and lowers `<<` as `wrapping_shl` followed by the
+source's check that shifting back gives the operand (`integer overflow in <<`, CWE-190), so that
+both stop with the source's message and line; `shl_i` is in the profile and not yet used.
+`verification/ccam_m_bits_tests.cap` holds vectors computed with Python's integers, and
+`tests/test_ccam_m_data.py` compares programs with their builds. The evaluator before step 2.2
+(`tests/ccam/eval-base/`) stays the base of the speed test, whose programs use none of these.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

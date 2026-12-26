@@ -7,8 +7,8 @@
 // instruction and by running both (M-SUB-01); the v0.1 path is kept only as that cross-check.
 // Beyond it, what v0.1 has no place for: byte strings, run-time checks with the source's
 // diagnostics, each function's module and whether other modules may call it, and the v0.2-M
-// validator as the last word on the document. Steps 2.4 to 2.6 and 2.9 add structs, lists,
-// optionals, constants, enums and closures (below, "Data"); later steps (maps, effects) extend it
+// validator as the last word on the document. Steps 2.4 to 2.7 and 2.9 add structs, lists,
+// optionals, constants, enums and closures (below, "Data") and bit operations; later steps (maps, effects) extend it
 // here.
 //
 // Module identity (Q-M1; amendment 1, G2-4c). A function's module is the module of the file
@@ -90,6 +90,11 @@ export const string CCAM_LOWER_M_MSG_LIST_SIZE = "list size in new List<T>(n, v)
 export const int CCAM_LOWER_M_CWE_READ = 125;
 export const int CCAM_LOWER_M_CWE_WRITE = 787;
 export const int CCAM_LOWER_M_CWE_SIZE = 789;
+// The run-time checks of the shifts.
+export const string CCAM_LOWER_M_MSG_SHIFT = "shift count outside 0..63";
+export const string CCAM_LOWER_M_MSG_SHL = "integer overflow in <<";
+export const int CCAM_LOWER_M_CWE_SHIFT = 1335;
+export const int CCAM_LOWER_M_CWE_OVERFLOW = 190;
 // The largest n in new List<T>(n, v): 2^44 (CAP_LIST_FILL_MAX). The evaluator's arrays stop
 // earlier, at CCAM_M_MAX_LENGTH, with its own trap (docs/architecture/CCAM-V02-MIGRATION-PLAN.md).
 const int CCAM_LOWER_M_LIST_MAX = 0x100000000000;
@@ -653,6 +658,51 @@ int ccam_lower_m_string_method(CCAMMLower l, Node e) {
     }
     ccam_lower_m_err(l, "unsupported_string_method");
     return -1;
+}
+
+// ---- Bit operations and wrapping arithmetic (step 2.7) ----
+
+// The source's check of a shift count.
+void ccam_lower_m_check_shift(CCAMMLower l, Node e, int count) {
+    int diag = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_SHIFT, CCAM_LOWER_M_CWE_SHIFT);
+    ccam_lower_m_check_not_lt(l, count, ccam_lower_m_const_i(l, 0), diag);
+    ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 63), count, diag);
+}
+
+// a & b, a | b, a ^ b, a << n, a >> n, a >>> n, both operands evaluated. `<<` is the shift modulo
+// 2^64 and then the source's check that shifting back gives a, whose message names the operator.
+int ccam_lower_m_bits(CCAMMLower l, Node e, int a, int b) {
+    string op = "and_i";
+    if (e.s == "|") { op = "or_i"; }
+    if (e.s == "^") { op = "xor_i"; }
+    if (e.s == ">>") { op = "shr_i"; }
+    if (e.s == ">>>") { op = "ushr_i"; }
+    if (e.s == "<<") { op = "wrapping_shl"; }
+    bool shift = e.s == "<<" || e.s == ">>" || e.s == ">>>";
+    if (shift) { ccam_lower_m_check_shift(l, e, b); }
+    int r = ccam_lower_m_op(l, op, "int", a, b);
+    if (e.s == "<<") {
+        int back = ccam_lower_m_op(l, "shr_i", "int", r, b);
+        ccam_lower_m_emit_check(l, ccam_lower_m_op(l, "eq_i", "bool", back, a), ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_SHL, CCAM_LOWER_M_CWE_OVERFLOW));
+    }
+    return r;
+}
+
+// wrapping_add(a, b), wrapping_sub, wrapping_mul and wrapping_shl.
+int ccam_lower_m_wrapping(CCAMMLower l, Node e) {
+    if (e.kids.len() != 2 || !(e.s == "wrapping_add" || e.s == "wrapping_sub" || e.s == "wrapping_mul" || e.s == "wrapping_shl")) {
+        ccam_lower_m_err(l, "unsupported_or_unknown_function_call");
+        return -1;
+    }
+    int a = ccam_lower_m_expr(l, e.kids[0]);
+    int b = ccam_lower_m_expr(l, e.kids[1]);
+    if (a < 0 || b < 0) { return -1; }
+    if (l.types[a] != "int" || l.types[b] != "int") {
+        ccam_lower_m_err(l, "operand_type_mismatch");
+        return -1;
+    }
+    if (e.s == "wrapping_shl") { ccam_lower_m_check_shift(l, e, b); }
+    return ccam_lower_m_op(l, e.s, "int", a, b);
 }
 
 // ---- Data (steps 2.4 to 2.6 and 2.9) ----
@@ -1263,6 +1313,15 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
         int zero = ccam_lower_m_const_i(l, 0);
         return ccam_lower_m_op(l, "sub_i", "int", zero, operand);
     }
+    if (e.k == N_BNOT) {
+        int operand = ccam_lower_m_expr(l, e.kids[0]);
+        if (operand < 0) { return -1; }
+        if (type != "int" || l.types[operand] != "int") {
+            ccam_lower_m_err(l, "invalid_integer_complement_ast");
+            return -1;
+        }
+        return ccam_lower_m_unary(l, "not_i", "int", operand);
+    }
     if (e.k == N_NOT) {
         if (e.kids.len() != 1 || type != "bool") {
             ccam_lower_m_err(l, "invalid_boolean_negation_ast");
@@ -1274,6 +1333,7 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     }
     if (e.k == N_CALL) {
         if (!l.function_indices.has(e.s)) {
+            if (e.s.len() > 9 && e.s.slice(0, 9) == "wrapping_") { return ccam_lower_m_wrapping(l, e); }
             string gated = ccam_lower_m_gated(e);
             if (gated != "") {
                 ccam_lower_m_err(l, gated);
@@ -1354,6 +1414,9 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
         if (operand != "int") {
             ccam_lower_m_err(l, "unsupported_binary_operator");
             return -1;
+        }
+        if (e.s == "&" || e.s == "|" || e.s == "^" || e.s == "<<" || e.s == ">>" || e.s == ">>>") {
+            return ccam_lower_m_bits(l, e, left, right);
         }
         string op = "";
         bool negate = false;

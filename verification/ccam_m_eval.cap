@@ -619,6 +619,18 @@ const int CCAM_M_OP_BOX = 46;
 const int CCAM_M_OP_CONST_NONE = 47;
 const int CCAM_M_OP_CHECK = 48;
 const int CCAM_M_OP_EFFECT = 49;
+// Amendment 1, G2-1: the two-operand ones are the first to the last of AND_I to WRAPPING_SHL.
+const int CCAM_M_OP_AND_I = 50;
+const int CCAM_M_OP_OR_I = 51;
+const int CCAM_M_OP_XOR_I = 52;
+const int CCAM_M_OP_SHL_I = 53;
+const int CCAM_M_OP_SHR_I = 54;
+const int CCAM_M_OP_USHR_I = 55;
+const int CCAM_M_OP_WRAPPING_ADD = 56;
+const int CCAM_M_OP_WRAPPING_SUB = 57;
+const int CCAM_M_OP_WRAPPING_MUL = 58;
+const int CCAM_M_OP_WRAPPING_SHL = 59;
+const int CCAM_M_OP_NOT_I = 60;
 
 int ccam_m_opcode(string op) {
     if (op == "const_i") { return CCAM_M_OP_CONST_I; }
@@ -670,6 +682,17 @@ int ccam_m_opcode(string op) {
     if (op == "const_none") { return CCAM_M_OP_CONST_NONE; }
     if (op == "check") { return CCAM_M_OP_CHECK; }
     if (op == "effect") { return CCAM_M_OP_EFFECT; }
+    if (op == "and_i") { return CCAM_M_OP_AND_I; }
+    if (op == "or_i") { return CCAM_M_OP_OR_I; }
+    if (op == "xor_i") { return CCAM_M_OP_XOR_I; }
+    if (op == "shl_i") { return CCAM_M_OP_SHL_I; }
+    if (op == "shr_i") { return CCAM_M_OP_SHR_I; }
+    if (op == "ushr_i") { return CCAM_M_OP_USHR_I; }
+    if (op == "wrapping_add") { return CCAM_M_OP_WRAPPING_ADD; }
+    if (op == "wrapping_sub") { return CCAM_M_OP_WRAPPING_SUB; }
+    if (op == "wrapping_mul") { return CCAM_M_OP_WRAPPING_MUL; }
+    if (op == "wrapping_shl") { return CCAM_M_OP_WRAPPING_SHL; }
+    if (op == "not_i") { return CCAM_M_OP_NOT_I; }
     return 0;
 }
 
@@ -980,6 +1003,15 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
     }
     if (op == CCAM_M_OP_EFFECT) { return ccam_m_exec_effect(m, ins); }
     // The validator admits nothing else; reaching here is a defect in one of the two.
+    if (op >= CCAM_M_OP_AND_I && op <= CCAM_M_OP_WRAPPING_SHL) {
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        return ccam_m_exec_bits(m, op, g[0], ccam_m_get(m, g[1]).i, ccam_m_get(m, g[2]).i);
+    }
+    if (op == CCAM_M_OP_NOT_I) {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        ccam_m_put(m, g[0], ccam_m_vint(~ccam_m_get(m, g[1]).i));
+        return true;
+    }
     return ccam_m_fault(m, "invalid_instruction");
 }
 
@@ -1011,6 +1043,27 @@ export List<int> ccam_m_decimal(int n) {
     if (n < 0) { out.push('-'); }
     for (int i = rev.len() - 1; i >= 0; i -= 1) { out.push(rev[i]); }
     return out;
+}
+
+// Amendment 1, G2-1, as SPEC defines each operator: a shift count is 0..63 (invalid_shift), shl_i
+// stops if it loses a bit or changes the sign (integer_overflow), and the wrapping ones never stop
+// for their result. `count` is the second operand of any of them.
+bool ccam_m_exec_bits(CCAMMMachine m, int op, int dst, int a, int count) {
+    bool shift = op == CCAM_M_OP_SHL_I || op == CCAM_M_OP_SHR_I || op == CCAM_M_OP_USHR_I || op == CCAM_M_OP_WRAPPING_SHL;
+    if (shift && (count < 0 || count > 63)) { return ccam_m_fault(m, "invalid_shift"); }
+    int r = 0;
+    if (op == CCAM_M_OP_AND_I) { r = a & count; }
+    if (op == CCAM_M_OP_OR_I) { r = a | count; }
+    if (op == CCAM_M_OP_XOR_I) { r = a ^ count; }
+    if (op == CCAM_M_OP_SHR_I) { r = a >> count; }
+    if (op == CCAM_M_OP_USHR_I) { r = a >>> count; }
+    if (op == CCAM_M_OP_WRAPPING_ADD) { r = wrapping_add(a, count); }
+    if (op == CCAM_M_OP_WRAPPING_SUB) { r = wrapping_sub(a, count); }
+    if (op == CCAM_M_OP_WRAPPING_MUL) { r = wrapping_mul(a, count); }
+    if (op == CCAM_M_OP_SHL_I || op == CCAM_M_OP_WRAPPING_SHL) { r = wrapping_shl(a, count); }
+    if (op == CCAM_M_OP_SHL_I && (r >> count) != a) { return ccam_m_fault(m, "integer_overflow"); }
+    ccam_m_put(m, dst, ccam_m_vint(r));
+    return true;
 }
 
 bool ccam_m_exec_array_copy(CCAMMMachine m, List<int> g) {
