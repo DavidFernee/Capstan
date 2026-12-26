@@ -1,0 +1,77 @@
+// Keel hair: face. Where hair grows on an athlete's head: its line, its colour in the skin, the brows, and stubble.
+//
+//   roots_painted(head,sculptor,cut_,natural_brows(),250);                  after their `paint_head`: the skin under all of it. 250: how dark a shaven jaw is, thousandths
+//   Carved c=face_hair_on(head,sculptor,clay,natural_brows(),8,rgb,0,seed);  brows, and stubble 0.8 mm long
+//
+// Hair laid on bare skin looks stuck on. Close to its roots skin is darker, and at its edge hair is thin, short and far apart, so that one runs into the
+// other: `grows_in` says how far within its edge a place is, and the skin, the hairs of the head and their thinning out all go by that one line.
+// Brows are drawn hair by hair, each out of the skin, in short pieces, so that a face that is moved afterwards takes them with it.
+// Which way brow hairs lie at each place is from general knowledge of brows; their sizes and numbers are judged by eye.
+export struct Brows { int full;int straight;int down; }                  // full: how thick and how many, percent; straight: how much of the arch is taken out, percent; down: how much nearer the eyes, tenths of a millimetre
+export Brows natural_brows(){return new Brows{full:100,straight:0,down:0};}
+export Brows full_brows(){return new Brows{full:135,straight:55,down:10};}
+// How far within the edge of the hair a place is, tenths of a millimetre, less than nothing outside it. x, y and z as the sculptor's tenths. The line is
+// the face's own, but for what the cut does: set back over the temples, and as wide before the ears as a barber leaves it, cut off level.
+export int grows_in(Sculptor s,Haircut c,int x,int y,int z){
+    int f=z+FORE;int out_=m_abs(x);int in_=within_hair(s.face.who.mane,s.l.seed,spot(-tenths(f),tenths(y),tenths(x)),f,y,out_);
+    if(c.temples>0&&f>0&&y>100){int a=turn_of(f,out_);int d=m_abs(a-480);int much=m_clamp((420-d)*1024/300,0,1024);much=much*much/1024*(3072-2*much)/1024;in_-=c.temples*much/1024;}
+    bool falls=s.face.who.mane.style==TIED_BACK||s.face.who.mane.style>=FALLING;
+    if(!falls&&f>60&&f<460&&y<130){int low=-190;if(c.burns!=0){low=c.burns;}int ahead=322+m_max(y-low,0)*22/100-f;in_=m_max(in_,m_min(ahead,y-low));if(y<low){in_=m_min(in_,y-low);}}
+    return in_;
+}
+bool on_ear(int x,int y,int z){return m_abs(x)>715&&z<75&&z> -190&&y<290&&y> -330;}
+// How dark hair makes the skin that it grows from, thousandths: by how long it is there, for much more is seen through hair a few millimetres long.
+int under_hair(Sculptor s,Haircut c,int x,int y,int z){
+    if(y< -650||on_ear(x,y,z)){return 0;}int in_=grows_in(s,c,x,y,z);if(in_<= -15){return 0;}int long_=c.long_at(16572+m_max(y,-600)*1180/1010,turn_of(z+FORE+300,x));int full=m_clamp(330+long_*26/10,330,900);return full*m_min((in_+15)*1024/170,1024)/1024;}
+// ---- brows ----
+// The middle of a brow from its inner end to its outer, by the face's own bones.
+List<Spot> brow_line(Sculptor s,Brows b,int sd){
+    Face_ f=s.face;Shaping h=f.who.shape;int high=BROW_AT+h.brow_high/2-slack(f.who)*14/100-b.down;int flat=100-b.straight;int arch=h.brow_arch*flat/100;int tilt=h.brow_tilt*flat/100;int mid=16*(100-flat)/100;
+    return curve(way4(f.at(930+h.ridge,150+high+mid,(98+h.brow_gap)*sd,0),f.at(915+h.ridge,176+high+tilt/6,(250+h.brow_gap/2)*sd,0),f.at(868+h.ridge,184+high+arch*2/3+tilt/2-mid,390*sd,0),f.at(800+h.ridge/2,164+high+arch/2+tilt,520*sd,0)),24);}
+// Half as high as it is, tenths, so far along: blunt at the inner end, fullest a third of the way, and drawn out to a point.
+int brow_half(Sculptor s,Brows b,int t){int h=40;if(t<220){h=24+t*16/220;}else if(t>480){h=40-(t-480)*31/544;}return h*(140+s.face.who.shape.brow_thick)/140*b.full/100;}
+int under_brow(Sculptor s,Brows b,List<Spot> line,int x,int y,int z){
+    int f=z+FORE;int out_=m_abs(x);int last=line.len()-1;if(f<600||out_<40||out_>620||y<60||y>420){return 0;}int best=1<<40;int at_=0;for(int i=0;i<=last;i+=1){int dx=out_-m_abs(line[i].z);int dy=y-line[i].y;int d=dx*dx*2+dy*dy;if(d<best){best=d;at_=i;}}
+    int half=brow_half(s,b,at_*1024/last);int off=m_abs(y-line[at_].y);int side=m_abs(out_-m_abs(line[at_].z));int in_=m_clamp((half+6-off)*1024/m_max(half,1),0,1024)*m_clamp((40-side)*30,0,1024)/1024;return in_*m_min(330+b.full*2,620)/1024;}
+// The third number of each corner of a painted head: how much hair darkens it. Lips are left as they are.
+export void roots_painted(Cast m,Sculptor s,Haircut c,Brows b,int shadow){
+    Carved f=m.f;At_ h=s.f;int u=s.u;int long_=s.face.who.shape.face_long;List<Spot> left=brow_line(s,b,1);List<Spot> right=brow_line(s,b,-1);
+    for(int i=0;i<f.pos.len();i+=3){if(f.grain[i+1]>0){continue;}P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u;
+        int dark=under_hair(s,c,x,y,z);if(shadow>0&&y<250){dark=m_max(dark,bearded(x,y,z+FORE,long_)*shadow/1000);}List<Spot> line=left;if(x<0){line=right;}f.grain[i+2]=m_max(dark,under_brow(s,b,line,x,y,z));}
+}
+struct Pen_ { Carved f;int part;int seed;int n;int grey;int u;
+    int d(int k){self.n+=1;return dice(self.n*13+k,self.seed);}
+    int j(int k,int size){return (self.d(k)-512)*size/512;}
+    void hair(List<P3> l,P3 off,int wide){ribbon_(self.f,self.part,l,off,wide,300+self.d(3)*500/1024,self.grey);}
+}
+P3 lifted(Felt c,P3 p,int over){for(int t=0;t<2;t+=1){c.feel(p.x,p.y,p.z);if(c.d>=over){return p;}int l=m_max(whole_root_(c.gx*c.gx+c.gy*c.gy+c.gz*c.gz),64);int go=over-c.d;p=p3(p.x+c.gx*go/l,p.y+c.gy*go/l,p.z+c.gz*go/l);}return p;}
+// Brows and stubble, out of the skin of a finished head. stubble: how long, tenths of a millimetre, 0 for shaven.
+export Carved face_hair_on(Cast head,Sculptor s,Clay c,Brows b,int stubble_,int rgb,int grey,int seed){
+    Carved f=carved();int part=f.part(OF_HAIR,rgb,seed);f.parts[part].seed=seed;At_ h=s.f;int u=s.u;Pen_ e=new Pen_{f:f,part:part,seed:seed+5,n:0,grey:grey,u:u};Felt skin=felt(c,p3(h.o.x-6000,h.o.y-6000,h.o.z-6000),p3(h.o.x+6000,h.o.y+6000,h.o.z+6000),64);c.choose(h.o.x,h.o.y,h.o.z,5000);
+    for(int sd=-1;sd<=1;sd+=2){brow_on(e,s,c,skin,b,sd);}
+    if(stubble_>0){stubble_on(e,head,s,skin,stubble_);}
+    size_up(f);return f;
+}
+void brow_on(Pen_ e,Sculptor s,Clay c,Felt skin,Brows b,int sd){
+    List<Spot> line=brow_line(s,b,sd);int last=line.len()-1;int u=s.u;At_ h=s.f;int many=620*(150+s.face.who.shape.brow_thick)/150*b.full/100;
+    for(int i=0;i<many;i+=1){int t=e.d(1);if(t>700&&e.d(2)<(t-700)*2){t=e.d(3)*7/10;}if(t<150&&e.d(4)>380+t*4){continue;}
+        int q=m_min(t*last/1024,last-1);int g=t*last-q*1024;Spot a=line[q];Spot z=line[q+1];int half=brow_half(s,b,t);int v=(e.d(5)+e.d(6)-1024);v=v*(1300-m_abs(v)*3/10)/1024;                              // up it, -1024 to 1024: thickest along the middle
+        int y=a.y+(z.y-a.y)*g/1024+v*half/1024;int x=a.x+(z.x-a.x)*g/1024;int out_=a.z+(z.z-a.z)*g/1024+(e.j(7,14)-v*half/3072)*sd;
+        P3 p=s.at_spot(spot(x-60,y,out_));for(int k=0;k<8;k+=1){int d=c.look(p.x,p.y,p.z);p=along_by(p,h.z,-d/FINE_*9/10);}
+        // Which way it lies, 4096ths of a turn up from straight outwards: up at the inner end, over at the outer; those below lean up and those above lean down, and meet along a ridge.
+        int inner=m_clamp((330-t)*1024/330,0,1024);int lie=(260-t*330/1024)*(1024-inner)/1024+720*inner/1024-v*(200-inner*90/1024)/1024+e.j(8,110);int slope=(z.y-a.y)*650/m_max(m_abs(z.z-a.z),1);lie+=m_clamp(slope,-330,330)*(1024-inner)/1024;
+        int long_=(50+m_min(t,320)*34/320-m_max(t-620,0)*30/404)*(800+e.d(11)*4/10)/1000*u/10;P3 at_=p;List<P3> l=new List<P3>();l.push(p);int turn_=lie;int pieces=4;
+        for(int k=0;k<pieces;k+=1){P3 w=s.way_(spot(-(20000-k*8000),m_sin(turn_)*4,m_cos(turn_)*4*sd));at_=lifted(skin,along_by(at_,w,long_/pieces),3+k*2);l.push(at_);turn_-=45+inner*50/1024;}
+        e.hair(l,h.z,u*13/100);}
+}
+// Stubble: each hair its own length, down the cheeks and forward under the jaw, as many to the square centimetre as there are.
+void stubble_on(Pen_ e,Cast head,Sculptor s,Felt skin,int tenths_){
+    Carved m=head.f;At_ h=s.f;int u=s.u;int long_=s.face.who.shape.face_long;int nt=m.of_.len();
+    for(int t=0;t<nt;t+=1){int a=m.tri[t*3]*3;int b=m.tri[t*3+1]*3;int c=m.tri[t*3+2]*3;if(m.grain[a+1]>0){continue;}P3 p=p3(m.pos[a],m.pos[a+1],m.pos[a+2]);P3 q=h.back(p);if(q.y>250*u/10||q.z< -200*u/10){continue;}int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u;int grows=bearded(x,y,z+FORE,long_);if(grows<60){continue;}
+        // So many hairs to a square centimetre, by the size of the piece of skin, 1/32 mm.
+        int ax=m.pos[b]-p.x;int ay=m.pos[b+1]-p.y;int az=m.pos[b+2]-p.z;int bx=m.pos[c]-p.x;int by=m.pos[c+1]-p.y;int bz=m.pos[c+2]-p.z;int g1=ay*bz-az*by;int g2=az*bx-ax*bz;int g3=ax*by-ay*bx;int area=whole_root_(g1*g1+g2*g2+g3*g3)/2;int thick_=55;if(y> -640&&y< -350&&m_abs(x)<330){thick_=95;}if(y< -760&&m_abs(x)<260){thick_=85;}
+        int chance=area*thick_*grows/1000;if(e.d(6)*100>chance){continue;}                      // 32 x 32 x 100 to the square centimetre, against 1024 x 100
+        int r1=e.d(7);int r2=e.d(8);if(r1+r2>1023){r1=1023-r1;r2=1023-r2;}p=p3(p.x+((m.pos[b]-p.x)*r1+(m.pos[c]-p.x)*r2)/1024,p.y+((m.pos[b+1]-p.y)*r1+(m.pos[c+1]-p.y)*r2)/1024,p.z+((m.pos[b+2]-p.z)*r1+(m.pos[c+2]-p.z)*r2)/1024);
+        skin.feel(p.x,p.y,p.z);if(m_abs(skin.d)>PER_MM/4){continue;}                         // in the crease of the jaw the piece of skin is not quite where the skin is
+        P3 n=p3(m.nor[a]*64,m.nor[a+1]*64,m.nor[a+2]*64);P3 w=one_long(partly_to(n,h.way(e.j(1,16000)-q.x/8,-60000,e.j(2,16000)-6000),620));int l=m_max(tenths_*u/10*(500+e.d(9)/2)/1000,6);List<P3> k=new List<P3>();k.push(p);k.push(lifted(skin,along_by(p,w,l),2));e.hair(k,n,m_max(u*17/100,4));}
+}
