@@ -1,22 +1,34 @@
 // Native backend differential test: the crypto builtins. tests/run.sh builds this with
-// both backends: hashes must match, a password record made by either build must verify
+// both backends: hashes must be the expected ones, a password record made by either build must verify
 // in the other, and both must agree on every malformed record.
-//   crypto hash FILE        hash of each line of FILE, escaped as escape_json() does
+//   crypto hash FILE WANT   for each line of FILE, escaped as escape_json() does: is its hash the same line
+//                           of WANT, does hash_verify() accept it, and does it accept a longer line? (A digest
+//                           of input may only be compared, decision 14b, so none is printed. WANT comes from
+//                           another implementation: hashlib, or crypto_hashes.cap run by stage 0.)
 //   crypto make PASSWORD    a new password record
 //   crypto verify PASSWORD RECORD
 //   crypto records          verify_password and needs_rehash on malformed records
 int main() {
     List<Tainted> a = args(8, 4096, 65536);
-    if (a.len() == 2 && a[0] == "hash") {
+    if (a.len() == 3 && a[0] == "hash") {
         Tainted? arg_file_1 = none;
         if (let arg_dir_1 = host_arg_parent(1, "read")) { if (let arg_name_1 = arg_name(1)) { arg_file_1 = dir_read(arg_dir_1, arg_name_1, 1048576); } }
+        Tainted? arg_file_2 = none;
+        if (let arg_dir_2 = host_arg_parent(2, "read")) { if (let arg_name_2 = arg_name(2)) { arg_file_2 = dir_read(arg_dir_2, arg_name_2, 1048576); } }
+        Tainted want = taint("");
+        if (let given = arg_file_2) { want = given; } else { return 1; }
         if (let src = arg_file_1) {
             Tainted int start = 0;
+            Tainted int from = 0;
             Tainted int size = src.len();
             for (Tainted int i = 0; i <= size; i += 1) {
                 if (i == size || text_byte(src, i) == 10) {
                     string line = escape_json(text_part(src, start, i));
-                    println(hash(line) + " " + to_text(hash_verify(line, hash(line))) + " " + to_text(hash_verify(line + "x", hash(line))));
+                    Tainted int to = text_find(want, taint("\n"), from);
+                    if (to < 0) { to = want.len(); }
+                    bool same = hash(line) == escape_json(text_part(want, from, to));
+                    println(to_text(same) + " " + to_text(hash_verify(line, hash(line))) + " " + to_text(hash_verify(line + "x", hash(line))));
+                    from = to + 1;
                     start = i + 1;
                 }
             }

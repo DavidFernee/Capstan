@@ -1,0 +1,19 @@
+// expect: what is derived from input (by hash(), arithmetic, or a byte's value) reaches
+// Decision 14b, R1 and R2 of CCAM-V02-M-AMENDMENT-1. A digest made into hexadecimal and validated again. No validator takes the mark off.
+string hexed(string d) {
+    string o = "";
+    for (int i = 0; i < d.len(); i += 1) {
+        o = o + "0123456789abcdef".slice(d.at(i) & 15, (d.at(i) & 15) + 1);
+    }
+    return o;
+}
+int main() {
+    if (let l = read_line(80)) {
+        if (let name = validate_ident(l)) {
+            if (let v = validate_ident(taint(hexed(hash(name))))) {
+                println(v);
+            }
+        }
+    }
+    return 0;
+}

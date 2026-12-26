@@ -9,7 +9,8 @@ build with an independent reference instead (hashlib, as stage 0 also uses), thr
 builtins as a program calls them (tests/native/crypto.cap):
 
 1. hash() of 230 generated lines (lengths 0 to 3,000) and of one million 'a's is
-   "cap1$sha256$" + SHA-256 of the line; hash_verify() accepts it and rejects a changed line.
+   "cap1$sha256$" + SHA-256 of the line; hash_verify() accepts it and rejects a changed line. The
+   program compares (a digest of input may only be compared), and says so when one is wrong.
 2. A password record that hashlib derives at the production cost verifies, and a wrong
    password does not; a record hash_password() makes is checked by hashlib.
 3. Each malformed record has a fixed expected outcome: verify_password() false and
@@ -85,7 +86,13 @@ def main():
     path = os.path.join(work, "lines.txt")
     with open(path, "w") as f:
         f.write("\n".join(lines))
-    want_hash = ["cap1$sha256$" + hashlib.sha256(l.encode()).hexdigest() + " true false" for l in lines]
+    hashes = ["cap1$sha256$" + hashlib.sha256(l.encode()).hexdigest() for l in lines]
+    wrong = 7                                   # one expected hash is another line's: the program must say so
+    hashes[wrong] = hashes[wrong + 1]
+    want_path = os.path.join(work, "hashes.txt")
+    with open(want_path, "w") as f:
+        f.write("\n".join(hashes))
+    want_hash = [("false" if i == wrong else "true") + " true false" for i in range(len(lines))]
     good = record("correct horse")
     pw_rec_ok = "true false"
     dk = hashlib.pbkdf2_hmac("sha256", b"pw", SALT, COST).hex()
@@ -96,7 +103,7 @@ def main():
                  f"cap1$pbkdf2-sha256$600000${SALT.hex()[:-2]}${dk}", f"cap1$pbkdf2-sha256$600000${SALT.hex()}${dk[:-2]}"]
     failures = []
     for be, exe in exes.items():
-        got = call(exe, "hash", path).splitlines()
+        got = call(exe, "hash", path, want_path).splitlines()
         if got != want_hash:
             bad = next((i for i, (g, w) in enumerate(zip(got, want_hash)) if g != w), min(len(got), len(want_hash)))
             failures.append(f"{be} hash(): line {bad} (length {len(lines[bad]) if bad < len(lines) else '?'}) differs from hashlib")

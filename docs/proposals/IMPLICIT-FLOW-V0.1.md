@@ -423,7 +423,17 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
   R4 governs what is written under it. No validator is exempt. This closes
   `validate_ident(part) == "lt"` and `escape_json(part) == "\\u003c"` inside a loop over the
   input's parts, which R4 alone did not see (found by the adversarial work on #1110), and it
-  carries decision 14b and 14c (an unkeyed digest of marked data is compare-only).
+  carries decision 14b and 14c (an unkeyed digest of marked data is compare-only). The checker
+  enforces 14b in the full wording of 14 December, as David chose on 27 December 2026: everything
+  derived by arithmetic, a byte's value or a digest (docs/SPEC.md, "What is computed from input
+  may only be compared").
+  - *Order counts as a comparison* (recorded for review). R2 of CCAM-V02-M-AMENDMENT-1 names equality, and
+    CCAM-V02-LABEL-STEP section 4 would refuse `<` on a derived value because an order reveals more. In the
+    source it is allowed: `(h & 1) == 1` tells by equality what `h >= n` tells by order, so refusing it would
+    stop ordinary limit checks (`used + n > limit`) and protect nothing.
+  - *A validator or escaper takes a derived value, and what it gives is still derived*, where R1 has it refuse
+    the operand. The digest reaches the outside in neither case.
+  - *Open*: a value rebuilt bit by bit from such yes-or-no answers (limit 1 of section 6.4).
 - **Unmarking needs a whole pinned program** (recorded for review, narrowing decision 10):
   `unmark()` is allowed only when every file of the program is in the pinned set, in practice the
   compiler building itself, whose pins are computed from its own sources when it is built. Any
