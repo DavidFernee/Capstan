@@ -1,0 +1,13 @@
+// The shanty, and hauling on a line, as movements that a robot can read, checked by the movement's own rules.     asked
+//
+// Needs research/keel-movement, which is in #1366; check.sh builds this only where that is present.
+int main(){int bad=0;match(shanty_asked(100)){
+    case Wrong(why){println("FAIL: the shanty is not a movement that makes sense");for(int i=0;i<why.len();i+=1){println("      "+why[i]);}bad=1;}
+    case Fine(m){int slow=100000;int fast=0;for(int i=0;i<m.count();i+=1){Contact c=m.get(i);slow=m_min(slow,c.speed);fast=m_max(fast,c.speed);}int far=0;int hard=0;Track t=m.track(1);for(int i=0;i<t.rows.len();i+=1){far=m_max(far,m_abs(t.rows[i].x));hard=m_max(hard,m_abs(t.rows[i].fx));}
+        println($"PASS: the shanty is a movement of {m.count()} touches, met at {slow} to {fast} mm/s, on two ends that part by up to {far/10} mm and are pulled with up to {hard/1000} N");}}
+    match(hauling_asked(20,100,4)){
+    case Wrong(why){println("FAIL: hauling is not a movement that makes sense");for(int i=0;i<why.len();i+=1){println("      "+why[i]);}bad=1;}
+    // At every moment somebody holds the rope, and each hold is enough by rubbing alone and does not push the rope aside.
+    case Fine(m){int least=1<<40;int aside=0;for(int t=0;t<m.ends();t+=20){int n=0;int y=0;int z=0;for(int i=0;i<m.count();i+=1){Contact c=m.get(i);if(t>=c.at&&t<c.at+c.hold){n+=c.press;y+=c.press*c.ny/1000;z+=c.press*c.nz/1000;}}least=m_min(least,n/1000*q_to(RUB_,1000)/1000);aside=m_max(aside,m_isqrt(y*y+z*z)/1000);}
+        if(least<100||aside>2){println($"FAIL: hauling 100 N: {least} N held at the least, {aside} N aside");bad=1;}else{println($"PASS: hauling a 20 mm line, 100 N, is a movement of {m.count()} touches: at every moment at least {least} N is held by rubbing, and the line is pushed aside with no more than {aside} N");}}}
+    return bad;}

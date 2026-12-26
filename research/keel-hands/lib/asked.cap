@@ -1,0 +1,26 @@
+// Keel hands: asked. The shanty as a movement: what any pair of hands, of muscle or of motors, is to do to a concertina to play it.
+//
+//   match(shanty_asked(100)){case Fine(m){...}case Wrong(why){...}}
+//
+// The form is research/keel-movement/lib/movement, which a robot reads too; it says what is touched and never how. The places, the
+// speeds and the pushes are those of the simulated hands that have learnt the piece, not guesses, so a robot is asked for no more than
+// they did. How the bellows really went, joints and all, is in lib/recording.
+//
+// FRAMES. 1 is the concertina's left end, which stands on the knee and is kept still; 2 is its right end, which moves. In both, x is to the
+// player's right, y up and z away from the player, as at a keyboard, and the frame's middle is the wrist of the hand in that strap. A
+// button therefore goes to the right under the left hand and to the left under the right hand.
+export Checked shanty_asked(int tempo){Player p=rehearsed(tempo,1000);List<Stroke_> l=p.music.l;List<int> quick=new List<int>(BUTTONS+1,0);List<int> swift=new List<int>(l.len(),0);
+    List<Keep> still=new List<Keep>();List<Keep> goes=new List<Keep>();int from=p.box.out;
+    for(int t=0;t<p.music.ends+300;t+=1){List<int> was=new List<int>();for(int i=0;i<BUTTONS;i+=1){was.push(p.box.down[i]);}
+        // How the ends are to be, every fiftieth of a second. What the arm pulls with, the knee and the strap hold back with.
+        if(t%20==0){int pull=milli_(p.arms);still.push(kept_(t,0,-pull));goes.push(kept_(t,micro_(p.box.out-from)/100,pull));}
+        p.tick();
+        for(int i=0;i<BUTTONS;i+=1){int by=p.box.down[i]-was[i];if(p.box.down[i]==0){quick[i]=0;}quick[i]=m_max(quick[i],milli_(by*1000));}
+        for(int i=0;i<l.len();i+=1){if(l[i].done&&l[i].heard==t){swift[i]=quick[l[i].button-1];}}}
+    List<Contact> asked=new List<Contact>();
+    for(int i=0;i<l.len();i+=1){Stroke_ o=l[i];int side=hand_of(o.button);int part=finger_for(o.button);int peg=peg_at(o.button);int way=1;if(side==RIGHT_HAND_){way=-1;}
+        // A finger has to leave one button before it can go to the next.
+        int long_=o.long_;for(int j=i+1;j<l.len();j+=1){if(hand_of(l[j].button)==side&&finger_for(l[j].button)==part){long_=m_min(long_,l[j].at_-o.at_-1);break;}}
+        asked.push(new Contact{at:o.at_,hold:m_max(long_,1),kind:PRESS,hand:side,part:part,frame:side+1,x:-PEG_TOP*way,y:peg_z(peg),z:-peg_y(peg),nx:1000*way,ny:0,nz:0,deep:30,speed:m_max(swift[i],1),press:PEG_PUSH});}
+    List<Track> tracks=new List<Track>();tracks.push(new Track{frame:1,rows:still});tracks.push(new Track{frame:2,rows:goes});return checked(asked,tracks);}
+Keep kept_(int t,int x,int fx){return new Keep{at:t,x:x,y:0,z:0,rx:0,ry:0,rz:0,fx:fx,fy:0,fz:0};}
