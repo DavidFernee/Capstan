@@ -26,9 +26,10 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Take-off from two feet at a run, one after the other | checked | `Goer.leaps_off_two`, `lib/gait.cap` | speed coming in, the last two steps, both knees, how fast they open, how far the hips go up |
 | Spike | checked; the free arm by eye | `spike` | the take-off, how far the trunk leans and the arms go back before it, the elbow, how far the upper arm is lifted and lies back |
 | Spin pass, at a run | checked; the turn of the wrists by eye | `spin_pass` | how high the head is, the elbows, how fast the hands go |
-| Walking, jogging backwards, shuffling sideways, getting up | not made here yet | | |
+| Shuffling sideways, 1 to 4 m/s, setting off, changing direction and stopping | order of the feet, time down and the turning knee checked; arms, trunk, how far apart the feet go and how long a stride takes, by eye | `shuffle_at`, `shuffled`, `lib/shuffle.cap` | which foot lands where and when both are down or off the ground, how much of the body the measured pushes hold up, how long the turning foot is down and how far its knee gives |
+| Walking, jogging backwards, getting up | not made here yet | | |
 
-Next, in this order: the turning player's standing knee; walking, jogging backwards and shuffling sideways; getting up from the ground; handball; then the swings of bat, racket, stick and club.
+Next, in this order: the turning player's standing knee; walking and jogging backwards; getting up from the ground; handball; then the swings of bat, racket, stick and club.
 
 ## Where the figures come from
 
@@ -70,5 +71,10 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Jump serve: the hand at 15.7 m/s | [Liu 2025](https://doi.org/10.1186/s13102-025-01421-x), found on the web |
 | Spin pass at a run: the head at 88% of standing height as an 8 m pass is let go | Worsfold and Page 2014, Int J Performance Analysis in Sport 14(1), 296 to 306, 30 players, found on the web |
 | Spin pass from the ground: ball 12.3 m/s, elbows opening at 199 and 317 degrees a second | [Sayers and Ballon 2017](https://core.ac.uk/download/235627574.pdf), 13 players, conference paper, found on the web |
+| Shuffling: the trailing foot lands, then the leading one before the trailing one has left, and then both are off the ground; seen from 1.0 to 3.0 m/s | [Yamashita 2017](https://doi.org/10.1016/j.jbiomech.2017.03.027) (not read in full), seven men, found through PubMed |
+| Shuffling at 3 m/s: the leading foot pushes up with 1.91 times their weight and the trailing one with 2.19 | [Kuntze 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC3737798), nine badminton players, found on the web |
+| Changing direction in a shuffle at 2.1 m/s: the foot is down 0.36 s in men and 0.32 in women, a little under half of it slowing down | [Han 2026](https://doi.org/10.24985/kjss.2026.37.2.367), 22 adults, found on the web |
+| The knee gives 64 to 66 degrees, each 7 to 10, on the leg they turn on | [Tang 2023](https://doi.org/10.37190/abb-02400-2024-02), 16 basketball players, found through PubMed |
+| Professionals shuffle 5 m out and back in 2.67 to 2.87 s, which is 3.5 to 3.7 m/s with the turn in it | [Leidersdorf 2022](https://doi.org/10.3390/sports10110186), 140 players, found on the web |
 
 **Not measured, and by eye:** how the arms swing and how far the elbows bend; how much the chest turns against the hips; the thigh and knee at speeds between the ones above; how the toes point in the air.
