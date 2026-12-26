@@ -28,7 +28,7 @@ API(ready) int ready(void) {
     cv_St_Dance *d = cv_fn_dance_from(s); int k = (int)cv_fn_Dance__moments(d), one = (int)(d->cv_f_n->len / (k ? k : 1)); if (k < 2) return 0;
     /* A piece at a time; what each leaves behind is dropped, and its numbers kept. */
     put_right_ = 0; CapList *n = cap_ilist_new_filled((int64_t)k * one, 0, -21), *m = cap_ilist_new_filled((int64_t)k * 15, 0, -22); uintptr_t was = (cap_top + 15) & ~(uintptr_t)15;
-    for (int i = 0; i < k; i += PIECE) { int to = i + PIECE < k ? i + PIECE : k; cap_top = was; cv_St_Dance *p = cv_fn_part_ready(d, i, to); for (int j = i; j < to; j++) put_right_ += memcmp(p->cv_f_n->items + (int64_t)(j - i) * one, d->cv_f_n->items + (int64_t)j * one, (size_t)one * 8) != 0; memcpy(n->items + (int64_t)i * one, p->cv_f_n->items, (size_t)p->cv_f_n->len * 8); memcpy(m->items + (int64_t)i * 15, p->cv_f_mend->items, (size_t)p->cv_f_mend->len * 8); }
+    for (int i = 0; i < k; i += PIECE) { int to = i + PIECE < k ? i + PIECE : k; cap_top = was; cv_St_Dance *p = cv_fn_part_ready(d, i, to, a); for (int j = i; j < to; j++) put_right_ += memcmp(p->cv_f_n->items + (int64_t)(j - i) * one, d->cv_f_n->items + (int64_t)j * one, (size_t)one * 8) != 0; memcpy(n->items + (int64_t)i * one, p->cv_f_n->items, (size_t)p->cv_f_n->len * 8); memcpy(m->items + (int64_t)i * 15, p->cv_f_mend->items, (size_t)p->cv_f_mend->len * 8); }
     cap_top = was; d = cv_fn_ready_dance(n, m); V = cv_fn_living(d, a, b, c); return (int)cv_fn_Dance__lasts(d);
 }
 /* The same for a dance that was made ready before: the numbers after the skirt's are its lines and what mends them. */

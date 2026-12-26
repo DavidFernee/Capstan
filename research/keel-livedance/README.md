@@ -33,7 +33,7 @@ Nothing about her is made here. Her body, clothes, stage and the way she moves a
 ## What is wrong
 
 - **Her legs come through the net** in 63 of 867 pictures, five a second over the whole dance, counted on 27 December on the skin that is drawn. All of them are the last fold on the floor, in the crease between belly and thigh. Her hands touch the net in 18, where they rest on it.
-- **In typed scores, hands sink into the net** where a score brings both arms low in front of her: there her hands are 18 to 28 mm from her thighs, which leaves no room for ten layers of net. Nearly all of `small-jumps`, the first four seconds of the typed `dying-swan` and of `getting-about`, and moments in eight others. Her arms should rest over the skirt instead.
+- **In typed scores** her low arms are laid over the skirt when a score is read (`keel-swan`'s `lib/low_arms.cap`), about 2 ms for each moment of the dance. Over thirteen scores, 2,232 pictures at five a second, hands are in the net in 8, all in the deep bend of `plies` at 22 s, and a leg in 4.
 - A leg lifted high tips the whole skirt, as a stiff tutu does: 26 to 41 cm up at the hem on that side, and up to 11 cm down on the other.
 - **Her feet pass through each other** in some small steps of typed scores: `getting-about`, 30 of 951 moments.
 - Against the film: feathers are crisper, lips paler, lashes heavier, and the edge of her can show a thin dark line. Light passes between parts of her by some 6,000 places and not everywhere.
