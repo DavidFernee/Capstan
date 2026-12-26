@@ -9,6 +9,18 @@ the crew's own weight moves up and down the slide. Nothing sets her speed.
 - `lib/rowers`, `lib/kit`: five invented people from Keel's shared bodies, in one-piece suits of our own colours. No club's name, crest, colours or rowers.
 - `lib/boathouses`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
 
+## The water
+
+`programs/splash_down` takes the force and slip that `lib/stroke` finds for the blade, and the boat's weight and speed, and gives them to the shared `keel-physics` `lib/splash`. Out of that come the drops thrown up going in and coming out, foam, the pair of
+eddies a blade leaves, the heap in front of a blade and the hollow behind it (`u^2/2g`), drips on the way back, and each hull's waves at each rate. `web/water.js` puts each one where and when it happened and adds no waves of its own.
+
+- Going in, our blades meet water that is still going past them, so they throw it towards the bow. That is the late, slow catch of a real crew, and part of the fault below that blades slip too little.
+- Waves take 3 to 6 in 100 of the hulls' whole drag in our sums (`splash_down check`). Hudson gives about 12 for a four at 5.5 m/s (Row360, issue 9); ours is 5. Too small, and not tuned.
+- Supposed: a boat's waves are for her mean speed, though she surges; how thick the film of water on a blade is and how fast it runs off; and in `lib/splash`, the shares of the energy that go to drops and to air, and how fast an eddy spreads.
+- Drawn by eye: the pattern of the foam and the fine ridges round an eddy. Each drop drawn stands for several.
+
+Behind the river `web/landmarks.py` puts the MCG (keel-sport, #1381), Hamer Hall and the Arts Centre spire (keel-twin's theatres, #1385) at their places on the map, with what can't be seen from the water left out.
+
 ## Held to published measurements
 
 Sculls and pairs are given the rate, height, weight and power of the crews in Holt and others 2020 (34 to 38 strokes a minute, <https://pmc.ncbi.nlm.nih.gov/articles/PMC7739831/>), and everything else has to follow.
@@ -16,10 +28,10 @@ Ours is first, theirs in brackets. No published figure has been changed to suit 
 
 | | speed, m/s | rises and falls by, m/s | mean pull on a pin, N | most pull, N |
 |---|---|---|---|---|
-| single, man | 4.65 (4.61) | 2.23 (2.27) | 252 (261) | 421 (497) |
-| single, woman | 4.14 (4.18) | 2.00 (2.14) | 192 (199) | 340 (371) |
-| pair, men | 5.19 (4.97) | 2.47 (2.71) | **661 (503)** | 1060 (968) |
-| pair, women | 4.49 (4.32) | 2.16 (2.30) | **477 (367)** | 793 (694) |
+| single, man | 4.63 (4.61) | 2.23 (2.27) | 250 (261) | 426 (497) |
+| single, woman | 4.16 (4.18) | 2.01 (2.14) | 196 (199) | 358 (371) |
+| pair, men | 5.19 (4.97) | 2.48 (2.71) | **660 (503)** | 1088 (968) |
+| pair, women | 4.52 (4.32) | 2.16 (2.30) | **487 (367)** | **851 (694)** |
 
 Wrong still, and marked `NOT YET` by `check.sh`:
 
@@ -51,4 +63,4 @@ The bends of the river are followed at a steady place to starboard of the middle
 
 Getting away from rest is a guess, brought up to pace over four strokes. `web/test/water.js` rows all four boats for forty minutes and requires that no oar goes over a bank and no two boats touch.
 
-Not made: getting in and out, carrying the boat down, oars that touch, wind and wash, steering by the cox, and any sound.
+Not made: getting in and out, carrying the boat down, oars that touch, wind, steering by the cox, and any sound.

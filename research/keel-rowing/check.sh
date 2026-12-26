@@ -4,6 +4,6 @@
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-rowing; mkdir -p "$N/build"; . "$N/sources.sh"; rowing_sources
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
-make_ checks $SKILLED $ROWS "$N/programs/checks.cap"; make_ training $SKILLED $POSSIBLE $ROWS "$N/programs/training.cap"; make_ strokes_down $SKILLED $ROWS "$N/programs/strokes_down.cap"
+make_ checks $SKILLED $ROWS "$N/programs/checks.cap"; make_ training $SKILLED $POSSIBLE $ROWS "$N/programs/training.cap"; make_ strokes_down $SKILLED $ROWS "$N/programs/strokes_down.cap"; make_ splash_down $SKILLED $WATER $ROWS "$N/programs/splash_down.cap"
 "$N/build/checks" > "$N/build/checks.txt" & one=$!
-"$N/build/training"; wait $one; cat "$N/build/checks.txt"
+"$N/build/training"; wait $one; cat "$N/build/checks.txt"; "$N/build/splash_down" check

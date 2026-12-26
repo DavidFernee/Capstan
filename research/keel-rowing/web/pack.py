@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The page's world: ground, river bank, boathouses, bridge, city and boats in one file.   pack.py SITE.json HOUSES.txt BOATS.txt BRIDGE.txt OUT.bin
-SITE from site.py; HOUSES and BOATS from programs/houses_down and boats_down; BRIDGE from keel-twin's Princes Bridge, a triangle to a line. Needs numpy, scipy, shapely.
+"""The page's world: ground, river bank, boathouses, bridge, city and boats in one file.   pack.py SITE.json HOUSES.txt BOATS.txt BRIDGE.txt LANDMARKS.npz OUT.bin
+SITE from site.py; HOUSES and BOATS from programs/houses_down and boats_down; BRIDGE from keel-twin's Princes Bridge, a triangle to a line; LANDMARKS from landmarks.py. Needs numpy, scipy, shapely.
 OUT is a line of JSON, spaces to a multiple of four, then the numbers: for each mesh its corners (three floats, a slope of four signed bytes, a colour of three bytes and what it is made of) and its triangles."""
 import json, sys
 import numpy as np, shapely
 from scipy.spatial import Delaunay
 from shapely.geometry import Polygon, LineString, box
-SITE, HOUSES, BOATS, BRIDGE, OUT = sys.argv[1:6]; site = json.load(open(SITE)); river = Polygon(site['river'])
+SITE, HOUSES, BOATS, BRIDGE, MARKS, OUT = sys.argv[1:7]; site = json.load(open(SITE)); river = Polygon(site['river'])
 GRASS, WALL, PATH, CITY, STONE, IRON = 20, 21, 22, 23, 24, 25                             # what the shader is told, after lib/timbers' own
 HIGH = 2.5                                                                                 # supposed: metres from the water to the boathouses' floors
 def up(p): d = shapely.distance(shapely.points(p), river); t = np.clip((d - 1.5) / 13, 0, 1); return .55 + (HIGH - .55) * t * t * (3 - 2 * t)
@@ -60,16 +60,13 @@ for i, (a, b, w) in enumerate(FRONTS):
 # Princes Bridge, turned to lie over the road it carries; small pieces nobody would see from the water are left out.
 t = np.loadtxt(BRIDGE); p = t[:, 2:].reshape(-1, 3, 3) / 1000; big = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) > .05; long_ = np.linalg.norm(p - np.roll(p, 1, 1), axis=2).max(1) > .8; keep = big | long_; keep &= np.abs(p[..., 2]).max(1) < 75; p, t = p[keep], t[keep]
 o = np.stack([-371 - p[..., 0], p[..., 1] - .3, -48 - p[..., 2]], -1); far = Mesh(); far.faces(np.concatenate([o, o[:, 2:]], 1), np.array([rgb(int(c)) + [IRON if m in (6,) else STONE] for m, c in t[:, :2]]))
-rng = np.random.default_rng(4); TONES = [0xA8A29A, 0x8E9296, 0xB9B2A4, 0x7C8489, 0x9C8F80, 0xC2BDB2, 0x6E7C86]
+marks = np.load(MARKS); far.add(marks['p'].reshape(-1, 3), np.repeat((lambda n: n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None])(np.cross(marks['p'][:, 1] - marks['p'][:, 0], marks['p'][:, 2] - marks['p'][:, 0])), 3, 0), np.repeat(np.column_stack([marks['c'], marks['k'].astype('u1')]), 3, 0), np.arange(len(marks['p']) * 3))
+HALL = Polygon([(-400, 45), (-395, 45), (-395, 51), (-400, 51)]).centroid; rng = np.random.default_rng(4); TONES = [0xA8A29A, 0x8E9296, 0xB9B2A4, 0x7C8489, 0x9C8F80, 0xC2BDB2, 0x6E7C86]
 GLASSY = [0x5F7486, 0x6E8494, 0x7F919C, 0x4F6172, 0x8A969C, 0xA7A59E, 0x9A9082, 0xB4B0A6]
 for b in site['built'] + site['towers']:
     p = np.array(b['p']); s = Polygon(p)
     if not s.is_valid: continue
-    if b['h'] == 162:                                                                       # the spire on the arts centre: a lattice that narrows to a mast, drawn as its outline
-        at = p.mean(0); y = up(at[None])[0]
-        for a, z, r, w in ((0, 42, 9.5, 4.6), (42, 88, 4.6, 1.5), (88, 162, .7, .15)):
-            for i in range(8): e, g = [np.array([np.cos(t), np.sin(t)]) for t in (i * np.pi / 4, (i + 1) * np.pi / 4)]; far.faces([[np.r_[at[0] + v[0] * k, y + h, at[1] + v[1] * k] for v, k, h in ((e, r, a), (g, r, a), (g, w, z), (e, w, z))]], [rgb(0xD8D9DA) + [IRON]])
-        continue
+    if b['h'] == 162 or s.contains(HALL): continue                                         # the spire and Hamer Hall are drawn properly, by landmarks.py
     if not s.exterior.is_ccw: p = p[::-1]
     y = up(np.array([[s.centroid.x, s.centroid.y]]))[0]; h = y + b['h']; of = GLASSY if b['h'] > 45 else TONES; c = rgb(of[rng.integers(len(of))]) + [CITY]; q = np.roll(p, -1, 0); far.faces(np.stack([lift(q, y - .5), lift(p, y - .5), lift(p, h), lift(q, h)], 1)[:, ::-1], [c] * len(p))
     tri = [np.array(g.exterior.coords)[:3] for g in shapely.constrained_delaunay_triangles(s).geoms] if hasattr(shapely, 'constrained_delaunay_triangles') else [np.array(g.exterior.coords)[:3] for g in shapely.delaunay_triangles(s).geoms if s.contains(g.centroid)]
@@ -79,5 +76,5 @@ meshes = {'ground': ground, 'site': site_, 'far': far}; boats, info = rows(BOATS
 for k, (q, c) in boats.items(): m = Mesh(); m.faces(q, c); m.smooth(12); meshes[k] = m
 head = dict(river=site['river'], trees=[t + [round(float(up(np.array([t]))[0]), 2)] for t in site['trees']], boats=info, meshes={}); blob = b''
 for k, m in meshes.items():
-    m.join(); v = np.zeros(len(m.p[0]), np.dtype([('p', '<f4', 3), ('n', 'i1', 4), ('c', 'u1', 4)])); v['p'] = m.p[0]; v['n'][:, :3] = np.round(np.nan_to_num(m.n[0]) * 127); v['c'] = m.c[0]; f = m.f[0].astype('<u4'); head['meshes'][k] = [len(blob), len(v), len(blob) + v.nbytes, f.size]; blob += v.tobytes() + f.tobytes(); print(k, len(v), len(f))
+    m.join(); v = np.zeros(len(m.p[0]), np.dtype([('p', '<f4', 3), ('n', 'i1', 4), ('c', 'u1', 4)])); v['p'] = m.p[0]; v['n'][:, :3] = np.round(np.nan_to_num(m.n[0]) * 127); v['c'] = m.c[0]; v, same = np.unique(v, return_inverse=True); f = same.ravel()[m.f[0]].astype('<u4'); head['meshes'][k] = [len(blob), len(v), len(blob) + v.nbytes, f.size]; blob += v.tobytes() + f.tobytes(); print(k, len(v), len(f))
 j = json.dumps(head, separators=(',', ':')).encode(); j += b' ' * (-(len(j) + 1) % 4) + b'\n'; open(OUT, 'wb').write(j + blob); print(len(j) + len(blob))

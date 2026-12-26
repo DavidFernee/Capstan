@@ -41,15 +41,20 @@ const CREW_FS = LIGHT + `in vec3 P,N,L;in vec4 C;out vec4 o;uniform vec3 suit;vo
  else if(k==33){float s=pow(max(1.-abs(dot(n,normalize(sun+v))-.75),0.),12.);r=lit(c,n,v,sh,16.,.10)+c*s*sh*.8;}
  else if(k==32){r=lit(c,n,v,sh,200.,.8);}else{c*=.96+.08*noise(L.xy*900.);r=lit(c,n,v,sh,14.,.05);}o=vec4(seen(r,P),1.);}`;
 const DEPTH_FS = `void main(){}`;
-const WATER_VS = `in vec3 pos;uniform mat4 view;out vec3 P;out vec4 S;void main(){P=vec3(pos.x,0.,pos.z);S=view*vec4(P,1.);gl_Position=S;}`;
-const WATER_FS = LIGHT + `in vec3 P;in vec4 S;out vec4 o;uniform sampler2D mirror;uniform float time;uniform vec4 hull[8];uniform vec4 way[8];uniform vec4 ring[48];uniform int rings;
+// What the crews have done to the river, from above (water.js): x and y its slope, z foam, w how high.
+const PATCH = [32, 9];                // metres of river about the boat you watch that are really raised and hollowed
+const STIRRED = `uniform sampler2D fine,wide;uniform vec4 square,reach,patch_;uniform float near_;vec4 stirred(vec2 p){vec2 a=(p-square.xy)/square.zw,b=(p-reach.xy)/reach.zw;vec2 e=abs(a-.5);float k=smoothstep(.5,.47,max(e.x,e.y));return mix(textureLod(wide,b,0.),textureLod(fine,a,0.),k);}
+vec2 patched(vec2 p){vec2 q=p-patch_.xy;return vec2(dot(q,patch_.zw),dot(q,vec2(-patch_.w,patch_.z)));}`;
+const WATER_VS = STIRRED + `in vec3 pos;uniform mat4 view;out vec3 P;out vec4 S;void main(){P=vec3(pos.x,0.,pos.z);if(near_>.5){P.xz=patch_.xy+patch_.zw*pos.x+vec2(-patch_.w,patch_.z)*pos.z;vec2 e=abs(pos.xz)/vec2(${(PATCH[0] / 2).toFixed(2)},${(PATCH[1] / 2).toFixed(2)});P.y=stirred(P.xz).w*smoothstep(1.,.9,max(e.x,e.y));}S=view*vec4(P,1.);gl_Position=S;}`;
+const WATER_FS = LIGHT + STIRRED + `in vec3 P;in vec4 S;out vec4 o;uniform sampler2D mirror;uniform float time;uniform vec4 hull[8];uniform vec4 way[8];
 float swell(vec2 p){float t=time;return .5*sin(dot(p,vec2(1.9,.7))+t*1.3)+.45*sin(dot(p,vec2(-1.1,2.3))+t*1.7)+.3*sin(dot(p,vec2(3.7,2.1))-t*2.4)+1.5*(fbm(p*1.6+vec2(t*.22,-t*.13))-.5)+1.*(fbm(p*5.1-vec2(t*.35,t*.2))-.5);}
-void main(){for(int i=0;i<8;i++){vec2 q=P.xz-hull[i].xy;float t=abs(dot(q,way[i].xy))/max(hull[i].z,.1);if(t<.8&&abs(dot(q,vec2(-way[i].y,way[i].x)))<hull[i].w*.95*(1.-pow(t,2.3)))discard;}       // no water inside the boats
+void main(){if(near_<.5){vec2 e=abs(patched(P.xz));if(e.x<${(PATCH[0] / 2 - .3).toFixed(2)}&&e.y<${(PATCH[1] / 2 - .3).toFixed(2)})discard;}for(int i=0;i<8;i++){vec2 q=P.xz-hull[i].xy;float t=abs(dot(q,way[i].xy))/max(hull[i].z,.1);if(t<.8&&abs(dot(q,vec2(-way[i].y,way[i].x)))<hull[i].w*.95*(1.-pow(t,2.3)))discard;}       // no water inside the boats
  vec3 v=eye-P;float d=length(v);v/=d;float calm=.35+.65*smoothstep(.35,.65,fbm(P.xz*.035+time*.01));float a=.010*calm,e=.04+d*.002;vec2 g=vec2(swell(P.xz+vec2(e,0))-swell(P.xz-vec2(e,0)),swell(P.xz+vec2(0,e))-swell(P.xz-vec2(0,e)))/(2.*e)*a;float foam=0.;
- for(int i=0;i<8;i++){if(way[i].w<=0.)continue;vec2 q=P.xz-hull[i].xy,f=way[i].xy;float along=-dot(q,f),side=dot(q,vec2(-f.y,f.x)),L=hull[i].z,s=way[i].z,aft=along+L;if(aft<-1.||aft>70.)continue;
-  // two feathering lines from the bow and flat water behind her
-  float arm=aft*.20+hull[i].w,w=.25+aft*.03,m=exp(-pow((abs(side)-arm)/w,2.))*exp(-aft*.035)*min(s*.22,1.);g+=vec2(-f.y,f.x)*sign(side)*m*sin((abs(side)-arm)*9.)*.13;float b=along-L;if(b>0.)g*=1.-.75*exp(-pow(side/(.35+b*.02),2.))*exp(-b*.05);foam+=.35*exp(-pow((abs(side)-hull[i].w*.9)/.05,2.))*smoothstep(1.2,.0,abs(aft-.6))*min(s*.2,1.);}
- for(int i=0;i<rings;i++){vec2 q=P.xz-ring[i].xy;float r=length(q),t=ring[i].z;if(r>2.5)continue;float R=.16+t*.10,k=ring[i].w*exp(-t*.55);g+=q/max(r,.05)*k*(sin((r-R)*16.)*exp(-pow((r-R)/.22,2.))*.22+.10*exp(-r*r/(R*R))*sin(atan(q.y,q.x)*3.+t*4.));foam+=k*1.1*exp(-t*1.7)*smoothstep(R*1.6,.0,r)*smoothstep(.42,.7,fbm(q*11.+t*.6));}
+ vec4 st=stirred(P.xz);
+ for(int i=0;i<8;i++){if(way[i].w<=0.)continue;vec2 q=P.xz-hull[i].xy,f=way[i].xy;float along=-dot(q,f),side=dot(q,vec2(-f.y,f.x)),L=hull[i].z,s=way[i].z,b=along-L;if(b< -2.*L||b>60.||abs(side)>4.)continue;
+  // the water she has slid through lies smoother than the rest, and a thread of foam follows each side of her
+  if(b>0.)g*=1.-.75*exp(-pow(side/(.35+b*.02),2.))*exp(-b*.05);foam+=.35*exp(-pow((abs(side)-hull[i].w*.9)/.05,2.))*smoothstep(1.2,.0,abs(along+L-.6))*min(s*.2,1.);}
+ g=g*(1.-.6*min(length(st.xy)*2.,1.))+st.xy;if(st.z>.002)foam+=st.z*(.35+1.4*smoothstep(.3,.7,fbm(P.xz*27.)));
  vec3 n=normalize(vec3(-g.x,1.,-g.y));vec2 uv=S.xy/S.w*.5+.5;float far=1./(1.+d*.02);vec2 bend=n.xz*(.55*far+.05);vec3 m=vec3(0.);for(int i=-2;i<=2;i++)m+=pow(texture(mirror,clamp(uv+bend+vec2(0.,float(i)*.0022*(1.+20.*far*calm)),.002,.998)).rgb,vec3(2.2));m/=5.;
  float c=max(dot(n,v),0.),f=.025+.975*pow(1.-c,5.);f=clamp(f,0.,.93);float sh=shade(P,vec3(0,1,0));vec3 body=vec3(.088,.082,.040)*(.55+1.0*sh*max(sun.y,0.));vec3 r=reflect(-v,n);float near_=1.-smoothstep(4.,60.,d);vec3 n2=normalize(n+vec3(noise(P.xz*7.+time*1.3)-.5,0.,noise(P.zx*7.-time*1.1)-.5)*.14+vec3(noise(P.xz*43.-time*3.)-.5,0.,noise(P.zx*43.+time*3.)-.5)*(.05+.22*near_));float s=pow(max(dot(reflect(-v,n2),sun),0.),420.)*1.3*sh;vec3 q=mix(body,m*1.05,f)+vec3(1.,.86,.62)*s;q=mix(q,vec3(.80,.82,.80)*(.45+.55*sh),clamp(foam,0.,.8));
  float fog=1.-exp(-d*.00016);q=mix(q,vec3(.60,.71,.84)*.92,fog*.7);q=clamp((q*(2.51*q+.03))/(q*(2.43*q+.59)+.14)*1.,0.,1.);o=vec4(pow(q,vec3(1./2.2)),1.);}`;

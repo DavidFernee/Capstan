@@ -20,7 +20,7 @@ class Crew {
   way() { return this.v * this.v / 1.04 + this.v * 1.6; }                                    // how far she runs on once the blades go in to stop her
   clear(others) { return others.every(o => o === this || Math.abs(o.s - this.s) > (o.long + this.long) / 2 + o.way() + (o.state === 'row' ? 14 + o.v * 9 : 4)); }
   live(dt, others = []) {
-    const left = (this.dir > 0 ? course.long - this.s : this.s) - this.stop; const was = this.pose.wet;
+    const left = (this.dir > 0 ? course.long - this.s : this.s) - this.stop; const was = this.pose.wet; this.was = { k: this.now, t: this.t };
     if (this.state === 'row') {
       if (this.rest > 0) { this.rest -= dt; this.v -= this.v * this.v * this.now.drag / this.now.mass * dt; this.s += this.dir * this.v * dt; this.move(); if (this.rest <= 0) this.t += 1; return; }      // a pause with the hands away and the body over: she runs on, and only the water slows her
       const k = this.now, at = k.drive + (k.ms - k.drive) * .24, before = this.t; this.t += dt * 1000; if (this.drill === 'pause' && before < at && this.t >= at) { this.t = at; this.rest = 1.2; }
