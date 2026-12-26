@@ -1,0 +1,59 @@
+// Keel eating: arms. A hand put where a meal wants it, with what it holds pointing the right way, and no joint bent further than it goes.
+//
+//   Grip g=stick_grip(b,64);                          the hand closed by its muscles, and where in it the thing lies
+//   At_ h=hand_for(side,g.at,g.along,g.across,place,way,near);         the wrist that puts that place of the hand at `place`, `along` along `way`
+//   arm_to(b,pose,side,h,elbow);                      bends that arm to it
+//   Bent k=bent(rig,side);                            how far wrist and forearm are then bent, degrees
+//
+// A grip is in a hand's own frame, whichever hand it is: x out of the back, y to the elbow, z to the thumb. Places are 1/32 mm, ways 1/2^20.
+export struct Grip { Wish shut;Wish open;P3 at;P3 along;P3 across; }              // along: the way the thing lies; across: from the thumb's pad to the fingers'
+// How far a wrist goes, degrees (healthy adults; American Academy of Orthopaedic Surgeons' usual values): to the palm 80, back 70, to the thumb 20, to the
+// little finger 30; and the forearm 80 either way from the thumb being up.
+export const int TO_PALM=80;export const int TO_BACK=70;export const int TO_THUMB=20;export const int TO_LITTLE=30;export const int TWISTS=80;
+// The least there can be from shoulder to wrist: an elbow shuts to about 145 degrees.
+export struct Bent { int palm;int thumb;int twist;int elbow;       // palm: towards the palm, below nought towards the back; thumb: towards the thumb; twist: palm turned down from the thumb being up; elbow: 0 straight
+    // How uncomfortable, 0 to about 100 at the end of a range, and quickly more beyond it.
+    int strain(){int a=share_(self.palm,TO_PALM,TO_BACK);int b=share_(self.thumb,TO_THUMB,TO_LITTLE);int c=share_(self.twist,TWISTS,TWISTS);int e=share_(self.elbow,145,5);int all_=0;all_+=hard_(a);all_+=hard_(b);all_+=hard_(c);all_+=hard_(e)/2;return all_;}
+    bool can(){return self.palm<=TO_PALM&&self.palm>= -TO_BACK&&self.thumb<=TO_THUMB&&self.thumb>= -TO_LITTLE&&m_abs(self.twist)<=TWISTS&&self.elbow<=145;}
+}
+int share_(int v,int up,int down){if(v>=0){return v*100/up;}return -v*100/down;}
+int hard_(int a){int q=a*a/200;if(a>85){q+=(a-85)*12;}if(a>94){q+=400;}return q;}
+// The angle whose sine and cosine are as y to x, whole degrees, -180 to 180.
+export int degrees_to(int y,int x){int l=whole_root_(x*x+y*y);if(l==0){return 0;}int best=0;int most=-(1<<60);for(int step=45;step>0;step=step/3){int c=best;if(step==45){for(int a=-180;a<180;a+=45){int w=along_angle_(x,y,a);if(w>most){most=w;best=a;}}continue;}
+        for(int a=c-step*3;a<=c+step*3;a+=step){int w=along_angle_(x,y,a);if(w>most){most=w;best=a;}}}
+    if(best>180){best-=360;}if(best< -180){best+=360;}return best;}
+int along_angle_(int x,int y,int a){int t=((a+720)%360)*WHOLE_TURN/360;return x*turn_cosine_(t)+y*turn_sine_(t);}
+export Bent bent(Rig r,int s){At_ h=r.hand[s];At_ f=r.fore[s];int k=1-2*s;
+    // The fingers' way, seen from the forearm: x its back, z its thumb side, both as they are in the hand now.
+    int back=k*dot_(less_(f.y),h.x);int on=dot_(f.y,h.y);int thumb=dot_(less_(f.y),h.z);
+    P3 x=one_long(p3(h.x.x-((f.y.x*dot_(h.x,f.y))>>20),h.x.y-((f.y.y*dot_(h.x,f.y))>>20),h.x.z-((f.y.z*dot_(h.x,f.y))>>20)));
+    return new Bent{palm:degrees_to(back,on),thumb:-degrees_to(thumb,m_max(on,1)),twist:k*degrees_to(dot_(x,f.z),dot_(x,f.x)),elbow:degrees_to(whole_root_(m_max(WHOLE*WHOLE-dot_(r.upper[s].y,f.y)*dot_(r.upper[s].y,f.y),0)),dot_(r.upper[s].y,f.y))};}
+export P3 square_to(P3 a,P3 to){int w=dot_(a,to);return one_long(p3(a.x-((to.x*w)>>20),a.y-((to.y*w)>>20),a.z-((to.z*w)>>20)));}
+export P3 three_sum(P3 a,int x,P3 b,int y,P3 c,int z){return p3((a.x*x+b.x*y+c.x*z)>>20,(a.y*x+b.y*y+c.y*z)>>20,(a.z*x+b.z*y+c.z*z)>>20);}
+P3 of_side_(int s,P3 a){return p3((1-2*s)*a.x,a.y,a.z);}
+// at, along and across are of the hand; place, way and near are of the world. along goes exactly to way, and across as near to `near` as that allows.
+export At_ hand_for(int s,P3 at_,P3 along,P3 across,P3 place,P3 way,P3 near){P3 a=of_side_(s,along);P3 b=square_to(of_side_(s,across),a);P3 c=across_both(a,b);P3 u=way;P3 v=square_to(near,u);P3 w=across_both(u,v);
+    At_ h=new At_{o:p3(0,0,0),x:one_long(three_sum(u,a.x,v,b.x,w,c.x)),y:one_long(three_sum(u,a.y,v,b.y,w,c.y)),z:one_long(three_sum(u,a.z,v,b.z,w,c.z))};P3 g=of_side_(s,at_);P3 e=h.put(g.x,g.y,g.z);h.o=less(place,e);return h;}
+// Where a place and a way of the hand are in the world.
+export P3 in_world(At_ h,int s,P3 p){return h.put((1-2*s)*p.x,p.y,p.z);}
+export P3 way_in_world(At_ h,int s,P3 a){return one_long(three_sum(h.x,(1-2*s)*a.x,h.y,a.y,h.z,a.z));}
+// Turned about a way, so many degrees.
+export P3 turned_about(P3 v,P3 axis,int deg){int t=((deg+720)%360)*WHOLE_TURN/360;int si=turn_sine_(t);int co=turn_cosine_(t);P3 c=across_both(axis,v);int w=(dot_(axis,v)*(WHOLE-co))>>20;return p3((v.x*co+c.x*si+axis.x*w)>>20,(v.y*co+c.y*si+axis.y*w)>>20,(v.z*co+c.z*si+axis.z*w)>>20);}
+export void turn_hand(Stance p,int s,At_ h){p.hand(s,-(h.y.x>>10),-(h.y.y>>10),-(h.y.z>>10));int k=2*s-1;p.palm(s,k*(h.x.x>>10),k*(h.x.y>>10),k*(h.x.z>>10));}
+// Bends one arm until its wrist is at h.o and turns the hand as h is turned. elbow: which way the elbow would rather be. Gives how far short the arm is, 1/32 mm.
+export int arm_to(Physique b,Stance p,int s,At_ h,P3 elbow){int off=0;turn_hand(p,s,h);
+    for(int i=0;i<4;i+=1){Rig r=boned(b,p);P3 v=less(h.o,r.upper[s].o);int far=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);int d=m_clamp(far,(r.arm+r.forearm)*31/100,(r.arm+r.forearm)*995/1000);off=m_abs(far-d);P3 u=one_long(v);
+        int c=(r.arm*r.arm-r.forearm*r.forearm+d*d)/(2*d);int up=whole_root_(m_max(r.arm*r.arm-c*c,0));P3 q=square_to(elbow,u);P3 el=p3((u.x*c+q.x*up)>>20,(u.y*c+q.y*up)>>20,(u.z*c+q.z*up)>>20);P3 f=p3(((u.x*d)>>20)-el.x,((u.y*d)>>20)-el.y,((u.z*d)>>20)-el.z);
+        p.upper_arm(s,el.x/16,el.y/16,el.z/16);p.forearm(s,f.x/16,f.y/16,f.z/16);}
+    return off;}
+// The wish and size a body's hand has (lib/palms).
+export int hand_size(Physique b){int size=PER_MM*(b.tall*1000/1750)/1000*1000/PER_MM;if(b.woman){size=size*915/1000;}return size;}
+export Bones hand_bones(Physique b){return bones(hand_size(b),1000+b.fat*120/1000);}
+P3 kept_place_(P3 p){return p3(kept_(p.x),kept_(p.y),kept_(p.z));}
+P3 kept_way_(P3 a){return one_long(p3(a.x>>8,a.y>>8,a.z>>8));}
+// A stick, `thick` tenths of a millimetre, between the pads of thumb, index and middle finger (keel-hands/lib/pinch), as muscles come to hold it.
+export Grip stick_grip(Physique b,int thick){Pinched q=pinching(hand_bones(b),1000,thick,1000);q.run(700);Wish w=q.lies().wrist(0,0);
+    Wish o=w.again_();for(int f=0;f<2;f+=1){o.n[knuckle(f)]=o.n[knuckle(f)]-15*16;}o.n[THUMB_SWING]=o.n[THUMB_SWING]-10*16;o.n[THUMB_MID]=o.n[THUMB_MID]-6*16;
+    return new Grip{shut:w,open:o,at:kept_place_(q.at_),along:kept_way_(q.along),across:kept_way_(q.face)};}
+// How far n has gone from a to b, 0 to 1024, leaving and arriving gently.
+export int softly(int n,int a,int b){int t=m_clamp((n-a)*1024/m_max(b-a,1),0,1024);return (t*t*(3072-2*t))>>20;}

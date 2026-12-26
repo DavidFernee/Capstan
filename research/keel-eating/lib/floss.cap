@@ -1,0 +1,28 @@
+// Keel eating: floss. Fairy floss on a stick: a soft body that gets smaller where it has been bitten or plucked.
+//
+//   Floss f=floss(seed,90,120);            about so wide and tall, mm; the stick comes out below
+//   f.reach(way)                           how far its skin is from its middle that way, 1/32 mm; y is up the stick
+//   int ml=f.taken(way,deep,half);         a hollow so deep and so wide, tenths of a mm; gives what came away, hundredths of a ml
+//
+// It is a distance for each of 144 ways out from the middle, so it can never have a hole through it or a piece that hangs loose. Spun sugar weighs about
+// 0.05 g to the ml (physicsworld.com, "The physics of candyfloss on Earth and in space").
+export const int FLOSS_ROUND=16;export const int FLOSS_DOWN=9;
+export const int CORE=55;                                   // tenths of a millimetre: sugar this near the stick is stuck to it
+export const int MG_PER_ML=50;
+export struct Floss { List<int> r;List<P3> ways;List<int> share;int wide;int tall;        // r: tenths of a millimetre; share: of all the ways out that each stands for, 1/2^20
+    // Every way out near this one has its say, the nearer the more.
+    int tenths_(P3 w){int all_=0;int sum=0;for(int i=0;i<self.r.len();i+=1){int c=(dot_(w,self.ways[i])>>10)-896;if(c<=0){continue;}int k=c*c*(self.share[i]>>6);sum+=k*self.r[i];all_+=k;}if(all_==0){return CORE;}return sum/all_;}
+    int reach(P3 w){return self.tenths_(w)*PER_MM/10;}
+    int ml(){int v=0;for(int i=0;i<self.r.len();i+=1){v+=self.r[i]*self.r[i]/100*self.r[i]*self.share[i]/WHOLE;}return v*4189/100000;}      // 4 pi / 3, tenths of a mm cubed / 100 to hundredths of a ml
+    int taken(P3 w,int deep,int half){int was=self.ml();int top=self.tenths_(w);
+        for(int i=0;i<self.r.len();i+=1){int c=dot_(w,self.ways[i]);if(c<=0){continue;}int out=(self.r[i]*c)>>20;int off=whole_root_(m_max(self.r[i]*self.r[i]-out*out,0));if(off>=half*13/10){continue;}
+            // The hollow is a bowl; what is over it goes.
+            int floor_=top-deep+deep*off/half*off/half;if(out<=floor_){continue;}self.r[i]=m_max(m_min(self.r[i],self.r[i]*floor_/m_max(out,1)),CORE);}
+        return was-self.ml();}
+    Floss again(){List<int> l=new List<int>();for(int i=0;i<self.r.len();i+=1){l.push(self.r[i]);}return new Floss{r:l,ways:self.ways,share:self.share,wide:self.wide,tall:self.tall};}
+}
+export Floss floss(int seed,int wide,int tall){List<int> r=new List<int>();List<P3> ways=new List<P3>();List<int> share=new List<int>();int sum=0;
+    for(int i=0;i<FLOSS_DOWN;i+=1){int a=(2*i+1)*WHOLE_TURN/(4*FLOSS_DOWN);int si=turn_sine_(a);int co=turn_cosine_(a);for(int j=0;j<FLOSS_ROUND;j+=1){int c=(2*j+i%2)*WHOLE_TURN/(2*FLOSS_ROUND);P3 w=p3((si*(turn_cosine_(c)>>10))>>10,co,(si*(turn_sine_(c)>>10))>>10);ways.push(w);share.push(si);sum+=si;
+        // An egg, a little fuller above, and uneven.
+        int x=(si>>10)*2000/wide;int y=(co>>10)*2000/tall;int l=whole_root_(x*x+y*y);int far=1024*10000/m_max(l,1);far=far*(1000+((co*40)>>20)+(m_abs(fx_hash(seed,i,j))%90)-45)/1000;r.push(far);}}
+    for(int k=0;k<share.len();k+=1){share[k]=share[k]*WHOLE/sum;}return new Floss{r:r,ways:ways,share:share,wide:wide,tall:tall};}

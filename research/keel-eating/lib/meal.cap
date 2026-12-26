@@ -1,0 +1,119 @@
+// Keel eating: meal. Somebody of Keel's people eating fairy floss from a stick, by the mouthful or pulled off in tufts with the other hand.
+//
+//   Meal m=eating_floss(b,face,standing_pose(),0,floss(seed,90,120),BOTH_WAYS,seed,60000);      0: the stick is in the left hand, 1 the right
+//   Eating e=m.at(base,ms);         the pose, the hands and the mouth at a moment. `base` is what the rest of them is doing then: standing, sitting, walking
+//   m.taken                         every bite and tuft: when it came off, where on the floss, how much, and whether it was bitten or pulled
+//   m.food_at(ms)                   the floss as it then is
+//
+// Only the arms, and a little lean of the chest and head, are this file's. The mouth's numbers are for `fed` and `chewed` (keel-visage/lib/chew).
+// TIMES of a hand's way to the mouth and back are those of twenty healthy adults with a glass (PMC1562432): 1.21 s to reach, 1.15 s to the mouth, 1.00 s back to rest.
+// GUESSED: how deep a bite of floss goes, how it tears, how far the head comes to meet it, and how long somebody waits between mouthfuls.
+export const int BOTH_WAYS=0;export const int BY_BITING=1;export const int BY_PULLING=2;
+export const int TO_MOUTH=1150;export const int TO_REST=1000;export const int REACHES=1210;
+export const int ON_CHEST=0;export const int ON_MOUTH=1;export const int ON_FOOD=2;export const int AT_EASE=3;       // what a key goes with. AT_EASE: wherever the base has that hand
+// Where a hand is to be at a time, in the frame of what it goes with. shut: 0 its grip's `open`, 1024 its `shut`, below nought the base's own hand.
+export struct Key { int at;int on;At_ h;P3 elbow;int shut; }
+// at: when it comes off, ms; place: where on the food, 1/32 mm from its middle, y up the stick; in_mouth: when it is in the mouth.
+export struct Morsel { int at;bool bitten;P3 place;P3 way;int deep;int half;int ml;int there;int in_mouth;Mouthful goes; }
+export struct Eating { Stance pose;List<Wish> hands;Jawing jaw;At_ food;bool tuft;P3 tuft_at;int off; }        // food: its middle, y up the stick; tuft_at: a tuft between the fingers; off: how far short an arm is, 1/32 mm
+export At_ within(At_ f,At_ h){return new At_{o:f.put(h.o.x,h.o.y,h.o.z),x:one_long(three_sum(f.x,h.x.x,f.y,h.x.y,f.z,h.x.z)),y:one_long(three_sum(f.x,h.y.x,f.y,h.y.y,f.z,h.y.z)),z:one_long(three_sum(f.x,h.z.x,f.y,h.z.y,f.z,h.z.z))};}
+export At_ seen_from(At_ f,At_ h){return new At_{o:f.back(h.o),x:way_seen_(f,h.x),y:way_seen_(f,h.y),z:way_seen_(f,h.z)};}
+P3 way_seen_(At_ f,P3 a){return p3(dot_(f.x,a),dot_(f.y,a),dot_(f.z,a));}
+export Stance posed_again(Stance a){Stance p=new Stance{n:new List<int>(),up:a.up,on:a.on};for(int i=0;i<a.n.len();i+=1){p.n.push(a.n[i]);}return p;}
+export At_ chest_frame(Physique b,Rig r){return new At_{o:mid_shoulders(b,r),x:r.chest.x,y:r.chest.y,z:r.chest.z};}
+// Between somebody's own lips, in the frame of their head, 1/32 mm.
+export P3 lips_of(Physique b,Countenance l){Mouth m=mouth_of(new Face_{who:looks_of(b,l),p:at_rest_(),skin:putty(PUTTY_SKIN)});int u=head_unit(b);return p3(0,(m.upper.y+m.lower.y)*u/20,(-(m.upper.x+m.lower.x)/2-FORE)*u/10);}
+export At_ mouth_frame(Rig r,P3 lips){return new At_{o:r.head.put(lips.x,lips.y,lips.z),x:r.head.x,y:r.head.y,z:r.head.z};}
+// An arm's own elbow, as a way for it to go.
+P3 elbow_now_(Rig r,int s){P3 a=r.upper[s].z;P3 c=r.fore[s].z;return one_long(p3(-a.x-c.x,-a.y-c.y,-a.z-c.z));}
+// The easiest of all the ways to have a hand somewhere, and `back` 1/32 mm back along `way` from there, since it has to come and go: turned about `way`,
+// and with the elbow higher or lower.
+export struct Placed { At_ h;P3 elbow;int strain; }
+export Placed easiest(Physique b,Stance base,int s,P3 at_,P3 along,P3 across,P3 place,P3 way,P3 near,int turns,int back){
+    Placed best=new Placed{h:new At_{o:place,x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},elbow:p3(0,-WHOLE,0),strain:1<<40};Rig r0=boned(b,base);At_ ch=chest_frame(b,r0);int a=1-2*s;
+    for(int t=0;t<turns;t+=1){At_ h=hand_for(s,at_,along,across,place,way,turned_about(near,way,t*360/turns));
+        // Not through their own chest.
+        P3 w=ch.back(h.o);if(w.z<110*PER_MM&&w.y<40*PER_MM&&m_abs(w.x)<170*PER_MM){continue;}
+        for(int out=0;out<3;out+=1){P3 e=ch.way(a*(150+out*350),-900,-150);Stance p=posed_again(base);int off=arm_to(b,p,s,h,e);Rig r=boned(b,p);int k=bent(r,s).strain()+off*20/PER_MM;if(k>=best.strain){continue;}if(back>0){At_ g=new At_{o:along_by(h.o,way,-back),x:h.x,y:h.y,z:h.z};off=arm_to(b,p,s,g,e);r=boned(b,p);k=m_max(k,bent(r,s).strain()+off*20/PER_MM);}
+            P3 el=ch.back(r.fore[s].o);k+=m_max(el.y+120*PER_MM,0)*2/(5*PER_MM)+out*3;if(a*el.x<130*PER_MM&&el.z<90*PER_MM){k+=60;}       // an elbow held up tires, and one pressed into the ribs does not go
+            if(k<best.strain){best=new Placed{h:h,elbow:e,strain:k};}}}
+    return best;}
+
+export struct Meal { Physique b;P3 lips;int side;Grip grip;Floss food;int up;List<Key> stick;List<Key> other;List<Morsel> taken;int ends;        // up: from the grip to the middle of the food, 1/32 mm
+    Floss food_at(int ms){Floss f=self.food.again();for(int i=0;i<self.taken.len();i+=1){Morsel m=self.taken[i];if(m.at<=ms){f.taken(m.way,m.deep,m.half);}}return f;}
+    // The food's own frame, from the hand that has its stick.
+    At_ food_in(At_ h){P3 y=way_in_world(h,self.side,self.grip.along);P3 x=square_to(way_in_world(h,self.side,self.grip.across),y);return new At_{o:along_by(in_world(h,self.side,self.grip.at),y,self.up),x:x,y:y,z:across_both(x,y)};}
+    // How far chest and head have come to meet a mouthful, 0 to 1024.
+    int leans(int ms){int w=0;for(int i=0;i<self.taken.len();i+=1){Morsel m=self.taken[i];int k=0;if(ms<m.there+350){k=softly(ms,m.there-900,m.there-100);}else{k=1024-softly(ms,m.there+350,m.there+1100);}if(!m.bitten){k=k/2;}w=m_max(w,k);}return w;}
+    Stance leaning(Stance base,int w){Stance p=posed_again(base);p.n[7]=p.n[7]+(w*4+512)/1024;p.n[10]=p.n[10]+(w*9+512)/1024;return p;}
+    Eating at(Stance base,int ms){Stance p=self.leaning(base,self.leans(ms));Rig r=boned(self.b,p);List<At_> on=new List<At_>();on.push(chest_frame(self.b,r));on.push(mouth_frame(r,self.lips));on.push(r.chest);
+        int off=self.arm_(p,self.side,self.stick,on,r,ms);At_ food=self.food_in(boned(self.b,p).hand[self.side]);on[ON_FOOD]=food;int o=1-self.side;off=m_max(off,self.arm_(p,o,self.other,on,r,ms));
+        Rig z=boned(self.b,p);List<Wish> hands=new List<Wish>();for(int s=0;s<2;s+=1){hands.push(self.hand_(p,s,ms));}
+        Jawing j=resting_jaw();P3 tuft=in_world(z.hand[o],o,self.grip.at);bool has=false;
+        for(int i=0;i<self.taken.len();i+=1){Morsel m=self.taken[i];if(!m.bitten&&ms>=m.at&&ms<m.in_mouth){has=true;}if(ms>=m.in_mouth&&!m.goes.done(ms-m.in_mouth)){j=m.goes.at(ms-m.in_mouth);}}
+        for(int i=0;i<self.taken.len();i+=1){Morsel m=self.taken[i];if(ms>m.there-BITE_OPENS&&ms<m.there+BITE_SHUTS+200){int wide=TUFT_GAPE;if(m.bitten){wide=BITE_GAPE;}Jawing k=biting(wide,ms,m.there);j.gape=m_max(j.gape,k.gape);j.ahead=k.ahead;j.sealed=k.sealed;}}
+        return new Eating{pose:p,hands:hands,jaw:j,food:food,tuft:has,tuft_at:tuft,off:off};}
+    int hand_after_(List<Key> l,int ms){int i=0;while(i<l.len()-2&&l[i+1].at<=ms){i+=1;}return i;}
+    // One arm brought to where its keys have it. The hand goes by a curve through them, turning evenly, and stops where two of them are alike.
+    int arm_(Stance p,int s,List<Key> l,List<At_> on,Rig base,int ms){int i=self.hand_after_(l,ms);Key a=l[i];Key c=l[i+1];if(a.on==AT_EASE&&c.on==AT_EASE){return 0;}
+        At_ w=self.there_(a,on,base,s);At_ z=self.there_(c,on,base,s);At_ v=self.there_(l[m_max(i-1,0)],on,base,s);At_ q=self.there_(l[m_min(i+2,l.len()-1)],on,base,s);int t0=l[m_max(i-1,0)].at;int t3=l[m_min(i+2,l.len()-1)].at;int t=m_clamp(ms,a.at,c.at);
+        P3 o=p3(eased_(v.o.x,w.o.x,z.o.x,q.o.x,t0,a.at,c.at,t3,t),eased_(v.o.y,w.o.y,z.o.y,q.o.y,t0,a.at,c.at,t3,t),eased_(v.o.z,w.o.z,z.o.z,q.o.z,t0,a.at,c.at,t3,t));int k=softly(t,a.at,c.at);
+        // Between keys the wrist bends evenly from what it is at one to what it is at the other, wherever the forearm has got to, so it never bends further than at either.
+        At_ u=self.wrist_at_(p,s,w,self.elbow_(a,on,base,s));At_ d=self.wrist_at_(p,s,z,self.elbow_(c,on,base,s));P3 y=one_long(partly_to(u.y,d.y,k));P3 x=square_to(partly_to(u.x,d.x,k),y);
+        P3 e=one_long(partly_to(self.elbow_(a,on,base,s),self.elbow_(c,on,base,s),k));At_ h=new At_{o:o,x:w.x,y:w.y,z:w.z};int off=arm_to(self.b,p,s,h,e);At_ q2=within(boned(self.b,p).fore[s],new At_{o:p3(0,0,0),x:x,y:y,z:across_both(x,y)});turn_hand(p,s,q2);return off;}
+    // A hand as its own forearm has it, were it where it is asked to be.
+    At_ wrist_at_(Stance p,int s,At_ h,P3 e){Stance t=posed_again(p);arm_to(self.b,t,s,h,e);return seen_from(boned(self.b,t).fore[s],h);}
+    At_ there_(Key k,List<At_> on,Rig base,int s){if(k.on==AT_EASE){return base.hand[s];}return within(on[k.on],k.h);}
+    P3 elbow_(Key k,List<At_> on,Rig base,int s){if(k.on==AT_EASE){return elbow_now_(base,s);}At_ c=on[ON_CHEST];return one_long(three_sum(c.x,k.elbow.x,c.y,k.elbow.y,c.z,k.elbow.z));}
+    Wish hand_(Stance p,int s,int ms){List<Key> l=self.other;if(s==self.side){l=self.stick;}int i=self.hand_after_(l,ms);Key a=l[i];Key c=l[i+1];return between_(self.wish_(p,s,a.shut),self.wish_(p,s,c.shut),m_clamp(ms-a.at,0,c.at-a.at),m_max(c.at-a.at,1));}
+    Wish wish_(Stance p,int s,int shut){if(shut<0){int o=12+s*27+21;return wished(p.n[o],p.n[o+1],p.n[o+2]);}return between_(self.grip.open,self.grip.shut,shut,1024);}
+}
+export const int BITE_GAPE=3200;export const int BITE_DEEP=220;export const int BITE_HALF=210;       // hundredths, and tenths, of a millimetre
+export const int TUFT_GAPE=1900;export const int TUFT_DEEP=260;export const int TUFT_HALF=170;
+export const int STICK=64;                                                                        // how thick, tenths of a millimetre
+export const int GRIP_BELOW=70;                                                                   // mm of bare stick between the floss and the fingers' middle
+const int UP_TO_FACE=44;                                                                          // degrees below level that floss comes to the mouth from, which keeps it off the nose
+int by_seed_(int seed,int k,int most){return m_abs(fx_hash(seed,k,1171))%m_max(most,1);}
+Key key_(int at,int on,At_ frame,At_ ch,Placed p,int shut){return new Key{at:at,on:on,h:seen_from(frame,p.h),elbow:way_seen_(ch,p.elbow),shut:shut};}
+Key ease_key_(int at){return new Key{at:at,on:AT_EASE,h:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},elbow:p3(0,-WHOLE,0),shut:-1};}
+// The same key, further from what it goes with.
+Key further_(Key k,int at,P3 way,int far,int shut){At_ h=new At_{o:along_by(k.h.o,way,far),x:k.h.x,y:k.h.y,z:k.h.z};return new Key{at:at,on:k.on,h:h,elbow:k.elbow,shut:shut};}
+Key stays_(Key k,int at,int shut){return new Key{at:at,on:k.on,h:k.h,elbow:k.elbow,shut:shut};}
+
+export Meal eating_floss(Physique b,Countenance l,Stance base,int side,Floss f,int how,int seed,int lasts){
+    Grip g=stick_grip(b,STICK);int up=(f.tall/2+GRIP_BELOW)*PER_MM;Meal m=new Meal{b:b,lips:lips_of(b,l),side:side,grip:g,food:f,up:up,stick:new List<Key>(),other:new List<Key>(),taken:new List<Morsel>(),ends:0};
+    int k=b.tall*PER_MM/1750;int a=1-2*side;At_ ch=chest_frame(b,boned(b,base));
+    // Held ready: upright, a little away from them, in front of that shoulder.
+    P3 lean=ch.way(-a*60,970,170);Placed rest=easiest(b,base,side,g.at,g.along,g.across,ch.put(a*70*k,-250*k,300*k),lean,ch.way(-a*600,0,700),24,0);Key r=key_(0,ON_CHEST,ch,ch,rest,1024);m.stick.push(r);
+    m.other.push(ease_key_(0));Floss now=f.again();int t=600+by_seed_(seed,1,900);int n=0;
+    while(t<lasts&&now.ml()>f.ml()/12){n+=1;bool bites=how==BY_BITING||(how==BOTH_WAYS&&by_seed_(seed,n*7+2,100)<55);if(bites){t=bite_(m,base,now,r,t,seed+n*13);}else{t=pluck_(m,base,now,r,t,seed+n*13);}t+=by_seed_(seed,n*7+3,1400);}
+    m.stick.push(stays_(r,t+400,1024));m.other.push(ease_key_(t+400));m.ends=t;return m;}
+
+// To the mouth, a bite, and away. Gives when they are ready for more.
+int bite_(Meal m,Stance base,Floss now,Key rest,int t,int seed){Physique b=m.b;Grip g=m.grip;int s=m.side;Stance p=m.leaning(base,1024);Rig r=boned(b,p);At_ ch=chest_frame(b,r);At_ mo=mouth_frame(r,m.lips);
+    int c=turn_cosine_(UP_TO_FACE*WHOLE_TURN/360);int d=turn_sine_(UP_TO_FACE*WHOLE_TURN/360);P3 in_=mo.way(0,d>>10,-(c>>10));P3 mid=p3(g.at.x+((g.along.x*m.up)>>20),g.at.y+((g.along.y*m.up)>>20),g.at.z+((g.along.z*m.up)>>20));
+    P3 hx=square_to(g.across,g.along);P3 hz=across_both(hx,g.along);if(s==1){hz=less_(hz);}          // the food's own axes, in the hand
+    int least=1<<40;P3 way=p3(0,WHOLE,0);Placed best=new Placed{h:mo,elbow:p3(0,-WHOLE,0),strain:1<<40};
+    for(int i=0;i<now.ways.len();i+=1){P3 w=now.ways[i];if(w.y<WHOLE*35/100||by_seed_(seed,i,3)>0){continue;}int far=now.reach(w);
+        P3 at_way=one_long(three_sum(hx,w.x,g.along,w.y,hz,w.z));P3 place=along_by(mo.o,in_,-(far-BITE_DEEP*PER_MM/10));
+        Placed q=easiest(b,p,s,mid,at_way,square_to(g.along,at_way),place,in_,mo.way(0,900,-300),12,75*PER_MM);int k=q.strain-far*3/(2*PER_MM);if(k<least){least=k;way=w;best=q;}}
+    int there=t+TO_MOUTH;int off=there+BITE_SHUTS;Key bite=key_(there,ON_MOUTH,mo,ch,best,1024);P3 away=way_seen_(mo,less_(in_));
+    m.stick.push(stays_(rest,t,1024));m.stick.push(further_(bite,there-260,away,55*PER_MM,1024));m.stick.push(bite);m.stick.push(stays_(bite,off,1024));m.stick.push(further_(bite,off+260,away,75*PER_MM,1024));m.stick.push(stays_(rest,off+TO_REST,1024));
+    P3 at_=p3((way.x*now.reach(way))>>20,(way.y*now.reach(way))>>20,(way.z*now.reach(way))>>20);int ml=now.taken(way,BITE_DEEP,BITE_HALF);Mouthful goes=melting(seed,ml/12,1-2*(seed%2));
+    m.taken.push(new Morsel{at:off,bitten:true,place:at_,way:way,deep:BITE_DEEP,half:BITE_HALF,ml:ml,there:there,in_mouth:off,goes:goes});return off+goes.ends;}
+
+// A tuft pinched off with the other hand and put in the mouth.
+const int TUFT_SHORT=30;                      // mm from the pinch to the lips when the tuft is let go
+int pluck_(Meal m,Stance base,Floss now,Key rest,int t,int seed){Physique b=m.b;Grip g=m.grip;int o=1-m.side;int a=1-2*o;Rig r=boned(b,base);At_ ch=chest_frame(b,r);Stance held=posed_again(base);At_ sh=within(ch,rest.h);arm_to(b,held,m.side,sh,one_long(three_sum(ch.x,rest.elbow.x,ch.y,rest.elbow.y,ch.z,rest.elbow.z)));At_ food=m.food_in(boned(b,held).hand[m.side]);
+    P3 points=one_long(p3(-WHOLE,-WHOLE/4,0));P3 near=square_to(p3(0,0,WHOLE),points);int least=1<<40;P3 way=p3(0,WHOLE,0);Placed best=new Placed{h:food,elbow:p3(0,-WHOLE,0),strain:1<<40};
+    for(int i=0;i<now.ways.len();i+=1){P3 w=now.ways[i];if(w.y< -WHOLE*20/100||by_seed_(seed,i,4)>0){continue;}int far=now.reach(w);P3 out=food.way(w.x>>10,w.y>>10,w.z>>10);P3 place=along_by(food.o,out,far+9*PER_MM);
+        Placed q=easiest(b,held,o,g.at,points,near,place,less_(out),p3(0,WHOLE,WHOLE/8),12,85*PER_MM);int k=q.strain-far*3/(2*PER_MM);if(k<least){least=k;way=w;best=q;}}
+    int grab=t+REACHES;int shut=grab+200;int off=shut+260;Key take=key_(grab,ON_FOOD,food,ch,best,0);
+    if(m.other[m.other.len()-1].at<t){m.other.push(ease_key_(t));}m.other.push(further_(take,grab-220,way,40*PER_MM,0));m.other.push(take);m.other.push(stays_(take,shut,1024));m.other.push(further_(take,off,way,85*PER_MM,1024));
+    // To the lips, from in front and below and a little to its own side.
+    Stance p=m.leaning(held,512);At_ mo=mouth_frame(boned(b,p),m.lips);At_ c2=chest_frame(b,boned(b,p));Placed at_=new Placed{h:mo,elbow:p3(0,-WHOLE,0),strain:1<<40};P3 from_=p3(0,0,WHOLE);
+    for(int i=0;i<9;i+=1){P3 u=mo.way(a*(150+i%3*300),-100-i/3*300,900);Placed q=easiest(b,p,o,g.at,points,near,along_by(mo.o,u,TUFT_SHORT*PER_MM),less_(u),p3(0,WHOLE,WHOLE/8),24,70*PER_MM);if(q.strain<at_.strain){at_=q;from_=u;}}
+    int there=off+TO_MOUTH;Key put=key_(there,ON_MOUTH,mo,c2,at_,1024);P3 back=way_seen_(mo,from_);int in_=there+BITE_SHUTS;
+    m.other.push(further_(put,there-240,back,60*PER_MM,1024));m.other.push(put);m.other.push(stays_(put,in_-100,1024));m.other.push(further_(put,in_+80,back,12*PER_MM,0));m.other.push(further_(put,in_+300,back,70*PER_MM,0));m.other.push(ease_key_(in_+TO_REST));
+    P3 spot_=p3((way.x*now.reach(way))>>20,(way.y*now.reach(way))>>20,(way.z*now.reach(way))>>20);int ml=now.taken(way,TUFT_DEEP,TUFT_HALF);Mouthful goes=melting(seed,ml/12,1-2*(seed%2));
+    m.taken.push(new Morsel{at:shut+60,bitten:false,place:spot_,way:way,deep:TUFT_DEEP,half:TUFT_HALF,ml:ml,there:there,in_mouth:in_,goes:goes});m.stick.push(stays_(rest,t,1024));return in_+m_max(goes.ends,TO_REST);}
