@@ -1,0 +1,47 @@
+// Keel library: land/moving. A machine made of parts that swing, slide, roll up or lengthen, each carried by another.
+//
+//   Machine w=machine();                                                    part 0 stands still
+//   int cab=w.swings_on(0,"cab",p3(300,600,0),ACROSS_HER,-5500);             a tilting cab, hinged across her at its front foot
+//   int door=w.swings_on(cab,"front right door",hinge,UPRIGHT,7000);         a door on that cab: it goes with it
+//   int up=w.rolls_on(0,"locker 1",2100);                                    a roller shutter that winds up to y
+//   box(w.plain(cab),PAINT,...);                                             draw into a part where it stands when all is shut
+//   w.set(by,fair,plain);                                                   everything where it stands, each part so far open, 0 to 1000
+//
+// Angles are in hundredths of a degree. A turn is by the right-hand rule about y (UPRIGHT), z (ACROSS_HER) or x (ALONG_HER).
+// Places are exact to about 0.1 mm for each metre from the hinge.
+export const int UPRIGHT=1;export const int ACROSS_HER=2;export const int ALONG_HER=3;
+const int STILL=0;const int SWINGS=1;const int SLIDES=2;const int ROLLS=3;const int VAN_DOOR=4;
+int fine_sin_(int a){int w=a%36000;if(w<0){w+=36000;}int p=w*4096;int i=p/36000;int f=p%36000;return m_sin(i)+(m_sin(i+1)-m_sin(i))*f/36000;}
+// Where a part stands: turned, then moved. Rows of a turn in 1/16384.
+export struct Move { P3 x;P3 y;P3 z;P3 to;
+    P3 turned(P3 p){return p3(part_near_(self.x,p),part_near_(self.y,p),part_near_(self.z,p));}
+    P3 at(P3 p){P3 q=self.turned(p);return p3(q.x+self.to.x,q.y+self.to.y,q.z+self.to.z);}
+    // First inner, then this.
+    Move after(Move inner){P3 a=p3(inner.x.x,inner.y.x,inner.z.x);P3 b=p3(inner.x.y,inner.y.y,inner.z.y);P3 c=p3(inner.x.z,inner.y.z,inner.z.z);P3 u=self.turned(a);P3 v=self.turned(b);P3 w=self.turned(c);return new Move{x:p3(u.x,v.x,w.x),y:p3(u.y,v.y,w.y),z:p3(u.z,v.z,w.z),to:self.at(inner.to)};}
+}
+int part_near_(P3 a,P3 b){int s=a.x*b.x+a.y*b.y+a.z*b.z;if(s<0){return -((8192-s)/16384);}return (s+8192)/16384;}
+export Move unmoved(){return new Move{x:p3(16384,0,0),y:p3(0,16384,0),z:p3(0,0,16384),to:p3(0,0,0)};}
+export Move turn_about(P3 hinge,int axis,int hundredths){int c=fine_sin_(hundredths+9000);int s=fine_sin_(hundredths);Move m=unmoved();if(axis==UPRIGHT){m.x=p3(c,0,s);m.z=p3(-s,0,c);}else if(axis==ACROSS_HER){m.x=p3(c,-s,0);m.y=p3(s,c,0);}else{m.y=p3(0,c,-s);m.z=p3(0,s,c);}P3 q=m.turned(hinge);m.to=p_sub(hinge,q);return m;}
+export Move shift_by(P3 d){Move m=unmoved();m.to=d;return m;}
+export struct Part { string name;int on;int kind;P3 hinge;int axis;int most;P3 run;List<Soup> fair;List<Soup> plain; }      // most: hundredths of a degree at 1000
+export struct Machine { List<Part> parts;
+    int adds_(int on,string name,int kind,P3 hinge,int axis,int most,P3 run){List<Soup> f=new List<Soup>();f.push(soup());List<Soup> p=new List<Soup>();p.push(soup());self.parts.push(new Part{name:name,on:m_clamp(on,-1,self.parts.len()-1),kind:kind,hinge:hinge,axis:axis,most:most,run:run,fair:f,plain:p});return self.parts.len()-1;}
+    int swings_on(int on,string name,P3 hinge,int axis,int most){return self.adds_(on,name,SWINGS,hinge,axis,most,p3(0,0,0));}
+    int slides_on(int on,string name,P3 run){return self.adds_(on,name,SLIDES,p3(0,0,0),UPRIGHT,0,run);}
+    int rolls_on(int on,string name,int top){return self.adds_(on,name,ROLLS,p3(0,top,0),UPRIGHT,0,p3(0,0,0));}
+    // Out from her side first, then along it: the first seventh of its way takes it out by run.z.
+    int van_door_on(int on,string name,P3 run){return self.adds_(on,name,VAN_DOOR,p3(0,0,0),UPRIGHT,0,run);}
+    Soup fair(int i){return self.parts[i].fair[0];}
+    Soup plain(int i){return self.parts[i].plain[0];}
+    int named(string name){for(int i=0;i<self.parts.len();i+=1){if(self.parts[i].name==name){return i;}}return -1;}
+    Move own_(Part p,int by){if(p.kind==SWINGS){return turn_about(p.hinge,p.axis,p.most*by/1000);}if(p.kind==SLIDES){return shift_by(p3(p.run.x*by/1000,p.run.y*by/1000,p.run.z*by/1000));}if(p.kind==VAN_DOOR){int out_=m_min(by*7,1000);int back=m_max(by*7-1000,0)/6;return shift_by(p3(p.run.x*back/1000,p.run.y*out_/1000,p.run.z*out_/1000));}return unmoved();}
+    Move where(int i,List<int> by){Move m=unmoved();int k=i;for(int n=0;n<self.parts.len();n+=1){if(k<0){break;}Part p=self.parts[k];int b=0;if(k<by.len()){b=by[k];}m=self.own_(p,b).after(m);k=p.on;}return m;}
+    void set(List<int> by,List<Soup> fair,List<Soup> plain){for(int i=0;i<self.parts.len();i+=1){Part p=self.parts[i];Move m=self.where(i,by);int up=0;if(p.kind==ROLLS&&i<by.len()){up=by[i];}for(int k=0;k<p.fair.len();k+=1){if(p.fair[k].t.len()>0){fair.push(carried(p.fair[k],m,p.hinge.y,up,true));}}for(int k=0;k<p.plain.len();k+=1){if(p.plain[k].t.len()>0){plain.push(carried(p.plain[k],m,p.hinge.y,up,false));}}}}
+    List<int> shut(){List<int> l=new List<int>();for(int i=0;i<self.parts.len();i+=1){l.push(0);}return l;}
+    // Every part whose name begins so, opened so far.
+    int open_(List<int> by,string begins,int to){int n=0;for(int i=0;i<self.parts.len();i+=1){string a=self.parts[i].name;if(a.len()>=begins.len()&&a.slice(0,begins.len())==begins){by[i]=to;n+=1;}}return n;}
+}
+export Machine machine(){Machine m=new Machine{parts:new List<Part>()};int _k=m.adds_(-1,"body",STILL,p3(0,0,0),UPRIGHT,0,p3(0,0,0));return m;}
+// A shutter wound up leaves a little of itself showing: what is below is drawn up towards its top, up in thousandths.
+export Soup carried(Soup s,Move m,int top,int up,bool fair){Soup o=soup();o.next=s.next;o.bad=s.bad;List<int> t=s.t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){o.t.push(t[k+c]);}for(int j=0;j<3;j+=1){int q=k+3+j*5;int y=t[q+1];if(up>0){y=top-(top-y)*(1000-up*95/100)/1000;}P3 p=m.at(p3(t[q],y,t[q+2]));o.t.push(p.x);o.t.push(p.y);o.t.push(p.z);
+        if(fair){List<int> n=new List<int>();unfold(n,(t[q+3]&65535)|((t[q+4]&65535)<<16));P3 d=m.turned(p3(n[0],n[1],n[2]));int e=oct16(d.x,d.y,d.z);o.t.push(e&65535);o.t.push((e>>16)&65535);}else{o.t.push(t[q+3]);o.t.push(t[q+4]);}}}return o;}

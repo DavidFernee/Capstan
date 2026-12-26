@@ -271,6 +271,37 @@ Size, weight, tyres and power are as printed, or marked in `road/fleet` as suppo
 
 This is a model of each kind. It is not yet a twin in the full sense, which follows one vehicle through its life with that vehicle's own data (stage T5 of [PROGRAMME.md](PROGRAMME.md)). Not for design, repair, loading or any decision about a real vehicle.
 
+## Emergency vehicles
+
+![The electric fire truck, open](images/emergency-evie-open.jpg)
+
+Nine that Victoria drives and flies: the electric pumper that Fire Rescue Victoria calls EVIE, a pumper, the Country Fire Authority's heavy tanker, a State Emergency Service rescue truck, a 45 m ladder platform (four are ordered, for 2027), an ambulance, a police van, a highway patrol car and the AW139 rescue helicopter. `emergency/fleet` holds what is printed about each and who printed it.
+
+![The 45 m ladder platform at full height](images/emergency-platform-up.jpg)
+
+**Everything opens.** Each vehicle is a machine of parts that swing, slide or roll, one carried by another (`land/moving`): cab doors, roller shutters, drop-down lids, trays, bonnets, tailgates, an ambulance's sliding door and stretcher. The trucks' cabs tilt forward off their engines with their doors, seats and mirrors. The ladder platform puts out four feet, turns, and raises nine lengths of boom with its cage kept level.
+
+![An ambulance, open](images/emergency-ambulance.jpg)
+
+**Tanks are real sizes.** A tank is drawn as long as its litres need, with a twentieth left for air. The checks refuse one that lies outside the vehicle, in a wheel or in another tank.
+
+![The rescue helicopter, open](images/emergency-helicopter.jpg)
+
+What the checks say (`programs/emergency_checks.cap`, 41 pass):
+
+| | Printed | Model |
+|---|---|---|
+| Ladder platform, hands of somebody in the cage | 45.0 m | 45.0 m. Fitted: the lengths of the booms were chosen to give it |
+| Ladder platform, reach with 325 kg | not found | 24.2 m foretold, from the printed 26.5 m with 130 kg and 22.4 m with 500 kg |
+| Ladder platform, footing | not found | The printed limits need feet at least 2.22 m from the middle. They are drawn at 2.65 m, which is supposed |
+| Electric pumper, energy to drive | 800 Wh a km, from 100 km on eight tenths of 100 kWh | 854 Wh a km. The printed figure was known when the supposed drag, stops and losses were chosen, so this is not a blind forecast |
+| Electric pumper, range before her generator starts | about 100 km on the earlier 100 kWh | 123 km foretold on her own 132 kWh |
+| Electric pumper, pumping 4,000 L a minute on the batteries alone | not found | 55 minutes foretold |
+
+**Compared with photographs, not plans,** except the ambulance, which follows the maker's own drawing of the van. Photographs of the real vehicles were looked at and none is kept.
+
+**Not real:** no badge, crest, fleet number or number plate is drawn. Colours and chequers are of the usual kind and are no service's exact markings. What is in the lockers, the inside of the ambulance and the helicopter, the engines' shapes, the undersides, and the sizes marked as supposed in `emergency/fleet` are by eye. Nothing is drawn or said of police methods, weapons, or how anybody is kept secure. They do not drive yet, and their hoses carry no water.
+
 ## Buildings
 
 ![The mosque at Beersheba](images/beersheba-mosque.jpg)
@@ -703,6 +734,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 83 pass |
 | Luna Park, Coop's Shot Tower and the Customs House: the same, a train run round the Scenic Railway, and 327 steps climbed (`programs/landmark_checks.cap`) | 18 pass |
 | Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 82 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
+| Emergency vehicles: size, everything that opens, tanks, the ladder platform's height, level and footing, the electric pumper's range (`programs/emergency_checks.cap`) | 41 pass |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
 | The Victorian buildings against their published sizes, where there are any, walked and rained on, and 56 churches, terraces, houses, shops, stations and schools nobody built, to try the types (`programs/vic_checks.cap`) | 82 pass: every published size within 180 mm, no leaks, every room reached |
 | Structure against known answers (`programs/experiments.cap`) | 12 pass, against answers worked by hand or published |
