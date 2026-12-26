@@ -26,7 +26,8 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `yard/yard` | A ship described as a short list of parts: houses, bridges, masts, funnels, decks, cranes, numbers. The library lays the plating, both sides, windows, doors, rails and boot top |
 | `water/sea` | Open water for any vessel, by wind speed. #1219's sea carried from its C host and shaders into Capstan |
 | `yard/upperworks` | Masts, funnels, bridges and hangars as eight-cornered blocks whose sides may slope, and what is fixed to any side of one: windows, louvres, flat panels, platforms. Also pole and lattice masts, hose posts, flight-deck nets, openings in the ship's side with boats in them, stern doors |
-| `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers, draught marks and the ensign, put on every ship without asking |
+| `yard/trappings` | The small things: doors, ladders, pipes, cable trays, fuse boxes, lamps and life rings on any wall; boat cranes, winches, anchor cables, raft racks, wires and halyards; and what is painted on the side, from draught marks to the T where a tug may push |
+| `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers and the ensign, put on every ship without asking |
 | `yard/crew` | Somebody posed by #1219's bones; spray thrown from the bow; pitch and heel |
 | `yard/aboard` | A ship's crew on deck: the eight people that Keel's athletes made, in plain working dress |
 | `render/tree`, `render/path` | **The reference renderer.** Follows light as it bounces: sun, sky, plate to plate, ship to sea and back |
@@ -584,6 +585,10 @@ It reads about two points low, because the hull is already fouling in the week t
 
 ![Canberra, before and after](images/canberra-before-after.jpg)
 
+![Hobart's bridge and side](images/hobart-close.jpg)
+
+![Anzac's bridge, boats and side](images/anzac-close.jpg)
+
 ![All nine classes](images/navy-nine.jpg)
 
 ![Hobart from above her quarter](images/hobart-wake.jpg)
@@ -594,7 +599,11 @@ These are calculated by following light: 40 samples a pixel, then cleaned (`rend
 
 **From #1219, carried from C and GLSL into Capstan:** the wave spectrum, water colour, wake, atmosphere, clouds, painted steel with its plates, rust and weed line, and the film response. Its people and meshes were Capstan already. **New here:** the ray tree, the tracing, a sea with height that hides and is hidden, the fittings, the spray.
 
-**Not yet photographs.** What still gives them away: upperworks simpler than any real ship's, with no pipes, wires or clutter where the photographs show plenty; spray too thin; no smoke, birds or wear on edges; glass with nothing behind it; crew faces and hands welded coarse for distance. The hulls are the calculated ones and keep their plain lines: no bow chine on Canberra or Arafura, no recessed anchors. Only Hobart, Anzac, Arafura and Huon have people on their bridge wings. The whitecap, peaked-crest, bow-wave and wake shapes are made to look right and are not calculated from the hull.
+**Small things.** Enlarged photographs of *Hobart*, *Sydney*, *Warramunga* and *Ballarat* showed that a warship gets her size from thousands of things as big as a person, and that her side is not one curve. So the plating may now fold (`folded`): it leans out as far as the fold and stands up, or leans in, above it, and the two parts take the light differently. On *Hobart* the fold is at the deck; on *Anzac* it runs along the side and climbs to the bow. Openings in the side have a real space behind them (`gap`). Rust runs, plate lines, salt and the marks of tugs are in the paint; doors, ladders, pipes, wires, cranes, rafts and marks are `yard/trappings`. *Hobart* and *Anzac* are placed from their photographs; the other seven have the same kit, set out by us.
+
+**Taken as the real ones are.** Set beside published photographs, the first pictures had truer shapes and still looked like models. The photographs are taken from well above the water and far off with a long lens, so a ship lies dark and solid against deep blue sea; ours were low, close and wide, with the sun behind the camera. `photo` now stands about four lengths off and a quarter of a length up. The paint is darker, and the sun is ahead of the beam so that faces part from each other. `bite` gives a camera's harder tones and `bluer_heaven` a horizon that is blue, not cream; both are set by eye. Waves keep their height to 14 km (`waves`), and low over the water a wave's face is counted as often as it is square to the eye, which is why a real sea stays dark to the horizon. Other programs leave all of these off, so their pictures do not change. The "before" halves are from the old place, since that was half of what was wrong.
+
+**Not yet photographs.** What still gives them away: from a few metres off, seams in the bulwark and facets in the painted numbers show; which door or pipe stands where is mostly our choice; boats and cranes are simple; spray too thin; no smoke or birds; glass with nothing behind it; crew faces and hands welded coarse for distance. The hulls are the calculated ones, and the folds are laid on them by eye. *Canberra* has no fold at the bow, and *Arafura*'s height is a guess. Only Hobart, Anzac, Arafura and Huon have people on their bridge wings. The whitecap, peaked-crest, bow-wave and wake shapes are made to look right and are not calculated from the hull.
 
 A ship's picture takes about three minutes on one core, more than half of it making the crew ready. Rays go at about 1.5 million a second on one core against 21,000 triangles.
 

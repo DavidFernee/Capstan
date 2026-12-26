@@ -3,4 +3,8 @@
   sloping sides and puts windows, louvres, panels and platforms on any side of them; it also has pole and lattice masts,
   replenishment posts, flight-deck nets, openings in the ship's side and stern doors. Decks may step. The reference renderer has
   a broken bow wave, a pale green wake and flatter paint, `photo` cleans its pictures, and rough surfaces no longer shine too
-  white at a slant.
+  white at a slant. A second new
+  file, `yard/trappings`, adds the small things: doors, ladders, pipes, wires, boat cranes, rafts, anchors and their cables, tug
+  and draught marks. A ship's side may fold, openings in it have depth, and painted steel shows plate lines, fine rust and salt. `photo` stands
+  farther off and higher with a longer lens, as published photographs are taken; the renderer can keep waves standing to 14 km, choose
+  wave faces by how squarely they are seen, harden its tones and make the horizon bluer, all off unless a program asks.

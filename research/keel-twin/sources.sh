@@ -6,7 +6,7 @@ TRIAL="$SCIENCE $N/lib/twin/telemetry.cap $N/lib/twin/condition.cap $N/lib/twin/
 MESH="$K/materials/materials.cap $K/core/noise.cap $K/core/mesh.cap"
 PIXELS="lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/png.cap"
 PEOPLE="$K/core/letters.cap $K/motion/skeleton.cap $K/people/build.cap $K/people/made.cap $K/people/made_from.cap $K/people/names.cap $K/people/person.cap $K/people/face.cap $K/people/hair.cap $K/people/anatomy.cap $K/people/figure.cap $K/people/bare.cap $K/people/covered.cap $K/people/skin.cap $K/people/motion.cap $K/people/expression.cap $K/people/feeling.cap"
-SHIPS="$SCIENCE $MESH $PEOPLE $N/lib/yard/yard.cap $N/lib/yard/fittings.cap $N/lib/render/coats.cap $N/lib/render/decals.cap $N/lib/yard/loft.cap $N/lib/yard/crew.cap $N/lib/yard/aboard.cap $N/lib/yard/upperworks.cap $N/navy/ships.cap"
+SHIPS="$SCIENCE $MESH $PEOPLE $N/lib/yard/yard.cap $N/lib/yard/fittings.cap $N/lib/render/coats.cap $N/lib/render/decals.cap $N/lib/yard/loft.cap $N/lib/yard/crew.cap $N/lib/yard/aboard.cap $N/lib/yard/upperworks.cap $N/lib/yard/trappings.cap $N/navy/ships.cap"
 DRAWING="$SHIPS $PIXELS $N/lib/water/sea.cap $N/lib/land/ground.cap $N/lib/render/scene.cap $N/lib/render/light.cap $N/lib/render/tree.cap $N/lib/render/spin.cap $N/lib/render/estate.cap $N/lib/buildings/fabric.cap $N/lib/render/opening.cap $N/lib/render/heaven.cap $N/lib/render/patina.cap $N/lib/render/flame.cap $N/lib/land/groundplan.cap $N/lib/land/airfield.cap $N/lib/render/path.cap $N/lib/render/clean.cap $N/lib/render/indoors.cap $N/lib/render/film.cap"
 TEXT="lib/shroud/text.cap lib/shroud/ttf.cap"
 SHEETS="$DRAWING $TEXT $N/lib/twin/telemetry.cap $N/lib/twin/condition.cap $N/lib/twin/synthetic.cap $N/lib/twin/trial.cap"
@@ -24,7 +24,7 @@ CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.c
 ATTIRED="$CREWS $N/lib/land/somebody.cap $N/lib/land/attired.cap"          # whole dressed people, read from the fashion library's tables: none of its files is needed
 DRESSED="$CREWS $UNIFORMS $N/lib/land/somebody.cap $N/lib/land/dressed.cap $N/army/dress.cap"
 # The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, photographs of cloth, and the measuring of joints. The uniforms of 1914 to 1918 are swapped for an empty list.
-for f in navy/ships lib/yard/upperworks lib/yard/aboard people/made_from lib/land/able airforce/lightning airforce/built lib/air/takeoff lib/photo lib/render/indoors lib/render/estate; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
+for f in navy/ships lib/yard/upperworks lib/yard/trappings lib/yard/aboard people/made_from lib/land/able airforce/lightning airforce/built lib/air/takeoff lib/photo lib/render/indoors lib/render/estate; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/people/made\.cap|$N/lib/yard/no_made.cap|")          # the ship's crew tables are not read here
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/twin/asset\.cap|$N/lib/twin/no_ship.cap|;s| [^ ]*/ship/resistance\.cap||;s| [^ ]*/navy/fleet\.cap||;s|[^ ]*/yard/fittings\.cap|$N/lib/yard/no_fittings.cap|;s|[^ ]*/yard/yard\.cap|$N/lib/yard/no_yard.cap|")          # and no ship is afloat
 DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/uniform_1917\.cap|$N/army/no_campaign.cap|")
