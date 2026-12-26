@@ -1,0 +1,50 @@
+// Keel ball: held. A living hand on an arm, with a ball that is free.
+//
+//   Held d=held(human_arm(),bones(1000,1000),1000,basketball(),wish);   d.live(wish,place,speed,TURF);      one millisecond
+//
+// The arm is asked for a place and speed of the wrist and gets there only as its joints can. The hand rides on it: its fingers feel the
+// arm's speeding up as extra weight, and the ball is pushed by flesh and by nothing else. Whatever the ball does to the hand is felt by the arm.
+export struct Held { Arm a;LivingHand? h;RobotHand? r;Will k;Ball b;Held_ s;Free_ f;int t;
+    P3 on_arm;                                                    // the ball's push on the hand, newtons, in the world
+    P3 was;                                                       // the speed of the middle of the hand a moment ago
+    bool right;bool under;                                         // a right hand, worked out as a left one in a mirror; and turned over, palm up, beneath the ball
+    int roll;int rolling;                                          // the forearm turned so that the palm faces in, across the body: from 0 to a quarter turn; and how fast, radians a second
+    // Turns the forearm towards that, no faster than a person can.
+    void rolls_to(int a){int v=q_clamp((a-self.roll)*20,-deg_(700),deg_(700));v=self.rolling+q_clamp(v-self.rolling,-deg_(20),deg_(20));self.rolling=v;self.roll+=q_mul(v,TICK);}
+    int side;int side_speed;int side_push;                        // the arm swung out from the body, taken as a slide to the player's right: metres; and newtons
+    List<int> to1;                                                 // the speeds the joints were asked for, smoothed
+    int bend(int j){if(let h=self.h){return h.bend(j);}if(let r=self.r){return r.bend(j);}return 0;}
+    int turning_of(int j){if(let h=self.h){return h.speed(j);}if(let r=self.r){return r.speed(j);}return 0;}
+    int felt_by(int p){if(let h=self.h){return h.felt_by(p);}if(let r=self.r){return r.felt_by(p);}return 0;}
+    // How hard, and where in the world, a piece of the hand pushes on the ball.
+    int pushes(int p){if(let h=self.h){return h.pushes(p);}if(let r=self.r){return r.felt_by(p);}return 0;}
+    P3 pushes_at(int p){P3 a=p3(0,0,0);if(let h=self.h){a=h.pushes_at(p);}if(let r=self.r){a=r.felt_where(p);}return self.frame().put(a);}
+    // Its own frame in the world: x out of its back, y to the elbow, z to its thumb.
+    Seat_ frame(){Seat_ w=self.a.wrist();P3 x=w.x;P3 z=w.z;if(self.under){x=v_neg(x);}if(self.under!=self.right){z=v_neg(z);}if(self.roll!=0){int out=-Q_ONE;if(self.right){out=Q_ONE;}bool same=v_dot(v_cross(x,w.y),z)>0;x=v_on(v_by(x,q_cos(self.roll)),p3(0,0,out),q_sin(self.roll));z=v_cross(x,w.y);if(!same){z=v_neg(z);}}return new Seat_{o:p3(w.o.x,w.o.y,w.o.z+self.side),x:x,y:w.y,z:z};}
+    // What turns goes the other way about in a mirror.
+    P3 mirrored_(P3 w){if(self.right){return v_neg(w);}return w;}
+    // Which way the palm faces is the forearm's and the wrist's business: this bends the wrist so that the hand slopes `slope` degrees down in front.
+    int wrist_for(int slope){int up=deg_(90)-self.a.q[self.a.l.len()-1];int b=slope-q_to(q_div(up,deg_(1)),1);if(self.under){b=-b;}return q_clamp(b,-68,72);}
+    // to, going: where the wrist is wanted, and how fast.
+    void carry(Wish w,P3 to,P3 going){
+        Arm a=self.a;List<int> q=reach_two(a,to);List<int> later=reach_two(a,v_on(to,v_sub(going,a.base_speed),4*TICK));List<int> sp=new List<int>();List<int> ch=new List<int>();for(int i=0;i<q.len();i+=1){int s=(later[i]-q[i])*250;sp.push(s);int c=0;if(self.t>1){c=q_clamp((s-self.to1[i])*200,-600*Q_ONE,600*Q_ONE);}self.to1[i]=self.to1[i]+(s-self.to1[i])/5;ch.push(c);}
+        a.drive(q,sp,ch,self.on_arm,55*Q_ONE);
+        // Out to the side: four kilograms of arm, pushed with no more than 120 newtons.
+        int e=to.z-self.side;int push=q_clamp(q_mul(4*Q_ONE,q_mul(2500*Q_ONE,e)+q_mul(100*Q_ONE,going.z-self.side_speed))-self.on_arm.z,-120*Q_ONE,120*Q_ONE);self.side_push=push;self.side_speed+=q_mul(q_div(push+self.on_arm.z,4*Q_ONE),TICK);self.side+=q_mul(self.side_speed,TICK);
+        self.touches(w);}
+    void live(Wish w,P3 to,P3 going,Ground g){self.b.falls(TICK,g);self.carry(w,to,going);self.b.rolls_on(g);}
+    void touches(Wish w){Arm a=self.a;int n=a.l.len();Seat_ s=self.frame();P3 sw=a.tip_speed(n);sw=p3(sw.x,sw.y,sw.z+self.side_speed);P3 turning=p3(0,0,a.v[n-1]);if(self.rolling!=0){P3 was_=a.wrist().x;if(self.under){was_=v_neg(was_);}int out=-Q_ONE;if(self.right){out=Q_ONE;}turning=v_on(turning,v_cross(was_,p3(0,0,out)),self.rolling);}
+        // What the arm's speeding up feels like to the fingers.
+        P3 mid=v_add(sw,v_cross(turning,s.way(p3(0,mm_(-1000),0))));P3 up=p3(0,0,0);if(self.t>0){up=v_by(v_sub(mid,self.was),1000*Q_ONE);}self.was=mid;P3 gee=v_sub(p3(0,-qn(980665,100000),0),up);P3 down=into(s,v_by(gee,q_div(Q_ONE,qn(98,10))));
+
+        Ball b=self.b;P3 far=v_sub(b.at_,s.o);self.f.speed=into(s,v_sub(b.speed,v_add(sw,v_cross(turning,far))));self.f.spin=self.mirrored_(into(s,v_sub(b.spin,turning)));self.s.a=into(s,far);self.s.b=into(s,b.lies.y);List<Held_> l=new List<Held_>();l.push(self.s);P3 before=b.speed;
+        if(let h=self.h){h.upright(down);if(self.t%4==0){self.k.order(h,w,4);}h.live(l);}if(let r=self.r){if(self.t%4==0){r.aim(w);}r.live(self.s,down);}
+        if(self.s.touch>0){b.speed=v_add(s.way(self.f.speed),v_add(sw,v_cross(turning,far)));b.spin=v_add(self.mirrored_(s.way(self.f.spin)),turning);}
+        self.on_arm=v_by(v_sub(before,b.speed),q_mul(b.mass,1000*Q_ONE));self.t+=1;}
+}
+// A place or a push seen from a frame.
+export P3 into(Seat_ s,P3 d){return p3(v_dot(d,s.x),v_dot(d,s.y),v_dot(d,s.z));}
+export Held held_(Arm a,Ball b,int rub){Free_ f=new Free_{mass:b.mass,about:b.about,along_:b.along_,half_long:b.half_long,speed:p3(0,0,0),spin:p3(0,0,0),pull:p3(0,0,0)};Held_ s=held_ball(p3(0,0,0),p3(0,Q_ONE,0),b.round_,f);s.rub=rub;
+    return new Held{a:a,h:none,r:none,k:will_(),b:b,s:s,f:f,t:0,on_arm:p3(0,0,0),was:p3(0,0,0),right:false,under:false,roll:0,rolling:0,side:0,side_speed:0,side_push:0,to1:new List<int>(4,0)};}
+export Held held(Arm a,Bones h,int strength,Ball b,Wish w){Held d=held_(a,b,qn(60,100));d.h=living_hand(h,strength,w.degrees());return d;}
+export Held held_by_robot(Arm a,Ball b,Wish w){Held d=held_(a,b,qn(80,100));d.r=robot_hand(w);return d;}

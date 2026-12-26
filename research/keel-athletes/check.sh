@@ -36,13 +36,14 @@ make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $LEAN_ $CROWD "$N/crowd/programs/write.cap"
 make_ look_fan $LEAN_ $CROWD "$N/crowd/programs/look.cap"
 make_ crowd_checks $LEAN_ $CROWD "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
-make_ squad_checks $MOVER_ "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
+make_ squad_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
 # Two in contact, skin against skin: a tackle from the side, and a ruck contest.
 make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
 # A whole match: the score, the running and the temperaments, about a minute through C and several in the native compiler's program.
-make_ whole_match $MATCH_ $GAME_ "$N/football/game/match.cap"
-make_ cast $MOVER_ $ROAM_ "$N/football/game/cast.cap"
-make_ game_checks $MOVER_ $ROAM_ "$N/football/game/checks.cap"; "$N/build/game_checks" || bad=1
+make_ whole_match $ACTS_ "$N/football/game/match.cap"
+make_ cast $ACTS_ "$N/football/game/cast.cap"
+make_ dressed $DRESSED_ "$N/football/game/dressed.cap"
+make_ game_checks $ACTS_ "$N/football/game/checks.cap"; ( cd "$N/football/takes"; ../../build/game_checks ) || bad=1
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $TRAINED "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

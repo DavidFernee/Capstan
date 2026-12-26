@@ -9,7 +9,7 @@ export struct Pace_ { Strides_ s;int fast;int lands; }                          
 export struct Roam { Able p;Physique b;int who;Pace_ jog;Pace_ run;Stance still;Stance holding;List<int> faced; }
 Pace_ pace_(Able p,Physique b,int hard){Strides_ s=strides_(p,b,false,hard);int far=whole_root_(s.gone.x*s.gone.x+s.gone.z*s.gone.z)/PER_MM;int most=-(1<<40);int lands=0;for(int k=0;k<64;k+=1){Rig r=rigged(b,s.g.at(b,k*s.long_/64));int on=r.foot[0].o.z-r.pelvis.o.z;if(on>most){most=on;lands=k*16;}}return new Pace_{s:s,fast:far*1000/s.long_,lands:lands};}
 export Roam roam_of(Able p,Physique b,int who){Strides_ c=strides_(p,b,true,850);return new Roam{p:p,b:b,who:who,jog:pace_(p,b,450),run:pace_(p,b,850),still:waiting(who),holding:footy_at(b,c.f,c.g,0),faced:new List<int>()};}
-int heading_(int x,int z){return angle_of_(x*1024,z*1024)*3600/WHOLE_TURN;}             // tenths of a degree to the left of +z
+export int heading_(int x,int z){return angle_of_(x*1024,z*1024)*3600/WHOLE_TURN;}             // tenths of a degree to the left of +z
 int within_half_(int a){a=a%3600;if(a>1800){a-=3600;}if(a<-1800){a+=3600;}return a;}
 P3 middle_about_(List<P3> l,int i,int wide){int x=0;int y=0;int z=0;int n=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 q=l[m_clamp(i+j,0,l.len()-1)];x+=q.x*w;y+=q.y*w;z+=q.z*w;n+=w;}return p3(x/n,y/n,z/n);}
 export List<P3> smoothed(List<P3> l,int wide){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){o.push(middle_about_(l,i,wide));}return o;}
@@ -18,22 +18,28 @@ Stance above_at_(Roam r,int part,int v){Strides_ j=r.jog.s;Strides_ k=r.run.s;St
     int full=m_clamp(v*1024/2600,0,1024);if(full<1024){p=stance_between(r.still,p,full,1024);}return p;}
 // Arms that hold a ball, whatever the legs are doing.
 void arms_hold_(Stance p,Stance q){for(int s=0;s<2;s+=1){int o=12+s*27;for(int k=0;k<12;k+=1){p.n[o+k]=q.n[o+k];}for(int k=21;k<24;k+=1){p.n[o+k]=q.n[o+k];}}}
+// What the hands do on the run is done by the arms, the shoulders and the head; her legs go on running.
+const int ON_THE_RUN=2200;                   // mm a second
+bool by_hand_(int move){return move==FOOTY_HANDBALL||move==FOOTY_CHEST_MARK||move==FOOTY_OVERHEAD_MARK;}
+Stance above_of_(Stance legs,Stance arms){Stance p=stance_between(legs,arms,0,1024);for(int k=3;k<9;k+=1){p.n[3+k]=arms.n[3+k];p.n[66+k]=arms.n[66+k];}arms_hold_(p,arms);return p;}
 const int BLENDS=240;const int LEADS=1000;const int TRAILS=900;                // ms: how long a move takes to take over or let go; and the most of it that is used before the ball is met and after
 // Where, from `from_` to `to`, two lists of stances have their feet most alike: under the hips, and going the same way. u starts at a-1.
 P3 under_(Rig r,int s){return less(r.foot[s].o,r.pelvis.o);}
 int most_alike_(Physique b,List<Stance> l,List<Stance> u,int a,int from_,int to,int lean){int best=from_;int least=1<<40;for(int i=from_;i<=to;i+=1){int far=0;for(int k=-1;k<=1;k+=2){int j=m_clamp(i+k,1,l.len()-2);int c=m_clamp(j-a+1,0,u.len()-1);Rig x=rigged(b,l[j]);Rig y=rigged(b,u[c]);for(int s=0;s<2;s+=1){far+=long_(less(under_(x,s),under_(y,s)))/PER_MM;}}
     // Of two as good, the one that leaves more of the move.
     int late=i-from_;if(lean<0){late=to-i;}far+=late*6;if(far<least){least=far;best=i;}}return best;}
+// In contact with somebody: what a take has her do, already where and which way the match has it, from moment `from_` on. The path given goes where these do.
+export struct Contact_ { int from_;List<Stance> l; }
 struct Part_ { Doing_ d;Go go; }
 int turns_to_(int move){if(move==FOOTY_GROUND_BALL){return 350;}if(move==FOOTY_CHEST_MARK||move==FOOTY_OVERHEAD_MARK){return 900;}if(move==FOOTY_CONTESTED_MARK||move==FOOTY_SPOIL){return 1000;}return 1800;}
 // has: at which moments she has the ball and no move of hers says how.
-export List<Stance> goes_by(Roam r,List<P3> path,List<P3> ball,List<Doing_> doing,List<bool> has,int step){int n=path.len();List<P3> q=smoothed(path,240/step);List<P3> look=smoothed(ball,120/step);List<Stance> l=new List<Stance>();List<Part_> parts=new List<Part_>();for(int i=0;i<doing.len();i+=1){Go g=goes(r.p,doing[i].move,flat_out(),r.who+1);parts.push(new Part_{d:doing[i],go:g});}
+export List<Stance> goes_by(Roam r,List<P3> path,List<P3> ball,List<Doing_> doing,List<Contact_> meets,List<bool> has,int step){int n=path.len();List<P3> q=smoothed(path,240/step);List<P3> look=smoothed(ball,120/step);List<Stance> l=new List<Stance>();List<Part_> parts=new List<Part_>();for(int i=0;i<doing.len();i+=1){Go g=goes(r.p,doing[i].move,flat_out(),r.who+1);parts.push(new Part_{d:doing[i],go:g});}
     // Which way she faces: along her way when she is quick, to the ball when she is slow, and what she is doing before either.
     List<int> want=new List<int>();List<int> fast=new List<int>();for(int i=0;i<n;i+=1){P3 a=q[m_max(i-2,0)];P3 c=q[m_min(i+2,n-1)];int t=(m_min(i+2,n-1)-m_max(i-2,0))*step;int vx=(c.x-a.x)*1000/t;int vz=(c.z-a.z)*1000/t;int v=whole_root_(vx*vx+vz*vz);fast.push(v);P3 b=look[i];int to=heading_(b.x-q[i].x,b.z-q[i].z);if(m_abs(b.x-q[i].x)+m_abs(b.z-q[i].z)<1500&&i>0){to=want[i-1];}int h=to;
             if(v>1200){int w=heading_(vx,vz);int off=within_half_(to-w);int keep=m_clamp((3600-v)*1024/2400,0,1024);h=w+off*keep/1024;}
             for(int k=0;k<parts.len();k+=1){int ms=(i-parts[k].d.at_)*step;if(ms>-LEADS&&ms<200){P3 e=parts[k].d.to;h=heading_(e.x-q[i].x,e.z-q[i].z);
                 // On the run she takes the ball as she goes, half turned to it at most.
-                int most=turns_to_(parts[k].d.move);if(v>1200&&most<1800){int w=heading_(vx,vz);h=w+m_clamp(within_half_(h-w),-most,most);}}}want.push(h);}
+                int most=turns_to_(parts[k].d.move);if(v>1200&&most<1800){int w=heading_(vx,vz);h=w+m_clamp(within_half_(h-w),-most,most);}}}for(int k=0;k<meets.len();k+=1){Contact_ u=meets[k];int j=i-u.from_;if(j>=0&&j<u.l.len()){h=u.l[j].n[3]*10;}}want.push(h);}
     List<int> face=new List<int>();int now=want[0];int rate=0;for(int i=0;i<n;i+=1){int off=within_half_(want[m_min(i+4,n-1)]-now);int most=3600*step/1000;int go=m_clamp(off*step/160,-most,most);rate=(rate*2+go)/3;now=now+rate;face.push(now);}
     Tread t=treads(q,face,step,r.b,r.who);List<int> most=new List<int>();
     for(int i=0;i<n;i+=1){int v=t.fast[i];Stance p=above_at_(r,t.phase[i],v);p.n[0]=0;p.n[2]=0;
@@ -47,13 +53,16 @@ export List<Stance> goes_by(Roam r,List<P3> path,List<P3> ball,List<Doing_> doin
     // What she is doing. Each move takes over, and lets go, where its feet are most nearly where hers are already.
     for(int k=0;k<parts.len();k+=1){Part_ d=parts[k];Movement m=d.go.f.m;int o=d.d.at_;int a=m_max(o-m_min(LEADS,m.strikes)/step,1);int z=m_min(o+m_min(TRAILS,m.lasts()-m.strikes)/step,n-2);if(z-a<6){continue;}List<Stance> u=new List<Stance>();for(int i=a-1;i<=z+1;i+=1){Stance v=turned_round(footy_at(r.b,d.go.f,d.go.g,m_clamp(m.strikes+(i-o)*step,0,m.lasts())),((face[i]+36000000)%3600)/10);v.n[0]=q[i].x;v.n[2]=q[i].z;u.push(v);}
         int in_=most_alike_(r.b,l,u,a,a,m_max(m_min(o-360/step,z),a),BLENDS/step/2);int out=most_alike_(r.b,l,u,a,m_min(o+280/step,z),z,-BLENDS/step/2);int half=BLENDS/step/2;
-        for(int i=m_max(in_-half,a-1);i<=m_min(out+half,z+1);i+=1){int w=1024;if(i<in_+half){w=(i-in_+half)*1024/(2*half);}if(i>out-half){w=m_min(w,(out+half-i)*1024/(2*half));}w=(w*w/1024*(3072-2*w))/1024;if(w<=0){continue;}Stance v=u[i-a+1];int y0=rigged(r.b,l[i]).pelvis.o.y;int y1=rigged(r.b,v).pelvis.o.y;Stance p=stance_between(l[i],v,w,1024);hips_to_(r.b,p,y0+(y1-y0)*w/1024);l[i]=p;most[i]=m_max(most[i],w);}}
+        for(int i=m_max(in_-half,a-1);i<=m_min(out+half,z+1);i+=1){int w=1024;if(i<in_+half){w=(i-in_+half)*1024/(2*half);}if(i>out-half){w=m_min(w,(out+half-i)*1024/(2*half));}w=(w*w/1024*(3072-2*w))/1024;if(w<=0){continue;}Stance v=u[i-a+1];if(by_hand_(d.d.move)&&fast[m_clamp(o,0,n-1)]>ON_THE_RUN){l[i]=stance_between(l[i],above_of_(l[i],v),w,1024);continue;}int y0=rigged(r.b,l[i]).pelvis.o.y;int y1=rigged(r.b,v).pelvis.o.y;Stance p=stance_between(l[i],v,w,1024);hips_to_(r.b,p,y0+(y1-y0)*w/1024);l[i]=p;most[i]=m_max(most[i],w);}}
+    for(int k=0;k<meets.len();k+=1){Contact_ c=meets[k];int m=c.l.len();int half=BLENDS/step;for(int j=0;j<m;j+=1){int i=c.from_+j;if(i<0||i>=n){continue;}int w=m_clamp(m_min(j+1,m-j)*1024/half,0,1024);w=(w*w/1024*(3072-2*w))/1024;Stance v=c.l[j];int round=v.n[3]-l[i].n[3];int turns=0;while(round>180){round-=360;turns-=360;}while(round<-180){round+=360;turns+=360;}if(turns!=0){for(int h=0;h<3;h+=1){v.n[3+h*3]=v.n[3+h*3]+turns;}}int y0=rigged(r.b,l[i]).pelvis.o.y;int y1=rigged(r.b,v).pelvis.o.y;Stance p=v;if(w<1024){p=stance_between(l[i],v,w,1024);hips_to_(r.b,p,y0+(y1-y0)*w/1024);}l[i]=p;most[i]=m_max(most[i],w);}}
     r.faced=face;feet_hold_(r.b,t,l,most,step);return l;}
 // While she does something of her own her feet are that move's. One that is down is still held to one place, and one in the air goes from place to place; where the stride takes over again its own places do.
-const int MOVED_=420;const int STEP_FOR=240;
+const int MOVED_=420;const int STEP_FOR=240;const int BRUSHES=110;
 void feet_hold_(Physique b,Tread t,List<Stance> l,List<int> most,int step){int n=l.len();for(int s=0;s<2;s+=1){List<Footfall_> f=new List<Footfall_>();for(int i=0;i<n;i+=1){Footfall_ g=new Footfall_{at_:p3(0,0,0),low:0,by_:p3(0,0,0),down:false};if(most[i]>0||(i>0&&most[i-1]>0)||(i+1<n&&most[i+1]>0)){g=footfall_(b,rigged(b,l[i]),s);}f.push(g);}
         int i=0;while(i<n){if(most[i]==0){i+=1;continue;}int e=i;while(e+1<n&&most[e+1]>0){e+=1;}
             for(int j=i;j<=e;j+=1){if(most[j]<400){f[j].down=foot_at_(b,t,s,j*step).down;}else{f[j].down=f[j].low<18*PER_MM;}}
+            // One that only brushes the grass is not put down.
+            for(int j=i+1;j<=e;j+=1){if(!f[j].down||f[j-1].down){continue;}int z=j;while(z+1<=e&&f[z+1].down){z+=1;}if(z<e&&(z-j+1)*step<BRUSHES){for(int k=j;k<=z;k+=1){f[k].down=false;}}j=z;}
             // One that has been left too far behind by a turn is picked up.
             for(int j=i;j<=e;j+=1){if(!f[j].down){continue;}int z=j;bool gone=false;while(z<=e&&f[z].down){if(gone||flat_long_(less(f[z].at_,f[j].at_))>MOVED_*PER_MM){gone=true;f[z].down=false;}z+=1;}j=z;}
             // A foot does not get from one place to another in no time: a step takes STEP_FOR at least.

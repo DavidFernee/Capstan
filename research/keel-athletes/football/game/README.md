@@ -1,0 +1,26 @@
+# Keel Football: a whole match
+
+Two invented sides of twenty-one women play four quarters by the women's league's rules, and any stretch of it can be acted out by Keel's athletes.
+
+```
+Game g = game(SALTBUSH, HERONS, 160000, 141000, 7);  g.plays_on(0);  g.points(0);      // the ground's length and width, mm; 7 is the luck of the day
+Player p = player(able_of(SALTBUSH, 7), new Temperament{ risk: 700, passes_first: 300, reads_play: 600, calm: 500, fierce: 800 });
+```
+
+- `game.cap` thinks the match out a tenth of a second at a time. Nobody runs faster, kicks further or lasts longer than her body and training allow (`training/able.cap`).
+- What a player is like (`training/temper.cap`) is given when she is made. It changes what she chooses and never what she can do. Any sport can use it.
+- `roam.cap` and `gait.cap` have somebody follow any path on planted feet, turning and slowing, with moves blended in.
+- A tackle, a ruck contest or a contested mark in the match is played out from `../takes`, mirrored where she is caught from the other side, and both players are out of the game until they are up again.
+- `match.cap` plays matches and tells them, `cast.cap` writes down what everybody does in a stretch of one, and `dressed.cap` puts bodies and clothes to that for a stadium to film (`research/keel-sport/programs/play.sh`). Thinking and drawing are separate programs because the compiler takes no program that does both.
+
+## How it compares
+
+Ten matches (7 to 11 and 107 to 111) come to about 51 points a side; the league's average is 43.9. A side handballs 97 times, tackles 82 times and enters its forward fifty 38 times.
+How wide kicks go, how often a tackle holds and how often players handball were set by us to come near the league, so agreement there proves nothing.
+
+## Limits
+
+- Contests are the same fifteen every time, worked out for two particular bodies and placed on whoever meets. The skins of two in contact are not yet kept apart in a match, as `../match/apart.cap` does for a take by itself.
+- The umpire does not yet pick the ball up or throw it in; running bounces are counted but not acted.
+- Three players never meet in one tackle.
+- How quickly somebody turns, how early a head goes round and how long moves take to blend are judged by eye.

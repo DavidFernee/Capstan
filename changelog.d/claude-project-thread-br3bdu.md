@@ -10,3 +10,8 @@
   and two players in contact touch without going into each other. A longer passage of play, from the ball-up to a
   mark 34 m away, can be filmed in three shots.
   Players and spectators have the hands of Keel's hands library, joined without a gap at the wrist.
+- Keel football plays whole matches: two invented sides of twenty-one, scoring, umpires, changes and
+  four quarters. Each player can be given a temperament when she is made, which changes what she
+  chooses and never what she is able to do. Any stretch of a match can be acted out by Keel's
+  athletes, who run on planted feet, go round each other, and play tackles, ruck contests and
+  contested marks out in full.
