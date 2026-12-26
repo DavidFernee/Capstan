@@ -1,0 +1,45 @@
+// Gunport lids, and the orders that open and shut them. A lid is a slab of oak on two hinges along its top edge. It is shoved off its seat with a handspike and hauled up by a
+// tackle from its lower edge to the ship's side above; let go, it falls by its own weight against the drag of the same tackle, and strikes its frame. A deck runs its guns in
+// before it shuts its ports, and does not run them out until every lid is up.
+export const int LID_OPEN=100;                  // degrees from shut to triced up
+export const int MOST_PULL=1250;                // newtons on the tackle: five or six men, for a lid of the lower deck asks a thousand to begin with. Assumed
+const int LID_DRAG=230;                         // newtons that the tackle holds back as it runs out. Assumed
+export const int BACK=12;                              // hundredths of its speed that a lid keeps when it strikes. Assumed
+export const int LID_LONG=2750;                 // ms from the first lid of a deck to the last, both ways
+export const int LID_FRAMES=66;                 // of that, twenty-four to the second
+export struct Lid { int high;int wide;int kilos; }                                             // mm
+export Lid lid_of(int high,int wide,int thick){return new Lid{high:high,wide:wide,kilos:high*wide/1000*thick/1000*820/1000+14*2};}       // and two hinge straps of 14 kg
+export struct Swung { List<int> angle;int struck;int speed;int most; }                        // thousandths of a degree each millisecond; when it first struck its frame, ms, and how fast its lower edge went, mm/s; the most the tackle was asked for, N
+int up_to(int a){return m_sin(a/100*4096/3600);}                                               // the sine, a in thousandths of a degree
+export Swung lid_goes(Lid l,bool up){
+    Swung g=new Swung{angle:new List<int>(),struck:-1,speed:0,most:0};int h=l.high;int lead=h*86/100;int turn_=l.kilos*(h*h/1000)/3;                         // how far above the hinge the tackle leads; kg mm2, thousands
+    int a=0;int w=0;if(!up){a=LID_OPEN*1000000;}int rope_=h+lead;                                                                                     // a: millionths of a degree; w: thousandths of a degree a second
+    for(int t=0;t<2000;t+=1){int m=a/1000;int s=up_to(m);int c=up_to(m+90000);int long_=m_isqrt(h*h+lead*lead+2*h*lead/1000*c/16384*1000);int arm=h*lead/1000*s/16384*1000/m_max(long_,1);          // mm
+        int weigh=-l.kilos*981/100*h/2*s/16384;int moment=weigh;                                                                                        // newton mm
+        if(up){rope_=h+lead-(m_min(t,250)*m_min(t,250)/500+m_max(t-250,0))*78/100;int pull=m_clamp((long_-rope_)*60,0,MOST_PULL);g.most=m_max(g.most,pull);moment+=pull*arm;if(m<12000){moment+=260*h*2/3;}}
+        else{moment+=LID_DRAG*arm;}
+        w+=moment/10*573/m_max(turn_,1);w-=w/1500;a+=w;                                                                                          // a drag for the air and the hinges
+        if(up&&a>=LID_OPEN*1000000){a=LID_OPEN*1000000;w=0;}if(a<=0){a=0;if(w<0){int edge=-w*175/10000*h/1000;if(g.struck<0){g.struck=t;g.speed=edge;}w=-w*BACK/100;if(edge<700){w=0;}}}
+        g.angle.push(a/1000);}
+    return g;}
+// The word goes along the deck, and no two crews are as quick.
+export int lid_waits(int i,int seed){return i*26+dice(seed*17+i,41)*330/1023;}
+export int lid_at(Swung g,int ms){if(ms<0){return g.angle[0];}return g.angle[m_min(ms,g.angle.len()-1)];}
+// ---- the orders ----
+export const int RUN_MS=2900;export const int RUN_FAR=1560;                                              // how long a gun takes to run in or out, and how far, mm: until its muzzle is inside the lid
+export const int GUN_DECKS=3;export const int BATTERIES=6;                                       // lower, middle and upper, starboard and then port
+export struct Gundecks { List<int> open;List<int> since;List<int> next_; }                       // by battery: 1 open or opening, 0 shut or shutting; when that was begun, ms; an order that waits its turn, or -1
+export Gundecks gundecks(bool open){int o=0;if(open){o=1;}return new Gundecks{open:new List<int>(BATTERIES,o),since:new List<int>(BATTERIES,-100000),next_:new List<int>(BATTERIES,-1)};}
+export const int DRILL=LID_LONG+RUN_MS;         // the whole of either evolution, ms
+export int battery(int side,int deck){int b=deck;if(side>0){b+=GUN_DECKS;}return b;}
+export void keep_up(Gundecks g,int now){for(int b=0;b<BATTERIES;b+=1){if(g.next_[b]>=0&&now-g.since[b]>=DRILL){if(g.next_[b]!=g.open[b]){g.open[b]=g.next_[b];g.since[b]=m_max(g.since[b]+DRILL,now);}g.next_[b]=-1;}}}
+// An order to one battery. What is begun is finished first: a crew does not let a lid fall on a gun that is running out.
+export void order(Gundecks g,int b,bool open,int now){int o=0;if(open){o=1;}keep_up(g,now);if(now-g.since[b]<DRILL){g.next_[b]=o;return;}if(g.open[b]!=o){g.open[b]=o;g.since[b]=now;}}
+// How far the guns of a battery are run in, mm; and which frame of its lids going up, or coming down, it is at.
+export int guns_in(Gundecks g,int b,int now){int t=now-g.since[b];if(g.open[b]==1){t-=LID_LONG;}int x=m_clamp(t,0,RUN_MS)*1024/RUN_MS;int e=x*x/1024*(3072-2*x)/1024;if(g.open[b]==1){e=1024-e;}return RUN_FAR*e/1024;}
+export int lids_at(Gundecks g,int b,int now){int t=now-g.since[b];if(g.open[b]==0){t-=RUN_MS;}return m_clamp(t*24/1000,0,LID_FRAMES-1);}
+// "open all", "close lower", "open port middle", "close starboard": the order, or none if it is not understood.
+export bool obey(Gundecks g,Tainted words,int now){
+    for(int o=0;o<2;o+=1){string what="close";if(o==1){what="open";}for(int s=0;s<3;s+=1){string side="";if(s==1){side=" starboard";}if(s==2){side=" port";}for(int d=0;d<=GUN_DECKS;d+=1){string deck="";if(d==1){deck=" lower";}if(d==2){deck=" middle";}if(d==3){deck=" upper";}
+        bool all=s==0&&d==0;if((all&&words==$"{what} all")||(!all&&words==$"{what}{side}{deck}")){for(int b=0;b<BATTERIES;b+=1){if((s==0||b/GUN_DECKS==s-1)&&(d==0||b%GUN_DECKS==d-1)){order(g,b,o==1,now);}}return true;}}}}
+    return false;}

@@ -11,7 +11,7 @@ out, who = arg[1], arg[2].split(","); kinds = [int(k) for k in (arg[3] or "0").s
 far, eye, at, fov, w, h = {"full": (3.4, 1.35, .93, 640, 300, 620), "top": (1.9, 1.55, 1.36, 440, 400, 370), "legs": (2.3, .75, .5, 560, 300, 500), "knee": (1.3, .62, .45, 460, 420, 460)}[arg[5] or "full"]
 host = Host((ALL, 1100)); c = host.ch[0]; st, tg = c.target(w, h); assert st == OK, st; ims = []
 for name in who:
-    pack = subprocess.run([str(K7 / "build/pack-native"), name.replace("person", "bare").replace("crew", "barecrew")], check=True, capture_output=True).stdout
+    pack = subprocess.run([str(K7 / "build/crew_pack-native"), name.replace("person", "bare").replace("crew", "barecrew")], check=True, capture_output=True).stdout
     st, p = c.pack(pack); assert st == OK, (name, st)
     for k in kinds:
         tall, *m = stances(k, [name], 200 if k else 700)[0]; up = tall / 1770

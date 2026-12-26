@@ -1,0 +1,40 @@
+// Wattle's people against the ship, measured on the skin and clothes themselves: soles on the deck, hands on what they hold, and nobody going through anything. Status 1 if any fails.
+//   tug_crew_checks where  only says where each hand should be, in the way people/tug_hands wants it said
+//   tug_crew_checks 2      only the third of them
+//   tug_crew_checks        reads hand0.csv to hand3.csv from the directory it starts in
+struct Tally { int bad;int good; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+P3 spot(Scene s,int i){return p3(s.pos[i*3],s.pos[i*3+1],s.pos[i*3+2]);}
+int dotted(P3 a,P3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+P3 whole_cross(P3 a,P3 b){return p3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
+// Does the edge a b go through the triangle? Exact, in whole millimetres.
+bool goes_in(P3 a,P3 b,P3 p,P3 q,P3 r){P3 n=whole_cross(p_sub(q,p),p_sub(r,p));int da=dotted(p_sub(a,p),n);int db=dotted(p_sub(b,p),n);if((da>=0)==(db>=0)){return false;}P3 d=p_sub(b,a);
+    int u=dotted(d,whole_cross(p_sub(p,a),p_sub(q,a)));int v=dotted(d,whole_cross(p_sub(q,a),p_sub(r,a)));int w=dotted(d,whole_cross(p_sub(r,a),p_sub(p,a)));return (u>=0&&v>=0&&w>=0)||(u<=0&&v<=0&&w<=0);}
+bool apart(P3 a,P3 b,P3 c,P3 lo,P3 hi){return m_max(a.x,m_max(b.x,c.x))<lo.x||m_min(a.x,m_min(b.x,c.x))>hi.x||m_max(a.y,m_max(b.y,c.y))<lo.y||m_min(a.y,m_min(b.y,c.y))>hi.y||m_max(a.z,m_max(b.z,c.z))<lo.z||m_min(a.z,m_min(b.z,c.z))>hi.z;}
+// How far a place is from the middle line of what is held, near the hand.
+int off_axis(Hold h,P3 p){if(m_len(p_sub(p,h.mid))>140){return 9999;}int best=9999;for(int i=0;i+1<h.line.len();i+=1){P3 a=h.line[i];P3 b=p_sub(h.line[i+1],a);int l=m_len(b);if(l<1||m_len(p_sub(a,h.mid))>140+l){continue;}int k=m_clamp(dotted(p_sub(p,a),b)*1024/(l*l),0,1024);best=m_min(best,m_len(p_sub(p,p_mix(a,h.line[i+1],k,1024))));}return best;}
+// How high the deck is under a place, by the ship's own triangles that lie nearly flat within 80 mm of where it ought to be; far below if there is none.
+struct Underfoot { Scene s;List<int> flat;
+    int under(int x,int z){int y=-(1<<29);for(int i=0;i<self.flat.len();i+=1){P3 a=spot(self.s,self.s.tri[self.flat[i]]);P3 b=spot(self.s,self.s.tri[self.flat[i]+1]);P3 c=spot(self.s,self.s.tri[self.flat[i]+2]);int u=(b.x-a.x)*(z-a.z)-(b.z-a.z)*(x-a.x);int v=(c.x-b.x)*(z-b.z)-(c.z-b.z)*(x-b.x);int w=(a.x-c.x)*(z-c.z)-(a.z-c.z)*(x-c.x);
+        if(!((u>=0&&v>=0&&w>=0)||(u<=0&&v<=0&&w<=0))||u+v+w==0){continue;}y=m_max(y,(a.y*v+b.y*w+c.y*u)/(u+v+w));}return y;}
+}
+bool lies_flat(P3 p,P3 q,P3 r,int deck){P3 n=p_unit(p_cross(p_sub(q,p),p_sub(r,p)));return m_abs(n.y)>15500&&m_abs(p.y-deck)<80&&m_abs(q.y-deck)<80&&m_abs(r.y-deck)<80;}
+Underfoot floor_at(Scene ship,P3 at,int round){Underfoot f=new Underfoot{s:ship,flat:new List<int>()};P3 lo=p_add(at,-round,-400,-round);P3 hi=p_add(at,round,400,round);for(int i=0;i<ship.tri.len();i+=3){P3 p=spot(ship,ship.tri[i]);P3 q=spot(ship,ship.tri[i+1]);P3 r=spot(ship,ship.tri[i+2]);if(!apart(p,q,r,lo,hi)&&lies_flat(p,q,r,at.y)){f.flat.push(i);}}return f;}
+void one(Tally t,int who,Scene b,Scene ship,Post_ at){int deck=at.at_.y;int c_=m_cos(at.turned&4095);int e_=m_sin(at.turned&4095);
+    // Each foot by itself: the least that any of it is above the planks beneath it.
+    Underfoot f=floor_at(ship,at.at_,500);for(int side=0;side<2;side+=1){int low=9999;for(int i=0;i<b.col.len();i+=1){P3 p=spot(b,i);if(p.y>deck+50){continue;}int across=(-(p.x-at.at_.x)*e_+(p.z-at.at_.z)*c_)/16384;if((across>0)!=(side==0)){continue;}low=m_min(low,p.y-f.under(p.x,p.z));}t.that(low>=-6&&low<=8,$"person {who}, foot {side}: its sole is {low} mm off the deck under it");}
+    for(int side=0;side<2;side+=1){if(let h=hold_of(who,side)){int near=9999;int touch=0;for(int i=0;i<b.col.len();i+=1){if((b.col[i]>>24)!=SKIN){continue;}int d=off_axis(h,spot(b,i))-h.rad;near=m_min(near,d);if(d<8){touch+=1;}}t.that(near>=-6&&near<=6&&touch>40,$"person {who}, hand {side}: skin comes within {near} mm of what it holds, {touch} places close round it");}}
+    // Every edge of the body's net against every triangle of the ship near it. A hand presses on what it holds, so what is within a palm's thickness of that is left to the check above.
+    int cell=60;P3 lo=b.lo;int nx=(b.hi.x-lo.x)/cell+1;int ny=(b.hi.y-lo.y)/cell+1;int nz=(b.hi.z-lo.z)/cell+1;List<List<int>> box_=new List<List<int>>();for(int i=0;i<nx*ny*nz;i+=1){box_.push(new List<int>());}
+    for(int k=0;k<b.tri.len();k+=3){P3 a=spot(b,b.tri[k]);int c=((a.x-lo.x)/cell*ny+(a.y-lo.y)/cell)*nz+(a.z-lo.z)/cell;box_[c].push(k);}
+    int through=0;P3 where=p3(0,0,0);
+    for(int i=0;i<ship.tri.len();i+=3){P3 p=spot(ship,ship.tri[i]);P3 q=spot(ship,ship.tri[i+1]);P3 r=spot(ship,ship.tri[i+2]);if(apart(p,q,r,b.lo,b.hi)||lies_flat(p,q,r,deck)){continue;}
+        int x0=m_clamp((m_min(p.x,m_min(q.x,r.x))-lo.x)/cell-1,0,nx-1);int x1=m_clamp((m_max(p.x,m_max(q.x,r.x))-lo.x)/cell+1,0,nx-1);int y0=m_clamp((m_min(p.y,m_min(q.y,r.y))-lo.y)/cell-1,0,ny-1);int y1=m_clamp((m_max(p.y,m_max(q.y,r.y))-lo.y)/cell+1,0,ny-1);int z0=m_clamp((m_min(p.z,m_min(q.z,r.z))-lo.z)/cell-1,0,nz-1);int z1=m_clamp((m_max(p.z,m_max(q.z,r.z))-lo.z)/cell+1,0,nz-1);
+        P3 n=p_unit(p_cross(p_sub(q,p),p_sub(r,p)));
+        for(int x=x0;x<=x1;x+=1){for(int y=y0;y<=y1;y+=1){for(int z=z0;z<=z1;z+=1){int off=dotted(p_sub(p3(lo.x+x*cell+cell/2,lo.y+y*cell+cell/2,lo.z+z*cell+cell/2),p),n)/16384;if(m_abs(off)>cell*2){continue;}List<int> l=box_[(x*ny+y)*nz+z];
+            for(int k=0;k<l.len();k+=1){for(int e=0;e<3;e+=1){P3 a=spot(b,b.tri[l[k]+e]);P3 c=spot(b,b.tri[l[k]+(e+1)%3]);if(!goes_in(a,c,p,q,r)){continue;}bool held=false;for(int s=0;s<2;s+=1){if(let h=hold_of(who,s)){if(m_min(off_axis(h,a),off_axis(h,c))<h.rad+14){held=true;}}}if(held){continue;}through+=1;where=a;}}}}}}
+    t.that(through==0,$"person {who} goes through nothing of the ship's"+said(through,where,b,deck));}
+string said(int n,P3 w,Scene b,int deck){if(n==0){return "";}return $": {n} edges do, one {w.y-deck} mm above the deck, {w.x-(b.lo.x+b.hi.x)/2} aft and {w.z-(b.lo.z+b.hi.z)/2} to port of their middle";}
+void hand_places(int who){Post_ p=posted_(who);int c=m_cos(p.turned&4095);int e=m_sin(p.turned&4095);for(int side=0;side<2;side+=1){if(let h=hold_of(who,side)){P3 d=p_sub(h.mid,p.at_);println($"person {who}, hand {side}: x {(-d.x*e+d.z*c)/16384} y {d.y} z {-(d.x*c+d.z*e)/16384}, way {(-h.way.x*e+h.way.z*c)/16384*1000/16384} {h.way.y*1000/16384} {-(h.way.x*c+h.way.z*e)/16384*1000/16384}, {h.rad} thick");}}}
+int main(){List<Tainted> asked=args(1,8,8);int only=-1;for(int i=0;i<4;i+=1){if(asked.len()>0&&asked[0]==$"{i}"){only=i;}}if(asked.len()>0&&only<0){for(int i=0;i<4;i+=1){hand_places(i);}return 0;}Tally t=new Tally{bad:0,good:0};if(let here=host_start_directory("read")){if(let ship=scene(wattle())){List<Soup> l=engine_standing(true);if(let room=scene(l)){for(int k=0;k<8;k+=1){List<Soup> g=new List<Soup>();g.push(engine_moving(k*512));if(let m=scene(g)){join_scene(room,m);}}
+        for(int i=0;i<4;i+=1){if(only>=0&&i!=only){continue;}Post_ p=posted_(i);if(let a=tug_hand(here,i)){Scene b=a.placed(p.at_,p.turned);if(i==1){one(t,i,b,room,p);}else{one(t,i,b,ship,p);}}else{t.that(false,$"hand{i}.csv is here: tugs/crew_down.sh writes it");}}}}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

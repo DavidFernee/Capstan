@@ -1,0 +1,79 @@
+// Keel library: physics/bight. A length of slack rope that moves by itself: thrown, caught, dropped over a post, hanging from a hand. It may be
+// open, or a ring, as the eye of a mooring line is. It is a chain of points a set way apart. They fall, they may not get further from
+// each other than the rope is long, and the rope is too stout to be folded sharply. Nothing else shapes it: no curve is drawn for it.
+// Integers throughout, so every build agrees. Millimetres and hundredths of a second.
+//
+//   Bight b=bight(12,190,true);b.put(i,p);b.send(i,velocity);      twelve points in a ring, 190 mm apart; velocity in mm a second
+//   b.let_go();b.hold(4,hand);b.fall(998);b.settle(16,post,ground);   one hundredth of a second, the fourth in somebody's hand
+//   carry(stage,b.pose(points,from,middle));                       thirteen points of it, for the pack that bight_of makes
+export const int GRAIN=256;                       // positions are kept in 1/256 mm
+export const int LINKS=12;export const int LINK_=130; // how many lengths one pack has, and how long each was laid down, mm
+// Something upright and round that it cannot pass through, or none if around is 0.
+export struct Post { P3 foot;int around;int high; }
+export struct Bight {
+    List<int> now;List<int> was;List<int> start;List<int> held;int n;int piece;bool ring;   // start: where it was as the tick began
+    P3 at_(int i){int o=i%self.n*3;return p3(self.now[o]/GRAIN,self.now[o+1]/GRAIN,self.now[o+2]/GRAIN);}
+    // Between the start of the tick and now, in tenths.
+    P3 seen(int i,int c){int o=i%self.n*3;return p3((self.start[o]+(self.now[o]-self.start[o])*c/10)/GRAIN,(self.start[o+1]+(self.now[o+1]-self.start[o+1])*c/10)/GRAIN,(self.start[o+2]+(self.now[o+2]-self.start[o+2])*c/10)/GRAIN);}
+    void put(int i,P3 p){int o=i*3;self.now[o]=p.x*GRAIN;self.now[o+1]=p.y*GRAIN;self.now[o+2]=p.z*GRAIN;for(int k=0;k<3;k+=1){self.was[o+k]=self.now[o+k];self.start[o+k]=self.now[o+k];}}
+    // Somewhere new without a throw of its own, for what is laid out by hand: it still goes from where it was as the tick began.
+    void put_soft(int i,P3 p){int o=i*3;self.now[o]=p.x*GRAIN;self.now[o+1]=p.y*GRAIN;self.now[o+2]=p.z*GRAIN;for(int k=0;k<3;k+=1){self.was[o+k]=self.now[o+k];}}
+    void send(int i,P3 v){int o=i*3;self.was[o]=self.now[o]-v.x*GRAIN/100;self.was[o+1]=self.now[o+1]-v.y*GRAIN/100;self.was[o+2]=self.now[o+2]-v.z*GRAIN/100;}
+    void begin(){for(int o=0;o<self.n*3;o+=1){self.start[o]=self.now[o];}}
+    void let_go(){for(int i=0;i<self.n;i+=1){self.held[i]=0;}}
+    void hold(int i,P3 p){int o=i*3;self.was[o]=self.now[o];self.was[o+1]=self.now[o+1];self.was[o+2]=self.now[o+2];self.now[o]=p.x*GRAIN;self.now[o+1]=p.y*GRAIN;self.now[o+2]=p.z*GRAIN;self.held[i]=1;}
+    void tug(int i,P3 way,int by){if(self.held[i]>0){return;}int o=i*3;self.now[o]=self.now[o]+way.x*by/16384*GRAIN/10000;self.now[o+1]=self.now[o+1]+way.y*by/16384*GRAIN/10000;self.now[o+2]=self.now[o+2]+way.z*by/16384*GRAIN/10000;}   // by: mm/s2
+    void fall(int keep){                          // keep: thousandths of its way that it has left after a hundredth of a second in the air
+        for(int i=0;i<self.n;i+=1){if(self.held[i]>0){continue;}for(int k=0;k<3;k+=1){int o=i*3+k;int v=(self.now[o]-self.was[o])*keep/1000;self.was[o]=self.now[o];self.now[o]=self.now[o]+v;}self.now[i*3+1]=self.now[i*3+1]-251;}
+    }
+    // Two points brought to a distance, or let be if they are already within it (or beyond it, for a fold that is too sharp).
+    void bring(int i,int j,int far,bool apart){
+        int a=i*3;int b=j*3;int x=self.now[b]-self.now[a];int y=self.now[b+1]-self.now[a+1];int z=self.now[b+2]-self.now[a+2];int d=m_max(m_isqrt(x*x+y*y+z*z),1);int off=d-far;if(apart){if(off>=0){return;}off=off/3;}else if(off<=0){return;}
+        int wa=1-self.held[i];int wb=1-self.held[j];int w=(wa+wb)*d;if(w==0){return;}
+        self.now[a]=self.now[a]+x*off*wa/w;self.now[a+1]=self.now[a+1]+y*off*wa/w;self.now[a+2]=self.now[a+2]+z*off*wa/w;self.now[b]=self.now[b]-x*off*wb/w;self.now[b+1]=self.now[b+1]-y*off*wb/w;self.now[b+2]=self.now[b+2]-z*off*wb/w;
+    }
+    void lie_on(int i,int up){if(self.held[i]>0){return;}int o=i*3;if(self.now[o+1]<up*GRAIN){self.now[o+1]=up*GRAIN;self.was[o+1]=self.now[o+1];self.was[o]=self.now[o]-(self.now[o]-self.was[o])*7/10;self.was[o+2]=self.now[o+2]-(self.now[o+2]-self.was[o+2])*7/10;}}
+    void moved(int i,int x,int z){if(self.held[i]>0){return;}int o=i*3;self.now[o]=self.now[o]+x*GRAIN;self.now[o+2]=self.now[o+2]+z*GRAIN;self.was[o]=self.was[o]+x*GRAIN;self.was[o+2]=self.was[o+2]+z*GRAIN;}
+    void clear_of(int i,Post p){
+        if(self.held[i]>0||p.around<=0){return;}int o=i*3;if(self.now[o+1]>=(p.foot.y+p.high)*GRAIN){return;}int x=self.now[o]-p.foot.x*GRAIN;int z=self.now[o+2]-p.foot.z*GRAIN;int d=m_max(m_isqrt(x*x+z*z),1);int r=p.around*GRAIN;if(d>=r){return;}
+        self.now[o]=self.now[o]+x*(r-d)/d;self.now[o+2]=self.now[o+2]+z*(r-d)/d;self.was[o]=self.now[o]-(self.now[o]-self.was[o])/2;self.was[o+1]=self.now[o+1]-(self.now[o+1]-self.was[o+1])/2;self.was[o+2]=self.now[o+2]-(self.now[o+2]-self.was[o+2])/2;
+    }
+    // Put right, over and over: first one way along it, then the other. grounds: how high the ground is under each point, or under all if there is one.
+    void settle(int passes,Post p,List<int> grounds){
+        int m=self.n-1;if(self.ring){m=self.n;}int fold=self.piece*GRAIN*145/100;int far=self.piece*GRAIN;
+        for(int pass=0;pass<passes;pass+=1){
+            for(int q=0;q<m;q+=1){int i=q;if(pass%2==1){i=m-1-q;}self.bring(i,(i+1)%self.n,far,false);if(self.ring||i+2<self.n){self.bring(i,(i+2)%self.n,fold,true);}}
+            for(int i=0;i<self.n;i+=1){self.clear_of(i,p);self.lie_on(i,grounds[m_min(i,grounds.len()-1)]);}
+        }
+    }
+    int around_(){int l=0;int m=self.n-1;if(self.ring){m=self.n;}for(int i=0;i<m;i+=1){l+=m_len(p_sub(self.at_((i+1)%self.n),self.at_(i)));}return l;}
+}
+export Bight bight(int n,int piece,bool ring){return new Bight{now:new List<int>(n*3,0),was:new List<int>(n*3,0),start:new List<int>(n*3,0),held:new List<int>(n,0),n:n,piece:piece,ring:ring};}
+export Post no_post(){return new Post{foot:p3(0,0,0),around:0,high:0};}
+P3 athwart_(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/16384,(a.z*b.x-a.x*b.z)/16384,(a.x*b.y-a.y*b.x)/16384);}
+// Thirteen points in a row, in mm from wherever the draw is, as the bones the pack hangs on: each has the way the rope runs there, and how far
+// it is to its neighbours. The turn of the rope about itself is carried along it, so that the lay does not spin at a bend.
+export List<int> laid_through(List<P3> c){
+    List<int> m=new List<int>();P3 side=p3(0,0,0);
+    for(int i=0;i<=LINKS;i+=1){P3 a=c[m_max(i-1,0)];P3 b=c[m_min(i+1,LINKS)];int over=2;if(i==0||i==LINKS){over=1;}P3 d=p_sub(b,a);P3 t=p_unit(d);int far=m_min(m_len(d)/over,LINK_*199/100);
+        if(i==0){P3 up=p3(0,16384,0);if(m_abs(t.y)>13000){up=p3(16384,0,0);}side=athwart_(t,up);}
+        int k=(side.x*t.x+side.y*t.y+side.z*t.z)/16384;side=p3(side.x-t.x*k/16384,side.y-t.y*k/16384,side.z-t.z*k/16384);if(m_len(side)<1500){P3 up=p3(16384,0,0);if(m_abs(t.x)>13000){up=p3(0,0,16384);}side=athwart_(t,up);}side=p_unit(side);P3 z=p_unit(athwart_(side,t));
+        P3 y=p3(t.x*far/LINK_,t.y*far/LINK_,t.z*far/LINK_);int r=i*LINK_;
+        m.push(side.x);m.push(y.x);m.push(z.x);m.push(c[i].x-y.x*r/16384);m.push(side.y);m.push(y.y);m.push(z.y);m.push(c[i].y-y.y*r/16384);m.push(side.z);m.push(y.z);m.push(z.z);m.push(c[i].z-y.z*r/16384);}
+    while(m.len()<211){m.push(0);}return m;
+}
+// The pack: a straight length, upright, that bends wherever its bones go. It is rounded between them. thick: its radius; spliced: with the
+// tapering throat of an eye at both ends, where they meet.
+const int ROUND_=8;const int CUTS=5;
+int throat_(int along){return m_max(9-along*9/320,0);}
+export Soup bight_of(int make,int rgb,int thick,bool spliced){
+    Soup s=soup();int g=group(s);List<int> t=s.t;
+    for(int i=0;i<LINKS;i+=1){for(int j=0;j<CUTS;j+=1){for(int k=0;k<ROUND_;k+=1){for(int h=0;h<2;h+=1){
+        int from=t.len();P3 z=p3(0,0,0);if(h==0){tri(s,g,make,rgb,z,0,0,z,1,0,z,0,1);}else{tri(s,g,make,rgb,z,0,0,z,1,0,z,0,1);}
+        for(int c=0;c<3;c+=1){
+            int up=0;int round=0;if(h==0){if(c==1){up=1;}if(c==2){up=1;round=1;}}else{if(c==1){up=1;round=1;}if(c==2){round=1;}}
+            int f=(j+up)*1024/CUTS;int y=i*LINK_+(j+up)*LINK_/CUTS;int r=thick*40;if(spliced){r+=throat_(m_min(y,LINKS*LINK_-y))*40;}int a=(k+round)%ROUND_*4096/ROUND_;int o=from+3+c*5;
+            t[o]=r*m_cos(a)/16384;t[o+1]=y*40;t[o+2]=r*m_sin(a)/16384;t[o+3]=i+(i+1)*256+(k+round)*16+4096;t[o+4]=f*f/1024*(3072-2*f)/1024*65535/1024;}
+    }}}}
+    return s;
+}

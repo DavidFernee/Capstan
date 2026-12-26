@@ -1,0 +1,22 @@
+// Wattle's four people and where each of them works. The people themselves are Keel's (research/keel-athletes, with the shared faces, hands and hair), made afresh from those
+// classes by people/tug_hands and read from the tables it writes (tugs/crew_down.sh), so that what is made better there is better here the next time they are written down.
+//   if(let s=scene(parts)){int aboard=crew_aboard(s,dir,false,0);}     how many were found; true for the engineer alone. up: how far the engine room has been lifted
+export struct Post_ { P3 at_;int turned; }          // nought faces the bow, 1024 to starboard, 3072 to port
+export Post_ posted_(int who){Drawn_plan p=wattle_plan();Yard_hand h=new Yard_hand{p:p,steel:soup(),fine:soup()};
+    if(who==0){return new Post_{at_:p_add(helm_(),450,20,0),turned:0};}
+    if(who==1){return new Post_{at_:p_add(engine_place(),1289,80,-585),turned:3584};}
+    if(who==2){return new Post_{at_:p3(h.x(1495),h.deck_at(1495,1985)-27,1985),turned:3072};}
+    return new Post_{at_:p3(h.x(1600),h.deck_at(1600,-1760)-14,-1760),turned:0};}
+// What each hand is round: a middle, a way and a thickness, and the bends of it to either side, as the ship is built. Two numbers of who and which hand: 0 the left.
+export struct Hold { P3 mid;P3 way;int rad;List<P3> line; }
+// So far along a line, in 1024ths of the piece after its i-th point.
+Hold along_it(List<P3> l,int i,int k,int rad){P3 a=l[i];P3 b=l[i+1];return new Hold{mid:p_mix(a,b,k,1024),way:p_unit(p_sub(b,a)),rad:rad,line:l};}
+export Hold? hold_of(int who,int side){Drawn_plan p=wattle_plan();int e=1-2*side;List<P3> l=new List<P3>();
+    if(who==0){if(side==1){return none;}P3 c=p_add(helm_(),0,900,0);for(int i=-4;i<=5;i+=1){int a=i*128;l.push(p_add(c,0,480*m_sin(a)/16384,e*480*m_cos(a)/16384));}return along_it(l,6,0,34);}        // the wheel's rim, a hand's breadth above the middle
+    if(who==1){if(side==0){return none;}l=hand_rail();P3 want=p_add(engine_place(),950,875,-500);int at_=0;for(int i=0;i+1<l.len();i+=1){if(m_len(p_sub(l[i],want))<m_len(p_sub(l[at_],want))){at_=i;}}return along_it(l,at_,0,17);}
+    if(who==3&&side==0){return none;}int px=1600;int z=-1;int off=140;if(who==2){px=1495;z=1;off=-e*270;}
+    for(int q=px-44;q<=px+44;q+=11){l.push(p_add(p.bulwark(q*10,1000,z,30),0,230,0));}int far=m_len(p_sub(l[5],l[4]));int go=off*1024/far;int i=4;while(go<0){go+=1024;i-=1;}while(go>=1024){go-=1024;i+=1;}return along_it(l,i,go,36);}
+export Deckhand? tug_hand(Directory here,int who){
+    if(who==0){if(let t=dir_read(here,"hand0.csv",HANDS_READ)){return deckhand(t);}}if(who==1){if(let t=dir_read(here,"hand1.csv",HANDS_READ)){return deckhand(t);}}
+    if(who==2){if(let t=dir_read(here,"hand2.csv",HANDS_READ)){return deckhand(t);}}if(who==3){if(let t=dir_read(here,"hand3.csv",HANDS_READ)){return deckhand(t);}}return none;}
+export int crew_aboard(Scene s,Directory here,bool below,int up){int n=0;for(int i=0;i<4;i+=1){if((i==1)!=below){continue;}Post_ t=posted_(i);if(let a=tug_hand(here,i)){join_scene(s,a.placed(p_add(t.at_,0,up,0),t.turned));n+=1;}else{println($"hand{i}.csv is not here: tugs/crew_down.sh writes it, and without it nobody stands there");}}return n;}

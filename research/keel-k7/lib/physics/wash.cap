@@ -1,0 +1,18 @@
+// Where a ship under way breaks the water, and how much air goes down there. The sea heaps up against her bow by about the height its speed would carry it,
+// falls over as a sheet, and takes air down with it. Below a metre a second it folds in without closing over any, and she goes silently.
+export struct Breaking { int x;int z;int share;List<int> from;List<int> long_;List<int> weight;int next; }     // mm from her middle, as the ship lies; share: of what one side of the bow takes down, percent; the folds of the sheet: when, how long, how heavy
+export Breaking breaking_at(int x,int z,int share){return new Breaking{x:x,z:z,share:share,from:new List<int>(FOLDS,-100000),long_:new List<int>(FOLDS,1),weight:new List<int>(FOLDS,0),next:0};}
+const int FOLDS=8;
+export int heap(int v){return v*v/19620;}                                                                        // mm, of water at v mm/s
+// Air, cubic millimetres a millisecond. The sheet is taken as a tenth as thick as it falls and three times as long, and to take down a fifth of its own volume (after Bin's rule for plunging jets, 1993). Assumed.
+export int air_down(int v){if(v<=1000){return 0;}int z=heap(v);return v*(z*z*3/10)/1000/5*(v-1000)/v;}
+// The seas she meets: the water's own speed along her track, mm/s, from five waves such as twelve knots of wind raises in sheltered water. now: ms. v: her speed. follow: 1024ths of how much they run with her.
+export int seas(int now,int v,int follow){
+    int sum=0;for(int i=0;i<5;i+=1){int period=1500+i*430;int pace=9810*period/6283;int high=44+i*9;int meet=(pace-v*follow/1024)*1024/m_max(pace,1);int u=high*6283/period;sum+=u*m_sin(now%6000000*meet/1024*4096/period+i*977)/16384;}return sum;}
+// The bubbles of one millisecond, by thousandths. A sheet does not fall evenly but in folds, each lasting about as long as it takes to fall and be drawn under.
+export int shut_in(Breaking w,Dicer d,int now,int v,int each){
+    int air=air_down(v)*w.share/100;if(air<=0){return 0;}int fall=m_max(v*1000/9810,60);
+    if(now>=w.next){int k=-1;for(int i=0;i<FOLDS;i+=1){if(now>w.from[i]+w.long_[i]){k=i;}}if(k>=0){int u=d.toss()>>20;w.from[k]=now;w.long_[k]=fall/2+((fall*(d.toss()>>20))>>10);w.weight[k]=150+u*u/1024*u/1024*3;}w.next=now+20+((fall*(d.toss()>>20)*2/3)>>10);}
+    int sum=0;for(int i=0;i<FOLDS;i+=1){int t=now-w.from[i];int l=w.long_[i];if(t<0||t>l){continue;}int e=0;if(t<l/6){e=t*6*1024/l;}else{e=(l-t)*1024/(l-l/6);}sum+=w.weight[i]*e/1024;}
+    return air*sum/1024*1000/m_max(each,1)*1000;
+}

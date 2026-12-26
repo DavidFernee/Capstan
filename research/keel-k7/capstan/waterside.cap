@@ -1,0 +1,107 @@
+// The landward end of Gem Pier and the buildings by it: the landings, the shelter with the pier's name on it, the white gabled building, the
+// boatyard, the yacht club and the sheds and houses behind. Where each stands, how large it is and the colour of its roof were read off by eye from
+// aerial pictures, and the look of those by the pier from photographs of them. No business's sign is copied. Heights are guesses.
+int up_street(){return angle_of(329,-944);}                       // local x runs up Syme Street towards the pier, local z to the east of it
+P3 lie_at(Shore sh,int x,int z){return p3(x,lie_of(sh,x/1000,-z/1000),z);}
+// A flat floor of many corners, with walls down from its edge: corners in turn, each x and z in millimetres.
+export void apron(Soup top,Soup side,int mat,int rgb,int wall,List<int> c,int up,int down){
+    int n=c.len()/2;int x=0;int z=0;for(int i=0;i<n;i+=1){x+=c[i*2];z+=c[i*2+1];}x=x/n;z=z/n;for(int i=0;i<n;i+=1){int j=(i+1)%n;P3 a=p3(c[i*2],up,c[i*2+1]);P3 b=p3(c[j*2],up,c[j*2+1]);tri(top,0,mat,rgb,p3(x,up,z),0,0,b,0,0,a,0,0);tri(top,0,mat,rgb,p3(x,up,z),0,0,a,0,0,b,0,0);
+        if(down<up){quad(side,0,MASONRY,wall,a,b,p3(b.x,down,b.z),p3(a.x,down,a.z),0,0,9,9);quad(side,0,MASONRY,wall,b,a,p3(a.x,down,a.z),p3(b.x,down,b.z),0,0,9,9);}}
+}
+void corner_(List<int> c,int x,int z){c.push(x);c.push(z);}
+// A timber landing: planks in four corners, piles and squared fender posts along the edges that face the water.
+void landing(Port p,List<int> c,int up,int wet){
+    int n=c.len()/2;P3 a=p3(c[0],up,c[1]);P3 b=p3(c[2],up,c[3]);P3 d=p3(c[4],up,c[5]);P3 e=p3(c[6],up,c[7]);quad(p.deck,0,DECKING,0x857861,a,b,d,e,0,0,9,9);quad(p.deck,0,DECKING,0x857861,e,d,b,a,0,0,9,9);
+    for(int i=0;i<n;i+=1){int j=(i+1)%n;P3 u=p3(c[i*2],up,c[i*2+1]);P3 v=p3(c[j*2],up,c[j*2+1]);tube(p.deck,TIMBER,0x4A4238,p_add(u,0,-240,0),p_add(v,0,-240,0),210,210,4,false);if(i>=wet){continue;}
+        int m=m_max(m_len(p_sub(v,u))/2300,1);for(int k=0;k<=m;k+=1){P3 q=p_mix(u,v,k,m);int tall=250;if(k%2==0){tall=950;}tube(p.deck,TIMBER,0x6A6152,p3(q.x,-3500,q.z),p3(q.x,up+tall,q.z),150,140,7,true);}tube(p.deck,TIMBER,0x5E5546,p_add(u,0,-900,0),p_add(v,0,-900,0),120,120,4,false);}
+}
+// The shelter on the landing: a square hipped roof of white iron on timber posts, railed on three sides, and the pier's name down a blue board.
+// The glass is left out, and only its rails drawn: Keel's glass cannot yet be seen through.
+void pier_shelter(Port p,P3 c,int turn_){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);Soup s=p.build;int half=2250;int white=0xE4E6E2;List<P3> e=new List<P3>();e.push(turn(c,-half-750,2650,-half-750,cs,sn));e.push(turn(c,half+750,2650,-half-750,cs,sn));e.push(turn(c,half+750,2650,half+750,cs,sn));e.push(turn(c,-half-750,2650,half+750,cs,sn));P3 top=p_add(c,0,4350,0);
+    for(int i=0;i<4;i+=1){P3 a=e[i];P3 b=e[(i+1)%4];tri(s,0,ROAD,white,b,0,0,a,0,0,top,0,0);tri(s,0,PAINT,0xCFC9BA,a,0,0,b,0,0,p_add(top,0,-90,0),0,0);quad(s,0,PAINT,white,a,b,p_add(b,0,-170,0),p_add(a,0,-170,0),0,0,9,9);quad(s,0,PAINT,white,b,a,p_add(a,0,-170,0),p_add(b,0,-170,0),0,0,9,9);
+        int t=cs;int q=sn;if(i==1){t=-sn;q=cs;}if(i==2){t=-cs;q=-sn;}if(i==3){t=sn;q=-cs;}for(int k=0;k<4;k+=1){block(p.deck,0x7A5330,0x7A5330,TIMBER,turn(c,-half+k*half*2/3,0,-half,t,q),55,2700,85,t,q);}if(i!=1){for(int k=0;k<3;k+=1){block(s,white,white,PAINT,turn(c,-half+half/3+k*half*2/3,250,-half,t,q),half/3-70,45,20,t,q);block(s,white,white,PAINT,turn(c,-half+half/3+k*half*2/3,1000,-half,t,q),half/3-70,45,20,t,q);}}}
+    block(p.deck,0x7A5330,0x7A5330,TIMBER,turn(c,0,420,half-500,cs,sn),1700,60,230,cs,sn);
+    // The board stands at a corner, read from the street on one face and from the pier on the other, the letters running up it.
+    P3 b=turn(c,-half-480,0,-half+100,cs,sn);block(p.build,0x2F6F8C,0x2F6F8C,PAINT,b,60,2700,430,cs,sn);
+    for(int k=-1;k<=1;k+=2){P3 f=turn(b,k*72,1500,k*150,cs,sn);P3 o=p_sub(turn(b,0,0,k*1000,cs,sn),b);sign(f,p3(0,1000,0),o,360).without_serifs().write(s,PAINT,0xF2F4F2,spell("gem pier"));}
+}
+// A gable end on a body that runs back from it: weatherboard, a window to its peak, a white roof that oversails, and balconies.
+void gable(Port p,P3 c,int turn_,int half,int back,int eave,int ridge,int wall,bool round_){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);Soup s=p.build;int white=0xEDEFEC;block(s,wall,white,PLANKED,turn(c,0,0,-back/2,cs,sn),half,eave,back/2,cs,sn);int n=2;if(round_){n=12;}
+    P3 last=turn(c,-half-600,eave-250,0,cs,sn);P3 was=last;int lx=-half-600;int ly=eave-250;for(int i=1;i<=n;i+=1){int x=-half-600+(2*half+1200)*i/n;int y=eave-250+(ridge-eave+250)*(1000-m_abs(1000-2000*i/n))/1000;if(round_){int a=2048-2048*i/n;x=(half+600)*m_cos(a)/16384;y=eave-250+(ridge-eave+250)*m_sin(a)/16384;}
+        P3 a0=turn(c,lx,ly,900,cs,sn);P3 a1=turn(c,x,y,900,cs,sn);P3 b0=turn(c,lx,ly,-back,cs,sn);P3 b1=turn(c,x,y,-back,cs,sn);quad(s,0,ROAD,white,a0,a1,b1,b0,0,0,9,9);quad(s,0,PAINT,0xD8DCD8,p_add(a1,0,-120,0),p_add(a0,0,-120,0),p_add(b0,0,-120,0),p_add(b1,0,-120,0),0,0,9,9);
+        for(int e=0;e<2;e+=1){int z=900-e*(900+back);P3 f0=turn(c,lx,ly+60,z,cs,sn);P3 f1=turn(c,x,y+60,z,cs,sn);quad(s,0,PAINT,white,f0,f1,p_add(f1,0,-420,0),p_add(f0,0,-420,0),0,0,9,9);quad(s,0,PAINT,white,f1,f0,p_add(f0,0,-420,0),p_add(f1,0,-420,0),0,0,9,9);}
+        // The end wall above the eaves, front and back.
+        for(int e=0;e<2;e+=1){int z=-e*back;P3 m=turn(c,0,eave-250,z,cs,sn);P3 w0=turn(c,lx*half/(half+600),ly,z,cs,sn);P3 w1=turn(c,x*half/(half+600),y-120,z,cs,sn);tri(s,0,PLANKED,wall,m,0,0,w1,0,0,w0,0,0);tri(s,0,PLANKED,wall,m,0,0,w0,0,0,w1,0,0);}
+        lx=x;ly=y;}
+    if(was.x==last.x){last=was;}
+    // Glass: a wide window on each floor, and one in the peak with mullions.
+    for(int f=0;f*3100+2500<eave;f+=1){block(p.glass,0x26343A,0x26343A,GLASS,turn(c,0,350+f*3100,10,cs,sn),half*78/100,2150,45,cs,sn);for(int i=0;i<=4;i+=1){block(s,white,white,PAINT,turn(c,-half*78/100+half*39*i/100,350+f*3100,50,cs,sn),50,2150,40,cs,sn);}}
+    int g=ridge-eave-900;if(g>900){P3 m=turn(c,0,eave+g,30,cs,sn);P3 l=turn(c,-half*52/100,eave+60,30,cs,sn);P3 r=turn(c,half*52/100,eave+60,30,cs,sn);tri(p.glass,0,GLASS,0x26343A,l,0,0,r,0,0,m,0,0);for(int i=-1;i<=1;i+=1){block(s,white,white,PAINT,turn(c,i*half*22/100,eave+60,45,cs,sn),45,g-m_abs(i)*g*42/100,30,cs,sn);}}
+}
+// A balcony along a wall: its floor, white posts down to the ground and a railing of five bars.
+void balcony_(Port p,P3 c,int turn_,int half,int up,int out_){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);Soup s=p.build;int white=0xEDEFEC;block(s,white,0xB9B4A6,PAINT,turn(c,0,up-170,out_/2,cs,sn),half,170,out_/2,cs,sn);int n=m_max(half*2/3400,1);
+    for(int i=0;i<=n;i+=1){P3 q=turn(c,-half+60+(2*half-120)*i/n,0,out_-60,cs,sn);tube(p.steel,PAINT,white,q,p_add(q,0,up+1050,0),65,60,6,false);}for(int k=1;k<=5;k+=1){int r=12;if(k==5){r=28;}tube(p.steel,PAINT,white,turn(c,-half,up+k*200,out_-60,cs,sn),turn(c,half,up+k*200,out_-60,cs,sn),r,r,4,false);}
+}
+// The white building by the pier: three floors under steep white gables, two to the water and four to the street, one of them round.
+void gabled_house(Port p,P3 c){
+    int t=up_street();int cs=m_cos(t);int sn=m_sin(t);Soup s=p.build;int wall=0x9DB2B0;int white=0xEDEFEC;int hx=23500;int hz=10800;
+    block(s,wall,white,PLANKED,c,hx,6500,hz,cs,sn);block(s,0x8FA6AE,0x8FA6AE,ROAD,c,hx+60,1150,hz+60,cs,sn);block(s,wall,white,PLANKED,p_add(c,0,6500,0),hx-3500,2500,hz-4200,cs,sn);block(s,white,white,ROAD,p_add(c,0,9000,0),hx-2900,220,hz-3600,cs,sn);
+    for(int side=0;side<2;side+=1){block(p.glass,0x26343A,0x26343A,GLASS,p_add(c,0,7200,0),hx-3460,1300,hz-4160,cs,sn);}
+    // To the water: local z of a gable is its front, so its turn is a quarter from the street's.
+    int north=t-1024;int west=t+2048;
+    for(int k=-1;k<=1;k+=2){P3 g=turn(c,hx+1400,0,k*5700,cs,sn);gable(p,g,north,4300,9500,6900,10900,wall,false);for(int f=1;f<=2;f+=1){balcony_(p,g,north,4300,f*3100,2100);}}balcony_(p,turn(c,hx,0,0,cs,sn),north,hz,1250,5200);balcony_(p,turn(c,hx,0,0,cs,sn),north,hz,4250,3300);
+    for(int k=0;k<4;k+=1){P3 g=turn(c,16800-k*11600,0,-hz-1300,cs,sn);int half=4700;if(k==2){half=3900;}gable(p,g,west,half,9000,6700,10600-k*250,wall,k==2);balcony_(p,g,west,half,3150,1900);balcony_(p,g,west,half,6250,1700);}
+    balcony_(p,turn(c,0,0,-hz,cs,sn),west,hx,1250,3600);balcony_(p,turn(c,0,0,-hz,cs,sn),west,hx,3250,2300);
+    for(int i=0;i<9;i+=1){block(p.glass,0x26343A,0x26343A,GLASS,turn(c,-hx+2600+i*5200,900,hz+10,cs,sn),1500,1500,40,cs,sn);block(p.glass,0x26343A,0x26343A,GLASS,turn(c,-hx+2600+i*5200,3900,hz+10,cs,sn),1500,1500,40,cs,sn);}
+}
+// A plain building with a flat or a ridged roof, windows in a band. half lengths up the street and across it.
+void plain_house(Port p,int x,int z,int along,int across,int high,int wall,int roof,int pitch,int bands){
+    P3 c=p_add(lie_at(p.sh,x,z),0,-150,0);int t=up_street();int cs=m_cos(t);int sn=m_sin(t);Soup s=p.build;block(s,wall,roof,MASONRY,c,along,high,across,cs,sn);
+    if(pitch>0){int hx=along;int hz=across;int ct=cs;int st=sn;if(across>along){hx=across;hz=along;ct=-sn;st=cs;}P3 a=turn(c,-hx-300,high-60,-hz-300,ct,st);P3 b=turn(c,hx+300,high-60,-hz-300,ct,st);P3 d=turn(c,hx+300,high-60,hz+300,ct,st);P3 e=turn(c,-hx-300,high-60,hz+300,ct,st);P3 r0=turn(c,-hx-300,high+pitch,0,ct,st);P3 r1=turn(c,hx+300,high+pitch,0,ct,st);
+        quad(s,0,ROAD,roof,b,a,r0,r1,0,0,9,9);quad(s,0,ROAD,roof,e,d,r1,r0,0,0,9,9);for(int k=-1;k<=1;k+=2){P3 g0=turn(c,k*hx,high-60,-hz*k,ct,st);P3 g1=turn(c,k*hx,high-60,hz*k,ct,st);tri(s,0,ROAD,wall,g1,0,0,g0,0,0,turn(c,k*hx,high+pitch-100,0,ct,st),0,0);}}
+    else{block(s,shade_by(wall,88),roof,MASONRY,p_add(c,0,high,0),along,420,across,cs,sn);for(int i=0;i<m_max(along*2/7000,1);i+=1){block(s,0xB4B6B2,0xA4A6A2,METAL,turn(c,-along+3000+i*7000,high+400,dice(i,along)*across/1400-across/3,cs,sn),1100,900,800,cs,sn);}}
+    for(int f=0;f<bands;f+=1){int y=1000+f*3300;for(int k=-1;k<=1;k+=2){int n=m_max(along*2/3600,1);for(int i=0;i<n;i+=1){block(p.glass,0x202B31,0x202B31,GLASS,turn(c,(2*i-n+1)*along/n,y,k*(across+8),cs,sn),along*70/100/n,1500,45,cs,sn);}int m=m_max(across*2/3600,1);for(int i=0;i<m;i+=1){block(p.glass,0x202B31,0x202B31,GLASS,turn(c,k*(along+8),y,(2*i-m+1)*across/m,cs,sn),45,1500,across*70/100/m,cs,sn);}}}
+}
+export void put_ashore(Port p,int x,int z,int dx,int dz,int k,int up,bool small){Yacht y=yard_boat(300+k*7);for(int j=0;j<30;j+=1){if(small==(y.loa<7300)&&y.loa<12800&&y.twin==0){break;}y=yard_boat(300+k*7+j*31+1);}if(small&&y.loa>=7300){y=keelboat(FLYING_FIFTEEN);}
+    int t=angle_of(dx,dz)+dice(k,1231)/16;y.on_the_hard().draw_berthed(p.fleet,p3(x,up,z),t);}
+// The boatyard and the yacht club: concrete out to the water's edge, boats on cradles, the hoist, the club's lawn, its house and its small boats.
+void hardstand(Port p){
+    int up=2950;List<int> a=new List<int>();corner_(a,-1079200,-8400);corner_(a,-1071200,-14300);corner_(a,-1042700,-6200);corner_(a,-1046700,6200);corner_(a,-1033500,-5500);corner_(a,-1030000,-1200);corner_(a,-1010000,8000);corner_(a,-985000,16000);corner_(a,-969500,21000);corner_(a,-984000,52000);corner_(a,-1010000,62000);corner_(a,-1040000,50000);corner_(a,-1062000,84000);corner_(a,-1097000,72000);corner_(a,-1090000,30000);
+    // In pieces, since the whole is not a shape that a fan of triangles from its middle can fill.
+    List<int> b=new List<int>();for(int i=0;i<4;i+=1){corner_(b,a[i*2],a[i*2+1]);}corner_(b,-1062000,84000);corner_(b,-1097000,72000);corner_(b,-1090000,30000);apron(p.quay,p.build,MASONRY,0x99968D,0x77736A,b,up,-3000);
+    List<int> c=new List<int>();for(int i=3;i<10;i+=1){corner_(c,a[i*2],a[i*2+1]);}corner_(c,-1001000,90000);corner_(c,-1062000,84000);apron(p.quay,p.build,MASONRY,0xA39C8D,0x77736A,c,up,-3000);
+    int t=up_street();int cs=m_cos(t);int sn=m_sin(t);P3 h=p3(-1058500,up,4000);travel_hoist(p.craft,h,t,7600,6400,8600,0x2C5C9A);cruiser(9400,6).painted(0xE6DFC8).striped(0x5E1F1C).on_the_hard().draw_berthed(p.fleet,p_add(h,0,450,0),t);
+    // The slip the hoist runs out over: two fingers into the water.
+    for(int k=-1;k<=1;k+=2){P3 q=turn(h,19500,-900,k*3700,cs,sn);block(p.quay,0x9A968B,0xA7A49A,MASONRY,q,9000,900,700,cs,sn);for(int i=0;i<4;i+=1){P3 g=turn(h,12500+i*4600,0,k*3700,cs,sn);tube(p.deck,TIMBER,0x3B3027,p3(g.x,-4500,g.z),p3(g.x,up-800,g.z),190,180,8,false);}}
+    List<int> l=new List<int>();corner_(l,-1044700,11200);corner_(l,-1046500,17500);corner_(l,-1049400,23200);corner_(l,-1054000,28400);corner_(l,-1056200,33800);corner_(l,-1055700,41300);for(int i=0;i<6;i+=1){put_ashore(p,l[i*2],l[i*2+1],-91,-41,i,up,false);}
+    List<int> m=new List<int>();corner_(m,-1073000,61500);corner_(m,-1068000,62000);corner_(m,-1061600,66600);corner_(m,-1054100,71200);corner_(m,-1079400,70000);corner_(m,-1072500,75800);corner_(m,-1066200,78200);corner_(m,-1059300,77000);corner_(m,-1082300,81000);for(int i=0;i<9;i+=1){put_ashore(p,m[i*2],m[i*2+1],32,-95,i+20,up-40,false);}
+    // The club's lawn with its flagstaff, small boats nose to it on both sides.
+    List<int> g=new List<int>();corner_(g,-1010000,16500);corner_(g,-997000,19000);corner_(g,-995000,24000);corner_(g,-1002000,49500);corner_(g,-1027000,40500);corner_(g,-1020500,30000);corner_(g,-1015500,18500);apron(p.quay,p.build,GRASS,0x5B6B33,0x77736A,g,up+70,up);
+    for(int i=0;i<8;i+=1){put_ashore(p,-1019500-i*1300,24000+i*3700,-60,-80,i+40,up,true);}for(int i=0;i<15;i+=1){put_ashore(p,-990500-i*1000,25000+i*3150,97,-15,i+60,up,true);}
+    P3 f=p3(-1006800,up,26000);tube(p.steel,PAINT,0xE6E6E0,f,p_add(f,0,14500,0),120,60,8,true);tube(p.steel,PAINT,0xE6E6E0,p_add(f,-2300,9600,800),p_add(f,2300,9600,-800),60,50,6,true);flag_ashore(p.steel,p_add(f,0,14100,0),2700,1350,2);
+    for(int i=0;i<10;i+=1){P3 q=p3(-1015000+i%4*3600-i/4*1200,up+70,36000+i/4*3700+i%4*1200);block(p.deck,0x7A6244,0x7A6244,PAINT,p_add(q,0,680,0),900,60,380,cs,sn);for(int k=-1;k<=1;k+=2){block(p.deck,0x7A6244,0x7A6244,PAINT,turn(q,0,400,k*680,cs,sn),900,50,140,cs,sn);}}
+    // The clubhouse: brick below, glass and a white deck roof to the lawn, long and low behind.
+    P3 r=p3(-1023500,up-80,70500);block(p.build,0x8A5A46,0xA9A59A,MASONRY,r,22500,3500,10800,cs,sn);block(p.build,0xB8B2A2,0xA9A59A,MASONRY,turn(r,3500,3500,0,cs,sn),17500,3200,9800,cs,sn);block(p.glass,0x1B2830,0x1B2830,GLASS,turn(r,3700,4300,0,cs,sn),17560,1700,9860,cs,sn);block(p.glass,0x1B2830,0x1B2830,GLASS,turn(r,100,600,0,cs,sn),22560,2100,9900,cs,sn);block(p.build,0xE9EAE4,0xE9EAE4,PAINT,turn(r,25500,3300,0,cs,sn),3300,200,11000,cs,sn);block(p.build,0xE9EAE4,0xD2D0C6,MASONRY,turn(r,3500,6700,0,cs,sn),18200,300,10500,cs,sn);
+    for(int i=0;i<4;i+=1){P3 q=turn(r,28300,0,-10000+i*6600,cs,sn);tube(p.steel,PAINT,0xE9EAE4,q,p_add(q,0,3300,0),80,80,6,false);}for(int i=0;i<8;i+=1){for(int k=0;k<2;k+=1){block(p.glass,0x172238,0x172238,GLASS,turn(r,-7000+i*2700,7020,-3300+k*6600,cs,sn),1250,60,2900,cs,sn);}}
+}
+// Everything else between Syme Street and the big sheds.
+void houses_behind(Port p){
+    gabled_house(p,p_add(lie_at(p.sh,-1099400,56900),0,-120,0));
+    plain_house(p,-1113300,92800,6500,6500,3600,0xC9CFCB,0x7FA0B4,2200,1);plain_house(p,-1103500,96000,4000,2500,3200,0xB9A08E,0x9A3B32,1100,0);plain_house(p,-1106000,106900,6500,4200,3600,0xC6B8A4,0x9A3B32,1500,1);plain_house(p,-1096600,99400,11000,3500,3400,0xA8A8A0,0x9A9C96,700,0);
+    plain_house(p,-1070800,96500,4800,18000,4200,0x8E8478,0x7A4A36,1500,0);plain_house(p,-1085200,62000,21500,2500,3300,0x8E8478,0x7A4A36,800,0);
+    plain_house(p,-993000,90800,7500,5000,3800,0xC9C2B0,0xC9C2B0,0,1);plain_house(p,-1001000,117000,19000,5200,7400,0xB4785E,0xD6D3C8,0,2);plain_house(p,-1024500,145000,14500,15000,7200,0xB4785E,0xCFC4B2,0,2);
+    plain_house(p,-969000,57000,17000,12500,6500,0xD8D9D3,0xDCDDD8,2300,0);plain_house(p,-964000,37500,4300,13000,4600,0xB9C6BC,0x9DB3A4,900,0);plain_house(p,-947500,31500,8000,5000,4300,0xD0D2CC,0xD6D8D2,900,0);
+    int t=up_street();int cs=m_cos(t);int sn=m_sin(t);     // the car park, in rows up the street
+    for(int row=0;row<4;row+=1){for(int i=0;i<13;i+=1){int r=dice(row*20+i,1259);if(r<260){continue;}P3 c=turn(p3(-1068000,0,126000),-17500+i*2850,0,-19500+row*13000,cs,sn);if(row==0&&i>7){continue;}car(p.craft,p_add(lie_at(p.sh,c.x,c.z),0,90,0),-sn,cs,car_rgb(r));}}
+}
+export void waterside(Port p){
+    List<int> w=new List<int>();corner_(w,-1137800,7700);corner_(w,-1135500,2300);corner_(w,-1118500,8300);corner_(w,-1122400,17500);landing(p,w,2460,2);List<int> e=new List<int>();corner_(e,-1110300,6900);corner_(e,-1089500,14600);corner_(e,-1090700,21500);corner_(e,-1112600,14500);landing(p,e,2460,2);
+    pier_shelter(p,p3(-1106300,2460,14300),up_street());
+    // The floating landing on the pier's west side, and the gangway down to it.
+    int t=up_street();int cs=m_cos(t);int sn=m_sin(t);P3 q=turn(p3(-1115000,0,7000),38000,0,-7300,cs,sn);block(p.quay,0x6E6455,0x8C7B62,DECKING,p_add(q,0,-250,0),17000,800,1500,cs,sn);for(int i=0;i<4;i+=1){P3 g=turn(q,-15000+i*10000,0,-1750,cs,sn);tube(p.steel,PAINT,0x23262A,p3(g.x,-3500,g.z),p3(g.x,3100,g.z),210,210,10,false);tube(p.steel,PAINT,0xF0F0EC,p3(g.x,3100,g.z),p3(g.x,3650,g.z),230,20,10,true);}
+    P3 g0=turn(q,-24500,2350,2300,cs,sn);P3 g1=turn(q,-15500,600,600,cs,sn);for(int k=0;k<2;k+=1){for(int y=0;y<2;y+=1){tube(p.steel,METAL,0xC2C6C6,p_add(g0,0,y*1000,k*1200),p_add(g1,0,y*1000,k*1200),45,45,5,false);}for(int i=0;i<=8;i+=1){P3 u=p_mix(g0,g1,i,8);tube(p.steel,METAL,0xC2C6C6,p_add(u,0,0,k*1200),p_add(u,0,1000,k*1200),25,25,4,false);}}quad(p.deck,0,DECKING,0x8E8674,g0,g1,p_add(g1,0,0,1200),p_add(g0,0,0,1200),0,0,9,9);quad(p.deck,0,DECKING,0x8E8674,p_add(g0,0,0,1200),p_add(g1,0,0,1200),g1,g0,0,0,9,9);
+    houses_behind(p);hardstand(p);
+}

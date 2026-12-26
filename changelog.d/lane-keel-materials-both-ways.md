@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library follows a mast that whips both ways at once as the ship rolls and pitches, every rope pulling for itself, and what the mast does when a shroud parts.

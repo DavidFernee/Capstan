@@ -1,0 +1,40 @@
+// Digital twins: sail/plan. A steel hull faired through a ship's own profile plan. Her outline is read off the plan, station by station, in the
+// plan's own units; half breadths are given at eight heights between the keel and the deck at each station, and a smooth surface runs through them.
+//
+//   Drawn_plan p=new Drawn_plan{...};  p.keel(1055,0,0,2070);  p.at_(1055,500,1,0)      a place on her port side, half way up
+//
+// Ships whose profile nobody has drawn use sail/lines instead, which makes a hull from length, breadth, depth and weight.
+export struct Station { int px;int low;int deck;int rail;int fend;List<int> half; }      // px: along the plan; low, deck, rail, fend: heights on it (down the page); half: permille of the greatest half breadth
+export struct Drawn_plan { int middle;int scale;int water;int slope;int half;List<Station> aft;List<Station> body; // scale: micrometres to a unit of the plan; water: where the waterline crosses the page's left edge; slope: how much it falls to a unit along, millionths
+    int x_of(int px10){return -(px10-self.middle*10)*self.scale/10000;}
+    int px_of(int x){return self.middle*10-x*10000/self.scale;}                                              // tenths of a unit
+    int y_of(int px10,int py10){return (self.water*10+px10*self.slope/1000000-py10)*self.scale/10000;}
+    List<Station> run(int px10){if(px10<self.body[0].px*10){return self.aft;}return self.body;}
+    int seam_(int px10,int what,int s){return faired(self.run(px10),px10,what,s);}
+    int low(int px10){return self.y_of(px10,self.seam_(px10,0,0));}
+    int deck(int px10){return self.y_of(px10,self.seam_(px10,1,0));}
+    int rail(int px10){return self.y_of(px10,self.seam_(px10,2,0));}
+    int fend(int px10){return self.y_of(px10,self.seam_(px10,3,0));}
+    int wide(int px10,int s){int k=m_clamp(s*7/1000,0,6);int f=s*7-k*1000;int a=self.seam_(px10,4,m_max(k-1,0));int b=self.seam_(px10,4,k);int c=self.seam_(px10,4,k+1);int d=self.seam_(px10,4,m_min(k+2,7));return m_max(hermite(b,c,(c-a)/2,(d-b)/2,f)*self.half/10000,4);}
+    // s: 0 at the bottom, 1000 at the deck. out_: so far proud of the plating.
+    P3 at_(int px10,int s,int side,int out_){P3 o=self.raw(px10,s);if(out_!=0){P3 n=self.normal(px10,s);o=p_add(o,n.x*out_/16384,n.y*out_/16384,n.z*out_/16384);}return p3(o.x,o.y,o.z*side);}
+    P3 raw(int px10,int s){int a=self.low(px10);return p3(self.x_of(px10),a+(self.deck(px10)-a)*height_at(s)/1000,self.wide(px10,s));}
+    P3 normal(int px10,int s){List<Station> l=self.run(px10);int a=m_max(px10-60,l[0].px*10);int b=m_min(px10+60,l[l.len()-1].px*10);return p_unit(p_cross(p_unit(p_sub(self.raw(a,s),self.raw(b,s))),p_unit(p_sub(self.raw(px10,m_min(s+50,1000)),self.raw(px10,m_max(s-50,0))))));}
+    // How far up the plating a height lies.
+    int up_at(int px10,int y){int lo=0;int hi=1000;while(hi-lo>1){int m=(lo+hi)/2;if(self.raw(px10,m).y>y){hi=m;}else{lo=m;}}return lo;}
+    // The bulwark stands on the deck's edge. f: 0 at the deck, 1000 at the rail. At the ends it leans in over the ship.
+    P3 bulwark(int px10,int f,int side,int in_){P3 e=self.raw(px10,1000);int r=self.rail(px10);List<Station> l=self.aft;int first=l[0].px*10;int last=self.body[self.body.len()-1].px*10;int lean=0;if(px10<first+1200){lean=-(first+1200-px10)*22/120;}if(px10>last-500){lean=(px10-last+500)*8/50;}return p3(e.x+lean*self.scale/10000*f/1000,e.y+(r-e.y)*f/1000,side*m_max(e.z-in_,0));}
+    // Litres below the waterline.
+    int litres(){int sum=0;for(int run_=0;run_<2;run_+=1){List<Station> l=self.aft;if(run_==1){l=self.body;}int a=l[0].px*10;int b=l[l.len()-1].px*10;int n=60;for(int i=0;i<n;i+=1){int px=a+(b-a)*(2*i+1)/(2*n);int dx=(b-a)*self.scale/n/10000;for(int j=0;j<30;j+=1){P3 p=self.raw(px,j*1000/30);P3 q=self.raw(px,(j+1)*1000/30);int top=m_min(q.y,0);if(top>p.y){sum+=(top-p.y)*(p.z+q.z)/1000*dx/1000;}}}}return sum;}
+}
+// The eight heights are closer together near the keel, where a hull turns fastest.
+int height_at(int s){int k=m_clamp(s*7/1000,0,6);int f=s*7-k*1000;List<int> h=nums("0 60 150 300 500 700 850 1000");return h[k]+(h[k+1]-h[k])*f/1000;}
+int hermite(int b,int c,int mb,int mc,int f){int t=f;int t2=t*t/1000;int t3=t2*t/1000;return (b*(2*t3-3*t2+1000)+mb*(t3-2*t2+t)+c*(3*t2-2*t3)+mc*(t3-t2))/1000;}
+int told_(Station s,int what,int k){if(what==0){return s.low*10;}if(what==1){return s.deck*10;}if(what==2){return s.rail*10;}if(what==3){return s.fend*10;}return s.half[k]*10;}
+int faired(List<Station> l,int px10,int what,int k){int n=l.len();int i=0;while(i<n-2&&l[i+1].px*10<px10){i+=1;}Station a=l[m_max(i-1,0)];Station b=l[i];Station c=l[i+1];Station d=l[m_min(i+2,n-1)];int gap=(c.px-b.px)*10;int f=m_clamp((px10-b.px*10)*1000/gap,0,1000);
+    int vb=told_(b,what,k);int vc=told_(c,what,k);int mb=(vc-told_(a,what,k))*gap/((c.px-a.px)*10);int mc=(told_(d,what,k)-vb)*gap/((d.px-b.px)*10);int e=vc-vb;
+    // No bulges between stations: a slope never runs the wrong way, nor three times too steep.
+    if((e>=0&&mb<0)||(e<=0&&mb>0)){mb=0;}if((e>=0&&mc<0)||(e<=0&&mc>0)){mc=0;}if(m_abs(mb)>3*m_abs(e)){mb=3*e;}if(m_abs(mc)>3*m_abs(e)){mc=3*e;}return hermite(vb,vc,mb,mc,f);}
+export Station station(int px,int low,int deck,int rail,int fend,string half){return new Station{px:px,low:low,deck:deck,rail:rail,fend:fend,half:nums(half)};}
+// Four corners, turned so that they face towards a place.
+export void turned_to(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,P3 towards,int u,int v){P3 n=p_unit(p_cross(p_unit(p_sub(c,a)),p_unit(p_sub(d,b))));P3 e=p_unit(p_sub(towards,a));if(n.x/64*(e.x/64)+n.y/64*(e.y/64)+n.z/64*(e.z/64)>=0){quad(s,g,mat,rgb,a,b,c,d,0,0,u,v);}else{quad(s,g,mat,rgb,b,a,d,c,0,0,u,v);}}

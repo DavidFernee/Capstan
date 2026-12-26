@@ -23,8 +23,16 @@ export int spline(int a,int b,int c,int d,int f){
     return (2*b*1024+(c-a)*f+square+cube)/2048;
 }
 export int tab_at(Hull h,int k,int i){return h.tab[m_clamp(k,0,7)*11+m_clamp(i,0,10)]*16;}
+// A hull lofted from a ship's own lines carries them behind the plain table (research/keel-twin/tallships/loft.py writes them): how many stations,
+// the draught, eight places each of the stem and the post; then by station four heights (top of the side, sheer line, top and foot of the wale)
+// and her half breadth at 29 levels, all mm. An ordinary hull has the plain table only.
+const int PLAIN_TAB=88;const int LOFT_HEAD=18;const int LOFT_ROW=33;
+export bool has_loft(Hull h){return h.tab.len()>PLAIN_TAB;}
+int loft_(Hull h,int i,int what){return h.tab[PLAIN_TAB+LOFT_HEAD+m_clamp(i,0,h.tab[PLAIN_TAB]-1)*LOFT_ROW+what]*16;}
+int loft_at(Hull h,int what,int t){int n=h.tab[PLAIN_TAB]-1;int u=m_clamp(t,0,10240)*n/10;int i=m_clamp(u/1024,0,n-1);return spline(loft_(h,i-1,what),loft_(h,i,what),loft_(h,i+1,what),loft_(h,i+2,what),u-i*1024);}
 export int half_breadth(Hull h,int level,int t){
     // level: 0..7*1024, t: 0..10*1024
+    if(has_loft(h)){int c=m_clamp(level,0,7168);int j=m_clamp(c/256,0,27);return m_max(spline(loft_at(h,3+m_max(j,1),t),loft_at(h,4+j,t),loft_at(h,5+j,t),loft_at(h,4+m_min(j+2,28),t),(c-j*256)*4),0)/16;}
     int k=m_clamp(level/1024,0,6);int fk=level-k*1024;int i=m_clamp(t/1024,0,9);int fi=t-i*1024;
     List<int> r=new List<int>();
     for(int a=-1;a<=2;a+=1){r.push(spline(tab_at(h,k+a,i-1),tab_at(h,k+a,i),tab_at(h,k+a,i+1),tab_at(h,k+a,i+2),fi));}
@@ -37,11 +45,13 @@ export int half_breadth(Hull h,int level,int t){
 }
 export const int TUCK=700;                      // how far, in levels of 1024, the lower corners of the transom take to round
 export int rail_y(Hull h,int t){
+    if(has_loft(h)){return loft_at(h,0,t)/16;}
     int q=t-5400;
     if(q<0){return h.rail_mid+(h.rail_bow-h.rail_mid)*(q*q/5400)/5400;}
     return h.rail_mid+(h.rail_stern-h.rail_mid)*(q*q/4840)/4840;
 }
 export int level_y(Hull h,int k,int t){
+    if(has_loft(h)&&k<4){return loft_at(h,m_max(k,0),t)/16;}
     int r=rail_y(h,t);int d=r-h.bulwark;
     if(k<=0){return r;}if(k==1){return d;}
     if(k==2){return d-m_min(380,d/3);}

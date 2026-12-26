@@ -1,0 +1,33 @@
+// Keel physics: show. Draws bodies with the mesh library of #1219. The engine does not know this file exists.
+//
+//   draw(soup,body,one,two);            in two colours, so that turning can be seen
+//   P3 p=shown(x,y,z);                  a place in metres as a place in the picture
+//
+// The mesh library counts whole millimetres, too coarse for things this small, so pictures are made at ten times life: a tenth of a
+// millimetre is one unit. The ground is lifted well clear of the sea that both renderers have at height nought.
+export const int LIFT=200000;
+export P3 shown(int x,int y,int z){return p3(f_to(x,10000),f_to(y,10000)+LIFT,f_to(z,10000));}
+P3 on_body(Rigid b,int x,int y,int z){b.arm(x,y,z);int i=b.h1;int j=b.h2;int k=b.h3;return shown(b.x()+i,b.y()+j,b.z()+k);}
+int off_axis(int size,int turn){return size/16384*m_sin(turn);}
+export void draw(Soup s,Rigid b,int one,int two){match(b.form){case Ground{}
+    case Ball(r){int g=group(s);int n=48;int m=24;for(int j=0;j<m;j+=1){int a0=j*2048/m;int a1=(j+1)*2048/m;for(int i=0;i<n;i+=1){int t0=i*4096/n;int t1=(i+1)*4096/n;int rgb=one;if((i/8+j/12)%2==1){rgb=two;}
+        P3 a=round_at(b,r,a0,t0);P3 c=round_at(b,r,a0,t1);P3 d=round_at(b,r,a1,t1);P3 e=round_at(b,r,a1,t0);if(j>0){tri(s,g,PAINT,rgb,a,0,0,c,0,0,d,0,0);}if(j<m-1){tri(s,g,PAINT,rgb,a,0,0,d,0,0,e,0,0);}}}}
+    case Block(x,y,z){int e=f_least(x,f_least(y,z))/12;
+        // Six faces a little inside the arrises, and the arrises taken off.
+        List<P3> px=new List<P3>();List<P3> py=new List<P3>();List<P3> pz=new List<P3>();for(int i=0;i<8;i+=1){int u=1;int v=1;int w=1;if((i&1)==0){u=-1;}if((i&2)==0){v=-1;}if((i&4)==0){w=-1;}px.push(on_body(b,u*x,v*(y-e),w*(z-e)));py.push(on_body(b,u*(x-e),v*y,w*(z-e)));pz.push(on_body(b,u*(x-e),v*(y-e),w*z));}
+        plate(s,one,px[0],px[4],px[6],px[2]);plate(s,one,px[5],px[1],px[3],px[7]);plate(s,two,py[2],py[6],py[7],py[3]);plate(s,two,py[0],py[1],py[5],py[4]);plate(s,one,pz[1],pz[0],pz[2],pz[3]);plate(s,one,pz[4],pz[5],pz[7],pz[6]);
+        for(int i=0;i<8;i+=1){if((i&1)==0){plate(s,one,py[i],py[i+1],pz[i+1],pz[i]);}if((i&2)==0){plate(s,one,px[i],px[i+2],pz[i+2],pz[i]);}if((i&4)==0){plate(s,one,px[i],px[i+4],py[i+4],py[i]);}tri(s,0,PAINT,one,px[i],0,0,py[i],0,0,pz[i],0,0);}}
+    case Pill(r,h){int g=group(s);int n=32;int m=16;for(int j=0;j<=m;j+=1){int a0=j;int a1=j+1;int z0=h;int z1=h;if(j>m/2){z0=-h;a0=j-1;}if(j>=m/2){z1=-h;a1=j;}if(j>m/2){a1=j;}
+        int d0=a0*2048/m;int d1=a1*2048/m;int c0=off_axis(r,d0);int c1=off_axis(r,d1);int e0=z0+off_axis(r,d0+1024);int e1=z1+off_axis(r,d1+1024);for(int i=0;i<n;i+=1){int t0=i*4096/n;int t1=(i+1)*4096/n;int rgb=one;if(i/4%2==1){rgb=two;}
+            quad(s,g,PAINT,rgb,on_body(b,off_axis(c0,t0+1024),off_axis(c0,t0),e0),on_body(b,off_axis(c1,t0+1024),off_axis(c1,t0),e1),on_body(b,off_axis(c1,t1+1024),off_axis(c1,t1),e1),on_body(b,off_axis(c0,t1+1024),off_axis(c0,t1),e0),0,0,0,0);}}}
+    case Hull{Solid q=b.solid;for(int f=0;f<q.nf;f+=1){int rgb=one;if(f%2==1){rgb=two;}for(int i=1;i+1<q.fc[f];i+=1){int o=q.fi[q.fs[f]]*3;int u=q.fi[q.fs[f]+i]*3;int v=q.fi[q.fs[f]+i+1]*3;tri(s,0,PAINT,rgb,on_body(b,q.v[o],q.v[o+1],q.v[o+2]),0,0,on_body(b,q.v[v],q.v[v+1],q.v[v+2]),0,0,on_body(b,q.v[u],q.v[u+1],q.v[u+2]),0,0);}}}
+    case Drum(r,h){int g=group(s);int n=48;for(int i=0;i<n;i+=1){int t0=i*4096/n;int t1=(i+1)*4096/n;int rgb=one;if(i/6%2==1){rgb=two;}
+        P3 a=on_body(b,off_axis(r,t0+1024),off_axis(r,t0),-h);P3 c=on_body(b,off_axis(r,t1+1024),off_axis(r,t1),-h);P3 d=on_body(b,off_axis(r,t1+1024),off_axis(r,t1),h);P3 e=on_body(b,off_axis(r,t0+1024),off_axis(r,t0),h);
+        quad(s,g,PAINT,one,a,c,d,e,0,0,0,0);tri(s,0,PAINT,rgb,on_body(b,0,0,h),0,0,e,0,0,d,0,0);tri(s,0,PAINT,rgb,on_body(b,0,0,-h),0,0,c,0,0,a,0,0);}}}}
+P3 round_at(Rigid b,int r,int down,int round){int o=off_axis(r,down);return on_body(b,off_axis(o,round+1024),off_axis(r,down+1024),off_axis(o,round));}
+void plate(Soup s,int rgb,P3 a,P3 b,P3 c,P3 d){quad(s,0,PAINT,rgb,a,b,c,d,0,0,0,0);}
+// A level or sloping slab of stone, wood or steel that is only scenery: half sizes in metres, turned about z.
+export void scenery(Soup s,int mat,int rgb,int x,int y,int z,int hx,int hy,int hz,int angle){Rigid b=solid_block(F_ONE,hx,hy,hz);b.put(x,y,z);b.turned(0,0,F_ONE,angle);
+    List<P3> p=new List<P3>();for(int i=0;i<8;i+=1){int u=hx;int v=hy;int w=hz;if((i&1)==0){u=-u;}if((i&2)==0){v=-v;}if((i&4)==0){w=-w;}p.push(on_body(b,u,v,w));}
+    quad(s,0,mat,rgb,p[0],p[4],p[6],p[2],0,0,0,0);quad(s,0,mat,rgb,p[5],p[1],p[3],p[7],0,0,0,0);quad(s,0,mat,rgb,p[2],p[6],p[7],p[3],0,0,0,0);quad(s,0,mat,rgb,p[0],p[1],p[5],p[4],0,0,0,0);quad(s,0,mat,rgb,p[1],p[0],p[2],p[3],0,0,0,0);quad(s,0,mat,rgb,p[4],p[5],p[7],p[6],0,0,0,0);}
+export void bar(Soup s,int rgb,P3 a,P3 b,int r){tube(s,PAINT,rgb,a,b,r,r,16,true);}

@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent)); from client import *
 from PIL import Image
 K7 = Path(__file__).resolve().parents[1]
-for n in ("someone0", "someoneskirt0"): (K7 / f"build/{n}.k7").write_bytes(subprocess.run([str(K7 / "build/pack-native"), n], check=True, capture_output=True).stdout)
+for n in ("someone0", "someoneskirt0"): (K7 / f"build/{n}.k7").write_bytes(subprocess.run([str(K7 / "build/crew_pack-native"), n], check=True, capture_output=True).stdout)
 p = [[int(x) for x in l.split()][1:] for l in subprocess.run([str(K7 / "build/party-native"), "someone"], check=True, capture_output=True, text=True).stdout.split("\n") if l]
 W, H = 560, 900; host = Host((ALL, 1100)); c = host.ch[0]; st, tg = c.target(W, H); assert st == OK, st; ims = []
 packs = []

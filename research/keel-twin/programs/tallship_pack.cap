@@ -1,0 +1,27 @@
+// The tall ships as packs for keel-k7's live renderer, and the numbers they sail by.
+//   tallship_pack SHIP figures                 what sail/underway needs, on one line
+//   tallship_pack SHIP speeds                  the speeds she keeps in 8 m/s of wind, in knots, from close hauled to before it
+//   tallship_pack SHIP hull [light]            everything that stays where it is; light: in fewer triangles, for a telephone
+//   tallship_pack SHIP port0 [light]           yards, cloth and flags with the wind from starboard (port0..2) or from port (star0..2): 0 close hauled, 1 reaching, 2 running
+// Her crew's packs are keel-k7's own: capstan/crew_pack.
+// A flag streams to leeward, so on the other tack it is turned over, like everything that hangs on the wind.
+Soup turned_over(Soup s){for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){s.t[i+5+c*5]=-s.t[i+5+c*5];}for(int k=0;k<5;k+=1){int a=s.t[i+8+k];s.t[i+8+k]=s.t[i+13+k];s.t[i+13+k]=a;}}return s;}
+// The live renderer's sailcloth is always cream. Dyed sails go to it as plain cloth instead, which keeps their colour.
+Soup dyed(Soup s,int rgb){if((rgb>>16)>0xC0&&(rgb>>16)<2*(rgb&255)){return s;}for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]==CANVAS){s.t[i+1]=CLOTH;}}return s;}
+int set_of(Tainted a){for(int i=0;i<3;i+=1){if(a==$"port{i}"){return i;}if(a==$"star{i}"){return 3+i;}}return -1;}
+int ship_of(Tainted a){for(int i=0;i<TALLSHIPS;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int sent(StandardOutput out,List<Soup> l,Coarse c,Coarse phone,bool light){List<View> v=new List<View>();game_view(v);return send_pack(out,0,l,v,c,phone,light,false,1);}
+int main(){
+    List<Tainted> a=args(3,8,40);if(a.len()<1){return 2;}bool light=false;if(a[a.len()-1]=="light"){light=true;}
+    if(let out=host_stdout()){
+    int which=ship_of(a[0]);if(which<0||a.len()<2){return 2;}Tallship q=tallship(which);
+    match(lines_of(q)){case Refused_lines(_why){return 1;}case Drawn(h,_full,_l){
+        if(a[1]=="figures"){match(worked_out(q,h)){case Can(m){println(as_numbers(m));return 0;}case Cannot(why){println(why);return 1;}}}
+        if(a[1]=="speeds"){match(worked_out(q,h)){case Can(m){string s=q.name;for(int d=40;d<=180;d+=10){s+=$" {d}: "+show_kn(millimetres_a_second(m_max(keeps_up(m,8000,d*10),0)));}println(s);return 0;}case Cannot(_w){return 1;}}}
+        Coarse c=new Coarse{cell:24,slender:14,hair:1,leaves:1};int cell=m_max(28,q.shape.stem_to_post/1300);Coarse phone=new Coarse{cell:cell,slender:20,hair:1,leaves:1};List<Soup> l=new List<Soup>();
+        if(a[1]=="hull"){Vessel v=drawn(q,h,nobody());l.push(v.wood);l.push(v.rig);l.push(v.gear);return sent(out,l,c,phone,light);}
+        int k=set_of(a[1]);if(k<0){return 2;}
+        q.trimmed=trim_set(k);Vessel v=drawn(q,h,nobody());l.push(v.yards);l.push(dyed(v.cloth,q.dress.cloth));if(v.flags.t.len()>0){if(k>2){l.push(turned_over(v.flags));}else{l.push(v.flags);}}return sent(out,l,c,phone,light);
+    }}
+    }return 6;
+}

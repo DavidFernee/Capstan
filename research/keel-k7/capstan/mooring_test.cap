@@ -1,0 +1,22 @@
+// Whether Enterprize's lines are ever handled by nobody, all through letting go and coming alongside: tests/test_mooring.py.
+struct Seen { int moments;int alone;int quick;int most;int short_;int short_at;int slips;int nearest;int crowded; }
+// An arm is let fall a little short, up to 260 mm for a moment, where a line comes in closer to somebody's chest than a wrist can go.
+int main(){
+    Voyage v=voyage_new();Stage s=stage_new();Seen n=new Seen{moments:0,alone:0,quick:0,most:0,short_:0,short_at:0,slips:0,nearest:99999,crowded:0};int bad=0;
+    // A heaving line for whichever is too far to throw, and for no other.
+    for(int t=0;t<voyage_end(v);t+=1){
+        voyage_tick(v);int T=v.time*10;int e=evolution(v,T);if(e<0){continue;}
+        for(int i=0;i<4;i+=1){
+            if((e==1||e==3)&&T==release(base_(v,e),i)/10*10){int gap=gap_to(v,i,1+e/3,0);bool far=too_far(gap);println($"berth {1+e/3}, line {i}: thrown {gap} mm short of the edge");if(far!=(i==1)){println("  the wrong line for it");bad+=1;}}
+            Warped w=warped(v,i,T);if(w.stage<3){continue;}Warped was=warped(v,i,T-10);int fast=m_abs(w.out_-was.out_)*10;if(fast>n.most&&was.stage==w.stage){n.most=fast;if(fast>1900){println($"  {t} line {i} stage {w.stage}: {fast} mm/s, {w.out_} out");}}
+            bool made=false;if(e==0||e==2){made=T<(let_go_at(v,i,e==0)-25)*10+40;}else{made=T>(base_(v,e)+tight_at(i))*10-40;}if(made){continue;}
+            n.moments+=1;int holding_=0;for(int what=0;what<3;what+=1){if(has_it(v,i,e,what,T)>900){holding_+=1;}}if(holding_==0){n.alone+=1;println($"  {t} line {i} stage {w.stage}: nobody has it");}
+        }
+        for(int who=2;who<voyage_crew(v);who+=1){if(voyage_hand(v,who,0,0)==0){continue;}int kind=voyage_hand(v,who,0,7);int a=voyage_hand(v,who,0,4);P3 o=p3(voyage_hand(v,who,0,1),voyage_hand(v,who,0,2),voyage_hand(v,who,0,3));
+            InHand h=on_a_line(v,who,T,o,a);if(h.hold<1000){continue;}for(int k=0;k<2;k+=1){P3 to=wrist_of(h.left,1);if(k==1){to=wrist_of(h.right,-1);}int miss=m_len(p_sub(to,joint_of(v.joint,who*54,5+k*3)));if(miss>90){n.slips+=1;if(miss>260){println($"  {t} hand {who} kind {kind} arm {k} short {miss}");}}if(miss>n.short_){n.short_=miss;n.short_at=t*100+who;}}}
+        if(e>=0&&t%5==0){for(int i=2;i<7;i+=1){for(int j=i+1;j<7;j+=1){int x=voyage_hand(v,i,0,1)-voyage_hand(v,j,0,1);int z=voyage_hand(v,i,0,3)-voyage_hand(v,j,0,3);int d=m_isqrt(x*x+z*z);if(d<420){n.quick+=1;if(d<150){println($"  {t} hands {i} and {j} {d} apart");}}n.nearest=m_min(n.nearest,d);}}
+            compose(v,s,0,5,0,0,0,0);n.crowded=m_max(n.crowded,s.draws);}
+    }
+    println($"{n.moments} moments with a line off its posts, {n.alone} with nobody at it; it runs at {n.most} mm/s at most; an arm falls short by {n.short_} mm at {n.short_at}, over 90 at {n.slips}; two of them come within {n.nearest} mm; {n.crowded} things drawn");
+    if(n.moments<1000||n.alone>0||bad>0||n.most>1900||n.short_>260||n.crowded>=MOST_DRAWS){println("FAIL");return 1;}println("PASS: mooring");return 0;
+}

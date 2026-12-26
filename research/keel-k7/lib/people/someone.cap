@@ -1,8 +1,8 @@
 // Keel library: people/someone. Somebody, described in words. Everything is named, nothing can be left out or put in the wrong
 // place, and only what is listed here can be asked for.
 //
-//   Guest g=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Outfit.SummerDress,mood:Mood.Happy,who:7}.guest();
-//   Guest g=somebody(Sex.Female,Outfit.EveningGown,7);                                      the rest is made up
+//   Guest g=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Attire.SummerDress,mood:Mood.Happy,who:7}.guest();
+//   Guest g=somebody(Sex.Female,Attire.EveningGown,7);                                      the rest is made up
 //   Guest g=anybody(7);                                                                     all of it is
 //   match(to_measure(s,measures(168,62,97,90))){ case Cast(g) {...} case Rarely(g,why) {...} case Never(why) {...} }     // cm, kg, hips, bust
 //
@@ -10,10 +10,10 @@
 // who: a number for everything not asked for, the face above all. The same number always gives the same person.
 export enum Complexion { Pale, Fair, Olive, Tan, Brown, Dark, Deep }
 export enum HairColour { Black, Brown, LightBrown, Blonde, Red, Grey, White }
-export enum Outfit { SummerDress, SunDress, CocktailDress, EveningGown, TrouserSuit, Suit, DinnerSuit, LinenSuit, Waistcoat }
+export enum Attire { SummerDress, SunDress, CocktailDress, EveningGown, TrouserSuit, Suit, DinnerSuit, LinenSuit, Waistcoat }
 export enum Mood { Happy, Calm, Sad, Angry, Afraid, Surprised, Disgusted }
 export enum Casting { Cast(Guest guest), Rarely(Guest guest,string why), Never(string why) }
-export struct Someone { MaybeName name;Sex sex;Complexion skin;HairColour hair;Outfit wears;Mood mood;int who;
+export struct Someone { MaybeName name;Sex sex;Complexion skin;HairColour hair;Attire wears;Mood mood;int who;
     Guest guest(){
         bool woman=false;match(self.sex){case Female {woman=true;}case Male {}}
         // Made up from the number, taking the next one until it is a woman or a man as asked.
@@ -23,12 +23,12 @@ export struct Someone { MaybeName name;Sex sex;Complexion skin;HairColour hair;O
         p.wears.hat=0;p.wears.vest=0;Guest g=new Guest{who:p,wears:outfit(self.wears,self.who)};int e=emotion_of(self.mood);if(e!=CALM){g.who.feels.starts(e,900,CALM,0);}return g;
     }
 }
-export Guest somebody(Sex sex,Outfit wears,int who){
+export Guest somebody(Sex sex,Attire wears,int who){
     Complexion skin=Complexion.Fair;int k=dice(who,911)%7;if(k==0){skin=Complexion.Pale;}if(k==2){skin=Complexion.Olive;}if(k==3){skin=Complexion.Tan;}if(k==4){skin=Complexion.Brown;}if(k==5){skin=Complexion.Dark;}if(k==6){skin=Complexion.Deep;}
     HairColour hair=HairColour.Brown;int h=dice(who,912)%8;if(h==0||h==5||k>3){hair=HairColour.Black;}else if(h==1){hair=HairColour.LightBrown;}else if(h==2){hair=HairColour.Blonde;}else if(h==3){hair=HairColour.Red;}
     return new Someone{name:MaybeName.None,sex:sex,skin:skin,hair:hair,wears:wears,mood:Mood.Calm,who:who}.guest();
 }
-export Guest anybody(int who){if(dice(who,913)%2==0){return somebody(Sex.Female,Outfit.CocktailDress,who);}return somebody(Sex.Male,Outfit.Suit,who);}
+export Guest anybody(int who){if(dice(who,913)%2==0){return somebody(Sex.Female,Attire.CocktailDress,who);}return somebody(Sex.Male,Attire.Suit,who);}
 // The same person, to these measurements.
 export Casting to_measure(Someone s,Measures m){
     Guest g=s.guest();match(sized(s.sex,m,s.who)){
@@ -41,7 +41,7 @@ int varied(int rgb,int who){return shade_by(rgb,96+dice(who,914)*9/1024);}      
 int skin_tone(Complexion c,int who){match(c){case Pale {return varied(0xE2BDA2,who);}case Fair {return varied(0xD8A98C,who);}case Olive {return varied(0xC4966F,who);}case Tan {return varied(0xB07A55,who);}case Brown {return varied(0x8F6042,who);}case Dark {return varied(0x6A4430,who);}case Deep {return varied(0x4A2E22,who);}}}
 int hair_tone(HairColour c,int who){match(c){case Black {return 0x15100C;}case Brown {return varied(0x3A2618,who);}case LightBrown {return varied(0x6E4A2A,who);}case Blonde {return varied(0xA58A5A,who);}case Red {return varied(0x8A4522,who);}case Grey {return 0x4A4642;}case White {return 0x8E8A84;}}}
 // What each is, taken from what this party has on: people/guests cuts and colours them.
-Evening outfit(Outfit o,int who){int k=dice(who,915)%3;match(o){
+Evening outfit(Attire o,int who){int k=dice(who,915)%3;match(o){
     case SummerDress {if(k==0){return guest_wears(12);}return guest_wears(11);}case SunDress {return guest_wears(10);}case CocktailDress {if(k==0){return guest_wears(2);}if(k==1){return guest_wears(4);}return guest_wears(1);}
     case EveningGown {if(k==0){return guest_wears(8);}if(k==1){return guest_wears(6);}return guest_wears(13);}case TrouserSuit {return guest_wears(7);}case Suit {return guest_wears(0);}case DinnerSuit {return guest_wears(5);}case LinenSuit {return guest_wears(9);}case Waistcoat {return guest_wears(3);}}}
 int emotion_of(Mood m){match(m){case Happy {return HAPPINESS;}case Calm {return CALM;}case Sad {return SADNESS;}case Angry {return ANGER;}case Afraid {return FEAR;}case Surprised {return SURPRISE;}case Disgusted {return DISGUST;}}}

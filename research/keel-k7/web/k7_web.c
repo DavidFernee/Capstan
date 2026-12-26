@@ -17,6 +17,7 @@ API int w_asked(int i){return k7_dev_asked(i);}
 API int w_open(int tier){int r=k7_dev_open(tier,1);if(!r&&S<0)S=k7_session_open(K7_R_UPLOAD|K7_R_TARGET|K7_R_SUBMIT,1100ull<<20);return r;}
 API void w_lost(void){k7_dev_forget();target=0;}
 API uint32_t w_pack(const uint8_t*p,int n){uint32_t h=0;size_t m=(size_t)n;uint8_t*w=k7_unshrink(p,&m);int r=k7_pack_create(S,w?w:p,m,&h);free(w);return r?0:h;}
+API void w_drop(uint32_t h){k7_release(S,h);}
 API int w_views(const uint8_t*p,int n,int32_t*o){static k7_pack k;size_t m=(size_t)n;uint8_t*w=k7_unshrink(p,&m);int bad=k7_admit(w?w:p,m,&k);free(w);if(bad)return 0;memcpy(o,k.view,sizeof k.view);return (int)k.nview;}
 API int w_target(int w,int h,int samples){if(target)k7_release(S,target);target=0;return k7_target_create(S,(uint32_t)w,(uint32_t)h,(uint32_t)samples,&target);}
 API void w_screen(int w,int h){k7_dev_screen(w,h);}

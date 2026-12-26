@@ -1,0 +1,17 @@
+// Keel library: people/linework. Two hands on a line, hand over hand.
+// Where each hand is follows from how much line is out and from nothing else. While a hand holds, it goes with the line as if fixed to
+// it; it lets go only when the other has hold, and goes back for the next length. So the line never moves by itself, and never slips.
+// Hauled in or paid out, it is the same motion one way or the other. The fingers are for the hands library to close.
+//
+//   Gripped g=gripped(line_out,0,speed);        how far along the line from between the hands, how high off it, and whether it holds
+export const int REACHED=420;                    // how much line goes by while one hand holds, mm
+export const int HAND_ROUND=700;                 // and until the same hand takes hold again: each holds for more than half of it
+export struct Gripped { int along;int lift;bool holds; }
+// line_out: mm. hand: 0 left, 1 right. speed: mm a second, either way: a hand going back for more stays by a line that lies still.
+// along: from -REACHED/2, as far as the arm goes towards where the line comes from, to REACHED/2, close in.
+export Gripped gripped(int line_out,int hand,int speed){
+    int q=(-line_out+hand*HAND_ROUND/2)%HAND_ROUND;if(q<0){q+=HAND_ROUND;}if(q<=REACHED){return new Gripped{along:q-REACHED/2,lift:0,holds:true};}
+    int k=(q-REACHED)*1024/(HAND_ROUND-REACHED);return new Gripped{along:REACHED/2-ease(k)*REACHED/1024,lift:m_sin(k*2)*m_clamp(m_abs(speed),0,300)/300*85/16384,holds:false};
+}
+// How far back somebody leans to it, mm: into each length as it comes.
+export int into_it(int line_out,int speed){int q=(-line_out)%(HAND_ROUND/2);if(q<0){q+=HAND_ROUND/2;}return m_sin(q*4096/(HAND_ROUND/2))*m_clamp(m_abs(speed),0,600)/600*26/16384;}

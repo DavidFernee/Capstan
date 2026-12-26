@@ -1,0 +1,30 @@
+// Keel library: sail/hands. A whole person at work aboard, skin, clothes, hair and shoes, made by Keel's one library of people (research/keel-athletes) and read from the
+// table a program there writes (people/tug_hands). One table is one person in one pose. The two libraries are too large together for one program, so they meet in the file.
+//   if(let t=dir_read(dir,"hand0.csv",HANDS_READ)){if(let p=deckhand(t)){join_scene(s,p.placed(at,turned));}}
+// The same table as lib/land/attired reads: how many corners, how many triangles and a spare number; nine numbers a corner: place (1/32 mm, x to their left, y up, z the way
+// they face), normal (1/16384), colour, material (1 skin, 2 eye or tooth, 3 hair, 4 cloth, 5 and over leather and the like) and a spare; then the triangles.
+// Nothing in the file is believed: a number out of range is pulled into it, and a table that does not add up is nobody.
+export const int HANDS_READ=67108864;const int CORNERS_MOST=700000;const int FAR_OFF=131072;      // 4 m, in 1/32 mm
+struct Numbers_in { Tainted t;int i;bool ended;
+    int next(int most){int n=self.t.len();while(self.i<n&&self.t.at(self.i)!=45&&(self.t.at(self.i)<48||self.t.at(self.i)>57)){self.i+=1;}if(self.i>=n){self.ended=true;return 0;}bool below=self.t.at(self.i)==45;if(below){self.i+=1;}int v=0;while(self.i<n&&self.t.at(self.i)>=48&&self.t.at(self.i)<=57){v=m_min(v*10+self.t.at(self.i)-48,1<<30);self.i+=1;}if(below){v=-v;}return m_clamp(v,-most,most);}
+}
+int to_mm(int v){if(v<0){return -((16-v)/32);}return (v+16)/32;}
+export struct Deckhand { List<int> at_;List<int> nor;List<int> col;List<int> tri;
+    // Set down with the deck beneath their hips at a place, and turned: nought faces the bow (minus x), 1024 to starboard, 3072 to port.
+    Scene placed(P3 at,int turned){Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(1<<28,1<<28,1<<28),hi:p3(-(1<<28),-(1<<28),-(1<<28))};int c=m_cos(turned&4095);int e=m_sin(turned&4095);
+        for(int i=0;i<self.col.len();i+=1){int x=-self.at_[i*3+2];int z=self.at_[i*3];P3 w=p3(at.x+to_mm((x*c-z*e)/16384),at.y+to_mm(self.at_[i*3+1]),at.z+to_mm((x*e+z*c)/16384));int u=-self.nor[i*3+2];int v=self.nor[i*3];
+            s.pos.push(w.x);s.pos.push(w.y);s.pos.push(w.z);s.lo=p3(m_min(s.lo.x,w.x),m_min(s.lo.y,w.y),m_min(s.lo.z,w.z));s.hi=p3(m_max(s.hi.x,w.x),m_max(s.hi.y,w.y),m_max(s.hi.z,w.z));
+            s.nor.push((u*c-v*e)/16384);s.nor.push(self.nor[i*3+1]);s.nor.push((u*e+v*c)/16384);s.col.push(self.col[i]);s.tex.push(0);}
+        // A triangle whose corners fell on one line in whole millimetres is nothing.
+        for(int i=0;i<self.tri.len();i+=3){P3 a=corner_in(s,self.tri[i]);P3 n=p_cross(p_sub(corner_in(s,self.tri[i+1]),a),p_sub(corner_in(s,self.tri[i+2]),a));if(n.x==0&&n.y==0&&n.z==0){continue;}for(int k=0;k<3;k+=1){s.tri.push(self.tri[i+k]);}}
+        return s;}
+}
+export P3 corner_in(Scene s,int i){return p3(s.pos[i*3],s.pos[i*3+1],s.pos[i*3+2]);}
+export Deckhand? deckhand(Tainted t){
+    Numbers_in f=new Numbers_in{t:t,i:0,ended:false};int n=f.next(CORNERS_MOST);int m=f.next(CORNERS_MOST*2);int _spare=f.next(1);if(n<3||m<1){return none;}Deckhand s=new Deckhand{at_:new List<int>(),nor:new List<int>(),col:new List<int>(),tri:new List<int>()};
+    for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){s.at_.push(f.next(FAR_OFF));}for(int k=0;k<3;k+=1){s.nor.push(f.next(16384));}
+        int rgb=m_clamp(f.next(0xFFFFFF),0,0xFFFFFF);int what=f.next(7);int _piece=f.next(64);int mat=CLOTH;if(what==1){mat=SKIN;}if(what==2||what>4){mat=PAINT;}if(what==3){mat=HAIR;}s.col.push((mat<<24)|((rgb&255)<<16)|(rgb&0xFF00)|(rgb>>16));}
+    for(int i=0;i<m*3;i+=1){int a=f.next(1<<30);if(a<0||a>=n){return none;}s.tri.push(a);}if(f.ended){return none;}return s;}
+// One scene put into another.
+export void join_scene(Scene s,Scene more){int base=s.pos.len()/3;for(int i=0;i<more.pos.len();i+=1){s.pos.push(more.pos[i]);s.nor.push(more.nor[i]);}for(int i=0;i<more.col.len();i+=1){s.col.push(more.col[i]);s.tex.push(more.tex[i]);}for(int i=0;i<more.tri.len();i+=1){s.tri.push(base+more.tri[i]);}
+    s.lo=p3(m_min(s.lo.x,more.lo.x),m_min(s.lo.y,more.lo.y),m_min(s.lo.z,more.lo.z));s.hi=p3(m_max(s.hi.x,more.hi.x),m_max(s.hi.y,more.hi.y),m_max(s.hi.z,more.hi.z));}

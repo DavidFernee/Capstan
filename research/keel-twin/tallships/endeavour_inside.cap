@@ -1,0 +1,81 @@
+// Endeavour below decks, room by room, from the plans the yard at Deptford drew "as fitted" in July 1768 (National Maritime Museum, Greenwich:
+// ZAZ6593, and ZAZ6590 for the falls). The walls, doors, ladders, hatches, hearth, well and platforms stand where those plans have them, read by
+// eye to about a hand's breadth. What stands inside the rooms (bunks, tables, shelves, casks, hammocks) is not on the plans: it is our guess.
+//
+// Places are points of the published picture of ZAZ6593, so that they can be checked against it; x_, a_, l_ and p_ turn them into millimetres.
+int x_(int px){return 2482-(px-578)*3515/100;}
+int a_(int py){return (431-py)*3510/100;}          // across, on the after and foremost falls: port is up on the plan
+int l_(int py){return (682-py)*3510/100;}          // the lower deck
+int p_(int py){return (915-py)*3510/100;}          // the hold
+// The falls were drawn larger on a sheet of their own, ZAZ6590, whose points these are.
+int fall_x(int px){return 2482+(613-px)*2434/100;}
+int fall_z(int py){return (287-py)*2434/100;}
+// A wall between two points of a sheet, its doors given in points along it from the first end.
+void on_fall(Below b,int xa,int ya,int xb,int yb,string doors){List<int> d=nums(doors);List<int> m=new List<int>();for(int i=0;i<d.len();i+=1){m.push(d[i]*2434/100);}b.wall(fall_x(xa),fall_z(ya),fall_x(xb),fall_z(yb),m);}
+void on_lower(Below b,int xa,int ya,int xb,int yb,string doors){List<int> d=nums(doors);List<int> m=new List<int>();for(int i=0;i<d.len();i+=1){m.push(d[i]*351/10);}b.wall(x_(xa),l_(ya),x_(xb),l_(yb),m);}
+void on_hold(Below b,int xa,int ya,int xb,int yb,string doors){List<int> d=nums(doors);List<int> m=new List<int>();for(int i=0;i<d.len();i+=1){m.push(d[i]*351/10);}b.wall(x_(xa),p_(ya),x_(xb),p_(yb),m);}
+List<Floor> of_these(Tallship q,string which){List<int> w=nums(which);List<Floor> l=new List<Floor>();for(int i=0;i<w.len();i+=1){l.push(q.below[w[i]]);}return l;}
+void put(List<int> l,int a,int b,int c,int d){l.push(m_min(a,b));l.push(m_max(a,b));l.push(m_min(c,d));l.push(m_max(c,d));}
+void timbers_through(Soup s,Tallship q,Hull h){for(int i=0;i<q.masts.len();i+=1){Stick m=q.masts[i];int foot=m_max(m.step,-h.draft+700);tube(s,TIMBER,q.dress.spar,mast_top(m,foot),mast_top(m,300),m.r*88/100,m.r,20,false);}
+    // Four pumps run down to the well, and the capstan stands on a step in the after fall.
+    for(int e=-1;e<=1;e+=2){tube(s,TIMBER,0x6A4A2C,p3(2500,-h.draft+750,e*600),p3(2500,3700,e*780),105,115,12,false);tube(s,TIMBER,0x6A4A2C,p3(1538,-h.draft+750,e*310),p3(1538,3700,e*310),105,115,12,false);}}
+export Soup endeavour_inside(Tallship q,Hull h){Below b=below_in(q,h);Soup s=b.s;List<int> none_=new List<int>();ceil_(b,1100,7000);timbers_through(s,q,h);
+    // ---- the after fall: the great cabin, and the cabins of the captain, Joseph Banks and his party ----
+    b.over=q.floors;List<int> holes=new List<int>();put(holes,fall_x(513),fall_x(562),fall_z(256),fall_z(316));b.storey(of_these(q,"0 1 2"),holes,1050);int port=PAST_SIDE;
+    on_fall(b,257,-60,257,270,"260 288 293 328");on_fall(b,257,302,257,640,"38 71");on_fall(b,257,230,333,230,"26 53");on_fall(b,333,210,333,640,"23 55");on_fall(b,257,302,333,302,"");on_fall(b,257,377,333,377,"3 33");on_fall(b,293,377,293,640,"");
+    on_fall(b,333,209,574,209,"112 142 182 209");on_fall(b,383,-60,383,209,"");on_fall(b,480,-60,480,209,"");on_fall(b,578,-60,578,202,"");on_fall(b,333,353,592,353,"42 72 122 150 179 208 229 257");on_fall(b,449,353,449,640,"");on_fall(b,545,353,545,640,"");
+    on_fall(b,510,210,510,252,"5 35");on_fall(b,510,318,510,353,"");on_fall(b,592,-60,592,243,"270 300");on_fall(b,592,328,592,640,"");on_fall(b,593,243,637,243,"");on_fall(b,593,328,637,328,"");on_fall(b,637,-60,637,640,"");
+    // Rounded cupboards in the forward corners of the great cabin.
+    for(int e=-1;e<=1;e+=2){int z0=2460*e;for(int i=0;i<5;i+=1){int u=i*1024/5;int v=(i+1)*1024/5;b.wall(fall_x(257)+790*m_sin(v)/16384,z0+e*900*(16384-m_cos(v))/16384,fall_x(257)+790*m_sin(u)/16384,z0+e*900*(16384-m_cos(u))/16384,none_);}b.wall(fall_x(225),z0+e*900,fall_x(225),e*port,none_);}
+    // The recess for a stove; the trunk of the rudder; lockers to sit on, right across the stern.
+    for(int e=-1;e<=1;e+=2){b.wall(fall_x(265),e*365,fall_x(242),e*365,none_);}b.wall(fall_x(265),365,fall_x(265),-365,none_);int sx=fall_x(253);int fy=b.deck(sx);box(s,METAL,IRONWORK,p3(sx,fy+420,0),210,330,230);box(s,METAL,0x7A2A12,p3(sx+212,fy+400,0),6,120,140);tube(s,METAL,IRONWORK,p3(sx,fy+740,0),p3(sx,b.ceiling(sx),0),60,60,12,false);
+    b.wall(fall_x(91),480,fall_x(91),-480,none_);for(int e=-1;e<=1;e+=2){b.wall(fall_x(91),e*480,fall_x(72),e*480,none_);for(int i=0;i<4;i+=1){int z=e*(760+i*330);int x=fall_x(80);if(b.side(x+100,b.deck(x)+300)<m_abs(z)+150){continue;}b.chest(x,z,240,160,400,0x9A7040);box(s,CANVAS,0x6A2A24,p3(x,b.deck(x)+450,z),225,30,150);}}
+    // The great cabin: a long table with charts on it, and stools. Banks shared this room with Cook, and his party worked at the table.
+    int tx=fall_x(160);b.table(tx,0,1150,560,740);int ty=b.deck(tx)+766;box(s,CANVAS,0xE8DFC4,p3(tx-420,ty,120),420,3,300);box(s,CANVAS,0xEDE6D0,p3(tx+420,ty,-150),320,4,240);box(s,PAINT,0x5A2A1C,p3(tx+850,ty+40,200),110,40,150);tube(s,BRASS,0xB08A3A,p3(tx+60,ty,-330),p3(tx+60,ty+180,-330),45,25,12,true);for(int i=0;i<4;i+=1){b.stool(tx-870+i*560,820);b.stool(tx-870+i*560,-820);}
+    b.shelves(fall_x(205),b.clear(fall_x(205))-170,520,1,false);b.shelves(fall_x(205),-b.clear(fall_x(205))+170,520,1,true);b.chest(fall_x(120),2150,420,260,480,0x6E4422);b.chest(fall_x(120),-2150,420,260,480,0x6E4422);
+    // The captain's bed place; Mr Banks'; the draughtsmen Parkinson and Buchan; the astronomer Mr Green; the assistants.
+    b.cot(fall_x(300),fall_z(172),900,360);b.chest(fall_x(365),fall_z(180),240,380,560,0x7A4E2A);b.cot(fall_x(290),fall_z(338),700,330);b.shelves(fall_x(326),fall_z(350),380,0,false);
+    b.bunk(fall_x(425),b.clear(fall_x(425))-420,900,340,0x3A4A66);b.table(fall_x(455),fall_z(196),320,200,700);b.bunk(fall_x(525),b.clear(fall_x(525))-420,900,340,0x5A4632);b.bunk(fall_x(525),fall_z(200)+60,0,0,0);b.chest(fall_x(560),fall_z(170),260,220,460,0x7A4E2A);
+    b.bunk(fall_x(390),-b.clear(fall_x(390))+420,900,340,0x4A3A2A);b.table(fall_x(425),fall_z(385),340,220,700);b.shelves(fall_x(342),fall_z(385),420,0,false);b.bunk(fall_x(497),-b.clear(fall_x(497))+420,900,340,0x3A5240);b.table(fall_x(520),fall_z(385),300,220,700);
+    b.shelves(fall_x(568),-b.clear(fall_x(568))+170,420,1,true);b.shelves(fall_x(615),2500,900,0,true);b.shelves(fall_x(615),-2600,900,0,true);
+    int cx=5455;tube(s,TIMBER,0x6E4828,p3(cx,b.deck(cx),0),p3(cx,b.ceiling(cx)+90,0),170,190,16,false);box(s,TIMBER,0x8A6A40,p3(cx,b.deck(cx)+70,0),430,80,300);
+    // ---- the foremost fall: where most of the hands slung their hammocks when the lower deck was full; riding bitts round the foremast ----
+    b.storey(of_these(q,"3"),none_,1050);b.wall(x_(905),port,x_(905),-port,nums("7300 8000 10600 11300"));
+    for(int i=0;i<4;i+=1){int x=x_(928+i%2*40);int z=(i/2*2-1)*330;int y=b.deck(x);box(s,TIMBER,0x6E4828,p3(x,y+520,z),95,540,95);}for(int i=0;i<2;i+=1){int x=x_(928+i*40);box(s,TIMBER,0x7A5230,p3(x-120,b.deck(x)+700,0),70,75,760);}
+    for(int e=-1;e<=1;e+=2){for(int i=0;i<3;i+=1){int x=-10300-i*1150;b.hammock(x,e*(1350+i%2*200),950,0xC9BFA4);}for(int i=0;i<3;i+=1){int x=-9500-i*1100;b.chest(x,e*(b.clear(x)-320),420,220,420,nums("6963494 8010792 5914146")[i]);}
+        // The cables come in at the hawse holes and lie along the deck.
+        List<P3> c=new List<P3>();c.push(p3(-14300,2222+500,e*520));c.push(p3(-13600,2222+110,e*560));c.push(p3(-12200,2222+70,e*430));c.push(p3(x_(968)-200,2222+640,e*300));sweep(s,LAID,0x6A5A40,c,70,70);}
+    // ---- the lower deck: officers aft, messing for the hands in the middle, stores and sails forward ----
+    b.over=of_these(q,"0 1 2 3 7");List<Floor> waist=new List<Floor>();waist.push(q.floors[0]);waist.push(b.over[0]);waist.push(b.over[1]);waist.push(b.over[2]);waist.push(b.over[3]);
+    b.over=new List<Floor>();b.over.push(new Floor{from:1550,to:15240,up_from:2145,up_to:2145});b.over.push(new Floor{from:-14800,to:-8958,up_from:2150,up_to:2150});b.over.push(new Floor{from:-8958,to:1550,up_from:3040,up_to:3040});
+    holes=new List<int>();put(holes,x_(243),x_(262),l_(685),l_(705));put(holes,x_(326),x_(345),l_(672),l_(691));put(holes,x_(420),x_(464),l_(665),l_(698));put(holes,x_(500),x_(528),l_(663),l_(702));put(holes,x_(648),x_(706),l_(662),l_(703));put(holes,x_(789),x_(816),l_(664),l_(701));
+    b.storey(of_these(q,"4"),holes,2080);
+    on_lower(b,255,639,390,639,"54 74 98 118");on_lower(b,333,390,333,639,"");on_lower(b,389,390,389,639,"");on_lower(b,390,632,440,632,"6 26");on_lower(b,440,390,440,632,"");on_lower(b,248,728,390,728,"48 68 94 114");on_lower(b,333,728,333,980,"");on_lower(b,389,728,389,980,"");on_lower(b,390,733,441,733,"16 36");on_lower(b,441,733,441,980,"");on_lower(b,390,639,390,728,"3 24");
+    on_lower(b,787,390,787,612,"");on_lower(b,787,612,794,621,"");on_lower(b,794,621,1030,623,"12 32 72 92 122 142");on_lower(b,842,390,842,621,"");on_lower(b,898,390,898,622,"");on_lower(b,840,980,840,747,"");on_lower(b,840,747,846,741,"");on_lower(b,846,741,1030,740,"8 28 72 92");on_lower(b,897,741,897,980,"");
+    on_lower(b,956,623,956,741,"2 18 28 48");on_lower(b,956,643,1012,643,"");on_lower(b,1013,623,1013,741,"2 18");
+    // Two lieutenants, surgeon, gunner, master and captain's clerk: a bunk, a chest and a shelf each.
+    List<int> rooms=nums("296 1 361 1 414 1 296 0 361 0 415 0");for(int i=0;i<6;i+=1){int x=x_(rooms[i*2]);int e=rooms[i*2+1]*2-1;int z=b.clear(x);if(z<1900){z=1980;}b.bunk(x,e*(z-380),820,320,nums("3820134 5916210 4872752 6045738 3363906 4737096")[i]);b.chest(x-480,e*(z-1000),260,190,440,0x6E4422);b.shelves(x+620,e*(z-1150),240,0,i==1);}
+    // The mess tables of the hands hang between her sides and the hatches; their sea chests are the seats, and some hammocks are up.
+    for(int e=-1;e<=1;e+=2){for(int i=0;i<4;i+=1){int x=5300-i*2350;int z=b.clear(x);b.table(x,e*(z-900),420,760,720);for(int k=-1;k<=1;k+=2){b.chest(x+k*720,e*(z-900),190,620,410,nums("7030078 5914146 8010792 6963494")[(i+k+4)%4]);}tube(s,METAL,0x8A8C8E,p3(x,b.deck(x)+744,e*(z-700)),p3(x,b.deck(x)+800,e*(z-700)),150,170,14,true);}
+        for(int i=0;i<3;i+=1){b.hammock(4100-i*2350,e*2050,900,0xC9BFA4);}}
+    // The galley: an iron fire hearth with two coppers on a brick floor under the fore hatch end, and its flue up through the deck.
+    int gx=x_(868);int gy=b.deck(gx);box(s,PAINT,0x8A4A34,p3(gx,gy+45,0),660,45,640);box(s,METAL,IRONWORK,p3(gx,gy+560,0),500,470,520);box(s,METAL,0x26272A,p3(gx,gy+1045,0),540,22,560);for(int e=-1;e<=1;e+=2){tube(s,METAL,0xA8623A,p3(gx+180,gy+1060,e*250),p3(gx+180,gy+1110,e*250),215,215,20,true);ball(s,BRASS,0xB08A3A,p3(gx+180,gy+1135,e*250),36,30,36);}box(s,METAL,0xB8481C,p3(gx-503,gy+420,0),6,140,330);box(s,METAL,IRONWORK,p3(gx+900-300,gy+1700,0),170,680,170);
+    // Sails in their two rooms, the boatswain's rope and blocks, the carpenter's bench and timber.
+    for(int i=0;i<4;i+=1){int x=x_(800+i*10);List<P3> r=new List<P3>();r.push(p3(x+100,b.deck(x)+150+i%2*230,2450));r.push(p3(x+100,b.deck(x)+150+i%2*230,b.clear(x)-150));sweep(s,CANVAS,0xD8CDB0,r,140,130);}for(int i=0;i<5;i+=1){int z=l_(660+i*17);List<P3> r=new List<P3>();r.push(p3(x_(962),b.deck(x_(980))+160,z));r.push(p3(x_(1007),b.deck(x_(980))+160,z));sweep(s,CANVAS,shade_by(0xD8CDB0,92+i*3),r,170,150);}
+    b.bunk(x_(870),b.clear(x_(870))-380,820,320,0x4A3A2A);b.chest(x_(870),2600,260,190,440,0x6E4422);b.bunk(x_(868),-b.clear(x_(868))+380,820,320,0x33455A);b.chest(x_(868),-2600,260,190,440,0x6E4422);
+    for(int i=0;i<5;i+=1){int x=x_(915+i*20);int y=b.deck(x);int z=b.clear(x)-420;if(z<2500){continue;}for(int k=0;k<4;k+=1){tube(s,LAID,0x7A6A4C,p3(x,y+k*75,z),p3(x,y+k*75+70,z),290,290,18,k==3);}}b.table(x_(925),-b.clear(x_(925))+420,900,330,800);for(int i=0;i<5;i+=1){box(s,TIMBER,shade_by(0xC4A06A,90+i*5),p3(x_(935),b.deck(x_(935))+110+i*62,-2380),1200,28,110);}
+    // Ladders, each up through the hatch over it. The after one climbs athwart the ship, as drawn.
+    b.ladder(fall_x(546),fall_z(258),0,-1250,1700,660);b.ladder(x_(464)-60,0,1300,0,1450,700);b.ladder(x_(812),0,900,0,2250,700);
+    // ---- the hold: a platform at each end, the well in the middle, ballast, casks and coal ----
+    b.over=new List<Floor>();b.over.push(new Floor{from:-14500,to:14600,up_from:700,up_to:700});holes=new List<int>();put(holes,x_(424),x_(477),p_(899),p_(931));b.storey(of_these(q,"5"),holes,1000);
+    on_hold(b,391,700,391,1100,"140 160");on_hold(b,391,870,481,870,"30 50 70 88");on_hold(b,459,700,459,870,"");on_hold(b,481,870,481,943,"");on_hold(b,391,943,481,943,"20 48");on_hold(b,487,700,487,870,"");on_hold(b,481,943,481,1100,"");
+    b.shelves(x_(425),p_(835),700,1,true);for(int i=0;i<3;i+=1){b.chest(x_(410+i*25),p_(965),300,300,560,0x8A6238);barrel(s,x_(408+i*26),b.deck(x_(410)),p_(990));}
+    holes=new List<int>();put(holes,x_(957),x_(975),p_(846),p_(864));b.storey(of_these(q,"6"),holes,1000);on_hold(b,954,700,954,1130,"");on_hold(b,954,866,998,866,"4 18");on_hold(b,977,866,977,886,"");on_hold(b,954,886,998,886,"");on_hold(b,998,866,998,1130,"4 16");
+    for(int i=0;i<6;i+=1){barrel(s,x_(963+i%3*13),b.deck(x_(970)),p_(912+i/3*26));}
+    // The pump well: planked all round, with a partition ahead of the pumps and a rack for shot.
+    b.on=new List<Floor>();b.on.push(new Floor{from:-9000,to:9000,up_from:-h.draft+800,up_to:-h.draft+800});on_hold(b,563,889,630,889,"");on_hold(b,563,940,630,940,"");on_hold(b,563,889,563,940,"");on_hold(b,630,889,630,940,"");on_hold(b,612,889,612,940,"");for(int i=0;i<18;i+=1){ball(s,METAL,IRONWORK,p3(x_(618)-i%3*100,-h.draft+860+i/9*85,p_(900)-i%9/3*100),42,42,42);}
+    // Shingle ballast, then casks of water, beef and flour lying fore and aft, bung up; a heap of coal forward of the main hatch.
+    int floor_y=-h.draft+900;for(int i=0;i<44;i+=1){int x=8200-i*440;for(int k=-6;k<6;k+=1){int half=b.side(x-220,floor_y);if(half<500){continue;}int z0=half*k/6;int z1=half*(k+1)/6;quad(s,0,PAINT,shade_by(0x8E8674,82+dice(i,k+9)*34/1023),p3(x,floor_y+dice(i,k+30)*50/1023,z0),p3(x,floor_y+dice(i,k+31)*50/1023,z1),p3(x-440,floor_y+dice(i+1,k+31)*50/1023,z1),p3(x-440,floor_y+dice(i+1,k+30)*50/1023,z0),0,0,900,900);}}
+    for(int row=0;row<2;row+=1){for(int i=0;i<13;i+=1){int x=7300-i*1330;if(x<-10300){continue;}for(int k=-4;k<=4;k+=1){int z=k*830+row*415;int y=floor_y+400+row*690;if(m_abs(z)+420>b.side(x,y-250)){continue;}if(x<3700&&x>0&&m_abs(z)<1400){continue;}if(row==1&&(x<-6500||x>5200||(x<0&&x>-3400&&m_abs(z)<1500))){continue;}b.cask(p3(x,y,z),600,395,shade_by(0x86603A,88+dice(i+row*17,k+9)*24/1023));}}}
+    return s;
+}

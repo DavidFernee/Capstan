@@ -1,0 +1,22 @@
+// Digital twins: sail/cloth. How a set sail hangs, and a plank with its edges eased. After keel-k7's sails/sails and ships/planking,
+// reshaped for sails of any cut.
+export const int TARRED_LINE=0x5C3F22;export const int RUNNING=0x7A6646;export const int BOLT=0x9A8A68;
+export struct SailCut {
+    P3 a;P3 b;P3 c;P3 d;                          // head by the luff, head by the leech, clew, tack; a and b meet in a three-cornered sail
+    int cx;int cy;int cz;                         // the way it bellies, 16384 = 1
+    int depth;                                    // how deep, permille of its width
+    int leech;int foot;                           // hollow of the leech and the foot, mm
+    bool square;
+}
+export P3 sail_at(SailCut q,int i,int j,int n){
+    P3 l=p_mix(q.a,q.d,j,n);P3 r=p_mix(q.b,q.c,j,n);P3 p=p_mix(l,r,i,n);int chord=m_max(m_len(p_sub(r,l)),1);int u=i*1000/n;int v=j*1000/n;
+    int across=u*(1000-u)/250;if(!q.square){int w=1000-u;across=u*w/1000*w/148;}       // deepest in the middle, or two fifths back from the luff
+    int down=350+v*650/1000;if(q.square){down=300+v*(1650-v)*1000/1000/900;}if(m_len(p_sub(q.a,q.b))<50){down=down*m_min(v*3,1000)/1000;}
+    int belly=chord*q.depth/1000*across/1000*down/1000;int e=v*(1000-v)/250;int in_=-q.leech*e/1000*u/1000;if(q.square){in_+=q.leech*e/1000*(1000-u)/1000;}
+    P3 way=p_unit(p_sub(r,l));P3 rise=p_unit(p_sub(q.a,q.d));int up=q.foot*(u*(1000-u)/250)/1000*(v*v/1000*v/1000)/1000;
+    return p_add(p,(q.cx*belly+way.x*in_+rise.x*up)/16384,(q.cy*belly+way.y*in_+rise.y*up)/16384,(q.cz*belly+way.z*in_+rise.z*up)/16384);
+}
+// A place on a yard, f permille of its half length out, braced round and drooping a very little.
+export P3 yard_at(P3 c,int half,int f,int brace,int lee){return p_add(c,half*f/1000*m_sin(brace)/16384,-half*m_abs(f)/1000/90,lee*half*f/1000*m_cos(brace)/16384);}
+export void plank_piece(Soup s,int g,int rgb,P3 a,P3 b,P3 c,P3 d,P3 e,P3 f,P3 k,P3 m,int u0,int u1){
+    quad(s,g,PLANK,rgb,a,b,f,e,u0,0,u1,7000);quad(s,g,PLANK,rgb,e,f,k,m,u0,7000,u1,58500);quad(s,g,PLANK,rgb,m,k,c,d,u0,58500,u1,65535);}

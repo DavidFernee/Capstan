@@ -1,0 +1,16 @@
+// Wattle and her engine held to figures printed for the ship, and to answers known beforehand. Status 1 if any fails.
+struct Marks { int bad;int good; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+bool within_(int a,int b,int permille){return m_abs(a-b)*1000<=m_abs(b)*permille;}
+int main(){Marks t=new Marks{bad:0,good:0};Drawn_plan p=wattle_plan();
+    int long_=p.x_of(740)-p.x_of(19350);t.that(within_(long_,24765,15),$"length over all {long_} mm off the plan, 24,765 printed");
+    int wide=0;for(int x=1000;x<19000;x+=100){for(int s=0;s<=1000;s+=50){wide=m_max(wide,p.raw(x,s).z*2);}}t.that(within_(wide,5330,15),$"greatest breadth {wide} mm, 5,330 printed");
+    int kg=p.litres()*1025/1000;t.that(kg>120000&&kg<170000,$"afloat at the plan's waterline she displaces {kg/1000} t: more than the 120 printed for her empty");
+    int hi=0;int lo=9999;int off=0;int lean=0;int jump=0;int before=link_at(4080).a.y;
+    for(int a=0;a<4096;a+=16){int y=crosshead(a);hi=m_max(hi,y);lo=m_min(lo,y);Yz c=about(a,STROKE/2);int d=y-c.y;off=m_max(off,m_abs(m_isqrt(d*d+c.z*c.z)-1150));Link_place k=link_at(a);int dy=k.b.y-k.a.y;int dz=k.b.z-k.a.z;lean=m_max(lean,m_abs(m_isqrt(dy*dy+dz*dz)-330));
+        int ey=k.b.y-k.astern.y;int ez=k.b.z-k.astern.z;off=m_max(off,m_abs(m_isqrt(ey*ey+ez*ez)-1230));jump=m_max(jump,m_abs(k.a.y-before));before=k.a.y;}
+    t.that(hi-lo==STROKE,$"the pistons travel {hi-lo} mm, 508 printed");t.that(off<=2,$"connecting and eccentric rods keep their length all round, within {off} mm");t.that(lean<=2,$"and so does the link between them, within {lean} mm");t.that(jump<=4,$"the valve moves smoothly: {jump} mm at most in a 256th of a turn");
+    // A valve leads its piston: when the crank is at the top the valve has already uncovered the steam port and is moving down.
+    t.that(link_at(0).a.y<link_at(4000).a.y,"at the top of the stroke the valve is already on its way down, as it must be to run ahead");
+    t.that(least_room()>=15,$"the big ends pass the bed and the castings by {least_room()} mm or more, all the way round");t.that(hi+104<1663-15,$"and the crossheads stop {1663-hi-104} mm below the glands");
+    List<Soup> l=wattle_engine(700,false);for(int i=0;i<l.len();i+=1){if(l[i].bad){t.that(false,"a part has too many triangles, or one out of reach");}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

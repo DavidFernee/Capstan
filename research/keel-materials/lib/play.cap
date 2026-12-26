@@ -1,0 +1,20 @@
+// How loose a bolt is in its hole, from side to side, and what makes it so: a hole bored large, wood crushed by the greatest wave so far, and rust eating the bolt.
+//
+//   Play p=new_play(qn(20,1000),0);p.washes=Q_ONE;             a 20 mm bolt in a hole of its own size; all the rust is washed out as the joint works. None of it unless told
+//   p.meets(qn(4,10));                                          a wave that puts 0.4 of what the bolt bears on it
+//   m.loose=p.slack(f.rusted());                                how far the plank slides each way before the bolt takes hold, m: into a Mixed of mixed.cap, or a Row of row.cap
+//
+// Lengths metres; rust in thousandths of a millimetre, as Fastened has it. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated once made. Needs real.cap.
+//
+// WOOD CRUSHED. A 12 mm dowel loaded to 0.4 of what it bears leaves its hole 0.2 mm longer for good (Reynolds and others, by https://www.repository.cam.ac.uk/bitstreams/9d0980e6-156c-4102-8292-088529c6b044/download , a search extract). That was timber on a steel plate; between two timbers both holes give, so twice that,
+// as Eurocode 5 has such a joint half as stiff (from memory). In proportion to the load and to the bolt's thickness, ASSUMED: so a twelfth of the thickness times the share. Hardwood gave slightly less than softwood there; none taken off here.
+// IT DOES NOT GO ON GROWING under the same load: joints worked at such loads were steady within 1,000 times (Reynolds and others, by https://www.researchgate.net/publication/260395316_Stiffness_of_dowel-type_timber_connections_under_pre-yield_oscillating_loads , a search extract). That they stay so for the millions of a ship's life is ASSUMED; no test was found.
+// RUST takes the bolt's face away, all round and in both timbers. Rust fills more room than the iron did, so in a joint that lies still it grips tighter; washed out by working, it leaves a gap. How much is washed out is not known: washes, 0 to 1.
+export int hole_sets(int share,int thick){return q_mul(q_clamp(thick,0,q_int(1000)),q_clamp(share,0,Q_ONE))/12;}
+export struct Play { int thick;int bored;int washes;int greatest;                // the bolt; how much wider the hole was bored than that; the share of the rust that is washed out; the greatest share of what it bears that has been on it
+    void meets(int share){self.greatest=q_max(self.greatest,q_clamp(share,0,Q_ONE));}
+    int from_wood(){return hole_sets(self.greatest,self.thick);}
+    int from_rust(int rusted){return q_min(q_mul(q_clamp(rusted,0,q_int(1000000)),q_clamp(self.washes,0,Q_ONE))/500000,self.thick);}
+    int slack(int rusted){return self.bored+self.from_wood()+self.from_rust(rusted);}
+}
+export Play new_play(int thick,int bored){return new Play{thick:q_clamp(thick,0,q_int(1000)),bored:q_clamp(bored,0,q_int(1000)),washes:0,greatest:0};}

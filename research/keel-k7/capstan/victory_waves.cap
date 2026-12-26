@@ -1,0 +1,19 @@
+// Works out the film's sounds from the engine's own numbers: each gun from its powder and bore, each hole in her side from the pieces torn out of it, each splash from the weight and speed of what fell.
+// tools/mix.py places them. For every one it can make: "piece", which cue of the score it is, how many samples, and then the samples, sixteen to a line. A cue it cannot make is left to the recordings.
+List<int> made(Cue q,int rate_){
+    if(q.what=="gun"){return gun_speaks(m_max(q.d,500),q.b,m_max(q.a,12),q.c,rate_);}
+    if(q.what=="splash"){return falls_in(q.c,q.d,q.b*31+q.at_%7919,rate_);}
+    if(q.what=="oar"){return blade_in(q.b,rate_);}if(q.what=="thole"){return thole_knocks(q.b,rate_);}
+    if(q.what=="gush"){return pours_in(1100+dice(q.b,3),q.b,q.c,rate_);}if(q.what=="boil"){return comes_up(q.b,rate_);}
+    if(q.what=="oak"){return oak_breaks(shards_of(new Blow{at_:p3(0,0,0),out_:p3(0,0,16384),bore:157,torn:q.d,lost:0},q.b,14),157,q.b,rate_*q.c);}
+    if(q.what=="mast"){return spar_breaks(460,q.b,rate_);}
+    if(q.what=="groan"){return timbers_work(q.c,q.b,rate_);}if(q.what=="blow"){return air_driven(14000+dice(q.b,7)*9000/1023,45+dice(q.b,9)*60/1023,q.b,rate_);}if(q.what=="rush"){return goes_past(q.c,q.b,620,rate_);}
+    if(q.what=="lid"){return lid_strikes(vic_lid(vic_tier(q.b-GUN_DECKS)),q.d*(85+dice(q.c,3)*30/1023)/100,q.b*31+q.c,rate_);}if(q.what=="trucks"){int kilos=3250;if(q.b==4){kilos=2850;}if(q.b==5){kilos=1960;}return guns_roll(q.d,kilos,q.c==1,q.b*3+q.c,rate_);}
+    if(q.what=="powder"){return magazine_speaks(POWDER,q.b,magazine(POWDER).lasts,11,q.c,rate_);}
+    return new List<int>();}
+int main(){
+    int now=0;int k=0;for(int i=0;i<take_count();i+=1){Take h=take(i);Score c=score_of(h,now);now+=h.frames*(RATE/REEL_RATE);
+        for(int j=0;j<c.cues.len();j+=1){Cue q=c.cues[j];List<int> y=made(q,RATE);int n=y.len();k+=1;if(n==0){continue;}println($"piece {k-1} {n}");
+            for(int a=0;a+15<n;a+=16){println($"{y[a]} {y[a+1]} {y[a+2]} {y[a+3]} {y[a+4]} {y[a+5]} {y[a+6]} {y[a+7]} {y[a+8]} {y[a+9]} {y[a+10]} {y[a+11]} {y[a+12]} {y[a+13]} {y[a+14]} {y[a+15]}");}}}
+    return 0;
+}

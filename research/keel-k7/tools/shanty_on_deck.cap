@@ -1,0 +1,22 @@
+// The Drunken Sailor as it is played on the hatch: every reed worked out by itself from the pressure in the bellows, by the hands library
+// (research/keel-hands), out through the pierced ends, straight to somebody two metres in front and once more off the deck. There is no room round
+// it, as there is in that library's own programs/shanty_sound. Nothing is recorded. It prints two numbers a line, left ear and right, 48,000 lines
+// a second; tools/shanty.sh makes the file for the page out of them.
+struct Tongue_ { Reed_ r;int button;bool drawn; }
+const int ON_DECK=22400;                         // milliseconds: once through, and shut the bellows again (lib/music/shanty.cap)
+const int KEPT=700;                              // thousandths of a sound that a deck of planks sends back. Assumed
+int away(int x,int y,int z){int d=m_isqrt(x*x+y*y+z*z);return d;}                                            // millimetres
+void heard_from(List<int> l,int far,int share,List<int> out){int late=far*48/343;int g=share*2000/far;for(int i=late;i<out.len();i+=1){out[i]=out[i]+l[i-late]/1000*g;}}
+int main(){
+    Player p=rehearsed(100,1000);List<Tongue_> l=new List<Tongue_>();
+    for(int i=0;i<p.music.l.len();i+=1){Stroke_ o=p.music.l[i];for(int way=0;way<2;way+=1){bool have=false;for(int j=0;j<l.len();j+=1){if(l[j].button==o.button&&l[j].drawn==(way==1)){have=true;}}if(!have){l.push(new Tongue_{r:reed(button_note(o.button,way==1)),button:o.button,drawn:way==1});}}}
+    int end=p.music.ends+900;List<int> left=silence_(ON_DECK);List<int> right=silence_(ON_DECK);int per=STEPS/RATE_;int n=0;
+    for(int t=0;t<end;t+=1){int was=p.box.push;List<int> open=new List<int>();for(int i=0;i<l.len();i+=1){open.push(opened(p.box.down[l[i].button-1]));}p.tick();
+        for(int i=0;i<l.len();i+=1){Tongue_ q=l[i];int o1=opened(p.box.down[q.button-1]);int o0=open[i];int p0=was;int p1=p.box.push;if(q.drawn){p0=-p0;p1=-p1;}if(o0==0&&o1==0&&q_abs(q.r.v)<30){continue;}
+            int many=STEPS/1000;int sum=0;int k=n;List<int> out=left;if(hand_of(q.button)==1){out=right;}
+            for(int s=0;s<many;s+=1){sum+=q.r.step(p0+(p1-p0)/many*s,o0+(o1-o0)/many*s);if(s%per==per-1){int heard=sum>>2;if(q.drawn){heard=-heard;}out[k]=out[k]+heard;k+=1;sum=0;}}}
+        n+=RATE_/1000;}
+    boxed(left);boxed(right);List<int> a=silence_(ON_DECK);List<int> b=silence_(ON_DECK);
+    // The box is 650 mm above the deck and its ends 150 to each side; the ears are 1600 up and 80 to each side.
+    for(int e=0;e<2;e+=1){List<int> out=a;int ear=-80;if(e==1){out=b;ear=80;}for(int s=0;s<2;s+=1){List<int> from=left;int x=-150;if(s==1){from=right;x=150;}heard_from(from,away(2000,950,x-ear),1000,out);heard_from(from,away(2000,2250,x-ear),KEPT,out);}}
+    for(int i=0;i<a.len();i+=1){println($"{a[i]} {b[i]}");}return 0;}
