@@ -6,7 +6,8 @@ export struct Game_ { List<Able> side;Able facing;Able other;Crease_ c;Field_ f;
     // Full, short and in between by turns, on and outside the off stump.
     Ended bowled(int n){int y=280;int x=100+dice(n,1)*250/1024;if(n%3==1){y=960;x=dice(n,1)*150/1024-50;}if(n%3==2){y=560;}return self.c.sends(qn(x,1000),qn(y,1000),effort(900),n*7+1);}
     bool in_play(Ended e){return e.way==MIDDLED||e.way==EDGED;}
-    Play_ fielded(Ended e,int n){return self.f.plays(e.off,n*7+1);}
+    bool got_past(Ended e){return e.past_ms>0&&(e.way==BEATEN||e.way==LET_GO||e.way==TOO_WIDE);}
+    Play_ fielded(Ended e,int n){if(!self.got_past(e)){return self.f.plays(e.off,n*7+1);}Play_ p=self.f.goes_past(e.off,n*7+1);p.score.how_scored=BYES;if(e.way==TOO_WIDE){p.score.call=WIDE_BALL;}return p;}
     void breather(){self.facing.rests(30000);self.other.rests(30000);for(int q=0;q<ELEVEN;q+=1){self.side[q].rests(30000);}}
 }
 export Game_ a_game(){List<Able> side=new List<Able>();for(int i=0;i<ELEVEN;i+=1){int role=BATTER;if(i==BOWLER||i>8){role=FAST_BOWLER;}side.push(fields_too(key_athlete(Grown.Man,role,20+i)));}Able one=bats_too(key_athlete(Grown.Man,BATTER,5));Able two=bats_too(key_athlete(Grown.Man,BATTER,6));
