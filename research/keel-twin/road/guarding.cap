@@ -36,11 +36,11 @@ export struct Guard { Clash c;int k;Moving m;Trigger feeler;bool watching;int st
         if(self.port<0&&self.into_(1)>50){self.port=self.steps;}if(self.starboard<0&&self.into_(-1)>50){self.starboard=self.steps;}self.steps+=1;}
     // Thousandths of a second since a bag was let off; -1 if it never was.
     int since_(int at){if(at<0){return -1;}return (self.steps-at)*1000/self.hz();}
-    List<Soup> seen(Built b){List<Soup> l=new List<Soup>();if(let d=self.driver){if(d.belted){loose_(b.m.plain);}}Soup s=soup();P3 hip=p3(b.m.eye_x-60-AHEAD,b.m.eye_y-640,b.m.eye_z);
+    List<Soup> seen(Built b){List<Soup> l=new List<Soup>();P3 ring=p3(0,-WIDE,0);if(let d=self.driver){if(d.belted){ring=loose_(b.m.plain);}}Soup s=soup();P3 hip=p3(b.m.eye_x-60-AHEAD,b.m.eye_y-640,b.m.eye_z);
         for(int side=-1;side<=1;side+=2){int z=hip.z*-side;P3 at=p3(hip.x+q_to(self.fit.hub_x,1000),hip.y+q_to(self.fit.hub_y,1000),z);int t=self.since_(self.front);
             // Empty, it goes in 30 thousandths of a second to its whole size; with nobody in it, it has sagged by a third a fifth of a second on. SUPPOSED.
             Pillow_ w=new Pillow_{at:at,deep:0,high:q_to(self.fit.tall(),1000),who:none,hip:hip};if(t>=0){int part=1000*m_min(t,30)/30-333*m_min(m_max(t-60,0),200)/200;if(side<0){if(let d=self.driver){part=q_to(q_min(q_div(d.gas,d.full),Q_ONE),1000);w.who=d;at.x-=q_to(d.shoved,1000);w.at=at;}}w.deep=q_to(self.fit.thick(),1000)*part/1000;}
-            if(side<0){if(let d=self.driver){sat_(s,d,hip,w);}}if(w.deep>20){w.puffed(s);}}
+            if(side<0){if(let d=self.driver){sat_(s,d,hip,w,ring);}}if(w.deep>20){w.puffed(s);}}
         for(int side=-1;side<=1;side+=2){int at=self.starboard;if(side>0){at=self.port;}int t=self.since_(at);if(t<0){continue;}int full=1000*m_min(t,25)/25;hung_(s,b,side,full,self.into_(side),hip);}
         if(s.t.len()>0){l.push(s);}return l;}
 }
@@ -59,16 +59,16 @@ struct Pillow_ { P3 at;int deep;int high;Seated? who;P3 hip;
         int w=n+1;for(int j=0;j<rows;j+=1){for(int i=0;i<n;i+=1){quad(s,g,UPHOLSTERY,BAG_,aft[j*w+i],aft[j*w+i+1],aft[(j+1)*w+i+1],aft[(j+1)*w+i],0,0,9,9);quad(s,f,UPHOLSTERY,BAG_,fore[j*w+i],fore[(j+1)*w+i],fore[(j+1)*w+i+1],fore[j*w+i+1],0,0,9,9);}}}
 }
 const int BAG_=0xDAD8D0;const int VINYL_=0xB9763A;const int JOINT_=0x3A3D40;
-// The belt that is drawn hanging in an empty seat, taken away: the dummy wears it.
-void loose_(Soup s){List<int> t=s.t;List<int> o=new List<int>();for(int k=0;k<t.len();k+=18){if(t[k+2]==0x15161A&&t[k+1]==UPHOLSTERY&&t[k+5]<0){continue;}for(int j=0;j<18;j+=1){o.push(t[k+j]);}}s.t=o;}
+// The belt that is drawn hanging in an empty seat, taken away: the dummy wears it. Gives where it left the pillar, which is a little ahead of where the sums have it.
+P3 loose_(Soup s){P3 top=p3(0,-WIDE,0);List<int> t=s.t;List<int> o=new List<int>();for(int k=0;k<t.len();k+=18){if(t[k+2]==0x15161A&&t[k+1]==UPHOLSTERY&&t[k+5]<0){for(int j=3;j<18;j+=5){if(t[k+j+1]>top.y){top=p3(t[k+j],t[k+j+1],t[k+j+2]);}}continue;}for(int j=0;j<18;j+=1){o.push(t[k+j]);}}s.t=o;return top;}
 // Webbing 48 mm wide through these places, standing upright on what it lies on.
 void web_(Soup s,List<P3> l,int half){int g=group(s);for(int i=0;i+1<l.len();i+=1){P3 a=l[i];P3 b=l[i+1];int long_=m_max(m_isqrt((b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y)+(b.z-a.z)*(b.z-a.z)),1);int flat=m_isqrt((b.x-a.x)*(b.x-a.x)+(b.z-a.z)*(b.z-a.z));int u=half*flat/long_;int v=half*m_abs(b.y-a.y)/long_;int w=v;if((b.z-a.z)*(b.y-a.y)>0){w=-v;}
         P3 p=p3(a.x,a.y+u,a.z+w);P3 q=p3(a.x,a.y-u,a.z-w);P3 r=p3(b.x,b.y-u,b.z-w);P3 t=p3(b.x,b.y+u,b.z+w);quad(s,g,UPHOLSTERY,0x24262A,p,q,r,t,0,0,9,9);quad(s,g,UPHOLSTERY,0x24262A,p,t,r,q,0,0,9,9);}}
 // The dummy: what a test laboratory's looks like, vinyl over steel, with the marks that cameras follow. It has no face.
-void sat_(Soup s,Seated d,P3 hip,Pillow_ bag){List<int> lean=new List<int>();for(int c=0;c<7;c+=1){lean.push(-q_to(d.d.a[c],652));}
+void sat_(Soup s,Seated d,P3 hip,Pillow_ bag,P3 ring){List<int> lean=new List<int>();for(int c=0;c<7;c+=1){lean.push(-q_to(d.d.a[c],652));}
     P3 h=on_(d,0,0,0,0,hip);cushion(s,ENAMEL,VINYL_,h,100,115,78,lean[0],22);tube(s,TRIM,JOINT_,on_(d,1,0,-75,0,hip),on_(d,1,0,75,0,hip),46,44,16,true);
     cushion(s,ENAMEL,VINYL_,on_(d,2,0,0,0,hip),115,170,190,lean[2],26);cushion(s,TRIM,JOINT_,on_(d,3,0,70,0,hip),95,60,140,lean[3],16);cushion(s,ENAMEL,VINYL_,on_(d,3,0,-10,0,hip),118,110,178,lean[3],22);
-    if(d.belted){int o=1;if(hip.z<0){o=-1;}List<P3> l=new List<P3>();l.push(p3(hip.x+q_to(RING_X,1000)+20,hip.y+q_to(RING_Y,1000)+30,hip.z+o*232));l.push(on_(d,2,20,178,o*140,hip));l.push(on_(d,2,-70,158,o*105,hip));l.push(on_(d,2,-121,60,o*40,hip));l.push(on_(d,2,-121,-60,-o*45,hip));l.push(on_(d,2,-95,-150,-o*120,hip));l.push(on_(d,3,-70,20,-o*182,hip));l.push(p3(hip.x+q_to(BUCKLE_X,1000),hip.y-90,hip.z-o*235));web_(s,l,24);
+    if(d.belted){int o=1;if(hip.z<0){o=-1;}List<P3> l=new List<P3>();if(ring.y> -WIDE){l.push(ring);}else{l.push(p3(hip.x+q_to(RING_X,1000)+20,hip.y+q_to(RING_Y,1000)+30,hip.z+o*232));}l.push(on_(d,2,20,178,o*140,hip));l.push(on_(d,2,-70,158,o*105,hip));l.push(on_(d,2,-121,60,o*40,hip));l.push(on_(d,2,-121,-60,-o*45,hip));l.push(on_(d,2,-95,-150,-o*120,hip));l.push(on_(d,3,-70,20,-o*182,hip));l.push(p3(hip.x+q_to(BUCKLE_X,1000),hip.y-90,hip.z-o*235));web_(s,l,24);
         List<P3> p=new List<P3>();p.push(p3(hip.x+q_to(LAP_X,1000),hip.y-150,hip.z+o*235));p.push(on_(d,3,-60,-30,o*182,hip));p.push(on_(d,3,-116,-35,o*110,hip));p.push(on_(d,3,-124,-35,0,hip));p.push(on_(d,3,-116,-35,-o*110,hip));p.push(on_(d,3,-60,-30,-o*182,hip));p.push(p3(hip.x+q_to(BUCKLE_X,1000),hip.y-90,hip.z-o*235));web_(s,p,24);}
     for(int k=-1;k<=1;k+=2){
         // The marks: quarters of yellow and black, on the head's side.
