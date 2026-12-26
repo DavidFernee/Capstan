@@ -9,7 +9,7 @@ const int NEAR_THEM=45000;                         // mm of road within which ri
 const int PERSON=520;                              // room for one, mm
 export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int clock;int people;int flags;
     void look(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);}
-    int detail_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<3){return 0;}if(d<7){return 1;}if(d<16){return 2;}if(d<40){return 3;}return 4;}
+    int detail_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<1){return 0;}if(d<3){return 1;}if(d<7){return 2;}if(d<20){return 3;}return 4;}
     int kind_(Estate e,int who,int how,int step,int gaze,int detail){int o=(((who*MANNERS+how)*MOMENTS+step)*GAZES+gaze)*DETAILS+detail;if(self.made[o]>=0){return self.made[o];}Sitter b=self.cast[who];Scene s=likeness(b,how,step,gaze,detail);Soup more=soup();if(detail<=2){in_hand_(more,b,how,seat_pose(how,step,gaze),who);}self.made[o]=e.kind(together_(s,more));return self.made[o];}
     // How far off the nearest rider still to come past a place on the road is, mm of road; or a great way.
     int coming_(Race c,int s){int best=1<<40;for(int i=0;i<c.l.len();i+=1){int d=s-c.l[i].s;if(d> -6000&&d<best){best=m_abs(d);}}return best;}
@@ -26,7 +26,7 @@ export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int c
                     r.soil(sea_none_(self),g.x,g.z,400);if(r.paved){continue;}
                     int how=ON_FEET;int warm=dice(q,4);if(near_<NEAR_THEM){how=CHEERING;if(warm<420){how=FIST_UP;}if(warm<170){how=FILMING;}if(warm>900){how=ON_FEET;}}else if(warm<60){how=FILMING;}int step=0;if(keeps_moving(how)){int turn=520+dice(q,5)*300/1023;step=(self.clock+dice(q,6))%turn*MOMENTS/turn;}
                     int look_=s-7000+dice(q,7)*5;if(near_<NEAR_THEM){look_=s-m_clamp(near_/2,0,14000);}P3 t=r.on_way(m_max(look_,1000),0);int face=(turned_to(t.x-g.x,t.z-g.z)+(dice(q,8)-512)*220/512)&4095;int who=dice(party*3+row+dice(q,9)%5,10)*12/1024;
-                    int size_=16;int kind=self.kind_(e,who,how,step,1+dice(q,11)*3/1024,self.detail_(g));e.put_at(kind,p3(g.x,g.y-15,g.z),face,size_,q&0xFFFFFF);n+=1;
+                    int detail=self.detail_(g);int gaze=1+dice(q,11)*3/1024;if(detail<3){gaze=2;}int size_=16;int kind=self.kind_(e,who,how,step,gaze,detail);e.put_at(kind,p3(g.x,g.y-15,g.z),face,size_,q&0xFFFFFF);n+=1;
                     if(row>0&&dice(q,12)<26&&how!=FILMING){self.flag_(e,p3(g.x+(p.x-g.x),g.y,g.z),q);}}}}
         self.people=n;return n;}
     // For a film: the flags are made once, before anything that comes and goes; and what was made for the last moment is forgotten.

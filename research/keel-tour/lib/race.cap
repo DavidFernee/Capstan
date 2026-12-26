@@ -17,11 +17,11 @@ export const int CAPTAIN=0;export const int CLIMBER=1;export const int HELPER=2;
 const int UP_FRONT=14;
 export const int BIKE_LONG=1690;                  // from the front of one wheel to the back of the other, mm
 const int BIKE_WIDE=560;                          // elbows and all, with a hand's breadth to spare
-const int WAKE=9000;const int WHEEL=2105;const int AIR=1045;       // mm behind that a wake is felt; round a tyre; thousandths of a kg in a cubic metre at 1300 m and 22 degrees
+const int ASIDE=1300;const int WAKE=11500;const int WHEEL=2105;const int AIR=1045;       // mm to the side, and behind, that a wake is felt; round a tyre; thousandths of a kg in a cubic metre at 1300 m and 22 degrees
 const int GRIP=36;                                // rolling, ten-thousandths of the weight
 export struct Rider { int team;int number;int job;int kg;int cp;int store;int left;int cda;
-    int s;int side;int v;int power;int wants;int lean;int crank;int gear;int beat;bool stands;int up_for;int attack;int tempo;bool cracked;int home;int shelter; }
-// crank: 1/65536 of a turn; gear: how far one turn of it goes, mm; beat: turns a minute; attack: ms of an attack still to come; tempo: ms of hard riding after it; home: ms when the line was crossed, or 0
+    int s;int side;int v;int power;int wants;int lean;int crank;int gear;int beat;bool stands;int up_for;int attack;int tempo;bool cracked;int home;int shelter;int creep;int rise; }
+// crank: 1/65536 of a turn; gear: how far one turn of it goes, mm; beat: turns a minute; attack: ms of an attack still to come; tempo: ms of hard riding after it; home: ms when the line was crossed, or 0; creep: what is left of a gain in speed too small to count yet, thousandths of a mm/s; rise: how far out of the saddle, thousandths
 export struct Race { Relief r;List<Rider> l;List<int> order;int now;int seed;int finish;int attacks;int last_attack;
     // ---- places ----
     int room(int s){return m_max(self.r.half(m_clamp(s,0,self.finish))-430,900);}
@@ -35,7 +35,7 @@ export struct Race { Relief r;List<Rider> l;List<int> order;int now;int seed;int
         for(int k=3;k>0;k-=1){int f=far*k/4;if(self.free_(me,a.s+f,a.side)){a.s+=f;return f;}}return 0;}
     void sorted_(){List<int> o=self.order;for(int i=1;i<o.len();i+=1){int a=o[i];int s=self.l[a].s;int k=i-1;while(k>=0&&self.l[o[k]].s<s){o[k+1]=o[k];k-=1;}o[k+1]=a;}for(int i=0;i<o.len();i+=1){self.place_[o[i]]=i;}}
     // What part of the drag of one alone is left, thousandths, at the k-th place.
-    int shelter_(int k,int side){Rider a=self.l[self.order[k]];int f=1000;for(int i=k-1;i>=0;i-=1){Rider q=self.l[self.order[i]];int gap=q.s-a.s-BIKE_LONG;if(gap>WAKE){break;}int off=m_abs(q.side-side);if(off>950||gap< -900){continue;}int deep=380*(WAKE-m_max(gap-300,0))/WAKE;deep=deep*(WAKE-m_max(gap-300,0))/WAKE;f=f*(1000-deep*(950*950-off*off)/902500)/1000;}return m_max(f,80);}
+    int shelter_(int k,int side){Rider a=self.l[self.order[k]];int f=1000;for(int i=k-1;i>=0;i-=1){Rider q=self.l[self.order[i]];int gap=q.s-a.s-BIKE_LONG;if(gap>WAKE){break;}int off=m_abs(q.side-side);if(off>ASIDE||gap< -900){continue;}int deep=380*(WAKE-m_max(gap-300,0))/WAKE;deep=deep*(WAKE-m_max(gap-300,0))/WAKE;f=f*(1000-deep*(ASIDE*ASIDE-off*off)/(ASIDE*ASIDE))/1000;}return m_max(f,80);}
     // ---- one moment ----
     void step(){self.sorted_();int n=self.l.len();int head=-1;List<int> front=new List<int>(n,0);List<int> rank=new List<int>(n,0);
         // Those with no more than a dozen metres between them ride as one bunch, and look to whoever leads it.
@@ -62,12 +62,12 @@ export struct Race { Relief r;List<Rider> l;List<int> order;int now;int seed;int
     int keeps_(Rider a,int rank){int k=a.number*3+a.team%5;if(a.job==CAPTAIN){k=4+a.team%7;}if(a.job==CLIMBER){k=3+a.team%9;}if(a.job==FAST){k+=26;}return m_min(k,rank+8);}
     int needs_(Rider a,int slope,int v){int f=a.kg*9807/1000*slope/16384+a.kg*9807/1000*GRIP/10000+AIR*a.cda*(v*v/1000)/2/10000000*a.shelter/1000;return m_max(f,0)*v/1000*1000/975;}
     // Legs into metres.
-    void goes_(int me,int slope){Rider a=self.l[me];int push=a.power*975/1000*1000/m_max(a.v,1500);int f=a.kg*9807/1000*slope/16384+a.kg*9807/1000*GRIP/10000+AIR*a.cda*(a.v*a.v/1000)/2/10000000*a.shelter/1000;int acc=(push-f)*1000/(a.kg+1100);a.v=m_clamp(a.v+acc*TICK/1000,1500,25000);
+    void goes_(int me,int slope){Rider a=self.l[me];int push=a.power*975/1000*1000/m_max(a.v,1500);int f=a.kg*9807/1000*slope/16384+a.kg*9807/1000*GRIP/10000+AIR*a.cda*(a.v*a.v/1000)/2/10000000*a.shelter/1000;int acc=(push-f)*1000/(a.kg+1100);a.creep+=acc*TICK;int more=a.creep/1000;a.creep-=more*1000;a.v=m_clamp(a.v+more,1500,25000);
         // The inside of a bend is the shorter way.
         int bend=self.r.bend(a.s);int far=a.v*TICK/1000*1000/m_clamp(1000-bend*a.side/1000,600,1400);int across=m_clamp(a.wants-a.side,-14,14);int gone=self.moves(me,far,across);if(gone<far){a.v=m_max(a.v-(far-gone)*1000/TICK/3,1500);}
         int hard=a.v*a.v/1000*bend/9807;a.lean+=(m_clamp(hard,-420,420)-a.lean)/8;             // thousandths of a radian or near it, to the right
         // The sprocket that lets the legs turn best: slower where it is steep, slower still out of the saddle.
-        if(a.gear==0||(self.now/TICK+me)%50==0){int beat=92-slope/110;if(a.stands){beat-=12;}int g=a.v*60/m_max(beat,60);a.gear=geared_(g);}a.crank=a.crank+gone*65536/a.gear;a.beat=a.v*60/a.gear;
+        if(a.gear==0||(self.now/TICK+me)%50==0){int beat=92-slope/110;if(a.stands){beat-=12;}int g=a.v*60/m_max(beat,60);a.gear=geared_(g);}a.crank=a.crank+gone*65536/a.gear;if(a.stands){a.rise=m_min(a.rise+TICK*3/2,1000);}else{a.rise=m_max(a.rise-TICK*3/2,0);}a.beat=a.v*60/a.gear;
         if(a.s>=self.finish&&a.home==0){a.home=self.now;}}
     void rolls_on_(int me){Rider a=self.l[me];a.power=90000;a.stands=false;a.v=m_max(a.v-12,2500);int far=a.v*TICK/1000;if(a.s+far<(self.r.metres-3)*1000){self.moves(me,far,0);a.crank+=far*65536/m_max(a.gear,1);}}
     // ---- once a second ----
@@ -94,7 +94,7 @@ export Race race(Relief r,int seed){Race c=new Race{r:r,l:new List<Rider>(),orde
     for(int t=0;t<TEAMS;t+=1){for(int n=1;n<=EACH;n+=1){int h=seed*977+t*64+n;int job=HELPER;if(n==1){job=CAPTAIN;}if(n==2){job=CLIMBER;}if(n>6){job=FAST;}int body=57500+dice(h,1)*13;if(job==FAST){body=71000+dice(h,1)*11;}if(job==HELPER){body=62000+dice(h,1)*12;}
             // Watts to the kilogram that each can hold after five hours in the saddle: supposed, from what climbs like this one have been ridden at.
             int per=5000+dice(h,2)*6/10;if(job==CAPTAIN){per=5780+dice(h,2)*42/100;}if(job==CLIMBER){per=5480+dice(h,2)*45/100;}if(job==FAST){per=4350+dice(h,2)*4/10;}int store=13000+dice(h,3)*9;if(job==FAST){store+=5000;}
-            Rider a=new Rider{team:t,number:n,job:job,kg:body+8900,cp:body*per/1000,store:store*1000,left:store*1000*9/10,cda:2700+(body-55000)*4/100,s:0,side:0,v:6200,power:0,wants:0,lean:0,crank:dice(h,4)*64,gear:0,beat:0,stands:false,up_for:0,attack:0,tempo:0,cracked:false,home:0,shelter:1000};c.l.push(a);c.order.push(c.l.len()-1);c.place_.push(0);}}
+            Rider a=new Rider{team:t,number:n,job:job,kg:body+8900,cp:body*per/1000,store:store*1000,left:store*1000*9/10,cda:2700+(body-55000)*4/100,s:0,side:0,v:6200,power:0,wants:0,lean:0,crank:dice(h,4)*64,gear:0,beat:0,stands:false,up_for:0,attack:0,tempo:0,cracked:false,home:0,shelter:1000,creep:0,rise:0};c.l.push(a);c.order.push(c.l.len()-1);c.place_.push(0);}}
     // Laid out in rows of four, everyone where they like to be.
     List<int> want=new List<int>();for(int i=0;i<c.l.len();i+=1){Rider a=c.l[i];int k=c.keeps_(a,200)*16+dice(seed+i,5)*24/1024;if((a.job==CLIMBER||a.job==HELPER)&&away<6&&a.team%3==2&&a.number==2+a.team%2){k=-9000+away;away+=1;}if(a.job==FAST||(a.job==HELPER&&dice(seed+i,6)<330)){k+=100000;}want.push(k);}
     int row=0;for(int k=0;k<c.l.len();k+=1){int best=-1;for(int i=0;i<want.len();i+=1){if(want[i]<1000000&&(best<0||want[i]<want[best])){best=i;}}Rider a=c.l[best];int s=300000-row/4*2400;if(want[best]<0){s=300000+900000+(6-row)*2300;}else if(want[best]>=100000){s-=170000;}a.s=s;if(want[best]>=0){a.side=(row%4)*900-1350;}a.wants=a.side;want[best]=1<<30;row+=1;}

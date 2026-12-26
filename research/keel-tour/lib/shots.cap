@@ -3,9 +3,9 @@
 //   Stage g=stage(here,r,seed);   Lens q=g.set(SHOT,frame,w,h);   strip(g.y,q,...)
 //
 // A shot is a moment of the race to begin at, whom it is of, and a way for the camera to go. Cameras on a motorcycle or in a helicopter keep a steady speed of their own, that of the riders when the shot begins and ends.
-export const int SHOTS=5;export const int BY_THE_ROAD=0;export const int MOTORCYCLE=1;export const int HELICOPTER=2;export const int AT_THE_BEND=3;export const int BUNCH=4;
+export const int SHOTS=6;export const int BY_THE_ROAD=0;export const int MOTORCYCLE=1;export const int HELICOPTER=2;export const int AT_THE_BEND=3;export const int BUNCH=4;export const int ALONGSIDE=5;
 export struct Shot_ { int from;int who;int long_;int fov;bool still; }                                        // ms into the race, how many back from the first, ms it lasts, tenths of a degree
-export Shot_ shot_of(int shot){if(shot==MOTORCYCLE){return new Shot_{from:2075000,who:4,long_:6000,fov:520,still:false};}if(shot==HELICOPTER){return new Shot_{from:2040000,who:4,long_:6000,fov:480,still:false};}if(shot==AT_THE_BEND){return new Shot_{from:2004000,who:4,long_:6000,fov:560,still:true};}if(shot==BUNCH){return new Shot_{from:420000,who:12,long_:6000,fov:460,still:true};}
+export Shot_ shot_of(int shot){if(shot==MOTORCYCLE){return new Shot_{from:2075000,who:4,long_:6000,fov:520,still:false};}if(shot==HELICOPTER){return new Shot_{from:2040000,who:4,long_:6000,fov:480,still:false};}if(shot==AT_THE_BEND){return new Shot_{from:2004000,who:4,long_:6000,fov:560,still:true};}if(shot==ALONGSIDE){return new Shot_{from:2079000,who:4,long_:6000,fov:500,still:false};}if(shot==BUNCH){return new Shot_{from:420000,who:12,long_:6000,fov:460,still:true};}
     return new Shot_{from:2050000,who:4,long_:6000,fov:400,still:true};}
 export struct Stage { Relief r;Race c;Eye y;Wood trees;Roadside people;Peloton pack;int kept;int went;int go;int shot;int now_at;int exposure;bool planted;
     // The camera's own place along the road at a moment: from where whoever it is of is at the start to where they are at the end, at one speed.
@@ -13,8 +13,9 @@ export struct Stage { Relief r;Race c;Eye y;Wood trees;Roadside people;Peloton p
     P3 above_(int s,int side,int up){P3 p=self.r.on_way(m_clamp(s,3000,self.r.metres*1000-3000),side);return p3(p.x,m_max(p.y,self.r.height(p.x,p.z))+up,p.z);}
     // ms: since the shot began.
     Lens lens_(int ms,int w,int h){Shot_ s=shot_of(self.shot);int at_=self.went+self.go*ms/s.long_;P3 eye=p3(0,0,0);P3 aim=p3(0,0,0);if(self.shot==MOTORCYCLE){eye=self.above_(at_+7600,-900,1500);aim=self.above_(at_-1500,-200,850);}
-        else if(self.shot==HELICOPTER){eye=self.above_(at_+52000,30000,0);P3 k=self.above_(at_,0,0);eye.y=k.y+36000;aim=self.above_(at_-9000,0,0);}
+        else if(self.shot==HELICOPTER){eye=self.above_(at_-34000,-15000,0);P3 k=self.above_(at_,0,0);eye.y=k.y+18000;aim=self.above_(at_+9000,0,0);}
         else if(self.shot==AT_THE_BEND){eye=self.above_(self.went+self.go+9000,2300,1650);aim=self.above_(self.went+self.go-9000,-300,900);}
+        else if(self.shot==ALONGSIDE){eye=self.above_(at_+3300,-2500,1250);aim=self.above_(at_-500,300,850);}
         else if(self.shot==BUNCH){eye=self.above_(self.went+self.go+16000,1500,3000);aim=self.above_(self.went+self.go-14000,0,700);}
         else{eye=self.above_(self.went+self.go+13000,1300,2100);aim=self.above_(self.went+self.go-7000,0,900);}
         return lens(eye,aim,s.fov*4096/3600,w,h);}
@@ -28,3 +29,13 @@ export struct Stage { Relief r;Race c;Eye y;Wood trees;Roadside people;Peloton p
     int rooted_;int tufts_;int town_;
 }
 export Stage stage(Directory here,Relief r,int shot,int seed){Eye y=out_there(r,2026,7,24,915);Estate e=estate();y.estate=e;Wood t=wood(e);int tufts=meadow_kinds(e);int town=village(e,r);Stage g=new Stage{r:r,c:race(r,seed),y:y,trees:t,people:roadside(crowd_from(here)),pack:peloton(here),kept:0,went:0,go:0,shot:shot,now_at:0,exposure:0,planted:false,rooted_:0,tufts_:tufts,town_:town};g.begins_(shot,seed);return g;}
+// A picture, or rows FROM up to TO of one, as keel-sport's strip makes it, but cleaned for people in the open air: an arm or a tube of a frame turns so far from one spot to the next that the
+// cleaner, told of it in full, finds a spot no fellows, and blue specks of sky and yellow ones of the road stay on whatever is in shade. It is told of a third of the turn, and weighs two spots by the grain of both.
+// And whatever stands within LOOKED_AT, mm, is looked at again with FINER_BY times as many samples, which costs about as much as the first look, for that is where the eye goes.
+const int LOOKED_AT=16000;const int FINER_BY=4;
+export Pixmap taken(Eye y,Lens c,int many,int exposure,int from,int to){int a=m_max(from-REACH,0);int b=m_min(to+REACH,c.h);List<int> light=new List<int>();List<int> guide=new List<int>();
+    for(int k=0;k<3;k+=1){int r0=a;int r1=from;int n=m_max(many/2,1);if(k==1){r0=from;r1=to;n=many;}if(k==2){r0=to;r1=b;}if(r0>=r1){continue;}List<int> l=y.gather(c,n,r0,r1);for(int i=0;i<l.len();i+=1){light.push(l[i]);}List<int> g=y.guide;for(int i=0;i<g.len();i+=1){guide.push(g[i]);}}
+    y.wanted=new List<int>(c.w*c.h,0);for(int i=0;i<light.len()/3;i+=1){int o=i*GUIDE;if(guide[o+6]>1500&&guide[o+6]<2400&&guide[o+7]<LOOKED_AT){y.wanted[a*c.w+i]=1;}}
+    List<int> fine=y.gather(c,many*FINER_BY,from,to);List<int> told=y.guide;for(int i=0;i<fine.len()/3;i+=1){int k=i+(from-a)*c.w;if(y.wanted[a*c.w+k]==1){for(int j=0;j<3;j+=1){light[k*3+j]=fine[i*3+j];}for(int j=0;j<GUIDE;j+=1){guide[k*GUIDE+j]=told[i*GUIDE+j];}}}y.wanted=new List<int>();
+    for(int o=0;o+GUIDE<=guide.len();o+=GUIDE){if(guide[o+6]==2000){for(int i=0;i<3;i+=1){guide[o+i]=guide[o+i]/3;}}}
+    List<int> done=passes(calmed(light,c.w),guide,c.w,true);List<int> out_=new List<int>();for(int i=(from-a)*c.w*3;i<(to-a)*c.w*3;i+=1){out_.push(done[i]);}return y.develop(c,out_,exposure,from);}

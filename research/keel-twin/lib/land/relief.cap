@@ -65,7 +65,7 @@ export struct Relief { bool laid;List<Level> lv;List<Sheet> sheets;List<int> way
         r=r>>8;g=g>>8;bl=bl>>8;self.r=(r>>4)*(r>>4)/4064;self.g=(g>>4)*(g>>4)/4064;self.b=(bl>>4)*(bl>>4)/4064;self.rough=930;self.shine=170;self.turf=self.g*100>self.r*96;self.paved=false;
         // Finer than the photograph: tufts, earth between them and small stones, about the colour that was seen.
         if(foot<900){int k=1000;if(foot<500){k+=(w.lumps(x,z,1700)-500)*34/100;}if(foot<150){k+=(w.lumps(z,x,430)-500)*40/100;}if(foot<40){k+=(w.lumps(x+900,z,95)-500)*46/100;}k=m_clamp(k,420,1700);self.r=self.r*k/1000;self.g=self.g*k/1000;self.b=self.b*k/1000;}
-        Level l=self.lv[0];if(l.across.len()==0||!l.holds(x,z)){return;}int o=((z-l.z0+l.cell/2)/l.cell)*l.w+(x-l.x0+l.cell/2)/l.cell;int c=l.across[o];if((c>>16)<=0){return;}
+        Level l=self.lv[0];if(!l.holds(x,z)&&self.lv.len()>1){l=self.lv[1];}if(l.across.len()==0||!l.holds(x,z)){return;}int o=((z-l.z0+l.cell/2)/l.cell)*l.w+(x-l.x0+l.cell/2)/l.cell;int c=l.across[o];if((c>>16)<=0){return;}
         // The nearest of the road's own metres to here, and then exactly how far across and along
         int m=m_clamp((c>>16)/100,1,self.metres-3);P3 at_=p3(self.way[m*5],0,self.way[m*5+2]);P3 t=self.along(m*1000);int far=((x-at_.x)*t.x+(z-at_.z)*t.z)/16384;int on=m*1000+far;P3 mid=self.on_way(on,0);t=self.along(on);far=((x-mid.x)*t.x+(z-mid.z)*t.z)/16384;on+=far;mid=self.on_way(on,0);t=self.along(on);int side=(-(x-mid.x)*t.z+(z-mid.z)*t.x)/16384;self.tar(w,x,z,on,side,foot);}
     void to_(int r,int g,int b,int k){self.r+=(r-self.r)*k/1000;self.g+=(g-self.g)*k/1000;self.b+=(b-self.b)*k/1000;}
@@ -92,10 +92,12 @@ struct Bytes_ { Tainted t;int at_;bool bad;
     int whole(){int v=self.next(4);if(v>=2147483648){v-=4294967296;}return v;}
 }
 // The greatest height in each block of 4 by 4, then of 4 by 4 of those, up to one for all.
-List<List<int>> tops_(Level l){List<List<int>> o=new List<List<int>>();List<int> was=l.y;int w=l.w-1;int h=l.h-1;bool first=true;while(w>1||h>1){int w2=(w+3)/4;int h2=(h+3)/4;List<int> t=new List<int>(w2*h2,-FAR_OFF);
+export List<List<int>> tops_(Level l){List<List<int>> o=new List<List<int>>();List<int> was=l.y;int w=l.w-1;int h=l.h-1;bool first=true;while(w>1||h>1){int w2=(w+3)/4;int h2=(h+3)/4;List<int> t=new List<int>(w2*h2,-FAR_OFF);
         if(first){for(int j=0;j<h;j+=1){for(int i=0;i<w;i+=1){int k=j*l.w+i;int a=m_max(m_max(was[k],was[k+1]),m_max(was[k+l.w],was[k+l.w+1]));int q=(j>>2)*w2+(i>>2);if(a>t[q]){t[q]=a;}}}}
         else{for(int j=0;j<h;j+=1){for(int i=0;i<w;i+=1){int a=was[j*w+i];int q=(j>>2)*w2+(i>>2);if(a>t[q]){t[q]=a;}}}}
         o.push(t);was=t;w=w2;h=h2;first=false;}return o;}
+// Which metre of the way is nearest to each square of a coarser level, so that the road can be laid there too.
+void wayside_(Relief q,Level l){int c=l.cell;int n=11000/c+1;List<int> a=new List<int>(l.w*l.h,0);List<int> d=new List<int>(l.w*l.h,121000000);for(int m=0;m<q.metres;m+=1){int x=q.way[m*5];int z=q.way[m*5+2];int i=(x-l.x0)/c;int j=(z-l.z0)/c;for(int v=j-n;v<=j+n;v+=1){for(int u=i-n;u<=i+n;u+=1){if(u<0||v<0||u>=l.w||v>=l.h){continue;}int dx=l.x0+u*c-x;int dz=l.z0+v*c-z;int far=dx*dx+dz*dz;int o=v*l.w+u;if(far<d[o]){d[o]=far;a[o]=m_max(m,1)*6553600;}}}}l.across=a;}
 export Relief no_relief(){return new Relief{laid:false,lv:new List<Level>(),sheets:new List<Sheet>(),way:new List<int>(),metres:0,trees:new List<Tree_at>(),houses:new List<House_at>(),road:new List<int>(),at_:-1,lev:0,cell:0,r:0,g:0,b:0,rough:900,shine:200,nx:0,nz:0,turf:false,paved:false,ink:new List<int>(),ink_w:0,ink_h:0,ink_from:0,ink_long:0,bright:1000};}
 // Nothing if the file is not what it should be: what it says is not trusted.
 export Relief? relief(Tainted t){Bytes_ r=new Bytes_{t:t,at_:0,bad:false};Relief q=no_relief();if(r.next(4)!=0x31544C4B){return none;}
@@ -108,4 +110,4 @@ export Relief? relief(Tainted t){Bytes_ r=new Bytes_{t:t,at_:0,bad:false};Relief
     q.metres=r.whole();if(q.metres<10||q.metres>200000||r.at_+q.metres*20>t.len()){return none;}for(int i=0;i<q.metres*5;i+=1){q.way.push(r.whole());}
     n=r.whole();if(n<0||n>2000000||r.at_+n*24>t.len()){return none;}for(int i=0;i<n;i+=1){q.trees.push(new Tree_at{x:r.whole(),y:r.whole(),z:r.whole(),high:r.whole(),wide:r.whole(),kind:r.whole()});}
     n=r.whole();if(n<0||n>100000||r.at_+n*32>t.len()){return none;}for(int i=0;i<n;i+=1){q.houses.push(new House_at{x:r.whole(),y:r.whole(),z:r.whole(),long_:r.whole(),wide:r.whole(),turn:r.whole(),high:r.whole(),kind:r.whole()});}
-    if(r.bad||r.at_!=t.len()){return none;}q.road=new List<int>(q.lv.len()*2,0);q.laid=true;return q;}
+    if(r.bad||r.at_!=t.len()){return none;}if(q.lv.len()>1){wayside_(q,q.lv[1]);}q.road=new List<int>(q.lv.len()*2,0);q.laid=true;return q;}
