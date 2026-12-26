@@ -38,7 +38,7 @@ adds this file.
    (matrix §6) to be proved before G2 passes?
 5. Is anything missing from matrix §§4 to 7?
 6. Of the four contracts that changed since `93b49242` (I01, I03, I05, I06), do the changes alter any
-   normative text beyond correcting it to David's recorded decisions?
+   normative text beyond David's recorded decisions? I05's rules did change, by G1-C14.
 
 ## How to repeat the checks
 

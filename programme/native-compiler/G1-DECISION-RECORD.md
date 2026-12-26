@@ -46,7 +46,7 @@ v0.2-M interface. v0.2-M receives its own contracts and gate.
 | I01 checked source | `G1-WP2-I01-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C1, G1-C2, G1-C3 |
 | I03 result transport | `G1-WP3-I03-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C3, G1-C4, G1-C5 (G1-C12 is withdrawn, §4) |
 | I04 memory | `G1-WP4-I04-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C9, G1-C10 |
-| I05 effects and capabilities | `G1-WP5-I05-CONTRACT.md` | v0.1.0 | Ready with conditions; conditions Q2 and Q3 **met** on `main`; RG-12 to RG-14 open if the baseline is train 6 or later (§3b) | G1-C4, G1-C11, and the proposed G1-C14 |
+| I05 effects and capabilities | `G1-WP5-I05-CONTRACT.md` | v0.1.0 | Ready with conditions; conditions Q2 and Q3 **met** on `main`; RG-12 to RG-14 decided (§3b) | G1-C4, G1-C11, G1-C14 |
 | I06 target image | `G1-WP6-I06-CONTRACT.md` | v0.1.0 | Ready with conditions: specifies static-pie (G1-C6); the fixed-address emitter is a recorded gap blocking the default and release routes | G1-C6, G1-C4, G1-C13 |
 | I07 certificates | `G1-WP7-I07-CONTRACT.md` | v0.1.0 | Ready with conditions (I06 first) | G1-C7 |
 
@@ -169,15 +169,18 @@ Native, Formal, Security and Integration; I07: Formal, Native and Security). Eve
 agent lane, so under §6 each acknowledgement is David's (or an outside reviewer's he engages); none
 is an agent's. They are recorded in §4.
 
-## 3b. Proposed after train 6, not decided (27 December 2026)
+## 3b. Raised after train 6 (27 December 2026)
 
-- **G1-C14. I05's lists and rules after train 6.** Train 6 (#1370) added `unmark()` to the builtins
-  that count as harmless before an access decision (class E0), labelled numbers computed from input,
-  refused fixed text that input chooses where control repeats, and removed `trust()`. I05 §1 makes
-  a change of classification a new version (I05 findings RG-12 to RG-14). The assured scalar scope,
-  I05-S, is not affected. *Recommended:* if the baseline is train 6 or later, accept these as
-  v0.1.0's before I05 freezes, with `unmark()` named as the one audited exception to I05 §10
-  item 6. If the baseline is train 4 or 5, no decision is needed now.
+- **G1-C14. I05's rules after train 6. Decided by David, 27 December 2026.** Train 6 (#1370) labelled
+  numbers computed from input, refused fixed text that input chooses where control repeats, removed
+  `trust()`, and added `unmark()`, which clears the label of a number. David accepted the first
+  three into I05 v0.1.0, and chose that `unmark()` be removed from the language, not accepted as an
+  exception. The removal is a compiler change for after the concurrency train, and merging it needs
+  David's yes; until then its count of uses stays 0. I05 §§3.5, 4.5, 8 and 10 item 6 carry this
+  (findings RG-12 to RG-14). The assured scalar scope, I05-S, is not affected.
+  *Told to David after the choice, because the card did not say it:* the compiler's own exact program
+  is exempt from these rules by an earlier decision (decision 16 of 13 December 2026), without any
+  call of `unmark()`. Removing `unmark()` leaves that exemption in place; I05 §4.5 now states it.
 - **I01's ceilings.** A change of two I01 §5 ceilings (tokens 500,000 to 1,000,000; syntax nodes
   250,000 to 500,000) has been proposed for after the concurrency train. David has not decided it.
   Freezing I01 v0.1.0 first is sound, and makes that change a new I01 version. *Recommended:* freeze
@@ -202,7 +205,8 @@ any of these commits; the candidate is a commit, not a branch.
 
 **David's choice:** option C, train 6 (`fa12dbf5`, tree `95f8b82c`), as the version that G1 and G2 are
 judged on. Taken on a decision card in the project thread. **Date:** 27 December 2026. It accepts
-neither gate and freezes no contract. G1-C14 (§3b) is therefore needed before I05 freezes.
+neither gate and freezes no contract. G1-C14 (§3b) was therefore needed
+before I05 freezes; David took it the same day.
 
 ## 4. Acknowledgement and acceptance
 
@@ -214,7 +218,7 @@ To be completed by David (or an outside reviewer he engages for an interface):
 | G1-C1 to G1-C11 | Decided as recommended in §3 (in his conversation with the review session: "Yes, OK to proceed", after the recommendations were revised under the design principle) | David | 23 December 2026 |
 | I01–I07 frozen at v0.1.0 | | | |
 | Candidate commit (§3c) | Train 6, `fa12dbf5`, tree `95f8b82c` | David | 27 December 2026 |
-| G1-C14 (§3b), if the candidate is train 6 or later | | | |
+| G1-C14 (§3b) | Train 6's untrusted-text rules accepted into I05 v0.1.0; `unmark()` to be removed from the language | David (decision card in the project thread) | 27 December 2026 |
 | Reviewer eligibility (§5a, R5) | | | |
 | G1 accepted | | | |
 
@@ -302,7 +306,7 @@ run. No interface is frozen by this record until then.
 
 **Position on 27 December 2026.** Train 4 merged to `main` on 25 December 2026 (UTC, `dfc764e2`), and
 the citations were re-checked at `8625c498`, so condition (a) of I03 and I06 and the condition of I05
-are met. On a baseline of train 6 or later, I05 also needs G1-C14 (§3b).
+are met. I05 also needed G1-C14 (§3b), which David took on 27 December 2026.
 
 So the order is: I02 and I04 when the general conditions hold; I01 with or after I02; I03 with or
 after I02; I05 when the general conditions hold; I06 with or after I03; I07 after I06. (An earlier
