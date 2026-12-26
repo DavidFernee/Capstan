@@ -25,3 +25,9 @@
   air, feet that slide, and people passing through themselves, each other or things.
   And a game can ask for the nearest thing a body can do (`lib/doable.cap`): limbs go round the body and not through it, joints stop where they
   stop, and a foot that is stood on stays where it is. What comes back is sealed, so a game that draws only that cannot draw the impossible.
+  A change of direction is now a movement by itself (`cut_at`), at any angle up to right round and any speed, off the outside foot, which
+  is down longer the sharper the turn, as measured. Legs keep to their own side as somebody turns.
+- Keel athletes: a foot whose heel goes over its toes, as before a kick, no longer turns its sole up, and somebody who is moved takes their finger bones with them. Both were found by the soccer and gymnastics work.
+- Keel athletes: a knee that a game bends backwards is now put right by `lib/doable.cap`, bent the same amount the way knees go (found by the basketball work).
+- Keel athletes: walking made by the muscles (`lib/stride.cap`, `lib/walked.cap`). A body falls, swings and is stopped by the floor, and nothing but the nine muscles of each leg moves it, no stronger than that
+  person's. Each person walks their own way, their hips and ankles within a few degrees of measured people of their sex, age and build; `treads_of` puts it on any path. Games that go on using `treads` are unchanged.
