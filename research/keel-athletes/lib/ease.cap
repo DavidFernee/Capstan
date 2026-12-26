@@ -40,7 +40,7 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
         int o=j*10;int planes=(q[o]*t.x*t.x+q[o+3]*t.y*t.y+q[o+5]*t.z*t.z+2*(q[o+1]*t.x*t.y+q[o+2]*t.x*t.z+q[o+4]*t.y*t.z)+2*(q[o+6]*t.x+q[o+7]*t.y+q[o+8]*t.z)+q[o+9])>>20;
         // Every corner of the one place must have its like in the other.
         int turned=0;int hue=0;int c=j;while(c>=0){int k=self.like_(c,i);if(k<0){return 1<<60;}turned=m_max(turned,16384-(self.nor[k*3]*self.nor[c*3]+self.nor[k*3+1]*self.nor[c*3+1]+self.nor[k*3+2]*self.nor[c*3+2])/16384);hue=m_max(hue,self.hue_(k,c));c=self.next[c];}
-        return m_max(planes,0)+far*m_clamp(turned,0,16384)/16384/TURNS_COST_+far*hue/1023*HUES_COST_;}
+        return m_max(planes,0)+far*m_clamp(turned,0,16384)/16384/TURNS_COST_+far*m_max(hue-FAINT_,0)/1023*HUES_COST_;}
     // How far two corners' colours are apart, of 1023; those of different tags are as far apart as can be.
     int hue_(int a,int b){if(self.tag[a]!=self.tag[b]){return 1023;}int m=0;for(int e=0;e<30;e+=10){m=m_max(m,m_abs(((self.ink[a]>>e)&1023)-((self.ink[b]>>e)&1023)));}return m;}
     bool may_(List<int> at_,List<int> fan,List<int> mark,int stamp,List<bool> busy,int j,int i,bool edge,int blur){
@@ -55,6 +55,7 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
     P3 faces_(int a,int b,int c){P3 u=p3((self.pos[b*3]-self.pos[a*3])*1024,(self.pos[b*3+1]-self.pos[a*3+1])*1024,(self.pos[b*3+2]-self.pos[a*3+2])*1024);P3 v=p3((self.pos[c*3]-self.pos[a*3])*1024,(self.pos[c*3+1]-self.pos[a*3+1])*1024,(self.pos[c*3+2]-self.pos[a*3+2])*1024);return one_long(across_both(u,v));}
 }
 export const int LINE_=90;                                // of 1023
+const int FAINT_=14;                               // a difference no eye sees, as one patch of skin has from the next, of 1023
 const int BLUR_=128;                               // how wide a colour may run into the next, 1/32 mm
 const int PASSES_=60;const int TURNS_COST_=6;const int HUES_COST_=2;
 export Easing easing(List<int> pos,List<int> nor,List<int> ink,List<int> tag,List<int> tri){
