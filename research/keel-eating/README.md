@@ -75,7 +75,7 @@ against their 273 to the mouth, though the times taken are theirs.
 The compiler takes 250,000 syntax nodes in a program, and the shared people nearly fill that. So `sources.sh` has four lists: `CHECKING` (bodies, faces and hands,
 with nothing to photograph), `EATING` (pictures with floss, glass and mug), `SPOONING` (pictures with spoon and bowl) and `DINING` (pictures with plate, knife and fork).
 
-The people in the pictures come from `person_for`, by a number, so background, face, skin, hair and eyes belong together. `dressed_clear_of` (`lib/laid.cap`) dresses them before the arm comes up: otherwise the arm sweeps a singlet off the chest.
+The people in the pictures are `anyone`, by a number, so build, age, background, face, skin, hair and eyes belong together; use another number for each picture. They wear T-shirts, because an arm brought up to the mouth tears a singlet. `dressed_clear_of` (`lib/laid.cap`) dresses somebody in a singlet before the arm comes up: otherwise the arm sweeps a singlet off the chest.
 
 ## What is not done
 
