@@ -20,3 +20,5 @@
   any published profile. Her compound engine is drawn too, with its link gear, engine room and boiler front, and turns over with every rod at its true length.
 - Research prototype: the crews of the tall ships and of the tug Wattle are now made by Keel's shared classes of people, read from tables, so that they get better
   whenever those classes do. New checks measure Wattle's four on their own skin and clothes: soles on the deck, hands on what they hold, nobody through anything.
+- Research prototype: Endeavour is rebuilt after a photograph of her out of the water: an arched, carved stern with round-headed windows and red shutters, a black wale with its own
+  sheer, yellow channels, quarter badges, rudder irons, draught marks and propellers (`research/keel-twin/lib/sail/bark.cap`). Any tall ship can now be drawn standing on a slip.

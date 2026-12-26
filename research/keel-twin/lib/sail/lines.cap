@@ -15,6 +15,7 @@ export struct Moulds {                            // mm; permille of the half br
     int tuck;                                     // the same at the wing transom, where the planking of the bottom ends
     int bluff;                                    // how round the bow is at the rail: 200 fine, 400 apple-cheeked
     bool clipper;                                 // the stem hollow, reaching forward at the top, and not rounded into the keel
+    int counter;                                  // nought: the stern stands straight up from the tuck. Otherwise how much of the overhang the counter has made, permille, a foot or two above it; the planking then rounds in under the wing transom. See sail/bark
 }
 export enum Lines { Drawn(Hull h,int full,int litres), Refused_lines(string why) }
 // K7's table has eleven stations, too few to turn a round bow in: between the stem and the first station it could only draw a wedge. What the
@@ -31,7 +32,7 @@ Hull hull_of(Moulds q,int full){
     List<int> mid=nums("0 0 985 1000 0 0 0 45");mid[0]=q.tumble;mid[1]=(q.tumble+2*985)/3;mid[4]=lean_to_full(940,1000,full);mid[5]=lean_to_full(700,980,full);mid[6]=lean_to_full(300,900,full);
     List<int> fore=new List<int>();fore.push(q.bluff);fore.push(q.bluff*95/100);fore.push(q.bluff*88/100);fore.push(q.bluff*80/100);fore.push(lean_to_full(150,420,full));fore.push(lean_to_full(125,400,full));fore.push(lean_to_full(105,360,full));fore.push(400);
     List<int> aft=nums("260 260 260 0 0 0 0 400");aft[3]=lean_to_full(200,280,full);aft[4]=lean_to_full(140,330,full);aft[5]=lean_to_full(115,300,full);aft[6]=lean_to_full(100,260,full);
-    List<int> last=nums("0 0 0 0 60 45 45 45");last[0]=q.stern;last[1]=(q.stern+q.tuck)/2;last[2]=q.tuck;last[3]=q.tuck*55/100;
+    List<int> last=nums("0 0 0 0 60 45 45 45");last[0]=q.stern;last[1]=(q.stern+q.tuck)/2;last[2]=q.tuck;last[3]=q.tuck*55/100;if(q.counter>0){last[3]=q.tuck*95/100;last[4]=260;}
     Hull h=new Hull{id:0,half:q.beam/2,bow:0,stern:0,draft:q.draught,bulwark:q.bulwark,rail_mid:q.rail_mid,rail_bow:q.rail_bow,rail_stern:q.rail_stern,tab:new List<int>(),stem:new List<int>(),post:new List<int>(),paint_top:0,paint_wale:0x2A1C12,paint_low:0,paint_deck:0,paint_inner:0,spar:0,tuck:0};
     for(int k=0;k<8;k+=1){for(int i=0;i<=10;i+=1){int s=i*100;int w=0;int least=40;
         if(s<=WIDEST){int u=qn(WIDEST-s,WIDEST);w=1000-q_to(q_pow(u,qn(fore[k],100)),1000);}
@@ -39,8 +40,8 @@ Hull hull_of(Moulds q,int full){
         if(k==7){w=1000;}h.tab.push(m_max(w*mid[k]/1000,least));}}
     // The stem curves away from the keel; the sternpost is straight, and rakes.
     int short_=q.stem_to_post-q.keel;int fwd=short_*q.bow_rake/1000;int aft_=short_-fwd;List<int> curve_=nums("0 60 130 260 390 540 740 1000");if(q.clipper){curve_=nums("0 330 570 740 830 885 935 1000");}List<int> up=nums("1000 900 780 580 400 270 120 0");
-    for(int k=0;k<8;k+=1){h.stem.push(-q.stem_to_post/2+fwd*curve_[k]/1000);int over=0;if(k==0){over=q.overhang;}if(k==1){over=q.overhang/2;}h.post.push(q.stem_to_post/2-aft_+aft_*up[k]/1000+over);}
-    h.bow=h.stem[0];h.stern=h.post[0];return h;
+    for(int k=0;k<8;k+=1){h.stem.push(-q.stem_to_post/2+fwd*curve_[k]/1000);int over=0;if(k==0){over=q.overhang;}if(k==1){over=q.overhang/2;if(q.counter>0){over=q.overhang*(1000+q.counter)/2000;}}if(k==2){over=q.overhang*q.counter/1000;}h.post.push(q.stem_to_post/2-aft_+aft_*up[k]/1000+over);}
+    if(q.counter>0){h.tuck=3480;}h.bow=h.stem[0];h.stern=h.post[0];return h;
 }
 // What she displaces, planking and all, in litres: the drawn surface itself, added up.
 export int displaced(Hull h){int s=0;int rows=24;int n=40;

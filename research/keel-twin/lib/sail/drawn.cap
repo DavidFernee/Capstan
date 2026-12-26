@@ -13,14 +13,16 @@ int sheathing(int row,int along_,int side,int l){int d=dice(row*41+along_/380,si
 void skin(Soup s,Tallship q,Hull h,int side){int whole=group(s);
     for(int j=0;j<STRAKES;j+=1){int l0=j*7168/STRAKES;int l1=(j+1)*7168/STRAKES;int e=(l1-l0)/12;int rgb=coat(q,(l0+l1)/2);int at_=0;int n=0;bool metal=rgb==YELLOW_METAL;bool smooth_=!metal&&enamelled(rgb);
         while(at_<10240){int to=at_+2300+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=800+((j*3)%5)*500;}if(to>9400){to=10240;}
-            int g=group(s);int tint=shade_by(rgb,86+dice(j*17+n,side+9)*28/1023);if(smooth_){tint=shade_by(rgb,96+dice(j*17+n,side+9)*8/1023);}int proud=0-dice(j*31+n,side+5)*4/1023;int steps=m_max((to-at_)/380,1);
+            int g=group(s);int tint=shade_by(rgb,86+dice(j*17+n,side+9)*28/1023);if(smooth_){tint=shade_by(rgb,96+dice(j*17+n,side+9)*8/1023);}int proud=0-dice(j*31+n,side+5)*4/1023;int steps=m_max((to-at_)/380,1);if(h.tuck>0&&at_>=7000){steps=m_max((to-at_)/120,1);}
             for(int i=0;i<steps;i+=1){int t0=at_+(to-at_)*i/steps;int t1=at_+(to-at_)*(i+1)/steps;
+                if(let b=q.livery.bark){rgb=side_coat(q,b,h,(l0+l1)/2,(t0+t1)/2);smooth_=rgb==q.dress.low;tint=shade_by(rgb,86+dice(j*17+n,side+9)*28/1023);if(smooth_){tint=shade_by(rgb,96+dice(j*17+n,side+9)*8/1023);}}
                 if(smooth_){quad(s,whole,PAINT,tint,shell_at(h,l0,t0,side,0),shell_at(h,l0,t1,side,0),shell_at(h,l1,t1,side,0),shell_at(h,l1,t0,side,0),0,0,9,9);quad(s,0,PAINT,shade_by(rgb,74),shell_at(h,l1-e/3,t0,side,-2),shell_at(h,l1-e/3,t1,side,-2),shell_at(h,l1,t1,side,-2),shell_at(h,l1,t0,side,-2),0,0,9,9);continue;}
                 if(metal){for(int k=0;k<2;k+=1){int u0=t0+(t1-t0)*k/2;int u1=t0+(t1-t0)*(k+1)/2;int c=sheathing(j,at_+i*760+k*380,side,(l0+l1)/2);P3 a=shell_at(h,l0+e/2,u0,side,proud);P3 b=shell_at(h,l0+e/2,u1,side,proud);P3 c2=shell_at(h,l1-e/2,u1,side,proud);P3 d=shell_at(h,l1-e/2,u0,side,proud);quad(s,0,METAL,c,a,b,c2,d,0,0,9,9);quad(s,0,PAINT,shade_by(c,72),shell_at(h,l1-e/2,u0,side,proud),shell_at(h,l1-e/2,u1,side,proud),shell_at(h,l1+e/2,u1,side,3),shell_at(h,l1+e/2,u0,side,3),0,0,9,9);}continue;}
                 plank_piece(s,g,tint,shell_at(h,l0,t0,side,11),shell_at(h,l0,t1,side,11),shell_at(h,l1,t1,side,11),shell_at(h,l1,t0,side,11),shell_at(h,l0+e,t0,side,proud),shell_at(h,l0+e,t1,side,proud),shell_at(h,l1-e,t1,side,proud),shell_at(h,l1-e,t0,side,proud),0,99);}
             at_=to;n+=1;}}
+    if(let _b=q.livery.bark){}else{
     // Wales: heavy strakes that stand proud, where the ship is bound together; and the rail.
-    List<int> wales=nums("60 1500 1900 2420");int many=4;if(q.livery.flush){many=1;}for(int k=0;k<many;k+=1){List<P3> p=new List<P3>();for(int i=0;i<=44;i+=1){p.push(shell_at(h,wales[k],20+i*10210/44,side,-45));}int w=75;int hh=105;int dye=painted(q.livery,wales[k],false,q.dress.wale);if(k==0){w=95;hh=60;dye=q.dress.rail;}sweep(s,TIMBER,dye,p,w,hh);}
+    List<int> wales=nums("60 1500 1900 2420");int many=4;if(q.livery.flush){many=1;}for(int k=0;k<many;k+=1){List<P3> p=new List<P3>();for(int i=0;i<=44;i+=1){p.push(shell_at(h,wales[k],20+i*10210/44,side,-45));}int w=75;int hh=105;int dye=painted(q.livery,wales[k],false,q.dress.wale);if(k==0){w=95;hh=60;dye=q.dress.rail;}sweep(s,TIMBER,dye,p,w,hh);}}
     paint_on(s,q.livery,h,false,side);
     int gi=group(s);for(int i=0;i<60;i+=1){int t0=60+i*10170/60;int t1=60+(i+1)*10170/60;quad(s,gi,PLANKED,q.dress.inside_,shell_at(h,1100,t0,side,150),shell_at(h,1100,t1,side,150),shell_at(h,0,t1,side,150),shell_at(h,0,t0,side,150),0,0,9,9);}
 }
@@ -29,6 +31,7 @@ void stern_board(Soup s,Tallship q,Hull h){int n=16;int low=3950;for(int j=0;j<n
     quad(s,g,PLANK,tint,p_add(a,0,-7,0),p_add(b,0,-7,0),p_add(c,0,7,0),p_add(d,0,7,0),0,7000,99,58000);quad(s,0,CLOTH,0x120C09,p_add(a,-8,8,0),p_add(b,-8,8,0),p_add(b,-8,-8,0),p_add(a,-8,-8,0),0,0,9,9);}}
 void spine(Soup s,Tallship q,Hull h){
     int rgb=q.dress.wale;List<P3> l=new List<P3>();for(int i=0;i<=20;i+=1){int k=7168*i/20;P3 p=shell_at(h,k,0,1,0);l.push(p3(p.x-90,p.y,0));}sweep(s,TIMBER,rgb,l,130,150);
+    if(let b=q.livery.bark){List<P3> k=new List<P3>();k.push(p3(h.stem[7]-150,-h.draft-60,0));k.push(p3(h.post[7]+350,-h.draft-60,0));sweep(s,TIMBER,q.dress.low,k,130,130);bark_rudder(s,q,b,h);return;}
     List<P3> k=new List<P3>();k.push(p3(h.stem[7]-150,-h.draft-60,0));k.push(p3(h.post[7]+350,-h.draft-60,0));sweep(s,TIMBER,q.dress.low,k,130,130);
     P3 low=p3(h.post[7]+120,-h.draft,0);P3 high=p3(h.post[3]+140,level_y(h,3,10240),0);List<P3> t=new List<P3>();t.push(low);t.push(high);sweep(s,TIMBER,rgb,t,120,150);
     // Rudder: tapering up, hung on the post by iron straps.
@@ -72,15 +75,16 @@ void raise_(Soup s,Tallship q,Stick m){int rgb=either(q.livery.lower,q.dress.spa
         if(m.gallant>0){P3 g0=p_add(mast_top(m,m.top-1300),-m.r*24/10,0,0);P3 g1=p_add(mast_top(m,m.gallant),-m.r*24/10,0,0);tube(s,spar_stuff(high_),high_,g0,g1,m.r*36/100,m.r*17/100,12,true);box(s,TIMBER,top_,p_add(mast_top(m,m.top-60),-m.r*19/10,0,0),m.r*12/10,45,m.r*7/10);for(int side=-1;side<=1;side+=2){box(s,TIMBER,top_,p_add(mast_top(m,m.top-1350),-m.r*19/10,0,side*m.r*8/10),m.r*2,40,40);rope(s,p_add(g1,0,-900,0),p_add(mast_top(m,m.top-1300),0,0,side*m.r*22/10),9,0,TAR);}}
         box(s,TIMBER,top_,p_add(mast_top(m,m.hounds+1450),-m.r*7/10,0,0),m.r*2,70,m.r+40);
         // The top: a round platform with a low rail, as ships had before 1700, or an open half round one.
-        int r=m.r*48/10;if(q.late){open_top(s,p_add(hounds,0,0,0),r,top_);}else{P3 c=p_add(hounds,-m.r/2,0,0);tube(s,TIMBER,top_,p_add(c,0,-60,0),c,r*82/100,r,20,true);for(int i=0;i<20;i+=1){if(wired(q)){break;}P3 a0=p3(c.x+r*m_cos(i*205)/16384,c.y+520,r*m_sin(i*205)/16384);P3 b0=p3(c.x+r*m_cos((i+1)%20*205)/16384,c.y+520,r*m_sin((i+1)%20*205)/16384);tube(s,TIMBER,top_,a0,b0,34,34,6,false);tube(s,TIMBER,top_,p_add(a0,0,-520,0),a0,26,26,6,false);}}}
+        int r=m.r*48/10;if(q.late){open_top(s,p_add(hounds,0,0,0),r,top_);if(let _b=q.livery.bark){top_rail(s,hounds,r);}}else{P3 c=p_add(hounds,-m.r/2,0,0);tube(s,TIMBER,top_,p_add(c,0,-60,0),c,r*82/100,r,20,true);for(int i=0;i<20;i+=1){if(wired(q)){break;}P3 a0=p3(c.x+r*m_cos(i*205)/16384,c.y+520,r*m_sin(i*205)/16384);P3 b0=p3(c.x+r*m_cos((i+1)%20*205)/16384,c.y+520,r*m_sin((i+1)%20*205)/16384);tube(s,TIMBER,top_,a0,b0,34,34,6,false);tube(s,TIMBER,top_,p_add(a0,0,-520,0),a0,26,26,6,false);}}}
     P3 truck=mast_top(m,m.top+40);if(!m.pole){truck.x-=m.r*15/10;}if(m.gallant>0){truck=p_add(mast_top(m,m.gallant+40),-m.r*24/10,0,0);}ball(s,TIMBER,0xB08A3A,truck,m.r*40/100,m.r*34/100,m.r*40/100);
     for(int y=3200;y<m.hounds-500;y+=1250){if(wired(q)){tube(s,PAINT,shade_by(rgb,88),mast_top(m,y),mast_top(m,y+75),m.r+9,m.r+9,18,false);continue;}for(int k=0;k<4;k+=1){tube(s,LAID,0x2B211A,mast_top(m,y+k*38),mast_top(m,y+k*38+34),m.r+14,m.r+14,14,false);}}}
 // Standing rigging: shrouds with ratlines to deadeyes on a channel, by the smooth side of the ship.
 void stand(Soup s,Tallship q,Hull h,Stick m){int gap=SHROUD_GAP;int far=m_max(spread_out(q,m.x),spread_out(q,m.x+m.shrouds*gap));
     for(int side=-1;side<=1;side+=2){P3 top=shroud_head(m,side);List<P3> foot=new List<P3>();int n=m.shrouds;P3 mid=railing_at(h,m.x+n*gap/2,side,200+far/2);
         for(int i=0;i<n;i+=1){P3 dead=deadeye(q,h,m,i,side);P3 r=p_add(dead,0,-170,0);P3 upper=p_mix(dead,top,1,14);foot.push(upper);rope(s,top,upper,19,0,TAR);ball(s,TIMBER,0x1C1512,dead,85,85,45);ball(s,TIMBER,0x1C1512,upper,85,85,45);for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*42,0,0),p_add(upper,k*42,0,0),8,0,TARRED_LINE);}
-            P3 low=planking_at(h,r.x,r.y-1150,side,50);rope(s,p_add(dead,0,-60,0),low,13,0,0x17181A);}
-        P3 a=railing_at(h,m.x-150,side,130+far/2);P3 b=railing_at(h,m.x+120+n*gap,side,130+far/2);List<P3> p=new List<P3>();p.push(p_add(a,0,30,0));p.push(p_add(mid,0,30,-side*60));p.push(p_add(b,0,30,0));sweep(s,TIMBER,q.dress.wale,p,170+far/2,45);
+            if(let _b=q.livery.bark){continue;}P3 low=planking_at(h,r.x,r.y-1150,side,50);rope(s,p_add(dead,0,-60,0),low,13,0,0x17181A);}
+        if(let b=q.livery.bark){if(side<0){channel_(s,b,h,m,gap);}}else{
+        P3 a=railing_at(h,m.x-150,side,130+far/2);P3 b=railing_at(h,m.x+120+n*gap,side,130+far/2);List<P3> p=new List<P3>();p.push(p_add(a,0,30,0));p.push(p_add(mid,0,30,-side*60));p.push(p_add(b,0,30,0));sweep(s,TIMBER,q.dress.wale,p,170+far/2,45);}
         int steps=(m.hounds-foot[0].y)/400;for(int i=1;i<steps-1;i+=1){for(int k=0;k+1<n;k+=1){rope(s,p_mix(foot[k],top,i,steps),p_mix(foot[k+1],top,i,steps),7,18,TAR);}}
         if(!m.pole){P3 head=p_add(mast_top(m,m.top-1300),-m.r*15/10,0,0);for(int k=0;k<3;k+=1){rope(s,head,upper_foot(m,k,side),11,0,TAR);}if(q.late){List<P3> f=new List<P3>();for(int k=0;k<3;k+=1){f.push(upper_foot(m,k,side));}rungs(s,f,head,420,82);futtocks(s,m,side);}}}
     List<P3> back=backstays(q,h,m);for(int i=0;i<back.len();i+=2){rope(s,back[i],back[i+1],13,0,TAR);}}
@@ -151,7 +155,7 @@ export void british_flag(Soup s,P3 o,int w,int h,British which){
     if(cross){sewn_on(s,o,w,h,FLAG_RED,12,nums("467 0 533 0 533 1000 467 1000"));sewn_on(s,o,w,h,FLAG_RED,12,nums("0 433 1000 433 1000 567 0 567"));}}
 // crew: her people, or nobody() to leave them ashore.
 export Vessel drawn(Tallship q,Hull h,List<Person> crew){
-    Vessel v=new Vessel{wood:soup(),rig:soup(),yards:soup(),cloth:soup(),gear:soup(),folk:new List<Soup>(),flags:soup()};Soup s=v.wood;if(q.plated){plates(s,q,h,-1);plates(s,q,h,1);round_stern(s,q,h);}else{skin(s,q,h,-1);skin(s,q,h,1);if(counter_round(q)){round_stern(s,q,h);}else{stern_board(s,q,h);}}spine(s,q,h);head_(s,q,h);
+    Vessel v=new Vessel{wood:soup(),rig:soup(),yards:soup(),cloth:soup(),gear:soup(),folk:new List<Soup>(),flags:soup()};Soup s=v.wood;if(q.plated){plates(s,q,h,-1);plates(s,q,h,1);round_stern(s,q,h);}else{skin(s,q,h,-1);skin(s,q,h,1);if(counter_round(q)){round_stern(s,q,h);}else{if(let b=q.livery.bark){bark_stern(s,q,b,h);bark_sides(s,q,b,h);}else{stern_board(s,q,h);}}}spine(s,q,h);head_(s,q,h);
     for(int i=0;i<q.castles.len();i+=1){castle(s,q,h,q.castles[i],i);}
     for(int i=0;i<q.floors.len();i+=1){floor_(s,q,h,q.floors[i]);for(int k=0;k<q.floors.len();k+=1){Floor a=q.floors[i];Floor b=q.floors[k];if(b.up_from>a.up_to+500&&b.from>a.from&&b.from<=a.to+200){bulkhead(s,q,h,b.from,a.up_to-20,b.up_from+20,-1);}if(b.up_to>a.up_from+500&&b.to>=a.from-200&&b.to<a.to&&b.from<a.from+1500){bulkhead(s,q,h,b.to,a.up_from-20,b.up_to+20,1);}}}
     for(int i=0;i<q.masts.len();i+=1){raise_(v.rig,q,q.masts[i]);stand(v.rig,q,h,q.masts[i]);}stays_up(v.rig,q,h);if(has_jibboom(q)){ahead(v.rig,q,h);}for(int i=0;i<q.sails.len();i+=1){sail_set(v.yards,v.cloth,q,h,i);}

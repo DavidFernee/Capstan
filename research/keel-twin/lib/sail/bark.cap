@@ -1,0 +1,130 @@
+// Digital twins: sail/bark. A square-sterned wooden ship of the 1700s, built as the yards of that day built her: a round tuck under a wing
+// transom, a counter that sweeps out above it, a stern with a row of round-headed windows under an arched taffrail, broad black wales with
+// their own sheer, channels low on her side with iron braces under them, and a rudder hung on straps that clasp the hull.
+//
+//   shape:new Moulds{...,counter:700}                          her counter reaches 700 thousandths of the overhang by the head of the black
+//   q.livery.bark=georgian(0x1D4A5E,0xD8A83A);                 the colour of her topsides aft and of her mouldings
+//
+// Laid out after a photograph of Endeavour's replica out of the water. The carvings are our own drawing of that kind of ornament, not copies.
+export struct Bark { int upper;int gilt;int black;int shutter;                     // colours
+    int wale_bow;int wale_mid;int wale_aft;int wale;                               // the lower edge of the wale at the stem, amidships and at the stern, and its breadth, mm above the water
+    int blue_from;int lights;int pitch;int sill;int head;                          // where the painted topside begins, along her; windows each side of the middle, how far apart, foot and top
+    int arch;int badge;int marks;int screws;int steps;int fenders;                 // how high the taffrail rises over the rail; middle of the quarter badge; the deepest draught mark, feet, or 0; where her propellers are, or 0; boarding steps; upright fenders
+}
+export Bark georgian(int upper,int gilt){return new Bark{upper:upper,gilt:gilt,black:0x17181B,shutter:0x7A2420,wale_bow:1050,wale_mid:380,wale_aft:1800,wale:860,blue_from:-9300,lights:2,pitch:900,sill:3140,head:4150,arch:760,badge:13350,marks:0,screws:0,steps:0,fenders:0};}
+export const int BLUE_FOOT=956;const int NEAR_RAIL=239;        // levels: where the painted topside ends below, aft and forward; both are edges of a strake
+const int COUNTER_TOP=2700;const int PANEL_TOP=3060;
+// ---- the side ----
+export int wale_at(Bark b,int t){int mid=4710;if(t<mid){int u=(mid-t)*1000/mid;return b.wale_mid+(b.wale_bow-b.wale_mid)*u/1000*u/1000;}int u=(t-mid)*1000/(10240-mid);return b.wale_mid+(b.wale_aft-b.wale_mid)*u/1000*u/1000;}
+export int side_coat(Tallship q,Bark b,Hull h,int l,int t){P3 p=shell_at(h,l,t,1,0);int up=p.y-wale_at(b,t);if(up>130&&up<b.wale-130){return b.black;}if(up<b.wale/2){return q.dress.low;}if(l<NEAR_RAIL){return b.upper;}if(l<BLUE_FOOT&&p.x>b.blue_from){return b.upper;}return q.dress.side;}
+int level_of(Hull h,int y,int t){int lo=0;int hi=7168;while(hi-lo>3){int c=(lo+hi)/2;if(shell_at(h,c,t,1,0).y>y){lo=c;}else{hi=c;}}return lo;}
+void wale_face(Soup s,int g,int mat,int rgb,int side,P3 a,P3 b,P3 c,P3 d,int u,int v){if(side<0){quad(s,g,mat,rgb,a,b,c,d,0,0,u,v);}else{quad(s,g,mat,rgb,b,a,d,c,0,0,u,v);}}
+void run_along(Soup s,Hull h,int level,int from,int to,int side,int rgb,int half,int high){List<P3> p=new List<P3>();int n=m_max((to-from)/230,2);for(int i=0;i<=n;i+=1){p.push(shell_at(h,level,from+(to-from)*i/n,side,-half/2));}sweep(s,PAINT,rgb,p,half,high);}
+export void bark_sides(Soup s,Tallship q,Bark b,Hull h){int n=56;for(int side=-1;side<=1;side+=2){
+    // Three strakes of wale, each proud of the planking, with the seams between them.
+    for(int k=0;k<3;k+=1){int g=group(s);for(int i=0;i<n;i+=1){List<P3> p=new List<P3>();for(int e=0;e<2;e+=1){int t=10240*(i+e)/n;int y=wale_at(b,t)+b.wale*k/3;int y1=y+b.wale/3-14;int l0=level_of(h,y,t);int l1=level_of(h,y1,t);p.push(shell_at(h,l0,t,side,-55));p.push(shell_at(h,l1,t,side,-55));p.push(shell_at(h,l0,t,side,10));p.push(shell_at(h,l1,t,side,10));}
+        // From outside with the bow to one's right, as on the starboard side: aft edge first.
+        int tint=shade_by(b.black,96+dice(k*7+i/9,side+3)*8/1023);wale_face(s,g,PAINT,tint,side,p[0],p[1],p[5],p[4],9,9);wale_face(s,0,PAINT,b.black,side,p[1],p[3],p[7],p[5],9,9);wale_face(s,0,PAINT,b.black,side,p[2],p[0],p[4],p[6],9,9);}}
+    int turn_=t_of_x(h,b.blue_from);run_along(s,h,BLUE_FOOT,turn_,10240,side,b.gilt,42,52);run_along(s,h,150,0,10240,side,b.gilt,34,40);run_along(s,h,NEAR_RAIL+60,0,turn_,side,b.gilt,38,46);
+    List<P3> fall=new List<P3>();for(int i=0;i<=4;i+=1){fall.push(shell_at(h,NEAR_RAIL+60+(BLUE_FOOT-NEAR_RAIL-60)*i/4,turn_+i*22,side,-20));}sweep(s,PAINT,b.gilt,fall,38,46);
+    List<P3> cap=new List<P3>();for(int i=0;i<=44;i+=1){cap.push(shell_at(h,40,10240*i/44,side,-40));}sweep(s,TIMBER,b.black,cap,110,62);
+    if(b.steps!=0){for(int i=0;i<9;i+=1){P3 a=planking_at(h,b.steps,900+i*270,side,50);if(a.y>rail_y(h,t_of_x(h,b.steps))-150){continue;}box(s,PAINT,b.shutter,a,230,42,62);}}
+    if(b.fenders!=0){for(int k=0;k<2;k+=1){int x=b.fenders+k*620;List<P3> p=new List<P3>();for(int i=0;i<=8;i+=1){int y=wale_at(b,t_of_x(h,x))+b.wale+60+(rail_y(h,t_of_x(h,x))-250-wale_at(b,t_of_x(h,x))-b.wale)*i/8;p.push(planking_at(h,x,y,side,50));}sweep(s,TIMBER,shade_by(q.dress.side,92),p,95,60);}}
+    badge_(s,q,b,h,side);if(b.marks>0){marked(s,q,b,h,side);}if(b.screws!=0){screw(s,b,h,side);}}
+}
+// A quarter badge: a small window in a carved shield, its two shutters thrown back.
+void badge_(Soup s,Tallship q,Bark b,Hull h,int side){int foot=shell_at(h,BLUE_FOOT,t_of_x(h,b.badge),side,0).y;Chisel k=new Chisel{s:s,q:q,h:h,on:flank(b.badge-900,foot-500,b.badge+900,foot-360,0),side:side,lift:62};int g=b.gilt;int m=900;
+    k.patch(PAINT,m-330,m+330,-480,520,0,20,g);k.patch(PAINT,m-210,m+210,-760,-480,0,20,g);k.patch(PAINT,m-230,m+230,520,680,0,20,g);k.patch(GLASS,m-170,m+170,-270,330,0,42,0x9FB4BC);
+    k.moulding(m-210,m+210,-300,80,0xE9E6DC);k.moulding(m-210,m+210,350,80,0xE9E6DC);k.upright(m-185,-300,350,60,0xE9E6DC);k.upright(m+185,-300,350,60,0xE9E6DC);k.upright(m,-270,330,34,0xE9E6DC);k.moulding(m-170,m+170,30,34,0xE9E6DC);
+    for(int e=-1;e<=1;e+=2){k.volute(m+e*270,560,170,1024-e*1024,e,g);k.volute(m+e*230,-560,150,1024-e*1024,-e,g);k.leaf(m+e*120,680,1024-e*420,330,g);k.leaf(m+e*140,-720,-1024+e*300,330,g);k.leaf(m+e*330,-420,-1024+e*500,260,g);
+        // The shutters stand out from her side on their hinges.
+        P3 a=k.at_(m+e*215,-300,50);P3 c=k.at_(m+e*215,350,50);P3 out_=p3(e*270,0,side*130);P3 a2=p_add(a,out_.x,out_.y,out_.z);P3 c2=p_add(c,out_.x,out_.y,out_.z);slab(s,b.shutter,a,a2,c2,c,p3(-e*26,0,side*30));}
+    k.leaf(m,690,1024,360,g);k.boss(m,620,95,g);k.boss(m,-640,105,g);k.volute(m+90,-1010,130,1024,-1,g);k.leaf(m-40,-860,-1500,330,g);
+}
+// A board with some thickness, from its four corners; deep: from one face to the other.
+void slab(Soup s,int rgb,P3 a,P3 b,P3 c,P3 d,P3 deep){List<P3> l=new List<P3>();l.push(a);l.push(b);l.push(c);l.push(d);List<P3> m=new List<P3>();for(int i=0;i<4;i+=1){m.push(p_add(l[i],deep.x,deep.y,deep.z));}P3 mid=p_add(p_mix(a,c,1,2),deep.x/2,deep.y/2,deep.z/2);
+    for(int i=0;i<4;i+=1){int j=(i+1)%4;P3 o=p_mix(l[i],m[j],1,2);outward_(s,0,PAINT,shade_by(rgb,88),l[i],l[j],m[j],m[i],p_add(o,o.x-mid.x,o.y-mid.y,o.z-mid.z),9,9);}
+    outward_(s,0,PAINT,rgb,a,b,c,d,p_add(a,-deep.x*9,-deep.y*9,-deep.z*9),9,9);outward_(s,0,PAINT,rgb,m[0],m[1],m[2],m[3],p_add(m[0],deep.x*9,deep.y*9,deep.z*9),9,9);}
+// Draught marks beside the sternpost, foot by foot above the keel; each figure stands on its own mark, six inches high.
+void marked(Soup s,Tallship q,Bark b,Hull h,int side){List<string> w=new List<string>();w.push("VII");w.push("VIII");w.push("IX");w.push("X");w.push("XI");w.push("XII");w.push("XIII");w.push("XIV");w.push("XV");w.push("XVI");
+    for(int i=0;i<w.len()&&i+7<=b.marks;i+=1){int y=(i+7)*3048/10-h.draft;int lo=curve8(h.post,level_of(h,y,10240));Chisel k=new Chisel{s:s,q:q,h:h,on:flank(lo-620,y+76,lo-20,y+76,0),side:side,lift:24};k.words(w[i],330,0,150,0x1E1F22);}}
+// One of a pair of propellers with its shaft and bracket, as the replica has them.
+void screw(Soup s,Bark b,Hull h,int side){int z=side*1650;int y=-h.draft+1150;P3 hub=p3(b.screws,y,z);P3 in_=p3(b.screws-3900,y+330,side*1380);tube(s,METAL,0x6A6048,in_,p_add(hub,-60,0,0),62,62,12,true);tube(s,BRASS,0x8E7A3E,p_add(hub,-150,0,0),p_add(hub,110,0,0),105,88,14,true);ball(s,BRASS,0x8E7A3E,p_add(hub,130,0,0),110,82,82);
+    P3 up=planking_at(h,b.screws-500,y+950,side,-40);P3 ring_=p_add(hub,-430,30,0);tube(s,METAL,0x7A7460,p_add(ring_,-170,0,0),p_add(ring_,130,0,0),115,115,14,true);P3 up2=planking_at(h,b.screws-500,y+300,side,-40);sheet_(s,0x7A7460,up,ring_);sheet_(s,0x7A7460,up2,ring_);
+    for(int i=0;i<3;i+=1){int a=300+i*4096/3;int g=group(s);List<P3> l=new List<P3>();for(int j=0;j<=6;j+=1){int r=90+j*87;int half=60+m_sin(j*2048/6)*210/16384;if(j>4){half=half*8/10;}int twist=(720-j*70);int c=m_cos(a);int d=m_sin(a);for(int e=-1;e<=1;e+=2){int along_=e*half*m_sin(twist)/16384*side;int over=e*half*m_cos(twist)/16384;l.push(p3(hub.x+along_,hub.y+(r*d+over*c)/16384,hub.z+(r*c-over*d)/16384));}}
+        for(int j=0;j<6;j+=1){int o=j*2;quad(s,g,BRASS,0x9A8444,l[o],l[o+1],l[o+3],l[o+2],0,0,9,9);quad(s,g+0,BRASS,0x9A8444,l[o+2],l[o+3],l[o+1],l[o],0,0,9,9);}}}
+void sheet_(Soup s,int rgb,P3 a,P3 b){List<P3> p=new List<P3>();p.push(a);p.push(b);sweep(s,METAL,rgb,p,120,34);}
+// ---- the stern ----
+// The face of the stern, a millimetres to starboard of the middle at a height: it bows outwards a little, and above the rail it leans on as it did below.
+export P3 stern_at(Hull h,int y,int a,int out_){int r=rail_y(h,10240);P3 e=shell_at(h,level_of(h,m_min(y,r),10240),10240,1,0);int half=m_max(e.z,200);int u=m_clamp(m_abs(a)*1000/half,0,1000);int low=rail_y(h,10240)*34/100;int swell=m_clamp((y-low)*190/900,0,190);int past_=0;if(y>r){past_=(y-r)*22/100;}return p3(e.x+past_+swell*(1000-u*u/1000)/1000+out_,y,-a);}
+int stern_half(Hull h,int y){int r=rail_y(h,10240);return shell_at(h,level_of(h,m_min(y,r),10240),10240,1,0).z;}
+// The outline of the taffrail: from the corner of the stern, k=0, over the top, 6, to the other corner, 12.
+P3 crown(Hull h,Bark b,int k,int in_,int out_){int r=rail_y(h,10240);int half=stern_half(h,r)+30;int c=m_cos(k*2048/12);int d=m_sin(k*2048/12);int squarer=m_isqrt(m_abs(c)*16384);if(c<0){squarer=-squarer;}int a=(half-in_)*((squarer+c)/2)/16384;int from=b.head+230;int y=from+(r+b.arch-from-in_)*m_isqrt(d*16384)/16384;return stern_at(h,y,a,out_);}
+export void bark_stern(Soup s,Tallship q,Bark b,Hull h){int top=rail_y(h,10240);int gilt=b.gilt;int foot=level_y(h,3,10240);int cols=14;int g=group(s);
+    // Boards across, white below the wing transom, black in the counter, painted above. Below, their edges meet the strakes of the planking.
+    List<int> ys=new List<int>();for(int j=15;j>12;j-=1){ys.push(shell_at(h,j*7168/30,10240,1,0).y);}ys.push(foot);int n=22;for(int j=1;j<=n;j+=1){ys.push(foot+(top-foot)*j/n);}
+    for(int j=0;j+1<ys.len();j+=1){int y0=ys[j];int y1=ys[j+1];int mid=(y0+y1)/2;int rgb=q.dress.low;if(mid>foot){rgb=b.black;}if(mid>COUNTER_TOP){rgb=b.upper;}int w0=stern_half(h,y0);int w1=stern_half(h,y1);
+        for(int i=0;i<cols;i+=1){int a0=w0*(2*i-cols)/cols;int a1=w0*(2*i+2-cols)/cols;int c0=w1*(2*i-cols)/cols;int c1=w1*(2*i+2-cols)/cols;quad(s,g,PAINT,shade_by(rgb,97+j%2*4),stern_at(h,y0,a0,0),stern_at(h,y0,a1,0),stern_at(h,y1,c1,0),stern_at(h,y1,c0,0),0,0,9,9);if(y0>=foot){quad(s,0,PAINT,q.dress.inside_,stern_at(h,y0,a1,-110),stern_at(h,y0,a0,-110),stern_at(h,y1,c0,-110),stern_at(h,y1,c1,-110),0,0,9,9);}}}
+    // Above that the painted board fills the arch, with the yellow of the taffrail round it and its own back.
+    P3 heart=stern_at(h,top,0,-6);for(int k=0;k<24;k+=1){P3 a=half_crown(h,b,k,0,-6);P3 c=half_crown(h,b,k+1,0,-6);tri(s,g,PAINT,b.upper,heart,0,0,a,9,0,c,9,9);tri(s,0,PAINT,q.dress.inside_,p_add(heart,-104,0,0),0,0,p_add(c,-104,0,0),9,9,p_add(a,-104,0,0),9,0);quad(s,0,TIMBER,b.black,a,p_add(a,-104,0,0),p_add(c,-104,0,0),c,0,0,9,9);}
+    int gt=group(s);for(int k=0;k<24;k+=1){List<P3> l=new List<P3>();for(int e=0;e<2;e+=1){l.push(half_crown(h,b,k+e,-20,0));l.push(half_crown(h,b,k+e,-20,95));l.push(half_crown(h,b,k+e,120,120));l.push(half_crown(h,b,k+e,300,95));l.push(half_crown(h,b,k+e,320,10));}for(int c=0;c<4;c+=1){int m=gt;if(c==0||c==3){m=0;}quad(s,m,PAINT,gilt,l[c],l[c+5],l[c+6],l[c+1],0,0,9,9);}}
+    for(int e=0;e<2;e+=1){List<P3> l=new List<P3>();for(int k=0;k<=24;k+=1){l.push(half_crown(h,b,k,30+e*240,115));}sweep(s,PAINT,gilt,l,30,34);}
+    List<P3> cap=new List<P3>();for(int k=0;k<=24;k+=1){cap.push(half_crown(h,b,k,-55,-30));}sweep(s,TIMBER,b.black,cap,120,40);
+    stern_mould(s,h,foot,30,60,gilt,0);stern_mould(s,h,COUNTER_TOP,45,58,gilt,0);stern_mould(s,h,PANEL_TOP-50,42,50,gilt,0);stern_mould(s,h,PANEL_TOP+40,58,40,gilt,0);stern_mould(s,h,b.head+170,60,52,gilt,-60);
+    // The corner between stern and side.
+    for(int e=-1;e<=1;e+=2){List<P3> l=new List<P3>();for(int k=0;k<=10;k+=1){int y=foot+(top-foot)*k/10;P3 p=stern_at(h,y,stern_half(h,y),0);p.z=p.z*e;l.push(p_add(p,-20,0,0));}sweep(s,PAINT,gilt,l,48,44);}
+    windows_(s,b,h);
+    Chisel k=new Chisel{s:s,q:q,h:h,on:aft(0,0,1000),side:-1,lift:24};
+    // Foliage in the arch: scrolls that climb from both sides to a shell in the middle, thick with leaves.
+    int base=b.head+470;int crown_=top+b.arch-430;for(int e=-1;e<=1;e+=2){for(int i=0;i<5;i+=1){int a=e*(330+i*400);int v=crown_-i*i*46;int r=200-i*13;int way=e*(i%2*2-1);k.volute(a,v-r/2,r,1024-way*1024,way,gilt);sprig(k,a+e*r*8/10,v-r,1024-e*(900+i*60),r*22/10,gilt);sprig(k,a-e*r*6/10,v-r*16/10,-1024+e*(500-i*40),r*21/10,gilt);k.volute(a+e*150,m_max(v-520+i*22,base-60),r*7/10,1024+way*1024,-way,gilt);}}
+    for(int i=-3;i<=3;i+=1){k.leaf(0,crown_-330,1024+i*290,560-m_abs(i)*30,gilt);k.leaf(0,crown_-300,1024+i*290+140,360,gilt);}k.boss(0,crown_-330,120,gilt);k.ring(0,crown_-330,165,46,gilt);
+    // Down each side a carved quarter-piece: a term under a leafed head, then a garland that follows the edge of the counter to the wale.
+    for(int e=-1;e<=1;e+=2){List<int> body=new List<int>();for(int i=0;i<=8;i+=1){int y=PANEL_TOP+60+(b.head+150-PANEL_TOP)*i/8;body.push(e*(stern_half(h,y)-120));body.push(y);body.push(nums("110 140 120 105 130 165 175 140 110")[i]);}k.ridge(body,190,gilt);k.lift=110;int hy=b.head+30;int ha=e*(stern_half(h,hy)-120);k.boss(ha,hy+90,135,gilt);for(int i=-2;i<=2;i+=1){k.leaf(ha,hy+110,1024+i*420,230,gilt);}k.boss(ha-60,hy-230,95,gilt);k.boss(ha+60,hy-230,95,gilt);
+        for(int i=0;i<5;i+=1){int y=hy-330-i*140;int a=e*(stern_half(h,y)-120);k.leaf(a,y,-1024-e*(420-i*30),270,gilt);k.leaf(a,y,-1024+e*(420-i*30),270,gilt);}k.volute(e*(stern_half(h,PANEL_TOP+150)-150),PANEL_TOP+160,170,1024,e,gilt);k.lift=30;
+        for(int i=0;i<7;i+=1){int y=PANEL_TOP-90-i*(PANEL_TOP-90-foot-60)/6;int a=e*(stern_half(h,y)-130);int r=165-i*8;k.volute(a,y,r,1024+(i%2*2-1)*900,e*(i%2*2-1),gilt);sprig(k,a+e*r/2,y,-1024-e*(500-i*20),r*2,gilt);sprig(k,a-e*r/2,y,-1024+e*(480-i*20),r*17/10,gilt);}}
+    // Two ports in the black of the counter, their lids lifted.
+    for(int e=-1;e<=1;e+=2){int y=foot+430;int a=e*900;P3 c=stern_at(h,y,a,16);quad(s,0,CLOTH,0x0B0A0A,stern_at(h,y-170,a-240,16),stern_at(h,y-170,a+240,16),stern_at(h,y+170,a+240,16),stern_at(h,y+170,a-240,16),0,0,9,9);P3 u=stern_at(h,y+185,a-270,20);P3 w=stern_at(h,y+185,a+270,20);slab(s,0x8E8C84,u,w,p_add(w,430,60,0),p_add(u,430,60,0),p3(0,45,0));tube(s,METAL,0x1C1D1F,p_add(c,430,240,0),stern_at(h,y+430,a,0),9,9,6,false);}
+}
+// Three leaves from one root, the middle one longest, over a small boss.
+void sprig(Chisel k,int a,int v,int turn_,int long_,int rgb){for(int i=-1;i<=1;i+=1){k.leaf(a,v,turn_+i*330,long_*(100-m_abs(i)*26)/100,rgb);}k.leaf(a,v,turn_-160,long_*60/100,rgb);k.boss(a,v,long_*13/100,rgb);}
+P3 half_crown(Hull h,Bark b,int k,int in_,int out_){if(k%2==0){return crown(h,b,k/2,in_,out_);}P3 a=crown(h,b,k/2,in_,out_);P3 c=crown(h,b,k/2+1,in_,out_);P3 m=p_mix(a,c,1,2);P3 p=crown(h,b,m_clamp(k/2-1,0,12),in_,out_);P3 n=crown(h,b,m_clamp(k/2+2,0,12),in_,out_);if(k<2||k>21){return m;}return p3(m.x,m.y+(m.y*2-p.y-n.y)/16,m.z+(m.z*2-p.z-n.z)/16);}
+void stern_mould(Soup s,Hull h,int y,int half,int high,int rgb,int short_){int w=stern_half(h,y)+short_;List<P3> l=new List<P3>();for(int i=0;i<=14;i+=1){l.push(stern_at(h,y,w*(i-7)/7,half/2));}sweep(s,PAINT,rgb,l,half,high);}
+// Round-headed windows, white framed, with a shutter hinged above each and swung up out of the way. The middle is blind: the rudder's trunk is behind it.
+void windows_(Soup s,Bark b,Hull h){int white=0xECE9E0;int w=255;int spring=b.head-w;
+    for(int i=-b.lights;i<=b.lights;i+=1){int a=i*b.pitch;if(i==0){continue;}
+        List<P3> edge=new List<P3>();edge.push(stern_at(h,b.sill,a-w,34));for(int k=0;k<=12;k+=1){edge.push(stern_at(h,spring+w*m_sin(k*2048/12)/16384,a-w*m_cos(k*2048/12)/16384,34));}edge.push(stern_at(h,b.sill,a+w,34));edge.push(edge[0]);
+        P3 mid=stern_at(h,(b.sill+b.head)/2,a,10);int g=group(s);for(int k=0;k+1<edge.len();k+=1){tri(s,g,GLASS,0x8FA6B0,mid,0,0,p_add(edge[k+1],-24,0,0),9,0,p_add(edge[k],-24,0,0),9,9);}sweep(s,PAINT,white,edge,44,40);
+        for(int k=-1;k<=1;k+=2){tube(s,PAINT,white,stern_at(h,b.sill,a+k*w/3,24),stern_at(h,b.head-50,a+k*w/3,24),15,15,6,false);}for(int k=1;k<4;k+=1){int y=b.sill+(spring-b.sill)*k/3;tube(s,PAINT,white,stern_at(h,y,a-w,24),stern_at(h,y,a+w,24),15,15,6,false);}
+        P3 u=stern_at(h,b.head+90,a-w-25,60);P3 v=stern_at(h,b.head+90,a+w+25,60);slab(s,b.shutter,u,v,p_add(v,1000,130,0),p_add(u,1000,130,0),p3(0,48,0));for(int e=-1;e<=1;e+=2){tube(s,METAL,0x1C1D1F,p_add(p_mix(u,v,2+e,4),-10,-14,0),p_add(p_mix(u,v,2+e,4),900,102,0),17,17,6,true);}
+        rope(s,p_add(p_mix(u,v,1,2),960,170,0),stern_at(h,b.head+900,a*9/10,40),9,0,RUNNING);}
+    // Small gilt pilasters, a drop of leaves on each.
+    for(int i=-b.lights-1;i<=b.lights;i+=1){int a=i*b.pitch+b.pitch/2;List<P3> l=new List<P3>();for(int k=0;k<=9;k+=1){P3 p=stern_at(h,b.sill+40+(b.head-b.sill-60)*k/9,a,36);l.push(p);ball(s,PAINT,b.gilt,p,46,62,nums("38 55 44 62 48 66 50 70 58 80")[k]);}sweep(s,PAINT,b.gilt,l,26,34);if(i==-1||i==0){continue;}}
+}
+// A great iron lantern on the taffrail, eight-sided, black.
+export void great_lantern(Soup s,Bark b,Hull h,int a){int top=rail_y(h,10240)+b.arch;P3 o=stern_at(h,top-60,a,0);int k=b.black;tube(s,METAL,k,p_add(o,-60,-120,0),p_add(o,260,300,0),34,28,8,true);P3 c=p_add(o,260,300,0);tube(s,METAL,k,c,p_add(c,0,90,0),70,170,8,true);tube(s,GLASS,0xB9C4C4,p_add(c,0,90,0),p_add(c,0,640,0),165,235,8,false);for(int i=0;i<8;i+=1){int e=i*512;tube(s,METAL,k,p_add(c,172*m_cos(e)/16384,90,172*m_sin(e)/16384),p_add(c,242*m_cos(e)/16384,640,242*m_sin(e)/16384),17,17,6,false);}tube(s,METAL,k,p_add(c,0,640,0),p_add(c,0,690,0),275,275,8,true);tube(s,METAL,k,p_add(c,0,690,0),p_add(c,0,880,0),250,90,8,true);tube(s,METAL,k,p_add(c,0,880,0),p_add(c,0,980,0),80,105,8,true);}
+// ---- the rudder ----
+// White to the counter and black above, where its head goes up through; five straps reach forward along the hull and aft across the blade.
+export void bark_rudder(Soup s,Tallship q,Bark b,Hull h){int foot=-h.draft;int turn_=level_y(h,3,10240);int in_=turn_+1050;int white=q.dress.low;List<int> ys=new List<int>();ys.push(foot);ys.push(foot/2);ys.push(0);ys.push(turn_);ys.push(in_);
+    for(int i=0;i+1<ys.len();i+=1){int y0=ys[i];int y1=ys[i+1];int rgb=white;if(i==3){rgb=b.black;}P3 a=post_(h,y0);P3 c=post_(h,y1);
+        box4(s,rgb,p_add(a,-60,0,0),p_add(a,150,0,0),p_add(c,150,0,0),p_add(c,-60,0,0),120);                              // the sternpost
+        box4(s,rgb,p_add(a,185,0,0),p_add(a,185+blade(h,y0),0,0),p_add(c,185+blade(h,y1),0,0),p_add(c,185,0,0),80);}
+    for(int i=0;i<5;i+=1){int y=foot+nums("2 5 8 11 13")[i]*3048/10+228;P3 a=post_(h,y);for(int e=-1;e<=1;e+=2){List<P3> l=new List<P3>();int x1=a.x+185+blade(h,y)*86/100;l.push(p3(x1,y+70,e*92));l.push(p3(a.x+170,y,e*92));l.push(p3(a.x-60,y,e*132));sweep(s,METAL,0x3A302A,l,16,48);List<P3> m=new List<P3>();m.push(p3(a.x-20,y,e*132));for(int j=1;j<=5;j+=1){P3 p=planking_at(h,a.x-j*260,y-j*6,e,18);if(m_abs(p.z)<132){p.z=e*132;}m.push(p);}sweep(s,METAL,0x3A302A,m,14,48);}tube(s,METAL,0x3A302A,p3(a.x+168,y-90,0),p3(a.x+168,y+90,0),62,62,10,true);}}
+P3 post_(Hull h,int y){int l=level_of(h,m_min(y,level_y(h,3,10240)),10240);return p3(curve8(h.post,m_clamp(l,3072,7168))+m_max(y-level_y(h,3,10240),0)*6/100,y,0);}
+int blade(Hull h,int y){int up=m_clamp((y+h.draft)*1000/m_max(level_y(h,3,10240)+h.draft,1),0,1000);return h.draft*36/100*(1000-up*56/100)/1000;}
+void box4(Soup s,int rgb,P3 a,P3 b,P3 c,P3 d,int half){quad(s,0,PAINT,rgb,p_add(b,0,0,-half),p_add(a,0,0,-half),p_add(d,0,0,-half),p_add(c,0,0,-half),0,0,9,9);quad(s,0,PAINT,rgb,p_add(a,0,0,half),p_add(b,0,0,half),p_add(c,0,0,half),p_add(d,0,0,half),0,0,9,9);quad(s,0,PAINT,rgb,p_add(b,0,0,half),p_add(b,0,0,-half),p_add(c,0,0,-half),p_add(c,0,0,half),0,0,9,9);quad(s,0,PAINT,rgb,p_add(a,0,0,-half),p_add(a,0,0,half),p_add(b,0,0,half),p_add(b,0,0,-half),0,0,9,9);}
+// ---- her channels and tops ----
+const int CHANNEL=700;const int CHANNEL_WIDE=430;
+// The upper of the two blocks of a shroud set up on a channel low on the side.
+export P3 low_deadeye(Hull h,int x,int side){int t=t_of_x(h,x);P3 p=shell_at(h,CHANNEL,t,side,-CHANNEL_WIDE+70);int rail=m_abs(shell_at(h,0,t,side,0).z)+240;return p3(x,p.y+225,side*m_max(m_abs(p.z),rail));}
+export void channel_(Soup s,Bark b,Hull h,Stick m,int gap){for(int side=-1;side<=1;side+=2){int n=8;int from=m.x-120;int to=m.x+280+(m.shrouds-1)*gap;List<P3> in_=new List<P3>();List<P3> out_=new List<P3>();for(int i=0;i<=n;i+=1){int x=from+(to-from)*i/n;P3 d=low_deadeye(h,x,side);P3 w=planking_at(h,x,d.y-225,side,-30);in_.push(p3(x,d.y-225,w.z));int reach=80;if(i==0||i==n){reach=20;}out_.push(p3(x,d.y-225,d.z+side*reach));}
+        for(int i=0;i<n;i+=1){for(int k=-1;k<=1;k+=2){P3 away=p_add(in_[i],0,k*9000,0);outward_(s,0,PAINT,b.gilt,p_add(in_[i],0,k*45,0),p_add(in_[i+1],0,k*45,0),p_add(out_[i+1],0,k*45,0),p_add(out_[i],0,k*45,0),away,9,9);}outward_(s,0,PAINT,b.gilt,p_add(out_[i],0,-45,0),p_add(out_[i+1],0,-45,0),p_add(out_[i+1],0,45,0),p_add(out_[i],0,45,0),p_add(out_[i],0,0,side*9000),9,9);}
+        for(int e=0;e<=n;e+=n){int k=1;if(e==0){k=-1;}outward_(s,0,PAINT,b.gilt,p_add(in_[e],0,-45,0),p_add(out_[e],0,-45,0),p_add(out_[e],0,45,0),p_add(in_[e],0,45,0),p_add(in_[e],k*9000,0,0),9,9);}
+        // Iron braces under it, and a chain from each block down to the side.
+        for(int i=0;i<=m.shrouds/2;i+=1){int x=from+200+(to-from-400)*i/m_max(m.shrouds/2,1);P3 d=low_deadeye(h,x,side);P3 f=planking_at(h,x,d.y-225-620,side,25);tube(s,METAL,0x1A1B1E,p3(x,d.y-275,d.z-side*20),f,22,22,8,true);ball(s,METAL,0x1A1B1E,f,45,45,30);}
+        for(int i=0;i<m.shrouds;i+=1){P3 d=low_deadeye(h,m.x+120+i*gap,side);P3 f=planking_at(h,d.x+40,d.y-225-760,side,30);rope(s,p_add(d,0,-240,side*30),f,15,0,0x1A1B1E);}}}
+// A rail across the after side of a top, breast high: three bars on four posts.
+export void top_rail(Soup s,P3 o,int r){int rgb=0x7A3626;int x=r*60/100;for(int k=0;k<4;k+=1){int z=r*(2*k-3)*28/100;tube(s,TIMBER,rgb,p_add(o,x,0,z),p_add(o,x,980,z),34,34,8,true);}for(int j=0;j<3;j+=1){tube(s,TIMBER,rgb,p_add(o,x,320+j*330,-r*86/100),p_add(o,x,320+j*330,r*86/100),28,28,8,true);}}
+// The colour of the knee of the head at a height: it carries on what the side beside it has.
+export int knee_coat(Tallship q,int y){if(let b=q.livery.bark){if(y<b.wale_bow){return q.dress.low;}if(y<b.wale_bow+b.wale){return b.black;}}return q.dress.side;}
+// Four corners, turned so that their face looks towards a place.
+void outward_(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,P3 towards,int u,int v){P3 n=p_unit(p_cross(p_unit(p_sub(c,a)),p_unit(p_sub(d,b))));P3 e=p_unit(p_sub(towards,a));if(n.x/64*(e.x/64)+n.y/64*(e.y/64)+n.z/64*(e.z/64)>=0){quad(s,g,mat,rgb,a,b,c,d,0,0,u,v);}else{quad(s,g,mat,rgb,b,a,d,c,0,0,u,v);}}

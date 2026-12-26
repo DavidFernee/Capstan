@@ -19,7 +19,7 @@ export enum Carving {
     Panes(Board on,int from,int to,int high,int n,int rgb), Hind(Board on,int a,int v,int high,int rgb), Frame(Board on,int from,int to,int low,int high,int rgb)
 }
 // ---- where a piece lies ----
-struct Chisel { Soup s;Tallship q;Hull h;Board on;int side;int lift;
+export struct Chisel { Soup s;Tallship q;Hull h;Board on;int side;int lift;
     P3 at_(int a,int v,int out_){int up=out_+self.lift;match(self.on){
         case Flank(x0,y0,x1,y1,sag){int long_=m_max(x1-x0,1);int u=a*1000/long_;return beside(self.q,self.h,x0+a,y0+(y1-y0)*u/1000-sag*u/250*(1000-u)/1000+v,self.side,up);}
         case Aft(y,arch,half){int k=a*1000/half;return abaft(self.q,self.h,y-arch*k/1000*k/1000+v,a,up);}
@@ -72,7 +72,7 @@ struct Chisel { Soup s;Tallship q;Hull h;Board on;int side;int lift;
 P3 beside(Tallship q,Hull h,int x,int y,int side,int out_){int r=rail_y(h,t_of_x(h,x));if(y>r){for(int i=0;i<q.castles.len();i+=1){Castle c=q.castles[i];if(x>=c.from-20&&x<=c.to+20){P3 p=wall_(h,c,x,m_clamp((y-r)*1000/m_max(castle_top(c,x)-r,1),0,1200),1000,side,-out_);return p3(x,y,p.z);}}}
     P3 p=planking_at(h,x,m_min(y,r),side,out_);return p3(x,y,side*m_max(m_abs(p.z),110+out_));}
 // On her stern, a millimetres to starboard of the middle: flat, or round a counter.
-P3 abaft(Tallship q,Hull h,int y,int a,int out_){if(!counter_round(q)){return p3(counter(q,h,y).x+30+out_,y,-a);}
+P3 abaft(Tallship q,Hull h,int y,int a,int out_){if(let _b=q.livery.bark){return stern_at(h,y,a,out_);}if(!counter_round(q)){return p3(counter(q,h,y).x+30+out_,y,-a);}
     int lo=0;int hi=4000;while(hi-lo>4){int m=(lo+hi)/2;if(shell_at(h,m,10240,1,0).y>y){lo=m;}else{hi=m;}}P3 e=shell_at(h,lo,10240,1,0);int reach=(e.z+past(h,lo))*785/1000;return p3(round_at(h,lo,-a*1024/m_max(reach,1),out_).x,y,round_at(h,lo,-a*1024/m_max(reach,1),out_).z);}
 // Capitals that keel-k7's name boards have not needed yet.
 int capital(List<Stroke> l,string ch){int T=158;int t=62;

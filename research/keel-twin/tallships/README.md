@@ -82,6 +82,8 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
    An iron ship sets `plated`, and gets lapped plates, a round counter, open rails and more backstays from `../lib/sail/iron.cap`.
    Jibbooms, open tops and the knee of the head come from `../lib/sail/rigged.cap`, panelled houses and the binnacle from `../lib/sail/joinery.cap`.
    For gilding, `livery.carve` lays scrolls, names, windows and panels on her side or stern (`../lib/sail/carving.cap`); figureheads are in `../lib/sail/figureheads.cap`.
+   A square-sterned wooden ship of the 1700s takes `counter` in her moulds and `livery.bark=georgian(...)` (`../lib/sail/bark.cap`): round tuck, counter, arched and
+   carved stern, wales with their own sheer, low channels, hung rudder. `tallship_photo SHIP 21` to `24` stand any ship on a slip, sails stowed, to hold against a dry-dock photograph.
    `tallship_photo SHIP 9` or `19` looks at the bow, `20` at the stern.
 7. **Run the checks and look at her.** Every ship in `fleet.cap` is held to her printed figures automatically.
 
