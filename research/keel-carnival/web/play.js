@@ -12,20 +12,20 @@ class Rules {
 // What there is to do. seats: which places can be had; lens: how wide the eye sees at first.
 const DO = {
   train: { name: 'Scenic Railway', say: 'Front seat, 967 metres of timber', seats: [0, 10, 18] }, brakeman: { name: 'Be the brakeman', say: 'You hold the only brake', seats: [0] }, wheel: { name: 'Ferris wheel', say: 'Twenty metres up', seats: [8] }, chairs: { name: 'Flying chairs', say: 'Swung out over the paths', seats: [0, 16] },
-  ship: { name: 'Swinging ship', say: 'The back row goes highest', seats: [13, 29, 1] }, gallopers: { name: 'Gallopers', say: 'Horses and an organ', seats: [0, 9, 18] }, dodgems: { name: 'Dodgems', say: 'You drive', seats: [0] }, ghost: { name: 'Ghost train', say: 'Something is in there', seats: [0] }, foot: { name: 'Walk about', say: 'And buy fairy floss', seats: [0] } };
+  ship: { name: 'Swinging ship', say: 'The back row goes highest', seats: [13, 29, 1] }, gallopers: { name: 'Gallopers', say: 'Horses and an organ', seats: [0, 9, 18] }, dodgems: { name: 'Dodgems', say: 'You drive', seats: [0] }, ghost: { name: 'Ghost train', say: 'Something is in there', seats: [0] }, foot: { name: 'Walk about', say: FLOSS ? 'And buy fairy floss' : 'Among the crowd', seats: [0] } };
 const G = window.G = { hour: 'dusk', me: null, yaw: 0, tip: 0, lens: 1.05, brake: 0, keys: new Set(), stick: [0, 0], wait: 0, t: 0, seat: 0, x: 0, z: 0, went: 0, scale: small ? .8 : 1, sound: new Sound(), floss: null, over: 0 };
 const tell = (s, long = 5) => { $('tell').textContent = s; $('tell').hidden = !s; G.tell = long; };
 
 function choose(kind, seat = 0) {
   const me = G.me = { kind, i: DO[kind].seats[seat % DO[kind].seats.length], t: 0 }; G.seat = seat; G.yaw = 0; G.tip = { foot: 0, dodgems: -.16, gallopers: -.12, wheel: -.10 }[kind] ?? -.04; G.lens = innerWidth < innerHeight ? 1.25 : 1.05; G.best = 0; G.brake = 0; if (kind !== 'foot') G.floss = null; const e = G.rules.e;
   const fresh = { train: 0, brakeman: 0, wheel: 1, chairs: 2, ship: 3, gallopers: 4 }[kind]; if (fresh !== undefined && !G.keep) e.c_fresh(fresh); G.keep = false; G.off = 3.2;
-  if (kind === 'foot') { [G.x, G.z] = G.park.apart(1.5, 15, BODY); G.yaw = Math.PI / 2; tell(touch ? 'Left thumb walks, right thumb looks. The floss stall is ahead on the left.' : 'W A S D to walk, drag to look. The floss stall is ahead on the left.'); }
+  if (kind === 'foot') { [G.x, G.z] = G.park.apart(1.5, 15, BODY); G.yaw = Math.PI / 2; tell(touch ? 'Left thumb walks, right thumb looks.' : 'W A S D to walk, drag to look.'); }
   else tell({ train: 'Hold on.', brakeman: touch ? 'Pull the lever down to brake. Roll into the platform slowly enough to stop at the mark.' : 'Hold space to brake. Roll into the platform slowly enough to stop at the mark.', dodgems: touch ? 'Left thumb: up for power, sideways to steer.' : 'W for power, A and D to steer.' }[kind] || '');
   $('start').hidden = true; $('play').hidden = false; $('play').dataset.kind = kind; $('seat').hidden = DO[kind].seats.length < 2; $('lever').hidden = kind !== 'brakeman'; $('thumb').hidden = !(touch && (kind === 'foot' || kind === 'dodgems')); $('name').textContent = DO[kind].name; G.sound.start(); buttons();
 }
 function menu() { G.me = null; $('start').hidden = false; $('play').hidden = true; tell(''); }
 function hour(h) { G.hour = h; G.paint.hour(h); for (const b of document.querySelectorAll('[data-hour]')) b.setAttribute('aria-pressed', b.dataset.hour === h); $('time').textContent = { day: 'Day', dusk: 'Dusk', night: 'Night' }[h]; }
-function near_stall() { return G.me && G.me.kind === 'foot' && Math.hypot(G.x - 15, G.z - 25.2) < 3; }
+function near_stall() { return FLOSS && G.me && G.me.kind === 'foot' && Math.hypot(G.x - 15, G.z - 25.2) < 3; }
 function buttons() { const f = G.floss; $('buy').hidden = !(near_stall() && !f); $('bite').hidden = !f; if (f) $('bite').textContent = f.eaten >= .995 ? 'Bin the stick' : 'Bite'; }
 function bite() { const f = G.floss; if (!f) return; if (f.eaten >= .995) { G.floss = null; buttons(); return; } if (f.t >= 0) return; f.t = 0; f.from = f.eaten; }
 
