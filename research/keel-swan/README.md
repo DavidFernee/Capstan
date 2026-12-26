@@ -14,10 +14,12 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **The theatre** is the Regent in Melbourne as it was in 1929, before the fire of 1945, from `research/keel-twin` (`theatre_export`).
   It is read from tables beside the program. They are 44 MB and are not kept here. Without them the stage stands by itself.
 
-- **Her build** (`dancing_body` and `dancers_back` in `lib/dancer.cap`) is a ballet dancer's and not an athlete's. It is held against tapes of
+- **Her build** is the shared `dancer_of` of keel-athletes, a ballet dancer's and not an athlete's. It is held against tapes of
   professionals, not against any one dancer: ten women of the Cuban National Ballet ([Apunts 13135384](https://www.apunts.org/en-download-pdf-13135384)) and
-  thirty of the Croatian ([Hrčak 44645](https://hrcak.srce.hr/file/44645)). Before that she was 86 to 91 cm round under the arms, where the Cuban dancers have
-  76.7 (spread 1.9) and are 3 cm shorter. Now she is 76 at the armpit and 81 where the breast is, and 61 round the waist, where they have 60.7.
+  thirty of the Croatian ([Hrčak 44645](https://hrcak.srce.hr/file/44645)). She is 81 cm round the chest where they have 76.7, 60 round the waist (60.7),
+  87 round the hips (83.9), 49 round the thigh (48.1) and 33.8 round the calf (33.6 and 34.2), which bunches to 35.1 on her toes.
+- **Her proportions in the costume** were set by watching the Royal Ballet's and the Dutch National Ballet's *Dying Swan* (26 December 2026, by eye, nothing of them kept):
+  the skirt is sewn just under the waist and falls as a bell to 55 hundredths of her height, feathers cover two thirds of it, and net shows at the hem.
 - **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
 - **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
@@ -73,4 +75,7 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. The hands are not kept off her face or each other.
 - The seams of the bodice do not end in points and it has no hooks.
+- The edge of the bodice stands about a centimetre off her skin under the arms. In the professionals' it lies close.
+- The feathers are short and stiff, where a real tutu's are long and soft.
+- Her skin is pale and flat under the lamps, and her face looks worried at rest.
 - It is not photorealistic.
