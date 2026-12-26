@@ -1,0 +1,44 @@
+// Keel athletes: by sport. What each sport's players are built like, set so that a tape round them finds what it found round real ones.
+//
+//   Physique b=built_for(IN_SPRINTING,Grown.Man,7);        the seventh of a list of sprinters: nobody else's build, and like a sprinter's
+//   if(taped_players(IN_SWIMMING,Grown.Woman)){...}        whether players of that sport and sex were measured, or this is our estimate
+//
+// Height, weight and girths are the averages of published players (README, Sources); they were not copied from any one person. The size of each group of muscles was then found by fitting:
+// what makes the tape round chest, arm, thigh, calf and hip agree. So these are sizes that explain the tape, and not measured muscles.
+export const int IN_SOCCER=0;export const int IN_SWIMMING=1;export const int IN_CRICKET=2;export const int IN_HOCKEY=3;export const int IN_BASKETBALL=4;export const int IN_SPRINTING=5;export const int IN_DISTANCE=6;export const int IN_GYMNASTICS=7;export const int IN_LIFTING=8;export const int IN_ROAD_CYCLING=9;export const int IN_WATER_POLO=10;export const int IN_ROWING=11;export const int SPORTS_BUILT=12;
+export string sport_built(int s){if(s==IN_SOCCER){return "soccer";}if(s==IN_SWIMMING){return "swimming";}if(s==IN_CRICKET){return "cricket";}if(s==IN_HOCKEY){return "hockey";}if(s==IN_BASKETBALL){return "basketball";}if(s==IN_SPRINTING){return "sprinting";}if(s==IN_DISTANCE){return "distance running";}if(s==IN_GYMNASTICS){return "gymnastics";}if(s==IN_LIFTING){return "lifting";}if(s==IN_ROAD_CYCLING){return "road cycling";}if(s==IN_ROWING){return "rowing";}return "water polo";}
+export bool taped_players(int s,Grown k){bool w=k==Grown.Woman;if(w){return s==IN_SOCCER||s==IN_DISTANCE||s==IN_LIFTING||s==IN_WATER_POLO||s==IN_ROWING;}return s!=IN_WATER_POLO;}
+// The average player. tall, kg, age, muscle, fat, shoulder, legs; then chest and back, arms, seat, thighs, calves, thousandths.
+struct Made_for_ { int tall;int kg;int age;int muscle;int fat;int shoulder;int legs;int chest;int arms;int seat;int thighs;int calves; }
+Made_for_ m4_(int tall,int kg,int age,int muscle,int fat,int shoulder,int legs,int chest,int arms,int seat,int thighs,int calves){return new Made_for_{tall:tall,kg:kg,age:age,muscle:muscle,fat:fat,shoulder:shoulder,legs:legs,chest:chest,arms:arms,seat:seat,thighs:thighs,calves:calves};}
+Made_for_ man_for_(int s){
+    if(s==IN_SOCCER){return m4_(1839,79,24,620,123,199,522,700,998,973,993,930);}
+    if(s==IN_SWIMMING){return m4_(1835,79,21,600,239,214,516,650,1243,1340,1105,1046);}
+    if(s==IN_ROWING){return m4_(1821,75,27,620,180,206,523,650,1267,1397,1117,1081);}
+    if(s==IN_CRICKET){return m4_(1840,84,25,635,336,200,522,700,1105,1199,1025,901);}
+    if(s==IN_HOCKEY){return m4_(1816,82,23,670,338,200,520,808,1173,1204,1100,936);}
+    if(s==IN_BASKETBALL){return m4_(1939,89,24,600,170,202,530,1000,1059,1000,1126,1041);}
+    if(s==IN_SPRINTING){return m4_(1827,76,22,600,70,199,527,700,1105,1386,1229,1100);}
+    if(s==IN_DISTANCE){return m4_(1773,65,23,430,90,197,526,700,1015,1301,1085,1020);}
+    if(s==IN_GYMNASTICS){return m4_(1662,66,21,740,206,214,514,850,1248,1310,1133,1044);}
+    if(s==IN_LIFTING){return m4_(1758,78,26,850,250,210,518,950,1331,1000,1132,1031);}
+    if(s==IN_ROAD_CYCLING){return m4_(1760,65,27,400,103,196,524,700,1000,700,776,889);}
+    return m4_(1840,90,24,680,330,211,518,860,1130,1130,1060,960);}
+Made_for_ woman_for_(int s){
+    if(s==IN_SOCCER){return m4_(1692,62,25,460,358,187,520,700,1023,1018,1064,980);}
+    if(s==IN_DISTANCE){return m4_(1611,50,25,310,256,187,522,783,1072,1050,1168,1075);}
+    if(s==IN_LIFTING){return m4_(1647,60,26,600,440,195,517,950,1409,1000,1240,1100);}
+    if(s==IN_ROWING){return m4_(1699,62,28,500,340,194,519,650,1266,1395,1134,1112);}
+    if(s==IN_WATER_POLO){return m4_(1716,68,23,610,411,198,517,650,1316,1513,1322,1060);}
+    // not measured: a woman's own size, with half of what the men's sport does to each muscle
+    Made_for_ m=man_for_(s);return m4_(m.tall-125,(m.tall-125)*(m.tall-125)/1000*(m.kg*1000000/(m.tall*m.tall/1000)*93/100)/1000000,m.age,m_max(m.muscle*82/100,300),m_clamp(180+m.fat*70/100,230,480),m.shoulder-11,m.legs-3,(m.chest+800)/2,(m.arms+1050)/2,(m.seat+1000)/2,(m.thighs+1050)/2,(m.calves+990)/2);}
+// Those who pull themselves, a bar or an oar have a broad back over a chest no bigger than others', and most of them full shoulders: thousandths, of the back and then the
+// shoulders, for men and women alike; nought is what the sizes above say. How much is ours, held only by what a tape finds round the chest.
+int back_of_(int s){if(s==IN_SWIMMING||s==IN_ROWING){return 1300;}if(s==IN_LIFTING){return 1250;}if(s==IN_GYMNASTICS||s==IN_WATER_POLO){return 1200;}return 0;}
+int shoulders_of_(int s){if(s==IN_SWIMMING||s==IN_GYMNASTICS){return 1300;}if(s==IN_LIFTING){return 1250;}if(s==IN_WATER_POLO){return 1230;}if(s==IN_ROWING){return 1150;}return 0;}
+// One of a list, by number; 0 is the average player.
+export Physique built_for(int s,Grown k,int n){Made_for_ m=man_for_(s);if(k==Grown.Woman){m=woman_for_(s);}int apart=1;if(n==0){apart=0;}
+    int tall=m.tall+apart*scatter_(n,31,58);int bmi=m.kg*10000000/(m.tall*m.tall/1000)/1000+apart*scatter_(n,32,11);Physique b=adult_of(k,tall,(bmi*tall/1000*tall/1000+5)/10,m.age+apart*m_abs(scatter_(n,33,4))).trained(m_clamp(m.muscle+apart*scatter_(n,34,60),200,950));
+    b.fat=m_clamp(m.fat+apart*scatter_(n,35,60),60,2000);b.shoulder=m.shoulder+apart*scatter_(n,36,3);b.legs=m.legs+apart*scatter_(n,37,5);b.hip+=apart*scatter_(n,38,3);if(n>0){b.own=n+1;}
+    b.shares=new List<int>(MUSCLES_,1000);b.shares[M_BACK]=m_max(m.chest,850);b.shares[M_CHEST]=m.chest;b.shares[M_BICEPS]=m.arms;b.shares[M_TRICEPS]=m.arms;b.shares[M_SHOULDERS]=(m.arms+1000)/2;b.shares[M_FOREARMS]=(m.arms+1000)/2;b.shares[M_GLUTES]=m.seat;b.shares[M_THIGHS]=m.thighs;b.shares[M_HAMS]=m.thighs;b.shares[M_CALVES]=m.calves;
+    if(back_of_(s)>0){b.shares[M_BACK]=back_of_(s);b.shares[M_SHOULDERS]=shoulders_of_(s);if(k==Grown.Woman){b.shares[M_SHOULDERS]-=30;}}return b;}

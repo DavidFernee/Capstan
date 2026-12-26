@@ -17,4 +17,10 @@
   `lib/brawn` gives each muscle of the leg, hip, waist and arm its force, length, speed and lever from published studies,
   scaled to the person, for movement made by muscles. A deep breath straightens the back and lifts
   the shoulders, and a shirt goes with it. A muscle stands out by how hard it pulls, as scans found.
+  Veins of the arm run up it from the hand, join as counts on 1,602 people found, and surface for a
+  few centimetres at a time; nobody has another's. The wrist has a half-millimetre mesh of its own
+  that joins forearm and palm, and no longer bulges when bent.
+  Thighs no longer narrow above the knee: their muscles run down to it. `male_dancer_of` joins
+  `dancer_of`, both long and even in the leg and held to measured dancers. `lib/bysport` builds
+  players of twelve sports to published girths, and says which are estimates.
   `research/keel-athletes/`, Capstan only. The language is unchanged.

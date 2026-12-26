@@ -13,8 +13,9 @@ export struct Limb_ { Clay c;At_ f;int s;int g;int len;int h;           // s: 1 
     int full(int belly,int more,int now){return self.r(belly)*now/1000+self.r(more)*(now-1000)/1000;}
     void works(int x1,int y1,int z1,int r1,int x2,int y2,int z2,int r2,int belly,int more,int now){self.c.bar(self.at_(x1,y1,z1),self.at_(x2,y2,z2),self.r(r1),self.r(r2),self.full(belly,more,now));}
 }
-// How much room a body takes up, in cubic centimetres, its head allowed for.
-export int volume_of(Physique b){Clay q=body_clay(b,rigged(b,standing_pose()));Cast s=q.mould(320,0,p3(-34000,-1600,-18000),p3(34000,70000,18000));return s.f.volume(0,-1)+b.head*b.head*b.head/2650;}
+// How much room a body takes up, in cubic centimetres, its head allowed for. Its hands go by its height (94 parts of a woman's height cubed in a
+// million, 123 of a man's, from eight of them made): making the fine ones each time took two thirds of the work, for less than two parts in a thousand of the answer.
+export int volume_of(Physique b){Clay q=body_clay_(b,rigged(b,standing_pose()),false);Cast s=q.mould(320,0,p3(-34000,-1600,-18000),p3(34000,70000,18000));int palm=123;if(b.woman){palm=94;}return s.f.volume(0,-1)+palm*(b.tall*b.tall/1000*b.tall/1000)/1000+b.head*b.head*b.head/2650;}
 // The same body, a little stouter or slighter all over, so that it weighs what was asked.
 // The room its weight should take up, in cubic centimetres. Muscle and bone are denser than water and fat is lighter: about 1.065 for
 // somebody very lean, breath in the lungs allowed for, and 1.02 for somebody very fat (after W. E. Siri, 1961; the breath is a round figure).
@@ -26,6 +27,8 @@ export P3 breastbone_(Physique b,Rig r,int s){int per=PER_MM*(b.tall*1000/1750)/
 export Clay body_clay_(Physique b,Rig r,bool hands){return laid_clay_(b,r,hands,b.fat);}
 // The same person's muscle and bone with no fat laid over them; `lib/layers` then fits it beneath their skin.
 export Clay bare_clay_(Physique b,Rig r){return laid_clay_(b,r,true,0);}
+// The way between two ways.
+P3 half_way_(P3 a,P3 b){return one_long(p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2));}
 Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
     Clay c=clay();c.stout=b.stout;int h=b.tall*1000/1750;int mus=860+b.muscle*280/1000;int w=0;if(b.woman){w=1;}int per=PER_MM*h/1000;int ff=m_min(fat,900);List<int> sw=r.swell;if(sw.len()==0){sw=swells_of(b,r);}      // how full each muscle is in this pose
     int spine=b.tall*(1000-b.legs)/1000*PER_MM;      // hip joints to crown
@@ -33,10 +36,10 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
     // ---- trunk
     At_ p=r.pelvis;At_ t=r.chest;At_ a=r.waist;c.start(IN_TRUNK,0,p3(0,0,0),0,1);int soft=(16+fat*16/1000)*per;c.k=soft*2;c.tag=100;Cover v=cover_of(b,fat);
     int rib=136+b.muscle*10/1000+v.rib;int ribs_=690+fat*12/1000;if(b.woman){rib=109+(800-m_min(b.muscle,800))*10/1000+b.muscle*8/1000+v.rib;ribs_=690+fat*20/1000;}
-    int belt=105+b.muscle*6/1000+v.belt+m_max(450-b.muscle,0)*m_max(600-fat,0)*42/600000;int draw=4;int deep=700+fat*150/1000-m_max(600-fat,0)*70/600;if(b.woman){draw=9;belt=93+(800-m_min(b.muscle,800))*14/1000+b.muscle*4/1000+m_max(b.muscle-500,0)*52/1000+v.belt;deep=720+fat*130/1000;}belt+=carries_high(b)/100+pushed_out(b);
+    int belt=111+b.muscle*11/1000+v.belt+m_max(450-b.muscle,0)*m_max(600-fat,0)*42/600000;int draw=4;int deep=712+fat*140/1000-m_max(600-fat,0)*70/600;if(b.woman){draw=9;belt=96+(800-m_min(b.muscle,800))*14/1000+b.muscle*7/1000+m_max(b.muscle-500,0)*52/1000+v.belt;deep=720+fat*130/1000;}belt+=carries_high(b)/100+pushed_out(b);
     int seat=113+v.seat;if(b.woman){seat=115+(800-m_min(b.muscle,800))*2/1000+v.seat;}
     c.flatten(t.z,ribs_);c.bar(t.put(0,20*per,2*per),t.put(0,120*per,2*per),rib*per*96/100,rib*per,0);c.bar(t.put(0,120*per,2*per),t.put(0,258*per,-30*per),rib*per,rib*per*50/100,3*per);
-    int light_=1000-m_max(1000-share_of(b,M_BACK),0)/10;c.flatten(a.z,deep);belt=belt*light_/1000;c.bar(p.put(0,95*per,2*per),t.put(0,10*per,2*per),belt*per,belt*per*105/100,-draw*per);
+    int light_=1000-m_max(1000-share_of(b,M_BACK),0)/10+m_max(share_of(b,M_BACK)-1000,0)*140/1000;c.flatten(a.z,deep);belt=belt*light_/1000;c.bar(p.put(0,95*per,2*per),t.put(0,10*per,2*per),belt*per,belt*per*105/100,-draw*per);
     c.flatten(p.y,800);c.bar(p.put(-(seat-84)*per,26*per,0),p.put((seat-84)*per,26*per,0),88*per,88*per,0);c.flatten(p.z,760-fat*30/1000);c.bar(p.put(0,(20+fat*24/1000)*per,0),p.put(0,(100+w*24)*per,0),(seat+8)*per,belt*per*(104-w*3)/100,-w*7*per);
     // Yoke of the shoulders, and the slope of the neck.
     int sx=b.shoulder*b.tall/2000*PER_MM;int sy=spine*340/1000;int sd=shoulder_drop(b)*per;c.k=26*per;
@@ -56,7 +59,7 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
         c.k=44*per;c.flatten(t.z,520);c.lump(blade,58*g/1000*per);c.flatten(t.z,760);c.bar(blade,rear,38*g/1000*per,27*g/1000*per,3*per);c.bar(low_,u.put(-s*4*per,-44*per,-18*per),(28-up_*7/1000)*g/1000*per,20*g/1000*per,4*per);
         c.stout=b.stout*share_of(b,M_BACK)/1000;
         // lat: off the flank and the low back, up under the arm
-        c.k=40*per;c.flatten(t.x,560);c.bar(t.put(s*(rib-50)*per,20*per,-46*per),u.put(-s*8*per,-58*per,-14*per),(31-w*6)*g/1000*per,(22-w*3)*g/1000*per,(10+b.muscle*14/1000)*per);c.flatten(t.z,520);c.bar(t.put(s*52*per,40*per,-66*per),low_,34*per,(35-up_*8/1000)*g/1000*per,4*per);
+        c.k=40*per;c.flatten(t.x,560);c.bar(t.put(s*(rib-50)*per,20*per,-46*per),u.put(-s*8*per,-58*per,-14*per),(31-w*6)*g/1000*per,(22-w*3)*g/1000*per,(10+b.muscle*14/1000+m_max(b.muscle-600,0)*m_max(share_of(b,M_BACK)-850,0)/8000)*per);c.flatten(t.z,520);c.bar(t.put(s*52*per,40*per,-66*per),low_,34*per,(35-up_*8/1000)*g/1000*per,4*per);
         
         // the long muscles of the back: broad and flat, their middle 43 mm out at the waist (Anderson and others 2012), narrower between the blades
         c.k=30*per;c.flatten(t.z,560);c.bar(p.put(s*42*per,80*per,-68*per-ff*6/1000*per),t.put(s*36*per,140*per,-80*per),35*per,30*per,3*per);c.round_();
@@ -74,7 +77,7 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
             int thick=(8-w-m_max(fat-300,0)*4/600)*per;c.k=9*per;c.bar(inner_,bow_,thick,thick*85/100,0);c.bar(bow_,outer_,thick*85/100,thick,0);c.k=16*per;c.lump(inner_,thick+2*per);}
         // seat and hip
         At_ q=r.thigh[i];int big=64+(fat-m_max(fat-1200,0)*(1-w)*6/10)*15/1000+b.muscle*8/1000+w*4;int slim=w*m_max((500-fat)*14/1000-m_max(b.muscle-400,0)*12/1000,0)+(1-w)*m_max(700-fat,0)*13/1000;big+=(1-w)*slim*11/10;      // a lean man's hips are narrow from in front and deep from the side; a slight woman's narrow
-        c.k=38*per;c.stout=b.stout*share_of(b,M_GLUTES)/1000;int behind=54+fat*7/1000;int hj=b.hip*b.tall*PER_MM/2000;P3 on_hip=p.put(s*(60+fat*5/1000)*per,-14*per,-behind*per);P3 on_leg=q.put(s*60*per-s*hj,-14*per,-behind*per);P3 sacrum=p.put(s*46*per,30*per,-52*per);P3 into=q.put(-s*2*per,-60*per,-34*per);int bunch=sw[i*SWELLS_+SW_SEAT];big=big*(1000+bunch)/2000;c.bar(sacrum,into,big*per*70/100,big*bunch/1000*per*62/100,6*per);c.k=17*per;c.lump(hanging_(r,p,partly_to(on_hip,on_leg,460),(2+fat*9/1000)*per,PAD_SEAT+i),(big-2)*per);c.stout=b.stout;c.k=40*per;c.flatten(p.z,900);c.bar(p.put(s*(78-w*7)*per,(62-w*8)*per,-12*per),q.put(s*(50-slim/2+w*3)*per,-(20+w*16)*per,-6*per),(46-slim/2-w*5)*per,(42-slim+w)*per,4*per);c.round_();
+        c.k=38*per;c.stout=b.stout*share_of(b,M_GLUTES)/1000;int behind=54+fat*7/1000;int hj=b.hip*b.tall*PER_MM/2000;P3 on_hip=p.put(s*(60+fat*5/1000)*per,-14*per,-behind*per);P3 on_leg=q.put(s*60*per-s*hj,-14*per,-behind*per);P3 sacrum=p.put(s*46*per,30*per,-52*per);P3 into=q.put(-s*2*per,-60*per,-34*per);int bunch=sw[i*SWELLS_+SW_SEAT];big=big*(1000+bunch)/2000;c.bar(sacrum,into,big*per*70/100,big*bunch/1000*per*62/100,6*per);c.k=17*per;c.lump(hanging_(r,p,partly_to(on_hip,on_leg,460),(2+fat*9/1000)*per,PAD_SEAT+i),(big-2)*per);c.stout=b.stout;c.k=40*per;c.flatten(p.z,900);c.bar(p.put(s*(78-w*9)*per,(62-w*10)*per,-12*per),q.put(s*(50-slim/2+w*3-b.long_*6/1000)*per,-(20+w*32+b.long_*12/1000)*per,-6*per),(46-slim/2-w*11)*per,(42-slim+w)*per,(4-w*3)*per);c.round_();
         // the groove down the middle of a lean belly
         if(fat<520){c.k=(18+w*5+(1000-b.muscle)*18/1000)*per;c.flatten(a.z,460);c.bar(p.put(s*30*per,30*per,68*per),t.put(s*34*per,40*per,81*per),27*per,31*per,0);c.round_();}
     }
@@ -113,11 +116,11 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
         // deltoid: front, side, back; each fattens as the arm goes its way and thins as it goes the other
         P3 over=t.put(s*(sx-w*4*per),sy+(20-w*8)*per-sd,-26*per);P3 ahead=t.put(s*sx*86/100,sy+14*per-sd,2*per);P3 astern=t.put(s*sx*90/100,sy+8*per-sd,-50*per);
         int d1=sw[o_+SW_SIDE];int d2=sw[o_+SW_FRONT];int d3=sw[o_+SW_BACK];
-        c.k=(15+w*11)*per;P3 tip=partly_to(over,u.put(s*4*per,20*per,0),760);
+        c.k=(19+w*8)*per;P3 tip=partly_to(over,u.put(s*4*per,20*per,0),760);
         c.bar(tip,l.at_(18,600,2),l.r(35-w*6),l.r(9),l.full(13-w*2,14,d1));c.bar(partly_to(ahead,u.put(-s*8*per,14*per,18*per),700),l.at_(15,580,9),l.r(30-w*4),l.r(8),l.full(11-w*2,14,d2));c.bar(partly_to(astern,u.put(-s*6*per,10*per,-20*per),700),l.at_(15,580,-5),l.r(29-w*4),l.r(8),l.full(9,14,d3));
         // biceps, which a bent elbow bunches; the muscle beneath; triceps in two heads, which it stretches
         c.k=(11+w*13-cut_)*per;c.stout=b.stout*share_of(b,M_BICEPS)/1000;l.works(-6,300,17,14+w*2,-3,930,20,10+w,16-w*5,34-w*22,sw[o_+SW_BICEPS]);       // on a woman hardly to be seen
-        l.m(8,560,12,15,10,930,10,14,6);c.stout=b.stout*share_of(b,M_TRICEPS)/1000;int d4=sw[o_+SW_TRICEPS];l.works(-9,180,-16,17,-4,840,-18,11,15,28-w*14,d4);l.works(13,260,-15,14,9,780,-19,10,14,28-w*14,d4);
+        l.m(8,560,12,15,10,930,10,14,6);c.stout=b.stout*share_of(b,M_TRICEPS)/1000;int d4=sw[o_+SW_TRICEPS];l.works(-9,180,-16,17,-4,840,-18,11,15,28-w*14,d4);l.works(14,190,-13,16,9,780,-18,11,13,28-w*14,d4);c.k=(18+w*8)*per;l.m(12,430,-1,14,11,800,3,11,3);
         c.stout=b.stout;
         // The elbow is broad and shallow: a spool of bone across it that the forearm turns on, a knob at each end of the spool, and behind it the point, which is the end of the
         // ulna and goes with the forearm. So a straight elbow has three marks in a line, a bent one is a corner with three points to it, and neither is a ball.
@@ -127,19 +130,19 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
         Limb_ o=new Limb_{c:c,f:f,s:s,g:g,len:r.forearm,h:h};c.k=(12+fat*12/1000)*per;o.m(0,75,0,28+plump/2,0,700,0,20+plump/3,1);
         int d5=sw[o_+SW_FLEXORS];int d6=sw[o_+SW_EXTENSORS];c.stout=b.stout*share_of(b,M_FOREARMS)/1000;c.k=12*per;c.bar(l.at_(20,800,8),o.at_(8,520,14),o.r(12),o.r(8),o.full(13,20-w*8,d6));o.works(-19,20,4,18,-10,800,6,8,13,20-w*8,d5);o.works(-8,60,13,16,-3,820,9,8,10,20-w*8,d5);o.works(20,10,-6,15,9,820,-6,8,11,20-w*8,d6);o.works(6,60,-16,15,2,700,-13,8,8,20-w*8,d6);c.k=7*per;o.m(-7,40,-24,9,-13,960,-9,8,0);
         c.stout=b.stout;
-        // wrist, turned with the hand
-        c.k=16*per;c.flatten(d.x,740);int wr=l.r(26+plump/5)*100/m_max(g/10,1);if(b.woman){wr=l.r(25+plump/4)*92/m_max(g/10,1);}else{wr=l.r(28+plump/5)*88/m_max(g/10,1);}
-        c.flatten(d.x,900);c.bar(o.at_(0,560,0),o.at_(0,860,0),l.r(24+plump/3),l.r(23+plump/3),0);c.flatten(d.x,770);c.bar(o.at_(0,820,0),d.put(0,-6*per,0),l.r(24+plump/3),wr,0);c.round_();
-        At_ level_=unbent_(d,f);c.k=8*per;c.lump(level_.put(s*6*per,14*per,-21*per),9*per);       // the end of the ulna turns with the hand, but does not bend with it
+        // wrist: turned with the hand, but not bent with it, and at its very end half bent, or a hand laid back would push a ball out of the front of it
+        At_ level_=unbent_(d,f);c.k=16*per;int wr=l.r(26+plump/5)*100/m_max(g/10,1);if(b.woman){wr=l.r(25+plump/4)*92/m_max(g/10,1);}else{wr=l.r(28+plump/5)*88/m_max(g/10,1);}
+        c.flatten(level_.x,900);c.bar(o.at_(0,560,0),o.at_(0,860,0),l.r(24+plump/3),l.r(23+plump/3),0);c.flatten(half_way_(d.x,level_.x),770);c.bar(o.at_(0,820,0),d.put(0,-6*per,0),l.r(24+plump/3),wr,0);c.round_();
+        c.k=8*per;c.lump(level_.put(s*6*per,14*per,-21*per),9*per);       // the end of the ulna turns with the hand, but does not bend with it
         if(hands){handed_(c,b,r,i,per);}
     }
     // ---- legs
     for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.thigh[i];At_ f=r.shin[i];At_ d=r.foot[i];int g=(912+b.muscle*215/1000)*(100+fat*3/1000)/100;if(b.woman){g=g*95/100;}int plump=3+v.thigh+w*3;
-        c.start(LEG_L+i,IN_TRUNK,u.put(s*16*per,6*per,0),46*per,230*per);c.tag=50+i;c.k=(20+fat*18/1000)*per;Limb_ l=new Limb_{c:c,f:u,s:s,g:g,len:r.leg,h:h};
+        c.start(LEG_L+i,IN_TRUNK,u.put(s*16*per,6*per,0),46*per,230*per);c.tag=50+i;c.k=(20+fat*18/1000)*per;Limb_ l=new Limb_{c:c,f:u,s:s,g:g,len:r.leg,h:h};int e=b.long_;       // a dancer's muscle: less of it in the middle, more of it low down
         int o_=i*SWELLS_;
-        l.m(4,20,-4,54+plump,0,930,-3,37+plump*5/100,0);
-        c.stout=b.stout*share_of(b,M_THIGHS)/1000;c.k=(15+fat*7/1000)*per;P3 iliac=p.put(s*74*per,58*per,34*per);int q1=sw[o_+SW_RECTUS];int q2=sw[o_+SW_VASTI];c.bar(iliac,l.at_(4,880,30),l.r(22),l.r(13),l.r(22)*q1/1000);l.works(40,130,8,29,26,900,20,14,19,18,q2);l.works(-16,420,20,22,-27,930,18,18,14,18,q2);l.m(-34,60,-4,34+plump*7/10,-16,700,-4,13,9);if(fat>200){c.bar(hanging_(r,u,l.at_(-30,150,-4),(fat*6/1000)*per,PAD_THIGH+i),l.at_(-20,620,-6),l.r(26+plump*7/10),l.r(20+plump*3/10),0);l.m(-22,640,2,26+plump*50/100,-27,850,6,22+plump*30/100,2);if(b.woman){c.flatten(u.x,760);l.m(36,100,-12,37+v.hip,27,520,-8,27+v.hip/2,2);c.round_();}}
-        c.stout=b.stout*share_of(b,M_HAMS)/1000;P3 sit=p.put(s*48*per,-14*per,-58*per);P3 sit2=p.put(s*38*per,-16*per,-58*per);int h1=sw[o_+SW_HAMS];c.bar(sit,f.put(s*28*per,-20*per,-18*per),l.r(31+plump/3),l.r(8),l.full(19,16,h1));c.bar(sit2,f.put(-s*26*per,-30*per,-16*per),l.r(31+plump/3),l.r(8),l.full(18,16,h1));
+        l.m(4,20,-4,52+plump,0,940,-3,42+plump*5/100,1);
+        c.stout=b.stout*share_of(b,M_THIGHS)/1000;c.k=(15+fat*7/1000)*per;P3 iliac=p.put(s*74*per,58*per,34*per);int q1=sw[o_+SW_RECTUS];int q2=sw[o_+SW_VASTI];c.bar(iliac,l.at_(4,880,30),l.r(22),l.r(13),l.r(22)*q1/1000);l.works(40+e*2/1000,130,8,27-e*1/1000,30,910,16,20+e*2/1000,20-e*7/1000,18,q2);l.works(-14,420,20,20,-24,930,14,26,14-e*3/1000,18,q2);l.m(-34,60,-4,34+plump*7/10,-16,700,-4,13,9);if(fat>200){c.bar(hanging_(r,u,l.at_(-30,150,-4),(fat*6/1000)*per,PAD_THIGH+i),l.at_(-20,620,-6),l.r(26+plump*7/10),l.r(20+plump*3/10),0);l.m(-22,640,2,26+plump*50/100,-27,850,6,22+plump*30/100,2);if(b.woman){c.flatten(u.x,760);l.m(36-e*4/1000,100,-12,37+v.hip,27,520+e/10,-8,27+v.hip/2,2);c.round_();}}
+        c.stout=b.stout*share_of(b,M_HAMS)/1000;P3 sit=p.put(s*48*per,-14*per,-58*per);P3 sit2=p.put(s*38*per,-16*per,-58*per);int h1=sw[o_+SW_HAMS];c.bar(sit,f.put(s*28*per,-20*per,-18*per),l.r(30+plump/3),l.r(13),l.full(17,16,h1));c.bar(sit2,f.put(-s*26*per,-30*per,-16*per),l.r(30+plump/3),l.r(13),l.full(16,16,h1));
         c.stout=b.stout;
         // the band down the outside
         l.m(52,120,-8,22,34,900,-2,10,0);
@@ -149,7 +152,7 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
         // fat on a lower leg lies over the calf; there is little at the knee and the ankle
         if(fat>200){int q=v.shin*(10-w*4)/10;c.k=(20+q)*per;o.m(0,170,-7,30+q*70/100,0,640,-9,24+q*35/100,5+q*25/100);}
         // calf: as the heel comes up its two heads bunch, and their lower edge climbs
-        int k1=1000+(sw[o_+SW_CALF]-1000)*55/100;int k2=sw[o_+SW_SOLEUS];int k3=sw[o_+SW_SHIN];int climbs=(k1-1000)*32/100;c.stout=b.stout*share_of(b,M_CALVES)/1000;c.bar(u.put(-s*16*per,-r.leg+30*per,-16*per),o.at_(-17,560-climbs,-20),o.r(14),o.r(11),o.full(29,14-w*6,k1));c.bar(u.put(s*17*per,-r.leg+30*per,-16*per),o.at_(14,500-climbs,-20),o.r(13),o.r(10),o.full(24,14-w*6,k1));int light=m_max(400-b.muscle,0)*24/1000*m_max(800-fat,0)/800;o.works(0,300,-(17+v.shin*2/10),33+v.shin+light,0,800,-22,13+v.shin*5/10,3+v.shin/4,16,k2);o.works(17,90,14,17,-3,930,10,7,9,18,k3);o.m(24,120,-2,15,17,930,-14,6,8);
+        int k1=1000+(sw[o_+SW_CALF]-1000)*55/100;int k2=sw[o_+SW_SOLEUS];int k3=sw[o_+SW_SHIN];int climbs=(k1-1000)*32/100;c.stout=b.stout*share_of(b,M_CALVES)/1000;c.bar(u.put(-s*16*per,-r.leg+30*per,-16*per),o.at_(-17,560+e*60/1000-climbs,-20),o.r(14),o.r(11),o.full(27-e*3/1000,14-w*6,k1));c.bar(u.put(s*17*per,-r.leg+30*per,-16*per),o.at_(19-e*2/1000,490+e*60/1000-climbs,-17),o.r(14),o.r(11),o.full(27-e*3/1000,14-w*6,k1));int light=m_max(400-b.muscle,0)*24/1000*m_max(800-fat,0)/800;o.works(0,300,-(17+v.shin*2/10),33+v.shin+light,0,800,-22,13+v.shin*5/10,3+v.shin/4,16,k2);o.works(17,90,14,17,-3,930,10,7,9,18,k3);o.m(24,120,-2,15,17,930,-14,6,8);
         c.stout=b.stout;c.k=11*per;o.m(-3,130,29,11,-14,950,4,8,0);
         // the heel's tendon, 43 mm behind the joint with the toes up and 56 with them down (Maganaris 2000): it stands clear of the shin, with a hollow either side
         c.k=8*per;c.bar(o.at_(0,560,-24),d.put(0,-6*per,-47*per),l.r(10),7*per,0);c.bar(d.put(0,-6*per,-47*per),d.put(0,-26*per,-46*per),7*per,12*per,0);
@@ -168,15 +171,15 @@ void knee_(Clay c,At_ u,At_ f,Limb_ l,int s,int per,int leg,int fat,int g){
     int soft_=fat*10/1000;int size=per*(700+g*300/1000)/1000;P3 hub=u.put(0,-leg,0);int bend=m_clamp((WHOLE-dot_(u.y,f.y))*1000/WHOLE,0,2000);          // 1000 at a right angle
     P3 ahead=one_long(partly_to(u.z,f.z,635));P3 above_=one_long(partly_to(u.y,f.y,635));P3 out_=one_long(p3(ahead.x*866/1000+above_.x/2,ahead.y*866/1000+above_.y/2,ahead.z*866/1000+above_.z/2));P3 along=one_long(p3(above_.x*866/1000-ahead.x/2,above_.y*866/1000-ahead.y/2,above_.z*866/1000-ahead.z/2));
     // the runners, and the top of the shin under them
-    c.k=(20+soft_)*per;c.lump(u.put(s*23*size,-leg+3*size,1*size),(28+soft_/3)*size);c.lump(u.put(-s*23*size,-leg+1*size,3*size),(29+soft_/3)*size);c.lump(along_by(hub,out_,14*size),27*size);
+    c.k=(20+soft_)*per;c.lump(u.put(s*20*size,-leg+3*size,1*size),(24+soft_/3)*size);c.lump(u.put(-s*18*size,-leg+1*size,3*size),(25+soft_/3)*size);c.lump(along_by(hub,out_,14*size),27*size);
     l.m(-20,800,8,12,-24,960,4,24,0);l.m(21,800,6,12,25,960,4,22,0);
-    c.k=16*per;c.lump(f.put(s*22*size,-17*size,3*size),24*size);c.lump(f.put(-s*23*size,-18*size,4*size),25*size);
+    c.k=16*per;c.lump(f.put(s*20*size,-17*size,3*size),22*size);c.lump(f.put(-s*18*size,-18*size,4*size),23*size);
     // the plate, and the thigh's tendon into the top of it
-    P3 cap=along_by(hub,out_,(39-bend*6/1000)*size);c.k=(22+soft_)*per;c.flatten(out_,480);c.bar(along_by(cap,along,7*size),along_by(cap,along,-5*size),27*size,25*size,0);
+    P3 cap=along_by(hub,out_,(32+bend/1000)*size);c.k=(17+soft_)*per;c.flatten(out_,520);c.bar(along_by(cap,along,6*size),along_by(cap,along,-7*size),24*size,20*size,0);
     c.k=(26+soft_)*per;c.flatten(out_,620);c.bar(l.at_(5,800,20),along_by(along_by(cap,along,20*size),out_,-7*size),19*size,17*size,0);c.round_();
     // the strap, the bump it ends on, and the pads, which a bend draws in
-    P3 bump=f.put(0,-46*size,30*size);c.k=(20+soft_/2)*per;c.bar(along_by(along_by(cap,along,-20*size),out_,-5*size),bump,12*size,10*size,0);c.lump(bump,8*size);
-    int pad=m_clamp(1000-bend,0,1000);c.k=20*per;for(int e=-1;e<=1;e+=2){c.lump(f.put(e*18*size,-6*size,(22+pad*9/1000)*size),(9+(4+soft_/2)*pad/1000)*size);}}
+    P3 bump=f.put(0,-46*size,30*size);c.k=(20+soft_/2)*per;c.bar(along_by(along_by(cap,along,-20*size),out_,1*size),bump,15*size,11*size,0);c.lump(bump,8*size);
+    int pad=m_clamp(1000-bend,0,1000);c.k=20*per;for(int e=-1;e<=1;e+=2){c.lump(f.put(e*17*size,-9*size,(22+pad*10/1000)*size),(9+(6+soft_/2)*pad/1000)*size);}}
 // A palm and five fingers. The hand's frame: y from the fingers back to the wrist, x out of the back of the left hand, z to the thumb.
 // A place carried a share, thousandths, of the way something else has gone.
 export P3 moved_(P3 a,P3 by,int share){return p3(a.x+by.x*share/1000,a.y+by.y*share/1000,a.z+by.z*share/1000);}
