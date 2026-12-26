@@ -87,7 +87,7 @@ Fat inside the belly lies behind the muscle and pushes it out. Its amount follow
 
 `programs/peeled WHO POSE HIGH` draws the muscles from three sides, the fat laid over half of them, the skin, and the belly cut across. Forty-seven muscles, tendons and bones are named there, each with its fibres; deep muscles are left out. `muscle_at` says which is uppermost at a place on a limb. `programs/layered WHO VIEW SAMPLES WIDE` photographs the same layers, and the same person in their own skin; `peeled` is quicker and shades everything in one plain light.
 
-**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known (`r.pulls`) stands out up to 7 percent more. What is there, and what each does:
+**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known stands out more. `strained(r,side,leg,arm)`, or `a.strains(side,leg,arm)` for an `Athlete`, takes how hard each muscle of `lib/brawn` pulls; `r.pulls` takes the fifteen groups of `lib/pulls`. How much, at the hardest pull with the joints held still: the calf's two heads 10.5 percent and the soleus 20.5, half of how much thicker scans found them ([Maganaris and others 1998](https://doi.org/10.1111/j.1469-7793.1998.603be.x): the outer head 36 to 47 percent, the inner none, the soleus 38 to 47); the front of the thigh 9, half of what 15 soccer players' did ([SpringerPlus 2013](https://doi.org/10.1186/2193-1801-2-548)). Half, because a muscle that thickens pushes in as well as out; that half is ours. The rest have 7, by eye: no figure was found. Two thirds of it is there at a quarter of the hardest pull, as in those players. What is there, and what each does:
 
 | Muscle | At rest | Moving |
 |---|---|---|
@@ -232,7 +232,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 
 ### What a muscle can do
 
-`lib/brawn` gives each muscle of the leg and arm its strength, for whoever makes movement out of muscles. `leg_brawn(b)` takes a `Physique` and gives nine: hip flexors, glutes, hamstrings, rectus femoris, vasti, gastrocnemius, soleus, the shin's front and the great adductor of the inner thigh. `arm_brawn(b,way)` gives thirteen of the arm, for lifting it forward, lifting it sideways, or bringing it across the chest: three parts of the deltoid, two of the chest, lats, teres major, supraspinatus, biceps, brachialis, brachioradialis and two of the triceps. Its shoulder angle is the arm against the shoulder blade, which turns too once an arm is past 30 degrees: `blade_less` takes that off an angle measured from the chest. `hip_side_brawn(b)` gives six that move a leg out to the side or bring it in, which is what keeps somebody level on one leg. Each has its greatest force in newtons, the length of its fibres and tendon, its top speed, and its lever at hip, knee and ankle at any angle. How long it is comes from the levers, so the two never disagree. `strong_at`, `quick_at`, `taut_at` and `tendon_at` say how a pull changes with length, speed and stretch. `held` is what a muscle's own work puts on its tendon, and `borne` adds what it pulls because it is stretched, which matters low in a squat. It draws nothing and needs no flesh.
+`lib/brawn` gives each muscle of the leg and arm its strength, for whoever makes movement out of muscles. `leg_brawn(b)` takes a `Physique` and gives nine: hip flexors, glutes, hamstrings, rectus femoris, vasti, gastrocnemius, soleus, the shin's front and the great adductor of the inner thigh. `arm_brawn(b,way)` gives thirteen of the arm, for lifting it forward, lifting it sideways, or bringing it across the chest: three parts of the deltoid, two of the chest, lats, teres major, supraspinatus, biceps, brachialis, brachioradialis and two of the triceps. Its shoulder angle is the arm against the shoulder blade, which turns too once an arm is past 30 degrees: `blade_less` takes that off an angle measured from the chest. `hip_side_brawn(b)` gives six that move a leg out to the side or bring it in, which is what keeps somebody level on one leg. `trunk_brawn(b,way)` gives six of one side of the waist, for bowing, leaning or turning, and `trunk_turns_at` what both sides do together. A spine shares a bend over five joints; here it is one. Each has its greatest force in newtons, the length of its fibres and tendon, its top speed, and its lever at hip, knee and ankle at any angle. How long it is comes from the levers, so the two never disagree. `strong_at`, `quick_at`, `taut_at` and `tendon_at` say how a pull changes with length, speed and stretch. `held` is what a muscle's own work puts on its tendon, and `borne` adds what it pulls because it is stretched, which matters low in a squat. It draws nothing and needs no flesh.
 
 A person's own figures come from how much of them is not fat, how tall they are, how long their legs are, and the share each muscle has of them. Fat adds nothing.
 
@@ -250,16 +250,27 @@ A person's own figures come from how much of them is not fat, how tall they are,
 | The levers between and beyond those, the hip flexors', and the calf's at the knee; the angles at which each is at its best length; how soon a pull falls off with length | Ours, set so that strength changes with angle as [Anderson and others 2007](https://doi.org/10.1016/j.jbiomech.2007.03.022) measured |
 | Hip from the side: the middle seat muscle's lever 42 to 53 mm and the tensor of the thigh's sheath 38 to 47, in healthy women walking | [Song and others 2020](https://doi.org/10.1016/j.jbiomech.2020.109968) |
 | The levers of the small seat muscle, and of all that bring the legs together | Ours, from where they are fastened. No measured figure was found |
+| The waist: areas and levers beside the third bone of the lower back | Scans of 100 adults, [Anderson and others 2012](https://doi.org/10.1016/j.jbiomech.2011.10.004). The belly's front muscle has 90 mm, between theirs, which grows with fat, and 64 to 76 in [Raabe and Chaudhari 2016](https://doi.org/10.1016/j.jbiomech.2016.02.046) |
+| 75.5 N for each square centimetre of the belly | [Burkhart and others 2017](https://doi.org/10.1002/jor.23630), what older men and women both needed to be as strong as they were. Others give 25 to 134 |
+| 100 N for the back | The same paper's model before it was fitted to older people. It is a fit here too: at 75.5 younger people's backs came out a quarter weaker than measured |
+| A woman's belly a third smaller than a man's of her size, and her back 17 parts in 100 | Anderson and others 2012, less what her lean already takes off |
+| Fibres of the belly, and of the back | [Brown and others 2011](https://doi.org/10.1097/BRS.0b013e3181d12ed7); [Delp and others 2001](https://doi.org/10.1016/S0021-9290%2800%2900202-5) (not read in full) |
+| The deep back: 23.9 square centimetres of fibres 57 mm long, at their best bowed 41 degrees | [Ward and others 2009](https://doi.org/10.2106/JBJS.G.01311). It is given half the area and twice the length, because each fibre passes about half of the joints; that half is ours |
+| The back's lever loses a tenth by 45 degrees | [Jorgensen and others 2002](https://doi.org/10.1177/154193120204601312) |
+| The belly's oblique muscles run at half a right angle; tendons and best angles at the waist | Ours |
 | The arm's forces, fibres, tendons and slopes | [Saul and others 2015](https://doi.org/10.1080/10255842.2014.916698), whose forces were fitted to people's measured strength. The three that bend the elbow are given 85 parts in 100 of it here |
 | The shoulder's greatest and least levers and their angles, forward and sideways | Eight arms, [Ackland and others 2008](https://doi.org/10.1111/j.1469-7580.2008.00965.x) |
 | The elbow's greatest levers (biceps 47 mm, brachialis 26, brachioradialis 77, triceps 23) and their means | Ten arms, [Murray and others 2000](https://doi.org/10.1016/s0021-9290%2800%2900051-8) |
 | A woman's arms have less of her muscle than a man's have of his | [Miller and others 1993](https://doi.org/10.1007/BF00235103) (not read in full) |
+| The lats' pull back, 40 mm behind the shoulder; the levers that turn the upper arm about its length | [Hik and Ackland 2019](https://doi.org/10.1111/joa.12903), a review. The lats' 40 is from twelve arms of about 59; eight of over 80 had 14. The chest's lever for turning in is ours, 14 mm where the review has 20 |
 | A third of an arm's lift past 30 degrees is the shoulder blade's | Ackland and others 2008 |
 | All levers across the chest, the biceps' and triceps' at the shoulder, those between the measured angles, and the angles at which each is at its best length | Ours. The chest has the greatest lever across, as [Kuechle and others 1997](https://doi.org/10.1016/s1058-2746%2897%2970049-1) found (not read in full), but no figure was found to hold it to |
 
-How strong the arm comes out, beside people measured: the elbow, against 30 men and 24 women ([Frey-Law and others 2012](https://doi.org/10.1123/jab.28.6.726)), 42 to 83 newton metres where men have 45 to 63, and 25 to 50 where women have 25 to 32, so the elbow's benders are up to six tenths too strong half bent; the arm lifted forward, against 14 men ([Aronis and others 2026](https://doi.org/10.3390/jfmk11010020)), 56 to 92 where they have 52 to 77; lifted to the side, 64 for a man and 39 for a woman where 178 people had 61 and 38 ([Harbo and others 2012](https://doi.org/10.1007/s00421-011-1975-3)); pulled back, 43 where circus acrobats had 54 ([Huberman and others 2020](https://doi.org/10.21091/mppa.2020.3025), as [Kritzer and others 2024](https://doi.org/10.7717/peerj.16968) give it); pulled down to the side, 69 where ten people had 68 ([Holzbaur and others 2007](https://doi.org/10.1016/j.jbiomech.2006.11.013), not read in full).
+How strong the arm comes out, beside people measured: the elbow, against 30 men and 24 women ([Frey-Law and others 2012](https://doi.org/10.1123/jab.28.6.726)), 42 to 83 newton metres where men have 45 to 63, and 25 to 50 where women have 25 to 32, so the elbow's benders are up to six tenths too strong half bent; the arm lifted forward, against 14 men ([Aronis and others 2026](https://doi.org/10.3390/jfmk11010020)), 56 to 92 where they have 52 to 77; lifted to the side, 64 for a man and 39 for a woman where 178 people had 61 and 38 ([Harbo and others 2012](https://doi.org/10.1007/s00421-011-1975-3)); pulled back, 64 where circus acrobats had 54, spread 15 ([Huberman and others 2020](https://doi.org/10.21091/mppa.2020.3025), as [Kritzer and others 2024](https://doi.org/10.7717/peerj.16968) give it), though in three other studies pulling back was the strongest thing a shoulder does and here lifting forward is ([Mayer and others 1994](https://doi.org/10.1055/s-2007-1021105), [Shklar and Dvir 1995](https://doi.org/10.1016/0268-0033%2895%2900007-8), and Ivey and others 1985, abstracts only (not read in full)); pulled down to the side, 69 where ten people had 68 ([Holzbaur and others 2007](https://doi.org/10.1016/j.jbiomech.2006.11.013), not read in full). Turned about its own length, `arm_roll_brawn(b)`: outwards 31 and inwards 56, where 19 men measured moving had 24 to 30 and 30 to 34 ([a study of 2015](https://doi.org/10.1589/jpts.27.1559)), so inwards is too strong.
 
 The hip from the side: a leg pushed out, a man 136 newton metres and a woman 106, where 140 and 86 were measured ([Whiler and others 2017](https://doi.org/10.3138/ptc.2016-16)); brought in, 148 to 156 where twelve hockey players, whose skating trains exactly that, had 228 to 247 ([Welsh and others 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7015023/)).
+
+The waist, beside six men and four women ([Cholewicki and others 2011](https://doi.org/10.1016/j.jelekin.2011.05.003)), in newton metres: bowing, a man 166 where they had 182 and a woman 98 where they had 96; straightening, 328 and 242 where they had 332 and 206; leaning, 228 and 135 where they had 194 and 136. That study does not say how far they were bowed; 20 degrees is ours. Well bowed, a man straightens with 330 and a woman with 230, where 56 men reached 465, spread 151, and 80 women 237 ([Graves and others 1990](https://doi.org/10.1097/00007632-199004000-00008), its abstract only (not read in full)). Bent back it falls off faster than theirs did, to four tenths rather than half. What a spine's ligaments and a braced belly add is not in here. Turning, his sides could give 120 if they pulled their hardest, where 18 people reached 54 ([Sheikhzadeh and others 2008](https://doi.org/10.1016/j.clinbiomech.2007.11.017)); people pull theirs only about half as hard as they can when they turn ([McGill 1991](https://doi.org/10.1002/jor.1100090112), its abstract only (not read in full)), so whoever makes a turn out of these should hold them to that.
 
 According to PubMed, where most of these papers were found.
 
@@ -309,7 +320,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Bones | Keep their length |
 | Somebody 0.6 seconds in the air | Rises 421 mm; a stone would rise 441 |
 
-`programs/body_checks` has 30 on what makes a body somebody's own:
+`programs/body_checks` has 17 on what makes a body somebody's own:
 
 | What | Result |
 |---|---|
@@ -365,7 +376,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Fat inside the belly, by age | 62 to 154 square cm in men from 25 to 65, 28 to 120 in women; more in heavier people |
 | Waists at 20, 35, 50 and 65 | Within 7.5 percent of measured people's |
 
-`programs/swell_checks` has 13 on muscles that work and on people carried by their bones:
+`programs/swell_checks` has 15 on muscles that work and on people carried by their bones:
 
 | What | Result |
 |---|---|
@@ -375,7 +386,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves |
 | A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
 
-`programs/brawn_checks` has 48 on what each muscle of the leg, hip and arm can do. A man of 1748 mm and 73 kg and a woman of 1606 mm and 62 kg, both 20, turn each joint as hard as they can at four angles. The people measured are the mean of men and women of 18 to 25 (Anderson and others 2007):
+`programs/brawn_checks` has 57 on what each muscle of the leg, hip, waist and arm can do. A man of 1748 mm and 73 kg and a woman of 1606 mm and 62 kg, both 20, turn each joint as hard as they can at four angles. The people measured are the mean of men and women of 18 to 25 (Anderson and others 2007):
 
 | Joint | Here, beside people measured |
 |---|---|
@@ -386,7 +397,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,062 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,073 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
