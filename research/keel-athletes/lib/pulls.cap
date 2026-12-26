@@ -1,0 +1,48 @@
+// Keel athletes: pulls. Which muscles are working at a moment of a movement, and how hard.
+//
+//   List<int> w=pulls_at(b,g,ms);               g: played(b,movement).  Thirty numbers, 0 to 1000 of the most each can do
+//   w[PULL_HAMS]  the left hamstrings;  w[PULLS_A_SIDE+PULL_HAMS]  the right
+//
+// Nothing here is looked up by the name of a move. Every part of the body has a weight; how it is speeding up or slowing down is read off the movement, and the
+// ground's push is whatever that and the earth's pull add up to, through the foot that is down. What a joint has to do is then what is left over, and the muscles that turn that
+// joint that way share it. So a leg swinging through at a sprint needs its hip flexors, and the same leg just before it lands needs its hamstrings to stop it.
+//
+// Rough on purpose: a joint's muscles act as one, two that pull against each other are not both counted, and how strong each joint is comes from general knowledge
+// of strength tests, not from one paper. When each works is held to Dorn and others (2012) in programs/gait_checks.cap; how hard is not. Not for medical use.
+export const int PULL_GLUTES=0;export const int PULL_HIP_FLEXORS=1;export const int PULL_QUADS=2;export const int PULL_HAMS=3;export const int PULL_CALVES=4;export const int PULL_SHINS=5;export const int PULL_HIP_SIDE=6;export const int PULL_CHEST=7;
+export const int PULL_BACK=8;export const int PULL_SHOULDERS=9;export const int PULL_BICEPS=10;export const int PULL_TRICEPS=11;export const int PULL_FOREARMS=12;export const int PULL_BELLY=13;export const int PULL_SPINE=14;export const int PULLS_A_SIDE=15;
+const int APART_=30;                                                   // ms either side, for how things speed up
+// The middles of the head, the trunk, and each side's upper arm, forearm, hand, thigh, shin and foot, mm; and what each weighs, thousandths of the whole.
+List<P3> lumps_(Rig r){List<P3> q=new List<P3>();q.push(r.head.put(0,60*PER_MM,0));q.push(partly_to(r.pelvis.o,r.neck.o,512));for(int s=0;s<2;s+=1){q.push(partly_to(r.upper[s].o,r.fore[s].o,446));q.push(partly_to(r.fore[s].o,r.hand[s].o,440));q.push(r.hand[s].put(0,-80*PER_MM,0));q.push(partly_to(r.thigh[s].o,r.shin[s].o,443));q.push(partly_to(r.shin[s].o,r.foot[s].o,443));q.push(r.foot[s].put(0,-40*PER_MM,40*PER_MM));}return q;}
+int lump_weighs_(int i){if(i==0){return 81;}if(i==1){return 497;}int k=(i-2)%6;if(k==0){return 28;}if(k==1){return 16;}if(k==2){return 6;}if(k==3){return 100;}if(k==4){return 46;}return 15;}
+Rig rig_then_(Physique b,Played g,int ms){Stance p=g.at(b,ms);Rig r=boned(b,p);P3 h=g.hip_at(ms);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);return r;}
+struct Turning_ { int x;int y;int z;                                   // newton metres for each kg of the whole body, thousandths
+    void with_(P3 at_,P3 joint,int fx,int fy,int fz,int of_){int rx=(at_.x-joint.x)/PER_MM;int ry=(at_.y-joint.y)/PER_MM;int rz=(at_.z-joint.z)/PER_MM;self.x+=(ry*fz-rz*fy)/1000*of_/1000;self.y+=(rz*fx-rx*fz)/1000*of_/1000;self.z+=(rx*fy-ry*fx)/1000*of_/1000;}
+    int about(P3 axis){return (self.x*(axis.x>>10)+self.y*(axis.y>>10)+self.z*(axis.z>>10))>>10;}
+}
+// What the lumps from i to k, and the ground's push at one place, ask of a joint.
+Turning_ asked_(P3 joint,List<P3> q,List<P3> speeding,int i,int k,P3 pushed,P3 push){Turning_ t=new Turning_{x:0,y:0,z:0};for(int j=i;j<=k;j+=1){t.with_(q[j],joint,speeding[j].x,speeding[j].y+9810,speeding[j].z,lump_weighs_(j));}t.with_(pushed,joint,0-push.x,0-push.y,0-push.z,1000);return t;}
+int share_of_most_(int asked,int most){return m_clamp(asked*1000/m_max(most,1),0,1000);}
+// A muscle takes a few hundredths of a second to take up and to let go, so what is said of a moment is the mean of it and 20 ms before and after.
+export List<int> pulls_at(Physique b,Played g,int ms){List<int> o=pulls_now_(b,g,ms);List<int> a=pulls_now_(b,g,ms-20);List<int> c=pulls_now_(b,g,ms+20);for(int i=0;i<o.len();i+=1){o[i]=(a[i]+o[i]*2+c[i])/4;}return o;}
+List<int> pulls_now_(Physique b,Played g,int ms){List<int> o=new List<int>(PULLS_A_SIDE*2,30);int last=g.m.lasts();ms=m_clamp(ms,APART_,m_max(last-APART_,APART_));Rig r=rig_then_(b,g,ms);List<P3> q=lumps_(r);List<P3> a=lumps_(rig_then_(b,g,ms-APART_));List<P3> c=lumps_(rig_then_(b,g,ms+APART_));
+    List<P3> up=new List<P3>();P3 push=p3(0,9810,0);int fx=0;int fy=0;int fz=0;P3 mid=p3(0,0,0);for(int i=0;i<q.len();i+=1){int e=APART_*APART_*PER_MM;P3 v=p3((a[i].x+c[i].x-2*q[i].x)*1000/e*1000,(a[i].y+c[i].y-2*q[i].y)*1000/e*1000,(a[i].z+c[i].z-2*q[i].z)*1000/e*1000);up.push(v);int w=lump_weighs_(i);fx+=v.x*w;fy+=(v.y+9810)*w;fz+=v.z*w;mid=p3(mid.x+q[i].x*w,mid.y+q[i].y*w,mid.z+q[i].z*w);}
+    push=p3(fx/1000,m_max(fy/1000,0),fz/1000);mid=p3(mid.x/1000,mid.y/1000,mid.z/1000);int on=g.m.on_at(ms);int h=b.tall*PER_MM;
+    // Where a push through the middle of the body meets the ground, brought to within the foot; and how two feet share it.
+    P3 aim=p3(mid.x-push.x*(mid.y/1000)/m_max(push.y,500)*1000,0,mid.z-push.z*(mid.y/1000)/m_max(push.y,500)*1000);List<P3> under=new List<P3>();for(int s=0;s<2;s+=1){P3 heel=r.foot[s].put(0,-h*46/1000,-h*40/1000);P3 toe=r.foot[s].put(0,-h*46/1000,h*108/1000);if(toe.y<heel.y-h*8/1000){heel=r.foot[s].put(0,-h*46/1000,h*70/1000);}under.push(nearest_on_(heel,toe,aim));}
+    List<int> bears=new List<int>(2,0);if(on<2){bears[on]=1000;}else if(on==BOTH_FEET){int d0=far_apart(p3(under[0].x,0,under[0].z),aim);int d1=far_apart(p3(under[1].x,0,under[1].z),aim);bears[0]=d1*1000/m_max(d0+d1,1);bears[1]=1000-bears[0];}
+    int able_=700+b.muscle*600/1000;
+    for(int s=0;s<2;s+=1){int k=s*PULLS_A_SIDE;int first=2+s*6;P3 f=p3(push.x*bears[s]/1000,push.y*bears[s]/1000,push.z*bears[s]/1000);P3 u=under[s];int side=1-2*s;
+        Turning_ hip=asked_(r.thigh[s].o,q,up,first+3,first+5,u,f);Turning_ knee=asked_(r.shin[s].o,q,up,first+4,first+5,u,f);Turning_ ankle=asked_(r.foot[s].o,q,up,first+5,first+5,u,f);
+        // The hamstrings cross two joints. They do what the knee asks, help the hip straighten, and what they do there the glutes need not.
+        int back=hip.about(r.pelvis.x);int bend=knee.about(r.shin[s].x);int point=ankle.about(r.foot[s].x);int out=hip.about(r.pelvis.z)*side;int hams=m_max(share_of_most_(bend,2100*able_/1000),share_of_most_(back*55/100,2600*able_/1000));
+        o[k+PULL_HAMS]=m_max(o[k+PULL_HAMS],hams);o[k+PULL_GLUTES]=m_max(o[k+PULL_GLUTES],share_of_most_(back,4600*able_/1000));o[k+PULL_HIP_FLEXORS]=m_max(o[k+PULL_HIP_FLEXORS],share_of_most_(0-back,3400*able_/1000));o[k+PULL_QUADS]=m_max(o[k+PULL_QUADS],share_of_most_(0-bend,3900*able_/1000));
+        o[k+PULL_CALVES]=m_max(o[k+PULL_CALVES],share_of_most_(point,3600*able_/1000));o[k+PULL_SHINS]=m_max(o[k+PULL_SHINS],share_of_most_(0-point,650*able_/1000));o[k+PULL_HIP_SIDE]=m_max(o[k+PULL_HIP_SIDE],share_of_most_(out,2700*able_/1000));
+        P3 none_=p3(0,0,0);Turning_ shoulder=asked_(r.upper[s].o,q,up,first,first+2,r.upper[s].o,none_);Turning_ elbow=asked_(r.fore[s].o,q,up,first+1,first+2,r.fore[s].o,none_);int down=shoulder.about(r.chest.x);int lift=shoulder.about(r.chest.z)*side;int straight=elbow.about(r.fore[s].x);
+        o[k+PULL_BACK]=m_max(o[k+PULL_BACK],share_of_most_(m_max(down,0)+m_max(0-lift,0)/2,1500*able_/1000));o[k+PULL_CHEST]=m_max(o[k+PULL_CHEST],share_of_most_(m_max(0-down,0)/2+m_max(0-lift,0)/2,1200*able_/1000));o[k+PULL_SHOULDERS]=m_max(o[k+PULL_SHOULDERS],share_of_most_(m_max(0-down,0)+m_max(lift,0),1300*able_/1000));
+        o[k+PULL_TRICEPS]=m_max(o[k+PULL_TRICEPS],share_of_most_(straight,820*able_/1000));o[k+PULL_BICEPS]=m_max(o[k+PULL_BICEPS],share_of_most_(0-straight,950*able_/1000));if(g.m.led.len()>1&&(g.m.hands==2||s==g.m.limb)){o[k+PULL_FOREARMS]=m_max(o[k+PULL_FOREARMS],g.m.firm_at(s,ms));}}
+    // The trunk is held up from below by belly and spine: everything above the waist, both arms with it.
+    Turning_ waist=asked_(r.waist.o,q,up,0,4,r.waist.o,p3(0,0,0));Turning_ other=asked_(r.waist.o,q,up,8,10,r.waist.o,p3(0,0,0));int fold=waist.about(r.waist.x)+other.about(r.waist.x);int tip=waist.about(r.waist.z)+other.about(r.waist.z);
+    for(int s=0;s<2;s+=1){int k=s*PULLS_A_SIDE;int sideways=m_max((2*s-1)*tip,0)/2;o[k+PULL_BELLY]=m_max(o[k+PULL_BELLY],share_of_most_(m_max(fold,0)+sideways,3400*able_/1000));o[k+PULL_SPINE]=m_max(o[k+PULL_SPINE],share_of_most_(m_max(0-fold,0)+sideways,5200*able_/1000));}
+    return o;}
+P3 nearest_on_(P3 a,P3 c,P3 q){int dx=(c.x-a.x)>>3;int dz=(c.z-a.z)>>3;int t=m_clamp((((q.x-a.x)>>3)*dx+((q.z-a.z)>>3)*dz)*1024/m_max(dx*dx+dz*dz,1),0,1024);return partly_to(a,c,t);}
