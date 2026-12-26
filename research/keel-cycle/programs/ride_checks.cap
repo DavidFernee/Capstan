@@ -1,0 +1,41 @@
+// A whole bicycle on the physics engine, against published equations, sums that can be done by hand, and measured rides.
+Upright bike(int v){Sizes z=road_bike();Upright u=upright(road_build(z,usual_load(),qn(32,100)),v,1000);Drive d=drive(z);d.spin=q_div(q_mul(q_div(v,qn(z.radius,10000)),q_int(z.cogs[d.cog])),q_int(52));u.drive=d;return u;}
+// Reads a bicycle that has finished its ride, so that the compiler knows it was not made for nothing.
+int over(Upright u){return u.gone+u.speed();}
+// A push that sets the whole of it leaning to the right.
+void knock(Upright u,int kick){int k=q_to_f(kick);for(int i=1;i<5;i+=1){Rigid b=u.w.bodies[i];b.moving(b.vx-f_mul(k,b.y()),b.vy,b.vz);b.spinning(b.wx,b.wy,b.wz+k);}}
+// The equations are for small angles, so the knock is small where a wobble grows: `kick` thousandths of a radian a second.
+void same(Tester t,int tenths,int seconds,int push){int hz=4000;int v=qn(tenths,10);int kick=qn(push,1000);Upright u=upright(benchmark_build(),v,hz);Paper p=paper(v,kick);for(int i=0;i<200;i+=1){u.step();}knock(u,kick);
+    int off=0;int most=0;int off2=0;int most2=0;for(int i=0;i<hz*seconds;i+=1){u.step();p.step(hz);if(i%40==0){off=q_max(off,q_abs(u.lean()-p.lean));most=q_max(most,q_abs(p.lean));off2=q_max(off2,q_abs(u.steered()-p.steer));most2=q_max(most2,q_abs(p.steer));}}
+    t.that(off*50<most&&off2*50<most2,$"at {tenfold(v)} m/s, knocked and left alone for {seconds} s, it leans and steers as the published equations say: out by {q_to(q_div(off,most),1000)} and {q_to(q_div(off2,most2),1000)} in 1,000 (allowed 20)");}
+// How much a wobble has grown between the first second and the sixth.
+int grown(int tenths){int hz=4000;Upright u=upright(benchmark_build(),qn(tenths,10),hz);for(int i=0;i<200;i+=1){u.step();}knock(u,qn(1,200));int a=0;int b=0;for(int i=0;i<hz*7;i+=1){u.step();int l=q_abs(u.lean());if(i>hz&&i<hz*5/2){a=q_max(a,l);}if(i>hz*11/2){b=q_max(b,l);}}return q_div(b,a);}
+void balance(Tester t){same(t,50,3,50);same(t,80,3,50);same(t,35,2,20);
+    int slow=grown(40);int fast=grown(46);t.that(slow>Q_ONE&&fast<Q_ONE,$"left alone it wobbles worse and worse at 4.0 m/s ({tenfold(slow)} times in five seconds) and steadies itself at 4.6 ({tenfold(fast)}); the paper puts the change at 4.292");}
+void corners(Tester t){
+    Upright u=bike(q_int(8));Cyclist c=cyclist(legs(280,1100,135));c.power=150;c.aside=Q_ONE;int first=0;int far=0;for(int i=0;i<400;i+=1){c.rides(u);if(i<150){first=q_min(first,u.steered());}far=q_min(far,c.right_of);}
+    t.that(first< -Q_ONE/2000&&far<0,$"to go right the rider first steers left, by {tenfold(q_div(-first*360,Q_TURN))} degrees, and nobody told it to");
+    for(int i=0;i<13000;i+=1){c.rides(u);}t.that(q_abs(c.right_of-Q_ONE)<qn(12,100)&&q_abs(u.lean())<qn(2,100),$"and is a metre to the right, upright, {tenfold(c.right_of)} m");
+    int _a=over(u);u=bike(q_int(8));c=cyclist(legs(280,1100,135));c.power=150;int lean=0;int turned=0;int v=0;for(int i=0;i<22000;i+=1){if(i<3000){c.curve=q_div(q_int(i),q_int(3000*25));}int was=u.heading();c.rides(u);if(i>=16000){int d=u.heading()-was;if(d< -Q_ONE){d+=Q_TURN;}turned+=d;lean+=u.lean()/6000;v+=u.speed()/6000;}}
+    int _b=over(u);int bend=q_div(turned/6,v);t.near(lean,q_angle(q_mul(q_mul(v,v),bend),STANDARD_PULL),60,"round a bend it leans by the angle whose tangent is speed squared over radius and gravity, radians");
+    t.that(q_abs(c.right_of)<qn(5,10),$"and keeps to its line, out by {tenfold(c.right_of)} m, at {tenfold(v)} m/s on a radius of {tenfold(q_div(Q_ONE,bend))} m");}
+void stopping(Tester t){Upright u=bike(q_int(12));Cyclist c=cyclist(legs(280,1100,135));c.coasts=true;for(int i=0;i<500;i+=1){c.rides(u);}c.brakes=true;int from=u.speed();int gone=u.gone;int a=0;int least=1<<40;int rear=0;for(int i=0;i<1500;i+=1){int was=u.speed();c.rides(u);if(i>=700){a+=(was-u.speed());rear+=u.tr.load/800;}if(i>200){least=q_min(least,u.tr.load);}}
+    a=q_mul(a,qn(10,8));while(u.speed()>qn(3,10)){c.rides(u);}
+    // Weight moves forward with braking: m a h = (rear at rest - rear) base, h being the height of all of it, less what the air does higher up.
+    Build b=u.b;int m=b.body+b.fork+b.rear+b.front;int h=q_div(q_mul(b.body,b.body_y)+q_mul(b.fork,b.fork_y)+q_mul(b.rear+b.front,b.rear_r),m);int mz=q_div(q_mul(b.body,b.body_z)+q_mul(b.fork,b.fork_z)+q_mul(b.front,b.base),m);int rest=q_mul(q_mul(m,STANDARD_PULL),Q_ONE-q_div(mz,b.base));
+    t.near(a,q_div(q_mul(rest-rear,b.base),q_mul(m,h)),60,"braking as hard as the back wheel's grip on the ground allows, m/s2, against the weight that moves forward");
+    t.that(least>0,$"the back wheel stays down, with {q_to(least,1)} N on it at the least");println($"  From {tenfold(from)} m/s it stops in {tenfold(u.gone-gone)} m. The hardest any rider could brake here without going over the front is {tenfold(q_mul(STANDARD_PULL,q_div(b.base-mz,h)))} m/s2.");
+    int _a=over(u);u=bike(q_int(12));c=cyclist(legs(280,1100,135));c.coasts=true;int up=0;for(int i=0;i<1500;i+=1){if(i>500){u.front_brake=q_int(230);}u.steer=c.steers(u);u.step();if(u.tr.load==0&&i>600){up+=1;}}int _b=over(u);t.that(up>100,$"and grabbing the front brake harder than that lifts the back wheel, for {up} of the next 900 ms");}
+void slides_(Tester t){Upright u=bike(q_int(9));u.b.grip=qn(25,100);Cyclist c=cyclist(legs(280,1100,135));bool slid=false;for(int i=0;i<5000;i+=1){c.curve=q_min(q_div(q_int(i),q_int(2000*20)),qn(1,20));c.rides(u);if(u.tf.slides||u.tr.slides){slid=true;break;}}int _a=over(u);t.that(slid,"on ice the same bend is too much: a tyre slides");}
+int level(int watts){Upright u=bike(qn(95,10));Cyclist c=cyclist(legs(300,1100,135));c.power=watts;int s=0;for(int i=0;i<60000;i+=1){c.rides(u);if(i>=50000){s+=u.speed()/10000;}}int _a=over(u);return s;}
+void powers(Tester t){
+    // A measured ride: L. Slawinski and others, arXiv 2005.04229, the level stretch. Their own fitted drag, tyres and chain.
+    int m=q_int(111);int v=qn(1051,100);int need=q_mul(held_back(v,qn(2575,1000000),0,Q_ONE,m,q_mul(qn(2607,10000),qn(602,1000)),qn(231,100000)),v);t.near(q_div(need,qn(96426,100000)),qn(2588,10),60,"watts to hold 10.51 m/s for the rider measured in arXiv 2005.04229");
+    int full=level(200);Pace p=pace(road_bike(),legs(300,1100,135),qn(793,10),q_mul(qn(32,100),qn(6125,10000)),q_int(9));for(int i=0;i<1200;i+=1){p.goes(200,0,0,Q_ONE,250);}
+    t.near(full,p.speed,15,"200 W on the level, m/s: the whole bicycle against the light version");
+    Pace h=pace(road_bike(),legs(300,1100,135),qn(793,10),q_mul(qn(32,100),qn(6125,10000)),q_int(5));for(int i=0;i<1200;i+=1){h.goes(300,qn(8,100),0,Q_ONE,250);}int each=q_div(q_mul(h.speed,qn(8,100)),q_int(1))*3600;
+    // Seven professionals turned 71.0, give or take 1.4, on the high passes of the three-week races (Lucia and others 2001, doi 10.1097/00005768-200108000-00018).
+    t.that(h.g.ring==0&&h.cadence()>q_int(65)&&h.cadence()<q_int(78),$"up 8 in 100 at 300 W: {tenfold(h.speed)} m/s, climbing {q_to(each,1)} m in an hour, {q_to(h.cadence(),1)} turns a minute in {h.z.rings[h.g.ring]} by {h.z.cogs[h.g.cog]}");}
+void limits(Tester t){Legs l=legs(300,1500,135);int best=0;int at_=0;for(int c=40;c<270;c+=1){int s=q_mul(q_int(c),Q_TURN/60);int w=q_mul(l.most_torque(s),s);if(w>best){best=w;at_=c;}}t.that(at_>=134&&at_<=136,$"the most power, {q_to(best,1)} W, is at {at_} turns a minute");t.that(l.most_torque(q_mul(q_int(270),Q_TURN/60))==0,"and none at all at 270, where cyclists measured run out");
+    Pace p=pace(road_bike(),l,qn(793,10),q_mul(qn(32,100),qn(6125,10000)),q_int(12));int spent=0;while(p.left>0&&spent<600){p.goes(700,0,0,Q_ONE,1000);spent+=1;}for(int i=0;i<60;i+=1){p.goes(700,0,0,Q_ONE,1000);}t.that(spent>50&&spent<75&&p.gave<=q_int(330),$"asked for 700 W somebody who holds 300 gives it for {spent} s and then cannot");}
+int main(){List<Tainted> l=args(1,16,64);if(l.len()==0){println("ride_checks balance|bends|power");return 2;}Tester t=tester();if(l[0]=="balance"){balance(t);}if(l[0]=="bends"){corners(t);stopping(t);slides_(t);}if(l[0]=="power"){limits(t);powers(t);}return t.done();}

@@ -1,0 +1,34 @@
+# Keel movement
+
+**Status:** research prototype. Not a supported contract; fields may still change.
+
+One description of what hands are to do, read by an animated hand and by a robot alike. `lib/movement.cap` has no imports.
+
+```
+List<Contact> l=new List<Contact>();
+l.push(press_at(1200,300,HAND_RIGHT,2,5290,250,250));     // at 1.2 s, for 0.3 s, right index finger, key at 529 mm, 25 mm in, at 250 mm/s
+match(checked(l,new List<Track>())){case Fine(m){...}case Wrong(why){...}}
+```
+
+| Part | What it says |
+|---|---|
+| `Contact` | Which part of which hand touches, when, for how long, where, in what direction, how fast, how hard |
+| `Track` | Where a moving thing is to be, for contacts made on it: a concertina's end, a knife's handle, a ball |
+| `Movement` | A checked, closed list of both. `checked` is the only way to have one |
+
+- **It never says how.** Joints, muscles, motors and the path of the wrist belong to whoever performs it, because a robot's differ from a person's.
+- **Letting go of something moving**, as in a throw, is a contact that ends while its track is moving.
+- **Units:** milliseconds, tenths of a millimetre, millimetres a second, thousandths of a newton and of a radian.
+- **It is no promise of safety.** A checked movement makes sense; whether a robot can or may do it is for the robot to decide.
+
+Only fingertip presses on things that stand still are used so far, by [keel-robot](../keel-robot/README.md). The rest was agreed with the instruments work and is checked for sense, but nothing performs it yet.
+
+## Bach's fingering
+
+`lib/bach.cap` holds the fingerings of C. P. E. Bach's *Versuch über die wahre Art das Clavier zu spielen* (Berlin, 1753), plate Tab. I, figures I to XXXIX: 134 of them, for scales in every key and the short passages that show when to use which. It needs `lib/movement.cap` and says only which finger plays which note, for any hand.
+
+- **Every alternative is kept**, because Bach says each is good for something.
+- **How it was read:** by program from the engraving at [versuch.cpebach.org](https://versuch.cpebach.org/v-html/part-I/chapter-1/I-1-p30.html), then the 35 scales by eye against the photograph of the 1753 plate there. The short passages have not had that second reading. Only the notes and finger numbers are copied.
+- **One test of the reading:** in no scale does the thumb or little finger fall on a black key, or one finger play two notes running.
+- **The two whole pieces** that end the chapter (figure LXVII) are in `bach_pieces()`, 78 notes in G major and 135 in D minor, fingered throughout for either hand, with how long each note lasts. Every note and number was compared by eye with the 1753 plate.
+- **Chords, thirds, held notes and broken chords,** figures XL to LXVI, are in `lib/bach_passages.cap`: 295 more, each with when every finger goes down, how long it stays, and where one takes over a key that another holds. They were read by program and again by eye, and each was compared with the 1753 plates. The top of that file says what is not Bach's: the numbers of five broken chords he leaves to the reader, one finger he left out, and one number the edition corrects.

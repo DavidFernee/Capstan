@@ -1,0 +1,120 @@
+// Keel cycle: drive. Cranks, chain, sprockets, two derailleurs and a freewheel.
+//
+//   Drive d=drive(road_bike());   d.click(1);  d.click_ring(-1);         one sprocket larger; the smaller ring
+//   int t=d.turn(torque,wheel_speed,hz);                                  one step: what the rider puts in, how fast the wheel turns; answers the torque on the wheel
+//   d.ratio()  d.cadence()  d.settled()  d.clicks                       clicks: how many the freewheel has made
+//   ChainPath p=d.lay();  p.place(k)                                           where the chain runs, and each of its links
+//
+// Everything here is in science/real's numbers (1/2^28): metres, radians, newtons, newton metres, seconds. Teeth and links are whole.
+//
+// THE CHAIN is a loop of a whole number of links, 12.7 mm each, and never gains or loses one. On a sprocket each link takes one tooth, so a
+// sprocket of N teeth turns 1/N of a turn for each. That, and nothing else, is the gear: no ratio is written down anywhere. What the loop
+// does not need to reach round a pair of sprockets, the lower pulley takes up by swinging: `lay` finds the one angle of the cage at which the
+// loop is exactly as long as its links.
+//
+// CHANGING GEAR. A click moves the upper pulley sideways, and nothing more. The chain follows only where it is running on to a sprocket: at the
+// next of the places cut in the teeth for it, the first link lands on the new sprocket, and the change is over when the last link on the old one
+// has left at the top. So it needs about half a turn of the sprocket, it cannot be done without pedalling, and until it is over the upper
+// run still pulls on the old sprocket. In front the upper run is moved instead, and the new ring pulls from its first tooth.
+//
+// THE FREEWHEEL has 36 teeth. The sprockets drive the wheel only when a tooth is caught, so after coasting the cranks may turn a little, at
+// most a tenth of a turn, before they bite.
+export const int PITCH=3409130;                        // 12.7 mm
+const int CATCHES=36;                                  // teeth of the freewheel
+const int STIFF=200000;                                // N/m: chain, cranks and frame together, as the pedals feel them
+const int EASES=300;                                   // N s/m: what takes the ringing out of that
+const int LEGS=Q_ONE/5;                                // kg m2: cranks, shoes and the part of two legs that goes round with them
+const int CHANGES_=4;                                      // places round a sprocket where the chain can change; on a ring, half as many
+const int SLIDE=Q_ONE/40;                              // 25 mm/s: how fast a derailleur moves sideways
+const int RUBS=qn(175,1000);const int PIN_R=qn(18,10000);          // friction in the links, and the radius it acts at
+export const int DRAGS=qn(388,100);                           // N on the chain whatever the load: the two pulleys, their seals and the sprung lower run
+export const int UNTIED=-1;
+
+export struct Drive { Sizes z;
+    int ring;int ring_was;int cog;int cog_was;         // what the chain is running on to; what it is leaving
+    int want_ring;int want_cog;int guide_x;int cage_x;           // what was asked for; where the two derailleurs are, counted in sprockets and in rings
+    int fed;int fed_ring;int need;int need_ring;       // links laid on the new one so far, and how many end the change; UNTIED when none is going on
+    int crank;int spin;int cassette;int run;           // crank angle from the right crank straight up; its speed; sprockets' angle; links the upper run has passed
+    bool caught;int stretch;int lag;int clicks;int pull;int lost;int put_in;          // freewheel caught; how far the chain is stretched; how far past a tooth; upper run's pull; joules lost in the chain and given at the cranks
+    int pulling(){if(self.fed!=UNTIED){return self.z.cogs[self.cog_was];}return self.z.cogs[self.cog];}       // teeth of the sprocket the upper run leaves
+    int driving(){return self.z.rings[self.ring];}
+    int ratio(){return qn(self.driving(),self.pulling());}
+    bool settled(){return self.fed==UNTIED&&self.fed_ring==UNTIED&&self.want_cog==self.cog&&self.want_ring==self.ring;}
+    int cadence(){return q_mul(self.spin,q_div(q_int(60),Q_TURN));}
+    // One sprocket larger, or smaller below nought. False, and nothing happens, when there is none.
+    bool click(int by){int n=self.want_cog+by;if(n<0||n>=self.z.cogs.len()){return false;}self.want_cog=n;return true;}
+    bool click_ring(int by){int n=self.want_ring+by;if(n<0||n>=self.z.rings.len()){return false;}self.want_ring=n;return true;}
+    int glide(int at_,int to,int apart,int hz){int go=q_div(SLIDE,qn(apart,10000))/hz;return at_+q_clamp(to-at_,-go,go);}
+    void derail(int on,int hz){Sizes z=self.z;self.guide_x=self.glide(self.guide_x,q_int(self.want_cog),z.apart,hz);self.cage_x=self.glide(self.cage_x,q_int(self.want_ring),z.rings_apart,hz);
+        if(self.fed!=UNTIED){self.fed+=on;if(self.fed>=self.need){self.fed=UNTIED;self.cog_was=self.cog;}}
+        else if(on>0&&self.fed_ring==UNTIED){int by=1;if(self.guide_x<q_int(self.cog)){by=-1;}int to=self.cog+by;if(q_abs(self.guide_x-q_int(self.cog))>Q_ONE*7/10&&to>=0&&to<z.cogs.len()&&self.cut_passes(self.cassette,on,z.cogs[self.pulling_at()],CHANGES_)){
+                self.cog_was=self.cog;self.cog=to;self.fed=0;self.need=self.wrapped_(z.cogs[to],z.rings[self.ring]);}}
+        if(self.fed_ring!=UNTIED){self.fed_ring+=on;if(self.fed_ring>=self.need_ring){self.fed_ring=UNTIED;self.ring_was=self.ring;}}
+        else if(on>0&&self.fed==UNTIED&&q_abs(self.cage_x-q_int(self.ring))>Q_ONE*7/10&&self.cut_passes(self.crank,on,z.rings[self.ring],CHANGES_/2)){
+            self.ring_was=self.ring;self.ring=self.want_ring;self.fed_ring=0;self.need_ring=qn(z.rings[self.ring],2);}}
+    int pulling_at(){if(self.fed!=UNTIED){return self.cog_was;}return self.cog;}
+    // Links in contact with a sprocket: half of them and a little less, as it is the smaller of the two.
+    int wrapped_(int cog,int ring){return qn(cog,2)-qn(ring-cog,20);}
+    // Whether one of so many marks round a wheel passes as `on` links go by.
+    bool cut_passes(int angle,int on,int teeth,int marks){int each=Q_TURN/marks;return angle%each<q_mul(on,Q_TURN/teeth);}
+    int turn(int torque,int wheel,int hz){
+        int big=arm_of(self.driving());int small=arm_of(self.pulling());int up=q_mul(self.spin,self.driving()*Q_TURN_1);      // links a second
+        int tooth=Q_TURN/CATCHES;int free_=q_div(q_mul(self.spin,big),small);int got=0;
+        if(self.caught){int gain=q_mul(self.spin,big)-q_mul(wheel,small);self.stretch+=gain/hz;if(self.stretch<=0){self.stretch=0;self.caught=false;self.lag=0;self.pull=0;}else{self.pull=q_max(self.stretch*STIFF+gain*EASES,0);}}
+        else{self.pull=0;self.lag+=(wheel-free_)/hz;while(self.lag>=tooth){self.lag-=tooth;self.clicks+=1;}if(self.lag<=0){self.lag=0;self.caught=true;self.stretch=0;}}
+        // The links bend under the full pull twice: leaving the sprocket and coming on to the ring.
+        int rub=q_mul(self.pull,bending(self.driving(),self.pulling()));int drag=0;if(self.spin>0){drag=DRAGS;}
+        got=q_mul(q_max(self.pull-rub,0),small);int back=q_mul(self.pull+drag,big);
+        self.lost+=q_mul(q_mul(rub+drag,PITCH),q_max(up,0))/hz;self.put_in+=q_mul(torque,self.spin)/hz;
+        self.spin+=q_div(torque-back,LEGS)/hz;self.crank+=self.spin/hz;if(self.crank>=Q_TURN){self.crank-=Q_TURN;}if(self.crank<0){self.crank+=Q_TURN;}
+        int on=up/hz;self.run+=on;if(self.run>=q_int(self.z.links)){self.run-=q_int(self.z.links);}if(self.run<0){self.run+=q_int(self.z.links);}
+        self.cassette+=q_mul(on,Q_TURN/self.pulling());if(self.cassette>=Q_TURN){self.cassette-=Q_TURN;}if(self.cassette<0){self.cassette+=Q_TURN;}
+        self.derail(on,hz);return got;}
+    // The loop as it lies now. While the chain is changing, that is two loops, and each link is on its way from one to the other.
+    ChainPath lay(){return self.lay_of(self.cog,self.ring);}
+    ChainPath lay_was(){return self.lay_of(self.cog_was,self.ring_was);}
+    ChainPath lay_of(int cog,int ring){return path_of(self.z,self.z.cogs[cog],self.z.rings[ring]);}
+}
+export const int Q_TURN_1=q_div(Q_ONE,Q_TURN);                // turns in a radian
+// To the middle of the pins of a chain lying on so many teeth.
+export int pitch_radius(int teeth){return q_div(PITCH/2,q_sin(Q_TURN/2/teeth));}
+// The arm the chain pulls at, over a whole turn: a link for each tooth. A chain on few teeth lies in a many-sided figure and stands a little further out than
+// this, but it goes no further forward for that.
+export int arm_of(int teeth){return q_mul(PITCH*teeth,Q_TURN_1);}
+// The share of the pull lost where the links bend on to a ring and off a sprocket.
+export int bending(int ring,int cog){return q_mul(q_div(q_mul(RUBS,PIN_R),PITCH),Q_TURN/ring+Q_TURN/cog);}
+export Drive drive(Sizes z){int c=z.cogs.len()/2;return new Drive{z:z,ring:1,ring_was:1,cog:c,cog_was:c,want_ring:1,want_cog:c,guide_x:q_int(c),cage_x:Q_ONE,fed:UNTIED,fed_ring:UNTIED,need:0,need_ring:0,crank:0,spin:0,cassette:0,run:0,caught:false,stretch:0,lag:0,clicks:0,pull:0,lost:0,put_in:0};}
+
+// ---- the way the chain runs
+// Four wheels in the order the upper run meets them: sprocket, ring, lower pulley, upper pulley. The chain goes round the first three one way and
+// round the last the other. z forward and y up from the rear axle, seen from the bike's right.
+export struct ChainPath { List<int> cz;List<int> cy;List<int> teeth;List<int> way;          // the wheels; way: 1, or -1 for the upper pulley
+    List<int> tz;List<int> ty;List<int> long_;List<int> turns;                          // the straight after each: its direction and length; how far the chain turns on each, radians
+    int swing;int links;bool taut;                                                       // the cage's angle; how many links that is; whether an angle was found
+    int hz_;int hy_;int az;int ay;                                                       // answers of `place`
+    int all_(){int s=0;for(int i=0;i<4;i+=1){s+=q_div(self.long_[i],PITCH)+q_mul(self.turns[i],self.teeth[i]*Q_TURN_1);}return s;}
+    void round_(){for(int i=0;i<4;i+=1){int j=(i+1)%4;int dz=self.cz[j]-self.cz[i];int dy=self.cy[j]-self.cy[i];int h=self.way[i]*pitch_radius(self.teeth[i])-self.way[j]*pitch_radius(self.teeth[j]);int dd=q_mul(dz,dz)+q_mul(dy,dy);int l=q_sqrt(q_max(dd-q_mul(h,h),0));
+            self.long_[i]=l;self.tz[i]=q_div(q_mul(l,dz)+q_mul(h,dy),dd);self.ty[i]=q_div(q_mul(l,dy)-q_mul(h,dz),dd);}
+        for(int i=0;i<4;i+=1){int k=(i+3)%4;int a=q_angle(self.ty[k],self.tz[k])-q_angle(self.ty[i],self.tz[i]);if(self.way[i]<0){a=-a;}while(a<0){a+=Q_TURN;}while(a>=Q_TURN){a-=Q_TURN;}self.turns[i]=a;}}
+    // How far along each wheel begins: 0 to 3; links from where the chain meets the sprocket.
+    int start(int i){int s=0;for(int k=0;k<i;k+=1){s+=q_div(self.long_[k],PITCH)+q_mul(self.turns[k],self.teeth[k]*Q_TURN_1);}return s;}
+    // The middle of the pin so many links on from where the chain meets the sprocket (hz_, hy_), and which way it is going there (az, ay).
+    // part: 0 to 3 on a wheel, 4 to 7 on the straight after it.
+    int place(int along){along=along%q_int(self.links);if(along<0){along+=q_int(self.links);}
+        for(int i=0;i<4;i+=1){int n=q_mul(self.turns[i],self.teeth[i]*Q_TURN_1);int r=pitch_radius(self.teeth[i])*self.way[i];int k=(i+3)%4;
+            if(along<n){int a=q_mul(along,Q_TURN/self.teeth[i])*self.way[i];int c=q_cos(a);int s=q_sin(a);int z=q_mul(self.tz[k],c)+q_mul(self.ty[k],s);int y=q_mul(self.ty[k],c)-q_mul(self.tz[k],s);self.az=z;self.ay=y;self.hz_=self.cz[i]-q_mul(r,y);self.hy_=self.cy[i]+q_mul(r,z);return i;}
+            along-=n;int m=q_div(self.long_[i],PITCH);if(along<m||i==3){int far=q_mul(along,PITCH);self.az=self.tz[i];self.ay=self.ty[i];self.hz_=self.cz[i]-q_mul(r,self.ty[i])+q_mul(far,self.tz[i]);self.hy_=self.cy[i]+q_mul(r,self.tz[i])+q_mul(far,self.ty[i]);return i+4;}along-=m;}
+        return 7;}
+}
+// The angle whose tangent is y over x, radians.
+export int q_angle(int y,int x){int a=q_abs(x);int b=q_abs(y);if(a==0&&b==0){return 0;}int t=q_div(q_min(a,b),q_max(a,b));for(int i=0;i<2;i+=1){t=q_div(t,Q_ONE+q_sqrt(Q_ONE+q_mul(t,t)));}int z=q_mul(t,t);int s=Q_ONE/13;for(int n=11;n>=1;n-=2){s=Q_ONE/n-q_mul(z,s);}int r=4*q_mul(t,s);if(b>a){r=Q_TURN/4-r;}if(x<0){r=Q_TURN/2-r;}if(y<0){r=-r;}return r;}
+void swing_to(ChainPath p,Sizes z,int angle){int l=qn(z.cage,10000);p.swing=angle;p.cz[2]=p.cz[3]+q_mul(l,q_sin(angle));p.cy[2]=p.cy[3]-q_mul(l,q_cos(angle));p.round_();}
+// The cage's angle is from straight down, forwards. The further forward it swings the less chain is taken up.
+export const int CAGE_BACK=-Q_ONE*13/10;export const int CAGE_FORTH=Q_ONE*14/10;
+export ChainPath path_of(Sizes z,int cog,int ring){
+    ChainPath p=new ChainPath{cz:new List<int>(4,0),cy:new List<int>(4,0),teeth:new List<int>(4,z.guide),way:new List<int>(4,1),tz:new List<int>(4,0),ty:new List<int>(4,0),long_:new List<int>(4,0),turns:new List<int>(4,0),swing:0,links:z.links,taut:false,hz_:0,hy_:0,az:0,ay:0};
+    p.teeth[0]=cog;p.teeth[1]=ring;p.way[3]=-1;p.cz[1]=qn(z.stay_level(),10000);p.cy[1]=-qn(z.drop,10000);
+    // The upper pulley keeps the same gap below every sprocket, a little ahead of straight down: that is what the slant of the derailleur is for.
+    int down=pitch_radius(cog)+pitch_radius(z.guide)+qn(z.gap,10000);p.cz[3]=q_mul(down,qn(26,100));p.cy[3]=-q_mul(down,q_sqrt(Q_ONE-qn(676,10000)));
+    int want=q_int(z.links);int lo=CAGE_BACK;int hi=CAGE_FORTH;swing_to(p,z,lo);int most=p.all_();swing_to(p,z,hi);int least=p.all_();p.taut=most>=want&&least<=want;
+    for(int i=0;i<30;i+=1){int mid=(lo+hi)/2;swing_to(p,z,mid);if(p.all_()>want){lo=mid;}else{hi=mid;}}return p;}

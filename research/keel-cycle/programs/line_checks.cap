@@ -1,0 +1,11 @@
+// Whether riders can hold a line, taking turns, over a rise and through a gust.     line_checks [show]
+int main(){List<Tainted> a=args(1,8,8);bool show=a.len()>0;Tester t=tester();List<Pace> who=new List<Pace>();for(int i=0;i<5;i+=1){who.push(pace(road_bike(),legs(300-i*8,1000,130),qn(800-i*15,10),q_mul(qn(33,100),qn(6125,10000)),q_int(11)));}
+    int v=qn(112,10);Line l=line_of(who,v);List<int> given=new List<int>(5,0);List<int> places=new List<int>(5,0);List<int> looks=new List<int>(5,0);int turns=0;int since=0;int hardest=0;
+    for(int ms=0;ms<240000;ms+=20){int slope=0;if(ms>90000&&ms<120000){slope=qn(2,100);}int wind=0;if(ms>150000&&ms<156000){wind=qn(25,10);}l.speed=v;if(slope>0){l.speed=qn(92,10);}since+=20;if(since>=20000&&l.order.len()==5){l.swings();since=0;turns+=1;}l.goes(slope,wind,20);
+        for(int k=0;k<l.order.len();k+=1){In_line r=l.l[l.order[k]];hardest=q_max(hardest,r.brakes);if(ms<90000&&ms>10000&&l.order.len()==5&&r.kept_to>4000){places[k]+=q_to(r.p.gave,1);looks[k]+=1;}}
+        if(show&&ms%1000==0){string s=$"{ms/1000}s ";for(int i=0;i<5;i+=1){s+=$"| {l.behind(i)} {l.l[i].aside} {q_to(l.l[i].p.speed,100)} {q_to(l.l[i].p.gave,1)}W ";}println(s);}}
+    string s="watts by place in line:";for(int k=0;k<5;k+=1){given[k]=places[k]/q_max(looks[k],1);s+=$" {given[k]}";}println(s);println($"{turns} turns at the front");
+    t.that(l.closest>=100,$"no wheel touches the one ahead: {l.closest} mm at the nearest (100)");t.that(l.widest<=1500,$"no gap opens: {l.widest} mm at the most (1500)");
+    // Broker and others (1999): in a team pursuit the second needs 70.8 parts of a hundred of what the first does, the third and fourth about 64; faster and nearer than this
+    int share=given[1]*100/q_max(given[0],1);t.that(share>=60&&share<=76,$"the second gives {share} parts of a hundred of what the first does (60 to 76)");share=given[3]*100/q_max(given[0],1);t.that(share>=52&&share<=70,$"the fourth gives {share} (52 to 70)");
+    t.that(turns>=9,$"everybody comes round: {turns} turns (9)");t.that(hardest<=400,$"nobody grabs the brakes: {hardest} of 1000 at the most (400)");return t.done();}

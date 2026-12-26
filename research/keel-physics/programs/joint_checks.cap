@@ -1,0 +1,92 @@
+// Joints, springs, motors and stops against known answers. Tolerances were set before the first run.
+World empty(int hz){World w=world(hz);w.gravity(0,0,0);return w;}
+int rooted(int a){return q_sqrt(a);}
+// Mean time of a whole swing: crossings of nought by a count of the engine's kind, between steps by straight line. science/real's numbers, seconds.
+int beat(World w,Joint j,int swings){int seen=0;int first=0;int last=0;int was=j.travel()-j.rest;for(int i=0;i<w.hz*600&&seen<=swings*2;i+=1){w.step();int now=j.travel()-j.rest;if((was<0)!=(now<0)){int at_=(w.ticks-1)*Q_ONE+q_div(-was,now-was);if(seen==0){first=at_;}last=at_;seen+=1;}was=now;}return (last-first)/(swings*w.hz);}
+Rigid rod_at(int x,int y){Rigid b=solid_block(si(2,1),si(1,2),si(5,100),si(3,100));b.put(x,y,0);return b;}
+void hinges(Tester t){
+    // A rod 1 m long let go from level. Its own k about the centre across z: (0.25 + 0.0025) / 3.
+    World w=world(240);int i=w.add(rod_at(si(1,2),0));Joint j=w.hinge(0,i,0,0,0,0,0,F_ONE);j.rest=-si(15707963,10000000);w.load();int e=w.energy();t.near(beat(w,j,10),true_period(Q_ONE/2,qn(2525,30000),HALF_TURN/2),200,"rod on a hinge, let go from level: period, s");
+    w.run(240*60);t.that(q_abs(w.energy()-e)<qn(1,1000),$"and its energy after a minute more is out by {q_to(w.energy()-e,1000000)} millionths of 9.8 J (allowed 1,000)");
+    // The axis leant over so that only half of gravity turns it: a gate. The rod's k about the axis is as before; small swings, 0.1 rad.
+    World g=world(240);Rigid b=rod_at(0,0);int s=si(1,10);b.put(f_mul(q_to_f(q_cos(f_to_q(s))),si(1,2)),0,f_mul(q_to_f(q_sin(f_to_q(s))),si(1,2)));b.turned(0,F_ONE,0,-s);int k=g.add(b);g.gravity(si(4903325,1000000),-si(8,1),0);Joint h=g.hinge(0,k,0,0,0,0,F_ONE,0);h.rest=s;g.load();
+    // About y: k = (0.25 + 0.0009) / 3; pull 4.903325 m/s2.
+    int l=Q_ONE/2;int kk=qn(2509,30000);int small=q_mul(2*HALF_TURN,rooted(q_div(l+q_div(kk,l),qn(4903325,1000000))));int swell=small+q_mul(small,qn(1,1600));t.near(beat(g,h,10),swell,300,"a gate on an upright axis with a side pull, 0.1 rad: period, s");
+    int lean=f_length(b.m12,0,b.m32);t.that(f_to(lean,1000000)<=20,$"and it has not sagged: leaning {f_to(lean,1000000)} millionths of a radian (allowed 20)");
+    // Two rods by hinges and by pins.
+    World p=two_rods(240,turn_of(20,1),turn_of(-10,1));World q=world(240);for(int n=1;n<3;n+=1){Rigid o=p.bodies[n];Rigid c=solid_block(si(1,1),si(1,50),si(1,2),si(1,50));c.put(o.x(),o.y(),0);c.turned(0,0,F_ONE,turn_of(20-30*(n-1),1));int _i=q.add(c);}
+    int sx=q_to_f(q_sin(HALF_TURN/9));int cx=q_to_f(q_cos(HALF_TURN/9));Joint _a=q.hinge(0,1,0,0,0,0,0,F_ONE);Joint _b=q.hinge(1,2,sx,-cx,0,0,0,F_ONE);p.run(480);q.run(480);int apart=f_length(p.bodies[2].x()-q.bodies[2].x(),p.bodies[2].y()-q.bodies[2].y(),0);t.that(f_to(apart,1000000)<=100,$"two rods on hinges and the same on pins, after 2 s: {f_to(apart,1000000)} micrometres apart (allowed 100)");
+}
+void sliders(Tester t){
+    World w=world(240);Rigid b=solid_block(si(3,1),si(1,10),si(1,20),si(1,5));int i=w.add(b);int c=q_to_f(q_cos(HALF_TURN/6));Joint j=w.slider(0,i,0,0,0,c,-F_ONE/2,0);w.load();w.run(480);t.near(f_to_q(j.travel()),STANDARD_G,20,"a block on a rail at 30 degrees: metres in 2 s");
+    t.that(f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz)<=100,"and it does not turn");
+    // 2 kg and 200 N/m: 10 rad/s.
+    World s=empty(240);Rigid m=solid_block(si(2,1),si(1,10),si(1,10),si(1,10));m.put(si(1,10),0,0);int k=s.add(m);Joint r=s.slider(0,k,0,0,0,F_ONE,0,0);r.spring(q_int(200),0,-si(1,10));s.load();int e=s.energy();t.near(beat(s,r,20),HALF_TURN/5,120,"2 kg on a spring of 200 N/m: period, s");
+    int worst=0;for(int n=0;n<240*120;n+=1){s.step();worst=q_max(worst,q_abs(s.energy()-e));}t.that(worst<e/1000,$"and its energy stays within {q_to(q_div(worst,e),1000000)} parts in a million for two minutes (allowed 1,000)");
+    // Damped at a tenth of critical: 2 x 0.1 x 2 x 10 = 4 N s/m. The swing falls by e^(-2 pi 0.1 / root 0.99) each time.
+    World d=empty(240);Rigid o=solid_block(si(2,1),si(1,10),si(1,10),si(1,10));int u=d.add(o);Joint v=d.slider(0,u,0,0,0,F_ONE,0,0);v.spring(q_int(200),q_int(4),-si(1,10));d.load();List<int> tops=new List<int>();int was2=0;int was=0;while(tops.len()<4&&d.ticks<240*20){d.step();int x=v.travel()-v.rest;if(was>was2&&was>=x&&d.ticks>5){tops.push(f_to_q(was));}was2=was;was=x;}
+    if(tops.len()==4){t.near(q_ln(q_div(tops[0],tops[3]))/3,q_div(q_mul(2*HALF_TURN,Q_ONE/10),rooted(qn(99,100))),3000,"damped at a tenth of critical: logarithmic decrement");}else{t.that(false,"damped spring did not swing");}
+    // Damping a million times critical.
+    World f=world(240);Rigid h=solid_block(si(2,1),si(1,10),si(1,10),si(1,10));int y=f.add(h);Joint z=f.slider(0,y,0,0,0,0,-F_ONE,0);z.spring(0,q_int(1000000),0);f.load();f.run(480);t.that(f_abs(z.travel())<si(1,1000)&&f_abs(z.travel())>0,$"a damper of 1,000,000 N s/m only creeps: {f_to(z.travel(),1000000)} micrometres in 2 s (theory 39)");
+}
+void struts(Tester t){
+    // Hung from a strut 1 m long: 5 kg, 2,000 N/m, 20 rad/s, let go 24.5 mm above where it would hang.
+    World w=world(240);Rigid b=solid_ball(si(5,1),si(1,20));b.put(0,-si(1,1),0);int i=w.add(b);Strut s=w.strut(0,i,0,0,0,0,-si(1,1),0,q_int(2000),0);w.load();int e=w.energy();int low=0;for(int n=0;n<240*10;n+=1){w.step();low=f_least(low,b.y()+F_ONE);}
+    t.near(f_to_q(-low),qn(4903325,100000000),1000,"5 kg let go on a strut of 2,000 N/m: greatest drop, m");t.that(q_abs(w.energy()-e)<qn(5,1000),$"its energy after ten seconds is out by {q_to(w.energy()-e,1000000)} millionths of a joule (allowed 5,000)");s.damp=q_int(200);w.run(240*10);t.near(f_to_q(-b.y()-F_ONE),qn(24516625,1000000000),200,"and once damped it hangs, m down");
+}
+void drives(Tester t){
+    // A wheel of 10 kg, 0.2 m in radius: 0.2 kg m2. 2 N m for 3 s: 30 rad/s.
+    World w=empty(240);Rigid b=solid_drum(si(10,1),si(2,10),si(5,100));int i=w.add(b);Joint j=w.hinge(0,i,0,0,0,0,0,F_ONE);j.motor(si(400,1),q_int(2));w.load();w.run(720);t.near(f_to_q(b.wz),q_int(30),100,"a motor of 2 N m on 0.2 kg m2 for 3 s: rad/s");
+    j.motor(si(5,1),q_int(2));w.run(960);t.near(f_to_q(b.wz),q_int(5),20,"told to hold 5 rad/s, it does");
+    // Holding a rod out level: 2 kg x g x 0.5 m = 9.80665 N m. A little more holds, a little less lets it down.
+    for(int k=0;k<2;k+=1){World h=world(240);Rigid r=rod_at(si(1,2),0);int a=h.add(r);Joint d=h.hinge(0,a,0,0,0,0,0,F_ONE);d.motor(0,qn(990-k*18,100));h.load();h.run(480);int fell=f_abs(d.travel());if(k==0){t.that(fell<si(1,10000),$"9.90 N m holds a rod level that needs 9.81: it moves {f_to(fell,1000000)} millionths of a radian in 2 s");}else{t.that(fell>si(1,100),$"9.72 N m does not: it drops {f_to(fell,1000)} thousandths");}}
+}
+void stops(Tester t){
+    World w=world(240);Rigid r=rod_at(si(1,2),0);int i=w.add(r);Joint j=w.hinge(0,i,0,0,0,0,0,F_ONE);j.limits(-si(1,1),si(1,1));w.load();int far=0;for(int n=0;n<960;n+=1){w.step();far=f_least(far,j.travel());}
+    t.that(f_abs(far+F_ONE)<si(1,10000),$"a rod falls on to a stop at 1 radian: the furthest it goes is {f_to(-far,1000000)} millionths of a radian (allowed 1,000,000 within 100)");t.that(f_abs(r.wz)<si(1,10000),"and rests there");
+    World s=world(240);Rigid b=rod_at(si(1,2),0);b.put(0,-si(1,2),0);b.turned(0,0,F_ONE,-turn_of(90,1));int k=s.add(b);Joint q=s.ball(0,k,0,0,0,0,F_ONE,0);q.cone(si(1,2));b.moving(si(3,1),0,si(1,1));b.spinning(-si(2,1),0,si(6,1));s.load();int out_=0;int open=0;for(int n=0;n<2400;n+=1){s.step();out_=f_most(out_,-q.travel());b.arm(-si(1,2),0,0);open=f_most(open,f_length(b.x()+b.h1,b.y()+b.h2,b.z()+b.h3));}
+    t.that(out_<=F_ONE/2+si(1,2000)&&out_>=F_ONE/2-si(1,1000),$"a rod swung about on a ball joint that may lean 0.5 radian: it leans {f_to(out_,1000000)} millionths at most (allowed 500 over)");t.that(f_to(open,1000000)<=20,$"and the joint opens {f_to(open,1000000)} micrometres at most (allowed 20)");
+}
+void held(Tester t){
+    // Five blocks welded end to end out from a wall, 2.5 m, for ten seconds.
+    World w=world(240);for(int i=0;i<5;i+=1){Rigid b=solid_block(si(2,1),si(1,4),si(5,100),si(5,100));b.put(si(1+2*i,4),0,0);int k=w.add(b);Joint _j=w.weld(k-1,k,si(i,2),0,0);}w.load();w.run(2400);int drop=-w.bodies[5].y();t.that(f_abs(f_to(drop,1000000))<=1000,$"five blocks welded out from a wall: the last drops {f_to(drop,1000000)} micrometres in ten seconds (allowed 1,000)");
+    // Two rods hinged together, flung spinning in space.
+    World s=empty(240);Rigid a=rod_at(-si(1,2),0);Rigid b=rod_at(si(1,2),0);int i=s.add(a);int k=s.add(b);Joint j=s.hinge(i,k,0,0,0,0,F_ONE,F_ONE);j.limits(-si(1,1),si(1,1));a.moving(si(1,1),si(2,1),-si(1,1));a.spinning(si(3,1),si(5,1),-si(2,1));b.spinning(-si(1,1),0,si(4,1));s.load();
+    List<int> m=sums(s);int e=s.energy();s.run(1);int e1=s.energy();s.run(240*30);List<int> n=sums(s);int worst=0;for(int c=0;c<6;c+=1){worst=q_max(worst,q_abs(n[c]-m[c]));}t.that(q_to(worst,1000000)<=1000,$"two rods hinged with stops, flung spinning for 30 s: momentum and angular momentum change by {q_to(worst,1000000)} millionths (allowed 1,000)");t.that(e1<=e+Q_ONE/1000&&s.energy()<=e1+Q_ONE/1000,"and their energy never grows");
+}
+List<int> sums(World w){List<int> l=new List<int>(6,0);for(int i=1;i<w.bodies.len();i+=1){Rigid b=w.bodies[i];int m=f_to_q(b.mass);int vx=f_to_q(b.vx);int vy=f_to_q(b.vy);int vz=f_to_q(b.vz);int x=f_to_q(b.x());int y=f_to_q(b.y());int z=f_to_q(b.z());int k=b.moment();
+    l[0]=l[0]+q_mul(m,vx);l[1]=l[1]+q_mul(m,vy);l[2]=l[2]+q_mul(m,vz);l[3]=l[3]+q_mul(m,q_mul(y,vz)-q_mul(z,vy))+q_mul(k,f_to_q(b.sx));l[4]=l[4]+q_mul(m,q_mul(z,vx)-q_mul(x,vz))+q_mul(k,f_to_q(b.sy));l[5]=l[5]+q_mul(m,q_mul(x,vy)-q_mul(y,vx))+q_mul(k,f_to_q(b.sz));}return l;}
+void top_(Tester t){
+    // A wheel of 1 kg, 0.1 m, spinning at 200 rad/s on an axle 0.2 m from a pivot, set going round level at exactly m g r / (I w): with I = 0.005, 1.96133 rad/s.
+    World w=world(960);Rigid b=solid_drum(si(1,1),si(1,10),si(1,100));int go=si(196133,100000);b.put(0,0,si(2,10));b.spinning(0,go,si(200,1));b.moving(f_mul(go,si(2,10)),0,0);int i=w.add(b);w.pin(0,i,0,0,0);w.load();w.run(9600);
+    // Turned about y by w t: x = r sin, z = r cos.
+    int an=f_angle(b.x(),b.z());int want=q_int(196133)/10000;while(want>HALF_TURN){want-=2*HALF_TURN;}int off=f_to_q(an)-want;t.that(q_to(q_abs(off),1000000)<=9807,$"a gyroscope goes round 19.6133 radians in ten seconds, out by {q_to(off,1000000)} millionths of a radian (allowed 9,807, five parts in ten thousand)");t.that(f_to(f_abs(b.y()),1000000)<=200,$"and stays level: {f_to(b.y(),1000000)} micrometres (allowed 200)");
+}
+// A quarter of a car: 300 kg on 20,000 N/m on 40 kg on a tyre of 200,000 N/m, all on one upright rail. Every value ASSUMED.
+export World quarter(int hz){World w=empty(hz);Rigid u=solid_block(si(40,1),si(2,10),si(1,10),si(2,10));Rigid s=solid_block(si(300,1),si(4,10),si(2,10),si(4,10));s.put(0,si(6,10),0);int i=w.add(u);int k=w.add(s);Joint a=w.slider(0,i,0,0,0,0,F_ONE,0);a.spring(q_int(200000),0,0);Joint b=w.slider(i,k,0,si(3,10),0,0,F_ONE,0);b.spring(q_int(20000),0,0);return w;}
+void suspension(Tester t){
+    // The two ways it moves: x4 - x2 (k1/m1 + k2/m1 + k2/m2) + k1 k2 / (m1 m2) = 0, x in rad/s. b = 5566.667, c = 333333.33: x2 = 60.542 and 5506.125.
+    int bb=qn(5566667,1000);int c=qn(33333333,100);int root=q_sqrt(q_mul(bb/64,bb/64)-c/1024)*64;int slow=q_div(2*c,bb+root);World w=quarter(960);Rigid u=w.bodies[1];Rigid s=w.bodies[2];
+    // Started in its slow way: the wheel moves k2 / (k1 + k2 - m1 x2) as much as the body.
+    int share=q_div(q_int(20000),q_int(220000)-40*slow);s.moving(0,si(1,2),0);u.moving(0,q_to_f(share/2),0);w.load();int seen=0;int first=0;int last=0;int was=s.y()-si(6,10);while(seen<=20&&w.ticks<96000){w.step();int now=s.y()-si(6,10);if((was<0)!=(now<0)){int at_=(w.ticks-1)*Q_ONE+q_div(-was,now-was);if(seen==0){first=at_;}last=at_;seen+=1;}was=now;}
+    t.near((last-first)/(10*960),q_div(2*HALF_TURN,q_sqrt(slow)),1000,"a quarter of a car bouncing on its springs: period, s");
+}
+// A light wrist holding up a hand of four weighted fingers, every joint with a motor told to stay still. How far the wrist strays in two
+// seconds, millionths of a radian.
+int strays(bool firm){World w=world(480);w.firm=firm;Rigid a=solid_block(si(15,100),si(2,100),si(1,100),si(1,100));a.put(0,0,0);int i=w.add(a);Joint x=w.hinge(0,i,0,0,0,F_ONE,0,0);x.motor(0,q_int(5));Rigid p=solid_block(si(1,4),si(4,100),si(1,100),si(3,100));p.put(0,0,si(5,100));int j=w.add(p);Joint y=w.hinge(i,j,0,0,0,0,F_ONE,0);y.motor(0,q_int(3));
+    for(int f=-2;f<2;f+=1){int at_=si(2*f+1,80);Rigid b=solid_block(si(15,100),si(1,200),si(1,100),si(1,100));b.put(at_,0,si(95,1000));int k=w.add(b);Joint s=w.hinge(j,k,at_,0,si(95,1000),0,F_ONE,0);s.motor(0,qn(1,5));Rigid l=solid_pill(si(45,1000),si(6,1000),si(4,100));l.put(at_,0,si(135,1000));int m=w.add(l);Joint u=w.hinge(k,m,at_,0,si(95,1000),F_ONE,0,0);u.motor(0,qn(1,2));}
+    int off=0;for(int n=0;n<960;n+=1){w.step();off=f_most(off,f_most(f_abs(x.travel()),f_abs(y.travel())));}return f_to(off,1000000);}
+// A kilogram on a metre of rod, held level by a motor of 4 N m, which is too weak: it falls as it should, and at 12 N m it does not.
+int droops(int newton_metres,bool then_off){World w=world(480);w.firm=true;Rigid b=solid_ball(F_ONE,si(1,10));b.put(F_ONE,0,0);int k=w.add(b);Joint j=w.hinge(0,k,0,0,0,0,0,F_ONE);if(then_off){j.motor(0,q_int(12));w.run(48);w.firm=false;}j.motor(0,q_int(newton_metres));w.run(48);return -j.travel();}
+void firmly(Tester t){int firm=strays(true);int loose=strays(false);t.that(firm<=100,$"a light wrist told to hold a hand of four fingers still: firm motors let it stray {firm} millionths of a radian in two seconds (allowed 100); taken in turn, {loose}");
+    // (9.80665 - 4) / (1 + 2/5 x 0.01) for a tenth of a second, half a t squared
+    t.near(f_to_q(droops(4,false)),qn(580665,20080000),2000,"a firm motor of 4 N m under a load of 9.8: how far it gives way in a tenth of a second, rad");t.that(f_abs(f_to(droops(12,false),1000000))<=1,"and one of 12 N m holds it");
+    t.near(f_to_q(droops(4,true)),qn(580665,20080000),2000,"and one that was holding when firm motors were turned off, and is then given only 4 N m, gives way as far, rad");}
+World muddled(){World w=world(240);w.slope(0,si(5,10));int was=0;for(int i=0;i<6;i+=1){Rigid b=solid_block(si(1+i,1),si(1,4),si(5,100),si(8,100));b.put(si(1+2*i,4),si(2,1),0);int k=w.add(b);if(i==0){was=k;continue;}int x=si(i,2);Joint j=w.join(1+i%4,was,k,x,si(2,1),0,0,i%2*F_ONE,F_ONE);if(i%4==1){j.limits(-si(1,2),si(1,2));}if(i%4==2){j.spring(q_int(300),q_int(5),0);}if(i%4==0){j.cone(si(1,2));}was=k;}
+    Strut _s=w.strut(1,6,si(1,4),si(2,1),0,si(11,4),si(2,1),0,q_int(50),q_int(2));w.load();return w;}
+int main(){
+    // With the word short or long: only the muddle, for 200 or 5,000 steps, for check.sh to ask what was allocated.
+    List<Tainted> a=args(1,8,16);if(a.len()==1){int n=200;if(a[0]=="long"){n=5000;}World w=muddled();w.run(n);if(w.ticks!=n){return 1;}return 0;}
+    Tester t=new Tester{passed:0,failed:0};hinges(t);sliders(t);struts(t);drives(t);stops(t);held(t);top_(t);suspension(t);firmly(t);
+    World x=muddled();World y=muddled();x.run(2000);y.run(2000);t.that(x.checksum()==y.checksum(),$"a chain of every kind of joint dropped on the ground, twice: the same checksum, {x.checksum()}");
+    if(t.failed>0){return 1;}return 0;}

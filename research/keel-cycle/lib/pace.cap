@@ -1,0 +1,53 @@
+// Keel cycle: pace. What somebody's legs can do, the gear they choose, and the light version of a ride: speed and gear, with no balance and no engine.
+//
+//   Pace p=pace(road_bike(),legs(280,1100,135),kg,drag,speed);  p.goes(watts,slope,wind,draught,ms)      for a whole race
+//
+// Strength is a straight line from the most force at a standstill to none at all at twice the best cadence, which is how cyclists' legs were measured to
+// behave; so the most power is at the best cadence, and there is less of it in a wrong gear. Effort above what can be held is paid for out of a store.
+// What somebody's legs and lungs can do. `store` is joules above what can be held.
+export opaque struct Legs { int hold;int best;int quick;int store;
+    int holds(){return self.hold;}int sprints(){return self.best;}int stores(){return self.store;}
+    // The most torque at a cadence, N m: science/real's numbers.
+    int most_torque(int spin){int top=q_mul(q_int(2*self.quick),Q_TURN/60);int s=q_max(spin,0);if(s>=top){return 0;}return q_mul(q_div(q_int(4*self.best),top),Q_ONE-q_div(s,top));}
+}
+// Watts, watts, turns a minute. The store is the usual one of a rider that strong: 22 J for each watt between the two.
+export Legs legs(int hold,int best,int quick){hold=whole_between(hold,40,460);best=whole_between(best,hold+60,2400);return new Legs{hold:hold,best:best,quick:whole_between(quick,90,140),store:(best-hold)*22};}
+export int whole_between(int a,int lo,int hi){if(a<lo){return lo;}if(a>hi){return hi;}return a;}
+// How the push of two legs is shared round the turn: most with a crank level, a fifth of that with one straight up. The mean is one.
+export int round_the_turn(int crank){return Q_ONE-q_mul(qn(66,100),q_cos(2*crank));}
+
+// The gear for a speed: the one whose cadence is nearest what is wanted, not leaving the one there is for a small gain, nor crossing the chain from the
+// large ring to the largest sprocket or from the small ring to the smallest.
+export struct Gear { int ring;int cog; }
+export Gear gear_for(Sizes z,int speed,int cadence,Gear now){Gear g=now;int turn=q_div(speed,qn(z.radius*2*31416/10000,10000))*60;int best=1<<60;int n=z.cogs.len();
+    for(int r=0;r<z.rings.len();r+=1){for(int c=0;c<n;c+=1){if((r==z.rings.len()-1&&c>=n-1)||(r==0&&c<3)){continue;}int far=q_abs(q_div(turn*z.cogs[c],q_int(z.rings[r]))-cadence);if(r!=now.ring){far+=q_int(9);}if(c!=now.cog||r!=now.ring){far+=q_int(4);}if(far<best){best=far;g=new Gear{ring:r,cog:c};}}}return g;}
+// Cadence somebody chooses: about 90 on the level, less on a climb, more in a sprint.
+export int cadence_for(int watts,Legs l,int slope){int c=q_int(90)-q_mul(q_max(slope,0),q_int(200));if(watts>l.holds()){c+=q_int((watts-l.holds())*32/(l.sprints()-l.holds()+1));}return q_clamp(c,q_int(60),q_int(125));}
+
+// ---- the light version
+// What holds a rider back, newtons: the hill, the air, the tyres and the bearings. m: kg with the bicycle; drag: drag area times half the air's weight.
+export int held_back(int speed,int slope,int wind,int draught,int m,int drag,int roll){int c=q_sqrt(Q_ONE-q_mul(slope,slope));int air=speed+wind;int f=q_mul(q_mul(m,STANDARD_PULL),slope);if(speed>0){f+=q_mul(q_mul(q_mul(m,STANDARD_PULL),c),roll)+BEARINGS+q_mul(speed,qn(87,10000));}return f+q_mul(q_mul(drag,q_mul(air,q_abs(air))),draught);}
+const int BEARINGS=qn(91,1000);
+// What the chain takes from so many watts in a gear, the same arithmetic as in lib/drive.
+export int after_chain(int watts,int ring,int cog,int spin){int drag=q_mul(DRAGS,q_mul(spin,arm_of(ring)));return q_max(q_mul(watts-drag,Q_ONE-bending(ring,cog)),0);}
+export struct Pace { Sizes z;Legs l;int m;int drag;int roll;int speed;int crank;int wheel;int gone;int left;Gear g;int since;int gave;bool coasts;            // gave: watts that were really given
+    int cadence(){return q_mul(self.spin(),q_div(q_int(60),Q_TURN));}
+    int turns_(){return q_div(self.speed,qn(self.z.radius,10000));}
+    int spin(){return q_div(self.turns_()*self.z.cogs[self.g.cog],q_int(self.z.rings[self.g.ring]));}
+    // So many thousandths of a second at the power wanted, or what they have.
+    void goes(int watts,int slope,int wind,int draught,int ms){int dt=qn(ms,1000);self.since+=dt;if(self.since>Q_ONE){Gear n=gear_for(self.z,self.speed,cadence_for(watts,self.l,slope),self.g);if(n.ring!=self.g.ring){self.g=new Gear{ring:n.ring,cog:self.g.cog};self.since=0;}else if(n.cog!=self.g.cog){int by=1;if(n.cog<self.g.cog){by=-1;}self.g=new Gear{ring:n.ring,cog:self.g.cog+by};self.since=0;}}
+        int s=self.spin();if(self.left<=0){watts=whole_between(watts,0,self.l.holds());}int w=q_min(q_int(whole_between(watts,0,3000)),q_mul(self.l.most_torque(s),q_max(s,Q_ONE*2)));self.gave=w;self.coasts=w<=0;self.left=q_min(self.left+q_mul(q_int(self.l.holds())-w,dt),q_int(self.l.stores()));
+        int push=q_div(after_chain(w,self.z.rings[self.g.ring],self.z.cogs[self.g.cog],s),q_max(self.speed,Q_ONE));int heavy=self.m+WHEELS_MORE;
+        self.speed=q_max(self.speed+q_mul(q_div(push-held_back(self.speed,slope,wind,draught,self.m,self.drag,self.roll),heavy),dt),0);self.gone+=q_mul(self.speed,dt);
+        self.wheel=turned_on(self.wheel,q_mul(self.turns_(),dt));if(!self.coasts){self.crank=turned_on(self.crank,q_mul(s,dt));}}
+}
+const int WHEELS_MORE=qn(148,100);                     // kg: what two wheels' turning adds to the weight to be set going
+int turned_on(int a,int by){a=a+by;while(a>=Q_TURN){a-=Q_TURN;}return a;}
+export Pace pace(Sizes z,Legs l,int m,int drag,int speed){return new Pace{z:z,l:l,m:m,drag:drag,roll:TYRES_ROLL,speed:speed,crank:0,wheel:0,gone:0,left:q_int(l.stores()),g:gear_for(z,speed,q_int(90),new Gear{ring:1,cog:5}),since:Q_ONE,gave:0,coasts:false};}
+// What a rider weighs and where, sitting still on the bicycle: from the rear contact, m and kg m2. `load_of` in lib/ability works it out from a body.
+// x_, u_ and f_: how hard it is to pitch, to turn and to roll; uf_: the last two together.
+export struct Load { int kg;int z;int y;int x_;int u_;int f_;int uf_; }
+export Load usual_load(){return new Load{kg:q_int(72),z:qn(445,1000),y:qn(108,100),x_:qn(95,10),u_:qn(27,10),f_:qn(80,10),uf_:-qn(20,10)};}
+// How far a corner of radius 1/curve leans a rider, and how far the bars are turned for it: for placing a rider of the light version.
+export int lean_in(int speed,int curve){return q_angle(q_mul(q_mul(speed,speed),curve),STANDARD_PULL);}
+export int steer_in(Sizes z,int curve,int lean){int t=q_mul(qn(z.base,10000),curve);return q_div(q_mul(q_angle(t,Q_ONE),q_cos(lean)),q_sin(degrees_q(z.head)));}

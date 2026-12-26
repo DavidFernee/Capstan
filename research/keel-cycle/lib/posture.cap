@@ -1,0 +1,89 @@
+// Keel cycle: posture. Where the bones of somebody on a bicycle are, whatever they are doing on it. Bones only: lib/saddled puts the body on them.
+//
+//   Sizes z=fitted(road_bike(),b);  Fit f=fit_of(b,z);            the bicycle set for this body, and how the body lies on it
+//   Rig g=f.rig(machine,riding,usual());                      or with a Doing of one's own: on the drops, a hand to a bottle, a foot out, hips back
+//
+// The hips rest on the saddle, each ankle is where the pedal and the shoe put it, each wrist is where the bars or the bottle put it, and the two bones between find the one way they fit.
+export const int SITS=134;                            // hip joints above the top of the saddle, mm on somebody of 1750
+export const int SITS_BACK=14;                       // and behind the middle of it
+export const int KNEE_WANTED=30;                     // degrees bent with the pedal furthest away: 25 to 35 is what fitters look for (PMC9219349)
+export const int ELBOW_WANTED=24;                    // degrees
+export const int SHOE_UNDER=7;                              // from the foot's own sole to the outside of the shoe's, mm
+export const int BALL_ON=66;                                // from the ankle forward to the ball of the foot, thousandths of height
+// Two bones from a to `to`, bending towards `knee`. The ways they point, 1/2^20.
+export struct Bent { P3 first;P3 second;int degrees; }
+export Bent two_bones(P3 a,P3 to,int l1,int l2,P3 knee){P3 d=less(to,a);int far=m_clamp(far_apart(a,to),m_abs(l1-l2)+64,l1+l2-8);P3 w=one_long(d);int k=dot_(knee,w);P3 side=one_long(p3(knee.x-((w.x*k)>>20),knee.y-((w.y*k)>>20),knee.z-((w.z*k)>>20)));
+    int x=(l1*l1-l2*l2+far*far)/(2*far);int h=whole_root_(m_max(l1*l1-x*x,0));P3 mid=along_by(along_by(a,w,x),side,h);P3 end=along_by(a,w,far);P3 f=one_long(less(mid,a));P3 s=one_long(less(end,mid));return new Bent{first:f,second:s,degrees:angle_between(f,s)};}
+export int angle_between(P3 a,P3 b){P3 d=less(a,b);int half=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)/2;return q_to(q_div(2*q_asin_(q_div(q_int(half),q_int(WHOLE)))*360,Q_TURN),1);}
+int q_asin_(int s){return q_angle(s,q_sqrt(q_max(Q_ONE-q_mul(s,s),0)));}
+// How far down the toes point as the pedal goes round: least a little after it is level in front, most a little after it is level behind, 9 to 27 degrees. Judged from riders on film.
+export int toes_down(int crank){return q_mul(degrees_q(1800)+q_mul(degrees_q(900),q_cos(crank-degrees_q(28500))),Q_ONE);}
+export struct Fit { Physique b;Sizes z;int chest;P3 stood;int chest_up;
+    // How a body lies on this bicycle, bones only.
+    Rig rig(Machine m,Riding r,Doing d){int up=m_min(r.up,1024);P3 h=partly_to(hips_at(self.b,self.z),self.stood,up);int tip=tipped(r);h.x-=q_to(q_mul(q_sin(tip-r.tip),q_int(h.y)),1)*SWAYS/1000;          // the hips go some of the way with the bicycle, or a thigh would meet the top tube
+        At_ still=square_at(p3(0,0,0));return body_doing(self.b,self.z,h,self.chest+(self.chest_up-self.chest)*up/1024,r.g.crank,bars_frame(m,r),turned_about(still,still.z,tip),d);}
+}                 // how far the trunk leans to bring the hands to the hoods, degrees; where the hips are when they stand, and the lean then
+export const int KNEE_STOOD=20;export const int ELBOW_STOOD=34;const int STOOD_AHEAD=36;const int SWAYS=680;                 // out of the saddle: degrees at the bottom of the turn; at the elbow; hips ahead of the bracket, mm. Judged.
+export P3 saddle_top(Sizes z){return kept_at(0,z.bracket_up()+sin_of(z.seat,z.saddle),z.bracket_z()-cos_of(z.seat,z.saddle));}
+export P3 hips_at(Physique b,Sizes z){P3 t=saddle_top(z);int per=PER_MM*(b.tall*1000/1750)/1000;return shift_by(t,0,SITS*per,-SITS_BACK*per);}
+// Where an ankle is, and which way the foot points, for a pedal's axle.
+export P3 foot_way(int crank){return foot_way_by(crank,0);}
+P3 foot_way_by(int crank,int more){int a=toes_down(crank)+degrees_q(more*100);return p3(0,-(q_sin(a)>>8),q_cos(a)>>8);}
+export P3 ankle_over(Physique b,P3 axle,P3 way){P3 up=p3(0,way.z,-way.y);int h=b.tall*PER_MM;P3 a=along_by(axle,up,h*46/1000+SHOE_UNDER*PER_MM+CLEAT_UP*PER_MM/10);return along_by(a,way,-h*BALL_ON/1000);}
+export int knee_bent(Physique b,Sizes z){return knee_least(b,z,hips_at(b,z));}
+int knee_least(Physique b,Sizes z,P3 h){int least=180;int leg=b.tall*PER_MM*b.legs/1000;for(int k=150;k<=200;k+=10){int c=degrees_q(k*100);P3 p=kept_at(0,z.bracket_up()+q_to(q_mul(q_int(z.crank),q_cos(c)),1),z.bracket_z()+q_to(q_mul(q_int(z.crank),q_sin(c)),1));Bent w=two_bones(h,ankle_over(b,p,foot_way(c)),leg*462/1000,leg*464/1000,p3(0,0,WHOLE));least=m_min(least,w.degrees);}return least;}
+// The frame in the size for somebody that tall. Bicycles are sold in sizes a few centimetres apart, and this goes smoothly between them: for somebody shorter the frame is lower and a little shorter, its head tube and its cranks too, the
+// bars are narrower, and the fork is laid back and bent further forward so that the front wheel stays clear of the toes. The wheels, the chainstays and the fork's own length do not change, so the distance between the axles is what those leave.
+Sizes sized_for_(Sizes z,int tall){int from=1800;if(z.plain){from=1750;}int d=m_clamp(tall-from,-300,220);int up=d*24/10;if(d>0){up=d*3;}z.stack+=up;z.reach+=d;z.crank=m_clamp((z.crank+d*36/100+12)/25*25,1600,1800);z.bars=m_clamp(z.bars+d*2,3600,4600);
+    if(d<0){z.head+=d*9/10;z.rake-=d*27/100;}int s=sin_of(z.head,1000);z.neck+=up*1000/s;z.base=z.stay_level()+z.reach+((z.stack-z.drop)*cos_of(z.head,1000)+z.rake*1000)/s;return z;}
+// The saddle at the height where the knee is bent as it should be, and the bars brought nearer for shorter arms.
+export Sizes fitted(Sizes z,Physique b){z=sized_for_(z,b.tall);int lo=5700;int hi=8600;while(hi-lo>4){int mid=(lo+hi)/2;z.saddle=mid;if(knee_bent(b,z)>KNEE_WANTED){lo=mid;}else{hi=mid;}}z.saddle=lo;z.stem=m_clamp(1000+(b.tall-1800)*3,700,1300);return z;}
+// Where a wrist goes for the left (1) or right (-1) hood, in the frame of the bicycle with its bars straight; and the ways of the hand and palm.
+export P3 wrist_on(Physique b,Sizes z,int s){P3 e=hood_at(z,s);int per=PER_MM*(b.tall*1000/1750)/1000;P3 p=palm_way(s);return along_by(along_by(e,p,-36*PER_MM),hand_way(s),-84*per);}
+export P3 hand_way(int s){return one_long(p3(-s*100,-600,800));}
+export P3 palm_way(int s){P3 h=hand_way(s);P3 p=one_long(p3(-s*900,-350,0));int k=dot_(h,p);return one_long(p3(p.x-((h.x*k)>>20),p.y-((h.y*k)>>20),p.z-((h.z*k)>>20)));}
+export P3 bars_middle(Sizes z){int hs=sin_of(z.head,1000);int hc=cos_of(z.head,1000);P3 st=shift_by(p3(0,z.bracket_up()+z.stack,z.bracket_z()+z.reach),0,370*hs/1000,-370*hc/1000);int rise=9000-z.head-600;return shift_by(st,0,sin_of(rise,z.stem),cos_of(rise,z.stem));}
+export P3 hood_at(Sizes z,int s){P3 b=bars_middle(z);return kept_at(s*(z.bars/2-15),b.y+5,b.z+1200);}
+// Everything a rider may do besides sit, hold the hoods and turn the pedals; `usual` is none of it. Two of each are the left's and the right's. How far something has gone is 0 to 1024.
+export struct Doing { int lean;int roll;P3 hips;           // the trunk further forward, and over to the left, degrees; the hips moved, 1/32 mm
+    List<int> low;                                         // a hand gone from the hoods to the drops
+    List<int> away;List<P3> at;List<P3> way;List<P3> palm; // a hand gone from the bars to somewhere else: its wrist, which way it points and which way its palm faces, in the frame of the rider
+    List<int> knee;                                        // a knee turned out, thousandths of forward
+    List<int> off;List<P3> ankle;List<P3> toes;            // a foot gone from its pedal to somewhere else
+    int nod;int turn;int tilt;                             // the head further down, to the left, and over to the left, degrees
+    int hitch;                                             // the hips alone over to the left, the right one up for a leg to go over the saddle: degrees, below nothing
+    int toe;                                               // the toes further down than usual, degrees
+}
+export List<int> two_same_(int v){List<int> l=new List<int>();l.push(v);l.push(v);return l;}
+List<P3> pair_(P3 v){List<P3> l=new List<P3>();l.push(v);l.push(v);return l;}
+export Doing usual(){P3 o=p3(0,0,0);P3 f=p3(0,0,WHOLE);return new Doing{lean:0,roll:0,hips:o,low:two_same_(0),away:two_same_(0),at:pair_(o),way:pair_(f),palm:pair_(p3(0,-WHOLE,0)),knee:two_same_(60),off:two_same_(0),ankle:pair_(o),toes:pair_(f),nod:0,turn:0,tilt:0,hitch:0,toe:0};}
+P3 between_ways(P3 a,P3 b,int t){if(t<=0){return a;}if(t>=1024){return b;}return one_long(partly_to(a,b,t));}
+P3 square_to_(P3 v,P3 h){int k=dot_(h,v);return one_long(p3(v.x-((h.x*k)>>20),v.y-((h.y*k)>>20),v.z-((h.z*k)>>20)));}
+// Which way a knee points. Over a pedal it points where the bicycle goes; of a leg out in the air, `off`, it goes round with the leg, as a hip does that isn't twisted: a leg straight out behind has its knee to the ground.
+P3 knee_of_(P3 v,P3 leg,int off){P3 k=one_long(v);if(off<=0){return k;}int c=-leg.y;int kx=-leg.z;int kz=leg.x;int along=((kx*k.x+kz*k.z)>>20)*1024/m_max((WHOLE+c)>>10,64);
+    P3 t=p3(((k.x*c)>>20)-((kz*k.y)>>20)+((kx*along)>>20),((k.y*c)>>20)+((kz*k.x-kx*k.z)>>20),((k.z*c)>>20)+((kx*k.y)>>20)+((kz*along)>>20));return between_ways(k,one_long(t),off);}
+// The whole of a body on the bicycle. Its hips are at h and its trunk leans by `chest`; `bars` turns the hands with the bars; `under` is how the bicycle is tipped beneath it.
+export Rig body_rig(Physique b,Sizes z,P3 h,int chest,int crank,At_ bars,At_ under){return body_doing(b,z,h,chest,crank,bars,under,usual());}
+export Rig body_doing(Physique b,Sizes z,P3 h0,int chest0,int crank,At_ bars,At_ under,Doing d){int chest=chest0+d.lean;P3 h=plus(h0,d.hips);
+    Stance p=standing_pose();p.pelvis(0,chest*72/100-d.hitch*3/2,d.roll*2/3+d.hitch);p.chest(0,chest,d.roll);p.head(d.turn,m_max(chest-44,4)+d.nod,d.tilt);int tall=b.tall*PER_MM;int leg=tall*b.legs/1000;At_ straight=square_at(steering_pivot(z));List<P3> pedals=pedal_axles(z,crank);Rig g=rigged(b,p);P3 sock=less(h,g.pelvis.o);
+    for(int s=0;s<2;s+=1){int a=1-2*s;int c=crank;if(s==0){c+=Q_TURN/2;}P3 flat=foot_way_by(c,d.toe);P3 an=ankle_over(b,pedals[s],flat);an=under.put(an.x,an.y,an.z);P3 way=under.way(flat.x,flat.y,flat.z);if(d.off[s]>0){an=partly_to(an,d.ankle[s],m_min(d.off[s],1024));way=between_ways(way,d.toes[s],d.off[s]);}
+        P3 hip=shift_by(h,a*b.hip*tall/2000,0,0);if(d.roll!=0){hip=plus(g.thigh[s].o,sock);}P3 to=one_long(less(an,hip));Bent w=two_bones(hip,an,leg*462/1000,leg*464/1000,knee_of_(p3(a*d.knee[s],200,1000),to,d.off[s]));p.thigh(s,w.first.x,w.first.y,w.first.z);p.shin(s,w.second.x,w.second.y,w.second.z);p.foot(s,way.x,way.y,way.z);if(d.knee[s]==60&&d.off[s]==0){p.knee(s,0,0,WHOLE);}else{P3 k=knee_of_(p3(a*(d.knee[s]-60),0,1000),to,d.off[s]);p.knee(s,k.x,k.y,k.z);}
+        P3 hd=between_ways(hand_way(a),low_way(a),d.low[s]);P3 pm=square_to_(between_ways(palm_way(a),low_palm(a),d.low[s]),hd);hd=bars.way(hd.x,hd.y,hd.z);pm=bars.way(pm.x,pm.y,pm.z);hd=under.way(hd.x,hd.y,hd.z);pm=under.way(pm.x,pm.y,pm.z);if(d.away[s]>0){hd=between_ways(hd,d.way[s],d.away[s]);pm=square_to_(between_ways(pm,d.palm[s],d.away[s]),hd);}
+        p.hand(s,hd.x,hd.y,hd.z);p.palm(s,pm.x,pm.y,pm.z);p.upper_arm(s,a*10,-70,70);p.forearm(s,0,-20,98);p.fingers(s,420,80,350);}
+    g=rigged(b,p);for(int k=0;k<3;k+=1){for(int s=0;s<2;s+=1){int a=1-2*s;P3 so=plus(g.upper[s].o,less(h,g.pelvis.o));P3 l=straight.back(wrist_held(b,z,a,d.low[s]));P3 e=bars.put(l.x,l.y,l.z);e=under.put(e.x,e.y,e.z);if(d.away[s]>0){e=partly_to(e,d.at[s],m_min(d.away[s],1024));}Bent w=two_bones(so,e,g.arm,g.forearm,one_long(p3(a*620,-780,-100)));p.upper_arm(s,w.first.x,w.first.y,w.first.z);p.forearm(s,w.second.x,w.second.y,w.second.z);}g=rigged(b,p);}
+    P3 by=less(h,g.pelvis.o);g.shift(by.x,by.y,by.z);return g;}
+// The drops: a fist round the hook of the bars, the palm in and the knuckles ahead. On its way there a hand goes out and round the lever.
+export P3 low_at(Sizes z,int s){P3 b=bars_middle(z);return kept_at(s*(z.bars/2+20),b.y-760,b.z+800);}
+export P3 low_way(int s){return one_long(p3(-s*80,-300,940));}
+export P3 low_palm(int s){return square_to_(p3(-s*WHOLE,0,0),low_way(s));}
+P3 wrist_held(Physique b,Sizes z,int s,int low){P3 h=wrist_on(b,z,s);if(low<=0){return h;}int per=PER_MM*(b.tall*1000/1750)/1000;P3 l=along_by(along_by(low_at(z,s),low_palm(s),-34*PER_MM),low_way(s),-84*per);int out=low*(1024-low)/256;return shift_by(partly_to(h,l,low),s*out*46*PER_MM/1024,0,-out*20*PER_MM/1024);}
+export int elbow_bent(Rig g){return angle_between(less_(g.upper[0].y),less_(g.fore[0].y));}
+export P3 steering_pivot(Sizes z){return kept_at(0,z.bracket_up()+z.stack,z.bracket_z()+z.reach);}
+export List<P3> pedal_axles(Sizes z,int crank){List<P3> l=new List<P3>();for(int i=0;i<2;i+=1){int a=crank;if(i==0){a+=Q_TURN/2;}int s=1-2*i;l.push(kept_at(s*(z.tread/2+PEDAL_OUT),z.bracket_up()+q_to(q_mul(q_int(z.crank),q_cos(a)),1),z.bracket_z()+q_to(q_mul(q_int(z.crank),q_sin(a)),1)));}return l;}
+// How far the trunk must lean for the elbows to be bent as wanted, and how high the hips are out of the saddle for the knees to be.
+int leans_for(Physique b,Sizes z,P3 h,int elbow){int best=48;int miss=1000;for(int c=28;c<=66;c+=2){int e=elbow_bent(body_rig(b,z,h,c,0,square_at(steering_pivot(z)),square_at(p3(0,0,0))));if(m_abs(e-elbow)<miss){miss=m_abs(e-elbow);best=c;}}return best;}
+export Fit fit_of(Physique b,Sizes z){P3 h=hips_at(b,z);P3 up=p3(0,0,(z.bracket_z()*PER_MM/10)+STOOD_AHEAD*PER_MM);int lo=h.y;int hi=h.y+260*PER_MM;while(hi-lo>16){int mid=(lo+hi)/2;if(knee_least(b,z,p3(0,mid,up.z))>KNEE_STOOD){lo=mid;}else{hi=mid;}}up.y=lo;return new Fit{b:b,z:z,chest:leans_for(b,z,h,ELBOW_WANTED),stood:up,chest_up:leans_for(b,z,up,ELBOW_STOOD)};}
+// The angle a pedal lies at under this rider's foot, for `Riding`.
+export int pedal_lies(int crank,int side){int c=crank;if(side==0){c+=Q_TURN/2;}return -toes_down(c);}
+export const int BOTTLE_HELD=52;                      // from the bones of the palm to the middle of a bottle, mm
+export const int HELD_AT=112;                                // how far up the bottle it is held, mm

@@ -1,0 +1,94 @@
+// Keel cycle: upright. A bicycle as four bodies on Keel's physics engine: the frame with its rider, the fork with the bars, and two wheels.
+//
+//   Upright u=upright(road_build(75),qn(8,1),1000);           8 m/s, a thousand steps a second
+//   u.steer=...;  u.pedal=...;  u.front_brake=...;  u.step();      what the rider does, for one step
+//   u.lean()  u.steered()  u.heading()  u.speed()                    right is above nought
+//
+// Three hinges hold it together: two axles and the steering. Nothing holds it up. What keeps a bicycle on its wheels is what does so on a road:
+// the front wheel turns into a fall because its contact trails the steering axis, because the weight in front pushes it round and because it
+// spins; the rider adds a push on the bars. `checks` holds the falling, weaving and righting against the published equations of Meijaard and others.
+//
+// THE TYRES. Each touches the ground at one place, found from how the wheel leans and how round the tread is. It is pushed up as a spring is. Along the
+// ground it gives a little before it grips, and as it rolls the give is left behind: so a tyre that points a degree off its way pushes sideways
+// in proportion, after a few centimetres of rolling, and one that stands still holds like a spring. The two together never pass the grip times the load.
+//
+// A HILL is a tilt of gravity, so the road is always y=0 and `climbed` keeps the height. `x` is to the left, y up, z forward.
+export struct Build { int base;int trail;int tilt;int rear_r;int front_r;int crown;                          // m; tilt of the steering axis from upright, radians; how round the tread is across
+    int body;int body_z;int body_y;int body_x;int body_u;int body_f;int body_uf;                                     // frame and rider: kg; centre, m ahead of the rear contact and up; moments about x, y, z and the product of y and z, kg m2
+    int fork;int fork_z;int fork_y;int fork_x;int fork_u;int fork_f;int fork_uf;
+    int rear;int rear_spin;int rear_tip;int front;int front_spin;int front_tip;                                          // wheels: kg; moments about the axle and across it
+    int stiff;int side;int bends;int grip;int roll;int trails;int drag;int drag_y;                                       // tyres: N/m up; N/m sideways; sideways push for a radian off its way, as so many times the load; grip; rolling resistance; how far behind the contact the sideways push acts, m; half the air's weight times drag area, kg/m; where it acts
+}
+// Every tyre force there is, for one wheel and one step.
+export struct Tread { int give_x;int give_z;int load;int side;int along;bool slides;int off; }
+export struct Upright { World w;Build b;int body;int fork;int rear;int front;Joint axle_r;Joint axle_f;Joint head;Tread tr;Tread tf;Drive? drive;
+    int steer;int pedal;int front_brake;int rear_brake;int slope;int wind;int draught;                                       // N m on the bars; N m on the cranks; N m at each disc; sine of the hill; headwind, m/s; share of the air's drag that is felt
+    int climbed;int gone;int down1;int down2;int down3;int h1;int h2;int h3;
+    int speed(){Rigid r=self.w.bodies[self.rear];return f_to_q(f_dot(r.vx,0,r.vz,self.f_x(),0,self.f_z()));}                    // science/real's numbers, as all of these
+    int f_x(){Rigid b=self.w.bodies[self.body];int l=f_most(f_length(b.m11,0,b.m31),1);return -f_div(b.m31,l);}
+    int f_z(){Rigid b=self.w.bodies[self.body];int l=f_most(f_length(b.m11,0,b.m31),1);return f_div(b.m11,l);}
+    int lean(){Rigid b=self.w.bodies[self.body];return f_to_q(f_angle(b.m21,f_length(b.m11,0,b.m31)));}
+    int leaning(){Rigid b=self.w.bodies[self.body];return f_to_q(f_dot(b.wx,0,b.wz,self.f_x(),0,self.f_z()));}
+    int heading(){return -f_to_q(f_angle(self.f_x(),self.f_z()));}
+    int steered(){return f_to_q(self.head.travel());}
+    int steering(){Rigid h=self.w.bodies[self.fork];Rigid b=self.w.bodies[self.body];self.axis_();return f_to_q(f_dot(h.wx-b.wx,h.wy-b.wy,h.wz-b.wz,self.down1,self.down2,self.down3));}
+    void axis_(){Rigid b=self.w.bodies[self.body];List<int> a=self.head.fa;b.arm(a[0],a[1],a[2]);self.down1=b.h1;self.down2=b.h2;self.down3=b.h3;}
+    int wheel_rate(int wheel,int to){Rigid r=self.w.bodies[wheel];Rigid b=self.w.bodies[to];return f_dot(r.wx-b.wx,r.wy-b.wy,r.wz-b.wz,r.m11,r.m21,r.m31);}
+    // A couple about a wheel's axle, against what holds it.
+    void couple(int wheel,int to,int torque){Rigid r=self.w.bodies[wheel];int x=f_mul(torque,r.m11);int y=f_mul(torque,r.m21);int z=f_mul(torque,r.m31);r.twist(x,y,z);self.w.bodies[to].twist(-x,-y,-z);}
+    // A disc brake holds against the wheel's turning as hard as it is squeezed, and lets go of a wheel that has stopped.
+    void brakes(int wheel,int to,int most){if(most<=0){return;}int rate=self.wheel_rate(wheel,to);int t=f_least(f_least(f_abs(rate),10*F_ONE)*60,q_to_f(most));if(rate>0){t=-t;}self.couple(wheel,to,t);}
+    void press(int wheel,int radius,Tread t){
+        Rigid r=self.w.bodies[wheel];Build b=self.b;int hz=self.w.hz;int ax=r.m11;int ay=r.m21;int az=r.m31;                        // the axle, to the left
+        int l=f_most(f_length(ax,0,az),1);int fx=-f_div(az,l);int fz=f_div(ax,l);                                                  // forward along the ground
+        int ux=-f_mul(fz,ay);int uy=f_mul(fz,ax)-f_mul(fx,az);int uz=f_mul(fx,ay);                                                 // up the wheel: forward crossed with the axle
+        int crown=q_to_f(b.crown);int in_=q_to_f(radius)-crown;int cx=-f_mul(in_,ux);int cy=-f_mul(in_,uy)-crown;int cz=-f_mul(in_,uz);
+        int deep=-(r.y()+cy);t.off=deep;r.speed_at(cx,cy,cz);int vx=r.h1;int vy=r.h2;int vz=r.h3;
+        if(deep<=0){t.load=0;t.side=0;t.along=0;t.give_x=0;t.give_z=0;t.slides=false;return;}
+        int damp=q_mul(b.stiff,qn(3,1000));int load=q_mul(b.stiff,f_to_q(deep))-q_mul(damp,f_to_q(vy));if(load<0){load=0;}t.load=load;
+        // To the left of the way it rolls: up crossed with forward.
+        int lx=fz;int lz=-fx;int aside=f_to_q(f_mul(vx,lx)+f_mul(vz,lz));int along=f_to_q(f_mul(vx,fx)+f_mul(vz,fz));int going=q_abs(f_to_q(f_mul(r.vx,fx)+f_mul(r.vz,fz)));
+        int relax=q_max(q_div(q_mul(b.bends,load),b.side),qn(1,200));int keep=q_div(Q_ONE,Q_ONE+q_div(going,relax)/hz);
+        t.give_x=q_mul(t.give_x+aside/hz,keep);t.give_z=q_mul(t.give_z+along/hz,keep);
+        int s=-q_mul(b.side,t.give_x)-q_mul(b.side/2000,aside);int a=-q_mul(b.side,t.give_z)-q_mul(b.side/2000,along);
+        // A leaning tyre also pushes the way it leans, so that what the ground gives lies along the wheel.
+        int push=0;if(b.crown>0){int tan=f_to_q(f_div(ay,l));push=-q_mul(load,tan);}s+=push;
+        int most=q_mul(b.grip,load);int all_=q_sqrt(q_mul(s,s)+q_mul(a,a));t.slides=all_>most;if(t.slides&&all_>0){int c=q_div(most,all_);s=q_mul(s,c);a=q_mul(a,c);t.give_x=q_mul(t.give_x,c);t.give_z=q_mul(t.give_z,c);}
+        t.side=s;t.along=a;int si_=q_to_f(s);int al=q_to_f(a);r.push_at(cx,cy,cz,f_mul(si_,lx)+f_mul(al,fx),q_to_f(load),f_mul(si_,lz)+f_mul(al,fz));
+        // The sideways push acts a little behind the contact, and what the tyre loses in rolling holds the wheel back.
+        int turn=f_mul(q_to_f(s-push),q_to_f(b.trails));r.twist(0,-turn,0);                                                                 
+        int hold=f_mul(q_to_f(q_mul(load,b.roll)),q_to_f(radius));int rate=f_dot(r.wx,r.wy,r.wz,ax,ay,az);if(rate<0){hold=-hold;}if(f_abs(rate)<F_ONE/10){hold=0;}r.twist(-f_mul(hold,ax),-f_mul(hold,ay),-f_mul(hold,az));}
+    void step(){
+        World w=self.w;Build b=self.b;int hz=w.hz;int g=STANDARD_PULL;int c=q_sqrt(Q_ONE-q_mul(self.slope,self.slope));w.gravity(0,-q_to_f(q_mul(g,c)),-q_to_f(q_mul(g,self.slope)));
+        self.press(self.rear,b.rear_r,self.tr);self.press(self.front,b.front_r,self.tf);
+        if(let d=self.drive){int t=d.turn(self.pedal,f_to_q(self.wheel_rate(self.rear,self.body)),hz);self.couple(self.rear,self.body,q_to_f(t));}
+        self.brakes(self.rear,self.body,self.rear_brake);self.brakes(self.front,self.fork,self.front_brake);
+        self.axis_();int s=q_to_f(self.steer);int x=f_mul(s,self.down1);int y=f_mul(s,self.down2);int z=f_mul(s,self.down3);w.bodies[self.fork].twist(x,y,z);w.bodies[self.body].twist(-x,-y,-z);
+        Rigid o=w.bodies[self.body];int v=self.speed();int air=v+self.wind;if(b.drag>0){int f=q_mul(q_mul(b.drag,q_mul(air,q_abs(air))),self.draught);int e=q_to_f(f);int up=q_to_f(b.drag_y)-o.y();o.push_at(0,up,0,-f_mul(e,self.f_x()),0,-f_mul(e,self.f_z()));}
+        w.step();self.gone+=v/hz;self.climbed+=q_mul(v,self.slope)/hz;}
+}
+// A body with any moments: a slab that has them, turned until its axes are where they should be.
+Rigid with_moments(int kg,int about_x,int about_y,int about_z,int yz){int d=about_y-about_z;int a=0;if(yz!=0){a=q_angle(2*yz,d)/2;}int c=q_cos(a);int s=q_sin(a);int two=2*q_mul(q_mul(c,s),yz);int y=q_mul(q_mul(c,c),about_y)+q_mul(q_mul(s,s),about_z)+two;int z=about_y+about_z-y;
+    int hx=half_of_(y+z-about_x,kg);int hy=half_of_(about_x+z-y,kg);int hz=half_of_(about_x+y-z,kg);Rigid r=solid_block(q_to_f(kg),hx,hy,hz);r.ghost=true;if(a!=0){r.turned(F_ONE,0,0,q_to_f(a));}return r;}
+int half_of_(int m,int kg){return f_most(q_to_f(q_sqrt(q_div(q_max(m,0)*3/2,kg))),F_ONE/2000);}
+Tread tread_(){return new Tread{give_x:0,give_z:0,load:0,side:0,along:0,slides:false,off:0};}
+export Upright upright(Build b,int speed,int hz){
+    World w=world(hz);int v=q_to_f(speed);int sink=q_to_f(q_div(q_mul(b.body/2,STANDARD_PULL),b.stiff));
+    Rigid body=with_moments(b.body,b.body_x,b.body_u,b.body_f,b.body_uf);body.put(0,q_to_f(b.body_y)-sink,q_to_f(b.body_z));body.moving(0,0,v);int i=w.add(body);
+    Rigid fork=with_moments(b.fork,b.fork_x,b.fork_u,b.fork_f,b.fork_uf);fork.put(0,q_to_f(b.fork_y)-sink,q_to_f(b.fork_z));fork.moving(0,0,v);int k=w.add(fork);
+    Rigid rear=with_moments(b.rear,b.rear_spin,b.rear_tip,b.rear_tip,0);rear.put(0,q_to_f(b.rear_r)-sink,0);rear.moving(0,0,v);rear.spinning(q_to_f(q_div(speed,b.rear_r)),0,0);int r=w.add(rear);
+    Rigid front=with_moments(b.front,b.front_spin,b.front_tip,b.front_tip,0);front.put(0,q_to_f(b.front_r)-sink,q_to_f(b.base));front.moving(0,0,v);front.spinning(q_to_f(q_div(speed,b.front_r)),0,0);int f=w.add(front);
+    Joint jr=w.hinge(i,r,0,q_to_f(b.rear_r)-sink,0,F_ONE,0,0);Joint head=w.hinge(i,k,0,-sink,q_to_f(b.base+b.trail),0,-q_to_f(q_cos(b.tilt)),q_to_f(q_sin(b.tilt)));Joint jf=w.hinge(k,f,0,q_to_f(b.front_r)-sink,q_to_f(b.base),F_ONE,0,0);w.load();
+    return new Upright{w:w,b:b,body:i,fork:k,rear:r,front:f,axle_r:jr,axle_f:jf,head:head,tr:tread_(),tf:tread_(),drive:none,steer:0,pedal:0,front_brake:0,rear_brake:0,slope:0,wind:0,draught:Q_ONE,climbed:0,gone:0,down1:0,down2:0,down3:0,h1:0,h2:0,h3:0};}
+// The bicycle of Meijaard, Papadopoulos, Ruina and Schwab (2007), table 1: knife-edged wheels that never slip, so tyres as stiff as the step allows.
+export Build benchmark_build(){return new Build{base:qn(102,100),trail:qn(8,100),tilt:Q_TURN/20,rear_r:qn(3,10),front_r:qn(35,100),crown:0,body:q_int(85),body_z:qn(3,10),body_y:qn(9,10),body_x:q_int(11),body_u:qn(28,10),body_f:qn(92,10),body_uf:-qn(24,10),
+    fork:q_int(4),fork_z:qn(9,10),fork_y:qn(7,10),fork_x:qn(6,100),fork_u:qn(708,100000),fork_f:qn(5892,100000),fork_uf:qn(756,100000),rear:q_int(2),rear_spin:qn(12,100),rear_tip:qn(603,10000),front:q_int(3),front_spin:qn(28,100),front_tip:qn(1405,10000),
+    stiff:q_int(2000000),side:q_int(1000000),bends:q_int(400),grip:q_int(1000),roll:0,trails:0,drag:0,drag_y:Q_ONE};}
+// The road bike, 7.3 kg, with somebody on it. Two bodies fixed together are one: masses add, and moments about the new centre.
+export Build road_build(Sizes z,Load l,int drag_area){
+    int kg=qn(343,100);int bz=qn(43,100);int by=qn(56,100);int m=kg+l.kg;int cz=q_div(q_mul(kg,bz)+q_mul(l.kg,l.z),m);int cy=q_div(q_mul(kg,by)+q_mul(l.kg,l.y),m);int part=q_div(q_mul(kg,l.kg),m);int dz=l.z-bz;int dy=l.y-by;
+    int uf=l.uf_-q_mul(part,q_mul(dz,dy));int r=qn(z.radius,10000);int tilt=degrees_q(9000-z.head);
+    return new Build{base:qn(z.base,10000),trail:qn(z.trail(),10000),tilt:tilt,rear_r:r,front_r:r,crown:qn(z.tyre,20000),body:m,body_z:cz,body_y:cy,body_x:l.x_+qn(16,100)+q_mul(part,q_mul(dz,dz)+q_mul(dy,dy)),body_u:l.u_+qn(9,100)+q_mul(part,q_mul(dz,dz)),body_f:l.f_+qn(8,100)+q_mul(part,q_mul(dy,dy)),body_uf:uf,
+        fork:qn(14,10),fork_z:qn(86,100),fork_y:qn(82,100),fork_x:qn(75,1000),fork_u:qn(23,1000),fork_f:qn(80,1000),fork_uf:-qn(16,1000),
+        rear:qn(145,100),rear_spin:qn(92,1000),rear_tip:qn(49,1000),front:qn(102,100),front_spin:qn(78,1000),front_tip:qn(41,1000),
+        stiff:q_int(180000),side:q_int(100000),bends:qn(173,10),grip:qn(85,100),roll:TYRES_ROLL,trails:qn(9,1000),drag:q_mul(drag_area,qn(6125,10000)),drag_y:qn(105,100)};}

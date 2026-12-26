@@ -1,0 +1,31 @@
+// Keel cycle: ability. What somebody can do on a bicycle, from their own body and training, and where their weight is.
+//
+//   Able p=comer(...);p.trains(week().runs(12).lifts(LOWER,1),100);     hours of riding are hours of hard breathing: `runs`
+//   Legs l=legs_of(p);                                                  the watts they can hold, their sprint, and what is in hand between
+//   Load w=load_of(fit,grams);                                          for `road_build`: they balance with their own weight
+//
+// `Able` is sealed (keel-athletes/training): strength and breath come only of training, so a rider made this way cannot be given more than they have.
+//
+// Held for about an hour: the breath behind the pace they can hold on foot is 86 parts in 100 of the most they can take in (training/able). Legs that never ride can use about 65 of the 100 on
+// pedals for that long, and a racer's about 84: LEAST_USED rises with breath. Each litre is 20.9 kJ, and pedals turn 22 parts in 100 of it into work.
+const int LEAST_USED=640;const int MOST_USED=840;const int BREATH_USUAL=50;const int USED_MORE=9;   // thousandths; ml a minute for each kg that is not fat; thousandths for each ml above that
+const int WORK_OF_BREATH=220;const int JOULES_OF_ML=209;const int ML_A_METRE=200;               // thousandths; tenths of a joule; ml for each kg and km run
+// The best few seconds: 50 W for each kg of leg muscle in somebody untrained, more as it pulls harder. Judged.
+const int WATTS_OF_MUSCLE=50;
+export Legs legs_of(Able p){
+    int breath=p.holds()*ML_A_METRE/1000*(p.grams()/1000)/1000;               // ml a second
+    int most_breath=breath*1000/860;int each=most_breath*60000/m_max(p.lean_grams(),1);int used=m_clamp(LEAST_USED+(each-BREATH_USUAL)*USED_MORE,LEAST_USED,MOST_USED);breath=most_breath*used/1000;
+    int hold=breath*JOULES_OF_ML/10*WORK_OF_BREATH/1000;int force=0;int most=0;int l=PART_GLUTES;while(l<=PART_CALVES){force+=p.part_grams(l)*p.nerve_of(l)/1000;most+=p.part_grams(l);l+=1;}
+    return legs(hold,force*WATTS_OF_MUSCLE/1000,120+m_clamp(force*10/m_max(most,1)-10,0,8));}
+struct Heap { int m;int x;int y;int z;int xx;int yy;int zz;int yz;
+    // A limb from a to b, its middle of mass `at_` thousandths of the way, r mm thick.
+    void limb(int m,P3 a,P3 b,int at_,int r){for(int i=0;i<5;i+=1){self.lump(m/5,partly_to(a,b,(at_+(i-2)*190)*1024/1000),r);}}
+    void lump(int m,P3 p,int r){int x=qn(p.x,32000);int y=qn(p.y,32000);int z=qn(p.z,32000);int own=q_mul(m,q_mul(qn(r,1000),qn(r,1000)))/3;self.m+=m;self.x+=q_mul(m,x);self.y+=q_mul(m,y);self.z+=q_mul(m,z);self.xx+=q_mul(m,q_mul(x,x))+own;self.yy+=q_mul(m,q_mul(y,y))+own;self.zz+=q_mul(m,q_mul(z,z))+own;self.yz+=q_mul(m,q_mul(y,z));}
+}
+// The shares of a body that each part weighs, and where along it: de Leva 1996, for men and women. In the saddle, a crank straight up.
+export Load load_of(Fit f,int grams){
+    Rig g=body_rig(f.b,f.z,hips_at(f.b,f.z),f.chest,0,square_at(steering_pivot(f.z)),square_at(p3(0,0,0)));Heap h=new Heap{m:0,x:0,y:0,z:0,xx:0,yy:0,zz:0,yz:0};int kg=qn(grams,1000);
+    List<int> s=wholes("694 4346 271 162 61 1416 433 137");if(f.b.woman){s=wholes("668 4257 255 138 56 1478 481 129");}int part=kg/10000;
+    h.lump(part*s[0],g.head.put(0,30*PER_MM,0),95);h.limb(part*s[1],partly_to(g.thigh[0].o,g.thigh[1].o,512),g.neck.o,450,140);
+    for(int i=0;i<2;i+=1){h.limb(part*s[2],g.upper[i].o,g.fore[i].o,570,45);h.limb(part*s[3],g.fore[i].o,g.hand[i].o,460,35);h.lump(part*s[4],g.hand[i].put(0,-80*PER_MM,0),40);h.limb(part*s[5],g.thigh[i].o,g.shin[i].o,410,75);h.limb(part*s[6],g.shin[i].o,g.foot[i].o,440,50);h.lump(part*s[7],g.foot[i].put(0,-40*PER_MM,60*PER_MM),60);}
+    int y=q_div(h.y,h.m);int z=q_div(h.z,h.m);int yy=h.yy-q_mul(h.m,q_mul(y,y));int zz=h.zz-q_mul(h.m,q_mul(z,z));int xx=h.xx;return new Load{kg:kg,z:z+qn(f.z.base,20000),y:y,x_:yy+zz,u_:xx+zz,f_:xx+yy,uf_:-(h.yz-q_mul(h.m,q_mul(y,z)))};}

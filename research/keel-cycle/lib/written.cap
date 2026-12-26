@@ -1,0 +1,79 @@
+// Keel cycle: written. A rider and a bicycle written out, so that a program without this library can put a hundred of them on a road.
+//
+//   write_rider(o,rider,machine,camera,triangles);     KFM1: 48 poses of 64 bones, then one body whose corners know the bones they follow
+//   write_bicycle(o,machine,livery,camera,ring,cog,triangles);   KBK1: the parts, each about its own pivot
+//
+// Places are 1/32 mm from the ground under the bottom bracket; +z is forward and +x the rider's left. Step k is k/24 of a turn, and at 0 the left pedal is forward and level.
+//
+// THE RIDER is written as football's players are (keel-athletes/football/match/mover), so what reads one reads the other: "KFM1"; how many moments, two bytes, how many come before the first, and ms between
+// them at 90 turns a minute. Poses 0 to 23 are in the saddle, 24 to 47 out of it. The ball is never in sight. Marks: 1 jersey, 2 shorts, 3 helmet, 4 skin, 0 as its light says.
+//
+// WHAT SWELLS. After the last triangle: "KGV1"; how many things can swell or hang, two bytes; for each of the 48 poses how far each has, v, two bytes each with 2^15 added; how many entries, four bytes, and for each
+// the corner, three bytes, the thing, one byte, and how the place d and the slope n change, two bytes each with 2^15 added. Before the bones carry a corner, add d v / 2^10 to its place and n v / 2^6 to its slope.
+//
+// THE BICYCLE. The least byte comes first. "KBK1"; for each of 24 steps the angle the bicycle is tipped to the right when the rider stands, and the angle the left and the right pedal lie at, toe up, each four bytes
+// with 2^31 added, radians of 2^20; how many parts, one byte. For each part its number (PART_ names below), one byte; its pivot, three bytes each with 2^23 added; its axis, four bytes each with 2^31 added, of 2^20:
+// turning by a right hand rule about it, forwards for wheels and cranks, and to the left for the fork; then its shape as crowd/lib/bundle has one, the bones all 0. Corners marked 1 take a team's paint. The cranks are
+// drawn as at step 0. There are four chains, each half a link further on: at a crank turned by c of a whole turn, the one to show is number floor(2 c teeth) mod 4, teeth being the ring's.
+export const int STEPS_ROUND=24;const int LEAST_GIVEN=14;             // what moves a corner by less than about a fifteenth of a mm is left out
+export const int WRITTEN_FRAME=0;export const int WRITTEN_FORK=1;export const int WRITTEN_FRONT=2;export const int WRITTEN_REAR=3;export const int WRITTEN_CRANKS=4;export const int WRITTEN_LEFT=5;export const int WRITTEN_RIGHT=6;export const int WRITTEN_CHAIN=7;
+// The crank as the rest of this library has it, from the right crank straight up.
+export int crank_at(int step){return (Q_TURN/4*3+Q_TURN/STEPS_ROUND*step)%Q_TURN;}
+void mark_(Flock_ f,int from,Carved c,int part,int as_){int base=from;for(int t=0;t<c.of_.len();t+=1){if(c.of_[t]==part){for(int q=0;q<3;q+=1){int v=base+c.tri[t*3+q];f.of_[v]=as_;f.ink[v]=0;}}}}
+// As few triangles as asked: a coarser and coarser cube, until there are.
+Flock_ no_more_than(Flock_ f,int most){if(f.tri.len()/3<=most){return f;}int lo=PER_MM;int hi=130*PER_MM;Flock_ best=thinned(f,hi);for(int i=0;i<9;i+=1){int mid=(lo+hi)/2;Flock_ o=thinned(f,mid);if(o.tri.len()/3<=most){hi=mid;best=o;}else{lo=mid;}}return best;}
+void put_by_(Flock_ f,P3 by){for(int i=0;i<f.pos.len();i+=3){f.pos[i]=f.pos[i]+by.x;f.pos[i+1]=f.pos[i+1]+by.y;f.pos[i+2]=f.pos[i+2]+by.z;}}
+void word_(Sender o,int v){o.bytes(v+2147483648,4);}
+export void write_rider(Sender o,Rider w,Machine m,Camera_ c,int most){
+    o.bytes(0x314D464B,4);o.bytes(STEPS_ROUND*2,2);o.bytes(0,2);o.bytes(28,2);int back=-m.cranks_at.z;
+    for(int i=0;i<STEPS_ROUND*2;i+=1){Rig g=posed_(w,m,i);g.shift(0,0,back);for(int k=0;k<g.rods.len();k+=1){g.rods[k]=shift_by(g.rods[k],0,0,back);}send_moves_(o,moves_between(w.rest,g));o.byte_(0);send_place_(o,p3(0,0,0));word_(o,0);word_(o,0);word_(o,WHOLE);}
+    o.bytes(700,2);Flock_ all_=flock_();Flock_ short_=flock_();P3 brow=w.rest.head.o;List<Borne_> seen=new List<Borne_>();List<int> eyes=new List<int>();
+    for(int i=0;i<w.w.l.len();i+=1){Borne_ e=w.w.l[i];if(e.f.of_.len()==0){continue;}int stuff=e.f.parts[0].matter;if(stuff==OF_HAIR&&!w.tailed(i)){gather_in_(short_,e,c,brow,-1,-1,-1);continue;}if(stuff==OF_EYEBALL){e=front_of_(e,w.rest.head.z);}else if(stuff==OF_HAIR){e=solid_tail_(e);}
+        int from=all_.of_.len();gather_in_(all_,e,c,brow,w.jersey,w.shorts,-1);if(i==w.helmet){mark_(all_,from,e.f,0,3);}seen.push(e);for(int v=from;v<all_.of_.len();v+=1){int fine=1000;if(stuff==OF_EYEBALL){fine=140;eyes.push(v);}else if(all_.of_[v]==4&&all_.bone[v*4]==OF_HEAD_){fine=520;}all_.fine.push(fine);}}
+    finer_about_(all_,eyes,w.rest.head);painted_with_(all_,short_);Flock_ few=no_more_than(all_,most);send_flock_(o,few);send_gives_(o,w,m,few,seen);}
+// What of an eye can be seen between its lids: the front of it. The rest would only take triangles.
+Borne_ front_of_(Borne_ e,P3 ahead){Carved o=carved();for(int i=0;i<e.f.parts.len();i+=1){o.parts.push(e.f.parts[i]);}List<int> now=new List<int>(e.f.pos.len()/3,-1);List<int> bone=new List<int>();List<int> share=new List<int>();
+    for(int t=0;t<e.f.of_.len();t+=1){int least=1<<30;for(int q=0;q<3;q+=1){int v=e.f.tri[t*3+q]*3;least=m_min(least,(e.f.nor[v]*(ahead.x>>10)+e.f.nor[v+1]*(ahead.y>>10)+e.f.nor[v+2]*(ahead.z>>10))>>10);}if(least<6500){continue;}
+        for(int q=0;q<3;q+=1){int v=e.f.tri[t*3+q];if(now[v]<0){now[v]=o.pos.len()/3;for(int k=0;k<3;k+=1){o.pos.push(e.f.pos[v*3+k]);o.nor.push(e.f.nor[v*3+k]);o.grain.push(e.f.grain[v*3+k]);}for(int k=0;k<4;k+=1){bone.push(e.bone[v*4+k]);share.push(e.share[v*4+k]);}}o.tri.push(now[v]);}o.of_.push(e.f.of_[t]);}
+    size_up(o);return new Borne_{f:o,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
+// About the eyes and the mouth a face is told by a millimetre or two, so its corners are kept closer together there.
+void finer_about_(Flock_ f,List<int> eyes,At_ head){int n=f.of_.len();List<P3> mid=new List<P3>();P3 a=p3(0,0,0);P3 b=p3(0,0,0);int na=0;int nb=0;for(int i=0;i<eyes.len();i+=1){P3 p=head.back(p3(f.pos[eyes[i]*3],f.pos[eyes[i]*3+1],f.pos[eyes[i]*3+2]));if(p.x>0){a=plus(a,p);na+=1;}else{b=plus(b,p);nb+=1;}}if(na==0||nb==0){return;}
+    mid.push(p3(a.x/na,a.y/na,a.z/na));mid.push(p3(b.x/nb,b.y/nb,b.z/nb));P3 mouth=p3((mid[0].x+mid[1].x)/2,(mid[0].y+mid[1].y)/2-(mid[0].x-mid[1].x)*105/100,(mid[0].z+mid[1].z)/2);int wide=mid[0].x-mid[1].x;          // a mouth lies about as far below the eyes as they are apart
+    for(int v=0;v<n;v+=1){if(f.fine[v]!=520){continue;}P3 p=head.back(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]));if(p.z<mid[0].z-wide/2){if(p.y>mid[0].y){f.fine[v]=1000;}continue;}for(int i=0;i<2;i+=1){if(m_abs(p.x-mid[i].x)<wide*30/100&&m_abs(p.y-mid[i].y)<wide*19/100){f.fine[v]=250;}}if(m_abs(p.x)<wide*50/100&&m_abs(p.y-mouth.y)<wide*28/100){f.fine[v]=330;}}}
+// Short hair, brows and stubble are strands a tenth of a millimetre wide. Joined into a few triangles they would be dark splinters standing on the face, so their colour goes into the skin they
+// cover, as much of it as they cover, and the strands themselves are left out.
+const int SMEAR_=80;                                               // how wide a cube their colour is gathered in: 2.5 mm
+int smear_at_(P3 p,int k){return ((p.x+131072)/SMEAR_+k%3-1)*67108864+((p.y+131072)/SMEAR_+k/3%3-1)*8192+(p.z+131072)/SMEAR_+k/9-1;}
+void painted_with_(Flock_ f,Flock_ hair){int n=hair.of_.len();if(n==0){return;}Table_ at_=pairs_(n+16);List<int> sum=new List<int>();
+    for(int v=0;v<n;v+=1){int key=smear_at_(p3(hair.pos[v*3],hair.pos[v*3+1],hair.pos[v*3+2]),13);int k=at_.find(key,1);if(k<0){k=sum.len()/4;at_.put(key,1,k);for(int q=0;q<4;q+=1){sum.push(0);}}for(int q=0;q<3;q+=1){sum[k*4+q]=sum[k*4+q]+((hair.ink[v]>>(q*10))&1023);}sum[k*4+3]=sum[k*4+3]+1;}
+    for(int v=0;v<f.of_.len();v+=1){if(f.of_[v]!=4||f.bone[v*4]!=OF_HEAD_){continue;}List<int> all_=new List<int>(4,0);P3 p=p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]);for(int k=0;k<27;k+=1){int e=at_.find(smear_at_(p,k),1);if(e<0){continue;}int much=1;if(k==13){much=4;}else if(k==4||k==10||k==12||k==14||k==16||k==22){much=2;}for(int q=0;q<4;q+=1){all_[q]=all_[q]+sum[e*4+q]*much;}}
+        if(all_[3]==0){continue;}int on=m_min(all_[3]*1000/FULL_COVER_,900);int ink=0;for(int q=0;q<3;q+=1){int was=(f.ink[v]>>(q*10))&1023;ink=ink|(m_clamp((was*(1000-on)+all_[q]/all_[3]*on)/1000,0,1023)<<(q*10));}f.ink[v]=ink;}}
+const int FULL_COVER_=330;                                         // so many corners of strands about a place, the nearest counting most, and the skin there is hidden; judged by eye
+// A tail of hair as one solid thing: the strands' own middle and spread, ring by ring.
+Borne_ solid_tail_(Borne_ e){Carved o=carved();for(int i=0;i<e.f.parts.len();i+=1){o.parts.push(e.f.parts[i]);}int per_strand=TAIL_RINGS*2;int n=e.f.pos.len()/3;List<int> bone=new List<int>();List<int> share=new List<int>();int round_=10;
+    for(int k=0;k<TAIL_RINGS;k+=1){P3 m=p3(0,0,0);int many=0;for(int v=k*2;v<n;v+=per_strand){m=plus(m,p3(e.f.pos[v*3],e.f.pos[v*3+1],e.f.pos[v*3+2]));many+=1;}m=p3(m.x/many,m.y/many,m.z/many);int far=0;for(int v=k*2;v<n;v+=per_strand){far+=far_apart(m,p3(e.f.pos[v*3],e.f.pos[v*3+1],e.f.pos[v*3+2]));}far=far*13/10/many;if(k==TAIL_RINGS-1){far=far/3;}
+        for(int j=0;j<round_;j+=1){int a=j*WHOLE_TURN/round_;P3 d=p3(turn_cosine_(a),0,turn_sine_(a));P3 q=along_by(m,d,far);o.pos.push(q.x);o.pos.push(q.y);o.pos.push(q.z);o.nor.push(d.x>>6);o.nor.push(0);o.nor.push(d.z>>6);o.grain.push(400+j%3*150);o.grain.push(m_min(200+k*100,1000));o.grain.push(0);for(int q2=0;q2<4;q2+=1){bone.push(e.bone[k*8+q2]);share.push(e.share[k*8+q2]);}}
+        if(k>0){int at_=k*round_;int up=at_-round_;for(int j=0;j<round_;j+=1){int j2=(j+1)%round_;o.face_(0,up+j,at_+j2,at_+j,false);o.face_(0,up+j,up+j2,at_+j2,false);}}}
+    size_up(o);return new Borne_{f:o,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
+// The same rig a pose is written from, before it is moved to the bracket.
+Rig posed_(Rider w,Machine m,int i){Riding r=riding();r.g.crank=crank_at(i%STEPS_ROUND);if(i>=STEPS_ROUND){r.up=1024;}return w.rig_on(m,r);}
+// A corner that several have become moves as they do on the whole.
+void send_gives_(Sender o,Rider w,Machine m,Flock_ f,List<Borne_> seen){int things=giving(w.w.b,w.w.rest,w.w.rest).len();int n=f.of_.len();List<int> sum=new List<int>(n*things*6,0);List<int> many=new List<int>(n,0);int base=0;bool same=f.became.len()==0;
+    for(int i=0;i<seen.len();i+=1){Borne_ e=seen[i];int c=e.f.pos.len()/3;for(int k=0;k<c;k+=1){int to=base+k;if(!same){to=f.became[to];}many[to]=many[to]+1;}
+        for(int t=0;t<e.gives.len();t+=1){List<int> g=e.gives[t];for(int k=0;k+6<g.len();k+=7){int to=base+g[k]/3;if(!same){to=f.became[to];}int at_=(to*things+t)*6;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]+g[k+1+q];}}}base+=c;}
+    List<int> kept=new List<int>();for(int v=0;v<n;v+=1){for(int t=0;t<things;t+=1){int at_=(v*things+t)*6;int most=0;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]/(m_max(many[v],1)*16);if(q<3){most=m_max(most,m_abs(sum[at_+q]));}}if(most>=LEAST_GIVEN){kept.push(v*things+t);}}}
+    o.bytes(0x3156474B,4);o.bytes(things,2);for(int i=0;i<STEPS_ROUND*2;i+=1){List<int> l=giving(w.w.b,w.w.rest,posed_(w,m,i));for(int t=0;t<things;t+=1){o.bytes(m_clamp(l[t]+32768,0,65535),2);}}
+    o.bytes(kept.len(),4);for(int i=0;i<kept.len();i+=1){o.bytes(kept[i]/things,3);o.byte_(kept[i]%things);for(int q=0;q<6;q+=1){o.bytes(m_clamp(sum[kept[i]*6+q]+32768,0,65535),2);}}}
+void part_out(Sender o,int which,P3 at_,P3 axis,List<Carved> l,int paint,Camera_ c,P3 by,int most){o.byte_(which);send_place_(o,plus(at_,by));word_(o,axis.x);word_(o,axis.y);word_(o,axis.z);Flock_ f=flock_();for(int i=0;i<l.len();i+=1){if(l[i].of_.len()==0){continue;}int from=f.of_.len();gather_in_(f,borne_whole(l[i],0),c,p3(0,0,0),-1,-1,-1);if(i==0&&paint>=0){mark_(f,from,l[i],paint,1);}}put_by_(f,by);send_flock_(o,no_more_than(f,most));}
+// The fork and bars with both levers let go: in a file they are one thing.
+List<Carved> forked_(Machine m){List<Carved> l=just_(m.fork);for(int i=0;i<2;i+=1){l.push(m.levers[i]);}return l;}
+List<Carved> just_(Carved a){List<Carved> l=new List<Carved>();l.push(a);return l;}
+// most: how many triangles the whole of it may have, more or less.
+export void write_bicycle(Sender o,Machine m,Livery v,Camera_ c,int ring,int cog,int most){
+    o.bytes(0x314B424B,4);for(int i=0;i<STEPS_ROUND;i+=1){int k=crank_at(i);word_(o,q_to(rocked(k,1024),WHOLE));word_(o,q_to(pedal_lies(k,0),WHOLE));word_(o,q_to(pedal_lies(k,1),WHOLE));}o.byte_(11);
+    P3 by=p3(0,0,-m.cranks_at.z);At_ home=square_at(p3(0,0,0));At_ hub=square_at(m.rear_at);At_ mid=square_at(m.cranks_at);Riding r=riding();r.g=gears_set(ring,cog,crank_at(0));LaidChain k=laid_chain(m.z,r.g);
+    List<Carved> frame=just_(m.frame);frame.push(m.bottle);frame.push(carried_(derailleurs(m.z,r.g,k,v),home,hub));part_out(o,WRITTEN_FRAME,p3(0,0,0),p3(0,0,WHOLE),frame,0,c,by,most*22/100);part_out(o,WRITTEN_FORK,m.steers_at,m.steers_by,forked_(m),0,c,by,most*14/100);
+    part_out(o,WRITTEN_FRONT,m.front_at,LEFTWARD,just_(m.front),-1,c,by,most*18/100);List<Carved> rear=just_(m.rear);rear.push(m.cassette);part_out(o,WRITTEN_REAR,m.rear_at,LEFTWARD,rear,-1,c,by,most*20/100);
+    part_out(o,WRITTEN_CRANKS,m.cranks_at,LEFTWARD,just_(carried_(m.cranks,mid,turned_about(mid,LEFTWARD,r.g.crank))),-1,c,by,most*10/100);
+    for(int i=0;i<2;i+=1){At_ at_=pedal_frame(m,r,i);At_ level=square_at(at_.o);part_out(o,WRITTEN_LEFT+i,level.o,LEFTWARD,just_(carried_(m.pedals[i],square_at(m.pedals_at[i]),level)),-1,c,by,most*3/100);}
+    for(int i=0;i<4;i+=1){LaidChain e=chain_later(k,i);part_out(o,WRITTEN_CHAIN+i,m.rear_at,LEFTWARD,just_(carried_(chain_of(e),home,hub)),-1,c,by,most*10/100);}}

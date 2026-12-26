@@ -2,10 +2,10 @@
 //
 //   ready_(m,a,b);                    once a step: what a blow at each touch does to each body
 //   warm(m,a,b,second);               start from last step's blows
-//   bool moved=press(m,a,b,second,hz);   once round its touches; false when nothing changed by more than CALM_
+//   bool moved=press(m,a,b,second,hz);   once round its touches; false when nothing changed by more than CALM_BLOW
 //   push_out(m,a,b,hz);               the same for what has sunk in, moving places and not speeds
 //   settle(m,a,b,second);             the spin those blows gave, all at once at the end of each half
-export const int CALM_=6;                          // about a ten-millionth of a metre a second
+export const int CALM_BLOW=6;                          // about a ten-millionth of a metre a second
 const int HARDEST_=34359738368;                   // 512 m/s
 const int WEIGHT=2684355;                         // 0.04 m/s: what gravity gives in 1/240 s
 const int INNER=12;                               // times round the four places of one meeting
@@ -18,8 +18,14 @@ export void shares(Meeting m,Rigid a,Rigid b){
     if(!a.held){int k=light;for(int i=0;i<34&&k<=a.mass/2;i+=1){k=k*2;m.down_a+=1;}if(k==a.mass){m.share_a=F_ONE;}else{m.share_a=q_to_f(q_div(k,a.mass));}m.part_a=m.share_a>>(m.down_a-F_BITS);}
     if(!b.held){int k=light;for(int i=0;i<34&&k<=b.mass/2;i+=1){k=k*2;m.down_b+=1;}if(k==b.mass){m.share_b=F_ONE;}else{m.share_b=q_to_f(q_div(k,b.mass));}m.part_b=m.share_b>>(m.down_b-F_BITS);}
 }
+// A thin thing struck far out along it turns by thousands for a blow of one, which f_mul cannot take.
+int turns_by(int part,int a){return f_mul(part,a>>6)<<6;}
 export void ready_(Meeting m,Rigid a,Rigid b){
     for(int i=0;i<m.count;i+=1){Touch t=m.t[i];int nx=t.nx;int ny=t.ny;int nz=t.nz;
+        // A touch still to come is put half way across the gap. For a small thing going fast that is many times its own size away, and a blow there would
+        // turn it as a long lever would: it is struck no further out than its own skin.
+        if(!a.held){a.on_skin(t.rx,t.ry,t.rz);t.rx=a.h1;t.ry=a.h2;t.rz=a.h3;}
+        if(!b.held){b.on_skin(t.ox,t.oy,t.oz);t.ox=b.h1;t.oy=b.h2;t.oz=b.h3;}
         // Two directions along the surface.
         int ux=ny;int uy=-nx;int uz=0;if(f_abs(nz)>F_ONE*9/10){ux=0;uy=nz;uz=-ny;}if(nz!=0||nx*nx+ny*ny<F_ONE*(F_ONE-8)||nx*nx+ny*ny>F_ONE*(F_ONE+8)){int l=f_length(ux,uy,uz);ux=f_div(ux,l);uy=f_div(uy,l);uz=f_div(uz,l);}
         t.ux=ux;t.uy=uy;t.uz=uz;t.tx=f_mul(ny,uz)-f_mul(nz,uy);t.ty=f_mul(nz,ux)-f_mul(nx,uz);t.tz=f_mul(nx,uy)-f_mul(ny,ux);
@@ -32,7 +38,11 @@ export void ready_(Meeting m,Rigid a,Rigid b){
             b.turn_for(f_mul(cy,nz)-f_mul(cz,ny),f_mul(cz,nx)-f_mul(cx,nz),f_mul(cx,ny)-f_mul(cy,nx));t.wbn1=b.h1;t.wbn2=b.h2;t.wbn3=b.h3;t.bn1=f_mul(ry,nz)-f_mul(rz,ny);t.bn2=f_mul(rz,nx)-f_mul(rx,nz);t.bn3=f_mul(rx,ny)-f_mul(ry,nx);kn+=f_mul(m.part_b,F_ONE+f_dot(t.bn1,t.bn2,t.bn3,b.h1,b.h2,b.h3));
             b.turn_for(f_mul(cy,uz)-f_mul(cz,uy),f_mul(cz,ux)-f_mul(cx,uz),f_mul(cx,uy)-f_mul(cy,ux));t.wbu1=b.h1;t.wbu2=b.h2;t.wbu3=b.h3;t.bu1=f_mul(ry,uz)-f_mul(rz,uy);t.bu2=f_mul(rz,ux)-f_mul(rx,uz);t.bu3=f_mul(rx,uy)-f_mul(ry,ux);ku+=f_mul(m.part_b,F_ONE+f_dot(t.bu1,t.bu2,t.bu3,b.h1,b.h2,b.h3));
             b.turn_for(f_mul(cy,t.tz)-f_mul(cz,t.ty),f_mul(cz,t.tx)-f_mul(cx,t.tz),f_mul(cx,t.ty)-f_mul(cy,t.tx));t.wbt1=b.h1;t.wbt2=b.h2;t.wbt3=b.h3;t.bt1=f_mul(ry,t.tz)-f_mul(rz,t.ty);t.bt2=f_mul(rz,t.tx)-f_mul(rx,t.tz);t.bt3=f_mul(rx,t.ty)-f_mul(ry,t.tx);kt+=f_mul(m.part_b,F_ONE+f_dot(t.bt1,t.bt2,t.bt3,b.h1,b.h2,b.h3));}
-        t.mn=f_div(F_ONE,f_most(kn,1024));t.mu=f_div(F_ONE,f_most(ku,1024));t.mt=f_div(F_ONE,f_most(kt,1024));}
+        t.mn=f_div(F_ONE,f_most(kn,1024));t.mu=f_div(F_ONE,f_most(ku,1024));t.mt=f_div(F_ONE,f_most(kt,1024));
+        // No blow may set anything spinning faster than the engine can count. Only a thing caught between two that nothing stops, or a small one going very fast, comes near it.
+        int wn=1;int wf=1;if(!a.held){wn=turns_by(m.part_a,f_abs(t.wan1)+f_abs(t.wan2)+f_abs(t.wan3));wf=turns_by(m.part_a,f_abs(t.wau1)+f_abs(t.wau2)+f_abs(t.wau3)+f_abs(t.wat1)+f_abs(t.wat2)+f_abs(t.wat3));}
+        if(!b.held){wn=f_most(wn,turns_by(m.part_b,f_abs(t.wbn1)+f_abs(t.wbn2)+f_abs(t.wbn3)));wf=f_most(wf,turns_by(m.part_b,f_abs(t.wbu1)+f_abs(t.wbu2)+f_abs(t.wbu3)+f_abs(t.wbt1)+f_abs(t.wbt2)+f_abs(t.wbt3)));}
+        t.hard=HARDEST_;if(wn>F_ONE){t.hard=f_div(HARDEST_,wn);}t.rub=HARDEST_;if(wf>F_ONE){t.rub=f_div(HARDEST_,wf);}}
     for(int i=0;i<m.count;i+=1){Touch t=m.t[i];t.g0=0;t.g1=0;t.g2=0;t.g3=0;t.g0=both_(m,t,m.t[0],a,b);if(m.count>1){t.g1=both_(m,t,m.t[1],a,b);}if(m.count>2){t.g2=both_(m,t,m.t[2],a,b);}if(m.count>3){t.g3=both_(m,t,m.t[3],a,b);}}
     if(m.roll>0){int k=0;if(!a.held){k+=f_mul(m.part_a,f_mul(a.over_k(F_ONE),f_most(a.r1,f_most(a.r2,a.r3))));}if(!b.held){k+=f_mul(m.part_b,f_mul(b.over_k(F_ONE),f_most(b.r1,f_most(b.r2,b.r3))));}m.mr=f_div(F_ONE,f_most(k,1024));}
 }
@@ -72,8 +82,8 @@ void twist_by(Meeting m,Rigid a,Rigid b,int x,int y,int z){
 bool hold(Meeting m,Rigid a,Rigid b,bool second,bool back){
     bool moved=false;int n_=m.count;List<Touch> l_=m.t;
     for(int o=0;o<n_;o+=1){int i=o;if(back){i=n_-1-o;}Touch t=l_[i];int n=t.n1;int u=t.u1;int v=t.t1;if(second){if(n<=0&&t.gap>0){continue;}n=t.n2;u=t.u2;v=t.t2;}if(n==0&&u==0&&v==0){continue;}
-        int p=u-f_mul(slides_u(t,a,b),t.mu);int q=v-f_mul(slides_t(t,a,b),t.mt);int most=f_mul(m.friction,n);if(f_abs(p)+f_abs(q)>most){int l=f_length(p,q,0);if(l>most){int c=f_div(most,l);p=f_mul(p,c);q=f_mul(q,c);}}
-        int du=p-u;int dv=q-v;if(du!=0||dv!=0){strike_ut(m,t,a,b,du,dv);if(f_abs(du)+f_abs(dv)>CALM_){moved=true;}if(second){t.u2=p;t.t2=q;}else{t.u1=p;t.t1=q;}}}
+        int p=u-f_mul(slides_u(t,a,b),t.mu);int q=v-f_mul(slides_t(t,a,b),t.mt);int most=f_least(f_mul(m.friction,n),t.rub);if(f_abs(p)+f_abs(q)>most){int l=f_length(p,q,0);if(l>most){int c=f_div(most,l);p=f_mul(p,c);q=f_mul(q,c);}}
+        int du=p-u;int dv=q-v;if(du!=0||dv!=0){strike_ut(m,t,a,b,du,dv);if(f_abs(du)+f_abs(dv)>CALM_BLOW){moved=true;}if(second){t.u2=p;t.t2=q;}else{t.u1=p;t.t1=q;}}}
     return moved;
 }
 export bool press(Meeting m,Rigid a,Rigid b,bool second,int hz,bool back){
@@ -82,29 +92,40 @@ export bool press(Meeting m,Rigid a,Rigid b,bool second,int hz,bool back){
     int e0=0;int e1=0;int e2=0;int e3=0;
     for(int i=0;i<n_;i+=1){Touch t=l_[i];int room=0;t.was=t.n1;if(second){t.was=t.n2;if(t.n1<=0&&t.gap>0){room=F_ONE*512;}}else if(t.gap>SUNK||(t.gap>0&&!t.held)){room=t.gap*hz;}t.now=opens(t,a,b)+room;}
     for(int g=0;g<INNER;g+=1){int most=0;for(int i=0;i<n_;i+=1){Touch t=l_[i];int e=e0;if(i==1){e=e1;}if(i==2){e=e2;}if(i==3){e=e3;}
-            int s=t.now+((t.g0*e0+t.g1*e1+t.g2*e2+t.g3*e3+F_HALF)>>F_BITS);int d=-f_mul(s,t.mn);if(t.was+e+d<0){d=-t.was-e;}if(t.was+e+d>HARDEST_){d=HARDEST_-t.was-e;}
+            int s=t.now+((t.g0*e0+t.g1*e1+t.g2*e2+t.g3*e3+F_HALF)>>F_BITS);int d=-f_mul(s,t.mn);if(t.was+e+d<0){d=-t.was-e;}if(t.was+e+d>t.hard){d=t.hard-t.was-e;}
             if(i==0){e0+=d;}else if(i==1){e1+=d;}else if(i==2){e2+=d;}else{e3+=d;}most=f_most(most,f_abs(d));}
         if(most<=2){break;}}
-    for(int i=0;i<n_;i+=1){Touch t=l_[i];int e=e0;if(i==1){e=e1;}if(i==2){e=e2;}if(i==3){e=e3;}total+=t.was+e;if(e!=0){strike_n(m,t,a,b,e);if(e>CALM_||e< -CALM_){moved=true;}if(second){t.n2=t.was+e;}else{t.n1=t.was+e;}}}
+    for(int i=0;i<n_;i+=1){Touch t=l_[i];int e=e0;if(i==1){e=e1;}if(i==2){e=e2;}if(i==3){e=e3;}total+=t.was+e;if(e!=0){strike_n(m,t,a,b,e);if(e>CALM_BLOW||e< -CALM_BLOW){moved=true;}if(second){t.n2=t.was+e;}else{t.n1=t.was+e;}}}
     if(back){if(hold(m,a,b,second,back)){moved=true;}}
     if(m.roll>0){ // rolling resistance: turns against each other are held, by no more than so many metres times the pressing blow
         int x=m.r1;int y=m.r2;int z=m.r3;if(second){x=m.q1;y=m.q2;z=m.q3;}int px=x-f_mul(a.wx-b.wx,m.mr);int py=y-f_mul(a.wy-b.wy,m.mr);int pz=z-f_mul(a.wz-b.wz,m.mr);int most=f_mul(m.roll,total);int l=f_length(px,py,pz);if(l>most){int c=f_div(most,l);px=f_mul(px,c);py=f_mul(py,c);pz=f_mul(pz,c);}
-        if(f_abs(px-x)+f_abs(py-y)+f_abs(pz-z)>CALM_){moved=true;}twist_by(m,a,b,px-x,py-y,pz-z);if(second){m.q1=px;m.q2=py;m.q3=pz;}else{m.r1=px;m.r2=py;m.r3=pz;}}
+        if(f_abs(px-x)+f_abs(py-y)+f_abs(pz-z)>CALM_BLOW){moved=true;}twist_by(m,a,b,px-x,py-y,pz-z);if(second){m.q1=px;m.q2=py;m.q3=pz;}else{m.r1=px;m.r2=py;m.r3=pz;}}
     return moved;
 }
+// The greatest push that turns neither body more than half a radian in the step. Something as small as a finger's end is spun by hundreds of
+// radians a second for each metre a second, and pushed from several sides at once it would pass what the engine's numbers hold.
+int gently_turned(Meeting m,Touch t,Rigid a,Rigid b,int hz){int k=0;if(!a.held){k=f_mul(f_most(f_abs(t.wan1),f_most(f_abs(t.wan2),f_abs(t.wan3))),m.part_a);}if(!b.held){k=f_most(k,f_mul(f_most(f_abs(t.wbn1),f_most(f_abs(t.wbn2),f_abs(t.wbn3))),m.part_b));}
+    if(k*8<=F_ONE*hz){return F_ONE*4096;}return q_to_f(q_div(F_ONE/2*hz,k));}
 // What will still be sunk in when the step ends is eased out: anything under two millimetres over half a second or so, for a heap
 // lifted in haste is shaken, and a tall stack shaken falls; what is deeper, a fifth of the way each step.
 export bool push_out(Meeting m,Rigid a,Rigid b,int hz){
     int least=a.reach;if(!b.held){least=f_least(least,b.reach);}int left_=f_most(SUNK,f_least(LEFT,least/200));bool moved=false;for(int i=0;i<m.count;i+=1){Touch t=m.t[i];int sunk=t.gap+f_over(opens(t,a,b),hz)+left_;if(sunk>=0){continue;}
         int s=f_dot(t.nx,t.ny,t.nz,a.bvx-b.bvx,a.bvy-b.bvy,a.bvz-b.bvz)+f_dot(t.an1,t.an2,t.an3,a.bwx,a.bwy,a.bwz)-f_dot(t.bn1,t.bn2,t.bn3,b.bwx,b.bwy,b.bwz);
-        int want=-sunk*GENTLY;if(-sunk>DEEP_){want+=(-sunk-DEEP_)*hz/5;}want=f_least(want,4*F_ONE);int now=f_most(t.push+f_mul(want-s,t.mn),0);int e=now-t.push;t.push=now;if(e==0){continue;}moved=true;
+        int want=-sunk*GENTLY;if(-sunk>DEEP_){want+=(-sunk-DEEP_)*hz/5;}want=f_least(want,4*F_ONE);int now=f_most(t.push+f_mul(want-s,t.mn),0);
+        now=f_least(now,gently_turned(m,t,a,b,hz));int e=now-t.push;t.push=now;if(e==0){continue;}moved=true;
         if(!a.held){int d=gives(e,m.share_a,m.down_a);a.bvx+=f_mul(t.nx,d);a.bvy+=f_mul(t.ny,d);a.bvz+=f_mul(t.nz,d);a.bwx+=f_mul(t.wan1,d);a.bwy+=f_mul(t.wan2,d);a.bwz+=f_mul(t.wan3,d);}
         if(!b.held){int d=gives(e,m.share_b,m.down_b);b.bvx-=f_mul(t.nx,d);b.bvy-=f_mul(t.ny,d);b.bvz-=f_mul(t.nz,d);b.bwx-=f_mul(t.wbn1,d);b.bwy-=f_mul(t.wbn2,d);b.bwz-=f_mul(t.wbn3,d);}}
     return moved;
 }
+void spun_hard(Meeting m,Touch t,Rigid a,Rigid b,int x,int y,int z){
+    if(!a.held){int p=gives(x,m.share_a,m.down_a);int q=gives(y,m.share_a,m.down_a);int r=gives(z,m.share_a,m.down_a);a.sx+=a.over_k(f_mul(t.ry,r)-f_mul(t.rz,q));a.sy+=a.over_k(f_mul(t.rz,p)-f_mul(t.rx,r));a.sz+=a.over_k(f_mul(t.rx,q)-f_mul(t.ry,p));}
+    if(!b.held){int p=gives(x,m.share_b,m.down_b);int q=gives(y,m.share_b,m.down_b);int r=gives(z,m.share_b,m.down_b);b.sx-=b.over_k(f_mul(t.oy,r)-f_mul(t.oz,q));b.sy-=b.over_k(f_mul(t.oz,p)-f_mul(t.ox,r));b.sz-=b.over_k(f_mul(t.ox,q)-f_mul(t.oy,p));}
+}
 // The spin given by a blow (n,u,v) at a touch.
 void spun(Meeting m,Touch t,Rigid a,Rigid b,int n,int u,int v){
     int x=(t.nx*n+t.ux*u+t.tx*v+F_HALF)>>F_BITS;int y=(t.ny*n+t.uy*u+t.ty*v+F_HALF)>>F_BITS;int z=(t.nz*n+t.uz*u+t.tz*v+F_HALF)>>F_BITS;
+    // Arm over k times blow is far too large for a small thing struck hard, though most of it cancels: there the cancelling is done first.
+    if(f_abs(x)+f_abs(y)+f_abs(z)>4*F_ONE){spun_hard(m,t,a,b,x,y,z);return;}
     if(!a.held){int c=a.over_k(t.rx);int d=a.over_k(t.ry);int e=a.over_k(t.rz);int p=gives(x,m.share_a,m.down_a);int q=gives(y,m.share_a,m.down_a);int r=gives(z,m.share_a,m.down_a);a.sx+=f_mul(d,r)-f_mul(e,q);a.sy+=f_mul(e,p)-f_mul(c,r);a.sz+=f_mul(c,q)-f_mul(d,p);}
     if(!b.held){int c=b.over_k(t.ox);int d=b.over_k(t.oy);int e=b.over_k(t.oz);int p=gives(x,m.share_b,m.down_b);int q=gives(y,m.share_b,m.down_b);int r=gives(z,m.share_b,m.down_b);b.sx-=f_mul(d,r)-f_mul(e,q);b.sy-=f_mul(e,p)-f_mul(c,r);b.sz-=f_mul(c,q)-f_mul(d,p);}
 }

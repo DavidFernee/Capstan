@@ -1,0 +1,102 @@
+// Keel cycle: drills. What a rider does in training, one thing at a time and slowly enough to be looked at.
+//
+//   Trainee t=trainee(fit,machine);                    their body on their own bicycle, bones only: nothing here needs a skin
+//   Moment n=t.at(DRILL_CORNER,ms);                    how the bicycle and the rider are then
+//   Rig g=t.bones(n);      rider.does(machine,n.r,n.d);           the bones alone; or the whole of somebody
+//
+// A rider who only ever pedals steadily hides what is wrong with them. These are what club riders and schools of cycling really practise: turning light gears faster and faster, one leg at a time, a climb and a sprint out of the saddle,
+// a bend with the outside foot down, a hard stop, a drink on the move, and getting on and off.
+export const int DRILL_SPIN=0;export const int DRILL_ONE_LEG=1;export const int DRILL_CLIMB=2;export const int DRILL_SPRINT=3;export const int DRILL_CORNER=4;export const int DRILL_BRAKE=5;export const int DRILL_DRINK=6;export const int DRILL_ON=7;export const int DRILL_OFF=8;export const int DRILLS=9;
+export const List<string> DRILL_NAMES=drill_names_();
+List<string> drill_names_(){List<string> l=new List<string>();l.push("faster and faster");l.push("one leg at a time");l.push("climbing out of the saddle");l.push("a sprint");l.push("a bend");l.push("a hard stop");l.push("a drink");l.push("getting on");l.push("getting off");return l;}
+const List<int> DRILL_LASTS_=drill_lasts_();
+List<int> drill_lasts_(){return wholes("12000 9000 6000 7000 7000 5000 8000 8000 7000");}
+export int drill_lasts(int which){return DRILL_LASTS_[which];}
+export struct Moment { Riding r;Doing d;int speed; }                 // speed: mm/s
+// 0 to 1024 between two times, starting and stopping gently.
+export int gone_by(int ms,int from,int to){int t=m_clamp((ms-from)*1024/m_max(to-from,1),0,1024);return t*t/1024*(3072-2*t)/1024;}
+int there_and_back_(int ms,int a,int b,int c,int e){return gone_by(ms,a,b)-gone_by(ms,c,e);}
+// A smooth line through the air from a to e, drawn towards b and c on the way.
+P3 air_line_(P3 a,P3 b,P3 c,P3 e,int t){P3 p=partly_to(a,b,t);P3 q=partly_to(b,c,t);P3 r=partly_to(c,e,t);return partly_to(partly_to(p,q,t),partly_to(q,r,t),t);}
+export struct Trainee { Fit f;Machine m;int low_sat;int low_stood;int low_hard;
+    Rig bones(Moment n){return self.f.rig(self.m,n.r,n.d);}
+    Moment at(int which,int ms){Riding r=riding();Doing d=usual();int v=8300;int c=0;
+        if(which==DRILL_SPIN){int t=m_clamp(ms,0,12000);c=turns_(t*55+t*(t/100)*75/240);d.toe=t*9/12000;}                                                                    // 55 turns a minute to 130
+        if(which==DRILL_ONE_LEG){c=degrees_q(18000)+turns_(m_max(ms-1800,0)*60);int out=gone_by(ms,300,1500);if(ms<2400){c=degrees_q(18000)+turns_(m_max(ms-1800,0)*(ms-1800)/600*30);}else{c=degrees_q(18000)+turns_(600*30+(ms-2400)*60);}self.hangs_(d,1,out);}
+        if(which==DRILL_CLIMB){r.up=there_and_back_(ms,600,1500,5000,5800);c=turns_(ms*68);v=4600;}
+        if(which==DRILL_SPRINT){int up=there_and_back_(ms,1200,1900,6000,6700);r.up=up;r.sway=1000+up*700/1024;int low=gone_by(ms,200,900);d.low[0]=low;d.low[1]=gone_by(ms,400,1100);int l=(self.low_sat*(1024-up)+self.low_hard*up)/1024;d.lean=l*low/1024;d.nod=-6*low/1024;int s=m_clamp(ms-1500,0,3000);c=turns_(ms*88+s*(s/100)*34/60+m_max(ms-4500,0)*34);}
+        if(which==DRILL_CORNER){int in_=there_and_back_(ms,1000,2300,4800,6100);v=9000;int bend=qn(1,20)*in_/1024;r.lean=lean_in(q_int(9),bend);r.steer=steer_in(self.f.z,bend,r.lean);c=stops_(ms,400,80,0)+turns_(m_max(ms-6000,0)*80);
+            int low=there_and_back_(ms,0,900,6000,6900);d.low[0]=low;d.low[1]=low;d.lean=self.low_sat*low/1024;d.knee[1]=60+in_*430/1024;d.knee[0]=60-in_*50/1024;int tip=r.lean/(Q_TURN/360);d.tilt=tip*70/100;d.turn=-in_*22/1024;d.nod=-4*low/1024;}
+        if(which==DRILL_BRAKE){int hard=there_and_back_(ms,1200,1700,4300,4900);c=stops_(ms,500,85,Q_TURN/4);d.hips=p3(0,-6*PER_MM*hard/1024,-75*PER_MM*hard/1024);d.lean=hard*8/1024;r.brakes=hard;d.nod=-hard*3/1024;v=m_max(11000-m_max(ms-1400,0)*33/10,0);}
+        if(which==DRILL_DRINK){c=stops_(ms,200,80,Q_TURN/2)+turns_(m_max(ms-7500,0)*80);self.drinks_(r,d,c,ms);}
+        if(which>=DRILL_ON){c=self.steps_(r,d,which,ms);v=4200*gone_by(ms,5000,7000)/1024;if(which==DRILL_OFF){v=4200-4200*gone_by(ms,300,2500)/1024;}}
+        r.g=gears_set(1,5,((c%Q_TURN)+Q_TURN)%Q_TURN);r.pedal_l=pedal_lies(r.g.crank,0)-degrees_q(d.toe*100);r.pedal_r=pedal_lies(r.g.crank,1)-degrees_q(d.toe*100);return new Moment{r:r,d:d,speed:v};}
+    // Getting on and off, from the left as nearly everybody does. Each row is a moment: when, ms; the hips, x and z in mm and how straight the legs could be under them, thousandths; the trunk's lean and roll and the head's nod, degrees;
+    // how far the bicycle is tipped to the right, tenths of a degree; the crank, degrees; the knees turned out; then for each foot whether it is off its pedal, x, how far it is off the ground, z and how far its toes point down; how much of them the saddle has, sixteenths; the right hip hitched up, degrees below nothing; and how much further than usual the toes on the pedals point down.
+    int steps_(Riding r,Doing d,int which,int ms){List<int> k=GETS_ON_;if(which==DRILL_OFF){k=GETS_OFF_;}int n=k.len()/STEP_WIDE_;int i=0;while(i<n-2&&ms>=k[(i+1)*STEP_WIDE_]){i+=1;}List<int> now=new List<int>();for(int q=0;q<STEP_WIDE_;q+=1){now.push(between_steps_(k,n,i,q,ms));}
+        int per=PER_MM*(self.f.b.tall*1000/1750)/1000;int flat=self.f.b.tall*PER_MM*46/1000+7*PER_MM;int leg=self.f.b.tall*PER_MM*self.f.b.legs/1000*926/1000;P3 seat=hips_at(self.f.b,self.f.z);P3 h=p3(now[1]*per/16,flat+leg/1000*now[2]/16,now[3]*per/16);int sits=now[21];
+        d.hips=partly_to(less(h,seat),p3(0,0,0),sits*4);d.lean=(now[4]/16-self.f.chest)*(256-sits)/256;d.hitch=now[22]/16;d.roll=now[5]/16;d.nod=now[6]/16;r.tip=degrees_q(now[7]*10/16);d.knee[0]=60+now[9]/16;d.knee[1]=60+now[10]/16;
+        for(int f=0;f<2;f+=1){int o=11+f*5;d.off[f]=m_clamp(now[o]*64,0,1024);d.ankle[f]=p3(now[o+1]*per/16,flat+now[o+2]*per/16,now[o+3]*per/16);int a=degrees_q(now[o+4]*100/16);d.toes[f]=p3(0,-(q_sin(a)>>8),q_cos(a)>>8);}
+        d.toe=now[23]/16;return degrees_q(now[8]*100/16);}
+    // A foot out of its pedal, held behind and outside the circle the empty pedal goes round.
+    void hangs_(Doing d,int s,int out){int a=1-2*s;int per=PER_MM*(self.f.b.tall*1000/1750)/1000;P3 b=self.m.cranks_at;d.off[s]=out;d.ankle[s]=p3(b.x+a*(self.f.z.tread/2+PEDAL_OUT)*PER_MM/10+a*70*PER_MM,b.y+130*per,b.z-330*per);d.toes[s]=one_long(p3(a*150,-560,800));}
+    // The right hand to the bottle on the down tube, out of its cage and up outside the frame to the mouth, and all of it back again.
+    P3 mouth_(Rig g){int per=PER_MM*(self.f.b.tall*1000/1750)/1000;return g.head.put(0,-74*per,97*per);}
+    void drinks_(Riding r,Doing d,int c,int ms){r.g=gears_set(1,5,c%Q_TURN);int per=PER_MM*(self.f.b.tall*1000/1750)/1000;int goes=there_and_back_(ms,700,1600,6500,7400);int t=there_and_back_(ms,1650,3300,4900,6450);int back=there_and_back_(ms,2700,3400,4800,5400);d.nod=-back*20/1024;d.lean=(goes-back)*5/1024;d.roll=(goes-back)*DOWN_RIGHT*7/1024;if(goes==0){return;}
+        r.drinks=t>0;P3 mouth=self.mouth_(self.f.rig(self.m,r,d));At_ q=cage_at(self.f.z,0);P3 e=along_by(along_by(q.o,q.z,69*PER_MM),q.y,HELD_AT*PER_MM);int from=angle_up_(q.y);int phi=from;P3 at_=e;
+        if(t>0){P3 clear=along_by(e,q.y,120*PER_MM);int first=230;if(t<first){at_=partly_to(e,clear,t*1024/first);}else{int k=(t-first)*1024/(1024-first);phi=from+(degrees_q(20000)-from)*(k*k/1024*(3072-2*k)/1024)/1024;P3 w=spun_way(degrees_q(20000));P3 end=along_by(mouth,w,-(BOTTLE_LONG-6-HELD_AT)*PER_MM);
+                at_=air_line_(clear,shift_by(clear,-190*PER_MM,60*PER_MM,60*PER_MM),shift_by(end,-150*PER_MM,-190*PER_MM,60*PER_MM),end,k);}}
+        P3 way=spun_way(phi-Q_TURN/4);P3 palm=p3(WHOLE,0,0);int arc=0;if(goes<1024){arc=goes*(1024-goes)/256;}d.away[1]=goes;d.at[1]=shift_by(along_by(along_by(at_,palm,-BOTTLE_HELD*PER_MM),way,-84*per),-arc*50*PER_MM/1024,arc*30*PER_MM/1024,0);d.way[1]=way;d.palm[1]=palm;}
+}
+const int STEP_WIDE_=24;
+// One column at a time between two rows, by a curve that never overshoots them. Sixteenths.
+int between_steps_(List<int> k,int n,int i,int q,int ms){int o=i*STEP_WIDE_;int e=o+STEP_WIDE_;int a=k[o+q]*16;int b=k[e+q]*16;int t0=k[o];int long_=m_max(k[e]-t0,1);int t=m_clamp((ms-t0)*1024/long_,0,1024);int in_=0;int out=0;if(i>0){in_=eased_slope_(k[o+q]*16-k[o-STEP_WIDE_+q]*16,t0-k[o-STEP_WIDE_],b-a,long_);}if(i<n-2){out=eased_slope_(b-a,long_,k[e+STEP_WIDE_+q]*16-b,k[e+STEP_WIDE_]-k[e]);}
+    int t2=t*t/1024;int t3=t2*t/1024;return a+((b-a)*(3*t2-2*t3)+(t3-2*t2+t)*in_*long_/1024+(t3-t2)*out*long_/1024)/1024;}
+// How fast it goes through a row, a thousand and twenty-fourths a ms: nothing where it turns back, and the gentler of the two sides otherwise.
+int eased_slope_(int go0,int long0,int go1,int long1){int a=go0*1024/m_max(long0,1);int b=go1*1024/m_max(long1,1);if((a>0)!=(b>0)||a==0||b==0){return 0;}return 2*a*b/(a+b);}
+//   ms   hips x leg z  lean roll nod tip crank  knees  left foot: off x up z toes   right foot   sits hitch toes
+const List<int> GETS_ON_=steps_from_(""+
+    "0    520 985  60 34   0 0 -150  60 0 0     1 520 0 40 0   1 380 0 -60 0      0   0 0 "+
+    "700    530 975  40 44  -4 0 -190  60 0 0     1 440 0 40 0   1 390 50 -260 45   0  -5 0 "+
+    "1300   560 980 -20 54 -12 0 -220  60 0 100   1 440 0 40 0   1 460 590 -780 75  0 -20 0 "+
+    "1700   540 985 -40 56 -13 0 -230  60 0 350   1 440 0 40 0   1 310 890 -880 95  0 -23 0 "+
+    "2100   385 985 -45 54 -9 0 -200  60 0 200   1 440 0 40 0   1 0 810 -880 88  0 -18 0 "+
+    "2550   235 975  20 47  -8 0 -120  60 0 200   1 440 0 40 0   1 -180 400 -480 42 0 -9 0 "+
+    "2900   120 960 100 38   0 0  -50  60 0 0     1 440 0 40 0   1 -250 0 40 0      0   0 0 "+
+    "3150    20 960 110 35   0 0  -20  60 0 0     1 360 60 60 0  1 -250 0 40 0      0   0 0 "+
+    "3400    20 960 120 34   0 0    0  60 0 0     1 270 0 60 0   1 -250 0 40 0      0   0 0 "+
+    "3900    30 960 120 32   0 0    0  60 0 0     1 270 0 60 0   1 -250 0 40 0      0   0 0 "+
+    "4400    60 960 110 34   2 0  -10  60 0 0     1 270 0 60 0   0 -200 200 100 10  0   0 22 "+
+    "4900    40 975  90 38   0 0    0  60 0 0     1 270 0 60 0   0 -200 200 100 10  0   0 22 "+
+    "5400    10 1080 30 42   0 0    0 110 0 0     1 250 60 -140 40  0 -200 200 100 10  0 0 12 "+
+    "5900     0 1130 -80 44  0 0    0 165 0 0     1 200 200 -160 20 0 -200 200 100 10  0 0 0 "+
+    "6500     0 1130 -200 46 0 0    0 200 0 0     0 200 300 -60 20  0 -200 200 100 10  16 0 0 "+
+    "7200     0 1130 -200 46 0 0    0 420 0 0     0 200 300 -60 20  0 -200 200 100 10  16 0 0 "+
+    "8000     0 1130 -200 46 0 0    0 800 0 0     0 200 300 -60 20  0 -200 200 100 10  16 0 0 ");
+const List<int> GETS_OFF_=steps_from_(""+
+    "0    0 1130 -200 46   0 0    0 0 0 0       0 200 300 -60 20   0 -200 200 100 10  16 0 0 "+
+    "700    0 1130 -200 46   0 0    0 180 0 0   0 200 300 -60 20   0 -200 200 100 10  16 0 0 "+
+    "1300    0 1130 -120 46  0 0    0 180 0 0   1 230 250 -120 20  0 -200 200 100 10  8 0 0 "+
+    "2000   20 1060  60 40   0 0    0 180 0 0   1 270 120 60 0     0 -200 200 100 10  0 0 0 "+
+    "2600   60 965  110 35   2 0  -20 180 0 0   1 300 0 80 0       0 -200 200 100 10  0 0 0 "+
+    "3000   60 960  120 33   2 0  -20 180 0 0   1 300 0 80 0       1 -260 90 -20 10   0 0 0 "+
+    "3400   30 960  120 32   0 0    0 180 0 0   1 300 0 80 0       1 -250 0 40 0      0 0 0 "+
+    "3700  -10 960  120 33   0 0  -10 180 0 0   1 370 60 60 0      1 -250 0 40 0      0 0 0 "+
+    "4000   100 960  110 38  0 0  -50 180 0 0   1 440 0 40 0       1 -250 0 40 0      0 0 0 "+
+    "4400   235 975  20 47  -8 0 -120 180 0 200 1 440 0 40 0       1 -180 400 -480 42 0 -9 0 "+
+    "4850   385 985 -45 54 -9 0 -200 180 0 200 1 440 0 40 0       1 0 810 -880 88  0 -18 0 "+
+    "5250   540 985 -40 56 -13 0 -230 180 0 350 1 440 0 40 0       1 310 890 -880 95  0 -23 0 "+
+    "5700   560 980 -20 54 -12 0 -220 180 0 100 1 440 0 40 0       1 460 590 -780 75  0 -20 0 "+
+    "6300   530 975  40 42  -4 0 -190 180 0 0   1 440 0 40 0       1 330 0 -160 0     0 0 0 "+
+    "7000   500 985  50 34   0 0 -150 180 0 0   1 440 0 40 0       1 330 0 -160 0     0 0 0 ");
+// Numbers with signs.
+List<int> steps_from_(string s){List<int> l=new List<int>();int v=0;bool any=false;bool below=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==45){below=true;}else if(c>=48&&c<=57){v=v*10+c-48;any=true;}else if(any){if(below){v=-v;}l.push(v);v=0;any=false;below=false;}}return l;}
+const int DOWN_RIGHT=1;                               // which way a trunk rolls to the right
+P3 spun_way(int angle){return p3(0,q_sin(angle)>>8,q_cos(angle)>>8);}
+int angle_up_(P3 v){return q_angle(v.y,v.z);}
+int turns_(int ms_rpm){return ms_rpm*(Q_TURN/60000);}
+// A crank turned at so many turns a minute until `from` ms, and then let run down until it lies at `rest`.
+int stops_(int ms,int from,int rpm,int rest){int was=turns_(m_min(ms,from)*rpm);if(ms<=from){return was;}int left=((rest-was)%Q_TURN+Q_TURN)%Q_TURN;if(left<Q_TURN/6){left+=Q_TURN;}int long_=2*left/turns_(rpm);int u=m_min((ms-from)*1024/m_max(long_,1),1024);return was+left/1024*(2048-u)/1024*u;}
+export Trainee trainee(Fit f,Machine m){Trainee t=new Trainee{f:f,m:m,low_sat:0,low_stood:0,low_hard:0};t.low_sat=leans_low_(t,0,30);t.low_hard=leans_low_(t,1024,74);return t;}
+// How much further the trunk goes down with the hands on the drops, for the elbows to be bent so much.
+int leans_low_(Trainee t,int up,int elbow){int best=0;int miss=1000;Riding r=riding();r.up=up;for(int c=0;c<=34;c+=2){Doing d=usual();d.low=wholes("1024 1024");d.lean=c;int e=elbow_bent(t.f.rig(t.m,r,d));if(m_abs(e-elbow)<miss){miss=m_abs(e-elbow);best=c;}}return best;}

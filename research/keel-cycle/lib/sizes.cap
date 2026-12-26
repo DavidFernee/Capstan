@@ -1,0 +1,39 @@
+// Keel cycle: sizes. The measurements of a bicycle, and what follows from them.
+//
+//   Sizes z=road_bike();   z.trail()   z.bracket_up()   z.rolls_out(52,11)
+//
+// Lengths are in tenths of a millimetre, whole numbers; angles in hundredths of a degree. Side on: forward is z, up is y, and the ground is nought
+// midway between where the two tyres touch it. The rider's left is +x, so the gears are at -x.
+//
+// The road bike is a racing bicycle in the size sold as 56. No maker's: its angles and lengths are the usual ones for its kind, within a few
+// millimetres of a published 2026 geometry (README, "Where the numbers come from").
+export struct Sizes {
+    int base;int radius;int tyre;                       // between the axles; to the tread; how wide the tyre is
+    int stay;int drop;int head;int rake;int seat;       // chainstay; how far the bracket hangs below the axles; head angle; fork offset; seat angle
+    int stack;int reach;int neck;int crank;             // bracket to the top of the head tube, up and forward; how long the head tube is; crank arm
+    int stem;int bars;int saddle;                       // stem; width of the bars at the hoods; bracket to the top of the saddle along the seat tube
+    int tread;int line;                                 // between the outer faces of the two cranks where the pedals screw in; chain line
+    List<int> rings;List<int> cogs;int apart;int rings_apart;int links;          // teeth, largest ring last, smallest sprocket first; between sprockets; between rings; links in the chain
+    int guide;int cage;int gap;                         // teeth of each pulley; between the two pulleys; from sprocket to pulley
+    int grams;bool plain;                               // what it weighs; whether it is a plain one, with shallow rims, brakes that grip them and flat pedals
+    int bracket_up(){return self.radius-self.drop;}
+    int stay_level(){return root_whole_(self.stay*self.stay-self.drop*self.drop);}
+    int rear(){return -self.base/2;}                   // z of the rear axle, and so of its contact
+    int front(){return self.base/2;}
+    int bracket_z(){return self.rear()+self.stay_level();}
+    // Where the steering axis meets the ground is ahead of where the tyre does by this much.
+    int trail(){int a=degrees_q(self.head);return q_to(q_div(q_mul(q_int(self.radius),q_cos(a))-q_int(self.rake),q_sin(a)),1);}
+    // Tenths of a millimetre forward for a turn of the cranks.
+    int rolls_out(int ring,int cog){return self.radius*2*31416/10000*ring/cog;}
+}
+export int root_whole_(int n){int r=0;for(int b=1<<24;b>0;b=b>>1){if((r+b)*(r+b)<=n){r+=b;}}return r;}
+export int degrees_q(int hundredths){return q_div(q_mul(q_int(hundredths),Q_TURN/360),q_int(100));}
+export const int Q_TURN=1686629713;                    // a whole turn, radians, science/real's numbers
+export List<int> wholes(string s){List<int> l=new List<int>();int v=0;bool any=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c>=48&&c<=57){v=v*10+c-48;any=true;}else if(any){l.push(v);v=0;any=false;}}if(any){l.push(v);}return l;}
+export Sizes road_bike(){return new Sizes{base:9910,radius:3390,tyre:280,stay:4100,drop:720,head:7350,rake:440,seat:7350,stack:5650,reach:3950,neck:1570,crank:1725,
+    stem:1000,bars:4200,saddle:7350,tread:1460,line:445,rings:wholes("36 52"),cogs:wholes("11 12 13 14 15 16 17 19 21 24 27 30"),apart:36,rings_apart:75,links:110,guide:13,cage:750,gap:60,grams:7300,plain:false};}
+// A plain aluminium road bike with a steel fork, two rings and seven sprockets, for somebody of 1.7 to 1.8 m: the lengths, angles, teeth and weight that a maker of such bicycles publishes for its own
+// (README), and no name or mark. The stem, the chain line and the width over the cranks are the usual ones for its kind.
+export Sizes plain_bike(){Sizes z=road_bike();z.base=10200;z.radius=3340;z.tyre=230;z.stay=4200;z.drop=700;z.head=7200;z.rake=450;z.seat=7300;z.stack=6030;z.reach=3850;z.neck=1800;z.crank=1700;z.stem=800;z.rings=wholes("40 48");z.cogs=wholes("14 16 18 20 22 24 28");z.apart=50;z.links=112;z.grams=10940;z.plain=true;return z;}
+export const int STANDARD_PULL=qn(980665,100000);
+export const int TYRES_ROLL=qn(45,10000);

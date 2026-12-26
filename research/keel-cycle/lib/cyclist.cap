@@ -1,0 +1,30 @@
+// Keel cycle: cyclist. Somebody who balances, steers, picks gears, pedals and brakes, and can do no more than their legs and lungs allow (lib/pace).
+//
+//   Cyclist c=cyclist(legs(280,1100,135));                      watts held for an hour, best watts in a sprint, and the cadence of that sprint
+//   c.power=230;  c.curve=...;  c.aside=...;  c.rides(u);         wants; then one step of a bicycle (lib/upright)
+export struct Cyclist { Legs l;int power;int curve;int aside;int slope;bool brakes;bool coasts;bool chooses;                   // watts wanted; bend of the road to the right, 1/m; where to be, m to the right of the line; hill as felt
+    int left;int right_of;int way;int since;int cad;int leans;int effort;int squeeze;int learnt;                                                       // joules left; m to the right of the line, and the line's own heading, integrated here; seconds since a change
+    // Steering. Lean so much for the bend and the speed; steer for the bend, and further into the lean whenever there is too much of it. Nobody tells it to
+    // countersteer: to lean right it must first steer left, and it does.
+    // Keeping to a line in a long bend takes a little more lean than the sum says, since a tyre is round and wheels spin; `learnt` is what the rider has found by
+    // drifting off it, over some three seconds.
+    int steers(Upright u){int v=q_max(u.speed(),q_int(2));int look=q_mul(v,qn(18,10));int off=self.right_of-self.aside;int turned=around_(u.heading()-self.way);
+        int near=q_div(q_clamp(off,-q_int(2),q_int(2)),q_mul(look,look));self.learnt=q_clamp(self.learnt+near*4/10/u.w.hz,-qn(2,100),qn(2,100));int k=self.curve-self.learnt-near-q_div(turned*2,look);int most=q_div(q_mul(STANDARD_PULL,qn(75,100)),q_mul(v,v));k=q_clamp(k,-most,most);
+        int vv=q_mul(v,v);int want=q_angle(q_mul(vv,k),STANDARD_PULL);self.leans=want;int base=u.b.base;int far=q_mul(2*STANDARD_PULL,u.lean()-want)+q_mul(qn(42,10),u.leaning());int s=q_mul(base,k+q_div(far,vv));s=q_clamp(s,-qn(6,10),qn(6,10));
+        return q_clamp(q_mul(q_int(34),s-u.steered())-q_mul(qn(45,10),u.steering()),-q_int(15),q_int(15));}
+    // Torque on the cranks for the power wanted, or as much of it as these legs have at this cadence.
+    int pushes(Drive d){int spin=d.spin;int want=self.power;if(self.left<=0){want=whole_between(want,0,self.l.holds());}int mean=self.l.most_torque(spin);if(spin>Q_ONE){mean=q_min(mean,q_div(q_int(want),spin));}
+        if(self.coasts||want<=0){self.effort=0;return -q_mul(q_int(2),q_clamp(spin,-Q_ONE,Q_ONE));}
+        // Eases while the chain is moving across, as riders do, and spins up lightly until the freewheel bites.
+        if(!d.settled()){mean=mean*6/10;}if(!d.caught){mean=q_min(mean,q_int(14));}self.effort=mean;return q_mul(mean,round_the_turn(d.crank));}
+    void picks(Upright u,Drive d){int hz=u.w.hz;self.since+=Q_ONE/hz;if(!self.chooses||self.since<qn(6,10)||!d.settled()||self.coasts){return;}Gear now=new Gear{ring:d.want_ring,cog:d.want_cog};Gear g=gear_for(d.z,u.speed(),cadence_for(self.power,self.l,u.slope),now);
+        bool did=false;if(g.ring!=now.ring){did=d.click_ring(g.ring-now.ring);}else if(g.cog>now.cog){did=d.click(1);}else if(g.cog<now.cog){did=d.click(-1);}if(did){self.since=0;}}
+    void rides(Upright u){int hz=u.w.hz;int v=u.speed();u.steer=self.steers(u);
+        if(let d=u.drive){self.picks(u,d);u.pedal=self.pushes(d);int w=q_mul(u.pedal,d.spin);self.left=q_min(self.left+(q_int(self.l.holds())-w)/hz,q_int(self.l.stores()));}
+        // Brakes: hard in front, and lightly behind as weight comes off it; eased when the back wheel is about to lift.
+        u.front_brake=0;u.rear_brake=0;if(self.brakes&&v>qn(2,10)){self.squeeze=q_clamp(self.squeeze+q_clamp((u.tr.load-q_int(90))*4,-q_int(1500),q_int(300))/hz,0,q_int(170));u.front_brake=self.squeeze;u.rear_brake=q_min(u.tr.load/25,q_int(20));}else{self.squeeze=0;}
+        u.step();int turned=around_(u.heading()-self.way);self.right_of+=q_mul(v,q_sin(turned))/hz;self.way+=q_mul(v,self.curve)/hz;}
+}
+int around_(int a){while(a>Q_TURN/2){a-=Q_TURN;}while(a< -Q_TURN/2){a+=Q_TURN;}return a;}
+export Cyclist cyclist(Legs l){return new Cyclist{l:l,power:0,curve:0,aside:0,slope:0,brakes:false,coasts:false,chooses:true,left:q_int(l.stores()),right_of:0,way:0,since:Q_ONE,cad:0,leans:0,effort:0,squeeze:0,learnt:0};}
+

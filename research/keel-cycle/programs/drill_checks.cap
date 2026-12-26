@@ -1,0 +1,25 @@
+// Whether anything a rider does in training is past what a body can do, or through the bicycle: bones alone, a look every 20 ms.     drill_checks WHO [show [DRILL]]
+// WHO: 0 a woman of 1580 mm, 1 a man of 1780, 2 a woman of 1720, 3 a man of 1920.
+// `show` prints, instead, a line for each tenth of a second: the drill, the time and where every bone and tube is, for a program that draws stick people.
+struct Tubes_ { List<string> names;List<P3> a;List<P3> b;List<int> rad;
+    void tube(string n,P3 a,P3 b,int rad){self.names.push(n);self.a.push(a);self.b.push(b);self.rad.push(rad*PER_MM);}
+}
+// The bicycle as rods, where it stands. What a rider is meant to touch (the saddle, the hoods, the pedals) is left out.
+Tubes_ tubes_of(Machine m,Riding r){Tubes_ t=new Tubes_{names:new List<string>(),a:new List<P3>(),b:new List<P3>(),rad:new List<int>()};At_ f=bike_frame(r);Sizes z=m.z;P3 b=m.cranks_at;P3 h=m.steers_at;P3 s=saddle_top(z);P3 low=along_by(h,less_(m.steers_by),z.neck*PER_MM/10);
+    t.tube("the top tube",on_(f,shift_by(h,0,-30*PER_MM,0)),on_(f,partly_to(b,s,700)),16);t.tube("the down tube",on_(f,b),on_(f,low),20);t.tube("the seat tube",on_(f,b),on_(f,partly_to(b,s,900)),15);t.tube("the head tube",on_(f,low),on_(f,h),20);
+    t.tube("a chainstay",on_(f,b),on_(f,m.rear_at),12);At_ fork=stood_in(f,bars_frame(m,r));P3 mid=less(shift_by(bars_middle(z),0,0,0),kept_at(0,0,0));P3 c=less(kept_at(bars_middle(z).x,bars_middle(z).y,bars_middle(z).z),h);if(mid.x<0){return t;}t.tube("the stem and bars",on_(fork,shift_by(c,-120*PER_MM,0,0)),on_(fork,shift_by(c,120*PER_MM,0,0)),16);
+    P3 w=less(m.front_at,h);t.tube("the front wheel",on_(fork,shift_by(w,0,z.radius*PER_MM/10-20*PER_MM,0)),on_(fork,shift_by(w,0,0,-z.radius*PER_MM/10+20*PER_MM)),14);t.tube("the rear wheel",on_(f,shift_by(m.rear_at,0,z.radius*PER_MM/10-20*PER_MM,0)),on_(f,shift_by(m.rear_at,0,0,z.radius*PER_MM/10-20*PER_MM)),14);
+    return t;}
+P3 on_(At_ f,P3 v){return f.put(v.x,v.y,v.z);}
+string dot_line(P3 a){return $"{a.x/PER_MM},{a.y/PER_MM},{a.z/PER_MM} ";}
+int main(){List<Tainted> l=args(3,8,8);if(l.len()<1){return 2;}int who=0;if(let v=validate_int(l[0])){who=v;}if(who<0||who>3){return 2;}bool show=l.len()>1;int only=-1;if(l.len()>2){if(let v=validate_int(l[2])){only=v;}}Tester t=tester();
+    Physique b=adult_of(Grown.Woman,1580,50,24);if(who==1){b=adult_of(Grown.Man,1780,67,27);}if(who==2){b=adult_of(Grown.Woman,1720,58,30);}if(who==3){b=adult_of(Grown.Man,1920,80,25);}b=b.trained(640);Sizes z=fitted(road_bike(),b);Machine m=machine_of(z,plain_livery());Trainee k=trainee(fit_of(b,z),m);
+    if(!show){println($"rider {who}, {b.tall} mm: on the drops the trunk goes {k.low_sat} degrees further down, {k.low_hard} in a sprint");}
+    for(int which=0;which<DRILLS;which+=1){if(only>=0&&which!=only){continue;}Watch w=watching();w.stuffs=12;int p=w.player("rider",b,9000);int every=20;if(show){every=100;}
+        for(int ms=0;ms<=drill_lasts(which);ms+=every){Moment n=k.at(which,ms);Rig g=k.bones(n);At_ to=body_frame(n.r);Tubes_ u=tubes_of(m,n.r);
+            if(show){string s=$"{which} {ms} ";List<BodyRod> rods=rods_of(b,g);for(int i=0;i<rods.len();i+=1){s+=dot_line(on_(to,rods[i].a))+dot_line(on_(to,rods[i].b))+$"{rods[i].rad/PER_MM} ";}s+="| ";for(int i=0;i<u.a.len();i+=1){s+=dot_line(u.a[i])+dot_line(u.b[i])+$"{u.rad[i]/PER_MM} ";}if(n.r.drinks){At_ h=g.hand[1];P3 e=along_by(along_by(h.o,n.d.way[1],84*PER_MM),n.d.palm[1],BOTTLE_HELD*PER_MM);P3 y=across_both(n.d.palm[1],n.d.way[1]);s+="| "+dot_line(along_by(e,y,112*PER_MM))+dot_line(along_by(e,y,-79*PER_MM))+"36";}println(s);continue;}
+            At_ back=body_frame(n.r);w.sees(p,ms,g);for(int i=0;i<u.a.len();i+=1){w.thing(ms,u.names[i],back.back(u.a[i]),back.back(u.b[i]),u.rad[i]);}w.together(ms);}
+        if(show){continue;}int past=w.count(Wrong.PastItsRange);int fast=w.count(Wrong.TooFast);int own=w.count(Wrong.InsideThemselves);int bike=w.count(Wrong.InsideAThing);
+        t.that(past==0,DRILL_NAMES[which]+$": no joint goes past where it stops ({past})");t.that(fast==0,DRILL_NAMES[which]+$": none turns faster than anybody's ({fast})");t.that(own==0,DRILL_NAMES[which]+$": no limb goes through the body ({own})");t.that(bike==0,DRILL_NAMES[which]+$": none goes through the bicycle ({bike})");
+        for(int i=0;i<w.faults.len();i+=1){Wrong q=w.faults[i].kind;if(q==Wrong.PastItsRange||q==Wrong.TooFast||q==Wrong.InsideThemselves||q==Wrong.InsideAThing){println("   "+w.say(i));}}}
+    if(show){return 0;}return t.done();}
