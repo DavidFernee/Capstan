@@ -155,6 +155,12 @@ which is evaluated once. `Self` may be used only as such a result.
 `$` cannot appear in a written name, so `parent$` cannot be written or collide (`docs/SPEC.md`,
 "Generated names cannot be written"). In a guarded child `parent$` is private to the child's file.
 
+**A guarded child's offered methods are the exception to the second row.** CCAM checks privacy again
+(`private_to` on a record's field), so a call from another file must not read `parent$` where it is written.
+For each offered method the compiler makes a small method of the child, in the child's own module, that reads
+`parent$` and calls the parent's method. Callers in other files call that. The boundary is then the same one in the
+source checker, in CCAM and in the proof, and none of them needs an exemption.
+
 What follows:
 
 - **The rules are inherited because there are none to rewrite.** A parent's field is an access to a `P`,
@@ -162,7 +168,8 @@ What follows:
   label goes and what may be printed are all worked out by the existing rules from an ordinary struct.
 - **CCAM, both backends, the runtimes and the proofs from CCAM down see nothing new.** No virtual table,
   no indirect call, no run-time type.
-- **Program size.** A parent's method is compiled once, however many children there are. Copying it into
+- **Program size.** A parent's method is compiled once, however many children there are; a guarded child adds
+  one short forwarding method for each name it offers. Copying it into
   each child would be the other way to do this, and Keel's people alone already use 230,313 of the
   250,000 nodes a program may have.
 - **Cost at run time.** One more object for each level, and one more step to reach a parent's field.
@@ -180,11 +187,12 @@ and the compiler's own sources and Seachest do not use it.
 3. **The mixture table.** `extends` against every struct modifier, `private`, generics, interfaces,
    closures, actors, sendability, public routes, input labels, and constants read too early, each accepted
    or refused as this document says.
-4. **R6 from both sides.** Every way of keeping the parent (a field, a list, a closure, a returned value,
+4. **Two files.** A guarded child used from a second file, through both backends and in the CCAM corpus.
+5. **R6 from both sides.** Every way of keeping the parent (a field, a list, a closure, a returned value,
    a second name, a call that stores it) is refused.
-5. A model of the rewriting, with a proof that no accepted program can reach a guarded child's parent from
+6. A model of the rewriting, with a proof that no accepted program can reach a guarded child's parent from
    outside, or get a child from a parent. The proofs thread decides whether it is written in HOL or Lean.
-6. The CWE catalogue says that inheritance does not exist (CWE-1045, 1055, 1062, 1074, 1086, 1087 and
+7. The CWE catalogue says that inheritance does not exist (CWE-1045, 1055, 1062, 1074, 1086, 1087 and
    1091). Those entries must be rewritten with the reason that then applies, or say honestly that it no
    longer is one: a class with many children (CWE-1086) becomes expressible.
 
