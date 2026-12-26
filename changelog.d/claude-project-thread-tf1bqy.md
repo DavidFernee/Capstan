@@ -7,3 +7,4 @@
   run backwards and sideways at the speeds measured, and get up with their hands; a menu, a map, statistics
   and slow motion; and every pose kept to what a body can do.
 - Keel athletes: a foot whose heel goes up over its toes is no longer turned upside down.
+- Keel soccer: a crowd of twenty-four people in the fashion library's clothes, some in each side's colours.

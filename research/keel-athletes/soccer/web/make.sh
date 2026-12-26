@@ -3,7 +3,7 @@
 #
 #   web/make.sh OUT [people|game|all]          people: the twenty-two as they are now; game: the rules, how everybody moves, and the page itself
 #
-# Then serve OUT. The people take about seven minutes on four cores, the game one. Needs clang that can write WebAssembly, and python3 with numpy for pack.py. The crowd's two pictures come from netball/web/crowd.py, if keel-sport's figures are made.
+# Then serve OUT. The people take about seven minutes on four cores, the game one. Needs clang that can write WebAssembly, and python3 with numpy for pack.py. The crowd's two pictures come from crowd.py beside this, if the folder CROWD names holds the twenty-four people keel-athletes/crowd writes.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../../.." && pwd); mkdir -p "${1:?where to}"; out=$(cd "$1" && pwd); what=${2:-all}; work=$out.work; mkdir -p "$work/skins"
 cd "$root"; N=research/keel-athletes; . $N/soccer/sources.sh; S=$N/soccer
@@ -17,5 +17,5 @@ if [ "$what" != people ]; then built clips $CLIPS_ $S/programs/clips.cap; "$work
     build/capstanc build --root . -o "$work/live.c" $GAME_ $S/programs/play_page.cap
     clang --target=wasm32 -nostdlib -mbulk-memory -O2 -w -std=gnu11 -I$S/web/bare -Iresearch/keel-live -I"$work" -DGAME='"live.c"' -Wl,--no-entry -Wl,--strip-all -Wl,-z,stack-size=262144 -o "$work/soccer.wasm" $S/web/host.c
     cp "$here/index.html" "$here/page.js" "$here/ground.js" $N/netball/web/figures.js "$work/soccer.wasm" "$out/"
-    if [ -d research/keel-sport/build/figures ]; then python3 -I $N/netball/web/crowd.py research/keel-sport/build/figures "$out"; fi
+    if [ -n "${CROWD:-}" ]; then python3 -I "$here/crowd.py" "$CROWD" "$out"; fi
 fi
