@@ -2,17 +2,18 @@
 //
 //   Girths g=girths(b);  g.arm, g.chest, g.waist, g.hip, g.thigh, g.calf, g.neck          millimetres
 //
+// waist is where they are narrowest, as a tailor has it; middle is at the joint of the waist, about half way from the lowest rib to the top of the hip bone, where health surveys put the tape.
 // The trunk is taped without the arms, as they are held away from it; the chest just under the folds of the armpits, which hang with the shoulders. A tape is drawn tight: it bridges hollows. Its length is found from how far the body reaches each way (Cauchy's formula).
-export struct Girths { int neck;int chest;int waist;int hip;int arm;int thigh;int calf; }
+export struct Girths { int neck;int chest;int waist;int middle;int hip;int arm;int thigh;int calf; }
 // Round what lies about a place, square to y.
 export int tape_round(Clay q,At_ f,P3 o,int most){
     List<int> xs=new List<int>();List<int> zs=new List<int>();for(int a=0;a<64;a+=1){int c=turn_cosine_(a*WHOLE_TURN/64);int s=turn_sine_(a*WHOLE_TURN/64);P3 d=f.way(c>>4,0,s>>4);int t=0;for(int i=0;i<80;i+=1){P3 p=along_by(o,d,t);int e=-q.look(p.x,p.y,p.z)/FINE_;if(e<3){break;}t+=m_max(e*3/4,2);if(t>most){t=most;break;}}xs.push(((c>>10)*t)>>10);zs.push(((s>>10)*t)>>10);}
     int sum=0;for(int a=0;a<64;a+=1){int c=turn_cosine_(a*WHOLE_TURN/64)>>10;int s=turn_sine_(a*WHOLE_TURN/64)>>10;int far=0;for(int i=0;i<64;i+=1){far=m_max(far,(xs[i]*c+zs[i]*s)>>10);}sum+=far;}return sum*6283/64000/PER_MM;}
 // Standing, but for the arm, which is bent and tight, as it is when `flexed arm girth` is taken.
 export Girths girths(Physique b){
-    Rig r=rigged(b,standing_pose());Clay q=body_clay_(b,r,false);headed(q,b,r,looks(5),plain_looks(27).mane);q.all_bars();int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Girths g=new Girths{neck:9999,chest:0,waist:9999,hip:0,arm:0,thigh:0,calf:0};
+    Rig r=rigged(b,standing_pose());Clay q=body_clay_(b,r,false);headed(q,b,r,looks(5),plain_looks(27).mane);q.all_bars();int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Girths g=new Girths{neck:9999,chest:0,waist:9999,middle:0,hip:0,arm:0,thigh:0,calf:0};
     g.neck=neck_round(q,r,per);
-    List<int> every=q.pick;List<int> own=new List<int>();for(int i=0;i<every.len();i+=1){if(q.b[every[i]+15]==IN_TRUNK){own.push(every[i]);}}q.pick=own;g.chest=tape_round(q,r.chest,r.chest.put(0,sy-(104+shoulder_drop(b))*per,0),230*per);for(int y=-30;y<=60;y+=15){g.waist=m_min(g.waist,tape_round(q,r.waist,r.waist.put(0,y*per,0),300*per));}for(int y=-40;y<=20;y+=15){g.hip=m_max(g.hip,tape_round(q,r.pelvis,r.pelvis.put(0,y*per,0),300*per));}q.pick=every;
+    List<int> every=q.pick;List<int> own=new List<int>();for(int i=0;i<every.len();i+=1){if(q.b[every[i]+15]==IN_TRUNK){own.push(every[i]);}}q.pick=own;g.chest=tape_round(q,r.chest,r.chest.put(0,sy-(104+shoulder_drop(b))*per,0),230*per);for(int y=-30;y<=60;y+=15){g.waist=m_min(g.waist,tape_round(q,r.waist,r.waist.put(0,y*per,0),300*per));}g.middle=tape_round(q,r.waist,r.waist.put(0,0,0),300*per);for(int y=-40;y<=20;y+=15){g.hip=m_max(g.hip,tape_round(q,r.pelvis,r.pelvis.put(0,y*per,0),300*per));}q.pick=every;
     g.thigh=tape_round(q,r.thigh[0],r.thigh[0].put(4*per,-r.leg*30/100,0),130*per);for(int y=20;y<=45;y+=5){g.calf=m_max(g.calf,tape_round(q,r.shin[0],r.shin[0].put(0,-r.shank*y/100,-8*per),110*per));}
     Rig bent=rigged(b,running());Clay a=body_clay_(b,bent,false);a.all_bars();for(int i=0;i<2;i+=1){for(int y=48;y<=64;y+=4){g.arm=m_max(g.arm,tape_round(a,bent.upper[i],bent.upper[i].put(0,-bent.arm*y/100,0),75*per));}}
     return g;}
@@ -25,5 +26,5 @@ int exp_(int x){int k=x/726817;int f=x-k*726817;int s=1048576;int t=1048576;for(
 int girth_(int at_nought,int by_size,int by_age,int size,int years){return (exp_(at_nought*10486+by_size*(size/100)+by_age*(ln_(years)/1000))*10)>>20;}      // hundredths, hundredths and thousandths; mm
 // What a tape finds on the average person of this sex, age, height and weight, mm. The arm is hanging, not tight; nothing is given for neck and chest.
 export Girths expected(Physique b){int z=ln_(room_for(b))-ln_(1000)-ln_(b.tall)+ln_(10);int y=b.age.years();
-    if(b.woman){return new Girths{neck:0,chest:0,waist:girth_(468,61,64,z,y),hip:girth_(506,49,0,z,y),arm:girth_(388,62,24,z,y),thigh:girth_(465,54,-32,z,y),calf:girth_(407,33,-46,z,y)};}
-    return new Girths{neck:0,chest:0,waist:girth_(463,62,100,z,y),hip:girth_(496,42,0,z,y),arm:girth_(420,61,-52,z,y),thigh:girth_(480,50,-100,z,y),calf:girth_(410,38,-40,z,y)};}
+    if(b.woman){return new Girths{neck:0,chest:0,waist:girth_(468,61,64,z,y),middle:0,hip:girth_(506,49,0,z,y),arm:girth_(388,62,24,z,y),thigh:girth_(465,54,-32,z,y),calf:girth_(407,33,-46,z,y)};}
+    return new Girths{neck:0,chest:0,waist:girth_(463,62,100,z,y),middle:0,hip:girth_(496,42,0,z,y),arm:girth_(420,61,-52,z,y),thigh:girth_(480,50,-100,z,y),calf:girth_(410,38,-40,z,y)};}

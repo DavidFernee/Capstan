@@ -51,13 +51,16 @@ export Carved scalp_hair(Cast head,Sculptor s,Felt c,int cut,int rgb,int grey,in
     size_up(f);return f;}
 
 // Brows and lashes, and a beard if there is one: 0 none, 1 stubble, 2 short.
-export Carved face_hair(Cast head,Sculptor s,Clay c,int rgb,int grey,int seed,int beard){
+export Carved face_hair(Cast head,Sculptor s,Clay c,int rgb,int grey,int seed,int beard){return hairs_of_face_(head,s,c,rgb,grey,seed,beard,true);}
+// The same without the brows, for a face whose brows are the hair library's (`face_hair_on`).
+export Carved lashes_and_beard(Cast head,Sculptor s,Clay c,int rgb,int grey,int seed,int beard){return hairs_of_face_(head,s,c,rgb,grey,seed,beard,false);}
+Carved hairs_of_face_(Cast head,Sculptor s,Clay c,int rgb,int grey,int seed,int beard,bool brows){
     Felt fc=felt(c,p3(s.f.o.x-6000,s.f.o.y-6000,s.f.o.z-6000),p3(s.f.o.x+6000,s.f.o.y+6000,s.f.o.z+6000),64);Carved f=carved();int part=f.part(OF_HAIR,rgb,seed);Barber b=new Barber{f:f,s:s,c:fc,u:s.u,part:part,width:s.u*18/100,seed:seed+5,n:0,loose:0,lock:-1,grey:grey};int u=s.u;At_ h=s.f;c.choose(h.o.x,h.o.y,h.o.z,5000);
     Face_ fc_=s.face;Shaping sh=fc_.who.shape;int bh=BROW_AT+sh.brow_high/2-slack(fc_.who)*14/100;
     for(int sd=-1;sd<=1;sd+=2){
         // Brows, as the face library grows them: short, sparse and upright at the inner end, then lying outwards, thinning to a point.
         List<Spot> line=curve(way4(fc_.at(930+sh.ridge,150+bh,(98+sh.brow_gap)*sd,0),fc_.at(915+sh.ridge,176+bh+sh.brow_tilt/6,(250+sh.brow_gap/2)*sd,0),fc_.at(868+sh.ridge,192+bh+sh.brow_arch+sh.brow_tilt/2,390*sd,0),fc_.at(775+sh.ridge/2,138+bh+sh.brow_arch/3+sh.brow_tilt,520*sd,0)),24);int last=line.len()-1;
-        for(int e=0;e<470*(100+sh.brow_thick)/100;e+=1){int f_=b.d(1);if(f_>625&&b.d(2)<(f_-625)*2){f_=b.d(3)*6/10;}if(f_<172&&b.d(4)>234+f_*9/2){continue;}int q=f_*last/1024;Spot a=line[q];int deep=38-f_*27/1024;if(f_<219){deep=20+f_*18/219;}int off=(b.d(5)+b.d(6)-1024)*deep*(140+sh.brow_thick)/140/1024;
+        for(int e=0;brows&&e<470*(100+sh.brow_thick)/100;e+=1){int f_=b.d(1);if(f_>625&&b.d(2)<(f_-625)*2){f_=b.d(3)*6/10;}if(f_<172&&b.d(4)>234+f_*9/2){continue;}int q=f_*last/1024;Spot a=line[q];int deep=38-f_*27/1024;if(f_<219){deep=20+f_*18/219;}int off=(b.d(5)+b.d(6)-1024)*deep*(140+sh.brow_thick)/140/1024;
             P3 p=s.at_spot(spot(a.x-60,a.y+off,a.z+(b.j(7,17)-off/3)*sd));for(int k=0;k<8;k+=1){int d=c.look(p.x,p.y,p.z);p=along_by(p,h.z,-d/FINE_*9/10);}
             int up=56000-f_*52-off*500;Spot flow=spot(-(14000+b.j(8,8000)),up+b.j(9,9000),(14000+f_*51+b.j(10,9000))*sd);if(q<last){flow=spot(flow.x-(line[q+1].x-a.x)* -600,flow.y+(line[q+1].y-a.y)*1400*f_/1024,flow.z);}P3 w=s.way_(flow);int long_=(60+b.d(11)*35/1024)*(130-f_*50/1024)/100*(60+m_min(f_*40/188,40))/100*(200+sh.brow_thick)/200*u/10;
             List<P3> l=new List<P3>();l.push(p);l.push(b.clear_of(along_by(p,w,long_/2),4));l.push(b.clear_of(along_by(l[1],one_long(partly_to(w,s.way_(spot(12000,-14000,50000*sd)),320)),long_/2),4));b.lay(l,h.z,b.width);}

@@ -46,7 +46,7 @@ export Effort flat_out(){return new Effort{of_:1000};}
 
 export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;List<int> size;List<int> nerve;List<int> idle;int quick;int slack;int engine;int unfit;int lard;int weeks;
     List<string> what;List<int> kind;List<int> tenths;List<int> gift;          // tenths of an hour of each move; what they were born with, thousandths
-    int left;int worn;int going;
+    int left;int worn;int going;int puff;int puffed;
     // ---- a life
     // Hours of a move before this began. It counts for skill and for nothing else.
     void played_before(string move,int family,int hours){self.learns_(move,kind_(family),m_clamp(hours,0,6000)*10);}
@@ -62,7 +62,9 @@ export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;Lis
             int lean_=self.lean_grams();int by=all_*1000/(all_+4);int far=self.lard-self.spare_(lean_,by);self.lard-=far/45;}
         self.fresh_();}
     void rests_from_training(int weeks){self.trains(week(),weeks);}
-    int spare_(int lean,int by){int f=230-by*160/1000;if(self.at_first.woman){f=310-by*195/1000;}int kept=self.fat0*lean/self.lean0;int want=lean/1000*f*1000/(1000-f);if(by<=200&&kept>want){return kept;}if(by>200&&kept<want){return kept;}return want;}
+    // How they eat: where their fat settles, thousandths more than others who train as much. What they carry has to be run and leapt with.
+    void eats(int more){self.gift[3]+=m_clamp(more,-40,100);}
+    int spare_(int lean,int by){int f=m_clamp(236-by*160/1000+self.gift[3],60,400);if(self.at_first.woman){f=m_clamp(315-by*138/1000+self.gift[3],120,500);}int kept=self.fat0*lean/self.lean0;int want=lean/1000*f*1000/(1000-f);if(by<=200&&kept>want){return kept;}if(by>200&&kept<want){return kept;}return want;}
     // One muscle through one week of so many thousandths of an hour's lifting.
     void muscle_(int i,int h,int spared){int dose=h*1000/(h+2000);int full=MOST_SIZE*self.gift[0]/1000*100*m_min(h*1000/(h+1500)*4/3,1000)/1000*spared/1000;          // so many hours a week lead to so much and no more
         if(h>250){self.idle[i]=0;if(self.size[i]<full){self.size[i]=self.size[i]+(full-self.size[i])*dose/(SIZE_WEEKS*1000);}else{self.size[i]=self.size[i]-(self.size[i]-full)/90;}int n=MOST_NERVE*100*m_min(dose*3/2,1000)/1000*spared/1000;if(n>self.nerve[i]){self.nerve[i]=self.nerve[i]+(n-self.nerve[i])/NERVE_WEEKS;}}
@@ -75,6 +77,7 @@ export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;Lis
     int lean_grams(){return self.lean0+self.gained_()*11/10*self.held_()/1000;}
     int grams(){return self.lean_grams()+self.lard;}
     int fat_thousandths(){return self.lard*1000/self.grams();}
+    int began_at(){return self.fat0*1000/(self.fat0+self.lean0);}             // the same, before any training
     bool woman(){return self.at_first.woman;}
     int tall(){return self.at_first.tall;}
     int years(){return self.at_first.age.years()+self.weeks/52;}
@@ -86,7 +89,7 @@ export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;Lis
     int young_(){return 1000-m_max(self.years()-35,0)*8;}
     // The person to draw.
     Physique body(){List<int> made=new List<int>();int all_=0;int was=0;for(int i=0;i<PARTS;i+=1){made.push(self.size_of(i));int share=untrained_part_(self.at_first.woman,i);all_+=share*self.size_of(i);was+=share;}
-        return shown_where_(body_from(self.at_first,self.lean_grams(),self.grams(),self.years()),made,all_/was);}
+        return shown_where_(drawn_(body_from(self.at_first,self.lean_grams(),self.grams(),self.years()),self.lean_grams(),self.grams()),made,all_/was);}
     // ---- what the legs can do
     int legs_grams_(){return self.part_grams(PART_GLUTES)+self.part_grams(PART_THIGHS)+self.part_grams(PART_HAMS)+self.part_grams(PART_CALVES);}
     int legs_nerve_(){return (self.nerve_of(PART_GLUTES)+2*self.nerve_of(PART_THIGHS)+self.nerve_of(PART_HAMS)+self.nerve_of(PART_CALVES))/5;}
@@ -97,7 +100,7 @@ export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;Lis
     int push_down(){return part_power_(self.spring_(),360)*2;}
     int leg_mm_(){return self.at_first.tall*self.at_first.legs/1000;}
     // Mm a second. A leg takes the same third of a second to come round whoever it belongs to, so how fast anybody runs is how hard they push and how far they go while a foot is down.
-    int top_fresh(){int skill=960+self.skill(RUNNING,"running")*40/1000;return self.leg_mm_()*1050/1000*(2*self.push_down()-1000)/SWING_MS*skill/1000;}
+    int top_fresh(){int skill=960+self.skill(RUNNING,"running")*40/1000;int swing=whole_root_(SWING_MS*SWING_MS*self.leg_mm_()/LEG_USUAL_);return self.leg_mm_()*1050/1000*(2*self.push_down()-1000)/swing*skill/1000;}
     int top_speed(){return self.top_fresh()*(1000-self.worn/4)/1000*(920+self.left*80/m_max(self.reserve(),1))/1000;}
     // How hard they can set off, mm a second each second.
     int set_off(){return 7300*part_power_(self.spring_(),400)/1000;}
@@ -120,14 +123,31 @@ export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;Lis
     int runs(Effort e,int ms){int gone=0;int each=50;if(ms>120000){each=250;}for(int t=0;t<ms;t+=each){int top=self.top_speed();int want=top*e.of_/1000;int hold=self.holds();if(self.left<=0){want=m_min(want,hold);}
             int a=self.set_off()*(top-self.going)/m_max(top,1);if(want>self.going){self.going=m_min(self.going+m_max(a,100)*each/1000,want);}else{self.going=m_max(want,self.going-each*6);}
             gone+=self.going*each/1000;self.spends_(self.going,each);}return gone;}
-    void spends_(int v,int ms){int hold=self.holds();int over=v-hold;if(over>0){self.left=m_max(self.left-over*ms/1000,0);}else{self.breathes_(-over*1000/m_max(hold,1),ms);}
+    void spends_(int v,int ms){int hold=self.holds();self.pants_(m_max(v*HOLDS_AT/m_max(hold,1)+self.short_of_()*(1000-HOLDS_AT)/CREDIT_PUFFS,self.short_of_()),ms);int over=v-hold;if(over>0){self.left=m_max(self.left-over*ms/1000,0);}else{self.breathes_(-over*1000/m_max(hold,1),ms);}
         self.tally+=v*ms/1000*(v*1000/m_max(hold,1))/1000;while(self.tally>50000){self.tally-=50000;self.worn=m_min(self.worn+1,600);}}
     int tally;
     // What was in hand comes back the faster the easier they take it: half of it in about four minutes stood still.
     void breathes_(int ease,int ms){int full=self.reserve();self.owed+=(full-self.left)*ease/1000*ms/360;int back=self.owed/1000;self.owed-=back*1000;self.left=m_min(self.left+back,full);}
     int owed;
-    void rests(int ms){self.going=0;for(int t=0;t<ms;t+=1000){self.breathes_(1000,m_min(1000,ms-t));}self.worn=m_max(self.worn-ms/60000/4,0);}
-    void fresh_(){self.left=self.reserve();self.worn=0;self.going=0;self.tally=0;self.owed=0;}
+    void rests(int ms){self.going=0;for(int t=0;t<ms;t+=1000){self.breathes_(1000,m_min(1000,ms-t));self.pants_(self.short_of_(),m_min(1000,ms-t));}self.worn=m_max(self.worn-ms/60000/4,0);}
+    void fresh_(){self.left=self.reserve();self.worn=0;self.going=0;self.tally=0;self.owed=0;self.puff=0;self.puffed=0;}
+    // How hard they are breathing, thousandths of the hardest they can. It follows the work by most of a minute, and what was run on credit takes them the rest of the way, and keeps it up afterwards.
+    int puffing(){return self.puff;}
+    int short_of_(){int full=m_max(self.reserve(),1);return (full-self.left)*CREDIT_PUFFS/full;}
+    void pants_(int want,int ms){self.puffed+=(m_clamp(want,0,1000)-self.puff)*ms;int by=self.puffed/PUFF_MS;self.puffed-=by*PUFF_MS;self.puff=m_clamp(self.puff+by,0,1000);}
+    // All the air they can move in one breath, from right out to full, ml; and the most oxygen they can use, ml a minute.
+    int vital(){Lungs l=self.lungs();return l.total-l.least;}
+    // The lungs they were born to have, at the age they are now: the same ones their chest is drawn filling (lib/breath).
+    Lungs lungs(){return lungs_of(body_from(self.at_first,self.lean_grams(),self.grams(),self.years()));}
+    int oxygen(){return self.holds_fresh()*60/1000*COST_/1000*(self.grams()/10)/HOLDS_AT/100*1000;}
+    // Air breathed, ml a minute: some 25 litres for each litre of oxygen until the going is hard, and then more.
+    int air_a_minute(){return self.air_at_(self.puff);}
+    int air_at_(int x){int per=25000+(AIR_MOST-25000)*m_max(x-700,0)/300;return 100*self.grams()/1000+self.oxygen()*x/1000*per/1000;}
+    // How much of it comes in one breath, ml, and how many breaths that makes a minute. Past two thirds of the way a breath gets no deeper, only quicker.
+    int one_breath(){int of_=self.air_a_minute()*1000/self.air_at_(1000);int share=0;if(of_<380){share=100+(m_max(of_,50)-50)*190/330;}else if(of_<610){share=290+(of_-380)*100/230;}else{share=390+(of_-610)*100/390;}return self.vital()*share/1000;}
+    int breaths_a_minute(){return self.air_a_minute()/m_max(self.one_breath(),1);}
+    // What a full breath, held, does for a blow: it makes the trunk firm. Somebody who has to puff cannot spare it, and the blow is the slower for that.
+    int braced_(){return 1000-BREATH_GIVES*self.puff/1000;}
     void sleeps(){self.fresh_();}
     // ---- skill
     // Hours of a move, with a third of the hours of others like it.
@@ -140,7 +160,7 @@ export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;Lis
     int best_of(int family,string move,int meets,int hands,int sweep){Reckon r=self.reckon_(family,meets,hands);int s=self.skill(family,move);family=family%8;int e=r.joules*m_clamp(sweep,50,1000)/1000;
         // A run-up is energy too, and some of it goes into a kick or a bowl.
         if(family==KICKING||family==THROWING){int v=self.top_speed()*65/100;int full=m_clamp(sweep,0,1000);if(family==THROWING){full=m_clamp((sweep-800)*5,0,1000);}e+=self.grams()/1000*(v*v/1000)/2000*RUN_GIVES/1000*full/1000;}
-        e=e*(450+s*550/1000)/1000*(1000-self.worn/8)/1000;return fastest_(e*1000,r.grams,r.long_*TURN_MOST);}
+        e=e*(450+s*550/1000)/1000*(1000-self.worn/8)/1000;return fastest_(e*1000,r.grams,r.long_*TURN_MOST)*self.braced_()/1000;}
     Reckon reckon_(int family,int meets,int hands){family=family%8;meets=m_clamp(meets,0,1300);hands=m_clamp(hands,1,2);int m=self.grams();int legs=self.legs_grams_()*self.legs_nerve_()/1000;int arm=self.tall()*430/1000;
         if(family==KICKING){int g=self.pull_(PART_GLUTES)*3/10+self.pull_(PART_THIGHS)/2+self.pull_(PART_HAMS)*3/20+self.pull_(PART_BACK)*2/5;return new Reckon{joules:self.work_(g,KICK_PAYS),grams:m*22/1000,long_:self.leg_mm_()};}
         int one=(self.pull_(PART_SHOULDERS)+self.pull_(PART_CHEST)+self.pull_(PART_TRICEPS)+self.pull_(PART_FOREARMS))/2+self.pull_(PART_BACK)/2+legs/4;
@@ -162,7 +182,7 @@ export struct Reckon { int joules;int grams;int long_; }
 // Joules a kilogram of muscle gives in one go; and how much of it each kind of blow is paid, thousandths. Each of the three was set by one group of men (README) and by nobody else.
 const int WORK_=28500;const int KICK_PAYS=1650;const int THROW_PAYS=2050;const int STRIKE_PAYS=1900;const int RUN_GIVES=170;const int LEAP_PAYS=440;const int WOMAN_SNAP=860;
 const int TURN_MOST=120;                                             // radians a second at which a limb gives nothing more
-const int LEGS_USUAL=278;const int SWING_MS=360;const int COST_=200;const int PRACTICE_=800;              // the leg strength, for the weight carried, that pushes the ground with twice that weight; a leg's time in the air; ml of oxygen a kilogram a kilometre; hours at which half of it is learnt
+const int LEGS_USUAL=278;const int SWING_MS=360;const int LEG_USUAL_=900;const int COST_=200;const int PRACTICE_=800;const int HOLDS_AT=860;const int PUFF_MS=45000;const int CREDIT_PUFFS=500;const int AIR_MOST=36000;const int BREATH_GIVES=38;              // the leg strength, for the weight carried, that pushes the ground with twice that weight; a leg's time in the air; ml of oxygen a kilogram a kilometre; hours at which half of it is learnt; the pace held is this much of the most oxygen they can use, thousandths; how slowly breathing follows the work; how hard they still puff with nothing left in hand; ml of air for each litre of oxygen at the hardest; thousandths of a blow's speed that a held breath is worth
 // The speed at which so many millijoules, less what quickness costs, are all in the limb.
 int fastest_(int mj,int grams,int limit){int e=mj*1000000;int b=e/m_max(limit,1);return (whole_root_(b*b+2*grams*e)-b)/m_max(grams,1);}
 int root_of_thousand_(int t){return whole_root_(m_max(t,0)*1000);}
@@ -173,7 +193,7 @@ export int bell_curve_(int seed,int k){int s=0;for(int i=0;i<6;i+=1){s+=dice(see
 // Somebody who has not trained. `born` decides how well they take to lifting, how quick they are and how good their heart is, and the same number always gives the same person.
 export Able comer(Physique b,int born){
     b=body_from(b,lean_of(b),b.weight*1000,b.age.years());int lean=lean_of(b);int fat=m_max(b.weight*1000-lean,b.weight*60);if(b.woman){fat=m_max(fat,b.weight*130);}int m=lean*505/1000;if(b.woman){m=lean*450/1000;}
-    List<int> g=new List<int>();g.push(m_clamp(1000+bell_curve_(born,1)*200/1000,500,1500));g.push(m_clamp(1000+bell_curve_(born,2)*45/1000,880,1120));g.push(m_clamp(1000+bell_curve_(born,3)*70/1000,830,1190));
-    Able p=new Able{at_first:body_from(b,lean,lean+fat,b.age.years()),lean0:lean,fat0:fat,muscle0:m,size:new List<int>(PARTS,0),nerve:new List<int>(PARTS,0),idle:new List<int>(PARTS,0),quick:0,slack:0,engine:0,unfit:0,lard:fat,weeks:0,what:new List<string>(),kind:new List<int>(),tenths:new List<int>(),gift:g,left:0,worn:0,going:0,tally:0,owed:0};p.fresh_();return p;}
+    List<int> g=new List<int>();g.push(m_clamp(1000+bell_curve_(born,1)*200/1000,500,1500));g.push(m_clamp(1000+bell_curve_(born,2)*45/1000,880,1120));g.push(m_clamp(1000+bell_curve_(born,3)*70/1000,830,1190));int settles=20;if(b.woman){settles=48;}g.push(bell_curve_(born,4)*settles/1000);          // the last is how lean they settle, thousandths of fat beside others who train as much
+    Able p=new Able{at_first:body_from(b,lean,lean+fat,b.age.years()),lean0:lean,fat0:fat,muscle0:m,size:new List<int>(PARTS,0),nerve:new List<int>(PARTS,0),idle:new List<int>(PARTS,0),quick:0,slack:0,engine:0,unfit:0,lard:fat,weeks:0,what:new List<string>(),kind:new List<int>(),tenths:new List<int>(),gift:g,left:0,worn:0,going:0,puff:0,puffed:0,tally:0,owed:0};p.fresh_();return p;}
 int legs_drilled_(Week w){int n=0;for(int i=0;i<w.hours.len();i+=1){if(is_(w.kind[i],KICKING)||is_(w.kind[i],LEAPING)||is_(w.kind[i],RUNNING)){n+=w.hours[i];}}return n;}
 int arms_drilled_(Week w){int n=0;for(int i=0;i<w.hours.len();i+=1){if(is_(w.kind[i],THROWING)||is_(w.kind[i],STRIKING)||is_(w.kind[i],CATCHING)){n+=w.hours[i];}}return n;}

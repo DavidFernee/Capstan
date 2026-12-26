@@ -34,7 +34,7 @@ Rig posed_(Rider w,Machine m,int i){Riding r=riding();r.g.crank=crank_at(i%STEPS
 // A corner that several have become moves as they do on the whole.
 void send_gives_(Sender o,Rider w,Machine m,Flock_ f){int things=giving(w.w.b,w.w.rest,w.w.rest).len();int n=f.of_.len();List<int> sum=new List<int>(n*things*6,0);List<int> many=new List<int>(n,0);int base=0;bool same=f.became.len()==0;
     for(int i=0;i<w.w.l.len();i+=1){Borne_ e=w.w.l[i];if(e.f.of_.len()==0){continue;}int c=e.f.pos.len()/3;for(int k=0;k<c;k+=1){int to=base+k;if(!same){to=f.became[to];}many[to]=many[to]+1;}
-        for(int k=0;k<e.gives.len();k+=8){int to=base+e.gives[k]/3;if(!same){to=f.became[to];}int at_=(to*things+e.gives[k+1])*6;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]+e.gives[k+2+q];}}base+=c;}
+        for(int t=0;t<e.gives.len();t+=1){List<int> g=e.gives[t];for(int k=0;k+6<g.len();k+=7){int to=base+g[k]/3;if(!same){to=f.became[to];}int at_=(to*things+t)*6;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]+g[k+1+q];}}}base+=c;}
     List<int> kept=new List<int>();for(int v=0;v<n;v+=1){for(int t=0;t<things;t+=1){int at_=(v*things+t)*6;int most=0;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]/(m_max(many[v],1)*16);if(q<3){most=m_max(most,m_abs(sum[at_+q]));}}if(most>=LEAST_GIVEN){kept.push(v*things+t);}}}
     o.bytes(0x3156474B,4);o.bytes(things,2);for(int i=0;i<STEPS_ROUND*2;i+=1){List<int> l=giving(w.w.b,w.w.rest,posed_(w,m,i));for(int t=0;t<things;t+=1){o.bytes(m_clamp(l[t]+32768,0,65535),2);}}
     o.bytes(kept.len(),4);for(int i=0;i<kept.len();i+=1){o.bytes(kept[i]/things,3);o.byte_(kept[i]%things);for(int q=0;q<6;q+=1){o.bytes(m_clamp(sum[kept[i]*6+q]+32768,0,65535),2);}}}

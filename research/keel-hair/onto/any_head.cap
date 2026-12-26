@@ -1,7 +1,7 @@
 // Keel hair: any head. Hair for a head and body from anywhere, given as triangles. It takes the place of lib/scalp, which is for #1219's people.
 //
 //   Mould m=mould_of(chin,mouth,nose,crown,ear);      heights above the eyes, tenths of a millimetre
-//   m.skin(ax,ay,az,bx,by,bz,cx,cy,cz,ON_SKIN);       one triangle of the head or body after another; ON_EAR for an ear; ON_BODY for what is below the head; ON_CLOTH for what is worn
+//   m.skin(ax,ay,az,bx,by,bz,cx,cy,cz,ON_SKIN);       one triangle of the head or body after another; ON_EAR for an ear; ON_BODY for what is below the head; ON_CLOTH for what is worn; ON_LIMB for an arm held up beside the head, all facing out; ON_SLEEVE for what is worn on it
 //   m.hairline(i,y);                                  where hair begins, i 0 (ahead) to 64 (behind), tenths of a millimetre above the eyes
 //   m.leans(x,y,z);                                   which way is down, 16384ths, for a head that is not held level
 //   Skull k=m.done();                                 and then do_hair(k,style,hair,gap) as for anybody
@@ -9,7 +9,7 @@
 // Places are 1/16 mm from between the ear holes at the height of the eyes: -x ahead, y up, z to the head's own left. Hairdo's places are too, but
 // lifted by EYES_AT, for the library counts heights from the ground. Heights in a style are those of #1219's heads, and are matched to this one's
 // chin, mouth, nose, eyes and crown.
-export const int ON_SKIN=0;export const int ON_EAR=1;export const int ON_BODY=2;export const int ON_CLOTH=3;
+export const int ON_SKIN=0;export const int ON_EAR=1;export const int ON_BODY=2;export const int ON_CLOTH=3;export const int ON_LIMB=4;export const int ON_SLEEVE=5;
 export const int EYES_AT=26515;                   // 1657.2 mm, 1/16 mm
 const int ROUND_ABOUT=256;const int UP_ROWS=64;const int LOW_ROWS=112;const int LOW_STEP=20;       // the fine map: 1.4 degrees round and up, and 1.25 mm down
 export struct Person { List<int> edge; }          // where hair begins, in a style's heights, by 64ths of half a turn
@@ -19,10 +19,11 @@ export struct Sculpt_ { int ear;int chin;         // tenths of a millimetre
     bool on_jaw(P3 at_,int more){int x=at_.x*10/16;int y=(at_.y-EYES_AT)*10/16;int line=-620;if(x< -200){line=-620+(x+200)*(-620-self.chin)/740;}else{line=-620+(x+200)*13/10;}return y>line-more&&x<130;}
 }
 export struct Owner { Sculpt_ made;Person who;List<int> brows;List<int> fine_;List<int> marks; }     // fine_: how far off the middle the bare skin is, closely; marks: heights here for heights there
-export struct Mould { List<int> t;List<int> fat;List<int> sum;List<int> count;Skull k;Owner o;
+export struct Mould { bool limbs;List<int> t;List<int> fat;List<int> sum;List<int> count;Skull k;Owner o;
     void skin(int ax,int ay,int az,int bx,int by,int bz,int cx,int cy,int cz,int what){
         int e=EYES_AT;List<int> l=self.t;l.push(ax);l.push(ay+e);l.push(az);l.push(bx);l.push(by+e);l.push(bz);l.push(cx);l.push(cy+e);l.push(cz);int thin=0;if(what==ON_EAR){thin=300;}if(what==ON_CLOTH&&m_max(ay,m_max(by,cy))> -3000){thin=520;}          // ears, and the rim of a collar, are thinner than the grid can tell
-        bool low=what>=ON_BODY;self.fat.push(thin);
+        if(what==ON_LIMB){thin=ARM_;}bool low=what>=ON_BODY;self.fat.push(thin);
+        if(what>=ON_LIMB){self.limbs=true;return;}                  // hair goes round it, but it is no part of the shape of the head, that hair is laid along
         int wide=m_max(m_abs(ax-bx)+m_abs(ay-by)+m_abs(az-bz),m_abs(ax-cx)+m_abs(ay-cy)+m_abs(az-cz));if(ay< -4200&&low){return;}int m=m_clamp(wide/18+1,1,40);if(low){m=m_clamp(wide/40+1,1,24);}
         for(int i=0;i<=m;i+=1){for(int j=0;j<=m-i;j+=1){int h=m-i-j;int x=(ax*i+bx*j+cx*h)/m;int y=(ay*i+by*j+cy*h)/m+e;int z=(az*i+bz*j+cz*h)/m;touched(self.k,self.k.eared,x,y,z);if(what==ON_EAR){continue;}touched(self.k,self.k.bare,x,y,z);if(what==ON_SKIN){self.near_by(x,y,z);}}}}
     void near_by(int x,int y,int z){int ux=x-self.k.cx;int up=y-self.k.cy;int flat=root_of(ux*ux+z*z);int far=flat;if(up>0){far=root_of(flat*flat+up*up);}int row=(fine_row(up,flat)+128)/256;if(row>=UP_ROWS+LOW_ROWS){return;}int o=row*ROUND_ABOUT+(((turn_of(-ux,z)&4095)+8)*ROUND_ABOUT/4096)%ROUND_ABOUT;self.sum[o]=self.sum[o]+far;self.count[o]=self.count[o]+1;}
@@ -33,13 +34,13 @@ export struct Mould { List<int> t;List<int> fat;List<int> sum;List<int> count;Sk
         // What no skin was felt at, under the ears and between places, is as far off as what is round it.
         for(int turn_=0;turn_<80;turn_+=1){int empty=0;List<int> was=copy_of(f);for(int i=0;i<UP_ROWS+LOW_ROWS;i+=1){for(int j=0;j<ROUND_ABOUT;j+=1){int o=i*ROUND_ABOUT+j;if(was[o]>0){continue;}int s=0;int n=0;for(int a=-1;a<=1;a+=1){int r=m_clamp(i+a,0,UP_ROWS+LOW_ROWS-1)*ROUND_ABOUT;for(int c=-1;c<=1;c+=1){int v=was[r+(j+c+ROUND_ABOUT)%ROUND_ABOUT];if(v>0){s+=v;n+=1;}}}if(n>1){f[o]=s/n;}else{empty+=1;}}}if(empty==0){break;}}
         int s=0;for(int j=0;j<ROUND_ABOUT;j+=1){s+=f[j];}for(int j=0;j<ROUND_ABOUT;j+=1){f[j]=s/ROUND_ABOUT;}
-        fill_in(k.bare);fill_in(k.eared);k.hard=solid_of(k,self.t,self.fat,k.cx,k.cy);k.hard.high=k.cy-1200;           // these people shrug, and lean their heads
+        fill_in(k.bare);fill_in(k.eared);k.hard=solid_of(k,self.t,self.fat,k.cx,k.cy);k.hard.high=k.cy-1200;if(self.limbs){k.hard.high=k.cy+2000;}           // these people shrug, and lean their heads
         for(int i=0;i<k.bare.len();i+=1){k.eared[i]=k.bare[i]+m_max(k.eared[i]-k.bare[i],0)*6/10;}return k;}
 }
 export Mould mould_of(int chin,int mouth,int nose,int crown,int ear){
     List<int> m=new List<int>();m.push(14950);m.push(chin-330);m.push(15280);m.push(chin);m.push(15869);m.push(mouth);m.push(16095);m.push(nose);m.push(16572);m.push(0);m.push(17760);m.push(crown);
     int n=ROUND_ABOUT*(UP_ROWS+LOW_ROWS);Owner o=new Owner{made:new Sculpt_{ear:ear,chin:chin},who:new Person{edge:new List<int>(65,16700)},brows:new List<int>(),fine_:new List<int>(n,0),marks:m};
-    return new Mould{t:new List<int>(),fat:new List<int>(),sum:new List<int>(n,0),count:new List<int>(n,0),k:no_skull(o,-32,EYES_AT+height_here(o,16620)*16/10),o:o};}
+    return new Mould{limbs:false,t:new List<int>(),fat:new List<int>(),sum:new List<int>(n,0),count:new List<int>(n,0),k:no_skull(o,-32,EYES_AT+height_here(o,16620)*16/10),o:o};}
 List<int> copy_of(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
 int by_marks(List<int> l,int y,int a){int c=1-a;int i=0;while(i<4&&y>l[i*2+2+a]){i+=1;}int from=l[i*2+a];return l[i*2+c]+(y-from)*(l[i*2+2+c]-l[i*2+c])/m_max(l[i*2+2+a]-from,1);}
 int height_here(Owner o,int y){return by_marks(o.marks,y,0);}
@@ -60,13 +61,15 @@ int most_up(Skull k){return EYES_AT+height_here(k.whose,17760)*16/10-k.cy-4;}
 export Root root_at(Skull k,int y,int turn_){int up=m_min(EYES_AT+height_here(k.whose,y)*16/10-k.cy,most_up(k));P3 a=skin_at(k,up,turn_);return new Root{y:y,turn_:turn_,at_:a,out_:way_off(k,up,turn_,a),back:(a.x-k.cx)*10/16-20,side:a.z*10/16};}
 export P3 head_at(Person p,int y,int turn_){int w=760;if(y<16000){w=760-(16000-y)*30/100;}return p3(-w*m_cos(turn_)/16384,y,w*m_sin(turn_)/16384);}       // near enough, for how far from the middle a beard's edges are
 export int hair_edge(Person p,int turn_){int f=turn_&4095;if(f>2048){f=4096-f;}int i=m_min(f/32,63);return p.edge[i]+(p.edge[i+1]-p.edge[i])*(f-i*32)/32;}
+// The edge of hair wanders: a millimetre or two up and down, every centimetre or so.
+int edge_wander(int a){int i=(a&4095)/64;int f=(a&4095)%64;int one=dice(77,i);int two=dice(77,(i+1)%64);return (one+(two-one)*f/64-512)*22/512;}
 int flat_at(Skull k,int y){int up=m_min(EYES_AT+height_here(k.whose,y)*16/10-k.cy,most_up(k));P3 a=skin_at(k,up,1024);return m_max(a.z*10/16,6);}
 export List<Root> roots(Skull k,int spacing,int seed){
     List<Root> l=new List<Root>();Person p=k.whose.who;int n=0;int y=15800;
     while(y<17758){
         int w=flat_at(k,m_min(y,17750));int w2=flat_at(k,m_min(y+10,17755));int lean_=root_of(100+(w-w2)*(w-w2))+2;int dy=m_max(spacing/10*10/m_max(lean_,10),1);
         int round_=w*710/100*10;int m=m_max(round_*(dy*lean_)/m_max(spacing*spacing,1),1);           // a head is longer than it is wide
-        for(int i=0;i<m;i+=1){n+=1;int a=(i*4096+dice(seed+11,n)*4)/m+dice(seed+13,y)*4;a=a&4095;int yy=m_min(y+dice(seed+17,n)*dy/1024,17756);int soft=(dice(seed+19,n)-300)/14;if(yy<hair_edge(p,a)+soft){continue;}l.push(root_at(k,yy,a));}
+        for(int i=0;i<m;i+=1){n+=1;int a=(i*4096+dice(seed+11,n)*4)/m+dice(seed+13,y)*4;a=a&4095;int yy=m_min(y+dice(seed+17,n)*dy/1024,17756);int soft=(dice(seed+19,n)-420)/14+edge_wander(a);int by=a+(dice(seed+23,n)-512)/11;if(yy<hair_edge(p,by)+soft){continue;}l.push(root_at(k,yy,a));}
         y+=dy;}
     return l;
 }
