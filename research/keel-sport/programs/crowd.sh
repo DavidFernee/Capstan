@@ -4,6 +4,7 @@
 # WRITE_FAN names the built program, research/keel-athletes/crowd/programs/write.cap. Of the twelve seven are men, as near as so few can come to the 59 in a hundred who were counted; the last six wear hats.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd); to=${1:-$here/build/figures}; write=${WRITE_FAN:-$here/../keel-athletes/build/write_fan}; mkdir -p "$to"; cd "$to"
+[ -s "$write" ] || { echo "crowd.sh: no program at $write: build it, or name it in WRITE_FAN" >&2; exit 1; }          # before anybody already made is thrown away
 free=$(awk '/^MemAvailable/{print int($2/3500000)}' /proc/meminfo 2>/dev/null || echo 2); cpus=$(getconf _NPROCESSORS_ONLN); [ "$free" -ge 1 ] || free=1; [ "$free" -le "$cpus" ] || free=$cpus
 stamp=$(cksum < "$write" | cut -d' ' -f1); [ "$(cat crowd_stamp 2>/dev/null || true)" = "$stamp" ] || rm -f crowd_*.kfn; echo "$stamp" > crowd_stamp
 export write CAPSTAN_MAX_HEAP="${CAPSTAN_MAX_HEAP:-3400000000}"
