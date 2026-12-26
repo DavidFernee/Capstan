@@ -56,7 +56,7 @@ Every lift and stretch is also gone over by `lib/possible.cap` for joints past t
 ## Ours, not measured
 
 - In the bench press and the chin-up, the turning strengths of the shoulder and elbow, each one number scaled by muscle and training. With `lib/brawn.cap`'s arm muscles in their place the same man presses 81 kg and falls 21 kg short of chinning himself. The number for pressing is set from a study of the bench press, so the most he presses is no test.
-- Why the deadlift is weak: he leaves the floor with his hip bent 114 degrees, where the glutes and hamstrings run out. Bending the knees more was tried and does not change that.
+- Why the deadlift is weak: he leaves the floor with his hip bent 114 degrees, where the glutes and hamstrings run out. Bending the knees more was tried and does not change that. His lower back is already bowed 24 degrees there. Bowing it to 31 would lift 1.37 and bring the hip to 109, and two studies did see people round the back more as the bar gets heavier ([Shoji 2025](https://doi.org/10.3389/fspor.2025.1682991), [Gundersen 2025](https://doi.org/10.7717/peerj.20279)), but neither gives in its text how far, so we have not chosen a number to suit ourselves. His trunk also leans 79 degrees from upright, where lifters were seen at about 66 ([Snyder 2017](https://doi.org/10.1519/JSC.0000000000001723) (not read in full)): that is the next thing to mend.
 - The grips and stances, how quickly somebody lowers a bar, and how fast they tire.
 - The weights in the film: about three quarters of his most, and nothing added on the pull-up bar. The film holds a stretch for three seconds; the usual advice is 10 to 30 seconds, two to four times.
 
