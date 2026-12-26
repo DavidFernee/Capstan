@@ -52,6 +52,10 @@ make_ cast $ACTS_ "$N/football/game/cast.cap"; ( cd "$N/football/takes"; ../../b
 make_ dressed $DRESSED_ "$N/football/game/dressed.cap"
 make_ parted $MOVER_ "$N/football/game/acted.cap" "$N/football/game/parted.cap"
 make_ game_checks $ACTS_ "$N/football/game/checks.cap"; ( cd "$N/football/takes"; ../../build/game_checks ) || bad=1
+make_ breath_checks $(bare $(without "likeness feeling anyone outline scenes")) "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
+make_ sheet $(without "touch outline") $EASEL "$N/programs/sheet.cap"
+make_ jog $(bare $(without "likeness feeling anyone tape outline touch")) $EASEL "$N/programs/jog.cap"
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $TRAINED "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
