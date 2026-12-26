@@ -336,11 +336,11 @@ The kernel boots (gate H0-C) but has no user mode, interrupts or timer. In order
 | ID | Work | Needs |
 |---|---|---|
 | RB-1 | Kernel objects as tested Capstan code: capability tables, typed memory, messages and replies, revocation (KC-1). **Written and tested, except address spaces, mappings and faults**, which need RB-2 | nothing |
-| RB-2 | Gate H1: a timer interrupt and a separate address space for each program | the page tables are written and tested (§6.2). Entering user mode, switching maps and the timer need changes to `compiler/native.cap`, so after merge trains 4 and 5 |
+| RB-2 | Gate H1: a timer interrupt and a separate address space for each program | the page tables are written and tested (§6.2). Entering user mode, switching maps and the timer need changes to `compiler/native.cap`, which can start now that merge train 5 is in |
 | RB-3 | The schedule driven by the real timer, with measured switch costs and worst delays | RB-2 |
 | RB-4 | Bounded or no garbage collection in threads with deadlines | RB-2 |
 | RB-5 | The programs of the robot image isolated, with the gate reached only by message | RB-1, RB-2 |
-| RB-6 | Helm on 64-bit ARM (RB-D7). **The memory maps are written and tested** (§6.2); the rest is planned in §9.1 | RB-2; ARM64 in the native backend, after merge train 5 |
+| RB-6 | Helm on 64-bit ARM (RB-D7). **The memory maps are written and tested** (§6.2); the rest is planned in §9.1 | RB-2; ARM64 in the native backend |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |
 | RB-8 | Proofs: admitted threads meet deadlines; PC-5 and PC-6; the gate's rules beyond PC-4, such as each lease's limits while the robot runs. **PC-1 to PC-4 are done for the source** (§6.1) | the HOL model of KC-2 for messages and memory; RB-2 for PC-5 and PC-6 |
 | RB-9 | Load the kernel at a random address, with no way to turn that off | changes to `compiler/native.cap`, so with RB-2 |
@@ -365,7 +365,7 @@ depend on the processor. These parts do:
 | Part | On ARM | Waits for |
 |---|---|---|
 | Memory maps | **written and tested** (`kernel/helm/space.cap`) | |
-| Code generation | 64-bit ARM instructions from `compiler/native.cap`, with the same checks as on x86-64: overflow, bounds and stack use | merge train 5, and agreement with the work on concurrency in the same files |
+| Code generation | 64-bit ARM instructions from `compiler/native.cap`, with the same checks as on x86-64: overflow, bounds and stack use | RB-2. Files are agreed with the work on concurrency: the backend refuses programs with actors until ARM's memory order is settled |
 | Starting | firmware or QEMU enters the kernel with the tables off. It checks the processor, drops to the kernel's level (EL1) if it was entered above it, builds its own map with no page both writable and executable (`SCTLR_EL1.WXN` too), makes the settings of §6.2 and only then turns the tables on. A missing feature stops the start | code generation |
 | Random numbers | the processor's instruction if it has one, otherwise the board's generator or its firmware. Without one it refuses to start | starting |
 | Entering and leaving programs | one table of entry points for calls, faults and interrupts; a change of map is a change of `TTBR0_EL1`, with a number for each map so that old entries need not be thrown away | starting |
