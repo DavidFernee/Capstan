@@ -180,21 +180,22 @@ void main() { vec2 q = vec2(vIn.x * .5 + .5, .5 - vIn.y * .5) * .992 + .004; vec
 
 // ---- shapes from Capstan: carriages and the station building. uPart sets them down ----
 const FOLDS_ = `
-const float FLAT_ = .27, FOLD_LONG = .60;
+const float FLAT_ = .24, FOLD_LONG = .60;
 // A crushed end, c metres shorter: at d metres from where the end was, how much of that has been taken up by then, and how much of its length the metal there still has.
 vec2 squash(float c, float d) { float f = 1. - FLAT_, w = min(1.3, 1.9 * c / f), l = c / f - w * .5, u = clamp((d - l) / w, 0., 1.); return vec2(f * (max(0., min(d, l + w)) - w * u * u * u * (1. - .5 * u)), FLAT_ + f * u * u * (3. - 2. * u)); }
-float fold_at(vec3 p, float d) { float e = sign(p.z), y = p.y; return d / (2. * FOLD_LONG) + .22 * sin(d * 1.9 + e) + .30 * (abs(fract(y * .43 + d * .21 + .1 * e) - .5) * 4. - 1.) + .24 * sin(y * 1.9 + e * 1.9 + d * 1.3) + .1 * sin(p.z * 1.6); }
+float fold_at(vec3 p, float d) { float e = sign(p.z), y = p.y; return d / (2. * FOLD_LONG) + .22 * sin(d * 1.9 + e) + .22 * (abs(fract(y * .43 + d * .21 + .1 * e) - .5) * 4. - 1.) + .15 * sin(y * 1.9 + e * 1.9 + d * 1.3) + .1 * sin(p.z * 1.6); }
 `;
 const BODY_V = TOP_ + UNFOLD_ + FOLDS_ + `
 layout(location=0) in vec3 aAt; layout(location=1) in vec2 aLook; layout(location=2) in vec4 aPaint; uniform mat4 uView, uPart; uniform vec3 uMid; uniform float uStep, uLong; uniform vec2 uDoors, uBent, uDent; out vec3 vAt, vLook, vOwn; out vec4 vPaint; out float vBent;
 // Leaves of doors, numbered from 200, come out from the side and then slide along it. uDoors: how far open those on +z and on -z are.
 const float STUFFS[5] = float[5](80., 56., 73., 10., 6.);
 // Crushed ends. uBent: metres the end at x 0 and the far one are shorter. The metal keeps its length: what stood in the crushed length is squashed to FLAT_ of it, so its sheets have to fold, and how deep a fold is follows from that.
-// SUPPOSED: how long a fold is, and that the folds lean from side to side up the wall as they do in thin crushed boxes. Nobody has published how these carriages fold.
+// How it goes is after the US railway administration's two-car crash test of 2000 (Documentation of Deformations from the Passenger Rail Two-Car Impact Test, 2003): a roof 50 inches long was squashed into 12, which gives FLAT_;
+// its skin bunched upwards in pleats; behind the folds the walls bulged 8 to 16 inches outwards, .30 m here; the end itself stayed nearly flat. That was an older steel carriage. SUPPOSED: that this one goes the same way, and how long a fold is.
 vec3 folded(vec3 p, float c, float d, float way) {
-  if (c < .01) return p; vec2 q = squash(c, d); float flat_ = sqrt(max(0., 1. - q.y * q.y)), deep = FOLD_LONG * flat_ * (.62 + .38 * sin(d * 2.7 + p.y * 1.15 + 2. * sign(p.z))), t = fold_at(p, d), wave = abs(fract(t) - .5) * 4. - 1., side = smoothstep(.75, 1.3, abs(p.z)) * sign(p.z), roof = smoothstep(2.9, 3.6, p.y), end = smoothstep(1.1, .0, d) * min(c, 1.2), in_ = (1. - abs(side)) * (1. - roof);
-  p.x += way * (c - q.x + flat_ * smoothstep(0., 1.5, d) * min(c, 1.) * (.16 * sin(p.y * 1.5 + p.z * .9) + .09 * sin(p.y * 4.3 - p.z * 2.1 + d)) + end * .30 * sin(p.z * 1.9) * (1. + .5 * sin(p.y * 2.6 + .6)));
-  p.z += side * deep * (.42 * wave + .24) * (1. - .55 * roof) + in_ * deep * .3 * sin(p.y * 5. + d * 6.); p.y += roof * deep * (.40 * wave + .10 - .35 * smoothstep(2.6, 0., d) * min(c, 1.5)) + in_ * deep * .22 * sin(p.z * 5. + d * 7.);
+  if (c < .01) return p; vec2 q = squash(c, d); float flat_ = sqrt(max(0., 1. - q.y * q.y)), deep = FOLD_LONG * flat_ * (.62 + .38 * sin(d * 2.7 + p.y * 1.15 + 2. * sign(p.z))), t = fold_at(p, d), wave = abs(fract(t) - .5) * 4. - 1., side = smoothstep(.75, 1.3, abs(p.z)) * sign(p.z), roof = smoothstep(2.9, 3.6, p.y), end = smoothstep(1.1, .0, d) * min(c, 1.2), in_ = (1. - abs(side)) * (1. - roof), out_ = (d - c / (1. - FLAT_) - .45) / .75, bulge = .30 * min(c, 1.) * exp(-out_ * out_) * smoothstep(.9, 1.9, p.y) * (1. - .8 * roof);
+  p.x += way * (c - q.x + flat_ * smoothstep(0., 1.5, d) * min(c, 1.) * (.10 * sin(p.y * 1.5 + p.z * .9) + .05 * sin(p.y * 4.3 - p.z * 2.1 + d)) + end * .13 * sin(p.z * 1.9) * (1. + .5 * sin(p.y * 2.6 + .6)));
+  p.z += side * bulge + side * deep * (.42 * wave + .24) * (1. - .55 * roof) + in_ * deep * .3 * sin(p.y * 5. + d * 6.); p.y += roof * deep * (.30 * wave + .20 * sin(d * 13. + p.z * 3.1 + 2. * sin(p.z * 2.3)) + .42) + in_ * deep * .22 * sin(p.z * 5. + d * 7.);
   vBent = max(vBent, min(1., c * 2.5) * smoothstep(1., .55, q.y)); return p; }
 // A car struck on its side at x uDent.y, uDent.x deep, by something as wide as a train.
 vec3 dented(vec3 p) { float c = uDent.x; if (c < .01) return p; float u = p.x - uDent.y, k = smoothstep(1.75, 1.15, abs(u)), t = clamp((p.z + .9) / 1.8, 0., 1.), in_ = min(c, 1.15) * k * t; p.z -= in_ * (1. + .10 * sin(p.y * 9. + u * 5.)); p.y += in_ * (.12 * sin(u * 6.) + .10 * smoothstep(.9, 1.4, p.y)); p.z += .22 * c * max(abs(u) - 1.2, 0.); p.x -= sign(u) * .10 * c * smoothstep(1., 2.2, abs(u)); vBent = min(1., c * 3.) * smoothstep(2.3, 1.0, abs(u)) * (.35 + .65 * t); return p; }

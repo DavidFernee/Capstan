@@ -35,5 +35,5 @@ The data needs Python with numpy, scipy, shapely, pyproj, pyarrow, rasterio, cv2
 ## What it does not do
 
 How an X'Trapolis 100's ends crush is not published, so it is supposed; how far a real one would crumple may be very different. Carriages do not bend in the middle or lose whole parts, and one that
-falls over does not touch a train on the next track. How much each end is crushed is worked out; the dust and bits are for show. The folds keep the metal's length, but how long a fold is, and how it leans, is supposed. After a hard crash the carriages are drawn empty. There is no
+falls over does not touch a train on the next track. How much each end is crushed is worked out; the dust and bits are for show. The folds keep the metal's length and follow a US crash test of an older carriage (SOURCES.md); how long a fold is, is supposed. After a hard crash the carriages are drawn empty. There is no
 night. Points, crossings and overhead wire are simplified. Speed on a real phone's graphics chip has not been measured: the checks draw in software. Nobody has judged the sound by ear.

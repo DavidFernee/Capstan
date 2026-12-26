@@ -18,3 +18,8 @@ Read or fetched on 25 and 26 December 2026.
 ground's heights), the cab, Richmond's platforms (laid in the gaps between its tracks, since the map has no outlines for them), platform roofs, seats, lamps and name boards, masts and wire, the
 look of every building but Flinders Street's, bushes, cars, the hall under Federation Square, the kinds of the trees, and every tooth count, inverter step and loudness in the sound. Limits and
 signals are a game's, not the railway's. No operator's mark is shown, and no operator or manufacturer made or approved this.
+
+## How crushed ends look
+
+[Documentation of Deformations from the Passenger Rail Two-Car Impact Test](https://rosap.ntl.bts.gov/view/dot/8846/dot_8846_DS1.pdf) (US Federal Railroad Administration, 2003): a vestibule roof squashed from about 50 inches to 12,
+walls buckled 8 to 16 inches outwards behind it, roof skin bunched upwards, the end itself nearly flat. The test car was an older steel one, at 11.7 m/s into a wall. No picture from it is kept here.
