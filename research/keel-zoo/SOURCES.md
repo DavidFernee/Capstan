@@ -10,6 +10,17 @@
 - By eye, from general knowledge: the spine, shoulder blade, skull, tail, every muscle, the length and lie of the fur, the length of a stride.
   The stripes are invented. No vet, keeper or anatomist has checked any of it.
 
+- Weight, in `tiger_checks.cap`: the space its skin encloses, at the density of water. The Bengal is held to 169 kg, the weight of the two
+  tigers whose limbs it has, within 20. 42 wild males of central India averaged 190 kg (en.wikipedia.org/wiki/Bengal_tiger), so it is a light one.
+- Sumatran: males of 100 to 140 kg and 2.2 to 2.55 m (Mazak 1981); darker, with stripes that break up into spots near their ends and rows of small dark
+  spots between them (Pocock 1929); closer stripes (Kitchener 1999); a marked ruff (Nowell and Jackson 1996), all as quoted at en.wikipedia.org/wiki/Sumatran_tiger.
+  The papers themselves were not read. Held to 120 kg, within 20. Melbourne Zoo's tigers are Sumatran (zoo.org.au, "Sumatran tiger").
+
+## Western gorilla
+
+- "Gorilla gorilla", Mammalian Species 50(967), 119, 2018; Zihlman and McFarland, American Journal of Physical Anthropology 2000 and Anatomical Record 294, 1842, 2011;
+  Ito and others, 2026 (PMC13781622), and Thompson and others, 2018, for the knuckle walk. `programs/gorilla_checks.cap` says which check rests on which.
+
 ## Red kangaroo
 
 - M. Doube and others, "Limb bone scaling in hopping macropods and quadrupedal artiodactyls", Royal Society Open Science 5, 180152, 2018
