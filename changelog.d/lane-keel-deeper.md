@@ -23,3 +23,6 @@
   Capstan alone builds again, with the new crew.
 - Research prototype (`research/keel-k7/`): the seamen in *Redoutable*'s boats and in the water are the new people too, in a plain make for the distance;
   those in the stern sheets sit facing one another, no longer with their legs through the planking.
+- Research prototype (`research/keel-k7/`): *Enterprize* and *Victory* are corrected against photographs. *Enterprize* has her masts, rake, gaffs, separate
+  jibboom, main topmast staysail, furled course, headstays, cathead anchors, bow plates and two-coloured side; *Victory* has her figurehead with the royal
+  arms, deeper head rails, stern of three rows of upright lights between balustrades, carving, name, lanterns and paler masts and sides.
