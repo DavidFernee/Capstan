@@ -18,9 +18,19 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 | `lib/moves.cap` | what a body does: four passes, a leaping catch with a landing and a pivot, a shot, and arms over a shot |
 | `lib/play.cap` | a feed into the circle, worked out whole: four women, one ball, a defended shot |
 | `lib/team.cap` | the same women as they are drawn, with their positions front and back |
+| `lib/tape.cap` | a stretch of a match kept moment by moment, 40 ms apart, with what players do while the ball is dead, and room between them |
+| `lib/bodies.cap` | everybody in that stretch as real bodies: football's planted feet, turning about the landed foot, reaching, catching, throwing, shooting, arms over a throw |
+| `lib/moving.cap` | those bodies as bones and turns, 93 bytes a moment, for a browser |
+| `web/` | a page that plays a quarter: arena, cameras, score |
 | `venues/arena.cap` | a netball floor, posts, rings and nets, laid in the arena Keel tennis describes |
 
 `programs/match_told.cap` tells a quarter in words. `programs/play_strip.cap` and `programs/strip.cap` draw a play or a move quickly. `programs/film.sh` films the play in the arena, or takes one moment of it.
+
+## The page
+
+`web/make.sh OUT` makes everything the page needs: the fourteen from the shared Keel people as they are at that moment (bodies, faces, hair, hands), and the match. Run it again after the shared bodies improve and the page has the improvement; nothing of a body is kept here. What it makes, about 60 MB, is not in the repository. `web/crowd.py` makes the crowd's pictures.
+
+Capstan works out the match, the people and every movement. The page itself (`web/index.html`, `arena.js`, `figures.js`, `page.js`: WebGL 2 and no library) only draws them: it carries each body by its 64 bones, with two shadows, a glossy floor and cloth panels and letters drawn sharp at any distance. It keeps two of each player, one for near and one for far, and draws less when a computer is slow.
 
 ## What the checks hold it to
 
@@ -28,13 +38,15 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 - Each rule is put to the umpire in both its ways, kept and broken.
 - In a match nobody runs, leaps or throws beyond her own ability, no two bodies come closer than 400 mm from middle to middle, and passing, shooting and losing the ball come out near what elite matches show.
 - In the play: planted feet stay put through the landing and the pivot, both hands stay on the ball, no elbow jumps, the defenders keep their 0.9 m, nobody touches anybody or the post, and the shot goes in through the ring.
+- In a minute of a match (`acted_checks`): a foot that is down stays down where it is, both hands are on the ball while she has it, the ball never jumps, no arm goes into a trunk, nobody goes through anybody, and defenders keep off whoever has the ball.
 
 ## Limits
 
-- A quarter has a few more goals than the British Superleague's: 34 to 36 for both sides together, against 25 to 32. Shots go in 80 to 85 times in a hundred, against 86 to 90, and the two sides together lose the ball 8 to 19 times, against 12 to 14. That is four quarters played from four different beginnings.
-- The match is played by bodies that are round pillars with reaching arms. The people with skin, hands and feet play one worked-out play, not yet the match.
+- A quarter has about 30 goals for both sides together, against 25 to 32 in the British Superleague, and shots go in about 86 times in a hundred, against 86 to 90. The two sides together lose the ball 18 to 20 times a quarter, against 12 to 14: still too often. That is four matches played from four different beginnings.
+- The match is decided by round pillars with reaching arms; the bodies follow it afterwards. So a hand sometimes meets the ball a little aside of where the pillar caught it, legs that run side by side can brush, and an elbow can swing faster than it should for a moment as a catch begins. `acted_checks` counts all of these.
+- In the page muscles do not bulge and flesh does not sway, though the shared bodies now can: the page moves skin by bones only. Faces do not change and nobody blinks. The crowd are flat pictures. There is no sound.
 - Published release speeds for shots (3.1 to 3.7 m/s) are too slow to reach the ring from the height they were let go at. Here a ball leaves as fast as it must, 4.7 to 7.3 m/s.
 - The hands push the ball at 3 to 7 m/s when it leaves; what is still missing to the ball's own speed would come from the wrist and fingers, which do not flick yet.
-- They wear singlets and shorts: there is no skirt or netball dress in the wardrobe yet. The net on the ring hangs still as the ball goes through it.
+- They wear singlets and shorts: there is no skirt or netball dress in the wardrobe yet. In the arena pictures the net on the ring hangs still as the ball goes through it; in the page it gives.
 
 What is published and what is supposed is in [SOURCES.md](SOURCES.md).

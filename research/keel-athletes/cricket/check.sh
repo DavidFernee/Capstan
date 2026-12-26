@@ -12,6 +12,7 @@ make_ contact_checks $PEOPLE "$N/programs/contact_checks.cap"
 make_ over_checks $OVER_ "$N/programs/over_checks.cap"
 make_ field_checks $FIELD_ "$N/programs/field_checks.cap"
 make_ game_checks $FIELD_ "$N/programs/game_checks.cap"
+make_ plan_checks $FIELD_ "$N/programs/plan_checks.cap"
 make_ keep_checks $RUNS_ "$N/programs/keep_checks.cap"
 make_ run_checks $RUNS_ "$N/programs/run_checks.cap"
 make_ people_checks $PEOPLE "$N/programs/people_checks.cap"
@@ -21,8 +22,10 @@ make_ clean $PEOPLE "$N/programs/clean.cap"
 make_ on_ground $GROUND_ "$N/programs/on_ground.cap"
 make_ game_ground $PLAYED_ "$N/programs/game_ground.cap"
 run_() { if "$N/build/$1" "$2" >"$N/build/$2.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$2.ended"; }
-for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & run_ laws_checks laws & run_ run_checks run & run_ keep_checks keep & run_ contact_checks contact & for p in good raw; do run_ over_checks $p & done; wait
-run_ field_checks field & for p in 1 2 3; do { if "$N/build/game_checks" 45 $p >"$N/build/game$p.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/game$p.ended"; } & done; wait
+for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & run_ laws_checks laws & run_ run_checks run & run_ keep_checks keep & run_ plan_checks plan & run_ contact_checks contact & for p in good raw; do run_ over_checks $p & done; wait
+run_ field_checks field & for p in 1 2 3; do { if "$N/build/game_checks" 120 $p >"$N/build/game$p.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/game$p.ended"; } & done; wait
 bad=0
-for p in still blow bowled bat bowl air laws contact good raw run keep field game1 game2 game3; do cat "$N/build/$p.txt"; [ "$(cat "$N/build/$p.ended")" = 0 ] || bad=1; done
+for p in still blow bowled bat bowl air laws contact good raw run keep plan field game1 game2 game3; do cat "$N/build/$p.txt"; [ "$(cat "$N/build/$p.ended")" = 0 ] || bad=1; done
+# Some innings go by without anybody getting hold of one, but not three.
+hard=$(cat "$N"/build/game?.txt | sed -n 's/^.*the hardest hit leaves at.*: \([0-9]*\); wanted.*/\1/p' | sort -n | tail -1); if [ "${hard:-0}" -ge 28000 ]; then echo "PASS: the hardest hit of the three innings, mm/s: $hard; wanted 28000 or more"; else echo "FAIL: the hardest hit of the three innings, mm/s: ${hard:-0}; wanted 28000 or more"; bad=1; fi
 exit $bad

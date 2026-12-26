@@ -1,0 +1,57 @@
+// Keel hands: belay. Taking turns round a post and making fast in figures of eight: where the line lies, where the hand leads it, and what is left to hold.
+//
+//   Belay b=belay(bitts(),32,5200);   Led_ g=b.at_(u);      u: 0 to b.long_, how much of the line is laid down, tenths of a millimetre
+//
+// Two posts stand a little apart; a belaying pin or a cleat is the same thing small, its two ends the posts. FRAME: nought is midway between the posts;
+// x from the first post to the second, y across them, z along the posts, the way the turns pile up. The load comes from far off along -x.
+// First whole turns are taken on the first post, then figures of eight round both. Each post grips by rubbing: what must still be held falls by
+// e to the minus (rubbing x angle turned), Euler and Eytelwein's rule. That is why one person can hold a ship, and why turns come before letting go.
+export const int ON_WOOD=67108864;                  // a quarter: rope on a post. Assumed, see SOURCES
+export struct Posts_ { int apart;int r;string name; }     // tenths of a millimetre: middle to middle, and each post's radius
+// The hand leads the line 200 mm (a pin) to 450 mm (bitts) beyond where it last touches, and is seen from the line as lib/line_table's holding hand.
+export Posts_ bitts(){return new Posts_{apart:6000,r:1100,name:"bitts"};}
+export Posts_ pin(){return new Posts_{apart:2600,r:190,name:"belaying pin"};}
+export struct Led_ { P3 touches;P3 hand;P3 way;int turned;int held;bool eights; }    // where the line last touches; the hand; which way the line runs there, away from the load, 1/2^20; degrees turned so far; newtons still to be held
+export struct Belay { Posts_ p;int leads;int thick;int load;int turns;int crosses;int ro;int leave;int cross;int long_;int hoop;int first;int bend;
+    int rest_after(int angle){return q_to(q_mul(Q_ONE*self.load,q_exp(-q_mul(ON_WOOD,angle))),1);}
+    Led_ at_(int u){
+        int ro=self.ro;int half=self.p.apart/2;u=m_clamp(u,0,self.long_);int z=0;int turned=0;int a=0;P3 t=p3(0,0,0);
+        if(u<=self.first){int g=arc_(u,ro);turned=g;a=g-deg_(90);t=p3(-q_sin(a)>>8,q_cos(a)>>8,0);z=self.thick*10*u/m_max(self.hoop,1);return self.led(-half+q_to(q_cos(a),ro),q_to(q_sin(a),ro),z,t,turned,false);}
+        u-=self.first;int one=self.cross+self.bend;int n=u/one;int s=u%one;if(n>=self.crosses){n=self.crosses-1;s=one;}bool to_b=n%2==0;z=self.first*self.thick*10/m_max(self.hoop,1)+n*self.thick*10+self.thick*10*m_min(s,self.cross)/self.cross;turned=arc_(self.first,ro)+n*arc_(self.bend,ro);
+        // Across: the second post's half is the first's turned half round about the middle, and the way back is the way there upside down.
+        int c0=self.leave;int px=-half+q_to(q_cos(c0),ro);int py=q_to(q_sin(c0),ro);t=p3(-q_sin(c0)>>8,q_cos(c0)>>8,0);if(!to_b){px=-px;t=p3(-t.x,t.y,0);}
+        if(s<self.cross){return self.led(px+((t.x*s)>>20),py+((t.y*s)>>20),z,t,turned,true);}
+        int g=arc_(s-self.cross,ro);turned+=g;
+        if(to_b){a=c0+deg_(180)-g;return self.led(half+q_to(q_cos(a),ro),q_to(q_sin(a),ro),z,p3(q_sin(a)>>8,-q_cos(a)>>8,0),turned,true);}
+        a=-c0+g;return self.led(-half+q_to(q_cos(a),ro),q_to(q_sin(a),ro),z,p3(-q_sin(a)>>8,q_cos(a)>>8,0),turned,true);}
+    Led_ led(int x,int y,int z,P3 t,int turned,bool eights){return new Led_{touches:p3(x,y,z),hand:p3(x+((t.x*self.leads)>>20),y+((t.y*self.leads)>>20),z),way:t,turned:q_to(q_div(turned,deg_(1)),1),held:self.rest_after(turned),eights:eights};}
+}
+int arc_(int long_,int r){return q_div(Q_ONE*long_/1000,Q_ONE*r/1000);}
+// As many whole turns as leave one hand able to hold it, and then figures of eight until less than five newtons is left: that is fast.
+export Belay belay(Posts_ p,int thick,int load){
+    int ro=p.r+thick*5;int leave=-acos_(q_div(Q_ONE*(2*ro)/1000,Q_ONE*p.apart/1000));int hoop=q_to(deg_(360),ro);int by=deg_(90)+leave;
+    Belay b=new Belay{p:p,leads:m_clamp(p.r*8,2000,4500),thick:thick,load:load,turns:0,crosses:0,ro:ro,leave:leave,cross:m_isqrt(p.apart*p.apart-4*ro*ro),long_:0,hoop:hoop,first:0,bend:q_to(deg_(360)+2*leave,ro)};
+    int one_hand=could_hold(thick)*3/4;while(b.turns<6&&b.rest_after(deg_(360)*b.turns+by)>one_hand){b.turns+=1;}b.first=q_to(deg_(360)*b.turns+by,ro);
+    int a=arc_(b.first,ro);int each=arc_(b.bend,ro);while(b.crosses<4||(b.crosses<16&&b.rest_after(a+b.crosses*each)>=5)){b.crosses+=1;}b.long_=b.first+b.crosses*(b.cross+b.bend);return b;}
+int acos_(int c){int lo=0;int hi=deg_(180);for(int i=0;i<34;i+=1){int m=(lo+hi)/2;if(q_cos(m)>c){lo=m;}else{hi=m;}}return lo;}
+// What one hand holds on a line of this thickness, by the table.
+int could_hold(int thick){return line_grip(LINE_HAUL,thick,2000,0).could;}
+// COILING, hand to hand. One hand keeps the coil; the other runs out along the line, open, shuts on it, and brings a loop back to be laid on the rest.
+//
+//   Coiled_ c=coil_at(20,made,phase);      made: loops in the hand already; phase: 0 to 16383 for one loop
+//
+// FRAME: nought is the line's middle in the keeping hand; x towards the other hand, y up. The loops hang below, each
+// made of the 1.3 m of line between two hands held apart. The way is written down and not worked out from muscle; the fingers are line_table's.
+export struct Coiled_ { P3 hand;List<int> keeps;List<int> draws;bool has;List<P3> loop; }          // hand: the drawing hand, from the coil; the two hands' bends; whether the drawing hand has the line; the loop being made, from the coil round to the hand
+export const int LOOP_LONG=13000;
+export Coiled_ coil_at(int thick,int made,int phase){
+    phase=m_clamp(phase,0,16383);int out=phase*1024/7000;int back=0;if(phase>7000){out=1024;back=m_clamp((phase-8600)*1024/6600,0,1024);}int e=out*out/1024*(3072-2*out)/1024;int f=back*back/1024*(3072-2*back)/1024;
+    // Out to an easy stretch, and home in a swing a little higher, so that the loop falls clear.
+    int x=500+12500*e/1024-12500*f/1024;int y=1500*(f*(1024-f)/256)/1024-300*(e*(1024-e)/256)/1024*(1024-back)/1024;bool has=phase>=8000;
+    int shut=2000;if(phase<7000){shut=11800;}else if(phase<8600){shut=14600+(phase-7000)*1784/1600;}int bundle=thick*m_isqrt(m_max(made,1)*1300)/36;
+    // While the hand comes home the line between is always the same length, so it must hang lower: how low is found by halving.
+    int lo=0;int hi=LOOP_LONG/2;if(!has){hi=0;}for(int i=0;i<12&&has;i+=1){int m=(lo+hi)/2;if(long_of(loop_of(x,y,m))>LOOP_LONG){hi=m;}else{lo=m;}}List<P3> l=loop_of(x,y,lo);
+    return new Coiled_{hand:p3(x,y,0),keeps:line_grip(LINE_HAUL,m_min(bundle,32),2000,0).bends,draws:line_grip(LINE_HAUL,thick,shut,0).bends,has:has,loop:l};}
+// A hanging loop from nought to a place, so deep, and rounder the closer its ends are.
+List<P3> loop_of(int x,int y,int deep){List<P3> l=new List<P3>();for(int i=0;i<=24;i+=1){int t=i*1024/24;int hang=4*t*(1024-t)/1024;int side=deep*(hang*(t-512)/512)/1024*(LOOP_LONG-m_min(x,LOOP_LONG))/LOOP_LONG*8/10;l.push(p3(x*t/1024+side,y*t/1024-deep*hang/1024,0));}return l;}
+int long_of(List<P3> l){int n=0;for(int i=1;i<l.len();i+=1){int x=l[i].x-l[i-1].x;int y=l[i].y-l[i-1].y;n+=m_isqrt(x*x+y*y);}return n;}

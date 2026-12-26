@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../../.."; N=research/keel-athletes/basketball; mkdir -p "$N
 make_() { out=$1; shift; rm -f "$N/build/$out"; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@" "$N/programs/$out.cap"; chmod 700 "$N/build/$out"; }
 (make_ hoop_checks $HOOPS; make_ laws_checks $REFEREE; make_ squad_checks $HOOPERS; make_ match_checks $GAME; make_ match_told $GAME; make_ match_sums $GAME) & one=$!
 (make_ move_checks $MOVES; make_ strip $SKETCHED; make_ play_checks $SETTLED; make_ play_strip $SETTLED) & two=$!
-(make_ arena_checks $ARENA; make_ arena_photo $ARENA; make_ figure $CAST; make_ player_photo $CAST) & three=$!
+(make_ arena_checks $ARENA; make_ arena_photo $ARENA; make_ figure $CAST; make_ player_photo $TAKEN) & three=$!
 wait $one; wait $two; wait $three
 run_() { name=$1; shift; if "$N/build/$@" >"$N/build/$name.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$name.ended"; }
 run_ things hoop_checks things & run_ shots hoop_checks shots & run_ laws laws_checks & run_ arenas arena_checks & wait

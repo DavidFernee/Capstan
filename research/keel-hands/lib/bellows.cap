@@ -18,8 +18,9 @@ export bool inner_row(int n){return n>10;}
 // How far along its row a button is, from the little finger's end, 0 to 4, whichever hand it is under.
 export int along_row(int n){int c=(n-1)%5;if(hand_of(n)==RIGHT_HAND_){return 4-c;}return c;}
 export const int TRAVEL=mm_(30);                    // how far a button goes down. Assumed, as are the weight and spring below
-export const int BELLOWS_AREA=4831838;              // 0.018 square metres: a hexagon 155 mm across the flats, less the depth of the folds
-export const int WIDEST=qn(260,1000);const int SHUT=qn(12,1000);
+export const int BELLOWS_AREA=3758096;              // 0.014 square metres: a hexagon 127 mm across the flats, half way between the outside of the folds and the inside
+export const int WIDEST=qn(250,1000);                 // an old Lachenal or Crabb opens 250 mm (McGee, see SOURCES)
+const int SHUT=qn(12,1000);
 const int LUMP=2*Q_ONE;const int ARM_DRAG=30*Q_ONE;const int AIR_HOLE=qn(110,1000000);                    // the moving end and the forearm behind it, kg; what steadies them, newtons a metre a second; the air button's hole, square metres
 export struct Squeezebox { List<int> down;int air;       // how far each button, and the air button, is pressed, metres
     int out;int going;int push;                          // how far the ends are apart beyond shut, metres; how fast they part; how much the air inside is pressed above the room's, thousands of pascals
@@ -35,6 +36,6 @@ export struct Squeezebox { List<int> down;int air;       // how far each button,
 }
 // How far a pad has lifted off its hole, nought to one: the first tenth of the way is slack.
 export int opened(int down){return q_clamp(q_div(down-TRAVEL/10,TRAVEL*7/10),0,Q_ONE);}
-// What a reed lets by while it sounds, square metres: about four square millimetres at middle C, less for a higher one, as lib/reed finds.
-export int reed_lets(int midi){return qn(1,1000000)*m_clamp(407-(midi-60)*23/2,110,460)/100;}
+// What a reed lets by while it sounds, square metres: about eleven square millimetres at middle C and half that for every nine semitones up, as lib/reed finds.
+export int reed_lets(int midi){return q_mul(qn(1,1000000),q_min(q_mul(qn(1092,100),q_exp((60-midi)*Q_ONE*78/1000)),20*Q_ONE));}
 export Squeezebox squeezebox(int out){return new Squeezebox{down:new List<int>(BUTTONS,0),air:0,out:out,going:0,push:0,left_:0};}

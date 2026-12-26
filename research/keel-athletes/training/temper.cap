@@ -1,0 +1,29 @@
+// Keel athletes, training: temper. What somebody is like: what she chooses, never what she can do.
+//
+//   Player anna=player(key_athlete(Grown.Woman,KEY_FORWARD,3),new Temperament{risk:700,passes_first:300,reads_play:850,calm:900,fierce:500});
+//   Player anna=player(key_athlete(Grown.Woman,KEY_FORWARD,3),nature(3));       somebody as they were born: the number decides it, and most people are near the middle of everything
+//   anna.able.top_speed()   anna.of_risk(-4000,4000)                             what she can do; and a choice that depends on what she is like
+//
+// Every trait goes from 0 to 1000, and 500 is most people. A match, a rally or an over asks for these when there is something to choose: whether to pass or go alone, whether to try the hard thing, when to leave for a ball
+// that has only just been hit. None of them makes anybody faster, stronger or more skilful: that is all in `Able`, which nothing here can write to. Even somebody perfectly calm does no better in a match than on the
+// training track: calm is how little is lost on the way from one to the other.
+// ASSUMED: that traits like these are spread like height, and have nothing to do with one another.
+//   risk: tries the hard thing, and takes people on;  passes_first: gives it to somebody better placed before thinking of herself;  reads_play: sees what is about to happen;  calm: is not hurried;  fierce: goes in after it
+export struct Temperament { int risk;int passes_first;int reads_play;int calm;int fierce;
+    // In a few words, for a programme or a commentator.
+    string said(){string s="";if(self.risk>=680){s=$"{s}, takes the game on";}if(self.risk<=320){s=$"{s}, plays the percentages";}if(self.passes_first>=680){s=$"{s}, passes first";}if(self.passes_first<=320){s=$"{s}, backs herself";}if(self.reads_play>=680){s=$"{s}, reads the play";}if(self.reads_play<=320){s=$"{s}, follows the ball";}
+        if(self.calm>=680){s=$"{s}, ice cold";}if(self.calm<=320){s=$"{s}, easily hurried";}if(self.fierce>=680){s=$"{s}, fierce at it";}if(self.fierce<=320){s=$"{s}, waits outside";}if(s.len()==0){return "steady";}return s.slice(2,s.len());}
+}
+int born_so_(int born,int k){return m_clamp(500+bell_curve_(born,k)*170/1000,0,1000);}
+export Temperament nature(int born){return new Temperament{risk:born_so_(born,61),passes_first:born_so_(born,62),reads_play:born_so_(born,63),calm:born_so_(born,64),fierce:born_so_(born,65)};}
+// Somebody who plays: a body and its training, and what they are like.
+export struct Player { Able able;Temperament temper;
+    // `least` where there is none of a trait, `most` where there is all of it, in between by how much.
+    int of_(int trait,int least,int most){return least+(most-least)*m_clamp(trait,0,1000)/1000;}
+    int of_risk(int least,int most){return self.of_(self.temper.risk,least,most);}
+    int of_passing(int least,int most){return self.of_(self.temper.passes_first,least,most);}
+    int of_reading(int least,int most){return self.of_(self.temper.reads_play,least,most);}
+    int of_calm(int least,int most){return self.of_(self.temper.calm,least,most);}
+    int of_fierceness(int least,int most){return self.of_(self.temper.fierce,least,most);}
+}
+export Player player(Able able,Temperament temper){return new Player{able:able,temper:temper};}
