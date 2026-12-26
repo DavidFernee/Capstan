@@ -1,7 +1,7 @@
-// Keel athletes: carriers. The 64 bones that people are carried by, in the order lib/borne tells of, the pose they are made in, and what takes one pose to another.
+// Keel athletes: carriers. The bones that people are carried by, in the order lib/borne tells of, the pose they are made in, and what takes one pose to another.
 // By themselves, for programs that work out how somebody moves and draw nobody.
 export Stance fitting_pose(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*80,-60,2);p.forearm(s,a*78,-60,12);p.hand(s,a*78,-60,12);p.thigh(s,a*17,-98,2);p.shin(s,a*15,-98,-2);}return p;}
-export const int BORNE_BONES=64;export const int SIDE_BONES=27;export const int FIRST_SIDE=10;export const int OF_HEAD_=9;
+export const int BORNE_BONES=66;export const int IN_TOES=64;export const int SIDE_BONES=27;export const int FIRST_SIDE=10;export const int OF_HEAD_=9;
 export const int IN_SHOULDER=0;export const int IN_UPPER=1;export const int IN_ELBOW=2;export const int IN_FORE=3;export const int IN_WRIST=4;export const int IN_PALM=5;export const int IN_HIP=6;export const int IN_THIGH=7;export const int IN_KNEE=8;export const int IN_SHIN=9;export const int IN_ANKLE=10;export const int IN_FOOT=11;export const int IN_FINGERS=12;
 // Arms out from the sides and legs apart, so that no part of the skin lies near another it does not belong to.
 export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s,(2*s-1)*20,-92,0);p.fingers(s,120,700,60);}return p;}
@@ -9,9 +9,12 @@ export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s
 export List<At_> carriers_(Rig r){List<At_> l=new List<At_>();l.push(r.pelvis);l.push(r.waist);l.push(r.chest);for(int i=0;i<JOINTS_;i+=1){l.push(r.nape[i]);}l.push(r.head);
     for(int i=0;i<2;i+=1){At_ u=r.upper[i];At_ f=r.fore[i];At_ d=r.hand[i];At_ t=r.thigh[i];At_ s=r.shin[i];At_ g=r.foot[i];l.push(u);l.push(u);l.push(f);l.push(f);l.push(d);l.push(d);l.push(t);l.push(t);l.push(s);l.push(s);l.push(g);l.push(g);
         for(int q=0;q<15;q+=1){int o=(i*15+q)*2;P3 a=r.rods[o];l.push(hung_(a,one_long(less(r.rods[o+1],a)),d.x));}}
-    return l;}
+    l.push(r.toes[0]);l.push(r.toes[1]);return l;}
 // What takes a place in one rig to the same place in another: for each bone nine numbers of a turn and three of a shift, all 1/2^20.
-export List<int> moves_between(Rig a,Rig b){List<At_> p=carriers_(a);List<At_> q=carriers_(b);List<int> m=new List<int>(BORNE_BONES*12,0);for(int i=0;i<BORNE_BONES;i+=1){turn_into_(m,i,p[i],q[i]);}
+// Bones that no body could have are put right first, in `b` itself (lib/limits), so that a page or a game that carries the skin its own way draws nobody who could not be. `moves_even_if_no_body_could` does not, for fitting and for checks.
+export List<int> moves_between(Rig a,Rig b){if(bones_put_right(b,held_shut_(b,0),held_shut_(b,1),body_limits())){lay_fingers(b.whose,b);}return moves_even_if_no_body_could(a,b);}
+bool held_shut_(Rig r,int s){return r.grip[s*3]>=700;}
+export List<int> moves_even_if_no_body_could(Rig a,Rig b){List<At_> p=carriers_(a);List<At_> q=carriers_(b);List<int> m=new List<int>(BORNE_BONES*12,0);for(int i=0;i<BORNE_BONES;i+=1){turn_into_(m,i,p[i],q[i]);}
     for(int s=0;s<2;s+=1){int o=FIRST_SIDE+s*SIDE_BONES;half_(m,o+IN_SHOULDER,2,o+IN_UPPER,p,q);half_(m,o+IN_ELBOW,o+IN_UPPER,o+IN_FORE,p,q);half_(m,o+IN_WRIST,o+IN_FORE,o+IN_PALM,p,q);half_(m,o+IN_HIP,0,o+IN_THIGH,p,q);half_(m,o+IN_KNEE,o+IN_THIGH,o+IN_SHIN,p,q);half_(m,o+IN_ANKLE,o+IN_SHIN,o+IN_FOOT,p,q);}
     return m;}
 export void turn_into_(List<int> m,int i,At_ p,At_ q){int o=i*12;m[o]=(q.x.x*p.x.x+q.y.x*p.y.x+q.z.x*p.z.x)>>20;m[o+1]=(q.x.x*p.x.y+q.y.x*p.y.y+q.z.x*p.z.y)>>20;m[o+2]=(q.x.x*p.x.z+q.y.x*p.y.z+q.z.x*p.z.z)>>20;m[o+3]=(q.x.y*p.x.x+q.y.y*p.y.x+q.z.y*p.z.x)>>20;m[o+4]=(q.x.y*p.x.y+q.y.y*p.y.y+q.z.y*p.z.y)>>20;m[o+5]=(q.x.y*p.x.z+q.y.y*p.y.z+q.z.y*p.z.z)>>20;
