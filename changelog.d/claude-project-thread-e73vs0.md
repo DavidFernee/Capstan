@@ -44,3 +44,6 @@
 - Keel athletes: turning right round is done on a foot. Somebody running or backing away counts their steps in, plants the foot on the side they came towards well out, sinks over it, and has the other down before it leaves; both feet
   used to be off the ground there. In tight turns the legs no longer cross, a foot is never put down further off than they can reach without sitting, a free foot does not drag its toes, and heads turn back by the same side as the hips.
   `lib/drills.cap` has an eleventh drill, the spider run tennis players do. Over twenty-two sessions three things are left that no body can do, from twenty.
+- Keel athletes: people turn and stop no harder than the ground lets them. `lib/possible.cap` only looked for that in movements sampled coarsely, so it had missed it in every drill; looking properly found about a hundred in fifty-five
+  sessions, and two are left. Beside a mark they turn back over, the foot has the chest to turn as well as the hips, so they brake sooner and leave it more gently. Setting off sideways they no longer sink nearly to the ground, and a
+  step that lands late lands further on. A match is also told of hips that drop faster than a fall and of running in a crouch.
