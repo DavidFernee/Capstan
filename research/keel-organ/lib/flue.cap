@@ -2,6 +2,7 @@
 //
 //   Flue f=flue(sizes,long_,wind);        Sizes; the tube's length, metres; the wind in the chest, thousands of pascals
 //   f.step(valve);                         one step of 96,000 a second; how open the key's valve is
+//   f.wind may change as it plays; f.takes      litres a second it uses at the wind it was made for
 //   f.from_mouth, f.from_top               pascals a metre from the mouth and from the open top
 //
 // THE FOOT fills through its hole and empties through the flue, so the note starts as the wind arrives. THE JET bends (jet.cap) and goes now inside the lip and now outside.
@@ -9,8 +10,9 @@
 // The jet is ragged by the time it reaches the lip: that is the breath in the tone. How ragged is assumed; the rest comes from sizes.
 // The mouth's own correction to the length is Ingerslev and Frobenius's rule of 1947.
 export struct Sizes { int across;int mouth;int cut;int flue;int hole;int lip;bool stopped;int opens; }       // metres; hole: the foot's, square metres; lip: off the jet's middle, in halves of the jet's width; opens: steps
-export struct Flue { Sizes s;Jet j;Side side;Way up;Way down;Open_ top;Open_ mouth;Roots r;Chance c;List<int> swing;int now;int bent;int was_bent;int foot;int chest;int wind;int blows;int breath;int in1;int in2;int last;int out;int narrow;int gives;int push;int speeds;int fills;int leaks;int follows;int ragged;int loud;int from_mouth;int from_top;int shape;int last_top;int tick;int drag;int settles;
-    void step(int open){
+export struct Flue { Sizes s;Jet j;Side side;Way up;Way down;Open_ top;Open_ mouth;Roots r;Chance c;List<int> swing;int now;int bent;int was_bent;int foot;int chest;int wind;int blows;int breath;int in1;int in2;int last;int out;int narrow;int gives;int push;int speeds;int fills;int leaks;int follows;int ragged;int loud;int from_mouth;int from_top;int shape;int last_top;int tick;int drag;int settles;int times;int takes;
+    void step(int open){if(self.times==1){self.once(open);return;}int m=0;int t=0;for(int i=0;i<self.times;i+=1){self.once(open);m+=self.from_mouth;t+=self.from_top;}self.from_mouth=m/self.times;self.from_top=t/self.times;}
+    void once(int open){
         // The wind, eight steps at a time.
         if(self.tick%8==0){self.chest+=o_times(o_times(self.wind,open)-self.chest,self.settles);int d=self.chest-self.foot;int v=self.r.of(q_abs(d));if(d<0){v=-v;}int u=self.r.of(q_max(self.foot,0));
             self.foot+=o_times(self.fills,v)-o_times(self.leaks,u);self.blows=o_times(u,self.speeds);}            // blows: parts of its full speed
@@ -30,15 +32,17 @@ export struct Flue { Sizes s;Jet j;Side side;Way up;Way down;Open_ top;Open_ mou
         self.from_mouth=q_mul(self.shape,o-self.out);self.out=o;self.up.in_(y-o_times(AIR,o));
         if(self.tick%EACH==0){self.swing[self.now&(self.swing.len()-1)]=-o_times(o_times(o,self.narrow),qn(63662,100000));self.now+=1;}self.tick+=1;}
 }
-export Flue flue(Sizes s,int long_,int wind,int chance){int tube=q_mul(O_PI,q_mul(s.across/2,s.across/2)*16)/16;int gap=q_mul(s.mouth*64,s.cut*64);int mouth=gap/4096;int narrow=q_div(tube*4096,gap);
+export Flue flue(Sizes s,int long_,int wind,int chance){
+    // The smallest pipes are over before 96,000 steps a second can tell what happens in them: they take three steps in each.
+    int times=1;if(long_<qn(40,1000)&&s.across<qn(75,10000)){times=3;}int rate=O_RATE*times;int tube=q_mul(O_PI,q_mul(s.across/2,s.across/2)*16)/16;int gap=q_mul(s.mouth*64,s.cut*64);int mouth=gap/4096;int narrow=q_div(tube*4096,gap);
     // The foot: what goes in through the hole leaves by the flue.
     int slit=q_mul(s.mouth*64,s.flue*64);int share=q_div(slit*95/100,q_mul(s.hole*4096,qn(75,100)));int foot=q_div(wind,Q_ONE+q_mul(share,share));int speed=q_sqrt(q_mul(foot,q_div(q_int(2000),HEAVY)));
-    int room=q_mul(s.across,s.across*64)*4/100;int fast=q_sqrt(q_div(q_int(2000),HEAVY));int fill=q_div(q_int(1404)/10*8,q_int(O_RATE));          // how much a foot's own volume of wind raises it, thousands of pascals, eight steps
+    int room=q_mul(s.across,s.across*64)*4/100;int fast=q_sqrt(q_div(q_int(2000),HEAVY));int fill=q_div(q_int(1404)/10*8,q_int(rate));          // how much a foot's own volume of wind raises it, thousands of pascals, eight steps
     int fills=q_div(q_mul3(q_mul(s.hole*4096,qn(75,100)),fast,fill),room*64);int leaks=q_div(q_mul3(slit*95/100,fast,fill),room*64);
-    Jet j=jet(s.cut,s.flue,speed,qn(45,100));int u=q_mul(j.slows,speed);
-    int inside=q_mul(qn(386,1000),q_sqrt(gap)/64);int gives=q_div(q_int(1000),q_mul(q_mul(q_mul(HEAVY,inside),narrow),q_int(O_RATE)));
-    int reach=q_mul(qn(12732,10000),q_sqrt(q_mul(2*s.flue*256,s.cut*256))/256);int push=q_mul(q_mul(q_div(q_mul(HEAVY,reach),s.cut),q_mul(j.wide,u)),q_int(O_RATE/1000));
-    int turns=Q_ONE-q_exp(-q_div(u/2,2*j.wide)/O_RATE);
+    Jet j=jet(s.cut,s.flue,speed,qn(45,100),rate);int u=q_mul(j.slows,speed);
+    int inside=q_mul(qn(386,1000),q_sqrt(gap)/64);int gives=q_div(q_int(1000),q_mul(q_mul(q_mul(HEAVY,inside),narrow),q_int(rate)));
+    int reach=q_mul(qn(12732,10000),q_sqrt(q_mul(2*s.flue*256,s.cut*256))/256);int push=q_mul(q_mul(q_div(q_mul(HEAVY,reach),s.cut),q_mul(j.wide,u)),q_int(rate/1000));
+    int turns=Q_ONE-q_exp(-q_div(u/2,2*j.wide)/rate);
     // Evenly drawn numbers through a follower lose sqrt(3) x sqrt(2/turns): put back, so that `loud` is what the jet really sways by, in halves of its width.
     int loud=q_mul(qn(5,100),q_mul(qn(17321,10000),q_sqrt(q_div(2*Q_ONE,turns))));int n=64;for(int i=0;i<12;i+=1){if(n<j.counts.len()*8){n=n*2;}}
-    return new Flue{s:s,j:j,side:side(),up:way(s.across,long_),down:way(s.across,long_),top:open_(tube,Q_ONE),mouth:open_(mouth,narrow),r:roots(),c:new Chance{seed:chance},swing:new List<int>(n,0),now:n,bent:0,was_bent:0,foot:0,chest:0,wind:wind,blows:0,breath:0,in1:0,in2:0,last:0,out:0,narrow:narrow,gives:gives,push:push,speeds:q_div(Q_ONE,q_sqrt(foot)),fills:fills,leaks:leaks,follows:q_min(q_div(q_mul(qn(4,10),u),j.wide)/O_RATE,Q_ONE*9/10),ragged:turns,loud:loud,from_mouth:0,from_top:0,shape:q_mul(q_div(HEAVY,4*O_PI),tube*O_RATE),last_top:0,tick:0,drag:q_div(q_div(HEAVY,q_int(2000)),qn(36,100)),settles:Q_ONE-q_exp(-qn(8*500,O_RATE))};}
+    return new Flue{s:s,j:j,side:side(),up:way(s.across,long_,rate),down:way(s.across,long_,rate),top:open_(tube,Q_ONE,rate),mouth:open_(mouth,narrow,rate),r:roots(),c:new Chance{seed:chance},swing:new List<int>(n,0),now:n,bent:0,was_bent:0,foot:0,chest:0,wind:wind,blows:0,breath:0,in1:0,in2:0,last:0,out:0,narrow:narrow,gives:gives,push:push,speeds:q_div(Q_ONE,q_sqrt(foot)),fills:fills,leaks:leaks,follows:q_min(q_div(q_mul(qn(4,10),u),j.wide)/rate,Q_ONE*9/10),ragged:turns,loud:loud,from_mouth:0,from_top:0,shape:q_mul(q_div(HEAVY,4*O_PI),tube*rate),last_top:0,tick:0,drag:q_div(q_div(HEAVY,q_int(2000)),qn(36,100)),settles:Q_ONE-q_exp(-qn(8*500,rate)),times:times,takes:q_mul(q_mul(slit*95/100,speed),q_int(1000))/4096};}

@@ -25,7 +25,7 @@ export struct Walls { int hold;List<int> follow;List<int> quick;
     int past(int x){int s=0;List<int> f=self.follow;for(int i=0;i<4;i+=1){int v=f[i];v+=o_times(x-v,self.quick[i]);f[i]=v;s+=o_times(x-v,SHARE_(i));}return x-o_times(s,self.hold);}
 }
 int SHARE_(int i){if(i==0){return qn(4832,100000);}if(i==1){return qn(6674,100000);}if(i==2){return qn(22103,100000);}return Q_ONE;}                       // parts of the quickest, 456.5
-export Walls walls(int across,int long_){List<int> q=new List<int>();List<int> w=new List<int>();w.push(60);w.push(500);w.push(4000);w.push(30000);for(int i=0;i<4;i+=1){q.push(Q_ONE-q_exp(-q_mul(2*O_PI,q_int(w[i]))/O_RATE));}
+export Walls walls(int across,int long_,int rate){List<int> q=new List<int>();List<int> w=new List<int>();w.push(60);w.push(500);w.push(4000);w.push(30000);for(int i=0;i<4;i+=1){q.push(Q_ONE-q_exp(-q_mul(2*O_PI,q_int(w[i]))/rate));}
     // 2.9e-5 x sqrt(times a second) / radius for each metre
     return new Walls{hold:q_mul(q_div(q_mul(qn(29,1000000),long_),across/2),q_mul(qn(4565,10),qn(56419,100000))),follow:new List<int>(4,0),quick:q};}
 // A length of tube, as sound on its way: put in at one end, comes out later at the other.
@@ -33,14 +33,14 @@ export struct Way { List<int> l;int now;int whole;int part;Walls w;
     int out(){int m=self.l.len()-1;int a=self.l[(self.now-self.whole)&m];int b=self.l[(self.now-self.whole-1)&m];return self.w.past(a+o_times(b-a,self.part));}
     void in_(int x){self.l[self.now&(self.l.len()-1)]=x;self.now+=1;}
 }
-export Way way(int across,int long_){int d=q_mul(q_div(long_,q_int(SOUND)),q_int(O_RATE))-Q_ONE;int n=64;for(int i=0;i<12;i+=1){if(n<d/Q_ONE+8){n=n*2;}}return new Way{l:new List<int>(n,0),now:n,whole:d/Q_ONE,part:d%Q_ONE,w:walls(across,long_)};}
+export Way way(int across,int long_,int rate){int d=q_mul(q_div(long_,q_int(SOUND)),q_int(rate))-Q_ONE;int n=64;for(int i=0;i<12;i+=1){if(n<d/Q_ONE+8){n=n*2;}}return new Way{l:new List<int>(n,0),now:n,whole:d/Q_ONE,part:d%Q_ONE,w:walls(across,long_,rate)};}
 // The open end of a tube: the air just outside has weight, and what it sends off is gone (Levine and Schwinger, 1948, in the simple form of a weight beside a loss).
 // `narrow`: the tube's opening over this one's. Pressures at the opening for each metre a second in the tube.
 export struct Open_ { int loss;int slow;int held;int out;
     int meets(int press2,int own){int o=q_div(press2+o_times(self.loss,self.held),own+self.loss);int p=o_times(self.loss,o-self.held);self.held+=o_times(p,self.slow);self.out=o;return p;}            // press2: twice the wave that comes; own: what the tube itself asks
 }
-export Open_ open_(int area,int narrow){int r=q_sqrt(q_div(area,O_PI));int loss=q_mul(q_mul(qn(1504,1000),AIR),narrow);int weight=q_mul(q_mul(qn(6133,10000),r),narrow);
-    int step=q_div(q_mul3(qn(1504,1000),q_int(SOUND),Q_ONE),q_mul(q_mul(qn(6133,10000),r),q_int(O_RATE)));                    // how fast the weight gives way, in a step
-    return new Open_{loss:q_div(loss,Q_ONE+step),slow:q_div(q_int(1000),q_mul(q_mul(HEAVY,weight),q_int(O_RATE))),held:0,out:0};}
+export Open_ open_(int area,int narrow,int rate){int r=q_sqrt(q_div(area,O_PI));int loss=q_mul(q_mul(qn(1504,1000),AIR),narrow);int weight=q_mul(q_mul(qn(6133,10000),r),narrow);
+    int step=q_div(q_mul3(qn(1504,1000),q_int(SOUND),Q_ONE),q_mul(q_mul(qn(6133,10000),r),q_int(rate)));                    // how fast the weight gives way, in a step
+    return new Open_{loss:q_div(loss,Q_ONE+step),slow:q_div(q_int(1000),q_mul(q_mul(HEAVY,weight),q_int(rate))),held:0,out:0};}
 // A key: how open its valve is `at` steps after it goes down, when it is let up after `long_`. The wind behind it follows in 2 thousandths of a second.
 export int valve(int at,int opens,int long_){int x=qn(q_clamp(at,0,opens),opens);if(at>=long_){x=Q_ONE-qn(q_min(at-long_,opens),opens);}return o_times(o_times(x,x),3*Q_ONE-2*x);}

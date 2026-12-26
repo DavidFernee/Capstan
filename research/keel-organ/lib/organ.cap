@@ -1,0 +1,48 @@
+// Keel organ: organ. The whole instrument, for a player: hands and feet move keys, the keys open pipes, and the pipes share the wind.
+//
+//   Organ o=lewis_organ(0,1);  o.draw(DIAPASON,true);        a stop out or in
+//   o.coupled=true;                                       the pedals play the Great's stops as well as their own
+//   o.key(false,60,millimetres);                          how far down a key is now: false the Great, true the pedals
+//   o.run(four);                                          the next thousandth of a second: 48 numbers added to each of four lists, pascals at a metre from four parts of the case
+//   heard(four,1)  (place.cap)                            what that is in the church
+//
+// THE ACTION. A key goes down 10 mm (a pedal 14). About a third of the way it makes a contact, as in the present electric action, and a magnet and a small bellows open the pipe a moment later; it lets go a little higher than it took.
+// So how hard a key is struck changes nothing, but when it passes that point does, and a key half held down can stay silent. SUPPOSED: these distances, and 28 thousandths of a second from contact to pipe. St Petri's keys pull the pipes open by rods and wires, which is not made yet: its keys work as St Paul's do.
+// A pipe is first made and cut to its note when it is first wanted. The pipes stand on one or two winds (St Paul's reeds have their own), each with its bellows; every pipe that sounds takes wind from it, and each hears it dip.
+export const int CONTACT=35;export const int LETS_GO=28;const int LATE=28;                                         // tenths of a millimetre; thousandths of a second
+export struct Pipe { int stop;int key;Rank own;Voiced v;Flue? f;Reed? g;bool wanted;int from;int open;int idle;bool sounds;bool ours;int place;int apart;List<int> late;int now;List<int> mouth;List<int> top; }
+export struct Key { bool feet;int note;bool down; }
+export struct Organ { Plan plan;List<bool> out;List<Key> keys;List<Pipe> pipes;Bellows flues;Bellows reeds;int ms;int share;int shares;int lowest;bool coupled;string wrong;
+    void draw(int stop,bool out){self.out[stop]=out;self.settle();}
+    void key(bool feet,int note,int tenths){for(int i=0;i<self.keys.len();i+=1){Key k=self.keys[i];if(k.feet==feet&&k.note==note){bool was=k.down;if(tenths>=CONTACT){k.down=true;}else if(tenths<LETS_GO){k.down=false;}if(was!=k.down){self.settle();}return;}}
+        if(tenths>=CONTACT){int high=self.plan.high;if(feet){high=self.plan.feet_high;}if(note<self.plan.low||note>high){return;}self.keys.push(new Key{feet:feet,note:note,down:true});self.settle();}}
+    // Which pipes should be sounding, now that a key or a stop has moved.
+    void settle(){List<bool> on=new List<bool>();for(int i=0;i<self.pipes.len();i+=1){on.push(false);}
+        for(int i=0;i<self.keys.len();i+=1){Key k=self.keys[i];if(!k.down){continue;}for(int s=0;s<self.out.len();s+=1){bool feet=self.plan.stops[s].feet;if(!self.out[s]||(feet&&!k.feet)||(!feet&&k.feet&&!self.coupled)){continue;}
+                List<Rank> r=self.plan.sounds(s,k.note);for(int j=0;j<r.len();j+=1){int at=self.find(r[j],s,k.note);if(at<on.len()){on[at]=true;}else{on.push(true);}}}}
+        for(int i=0;i<self.pipes.len();i+=1){Pipe p=self.pipes[i];if(p.wanted!=on[i]){p.wanted=on[i];p.from=self.ms+LATE+i%5;}}}
+    int find(Rank r,int stop,int key){int like=-1;int kind=r.f.kind;bool ours=(r.note/100*5+r.less+kind+8)%self.shares==self.share;
+        for(int i=0;i<self.pipes.len();i+=1){Pipe p=self.pipes[i];Rank o=p.own;if(o.f.kind==kind&&o.note==r.note&&o.less==r.less&&o.pitch==r.pitch&&o.f.two==r.f.two){if(p.ours){like=i;}if(p.stop==stop&&p.key==key){return i;}}}
+        Voiced v=roughly(r);if(ours){if(like>=0){v=self.pipes[like].v;}else{v=voiced(r);if(!v.ok&&self.wrong==""){self.wrong=$"a pipe that will not speak: {self.plan.stops[stop].name} {key}";}}}
+        int seed=(key*31+r.less+r.note/100*7+stop*13+8)*7919;int long_=v.long_+q_mul(v.long_,qn(seed/7919%5-2,3000));                                                       // no two pipes are tuned quite alike: up to a hundredth of a semitone or so
+        Flue? f=none;Reed? g=none;if(kind==REED){g=reed(v.t,long_,v.wind,seed);}else{f=flue(v.s,long_,v.wind,seed);}
+        int place=r.note/100%2;if(kind==REED||r.note<4000){place+=2;}int apart=0;if(kind!=REED){apart=q_to(q_mul(q_div(v.long_,q_int(SOUND)),q_int(O_RATE/2)),1)*(30+seed%40)/100;}                 // the top of a tube is not where its mouth is, so its sound comes a little apart
+        Pipe p=new Pipe{stop:stop,key:key,own:r,v:v,f:f,g:g,wanted:false,from:0,open:0,idle:0,sounds:false,ours:ours,place:place,apart:apart,late:new List<int>(apart+1,0),now:0,mouth:new List<int>(6,0),top:new List<int>(6,0)};self.pipes.push(p);return self.pipes.len()-1;}
+    // A thousandth of a second: twelve steps of the wind, eight of the pipes in each.
+    void run(List<List<int>> four){int base=four[0].len();for(int k=0;k<4;k+=1){for(int i=0;i<48;i+=1){four[k].push(0);}}List<Pipe> on=new List<Pipe>();for(int i=0;i<self.pipes.len();i+=1){Pipe p=self.pipes[i];if(p.wanted&&self.ms>=p.from){p.sounds=true;}if(p.sounds){on.push(p);}}
+        for(int w=0;w<12;w+=1){int used=0;int blown=0;
+            for(int i=0;i<on.len();i+=1){Pipe p=on[i];bool up=p.wanted;if(self.ms<p.from){up=!up;}int way=0;if(up){way=Q_ONE/100;}else{way=-Q_ONE/100;}p.open=q_clamp(p.open+way,0,Q_ONE);int o=o_times(o_times(p.open,p.open),3*Q_ONE-2*p.open);              // the pipe's own valve takes 8 thousandths
+                int kpa=self.flues.chest;if(p.own.f.box==1){kpa=self.reeds.chest;}int part=o_times(o,q_sqrt(q_max(q_div(kpa,p.v.wind),0)));
+                if(let f=p.f){used+=q_mul(f.takes,part);if(p.ours){f.wind=kpa;List<int> to=four[p.place];for(int s=0;s<8;s+=1){f.step(o);p.mouth.push(f.from_mouth);p.top.push(f.from_top);if(s%2==1){int at=base+w*4+s/2;to[at]=to[at]+halved(p.mouth);int q=halved(p.top);p.late[p.now]=q;p.now=(p.now+1)%p.late.len();to[at]=to[at]+p.late[p.now];}}}}
+                if(let g=p.g){int more=q_mul(g.takes,part);if(p.own.f.box==1){blown+=more;}else{used+=more;}if(p.ours){g.wind=kpa;List<int> to=four[p.place];for(int s=0;s<8;s+=1){g.step(o);p.top.push(g.from_top);if(s%2==1){int at=base+w*4+s/2;to[at]=to[at]+halved(p.top);}}}}
+                if(p.open==0&&!up){p.idle+=1;}else{p.idle=0;}}
+            self.flues.step(used);self.reeds.step(blown);self.lowest=q_min(self.lowest,self.flues.chest);}
+        for(int i=0;i<on.len();i+=1){Pipe p=on[i];if(p.ours){p.top=last_of(p.top);if(p.own.f.kind!=REED){p.mouth=last_of(p.mouth);}}if(!p.wanted&&p.idle>3600+q_to(q_div(q_int(240000),p.own.pitch),1)){p.sounds=false;p.idle=0;}}
+        self.ms+=1;}
+}
+List<int> last_of(List<int> l){List<int> o=new List<int>();for(int i=l.len()-6;i<l.len();i+=1){o.push(l[i]);}return o;}
+// Every second step, with what lies above 24,000 a second taken out first.
+int halved(List<int> l){int n=l.len();return l[n-4]/2+(l[n-5]+l[n-3])*9/32-(l[n-7]+l[n-1])/32;}
+// `share` of `shares`: only some of the pipes are worked out, though all take wind, so that several programs can work at once. Sounds add.
+export Organ organ(Plan p,int share,int shares){int flues=Q_ONE;int reeds=Q_ONE;for(int i=0;i<p.stops.len();i+=1){Family f=p.stops[i].f;if(f.box==0){flues=f.wind;}else{reeds=f.wind;}}
+    return new Organ{plan:p,out:new List<bool>(p.stops.len(),false),keys:new List<Key>(),pipes:new List<Pipe>(),flues:bellows(flues),reeds:bellows(reeds),ms:0,share:share,shares:shares,lowest:Q_ONE*4,coupled:false,wrong:""};}

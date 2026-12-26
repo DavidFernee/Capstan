@@ -14,10 +14,10 @@ const string RIDES="200 264 304 325 349 361 370 378 387 398 411 425 440 470 499 
 export List<int> o_numbers(string s){List<int> l=new List<int>();int n=0;bool some=false;for(int i=0;i<=s.len();i+=1){if(i<s.len()&&s.at(i)!=32){n=n*10+s.at(i)-48;some=true;}else if(some){l.push(n);n=0;some=false;}}return l;}
 int between(List<int> x,List<int> y,int at,int past){for(int i=1;i<x.len();i+=1){if(at<x[i]){return y[i-1]+q_mul(y[i]-y[i-1],q_div(at-x[i-1],x[i]-x[i-1]));}}return past;}
 export struct Jet { List<int> counts;int wide;int slows;int speed; }      // wide: half the jet's width at the lip, metres; slows: its speed there, parts of the flue's
-export Jet jet(int cut,int flue,int speed,int grows){
+export Jet jet(int cut,int flue,int speed,int grows,int all){
     List<int> bys=o_numbers(BY);List<int> gs=o_numbers(GROWS);List<int> rs=o_numbers(RIDES);for(int i=0;i<bys.len();i+=1){bys[i]=qn(bys[i],1000);gs[i]=q_mul(qn(gs[i],10000),grows);rs[i]=qn(rs[i],1000);}
     // From 0 to 24,000 a second, `half` steps; the answer is gone before the time these can tell apart is over.
-    int rate=O_RATE/EACH;int n=512;if(cut>qn(13,1000)){n=1024;}if(cut>qn(30,1000)){n=2048;}int half=n/2;List<int> re=new List<int>();List<int> im=new List<int>();int step=cut/PLACES;
+    int rate=all/EACH;int n=512;if(cut>qn(13,1000)){n=1024;}if(cut>qn(30,1000)){n=2048;}int half=n/2;List<int> re=new List<int>();List<int> im=new List<int>();int step=cut/PLACES;
     List<int> wides=new List<int>();List<int> slow=new List<int>();for(int k=0;k<PLACES;k+=1){int u=slowed(step*k+step/2,flue);slow.push(q_mul(u,speed));wides.push(q_div(q_mul(flue,qn(4,10)),q_mul(u,u)));}
     for(int i=0;i<half;i+=1){int f=q_div(q_int(rate)*i,q_int(n));if(i==0){re.push(0);im.push(0);continue;}int w=q_mul(2*O_PI,f);int up=0;int late=0;
         for(int k=0;k<PLACES;k+=1){int s=q_div(q_mul(w,wides[k]),slow[k]);up+=q_mul(q_div(between(bys,gs,s,-Q_ONE/10),wides[k]),step);late+=q_mul(q_div(w,q_mul(between(bys,rs,s,qn(660,1000)),slow[k])),step);}
