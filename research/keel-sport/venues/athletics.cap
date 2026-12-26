@@ -4,10 +4,13 @@
 //
 // Axes: x along the straights, +z the side of the main stand and the finish straight, races run towards greatest x along it. Pieces run from the end where x is greatest towards greatest z: 180 is the middle of the main stand.
 // No ground carries a sponsor's name or mark.
-export const int TRACKS=1;
-export Stadium athletics_ground(int _i){return lakeside();}
-export int track_seats_said(int _i){return 7400;}
-void view_(Stadium a,string name,int kind,P3 eye,P3 aim,int fov,int i){a.cams.push(new Station{name:name,kind:kind,eye:eye,aim:aim,fov:fov,iris:0,round_:i});}
+// 0 Lakeside, Melbourne; 1 Sydney; 2 Brisbane; 3 Perth; 4 Adelaide; 5 Canberra; 6 Hobart: 1 to 6 are in venues/tracks.
+export const int TRACKS=7;
+export Stadium athletics_ground(int i){if(i==1){return homebush_();}if(i==2){return nathan_();}if(i==3){return claremont_();}if(i==4){return mile_end_();}if(i==5){return bruce_();}if(i==6){return queens_domain_();}return lakeside();}
+// What is published: how many seats, and how many of each thousand are under a roof; -1 where nobody says.
+export int track_seats_said(int i){List<int> l=new List<int>();l.push(7400);l.push(5000);l.push(48500);l.push(1971);l.push(1200);l.push(700);l.push(-1);return l[i];}
+export int track_cover_said(int i){if(i==1){return 500;}if(i==4||i==5||i==6){return 1000;}return -1;}
+export void view_(Stadium a,string name,int kind,P3 eye,P3 aim,int fov,int i){a.cams.push(new Station{name:name,kind:kind,eye:eye,aim:aim,fov:fov,iris:0,round_:i});}
 // LAKESIDE STADIUM, Albert Park, Melbourne. Published: 37 deg 50 min 25 s south, 144 deg 57 min 54 s east; 12,000 people, 7,400 of them seated; eight lanes and ten on the straights, relaid in 2020; a grass football pitch in the middle; four long
 // jump pits, four for the pole vault, two high jumps, two shot circles, one each for discus and hammer, two javelin runways, a water jump outside the track; a warm-up track of six lanes behind the back straight's stand (Wikipedia; aths.au). The
 // main stand, a new northern stand of 2010-11, terraces at both ends (Austadiums); the two stands face each other (South Melbourne FC); at the eastern end the stand of 1926 by Clegg and Morrow, lopsided, with ornamental gables and ridge
@@ -34,4 +37,4 @@ export void old_stand(Soup s,int x,int z){int long_=46000;int deep=15000;int eav
     for(int k=0;k<3;k+=1){int w=z-long_/2+11000+k*12000;box(s,PLASTER,cream,p3(x+deep/2,ridge+500,w),900,700,1500);box(s,PLASTER,tile,p3(x+deep/2,ridge+1300,w),1250,130,1850);}
     for(int f=0;f<2;f+=1){for(int k=0;k<9;k+=1){box(s,GLASS,0x2A343A,p3(x+deep+20,2300+f*4300,z-long_/2+3000+k*5000),40,900,700);}}}
 // All that stands on the field and round it, beside what the stadium raises itself.
-export Soup beside_track(Stadium a){Soup s=athletics_things(a.t);cage_round(s,61500,-17000,1990);high_jump(s,66000,15500,1,2000);high_jump(s,66000,2500,1,1750);old_stand(s,113500,-4000);return s;}
+export Soup beside_track(Stadium a){Soup s=athletics_things(a.t);cage_round(s,61500,-17000,1990);high_jump(s,66000,15500,1,2000);high_jump(s,66000,2500,1,1750);if(a.name=="Lakeside Stadium"){old_stand(s,113500,-4000);}if(a.name=="Sydney Olympic Park"){two_masts_(s,a);}return s;}

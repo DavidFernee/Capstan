@@ -7,4 +7,5 @@
   They long jump too, from three steps to eighteen, off a leg with a muscle, a tendon, a heel and a calf: one number is fitted and the rest is held beside jumpers who were measured.
   And they put the shot, from a stand and after a glide: the strength of a throw set on baseball pitchers, less the work of lifting the thrower and the shot, sends it about as fast as world class men were measured to, with nothing fitted to a shot.
 - Keel has running tracks (`research/keel-sport/lib/track`): 400 m round lane one, every stagger right to a few millimetres, with runways, pits, circles, a cage and high jump beds; and
-  Lakeside Stadium in Melbourne (`venues/athletics`), described from what is published, with what is supposed said. Turf can go up to a track's kerb.
+  Lakeside Stadium in Melbourne (`venues/athletics`) and the main athletics grounds of Sydney, Brisbane, Perth, Adelaide, Canberra and Hobart (`venues/tracks`),
+  described from what is published, with what is supposed said. Turf can go up to a track's kerb.
