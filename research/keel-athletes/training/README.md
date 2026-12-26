@@ -42,6 +42,10 @@ Papers marked "(not read in full)" were read as an abstract, or as a summary of 
 | Tired players sprint more slowly but keep most of their foot speed in a kick | [Coventry 2015](https://doi.org/10.1080/02640414.2014.1003582) (not read in full) |
 | A professional man's foot at the ball: 26.5 m/s, spread 2.5. A professional woman's: 18.9, spread 1.2 | [Peacock 2017](https://doi.org/10.1080/02640414.2016.1266015) (not read in full); women, 15 professionals, [Cust 2019](https://doi.org/10.5220/0008066300320037) |
 | Fast bowling: men 34.9 m/s, spread 1.7; women 27.9, spread 1.4 | [Felton 2019](https://doi.org/10.1080/02640414.2018.1522700) |
+| How a squad differs: 22 women of one AFLW club, 169.8 cm (spread 6.7), 66.0 kg (6.7), 20.5% fat (4.2), scanned without the head | [McCaskie 2022](https://doi.org/10.3389/fspor.2022.963946), found through PubMed |
+| 23 men of one AFL club, aged 21 and over: 187.4 cm (6.7), 86.1 kg (7.6), 11.1% fat (2.0) | [Veale 2010](https://doi.org/10.1123/ijspp.5.4.509), found through PubMed |
+
+**No two alike.** `born` decides how tall somebody is, how heavy they begin, how broad their shoulders and hips are and how long their legs, how well they take to lifting, and how lean they settle when they train. The last is theirs from birth: two women who do the same week for years can end at 15% and 26% fat, and both have earned it. Eighty four women and eighty four men, twelve in each place on a football ground, come out with the means and the spreads of the two squads above, and the checks hold them there. Of the women's lean weight only the soft part was measured, 47.6 kg; here it is their weight less their fat, 52.5. The spreads in shoulder, hip and leg are by eye. A long leg takes longer to come round, so a very tall man no longer outruns everybody.
 
 **Fitted, and then predicted.** Three numbers were set so that men kick, bowl and serve as fast as was measured. Nothing was set for women. What comes out for them is a kick of 19.9 m/s where 18.9 was measured, and a ball bowled at 28.7 m/s where 27.9 was measured. Both are inside one spread, and both are on the high side.
 
@@ -62,7 +66,13 @@ Every blow has a breath in it. They breathe in while they get ready, stop a quar
 | A grunt adds 3.8% to the speed of a tennis ball and 9% to the force of a kick | [Tennis, J Strength Cond Res 28(7), 2014](https://umimpact.umt.edu/en/publications/grunting-in-tennis-increases-ball-velocity-but-not-oxygen-cost/) (not read in full), ten players; [Sinnett 2018](https://doi.org/10.1371/journal.pone.0192939), 20 fighters; both found on the web |
 | Breathing is back to rest two to four minutes after hard climbing | [Callender 2021](https://doi.org/10.1139/apnm-2020-0566) (not read in full), 11 climbers, found through PubMed |
 
-**Chosen here, not published.** That a firm breath is worth 3.8% of a blow: a grunt was measured, not a held breath. How deep the breath before a kick is; how much of it somebody out of breath can spare; and how slowly breathing follows the work. The size of the lungs comes from height, age and sex by the usual European sums of 1993, as a [later paper's table](https://pmc.ncbi.nlm.nih.gov/articles/PMC6016162/table/tab1) prints them; the 1993 paper itself was not read.
+**Chosen here, not published.** That a firm breath is worth 3.8% of a blow: a grunt was measured, not a held breath. How deep the breath before a kick is; how much of it somebody out of breath can spare; and how slowly breathing follows the work. The size of the lungs is not kept here: it is `lungs_of` in `lib/breath`, the same lungs the chest and belly are drawn by, so there is one figure for a person and not two.
+
+```
+Breath w=breath_of(p,d,e);     // when and how deep
+w.fills(a.lungs,ms);           // an Athlete or a Borne: the pose after this is drawn with that much air in it
+r.breathes(w.air(ms));         // or straight onto a Rig, for a pose from Played
+```
 
 ## What it does not do well
 
