@@ -25,6 +25,14 @@ export struct Pin { int front;int thick;int r;
     // Where the hand is that lays the line there: further out, over the head and under the tail.
     P3 laying(int turn){int side=1;if(turn>ALL_ON){side=-1;}int c=m_cos(turn*2);return p3(105*m_sin(turn*2)*side/16384,300*m_cos(turn)/16384,-100-self.front/2-self.r*8+(130+self.front/2)*c/16384);}
 }
+// THE PIN itself, one for every ship. Its handle swells from a shoulder wider than the hole to a rounded top, so that it sits on the board and cannot drop through; below the shoulder a straight shank goes down through the hole. After
+// somebody who sails in a square-rigger, who says that pins have a rounded top for that reason; the sizes are by eye. Rows from the tail up: how far above the top of the board, and half as thick there as it is, in tenths of a mm.
+export const List<int> PIN_UP_FROM_BOARD=pin_row_("-2300 -2290 -2240 -300 0 0 250 900 1400 1620 1770 1870 1910 1920");
+export const List<int> PIN_HALF=pin_row_("0 60 95 118 122 200 206 226 245 241 206 142 70 0");
+export const int PIN_HOLE=140;                      // half as wide as the hole in the board, tenths of a mm
+List<int> pin_row_(string s){List<int> l=new List<int>();int n=0;bool less=false;bool any=false;for(int i=0;i<=s.len();i+=1){if(i==s.len()||s.at(i)==32){if(any){if(less){n=0-n;}l.push(n);}n=0;less=false;any=false;}else if(s.at(i)==45){less=true;}else{n=n*10+s.at(i)-48;any=true;}}return l;}
+// Half as thick as the pin is, so far above the top of the board, both in tenths of a mm; the wider of the two at the shoulder.
+export int pin_half(int up){int best=0;for(int i=0;i+1<PIN_HALF.len();i+=1){int a=PIN_UP_FROM_BOARD[i];int b=PIN_UP_FROM_BOARD[i+1];if(up<a||up>b){continue;}int r=m_max(PIN_HALF[i],PIN_HALF[i+1]);if(b>a){r=PIN_HALF[i]+(PIN_HALF[i+1]-PIN_HALF[i])*(up-a)/(b-a);}best=m_max(best,r);}return best;}
 export Pin belaying_at(int front,int thick,int r){return new Pin{front:front,thick:thick,r:r};}
 export struct Belayed { int stage;int turns;int out;List<P3> rope;List<P3> coil;P3 left;P3 right;P3 left_palm;P3 right_palm;int left_shut;int right_shut; }       // turns: thousandths of a turn on the pin; rope: from aloft to its end; coil: LOOP_POINTS places a loop; palms: which way they face, 16384 long; shut: of 1024
 export const int LOOP_POINTS=13;
@@ -66,6 +74,6 @@ export struct Belaying { Pin pin;P3 from;int tail;int out_from;int out_to;int sp
         P3 lp=p3(-16384,0,0);P3 rp=p3(16384,0,0);if(k!=WORKS_LINE&&holds){rp=p_unit(p3(0-h.right.x,0-h.right.y,m_max(0-h.right.z,30)));}int on=(turn-IN_FRONT)*1000/4096;if(k==WORKS_LINE){on=0;}return new Belayed{stage:k,turns:on,out:out,rope:l,coil:c,left:h.left,right:h.right,left_palm:lp,right_palm:rp,left_shut:h.left_shut,right_shut:h.right_shut};}
     string reads(int t){int k=self.stage_at(t);if(k==COIL_OFF){return "takes the coil off the pin";}if(k==LOCK_OFF){return "pulls the locking turn off";}if(k==TURNS_OFF){return "unwinds the three turns";}if(k==WORKS_LINE){if(self.out_to<self.out_from){return "hauls";}return "eases";}if(k==TURNS_ON){return "puts three turns on";}if(k==LOCK_ON){return "locks it";}if(k==COILS_DOWN){return "coils the rope";}return "hangs the coil";}
 }
-const int HOLDS_FOR=420;const int HOLD_AGAIN=700;const int LOWEST_HOLD=330;const int HAND_MOVES=60;const int ROUND_STEP=256;       // mm a hand goes with the line, and until it holds again, as keel-k7's lib/people/linework has it; the lowest a hand takes the line above the pin
+const int HOLDS_FOR=420;const int HOLD_AGAIN=700;const int LOWEST_HOLD=330;const int HAND_MOVES=60;const int ROUND_STEP=128;       // mm a hand goes with the line, and until it holds again, as keel-k7's lib/people/linework has it; the lowest a hand takes the line above the pin
 void sags_(List<P3> l,P3 a,P3 b){for(int i=1;i<=6;i+=1){P3 q=p_mix(a,b,i,6);l.push(p3(a.x+(b.x-a.x)*i*i/36,q.y,a.z+(b.z-a.z)*i*i/36));}}
 export Belaying belaying(Pin pin,P3 from,int tail,int out_from,int out_to,int speed){Belaying w=new Belaying{pin:pin,from:from,tail:tail,out_from:out_from,out_to:out_to,speed:speed,ends:new List<int>(),lasts:0};int t=0;for(int k=0;k<8;k+=1){int d=0;if(k<3){d=TAKES[k];}else if(k==WORKS_LINE){d=m_max(m_abs(out_to-out_from)*100/m_max(speed,1),1);}else if(k<6){d=TAKES[k-1];}else if(k==COILS_DOWN){d=w.loops_(out_to)*A_LOOP;}else{d=TAKES[5];}t+=d;w.ends.push(t);}w.lasts=t;return w;}

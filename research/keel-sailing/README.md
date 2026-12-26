@@ -24,7 +24,7 @@ Run `check.sh` after `make native`. It takes about four minutes on four cores.
 | `lib/crew_aboard` | Four people on the keelboat: winches, headsail, two reefs, spinnaker set, gybed and dropped, broach and recovery |
 | `lib/errands` | The keelboat goes back for somebody overboard, picks up a mooring, or anchors and falls back on her chain |
 | `lib/berths` | Where a body is at each of eight jobs, with hands on the tiller, sheet, rope, wheel, sail, winch or halyard |
-| `lib/belaying` | A line on a belaying pin: the coil off, the locking turn off, three turns unwound, the line worked, three turns on and locked, the rope coiled and hung. Whole numbers and no body, so any ship can load it with `$BELAYS` |
+| `lib/belaying` | A line on a belaying pin: the coil off, the locking turn off, three turns unwound, the line worked, three turns on and locked, the rope coiled and hung. Also the pin itself, turned with a rounded top and a shoulder wider than the hole in the board. Whole numbers and no body, so any ship can load it with `$BELAYS` |
 | `lib/ratlines`, `lib/gaskets`, `lib/clips` | Going aloft: which hand and foot is where on the shrouds, along the foot rope to each gasket to cast off or make fast, and what each safety lanyard is clipped to. Taken over from Enterprize's crew (`research/keel-k7`), whole numbers, no body, for any ship |
 | `lib/up_the_ratlines` | Somebody's body doing the first two |
 | `lib/at_the_pin` | Somebody's body doing that |
