@@ -19,7 +19,7 @@ bool soon_hers_(Her h,int i){for(int k=0;k<h.spans.len();k+=1){if(i>=h.spans[k].
 P3 one_way_(Stance p,int s,int k){P3 v=p.w(s,k);return one_long(p3(v.x*1000,v.y*1000,v.z*1000));}
 const int ARM_WAYS_=8;                                                        // upper arm, forearm, hand and palm, left and right
 export void gives_way_(Tape t,List<Her> all_){int n=t.many;BodyLimits seen=body_limits();List<BodyRod> posts=new List<BodyRod>();for(int e=0;e<2;e+=1){P3 f=in_mm_(goalpost(e).foot);posts.push(new BodyRod{a:p3(f.x*PER_MM,0,f.z*PER_MM),b:p3(f.x*PER_MM,POST_HIGH*PER_MM,f.z*PER_MM),rad:POST_WIDE/2*PER_MM});}
-    List<List<bool>> looks=new List<List<bool>>();for(int w=0;w<all_.len();w+=1){elbows_out_(t,all_[w]);looks.push(new List<bool>(n,false));}
+    List<List<bool>> looks=new List<List<bool>>();for(int w=0;w<all_.len();w+=1){heads_back_(t,all_[w]);elbows_out_(t,all_[w]);looks.push(new List<bool>(n,false));}
     for(int go=0;go<GOES_ROUND_;go+=1){List<List<P3>> off=new List<List<P3>>();for(int w=0;w<all_.len();w+=1){off.push(new List<P3>());}
         for(int i=0;i<n;i+=1){List<List<BodyRod>> rods=new List<List<BodyRod>>();for(int w=0;w<all_.len();w+=1){rods.push(body_rods_of(all_[w].b,boned(all_[w].b,all_[w].l[i])));}
             P3 at_=t.ten[m_min(i*4,t.ten.len()-1)];BodyRod ball=new BodyRod{a:at_,b:at_,rad:NB_RAD*PER_MM};
@@ -34,6 +34,14 @@ export void gives_way_(Tape t,List<Her> all_){int n=t.many;BodyLimits seen=body_
         for(int w=0;w<all_.len();w+=1){Her h=all_[w];looks[w]=new List<bool>(n,false);for(int k=0;k<ARM_WAYS_;k+=1){List<P3> felt_=new List<P3>();for(int i=0;i<n;i+=1){P3 most=p3(0,0,0);for(int j=-FELT_FOR_;j<=FELT_FOR_;j+=1){int e=i+j;if(e<0||e>=n){continue;}int by=1024-j*j*1024/((FELT_FOR_+1)*(FELT_FOR_+1));P3 v=off[w][e*ARM_WAYS_+k];most=longer_of_(most,p3(v.x*by/1024,v.y*by/1024,v.z*by/1024));}felt_.push(most);}
                 for(int i=0;i<n;i+=1){if(on_it_(t,h,i)){continue;}P3 a=felt_[m_max(i-1,0)];P3 c=felt_[i];P3 e=felt_[m_min(i+1,n-1)];P3 v=p3((a.x+2*c.x+e.x)/4,(a.y+2*c.y+e.y)/4,(a.z+2*c.z+e.z)/4);if(v.x==0&&v.y==0&&v.z==0){continue;}looks[w][i]=true;P3 was=one_way_(h.l[i],k/4,k%4);P3 u=one_long(both_of_(was,v));h.l[i].way_(k/4,k%4,u.x>>10,u.y>>10,u.z>>10);}}}}
     for(int w=0;w<all_.len();w+=1){Her h=all_[w];for(int i=0;i<n;i+=1){if(!on_it_(t,h,i)){h.l[i]=hips_kept_(h.b,h.l[i],within_limits(h.b,h.l[i],false,false,seen));}}}}
+// A ball held up by the forehead: her head goes back or round from it, as far as that takes, and comes back slowly.
+const int NEAR_HER_HEAD=6;const int HEAD_GOES=3;const int MOST_BACK=10;       // mm it may be in her hair; degrees at a time; times
+void heads_back_(Tape t,Her h){int n=t.many;List<int> back=new List<int>(n,0);List<int> round_=new List<int>(n,0);bool any=false;for(int i=0;i<n;i+=1){if(!holds_(h.spans,i)&&!touches_it_(t,h.who,i)){continue;}P3 at_=t.ten[m_min(i*4,t.ten.len()-1)];BodyRod ball=new BodyRod{a:at_,b:at_,rad:NB_RAD*PER_MM};int least=in_her_head_(h,i,ball,0,0);if(least<=NEAR_HER_HEAD){continue;}
+        for(int k=1;k<=MOST_BACK&&least>NEAR_HER_HEAD;k+=1){for(int w=0;w<4;w+=1){int a=(1-w%2*2)*k*HEAD_GOES;int up=a;int by=0;if(w>1){up=0;by=a;}int deep=in_her_head_(h,i,ball,up,by);if(deep<least){least=deep;back[i]=up;round_[i]=by;any=true;}}}}
+    if(!any){return;}turned_(h,back,HEAD_PITCH);turned_(h,round_,HEAD_YAW);}
+const int HEAD_YAW=9;const int HEAD_PITCH=10;
+int in_her_head_(Her h,int i,BodyRod ball,int up,int by){Stance p=stance_between(h.l[i],h.l[i],0,1);p.n[HEAD_PITCH]=p.n[HEAD_PITCH]+up;p.n[HEAD_YAW]=p.n[HEAD_YAW]+by;return deep_in(body_rods_of(h.b,boned(h.b,p))[4],ball)/PER_MM;}
+void turned_(Her h,List<int> off,int which){int n=off.len();List<int> wide=new List<int>();for(int i=0;i<n;i+=1){int most=0;for(int j=-10;j<=10;j+=1){int v=off[m_clamp(i+j,0,n-1)]*(121-j*j)/121;if(m_abs(v)>m_abs(most)){most=v;}}wide.push(most);}for(int i=0;i<n;i+=1){int all_=0;for(int j=-2;j<=2;j+=1){all_+=wide[m_clamp(i+j,0,n-1)]*(3-m_abs(j));}h.l[i].n[which]=h.l[i].n[which]+all_/9;}}
 // Her legs and hips stay as her steps have them: a leg put right by itself would take a foot off the place it stands on.
 Stance hips_kept_(Physique b,Stance was,Stance p){for(int s=0;s<2;s+=1){for(int k=4;k<9;k+=1){if(k==7){continue;}P3 v=was.w(s,k);p.way_(s,k,v.x,v.y,v.z);}}hips_at_(b,p,boned(b,was).pelvis.o.y);return p;}
 // With the ball in her hands they stay on it, and only her elbows go: round the line from shoulder to wrist. Every place one could be is looked at through the whole of a hold, and the way taken is the one that is least in anything, least past where a joint stops and least of a swing, all told.

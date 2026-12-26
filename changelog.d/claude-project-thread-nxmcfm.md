@@ -7,3 +7,5 @@
   umpires follow the play, signal, and blow a whistle whose sound is worked out from the air in it.
   The page also plays seventeen training drills, and every drill is put through the training library's check for what no body
   can do. Arms give way to other players, the post and the ball.
+  Feet roll over the ball and bend at the toes, pivots turn about the ball of the foot, leaps rise and fall as things do, and
+  hair starts from points along the hairline.

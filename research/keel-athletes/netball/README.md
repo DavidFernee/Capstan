@@ -24,7 +24,7 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 | `lib/giving_way.cap` | the fourteen together: arms go round other people, the post and the ball, and nobody is past what a body can do (`../lib/limits.cap`) |
 | `lib/umpires.cap` | the two umpires, who go up and down the side lines and round behind the goals with the play, whistle, and signal what they gave |
 | `lib/drills.cap` | seventeen drills any netball side trains with, thrown and caught by the same players: passes in pairs, corner spry, lead, land and pivot, cross ball, box, arms over the pass, shoot and rebound, weave, dodge and drive, shadowing, intercept, shooting round the circle, centre pass play |
-| `lib/moving.cap` | those bodies as bones and turns, 93 bytes a moment, for a browser; and the ball, with its spin, every 10 ms |
+| `lib/moving.cap` | those bodies as bones and turns, 95 bytes a moment, for a browser; and the ball, with its spin, every 10 ms |
 | `web/` | a page that plays the drills and a match: arena, cameras, score |
 | `venues/arena.cap` | a netball floor, posts, rings and nets, laid in the arena Keel tennis describes |
 
@@ -32,7 +32,7 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 
 ## The page
 
-`web/make.sh OUT` makes everything the page needs: the fourteen players and two umpires from the shared Keel people as they are at that moment (bodies, faces, hair, hands), and the match. `people`, `moves` or `drills` after OUT makes only that. Run it again after the shared bodies improve and the page has the improvement; nothing of a body is kept here. What it makes, about 60 MB, is not in the repository. `web/crowd.py` makes the crowd's pictures.
+`web/make.sh OUT` makes everything the page needs: the fourteen players and two umpires from the shared Keel people as they are at that moment (bodies, faces, hair, hands), and the match. `people`, `moves` or `drills` after OUT makes only that. Run it again after the shared bodies improve and the page has the improvement; nothing of a body is kept here. What it makes, about 90 MB, is not in the repository. `web/crowd.py` makes the crowd's pictures.
 
 Capstan works out the match, the ball, the people and every movement. The page itself (`web/index.html`, `arena.js`, `figures.js`, `net.js`, `page.js`: WebGL 2 and no library) draws them, and works out two things of its own, how the cords of the two nets hang, stretch and swing as the ball goes through, and the sound of the ball on the floor and in hands, from how stiff a blown up ball is: it carries each body by its 64 bones, with two shadows, a glossy floor, a ball that squashes where it meets the floor, and cloth panels and letters drawn sharp at any distance. It keeps two of each player, one for near and one for far, and draws less when a computer is slow.
 
@@ -52,7 +52,7 @@ It is the same ball all quarter. When it goes out it rolls on or comes off the w
 
 ## Limits
 
-- `possible_drills` counts what `lib/possible.cap` says no body can do. In the seventeen drills together it finds 4, each under 4 cm (a thigh against a forearm, a forehead against a ball held overhead), and about 94 in 28 seconds of a match among sixteen people: a forearm brushing the other, a thigh too far out, a hard stop, sometimes an arm in somebody else or in a post.
+- `possible_drills` counts what `lib/possible.cap` says no body can do. In the seventeen drills together it finds 10: a shoulder three degrees past its stop, a thigh 24 mm into a forearm, a foot set down again a little aside, and four while a shooter steps round the circle, a thigh turned ten degrees too far among them; and 42 in 35 seconds of a match among sixteen people: feet of two players running side by side touching, stops up to a quarter harder than the floor allows, a forearm in the post.
 - A quarter has about 30 goals for both sides together, against 25 to 32 in the British Superleague, and shots go in about 83 times in a hundred, against 86 to 90. The two sides together lose the ball about 24 times a quarter, against 12 to 14: still too often. That is 48 quarters from different beginnings: 23 to 37 goals, 29 on average.
 - The match is decided by round pillars with reaching arms; the bodies follow it afterwards. So a hand sometimes meets the ball a little aside of where the pillar caught it, legs that run side by side can brush, and an elbow can swing faster than it should for a moment as a catch begins. `acted_checks` counts all of these.
 - In the page muscles do not bulge and flesh does not sway, though the shared bodies now can: the page moves skin by bones only. Faces do not change and nobody blinks. The crowd are flat pictures. The sounds are the umpires' whistle and the ball; nobody has compared either with real ones by ear. Shoes are silent.
