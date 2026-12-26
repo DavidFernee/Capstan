@@ -11,8 +11,8 @@ PHOTO="$BODY $N/lib/camera.cap $N/lib/paints.cap $N/lib/hide.cap $N/lib/belly.ca
 without() { kept_=""; for f in $PHOTO; do case " $1 " in *" $(basename "$f" .cap) "*) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
-MATCHES="$(without "likeness feeling tape outline anyone") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
-TRAINED="$(without "outline scenes anyone likeness crowd feeling tape oval") $N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/roles.cap"      # what training does to somebody, and what they can then do: in place of $PHOTO
+MATCHES="$(without "likeness feeling tape outline anyone touch") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+TRAINED="$(without "outline scenes anyone likeness crowd feeling tape oval touch") $N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/roles.cap"      # what training does to somebody, and what they can then do: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/roles.cap"                                # the same training on its own: after $LEAN_
 # People alone, for the largest programs: no furniture and no materials, which with hair and hands take a match past the compiler's limit on size.
 LEAN_=""; for f in $PHOTO; do case "$f" in */likeness.cap|research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap) ;; */darkroom.cap) LEAN_="$LEAN_ $N/lib/aside.cap";; *) LEAN_="$LEAN_ $f";; esac; done
