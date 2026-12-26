@@ -1,0 +1,28 @@
+// Keel library: core/crossing. Whether one thing goes through another: every edge of the first is followed through the triangles of the second, which
+// are sorted into half metre cells to begin with. With the tall ships thread's programs/tallship_clips.cap, from which it comes.
+const int MESH_CELL_=500;const int LONG_=110;const int TALL_=80;const int BROAD_=60;
+int cell_at(int x,int y,int z){return m_clamp(x/MESH_CELL_+LONG_/2,0,LONG_-1)+LONG_*(m_clamp(y/MESH_CELL_+8,0,TALL_-1)+TALL_*m_clamp(z/MESH_CELL_+BROAD_/2,0,BROAD_-1));}
+export struct Sifted { Soup s;List<int> first;List<int> next;List<int> which; }
+P3 corner_of(Soup s,int i,int c){return p3(s.t[i+3+c*5],s.t[i+4+c*5],s.t[i+5+c*5]);}
+export Sifted sifted(Soup s){
+    Sifted g=new Sifted{s:s,first:new List<int>(LONG_*TALL_*BROAD_,-1),next:new List<int>(),which:new List<int>()};
+    for(int i=0;i<s.t.len();i+=18){P3 a=corner_of(s,i,0);P3 b=corner_of(s,i,1);P3 c=corner_of(s,i,2);
+        int n=m_max(m_len(p_sub(a,b)),m_max(m_len(p_sub(b,c)),m_len(p_sub(a,c))))/200+1;int last=-1;
+        for(int u=0;u<=n;u+=1){int step=m_max(n-u,1)/m_min(m_max(n-u,1),4);for(int v=0;v<=n-u;v+=step){int k=cell_at(a.x+((b.x-a.x)*u+(c.x-a.x)*v)/n,a.y+((b.y-a.y)*u+(c.y-a.y)*v)/n,a.z+((b.z-a.z)*u+(c.z-a.z)*v)/n);if(k==last){continue;}last=k;g.next.push(g.first[k]);g.which.push(i);g.first[k]=g.which.len()-1;}}}
+    return g;
+}
+int six_volumes(P3 a,P3 b,P3 c){return a.x*(b.y*c.z-b.z*c.y)+a.y*(b.z*c.x-b.x*c.z)+a.z*(b.x*c.y-b.y*c.x);}
+bool pierces(P3 p,P3 q,P3 a,P3 b,P3 c){
+    P3 d=p_sub(q,p);P3 e=p_sub(a,p);P3 f=p_sub(b,p);P3 g=p_sub(c,p);int u=six_volumes(d,f,g);int v=six_volumes(d,g,e);int w=six_volumes(d,e,f);if(!((u>0&&v>0&&w>0)||(u<0&&v<0&&w<0))){return false;}
+    P3 n=p_cross(p_sub(b,a),p_sub(c,a));int one=n.x*e.x+n.y*e.y+n.z*e.z;P3 h=p_sub(a,q);int two=n.x*h.x+n.y*h.y+n.z*h.z;return (one>0&&two<0)||(one<0&&two>0);
+}
+// Where a line from a to b first goes through it: thousandths of the way, or -1.
+export int met_at(Sifted g,P3 a,P3 b){
+    int n=m_len(p_sub(b,a))/250+1;for(int k=0;k<n;k+=1){P3 p=p_mix(a,b,k,n);P3 q=p_mix(a,b,k+1,n);int c=g.first[cell_at((p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2)];while(c>=0){int t=g.which[c];if(pierces(p,q,corner_of(g.s,t,0),corner_of(g.s,t,1),corner_of(g.s,t,2))){return k*1000/n;}c=g.next[c];}}
+    return -1;
+}
+// Every edge of a soup, and the places where one goes through, no two of them told within apart mm of each other.
+export int crossings(Soup s,Sifted g,int apart,List<P3> where){
+    int bad=0;for(int i=0;i<s.t.len();i+=18){for(int e=0;e<3;e+=1){P3 a=corner_of(s,i,e);P3 b=corner_of(s,i,(e+1)%3);int t=met_at(g,a,b);if(t<0){continue;}bad+=1;P3 p=p_mix(a,b,t,1000);bool told=false;for(int k=0;k<where.len();k+=1){if(m_len(p_sub(where[k],p))<apart){told=true;}}if(!told){where.push(p);}}}
+    return bad;
+}

@@ -1,0 +1,62 @@
+// Keel library: people/made_from. Reads somebody made by Keel's athletes from the table that people/crew_down.cap writes; it says there what each number is.
+//   if(let t=dir_read(here,"crew1.csv",MADE_MOST)){k.build.made=made_from(t);}
+// The table comes from a file, so nothing in it is believed: a number out of range is pulled into it, and a table that does not add up is nobody.
+export const int MADE_MOST=50331648;const int MOST_CORNERS=400000;const int MOST_HAIRS=60000;
+struct Numbers { Tainted t;int i;bool ended;
+    int next(int most){int n=self.t.len();while(self.i<n&&self.t.at(self.i)!=45&&(self.t.at(self.i)<48||self.t.at(self.i)>57)){self.i+=1;}if(self.i>=n){self.ended=true;return 0;}bool below=self.t.at(self.i)==45;if(below){self.i+=1;}int v=0;while(self.i<n&&self.t.at(self.i)>=48&&self.t.at(self.i)<=57){v=m_min(v*10+self.t.at(self.i)-48,1<<30);self.i+=1;}if(below){v=-v;}return m_clamp(v,-most,most);}
+    P3 place(int most){int x=self.next(most);int y=self.next(most);int z=self.next(most);return p3(x,y,z);}
+}
+// What undoes the bones: where a corner now at p was at rest. m: twelve numbers a bone; w: 1024ths of the second bone. p 1/32 mm, and back in 1/40.
+struct Undone { P3 at_;P3 nor; }
+Undone at_rest_(List<int> m,int b0,int b1,int w,P3 p,P3 n){
+    List<int> r=new List<int>();for(int i=0;i<12;i+=1){r.push((m[b0*12+i]*(1024-w)+m[b1*12+i]*w)/1024);}
+    P3 x=p3(r[0],r[4],r[8]);P3 y=p3(r[1],r[5],r[9]);P3 z=p3(r[2],r[6],r[10]);int t0=(m[b0*12+3]*(1024-w)+m[b1*12+3]*w)*40/1024;int t1=(m[b0*12+7]*(1024-w)+m[b1*12+7]*w)*40/1024;int t2=(m[b0*12+11]*(1024-w)+m[b1*12+11]*w)*40/1024;
+    P3 v=p3(p.x*40/32-t0,p.y*40/32-t1,p.z*40/32-t2);P3 a=p_cross(y,z);P3 b=p_cross(z,x);P3 c=p_cross(x,y);int d=m_max((a.x*x.x/16384+a.y*x.y/16384+a.z*x.z/16384),1);
+    return new Undone{at_:p3((a.x*v.x+a.y*v.y+a.z*v.z)/d,(b.x*v.x+b.y*v.y+b.z*v.z)/d,(c.x*v.x+c.y*v.y+c.z*v.z)/d),nor:p_unit(p3((x.x*n.x+x.y*n.y+x.z*n.z)/256,(y.x*n.x+y.y*n.y+y.z*n.z)/256,(z.x*n.x+z.y*n.y+z.z*n.z)/256))};
+}
+const int ROOTS=180;                                                     // the size of a cell, 1/40 mm
+int root_cell(int x,int y,int z){int a=(x+6400)/ROOTS;int b=(y-60000)/ROOTS;int c=(z+5760)/ROOTS;if(x< -6400||y<60000||z< -5760||a>=64||b>=64||c>=64){return -1;}return (a*64+b)*64+c;}
+int to_mm_(int v){if(v<0){return -((16-v)/32);}return (v+16)/32;}
+export Made? made_from(Tainted t){
+    Numbers f=new Numbers{t:t,i:0,ended:false};int n=f.next(MOST_CORNERS);int tris=f.next(MOST_CORNERS*2);int hairs=f.next(MOST_HAIRS);if(n<3||tris<1||hairs<0){return none;}
+    List<int> j=new List<int>();P3 hips=p3(0,0,0);for(int i=0;i<18;i+=1){P3 p=f.place(80000);if(i==9||i==13){hips=p_add(hips,p.x/2,p.y/2,p.z/2);}j.push(to_mm_(p.x));j.push(to_mm_(p.y));j.push(to_mm_(p.z));}List<int> m=bone_matrices(j,0);
+    // The neck of a body leans further forward than the line that the ship's people have for one. The head is taken as it was held, level, and not by how its neck leans.
+    int nape=m_len(p_sub(p3(j[6]*8,j[7]*8,j[8]*8),p3(j[3]*8,j[4]*8,j[5]*8)));List<int> level=new List<int>();for(int i=0;i<54;i+=1){level.push(j[i]);}level[3]=j[6]+nape*15/2004;level[4]=j[7]-nape*250/2004;level[5]=j[8];List<int> held=bone_matrices(level,0);for(int i=24;i<36;i+=1){m[i]=held[i];}
+    Made o=new Made{held:m,hips:hips,shirt:none,over:new List<int>(),dressed:false,stood:new List<int>(),faced_:new List<int>(),hid:new List<int>(),at_:new List<int>(),nor:new List<int>(),rgb:new List<int>(),what:new List<int>(),code:new List<int>(),along_:new List<int>(),tri:new List<int>(),hair:new List<int>(),strand:new List<int>(),land:new List<P3>(),head:new List<int>(HAIR_NX*HAIR_NY*HAIR_NZ,-1),of_:new List<int>(),next:new List<int>(),out_:new List<int>(),hit:0};
+    for(int i=0;i<6;i+=1){P3 p=f.place(80000);if(i<5){Undone u=at_rest_(m,2,2,0,p,p3(0,256,0));p=u.at_;}o.land.push(p);}
+    for(int i=0;i<n;i+=1){P3 p=f.place(80000);P3 v=f.place(300);int rgb=m_clamp(f.next(0xFFFFFF),0,0xFFFFFF);int what=m_clamp(f.next(12),0,12);int b0=m_clamp(f.next(12),0,12);int b1=m_clamp(f.next(12),0,12);int w=m_clamp(f.next(1024),0,512);int x1=m_clamp(f.next(16383),0,16383);int x2=f.next(16383);
+        if(x2== -16384){return none;}if(what==IS_SKIN&&x1>=4096){w=0;}o.stood.push(p.x);o.stood.push(p.y);o.stood.push(p.z);o.faced_.push(v.x*64);o.faced_.push(v.y*64);o.faced_.push(v.z*64);Undone u=at_rest_(m,b0,b1,w,p,v);o.at_.push(u.at_.x);o.at_.push(u.at_.y);o.at_.push(u.at_.z);o.nor.push(u.nor.x);o.nor.push(u.nor.y);o.nor.push(u.nor.z);o.rgb.push(rgb);o.what.push(what);
+        if(what==IS_SKIN&&x1>=4096){o.code.push(b0*257+(x1/4096)*4096);o.along_.push(m_min((x1%4096)*64,65535));}else if(w<6){o.code.push(b0*257);o.along_.push(0);}else{o.code.push(b0+b1*256);o.along_.push(w*64);}}
+    for(int i=0;i<tris;i+=1){int a=f.next(1<<30);int b=f.next(1<<30);int c=f.next(1<<30);if(m_min(a,m_min(b,c))<0||m_max(a,m_max(b,c))>=n){return none;}o.tri.push(a);o.tri.push(b);o.tri.push(c);}
+    for(int i=0;i<hairs;i+=1){int steps=f.next(64);int wide=f.next(1<<20);int every=f.next(1024);int rgb=m_clamp(f.next(0xFFFFFF),0,0xFFFFFF);if(steps<2||wide<0||every<1){return none;}o.hair.push(o.strand.len()/3);o.hair.push(steps);o.hair.push(rgb);o.hair.push(every);
+        for(int k=0;k<steps;k+=1){Undone u=at_rest_(m,2,2,0,f.place(80000),p3(0,256,0));o.strand.push(u.at_.x);o.strand.push(u.at_.y);o.strand.push(u.at_.z);}}
+    if(f.ended){return none;}
+    // Of the hair that was grown, a part is drawn. The scalp under it is in its shade, and takes its colour, by how many roots stand near.
+    List<int> roots=new List<int>(64*64*64,0);List<int> tint=new List<int>(64*64*64,0);
+    for(int i=0;i<o.hair.len();i+=4){int a=o.hair[i]*3;int k=root_cell(o.strand[a],o.strand[a+1],o.strand[a+2]);if(k>=0){roots[k]=roots[k]+o.hair[i+3];tint[k]=o.hair[i+2];}}
+    for(int i=0;i<n;i+=1){if(o.what[i]!=IS_SKIN||(o.code[i]&15)!=2){continue;}int near_=0;int rgb=0;for(int dx=-1;dx<=1;dx+=1){for(int dy=-1;dy<=1;dy+=1){for(int dz=-1;dz<=1;dz+=1){int k=root_cell(o.at_[i*3]+dx*ROOTS,o.at_[i*3+1]+dy*ROOTS,o.at_[i*3+2]+dz*ROOTS);if(k>=0&&roots[k]>0){int by=1;if(dx==0){by=by*2;}if(dy==0){by=by*2;}if(dz==0){by=by*2;}near_+=roots[k]*by;rgb=tint[k];}}}}
+        int w=m_clamp((near_-60)*820/500,0,820);if(w>0){int c=o.rgb[i];int red=((c>>16)&255)+(((rgb>>16)&255)*7/10-((c>>16)&255))*w/1024;int green=((c>>8)&255)+(((rgb>>8)&255)*7/10-((c>>8)&255))*w/1024;int blue=(c&255)+((rgb&255)*7/10-(c&255))*w/1024;o.rgb[i]=(red<<16)|(green<<8)|blue;}}
+    for(int i=0;i<o.tri.len();i+=3){int w=o.what[o.tri[i]];if(w==IS_SKIN||w==IS_CLOTH||w==IS_SOCK){o.lay(i);}}
+    return o;
+}
+// Reads a shirt that research/keel-modern/programs/handed.cap cut and hung on the same body standing in the same way, so that it needs no fitting: it is carried back to rest as the body is, and goes with the
+// bones after that. Its corners come as places from the middle between the hips. The sixty-four bones of the athletes go into the ship's thirteen as people/crew_down has it for the body: one that lies at a
+// joint is half each of its neighbours.
+const int THEIR_HEAD=9;const int THEIR_SIDE=10;const int THEIR_BONES=27;
+void goes_with(List<int> to,int bone,int w){
+    if(bone==0){to[0]=to[0]+w;return;}if(bone==1){to[0]=to[0]+w/2;to[1]=to[1]+w-w/2;return;}if(bone==2){to[1]=to[1]+w;return;}
+    if(bone<=THEIR_HEAD){int up=(bone-2)*w/(THEIR_HEAD-2);to[2]=to[2]+up;to[1]=to[1]+w-up;return;}
+    int s=(bone-THEIR_SIDE)/THEIR_BONES;int k=(bone-THEIR_SIDE)%THEIR_BONES;int arm=3+s*2;int leg=7+s*3;int one=arm+1;int two=arm+1;
+    if(k==0){one=1;two=arm;}else if(k==1){one=arm;two=arm;}else if(k==2){one=arm;}else if(k==6){one=0;two=leg;}else if(k==7){one=leg;two=leg;}else if(k==8){one=leg;two=leg+1;}else if(k==9){one=leg+1;two=leg+1;}else if(k==10){one=leg+1;two=leg+2;}else if(k==11){one=leg+2;two=leg+2;}
+    to[one]=to[one]+w/2;to[two]=to[two]+w-w/2;
+}
+export Garment? worn_from(Tainted t,Made m){
+    Numbers f=new Numbers{t:t,i:0,ended:false};int n=f.next(MOST_CORNERS);int tris=f.next(MOST_CORNERS*2);int _tall=f.next(4000);if(n<3||tris<1){return none;}
+    Garment o=new Garment{at_:new List<int>(),code:new List<int>(),along_:new List<int>(),tri:new List<int>(),piece:new List<int>(),edge:new List<int>()};P3 hip=m.hips;List<int> here_=new List<int>();
+    for(int i=0;i<n;i+=1){P3 p=f.place(80000);P3 v=f.place(16384);int _own=f.next(0xFFFFFF);int piece=m_clamp(f.next(6),0,6);int _wet=f.next(1000);int high=f.next(40000);
+        List<int> on=new List<int>(13,0);for(int g=0;g<4;g+=1){int bone=f.next(63);int share=f.next(1024);if(share>0&&bone>=0){goes_with(on,bone,share);}}int across=f.next(40000);int edge=m_max(f.next(99999),0);if(piece==5&&(high>-4800||m_abs(across)<8000)){edge=99999;}
+        int b0=0;for(int g=0;g<13;g+=1){if(on[g]>on[b0]){b0=g;}}int first=m_max(on[b0],1);on[b0]=-1;int b1=0;for(int g=0;g<13;g+=1){if(on[g]>on[b1]){b1=g;}}int second=m_max(on[b1],0);int w=second*1024/(first+second);if(w<6){w=0;b1=b0;}
+        P3 q=p3(hip.x-p.z,hip.y+p.y,hip.z+p.x);here_.push(q.x);here_.push(q.y);here_.push(q.z);Undone u=at_rest_(m.held,b0,b1,w,q,p3(-v.z/64,v.y/64,v.x/64));o.at_.push(u.at_.x);o.at_.push(u.at_.y);o.at_.push(u.at_.z);o.code.push(b0+b1*256);o.along_.push(w*64);o.piece.push(piece);o.edge.push(edge);}
+    for(int i=0;i<tris;i+=1){int a=f.next(1<<30);int b=f.next(1<<30);int c=f.next(1<<30);if(m_min(a,m_min(b,c))<0||m_max(a,m_max(b,c))>=n){return none;}o.tri.push(a);o.tri.push(b);o.tri.push(c);}
+    if(f.ended){return none;}List<bool> hides=beneath(m.stood,m.faced_,here_,o.tri,o.piece,1280);m.hid=new List<int>();for(int i=0;i<hides.len();i+=1){int one=0;if(hides[i]){one=1;}m.hid.push(one);}return o;                       // the skin it hides, in the pose it was hung in
+}

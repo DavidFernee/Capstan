@@ -1,5 +1,35 @@
-// Her foremast, and the topsail yard on it: down on the cap, where the sail is stowed, or hoisted.
-export Mast fore_mast(){return new Mast{x:-3950,base:1500,hounds:10900,top:17900,r:175,rake:22};}
-export P3 topsail_yard(bool down){int y=15900;if(down){y=11700;}return p_add(mast_at(fore_mast(),y),-420,0,0);}
+// Enterprize's masts, yards and gaffs. Measured off a photograph on her owners' website, taken from abeam, against her published 27 m over all and
+// 19.1 m from the water to the main truck; the two scales agree to one part in a hundred. Each height is good to about 0.2 m.
+export Mast fore_mast(){return new Mast{x:-3950,base:1500,hounds:9500,top:16900,r:175,rake:75};}
+export Mast main_mast(){return new Mast{x:2000,base:1500,hounds:11000,top:18950,r:180,rake:86};}
+export const int FORE_CAP=11300;export const int MAIN_CAP=12500;                 // the heads of her lower masts
+export const int LOWER_YARD=8500;export const int TOPSAIL_UP=13500;export const int TOPSAIL_DOWN=10300;
+// Throats of the gaffs when they are up and when they are stowed, and how much higher the peak is, along so much of the gaff.
+export const int MAIN_THROAT=8900;export const int MAIN_GAFF=5500;export const int MAIN_PEAK=3200;export const int FORE_THROAT=7300;export const int FORE_GAFF=4300;export const int FORE_PEAK=2800;export const int GAFF_STOWED=4400;
+export const int BOOM_Y=3250;                       // the booms at their masts
+export P3 stowed_boom(int which){Mast m=main_mast();int in_=240;if(which==1){m=fore_mast();in_=235;}return p_add(mast_at(m,BOOM_Y),in_,0,0);}
+export int slope_of(int gaff,int up){return up*1000/m_isqrt(gaff*gaff-up*up);}
+export int foot_of(Mast m){return m.x-m.base*m.rake/1000;}       // where the line of a mast meets the water
+export P3 topsail_yard(bool down){int y=TOPSAIL_UP;if(down){y=TOPSAIL_DOWN;}return p_add(mast_at(fore_mast(),y),-420,0,0);}
 export const int BRACE_REACHING=290;             // how far her yards are braced round, 4096ths of a turn, as the voyage draws them
 export const int TOPSAIL_FOOTROPE=865;
+// How far out the booms are on the voyage, 4096ths of a turn, and how much further their gaffs. capstan/hoist.cap swings them there.
+export const int MAIN_OUT=340;export const int FORE_OUT=310;export const int PEAK_OUT=65;
+// The loose halyards, five to a mast, 0 the fore, 1 the main: each comes down beside the mast from a block under the crosstrees to a thimble, and from there, inside
+// the shrouds all the way, to a pin at the rail, to either side by turns. At the fore the odd ones go to port, so that each lies close along a shroud there and
+// leaves the way open between them for a fender.
+export int halyard_side(int mast,int k){int side=1-(k%2)*2;if(mast==0){side=-side;}return side;}
+export P3 halyard_head(int mast,int k,int below){Mast m=fore_mast();if(mast==1){m=main_mast();}return p_add(mast_at(m,m.hounds-below),60-k*30,0,halyard_side(mast,k)*(m.r+42));}
+export P3 halyard_foot(Hull h,int mast,int k){return pin_at(h,pin_x(mast*2),PINS,k,halyard_side(mast,k));}
+export const int THIMBLE=250;                    // how far under the hounds
+// Her bowsprit and the jibboom on top of it: see sprit in scenes.cap.
+export P3 sprit_heel(){return p3(-5900,2150,0);}export P3 sprit_cap(){return p3(-10650,2950,0);}export P3 jibboom_heel(){return p3(-7900,2820,0);}export P3 jibboom_tip(){return p3(-15700,3900,0);}
+// The sails that run on a stay. foot, top: the ends of the stay; tack, head: how far up it the sail's own corners are, hundredths; and where its clew is.
+export struct OnStay { P3 foot;P3 top;int tack;int head;int clew_x;int clew_y; }
+export OnStay headstay(int part){Mast f=fore_mast();
+    // The forestay comes down to the bowsprit inside its cap, and not to the stem.
+    if(part==STAYSAIL){return new OnStay{foot:p_add(p_mix(sprit_heel(),sprit_cap(),82,100),0,150,0),top:mast_at(f,f.hounds+50),tack:6,head:84,clew_x:-5650,clew_y:3500};}
+    if(part==JIB){return new OnStay{foot:p_mix(jibboom_heel(),jibboom_tip(),95,100),top:mast_at(f,f.hounds-250),tack:4,head:86,clew_x:-8300,clew_y:4600};}
+    // The main topmast staysail, between the masts, above everything else: its stay runs from the fore cap to the main topmast.
+    return new OnStay{foot:mast_at(f,FORE_CAP+130),top:p_add(mast_at(main_mast(),17000),-300,0,0),tack:8,head:79,clew_x:1450,clew_y:12800};}
+export P3 up_stay(OnStay s,int part){return p_mix(s.foot,s.top,part,100);}

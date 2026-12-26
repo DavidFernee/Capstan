@@ -6,8 +6,10 @@ export struct Mast { int x;int base;int hounds;int top;int r;int rake; }
 export P3 mast_at(Mast m,int y){return p3(m.x+(y-m.base)*m.rake/1000,y,0);}
 // low, head: colour of the lower mast up to the hounds, and of its head above them.
 export void mast(Soup s,Mast m,int rgb,int pole){mast_in(s,m,rgb,pole,rgb,rgb);}
-export void mast_in(Soup s,Mast m,int rgb,int pole,int low,int head){
-    P3 a=mast_at(m,m.base-200);P3 b=mast_at(m,m.hounds+900);P3 e=mast_at(m,m.hounds-1500);
+export void mast_in(Soup s,Mast m,int rgb,int pole,int low,int head){mast_to(s,m,m.hounds+850,rgb,pole,low,head);}
+// cap: how high the head of the lower mast is, where the topmast goes through the cap.
+export void mast_to(Soup s,Mast m,int cap,int rgb,int pole,int low,int head){
+    P3 a=mast_at(m,m.base-200);P3 b=mast_at(m,cap+50);P3 e=mast_at(m,m.hounds-1500);
     tube(s,TIMBER,low,a,e,m.r,m.r*88/100,28,true);tube(s,TIMBER,head,e,b,m.r*88/100,m.r*82/100,28,true);
     P3 c=p_add(mast_at(m,m.hounds-700),-m.r*17/10,0,0);P3 d=p_add(mast_at(m,m.top),-m.r*17/10,0,0);
     tube(s,TIMBER,rgb,c,d,m.r*68/100,m.r*34/100,14,true);
@@ -18,14 +20,30 @@ export void mast_in(Soup s,Mast m,int rgb,int pole,int low,int head){
     }
     // Trestle trees, cap and cross trees.
     P3 t=mast_at(m,m.hounds);
-    box(s,TIMBER,0x3A2418,p_add(t,-m.r*8/10,0,-m.r-40),m.r*3,65,45);box(s,TIMBER,0x3A2418,p_add(t,-m.r*8/10,0,m.r+40),m.r*3,65,45);
-    box(s,TIMBER,0x3A2418,p_add(t,-m.r*26/10,75,0),45,40,m.r*5);box(s,TIMBER,0x3A2418,p_add(t,m.r*13/10,75,0),45,40,m.r*5);
-    box(s,METAL,0x17181A,p_add(mast_at(m,m.hounds+850),-m.r*8/10,0,0),m.r*21/10,60,m.r+20);
+    box(s,TIMBER,0x3A2418,p_add(t,-m.r*6/10,0,-m.r-40),m.r*32/10,65,45);box(s,TIMBER,0x3A2418,p_add(t,-m.r*6/10,0,m.r+40),m.r*32/10,65,45);
+    box(s,TIMBER,0x3A2418,p_add(t,-m.r*26/10,75,0),45,40,m.r*22/10);box(s,TIMBER,0x3A2418,p_add(t,m.r*26/10,75,0),45,40,m.r*5);
+    box(s,METAL,0x17181A,p_add(mast_at(m,cap),-m.r*8/10,0,0),m.r*21/10,60,m.r+20);
 }
+// A deadeye: a disc of hard wood in an iron or rope strop, with three holes for its lanyard, facing outboard. up: whether it is the upper one, whose holes stand the other way up.
+P3 eyehole(P3 c,int k,int r,bool up){int y=r*28/100;if(k==0){y=-r*38/100;}if(up){y=-y;}return p_add(c,k*r*44/100,y,0);}
+export void deadeye(Soup s,P3 c,int r,int thick,bool up){
+    tube(s,TIMBER,0x4A2A18,p_add(c,0,0,-thick/2),p_add(c,0,0,thick/2),r,r,10,true);tube(s,METAL,0x17181A,p_add(c,0,0,-thick/5),p_add(c,0,0,thick/5),r+8,r+8,10,false);
+    for(int k=-1;k<=1;k+=1){P3 h=eyehole(c,k,r,up);for(int f=-1;f<=1;f+=2){for(int i=0;i<4;i+=1){int a=i*682+341;int b=a+682;int w=r*16/100;P3 o=p_add(h,0,0,f*(thick/2+2));P3 p=p_add(o,w*m_cos(a)/16384,w*m_sin(a)/16384,0);P3 q=p_add(o,w*m_cos(b)/16384,w*m_sin(b)/16384,0);if(f>0){tri(s,0,CLOTH,0x0B0907,o,0,0,p,0,0,q,0,0);}else{tri(s,0,CLOTH,0x0B0907,o,0,0,q,0,0,p,0,0);}}}}
+}
+// The lanyard between a pair, through each hole and out again on the other face, and hitched above.
+void lanyard(Soup s,P3 low,P3 high,int r,int thick,int line){
+    for(int k=-1;k<=1;k+=1){P3 a=eyehole(low,k,r,false);P3 b=eyehole(high,k,r,true);rope(s,p_add(a,0,0,thick/2+line),p_add(b,0,0,thick/2+line),line,0,0x5C4630);rope(s,p_add(a,0,0,-thick/2-line),p_add(b,0,0,-thick/2-line),line,0,0x5C4630);}
+}
+// A block in its strop: an oval shell of varnished wood with the sheave showing in its slot. half: half its height.
+export void rig_block(Soup s,P3 c,int half,int rgb){
+    ball(s,TIMBER,rgb,c,half*62/100,half,half*42/100);tube(s,LAID,0x1D1510,p_add(c,0,half*88/100,0),p_add(c,0,half*140/100,0),half*20/100,half*14/100,5,false);
+    for(int f=-1;f<=1;f+=2){P3 e=p_add(c,0,half*92/100,f*half*24/100);tube(s,LAID,0x1D1510,e,p_add(c,0,0,f*half*46/100),half*12/100,half*12/100,5,false);tube(s,LAID,0x1D1510,p_add(c,0,0,f*half*46/100),p_add(c,0,-half,0),half*12/100,half*12/100,5,false);}
+}
+export const int SHELL_WOOD=0x7A4424;
 // A stay brought down outside the rail and set up with a pair of deadeyes and a lanyard, its chain bolted to the hull.
 export void set_up(Soup s,Hull h,int x,int side,P3 from,int r,int tar){
     P3 e=rail_at(h,x,side,190);P3 dead=p_add(e,0,210,0);P3 upper=p_mix(dead,from,520,m_max(m_len(p_sub(from,dead)),1000));rope(s,from,upper,r,0,tar);
-    ball(s,TIMBER,0x1C1512,dead,62,62,38);ball(s,TIMBER,0x1C1512,upper,62,62,38);for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*32,0,0),p_add(upper,k*32,0,0),6,0,0x8B7A5E);}
+    deadeye(s,dead,66,44,false);deadeye(s,upper,66,44,true);lanyard(s,dead,upper,66,44,6);
     rope(s,dead,p_add(e,0,-h.bulwark/2,-side*60),11,0,0x17181A);
 }
 // Where shroud i begins above its deadeyes, how many ratlines there is room for, and so where a foot goes.
@@ -33,6 +51,7 @@ export P3 shroud_foot(Hull h,Mast m,int i,int spread,int side){P3 r=rail_at(h,m.
 // How far a ratline hangs below straight between two shrouds so far apart: it is seized on with some slack, and always hangs in an arc.
 export int ratline_arc(int span){return m_max(span*9/100,4);}
 export int rungs_of(Mast m,int low){return (m.hounds-low)/390;}
+const int CHANNEL=1640;                          // where on her side, in levels of 1024
 export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
     int tar=0x1D1916;if(h.id==1){tar=TAR;}
     for(int side=-1;side<=1;side+=2){
@@ -45,24 +64,24 @@ export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
             foot.push(upper);shelf.push(p_add(r,0,-60,0));
             int pieces=1;if(h.id==1){pieces=24;}rope_in(s,top,upper,20,0,pieces,tar);
             // Dead eyes and lanyards, chain plate below.
-            ball(s,TIMBER,0x1C1512,dead,85,85,50);ball(s,TIMBER,0x1C1512,upper,85,85,50);
-            for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*45,0,0),p_add(upper,k*45,0,0),8,0,0x8B7A5E);}
-            rope(s,dead,low,14,0,0x17181A);
-            if(h.id==1){int t=t_of_x(h,r.x);P3 c0=hull_at(h,700,t,side,-34);P3 c1=hull_at(h,1500,t,side,-30);P3 c2=hull_at(h,2350,t,side,-30);tube(s,METAL,0xB9B3A6,c0,c1,24,24,6,true);tube(s,METAL,0xB9B3A6,c1,c2,24,24,6,true);}
+            deadeye(s,dead,92,58,false);deadeye(s,upper,92,58,true);lanyard(s,dead,upper,92,58,8);
+            if(h.id!=1){rope(s,dead,low,14,0,0x17181A);}
+            // Enterprize's chains go down outside her rail to a channel under the wale, over its edge, and in to the planking.
+            if(h.id==1){int t=t_of_x(h,r.x);P3 c1=hull_at(h,CHANNEL,t,side,-150);c1.x=r.x;P3 c2=hull_at(h,CHANNEL+620,t,side,-12);c2.x=r.x;tube(s,METAL,0x17181A,p_add(dead,0,-60,0),c1,15,15,6,true);tube(s,METAL,0x17181A,c1,c2,15,15,6,true);ball(s,METAL,0x17181A,c2,34,34,20);}
         }
         for(int i=0;i<2;i+=1){shelf.push(p_add(rail_at(h,m.x+150+(count+i)*spread,side,190),0,-60,0));}
         P3 one=p_add(shelf[0],-300,0,0);P3 two=p_add(shelf[count+1],220,0,0);
         List<P3> path=new List<P3>();path.push(one);for(int i=0;i<count+2;i+=1){path.push(shelf[i]);}path.push(two);
-        sweep(s,TIMBER,h.paint_wale,path,150,40);
+        if(h.id==1){path=new List<P3>();for(int i=0;i<=8;i+=1){path.push(hull_at(h,CHANNEL,t_of_x(h,m.x-150+((count-1)*spread+600)*i/8),side,-65));}sweep(s,TIMBER,shade_by(h.paint_top,112),path,72,30);}else{sweep(s,TIMBER,h.paint_wale,path,150,40);}
         int steps=rungs_of(m,foot[0].y);
-        // A sheer pole across the upper deadeyes, and a step below it between the lanyards: the way up from the rail.
-        if(h.id==1){P3 a=p_mix(foot[0],top,1,200);P3 b=p_mix(foot[count-1],top,1,200);tube(s,TIMBER,0x3A2418,p_add(a,-90,0,side*24),p_add(b,90,0,side*24),20,20,8,true);for(int k=0;k<count-1;k+=1){P3 u=p_mix(foot[k],top,-1,steps);P3 w=p_mix(foot[k+1],top,-1,steps);rope(s,u,w,9,ratline_arc(m_len(p_sub(w,u))),tar);}}
+        // A sheer pole across the upper deadeyes, and a step below it between the first two lanyards: the way up from the rail. The other gaps are left open, for the fenders.
+        if(h.id==1){P3 a=p_mix(foot[0],top,1,140);P3 b=p_mix(foot[count-1],top,1,140);tube(s,TIMBER,0x3A2418,p_add(a,-90,0,side*24),p_add(b,90,0,side*24),20,20,8,true);for(int k=0;k<1;k+=1){P3 u=p_mix(foot[k],top,-1,steps);P3 w=p_mix(foot[k+1],top,-1,steps);rope(s,u,w,9,ratline_arc(m_len(p_sub(w,u))),tar);}}
         for(int i=1;i<steps-1;i+=1){
             for(int k=0;k<count-1;k+=1){P3 a=p_mix(foot[k],top,i,steps);P3 b=p_mix(foot[k+1],top,i,steps);rope(s,a,b,7,ratline_arc(m_len(p_sub(b,a))),tar);}
         }
         // Topmast backstays, spread at the cross trees.
         P3 head=p_add(mast_at(m,m.top-700),-m.r*17/10,0,0);
-        P3 ct=p_add(mast_at(m,m.hounds+75),m.r*13/10,0,side*m.r*5);
+        P3 ct=p_add(mast_at(m,m.hounds+75),m.r*26/10,0,side*m.r*5);
         rope(s,head,ct,9,0,tar);
         set_up(s,h,m.x+150+count*spread,side,head,13,tar);set_up(s,h,m.x+150+(count+1)*spread,side,p_mix(head,ct,1,9),13,tar);
     }
@@ -121,16 +140,19 @@ export void hank(Soup s,P3 at_,int in_,int seed,int len,int turns,int r,int rgb)
     rope(s,p_add(at_,20,-70-len*14/100,in_*g),p_add(at_,6,95,in_*34),r,0,rgb);
     for(int k=0;k<3;k+=1){int o=k*r*2;rope(s,p_add(at_,-34,60+o,in_*26),p_add(at_,34,-75-o,in_*30),r,0,rgb);rope(s,p_add(at_,34,60+o,in_*30),p_add(at_,-34,-75-o,in_*26),r,0,rgb);}
 }
-// A turned belaying pin: round head, swelling grip, shoulder and a plain shank below the rail.
+// A turned belaying pin, stood in its hole: p is on top of the board. Its shape is Keel sailing's, one for every ship: a rounded head on a shoulder that is wider
+// than the hole, so that it cannot fall through (David).
 export void belaying_pin(Soup s,P3 p){
-    int rgb=0x7A4B26;ball(s,TIMBER,rgb,p_add(p,0,205,0),21,18,21);tube(s,TIMBER,rgb,p_add(p,0,205,0),p_add(p,0,110,0),19,25,8,false);tube(s,TIMBER,rgb,p_add(p,0,110,0),p_add(p,0,28,0),25,17,8,false);tube(s,TIMBER,rgb,p_add(p,0,28,0),p_add(p,0,-200,0),17,12,8,true);
+    int rgb=0x7A4B26;int g=group(s);int low=group(s);for(int i=0;i+1<PIN_HALF.len();i+=1){int y=PIN_UP_FROM_BOARD[i]/10;int z=PIN_UP_FROM_BOARD[i+1]/10;int r=PIN_HALF[i];int q=PIN_HALF[i+1];int of_=g;if(z<=0){of_=low;}
+        for(int k=0;k<10;k+=1){int c=m_cos(k*4096/10);int d=m_sin(k*4096/10);int e=m_cos((k+1)*4096/10);int f=m_sin((k+1)*4096/10);
+            quad(s,of_,TIMBER,rgb,p_add(p,r*c/163840,y,r*d/163840),p_add(p,r*e/163840,y,r*f/163840),p_add(p,q*e/163840,z,q*f/163840),p_add(p,q*c/163840,z,q*d/163840),k*26,y,k*26+26,z);}}
 }
 export void rail_gear(Ship v,int from,int to,int step){
     // Pin rails along both sides, a pin every step, and the falls hung on them.
     int n=0;for(int x=from;x<to;x+=step){for(int side=-1;side<=1;side+=2){
         P3 p=rail_at(v.h,x,side,-215);p.y-=175;P3 e=rail_at(v.h,x+step,side,-215);e.y-=175;
         P3 d=p_sub(e,p);for(int k=-1;k<=1;k+=1){P3 a=p_add(p,0,0,k*42);tube(v.gear,TIMBER,0x5B3520,a,p_add(a,d.x,d.y,d.z),30,30,6,true);}
-        belaying_pin(v.gear,p);n+=1;int k=dice(613,n);int rgb=0x9C8C6C;if(k%4==0){rgb=0x857862;}if(k%5==1){rgb=0xB0A07C;}if(v.h.id==1){rgb=TARRED;if(k%4==0){rgb=0x4C3219;}if(k%5==1){rgb=0x6E4E2C;}}
+        belaying_pin(v.gear,p_add(p,0,30,0));n+=1;int k=dice(613,n);int rgb=0x9C8C6C;if(k%4==0){rgb=0x857862;}if(k%5==1){rgb=0xB0A07C;}if(v.h.id==1){rgb=TARRED;if(k%4==0){rgb=0x4C3219;}if(k%5==1){rgb=0x6E4E2C;}}
         hank(v.gear,p,-side,n*17,300+k*300/1023,4+k%5,10+k%3,rgb);
     }}
 }
@@ -143,7 +165,8 @@ export void pin_board(Ship v,int mid,int pins,int side,int seed){
     for(int i=0;i<=8;i+=1){P3 p=rail_at(v.h,mid-half+half*i/4,side,-200);p.y-=190;path.push(p);}
     sweep(v.gear,TIMBER,0x6B3A20,path,85,27);
     for(int i=0;i<3;i+=1){P3 p=rail_at(v.h,mid+(i-1)*(half-190),side,-165);box(v.gear,TIMBER,0x5B3520,p_add(p,0,-275,0),38,58,48);}
-    for(int k=0;k<pins;k+=1){P3 p=pin_at(v.h,mid,pins,k,side);belaying_pin(v.gear,p_add(p,0,14,0));
+    for(int k=0;k<pins;k+=1){P3 p=pin_at(v.h,mid,pins,k,side);belaying_pin(v.gear,p_add(p,0,27,0));
         int d=dice(613,seed+k);int rgb=TARRED;if(d%4==0){rgb=0x4C3219;}if(d%5==1){rgb=0x6E4E2C;}
+        if(v.h.id==1&&((mid==-2700&&k<4)||(mid==3250&&k==1))){continue;}   // these are worked: falls.cap
         hank(v.gear,p,-side,(seed+k)*17,300+d*260/1023,4+d%4,9+d%3,rgb);}
 }

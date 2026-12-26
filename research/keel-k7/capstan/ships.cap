@@ -1,17 +1,17 @@
 export Hull hull_enterprize(){
-    Hull h=new Hull{id:1,half:2700,bow:-8050,stern:8050,draft:2100,bulwark:760,rail_mid:2060,rail_bow:3150,rail_stern:2760,
+    Hull h=new Hull{id:1,half:2700,bow:-7050,stern:9050,draft:2100,bulwark:760,rail_mid:2000,rail_bow:2700,rail_stern:2450,
         tab:new List<int>(),stem:new List<int>(),post:new List<int>(),
-        paint_top:0x4E2219,paint_wale:0x2C150C,paint_low:0x5A1F16,paint_deck:0x98805C,paint_inner:0x43210F,spar:0x613018,tuck:2860};
-    row(h.tab,30,520,800,930,985,1000,1000,985,950,890,800);
-    row(h.tab,30,500,790,930,990,1005,1005,985,950,890,800);
-    row(h.tab,30,440,750,915,985,1005,1005,980,940,885,790);
-    row(h.tab,30,340,665,870,965,995,990,950,885,800,730);
-    row(h.tab,30,270,585,820,940,980,970,900,775,560,330);
+        paint_top:0x633C29,paint_wale:0x2C150C,paint_low:0x16130F,paint_deck:0x98805C,paint_inner:0x402616,spar:0x583521,tuck:2860};
+    row(h.tab,30,610,850,945,985,1000,1000,985,950,890,800);
+    row(h.tab,30,600,845,945,990,1005,1005,985,950,890,800);
+    row(h.tab,30,560,815,935,985,1005,1005,980,940,885,790);
+    row(h.tab,30,470,755,900,968,995,990,950,885,800,730);
+    row(h.tab,30,380,680,860,945,980,970,900,775,560,330);
     row(h.tab,28,170,440,700,850,910,880,760,540,250,60);
     row(h.tab,26,90,230,420,560,620,570,430,250,100,35);
     row(h.tab,24,30,30,30,30,30,30,30,30,30,28);
-    eight(h.stem,-8250,-8130,-7990,-7820,-7650,-7330,-6700,-5700);
-    eight(h.post,8250,8130,7990,7700,6980,6820,6720,6640);
+    eight(h.stem,-7250,-7230,-7210,-7180,-7130,-6900,-6250,-5100);
+    eight(h.post,9250,9130,8990,8700,7980,7820,7720,7640);
     return h;
 }
 export Hull hull_alma(){
@@ -30,20 +30,34 @@ export Hull hull_alma(){
     eight(h.post,15600,15200,14500,13600,12900,12600,12450,12300);   // and 900 more in the round of the counter: 35.4 m over all, without the bowsprit
     return h;
 }
-// Where the four mooring lines leave the rail: headline, forward spring, aft spring, stern line.
-export int mooring_x(int i){if(i==0){return -7000;}if(i==1){return -4500;}if(i==2){return 5900;}return 7100;}
+// Where the four mooring lines leave her: headline, forward spring, aft spring, stern line.
+export int mooring_x(int i){if(i==0){return -6702;}if(i==1){return -6658;}if(i==2){return 7900;}return 8900;}
+// Four round eyes are let right through each of her bulwarks, by two photographs David gave: two side by side at the bow, one just abaft the fore shrouds and one near
+// the stern. The headline and the forward spring both go out through the foremost, the aft spring through the one near the stern, and the stern line over the
+// cap rail: David. Nothing is led through the one abaft the fore shrouds here, though in the photograph a line hangs from it.
+export const int EYES=4;export const int EYE_WIDE=68;export const int EYE_HALF=150;
+export int eye_x(int i){if(i==0){return -6680;}if(i==1){return -6140;}if(i==2){return -560;}return 7900;}
+export bool through_eye(int i){return i<3;}
+export const int EYE_LEVEL=448;                         // how far down the bulwark, in levels of 1024: the middle of her second strake
+// The middle of a line's way out, so far outside her planking.
+export P3 way_out(Hull h,int i,int side,int out){if(through_eye(i)){return eye_in(h,mooring_x(i),side,out);}P3 p=rail_at(h,mooring_x(i),side,out);p.y+=130;if(i==3){p.y-=30;}return p;}
+export P3 eye_in(Hull h,int x,int side,int out){P3 p=hull_at(h,EYE_LEVEL,t_of_x(h,x),side,-out);p.x=x;return p;}
 // The mooring posts, one at each corner of the deck: 0 forward, 1 aft; and which of them each line goes to.
 // Three pin boards a side, as David describes: abreast the foremast, amidships, and abreast the mainmast.
 export const int PINS=6;
 export int pin_x(int i){if(i==0){return -2700;}if(i==1){return 300;}return 3250;}
-export int post_x(int i){if(i==0){return -5750;}return 6750;}
-export int post_z(Hull h,int i){return m_abs(rail_at(h,post_x(i),1,0).z)-520;}
+export int post_x(int i){if(i==0){return -5430;}return 7750;}
+export int post_z(Hull h,int i){return m_abs(rail_at(h,post_x(i),1,0).z)-410;}
 export int post_of(int line){if(line<2){return 0;}return 1;}
+// Her hull lies this far abaft the point everything aboard is placed from, which is about midway between the masts. So the foremast stands well
+// forward in her, as it does in the photographs: 20 hundredths of her length from the stem, and the mainmast 56.
+export const int HULL_AFT=1000;
+export const int WINDLASS_X=-5500;export const int BELL_X=-5300;
 export const int POST_TOP=640;
-// The middle of each fender board, abreast the shrouds it hangs from: 0 the fore, 1 the main. And where the loose fender is kept, by the stern.
-export int board_x(int i){if(i==0){return -2960;}return 2960;}
-export const int LOOSE_X=7300;
-export const int FENDER_GAP=550;                 // between the fenders behind a board: they go between the shrouds
+// The middle of each fender board, abreast the shrouds it lives behind and hangs from: 0 the fore, 1 the main. And where the loose fender is kept, by the stern.
+export int board_x(int i){if(i==0){return -2970;}return 2888;}
+export const int LOOSE_X=8500;
+export const int FENDER_GAP=530;                 // between the fenders behind a board: each goes between a shroud and the loose halyard next to it
 // Enterprize's sails, in the order they are set: see enterprize_parts in scenes.cap, and hoist.cap.
-export const int STILL=0;export const int TOPSAIL=1;export const int STAYSAIL=2;export const int JIB=3;export const int MAINSAIL=4;export const int FORESAIL=5;export const int HOISTS=5;
-export const int LOOSED=11;                      // the topsail with one, two and three gaskets off at each side: parts 11 to 13
+export const int STILL=0;export const int TOPSAIL=1;export const int STAYSAIL=2;export const int JIB=3;export const int MAINSAIL=4;export const int FORESAIL=5;export const int HIGHSAIL=6;export const int HOISTS=6;
+export const int LOOSED=13;                      // the topsail with one, two and three gaskets off at each side: parts 13 to 15

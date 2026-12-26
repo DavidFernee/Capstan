@@ -1,0 +1,40 @@
+- Research prototype (`research/keel-k7/`): clouds of bubbles ring as one body, which gives splashes and pouring water their depth; the
+  magazine's roar is worked out and no longer recorded; fewer of the sea's sounds are heard at once, and they have width.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s crew fetch her fenders and climbing harnesses from the forecastle, pass the boards
+  aft around the shrouds hand to hand, and go aloft one each side, always clipped on.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s mooring lines are always in somebody's hands off their posts, aboard and ashore; when she
+  is too far off to throw one, a heaving line goes first.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s crew hold the rope they haul, coil a line before they throw it, open their hands as they let go,
+  and neither hop nor walk through one another; the eye of a mooring line moves as rope does; none of her sails or spars goes through her rigging, set or
+  half way up (`tests/test_clips.py`). A page for telephones begins with a light copy of each model, and zooms with two fingers.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s crew are made by Keel's one library of people (`research/keel-athletes`), each with their own
+  face, build and grown hair, in the same crew shirts; none of *Victory*'s sails, yards or spars goes through her rigging (`tests/test_victory_clips.py`).
+- Research prototype (`research/keel-k7/`): nobody of *Enterprize*'s crew goes through the ship, a fender or anybody else, all through her voyage
+  (`tests/test_apart.py`); her fenders go out level, foot first, between two shrouds, and her loose halyards are led clear of the shrouds and the crew.
+- Research prototype (`research/keel-k7/`): one of *Enterprize*'s crew fetches a concertina, sits on the hatch and plays *The Drunken Sailor*, whose
+  sound is worked out reed by reed and heard on the page from wherever the camera is; the shed by the Workshops Pier bears the Seaworks name.
+- Research prototype (`research/keel-k7/`): in *Victory*'s film the echo of the guns off both ships and the quiet sea under them are worked out
+  from physics (`capstan/victory_air.cap`), so none of its sound need come from a recording.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s crew wear the finer hands of the hands library, fingernails and all, and their trousers
+  hang from the leg over the shoe instead of following the foot.
+- Research prototype (`research/keel-k7/`): the fourteen guests at the dance aboard *Lady Cutler* are made by the same library of people as the crew, each
+  with their own face, build, hair and hands, in evening clothes cut on those bodies.
+- Research prototype (`research/keel-k7/`): people are drawn by a program of their own (`capstan/crew_pack.cap`), and the trial that draws the voyage from
+  Capstan alone builds again, with the new crew.
+- Research prototype (`research/keel-k7/`): the seamen in *Redoutable*'s boats and in the water are the new people too, in a plain make for the distance;
+  those in the stern sheets sit facing one another, no longer with their legs through the planking.
+- Research prototype (`research/keel-k7/`): *Enterprize* and *Victory* are corrected against photographs. *Enterprize* has her masts, rake, gaffs, separate
+  jibboom, main topmast staysail, furled course, headstays, cathead anchors and bow plates; *Victory* has her figurehead with the royal
+  arms, deeper head rails, stern of three rows of upright lights between balustrades, carving, name, lanterns and paler masts and sides.
+- Research prototype (`research/keel-k7/`): *Enterprize* sails to Williamstown in the rain. Four rough days join the fair one, one of them measured (Melbourne
+  Cup morning, 2018), with rain, low cloud, wet decks and breaking seas, and the wind decides when her crew shorten sail and douse it (`capstan/heavy.cap`, `lib/weather`, `lib/sails`).
+- Research prototype (`research/keel-k7/`): the crew are made again from the newest of Keel's people, and their eyelashes go with their eyelids.
+- Research prototype (`research/keel-k7/`): the page of *Enterprize*'s voyage opens at once on pictures of her that a finger turns, while she herself is fetched
+  behind them (`tools/round_pictures.py`), and says what is not right yet.
+- Research prototype (`research/keel-k7/`): *Enterprize* gybes when the wind crosses her stern (Cup morning), and her flags stream with the wind felt aboard.
+- Research prototype (`research/keel-k7/`): *Enterprize* is put right as David describes her: one brown side to the waterline; four open eyes a side, with the mooring
+  lines led out through them and lying coiled, ready to throw; deadeyes, blocks and unbroken halyards; wooden rings on the stays; the heaving line kept in the bosun's locker;
+  halyards belayed turn by turn (`research/keel-sailing/lib/belaying.cap`); a line no longer goes through the pier.
+- Research prototype (`research/keel-k7/`): her crew are the newest of Keel's people, in the library's polo (`research/keel-modern`) with its collar open, and the finer
+  skin round their eyes and lips now settles with the rest of the face, which it had torn away from.
+- Research prototype (`research/keel-k7/`): *Enterprize* is browner, her hanging fenders and boards are drawn as one, and skipping ahead on the page fetches first what she waits for.

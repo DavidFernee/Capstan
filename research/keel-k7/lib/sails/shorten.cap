@@ -1,0 +1,24 @@
+// Keel library: sails/shorten. How much sail a ship can carry: the wind that leans her as far as she should go, for whatever she has set.
+//
+//   SailSet c=sail_set_new();  c.sail(xs,ys,under);  int cms=wind_for(floats,c.lift,LEAN);   and  lean_in(floats,c.lift,cms)
+//
+// A flat plate across the wind takes half the density of the air by the square of the wind by its area by 1.2, and her sails, trimmed flat and square to a wind
+// on the beam, are taken as that: the worst there is, and what she is to be ready for whichever way she is heading. The lever is from the middle of the sails to
+// the middle of what is under water. Against it stands her own weight, by as much as she is leaning: physics/ship. Leaning lightens the press by cos^1.3.
+// So the Maritime and Coastguard Agency of the United Kingdom has it, in its stability guidance for sailing vessels (2010), which also takes a gust as 1.4 times the wind: twice
+// the press. The United States asks the same sum of a ship that takes passengers under sail (46 CFR 171.055).
+export struct SailSet { int area;int lift;       // hundredths of a square metre; and each of those by its height, metres
+    void sail(List<int> x,List<int> y,int under){ // corners in order, mm; under: how far below the water the middle of her side is
+        int a=0;int m=0;int n=x.len();for(int i=0;i<n;i+=1){int j=(i+1)%n;int c=x[i]/10*(y[j]/10)-x[j]/10*(y[i]/10);a+=c;m+=(y[i]+y[j])/10*c/100;}
+        if(a<0){a=-a;m=-m;}self.area+=a/200;self.lift+=m/600+a/200*under/1000;}       // a: twice the square centimetres
+    void take(SailSet o,int way){self.area+=o.area*way;self.lift+=o.lift*way;}
+}
+export SailSet sail_set_new(){return new SailSet{area:0,lift:0};}
+const int CLOTH_DRAG=732;                        // half of 1.22 kg/m3, by 1.2, thousandths
+// Newton metres that right her when she leans, 4096ths of a turn; the sides taken as upright where the water comes and goes.
+int righting(Buoyancy b,int lean){int t=m_sin(lean)*1000/m_max(m_cos(lean),1);int arm=(b.gm+(b.gm+b.centre)*t/1000*t/2000)*m_sin(lean)/16384;return b.mass/100*981/1000*arm;}
+int lightened(int lean){int c=m_cos(lean)*1000/16384;return c*(700+3*c/10)/1000;}   // close to cos^1.3 for as far as a ship sails
+export int wind_for(Buoyancy b,int lift,int lean){return m_isqrt(righting(b,lean)*1000/m_max(CLOTH_DRAG*lightened(lean)/1000,1)*1000/m_max(lift,1)*1000);}
+export int lean_in(Buoyancy b,int lift,int cms){ // 4096ths of a turn
+    int lo=0;int hi=700;for(int i=0;i<10;i+=1){int m=(lo+hi)/2;if(wind_for(b,lift,m)<cms){lo=m;}else{hi=m;}}return lo;
+}

@@ -20,9 +20,11 @@ EMSCRIPTEN_KEEPALIVE int32_t*g_pose(int who,int centi){static int32_t p[211];siz
 EMSCRIPTEN_KEEPALIVE int g_arena(void){return (int)cap_used;}
 /* The voyage. Scratch made during a call is dropped after it: nothing that lasts
  * is allocated once v_start has returned, and only integers leave a call. */
-static cv_St_Voyage*V;static cv_St_Stage*ST;static int32_t frame[24+1+72*8+1+32*211+1+20*12];
+static cv_St_Voyage*V;static cv_St_Stage*ST;static int32_t frame[24+1+96*8+1+32*211+1+20*12];
 #define SCRATCH(x) size_t keep=cap_used;x;cap_used=keep
-EMSCRIPTEN_KEEPALIVE void v_start(void){cap_used=0;cap_init_globals();V=cv_fn_voyage_new();ST=cv_fn_stage_new();}
+static int DAY=-1; /* the day's weather, by its number: 0 is fair. The tests and stills take it from the environment. */
+EMSCRIPTEN_KEEPALIVE void v_day(int d){DAY=d;}
+EMSCRIPTEN_KEEPALIVE void v_start(void){cap_used=0;cap_init_globals();if(DAY<0){const char*d=getenv("DAY");DAY=d?atoi(d):0;}V=cv_fn_voyage_in(DAY);ST=cv_fn_stage_new();}
 EMSCRIPTEN_KEEPALIVE void v_tick(int n){while(V&&n-->0){SCRATCH(cv_fn_voyage_tick(V));}}
 EMSCRIPTEN_KEEPALIVE int v_read(int i){int r=0;if(V){SCRATCH(r=(int)cv_fn_voyage_read(V,i));}return r;}
 EMSCRIPTEN_KEEPALIVE int v_beacon(int i,int w){int r=0;if(V){SCRATCH(r=(int)cv_fn_voyage_beacon(V,i,w));}return r;}

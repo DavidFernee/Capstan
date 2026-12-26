@@ -10,7 +10,9 @@
 // calf: percent. bow: how far the knees stand out from a straight leg, in millimetres; below nothing, they knock.
 // frame: percent, how stout the bones are where little covers them: wrists, hands, elbows, ribs, knees, feet. Women's are
 // about seven eighths of men's. neck: percent of the usual neck for the rest of the body.
-// age: years.
+// age: years. drop: millimetres that the shoulders hang below where a stiff back would carry them.
+//
+// made: the body that Keel's athletes gave them, where there is one: people/made.
 //
 // The usual sizes and the ranges in any_build() are held to a public survey of 6,068 people by tests/test_anatomy.py.
 export enum Sex { Female, Male }
@@ -25,7 +27,7 @@ export const int GROWN=18;
 export opaque struct Adult { int held; int years(){return m_max(self.held,GROWN);} }
 export Adult adult(int years){return new Adult{held:m_clamp(years,GROWN,105)};}
 export struct Build {
-    int tall;int leg;int arm;int broad;int hips;int fat;int muscle;int bust;int belly;int uneven;int thigh;int calf;int bow;int frame;int neck;Adult age;
+    int tall;int leg;int arm;int broad;int hips;int fat;int muscle;int bust;int belly;int uneven;int thigh;int calf;int bow;int frame;int neck;Adult age;int drop;Made? made;
     int trunk(){return m_clamp(100+(self.fat-100)*9/10+(self.muscle-100)*3/10,80,155);}
     int limb(){return m_clamp(100+(self.fat-100)*7/10+(self.muscle-100)*3/10,76,145);}
     int sinew(){return m_clamp(100+(self.fat-100)*2/10+(self.muscle-100),72,150);}
@@ -47,7 +49,7 @@ export struct Build {
     int hand_wide(){return 883*self.frame/100;}
     int boot_long(){return self.tall*1650/1000;}
 }
-export Build build_(int tall,int leg,int arm,int broad,int hips,int fat,int muscle,int bust,int belly,int uneven,int thigh,int calf,int bow,int frame,int neck,int age){return new Build{tall:tall,leg:leg,arm:arm,broad:broad,hips:hips,fat:fat,muscle:muscle,bust:bust,belly:belly,uneven:uneven,thigh:thigh,calf:calf,bow:bow,frame:frame,neck:neck,age:adult(age)};}
+export Build build_(int tall,int leg,int arm,int broad,int hips,int fat,int muscle,int bust,int belly,int uneven,int thigh,int calf,int bow,int frame,int neck,int age){return new Build{tall:tall,leg:leg,arm:arm,broad:broad,hips:hips,fat:fat,muscle:muscle,bust:bust,belly:belly,uneven:uneven,thigh:thigh,calf:calf,bow:bow,frame:frame,neck:neck,age:adult(age),drop:0,made:none};}
 export Build usual(){return build_(1770,100,100,100,100,100,100,0,0,0,100,100,0,100,100,30);}
 // A stream of choices that depends only on its seed.
 export struct Luck {
@@ -63,15 +65,16 @@ export Build any_build(Luck l,bool woman,int age){
     if(woman){int high=l.about(1505,1850);return build_(high,l.about(95,104),l.about(95,103),l.about(88,102)+(muscle-100)/8,l.about(93,111),fat,muscle-8,m_max(l.about(20,500)+(fat-100)*7,40),belly/2,l.up_to(9)-4,l.about(92,114)+(fat-100)/4,l.about(90,112),l.about(-17,9),l.about(76,99)+(high-1677)/60,l.about(90,104),age);}
     int height=l.about(1630,1980);return build_(height,l.about(94,103),l.about(96,104),l.about(93,115)+(muscle-100)/8,l.about(92,104),fat,muscle+3,0,belly,l.up_to(9)-4,l.about(86,112)+(fat-100)/5+(muscle-100)/5,l.about(88,112)+(muscle-100)/5,l.about(-9,22),l.about(88,111)+(height-1805)/60,l.about(94,108),age);
 }
-// The eight aboard Enterprize and on the quay in this voyage.
+// The eight aboard Enterprize and on the quay in this voyage, with the bones of the bodies that people/made draws for them.
+Build aboard_as(Build b,int drop){b.drop=drop;return b;}
 export int crew_size(){return 8;}
 export Build crew_build(int i){
-    if(i==0){return build_(1745,97,100,104,103,122,106,0,640,2,112,108,9,104,95,58);}      // heavy, with a belly
-    if(i==1){return build_(1655,102,98,92,112,95,92,330,0,-2,109,98,-8,87,97,27);}        // slight
-    if(i==2){return build_(1868,103,102,109,98,94,128,0,0,3,106,114,4,104,97,34);}         // tall and strong
-    if(i==3){return build_(1715,99,100,96,119,116,100,610,220,-3,126,108,-10,92,100,46);}    // full figured
-    if(i==4){return build_(1580,98,98,89,108,89,98,170,0,1,106,94,-3,86,98,22);}          // small and spare
-    if(i==5){return build_(1825,98,101,111,103,112,120,0,330,-4,115,116,14,108,96,39);}     // broad all through
-    if(i==6){return build_(1790,104,102,97,95,86,96,0,0,2,93,91,-5,97,96,31);}           // lean and long in the leg
-    return build_(1690,96,100,102,102,108,108,0,300,-1,113,112,17,103,101,52);              // short and sturdy
+    if(i==0){return aboard_as(build_(1745,98,102,91,103,122,106,0,640,2,112,108,9,104,95,58),38);}      // heavy, with a belly
+    if(i==1){return aboard_as(build_(1655,99,102,81,112,95,92,330,0,-2,109,98,-8,87,97,27),27);}        // slight
+    if(i==2){return aboard_as(build_(1868,99,102,102,98,94,128,0,0,3,106,114,4,104,97,34),55);}         // tall and strong
+    if(i==3){return aboard_as(build_(1715,98,102,86,119,116,100,610,220,-3,126,108,-10,92,100,46),35);}    // full figured
+    if(i==4){return aboard_as(build_(1580,99,102,77,108,89,98,170,0,1,106,94,-3,86,98,22),16);}          // small and spare
+    if(i==5){return aboard_as(build_(1825,98,102,99,103,112,120,0,330,-4,115,116,14,108,96,39),49);}     // broad all through
+    if(i==6){return aboard_as(build_(1790,100,102,93,95,86,96,0,0,2,93,91,-5,97,96,31),44);}           // lean and long in the leg
+    return aboard_as(build_(1690,97,102,90,102,108,108,0,300,-1,113,112,17,103,101,52),30);              // short and sturdy
 }

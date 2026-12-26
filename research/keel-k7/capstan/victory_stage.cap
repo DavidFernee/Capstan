@@ -1,0 +1,210 @@
+// Composes a frame of Victory's passage, or of her broadside: the camera, the ship and her canvas, the river and the town. It uses the models
+// and the shore of capstan/stage.cap and adds her own. Enterprize keeps company ahead, in the canvas she carries on the wind.
+export const int VIC_PACKS=16;                  // the first pack of Victory's own in the list below
+export const int RED_PACKS=63;                 // the first of Redoutable's: VIC_PACKS + 11 + YARDS*2 + DIVISIONS
+
+export const int BOAT_PACKS=RED_PACKS+3+STATES+FILMED+STICK_MODELS+1;     // the longboat, what her oars throw up, her oarsmen by phases, and the swimmers
+export const int SLOW_PACKS=BOAT_PACKS+2+STROKE_FRAMES+SWIM_PHASES;
+export const int LOST_PACKS=SLOW_PACKS+SLOWED;     // her two halves, two masts, the fire before and the blast itself, and four models of beams
+export const int GOING_PACKS=LOST_PACKS+10;          // her last minute: the ship as far as her caps, six kinds of loose thing, five of what is thrown up, her topmasts whole, their stumps and themselves broken off, and her topsails frame by frame
+export const int LID_PACKS=GOING_PACKS+21+CLOTHED;                       // every port open; her upper guns; the six batteries' guns, and then their lids, going up and coming down
+export const int SLAP_PACKS=LID_PACKS+2+BATTERIES+BATTERIES*2*LID_FRAMES;       // the water her masts throw up, as she goes down, and if she had blown up
+export const int STREET_PACK=SLAP_PACKS+2;                        // everything on wheels, along the whole shore (capstan/street.cap)
+export int victory_stage_count(){return STREET_PACK+1;}
+export string victory_stage_name(int i){
+    if(i==0){return "bay";}if(i==1){return "docksopen";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "port";}if(i==6){return "stones0";}if(i==7){return "stones1";}if(i==8){return "stones2";}
+    if(i==9){return "hullrig";}if(i==10){return "set6";}if(i==11){return "strand";}if(i==12){return "fleet";}if(i==13){return "albatross";}if(i==14){return "run6";}if(i==15){return "tiller";}
+    if(i==STREET_PACK){return "streetopen";}if(i>=SLAP_PACKS){return $"slaps{i-SLAP_PACKS}";}
+    int l=i-LID_PACKS;if(l>=0){if(l==0){return "vicopen";}if(l==1){return "vicquarter";}l-=2;if(l<BATTERIES){return $"vicrun{l}";}l-=BATTERIES;int b=l/(LID_FRAMES*2);l=l%(LID_FRAMES*2);if(l<LID_FRAMES){return $"viclid{b}up{l}";}return $"viclid{b}down{l-LID_FRAMES}";}
+    int r=i-RED_PACKS;if(r>=0){if(r==0){return "redship";}if(r==1){return "redsails";}if(r==2){return "redflag";}r-=3;if(r<STATES){return $"redhull{r}";}r-=STATES;if(r<FILMED){return $"redspray{r}";}r-=FILMED;if(r<STICK_MODELS){return $"sticks{r}";}r-=STICK_MODELS;if(r==0){return "flotsam";}if(r==1){return "longboat";}if(r==2){return "oarwash";}r-=3;if(r<STROKE_FRAMES){return $"rowers{r}";}r-=STROKE_FRAMES;if(r<SWIM_PHASES){return $"swim{r}";}r-=SWIM_PHASES;if(r<SLOWED){return $"redslow{r}";}r-=SLOWED;if(r==0){return "redfore";}if(r==1){return "redaft";}if(r<4){return $"redmast{r-2}";}if(r==4){return "redfire";}if(r==5){return "redblast";}if(r<10){return $"beams{r-6}";}r-=10;if(r==0){return "redlow";}if(r<7){return $"loose{r-1}";}if(r<12){return $"surge{r-7}";}r-=12;if(r<3){return $"mastup{r}";}if(r<6){return $"stump{r-3}";}if(r<9){return $"mastoff{r-6}";}return $"redcloth{r-9}";}
+    int k=i-VIC_PACKS;if(k==0){return "vicship";}if(k==1){return "vicupper";}if(k==2){return "vichoused";}if(k==3){return "vicjibs";}if(k==4){return "vicdriver";}if(k==5){return "vicbrailed";}if(k==6){return "vicguns";}if(k==7){return "vicsmoke";}if(k==8){return "vicspouts";}
+    if(k<11){return $"crew{k-9}";}k-=11;if(k<YARDS){return $"vicyard{k}";}if(k<YARDS*2){return $"vicsail{k-YARDS}";}return $"vicbat{k-YARDS*2}";
+}
+int own(int k){return VIC_PACKS+k;}
+// Her slow roll and pitch in sheltered water, thousandths of a degree and millimetres: nine and a half seconds from side to side and back.
+int rolls(int centi){return 420*m_sin(centi*4096/ROLL_PERIOD)/16384+160*m_sin(centi*4096/1370+900)/16384;}
+int pitches(int centi){return 170*m_sin(centi*4096/610+300)/16384;}
+int lifts(int centi){return 45*m_sin(centi*4096/690+1500)/16384;}
+// The six braces to a side that show: from each lower, topsail and topgallant yard to where it leads.
+P3 yardarm(int mast,int k,int side,int brace,int drop){Spread q=vic_yard(mast,k);int c=near_cos(brace);int s=near_sin(brace);int z=side*q.half*98/100;return p3(vic_axis(mast,k)+(-q.ahead*c-z*s)/16384,q.y-drop-q.half/90,(-q.ahead*s+z*c)/16384);}
+P3 brace_lead(int mast,int k,int side){
+    Tall m=vic_mast(MAIN);if(mast==FORE){if(k==0){return p_add(tall_at(m,17500),-m.r,0,side*300);}return p_add(tall_at(m,22900),-m.r,0,side*260);}
+    if(mast==MAIN){Tall z=vic_mast(MIZZEN);if(k==0){return p3(29800,fr_y(29800,11300),side*5400);}return p_add(tall_at(z,19300),-z.r,0,side*220);}
+    if(k==0){return p_add(tall_at(m,16800),m.r,0,side*260);}return p_add(tall_at(m,29500),m.r,0,side*220);
+}
+void taut(Stage s,P3 a,P3 b){draw_(s,11,b.x,b.y,b.z,a.x,6,a.y,a.z);}
+// Sails and yards. set: a bit for every sail that is set, by mast*4+k; 1<<12 the jibs, 1<<13 the driver.
+void her_canvas(Stage s,int set,int brace,bool down){
+    for(int i=0;i<YARDS;i+=1){int mast=i/4;int k=i%4;if(down&&k>1){continue;}                  // with the masts go their yards, down on deck
+        bool on=((set>>i)&1)==1;int drop=0;if(!on){drop=vic_lowered(mast,k);}int turn=vic_turned(mast,k,on,brace);int pack=own(11+i);if(on){pack+=YARDS;}draw_(s,pack,vic_axis(mast,k),-drop,0,turn/10,3,0,0);
+        if(k<2){for(int side=-1;side<=1;side+=2){taut(s,yardarm(mast,k,side,turn,drop),brace_lead(mast,k,side));}}}
+    if(((set>>12)&1)==1){draw_(s,own(3),0,0,0,0,3,0,0);}int driver=5;if(((set>>13)&1)==1){driver=4;}draw_(s,own(driver),0,0,0,0,3,0,0);
+}
+int canvas_bits(Passage p){int b=0;for(int i=0;i<YARDS;i+=1){if(sail_is_set(p,i/4,i%4)){b+=1<<i;}}if(sail_is_set(p,0,4)){b+=1<<12;}if(sail_is_set(p,0,5)){b+=1<<13;}return b;}
+// One of her people, at a post. The two at the wheel stand to either side of it.
+void somebody(Stage s,Passage p,int i,int now){
+    if(s.poses>=MOST_POSES||s.draws>=68){return;}Task q=posted(p,i);Build b=crew_build(i%2);Posture u=actor(i+3,b).work(q.kind,now+i*173,p3(0,0,0));u.bear(300,holding(q.kind)).solve(p.joint,i*54,b);
+    int grip=130;if(q.kind==HAUL){grip=1000;}List<int> f=p.moods[i].face(q.kind,now,500);carry(s,carried_by(p.joint,i*54,grip,wave(now,390+i*7,i*700)/16,f));
+    P3 at_=fr_deck_at(first_rate_victory(),q.x,q.z,deck_under(q.x));draw_(s,own(9+i%2),at_.x,at_.y+10,at_.z,(3600-q.face)%3600*100,3+(s.poses<<16),0,0);
+}
+void her_light(Stage s,int az,int el,int speed,int heel){
+    s.f[7]=az;s.f[8]=el;s.f[9]=430;s.f[10]=300;s.f[11]=VIC_WIND;s.f[12]=62000;s.f[13]=1000;s.f[14]=30;s.f[15]=66;s.f[16]=52;int k=m_clamp((-s.z/1000-600)*1024/1800,0,1024);s.f[14]+=50*k/1024;s.f[15]+=36*k/1024;s.f[16]+=26*k/1024;
+    s.f[17]=m_clamp(m_abs(speed)/10,0,1500);s.f[18]=m_clamp(heel,-30000,30000);s.f[19]=VIC_LENGTH;s.f[20]=VIC_BEAM;s.f[21]=58000;s.f[22]=0;s.f[23]=0;
+}
+// With all her ports open; or as the last orders have left them.
+void herself(Stage s,int yaw,int roll,int now){draw_(s,LID_PACKS,0,0,0,0,3,0,0);her_hull(s,yaw,roll,now);}
+void her_ports(Stage s,Gundecks g,int now){draw_(s,LID_PACKS+1,0,0,0,0,3,0,0);for(int b=0;b<BATTERIES;b+=1){int in_=guns_in(g,b,now);if(b>=GUN_DECKS){in_=-in_;}draw_(s,LID_PACKS+2+b,0,0,in_,0,3,0,0);int down=0;if(g.open[b]==0){down=LID_FRAMES;}draw_(s,LID_PACKS+2+BATTERIES+b*LID_FRAMES*2+down+lids_at(g,b,now),0,0,0,0,3,0,0);}}
+void her_hull(Stage s,int yaw,int roll,int now){draw_(s,own(0),s.x,lifts(now),s.z,yaw,0,pitches(now),m_clamp(roll,-90000,90000));s.f[24]=s.draws;s.f[793]=s.poses;}
+// Cameras: 0 round her (az, el in hundredths of a degree, far in mm), 1 set by the film. fov: thousandths of a radian.
+export void victory_compose(Passage p,Stage s,int centi,int az,int el,int far,int fov){
+    int c=m_clamp(centi,0,10);int e=p.pe+(p.e-p.pe)*c/10;int n=p.pn+(p.n-p.pn)*c/10;int fine=within_a_turn(p.ph+short_way(p.heading-p.ph)*c/10);int now=p.time*10+c;int heel=p.heel_was+(p.heel-p.heel_was)*c/10;int brace=p.brace_was+(p.brace-p.brace_was)*c/10;
+    s.x=e;s.z=-n;s.yaw=(fine/10+90000)%360000;s.draws=0;s.poses=0;pointed(s,fine);
+    int g=far*near_cos(el*100)/16384;eye_(s,0,g*near_cos(az*100)/16384,g*near_sin(az*100)/16384,m_max(1500,2600+far*near_sin(el*100)/16384));s.f[3]=s.x;s.f[4]=22000;s.f[5]=s.z;s.f[6]=fov;
+    int roll=heel+rolls(now);her_light(s,180000,38000,p.speed,roll);
+    draw_(s,0,0,0,0,0,0,0,0);draw_(s,1,0,0,0,0,0,0,0);draw_(s,5,0,0,0,0,0,0,0);draw_(s,STREET_PACK,0,0,0,0,0,0,0);if(s.z> -2600000){draw_(s,2,0,0,0,0,0,0,0);draw_(s,12,0,0,0,0,0,0,0);}if(s.z> -1400000){draw_(s,6,0,0,0,0,0,0,0);}if(s.z> -5200000){draw_(s,7,0,0,0,0,0,0,0);}if(s.z< -2700000){draw_(s,8,0,0,0,0,0,0,0);}
+    draw_(s,3,-1770000,0,-3560000,-4000,0,0,0);if(s.z< -3000000){draw_(s,4,ALMA_E,0,-ALMA_N,ALMA_TURN,0,0,0);}
+    // Enterprize, ahead, on the track she always takes.
+    P3 q=company(p,c);int hd=company_heading(p,c);int yaw=(hd/10+90000)%360000;int way_=m_clamp(p.speed,0,20000);draw_(s,9,q.x,0,q.z,yaw,4,way_,0);int cloth=10;if(m_abs(short_way(wind_now(p)-hd))>1400000){cloth=14;}draw_(s,cloth,q.x,0,q.z,yaw,4,way_,0);
+    bool down=struck(p);her_canvas(s,canvas_bits(p),brace,down);int upper=1;if(down){upper=2;}draw_(s,own(upper),0,0,0,0,3,0,0);draw_(s,own(6),0,0,0,0,3,0,0);
+    for(int i=0;i<MUSTERED;i+=1){somebody(s,p,i,now);}
+    herself(s,s.yaw,roll,now);
+}
+// Where Enterprize is, and how she heads.
+export P3 company(Passage p,int c){Voyage v=p.guide;return p3(guide_at(v,p.lead,0),0,-guide_at(v,p.lead,1));}
+int company_heading(Passage p,int c){Voyage v=p.guide;return pointing((guide_at(v,p.lead+9000,0)-guide_at(v,p.lead-9000,0))/10,(guide_at(v,p.lead+9000,1)-guide_at(v,p.lead-9000,1))/10);}
+export int guide_at(Voyage v,int d,int what){
+    int q=m_clamp(d,0,v.total-1);int lo=0;int hi=v.ps.len()-1;for(int i=0;i<16&&hi-lo>1;i+=1){int m=(lo+hi)/2;if(v.ps[m]<=q){lo=m;}else{hi=m;}}int len=m_max(v.ps[lo+1]-v.ps[lo],1);int f=q-v.ps[lo];
+    if(what==0){return v.px[lo]+(v.px[lo+1]-v.px[lo])*f/len;}return v.py[lo]+(v.py[lo+1]-v.py[lo])*f/len;
+}
+// ---- the broadside ----
+// Gunnery practice out in Port Phillip, eight kilometres south of Williamstown, on a clear morning, with nothing down range: under topsails
+// and jibs, the wind on her starboard beam, so that her smoke goes away from her. now: hundredths of a second after the first gun.
+export const int RANGE_E=600000;export const int RANGE_N=-8000000;export const int RANGE_HEADING=2400000;export const int RANGE_SPEED=1900;
+export void broadside_compose(Passage p,Stage s,int now){
+    int run=RANGE_SPEED*now/100;int hd=RANGE_HEADING;s.x=RANGE_E+run*near_sin(hd)/16384;s.z=-(RANGE_N+run*near_cos(hd)/16384);s.yaw=(hd/10+90000)%360000;s.draws=0;s.poses=0;pointed(s,hd);
+    int clock=now+60000;int steady=1500;                                                                          // a small heel to port, away from the wind
+    int roll=steady+rolls(clock)-broadside_heel(now);her_light(s,5000,33000,RANGE_SPEED,roll);
+    draw_(s,0,0,0,0,0,0,0,0);
+    // Smoke and spouts stay where they were made; the ship sails on.
+    if(now>=0&&now<9000){int fe=RANGE_E;int fn=RANGE_N;draw_(s,own(7),fe,0,-fn,s.yaw,7,now,0);draw_(s,own(8),fe,0,-fn,s.yaw,7,now,0);}
+    int bits=(1<<1)|(1<<5)|(1<<9)|(1<<12);her_canvas(s,bits,0-SHARP,false);draw_(s,own(1),0,0,0,0,3,0,0);
+    for(int d=0;d<DIVISIONS;d+=1){draw_(s,own(11+YARDS*2+d),0,0,-division_run_in(d,now),0,3,0,0);}
+    for(int i=0;i<MUSTERED;i+=1){somebody(s,p,i,m_max(now+3000,0));}
+    herself(s,s.yaw,roll,clock);
+}
+// The same water, and her people at their drill: the ports as g has them. now: ms.
+export void ports_compose(Passage p,Stage s,Gundecks g,int now){ports_at(p,s,g,now,now);}
+export void ports_at(Passage p,Stage s,Gundecks g,int now,int drilled){ // drilled: what time it is for the ports
+    int hd=RANGE_HEADING;int run=RANGE_SPEED*(now/10)/100;s.x=RANGE_E+run*near_sin(hd)/16384;s.z=-(RANGE_N+run*near_cos(hd)/16384);s.yaw=(hd/10+90000)%360000;s.draws=0;s.poses=0;pointed(s,hd);int clock=now/10+60000;int roll=1500+rolls(clock);her_light(s,5000,33000,RANGE_SPEED,roll);
+    draw_(s,0,0,0,0,0,0,0,0);int bits=(1<<1)|(1<<5)|(1<<9)|(1<<12);her_canvas(s,bits,0-SHARP,false);draw_(s,own(1),0,0,0,0,3,0,0);her_ports(s,g,drilled);for(int i=0;i<MUSTERED;i+=1){somebody(s,p,i,now/10);}her_hull(s,s.yaw,roll,clock);
+}
+// ---- the engagement ----
+// Victory and Redoutable lying to in Bass Strait, out of sight of land. now: hundredths of a second after the first gun of the first broadside.
+// fast: how many times quicker than life; past a few, she is shown lying as she lay on the average of the minutes around, with a roll at its own pace
+// on top, for a roll of ten seconds cannot be seen in frames a minute apart. beat: hundredths of a second of film, for that roll.
+int log_mean(List<int> l,int centi,int wide){int n=0;int sum=0;for(int i=-8;i<=8;i+=1){sum+=log_at(l,m_max(centi+i*wide/8,0));n+=1;}return sum/n;}
+// What is only worked out once: the engagement, how a boat goes, and the pieces of the two broadsides that are filmed striking.
+export struct Affair { Log_ log;Pull pull;List<Flying> first;List<Flying> second;List<Flying> near;List<Cut> cut;Disaster end;Going last;Swell seas;Swell blown; }
+export Affair affair(){Log_ g=founder(ROUNDS,12);Going last=going(g);Disaster end=disaster();return new Affair{log:g,last:last,seas:goes_in(last),blown:comes_down(end),pull:pulling(longboat_pulled()),first:flying(0,STICKS*WIDE_POSES,-60000,60000),second:flying(1,STICKS*MOST_POSES,-60000,60000),near:flying(1,STICKS*MOST_POSES,-3000,9000),cut:cuts(),end:end};}
+const int WIDE_POSES=13;                       // for the broadside seen from Victory: there is less room in a frame that holds her too
+// near: 0 for both ships; 1, the Frenchman alone is in the picture, and all that is not seen of Victory is left out; 2, a few yards of her side.
+export void battle_compose(Passage p,Affair a,Stage s,int now,int fast,int beat,int near){
+    Log_ g=a.log;int hd=RANGE_HEADING;s.x=RANGE_E;s.z=-RANGE_N;s.yaw=(hd/10+90000)%360000;s.draws=0;s.poses=0;pointed(s,hd);
+    int round_=m_clamp(now/REPLY,0,ROUNDS-1);int since=now-round_*REPLY;int clock=m_max(now,0)%1000000+60000;if(fast>8){clock=beat+60000;}
+    int kicked=0;if(since>0&&since<6000){kicked=broadside_heel(since);}int roll=700+rolls(clock)-kicked;her_light(s,5000,33000,0,roll);
+    // The Frenchman, to port.
+    int away=RANGE_APART+VIC_BEAM/2+RED_BEAM/2;int rx=s.x-away*near_cos(hd)/16384;int rz=s.z-away*near_sin(hd)/16384;
+    int sunk=log_at(g.sunk,m_max(now,0));int lean=log_at(g.lean,m_max(now,0));int trim=log_at(g.trim,m_max(now,0));
+    if(fast>8){int wide=6000;lean=log_mean(g.lean,now,wide)+900*m_sin(beat*4096/1000)/16384;sunk+=60*m_sin(beat*4096/700)/16384;}
+    // Where her model's own middle goes when she lies so: she turns about it, so only the sinkage is needed.
+    if(fast==1&&now>=GOING_FROM){int most=33;if(near==0){most=13;}last_minute(s,a,(now-GOING_FROM)*24/100,rx,rz,most);}else{
+    for(int k=0;k<3;k+=1){if(k==2&&now>COLOURS){continue;}a_wreck(s,RED_PACKS+k,rx,sunk,rz,trim,lean);}int side=RED_PACKS+3+state_at(a.cut,now);if(near==2){side=SLOW_PACKS+m_clamp((beat*24+99)/100,0,SLOWED-1);}a_wreck(s,side,rx,sunk,rz,trim,lean);}
+    if(since>=0&&since<6000&&fast<=8){draw_(s,own(7),s.x,0,s.z,s.yaw,7,since,0);}
+    if(since>=0&&since<6000&&round_<FILMED){draw_(s,RED_PACKS+3+STATES+round_,rx,0,rz,s.yaw,7,since,0);if(since<1100){if(near==2){pieces(s,a.near,since,rx,rz,false);}else if(round_==0){pieces(s,a.first,since,rx,rz,false);}else{pieces(s,a.second,since,rx,rz,false);}}}
+    if(now>COLOURS-3000&&now<LEAVING+20000){draw_(s,BOAT_PACKS-1,rx,14*m_sin(beat*4096/520)/16384,rz,s.yaw,0,0,0);}
+    leaving(s,a.pull,now,fast,beat);
+    if(near==0){int bits=(1<<1)|(1<<5)|(1<<9);her_canvas(s,bits,0-SHARP,false);draw_(s,own(1),0,0,0,0,3,0,0);
+        if(since>4000){draw_(s,own(6),0,0,0,0,3,0,0);}else{for(int d=0;d<DIVISIONS;d+=1){draw_(s,own(11+YARDS*2+d),0,0,-division_run_in(d,since),0,3,0,0);}}
+        for(int i=0;i<MUSTERED&&fast==1&&since>1100;i+=1){somebody(s,p,i,m_max(clock,0));}}
+    herself(s,s.yaw,roll,clock);
+}
+// One frame of her last minute: capstan/foundering.cap. A hammock is not drawn while it is stowed: her nettings are, with her. most: of what is thrown up.
+void last_minute(Stage s,Affair a,int frame,int rx,int rz,int most){
+    Going g=a.last;int t=m_clamp(frame,0,GOING-1);int y=g.m.y[t];int lean=g.m.roll[t]*1000/17453;int trim=g.m.pitch[t]*1000/17453;
+    if(y>-66000){a_wreck(s,RED_PACKS+3+STATES-1,rx,y,rz,trim,lean);a_wreck(s,GOING_PACKS,rx,y,rz,trim,lean);if(t<CLOTHED){a_wreck(s,GOING_PACKS+21+t,rx,y,rz,trim,lean);}
+        for(int i=0;i<3;i+=1){Topmast q=g.rig.top[i];if(q.broke<0||t<=q.broke){a_wreck(s,GOING_PACKS+12+i,rx,y,rz,trim,lean);continue;}
+            a_wreck(s,GOING_PACKS+15+i,rx,y,rz,trim,lean);P3 o=to_level(q.cap,y,g.m.roll[t],g.m.pitch[t]);int c1=m_cos(s.yaw*4096/360000);int n1=m_sin(s.yaw*4096/360000);a_wreck(s,GOING_PACKS+18+i,rx+(o.x*c1-o.z*n1)/16384,o.y,rz+(o.x*n1+o.z*c1)/16384,q.pitch[t]*1000/17453,q.roll[t]*1000/17453);}}
+    int c=m_cos(s.yaw*4096/360000);int n=m_sin(s.yaw*4096/360000);draw_(s,BOAT_PACKS-1,rx,14*m_sin(t*4096/125)/16384,rz,s.yaw,0,0,0);
+    int wet=t*100/24-SLAPS_FROM/10;if(wet>0&&wet<1100){draw_(s,SLAP_PACKS,rx,0,rz,s.yaw,7,wet,0);}
+    // Newest first, for as many as there is room for; the rest are nearly gone in any case.
+    List<Spurt> l=g.up;int shown=0;for(int i=l.len()-1;i>=0&&shown<most;i-=1){Spurt q=l[i];int age=t-q.when;if(age<0||age>=lasts_for(q.kind)){continue;}draw_(s,GOING_PACKS+7+q.kind,rx+(q.at_.x*c-q.at_.z*n)/16384,q.at_.y,rz+(q.at_.x*n+q.at_.z*c)/16384,s.yaw,7,age*100/24,0);shown+=1;}
+    for(int q=0;q<LOTS;q+=1){
+        int kind=lot_kind(q);List<int> lift=new List<int>();int mx=0;int my=0;int mz=0;for(int i=0;i<STICKS;i+=1){Drift d=g.way[q*STICKS+i];int up=0;if(d.off>=0&&t>d.off){up=height_at(a.seas,d.x[t],d.z[t],t*1000/24);}lift.push(up);mx+=d.x[t]/STICKS;my+=(d.y[t]+up)/STICKS;mz+=d.z[t]/STICKS;}List<int> m=new List<int>();
+        for(int i=0;i<STICKS;i+=1){
+            Loose o=g.gear[q*STICKS+i];Drift d=g.way[q*STICKS+i];int ch=m_cos(d.turn_[t]);int sh=m_sin(d.turn_[t]);int ct=m_cos(d.tip[t]&4095);int st=m_sin(d.tip[t]&4095);
+            P3 e=p3(ch*ct/16384,st,sh*ct/16384);P3 u=p3(-ch*st/16384,ct,-sh*st/16384);P3 w=p3(-sh,0,ch);
+            if(d.off<0||t<d.off){e=p_sub(to_level(p3(ch,0,sh),0,g.m.roll[t],g.m.pitch[t]),p3(0,0,0));u=to_level(p3(0,16384,0),0,g.m.roll[t],g.m.pitch[t]);w=to_level(p3(-sh,0,ch),0,g.m.roll[t],g.m.pitch[t]);}
+            else if(kind==CASK){int k=(d.x[t]+d.z[t])*4096/2000;int ck=m_cos(k&4095);int sk=m_sin(k&4095);P3 u1=u;u=p3((u1.x*ck+w.x*sk)/16384,(u1.y*ck+w.y*sk)/16384,(u1.z*ck+w.z*sk)/16384);w=p3((w.x*ck-u1.x*sk)/16384,(w.y*ck-u1.y*sk)/16384,(w.z*ck-u1.z*sk)/16384);}
+            int kl=size_of(kind,0);int kt=size_of(kind,1);int kw=size_of(kind,2);
+            for(int r=0;r<3;r+=1){int ex=e.x;int ux=u.x;int wx=w.x;int v=d.x[t]-mx;if(r==1){ex=e.y;ux=u.y;wx=w.y;v=d.y[t]+lift[i]-my;}if(r==2){ex=e.z;ux=u.z;wx=w.z;v=d.z[t]-mz;}if(r==1&&kind==HAMMOCK&&(i==0||d.off<0||t<d.off)){v=-19000;}m.push(m_clamp(ex*o.long_/kl,-32768,32768));m.push(m_clamp(ux*o.thick/kt,-32768,32768));m.push(m_clamp(wx*o.wide/kw,-32768,32768));m.push(m_clamp(v,-20000,20000));}}
+        while(m.len()<POSE_SIZE){m.push(0);}carry(s,m);draw_(s,GOING_PACKS+1+kind,rx+(mx*c-mz*n)/16384,my,rz+(mx*n+mz*c)/16384,s.yaw,s.poses<<16,0,0);}
+}
+// The pieces of a broadside, thirteen to a draw. Each draw is put in the middle of its own thirteen as they now are.
+// great: beams of her decks and frames, and not splinters.
+void pieces(Stage s,List<Flying> l,int since,int rx,int rz,bool great){
+    int by=600;int thick=40;int wide_=60;int pack=RED_PACKS+3+STATES+FILMED;int room=58;if(great){by=4000;thick=210;wide_=300;pack=LOST_PACKS+6;room=69;}
+    int c=m_cos(s.yaw*4096/360000);int n=m_sin(s.yaw*4096/360000);
+    for(int q=0;q*STICKS<l.len()&&s.poses<MOST_POSES&&s.draws<room;q+=1){
+        List<Lying> y=new List<Lying>();int mx=0;int my=0;int mz=0;int out_=0;for(int k=0;k<STICKS&&q*STICKS+k<l.len();k+=1){Flying f=l[q*STICKS+k];Lying at_=shard_at(f.s,m_max(since-f.when,0));y.push(at_);if(since>f.when){out_+=1;mx+=at_.at_.x;my+=at_.at_.y;mz+=at_.at_.z;}}
+        if(out_==0){continue;}mx=mx/out_;my=my/out_;mz=mz/out_;List<int> m=new List<int>();
+        for(int k=0;k<STICKS;k+=1){
+            if(k>=y.len()||since<=l[q*STICKS+k].when){for(int i=0;i<12;i+=1){int v=0;if(i==7){v=-19000;}m.push(v);}continue;}
+            Flying f=l[q*STICKS+k];Lying at_=y[k];int bob=0;if(at_.wet){bob=10*m_sin((since*4096/310+k*700)&4095)/16384;}
+            for(int i=0;i<3;i+=1){m.push(m_clamp(at_.m[i]*f.s.long_/by,-32768,32768));m.push(m_clamp(at_.m[3+i]*f.s.thick/thick,-32768,32768));m.push(m_clamp(at_.m[6+i]*f.s.wide/wide_,-32768,32768));int v=at_.at_.x-mx;if(i==1){v=at_.at_.y-my+bob;}if(i==2){v=at_.at_.z-mz;}m.push(m_clamp(v,-20000,20000));}}
+        while(m.len()<POSE_SIZE){m.push(0);}carry(s,m);
+        draw_(s,pack+q%STICK_MODELS,rx+(mx*c-mz*n)/16384,my,rz+(mx*n+mz*c)/16384,s.yaw,s.poses<<16,0,0);}
+}
+// Somewhere between the two ships: f ahead of Victory's middle, to port of it.
+void lie(Stage s,int pack,int f,int port,int heading,int bob,int rock,int nose,int kind){int c=near_cos(RANGE_HEADING);int n=near_sin(RANGE_HEADING);draw_(s,pack,s.x+(f*n-port*c)/16384,bob,s.z+(-f*c-port*n)/16384,(heading/10+90000)%360000,kind,nose,rock);}
+// The boats pull for Victory, strung out, some of the men swimming. Between, in the hours that go by in seconds, they are not shown.
+export const int LEAVING=300000;export const int BOATS=5;                                                                      // the fiftieth minute
+export const int SWIM_STROKE=SWIM_PHASES*100/24;
+// Which boat pulls when: hundredths of a second into her own strokes; no two boats keep the same time.
+export int strokes_in(int i,int t){return t+i*97+pick5(i,0,31,12,55,20);}
+int boat_heading(int i,int t){return 3300000+pick5(i,60000,-90000,120000,-150000,-40000)+9000*m_sin(t*4096/1900+i*800)/16384;}
+// Where a boat is, t hundredths of a second after the first shove off: x ahead of Victory's middle, z to port of it.
+export P3 boat_at(Pull pull,int i,int t){
+    int f24=strokes_in(i,0)*24/100+(t*24+50)/100;int came=f24/STROKE_FRAMES*pull.length+pull.gone[f24%STROKE_FRAMES];int off=boat_heading(i,t)-RANGE_HEADING;
+    return p3(pick5(i,-3000,9000,-19000,22000,17000)+near_cos(off)*came/16384,0,RANGE_APART+VIC_BEAM/2-14000-pick5(i,35000,12000,25000,2000,30000)-near_sin(off)*came/16384);}
+void leaving(Stage s,Pull pull,int now,int fast,int beat){
+    int side=RANGE_APART+VIC_BEAM/2;if(now<LEAVING||now>=LEAVING+10000||fast>8){return;}int t=now-LEAVING;int film=(t*24+50)/100;
+    for(int i=0;i<BOATS;i+=1){int ph=(strokes_in(i,0)*24/100+film)%STROKE_FRAMES;P3 at_=boat_at(pull,i,t);int head=boat_heading(i,t);int off=head-RANGE_HEADING;int f=at_.x;int port=at_.z;
+int bob=26*m_sin(t*4096/430+i*900)/16384+75;int rock=700*m_sin(t*4096/370+i*1300)/16384;
+        // She dips by the stern as the men throw their weight aft, and lifts again.
+        int dip=330*m_cos(ph*4096/STROKE_FRAMES+300)/16384;if(i==4){rock=0;dip=0;}
+        lie(s,BOAT_PACKS+2+ph,f,port,head,bob,rock,dip,0);if(i==4){lie(s,BOAT_PACKS,f,port,head,bob,0,2100,4);}else{lie(s,BOAT_PACKS,f,port,head,bob,rock,dip,0);}
+        int back=pull.gone[ph];lie(s,BOAT_PACKS+1,f-near_cos(off)*back/16384,port+near_sin(off)*back/16384,head,0,0,ph*100/24,7);}
+    for(int i=0;i<3;i+=1){lie(s,BOAT_PACKS+2+STROKE_FRAMES+(film+i*17)%SWIM_PHASES,pick5(i,2000,-11000,14000,0,0),side-pick5(i,30000,13000,22000,0,0)-t*7,3300000+pick5(i,-40000,90000,60000,0,0),20*m_sin(t*4096/390+i*1500)/16384,0,0,0);}
+}
+export int pick5(int i,int a,int b,int c,int d,int e){if(i==0){return a;}if(i==1){return b;}if(i==2){return c;}if(i==3){return d;}return e;}
+void a_wreck(Stage s,int pack,int x,int y,int z,int trim,int lean){draw_(s,pack,x,y,z,s.yaw,0,m_clamp(trim,-90000,90000),m_clamp(lean,-90000,90000));}
+// ---- the powder ----
+// ms: thousandths of a second after fire reaches it. Victory lies five hundred metres off, and feels it a second and a third later.
+export void disaster_compose(Affair a,Stage s,int ms){
+    Disaster d=a.end;int hd=RANGE_HEADING;s.x=RANGE_E;s.z=-RANGE_N;s.yaw=(hd/10+90000)%360000;s.draws=0;s.poses=0;pointed(s,hd);int clock=(ms+20000)/10;
+    int felt=ms-push_comes(STOOD_OFF/1000);int kicked=0;if(felt>0){int t=felt/10;kicked=d.heel*m_sin((t*4096/ROLL_PERIOD)&4095)/16384*1000/(1000+t*1000/2600);}int roll=700+rolls(clock)-kicked;her_light(s,5000,33000,0,roll);
+    int rx=s.x-STOOD_OFF*near_cos(hd)/16384;int rz=s.z-STOOD_OFF*near_sin(hd)/16384;int c=m_cos(s.yaw*4096/360000);int n=m_sin(s.yaw*4096/360000);
+    if(ms<90){a_wreck(s,RED_PACKS,rx,-300,rz,0,rolls(clock));a_wreck(s,RED_PACKS+1,rx,-300,rz,0,rolls(clock));a_wreck(s,RED_PACKS+3+STATES-1,rx,-300,rz,0,rolls(clock));draw_(s,LOST_PACKS+4,rx,-300,rz,s.yaw,7,m_max(ms+6000,0)/10,0);}
+    else{int px=FORE_PIVOT;a_wreck(s,LOST_PACKS,rx+px*c/16384,half_at(d.fore.sunk,ms)-300,rz+px*n/16384,half_at(d.fore.trim,ms),half_at(d.fore.lean,ms));px=AFT_PIVOT+ms*3/2*1000/(1000+ms/4);a_wreck(s,LOST_PACKS+1,rx+px*c/16384,half_at(d.aft.sunk,ms)-300,rz+px*n/16384,half_at(d.aft.trim,ms),half_at(d.aft.lean,ms));
+        for(int i=0;i<2;i+=1){int x=spar_at(i,ms,0);int z=spar_at(i,ms,2);a_wreck(s,LOST_PACKS+2+i,rx+(x*c-z*n)/16384,spar_at(i,ms,1),rz+(x*n+z*c)/16384,spar_at(i,ms,3),spar_at(i,ms,4));}}
+    if(ms>=0){draw_(s,LOST_PACKS+5,rx,0,rz,s.yaw,7,ms/10,0);}
+    int bits=(1<<1)|(1<<5)|(1<<9);her_canvas(s,bits,0-SHARP,false);draw_(s,own(1),0,0,0,0,3,0,0);draw_(s,own(6),0,0,0,0,3,0,0);
+    if(ms>LANDS_FROM&&ms<LANDS_FROM+12000){draw_(s,SLAP_PACKS+1,rx,0,rz,s.yaw,7,(ms-LANDS_FROM)/10,0);}
+    if(ms>0){pieces(s,d.beam,ms/10,rx,rz,true);}
+    herself(s,s.yaw,roll,clock);
+}
+// The sea about the wreck, for the picture (lib/physics/swell.cap): ms of her last minute, or after the powder went. Its middle and half its side, mm: 0, 1, 2; and then the map.
+export const int SWELL_HALF=62000;
+export void sea_about(Affair a,Stage s,bool blown,int ms,List<int> out_){
+    int hd=RANGE_HEADING;int away=RANGE_APART+VIC_BEAM/2+RED_BEAM/2;Swell w=a.seas;int half=SWELL_HALF;if(blown){away=STOOD_OFF;w=a.blown;half=half*3/2;}int rx=RANGE_E-away*near_cos(hd)/16384;int rz=-RANGE_N-away*near_sin(hd)/16384;
+    int yaw=(hd/10+90000)%360000;int c=m_cos(yaw*4096/360000);int n=m_sin(yaw*4096/360000);Swell o=swell_from(w,rx,rz,c,n);swell_map(o,out_,ms,rx,rz,half);int at_=SWELL_SIDE*SWELL_SIDE*2;out_[at_]=rx;out_[at_+1]=rz;out_[at_+2]=half;}

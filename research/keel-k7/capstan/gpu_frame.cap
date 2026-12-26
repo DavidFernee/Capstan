@@ -3,9 +3,9 @@
 export struct Batch { int vb;int ib;int count;int many;int mat;int model; }
 export struct Loaded { List<Batch> all;List<int> cast; }   // cast: the shaders already made, by kind*64+material
 export void load(Gpu g,Loaded h,int model,Soup all){
-    int n=all.t.len()/18;if(n==0){return;}List<int> seen=new List<int>(32,0);for(int i=0;i<n;i+=1){int kind=all.t[i*18+1];seen[kind]=seen[kind]+1;}
+    int n=all.t.len()/18;if(n==0){return;}List<int> seen=new List<int>(material_count(),0);for(int i=0;i<n;i+=1){int kind=all.t[i*18+1];seen[kind]=seen[kind]+1;}
     for(int mat=0;mat<material_count();mat+=1){if(seen[mat]==0){continue;}
-        Soup one=soup();if(seen[mat]==n){one=all;}else{for(int i=0;i<n;i+=1){if(all.t[i*18+1]==mat){for(int c=0;c<18;c+=1){one.t.push(all.t[i*18+c]);}}}}
+        Soup one=soup();if(seen[mat]==n){one=all;}else{one.paint=all.paint;for(int i=0;i<n;i+=1){if(all.t[i*18+1]==mat){for(int c=0;c<18;c+=1){one.t.push(all.t[i*18+c]);}}}}
         List<Soup> w=new List<Soup>();w.push(one);List<Soup> parts=divide(w);
         for(int part=0;part<parts.len();part+=1){if(let m=compile_mesh(parts[part])){
             List<int> v=new List<int>();int k=m.pos.len()/3;for(int i=0;i<k;i+=1){for(int c=0;c<3;c+=1){v.push(m.pos[i*3+c]);}for(int c=0;c<3;c+=1){v.push(m.attr[i*3+c]);}}
@@ -104,14 +104,14 @@ export string surface_of(int mat,bool mirrored){
     Shade s=shade_new(1);begin(s,!mirrored);int p=s.mul(s.input(0),s.num4(1000000,1000000,1000000,0));int eye=s.mul(s.uniform(4),s.num4(1000000,1000000,1000000,0));if(mirrored){s.drop(s.below(s.y(p),s.m(-20)));eye=s.mul(eye,s.num4(1000000,-1000000,1000000,0));}
     int sun=s.uniform(5);int to=s.sub(eye,p);int dist=s.length(to);int view=s.unit(to);Surface k=painted(s,mat,view,dist);
     int n=k.normal;int nv=s.dot3(n,view);if(mat!=GROUND&&mat!=GRASS){n=s.mix(n,s.neg(n),s.below(nv,s.num(0)));}nv=s.high(s.abs(nv),s.m(20));int nl=s.dot3(n,sun);int lit=s.high(nl,s.num(0));int half_=s.unit(s.add(view,sun));int nh=s.high(s.dot3(n,half_),s.num(0));int vh=s.high(s.dot3(view,half_),s.num(0));
-    int metal=s.num(0);if(mat==BRASS||mat==ALLOY){metal=s.m(1000);}if(mat==METAL){metal=s.mul(s.least(s.x(k.col),s.m(400)),s.below(s.z(k.col),s.m(400)));}int base=s.mix(s.m(40),k.alb,metal);int dif=s.mul(k.alb,s.less(metal));
+    int metal=s.num(0);if(mat==BRASS||mat==BARE_ALLOY){metal=s.m(1000);}if(mat==METAL){metal=s.mul(s.least(s.x(k.col),s.m(400)),s.below(s.z(k.col),s.m(400)));}int base=s.mix(s.m(40),k.alb,metal);int dif=s.mul(k.alb,s.less(metal));
     int dn=s.width(n);int a=s.low(s.add(s.mul(k.rough,k.rough),s.low(s.by(s.dot3(dn,dn),350),s.m(350))),s.m(1000));int a2=s.mul(a,a);int q=s.add(s.mul(s.mul(nh,nh),s.plus(a2,-1000)),s.m(1000));
     int dd=s.mul(a2,s.inv(s.by(s.mul(q,q),3142)));int kk=s.by(a,500);int gg=s.inv(s.by(s.mul(s.add(s.mul(nv,s.less(kk)),kk),s.add(s.mul(lit,s.less(kk)),kk)),4000));int f=s.add(base,s.mul(s.less(base),s.power(s.less(vh),s.m(5000))));
     int ao=s.m(900);int sh=s.num(1000000);if(!mirrored){sh=sun_on(s,p,s.mul(n,s.sub(s.by(s.least(nl,s.num(0)),2000),s.m(1000))),s.input(5));ao=nook(s,s.input(5),s.mul(s.input(5),s.uniform(15)),dist);}ao=s.mul(ao,s.plus(s.by(k.cavity,600),400));
     int sunlight=s.mul(s.num4(11000000,9900000,8300000,0),sh);int c=s.mul(s.mul(s.add(s.by(s.mul(dif,s.less(f)),318),s.mul(s.mul(dd,gg),f)),lit),sunlight);
     c=s.add(c,s.mul(s.mul(s.mul(dif,k.through),s.mul(s.num4(1000000,860000,620000,0),s.high(s.neg(nl),s.num(0)))),s.by(sunlight,398)));
-    int below_=s.num4(330000,350000,360000,0);if(mat==CLOTH||mat==SKIN||mat==HAIR){below_=s.num4(560000,480000,380000,0);}int amb=s.mix(below_,s.num4(760000,1010000,1420000,0),s.plus(s.by(s.y(n),500),500));c=s.add(c,s.mul(s.mul(dif,amb),ao));
-    if(mat==SKIN){int w=s.high(s.mul(s.plus(nl,320),s.m(758)),s.num(0));c=s.add(c,s.mul(s.mul(k.alb,s.num4(620000,170000,85000,0)),s.mul(s.high(s.sub(s.mul(w,w),lit),s.num(0)),s.by(sunlight,480))));}
+    int below_=s.num4(330000,350000,360000,0);if(mat==CLOTH||mat==SKIN||mat==LIVING||mat==HAIR){below_=s.num4(560000,480000,380000,0);}int amb=s.mix(below_,s.num4(760000,1010000,1420000,0),s.plus(s.by(s.y(n),500),500));c=s.add(c,s.mul(s.mul(dif,amb),ao));
+    if(mat==SKIN||mat==LIVING){int w=s.high(s.mul(s.plus(nl,320),s.m(758)),s.num(0));c=s.add(c,s.mul(s.mul(k.alb,s.num4(620000,170000,85000,0)),s.mul(s.high(s.sub(s.mul(w,w),lit),s.num(0)),s.by(sunlight,480))));}
     int r=s.unit(s.sub(s.mul(n,s.by(s.dot3(n,view),2000)),view));int sky=s.mix(s.num4(420000,470000,500000,0),s.num4(900000,1300000,1900000,0),s.sat(s.plus(s.by(s.y(r),1300),300)));
     if(mat==GLASS||mat==FACADE||mat==BRASS){sky=s.mix(sky,clouded(s,s.vec(s.x(r),s.high(s.y(r),s.m(20)),s.z(r),s.num(0)),sun),s.step(-50000,100000,s.y(r)));}
     int smooth_=s.high(s.vec(s.less(k.rough),s.less(k.rough),s.less(k.rough),s.num(0)),base);int fr=s.add(base,s.mul(s.sub(smooth_,base),s.power(s.less(nv),s.m(5000))));c=s.add(c,s.mul(s.mul(sky,fr),s.mul(ao,s.less(s.by(s.least(k.rough,s.m(700)),550)))));
@@ -156,7 +156,7 @@ export int vertex_shader(Gpu g,Set t,int view,bool people){int i=view*2;if(peopl
 export int pixel_shader(Gpu g,Set t,int kind,int mat){int m=mat;if(kind==0&&!holed(mat)){m=0;}int i=kind*32+m;if(t.fs[i]==0){string x="";if(kind==0){x=depth_of(m);}else{x=surface_of(m,kind==1);}t.fs[i]=shader(g,FRAGMENT,x);}return t.fs[i];}
 export void fleet_(Gpu g,Loaded h,Set t,Stage s,List<Standing_at> at_,List<int> cam,List<List<int>> bones,int view,int kind,bool cut){
     int _l=model_layout(g);int vs=0;int fs=0;
-    for(int d=0;d<s.draws;d+=1){int o=25+d*8;int pose=s.f[o+5]>>16;List<int> v=new List<int>();for(int i=0;i<cam.len();i+=1){v.push(cam[i]);}model_rows(v,at_[d]);if(pose>0){List<int> b=bones[pose-1];for(int i=0;i<39;i+=1){row_(v,b[i*4],b[i*4+1],b[i*4+2],b[i*4+3]*16384/1000,16384);}for(int i=0;i<MOST_MUSCLES;i+=1){row_(v,b[156+i],0,0,0,1024000);}}bool said=false;
+    for(int d=0;d<s.draws;d+=1){int o=25+d*8;int pose=s.f[o+5]>>16;int how=s.f[o+5]&65535;if(how==1||how==5){pose=0;}List<int> v=new List<int>();for(int i=0;i<cam.len();i+=1){v.push(cam[i]);}model_rows(v,at_[d]);if(pose>0){List<int> b=bones[pose-1];for(int i=0;i<39;i+=1){row_(v,b[i*4],b[i*4+1],b[i*4+2],b[i*4+3]*16384/1000,16384);}for(int i=0;i<MOST_MUSCLES;i+=1){row_(v,b[156+i],0,0,0,1024000);}}bool said=false;
         for(int i=0;i<h.all.len();i+=1){Batch b=h.all[i];if(b.model!=s.f[o]||holed(b.mat)!=cut){continue;}if(!said){constants(g,VERTEX,v);constants(g,FRAGMENT,cam);said=true;}
             int a=vertex_shader(g,t,view,pose>0);if(a!=vs){use_shader(g,VERTEX,a);vs=a;}int f=pixel_shader(g,t,kind,b.mat);if(f!=fs){use_shader(g,FRAGMENT,f);fs=f;}model(g,b.vb,b.ib);draw_model(g,b.count,b.many);}}
 }

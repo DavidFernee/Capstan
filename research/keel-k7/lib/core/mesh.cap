@@ -39,12 +39,13 @@ export int m_sin(int turn){
 export int m_cos(int turn){return m_sin(turn+1024);}
 
 export const int MAX_POS=80000000;
-export const int MAX_TRI=400000;
+export const int MAX_TRI=800000;
 export const int MAX_VERT=65535;
 // Eighteen integers per triangle: group, material, rgb, then x y z u v per corner.
 // Group 0 is flat shaded; corners with equal position and equal group share a normal.
-export struct Soup { List<int> t; int next; bool bad; }
-export Soup soup(){return new Soup{t:new List<int>(),next:1,bad:false};}
+// What is drawn as LIVING keeps in place of its colour where in `paint` its own six numbers begin: a colour and a normal for each corner.
+export struct Soup { List<int> t; int next; bool bad; List<int> paint; }
+export Soup soup(){return new Soup{t:new List<int>(),next:1,bad:false,paint:new List<int>()};}
 export int group(Soup s){s.next+=1;return s.next;}
 export void corner(Soup s,P3 p,int u,int v){
     if(m_abs(p.x)>MAX_POS||m_abs(p.y)>MAX_POS||m_abs(p.z)>MAX_POS){s.bad=true;}
@@ -146,6 +147,8 @@ export void rope_in(Soup s,P3 a,P3 b,int r,int sag,int n,int rgb){
         }}
     }
 }
+// Rope is stiff: its corners taken off.
+export List<P3> eased_(List<P3> p){List<P3> o=new List<P3>();for(int i=0;i<p.len();i+=1){if(i==0||i==p.len()-1){o.push(p[i]);continue;}o.push(p_mix(p_mix(p[i-1],p[i+1],1,2),p[i],1,2));}return o;}
 // A line drawn smoothly through a few points, eight steps between each pair.
 export List<P3> smooth_path(List<P3> c,int steps){
     List<P3> o=new List<P3>();int n=c.len();
@@ -239,6 +242,8 @@ export int oct16(int x,int y,int z){
     }
     return (a&65535)|((b&65535)<<16);
 }
+// And back, about as long as 32767.
+export P3 from_oct(int n){int a=short_of(n&65535);int b=short_of((n>>16)&65535);int y=32767-m_abs(a)-m_abs(b);if(y<0){int c=32767-m_abs(b);int d=32767-m_abs(a);if(a<0){c=-c;}if(b<0){d=-d;}a=c;b=d;}return p3(a,y,b);}
 // Reduce an area vector to at most 31 bits a component before the division.
 export int oct_of(int x,int y,int z){
     int big=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)));
@@ -284,7 +289,7 @@ export Shaded? shade_soup(Soup s){
             owner.push(found);
         }
     }
-    for(int i=0;i<owner.len();i+=1){int w=owner[i];if(w<0){r.normal.push(0);}else{r.normal.push(roughly_(oct_of(sum[w*3],sum[w*3+1],sum[w*3+2])));}}
+    for(int i=0;i<owner.len();i+=1){int w=owner[i];int o=i/3*18;if(w<0){r.normal.push(0);}else if(s.t[o+1]==LIVING){r.normal.push(roughly_(s.paint[s.t[o+2]+i%3*2+1]));}else{r.normal.push(roughly_(oct_of(sum[w*3],sum[w*3+1],sum[w*3+2])));}}
     return r;
 }
 // To the nearest thirty-second towards nought, so that no half ever becomes -32768, which is not a direction.
@@ -297,8 +302,9 @@ export Mesh? weld(Soup s,Shaded d,List<int> which){
     int size=table_size(which.len()*3);List<int> seen=new List<int>(size,-1);
     for(int j=0;j<which.len();j+=1){
         int i=which[j];if(d.gone[i]==1){m.dropped+=1;continue;}
-        int o=i*18;int rgbm=((s.t[o+2]>>16)&255)|(s.t[o+2]&0xFF00)|((s.t[o+2]&255)<<16)|(s.t[o+1]<<24);
+        int o=i*18;
         for(int k=0;k<3;k+=1){
+            int tint=s.t[o+2];if(s.t[o+1]==LIVING){tint=s.paint[tint+k*2];}int rgbm=((tint>>16)&255)|(tint&0xFF00)|((tint&255)<<16)|(s.t[o+1]<<24);
             int q=o+3+k*5;int nn=d.normal[i*3+k];
             int uv=s.t[q+3]|(s.t[q+4]<<16);
             int x=s.t[q];int y=s.t[q+1];int z=s.t[q+2];
@@ -357,10 +363,10 @@ export List<Soup> divide(List<Soup> parts){
     List<Soup> out=new List<Soup>();
     for(int i=0;i<parts.len();i+=1){
         Soup s=parts[i];int n=s.t.len()/18;
-        Soup now=soup();now.bad=s.bad;int last=-1;
+        Soup now=soup();now.bad=s.bad;now.paint=s.paint;int last=-1;
         for(int k=0;k<n;k+=1){
             int g=s.t[k*18];
-            if(now.t.len()>=20000*18&&(g!=last||g==0)){out.push(now);now=soup();now.bad=s.bad;}
+            if(now.t.len()>=20000*18&&(g!=last||g==0)){out.push(now);now=soup();now.bad=s.bad;now.paint=s.paint;}
             for(int c=0;c<18;c+=1){now.t.push(s.t[k*18+c]);}
             last=g;
         }

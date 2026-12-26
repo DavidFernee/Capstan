@@ -1,3 +1,39 @@
+// ---- her bow ----
+// Off the photographs: a short stout bowsprit, square at its cap, and a long jibboom lashed down on top of it, that rises about one in seven; a
+// dolphin striker under the cap, with the martingales led under its foot and back to the bows; and a scroll on the cutwater.
+const int CAT_HEAD=-5250;                       // abaft the two eyes at the bow, by the photograph
+const int KNEE=0x553324;
+void sprit(Ship v,Hull h){
+    P3 a=sprit_heel();P3 b=sprit_cap();P3 c=jibboom_heel();P3 d=jibboom_tip();int red=0x5E3A28;int tar=TAR;
+    tube(v.gear,TIMBER,h.spar,a,b,170,150,18,true);tube(v.gear,TIMBER,h.spar,c,d,112,62,16,true);
+    // The cap, standing upright, with both spars through it; the lashing of the jibboom's heel; and the gammoning.
+    P3 over=p_mix(c,d,(b.x-c.x)*1000/(d.x-c.x),1000);box(v.gear,TIMBER,red,p3(b.x,(b.y+over.y)/2,0),95,390,205);for(int k=-1;k<=1;k+=2){box(v.gear,TIMBER,0x4A1D10,p3(b.x,(b.y+over.y)/2+k*375,0),103,24,213);}
+    for(int i=0;i<8;i+=1){int f=3+i;if(i>3){f+=6;}P3 g=p_mix(c,d,f,100);P3 e=p_mix(a,b,(g.x-a.x)*1000/(b.x-a.x),1000);tube(v.gear,LAID,TAR,p3(g.x,(g.y+e.y)/2,0),p3(g.x-60,(g.y+e.y)/2+8,0),318,318,14,false);}
+    // The dolphin striker, and what it holds down.
+    P3 foot=p3(b.x-60,980,0);tube(v.gear,TIMBER,h.spar,p3(b.x-20,b.y-200,0),foot,62,48,12,true);ball(v.gear,METAL,0x1C1B1A,foot,60,45,60);
+    for(int k=-1;k<=1;k+=2){for(int j=0;j<2;j+=1){P3 e=p_add(p_mix(c,d,97-j*22,100),0,-60,k*50);rope(v.rig,e,p_add(foot,-30,40+j*90,k*48),14,0,tar);}
+        P3 back=rail_at(h,-6450,k,40);back.y-=1150;rope(v.rig,p_add(foot,20,60,k*48),back,15,30,tar);ball(v.rig,TIMBER,0x2A1710,p_mix(p_add(foot,20,60,k*48),back,72,100),85,70,60);
+        rope(v.rig,p_add(b,60,-120,k*160),p3(-7420,420,k*70),20,0,tar);}
+    // Hand ropes from the cap back to her rail, two a side, for whoever goes out on it.
+    for(int k=-1;k<=1;k+=2){for(int j=0;j<2;j+=1){rope(v.rig,p_add(b,40,90-j*300,k*(215-j*30)),p_add(rail_at(h,-6750+j*160,k,30),0,60-j*330,0),13-j*2,25+j*20,tar);}
+        rope(v.rig,p_add(p_mix(c,d,62,100),0,-50,k*50),p_add(foot,-30,330,k*46),12,0,tar);rope(v.rig,p_add(foot,20,420,k*46),p_add(hull_at(h,1500,t_of_x(h,-6300),k,0),0,0,k*16),13,40,tar);
+        // The jib boom's guys, out over the cat heads.
+        P3 g=rail_at(h,CAT_HEAD,k,820);rope(v.rig,p_add(p_mix(c,d,95,100),0,0,k*60),p_add(g,-140,40,0),13,60,tar);rope(v.rig,p_add(g,-140,40,0),p_add(rail_at(h,-4300,k,60),0,-40,0),13,20,tar);}
+    // The cutwater, off David's photograph: a solid knee that fills the bow from the waterline to close under the bowsprit, rounded at its head
+    // like the end of a rolled leaf, with a pair of cheeks running back from it on to her planking.
+    int hx=-8330;int hy=1930;int hr=235;List<P3> edge=new List<P3>();List<P3> root=new List<P3>();
+    for(int i=0;i<=16;i+=1){int y=-900+i*2400/16;int x=-7270;if(y>0){x-=y*42/100+y*y/1000*20/100;}else{x-=y*32/100;}edge.push(p3(x,y,0));root.push(p3(-6950-m_max(y+900,0)*8/100,y,0));}
+    for(int i=0;i<=9;i+=1){int t=2048+330-i*330;edge.push(p3(hx+hr*m_cos(t)/16384,hy+hr*m_sin(t)/16384,0));int y=1560+i*32;root.push(p3(-7130-i*96,y,0));}
+    int g=group(v.hull);int n=edge.len()-1;for(int i=0;i<n;i+=1){P3 p=edge[i];P3 q=edge[i+1];P3 u=root[i];P3 w=root[i+1];int t0=100-i;int t1=99-i;int knee_=shade_by(h.paint_top,94);if(p.y<0){knee_=h.paint_low;}
+        int u0=i*15;int w_=m_abs(p.x-u.x)/10;quad(v.hull,g,TIMBER,knee_,p_add(p,0,0,-t0),p_add(q,0,0,-t1),p_add(w,0,0,-t1),p_add(u,0,0,-t0),u0,0,u0+15,w_);quad(v.hull,g,TIMBER,knee_,p_add(p,0,0,t0),p_add(q,0,0,t1),p_add(w,0,0,t1),p_add(u,0,0,t0),u0,0,u0+15,w_);
+        tube(v.hull,TIMBER,knee_,p,q,t0+4,t1+4,10,false);}
+    ball(v.hull,TIMBER,KNEE,edge[n],80,80,84);
+    for(int k=-1;k<=1;k+=2){ // the leaf's eye, the cheeks, and the short rail over them
+        P3 last=p3(hx+165,hy,k*78);for(int i=1;i<=14;i+=1){int t=-i*370;int r=165-i*9;P3 q=p3(hx+r*m_cos(t)/16384,hy+r*m_sin(t)/16384,k*78);tube(v.hull,TIMBER,0x63402B,last,q,20,20,6,false);last=q;}
+        for(int j=0;j<2;j+=1){List<P3> l=new List<P3>();for(int i=0;i<4;i+=1){l.push(hull_at(h,1480+j*520-i*50,t_of_x(h,-5700-i*400),k,-26));}
+            P3 z=l[3];for(int i=1;i<=5;i+=1){l.push(p3(z.x-i*(230-j*36),z.y+i*(26-j*4)+i*i*8,k*m_max(m_abs(z.z)*(5-i)/5,112)));}sweep(v.hull,TIMBER,0x63402B,smooth_path(l,3),34,40);}
+        List<P3> l=new List<P3>();l.push(p_add(hull_at(h,620,t_of_x(h,-6900),k,-30),0,0,0));l.push(p3(-7500,2090,k*230));l.push(p3(-8000,2080,k*140));l.push(p3(-8260,2110,k*80));sweep(v.hull,TIMBER,0x523124,smooth_path(l,3),30,36);}
+}
 // lee: -1 sheets to starboard, +1 to port. cut: 0 close-hauled, 1 reaching, 2 running.
 // Standing parts go to hull, gear and rig; everything that moves with the
 // sheets and braces goes to canvas and flags, so the game can swap it alone.
@@ -7,95 +43,114 @@ export Ship enterprize_set(int lee,int cut,int stage){return enterprize_parts(le
 // only: one part of her canvas by itself, for the voyage to hoist. STILL is what stays put whatever is set: the lower yard. Each sail comes twice, as it lies when it is stowed and as it stands when it is up.
 export Ship enterprize_parts(int lee,int cut,int stage,int only){
     Hull h=hull_enterprize();Ship v=ship_empty(h);
-    int boom=170;int ease=100;int brace=440;int belly=1000;
-    if(cut==1){boom=400;ease=80;brace=290;belly=1750;}if(cut==2){boom=690;ease=50;brace=80;belly=2150;}
+    int boom=170;int ease=100;int brace=440;int belly=1000;P3 heel_=jibboom_heel();
+    int fore_=200;int fore_ease=100;
+    // No further out than her lee shrouds let them: past this the gaffs lie on the aftermost shroud. capstan/clips_test.cap.
+    if(cut==1){boom=MAIN_OUT;ease=PEAK_OUT;fore_=FORE_OUT;fore_ease=PEAK_OUT;brace=290;belly=1750;}if(cut==2){boom=365;ease=45;fore_=335;fore_ease=25;brace=80;belly=2150;}
     hull_mesh(v.hull,h);
-    P3 heel=p3(-6900,3000,0);P3 tip=p3(-18200,6350,0);
-    knee(v.hull,h,tip);
-    tube(v.gear,TIMBER,h.spar,heel,tip,190,105,16,true);
-    for(int i=0;i<4;i+=1){P3 g=p_mix(heel,tip,14+i*3,100);tube(v.gear,LAID,TAR,g,p_add(g,-190,56,0),205,203,14,false);}
+    P3 tip=jibboom_tip();
+    sprit(v,h);
     Mast fore=fore_mast();
     // Where the mainmast stands is measured from one of David's photographs, taken off her quarter: about half way from the foremast to the transom.
-    Mast main=new Mast{x:2000,base:1500,hounds:11500,top:18900,r:180,rake:45};
-    mast(v.gear,fore,h.spar,0x1D1512);mast(v.gear,main,h.spar,0x1D1512);   // one red-brown from deck to truck: David says this is right, and a dark lower mast is not
+    Mast main=main_mast();
+    mast_to(v.gear,fore,FORE_CAP,h.spar,0x1D1512,h.spar,h.spar);mast_to(v.gear,main,MAIN_CAP,h.spar,0x1D1512,h.spar,h.spar);   // one red-brown from deck to truck: David says this is right, and a dark lower mast is not
     // Radar dome and aerials on the main crosstrees, as she carries them now.
     P3 rd=p_add(mast_at(main,main.hounds+130),-700,0,250);tube(v.gear,PAINT,0xE6E6E0,rd,p_add(rd,0,170,0),210,210,18,true);ball(v.gear,PAINT,0xE6E6E0,p_add(rd,0,170,0),208,95,208);for(int k=0;k<2;k+=1){P3 q=p_add(mast_at(main,main.hounds+120),200,0,-800-k*220);tube(v.gear,PAINT,0xDADAD4,q,p_add(q,0,1500-k*500,0),14,9,6,true);}
     shrouds(v.rig,h,fore,4,560);shrouds(v.rig,h,main,4,540);
-    int tar=TAR;P3 hook=p_mix(heel,tip,96,100);
+    int tar=TAR;OnStay fs_=headstay(STAYSAIL);OnStay js_=headstay(JIB);OnStay hs_=headstay(HIGHSAIL);P3 hook=js_.foot;
     // Stays.
-    P3 stemhead=p3(-8350,3100,0);
-    P3 fh=mast_at(fore,fore.hounds-100);P3 ft=p_add(mast_at(fore,fore.top-700),-300,0,0);P3 mh=mast_at(main,main.hounds-100);P3 mt=p_add(mast_at(main,main.top-700),-300,0,0);
-    rope(v.rig,fh,stemhead,24,0,tar);rope(v.rig,ft,tip,15,0,tar);
-    P3 jib_top=mast_at(fore,fore.hounds+700);rope(v.rig,jib_top,hook,17,0,tar);
-    rope(v.rig,mh,p_add(mast_at(fore,2600),300,0,0),22,0,tar);rope(v.rig,mt,p_add(mast_at(fore,fore.hounds+500),0,0,0),13,0,tar);
-    rope(v.rig,p3(-7750,350,0),hook,20,0,tar);rope(v.rig,p3(-7700,900,0),p_mix(heel,tip,70,100),18,0,tar);
+    P3 ft=p_add(mast_at(fore,fore.top-700),-300,0,0);
+    rope(v.rig,fs_.top,fs_.foot,24,0,tar);rope(v.rig,ft,p_mix(jibboom_heel(),tip,98,100),15,0,tar);
+    rope(v.rig,js_.top,hook,17,0,tar);
+    rope(v.rig,mast_at(main,MAIN_CAP-300),mast_at(fore,FORE_CAP+90),22,0,tar);   // from cap to cap, over the peak of the foresail, which swings across under it with every tack
+    rope(v.rig,hs_.top,hs_.foot,13,0,tar);
     for(int side=-1;side<=1;side+=2){
-        rope(v.rig,hook,rail_at(h,-6500,side,60),15,90,tar);rope(v.rig,p_mix(heel,tip,70,100),p_add(rail_at(h,-6900,side,60),0,-700,0),13,60,tar);
+        rope(v.rig,hook,p_add(rail_at(h,-6000,side,60),0,-500,0),15,90,tar);rope(v.rig,sprit_cap(),p_add(rail_at(h,-6300,side,60),0,-800,0),18,30,tar);
         // Cat head and anchor.
-        P3 c=rail_at(h,-6300,side,0);box(v.gear,TIMBER,h.paint_wale,p_add(c,-150,60,side*350),110,100,520);
-        anchor(v.gear,p_add(rail_at(h,-5300,side,120),0,-900,0),side,620);
+        P3 c=rail_at(h,CAT_HEAD,side,0);box(v.gear,TIMBER,h.paint_wale,p_add(c,-150,60,side*480),110,100,400);
+        P3 a=rail_at(h,CAT_HEAD,side,215);anchor_up(v.gear,p_add(a,40,-180,0),side,950);
     }
     // Deck furniture.
     int dy=deck_y(h,0)+50;
-    windlass(v.gear,-6000,deck_y(h,-6000)+30,900,0x5B3520);
-    bell(v.gear,p3(-5560,deck_y(h,-5560)+1240,0));
-    forward_house(v.gear,-2050,dy-30,780,420,850,0x5E2A19,0x98805C);grated_hatch(v.gear,130,dy,850,950);
+    windlass(v.gear,WINDLASS_X,deck_y(h,WINDLASS_X)+30,600,0x5B3520);
+    bell(v.gear,p3(BELL_X,deck_y(h,BELL_X)+1240,0));
+    forward_house(v.gear,-2050,dy-14,780,420,850,0x583424,0x98805C);companion_ladder(v.gear,-2340,deck_y(h,-2250)+50);grated_hatch(v.gear,130,dy,850,950);
     if(stage>=0){tiller(v,h);}
-    for(int side=-1;side<=1;side+=2){for(int i=0;i<3;i+=1){pin_board(v,pin_x(i),PINS,side,(i*2+(side+1)/2)*PINS+1);}}after_house(v.gear,4750,deck_y(h,4750)+20,620,420,850,0x5E2A19,0x98805C);  // behind the mainmast, clear deck before it
+    for(int side=-1;side<=1;side+=2){for(int i=0;i<3;i+=1){pin_board(v,pin_x(i),PINS,side,(i*2+(side+1)/2)*PINS+1);}}after_house(v.gear,4750,deck_y(h,4750)+20,620,420,850,0x583424,0x98805C);  // behind the mainmast, clear deck before it
     bucket(v.gear,p3(3850,dy,620));bucket(v.gear,p3(3850,dy,-640));
-    // A chock in the rail for each line, and a mooring post at each corner of the deck: three turns and a locking turn.
+    // A chock in the rail for each spring, for the stern line goes over the bare cap rail; and a mooring post at each corner of the deck: three turns and a locking turn.
     for(int side=-1;side<=1;side+=2){
-        for(int i=0;i<4;i+=1){P3 r=rail_at(h,mooring_x(i),side,40);box(v.gear,TIMBER,h.paint_wale,p_add(r,0,45,0),330,50,150);for(int k=-1;k<=1;k+=2){box(v.gear,METAL,0x23262A,p_add(r,k*170,130,0),45,60,95);}}
         for(int i=0;i<2;i+=1){mooring_post(v.gear,p3(post_x(i),deck_y(h,post_x(i))+50,side*post_z(h,i)));}
     }
     // Sails. Wind on the port side; everything sheeted to starboard.
-    GaffRig fg=new GaffRig{falls:true,vang:pin_at(h,pin_x(1),PINS,1,lee),throat:9900,gaff:4000,gaff_rise:2174,boom_y:3300,boom:5200,foot_y:3700,foot:4850,swing:boom+30,peak_swing:boom+30+ease,boomed:true,reefed:false,sheet_x:1280,sheet_y:deck_y(h,1280)+70};   // boomed, as David, who sails in her, says
-    if(stage<6){fg.throat=7000;fg.gaff_rise=1650;}if(stage<5){fg.throat=4300;fg.gaff_rise=435;}
-    fg.falls=only<0;if((only<0&&stage>=5)||only==FORESAIL+HOISTS){SailCut fs=gaff_sail(v.canvas,fore,fg,lee,h.spar);reef_points(v.canvas,fs,2,TARRED);
-    }else if(only<0||only==FORESAIL){P3 j=p_add(mast_at(fore,3350),235,0,0);P3 k=p_add(j,5200,234,0);tube(v.canvas,TIMBER,h.spar,j,k,95,70,12,true);tube(v.canvas,TIMBER,h.spar,p_add(j,0,560,0),p_add(j,4100,743,0),85,55,12,true);jaws(v.canvas,mast_at(fore,3350),p_sub(k,j),fore.r,JAWS,0x6A3A1E);jaws(v.canvas,mast_at(fore,3910),p3(4100,183,0),fore.r,JAWS,0x6A3A1E);
-        stowed(v.canvas,p_add(j,250,285,0),p_add(k,-500,275,0),200,3,new Under{drop:280,r:88});if(only<0){rope(v.canvas,k,mast_at(fore,11700),12,40,TARRED);rope(v.canvas,p_add(j,3870,738,0),mast_at(fore,11600),12,0,TARRED);rope(v.canvas,p_add(j,60,560,0),mast_at(fore,11000),12,0,TARRED);}
+    GaffRig fg=new GaffRig{falls:true,vang:pin_at(h,pin_x(1),PINS,1,lee),throat:FORE_THROAT,gaff:FORE_GAFF,gaff_rise:FORE_PEAK,boom_y:BOOM_Y,boom:5200,foot_y:3700,foot:4850,swing:fore_,peak_swing:fore_+fore_ease,boomed:true,reefed:false,sheet_x:1280,sheet_y:deck_y(h,1280)+70};   // boomed, as David, who sails in her, says
+    if(stage<6){fg.throat=6000;fg.gaff_rise=1650;}if(stage<5){fg.throat=GAFF_STOWED;fg.gaff_rise=435;}
+    fg.falls=only<0;if((only<0&&stage>=5)||only==FORESAIL+HOISTS){SailCut fs=gaff_sail(v.canvas,fore,fg,lee,h.spar);reef_points(v.canvas,fs,2,TARRED);gaff_blocks(v.canvas,fore,fg,lee);
+    }else if(only<0||only==FORESAIL){P3 j=stowed_boom(1);P3 k=p_add(j,5200,234,0);tube(v.canvas,TIMBER,h.spar,j,k,95,70,12,true);tube(v.canvas,TIMBER,h.spar,p_add(j,0,560,0),p_add(j,4100,743,0),85,55,12,true);jaws(v.canvas,mast_at(fore,BOOM_Y),p_sub(k,j),fore.r,JAWS,0x6A3A1E);jaws(v.canvas,mast_at(fore,BOOM_Y+560),p3(4100,183,0),fore.r,JAWS,0x6A3A1E);
+        spar_blocks(v.canvas,p_add(j,3870,738,0),p_add(j,2300,660,0),p_add(j,60,560,0),k,p_mix(j,k,88,100));stowed(v.canvas,p_add(j,250,285,0),p_add(k,-500,275,0),200,3,new Under{drop:280,r:88});if(only<0){rope(v.canvas,k,mast_at(fore,fore.hounds+800),12,40,TARRED);rope(v.canvas,p_add(j,3870,738,0),mast_at(fore,fore.hounds+700),12,0,TARRED);rope(v.canvas,p_add(j,60,560,0),mast_at(fore,fore.hounds+100),12,0,TARRED);}
         for(int i=-1;i<=1;i+=1){rope(v.canvas,p_add(p_mix(j,k,88,100),i*60,-60,0),p3(1280+i*50,deck_y(h,1280)+70,i*110),10,0,TARRED);}}
-    GaffRig mg=new GaffRig{falls:true,vang:p_add(rail_at(h,8000,lee,-150),0,-120,0),throat:10300,gaff:5600,gaff_rise:3100,boom_y:3350,boom:9000,foot_y:3700,foot:8500,swing:boom,peak_swing:boom+ease,boomed:true,reefed:stage>=7,sheet_x:8180,sheet_y:h.rail_stern+90};
-    if(stage>=7){mg.throat=10300-REEF_GAP-130;mg.foot_y=3570;}if(stage<4){mg.throat=7200;mg.gaff_rise=2300;}
-    mg.falls=only<0;if((only<0&&stage>=3)||only==MAINSAIL+HOISTS){SailCut ms=gaff_sail(v.canvas,main,mg,lee,h.spar);P3 pk=sail_at(ms,940,0,1000);
+    GaffRig mg=new GaffRig{falls:true,vang:p_add(rail_at(h,9000,lee,-150),0,-120,0),throat:MAIN_THROAT,gaff:MAIN_GAFF,gaff_rise:MAIN_PEAK,boom_y:BOOM_Y,boom:9000,foot_y:3700,foot:8500,swing:boom,peak_swing:boom+ease,boomed:true,reefed:stage>=7,sheet_x:9180,sheet_y:h.rail_stern+90};
+    if(stage>=7){mg.throat=MAIN_THROAT-REEF_GAP-130;mg.foot_y=3570;}if(stage<4){mg.throat=6600;mg.gaff_rise=2300;}
+    mg.falls=only<0;if((only<0&&stage>=3)||only==MAINSAIL+HOISTS){SailCut ms=gaff_sail(v.canvas,main,mg,lee,h.spar);P3 pk=sail_at(ms,940,0,1000);gaff_blocks(v.canvas,main,mg,lee);
         // Brails: light lines in two loops across the head of the sail, on both its faces.
         for(int f=-1;f<=1;f+=2){for(int k=0;k<2;k+=1){P3 b0=p_add(sail_at(ms,30,60,1000),0,0,f*70);P3 last=b0;for(int i=1;i<=9;i+=1){P3 z=sail_at(ms,30+i*(100-k*12)*97/100,60-i*60/9+(200-k*110)*i*(9-i)/20,1000);z.z+=f*60;rope(v.canvas,last,z,8,0,TAR);last=z;}}}
         if(pk.y<0){rope(v.canvas,pk,pk,8,0,TAR);}
         int rows=3;if(stage>=7){rows=2;}reef_points(v.canvas,ms,rows,TARRED);
         if(stage>=7){int tied=11;if(stage==8){tied=0;}if(stage==9){tied=5;}reefed(v.canvas,ms,tied,TARRED);}}
-    else if(only<0||only==MAINSAIL){P3 j=p_add(mast_at(main,3350),240,0,0);P3 k=p_add(j,9000,400,0);tube(v.canvas,TIMBER,h.spar,j,k,95,70,12,true);tube(v.canvas,TIMBER,h.spar,p_add(j,0,560,0),p_add(j,5700,830,0),85,55,12,true);jaws(v.canvas,mast_at(main,3350),p_sub(k,j),main.r,JAWS,0x6A3A1E);jaws(v.canvas,mast_at(main,3910),p3(5700,270,0),main.r,JAWS,0x6A3A1E);
-        stowed(v.canvas,p_add(j,250,285,0),p_add(k,-350,290,0),225,3,new Under{drop:284,r:90});if(only<0){rope(v.canvas,k,mast_at(main,11900),12,40,TARRED);rope(v.canvas,p_add(j,5400,820,0),mast_at(main,12000),12,0,TARRED);}rope(v.canvas,k,p3(8180,h.rail_stern+90,0),14,0,TARRED);}
-    P3 low=p_add(mast_at(fore,10250),-430,0,0);P3 high=p_add(mast_at(fore,15900),-420,0,0);int off=0;if(only>=LOOSED){off=only-LOOSED+1;}if((only<0&&stage<1)||only==TOPSAIL||off>0){high=topsail_yard(true);}
-    if(only<0||only==STILL){yard(v.canvas,low,4300,105,brace,lee,0x7A2A1A);for(int k=-1;k<=1;k+=2){rope(v.canvas,yard_at(low,4300,k*980,brace,lee),mast_at(fore,13600),12,0,tar);rope(v.canvas,yard_at(low,4300,k*980,brace,lee),mast_at(main,10900),10,250,TARRED);}}
-    if(only<0||only==TOPSAIL||only==TOPSAIL+HOISTS||off>0){yard_hung(v.canvas,high,2750,75,brace,lee,0x6A2A1A,TOPSAIL_FOOTROPE);
+    else if(only<0||only==MAINSAIL){P3 j=stowed_boom(0);P3 k=p_add(j,9000,400,0);tube(v.canvas,TIMBER,h.spar,j,k,95,70,12,true);tube(v.canvas,TIMBER,h.spar,p_add(j,0,560,0),p_add(j,5700,830,0),85,55,12,true);jaws(v.canvas,mast_at(main,BOOM_Y),p_sub(k,j),main.r,JAWS,0x6A3A1E);jaws(v.canvas,mast_at(main,BOOM_Y+560),p3(5700,270,0),main.r,JAWS,0x6A3A1E);
+        spar_blocks(v.canvas,p_add(j,5400,820,0),p_add(j,3400,700,0),p_add(j,60,560,0),k,p_mix(j,k,88,100));stowed(v.canvas,p_add(j,250,285,0),p_add(k,-350,290,0),225,3,new Under{drop:284,r:90});if(only<0){rope(v.canvas,k,mast_at(main,main.hounds+800),12,40,TARRED);rope(v.canvas,p_add(j,5400,820,0),mast_at(main,main.hounds+700),12,0,TARRED);}rope(v.canvas,k,p3(9180,h.rail_stern+90,0),14,0,TARRED);}
+    P3 low=p_add(mast_at(fore,LOWER_YARD),-620,0,0);   // slung ahead of the forestay
+    P3 high=p_add(mast_at(fore,TOPSAIL_UP),-420,0,0);int off=0;if(only>=LOOSED){off=only-LOOSED+1;}if((only<0&&stage<1)||only==TOPSAIL||off>0){high=topsail_yard(true);}
+    if(only<0||only==STILL){yard(v.canvas,low,4300,105,brace,lee,0x5F3A26);for(int k=-1;k<=1;k+=2){for(int j=0;j<2;j+=1){P3 b_=yard_at(low,4300,k*(970-j*60),brace,lee);rig_block(v.canvas,p_add(b_,70-j*70,0-j*200+10,0),75,SHELL_WOOD);}rope(v.canvas,yard_at(low,4300,k*980,brace,lee),mast_at(fore,FORE_CAP),12,0,tar);if(only<0){rope(v.canvas,yard_at(low,4300,k*980,brace,lee),mast_at(main,10000),10,250,TARRED);}}
+        // The course is bent to it, and kept furled underneath: the photographs show her sailing so, with it clewed up more often than set.
+        stowed(v.canvas,p_add(yard_at(low,4300,-920,brace,lee),-90,-235,0),p_add(yard_at(low,4300,920,brace,lee),-90,-235,0),125,8,new Under{drop:-235,r:105});}
+    if(only<0||only==TOPSAIL||only==TOPSAIL+HOISTS||off>0){yard_hung(v.canvas,high,2750,75,brace,lee,0x5A3724,TOPSAIL_FOOTROPE);
         if((only<0&&stage>=1)||only==TOPSAIL+HOISTS){SailCut _ts=square_sail(v.canvas,high,2750,low,4300,brace,lee,1500);}else{loosened(v.canvas,p_add(yard_at(high,2750,-900,brace,lee),-60,150,0),p_add(yard_at(high,2750,900,brace,lee),-60,150,0),150,6,new Under{drop:155,r:75},off);}
-        if(only!=TOPSAIL+HOISTS){for(int k=-1;k<=1;k+=2){rope(v.canvas,yard_at(high,2750,k*980,brace,lee),ft,10,0,tar);rope(v.canvas,yard_at(high,2750,k*980,brace,lee),mast_at(main,14500),9,200,TARRED);}}}
-    P3 stay_tack=p_mix(stemhead,fh,6,100);P3 stay_top=p_mix(stemhead,fh,88,100);P3 lead=p_add(rail_at(h,-4300,lee,-100),0,-100,0);P3 jt=p_mix(hook,jib_top,4,100);P3 jh=p_mix(hook,jib_top,86,100);
-    if((only<0&&stage>=2)||only==STAYSAIL+HOISTS){SailCut _st=head_sail(v.canvas,p_add(stay_top,70,0,0),stay_top,p_add(stay_tack,120,60,0),p3(-4700,4300,lee*950*belly/1000),lead,lee,125);}
-    if((only<0&&stage>=2)||only==JIB+HOISTS){SailCut _jb=head_sail(v.canvas,p_add(jh,70,0,0),jh,p_add(jt,120,60,0),p3(-9100,5350,lee*1500*belly/1000),p_add(rail_at(h,-5600,lee,-60),0,0,0),lee,135);}
-    if((only<0&&stage<2)||only==JIB){stowed(v.canvas,p_add(p_mix(heel,tip,60,100),0,300,0),p_add(p_mix(heel,tip,94,100),0,250,0),150,5,new Under{drop:265,r:135});}
-    if((only<0&&stage<2)||only==STAYSAIL){stowed(v.canvas,p_add(p_mix(stemhead,fh,5,100),0,150,0),p_add(p_mix(stemhead,fh,30,100),0,100,0),150,5,new Under{drop:0,r:0});}
+        for(int k=-1;k<=1;k+=2){rig_block(v.canvas,p_add(yard_at(high,2750,k*970,brace,lee),65,10,0),60,SHELL_WOOD);}rig_block(v.canvas,p_add(high,0,190,0),95,SHELL_WOOD);if(only!=TOPSAIL+HOISTS){for(int k=-1;k<=1;k+=2){rope(v.canvas,yard_at(high,2750,k*980,brace,lee),ft,10,0,tar);rope(v.canvas,yard_at(high,2750,k*980,brace,lee),mast_at(main,MAIN_CAP),9,200,TARRED);}}}
+    P3 stay_tack=up_stay(fs_,fs_.tack);P3 stay_top=up_stay(fs_,fs_.head);P3 lead=p_add(rail_at(h,-4100,lee,-100),0,-100,0);P3 jt=up_stay(js_,js_.tack);P3 jh=up_stay(js_,js_.head);
+    if((only<0&&stage>=2)||only==STAYSAIL+HOISTS){SailCut _st=head_sail(v.canvas,p_add(stay_top,70,0,0),stay_top,stay_tack,p_add(stay_tack,120,60,0),p3(fs_.clew_x,fs_.clew_y,lee*950*belly/1000),lead,lee,125);for(int k=-1;k<=1;k+=2){rig_block(v.canvas,p_add(p3(fs_.clew_x,fs_.clew_y,lee*950*belly/1000),40,-40,k*55),62,SHELL_WOOD);}}
+    if((only<0&&stage>=2)||only==JIB+HOISTS){SailCut _jb=head_sail(v.canvas,p_add(jh,70,-35,0),jh,jt,p_add(jt,130,-25,0),p3(js_.clew_x,js_.clew_y,lee*1300*belly/1000),p_add(rail_at(h,-5000,lee,-60),0,0,0),lee,135);for(int k=-1;k<=1;k+=2){rig_block(v.canvas,p_add(p3(js_.clew_x,js_.clew_y,lee*1300*belly/1000),40,-40,k*55),62,SHELL_WOOD);}}
+    if((only<0&&stage>=2)||only==HIGHSAIL+HOISTS){P3 t=up_stay(hs_,hs_.head);SailCut _hs=head_sail(v.canvas,p_add(t,60,-40,0),t,up_stay(hs_,hs_.tack),p_add(up_stay(hs_,hs_.tack),110,-40,0),p3(hs_.clew_x,hs_.clew_y,lee*700*belly/1000),pin_at(h,pin_x(2),PINS,1,lee),lee,110);for(int k=-1;k<=1;k+=2){rig_block(v.canvas,p_add(p3(hs_.clew_x,hs_.clew_y,lee*700*belly/1000),40,-40,k*55),62,SHELL_WOOD);}}
+    if((only<0&&stage<2)||only==HIGHSAIL){stowed(v.canvas,p_add(up_stay(hs_,5),110,-110,0),p_add(up_stay(hs_,27),110,-110,0),110,4,new Under{drop:0,r:0});}
+    if((only<0&&stage<2)||only==JIB){stowed(v.canvas,p_add(p_mix(heel_,tip,30,100),0,300,0),p_add(p_mix(heel_,tip,80,100),0,250,0),150,5,new Under{drop:265,r:135});}
+    if((only<0&&stage<2)||only==STAYSAIL){stowed(v.canvas,p_add(up_stay(fs_,5),175,-100,0),p_add(up_stay(fs_,28),175,-100,0),150,5,new Under{drop:0,r:0});}
     // While a sail is on its way up or down, its gaskets are off and hang from the spar.
     int G=0xA08A62;
-    if(only==MAINSAIL+HOISTS){P3 a=p_add(mast_at(main,3350),main.r+60,0,0);lazy_gaskets(v.canvas,p_add(a,0,20,0),p_add(a,8300*m_cos(boom)/16384,374,lee*8300*m_sin(boom)/16384),90,3,G);}
-    if(only==FORESAIL+HOISTS){P3 a=p_add(mast_at(fore,3300),fore.r+60,0,0);lazy_gaskets(v.canvas,p_add(a,0,20,0),p_add(a,4800*m_cos(boom+30)/16384,216,lee*4800*m_sin(boom+30)/16384),88,3,G);}
+    if(only==MAINSAIL+HOISTS){P3 a=p_add(mast_at(main,BOOM_Y),main.r+60,0,0);lazy_gaskets(v.canvas,p_add(a,0,20,0),p_add(a,8300*m_cos(boom)/16384,374,lee*8300*m_sin(boom)/16384),90,3,G);}
+    if(only==FORESAIL+HOISTS){P3 a=p_add(mast_at(fore,BOOM_Y),fore.r+60,0,0);lazy_gaskets(v.canvas,p_add(a,0,20,0),p_add(a,4800*m_cos(fore_)/16384,216,lee*4800*m_sin(fore_)/16384),88,3,G);}
     if(only==TOPSAIL+HOISTS){for(int k=-1;k<=1;k+=2){lazy_gaskets(v.canvas,yard_at(high,2750,k*120,brace,lee),yard_at(high,2750,k*860,brace,lee),66,3,G);}}
-    if(only==JIB+HOISTS){lazy_gaskets(v.canvas,p_mix(heel,tip,60,100),p_mix(heel,tip,92,100),135,5,G);}
+    // The jib's do not stay out on the jibboom: whoever looses it brings them in. After David.
     // Loose halyards down the masts.
+    standing_blocks(v.rig,h,fore,main);
     for(int k=0;k<5;k+=1){
-        rope(v.rig,p_add(mast_at(fore,fore.hounds+300),200,0,k*90-180),pin_at(h,pin_x(0),PINS,k,1-(k%2)*2),9,120,TARRED);
-        rope(v.rig,p_add(mast_at(main,main.hounds+300),200,0,k*90-180),pin_at(h,pin_x(2),PINS,k,1-(k%2)*2),9,120,TARRED);
+        for(int m=0;m<2;m+=1){P3 thimble=halyard_head(m,k,THIMBLE);rope(v.rig,halyard_head(m,k,70),thimble,9,0,TARRED);ball(v.rig,METAL,0x2A2622,thimble,15,15,15);rope(v.rig,thimble,halyard_foot(h,m,k),9,120,TARRED);}   // down each side of the mast, clear of the jaws
     }
     // Three flags, each on a halyard of its own, an endless line from a block aloft to a pin at the rail; no sail moves them. Melbourne's at
     // the fore, the red ensign at the main, and Victoria's close by the mainmast from the crosstrees.
-    P3 staff=p_add(mast_at(fore,fore.top-150),-200,0,0);flag(v.flags,staff,2300,1500,5700,lee*15360,1);flag_halyard(v.flags,staff,1500,pin_at(h,pin_x(0),PINS,5,lee));   // to leeward: the hands go up the other side
+    P3 staff=p_add(mast_at(fore,fore.top-150),-200,0,0);flag(v.flags,staff,1800,1150,5700,lee*15360,1);flag_halyard(v.flags,staff,1150,pin_at(h,pin_x(0),PINS,5,lee));   // to leeward: the hands go up the other side
     P3 staff2=p_add(mast_at(main,main.top-200),-200,0,0);flag(v.flags,staff2,1700,850,6400,lee*15080,0);flag_halyard(v.flags,staff2,850,pin_at(h,pin_x(2),PINS,0,-lee));
-    P3 staff3=p_add(mast_at(main,main.hounds+1250),620,0,lee*330);flag(v.flags,staff3,1500,750,6200,lee*15100,4);flag_halyard(v.flags,staff3,750,pin_at(h,pin_x(2),PINS,5,lee));
+    P3 staff3=p_add(mast_at(main,main.hounds+1250),620,0,lee*330);flag(v.flags,staff3,1500,750,6200,lee*15100,4);flag_halyard(v.flags,staff3,750,p_add(pin_at(h,pin_x(2),PINS,4,lee),50,0,0));
     return v;
 }
 void flag_halyard(Soup s,P3 top,int hoist,P3 pin){P3 foot=p_add(top,0,-hoist,0);rope(s,p_add(top,0,70,0),foot,6,0,0x9C8C6C);rope(s,foot,pin,6,90,0x9C8C6C);rope(s,p_add(top,26,70,0),p_add(pin,40,0,0),6,60,0x9C8C6C);ball(s,TIMBER,0x3A2418,p_add(top,10,90,0),36,46,30);}
 export Ship alma(){return alma_set(true);}
 // The arms of her yards are white.
+// Blocks, wherever a line turns a corner or pulls on something: two on each gaff and one at its jaws, the topping lift's at the boom's end and the sheet's pair under it.
+void spar_blocks(Soup s,P3 far,P3 near,P3 throat,P3 end,P3 sheet){
+    rig_block(s,p_add(far,0,128,0),95,SHELL_WOOD);rig_block(s,p_add(near,0,142,0),105,SHELL_WOOD);rig_block(s,p_add(throat,0,240,0),110,SHELL_WOOD);for(int i=0;i<2;i+=1){P3 q=far;int up=45;if(i==1){q=near;}tube(s,LAID,TAR,p_add(q,0,-70,0),p_add(q,0,up,0),24,24,6,false);}tube(s,LAID,TAR,p_add(throat,0,0,0),p_add(throat,0,140,0),22,22,6,false);tube(s,LAID,TAR,p_add(sheet,0,-60,0),p_add(sheet,0,-90,0),70,70,8,false);
+    if(end.y>0){rig_block(s,p_add(end,0,118,0),70,SHELL_WOOD);}for(int k=-1;k<=1;k+=2){rig_block(s,p_add(sheet,0,-172,k*62),105,SHELL_WOOD);}
+}
+void gaff_blocks(Soup s,Mast m,GaffRig g,int lee){
+    P3 jaw=p_add(mast_at(m,g.throat),m.r+60,0,0);int run=m_isqrt(m_max(g.gaff*g.gaff-g.gaff_rise*g.gaff_rise,1));P3 peak=p_add(jaw,run*m_cos(g.peak_swing)/16384,g.gaff_rise,lee*run*m_sin(g.peak_swing)/16384);
+    P3 heel=p_add(mast_at(m,g.boom_y),m.r+60,0,0);P3 end=p_add(heel,g.boom*m_cos(g.swing)/16384,g.boom*45/1000,lee*g.boom*m_sin(g.swing)/16384);
+    spar_blocks(s,p_mix(jaw,peak,97,100),p_mix(jaw,peak,60,100),jaw,end,p_mix(heel,end,88,100));
+}
+// And those that stay where they are: under each cap, at each masthead and crosstrees, where the braces lead down the mainmast, and one on deck to each sheet.
+void standing_blocks(Soup s,Hull h,Mast fore,Mast main){
+    for(int i=0;i<2;i+=1){Mast m=fore;int sheet_x=1280;int y=deck_y(h,1280)+70;if(i==1){m=main;sheet_x=9180;y=h.rail_stern+90;}
+        for(int k=-1;k<=1;k+=2){rig_block(s,p_add(mast_at(m,m.hounds+800),110,-150,k*(m.r+25)),110,SHELL_WOOD);rig_block(s,p_add(p3(sheet_x,y,0),0,75,k*62),90,SHELL_WOOD);rig_block(s,p_add(mast_at(main,10000-i*500),-main.r-30,-90,k*120),70,SHELL_WOOD);}
+        rig_block(s,p_add(mast_at(m,m.hounds+100),m.r+70,-60,0),115,SHELL_WOOD);for(int k=0;k<5;k+=1){rig_block(s,halyard_head(i,k,120),80,SHELL_WOOD);}}
+}
 void yard_tips(Soup s,P3 c,int half,int r,int brace,int lee){for(int k=-1;k<=1;k+=2){tube(s,PAINT,0xF1EFE6,yard_at(c,half,k*935,brace,lee),yard_at(c,half,k*1002,brace,lee),r*60/100+4,r*55/100+4,12,true);}}
 export Ship alma_set(bool sail_set){
     Hull h=hull_alma();Ship v=ship_empty(h);int lee=1;
@@ -163,14 +218,14 @@ export Ship alma_set(bool sail_set){
     }
     // The topmast staysail, between main and fore.
     P3 st0=p_add(mast_at(f,18900),500,0,0);P3 st1=p_add(mast_at(ms[1],24700),-250,0,0);rope(v.rig,st1,st0,14,60,tar);P3 sa=p_mix(st0,st1,4,100);P3 sb=p_mix(st0,st1,93,100);
-    SailCut _s=head_sail(v.canvas,p_add(sb,40,0,0),sb,p_add(sa,90,40,0),p_add(mast_at(ms[1],18700),-900,0,lee*500),p_add(mast_at(ms[1],15500),-250,0,lee*250),lee,95);
+    SailCut _s=head_sail(v.canvas,p_add(sb,40,0,0),sb,sa,p_add(sa,90,40,0),p_add(mast_at(ms[1],18700),-900,0,lee*500),p_add(mast_at(ms[1],15500),-250,0,lee*250),lee,95);
     P3 l0=p_add(rail_at(h,-11200,lee,-100),0,0,0);P3 l1=p_add(rail_at(h,-12500,lee,-100),0,0,0);P3 l2=p_add(rail_at(h,-14000,lee,-100),0,0,0);
     P3 a0=p_mix(stemhead,fh,5,100);P3 b0=p_mix(stemhead,fh,90,100);
-    SailCut _a=head_sail(v.canvas,p_add(b0,80,0,0),b0,p_add(a0,150,60,0),p3(-12100,5700,lee*1700),l0,lee,95);
+    SailCut _a=head_sail(v.canvas,p_add(b0,80,0,0),b0,a0,p_add(a0,150,60,0),p3(-12100,5700,lee*1700),l0,lee,95);
     P3 a1=p_mix(s1,p_add(fh,0,500,0),4,100);P3 b1=p_mix(s1,p_add(fh,0,500,0),88,100);
-    SailCut _b=head_sail(v.canvas,p_add(b1,80,0,0),b1,p_add(a1,150,60,0),p3(-15600,7300,lee*2100),l1,lee,105);
+    SailCut _b=head_sail(v.canvas,p_add(b1,80,0,0),b1,a1,p_add(a1,150,60,0),p3(-15600,7300,lee*2100),l1,lee,105);
     P3 a2=p_mix(s2,fm,4,100);P3 b2=p_mix(s2,fm,84,100);
-    SailCut _c=head_sail(v.canvas,p_add(b2,80,0,0),b2,p_add(a2,150,60,0),p3(-18200,9500,lee*2500),l2,lee,115);
+    SailCut _c=head_sail(v.canvas,p_add(b2,80,0,0),b2,a2,p_add(a2,150,60,0),p3(-18200,9500,lee*2500),l2,lee,115);
     }
     for(int i=0;i<3;i+=1){for(int k=0;k<5;k+=1){
         rope(v.rig,p_add(mast_at(ms[i],ms[i].hounds+300),260,0,k*110-220),p_add(rail_at(h,ms[i].x+900+k*560,1-(k%2)*2,-150),0,0,0),10,160,0x8E7C5C);
@@ -265,4 +320,21 @@ export Soup race_mark(){
 
 export void shift(Soup s,int x,int y,int z){int n=s.t.len()/18;for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){int o=i*18+3+c*5;s.t[o]=s.t[o]+x;s.t[o+1]=s.t[o+1]+y;s.t[o+2]=s.t[o+2]+z;}}}
 // The tiller by itself, about the rudder head, so that the helm can move it.
+// A halyard's fall as it is left, on its pin and hung, about the pin and with the sailor who hung it at -z.
+// A halyard's fall on its pin, as it hangs; its coil as it lies on deck while the halyard is worked; and a metre of the halyard, to be stretched.
+Belaying a_fall(){return belaying(FALL_PIN,p3(600,11000,-1200),3900,0,0,600);}
+void hung_at(Soup s,P3 pin,int side){Belayed b=a_fall().at(0);List<P3> r=new List<P3>();for(int i=1;i<b.rope.len();i+=2){P3 p=b.rope[i];r.push(p3(pin.x+p.x*side,pin.y+p.y,pin.z+p.z*side));}line_along(s,LAID,smooth_path(eased_(r),2),10,TARRED);r=new List<P3>();for(int i=0;i<b.coil.len();i+=1){P3 p=b.coil[i];r.push(p3(pin.x+p.x*side,pin.y+p.y,pin.z+p.z*side));}line_along(s,LAID,smooth_path(r,2),10,TARRED);}
+export Soup hung_fall(){Soup s=soup();hung_at(s,p3(0,0,0),1);return s;}
+// All eight at once, where they hang when nobody is at any of them: one thing to draw and not eight.
+export Soup hung_falls(Hull h){Soup s=soup();for(int side=-1;side<=1;side+=2){hung_at(s,pin_at(h,pin_x(2),PINS,1,side),side);for(int k=0;k<4;k+=1){if(k!=2){hung_at(s,pin_at(h,pin_x(0),PINS,k,side),side);}}}return s;}
+export Soup laid_by(){Soup s=soup();Belayed b=a_fall().at(199);List<P3> r=new List<P3>();r.push(p3(-255,b.coil[0].y,-300));r.push(p3(-340,b.coil[0].y,-250));for(int i=0;i<b.coil.len();i+=1){r.push(b.coil[i]);}line_along(s,LAID,smooth_path(r,2),10,TARRED);return s;}
+// Both boards and the six fenders that are carried out, hanging alongside by their lanyards: one thing to draw and not eighteen.
+export Soup all_hanging(){
+    Soup s=soup();int at_=0;for(int b=0;b<2;b+=1){Soup q=board();turned_round(q,HANGS[at_+3]);shift(q,HANGS[at_],HANGS[at_+1],HANGS[at_+2]);put_with(s,q);at_+=4;}
+    for(int i=0;i<6;i+=1){Soup q=fender();shift(q,HANGS[at_],HANGS[at_+1]+450,HANGS[at_+2]);put_with(s,q);at_+=3;}
+    while(at_<HANGS.len()){List<P3> l=new List<P3>();P3 a=p3(HANGS[at_],HANGS[at_+1],HANGS[at_+2]);P3 b=p3(HANGS[at_+3],HANGS[at_+4],HANGS[at_+5]);for(int i=0;i<=12;i+=1){l.push(p_mix(a,b,i,12));}line_along(s,LAID,l,11,TARRED);at_+=6;}return s;}
+void put_with(Soup s,Soup q){int g=s.next;for(int i=0;i<q.t.len();i+=1){int a=q.t[i];if(i%18==0){a+=g;}s.t.push(a);}s.next+=q.next;}
+// About its own upright axis, in thousandths of a degree, as draw_ has it.
+void turned_round(Soup s,int by){int c=m_cos(by*4096/360000);int w=m_sin(by*4096/360000);int n=s.t.len()/18;for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){int o=i*18+3+k*5;int x=s.t[o];int z=s.t[o+2];s.t[o]=(x*c-z*w)/16384;s.t[o+2]=(x*w+z*c)/16384;}}}
+export Soup fall_line(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=40;i+=1){c.push(p3(i*25,0,0));}line_along(s,LAID,c,11,TARRED);return s;}
 export Soup tiller_alone(){Hull h=hull_enterprize();Ship v=ship_empty(h);tiller_parts(v,h,false);shift(v.gear,-(h.post[1]-420),0,0);return v.gear;}

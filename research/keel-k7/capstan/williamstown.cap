@@ -30,6 +30,14 @@ void parked(Port p,Plot q,int k){
     int cs=m_cos(q.turn_);int sn=m_sin(q.turn_);P3 o=before(q,q.deep*500+10400);o.y=2420;int n=m_max(q.wide*1000/2900,1);
     for(int i=0;i<n;i+=1){int r=dice(k+i,97);if(r<300){continue;}P3 c=turn(o,(2*i-n+1)*q.wide*500/n,0,r%5*90,cs,sn);if(inland(p.sh,c.x/1000,-c.z/1000)<14){continue;}car(p.craft,c,-sn,cs,car_rgb(r));}
 }
+// The Seaworks name on the gable that looks down the Workshops Pier, painted in plain white capitals. That it is there comes from David Fernee, who
+// sails from here; its size, colour and letters are our guess until somebody has a photograph. `i` is the shed's place in sheds().
+void seaworks(Port p,List<int> h,int i,int tall){
+    int t=(360-h[i+4]+360)%360*4096/360;int cs=m_cos(t);int sn=m_sin(t);P3 c=spot(h[i],h[i+1],2300);int end=1;if(turn(c,1000,0,0,cs,sn).z>c.z){end=-1;}
+    P3 o=turn(c,end*(h[i+2]*500+60),tall-4300,0,cs,sn);P3 r=p_sub(turn(c,0,0,-end*1000,cs,sn),c);sign(o,r,p3(0,1000,0),3500).without_serifs().shaped(1000,170,0).write(p.build,PAINT,0xF1F2EE,spell("SEAWORKS"));
+    // The louvred panel high in the gable, which the Victorian Heritage Database gives these sheds (place 5590).
+    for(int k=0;k<7;k+=1){int rgb=0x39464C;if(k%2==1){rgb=0x8B989C;}block(p.build,rgb,rgb,PAINT,turn(c,end*(h[i+2]*500+40),tall+500+k*200,0,cs,sn),70,200,1700,cs,sn);}
+}
 export void nelson_place(Port p){
     List<int> l=lots();
     for(int i=0;i<l.len();i+=5){
@@ -39,7 +47,7 @@ export void nelson_place(Port p){
         if(q.wide>=18&&q.deep>=22){if((street||q.n<60)&&k%5<3){old_hotel(p,before2(q,q.deep*500-13800),q.turn_,m_min(q.wide*440,14500),10500,k);}else{hall(p,before2(q,q.deep*90),q.turn_,m_min(q.wide*400,17000),m_min(q.deep*280,12000),k);}if(street){parked(p,q,k);}continue;}
         int back=m_min(q.deep*300,7200);villa(p,before2(q,q.deep*500-back-3600),q.turn_,m_clamp(q.wide*440,2300,7600),back,k);
     }
-    List<int> h=sheds();for(int i=0;i<h.len();i+=5){int rgb=0x8E9A9C;if(i%15==5){rgb=0xA39C8C;}if(i%15==10){rgb=0x6E7F88;}int a=h[i+4];int w=h[i+2];int d=h[i+3];if(d>w){int t=w;w=d;d=t;a+=90;}shed(p,h[i],h[i+1],(360-a+360)%360*4096/360,w*500,d*500,9000+dice(i,3)*6,rgb);}
+    List<int> h=sheds();for(int i=0;i<h.len();i+=5){int rgb=0x8E9A9C;if(i%15==5){rgb=0xA39C8C;}if(i%15==10){rgb=0x6E7F88;}int a=h[i+4];int w=h[i+2];int d=h[i+3];if(d>w){int t=w;w=d;d=t;a+=90;}shed(p,h[i],h[i+1],(360-a+360)%360*4096/360,w*500,d*500,9000+dice(i,3)*6,rgb);if(h[i]==-958){seaworks(p,h,i,9000+dice(i,3)*6);}}
 }
 P3 before2(Plot p,int m){P3 c=before(p,m);c.y=2400;return c;}
 // The Royal Yacht Club of Victoria's marina: a spine that runs beside Gem Pier, sixty metres east of it, and five arms from it.

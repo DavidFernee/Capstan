@@ -21,6 +21,6 @@ int main(int c,char**v){int light=c>1&&!strcmp(v[1],"light"),w=light?844:1920,h=
     int at[WORST]={0};unsigned much[WORST]={0};for(int q=20;q<v_read(15);q+=20){v_tick(20);int32_t*o=v_compose(0,-1,0,600,40000,0);unsigned sum=0;for(int i=0;i<o[24];i++)sum+=tris[o[25+i*8]];
         int j=0;for(int i=0;i<WORST;i++)if(at[i]&&q-at[i]<100){j=i+1;break;}if(j){if(sum>much[j-1]){much[j-1]=sum;at[j-1]=q;}continue;}
         for(int i=1;i<WORST;i++)if(much[i]<much[j])j=i;if(sum>much[j]){much[j]=sum;at[j]=q;}}
-    int bad=0;static k7_frame F;for(int i=0;i<WORST;i++){v_start();v_tick(at[i]);int32_t*o=v_compose(0,-1,0,600,40000,0);memset(&F,0,sizeof F);memcpy(F.view,o,96);for(int j=0;j<o[24];j++)if(pk[o[25+j*8]]){memcpy(&F.draw[F.ndraw],o+25+j*8,32);F.draw[F.ndraw++].pack=pk[o[25+j*8]];}F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);F.target=t;F.time_ms=at[i]*100;
+    int bad=0;static k7_frame F;for(int i=0;i<WORST;i++){v_start();v_tick(at[i]);int32_t*o=v_compose(0,-1,0,600,40000,0);memset(&F,0,sizeof F);memcpy(F.view,o,96);for(int j=0;j<o[24];j++)if(pk[o[25+j*8]]){memcpy(&F.draw[F.ndraw],o+25+j*8,32);F.draw[F.ndraw++].pack=pk[o[25+j*8]];}F.npose=o[793];memcpy(F.pose,o+794,sizeof F.pose);F.target=t;F.time_ms=at[i]*100;
         uint64_t e=0;k7_timing m;r=k7_submit(s,&F,&e,&m);if(!r)k7_poll(s,e,60000000000ull);printf("tick %d: %u in all its parts, gave %d, drew %u in every pass, thrift %.2f\n",at[i],much[i],r,m.tris,thrift);if(r||thrift>1.6f)bad=1;}
     puts(bad?"FAIL":"PASS: no frame of the voyage is refused, or drawn plainer than it should look");return bad;}

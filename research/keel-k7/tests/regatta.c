@@ -17,5 +17,5 @@ int main(void){
         if(on[0]&&on[1])each=fmin(each,hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]));}
     for(int k=0;k<2;k++){printf("%s: %.0f m from Enterprize at the nearest, %.0f m from anyone else, %.0f m from a beacon, %d m from the shore; %.1f m/s at most; drawn %d times, %d with her sails to port\n",name[k],own[k],near[k],mark[k],-land[k],jump[k],seen[k],sides[k][1]);
         if(own[k]<55||near[k]<70||mark[k]<25||land[k]>-60||!seen[k]||!sides[k][0]||!sides[k][1]||jump[k]>(k?2.2:14))bad=1;}
-    printf("each other: %.0f m; closest to the wind %.0f degrees; %d beacons; at most %d draws\n",each,wind,nb,draws);if(each<60||wind<60||nb<20||draws>72)bad=1;
+    printf("each other: %.0f m; closest to the wind %.0f degrees; %d beacons; at most %d draws\n",each,wind,nb,draws);if(each<60||wind<60||nb<20||draws>96)bad=1;
     puts(bad?"FAIL":"PASS: the boats out sailing keep clear of everything");return bad;}

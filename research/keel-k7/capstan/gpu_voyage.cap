@@ -4,15 +4,15 @@
 int number(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int main(){
     List<Tainted> a=args(3,8,24);if(a.len()!=3){return 1;}int tick=number(a[0],40000);int w=number(a[1],4096);int h=number(a[2],2304);if(tick<0||w<64||h<64){return 1;}
-    if(let to=host_display()){if(let dir=host_start_directory("write,create")){
+    if(let to=host_display()){if(let dir=host_start_directory("read,write,create")){
         Voyage v=voyage_new();Stage s=stage_new();for(int i=0;i<tick;i+=1){voyage_tick(v);}compose(v,s,0,5,0,600,40000,0);
         eye_(s,0,-33000,38000,2300);eye_(s,3,21000,8000,17300);s.f[6]=720;s.f[7]=-88000;     // the West Gate over her port quarter, from a boat to starboard
         Gpu g=gpu_open(to,"keel",3000000000);Loaded hold=new Loaded{all:new List<Batch>(),cast:new List<int>()};
-        List<bool> have=new List<bool>(stage_count(),false);for(int d=0;d<s.draws;d+=1){int m=s.f[25+d*8];if(have[m]){continue;}have[m]=true;List<Soup> parts=new List<Soup>();if(!model_of(parts,stage_name(m))){println("no "+stage_name(m));}for(int i=0;i<parts.len();i+=1){load(g,hold,m,parts[i]);}}
+        List<bool> have=new List<bool>(stage_count(),false);for(int d=0;d<s.draws;d+=1){int m=s.f[25+d*8];if(have[m]){continue;}have[m]=true;List<Soup> parts=new List<Soup>();if(!crew_model(parts,dir,stage_name(m))&&!model_of(parts,stage_name(m))){println("no "+stage_name(m));}for(int i=0;i<parts.len();i+=1){load(g,hold,m,parts[i]);}}
         println($"{hold.all.len()} batches, {g.live/1000000} MB, status {g.status}");
         int last=25+(s.draws-1)*8;int heel=s.f[18];Standing_at ship=placed_(s.f[last+1],s.f[last+2],s.f[last+3],s.f[last+4],s.f[last+6],s.f[last+7]+heel);List<Standing_at> at_=new List<Standing_at>();
         for(int d=0;d<s.draws;d+=1){int o=25+d*8;int kind=s.f[o+5]&65535;int r=s.f[o+7];if(kind==1||kind==2){r+=heel;}int p=s.f[o+6];if(kind==4){p=0;}Standing_at q=placed_(s.f[o+1],s.f[o+2],s.f[o+3],s.f[o+4],p,r);if(kind==3){q=carried(ship,q);}if(kind==5){q=ship;}at_.push(q);}
-        List<List<int>> bones=new List<List<int>>();for(int i=0;i<s.poses;i+=1){List<int> b=new List<int>();for(int k=0;k<POSE_SIZE;k+=1){b.push(s.f[602+i*POSE_SIZE+k]);}bones.push(b);}
+        List<List<int>> bones=new List<List<int>>();for(int i=0;i<s.poses;i+=1){List<int> b=new List<int>();for(int k=0;k<POSE_SIZE;k+=1){b.push(s.f[794+i*POSE_SIZE+k]);}bones.push(b);}
         int se=fine_cos(s.f[8]);P3 sun=p3(fine_cos(s.f[7])*se/16384,fine_sin(s.f[8]),fine_sin(s.f[7])*se/16384);int ha=s.f[6]*4096/12566;int lens=m_sin(ha)*16384/m_cos(ha);
         List<int> cam=camera(p3(s.f[0],s.f[1],s.f[2]),p3(s.f[3],s.f[4],s.f[5]),w,h,lens,sun,ship,17000,s.f[17]*10);Set t=new Set{vs:new List<int>(8,0),fs:new List<int>(96,0)};
         int n=2048;int near=depth_for(g,n,n,0);int wide=depth_for(g,n,n,0);
