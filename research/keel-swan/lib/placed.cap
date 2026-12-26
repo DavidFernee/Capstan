@@ -95,7 +95,7 @@ P3 knee_down(P3 hj,P3 way_,P3 out,int along,int off,int thick,int side){P3 flat=
     return one_long(p3((up.x*(t>>4)+flat.x*(u>>4))>>16,(up.y*(t>>4)+flat.y*(u>>4))>>16,(up.z*(t>>4)+flat.z*(u>>4))>>16));}
 int in_mm(Moment m,int k,int leg){return m.n[k]*leg/1000;}
 int hips_mm(Moment m,int k,int leg){return m.n[k]*leg/(1000*HIPS_FINE);}
-int slow_in_(int u){u=m_clamp(u,0,1024);return (u*u/1024)*(3072-2*u)/1024;}
+export int slow_in_(int u){u=m_clamp(u,0,1024);return (u*u/1024)*(3072-2*u)/1024;}
 // A knee that rests on the floor says how high the hips are: as far above it as the thigh stands up. How much higher that is than `high`.
 int knees_ask(Physique b,Rig r,Moment m,int high){int from=high;At_ pel=turned_about(p3(0,high,0),m.n[4],m.n[5],m.n[6]);for(int s=0;s<2;s+=1){int rest=m.down_l;if(s==1){rest=m.down_r;}if(rest==0||m.n[M_FEET+s*3]!=DOWN_NOT){continue;}P3 hj=pel.put((1-2*s)*b.hip*(b.tall*PER_MM)/2000,0,0);int knee=hj.y+((r.leg*(m.way_at(s,4).y>>4))>>16);pel.o=p3(0,pel.o.y+(b.tall*PER_MM*31/1000-knee)*rest/1024,0);}return pel.o.y-from;}
 // How much under the floor a knee would come, and 1 mm so that it does not flicker between the two sides, if it hung straight below the line from hip to ankle, 1/32 mm. Past 12 mm it is less again, and past 24 none:
@@ -139,10 +139,10 @@ export Rig placed(Physique b,Moment m,List<Fit> fit){
         r.knee[s]=WHOLE-dot_(th,sh);P3 kx=one_long(across_both(less_(th),kn));At_ tf=hung_(hj,th,kx);r.thigh[s]=tf;At_ sf=hung_(tf.put(0,-r.leg,0),sh,tf.x);r.shin[s]=sf;P3 heel=sf.put(0,-r.shank,0);
         // A foot that nothing is said of may trail along the floor, but its toe does not go into it: it is drawn up as far as it must be.
         if(down==DOWN_NOT){for(int turn=0;turn<10;turn+=1){P3 toe=footed_(heel,sh,ft,tf.x).put(fit[s].tip.x,fit[s].tip.y,fit[s].tip.z);if(toe.y>=0){break;}ft=one_long(p3(ft.x,ft.y+WHOLE*-toe.y/m_max(fit[s].tip.z,1),ft.z));}}
-        r.foot[s]=footed_(heel,sh,ft,tf.x);}
+        At_ on_=footed_(heel,sh,ft,tf.x);r.foot[s]=on_;r.toes[s]=new At_{o:on_.put(0,-h*(46-BALL_UP)/1000,h*152/1000*BALL_AHEAD/100),x:on_.x,y:on_.y,z:on_.z};}
     return r;}
 // A dance from its text. A line that begins with a letter or # is passed over; anything else that is not a number ends the reading, and what came before it is kept.
-int finer_(int k){if(k>=M_HIPS&&k<M_TURNS){return HIPS_FINE;}if(k>=M_TURNS&&k<M_WAYS){return TURNS_FINE;}if(k>=M_WAYS&&k<M_FINGERS){return 64;}return 1;}
+export int finer_(int k){if(k>=M_HIPS&&k<M_TURNS){return HIPS_FINE;}if(k>=M_TURNS&&k<M_WAYS){return TURNS_FINE;}if(k>=M_WAYS&&k<M_FINGERS){return 64;}return 1;}
 export Dance dance_from(Tainted bytes){Dance d=new Dance{n:new List<int>(),mend:new List<int>(),rate:50};int i=0;int n=bytes.len();List<int> row=new List<int>();
     while(i<n){int c=bytes.at(i);if(c==35||(c>=65&&row.len()==0)){while(i<n&&bytes.at(i)!=10){i+=1;}continue;}
         if(c==10){if(row.len()==MOMENT){for(int k=0;k<MOMENT;k+=1){d.n.push(row[k]*finer_(k));}}row.clear();i+=1;continue;}if(c==32||c==13||c==9){i+=1;continue;}
