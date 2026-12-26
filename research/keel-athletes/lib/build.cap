@@ -17,15 +17,24 @@ export struct Physique { bool woman;int tall;int weight;Years age;
 export const int M_TRAPS=1;export const int M_BACK=2;export const int M_CHEST=3;export const int M_SHOULDERS=4;export const int M_BICEPS=5;export const int M_TRICEPS=6;export const int M_FOREARMS=7;export const int M_GLUTES=8;export const int M_THIGHS=9;export const int M_HAMS=10;export const int M_CALVES=11;
 // `shares` may hold what training has made of each, twelve numbers in the order of the names above (the first is not used): 1000 is what this person has untrained.
 export const int MUSCLES_=12;
-export int share_of(Physique b,int which){int made=1000;if(b.shares.len()==MUSCLES_){made=m_clamp(b.shares[which],600,1600);}if(b.own==0){return made;}int most=120;if(which==M_CHEST||which==M_CALVES||which==M_GLUTES){most=170;}return made*(1000+((dice(b.own*19+3,which)+dice(b.own*19+3,which+40))-1023)*most/1023)/1000;}
+export int share_of(Physique b,int which){int made=1000;if(b.shares.len()==MUSCLES_){made=m_clamp(b.shares[which],400,1600);}if(b.own==0){return made;}int most=120;if(which==M_CHEST||which==M_CALVES||which==M_GLUTES){most=170;}return made*(1000+((dice(b.own*19+3,which)+dice(b.own*19+3,which+40))-1023)*most/1023)/1000;}
 // How far below the top of the breastbone's level a shoulder hangs, mm on somebody of 1750. The point of an adult's shoulder is 818 thousandths of their height
 // from the ground (Drillis and Contini, 1966, in D. Winter's Biomechanics of Human Movement); before this it stood at 854, as if everybody were shrugging.
 export int shoulder_drop(Physique b){if(b.woman){return 32;}return 40;}
-// Weight for height leaves fat once muscle is allowed for.
-export int fat_of_(int bmi,int muscle,bool woman){int lean=165+muscle*95/1000;if(woman){lean=155+muscle*78/1000;}return m_clamp((bmi-lean)*11,60,2000);}
+// Weight for height leaves fat once muscle is allowed for. A trained woman keeps a layer of it over her muscle: women footballers of 66 kg have 20 parts in 100 (README, Sources), about 300 here.
+export int fat_of_(int bmi,int muscle,bool woman){int lean=165+muscle*95/1000;if(woman){lean=155+m_min(muscle,500)*78/1000+m_max(muscle-500,0)*30/1000;}return m_clamp((bmi-lean)*11,60,2000);}
 export Physique adult_of(Grown k,int tall,int kg,int age){
     bool woman=false;match(k){case Woman {woman=true;}case Man {}}tall=m_clamp(tall,1400,2150);kg=m_clamp(kg,38,200);
     Physique b=new Physique{woman:woman,tall:tall,weight:kg,age:years_old(age),muscle:0,fat:0,shoulder:202,hip:100,legs:522,head:226+(tall-1750)*4/100,melanin:180,own:0,shares:new List<int>(),stout:1000};
     if(woman){b.shoulder=190;b.hip=106;b.legs=520;b.head=214+(tall-1640)*4/100;}return b.trained(500);}
 // A body from what is known of it: height in mm, weight in kg, age, the muscle and fat it carries (thousandths, as in Physique) and the share of each muscle.
 export Physique body_of(Grown k,int tall,int kg,int age,int muscle,int fat,int own,List<int> shares){Physique b=adult_of(k,tall,kg,age).trained(muscle);b.fat=m_clamp(fat,60,2000);b.own=own;b.shares=shares;return b;}
+// A ballerina: slight above, long and strong in the leg. Shoulders, fat and the size of each muscle are set so that a tape finds on her what it found on
+// ten women of the Cuban National Ballet and thirty Croatian professionals (README, Sources).
+export Physique dancer_of(int tall,int kg,int age){Physique b=adult_of(Grown.Woman,tall,kg,age).trained(400);b.fat=m_max(b.fat,240);b.shoulder=180;b.legs=529;b.shares=new List<int>(MUSCLES_,1000);b.shares[M_TRAPS]=700;b.shares[M_BACK]=420;b.shares[M_CHEST]=520;b.shares[M_SHOULDERS]=850;b.shares[M_BICEPS]=900;b.shares[M_TRICEPS]=900;b.shares[M_THIGHS]=1080;b.shares[M_HAMS]=1100;b.shares[M_CALVES]=1090;return b;}
+// A footballer, of any code: big in thigh, calf and seat, and with the shoulders for a tackle. `n` says whose build it is: they differ as a real list does, from
+// the light and quick to the big and strong, some with much stronger arms than others. A woman's muscle lies under a layer of fat and shows softly.
+export Physique footballer_of(Grown k,int tall,int kg,int age,int n){Physique b=adult_of(k,tall,kg,age).trained(m_clamp(690+scatter_(n,1,90),500,900));int softer=scatter_(n,2,130);if(!b.woman){softer=softer*45/100;}if(b.woman){b.fat=m_clamp(310+(b.weight*10000000/(b.tall*b.tall)-225)*5+softer,150,900);b.hip+=1+scatter_(n,3,9);}else{b.fat=m_clamp(b.fat+softer,60,2000);}b.shoulder+=scatter_(n,4,4);b.legs+=scatter_(n,5,5);
+    b.own=n+1;b.shares=new List<int>(MUSCLES_,1000);int arms=scatter_(n,6,90);int legs=scatter_(n,7,70);b.shares[M_BACK]=960+arms/2;if(b.woman){b.shares[M_BACK]=700+arms;b.shares[M_CHEST]=850;}b.shares[M_SHOULDERS]=1000+arms;b.shares[M_BICEPS]=1000+arms;b.shares[M_TRICEPS]=1000+arms;b.shares[M_THIGHS]=1060+legs;b.shares[M_HAMS]=1080+legs;b.shares[M_CALVES]=1040+legs*7/10+scatter_(n,8,30);if(b.woman){b.shares[M_BICEPS]=890+arms;b.shares[M_TRICEPS]=890+arms;}b.shares[M_GLUTES]=1120+legs;return b;}
+// From one person to the next: nought on the average, two thirds within `by` either way and nobody past twice that.
+export int scatter_(int n,int k,int by){int sum=0;for(int i=0;i<4;i+=1){sum+=dice(n*37+11,k*4+i);}return (sum-2046)*by/591;}

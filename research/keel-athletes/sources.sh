@@ -1,8 +1,30 @@
 # Which files make up each program. Sourced by check.sh and draft.sh; $N is this folder.
 HERE_=$N; N=research/keel-furniture; . "$N/sources.sh"; N=$HERE_; . research/keel-visage/sources.sh                 # the light tracer's polish, the tree, shapes and timber come from Keel's furniture
-# Of the furniture, only what a picture of people needs: whole rooms, stations and pianos took a program with hair in it past the compiler's limit on size.
-NEEDED=""; for f in $PICTURES; do case "$f" in */seats.cap|*/tables.cap|*/storage.cap|*/plans.cap|*/levant.cap|*/stations.cap|*/camp.cap|*/horselines.cap|*/railway.cap|*/wells.cap|*/dressing.cap|*/workshops.cap|*/workrooms.cap|*/piano.cap|*/wanted.cap|*/settings.cap|*/suites.cap) ;; *) NEEDED="$NEEDED $f";; esac; done
-HANDS=""; for f in bones sinews living will skin worn; do HANDS="$HANDS research/keel-hands/lib/$f.cap"; done      # the hand every body wears
-BODY="$NEEDED $HANDS $N/lib/build.cap $N/lib/rig.cap $N/lib/thews.cap $N/lib/neck.cap $N/lib/clay.cap $N/lib/flesh.cap $N/lib/palms.cap $N/lib/touch.cap $VISAGE $N/lib/head.cap"
-W=research/keel-hair; HAIR="research/keel-cloth/lib/weather.cap $W/lib/fibre.cap $W/lib/curl.cap $W/lib/weathered.cap $W/lib/rod.cap $W/lib/solid.cap $W/lib/skull.cap $W/onto/any_head.cap $W/lib/style.cap $W/lib/beard.cap $W/lib/groom.cap $W/lib/catalogue.cap $W/onto/athlete.cap $W/onto/picker.cap"      # what its own sources.sh calls ONTO
-PHOTO="$BODY $N/lib/camera.cap $N/lib/paints.cap $N/lib/hide.cap $N/lib/belly.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/tape.cap $N/lib/easel.cap $N/lib/outline.cap $N/lib/sports.cap $N/lib/scenes.cap $N/lib/matches.cap $N/lib/anyone.cap"
+# Of all that, a picture of people needs only shapes, dice, colours, the polish and the tree: whole rooms and the science of materials took a program with hair in it past the
+# compiler's limit on size. A program that puts people in a room adds what it wants of $FURNISHED, which is the rest of what used to come with them.
+LENT="research/keel-k7/lib/core/noise.cap research/keel-k7/lib/core/mesh.cap research/keel-k7/lib/materials/materials.cap research/keel-twin/lib/science/real.cap research/keel-furniture/lib/carved.cap lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/png.cap research/keel-furniture/lib/glade.cap research/keel-furniture/lib/polish.cap"
+FURNISHED=""; for f in $PICTURES; do case "$f" in */seats.cap|*/tables.cap|*/storage.cap|*/plans.cap|*/levant.cap|*/stations.cap|*/camp.cap|*/horselines.cap|*/railway.cap|*/wells.cap|*/dressing.cap|*/workshops.cap|*/workrooms.cap|*/piano.cap|*/wanted.cap|*/settings.cap|*/suites.cap) ;; *) case " $LENT " in *" $f "*) ;; *) FURNISHED="$FURNISHED $f";; esac;; esac; done
+NEEDED="$LENT"
+HANDS=""; for f in bones sinews living will complexion skin worn; do HANDS="$HANDS research/keel-hands/lib/$f.cap"; done      # the hand every body wears
+BODY="$NEEDED $HANDS $N/lib/build.cap $N/lib/rig.cap $N/lib/thews.cap $N/lib/neck.cap $N/lib/clay.cap $N/lib/fat.cap $N/lib/swell.cap $N/lib/lungs.cap $N/lib/breath.cap $N/lib/flesh.cap $N/lib/palms.cap $N/lib/touch.cap $VISAGE $N/lib/head.cap"
+W=research/keel-hair; HAIR="research/keel-cloth/lib/weather.cap $W/lib/fibre.cap $W/lib/curl.cap $W/lib/weathered.cap $W/lib/rod.cap $W/lib/solid.cap $W/lib/skull.cap $W/onto/any_head.cap $W/lib/style.cap $W/lib/beard.cap $W/lib/groom.cap $W/lib/catalogue.cap $W/onto/athlete.cap $W/onto/face.cap $W/onto/picker.cap"      # what its own sources.sh calls ONTO
+PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap research/keel-cloth/onto/knit.cap $N/lib/hide.cap $N/lib/belly.cap $N/lib/relief.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/gait.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/tape.cap $N/lib/outline.cap $N/holding/holding.cap $N/holding/three.cap $N/lib/sports.cap $N/lib/scenes.cap $N/lib/anyone.cap $N/lib/likeness.cap"
+# The compiler takes a program of a certain size and no more, and everything above is close to it. So a program with more of its own leaves out what it does not use:
+#   $(without "likeness feeling")        $PHOTO, but for those files
+without() { kept_=""; for f in $PHOTO; do case " $1 " in *" $(basename "$f" .cap) "*) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+# Only what moves somebody: the bones, the hands that hold things, breath and every movement, and no flesh, face, hair or clothes. For a program that measures and draws nobody.
+MOVING=$(without "png relief face measured settle neck swell flesh touch ear visage feeling folk crowd head belly tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne tape outline scenes anyone likeness")
+# Bodies and faces with no hair or clothes on: for measuring or looking at the shape of somebody.
+BODIES=$(without "touch face feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber tailor shod oval gait gear person borne holding three sports scenes anyone likeness")
+# Whole people, dressed, in the poses of plays.cap and not the measured movements.
+DRESSED=$(without "touch feeling crowd gait outline holding three sports")
+PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
+EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
+LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
+PEELED="$BODIES $EASEL $LAYERS"
+SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
+MATCHES="$(without "likeness feeling crowd tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"
+TRAINED="$(without "outline scenes anyone likeness crowd feeling tape oval touch borne") $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
+SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
+K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body

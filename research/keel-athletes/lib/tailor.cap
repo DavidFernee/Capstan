@@ -99,7 +99,8 @@ export int mm_of(int n){return n*PER_MM;}
 // A top. ease: how far it stands off, mm. sleeve: its length from the shoulder, mm; 0 for none. hem: mm above the hip joints. neck: its opening, mm.
 export Sewn cut_top(Physique b,int ease,int sleeve,int hem,int neck){
     Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=spine*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;List<Edge_> l=new List<Edge_>();int round=0;int rib=145+b.muscle*10/1000+b.fat*19/1000;if(b.woman){rib=124+b.muscle*8/1000+b.fat*23/1000;}
-    q.again(IN_TRUNK);q.k=70*per;q.flatten(t.z,730);q.bar(r.pelvis.put(0,-40*per,2*per),t.put(0,110*per,4*per),(rib+8)*per,(rib+4)*per,0);q.round_();if(b.woman){q.k=50*per;q.bar(t.put(-60*per,sy-122*per,58*per),t.put(60*per,sy-122*per,58*per),56*per,56*per,0);}
+    // A top is sized by the chest and falls straight: a young, slim waist does not draw it in.
+    int straight=m_max(-pushed_out(b),0);q.again(IN_TRUNK);q.k=70*per;q.flatten(t.z,730);q.bar(r.pelvis.put(0,-40*per,2*per),t.put(0,110*per,4*per),(rib+26+straight)*per,(rib+4)*per,0);q.round_();if(b.woman){q.k=50*per;q.bar(t.put(-60*per,sy-122*per,58*per),t.put(60*per,sy-122*per,58*per),56*per,56*per,0);}
     l.push(new Edge_{kind:1,f:r.pelvis,g:r.pelvis,a:mm_of(hem)*b.tall/1750,b:0,c:0,d:0,r:0});l.push(new Edge_{kind:2,f:t,g:t,a:neck*per,b:sy+26*per,c:0,d:-52*per,r:0});
     for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];int long_=sleeve*per;int in_=sx-16*per;round=(94+b.fat*14/1000+b.muscle*14/1000)*per;if(b.woman){round-=13*per;}if(sleeve>0){round+=60*per;q.again(ARM_L+i);q.k=30*per;int w=70+b.muscle*8/1000+b.fat*14/1000;if(b.woman){w-=12;}q.bar(u.put(0,-20*per,0),u.put(0,-long_-30*per,0),(w+4)*per,w*per,0);if(sleeve>330){At_ f=r.fore[i];q.bar(f.put(0,0,0),f.put(0,-r.forearm,0),(w-8)*per,(w-22)*per,0);l.push(new Edge_{kind:3,f:f,g:t,a:-(long_-r.arm),b:in_,c:4,d:s,r:0});continue;}}else{long_=-90*per;in_=sx-46*per;}                // a singlet stops well short of the point of the shoulder, or it stands up there when the arm comes down
         l.push(new Edge_{kind:3,f:u,g:t,a:-long_,b:in_,c:3,d:s,r:round});}
@@ -116,6 +117,7 @@ export Sewn cut_shorts(Physique b,int ease,int long_,int loose){
         if(full){At_ f=r.shin[i];q.bar(f.put(0,0,-6*per),f.put(0,-r.shank,4*per),(w-loose/3-14)*per,(50+loose/2)*per,0);l.push(new Edge_{kind:3,f:f,g:p,a:-(down_(long_,per)-r.leg),b:0,c:8,d:s,r:0});}
         else{l.push(new Edge_{kind:3,f:u,g:p,a:-down,b:0,c:8,d:s,r:0});l.push(new Edge_{kind:1,f:p,g:p,a:-down,b:0,c:0,d:0,r:0});}}
     P3 o=p.o;Sewn g=sewn_from(b,r,q,ease*per,224,p3(o.x-22000,o.y-36000,o.z-12000),p3(o.x+22000,o.y+6000,o.z+12000),l,1000);
+    g.stiff=400;      // woven, and stiffer to fold than a knitted shirt: a few broad folds, not fine pleats
     // the waistband holds on
     for(int i=0;i<g.points();i+=1){P3 v=p.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>top-34*per){g.held[i]=260;}}
     for(int e=0;e<g.threads;e+=1){if(g.held[g.ea[e]]>0&&g.held[g.eb[e]]>0){g.len[e]=m_max(g.len[e]*88/100,16);}}return g;}                 // elastic

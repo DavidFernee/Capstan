@@ -51,7 +51,8 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `land/touching` | Whether a body goes through anything solid |
 | `land/dressed` | Puts whoever gets in into one of #1225's uniforms, and moves the cloth with them |
 | `land/coachwork` | Pressed car bodies. One fair skin from a few curves, then cut exactly into panels, glass and lamps. Each corner carries the true direction of the skin, so gloss paint reflects without ripples |
-| `land/motorcar` | Doors, windows, lamps, grilles, wheel arches and mirrors, each asked for in a line and made on both sides; doors that open on their hinges |
+| `land/motorcar` | Doors, windows, lamps, grilles, wheel arches and mirrors, each asked for in a line and made on both sides; side doors on hinges or sliding, tailgates, boot lids, bonnets, a ute's tail, and bus doors that glide |
+| `land/kerbside`, `land/lids`, `land/climb`, `land/walk_on` | Somebody getting in and out by a car's door, opening and shutting a boot or bonnet, climbing to a truck's cab, and boarding a bus. `by_way` picks the right one for a door |
 | `land/cabin`, `land/wheels` | Seats, dash, steering wheel, pedals and belts behind the glass; road wheels to the size printed on the tyre, in seven styles |
 | `land/duty` | The laboratory drive that fuel labels come from, going up through the speeds, and turning round |
 | `air/undercarriage` | An aircraft's wheels: a ribbed tyre squashed where it bears weight, a two-piece rim, a brake, and a leg that slides in itself |
@@ -689,6 +690,25 @@ Boots and hands were left out of that test at first, and a boot went through the
 
 No openly published account of how passengers climb into a UH-60 was found, and the photographs of it could not be opened. Both ways are what fits a floor 680 mm up with no step; nothing found says that people stand on the wheel's leg, so nobody does.
 
+### Every door of a car, and its boot
+
+Seventeen of the eighteen road vehicles open up (the motorcycle has nothing to open): front and rear doors on hinges, the people mover's and the van's sliding side doors, tailgates, a boot lid, bonnets, the utes' tails, truck cabs, a bus's gliding doors, and the trailers' and tipper's own. `Motor.door`, `sliding`, `tailgate`, `bootlid`, `bonnet`, `tail_drop` and `gliding` each ask for one in a line, and `programs/road_checks` opens every one a step at a time and looks for metal going through metal.
+
+People use them, in and out:
+
+| | File | What they do |
+|---|---|---|
+| Car doors, hinged or sliding | `land/kerbside` | Take the handle, step back as it swings, a foot in, head under the roof edge with the neck bent, sit, the other foot, and pull it shut |
+| Boots, tailgates, bonnets, a van's side door | `land/lids` | Lift by the edge, step back as it passes the face, let the struts finish; then draw it down and press it home |
+| Truck cabs | `land/climb` | Climb the treads by the two grab tubes, open the door ahead of them, and in |
+| Buses | `land/walk_on` | Up the step, one door leaf or the other, and out by the same |
+
+`by_way(vehicle, footing, leaf, ...)` picks the right one, and `way_in` adds the few centimetres that suit that door. Those come from a search (`programs/kerbside_find`, written to `road/ways.cap`): the movement is the same for all cars, and up to 27 places in it shift by at most 320 mm until eight people from 158 to 186 cm fit. Nobody was measured or filmed for it. Getting out is getting in run backwards, except on buses.
+
+The people are those of [Keel's athletes](../keel-athletes/README.md), from head to foot, in their own clothes: `programs/kerbside_poses` writes the joints, `people/carried` poses one of them by the shared classes and writes the result down, and `programs/kerbside_photo` draws it. Nothing of them is copied here, so they improve as those classes do.
+
+`programs/kerbside_checks` holds all eight, at every door, to the same limits as the boardings above. **Not finished: 134 of its 153 checks pass and 19 fail.** Every bus door passes, both ways, and most car doors, boots and bonnets. What fails is small and each is named by the program: one brush of a boot, shin, thigh, head or hand for some of the eight (the wagon's and utes' front doors, the sedan's and small SUV's back doors, the van's tailgate, the truck cabs); a hand up to 66 mm short of what it holds, mostly the shortest person at a truck's door or the wagon's bonnet; a hand at up to 3.5 m/s where 2.5 is allowed; and at the tray ute their weight 546 mm past their feet where 450 is allowed. The limits were not loosened to hide it, so `check.sh` reports these failures. Nobody works the trailers' doors or the tipper's tail gate yet, and no pictures of the people at the doors are here yet.
+
 ### Uniforms
 
 ![Getting in, in uniform](images/crew-in-uniform.jpg)
@@ -731,9 +751,10 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
 | Whole dressed people read from a table (`programs/attired_checks.cap`) | 7 pass |
 | Getting in: eight people, each at two sets of sizes, into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 903 pass |
+| Every car door, cab, bus door, boot and bonnet used by eight people (`programs/kerbside_checks.cap`) | 134 pass, **19 fail**: see *Every door of a car, and its boot* |
 | Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 83 pass |
 | Luna Park, Coop's Shot Tower and the Customs House: the same, a train run round the Scenic Railway, and 327 steps climbed (`programs/landmark_checks.cap`) | 18 pass |
-| Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 82 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
+| Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 99 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
 | Emergency vehicles: size, everything that opens, tanks, the ladder platform's height, level and footing, the electric pumper's range (`programs/emergency_checks.cap`) | 41 pass |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
 | The Victorian buildings against their published sizes, where there are any, walked and rained on, and 56 churches, terraces, houses, shops, stations and schools nobody built, to try the types (`programs/vic_checks.cap`) | 82 pass: every published size within 180 mm, no leaks, every room reached |
@@ -751,7 +772,7 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - Aircraft: engines, propellers, cockpits and windows are of the right kind and roughly the right size, not copies. Control surfaces are drawn as lines and do not move. The wing area used is the published one; the extra chord near the body of the larger jets is drawn outside it.
 - Vehicles: their shapes between published dimensions follow a few public photographs by eye, and are simpler than the real ones. Edges are sharp but for a weld. Only the Hawkei opens, and only on the driver's side and at the bonnet.
 - Cabins, cockpits and the engine bay are generic: the right kind of thing in about the right place. The PC-21's undercarriage and step are supposed. The people wear no seat belts, gloves or headsets.
-- Road vehicles: only side doors open; bonnets, boots, tailgates, sliding and bus doors are drawn shut. Trucks and the bus stand still: only the two-axled ones are on springs, and none bends at its coupling. Tyres are not squashed where they bear weight. The road is flat. Sunlight through darkened glass is not dimmed. Indicators and lamps do not light. The shapes are plainer than real cars'.
+- Road vehicles: engines under the bonnets are plain covers and boxes. People at the doors wear no seat belts, and nobody has yet been drawn loading a boot. Trailer doors and the tipper's tail gate open, but nobody works them. Trucks and the bus stand still: only the two-axled ones are on springs, and none bends at its coupling. Tyres are not squashed where they bear weight. The road is flat. Sunlight through darkened glass is not dimmed. Indicators and lamps do not light. The shapes are plainer than real cars'.
 - Helicopters: windscreens are the right place and not the right shape; engine intakes are plain discs; the crew of the Black Hawk and Chinook are hidden by dark glass.
 - Only the F-35A and F/A-18F have been through the flight model.
 - The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, her markings are placed by eye, and her pilot is a helmet and shoulders.

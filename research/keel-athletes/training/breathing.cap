@@ -1,0 +1,48 @@
+// Keel athletes, training: breathing. When somebody breathes, how deep and how fast, and how a breath is taken for a move.
+//
+//   Breath w=breath_of(p,d,e);                a breath in before the ball is met, held through it, and let out after: for a `Doing`
+//   Breath w=breath_running(p,m,cycle);     a run, with the breaths in step with the feet
+//   Breath w=breath_standing(p,ms);         standing: quiet if they are fresh, puffing if they have just run
+//   w.air(ms)                               thousandths: 0 where a quiet breath out ends, 1000 full, -1000 blown right out
+//   w.fills(a.lungs,ms)                     the same, put into the lungs of an `Athlete` or a `MovingPerson`, so that it shows
+//   w.firm(ms)                              thousandths: how hard the belly wall and the breath are held
+//
+// How hard they breathe is `Able.puffing()`, and only running and resting change it. How deep a breath can be is the size of their own lungs.
+// What is measured and what was chosen is in README.md, "Breathing".
+const int HELD_FROM=250;const int HELD_TO=250;                       // a breath is held from so long before the ball is met until so long after, ms
+const int DRAWN_AT=4000;                                             // a quick breath in before a move, ml a second
+export opaque struct Breath { List<int> at;List<int> ml;List<int> hard;Lungs size;
+    int air(int ms){Lungs l=self.size;int v=self.litres(ms);if(v>=0){return m_min(v*1000/m_max(l.total-l.rest,1),1000);}return m_max(v*1000/m_max(l.rest-l.least,1),-1000);}
+    // Somebody's lungs, as full as they are at that moment: `w.fills(person.lungs,ms)` and then the pose, and the chest and belly are drawn with that much air in them. No more goes in than those lungs hold.
+    void fills(Lungs l,int ms){l.moves((l.rest+self.litres(ms)-l.air)*1000,1);}
+    int litres(int ms){return self.of_(self.ml,ms);}                 // ml above where a quiet breath out ends
+    int firm(int ms){return self.of_(self.hard,ms);}
+    int of_(List<int> l,int ms){int n=self.at.len();int i=0;while(i<n-2&&self.at[i+1]<=ms){i+=1;}return l[i]+(l[i+1]-l[i])*soft_step_(ms,self.at[i],self.at[i+1])/1024;}
+    int breaths(){int n=0;for(int i=1;i<self.ml.len();i+=1){if(self.ml[i]>self.ml[i-1]){n+=1;}}return n;}
+    // When each breath in begins, ms.
+    List<int> starts(){List<int> l=new List<int>();for(int i=1;i<self.ml.len();i+=1){if(self.ml[i]>self.ml[i-1]){l.push(self.at[i-1]);}}return l;}
+    void to_(int at,int ml,int hard){self.at.push(at);self.ml.push(ml);self.hard.push(hard);}
+    // Breaths one after another until `end`, each so deep, from where the last one ended.
+    void goes_on_(Able p,int end,List<int> feet){int t=self.at[self.at.len()-1];int deep=p.one_breath();int low=lowest_air_(p);int each=60000/m_max(p.breaths_a_minute(),1);
+        while(t<end){int next=t+each;if(feet.len()>2){next=on_a_foot_(feet,t,each);}int in_=(next-t)*in_time_(p)/1000;self.to_(t+in_,low+deep,0);self.to_(next,low,0);t=next;}}
+}
+Breath begun_(Able p){Breath w=new Breath{at:new List<int>(),ml:new List<int>(),hard:new List<int>(),size:p.lungs()};w.to_(0,lowest_air_(p),0);return w;}
+// Working hard, people breathe out a little past where a quiet breath ends. Breathing in takes two fifths of a quiet breath and half of a hard one.
+int lowest_air_(Able p){return 0-p.one_breath()*p.puffing()/1000*200/1000;}
+int in_time_(Able p){return 400+100*p.puffing()/1000;}
+// The foot landing nearest to one breath from now. Four steps to a breath is the usual, and it is never fewer than two.
+int on_a_foot_(List<int> feet,int t,int each){int step=m_max((feet[feet.len()-1]-feet[0])/(feet.len()-1),100);int n=m_max((each+step/2)/step,2);
+    int last=feet.len()-1;int i=0;while(i<last&&feet[i]<t-step/2){i+=1;}if(i==last){i+=m_max((t-feet[last]+step/2)/step,0);}if(i+n<=last){return feet[i+n];}return feet[last]+(i+n-last)*step;}
+// When each foot comes down in a movement, ms.
+export List<int> feet_down(Movement m){List<int> l=new List<int>();for(int i=1;i<m.l.len();i+=1){int a=m.l[i-1].on;int c=m.l[i].on;if(c!=a&&c<2){l.push(m.l[i].at);}}return l;}
+export Breath breath_standing(Able p,int ms){Breath w=begun_(p);w.goes_on_(p,ms,new List<int>());return w;}
+export Breath breath_running(Able p,Movement m,int ms){Breath w=begun_(p);List<int> f=feet_down(m);if(f.len()>2){w.at[0]=f[0];}w.goes_on_(p,ms,f);return w;}
+// One go at a move. The breath in ends a quarter of a second before the ball is met. It is as deep as the effort asks and as they can spare; it is held for half a second, and then let go.
+export Breath breath_of(Able p,Doing d,Effort e){Movement m=d.movement();List<int> f=feet_down(m);Breath w=begun_(p);int hit=d.strikes();int end=m.lasts();if(m.strikes<=0){w.goes_on_(p,end,f);return w;}
+    int low=lowest_air_(p);int full=w.size.total-w.size.rest;int spare=1000-p.puffing()*350/1000;int deep=m_max(full*(300+500*e.thousandths()/1000)/1000*spare/1000,low+p.one_breath());int top=hit-HELD_FROM;int took=m_max((deep-low)*1000/DRAWN_AT,350);int from=top-took;
+    // The breaths before it are fitted in whole, so that this one begins at the end of one.
+    if(from>0){int each=60000/m_max(p.breaths_a_minute(),1);int n=(from+each/2)/each;if(n==0){w.to_(from,low,0);}for(int i=0;i<n;i+=1){int a=from*i/n;int c=from*(i+1)/n;w.to_(a+(c-a)*in_time_(p)/1000,low+p.one_breath(),0);w.to_(c,low,0);}}
+    else{w.at[0]=from;}
+    int firm=(300+700*e.thousandths()/1000)*spare/1000;w.to_(top,deep,firm/3);w.to_(hit-60,deep,firm);w.to_(hit+HELD_TO,deep-(deep-low)/16,firm);w.to_(hit+HELD_TO+500,low,0);
+    w.goes_on_(p,end,after_(f,hit+HELD_TO+500));return w;}
+List<int> after_(List<int> f,int t){List<int> l=new List<int>();for(int i=0;i<f.len();i+=1){if(f[i]>=t-200){l.push(f[i]);}}return l;}
