@@ -1,0 +1,82 @@
+// Keel sailing: a mooring line got ready before she comes alongside: its eye put out through a hole in the bulwark, brought back in over the rail from outside, and enough line hauled in after it to throw.
+//
+//   Leading_place o=a_leading(1750);                      how tall whoever does it is; then set what differs: o.rail, o.near_, o.cap, o.hole, o.over, o.spare
+//   Leading w=leading(o);
+//   Leading_now h=w.at(t);                                any moment from 0 to w.lasts: the line, what lies coiled at each end of it, and both hands
+//
+// Whole numbers only: mm, hundredths of a second. It needs keel-k7's core/mesh and throwing.cap and nothing else. It draws nothing and moves no body.
+//
+// THE FRAME is that of whoever does it: the deck between their feet, y up, z ahead, outboard, x to their left. The bulwark is before them, the hole in it to their right, and what is hauled in goes down to their left.
+//
+// That it goes out through the eye, round the outside and in over the rail, and lies there coiled until it is thrown, is how somebody who sails tells it (Enterprize's hands, keel-k7 capstan/ready). Thrown from there, nothing of
+// hers is in the way of it. How they pass it, a hand over the rail for the end that the same hand has pushed out, is ours, and so are the sizes and the times.
+//
+// The line is laid, not simulated. It is thick enough to stand out stiffly for an arm's length. What has been laid on the coil stays where it was laid, the eye at the bottom.
+export const int LEAD_PUSHES=0;export const int LEAD_REACHES=1;export const int LEAD_BRINGS=2;export const int LEAD_HAULS=3;export const int LEAD_LAYS=4;
+const List<string> LEAD_SAYS=lead_says_();
+List<string> lead_says_(){List<string> l=new List<string>();l.push("pushes the eye out through the bulwark");l.push("reaches over the rail for it");l.push("brings it in over the rail");l.push("hauls the line in after it");l.push("lays the last of it down");return l;}
+export const int LEAD_ROPE=16;                           // half as thick as the line, mm
+export const int LEAD_EYE=430;                           // how long its eye is, drawn out
+const int LEAD_PULL=62;                                  // hundredths of a second to a pull
+const int LEAD_BOTH=205;                                 // both hands have it for this much, of 1024, at every change
+const int LEAD_ROUND=1300;                               // how long one turn of a coil is, mm
+export struct Leading_place { int tall;int rail;int near_;int cap;P3 hole;int wide;int over;P3 lies;P3 from;int spare;int long_; }   // rail: how high; near_: how far ahead its inner side; cap: how thick through it is; hole: its middle on the inner side; wide: half across it; over: how far to the left it comes in; lies: where it is coiled; from: where it is got from; spare: how much is hauled in; long_: all there is
+export Leading_place a_leading(int tall){int near_=tall*27/100+48;return new Leading_place{tall:tall,rail:900,near_:near_,cap:120,hole:p3(-tall*9/100,800,near_),wide:70,over:tall*8/100,lies:p3(tall*37/100,0,tall*4/100),from:p3(-tall*42/100,0,-tall*2/100),spare:3600,long_:7000};}
+export struct Lead_hand { P3 at_;P3 in_;P3 thumb;int on; }   // in_, thumb: which way its palm and its thumb are; on: whether it has hold, 1024 or 0
+export struct Leading_now { List<P3> line;List<P3> eye;List<P3> laid;List<P3> left_;Lead_hand left;Lead_hand right;int part;int done;string does; }   // line: from the throat of the eye to where it goes down to what is left; laid, left_: what lies coiled, inboard end and what it is got from
+export struct Leading { Leading_place o;int lasts;int pulls;
+    int long_of(int part){if(part==LEAD_PUSHES){return 170;}if(part==LEAD_REACHES){return 110;}if(part==LEAD_BRINGS){return 170;}if(part==LEAD_HAULS){return self.pulls*LEAD_PULL;}return 150;}
+    int starts(int part){int t=0;for(int i=0;i<part;i+=1){t+=self.long_of(i);}return t;}
+    int part_at(int t){int p=0;while(p<LEAD_LAYS&&t>=self.starts(p+1)){p+=1;}return p;}
+    P3 hole_out_(){P3 h=self.o.hole;return p3(h.x,h.y,h.z+self.o.cap+LEAD_ROPE);}
+    P3 cap_out_(){return p3(self.o.over,self.o.rail+LEAD_ROPE+5,self.o.near_+self.o.cap+LEAD_ROPE+5);}
+    P3 cap_in_(){return p3(self.o.over,self.o.rail+LEAD_ROPE+5,self.o.near_-LEAD_ROPE-5);}
+    // A hand takes it just inside the cap, and brings it back to the hip.
+    P3 takes_(){P3 c=self.cap_in_();return p_mix(c,self.brings_to_(),70,m_max(m_len(p_sub(self.brings_to_(),c)),71));}
+    P3 brings_to_(){int t=self.o.tall;return p3(t*10/100,t*54/100,t*16/100);}
+    int stroke_(){return m_len(p_sub(self.brings_to_(),self.takes_()));}
+    int each_(){return self.stroke_()*1024/(1024+LEAD_BOTH);}
+    P3 along_haul_(int by){return p_mix(self.takes_(),self.brings_to_(),by,1024+LEAD_BOTH);}   // by: how many pulls since it was taken, of 1024 to one
+    P3 pushed_(){return p3(self.o.hole.x,self.o.hole.y-14,self.o.near_-70);}
+    P3 tip_out_(){P3 p=self.pushed_();return p3(p.x,p.y+85,p.z+LEAD_EYE);}
+    P3 rests_(int side){int t=self.o.tall;return p3(side*t*135/1000,t*52/100,t*130/1000);}
+    Lead_hand grips_(int side,P3 at_,P3 thumb,int on){return new Lead_hand{at_:at_,in_:p3(-side*16384,4000,0),thumb:thumb,on:on};}
+    Lead_hand rested_(int side){return self.grips_(side,self.rests_(side),p3(0,14000,8000),0);}
+    Lead_hand goes_(Lead_hand a,Lead_hand b,int k,int side,int up,int out){int e=smooth_go_(k,1024);P3 p=p_mix(a.at_,b.at_,e,1024);int arc=m_sin(e*2);p.y+=arc*up/16384;p.x+=side*arc*out/16384;int on=0;if(k<=0){on=a.on;}if(k>=1024){on=b.on;}return new Lead_hand{at_:p,in_:p_mix(a.in_,b.in_,e,1024),thumb:p_mix(a.thumb,b.thumb,e,1024),on:on};}
+    P3 coil_(P3 on,int q){int inner=LEAD_ROUND-226;int two=LEAD_ROUND+inner;int turn=q/two*2;int past=q%two;int a=past*4096/LEAD_ROUND;if(past>=LEAD_ROUND){turn+=1;a=(past-LEAD_ROUND)*4096/inner;}int r=LEAD_ROUND*163/1024-turn%2*36;return p_add(on,r*m_cos(a)/16384,LEAD_ROPE+turn/2*30+a*(turn%2)*30/4096,r*m_sin(a)/16384);}
+    // Hauling, the hands are as they come: thumbs towards where it comes from.
+    P3 thumb_(){P3 d=p_sub(self.cap_in_(),self.brings_to_());return p3(d.x*20,d.y*20,d.z*20);}
+    Lead_hand hauls_(int s,int q){int side=1-2*s;int j=-s;while(j+2<=q/1024&&j+2<self.pulls){j+=2;}int since=q-j*1024;if(since<=1024+LEAD_BOTH||j+2>=self.pulls){Lead_hand has=self.grips_(side,self.along_haul_(m_min(since,1024+LEAD_BOTH)),self.thumb_(),1024);if(since<=1024+LEAD_BOTH){return has;}return self.goes_(has,self.rested_(side),(since-1024-LEAD_BOTH)*1024/(1024-LEAD_BOTH),side,20,200);}
+        return self.goes_(self.grips_(side,self.along_haul_(1024+LEAD_BOTH),self.thumb_(),1024),self.grips_(side,self.takes_(),self.thumb_(),1024),(since-1024-LEAD_BOTH)*1024/(1024-LEAD_BOTH),side,70,40);}
+    // What hangs from a hand, so much of it to the end: straight down until it reaches the deck, and then on to the coil. The corners go on to c, the last the end or the top of the coil; what is laid is given back.
+    int hangs_from_(List<P3> c,P3 hand,int much){int fall=hand.y-LEAD_ROPE;if(much<=fall){int lean=m_max(much-fall/2,0)*1024/m_max(fall/2,1);P3 q=p3(hand.x,hand.y-much,hand.z);P3 on=self.coil_(self.o.lies,0);P3 to=p_mix(q,p3(on.x,q.y,on.z),lean*lean/1024*lean/1024,1024);c.push(to);return 0;}
+        int laid=much-fall;for(int i=0;i<4;i+=1){laid=m_max(much-m_len(p_sub(hand,self.coil_(self.o.lies,laid))),0);}c.push(self.coil_(self.o.lies,laid));return laid;}
+    Leading_now at(int asked){Leading_place o=self.o;int t=m_clamp(asked,0,self.lasts);int part=self.part_at(t);int u=(t-self.starts(part))*1024/m_max(self.long_of(part),1);int tall=o.tall;P3 ahead=p3(0,0,16384);P3 hole=o.hole;P3 out_=self.hole_out_();P3 zero=p3(0,0,0);
+        Lead_hand no=self.grips_(1,zero,ahead,0);List<P3> way=new List<P3>();int laid=0;bool taken_up=false;Lead_hand l=self.grips_(1,self.rests_(1),p3(0,14000,8000),0);Lead_hand r=no;   // way: the corners of the line, from the end of the eye to the hole
+        if(part==LEAD_PUSHES){P3 hip=p3(-tall*165/1000,hole.y+tall*4/100,-tall*1/100);P3 low=p3(hole.x-tall*3/100,hole.y-14,tall*3/100);P3 p=p_mix(hip,low,smooth_go_(u,420),1024);p=p_mix(p,self.pushed_(),smooth_go_(u-380,644),1024);r=self.grips_(-1,p,ahead,1024);P3 tip=p3(p.x+(hole.x-p.x)*smooth_go_(u-100,220)/1024,p.y+25+60*smooth_go_(u-700,324)/1024,p.z+LEAD_EYE);way.push(tip);way.push(p);}
+        else if(part==LEAD_REACHES){Lead_hand a=self.grips_(-1,self.pushed_(),ahead,1024);P3 tip=self.tip_out_();P3 over=p3(hole.x,o.rail+170,o.near_+o.cap/2);P3 on=p_add(tip,0,-8,-43);Lead_hand up=self.grips_(-1,over,p3(0,9000,-13000),0);if(u<512){r=self.goes_(a,up,u*2,-1,30,60);if(u>0){r.on=0;}r.at_.z-=m_sin(smooth_go_(u*2,1024)*2)*110/16384;}else{r=self.goes_(up,self.grips_(-1,on,p3(0,9000,-13000),1024),u*2-1024,-1,100,0);}way.push(tip);way.push(self.pushed_());}
+        else{P3 hold=zero;int much=0;
+            if(part==LEAD_BRINGS){P3 a=p_add(self.tip_out_(),0,-8,-43);P3 up=p3(o.over/2,o.rail+260,o.near_+o.cap+40);P3 b=self.along_haul_(1024);int e=smooth_go_(u,1024);P3 p=p_mix(p_mix(a,up,e,1024),p_mix(up,b,e,1024),e,1024);p.y+=m_sin(e*2)*60/16384;r=self.grips_(-1,p,p_mix(p3(0,9000,-13000),self.thumb_(),e,1024),1024);hold=p;much=43;
+                l=self.goes_(l,self.grips_(1,self.takes_(),self.thumb_(),1024),(u-500)*1024/524,1,60,30);way.push(p_add(p,0,8-51*e/1024,43-43*e/1024));way.push(p);}
+            else{int q=self.pulls*1024;if(part==LEAD_HAULS){q=u*self.pulls;}l=self.hauls_(0,q);r=self.hauls_(1,q);int j=m_min(q/1024,self.pulls-1);int since=q-j*1024;P3 now=self.along_haul_(since);much=43+q*self.each_()/1024-(since-1024)*self.each_()/1024;
+                // much: from the end to the hand that took it last. Until the other lets go it hangs from that one, and then it comes down to hang from this.
+                P3 last=self.along_haul_(m_min(since,LEAD_BOTH)+1024);int between=m_len(p_sub(last,now));List<P3> c=new List<P3>();int loose=smooth_go_(since-LEAD_BOTH,400);
+                if(part==LEAD_LAYS){loose=1024;int e=smooth_go_(u,600);P3 top=self.coil_(o.lies,m_max(much-now.y,0));P3 down=p_mix(self.cap_in_(),top,1,9);P3 p=p_mix(now,down,e,1024);int gives=m_len(p_sub(now,self.cap_in_()))-m_len(p_sub(p,self.cap_in_()));much+=gives;now=p;between=0;Lead_hand g=self.grips_(1,p,self.thumb_(),1024);int s=(self.pulls-1)%2;int side=1-2*s;g=self.grips_(side,p,self.thumb_(),1024);Lead_hand gone=self.goes_(g,self.rested_(side),(u-620)*1024/404,side,20,30);Lead_hand other=self.rested_(-side);if(s==0){l=gone;r=other;}else{r=gone;l=other;}}
+                if(loose<1024){P3 dangles=p3(now.x,now.y-between,now.z);P3 bend_=p_mix(last,dangles,loose,1024);laid=self.hangs_from_(c,bend_,m_max(much-between,20));c.push(bend_);}else{laid=self.hangs_from_(c,now,m_max(much,20));}
+                c.push(now);for(int i=0;i<c.len();i+=1){way.push(c[i]);}hold=now;taken_up=true;}
+            // From the hand over the cap to the outside, and to the hole.
+            P3 ci=self.cap_in_();P3 co=self.cap_out_();if(hold.z<co.z){int z=co.z-hold.z;bool under=hold.z<ci.z&&(hold.y-ci.y)*z<(hold.y-co.y)*(ci.z-hold.z);int x=hold.x+(o.over-hold.x)*m_clamp(z*1024/200,0,1024)/1024;if(under||hold.y<ci.y){way.push(p3(x,ci.y,ci.z));}way.push(p3(x,co.y,co.z));P3 sags=p_mix(p3(x,co.y,co.z),out_,1,2);way.push(p3(sags.x,out_.y-20,out_.z+22));}
+            way.push(p3(out_.x,out_.y,out_.z));}
+        // Inside, from the hole to what it is got from. What is not in the way is still lying there.
+        P3 first=way[way.len()-1];if(first.z>o.near_-60){way.push(p3(hole.x,hole.y,o.near_-LEAD_ROPE));}
+        int used=laid;for(int i=1;i<way.len();i+=1){used+=m_len(p_sub(way[i],way[i-1]));}P3 from=way[way.len()-1];int rest=o.long_-used;for(int i=0;i<3;i+=1){rest=m_max(o.long_-used-m_len(p_sub(from,self.coil_(o.from,rest))),0);}way.push(self.coil_(o.from,rest));
+        // The eye is the first of it, two strands side by side, drawn close where it goes through the hole.
+        Leading_now n=new Leading_now{line:new List<P3>(),eye:new List<P3>(),laid:new List<P3>(),left_:new List<P3>(),left:l,right:r,part:part,done:u,does:LEAD_SAYS[part]};
+        for(int s=1;s>=-1;s-=2){for(int i=0;i<=10;i+=1){int d=i;if(s<0){d=10-i;}int far=d*LEAD_EYE/10;P3 p=self.so_far_(way,laid,far);int w=m_sin(d*2048/10)*60/16384;if(p.z>o.near_-30&&p.z<o.near_+o.cap+30&&p.y<o.rail){w=m_min(w,24);}if(laid>far){int a=far*4096/LEAD_ROUND;n.eye.push(p_add(p,s*w*m_cos(a)/16384,0,s*w*m_sin(a)/16384));}else{n.eye.push(p_add(p,s*w,0,0));}}}
+        n.line.push(self.so_far_(way,laid,LEAD_EYE));int gone_=laid;for(int i=1;i<way.len();i+=1){gone_+=m_len(p_sub(way[i],way[i-1]));if(gone_>LEAD_EYE){n.line.push(way[i]);}}
+        int many=m_clamp((laid-LEAD_EYE)/90,0,400);if(laid>LEAD_EYE){for(int i=0;i<=many;i+=1){n.laid.push(self.coil_(o.lies,LEAD_EYE+(laid-LEAD_EYE)*i/m_max(many,1)));}n.line[0]=n.laid[many];}
+        many=m_clamp(rest/90,1,400);for(int i=0;i<=many;i+=1){n.left_.push(self.coil_(o.from,rest*i/many));}return n;}
+    // The place so far from the end.
+    P3 so_far_(List<P3> way,int laid,int far){if(laid>0&&far<=laid){return self.coil_(self.o.lies,far);}int l=far-laid;for(int i=1;i<way.len();i+=1){int d=m_len(p_sub(way[i],way[i-1]));if(l<=d&&d>0){return p_mix(way[i-1],way[i],l,d);}l-=d;}return way[way.len()-1];}
+}
+export Leading leading(Leading_place o){Leading w=new Leading{o:o,lasts:0,pulls:4};w.pulls=m_clamp((o.spare-w.stroke_())/w.each_(),4,60);if(w.pulls%2==0){w.pulls+=1;}w.lasts=w.starts(LEAD_LAYS)+w.long_of(LEAD_LAYS);return w;}
