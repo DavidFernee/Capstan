@@ -21,6 +21,12 @@ export opaque struct Wearer {
     Shape on(){return self.shape;}
     // Filled out with something worn, to at least another's measurements: clothes then go over that.
     void filled_out(Tape t){List<int> f=self.taped.far;for(int i=0;i<f.len();i+=1){f[i]=m_max(f[i],t.far[i]);}for(int r=0;r<TRUNK_ROWS;r+=1){int y=TRUNK_LOW+r*TRUNK_STEP;for(int i=0;i<ROUND;i+=1){int g=self.taped.girth(y,bearing_of(i))*256/10;self.shape.trunk[r*ROUND+i]=g;self.shape.felt[r*ROUND+i]=g;}}}
+    // Made to somebody else's measure, so that clothes are cut for and lie on a body from another library: how far the skin is from the middle, tenths of a millimetre, as a Tape has it, and the radii at the ends of
+    // the seven rods of each side, in the order of `wearer`. False, and nothing changed, if there are not enough of them or one is nobody's.
+    bool sized(List<int> far,List<int> rods){if(far.len()!=TAPE_ROWS*TAPE_ROUND||rods.len()!=self.shape.wide.len()){return false;}for(int i=0;i<far.len();i+=1){if(far[i]<300||far[i]>5000){return false;}}for(int i=0;i<rods.len();i+=1){if(rods[i]<150||rods[i]>2000){return false;}}
+        for(int i=0;i<far.len();i+=1){self.taped.far[i]=far[i];self.taped.bare[i]=far[i];}for(int i=0;i<rods.len();i+=1){self.shape.wide[i]=rods[i]*256/10;}for(int r=0;r<TRUNK_ROWS;r+=1){int y=TRUNK_LOW+r*TRUNK_STEP;for(int i=0;i<ROUND;i+=1){int g=self.taped.girth(y,bearing_of(i))*256/10;self.shape.trunk[r*ROUND+i]=g;self.shape.felt[r*ROUND+i]=g;}}return true;}
+    // How unlike those rods this body's are.
+    int unlike(List<int> rods){int d=0;for(int i=0;i<m_min(rods.len(),self.shape.wide.len());i+=1){d+=m_abs(self.shape.wide[i]*10/256-rods[i]);}return d;}
     void stand(List<int> j){for(int i=0;i<SMOOTH;i+=1){self.take(j);}self.bring();self.bring();self.shape.settle();}
     void move(List<int> j){self.take(j);self.bring();}
     void take(List<int> j){
@@ -136,6 +142,13 @@ export Look summer_look(){Look l=plain_look();l.bare_arms=true;l.bare_legs=true;
 void goes_across(Soup s,Tape k){List<int> t=s.t;for(int i=0;i<t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;int y=t[q+1];if(y<BRA_LOW||y>BRA_HIGH||t[q]>=0){continue;}int x0=spine_x(y);int x=t[q]-x0;int z=t[q+2];int e=m_isqrt(x*x+z*z);if(e<200){continue;}
     // Its bearing: near enough by halves, for the cloth and the skin differ little to either side.
     int lo=2048;int hi=4096;for(int n=0;n<10;n+=1){int m=(lo+hi)/2;if(x*m_cos(m)-z*m_sin(m)>0){lo=m;}else{hi=m;}}int far=k.girth(y,lo)-UNDER;if(far>e){t[q]=x0+x*far/e;t[q+2]=z*far/e;}}}}
+// The shafts of boots, whose feet are the newer people's own to draw, and a hat, with nobody in them. brow: whose head the hat is for, tenths of a millimetre from the middle of it: how far up the band goes, how
+// far it is there to the side, how far to the front and back, how far forward the middle of that is, and how far up the top of the head is.
+export Soup shoes_and_hat(Look l,List<int> brow){Soup s=soup();for(int side=0;side<2;side+=1){if(l.shoe!=FLATS&&l.shoe!=TRAINERS){shaft(s,l,1-side*2,9+side*3,47);}}int from=s.t.len();if(l.hat>0){headdress(s,l);}
+    // A helmet rides on pads: its rim clears the eyebrows, where a cap's band sits lower, and its crown stands 35 mm off the head.
+    bool shell=l.hat==HELMET||l.hat==PADDED_HELMET;int clear=0;if(shell){clear=220;}
+    if(brow.len()==5){int o=rest_joints()[7]*10;for(int i=from;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int q=i+3+c*5;s.t[q]=s.t[q]*brow[2]/1040-brow[3];s.t[q+2]=s.t[q+2]*brow[1]/810;int up=s.t[q+1]-17000;if(up>0){if(shell){up=up*(brow[4]-brow[0]+130)/1210;}else{up=up*(brow[4]-brow[0])/780;}}s.t[q+1]=o+brow[0]+up+clear;}}}
+    for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){for(int k=0;k<3;k+=1){int q=i+3+c*5+k;s.t[q]=s.t[q]*4;}}}return s;}
 export Soup under_layer(Wearer w,Look l){
     Person p=w.who;Clothes c0=p.wears;Person k=new Person{name:p.name,build:p.build,face:p.face,hair:p.hair,wears:new Clothes{top:c0.top,legs:c0.legs,shirt:c0.shirt,trousers:c0.trousers,boots:c0.boots,vest:0,hat:m_min(l.hat,1),hat_rgb:0},feels:p.feels};Skin b=w.skin;Soup s=soup();
     int top=14950;if(l.low_neck){top=13350;}sheath(s,b,ON_TRUNK,8700,top,72,96,-UNDER,CLOTH,LINING);if(p.build.bust>0){goes_across(s,w.taped);}int throat=s.t.len();sheath(s,b,ON_TRUNK,top-100,16280,46,80,0,SKIN,k.face.skin);
@@ -169,7 +182,7 @@ void shoes(Soup s,Look l,int z,int ft){
     if(l.shoe==FLATS){ring(t,62,40,z*110,22,26,ft,0);ring(t,44,48,z*110,33,48,ft,0);ring(t,0,58,z*110,36,58,ft,0);ring(t,-60,46,z*112,40,44,ft,0);ring(t,-120,32,z*116,46,29,ft,0);ring(t,-165,22,z*119,38,19,ft,0);ring(t,-186,16,z*119,17,10,ft,0);loft(s,PAINT,rgb,t,22,false,3,0,0);return;}
     // The upper: heel, instep, waist, ball, toe.
     ring(t,66,56,z*110,27,40,ft,0);ring(t,46,66,z*110,34,54,ft,0);ring(t,10,72,z*110,36,62,ft,0);ring(t,-34,60,z*111,36,51,ft,0);ring(t,-78,44,z*114,40,35,ft,0);ring(t,-122,35,z*118,42,26,ft,0);ring(t,-160,30,z*120,37,21,ft,0);ring(t,-188,26,z*121,26,16,ft,0);ring(t,-202,23,z*121,10,9,ft,0);loft(s,PAINT,rgb,t,28,false,4,0,0);
-    int high=168;if(l.bare_legs&&l.shoe==ANKLE_BOOTS){high=100;}if(l.shoe==HIGH_BOOTS){high=236;}if(l.shoe==TRAINERS){high=108;}t=new List<int>();if(high>200){ring(t,10,high,z*110,48,51,ft,0);}ring(t,10,m_min(high,168),z*110,43,46,ft,0);ring(t,8,m_min(high-2,104),z*110,40,46,ft,0);ring(t,6,70,z*110,38,50,ft,0);loft(s,PAINT,rgb,t,28,true,3,0,0);
+    shaft(s,l,z,ft,0);
     int sole=0x14100D;if(l.shoe==TRAINERS){sole=0xE8E8E4;}if(rgb>0xD0D0D0){sole=0xC9C7BE;}
     // The welt, and a heel under the back of it.
     t=new List<int>();ring(t,-20,15,z*112,34,5,ft,0);ring(t,-70,14,z*114,42,6,ft,0);ring(t,-120,13,z*118,45,6,ft,0);ring(t,-165,13,z*120,40,6,ft,0);ring(t,-196,14,z*121,27,6,ft,0);ring(t,-210,15,z*121,10,5,ft,0);loft(s,PAINT,sole,t,24,false,3,0,0);
@@ -177,6 +190,8 @@ void shoes(Soup s,Look l,int z,int ft){
     // Laces.
     if(l.shoe==TRAINERS||l.shoe==HIGH_BOOTS){for(int q=0;q<5;q+=1){int x=-26-q*15;int y=108-q*11;int from=s.t.len();tube(s,CLOTH,shade_lace(rgb),p3(x*10,y*10-40,z*1110-170),p3(x*10-60,y*10-20,z*1110+170),22,22,5,true);bind_from(s,from,ft);}}
 }
+// taller: millimetres that it goes on up out of sight inside a trouser leg, which rides up when a knee is bent far. There it goes with the shin.
+void shaft(Soup s,Look l,int z,int ft,int taller){int high=168+taller;int up=ft;if(taller>0){up=ft-1;}if(l.bare_legs&&l.shoe==ANKLE_BOOTS){high=100;}if(l.shoe==HIGH_BOOTS){high=236;}if(l.shoe==TRAINERS){high=108;}List<int> t=new List<int>();if(high>200){ring(t,10,high,z*110,48,51,up,0);}ring(t,10,m_min(high,168),z*110,43,46,up,0);ring(t,8,m_min(high-2,104),z*110,40,46,ft,0);ring(t,6,70,z*110,38,50,ft,0);loft(s,PAINT,l.shoe_rgb,t,28,true,3,0,0);}
 int shade_lace(int rgb){if(rgb>0x909090){return 0x8A8A88;}return 0xB8B4A8;}
 // ---- on the head ----
 // Plain shapes. No badge, tally, rank or unit colour is on any of them.
@@ -192,7 +207,7 @@ void turns_of(Soup s,int mat,int rgb,int up,int turns,int slope,int thick){
 }
 P3 round_the_head(int up,int a,int out_,int lean){return p3(out_*m_sin(a)*107/100/16384+10,up+lean*m_cos(a)/16384,out_*m_cos(a)*84/100/16384);}
 void headdress(Soup s,Look l){
-    int h=l.hat;int c=l.hat_rgb;int m=hat_stuff(c);int b=l.band_rgb;List<int> t=new List<int>();int N=514;
+    int h=l.hat;int c=l.hat_rgb;int m=hat_stuff(c);if(h==PADDED_HELMET){m=PAINT;}int b=l.band_rgb;List<int> t=new List<int>();int N=514;
     if(h==PEAKED_CAP){ring(t,0,1698,0,83,107,N,0);ring(t,0,1730,0,84,108,N,0);crown(s,CLOTH,b,t);t=new List<int>();ring(t,0,1728,0,84,108,N,0);ring(t,-1,1748,0,104,127,N,0);ring(t,-3,1766,0,117,139,N,0);ring(t,-2,1774,0,112,134,N,0);ring(t,0,1778,0,60,75,N,0);ring(t,0,1779,0,4,5,N,0);crown(s,m,c,t);peak(s,PAINT,0x0D0E11,52,9);}
     if(h==SAILOR_CAP){ring(t,2,1702,0,82,106,N,0);ring(t,2,1748,0,83,107,N,0);crown(s,CLOTH,b,t);t=new List<int>();ring(t,2,1746,0,84,108,N,0);ring(t,2,1762,0,106,129,N,0);ring(t,2,1776,0,108,131,N,0);ring(t,2,1786,0,98,121,N,0);ring(t,2,1789,0,4,5,N,0);crown(s,m,c,t);}
     if(h==TRICORNE){ring(t,0,1700,0,82,105,N,0);ring(t,0,1750,0,78,100,N,0);ring(t,0,1782,0,62,80,N,0);ring(t,0,1788,0,4,5,N,0);crown(s,m,c,t);brim(s,m,c,1706,128,3);}
