@@ -12,4 +12,4 @@ without() { kept_=""; for f in $PHOTO; do case " $1 " in *" $(basename "$f" .cap
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 MATCHES="$(without "likeness feeling tape outline anyone touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
-TRAINED="$(without "outline scenes anyone likeness crowd feeling tape oval touch borne") $N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/roles.cap"      # what training does to somebody, and what they can then do: in place of $PHOTO
+TRAINED="$(without "outline scenes anyone likeness crowd feeling tape oval touch borne") $N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"      # what training does to somebody, and what they can then do: in place of $PHOTO
