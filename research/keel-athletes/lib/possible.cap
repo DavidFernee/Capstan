@@ -77,9 +77,10 @@ export struct Watch { List<Watched_> people;List<string> things;List<Stood_> now
         for(int k=0;k<JOINTS_SEEN;k+=1){if(now[k]>MOST_GOES_[k]){self.wrong(Wrong.PastItsRange,ms,who,-1,JOINT_NAMES[k],now[k],MOST_GOES_[k]);}if(now[k]<LEAST_GOES_[k]){self.wrong(Wrong.PastItsRange,ms,who,-1,JOINT_NAMES[k],now[k],LEAST_GOES_[k]);}
             // Which way round a limb is turned means little while it is nearly straight, or while a joint beside it points along the same line.
             if(follows&&now[k]!=0&&p.was[k]!=0){int go=m_abs(now[k]-p.was[k]);if(go>180){go=360-go;}int fast=m_max(go-2,0)*1000/dt;if(fast>QUICKEST_[k]&&!self.unsure_(now,p.was,k)){self.wrong(Wrong.TooFast,ms,who,-1,JOINT_NAMES[k],fast,QUICKEST_[k]);}}}
-        P3 face=r.pelvis.z;if(follows&&m_abs(face.y)<WHOLE*8/10){int go=m_max(angle_of(p3(face.x,0,face.z),p3(p.faced.x,0,p.faced.z))-1,0)*1000/dt;if(go>900){self.wrong(Wrong.TooFast,ms,who,-1,"whole body turning",go,900);}}
         List<P3> soles=new List<P3>();int low=1<<40;for(int s=0;s<2;s+=1){for(int e=0;e<2;e+=1){int h=p.b.tall*PER_MM;int z=-h*152/1000*26/100;if(e==1){z=h*152/1000*70/100;}P3 q=r.foot[s].put(0,-h*46/1000,z);soles.push(q);low=m_min(low,q.y);}}
         List<BodyRod> rods=rods_of(p.b,r);int under=low;int least=under;string which="foot";for(int k=0;k<RODS_;k+=1){if((k-5)%6==5&&k>5){continue;}int y=m_min(rods[k].a.y,rods[k].b.y)-rods[k].rad*8/10;if(y<least){least=y;which=ROD_NAMES[k];}}
+        // On the ground; somebody twisting in the air goes round faster than this.
+        P3 face=r.pelvis.z;if(follows&&least<25*PER_MM&&m_abs(face.y)<WHOLE*8/10){int go=m_max(angle_of(p3(face.x,0,face.z),p3(p.faced.x,0,p.faced.z))-1,0)*1000/dt;if(go>900){self.wrong(Wrong.TooFast,ms,who,-1,"whole body turning",go,900);}}
         if(least< -25*PER_MM){self.wrong(Wrong.UnderTheGround,ms,who,-1,which,-least/PER_MM,25);}
         // Standing on a foot: an end of a sole that is the lowest thing several looks running, and how far it has got from where it was at the second. How far it is, and not how far it has been: places are kept to the millimetre, so a foot that is quite still seems to tremble. The last three hundredths of a second are left out, when it may be leaving and only skims
         // the ground; and a foot that turns on its toe or its heel is turning, not sliding.
