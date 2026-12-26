@@ -1,0 +1,19 @@
+// Each move by itself, on a tall man, a short one and a woman: hands on the ball, elbows and wrists within what they bend to, the dribble's heights and times, the shot held to what was measured.       move_checks
+struct Told_ { int good;int bad;void says(string what,bool ok){if(ok){self.good+=1;println($"PASS  {what}");}else{self.bad+=1;println($"FAIL  {what}");}} }
+const int STEP=20;
+int bend_between(P3 a,P3 b){int c=dot_(one_long(a),one_long(b));int best=0;int least=1<<40;for(int d=0;d<=180;d+=1){int e=m_abs(turn_cosine_(d*WHOLE_TURN/360)-c);if(e<least){least=e;best=d;}}return best;}
+// In a dribble the hand need only reach while it is on the ball.
+bool on_it(Bb f,int ms){if(f.by!=ON_FLOOR){return true;}for(int i=0;i+1<f.touch.len();i+=3){if(ms>=f.touch[i]&&ms<=f.touch[i+1]){return true;}}return false;}
+Physique one_of(int w){if(w==1){return adult_of(Grown.Man,1820,80,25).trained(700);}if(w==2){return adult_of(Grown.Woman,1780,72,25).trained(700);}return adult_of(Grown.Man,2090,108,25).trained(700);}
+int main(){Told_ t=new Told_{good:0,bad:0};
+    for(int k=0;k<BB_MOVES;k+=1){int short_=0;int elbow=0;int wrist=0;int jump=0;int when=0;int bent=0;int whose=0;int which=0;for(int w=0;w<3;w+=1){Physique b=one_of(w);Bb f=bb_move(k,b);Played g=f.f.on(b);int lasts=f.f.m.lasts();Rig? was=none;
+            for(int ms=0;ms<=lasts;ms+=STEP){Stance p=g.at(b,ms);int d=bb_hands(b,f,p,ms);if(f.has(ms)&&on_it(f,ms)&&(f.f.lets<0||ms<f.f.lets)){short_=m_max(short_,d);}Rig r=boned(b,p);for(int s=0;s<2;s+=1){P3 u=less(r.fore[s].o,r.upper[s].o);P3 v=less(r.hand[s].o,r.fore[s].o);elbow=m_max(elbow,bend_between(u,v));int wr=bend_between(v,less(r.hand[s].put(0,-1000,0),r.hand[s].o));if(wr>wrist){wrist=wr;bent=ms;whose=w*2+s;}
+                    if(let q=was){int j=long_(less(less(r.fore[s].o,r.upper[s].o),less(q.fore[s].o,q.upper[s].o)))/PER_MM;if(j>jump){jump=j;when=ms;which=w*2+s;}}}was=r;}}
+        string n=bb_name(k);println($"{n}: hand short of the ball {short_} mm; elbow bends to {elbow}, wrist to {wrist} degrees at {bent} ({whose}); elbow moves {jump} mm in {STEP} ms at {when} ({which})");
+        t.says($"{n}: the hands reach",short_<=6);t.says($"{n}: no elbow bends past 150 degrees",elbow<=150);t.says($"{n}: no wrist bends past 88",wrist<=88);t.says($"{n}: no elbow goes faster than 8 m/s about its shoulder",jump<=160);}
+    // The dribble: heights against his own, the hand's time on the ball, and that the ball really gets there by itself.
+    for(int run=0;run<2;run+=1){Physique b=one_of(1);Bb f=bb_dribble(b,2400);string n="standing";if(run==1){f=bb_drive(b,4600,8);n="at a run";}int c=f.touch.len()/3;int on=0;int apart=0;int low=1<<40;for(int i=1;i<c;i+=1){on=f.touch[i*3+1]-f.touch[i*3];int m=f.touch[i*3];P3 a=f.ball_[m_min(m,f.ball_.len()-1)];P3 e=f.ball_[m_min(m-1,f.ball_.len()-1)];apart=m_max(apart,long_(less(a,e))/PER_MM);low=m_min(low,a.y/PER_MM);}
+        int cycle=f.touch[3]-f.touch[0];int tall_=403;if(run==1){tall_=470;}t.says($"dribbling {n}: met at {low*1000/b.tall} thousandths of his height, {tall_} meant (403 measured standing); the hand on it {on} ms, 390 measured; {60000/cycle} bounces a minute",m_abs(low*1000/b.tall-tall_)<=8&&on==390&&cycle>500&&cycle<900);t.says($"dribbling {n}: from the floor into the hand it never moves more than {apart} mm in a ms",apart<=8);}
+    // The shot, against ten professional men shooting for three: let go at 1.307 of height from the free-throw line to 1.378 for three.
+    {Physique b=one_of(1);Bb f=bb_move(BB_SHOT,b);Played g=f.f.on(b);P3 o=bb_ball(b,f,g,f.f.lets);int h=o.y/PER_MM*1000/b.tall;t.says($"the ball leaves his hand at {h} thousandths of his height; 1307 to 1378 measured",h>=1280&&h<=1440);}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

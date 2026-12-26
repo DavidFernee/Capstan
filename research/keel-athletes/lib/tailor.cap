@@ -43,10 +43,14 @@ export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest
         for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int i=tri[t+e];int j=tri[t+(e+1)%3];if(seen.find(m_min(i,j),m_max(i,j))==1){hem_(o,trim,i,j);}}}
         size_up(o);return o;}
 }
-// Everything somebody wears, from the fitting room to the pose, and then let hang. Inner clothes first.
+// The same stance faced so many degrees round. A limb's way is told by the room and not by the trunk, so on the way from one facing to another a stance puts arms through the body: hence nobody is dressed so.
+Stance faced_(Stance p,int deg){int a=(WHOLE_TURN*2-deg*WHOLE_TURN/360)&65535;int c=turn_cosine_(a);int d=turn_sine_(a);Stance q=stance_between(p,p,0,1);for(int k=0;k<3;k+=1){q.n[3+k*3]=p.n[3+k*3]+deg;}
+    for(int s=0;s<2;s+=1){for(int w=0;w<9;w+=1){if(w==7){continue;}int o=12+s*27+w*3;q.n[o]=(p.n[o]*c-p.n[o+2]*d)>>20;q.n[o+2]=(p.n[o]*d+p.n[o+2]*c)>>20;}}return q;}
+// Everything somebody wears, from the fitting room to the pose, and then let hang. Inner clothes first. The fitting room is turned to face as they will, clothes and all, before they move.
 // far: seen from far off, so that a third of the work will do.
 export void dress_in(List<Sewn> l,Physique b,Stance to,P3 air,int frames,bool far){int still=70;int steps=32;if(far){still=30;steps=24;}
-    Stance from=fitting_pose();Rig was=l[0].fit;for(int i=1;i<=frames;i+=1){Rig now=rigged(b,stance_between(from,to,i,frames));Felt f=under_them(b,now);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);l[g].live(f,air,16,990);}was=now;
+    Stance from=fitting_pose();Rig was=l[0].fit;if(to.n[3]!=0){from=faced_(from,to.n[3]);Rig now=rigged(b,from);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);}was=now;}
+    for(int i=1;i<=frames;i+=1){Rig now=rigged(b,stance_between(from,to,i,frames));Felt f=under_them(b,now);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);l[g].live(f,air,16,990);}was=now;
         if(i==frames){for(int g=0;g<l.len();g+=1){for(int k=0;k<still;k+=1){l[g].live(f,air,steps,988);if(g>0&&k%2==1){l[g].over(f,l[g-1].plain());}}}}}}
 // What was fitted on somebody breathed out as at rest, let out or in by the breath they have now.
 export void fitted_to_breath(List<Sewn> l,Physique b,Stance p,Rig now,P3 air){if(now.air==0){return;}Rig was=rigged(b,p);Felt f=under_them(b,now);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);for(int k=0;k<30;k+=1){l[g].live(f,air,32,988);if(g>0&&k%2==1){l[g].over(f,l[g-1].plain());}}}}
@@ -115,12 +119,13 @@ export Sewn cut_top(Physique b,int ease,int sleeve,int hem,int neck){
 export Sewn cut_shorts(Physique b,int ease,int long_,int loose){
     Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;At_ p=r.pelvis;int top=96*per;bool full=long_*per>r.leg;
     List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:p,g:p,a:top,b:0,c:0,d:0,r:0});
-    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.thigh[i];q.again(LEG_L+i);q.k=40*per;int w=82+loose-down_(long_,per)/(per*110)+b.fat*16/1000+b.muscle*6/1000;int down=long_*per;if(full){down=r.leg;}q.bar(u.put(s*10*per,-10*per,0),u.put(s*4*per,-down-30*per,0),(w+8)*per,(w-loose/3)*per,0);
+    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.thigh[i];q.again(LEG_L+i);q.k=40*per;int w=82+loose-down_(long_,per)/(per*110)+b.fat*16/1000+b.muscle*6/1000;int down=long_*per;if(full){down=r.leg;}int from_=m_min(-10,20-w)*per;        // a leg begins low enough not to reach the waistband, or it stands out there in a peak that the elastic then holds up
+        q.bar(u.put(s*6*per,from_,0),u.put(s*4*per,-down-30*per,0),(w+8)*per,(w-loose/3)*per,0);
         if(full){At_ f=r.shin[i];q.bar(f.put(0,0,-6*per),f.put(0,-r.shank,4*per),(w-loose/3-14)*per,(50+loose/2)*per,0);l.push(new Edge_{kind:3,f:f,g:p,a:-(down_(long_,per)-r.leg),b:0,c:8,d:s,r:0});}
         else{l.push(new Edge_{kind:3,f:u,g:p,a:-down,b:0,c:8,d:s,r:0});l.push(new Edge_{kind:1,f:p,g:p,a:-down,b:0,c:0,d:0,r:0});}}
     P3 o=p.o;Sewn g=sewn_from(b,r,q,ease*per,224,p3(o.x-22000,o.y-36000,o.z-12000),p3(o.x+22000,o.y+6000,o.z+12000),l,1000);
     g.stiff=400;      // woven, and stiffer to fold than a knitted shirt: a few broad folds, not fine pleats
     // the waistband holds on
-    for(int i=0;i<g.points();i+=1){P3 v=p.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>top-34*per){g.held[i]=260;}}
+    for(int i=0;i<g.points();i+=1){P3 v=p.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>top-34*per){g.held[i]=260;g.bone[i*3]=0;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}        // with the pelvis alone: shared with the thighs, it was dragged up crooked by a lifted leg (found by the clothing work)
     for(int e=0;e<g.threads;e+=1){if(g.held[g.ea[e]]>0&&g.held[g.eb[e]]>0){g.len[e]=m_max(g.len[e]*88/100,16);}}return g;}                 // elastic
 export int down_(int long_,int per){return long_*per;}

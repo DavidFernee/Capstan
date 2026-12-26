@@ -1,0 +1,238 @@
+// Keel basketball: match. Ten people on the court and ten to come on, one ball and a referee, from the tip to the end.
+//
+//   Hoops g=hoops_match(7,false);   g.quarter();   println(g.score());         the same number is always the same match
+//
+// Nobody is given a result and no chance is thrown for a basket. Each person runs as his own legs take him, sees what others do a fifth of a second
+// late, and reaches as far as his own arms and leap; a pass or shot leaves his hand a little out by his own unsteadiness, more with a hand in his face,
+// and flies, bounces and comes off ring and glass by hoop.cap's rules; it is in if it goes through. What anybody chooses is worked out here, and it is a
+// simple idea of basketball: man to man with help, drive or shoot or give it to whoever has the better chance, and go to the boards. laws.cap says what
+// it was worth. How people run, reach and foresee is netball's. Places are court.cap's. People move in steps of 20 ms and the ball in steps of one.
+const int JUMPER_MS=560;const int FREE_MS=1500;const int LAY_MS=640;                                       // from deciding to letting go: a jump shot off the catch is measured at 0.84 to 0.92 s from the catch, of which the first part is catching; a free throw; a layup's two steps
+const int ELBOW_ROOM=1250;                                                                            // mm from middle to middle that whoever guards the ball keeps
+const int KNOCKS=3300;                                                                               // mm a second two bodies must close at before it is called. Ours, set to the fouls a real match has
+export const int CAUGHT_=0;export const int ON_THE_FLOOR=1;export const int PICKED_UP=2;export const int RISING=3;export const int LAYING_UP=4;export const int AT_THE_LINE=5;export const int THROWING_IN=6;
+export struct Sheet_ { int shots2;int in2;int shots3;int in3;int free;int free_in;int off_boards;int def_boards;int assists;int steals;int blocks;int lost;int passes;int dunks;int layups;int lay_in; }
+export struct Go_ { int who;int x;int z;int high;int ms;int worth;int free;int up;int side; }
+export struct Hoops { int seed;List<Pl_> all_;List<Pl_> c;Referee r;Ball b;List<Hoop> h;int state;int now;int turn;int how;int holder;int thrower;int meant;int freed_at;int got_at;int ready;int let_go;int think;int dead_till;int taker;int plan_x;int plan_z;bool driving;int plan_till;int last_bounce;int tread_;int shot_from;bool a_pass;int passer;int shot_way;int hands_on;int out_line;     // c: who is on the court, five of team 0 and then five of team 1, by where each plays
+    List<Sheet_> t;List<int> minutes;List<int> stint;List<string> said;bool telling;int began;int ran;int over_top;int apart;int hardest;int screen;int pokes;int fouled;bool fouled_in;int foul_by;int foul_worth;List<int> px;List<int> py;List<int> pz;int seen_from;int crowd;int knocks_;int poked;int no_pass;
+    int roll(int k){self.turn+=1;return dice(self.seed*173+k,self.turn);}
+    int bell(int k){self.turn+=1;return bell_curve_(self.seed*11+self.turn,k);}
+    int team(int i){return i/A_SIDE;}
+    int way(int i){return way_up(i/A_SIDE);}
+    int far(Pl_ q,int i){return q.mz()*self.way(i);}
+    void tell(string s){if(self.telling){int g=m_max(self.r.left,0)/1000;self.said.push($"{g/60}:{g%60/10}{g%10} {s}");}}
+    string name(int i){return $"{plays_at(i%A_SIDE)} of team {self.team(i)+1}";}
+    int ball_x(){return q_to(self.b.at_.x,1000);} int ball_y(){return q_to(self.b.at_.y,1000);} int ball_z(){return q_to(self.b.at_.z,1000);}
+    string score(){return $"{self.r.points[0]} to {self.r.points[1]}";}
+    // ---- running
+    void goes_to(Pl_ q,int x,int z,int pace){int m=BC_WIDE/2-250;int l=BC_LONG/2-250;q.to_x=m_clamp(x,-m,m);q.to_z=m_clamp(z,-l,l);q.pace=pace;}
+    // One step: as fast as he can set off, or stop, and no more, and round whoever he would run into.
+    void steps(int i){Pl_ q=self.c[i];int dx=q.to_x-q.mx();int dz=q.to_z-q.mz();int d=flat_(dx,dz);int most=q.top*q.pace/1000;if(i==self.holder){most=most*DRIBBLES_AT/1000;}int want=m_min(most,whole_root_(2*BRAKES*6/10*d));int wx=0;int wz=0;if(d>20){wx=dx*want/d;wz=dz*want/d;}
+        for(int k=0;k<10;k+=1){Pl_ o=self.c[k];if(k==i){continue;}int ox=o.gx()-q.mx();int oz=o.gz()-q.mz();if(ox*ox+oz*oz>9000000){continue;}int far=m_max(flat_(ox,oz),1);int rx=wx-o.vx;int rz=wz-o.vz;int rr=(rx*rx+rz*rz)/1000;if(rr<200){continue;}int when=m_clamp((ox*rx+oz*rz)/rr,0,900);if(when==0){continue;}
+            int cx=ox-rx*when/1000;int cz=oz-rz*when/1000;int miss=flat_(cx,cz);if(miss<CLEAR_){int sx=-cx;int sz=-cz;int sl=miss;if(miss<60){sx=-oz;sz=ox;sl=far;if(k<i){sx=oz;sz=-ox;}}int n=m_min((CLEAR_-miss)*1000/m_max(when,180),2200);wx+=sx*n/m_max(sl,1);wz+=sz*n/m_max(sl,1);
+                // Somebody he cannot get round in time he slows down for.
+                int gap=m_max(far-2*BODY_RAD-60,0);int in_=(wx*ox+wz*oz)/far;int give=whole_root_(2*BRAKES*5/10*gap)+m_max((o.vx*ox+o.vz*oz)/far,-600);if(in_>give){wx-=ox*(in_-give)/far;wz-=oz*(in_-give)/far;}}}
+        int w=flat_(wx,wz);if(w>q.top){wx=wx*q.top/w;wz=wz*q.top/w;}int v=q.speed();int ax=wx-q.vx;int az=wz-q.vz;int a=flat_(ax,az);if(a==0){return;}int slow=BRAKES;int along=0;if(v>0){along=(ax*q.vx+az*q.vz)/v;}if(along>0||v==0){slow=m_max(q.go*(q.top-v)/q.top,300);if(v>0){int across=whole_root_(m_max(a*a-along*along,0));slow=(slow*along+BRAKES*across)/m_max(a,1);}else{slow=q.go;}}
+        int can=slow*STEP_MS/1000;if(a>can){ax=ax*can/a;az=az*can/a;}q.vx+=ax;q.vz+=az;}
+    bool planted_(int i){return i==self.holder&&self.how!=ON_THE_FLOOR&&self.how!=LAYING_UP;}
+    // Everybody at once, and then nobody inside anybody else.
+    void moves_all(){for(int i=0;i<10;i+=1){Pl_ q=self.c[i];List<int> w=q.was;for(int k=0;k<(SEES_LATE-1)*4;k+=1){w[k]=w[k+4];}int e=(SEES_LATE-1)*4;w[e]=q.x;w[e+1]=q.z;w[e+2]=q.vx;w[e+3]=q.vz;
+            if(self.state==IN_HAND&&self.planted_(i)&&self.how!=THROWING_IN){int v=q.speed();int cut=11000*STEP_MS/1000;if(v<=cut){q.vx=0;q.vz=0;}else{q.vx-=q.vx*cut/v;q.vz-=q.vz*cut/v;}}else if(!(i==self.holder&&self.how==LAYING_UP)){self.steps(i);}}
+        for(int i=0;i<10;i+=1){Pl_ q=self.c[i];q.x+=q.vx;q.z+=q.vz;if(self.r.live){self.ran+=q.speed()*STEP_MS/1000;}self.over_top=m_max(self.over_top,q.speed()-q.top);}
+        for(int go=0;go<3;go+=1){for(int i=0;i<10;i+=1){for(int j=i+1;j<10;j+=1){Pl_ a=self.c[i];Pl_ o=self.c[j];int dx=o.mx()-a.mx();int dz=o.mz()-a.mz();int need=2*BODY_RAD;if(dx*dx+dz*dz<need*need){self.meets_(i,j,dx,dz,go);}}}}
+        if(!self.r.live){return;}for(int i=0;i<10;i+=1){for(int j=i+1;j<10;j+=1){self.apart=m_min(self.apart,flat_(self.c[i].mx()-self.c[j].mx(),self.c[i].mz()-self.c[j].mz()));}}}
+    // Two bodies come together and stop each other. Hard enough, and it is a foul: by the one who has the ball if the other had stood his ground, outside the half circle; otherwise by the one who has not.
+    void meets_(int i,int j,int dx,int dz,int go){Pl_ a=self.c[i];Pl_ o=self.c[j];int d=flat_(dx,dz);if(d<1){dx=1;d=1;}int push=(2*BODY_RAD+2-d)*25+1;a.x-=dx*push/d;a.z-=dz*push/d;o.x+=dx*push/d;o.z+=dz*push/d;int va=(a.vx*dx+a.vz*dz)/d;int vo=(o.vx*dx+o.vz*dz)/d;int close=va-vo;if(close<=0){return;}int mean=(va+vo)/2;a.vx-=dx*(va-mean)/d;a.vz-=dz*(va-mean)/d;o.vx-=dx*(vo-mean)/d;o.vz-=dz*(vo-mean)/d;
+        if(go>0||close<KNOCKS||self.team(i)==self.team(j)||!self.r.live||self.state==DEAD||self.fouled>=0){return;}self.knocks_+=1;
+        if(self.holder==i||self.holder==j){int has=self.holder;int off=i+j-has;Pl_ w=self.c[off];Pl_ q=self.c[has];if(w.speed()<700&&!under_the_basket(w.mx(),w.mz()*self.way(has))&&self.how!=RISING){self.foul_(has,off,false,0);return;}if(self.how==LAYING_UP||self.how==RISING){self.fouled=has;self.foul_by=off;self.foul_worth=2;if(beyond_the_arc(q.mx(),self.far(q,has))){self.foul_worth=3;}return;}self.foul_(off,has,false,0);return;}
+        int by=i;if(-vo>va){by=j;}if(self.r.side==self.team(by)&&self.roll(3)<700){return;}self.foul_(by,i+j-by,false,0);}
+    void foul_(int by,int on,bool shooting,int worth){Pl_ q=self.c[on];int c=self.r.fouls_on(self.c[by].who,q.who,q.mx(),q.mz(),shooting,worth,false);if(c==OFFENSIVE_FOUL){self.t[self.team(by)].lost+=1;}self.tell($"{self.name(by)} fouls the {self.name(on)}: {self.r.told()}");self.stopped_();}
+    // ---- play stopped
+    void stopped_(){self.state=DEAD;self.holder=-1;self.taker=-1;self.driving=false;self.fouled=-1;self.screen=-1;self.meant=-1;int wait=3500;Again n=self.r.next;if(self.r.runs_on){wait=1300;}if(n.kind==FREE_THROWS){wait=4500;}self.dead_till=self.now+wait;if(!self.r.runs_on){self.changes_();}}
+    // Whoever is spent, or has been sent off, goes to the bench for the other who plays his place.
+    void changes_(){for(int i=0;i<10;i+=1){int who=self.c[i].who;int other=who+A_SIDE;if(who%ROSTER>=A_SIDE){other=who-A_SIDE;}if(self.r.next.kind==FREE_THROWS&&self.r.next.shooter==who){continue;}int long_=400000;if(who%ROSTER>=A_SIDE){long_=210000;}bool off=self.r.sent_off(who);if((off||self.stint[who]>long_)&&!self.r.sent_off(other)){Pl_ a=self.c[i];Pl_ o=self.all_[other];o.x=a.x;o.z=a.z;o.vx=0;o.vz=0;self.stint[who]=0;self.stint[other]=0;for(int k=0;k<SEES_LATE*4;k+=1){o.was[k]=0;if(k%4==0){o.was[k]=o.x;}if(k%4==1){o.was[k]=o.z;}}self.c[i]=o;}}}
+    int nearest_(int team,int x,int z,int but){int best=1<<40;int w=team*A_SIDE;for(int i=team*A_SIDE;i<team*A_SIDE+A_SIDE;i+=1){if(i==but){continue;}int d=flat_(self.c[i].mx()-x,self.c[i].mz()-z);if(d<best){best=d;w=i;}}return w;}
+    void sets_up_(){Again n=self.r.next;
+        if(n.kind==TIP_OFF){if(self.now<self.dead_till){return;}for(int i=0;i<10;i+=1){Pl_ q=self.c[i];int e=self.way(i);q.x=(i%A_SIDE*1500-3000)*50;q.z=-2300*e*50;if(i%A_SIDE==CENTRE_MAN){q.x=0;q.z=-400*e*50;}q.vx=0;q.vz=0;}
+            int a=self.c[CENTRE_MAN].p.leap()+stands_and_reaches(self.c[CENTRE_MAN].p)+self.bell(61)*60/1000;int o=self.c[A_SIDE+CENTRE_MAN].p.leap()+stands_and_reaches(self.c[A_SIDE+CENTRE_MAN].p)+self.bell(62)*60/1000;int t=0;if(o>a){t=1;}self.r.tips(self.c[t*A_SIDE+CENTRE_MAN].who);self.gets_(t*A_SIDE,false);return;}
+        if(n.kind==FREE_THROWS){self.lines_up_();return;}
+        // The nearest guard takes it from the side; after a basket the nearest big man takes it out of the net and the guard comes to him.
+        if(self.taker<0){self.taker=self.nearest_(n.team,n.x,n.z,-1);if(m_abs(n.z)<BC_LONG/2){self.taker=n.team*A_SIDE+WING_MAN;}else if(self.taker%A_SIDE==POINT_GUARD){self.taker=n.team*A_SIDE+POWER_FORWARD;}}
+        Pl_ k=self.c[self.taker];int ox=n.x;int oz=n.z;if(m_abs(oz)>=BC_LONG/2){oz=oz+300*way_up_of_(oz);}else{ox=ox+300*way_up_of_(ox);}k.to_x=ox;k.to_z=oz;k.pace=800;self.ways_of_the_rest_();k.to_x=ox;k.to_z=oz;k.pace=800;
+        if(self.now>=self.dead_till&&flat_(k.mx()-ox,k.mz()-oz)<350){k.vx=0;k.vz=0;self.r.has_it_to_throw(k.who);self.state=IN_HAND;self.holder=self.taker;self.how=THROWING_IN;self.got_at=self.now;self.freed_at=self.now;self.ready=self.now+300;self.think=self.now;}}
+    // ---- free throws
+    void lines_up_(){Again n=self.r.next;int s=-1;for(int i=0;i<10;i+=1){if(self.c[i].who==n.shooter){s=i;}}if(s<0){s=n.team*A_SIDE;self.r.next.shooter=self.c[s].who;}int e=self.way(s);int fz=(BC_LONG/2-KEY_LONG-60)*e;
+        for(int i=0;i<10;i+=1){Pl_ q=self.c[i];int p=i%A_SIDE;q.pace=600;if(i==s){q.to_x=0;q.to_z=fz;continue;}bool his=self.team(i)==self.team(s);int side=1;if(p%2==0){side=-1;}
+            if(!his&&p>=POWER_FORWARD){q.to_x=side*2750;q.to_z=(BC_LONG/2-2200)*e;}else if(his&&(p==POWER_FORWARD||p==CENTRE_MAN)){q.to_x=side*2750;q.to_z=(BC_LONG/2-3400)*e;}else if(!his&&p==WING_MAN){q.to_x=2750;q.to_z=(BC_LONG/2-4300)*e;}else{q.to_x=side*(2000+p*900);q.to_z=(BC_LONG/2-8800-p*500)*e;}}
+        Pl_ k=self.c[s];if(self.now>=self.dead_till&&flat_(k.mx(),k.mz()-fz)<200){k.x=0;k.z=fz*50;k.vx=0;k.vz=0;self.state=IN_HAND;self.holder=s;self.how=AT_THE_LINE;self.let_go=self.now+FREE_MS;self.got_at=self.now;}}
+    // ---- having it
+    void gets_(int i,bool running){Pl_ q=self.c[i];int c=self.r.gains(q.who,q.mx(),q.mz(),running);if(c!=GO_ON){self.t[self.team(i)].lost+=1;self.tell(self.r.told());self.stopped_();return;}
+        self.state=IN_HAND;self.holder=i;self.how=CAUGHT_;self.got_at=self.now;self.ready=self.now+240;self.think=self.now;self.driving=false;self.tread_=0;self.plan_till=self.now;self.no_pass=-1;self.poked=self.now+900+self.roll(9);}
+    // Room round somebody: how far the nearest of the other side is, mm, counted from where he can put a hand up.
+    int room_(int i,int x,int z){int least=9000;int o=(1-self.team(i))*A_SIDE;for(int k=o;k<o+A_SIDE;k+=1){least=m_min(least,flat_(self.c[k].mx()-x,self.c[k].mz()-z));}return least;}
+    // What he thinks his chances are of a shot from there, thousandths, with somebody so near. It is only what he thinks: whether it goes in is hoop.cap's affair.
+    int fancies_(int i,int x,int far,int room){int d=from_basket(x,far);int k=0;if(d<1600){k=720;}else if(d<3500){k=560-(d-1600)/19;}else if(d<ARC_RAD){k=460-(d-3500)/45;}else{k=418-(d-ARC_RAD)/12;}int own=self.c[i].p.wide_by(THROWING,A_JUMPER,effort(600));if(d>=1600){k=k*13/m_max(own+2,8);}int near=m_clamp(1700-room,0,1300);int cost=200;if(d<1600){cost=330;}return m_max(k-near*cost/1300,0);}
+    int worth_(int x,int far){if(beyond_the_arc(x,far)){return 3;}return 2;}
+    // How clear the way to the basket is for him, mm: how much sooner than anybody but `own` he would be at each place along it.
+    int lane_(int i){Pl_ q=self.c[i];int gx=0;int gz=BASKET_FAR*self.way(i);int dx=gx-q.mx();int dz=gz-q.mz();int d=m_max(flat_(dx,dz),1);int least=4000;int o=(1-self.team(i))*A_SIDE;for(int k=o;k<o+A_SIDE;k+=1){Pl_ w=self.c[k];int ox=w.gx()-q.mx();int oz=w.gz()-q.mz();int along=(ox*dx+oz*dz)/d;if(along<0||along>d){continue;}int off=m_abs(ox*dz-oz*dx)/d;least=m_min(least,off+along/6);}return least;}
+    void begins_dribble_(){Pl_ q=self.c[self.holder];if(self.how==CAUGHT_&&!self.r.dribbled){int c=self.r.bounces(q.who,q.mx(),q.mz());if(c!=GO_ON){self.lost_(c);return;}self.how=ON_THE_FLOOR;self.last_bounce=self.now;}}
+    void lost_(int c){int t=self.team(self.holder);if(c!=GO_ON){self.t[t].lost+=1;self.tell(self.r.told());self.stopped_();}}
+    void picks_up_(bool running){Pl_ q=self.c[self.holder];if(self.how==ON_THE_FLOOR){int c=self.r.gains(q.who,q.mx(),q.mz(),running);self.how=PICKED_UP;if(c!=GO_ON){self.lost_(c);}}}
+    void thinks_(){int i=self.holder;Pl_ q=self.c[i];int far=self.far(q,i);int e=self.way(i);int d=from_basket(q.mx(),far);
+        if(self.how==AT_THE_LINE){if(self.now>=self.let_go){self.shoots_(false);}return;}
+        if(self.how==RISING){if(self.now>=self.let_go){self.shoots_(false);}return;}
+        if(self.how==LAYING_UP){int gone=self.now-self.got_at;if(self.tread_==0&&gone>=120){self.tread_=1;self.lost_(self.r.treads(q.who,0,q.mx(),q.mz()));}else if(self.tread_==1&&gone>=400){self.tread_=2;self.lost_(self.r.treads(q.who,1,q.mx(),q.mz()));}
+            // Towards the ring, or beside it so as not to run under the board, no faster than he came.
+            if(self.state==IN_HAND){int v=m_clamp(q.speed(),1800,4600);int tx=m_clamp(q.mx(),-700,700);int tz=(BASKET_FAR-450)*e;int gx=tx-q.mx();int gz=tz-q.mz();int l=flat_(gx,gz);if(l<250){v=v/3;}q.vx=gx*v/m_max(l,1);q.vz=gz*v/m_max(l,1);if(self.now>=self.let_go){self.shoots_(true);}}return;}
+        if(self.how==ON_THE_FLOOR&&self.now-self.last_bounce>=430){self.last_bounce=self.now;self.lost_(self.r.bounces(q.who,q.mx(),q.mz()));if(self.state!=IN_HAND){return;}}
+        if(self.now<self.ready||self.now<self.think){return;}self.think=self.now+80;
+        int left=self.r.shot_left;if(self.r.left<left){left=self.r.left;}
+        if(self.how==THROWING_IN){Go_ w=self.best_pass_(i);int need=300-(self.now-self.got_at)/6;if(w.who>=0&&(w.worth>=need||self.now-self.got_at>3800)){self.passes_(w);}return;}
+        int room=self.room_(i,q.mx(),q.mz());int shot=self.fancies_(i,q.mx(),far,room)*self.worth_(q.mx(),far);
+        // What he will settle for falls as the clock runs down.
+        int need=1230;if(left>17000){need=1330;}if(left<12000){need=1120;}if(left<8000){need=980;}if(left<5000){need=780;}if(left<2600){need=350;}if(left<1300){need=0;}if(far<1000){shot=0;if(left<900){shot=1;}}
+        if(self.driving&&d<2900&&q.speed()>1200){int lay=self.fancies_(i,0,BASKET_FAR-900,room+500)*2;Go_ w=self.best_pass_(i);if(w.who>=0&&w.worth>lay+130&&w.free>250){self.picks_up_(true);if(self.state==IN_HAND){self.passes_(w);}return;}if(lay>780||left<3000){self.lays_up_();return;}}
+        if(d<1900&&shot>=need-250&&self.how!=PICKED_UP){self.lays_up_();return;}
+        Go_ w=self.best_pass_(i);
+        if(shot>=need&&shot>=w.worth-60&&q.speed()<4200){self.rises_();return;}
+        bool stuck=self.how==PICKED_UP;int fair=m_max(shot+80,need-60);int held=self.now-self.got_at;if(held>2600){fair=fair-(held-2600)/7;}if(stuck){fair=-3000;}if(far<1500&&!stuck){fair=m_max(fair,900);}
+        if(w.who>=0&&w.worth>=fair&&(!self.driving||w.worth>950)){self.picks_up_(q.speed()>1500);if(self.state==IN_HAND){self.passes_(w);}return;}
+        if(stuck){if(left<1200||self.now-self.got_at>4500){self.rises_();}return;}
+        self.begins_dribble_();if(self.state!=IN_HAND||self.how!=ON_THE_FLOOR){return;}
+        // Up the court; then feel for a way in, and go if there is one.
+        int lane=self.lane_(i);if(far<4500&&!self.driving){int pace=620;if(self.ahead_(i)==0){pace=960;self.driving=far>0;}self.goes_to(q,q.mx()*8/10,(far+4000)*e,pace);return;}
+        if(self.driving){self.goes_to(q,0,(BASKET_FAR-300)*e,980);if(d>2900&&lane<430&&q.speed()<1500){self.driving=false;self.plan_till=self.now;}return;}
+        if(self.now>=self.plan_till){self.plan_till=self.now+500+self.roll(12)*500/1023;self.screen=-1;int dare=lane;if(left<14000){dare+=250;}if(left<8000){dare+=350;}if(dare>1330-self.roll(13)*600/1023){self.driving=true;self.goes_to(q,0,(BASKET_FAR-300)*e,980);return;}
+            // Otherwise across the top, and a big man may come to stand in his marker's way.
+            self.plan_x=m_clamp(q.mx()+self.roll(14)*5000/1023-2500,-5200,5200);self.plan_z=BASKET_FAR-whole_root_(m_max(7700*7700-self.plan_x*self.plan_x,0));if(self.roll(15)<520){int big=self.team(i)*A_SIDE+CENTRE_MAN;if(self.roll(16)<300){big-=1;}if(big!=i){self.screen=big;self.plan_till=self.now+1100;}}}
+        self.goes_to(q,self.plan_x,self.plan_z*e,560);}
+    // How many of the other side are between him and the basket.
+    int ahead_(int i){int n=0;int f=self.far(self.c[i],i);int o=(1-self.team(i))*A_SIDE;for(int k=o;k<o+A_SIDE;k+=1){if(self.c[k].mz()*self.way(i)>f-300){n+=1;}}return n;}
+    void rises_(){self.picks_up_(false);if(self.state!=IN_HAND){return;}self.how=RISING;self.let_go=self.now+JUMPER_MS;self.driving=false;self.contests_();}
+    void lays_up_(){Pl_ q=self.c[self.holder];if(self.how==CAUGHT_){self.lost_(self.r.gains(q.who,q.mx(),q.mz(),true));}else{self.picks_up_(true);}if(self.state!=IN_HAND){return;}self.how=LAYING_UP;self.got_at=self.now;self.tread_=0;self.let_go=self.now+LAY_MS;self.contests_();}
+    // Whoever is near enough to go up with him decides when, as well as his own timing lets him.
+    void contests_(){for(int k=0;k<10;k+=1){Pl_ o=self.c[k];o.jumps_at=-1;o.up=false;if(self.team(k)==self.team(self.holder)){continue;}if(flat_(o.mx()-self.c[self.holder].mx(),o.mz()-self.c[self.holder].mz())<2600){o.up=true;o.jumps_at=self.let_go-190+self.bell(71)*o.p.late_by(CATCHING,A_CATCH,effort(700))/1000*TIMES_/1000000;}}}
+    // How high a defender's hand is above the floor at a moment.
+    int hand_up_(Pl_ o,int when){int h=stands_and_reaches(o.p)-60;if(o.jumps_at<0){return h;}int t=when-o.jumps_at;int air=2*whole_root_(2*o.leap*1000000/EARTH);if(t>0&&t<air){h+=4*o.leap*t/air*(air-t)/air;}return h;}
+    // ---- passing. What each is worth to them: the chance the man will have when it gets there, less the risk of its not getting there.
+    Go_ best_pass_(int i){Pl_ q=self.c[i];int e=self.way(i);Go_ best=new Go_{who:-1,x:0,z:0,high:0,ms:0,worth:-100000,free:0,up:0,side:0};int fast=hurls_at(q.p,TWO_HANDS)*52/100;int t=self.team(i);int near=self.nearest_(1-t,q.mx(),q.mz(),-1);bool marked=flat_(self.c[near].mx()-q.mx(),self.c[near].mz()-q.mz())<1500;
+        for(int k=t*A_SIDE;k<t*A_SIDE+A_SIDE;k+=1){if(k==i||k==self.no_pass){continue;}Pl_ r=self.c[k];int ms=0;int x=r.gx();int z=r.gz();int d=0;for(int go=0;go<2;go+=1){d=flat_(x-q.mx(),z-q.mz());ms=m_max(d*1000/fast,140);int lead=ms*7/10;if(r.speed()<800){lead=ms/3;}x=m_clamp(r.gx()+r.vx*lead/1000,-BC_WIDE/2+300,BC_WIDE/2-300);z=m_clamp(r.gz()+r.vz*lead/1000,-BC_LONG/2+300,BC_LONG/2-300);}
+            if(d<1500||d>16000||(self.r.front&&z*e<300)){continue;}
+            for(int kind=0;kind<4;kind+=1){int side=0;int up=q.chest;int high=r.chest-50;int m=ms;if(kind==1){side=420;up=q.chest-250;}if(kind==2){side=-420;up=q.chest-250;}if(kind==3){up=q.chest+750;high=r.chest+450;m=m_max(ms+260,560);}if(!marked&&(kind==1||kind==2)){continue;}
+                int free=self.freest_(i,x,z,high,m,side,up);int sure=free-m*UNSURE/1000;int room=m_max(self.room_(k,x,z)-m,300);int far=z*e;int v=self.fancies_(k,x,far,room)*self.worth_(x,far);if(far<6000){v=700+far/40;}v-=m_max(330-sure,0)*2;if(free<0){v+=free*3;}if(d>9000){v-=(d-9000)/12;}v+=self.roll(17)*70/1023;if(v>best.worth){best=new Go_{who:k,x:x,z:z,high:high,ms:m,worth:v,free:free,up:up,side:side};}}}
+        return best;}
+    // The least room any opponent leaves a ball sent so, all along its way: netball's sum, for this court.
+    int freest_(int i,int x,int z,int high,int ms,int side,int up){Pl_ q=self.c[i];int least=3000;int dx=x-q.mx();int dz=z-q.mz();int d=m_max(flat_(dx,dz),1);int fx=q.mx()+dx*350/d+dz*side/d;int fz=q.mz()+dz*350/d-dx*side/d;int t0=(1-self.team(i))*A_SIDE;
+        for(int p=t0;p<t0+A_SIDE;p+=1){Pl_ o=self.c[p];if(least< -900){return least;}for(int k=1;k<=6;k+=1){int t=ms*k/6;int bx=fx+(x-fx)*k/6;int bz=fz+(z-fz)*k/6;if(m_abs(o.gx()-bx)>6500||m_abs(o.gz()-bz)>6500){continue;}int s=t*m_max(ms-t,0)/1000;int by=up+(high-up)*k/6+s*4903/1000;int hands=m_min(reach_at(o,by,t>UP_BY),hands_go(t)+150);if(hands<0){continue;}int away=flat_(o.gx()-bx,o.gz()-bz);int along=0;if(away>0){along=(o.vx*(bx-o.gx())+o.vz*(bz-o.gz()))/away;}least=m_min(least,away-hands-gets_(o,along,t-SEES_LATE*STEP_MS));}}
+        return least;}
+    P3 metres_(int x,int y,int z){return p3(qn(x,1000),qn(y,1000),qn(z,1000));}
+    // Out by his own unsteadiness: to a side, up, and in how hard. kx, kv: how much of it shows in line and in speed, thousandths.
+    P3 out_by_(P3 v,int off,int kx,int kv){int a=self.bell(1)*off*kx/1000;int c=self.bell(2)*off*kx/1000;int k=self.bell(3)*off*kv/1000;int f=far_of(p3(v.x,0,v.z));v=p3(v.x+v.z/1000*a/1000,v.y+f/1000*c/1000,v.z-v.x/1000*a/1000);return p3(v.x+v.x/1000*k/1000,v.y+v.y/1000*k/1000,v.z+v.z/1000*k/1000);}
+    void passes_(Go_ w){int i=self.holder;Pl_ q=self.c[i];int dx=w.x-q.mx();int dz=w.z-q.mz();int d=m_max(flat_(dx,dz),1);P3 from_=self.metres_(q.mx()+dx*350/d+dz*w.side/d,w.up,q.mz()+dz*350/d-dx*w.side/d);P3 v=throw_to(self.b,from_,self.metres_(w.x,w.high,w.z),w.ms,p3(0,0,0));int most=hurls_at(q.p,ONE_HAND);int s=q_to(far_of(v),1000);if(s>most){v=p3(v.x*most/s,v.y*most/s,v.z*most/s);}self.hardest=m_max(self.hardest,m_min(s,most)*1000/most);
+        v=self.out_by_(v,q.p.wide_by(THROWING,A_BASKETBALL_PASS,effort(m_min(s*1000/most,1000))),1000,1000);self.t[self.team(i)].passes+=1;self.r.sends(q.who,q.mx(),q.mz(),false);self.meant=w.who;self.a_pass=true;self.passer=i;self.b.spin=p3(0,0,0);self.launched_(from_,v);self.tell($"{self.name(i)} passes to the {plays_at(w.who%A_SIDE)}, {d/100} dm in {w.ms} ms");}
+    void launched_(P3 from_,P3 v){self.b.put(from_);self.b.going(v);self.b.bounces=0;self.b.down=false;self.thrower=self.holder;self.holder=-1;self.state=IN_FLIGHT;self.freed_at=self.now;self.driving=false;self.h[0].ready();self.h[1].ready();for(int i=0;i<10;i+=1){self.c[i].fumbled=0;self.c[i].next_ms=0;self.c[i].blind=0;}self.foresees_();}
+    // ---- shooting
+    void shoots_(bool laid){int i=self.holder;Pl_ q=self.c[i];int t=self.team(i);Hoop g=self.h[t];bool free=self.how==AT_THE_LINE;int far=self.far(q,i);int gz=q_to(g.ring.z,1000);int dx=-q.mx();int dz=gz-q.mz();int d=m_max(flat_(dx,dz),1);int leap=q.leap;int tall=q.p.tall();
+        int high=tall*1307/1000;if(!free){high=tall*1245/1000+m_min(leap*62/100,310);}if(laid){high=stands_and_reaches(q.p)+leap*85/100;}int out=m_min(260,d/3);if(laid){out=m_min(350,d/2);}int hx=q.mx()+dx*out/d;int hz=q.mz()+dz*out/d;
+        // The hands that have gone up with his.
+        int press=0;int blocker=-1;int fouler=-1;if(!free){for(int k=0;k<10;k+=1){Pl_ o=self.c[k];if(self.team(k)==t){continue;}int od=flat_(o.mx()-hx,o.mz()-hz);if(od>1900){continue;}int hand=self.hand_up_(o,self.now);int reach=m_clamp(1900-od,0,1300);int over=m_clamp(hand-high+450,0,500);press=m_max(press,reach*over/650);
+                bool late=m_abs(self.now-(o.jumps_at+190))>120;if(od<650&&hand>=high-170&&!late&&self.roll(72)<BLOCKS_){blocker=k;}if(od<700&&late&&self.roll(73)<HACKS_){fouler=k;}}}
+        P3 from_=self.metres_(hx,high,hz);bool bank=laid&&m_abs(q.mx())>350;P3 spin=p3(0,0,0);bool dunk=laid&&stands_and_reaches(q.p)+leap>RIM_HIGH+230&&d<1700&&press<900;P3 v=p3(0,0,0);string how="shoots";
+        if(dunk){from_=p3(g.ring.x,g.ring.y+qn(150,1000),g.ring.z);v=p3(0,-qn(4,1),0);int off=q.p.wide_by(THROWING,A_LAYUP,effort(900))*10+press/12;from_=p3(from_.x+qn(self.bell(5)*off/1000,1000),from_.y,from_.z+qn(self.bell(6)*off/1000,1000));how="dunks";self.t[t].dunks+=1;}
+        else{int up=up_for(from_,g);if(laid){up=m_max(up,60);how="lays it up";}Aim a=aimed(self.b,from_,g,up,spin,bank);if(!a.found){a=aimed(self.b,from_,g,m_min(up+8,76),spin,false);}if(!laid){spin=backspin(a.going,20);a=aimed(self.b,from_,g,up,spin,false);}int off=q.p.wide_by(THROWING,A_JUMPER,effort(600));if(laid){off=q.p.wide_by(THROWING,A_LAYUP,effort(500))*LAID_/1000;}if(!laid){off=off*(1000+q.speed()/14)/1000;}int hurry=press;if(laid){hurry=press*26/10;}off=off*(1000+hurry*PRESSED/1000)/1000;v=self.out_by_(a.going,off,LINE_OF,SPEED_OF);}
+        self.shot_way=q.who;self.shot_from=d;bool three=beyond_the_arc(q.mx(),far);if(free){self.t[t].free+=1;}else if(three){self.t[t].shots3+=1;}else{self.t[t].shots2+=1;}if(laid&&!dunk){self.t[t].layups+=1;}
+        if(!free){self.r.sends(q.who,q.mx(),q.mz(),true);}if(fouler>=0&&self.fouled<0&&blocker<0){self.fouled=i;self.foul_by=fouler;self.foul_worth=2;if(three){self.foul_worth=3;}}self.meant=-1;self.b.spin=spin;self.crowd=press;self.launched_(from_,v);
+        // Whoever has left the floor has to come down before he can go up again.
+        if(!free){q.fumbled=440;if(laid){q.fumbled=560;}for(int k=0;k<10;k+=1){if(self.c[k].up&&self.c[k].jumps_at>=0){self.c[k].fumbled=420;}}}bool was=self.a_pass;self.a_pass=was&&self.now-self.got_at<900+LAY_MS;
+        if(blocker>=0&&!dunk){int c=self.r.touches(self.c[blocker].who,hx,hz,false);if(c==GO_ON){self.t[self.team(blocker)].blocks+=1;Pl_ o=self.c[blocker];self.b.speed=p3(-v.x/2+qn(self.bell(7)*2,1000),qn(500+self.roll(74)*2,1000),-v.z/2+qn(self.bell(8)*2,1000));o.fumbled=500;self.tell($"{self.name(blocker)} blocks the {self.name(i)}");self.foresees_();}}
+        else if(!free){self.tell($"{self.name(i)} {how} from {d/100} dm, pressed {press}");}}
+    // ---- the ball by itself
+    void flies_(){for(int i=0;i<STEP_MS;i+=1){int near=0;if(self.b.at_.z<0){near=1;}Hoop g=self.h[near];int hit=self.b.bounces;int ring=g.on_ring;with_hoop(self.b,g);bool free=!self.r.live&&self.r.next.kind==FREE_THROWS;
+            if(g.on_ring>ring&&ring==0){self.r.at_the_ring();self.foresees_();if(free&&self.r.next.shots==1&&!self.will_go_in_(near)){int c=self.r.free_throw(false);if(c==FREE_THROW_OUT){self.foresees_();}}}
+            if(g.scored){self.scored_(g);return;}
+            if(free&&self.b.speed.y<0&&self.b.at_.y<qn(26,10)){int c=self.r.free_throw(false);if(self.r.live){self.foresees_();free=false;}else{self.state=DEAD;self.dead_till=self.now+1500;self.holder=-1;return;}if(c==GO_ON){return;}}
+            if(self.b.bounces>hit){int c=self.r.missed_it_all(self.ball_x(),self.ball_z());if(c!=GO_ON){self.after_shot_foul_();if(self.state==DEAD){return;}self.t[1-self.r.next.team].lost+=1;self.tell(self.r.told());self.stopped_();return;}if(!in_bounds(self.ball_x(),self.ball_z())){self.after_shot_foul_();if(self.state==DEAD){return;}bool shot=self.r.shot;c=self.r.out(self.ball_x(),self.ball_z());if(c!=GO_ON){if(!shot){self.t[1-self.r.next.team].lost+=1;}self.tell(self.r.told());self.stopped_();return;}}if(self.b.bounces>=2){self.state=LOOSE_BALL;}}
+            if(m_abs(self.ball_x())>BC_WIDE/2+2500||m_abs(self.ball_z())>BC_LONG/2+2500){self.after_shot_foul_();if(self.state==DEAD){return;}if(self.r.live){int c=self.r.out(self.ball_x(),self.ball_z());if(c!=GO_ON){self.t[1-self.r.next.team].lost+=1;}}self.stopped_();return;}
+            if(i%5==4&&!free&&self.hands_(i)){return;}}
+        // A foul on a shot is called when it is known whether the shot went in.
+        if(self.fouled>=0&&self.state==IN_FLIGHT&&self.h[self.team(self.fouled)].on_ring>1){self.after_shot_foul_();}}
+    bool will_go_in_(int near){Ball c=self.b.twin();Hoop g=hoop(near);g.over=self.h[near].over;for(int i=0;i<1400&&!g.scored&&c.at_.y>qn(25,10);i+=1){with_hoop(c,g);}return g.scored;}
+    void after_shot_foul_(){if(self.fouled<0){return;}int on=self.fouled;int by=self.foul_by;self.fouled=-1;Pl_ q=self.c[on];int c=self.r.fouls_on(self.c[by].who,q.who,q.mx(),q.mz(),true,self.foul_worth,false);int t=self.team(on);if(c==FOUL){if(self.foul_worth==3){self.t[t].shots3-=1;}else{self.t[t].shots2-=1;}}self.tell($"{self.name(by)} fouled the {self.name(on)} on the shot");self.stopped_();}
+    void scored_(Hoop g){bool free=!self.r.live;int by=self.r.shooter;int worth=self.r.worth;int c=GO_ON;int s=-1;for(int i=0;i<10;i+=1){if(self.c[i].who==by){s=i;}}
+        if(!free&&self.fouled>=0){int on=self.fouled;int foul=self.foul_by;self.fouled=-1;Pl_ q=self.c[on];c=self.r.fouls_on(self.c[foul].who,q.who,q.mx(),q.mz(),true,worth,true);self.tell($"{self.name(foul)} fouled the {self.name(on)}, and it went in");}
+        else{c=self.r.through(g.end);}
+        if(c==FREE_THROW_IN){self.t[side_of(self.shot_way)].free_in+=1;self.tell($"free throw in; {self.score()}");}
+        else if(c!=GO_ON){int t=side_of(by);if(worth==3){self.t[t].in3+=1;}else{self.t[t].in2+=1;}if(self.a_pass&&s>=0&&self.team(self.passer)==t&&self.passer!=s){self.t[t].assists+=1;}self.tell($"it is in: {self.r.told()}");}
+        g.ready();bool more=self.r.next.kind==FREE_THROWS&&c==FREE_THROW_IN;self.stopped_();if(more){self.dead_till=self.now+1500;}}
+    void foresees_(){Ball c=self.b.twin();self.px=new List<int>();self.py=new List<int>();self.pz=new List<int>();self.seen_from=self.now;int near=0;if(c.at_.z<0){near=1;}Hoop g=hoop(near);g.over=self.h[near].over;for(int t=0;t<1900;t+=1){if(t%40==0){self.px.push(q_to(c.at_.x,1000));self.py.push(q_to(c.at_.y,1000));self.pz.push(q_to(c.at_.z,1000));}with_hoop(c,g);}}
+    // A shot that nobody may touch yet: on its way down above the ring, or not yet at it.
+    bool not_yet_(){return self.r.shot&&!self.r.hit_ring&&self.b.bounces==0&&self.r.last_touch==self.r.shooter;}
+    bool hands_(int i){int gone=self.now+i-self.freed_at;int x=self.ball_x();int y=self.ball_y();int z=self.ball_z();if(self.not_yet_()&&y>1500){return false;}bool shot=self.r.shot;int near_ring=flat_(x,m_abs(z)-BASKET_FAR);if(shot&&near_ring<350&&y>2950){return false;}
+        int best=-1;int near=1<<40;for(int k=0;k<10;k+=1){Pl_ o=self.c[k];if(o.fumbled>0||(k==self.thrower&&!shot&&self.r.last_touch==o.who)||(gone<120&&self.team(k)!=self.team(self.thrower))){continue;}int dx=x-o.mx();int dz=z-o.mz();int d=flat_(dx,dz);bool mine=k==self.meant||gone>1500||shot;int far=reach_at(o,y,mine||gone>UP_BY);if(!mine){far=m_min(far,hands_go(gone)+150);}if(d>far||(self.meant>=0&&k!=self.meant&&self.team(k)==self.team(self.thrower)&&self.b.bounces==0)){continue;}
+            if(k==self.meant&&d>far*9/10&&(dx*q_to(self.b.speed.x,1000)+dz*q_to(self.b.speed.z,1000))<0){continue;}int stretched=d*1000/m_max(far,1);if(shot){stretched=stretched+self.roll(18)*250/1023;}if(stretched<near){near=stretched;best=k;}}
+        if(best<0){return false;}Pl_ q=self.c[best];P3 rel=v_sub(self.b.speed,p3(qn(q.vx,1000),0,qn(q.vz,1000)));int fast=m_max(q_to(far_of(rel),1000),800);bool turned=!shot&&self.team(best)!=self.team(self.thrower)&&self.b.bounces==0;
+        if(self.takes_(q,fast,near>820,turned)){self.caught_(best);return true;}q.fumbled=300;self.off_hands_(best);return self.state!=IN_FLIGHT&&self.state!=LOOSE_BALL;}
+    bool takes_(Pl_ q,int fast,bool stretched,bool turned){int window=105*1000000/fast;int palm=110;if(stretched){window=window*6/10;palm=70;}if(turned){window=window*14/100;palm=palm*6/10;}Effort calm=effort(700);int late=m_abs(self.bell(21))*q.p.late_by(CATCHING,A_CATCH,calm)/1000;int wide=m_abs(self.bell(22))*q.p.wide_by(CATCHING,A_CATCH,calm)/1000*q.arm/1000*2;return late<window&&wide<palm;}
+    void caught_(int i){int t=self.team(i);int from_=self.team(self.thrower);bool shot=self.r.shot;Pl_ q=self.c[i];if(shot&&self.fouled>=0){self.after_shot_foul_();return;}
+        if(!in_bounds(q.mx(),q.mz())){self.r.last_touch=q.who;int c=self.r.out(q.mx(),q.mz());if(c!=GO_ON){self.t[t].lost+=1;}self.stopped_();return;}
+        if(shot){if(t==side_of(self.r.shooter)){self.t[t].off_boards+=1;}else{self.t[t].def_boards+=1;}self.a_pass=false;self.tell($"{self.name(i)} has the rebound");}else if(t!=from_&&self.r.live){self.t[t].steals+=1;self.t[from_].lost+=1;self.a_pass=false;self.tell($"{self.name(i)} takes it off them");}
+        if(i!=self.meant){self.a_pass=false;}self.gets_(i,q.speed()>1500);}
+    void off_hands_(int i){Pl_ q=self.c[i];int c=self.r.touches(q.who,q.mx(),q.mz(),false);if(c!=GO_ON){self.stopped_();return;}P3 v=self.b.speed;int k=250+self.roll(31)*300/1023;int s=self.roll(32)-512;P3 u=v_by(v,-qn(k,1000));if(self.roll(33)<512){u=v_by(v,qn(k,1000));}self.b.speed=p3(u.x+u.z*s/1000,u.y+qn(1200,1000),u.z-u.x*s/1000);self.meant=-1;self.a_pass=false;self.foresees_();}
+    // ---- everybody else
+    void ways_of_the_rest_(){int has=self.r.side;if(self.state==DEAD){has=self.r.next.team;}else if(self.state==IN_HAND){has=self.team(self.holder);}else{has=self.team(self.thrower);}
+        if(self.state==IN_FLIGHT||self.state==LOOSE_BALL){if(self.r.shot){self.to_the_boards_();}self.chase_();}
+        for(int i=0;i<10;i+=1){Pl_ q=self.c[i];if(i==self.holder){continue;}if(q.fumbled>0){q.fumbled-=STEP_MS;}if(q.blind>self.now||(self.state==DEAD&&i==self.taker)){continue;}if(self.r.shot&&self.state!=IN_HAND){continue;}if(self.team(i)==has){self.plays_off_(i);}else{self.guards_(i,has);}}}
+    // Places to be: the top, the wings, the corners, beside the key and at the free-throw line.
+    int spot_x_(int k){if(k==0){return 0;}if(k==1){return 4700;}if(k==2){return -4700;}if(k==3){return 6950;}if(k==4){return -6950;}if(k==5){return 2850;}if(k==6){return -2850;}if(k==7){return 1200;}return -900;}
+    int spot_f_(int k){if(k==0){return BASKET_FAR-7300;}if(k<3){return BASKET_FAR-5500;}if(k<5){return BASKET_FAR+150;}if(k<7){return BASKET_FAR-300;}if(k==7){return BASKET_FAR-1300;}return BASKET_FAR-4600;}
+    // His own side has it: up the court, then somewhere with room, not on top of anybody, and in to the basket when his man is not looking.
+    void plays_off_(int i){Pl_ q=self.c[i];int e=self.way(i);int t=self.team(i);int p=i%A_SIDE;
+        // Long enough in the key: out of it by the nearer side, whatever else he had in mind.
+        if(self.r.key_ms[q.who]>1200){int s=1;if(q.mx()<0){s=-1;}self.goes_to(q,s*2950,m_min(self.far(q,i),BASKET_FAR)*e,1000);q.next_ms=self.now+300;return;}
+        if(i==self.screen&&self.state==IN_HAND&&self.how==ON_THE_FLOOR){int m=(1-t)*A_SIDE+self.holder%A_SIDE;Pl_ o=self.c[m];Pl_ b=self.c[self.holder];int side=600;if(self.plan_x<b.mx()){side=-600;}int gx=o.mx()+side;int gz=o.mz();if(flat_(gx-q.mx(),gz-q.mz())<180){self.goes_to(q,q.mx(),q.mz(),200);}else{self.goes_to(q,gx,gz,820);}return;}
+        if(self.now<q.next_ms){return;}int far=self.far(q,i);
+        if(self.state==DEAD||(self.state==IN_HAND&&self.how==THROWING_IN)){q.next_ms=self.now+500+self.roll(40)/3;Again n=self.r.next;if(p<=SHOOTING_GUARD){int s=1;if(p==1){s=-1;}self.goes_to(q,m_clamp(n.x*6/10+s*(1500+self.roll(39)*2000/1023),-6500,6500),n.z-(3300+self.roll(38)*2000/1023)*way_up_of_(n.z),800);return;}}
+        int best=-1000000;int pick=0;for(int k=0;k<9;k+=1){int x=self.spot_x_(k);int f=self.spot_f_(k);bool inside=k>=5;int s=self.roll(41)*500/1023;if((k==5||k==6)&&x*q.mx()<0){s-=400;}if(p==CENTRE_MAN){if(inside){s+=420;}else{s-=350;}}if(p==POWER_FORWARD&&inside){s+=60;}if(p<=WING_MAN&&k>4&&k!=7){s-=420;}if(k==7&&self.r.live){int own=(1-t)*A_SIDE+p;Pl_ m=self.c[own];if(m.mz()*e<far-100||flat_(m.mx()-q.mx(),m.mz()-q.mz())>2600){s+=500;}else{s-=250;}}
+            for(int j=t*A_SIDE;j<t*A_SIDE+A_SIDE;j+=1){if(j==i){continue;}Pl_ w=self.c[j];int wx=w.to_x;int wz=w.to_z;if(j==self.holder){wx=w.mx();wz=w.mz();}int wd=flat_(wx-x,wz*e-f);if(wd<3300){s-=(3300-wd)/3;}}int run=flat_(x-q.mx(),f-far);s-=run/30;s-=m_max(2600-self.room_(i,x,f*e),0)/8;if(s>best){best=s;pick=k;}}
+        int jx=self.roll(42)*600/1023-300;int pace=760;if(far<5000||pick==7){pace=930;}q.next_ms=self.now+1000+self.roll(43)*1400/1023;self.goes_to(q,self.spot_x_(pick)+jx,self.spot_f_(pick)*e,pace);}
+    // The other side: each between his own man and the basket, nearer the man the nearer the ball, and the one who can best stop a drive steps across.
+    void guards_(int i,int has){Pl_ q=self.c[i];int own=has*A_SIDE+i%A_SIDE;Pl_ o=self.c[own];int e=way_up(has);int gz=BASKET_FAR*e;int ox=o.gx();int oz=o.gz();int dx=-ox;int dz=gz-oz;int d=m_max(flat_(dx,dz),1);
+        if(self.state==IN_HAND&&own==self.holder){int off=ELBOW_ROOM;if(oz*e<BASKET_FAR-9000){off=2200;}if(self.how==RISING){off=520;}if(self.how==PICKED_UP){off=700;}if(d<2500){off=m_min(off,600);}off=m_min(off,d);
+            // Ahead of where he is going, not where he was.
+            int ax=o.gx()+o.vx*160/1000;int az=o.gz()+o.vz*160/1000;int bx=-ax;int bz=gz-az;int bd=m_max(flat_(bx,bz),1);self.goes_to(q,ax+bx*off/bd,az+bz*off/bd,1000);
+            if(self.r.live&&self.how==ON_THE_FLOOR&&self.now>=self.poked){self.poked=self.now+700+self.roll(44)*1200/1023;int gap=flat_(q.mx()-o.mx(),q.mz()-o.mz());if(gap<1150&&o.mz()*e>2000){self.pokes+=1;int mine=self.bell(45)*q.p.late_by(CATCHING,A_CATCH,effort(900))/1000;int his=o.p.late_by(CATCHING,BALL_IN_HAND,effort(700));if(m_abs(mine)<his*STEALS_/1000){self.loose_from_(i,own);}else if(m_abs(mine)>FUMBLES_){self.foul_(i,own,false,0);}}}return;}
+        int bx=self.ball_x();int bz=self.ball_z();if(self.state==IN_HAND){bx=self.c[self.holder].gx();bz=self.c[self.holder].gz();}int bd=flat_(bx-ox,bz-oz);
+        // Help: the ball is coming in and its own guard is behind it.
+        if(self.state==IN_HAND&&self.driving&&self.r.live){Pl_ h=self.c[self.holder];int hd=flat_(h.gx(),gz-h.gz());Pl_ g=self.c[(1-has)*A_SIDE+self.holder%A_SIDE];int gd=flat_(g.mx(),gz-g.mz());if(gd>hd-250&&hd<7000){int near=-1;int least=1<<40;for(int k=(1-has)*A_SIDE;k<(1-has)*A_SIDE+A_SIDE;k+=1){if(k%A_SIDE==self.holder%A_SIDE){continue;}int kd=flat_(self.c[k].mx()-h.gx()/3,self.c[k].mz()-(gz+(h.gz()-gz)/3));if(kd<least){least=kd;near=k;}}if(near==i){self.goes_to(q,h.gx()*4/10,gz+(h.gz()-gz)*4/10,1000);return;}}}
+        int sag=m_clamp(bd/5,500,2000);if(i%A_SIDE>=POWER_FORWARD){sag=m_clamp(bd/3,500,3200);}if(d<3000){sag=m_min(sag,700);}int wx=ox+dx*sag/d;int wz=oz+dz*sag/d;int lean=m_clamp(bd/9,0,900);if(bd>0){wx+=(bx-ox)*lean/bd;wz+=(bz-oz)*lean/bd;}if(bz*e<4500){wz=m_max(wz*e,m_min(m_max(bz*e+4500,1500),BASKET_FAR-1500-i%A_SIDE*500))*e;}int run=960;if(flat_(wx-q.mx(),wz-q.mz())<500){run=600;}self.goes_to(q,wx,wz,run);}
+    // A hand to the ball as it comes up from the floor.
+    void loose_from_(int by,int from_){Pl_ q=self.c[from_];Pl_ w=self.c[by];P3 at_=self.metres_(q.mx()+(w.mx()-q.mx())/2,600,q.mz()+(w.mz()-q.mz())/2);self.r.sends(q.who,q.mx(),q.mz(),false);int c=self.r.touches(w.who,w.mx(),w.mz(),false);if(c!=GO_ON){return;}self.meant=-1;self.a_pass=false;self.launched_(at_,p3(qn(self.bell(46)*2,1000),qn(1500,1000),qn(self.bell(47)*2,1000)));self.thrower=from_;self.c[from_].fumbled=350;self.tell($"{self.name(by)} knocks it away");}
+    // A shot is up. Two of the shooter's side go in for it and the rest go back; each of the others puts himself between his man and the ring.
+    void to_the_boards_(){int t=side_of(self.r.shooter);int e=way_up(t);int gz=BASKET_FAR*e;for(int i=0;i<10;i+=1){Pl_ q=self.c[i];if(q.blind>self.now){continue;}int p=i%A_SIDE;
+            if(self.team(i)==t){if(p<=WING_MAN||(p==POWER_FORWARD&&self.shot_from/100%3==0)){self.goes_to(q,q.mx()/2,(1500-p*1500)*e,700);}else{int s=1;if(q.mx()<0){s=-1;}self.goes_to(q,s*(900+p*200),gz-(1500-p*200)*e,900);}}
+            else{Pl_ o=self.c[t*A_SIDE+p];int dx=-o.gx();int dz=gz-o.gz();int d=m_max(flat_(dx,dz),1);int off=m_clamp(d-1300,450,4500);if(p==POINT_GUARD){off=m_clamp(d/2,500,3500);}self.goes_to(q,o.gx()+dx*off/d,o.gz()+dz*off/d,900);}}}
+    void chase_(){int since=self.now-self.seen_from;if(self.not_yet_()){return;}if(self.now<self.think&&since>STEP_MS){return;}self.think=self.now+60;int first=since/40+1;
+        for(int i=0;i<10;i+=1){Pl_ q=self.c[i];if(q.fumbled>0||(i==self.thrower&&!self.r.shot&&self.r.last_touch==q.who)){continue;}bool mine=i==self.meant;if(!mine&&since<SEES_LATE*STEP_MS){continue;}
+            for(int k=first;k<self.px.len();k+=1){int t=k*40-since;if(t>1600){break;}int far=reach_at(q,self.py[k],true);if(far<0||!in_bounds(self.px[k],self.pz[k])){continue;}int d=flat_(self.px[k]-q.mx(),self.pz[k]-q.mz());int go=m_max(d-far*7/10,0);int along=0;if(d>0){along=(q.vx*(self.px[k]-q.mx())+q.vz*(self.pz[k]-q.mz()))/d;}
+                if(gets_(q,along,t)>=go){int off=m_min(far/2,d);if(mine){off=m_min(far/4,d);}self.goes_to(q,self.px[k]+(q.mx()-self.px[k])*off/m_max(d,1),self.pz[k]+(q.mz()-self.pz[k])*off/m_max(d,1),1000);if(go<300&&t>200){q.pace=500;}q.blind=self.now+60;break;}}}}
+    // ---- the quarter
+    void step(){if(self.state==DEAD){self.sets_up_();}else if(self.state==IN_HAND){self.ways_of_the_rest_();if(self.state==IN_HAND){self.thinks_();}}else{self.ways_of_the_rest_();self.flies_();}
+        self.moves_all();if(self.state==IN_HAND&&self.r.live&&!in_bounds(self.c[self.holder].mx(),self.c[self.holder].mz())){int c=self.r.out(self.c[self.holder].mx(),self.c[self.holder].mz());self.lost_(c);}
+        for(int i=0;i<10&&self.state!=DEAD;i+=1){Pl_ q=self.c[i];int c=self.r.stands(q.who,q.mx(),q.mz(),STEP_MS);if(c!=GO_ON){self.t[self.team(i)].lost+=1;self.tell(self.r.told());self.stopped_();}}
+        bool crowded=false;if(self.state==IN_HAND){Pl_ h=self.c[self.holder];crowded=self.room_(self.holder,h.mx(),h.mz())<1000;self.b.at_=self.metres_(h.mx(),h.chest,h.mz());self.b.speed=p3(0,0,0);}
+        int c=self.r.goes(STEP_MS,crowded);if(c!=GO_ON&&c!=QUARTER_OVER){self.t[side_of(self.r.last_by)].lost+=1;self.tell(self.r.told());self.stopped_();}
+        if(self.r.live&&self.r.left<=0&&(self.b.bounces>0||self.state==IN_HAND)){int _c=self.r.over_if_done();}
+        self.now+=STEP_MS;if(self.now%1000==0){self.tires_();}}
+    void tires_(){bool look=self.now%5000==0;for(int i=0;i<10;i+=1){Pl_ q=self.c[i];q.p.spends_(q.speed(),1000,q.steady,q.full);self.minutes[q.who]=self.minutes[q.who]+1;if(self.r.live){self.stint[q.who]=self.stint[q.who]+1000;}if(look){int top=runs_up_to(q.p);if(m_abs(top-q.top)>40){q.top=top;learns_her_start_(q);}}}for(int k=0;k<2*ROSTER;k+=1){bool on=false;for(int i=0;i<10;i+=1){if(self.c[i].who==k){on=true;}}if(!on){self.all_[k].p.rests(1000);}}}
+    bool over(){return self.r.left<=0&&!self.r.live&&!(self.r.next.kind==FREE_THROWS&&self.r.last_call!=QUARTER_OVER);}
+    void quarter(){self.r.starts_quarter();self.state=DEAD;self.taker=-1;self.holder=-1;self.fouled=-1;self.dead_till=self.now+1000;self.began=self.now;while(!self.over()&&self.now-self.began<3600000){self.step();}for(int i=0;i<2*ROSTER;i+=1){self.all_[i].p.rests(120000);}self.state=DEAD;}
+    void whole(){for(int q=0;q<4;q+=1){self.quarter();}while(self.r.points[0]==self.r.points[1]){self.quarter();}}
+}
+export int way_up_of_(int z){if(z<0){return -1;}return 1;}
+const int CLEAR_=640;const int DRIBBLES_AT=860;                                                         // mm people try to pass each other by; thousandths of his speed with the ball on the floor. Supposed
+const int TIMES_=26000;                                                                              // how much of his steadiness shows in when he goes up to a shot: some 45 ms one time in three
+const int BLOCKS_=50;const int HACKS_=1000;const int STEALS_=120;const int FUMBLES_=4300;                       // of 1024 each: how often a hand in the way meets the ball, and an ill-timed one the arm; then how well timed a poke must be, thousandths of the dribbler's own unsteadiness, and how ill timed to be a foul. Ours, set to the matches in SOURCES.md
+const int LINE_OF=1000;const int SPEED_OF=1550;const int PRESSED=200;const int LAID_=5200;                      // how much of his unsteadiness shows in a shot's line and speed, how much a hand in his face adds, thousandths, and a layup's own. Set once, so that these players make what NBL players do
+export Hoops hoops_match(int seed,bool woman){List<Pl_> l=new List<Pl_>();for(int i=0;i<2*ROSTER;i+=1){int n=i%ROSTER;Able p=hooper(n%A_SIDE,3+i*7+seed%50*151,woman);int t=p.tall();Pl_ q=new Pl_{who:i,p:p,x:0,z:0,vx:0,vz:0,top:runs_up_to(p),go:p.set_off(),steady:p.holds_fresh(),full:p.reserve(),arm:t*440/1000,chest:t*820/1000,leap:p.leap(),to_x:0,to_z:0,pace:500,next_ms:0,blind:0,at_x:0,at_z:0,was:new List<int>(SEES_LATE*4,0),hx:0,hz:0,hy:0,hands_ms:0,up:false,jumps_at:-1,faces:0,fumbled:0,gone:new List<int>(),pace_at:new List<int>()};learns_her_start_(q);l.push(q);}
+    List<Pl_> c=new List<Pl_>();for(int i=0;i<10;i+=1){c.push(l[i/A_SIDE*ROSTER+i%A_SIDE]);}List<Sheet_> t=new List<Sheet_>();for(int k=0;k<2;k+=1){t.push(new Sheet_{shots2:0,in2:0,shots3:0,in3:0,free:0,free_in:0,off_boards:0,def_boards:0,assists:0,steals:0,blocks:0,lost:0,passes:0,dunks:0,layups:0,lay_in:0});}List<Hoop> h=new List<Hoop>();h.push(hoop(0));h.push(hoop(1));
+    return new Hoops{seed:seed,all_:l,c:c,r:referee(),b:basketball(),h:h,state:DEAD,now:0,turn:0,how:CAUGHT_,holder:-1,thrower:0,meant:-1,freed_at:0,got_at:0,ready:0,let_go:0,think:0,dead_till:0,taker:-1,plan_x:0,plan_z:0,driving:false,plan_till:0,last_bounce:0,tread_:0,shot_from:0,a_pass:false,passer:0,shot_way:0,hands_on:0,out_line:0,t:t,minutes:new List<int>(2*ROSTER,0),stint:new List<int>(2*ROSTER,0),said:new List<string>(),telling:false,began:0,ran:0,over_top:0,apart:1000000,hardest:0,screen:-1,pokes:0,fouled:-1,fouled_in:false,foul_by:0,foul_worth:0,px:new List<int>(),py:new List<int>(),pz:new List<int>(),seen_from:0,crowd:0,knocks_:0,poked:0,no_pass:-1};}
