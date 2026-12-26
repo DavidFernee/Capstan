@@ -101,6 +101,20 @@ export struct Eye {
         if(mat==PANE){f.room(u,v,(dx*tx+dz*tz)/16384,(dx*bx+dy*by+dz*bz)/16384,-(dx*nx+dy*ny+dz*nz)/16384,seed);}else if(worn_indoors(mat)){f.within(mat,u,v,r,g,b,dist,seed);}else{f.show(mat,u,v,y,r,g,b,dist,seed);}
         self.ar=f.r;self.ag=f.g;self.ab=f.b;self.rough=f.rough;self.f0=f.shine;if(f.tu!=0||f.tv!=0){self.face(nx+(tx*f.tu+bx*f.tv)/16384,ny+by*f.tv/16384,nz+(tz*f.tu+bz*f.tv)/16384);int k=-(self.nx*dx+self.ny*dy+self.nz*dz)/16384;if(k<400){self.face(self.nx-dx*(400-k)/16384,self.ny-dy*(400-k)/16384,self.nz-dz*(400-k)/16384);}}
     }
+    // Finishes of road vehicles: lib/render/coats names them.
+    void motor_finish(int mat,int r,int g,int b,int x,int y,int z){self.rough=600;self.f0=620;
+        if(mat==ENAMEL||mat==FLAKE){self.rough=70;self.f0=700;
+            if(mat==FLAKE){int k=940+(self.fall(x*5+y*3,z*5+y*7,9)-500)/9;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.f0=760;}
+            int dust=ramp_(900,150,y)*(300+self.fall(x*2,y*2+z,240)*5/10)/1000*22/100;r+=(900-r)*dust/1000;g+=(760-g)*dust/1000;b+=(600-b)*dust/1000;self.rough+=dust;}
+        else if(mat==WINDOW_GLASS||mat==LENS){r=0;g=0;b=0;self.rough=45;self.f0=1300;self.through=true;self.plain_glass=true;}
+        else if(mat==PIANO){self.rough=60;self.f0=700;}
+        else if(mat==TRIM){self.rough=560+self.fall(x*3,y*3+z*3,40)/8;self.f0=560;}
+        else if(mat==ALLOY){self.rough=300;self.f0=2600;}
+        else if(mat==LAMP_PLASTIC){self.rough=60;self.f0=900;int rib=self.fall(x*7,y*7+z*7,24);r=r*(760+rib/3)/1000;g=g*(760+rib/3)/1000;b=b*(760+rib/3)/1000;}
+        else if(mat==ROAD_TYRE){int k=850+self.fall(x*2+z,y*2,90)*30/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;int dust=ramp_(500,0,y)*self.fall(x,y+z,160)/1000*14/100;r+=(700-r)*dust/1000;g+=(610-g)*dust/1000;b+=(500-b)*dust/1000;self.rough=780;self.f0=560;}
+        else if(mat==UPHOLSTERY){int k=880+self.fall(x*9+z*7,y*9,11)*24/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=860;self.f0=420;}
+        else if(mat==LOOKING_GLASS){self.rough=20;self.f0=14500;}
+        self.ar=r;self.ag=g;self.ab=b;}
     void skin_(int t,int wb,int wc,int x,int y,int z,int dx,int dy,int dz,int dist){
         Scene s=self.s;if(self.lot>=0){s=self.estate.kinds[self.estate.lots[self.lot].kind];}if(self.now>=0){s=self.spins[self.now].s;}int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int wa=1024-wb-wc;self.face(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
         if(self.now>=0){P3 n=self.spins[self.now].out_of(self.nx,self.ny,self.nz);self.face(n.x,n.y,n.z);}
@@ -128,6 +142,7 @@ export struct Eye {
             int foul=ramp_(430,800,self.fall(u/4+3000,v+mat*5000,900))*coat.wear/1000;if(mat==FAIR_UNDER){foul=foul*3/2+coat.wear/6;}foul=m_clamp(foul,0,1000)*30/100;r+=(150-r)*foul/1000;g+=(140-g)*foul/1000;bl+=(115-bl)*foul/1000;self.rough+=foul/3;}
         else if(mat==CLEAR){r=0;g=0;bl=0;self.rough=45;self.f0=1300;self.through=true;self.plain_glass=true;}
         else if(mat==TINTED){r=0;g=0;bl=0;self.plain_glass=false;self.rough=95;self.f0=1250;self.through=true;}
+        else if(mat>=ENAMEL&&mat<=LOOKING_GLASS){self.motor_finish(mat,r,g,bl,x,y,z);r=self.ar;g=self.ag;bl=self.ab;}
         else if(mat==HOT_METAL){int f=760+self.fall(x*3,y*3+z*3,260)*48/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=430;self.f0=3600;}
         else if(mat==DECKING){int d=self.fall(x,z,2600);int f=800+d*32/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;int worn=ramp_(560,760,self.fall(x+9000,z*2,7000))*25/100;r+=(r*3/2+60-r)*worn/1000;g+=(g*3/2+60-g)*worn/1000;bl+=(bl*3/2+55-bl)*worn/1000;self.rough=760;}
         else if(mat==ARMOUR){

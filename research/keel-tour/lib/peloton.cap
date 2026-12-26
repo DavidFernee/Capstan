@@ -20,13 +20,13 @@ Bike? bike(Tainted t){Reader r=reader_of(t);if(r.next(4)!=0x314B424B){return non
 int turn_of_(int a){int k=a*652;if(k<0){return -((524288-k)>>20);}return (k+524288)>>20;}
 int among_(List<int> l,int k,int f){return l[k]+(l[(k+1)%ROUND]-l[k])*f/1024;}
 // ---- colours ----
-struct Strip { int main;int second;int third;int shorts;int helmet;int bike;int cut; }        // cut: how the colours are laid on
-Strip strip_of(int team){List<int> t=new List<int>();
+export struct Strip { int main;int second;int third;int shorts;int helmet;int bike;int cut; }        // cut: how the colours are laid on
+export Strip strip_of(int team){List<int> t=new List<int>();
     t.push(0x14305E);t.push(0xE8E4DA);t.push(0xD8432A); t.push(0x0F6B5C);t.push(0xF2C230);t.push(0xF4F1E8); t.push(0xE9E6DF);t.push(0x1B1D22);t.push(0x2F8FCB); t.push(0xC8202F);t.push(0xF4F1E8);t.push(0x1B1D22);
     t.push(0xF08A1D);t.push(0x1D2C4E);t.push(0xF4F1E8); t.push(0x2B2E35);t.push(0xB7D334);t.push(0xE8E4DA); t.push(0x57B4D8);t.push(0xF4F1E8);t.push(0x1D2C4E); t.push(0x6A2A78);t.push(0xF0A9C2);t.push(0xF4F1E8);
     t.push(0x1F7A3A);t.push(0xF4F1E8);t.push(0x14171C); t.push(0xE7C62B);t.push(0x1B1D22);t.push(0xC8202F);
     int k=team%10*3;int shift=team/10;int a=t[k];int b=t[k+1];int c=t[k+2];if(shift==1){a=t[k+1];b=t[k+2];c=t[k];}int dark=0x14161B;if(team%3==0){dark=0x16233F;}return new Strip{main:a,second:b,third:c,shorts:dark,helmet:t[(k+shift)%30],bike:c,cut:(team*7+shift*3)%5};}
-int own_(int rgb){return (CROWDED<<24)|5|(rgb<<32);}
+export int own_(int rgb){return (CROWDED<<24)|5|(rgb<<32);}
 // What colour a jersey is at a place on the body at rest, 1/32 mm: hoops, a sash, a yoke, sides or fades.
 int jersey_(Strip t,P3 p){int y=p.y/PER_IN;int x=p.x/PER_IN;int rgb=t.main;if(t.cut==0){if(y>1210&&y<1290){rgb=t.second;}if(y>1290&&y<1312){rgb=t.third;}}else if(t.cut==1){if(y+x/2>1330){rgb=t.second;}else if(y+x/2>1300){rgb=t.third;}}else if(t.cut==2){if(m_abs(x)>125){rgb=t.second;}}else if(t.cut==3){if(y<1150){rgb=t.second;}else if(y<1176){rgb=t.third;}}else{int d=y-1250+x*7/10;if(d>-60&&d<60){rgb=t.second;}}return own_(rgb);}
 // A place kept for a guest: somebody who has said yes to being drawn, and brings their own body and bicycle as guest0_60000.kfm and the rest. It is the one who leads the bunch in seed 1. Until those files
@@ -38,7 +38,8 @@ export struct Peloton { List<Mount> cast;List<Mount> guest;P3 eye;int focal;int 
     Scene shape_(Rider a,int grade,int climb){Mount m=self.cast[(a.team*5+a.number*3)%self.cast.len()];if(a.team==GUEST_TEAM&&a.number==GUEST_NUMBER&&self.guest.len()>0){m=self.guest[0];}Strip t=strip_of(a.team);Scene s=no_scene_();int turn=a.crank&65535;int k0=turn*ROUND/65536;int f=(turn*ROUND-k0*65536)/64;int k1=(k0+1)%ROUND;int by_crank=turn/16;
         // Between the nearest two of the places round the pedals, and between sitting and standing.
         Mover b=m.rider[grade];List<int> pose=new List<int>(POSE_LONG,0);List<int> mv=b.moves;int up=a.rise;int o0=k0*POSE_LONG;int o1=k1*POSE_LONG;int o2=(ROUND+k0)*POSE_LONG;int o3=(ROUND+k1)*POSE_LONG;for(int i=0;i<POSE_LONG;i+=1){int sit=mv[o0+i]+(mv[o1+i]-mv[o0+i])*f/1024;if(up>0){int stand=mv[o2+i]+(mv[o3+i]-mv[o2+i])*f/1024;sit+=(stand-sit)*up/1000;}pose[i]=sit;}
-        Husk h=b.body;bent_too(s,h,pose,0,true,false);for(int i=0;i<s.col.len();i+=1){int c=s.col[i];if(c==(CROWDED<<24)){s.col[i]=jersey_(t,h.corner(i));}else if(c==((CROWDED<<24)|1)){s.col[i]=own_(t.shorts);}else if(c==((CROWDED<<24)|4)){s.col[i]=own_(t.helmet);}}
+        List<int> full=new List<int>();int each=b.swell.things;List<int> sw=b.swell.weights;for(int i=0;i<each;i+=1){int sit=sw[k0*each+i]+(sw[k1*each+i]-sw[k0*each+i])*f/1024;if(up>0){int stand=sw[(ROUND+k0)*each+i]+(sw[(ROUND+k1)*each+i]-sw[(ROUND+k0)*each+i])*f/1024;sit+=(stand-sit)*up/1000;}full.push(sit);}
+        Husk h=b.swell.shaped(b.body,full);bent_too(s,h,pose,0,true,false);for(int i=0;i<s.col.len();i+=1){int c=s.col[i];if(c==(CROWDED<<24)){s.col[i]=jersey_(t,h.corner(i));}else if(c==((CROWDED<<24)|1)){s.col[i]=own_(t.shorts);}else if(c==((CROWDED<<24)|4)){s.col[i]=own_(t.helmet);}}
         int n=s.col.len();Bike w=m.bike[grade];List<Part_> l=w.l;P3 hub=p3(0,0,0);P3 hub_way=p3(16384,0,0);for(int i=0;i<l.len();i+=1){if(l[i].which==CRANKS){hub=l[i].pivot;hub_way=l[i].axis;}}
         int tip=turn_of_(among_(w.tip,k0,f)*up/1000);int link=(turn*2*CHAINRING/65536)%CHAINS;P3 ahead=p3(0,0,16384);P3 left=p3(16384,0,0);
         for(int i=0;i<l.len();i+=1){Part_ q=l[i];if(q.which>=CHAIN_&&q.which!=CHAIN_+link){continue;}int by=0;if(q.which==FORE_WHEEL||q.which==HIND_WHEEL){by=(a.s*4096/WHEEL_ROUND)&4095;}if(q.which==CRANKS){by=by_crank;}
@@ -57,9 +58,12 @@ export struct Peloton { List<Mount> cast;List<Mount> guest;P3 eye;int focal;int 
             P3 f=c.r.on_way(a.s+500,a.side);P3 b=c.r.on_way(a.s-500,a.side);int flat=m_max(m_isqrt((f.x-b.x)*(f.x-b.x)+(f.z-b.z)*(f.z-b.z)),1);int climb=(f.y-b.y)*16384/flat;Scene s=self.shape_(a,grade,climb);if(s.tri.len()==0){continue;}int k=e.kind(s);self.triangles+=s.tri.len()/3;
             e.put_at(k,p3((f.x+b.x)/2,(f.y+b.y)/2,(f.z+b.z)/2),turned_to(f.x-b.x,f.z-b.z)+1024,PER_IN,a.team*EACH+a.number);self.shown+=1;}return self.shown;}
 }
+// A bicycle by itself, nobody on it, added to a shape in 1/32 mm: its middle there, and which way it faces. For the roofs of cars.
+export void bicycle_on(Scene s,Bike w,int team,P3 at_,bool back){Strip t=strip_of(team);int way_=1;if(back){way_=-1;}for(int i=0;i<w.l.len();i+=1){Part_ q=w.l[i];if(q.which>CHAIN_){continue;}int from=s.col.len();for(int k=0;k<q.h.col.len();k+=1){P3 p=q.h.corner(k);P3 g=q.h.way(k);s.pos.push(p.x*way_+at_.x);s.pos.push(p.y+at_.y);s.pos.push(p.z*way_+at_.z);P3 u=p_unit(p3(g.x*way_,g.y,g.z*way_));s.nor.push(u.x);s.nor.push(u.y);s.nor.push(u.z);int c=q.h.col[k];if(c==(CROWDED<<24)){c=own_(t.bike);}s.col.push(c);s.tex.push(0);}
+        for(int k=0;k<q.h.tri.len();k+=1){int d=q.h.tri[k];s.tri.push(from+(d&2097151));s.tri.push(from+((d>>21)&2097151));s.tri.push(from+((d>>42)&2097151));}}}
 const int WHEEL_ROUND=2105;
 // About an axis, 1/4096 of a turn, the way a wheel goes that rolls towards +z when the axis is +x.
-P3 spun_(P3 p,P3 k,int by){int c=m_cos(by);int s=m_sin(by);int d=(p.x*k.x+p.y*k.y+p.z*k.z)/16384*(16384-c)/16384;return p3((p.x*c+((k.y*p.z-k.z*p.y)/16384)*s)/16384+k.x*d/16384,(p.y*c+((k.z*p.x-k.x*p.z)/16384)*s)/16384+k.y*d/16384,(p.z*c+((k.x*p.y-k.y*p.x)/16384)*s)/16384+k.z*d/16384);}
+export P3 spun_(P3 p,P3 k,int by){int c=m_cos(by);int s=m_sin(by);int d=(p.x*k.x+p.y*k.y+p.z*k.z)/16384*(16384-c)/16384;return p3((p.x*c+((k.y*p.z-k.z*p.y)/16384)*s)/16384+k.x*d/16384,(p.y*c+((k.z*p.x-k.x*p.z)/16384)*s)/16384+k.y*d/16384,(p.z*c+((k.x*p.y-k.y*p.x)/16384)*s)/16384+k.z*d/16384);}
 export Peloton peloton(Directory here){return new Peloton{cast:mounts_(here,"man",RIDERS),guest:mounts_(here,"guest",1),eye:p3(0,0,0),focal:600,shown:0,triangles:0};}
 // Every rider of that name whose files are all there: man0, man1 and on, or guest0.
 List<Mount> mounts_(Directory here,string name,int most){List<Mount> l=new List<Mount>();for(int i=0;i<most;i+=1){Mount m=new Mount{rider:new List<Mover>(),bike:new List<Bike>()};for(int g=0;g<GRADES;g+=1){int size_=60000;if(g==1){size_=8000;}if(g==2){size_=1000;}
