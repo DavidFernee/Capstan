@@ -1,0 +1,581 @@
+// First Solo's display. From outside the aircraft it is the instruments: how fast, how high,
+// which way up, where she is really going. From the seat the cockpit has those, so only what
+// the cockpit cannot say is written: the next ring, how the flight is going, what to do.
+//
+// The marks are the plain ones any light aircraft's screen has, drawn afresh. They follow no
+// real aircraft's symbols.
+
+export const int SOLO_CALM = 0;
+export const int SOLO_MODE = 1;             // 0 nothing, 1 from the seat, 2 from outside
+export const int SOLO_SPEED = 2;            // 1/256 of a knot
+export const int SOLO_HIGH = 3;             // 1/256 of a foot
+export const int SOLO_CLIMB = 4;            // feet a minute
+export const int SOLO_NOSE = 5;             // 65536 to a turn
+export const int SOLO_BANK = 6;
+export const int SOLO_WAY = 7;
+export const int SOLO_LEVER = 8;            // 0 to 1000
+export const int SOLO_POWER = 9;
+export const int SOLO_FLAPS = 10;
+export const int SOLO_WHEELS = 11;          // 0 up to 1000 down
+export const int SOLO_BRAKE = 12;
+export const int SOLO_STALLED = 13;
+export const int SOLO_RINGS = 14;
+export const int SOLO_RING = 15;            // the one ahead, from 0
+export const int SOLO_CLEAN = 16;
+export const int SOLO_NEAR = 17;
+export const int SOLO_POINTS = 18;
+export const int SOLO_RING_X = 19;          // from the middle, sixteenths of a device pixel
+export const int SOLO_RING_Y = 20;
+export const int SOLO_RING_BEHIND = 21;
+export const int SOLO_RING_FAR = 22;        // metres; -1 when there is none
+export const int SOLO_PATH_X = 23;          // where she is going
+export const int SOLO_PATH_Y = 24;
+export const int SOLO_PATH = 25;            // 1 when there is one to show
+export const int SOLO_STICK_X = 26;
+export const int SOLO_STICK_Y = 27;
+export const int SOLO_PRESSED = 28;
+export const int SOLO_PAUSED = 29;
+export const int SOLO_SILENT = 30;
+export const int SOLO_HANDS = 31;           // 1 if the player is flying, not watching
+export const int SOLO_FLOOR = 32;           // feet above the ground under her
+const int SLOTS = 33;
+
+export const int SOLO_SAYS = 0;             // what to do now
+
+export const int BUTTON_VIEW = 1;
+export const int BUTTON_SOUND = 2;
+export const int BUTTON_PAUSE = 3;
+export const int BUTTON_POWER = 4;
+export const int BUTTON_WHEELS = 5;
+export const int BUTTON_FLAPS = 6;
+export const int BUTTON_BRAKE = 7;
+export const int BUTTON_STICK = 8;
+
+const int CHALK = 0xF7F5EE;
+const int MIST = 0xC3D0D6;
+const int FLAME = 0xFF9238;
+const int LEAF = 0x7BE495;
+const int ALARM = 0xFF4B36;
+
+const int MOST_RINGS = 24;
+const int AHEAD = 0;
+const int MISSED = 1;
+const int BRUSHED = 2;
+const int THROUGH = 3;
+
+export struct Display {
+    Hud h;
+    Face figure;
+    Face body;
+    Face name;
+    Face small;
+    List<int> v;
+    Said says;
+    Spring talk;
+    Spring speed;
+    Spring high;
+    Spring climb;
+    Spring points;              // 1/256
+    Spots spots;
+    List<int> rings;
+    int ring;
+    int clean;
+    int near;
+    int ring_for;               // steps since the last was passed
+    int last;                   // and how
+}
+
+export Display? display_open(int w, int h, int dens, int l, int t, int r, int b, bool touch, Tainted heavy, Tainted plain) {
+    if (let strong = font_load(heavy)) {
+        if (let light = font_load(plain)) {
+            Hud d = new_hud(w, h, dens, l, t, r, b, touch);
+            Display o = new Display{h: d, figure: hud_face(d, strong, 23, true), body: hud_face(d, light, 19, true), name: hud_face(d, strong, 15, true), small: hud_face(d, light, 13, true),
+                v: new List<int>(SLOTS, 0), says: no_words(), talk: spring(0, 16, 64), speed: spring(0, 40, 100), high: spring(0, 40, 100), climb: spring(0, 10, 60), points: spring(0, 6, 44), spots: no_spots(), rings: new List<int>(MOST_RINGS, AHEAD), ring: 0, clean: 0, near: 0, ring_for: 1000, last: AHEAD};
+            o.v[SOLO_RING_FAR] = -1;
+            lay_spots(o);
+            return o;
+        }
+    }
+    return none;
+}
+
+export Hud display_hud(Display o) { return o.h; }
+
+export Spots display_spots(Display o) { return o.spots; }
+
+bool narrow(Display o) { return o.h.right - o.h.left < o.h.px(620); }
+
+void lay_spots(Display o) {
+    Hud h = o.h;
+    Spots s = o.spots;
+    s.n = 0;
+    corner(h, s, BUTTON_VIEW, 3);
+    if (!h.touch) { return; }
+    int e = h.px(20);
+    int y = h.bottom - e;
+    s.add(BUTTON_POWER, h.left + e, y - h.px(178), h.px(58), h.px(178));
+    int x = h.left + e + h.px(70);
+    s.add(BUTTON_WHEELS, x, y - h.px(164), h.px(80), h.px(48));
+    s.add(BUTTON_FLAPS, x, y - h.px(106), h.px(80), h.px(48));
+    s.add(BUTTON_BRAKE, x, y - h.px(48), h.px(80), h.px(48));
+    s.add(BUTTON_STICK, h.right - e - h.px(148), y - h.px(148), h.px(148), h.px(148));
+}
+
+void afresh(Display o) {
+    for (int i = 0; i < MOST_RINGS; i += 1) { o.rings[i] = AHEAD; }
+    o.ring = 0;
+    o.clean = 0;
+    o.near = 0;
+    o.ring_for = 1000;
+    o.points.set(0);
+}
+
+export void display_tell(Display o, int slot, int value) {
+    if (slot < 0 || slot >= SLOTS) { return; }
+    o.v[slot] = value;
+    if (slot == SOLO_CALM) { o.h.calm = value != 0; }
+    if (slot == SOLO_POINTS) { o.points.to = value * 256; }
+    // A jump is a new flight, not a dive.
+    if (slot == SOLO_SPEED) {
+        o.speed.to = value;
+        if (int_abs(value - o.speed.at) > 20 * 256) { o.speed.set(value); }
+    }
+    if (slot == SOLO_HIGH) {
+        o.high.to = value;
+        if (int_abs(value - o.high.at) > 300 * 256) { o.high.set(value); }
+    }
+    if (slot == SOLO_CLIMB) { o.climb.to = value; }
+}
+
+export void display_word(Display o, int slot, string words) {
+    if (slot != SOLO_SAYS) { return; }
+    if (words.len() == 0) { o.talk.to = 0; } else {
+        o.talk.to = 256;
+        if (o.says.say(words)) { o.talk.at = int_min(o.talk.at, 120); }
+    }
+}
+
+export void display_step(Display o) {
+    Hud h = o.h;
+    h.tick += 1;
+    o.says.step();
+    o.talk.step();
+    o.speed.step();
+    o.high.step();
+    o.climb.step();
+    o.points.step();
+    o.ring_for = int_min(o.ring_for + 1, 1000);
+    int now = o.v[SOLO_RING];
+    if (now < o.ring) { afresh(o); }
+    // The game counts; which ring was which is worked out as each goes by.
+    while (o.ring < now) {
+        int how = MISSED;
+        if (o.v[SOLO_CLEAN] > o.clean) {
+            how = THROUGH;
+            o.clean += 1;
+        } else if (o.v[SOLO_NEAR] > o.near) {
+            how = BRUSHED;
+            o.near += 1;
+        }
+        if (o.ring < MOST_RINGS) { o.rings[o.ring] = how; }
+        o.last = how;
+        o.ring_for = 0;
+        o.ring += 1;
+    }
+}
+
+export void display_frame(Display o) {
+    Hud h = o.h;
+    h.begin();
+    if (o.v[SOLO_MODE] == 0) { return; }
+    bool outside = o.v[SOLO_MODE] == 2;
+    ring_mark(o);
+    if (outside) { path(o); }
+    if (outside || h.touch) { tapes(o); }
+    if (outside) { level(o); }
+    if (!h.touch && outside) { state(o); }
+    if (h.touch && o.v[SOLO_HANDS] != 0) { thumbs(o); }
+    course(o);
+    stall(o);
+    talk(o);
+    int go = ICON_PAUSE;
+    if (o.v[SOLO_PAUSED] != 0) { go = ICON_GO; }
+    int loud = ICON_SOUND;
+    if (o.v[SOLO_SILENT] != 0) { loud = ICON_SILENT; }
+    icon(h, o.spots, BUTTON_VIEW, ICON_VIEW, CHALK);
+    icon(h, o.spots, BUTTON_SOUND, loud, CHALK);
+    icon(h, o.spots, BUTTON_PAUSE, go, CHALK);
+}
+
+// ---- in the world ---------------------------------------------------------------------------
+
+void ring_mark(Display o) {
+    Hud h = o.h;
+    int far = o.v[SOLO_RING_FAR];
+    if (far < 0) { return; }
+    int rx = h.w / 2 - h.px(60);
+    int ry = h.h / 2 - h.px(150);
+    if (!narrow(o)) { rx = int_min(rx, h.w * 23 / 100); } else { rx = h.w / 2 - h.px(86); }
+    ry = int_max(ry, h.px(70));
+    keep_in_sight(h, o.v[SOLO_RING_X], o.v[SOLO_RING_Y], o.v[SOLO_RING_BEHIND] != 0, rx, ry);
+    int x = h.w / 2 + h.spare[0];
+    int y = h.h / 2 + h.spare[1];
+    int way = h.spare[2];
+    int n = 0;
+    if (h.spare[3] == 0) {
+        // the ring itself is big enough to see when it is near
+        int a = clamp((far - 350) * 255 / 500, 0, 255);
+        int r = h.px(17);
+        for (int k = 0; k < 4; k += 1) { h.ring(x, y, r, h.px(2), k * 16384 + 4096, 8192, FLAME, a); }
+        n = distance_words(h, far);
+        h.run(o.small, h.spare, 0, n, x, y + r + h.px(19), MIDDLE, 0, CHALK, a);
+        return;
+    }
+    int s = sin16(way);
+    int c = cos16(way);
+    int d = h.px(15);
+    int wide = h.px(11);
+    h.tri(x + s * d / 65536, y - c * d / 65536, x - s * d / 131072 + c * wide / 65536, y + c * d / 131072 + s * wide / 65536, x - s * d / 131072 - c * wide / 65536, y + c * d / 131072 - s * wide / 65536, FLAME, 255);
+    n = distance_words(h, far);
+    // inside the arrow, so that it never leaves the screen
+    h.run(o.small, h.spare, 0, n, x - s * h.px(34) / 65536, y + c * h.px(26) / 65536 + o.small.cap / 2, MIDDLE, 0, CHALK, 240);
+}
+
+// Where she is really going, which is not where her nose points.
+void path(Display o) {
+    Hud h = o.h;
+    if (o.v[SOLO_PATH] == 0) { return; }
+    int x = h.w / 2 + clamp(o.v[SOLO_PATH_X], -h.w, h.w);
+    int y = h.h / 2 + clamp(o.v[SOLO_PATH_Y], -h.h, h.h);
+    int r = h.px(6);
+    h.ring(x, y, r, h.px(2), 0, 65536, CHALK, 235);
+    h.line(x - r - h.px(9), y, x - r, y, h.px(2), CHALK, 235);
+    h.line(x + r, y, x + r + h.px(9), y, h.px(2), CHALK, 235);
+    h.line(x, y - r - h.px(6), x, y - r, h.px(2), CHALK, 235);
+}
+
+// ---- tapes ------------------------------------------------------------------------------------
+
+// v: 1/256 of a unit. each: units between marks; every `big`th has its figure. space: DOT to a mark.
+void tape(Display o, int x, int y, int tall, int v, int each, int big, int space, bool right) {
+    Hud h = o.h;
+    int side = 1;
+    if (right) { side = -1; }
+    int wide = h.px(60);
+    int left = x;
+    if (right) { left = x - wide; }
+    h.shade(left + h.px(8), y - tall / 2 + h.px(20), wide - h.px(16), tall - h.px(40), h.px(40), 80);
+    h.within(left - h.px(4), y - tall / 2, wide + h.px(8), tall, 0, tall / 5);
+    int inner = x + side * wide;                    // the edge towards the middle carries the marks
+    int first = (v / 256 / each) - tall / space / 2 - 1;
+    for (int k = first; k <= first + tall / space + 3; k += 1) {
+        if (k < 0) { continue; }
+        int at = y - (k * each * 256 - v) / 16 * space / (each * 16);
+        int long_ = h.px(6);
+        if (k % big == 0) {
+            long_ = h.px(11);
+            int n = h.figures(k * each, 1, 0);
+            if (int_abs(at - y) > h.px(20)) {
+                int from = inner - side * h.px(17);
+                int how = LEFT;
+                if (side > 0) { how = RIGHT; }
+                h.run(o.small, h.spare, 0, n, from, at + o.small.cap / 2, how, 0, CHALK, 245);
+            }
+        }
+        h.line(inner - side * long_, at, inner, at, h.px(2), CHALK, 220);
+    }
+    h.whole();
+}
+
+void window(Display o, int x, int y, int v, int each, int places, bool right) {
+    Hud h = o.h;
+    int w = o.figure.digit * places + h.px(16);
+    int tall = h.px(34);
+    int left = x;
+    int tip = x + w;
+    int side = 1;
+    if (right) {
+        left = x - w;
+        tip = x - w;
+        side = -1;
+    }
+    h.box(left, y - tall / 2, w, tall, h.px(5), 0x0B151C, 225);
+    int was = h.halo;
+    h.halo = 0;
+    h.frame(left, y - tall / 2, w, tall, h.px(5), h.px(2), CHALK, 235);
+    h.tri(tip, y - h.px(7), tip, y + h.px(7), tip + side * h.px(9), y, CHALK, 235);
+    h.counter(o.figure, v / each, each, places, left + w - h.px(8), y + o.figure.cap / 2, tall - h.px(4), CHALK, 255);
+    h.halo = was;
+}
+
+void tapes(Display o) {
+    Hud h = o.h;
+    int out = int_min(h.w * 34 / 100, h.px(430));
+    int y = h.h / 2;
+    int tall = int_min(h.px(270), h.h * 48 / 100);
+    if (narrow(o)) {
+        out = h.w / 2 - h.px(8) - h.left;
+        y = h.h * 43 / 100;
+        tall = h.px(220);
+    } else if (h.touch) {
+        out = h.w / 2 - h.left - h.px(14);
+        y = h.h * 32 / 100;
+        tall = h.h * 30 / 100;
+    }
+    int l = h.w / 2 - out;
+    int r = h.w / 2 + out;
+    tape(o, l, y, tall, int_max(o.speed.at, 0), 10, 2, h.px(26), false);
+    window(o, l, y, int_max(o.speed.at, 0), 1, 3, false);
+    tape(o, r, y, tall, int_max(o.high.at, 0), 100, 2, h.px(26), true);
+    // up or down, and how fast: a bar that grows from the height's line
+    int rise = clamp(o.climb.at, -2500, 2500) * (tall / 2) / 2500;
+    int bx = r + h.px(5);
+    if (int_abs(rise) > h.px(2)) {
+        int ink = LEAF;
+        if (rise < 0) { ink = FLAME; }
+        h.line(bx, y, bx, y - rise, h.px(4), ink, 240);
+    }
+    window(o, r, y, int_max(o.high.at, 0), 20, 4, true);
+    int under = y + tall / 2 + h.px(18);
+    h.words(o.small, "knots", l + h.px(4), under, LEFT, 0, MIST, 240);
+    h.words(o.small, "feet", r - h.px(4), under, RIGHT, 0, MIST, 240);
+    int floor = o.v[SOLO_FLOOR];
+    if (floor < 400 && o.v[SOLO_HIGH] / 256 > floor + 30) {
+        int n = h.figures(int_max(floor, 0), 1, 0);
+        h.run(o.name, h.spare, 0, n, r - h.px(4), under + h.px(20), RIGHT, 0, FLAME, 255);
+    }
+}
+
+// Which way up she is: a horizon in a small round window, and the lean along its top.
+void level(Display o) {
+    Hud h = o.h;
+    int r = h.px(50);
+    int x = h.w / 2;
+    int y = h.bottom - r - h.px(26);
+    if (h.touch) {
+        r = h.px(38);
+        y = h.bottom - r - h.px(30);
+        if (narrow(o)) { y = h.bottom - h.px(214) - r; }
+    }
+    int bank = o.v[SOLO_BANK];
+    h.disc(x, y, r, 0x0B151C, 110);
+    int was = h.halo;
+    h.halo = 0;
+    for (int d = -6; d <= 6; d += 1) {
+        int t = d * 1820;
+        int out = r + h.px(5);
+        int wide = h.px(1) * 3 / 2;
+        if (d % 3 == 0) {
+            out = r + h.px(9);
+            wide = h.px(2);
+        }
+        h.halo = was;
+        h.line(x + sin16(t) * r / 65536, y - cos16(t) * r / 65536, x + sin16(t) * out / 65536, y - cos16(t) * out / 65536, wide, CHALK, 210);
+    }
+    // the sky's side of the pointer turns with the world
+    int s = sin16(-bank);
+    int c = cos16(-bank);
+    int up = clamp(o.v[SOLO_NOSE] * h.px(100) / 8192, -r * 7 / 10, r * 7 / 10);
+    // the horizon: a line across the window, lowered as the nose goes up
+    int mx = x - s * up / 65536;
+    int my = y + c * up / 65536;
+    int half = isqrt(int_max(r / DOT * (r / DOT) - up / DOT * (up / DOT), 1)) * DOT - h.px(2);
+    h.line(mx - c * half / 65536, my - s * half / 65536, mx + c * half / 65536, my + s * half / 65536, h.px(2), CHALK, 245);
+    int px_ = x + s * (r - h.px(2)) / 65536;
+    int py = y - c * (r - h.px(2)) / 65536;
+    h.tri(px_, py, px_ - s * h.px(9) / 65536 + c * h.px(5) / 65536, py + c * h.px(9) / 65536 + s * h.px(5) / 65536, px_ - s * h.px(9) / 65536 - c * h.px(5) / 65536, py + c * h.px(9) / 65536 - s * h.px(5) / 65536, FLAME, 255);
+    // herself
+    h.line(x - h.px(26), y, x - h.px(9), y, h.px(3), FLAME, 255);
+    h.line(x + h.px(9), y, x + h.px(26), y, h.px(3), FLAME, 255);
+    h.disc(x, y, h.px(2), FLAME, 255);
+}
+
+// ---- what is down, and what is on ---------------------------------------------------------------
+
+int wheel_ink(Display o) {
+    int g = o.v[SOLO_WHEELS];
+    if (g >= 990) { return LEAF; }
+    if (g > 10) { return FLAME; }
+    return MIST;
+}
+
+// Three lights, as the wheels are.
+void lights(Display o, int x, int y) {
+    Hud h = o.h;
+    int g = o.v[SOLO_WHEELS];
+    int ink = wheel_ink(o);
+    for (int k = -1; k <= 1; k += 1) {
+        int up = 0;
+        if (k == 0) { up = h.px(5); }
+        if (g > 10) {
+            int a = 255;
+            if (g < 990) { a = breathing(h, 30, 110, 255); }
+            h.disc(x + k * h.px(12), y - up, h.px(4), ink, a);
+        } else { h.ring(x + k * h.px(12), y - up, h.px(4), h.px(1) * 3 / 2, 0, 65536, ink, 170); }
+    }
+}
+
+// The back of the wing, let down by as much as the flaps are.
+void wing(Display o, int x, int y) {
+    Hud h = o.h;
+    int f = o.v[SOLO_FLAPS];
+    int ink = MIST;
+    if (f > 10) { ink = LEAF; }
+    int t = f * 7300 / 1000;
+    h.line(x - h.px(16), y, x + h.px(3), y, h.px(5), MIST, 220);
+    h.line(x + h.px(6), y, x + h.px(6) + cos16(t) * h.px(12) / 65536, y + sin16(t) * h.px(12) / 65536, h.px(4), ink, 250);
+}
+
+void state(Display o) {
+    Hud h = o.h;
+    int x = h.left + h.px(28);
+    int y = h.bottom - h.px(26);
+    int tall = h.px(96);
+    int p = clamp(o.v[SOLO_LEVER], 0, 1000);
+    int q = clamp(o.v[SOLO_POWER], 0, 1000);
+    h.box(x, y - tall, h.px(10), tall, h.px(3), 0x0B151C, 150);
+    int was = h.halo;
+    h.halo = 0;
+    h.box(x, y - tall * q / 1000, h.px(10), int_max(tall * q / 1000, h.px(1)), h.px(3), FLAME, 250);
+    h.halo = was;
+    // the lever, which the engine follows
+    h.line(x - h.px(4), y - tall * p / 1000, x + h.px(14), y - tall * p / 1000, h.px(3), CHALK, 255);
+    h.words(o.small, "Power", x - h.px(4), y - tall - h.px(12), LEFT, 0, MIST, 240);
+    int c = x + h.px(64);
+    lights(o, c, y - h.px(68));
+    h.words(o.small, "Wheels", c, y - h.px(44), MIDDLE, 0, wheel_ink(o), 240);
+    wing(o, c, y - h.px(24));
+    int ink = MIST;
+    if (o.v[SOLO_FLAPS] > 10) { ink = LEAF; }
+    h.words(o.small, "Flaps", c, y, MIDDLE, 0, ink, 240);
+    if (o.v[SOLO_BRAKE] != 0) { h.words(o.name, "Brakes", c + h.px(62), y, MIDDLE, 0, FLAME, 255); }
+}
+
+// ---- how the flight is going -----------------------------------------------------------------------
+
+void course(Display o) {
+    Hud h = o.h;
+    int points = (o.points.at + 128) / 256;
+    int px_ = h.left + h.px(20);
+    int py = h.top + h.px(40);
+    int w = h.number(o.figure, points, 1, px_, py, LEFT, CHALK, 255);
+    h.words(o.small, "points", px_ + w + h.px(8), py, LEFT, 0, MIST, 240);
+    int n = int_min(o.v[SOLO_RINGS], MOST_RINGS);
+    if (n < 1) { return; }
+    int each = h.px(23);
+    if (narrow(o)) { each = int_min(each, (h.right - h.left - h.px(40)) / n); }
+    int x = h.w / 2 - each * (n - 1) / 2;
+    int y = h.top + h.px(33);
+    if (narrow(o)) { y = h.top + h.px(82); }
+    for (int i = 0; i < n; i += 1) {
+        int at = x + i * each;
+        int how = o.rings[i];
+        int r = h.px(7);
+        if (i == o.ring - 1 && o.ring_for < 30) { r += h.px(5) * (256 - ease_out(0, 30, o.ring_for)) / 256; }
+        if (i == o.ring) {
+            h.ring(at, y, r + h.px(2), h.px(3), 0, 65536, FLAME, breathing(h, 80, 170, 255));
+        } else if (how == THROUGH) {
+            h.ring(at, y, r, h.px(3), 0, 65536, LEAF, 255);
+            h.disc(at, y, h.px(3), LEAF, 255);
+        } else if (how == BRUSHED) {
+            h.ring(at, y, r, h.px(3), 0, 65536, LEAF, 255);
+        } else if (how == MISSED) {
+            h.line(at - h.px(4), y - h.px(4), at + h.px(4), y + h.px(4), h.px(2), MIST, 200);
+            h.line(at - h.px(4), y + h.px(4), at + h.px(4), y - h.px(4), h.px(2), MIST, 200);
+        } else { h.ring(at, y, h.px(6), h.px(1) * 3 / 2, 0, 65536, CHALK, 150); }
+    }
+    if (o.ring_for < 110 && o.ring > 0) {
+        h.strong = shown_for(o.ring_for, 110);
+        string word = "Through the middle";
+        int ink = LEAF;
+        if (o.last == BRUSHED) { word = "Close enough"; }
+        if (o.last == MISSED) {
+            word = "Missed that one";
+            ink = MIST;
+        }
+        h.words(o.name, word, h.w / 2, h.h * 34 / 100, MIDDLE, 0, ink, 255);
+        h.strong = 256;
+    }
+}
+
+void stall(Display o) {
+    Hud h = o.h;
+    if (o.v[SOLO_STALLED] == 0) { return; }
+    int x = h.w / 2;
+    int y = h.h * 40 / 100;
+    int a = breathing(h, 30, 150, 255);
+    int half = h.px(58);
+    h.box(x - half, y - h.px(17), half * 2, h.px(34), h.px(5), ALARM, a);
+    int was = h.halo;
+    h.halo = 0;
+    h.words(o.figure, "Stall", x, y + o.figure.cap / 2, MIDDLE, 0, 0x200603, 255);
+    h.halo = was;
+}
+
+void talk(Display o) {
+    Hud h = o.h;
+    int a = clamp(o.talk.at, 0, 256);
+    if (a < 5 || o.says.n == 0) { return; }
+    int x = h.w / 2;
+    int y = h.top + h.px(82);
+    int most = int_min(h.px(560), h.right - h.left - h.px(40));
+    if (narrow(o)) { y = h.top + h.px(124); } else { most = int_min(most, h.w * 60 / 100); }
+    if (h.touch && !narrow(o)) { y = h.top + h.px(74); }
+    int room = h.even_room(o.body, o.name, o.says, most);
+    int lead = o.body.size * DOT * 142 / 100;
+    int lines = h.lay(o.body, o.name, o.says, room, 0, 0, LEFT, lead, 0, 0, 0);
+    int w = h.spare[0];
+    h.strong = a;
+    h.shade(x - w / 2 + h.px(20), y - h.px(10), w - h.px(40), lead * (lines - 1) + h.px(6), h.px(70), 130);
+    h.lay(o.body, o.name, o.says, room, x, y, MIDDLE, lead, CHALK, FLAME, 255);
+    h.strong = 256;
+}
+
+// ---- thumbs ------------------------------------------------------------------------------------------
+
+bool held(Display o, int id) { return ((o.v[SOLO_PRESSED] >> id) & 1) == 1; }
+
+void thumbs(Display o) {
+    Hud h = o.h;
+    Spots s = o.spots;
+    int was = h.halo;
+    int i = s.find(BUTTON_POWER);
+    if (i >= 0) {
+        int x = s.at[i + 1];
+        int y = s.at[i + 2];
+        int w = s.at[i + 3];
+        int t = s.at[i + 4];
+        int run = t - h.px(34);
+        int foot = y + t - h.px(8);
+        h.halo = 0;
+        h.box(x, y, w, t, h.px(9), 0x0B151C, 130);
+        h.frame(x, y, w, t, h.px(9), h.px(2), CHALK, 110);
+        h.box(x + h.px(7), foot - run * clamp(o.v[SOLO_POWER], 0, 1000) / 1000, w - h.px(14), int_max(run * clamp(o.v[SOLO_POWER], 0, 1000) / 1000, h.px(2)), h.px(4), FLAME, 215);
+        int at = foot - run * clamp(o.v[SOLO_LEVER], 0, 1000) / 1000;
+        h.line(x + h.px(5), at, x + w - h.px(5), at, h.px(5), CHALK, 255);
+        h.words(o.small, "Power", x + w / 2, y + h.px(18), MIDDLE, 0, CHALK, 255);
+        h.halo = was;
+    }
+    pad_box(h, s, BUTTON_WHEELS, o.name, "Wheels", wheel_ink(o), 0x0B151C, held(o, BUTTON_WHEELS), 255);
+    int ink = MIST;
+    if (o.v[SOLO_FLAPS] > 10) { ink = LEAF; }
+    pad_box(h, s, BUTTON_FLAPS, o.name, "Flaps", ink, 0x0B151C, held(o, BUTTON_FLAPS), 255);
+    pad_box(h, s, BUTTON_BRAKE, o.name, "Brake", CHALK, 0x0B151C, o.v[SOLO_BRAKE] != 0, 235);
+    i = s.find(BUTTON_STICK);
+    if (i >= 0) {
+        int r = s.at[i + 3] / 2;
+        int x = s.at[i + 1] + r;
+        int y = s.at[i + 2] + r;
+        h.halo = 0;
+        h.disc(x, y, r, 0x0B151C, 105);
+        h.ring(x, y, r - h.px(1), h.px(2), 0, 65536, CHALK, 120);
+        for (int k = 0; k < 4; k += 1) {
+            int t = k * 16384;
+            int out = r - h.px(12);
+            int in_ = r - h.px(20);
+            h.line(x + sin16(t) * in_ / 65536, y - cos16(t) * in_ / 65536, x + sin16(t) * out / 65536, y - cos16(t) * out / 65536, h.px(2), CHALK, 150);
+        }
+        h.disc(x + o.v[SOLO_STICK_X] * h.px(45) / 1000, y + o.v[SOLO_STICK_Y] * h.px(45) / 1000, h.px(29), CHALK, 205);
+        h.halo = was;
+    }
+}

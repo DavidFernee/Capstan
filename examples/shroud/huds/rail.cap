@@ -1,0 +1,519 @@
+// Flinders Street to Hawthorn's display: what a driver has to keep in mind at once. How fast
+// and how fast is allowed; what the next signal says and how far off it is; where the next
+// stop is, and, as the platform comes, where the train will come to rest if nothing changes.
+
+export const int RAIL_CALM = 0;
+export const int RAIL_MODE = 1;             // 0 nothing, 1 from the cab, 2 from outside
+export const int RAIL_SPEED = 2;            // 1/256 km/h
+export const int RAIL_LIMIT = 3;            // km/h
+export const int RAIL_NEXT_LIMIT = 4;       // 0 when it does not change
+export const int RAIL_NEXT_FAR = 5;         // metres to it
+export const int RAIL_SIGNAL = 6;           // 0 red, 1 yellow, 2 green, -1 none
+export const int RAIL_SIGNAL_FAR = 7;
+export const int RAIL_HANDLE = 8;           // -1000 brake to 1000 power; -2000 emergency
+export const int RAIL_WORK = 9;             // what the train is really doing, the same way
+export const int RAIL_LEFT = 10;            // centimetres to the mark
+export const int RAIL_REST = 11;            // centimetres from the mark to where she will stop: under nought is short
+export const int RAIL_STOPPING = 12;        // 1 while the platform is near
+export const int RAIL_LATE = 13;            // seconds late; early is under nought
+export const int RAIL_CLOCK = 14;           // seconds since midnight
+export const int RAIL_DUE = 15;             // seconds since midnight: due, or leaves
+export const int RAIL_STOPS = 16;
+export const int RAIL_NEXT = 17;            // which stop is next, from 0
+export const int RAIL_ALONG = 18;           // how far from the stop before to the next, 0 to 1000
+export const int RAIL_STOOD = 19;           // 1 while standing at it
+export const int RAIL_DOORS = 20;           // 0 nothing to do, 1 open them, 2 shut them
+export const int RAIL_OPEN = 21;            // 1 while they are open
+export const int RAIL_HANDS = 22;           // 1 if the player is driving
+export const int RAIL_PRESSED = 23;
+export const int RAIL_PAUSED = 24;
+export const int RAIL_SILENT = 25;
+export const int RAIL_SLIP = 26;
+const int SLOTS = 27;
+
+export const int RAIL_SAYS = 0;
+export const int RAIL_STOP = 1;             // the next stop's name
+
+export const int BUTTON_VIEW = 1;
+export const int BUTTON_SOUND = 2;
+export const int BUTTON_PAUSE = 3;
+export const int BUTTON_MENU = 4;
+export const int BUTTON_HANDLE = 5;
+export const int BUTTON_DOORS = 6;
+export const int BUTTON_HORN = 7;
+export const int BUTTON_STOP = 8;
+
+const int CHALK = 0xF6F7F4;
+const int MIST = 0xBBC8CE;
+const int GOLD = 0xF9C22E;
+const int GO = 0x3FE08A;
+const int HALT = 0xFF4632;
+const int WARN = 0xFF8A78;                  // the same said in small letters, light enough to read
+const int INK = 0x0A151D;
+
+const int MOST = 120;                       // the dial's end, km/h
+const int FROM = -21845;                    // a third of a turn either side of straight up
+const int SWEEP = 43690;
+
+export struct Display {
+    Hud h;
+    Face figure;
+    Face head;
+    Face body;
+    Face small;
+    List<int> v;
+    Said says;
+    Said stop;
+    Spring talk;
+    Spring speed;
+    Spring work;
+    Spring grip;
+    Spring limit;               // 1/256 km/h, so that the mark slides
+    Spring rest;
+    Spring near;                // 0 to 256: the stopping gauge is there
+    Spots spots;
+    int lit_for;                // steps since the signal changed
+    int limit_for;
+}
+
+export Display? display_open(int w, int h, int dens, int l, int t, int r, int b, bool touch, Tainted heavy, Tainted plain) {
+    if (let strong = font_load(heavy)) {
+        if (let light = font_load(plain)) {
+            Hud d = new_hud(w, h, dens, l, t, r, b, touch);
+            Display o = new Display{h: d, figure: hud_face(d, strong, 54, false), head: hud_face(d, strong, 27, true), body: hud_face(d, light, 19, true), small: hud_face(d, light, 14, true),
+                v: new List<int>(SLOTS, 0), says: no_words(), stop: no_words(), talk: spring(0, 16, 64), speed: spring(0, 40, 100), work: spring(0, 16, 64), grip: spring(0, 60, 110), limit: spring(0, 20, 70), rest: spring(0, 10, 56), near: spring(0, 12, 60), spots: no_spots(), lit_for: 1000, limit_for: 1000};
+            o.v[RAIL_SIGNAL] = -1;
+            lay_spots(o);
+            return o;
+        }
+    }
+    return none;
+}
+
+export Hud display_hud(Display o) { return o.h; }
+
+export Spots display_spots(Display o) { return o.spots; }
+
+bool narrow(Display o) { return o.h.right - o.h.left < o.h.px(620); }
+
+// Half as high as it is wide, or less: a phone on its side.
+bool low(Display o) { return o.h.bottom - o.h.top < o.h.px(480); }
+
+// The same places whatever the mode: a page may hide the buttons that a watcher has no use for.
+void lay_spots(Display o) {
+    Hud h = o.h;
+    Spots s = o.spots;
+    s.n = 0;
+    corner(h, s, BUTTON_VIEW, 4);
+    int e = h.px(18);
+    int y = h.bottom - e;
+    int tall = clamp((h.bottom - h.top) * 40 / 100, h.px(180), h.px(270));
+    s.add(BUTTON_HANDLE, h.left + e, y - tall, h.px(84), tall);
+    int w = h.px(118);
+    int each = h.px(52);
+    if (narrow(o)) { w = h.px(100); }
+    s.add(BUTTON_STOP, h.right - e - w, y - each, w, each);
+    s.add(BUTTON_HORN, h.right - e - w, y - each * 2 - h.px(8), w, each);
+    s.add(BUTTON_DOORS, h.right - e - w, y - each * 3 - h.px(16), w, each);
+}
+
+export void display_tell(Display o, int slot, int value) {
+    if (slot < 0 || slot >= SLOTS) { return; }
+    int was = o.v[slot];
+    o.v[slot] = value;
+    if (slot == RAIL_CALM) { o.h.calm = value != 0; }
+    if (slot == RAIL_SPEED) { o.speed.to = value; }
+    if (slot == RAIL_WORK) { o.work.to = value; }
+    if (slot == RAIL_HANDLE) { o.grip.to = clamp(value, -1000, 1000); }
+    if (slot == RAIL_LIMIT) {
+        o.limit.to = value * 256;
+        if (was == 0) { o.limit.set(value * 256); }
+        if (was != value) { o.limit_for = 0; }
+    }
+    if (slot == RAIL_SIGNAL && was != value) { o.lit_for = 0; }
+    if (slot == RAIL_REST) { o.rest.to = clamp(value, -30000, 30000); }
+    if (slot == RAIL_STOPPING) {
+        if (value != 0) {
+            o.near.to = 256;
+            if (was == 0) { o.rest.set(o.rest.to); }
+        } else { o.near.to = 0; }
+    }
+}
+
+export void display_word(Display o, int slot, string words) {
+    if (slot == RAIL_SAYS) {
+        if (words.len() == 0) { o.talk.to = 0; } else {
+            o.talk.to = 256;
+            o.says.say(words);
+        }
+    }
+    if (slot == RAIL_STOP) { o.stop.say(words); }
+}
+
+export void display_step(Display o) {
+    o.h.tick += 1;
+    o.says.step();
+    o.stop.step();
+    o.talk.step();
+    o.speed.step();
+    o.work.step();
+    o.grip.step();
+    o.limit.step();
+    o.rest.step();
+    o.near.step();
+    o.lit_for = int_min(o.lit_for + 1, 1000);
+    o.limit_for = int_min(o.limit_for + 1, 1000);
+}
+
+export void display_frame(Display o) {
+    Hud h = o.h;
+    h.begin();
+    if (o.v[RAIL_MODE] == 0) { return; }
+    trip(o);
+    dial(o);
+    if (o.v[RAIL_HANDS] != 0) { stopping(o); }
+    handle(o);
+    buttons(o);
+    talk(o);
+}
+
+// ---- the trip -----------------------------------------------------------------------------------
+
+// h:mm:ss on the twelve-hour clock, in spare. Returns how many characters.
+int clock_words(Hud h, int seconds) {
+    int s = clamp(seconds, 0, 86399);
+    int hour = (s / 3600 + 11) % 12 + 1;
+    int n = h.figures(hour, 1, 0);
+    h.spare[n] = 0x3A;
+    n = h.figures(s / 60 % 60, 2, n + 1);
+    h.spare[n] = 0x3A;
+    return h.figures(s % 60, 2, n + 1);
+}
+
+void trip(Display o) {
+    Hud h = o.h;
+    int x = h.left + h.px(20);
+    int y = h.top + h.px(36);
+    bool slim = narrow(o);
+    if (slim) { y = h.top + h.px(84); }
+    bool stood = o.v[RAIL_STOOD] != 0;
+    int wide = h.px(290);
+    if (slim) { wide = h.right - h.left - h.px(40); }
+    h.shade(x + h.px(20), y - h.px(6), wide - h.px(60), h.px(44), h.px(80), 110);
+    int fresh = shown_for(o.stop.age, 0);
+    h.strong = fresh;
+    h.run(o.head, o.stop.cp, 0, o.stop.n, x, y, LEFT, 0, CHALK, 255);
+    h.strong = 256;
+    int far = int_max(o.v[RAIL_LEFT], 0) / 100;
+    if (!stood) {
+        int n = distance_words(h, far);
+        h.run(o.head, h.spare, 0, n, x + wide, y, RIGHT, 0, GOLD, 255);
+    }
+    // the line: a bead for each stop, and the train between two of them
+    int ly = y + h.px(19);
+    int count = clamp(o.v[RAIL_STOPS], 0, 12);
+    if (count > 1) {
+        int step = wide / (count - 1);
+        int next = clamp(o.v[RAIL_NEXT], 0, count - 1);
+        int at = x + next * step;
+        if (!stood && next > 0) { at = x + (next - 1) * step + step * clamp(o.v[RAIL_ALONG], 0, 1000) / 1000; }
+        h.line(x, ly, x + wide, ly, h.px(3), MIST, 120);
+        h.line(x, ly, at, ly, h.px(3), GOLD, 255);
+        for (int i = 0; i < count; i += 1) {
+            int cx = x + i * step;
+            if (i == next) {
+                h.disc(cx, ly, h.px(6), INK, 255);
+                h.ring(cx, ly, h.px(6), h.px(3), 0, 65536, GOLD, 255);
+            } else if (cx < at) { h.disc(cx, ly, h.px(4), GOLD, 255); } else { h.disc(cx, ly, h.px(4), MIST, 235); }
+        }
+        if (!stood) { h.box(at - h.px(9), ly - h.px(4), h.px(18), h.px(8), h.px(3), CHALK, 255); }
+    }
+    int ty = ly + h.px(27);
+    h.even = true;
+    int n = clock_words(h, o.v[RAIL_CLOCK]);
+    int w = h.run(o.small, h.spare, 0, n, x, ty, LEFT, 0, CHALK, 250);
+    int tx = x + w + h.px(14);
+    if (stood) { tx += h.words(o.small, "leaves ", tx, ty, LEFT, 0, MIST, 250); } else { tx += h.words(o.small, "due ", tx, ty, LEFT, 0, MIST, 250); }
+    n = clock_words(h, o.v[RAIL_DUE]);
+    h.run(o.small, h.spare, 0, n, tx, ty, LEFT, 0, CHALK, 250);
+    h.even = false;
+    int late = o.v[RAIL_LATE];
+    if (late > 2) {
+        int right = x + wide;
+        int lw = h.words(o.small, " s late", right, ty, RIGHT, 0, GOLD, 255);
+        h.number(o.small, late, 1, right - lw, ty, RIGHT, GOLD, 255);
+    } else if (!stood) { h.words(o.small, "on time", x + wide, ty, RIGHT, 0, GO, 255); }
+}
+
+// ---- how fast ---------------------------------------------------------------------------------------
+
+int around(int v) { return FROM + clamp(v, 0, MOST * 256) * SWEEP / (MOST * 256); }
+
+void spoke(Hud h, int x, int y, int in_, int out, int turn, int wide, int rgb, int a) {
+    int s = sin16(turn);
+    int c = cos16(turn);
+    h.line(x + s * in_ / 65536, y - c * in_ / 65536, x + s * out / 65536, y - c * out / 65536, wide, rgb, a);
+}
+
+// A yellow board with the limit on it, as beside the line.
+void board(Display o, Face f, int x, int y, int half, int v, int alpha) {
+    Hud h = o.h;
+    h.box(x - half, y - half, half * 2, half * 2, h.px(4), GOLD, alpha);
+    int was = h.halo;
+    h.halo = 0;
+    h.frame(x - half + h.px(2), y - half + h.px(2), half * 2 - h.px(4), half * 2 - h.px(4), h.px(3), h.px(2), 0x14140F, alpha);
+    h.number(f, v, 1, x, y + f.cap / 2, MIDDLE, 0x14140F, alpha);
+    h.halo = was;
+}
+
+void dial(Display o) {
+    Hud h = o.h;
+    int r = h.px(80);
+    int x = (h.left + h.right) / 2;
+    int y = h.bottom - h.px(22) - r;
+    if (narrow(o)) {
+        r = h.px(62);
+        x -= h.px(4);
+        y = h.bottom - h.px(38) - r;
+    } else if (low(o)) {
+        r = h.px(62);
+        y = h.bottom - h.px(8) - r;
+    }
+    int v = int_max(o.speed.at, 0);
+    int limit = o.limit.at;
+    bool over_ = v > limit + 512;
+    int was = h.halo;
+    h.disc(x, y, r + h.px(9), INK, 165);
+    h.halo = 0;
+    h.ring(x, y, r, h.px(7), FROM, SWEEP, MIST, 60);
+    // what is not allowed
+    int la = around(limit);
+    h.ring(x, y, r, h.px(7), la, FROM + SWEEP - la, HALT, 105);
+    for (int k = 0; k <= MOST; k += 20) { spoke(h, x, y, r - h.px(13), r - h.px(7), around(k * 256), h.px(2), CHALK, 190); }
+    int ink = CHALK;
+    if (over_) { ink = HALT; }
+    h.ring(x, y, r, h.px(7), FROM, around(v) - FROM, ink, 255);
+    spoke(h, x, y, r - h.px(9), r + h.px(9), la, h.px(4), GOLD, 255);
+    int next = o.v[RAIL_NEXT_LIMIT];
+    int far = o.v[RAIL_NEXT_FAR];
+    bool soon = next > 0 && next != o.v[RAIL_LIMIT] && far < 900;
+    if (soon) { spoke(h, x, y, r - h.px(7), r + h.px(8), around(next * 256), h.px(3), GOLD, breathing(h, 60, 90, 230)); }
+    h.halo = was;
+    int a = 255;
+    if (over_) { a = breathing(h, 34, 150, 255); }
+    h.number(o.figure, (v + 128) / 256, 1, x, y + o.figure.cap * 40 / 100, MIDDLE, ink, a);
+    h.words(o.small, "km/h", x, y + o.figure.cap * 40 / 100 + h.px(23), MIDDLE, 0, MIST, 245);
+    // the limit to its right, and what it will be
+    int side = r + h.px(40);
+    int bx = x + side;
+    int by = y - h.px(14);
+    int half = h.px(20);
+    if (o.limit_for < 40) { half += h.px(5) * (256 - ease_out(0, 40, o.limit_for)) / 256; }
+    if (narrow(o)) {
+        bx = x + h.px(26);
+        by = y - r - h.px(38);
+    }
+    board(o, o.body, bx, by, half, o.v[RAIL_LIMIT], 255);
+    if (soon) {
+        int sx = bx;
+        int sy = by + h.px(44);
+        if (narrow(o)) {
+            sx = bx + h.px(44);
+            sy = by + h.px(4);
+        }
+        board(o, o.small, sx, sy, h.px(14), next, 235);
+        int n = distance_words(h, far);
+        if (narrow(o)) { h.run(o.small, h.spare, 0, n, sx, sy - h.px(20), MIDDLE, 0, CHALK, 250); } else { h.run(o.small, h.spare, 0, n, sx, sy + h.px(31), MIDDLE, 0, CHALK, 250); }
+    }
+    signal(o, x, y, r);
+}
+
+// Two lights, one over the other, as the signals beside this line have them.
+void signal(Display o, int x, int y, int r) {
+    Hud h = o.h;
+    int k = o.v[RAIL_SIGNAL];
+    if (k < 0) { return; }
+    int cx = x - r - h.px(40);
+    int cy = y - h.px(12);
+    if (narrow(o)) {
+        cx = x - h.px(26);
+        cy = y - r - h.px(46);
+    }
+    int ink = GO;
+    if (k == 1) { ink = GOLD; }
+    if (k == 0) { ink = HALT; }
+    h.box(cx - h.px(13), cy - h.px(27), h.px(26), h.px(54), h.px(13), 0x070B0E, 240);
+    int was = h.halo;
+    h.halo = 0;
+    int grow = 0;
+    if (o.lit_for < 40) { grow = h.px(4) * (256 - ease_out(0, 40, o.lit_for)) / 256; }
+    int a = 255;
+    if (k == 0 && o.v[RAIL_SIGNAL_FAR] < 400) { a = breathing(h, 44, 160, 255); }
+    h.disc(cx, cy - h.px(13), h.px(9) + grow, ink, a);
+    h.disc(cx, cy + h.px(13), h.px(6), HALT, 235);
+    h.halo = was;
+    int n = distance_words(h, o.v[RAIL_SIGNAL_FAR]);
+    if (narrow(o)) { h.run(o.small, h.spare, 0, n, cx - h.px(20), cy + h.px(4), RIGHT, 0, CHALK, 245); } else { h.run(o.small, h.spare, 0, n, cx, cy + h.px(47), MIDDLE, 0, CHALK, 245); }
+}
+
+// ---- where she will stop -----------------------------------------------------------------------------
+
+// Metres to the mark along the gauge: close in, a metre is wide; far out, narrow.
+int gauge(int cm, int half) {
+    int m = isqrt(int_min(int_abs(cm), 25000) * 16);        // 632 at 250 m
+    if (cm < 0) { return -m * half / 632; }
+    return m * half / 632;
+}
+
+void stopping(Display o) {
+    Hud h = o.h;
+    int a = clamp(o.near.at, 0, 256);
+    if (a < 5) { return; }
+    h.strong = a;
+    int half = int_min(h.px(190), (h.right - h.left) / 2 - h.px(48));
+    int x = (h.left + h.right) / 2;
+    int y = h.h * 58 / 100;
+    if (low(o)) { y = h.h * 46 / 100; }
+    if (narrow(o)) { y = h.h * 52 / 100; }
+    int zero = x + half * 55 / 100;                 // the mark; past it is to the right
+    int span = half * 155 / 100;
+    h.shade(x - half + h.px(20), y - h.px(14), half * 2 - h.px(40), h.px(34), h.px(70), 120);
+    h.line(x - half, y, x + half, y, h.px(3), CHALK, 130);
+    // within three metres is good enough for the doors
+    int good = gauge(300, span);
+    h.line(zero - good, y, zero + good, y, h.px(7), GO, 255);
+    h.line(zero, y - h.px(12), zero, y + h.px(12), h.px(3), CHALK, 255);
+    int left = o.v[RAIL_LEFT];
+    int nose = clamp(zero - gauge(left, span), x - half, x + half);
+    int rest = o.rest.at;
+    int there = clamp(zero + gauge(rest, span), x - half, x + half);
+    int ink = CHALK;
+    if (rest > 300) { ink = HALT; }
+    if (rest >= -300 && rest <= 300) { ink = GO; }
+    bool moving = o.speed.at > 128;
+    if (moving && there > nose) {
+        for (int d = nose + h.px(14); d < there - h.px(4); d += h.px(9)) { h.disc(d, y, h.px(1) * 3 / 2, ink, 235); }
+        h.tri(there, y - h.px(8), there - h.px(7), y - h.px(20), there + h.px(7), y - h.px(20), ink, 255);
+    }
+    h.box(nose - h.px(20), y - h.px(6), h.px(22), h.px(12), h.px(4), CHALK, 255);
+    int ty = y + h.px(36);
+    if (rest > 300) { ink = WARN; }
+    if (moving) {
+        int m = (int_abs(rest) + 50) / 100;
+        if (m <= 3) { h.words(o.body, "Will stop on the mark", x, ty, MIDDLE, 0, GO, 255); } else {
+            int n = 0;
+            string tail = " m past the mark";
+            if (rest < 0) { tail = " m short of the mark"; }
+            n = h.figures(m, 1, 0);
+            if (m > 200) { h.words(o.body, "Brake for the platform", x, ty, MIDDLE, 0, ink, 255); } else {
+                int w = h.spread(o.body, h.spare, 0, n, 0);
+                int tw = tail_wide(o, tail);
+                int from = x - (w + tw) / 2;
+                h.run(o.body, h.spare, 0, n, from, ty, LEFT, 0, ink, 255);
+                h.words(o.body, tail, from + w, ty, LEFT, 0, ink, 255);
+            }
+        }
+    }
+    h.strong = 256;
+}
+
+int tail_wide(Display o, string s) {
+    int w = 0;
+    for (int i = 0; i < s.len(); i += 1) { w += o.h.advance(o.body, s.at(i)); }
+    return w;
+}
+
+// ---- hands ---------------------------------------------------------------------------------------------
+
+bool held(Display o, int id) { return ((o.v[RAIL_PRESSED] >> id) & 1) == 1; }
+
+void handle(Display o) {
+    Hud h = o.h;
+    int i = o.spots.find(BUTTON_HANDLE);
+    if (i < 0) { return; }
+    int x = o.spots.at[i + 1];
+    int y = o.spots.at[i + 2];
+    int w = o.spots.at[i + 3];
+    int t = o.spots.at[i + 4];
+    int was = h.halo;
+    int mid = y + t / 2;
+    int reach = t * 40 / 100;
+    int ax = x + h.px(24);
+    if (o.v[RAIL_HANDS] == 0) { h.strong = 150; }
+    h.halo = 0;
+    h.box(x, y, w, t, h.px(11), INK, 160);
+    // the notches: four of power, five of brake
+    h.line(ax, mid - reach, ax, mid - h.px(7), h.px(4), GO, 110);
+    h.line(ax, mid + h.px(7), ax, mid + reach, h.px(4), GOLD, 110);
+    for (int k = 1; k <= 4; k += 1) { h.line(x + w - h.px(20), mid - reach * k / 4, x + w - h.px(10), mid - reach * k / 4, h.px(2), GO, 200); }
+    for (int k = 1; k <= 5; k += 1) { h.line(x + w - h.px(20), mid + reach * k / 5, x + w - h.px(10), mid + reach * k / 5, h.px(2), GOLD, 200); }
+    h.line(x + w - h.px(24), mid, x + w - h.px(10), mid, h.px(2), CHALK, 235);
+    // what the train is doing about it
+    int work = clamp(o.work.at, -1000, 1000);
+    if (work > 15) { h.line(ax, mid - h.px(7), ax, mid - h.px(7) - (reach - h.px(7)) * work / 1000, h.px(8), GO, 255); }
+    if (work < -15) { h.line(ax, mid + h.px(7), ax, mid + h.px(7) - (reach - h.px(7)) * work / 1000, h.px(8), GOLD, 255); }
+    int gy = mid - reach * clamp(o.grip.at, -1000, 1000) / 1000;
+    int v = o.v[RAIL_HANDLE];
+    int ink = CHALK;
+    if (v > 20) { ink = GO; }
+    if (v < -20) { ink = GOLD; }
+    if (v <= -2000) { ink = HALT; }
+    h.halo = was;
+    h.box(x + h.px(7), gy - h.px(17), w - h.px(14), h.px(34), h.px(8), ink, 255);
+    h.halo = 0;
+    int base = gy + o.body.cap / 2;
+    int mx = x + w / 2;
+    if (v <= -2000) { h.words(o.body, "Stop", mx, base, MIDDLE, 0, INK, 255); } else if (v > 20) { h.words(o.body, "Power", mx, base, MIDDLE, 0, INK, 255); } else if (v < -20) { h.words(o.body, "Brake", mx, base, MIDDLE, 0, INK, 255); } else { h.words(o.body, "Off", mx, base, MIDDLE, 0, INK, 255); }
+    h.halo = was;
+    h.strong = 256;
+    if (o.v[RAIL_SLIP] != 0) { h.words(o.small, "Slipping", x + w / 2, y - h.px(12), MIDDLE, 0, WARN, breathing(h, 30, 140, 255)); }
+}
+
+void buttons(Display o) {
+    Hud h = o.h;
+    Spots s = o.spots;
+    Face f = o.body;
+    if (narrow(o)) { f = o.small; }
+    int go = ICON_PAUSE;
+    if (o.v[RAIL_PAUSED] != 0) { go = ICON_GO; }
+    int loud = ICON_SOUND;
+    if (o.v[RAIL_SILENT] != 0) { loud = ICON_SILENT; }
+    icon(h, s, BUTTON_VIEW, ICON_VIEW, CHALK);
+    icon(h, s, BUTTON_SOUND, loud, CHALK);
+    icon(h, s, BUTTON_PAUSE, go, CHALK);
+    icon(h, s, BUTTON_MENU, ICON_MENU, CHALK);
+    pad_box(h, s, BUTTON_HORN, f, "Horn", CHALK, INK, held(o, BUTTON_HORN), 240);
+    if (o.v[RAIL_HANDS] == 0) { return; }
+    int want = o.v[RAIL_DOORS];
+    int ink = MIST;
+    if (want != 0) { ink = GOLD; }
+    int a = 255;
+    if (want != 0) { a = breathing(h, 60, 200, 255); }
+    if (o.v[RAIL_OPEN] != 0) { pad_box(h, s, BUTTON_DOORS, f, "Shut doors", ink, INK, want != 0, a); } else { pad_box(h, s, BUTTON_DOORS, f, "Open doors", ink, INK, want != 0, a); }
+    pad_box(h, s, BUTTON_STOP, f, "Emergency", WARN, INK, o.v[RAIL_HANDLE] <= -2000 || held(o, BUTTON_STOP), 255);
+}
+
+void talk(Display o) {
+    Hud h = o.h;
+    int a = clamp(o.talk.at, 0, 256);
+    if (a < 5 || o.says.n == 0) { return; }
+    int x = (h.left + h.right) / 2;
+    int y = h.top + h.px(118);
+    int most = int_min(h.px(560), h.right - h.left - h.px(40));
+    if (narrow(o)) { y = h.top + h.px(182); } else if (low(o)) {
+        // between the stop's name and the buttons in the corner
+        int from = h.left + h.px(330);
+        int to = h.right - h.px(206);
+        most = to - from;
+        x = (from + to) / 2;
+        y = h.top + h.px(38);
+    }
+    int room = h.even_room(o.body, o.small, o.says, most);
+    int lead = o.body.size * DOT * 145 / 100;
+    int lines = h.lay(o.body, o.small, o.says, room, 0, 0, LEFT, lead, 0, 0, 0);
+    int w = h.spare[0];
+    h.strong = a;
+    h.shade(x - w / 2 + h.px(20), y - h.px(10), w - h.px(40), lead * (lines - 1) + h.px(6), h.px(70), 135);
+    h.lay(o.body, o.small, o.says, room, x, y, MIDDLE, lead, CHALK, GOLD, 255);
+    h.strong = 256;
+}

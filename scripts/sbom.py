@@ -41,6 +41,12 @@ LICENSE = "Apache-2.0"
 VENDORED = [
     ("lib/shroud/fonts/", "DejaVu Sans and DejaVu Sans Bold, Latin subsets (fonts, data only)", "2.37",
      "Bitstream-Vera", "https://dejavu-fonts.github.io/"),
+    ("examples/shroud/huds/fonts/BarlowCondensed-", "Barlow Condensed Medium and SemiBold, Latin subsets (fonts, data only)", "1.408",
+     "OFL-1.1", "https://github.com/jpt/barlow"),
+    ("examples/shroud/huds/fonts/B612-", "B612 Regular and Bold, Latin subsets (fonts, data only)", "1.008",
+     "OFL-1.1", "https://github.com/polarsys/b612"),
+    ("examples/shroud/huds/fonts/Overpass-", "Overpass SemiBold and ExtraBold, Latin subsets (fonts, data only)", "4.000",
+     "OFL-1.1", "https://github.com/RedHatOfficial/Overpass"),
 ]
 
 # A fixed namespace so the CycloneDX serial number depends only on the archive's digest.
