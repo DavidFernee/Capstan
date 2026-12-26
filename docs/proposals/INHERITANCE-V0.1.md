@@ -127,6 +127,9 @@ export open opaque struct KeelAthlete extends KeelPerson offering wearing, doing
   declares and what it offers. So `KeelFootballer extends KeelAthlete` can use `photo`, and cannot reach
   the person to change their height.
 - A child with nothing private offers everything without saying so. It has nothing to protect.
+- David decided on 27 December 2026 that struct fields will be private unless marked public. After that change most
+  children guard something, so most will carry an `offering` list. That is the safe default and is kept: forgetting to
+  list a method hides it, and never exposes it. The examples here are written for today's rule.
 
 **R8. Methods that hand back the object.** Keel's calls are chained: `keel_person(7).tall(1690).aged(26)`.
 Declared as returning `KeelPerson`, an inherited `tall` would turn an athlete into a person halfway along the
