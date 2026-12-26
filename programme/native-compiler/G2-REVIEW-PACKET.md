@@ -35,7 +35,9 @@ adds this file.
 3. For each row of matrix §3, do the named tests exercise the requirement, and do the named theorems
    say what the row says?
 4. Is "TESTED, proof owed" enough for any row, or does "Lean correspondence" require P2 and P3
-   (matrix §6) to be proved before G2 passes?
+   (matrix §6) to be proved before G2 passes? P2 is now proved in unmerged #1399, assuming a valid
+   program and a correctly created machine: are those assumptions, and its use of a second CCAM model,
+   acceptable for the rows it covers?
 5. Is anything missing from matrix §§4 to 7?
 6. Of the four contracts that changed since `93b49242` (I01, I03, I05, I06), do the changes alter any
    normative text beyond David's recorded decisions? I05's rules did change, by G1-C14.
@@ -76,8 +78,10 @@ The contracts' hashes are checked by the command in `G1-CONTRACT-MANIFEST.md`.
 
 - This session prepared the matrix, and Claude sessions wrote much of the code it describes. That is not
   an independent review.
-- The Lean theorems are about models. No proof reads the Capstan source.
-- Pull requests #1398, #1399 and #1402 are not in the candidate and are not evidence for it.
+- The candidate's Lean theorems are about models. None reads the Capstan source.
+- Pull requests #1398, #1399 and #1402 are not in the candidate. #1399 at `38938b4b` is cited as
+  additional evidence only: its theorems do read the evaluator's source, whose files are the same in the
+  candidate, within the limits in matrix §6.
 - The limits of the full run are listed in `G1-BUILD-READINESS.md`, "Runs after the split".
 
 ## For the reviewer to fill in
