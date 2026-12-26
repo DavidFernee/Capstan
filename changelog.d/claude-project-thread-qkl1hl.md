@@ -14,3 +14,6 @@
 - Keel's Walers: manes, forelocks and tails at a trot or faster are moved through time by their weight, the air and the stride
   (`research/keel-twin/lib/animal/stream.cap`), so they stream, lag and swing. Any animal can use it. How much air a hank catches is supposed.
 - Keel's Walers: strides a second and the gaps between the feet at a gallop follow measured Thoroughbreds.
+- Keel's Walers: the back, croup, hips and thighs follow published measurements, so the hump behind the saddle and the ball of the buttock
+  are gone. At canter and gallop the body rises and falls, the pelvis turns and the head and neck swing as in filmed horses. How head and
+  neck swing at a full gallop is supposed (`research/keel-twin/programs/rear_checks.cap`).

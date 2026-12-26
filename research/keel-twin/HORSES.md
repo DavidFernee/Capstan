@@ -91,7 +91,9 @@ Numbers 0 to 25 below are the ones a tape can set. Lengths are hundredths of the
 |  | shoulder joint | 102° ± 5° | 98° | 98° | 99° |
 |  | elbow joint | 115° to 145° | 127° | 127° | 128° |
 |  | knee | 180° ± 3° | 180° | 180° | 180° |
-|  | hip joint | 94° ± 8° | 87° | 87° | 86° |
+|  | hip joint | 94° ± 8° | 94° | 94° | 94° |
+|  | withers, lowest of the back, croup | 153° (Arabians and Thoroughbreds) | 159° | 158° | 158° |
+|  | the back at its lowest | 94.4 and 96.6 (Lipizzaners) | 95.5 | 95.3 | 95.3 |
 |  | stifle joint | 125° ± 6° | 125° | 125° | 125° |
 |  | hock joint | 145° ± 4° | 146° | 146° | 146° |
 
@@ -252,11 +254,27 @@ The gaps stop short of the slower horses' because wider ones would put three fee
 
 **Muscles that do the moving.** Until 25 December a standing horse's muscles never pulled, whatever its head did, the neck had none that worked, and at the paces a whole shoulder or thigh tightened at once. Now the neck is raised by the muscles over it, lowered with those under it, and bent by those on the side it turns to. They begin before the head moves, and go slack when it hangs to graze. On the shoulder and quarters each muscle pulls in its own part of the stride, bunches along its own length, and shows its strands. The times at the paces are the published ones above; how a neck's muscles share the work, how far flesh bunches and how much of it shows are supposed. The bones are still placed first, and the muscles worked out from where they are about to go: this is not a simulation of force.
 
+**The hump behind the saddle.** Until 26 December the back was drawn almost flat, 98% of the height of the withers at its lowest, so that the croup stood up behind it like a hump. Ten Lipizzaner stallions had backs at 94.4% and 31 mares at 96.6%, and tape on 48 Arabians and Thoroughbreds gave 153 degrees between withers, back and croup. Ours is now at about 95.5% and 158 degrees, a little flatter than the tape's. The point of the hip and the hip joint were moved back 5 cm, and the hind feet with them, so that a line dropped from the buttock passes the point of the hock and runs down the cannon, as the extension services of Missouri and Georgia say it should. The angle of the hip, which nothing was fitted to, went from 87 degrees to 94, which is the surveys' own. The hamstrings hang full behind the thigh when they are slack and run straight when the leg reaches forward; before, the buttock stood out over a hollow. Their shape is by eye.
+
+**The back, neck and head through a stride.** `programs/horse_carry.cap` prints the lines that Dunbar and others drew on three filmed horses at 5.8 m/s.
+
+| At the canter | Measured | Before | Now |
+|---|---|---|---|
+| withers rise and fall | 18 ± 5 cm | 9 | 18 |
+| dock rises and falls | 20 ± 4 cm | 16 | 19 |
+| ears rise and fall | 23 ± 5 cm | 19 | 29 |
+| trunk, withers to dock, pitches through | 8° ± 1° | 11.5° | 9.3° |
+| neck swings through | 8° ± 3° | 10° | 9° |
+| head swings through | 10° ± 4° | 0°, held rigid | 10° |
+| pelvis turns through (7.3 m/s, five horses, Faber and others) | 15.8° ± 1.3° | 17.7° | 15.8° |
+
+The neck sinks from the end of the flight until the leading foreleg lands. The ears go a little further than the average measured, and the trunk pitches a little more. At the gallop the body rises and falls through about 9 cm. Pfau and others give 8.9 cm at 17 m/s and 18.5 at 7; a line between them would give more than 9 at 13 m/s, but a body that only gravity pulls down cannot go further in so short a stride if it moves as evenly as ours does. No measurement of head, neck or pelvis at a full gallop was found, so those are supposed: head and neck as at the canter, and the pelvis turning a little more, through about 18 degrees. No film has been set beside ours yet.
+
 **Legs that went into the body.** Until 25 December the folded foreleg rose through the chest at every gait: at the trot a quarter of Magpie's forearm was inside her, and at the gallop over a third of Bullet's, with his gaskin a quarter in the belly. The elbow may now rise no more than 62 mm as the leg swings, and the knee folds further instead; the stifle and hock pass round the belly. Those limits are supposed, not measured. No forearm or gaskin of the twelve now enters the barrel in sixteen moments of the walk, trot, canter or gallop, going by the middle of the limb. `programs/horse_joints.cap` lists where the joints go.
 
 ## Checks
 
-`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 126 pass. `programs/run_checks.cap`: 96 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 143 pass. `programs/rear_checks.cap`: 90 pass, on the back and quarters of four breeds and the twelve of the troop, and through a gallop. `programs/life_checks.cap`: 126 pass. `programs/run_checks.cap`: 96 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -361,6 +379,7 @@ Read on 24 December 2026, some through search extracts and page summaries.
 
 - Strides a second up to the canter: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet and strides a second at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.
 - Gaps between the feet of a pair, read on 26 December: Robilliard and others, *J. Exp. Biol.* 210 (2007) 187; Hildebrand, *J. Mammal.* 58 (1977) 131, as a page summary.
+- The back and quarters, and the back, neck and head through a stride, read on 26 December as page summaries or abstracts: height of the back, 41 Lipizzaners, *Biotechnology in Animal Husbandry* 32 (2016) 219; angle of the back, dergipark.org.tr article 3277545; the plumb line, extension.missouri.edu G2837 and fieldreport.caes.uga.edu B1400; Dunbar and others, *J. Exp. Biol.* 211 (2008) 3889, PMC2768006; Faber and others, *Equine Vet. J. Suppl.* 33 (2001) 145, doi.org/10.1111/j.2042-3306.2001.tb05378.x; Pfau, Witte and Wilson (2006), as quoted in PMC9197309.
 - Growth: ker.com (Kentucky Equine Research) and horses.extension.org. Height at birth is supposed.
 - Girth, length and weight of 62 Arabians and 138 draught horses: extension.umn.edu.
 - Bone lengths, joint angles, body: 50 Arabian and 50 Thoroughbred racehorses, dergipark.org.tr article 3277545.

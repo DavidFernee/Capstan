@@ -24,7 +24,7 @@ Made outside_(Stamp k,Length size){return Made.Refused("a "+k.name+" of "+in_han
 // What can be altered to make one horse's measurements come out as they were taken. Thousandths more or less, or mm where marked.
 export const int FITS=28;
 // The breeds the surveys speak for start from the surveys' averages: found by horse_fit at the breed's middling height.
-List<int> fitted_(Breed b){match(b){case Waler{return nums("-54 -7 4 3 10 44 55 8 -16 8 -46 15 100 10 -136 -42 -7 -9 -10 26 2 -131 25 20 -12 70 48 60 ");}case Thoroughbred{return nums("-56 -6 4 6 15 45 55 11 -15 8 -46 15 102 9 -125 -43 3 -4 -10 32 6 -112 55 38 -13 69 49 58 ");}case Arabian{return nums("-54 -6 4 3 2 49 55 5 -17 7 -49 20 139 17 35 -53 27 -6 -13 -87 2 -131 46 26 -12 69 50 60 ");}case StockHorse{return nums("-56 -6 4 3 -7 47 53 8 -32 8 -46 15 105 11 -131 -40 6 4 -11 22 4 -118 60 38 -12 70 48 60 ");}case QuarterHorse{}case Clydesdale{}case Percheron{}case Shetland{}}return new List<int>(FITS,0);}
+List<int> fitted_(Breed b){match(b){case Waler{return nums("-54 -7 4 3 10 44 55 8 -21 6 -36 15 45 -3 -74 -42 -7 -9 -11 76 2 -131 25 20 -12 70 32 60 ");}case Thoroughbred{return nums("-56 -6 4 3 15 47 53 9 -15 8 -36 16 47 -4 -63 -44 3 -8 -11 84 6 -116 55 38 -11 71 33 59 ");}case Arabian{return nums("-55 -6 2 6 14 45 57 8 -23 6 -37 22 58 2 85 -52 27 -6 -13 8 4 -131 46 29 -11 70 33 58 ");}case StockHorse{return nums("-56 -6 4 3 -7 47 53 8 -32 6 -36 15 47 -3 -72 -40 6 4 -12 74 4 -118 60 41 -11 70 32 60 ");}case QuarterHorse{}case Clydesdale{}case Percheron{}case Shetland{}}return new List<int>(FITS,0);}
 export const int FIT_BLADE=0;export const int FIT_HUMERUS=1;export const int FIT_RADIUS=2;export const int FIT_CANNON=3;export const int FIT_PASTERN=4;export const int FIT_FEMUR=5;export const int FIT_TIBIA=6;export const int FIT_SHANK=7;export const int FIT_HIND_PASTERN=8;
 export const int FIT_CHEST=9;export const int FIT_CROUP=10;export const int FIT_CROUP_X=11;export const int FIT_FLANK=12;export const int FIT_BUTTOCK=13;                                             // mm
 export const int FIT_GIRTH=14;export const int FIT_NECK=15;export const int FIT_HEAD=16;export const int FIT_BROW=17;export const int FIT_SHOULDERS=18;export const int FIT_HIPS=19;export const int FIT_FOREARM=20;export const int FIT_KNEE=21;export const int FIT_ROUND_CANNON=22;export const int FIT_FETLOCK=23;export const int FIT_WITHERS=24;export const int FIT_SLOPE=25;export const int FIT_HIP=26;export const int FIT_JAW=27;   // withers and hip: mm; slope: tenths of a degree
@@ -82,6 +82,10 @@ export struct Bones { Horse h;List<Leg> legs;int rise;int pitch;int tuck;int nec
 }
 Curve wave_(string s){return curve(nums(s));}
 // How the trunk and neck are carried at each pace, and how high and how folded a leg swings.
+// Canter and gallop are set by horses that were filmed and by horses that carried a sensor; HORSES.md has the sources. The body rises and falls through about
+// 17 cm at the canter. At the gallop it is held to what gravity allows: a body off the ground can fall no faster than it does, which leaves 9 or 10 cm.
+// The neck sinks from the end of the flight until the leading foreleg lands, and rises after; the nose goes out as the neck goes down. How far the head
+// and neck swing at a full gallop was not found, and is taken to be as at the canter.
 struct Carriage { int rise;int pitch;int tuck;int neck;int nose;int high;int fold;int bend;int wind;
     List<int> listed(){List<int> l=new List<int>();l.push(self.rise);l.push(self.pitch);l.push(self.tuck);l.push(self.neck);l.push(self.nose);l.push(self.high);l.push(self.fold);l.push(self.bend);l.push(self.wind);return l;} }
 Pace pace_(int k){if(k==1){return Pace.Walk;}if(k==2){return Pace.Trot;}if(k==3){return Pace.Canter;}if(k==4){return Pace.Gallop;}return Pace.Halt;}
@@ -90,8 +94,8 @@ Carriage carriage_(Pace p,int turn_1,int leg){Carriage b=new Carriage{rise:0,pit
         case Halt{}
         case Walk{b.rise=-(24+9*cos_fine(turn_1*2+deg(60))/16384)*leg/1000;b.neck=deg(38)+deg(5)*sin_fine(turn_1*2)/16384;b.nose=deg(52);b.high=95;b.fold=deg(48);b.bend=deg(35);}
         case Trot{b.rise=-(34+26*cos_fine(turn_1*2-deg(70))/16384)*leg/1000;b.neck=deg(44);b.nose=deg(50);b.high=210;b.fold=deg(82);b.bend=deg(55);b.wind=12000;}
-        case Canter{b.rise=-(46-34*cos_fine(turn_1-deg(300))/16384)*leg/1000;b.pitch=deg(4)*cos_fine(turn_1-deg(20))/16384;b.tuck=deg(5)*cos_fine(turn_1-deg(5))/16384;b.neck=deg(38)-deg(6)*sin_fine(turn_1)/16384;b.nose=deg(46);b.high=290;b.fold=deg(95);b.bend=deg(62);b.wind=30000;}
-        case Gallop{b.rise=-(68-30*cos_fine(turn_1-deg(305))/16384)*leg/1000;b.pitch=deg(3)*cos_fine(turn_1-deg(25))/16384;b.tuck=deg(8)*cos_fine(turn_1-deg(350))/16384;b.neck=deg(27)-deg(5)*sin_fine(turn_1)/16384;b.nose=deg(33);b.high=390;b.fold=deg(112);b.bend=deg(78);b.wind=56000;}
+        case Canter{b.rise=-(50-88*cos_fine(turn_1-deg(300))/16384)*leg/1000;b.pitch=deg(2)*cos_fine(turn_1-deg(20))/16384;b.tuck=deg(6)*cos_fine(turn_1-deg(5))/16384;b.neck=deg(38)+deg(5)*cos_fine(turn_1-deg(300))/16384;b.nose=deg(46)-deg(5)*cos_fine(turn_1-deg(225))/16384;b.high=290;b.fold=deg(95);b.bend=deg(62);b.wind=30000;}
+        case Gallop{b.rise=-(62-50*cos_fine(turn_1-deg(305))/16384)*leg/1000;b.pitch=deg(2)*cos_fine(turn_1-deg(25))/16384;b.tuck=deg(7)*cos_fine(turn_1-deg(350))/16384;b.neck=deg(27)+deg(5)*cos_fine(turn_1-deg(300))/16384;b.nose=deg(33)-deg(5)*cos_fine(turn_1-deg(225))/16384;b.high=390;b.fold=deg(112);b.bend=deg(78);b.wind=56000;}
     }
     return b;}
 // Where the feet of a horse are that is setting off, turning or pulling up (animal/bolt). part: as Gait.part; a: where the hoof is, or where it left; b: where it
@@ -141,9 +145,12 @@ struct Arm { P3 elbow;int turn;int short_; }
 // A foreleg from the point of the shoulder to the fetlock with the knee folded so far: where that puts the elbow.
 Arm arm_(P3 from,P3 fet,int hum,int rad,int cannon,int flex){int want=gap_(from,fet);int lo=deg(4);int hi=deg(140);P3 o=p3(0,0,0);for(int i=0;i<13;i+=1){int m=(lo+hi)/2;P3 e=swung_(swung_(swung_(o,-m,hum),0,rad),-flex,cannon);if(gap_(o,e)>want){lo=m;}else{hi=m;}}
     int m=(lo+hi)/2;P3 e=swung_(swung_(swung_(o,-m,hum),0,rad),-flex,cannon);int turn=between_(from,fet)-between_(o,e);return new Arm{elbow:swung_(from,-m+turn,hum),turn:turn,short_:want-gap_(o,e)};}
+// Where a hind foot stands at rest, pattern mm behind the middle: a line dropped from the point of the buttock touches the hock and runs down the cannon.
+export const int HIND_REST=863;
+export const int MOVING_REST=677;                 // and where the middle of its stride is, moving
 Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend,Tread way){
     Horse h=b.h;bool hind=foot>=LH;int side=1;if(foot==RF||foot==RH){side=-1;}int L=h.leg;Gait g=b.g;int part=g.part(foot,b.phase);int go=0;if(stride>0){go=1000;}if(way.on){part=way.part[foot];go=way.go;}bool down=part<65536;
-    int pastern=h.by(121*L/1000,FIT_PASTERN);int coffin=76*L/1000;int cannon=h.by(290*L/1000,FIT_CANNON);int slope=deg(34);P3 root=b.body(-492,1500,82*side);int rest=-570;if(hind){root=b.rump(527,1364+h.fit[FIT_HIP],118*side);rest=708;cannon=h.by(354*L/1000,FIT_SHANK);pastern=h.by(121*L/1000,FIT_HIND_PASTERN);slope=deg(28);if(stride>0){rest=622;}if(way.on){rest=708-86*go/1000;}}
+    int pastern=h.by(121*L/1000,FIT_PASTERN);int coffin=76*L/1000;int cannon=h.by(290*L/1000,FIT_CANNON);int slope=deg(34);P3 root=b.body(-492,1500,82*side);int rest=-570;if(hind){root=b.rump(582,1364+h.fit[FIT_HIP],118*side);rest=HIND_REST;cannon=h.by(354*L/1000,FIT_SHANK);pastern=h.by(121*L/1000,FIT_HIND_PASTERN);slope=deg(28);if(stride>0){rest=MOVING_REST;}if(way.on){rest=HIND_REST+(MOVING_REST-HIND_REST)*go/1000;}}
     int cx=h.on_trunk(rest,0,0).x;int zf=122*side*h.trunk/1000*h.kind.wide/1000;if(hind){zf=112*side*h.trunk/1000*h.kind.wide/1000;}
     if(stride>0){if(!hind){cx-=20*L/1000*go/1000;}}                                   // moving, the feet work a little further forward
     if(stride==0){cx+=b.how.step[foot]*L/1000;zf+=b.how.apart[foot]*side*L/1000;}
