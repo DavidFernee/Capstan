@@ -1,5 +1,5 @@
 // Reads through ten thousand outfits that lib/outfit chooses, without sewing any.     chosen
-// Requires that the same number always gives the same clothes, that everybody is covered from the neck to the hips and has close shorts or more below, that warm days have no coats, beanies or
+// Requires that anybody's own list of garments leaves nobody bare, that the same number always gives the same clothes, that everybody is covered from the neck to the hips and has close shorts or more below, that warm days have no coats, beanies or
 // scarves and cold ones no bare legs but under a skirt, that every polo has its first one or two buttons undone, that a crowd of twenty-four does not repeat itself, and that about one in three comes in a team's colours.
 string cut_(Pattern p){int k=0;if(p.kind==Kind.Legs){k=1;}if(p.kind==Kind.Skirt){k=2;}if(p.kind==Kind.Dress){k=3;}return $"{k} {p.ease} {p.sleeve} {p.hem} {p.leg} {p.loose} {p.flare}";}
 string all_of_(Outfit o) {
@@ -17,7 +17,19 @@ string over_name_(Outfit o) {
 }
 // What is seen from across a stadium: the colours, and which garments they are.
 string far_off_(Outfit o){int legs=o.legs().cut.leg/250;int skirt=0;if(o.skirted()){skirt=1;}return $"{o.set%16} {o.swap} {o.top().paint} {over_name_(o)} {legs} {skirt}";}
-int main(){int bad=0;int twice=0;int bare=0;int hot=0;int cold=0;int teams=0;int cold_days=0;int all_=0;int polos=0;int prim=0;
+// Somebody's own list, in the wrong order and with too little in it, must come out dressed.
+bool own_lists_() {
+    List<PlainGarment> none_ = new List<PlainGarment>();
+    List<PlainGarment> kit = new List<PlainGarment>();
+    kit.push(polo().undone(1));
+    kit.push(plain_skirt());
+    Outfit a = dressed_in(none_);
+    Outfit b = dressed_in(kit);
+    bool bare = a.legs().cut.kind != Kind.Legs || a.top().cut.kind != Kind.Top || a.clothes.len() != 2;
+    bool lost = b.legs().cut.kind != Kind.Legs || b.top().cut.kind != Kind.Top || b.skirt_at() != 1 || b.over_at() != 3;
+    return !bare && !lost && closed_(b) && !closed_(a);
+}
+int main(){int bad=0;if(!own_lists_()){bad=1;println("FAIL: a list of one's own");}int twice=0;int bare=0;int hot=0;int cold=0;int teams=0;int cold_days=0;int all_=0;int polos=0;int prim=0;
     for(int i=0;i<10000;i+=1){int n=i%5001;bool woman=(i/5)%2==1;int age=18+i%67;int w=i%11*100;Outfit o=outfit(n,woman,age,w);all_+=1;if(all_of_(o)!=all_of_(outfit(n,woman,age,w))){twice+=1;}
         Pattern top=o.top().cut;Pattern low=o.legs().cut;string over=over_name_(o);int down=1000;int skirt=m_max(o.skirt_at(),o.dress_at());if(skirt>=0){down=o.clothes[skirt].cut.leg;}bool tucked=o.skirt_at()>=0&&over==""&&top.sleeve==0; // A top without sleeves ends inside the skirt, 48 mm above the hip joints, and the skirt is worn whole to its waist.
         if((top.hem>0&&!(tucked&&top.hem<=48))||top.ease<4||low.kind!=Kind.Legs||low.leg<190||down<400){bare+=1;}

@@ -4,7 +4,9 @@
   rain, cotton soaks, darkens and clings, and drops stand on the jacket's shell. Jackets and polos are written down for
   Enterprize's crew.
   A library of modern outfits (tops, knitwear, jackets, coats, skirts, dresses, trousers, scarves and beanies in ten
-  cloths) gives each person in a crowd clothes of their own, to suit their age and the weather.
+  cloths) gives each person in a crowd clothes of their own, to suit their age and the weather. An outfit is a list of
+  the plain garments of `research/keel-wardrobe`, so that a better garment there is worn by everybody, with no program
+  changed. Outfits can be written down whole, or lighter with their folds and printed edges kept.
 - Research prototype (`research/keel-wardrobe/`): plain garments, one library to a kind (shirts and tops, trousers, skirts and
   dresses, jackets, socks, gloves, hats, underwear and swimwear), each
   of which can be loaded by itself, with its cloth's weight, stretch, bending and grip, for physics programs. Hats,

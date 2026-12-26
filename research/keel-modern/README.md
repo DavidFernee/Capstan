@@ -15,7 +15,8 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/fewer.cap` | The same hung cloth in far fewer corners, for a game or a phone |
 | `lib/wardrobe.cap` | Patterns, made to measure: tops, trousers and shorts, skirts, dresses, scarves, beanies |
 | `lib/fabrics.cap` | What jersey, knitting, fleece, denim, cord, flannel, prints, quilting, wool and drill look like |
-| `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather |
+| `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather, as a list of plain garments |
+| `lib/dressing.cap` | Puts any such list on anybody |
 | `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file. Its corners are taken away by `lib/ease.cap` in keel-athletes, which tears no cloth and keeps the edges of stripes |
 | `lib/beneath.cap` | Which skin a garment hides, so that it can be left out and never come through as somebody moves. Needs nothing else here |
 | `lib/unpacked.cap` | Reads that file. Needs nothing else here, so a stadium's program can use it |
@@ -67,9 +68,17 @@ Trousers and skirts are drawn without the 45 mm at the waist, and under a polo o
 
 `outfit(n,woman,age,warmth)` always gives the same clothes for the same four. The number picks one of sixteen sets of colours that go together, then what is worn next the skin, below, over it, and round
 the neck and on the head. `warmth` runs from 0, a cold wet night, to 1000, a hot day. About one in three comes in a team's colours, which the crowd gives; the teams are invented.
+An outfit is a list of `PlainGarment`s from `research/keel-wardrobe`, and nothing else is worn. `lib/dressing.cap` asks each garment for its cut, cloth and colours and knows none of them itself, so a garment improved in the wardrobe is improved on everybody, and no program that dresses people has to change. A uniform or a team's kit is a list of your own:
+
+    List<PlainGarment> kit=new List<PlainGarment>();
+    kit.push(polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(1));kit.push(shorts().coloured(0xE8E4DA,0,0));
+    dress(a,dressed_in(kit),p);
+
+`dressed_in` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without.
+
 How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
 
-For a crowd, an outfit is made once to somebody's own measurements and written down in 20,000 corners or fewer, about a megabyte. The crowd's program moves it with the same bones as the body beneath, so
+For a crowd, an outfit is made once to somebody's own measurements and written down in few corners: `packed` is told how many triangles' worth to aim for, and takes corners away where they are least missed. Told 1,000,000 it takes none, for a program that is to draw somebody from near (35 to 70 MB). The crowd's program moves it with the same bones as the body beneath, so
 it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is drawn out into sharp folds below the arms, and turns in on itself in front of the shoulders, when they are raised.
 
 ### Shoes
