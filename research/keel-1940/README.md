@@ -18,7 +18,8 @@ What may and may not be here is in [SCOPE.md](SCOPE.md). Where every figure come
 3. **At the controls** (`lib/pilot.cap`). A pilot has only a stick, a rudder and a throttle, and one arm's strength. An
    aircraft that cannot do what is asked does not do it.
 
-On top of that: guns and bombs as weights that fly through the air (`lib/ordnance.cap`), formations in which each man steers
+On top of that: guns and bombs as weights that fly through the air (`lib/ordnance.cap`), gunners who fire back where their mounts and
+their own tail let them (`lib/gunners.cap`), formations in which each man steers
 for his own place (`lib/patterns.cap`), and an RAF Attack No. 1, a Ju 87's dive and a pushover (`lib/combat.cap`).
 
 ## How close it comes
@@ -28,12 +29,12 @@ for his own place (`lib/patterns.cap`), and an RAF Attack No. 1, a Ju 87's dive 
 | | Within | Worst |
 |---|---|---|
 | Spitfire and Hurricane level speeds, sea level to 30,000 ft (10 figures) | 3.4% | Spitfire at 30,000 ft |
-| Spitfire and Hurricane climb | 20% | Hurricane at 30,000 ft; near the ground both are 2% low |
+| Spitfire and Hurricane climb, 2,000 to 30,000 ft (12 figures) | 15% | Spitfire at 30,000 ft, too slow; within 8% up to 25,000 ft |
 | Bf 109 E times to height | 8% | |
 | Ceilings, all eight | 9% | Ju 88 A |
 | Turning circle at 12,000 ft | 21% | Spitfire: 256 m against the RAE's 212 m |
 | Bf 110 C climb | | 21% too good |
-| Ju 87 B time to 4,000 m | | 27% too quick |
+| Ju 87 B time to 4,000 m | | 28% too quick |
 
 Flown, a Spitfire takes 19.5 seconds to go round at 12,000 ft (the RAE worked out 19) and a Bf 109 E 22 (25). A Ju 87 with
 her brakes out dives at 535 km/h (500 to 600 is published). A Merlin with its float carburettor cuts out when pushed over, and
@@ -43,10 +44,11 @@ about 4 in either.
 **What is known to be wrong**
 
 - The size of the Ju 87's dive brakes was chosen to give the published diving speed, so that speed is not a prediction.
-- Climb is too good high up on both British fighters.
+- The Spitfire climbs 15% too slowly at 30,000 ft, and the Hurricane 7% too slowly.
 - The Bf 110, He 111, Do 17, Ju 88 and Ju 87 have only one to three published figures each to be held against, some from
   secondary sources that disagree. Treat them as less certain than the three single-seat fighters.
-- Bombers fly straight on and do not shoot back. A hit is counted by the part it strikes; only an engine loses anything.
+- Bombers fly straight on. Their gunners shoot back, but how well a man held such a gun is a guess. A hit is counted by the part it strikes; only an engine
+  or a fighter's pilot loses anything.
 - No wind, gusts, wheels on the ground, flaps, or flight on one engine.
 
 ## What they look like
@@ -55,7 +57,8 @@ Wing, tail and fin are drawn from the same rows of numbers that are flown, so th
 Bodies, engines, glass and fins were corrected against photographs and outline drawings, read off by eye to about 10 cm, and
 the bombers' wings were moved to where those show them; [SOURCES.md](SOURCES.md) lists them. Some show later marks. The
 camouflage is in the manner of the time and not one aircraft's; unit letters are invented; the swastika is left off. The crews
-are simple stand-ins, not Keel's newer people.
+are simple stand-ins, not Keel's newer people. Joints, rivets, doors, soot and worn paint are laid on by `lib/skin.cap`: the main joints
+were read off the same pictures, how dirty she is is supposed.
 
 ![The Spitfire](images/spitfire.jpg)
 

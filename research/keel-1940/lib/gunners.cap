@@ -1,0 +1,35 @@
+// Keel 1940: the men who fired back. A bomber's gunner stands behind one rifle-sized gun on a ball mount, sees what his window lets him see, and has
+// 75 rounds before he must change the drum. He may not shoot off his own tail, nor through the next man in the formation.
+//
+//   List<Gunner> l=crew_guns(DORNIER,3);      Aim? w=l[i].on_target(his bomber,all the bombers,who he shoots at);
+//
+// Printed: 75 rounds to a drum, 755 m/s, 1,000 rounds a minute (Wikipedia, MG 15). Supposed, all of it: when he opens fire, how well he holds the gun
+// on, how long he fires for, and how long a new drum takes. SOURCES.md.
+export const int GUNNER_OPENS=350;                  // metres
+const int DRUM=75;const int CHANGING=5;             // rounds; seconds
+const int BURST=300;const int REST=200;             // ticks of 240 a second: he fires a second and a quarter, then looks
+// How far his aim wanders, ten-thousandths of a radian a tick, forgotten in a second: about 30 thousandths in all. On the ground, at rest, an open hand-held
+// gun of a B-24 scattered 12 rounds over 36 thousandths, about 9 either way; three times that is supposed for a cold man swinging a gun in the wind.
+const int UNSTEADY=48;
+const int BEHIND=4;                                 // his hands follow his eye a quarter of a second late (a fourth of a second), so whoever crosses quickly is missed behind
+export struct Aim { V3 from;V3 way; }                // where the round leaves and which way, in the world
+export struct Gunner { Gun gun;int bomber;int drum;int wait;int due;int clock;int off_up;int off_side;int fired;Scatter s;V3 swung;       // swung: where the gun points now, in her own frame
+    // Where to point to meet somebody who moves: ahead of him by the time the round takes, and above by what it falls. In the world.
+    V3 lead(V3 from,V3 speed,Airborne at_){V3 to=v_add(at_.place,from,-Q_ONE);V3 pass=v_add(at_.speed,speed,-Q_ONE);int time=q_div(v_len(to),q_int(self.gun.shot.leaves*88/100));time=q_div(v_len(v_add(to,pass,time)),q_int(self.gun.shot.leaves*88/100));V3 p=v_add(to,pass,time);return v_unit(v3(p.x,p.y+q_mul3(G_1940/2,time,time),p.z));}
+    V3 stands(Airborne own){return v_add(own.place,own.out(v3(qn(self.gun.ahead,100),qn(self.gun.up,100),qn(self.gun.right,100))),Q_ONE);}
+    // May he fire that way: within what the mount allows, clear of his own tail, and clear of his friends?
+    bool may(Airborne own,List<Airman> friends,V3 way,int far){V3 b=own.in_(way);if(v_dot(b,self.gun.middle)<self.gun.arc||tail_in_the_way(own,self.gun,b)){return false;}V3 from=self.stands(own);
+        for(int i=0;i<friends.len();i+=1){if(i==self.bomber){continue;}V3 d=v_add(friends[i].a.place,from,-Q_ONE);int along=v_dot(d,way);if(along>0&&along<far&&v_len(v_add(d,way,-along))<own.m.span*6/10){return false;}}return true;}
+    // One tick. Something comes back when a round leaves the gun.
+    Aim? tick(Airborne own,List<Airman> friends,List<Airman> foes){
+        self.off_up+=self.s.within(qn(UNSTEADY,10000))-self.off_up/STEPS_1940;self.off_side+=self.s.within(qn(UNSTEADY,10000))-self.off_side/STEPS_1940;if(self.wait>0){self.wait-=1;return none;}
+        V3 from=self.stands(own);int near=q_int(GUNNER_OPENS);V3 way=v3(0,0,0);bool any=false;for(int i=0;i<foes.len();i+=1){int far=v_len(v_add(foes[i].a.place,from,-Q_ONE));if(far>=near){continue;}V3 w=self.lead(from,own.speed,foes[i].a);if(self.may(own,friends,w,far)){near=far;way=w;any=true;}}
+        if(!any){self.clock=0;return none;}V3 see=own.in_(way);if(self.clock==0){self.swung=see;}self.swung=v_unit(v_add(self.swung,v_add(see,self.swung,-Q_ONE),Q_ONE*BEHIND/STEPS_1940));way=own.out(self.swung);if(!self.may(own,friends,way,near)){return none;}self.clock+=1;if(self.clock%(BURST+REST)>BURST){return none;}self.due+=self.gun.shot.minute;if(self.due<60*STEPS_1940){return none;}self.due-=60*STEPS_1940;
+        self.drum-=1;self.fired+=1;if(self.drum==0){self.drum=DRUM;self.wait=CHANGING*STEPS_1940;}
+        V3 aside=v_unit(v_cross(way,own.up));V3 over=v_cross(aside,way);V3 held=v_unit(v_add(v_add(way,over,self.off_up),aside,self.off_side));return new Aim{from:from,way:scattered(held,over,aside,self.s,qn(6,1000))};}
+}
+// Whether a round leaving that way (in her own frame) passes through her tail: half a metre round each strip of fin, a hand's breadth over the tailplane.
+export bool tail_in_the_way(Airborne own,Gun g,V3 way){if(way.x>=-qn(5,100)){return false;}V3 from=v3(qn(g.ahead,100),qn(g.up,100),qn(g.right,100));
+    for(int i=0;i<own.strips.len();i+=1){Slice p=own.strips[i];bool fin=p.lift.y==0;if(!fin&&p.moves!=2){continue;}int k=q_div(p.at_.x-from.x,way.x);if(k<=0){continue;}V3 at_=v_add(from,way,k);int up=q_abs(at_.y-p.at_.y);int side=q_abs(at_.z-p.at_.z);if(fin&&up<qn(50,100)&&side<qn(35,100)){return true;}if(!fin&&up<qn(25,100)&&side<Q_ONE){return true;}}return false;}
+// Everyone with a gun in his hands, in so many bombers of one kind.
+export List<Gunner> crew_guns(int kind,int bombers){List<Gunner> l=new List<Gunner>();List<Gun> g=guns_of(kind);for(int b=0;b<bombers;b+=1){for(int i=0;i<g.len();i+=1){if(!g[i].forward){l.push(new Gunner{gun:g[i],bomber:b,drum:DRUM,wait:0,due:i*2000,clock:0,off_up:0,off_side:0,fired:0,s:new Scatter{seed:1000+b*97+i*13},swung:v3(0,0,0)});}}}return l;}

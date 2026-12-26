@@ -80,11 +80,11 @@ void cut_(List<Slice> l,Rows r,int n,int scale,int from,int balance_x,int thrust
         for(int s=-1;s<=1;s+=2){l.push(new Slice{at_:v3(balance_x-lead-chord/4,y,qn(z*s,100)),area:q_mul(chord,qn(z1-z0,100)),lift:v3(0,q_cos(tilt),-q_sin(tilt)*s),set_:degrees_(root_set+(tip_set-root_set)*part/1000),most:limit,slope:slope,spread:spread,part:part,moves:does,washed:z<wash});}}
 }
 export int m_least_(int a,int b){if(a<b){return a;}return b;}
+// How far aft of the nose she balances, m: at 29 hundredths of the wing's mean chord, usual for these, and near where NACA found a Spitfire (31).
+export int balance_of(Rows w){int area=0;int middle=0;for(int i=0;i<40;i+=1){int z=w.last()*(i*2+1)/80;int c=w.at(z,2);int x=w.at(z,1)+c*29/100;area+=c;middle+=c/100*x/1000;}return qn(middle*100/area*1000,100000);}
 export Airborne airborne(Machine m,V3 place,V3 speed){
     Kite k=m.k;List<Slice> l=new List<Slice>();Rows w=new Rows{v:numbers_(k.plan),wide:5};Rows t=new Rows{v:numbers_(k.tail),wide:5};Rows f=new Rows{v:numbers_(k.fin),wide:3};int scale=q_div(m.wing,qn(w.area(),10000));int span2=q_div(q_mul(m.span,m.span),m.wing);
-    // She balances at 29 hundredths of the wing's mean chord: usual for these, and where NACA found a Spitfire (31).
-    int area=0;int middle=0;for(int i=0;i<40;i+=1){int z=w.last()*(i*2+1)/80;int c=w.at(z,2);int x=w.at(z,1)+c*29/100;area+=c;middle+=c/100*x/1000;}int balance=qn(middle*100/area*1000,100000);
-    int reach=k.screw.taken().as_mm()/20;int near=reach;if(k.engines==2){near=0;}cut_(l,w,9,scale,0,balance,qn(200,100),k.root_set,k.tip_set,m.lift*104/100,span2,AILERON,560,950,near,k.slats);
+    int balance=balance_of(w);int reach=k.screw.taken().as_mm()/20;int near=reach;if(k.engines==2){near=0;}cut_(l,w,9,scale,0,balance,qn(200,100),k.root_set,k.tip_set,m.lift*104/100,span2,AILERON,560,950,near,k.slats);
     int ts=q_div(q_mul(qn(t.last()*2,100),qn(t.last()*2,100)),qn(t.area(),10000));cut_(l,t,3,Q_ONE,0,balance,qn(200,100),0,0,qn(11,10),ts,ELEVATOR,0,1000,near*8/10,false);
     int tall=f.last()-f.v[0];int fins=1;if(k.fin_out>0){fins=2;}int fa=0;for(int i=0;i+1<f.n();i+=1){fa+=(f.v[(i+1)*3]-f.v[i*3])*(f.v[i*3+2]+f.v[(i+1)*3+2])/2;}int fs=q_div(q_mul(qn(tall,100),qn(tall,100))*155/100,qn(fa,10000));int two_pi=2*PI_1940*95/100;int slope=q_div(two_pi,Q_ONE+q_div(two_pi,q_mul(PI_1940,fs)));
     for(int e=0;e<fins;e+=1){for(int i=0;i<3;i+=1){int y0=f.v[0]+tall*i/3;int y1=f.v[0]+tall*(i+1)/3;int y=(y0+y1)/2;int c=qn(f.at(y,2),100000);int z=qn(k.fin_out*(1-2*e),100);if(k.fin_out==0){z=0;}l.push(new Slice{at_:v3(balance-qn(f.at(y,1),100000)-c/4,qn(y-200,100),z),area:q_mul(c,qn(y1-y0,100)),lift:v3(0,0,Q_ONE),set_:0,most:qn(11,10),slope:slope,spread:q_div(Q_ONE,q_mul3(PI_1940,fs,qn(8,10))),part:0,moves:RUDDER,washed:near>0});}}

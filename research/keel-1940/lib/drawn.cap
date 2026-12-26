@@ -55,7 +55,7 @@ export struct Build_ { Airframe a;Kite k;int rgb;Draft d;int cut0;int cut1;int s
     void rod(int x0,int y0,int z0,int x1,int y1,int z1,int r_mm,int rgb){tube(self.a.fine,METAL,rgb,self.p(x0,y0,z0),self.p(x1,y1,z1),r_mm,r_mm,8,true);}
     void rods(int x0,int y0,int z0,int x1,int y1,int z1,int r_mm,int rgb){self.rod(x0,y0,z0,x1,y1,z1,r_mm,rgb);self.rod(x0,y0,-z0,x1,y1,-z1,r_mm,rgb);}
     // A row of exhaust stubs along both sides of a cowling on the line z=mid.
-    void stubs(int x0,int x1,int n,int y,int half,int mid,int r_mm){int back=110;if(n<=3){back=230;}for(int i=0;i<n;i+=1){int x=x0+(x1-x0)*i/m_max(n-1,1);for(int s=-1;s<=1;s+=2){tube(self.a.fine,CLOTH,0x3A2C25,self.p(x,y,mid+s*(half-3)),p3(x*10+back,y*10-8,(mid+s*(half+5))*10),r_mm,r_mm*9/10,10,true);}}}
+    void stubs(int x0,int x1,int n,int y,int half,int mid,int r_mm){int back=110;if(n<=3){back=230;}for(int i=0;i<n;i+=1){int x=x0+(x1-x0)*i/m_max(n-1,1);for(int s=-1;s<=1;s+=2){tube(self.a.fine,CLOTH,0x2C2522,self.p(x,y,mid+s*(half-3)),p3(x*10+back,y*10-8,(mid+s*(half+5))*10),r_mm,r_mm*9/10,10,true);}}}
     // A machine gun pointing where it is told.
     void gun_(int x,int y,int z,int dx,int dy,int dz){self.rod(x,y,z,x+dx,y+dy,z+dz,13,0x202224);self.rod(x,y,z,x-dx/3,y-dy/3,z-dz/3,26,0x202224);}
     // Fixed, trousered wheel, both sides.
@@ -65,7 +65,7 @@ export struct Build_ { Airframe a;Kite k;int rgb;Draft d;int cut0;int cut1;int s
 }
 int c_mid_(Shell s,int row){return (s.of(row,0).y+s.of(row,s.wide/2).y)/2;}
 // A row's figure between two heights or places out, to the tenth of a mm that a smooth skin needs. at is mm; the answer mm.
-int row_at_(Rows r,int col,int at_){int i=0;while(i+2<r.n()&&at_>r.v[(i+1)*r.wide]*10){i+=1;}int n=r.n();int a=r.v[i*r.wide]*10;int b=r.v[(i+1)*r.wide]*10;int y0=r.v[i*r.wide+col]*10;int y1=r.v[(i+1)*r.wide+col]*10;int s=0;if(b>a){s=(y1-y0)*4096/(b-a);}int s0=s;int s1=s;
+export int row_at_(Rows r,int col,int at_){int i=0;while(i+2<r.n()&&at_>r.v[(i+1)*r.wide]*10){i+=1;}int n=r.n();int a=r.v[i*r.wide]*10;int b=r.v[(i+1)*r.wide]*10;int y0=r.v[i*r.wide+col]*10;int y1=r.v[(i+1)*r.wide+col]*10;int s=0;if(b>a){s=(y1-y0)*4096/(b-a);}int s0=s;int s1=s;
     // Slopes at the ends of the piece: the mean of those either side, unless there is a corner there.
     if(i>0){int w=r.v[(i-1)*r.wide]*10;int q=(y0-r.v[(i-1)*r.wide+col]*10)*4096/m_max(a-w,1);if((q>0)==(s>0)&&m_abs(q-s)<1500){s0=(q*(b-a)+s*(a-w))/m_max(b-w,1);}}if(i+2<n){int w=r.v[(i+2)*r.wide]*10;int q=(r.v[(i+2)*r.wide+col]*10-y1)*4096/m_max(w-b,1);if((q>0)==(s>0)&&m_abs(q-s)<1500){s1=(q*(b-a)+s*(w-b))/m_max(w-a,1);}}
     int t=m_clamp((at_-a)*4096/m_max(b-a,1),0,4096);int t2=t*t/4096;int t3=t2*t/4096;int h=b-a;return (y0*(2*t3-3*t2+4096)+y1*(3*t2-2*t3)+(s0*h/4096)*(t3-2*t2+t)+(s1*h/4096)*(t3-t2))/4096;}

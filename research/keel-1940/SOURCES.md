@@ -18,6 +18,7 @@ web in December 2026.
 | He 111 and Ju 88 | battleofbritain1940.com, historyofwar.org, oocities.org |
 | Ju 87 B | airpages.ru |
 | Weights, speeds and rates of fire of guns | E. Gustin's fighter gun tables |
+| MG 15: 75 rounds to a drum | Wikipedia |
 | Bombs' outside sizes and weights | ww2data.blogspot.com |
 | Fighter Command's numbered attacks | thehistorymanatlarge.blogspot.com |
 | Schwarm and Rotte | classicwarbirds.co.uk, dingeraviation.net |
@@ -38,7 +39,7 @@ The Smithsonian's three are later marks than those of 1940: noses, spinners and 
 
 ## Guessed
 
-- 84% of the engine's power reaches the air as thrust would have it. Chosen so that the Spitfire's climb comes out; the same
+- 86% of the engine's power reaches the air as thrust would have it. Chosen so that the Spitfire's climb comes out; the same
   for all eight.
 - 70% of the pressure of her speed reaches the engine's intake. Span efficiency 0.80.
 - The most lift each wing gives, except the Spitfire's.
@@ -50,11 +51,17 @@ The Smithsonian's three are later marks than those of 1940: noses, spinners and 
   read). The other seven are supposed to lose as much.
 - A round's drag: the old standard projectile's curve, from memory, times a supposed factor. A gun's scatter: 6 thousandths.
 - Where guns stand in the wings, by eye.
-- Fifteen rifle rounds stop half a bomber's power.
+- Fifteen rifle rounds stop half a bomber's power. Two in a fighter's engine let its cooling water out, and it dies over a minute.
+- A bomber's gunner opens fire at 350 m, in bursts of a second and a quarter, and takes five seconds over a new drum. His aim wanders by about 30
+  thousandths of a radian, and his hands follow a quarter of a second late. An open hand-held gun of a B-24, on the ground, scattered twelve rounds over
+  35.6 thousandths (a book, *Gunner*, as quoted on bbs.hitechcreations.com); the rest is supposed. How far each mount swings is supposed too.
+- Rivets, soot, oil and worn paint; the main joints were read off the pictures below.
 - All colours, and the width of every body, by eye. Heights and lengths were read off the pictures below, to about 10 cm.
 
 ## Where sources disagree
 
+- **Merlin III on the climb.** The rating at 2,600 rpm is usually quoted at 12,250 ft. N.3171 climbed fastest at 11,000 ft, so her engine could
+  keep up its boost no higher. 11,000 is used, for the Hurricane as well.
 - **Spitfire's most lift.** NACA measured 1.21 in turns; the RAE's turning circle needs about 1.45. NACA's is used, which is
   why the model's circle is larger than the RAE's.
 - **He 111 speed.** 415 km/h is printed in one place, and as "when empty" in another. It is used at full weight, so her drag

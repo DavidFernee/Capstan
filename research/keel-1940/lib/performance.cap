@@ -8,13 +8,13 @@
 //
 // ONE number is fitted to each aircraft, her drag, from ONE published speed. SHARE was settled once, for all of them, on the Spitfire's climb. Every
 // other speed, climb, ceiling and circle is foretold. Numbers are science/real's: metres, seconds, kilograms, newtons, watts.
-export const int SHARE=840;                        // of the engine's power, what the disc gets, thousandths: blades' own drag, tips, radiators, cooling
+export const int SHARE=860;                        // of the engine's power, what the disc gets, thousandths: blades' own drag, tips, radiators, cooling
 export const int RAM=700;                          // of the pressure of her speed, what reaches the intake, thousandths. Supposed
 export const int SPAN_WORTH=800;                   // span efficiency, supposed: 0.75 to 0.85 was usual
 export const int G_1940=2632478900;               // 9.80665
 export Air air_m(int h){return air_at(millimetres(q_to(h,1000)));}
 // How hard a supercharged engine works in this air: power at full boost, W.
-export int engine(Motor m,int h,int v){
+export int engine(Motor m,int h,int v){if(m.climbed){v=0;}
     Air a=air_m(h);Air c=air_at(m.full.said());int pushed=a.pressure+q_mul(qn(RAM,1000),q_mul(a.density,q_mul(v,v))/2);int high=q_int(m.high.said().as_watts());int low=q_int(m.low.taken().as_watts());
     if(pushed>=c.pressure){return low+q_mul(high-low,q_min(q_div(h,m.full.said().real_m()),Q_ONE));}
     int s=q_div(q_mul(q_div(pushed,q_int(101325)),qn(28815,100)),a.temperature);int s0=q_div(q_mul(q_div(c.pressure,q_int(101325)),qn(28815,100)),c.temperature);
@@ -31,8 +31,9 @@ export struct Machine { Kite k;int wing;int span;int disc;int plain;int spread;i
     int drag(int h,int v,int weight,int weights){Air a=air_m(h);int q=q_mul(a.density,q_mul(v,v))/2;int l=q_div(q_mul(weight,weights),q_mul(q,self.wing));return q_mul(q_mul(q,self.wing),q_mul(self.plain,Q_ONE+near_sound(q_div(v,a.sound)))+q_mul3(self.spread,l,l));}
     int slowest(int h,int weight){return q_sqrt(q_div(2*weight,q_mul(q_mul(air_m(h).density,self.wing),self.lift)));}
     int top(int h,int weight){int lo=self.slowest(h,weight)*3/2;int hi=q_int(260);for(int i=0;i<30;i+=1){int v=(lo+hi)/2;if(self.push(self.k.level,h,v)>self.drag(h,v,weight,Q_ONE)){lo=v;}else{hi=v;}}return lo;}
-    // The best she climbs, m/s, and the speed she does it at.
-    int climb(int h,int weight){int best=-q_int(50);int v=self.slowest(h,weight)*12/10;for(int i=0;i<34;i+=1){int c=q_div(q_mul(self.push(self.k.climbing,h,v)-self.drag(h,v,weight,Q_ONE),v),weight);if(c>best){best=c;}v+=q_int(3);}return best;}
+    // The best she climbs, m/s. Climbing at one reading of the dial she goes faster and faster through thinning air, and some of her power goes into that:
+    // v dv/dh / g of what is left, dv/dh = v/2 times the share of its density the air loses in a metre.
+    int climb(int h,int weight){int best=-q_int(50);Air a=air_m(h);int thins=q_div(a.density-air_m(h+q_int(200)).density,a.density)/200;int v=self.slowest(h,weight)*12/10;for(int i=0;i<34;i+=1){int c=q_div(q_mul(self.push(self.k.climbing,h,v)-self.drag(h,v,weight,Q_ONE),v),weight);c=q_div(c,Q_ONE+q_mul(q_div(q_mul(v,v),2*G_1940),thins));if(c>best){best=c;}v+=q_int(3);}return best;}
     // Seconds to a height; nought if she cannot get there.
     int seconds_to(int h,int weight){int t=0;int step=h/40;for(int i=0;i<40;i+=1){int c=self.climb(step*i+step/2,weight);if(c<qn(3,10)){return 0;}t+=q_div(step,c);}return t;}
     int ceiling(int weight){int lo=0;int hi=q_int(14000);for(int i=0;i<16;i+=1){int h=(lo+hi)/2;if(self.climb(h,weight)>qn(508,1000)){lo=h;}else{hi=h;}}return lo;}

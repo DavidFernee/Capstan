@@ -4,10 +4,12 @@
 //   Attack a=attack_one(SPITFIRE,HEINKEL);  a.tick();      Dive d=stuka_dive();  d.tick();     int ms=bunt_(kite)
 //
 // Attack No. 1: a section in line astern comes up behind a bomber from a little below, opens fire at 400 yards, and each man breaks away downwards as he
-// gets close, leaving the next to fire. What it takes to stop an engine is supposed: fifteen rifle rounds.
-export const int OPEN_FIRE=366;const int BREAK_OFF=110;const int STOPS=15;
+// gets close, leaving the next to fire. The bombers' gunners fire back (lib/gunners). What it takes to stop an engine is supposed: fifteen rifle rounds for
+// half a bomber's power; two for a fighter's one engine, which then loses its cooling water and dies away over a minute. A pilot who is hit breaks off.
+export const int OPEN_FIRE=366;const int BREAK_OFF=110;const int STOPS=15;const int DRAINS=2;
 export struct Tracer { Flown f;int kite;int left;bool seen; }
 export struct Attack { Formation bombers;Formation fighters;List<Tracer> air;List<int> hits;List<int> parts;List<int> due;List<int> done;Scatter s;int fired;int steps;int first;List<Gun> guns;List<V3> ways;
+    List<Gunner> crews;List<Tracer> back;int replied;List<int> got;List<int> holed;      // what the gunners sent back, how many struck each fighter, and how many of those his engine
     // hits: on each bomber; parts: by what was hit (wing, body, engine, crew); done: 0 waiting or closing, 1 firing, 2 broken away
     void tick(){int n=self.fighters.men.len();Airborne target=self.bombers.men[0].a;self.bombers.tick(self.bombers.men[0].level(q_int(4000),v3(Q_ONE,0,0),q_int(95)));List<Stick> sticks=new List<Stick>();
         for(int i=0;i<n;i+=1){Airman man=self.fighters.men[i];Airborne a=man.a;V3 to=v_add(target.place,a.place,-Q_ONE);int far=v_len(to);
@@ -20,13 +22,18 @@ export struct Attack { Formation bombers;Formation fighters;List<Tracer> air;Lis
         for(int i=0;i<n;i+=1){self.fighters.men[i].a.step(sticks[i]);}
         for(int i=0;i<self.air.len();i+=1){Tracer t=self.air[i];if(t.left<=0){continue;}V3 was=t.f.place;t.f.on(STEPS_1940);t.left-=1;for(int b=0;b<self.bombers.men.len()&&t.left>0;b+=1){Airborne h=self.bombers.men[b].a;V3 rel=v_add(t.f.place,h.place,-Q_ONE);if(v_len(rel)>q_int(16)){continue;}V3 from=v_add(v_add(was,h.place,-Q_ONE),h.speed,Q_ONE/STEPS_1940);
                 int hit=struck_(h,h.in_(from),h.in_(rel));if(hit>0){t.left=0;self.hits[b]+=1;self.parts[hit]+=1;if(hit==3&&b==0&&self.parts[3]==STOPS){h.alive=Q_ONE/2;}}}}
-        self.steps+=1;}
+        self.answered();self.steps+=1;}
+    void answered(){List<Airman> men=self.fighters.men;for(int i=0;i<self.crews.len();i+=1){Gunner g=self.crews[i];Airborne own=self.bombers.men[g.bomber].a;if(let w=g.tick(own,self.bombers.men,men)){sent_(self.back,new Tracer{f:let_go(g.gun.shot,w.from,v_add(own.speed,w.way,q_int(g.gun.shot.leaves))),kite:g.bomber,left:STEPS_1940*2,seen:self.replied%4==0});self.replied+=1;}}
+        for(int i=0;i<self.back.len();i+=1){Tracer t=self.back[i];if(t.left<=0){continue;}V3 was=t.f.place;t.f.on(STEPS_1940);t.left-=1;for(int m=0;m<men.len()&&t.left>0;m+=1){Airborne h=men[m].a;V3 rel=v_add(t.f.place,h.place,-Q_ONE);if(v_len(rel)>q_int(12)){continue;}V3 from=v_add(v_add(was,h.place,-Q_ONE),h.speed,Q_ONE/STEPS_1940);
+                int hit=struck_(h,h.in_(from),h.in_(rel));if(hit>0){t.left=0;self.got[m]+=1;if(hit==3){self.holed[m]+=1;}if(hit==4){self.done[m]=2;}}}}
+        for(int m=0;m<men.len();m+=1){if(self.holed[m]>=DRAINS){men[m].a.alive=q_max(men[m].a.alive-Q_ONE/(60*STEPS_1940),0);}}}
 }
+void sent_(List<Tracer> l,Tracer t){for(int i=0;i<l.len();i+=1){if(l[i].left<=0){l[i]=t;return;}}l.push(t);}
 void this_fires_(Attack k,Airborne a,int who){for(int g=0;g<k.guns.len();g+=1){Gun gun=k.guns[g];int d=who*k.guns.len()+g;k.due[d]+=gun.shot.minute;if(k.due[d]<60*STEPS_1940){continue;}k.due[d]-=60*STEPS_1940;V3 w=scattered(k.ways[g],v3(0,Q_ONE,0),v3(0,0,Q_ONE),k.s,qn(6,1000));V3 way=a.out(w);V3 at_=v_add(a.place,a.out(v3(qn(gun.ahead,100),qn(gun.up,100),qn(gun.right,100))),Q_ONE);
-        Tracer t=new Tracer{f:let_go(gun.shot,at_,v_add(a.speed,way,q_int(gun.shot.leaves))),kite:who,left:STEPS_1940*2,seen:k.fired%4==0};k.fired+=1;for(int i=0;i<k.air.len();i+=1){if(k.air[i].left<=0){k.air[i]=t;return;}}k.air.push(t);}}
+        Tracer t=new Tracer{f:let_go(gun.shot,at_,v_add(a.speed,way,q_int(gun.shot.leaves))),kite:who,left:STEPS_1940*2,seen:k.fired%4==0};k.fired+=1;sent_(k.air,t);}}
 export Attack attack_one(int with_,int on_){Formation b=formation(bombers_(1,250),machine(kite(on_)),v3(q_int(700),q_int(4000),0),v3(q_int(95),0,0));Formation f=formation(astern_(3),machine(kite(with_)),v3(0,q_int(3930),q_int(12)),v3(q_int(125),0,0));List<Gun> all=guns_of(with_);List<Gun> g=new List<Gun>();List<V3> ways=new List<V3>();List<int> due=new List<int>();
     for(int i=0;i<all.len();i+=1){if(all[i].forward){g.push(all[i]);}}for(int m=0;m<3;m+=1){for(int i=0;i<g.len();i+=1){if(m==0){ways.push(laid(g[i],OPEN_FIRE));}due.push(i*1700);}}
-    return new Attack{bombers:b,fighters:f,air:new List<Tracer>(),hits:numbers_("0 0 0"),parts:numbers_("0 0 0 0 0"),due:due,done:numbers_("0 0 0"),s:new Scatter{seed:7},fired:0,steps:0,first:0,guns:g,ways:ways};}
+    return new Attack{bombers:b,fighters:f,air:new List<Tracer>(),hits:numbers_("0 0 0"),parts:numbers_("0 0 0 0 0"),due:due,done:numbers_("0 0 0"),s:new Scatter{seed:7},fired:0,steps:0,first:0,guns:g,ways:ways,crews:crew_guns(on_,3),back:new List<Tracer>(),replied:0,got:numbers_("0 0 0"),holed:numbers_("0 0 0")};}
 // A Ju 87's dive: over on her back, down at 80 degrees with brakes out, the bomb let go, and pulled out at up to six weights, as her automatic pull-out did.
 export const int RELEASE=700;                       // metres; 450 was the least in print and about 600 to 700 the usual
 export struct Dive { Airman man;Flown bomb;int state;int steps;int fastest;int most;int lowest;bool fell;int let_at;V3 mark;int clear;
