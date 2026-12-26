@@ -18,3 +18,5 @@
   HMS Trincomalee, HMS Warrior, Pelican of London, Endeavour); later ships have two-piece bowsprits with their stays, open tops, panelled deckhouses and smooth painted sides.
 - Research prototype: the steam tug Wattle (1933) joins the Keel digital twins (`research/keel-twin/tugs/`), drawn from her own profile plan by a small library that makes a hull from
   any published profile. Her compound engine is drawn too, with its link gear, engine room and boiler front, and turns over with every rod at its true length.
+- Research prototype: the crews of the tall ships and of the tug Wattle are now made by Keel's shared classes of people, read from tables, so that they get better
+  whenever those classes do. New checks measure Wattle's four on their own skin and clothes: soles on the deck, hands on what they hold, nobody through anything.

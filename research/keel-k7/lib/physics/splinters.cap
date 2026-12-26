@@ -1,0 +1,61 @@
+// Keel library: physics/splinters. Broken oak in the air and on the water: every piece a stiff body of its own size and weight, thrown, turning,
+// slowed by the air, falling, striking the sea, and floating there as oak floats.
+//   List<Shard> l=shards_of(blow,seed);     what one blow throws outward
+//   Lying q=shard_at(l[i],centi);           where that piece is, and which way it lies, so many hundredths of a second after the blow
+// How much wood there is to throw is not chosen here: it is what is missing from the hole. How it divides follows what is found of brittle things
+// that break along a grain: very many small pieces and a few great ones, long for their breadth. Assumed: how much of it goes outward, and how fast.
+export const int OAK_DENSITY=820;                // kg/m3, seasoned and long at sea
+export struct Blow { P3 at_;P3 out_;int bore;int torn;int lost; }    // where; which way is out, 16384ths; mm; cm3 of wood missing; joules the shot left in the outer planking
+export struct Shard { P3 at_;P3 go;P3 spin;int long_;int wide;int thick;int turn_;int tilt; }      // mm; mm a second; thousandths of a radian a second about its own x, y, z; mm; how it lies at first, 4096ths of a turn
+// Its first axis is its length, its second its thickness, its third its breadth.
+export struct Lying { P3 at_;List<int> m;bool wet;int struck; }                                       // m: nine, by rows, 16384ths; struck: hundredths of a second when it met the water, or -1
+export int shard_grams(Shard s){return s.long_*s.wide/1000*s.thick*OAK_DENSITY/1000*62/100;}      // tapered, so not all of its box
+const int SHARES=26;
+// Of all the wood that is torn away, the greatest pieces thrown outward, biggest first.
+export List<Shard> shards_of(Blow b,int seed,int most){
+    List<Shard> l=new List<Shard>();int left=b.torn*35/100;                                                                   // cm3 that go outward; the rest is driven in
+    for(int i=0;i<most&&left>4;i+=1){
+        // Each takes a share of what is left, so sizes fall away as they do in a heap of kindling.
+        int v=left*(SHARES+dice(seed,i)*22/1023)/100;left-=v;int slim=9+dice(seed+3,i)*13/1023;int flat=140+dice(seed+5,i)*160/1023;                          // length over breadth; breadth over thickness, hundredths
+        // volume = L W T: with W = L/slim, T = W/flat
+        int c=cube_root(v*1000/62*100*slim*slim*flat/100);int long_=m_clamp(c,45,1150);int wide=m_max(long_/slim,7);int thick=m_max(wide*100/flat,5);
+        int fast=(3200+dice(seed+7,i)*8200/1023)*cube_root(260000)/m_max(cube_root(m_max(v,4)*1000)+18,30);fast=m_clamp(fast,2600,21000);                                       // the small are thrown fastest
+        int a=dice(seed+11,i)*4;int wide_=dice(seed+13,i)*7600/1023+900;P3 side=p_unit(p_cross(b.out_,p3(0,16384,0)));int up=wide_*m_sin(a)/16384+1500;int along=wide_*m_cos(a)*13/10/16384;P3 d=p_unit(p3(b.out_.x+side.x*along/16384,b.out_.y+up,b.out_.z+side.z*along/16384));
+        P3 at_=p_add(b.at_,(dice(seed+17,i)-512)*b.bore*3/2/1023+d.x*60/16384,(dice(seed+19,i)-512)*b.bore/1023,d.z*60/16384);int whirl=9000000/m_max(long_,120);
+        l.push(new Shard{at_:at_,go:p3(d.x*fast/16384,d.y*fast/16384,d.z*fast/16384),spin:p3((dice(seed+23,i)-512)*whirl*2/512,(dice(seed+29,i)-512)*whirl/512,(dice(seed+31,i)-512)*whirl/512),long_:long_,wide:wide,thick:thick,turn_:dice(seed+37,i)*300/1023-150,tilt:dice(seed+41,i)*400/1023-200});}
+    return l;
+}
+export int cube_root(int n){int lo=0;int hi=200000;while(hi-lo>1){int m=(lo+hi)/2;if(m*m*m<=n){lo=m;}else{hi=m;}}return lo;}
+// ---- its flight ----
+const int ONE=1048576;const int SHARD_STEP=1;     // a hundredth of a second
+void turned(List<int> m,int k,int wx,int wy,int wz){ // row k of the frame: one axis of the piece, turned about the world's by so many millionths of a radian
+    int a=m[k];int b=m[k+1];int c=m[k+2];m[k]=a+(wy*c-wz*b)/1000000;m[k+1]=b+(wz*a-wx*c)/1000000;m[k+2]=c+(wx*b-wy*a)/1000000;
+}
+void squared(List<int> m){ // unit again, and at right angles
+    int s=0;for(int k=0;k<3;k+=1){s+=m[k]/1024*(m[k]/1024);}int n=m_max(m_isqrt(s),1);for(int k=0;k<3;k+=1){m[k]=m[k]/n*1024;}
+    int d=0;for(int k=0;k<3;k+=1){d+=m[k]/1024*(m[k+3]/1024);}for(int k=0;k<3;k+=1){m[k+3]=m[k+3]-m[k]/1024*d/1024;}s=0;for(int k=0;k<3;k+=1){s+=m[k+3]/1024*(m[k+3]/1024);}n=m_max(m_isqrt(s),1);for(int k=0;k<3;k+=1){m[k+3]=m[k+3]/n*1024;}
+    m[6]=(m[1]/1024*(m[5]/1024)-m[2]/1024*(m[4]/1024));m[7]=(m[2]/1024*(m[3]/1024)-m[0]/1024*(m[5]/1024));m[8]=(m[0]/1024*(m[4]/1024)-m[1]/1024*(m[3]/1024));
+}
+export Lying shard_at(Shard s,int centi){
+    int x=s.at_.x*1000;int y=s.at_.y*1000;int z=s.at_.z*1000;int vx=s.go.x*1000;int vy=s.go.y*1000;int vz=s.go.z*1000;int grams=m_max(shard_grams(s),1);                         // micrometres, and a second
+    int c=m_cos(s.turn_)*64;int n=m_sin(s.turn_)*64;int ct=m_cos(s.tilt);int nt=m_sin(s.tilt);List<int> m=new List<int>();m.push(c/16384*ct);m.push(nt*64);m.push(n/16384*ct);m.push(-(c/16384*nt));m.push(ct*64);m.push(-(n/16384*nt));m.push(0);m.push(0);m.push(0);squared(m);
+    int wx=s.spin.x*1000;int wy=s.spin.y*1000;int wz=s.spin.z*1000;int area=s.long_*s.wide*6/10;int struck= -1;bool wet=false;                                                        // the face it shows the air, on the whole, as it turns
+    for(int t=0;t<centi;t+=SHARD_STEP){
+        // How much of it is under: from how deep its middle is, against half its height as it lies.
+        int tall=m_abs(m[1])/1024*s.long_/1024+m_abs(m[4])/1024*s.thick/1024+m_abs(m[7])/1024*s.wide/1024+4;int under=m_clamp((tall*500-y)/m_max(tall,1),0,1000);
+        int v=m_isqrt(vx/1000*(vx/1000)+vy/1000*(vy/1000)+vz/1000*(vz/1000));                                                                                                        // mm a second
+        if(under>0){
+            if(struck<0){struck=t;}wet=true;
+            // The sea is eight hundred times as thick as air: it is stopped in about its own length, and what floats comes up again.
+            int slow=m_min(v*70/m_max(s.wide+s.long_/6,20)+2600,60000)*under/1000;int keep=1000000/(1000+slow*10/1000);vx=vx/1000*keep;vz=vz/1000*keep;vy=vy/1000*keep;
+            vy+=(9810*(under*1025/OAK_DENSITY-1000)/1000)*10;int calm_=m_max(1000-under*70/1000,0);wx=wx/1000*calm_;wy=wy/1000*m_max(1000-under*40/1000,0);wz=wz/1000*calm_;
+            // It comes to lie along the water and on its flat.
+            wx+=(m[2]/1024*(m[1]/1024))*under/1000*2/10;wz-=(m[0]/1024*(m[1]/1024))*under/1000*2/10;
+int flat_=m[7]/1024*(under/8)/1000;if(m[4]<0){flat_=-flat_;}wx+=m[0]/1024*flat_*3;wy+=m[1]/1024*flat_*3;wz+=m[2]/1024*flat_*3;
+        }else{
+            int slow=area*v/1000*1225/2000/grams*12/10;int keep=1000000/(1000+slow*10/1000);vx=vx/1000*keep;vy=vy/1000*keep-98100;vz=vz/1000*keep;                                            // half rho Cd A v / m, a second: grams and mm2 make the thousands cancel
+        }
+        x+=vx/100;y+=vy/100;z+=vz/100;for(int k=0;k<9;k+=3){turned(m,k,wx/100,wy/100,wz/100);}squared(m);
+    }
+    List<int> o=new List<int>();for(int k=0;k<9;k+=1){o.push(m[k]/64);}return new Lying{at_:p3(x/1000,y/1000,z/1000),m:o,wet:wet,struck:struck};
+}

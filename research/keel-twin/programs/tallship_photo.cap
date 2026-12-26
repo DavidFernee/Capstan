@@ -3,6 +3,7 @@
 //   tallship_photo SHIP VIEW                                 ship.png, quickly; ten more than a view leaves her people out, which is quicker still
 //   0 bow, 1 quarter, 2 waist, 3 broadside, 4 decks, 5 decks from aft, 6 stern, 7 head, 8 decks from forward
 //   tallship_photo SHIP VIEW SAMPLES STRIP STRIPS            photo0.png ..., by following light; join puts them together
+// Her people are read from build/people under the directory it is run in, where keel-k7/tools/crew_down.sh writes them (so run it in research/keel-k7); without those tables K7 draws them its older way.
 // 9 the head from close by; 10 to 19 as 0 to 9 without people; 20 the stern from close by, without people
 int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 Lens seen_from(Tallship q,int all,int w,int h){int l=q.shape.stem_to_post;int view=all%10;int up=q.shape.rail_mid;if(all==20){int b=q.shape.rail_stern;return lens(p3(l*66/100+b*2,b*12/10,-l*7/100-b),p3(l*52/100,b*70/100,0),420,w,h);}
@@ -22,8 +23,8 @@ int main(){
     match(lines_of(q)){case Refused_lines(why){println(q.name+": "+why);return 1;}case Drawn(h,full,litres_){
         if(a.len()==1){told(q,h,full,litres_);return 0;}
         match(form_for(millimetres(h.post[4]-h.stem[4]),millimetres(q.shape.beam),millimetres(q.shape.draught),q.mass.said(),built_as(q))){case No_such_hull(_cb,why){println(why);return 1;}case Hull(f,_cb){
-        if(let clock=host_clock()){if(let dir=host_start_directory("write,create")){int view=count_(a[1],20);if(view<0){return 2;}
-            int t0=clock_now_ms(clock);Vessel v=drawn(q,h,view<10);
+        if(let clock=host_clock()){if(let dir=host_start_directory("read,write,create")){int view=count_(a[1],20);if(view<0){return 2;}
+            int t0=clock_now_ms(clock);List<Person> crew=nobody();if(view<10){for(int i=0;i<crew_size();i+=1){crew.push(sailor_made(dir,i));}}Vessel v=drawn(q,h,crew);
             List<Soup> l=v.parts();tip(l,90,520);if(let s=scene(l)){int t1=clock_now_ms(clock);
                 if(a.len()==2){Studio st=studio(s,fair());if(!png_write(dir,"ship.png",st.take(seen_from(q,view,1200,860),new Wake{f:f,speed:2600}))){return 4;}println($"{q.name}: {s.tri.len()/3} triangles, built in {t1-t0} ms, picture in {clock_now_ms(clock)-t1} ms");return 0;}
                 if(a.len()!=5){return 2;}int n=count_(a[2],1024);int strip=count_(a[3],7);int of_=count_(a[4],8);if(n<1||strip<0||of_<1){return 2;}

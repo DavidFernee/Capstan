@@ -39,8 +39,13 @@ Replicas, and restored ships, drawn, weighed and sailed from their published fig
 | HMS Trincomalee, 1817 | Hartlepool | 45.8 m, 12.17 m, none, none (5.0 m and 1,450 t supposed) | 303 t of teak | 8.6 kn |
 | HMS Warrior, 1860 | Portsmouth | 115.9 m, 17.8 m, 8.15 m, 9,284 t | 2,866 t of iron and timber | 8.5 kn |
 
+**The crew** are keel-k7's eight people, made by Keel's shared classes of people (`research/keel-athletes`): no body is drawn here. They are
+read from tables, so when those classes get better, run `research/keel-k7/tools/crew_down.sh` again (with `PEOPLE_TREE` for a tree that has
+them) and then `build_web.sh`, and the crews get better too. `lib/sail/aboard.cap` reads them and takes Enterprize's name off their shirts.
+Run `tallship_photo` in `research/keel-k7`, or anywhere that has its `build/people`; without the tables K7 draws the crew its older way.
+
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
-supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about a minute, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
+supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in a minute or two, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
 a photograph by following light.
 
 ![Duyfken](../images/duyfken.jpg)

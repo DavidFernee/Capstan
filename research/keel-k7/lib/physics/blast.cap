@@ -1,0 +1,35 @@
+// The sound of a gun, as the pressure it sends out. Kinney and Graham's formulas for a charge in the open give how hard the push is and how long it lasts at a distance; its shape
+// is Friedlander's: up at once, down through nothing, and a long shallow pull after. The gas then comes out of the muzzle after it as a jet, and roars.
+export const int BLAST_SHARE=32;                // hundredths: black powder's worth in TNT, 40, less what stays in the gun and goes with the shot. Assumed
+int third_root(int g){return cube_root(g*1000000);}                                                               // of kilograms, thousandths, from grams
+export int lasts_us(int grams,int metres){int w=third_root(grams*BLAST_SHARE/100);int z=metres*1000000/m_max(w,1);return w*6097/10000*z/m_isqrt(1000000+z*z/48);}      // microseconds
+export List<int> gun_speaks(int grams,int bore,int metres,int seed,int rate_){
+    Dicer d=new Dicer{s:seed*3001+77};int n=rate_*45/100;List<int> y=new List<int>(n,0);int own_=grams*(900+(d.toss()>>20)*200/1024)/1000;int t_=lasts_us(own_,metres)*(rate_/1000)/1000;
+    int low=0;int lower=0;int k1=6283*(50000/m_max(bore,20))/rate_*1024/1000;                          // the roar's note: a fifth of the gas's speed, 500 m/s, over the jet's breadth, twice the bore
+    int k2=k1/4+1;int roars=rate_*(26+(d.toss()>>26))/1000;int begins=rate_/900;
+    for(int i=0;i<n;i+=1){int x=i*1000000/m_max(t_,1);int v=0;if(x<12000000){v=(1000000-x)*(exp_minus(x)/100)/10000;}                                 // the push, to a million
+        int w=(d.toss()>>9)-(1<<20);low+=(w-low)*m_min(k1,900)/1024;lower+=(low-lower)*k2/1024;int e=0;if(i>begins){int q=(i-begins)*1000000/roars;if(q<9000000){e=exp_minus(q)*m_min((i-begins)*1000/(rate_/400),1000)/1000;}}
+        y[i]=v+(low-lower)*(e/1000)/1000*5/2;}
+    // And again off the water, a little after: the gun some metres up, and the ear.
+    int late_=(20+(d.toss()>>20)*44/1024)*rate_/345/m_max(metres,10);for(int i=n-1;i>late_;i-=1){y[i]=y[i]+y[i-late_]*85/100;}
+    return y;}
+// The front of a very large blast: the push alone.
+export List<int> front(int lasts_ms,int rate_){int n=rate_*lasts_ms*8/1000;List<int> y=new List<int>(n,0);int t_=lasts_ms*rate_/1000;for(int i=0;i<n;i+=1){int x=i*1000000/t_;y[i]=(1000000-x)*(exp_minus(x)/100)/10000;}return y;}
+// A magazine: the great push; then kegs flung clear and lit late, each with a push of its own, as much shorter and weaker as the cube root of its powder says; then the fire, a ball of burning gas that goes on
+// rolling and rising. Its largest eddies turn far too slowly to hear. What is heard is the small ones in them, and those go down in pitch as the ball grows and slows: its size goes as the two fifths power
+// of the time, so its own note goes as one over the time. How far above that note there is still something to hear, and how strong the fire is beside the push, are assumed.
+const int KEG=45;                               // kg
+export List<int> magazine_speaks(int kg,int lasts_ms,int burns_ms,int seed,int slow,int rate_){
+    Dicer d=new Dicer{s:seed*7001+13};List<int> f=front(lasts_ms,rate_*slow);int n=m_min(rate_*burns_ms/1000*slow*3/2,rate_*10);List<int> y=new List<int>(m_max(n,f.len()),0);
+    for(int i=0;i<f.len();i+=1){y[i]=f[i]*6/10;}
+    int small=m_max(cube_root(KEG*1000000)*1000/m_max(cube_root(kg*1000000),1),1);int at_=rate_*slow*60/1000;int rises=m_max(rate_*slow/2500,2);                                                     // thousandths
+    for(int k=0;k<16;k+=1){at_+=rate_*slow*(25+(d.toss()>>20)*(30+k*22)/1024)/1000;int hard=600*small*(400+(d.toss()>>20)*600/1024)/1000;int long_=m_max(lasts_ms*small*rate_/1000000,2);
+        for(int i=0;i<long_*8&&at_+i<y.len();i+=1){int x=i*1000000/long_;y[at_+i]=y[at_+i]+(1000000-x)/1000*(exp_minus(x)/1000)*hard/1000000*m_min(i+1,rises)/rises;}}
+    int a=0;int b=0;int c=0;int gust=0;int swing=0;int k0=8;int loud=0;
+    for(int i=0;i<y.len();i+=1){int us=i*(1000000/rate_)*2/(slow+1)+4000;if(i%256==0){k0=m_clamp(6283*m_clamp(40000/(us/1000+1),130,3000)/1000*1024/rate_,8,700);loud=52000/m_isqrt(k0*100);swing=(d.toss()>>20)*2;}
+        gust+=(swing*1024-gust)/(rate_*slow/14);int w=(d.toss()>>9)-(1<<20);a+=(w-a)*k0/1024;b+=(a-b)*k0/1024;c+=(b-c)*5/1024;                                     // the eddies; and nothing below what an ear has
+        int e=m_min(us/60,1000)*(exp_minus(m_min(us/1000*1000/burns_ms*4500,14000000))/1000)/1000;
+        y[i]=y[i]+(b-c)*loud/1024*e/1000*(300+gust/1024)/1000;}
+    int late_=rate_*9/1000;for(int i=y.len()-1;i>late_;i-=1){y[i]=y[i]+y[i-late_]*70/100;}
+    int out=rate_/2;for(int i=0;i<out&&i<y.len();i+=1){int j=y.len()-1-i;y[j]=y[j]*i/out;}
+    return y;}

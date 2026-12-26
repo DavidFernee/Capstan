@@ -1,100 +1,34 @@
-// K7PK version 1: one immutable, canonical little-endian scene pack.
-// The host re-validates every field before any driver call.
-struct Out { StandardOutput to;string part;List<string> code;int sent;int status; }
-void w8(Out o,int v){o.part+=o.code[v&255];}
-void flush_part(Out o){
-    if(o.part.len()==0){return;}
-    if(o.status==0){o.status=stdout_write(o.to,o.part);}
-    o.sent+=o.part.len();o.part="";
-}
-void w32(Out o,int v){w8(o,v);w8(o,v>>8);w8(o,v>>16);w8(o,v>>24);if(o.part.len()>500){flush_part(o);}}
-void w16(Out o,int v){w8(o,v);w8(o,v>>8);if(o.part.len()>500){flush_part(o);}}
-
-// A view is 24 integers; the same record is the camera part of a frame command.
-struct View { List<int> v; }
-View view(int ex,int ey,int ez,int tx,int ty,int tz,int fov,int sun_az,int sun_el,int cloud,int haze,int wind,int wind_az,int exposure,
-          int water_r,int water_g,int water_b,int speed,int heel,int length,int beam,int shadow,int sky,int storm){
-    View w=new View{v:new List<int>()};
-    w.v.push(ex);w.v.push(ey);w.v.push(ez);w.v.push(tx);w.v.push(ty);w.v.push(tz);w.v.push(fov);w.v.push(sun_az);w.v.push(sun_el);
-    w.v.push(cloud);w.v.push(haze);w.v.push(wind);w.v.push(wind_az);w.v.push(exposure);w.v.push(water_r);w.v.push(water_g);w.v.push(water_b);
-    w.v.push(speed);w.v.push(heel);w.v.push(length);w.v.push(beam);w.v.push(shadow);w.v.push(sky);w.v.push(storm);
-    return w;
-}
-// One tile, and behind it the same tile in fewer triangles, once or twice over, each with how far it strays from the first: what draws
-// it takes the plainest that strays by less than anyone could see from where they stand. A plainer one that saves little is left out.
-int emit(Out o,int scene,List<Soup> whole,List<View> views,List<Coarse> steps,bool bends){
-    List<Mesh> ms=new List<Mesh>();List<int> stray=new List<int>();int nv=0;int ni=0;int raw=0;int dropped=0;
-    for(int i=0;i<whole.len();i+=1){
-        Soup s=whole[i];if(let d=shade_soup(s)){
-            List<List<int>> cut=tiles(s,bends);List<int> home=new List<int>(s.t.len()/18,0);for(int k=0;k<cut.len();k+=1){for(int j=0;j<cut[k].len();j+=1){home[cut[k][j]]=k;}}
-            List<Soup> plain=new List<Soup>();List<Shaded> plain_d=new List<Shaded>();List<List<List<int>>> plain_cut=new List<List<List<int>>>();List<int> by=new List<int>();
-            for(int q=0;q<steps.len();q+=1){Lightened l=lighten(s,steps[q]);if(l.was.len()==0){continue;}if(let e=shade_soup(l.soup)){
-                List<List<int>> c=new List<List<int>>();for(int k=0;k<cut.len();k+=1){c.push(new List<int>());}for(int j=0;j<l.was.len();j+=1){c[home[l.was[j]]].push(j);}
-                plain.push(l.soup);plain_d.push(e);plain_cut.push(c);by.push(steps[q].cell/2);}}
-            for(int k=0;k<cut.len();k+=1){
-                if(let m=weld(s,d,cut[k])){dropped+=m.dropped;if(m.index.len()<3){continue;}ms.push(m);stray.push(0);raw+=m.soup_vertices;nv+=m.pos.len()/3;ni+=m.index.len();int last=m.index.len();
-                    for(int q=0;q<plain.len();q+=1){if(let c=weld(plain[q],plain_d[q],plain_cut[q][k])){if(c.index.len()<3||c.index.len()*10>last*7){continue;}
-                        ms.push(c);stray.push(by[q]);nv+=c.pos.len()/3;ni+=c.index.len();last=c.index.len();}else{return 40+i;}}
-                }else{return 10+i;}}
-        }else{return 10+i;}
-    }
-    if(ms.len()>MOST_MESHES){return 5;}
-    int bytes=64+views.len()*96+ms.len()*48;
-    int body=nv*24;
-    for(int i=0;i<ms.len();i+=1){int k=ms[i].index.len();body+=(k+k%2)*2;}
-    w32(o,0x4B50374B);w32(o,1);w32(o,scene);w32(o,ms.len());w32(o,views.len());w32(o,nv);w32(o,ni);w32(o,bytes+body);w32(o,raw);w32(o,dropped);
-    for(int i=0;i<6;i+=1){w32(o,0);}
-    for(int i=0;i<views.len();i+=1){for(int k=0;k<24;k+=1){w32(o,views[i].v[k]);}}
-    int at=bytes;
-    for(int i=0;i<ms.len();i+=1){
-        Mesh m=ms[i];int k=m.index.len();
-        w32(o,m.pos.len()/3);w32(o,k);w32(o,at);at+=m.pos.len()*8;w32(o,at);at+=(k+k%2)*2;
-        w32(o,m.lo.x);w32(o,m.lo.y);w32(o,m.lo.z);w32(o,m.hi.x);w32(o,m.hi.y);w32(o,m.hi.z);w32(o,stray[i]);w32(o,0);
-    }
-    for(int i=0;i<ms.len();i+=1){
-        Mesh m=ms[i];int n=m.pos.len()/3;
-        for(int k=0;k<n;k+=1){for(int c=0;c<3;c+=1){w32(o,m.pos[k*3+c]);}for(int c=0;c<3;c+=1){w32(o,m.attr[k*3+c]);}}
-        for(int k=0;k<m.index.len();k+=1){w16(o,m.index[k]);}
-        if(m.index.len()%2==1){w16(o,0);}
-    }
-    flush_part(o);
-    if(o.status!=0){return 3;}if(o.sent!=bytes+body){return 4;}
-    return 0;
-}
-// Evening sea breeze from about 205 degrees; waves run with it.
-void game_view(List<View> views){views.push(view(-27500,3000,25500,6000,9200,-9000,700,159600,14000,340,230,560,295000,1000,17,80,76,240,-3500,15300,5000,17000,0,0));}
-
-int soul(Tainted name){for(int i=0;i<64;i+=1){if(name==$"person{i}"){return i;}}return -1;}
 // part0 to part10: pieces of Enterprize's canvas, scenes.cap.
-int canvas_part(Tainted name){for(int i=0;i<=HOISTS*2;i+=1){if(name==$"part{i}"){return i;}}return -1;}
-int guest_of(Tainted name){for(int i=0;i<GUESTS;i+=1){if(name==$"guest{i}"){return i;}if(name==$"skirt{i}"){return GUESTS+i;}}return -1;}
-// The same people, and the crew, in next to nothing: people/bare.
-int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if(i<crew_size()&&name==$"barecrew{i}"){return 64+i;}}return -1;}
-const int MOST_MESHES=256;
-// Places are kept to so many millimetres (for people, fortieths of one): a town across the bay needs no single ones, and pays for them in the sending.
-int grain_of(Tainted n){if(n=="bay"){return 16;}if(n=="westgate"||n=="port"||n=="boxship"||n=="stones0"||n=="stones1"||n=="stones2"){return 8;}if(n=="docks"||n=="gem"||n=="almarest"||bends_(n)){return 4;}return 1;}
-void rounded_to(Soup s,int g){if(g<2){return;}for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){for(int c=0;c<3;c+=1){int q=i*18+3+k*5+c;s.t[q]=thinned_to(s.t[q]+g/2,g)*g;}}}}
-// The same, quarter by quarter; leaves are let go later, since a tree is known by them.
-Coarse by_parts(Coarse c,int q){return new Coarse{cell:m_max(c.cell*q/4,2),slender:m_max(c.slender*q/4,2),hair:m_max(c.hair*q/4,1),leaves:m_max(c.leaves*q/10,1)};}
+int canvas_part(Tainted name){for(int i=0;i<=HOISTS*2+3;i+=1){if(name==$"part{i}"){return i;}}return -1;}
+// Places are kept to so many millimetres: a town across the bay needs no single ones, and pays for them in the sending.
+int grain_of(Tainted n){if(n=="bay"){return 16;}if(n=="westgate"||n=="port"||n=="cargo"||n=="boxship"||n=="stones0"||n=="stones1"||n=="stones2"){return 8;}if(n=="docks"||n=="street"||n=="streetopen"||n=="gem"||n=="fleet"||n=="almarest"||bends_(n)){return 4;}return 1;}
 // Whether it has bones, and so may not be cut up by where its parts lie at rest.
-bool bends_(Tainted n){for(int i=0;i<crew_size();i+=1){if(n==$"crew{i}"){return true;}}return n=="dolphin"||n=="albatross"||guest_of(n)>=0||soul(n)>=0||bared(n)>=0||n==$"someone0"||n==$"someoneskirt0";}
-// How far each thing is cut down for a telephone: millimetres, or for people the fortieths of one that they are made in.
+bool bends_(Tainted n){return n=="concertina"||n=="eyesplice"||n=="slackline"||n=="slackheaving"||n=="dolphin"||n=="albatross";}
+// How far each thing is cut down for a telephone: millimetres.
 Coarse how_coarse(Tainted name){
     if(name=="bay"){return new Coarse{cell:1500,slender:110,hair:1,leaves:5};}if(name=="docks"){return new Coarse{cell:300,slender:80,hair:1,leaves:5};}if(name=="westgate"){return new Coarse{cell:420,slender:330,hair:1,leaves:2};}
-    if(name=="port"){return new Coarse{cell:700,slender:260,hair:1,leaves:4};}if(name=="gem"){return new Coarse{cell:240,slender:60,hair:1,leaves:4};}if(name=="almarest"){return new Coarse{cell:120,slender:26,hair:1,leaves:1};}
+    if(name=="street"||name=="streetopen"){return street_coarse(false);}if(name=="cargo"){return new Coarse{cell:600,slender:300,hair:1,leaves:4};}if(name=="port"){return new Coarse{cell:700,slender:260,hair:1,leaves:4};}if(name=="fleet"){return new Coarse{cell:180,slender:60,hair:1,leaves:1};}if(name=="gem"){return new Coarse{cell:240,slender:60,hair:1,leaves:4};}if(name=="almarest"){return new Coarse{cell:120,slender:26,hair:1,leaves:1};}
     if(name=="stones0"||name=="stones1"||name=="stones2"){return new Coarse{cell:900,slender:900,hair:1,leaves:1};}if(name=="hullrig"||name=="fast"){return new Coarse{cell:26,slender:15,hair:1,leaves:1};}
     if(name=="ladycutler"){return new Coarse{cell:70,slender:30,hair:1,leaves:1};}if(name=="boxship"||name=="tug"){return new Coarse{cell:260,slender:90,hair:1,leaves:1};}
-    for(int i=0;i<crew_size();i+=1){if(name==$"crew{i}"){return new Coarse{cell:520,slender:400,hair:12,leaves:1};}}
     if(bends_(name)){return new Coarse{cell:520,slender:400,hair:12,leaves:1};}
     return new Coarse{cell:24,slender:14,hair:1,leaves:1};
 }
 // The four great pieces of shore go to a telephone plainer again than their middle version on a computer.
 Coarse for_a_telephone(Tainted name){
-    if(name=="docks"){return new Coarse{cell:520,slender:230,hair:1,leaves:6};}if(name=="port"){return new Coarse{cell:1100,slender:520,hair:1,leaves:9};}if(name=="gem"){return new Coarse{cell:400,slender:170,hair:1,leaves:6};}if(name=="bay"){return new Coarse{cell:1700,slender:130,hair:1,leaves:6};}
+    if(name=="street"){return street_coarse(true);}if(name=="docks"){return new Coarse{cell:520,slender:230,hair:1,leaves:6};}if(name=="cargo"){return new Coarse{cell:1000,slender:560,hair:1,leaves:9};}if(name=="port"){return new Coarse{cell:1100,slender:520,hair:1,leaves:9};}if(name=="fleet"){return new Coarse{cell:330,slender:120,hair:1,leaves:1};}if(name=="gem"){return new Coarse{cell:400,slender:170,hair:1,leaves:6};}if(name=="bay"){return new Coarse{cell:1700,slender:130,hair:1,leaves:6};}
     return how_coarse(name);
 }
+// And the least that will do for a telephone's first few seconds, until the one above has come: what stands behind her as she lets go.
+Coarse at_first(Tainted name){
+    if(name=="bay"){return new Coarse{cell:9000,slender:900,hair:1,leaves:40};}if(name=="docks"){return new Coarse{cell:1100,slender:560,hair:1,leaves:16};}if(name=="hullrig"){return new Coarse{cell:52,slender:24,hair:1,leaves:1};}if(name=="set0"){return new Coarse{cell:60,slender:24,hair:1,leaves:1};}
+    if(bends_(name)){return new Coarse{cell:900,slender:700,hair:40,leaves:1};}return for_a_telephone(name);
+}
+// Only what stands within so many metres of where she lets go; the ground, and whatever is very tall, wherever it is.
+Soup by_the_quay(Soup s,int far){
+    Soup o=soup();o.paint=s.paint;for(int i=0;i<s.t.len();i+=18){int x=s.t[i+3]/1000-2375;int z=s.t[i+5]/1000+4999;if(x*x+z*z<far*far||s.t[i+4]>75000){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}return o;
+}
 int main(){
-    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;if(a.len()==2){if(a[1]!="light"){return 1;}light=true;}
+    List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;bool quick=false;if(a.len()==2){if(a[1]=="first"){quick=true;}else if(a[1]!="light"){return 1;}light=true;}
     List<Soup> parts=new List<Soup>();List<View> views=new List<View>();int scene=0;
     if(a[0]=="enterprize"){
         ship_parts(parts,enterprize(-1,0));
@@ -116,11 +50,24 @@ int main(){
     }else if(a[0]=="eye"){parts.push(line_eye());game_view(views);
     }else if(a[0]=="spray0"||a[0]=="spray1"||a[0]=="spray2"||a[0]=="spray3"||a[0]=="spray4"||a[0]=="spray5"||a[0]=="spray6"||a[0]=="spray7"||a[0]=="spray8"||a[0]=="spray9"||a[0]=="spray10"||a[0]=="spray11"){
         for(int i=0;i<12;i+=1){if(a[0]==$"spray{i}"){parts.push(bow_spray(i,hull_enterprize()));}}game_view(views);
+    }else if(a[0]=="heaving"){parts.push(heaving_line());game_view(views);
+    }else if(a[0]=="coil"){parts.push(coiled());game_view(views);
+    }else if(a[0]=="eyesplice"){parts.push(bight_of(BRAIDED,WARP,16,true));game_view(views);
+    }else if(a[0]=="slackline"){parts.push(bight_of(BRAIDED,WARP,16,false));game_view(views);
+    }else if(a[0]=="slackheaving"){parts.push(bight_of(LAID,0xD8C9A0,5,false));game_view(views);
+    }else if(a[0]=="concertina"){parts.push(concertina());game_view(views);
+    }else if(a[0]=="fist"){parts.push(monkeys_fist());game_view(views);
     }else if(a[0]=="fast"){parts.push(made_fast());game_view(views);
     }else if(a[0]=="boxship"){box_ship_parts(parts);game_view(views);
     }else if(a[0]=="ladycutler"){lady_cutler_parts(parts);game_view(views);views.push(view(-14000,5200,46000,1500,5200,0,640,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));
         views.push(view(-33000,4600,15000,-9000,4600,0,700,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));views.push(view(-24500,6200,7500,-14000,4600,0,800,180000,38000,340,230,200,295000,1000,30,66,52,0,0,38660,9300,24000,0,0));
+    }else if(a[0]=="cup0"){parts.push(cup_boat(1));game_view(views);
+    }else if(a[0]=="cup1"){parts.push(cup_boat(-1));game_view(views);
+    }else if(a[0]=="mini0"){parts.push(small_boat(1));game_view(views);
+    }else if(a[0]=="mini1"){parts.push(small_boat(-1));game_view(views);
+    }else if(a[0]=="yachts"){Soup s=soup();for(int i=0;i<YACHTS;i+=1){keelboat(i).draw(s,p3(i%6*24000,0,i/6*13000),0);}patrol_catamaran(s,p3(72000,0,39000),0);for(int i=0;i<6;i+=1){cruiser(8200+i*1000,i*5+i).draw(s,p3(i*24000,0,52000),0);}for(int i=0;i<12;i+=1){yard_boat(i).on_the_hard().draw(s,p3(i%6*24000,0,70000+i/6*11000),0);}parts.push(s);game_view(views);
     }else if(a[0]=="tug"){tug_parts(parts);game_view(views);
+    }else if(a[0]=="ledge"){Soup s=soup();quad(s,0,GROUND,0x59603F,p3(-100000,90000,100000),p3(100000,90000,100000),p3(100000,90000,-100000),p3(-100000,90000,-100000),0,0,0,0);parts.push(s);game_view(views);     // for tests/test_shore.py
     }else if(a[0]=="strand"){parts.push(strand());game_view(views);
     }else if(a[0]=="mark"){
         parts.push(race_mark());game_view(views);
@@ -134,19 +81,6 @@ int main(){
         int lee=-1;if(a[0]=="port0"||a[0]=="port1"||a[0]=="port2"){lee=1;}
         int cut=0;if(a[0]=="port1"||a[0]=="star1"){cut=1;}if(a[0]=="port2"||a[0]=="star2"){cut=2;}
         Ship v=enterprize(lee,cut);parts.push(v.canvas);parts.push(v.flags);game_view(views);
-    }else if(a[0]=="crew0"||a[0]=="crew1"||a[0]=="crew2"||a[0]=="crew3"||a[0]=="crew4"||a[0]=="crew5"||a[0]=="crew6"||a[0]=="crew7"){
-        for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(body_of(crew_member(i)));}}
-        views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-        views.push(view(-900,1650,420,0,1560,0,600,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-    }else if(a[0]==$"someone0"||a[0]==$"someoneskirt0"){ // the example in lib/people/someone, for tests/someone.py
-        Someone who=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Outfit.SummerDress,mood:Mood.Happy,who:7};match(to_measure(who,measures(168,62,97,90))){case Cast(g){if(a[0]==$"someone0"){parts.push(evening_body(g));}else{parts.push(evening_skirt(g));}}else {return 1;}}
-        views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-    }else if(guest_of(a[0])>=0){ // somebody at the party aboard Lady Cutler, or the skirt of her dress
-        int i=guest_of(a[0]);if(i<GUESTS){parts.push(evening_body(guest(i)));}else{parts.push(evening_skirt(guest(i-GUESTS)));}views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-    }else if(soul(a[0])>=0){ // somebody made up from a number
-        parts.push(body_of(person_from(soul(a[0]))));views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
-    }else if(bared(a[0])>=0){
-        int who=bared(a[0]);Person k=person_from(m_min(who,63));if(who>=64){k=crew_member(who-64);}parts.push(bare_of(k));views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
     }else if(a[0]=="alma"){
         scene=1;ship_parts(parts,alma());
         views.push(view(-42500,2400,-39500,-4200,12800,0,640,-35000,13000,860,420,560,60000,1100,12,34,38,180,2500,32500,7700,27000,1,1000));
@@ -155,14 +89,17 @@ int main(){
         scene=2;Bridge b=west_gate();parts.push(b.deck);parts.push(b.piers);parts.push(b.cables);parts.push(b.traffic);
         views.push(view(-330000,16000,-300000,20000,56000,0,700,250000,24000,420,300,520,300000,850,18,74,74,0,0,0,0,330000,1,0));
         views.push(view(-60000,75000,-52000,60000,60000,8000,820,230000,32000,420,300,520,300000,850,18,74,74,0,0,0,0,130000,1,0));
-    }else if(a[0]=="docks"){
-        scene=2;Port d=docklands();parts.push(d.quay);parts.push(d.deck);parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);
+    }else if(a[0]=="docks"||a[0]=="docksopen"){ // docksopen: without Bolte Bridge, for a ship too tall to go under it
+        scene=2;Port d=docklands_with(a[0]=="docks");parts.push(d.quay);parts.push(d.deck);parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);if(d.fleet.t.len()>0){parts.push(d.fleet);}
         views.push(view(2150000,9000,-4930000,2500000,16000,-5080000,900,215000,38000,300,230,200,150000,900,26,74,66,0,0,0,0,170000,0,0));
         views.push(view(1900000,6000,-4960000,1225000,30000,-4700000,900,215000,38000,300,230,200,150000,900,26,74,66,0,0,0,0,170000,0,0));
         views.push(view(1500000,220000,-4300000,2300000,10000,-5050000,900,215000,38000,300,230,200,150000,900,26,74,66,0,0,0,0,400000,0,0));
     }else if(a[0]=="port"){
-        scene=2;Port d=river_port();parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);
+        scene=2;Port d=river_port();nelson_pier(d);parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);parts.push(d.deck);if(d.fleet.t.len()>0){parts.push(d.fleet);}
         views.push(view(-900000,60000,-4100000,-300000,8000,-4900000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,200000,0,0));
+    }else if(a[0]=="cargo"){scene=2;Port d=river_cargo();parts.push(d.quay);parts.push(d.deck);parts.push(d.fleet);parts.push(d.build);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);views.push(view(-900000,60000,-4100000,-300000,8000,-4900000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,200000,0,0));
+    }else if(a[0]=="fleet"){scene=2;parts.push(williamstown().fleet);game_view(views);     // the boats at Williamstown, afloat and ashore
+    }else if(a[0]=="street"||a[0]=="streetopen"){scene=2;street(parts,a[0]=="street");views.push(view(-990000,5000,-190000,-1100000,5000,-30000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,90000,0,0));
     }else if(a[0]=="gem"){
         scene=2;Port d=williamstown();parts.push(d.quay);parts.push(d.deck);parts.push(d.build);parts.push(d.glass);parts.push(d.steel);parts.push(d.green);parts.push(d.craft);
         views.push(view(-990000,5000,-190000,-1100000,5000,-30000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,90000,0,0));
@@ -171,7 +108,7 @@ int main(){
     }else if(a[0]=="stones0"||a[0]=="stones1"||a[0]=="stones2"){
         scene=3;int which=0;if(a[0]=="stones1"){which=1;}if(a[0]=="stones2"){which=2;}Soup s=soup();armour(s,shore(),which);parts.push(s);game_view(views);
     }else if(a[0]=="bay"){
-        scene=3;Soup g=soup();ground(g,shore());banks(g,shore());Soup r=soup();ranges(r);Town t=melbourne();
+        scene=3;Soup g=soup();ground(g,shore());banks(g,shore());shore_sheet(g,shore());Soup r=soup();ranges(r);Town t=melbourne();
         parts.push(g);parts.push(r);parts.push(t.tall);parts.push(t.low);parts.push(t.green);parts.push(t.port);parts.push(t.edge);parts.push(t.boats);
         // Sun as computed for 23 December 2026, 19:30 AEDT: 12 degrees up, bearing 250.
         views.push(view(-27500,3000,25500,6000,9200,-9000,620,159600,12100,340,230,560,20000,1000,17,80,76,240,-3500,15300,5000,17000,0,0));
@@ -182,14 +119,5 @@ int main(){
         // Above the bay.
         views.push(view(-1500000,420000,2600000,900000,60000,-2600000,700,175000,33000,300,220,480,20000,900,17,80,76,0,0,0,0,40000,0,0));
     }else{return 2;}
-    if(let out=host_stdout()){
-        Out o=new Out{to:out,part:"",code:new List<string>(),sent:0,status:0};
-        for(int i=0;i<256;i+=1){o.code.push(char_str(i));}
-        for(int i=0;i<parts.len();i+=1){rounded_to(parts[i],grain_of(a[0]));}
-        Coarse c=how_coarse(a[0]);List<Coarse> steps=new List<Coarse>();
-        if(light){c=for_a_telephone(a[0]);for(int i=0;i<parts.len();i+=1){parts[i]=lighten(parts[i],c).soup;}}else{if(bends_(a[0])){steps.push(by_parts(c,1));}steps.push(by_parts(c,2));}
-        steps.push(by_parts(c,8));
-        return emit(o,scene,parts,views,steps,scene==0&&bends_(a[0]));
-    }
-    return 6;
+    Coarse phone=for_a_telephone(a[0]);if(quick){phone=at_first(a[0]);int far=0;if(a[0]=="bay"){far=2600;}if(a[0]=="docks"){far=1300;}if(far>0){List<Soup> near_=new List<Soup>();for(int i=0;i<parts.len();i+=1){Soup k=parts[i];if(i>0||far<2000){k=by_the_quay(k,far);}if(k.t.len()>0){near_.push(k);}}parts=near_;}}notes_left_out(parts);if(let out=host_stdout()){return send_pack(out,scene,parts,views,how_coarse(a[0]),phone,light,bends_(a[0]),grain_of(a[0]));}return 6;
 }

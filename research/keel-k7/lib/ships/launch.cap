@@ -1,0 +1,60 @@
+// Keel library: ships/launch. What stands on deck when a boat is not a plain sloop: the wheelhouses of motor boats, the saloon of a catamaran,
+// a police launch's livery, and what cruising people carry. Used by lib/ships/yacht.
+//
+// A house with sloping ends and windows all round. a to b along her; half: half its breadth at the foot; front, back: how far its ends lean in;
+// low, high_: the band of glass, thousandths of its height; panes: along each side.
+void glazed(Yacht y,Soup s,int a,int b,int half,int base,int high,int front,int back,int rgb,int roof,int low,int high_,int panes){
+    int t=high*9/100;List<P3> f=new List<P3>();List<P3> g=new List<P3>();int w=half*90/100;
+    f.push(y.at_(a,base,w));f.push(y.at_(b,base,half));f.push(y.at_(b,base,-half));f.push(y.at_(a,base,-w));g.push(y.at_(a+front,base+high,w-t));g.push(y.at_(b-back,base+high,half-t));g.push(y.at_(b-back,base+high,t-half));g.push(y.at_(a+front,base+high,t-w));
+    for(int i=0;i<4;i+=1){int j=(i+1)%4;P3 p=f[i];P3 q=f[j];P3 u=g[j];P3 v=g[i];quad(s,0,PAINT,rgb,p,q,u,v,0,0,9,9);P3 o=p_unit(p_cross(p_sub(q,p),p_sub(v,p)));P3 mid=p_sub(p_mix(p,q,1,2),y.at_((a+b)/2,base,0));if(o.x*(mid.x/8)+o.z*(mid.z/8)<0){o=p3(-o.x,-o.y,-o.z);}
+        int n=panes;if(i%2==1){n=3;}if(high_<=low){continue;}for(int k=0;k<n;k+=1){int c0=(k*1000+70)/n;int c1=(k*1000+930)/n;if(k==0){c0+=30;}if(k==n-1){c1-=30;}P3 d0=p_mix(p_mix(p,q,c0,1000),p_mix(v,u,c0,1000),low,1000);P3 d1=p_mix(p_mix(p,q,c1,1000),p_mix(v,u,c1,1000),low,1000);P3 d2=p_mix(p_mix(p,q,c1,1000),p_mix(v,u,c1,1000),high_,1000);P3 d3=p_mix(p_mix(p,q,c0,1000),p_mix(v,u,c0,1000),high_,1000);
+            int e=11;quad(s,0,GLASS,0x10181C,p_add(d0,o.x*e/16384,o.y*e/16384,o.z*e/16384),p_add(d1,o.x*e/16384,o.y*e/16384,o.z*e/16384),p_add(d2,o.x*e/16384,o.y*e/16384,o.z*e/16384),p_add(d3,o.x*e/16384,o.y*e/16384,o.z*e/16384),0,0,9,9);}}
+    // The roof, with a lip all round.
+    int h=base+high;int r=half-t+110;int x0=a+front-150;int x1=b-back+150;P3 c0=y.at_(x0,h,r*94/100);P3 c1=y.at_(x1,h,r);P3 c2=y.at_(x1,h,-r);P3 c3=y.at_(x0,h,-r*94/100);P3 r0=y.at_(x0+80,h+90,0);P3 r1=y.at_(x1-40,h+90,0);quad(s,0,PAINT,roof,c0,c1,r1,r0,0,0,9,9);quad(s,0,PAINT,roof,c2,c3,r0,r1,0,0,9,9);tri(s,0,PAINT,roof,c0,0,0,r0,0,0,c3,0,0);tri(s,0,PAINT,roof,c1,0,0,c2,0,0,r1,0,0);
+    for(int i=0;i<4;i+=1){P3 p=c0;P3 q=c1;if(i==1){p=c1;q=c2;}if(i==2){p=c2;q=c3;}if(i==3){p=c3;q=c0;}quad(s,0,PAINT,shade_by(roof,90),p,q,p_add(q,0,-70,0),p_add(p,0,-70,0),0,0,9,9);}quad(s,0,PAINT,shade_by(roof,80),p_add(c0,0,-70,0),p_add(c1,0,-70,0),p_add(c2,0,-70,0),p_add(c3,0,-70,0),0,0,9,9);
+}
+// A hoop from side to side, for an arch, a targa or the frame of an awning.
+void hoop(Yacht y,Soup s,int rgb,int mat,int along,int lean,int half,int base,int high,int r){
+    y.rod(s,mat,rgb,along,base,half,along+lean,base+high*82/100,half*92/100,r,r,8);y.rod(s,mat,rgb,along+lean,base+high*82/100,half*92/100,along+lean,base+high,half*70/100,r,r,8);y.rod(s,mat,rgb,along+lean,base+high,half*70/100,along+lean,base+high,-half*70/100,r,r,8);y.rod(s,mat,rgb,along+lean,base+high,-half*70/100,along+lean,base+high*82/100,-half*92/100,r,r,8);y.rod(s,mat,rgb,along+lean,base+high*82/100,-half*92/100,along,base,-half,r,r,8);
+}
+// An awning stretched over a frame: a little higher along its middle.
+void awning(Yacht y,Soup s,int rgb,int a,int b,int half,int up){int g=group(s);for(int side=-1;side<=1;side+=2){P3 p=y.at_(a,up,side*half);P3 q=y.at_(b,up,side*half);P3 u=y.at_(b,up+130,0);P3 v=y.at_(a,up+130,0);yacht_face(s,g,CLOTH,rgb,p,q,u,v,side);yacht_face(s,0,CLOTH,shade_by(rgb,92),p,q,y.at_(b,up-110,side*(half+8)),y.at_(a,up-110,side*(half+8)),-side);}
+    if(y.detail>0){for(int side=-1;side<=1;side+=2){for(int e=0;e<2;e+=1){int x=a+120+e*(b-a-240);y.rod(s,METAL,0xC4C9CA,(a+b)/2,up-1250,side*(half-30),x,up,side*(half-60),14,14,5);}}}}
+void dome(Yacht y,Soup s,int along,int up,int z,int r){y.rod(s,PAINT,0xEDEDE8,along,up,z,along,up+r*70/100,z,r,r*86/100,12);ball(s,PAINT,0xEDEDE8,y.at_(along,up+r*70/100,z),r*86/100,r*34/100,r*86/100);}
+export void topsides(Yacht y,Soup s){
+    int a=y.cabin_at;int b=a+y.cabin_long;int half=y.cabin_wide/2;int base=y.sheer((a+b)/2)-40;int white=y.top;int h=y.cabin_high;
+    if(y.power==1){ // two decks: the saloon, and a place to steer from above
+        glazed(y,s,a,b,half,base,h,1500,250,white,white,430,860,5);int up=base+h+60;int c=a+(b-a)*38/100;glazed(y,s,c,b+500,half*92/100,up,720,420,-60,white,white,0,0,1);
+        y.slab(s,0x22282C,CLOTH,(c+b)/2,up+470,0,(b-c)*42/100,330,half*74/100);P3 p=y.at_(c+330,up+700,half*78/100);P3 q=y.at_(c+330,up+700,-half*78/100);quad(s,0,GLASS,0x2C3A40,p,q,y.at_(c+620,up+1120,-half*74/100),y.at_(c+620,up+1120,half*74/100),0,0,9,9);
+        hoop(y,s,white,PAINT,b-100,420,half*88/100,up+650,1250,70);awning(y,s,y.cover,c+500,b+350,half*86/100,up+1980);dome(y,s,b+320,up+1960,0,300);y.slab(s,white,PAINT,b+1200,base+h-20,0,1250,70,half*94/100);for(int side=-1;side<=1;side+=2){y.rod(s,METAL,0xC4C9CA,b+2300,base,side*(half-60),b+2300,base+h,side*(half-60),26,26,6);}
+    }else if(y.power==2){glazed(y,s,a,b,half,base,h,1750,150,white,white,260,820,3);hoop(y,s,white,PAINT,b+350,500,y.half(b+350)-120,base,1500,75);dome(y,s,b+850,base+1560,0,270);y.slab(s,0xD9D2C0,CLOTH,y.pit_at+1700,y.sole()+100,0,420,430,y.pit_wide*40/100);
+    }else if(y.power==3){glazed(y,s,a,b,half,base-60,h+60,900,60,white,white,330,700,2);P3 p=y.at_(b+60,base+h,half*94/100);P3 q=y.at_(b+60,base+h,-half*94/100);P3 u=y.at_(b+420,base+h+520,-half*84/100);P3 v=y.at_(b+420,base+h+520,half*84/100);quad(s,0,GLASS,0x3A4A50,p,q,u,v,0,0,9,9);for(int side=-1;side<=1;side+=2){tri(s,0,GLASS,0x3A4A50,y.at_(b+60,base+h,side*half*94/100),0,0,y.at_(b+900,base+h-60,side*half),0,0,y.at_(b+420,base+h+520,side*half*84/100),0,0);}
+        awning(y,s,y.cover,b+420,b+1900,half*92/100,base+h+1150);for(int k=0;k<2;k+=1){y.slab(s,0x2A2E31,PAINT,b+900,y.sole(),(k*2-1)*half*48/100,230,820,210);}int e=y.loa+130;int z=y.stern_up;y.slab(s,0x15181A,PAINT,e,z-60,0,190,560,190);y.rod(s,PAINT,0x15181A,e+60,z-40,0,e+90,-420,0,120,80,8);
+    }else if(y.power==4){ // a wheelhouse to stand up in, its windows leaning out; the boat deck behind on posts
+        int c=a+y.cabin_long*46/100;glazed(y,s,a,c,half,base,h+350,-160,60,white,white,520,880,3);glazed(y,s,c-40,b+900,half*92/100,base-260,h-150,0,40,white,white,400,760,5);y.slab(s,white,PAINT,b+2100,base+h-420,0,1500,70,half);for(int side=-1;side<=1;side+=2){y.rod(s,PAINT,white,b+3300,y.deck_at(b+3300,half),side*(half-80),b+3300,base+h-420,side*(half-80),45,45,6);}
+        int m=c+250;int up=base+h;y.rod(s,TIMBER,BRIGHTWORK,m,up,0,m+150,up+4300,0,70,45,8);y.rod(s,TIMBER,BRIGHTWORK,m+60,up+700,0,m+3300,up+1500,0,45,36,8);y.line(s,0x8D9191,6,m+150,up+4200,0,m+3300,up+1500,0);for(int side=-1;side<=1;side+=2){y.line(s,0x8D9191,6,m+150,up+4200,0,m+300,y.sheer(m),side*(y.half(m)-60));}y.line(s,0x8D9191,6,m+150,up+4200,0,150,y.sheer(0),0);
+        dome(y,s,a+900,base+h+440,0,240);y.rod(s,PAINT,0x1C1F21,b-300,up-150,half*40/100,b-300,up+900,half*40/100,130,130,10);
+    }else if(y.power==6){int e=b+1500;glazed(y,s,b-250,e,half*96/100,base,1350,520,-250,white,white,380,840,2);}
+    else if(y.twin>0){ // the bridge between a catamaran's hulls, the saloon on it, and a net before the mast
+        int w=y.twin/2;int deck_=y.mid_up;int from=y.loa*37/100;int to=y.loa*88/100;y.slab(s,white,PAINT,(from+to)/2,deck_-650,0,(to-from)/2,640,w-200);glazed(y,s,from+250,y.loa*70/100,w-150,deck_-20,1050,900,100,white,white,250,820,5);y.slab(s,white,PAINT,y.loa*79/100,deck_+2050,0,y.loa*11/100,70,w-250);
+        for(int side=-1;side<=1;side+=2){y.rod(s,PAINT,white,to-150,deck_,side*(w-350),to-150,deck_+2060,side*(w-350),50,50,6);}P3 p=y.at_(500,deck_-60,w-300);P3 q=y.at_(500,deck_-60,300-w);quad(s,0,CLOTH,0x3A3E40,p,q,y.at_(from,deck_-60,300-w),y.at_(from,deck_-60,w-300),0,0,9,9);
+        int helm=y.loa*71/100;y.rod(s,METAL,0xC4C9CA,helm,deck_+1150,w-700,helm,deck_+1950,w-700,40,40,6);}
+}
+// What is lashed, stretched or bolted on by people who live aboard.
+export void belongings(Yacht y,Soup s){
+    int steel=0xC4C9CA;int e=y.loa-250;
+    if(y.kit%2==1&&y.pit_long>0){int half=m_min(y.half(y.pit_at+y.pit_long/2)-150,1250);awning(y,s,y.cover,y.pit_at+300,m_min(y.pit_at+2600,y.loa-200),half,y.sheer(y.pit_at)+1950);}
+    if(y.kit/ARCH%2==1){int half=y.half(e)-60;hoop(y,s,steel,METAL,e,250,half,y.sheer(e),2150,24);hoop(y,s,steel,METAL,e-500,250,half,y.sheer(e),2150,24);y.slab(s,0x141B2A,GLASS,e+50,y.sheer(e)+2190,half/2,520,35,half*46/100);y.slab(s,0x141B2A,GLASS,e+50,y.sheer(e)+2190,-half/2,520,35,half*46/100);}
+    if(y.kit/TENDER%2==1){ // a little boat hung across the stern
+        int x=y.loa+650;int up=y.sheer(y.loa)+250;P3 last=y.at_(x,up,0);for(int i=0;i<=10;i+=1){int t=i*410;P3 q=y.at_(x+560*m_cos(t)/16384,up,1350*m_sin(t)/16384);if(i>0){tube(s,CLOTH,0xB9BDBE,last,q,170,170,4+y.detail*2,false);}last=q;}y.slab(s,0x8F9598,CLOTH,x,up-120,0,420,60,1150);for(int side=-1;side<=1;side+=2){y.rod(s,METAL,steel,y.loa-120,y.sheer(y.loa)+30,side*700,x,up+900,side*700,28,24,5);y.line(s,0xD8D4C6,6,x,up+900,side*700,x,up,side*700);}}
+    if(y.kit/ENSIGN%2==1){int x=y.loa+60;int z=y.half(y.loa)*70/100;y.rod(s,TIMBER,BRIGHTWORK,y.loa-60,y.sheer(y.loa),z,x+150,y.sheer(y.loa)+1450,z,16,11,5);if(y.set==0){flag_ashore(s,y.at_(x+145,y.sheer(y.loa)+1400,z),820,410,0);}}
+    if(y.kit/WINDMILL%2==1){int z=-y.half(e)*80/100;y.rod(s,METAL,0xD8DAD8,e,y.sheer(e),z,e,y.sheer(e)+2700,z,24,24,6);ball(s,PAINT,0xE6E6E0,y.at_(e,y.sheer(e)+2760,z),260,85,85);for(int i=0;i<3;i+=1){int t=i*1365+300;y.blade(s,PAINT,0x2A2E31,e-250,y.sheer(e)+2760,z,e-250,y.sheer(e)+2760+560*m_sin(t)/16384,z+560*m_cos(t)/16384,90,40,300);}}
+}
+// A travelling hoist astride whatever it carries: four legs on wheels, two beams, and the slings. At the ground; its wheels run along x.
+export void travel_hoist(Soup s,P3 c,int turn_,int long_,int wide,int high,int rgb){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);for(int side=-1;side<=1;side+=2){for(int e=-1;e<=1;e+=2){P3 q=turn(c,e*long_/2,0,side*wide/2,cs,sn);block(s,rgb,rgb,PAINT,p_add(q,0,700,0),230,high-700,200,cs,sn);block(s,rgb,rgb,PAINT,p_add(q,0,620,0),700,260,260,cs,sn);for(int w=-1;w<=1;w+=2){P3 h=turn(q,w*430,560,0,cs,sn);tube(s,CLOTH,0x17191A,turn(h,0,0,-190,cs,sn),turn(h,0,0,190,cs,sn),540,540,16,true);tube(s,PAINT,0xD9D7CF,turn(h,0,0,-200,cs,sn),turn(h,0,0,200,cs,sn),250,250,10,true);}}
+        block(s,rgb,rgb,PAINT,turn(c,0,high-250,side*wide/2,cs,sn),long_/2+300,520,190,cs,sn);block(s,rgb,rgb,PAINT,turn(c,0,900,side*wide/2,cs,sn),long_/2,260,150,cs,sn);}
+    block(s,rgb,rgb,PAINT,turn(c,long_/2,high-250,0,cs,sn),200,520,wide/2,cs,sn);
+    for(int e=-1;e<=1;e+=2){P3 last=turn(c,e*long_*30/100,high-250,-wide*44/100,cs,sn);for(int i=1;i<=10;i+=1){int t=i*2048/10;int z=-wide*30/100*m_cos(t)/16384;int y=2300-1500*m_sin(t)/16384;if(i==10){y=high-250;z=wide*44/100;}P3 q=turn(c,e*long_*30/100,y,z,cs,sn);List<P3> l=new List<P3>();l.push(last);l.push(q);sweep(s,CLOTH,0xC8A02C,l,240,24);last=q;}}
+    block(s,0x3A3E40,0x3A3E40,PAINT,turn(c,-long_/2,1000,wide/2+420,cs,sn),520,1500,260,cs,sn);
+}

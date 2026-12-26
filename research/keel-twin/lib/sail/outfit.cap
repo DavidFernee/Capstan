@@ -99,12 +99,13 @@ void lion(Soup s,P3 o,int rgb){ball(s,PAINT,rgb,p_add(o,360,60,0),400,190,150);b
     P3 last=p_add(o,720,80,0);for(int i=1;i<=6;i+=1){P3 c=p_add(o,720+100*m_sin(i*340)/16384,80+i*75,0);tube(s,PAINT,rgb,last,c,32,30,6,true);last=c;}ball(s,PAINT,0xC9A24A,last,65,75,50);}
 // The little dove she is named for, on the middle of the stern.
 void dove(Soup s,P3 o){int w=0xE2DED2;ball(s,PAINT,w,o,45,110,150);ball(s,PAINT,w,p_add(o,0,130,130),42,66,66);tube(s,PAINT,0xC98A2A,p_add(o,0,130,190),p_add(o,0,120,235),16,4,6,true);for(int i=0;i<4;i+=1){tube(s,PAINT,shade_by(w,96-i*4),p_add(o,20,30,-40),p_add(o,20,250-i*70,-200-i*40),45,22,6,true);}for(int i=-1;i<=1;i+=1){tube(s,PAINT,w,p_add(o,0,-40,-130),p_add(o,0,-90+i*40,-300),34,26,6,true);}for(int i=0;i<24;i+=1){int a=i*4096/24;int b=(i+1)*4096/24;tube(s,PAINT,0xC9A24A,p_add(o,0,40+330*m_sin(a)/16384,420*m_cos(a)/16384),p_add(o,0,40+330*m_sin(b)/16384,420*m_cos(b)/16384),32,32,6,false);}}
-// One of K7's sailors, in the clothes they came in. grain: see lib/yard/crew.
+// Her people: K7's crew, made by Keel's shared classes of people (keel-k7/capstan/crew_tables reads them), in the clothes they came in. grain: see lib/yard/crew.
 // Where the right hand of whoever steers goes, in the ship's axes: on the tiller, a forearm from its end, or on the wheel's rim. Nought where the helm is below.
 export P3 helm_hold(Tallship q,Hull h){P3 at_=p3(0,0,0);for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){case Tiller(x,long_){at_=p3(x+140-long_*6/8,deck_under(q,h,x,0)+640+36*4+75,0);}case Wheel(x){at_=p3(x,deck_under(q,h,x,0)+860+235,610);}else{}}}return at_;}
-void sailor(Soup s,int who,P3 at_,int turned,int kind,P3 hold,int grain){Person k=crew_member(who%crew_size());Actor a=actor(who,k.build);Posture p=at_task(a,kind,who*317+90,at_,turned,hold);if(kind==WALK){p=a.walk(who*431);}List<int> j=new List<int>(54,0);p.solve(j,0,k.build);posed(s,scalped(body_of(k),k),j,at_,turned,grain);}
+export List<Person> nobody(){return new List<Person>();}
+void sailor(Soup s,Person k,int who,P3 at_,int turned,int kind,P3 hold,int grain){Actor a=actor(who,k.build);Posture p=at_task(a,kind,who*317+90,at_,turned,hold);if(kind==WALK){p=a.walk(who*431);}List<int> j=new List<int>(54,0);p.solve(j,0,k.build);posed(s,for_a_picture(scalped(within_reach(k),k)),j,at_,turned,grain);}
 // ---- all of it ----
-export void fit_out(Vessel v,Tallship q,Hull h,bool crewed){Soup s=v.gear;Ship k=ship_empty(h);k.gear=s;for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){
+export void fit_out(Vessel v,Tallship q,Hull h,List<Person> crew){Soup s=v.gear;Ship k=ship_empty(h);k.gear=s;for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){
     case Windlass(x,half){windlass(s,x,deck_under(q,h,x,0)-60,half,0x6E4828);}
     case Drum(x){drum(s,p3(x,deck_under(q,h,x,0),0));}
     case Grating(x,hx,hz){grated_hatch(s,x,deck_under(q,h,x,hz)-20,hx,hz);}
@@ -141,5 +142,5 @@ export void fit_out(Vessel v,Tallship q,Hull h,bool crewed){Soup s=v.gear;Ship k
     case Lady(rgb){lady_(s,q,h,rgb);}
     case Figurehead(who,x,y,size){figurehead(s,who,p3(h.bow+x,rail_y(h,0)+y,0),size);}
     case Pins(mid,n){for(int e=-1;e<=1;e+=2){pin_board(k,mid,n,e,mid/100+e*50+200);}}
-    case Hand(who,x,z,turned,kind){if(crewed){sailor(v.folk,who,p3(x,deck_under(q,h,x,z),z),turned,kind,helm_hold(q,h),6);}}
+    case Hand(who,x,z,turned,kind){if(crew.len()>0){Soup one=soup();v.folk.push(one);sailor(one,crew[who%crew.len()],who,p3(x,deck_under(q,h,x,z),z),turned,kind,helm_hold(q,h),6);}}
 }}carve_all(s,q,h);}
