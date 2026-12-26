@@ -1,8 +1,15 @@
-// Keel athletes: limits. What no Keel body can do, built into every one of them. Whoever draws somebody draws them within these: `Athlete.enter` and `MovingPerson.rigged_in` both take a pose through `within_limits` first, and there is no way round it.
+// Keel athletes: limits. What no Keel body can do, built into every one of them. Whoever draws somebody draws them within these, however they are placed:
+//
+//   as a pose         `Athlete.enter`, `MovingPerson.at_pose`, `rigged_in` and `settled_at` take it through `within_limits`
+//   as bones          `Athlete.placed`, `MovingPerson.at_rig` and `lively` take them through `bones_put_right`
+//   sent elsewhere    `moves_between`, which gives a web page or a game its bones, does too; and for a dance or a recording to be handed on, `doable`
+//
+// There is one way round it, and it has to be asked for: `limits.draw_even_what_no_body_can_do(because)`.
 //
 //   BodyLimits k=body_limits();  Stance p=within_limits(body,asked,left_holds,right_holds,k);      the nearest pose a body can be in, and what had to be put right to get there
 //   k.says()                                    how often, and the worst of it. Every Athlete and MovingPerson keeps one of these, called `limits`
 //   nearest_doable(body,stance)                 the same with nothing in hand and nothing written down
+//   bones_put_right(rig,left_holds,right_holds,k)     the same for somebody given as bones, in place: whoever has hold of the rig has the bones as they will be drawn
 //
 // The nearest pose a body can be in is not always a good one, so a movement that is put right often wants writing again: `limits.says()` is how its owner finds out. For a whole movement use lib/doable, which also shares out what goes too fast and keeps the feet
 // from sliding; one pose by itself says nothing of either.
@@ -82,11 +89,12 @@ export struct Nearing_ { int s;int t;int far;P3 away; }
 export Nearing_ near_rods_(BodyRod p,BodyRod q,P3 rather){P3 a=p.a;P3 u=less(p.b,p.a);P3 v=less(q.b,q.a);P3 w=less(p.a,q.a);int uu=m_max((u.x*u.x+u.y*u.y+u.z*u.z)>>8,1);int vv=m_max((v.x*v.x+v.y*v.y+v.z*v.z)>>8,1);int uv=(u.x*v.x+u.y*v.y+u.z*v.z)>>8;int uw=(u.x*w.x+u.y*w.y+u.z*w.z)>>8;int vw=(v.x*w.x+v.y*w.y+v.z*w.z)>>8;
     int det=uu*vv-uv*uv;int s=512;if(det>uu*vv/1024&&det>0){s=m_clamp((uv*vw-vv*uw)/m_max(det>>10,1),0,1024);}int t=m_clamp((uv*s+vw*1024)/vv,0,1024);s=m_clamp((uv*t-uw*1024)/uu,0,1024);
     P3 d=less(partly_to(a,p.b,s),partly_to(q.a,q.b,t));int far=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z);P3 n=one_long(p3(d.x*64+(rather.x>>8),d.y*64+(rather.y>>8),d.z*64+(rather.z>>8)));return new Nearing_{s:s,t:t,far:far,away:n};}
+const int OVER_=10;                                                 // about 20 mm
 // One arm out of everything it is in, the other arm too: that one gives as much when its turn comes. Hands may touch. `hand_stays`: it has hold of something, so only the elbow goes.
 int freed_arm_(Physique b,Stance p,int s,bool hand_stays){int moved=0;int a=1-2*s;
-    for(int k=0;k<5;k+=1){Rig r=boned(b,p);List<BodyRod> l=body_rods_of(b,r);P3 so=r.upper[s].o;P3 e=r.fore[s].o;P3 w=r.hand[s].o;int o=5+s*6;P3 tip=l[o+2].b;P3 side=r.chest.x;side=p3(side.x*a,side.y*a,side.z*a);int worst=0;
-        for(int j=0;j<RODS_;j+=1){if(j==3||(j>=o&&j<o+3)){continue;}int other=5+(1-s)*6;bool arms=j>=other&&j<other+3;
-            for(int f=0;f<3;f+=1){if((f==0&&(j==2||j==4))||(f==2&&j==other+2)){continue;}int give=20;if((f==0&&j<5)||(f==1&&j<3)){give+=15;}Nearing_ n=near_rods_(l[o+f],l[j],side);int in_=l[o+f].rad+l[j].rad-n.far-give*PER_MM+LEAVE_;if(in_<=0){continue;}worst=m_max(worst,in_);if(arms){in_=(in_+1)/2;}
+    for(int k=0;k<5;k+=1){Rig r=boned(b,p);List<BodyRod> l=body_rods_of(b,r);P3 so=r.upper[s].o;P3 e=r.fore[s].o;P3 w=r.hand[s].o;int o=5+s*6;P3 tip=l[o+2].b;P3 side=r.chest.x;side=p3(side.x*a,side.y*a,side.z*a);P3 front=r.chest.z;P3 over_=p3((front.x*a)*OVER_,(front.y*a)*OVER_,(front.z*a)*OVER_);int worst=0;   // arms that cross in one plane: the left goes in front, and not now one and now the other
+        for(int j=0;j<RODS_;j+=1){if(j==3||(j>=o&&j<o+3)){continue;}int other=5+(1-s)*6;bool arms=j>=other&&j<other+3;P3 rather=side;if(arms){rather=over_;}
+            for(int f=0;f<3;f+=1){if((f==0&&(j==2||j==4))||(f==2&&j==other+2)){continue;}int give=20;if((f==0&&j<5)||(f==1&&j<3)){give+=15;}Nearing_ n=near_rods_(l[o+f],l[j],rather);int in_=l[o+f].rad+l[j].rad-n.far-give*PER_MM+LEAVE_;if(in_<=0){continue;}worst=m_max(worst,in_);if(arms){in_=(in_+1)/2;}
                 if(f==0){e=moved_on_(e,n.away,in_*1024/m_max(n.s,350));}else if(f==1){int k0=1024-n.s;int all_=m_max((k0*k0+n.s*n.s)>>10,1);e=moved_on_(e,n.away,in_*k0/all_);w=moved_on_(w,n.away,in_*n.s/all_);tip=moved_on_(tip,n.away,in_*n.s/all_);}else{w=moved_on_(w,n.away,in_);tip=moved_on_(tip,n.away,in_);e=moved_on_(e,n.away,in_/3);}}}
         if(worst==0){break;}moved=m_max(moved,worst);
         P3 hand=less(tip,w);if(hand_stays){w=r.hand[s].o;hand=less_(r.hand[s].y);for(int i=0;i<3;i+=1){e=kept_long_(w,e,r.forearm);e=kept_long_(so,e,r.arm);}}
@@ -144,7 +152,7 @@ P3 as_it_hangs_(At_ f,P3 v){return one_long(p3(f.x.x*v.x+f.y.x*v.y+f.z.x*v.z,f.x
 export bool limb_right_(Physique b,Stance p,int limb){Rig r=boned(b,p);List<int> j=joint_angles_of(r);int s=limb%2;int from_=5+s*10;if(limb<2){from_+=5;}for(int k=from_;k<from_+5;k+=1){if(m_abs(past_most_(b,j[k],k))>LETS_TURN_){return false;}}
     List<BodyRod> l=body_rods_of(b,r);int o=5+s*6;if(limb>1){o+=3;}for(int i=o;i<o+3;i+=1){for(int k=0;k<RODS_;k+=1){if(k>=o&&k<o+3){continue;}if(limb>1&&k>=5&&(k-5)%6<3){continue;}if(!parts_joined_(i,k)&&!(limb<2&&i==o+2&&k>=5&&(k-5)%6==2)&&deep_in(l[i],l[k])/PER_MM-20>LETS_BY_){return false;}}}return true;}
 // Turns between two, the short way round, in 64ths of a degree.
-int turn_towards_(int a,int c,int i){int by=(c-a)%23040;if(by>11520){by-=23040;}if(by<-11520){by+=23040;}return a+by*i/EASES_;}
+export int turn_towards_(int a,int c,int i){int by=(c-a)%23040;if(by>11520){by-=23040;}if(by<-11520){by+=23040;}return a+by*i/EASES_;}
 bool let_hang_(Physique b,Stance p){bool any=false;
     Stance was=stance_between(p,p,0,1);for(int i=0;i<=EASES_;i+=1){List<int> j=joint_angles_of(boned(b,p));bool well=true;for(int k=0;k<3;k+=1){if(m_abs(past_most_(b,j[k],k))>LETS_TURN_){well=false;}}if(well){break;}any=true;p.finely(1,turn_towards_(was.fine(3),was.fine(0),i+1),turn_towards_(was.fine(4),was.fine(1),i+1),turn_towards_(was.fine(5),was.fine(2),i+1));}
     Stance easy=standing_pose();for(int turn=0;turn<12;turn+=1){int limb=3-turn%4;if(limb_right_(b,p,limb)){continue;}any=true;      // three rounds: one that is out of the way may be in it again when the next has moved
@@ -154,12 +162,38 @@ bool let_hang_(Physique b,Stance p){bool any=false;
 const int UNSEEN_=2;                                                // what nobody would see, degrees
 // How deep the worst of one body's own parts are in each other, past what flesh gives, mm.
 export int inside_itself(Physique b,Rig r){List<BodyRod> l=body_rods_of(b,r);int most=0;for(int i=0;i<RODS_;i+=1){for(int j=i+1;j<RODS_;j+=1){if(!parts_joined_(i,j)&&!(i==7&&j==13)){most=m_max(most,deep_in(l[i],l[j])/PER_MM-20);}}}return most;}
-export Stance within_limits(Physique b,Stance asked,bool left_holds,bool right_holds,BodyLimits k){Stance p=stance_between(asked,asked,0,1);k.poses+=1;for(int s=0;s<2;s+=1){p.n[76+s]=m_clamp(p.n[76+s],-TOES_DOWN*64,(TOES_UP+b.supple*15/1000)*64);}int moved=put_right_(b,p,left_holds,right_holds);bool eased=let_hang_(b,p);if(moved==0&&!eased){return p;}
+export Stance within_limits(Physique b,Stance asked,bool left_holds,bool right_holds,BodyLimits k){Stance p=stance_between(asked,asked,0,1);k.poses+=1;if(k.excuse!=""){return p;}for(int s=0;s<2;s+=1){p.n[76+s]=m_clamp(p.n[76+s],-TOES_DOWN*64,(TOES_UP+b.supple*15/1000)*64);}int moved=put_right_(b,p,left_holds,right_holds);bool eased=let_hang_(b,p);if(moved==0&&!eased){return p;}
     int most=degrees_apart_(p.frame_(1).z,asked.frame_(1).z);most=m_max(most,degrees_apart_(p.frame_(1).y,asked.frame_(1).y));int which=2;
     for(int s=0;s<2;s+=1){for(int e=0;e<7;e+=1){if(e==3){continue;}int by=degrees_apart_(one_long(p.w(s,e)),one_long(asked.w(s,e)));if(by>most){most=by;which=5+s*6+e-e/4;}}}
     if(most>UNSEEN_){k.mended+=1;if(most>k.most){k.most=most;k.worst=ROD_NAMES[which];k.at=k.poses-1;}}return p;}
-// For a rig that is about to be drawn: whether somebody has bent it by hand since it was made.
-export void looked_at(Physique b,Rig r,BodyLimits k){List<int> j=joint_angles_of(r);bool out=inside_itself(b,r)>LETS_BY_+8;for(int i=0;i<JOINTS_SEEN;i+=1){if(m_abs(past_most_(b,j[i],i))>LETS_TURN_+3){out=true;}}if(out){k.bent+=1;}}
+// ---- somebody given as bones, and not as a pose: a rower on a slide, a swimmer in the water, a dancer from a recording.
+// The angle of (along, across) in 64ths of a degree, -180 to 180.
+int fine_bearing_(int along,int across_){int x=m_abs(along);int y=m_abs(across_);if(x==0&&y==0){return 0;}int lo=0;int hi=WHOLE_TURN/4;while(hi-lo>1){int m=(lo+hi)/2;if(turn_sine_(m)*x<=turn_cosine_(m)*y){lo=m;}else{hi=m;}}int a=lo*360*64/WHOLE_TURN;if(along<0){a=180*64-a;}if(across_<0){a=-a;}return a;}
+// The turns that make a frame, as near as they come to those of another: past a quarter turn forward there are two ways to say the same.
+void turns_of_(Stance p,int o,At_ f,int near){int level=whole_root_(f.z.x*f.z.x+f.z.z*f.z.z);int lean=fine_bearing_(level,-f.z.y);int yaw=0;int roll=0;
+    if(level<WHOLE/2000){yaw=fine_bearing_(f.x.x,-f.x.z);}else{yaw=fine_bearing_(f.z.z,f.z.x);P3 side=one_long(p3(f.z.z,0,-f.z.x));roll=fine_bearing_(dot_(f.x,side),dot_(f.y,side));}
+    if(near<0){p.finely(o,yaw,lean,roll);return;}
+    int y0=p.fine(near*3);int l0=p.fine(1+near*3);int r0=p.fine(2+near*3);int y1=near_to_(y0,yaw);int r1=near_to_(r0,roll);int y2=near_to_(y0,yaw+180*64);int l2=near_to_(l0,180*64-lean);int r2=near_to_(r0,roll+180*64);int l1=near_to_(l0,lean);
+    if(m_abs(y1-y0)+m_abs(l1-l0)+m_abs(r1-r0)<=m_abs(y2-y0)+m_abs(l2-l0)+m_abs(r2-r0)){p.finely(o,y1,l1,r1);}else{p.finely(o,y2,l2,r2);}}
+int near_to_(int a,int c){return a+turn_towards_(0,c-a,EASES_);}
+// The pose somebody is in, from their bones.
+export Stance stance_of(Rig r){Stance p=standing_pose();p.n[0]=r.pelvis.o.x/PER_MM;p.n[1]=r.pelvis.o.y/PER_MM;p.n[2]=r.pelvis.o.z/PER_MM;turns_of_(p,0,r.pelvis,-1);turns_of_(p,1,r.chest,0);turns_of_(p,2,r.head,1);
+    for(int s=0;s<2;s+=1){set_way_(p,s,0,less_(r.upper[s].y));set_way_(p,s,1,less_(r.fore[s].y));set_way_(p,s,2,less_(r.hand[s].y));P3 palm=r.hand[s].x;if(s==0){palm=less_(palm);}set_way_(p,s,3,palm);set_way_(p,s,4,less_(r.thigh[s].y));set_way_(p,s,5,less_(r.shin[s].y));set_way_(p,s,6,r.foot[s].z);set_way_(p,s,8,r.thigh[s].z);
+        p.fingers(s,r.grip[s*3],r.grip[s*3+1],r.grip[s*3+2]);p.n[76+s]=fine_bearing_(dot_(r.toes[s].z,r.foot[s].z),dot_(r.toes[s].z,r.foot[s].y));}
+    p.on=-1;p.up=(r.pelvis.o.y-boned(r.whose,p).pelvis.o.y)/PER_MM;return p;}
+const int MORE_TURN_=1;const int MORE_IN_=3;                             // degrees and mm more that bones are let by with: a breath moves the shoulders that much after a pose was put right
+bool bones_right_(Rig r){Physique b=r.whose;if(inside_itself(b,r)>LETS_BY_+MORE_IN_){return false;}List<int> j=joint_angles_of(r);for(int i=0;i<JOINTS_SEEN;i+=1){if(m_abs(past_most_(b,j[i],i))>LETS_TURN_+MORE_TURN_){return false;}}return true;}
+At_ same_at_(P3 o,At_ f){return new At_{o:o,x:f.x,y:f.y,z:f.z};}
+P3 gone_by_(P3 a,P3 from_,P3 to){return p3(a.x+to.x-from_.x,a.y+to.y-from_.y,a.z+to.z-from_.z);}
+bool same_way_(Stance p,Stance q,int s,int from_,int to){for(int k=from_;k<=to;k+=1){if(k==7){continue;}P3 a=p.w(s,k);P3 c=q.w(s,k);if(a.x!=c.x||a.y!=c.y||a.z!=c.z){return false;}}return true;}
+// Bones that somebody could have are left alone. Others are put right where they are: the hips stay, a limb that was all right stays, and where the trunk has to turn everything goes with it. Whether anything was; then the fingers have to be laid again.
+export bool bones_put_right(Rig r,bool left_holds,bool right_holds,BodyLimits k){if(k.excuse!=""||bones_right_(r)){return false;}k.bent+=1;Physique b=r.whose;Stance asked=stance_of(r);Stance p=stance_between(asked,asked,0,1);int _m=put_right_(b,p,left_holds,right_holds);bool _e=let_hang_(b,p);Rig was=boned(b,asked);Rig now=boned(b,p);bool turned=false;for(int i=3;i<6;i+=1){if(asked.fine(i)!=p.fine(i)){turned=true;}}
+    if(!turned){for(int s=0;s<2;s+=1){
+            if(!same_way_(asked,p,s,0,3)){At_ u=same_at_(gone_by_(r.upper[s].o,gone_by_(was.upper[s].o,was.pelvis.o,p3(0,0,0)),gone_by_(now.upper[s].o,now.pelvis.o,p3(0,0,0))),now.upper[s]);At_ f=same_at_(u.put(0,-r.arm,0),now.fore[s]);r.upper[s]=u;r.fore[s]=f;r.hand[s]=same_at_(f.put(0,-r.forearm,0),now.hand[s]);r.raise[s]=now.raise[s];r.elbow[s]=now.elbow[s];}
+            if(!same_way_(asked,p,s,4,8)){At_ t=same_at_(r.thigh[s].o,now.thigh[s]);At_ c=same_at_(t.put(0,-r.leg,0),now.shin[s]);r.thigh[s]=t;r.shin[s]=c;r.foot[s]=same_at_(c.put(0,-r.shank,0),now.foot[s]);r.toes[s]=toes_on(b,r.foot[s],p.n[76+s]);r.knee[s]=now.knee[s];}}
+        r.joints.clear();r.rods.clear();if(bones_right_(r)){return true;}}
+    // Or the whole of them, hips where they were, and no fuller of air than leaves them right: a breath straightens the back and lifts the shoulders.
+    int air=r.air;now.shift(r.pelvis.o.x-now.pelvis.o.x,r.pelvis.o.y-now.pelvis.o.y,r.pelvis.o.z-now.pelvis.o.z);now.breathes(air);for(int i=0;i<4&&!bones_right_(now);i+=1){air=air/2;if(i==3){air=0;}now.breathes(air);}r.air=air;r.pelvis=now.pelvis;r.waist=now.waist;r.chest=now.chest;r.neck=now.neck;r.head=now.head;r.nape=now.nape;r.level=now.level;r.straight=now.straight;r.upper=now.upper;r.fore=now.fore;r.hand=now.hand;r.thigh=now.thigh;r.shin=now.shin;r.foot=now.foot;r.toes=now.toes;r.raise=now.raise;r.elbow=now.elbow;r.knee=now.knee;r.joints.clear();r.rods.clear();return true;}
 // ---- giving way to somebody or something else. `pushes`: for each end of each part of `body_rods_of`, first and last, how far and which way it wants to go to be clear, 1/32 mm; so 34 of them, nothing where there is nothing. Arms give way, and a leg that is not stood on;
 // what is left is for whoever asked to do by moving the whole person. What comes back is within the limits.
 export Stance yielding(Physique b,Stance asked,List<P3> pushes,BodyLimits k){Stance p=stance_between(asked,asked,0,1);Rig r=boned(b,p);if(pushes.len()<RODS_*2){return within_limits(b,p,false,false,k);}
