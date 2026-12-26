@@ -3,7 +3,7 @@ REAL="research/keel-twin/lib/science/real.cap"
 SAILING="$REAL $N/lib/foils.cap $N/lib/boat.cap $N/lib/fleet.cap $N/lib/sailor.cap $N/lib/watch_on_deck.cap $N/lib/crew_aboard.cap $N/lib/errands.cap"
 T="$N/programs/tester.cap"
 BELAYS="research/keel-k7/lib/materials/materials.cap research/keel-k7/lib/core/noise.cap research/keel-k7/lib/core/mesh.cap $N/lib/belaying.cap"      # a line on a pin: whole numbers, for any ship
-ALOFT="$N/lib/ratlines.cap $N/lib/gaskets.cap $N/lib/clips.cap $N/lib/up_the_ratlines.cap $N/lib/over_the_rail.cap"      # the first three are whole numbers, for any ship
+ALOFT="$N/lib/ratlines.cap $N/lib/gaskets.cap $N/lib/clips.cap $N/lib/up_the_ratlines.cap $N/lib/over_the_rail.cap $N/lib/to_the_yard.cap"      # the first three are whole numbers, for any ship
 PIN_SIDE="$N/lib/belaying.cap $N/lib/at_the_pin.cap"
 # People: the athletes' bones and hands and no flesh, for measuring how somebody is placed; then everything it takes to draw them; and the same with somebody walking.
 body_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; OURS="$N/lib/foils.cap $N/lib/boat.cap $N/lib/fleet.cap $N/lib/sailor.cap $N/lib/berths.cap"; PLACED="$MOVING $OURS"; STEPS="research/keel-athletes/lib/footwork.cap research/keel-athletes/lib/bearing.cap $N/lib/crossing.cap"; WALKING="$PLACED $STEPS"; DRAWN="$(N=research/keel-athletes; without "likeness feeling matches outline easel tape sports touch gait scenes three") $OURS $N/lib/drawn.cap $T";

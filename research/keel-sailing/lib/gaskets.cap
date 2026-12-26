@@ -13,6 +13,8 @@ export struct Gaskets { List<int> places;bool stows;int lasts;
     // A foot, for a body so far out: it stands for half of each two steps while the body passes over it.
     int stands_(int out,int back){int q=(out+back+3000)*1024/STEP_ALONG;int n=q/2048;int u=q-n*2048;return (n*2048+evenly_((u-1024)*2)*2)*STEP_ALONG/1024-3000-back+STEP_ALONG/2-out;}
     int lifts_(int out,int back){int u=((out+back+3000)*1024/STEP_ALONG)%2048;if(u<1024||u>1536){return 0;}return m_sin((u-1024)*4)*50/16384;}
+    // Standing on the foot rope so far out, with nothing to do there yet.
+    Outboard stood(int out){return new Outboard{out:out,left:self.stands_(out,0),right:self.stands_(out,STEP_ALONG),left_up:self.lifts_(out,0),right_up:self.lifts_(out,STEP_ALONG),gathers:0,ties:0,turn:0,done:0,moves:false};}
     Outboard at(int when){int t=m_clamp(when,0,self.lasts);int n=self.places.len();Outboard o=new Outboard{out:0,left:0,right:0,left_up:0,right_up:0,gathers:0,ties:0,turn:0,done:0,moves:true};int was=0;bool found=false;
         for(int i=0;i<n&&!found;i+=1){int to=self.nth_(i);int go=m_abs(to-was)*100/ALONG_PACE+80;if(t<go){o.out=was+(to-was)*evenly_(t*1024/go)/1024;found=true;}else{t-=go;if(t<AT_EACH){o.out=to;o.moves=false;o.turn=t*4096/A_TURN%4096;int tie=evenly_(m_min(t,AT_EACH-t)*1024/60);
                     if(self.stows){int k=evenly_((t-AT_EACH*6/10)*1024/80);o.gathers=tie*(1024-k)/1024;o.ties=tie*k/1024;}else{o.ties=tie;}if(t>=AT_EACH*8/10){o.done+=1;}found=true;}else{t-=AT_EACH;o.done+=1;was=to;}}}

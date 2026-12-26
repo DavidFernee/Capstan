@@ -1,0 +1,18 @@
+// Keel sailing: from the head of the shrouds on to the foot rope of a yard, a hand or a foot at a time with the other three fast. Backwards, it is the way back.
+//
+//   Berth there=on_that_yard(out_on(body,over,gaskets.stood(450),-1),yard);      where they are to stand, on the ratlines' own axes; yard: where its middle is, on the same axes, and how it is braced
+//   Boarding w=to_the_yard(body,l,q,there);                                       q: how far up the ratlines they stop, as for climbs
+//
+// The yard crosses ahead of the mast, on the climber's right. They reach over it for the jackstay, step across on to the foot rope, and turn to face over it as the other hand and foot follow. In Enterprize's crew
+// (keel-k7, capstan/aloft) they hold the trestletrees on the way; a ship whose yard hangs further from her shrouds will want that here too. Not a guide to working aloft.
+export struct Yard_at { P3 mid;int braced; }                  // mm; degrees that its arm on the climber's side is swung ahead
+export Berth on_that_yard(Berth p,Yard_at y){Berth q=stands_at(p,y.mid.x,y.mid.z,-90+y.braced);int up=y.mid.y*PER_MM;q.hips.y+=up;for(int s=0;s<2;s+=1){q.feet[s].y+=up;q.grips[s].y+=up;}return q;}
+export Boarding to_the_yard(Physique b,Ratlines l,int q,Berth there){Berth now=climbs(b,l,q);Berth from=now;List<Shift_> moves=new List<Shift_>();
+    for(int i=0;i<4;i+=1){Berth on=between_berths(from,there,whole_row("280 440 640 1000")[i]);
+        // Up, and out from the shrouds, before they turn: the leg that is left on them is nearly straight, and its knee stays where it was.
+        int up=whole_row("400 820 1000 1000")[i];on.hips.y=from.hips.y+(there.hips.y-from.hips.y)/1000*up;on.hips.z-=whole_row("60 130 110 0")[i]*PER_MM;if(i<3){on.knees[0]=from.knees[0];}for(int s=0;s<2;s+=1){on.feet[s]=now.feet[s];on.toes[s]=now.toes[s];on.grips[s]=now.grips[s];on.palms[s]=now.palms[s];on.thumbs[s]=now.thumbs[s];}
+        int s=1-i/2;
+        if(i%2==0){on.grips[s]=there.grips[s];on.palms[s]=there.palms[s];on.thumbs[s]=there.thumbs[s];}else{on.feet[s]=there.feet[s];on.toes[s]=there.toes[s];}
+        now=on;Limb m=Limb.RightHand;P3 round=mm(-120,20,-120);string does="reaches over for the jackstay";if(i==1){m=Limb.RightFoot;round=mm(0,60,-60);does="a foot across to the foot rope";}if(i==2){m=Limb.LeftHand;does="the other hand to the yard";}if(i==3){m=Limb.LeftFoot;round=mm(-40,60,-280);does="on the foot rope";}
+        moves.push(new Shift_{to:on,moves:m,round:round,does:does});}
+    return new Boarding{b:b,begins:from,moves:moves,lasts:4*EACH_MOVE};}
