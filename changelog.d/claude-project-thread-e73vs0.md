@@ -49,3 +49,6 @@
   step that lands late lands further on. A match is also told of hips that drop faster than a fall and of running in a crouch.
 - Keel athletes: the throw's back foot lands side on, and the leading leg swings where the hips face. A fast bowler's arm no longer passes through the belly, a rugby pass is thrown without the legs going through each other, and the hips
   no longer bounce as a spiker plants both feet. Over the seventeen sports moves 50 things that no body can do are asked for, from 66.
+- Keel athletes: feet no longer slide in a golf drive, a hockey hit, a baseball swing, a cover drive, a forehand or a serve, where they went up to 20 cm. A movement can say where each foot stands, and the hips and legs are
+  worked out from that; a server leaves the ground and comes down as a thrown body does. Their arms keep clear of the body and within their joints. A foot swinging through after a landing is held clear of the ground until it lands.
+  Over the seventeen sports moves 23 things that no body can do are asked for, from 50, and 6 are left once a body has done its best with them, from 16.
