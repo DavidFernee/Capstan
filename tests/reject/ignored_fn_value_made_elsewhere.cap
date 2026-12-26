@@ -1,0 +1,41 @@
+// expect: error[CWE-252]: 'put' may hold, passed with it to a call through fn(Saved) -> void, the Saved that save() returned
+// spec: types.enum types.list decl.closure decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A function value given a call's value may hold a closure that captured a list no name here
+// refers to (review of #1155, B4 of #1188): called with a result, the name is given the result
+// itself, whether it was declared with the call's value or assigned it later (in a nested block
+// too), and nothing reads it afterwards.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+fn(Saved) -> void make_sink() {
+    List<Saved> q = new List<Saved>();
+    return |Saved s| { q.push(s); };
+}
+int declared() {
+    fn(Saved) -> void put = make_sink();
+    put(save(-1));
+    return 0;
+}
+int assigned(int k) {
+    fn(Saved) -> void later = |Saved s| {
+        if (s == Saved.Written) { println("written"); }
+    };
+    if (k > 0) {
+        later = make_sink();
+        later(save(-2));
+    }
+    return 0;
+}
+int main() {
+    return declared() + assigned(1);
+}
