@@ -50,15 +50,21 @@ export List<Stance> goes_by(Roam r,List<P3> path,List<P3> ball,List<Doing_> doin
         for(int i=m_max(in_-half,a-1);i<=m_min(out+half,z+1);i+=1){int w=1024;if(i<in_+half){w=(i-in_+half)*1024/(2*half);}if(i>out-half){w=m_min(w,(out+half-i)*1024/(2*half));}w=(w*w/1024*(3072-2*w))/1024;if(w<=0){continue;}Stance v=u[i-a+1];int y0=rigged(r.b,l[i]).pelvis.o.y;int y1=rigged(r.b,v).pelvis.o.y;Stance p=stance_between(l[i],v,w,1024);hips_to_(r.b,p,y0+(y1-y0)*w/1024);l[i]=p;most[i]=m_max(most[i],w);}}
     r.faced=face;feet_hold_(r.b,t,l,most,step);return l;}
 // While she does something of her own her feet are that move's. One that is down is still held to one place, and one in the air goes from place to place; where the stride takes over again its own places do.
-const int MOVED_=420;
+const int MOVED_=420;const int STEP_FOR=240;
 void feet_hold_(Physique b,Tread t,List<Stance> l,List<int> most,int step){int n=l.len();for(int s=0;s<2;s+=1){List<Footfall_> f=new List<Footfall_>();for(int i=0;i<n;i+=1){Footfall_ g=new Footfall_{at_:p3(0,0,0),low:0,by_:p3(0,0,0),down:false};if(most[i]>0||(i>0&&most[i-1]>0)||(i+1<n&&most[i+1]>0)){g=footfall_(b,rigged(b,l[i]),s);}f.push(g);}
         int i=0;while(i<n){if(most[i]==0){i+=1;continue;}int e=i;while(e+1<n&&most[e+1]>0){e+=1;}
             for(int j=i;j<=e;j+=1){if(most[j]<400){f[j].down=foot_at_(b,t,s,j*step).down;}else{f[j].down=f[j].low<18*PER_MM;}}
+            // One that has been left too far behind by a turn is picked up.
+            for(int j=i;j<=e;j+=1){if(!f[j].down){continue;}int z=j;bool gone=false;while(z<=e&&f[z].down){if(gone||flat_long_(less(f[z].at_,f[j].at_))>MOVED_*PER_MM){gone=true;f[z].down=false;}z+=1;}j=z;}
+            // A foot does not get from one place to another in no time: a step takes STEP_FOR at least.
+            int from_=-1;for(int j=i;j<=e;j+=1){if(!f[j].down){continue;}int z=j;while(z+1<=e&&f[z+1].down){z+=1;}if(from_>=0){int gone=from_;while(gone-1>=i&&f[gone-1].down){gone-=1;}int gap=j-from_-1;int far=flat_long_(less(f[(j+z)/2].at_,f[(gone+from_)/2].at_));int least=STEP_FOR/step;if(far<70*PER_MM){least=0;}int a=from_;int c=j;while(gap<least&&(a>gone||c<z)){if(a>gone){f[a].down=false;a-=1;gap+=1;}if(gap<least&&c<z){f[c].down=false;c+=1;gap+=1;}}}from_=z;j=z;}
             int was=i-1;P3 had=p3(0,0,0);int j=i;while(j<=e+1){if(j<=e&&!f[j].down){j+=1;continue;}int z=j;P3 by_=p3(0,0,0);if(j<=e){while(z+1<=e&&f[z+1].down){z+=1;}bool first=j==i&&i>0&&foot_at_(b,t,s,(i-1)*step).down;bool last=z==e&&e+1<n&&foot_at_(b,t,s,(e+1)*step).down;
                     // Down all through, from one of the stride's places to another: she steps across.
                     if(first&&last&&z-j>6&&flat_long_(less(f[e+1].at_,f[i-1].at_))>50*PER_MM){int mid=(j+z)/2;for(int k=mid-2;k<=mid+2;k+=1){f[k].down=false;}continue;}
                     P3 stay=f[(j+z)/2].at_;if(j==i&&i>0&&foot_at_(b,t,s,(i-1)*step).down){stay=f[i-1].at_;}else if(z==e&&e+1<n&&foot_at_(b,t,s,(e+1)*step).down){stay=f[e+1].at_;}
                     for(int k=j;k<=z;k+=1){P3 d=p3(stay.x-f[k].at_.x,0,stay.z-f[k].at_.z);int far=flat_long_(d);if(far>MOVED_*PER_MM){d=p3(d.x*MOVED_*PER_MM/far,0,d.z*MOVED_*PER_MM/far);}f[k].by_=d;}by_=f[j].by_;}
-                for(int k=was+1;k<j;k+=1){int w=(k-was)*1024/(j-was);P3 c=partly_to(had,by_,(w*w*(3072-2*w))>>20);int across=flat_long_(less(by_,had));if(across>60*PER_MM){c.y=c.y+((across/5*w)>>10)*(1024-w)/256;}f[k].by_=c;}if(j>e){break;}was=z;had=f[z].by_;j=z+1;}
-            for(int k=i;k<=e;k+=1){P3 d=f[k].by_;Rig r=rigged(b,l[k]);if(r.pelvis.o.y<UPRIGHT_*PER_MM){d.x=0;d.z=0;}if(f[k].low<0){d.y=-f[k].low;}if(m_abs(d.x)+m_abs(d.y)+m_abs(d.z)>PER_MM){P3 a=r.foot[s].o;P3 knee=less(r.shin[s].o,partly_to(r.thigh[s].o,a,512));P3 pole=one_long(p3(knee.x+(r.pelvis.z.x>>14),knee.y+(r.pelvis.z.y>>14),knee.z+(r.pelvis.z.z>>14)));leg_to_(b,l[k],s,p3(a.x+d.x,a.y+d.y,a.z+d.z),pole);}}
+                // Off the ground it is well off it, the more so the further it goes.
+                int over_=0;if(was>=0&&j<n&&j>was+1){P3 g=f[was].at_;P3 h=f[j].at_;over_=m_min(flat_long_(p3(h.x+by_.x-g.x-had.x,0,h.z+by_.z-g.z-had.z))/4,150*PER_MM);}
+                for(int k=was+1;k<j;k+=1){int w=(k-was)*1024/(j-was);P3 c=partly_to(had,by_,(w*w*(3072-2*w))>>20);int clear=((over_*w)>>10)*(1024-w)/256;if(f[k].low<clear){c.y=clear-f[k].low;}f[k].by_=c;}if(j>e){break;}was=z;had=f[z].by_;j=z+1;}
+            for(int k=i;k<=e;k+=1){P3 d=f[k].by_;Rig r=rigged(b,l[k]);if(r.pelvis.o.y<UPRIGHT_*PER_MM){d.x=0;d.z=0;}if(f[k].low+d.y<0){d.y=-f[k].low;}if(m_abs(d.x)+m_abs(d.y)+m_abs(d.z)>PER_MM){P3 a=r.foot[s].o;P3 knee=less(r.shin[s].o,partly_to(r.thigh[s].o,a,512));P3 pole=one_long(p3(knee.x+(r.pelvis.z.x>>14),knee.y+(r.pelvis.z.y>>14),knee.z+(r.pelvis.z.z>>14)));leg_to_(b,l[k],s,p3(a.x+d.x,a.y+d.y,a.z+d.z),pole);}}
             i=e+1;}}}

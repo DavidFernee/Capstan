@@ -2,14 +2,15 @@
 # A film of several players moving at once on the Melbourne Cricket Ground, from a file in plays/moving, joined by ffmpeg at 25 pictures a second.
 #   research/keel-sport/programs/play.sh PLAY OUT.mp4 W H SAMPLES PLATE [WORKERS]          PLAY: ruck, tackle or passage; the rest as programs/film.sh has it
 # A play may be several shots, one cut to after another: each begins at its `view`, and has its own `times` and its own players. SHOT draws one of them by itself.
-# FROM and MANY, and VIEW (X Y Z AX AY AZ ACROSS), may be set. EVERY too: 40 ms from one picture to the next is as it happens, 20 is half speed. MOVER and PLAY_PHOTO name the two built programs.
+# A shot with a line `match SEED FROM MANY MIDDLE_X MIDDLE_Z` is of a stretch of a whole match, thought out by research/keel-athletes/football/game: its rows are WHO COARSE FEW, as football/game/cast has them, and `cast SEED FROM MANY 98` says who is where and what MIDDLE is.
+# FROM and MANY, and VIEW (X Y Z AX AY AZ ACROSS), may be set. EVERY too: 40 ms from one picture to the next is as it happens, 20 is half speed. MOVER, CAST and PLAY_PHOTO name the built programs.
 set -eu
 [ $# -ge 6 ] || { sed -n 2,6p "$0"; exit 2; }
 here=$(cd "$(dirname "$0")/.." && pwd); play=$here/plays/moving/$1.txt out=$2 w=$3 h=$4 samples=$5 plate=$6; [ -s "$play" ] || { echo "no such play: $1" >&2; exit 2; }
 case $out in /*) ;; *) out=$PWD/$out;; esac
 free=$(awk '/^MemAvailable/{print int($2*85/100)}' /proc/meminfo 2>/dev/null || echo 8000000); room=$((free/6500000)); [ "$room" -ge 1 ] || room=1
 cpus=$(getconf _NPROCESSORS_ONLN); [ "$room" -le "$cpus" ] || room=$cpus; workers=${7:-$room}
-mover=${MOVER:-$here/build/mover}; photo=${PLAY_PHOTO:-$here/build/play_photo}; takes=$here/../keel-athletes/football/takes
+mover=${MOVER:-$here/build/mover}; cast=${CAST:-$here/build/cast}; photo=${PLAY_PHOTO:-$here/build/play_photo}; takes=$here/../keel-athletes/football/takes
 shots=$(awk '$1=="view"{n++}END{print n+0}' "$play"); one=${SHOT:-}; [ "$shots" -ge 1 ] || { echo "no view in $play" >&2; exit 2; }; [ "$shots" -eq 1 ] || [ -n "$one" ] || [ -z "${FROM:-}${MANY:-}${VIEW:-}" ] || { echo "FROM, MANY and VIEW are for one shot: say which with SHOT" >&2; exit 2; }
 "$here/programs/crowd.sh"; figures=$here/build/figures; cd "$figures"; stamp=$(cksum < "$mover" | cut -d' ' -f1); part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM; every=40; all=0
 shot=1; while [ "$shot" -le "$shots" ]; do if [ -n "$one" ] && [ "$one" -ne "$shot" ]; then shot=$((shot+1)); continue; fi
@@ -21,6 +22,11 @@ echo "$rows" | while read -r side who move coarse few before after rest; do f=${
     if [ "$move" -ge 200 ] && [ "$move" -lt 10000 ]; then other=$(echo "$rows" | awk -v m="$move" '$3==m+100||($3==m-100&&m>=300){print $1,$2;exit}'); fi; [ -s "$f" ] || echo "$f $side $who $move $every $coarse $few $before $after${other:+ $other}"; done |
 ( cd "$takes"; export mover figures; xargs -r -P "$cpus" -L 1 sh -c 'f=$figures/$1; shift; "$mover" "$@" > "$f.part" && mv "$f.part" "$f"' make )
 them=$(echo "$rows" | while read -r side who move coarse few before after x z turn met has; do echo "${stamp}_${side}_${who}_${move}_${every}_${coarse}_${few}_${before}_${after}.kfm $x $z $turn $met $has"; done)
+set -- $(echo "$lines" | awk '$1=="match"{$1="";print}')
+if [ $# -ge 5 ]; then stage=$(cksum < "$cast" | cut -d' ' -f1)_$1_$2_$3; stretch="$1 $2 $3"; place="$4 $5"; cut=$(echo "$lines" | awk '$1!="match"&&NF==3')
+    printf '%s\n99 0 0\n' "$cut" | while read -r who coarse few; do f=${stage}_${who}_${coarse}_${few}.kfm; [ -s "$f" ] || echo "$f $stretch $who $coarse $few"; done |
+        ( export cast; xargs -r -P "$cpus" -L 1 sh -c 'f=$1; shift; "$cast" "$@" > "$f.part" && mv "$f.part" "$f"' make )
+    them=$(echo "$cut" | while read -r who coarse few; do echo "${stage}_${who}_${coarse}_${few}.kfm $place 0 0 99999"; done; echo "${stage}_99_0_0.kfm $place 998 0 0"); fi
 pids=; i=0
 while [ "$i" -lt "$workers" ]; do a=$((many*i/workers)); b=$((many*(i+1)/workers))
     CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$((free/workers*1024))} "$photo" 0 $view "$w" "$h" "$samples" "$plate" "$minutes" $((from+a*every)) "$every" $((b-a)) $them > "$part/$(printf %02d%04d "$shot" "$i")" & pids="$pids $!"; i=$((i+1))

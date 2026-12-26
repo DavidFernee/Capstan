@@ -28,11 +28,13 @@ export struct Luck_ { int s;
     bool chance(int thousandths){return self.below(1000)<thousandths;}
     int about(int spread){int t=0;for(int i=0;i<6;i+=1){t+=self.below(2001)-1000;}return t*spread/1414;} }                              // about nought: two in three within `spread`
 // One of a squad, with what she can do when fresh, and where she is.
-export struct Her { int side;int who;Able p;int top;int go;int far;int up_;int hands;int wide;int strong;int spot;int x;int z;int vx;int vz;int down;int ran;int lately;int lead_x;int lead_z;int lead_till;int quickest;int over;List<int> did;int metres;int plays;
+export struct Her { int side;int who;Able p;Player t;int top;int go;int far;int up_;int hands;int wide;int strong;int spot;int x;int z;int vx;int vz;int down;int ran;int lately;int lead_x;int lead_z;int lead_till;int quickest;int over;List<int> did;int metres;int plays;
     int speed(){return whole_root_(self.vx*self.vx+self.vz*self.vz);}
     // Her legs are asked again every few seconds: what she ran is taken out of her, and her best is what is left.
     void breathes(int ms){int v=self.lately*1000/m_max(ms,1);self.lately=0;if(v<600){self.p.rests(ms);}else{self.p.runs(effort(m_clamp(v*1000/m_max(self.top,1),50,1000)),ms);}self.top=self.p.top_speed();} }
-export Her her(int side,int who){Able p=able_of(side,who);int foot=p.best(KICKING,"a drop punt",0,0);return new Her{side:side,who:who,p:p,top:p.top_speed(),go:p.set_off(),far:carries_(foot*1310/1000),up_:p.body().tall*128/100+p.leap(),hands:p.skill(CATCHING,"a mark"),wide:p.wide_by(KICKING,"a drop punt",effort(850)),strong:p.shove(),
+// What each of them is like (training/temper.cap): it settles what she chooses, and nothing she can do.
+export Temperament temper_for(int side,int who){return nature(211+side*97+who*13);}
+export Her her(int side,int who){Able p=able_of(side,who);int foot=p.best(KICKING,"a drop punt",0,0);return new Her{side:side,who:who,p:p,t:player(p,temper_for(side,who)),top:p.top_speed(),go:p.set_off(),far:carries_(foot*1310/1000),up_:p.body().tall*128/100+p.leap(),hands:p.skill(CATCHING,"a mark"),wide:p.wide_by(KICKING,"a drop punt",effort(850)),strong:p.shove(),
     spot:-1,x:0,z:0,vx:0,vz:0,down:0,ran:0,lately:0,lead_x:0,lead_z:0,lead_till:0,quickest:0,over:0,did:new List<int>(DEEDS,0),metres:0,plays:0};}
 // How far a ball kicked so fast, mm/s, goes: 35 degrees up, the air slowing it as keel-sport/lib/ball has it.
 int carries_(int v){Flight_ f=flies_(v,35);return f.far;}
@@ -50,6 +52,7 @@ Spot_ stands_(int k,int e,int w){List<int> x=these_(-e+6200,-e+15500,-e+17000,-e
 const int IN_A_MATCH=1700;const int AT_GOAL=2300;
 // Near goal the ground is crowded, and fewer kicks to somebody of her own are held.
 int sure_(int thousandths,int to_goal){if(to_goal>45000){return thousandths;}return thousandths*920/1000-60;}
+int sees_after_(Player t,bool own){if(own){return t.of_reading(400,-200);}return t.of_reading(800,200);}                 // ms before she sees where a ball is going, and goes
 int against_(int k){List<int> l=these_(15,13,14,11,12,6,5,7,8,10,9,3,4,1,2,0);return l[k];}                 // whom each of them minds: the place of hers on the other side
 export int far_off_(int x,int z,int a,int b){return whole_root_((x-a)*(x-a)+(z-b)*(z-b));}
 int sign_(int v){if(v<0){return -1;}return 1;}
@@ -70,7 +73,7 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
     void free(int s,int why,int x,int z){int i=self.nearest(s,x,z,-1);if(i<0){i=s*A_SIDE+8;}self.why=why;self.dead(FROM_FREE,x,z,8000,s,i);self.tell(DID_FREE,s,i,why);}
     void ball_up(int x,int z){int d=m_max(whole_root_(x*x+z*z),1);while(self.out_by(x,z)>-6000){x-=x*1000/d;z-=z*1000/d;}self.dead(FROM_BALL_UP,x,z,13000,-1,-1);self.tell(DID_BALL_UP,-1,-1,0);}
     // ---- the ball leaves somebody's hands or boot, for a place `tx`, `tz`
-    void sends(int i,int x,int z,bool foot,bool shot){Her h=self.on_(i);self.fx=h.x;self.fz=h.z;int near=9000;int o=self.nearest(1-i/A_SIDE,h.x,h.z,-1);if(o>=0){near=far_off_(h.x,h.z,self.on_(o).x,self.on_(o).z);}int far=m_max(far_off_(h.x,h.z,x,z),1);int hurry=1000+m_max(5000-near,0)*1500/5000;if(self.since>9000){hurry=1000;}hurry=hurry*IN_A_MATCH/1000;if(shot){hurry=hurry*AT_GOAL/1000;}
+    void sends(int i,int x,int z,bool foot,bool shot){Her h=self.on_(i);self.fx=h.x;self.fz=h.z;int near=9000;int o=self.nearest(1-i/A_SIDE,h.x,h.z,-1);if(o>=0){near=far_off_(h.x,h.z,self.on_(o).x,self.on_(o).z);}int far=m_max(far_off_(h.x,h.z,x,z),1);int hurry=1000+m_max(5000-near,0)*1500/5000;if(self.since>9000){hurry=1000;}hurry=hurry*IN_A_MATCH/1000;if(shot){hurry=hurry*AT_GOAL/1000;}hurry=m_max(hurry*h.t.of_calm(1200,800)/1000,1000);
         int ways=self.luck.about(h.wide*hurry/1000);int over=self.luck.about(75*hurry/1000);if(!foot){ways=self.luck.about(70*hurry/1000);over=self.luck.about(60);}int go=m_min(far*(1000+over)/1000,h.far);if(!foot){go=m_min(go,15000);}int dx=x-h.x;int dz=z-h.z;
         self.tx=h.x+(dx-dz*ways/1000)*go/far;self.tz=h.z+(dz+dx*ways/1000)*go/far;self.flat_=go;self.state=IT_IS_IN_FLIGHT;self.from_kick=foot;self.shot=shot;self.t0=self.now;self.holder=-1;self.touched=-1;self.last_side=i/A_SIDE;self.last_disposed=true;self.kicker=i;
         if(foot){Flight_ f=kicked_so_far_(go);self.t1=self.now+f.ms;self.high=f.high;h.metres+=go/1000;self.tell(DID_KICK,i/A_SIDE,i,go);if(shot){self.tell(DID_SHOT,i/A_SIDE,i,far);}}else{self.t1=self.now+m_max(go*1000/9500,150);self.high=1500;self.tell(DID_HANDBALL,i/A_SIDE,i,go);}}
@@ -79,15 +82,15 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
     bool shoots(int i,int most){Her h=self.on_(i);int s=i/A_SIDE;int d=self.to_goal(s,h.x,h.z);if(d>m_min(h.far-2000,most)){return false;}int open=m_abs(h.x-self.way(s)*self.e)*1000/m_max(d,1);return open>560||d<12000;}                    // open: how square on she is
     // The best of her own to kick to: far on, and alone. -1 if there is nobody worth it.
     int whom(int i,bool foot,bool still){Her h=self.on_(i);int s=i/A_SIDE;int w=self.way(s);int best=-1;int most=-1000000;for(int k=s*A_SIDE;k<(s+1)*A_SIDE;k+=1){if(k==i){continue;}Her q=self.on_(k);if(q.down>0){continue;}int d=far_off_(h.x,h.z,q.x,q.z);if(foot&&(d<16000||d>h.far*95/100)){continue;}if(!foot&&(d<2500||d>13000)){continue;}
-            int on=(q.x-h.x)*w;int room=m_min(self.room_about(i,q.x,q.z),12000);int v=on*6/10+room*2+self.luck.about(7000);if(foot){v-=9000;if(on<-6000){v-=8000;}if(self.to_goal(s,q.x,q.z)<self.to_goal(s,h.x,h.z)&&self.to_goal(s,q.x,q.z)<45000){v+=3000;}if(room<2500){v-=9000;}}else{v=on*3/10+room*3-9000+self.luck.about(4000);if(room<2500){v-=12000;}}
+            int on=(q.x-h.x)*w;int room=m_min(self.room_about(i,q.x,q.z),12000);int v=on*6/10+room*2+self.luck.about(h.t.of_reading(9500,4500));if(foot){v-=9000;if(on<-6000){v-=8000;}if(self.to_goal(s,q.x,q.z)<self.to_goal(s,h.x,h.z)&&self.to_goal(s,q.x,q.z)<45000){v+=3000;}if(room<2500){v-=h.t.of_risk(12000,6000);}}else{v=on*3/10+room*3-9000+self.luck.about(4000);if(room<2500){v-=12000;}}
             if(still){v+=1500;}if(v>most){most=v;best=k;}}if(most<0){return -1;}return best;}
     void kicks_to(int i,int k){Her h=self.on_(i);Her q=self.on_(k);int d=far_off_(h.x,h.z,q.x,q.z);int ms=kicked_so_far_(d).ms*7/10;self.sends(i,q.x+q.vx*ms/1000,q.z+q.vz*ms/1000,true,false);}
     // Nobody to be seen, and somebody coming: long, towards goal, or towards the side where there is most room.
     void bombs(int i){Her h=self.on_(i);int s=i/A_SIDE;int w=self.way(s);int far=h.far*(520+self.luck.below(340))/1000;int gx=w*self.e-h.x;int gz=-h.z;int d=m_max(whole_root_(gx*gx+gz*gz),1);far=m_min(far,m_max(d-6000,15000));int wide=self.luck.about(9000);if(self.to_goal(s,h.x,h.z)>70000){wide=wide+h.z*9/10;}int x=h.x+gx*far/d;int z=h.z+gz*far/d+wide;while(self.out_by(x,z)>-1500&&m_abs(z)>4000){z-=sign_(z)*1000;}self.sends(i,x,z,true,false);}
-    void decides(int i,bool still){Her h=self.on_(i);int s=i/A_SIDE;int near=self.room_about(i,h.x,h.z);int d=self.to_goal(s,h.x,h.z);bool pressed=near<3000&&!still;if(!still&&self.since<700){self.think=200;return;}int most=26000;if(!still){most=19000;}
-        if(self.shoots(i,most)&&(still||!pressed||d<11000||self.luck.chance(150))){self.sends(i,self.way(s)*(self.e+7000),0,true,true);return;}
-        if(!still){int k=self.whom(i,false,false);int odds=50;if(pressed){odds=330;}if(k>=0&&self.luck.chance(odds)){Her q=self.on_(k);self.sends(i,q.x+q.vx/3,q.z+q.vz/3,false,false);return;}}
-        int k=self.whom(i,true,still);if(k>=0&&(still||(pressed&&self.since>1000)||self.since>4500||self.luck.chance(120))){self.kicks_to(i,k);return;}
+    void decides(int i,bool still){Her h=self.on_(i);int s=i/A_SIDE;int near=self.room_about(i,h.x,h.z);int d=self.to_goal(s,h.x,h.z);bool pressed=near<3000&&!still;if(!still&&self.since<700){self.think=200;return;}int most=26000;if(!still){most=19000;}most+=h.t.of_risk(-4000,4000);
+        if(self.shoots(i,most)&&(still||!pressed||d<11000||self.luck.chance(h.t.of_risk(60,240)))){self.sends(i,self.way(s)*(self.e+7000),0,true,true);return;}
+        if(!still){int k=self.whom(i,false,false);int odds=h.t.of_passing(15,85);if(pressed){odds=h.t.of_passing(180,480);}if(k>=0&&self.luck.chance(odds)){Her q=self.on_(k);self.sends(i,q.x+q.vx/3,q.z+q.vz/3,false,false);return;}}
+        int k=self.whom(i,true,still);if(k>=0&&(still||(pressed&&self.since>h.t.of_calm(500,1500))||self.since>h.t.of_risk(3500,5500)||self.luck.chance(h.t.of_passing(70,170)))){self.kicks_to(i,k);return;}
         if(!still&&self.since<2000){self.think=300;return;}if(still||pressed||self.since>6500){if(self.siren&&!still){return;}self.bombs(i);return;}
         self.think=500+self.luck.below(900);}
     // ---- the clock
@@ -111,7 +114,7 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
             if(self.state==IT_IS_DEAD&&i==self.kicker){self.moves(i,self.bx-w*2500,self.bz,700);continue;}
             if(self.state==IT_IS_DEAD&&s!=self.side_to&&(i==chase[s*2])&&self.again!=FROM_KICK_IN){self.moves(i,self.bx+(-w)*5000,self.bz,700);continue;}          // she who stands the mark
             if(i==chase[s*2]||i==chase[s*2+1]){bool first=i==chase[s*2];
-                if(self.state==IT_IS_IN_FLIGHT&&(s==att||self.now-self.t0>500)){int left=m_max(self.t1-self.now,1);if(first||self.from_kick){int far=far_off_(h.x,h.z,gx,gz);if(!first){gx-=w*2500;}hard=m_clamp(far*1000/left*1000/m_max(h.top,1)*13/10+150,450,1000);self.moves(i,gx,gz,hard);if(!first){gx+=w*2500;}continue;}}
+                if(self.state==IT_IS_IN_FLIGHT&&self.now-self.t0>sees_after_(h.t,s==att)){int left=m_max(self.t1-self.now,1);if(first||self.from_kick){int far=far_off_(h.x,h.z,gx,gz);if(!first){gx-=w*2500;}hard=m_clamp(far*1000/left*1000/m_max(h.top,1)*13/10+150,450,1000);self.moves(i,gx,gz,hard);if(!first){gx+=w*2500;}continue;}}
                 if(self.state==IT_IS_LOOSE){if(!first){gx-=w*2600;}self.moves(i,gx,gz,1000);if(!first){gx+=w*2600;}continue;}
                 if((self.state==IT_IS_HELD||self.state==IT_IS_GRABBED)&&s!=att){Her r=self.on_(self.holder);int t=m_min(far_off_(h.x,h.z,r.x,r.z)*1000/m_max(h.top,1),1200);int ahead=0;if(!first){ahead=-w*6000;}self.moves(i,r.x+r.vx*t/1000+ahead,r.z+r.vz*t/1000,1000);continue;}
                 if(self.state==IT_IS_HELD&&s==att){Her r=self.on_(self.holder);int side=5500;if(!first){side=-6500;}self.moves(i,r.x+w*1500+r.vx*4/10,r.z+side,880);continue;}}
@@ -138,7 +141,7 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
         self.loose(x,z,vx+self.luck.about(1500),vz+self.luck.about(1500));}
     void took(int i,bool far,bool fought){Her h=self.on_(i);int s=i/A_SIDE;self.bx=h.x;self.bz=h.z;if(!far){self.has_it(i);return;}int what=DID_MARK;if(fought){what=DID_CONTESTED;}self.tell(what,s,i,0);
         // With nobody near, as often as not she plays on at once.
-        self.last_side=s;int d=self.to_goal(s,h.x,h.z);if(!fought&&d>45000&&self.luck.chance(130)){self.has_it(i);return;}int wait=8000+self.luck.below(3000);if(self.shoots(i,26000)){wait=22000+self.luck.below(7000);}self.dead(FROM_MARK,h.x,h.z,wait,s,i);}
+        self.last_side=s;int d=self.to_goal(s,h.x,h.z);if(!fought&&d>45000&&self.luck.chance(h.t.of_risk(40,220))){self.has_it(i);return;}int wait=8000+self.luck.below(3000);if(self.shoots(i,26000)){wait=22000+self.luck.below(7000);}self.dead(FROM_MARK,h.x,h.z,wait,s,i);}
     void gathers(int i){self.tell(DID_GATHER,i/A_SIDE,i,0);self.has_it(i);}
     void goes_out(int x,int z){int d=m_max(whole_root_(x*x+z*z),1);while(self.out_by(x,z)>-200){x-=x*300/d;z-=z*300/d;}self.bx=x;self.bz=z;bool between=m_abs(far_off_(x,z,self.e,0))>ARC&&far_off_(x,z,-self.e,0)>ARC;if(between&&self.last_disposed&&self.last_side>=0){self.free(1-self.last_side,FREE_LAST_DISPOSAL,x,z);return;}self.dead(FROM_THROW_IN,x*92/100,z*88/100,19000,-1,-1);self.tell(DID_THROW_IN,-1,-1,0);}
     void scores(int end,int z,bool clean){int s=0;if(self.way(0)!=end){s=1;}self.bx=end*self.e;self.bz=z;
@@ -156,7 +159,7 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
             if(!ready&&self.wait>-40000){return;}self.restarts();return;}
         if(self.state==IT_IS_LOOSE){int x=self.bx+self.bvx*BEAT_MS/1000;int z=self.bz+self.bvz*BEAT_MS/1000;if(self.over_line(self.bx,self.bz,x,z,self.last_disposed&&self.from_kick&&self.touched<0&&self.shot)){return;}self.bx=x;self.bz=z;self.by=m_max(self.by-120,90);self.bvx=self.bvx*95/100;self.bvz=self.bvz*95/100;if(self.out_by(x,z)>0){self.goes_out(x,z);return;}
             List<int> l=new List<int>(2,-1);List<int> off=new List<int>(2,950);for(int i=0;i<2*A_SIDE;i+=1){Her h=self.on_(i);if(h.down>0){continue;}int d=far_off_(h.x,h.z,x,z);if(d<off[i/A_SIDE]){off[i/A_SIDE]=d;l[i/A_SIDE]=i;}}
-            if(l[0]>=0&&l[1]>=0){if(self.luck.chance(35)){int s=0;if(off[1]+self.luck.about(300)<off[0]){s=1;}self.gathers(l[s]);self.think=200;return;}if(self.luck.chance(16)){self.ball_up(x,z);return;}if(self.luck.chance(5)){self.free(self.luck.below(2),FREE_HIGH,x,z);return;}if(self.luck.chance(120)){self.last_disposed=false;self.bvx=self.luck.about(3500);self.bvz=self.luck.about(3500);}return;}
+            if(l[0]>=0&&l[1]>=0){if(self.luck.chance(35)){int s=0;if(off[1]+self.luck.about(300)+self.on_(l[0]).t.of_fierceness(-150,150)-self.on_(l[1]).t.of_fierceness(-150,150)<off[0]){s=1;}self.gathers(l[s]);self.think=200;return;}if(self.luck.chance(16)){self.ball_up(x,z);return;}if(self.luck.chance(5)){self.free(self.luck.below(2),FREE_HIGH,x,z);return;}if(self.luck.chance(120)){self.last_disposed=false;self.bvx=self.luck.about(3500);self.bvz=self.luck.about(3500);}return;}
             for(int s=0;s<2;s+=1){if(l[s]>=0&&self.luck.chance(150)){self.gathers(l[s]);return;}}return;}
         if(self.state==IT_IS_IN_FLIGHT){int all_=m_max(self.t1-self.t0,1);int t=m_min(self.now-self.t0,all_);int x=self.fx+(self.tx-self.fx)*t/all_;int z=self.fz+(self.tz-self.fz)*t/all_;int u=2*t*1024/all_-1024;if(self.over_line(self.bx,self.bz,x,z,self.from_kick)){return;}self.bx=x;self.bz=z;self.by=600+self.high*(1048576-u*u)/1048576;if(self.now>=self.t1){self.lands();}return;}
         Her h=self.on_(self.holder);self.bx=h.x;self.bz=h.z;self.by=1050;int s=self.holder/A_SIDE;self.since+=BEAT_MS;
@@ -165,7 +168,7 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
             h.down=1300;o.down=1300;if(r<400){self.free(s,FREE_HIGH+self.luck.below(3),h.x,h.z);return;}if(long_>2600&&r<640){self.free(1-s,FREE_HOLDING_THE_BALL,h.x,h.z);return;}if(r<870){self.last_disposed=false;self.loose(h.x,h.z,self.luck.about(2200),self.luck.about(2200));return;}self.ball_up(h.x,h.z);return;}
         if(self.out_by(h.x,h.z)>0){self.last_disposed=false;self.goes_out(h.x,h.z);return;}
         // Tackled?
-        for(int i=(1-s)*A_SIDE;i<(2-s)*A_SIDE;i+=1){Her o=self.on_(i);if(o.down>0||far_off_(o.x,o.z,h.x,h.z)>1250){continue;}if(!self.luck.chance(220)){continue;}if(self.luck.chance(m_clamp(620+(o.strong-h.strong)/4,300,850))){self.tackler=i;self.state=IT_IS_GRABBED;self.think=1100+self.luck.below(1300);self.tell(DID_TACKLE,1-s,i,0);return;}o.down=700;}
+        for(int i=(1-s)*A_SIDE;i<(2-s)*A_SIDE;i+=1){Her o=self.on_(i);if(o.down>0||far_off_(o.x,o.z,h.x,h.z)>1250){continue;}if(!self.luck.chance(o.t.of_fierceness(140,300))){continue;}if(self.luck.chance(m_clamp(620+(o.strong-h.strong)/4,300,850))){self.tackler=i;self.state=IT_IS_GRABBED;self.think=1100+self.luck.below(1300);self.tell(DID_TACKLE,1-s,i,0);return;}o.down=700;}
         if(far_off_(h.x,h.z,self.run_from_x,self.run_from_z)>14000){self.tell(DID_BOUNCE,s,self.holder,0);self.run_from_x=h.x;self.run_from_z=h.z;}
         self.think-=BEAT_MS;if(self.think<=0){self.decides(self.holder,false);}else if(self.room_about(self.holder,h.x,h.z)<2400&&self.since>200&&self.luck.chance(200)){self.decides(self.holder,false);}}
     // ---- the umpires: three in the field, four on the boundary, one at each goal

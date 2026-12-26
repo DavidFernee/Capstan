@@ -1,19 +1,23 @@
 // One stretch of a whole match (game.cap), written out for a stadium to film: everybody on the ground, one file each, and the ball.      cast SEED FROM MANY WHO [COARSE FEW] > FILE
 //   SEED: which match; FROM: ms since its first ball-up; MANY: moments, 40 ms apart
-//   WHO: 0 to 15, one side by their places; 16 to 31, the other; 32 to 40, the umpires: a file as match/sent.cap has it, whose origin is the middle of the ground, x from goal to goal, she faces +z where nothing turns her. COARSE and FEW: as match/figure has them.
+//   WHO: 0 to 15, one side by their places; 16 to 31, the other; 32 to 40, the umpires: a file as match/sent.cap has it, whose origin is MIDDLE, x from goal to goal, she faces +z where nothing turns her. COARSE and FEW: as match/figure has them.
 //        99: the ball. The least byte comes first: "KFB1"; how many moments, two bytes; ms between them, two bytes; then for each a byte, 1 if it is in sight, its middle and the way its long axis lies, as match/sent.cap has them.
-//        98: who is where, for choosing a camera: a line for each of them, how near the ball she comes, mm, and what she does; then where the ball is every half second.
+//        98: MIDDLE, where on the ground the origin of all these files is, mm: where the ball is half-way through, to the metre. Then who is where, for choosing a camera: a line for each of them, how near the ball she comes, mm, and what she does; then where the ball is every half second.
 const int EACH_MS=40;const int EDGE=1200;                       // ms before and after the stretch that are worked out too, so that nobody starts from nothing
 struct Stretch_ { Game g;int from_;int many;int lead;List<P3> ball;List<int> holder;List<List<P3>> paths; }
 P3 between_moments_(Game g,int ms,int who){List<Moment> f=g.film;int i=m_clamp((ms-f[0].ms)/BEAT_MS,0,f.len()-2);int t=m_clamp((ms-f[i].ms)*1024/BEAT_MS,0,1024);Moment a=f[i];Moment c=f[i+1];if(who<0){return p3(a.bx+(c.bx-a.bx)*t/1024,a.by+(c.by-a.by)*t/1024,a.bz+(c.bz-a.bz)*t/1024);}return p3(a.x[who]+(c.x[who]-a.x[who])*t/1024,0,a.z[who]+(c.z[who]-a.z[who])*t/1024);}
 Stretch_? stretch_(int seed,int from_,int many){Game g=game(SALTBUSH,HERONS,160000,141000,seed);g.from_ms=from_-EDGE-300;g.to_ms=from_+many*EACH_MS+EDGE+1300;g.plays_on(1);if(g.film.len()<20){return none;}Stretch_ s=new Stretch_{g:g,from_:from_-EDGE,many:many+2*EDGE/EACH_MS,lead:EDGE/EACH_MS,ball:new List<P3>(),holder:new List<int>(),paths:new List<List<P3>>()};
-    for(int i=0;i<s.many;i+=1){int ms=s.from_+i*EACH_MS;s.ball.push(between_moments_(g,ms,-1));s.holder.push(g.film[m_clamp((ms-g.film[0].ms)/BEAT_MS,0,g.film.len()-1)].holder);}give_way_(s);return s;}
+    for(int i=0;i<s.many;i+=1){int ms=s.from_+i*EACH_MS;s.ball.push(between_moments_(g,ms,-1));s.holder.push(g.film[m_clamp((ms-g.film[0].ms)/BEAT_MS,0,g.film.len()-1)].holder);}goes_through_(s);give_way_(s);return s;}
+// A ball that has gone through the goals flies on and comes down, though the match has it back in the middle already.
+void goes_through_(Stretch_ s){for(int k=0;k<s.g.told.len();k+=1){Told t=s.g.told[k];if(t.what!=DID_GOAL&&t.what!=DID_BEHIND){continue;}int o=(t.at_-s.from_)/EACH_MS-1;if(o<5||o+2>=s.many){continue;}while(o>5&&far_off_(s.ball[o].x,s.ball[o].z,s.ball[o-1].x,s.ball[o-1].z)>4000){o-=1;}P3 a=s.ball[o-4];P3 c=s.ball[o];int vx=(c.x-a.x)/4;int vz=(c.z-a.z)/4;int vy=(c.y-a.y)*32/4;int x=c.x;int y=c.y*32;int z=c.z;
+        for(int i=o+1;i<s.many&&i<o+2500/EACH_MS;i+=1){x+=vx;z+=vz;vy-=16*32*98/100;y+=vy;if(y<95*32){y=95*32;vy=-vy*45/100;vx=vx*6/10;vz=vz*6/10;}s.ball[i]=p3(x,y/32,z);s.holder[i]=-1;}}}
 // Nobody runs through anybody: two whose paths come nearer than their bodies are wide go round each other, and only as far as that takes.
 const int ELBOWS=600;
 void give_way_(Stretch_ s){for(int w=0;w<ON_GROUND;w+=1){List<P3> l=new List<P3>();for(int i=0;i<s.many;i+=1){l.push(between_moments_(s.g,s.from_+i*EACH_MS,w));}s.paths.push(smoothed(l,6));}
     for(int round=0;round<14;round+=1){int any=0;for(int a=0;a<ON_GROUND;a+=1){for(int c=a+1;c<ON_GROUND;c+=1){List<P3> l=s.paths[a];List<P3> o=s.paths[c];for(int i=0;i<s.many;i+=2){int x=o[i].x-l[i].x;int z=o[i].z-l[i].z;if(m_abs(x)>=ELBOWS||m_abs(z)>=ELBOWS){continue;}int far=whole_root_(x*x+z*z);if(far>=ELBOWS){continue;}any+=1;if(far<40){int k=m_clamp(i,12,s.many-13);x=-(l[k+12].z-l[k-12].z);z=l[k+12].x-l[k-12].x;far=m_max(whole_root_(x*x+z*z),1);}
                 int by_=(ELBOWS+20-m_min(far,ELBOWS))*6/10;for(int k=-14;k<=14;k+=1){int j=i+k;if(j<0||j>=s.many){continue;}int w=by_*(225-k*k)/225/3;int dx=x*w/far;int dz=z*w/far;l[j]=p3(l[j].x-dx,0,l[j].z-dz);o[j]=p3(o[j].x+dx,0,o[j].z+dz);}}}}if(any==0){break;}}}
 
+P3 midst_(Stretch_ s){P3 b=s.ball[s.many/2];return p3(b.x/1000*1000,0,b.z/1000*1000);}
 int which_(Stretch_ s,Told t){Moment m=s.g.film[m_clamp((t.at_-s.g.film[0].ms)/BEAT_MS,0,s.g.film.len()-1)];for(int i=0;i<16;i+=1){if(m.who[t.side*16+i]==t.who){return t.side*16+i;}}return -1;}
 P3 further_(P3 a,P3 b,P3 c){return p3(a.x+(c.x-b.x)*20,0,a.z+(c.z-b.z)*20);}
 // What each does with the ball, as moves with a moment to them.
@@ -40,12 +44,12 @@ List<Leather_> leather_(Stretch_ s){List<Leather_> l=new List<Leather_>();int wh
         for(int k=i;k<=e;k+=1){P3 by_=partly_to(a,c,(k-i+1)*1024/(e-i+2));P3 o=l[k].at_;l[k].at_=p3(o.x+by_.x,m_max(o.y+by_.y,90*PER_MM),o.z+by_.z);}i=e+1;}
     return l;}
 int main(){List<Tainted> l=args(6,10,60);if(l.len()!=4&&l.len()!=6){return 2;}List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}else{return 2;}}if(n[0]<0||n[1]<0||n[1]>9000000||n[2]<1||n[2]>1500||n[3]<0||(n[3]>=ON_GROUND&&n[3]<98)||n[3]>99){return 2;}
-    if(let s=stretch_(n[0],n[1],n[2])){int who=n[3];
-        if(who==98){for(int i=0;i<ON_GROUND;i+=1){int least=1<<40;for(int k=0;k<s.many;k+=1){P3 a=between_moments_(s.g,s.from_+k*EACH_MS,i);least=m_min(least,far_off_(a.x,a.z,s.ball[k].x,s.ball[k].z));}string does_="";if(i<32){List<Doing_> d=doings_(s,i);for(int k=0;k<d.len();k+=1){does_=$"{does_} {d[k].move} at {(d[k].at_-s.lead)*EACH_MS}";}}P3 a=between_moments_(s.g,s.from_+s.lead*EACH_MS,i);println($"{i} {least} {a.x} {a.z}{does_}");}
+    if(let s=stretch_(n[0],n[1],n[2])){int who=n[3];P3 o_=midst_(s);
+        if(who==98){println($"middle {o_.x} {o_.z}");for(int i=0;i<ON_GROUND;i+=1){int least=1<<40;for(int k=0;k<s.many;k+=1){P3 a=between_moments_(s.g,s.from_+k*EACH_MS,i);least=m_min(least,far_off_(a.x,a.z,s.ball[k].x,s.ball[k].z));}string does_="";if(i<32){List<Doing_> d=doings_(s,i);for(int k=0;k<d.len();k+=1){does_=$"{does_} {d[k].move} at {(d[k].at_-s.lead)*EACH_MS}";}}P3 a=between_moments_(s.g,s.from_+s.lead*EACH_MS,i);println($"{i} {least} {a.x} {a.z}{does_}");}
             for(int k=s.lead;k<s.many-s.lead;k+=12){println($"ball {(k-s.lead)*EACH_MS} {s.ball[k].x} {s.ball[k].y} {s.ball[k].z} {s.holder[k]}");}return 0;}
         if(let to=host_stdout()){Sender o=sender(to);
-            if(who==99){List<Leather_> q=leather_(s);o.bytes(0x3142464B,4);o.bytes(n[2],2);o.bytes(EACH_MS,2);for(int i=0;i<n[2];i+=1){Leather_ b=q[i+s.lead];o.byte_(1);send_place_(o,b.at_);o.bytes(b.along.x+2147483648,4);o.bytes(b.along.y+2147483648,4);o.bytes(b.along.z+2147483648,4);}o.flush_();return o.bad*3;}
+            if(who==99){List<Leather_> q=leather_(s);o.bytes(0x3142464B,4);o.bytes(n[2],2);o.bytes(EACH_MS,2);for(int i=0;i<n[2];i+=1){Leather_ b=q[i+s.lead];o.byte_(1);send_place_(o,p3(b.at_.x-o_.x*PER_MM,b.at_.y,b.at_.z-o_.z*PER_MM));o.bytes(b.along.x+2147483648,4);o.bytes(b.along.y+2147483648,4);o.bytes(b.along.z+2147483648,4);}o.flush_();return o.bad*3;}
             Paints p=paints();int side=UMPIRE;int k=who-32;if(who<32){side=who/16;k=s.g.film[0].who[who];}Athlete a=footballer(p,side,k);a.coarse=3000;a.few=16;if(n.len()==6){a.coarse=m_clamp(n[4],1000,9000);a.few=m_clamp(n[5],1,200);}Borne w=borne_of(a,p);List<Stance> all_=stances_of_(s,who,able_at_(s,who),w.b);
-            List<Now_> now_=new List<Now_>();for(int i=0;i<n[2];i+=1){now_.push(new Now_{s:all_[i+s.lead],ball:p3(0,0,0),along:p3(0,WHOLE,0),shown:false});}send_player(o,w,a,p,now_,0,EACH_MS);return o.bad*3;}
+            List<Now_> now_=new List<Now_>();for(int i=0;i<n[2];i+=1){Stance u=all_[i+s.lead];u.n[0]=u.n[0]-o_.x;u.n[2]=u.n[2]-o_.z;now_.push(new Now_{s:u,ball:p3(0,0,0),along:p3(0,WHOLE,0),shown:false});}send_player(o,w,a,p,now_,0,EACH_MS);return o.bad*3;}
         return 5;}
     return 4;}
