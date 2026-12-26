@@ -63,7 +63,7 @@ Girths g=girths(b);Girths e=expected(b);                             // what a t
 
 **Fat** (`lib/fat`). Men lay it down first at the belly, women at hips, thighs, breasts and the backs of the arms, and each person leans one way or the other by their own number. A heavy belly hangs over the groin, a heavy man has a chest, and skin folds where a trunk bends. Soft parts hang towards the ground whichever way a body is turned, and with `Swaying` they bounce on a spring: about three swings a second, settled within three.
 
-**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`fuller_`), so that it holds as much as before. What is there, and what each does:
+**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known (`r.pulls`) stands out up to 7 percent more. What is there, and what each does:
 
 | Muscle | At rest | Moving |
 |---|---|---|
@@ -75,11 +75,11 @@ Girths g=girths(b);Girths e=expected(b);                             // what a t
 | Straight muscle of the belly | Two to four rows with round corners, an outer edge | Bunches bowed, flattens arched |
 | Slanting muscle, serratus | Full above the hip bone; teeth down the ribs | Follow the trunk only |
 | Shoulder, three parts | Front, side, back | Each fattens as the arm goes its way |
-| Biceps, triceps, forearm | Two heads, two heads and five bars | Biceps bunches as the elbow bends; triceps and forearm do not change |
+| Biceps, triceps, forearm | Two heads, two heads and five bars | Biceps bunches as the elbow bends and the triceps is stretched flat; the forearm fills as the hand shuts, and on the side the wrist bends to |
 | Buttocks | Two, with a cleft, following the thigh | Bunch with the leg behind, as in an arabesque; flatten and spread in a squat or a chair |
-| Front of the thigh | Straight muscle, outer and inner heads, inner thigh | Only the straight muscle, which crosses the hip, changes |
+| Front of the thigh | Straight muscle, outer and inner heads, inner thigh | The straight muscle, which crosses the hip, changes with hip and knee; the heads beside it thin as the knee bends |
 | Back of the thigh | Two, from the seat bone to either side of the shin | Fatten as the knee bends, thin as the hip does |
-| Calf, shin, outer shin | Two heads, one beneath, two in front | Not yet changed by the foot |
+| Calf, shin, outer shin | Two heads, one beneath, two in front | The two heads and the one beneath bunch, and their lower edge climbs, as the heel comes up; the shin's own fills as the toes do |
 
 `programs/sheet WHO POSE HIGH` draws any of twelve builds in nineteen poses in plain clay from four sides; `programs/jog WHO FRAME HIGH` is one frame of somebody jogging, with the sway.
 
@@ -91,7 +91,11 @@ Making somebody takes a minute or two. `borne_of(a,paints)` does it once, in a r
 - `settled_at(stance)` also puts trunk, arms and legs back on the clay, for a film: 0.2 mm on the average.
 - `moves_between(rest,rig)` is the 64 moves by themselves, twelve numbers each, for a program that carries the skin its own way.
 
-Muscles do not swell and cloth does not swing when carried. `programs/borne_fit` found how far the skin about each joint shares its bones; `programs/borne_checks` holds it to what is said here.
+**Bulge.** `at_pose` and `at_rig` also swell each muscle as `lib/swell` says. When somebody is made, each muscle's clay is thickened in turn, and each corner of skin and close cloth keeps how far that moved it. Carrying adds those up. On one core, 64,000 corners take 4 thousandths of a second to carry without the bulge and 8 with it. A man on his toes had calves 2.1 mm from the clay on the average, and now 0.6 mm. Fill `rig.pulls` first and muscles that work hard stand out.
+
+**Sway.** `w.lively(w.rigged_in(stance),ms)` in place of `at_pose(stance)`, `ms` being the time since the last one, and what is soft lags, bounces and settles.
+
+Loose cloth does not swing when carried. `programs/borne_fit` found how far the skin about each joint shares its bones; `programs/borne_checks` holds it to what is said here.
 
 ## Meeting other things
 
@@ -105,6 +109,7 @@ Muscles do not swell and cloth does not swing when carried. `programs/borne_fit`
 | `lib/clay` | One continuous surface melted together from bars, with groups that melt only at the joint they share, so a hand on a hip does not weld |
 | `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them, thicker as they shorten |
 | `lib/fat` | Where fat lies, how it hangs and how it sways, and the girths measured people have |
+| `lib/swell` | How full each muscle is in a pose |
 | `lib/head` | Whose face it is, and where it sits on the neck. The face itself is Keel's shared head, [`research/keel-visage`](../keel-visage/README.md), which has no neck of its own |
 | `lib/palms` | The hand everybody wears, which is Keel's own, [`research/keel-hands`](../keel-hands/lib/worn.cap): its bones, pads, creases and nails, put on the wrist, and closed on whatever is held |
 | `lib/thews`, `lib/neck` | The 26 muscles of a neck and which way each turns it; a head that only they can move, and somebody minding where it looks |
@@ -242,14 +247,24 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | At a jog | The pull a belly feels changes by four tenths of the ground's; three seconds later nothing is left of it. A woman's chest, in a bra, feels a third of what a bare man's does |
 | 25 pictures a second or 50 | The same sway, to 3 percent |
 
-330 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+`programs/swell_checks` has 13 on muscles that work and on people carried by their bones:
+
+| What | Result |
+|---|---|
+| Standing easy | Every muscle within 8 percent of how full it was made |
+| On the toes, arms bent with hands shut, sitting | The right muscles bunch and the ones across from them thin |
+| One calf at a full pull | It stands out, and nothing else does |
+| Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves, least in the thighs, where the fold of the hip is what is wrong |
+| A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
+
+343 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
 - **The ponytail is a copy.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279).
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. The shared head has since been made to sculpt in well under half the time (a head alone, 46 seconds before and 18 after, three at once); the whole person has not been timed again. The native compiler's code is slower. Not for live display.
-- **Fat and muscle.** Hips of slight and of very heavy people come out 3 to 8 percent too wide, and calves of slight people 5 to 8 percent too thin. Legs of heavy people are still too much like columns. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People made once and carried by bones do not sway, and their muscles do not change shape, except through `settled_at`. Muscles answer to where the bones are, not to how hard they pull.
+- **Fat and muscle.** Hips of slight and of very heavy people come out 3 to 8 percent too wide, and calves of slight people 5 to 8 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway, but the fold of the hip is still 8 to 9 mm out on the thighs in a kick or a chair. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
 - **Muscle under a shirt is not seen through it,** and loose shorts gather into too many even pleats.
 - **Hands are posed, not worked by their muscles.** For a hand that must hold a weight, use `research/keel-hands` itself. At the distance of a whole figure their finest creases cannot be seen, and are made all the same.
 - **No film of a dressed person yet.** Bodies move through time and `Athlete` can carry its clothes from one moment to the next, but that has not been tried, and only single moments have been photographed.
