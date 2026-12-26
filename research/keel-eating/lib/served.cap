@@ -13,3 +13,12 @@ void smoothed_out_(Carved f){List<int> n=new List<int>(f.pos.len(),0);for(int t=
     for(int i=0;i<n.len();i+=3){P3 w=one_long(p3(n[i],n[i+1],n[i+2]));if(w.x==0&&w.y==0&&w.z==0){continue;}f.nor[i]=w.x>>6;f.nor[i+1]=w.y>>6;f.nor[i+2]=w.z>>6;}}
 // A tuft between finger and thumb: narrow where it is held, loose beyond. way: from the fingers to its free end.
 export Carved tuft_drawn(P3 at_,P3 way,int rgb,int seed){Carved g=carved();int k=g.part(OF_PLAIN,rgb,seed);g.parts[k].extra=880;lathe_(g,k,along_by(at_,way,-7*PER_MM),way,nums("0 10 70 130 190 240 270 280"),nums("0 25 30 70 95 80 40 0"),24);size_up(g);return g;}
+// A tumbler of plastic, and what is in it: its surface level in the room however the tumbler is tilted, and no higher than its lip.
+export List<Carved> tumbler_drawn(At_ c,int ml,int rgb,int drink){List<Carved> l=new List<Carved>();Carved g=carved();int k=g.part(OF_PLAIN,rgb,4);g.parts[k].extra=720;int r=CUP_WIDE/2;int i_=r-CUP_WALL;lathe_(g,k,c.o,c.y,nums($"0 0 {CUP_TALL-8} {CUP_TALL} {CUP_TALL-8} {CUP_FOOT} {CUP_FOOT}"),nums($"0 {r} {r} {r-CUP_WALL/2} {i_} {i_} 0"),48);size_up(g);l.push(g);if(ml<20){return l;}
+    // How much is under a level so high, by columns stood on the foot.
+    int lo=-CUP_TALL*2;int hi=CUP_TALL*2;for(int go=0;go<20;go+=1){int mid=(lo+hi)/2;if(under_level_(c,mid)>ml){hi=mid;}else{lo=mid;}}
+    Carved w=carved();int p=w.part(OF_PLAIN,drink,5);w.parts[p].extra=300;int rows=10;int round=48;for(int a=0;a<=rows;a+=1){for(int j=0;j<round;j+=1){int t=j*WHOLE_TURN/round;int x=(turn_cosine_(t)*(i_-2)*a/rows)>>20;int z=(turn_sine_(t)*(i_-2)*a/rows)>>20;int y=column_(c,lo,x,z)+CUP_FOOT;P3 q=c.put(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);w.pos.push(q.x);w.pos.push(q.y);w.pos.push(q.z);w.nor.push(0);w.nor.push(WHOLE>>6);w.nor.push(0);for(int e=0;e<3;e+=1){w.grain.push(0);}}}
+    for(int a=0;a<rows;a+=1){for(int j=0;j<round;j+=1){int u=a*round+j;int v=a*round+(j+1)%round;w.face_(p,u,v,u+round,false);w.face_(p,v,v+round,u+round,false);}}size_up(w);l.push(w);return l;}
+// How high the water stands over a place on the foot, along the tumbler, when its surface is `level` over the middle of the foot, tenths of a millimetre.
+int column_(At_ c,int level,int x,int z){int up=level-CUP_FOOT-((c.x.y*x+c.z.y*z)>>20);return m_clamp(up*1024/m_max(c.y.y>>10,8),0,CUP_TALL-CUP_FOOT);}
+int under_level_(At_ c,int level){int r=CUP_WIDE/2-CUP_WALL;int step=r/8;int all_=0;for(int x=-r+step/2;x<r;x+=step){for(int z=-r+step/2;z<r;z+=step){if(x*x+z*z<r*r){all_+=column_(c,level,x,z)*step*step/100;}}}return all_/1000;}

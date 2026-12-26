@@ -24,8 +24,8 @@ export Placed easiest(Physique b,Stance base,int s,P3 at_,P3 along,P3 across,P3 
     for(int t=0;t<turns;t+=1){At_ h=hand_for(s,at_,along,across,place,way,turned_about(near,way,t*360/turns));
         // Not through their own chest.
         P3 w=ch.back(h.o);if(w.z<110*PER_MM&&w.y<40*PER_MM&&m_abs(w.x)<170*PER_MM){continue;}
-        for(int out=0;out<3;out+=1){P3 e=ch.way(a*(150+out*350),-900,-150);Stance p=posed_again(base);int off=arm_to(b,p,s,h,e);Rig r=boned(b,p);int k=bent(r,s).strain()+off*20/PER_MM;if(k>=best.strain){continue;}if(back>0){At_ g=new At_{o:along_by(h.o,way,-back),x:h.x,y:h.y,z:h.z};off=arm_to(b,p,s,g,e);r=boned(b,p);k=m_max(k,bent(r,s).strain()+off*20/PER_MM);}
-            P3 el=ch.back(r.fore[s].o);k+=m_max(el.y+120*PER_MM,0)*2/(5*PER_MM)+out*3;if(a*el.x<130*PER_MM&&el.z<90*PER_MM){k+=60;}       // an elbow held up tires, and one pressed into the ribs does not go
+        for(int out=0;out<5;out+=1){P3 e=ch.way(a*(150+out*350),-900+out*out*50,-150);Stance p=posed_again(base);int off=arm_to(b,p,s,h,e);Rig r=boned(b,p);int k=bent(r,s).strain()+off*20/PER_MM;if(k>=best.strain){continue;}if(back>0){At_ g=new At_{o:along_by(h.o,way,-back),x:h.x,y:h.y,z:h.z};off=arm_to(b,p,s,g,e);r=boned(b,p);k=m_max(k,bent(r,s).strain()+off*20/PER_MM);}
+            P3 el=ch.back(r.fore[s].o);k+=m_max(el.y+170*PER_MM,0)*2/(5*PER_MM)+m_max(el.y+110*PER_MM,0)*4/PER_MM+out*3;if(a*el.x<130*PER_MM&&el.z<90*PER_MM){k+=60;}       // an elbow held up tires, and one pressed into the ribs does not go
             if(k<best.strain){best=new Placed{h:h,elbow:e,strain:k};}}}
     return best;}
 export int by_seed_(int seed,int k,int most){return m_abs(fx_hash(seed,k,1171))%m_max(most,1);}
@@ -36,7 +36,7 @@ export Key further_(Key k,int at,P3 way,int far,int shut){At_ h=new At_{o:along_
 export Key stays_(Key k,int at,int shut){return new Key{at:at,on:k.on,h:k.h,elbow:k.elbow,shut:shut};}
 export At_ room_frame(){return new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
 // One arm's keys, in order of time.
-export struct Track { Physique b;int s;Grip grip;List<Key> l;
+export struct Track { Physique b;int s;Grip grip;List<Key> l;bool level;          // level: what it holds must not tip on the way
     void push(Key k){self.l.push(k);}
     int after_(int ms){int i=0;while(i<self.l.len()-2&&self.l[i+1].at<=ms){i+=1;}return i;}
     // The arm brought to where its keys have it; how far short it is, 1/32 mm. on: the frames ON_CHEST to ON_ROOM; base: the rest of the body then.
@@ -46,7 +46,10 @@ export struct Track { Physique b;int s;Grip grip;List<Key> l;
         P3 o=p3(eased_(v.o.x,w.o.x,z.o.x,q.o.x,t0,a.at,c.at,t3,t),eased_(v.o.y,w.o.y,z.o.y,q.o.y,t0,a.at,c.at,t3,t),eased_(v.o.z,w.o.z,z.o.z,q.o.z,t0,a.at,c.at,t3,t));int k=softly(t,a.at,c.at);P3 ea=self.elbow_(a,on,base);P3 ec=self.elbow_(c,on,base);
         // Between keys the wrist bends evenly from what it is at one to what it is at the other, wherever the forearm has got to, so it never bends further than at either.
         At_ u=self.wrist_at_(p,w,ea);At_ d=self.wrist_at_(p,z,ec);P3 y=one_long(partly_to(u.y,d.y,k));P3 x=square_to(partly_to(u.x,d.x,k),y);
-        int off=arm_to(self.b,p,s,new At_{o:o,x:w.x,y:w.y,z:w.z},one_long(partly_to(ea,ec,k)));turn_hand(p,s,within(boned(self.b,p).fore[s],new At_{o:p3(0,0,0),x:x,y:y,z:across_both(x,y)}));return off;}
+        int off=arm_to(self.b,p,s,new At_{o:o,x:w.x,y:w.y,z:w.z},one_long(partly_to(ea,ec,k)));At_ g=within(boned(self.b,p).fore[s],new At_{o:p3(0,0,0),x:x,y:y,z:across_both(x,y)});
+        // Then turned, by the least that does it, so that the thing goes evenly from the way it points at one to the way it points at the other.
+        if(self.level&&(a.shut>0||c.shut>0)){P3 is=way_in_world(g,s,self.grip.along);P3 to=one_long(partly_to(way_in_world(w,s,self.grip.along),way_in_world(z,s,self.grip.along),k));g=new At_{o:g.o,x:swung_with_(g.x,is,to),y:swung_with_(g.y,is,to),z:swung_with_(g.z,is,to)};}
+        turn_hand(p,s,g);return off;}
     // A hand as its own forearm has it, were it where it is asked to be.
     At_ wrist_at_(Stance p,At_ h,P3 e){Stance t=posed_again(p);arm_to(self.b,t,self.s,h,e);return seen_from(boned(self.b,t).fore[self.s],h);}
     At_ there_(Key k,List<At_> on,Rig base){if(k.on==AT_EASE){return base.hand[self.s];}return within(on[k.on],k.h);}
@@ -54,4 +57,6 @@ export struct Track { Physique b;int s;Grip grip;List<Key> l;
     Wish lies(Stance p,int ms){int i=self.after_(ms);Key a=self.l[i];Key c=self.l[i+1];return between_(self.wish_(p,a.shut),self.wish_(p,c.shut),m_clamp(ms-a.at,0,c.at-a.at),m_max(c.at-a.at,1));}
     Wish wish_(Stance p,int shut){if(shut<0){int o=12+self.s*27+21;return wished(p.n[o],p.n[o+1],p.n[o+2]);}return between_(self.grip.open,self.grip.shut,shut,1024);}
 }
-export Track track(Physique b,int s,Grip g){return new Track{b:b,s:s,grip:g,l:new List<Key>()};}
+// What becomes of v when `is` is turned to `to` by the shortest way.
+P3 swung_with_(P3 v,P3 is,P3 to){P3 m=p3(is.x+to.x,is.y+to.y,is.z+to.z);int by=m_max(WHOLE+dot_(is,to),WHOLE/8);int e=(dot_(v,m)<<20)/by;int d=2*dot_(v,is);return one_long(p3(v.x-((m.x*e)>>20)+((to.x*d)>>20),v.y-((m.y*e)>>20)+((to.y*d)>>20),v.z-((m.z*e)>>20)+((to.z*d)>>20)));}
+export Track track(Physique b,int s,Grip g){return new Track{b:b,s:s,grip:g,l:new List<Key>(),level:false};}

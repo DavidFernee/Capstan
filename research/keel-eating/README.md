@@ -1,0 +1,59 @@
+# Keel eating: people who eat and drink
+
+The people are Keel's shared ones (`research/keel-athletes`, `keel-visage`, `keel-hands`). There is no body, face or hand here: this works out where the arms,
+hands, jaw, tongue and throat are at each moment, and hands that to them. When they get better, so does this.
+
+```java
+Meal m=eating_floss(b,face,standing_pose(),1,floss(seed,90,120),BOTH_WAYS,seed,60000);      // fairy floss on a stick in the right hand
+Eating e=m.at(base,ms);                             // `base` is what the rest of them is doing at that moment: standing, sitting, walking
+a.pose=e.pose;  a.hands=e.hands;  a.l.pulls=fed(looks_of(b,face),pulls_of(face),e.jaw);
+for each Morsel q in m.taken: q.at, q.place, q.ml, q.bitten                                // when each bite or tuft came off, where, how much, and how
+Floss left=m.food_at(ms);                           // what is left on the stick
+
+Drinks d=drinking(b,face,base,1,stands,150,24,2,seed);   Drinking g=d.at(base,ms);           // 150 ml in a tumbler, two sips of 24 ml
+```
+
+| File | What it does |
+|---|---|
+| `lib/arms` | Grips made by the hand's own muscles; an arm brought to where a hand must be; how far each joint is then bent |
+| `lib/reach` | A hand's way there and back; of all the ways to hold a thing somewhere, the one easiest on the wrist |
+| `lib/floss`, `lib/meal` | Fairy floss that gets smaller where it is taken, and somebody eating it |
+| `lib/sip` | Drinking from a tumbler that is tilted as far as the water in it needs |
+| `lib/clear` | How near anything is to the face and to anything else, and how a face squeezes floss |
+| `lib/served` | Food and tumbler as things to photograph |
+| `../keel-visage/lib/chew` | Biting, chewing, melting and swallowing, as numbers over time |
+| `../keel-hands/lib/pinch`, `cupped` | A stick between thumb and two fingers, and a hand round a tumbler, held by muscle until the forces balance |
+
+## Measured, and guessed
+
+| Measured | Source |
+|---|---|
+| Chewing: time to open, shut and rest, how far down and sideways, at the start, middle and end of a mouthful | ten adults, gelatine 20 mm across, [PMC7878268](https://pmc.ncbi.nlm.nih.gov/articles/PMC7878268) |
+| The airway shuts 179 ms after the hyoid sets off, for 436 ms | 38 adults, [10.1044/2019_JSLHR-S-18-0448](https://doi.org/10.1044/2019_JSLHR-S-18-0448) |
+| The larynx rises 25.7 mm and goes 6.7 mm forward | 21 adults, 5 ml, [PMC5330896](https://pmc.ncbi.nlm.nih.gov/articles/PMC5330896) |
+| Reaching, lifting, drinking and putting back take 1.21, 1.15, 1.71 and 1.77 s | 20 adults with a tumbler, [PMC1562432](https://pmc.ncbi.nlm.nih.gov/articles/PMC1562432) |
+| At the lips the elbow is bent 136 degrees and the upper arm raised 53.5 forward and 39.3 out, about 62 up from hanging; ours comes to 62 to 64, with the elbow at 133 or 134 | the same twenty adults; the 62 is worked out from their two angles |
+| A wrist bends 36 degrees to the little finger's side | our middle value: 28 in 120 adults ([abstract](https://synapse.koreamed.org/articles/1122791)), 39 ([10.1177/1558944717730604](https://doi.org/10.1177/1558944717730604)), 40 in everyday tasks ([Mayo Clinic](https://mayoclinic.elsevierpure.com/en/publications/functional-ranges-of-motion-of-the-wrist-joint/)) |
+| Fairy floss weighs about 0.05 g to the ml | [Physics World](https://physicsworld.com/a/the-physics-of-candyfloss-on-earth-and-in-space/) |
+
+No measurement was found for these, so they are guesses, and marked as such in the code: how long floss takes to melt in a mouth and how it tears; how deep a
+bite of it goes; how the number of chews goes with the size of a mouthful; how far a cheek fills; what the tongue does; how far a head tips back; how far
+a tumbler leans in a hand (17 degrees, which is what lets the elbow stay down). A tumbler goes faster on its way than the twenty adults' did: up to 830 mm a second
+against their 273 to the mouth, though the times taken are theirs.
+
+## What is checked
+
+`sh research/keel-eating/check.sh`, about a minute and a half on four cores. It goes through whole meals and drinks of women and men, either hand, standing and sitting, and fails if
+
+- a wrist, forearm or elbow is bent further than people's go, or an arm does not reach;
+- a hand, stick or tumbler is in the face, a finger is in the tumbler or the table, or floss is in the face once squeezed;
+- a drop would be spilt on the way, or the water is not at the lip while it is drunk;
+- chewing is off the measured counts, the lips part while chewing, or any part of the mouth jumps.
+
+## What is not done
+
+- The jaw's movement sideways, the filled cheek, the tongue and the larynx are worked out but not yet seen: the shared face and neck have still to place them
+  (`chewed`, `tongued`, and `larynx` in hundredths of a millimetre).
+- Nobody has been filmed eating while walking. Clothes and hair are not checked against the food.
+- Water does not slosh; it only lies level. Floss does not pull out into strands.
+- Spoon, fork, knife and a cup by its handle; and the same holding and lifting by the robot hands.

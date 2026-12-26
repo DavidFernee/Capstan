@@ -1,0 +1,83 @@
+// Keel eating: sip. Somebody takes a tumbler from where it stands, drinks from it and puts it back.
+//
+//   Drinks d=drinking(b,face,base,1,p3(...),150,24,2,seed);      the right hand; where the middle of the tumbler's foot stands; ml in it; ml a sip; how many
+//   Drinking e=d.at(base,ms);         the pose, the hands, the mouth, and the tumbler: where it is, how it is tilted, how much is left in it
+//
+// WATER LIES LEVEL. A tumbler gives nothing until the water's own surface is at the lip of it, so it is tilted as far as what is left in it needs, and
+// further as it empties. `tilt_for` says how far. `room_at` says how much it can hold when tilted so; more than that would be spilt.
+// MEASURED: a tumbler 70 mm wide and 95 mm tall with 150 ml in it, and the time for each part of a drink, twenty healthy adults (PMC1562432):
+// 1.21 s to reach, 1.15 s to the mouth, 1.71 s there, 1.77 s to put it back, 1.00 s to leave it. A sip is 24 ml, the middle of what outpatients took (doi 10.1159/000552746).
+// GUESSED: how far a head goes back, how open the lips are, and how high up the tumbler it is held.
+export const int CUP_WIDE=700;export const int CUP_TALL=950;export const int CUP_WALL=20;export const int CUP_FOOT=50;        // tenths of a millimetre
+// How far up a tumbler the middle of a hand is, mm: the little finger just clears what it stands on.
+export int cup_held_at(Physique b){return 6+hand_size(b)*39/1000;}
+export const int CUP_REACHED=1210;export const int CUP_UP=1150;export const int CUP_THERE=1710;export const int CUP_DOWN=1770;export const int CUP_LEFT=1000;
+export const int LIPS_ON_CUP=800;             // how far apart the teeth are, hundredths of a millimetre
+export const int EDGE=170;                    // mm from the tumbler to the near edge of what it stands on
+export const intSLANT=17;                    // guessed: degrees that a tumbler leans in a hand, its lip towards the fingertips
+const int CUP_CLOSES=220;                     // ms for the fingers to close on it, or to open
+export const int POURS_FROM=150;export const int POURS_FOR=1150;       // ms after the lips have it that it begins to flow, and for how long
+// How much a tumbler tilted so far (1/65536 of a turn) can hold with the water at its lip, tenths of a ml.
+export int room_at(int tilt){int r=CUP_WIDE/2-CUP_WALL;int h=CUP_TALL-CUP_FOOT;if(tilt<=0){return 31416*r/100*r/100*h/100000;}if(tilt>=WHOLE_TURN/4){return 0;}int si=turn_sine_(tilt);int co=m_max(turn_cosine_(tilt),1);int all_=0;int n=64;
+    for(int i=0;i<n;i+=1){int x=-r+(2*i+1)*r/n;int up=m_clamp(h-(r-x)*si/co,0,h);all_+=2*whole_root_(m_max(r*r-x*x,0))*up/100*2*r/n;}return all_/1000;}
+// How far to tilt it for so much (tenths of a ml) to be at its lip.
+export int tilt_for(int ml){int lo=0;int hi=WHOLE_TURN/4;for(int i=0;i<16;i+=1){int mid=(lo+hi)/2;if(room_at(mid)>ml){lo=mid;}else{hi=mid;}}return lo;}
+// A hand round it, by muscle (keel-hands/lib/cupped).
+export Grip tumbler_grip(Physique b,int thick,int firm){Cupped c=cupping_at(hand_bones(b),1000,thick,firm,SLANT);c.run(700);Wish w=c.lies().wrist(0,0);
+    // Pressing, a thumb gives past where it goes by itself. The hand a body wears does not, so there its thumb is drawn back until it only touches.
+    for(int i=0;i<40&&into_bar(hand_posed(hand_size(b),1000+b.fat*120/1000,w),c.thing)>mm_(13);i+=1){w.n[THUMB_SWING]=w.n[THUMB_SWING]-16;}Wish o=w.again_();for(int f=0;f<4;f+=1){o.n[knuckle(f)]=4*16;o.n[middle(f)]=10*16;o.n[end_(f)]=6*16;}o.n[THUMB_SWING]=o.n[THUMB_SWING]-14*16;o.n[THUMB_LIFT]=o.n[THUMB_LIFT]+8*16;o.n[THUMB_MID]=2*16;o.n[THUMB_END]=4*16;
+    return new Grip{shut:w,open:o,at:kept_place_(c.mid),along:kept_way_(v_sub(c.thing.b,c.thing.a)),across:p3(-WHOLE,0,0)};}
+export struct Sip { int at;int from_;int to; }              // at: when the lips have it; from_, to: tenths of a ml in the tumbler before and after
+export struct Drinking { Stance pose;List<Wish> hands;Jawing jaw;At_ cup;int ml;bool held;bool at_lips;int off; }        // cup: the middle of its foot, y up it; ml: tenths
+export struct Drinks { Physique b;P3 lips;int side;Grip grip;P3 stands;Track arm;List<Sip> sips;int first;int ends;
+    int ml_at(int ms){int v=self.first;for(int i=0;i<self.sips.len();i+=1){Sip q=self.sips[i];v=v-(q.from_-q.to)*softly(ms,q.at+POURS_FROM,q.at+POURS_FROM+POURS_FOR)/1024;}return v;}
+    // How far the head is back, degrees: more for a tumbler with less in it.
+    int back_at(int ms){int k=0;for(int i=0;i<self.sips.len();i+=1){Sip q=self.sips[i];int far=back_for_(q.to);int w=0;if(ms<q.at+CUP_THERE){w=softly(ms,q.at-500,q.at+900);}else{w=1024-softly(ms,q.at+CUP_THERE,q.at+CUP_THERE+800);}k=m_max(k,far*w);}return k/1024;}
+    Stance tipped(Stance base,int back){Stance p=posed_again(base);p.n[10]=p.n[10]-back;return p;}
+    At_ cup_in(At_ h){P3 y=way_in_world(h,self.side,self.grip.along);P3 x=square_to(way_in_world(h,self.side,self.grip.across),y);return new At_{o:along_by(in_world(h,self.side,self.grip.at),y,-cup_held_at(self.b)*PER_MM),x:x,y:y,z:across_both(x,y)};}
+    Drinking at(Stance base,int ms){Stance p=self.tipped(base,self.back_at(ms));Rig r=boned(self.b,p);List<At_> on=new List<At_>();on.push(chest_frame(self.b,r));on.push(mouth_frame(r,self.lips));on.push(room_frame());on.push(room_frame());int off=self.arm.bring(p,on,r,ms);
+        At_ cup=room_frame();cup.o=self.stands;bool held=false;bool there=false;Jawing j=resting_jaw();
+        for(int i=0;i<self.sips.len();i+=1){Sip q=self.sips[i];int up=q.at-CUP_UP;int down=q.at+CUP_THERE+CUP_DOWN;if(ms>=up&&ms<down){held=true;}if(ms>=q.at&&ms<=q.at+CUP_THERE){there=true;}
+            if(ms>q.at-400&&ms<=q.at+CUP_THERE){j.gape=LIPS_ON_CUP*softly(ms,q.at-400,q.at-60)/1024*(1024-softly(ms,q.at+CUP_THERE-300,q.at+CUP_THERE))/1024;j.sealed=j.gape==0;}
+            int into=ms-(q.at+POURS_FROM+POURS_FOR);Mouthful goes=sipped((q.from_-q.to)*10);if(into>=0&&!goes.done(into)){Jawing k=goes.at(into);j.larynx=k.larynx;j.larynx_on=k.larynx_on;j.tip=k.tip;j.back=k.back;j.airway_shut=k.airway_shut;if(j.sealed){j.left=k.left;j.right=k.right;}}}
+        if(held){cup=self.cup_in(boned(self.b,p).hand[self.side]);if(cup.o.y<self.stands.y&&cup.o.y>self.stands.y-PER_MM&&far_apart(cup.o,self.stands)<20*PER_MM){cup.o=p3(cup.o.x,self.stands.y,cup.o.z);}}      // the table bears it: an arm is only good to a millimetre
+        List<Wish> hands=new List<Wish>();for(int s=0;s<2;s+=1){if(s==self.side){hands.push(self.arm.lies(p,ms));}else{int o=12+s*27+21;hands.push(wished(p.n[o],p.n[o+1],p.n[o+2]));}}
+        return new Drinking{pose:p,hands:hands,jaw:j,cup:cup,ml:self.ml_at(ms),held:held,at_lips:there,off:off};}
+}
+int back_for_(int ml){return m_clamp((tilt_for(ml)*360/WHOLE_TURN-48)*45/100,0,32);}
+// Where a tumbler's own axis is held, and which way it points, when its lip is between somebody's and it is tilted so far from upright.
+export struct AtLips_ { P3 hold;P3 way;P3 near; }
+AtLips_ cup_at_lips_(Physique b,At_ mouth,int tilt,int turn){P3 up=p3(0,WHOLE,0);P3 to=less_(one_long(p3(mouth.z.x,0,mouth.z.z)));P3 hinge=across_both(up,to);int si=turn_sine_(tilt);int co=turn_cosine_(tilt);
+    P3 u=one_long(p3((to.x*si)>>20,co,(to.z*si)>>20));P3 low=one_long(p3((to.x*co)>>20,-si,(to.z*co)>>20));P3 lip=mouth.put(0,0,-2*PER_MM);P3 top=along_by(lip,low,-(CUP_WIDE-CUP_WALL)*PER_MM/20);
+    return new AtLips_{hold:along_by(top,u,-(CUP_TALL/10-cup_held_at(b))*PER_MM),way:u,near:turned_about(turned_about(to,up,turn),hinge,tilt*360/WHOLE_TURN)};}
+// A round thing may be turned a little in the going, hand and all, if that is easier on the wrist.
+Placed near_as_easy_(Physique b,Stance p,int side,Grip g,AtLips_ c){Placed best=new Placed{h:room_frame(),elbow:p3(0,-WHOLE,0),strain:1<<40};for(int k=-3;k<=3;k+=1){Placed q=easiest(b,p,side,g.at,g.along,g.across,c.hold,c.way,turned_about(c.near,c.way,k*15),1,0);if(q.strain+m_abs(k)*12<best.strain){best=q;best.strain+=m_abs(k)*12;}}return best;}
+// How far a hand put there would be in the face, as a cost beside the strain on a wrist.
+int in_face_(Drinks d,Stance base,FaceSkin k,Placed q){if(q.strain>2000){return 0;}Stance p=posed_again(base);arm_to(d.b,p,d.side,q.h,q.elbow);Rig r=boned(d.b,p);int deep=0;List<Rod_> h=finger_rods(d.b,r,d.side,d.grip.shut);for(int i=0;i<h.len();i+=1){for(int n=0;n<=4;n+=1){deep=m_max(deep,h[i].r*10/PER_MM+10-k.off(r,partly_to(h[i].a,h[i].b,n*256)));}}return deep*14;}
+// How differently an arm is bent for one than for the other, so that it does not swing round on the short way between them.
+int unlike_(Physique b,Stance base,int side,Placed one,Placed two){Stance p=posed_again(base);arm_to(b,p,side,one.h,one.elbow);Bent a=bent(boned(b,p),side);p=posed_again(base);arm_to(b,p,side,two.h,two.elbow);Bent c=bent(boned(b,p),side);return m_abs(a.palm-c.palm)+m_abs(a.thumb-c.thumb)+m_abs(a.twist-c.twist);}
+// Up over the near edge of the table, on the way there and back.
+Key over_edge_(Physique b,Stance base,int side,Grip g,P3 stands,At_ ch,At_ taken_,P3 aside){P3 up=p3(0,WHOLE,0);int back=m_max(-dot_(aside,ch.z),WHOLE*55/100);P3 hold=along_by(along_by(stands,aside,(EDGE+50)*PER_MM*1024/(back>>10)),up,190*PER_MM);
+    // The hand is empty there, so it need not be as it will be round the tumbler.
+    P3 near=way_in_world(taken_,side,g.across);P3 hinge=one_long(across_both(up,near));Placed q=near_as_easy_(b,base,side,g,new AtLips_{hold:hold,way:up,near:near});for(int e=-3;e<=3;e+=1){P3 way=turned_about(up,hinge,e*12);Placed k=near_as_easy_(b,base,side,g,new AtLips_{hold:hold,way:way,near:square_to(near,way)});P3 h2=turned_about(up,near,e*12);Placed k2=near_as_easy_(b,base,side,g,new AtLips_{hold:hold,way:h2,near:near});if(k.strain<q.strain){q=k;}if(k2.strain<q.strain){q=k2;}}return key_(0,ON_ROOM,room_frame(),ch,q,0);}
+export Drinks drinking(Physique b,Countenance l,Stance base,int side,P3 stands,int ml,int sip,int many,int seed){Grip g=tumbler_grip(b,CUP_WIDE,2000);Drinks d=new Drinks{b:b,lips:lips_of(b,l),side:side,grip:g,stands:stands,arm:track(b,side,g),sips:new List<Sip>(),first:ml*10,ends:0};
+    int a=1-2*side;Rig r0=boned(b,base);At_ ch=chest_frame(b,r0);At_ room=room_frame();P3 up=p3(0,WHOLE,0);
+    // Taken where it stands, from the side that bends the wrist least, and never from behind it.
+    Placed low=new Placed{h:room,elbow:up,strain:1<<40};for(int k=0;k<=8;k+=1){Placed q=easiest(b,base,side,g.at,g.along,g.across,p3(stands.x,stands.y+cup_held_at(b)*PER_MM,stands.z),up,turned_about(less_(ch.x),up,a*(-30+k*15)+side*180),1,0);if(q.strain<low.strain){low=q;}}
+    FaceSkin skin=face_skin(b,l,biting(LIPS_ON_CUP,0,0));FaceSkin shut_=face_skin(b,l,resting_jaw());Key take=key_(0,ON_ROOM,room,ch,low,1024);P3 aside=way_in_world(low.h,side,one_long(p3(WHOLE*6/10,WHOLE*8/10,0)));aside=one_long(p3(aside.x,m_max(aside.y,0),aside.z));      // fingers straight, it comes out from between them and the thumb
+    d.arm.level=true;Key edge=over_edge_(b,base,side,g,stands,ch,low.h,aside);d.arm.push(ease_key_(0));int t=500+by_seed_(seed,1,500);int left=ml*10;
+    for(int i=0;i<many;i+=1){int after=m_max(left-sip*10,0);int there=t+CUP_REACHED+CUP_CLOSES+CUP_UP;int turn=0;int least=1<<40;int one=tilt_for(left);int two=tilt_for(after);
+        // The same grip has to do from the first drop of a sip to the last.
+        int whole=0;for(int k=0;k<38;k+=1){if(k==36){whole=turn;}int to=k*10;if(k>=36){to=whole+(k-36)*10-5;}int worst=0;for(int e=0;e<3;e+=1){int tilt=one;int back=0;if(e==2){tilt=two-6*WHOLE_TURN/360;back=back_for_(after);}if(e==1){tilt=two;back=back_for_(after);}Stance p=d.tipped(base,back);AtLips_ c=cup_at_lips_(b,mouth_frame(boned(b,p),d.lips),tilt,to);Placed q=easiest(b,p,side,g.at,g.along,g.across,c.hold,c.way,c.near,1,0);worst=m_max(worst,q.strain+m_max(in_face_(d,p,skin,q),in_face_(d,p,shut_,q)));}if(worst<least){least=worst;turn=to;}}
+        d.arm.push(ease_key_(t));d.arm.push(stays_(edge,t+CUP_REACHED*60/100,0));d.arm.push(further_(take,t+CUP_REACHED-210,aside,80*PER_MM,0));d.arm.push(stays_(take,t+CUP_REACHED,0));d.arm.push(stays_(take,there-CUP_UP,1024));d.arm.push(further_(take,there-CUP_UP+220,up,60*PER_MM,1024));
+        d.sips.push(new Sip{at:there,from_:left,to:after});
+        // Held to the lips, tilting with what is left, and level again before it is taken away.
+        int n=12;Key apart=take;for(int e=0;e<=n;e+=1){int ms=there+POURS_FROM+POURS_FOR*(e-1)/(n-2);if(e==0){ms=there;}if(e==n){ms=there+CUP_THERE;}int tilt=tilt_for(d.ml_at(ms));if(ms<there+POURS_FROM){tilt-=6*WHOLE_TURN/360;}if(ms>there+POURS_FROM+POURS_FOR){tilt-=6*WHOLE_TURN/360*(ms-there-POURS_FROM-POURS_FOR)/(CUP_THERE-POURS_FROM-POURS_FOR);}
+            Stance p=d.tipped(base,d.back_at(ms));Rig r=boned(b,p);At_ mo=mouth_frame(r,d.lips);AtLips_ c=cup_at_lips_(b,mo,m_max(tilt,0),turn);Placed q=easiest(b,p,side,g.at,g.along,g.across,c.hold,c.way,c.near,1,0);Key at_=key_(ms,ON_MOUTH,mo,chest_frame(b,r),q,1024);
+            if(e==0||e==n){// Brought and taken away by whichever way in front of the mouth is easiest, and less tilted.
+                Placed f=new Placed{h:q.h,elbow:q.elbow,strain:1<<40};for(int y=1;y<=4;y+=1){P3 out_=mo.way(0,-y*300,1000);for(int less_by=4;less_by<=34;less_by+=10){for(int far=80;far<=130;far+=50){AtLips_ flat=cup_at_lips_(b,mo,m_max(tilt-less_by*WHOLE_TURN/360,0),turn);flat.hold=along_by(flat.hold,out_,far*PER_MM);Placed z=near_as_easy_(b,p,side,g,flat);z.strain+=3*unlike_(b,p,side,z,q);if(z.strain<f.strain){f=z;}}}}
+                apart=key_(ms-300,ON_MOUTH,mo,chest_frame(b,r),f,1024);}
+            // Straight off the lips, before the hand turns at all: fingers beside a cheek would otherwise swing through it.
+            P3 off=one_long(p3(0,-WHOLE/3,WHOLE));if(e==0){d.arm.push(apart);d.arm.push(further_(at_,ms-110,off,25*PER_MM,1024));}d.arm.push(at_);if(e==n){d.arm.push(further_(at_,ms+120,off,25*PER_MM,1024));apart.at=ms+380;d.arm.push(apart);}}
+        int set=there+CUP_THERE+CUP_DOWN;d.arm.push(further_(take,set-300,up,50*PER_MM,1024));d.arm.push(stays_(take,set,1024));d.arm.push(stays_(take,set+CUP_CLOSES,0));d.arm.push(further_(take,set+CUP_CLOSES+210,aside,80*PER_MM,0));d.arm.push(stays_(edge,set+CUP_CLOSES+480,0));t=set+CUP_CLOSES+CUP_LEFT;d.arm.push(ease_key_(t));t+=400+by_seed_(seed,i*3+5,900);left=after;}
+    d.arm.push(ease_key_(t+400));d.ends=t;return d;}

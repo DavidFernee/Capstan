@@ -7,9 +7,10 @@
 //
 // A grip is in a hand's own frame, whichever hand it is: x out of the back, y to the elbow, z to the thumb. Places are 1/32 mm, ways 1/2^20.
 export struct Grip { Wish shut;Wish open;P3 at;P3 along;P3 across; }              // along: the way the thing lies; across: from the thumb's pad to the fingers'
-// How far a wrist goes, degrees (healthy adults; American Academy of Orthopaedic Surgeons' usual values): to the palm 80, back 70, to the thumb 20, to the
-// little finger 30; and the forearm 80 either way from the thumb being up.
-export const int TO_PALM=80;export const int TO_BACK=70;export const int TO_THUMB=20;export const int TO_LITTLE=30;export const int TWISTS=80;
+// How far a wrist goes, degrees: to the palm 80, back 70, to the thumb 20 (American Academy of Orthopaedic Surgeons' usual values); and the forearm 80 either
+// way from the thumb being up. To the little finger the usual value is 30, but people go further: 28 in 120 Korean adults, 39 by goniometer (doi
+// 10.1177/1558944717730604), and 40 in everyday tasks (40 adults, Mayo Clinic, "Functional ranges of motion of the wrist joint"). So 36, about their mean.
+export const int TO_PALM=80;export const int TO_BACK=70;export const int TO_THUMB=20;export const int TO_LITTLE=36;export const int TWISTS=80;
 // The least there can be from shoulder to wrist: an elbow shuts to about 145 degrees.
 export struct Bent { int palm;int thumb;int twist;int elbow;       // palm: towards the palm, below nought towards the back; thumb: towards the thumb; twist: palm turned down from the thumb being up; elbow: 0 straight
     // How uncomfortable, 0 to about 100 at the end of a range, and quickly more beyond it.
@@ -17,7 +18,7 @@ export struct Bent { int palm;int thumb;int twist;int elbow;       // palm: towa
     bool can(){return self.palm<=TO_PALM&&self.palm>= -TO_BACK&&self.thumb<=TO_THUMB&&self.thumb>= -TO_LITTLE&&m_abs(self.twist)<=TWISTS&&self.elbow<=145;}
 }
 int share_(int v,int up,int down){if(v>=0){return v*100/up;}return -v*100/down;}
-int hard_(int a){int q=a*a/200;if(a>85){q+=(a-85)*12;}if(a>94){q+=400;}return q;}
+int hard_(int a){int q=a*a/200;if(a>85){q+=(a-85)*12;}if(a>98){q+=400;}return q;}
 // The angle whose sine and cosine are as y to x, whole degrees, -180 to 180.
 export int degrees_to(int y,int x){int l=whole_root_(x*x+y*y);if(l==0){return 0;}int best=0;int most=-(1<<60);for(int step=45;step>0;step=step/3){int c=best;if(step==45){for(int a=-180;a<180;a+=45){int w=along_angle_(x,y,a);if(w>most){most=w;best=a;}}continue;}
         for(int a=c-step*3;a<=c+step*3;a+=step){int w=along_angle_(x,y,a);if(w>most){most=w;best=a;}}}
@@ -49,8 +50,8 @@ export int arm_to(Physique b,Stance p,int s,At_ h,P3 elbow){int off=0;turn_hand(
 // The wish and size a body's hand has (lib/palms).
 export int hand_size(Physique b){int size=PER_MM*(b.tall*1000/1750)/1000*1000/PER_MM;if(b.woman){size=size*915/1000;}return size;}
 export Bones hand_bones(Physique b){return bones(hand_size(b),1000+b.fat*120/1000);}
-P3 kept_place_(P3 p){return p3(kept_(p.x),kept_(p.y),kept_(p.z));}
-P3 kept_way_(P3 a){return one_long(p3(a.x>>8,a.y>>8,a.z>>8));}
+export P3 kept_place_(P3 p){return p3(kept_(p.x),kept_(p.y),kept_(p.z));}
+export P3 kept_way_(P3 a){return one_long(p3(a.x>>8,a.y>>8,a.z>>8));}
 // A stick, `thick` tenths of a millimetre, between the pads of thumb, index and middle finger (keel-hands/lib/pinch), as muscles come to hold it.
 export Grip stick_grip(Physique b,int thick){Pinched q=pinching(hand_bones(b),1000,thick,1000);q.run(700);Wish w=q.lies().wrist(0,0);
     Wish o=w.again_();for(int f=0;f<2;f+=1){o.n[knuckle(f)]=o.n[knuckle(f)]-15*16;}o.n[THUMB_SWING]=o.n[THUMB_SWING]-10*16;o.n[THUMB_MID]=o.n[THUMB_MID]-6*16;
