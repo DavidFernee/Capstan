@@ -21,9 +21,8 @@ export Role cast_of(int n){
     if(n==PIANIST){return new Role{woman:false,tall:1750,kg:74,age:57,trained:140,home:EUROPE_SOUTH,other:-1,melanin:0,face:52,cut:"Side parting",top:0x39424F,sleeve:505,hose:0x2A2A2D,knit:1000,shoe:0x141314,canvas:0,loose:11,speaks:false};}
     if(n==TEACHER){return new Role{woman:true,tall:1660,kg:57,age:58,trained:240,home:EUROPE_NORTH,other:-1,melanin:0,face:59,cut:"Low bun",top:0x2B2A30,sleeve:470,hose:0x3B3A3E,knit:1000,shoe:0x18181A,canvas:0,loose:16,speaks:true};}
     return new Role{woman:true,tall:1615,kg:49,age:41,trained:330,home:EAST_ASIA,other:-1,melanin:0,face:44,cut:"Low bun",top:0x1D3A4A,sleeve:95,hose:0xE3BDB0,knit:760,shoe:0xCF9A8B,canvas:1,loose:0,speaks:false};}
-export Physique body_for(Role e){Grown k=Grown.Man;if(e.woman){k=Grown.Woman;}Physique b=adult_of(k,e.tall,e.kg,e.age).trained(e.trained).limbered(1000);b.own=e.face;if(e.woman){b=dancer_of(e.tall,e.kg,e.age);b.own=e.face;return b;}b.legs=527;
-    // A dancer's back is long and narrow: the broad muscles of the back and the slope of the neck are small beside those of the legs.
-    if(e.loose>0){return b;}List<int> l=new List<int>(MUSCLES_,1000);l[M_BACK]=640;l[M_TRAPS]=720;l[M_CHEST]=860;l[M_SHOULDERS]=900;l[M_BICEPS]=880;l[M_CALVES]=1120;l[M_THIGHS]=1040;b.shares=l;return b;}
+// The class have the long, even legs of the shared dancers, and so has the teacher, who was one. The pianist is a man of his own age and life.
+export Physique body_for(Role e){Physique b=dancer_of(e.tall,e.kg,e.age);if(!e.woman){if(e.loose>0){b=adult_of(Grown.Man,e.tall,e.kg,e.age).trained(e.trained);}else{b=male_dancer_of(e.tall,e.kg,e.age);}}b=b.limbered(1000);b.own=e.face;return b;}
 // Where cloth ends: each says how far outside an edge a place is, 1/32 mm, less than nothing on the cloth.
 export struct Cutter { Rig r;Role e;int per;int sx;int sy;
     int neck_at(P3 v){int rx=78;int fore=150;int behind=196;int up=70;if(self.e.sleeve>0){rx=98;fore=140;behind=176;}if(!self.e.woman){rx=76;fore=112;behind=84;}if(self.e.loose>0){rx=64;fore=60;behind=64;}int w=m_clamp((v.z+30*self.per)*1024/(60*self.per),0,1024);int ry=(behind*(1024-w)+fore*w)/1024*self.per;rx=rx*self.per;int y=self.sy+up*self.per-v.y;int x=m_abs(v.x);if(y<=0){return rx-x;}int a=x*1024/rx;int b=y*1024/ry;return (1024-whole_root_(a*a+b*b))*rx/1024;}
