@@ -15,3 +15,7 @@
   chooses and never what she is able to do. Any stretch of a match can be acted out by Keel's
   athletes, who run on planted feet, go round each other, and play tackles, ruck contests and
   contested marks out in full.
+  They go forwards, backwards and sideways on legs held to published measurements, and turn their hips to the run as they get quicker.
+  Both sides have the builds of measured women footballers and wear a guernsey and shorts cut to the body. The umpires' whistles in
+  any stretch of a match can be made from the physics of the breath, the air and the pea, as heard from anywhere in the ground.
+  Twenty-four different people make up the crowds, and they wear outfits from the modern fashion library.

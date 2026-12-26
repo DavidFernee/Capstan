@@ -47,7 +47,7 @@ const int FIRST_RUCK=3;const int LAST_RUCK=8;const int WALKS_UP=1100;
 bool a_ruck_(int take){return take>=FIRST_RUCK&&take<=LAST_RUCK;}
 export int matters_(Pair p,int take){if(a_ruck_(take)){return p.hit_at;}return m_max(p.met_at,0);}
 // What she was doing before the take begins: a tackle begins at a run, in the step and at the rate moves/tackle.cap ran them; a ruck's leap from three short strides, which she walks into from where she waited. Anything else begins where she stands.
-Movement leads_in_(int take,bool second){if(take<FIRST_RUCK||(take>LAST_RUCK&&take<13)){if(second){return sport(RUN_CYCLE);}return footy_carry_().m;}
+Movement leads_in_(int take,bool second){if(take<FIRST_RUCK||take>LAST_RUCK){if(second||take>=13){return sport(RUN_CYCLE);}return footy_carry_().m;}
     Movement m=movement("walks up",BY_HAND,RIGHT_SIDE,0);Stance w=standing_pose();trunk(w,0,10,0,0,14,0,0,-16);leg_(w,LEFT_SIDE,16,24,0,8);leg_(w,RIGHT_SIDE,16,24,0,8);armed_(w,LEFT_SIDE,10,50,20,0,300);armed_(w,RIGHT_SIDE,14,50,20,0,300);m.beat(0,w,BOTH_FEET);m.beat(300,w,BOTH_FEET);
     for(int k=1;k<7;k+=1){Stance p=stance_between(standing_pose(),stride_(k),16+k*3,100);trunk(p,0,8,0,0,10,0,0,-10);m.beat(WALKS_UP-(6-k)*125,p,stride_on(k));}return m;}
 int faces_(int take,bool second){if(!second||take==5||take==8){return 0;}if(take==1){return -90;}if(take==2){return 0;}return 180;}
@@ -55,18 +55,21 @@ P3 turned_flat_(P3 v,int deg){int s=turn_sine_(((deg+360)%360)*WHOLE_TURN/360)>>
 // Where the ball is before the take and after it, if it is in the air: as the earth pulls, from the two moments nearest.
 P3 flies_on_(Pair p,int ms){int last=(p.ball.len()-1)*p.step;int at_=0;int by_=p.step;if(ms>last){at_=last;by_=-p.step;}P3 a=p.ball_at(at_);P3 c=p.ball_at(at_+by_);int t=ms-at_;return p3(a.x+(c.x-a.x)*t/by_,m_max(a.y+(c.y-a.y)*t/by_-EARTH*PER_MM/2000*t/1000*(t-by_),OVAL_RAD*PER_MM),a.z+(c.z-a.z)*t/by_);}
 const int JOINED=240;const int EVEN=160;                                // ms, over which her speed is taken
+const int MEETS=240;                                                     // ms before a take, over which what is left between her run and it is made up
+// Where in her stride somebody running in is most like she is as the take begins: ankles and wrists, from the hips.
+int in_step_(Physique b,Played run,int long_,int deg,Stance first){Rig a=rigged(b,first);int best=0;int least=1<<40;for(int t=0;t<long_;t+=20){Rig r=rigged(b,turned_round(run.at(b,t),deg));int far=0;for(int s=0;s<2;s+=1){far+=2*long_(less(less(r.foot[s].o,r.pelvis.o),less(a.foot[s].o,a.pelvis.o)))+long_(less(less(r.hand[s].o,r.pelvis.o),less(a.hand[s].o,a.pelvis.o)));}if(far<least){least=far;best=t;}}return best;}
 const int TURNS_TO=700;                            // ms, for a head to follow a ball that has gone
 export List<Now_> a_take_(Pair p,Physique b,int take,bool second,int step,int before,int after){Played g=p.a;if(second){g=p.b;}int last=g.m.lasts();P3 first=g.hip_at(0);int deg=faces_(take,second);List<Now_> l=new List<Now_>();
     Movement m=leads_in_(take,second);bool walks=m.l[0].on==BOTH_FEET;Played in_=played(b,m);int long_=640;if(walks){long_=WALKS_UP;}P3 gone=less(in_.hip_at(long_),in_.hip_at(0));
-    // She comes at the speed she has when the take begins, and takes as many strides as that speed wants, so that her feet slide as little as they can.
-    P3 goes_at=less(g.hip_at(EVEN),first);int rate=m_len_flat_(goes_at)*long_/EVEN*1000/m_max(m_len_flat_(gone),1);
+    // from_: in some takes one of the two waits for her moment to set off; then she has been running all along, and is met there. She comes the way she is going and at the speed she has when the take begins, and takes as many strides as that speed wants, so that her feet slide as little as they can.
+    int from_=0;if(!walks){while(from_<600&&m_len_flat_(less(g.hip_at(from_+20),g.hip_at(from_)))<10*PER_MM){from_+=20;}}first=g.hip_at(from_);P3 goes_at=less(g.hip_at(from_+EVEN),first);int rate=m_len_flat_(goes_at)*long_/EVEN*1000/m_max(m_len_flat_(gone),1);Stance begins=g.at(b,from_);int phase=0;if(!walks){deg=angle_of_(goes_at.x,goes_at.z)*360/WHOLE_TURN;if(begins.n[3]-deg>180){deg+=360;}else if(deg-begins.n[3]>180){deg-=360;}phase=in_step_(b,in_,long_,deg,begins);}
     for(int i=-before;i<=after;i+=1){int ms=matters_(p,take)+i*step;Stance s=g.at(b,m_clamp(ms,0,last));
-        if(ms<0&&(!a_ruck_(take)||take==FIRST_RUCK||take==FIRST_RUCK+3)){int t=long_+ms;P3 d=p3(0,0,0);if(walks){t=m_max(t,0);d=turned_flat_(less(in_.hip_at(t),in_.hip_at(long_)),deg);}else{t=ms*rate/1000;t=((t%long_)+long_)%long_;d=p3(goes_at.x*ms/EVEN,0,goes_at.z*ms/EVEN);}
-            s=turned_round(in_.at(b,t),deg);s.n[0]=(first.x+d.x)/PER_MM;s.n[2]=(first.z+d.z)/PER_MM;}
+        int due=ms-from_;if(due<0&&(!a_ruck_(take)||take==FIRST_RUCK||take==FIRST_RUCK+3)){int t=long_+due;P3 d=p3(0,0,0);if(walks){t=m_max(t,0);d=turned_flat_(less(in_.hip_at(t),in_.hip_at(long_)),deg);}else{t=due*rate/1000+phase;t=((t%long_)+long_)%long_;d=p3(goes_at.x*due/EVEN,0,goes_at.z*due/EVEN);}
+            s=turned_round(in_.at(b,t),deg);if(!walks&&due>-MEETS){int w=(due+MEETS)*1024/MEETS;s=stance_between(s,begins,(w*w*(3072-2*w))>>20,1024);}s.n[0]=(first.x+d.x)/PER_MM;s.n[2]=(first.z+d.z)/PER_MM;}
         P3 ball=p.ball_at(ms);P3 along=way(20,96,10);if(a_ruck_(take)){if(ms<0||ms>last){ball=flies_on_(p,ms);}int turn_=((ms*WHOLE_TURN/2400)%WHOLE_TURN+WHOLE_TURN)%WHOLE_TURN;along=one_long(p3(turn_sine_(turn_)*8/10,WHOLE/4,turn_cosine_(turn_)*8/10));
             // They have done what they can: heads, then shoulders, go round to where the ball went.
             if(ms>p.hit_at+250){P3 to=less(ball,s_hips_(s));P3 v=turned_flat_(to,-deg);int k=m_clamp((ms-p.hit_at-250)*1024/TURNS_TO,0,1024);k=(k*k*(3072-2*k))>>20;int side=60;if(v.x<0){side=-60;}s.n[9]=s.n[9]+side*k/1024;s.n[6]=s.n[6]+side*k/2048;}}
-        else if(ms<0){Rig r=rigged(b,s);P3 h=r.hand[0].put(0,-80*PER_MM,60*PER_MM);P3 q=r.hand[1].put(0,-80*PER_MM,60*PER_MM);ball=p3((h.x+q.x)/2,(h.y+q.y)/2,(h.z+q.z)/2);}
+        else if(ms<0&&take>=13){ball=flies_on_(p,ms);}else if(ms<0){Rig r=rigged(b,s);P3 h=r.hand[0].put(0,-80*PER_MM,60*PER_MM);P3 q=r.hand[1].put(0,-80*PER_MM,60*PER_MM);ball=p3((h.x+q.x)/2,(h.y+q.y)/2,(h.z+q.z)/2);}
         l.push(new Now_{s:s,ball:ball,along:along,shown:!second});}
     // A ruck's take begins almost from rest, and she walks into it: her speed is evened out over the join.
     if(a_ruck_(take)){List<int> x=new List<int>();List<int> z=new List<int>();for(int i=0;i<l.len();i+=1){x.push(l[i].s.n[0]);z.push(l[i].s.n[2]);}for(int i=0;i<l.len();i+=1){int ms=matters_(p,take)+(i-before)*step;int w=m_min(m_min(i,l.len()-1-i),m_min(JOINED,JOINED+100-ms)/step);if(w<1){continue;}int u=0;int v=0;for(int j=i-w;j<=i+w;j+=1){u+=x[j];v+=z[j];}l[i].s.n[0]=u/(2*w+1);l[i].s.n[2]=v/(2*w+1);}}
