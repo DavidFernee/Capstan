@@ -1,0 +1,28 @@
+// Keel cloth: onto, guernsey. The close kit of women's football: a sleeveless guernsey cut to the body and short, close shorts, for the people of research/keel-athletes.
+//
+//   a.sleeve=0;                                                  so that `enter` puts a sports bra on her under it
+//   a.worn.push(close_shorts(a.b));a.worn.push(cut_guernsey(a.b));     shorts first; then lib/tailor's dress_in, or `garb` of onto/teamwear, which swings
+//
+// It asks only for lib/tailor and what that asks for, so that a program near the compiler's limit can have the cut without the rest of this folder.
+// The guernsey of the women's game is a stretch jersey that lies along the ribs and the waist and ends over the hips, with an armhole close round the shoulder, where a basketball singlet is a straight tube cut
+// deep under the arm. So this one is cast from the body itself, a few millimetres off it, and its threads are cut a little short, which is what draws a stretch cloth in. From one breast to the other it goes straight across.
+// Our own cut, from the general look of the game's clothes; no club's, league's or maker's.
+const int DRAWN_IN=985;                          // how long its threads are cut, thousandths of the way they have to go; judged by eye
+export Sewn cut_guernsey(Physique b){
+    Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;At_ p=r.pelvis;List<Edge_> l=new List<Edge_>();
+    q.again(IN_TRUNK);if(b.woman){q.k=50*per;q.bar(t.put(-60*per,sy-122*per,58*per),t.put(60*per,sy-122*per,58*per),52*per,52*per,0);q.k=40*per;q.bar(t.put(-52*per,sy-172*per,48*per),t.put(52*per,sy-172*per,48*per),44*per,44*per,0);}
+    l.push(new Edge_{kind:1,f:p,g:p,a:-8*per,b:0,c:0,d:0,r:0});l.push(new Edge_{kind:2,f:t,g:t,a:70*per,b:sy+24*per,c:0,d:-52*per,r:0});
+    for(int i=0;i<2;i+=1){int round=(70+b.fat*14/1000+b.muscle*14/1000)*per;l.push(new Edge_{kind:3,f:r.upper[i],g:t,a:90*per,b:sx-34*per,c:3,d:1-2*i,r:round});}
+    P3 o=r.waist.o;Sewn g=sewn_from(b,r,q,4*per,224,p3(o.x-22000,o.y-16000,o.z-13000),p3(o.x+22000,o.y+24000,o.z+13000),l,DRAWN_IN);
+    for(int i=0;i<g.points();i+=1){P3 v=t.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>sy-24*per-shoulder_drop(b)*per*m_abs(v.x)/sx&&m_abs(v.x)<sx-32*per){g.held[i]=90;g.bone[i*3]=2;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}
+    g.off=130;return g;}
+// Football shorts as the women wear them: they end high on the thigh and lie close to it and to the seat, each leg cast from the thigh itself and not from a tube round it. They are
+// cast with the legs further apart than the rest of the fitting is, or full thighs would touch and the two legs come out as one, like a skirt.
+export Sewn close_shorts(Physique b){Stance apart=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;apart.thigh(s,a*25,-97,2);apart.shin(s,a*15,-98,-2);}Rig r=rigged(b,apart);Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;At_ p=r.pelvis;int top=92*per;
+    q.all_bars();int fork=86;while(fork<230){P3 v=p.put(0,-fork*per,0);if(q.look(v.x,v.y,v.z)>0){break;}fork+=4;}int down=m_max(138,fork+48)*per;      // each leg is a few fingers longer than the way down to where the thighs part
+    List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:p,g:p,a:top,b:0,c:0,d:0,r:0});
+    for(int i=0;i<2;i+=1){l.push(new Edge_{kind:3,f:r.thigh[i],g:p,a:-down,b:0,c:8,d:1-2*i,r:0});}
+    l.push(new Edge_{kind:1,f:p,g:p,a:-down-24*per,b:0,c:0,d:0,r:0});      // and nothing hangs lower between them
+    P3 o=p.o;Sewn g=sewn_from(b,r,q,5*per,224,p3(o.x-22000,o.y-36000,o.z-12000),p3(o.x+22000,o.y+6000,o.z+12000),l,1020);
+    for(int i=0;i<g.points();i+=1){P3 v=p.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>top-34*per){g.held[i]=260;}}      // the waistband holds on
+    g.off=64;return g;}
