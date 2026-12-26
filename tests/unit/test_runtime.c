@@ -2846,7 +2846,14 @@ static void quarantine_stress_child(int mode) {
     if (mode == 0) exit(0);                                   /* the check at exit must stop it */
     cap_gc.stress = 1;
     cap_gc.stress_count = 0;
-    for (int i = 0; i < 200000; i++) (void)cap_str_new("quarantine-churn", 16);
+    /* Free at least as many bytes as the last full check read. That check also read whatever
+       garbage the earlier tests had left (a large object that a stale stack word kept until now
+       can be megabytes), so the amount is worked out here, not a fixed count of small strings. */
+    static char churn[16384];
+    memset(churn, 'q', sizeof churn);
+    size_t need = 2 * cap_gc.qchecked;
+    for (size_t freed = 0; freed <= need + 64 * sizeof churn; freed += sizeof churn)
+        (void)cap_str_new(churn, sizeof churn);
     _exit(15);                                                /* a forced collection must have stopped */
 }
 static void test_gc_quarantine_stress(void) {
