@@ -89,7 +89,7 @@ a foot that is stood on stays where it is. The moment a ball is met is left alon
 draw what nobody can do.
 
 Both were run over every move in this list. Walking, running any way, the jump shot and the netball shot were clean as written. The other
-sports moves had 61 faults between them as written, and 12 after `lib/doable.cap`; now 23 and 6. The golf drive, hockey hit, baseball swing, cover
+sports moves had 61 faults between them as written, and 12 after `lib/doable.cap`; now 2 and none (the serve's racket turns over too fast behind the back, and a second body's mark). A leap or a kick now hangs from its weight: with the arms and trunk as the sport writes them, the middle of the body falls freely off the ground, and nothing pulls it down faster than that with a foot planted (`armed` in `lib/gait.cap`). The hips come out of a landing at the speed they fell, and over a braced leg as if thrown. The golf drive, hockey hit, baseball swing, cover
 drive, forehand, throw and spin pass ask for nothing a body cannot do. What is left as written: the legs of the drop punt and the shot at goal touch as the kick is
 drawn back, the spike falls too fast, and the bowler and the marker drop hard on to the front foot.
 
