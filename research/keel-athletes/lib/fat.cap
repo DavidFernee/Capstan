@@ -4,7 +4,7 @@
 // each person a little in their own way. What is soft hangs from what is firm: it follows the ground's pull when a body leans, and lags behind
 // when a body is jolted. Where one soft part lies on another there is a fold.
 //
-// How far round a body of a given weight is, is held to measured people: `expected` gives the girths of Heymsfield and others (2008), who fitted
+// How far round a body of a given weight is, is held to measured people: `expected`, in lib/girths, gives the girths of Heymsfield and others (2008), who fitted
 // them to the room a body takes up for its height, its sex and its age. How much thicker fat is on one place than another follows Table 3 of a
 // survey by ultrasound of some 1,900 adults (PMC11869708). README, Sources. How far soft parts hang and sway is set by eye.
 export const int PAD_BREAST=0;export const int PAD_BELLY=2;export const int PAD_SEAT=3;export const int PAD_ARM=5;export const int PAD_THIGH=7;export const int PADS_=9;      // the left one first, where there are two
@@ -31,14 +31,6 @@ export void padded_(Clay c,Physique b,Rig r,int per,int belt){
     // a heavy man's chest
     if(!b.woman&&q>250){int e=q-250;for(int i=0;i<2;i+=1){int s=1-2*i;int z=66+b.muscle*8/1000+e*18/1000;c.k=(24-e*4/1000)*per;c.flatten(t.z,700);c.lump(hanging_(r,t,t.put(s*(70+e*6/1000)*per,sy-(148+e*13/1000)*per,z*per),(2+e*12/1000)*per,PAD_BREAST+i),(57+e*19/1000)*per);}}
     c.round_();}
-// ---- held against people
-int ln_(int n){int k=0;n=n<<20;while(n>=2*1048576){n=n>>1;k+=1;}int l=k*726817;int z=((n-1048576)<<20)/(n+1048576);int zz=(z*z)>>20;return l+2*(z+((z*zz)>>20)/3+((((z*zz)>>20)*zz)>>20)/5);}      // of a whole number, 2^20 to one
-int exp_(int x){int k=x/726817;int f=x-k*726817;int s=1048576;int t=1048576;for(int i=1;i<9;i+=1){t=((t*f)>>20)/i;s+=t;}return s<<k;}
-int girth_(int at_nought,int by_size,int by_age,int size,int years){return (exp_(at_nought*10486+by_size*(size/100)+by_age*(ln_(years)/1000))*10)>>20;}      // hundredths, hundredths and thousandths; mm
-// What a tape finds on the average person of this sex, age, height and weight, mm. The arm is hanging, not tight; nothing is given for neck and chest.
-export Girths expected(Physique b){int z=ln_(room_for(b))-ln_(1000)-ln_(b.tall)+ln_(10);int y=b.age.years();
-    if(b.woman){return new Girths{neck:0,chest:0,waist:girth_(468,61,64,z,y),hip:girth_(506,49,0,z,y),arm:girth_(388,62,24,z,y),thigh:girth_(465,54,-32,z,y),calf:girth_(407,33,-46,z,y)};}
-    return new Girths{neck:0,chest:0,waist:girth_(463,62,100,z,y),hip:girth_(496,42,0,z,y),arm:girth_(420,61,-52,z,y),thigh:girth_(480,50,-100,z,y),calf:girth_(410,38,-40,z,y)};}
 // ---- swaying
 const int HELD_=350;          // a woman here always wears at least a bra, which lets through about a third of a jolt, thousandths; by eye
 // Soft parts carried through time. Each hangs on a spring from the bone beneath, and feels the ground's pull less whatever that bone is doing.
@@ -46,7 +38,7 @@ const int HELD_=350;          // a woman here always wears at least a bra, which
 export opaque struct Swaying { List<P3> felt;List<P3> going;List<P3> was;List<P3> speed;bool begun;
     // `ms` since the last picture; fills r.felt.
     void live(Physique b,Rig r,int ms){List<P3> now=anchors_(b,r);ms=m_clamp(ms,1,100);
-        if(!self.begun){self.was=now;self.speed=new List<P3>();for(int i=0;i<PADS_;i+=1){self.speed.push(p3(0,0,0));}self.begun=true;r.felt=copied_(self.felt);return;}
+        if(!self.begun){self.was=now;self.speed=new List<P3>();for(int i=0;i<PADS_;i+=1){self.speed.push(p3(0,0,0));}self.begun=true;r.felt=as_felt_(self.felt);return;}
         for(int i=0;i<PADS_;i+=1){P3 v=p3((now[i].x-self.was[i].x)*1000/ms,(now[i].y-self.was[i].y)*1000/ms,(now[i].z-self.was[i].z)*1000/ms);P3 o=self.speed[i];
             // the bone's gain of speed, in pulls of the ground (9810 mm a second each second), at most three
             int g=9810*PER_MM;P3 a=p3(m_clamp((v.x-o.x)*1000/ms*1024/g,-3072,3072)*1024,m_clamp((v.y-o.y)*1000/ms*1024/g,-3072,3072)*1024,m_clamp((v.z-o.z)*1000/ms*1024/g,-3072,3072)*1024);int held=1000;if(b.woman&&i<PAD_BELLY){held=HELD_;}P3 want=p3(-a.x/1000*held,-WHOLE-a.y/1000*held,-a.z/1000*held);
@@ -54,8 +46,8 @@ export opaque struct Swaying { List<P3> felt;List<P3> going;List<P3> was;List<P3
             int w=19-m_min(b.fat,1500)*5/1000;if(i==PAD_BELLY){w-=3;}P3 x=self.felt[i];P3 d=self.going[i];for(int k=0;k<ms;k+=1){
                 d=p3(d.x+((want.x-x.x)*w*w-d.x*w*6/10)/1000,d.y+((want.y-x.y)*w*w-d.y*w*6/10)/1000,d.z+((want.z-x.z)*w*w-d.z*w*6/10)/1000);x=p3(x.x+d.x/1000,x.y+d.y/1000,x.z+d.z/1000);}
             self.felt[i]=x;self.going[i]=d;self.speed[i]=v;}
-        self.was=now;r.felt=copied_(self.felt);}
+        self.was=now;r.felt=as_felt_(self.felt);}
 }
-List<P3> copied_(List<P3> l){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
+List<P3> as_felt_(List<P3> l){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
 List<P3> anchors_(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;List<P3> l=new List<P3>();for(int i=0;i<2;i+=1){l.push(r.chest.put((1-2*i)*70*per,60*per,60*per));}l.push(r.waist.put(0,0,60*per));for(int i=0;i<2;i+=1){l.push(r.pelvis.put((1-2*i)*60*per,-10*per,-60*per));}for(int i=0;i<2;i+=1){l.push(r.upper[i].put(0,-r.arm/2,0));}for(int i=0;i<2;i+=1){l.push(r.thigh[i].put(0,-r.leg/3,0));}return l;}
 export Swaying swaying(){List<P3> still=new List<P3>();for(int i=0;i<PADS_;i+=1){still.push(p3(0,0,0));}return new Swaying{felt:pads_at_rest(),going:still,was:new List<P3>(),speed:new List<P3>(),begun:false};}

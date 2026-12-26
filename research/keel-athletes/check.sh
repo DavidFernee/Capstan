@@ -5,6 +5,8 @@
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
+# None of these uses the furniture, and with it, now that the materials have grown, they are past the compiler's limit on size.
+PHOTO=$(lean "$PHOTO"); TRAINED=$(lean "$TRAINED"); MATCHES=$(lean "$MATCHES")
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
 make_ checks $(without "likeness feeling") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
@@ -37,7 +39,7 @@ make_ figure $MATCH_ "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $LEAN_ $CROWD "$N/crowd/programs/write.cap"
 make_ look_fan $LEAN_ $CROWD "$N/crowd/programs/look.cap"
-make_ crowd_checks $LEAN_ $CROWD "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
+make_ crowd_checks $LEAN_ "$N/lib/tape.cap" $CROWD "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
 make_ squad_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
 # Two in contact, skin against skin: a tackle from the side, and a ruck contest.
 make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
