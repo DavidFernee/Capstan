@@ -1,0 +1,85 @@
+// Keel sailing: a mooring line hauled in hand over hand, made fast on a pair of bitts with a round turn and figures of eight, and cast off again.
+//
+//   Bitts_place o=a_bitts(1750,p3(600,900,2600));        how tall whoever does it is, and where the line comes in over the side; then set what differs: o.one, o.two, o.round, o.high, o.eights, o.slack, o.coil
+//   Bitts_work w=bitts_work(o);                           the way the rope goes round them, worked out once
+//   Bitts_now h=w.at(t);                                  any moment from 0 to w.lasts: the line, what lies coiled, and both hands
+//   w.starts(BITTS_FAST)                                  when each part of it begins. A ship that lies there for days stays at that moment
+//
+// Whole numbers only: mm, hundredths of a second. It needs keel-k7's core/mesh and nothing else. It draws nothing and moves no body.
+//
+// THE FRAME is that of whoever does it: the deck between their feet, y up, z ahead, towards the side of the ship, x to their left. The bitts are before them.
+//
+// They keep the rope above the tops of the posts and lead it round over them, so that what is left of it never has to go round behind. The hands never leave the line with nobody on it. One leads the rope round a post, with an arm's length to spare from the iron; the other takes it a little further along as it crosses between the posts, and only then does
+// the first let go. The rope is laid, not simulated: it lies close round the posts, and each crossing on top of the last.
+//
+// A round turn on the nearer post and then figures of eight is how it is commonly taught. How many, how fast, and how big the bitts are, are guesses.
+export const int BITTS_HAUL=0;export const int BITTS_LOWER=1;export const int BITTS_TURNS=2;export const int BITTS_LEAVE=3;export const int BITTS_FAST=4;export const int BITTS_TAKE=5;export const int BITTS_UNDO=6;export const int BITTS_RAISE=7;export const int BITTS_PAY=8;
+const List<string> BITTS_SAY=bitts_say_();
+List<string> bitts_say_(){List<string> l=new List<string>();l.push("hauls it in hand over hand");l.push("takes it down to the bitts");l.push("makes it fast");l.push("lets go");l.push("fast");l.push("takes hold of it");l.push("takes the turns off");l.push("takes it up");l.push("pays it out");return l;}
+const int BITTS_ROPE=16;const int LEADS_BY=230;const int TAKES_AT=340;      // half as thick as the rope; how far beyond the iron the leading hand has it, and where the other takes it
+const int HAULS_IN=450;const int HAUL_TAKES=100;const int HAUL_STROKE=270;          // a pull with each hand brings in this much, takes this long, and each hand moves this far with it
+const int LAYS=48;                                          // how much is laid round in a tenth of a second, mm
+export struct Bitts_place { int tall;P3 one;P3 two;int round;int high;P3 chock;P3 coil;int eights;int slack;int waits; }   // one, two: the feet of the posts, one to the left; round: how far they reach from that; slack: how much there is to haul in; waits: how long it lies fast, for a film of it
+export Bitts_place a_bitts(int tall,P3 chock){return new Bitts_place{tall:tall,one:p3(200,0,tall*303/1000),two:p3(-200,0,tall*303/1000),round:65,high:560,chock:chock,coil:p3(-tall*40/100,0,tall*36/100),eights:3,slack:2250,waits:100};}
+export struct Bitts_now { List<P3> line;List<P3> coil;P3 left;P3 right;P3 left_way;P3 right_way;int left_on;int right_on;int part;string does; }   // line: from over the side to where it goes down to the coil; ways: which way the rope runs in each hand; on: whether each has hold of it, of 1024
+export struct On_rope { P3 at_;P3 way; }
+export struct Bitts_work { Bitts_place o;List<P3> way;List<int> far;List<int> swaps;int lasts;
+    int winds(){return self.far[self.far.len()-1];}
+    int long_of(int part){Bitts_place o=self.o;if(part==BITTS_HAUL||part==BITTS_PAY){return o.slack*HAUL_TAKES/HAULS_IN;}if(part==BITTS_TURNS||part==BITTS_UNDO){return self.winds()*10/LAYS;}if(part==BITTS_FAST){return o.waits;}return 90;}
+    int starts(int part){int t=0;for(int i=0;i<part;i+=1){t+=self.long_of(i);}return t;}
+    int part_at(int t){int p=0;while(p<BITTS_PAY&&t>=self.starts(p+1)){p+=1;}return p;}
+    // So far along the way round the posts, and which way it goes there. Before it, on the strand that comes from the side.
+    On_rope on_way_(int u){int n=self.far.len();int lo=0;int hi=n-1;while(hi-lo>1){int m=(lo+hi)/2;if(self.far[m]<=u){lo=m;}else{hi=m;}}P3 a=self.way[lo];P3 b=self.way[lo+1];P3 d=p_unit(p_sub(b,a));int into=u-self.far[lo];int all_=self.far[lo+1]-self.far[lo];
+        // Turned a little at a time, so that a hand that is led by it moves smoothly.
+        P3 e=d;if(lo+2<n){e=p_unit(p_sub(self.way[lo+2],b));}P3 c=p_unit(p_mix(d,e,into,m_max(all_,1)));return new On_rope{at_:p_mix(a,b,m_clamp(into,0,all_),m_max(all_,1)),way:c};}
+    // By the body, where a hand that has just let go waits, and where the line is hauled in to.
+    P3 by_body_(int s){int t=self.o.tall;return p3((1-2*s)*t*125/1000,t*53/100,t*15/100);}
+    P3 waits_(int s){int t=self.o.tall;return p3((1-2*s)*t*140/1000,t*42/100,t*15/100);}
+    P3 hauled_to_(){int t=self.o.tall;return p3(-t*4/100,t*57/100,t*14/100);}
+    // Hand over hand: how far each has it from the body, and whether it has hold. s: which; m: how much has come in, mm.
+    int reached_(int s,int m){int u=(m+s*HAULS_IN/2)%HAULS_IN;int k=HAULS_IN*6/10;if(u<k){return HAUL_STROKE-u*HAUL_STROKE/k;}return HAUL_STROKE*smooth_go_(u-k,HAULS_IN-k)/1024;}
+    int grips_(int s,int m){int u=(m+s*HAULS_IN/2)%HAULS_IN;int k=HAULS_IN*6/10;if(u<k){return 1024;}int off=m_min(u-k,HAULS_IN-u);return 1024-m_clamp(off*1024/50,0,1024);}
+    Bitts_now hauls_(int m){Bitts_now h=empty_bitts_();P3 to=self.hauled_to_();P3 d=p_unit(p_sub(self.o.chock,to));int a=self.reached_(0,m)+50;int b=self.reached_(1,m)+50;int l=self.grips_(0,m);int r=self.grips_(1,m);
+        h.left=p_add(to,d.x*a/16384+(1024-l)*45/1024,d.y*a/16384+(1024-l)*35/1024,d.z*a/16384);h.right=p_add(to,d.x*b/16384-(1024-r)*45/1024,d.y*b/16384+(1024-r)*35/1024,d.z*b/16384);h.left_way=d;h.right_way=h.left_way;h.left_on=l;h.right_on=r;h.line.push(self.o.chock);h.line.push(p_add(to,d.x*50/16384,d.y*50/16384,d.z*50/16384));h.line.push(to);return h;}
+    // With so much of it laid round the posts.
+    Bitts_now laid_(int u){Bitts_now h=empty_bitts_();On_rope p=self.on_way_(u);h.line.push(self.o.chock);for(int i=0;i<self.far.len()&&self.far[i]<u;i+=1){h.line.push(self.way[i]);}h.line.push(p.at_);
+        int j=0;while(j<self.swaps.len()&&u>=self.swaps[j]){j+=1;}int from_=0;if(j>0){from_=self.swaps[j-1];}int to=self.winds()+400;if(j<self.swaps.len()){to=self.swaps[j];}int lead=j%2;
+        int q=u-from_;int gone=smooth_go_(q-10,250);int slides=smooth_go_(q-120,200);if(j==0){gone=1024;slides=1024;}int comes=smooth_go_(q-(to-from_)+260,250);
+        // The one that leads, and the other: it has just let go, waits by the body, or comes to take it.
+        P3 on=self.off_the_iron_(p,TAKES_AT-(TAKES_AT-LEADS_BY)*slides/1024);P3 was=self.off_the_iron_(p,LEADS_BY);P3 next=self.off_the_iron_(p,TAKES_AT);P3 rest=self.waits_(1-lead);P3 other=p_mix(p_mix(was,rest,gone,1024),next,comes,1024);int holds=m_max(1024-m_min(gone*4,1024),m_max(comes*4-3072,0));
+        if(lead==0){h.left=on;h.right=other;h.left_on=1024;h.right_on=holds;}else{h.right=on;h.left=other;h.right_on=1024;h.left_on=holds;}P3 up=p_unit(p3(p.way.x/2,15000,p.way.z/2));h.left_way=up;h.right_way=up;if(j>0&&gone<=256){through_hand_(h.line,was,up);}through_hand_(h.line,on,up);if(gone>700||comes>300){through_hand_(h.line,other,up);}return h;}
+    P3 off_the_iron_(On_rope p,int by){return p_add(p.at_,p.way.x*by/16384,self.o.one.y+self.o.high+70-p.at_.y,p.way.z*by/16384);}
+    // What runs from a hand to the coil lies over the top of a post that is in its way, and not through it.
+    P3 over_posts_(List<P3> l,P3 a,P3 c){P3 from_=a;Bitts_place o=self.o;for(int s=0;s<2;s+=1){P3 f=o.one;if((a.x>c.x)==(s==1)){f=o.two;}int dx=c.x-a.x;int dz=c.z-a.z;int d=m_max(m_isqrt(dx*dx+dz*dz),1);int on=((f.x-a.x)*dx+(f.z-a.z)*dz)/d;int by=m_abs((f.x-a.x)*dz-(f.z-a.z)*dx)/d;int r=o.round+BITTS_ROPE+4;if(on<0||on>d||by>=r){continue;}int half=m_isqrt(r*r-by*by)+10;if(a.y+(c.y-a.y)*m_min(on+half,d)/d>f.y+o.high+190){continue;}for(int e=0;e<2;e+=1){int q=on-half+2*half*e;if(q<=0||q>=d){continue;}from_=p3(a.x+dx*q/d,f.y+o.high+BITTS_ROPE+6,a.z+dz*q/d);l.push(from_);}}return from_;}
+    // How much of it is inboard of where the hands have it, and lies coiled.
+    int spare_(int part,int k,int since){Bitts_place o=self.o;int all_=self.winds()+o.slack+1500;int out_=self.winds()+400;if(part==BITTS_HAUL){return all_-o.slack+m_min(since*HAULS_IN/HAUL_TAKES,o.slack);}if(part==BITTS_PAY){return all_-m_min(since*HAULS_IN/HAUL_TAKES,o.slack);}if(part==BITTS_TURNS){return all_-out_*since/m_max(self.long_of(part),1);}if(part==BITTS_UNDO){return all_-out_+out_*since/m_max(self.long_of(part),1);}if(part>=BITTS_LEAVE&&part<=BITTS_TAKE){return all_-out_;}return all_;}
+    // On the deck, turn upon turn, two deep, the last laid on top. It comes off the top again.
+    P3 on_coil_(int q){int round_=1300;int turn=q/round_;int r=round_*163/1024-turn%2*36;int a=q%round_*4096/round_;return p_add(self.o.coil,r*m_cos(a)/16384,BITTS_ROPE+turn/2*30+a*(turn%2)*30/4096,r*m_sin(a)/16384);}
+    Bitts_now at(int asked){int t=m_clamp(asked,0,self.lasts);int part=self.part_at(t);int since=t-self.starts(part);int long_=self.long_of(part);int k=smooth_go_(since,long_);Bitts_place o=self.o;Bitts_now h=empty_bitts_();
+        if(part==BITTS_HAUL){h=self.hauls_(m_min(since*HAULS_IN/HAUL_TAKES,o.slack));}
+        else if(part==BITTS_PAY){h=self.hauls_(o.slack-m_min(since*HAULS_IN/HAUL_TAKES,o.slack));}
+        else if(part==BITTS_LOWER){h=between_bitts_(self.hauls_(o.slack),self.laid_(0),k);}else if(part==BITTS_RAISE){h=between_bitts_(self.laid_(0),self.hauls_(o.slack),k);}
+        else if(part==BITTS_TURNS){h=self.laid_(self.winds()*since/long_);}else if(part==BITTS_UNDO){h=self.laid_(self.winds()-self.winds()*since/long_);}
+        else{h=self.laid_(self.winds());int off=1024;if(part==BITTS_LEAVE){off=k;}if(part==BITTS_TAKE){off=1024-k;}P3 l=self.by_body_(0);P3 r=self.by_body_(1);P3 fell=h.right;h.left=p_mix(h.left,l,off,1024);h.right=p_mix(h.right,r,off,1024);h.left.z+=(l.z-h.left.z)*smooth_go_(off,350)/1024;h.right.z+=(r.z-h.right.z)*smooth_go_(off,350)/1024;
+            // Let go, it drops to the deck from the last turn.
+            if(off>60){h.left_on=0;h.right_on=0;On_rope e=self.on_way_(self.winds());h.line=new List<P3>();h.line.push(o.chock);for(int i=0;i<self.way.len();i+=1){h.line.push(self.way[i]);}P3 low=p3(e.at_.x+e.way.x*220/16384,BITTS_ROPE,e.at_.z+e.way.z*220/16384);P3 high=p_mix(fell,low,smooth_go_(off-60,500),1024);h.line.push(high);}}
+        h.part=part;h.does=BITTS_SAY[part];int left_=self.spare_(part,k,since);int n=m_min(left_/90,400);for(int i=0;i<=n;i+=1){h.coil.push(self.on_coil_(left_*i/m_max(n,1)));}
+        // From the last hand, or the last turn, down to the top of the coil.
+        P3 a=self.over_posts_(h.line,h.line[h.line.len()-1],h.coil[h.coil.len()-1]);P3 c=h.coil[h.coil.len()-1];int d=m_len(p_sub(c,a));for(int i=1;i<=8;i+=1){P3 p=hangs_between_(a,c,i*d*108/800,d*108/100);h.line.push(p);}return h;}
+}
+// Up through a closed hand, from the little finger to the thumb.
+void through_hand_(List<P3> l,P3 at_,P3 up){l.push(p_add(at_,-up.x*55/16384,-up.y*55/16384,-up.z*55/16384));l.push(p_add(at_,up.x*55/16384,up.y*55/16384,up.z*55/16384));}
+Bitts_now empty_bitts_(){return new Bitts_now{line:new List<P3>(),coil:new List<P3>(),left:p3(0,0,0),right:p3(0,0,0),left_way:p3(0,0,16384),right_way:p3(0,0,16384),left_on:0,right_on:0,part:0,does:""};}
+// It is kept up over the posts for as long as it can be.
+Bitts_now between_bitts_(Bitts_now a,Bitts_now b,int k){Bitts_now h=empty_bitts_();h.left=p_mix(a.left,b.left,k,1024);h.right=p_mix(a.right,b.right,k,1024);int q=k*k/1024;if(b.left.y>a.left.y){q=1024-(1024-k)*(1024-k)/1024;}h.left.y=a.left.y+(b.left.y-a.left.y)*q/1024;h.right.y=a.right.y+(b.right.y-a.right.y)*q/1024;h.left_way=p_unit(p_mix(a.left_way,b.left_way,k,1024));h.right_way=p_unit(p_mix(a.right_way,b.right_way,k,1024));h.left_on=m_max(a.left_on,b.left_on);h.right_on=a.right_on+(b.right_on-a.right_on)*k/1024;h.line.push(a.line[0]);through_hand_(h.line,h.left,h.left_way);through_hand_(h.line,h.right,h.right_way);return h;}
+// Which way (x, z) is, 4096 to once round, as m_cos and m_sin have it.
+int bears_(int x,int z){int a=m_abs(x);int b=m_abs(z);int lo=0;int hi=1024;while(hi-lo>1){int m=(lo+hi)/2;if(m_sin(m)*a<=m_cos(m)*b){lo=m;}else{hi=m;}}int r=lo;if(x<0){r=2048-r;}if(z<0){r=(4096-r)%4096;}return r;}
+void round_post_(List<P3> l,P3 foot,int r,int from_,int to,int y0,int y1){int n=m_max(m_abs(to-from_)/170,1);for(int i=0;i<=n;i+=1){int a=from_+(to-from_)*i/n+8192;l.push(p3(foot.x+r*m_cos(a%4096)/16384,y0+(y1-y0)*i/n,foot.z+r*m_sin(a%4096)/16384));}}
+export Bitts_work bitts_work(Bitts_place o){Bitts_work w=new Bitts_work{o:o,way:new List<P3>(),far:new List<int>(),swaps:new List<int>(),lasts:0};int r=o.round+BITTS_ROPE+2;int apart=m_len(p_sub(o.one,o.two));int up=o.one.y+o.high-270;int thick=BITTS_ROPE*2+2;
+    // The line comes in to the left post, and goes once round it and on until it points at the other.
+    int cx=o.chock.x-o.one.x;int cz=o.chock.z-o.one.z;int d=m_isqrt(cx*cx+cz*cz);int first=bears_(cx,cz)+bears_(r,m_isqrt(m_max(d*d-r*r,1)));int open_=bears_(r*2,m_isqrt(m_max(apart*apart-r*r*4,1)));int leaves=2048-open_;while(leaves<first+3400){leaves+=4096;}
+    List<int> mids=new List<int>();round_post_(w.way,o.one,r,first,leaves,up,up+thick);int y=up+thick;
+    for(int i=0;i<o.eights*2-1;i+=1){P3 to=o.two;int from_=-open_;int on=open_-4096;if(i%2==1){to=o.one;from_=2048+open_;on=6144-open_;}int rise=0;if(i==o.eights*2-2){on=-1536-4096;rise=thick*5/2;}/* the last, once more round, and away towards the coil */P3 a=w.way[w.way.len()-1];P3 b=p3(to.x+r*m_cos((from_+8192)%4096)/16384,y+thick/2,to.z+r*m_sin((from_+8192)%4096)/16384);
+        // Over the last crossing, which lies on the one before.
+        for(int j=1;j<4;j+=1){P3 c=p_mix(a,b,j,4);int over=thick/2*(i+1)*3/4;if(j==2){over=thick/2*(i+1);}c.y+=over;w.way.push(c);if(j==2){mids.push(w.way.len()-1);}}round_post_(w.way,to,r,from_,on,y+thick/2,y+thick/2+rise);y+=thick/2;}
+    int far=0;for(int i=0;i<w.way.len();i+=1){if(i>0){far+=m_len(p_sub(w.way[i],w.way[i-1]));}w.far.push(far);}for(int i=0;i<mids.len();i+=1){w.swaps.push(w.far[mids[i]]);}w.lasts=w.starts(BITTS_PAY)+w.long_of(BITTS_PAY);return w;}

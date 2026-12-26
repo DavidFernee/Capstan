@@ -1,0 +1,14 @@
+// Keel sailing: at the bitts. A body on deck that hauls a mooring line in, makes it fast and casts it off (lib/bitts).
+//
+//   Berth p=at_bitts(body,w,t);       in their own frame, on the deck before the bitts
+//
+// They stand to haul, leaning away from the line, and get down to the bitts to work round them: a wide stance, the knees bent, the hips following the hands from side to side.
+export Berth at_bitts(Physique b,Bitts_work w,int t){Berth p=berth_("bitts");int tall=b.tall;
+    // Where the hands are on the whole, over the half second about this one: the trunk does not jerk after each of them.
+    int high=0;int ahead=0;int side=0;for(int i=-3;i<=3;i+=1){Bitts_now q=w.at(t+i*8);high+=m_min(q.left.y,q.right.y);ahead+=m_max(q.left.z,q.right.z);side+=q.left.x+q.right.x;}high=high/7;ahead=ahead/7;side=side/14;Bitts_now h=w.at(t);high-=m_max(high-m_min(h.left.y,h.right.y),0)*3/4;ahead+=m_max(m_max(h.left.z,h.right.z)-ahead,0)*3/4;p.thick=16;
+    int low=m_clamp((tall*54/100-high)*1024/(tall*38/100),0,1024);int out=m_clamp((ahead-tall*22/100)*1024/(tall*18/100),0,1024)*m_min(low*2,1024)/1024;int deep=low*low/1024;int pull=0;if(h.part==BITTS_HAUL||h.part==BITTS_PAY){pull=1024;}
+    p.lean=4+pull*4/1024+low*42/1024+out*46/1024;p.chest=6+pull*6/1024+low*56/1024+out*36/1024;p.yaw=side/14;p.nods=10+low*12/1024;p.hips=mm(side/4,tall*(490-deep*190/1024)/1000,-tall*2/100-low*45/1024+out*70/1024);
+    for(int s=0;s<2;s+=1){int k=1-2*s;p.foot(s,mm(k*tall*105/1000,tall*46/1000,tall*(20+35*k)/1000),p3(k*24,0,100),p3(k*(25+low*25/1024),10,100));if(deep>200){p.heel_up(b,s,(deep-200)*(8+14*s)/824);}
+        P3 g=h.left;P3 way=h.left_way;int on=h.left_on;if(s==1){g=h.right;way=h.right_way;on=h.right_on;}
+        // Hauling, the thumbs are towards where it comes from and the palms in and up; at the posts it goes up through the fist, the thumbs on top.
+        P3 palm=p3(-k*100,20+pull*50/1024,10);P3 thumb=p3(way.x,way.y,way.z);p.hand(s,mm(g.x,g.y,g.z),palm,thumb,p3(k*80,-50,-60));if(on<512){p.opens(s);}}return p;}
