@@ -18,6 +18,7 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 | `lib/moves.cap` | what a body does: four passes, a leaping catch with a landing and a pivot, a shot, and arms over a shot |
 | `lib/play.cap` | a feed into the circle, worked out whole: four women, one ball, a defended shot |
 | `lib/team.cap` | the same women as they are drawn, with their positions front and back |
+| `lib/cast.cap` | the four women of the single play, drawn at a moment or carried through it |
 | `lib/tape.cap` | a stretch of a match kept moment by moment, 40 ms apart, with what players do while the ball is dead, and room between them |
 | `lib/bodies.cap` | everybody in that stretch as real bodies: football's planted feet, turning about the landed foot, reaching, catching, throwing, shooting, arms over a throw |
 | `lib/umpires.cap` | the two umpires, who go up and down the side lines and round behind the goals with the play, whistle, and signal what they gave |

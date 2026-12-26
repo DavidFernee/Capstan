@@ -19,3 +19,5 @@
   Fielders, the bowler going after a ball of their own, and the batters between the wickets run footfall by footfall from a
   stand to their own speed, with no planted foot sliding. Fielders pick the ball up on the move; batters turn for a second.
   Fielders come round and throw in overarm with the shared throw, the ball leaving the fingers at the speed their own arm has.
+  Whoever is nearest runs to the stumps, takes the throw and sweeps the bails off with the ball, or the fielder throws at the stumps
+  when nobody can be there in time.

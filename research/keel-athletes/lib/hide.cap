@@ -14,7 +14,7 @@ export struct OwnSkin { int seed;int melanin;int age;
     int mottle;int ruddy;               // how uneven; how red at knees, elbows, knuckles and cheeks
     int freckled;int moles;int sun;     // thousandths; sun: how much browner what is seldom covered has gone
     int veins;int lean;                 // how far veins stand up; how little lies over them
-    int oily;
+    int oily;int wet;                   // wet: how much they are sweating, thousandths
     List<At_> now;List<At_> rest;       // every bone where it is, and where it is when standing
     List<P3> teat;List<P3> vein_at;List<int> vein_r;List<int> vein_in;List<bool> vein_new;
     int by(int k,int most){return dice(self.seed*13+5,k)*most/1024;}
@@ -25,11 +25,11 @@ List<At_> bones_of_(Rig r){List<At_> l=new List<At_>();l.push(r.chest);l.push(r.
 export int bone_under(int tag){if(tag>=200){return H_HEAD;}if(tag>=110){return H_NECK;}if(tag>=100||tag<30){return H_CHEST;}int i=tag%2;if(tag<40){return H_UPPER+i;}if(tag<46){return H_FORE+i;}if(tag<50){return H_HAND+i;}if(tag<60){return H_THIGH+i;}if(tag<70){return H_SHIN+i;}return H_FOOT+i;}
 int bone_above_(int bone){if(bone==H_CHEST){return -1;}if(bone==H_NECK||bone==H_UPPER||bone==H_UPPER+1||bone==H_THIGH||bone==H_THIGH+1){return H_CHEST;}if(bone==H_HEAD){return H_NECK;}return bone-2;}
 export OwnSkin hide_of(Physique b,int seed,Rig r){
-    OwnSkin h=new OwnSkin{seed:seed,melanin:b.melanin,age:b.age.years(),gold:0,pink:0,mottle:0,ruddy:0,freckled:0,moles:0,sun:0,veins:0,lean:m_clamp(1000-b.fat,0,1000),oily:0,now:bones_of_(r),rest:bones_of_(rigged(b,standing_pose())),teat:new List<P3>(),vein_at:new List<P3>(),vein_r:new List<int>(),vein_in:new List<int>(),vein_new:new List<bool>()};
+    OwnSkin h=new OwnSkin{seed:seed,melanin:b.melanin,age:b.age.years(),gold:0,pink:0,mottle:0,ruddy:0,freckled:0,moles:0,sun:0,veins:0,lean:m_clamp(1000-b.fat,0,1000),oily:0,wet:0,now:bones_of_(r),rest:bones_of_(rigged(b,standing_pose())),teat:new List<P3>(),vein_at:new List<P3>(),vein_r:new List<int>(),vein_in:new List<int>(),vein_new:new List<bool>()};
     h.gold=(h.by(1,1000)+h.by(2,1000))-1000;h.pink=h.by(3,1000);h.mottle=500+h.by(4,1000);h.ruddy=300+h.by(5,900);h.moles=h.by(6,1000)*h.by(7,1000)/1000;h.oily=h.by(8,1000);
     // Freckles are for pale skin, and for few of those who have it to be thick with them; sun shows most between pale and brown.
     int pale=m_clamp((420-b.melanin)*4,0,1000);int f=h.by(9,1000);h.freckled=(120+f*f/1000*f/1000*880/1000)*(250+pale*750/1000)/1000;h.sun=(20+h.by(10,110))*(1000-m_min(b.melanin,900))/1000;
-    int v=(900-m_min(b.fat,900))*75/100+b.muscle*25/100+(h.age-30)*7+h.by(11,520)-300;if(b.woman){v-=170;}h.veins=m_clamp(v,0,1000);return h;}
+    int v=(900-m_min(b.fat,900))*75/100+b.muscle*25/100+(h.age-30)*7+h.by(11,520)-300;if(b.woman){v-=330;}h.veins=m_clamp(v,45,1000);return h;}   // never none: everybody has some that show
 // ---- veins
 export int swing_(int seed,int k,int most){return (dice(seed,k)-512)*most/512;}
 // The way out of a limb at an angle: 0 to the thumb's side, 90 to the front, which is the palm's, 180 to the little finger's side, 270 the back.
@@ -140,7 +140,11 @@ export void own_look(Look_ k,OwnSkin h,int bone,int red,int lip,int dark,int px,
     blush=m_clamp(blush,-200,1100)*(1250-m_min(h.melanin,1000))/1250;times_(k,1000-blush*40/1000,1000-blush*260/1000,1000-blush*215/1000);
     if(lip>0){int w=m_min(lip,1000);times_(k,1000-w*170/1000,1000-w*480/1000,1000-w*400/1000);}
     if(dark>0){int w=m_min(dark,1000);tint_to(k,k.r*45/100,k.g*48/100,k.b*56/100,w);}
-    k.rough=530-h.oily*80/1000-m_max(lip,0)*120/1000-palm*20/1000+rough;k.shine=480;k.through=-1;if(near&&foot<30){k.bump=400+m_max(h.age-30,0)*8;}}
+    k.rough=530-h.oily*80/1000-m_max(lip,0)*120/1000-palm*20/1000+rough;k.shine=480;k.through=-1;if(h.wet>0){damp_(k,h,bone,px,py,pz,palm);}if(near&&foot<30){k.bump=400+m_max(h.age-30,0)*8;}}
+// Sweat: a film that comes out first and thickest on the face, neck and chest, lies in patches and gleams; in a real sweat it runs together.
+void damp_(Look_ k,OwnSkin h,int bone,int px,int py,int pz,int palm){int most=600;if(bone<=H_HEAD){most=1000;}else if(bone<H_FORE){most=850;}else if(bone>=H_SHIN){most=420;}int w=h.wet*most/1000*(1000-palm)/1000;P3 v=h.now[bone].back(p3(px,py,pz));int o=3000000+(h.seed*7919+bone*1301)%900000;
+    int lies=soft3(v.x+o,(v.y+o)*6/10,v.z+o,520)*6/10+soft3(v.x+o,v.y+o+40000,v.z+o,120)*4/10;int on=m_clamp((lies-840+w*7/10)*4,0,1000);if(on==0){return;}
+    k.rough=m_max(k.rough-on*(150+w*160/1000)/1000,170);int d=on*(30+w*60/1000)/1000;times_(k,1000-d,1000-d,1000-d*8/10);}
 // One place in some of the squares of a net laid on each side of a bone. Thousandths of melanin it adds.
 int mole_(OwnSkin h,int bone,P3 v){int side_=0;int a=v.x;if(m_abs(v.x)>m_abs(v.z)){side_=1;a=v.z;if(v.x<0){side_=3;}}else if(v.z<0){side_=2;}int cell=30*PER_MM;int i=(a+64*cell)/cell;int j=(v.y+64*cell)/cell;int key=h.seed*8191+bone*577+side_*131+i*17389+j*29;int t=dice(key,1);if(t*1000/1024>40+h.moles*340/1000){return 0;}
     int cx=(i-64)*cell+cell/5+dice(key,2)*cell*3/5/1024;int cy=(j-64)*cell+cell/5+dice(key,3)*cell*3/5/1024;int r=(6+dice(key,4)*dice(key,5)/1024*20/1024)*PER_MM/10;int x=a-cx;int y=v.y-cy;int far=whole_root_(x*x*(80+dice(key,6)*40/1024)/100+y*y);if(far>=r){return 0;}return m_min((r-far)*1000/m_max(r,1)*2,1000)*(170+dice(key,7)*260/1024)/1000*(1150-m_min(h.melanin,950))/1000;}

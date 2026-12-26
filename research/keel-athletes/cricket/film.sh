@@ -23,7 +23,7 @@ elif [ "$what" = ground ]; then
         "$moments" 200 $view 960 540 24 60 705 10058 0 270 $1 $n -1 $who > $0_$1.raw'
     ! command -v ffmpeg >/dev/null || cat $(ls A_*.raw | sort -t_ -k2 -n) $(ls C_*.raw | sort -t_ -k2 -n) | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 960x540 -framerate 25 -i - -c:v libx264 -crf 17 -pix_fmt yuv420p ground.mp4
 elif [ "$what" = drive ]; then                                 # ball 102 of lib/game's match: driven to cover, in real time from behind square, then the stroke five times slower from the off side
-    one_of() { "$b/game_ground" 102 "$@"; }; export moments=$b/../../../keel-sport/build/moments CAPSTAN_MAX_HEAP=5000000000
+    one_of() { "$b/game_ground" 102 "$1" "$2" "$3" "$4" "$5" | "$b/dressed" "$6"; }; export moments=$b/../../../keel-sport/build/moments CAPSTAN_MAX_HEAP=5000000000
     cp "$b"/../../../keel-sport/build/figures/crowd_*.kfn .
     posed A2 2 980 1052 40000 1000 0; posed C2 2 1048 1100 8000 1000 0
     posed A0 0 980 1052 40000 2300 200 & posed C0 0 1048 1100 8000 1500 100 & posed A4 14 980 1052 40000 3500 400 & wait
@@ -35,7 +35,7 @@ elif [ "$what" = drive ]; then                                 # ball 102 of lib
         "$moments" 200 $view 960 540 18 60 705 10058 0 270 $1 $2 -1 $who > $0_$1.raw'
     ! command -v ffmpeg >/dev/null || cat A_980.raw A_1017.raw C_1048.raw C_1075.raw | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 960x540 -framerate 25 -i - -c:v libx264 -crf 17 -pix_fmt yuv420p drive.mp4
 elif [ "$what" = single ]; then                                # ball 32: dropped at the batter's feet and a run taken, in real time from behind square, then the other batter's bat slid in, four times slower
-    one_of() { "$b/game_ground" 32 "$@"; }; export moments=$b/../../../keel-sport/build/moments CAPSTAN_MAX_HEAP=5000000000
+    one_of() { "$b/game_ground" 32 "$1" "$2" "$3" "$4" "$5" | "$b/dressed" "$6"; }; export moments=$b/../../../keel-sport/build/moments CAPSTAN_MAX_HEAP=5000000000
     cp "$b"/../../../keel-sport/build/figures/crowd_*.kfn .
     posed A2 2 988 1110 40000 1000 0; posed B2 2 1320 1373 10000 1000 0; posed A5 15 988 988 40000 3000 250
     posed A0 0 988 1110 40000 4500 250 & posed A3 3 988 1110 40000 4500 250 & posed A1 1 988 1110 40000 4500 250 & wait

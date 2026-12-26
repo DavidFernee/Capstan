@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds Keel netball with the native Capstan compiler (no C compiler, no other language) and runs what can be measured, side by side.
+# Builds Keel netball with the native Capstan compiler (two that only draw go through C) and runs what can be measured, side by side.
 #   research/keel-athletes/netball/check.sh          after `make native`, from anywhere
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes/netball; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; rm -f "$N/build/$out"; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@" "$N/programs/$out.cap"; chmod 700 "$N/build/$out"; }
+big_() { out=$1; shift; rm -f "$N/build/$out"; bin/capstan build "$@" "$N/programs/$out.cap" -o "$N/build/$out" --release --strict; }      # the whole people with a whole play is more than the native compiler takes, so these two, which only draw, go through C
 make_ goal_checks $THINGS
 make_ laws_checks $LAWS
 make_ squad_checks $SQUAD_
@@ -17,11 +18,11 @@ make_ acted_checks $CHECKED
 make_ moved $TAPED
 make_ whistle $WHISTLED
 make_ acted $TAPED
-make_ skin $CAST
+make_ skin $SKINNED
 make_ strip $SKETCH
 make_ play_strip $PLAYED
-make_ figure $CAST
-make_ player_photo $CAST
+big_ figure $CAST
+big_ player_photo $PHOTOED
 make_ arena_photo $ARENA
 make_ arena_film $ARENA
 run_() { name=$1; shift; if "$N/build/$@" >"$N/build/$name.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$name.ended"; }
