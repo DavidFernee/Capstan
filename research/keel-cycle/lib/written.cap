@@ -1,7 +1,7 @@
 // Keel cycle: written. A rider and a bicycle written out, so that a program without this library can put a hundred of them on a road.
 //
 //   write_rider(o,rider,machine,camera,triangles);     KFM1: 48 poses of 64 bones, then one body whose corners know the bones they follow
-//   write_bicycle(o,sizes,livery,fit,gear...);          KBK1: the parts, each about its own pivot
+//   write_bicycle(o,machine,livery,camera,ring,cog,triangles);   KBK1: the parts, each about its own pivot
 //
 // Places are 1/32 mm from the ground under the bottom bracket; +z is forward and +x the rider's left. Step k is k/24 of a turn, and at 0 the left pedal is forward and level.
 //
@@ -29,9 +29,9 @@ export void write_rider(Sender o,Rider w,Machine m,Camera_ c,int most){
 void part_out(Sender o,int which,P3 at_,P3 axis,List<Carved> l,int paint,Camera_ c,P3 by,int most){o.byte_(which);send_place_(o,plus(at_,by));word_(o,axis.x);word_(o,axis.y);word_(o,axis.z);Flock_ f=flock_();for(int i=0;i<l.len();i+=1){if(l[i].of_.len()==0){continue;}int from=f.of_.len();gather_in_(f,borne_whole(l[i],0),c,p3(0,0,0),-1,-1,-1);if(i==0&&paint>=0){mark_(f,from,l[i],paint,1);}}put_by_(f,by);send_flock_(o,no_more_than(f,most));}
 List<Carved> just_(Carved a){List<Carved> l=new List<Carved>();l.push(a);return l;}
 // most: how many triangles the whole of it may have, more or less.
-export void write_bicycle(Sender o,Machine m,Livery v,Camera_ c,int cog,int most){
+export void write_bicycle(Sender o,Machine m,Livery v,Camera_ c,int ring,int cog,int most){
     o.bytes(0x314B424B,4);for(int i=0;i<STEPS_ROUND;i+=1){int k=crank_at(i);word_(o,q_to(rocked(k,1024),WHOLE));word_(o,q_to(pedal_lies(k,0),WHOLE));word_(o,q_to(pedal_lies(k,1),WHOLE));}o.byte_(11);
-    P3 by=p3(0,0,-m.cranks_at.z);At_ home=square_at(p3(0,0,0));At_ hub=square_at(m.rear_at);At_ mid=square_at(m.cranks_at);Riding r=riding();r.g=gears_set(1,cog,crank_at(0));LaidChain k=laid_chain(m.z,r.g);
+    P3 by=p3(0,0,-m.cranks_at.z);At_ home=square_at(p3(0,0,0));At_ hub=square_at(m.rear_at);At_ mid=square_at(m.cranks_at);Riding r=riding();r.g=gears_set(ring,cog,crank_at(0));LaidChain k=laid_chain(m.z,r.g);
     List<Carved> frame=just_(m.frame);frame.push(carried_(derailleurs(m.z,r.g,k,v),home,hub));part_out(o,WRITTEN_FRAME,p3(0,0,0),p3(0,0,WHOLE),frame,0,c,by,most*22/100);part_out(o,WRITTEN_FORK,m.steers_at,m.steers_by,just_(m.fork),0,c,by,most*14/100);
     part_out(o,WRITTEN_FRONT,m.front_at,LEFTWARD,just_(m.front),-1,c,by,most*18/100);List<Carved> rear=just_(m.rear);rear.push(m.cassette);part_out(o,WRITTEN_REAR,m.rear_at,LEFTWARD,rear,-1,c,by,most*20/100);
     part_out(o,WRITTEN_CRANKS,m.cranks_at,LEFTWARD,just_(carried_(m.cranks,mid,turned_about(mid,LEFTWARD,r.g.crank))),-1,c,by,most*10/100);
