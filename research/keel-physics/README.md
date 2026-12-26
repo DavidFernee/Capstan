@@ -311,7 +311,7 @@ w.settle_now();                       // when something was put somewhere and is
 
 The usual blows stop nearly everything. Whatever is still too far in is moved apart. Where there is no room, what is in the way goes back to its place at the end of the step before, which was clear. What moves further than its own thickness in a step is followed along its way, so it cannot jump over a thin wall. A real touch is still a touch: fingers close on a rope and stay on its surface.
 
-`clear_checks` measures every pair of things after every step, not only those the engine thought were near: a door driven through a ball, a hand sent through a wall, a ball squeezed between a hand and a wall, two people walked into each other, balls at 200 m/s against a loose 4 mm sheet, and fifty things stirred by hand in a box for five seconds. With the rule taken out of `step()`, six of the ten checks fail.
+`clear_checks` measures every pair of things after every step, not only those the engine thought were near: a door driven through a ball, a hand sent through a wall, a ball squeezed between a hand and a wall, two people walked into each other, balls at 200 m/s against a loose 4 mm sheet, loose things that meet too fast for one step to see (what they carry between them is what they brought, within a thousandth), and fifty things stirred by hand in a box for five seconds. With the rule taken out of `step()`, six of the ten checks fail.
 
 What it does not cover:
 
