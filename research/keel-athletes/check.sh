@@ -11,6 +11,7 @@ make_ checks $(without "likeness feeling anyone oval scenes touch") "$N/programs
 make_ neck_checks $(without "likeness anyone outline tape touch") "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $(without "likeness anyone outline tape touch") "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $(without "likeness feeling anyone tape outline oval scenes") $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
+make_ shuffle_checks $(without "likeness feeling anyone tape outline oval scenes") $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ sport_checks $(without "likeness feeling anyone tape outline oval scenes") "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
 "$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
 "$N/build/gait_checks" || bad=1

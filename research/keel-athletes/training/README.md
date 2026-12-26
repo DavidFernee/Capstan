@@ -62,7 +62,7 @@ Every blow has a breath in it. They breathe in while they get ready, stop a quar
 | A grunt adds 3.8% to the speed of a tennis ball and 9% to the force of a kick | [Tennis, J Strength Cond Res 28(7), 2014](https://umimpact.umt.edu/en/publications/grunting-in-tennis-increases-ball-velocity-but-not-oxygen-cost/) (not read in full), ten players; [Sinnett 2018](https://doi.org/10.1371/journal.pone.0192939), 20 fighters; both found on the web |
 | Breathing is back to rest two to four minutes after hard climbing | [Callender 2021](https://doi.org/10.1139/apnm-2020-0566) (not read in full), 11 climbers, found through PubMed |
 
-**Chosen here, not published.** That a firm breath is worth 3.8% of a blow: a grunt was measured, not a held breath. How deep the breath before a kick is; how much of it somebody out of breath can spare; and how slowly breathing follows the work. The size of the lungs comes from height, age and sex by the usual European sums of 1993, which we wrote from memory and have not checked against the paper.
+**Chosen here, not published.** That a firm breath is worth 3.8% of a blow: a grunt was measured, not a held breath. How deep the breath before a kick is; how much of it somebody out of breath can spare; and how slowly breathing follows the work. The size of the lungs comes from height, age and sex by the usual European sums of 1993, as a [later paper's table](https://pmc.ncbi.nlm.nih.gov/articles/PMC6016162/table/tab1) prints them; the 1993 paper itself was not read.
 
 ## What it does not do well
 
