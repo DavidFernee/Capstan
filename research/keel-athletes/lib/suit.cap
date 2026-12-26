@@ -1,4 +1,4 @@
-// Keel athletes: suit. A racing swimsuit, cut from the body itself: a man's from the waist to above the knee, a woman's in one piece from the shoulders to above the knee.
+// Keel athletes: suit. A racing swimsuit, cut from the body itself: a man's from the waist to above the knee, a woman's in one piece from the shoulders to above the knee. At the end of the file, bare feet.
 //
 // The cloth is a tight knit of nylon and elastane about half a millimetre thick, 110 to 230 g a square metre (nine swimwear cloths, Materials 2025, PMC12692783; World Aquatics allows
 // 0.8 mm). It is lined and does not show what is under it, wet or dry. Flat seams run down both sides, down the inside of each leg and up the middle of the seat. A drawn-in band
@@ -17,7 +17,7 @@ export List<int> under_suit(Cast s,Physique b,Rig r,int down,int per){List<Edge_
     if(down>=STINGER){for(int k=0;k<s.near.len();k+=1){g.push(past_ends_(r,p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]),s.near[k],per));}return g;}
     for(int k=0;k<s.near.len();k+=1){P3 p=p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]);int v=cut_at_(l,p);int n=s.near[k];if(r.pelvis.back(p).y<0||n==50||n==51||n==60||n==61||n==70||n==71){int a=-down*per-r.thigh[0].back(p).y;int c=-down*per-r.thigh[1].back(p).y;int leg=n%10;if(n<50||n>71||leg>1){leg=0;P3 q=r.thigh[0].back(p);P3 w=r.thigh[1].back(p);if(w.x*w.x+w.z*w.z<q.x*q.x+q.z*q.z){leg=1;}}if(leg==1){a=c;}v=m_max(v,a);}g.push(v);}return g;}
 // The skin with what is well under the suit taken away. What is left under it is pressed in, so that no fold of skin comes out through the hem, and it swells back beside the elastic.
-export Cast less_suit(Cast s,Physique b,Rig r,int down,int per){List<int> g=under_suit(s,b,r,down,per);for(int k=0;k<g.len();k+=1){int in_=m_clamp((3*per-g[k])*90/(5*per),0,90);if(in_>0){for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]-s.f.nor[k*3+c]*in_/16384;}}g[k]=-(g[k]+25*per);}return cut_along(s,g);}
+export Cast less_suit(Cast s,Physique b,Rig r,int down,int per){if(down<1){return s;}List<int> g=under_suit(s,b,r,down,per);for(int k=0;k<g.len();k+=1){int in_=m_clamp((3*per-g[k])*90/(5*per),0,90);if(in_>0){for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]-s.f.nor[k*3+c]*in_/16384;}}g[k]=-(g[k]+25*per);}return cut_along(s,g);}
 // How near the nearest seam a place is, 1/32 mm.
 int seam_by_(Physique b,Rig r,P3 p,int i,int per){int s=1-2*i;P3 h=r.pelvis.back(p);P3 t=r.thigh[i].back(p);int w=m_clamp((40*per-h.y)*1024/(80*per),0,1024);int x=t.x*w/1024+(h.x-s*b.hip*b.tall*PER_MM/2000)*(1024-w)/1024;int z=t.z*w/1024+h.z*(1024-w)/1024;
     if(b.woman){P3 c=r.chest.back(p);int u=m_clamp((c.y+60*per)*1024/(120*per),0,1024);z=(z*(1024-u)+c.z*u)/1024;x=(x*(1024-u)+c.x*u)/1024;}
@@ -27,3 +27,15 @@ export Cast? suit_on(Clay q,Physique b,Rig r,int down,int per,int fine,int strip
     for(int k=0;k<s.near.len();k+=1){int d=-g[k];P3 p=p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]);if(d>-2*per&&d<30*per){int in_=16-m_clamp(m_abs(d-9*per)*16/(21*per),0,16);for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]-s.f.nor[k*3+c]*in_/16384;}}
         int leg=0;if(r.thigh[1].back(p).x*1+r.thigh[0].back(p).x<0){leg=1;}s.f.grain[k*3]=r.pelvis.back(p).y+r.pelvis.back(p).z;s.f.grain[k*3+1]=seam_by_(b,r,p,leg,per);s.f.grain[k*3+2]=d;if(down>=STINGER&&(s.near[k]<50||s.near[k]>=110)){s.f.grain[k*3+1]=1<<20;}}
     Cast on=cut_along(s,g);if(on.near.len()==0){return none;}on=largest_(on);on.f.parts[0]=stock_of(OF_CLOTH,strip,0,wet);return on;}
+// Bare feet: five toes put on the clay of a foot, longest on the inside, before the body is moulded. They lie on the ground the ball of the foot does.
+export void barefoot_toes(Clay c,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*152/1000*PER_MM;for(int i=0;i<2;i+=1){int s=1-2*i;At_ d=r.foot[i];c.again(LEG_L+i);c.tag=70+i;c.round_();
+        for(int t=0;t<5;t+=1){int x=TOES_[t*6];int from=TOES_[t*6+1];int to=TOES_[t*6+2];int root=TOES_[t*6+3];int tip=TOES_[t*6+4];int lean=TOES_[t*6+5];P3 a=d.put(s*x*per,(-46+root+3)*per,fl*from/1000);P3 e=d.put(s*(x+lean)*per,(-46+tip)*per,fl*to/1000);P3 m=partly_to(a,e,560);m=along_by(m,d.y,3*per);
+            c.k=5*per;c.bar(a,m,root*per,(root+tip)*per/2,0);c.k=3*per;c.bar(m,e,(root+tip)*per/2,tip*per,0);}}}
+// Across from the middle of the foot, outward; where along it the toe begins and ends, thousandths of the foot; how thick at each, mm; how far it leans out. Proportions by eye.
+const List<int> TOES_=toes_();
+List<int> toes_(){List<int> l=new List<int>();toe_(l,-20,520,690,13,11,1);toe_(l,-4,520,705,9,8,0);toe_(l,7,500,680,8,7,0);toe_(l,17,470,645,8,7,-1);toe_(l,27,430,600,8,7,-2);return l;}
+void toe_(List<int> l,int x,int from,int to,int root,int tip,int lean){l.push(x);l.push(from);l.push(to);l.push(root);l.push(tip);l.push(lean);}
+// One bare foot and its ankle, finer than the rest of the body, down from 70 mm above the joint; and the body without it. They meet with a little to spare.
+export Cast foot_of(Cast s,Rig r,int i,int per,bool rest){At_ d=r.shin[i];List<int> g=new List<int>();for(int k=0;k<s.near.len();k+=1){P3 v=d.back(p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]));int n=s.near[k];int t=v.y+r.shank-70*per;if(n!=60+i&&n!=70+i){t=1000;}if(rest){t=-t-4*per;}g.push(t);}return cut_along(s,g);}
+// The skin of one bare foot, moulded finer than the body's, as far as a suit that covers `down` leaves it bare; 0 for no suit there.
+export Cast bare_foot(Clay q,Physique b,Rig r,int i,int per,int fine,int down){P3 g=r.foot[i].put(0,-10*per,60*per);int out=190*per;Cast m=q.mould(40*fine/1000,0,p3(g.x-out,g.y-out,g.z-out),p3(g.x+out,g.y+out,g.z+out));relieved(m,b,r);return less_suit(foot_of(m,r,i,per,false),b,r,down,per);}
