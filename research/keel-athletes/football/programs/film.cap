@@ -10,6 +10,9 @@ Carved leather_(P3 mid,P3 along){Carved b=ball_of(0,p3(0,0,0),along,p3(3000,WHOL
 Camera_ from_round_(Paints p,P3 mid,int turn,int far,int up,int lens,int stop){int a=turn*WHOLE_TURN/360;return camera_at(p3(mid.x+((turn_sine_(a)*far*PER_MM)>>20),up*PER_MM,mid.z+((turn_cosine_(a)*far*PER_MM)>>20)),mid,lens,stop,p);}
 // The camera goes along with whoever is filmed, on the grass, at a steady height.
 Camera_ shot_(Paints p,P3 on,int turn,int up,int lens){Camera_ c=from_round_(p,p3(on.x,up*PER_MM,on.z),turn,9000,1000,lens,6);c.field=ON_GRASS;c.lawn=thing(turf(3,34));return c;}
+// How full somebody's chest is, thousandths of a whole breath over a quiet one.
+void filled_(Borne w,int air){Lungs l=w.lungs;l.air=l.rest+(l.total-l.rest)*air/1000;}
+const int PUFFING_=300;                                                         // as somebody is who has been running
 int main(){List<Tainted> l=args(9,6,60);if(l.len()!=9){return 2;}List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(m_clamp(v,0,99999));}}if(n.len()!=9||n[3]<5||n[5]<64||n[5]>1920||n[6]<1){return 2;}
     int which=n[0];if(which>=FOOTY_MOVES&&(which<IN_CONTACT||which>=IN_CONTACT+takes().len())){return 2;}Paints p=paints();
     if(let here=host_start_directory("read,write,create")){int up=1000;int lens=125;if(which==FOOTY_CONTESTED_MARK||which==FOOTY_OVERHEAD_MARK||which==FOOTY_SPOIL||which>=IN_CONTACT+13||(which>=IN_CONTACT+3&&which<IN_CONTACT+9)){up=1420;lens=88;}      // room for what happens overhead
@@ -18,6 +21,6 @@ int main(){List<Tainted> l=args(9,6,60);if(l.len()!=9){return 2;}List<int> n=new
         a.coarse=m_clamp(n[7],1000,6000);b.coarse=a.coarse;a.few=m_clamp(n[8],1,60);b.few=a.few;Borne one=borne_of(a,p);Borne other=one;if(let q=two){if(q.step>0){other=borne_of(b,p);}}
         Footy f=footy(FOOTY_CARRY);if(which<FOOTY_MOVES){f=footy(which);}Played g=footy_played(one.b,f);
         for(int i=0;n[1]+i*n[3]<=n[2];i+=1){int ms=n[1]+i*n[3];P3 ball=p3(0,0,0);P3 along=way(20,96,10);bool shown=true;P3 h=g.hip_at(ms);
-            if(let q=two){h=q.a.hip_at(ms);P3 k=q.b.hip_at(ms);Camera_ c=shot_(p,p3((h.x+k.x)/2,0,(h.z+k.z)/2),n[4],up-100,lens);stands_(c,one,q.a.at(one.b,ms),h);stands_(c,other,q.b.at(other.b,ms),k);c.stand(leather_(q.ball_at(ms),along));if(!saved_(here,n[1]/n[3]+i,c.take(n[5],n[5]*3/4,n[6]))){return 1;}continue;}
+            if(let q=two){filled_(one,q.breath(false,which!=IN_CONTACT+2,PUFFING_).air(ms));filled_(other,q.breath(true,true,PUFFING_).air(ms));h=q.a.hip_at(ms);P3 k=q.b.hip_at(ms);Camera_ c=shot_(p,p3((h.x+k.x)/2,0,(h.z+k.z)/2),n[4],up-100,lens);stands_(c,one,q.a.at(one.b,ms),h);stands_(c,other,q.b.at(other.b,ms),k);c.stand(leather_(q.ball_at(ms),along));if(!saved_(here,n[1]/n[3]+i,c.take(n[5],n[5]*3/4,n[6]))){return 1;}continue;}
             BallAt o=footy_ball(one.b,f,g,ms);ball=o.place;along=one_long(o.along);shown=o.shown;Camera_ c=shot_(p,p3(h.x,0,h.z),n[4],up,lens);stands_(c,one,footy_at(one.b,f,g,ms),h);if(shown){c.stand(leather_(ball,along));}if(!saved_(here,n[1]/n[3]+i,c.take(n[5],n[5]*3/4,n[6]))){return 1;}}return 0;}
     return 5;}
