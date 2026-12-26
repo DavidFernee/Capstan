@@ -20,10 +20,14 @@ export const int BORNE_BONES=66;export const int IN_TOES=64;export const int SID
 export const int IN_SHOULDER=0;export const int IN_UPPER=1;export const int IN_ELBOW=2;export const int IN_FORE=3;export const int IN_WRIST=4;export const int IN_PALM=5;export const int IN_HIP=6;export const int IN_THIGH=7;export const int IN_KNEE=8;export const int IN_SHIN=9;export const int IN_ANKLE=10;export const int IN_FOOT=11;export const int IN_FINGERS=12;
 // Arms out from the sides and legs apart, so that no part of the skin lies near another it does not belong to.
 export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s,(2*s-1)*20,-92,0);p.fingers(s,120,700,60);}return p;}
+// A finger's bones fold about the line across the palm, so that line says which way round each lies, however far it is shut: the way the palm faces does not, for past a right angle a bone points back along it, and the
+// bone was turned right round, which wrung the skin at the joint. A thumb folds about no line of the palm's, so each of its bones after the first is the one before, turned no more than it takes to point where it points.
+At_ knuckled_(P3 o,P3 down,P3 across_){P3 y=less_(down);P3 x=one_long(across_both(y,across_));return new At_{o:o,x:x,y:y,z:across_both(x,y)};}
+At_ bent_on_(At_ a,P3 o,P3 down){P3 y=less_(down);P3 t=across_both(a.y,y);int c=WHOLE+dot_(a.y,y);if(c<WHOLE/64){return hung_(o,down,a.x);}int k=dot_(t,a.x);P3 u=across_both(t,a.x);int q=c-WHOLE;P3 x=one_long(p3(((a.x.x*q)>>20)+u.x+t.x*k/c,((a.x.y*q)>>20)+u.y+t.y*k/c,((a.x.z*q)>>20)+u.z+t.z*k/c));return new At_{o:o,x:x,y:y,z:across_both(x,y)};}
 // Where each bone is, for a rig body_clay has been called with. Those at a joint are left as their parent: they mean something only as moves.
 export List<At_> carriers_(Rig r){List<At_> l=new List<At_>();l.push(r.pelvis);l.push(r.waist);l.push(r.chest);for(int i=0;i<JOINTS_;i+=1){l.push(r.nape[i]);}l.push(r.head);
     for(int i=0;i<2;i+=1){At_ u=r.upper[i];At_ f=r.fore[i];At_ d=r.hand[i];At_ t=r.thigh[i];At_ s=r.shin[i];At_ g=r.foot[i];l.push(u);l.push(u);l.push(f);l.push(f);l.push(d);l.push(d);l.push(t);l.push(t);l.push(s);l.push(s);l.push(g);l.push(g);
-        for(int q=0;q<15;q+=1){int o=(i*15+q)*2;P3 a=r.rods[o];l.push(hung_(a,one_long(less(r.rods[o+1],a)),d.x));}}
+        for(int q=0;q<15;q+=1){int o=(i*15+q)*2;P3 a=r.rods[o];P3 down=one_long(less(r.rods[o+1],a));if(q<12){l.push(knuckled_(a,down,d.z));}else if(q==12){l.push(hung_(a,down,d.x));}else{l.push(bent_on_(l[l.len()-1],a,down));}}}
     l.push(r.toes[0]);l.push(r.toes[1]);return l;}
 // What takes a place in one rig to the same place in another: for each bone nine numbers of a turn and three of a shift, all 1/2^20.
 // Bones that no body could have are put right first, in `b` itself (lib/limits), so that a page or a game that carries the skin its own way draws nobody who could not be. `moves_even_if_no_body_could` does not, for fitting and for checks.
