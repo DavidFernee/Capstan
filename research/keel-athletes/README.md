@@ -147,7 +147,7 @@ Cloth is a material, and every garment keeps to the same rules without being ask
 - **A garment that swings by itself**, such as a tutu, keeps its own points off the body with `cloth_leg`, `cloth_arm` and `cloth_hand`: `l.keep(x,y,z,more)` says where a point has to go. A push is not speed: a cloth that takes it for speed is flung. An arm always counts as over a skirt, however low it hangs when the skirt first settles; pass 1 for `was` to `cloth_side` where it begins under what is worn, as under a cloak.
 - **Only cloth from `lib/tailor` is dented smoothly**, as its corners are drawn between those of a coarser cloth. Other garments are kept out corner by corner.
 
-COSTS_
+What it costs, on one core through the C back end, for a whole person whose shirt and shorts have 650,000 corners: 59 thousandths of a second to pose them without the rules, 114 with them, and 205 when a hand presses on cloth. It grows with the number of corners, so people made lighter for a crowd or a game pay less; that has not been timed. What there is to keep takes 2 to 3 seconds to find, once.
 
 ## Meeting other things
 
