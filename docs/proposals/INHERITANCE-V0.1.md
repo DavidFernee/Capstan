@@ -96,6 +96,8 @@ type meaning "any child of `P`". A list of people from different sports is
 - `public struct C extends P` requires `P` to be `public` too.
 - A field of `P` is always reached as a field of `P`. If it is `private` it belongs to `P`'s file, and
   the child cannot read, write or initialise it.
+- A struct that a route's loader returns cannot extend another. The compiler matches its fields, in order, to the
+  policy's parameters, and the held parent would count as one.
 - An `impl` for `P` is not one for `C`. Whoever wrote it had not seen the child. The child writes its own,
   which may call the inherited methods.
 
@@ -209,15 +211,17 @@ and the compiler's own sources and Seachest do not use it.
    closures, actors, sendability, public routes, input labels, and constants read too early, each accepted
    or refused as this document says.
 4. **Two files.** A guarded child used from a second file, through both backends and in the CCAM corpus.
-5. **R6 and R7 from every side.** Every way of keeping the parent is refused, before the child is made and through
+5. **Authorisation is unchanged** (interface I05, sections 4.5 and 8). For each of its rules R1, R2, R3, L1 and L2, a
+   program with an inherited field or method and its twin are both refused, or both accepted.
+6. **R6 and R7 from every side.** Every way of keeping the parent is refused, before the child is made and through
    an offered method: a field, a list, a closure, an argument, a returned value, a second name, and a method called by
    the method.
-6. A model in Lean, building on `Visibility.lean`, the model of private fields there already. Two statements:
+7. A model in Lean, building on `Visibility.lean`, the model of private fields there already. Two statements:
    - in every state an accepted program can reach, the parent object inside a guarded child is referred to only by
      that child, by code in the child's file (and what that code hands on with `c as P`), or by a parent's method while
      it runs. This needs R6, R7 and the rule on keeping `self` together, and is false without any one of them;
    - no accepted expression turns a `P` into a `C`.
-7. The CWE catalogue says that inheritance does not exist (CWE-1045, 1055, 1062, 1074, 1086, 1087 and
+8. The CWE catalogue says that inheritance does not exist (CWE-1045, 1055, 1062, 1074, 1086, 1087 and
    1091). Those entries must be rewritten with the reason that then applies, or say honestly that it no
    longer is one: a class with many children (CWE-1086) becomes expressible.
 
@@ -293,4 +297,6 @@ word like "inherits" would wrongly suggest cannot happen.
   way has not been tried.
 - **Generic parents and children** are left out of v0.1.
 - **G1.** The first frozen profile of interface I01 covers `int`, `bool` and direct calls only and
-  rejects structs, so this does not change it. It would belong to a later profile.
+  rejects structs, so this does not change it. It would belong to a later profile. I05 states
+  authorisation rules for the whole language; section 6, item 5 is the evidence it needs. The G1 thread has still to
+  search all seven contracts.
