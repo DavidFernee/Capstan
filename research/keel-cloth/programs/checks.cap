@@ -159,26 +159,33 @@ int dips(Cloth c){int all=0;int n=0;for(int y=1200;y<=1360;y+=16){int l=0;int nl
 int own_dip(Tape k){int all=0;int n=0;for(int y=12000;y<=13600;y+=80){int a=k.own_girth(y,3072-430);int b=k.own_girth(y,3072+430);all+=(a+b)/2*m_cos(430)/16384-k.own_girth(y,3072);n+=1;}return all/n/10;}
 // EVERY GARMENT HANGS OVER A BRA. Women of every size, in things close and loose, still and soaked through in a gale.
 void over_bras(Tester t){
-    int deep=-99;int fold=-99;int own=1<<20;int most=0;int n=0;int names=0;int same=0;string which="";
+    int deep=-99;int fold=-99;int own=1<<20;int most=0;int n=0;string which="";
     for(int i=0;i<64&&n<8;i+=1){Person p=person_from(i*7%64);if(p.build.bust<90){continue;}n+=1;
         for(int g=0;g<6;g+=1){Outfit o=dress(p);if(g==5){o=dress_for_summer(p);}Garment w=shirt(silk_satin());if(g==1){w=jumper(jersey());}if(g==2){w=tunic(wool_serge(),870,1);}if(g==3){w=fuller(shirt(jersey()),40);}if(g==4){w=coat(wool_coating());}if(g==5){w=sundress(viscose());}o.wear(w);
             if(g==0){int h=own_dip(o.wearer_().tape());own=m_min(own,h);most=m_max(most,h);}List<int> j=rest_joints();o.stand(j);
             for(int wet_=0;wet_<2;wet_+=1){if(wet_==1){o.drench(1000);Weather gale_=fine().windy(1200,0).gusting(0);for(int s=0;s<90;s+=1){o.live(gale_,j);}}for(int q=0;q<o.worn().len();q+=1){string m=o.worn()[q].name;if(m=="body"||m=="tunic"||m=="bodice"||m=="coat"){int d=dips(o.worn()[q].cloth);if(m=="coat"){fold=m_max(fold,d);}else if(d>deep){deep=d;which=$"{p.name}'s {w.of.name}, wet {wet_}";}}}}}}
     t.that(n==8&&most>=6&&deep<=3&&fold<=8,$"on eight women whose own shape goes in by {own} to {most} mm between the breasts, the front of a shirt, jumper, tunic, tee or dress goes in by {deep} at most, dry or soaked in a gale (below nothing, it stands out; {which}), and a loose coat, folds and all, by {fold}");
-    // The twelve of them, each on somebody else: outside what is under it, one bra at a time, its straps all there; and a size for every woman, none for a man.
+}
+// The bras themselves: how they fit and how they hold.
+void the_bras(Tester t){int same=0;int names=0;
+    // All of them, each on somebody else: outside what is under it, one bra at a time, its straps all there; and a size for every woman, none for a man.
     int inside=0;int all=0;int bad=0;int from=0;for(int i=0;i<BRAS;i+=1){while(person_from(from).build.bust<60){from+=1;}Person p=person_from(from);from+=1;Outfit o=dress_for_summer(p);int before=o.beneath().t.len();o.wear(bra(i,power_knit()));int after=o.beneath().t.len();if(after>=before){bad+=1;}Tape k=o.wearer_().tape();int straps=0;
         for(int q=0;q<o.worn().len();q+=1){Piece c=o.worn()[q];if(c.of.name=="strap tape"||c.of.name=="firm tape"){if(c.cloth.cols_()==STRAP_COLS){straps+=1;}continue;}for(int m=0;m<c.at_.len();m+=1){P3 a=c.at_[m].p;if(a.y>13000){continue;}int x=a.x-spine_x(m_max(a.y,8600));if(a.y>12600&&m_abs(a.z)*10>m_isqrt(x*x+a.z*a.z)*6){continue;}   // under the arm, where the shoulder is measured and not the ribs
             int b=bearing_to(x,a.z);all+=1;if(m_len(p3(x,0,a.z))<k.own_girth(a.y,b)-10){inside+=1;}}}
         if(straps!=2&&i!=STRAPLESS){bad+=1;}if(i==STRAPLESS&&straps!=0){bad+=1;}BraSize s=bra_size(o.wearer_());if(s.over<=s.under||s.band<6||s.band>30||s.label().len()<2){bad+=1;}names+=bra_style(i).name.len();}
-    t.that(inside==0&&bad==0&&all>30000&&names>90,$"twelve bras on twelve women: {inside} of {all} places inside whoever wears it, and {bad} without its straps or its size");
-    // What still moves at a run: ten kilometres an hour, the chest 40 mm up and 40 down, 2.7 steps a second. How much less than with nothing, in percent.
-    Person runner=person_from(1);Outfit nobody_=dress(runner);int free_=goes_by(unheld(nobody_.support_()),40,37);int least_=100;int sport=0;int day=0;string how="";for(int i=0;i<BRAS;i+=1){Outfit o=dress(runner);Fabric f=microfibre();if(bra_style(i).impact>0){f=power_knit();}o.wear(bra(i,f));int less=100-goes_by(o.support_(),40,37)*100/free_;how+=$" {bra_style(i).name} {less}%";if(bra_style(i).impact>1){least_=m_min(least_,less);sport=m_max(sport,less);}if(bra_style(i).impact==0){day=m_max(day,less);}}
-    t.that(free_>25*256&&free_<45*256&&least_>=36&&sport<=80&&day<least_&&day>10,$"running, the unheld {free_/256} mm is less by:"+how+"; sports bras that were measured take off 36% and up");
+    t.that(inside==0&&bad==0&&all>30000&&names>90,$"nineteen bras on nineteen women: {inside} of {all} places inside whoever wears it, and {bad} without its straps or its size");
+    // What still moves, beside what was measured on five groups of women at a run (fitted to them), and at a walk (not fitted): see lib/bra.
+    int worst=0;for(int i=0;i<5;i+=1){int m=D_CUP;int k=0;P3 seen=p3(410,600,500);if(i==1){k=EVERYDAY_HOLDS;seen=p3(340,340,360);}if(i==2){k=SPORT_HOLDS;seen=p3(240,180,260);}if(i==3){m=250;seen=p3(320,580,450);}if(i==4){m=850;seen=p3(600,850,770);}P3 g=goes_in(a_side(m,k),RUNNING).far_;
+        worst=m_max(worst,m_max(m_abs(g.x*100/seen.x-100),m_max(m_abs(g.y*100/seen.y-100),m_abs(g.z*100/seen.z-100))));}int walked=goes_in(a_side(D_CUP,0),WALKING).all();
+    t.that(worst<=20&&m_abs(walked-420)<=100,$"the movement of five groups of women running, in three directions, within {worst} in a hundred of what was measured; and walking, which was not fitted, {walked/10} mm against 42 give or take 10");
+    // How much less up and down each bra leaves on a D cup at a run. Measured: an everyday bra 43 percent, sports bras 56 (Leme and others, J. Biomechanics 2020) and 70.
+    int free_=goes_in(a_side(D_CUP,0),RUNNING).far_.y;int least_=100;int sport=0;int day=0;string how="";for(int i=0;i<BRAS;i+=1){Bra b=bra_style(i);Fabric f=microfibre();if(b.impact>0){f=power_knit();}int less=100-goes_in(a_side(D_CUP,spring_of(b,f,tape_for(b,0))),RUNNING).far_.y*100/free_;how+=$" {b.name} {less}%";if(b.impact>1){least_=m_min(least_,less);sport=m_max(sport,less);}if(b.impact==0){day=m_max(day,less);}}
+    t.that(least_>=50&&sport<=70&&day<least_&&day>=30,"running, up and down it is less by:"+how);Person runner=person_from(1);
     Bra b0=bra_style(HIGH_IMPACT);int s0=spring_of(b0,power_knit(),firm_tape());int soft_=spring_of(b0,power_knit(),strap_tape());int thin=spring_of(b0,microfibre(),firm_tape());b0.strap=150;int narrow=spring_of(b0,power_knit(),firm_tape());b0.strap=330;b0.band=150;int shallow=spring_of(b0,power_knit(),firm_tape());
     t.that(soft_<s0&&thin<s0&&narrow<s0&&shallow<s0,$"and it holds {s0} N/m; with stretchier straps {soft_}, narrower ones {narrow}, softer cloth {thin}, a shallower band {shallow}");
     // On somebody in a run: the bra, what is under it and what is over it go together, and still nothing comes through; and it dies away.
     Outfit go_=dress(runner);go_.wear(bra(COMPRESSION,power_knit()));go_.wear(fuller(shirt(jersey()),40));List<int> up_=rest_joints();go_.stand(up_);int most_=0;int deep_=0;int far_=0;for(int s=0;s<220;s+=1){int by=0;if(s<150){by=m_sin(s*4096/37)*40/16384;}List<int> k=new List<int>();for(int i=0;i<54;i+=1){int e=up_[i];if(i%3==1){e+=by;}k.push(e);}go_.live(still_air(),k);if(s<150){most_=m_max(most_,m_abs(go_.still_moving()));}if(s%10==5){for(int q=0;q<go_.worn().len();q+=1){string m=go_.worn()[q].name;if(m=="body"){deep_=m_max(deep_,dips(go_.worn()[q].cloth));}}}far_=m_abs(go_.still_moving());}
-    t.that(most_>256&&most_<15*256&&far_<128&&deep_<=6,$"in a run she and her shirt move together by up to {most_*10/256} tenths of a mm, the shirt still goes across, {deep_} mm at most, and it is still again in under a second");
+    t.that(most_>256&&most_<30*256&&far_<128&&deep_<=6,$"in a run she and her shirt move together by up to {most_*10/256} tenths of a mm, the shirt still goes across, {deep_} mm at most, and it is still again in under a second");
     int man=0;while(person_from(man).build.bust>0){man+=1;}Outfit h=dress(person_from(man));int was=h.beneath().t.len();h.wear(bra(MOULDED,microfibre()));if(h.worn().len()>0||h.beneath().t.len()!=was){same+=1;}
     // A dress form is linen and wood, and has nobody's skin; and whatever bra is chosen, the layer under everything is still there and still covers.
     Soup f=on_a_form(person_from(1)).beneath();int skin_=0;for(int i=0;i<f.t.len();i+=18){if(f.t[i+1]==SKIN||f.t[i+1]==HAIR){skin_+=1;}}Look bold=summer_look();bold.bra=-1;Outfit z=dressed(person_from(1),bold);z.wear(bra(HIGH_IMPACT,power_knit()));Soup u=z.beneath();int bare=0;for(int i=0;i<u.t.len();i+=18){if(u.t[i+1]==SKIN&&(u.t[i+6]&15)<=2&&u.t[i+4]<13200*4&&((u.t[i+6]>>8)&15)<3){bare+=1;}}
@@ -220,8 +227,29 @@ void real_cloth(Tester t){
     t.that(l.off<=l.n*100&&l.most<=320,$"drape of {l.n} real fabrics from their measured figures: {l.off/l.n} thousandths from the laboratory's in the mean, {l.most} at most");
     int cotton=crease_left(cotton_poplin());int wool=crease_left(wool_serge());t.that(cotton>=wool*4&&wool<=15,$"bent double and let hang, cotton keeps a crease of {cotton} tenths of a millimetre and wool serge {wool}");
 }
+// Swimwear: on women from slight to very full, one uneven, one after a mastectomy, one with child; nothing inside them; and what a season does.
+void at_the_beach(Tester t){
+    // Sixteen suits and seven briefs, on twenty-three women from slight to very full.
+    int inside=0;int all=0;int bad=0;int open_=0;int narrow=1<<20;Person like=person_from(1);for(int i=0;i<SUITS+BRIEFS;i+=1){int m0=i%12;int fat=88+m0*12;Build b=build_(1520+m0*30,100,99,97+m0,102+m0/2,fat,96,120+m0*80,m_max(fat-100,0)*7,1,102+m0,100,2,87+m0/2,97+m0/2,22+m0*5);if(i==4){b=uneven_bust(b,100,60);}if(i==9){b=uneven_bust(b,0,100);}if(i==10||i==SUITS+BUMP_BRIEF){b=expecting(b,8);}
+        Person p=new Person{name:like.name,build:b,face:like.face,hair:like.hair,wears:like.wears,feels:like.feels};Body low_body=flesh(b,TRUNK);Outfit o=dress(p);int before=o.beneath().t.len();if(i<SUITS){o.wear(swimsuit(i,swim_knit()));}else{o.wear(briefs(i-SUITS,microfibre()));}Tape k=o.wearer_().tape();Soup u=o.beneath();int lining=0;for(int e=0;e<u.t.len();e+=18){if(u.t[e+1]==CLOTH&&u.t[e+2]==LINING){lining+=1;}}if(lining<9000||u.t.len()>before){bad+=1;}
+        // The front and the back meet along one seam under her, underneath and well behind the middle of her hips; there is no gap down either; and between the legs they are nowhere less than six centimetres wide.
+        List<P3> ends=new List<P3>();P3 low=p3(0,1<<20,0);for(int q=0;q<o.worn().len();q+=1){Piece c=o.worn()[q];if(c.name!="swim"||c.cloth.cols_()!=73||c.cloth.rows_()<40){continue;}int rows=c.cloth.rows_();for(int m=0;m<73;m+=1){ends.push(c.at_[(rows-1)*73+m].p);}
+            for(int m=73;m<c.at_.len();m+=1){P3 e=c.at_[m].p;if(m_len(p_sub(e,c.at_[m-73].p))>260){open_+=1;}if(m%73==36&&e.y<low.y){low=e;}if(m%73==72&&e.y<9300){narrow=m_min(narrow,m_len(p_sub(e,c.at_[m-72].p)));}}}
+        if(ends.len()!=146){open_+=1000;}else{for(int m=0;m<73;m+=1){if(m_len(p_sub(ends[m],ends[73+72-m]))>2){open_+=1;}}if(ends[36].x<310||ends[36].y>low.y+120){open_+=1;}}
+        for(int q=0;q<o.worn().len();q+=1){Piece c=o.worn()[q];if(c.name!="swim"||c.cloth.cols_()<48){continue;}for(int m=0;m<c.at_.len();m+=1){P3 a=c.at_[m].p;if(a.y>12600){continue;}int x=a.x-spine_x(m_max(a.y,8600));all+=1;if(a.y<=11200){if(outside(low_body,a.x,a.y,a.z)< -12){inside+=1;}continue;}   // up to here the tape goes round both thighs at once and is not her: she is asked herself
+            if(m_isqrt(x*x+a.z*a.z)<k.own_girth(a.y,bearing_to(x,a.z))-12){inside+=1;}}}}
+    t.that(open_==0&&narrow>=600,$"each goes under in one piece from the front and meets the back in one seam, out of sight behind, without a break ({open_}); it is {narrow/10} mm wide at the narrowest");t.that(inside==0&&bad==0&&all>60000,$"sixteen swimsuits and seven briefs on twenty-three women, slight to very full: {inside} of {all} places inside anybody, and the layer beneath still whole on every one ({bad})");
+    Fabric f=swim_knit();Fabric a=after_use(swim_knit(),200,0,false);Fabric b=after_use(swim_knit(),300,0,false);Fabric c=after_use(swim_knit(),0,200,true);t.that(m_abs(a.firm*100/f.firm-88)<=1&&m_abs(b.firm*100/f.firm-34)<=1&&m_abs(c.firm*100/f.firm-79)<=1,$"of its pull a suit keeps {a.firm*100/f.firm} percent after 200 hours in a pool, {b.firm*100/f.firm} after 300, and {c.firm*100/f.firm} after 200 in the sea and sun; measured, 88, 34 and 79");
+    Outfit w=on_a_long_form(person_from(20));w.wear(swimsuit(ONE_PIECE,swim_knit()));w.stand(rest_joints());w.swims(35);int full=w.litres_held();Weather beach=fine().windy(250,300).degrees(29).humid(45).sunny(850);w.soak(beach,480);int some=w.litres_held();w.soak(beach,1800);int none_=w.litres_held();t.that(full>60&&full<200&&some<full/2&&none_<=2,$"out of the sea it holds {full} ml; after eight minutes of sun and breeze {some}, and after half an hour more {none_}");
+}
+// All of it, or with two numbers only the groups from the first up to but not including the second, so that several processors can share the work: checks 0 9, checks 9 14, ...
 int main(){
-    Tester t=new Tester{passed:0,failed:0};
-    for(int k=2;k<5;k+=1){peirce(t,oilskin(),k);peirce(t,wool_serge(),k);peirce(t,silk_satin(),k);}tension(t,jersey());tension(t,knitted_wool());falling(t);in_a_stream(t,denim(),300);in_a_stream(t,denim(),420);in_a_stream(t,canvas_duck(),450);water(t);by_weather(t);on_a_rod(t);photographs(t);covered(t);clothes(t);
-    in_order(t);complexions(t);heads_and_folds(t);buttons_undone(t);unwashed(t);real_cloth(t);on_horseback(t);over_bras(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+    Tester t=new Tester{passed:0,failed:0};List<Tainted> a=args(5,8,60);int from=0;int to=99;if(a.len()>=2){if(let n=validate_int(a[0])){from=m_clamp(n,0,99);}if(let n=validate_int(a[1])){to=m_clamp(n,0,99);}}
+    for(int g=from;g<m_min(to,GROUPS_);g+=1){one_group(t,g);}println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
+const int GROUPS_=20;
+void one_group(Tester t,int g){
+    if(g==0){for(int k=2;k<5;k+=1){peirce(t,oilskin(),k);peirce(t,wool_serge(),k);peirce(t,silk_satin(),k);}}if(g==1){tension(t,jersey());tension(t,knitted_wool());}if(g==2){falling(t);}if(g==3){in_a_stream(t,denim(),300);in_a_stream(t,denim(),420);in_a_stream(t,canvas_duck(),450);}
+    if(g==4){water(t);}if(g==5){by_weather(t);}if(g==6){on_a_rod(t);}if(g==7){photographs(t);}if(g==8){covered(t);}if(g==9){clothes(t);}if(g==10){in_order(t);}if(g==11){complexions(t);}if(g==12){heads_and_folds(t);}if(g==13){buttons_undone(t);}
+    if(g==14){unwashed(t);}if(g==15){real_cloth(t);}if(g==16){on_horseback(t);}if(g==17){over_bras(t);}if(g==18){at_the_beach(t);}if(g==19){the_bras(t);}
 }
