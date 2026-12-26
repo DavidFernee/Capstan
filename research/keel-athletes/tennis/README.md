@@ -54,7 +54,9 @@ A rally hides how somebody moves behind the ball. So the player is put through w
 | The ladder | both feet in each of ten boxes | 300 ms a box | |
 | The spider run | from the baseline to five marks and back, 54.9 m | 15.7 s and 17.2 s | |
 
-It showed what the rally had not: a stroke has to run over into the running, or the change of direction asks for more push than shoes give; with time to spare people stand and wait and do not march on the spot; they go back under a lob side on; and the last two feet of a run wait until the body is near enough to stand over them. In every drill with a ball every ball is played in time and goes in, nobody pushes harder than 9.5 m/s², and nothing is left that a body cannot do.
+It showed what the rally had not: a stroke has to run over into the running, or the change of direction asks for more push than shoes give; with time to spare people stand and wait and do not march on the spot; they go back under a lob side on; and the last two feet of a run wait until the body is near enough to stand over them. ![A smash in the overheads drill, just before the ball is met](images/smash.jpg)
+
+In every drill with a ball every ball is played in time and goes in, nobody pushes harder than 9.5 m/s², and nothing is left that a body cannot do.
 
 The spider run is run by the athletes' shared footwork, and its turns straight back still whip the head and thighs round too fast. `programs/agility_checks` counts those, 27 in two runs, and the count may only come down.
 
@@ -81,7 +83,7 @@ Work k=work(r);                             // the umpire and the ball crew thro
 Athlete a=player_like(IN_WHITE,paints());   // a player as a person, with the body the strokes were worked out for, and a face, skin and hair that belong together
 ```
 
-- `programs/acting` works out what a player does, by the bones, and writes it down: `acting 0 STROKE LATER` at a stroke, `acting 1 STROKE PART` running to one of the rally's, `acting 2 WHO MS` at a moment of the point. Each holds the half second before, for the clothes to swing through. Drawing is for other programs (`lib/told` is the file between them), because working a rally out and drawing people are together more than the compiler takes.
+- `programs/acting` works out what a player does, by the bones, and writes it down: `acting 0 STROKE LATER` at a stroke, `acting 1 STROKE PART` running to one of the rally's, `acting 2 WHO MS` at a moment of the point, `acting 3 DRILL MS` at training. Each holds the half second before, for the clothes to swing through. Drawing is for other programs (`lib/told` is the file between them), because working a rally out and drawing people are together more than the compiler takes.
 - `programs/crew WHICH FROM EVERY MANY` writes down the umpire or one of the ball crew in the same way.
 - `programs/photo FILE SAMPLES WIDE [TURN]` photographs what `acting` wrote, or the hand on the racquet from close by. The player wears a dress or a shirt cut, hung and swung as cloth by [Keel cloth](../../keel-cloth/README.md) (`lib/kit`), a sixtieth of a second at a time. It takes several minutes and up to 5 GB.
 - `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES [PLAYERS]]]` takes the arena from one of nine places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
