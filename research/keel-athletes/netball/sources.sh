@@ -11,7 +11,7 @@ MATCH="$SQUAD_ $N/lib/match.cap"                                                
 M_=research/keel-athletes/football/moves
 BODIES="$WHO_ $TRAINING $BALL_ $N/lib/squad.cap $M_/form.cap $N/lib/moves.cap"                          # and real bodies doing it
 TAPED="$MATCH $M_/form.cap $N/lib/moves.cap research/keel-athletes/football/game/gait.cap $N/lib/tape.cap $N/lib/bodies.cap research/keel-athletes/lib/sender.cap $N/lib/moving.cap"      # everybody in a match, moment by moment
-FEW_=""; for f in $TAPED; do case "$f" in */training/doing.cap|*/training/roles.cap) ;; */keel-hair/lib/catalogue.cap) FEW_="$FEW_ research/keel-athletes/lib/plain_hair.cap";; *) FEW_="$FEW_ $f";; esac; done; TAPED=$FEW_      # nobody is drawn, so no styles of hair: under what the compiler takes
+FEW_=""; for f in $TAPED; do case "$f" in */training/doing.cap|*/training/breathing.cap|*/training/roles.cap) ;; */keel-hair/lib/catalogue.cap) FEW_="$FEW_ research/keel-athletes/lib/plain_hair.cap";; *) FEW_="$FEW_ $f";; esac; done; TAPED=$FEW_      # nobody is drawn, so no styles of hair: under what the compiler takes
 CHECKED="$(undrawn $WHO_ $TRAINING $BALL_) $N/lib/squad.cap $N/lib/match.cap $M_/form.cap $N/lib/moves.cap research/keel-athletes/football/game/gait.cap $N/lib/tape.cap $N/lib/bodies.cap research/keel-athletes/football/match/footing.cap"      # and checks of it, with nobody drawn
 SKETCH="$BODIES $M_/sketch.cap"
 S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEEP_; ARENA="$SPORT research/keel-athletes/tennis/lib/court.cap research/keel-athletes/tennis/venues/rod_laver.cap $N/lib/court.cap $N/venues/arena.cap"
