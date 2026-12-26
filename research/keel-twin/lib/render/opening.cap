@@ -10,17 +10,21 @@ export struct Cut { int x0;int x1;int y0;int y1;int hand;int from; }            
 export struct Footing { int half;int mid;int lift;int nose;int lean;
     P3 placed(P3 a){int x=a.x-self.mid;return p3(a.x-self.half,a.y+(self.lift+(self.nose*x+self.lean*a.z)/4096)/256,a.z);}
 }
-export struct Flap { Soup s;P3 hinge;int axis;int most;P3 run;List<P3> stays;           // axis 1 swings about an upright line, 2 about one across, 3 about one fore and aft, nought slides along run; most: 1/4096 of a turn, or 1024 for the whole run
+export struct Flap { Soup s;P3 hinge;int axis;int most;P3 run;List<P3> stays;           // axis 1 swings about an upright line, 2 about one across, 3 about one fore and aft, nought slides along run; most: 1/4096 of a turn, or 1024 for the whole run; 4 is a van's side door, which comes out before it slides
     // stays: pairs of places, the first on the body, the second on the part, with a gas strut between
-    P3 swung(P3 p,int by){if(self.axis==0){return p_add(p,self.run.x*by/1024,self.run.y*by/1024,self.run.z*by/1024);}int c=m_cos(by&4095);int d=m_sin(by&4095);int x=p.x-self.hinge.x;int y=p.y-self.hinge.y;int z=p.z-self.hinge.z;
+    P3 swung(P3 p,int by){if(self.axis==4){return p_add(p,self.run.x*m_max(by-CLEAR_OF,0)/(1024-CLEAR_OF),0,self.run.z*m_sin(m_min(by,CLEAR_OF)*1024/CLEAR_OF)/16384);}if(self.axis==0){return p_add(p,self.run.x*by/1024,self.run.y*by/1024,self.run.z*by/1024);}int c=m_cos(by&4095);int d=m_sin(by&4095);int x=p.x-self.hinge.x;int y=p.y-self.hinge.y;int z=p.z-self.hinge.z;
         if(self.axis==1){return p3(self.hinge.x+(x*c+z*d)/16384,p.y,self.hinge.z+(z*c-x*d)/16384);}if(self.axis==2){return p3(self.hinge.x+(x*c-y*d)/16384,self.hinge.y+(x*d+y*c)/16384,p.z);}return p3(p.x,self.hinge.y+(y*c-z*d)/16384,self.hinge.z+(y*d+z*c)/16384);}
     // Its own triangles measured from the hinge, with the hinge's line upright as a Spin wants it, for scene().
     List<Soup> own(){Soup o=soup();List<int> t=self.s.t;o.next=self.s.next;o.bad=self.s.bad;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){o.t.push(t[k+c]);}for(int j=0;j<3;j+=1){int q=k+3+j*5;int x=t[q]-self.hinge.x;int y=t[q+1]-self.hinge.y;int z=t[q+2]-self.hinge.z;if(self.axis==2){o.t.push(x);o.t.push(z);o.t.push(-y);}else if(self.axis==3){o.t.push(z);o.t.push(x);o.t.push(y);}else{o.t.push(x);o.t.push(y);o.t.push(z);}o.t.push(t[q+3]);o.t.push(t[q+4]);}}List<Soup> l=new List<Soup>();l.push(o);return l;}
     // Set in the world, so far open. s is scene(own()).
-    Spin hung(Scene s,Footing f,int by){P3 at_=self.hinge;int turn=0;if(self.axis==0){at_=self.swung(at_,by);}else{turn=(by&4095)*16;}P3 up=p3(0,16384,0);P3 ahead=p3(16384,0,0);if(self.axis==2){up=p3(0,0,16384);}if(self.axis==3){up=p3(16384,0,0);ahead=p3(0,0,16384);}
+    Spin hung(Scene s,Footing f,int by){P3 at_=self.hinge;int turn=0;if(self.axis==0||self.axis==4){at_=self.swung(at_,by);}else{turn=(by&4095)*16;}P3 up=p3(0,16384,0);P3 ahead=p3(16384,0,0);if(self.axis==2){up=p3(0,0,16384);}if(self.axis==3){up=p3(16384,0,0);ahead=p3(0,0,16384);}
         Spin p=spin(s,f.placed(at_),up,ahead,0,turn);p.shut=f.placed(self.hinge);p.keeps=true;return p;}
+    // The same part a moment later: only where it is changes, and its tree of triangles is kept.
+    void moved(Spin p,Footing f,int by){P3 at_=self.hinge;int turn=0;if(self.axis==0||self.axis==4){at_=self.swung(at_,by);}else{turn=(by&4095)*16;}P3 h=f.placed(at_);p.hub=h;p.x0=h.x;p.y0=h.y;p.phase=turn;}
     Soup struts(int by){Soup o=soup();for(int k=0;k+1<self.stays.len();k+=2){P3 a=self.stays[k];P3 b=self.swung(self.stays[k+1],by);P3 u=p_unit(p_sub(b,a));P3 m=p_add(a,u.x*330/16384,u.y*330/16384,u.z*330/16384);tube(o,CLOTH,0x151614,a,m,13,13,10,true);tube(o,METAL,0xC8CACC,m,b,6,6,8,true);}return o;}
 }
+const int CLEAR_OF=150;                              // of 1024: how much of the way a sliding door comes straight out of its hole
+export Flap flap_runs(Soup s,P3 run){return new Flap{s:s,hinge:p3(0,0,0),axis:4,most:1024,run:run,stays:new List<P3>()};}
 export Flap swings(Soup s,P3 hinge,int axis,int most){return new Flap{s:s,hinge:hinge,axis:axis,most:most,run:p3(0,0,0),stays:new List<P3>()};}
 export Flap flap_slides(Soup s,P3 run){return new Flap{s:s,hinge:p3(0,0,0),axis:0,most:1024,run:run,stays:new List<P3>()};}
 export void stood(Soup s,Footing f){List<int> t=s.t;for(int k=0;k<t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;P3 p=f.placed(p3(t[o],t[o+1],t[o+2]));t[o]=p.x;t[o+1]=p.y;t[o+2]=p.z;}}}

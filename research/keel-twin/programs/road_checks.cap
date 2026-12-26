@@ -23,8 +23,11 @@ int main(){
             if(i<=10||i==14||i>15){int extra=told(r.gross).as_kg()-told(r.kerb).as_kg();int front=b.front;int at2=front+z.base*62/100;Stance s0=stance(r,front,0,at2,g);Stance s1=stance(r,front,extra,at2,g);int nw=told(r.gross).as_kg()*9807/1000;int all2=0;for(int k=0;k<4;k+=1){all2+=s1.r.load[k];}int down=-(s1.r.lift+s1.r.nose*(front+z.base-s1.mid)/4096)/256;int down0=m_abs(s0.r.lift/256);
                 int room=60;if(i<CARS){room=shape_of(i).gap;}bad+=marked_(r.name+" springs",m_abs(all2-nw)<nw/50&&down0<=4&&down>0&&down<room+70,$"empty she stands within {down0} mm of the drawing; loaded, the wheels carry {all2} N of {nw} and her back axle sinks {down} mm");n+=1;}
         }else{bad+=marked_(r.name+" scene",false,"no scene");n+=1;}
-        // Every door stays on its hinge line and swings outwards.
-        for(int k=0;k<b.m.leaves.len();k+=1){Leaf o=b.m.leaves[k];Flap h=swings(soup(),o.hinge,o.axis,o.most);P3 far_=p3(o.hinge.x+800,1000,o.hinge.z);P3 to=h.swung(far_,o.most);bool out_=m_abs(to.z)>m_abs(far_.z)+300;if(!out_){bad+=marked_(r.name+" "+o.name,false,"swings inwards");n+=1;}}
+        // Whatever opens goes outwards or upwards from her and leaves the hole it closed: swinging doors by their back edge, sliding ones by their way out and along, lids by their free edge.
+        int moves_=0;for(int k=0;k<b.m.leaves.len();k+=1){Leaf o=b.m.leaves[k];Flap h=b.m.flap_of(soup(),o);Soup skin=b.m.leaf_skin(o);if(skin.t.len()==0){skin=o.plain;}int far_=-1;P3 edge=p3(0,0,0);for(int q3=0;q3<skin.t.len();q3+=18){P3 c=p3(skin.t[q3+3],skin.t[q3+4],skin.t[q3+5]);int off_=m_len(p3(c.x-o.hinge.x,0,c.z-o.hinge.z));if(o.axis==2){off_=m_len(p3(c.x-o.hinge.x,c.y-o.hinge.y,0));}if(off_>far_){far_=off_;edge=c;}}
+            P3 to=h.swung(edge,o.most);bool out_=m_abs(to.z)>m_abs(edge.z)+300;string how="swings out";if(o.axis==2){out_=to.y>edge.y+300;how="lifts";}if(o.axis==4){out_=m_abs(to.z)>m_abs(edge.z)+80&&m_abs(to.x-edge.x)>400;how="comes out and slides";}if(o.name=="trailer door"){out_=m_len(p_sub(to,edge))>1500;how="swings round";}
+            if(out_&&far_>300){moves_+=1;}else{bad+=marked_(r.name+" "+o.name,false,$"does not open: its edge goes from {edge.x} {edge.y} {edge.z} to {to.x} {to.y} {to.z}");n+=1;}}
+        if(i!=15){bad+=marked_(r.name+" doors and lids",moves_==b.m.leaves.len()&&moves_>1,$"{moves_} of {b.m.leaves.len()} open");n+=1;}
     }
     // Ten tanks as drawn, less 20 mm of wall, at 24 g a litre (350 bar, 15 degrees), against the 30.8 kg the trial's buses hold.
     int litres=150*150*3142/1000*2000/1000000;int grams=litres*10*24;bad+=marked_("hydrogen aboard",m_abs(grams-30800)<3100,$"ten tanks as drawn hold {grams} g; 30,800 printed");n+=1;
