@@ -190,6 +190,10 @@ and the compiler's own sources and Seachest do not use it.
 
 ## 7. Overriding, if it is ever wanted
 
+**Decided:** David chose "Never replace, only add" on 27 December 2026 (Melbourne). The thread that builds
+Keel's people and athletes knows of no level that needs to replace what its parent does, and of no mixed
+list that must be turned back into its kinds; it has not asked every sport.
+
 What overriding is used for has other forms already, and each is visible where it is used:
 
 - **The parent lets something vary:** it takes a function value or an enum. Temperament in Keel's players
@@ -202,7 +206,7 @@ least: the same signature exactly, labels, `const` and `take` included; no polic
 function able to reach a replaceable method; `c as P` refused once something is replaced, since the person
 inside would answer differently from the athlete; and a copy, for each child, of every parent method that
 reaches one. The first thing it would bring back is a home-made check that a child can switch off, and no rule
-here can detect that. The recommendation is not to add it without a program that needs it.
+here can detect that. Adding it would need a new decision by David.
 
 ## 8. Is inheritance needed at all?
 
@@ -247,8 +251,7 @@ word like "inherits" would wrongly suggest cannot happen.
 
 ## 10. Open
 
-- **David's choices:** whether children may ever replace a parent's method (recommended: no); and, when
-  the time comes, the merge.
+- **David's choices:** accepting the whole design, and later the merge.
 - **Protections across time.** A file recording each exported struct's protections, checked in CI, would
   stop a build when one gets weaker. It is useful for every struct and not only for parents, so it is a proposal of
   its own.
