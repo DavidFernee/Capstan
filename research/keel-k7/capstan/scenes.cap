@@ -328,5 +328,13 @@ export Soup hung_fall(){Soup s=soup();hung_at(s,p3(0,0,0),1);return s;}
 // All eight at once, where they hang when nobody is at any of them: one thing to draw and not eight.
 export Soup hung_falls(Hull h){Soup s=soup();for(int side=-1;side<=1;side+=2){hung_at(s,pin_at(h,pin_x(2),PINS,1,side),side);for(int k=0;k<4;k+=1){if(k!=2){hung_at(s,pin_at(h,pin_x(0),PINS,k,side),side);}}}return s;}
 export Soup laid_by(){Soup s=soup();Belayed b=a_fall().at(199);List<P3> r=new List<P3>();r.push(p3(-255,b.coil[0].y,-300));r.push(p3(-340,b.coil[0].y,-250));for(int i=0;i<b.coil.len();i+=1){r.push(b.coil[i]);}line_along(s,LAID,smooth_path(r,2),10,TARRED);return s;}
+// Both boards and the six fenders that are carried out, hanging alongside by their lanyards: one thing to draw and not eighteen.
+export Soup all_hanging(){
+    Soup s=soup();int at_=0;for(int b=0;b<2;b+=1){Soup q=board();turned_round(q,HANGS[at_+3]);shift(q,HANGS[at_],HANGS[at_+1],HANGS[at_+2]);put_with(s,q);at_+=4;}
+    for(int i=0;i<6;i+=1){Soup q=fender();shift(q,HANGS[at_],HANGS[at_+1]+450,HANGS[at_+2]);put_with(s,q);at_+=3;}
+    while(at_<HANGS.len()){List<P3> l=new List<P3>();P3 a=p3(HANGS[at_],HANGS[at_+1],HANGS[at_+2]);P3 b=p3(HANGS[at_+3],HANGS[at_+4],HANGS[at_+5]);for(int i=0;i<=12;i+=1){l.push(p_mix(a,b,i,12));}line_along(s,LAID,l,11,TARRED);at_+=6;}return s;}
+void put_with(Soup s,Soup q){int g=s.next;for(int i=0;i<q.t.len();i+=1){int a=q.t[i];if(i%18==0){a+=g;}s.t.push(a);}s.next+=q.next;}
+// About its own upright axis, in thousandths of a degree, as draw_ has it.
+void turned_round(Soup s,int by){int c=m_cos(by*4096/360000);int w=m_sin(by*4096/360000);int n=s.t.len()/18;for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){int o=i*18+3+k*5;int x=s.t[o];int z=s.t[o+2];s.t[o]=(x*c-z*w)/16384;s.t[o+2]=(x*w+z*c)/16384;}}}
 export Soup fall_line(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=40;i+=1){c.push(p3(i*25,0,0));}line_along(s,LAID,c,11,TARRED);return s;}
 export Soup tiller_alone(){Hull h=hull_enterprize();Ship v=ship_empty(h);tiller_parts(v,h,false);shift(v.gear,-(h.post[1]-420),0,0);return v.gear;}

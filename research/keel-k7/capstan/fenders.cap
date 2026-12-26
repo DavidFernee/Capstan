@@ -115,13 +115,22 @@ export InHand on_lanyard(Voyage v,int who,int T,P3 at_,int face){
 }
 bool let_go_of(Voyage v,int who,int T,P3 eye){Both h=hands_on(v,who,T);return h.hold*h.line<=0||m_len(p_sub(h.eye,eye))>5;}
 // ---- drawn ----
+// Where the boards, the fenders and the ends of their lanyards come to hang: x, y, z and turn of each board, x, y and z of each fender, and the two ends of each
+// lanyard. tools/hanging.sh writes these down for the pack that has them all in one, and tests/test_mooring.py checks that they are still so.
+export List<int> hanging_now(Voyage v){
+    List<int> l=new List<int>();int T=all_rigged(v)*10+100;List<P3> ends=new List<P3>();
+    for(int b=0;b<2;b+=1){Held f=board_held(v,b,T);l.push(f.at_.x);l.push(f.at_.y);l.push(f.at_.z);l.push(180000+f.turned);for(int k=-1;k<=1;k+=2){ends.push(board_clip(v,b,k));ends.push(on_board(f,k*1080,195));}}
+    for(int i=0;i<FENDERS;i+=1){Held f=fender_held(v,i,T);l.push(f.at_.x);l.push(f.at_.y);l.push(f.at_.z);ends.push(fender_clip(v,i));ends.push(f.at_);}
+    for(int i=0;i<ends.len();i+=1){l.push(ends[i].x);l.push(ends[i].y);l.push(ends[i].z);}return l;}
 export void alongside(Stage s,Voyage v,int centi){
     int T=v.time*10+centi;
+    if(v.time>all_rigged(v)+10){draw_(s,HANGING,0,0,0,0,3,0,0);}else{
     for(int b=0;b<2;b+=1){Held f=board_held(v,b,T);draw_(s,16,f.at_.x,f.at_.y,f.at_.z,180000+f.turned,3,0,f.lean);int t=T-board_from(v,b)*10;if(t<880){continue;}
         // Its two lanyards, clipped to the outermost shrouds.
         for(int k=-1;k<=1;k+=2){P3 e=on_board(f,k*1080,195);int who=passer(b);if(k>0){who=taker(b);}if(let_go_of(v,who,T,e)){line_aboard(s,board_clip(v,b,k),e);}}}
     for(int i=0;i<FENDERS;i+=1){Held f=fender_held(v,i,T);if(!f.seen){continue;}int a=f.lean*4096/360000;draw_(s,15,f.at_.x,f.at_.y+450*m_cos(a)/16384,f.at_.z-450*m_sin(a)/16384,0,3,0,-f.lean);
         if(T>put_out(v,i)*10+200){if(let_go_of(v,carrier(i),T,f.at_)){line_aboard(s,fender_clip(v,i),f.at_);}}}
+    }
     // The loose fender by the stern, on the side she lies at Yanonung Quay; and its lanyard, made fast to a stanchion inside the rail.
     Held f=loose_fender(v,T);int a=f.lean*4096/360000;draw_(s,15,f.at_.x,f.at_.y+450*m_cos(a)/16384,f.at_.z+450*m_sin(a)/16384,0,3,0,f.lean);
     P3 cap=p3(LOOSE_X,v.side[6]+95,v.side[7]-30);bool outside=f.at_.z<v.side[7];if(outside){line_aboard(s,cap,f.at_);}

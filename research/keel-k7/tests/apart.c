@@ -39,12 +39,15 @@ static const int ENDS[11][3]={{0,1,95},{1,2,55},{2,2,80},{3,4,36},{4,5,28},{6,7,
 static int body(int who,rod*o){long k[5];for(int i=0;i<5;i++)k[i]=cv_fn_voyage_hand(V,who,0,i);if(!k[0])return 0;double a=k[4]*M_PI/180000,c=cos(a),s=sin(a);pt j[18];
     for(int i=0;i<18;i++){double q[3];for(int m=0;m<3;m++)q[m]=cap_list_get(V->cv_f_joint,who*54+i*3+m,0).i;j[i]=(pt){k[1]+q[0]*c-q[2]*s,k[2]+q[1],k[3]+q[0]*s+q[2]*c};}
     for(int i=0;i<PARTS;i++)o[i]=(rod){j[ENDS[i][0]],j[ENDS[i][1]],ENDS[i][2],i};return 1;}
+static int a_fender(pt m,double a,rod*fen,int nf){fen[nf++]=(rod){{m.x,m.y-732*cos(a),m.z+732*sin(a)},{m.x,m.y-1325*cos(a),m.z+1325*sin(a)},180,0};fen[nf++]=(rod){{m.x,m.y-470*cos(a),m.z+470*sin(a)},{m.x,m.y-732*cos(a),m.z+732*sin(a)},60,0};return nf;}
 int main(int c,char**v){
     int step=c>1?atoi(v[1]):2,all=!!getenv("LIST"),bad=0;if(!ship("build/hullrig.k7")){puts("no hullrig pack");return 2;}v_start();int crew;SCRATCH(crew=(int)cv_fn_voyage_crew(V));static int last[16][40],from[16][40],kind_[16][40];static double worst[16][40];static pt spot[16][40];static int what[16][40];memset(last,-1,sizeof last);
     /* columns: 0 the ship, 1 the fenders, 2 on: another */
     int first=getenv("FROM")?atoi(getenv("FROM")):0,end=getenv("TO")?atoi(getenv("TO")):v_read(15);
     double boxed=0;int played=0;
-    for(int t=0;t<end;t+=step){v_tick(step);if(t<first)continue;static rod b[16][PARTS];int here[16]={0};int32_t*o=v_compose(0,0,0,0,0,0);rod fen[32];int nf=0;for(int i=0;i<o[24];i++){int32_t*d=o+25+i*8;if(d[0]==15){double a=-d[7]*M_PI/180000;pt m={d[1],d[2]-0,d[3]};fen[nf++]=(rod){{m.x,m.y-732*cos(a),m.z+732*sin(a)},{m.x,m.y-1325*cos(a),m.z+1325*sin(a)},180,0};fen[nf++]=(rod){{m.x,m.y-470*cos(a),m.z+470*sin(a)},{m.x,m.y-732*cos(a),m.z+732*sin(a)},60,0};}}
+    for(int t=0;t<end;t+=step){v_tick(step);if(t<first)continue;static rod b[16][PARTS];int here[16]={0};int32_t*o=v_compose(0,0,0,0,0,0);rod fen[32];int nf=0;for(int i=0;i<o[24];i++){int32_t*d=o+25+i*8;if(d[0]==15)nf=a_fender((pt){d[1],d[2],d[3]},-d[7]*M_PI/180000,fen,nf);
+            /* the six that hang alongside, once they are drawn as one: where the pack has them, after its two boards */
+            if(!strcmp(cv_fn_stage_name(d[0]),"hanging"))for(int k=0;k<6;k++){double h[3];for(int m=0;m<3;m++)h[m]=cap_list_get(cv_g_HANGS,8+k*3+m,0).i;nf=a_fender((pt){h[0],h[1]+450,h[2]},0,fen,nf);}}
         /* a fender on its way out: between two ropes, over the rail and under the sheer pole. Not once it hangs, for then it is meant to touch her side */
         for(int f=0;f<nf;f++)if(fabs(fen[f].a.x)<4500&&(fen[f].a.z<2350||fen[f].b.y>2330)){rod r=fen[f];r.r-=GIVES;int k=0;double d=r.r-nearest(r,&k);static int told[32];if(d>SQUEEZED&&t-told[f]>step*5){printf("%d: a fender %.0f mm into the ship at %.0f,%.0f,%.0f\n",t,d,r.a.x,(r.a.y+r.b.y)/2,r.a.z);if(all){tri*q=T+k;printf("    %.0f,%.0f,%.0f  %.0f,%.0f,%.0f  %.0f,%.0f,%.0f\n",q->a.x,q->a.y,q->a.z,q->b.x,q->b.y,q->b.z,q->c.x,q->c.y,q->c.z);}bad++;}if(d>SQUEEZED)told[f]=t;}
         size_t was=cap_used;V->cv_f_touched_at=-1;for(int i=0;i<crew;i++)here[i]=body(i,b[i]);
