@@ -19,7 +19,10 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   thirty of the Croatian ([Hrčak 44645](https://hrcak.srce.hr/file/44645)). She is 81 cm round the chest where they have 76.7, 60 round the waist (60.7),
   87 round the hips (83.9), 49 round the thigh (48.1) and 33.8 round the calf (33.6 and 34.2), which bunches to 35.1 on her toes.
 - **Her proportions in the costume** were set by watching the Royal Ballet's and the Dutch National Ballet's *Dying Swan* (26 December 2026, by eye, nothing of them kept):
-  the skirt is sewn just under the waist and falls as a bell to 55 hundredths of her height, feathers cover two thirds of it, and net shows at the hem.
+  the skirt is sewn just under the waist and falls as a bell to 55 hundredths of her height, long feathers cover four fifths of it, and net shows at the hem.
+- **Her pointe shoes** (`lib/pointe.cap`): a box with a flat platform, satin pleated under the toes and creased where the shank bends, a leather sole, a bound edge
+  drawn close to the foot, and two ribbons crossed over the instep and tied round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through.
+- **Her feathers** lie along the skirt and take its curve, and their loose ends lag about a twenty-fifth of a second behind it.
 - **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
 - **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
@@ -34,7 +37,7 @@ that holds the movement as `dance.txt`, and the theatre's `regent-*.csv` if you 
 
 It writes one picture for each moment, 50 to the second. The dancer takes two minutes to make the first time. She is then kept in
 `kept-dancer.txt` and `kept-dancer-2.txt`, which take about fifteen seconds to read; delete them when the code that makes her changes.
-`draft.sh faces` draws her face near, doing one thing after another.
+`look` draws her by herself in one pose; with `fit` after its numbers it keeps her as she was made and makes only her costume again, in seconds. `draft.sh faces` draws her face near, doing one thing after another.
 
 ## The movement file
 
@@ -75,7 +78,6 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. The hands are not kept off her face or each other.
 - The seams of the bodice do not end in points and it has no hooks.
-- The edge of the bodice stands about a centimetre off her skin under the arms. In the professionals' it lies close.
-- The feathers are short and stiff, where a real tutu's are long and soft.
-- Her skin is pale and flat under the lamps, and her face looks worried at rest.
+- The arch of her foot is made in and does not flatten when she stands on the whole foot. No knot or elastic is made for her ribbons.
+- Her face looks worried at rest, and her skin is not yet a photograph's.
 - It is not photorealistic.
