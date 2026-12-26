@@ -4,7 +4,7 @@ Fourteen types of sneaker, five of them for basketball and all our own designs, 
 floor. No recording is in the sound. Clips of real courts were played in a browser and
 measured, to compare with; nothing of them was kept.
 
-    research/keel-sneakers/check.sh                 after `make native`: 80 checks, under a minute
+    research/keel-sneakers/check.sh                 after `make native`: 84 checks, about a minute
     build/portrait WHICH TURN BEND WIDE SAMPLES     a picture of one shoe
     build/worn WHICH POSE WIDE SAMPLES              a picture of one on a person's feet
     build/squeaks WHICH SPEED FLOOR HALL            one landing slide, as pascals, 48,000 a second
@@ -12,7 +12,7 @@ measured, to compare with; nothing of them was kept.
 
 ## Using it
 
-- **Sound:** `squeak(tread_under(COURT_HIGH), swept_court(), seed)`, then `run` for each thousandth of a second of a slide, or `skid` for a foot that lands and stops itself (`$SQUEAK`).
+- **Sound:** `squeak(tread_under(COURT_HIGH), swept_court(), seed)`, then `run` for each thousandth of a second of a slide, `skid` for a foot that lands and stops itself, or `slips` for a foot that holds until the body asks too much of the floor (`$SQUEAK`).
   `in_hall` adds the echo of a sports hall (`$HALL`).
 - **Shoe:** `puts_on(athlete, sneaker(COURT_HIGH), floor)` after the pose is set and before `enter` (`$SHOES` and `lib/on_feet.cap`, after keel-athletes' `$PHOTO`). The people's own code is unchanged.
 - A person and the shoes together are close to the compiler's limit of 250,000 nodes: `$WORN` in `sources.sh` is a list that fits. A whole match and the shoes do not fit in one program yet.
@@ -70,7 +70,7 @@ browser, and ours by the same sums:
 
 Middle value of each, on 20 seconds of ten people moving in basketball shoes, real ones from four or five clips. **Nobody has yet listened to this version and said that it convinces.**
 
-| Squeaks | Real | Third version | Fourth | Now |
+| Squeaks | Real | Third version | Fourth | Fifth |
 |---|---|---|---|---|
 | Strongest note, a second | 3,780, most from 2,200 to 5,100 | 2,820 | 2,740 | 3,810, from 2,400 to 5,860 |
 | Within 10 dB of its loudest for | 10 to 13 ms | | 16 ms | 11 ms |
@@ -87,9 +87,18 @@ Middle value of each, on 20 seconds of ten people moving in basketball shoes, re
 |---|---|---|---|---|---|---|
 | Real, without squeaks | 0 | -18 | -22 | -28 | -32 | -34 |
 | Fourth version | -7 | -6 | -6 | -7 | -10 | -14 |
-| Now | -2 | -5 | -25 | -29 | -32 | -35 |
+| Fifth | -2 | -5 | -25 | -29 | -32 | -35 |
 
-Still apart: a real hall is never quite silent, and ours is between the sounds; the octave from 250 is too strong in the footfalls; the lower shoes' third overtone is a little strong.
+Still apart: the octave from 250 is too strong in the footfalls; the lower shoes' third overtone is a little strong.
+
+**A fifth, the same evening: "there's a way to go".** David then said what was wrong: squeaks "don't happen that often", and when they do somebody is "changing position abruptly", or it is speed, "when they slide along the floor"; and to get
+the force right from how fast they go and what the foot is doing. Until then a chance limit let a shoe go at two or three landings a second. Now three things decide, in this order:
+
+1. **What the body asks.** Its hips slow, turn or set off by so many m/s2; that takes a share of its weight along the floor. An easy running step asks 0.2 to 0.5, a hard stop or turn in our drills 0.66 to 0.8. Measured: 0.53 to 0.77 of the load
+   in a side cut and a shuffle ([forces](https://ojs.ub.uni-konstanz.de/cpa/article/view/300/257), [cuts](https://pmc.ncbi.nlm.nih.gov/articles/PMC5702506/)), and 0.74 give or take 0.20 at the worst moment of a cut (Shorten, ISB 2003).
+2. **What the floor gives:** 0.785 of the load at most, from the rubber's own grip. Below that the shoe stands, silent.
+3. **How far it slides:** what is left over drives the foot, the shin and half the thigh, some 8 kg, and the leg gives as it slides away (`squeak.cap`, `slips`). A hard step that asks 0.92 slips 5 cm at 0.5 m/s and is all but silent; one that asks 1.15 slides 11 cm at 1.6 m/s, some 28 dB louder. Under two thirds of the load both are far fainter.
+   That a slow slide is silent was not put in. Nor was this: on a slicker floor the same slide hardly sounds at all.
 
 Landing at 3 m/s with 15 kg behind the foot on a swept floor, each shoe stops itself in 55 to 58 thousandths of a second, over 103 to 109 mm. dB at 1 m, above 800 a second, in the loudest hundredth:
 
@@ -109,7 +118,7 @@ The canvas shoes, the slip on and the gum trainer give a rough scrape and no cle
 - How the grip falls with speed (1.3 to 0.5), the dusty floor, the 0.01 mm of sliding it takes the grip to change, the 0.15 m/s at which creeping rubber has half its grip, how uneven the floor is, and the 0.01 mm gap the air creeps through.
 - The push of a landing, 1,500 newtons in 30 thousandths of a second, and what the hall's walls give back.
 - We found no published loudness of a squeak.
-- What a landing foot has to stop in the game's sounds, 15 kg; the grain of the floor, its battens and the heel's pad; that a microphone hears a shoe as from five times nearer and with the bass turned down, how much of a sole squeaks, and when a shoe lets go (`web/shoes.js`); the floor's weight and bounce (`lib/steps.cap`).
+- How much of the leg slides with the foot in the game's sounds, 8 kg; the grain of the floor, its battens and the heel's pad; that a microphone hears a shoe as from five times nearer and with the bass turned down, how much of a sole squeaks, how much a step's load differs from the last one's, how quick a pivot must be to squeak, and the hall's quiet rush (`web/shoes.js`); that a sliding foot's push falls by 10 kN for each metre; the floor's weight and bounce (`lib/steps.cap`).
 
 ## Not there yet
 

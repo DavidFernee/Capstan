@@ -26,6 +26,15 @@ int main(){List<Tainted> l=args(1,4,8);if(l.len()!=1){return 2;}int part=whole_(
         t.that(s.ends>30&&s.ends<69,$"15 kg sliding at 3 m/s stop in {s.ends} thousandths of a second, over {q_to(s.far,1000)} mm");t.that(push>=q_int(45)-q_int(2)&&push<q_int(47),$"what the floor took, {q_to(push,1000)} thousandths of a newton second, is what the foot had, 45");
         List<int> late=new List<int>();for(int i=(s.ends+8)*48;i<s.sound.len();i+=1){late.push(s.sound[i]);}t.that(loud_(late)*10<loud_(s.sound),"and once it stops the squeak stops");
         Squeak q2=ridged(shoe,swept,5,2,qn(6,10000));Skid s2=skid(q2,q_mul(FOREFOOT,shoe.touching()),q_int(15),q_int(3),cut_loads(12));bool same=true;for(int i=0;i<12*40;i+=1){if(q_abs(s2.speeds[i/48]-s.speeds[i/48])>0){same=false;}}t.that(same,"the same landing twice is the same");}
+    // A step only slides when the body asks for more than the floor gives, and the harder it asks the further.
+    if(part==2){Tread shoe=tread_under(COURT_LOW);int area=q_mul(FOREFOOT,shoe.touching());int holds=qn(785,1000);List<int> loads=new List<int>();List<int> easy=new List<int>();List<int> hard=new List<int>();List<int> harder=new List<int>();
+        for(int i=0;i<160;i+=1){loads.push(1700*q_sin(qn(314159*(i+30),19000000)));easy.push(qn(75,100));hard.push(qn(105,100));harder.push(qn(125,100));}
+        Skid held=slips(ridged(shoe,swept,5,2,qn(6,10000)),area,q_int(15),holds,loads,easy);t.that(held.sound.len()==0&&held.far==0,"a step that asks 0.75 of its weight stands, and makes no sound");
+        Skid a=slips(ridged(shoe,swept,5,2,qn(6,10000)),area,q_int(15),holds,loads,hard);Skid b=slips(ridged(shoe,swept,5,2,qn(6,10000)),area,q_int(15),holds,loads,harder);
+        t.that(a.ends>0&&b.ends>0&&b.far>a.far*13/10,$"one that asks 1.05 slides {q_to(a.far,1000)} mm and stops; one that asks 1.25, {q_to(b.far,1000)} mm");
+        t.that(loud_(b.sound)>loud_(a.sound)*2,"and it squeaks more than twice as loud");
+        // What the body pushed, less what the leg gave up and the floor took, must all be gone when it stops.
+        int left=0;int far=0;for(int i=0;i<a.ends;i+=1){left+=(q_mul(hard[i]-a.grips[i],loads[i])-q_mul(LEG,far))/1000;far+=a.speeds[i+1]/1000;}t.that(q_abs(left+q_mul(q_int(15),qn(1,10)))<qn(8,10),$"push, leg and floor balance to {q_to(left+q_mul(q_int(15),qn(1,10)),1000)} thousandths of a newton second");}
     // The edges of the tread are heard, and no louder than so small a thing can be: a face that shakes at the speed of the slide.
     if(part==1){Tread shoe=tread_under(GUARD_LOW);Squeak q=ridged(shoe,swept,3,2,(shoe.deep+shoe.base)/8);q.covers(q_mul(FOREFOOT,shoe.touching()));int loud=loud_(slides_(q,q_int(2),qn(17,100),40).p);
         // density of air x 2 pi x pitch x speed x area / (2 pi), both edges, root mean square.

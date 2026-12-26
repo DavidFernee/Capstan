@@ -10,6 +10,8 @@ function heard(ms, speed, turn, frame = 16) {
 const count = (got, kind) => got.filter(g => g[1] === kind).length, still = () => 0;
 let g = heard(4000, still, still); that(g.length === 0, 'somebody who stands is silent');
 g = heard(4000, () => 1.4, still); that(count(g, 'step') >= 14 && count(g, 'step') <= 17 && count(g, 'slide') + count(g, 'turn') === 0, `a steady walk is ${count(g, 'step')} footfalls in 4 s, two a step's time, and no squeak`);
+g = heard(60000, t => 4 + .35 * Math.sin(t / 500 * 4 * Math.PI), still); that(count(g, 'step') > 200 && count(g, 'slide') + count(g, 'turn') === 0, `a minute's steady run, speeding and slowing a little each step, is ${count(g, 'step')} footfalls and no squeak`);
+g = heard(60000, t => 3 + 1.1 * Math.sin(t / 2000 * 2 * Math.PI) ** 9, still); that(count(g, 'slide') <= count(g, 'step') / 30, `a minute of hard bursts squeaks seldom: ${count(g, 'slide')} in ${count(g, 'step')} steps`);
 // From 4 m/s to nothing in 0.3 s, 13 m/s2: more than any shoe holds.
 g = heard(2200, t => t < 1200 ? 4 : Math.max(.31, 4 - (t - 1200) * .0133), still); that(count(g, 'slide') >= 1 && count(g, 'slide') <= 2 && g.find(e => e[1] === 'slide')[0] > 1200, `stopping dead from 4 m/s squeaks: ${count(g, 'slide')}`);
 g = heard(3000, still, t => t < 1000 || t > 1300 ? 0 : (t - 1000) * .012); that(count(g, 'turn') >= 1 && count(g, 'turn') <= 4, `a pivot at 12 radians a second squeaks: ${count(g, 'turn')}`);

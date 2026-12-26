@@ -35,15 +35,6 @@ int from_real(int a){return a>>4;}
 int to_real(int a){return a*16;}
 // Whole square root, by Newton, from near enough above.
 int newton_root_(int a){if(a<=0){return 0;}int x=1;int t=a;while(t>65535){t=t>>16;x=x<<8;}while(t>0){t=t>>2;x=x*2;}while(true){int y=(x+a/x)/2;if(y>=x){return x;}x=y;}}
-export struct Tread { int deep;int base;int wide;int apart;int long_;                       // the ridge's depth, the base above it, a ridge's width, from one to the next, and how long, m
-    int shear;int springs;int leaks;                                                        // the rubber: MPa, how much stiffer when quick, and in what time that goes, s
-    int foam;int foam_thick;int foam_heavy;                                                 // what is above: MPa of shear, m, kg/m3
-    int rough;                                                                              // how high the rubber's own grain holds the gap open for air, m
-    int touching(){return q_div(self.wide,self.apart);}                                     // how much of the sole is rubber that meets the floor
-}
-// How hard rubber is to shear, MPa, from its Shore A hardness: Gent (1958), whose answer is for slow pulling, and a third of it for shear. Filled rubber is stiffer when shaken thousands of times
-// a second: 2.5 times is SUPPOSED.
-export int shore(int a){return q_mul(q_div(qn(981,10000)*(5600+762*a),qn(137505,1000000)*(25400-254*a))/3,qn(25,10));}
 export struct Boards { int slow;int fast;int half;int over;int rise;int uneven;int grain;}                                // grip when hardly moving; when quick; the m/s that takes away half the difference; the slide it takes to change, m; the m/s at which rubber that creeps has half its grip; and by how much of itself the grip differs from spot to spot, 4 mm apart, and from grain to grain, half a millimetre apart
 // A swept court of varnished maple. The grip at speeds that matter, 0.7 to 0.9, is that measured for court shoes; how it falls with speed is SUPPOSED.
 export Boards swept_court(){return new Boards{slow:qn(13,10),fast:qn(5,10),half:Q_ONE,over:qn(1,100000),rise:qn(15,100),uneven:qn(15,100),grain:qn(25,100)};}
@@ -159,6 +150,17 @@ export Skid skid(Squeak q,int area,int kg,int speed,List<int> loads){
     q.covers(area);
     for(int i=0;i<loads.len();i+=1){int mega=q_div(loads[i],area)/1000000;int grip=q.run(v,mega,s.sound);s.speeds.push(v);s.grips.push(grip);
         if(s.ends<0){v-=q_div(q_mul(grip,loads[i]),kg)/1000;s.far+=v/1000;if(v<=qn(3,1000)){v=0;s.ends=i;}}}
+    return s;}
+// A FOOT THAT HOLDS UNTIL IT CANNOT. The body presses the shoe down by `loads` and pushes it along the floor by `asks` of that; the floor gives what the rubber's own grip gives. While that is enough the shoe stands, silent, and nothing is worked out. When it is
+// not, what is left over drives kg along the floor. The leg is no post: as the foot slides away under it, its push falls by LEG for each metre, and the shoe holds again. Starts at the first moment the shoe lets go; no sound at all if it never does.
+export const int LEG=q_int(10000);                                                          // N/m, about the stiffness of a leg in running; SUPPOSED for a leg that pushes aside
+export Skid slips(Squeak q,int area,int kg,int holds,List<int> loads,List<int> asks){
+    Skid s=new Skid{sound:new List<int>(),speeds:new List<int>(),grips:new List<int>(),far:0,ends:-1};q.covers(area);int from=0;while(from<loads.len()&&asks[from]<=holds){from+=1;}if(from>=loads.len()){return s;}
+    // The rubber is let settle under the load first; that is part of the footfall and is not kept.
+    List<int> quiet=new List<int>();for(int i=0;i<12;i+=1){q.run(0,q_div(loads[from]*q_min(i+1,8)/8,area)/1000000,quiet);}
+    int v=qn(1,10);for(int i=from;i<loads.len();i+=1){int grip=q.run(v,q_div(loads[i],area)/1000000,s.sound);s.speeds.push(v);s.grips.push(grip);
+        if(s.ends<0){v+=q_div(q_mul(asks[i],loads[i])-q_mul(LEG,s.far)-q_mul(grip,loads[i]),kg)/1000;s.far+=q_max(v,0)/1000;if(v<=qn(3,100)&&i>from+8){v=0;s.ends=i-from;}v=q_max(v,0);}
+        else if(i>from+s.ends+12){return s;}}
     return s;}
 // The part of a sole a player lands and pushes on in a cut, m2, and how hard: 1,500 newtons, twice the weight of 76 kg, reached in 30 thousandths of a second. Both SUPPOSED, in round figures.
 export const int FOREFOOT=qn(95,10000);

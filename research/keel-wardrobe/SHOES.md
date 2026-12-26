@@ -22,6 +22,6 @@ It gives a closed skin, what each corner weighs, the middle of the weight, how h
 
 ## Limits
 
-They are not yet put on people: that waits for the shared rig's toe joint, and a sandal needs a bare foot. The shape has been looked at in pictures and not measured on a real shoe. The designs are our own, with no maker's marks.
+On one of the shared people: `wears(a, trainer(), 0)` after the pose (`lib/shoes_on.cap`, `$SHOES_ON` in `shoes_sources.sh`). Trainer, leather shoe and boot have been looked at on somebody standing; the slipper has not. The sandal needs a bare foot, so `wears` refuses it. The sole bends as the pose asks, but the shared rig here has no toe joint yet. The shape has been looked at in pictures and not measured on a real shoe. The designs are our own, with no maker's marks.
 
 `check_shoes.sh` checks all of this in under a minute.

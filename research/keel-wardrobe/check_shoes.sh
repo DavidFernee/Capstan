@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/../.."; . research/keel-wardrobe/shoes_sources.sh; D=research/keel-wardrobe; B=$D/build; mkdir -p "$B"; bad=0
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$B/$out" "$@"; chmod 700 "$B/$out"; }
 make_ plain_shoe_checks $SHOE_STUDIO "$D/programs/plain_shoe_checks.cap"; make_ shoe $SHOE_STUDIO "$D/programs/shoe.cap"; make_ shoe_picture $SHOE_STUDIO "$D/programs/shoe_picture.cap"
+make_ plain_worn $SHOES_ON "$D/programs/plain_worn.cap"                          # on a person: only that it builds, since one picture takes minutes
 make_ shoe_weighed $LOOSE_SHOE "$D/programs/shoe_weighed.cap"
 "$B/plain_shoe_checks" || bad=1
 cd "$B"; for s in trainer leather_shoe boot sandal slipper; do ./shoe $s 266 > $s.ksh; if a=$(./shoe_weighed $s.ksh); then echo "PASS: $s read back: $a"; else echo "FAIL: $s not read back"; bad=1; fi; done

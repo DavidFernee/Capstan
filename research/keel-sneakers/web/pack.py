@@ -1,5 +1,5 @@
 """Joins what programs/court_sound and programs/hall_answer wrote into shoes.mp3, shoes.json and hall.mp3 for shoes.js.     pack.py FOLDER OUT      needs numpy and ffmpeg
-FOLDER holds one file for each sound, named as it was asked for (0_slide_26_2000_3.txt), and hall.txt."""
+FOLDER holds one file for each sound, named as it was asked for (0_slide_115_1700_3.txt), and hall.txt."""
 import json, os, subprocess, sys
 import numpy as np
 RATE, GAP = 48000, 0.12
@@ -22,7 +22,7 @@ def main(folder, out):
         loud = np.nonzero(abs(x) > abs(x).max() / 300)[0]
         if not len(loud): continue
         x = x[:loud[-1] + 1]; x[-240:] *= np.linspace(1, 0, 240) if len(x) > 240 else 1
-        found.append((dict(shoe=int(part[0]), kind=kind, speed=int(part[2]) / 10, push=int(part[3])), x))
+        how = dict(ask=int(part[2]) / 100) if kind == 'slide' else dict(speed=int(part[2]) / 10); found.append((dict(shoe=int(part[0]), kind=kind, **how, push=int(part[3])), x))
     top = max(abs(x).max() for _, x in found); loudest = max([abs(x).max() for d, x in found if d['kind'] != 'step'] or [0]); parts, at, index = [np.zeros(int(RATE * GAP))], GAP, []
     for d, x in found:
         # Too soft to have been called a squeak: it slid without one.
