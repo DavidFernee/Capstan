@@ -12,3 +12,16 @@
   The drop punt, the shot at goal, fast bowling, a running mark and a header, an overarm throw, a jump shot, a spike and a
   spin pass are worked out the same way and held to measurements of players. A lifted foot no longer jumps a few centimetres
   sideways, and shorts no longer come open between the legs in a long stride.
+  Players go backwards, sideways and on the slant with legs of their own (`lib/footwork.cap`), held to published measurements,
+  where the games' runners used to swing their legs forwards while going backwards.
+  People walk on nearly straight legs, heel first, and their hips tip, turn and sway as measured; runners lean and turn their
+  shoulders against their hips. They brake by sitting, and cut round a corner off a foot planted wide.
+  They get up from face down with their arms and sprint away (`lib/rising.cap`), go round a course of marks (`lib/errand.cap`),
+  and turn to run the way they are going, with looks over the shoulder when they back away (`lib/bearing.cap`). A trained man
+  takes 16 seconds over the Illinois run, as measured players do.
+  A trained footballer is now drawn with the muscle and fat they carry: a list of women matches a tape put round 173 professionals
+  at waist, hips, arm, thigh and calf, where they had been drawn with under half that muscle.
+  Any sport can now be watched for what no body can do (`lib/possible.cap`): joints past where they stop, speeds nobody has, hanging in the
+  air, feet that slide, and people passing through themselves, each other or things.
+  And a game can ask for the nearest thing a body can do (`lib/doable.cap`): limbs go round the body and not through it, joints stop where they
+  stop, and a foot that is stood on stays where it is. What comes back is sealed, so a game that draws only that cannot draw the impossible.

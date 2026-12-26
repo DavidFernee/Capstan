@@ -32,12 +32,12 @@ if(vK==1){float gx=vG.x,gy=vG.y;c=uOne;float w=fwidth(gx)+.5,wy=fwidth(gy)+.5;if
 bool front=vG.z>0.;float high=front?100.:215.,base=front?285.:135.,x=front?gx:-gx;vec2 q=vec2(x/(high*1.1)+.5,(gy-base)/high);if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.&&abs(vG.z)>30.){float a=texture(uNumbers,vec2((uShirt+q.x)/11.,1.-q.y)).r;c=mix(c,uInk,a);}}
 else if(vK==6){float gx=abs(vG.x),gz=abs(vG.z);c=uLegs;float w=fwidth(gz)+.4;if(gx>90.)c=mix(c,uSide,smoothstep(14.+w,14.-w,gz));}
 if(vK==1||vK==6||vK==2||vK==7){r=.78;sheen=.35;float f=smoothstep(2.6,.5,px);float weave=sin(vR.x*5200.)*sin(vR.y*5200.);float fold=noise(vR*vec3(16.,7.,16.))+.5*noise(vR*vec3(34.,15.,34.));n=bumped(n,fold*.0045+weave*.00006*f,1.);c*=.80+.1*noise(vR*420.)*f;}
-if(vK==0){r=.54;wrap=.24;deep=vec3(.55,.13,.06);float f=smoothstep(3.,.4,px);n=bumped(n,noise(vR*900.)*.00022*f+noise(vR*230.)*.0004*f,1.);r+=.12*(noise(vR*60.)-.5);spec=.035;}
+if(vK==0){r=.56;wrap=.34;deep=vec3(.55,.13,.06);float f=smoothstep(3.,.4,px);n=bumped(n,noise(vR*900.)*.00022*f+noise(vR*230.)*.0004*f,1.);r+=.12*(noise(vR*60.)-.5);spec=.035;}
 if(vK==3){r=.52;spec=.05;c*=.72+.6*noise(vR*vec3(420.,60.,420.));wrap=.2;}
 if(vK==4){r=.09;spec=.05;}if(vK==5){r=.5;}
 float s=sun(vP+n*.014,.0006),a=dot(n,L);vec3 e;if(wrap>0.){vec3 w=wrap*deep;e=SUN*clamp((vec3(a)+w)/(1.+w),0.,1.)*s;}else e=SUN*max(a,0.)*s;
 float low=smoothstep(-.1,.8,vP.y);e+=around(n)*mix(.55,1.,low)*mix(.8,1.,s);vec3 q=c*e;float fr=pow(1.-max(dot(n,v),0.),5.);
-if(vK==3){vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+.001);float h=dot(t,normalize(L+v));q+=SUN*s*pow(max(1.-h*h,0.),40.)*max(a+.2,0.)*(c*.7+.012);}else{q+=SUN*s*ggx(n,v,L,r)*(spec+.5*fr)*2.5;q+=around(reflect(-v,n))*(spec+(1.-r)*.5*fr)*.7;}
+if(vK==3){vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+.001);float h=dot(t,normalize(L+v));q+=SUN*s*pow(max(1.-h*h,0.),60.)*max(a+.2,0.)*(c*.5+.006);}else{q+=SUN*s*ggx(n,v,L,r)*(spec+.7*pow(1.-max(dot(v,normalize(L+v)),0.),5.))*2.5;q+=around(reflect(-v,n))*(spec+(1.-r)*.5*fr)*.7;}
 q+=sheen*c*fr*around(n);o=vec4(shown(q),1.);}`],
   shade: [`layout(location=0)in vec3 aP;layout(location=5)in uvec4 aB;layout(location=6)in vec4 aS;${BONES}uniform mat4 uV;void main(){gl_Position=uV*vec4(carried(aB,aS)*vec4(aP*(32767./16000.),1.),1.);}`, `void main(){}`],
   plain: [`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 aC;layout(location=3)in float aL;uniform mat4 uV;out vec3 vP,vN,vC;out float vL;void main(){vP=aP;vN=aN;vC=aC;vL=aL;gl_Position=uV*vec4(aP,1.);}`,
