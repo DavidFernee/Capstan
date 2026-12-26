@@ -18,16 +18,20 @@ export void wrecked(Clash c,Moving m,int k){if(k<0){return;}c.lames(m.v,k);if(c.
 // THE METAL, DRAWN. The crash says how far each place round her outline has gone in, and which way. Behind it the metal is shortened, most at the outside and
 // not at all two and a half dents in, and what is shortened buckles into waves. The dents are the crash's; the waves, and how the roof follows less than the
 // doors do, are SUPPOSED, for the look of it, and nothing is worked out from them.
-struct Pressed_ { List<int> x;List<int> z;List<int> ux;List<int> uz;List<int> d;List<int> zone;int top;int belt;int half;int nose;int tail;      // mm; the way in, 1/1024
-    P3 at(P3 p){int sum=0;int mx=0;int mz=0;int up=0;for(int i=0;i<self.x.len();i+=1){int rx=p.x-self.x[i];int rz=p.z-self.z[i];int s=m_abs(rz*self.ux[i]-rx*self.uz[i])/1024;if(s>=100){continue;}int w=(100-s)*1024/100;int h=m_max((rx*self.ux[i]+rz*self.uz[i])/1024,0);sum+=w;int l=self.zone[i];if(h>=l){continue;}
+struct Pressed_ { List<int> x;List<int> z;List<int> ux;List<int> uz;List<int> d;List<int> zone;int top;int belt;int lid;int half;int nose;int tail;      // mm; the way in, 1/1024
+    P3 at(P3 p){int sum=0;int mx=0;int mz=0;int up=0;int lift=0;for(int i=0;i<self.x.len();i+=1){int rx=p.x-self.x[i];int rz=p.z-self.z[i];int s=m_abs(rz*self.ux[i]-rx*self.uz[i])/1024;if(s>=100){continue;}int w=(100-s)*1024/100;int h=m_max((rx*self.ux[i]+rz*self.uz[i])/1024,0);sum+=w;int l=self.zone[i];
+            // A bonnet is hinged at the back and held at the front, so it folds up in the middle, along a crease, as high as what it has lost in length lets it.
+            int lid=m_max(l,950);if(self.ux[i]>700&&p.y>self.lid&&h<lid){int fold=m_min(self.d[i]*6/10,280);int on=m_min((p.y-self.lid)*8,1000);int half=lid/2;int t=h*1000/half;if(h>half){t=(lid-h)*1000/(lid-half);}lift+=fold*t/1000*on/1000*w;}
+            if(h>=l){continue;}
             int d=self.d[i]*(l-h)/l;mx+=d*self.ux[i]/1024*w;mz+=d*self.uz[i]/1024*w;
             // Waves a quarter of a metre long, before they were shortened, and highest a third of the way in.
-            int tall=m_min(self.d[i]/8,50)*m_min(h*3,l)/l*(l-h)/l;up+=tall*m_sin((h*65536/250+self.x[i]*7+self.z[i]*11)&65535)/16384*w;}
+            int tall=m_min(self.d[i]/8,50)*m_min(h*3,l)/l*(l-h)/l;up+=tall*m_sin((h*65536/250+self.x[i]*7+self.z[i]*11)&65535)/16384*w;
+            }
         if(sum==0){return p;}if(sum<1024){sum=1024;}int keeps=1000;if(p.y>self.belt){keeps=m_max(1000-650*(p.y-self.belt)/m_max(self.top-self.belt,1),350);}
         // A drawn corner may be squarer than the crash's outline: it goes no further ahead or behind than what is left of that, whatever its height.
         int x=p.x+mx/sum*keeps/1000;if(mx>0){x=m_max(x,self.nose);}else if(mx<0){x=m_min(x,self.tail);}
-        return p3(x,p.y+up/sum*keeps/1000,p.z+mz/sum*keeps/1000+up/sum*p.z/self.half*6/10);} }
-Pressed_ pressed_(Bodywork c,int height,int body_y){Pressed_ o=new Pressed_{x:new List<int>(),z:new List<int>(),ux:new List<int>(),uz:new List<int>(),d:new List<int>(),zone:new List<int>(),top:height-body_y,belt:height*56/100-body_y,half:1,nose:1<<40,tail:-(1<<40)};
+        return p3(x,p.y+(up+lift)/sum*keeps/1000,p.z+mz/sum*keeps/1000+up/sum*p.z/self.half*6/10);} }
+Pressed_ pressed_(Bodywork c,int height,int body_y){Pressed_ o=new Pressed_{x:new List<int>(),z:new List<int>(),ux:new List<int>(),uz:new List<int>(),d:new List<int>(),zone:new List<int>(),top:height-body_y,belt:height*56/100-body_y,lid:height*44/100-body_y,half:1,nose:1<<40,tail:-(1<<40)};
     for(int i=0;i<c.px.len();i+=1){o.nose=m_min(o.nose,f_to(c.px[i],1000));o.tail=m_max(o.tail,f_to(c.px[i],1000));int x=f_to(c.was_x[i],1000);int z=f_to(c.was_z[i],1000);o.half=m_max(o.half,m_abs(z));int dx=f_to(c.px[i],1000)-x;int dz=f_to(c.pz[i],1000)-z;int d=m_isqrt(dx*dx+dz*dz);if(d<4){continue;}o.x.push(x);o.z.push(z);o.ux.push(dx*1024/d);o.uz.push(dz*1024/d);o.d.push(d);o.zone.push(m_max(d*5/2,500));}return o;}
 // How far a wheel is shoved: as the metal at its front, middle or back, whichever moved most. Only drawn so; the physics leaves it on its spring, jammed.
 export P3 shove_(Bodywork dents,int x,int y,int z,int r,int height,int body_y){Pressed_ c=pressed_(dents,height,body_y);P3 best=p3(0,0,0);for(int k=-1;k<=1;k+=1){P3 p=p3(x+k*r,y,z);P3 d=p_sub(c.at(p),p);d=p3(d.x,0,d.z);if(m_len(d)>m_len(best)){best=d;}}return best;}
