@@ -31,32 +31,33 @@ law, from below a slant look finds a perfect mirror, water takes red out of ligh
 
 Two numbers were fitted, both to one group: the ten men of McCabe and others (2015), swimming 25 m as fast as they could. They are how hard a kilogram of pulling muscle
 turns the shoulder, and how much more an arm, hand or foot that is speeding up and turning feels than a steady one (half as much again). How fast the toes go was set so that they travel about
-as far as was measured. How fast the arm would go against nothing is by eye. Drag comes from towing tests and is not fitted.
+as far as was measured. How fast the arm would go against nothing is by eye. Drag comes from towing tests, and how much of it is the bow wave from another study; neither is fitted.
 
 | | Measured | Ours | |
 |---|---|---|---|
-| Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.78 | fitted |
+| Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.79 | fitted |
 | Strokes a minute | 54.6 and 55.2 | 55.0 | fitted |
-| Metres a stroke | 1.96 and 1.98 | 1.94 | fitted |
+| Metres a stroke | 1.96 and 1.98 | 1.95 | fitted |
 | How deep the hand goes | 0.63 to 0.67 m | 0.71 | came out, a little deep |
-| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 6.2 | came out |
+| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 6.3 | came out |
 | Elbow at its most bent | 105 degrees, 111 breathing | 104 | set |
-| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.38 at 1.40 | set; at the large end |
-| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.55, 1.66 | came out |
+| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.38 at 1.45 | set; at the large end |
+| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.57, 1.67 | came out |
 | A man of 1.79 m | 1.70 m/s | 1.77 | came out, 4 per cent fast |
-| What the kick adds | 16.9 to 18.5 per cent | 10.0 | came out, too little |
-| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 217 | came out, a sixth too strong |
-| How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 5 at 0.86, 3 at 0.77, 2 shorter at 0.66 | came out; right way at first, then **wrong**: a slow body sinks too much here |
-| A man of 1.79 m at 1.5 to 1.6 m/s | 2.25 m a stroke | 1.96 | **wrong**: too short |
+| What the kick adds | 16.9 to 18.5 per cent | 9.4 | came out, too little |
+| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 220 | came out, a sixth too strong |
+| How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 6 at 0.87, 4 at 0.80, 2 at 0.70 | came out; right way, too little |
+| How hard floating turns the legs up and the head down | 22 N m at nearly a sprint, 9 to 14 over 200 m | 17 | came out |
+| A man of 1.79 m at 1.5 to 1.6 m/s | 2.25 m a stroke | 1.98 | **wrong**: too short |
 
 Every joint is watched all round the stroke by `lib/possible`: none goes past where it stops or faster than anybody's has been measured to, and no limb goes through another. That found a head turned to breathe too fast
 to be true, and it now starts sooner. Every swimmer is drawn through `lib/doable`.
 
-A woman who has swum for only twenty hours goes 1.07 m/s flat out, though she is taller than the woman above.
+A woman who has swum for only twenty hours goes 1.11 m/s flat out, though she is taller than the woman above.
 
 ## What is not here
 
-- The surface stays flat to the forces: no bow wave, wake or splash pushes on anybody, and near 1.8 m/s real swimmers make waves. The white water in the pictures is laid on where hands and feet break the surface, and there are no bubbles.
+- The bow wave holds a swimmer back, by a rule, but the surface stays flat: no wake or splash is worked out. The white water in the pictures is laid on where hands and feet break the surface, and there are no bubbles.
 - The trunk rolls because the stroke says so, not because the water turns it. Both arms do the same thing half a stroke apart; real swimmers favour a side.
 - Set by eye: how far the hips roll, when the head turns, how deep a breath is, the beginner's wasted hand, bare toes, the swimming cap and the ripples.
 - How the kick is shared between hip and knee is taken from a study of a different kick, with both legs together under water, because we found no figures for this one.
@@ -80,6 +81,8 @@ Found on the web unless it says otherwise. Papers marked "not read in full" were
 | A hand that turns and speeds up feels more than a steady one | [Takagi 2023](https://doi.org/10.1080/14763141.2021.1959946) (not read in full), found through PubMed |
 | What the kick adds | [Homoto 2024](https://doi.org/10.1080/14763141.2024.2424386) (not read in full), found through PubMed |
 | How the pull lengthens from a long swim to a sprint | [Chollet 2000](https://doi.org/10.1055/s-2000-8855) (not read in full), found through PubMed |
+| The bow wave: 12.1 per cent of all that held eight swimmers back at 1.89 m/s | [Wave drag in front crawl swimming](https://ojs.ub.uni-konstanz.de/cpa/article/view/684) |
+| How floating turns the body | [Yanai 2001](https://doi.org/10.1016/s0021-9290%2800%2900186-x) and [Psycharakis and Yanai 2018](https://doi.org/10.1080/02640414.2018.1436188) (neither read in full), found through PubMed |
 | How much of a stroke is pull and push, and how long each stroke is, from seven tenths of top speed to all of it: twenty men in a flume | [Schnitzler, Seifert and Button 2021](https://doi.org/10.3389/fspor.2021.618990) |
 | Hip and knee in a kick, both legs together | [Yamakawa and others 2022](https://doi.org/10.3389/fspor.2022.829618) |
 | Weight of each part of a body | Winter, *Biomechanics and Motor Control of Human Movement* |

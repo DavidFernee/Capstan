@@ -30,7 +30,7 @@ export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int 
     int ticks;int strokes;Rig lies;
     // sums over the stroke in hand, and what the last one came to
     int afloat;int went;int went2;int hips2;int hip_was;int worked;int could;int arms;int legs;int most;int since;int deep;int kicked;int least;int fastest;int tipped;int pulled;
-    int mean;int sway;int hip_sway;int use;int arm_push;int leg_push;int arm_most;int arm_work;int leg_work;int hand_deep;int hand_fast;int lean;int rate_was;
+    int mean;int sway;int hip_sway;int use;int arm_push;int leg_push;int arm_most;int arm_work;int leg_work;int hand_deep;int hand_fast;int lean;int rate_was;int righted;int righting;
     // Carried level at the surface, before the first step.
     void carried(){self.level=true;self.tip=si(9,100);self.y=-si(12,100);}
     int speed(){return self.mean;}
@@ -62,17 +62,19 @@ export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int 
                 if(q.kind!=0){int heavy=f_mul(f_mul(f_mul(q.wide,q.wide),q.long_)*RHO/1000*785,wet);gx-=f_mul(heavy,ax-f_mul(bl,ex));gy-=f_mul(heavy,ay-f_mul(bl,ey));gz-=f_mul(heavy,az-f_mul(bl,ez));}
                 else if(q.bone==1&&vz>0){ // the trunk, meeting the water at a slant, turns it down and is lifted by it: rho A V^2 sin a cos a, as for any slender body, with A the round of the water its width carries
                     int turned=f_mul(f_mul(f_mul(f_mul(q.wide,q.wide)*785/1000*RHO,wet),f_dot(vx,vy,vz,0,ez,-ey)),al);gy-=f_mul(turned,ez);gz+=f_mul(turned,ey);}}
-            q.fx=gx;q.fy=gy;q.fz=gz;fx+=gx;fy+=gy+lift;fz+=gz;floats+=lift;tq+=f_mul(uz/4,(gy+lift)/4)*16-f_mul(uy/4,gz/4)*16;
+            q.fx=gx;q.fy=gy;q.fz=gz;self.righted+=f_mul(uz/4,lift/4)*16/SWIM_HZ;fx+=gx;fy+=gy+lift;fz+=gz;floats+=lift;tq+=f_mul(uz/4,(gy+lift)/4)*16-f_mul(uy/4,gz/4)*16;
             int work=-(f_mul(gx/64,vx-self.vx)+f_mul(gy/64,vy-self.vy)+f_mul(gz/64,vz-self.vz))*64;
             if(q.arm>=0&&q.arm<2){arms+=gz;need+=work;}else if(q.arm>=2){legs+=gz;legwork+=work;}}
         // What the arms could be doing at the speed they are going.
         for(int s=0;s<2;s+=1){int w=self.swing_(s);able_+=self.muscle_(s,w);}
-        fz-=f_mul(self.drag,f_mul(self.vz,f_abs(self.vz))/16)*16;
+        fz-=self.held_back(self.vz);
         // On to the next step. The water the trunk lifts with it is as much again as six tenths of the body.
         if(!self.tied){self.vz+=f_div(fz/64,self.m/64)/SWIM_HZ;}int heavy=self.m*16/10;self.vy+=(f_div(fy/64,heavy/64)-2*self.vy)/SWIM_HZ;self.vx=0;self.afloat=floats;
         self.vtip+=(f_div(tq/16,self.inertia/16)-2*self.vtip)/SWIM_HZ;if(self.level){self.vtip=0;self.vy=0;}self.tip+=self.vtip/SWIM_HZ;self.y+=self.vy/SWIM_HZ;self.z+=self.vz/SWIM_HZ;
         self.oy=self.y-(f_mul(cy,co)+f_mul(cz,si_));self.oz=self.z-(f_mul(cz,co)-f_mul(cy,si_));self.ox=-cx;self.lies=laid_(r,self.tip,self.ox,self.oy,self.oz);
         self.sums_(need,able_,arms,legs,legwork);self.turn+=self.hz*16384/SWIM_HZ;self.phase=(self.turn>>24)&65535;self.ticks+=1;if(self.turn>=(1<<40)){self.turn-=1<<40;self.done_();}}
+    // What the water holds a body back by at a speed, newtons. Most of it grows as the square of the speed. The bow wave grows far faster, and sooner for a shorter body: a ship's rule, by speed squared over length (Froude's).
+    int held_back(int v){int v2=f_mul(v,f_abs(v));int long_=f_div(f_abs(v2),si(self.b.tall*WAVE_AT/1900,1000));int waves=f_mul(f_mul(long_,long_),si(WAVES,1000));return f_mul(f_mul(self.drag,v2/16),F_ONE+waves)*16;}
     // How fast an arm swings about its shoulder, radians a second, while it is pulling: how fast the hand goes across the line from the shoulder.
     int swing_(int s){int t=(self.phase+s*32768)&65535;int enter=(1000-self.c.pull_-self.c.recover)*65536/1000;if(t<enter||t>enter+self.c.pull_*65536/1000){return 0;}Bit_ h=self.l[4+s*6+5];Bit_ u=self.l[4+s*6];int x=h.x-u.x;int y=h.y-u.y;int z=h.z-u.z;int r=f_length(x,y,z);int vx=h.vx-u.vx;int vy=h.vy-u.vy;int vz=h.vz-u.vz;if(r<1000){return 0;}
         int al=f_dot(vx,vy,vz,x,y,z);al=f_div(al,r);int v2=f_dot(vx,vy,vz,vx,vy,vz)-f_mul(al,al);return f_div(f_root(f_most(v2,0))*8192,r);}
@@ -86,7 +88,7 @@ export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int 
         for(int s=0;s<2;s+=1){Bit_ h=self.l[4+s*6+5];self.deep=f_least(self.deep,h.y);self.most=f_most(self.most,h.fz+self.l[4+s*6+4].fz);if(h.y< -si(1,10)){self.fastest=f_most(self.fastest,-h.vz);}}}
     // A stroke is over: what it came to, and whether to go faster.
     void done_(){int t=si(self.since,SWIM_HZ);self.strokes+=1;self.mean=f_div(self.went,t);int sq=f_div(self.went2,t)-f_mul(self.mean,self.mean);self.sway=f_div(f_root(f_most(sq,0))*8192,f_most(self.mean,1));int hq=f_div(self.hips2,t)-f_mul(self.mean,self.mean);self.hip_sway=f_div(f_root(f_most(hq,0))*8192,f_most(self.mean,1));self.use=f_div(self.worked/8,f_most(self.could/8,1));
-        self.arm_push=f_div(self.arms,t);self.leg_push=f_div(self.legs,t);self.arm_work=f_div(self.worked/8,t)*8;self.leg_work=f_div(self.kicked/8,t)*8;self.arm_most=self.most;self.hand_deep=-self.deep;self.hand_fast=self.fastest;self.lean=f_div(self.tipped,t);self.rate_was=f_div(F_ONE,t);
+        self.arm_push=f_div(self.arms,t);self.leg_push=f_div(self.legs,t);self.arm_work=f_div(self.worked/8,t)*8;self.leg_work=f_div(self.kicked/8,t)*8;self.arm_most=self.most;self.hand_deep=-self.deep;self.hand_fast=self.fastest;self.lean=f_div(self.tipped,t);self.rate_was=f_div(F_ONE,t);self.righting=-f_div(self.righted,t);self.righted=0;
         self.went=0;self.went2=0;self.hips2=0;self.worked=0;self.could=0;self.arms=0;self.legs=0;self.kicked=0;self.most=0;self.deep=0;self.fastest=0;self.tipped=0;self.since=0;
         int by=f_most(f_least((si(self.asked,1000)-self.use)/2,si(8,100)),-si(8,100));self.hz+=f_mul(self.hz,by);self.hz=f_most(f_least(self.hz,si(13,10)),si(25,100));self.kicks_();}
     // Legs that beat faster beat smaller, for they can only push so hard.
@@ -95,8 +97,8 @@ export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int 
     void settles(){for(int i=0;i<40;i+=1){int was=self.mean;int n=self.strokes;while(self.strokes==n){self.step();}if(i>10&&f_abs(self.mean-was)<si(2,1000)&&f_abs(self.use-si(self.asked,1000))<si(1,100)){return;}}}
     Rig rig(){return self.lies;}
 }
-// How fast the toes go at their fastest, mm a second: what makes them travel as far as was measured (McCabe and Sanders 2012: 0.30 to 0.36 m).
-const int TOE_FASTEST=2800;
+// How fast the toes go at their fastest, mm a second: set so that at a distance pace they travel nearly as far as was measured (McCabe and Sanders 2012: 0.30 to 0.36 m), at the large end so that the kick adds what it can.
+const int TOE_FASTEST=2850;
 // Fitted, all by one group of men (README, "What was set and what came out"): how hard a kilogram of pulling muscle turns the shoulder, newton metres; and how fast the arm would go with nothing to push, radians a second, hundredths for each tenth of quickness.
 const int PULLS_WITH=1900;const int SWING_MOST=18;const int GRIPS=150;const int BREATH_IN=250;            // ms the breath in takes
 // Noise of a place kept to a 32nd of a mm is not let through as a jerk.
@@ -117,8 +119,10 @@ export Swum swum(Able p,Crawl c,Effort e){Physique b=p.body();int g=p.grams();in
     for(int s=0;s<2;s+=1){for(int k=0;k<2;k+=1){l.push(bit_(g,14,1070,dense,4+s,arm*(1+2*k)/4,0,95-k*8,arm/64,1,s));}for(int k=0;k<2;k+=1){l.push(bit_(g,8,1130,dense,6+s,fore*(1+2*k)/4,0,82-k*20,fore/64,1,s));}int hand=h*54/1000;for(int k=0;k<2;k+=1){l.push(bit_(g,3,1160,dense,8+s,hand*(1+2*k)/2,0,86-k*4,hand/32,2,s));}}
     for(int s=0;s<2;s+=1){for(int k=0;k<2;k+=1){l.push(bit_(g,50,1050,dense,10+s,leg*(1+2*k)/4,0,155-k*35,leg/64,1,2+s));}for(int k=0;k<2;k+=1){l.push(bit_(g,23,1090,dense,12+s,shank*(1+2*k)/4,0,105-k*30,shank/64,1,2+s));}l.push(bit_(g,15,1100,dense,14+s,0,h*55/1000,88,h*130/32000,3,2+s));}
     int m=0;for(int i=0;i<l.len();i+=1){Bit_ q=l[i];q.wide=f_mul(q.wide,si(b.tall,1800));q.thick=f_mul(q.thick,si(b.tall,1800));if(q.kind==0&&i>0){q.thick=q.thick*77/100;}m+=q.kg;}
-    Swum w=new Swum{p:p,b:b,c:c,asked:e.thousandths(),l:l,m:m,drag:drag_of_(g,b.tall),inertia:f_mul(m,f_mul(si(b.tall,1000),si(b.tall,1000)))*85/1000,lungs:lungs_of(b),phase:0,turn:0,hz:si(70,100),vx:0,vy:0,vz:si(14,10),y:-si(9,100),z:0,tip:0,tipping:0,vtip:0,cy:0,cz:0,ox:0,oy:0,oz:0,tied:false,level:false,ticks:0,strokes:0,lies:rigged(b,standing_pose()),went:0,went2:0,hips2:0,hip_was:0,worked:0,could:0,arms:0,legs:0,most:0,since:0,deep:0,kicked:0,least:0,fastest:0,tipped:0,pulled:0,mean:0,sway:0,hip_sway:0,use:0,arm_push:0,leg_push:0,arm_most:0,arm_work:0,leg_work:0,hand_deep:0,hand_fast:0,lean:0,rate_was:si(70,100),afloat:0};w.kicks_();return w;}
+    Swum w=new Swum{p:p,b:b,c:c,asked:e.thousandths(),l:l,m:m,drag:drag_of_(g,b.tall),inertia:f_mul(m,f_mul(si(b.tall,1000),si(b.tall,1000)))*85/1000,lungs:lungs_of(b),phase:0,turn:0,hz:si(70,100),vx:0,vy:0,vz:si(14,10),y:-si(9,100),z:0,tip:0,tipping:0,vtip:0,cy:0,cz:0,ox:0,oy:0,oz:0,tied:false,level:false,ticks:0,strokes:0,lies:rigged(b,standing_pose()),went:0,went2:0,hips2:0,hip_was:0,worked:0,could:0,arms:0,legs:0,most:0,since:0,deep:0,kicked:0,least:0,fastest:0,tipped:0,pulled:0,mean:0,sway:0,hip_sway:0,use:0,arm_push:0,leg_push:0,arm_most:0,arm_work:0,leg_work:0,hand_deep:0,hand_fast:0,lean:0,rate_was:si(70,100),afloat:0,righted:0,righting:0};w.kicks_();return w;}
 const int SLIPS=60;                                       // degrees a beginner's hand is turned off its best; by eye
-// Drag of a straight body, newtons at one metre a second: 24.6 for men of 83.6 kg and 1.89 m, towed (README). Others' goes by the area they show from in front, which goes by their weight over their height.
-int drag_of_(int grams,int tall){return si(24600*(grams/100)/836*1890/tall,1000);}
+// The bow wave: 12.1 per cent of all that held eight fast swimmers back at 1.89 m/s (README), so 138 thousandths of the rest; 3572 is that speed squared. That it grows with the square of Froude's number, on top of the rest, is our choice.
+const int WAVES=138;const int WAVE_AT=3572;
+// Drag of a straight body without its wave, newtons at one metre a second: 22.1 for men of 83.6 kg and 1.89 m, which with the wave is the 24.6 that towing found over 1.0 to 2.2 m/s (README). Others' goes by the area they show from in front, which goes by their weight over their height.
+int drag_of_(int grams,int tall){return si(22100*(grams/100)/836*1890/tall,1000);}
 Bit_ bit_(int grams,int share,int dense,int whole,int bone,int down,int ahead,int wide,int long_,int kind,int arm){int kg=si(grams/100*share,10000);return new Bit_{bone:bone,down:down,ahead:ahead,kg:kg,litres:f_over(kg,dense*whole/1055),wide:si(wide,1000),thick:si(wide,1000),long_:si(long_,1000),kind:kind,arm:arm,x:0,y:0,z:0,vx:0,vy:0,vz:0,known:false,fx:0,fy:0,fz:0,bx:0,by:0,bz:0};}
