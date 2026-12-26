@@ -13,6 +13,7 @@ ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/
 # Trains into trains, cars and buffers, live.
 PILEUP="$N/lib/crumple.cap $N/lib/pileup.cap"
 ORCHESTRA="$N/lib/orchestra/player.cap $N/lib/orchestra/strings.cap $N/lib/orchestra/reeds.cap $N/lib/orchestra/hall.cap"
+PIANO="$ORCHESTRA $N/lib/orchestra/piano.cap"
 # The clarinet player's lungs, the same as every Keel body's.
 LUNGS="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap research/keel-athletes/lib/lungs.cap $N/lib/orchestra/winded.cap"
 CHURCH="$N/lib/orchestra/player.cap $N/lib/church.cap"

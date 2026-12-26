@@ -146,6 +146,24 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 - The strings in this library before 26 December 2026 lacked a factor of pi in the string's shape under the bow, which made their tone wrong.
 - The hall is a plain box. Balconies, seats and people are only in the times to fade that it is given.
 
+# A piano
+
+`lib/orchestra/piano.cap`, a grand and an upright; `piano_sound` plays a file of what the fingers and feet do, and `check_piano.sh` holds what must always be so. Nothing is recorded. It began as `wire.cap` in `research/keel-hands`, whose string and hammer figures it keeps.
+
+| Part | How | From |
+|---|---|---|
+| Hammer | Felt, force = K x^p, thrown at five times the speed of the key's front (supposed), so a harder press is louder and brighter | Chaigne and Askenfelt's hammers for C2, C4 and C7, in [Bank and others 2003](https://home.mit.bme.hu/~bank/publist/jasp03.pdf) and [Euphonics 12.2](https://euphonics.org/11-2-hitting-strings-the-piano-and-its-relatives/) |
+| Strings | One, two or three to a note, each as all its swings up to 12,000 a second, stiff, and a little out of tune with each other | [Bensa and others 2003](https://core.ac.uk/download/28975049.pdf), table I. What a string loses without its board, and the lengths of the lowest, are ours |
+| Bridge | The strings' only meeting place, so a note falls fast and then slowly, and an open string answers others | the way of it: Weinreich, "Coupled piano strings", 1977; how easily the bridge gives is set so that notes die as Bensa's did |
+| Dampers | Felt an eighth of the way along, lifted by the key or the right pedal, lightly touching at half pedal; none on the top nineteen notes | how fast they stop a note is **set from real releases** |
+| Left pedal, grand | Hammers shift across: past six tenths they miss one string of three; the felt they use is up to half as hard | half is ours |
+| Left pedal, upright | Hammers start nearer, and arrive at up to 26% less speed | 26% is ours |
+| Board, and the knock of the key | Some 280 swings drawn by lot; how loud by pitch is **fitted to real pianos** | ours |
+
+Held beside a Steinway B and a Knight upright (both [VCSL](https://github.com/sgossner/VCSL), CC0; a yardstick only), nine notes from the lowest C to the C of 2,093 Hz, struck hard: in each octave band from 60 to 5,600 a second the middle difference is 6 dB or less for the grand and 3 for the upright. Our keys ran at 0.64 metres a second; how fast theirs went is not known. A key struck 4.6 times as fast is 14 or 15 dB louder.
+
+**Not right yet.** On the grand, two F sharps are far too bright and die too fast, by the luck of the lot, and the grand is dull above 6,000. The highest C dies about twice as fast as real ones. The upright's low notes are thin. Strings swing up and down only; a real one also turns sideways and stretches, which is part of a bass note's growl. The top strings answer less than they might. It is not fast enough for a live game: a chord with the pedal down takes two to three times as long to work out as it lasts.
+
 # An umpire's whistle
 
 `lib/whistle.cap`. The breath makes a jet, the jet swings in and out of the chamber across a sharp edge, the air in the chamber answers, and a cork pea is flung round and gets in the way. The breath is the player's own, from the lungs every Keel body has. No recording is in the sound, and nobody sets the loudness or the trill. `whistle_sound` blows seven times, in the open or in a sports hall; `check_whistle.sh` holds what must always be so.
