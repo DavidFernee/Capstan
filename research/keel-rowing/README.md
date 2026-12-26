@@ -7,7 +7,7 @@ the crew's own weight moves up and down the slide. Nothing sets her speed.
 
 - `lib/shell`: the boats and the rowing machine. `lib/seated`: a person's body sitting in one, from the catch to the finish. `lib/stroke`: the pull, the blades and the water, a thousandth of a second at a time.
 - `lib/rowers`, `lib/kit`: sixteen invented people from Keel's shared bodies, a different one in every seat, in one-piece suits of our own colours. No club's name, crest, colours or rowers. Their builds are held to a national team's tape measurements
-  (`programs/builds`, 47 heavyweights, <https://www.frontiersin.org/articles/10.3389/fspor.2023.1115336>): arms, thighs and calves come within 5 in 100, and the shared body's chest is still 18 to 30 in 100 too big round. No thickness of the lats was found, so ours are taken with the rest of the back.
+  (`programs/builds`, 47 heavyweights, <https://www.frontiersin.org/articles/10.3389/fspor.2023.1115336>): arms, thighs and calves come within 5 in 100, and the shared body's chest is still 15 to 27 in 100 too big round. No thickness of the lats was found, so ours are taken with the rest of the back; they stand out as the arms pull (keel-athletes `lib/swell`), by an amount set by eye.
 - `lib/boathouses`, `lib/university`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
 
 ## The water
