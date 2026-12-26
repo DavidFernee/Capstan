@@ -56,11 +56,12 @@ LOWERING = "verification/ccam_lowering_m.cap"
 REST = ["build/ccam_modules.cap", "build/ccam_pins.cap", "tools/ccam_m_eval.cap"]
 GENERATED = 80
 MIN_CORPUS_STRINGS = 1
-# tests/accept and tests/runtime today: 27 programs stop at a scalar trap the build reports with a
+# tests/accept and tests/runtime today: 28 programs stop at a scalar trap the build reports with a
 # message the evaluator does not give yet (integer overflow, division by zero, recursion depth), and
 # 3 at main's status check, whose message the evaluator gives without the line. (Before step 2.10
-# lowered output these were 12 and 2, of the few programs that do not print.)
-EXPECTED_ALLOWANCES = (27, 3)
+# lowered output these were 12 and 2, of the few programs that do not print; and 27 before step 2.12
+# lowered policies, with tests/runtime/range_call_from_policy.cap.)
+EXPECTED_ALLOWANCES = (28, 3)
 # Programs that end where the memory of a real run does (their CAPSTAN_MAX_HEAP): the evaluator counts
 # abstract bytes and stops at its own limits (CCAM-V02-MIGRATION-PLAN.md, step 2.4).
 OWN_LIMITS = ("tests/runtime/heap_limit.cap", "tests/runtime/list_filled_limit_at.cap")

@@ -185,7 +185,12 @@ method unless marked `take`): a borrowed linear parameter may be read and lent o
 released, stored, overwritten or opened (`linear_borrowed_released`, CWE-1341), and it is not
 released at the return; at a call, an argument in a borrowed position must be held and not
 open, stays with the caller, and may not also be moved by the same call (`linear_borrow_conflict`).
-SPEC's `h.f.method()` is lowered by moving `h.f` out, lending it, and putting it back. `Secret`
+SPEC's `h.f.method()` is lowered by moving `h.f` out, lending it, and putting it back, where the
+function holds `h` and is of its module. Elsewhere, where `h` is itself borrowed or is a linear
+struct of another module, `get_field` **lends** the field (step 2.15): the register holds it for the
+next instruction alone, which must read a field of it or pass it in a borrowed position, and may not
+also take `h` (`linear_borrow_conflict`). A `get_field` there that is followed by anything else is a
+move, refused as before (`linear_borrowed_released`, `private_field`). `Secret`
 and host authorities as Move values arrive with A10 (SPEC: "Move is not yet checked").
 
 **A path that stops holds nothing to release** (review of #1136, L1). A linear value still held

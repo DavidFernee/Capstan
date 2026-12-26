@@ -84,6 +84,36 @@ def roles(call):
 
 
 PROGRAMS = {
+    "linear_values": main_of("""    Obj o = new Obj{count: 0, most: 0};
+    Ref? none_yet = none;
+    if (let r = none_yet) { put(r); return 1; }
+    for (int i = 0; i < 5; i += 1) {
+        match (try_get(o, i)) {
+            case Ok(r) {
+                if (r.count() > 1) { put(r); break; }
+                Ref moved = pass(r);
+                put(moved);
+            }
+            case Err(why) { println(why); }
+        }
+    }
+    Pair p = new Pair{a: get(o), b: none, id: 4};
+    p = swap(p, get(o));
+    int seen = p.both() * 10 + p.a.count();
+    Ref a = p.a;
+    put(a);
+    if (let b = p.b) { put(b); seen += 100; }
+    destroy(p);
+    return seen + o.count + o.most;""", """struct Obj { int count; int most; }
+linear struct Ref { Obj obj; int count() { return self.obj.count; } }
+linear struct Pair { Ref a; Ref? b; int id; int both() { return self.a.count() + self.a.obj.most + self.id; } }
+enum Result<T, E> { Ok(T value), Err(E error) }
+Ref get(Obj o) { o.count += 1; if (o.count > o.most) { o.most = o.count; } return new Ref{obj: o}; }
+void put(Ref r) { r.obj.count -= 1; destroy(r); }
+T pass<T>(T x) { T y = x; return y; }
+Result<Ref, string> try_get(Obj o, int i) { if (i % 2 == 1) { return Result<Ref, string>.Err($"busy {i}"); } return Result.Ok(get(o)); }
+Pair swap(Pair p, Ref with) { Ref old = p.a; p.a = with; if (let b = p.b) { put(b); } p.b = old; return p; }
+"""),
     "grant_every_kind": roles('f(g, u, S.D(T.Y(4), true), 5, true, "x", u, l)'),
     "grant_other_object": roles('f(g, w, S.D(T.Y(4), true), 5, true, "x", u, l)'),
     "grant_other_variant": roles('f(g, u, S.C, 5, true, "x", u, l)'),
@@ -697,6 +727,65 @@ int main() {
 # Programs of two files: main.cap imports other.cap. The driver takes no imports, so it is given both
 # files, with the import (always line 1) taken out.
 MODULES = {
+    "linear": ("""import "other.cap";
+enum Got { One(Out out, int k), Two(In a, In b), Nothing(string why) }
+Got pick(Log g, int k) {
+    if (k == 0) { return Got.Nothing("none"); }
+    if (k == 1) { return Got.One(make(g, 5), 7); }
+    return Got.Two(make_in(g, 1), make_in(g, 2));
+}
+int use(Log g, int k) {
+    Out o = make(g, k);
+    int n = o.mid.in.show(k) + o.mid.in.id + o.mid.both() + o.deep() + o.mid.in.with(make_in(g, 8));
+    while (n > 100) {
+        In? x = none;
+        if (n % 2 == 0) { n -= 40; }
+        if (let y = x) { end_in(y); }
+        if (n > 5000) { end(o); return n; }
+        In z = make_in(g, n);
+        n = n / 2;
+        if (n % 3 == 0) { end_in(z); continue; }
+        end_in(z);
+    }
+    if (n < 50) { end(o); return n; }
+    end(o);
+    return -n;
+}
+int main() {
+    Log g = new Log{text: ""};
+    for (int k = 0; k < 4; k += 1) {
+        match (pick(g, k)) {
+            case One(o, k2) { g.text += int_to_str(k2 + o.id); end(o); }
+            case Two(a, b) { end_in(b); g.text += int_to_str(a.id); end_in(a); }
+            case Nothing(why) { g.text += why; }
+        }
+    }
+    println(int_to_str(use(g, 2)) + " " + int_to_str(use(g, 5)));
+    println(g.text);
+    return 0;
+}
+""", """export struct Log { string text; }
+export linear struct In { Log log; int id; int show(int k) { self.log.text += "s" + int_to_str(self.id * k); return self.id + k; } int with(In other) { int n = self.id * 10 + other.id; end_in(other); return n; } }
+export linear struct Mid { In in; In? more; int id; int both() { return self.in.show(2) * self.in.id; } }
+export linear struct Out { Mid mid; int id; int deep() { return self.mid.in.show(3) + self.mid.both() + self.mid.in.id; } }
+export In make_in(Log g, int id) { g.text += "+"; return new In{log: g, id: id}; }
+export void end_in(In i) { i.log.text += "-"; destroy(i); }
+export Out make(Log g, int id) {
+    if (id > 3) { return new Out{mid: new Mid{in: make_in(g, id), more: make_in(g, id + 1), id: id}, id: id}; }
+    return new Out{mid: new Mid{in: make_in(g, id), more: none, id: id}, id: id};
+}
+export void end(Out o) {
+    int before = o.mid.in.show(o.mid.in.id) + o.mid.in.with(make_in(o.mid.in.log, 9)) + o.mid.id;
+    Mid m = o.mid;
+    int n = m.in.id + before;
+    In i = m.in;
+    i.log.text += int_to_str(n);
+    if (let s = m.more) { s.log.text += "m"; end_in(s); } else { i.log.text += "n"; }
+    destroy(m);
+    end_in(i);
+    destroy(o);
+}
+"""),
     "policy": ("""import "other.cap";
 int main() {
     Doc d = make(4);
@@ -788,6 +877,9 @@ MUTANTS = [
     ("a limit of a line that is not checked", "int max = CCAM_LOWER_M_INPUT_MAX;", "int max = CCAM_LOWER_M_BYTES_MAX;"),
     ("a grant for another object reported as another value", "if (of.k == TY_STRUCT) { message = CCAM_LOWER_M_MSG_GRANT_ROLE; }", ""),
     ("a grant whose first value is not compared", "        for (int k = 1; k < f.n; k += 1) {\n            // Its second form", "        for (int k = 2; k < f.n; k += 1) {\n            // Its second form"),
+    ("a linear value whose end is left out", '            if (v >= 0) { ccam_lower_m_emit(l, ccam_m_op1("destroy", v)); }\n', ""),
+    ("a receiver that is taken and not borrowed", "        made.borrowed = borrowed;\n", ""),
+    ("a field that is lent and not put back", "    ccam_lower_m_give_back(l, back);\n    return dst;\n", "    return dst;\n"),
     ("true and false swapped", "ccam_m_branch(b, yes, no)", "ccam_m_branch(b, no, yes)"),
     ("a status and a character of 256 let through", "ccam_lower_m_check_upto(l, v, 255, diag);", "ccam_lower_m_check_upto(l, v, 256, diag);"),
 ]
@@ -1183,7 +1275,7 @@ def main():
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.12 and 2.14): %d programs written for a rule each, %d that read input (%d runs), %d of two modules and %d generated ones"
+        print("pass  v0.2-M data (steps 2.4 to 2.12, 2.14 and 2.15): %d programs written for a rule each, %d that read input (%d runs), %d of two modules and %d generated ones"
               " (%d over maps, %d that print, %d over input; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
               % (written, len(READING), len(programs) - written, len(modules), len(generated), len(maps), len(printing), len(labelled), ends["exit"], ends["check"], seed))
 

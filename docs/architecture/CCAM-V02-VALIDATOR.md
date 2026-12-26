@@ -289,7 +289,9 @@ The profile's rules, with the reading taken where the text needs one:
   state, borrowed. Moving a field out opens the record; it is put back by `set_field`; `destroy`
   needs every linear field out; a borrowed parameter is read and lent, never consumed. Errors
   `linear_record_open`, `linear_borrowed_released` (CWE-1341), `linear_borrow_conflict`,
-  `invalid_borrowed`. Vectors: `verification/ccam_m_g2_linear_b_tests.cap`.
+  `invalid_borrowed`. A linear field of a borrowed record, or of another module's linear struct, is
+  lent for one instruction (`ccam_m_lin_lends`, step 2.15): a fifth state, which names the lender and
+  ends after the instruction. Vectors: `verification/ccam_m_g2_linear_b_tests.cap`.
 - **Sink types** (G2-6 part a; profile §3a): a `sink` record is opaque, of a known kind
   (`CSource`, `CChunk`, `Url`, `RelPath`, `PathName`, `NetAddress`, `Arg`), deeply immutable
   (review of #1135, S1: `int`, `bool`, byte strings, or references to same-module records that

@@ -261,6 +261,8 @@ struct CCAMMLower {
     List<int> caps;               // the registers of its capabilities (CCAM_LOWER_M_CAPS), or -1
     List<int> taken;              // in the pinned program: the registers taken, in order,
     Map<List<int>> free;          // and by type, those that no later statement reads (ccam_lower_m_release)
+    string module;                // the function's module, and the registers of linear values that it borrows
+    List<int> borrowed;           // (ccam_lower_m_lend)
 }
 
 // The descriptor name of a source type's name. A name the checker made (a generic instance
@@ -1424,8 +1426,16 @@ int ccam_lower_m_call(CCAMMLower l, Node e) {
         return -1;
     }
     List<int> args = new List<int>();
+    // A method borrows h.f where it stands: that is read last, just before the call, which changes nothing, as no
+    // argument can replace a linear field.
+    bool lends = false;
+    if (callee.n > 0) { lends = ccam_lower_m_borrows(l.shared, callee, 0) && ccam_lower_m_lent_field(l.shared, e.kids[0]); }
     for (int i = 0; i < e.kids.len(); i += 1) {
         string want = ccam_lower_m_type(l.shared, ty_of(callee.kids[i]));
+        if (lends && i == 0) {
+            args.push(-1);
+            continue;
+        }
         int a = ccam_lower_m_coerced(l, e.kids[i], want);
         if (a < 0) { return -1; }
         if (want == "" || l.types[a] != want) {
@@ -1457,7 +1467,13 @@ int ccam_lower_m_call(CCAMMLower l, Node e) {
         ccam_lower_m_err(l, "call_result_type_mismatch");
         return -1;
     }
+    List<int> back = new List<int>();
+    if (lends) {
+        args[0] = ccam_lower_m_lend(l, e.kids[0], back);
+        if (args[0] < 0) { return -1; }
+    }
     ccam_lower_m_emit(l, ccam_m_call(dst, has_dst, callee.s, args));
+    ccam_lower_m_give_back(l, back);
     return dst;
 }
 
@@ -2275,6 +2291,8 @@ void ccam_lower_m_match(CCAMMLower l, Node st) {
                     if (x < 0) { return; }
                     ccam_lower_m_emit(l, ccam_m_get_field(x, cases.members[at], b));
                 }
+                // The variant's record ends once what it carried is out.
+                if (ccam_lower_m_linear_variant(l.shared, d.kids[at])) { ccam_lower_m_emit(l, ccam_m_op1("destroy", cases.members[at])); }
             }
             ccam_lower_m_stmt(l, body);
             ccam_lower_m_goto(l, done);
@@ -2351,6 +2369,8 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
             ccam_lower_m_err(l, "local_type_mismatch");
             return -1;
         }
+        // There is one of a linear value: it is taken, or looked at, where it is.
+        if (ccam_lower_m_linear(l.shared, ty_of(e), new Map<bool>())) { return index; }
         // A read is a value, not an alias: later operands cannot change what it observed.
         int snapshot = ccam_lower_m_reg(l, type);
         if (snapshot < 0) { return -1; }
@@ -2394,9 +2414,13 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     }
     if (e.k == N_GETF) {
         int field = ccam_lower_m_field(l, e);
-        int obj = ccam_lower_m_expr(l, e.kids[0]);
+        List<int> back = new List<int>();
+        int obj = -1;
+        if (ccam_lower_m_lent_field(l.shared, e.kids[0])) { obj = ccam_lower_m_lend(l, e.kids[0], back); } else { obj = ccam_lower_m_expr(l, e.kids[0]); }
         if (field < 0 || obj < 0) { return -1; }
-        return ccam_lower_m_get(l, obj, field, type);
+        int value = ccam_lower_m_get(l, obj, field, type);
+        ccam_lower_m_give_back(l, back);
+        return value;
     }
     if (e.k == N_INDEX) { return ccam_lower_m_index(l, e); }
     if (e.k == N_AUTHORIZE) { return ccam_lower_m_authorize(l, e); }
@@ -2533,6 +2557,12 @@ void ccam_lower_m_stmt(CCAMMLower l, Node st) {
 
 void ccam_lower_m_stmt_at(CCAMMLower l, Node st) {
     if (st.k == N_BLOCK) {
+        // What the checker leaves of destroy(v).
+        if (st.kids.len() == 0 && st.binding_id > 0) {
+            int v = ccam_lower_m_local(l, st);
+            if (v >= 0) { ccam_lower_m_emit(l, ccam_m_op1("destroy", v)); }
+            return;
+        }
         for (int i = 0; i < st.kids.len(); i += 1) {
             int mark = l.taken.len();
             ccam_lower_m_stmt(l, st.kids[i]);
@@ -2690,7 +2720,7 @@ CCAMMLower ccam_lower_m_new(CCAMMLowerShared shared, List<Node> source_functions
         binding_registers: new Map<int>(), types: new List<string>(), instrs: new List<CCAMMInstr>(),
         loops: new List<CCAMMLowerLoop>(), loop_depth: 0, depth: 0, error: "", ret: ret, labels: new List<int>(),
         fixed_text: new Map<int>(), caps: new List<int>(CCAM_LOWER_M_CAPS.len(), -1),
-        taken: new List<int>(), free: new Map<List<int>>()
+        taken: new List<int>(), free: new Map<List<int>>(), module: "", borrowed: new List<int>()
     };
 }
 
@@ -3953,6 +3983,85 @@ string ccam_lower_m_c_functions(CCAMMLowerShared sh) {
     return ccam_lower_m_c_end(joined, "join", 2, CCAM_LOWER_M_C);
 }
 
+// ---- Linear structs (step 2.15) ----
+//
+// A `linear struct` is a linear record, and so is the record of a variant that carries a linear value. The
+// validator proves again that each is released exactly once on every path (CWE-772, CWE-1341, CWE-672): a move,
+// a call, a match and destroy() are the same instructions as in the source.
+
+// Whether a value of type t is one, or holds one: the source checker's is_linear, with an optional one's.
+bool ccam_lower_m_linear(CCAMMLowerShared sh, Type t, Map<bool> seen) {
+    if (t.k == TY_OPT) { return ccam_lower_m_linear(sh, t.args[0], seen); }
+    if (t.k == TY_STRUCT) {
+        if (let d = sh.structs.get(t.name)) { return d.n == 1; }
+    }
+    if (t.k == TY_ENUM && !seen.has(t.name)) {
+        seen.set(t.name, true);
+        if (let d = sh.enums.get(t.name)) {
+            for (int v = 0; v < d.kids.len(); v += 1) {
+                for (int f = 0; f < d.kids[v].kids.len(); f += 1) {
+                    if (ccam_lower_m_linear(sh, ty_of(d.kids[v].kids[f]), seen)) { return true; }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool ccam_lower_m_linear_variant(CCAMMLowerShared sh, Node variant) {
+    for (int f = 0; f < variant.kids.len(); f += 1) {
+        if (ccam_lower_m_linear(sh, ty_of(variant.kids[f]), new Map<bool>())) { return true; }
+    }
+    return false;
+}
+
+// Whether function f borrows its parameter p and does not take it: a method its receiver, an interface's method
+// too unless it says `take`, and a policy everything (the source checker's lin_is_method).
+bool ccam_lower_m_borrows(CCAMMLowerShared sh, Node f, int p) {
+    if (!ccam_lower_m_linear(sh, ty_of(f.kids[p]), new Map<bool>())) { return false; }
+    if (f.k == N_POLICY) { return true; }
+    if (p != 0) { return false; }
+    if (f.s.len() > 6) { if (f.s.slice(0, 6) == "$impl$") { return f.kids[0].s3 != "take"; } }
+    List<string> names = sh.structs.keys();
+    for (int i = 0; i < names.len(); i += 1) {
+        int n = names[i].len() + 2;
+        if (f.s.len() > n) { if (f.s.slice(0, n) == names[i] + "__") { return true; } }
+    }
+    return false;
+}
+
+// Whether e is h.f for a linear field f.
+bool ccam_lower_m_lent_field(CCAMMLowerShared sh, Node e) {
+    return e.k == N_GETF && ccam_lower_m_linear(sh, ty_of(e), new Map<bool>());
+}
+
+// The linear field e (h.f, h.a.f), only to be looked at by the next instruction. Where this function may take h
+// apart, the field is moved out, and `back` (record, field, value) says how it is put in again
+// (ccam_lower_m_give_back); elsewhere the record lends it (the validator's ccam_m_lin_lends).
+int ccam_lower_m_lend(CCAMMLower l, Node e, List<int> back) {
+    int field = ccam_lower_m_field(l, e);
+    int obj = -1;
+    if (ccam_lower_m_lent_field(l.shared, e.kids[0])) { obj = ccam_lower_m_lend(l, e.kids[0], back); } else { obj = ccam_lower_m_expr(l, e.kids[0]); }
+    if (field < 0 || obj < 0) { return -1; }
+    bool lent = false;
+    for (int i = 0; i < l.borrowed.len(); i += 1) { if (l.borrowed[i] == obj) { lent = true; } }
+    if (let d = l.shared.structs.get(ty_of(e.kids[0]).name)) { if (ccam_lower_m_home(l.shared, d) != l.module) { lent = true; } }
+    int v = ccam_lower_m_get(l, obj, field, ccam_lower_m_type(l.shared, ty_of(e)));
+    if (v < 0) { return -1; }
+    if (lent) {
+        l.borrowed.push(v);
+    } else {
+        back.push(obj);
+        back.push(field);
+        back.push(v);
+    }
+    return v;
+}
+
+void ccam_lower_m_give_back(CCAMMLower l, List<int> back) {
+    for (int i = back.len() - 3; i >= 0; i -= 3) { ccam_lower_m_emit(l, ccam_m_set_field(back[i], back[i + 1], back[i + 2])); }
+}
+
 // ---- Declarations ----
 
 // Adds the descriptors of a struct or an enum; the error, or "".
@@ -3967,6 +4076,7 @@ string ccam_lower_m_declare(CCAMMLowerShared sh, Node d) {
         r.exported = exported;
         if (d.s3 == "opaque") { r.attributes.push("opaque"); }
         if (d.s2 == "sensitive") { r.attributes.push("sensitive"); }
+        if (d.n == 1) { r.attributes.push("linear"); }
         for (int f = 0; f < d.kids.len(); f += 1) {
             string type = ccam_lower_m_type(sh, ty_of(d.kids[f]));
             if (type == "") { return "unsupported_field_type"; }
@@ -3984,6 +4094,7 @@ string ccam_lower_m_declare(CCAMMLowerShared sh, Node d) {
         r.exported = exported;
         r.attributes.push("variant");
         if (d.s3 == "opaque") { r.attributes.push("opaque"); }
+        if (ccam_lower_m_linear_variant(sh, d.kids[v])) { r.attributes.push("linear"); }
         for (int f = 0; f < d.kids[v].kids.len(); f += 1) {
             string type = ccam_lower_m_type(sh, ty_of(d.kids[v].kids[f]));
             if (type == "") { return "unsupported_payload_type"; }
@@ -4002,8 +4113,7 @@ string ccam_lower_m_declare(CCAMMLowerShared sh, Node d) {
 
 // What a struct's declaration asks for that a later step lowers, or "".
 string ccam_lower_m_gated_struct(Node d) {
-    if (d.n == 1) { return "gated: linear structs (step 2.15)"; }
-    if (d.n != 0) { return "gated: lockable structs (concurrency)"; }
+    if (d.n != 0 && d.n != 1) { return "gated: lockable structs (concurrency)"; }
     return "";
 }
 
@@ -4146,8 +4256,13 @@ export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations
                 ccam_lower_m_err(l, "unsupported_parameter_type");
                 break;
             }
-            if (ccam_lower_m_bind(l, sf.kids[p], type) < 0) { break; }
+            int at = ccam_lower_m_bind(l, sf.kids[p], type);
+            if (at < 0) { break; }
+            if (ccam_lower_m_borrows(shared, sf, p)) { l.borrowed.push(at); }
         }
+        l.module = ccam_lower_m_home(shared, sf);
+        List<int> borrowed = new List<int>();
+        for (int b = 0; b < l.borrowed.len(); b += 1) { borrowed.push(l.borrowed[b]); }
         if (let needs = shared.authorities.get(sf.s)) { ccam_lower_m_take(l, sf, needs); }
         int params = l.types.len();
         if (l.error == "" && sf.k == N_FN && sf.s2 != "") { ccam_lower_m_prologue(l, sf); }
@@ -4158,6 +4273,7 @@ export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations
         ccam_lower_m_finish(l, sf.s, params, ret, module, ccam_lower_m_exported(shared, sf));
         if (l.error != "") { return ccam_lower_m_fail(l.error); }
         CCAMMFunction made = program.functions[program.functions.len() - 1];
+        made.borrowed = borrowed;
         if (sf.k == N_POLICY) {
             made.role = "policy";
         } else if (sf.s2 != "") {
@@ -5265,4 +5381,58 @@ test "CCAM v0.2-M lowering: a sensitive struct stays one, and a build leaves tes
     // Without its role, the function that reads the struct is refused.
     for (int i = 0; i < m.program.functions.len(); i += 1) { if (m.program.functions[i].name == "f") { m.program.functions[i].role = ""; m.program.functions[i].policy_name = ""; } }
     assert(!ccam_m_validate(m.program).ok);
+}
+
+// ---- Step 2.15: linear structs ----
+
+const string CCAM_LOWER_M_LINEAR = "struct Obj { int count; } linear struct Ref { Obj obj; int count() { return self.obj.count; } } " +
+    "linear struct Pair { Ref a; int id; int both() { return self.a.count() + self.a.obj.count; } } enum Got { One(Ref r, int k), Nothing } " +
+    "Ref get(Obj o) { o.count += 1; return new Ref{obj: o}; } void put(Ref r) { r.obj.count -= 1; destroy(r); } " +
+    "Got pick(Obj o, bool some) { if (some) { return Got.One(get(o), 2); } return Got.Nothing; } " +
+    "int main() { Obj o = new Obj{count: 0}; Pair p = new Pair{a: get(o), id: 3}; int n = p.both() * 10 + p.a.count(); " +
+    "match (pick(o, true)) { case One(r, k) { n += k * 100; put(r); } case Nothing { n = 0; } } " +
+    "Ref a = p.a; put(a); destroy(p); return n + o.count * 1000; }";
+
+test "CCAM v0.2-M lowering: a linear value is released once in the document as in the source (G2-14)" {
+    assert(ccam_lower_m_status(CCAM_LOWER_M_LINEAR) == 221);
+    CCAMMLoweringResult m = ccam_lower_m_text(CCAM_LOWER_M_LINEAR);
+    assert(m.ok);
+    // The descriptors: two linear structs, and the variant that carries one.
+    int found = 0;
+    for (int i = 0; i < m.program.descriptors.len(); i += 1) {
+        List<string> marks = m.program.descriptors[i].attributes;
+        for (int k = 0; k < marks.len(); k += 1) { if (marks[k] == "linear") { found += 1; } }
+    }
+    assert(found == 3);
+    // Without any one of its ends, or with a method that takes its receiver, the document is refused.
+    int ends = 0;
+    int methods = 0;
+    for (int i = 0; i < m.program.functions.len(); i += 1) {
+        CCAMMFunction f = m.program.functions[i];
+        for (int pc = 0; pc < f.instructions.len(); pc += 1) {
+            CCAMMInstr was = f.instructions[pc];
+            if (was.op != "destroy") { continue; }
+            ends += 1;
+            f.register_types.push("int");
+            f.instructions[pc] = ccam_m_const_i(f.register_types.len() - 1, 0);
+            CCAMMValidation v = ccam_m_validate(m.program);
+            assert(!v.ok && (v.error == "linear_leaked" || v.error == "linear_paths_differ"));
+            f.instructions[pc] = was;
+        }
+        if (f.borrowed.len() != 1) { continue; }
+        methods += 1;
+        f.borrowed = new List<int>();
+        assert(!ccam_m_validate(m.program).ok);
+        f.borrowed.push(0);
+    }
+    assert(ends == 3 && methods == 2);
+    assert(ccam_m_validate(m.program).ok);
+}
+
+test "CCAM v0.2-M lowering: an interface's method borrows its receiver unless it takes it" {
+    assert(ccam_lower_m_status("linear struct H { int id; } H acquire(int i) { return new H{id: i}; } " +
+        "interface Peek<T> { int peek(T self); } impl Peek<H> for H { int peek(H self) { return self.id; } } " +
+        "interface Closer<T> { void close(take T self); } impl Closer<H> for H { void close(take H self) { destroy(self); } } " +
+        "int look<T: Peek<T> + Closer<T>>(T x) { int v = x.peek() + x.peek(); x.close(); return v; } " +
+        "int main() { return look(acquire(3)); }") == 6);
 }

@@ -156,7 +156,7 @@ question.
 | Termination checking and budgets (D16) | `check` against counters, or a machine budget | Question (P9) |
 | Input labels (D1) and classification levels | none | Question (P8) |
 | Concurrency, v0.7 (actors, per-actor heaps, mailboxes with linear credits, deep copy at task boundaries, M:N scheduling; A4 sendability, which refuses opaque structs, lockable and linear structs, closures and grants; A5 constants confined, and decision 17: no actor reads a constant that can hold a function value; A6 the `blocks` effect, nothing blocks inside an actor, with decision 17's narrow exemption for Main's constructor; opaque result enums) | none | **Blocked (P3)**: needs a new profile (G3-1) |
-| Linear and Move types (`linear struct`, K1.1; `Environment`, `Secret`, task handles) | descriptor attribute `linear`; the validator checks release exactly once on every path | **Blocked: step 2.15** (P7). Linearity is sequential (CWE-772, CWE-1341, CWE-672), so it is checked in v0.2-M group 2, not left to the actor profile |
+| Linear and Move types (`linear struct`, K1.1; `Environment`, `Secret`, task handles) | descriptor attribute `linear`; the validator checks release exactly once on every path | `linear struct` lowered (2.15, first part); the Move values wait (P7). Linearity is sequential (CWE-772, CWE-1341, CWE-672), so it is checked in v0.2-M group 2, not left to the actor profile |
 | `lockable` structs, `locking`, `lock_order` (K1.2–K1.4) | descriptor attribute `lockable`; a lock-held set per instruction; the program's lock order | **Blocked (P17)**: no lock exists at run time yet, so lowering would erase the sections and with them the K1.2 and K1.4 rules (CWE-667, CWE-833) |
 | Modules, `export`, `private` | module-qualified names after linking (§3), with G2-4's restrictions; an `exported` flag on every function and descriptor | **Blocked until G2-4 is in the validator**, and its gate covers function and type visibility as well as fields: a `call` to another module's non-exported function, or a register, field or return type naming another module's non-exported descriptor, is refused (the source's CAP-PRIVATE), and a function of a Seachest file other than `api.cap` is called only from Seachest's own modules (the source's CWE-284). Without these any CCAM function can read a private field, call a private function or hold a private type |
 | `test` blocks | a separate entry per test | Driver work; the lowering leaves them out, as a build does (2.12) |
@@ -530,6 +530,18 @@ same message, line and CWE.
   last two and a build has no code for them, so CCAM does not check their rules again.
 - **Refused:** a `const string` parameter of a protected function (its LogText form would be an argument that no
   policy has seen), a policy that needs the host, and a grant that holds values more than eight deep.
+
+**Step 2.15, first part (26 December 2026): linear structs.** A `linear struct` lowers to a linear record, and so
+does the record of a variant that carries a linear value; a move, a call, a match and `destroy` are the
+same instructions as in the source, and the validator proves again that each value is released exactly once.
+- **The checker keeps one more fact.** It removes `destroy(v);` once it has checked it, as the C has nothing to
+  do there. The empty block that is left now names `v`, so that the lowering can write `destroy`. The C
+  is the same.
+- **A field that is lent.** `self.f.method()` in a method, which borrows `self`, and `h.f.method()` or `h.f.x` in
+  another module than `h`'s were refused by the validator, though SPEC allows them. There a linear field is
+  now lent for one instruction (profile §3a), which cannot outlast the record. The lowering reads it after the
+  call's other arguments, just before the call.
+- **Still to come in 2.15:** `Environment`, `Secret` and the other Move values.
 
 **Step 2.13, first part (26 December 2026): the compiler as a CCAM program.** Every function of the compiler
 lowers, the validator that pins the document accepts it, and the evaluator runs it. `make ccam-compiler` does the

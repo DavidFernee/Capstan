@@ -1281,8 +1281,9 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         // opens its private payload.
         if (!ccam_m_may_access(r.descs[d].field_private_to[ins.imm], f)) { return ccam_m_fail(c, "private_field"); }
         // G2-14b: a linear struct's linear field moves out or back in only in its module (SPEC:
-        // CAP-PRIVATE elsewhere); a variant's payload, in any module that matched it.
-        if (ccam_m_linear_type(r.descs, r.descs[d].field_types[ins.imm]) && !r.descs[d].is_variant && f.module != r.descs[d].module) {
+        // CAP-PRIVATE elsewhere); a variant's payload, in any module that matched it. Another module's
+        // get_field only lends it (ccam_m_lin_lends).
+        if (op == "set_field" && ccam_m_linear_type(r.descs, r.descs[d].field_types[ins.imm]) && !r.descs[d].is_variant && f.module != r.descs[d].module) {
             return ccam_m_fail(c, "private_field");
         }
         // G2-4b: a sensitive record's fields only in protected functions, policies and tests
@@ -2907,7 +2908,8 @@ bool ccam_m_validate_linear_storage(CCAMMCheck c, List<CCAMMDesc> descs) {
 // of the linear fields of the records they hold, and the state it hands each successor.
 //
 // A register's state is 0 (holds nothing), 1 (holds a value), 2 (an optional that may be none;
-// review of #1136, M1) or 3 (borrowed: a borrowed parameter, G2-14b). After the registers, the
+// review of #1136, M1), 3 (borrowed: a borrowed parameter, G2-14b) or CCAM_M_LIN_LENT + r (lent by
+// the record in register r, for one instruction: ccam_m_lin_lends). After the registers, the
 // state vector has one slot per linear field of each register holding a linear record: 1 while
 // the field is in the record, 0 once it has been moved out (SPEC: the record is then open).
 export struct CCAMMLinStep {
@@ -2962,13 +2964,39 @@ bool ccam_m_lin_open(CCAMMLinLayout lay, List<int> l, int r) {
     return false;
 }
 
+const int CCAM_M_LIN_LENT = 4;
+
+// Whether get_field of a linear field of the record in obj lends the field and does not move it out: where
+// the record is itself borrowed or lent, so that nothing may leave it, and where it is a linear struct of another
+// module, which may read it but not take it apart. The register then holds the field for the next
+// instruction alone, so nothing can end the record or the field meanwhile.
+bool ccam_m_lin_lends(CCAMMResolved r, CCAMMRFunction f, List<int> l, int obj) { return l[obj] >= 3 || ccam_m_lin_foreign(r, f, obj); }
+
+bool ccam_m_lin_foreign(CCAMMResolved r, CCAMMRFunction f, int obj) {
+    CCAMMDesc d = r.descs[f.types[obj].desc];
+    return !d.is_variant && d.module != f.module;
+}
+
+// Whether the instruction at pc looks at the value in register x and leaves it where it is: it reads a field of
+// it, or lends it to a function that borrows it.
+bool ccam_m_lin_looks(CCAMMResolved r, CCAMMRFunction f, int pc, int x) {
+    if (pc >= f.instructions.len()) { return false; }
+    CCAMMInstr ins = f.instructions[pc];
+    if (ins.op == "get_field") { return ins.regs[1] == x; }
+    if (ins.op != "call") { return false; }
+    for (int a = 0; a < ins.args.len(); a += 1) {
+        if (ins.args[a] == x && ccam_m_borrowed(r.functions[f.callees[pc]], a)) { return true; }
+    }
+    return false;
+}
+
 // Consuming a register: its value moves. Consuming an empty one releases twice (CWE-1341), a
 // borrowed one releases what the caller still owns (CWE-1341), and an open record cannot move as
 // a whole (CWE-772).
 string ccam_m_lin_use(CCAMMLinLayout lay, List<int> l, int r) {
     if (!lay.lt[r]) { return ""; }
     if (l[r] == 0) { return "linear_released_twice"; }
-    if (l[r] == 3) { return "linear_borrowed_released"; }
+    if (l[r] >= 3) { return "linear_borrowed_released"; }
     if (ccam_m_lin_open(lay, l, r)) { return "linear_record_open"; }
     l[r] = 0;
     return "";
@@ -2992,6 +3020,16 @@ string ccam_m_lin_def(CCAMMLinLayout lay, List<int> l, int r, int now) {
 }
 
 CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayout lay, int pc, List<int> in) {
+    CCAMMLinStep st = ccam_m_lin_instr(r, f, lay, pc, in);
+    // What was lent for this instruction is lent no longer.
+    for (int k = 0; k < lay.lt.len(); k += 1) {
+        if (in[k] < CCAM_M_LIN_LENT) { continue; }
+        for (int s = 0; s < st.states.len(); s += 1) { st.states[s][k] = 0; }
+    }
+    return st;
+}
+
+CCAMMLinStep ccam_m_lin_instr(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayout lay, int pc, List<int> in) {
     CCAMMInstr ins = f.instructions[pc];
     string op = ins.op;
     List<int> g = ins.regs;
@@ -3018,7 +3056,9 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayo
                 e = ccam_m_lin_borrow(lay, l, x);
                 if (e == "" && lt[x] && ccam_m_lin_open(lay, l, x)) { e = "linear_record_open"; }
                 for (int b = 0; b < ins.args.len() && e == ""; b += 1) {
-                    if (b != a && ins.args[b] == x && !ccam_m_borrowed(callee, b) && lt[x]) { e = "linear_borrow_conflict"; }
+                    if (b == a || ccam_m_borrowed(callee, b) || !lt[x]) { continue; }
+                    // Nor may the call take the record that lends the argument.
+                    if (ins.args[b] == x || ins.args[b] == l[x] - CCAM_M_LIN_LENT) { e = "linear_borrow_conflict"; }
                 }
             }
         }
@@ -3055,8 +3095,18 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayo
         e = ccam_m_lin_borrow(lay, l, obj);
         if (e == "" && slot >= 0) {
             // G2-14b: moving a linear field out of a record, or back in (SPEC's open records).
-            if (l[obj] == 3) { return ccam_m_lin_fail("linear_borrowed_released"); }
-            if (op == "get_field") {
+            if (op == "get_field" && ccam_m_lin_lends(r, f, l, obj)) {
+                if (!ccam_m_lin_looks(r, f, pc + 1, val)) {
+                    if (l[obj] >= 3) { return ccam_m_lin_fail("linear_borrowed_released"); }
+                    return ccam_m_lin_fail("private_field");
+                }
+                if (l[slot] != 1) { return ccam_m_lin_fail("linear_use_after_release"); }
+                int lender = obj;
+                if (l[obj] >= CCAM_M_LIN_LENT) { lender = l[obj] - CCAM_M_LIN_LENT; }
+                e = ccam_m_lin_def(lay, l, val, CCAM_M_LIN_LENT + lender);
+            } else if (l[obj] >= 3) {
+                return ccam_m_lin_fail("linear_borrowed_released");
+            } else if (op == "get_field") {
                 if (l[slot] != 1) { return ccam_m_lin_fail("linear_released_twice"); }
                 l[slot] = 0;
                 e = ccam_m_lin_def(lay, l, val, 1);
@@ -3075,7 +3125,7 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayo
         // On the None branch the optional holds nothing to release; on the Some branch it holds
         // a value. A borrowed optional stays borrowed on both.
         List<int> empty = ccam_m_lin_copy(l);
-        if (lt[g[0]] && l[g[0]] != 3) {
+        if (lt[g[0]] && l[g[0]] < 3) {
             empty[g[0]] = 0;
             l[g[0]] = 1;
         }
