@@ -19,6 +19,7 @@ BODIES=$(without "viewing relief face touch feeling weather curl weathered rod s
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 FOOTWORK="$N/lib/footwork.cap"                                           # going along any path, facing any way: after any of these
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
+BRAWN="$N/lib/brawn.cap"                                                # what each muscle can do: after $PHOTO, or after $MOVING with nobody drawn
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"
