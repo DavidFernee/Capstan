@@ -1,0 +1,11 @@
+// Keel sailing: at the pin. Somebody's body as they belay a line (lib/belaying): facing the board, a step off it, bending as far as their hands have to go.
+//
+//   Berth p=belays(body,pin_high,b);      pin_high: the pin's middle above the deck they stand on, mm; the berth is in the frame of the deck, the pin straight ahead of them at nought
+export const int OFF_THE_BOARD=680;                     // how far the hips of somebody 1.92 m tall stand from the pin, mm; shorter people stand closer
+export Berth belays(Physique b,int pin_high,Belayed at_){Berth p=berth_("belays");int t=b.tall;p.thick=9;int off=OFF_THE_BOARD-m_clamp((1920-t)/4,-60,100);
+    // The lower the hands, the deeper they bow and the more the knees give.
+    int hand=pin_high+m_min(at_.left.y,at_.right.y);int low=m_clamp((t*56/100-hand)*1000/(t*30/100),0,1000);p.lean=6+32*low/1000;p.chest=6+44*low/1000;p.nods=12+14*low/1000;p.looks=(at_.left.x+at_.right.x)/-90;p.hips=mm(0,t*497/1000-150*low/1000,-off-20*low/1000);
+    for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*150,t*46/1000,-off-20+a*70),p3(a*22,0,100),p3(a*20,10,100));P3 at_hand=at_.left;P3 palm=at_.left_palm;if(s==1){at_hand=at_.right;palm=at_.right_palm;}P3 thumb=p3(0,100,10);
+        // A hand on the line above holds it as it runs. Any other lies straight on from its forearm, thumb uppermost, palm inwards: nobody works a pin with a bent wrist.
+        if((s==1&&at_.stage!=WORKS_LINE)||at_.stage==COIL_OFF||at_.stage>=COILS_DOWN){int dx=at_hand.x-a*150;int dy=at_hand.y+pin_high-(p.hips.y/PER_MM+t*20/100);int dz=at_hand.z-(p.hips.z/PER_MM+t*(6+14*low/1000)/100);P3 along=p3(dx,dy,m_max(dz,60));int l=m_max(along.x*along.x+along.y*along.y+along.z*along.z,1);thumb=p3(0-along.x*along.y*1000/l,1000-along.y*along.y*1000/l,0-along.z*along.y*1000/l);palm=p3(-a*1000,0,0);}
+        p.hand(s,mm(at_hand.x,at_hand.y+pin_high,at_hand.z),p3(palm.x,palm.y/2,palm.z),thumb,p3(a*80,-90,-30));}return p;}

@@ -1,0 +1,94 @@
+// Keel sailing: sailor. Somebody alone in a dinghy: steers, trims, hikes out, tacks, gybes, and gets her up again after a capsize.
+//
+//   Sailor s=sailor(b,75,1000);                 75 kg, and all the skill there is; 1000 is somebody who does everything on time
+//   s.beats(1);  s.runs_at(degrees(120));       close hauled with the wind on the starboard side; or any angle off the wind, wind to starboard above nought
+//   s.tacks();  s.gybes();  s.stops();          asks for it. Whether it comes off is up to the boat and the timing
+//   s.goes(100);                                a hundredth of a second of sailor and boat together
+//   s.doing  s.reads()                          what they are at, for whoever draws them
+//
+// The sailor has two hands and one body. One hand holds the tiller, the other the sheet; hauling is slower than easing; the body crosses the boat no faster than
+// people do and reaches no further out than their toes under the strap allow. `b` is moved only by those: a tiller, a sheet, a weight. So somebody who starts a tack too slowly
+// ends up in irons, and somebody late across the boat in a gybe goes swimming.
+//
+// Hiking: 713 newton metres about the ankles was measured of somebody of 75 kg and 1.8 m, right out (Taylor 2016), which is their weight 0.97 m beyond the strap.
+export const int SAILS=0;export const int STARTS_TACK=1;export const int CROSSES_OVER=2;export const int SETTLES=3;export const int BEARS_AWAY=4;export const int GYBES=5;export const int IN_IRONS=6;export const int STOPPED=7;export const int SWIMS=8;export const int ON_THE_BOARD=9;export const int CLIMBS_IN=10;
+export const int STRAP_OUT=qn(6,100);const int HIKES_MOST=qn(97,100);                     // where the strap is, from amidships: down the middle of the floor
+const int CROSS_SPEED=qn(15,10);const int TILLER_SPEED=qn(20,10);const int TILLER_MOST=qn(80,100);     // m/s; radians a second; radians, 46 degrees. Rudders in measured tacks moved through 39 to 62 degrees in all
+const int EASE_SPEED=qn(25,10);const int HAUL_SPEED=qn(12,10);                              // radians of boom a second
+const int RUNS_MOST=degrees(166);                         // dead before the wind a boom may come across by itself, so nobody steers it
+export struct Sailor { Boat b;int skill;int doing;int since;int want;int to;bool beating;int out;int tiller;int sheet;int helm;int tacks_done;int gybes_done;int capsizes;int irons;int missed;int tilt;int came;int furthest;
+    int side(){if(self.b.true_angle()>0){return 1;}return -1;}
+    void now(int d){self.doing=d;self.since=0;}
+    void beats(int side){self.beating=true;self.want=side*degrees(43);}
+    void runs_at(int angle){self.beating=false;angle=turned_to(angle);self.want=q_clamp(angle,-RUNS_MOST,RUNS_MOST);}
+    void tacks(){if(self.doing==SAILS){self.to=-self.side();self.now(STARTS_TACK);}}
+    void gybes(){if(self.doing==SAILS){self.to=-self.side();self.now(BEARS_AWAY);}}
+    void stops(){if(self.doing==SAILS){self.now(STOPPED);}}
+    void sails_on(){if(self.doing==STOPPED){self.now(SAILS);}}
+    // How far out this sailor can put their weight, towards one side.
+    int reach(){return self.furthest;}
+    // ---- hands
+    void hold_(int helm,int hz){self.helm=q_clamp(helm,-TILLER_MOST,TILLER_MOST);int most=TILLER_SPEED/hz;self.tiller=nearer_to(self.tiller,self.helm,most);self.b.rudder=self.tiller;}
+    void haul_(int to,int hz){if(to<self.sheet){self.sheet=q_max(to,self.sheet-HAUL_SPEED/hz);}else{self.sheet=q_min(to,self.sheet+EASE_SPEED/hz);}self.b.sails[0].sheet(self.sheet);}
+    void sit_(int to,int hz){self.out=nearer_to(self.out,q_clamp(to,-self.reach(),self.reach()),CROSS_SPEED/hz);self.b.hands_out=self.out;}
+    // The tiller that brings her to an angle off the wind and holds her there. The slower she goes, the more it takes.
+    int steers_(int angle){Boat b=self.b;int off=turned_to(b.true_angle()-angle);int k=q_clamp(q_div(q_int(3),q_max(b.u,Q_ONE/2)),Q_ONE/2,q_int(3));int h=q_mul(q_mul(off*12/10-b.turning*9/10,k),Q_ONE);return q_clamp(h,-TILLER_MOST*8/10,TILLER_MOST*8/10);}
+    // Weight out until she sails upright, or as little as she should lean; what is over she sheds by easing the sheet.
+    void balances_(int hz){Boat b=self.b;int s=self.side();int lee=-s;int leans=q_mul(b.heel,q_int(lee));int rate=q_mul(b.rolling,q_int(lee));int want=degrees(3);
+        int far=q_mul(q_int(5),leans-want)+q_mul(q_int(2),rate);int learns=far;if(q_abs(b.true_angle())>degrees(100)){learns=far/5;}self.tilt=q_clamp(self.tilt+learns/hz,-Q_ONE/2,q_int(2));int out=q_clamp(self.tilt+far/2,-qn(3,10),self.reach());self.sit_(q_mul(q_int(s),out),hz);
+        int app=q_abs(b.apparent());int a=q_clamp(app-self.best_angle_(app),degrees(4),degrees(82));int spill=0;if(leans>degrees(7)){spill=q_mul(q_int(2),leans-degrees(7))+q_max(rate/2,0);}
+        // Rolling to windward before the wind: the sail too far out pushes her over that way, so it is hauled in until she steadies.
+        if(leans<-degrees(6)&&app>degrees(90)){spill=q_mul(q_int(2),leans+degrees(6));if(a+spill<degrees(50)){spill=degrees(50)-a;}}self.haul_(q_min(a+spill,degrees(85)),hz);}
+    // Across to the new windward side, and only as far out as she leans.
+    void moves_over_(int hz){int lee=q_int(-self.to);self.sit_(q_mul(q_int(self.to),q_clamp(qn(1,10)+q_mul(q_int(2),q_mul(self.b.heel,lee))+q_mul(qn(12,10),q_mul(self.b.rolling,lee)),-qn(3,10),self.reach())),hz);}
+    // The angle a sail does best at: enough to draw. Once she runs the boom is as far out as the shrouds or a sailor's nerve lets it go, and the wind is square to it.
+    int best_angle_(int app){return degrees(17)+q_mul(q_clamp(q_div(app-degrees(30),degrees(80)),0,Q_ONE),degrees(8));}
+    void goes(int hz){Boat b=self.b;self.since+=Q_ONE/hz;int off=b.true_angle();int s=self.side();
+        // Over she goes: past this nobody on the rail can hold her.
+        bool wet=self.doing==SWIMS||self.doing==ON_THE_BOARD||self.doing==CLIMBS_IN;if(!wet&&q_abs(b.heel)>degrees(72)){self.capsizes+=1;self.now(SWIMS);wet=true;}
+        if(wet){self.rights_her_(hz);b.step(hz);return;}
+        if(self.doing==SAILS){
+            int to=self.want;
+            // Close hauled there is no compass: she is sailed as near the wind as she still goes well, and pointed up a little in the gusts that lean her.
+            if(self.beating){int side=1;if(to<0){side=-1;}int leans=q_abs(b.heel);to=q_mul(q_int(side),degrees(43)-q_clamp((leans-degrees(6))/3,0,degrees(5)));if(b.u<qn(12,10)){to=q_mul(q_int(side),degrees(50));}}
+            self.hold_(self.steers_(to),hz);self.balances_(hz);
+            if(q_abs(off)<degrees(24)&&b.u<qn(3,10)){self.irons+=1;self.to=s;self.now(IN_IRONS);}}
+        else if(self.doing==STARTS_TACK){
+            // Slowly into the turn, then faster; the sheet in until the sail shakes; the body stays put until the boom comes in.
+            int push=q_min(degrees(12)+q_mul(self.since,degrees(26)),q_mul(degrees(28),self.hurry_()));self.hold_(q_mul(q_int(-self.to),push),hz);self.haul_(degrees(8)+q_max(q_mul(q_int(2),q_abs(b.heel)-degrees(8)),0),hz);
+            if(q_abs(off)<degrees(12)+self.late_()||q_mul(q_int(self.to),off)>0){self.now(CROSSES_OVER);}
+            // She will not come round. Head to wind she is in irons; otherwise bear away, get going, and try again.
+            if(self.since>q_int(6)){if(q_abs(off)<degrees(24)){self.irons+=1;self.now(IN_IRONS);}else{self.missed+=1;self.tilt=0;self.now(SETTLES);}}}
+        else if(self.doing==CROSSES_OVER){
+            self.hold_(q_mul(q_int(-self.to),degrees(26)),hz);self.haul_(degrees(16),hz);self.moves_over_(hz);
+            if(q_mul(q_int(self.to),off)>degrees(34)){self.tacks_done+=1;if(self.beating){self.beats(self.to);}else{self.want=-self.want;}self.tilt=q_int(1)/2;self.now(SETTLES);}if(self.since>q_int(4)&&b.u<qn(3,10)){self.irons+=1;self.now(IN_IRONS);}}
+        else if(self.doing==SETTLES){self.hold_(self.steers_(self.want),hz);self.balances_(hz);if(self.since>q_int(2)){self.now(SAILS);}}
+        else if(self.doing==BEARS_AWAY){self.hold_(self.steers_(q_mul(q_int(-self.to),degrees(172))),hz);self.balances_(hz);if(q_abs(off)>degrees(162)){self.now(GYBES);}}
+        else if(self.doing==GYBES){
+            // Under the boom as it comes; then the tiller the other way, to stop the turn it starts.
+            int by=q_mul(q_int(self.to),degrees(155));bool over=q_mul(b.sails[0].turn,q_int(-self.to))>degrees(20);if(over){by=q_mul(q_int(self.to),degrees(150));}self.hold_(self.steers_(by),hz);if(over){self.haul_(degrees(80),hz);}else{self.haul_(degrees(55),hz);}
+            if(!over){self.came=self.since;self.sit_(q_clamp(-q_mul(q_int(2),b.heel)-q_mul(qn(12,10),b.rolling),-qn(8,10),qn(8,10)),hz);}if(over&&self.since-self.came>self.late_side_()){self.moves_over_(hz);}
+            if(over&&self.since-self.came>qn(12,10)+self.late_side_()){self.gybes_done+=1;self.beating=false;self.want=q_mul(q_int(self.to),q_max(q_abs(self.want),degrees(135)));self.tilt=0;self.now(SETTLES);}}
+        else if(self.doing==IN_IRONS){
+            // She drifts back: the rudder works the other way round, and pushing the boom out to one side backs her round until the sail can fill.
+            int t=self.to;self.b.sails[0].aback(-t,degrees(55));self.hold_(q_mul(q_int(t),degrees(38)),hz);if(b.u>0){self.hold_(q_mul(q_int(-t),degrees(38)),hz);}self.sit_(0,hz);
+            if(q_mul(q_int(t),off)>degrees(48)){self.sheet=degrees(40);if(self.beating){self.beats(t);}else{self.want=q_mul(q_int(t),q_abs(self.want));}self.tilt=0;self.now(SETTLES);}}
+        else if(self.doing==STOPPED){
+            // Hove to on a close reach, the sail let right out: she lies there, and slides.
+            self.haul_(degrees(85),hz);self.hold_(self.steers_(q_mul(q_int(s),degrees(62))),hz);int leans=q_mul(b.heel,q_int(-s));self.sit_(q_mul(q_int(s),q_clamp(q_mul(q_int(4),leans),0,self.reach())),hz);}
+        b.step(hz);}
+    // Skill: how promptly it is done. All of it is on time; none of it is late by these.
+    int hurry_(){return qn(35,100)+qn(65,100)*self.skill/1000;}
+    int late_(){return -degrees(8)*(1000-self.skill)/1000;}
+    int late_side_(){return qn(9,10)*(1000-self.skill)/1000+qn(1,10);}
+    // Round to the centreboard, stand on it, lean out on the gunwale until the sail lifts clear; in over the side as she comes up. ASSUMED: ten seconds to swim round.
+    void rights_her_(int hz){Boat b=self.b;int s=1;if(b.heel<0){s=-1;}self.b.sails[0].sheet(degrees(85));self.b.rudder=0;self.tiller=0;self.sheet=degrees(85);
+        if(self.doing==SWIMS){b.hands_out=0;self.out=0;if(self.since>q_int(10)){self.now(ON_THE_BOARD);}return;}
+        if(self.doing==ON_THE_BOARD){
+            // Their weight hangs out on the board, square to the mast: b lays it on by the cosine of her heel, so it is laid on here by hand instead.
+            int arm=q_min(q_mul(self.since,Q_ONE/2),qn(11,10));int up=q_abs(b.heel);int pull=q_mul(q_mul(q_mul(q_int(b.crew),EARTHS_PULL),arm),q_max(q_sin(up),0));b.pulled=-pull*s;if(up<degrees(42)){b.pulled=0;self.now(CLIMBS_IN);}return;}
+        self.out=nearer_to(self.out,0,CROSS_SPEED/hz);b.hands_out=self.out;b.rolling-=q_mul(b.rolling,qn(15,10))/hz;if(self.since>q_int(4)){self.want=q_mul(q_int(self.side()),degrees(60));self.beating=false;self.tilt=0;self.now(SETTLES);}}
+    string reads(){return reading_(self.doing);}
+}
+export string reading_(int d){if(d==SAILS){return "sails";}if(d==STARTS_TACK){return "starts a tack";}if(d==CROSSES_OVER){return "crosses the boat";}if(d==SETTLES){return "settles her";}if(d==BEARS_AWAY){return "bears away";}if(d==GYBES){return "gybes";}if(d==IN_IRONS){return "is in irons";}if(d==STOPPED){return "has stopped her";}if(d==SWIMS){return "swims round";}if(d==ON_THE_BOARD){return "stands on the board";}return "climbs in";}
+export Sailor sailor(Boat b,int kg,int skill){b.crew=kg;skill=q_clamp(skill,0,1000);return new Sailor{b:b,skill:skill,doing:SAILS,since:0,want:degrees(43),to:1,beating:true,out:0,tiller:0,sheet:degrees(20),helm:0,tacks_done:0,gybes_done:0,capsizes:0,irons:0,missed:0,tilt:0,came:0,furthest:STRAP_OUT+HIKES_MOST};}

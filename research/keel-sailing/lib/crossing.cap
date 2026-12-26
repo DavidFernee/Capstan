@@ -1,0 +1,62 @@
+// Keel sailing: crossing. Somebody lets go of one job, walks over a deck that leans, and takes hold of the next.
+//
+//   Crossing c=crosses(b,from,to,by,heel);     two berths where they stand on the deck (stands_at, lib/berths); the places to go by in between, mm; how far the deck leans, degrees, the port side up above nought
+//   c.lasts                                    ms from letting go to having hold
+//   Rig g=c.at(ms);                            every bone, in the frame of the deck, any time from nought to c.lasts
+//   walks_at(heel)                             how fast people walk on such a deck, mm/s
+//
+// The steps are the athletes' own (keel-athletes/lib/footwork): a foot is put down once and is still until it leaves. What is added here is the deck. A walker stays upright by the true vertical and not by the
+// deck, so the hips are over the feet along the vertical, the uphill knee bends, and the hips sink as far as the lower leg needs. The feet leave the job they were at and come to the next one in the course of a step, never by sliding.
+//
+// MEASURED: 1.43 m/s on a level deck and 1.29 rolling 9 degrees, for people walking at their ease across a moving ship (Wang and others, researchonline.ljmu.ac.uk/id/eprint/15086). In proportion between; past 9 degrees it is ASSUMED to go on
+// falling in the same way. The deck here leans and holds still: nobody staggers yet as she rolls, and nobody puts out a hand.
+export struct Crossing { Physique b;Berth from;Berth to;Tread t;int heel;int lasts;Stance starts;Stance ends;List<int> sinks;
+    int walks_(int ms){return soft_step_(ms,80,LETS_GO)*(1024-soft_step_(ms,self.lasts-TAKES_HOLD,self.lasts-80))/1024;}
+    // Where a foot is, and which way its toes point. The first step leaves from where the old job had it, and the last comes down where the new one wants it.
+    Sole_ foot_(int s,int ms){Lifted_ f=foot_at_(self.b,self.t,s,ms);P3 toes=p3((tenths_sine_(f.yaw)>>10)*(si90_(f.down_by)>>10),0-si0_(f.down_by),(tenths_cosine_(f.yaw)>>10)*(si90_(f.down_by)>>10));Sole_ o=new Sole_{at_:f.at_,toes:one_long(toes),down:f.down};
+        List<Footstep_> l=self.t.feet[s];int k=step_in_(l,ms);int first=step_in_(l,FIRST_);int last=step_in_(l,self.lasts);
+        // From the old job's place, during the first time this foot is off the deck.
+        if(k==first&&k<last){int w=soft_step_(ms,l[k].to,l[k+1].from_);if(ms<=l[k].to){w=0;}o=self.towards_(o,self.from,s,1024-w);}
+        // And to the new one's, during the last.
+        if(k>=last){o=self.towards_(o,self.to,s,1024);}else if(k+1==last&&ms>l[k].to){o=self.towards_(o,self.to,s,soft_step_(ms,l[k].to,l[k+1].from_));}
+        // A shoe in the air is clear of the deck, heel and toe.
+        if(!o.down){int tall=self.b.tall*PER_MM;int flat=whole_root_(m_max((1<<40)-o.toes.y*o.toes.y,0));int least=o.at_.y-((tall*46/1000*flat)>>20)+m_min((tall*106/1000*o.toes.y)>>20,0-((tall*40/1000*o.toes.y)>>20));o.at_.y+=m_max(0-least,0);}return o;}
+    Sole_ towards_(Sole_ a,Berth p,int s,int w){return new Sole_{at_:partly_to(a.at_,p.feet[s],w),toes:one_long(partly_to(a.toes,p.toes[s],w)),down:a.down};}
+    // Upright along the true vertical, over the place on the deck they walk along.
+    P3 upright_(P3 a,int deg){int s=si0_(deg);int c=si90_(deg);return p3((a.x*c+a.y*s)>>20,(a.y*c-a.x*s)>>20,a.z);}
+    void tips_(Stance p,int o,int deg){int yaw=p.fine(o*3);int s=turn_sine_((yaw*WHOLE_TURN/(360*64))&65535);int c=turn_cosine_((yaw*WHOLE_TURN/(360*64))&65535);p.finely(o,yaw,p.fine(o*3+1)+((deg*64*s)>>20),p.fine(o*3+2)+((deg*64*c)>>20));}
+    Rig at(int when){return self.laid_(when,true);}
+    // The hips do not drop to a leg in one go: they have begun to sink before it is stretched, and rise again after.
+    int eased_(int i){int n=self.sinks.len();int most=0;for(int k=-WIDE_SINK;k<=WIDE_SINK;k+=1){if(i+k>=0&&i+k<n){most=m_max(most,self.sinks[i+k]*(1024-soft_step_(m_abs(k),0,WIDE_SINK+1))/1024);}}return most;}
+    void measures_(){for(int i=0;i*self.t.step<=self.lasts;i+=1){Rig g=self.laid_(i*self.t.step,false);self.sinks.push(g.air);}}
+    Rig laid_(int when,bool ease){int ms=m_clamp(when,0,self.lasts);int i=m_clamp(ms/self.t.step,0,self.t.path.len()-1);Physique b=self.b;int w=self.walks_(ms);int lean=self.heel*w/1024;
+        Stance p=going_there(b,self.t,i,0);P3 on=p3(self.t.path[i].x*PER_MM,0,self.t.path[i].z*PER_MM);P3 hips=plus(on,self.upright_(less(rigged(b,p).pelvis.o,on),lean));
+        for(int o=0;o<3;o+=1){self.tips_(p,o,lean);}for(int s=0;s<2;s+=1){P3 u=self.upright_(p.w(s,0),lean);P3 f=self.upright_(p.w(s,1),lean);p.upper_arm(s,u.x,u.y,u.z);p.forearm(s,f.x,f.y,f.z);}
+        if(w<1024){Stance job=self.starts;Berth at_=self.from;if(ms>self.lasts/2){job=self.ends;at_=self.to;}p=stance_between(job,p,w,1024);hips=partly_to(at_.hips,hips,w);}
+        // The legs go from the hips to where the feet are. The hips sink until both reach.
+        Rig g=rigged(b,p);P3 d=less(hips,g.pelvis.o);// (For somebody not yet eased, `air` carries how far.)
+        int sink=0;int long_=(g.leg+g.shank)*996/1000;for(int s=0;s<2;s+=1){P3 h=plus(g.thigh[s].o,d);P3 f=self.foot_(s,ms).at_;int x=h.x-f.x;int z=h.z-f.z;sink=m_max(sink,h.y-f.y-whole_root_(m_max(long_*long_-x*x-z*z,0)));}
+        if(!ease){g.air=sink;return g;}sink=self.eased_(i);hips.y-=sink;d.y-=sink;for(int s=0;s<2;s+=1){Sole_ f=self.foot_(s,ms);P3 pole=p.w(s,8);pole=one_long(p3(pole.x*1000,pole.y*1000,pole.z*1000));TwoBones_ l=limb_(plus(g.thigh[s].o,d),f.at_,g.leg,g.shank,pole);p.thigh(s,l.first.x,l.first.y,l.first.z);p.shin(s,l.second.x,l.second.y,l.second.z);p.foot(s,f.toes.x,f.toes.y,f.toes.z);p.knee(s,pole.x,pole.y,pole.z);}
+        g=rigged(b,p);P3 e=less(hips,g.pelvis.o);g.shift(e.x,e.y,e.z);return g;}
+    bool holds(int ms){return ms<=80||ms>=self.lasts-80;}
+}
+export struct Sole_ { P3 at_;P3 toes;bool down; }
+const int WIDE_SINK=6;const int LETS_GO=640;const int TAKES_HOLD=800;const int FIRST_=0;const int PUSH_=1300;                    // ms to straighten up from a job, and to settle to the next; mm/s2 a walker sets off and stops with: by eye
+export int si0_(int deg){return turn_sine_((deg*WHOLE_TURN/360)&65535);}
+export int si90_(int deg){return turn_cosine_((deg*WHOLE_TURN/360)&65535);}
+export int step_in_(List<Footstep_> l,int ms){int k=0;while(k+1<l.len()&&l[k+1].from_<=ms){k+=1;}return k;}
+export int walks_at(int heel){return m_max(1430-m_abs(heel)*140/9,500);}
+// The turn nearest another, so that nobody spins the long way round.
+int near_turn_(int a,int to){while(a-to>180){a-=360;}while(a-to<-180){a+=360;}return a;}
+export Crossing crosses(Physique b,Berth from,Berth to,List<P3> by,int heel){List<P3> marks=new List<P3>();marks.push(p3(from.hips.x/PER_MM,0,from.hips.z/PER_MM));for(int i=0;i<by.len();i+=1){marks.push(by[i]);}marks.push(p3(to.hips.x/PER_MM,0,to.hips.z/PER_MM));
+    // As fast as they walk on such a deck, less at either end, along straight lines with the corners taken off.
+    int whole=0;for(int i=1;i<marks.len();i+=1){whole+=long_flat_(less(marks[i],marks[i-1]));}int most=walks_at(heel);List<P3> raw=new List<P3>();List<int> way=new List<int>();int waits=280;for(int ms=0;ms<waits;ms+=40){raw.push(marks[0]);way.push(0-1);}
+    int gone=0;int leg=1;int before=0;while(gone<whole*1000){int left=whole-gone/1000;int v=m_min(most,m_min(whole_root_(2*PUSH_*(gone/1000+3)),whole_root_(2*PUSH_*(left+2))));gone+=v*40;int d=m_min(gone/1000,whole);while(leg+1<marks.len()&&d>before+long_flat_(less(marks[leg],marks[leg-1]))){before+=long_flat_(less(marks[leg],marks[leg-1]));leg+=1;}
+        P3 a=marks[leg-1];P3 c=marks[leg];int l=m_max(long_flat_(less(c,a)),1);raw.push(p3(a.x+(c.x-a.x)*(d-before)/l,0,a.z+(c.z-a.z)*(d-before)/l));way.push(angle_of_(c.x-a.x,c.z-a.z)*3600/WHOLE_TURN);}
+    int stop=raw.len();for(int ms=0;ms<920;ms+=40){raw.push(marks[marks.len()-1]);way.push(0-1);}
+    List<P3> path=new List<P3>();List<int> face=new List<int>();int n=raw.len();int is=from.yaw*10;int end=0;
+    for(int i=0;i<n;i+=1){int x=0;int z=0;int by_=0;for(int k=-6;k<=6;k+=1){P3 q=raw[m_clamp(i+k,0,n-1)];int w=7-m_abs(k);x+=q.x*w;z+=q.z*w;by_+=w;}path.push(p3(x/by_,0,z/by_));
+        // They turn to where they are going as they set off, and to the next job over the last step or two.
+        int want=0;if(i+10>=stop){want=to.yaw*10;}else{want=way[m_max(i+5,waits/40)];}int turn=one_turn(want-is);is+=m_clamp(turn/5,-130,130);face.push(is);end=is;}
+    int a=near_turn_(from.yaw,face[0]/10)-from.yaw;int z=near_turn_(to.yaw,end/10)-to.yaw;Berth f=stands_at(from,0,0,0);Berth e=stands_at(to,0,0,0);f.yaw+=a;f.looks+=a;e.yaw+=z;e.looks+=z;
+    Crossing c=new Crossing{b:b,from:f,to:e,t:treads(path,face,40,b,1),heel:heel,lasts:(n-1)*40,starts:f.posed(b),ends:e.posed(b),sinks:new List<int>()};c.measures_();return c;}

@@ -1,0 +1,84 @@
+// Keel sailing: berths. Where a sailor's body is while they do each job: hips, feet and hands put where the boat and its lines are, and everything between worked out.
+//
+//   Berth p=hauls(b,340);   p=at_the_wheel(b,20);   p=over_the_yard(b,0);   p=on_the_winch(b,90);   p=on_a_halyard(b,500);
+//   Rig g=p.laid(b);                                   any body of Keel's: Physique b
+//   g.held                                             what the hands are closed round; lay_fingers(b,g) closes them
+//   p.misses(b,g)                                      how far, in 1/32 mm, the worst hand or foot is from where it should be: 0 if the body can do it
+//
+// Nothing here is a drawing of a pose. A berth says what must touch what: hips on the side deck, insteps under the strap, a hand round a rope. If a body is too short for the job it shows in `misses`.
+//
+// PLACES are 1/32 mm in the frame of the boat or the job: x to port, y up, z ahead. For a rope, a wheel, a winch and a halyard,
+// from the deck between the sailor's feet; for a yard, from its middle. For the dinghy see lib/in_the_dinghy.
+//
+// A HAND is given what it holds, which way the palm faces, and which way along the line the thumb lies. For a rope that is hauled, the thumb lies towards the load, as in a tug of war. The hand
+// may turn up to 40 degrees along the line to suit the arm, as a rope lies slantwise over a palm.
+export struct Berth { string name;P3 hips;int yaw;int lean;int chest;int roll;int looks;int nods;List<P3> feet;List<P3> toes;List<P3> knees;List<P3> grips;List<P3> palms;List<P3> thumbs;List<P3> elbows;int thick;int open_;List<int> heels;At_ on;
+    void foot(int s,P3 at_,P3 toe,P3 knee){self.feet[s]=at_;self.toes[s]=one_long(toe);self.knees[s]=one_long(knee);}
+    // Up on the ball of a foot that stands already: the heel by so many degrees, the toes flat where they were.
+    void heel_up(Physique b,int s,int deg){int h=b.tall*PER_MM;P3 o=rolled_over_(h,deg*64,deg*64);P3 t=one_long(p3(self.toes[s].x,0,self.toes[s].z));P3 a=self.feet[s];self.feet[s]=p3(a.x+((t.x*o.z)>>20),a.y-h*46/1000+o.y,a.z+((t.z*o.z)>>20));int w=(deg*WHOLE_TURN/360)&65535;int c=turn_cosine_(w);self.toes[s]=p3((t.x*(c>>10))>>10,0-turn_sine_(w),(t.z*(c>>10))>>10);self.heels[s]=deg;}
+    void hand(int s,P3 grip,P3 palm,P3 thumb,P3 elbow){self.grips[s]=grip;self.palms[s]=one_long(palm);self.thumbs[s]=one_long(thumb);self.elbows[s]=one_long(elbow);}
+    // A hand that is about to take hold, or has just let go: spread, and closed round nothing.
+    void opens(int s){if(!self.is_open(s)){self.open_+=1+s;}}
+    bool is_open(int s){if(s==0){return self.open_%2==1;}return self.open_>1;}
+    int per(Physique b){return PER_MM*(b.tall*1000/1750)/1000;}
+    // The palm square to the line, and the hand's own way across it, turned along the line towards where the arm comes from.
+    List<P3> clasp_(int s,P3 from_){P3 t=self.thumbs[s];P3 p=square_to_(self.palms[s],t);P3 h=across_both(t,p);if(s==1){h=less_(h);}P3 r=one_long(less(self.grips[s],from_));int x=dot_(r,h);int y=dot_(r,t);int far=m_max(x,WHOLE/4);int up=m_clamp(y,-far*84/100,far*84/100);h=one_long(p3(((h.x>>10)*far+(t.x>>10)*up)>>10,((h.y>>10)*far+(t.y>>10)*up)>>10,((h.z>>10)*far+(t.z>>10)*up)>>10));List<P3> l=new List<P3>();l.push(h);l.push(p);return l;}
+    // The hand may roll round what it holds by up to 75 degrees from the way it was asked for, to where the wrist is bent least.
+    void eases_(Physique b,Rig g,int s,P3 so){P3 asked=self.palms[s];P3 t=self.thumbs[s];P3 p=square_to_(asked,t);P3 q=across_both(t,p);int least=1<<30;P3 best=asked;for(int i=-5;i<=5;i+=1){int w=i*15*WHOLE_TURN/360;self.palms[s]=one_long(spun_(p,q,turn_sine_(w),turn_cosine_(w)));List<P3> c=self.clasp_(s,so);TwoBones_ m=limb_(so,self.wrist_(b,s,c),g.arm,g.forearm,self.elbows[s]);int bad=ways_apart(m.second,c[0])*4+m_abs(i)*15;if(bad<least){least=bad;best=self.palms[s];}}self.palms[s]=best;}
+    P3 wrist_(Physique b,int s,List<P3> c){int per=self.per(b);return along_by(along_by(self.grips[s],c[1],-(24*per+self.thick*PER_MM)),c[0],-84*per);}
+    // The pose of it. The hips are not in it: they go where `hips` says.
+    Stance posed(Physique b){
+        Stance p=standing_pose();p.pelvis(self.yaw,self.lean,self.roll);p.chest(self.yaw,self.chest,self.roll);p.head(self.looks,self.nods,0);int tall=b.tall*PER_MM;int leg=tall*b.legs/1000;At_ pel=p.frame_(0);
+        for(int s=0;s<2;s+=1){int a=1-2*s;P3 hip=plus(self.hips,pel.way(a*WHOLE,0,0));hip=along_by(self.hips,pel.x,a*b.hip*tall/2000);TwoBones_ w=limb_(hip,self.feet[s],leg*462/1000,leg*464/1000,self.knees[s]);p.thigh(s,w.first.x,w.first.y,w.first.z);p.shin(s,w.second.x,w.second.y,w.second.z);p.foot(s,self.toes[s].x,self.toes[s].y,self.toes[s].z);p.n[76+s]=self.heels[s]*64;p.knee(s,self.knees[s].x,self.knees[s].y,self.knees[s].z);
+            P3 f=pel.way(a*WHOLE/4,-WHOLE/2,WHOLE);p.upper_arm(s,f.x,f.y,f.z);p.forearm(s,f.x,f.y,f.z);if(self.is_open(s)){p.fingers(s,70,260,60);}else{p.fingers(s,420,80,350);}}
+        Rig g=rigged(b,p);for(int k=0;k<4;k+=1){for(int s=0;s<2;s+=1){P3 so=plus(g.upper[s].o,less(self.hips,g.pelvis.o));if(k==1){self.eases_(b,g,s,so);}List<P3> c=self.clasp_(s,so);TwoBones_ w=limb_(so,self.wrist_(b,s,c),g.arm,g.forearm,self.elbows[s]);p.upper_arm(s,w.first.x,w.first.y,w.first.z);p.forearm(s,w.second.x,w.second.y,w.second.z);p.hand(s,c[0].x,c[0].y,c[0].z);p.palm(s,c[1].x,c[1].y,c[1].z);}g=rigged(b,p);}return p;}
+    Rig laid(Physique b){Rig g=rigged(b,self.posed(b));P3 d=less(self.hips,g.pelvis.o);g.shift(d.x,d.y,d.z);for(int s=0;s<2;s+=1){if(self.is_open(s)){continue;}g.held.push(new Held{mid:self.grips[s],along:self.thumbs[s],rad:self.thick*PER_MM,half:140*PER_MM});}return g;}
+    int misses(Physique b,Rig g){int worst=0;for(int s=0;s<2;s+=1){worst=m_max(worst,far_apart(g.foot[s].o,self.feet[s]));int per=self.per(b);P3 at_=g.hand[s].put(0,-84*per,0);worst=m_max(worst,m_abs(far_apart(at_,self.grips[s])-(24*per+self.thick*PER_MM)));}return worst;}
+    // How far the hand is bent back or sideways from the forearm, degrees.
+    int wrist_bent(Rig g,int s){return ways_apart(less_(g.fore[s].y),less_(g.hand[s].y));}
+    int knee_bent(Rig g,int s){return ways_apart(less_(g.thigh[s].y),less_(g.shin[s].y));}
+    int elbow_bent(Rig g,int s){return ways_apart(less_(g.upper[s].y),less_(g.fore[s].y));}
+}
+export Berth berth_(string name){return new Berth{name:name,hips:p3(0,0,0),yaw:0,lean:0,chest:0,roll:0,looks:0,nods:0,feet:two_(),toes:two_(),knees:two_(),grips:two_(),palms:two_(),thumbs:two_(),elbows:two_(),thick:6,open_:0,heels:new List<int>(2,0),on:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)}};}
+List<P3> two_(){List<P3> l=new List<P3>();l.push(p3(0,0,WHOLE));l.push(p3(0,0,WHOLE));return l;}
+export P3 mm(int x,int y,int z){return p3(x*PER_MM,y*PER_MM,z*PER_MM);}
+export P3 square_to_(P3 a,P3 t){int k=dot_(a,t);return one_long(p3(a.x-((t.x*k)>>20),a.y-((t.y*k)>>20),a.z-((t.z*k)>>20)));}
+export int ways_apart(P3 a,P3 b){P3 d=less(a,b);int half=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)/2;int lo=0;int hi=WHOLE_TURN/4;while(hi-lo>8){int m=(lo+hi)/2;if(turn_sine_(m)<=half){lo=m;}else{hi=m;}}return (lo*2*360+WHOLE_TURN/2)/WHOLE_TURN;}
+// Two bones from a to `to`, bending towards a side.
+export struct TwoBones_ { P3 first;P3 second; }
+export TwoBones_ limb_(P3 a,P3 to,int l1,int l2,P3 bends){int far=m_clamp(far_apart(a,to),m_abs(l1-l2)+64,l1+l2-8);P3 w=one_long(less(to,a));P3 side=square_to_(bends,w);int x=(l1*l1-l2*l2+far*far)/(2*far);P3 mid=along_by(along_by(a,w,x),side,whole_root_(m_max(l1*l1-x*x,0)));P3 end=along_by(a,w,far);return new TwoBones_{first:one_long(less(mid,a)),second:one_long(less(end,mid))};}
+P3 swaps_(P3 a){return p3(-a.x,a.y,a.z);}
+// The same job done on the other side of the boat.
+export Berth other_hand(Berth p){Berth q=berth_(p.name);q.hips=swaps_(p.hips);q.yaw=-p.yaw;q.lean=p.lean;q.chest=p.chest;q.roll=-p.roll;q.looks=-p.looks;q.nods=p.nods;q.thick=p.thick;q.on=p.on;for(int s=0;s<2;s+=1){int o=1-s;q.feet[s]=swaps_(p.feet[o]);q.toes[s]=swaps_(p.toes[o]);q.knees[s]=swaps_(p.knees[o]);q.grips[s]=swaps_(p.grips[o]);q.palms[s]=swaps_(p.palms[o]);q.thumbs[s]=swaps_(p.thumbs[o]);q.elbows[s]=swaps_(p.elbows[o]);}return q;}
+// The same job done somewhere else on the deck, mm, and facing another way: degrees to the left of ahead.
+export Berth stands_at(Berth p,int x,int z,int yaw){At_ to=turned_finely(mm(x,0,z),yaw*64,0,0);Berth q=berth_(p.name);q.hips=to.put(p.hips.x,p.hips.y,p.hips.z);q.yaw=p.yaw+yaw;q.lean=p.lean;q.chest=p.chest;q.roll=p.roll;q.looks=p.looks+yaw;q.nods=p.nods;q.thick=p.thick;q.on=p.on;
+    for(int s=0;s<2;s+=1){q.feet[s]=to.put(p.feet[s].x,p.feet[s].y,p.feet[s].z);q.grips[s]=to.put(p.grips[s].x,p.grips[s].y,p.grips[s].z);q.toes[s]=one_long(goes_round_(to,p.toes[s]));q.knees[s]=one_long(goes_round_(to,p.knees[s]));q.palms[s]=one_long(goes_round_(to,p.palms[s]));q.thumbs[s]=one_long(goes_round_(to,p.thumbs[s]));q.elbows[s]=one_long(goes_round_(to,p.elbows[s]));}return q;}
+P3 goes_round_(At_ to,P3 a){return less(to.put(a.x,a.y,a.z),to.o);}
+// Part of the way from one berth to another, w of 1000.
+export Berth between_berths(Berth a,Berth b,int w){Berth q=berth_(a.name);if(w>500){q.name=b.name;}int k=w*1024/1000;q.hips=partly_to(a.hips,b.hips,k);q.yaw=a.yaw+(b.yaw-a.yaw)*w/1000;q.lean=a.lean+(b.lean-a.lean)*w/1000;q.chest=a.chest+(b.chest-a.chest)*w/1000;q.roll=a.roll+(b.roll-a.roll)*w/1000;q.looks=a.looks+(b.looks-a.looks)*w/1000;q.nods=a.nods+(b.nods-a.nods)*w/1000;q.thick=a.thick;q.on=a.on;
+    for(int s=0;s<2;s+=1){q.feet[s]=partly_to(a.feet[s],b.feet[s],k);q.grips[s]=partly_to(a.grips[s],b.grips[s],k);q.toes[s]=one_long(partly_to(a.toes[s],b.toes[s],k));q.knees[s]=one_long(partly_to(a.knees[s],b.knees[s],k));q.palms[s]=one_long(partly_to(a.palms[s],b.palms[s],k));q.thumbs[s]=one_long(partly_to(a.thumbs[s],b.thumbs[s],k));q.elbows[s]=one_long(partly_to(a.elbows[s],b.elbows[s],k));}return q;}
+
+// ---- on deck
+// Hauling on a rope that comes from a block ahead: `haul` goes from 0, one hand far up the rope, to 1000, that hand at the chest and the other reaching.
+export const int BLOCK_UP=1250;export const int BLOCK_AT=2600;
+export Berth hauls(Physique b,int haul){Berth p=berth_("hauls");int t=b.tall;p.lean=-6;p.chest=-16;p.nods=-2;p.hips=mm(0,t*470/1000,-120);p.foot(0,mm(120,t*46/1000,260),p3(10,0,100),p3(10,10,100));p.foot(1,mm(-120,t*46/1000,-330),p3(-45,0,100),p3(-20,10,100));P3 block=mm(0,BLOCK_UP,BLOCK_AT);P3 chest=mm(0,t*640/1000,90);P3 w=one_long(less(block,chest));
+    for(int s=0;s<2;s+=1){int a=1-2*s;int k=haul;if(s==1){k=1000-haul;}P3 g=along_by(chest,w,(40+230*(1000-k)/1000)*PER_MM);p.hand(s,g,p3(-a*60,100,0),w,p3(a*70,-90,-20));}p.thick=12;return p;}
+// Standing at a wheel turned by so many degrees. Its middle is at WHEEL_UP, its rim WHEEL_WIDE across.
+export const int WHEEL_UP=1000;export const int WHEEL_AT=430;export const int WHEEL_HALF=520;
+export Berth at_the_wheel(Physique b,int turned){Berth p=berth_("steers");int t=b.tall;p.lean=3;p.chest=6;p.hips=mm(0,t*497/1000,0);for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*160,t*46/1000,-20+a*40),p3(a*20,0,100),p3(a*15,10,100));
+        // A hand goes with the wheel for a sixth of a turn, then takes the next spoke.
+        int k=((turned+3630)%60)-30;int at_=a*62+k*-1;int w=at_*WHOLE_TURN/360;P3 g=mm((turn_sine_(w)*WHEEL_HALF)>>20,WHEEL_UP+((turn_cosine_(w)*WHEEL_HALF)>>20),WHEEL_AT);P3 round_=p3(turn_cosine_(w)*a*-1,turn_sine_(w)*a,0);p.hand(s,g,p3(-turn_sine_(w),-turn_cosine_(w),WHOLE/5),round_,p3(a*80,-80,0));}p.thick=14;return p;}
+// Aloft: bent over a yard with the feet on the footrope, gathering in sail with both hands. `takes`: 0 reaching down the sail, 1000 with the handful tucked under the chest.
+export const int YARD_HALF=130;export const int FOOTROPE_DOWN=930;
+export void gathers_(Berth p,int takes){int far=1000-takes;for(int s=0;s<2;s+=1){int a=1-2*s;p.hand(s,mm(a*(210-40*far/1000),60-170*far/1000,YARD_HALF+110+50*far/1000),p3(0,-60,-100),p3(-a*100,0,0),p3(a*100,30,0));}}
+export Berth over_the_yard(Physique b,int takes){Berth p=berth_("furls");int leg=b.tall*b.legs/1000*926/1000;int foot=b.tall*46/1000;p.lean=36;p.nods=44;int down=FOOTROPE_DOWN-foot;int hip=-down+m_min(leg*98/100,down+70);p.hips=mm(0,hip,-(YARD_HALF+125));for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*170,-down,-(YARD_HALF+190)),p3(a*10,-10,100),p3(a*10,0,100));}gathers_(p,takes);p.thick=22;
+    // As far over as the belly on the yard lets them go.
+    p.chest=88;while(p.chest>30&&belly_off(p.laid(b))<(YARD_HALF+85)*PER_MM*b.tall/1800){p.chest-=3;}return p;}
+// How near the spine comes to a yard's middle.
+export int belly_off(Rig g){int near=1<<40;for(int k=0;k<=8;k+=1){P3 q=partly_to(g.pelvis.o,g.neck.o,k*128);near=m_min(near,far_apart(p3(0,q.y,q.z),p3(0,0,0)));}return near;}
+// Bent over a winch, both hands on its handle, which has got round to so many degrees from ahead.
+export const int WINCH_UP=760;export const int HANDLE_LONG=250;export const int WINCH_AT=420;
+export Berth on_the_winch(Physique b,int round_){Berth p=berth_("grinds");int t=b.tall;int w=(round_%360)*WHOLE_TURN/360;int x=(turn_sine_(w)*HANDLE_LONG)>>20;int z=(turn_cosine_(w)*HANDLE_LONG)>>20;p.lean=28;p.chest=42+z/40;p.nods=30;p.hips=mm(x/8,t*445/1000+20,-155+z/4);for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*250,t*46/1000,-20-a*70),p3(a*30,0,100),p3(a*40,10,100));p.hand(s,mm(x,WINCH_UP+75+100*s,WINCH_AT+z),p3(-a*100,0,30),p3(0,100,0),p3(a*100,45,-40));}p.thick=15;return p;}
+// Hauling down a halyard beside the mast, hand under hand overhead.
+export const int HALYARD_AT=300;
+export Berth on_a_halyard(Physique b,int haul){Berth p=berth_("hoists");int t=b.tall;p.lean=4;p.chest=2;p.nods=-28;p.hips=mm(0,t*490/1000,-20);for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*140,t*46/1000,-a*110),p3(a*20,0,100),p3(a*15,10,100));int k=haul;if(s==1){k=1000-haul;}p.hand(s,mm(0,t*(1110-430*k/1000)/1000,HALYARD_AT),p3(-a*100,0,20),p3(0,100,0),p3(a*80,-60,-10));}p.thick=7;return p;}

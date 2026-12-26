@@ -1,0 +1,10 @@
+// Keel sailing: leading a mooring line out. A body on deck at the bulwark that gets a line ready to throw (lib/leading).
+//
+//   Berth p=at_lead(body,w,t);       in their own frame, on the deck at the bulwark
+//
+// They bend to the hole from the hips and the knees, lean out over the rail for the eye, and turn to their left as they haul.
+export Berth at_lead(Physique b,Leading w,int t){Berth p=berth_("lead");int tall=b.tall;p.thick=16;int high=0;int ahead=0;int side=0;int out=0;for(int i=-4;i<=4;i+=1){Leading_now q=w.at(t+i*8);high+=m_min(q.left.at_.y,q.right.at_.y);ahead+=m_max(q.left.at_.z,q.right.at_.z);int other=q.right.at_.x;if(q.part==LEAD_HAULS){other=m_max(other,tall*4/100);}side+=q.left.at_.x+other;}high=high/9;ahead=ahead/9;side=side/18;Leading_now h=w.at(t);
+    int low=m_clamp((tall*50/100-high)*1024/(tall*16/100),0,1024);out=m_clamp((ahead-tall*20/100)*1024/(tall*28/100),0,1024);
+    int lifts=0;if(h.part<LEAD_BRINGS){lifts=1024;}if(h.part==LEAD_BRINGS){lifts=1024-smooth_go_(h.done,1024);}      // the elbow goes up to reach over the rail
+    p.lean=3+out*42/1024+low*8/1024;p.chest=5+out*52/1024+low*10/1024;p.yaw=side/7;p.nods=12+out*8/1024;p.hips=mm(side/5,tall*(492-low*14/1024-out*14/1024)/1000,-tall*2/100+out*tall*2/102400);
+    for(int s=0;s<2;s+=1){int k=1-2*s;p.foot(s,mm(k*tall*85/1000,tall*46/1000,tall*(10-k*45)/1000),p3(k*24,0,100),p3(k*(24+low*10/1024),10,100));Lead_hand g=h.left;if(s==1){g=h.right;}p.hand(s,mm(g.at_.x,g.at_.y,g.at_.z),g.in_,g.thumb,p3(k*(120-lifts*45/1024),-60+s*lifts*out/1024*180/1024,-60));if(g.on<512){p.opens(s);}}return p;}

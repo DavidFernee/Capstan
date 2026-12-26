@@ -1,0 +1,67 @@
+// Keel sailing: from the deck on to the ratlines. Up on to the rail by a foothold, round the foremost shroud to its outer side, and on to the first two ratlines, one hand or one foot at a time with the other three fast.
+//
+//   Boarding w=boards(body,l,rail);      l: the ratlines (lib/ratlines), whose climber faces z with their left to x; rail: the ship's own
+//   Berth p=w.at(t);                     t: hundredths of a second, to w.lasts; it ends as climbs(body,l,1024) begins. Backwards, it is the way down.
+//
+// They stand on deck facing the water, take the foremost shroud in both hands, and turn about it as they go round, so that it is before them all the way. Enterprize's crew (keel-k7, capstan/aloft) does it in three holds; here each hand and foot has its own turn.
+// How long each takes, and how high the hands go, are by eye. Not a guide to working aloft.
+export struct Rail { int top;int mid;int half;int deck;int hold; }        // mm, on the ratlines' own axes: how high the top of the rail is; how far inboard its middle is; half its width; the deck; and the foothold on its inner side
+export enum Limb { LeftHand, RightHand, LeftFoot, RightFoot }
+export struct Shift_ { Berth to;Limb moves;P3 round;string does; }          // round: how far out of the straight way it goes, half way there
+export const int EACH_MOVE=100;const string HANGS="up on the first ratline";
+P3 facing_(int yaw,int ahead,int up,int left){int s=turn_sine_((yaw*WHOLE_TURN/360)&65535)>>6;int c=turn_cosine_((yaw*WHOLE_TURN/360)&65535)>>6;return p3((ahead*s+left*c)/16384,up,(ahead*c-left*s)/16384);}
+int over_gently_(int u){int k=m_clamp(u,0,1024);return k*k/1024*(3072-2*k)/1024;}
+export struct Boarding { Physique b;Berth begins;List<Shift_> moves;int lasts;
+    Berth key_(int i){if(i<=0){return self.begins;}return self.moves[m_min(i,self.moves.len())-1].to;}
+    // Which move it is at a moment, and whether that hand or foot is off its hold.
+    int move_at(int t){return m_clamp(t/EACH_MOVE,0,self.moves.len()-1);}
+    int gone_(int t){return m_clamp(((t-self.move_at(t)*EACH_MOVE)*1024/EACH_MOVE-120)*1024/784,0,1024);}
+    bool loose(int t){int u=self.gone_(t);string does=self.moves[self.move_at(t)].does;return (u>0&&(u<1024||does==HANGS))||(u==0&&self.move_at(t)>0&&self.moves[self.move_at(t)-1].does==HANGS);}
+    // The body goes on from one hold to the next without stopping at each.
+    Berth carried_(int t){int wide=m_min(m_min(t,self.lasts-t),EACH_MOVE/2);Berth p=self.straight_(t);P3 hips=p3(0,0,0);int yaw=0;int lean=0;int chest=0;int looks=0;int nods=0;for(int k=-4;k<=4;k+=1){Berth q=self.straight_(t+wide*k/4);hips=plus(hips,q.hips);yaw+=q.yaw;lean+=q.lean;chest+=q.chest;looks+=q.looks;nods+=q.nods;}
+        p.hips=p3(hips.x/9,hips.y/9,hips.z/9);p.yaw=yaw/9;p.lean=lean/9;p.chest=chest/9;p.looks=looks/9;p.nods=nods/9;return p;}
+    Berth straight_(int t){int i=self.move_at(t);return between_berths(self.key_(i),self.key_(i+1),(t-i*EACH_MOVE)*1000/EACH_MOVE);}
+    Berth at(int t){int i=self.move_at(t);Berth p=self.carried_(t);Berth a=self.key_(i);Berth b=self.key_(i+1);Shift_ m=self.moves[i];int u=self.gone_(t);int k=over_gently_(u);p.name=m.does;
+        for(int s=0;s<2;s+=1){p.feet[s]=a.feet[s];p.toes[s]=a.toes[s];p.grips[s]=a.grips[s];p.palms[s]=a.palms[s];p.thumbs[s]=a.thumbs[s];}
+        P3 swing=p3(m.round.x*(m_sin(k*2)>>4)/1024,m.round.y*(m_sin(k*2)>>4)/1024,m.round.z*(m_sin(k*2)>>4)/1024);
+        if(m.moves==Limb.LeftHand||m.moves==Limb.RightHand){int s=0;if(m.moves==Limb.RightHand){s=1;}
+            // The hand turns to what it is going to as it comes to it.
+            int turned=over_gently_((u-700)*1024/324);p.grips[s]=plus(partly_to(a.grips[s],b.grips[s],k),swing);p.palms[s]=one_long(partly_to(a.palms[s],b.palms[s],turned));p.thumbs[s]=one_long(partly_to(a.thumbs[s],b.thumbs[s],turned));}
+        else{int s=0;if(m.moves==Limb.RightFoot){s=1;}P3 f=partly_to(a.feet[s],b.feet[s],k);
+            // Up first, and then over: there is an edge in the way.
+            if(b.feet[s].y-a.feet[s].y>300*PER_MM){int up=over_gently_(u*8/7);int over=over_gently_((u-400)*1024/624);f=partly_to(a.feet[s],b.feet[s],over);f.y=a.feet[s].y+(b.feet[s].y-a.feet[s].y)/1024*up;}
+            p.feet[s]=plus(f,swing);p.toes[s]=one_long(partly_to(a.toes[s],b.toes[s],k));}
+        self.in_reach_(p);return p;}
+    // The body goes no further from a foot than the leg is long.
+    void in_reach_(Berth p){int tall=self.b.tall*PER_MM;int most=tall*self.b.legs/1000*925/1000;for(int k=0;k<6;k+=1){for(int s=0;s<2;s+=1){P3 side=facing_(p.yaw,0,0,1000*(1-2*s));P3 hip=plus(p.hips,p3(side.x*(self.b.hip*tall/2000)/1000,0,side.z*(self.b.hip*tall/2000)/1000));int far=far_apart(hip,p.feet[s]);if(far>most){P3 d=less(p.feet[s],hip);int by=far-most;p.hips=plus(p.hips,p3(d.x*(by>>4)/(far>>4),d.y*(by>>4)/(far>>4),d.z*(by>>4)/(far>>4)));}}}}
+}
+struct Goes_ { Physique b;Ratlines l;Rail r;Berth now;List<Shift_> moves;
+    int of_(int a){return a*self.b.tall/1750;}
+    // opens: how far each knee is turned out to its own side, of 100.
+    void body_(int x,int y,int z,int yaw,int lean,int opens_l,int opens_r){Berth p=self.now;p.hips=mm(x,y,z);p.yaw=yaw;p.looks=yaw;p.lean=lean;p.chest=lean+4;for(int s=0;s<2;s+=1){int a=1-2*s;int o=opens_l;if(s==1){o=opens_r;}P3 k=facing_(yaw,100-o,5,a*(10+o*90/100));p.knees[s]=one_long(p3(k.x*1000,k.y*1000,k.z*1000));P3 e=facing_(yaw,-20,-90,a*70);p.elbows[s]=one_long(p3(e.x*1000,e.y*1000,e.z*1000));}}
+    void done_(Limb m,P3 round,string does){Berth c=stands_at(self.now,0,0,0);self.moves.push(new Shift_{to:c,moves:m,round:round,does:does});}
+    // A hand on a shroud, so high above where the ratlines begin.
+    // yaw: which way they face about the middle of the time that it stays there, so that the wrist is turned as far one way as the other.
+    void grips_(int s,int which,int y,int yaw){int a=1-2*s;P3 f=self.l.foot[which];P3 t=self.l.top;P3 g=p_mix(f,t,y-f.y,t.y-f.y);P3 palm=facing_(yaw,30,0,-a*100);self.now.hand(s,mm(g.x,g.y,g.z),p3(palm.x*1000,0,palm.z*1000),p_sub(t,f),facing_(self.now.yaw,-20,-90,a*70));}
+    void stands_(int s,int x,int y,int z,int yaw){P3 toe=facing_(yaw,100,-8,(1-2*s)*14);self.now.feet[s]=mm(x,y+self.of_(46*1750/1000)+1,z);self.now.toes[s]=one_long(p3(toe.x*1000,toe.y*1000,toe.z*1000));}
+}
+export Boarding boards(Physique b,Ratlines l,Rail r){Goes_ g=new Goes_{b:b,l:l,r:r,now:berth_("on deck"),moves:new List<Shift_>()};int x=l.foot[0].x;int inside=r.mid+r.half;g.now.thick=10;
+    g.body_(x-430,r.deck+g.of_(905),inside+g.of_(240),95,2,0,0);for(int s=0;s<2;s+=1){int a=1-2*s;g.stands_(s,x-420,r.deck,inside+g.of_(250)-a*g.of_(110),100);P3 h=facing_(85,60,0,a*270);g.now.hand(s,mm(x-430+g.of_(h.x),r.deck+g.of_(790),inside+g.of_(250+h.z)),facing_(85,0,0,-a*100),facing_(85,100,30,0),facing_(85,-60,-60,a*60));}Berth first=stands_at(g.now,0,0,0);
+    g.body_(x-394,r.deck+g.of_(915),inside+g.of_(235),105,6,0,0);g.grips_(1,0,r.deck+g.of_(1560),105);g.done_(Limb.RightHand,mm(-60,0,60),"takes the shroud");
+    g.grips_(0,0,r.deck+g.of_(1330),105);g.done_(Limb.LeftHand,mm(-60,0,60),"takes the shroud");
+    g.body_(x-390+m_max(0,1800-b.tall)/7,r.deck+g.of_(925),inside+g.of_(232),90,8,0,0);g.stands_(0,x-310,r.hold,inside+95,85);g.done_(Limb.LeftFoot,mm(0,40,60),"a foot on the foothold");
+    g.grips_(1,0,m_min(r.top+g.of_(1130),r.deck+g.of_(1650)-(1800-b.tall)/5),105);g.done_(Limb.RightHand,mm(-50,0,30),"higher on the shroud");
+    g.body_(x-430+(1800-b.tall)/6,r.hold+g.of_(900),inside+g.of_(150),80,8,0,0);g.stands_(1,x-560,r.hold,inside+100,85);g.done_(Limb.RightFoot,mm(0,30,60),"both feet on the foothold");
+    int back=22+(b.tall-1800)/3;g.body_(x-450-back,r.hold+g.of_(925),inside+g.of_(142),85,10,0,0);g.grips_(0,0,r.top+g.of_(1050),100);g.done_(Limb.LeftHand,mm(-50,0,30),"higher on the shroud");
+    g.stands_(0,x-395-back,r.top,r.mid-10,95);g.done_(Limb.LeftFoot,mm(50,60,40),"a foot on the rail");
+    g.body_(x-440-back,r.top+g.of_(660),r.mid+g.of_(60),105,8,0,0);g.grips_(1,0,r.top+g.of_(1370),80);g.done_(Limb.RightHand,mm(-50,0,30),"higher on the shroud");
+    g.body_(x-380,r.top+g.of_(880),r.mid+20,105,4,0,0);g.stands_(1,x-260,r.top,r.mid+20,95);g.done_(Limb.RightFoot,mm(0,60,110),"up on the rail");
+    Climb c=l.climb(1024,hands_for(b,l));Berth last=climbs(b,l,1024);int stand=last.hips.z/PER_MM;
+    g.body_(x-235,r.top+g.of_(850),-g.of_(240),85,4,0,0);g.now.feet[0]=last.feet[0];g.now.toes[0]=one_long(p3(60,-5,80));g.done_(Limb.LeftFoot,mm(-60,60,-260),"a foot round on to the ratlines");
+    g.body_(x-40+(1800-b.tall)*2/5,r.top+g.of_(745),-g.of_(235),38,12,0,60);g.grips_(0,1,r.top+1180-m_min((1800-b.tall)/3,(1800-b.tall)/6),20);g.done_(Limb.LeftHand,mm(-40,0,-140),"a hand to the next shroud");
+    // Up on that leg first, with the other hanging clear of the shroud, and only then in with it.
+    int high=c.left_foot.y+g.of_(735);g.body_(c.hip.x-70,high,stand+20,24,4,0,20);g.now.feet[1]=mm(c.hip.x-70-g.of_(130),high-g.of_(850),stand+20-g.of_(60));g.now.toes[1]=one_long(p3(40,-40,90));g.now.toes[0]=last.toes[0];g.done_(Limb.RightFoot,mm(-60,0,-160),HANGS);
+    g.body_(c.hip.x,last.hips.y/PER_MM,stand,6,4,0,0);g.now.feet[1]=last.feet[1];g.now.toes[1]=last.toes[1];g.done_(Limb.RightFoot,mm(0,20,-60),"both feet on the ratlines");
+    Berth reach=stands_at(last,0,0,0);reach.grips[0]=g.now.grips[0];reach.palms[0]=g.now.palms[0];reach.thumbs[0]=g.now.thumbs[0];g.now=reach;g.done_(Limb.RightHand,mm(-30,0,-60),"higher on the shroud");
+    g.now=last;g.done_(Limb.LeftHand,mm(30,0,-60),"on the ratlines");
+    return new Boarding{b:b,begins:first,moves:g.moves,lasts:g.moves.len()*EACH_MOVE};}

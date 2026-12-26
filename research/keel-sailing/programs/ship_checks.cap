@@ -1,0 +1,39 @@
+// A bark and her people, against what is written of real ones.
+Ship at_(int wind,int hands){Boat b=bark();b.wind_from(0,qn(wind,10));b.seas=waves_of(b.blows);b.heading=degrees(70);b.u=q_int(2);Ship s=ship_with(b,hands);s.starts_under(canvas_for(b.blows));return s;}
+void for_(Ship s,int seconds){for(int i=0;i<seconds*10;i+=1){s.goes(10);}}
+// Seconds until she stands on again, or -1 after an hour.
+int until_done_(Ship s){for(int i=1;i<36000;i+=1){s.goes(10);if(s.doing==STANDS_ON){return i/10;}}return -1;}
+int knots_(int v){return q_mul(v,qn(19438,10000));}
+// How far she is to windward ten minutes after an order, m.
+int gains_(Ship s,int from_){return q_to(s.b.north-from_,1);}
+int room_(int wind,bool box){Ship s=at_(wind,40);for_(s,400);int n=s.b.north;int lee=0;if(box){s.box_hauls();}else{s.wears();}for(int i=0;i<9000&&s.doing!=STANDS_ON;i+=1){s.goes(10);lee=q_max(lee,n-s.b.north);}return q_to(lee,1);}
+int main(){Tester t=tester();
+    // ---- close hauled. Willis 2003: a square rig lies no nearer the wind than six points, 67 degrees, more often seven or eight, and slides about one point, 11 degrees.
+    List<int> winds=whole_row("50 80 100");for(int i=0;i<winds.len();i+=1){int w=winds[i];Ship s=at_(w,40);for_(s,600);Boat b=s.b;t.within(q_int(-in_degrees(b.true_angle())),q_int(65),q_int(80),$"wind {w/10} m/s, {canvas_reads(s.canvas)}: her head lies off the true wind by, degrees");t.within(q_int(in_degrees(b.leeway())),q_int(6),q_int(18),"  and she slides, degrees");t.that(b.made_good()>0&&b.made_good()<Q_ONE,$"  gaining {hundredths_(b.made_good())} m/s to windward at {hundredths_(knots_(b.u))} knots");}
+    // ---- Beaufort's own scale: a man-of-war, all sail set and clean full in smooth water, goes 1 to 2 knots in a light breeze, 3 to 4 in a gentle one, 5 to 6 in a moderate one. A collier is no faster.
+    List<int> forces=whole_row("25 44 67");List<int> least=whole_row("10 20 32");List<int> most=whole_row("25 45 65");for(int i=0;i<3;i+=1){Ship s=at_(forces[i],40);s.b.seas=0;s.steers(-degrees(95));for_(s,500);t.within(knots_(s.b.u),qn(least[i],10),qn(most[i],10),$"clean full in force {i+2}, knots");}
+    // ---- tacking
+    // The same hands swing the after yards and then the head yards, whose braces are eleven metres further forward: she waits for them to walk there.
+    Ship watch_=at_(80,40);for_(watch_,400);watch_.tacks();for(int i=0;i<6000&&watch_.doing!=HAULS_OF_ALL;i+=1){watch_.goes(10);}int held=watch_.b.sails[0].turn;int walk=0;for(int i=0;i<600&&q_abs(watch_.b.sails[0].turn-held)<degrees(1)/2;i+=1){watch_.goes(10);walk=i;}t.within(qn(walk,10),q_int(6),q_int(11),"from \"Let go and haul!\" until her hands are at the fore braces, s");
+    Ship a=at_(80,40);for_(a,400);int from_=a.b.north;a.tacks();int took=until_done_(a);t.that(a.tacks_done==1&&a.b.true_angle()>0,$"she tacks in 8 m/s, {took} s from ready about to boarding the tacks");for_(a,q_max(900-took,0));int by_tack=gains_(a,from_);
+    Ship w=at_(80,40);for_(w,400);from_=w.b.north;w.wears();took=until_done_(w);t.that(w.wears_done==1&&w.b.true_angle()>0,$"she wears in {took} s");for_(w,q_max(900-took,0));int by_wear=gains_(w,from_);
+    t.that(by_tack>by_wear,$"  a quarter of an hour later the tack has left her {by_tack-by_wear} m further to windward than the wear");
+    int misses=0;int comes=0;List<int> hard=whole_row("40 60 80 100 140 160 180");for(int i=0;i<hard.len();i+=1){Ship m=at_(hard[i],40);for_(m,400);m.goes_about();until_done_(m);if(m.missed>0){if(i>=4){misses+=1;}if(m.wears_done==1){comes+=1;}}else if(i<4){comes+=1;}}
+    t.that(misses==3&&comes==7,"with the sea of a moderate wind she comes about; with a gale's she misses stays, and wears instead");
+    // ---- a square-rigger needs way on to come round
+    Ship slow=at_(80,40);for_(slow,400);slow.b.u=qn(5,10);slow.now(HELMS_ALEE,"");slow.to=1;until_done_(slow);t.that(slow.missed==1,"without way on she misses stays");
+    // ---- many hands
+    List<int> gangs=whole_row("6 20 60");List<int> times=new List<int>();for(int i=0;i<3;i+=1){Ship y=at_(100,gangs[i]);y.steers(-degrees(170));for_(y,200);int n=0;for(int k=0;k<3;k+=1){y.trim_(k,SHARP_UP);}for(int k=0;k<20000&&y.b.sails[MAIN_YARDS].turn<degrees(47);k+=1){y.hauls_(10);y.b.step(10);n=k/10;}times.push(n);}
+    t.that(times[0]>times[1]&&times[1]>times[2],$"bracing every yard from square to sharp up with 10 m/s in the sails takes 6 hands {times[0]} s, 20 hands {times[1]} s and 60 hands {times[2]} s");
+    // ---- box-hauling: she stops, goes astern, and spins on her heel
+    Ship x=at_(80,40);for_(x,400);x.box_hauls();bool astern=false;for(int i=0;i<9000&&x.doing!=STANDS_ON;i+=1){x.goes(10);if(x.b.u< -Q_ONE/5&&x.doing==BOXES_OFF){astern=true;}}t.that(astern&&x.wears_done==1&&x.b.true_angle()>0,"box-hauled, she gathers sternway, falls off, and comes up on the other tack");
+    int wore=room_(50,false);int boxed=room_(50,true);t.that(boxed<wore,$"  in 5 m/s it takes {boxed} m to leeward, and wearing {wore} m");
+    // ---- heaving to
+    Ship h=at_(80,40);for_(h,400);int fast=h.b.speed();h.heaves_to();for_(h,600);t.that(h.b.speed()<fast*55/100,$"hove to she slows from {hundredths_(knots_(fast))} to {hundredths_(knots_(h.b.speed()))} knots");int lies=h.b.true_angle();for_(h,300);t.that(q_abs(h.b.true_angle()-lies)<degrees(8),$"  and lies steady with the wind {in_degrees(q_abs(lies))} degrees off");h.fills_away();for_(h,400);t.that(h.b.speed()>fast*85/100,"  and fills away again");
+    // ---- shortening sail as it blows up, from 8 m/s to a storm
+    Ship g=at_(80,40);for_(g,300);int leans=0;for(int k=80;k<=300;k+=20){g.b.wind_from(0,qn(k,10));g.b.seas=waves_of(g.b.blows);g.sets(canvas_for(qn(k+20,10)));for(int i=0;i<18000;i+=1){g.goes(10);leans=q_max(leans,q_abs(g.b.heel));}}t.that(g.canvas==7,"in a wind that rises to 30 m/s over six hours she comes down to bare poles, a reef at a time");t.that(leans<degrees(25),$"  and never leans past {in_degrees(leans)} degrees");
+    Ship c=at_(170,40);c.starts_under(0);int over=0;for(int i=0;i<3000;i+=1){c.goes(10);over=q_max(over,q_abs(c.b.heel));}Ship d=at_(170,40);int ok_=0;for(int i=0;i<3000;i+=1){d.goes(10);ok_=q_max(ok_,q_abs(d.b.heel));}t.that(over>ok_+degrees(4),$"carrying everything in 17 m/s she leans {in_degrees(over)} degrees, and under the right canvas {in_degrees(ok_)}");
+    Ship r=at_(80,40);r.sets(1);int reef=0;for(int i=0;i<36000&&r.canvas!=1;i+=1){r.goes(10);reef=i/10;}Ship r2=at_(80,12);r2.sets(1);int reef2=0;for(int i=0;i<36000&&r2.canvas!=1;i+=1){r2.goes(10);reef2=i/10;}t.that(reef>70&&reef2>reef,$"a reef in the topsails takes forty hands {reef} s, and twelve {reef2} s");
+    // ---- both hands alike, and nothing breaks
+    Ship p=at_(80,40);for_(p,500);Ship q=at_(80,40);q.b.heading=-degrees(70);q.full_and_by(1);for_(q,500);t.that(q_abs(p.b.u-q.b.u)<Q_ONE/50,"port tack and starboard tack sail alike");
+    bool sharp=true;for(int k=0;k<=400;k+=80){Ship z=at_(k,30);for(int i=0;i<12000;i+=1){if(i==2000){z.goes_about();}if(i==7000){z.wears();}z.goes(10);for(int j=0;j<3;j+=1){if(q_abs(z.b.sails[j].turn)>SHARP_UP){sharp=false;}}}}t.that(sharp,"from a calm to 40 m/s no yard is braced past the shrouds");return t.done();}

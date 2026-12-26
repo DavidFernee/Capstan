@@ -1,0 +1,41 @@
+// Keel sailing: in the dinghy. Where her sailor's body is as they steer, hike, cross under the boom and stand on the board to right her. Kept apart from lib/berths, so that a program with people
+// on a ship's deck brings no dinghy with it.
+//
+//   Berth p=steers_dinghy(b,out,rudder,boom);     all three as lib/sailor has them
+//   p=rights_dinghy(b,14);   sails_with(d,b,skill)
+//
+// PLACES are 1/32 mm from her middle at the waterline: x to port, y up, z ahead. The sailor on the board stands in a frame of their own, `on`, since the boat is on her side.
+//
+// Her measurements, mm.
+export const int GUNWALE_OUT=695;export const int GUNWALE_UP=330;export const int FLOOR_UP=110;export const int STRAP_UP=235;export const int BOOM_UP=1000;export const int MAST_AT=1300;export const int HELM_AT=-1950;export const int TILLER_LONG=1000;export const int SITS_AT=-330;export const int BOARD_AT=150;
+// Where the forward end of the tiller is. It goes the other way from the turn.
+export P3 tiller_end(int rudder){return mm(q_to(q_sin(rudder),TILLER_LONG),GUNWALE_UP+110,HELM_AT+q_to(q_cos(rudder),TILLER_LONG));}
+export P3 sheet_block(){return mm(0,FLOOR_UP+90,-150);}
+// On the starboard side, facing inboard: u 0 sitting in on the side deck, 1000 right out with the knees nearly straight.
+Berth side_deck_(Physique b,int u,int rudder){Berth p=berth_("hikes");p.yaw=90;int leg=b.tall*b.legs/1000*926/1000*968/1000;int right_out=70+whole_root_(leg*leg-250*250);p.hips=mm(-(470+(right_out-470)*u/1000),GUNWALE_UP+119+15*u/1000,SITS_AT);p.lean=-(6+58*u/1000);p.chest=-(0+66*u/1000);p.looks=48;p.nods=2-24*u/1000;
+    for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(-150+80*u/1000,STRAP_UP-25,SITS_AT-a*110),p3(70,40+20*u/1000,0),p3(20,100,0));}
+    // The hand towards the stern has the tiller's extension across the lap, the other the sheet from the middle of the floor.
+    int tall=b.tall;P3 lap=plus(p.hips,mm(250-290*u/1000,(290+50*u/1000)*b.tall/1800,-140));P3 t=one_long(less(tiller_end(rudder),lap));p.hand(0,lap,p3(0,-100,0),less_(t),p3(-30,-60,-100));P3 sh=plus(p.hips,mm((330-330*u/1000)*tall/1800,(272+38*u/1000)*tall/1800,150));p.hand(1,sh,p3(0,-100,20),one_long(less(sheet_block(),sh)),p3(-30,-80,70));return p;}
+// Ducking under the boom on both knees, facing the bow, with the back low and the thighs upright, since nobody folds up small enough to do it on their feet: both hands meet in front, which is where they change over.
+Berth ducks_(Physique b,int rudder){Berth p=berth_("crosses the boat");int bone=b.tall*b.legs/1000*463/1000;p.hips=mm(0,FLOOR_UP+60+bone,-500);p.lean=60;p.chest=79;p.nods=34;for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*145,FLOOR_UP+b.tall*92/1000,-480-bone),p3(a*10,-62,-78),p3(a*10,-40,100));}
+    P3 l=mm(80,FLOOR_UP+205,-40);P3 r=mm(-80,FLOOR_UP+205,-40);p.hand(0,l,p3(-20,-100,0),p3(-90,0,30),p3(80,-40,-40));p.hand(1,r,p3(20,-100,0),p3(90,0,30),p3(-80,-40,-40));if(rudder>Q_ONE*4){p.nods=35;}return p;}
+// How far to starboard a body's middle is, in real metres: what lib/boat calls hands_out.
+export int weight_out(Rig g){return -q_div(q_int(centre_of(g).x),q_int(1000*PER_MM))*1;}
+// Where the boom's end is, and how low a head has to be for it: 0 not at all, 1000 right down.
+export const int BOOM_LONG=2740;
+export P3 boom_end(int boom){return mm(-q_to(q_sin(boom),BOOM_LONG),BOOM_UP,MAST_AT-q_to(q_cos(boom),BOOM_LONG));}
+const int SHUFFLES=190;
+int bows_(P3 hips,int boom){int over=-q_to(q_sin(boom),MAST_AT-SITS_AT+150);return m_clamp((350-m_abs(over-hips.x/PER_MM))*1000/150,0,1000);}
+Berth bowed_(Berth p,int k,int up){p.lean=p.lean+(m_max(p.lean,62-12*up/1000)-p.lean)*k/1000;p.chest=p.chest+(m_max(p.chest,87-12*up/1000)-p.chest)*k/1000;p.nods=p.nods+(m_max(p.nods,50)-p.nods)*k/1000;At_ f=turned_frame(p.hips,p.yaw,0,0);for(int s=0;s<2;s+=1){p.grips[s]=partly_to(p.grips[s],f.put((1-2*s)*80*PER_MM,-150*PER_MM,600*PER_MM),k*1024/1000);}return p;}
+// Across on the knees first, as far as the side of the cockpit, and then up on to the side deck, turning to face the boat.
+Berth across_her_(Physique b,int w,int rudder,int boom){Berth k=ducks_(b,rudder);int over=-SHUFFLES*m_min(w,500)/500*PER_MM;k.hips.x+=over;for(int s=0;s<2;s+=1){k.feet[s].x+=over;k.grips[s].x+=over/2;}int up=m_clamp((w-500)*2,0,1000);
+    Berth p=between_berths(k,side_deck_(b,m_max(w-1000,0),rudder),up);int midway=up*(1000-up)/250;p.hips.y+=80*midway/1000*PER_MM;for(int s=0;s<2;s+=1){p.feet[s].z-=(1-2*s)*40*midway/1000*PER_MM;p.grips[s].y+=60*midway/1000*PER_MM;P3 toe=p.toes[s];p.toes[s]=one_long(p3(toe.x,toe.y,toe.z+WHOLE/1000*midway*7/10));}return bowed_(p,bows_(p.hips,boom),up);}
+// out, rudder and boom as lib/sailor and lib/boat have them: to starboard above nought. So the drawing and the forces put the weight in the same place.
+export Berth steers_dinghy(Physique b,int out,int rudder,int boom){bool port=out<0;if(port){out=-out;rudder=-rudder;boom=-boom;}int lo=0;int hi=2000;for(int i=0;i<9;i+=1){int mid=(lo+hi)/2;if(weight_out(across_her_(b,mid,rudder,boom).laid(b))<out){lo=mid;}else{hi=mid;}}Berth p=across_her_(b,(lo+hi)/2,rudder,boom);if(port){return other_hand(p);}return p;}
+// The most a body can hike, m.
+export int hikes_to(Physique b){return weight_out(side_deck_(b,1000,0).laid(b));}
+// Somebody with a body sails the dinghy: their weight, and no further out than that body can hang.
+export Sailor sails_with(Boat d,Physique b,int skill){Sailor s=sailor(d,b.weight,skill);s.furthest=hikes_to(b);return s;}
+// Standing on the centreboard of a boat lying on her port side, leaning back on the sheet that comes over the gunwale. back: how far they lean, degrees.
+export Berth rights_dinghy(Physique b,int back){Berth p=berth_("stands on the board");p.on=new At_{o:mm(-25,-(120+330),BOARD_AT),x:p3(0,0,-WHOLE),y:p3(-WHOLE,0,0),z:p3(0,WHOLE,0)};int leg=b.tall*b.legs/1000*926/1000;int foot=b.tall*46/1000;int up=leg*97/100;p.lean=-back/2;p.chest=-back;p.nods=-4;
+    p.hips=mm(0,foot+up*q_to(q_cos(degrees(back)),1000)/1000,-up*q_to(q_sin(degrees(back)),1000)/1000-20);for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*110,foot,-40),p3(a*14,0,100),p3(a*10,20,100));P3 over=mm(0,GUNWALE_OUT-25,450+GUNWALE_UP);P3 at_=plus(p.hips,mm(a*30,330-60*s,330-70*s));p.hand(s,at_,p3(-a*20,100,0),one_long(less(over,at_)),p3(a*70,-80,0));}return p;}

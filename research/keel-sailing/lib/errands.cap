@@ -1,0 +1,73 @@
+// Keel sailing: errands. Bringing a boat under sail to a place and stopping her there: somebody in the water, a mooring buoy, a spot to anchor in.
+//
+//   Errand e=errand_for(crew_of(keelboat(),4));
+//   e.overboard();                       somebody has just gone over the side. She reaches off, tacks, and comes back to them on a close reach
+//   e.picks_up(east,north);              a mooring buoy, m; she makes fast to it and lowers her sails
+//   e.anchors(east,north,depth);         luffs up there, lets go, and falls back on five times the depth in chain
+//   e.goes(20);  e.reads();  e.stage     a twentieth of a second; ALONGSIDE or FAST or BROUGHT_UP once it is done
+//
+// The figure of eight, as US Sailing's trials of 2005 describe it: a beam reach for some lengths, tack, bear off, and up to them close reaching, because on a close reach letting the
+// sheets go stops her and hauling them in gives her way again. All sailing here is lib/crew_aboard's. This file only says where to go and how fast.
+//
+// The chain is a catenary: what it pulls with is worked out from how much of it hangs, so she lies back on it softly until a gust has all of it off the bottom.
+// ASSUMED: ten-millimetre chain, 2.0 kg a metre in the water; an anchor that holds 400 kg along the bottom; that somebody in the water stays where they are; that way is taken off
+// at 0.03 m/s each second; a nylon snubber between chain and bow that stretches a metre for each 6000 N; and a boathook's reach.
+export const int AT_SEA=0;export const int REACHES_OFF=1;export const int COMES_ABOUT=2;export const int COMES_BACK=3;export const int ALONGSIDE=4;export const int FAST=5;export const int FALLS_BACK=6;export const int BROUGHT_UP=7;
+const int FOR_SOMEBODY=1;const int FOR_A_BUOY=2;const int FOR_THE_ANCHOR=3;const int CHAIN=qn(196,10);const int HOLDS=q_int(4000);const int BOW=qn(45,10);const int SNUBBER=6000;const int LEG=q_int(34);const int BOW_UP=qn(12,10);
+export struct Errand { Crew c;int what;int stage;int since;int took;int east;int north;int tries;int came_at;int furthest;int depth;int chain;int pull;int most;int dragged;int astern_;int held_ahead;int held_aside;bool luffs;bool low;
+    void to_(int stage,string says){if(stage==COMES_BACK){self.low=false;}self.stage=stage;self.since=0;if(says.len()>0){self.c.call=says;}}
+    int away_(){return long_of(self.east-self.c.b.east,self.north-self.c.b.north);}
+    // Where it is from her: ahead, and to starboard.
+    int ahead_(){Boat b=self.c.b;return q_mul(self.north-b.north,q_cos(b.heading))+q_mul(self.east-b.east,q_sin(b.heading));}
+    int aside_(){Boat b=self.c.b;return q_mul(self.east-b.east,q_cos(b.heading))-q_mul(self.north-b.north,q_sin(b.heading));}
+    void begins_(int what,int east,int north){self.what=what;self.east=east;self.north=north;self.tries=0;self.took=0;self.furthest=0;}
+    void overboard(){Boat b=self.c.b;int lee=-self.c.side();self.begins_(FOR_SOMEBODY,b.east+q_mul(qn(18,10)*lee,q_cos(b.heading)),b.north-q_mul(qn(18,10)*lee,q_sin(b.heading)));self.to_(REACHES_OFF,"Man overboard! Keep pointing!");}
+    void picks_up(int east,int north){self.begins_(FOR_A_BUOY,east,north);self.to_(COMES_BACK,"Boathook on the foredeck!");}
+    void anchors(int east,int north,int depth){self.begins_(FOR_THE_ANCHOR,east,north);self.depth=depth;self.to_(COMES_BACK,"Stand by the anchor!");}
+    // Steer for it on a close reach: up if it lies too far to windward to fetch, down if it would be a beam reach by the time she is there.
+    void guides_(int hz){Crew c=self.c;Boat b=c.b;int s=c.side();int d=self.away_();
+        // Somebody in the water is brought to the lee side, abreast of the cockpit; a buoy to the bow.
+        int up=0;if(self.what==FOR_SOMEBODY){up=qn(24,10);}int e=self.east+q_mul(up,q_sin(b.wind))-b.east;int n=self.north+q_mul(up,q_cos(b.wind))-b.north;int bears=bearing_of(e,n);int off=s*turned_to(b.wind-bears);int want=off;int left=d;
+        // Too far downwind of her to stop at: go first for a place to leeward of it, and up from there.
+        int room=degrees(3);if(self.what==FOR_SOMEBODY){room=degrees(13);}int leg=LEG+q_mul(q_int(2),q_max(b.blows-q_int(6),0));if(!self.low){int last=b.wind-s*degrees(58);int e2=e-q_mul(leg,q_sin(last));int n2=n-q_mul(leg,q_cos(last));int far=long_of(e2,n2);left=far+leg;want=s*turned_to(b.wind-bearing_of(e2,n2));if(want<degrees(-90)){want=degrees(140);}
+            if(far<q_int(8)||(off>degrees(50)&&off<degrees(60)+q_mul(b.u,room/2))||d<q_int(14)){self.low=true;}}
+        if(self.low){want=q_max(off,degrees(46));left=d;}
+        if(b.u>fast_(left)+b.blows/50+qn(3,10)&&d<q_int(15)&&off<degrees(60)){want=q_min(want,degrees(38));}
+        if(b.u>Q_ONE/2){want-=q_clamp(b.leeway(),0,degrees(15));}
+        c.beating=false;c.want=s*q_clamp(want,degrees(36),degrees(140));
+        // Has she stood on far enough to fetch it on the other tack? Then about.
+        if(off<degrees(-50)&&d>q_int(25)&&self.what!=FOR_SOMEBODY){c.loose=0;c.beating=true;c.want=s*degrees(33);if(c.doing==UNDER_WAY&&s*b.true_angle()<degrees(58)&&b.u>Q_ONE*3/2){c.tacks();}return;}
+        if(self.what!=FOR_SOMEBODY){left=q_max(left-BOW,0);}int fast=fast_(left)+b.blows/50;if(self.what!=FOR_SOMEBODY&&b.blows<q_int(10)){fast=fast*3/4;}if(d>q_int(70)){fast=q_int(9);}
+        int over=b.u-fast;if(over>0){c.loose=q_min(1000,c.loose+q_max(1,900/hz));}else if(over<-qn(15,100)){c.loose=q_max(0,c.loose-q_max(1,500/hz));}}
+    void lies_(bool lowers){self.c.loose=1000;self.c.hands_sail=lowers;self.c.now(LIES_TO,"");}
+    // A pull towards the mark, made fast at her bow.
+    void line_(int force){Boat b=self.c.b;int a=self.ahead_()-BOW;int y=self.aside_();int d=q_max(long_of(a,y),Q_ONE/4);b.tug_at=BOW;b.tug_x=q_mul(force,q_div(a,d));b.tug_y=q_mul(force,q_div(y,d));self.pull=force;self.most=q_max(self.most,force);}
+    int from_bow_(){return long_of(self.ahead_()-BOW,self.aside_());}
+    void goes(int hz){Crew c=self.c;Boat b=c.b;self.since+=Q_ONE/hz;int d=self.away_();if(self.stage>AT_SEA&&self.stage<ALONGSIDE){self.took+=Q_ONE/hz;self.furthest=q_max(self.furthest,d);}
+        if(self.stage==REACHES_OFF){c.loose=0;c.beating=false;c.want=c.side()*degrees(135);
+            if(d>b.length*6&&c.doing==UNDER_WAY){self.astern_=c.tacks_done;self.to_(COMES_ABOUT,"Harden up!");}}
+        else if(self.stage==COMES_ABOUT){if(c.tacks_done>self.astern_){self.to_(COMES_BACK,"Bear off! Ease!");}else if(c.doing==UNDER_WAY){int s=c.side();c.beating=true;c.want=s*degrees(33);if(q_abs(b.true_angle())<degrees(58)&&b.u>Q_ONE*3/2){c.tacks();}}}
+        else if(self.stage==COMES_BACK){if(!self.luffs){self.guides_(hz);}int a=self.ahead_();int y=self.aside_();
+            if(self.what==FOR_SOMEBODY){if(q_abs(a)<q_int(4)&&q_abs(y)<qn(35,10)&&b.speed()<qn(13,10)){self.came_at=b.speed();self.held_ahead=a;self.held_aside=y;self.lies_(true);self.to_(ALONGSIDE,"Got them! Let fly! Down main!");}}
+            else if(self.what==FOR_A_BUOY){if(self.from_bow_()<qn(22,10)&&b.speed()<qn(10,10)){self.came_at=b.speed();self.lies_(true);self.to_(FAST,"Made fast! Down main!");}}
+            else if(self.luffs){c.want=c.side()*degrees(8);c.loose=1000;if(b.u<qn(5,10)||self.since>q_int(25)){self.came_at=b.speed();self.east=b.east+q_mul(BOW,q_sin(b.heading));self.north=b.north+q_mul(BOW,q_cos(b.heading));self.chain=self.depth+BOW_UP;self.lies_(true);self.luffs=false;self.to_(FALLS_BACK,"Let go the anchor!");}}
+            else if(d<q_int(14)){self.luffs=true;self.since=0;c.call="Head to wind!";}
+            // Gone past. Round again.
+            if(self.stage==COMES_BACK&&!self.luffs&&a< -q_int(9)&&d<q_int(45)&&c.doing==UNDER_WAY&&b.u>Q_ONE/2){self.tries+=1;self.to_(REACHES_OFF,"Missed! Round again!");}}
+        else if(self.stage==FAST){int far=self.from_bow_()-q_int(3);int f=0;if(far>0){f=q_min(q_mul(q_int(1500),far),q_int(9000));}self.line_(f);}
+        else if(self.stage>=FALLS_BACK){
+            int full=q_int(5)/Q_ONE*(self.depth+BOW_UP);if(self.stage==FALLS_BACK){int veers=qn(6,10);if(self.pull>q_int(250)){veers=q_int(3);}self.chain=q_min(full,self.chain+veers/hz);if(self.chain>=full&&self.since>q_int(60)&&b.speed()<qn(3,10)){self.to_(BROUGHT_UP,"She's brought up.");}}
+            int f=chain_pulls(self.from_bow_(),self.depth+BOW_UP,self.chain);
+            if(f>HOLDS){self.dragged+=qn(2,10)/hz;int k=q_div(qn(2,10)/hz,q_max(d,Q_ONE));self.east+=q_mul(b.east-self.east,k);self.north+=q_mul(b.north-self.north,k);}self.line_(f);}
+        c.goes(hz);
+        // Once somebody has hold of them they go along with the boat.
+        if(self.stage==ALONGSIDE){int s=q_sin(b.heading);int k=q_cos(b.heading);self.east=b.east+q_mul(self.held_ahead,s)+q_mul(self.held_aside,k);self.north=b.north+q_mul(self.held_ahead,k)-q_mul(self.held_aside,s);}}
+    bool done(){return self.stage==ALONGSIDE||self.stage==FAST||self.stage==BROUGHT_UP;}
+    string reads(){int k=self.stage;if(k==REACHES_OFF){return "reaches off";}if(k==COMES_ABOUT){return "comes about";}if(k==COMES_BACK){return "comes up to it";}if(k==ALONGSIDE){return "alongside";}if(k==FAST){return "made fast";}if(k==FALLS_BACK){return "falls back on her anchor";}if(k==BROUGHT_UP){return "lies to her anchor";}return "at sea";}
+}
+// How hard a chain of a length pulls along the water when its two ends are `far` apart and one is `high` above the other, N. What hangs is longer the harder it pulls; the rest lies on the bottom.
+export int chain_pulls(int far,int high,int chain){int lo=0;int hi=q_int(12000);if(reaches_(hi,high,chain)+hi/SNUBBER<=far){return hi;}for(int i=0;i<18;i+=1){int mid=(lo+hi)/2;if(reaches_(mid,high,chain)+mid/SNUBBER<far){lo=mid;}else{hi=mid;}}return lo;}
+int reaches_(int pull,int high,int chain){int k=q_div(pull,CHAIN);int hangs=q_sqrt(q_mul(high,high)+q_mul(q_mul(q_int(2),high),k));if(hangs>=chain){return q_sqrt(q_mul(chain,chain)-q_mul(high,high));}
+    int sum=0;for(int i=0;i<12;i+=1){int s=hangs/24*(2*i+1);int slope=0;if(k>Q_ONE/16){slope=q_div(s,k);sum+=q_div(Q_ONE,q_sqrt(Q_ONE+q_mul(slope,slope)));}}return chain-hangs+q_mul(hangs,sum/12);}
+int fast_(int left){return q_sqrt(q_mul(qn(6,100),left))+qn(4,10);}
+export Errand errand_for(Crew c){return new Errand{c:c,what:0,stage:AT_SEA,since:0,took:0,east:0,north:0,tries:0,came_at:0,furthest:0,depth:0,chain:0,pull:0,most:0,dragged:0,astern_:0,held_ahead:0,held_aside:0,luffs:false,low:false};}

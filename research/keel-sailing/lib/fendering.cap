@@ -1,0 +1,94 @@
+// Keel sailing: a fender put out over the rail between two shrouds and made fast by its lanyard, and got in again.
+//
+//   Fendering_place o=a_fendering(1750);                  how tall whoever does it is; then set what differs: o.rail, o.cap, o.gap, o.long_, o.round, o.drop, o.waits
+//   Fendering w=fendering(o);
+//   Fendering_now h=w.at(t);                              any moment from 0 to w.lasts: the fender, its lanyard, and both hands
+//   w.starts(FEND_HANGS)                                  when each part of it begins. A ship that lies there for days stays at that moment
+//
+// Whole numbers only: mm, hundredths of a second. It needs keel-k7's core/mesh and throwing.cap and nothing else. It draws nothing and moves no body.
+//
+// THE FRAME is that of whoever does it, once they have come up to the rail: the deck under them, y up, z ahead, outboard, x to their left. They begin further inboard.
+//
+// OUT: they stand well inboard with the fender upright before them, swing it level, and walk it out foot first until the rail has its weight. Its head goes up and over, so that it tips across the cap and hangs outside; they let it
+// down by its lanyard, hand under hand, bring the lanyard in over the rail and clip its end to a ring inside.
+// IN is the same road backwards, and is how it is told by somebody who sails (after Enterprize's hands, keel-k7 capstan/fenders): hauled up by its lanyard, clear of her side, until its head is at the rail; the head drawn in and
+// down, so that it tips across the cap; slid in until its foot is over too, and stood down on the deck. It is never lifted its whole length.
+//
+// The fender is moved, not simulated: it does not swing on its lanyard. Its weight is on the rail or in a hand at every moment. The sizes and the times are guesses.
+export const int FEND_LEVEL=0;export const int FEND_OUT=1;export const int FEND_TIPS=2;export const int FEND_LOWERS=3;export const int FEND_FAST=4;export const int FEND_HANGS=5;export const int FEND_TAKES=6;export const int FEND_HAULS=7;export const int FEND_HEAD_IN=8;export const int FEND_SLIDES=9;export const int FEND_STANDS=10;
+const List<int> FEND_TIMES=fend_times_();
+List<int> fend_times_(){List<int> l=new List<int>();l.push(120);l.push(210);l.push(180);l.push(320);l.push(280);l.push(100);l.push(240);l.push(400);l.push(200);l.push(220);l.push(140);return l;}
+const List<string> FEND_SAYS=fend_says_();
+List<string> fend_says_(){List<string> l=new List<string>();l.push("swings it level");l.push("walks it out over the rail");l.push("tips it over");l.push("lets it down");l.push("makes it fast");l.push("it hangs there");l.push("takes hold of the lanyard");l.push("hauls it up");l.push("draws its head in over the rail");l.push("slides it in");l.push("stands it down");return l;}
+const int FEND_PULLS=4;const int OVERLAPS=205;           // it goes down in so many lengths, a hand to each; and both hands have the lanyard for this much, of 1024, at every change
+export const int HEAD_OFF=40;                            // where the fender itself begins, under its eye, mm
+export const int FEND_LINE=5;                                   // half as thick as the lanyard, mm
+const int RIDES=12;                                      // how far off the cap it is kept as it slides
+const int HEAD_LEFT=150;                                 // how much of it is still above the rail when it hangs in their hands
+export struct Fendering_place { int tall;int rail;int near_;int cap;int gap;int long_;int round;int drop;int waits; }   // rail: how high; near_: how far ahead its inner edge; cap: how wide it is; gap: between the shrouds; long_: from the eye to the foot, with rounded ends, the upper one HEAD_OFF below the eye; drop: how far it is let down
+export Fendering_place a_fendering(int tall){return new Fendering_place{tall:tall,rail:900,near_:tall*27/100,cap:140,gap:640,long_:900,round:90,drop:720,waits:100};}
+// tilt: 0 as it hangs, 1024 level with its foot outboard. line: the lanyard, from the eye to its end. A hand's on: how far it has hold, of 1024; flat: how far that is of the fender itself, not the lanyard; in_ and thumb: which way its palm and its thumb are.
+export struct Fend_hand { P3 at_;P3 in_;P3 thumb;int on;int flat; }
+export struct Fendering_now { P3 eye;int tilt;List<P3> line;Fend_hand left;Fend_hand right;int walked;int part;int done;string does;
+    P3 way(){return p3(0,-m_cos(self.tilt),m_sin(self.tilt));}
+    P3 down_it(int far){P3 d=self.way();return p_add(self.eye,0,d.y*far/16384,d.z*far/16384);} }
+export struct Fendering { Fendering_place o;int lasts;
+    int long_of(int part){if(part==FEND_HANGS){return self.o.waits;}return FEND_TIMES[part];}
+    int starts(int part){int t=0;for(int i=0;i<part;i+=1){t+=self.long_of(i);}return t;}
+    int part_at(int t){int p=0;while(p<FEND_STANDS&&t>=self.starts(p+1)){p+=1;}return p;}
+    int clears_(){return self.o.round+RIDES;}
+    int walks(){return self.o.tall*54/100;}                              // how far inboard they begin
+    P3 outer_(){return p3(0,self.o.rail+FEND_LINE+2,self.o.near_+self.o.cap+FEND_LINE+2);}
+    P3 inner_(){return p3(0,self.o.rail+FEND_LINE+2,self.o.near_-FEND_LINE-2);}
+    P3 ring(){return p3(0,self.o.rail-70,self.o.near_-25);}
+    int hangs_at_(){return self.o.near_+self.o.cap+self.clears_();}      // how far out it hangs
+    int each_(){return self.o.drop/FEND_PULLS;}
+    int top_(){return self.o.rail+HEAD_LEFT+50+self.each_();}            // where a hand takes the lanyard
+    P3 low_hand_(){return p3(0,self.top_()-self.each_(),self.hangs_at_());}
+    P3 over_hand_(){return p3(0,self.o.rail+130,self.o.near_-70);}
+    int to_hand_(){return self.low_hand_().y-(self.o.rail+HEAD_LEFT-self.o.drop);}
+    int lanyard(){return self.to_hand_()+m_len(p_sub(self.over_hand_(),self.ring()))+5;}
+    P3 rests_(int side){int t=self.o.tall;return p3(side*t*130/1000,t*52/100,t*140/1000);}
+    // The lanyard from a hand down to the eye, over the cap if that is in its way: its corners after the hand, the eye the last. so much of it is out.
+    List<P3> led_down_(P3 hand,int out){List<P3> l=new List<P3>();P3 a=self.outer_();P3 c=self.inner_();P3 from=hand;int left_=out;int z=self.hangs_at_();
+        // The edge is in the way if a line straight to where the eye would hang goes inboard of it, or under it.
+        int o_=z-hand.z;int straight=hand.y-m_isqrt(m_max(out*out-o_*o_,1));int across_=(a.y-hand.y)*o_-(straight-hand.y)*(a.z-hand.z);
+        if(hand.z<a.z&&across_>0){if(hand.y<c.y||(hand.z<c.z&&(hand.y-c.y)*(a.z-hand.z)<(hand.y-a.y)*(c.z-hand.z))){l.push(c);left_-=m_len(p_sub(c,from));from=c;}l.push(a);left_-=m_len(p_sub(a,from));from=a;}
+        int d=z-from.z;l.push(p3(0,from.y-m_isqrt(m_max(left_*left_-d*d,1)),z));return l;}
+    // What is left of it beyond the last hand: in over the cap, and down inside.
+    void tail_(List<P3> l,P3 from,int left_){int rest=left_;P3 a=from;if(from.z>self.o.near_-25){P3 c=p3(from.x,self.o.rail+20,self.o.near_-25);int d=m_len(p_sub(c,from));if(d>=rest){l.push(p_mix(from,c,rest,d));return;}l.push(c);rest-=d;a=c;}l.push(p3(a.x,m_max(a.y-rest,FEND_LINE),a.z));}
+    // On the fender itself: so far down it, the palms in and, as it comes level, under it.
+    Fend_hand flat_(Fendering_now n,int side,int down){int a=n.tilt*45/100;P3 q=n.down_it(down);P3 in_=p3(-side*m_cos(a),m_sin(a),0);P3 up=p3(side*m_sin(a),m_cos(a),0);return new Fend_hand{at_:p_add(q,-in_.x*self.o.round/16384,-in_.y*self.o.round/16384,0),in_:in_,thumb:up,on:1024,flat:1024};}
+    Fend_hand fist_(int side,P3 at_,int on){return new Fend_hand{at_:at_,in_:p3(-side*16384,0,5000),thumb:p3(0,16384,0),on:on,flat:0};}
+    Fend_hand goes_(Fend_hand a,Fend_hand b,int k,int side){int e=smooth_go_(k,1024);P3 p=p_mix(a.at_,b.at_,e,1024);int arc=m_sin(e*2);p.x+=side*arc*70/16384;p.z-=arc*60/16384;int on=0;int flat=a.flat;if(k<=0){on=a.on;}if(k>=1024){on=b.on;}if(k>512){flat=b.flat;}return new Fend_hand{at_:p,in_:p_mix(a.in_,b.in_,e,1024),thumb:p_mix(a.thumb,b.thumb,e,1024),on:on,flat:flat};}
+    int away_(){return self.o.tall*4/100+175;}                               // how far before them its head is as they walk it out
+    // The fender and the hands on it, the way out: part 0 to 4, u of 1024.
+    Fendering_now out_(int part,int u){Fendering_place o=self.o;int e=smooth_go_(u,1024);P3 zero=p3(0,0,0);Fend_hand no=self.fist_(1,zero,0);Fendering_now n=new Fendering_now{eye:zero,tilt:1024,line:new List<P3>(),left:no,right:no,walked:1024,part:part,done:u,does:FEND_SAYS[part]};
+        int clear=self.clears_();int level=o.rail+clear+45;int long_=self.lanyard();int down=o.long_*33/100;int first=self.away_();
+        if(part==FEND_LEVEL){n.walked=0;n.tilt=e;P3 a=p3(0,o.tall*80/100,o.tall*17/100-self.walks());P3 b=p3(0,level,first-self.walks());n.eye=p_mix(a,b,e,1024);n.left=self.flat_(n,1,down-40);n.right=self.flat_(n,-1,down+40);n.line.push(n.eye);self.tail_(n.line,n.eye,long_);return n;}
+        if(part==FEND_OUT){n.walked=e;n.eye=p3(0,level-45*smooth_go_(u-650,374)/1024,first-self.walks()*(1024-e)/1024);int far=m_min(down,o.near_-90-n.eye.z);n.left=self.flat_(n,1,far-40);n.right=self.flat_(n,-1,far+40);n.line.push(n.eye);self.tail_(n.line,n.eye,long_);return n;}
+        if(part==FEND_TIPS){n.tilt=1024-e;P3 edge=p3(0,o.rail,o.near_+o.cap);int at_first=o.near_+o.cap-first;int a=at_first+(HEAD_LEFT-at_first)*e/1024;int c=m_cos(n.tilt);int s=m_sin(n.tilt);n.eye=p_add(edge,0,(clear*s+a*c)/16384,(clear*c-a*s)/16384);
+            int far=o.near_-90-first;P3 neck=p_add(n.eye,0,50*c/16384,-50*s/16384);Fend_hand near_=self.fist_(-1,neck,1024);near_.thumb=p3(0,16384,-s/5);
+            // The right hand goes to the lanyard at its head while the left has the fender still; then the left goes up the lanyard.
+            n.right=self.goes_(self.flat_(n,-1,far+40),near_,(u-250)*1024/330,-1);P3 up=p3(0,self.top_(),self.hangs_at_());n.left=self.goes_(self.flat_(n,1,far-40),self.fist_(1,up,1024),(u-600)*1024/424,1);
+            n.line.push(n.eye);int took=smooth_go_(u-480,100);P3 on=p_mix(p_add(n.eye,0,-50,-10),neck,took,1024);n.line.push(on);self.picks_up_(n,on,n.left.at_,smooth_go_(u-820,204),long_-50);return n;}
+        if(part==FEND_LOWERS){int q=smooth_go_(u,1024)*FEND_PULLS;int each=self.each_();n.tilt=0;n.eye=p3(0,o.rail+HEAD_LEFT-each*q/1024,self.hangs_at_());
+            n.left=self.lowers_(0,q);n.right=self.lowers_(1,q);int j=m_min(q/1024,FEND_PULLS-1);Fend_hand has=n.left;Fend_hand next_=n.right;if(j%2==1){has=n.right;next_=n.left;}
+            n.line.push(n.eye);n.line.push(has.at_);int since=q-j*1024;self.picks_up_(n,has.at_,next_.at_,smooth_go_(since-700,324),long_-(has.at_.y-n.eye.y));return n;}
+        // Made fast: the right hand brings it in over the cap, the left has its end and clips that to the ring; then the right lets the slack go down through it, and lets go.
+        n.tilt=0;P3 ring=self.ring();P3 over=self.over_hand_();P3 r=p_mix(self.low_hand_(),over,smooth_go_(u,430),1024);P3 eased=p3(0,o.rail+2,o.near_-55);r=p_mix(r,eased,smooth_go_(u-640,200),1024);P3 end=self.end_first_();end=p_mix(end,p3(0,o.rail+40,o.near_-190),smooth_go_(u,430),1024);end=p_mix(end,ring,smooth_go_(u-380,200),1024);
+        int out=self.to_hand_();if(u>600){out=long_-m_len(p_sub(r,ring));}
+        int gone=smooth_go_(u-860,60);P3 straight=p_mix(self.inner_(),ring,1,2);if(gone>0){r=p_mix(r,straight,gone,1024);out=long_-m_len(p_sub(r,ring));}
+        List<P3> l=self.led_down_(r,out);n.eye=l[l.len()-1];for(int i=l.len()-1;i>=0;i-=1){n.line.push(l[i]);}n.line.push(r);n.line.push(end);
+        n.right=self.goes_(self.fist_(-1,p_mix(r,eased,m_min(gone,1),1),1024),self.fist_(-1,self.rests_(-1),0),(u-862)*1024/162,-1);n.left=self.goes_(self.fist_(1,end,1024),self.fist_(1,self.rests_(1),0),(u-590)*1024/300,1);return n;}
+    P3 end_first_(){P3 r=self.low_hand_();return p_add(r,0,-50,-150);}
+    // The other hand picks the lanyard up beyond the one that has it: from where it lies to where that hand is.
+    void picks_up_(Fendering_now n,P3 has,P3 hand,int k,int left_){int off=m_min(m_len(p_sub(hand,has)),left_);List<P3> l=new List<P3>();l.push(has);self.tail_(l,has,left_);if(k<=0){for(int i=1;i<l.len();i+=1){n.line.push(l[i]);}return;}
+        P3 lies=l[1];int d=m_max(m_len(p_sub(l[1],has)),1);if(d>off){lies=p_mix(has,l[1],off,d);}P3 on=p_mix(lies,hand,k,1024);n.line.push(on);if(left_>off+4){self.tail_(n.line,on,left_-off);}}
+    // One of the hands as it is let down: it goes down with the lanyard, lets go, and comes up for the next length. q: how many lengths have gone, of 1024 to each.
+    Fend_hand lowers_(int s,int q){int side=1-2*s;int each=self.each_();int j=-s;while(j+2<=q/1024&&j+2<FEND_PULLS){j+=2;}int since=q-j*1024;int z=self.hangs_at_();P3 at_=p3(0,self.top_()-each*since/1024,z);if(since<=1024+OVERLAPS){return self.fist_(side,at_,1024);}
+        P3 from=p3(0,self.top_()-each*(1024+OVERLAPS)/1024,z);P3 to=p3(0,self.top_(),z);if(j+2>=FEND_PULLS){to=self.end_first_();}return self.goes_(self.fist_(side,from,1024),self.fist_(side,to,1024),(since-1024-OVERLAPS)*1024/(1024-OVERLAPS),side);}
+    Fendering_now at(int asked){int t=m_clamp(asked,0,self.lasts);int part=self.part_at(t);int k=(t-self.starts(part))*1024/m_max(self.long_of(part),1);int road=part;int u=k;if(part>FEND_HANGS){road=FEND_STANDS-part;u=1024-k;}else if(part==FEND_HANGS){road=FEND_FAST;u=1024;}
+        Fendering_now n=self.out_(road,u);n.part=part;n.done=k;n.does=FEND_SAYS[part];return n;}
+}
+export Fendering fendering(Fendering_place o){Fendering w=new Fendering{o:o,lasts:0};w.lasts=w.starts(FEND_STANDS)+FEND_TIMES[FEND_STANDS];return w;}
