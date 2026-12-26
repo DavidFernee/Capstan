@@ -15,18 +15,24 @@ export SailSet set_as(int plan){
     c.take(one_sail(-2500,TOPSAIL_UP-100,2500,TOPSAIL_UP-100,3900,LOWER_YARD+250,-3900,LOWER_YARD+250),1);c.take(on_a_stay(HIGHSAIL),1);return c;
 }
 export int gust_stood(Buoyancy b,int plan){return wind_for(b,set_as(plan).lift,LEAN_MOST);}      // the hardest gust she carries it in, cm/s
+// How she floats, worked out once from her hull by lib/physics/ship and written down, for a telephone has no room for the working. tests/test_weather.py checks it.
+export Buoyancy afloat_as(){return new Buoyancy{mass:80328,centre:796,plane:6105,gm:583,roll:519,heave:304};}
 const int SPARE=900;                             // they begin while the gusts are nine tenths of that, for it takes some minutes
 const int NEVER=100000000;
 // The day that somebody asks for by name.
-export int day_named(Tainted a){if(a=="front"){return FRONT;}if(a=="rain"){return STEADY_RAIN;}if(a=="squalls"){return SQUALLS;}return FAIR;}
+export int day_named(Tainted a){if(a=="front"){return FRONT;}if(a=="rain"){return STEADY_RAIN;}if(a=="squalls"){return SQUALLS;}if(a=="cup"){return CUP_DAY;}return FAIR;}
 export bool heavy(Voyage v){return v.day.day!=FAIR;}
-// The first moment, from a tick on, that the gusts are more than a plan can stand; or `latest`.
-int too_much(Voyage v,Buoyancy b,int plan,int from,int latest){int most=gust_stood(b,plan)*SPARE/1000;for(int t=from;t<latest;t+=20){if(weather_at(v.day,GUST,t)>most){return t;}}return latest;}
+// The first moment, from a tick on, to begin taking in what a plan could not stand; or `latest`. Whoever has the deck sees a squall coming, by the sky and
+// the water to windward, and begins two minutes before it is there. Two is assumed.
+const int SEEN=1200;
+int too_much(Voyage v,Buoyancy b,int plan,int from,int latest){int most=gust_stood(b,plan)*SPARE/1000;for(int t=from;t<latest+SEEN;t+=20){if(weather_at(v.day,GUST,t)>most){return m_clamp(t-SEEN,from,latest);}}return latest;}
 export void when_to_shorten(Voyage v){
     if(!heavy(v)){return;}Buoyancy b=v.floats;int all_=v.more_at+3000;int last=v.hand_at;      // everything has to be in by then, for the berth
     v.tops_at=too_much(v,b,ALL_PLAIN,all_,last-3500);v.reef_by=too_much(v,b,NO_TOPS,v.tops_at+1000,last-2900);if(v.reef_by>=last-2900){v.reef_by=NEVER;}
     int from=v.tops_at+2500;if(v.reef_by<NEVER){from=m_max(from,v.reef_by+1900);}
-    int plan=REEFED;if(v.reef_by==NEVER){plan=NO_TOPS;}v.main_at=too_much(v,b,plan,from,last-1000);v.hand_at=too_much(v,b,TWO_LOW,v.main_at+1000,last);
+    int plan=REEFED;if(v.reef_by==NEVER){plan=NO_TOPS;}v.main_at=too_much(v,b,plan,from,last-1000);
+    if(v.reef_by<NEVER&&v.main_at<v.reef_by+3400){v.reef_by=NEVER;v.main_at=too_much(v,b,NO_TOPS,v.tops_at+2500,last-1000);}      // nobody reefs a sail that is to come down as soon as it is done
+v.hand_at=too_much(v,b,TWO_LOW,v.main_at+1000,last);
     // How hard each of them leans her: bare, and then sail by sail.
     v.leans.push(set_as(NO_SAIL).lift);for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){v.leans.push(0);}
     int two=set_as(TWO_LOW).lift;SailSet s=on_a_stay(STAYSAIL);v.leans[STAYSAIL]=s.lift;v.leans[FORESAIL]=two-v.leans[0]-s.lift;SailSet j=on_a_stay(JIB);v.leans[JIB]=j.lift;v.leans[MAINSAIL]=set_as(NO_TOPS).lift-two-j.lift;

@@ -5,9 +5,9 @@
 //
 // Wind and gust in cm/s, ten metres up; from in tenths of a degree, the way it comes from; rain in tenths of a millimetre an hour; cloud in thousandths of
 // the sky; sight in metres. A gust is the hardest three seconds, and the wind the mean of ten minutes, as weather stations give them.
-// The days written down here are made up, of the usual kinds on Port Phillip: nobody measured them. A day that was measured is read in the same way.
+// Three of the days written down here, and the fair one, are made up, of the usual kinds on Port Phillip: nobody measured them. CUP_DAY was measured.
 export const int WIND=0;export const int GUST=1;export const int FROM=2;export const int RAIN=3;export const int CLOUD=4;export const int SIGHT=5;const int EACH_READING=7;
-export const int FAIR=0;export const int FRONT=1;export const int STEADY_RAIN=2;export const int SQUALLS=3;
+export const int FAIR=0;export const int FRONT=1;export const int STEADY_RAIN=2;export const int SQUALLS=3;export const int CUP_DAY=4;
 export struct Weather {
     List<int> at_;int day;
     void reading(int minute,int wind,int gust,int from,int rain,int cloud,int sight){List<int> a=self.at_;a.push(minute*600);a.push(wind);a.push(gust);a.push(from);a.push(rain);a.push(cloud);a.push(sight);}
@@ -16,14 +16,20 @@ export Weather weather_new(int day){return new Weather{at_:new List<int>(),day:d
 export Weather weather_day(int day){
     Weather w=weather_new(day);
     if(day==FRONT){       // a northerly that freshens ahead of a cold front, and the change going through with a squall and heavy rain
-        w.reading(0,430,600,3400,6,840,14000);w.reading(6,500,700,3380,14,880,11000);w.reading(14,560,770,3360,10,900,11000);w.reading(20,680,960,3340,28,940,9000);w.reading(26,850,1210,3330,52,970,7000);
-        w.reading(32,930,1335,3320,74,990,6000);w.reading(38,1080,1540,3310,96,1000,5000);w.reading(43,1330,1900,3280,130,1000,4000);w.reading(46,1720,2520,2350,380,1000,1800);w.reading(49,1520,2230,2200,240,1000,2500);
+        w.reading(0,430,600,3400,6,840,14000);w.reading(6,500,700,3380,14,880,11000);w.reading(14,560,770,3360,10,900,11000);w.reading(20,680,960,3340,28,940,9000);w.reading(28,900,1300,3330,52,970,7000);
+        w.reading(35,930,1310,3320,74,990,6000);w.reading(38,1080,1540,3310,96,1000,5000);w.reading(43,1330,1900,3280,130,1000,4000);w.reading(46,1720,2520,2350,380,1000,1800);w.reading(49,1520,2230,2200,240,1000,2500);
         w.reading(54,1080,1560,2150,60,980,6000);w.reading(60,820,1150,2150,16,930,10000);w.reading(70,650,900,2150,4,820,18000);
     }else if(day==STEADY_RAIN){ // rain all day out of a grey sky, and not much wind with it
         w.reading(0,420,590,3400,22,960,9000);w.reading(15,520,740,3360,36,990,7000);w.reading(30,600,840,3330,48,1000,6000);w.reading(45,560,790,3310,30,1000,7000);w.reading(70,480,680,3300,18,980,9000);
     }else if(day==SQUALLS){ // showers coming over one after another, with sun between them
         w.reading(0,480,700,3300,0,450,30000);w.reading(10,560,820,3290,0,620,30000);w.reading(20,640,960,3290,30,820,14000);w.reading(25,930,1430,3270,180,960,4000);w.reading(28,700,1040,3290,8,700,20000);w.reading(34,700,1050,3290,0,560,30000);
         w.reading(38,1080,1680,3260,260,980,3000);w.reading(41,800,1180,3290,10,720,18000);w.reading(55,700,1000,3290,0,520,30000);w.reading(70,600,860,3300,0,420,30000);
+    }else if(day==CUP_DAY){ // 6 November 2018, the morning of the Melbourne Cup, from 6:40: mist, showers, and a thunderstorm out of the north
+        // Wind, its direction and how far one saw are Melbourne Airport's reports (YMML; Iowa Environmental Mesonet, public domain), some 20 km inland. It
+        // reports a gust only ten knots or more over the mean, as at 46 and 58 minutes; the others here are 1.4 times the mean, or ten knots over it if that
+        // is less. Rain it gives in words, slight or moderate, and so the rate is chosen, and so is the cloud.
+        w.reading(0,383,536,200,0,900,4600);w.reading(4,412,577,200,3,950,5000);w.reading(13,412,577,100,15,980,7000);w.reading(20,566,792,100,18,1000,7000);w.reading(24,617,864,100,50,1000,3000);w.reading(43,772,1081,200,80,1000,2000);
+        w.reading(46,823,1389,200,95,1000,1500);w.reading(50,1543,2057,100,90,1000,2500);w.reading(58,1440,1955,200,22,1000,2800);w.reading(76,823,1152,100,0,900,10000);
     }else{w.reading(0,300,420,3330,0,400,30000);}
     return w;
 }
