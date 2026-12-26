@@ -19,3 +19,4 @@
 - Research prototype: the tongue on Keel's clarinet now stops a note, as a player's does; before, the reed went on sounding under it.
 - Research prototype: Keel works out the sound of broken water, such as a swimmer's stroke, from the bubbles it shuts in, each ringing at the pitch of its size.
 - Research prototype: two blocks that overlap while turned at about 45 degrees now always touch in Keel's physics engine; about one such pair in several thousand sank into each other unseen until they were thrown apart.
+- Research prototype: Keel's clarinet no longer crackles: the player's sway, closing fingers and landing tongue made faint clicks.
