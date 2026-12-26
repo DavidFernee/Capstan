@@ -4,12 +4,14 @@
 //   mended(t.a);  mended(t.b);
 //
 const int EASED_=5;                                                             // poses either side
-export void mended(Doll d){int n=d.shots.len();List<Stance> to=new List<Stance>();List<int> much=new List<int>();
+export void mended(Doll d){int n=d.shots.len();List<Stance> to=new List<Stance>();List<int> much=new List<int>();List<int> least_=new List<int>();
     // Each by itself, and as much of it as keeps her out of the grass; nothing for a pose that was right.
-    for(int i=0;i<n;i+=1){Stance was=d.shots[i];Stance p=nearest_doable(d.b,was);int k=0;if(is_changed_(was,p)){k=1024;int low=m_min(how_low_(d.b,was,d.spots[i]),0)-4;while(k>0&&how_low_(d.b,with_change_(was,was,p,k),d.spots[i])<low){k-=128;}}to.push(p);much.push(k);}
+    for(int i=0;i<n;i+=1){Stance was=d.shots[i];Stance p=nearest_doable(d.b,was);int k=0;if(is_changed_(was,p)){k=1024;int low=m_min(how_low_(d.b,was,d.spots[i]),0)-4;while(k>0&&how_low_(d.b,with_change_(was,was,p,k),d.spots[i])<low){k-=128;}}to.push(p);much.push(k);if(limb_went_(was,p)<A_LITTLE_){k=0;}least_.push(k);}
     // Where a change would fling a limb round from one pose to the next, further than it went, less of it is made.
     List<Stance> all_=shared_(d,to,much);for(int pass=0;pass<8;pass+=1){bool any=false;for(int i=1;i<n;i+=1){int was=limb_went_(d.shots[i-1],d.shots[i]);int now=limb_went_(all_[i-1],all_[i]);if(now>=FLUNG_||now>=was){continue;}any=true;for(int k=m_max(i-EASED_,0);k<m_min(i+EASED_,n);k+=1){much[k]=much[k]*6/10;}}if(!any){break;}all_=shared_(d,to,much);}
-    for(int i=0;i<n;i+=1){d.shots[i]=all_[i];}}
+    // A few degrees are always put right: that flings nobody's limb anywhere.
+    for(int i=0;i<n;i+=1){if(much[i]<least_[i]){all_[i]=with_change_(d.shots[i],d.shots[i],to[i],least_[i]);}d.shots[i]=all_[i];}}
+const int A_LITTLE_=1035000;                                                    // the cosine of 9 degrees
 const int FLUNG_=942000;                                                        // the cosine of 26 degrees: the most a limb is turned in SHOT_ ms by being put right
 List<Stance> shared_(Doll d,List<Stance> to,List<int> much){int n=d.shots.len();List<Stance> all_=new List<Stance>();
     for(int i=0;i<n;i+=1){int best=much[i];int which=i;for(int k=1;k<EASED_;k+=1){int less_by=1024*k/EASED_;if(i>=k&&much[i-k]-less_by>best){best=much[i-k]-less_by;which=i-k;}if(i+k<n&&much[i+k]-less_by>best){best=much[i+k]-less_by;which=i+k;}}
