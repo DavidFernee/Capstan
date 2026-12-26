@@ -1,0 +1,21 @@
+// What an open shirt does, measured.     checks WHO MASK RAIN [WHY]
+// Hangs a shirt on `build_of(WHO)`, done up by MASK as in photo.cap (200 and more: a sailing jacket), in RAIN seconds of a downpour, and prints how far apart its fronts stand at five
+// heights and its weight; then requires that no more than 1 thread in 500 is drawn out by a quarter, that no cloth is inside the body, that done up buttons hold, and that undone ones let go.
+int upto_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> l=args(4,8,32);if(l.len()<3){return 2;}int who=upto_(l[0],5000);int mask=upto_(l[1],900);int rain=upto_(l[2],600);if(who<0||mask<0||rain<0){return 2;}
+    Physique b=build_of(who);bool jacket=mask>=200;ShirtCut cut_=mans_shirt();if(b.woman){cut_=womans_shirt();}if(jacket){cut_=sailing_jacket(!b.woman);}
+    Shirt s=cut_shirt(b,cut_);if(s.over_at[1]<0){println("FAIL: could not be cut");return 1;}if(jacket){s.zipped(mask-200);}else{s.done_up(mask);}s.put_on(b,easy(b),45,none,none);Hanging h=s.h;Felt f=under_them(b,s.stood);
+    if(rain>0&&!jacket){for(int k=0;k<4;k+=1){h.rained(35,rain/4,p3(0,0,-1800),172500);s.hang_on(12,f,none);}}
+    string kind="man";if(b.woman){kind="woman";}println($"{who} a {kind}, done up {mask}, rain {rain} s: {h.points()} corners");
+    println($"fronts apart, mm: {s.parted(0)/32} at the top, {s.parted(100*32)/32} at 100, {s.parted(200*32)/32} at 200, {s.parted(300*32)/32} at 300, {s.parted(500*32)/32} at 500 mm down");
+    if(rain>0){println($"weighs {h.heavier(172500,115)} thousandths of dry");}
+    int bad=0;int deep=0;int sunk=0;int near=0;int n=0;for(int i=0;i<h.points();i+=1){P3 p=h.at_(i);f.feel(p.x,p.y,p.z);if(f.d<0){sunk+=1;deep=m_max(deep,-f.d);}if(h.kind[i]==IS_BODY){n+=1;if(f.d<5*PER_MM){near+=1;}}}
+    println($"touching: {near*100/m_max(n,1)} in 100 of the cloth is within 5 mm of skin");
+    println($"stretch: {h.torn()} of {h.ea.len()} threads by a quarter or more, the most {h.strained()} thousandths");if(h.torn()*500>h.ea.len()){bad=1;println("FAIL: too many threads drawn out");}
+    println($"inside the body: {sunk} corners, the deepest {deep}/32 mm");if(deep>32){bad=1;println("FAIL: cloth in the body");}
+    if(!jacket){for(int i=0;i<BUTTONS;i+=1){int a=s.over_at[i];int c=s.under_at[i];int d=far_apart(h.at_(a),h.at_(c));if(((mask>>i)&1)==1&&d>8*PER_MM){bad=1;println($"FAIL: button {i} is done up and its hole is {d/32} mm away");}}}
+    // Of the band that should lie outside, how much does: each of its corners against the nearest of the front beneath.
+    int over_=0;int under_=0;for(int i=0;i<h.points();i+=1){if(h.side[i]!=2||h.kind[i]!=IS_BAND){continue;}P3 p=h.at_(i);int best=-1;int least=12*PER_MM;for(int k=0;k<h.points();k+=1){if(h.side[k]!=1){continue;}int d=far_apart(p,h.at_(k));if(d<least){least=d;best=k;}}if(best<0){continue;}f.feel(p.x,p.y,p.z);int a=f.d;P3 q=h.at_(best);f.feel(q.x,q.y,q.z);if(a>f.d){over_+=1;}else{under_+=1;}}
+    println($"the outer front: {over_} corners outside, {under_} beneath");if(under_*20>over_+under_){bad=1;println("FAIL: the fronts have changed places");}
+    if(l.len()==4){List<int> by=new List<int>(40,0);for(int e=0;e<h.ea.len();e+=1){if(h.pull[e]>=500&&h.len[e]>=1024&&h.long_(e)>1250){int a=h.ea[e];int c=h.eb[e];int k=h.kind[a]*5+h.kind[c];by[k]=by[k]+1;P3 v=s.stood.chest.back(h.at_(a));if(by[k]<6){println($"  kinds {h.kind[a]} {h.kind[c]} long {h.long_(e)} of {h.len[e]/16384} at {v.x/32} {v.y/32} {v.z/32}");}}}for(int k=0;k<25;k+=1){if(by[k]>0){println($"  {k/5} {k%5}: {by[k]}");}}}
+    if(bad==0){println("PASS");}return bad;}
