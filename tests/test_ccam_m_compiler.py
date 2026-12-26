@@ -10,7 +10,7 @@ and builds the driver tools/ccam_m_eval.cap with that validator. This checks:
 2. Run in the evaluator, it does what the built compiler does with each of PROGRAMS and REFUSED: the same
    status, the same output and the same C, byte for byte; and for NATIVE the same x86-64 program, which its native code
    generator writes from that source and from the runtime. With CCAM_M_COMPILER_ALL=1 it does so with every program of
-   tests/accept, tests/runtime and tests/reject that is one file (more than an hour on four cores).
+   tests/accept, tests/runtime and tests/reject that is one file (about a quarter of an hour on four cores).
 3. The exemption belongs to that program alone: a validator without the pin refuses it, and the validator with the pin
    refuses the compiler with one more function.
 

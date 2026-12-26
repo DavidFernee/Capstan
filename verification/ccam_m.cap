@@ -165,6 +165,7 @@ export const int CCAM_M_CAP_HOST = 9;
 export const int CCAM_M_CAP_DIRECTORY = 10;
 export const int CCAM_M_CAP_ENVIRONMENT = 11;
 export const int CCAM_M_CAP_OUTPUT = 12;
+export const int CCAM_M_CAP_MODULE = 13;
 
 export const int CCAM_M_DESC_RECORD = 1;
 export const int CCAM_M_DESC_ARRAY = 2;
@@ -432,7 +433,7 @@ List<string> ccam_m_intrinsic_names() {
     l.push("escape_log"); l.push("escape_html"); l.push("escape_csv"); l.push("escape_json"); l.push("escape_c");
     l.push("validate_ident"); l.push("validate_int"); l.push("validate_range"); l.push("validate_path"); l.push("validate_name");
     l.push("unmark"); l.push("c_ident"); l.push("c_string"); l.push("c_concat");
-    l.push("bytes_of_text"); l.push("text_of_bytes"); l.push("validate_url");
+    l.push("bytes_of_text"); l.push("text_of_bytes"); l.push("validate_url"); l.push("secret_text");
     return l;
 }
 
@@ -555,6 +556,7 @@ export int ccam_m_cap_of(string s) {
     if (s == "directory") { return CCAM_M_CAP_DIRECTORY; }
     if (s == "environment") { return CCAM_M_CAP_ENVIRONMENT; }
     if (s == "output") { return CCAM_M_CAP_OUTPUT; }
+    if (s == "module") { return CCAM_M_CAP_MODULE; }
     return 0;
 }
 
@@ -1108,6 +1110,35 @@ bool ccam_m_validate_output_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr in
     return ccam_m_is_int(c, f, ins.regs[0]);
 }
 
+// The effects of Seachest, Capstan's cryptographic module (G2-2 part c), which only its own code may use: the
+// system's random bytes, the state that the module keeps for the whole run (its flags and the calibration of its
+// noise source), the clock that source reads, which system this is, the module's own sealed code, and the stop
+// after a failed self-test. How many bytes and which flags may be input's choice, as in the source.
+bool ccam_m_validate_module_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins, int k) {
+    string op = ins.name;
+    int n = 0;
+    bool text = op == "random_bytes" || op == "module_code" || op == "module_digest";
+    bool known = k == CCAM_M_CAP_MODULE && (op == "module_code" || op == "module_digest" || op == "module_clock" || op == "module_darwin");
+    if ((k == CCAM_M_CAP_RANDOM && op == "random_bytes") || (k == CCAM_M_CAP_MODULE && (op == "module_flags" || op == "module_steps"))) {
+        known = true;
+        n = 1;
+    }
+    bool stops = k == CCAM_M_CAP_MODULE && op == "module_stop";
+    // Where in the source, why, and the CWE.
+    if (stops) { n = 3; }
+    if (!known && !stops) { return ccam_m_fail(c, "unknown_effect"); }
+    if (!ccam_m_seachest_module(f.module)) { return ccam_m_fail(c, "seachest_internal"); }
+    if (ins.args.len() != n || ins.has_dst == stops) { return ccam_m_fail(c, "effect_signature"); }
+    if (stops) {
+        CCAMMType fixed = ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false);
+        for (int a = 0; a < n; a += 1) { if (!ccam_m_is(c, f, ins.args[a], fixed)) { return false; } }
+        return true;
+    }
+    if (n == 1) { if (!ccam_m_any_int(c, f, ins.args[0])) { return false; } }
+    if (text) { return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, false)); }
+    return ccam_m_is_int(c, f, ins.regs[0]);
+}
+
 // Does it write C source? Its text is a CSource.
 export bool ccam_m_effect_writes_c(string op) { return op == "dir_write_c" || op == "arg_write_c"; }
 
@@ -1190,6 +1221,7 @@ bool ccam_m_validate_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction 
     if (k == CCAM_M_CAP_OUTPUT || (k == CCAM_M_CAP_HOST && ins.name == "host_stdout")) { return ccam_m_validate_output_effect(c, f, ins, k); }
     if (k == CCAM_M_CAP_ENVIRONMENT || (k == CCAM_M_CAP_HOST && ccam_m_effect_of_env(ins.name))) { return ccam_m_validate_env_effect(c, f, ins, k); }
     if (k == CCAM_M_CAP_HOST || k == CCAM_M_CAP_DIRECTORY) { return ccam_m_validate_file_effect(c, descs, f, ins, k); }
+    if (k == CCAM_M_CAP_RANDOM || k == CCAM_M_CAP_MODULE) { return ccam_m_validate_module_effect(c, f, ins, k); }
     string op = ins.name;
     bool known = false;
     if (k == CCAM_M_CAP_STDOUT) { known = op == "print" || op == "println" || op == "write" || op == "flush"; }
@@ -1198,7 +1230,6 @@ bool ccam_m_validate_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction 
     if (k == CCAM_M_CAP_ARGS) { known = op == "arg_count" || op == "arg"; }
     if (k == CCAM_M_CAP_ENV) { known = op == "env" || op == "secret_env"; }
     if (k == CCAM_M_CAP_EXIT) { known = op == "exit"; }
-    if (k == CCAM_M_CAP_RANDOM) { known = op == "random_bytes"; }
     if (!known) { return ccam_m_fail(c, "unknown_effect"); }
     if (op == "print" || op == "println" || op == "write") {
         // G1-11: one ordered stream per standard output or error; `print` and `println`, which ends
@@ -1240,7 +1271,7 @@ bool ccam_m_validate_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction 
         if (!ccam_m_is(c, f, ins.args[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false))) { return false; }
         return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_SECRET, true));
     }
-    // env and random_bytes: G2-2 part c.
+    // env: G2-2 part c.
     return ccam_m_fail(c, "undecided:G2-2c");
 }
 
@@ -1676,6 +1707,14 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (ccam_m_intrinsic_index(ins.name) < 0) { return ccam_m_fail(c, "undecided:Q-I1"); }
         if (!ccam_m_shape(c, ins, 1, false, 0, true, true, false)) { return false; }
         if (ins.name == "unmark") { return ccam_m_validate_unmark(c, r, f, ins); }
+        if (ins.name == "secret_text") {
+            // A Secret given to a hash or password builtin, whose work is done on its bytes. Only the pinned module of
+            // those builtins has it, for the parameter of the functions that every program may call.
+            if (f.module != CCAM_M_BUILTINS_MODULE) { return ccam_m_fail(c, "intrinsic_restricted"); }
+            if (ins.args.len() != 1) { return ccam_m_fail(c, "intrinsic_signature"); }
+            if (!ccam_m_regs_ok(c, f, ins.regs) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
+            return ccam_m_is(c, f, ins.args[0], ccam_m_t_bytes(CCAM_M_LABEL_SECRET, false)) && ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, false));
+        }
         if (ccam_m_intrinsic_of_c(ins.name)) { return ccam_m_validate_c_maker(c, f, ins); }
         bool range = ins.name == "validate_range";
         int count = 1;
@@ -1793,6 +1832,18 @@ export bool ccam_m_may_call(CCAMMRFunction callee, CCAMMRFunction caller) {
     return ccam_m_call_error(callee, caller) == "";
 }
 
+// The module of the language's hash and password builtins.
+export const string CCAM_M_BUILTINS_MODULE = "seachest:builtins.cap";
+
+// Those builtins, which every program may call: hash(x) is a call of seachest_builtin_hash(x) in that module
+// (compiler/checker.cap, seachest_builtin_fn). One given a Secret is a call of the function whose name ends in `:secret`.
+export bool ccam_m_seachest_builtin(string module, string name) {
+    if (module != CCAM_M_BUILTINS_MODULE) { return false; }
+    return name == "seachest_builtin_hash" || name == "seachest_builtin_needs_rehash" || name == "seachest_builtin_hash_password" ||
+        name == "seachest_builtin_hash_verify" || name == "seachest_builtin_verify_password" || name == "seachest_builtin_hash_password:secret" ||
+        name == "seachest_builtin_hash_verify:secret" || name == "seachest_builtin_verify_password:secret";
+}
+
 // Seachest's internal rule, for a declaration of module `declared_in` used in `used_in`.
 export bool ccam_m_seachest_internal(string declared_in, string used_in) {
     return ccam_m_seachest_module(declared_in) && declared_in != "seachest:api.cap" &&
@@ -1841,7 +1892,7 @@ bool ccam_m_test_services_admitted(CCAMMRFunction caller) {
 
 export string ccam_m_call_error(CCAMMRFunction callee, CCAMMRFunction caller) {
     if (!ccam_m_visible(callee.module, callee.exported, caller.module)) { return "private_function"; }
-    if (ccam_m_seachest_internal(callee.module, caller.module)) { return "seachest_internal"; }
+    if (ccam_m_seachest_internal(callee.module, caller.module) && !ccam_m_seachest_builtin(callee.module, callee.name)) { return "seachest_internal"; }
     if (ccam_m_seachest_test_service(callee.module, callee.name) && !ccam_m_seachest_module(caller.module) &&
         !ccam_m_test_services_admitted(caller)) {
         return "seachest_test_service";
@@ -2700,6 +2751,8 @@ export bool ccam_m_reserved_module(string name) {
     if (name.len() >= 9 && name.slice(0, 9) == "seachest:") { return true; }
     if (name.len() >= 4 && name.slice(0, 4) == "lib/") { return true; }
     if (name == CCAM_M_PATH_MODULE || name == CCAM_M_C_MODULE || name == CCAM_M_URL_MODULE) { return true; }
+    // A list type of the lowering's own, or one of its functions, is reserved where Seachest uses it: where it is pinned.
+    if (name.len() > 10 && name.slice(0, 10) == "core:list/") { return ccam_fragment_pin(name) != ""; }
     return ccam_privileged_path(name);
 }
 

@@ -53,6 +53,13 @@
 // (tools/privileged_table.py --ccam-program-pin). `--describe` prints it, without validating or running:
 //
 //   @@ccam-program DIGEST FUNCTIONS INSTRUCTIONS UNMARKED
+//   @@ccam-module NAME DIGEST       for each module of Seachest's, and each that the lowering makes (`core:...`)
+//
+// The second gives what tools/ccam-fragment-pins.txt pins, once the change to a module has been reviewed.
+//
+// A program that calls hash() or a password builtin is given Seachest's files from the compiler's own copy
+// (compiler/seachest_embed.cap), as the compiler gives them. The random bytes and the clock that Seachest reads are
+// the machine's own, the same in every run (CCAMMConfig.noise), so a salt made here is no secret.
 //
 // Build (tests/run.sh, the CCAM v0.2-M section):
 //   build/capstanc build -o ccam_m_eval.c compiler/{ast,lexer,parser,checker,seachest_embed,seachest_pin,privileged_pin}.cap
@@ -139,6 +146,10 @@ int main() {
             return 2;
         }
     }
+    if (error_count(context) == 0 && m_eval_calls_seachest(declarations) && !m_eval_builtins(context, declarations)) {
+        println("ccam: unsupported: the compiler's copy of Seachest lacks a file");
+        return 3;
+    }
     if (error_count(context) > 0) {
         print_diags(context);
         return 1;
@@ -163,7 +174,8 @@ int main() {
     CCAMMValidated? checked = valid.validated;
     if (let v = checked) {
         int steps = M_EVAL_MAX_STEPS;
-        if (compiler) { steps = M_EVAL_COMPILER_STEPS; }
+        // hash_password() repeats its work 600,000 times.
+        if (compiler || m_eval_has(lowered.program, "module")) { steps = M_EVAL_COMPILER_STEPS; }
         CCAMMConfig config = ccam_m_config(steps, M_EVAL_MAX_DEPTH, M_EVAL_HEAP);
         // Nothing here asks for the peak, and measuring it at every allocation made the compiler 20 times slower.
         config.measure_peak = false;
@@ -226,6 +238,48 @@ int main() {
     return 3;
 }
 
+// Does a declaration call a hash or password builtin that the program does not declare itself (compiler/main.cap,
+// uses_seachest_builtins)?
+bool m_eval_calls_seachest(List<Node> declarations) {
+    Map<bool> own = new Map<bool>();
+    List<Node> work = new List<Node>();
+    for (int i = 0; i < declarations.len(); i += 1) {
+        if (declarations[i].k == N_FN) { own.set(declarations[i].s, true); }
+        work.push(declarations[i]);
+    }
+    for (int at = 0; at < work.len(); at += 1) {
+        Node n = work[at];
+        if (n.k == N_CALL && seachest_builtin_fn(n.s) != "" && !own.has(n.s)) { return true; }
+        for (int k = 0; k < n.kids.len(); k += 1) { work.push(n.kids[k]); }
+    }
+    return false;
+}
+
+// Adds Seachest's builtins.cap and what it imports, each once, from the compiler's own copy.
+bool m_eval_builtins(Ctx context, List<Node> declarations) {
+    List<string> names = new List<string>();
+    names.push("builtins.cap");
+    for (int i = 0; i < names.len(); i += 1) {
+        string? found = seachest_embedded(names[i]);
+        if (let text = found) {
+            int file = context.files.len();
+            context.files.push(SEACHEST_EMBED_DIR + names[i]);
+            context.sources.push(taint(text));
+            List<Node> part = parse_program(context, lex_bounded(context, context.sources[file], file, new_compile_budget()));
+            for (int k = 0; k < part.len(); k += 1) {
+                if (part[k].k != N_IMPORT) {
+                    declarations.push(part[k]);
+                    continue;
+                }
+                bool known = false;
+                for (int q = 0; q < names.len(); q += 1) { if (names[q] == part[k].s) { known = true; } }
+                if (!known) { names.push(part[k].s); }
+            }
+        } else { return false; }
+    }
+    return true;
+}
+
 // Tells the checker which files are Seachest's and which are pinned with a privilege, each by its text, as the
 // compiler's main does (compile). Is the program the compiler's own? It has a module that may make C source, and
 // every other file is pinned too, but for the table of the pins, which cannot hold its own digest.
@@ -259,6 +313,15 @@ void m_eval_describe(CCAMMProgram p) {
     }
     println("@@ccam-program " + ccam_m_program_digest(p) + " " + int_to_str(p.functions.len()) + " " + int_to_str(instructions) + " " +
         int_to_str(unmarked));
+    Map<bool> done = new Map<bool>();
+    for (int i = 0; i < p.descriptors.len() + p.functions.len(); i += 1) {
+        string module = "";
+        if (i < p.descriptors.len()) { module = p.descriptors[i].module; } else { module = p.functions[i - p.descriptors.len()].module; }
+        if (done.has(module)) { continue; }
+        done.set(module, true);
+        bool made = module.len() > 5 && module.slice(0, 5) == "core:";
+        if (made || ccam_m_seachest_module(module)) { println("@@ccam-module " + module + " " + ccam_m_fragment_digest(p, module)); }
+    }
 }
 
 bool m_eval_has(CCAMMProgram p, string kind) {
@@ -434,6 +497,7 @@ int m_eval_report(CCAMMMachine machine) {
     if (o.kind == CCAM_M_OUT_TRAP) {
         if (st.mapped) { print(st.stderr); }
         if (o.trap == "check_failed") { print(m_eval_check_message(machine, o.detail)); }
+        if (o.trap == "module_stopped") { println(o.detail); }
         println("@@ccam trap " + o.trap);
         return 101;
     }

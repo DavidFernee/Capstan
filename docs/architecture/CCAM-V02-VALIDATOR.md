@@ -111,7 +111,7 @@ exactly the code the build pinned.
   first; no empty segment, no `..` segment, no trailing `/` (`invalid_module`). Descriptors,
   functions and `private_to` all use this form.
 - **Reserved modules:** every name beginning `seachest:` or `lib/`, `core:path` (the module of paths
-  that the lowering writes; migration plan, step 2.10), `core:c` (the module of C source; step 2.13), `core:url` (the module of URLs), and
+  that the lowering writes; migration plan, step 2.10), `core:c` (the module of C source; step 2.13), `core:url` (the module of URLs), a module `core:list/...` that has a pin (below), and
   every path the compiler
   pins as privileged (all the lists `tools/privileged_table.py` is given). A reserved module named
   by any descriptor or function must have a pin, and the program's fragment for it must have
@@ -124,8 +124,13 @@ exactly the code the build pinned.
   `ccam_fragment_pin`). The validator calls both, so a program built without the pins does not
   compile: there is no empty-table mode. `tests/ccam_m.sh test|check FILE...` adds the pins to
   every run (tests/run.sh, the forge probes). The digests are in `tools/ccam-fragment-pins.txt`,
-  which pins `core:path`, `core:c` and `core:url`; every other reserved module is refused until it is pinned there. The vectors that exercise a
+  which pins `core:path`, `core:c` and `core:url`, the files of Seachest that the hash and password builtins need, and the list types and
+  functions these use; every other reserved module is refused until it is pinned there. `ccam_m_eval --describe` prints
+  the digests of a program's modules. The vectors that exercise a
   matching pin use a table generated from `tests/ccam/fragment-pins.txt`.
+- **List types.** Each list type that belongs to no module of the program is a module of its own (`core:list/int`), and so
+  is each function of it (`core:list/int.push`), so that none depends on what else the program does with lists. One that is pinned is
+  reserved, and pinned code may use it; one that is not is an ordinary module.
 - **What pinned code may depend on** (review of #1133): a reserved module's functions call only
   reserved modules' functions, its types and fields name only reserved descriptors, and its
   policy names and grants refer only to reserved policies (`reserved_depends_on_unpinned`);
@@ -326,8 +331,13 @@ The profile's rules, with the reading taken where the text needs one:
   runtime's `cap_read_bytes`); a bound of `arg` or `read_line` outside 0..2^20, a count of
   `read_bytes` outside 0..2^30, an argument longer than its bound and a line longer than its
   bound are `effect_failed` with detail `CWE-789`; `read_line` stops at and consumes byte 10. The
-  kinds `out`, `in`, `fs_read` and `fs_write` are `invalid_capability_kind`; `env.env` and
-  `random.random_bytes` are `undecided:G2-2c`; any other operation is `unknown_effect`.
+  kinds `out`, `in`, `fs_read` and `fs_write` are `invalid_capability_kind`; `env.env` is
+  `undecided:G2-2c`; any other operation is `unknown_effect`.
+- **Seachest's effects** (G2-2c): `random` and `module` are admitted only in a module `seachest:...`
+  (`seachest_internal`), which validates only as it was pinned. Which functions of `seachest:builtins.cap` a program may
+  call is a list of eight (`ccam_m_seachest_builtin`): the five builtins, and three that take a `Secret`. The intrinsic
+  `secret_text` is admitted only in that module (`intrinsic_restricted`). The evaluator makes the random bytes and
+  the clock's noise from a number of its config (`noise`), so that a run can be repeated.
 - **Directories** (G2-2b; profile §8): `host` in the entry's manifest, and `cap directory` and `cap directory?`,
   which no manifest can hold (`invalid_capability_kind`). The rights are read from the operation's name
   (`effect_rights`), and a path must be the `RelPath` record (`type_mismatch`). The label checker requires each

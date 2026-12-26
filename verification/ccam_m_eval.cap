@@ -124,6 +124,9 @@ export struct CCAMMConfig {
     // abstract bytes, and no less than what that one left. Such a collection is not logged, for the log would outgrow
     // what is reclaimed.
     int collect_grown;
+    // Where the bytes that `random` gives and the noise of the module's clock begin (section 9): the same number, the
+    // same bytes.
+    int noise;
 }
 
 // One reclaimed object, as the reference collector logged it.
@@ -177,6 +180,12 @@ export opaque struct CCAMMMachine {
     bool waiting;
     // The environments it was given, by number (G2-2c).
     List<CCAMMEnvironment> environments;
+    // What Seachest keeps for the whole run, and the state of the machine's own numbers, from which it makes the
+    // system's random bytes and the noise in the time that its clock gives.
+    int module_flags;
+    int module_steps;
+    int module_time;
+    int noise;
     // For each time it asked for standard output, whether that is closed (S1).
     List<bool> outputs;
     CCAMMConfig config;
@@ -227,7 +236,7 @@ export CCAMMInput ccam_m_input() {
 
 export CCAMMConfig ccam_m_config(int max_steps, int max_depth, int heap_guarantee) {
     return new CCAMMConfig{
-        max_steps: max_steps, max_depth: max_depth, heap_guarantee: heap_guarantee, collect_every: 0, measure_peak: true, collect_grown: 0
+        max_steps: max_steps, max_depth: max_depth, heap_guarantee: heap_guarantee, collect_every: 0, measure_peak: true, collect_grown: 0, noise: 1
     };
 }
 
@@ -292,9 +301,9 @@ CCAMMMachineResult ccam_m_machine_of(CCAMMValidated v, CCAMMConfig config, CCAMM
     CCAMMMachine m = new CCAMMMachine{
         program: p, config: new CCAMMConfig{
         max_steps: config.max_steps, max_depth: config.max_depth,
-        heap_guarantee: config.heap_guarantee, collect_every: config.collect_every, measure_peak: config.measure_peak, collect_grown: config.collect_grown
+        heap_guarantee: config.heap_guarantee, collect_every: config.collect_every, measure_peak: config.measure_peak, collect_grown: config.collect_grown, noise: config.noise
         },
-        globals_obj: -1, in_init: false, stdin_pos: 0, files: files, environments: new List<CCAMMEnvironment>(), outputs: new List<bool>(), waiting: false,
+        globals_obj: -1, in_init: false, stdin_pos: 0, files: files, environments: new List<CCAMMEnvironment>(), module_flags: 0, module_steps: 0, module_time: 1000000000, noise: config.noise, outputs: new List<bool>(), waiting: false,
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
         peak_reachable: 0, reachable_bound: -1, reachable_kept: 0, allocated_since: 0, gone: ccam_m_no_object(), mark: new List<int>(), epoch: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
@@ -1138,7 +1147,8 @@ List<int> ccam_m_joined(List<int> a, List<int> b) {
 // Amendment 1, R1: the reference definitions are in ccam_m_intrinsics.cap.
 bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args) {
     if (!ccam_m_read_all(m, args)) { return false; }
-    if (name == "unmark") {
+    // secret_text gives the same bytes, which are wiped as a secret's are.
+    if (name == "unmark" || name == "secret_text") {
         ccam_m_put(m, dst, ccam_m_get(m, args[0]));
         return true;
     }
@@ -1547,6 +1557,60 @@ bool ccam_m_new_texts(CCAMMMachine m, int dst, List<List<int>> of) {
     return true;
 }
 
+// The machine's next number, 0..255. The same config gives the same numbers, so that a run can be repeated: they
+// stand for the system's randomness and its clock's noise, and are no secret.
+int ccam_m_next_noise(CCAMMMachine m) {
+    m.noise = wrapping_add(m.noise, 0x1E3779B97F4A7C15);
+    int z = m.noise;
+    z = wrapping_mul(z ^ (z >>> 30), 0x3F58476D1CE4E5B9);
+    z = wrapping_mul(z ^ (z >>> 27), 0x14D049BB133111EB);
+    return (z >>> 40) & 255;
+}
+
+// Seachest's effects, with the runtime's own checks of their numbers (cap_os_random_bytes,
+// cap_seachest_process_flags, cap_seachest_jitter_steps). The evaluated program is not a sealed executable, so
+// its code and digest are empty, as in a C build.
+bool ccam_m_exec_module(CCAMMMachine m, CCAMMInstr ins) {
+    string op = ins.name;
+    int v = 0;
+    if (ins.args.len() == 1) { v = ccam_m_get(m, ins.args[0]).i; }
+    if (op == "module_code" || op == "module_digest") { return ccam_m_new_bytes(m, ins.regs[0], new List<int>()); }
+    if (op == "random_bytes") {
+        if (v < 1 || v > 256) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        List<int> b = new List<int>();
+        for (int i = 0; i < v; i += 1) { b.push(ccam_m_next_noise(m)); }
+        return ccam_m_new_bytes(m, ins.regs[0], b);
+    }
+    if (op == "module_stop") {
+        string why = "";
+        for (int a = 0; a < ins.args.len(); a += 1) {
+            int o = ccam_m_obj(m, ins.args[a], CCAM_M_OBJ_BYTES);
+            if (o < 0) { return false; }
+            if (a == 1) { why += ": runtime check failed: "; }
+            if (a == 2) { why += " ["; }
+            for (int k = 0; k < m.heap[o].bytes.len(); k += 1) { why += char_str(m.heap[o].bytes[k]); }
+        }
+        ccam_m_fault_at(m, "module_stopped", why + " prevented]");
+        return false;
+    }
+    if (op == "module_flags") {
+        if (v < 0 || v > 7) { ccam_m_fault_at(m, "effect_failed", "CWE-682"); return false; }
+        m.module_flags = m.module_flags | v;
+        v = m.module_flags;
+    }
+    if (op == "module_steps") {
+        if (v != 0 && (v < 1024 || v > 65536 || (v & (v - 1)) != 0)) { ccam_m_fault_at(m, "effect_failed", "CWE-682"); return false; }
+        if (m.module_steps == 0) { m.module_steps = v; }
+        v = m.module_steps;
+    }
+    if (op == "module_clock") {
+        m.module_time += 1000 + ccam_m_next_noise(m);
+        v = m.module_time;
+    }
+    ccam_m_put(m, ins.regs[0], ccam_m_vint(v));
+    return true;
+}
+
 bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     int capreg = ins.regs[ins.regs.len() - 1];
     if (!ccam_m_readable(m, capreg) || !ccam_m_read_all(m, ins.args)) { return false; }
@@ -1555,6 +1619,7 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     if (ccam_m_get(m, capreg).kind == CCAM_M_V_OUTPUT) { return ccam_m_exec_output(m, ins, ccam_m_get(m, capreg).i); }
     if (ccam_m_get(m, capreg).kind != CCAM_M_V_CAP) { return ccam_m_fault(m, "invalid_reference"); }
     if (ccam_m_get(m, capreg).i == CCAM_M_CAP_HOST) { return ccam_m_exec_host(m, ins); }
+    if (ccam_m_get(m, capreg).i == CCAM_M_CAP_RANDOM || ccam_m_get(m, capreg).i == CCAM_M_CAP_MODULE) { return ccam_m_exec_module(m, ins); }
     string op = ins.name;
     if (op == "print" || op == "println" || op == "write") {
         // G1-11: print and write share one ordered stream per capability.

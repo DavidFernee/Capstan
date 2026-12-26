@@ -878,6 +878,17 @@ if out="$($PY "$ROOT/tests/test_ccam_m_data.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M data (steps 2.4 to 2.10)" "$out"
 fi
+# hash() and the password builtins: Seachest's own source, lowered and pinned, against builds.
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_module_tests.cap" 2>&1)"; then
+  ok "v0.2-M Seachest's own effects (G2-2c): only its modules have them, a program calls only the language's builtins, and only those read a Secret's text"
+else
+  bad "CCAM v0.2-M Seachest's own effects (G2-2c)" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_hash.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M hash() and the password builtins" "$out"
+fi
 # Step 2.13: the rule of C source text against a tokenizer of its own, then the compiler itself as a
 # CCAM program, pinned whole, against the built compiler.
 if out="$($PY "$ROOT/tests/test_ccam_m_ctext.py" 2>&1)"; then

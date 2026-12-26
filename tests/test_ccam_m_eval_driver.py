@@ -65,8 +65,8 @@ PROGRAMS = [
     ("main's status outside 0..255", {"big.cap": "int main() { int x = 300; return x; }\n"},
      ["big.cap"], 101, STATUS_MESSAGE + "\n@@ccam trap exit_status\n"),
     # Output and numbers as text are lowered (step 2.10), so this is a builtin that is still gated.
-    ("outside the lowering", {"text.cap": "int main() { string s = hash(\"123\"); return s.len(); }\n"},
-     ["text.cap"], 3, "ccam: unsupported: gated: the builtin hash"),
+    ("outside the lowering", {"text.cap": "int main() { if (let c = host_clock()) { return 1; } return 0; }\n"},
+     ["text.cap"], 3, "ccam: unsupported: gated: the builtin host_clock"),
     # G1-C3 reading (ii): the entry's Halt is int or void; the checker refuses a bool main, so
     # the driver never has a Halt value it cannot turn into a status.
     ("a bool main is refused by the checker", {"flag.cap": "bool main() { return true; }\n"},

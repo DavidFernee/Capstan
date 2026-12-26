@@ -150,7 +150,7 @@ question.
 | `StandardOutput` | `host_stdout`, a `cap output` | Lowered (2.10) |
 | Clock | capabilities (G2-2) | Blocked on implementation (group 2 stack) |
 | Display, shared memory, TCP/UDP, `NetAddress` | capabilities (G2-2) | **Rejected fail-closed** by the validator until something lowered needs them (the compiler uses none); each is a **gate on step 3.7** |
-| `hash`, `hash_verify`, Seachest's built-ins, `os_random_bytes` | library code (G1-8); `Random` | Blocked (P1, Q-E1); Seachest's labelled interface (decision 1 of 14 December) and compare-only digests (14b) |
+| `hash`, `hash_verify`, the password builtins, `os_random_bytes` | Seachest's own source, lowered and pinned (G1-8, G2-1); `random` and `module` for Seachest alone (G2-2c) | Lowered; a digest of marked data is not yet compare-only (14b), in the source either |
 | `sql_query`, `run` (demonstration sinks) | `println` of what the runtimes print | Lowered (2.10) as what they are, sinks that print. A sink that queries or starts a program needs the labels `sql` and `shell` (P5, Q-L5) |
 | Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | `CSource` and `CChunk` lowered (2.13) and `Url` (2.10), each of one pinned module; the others wait for 2.15 |
 | Policies, `Grant<P>`, `authorize`, `protected`, routes | records restricted by G2-4; `ref_same` for role binding (G2-5) | Lowered (2.12); a route has no code in a build, so none here |
@@ -473,6 +473,28 @@ capability for each of `args` and `stdin` passed as output's is.
 - **Refused for now:** `json_text()`, which only a few privileged modules of the libraries may call.
 - **Checked by** vectors (`verification/ccam_m_output_tests.cap`), three programs against their builds, and two wrong
   lowerings.
+
+**After step 2.12 (26 December 2026): `hash()` and the password builtins.** `hash`, `hash_verify`, `hash_password`,
+`verify_password` and `needs_rehash` are lowered.
+- **They are Seachest's source.** The driver adds the same 13 files that the compiler adds, and they are lowered like any
+  other code. Nothing in CCAM computes a digest for them.
+- **Each file is pinned** (G2-4c), so a document cannot carry a changed Seachest. What the lowering writes for a file does
+  not depend on the program round it: for that, each list type is now a module of its own, and so is each function
+  on it, and a place in Seachest is named by its module (`seachest:builtins.cap:68`).
+- **A change to one of those files changes its pin.** `tests/test_ccam_m_hash.py` then says which, and `ccam_m_eval --describe`
+  prints the new digest, to be put in `tools/ccam-fragment-pins.txt` once the change has been reviewed.
+- **Seachest's effects** are two capabilities that only its modules may use: `random`, and `module` (its flags, its noise
+  source's calibration and clock, its sealed code, and the stop after a failed self-test).
+- **A `Secret`** may be given to `hash_verify`, `hash_password` and `verify_password`, as in the source. One new intrinsic,
+  `secret_text`, gives its bytes to Seachest. Only `seachest:builtins.cap` has it, and what it gives is `tainted`.
+- **To review:** the two capabilities' operations, `secret_text`, and list modules that are reserved only where they are pinned.
+- **Compare-only digests (14b) are still to come,** and need a rule in the source first: the checker lets a program store
+  `hash()` of validated input today, and the lowering says what the checker says.
+- **Refused for now:** a hash in a constant's initialiser, which runs before the program has any capability; and Seachest's public interface
+  (`lib/seachest/api.cap`), whose other files are not pinned.
+- **Checked by** vectors (`verification/ccam_m_module_tests.cap`), programs against their builds and hashlib, and two wrong
+  lowerings. `hash_password()` repeats its work 600,000 times, which takes the evaluator too long for CI
+  (`CCAM_M_HASH_ALL=1` runs it).
 
 **Step 2.11 (26 December 2026): escapers and validators.** `escape_html`, `escape_csv`, `escape_json`,
 `escape_c`, `validate_ident`, `validate_int` and `validate_range` are intrinsics of the profile, and `Html` and

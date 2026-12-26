@@ -16,7 +16,7 @@ value written here: every expected outcome is the build's.
    every exit must match exactly. Before step 2.10 the first allowance was for programs without
    strings only, because nothing that prints was lowered; now most of these programs print, and
    what they printed before the trap must be the build's too. The two programs of OWN_LIMITS are
-   about the memory limit of a real run, which the evaluator does not have.
+   about the memory limit of a real run, which the evaluator does not have; that of PASSWORDS takes it too long.
 2. Generated programs: every index and slice at and around both ends of a string, and random
    programs (fixed seed, CCAM_M_STRINGS_SEED to change it) with literals with escapes and
    non-ASCII bytes, concatenation, `+=`, `len`, `at`, `slice`, `==`, `!=`, string parameters and
@@ -65,6 +65,9 @@ EXPECTED_ALLOWANCES = (28, 3)
 # Programs that end where the memory of a real run does (their CAPSTAN_MAX_HEAP): the evaluator counts
 # abstract bytes and stops at its own limits (CCAM-V02-MIGRATION-PLAN.md, step 2.4).
 OWN_LIMITS = ("tests/runtime/heap_limit.cap", "tests/runtime/list_filled_limit_at.cap")
+# hash_password() and verify_password() repeat their work 600,000 times, most of an hour each in the evaluator:
+# tests/test_ccam_m_hash.py says what is tested of them.
+PASSWORDS = ("tests/accept/fast_hash_unrelated_locals.cap",)
 LOWER = os.path.join(ROOT, LOWERING)
 BIN_DIR = [None]
 
@@ -84,8 +87,8 @@ MUTANTS = [
 ]
 
 GATED = [
-    ("hash", 'int main() { string s = hash("a"); return s.len() % 256; }\n', "gated: the builtin hash"),
-    ("hash in output", 'int main() { println("h " + hash("a")); return 0; }\n', "gated: the builtin hash"),
+    ("the clock", 'int main() { if (let c = host_clock()) { return 1; } return 0; }\n', "gated: the builtin host_clock"),
+    ("the network", 'int main() { if (let n = host_udp()) { return 1; } return 0; }\n', "gated: the builtin host_udp"),
 ]
 
 
@@ -392,7 +395,7 @@ def main():
         string_names, string_paths, string_builds = [], [], []
         corpus = sorted(glob.glob(os.path.join(ROOT, "tests", "accept", "*.cap")) +
                         glob.glob(os.path.join(ROOT, "tests", "runtime", "*.cap")))
-        for rel in OWN_LIMITS:
+        for rel in OWN_LIMITS + PASSWORDS:
             corpus.remove(os.path.join(ROOT, rel))
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
             results = list(ex.map(lambda p: run_driver(driver, p), corpus))

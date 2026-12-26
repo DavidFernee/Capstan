@@ -306,6 +306,7 @@ the following, whatever the program says:
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
 | any but `secret` | `binary` | `bytes_of_text` |
 | `binary` | `tainted` | `text_of_bytes` (result `bytes tainted?`) |
+| `secret` | `tainted` | `secret_text`, in `seachest:builtins.cap` alone: a `Secret` given to a hash or password builtin |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
 **Integers and booleans.** Scalars drawn from input stay labelled (`int tainted`, `bool tainted`; the
@@ -484,7 +485,8 @@ capability field (or, a `directory`, an `environment` or an `output`, in an arra
 | `args` | `arg_count` (result `int tainted`), `arg(i, max)` (result `bytes tainted?`) |
 | `env` | `env(name, max)` (result `tainted?`; not admitted), `secret_env(name)` (result `secret?`); the lowering uses the operations of `host` instead |
 | `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
-| `random` | `random_bytes(n)` |
+| `random` | `random_bytes(n)`, `n` in 1..256 (result `bytes tainted`); Seachest's modules only |
+| `module` | `module_flags(n)`, `module_steps(n)`, `module_clock`, `module_darwin` (results `int`); `module_code`, `module_digest` (results `bytes tainted`); `module_stop(place, why, cwe)`; Seachest's modules only |
 | `environment` | `env_get:NAME(max)` (result `bytes tainted?`), `host_close` |
 | `output` | `stdout_write(bytes trusted)`; `stdout_write_html`, `stdout_write_csv`, `stdout_write_log`, `stdout_write_json` (`bytes` of that label) (results `int`); `host_close` |
 | `host` | `host_env:NAMES` (result `cap environment?`), `host_stdout` (result `cap output?`), `secret_env:NAME(max)` (result `bytes secret?`), `host_start_directory:R`, `host_temp_directory`, `host_arg_directory:R(i)`, `host_arg_parent:R(i)` (results `cap directory?`) |
@@ -499,7 +501,12 @@ feed, in one event. `write` is an older form of a data channel, and takes truste
 bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
 `effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input
 give `None`, except that `read_bytes(0)` is always the empty string, even at end of input.
-The random operations (G2-2c) are not yet admitted.
+
+**Seachest's own operations (G2-2c).** `random` and `module` are for Capstan's cryptographic library alone: in any module
+but `seachest:...` their operations are refused (`seachest_internal`). `module` is what the library keeps for a whole run
+and learns from the system: its flags, which are only ever set; the calibration of its noise source, set once; the clock
+that source reads; whether the system is Darwin; the library's own sealed code and digest, empty where nothing is
+sealed; and the stop after a failed self-test (`module_stopped`).
 
 **The environment (G2-2c).** `host_env:LANG,HOME` gives an `environment`, which grants those variables and no
 others. The names are part of the operation's name, as a directory's rights are, so a reader of the document sees
@@ -553,7 +560,7 @@ implementations conform only if they produce the same trace for the same inputs.
 ## 9. Determinism and external inputs
 
 For a fixed validated program, configuration and **input record** — the argument
-vector, environment, standard input, file contents, and the bytes returned by `random` —
+vector, environment, standard input, file contents, the bytes returned by `random` and the clock of `module` —
 execution has exactly one transition sequence, one trace and one outcome, except for the
 `may` resource traps of section 7. The files are those of the directories the run begins with, as they were at
 its start: what the program changes, it changes in the machine's own copy. A record may leave out

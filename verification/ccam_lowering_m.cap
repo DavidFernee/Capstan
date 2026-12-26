@@ -119,11 +119,13 @@ const int CCAM_LOWER_M_CAP_EXIT = 2;
 const int CCAM_LOWER_M_CAP_STDIN = 4;
 const int CCAM_LOWER_M_CAP_ARGS = 8;
 const int CCAM_LOWER_M_CAP_HOST = 16;
+const int CCAM_LOWER_M_CAP_RANDOM = 32;
+const int CCAM_LOWER_M_CAP_MODULE = 64;
 // Their names in the profile, in the same order.
 const List<string> CCAM_LOWER_M_CAPS = ccam_lower_m_caps();
 List<string> ccam_lower_m_caps() {
     List<string> l = new List<string>();
-    l.push("stdout"); l.push("exit"); l.push("stdin"); l.push("args"); l.push("host");
+    l.push("stdout"); l.push("exit"); l.push("stdin"); l.push("args"); l.push("host"); l.push("random"); l.push("module");
     return l;
 }
 // Binary data (cap_bytes_*, cap_bbuf_* and cap_byte_buffer).
@@ -374,21 +376,35 @@ CCAMMLowerPart? ccam_lower_m_part(CCAMMLowerShared sh, Type t) {
     return new CCAMMLowerPart{type: type, key: key, module: "", exported: true};
 }
 
+// The module of the list type `key`, where that is no other module's, or of one of its functions.
+string ccam_lower_m_list_module(string key) { return CCAM_LOWER_M_LIST_MODULE + "/" + key; }
+
+bool ccam_lower_m_shared_module(string module) {
+    int n = CCAM_LOWER_M_LIST_MODULE.len();
+    return module == CCAM_LOWER_M_MAP_MODULE || (module.len() > n && module.slice(0, n + 1) == CCAM_LOWER_M_LIST_MODULE + "/");
+}
+
 // Sets the module and the visibility of what t holds, for a list or map type met for the first
 // time (its element's types are then made already, so this does not follow them again).
 //
 // A list or a map belongs to the module that declares its element's type and is as visible as that
 // type is, so that a list of a module's private struct is as private as the struct. One of int,
 // bool, text or paths belongs to `module`, for every module.
+//
+// Each list type of `core:list` is a module, `core:list/int`, and so is each of its functions,
+// `core:list/int.push`, so that what is in one does not depend on what else a program does with lists:
+// Seachest can then use those that are pinned (tools/ccam-fragment-pins.txt).
 void ccam_lower_m_part_home(CCAMMLowerShared sh, CCAMMLowerPart part, Type t, string module) {
     Type el = t.args[0];
-    part.module = module;
+    string own = module;
+    if (module == CCAM_LOWER_M_LIST_MODULE) { own = ccam_lower_m_list_module(part.key); }
+    part.module = own;
     if (let inner = ccam_lower_m_list(sh, el)) {
-        part.module = inner.module;
+        if (!ccam_lower_m_shared_module(inner.module)) { part.module = inner.module; }
         part.exported = inner.exported;
     }
     if (let inner = ccam_lower_m_map(sh, el)) {
-        part.module = inner.module;
+        if (!ccam_lower_m_shared_module(inner.module)) { part.module = inner.module; }
         part.exported = inner.exported;
     }
     if (let d = ccam_lower_m_declared(sh, el)) {
@@ -413,7 +429,7 @@ CCAMMLowerList? ccam_lower_m_list(CCAMMLowerShared sh, Type t) {
 CCAMMLowerList ccam_lower_m_buffer(CCAMMLowerShared sh) {
     if (let known = sh.lists.get("core.list:ByteBuffer")) { return known; }
     string byte = "int" + CCAM_LOWER_M_OF_BINARY;
-    return ccam_lower_m_list_made(sh, new CCAMMLowerPart{type: byte, key: "ByteBuffer", module: CCAM_LOWER_M_LIST_MODULE, exported: true});
+    return ccam_lower_m_list_made(sh, new CCAMMLowerPart{type: byte, key: "ByteBuffer", module: ccam_lower_m_list_module("ByteBuffer"), exported: true});
 }
 
 // Declares the list type of what part says.
@@ -765,11 +781,14 @@ void ccam_lower_m_loop_jump(CCAMMLower l, bool is_continue) {
 
 // The literal table index of a source string literal's bytes (decoded by the one canonical
 // decoder, ccam_lowering.cap's), each distinct literal once.
-int ccam_lower_m_literal(CCAMMLower l, Node e) {
+int ccam_lower_m_literal(CCAMMLower l, Node e) { return ccam_lower_m_literal_of(l, e.s, e.n); }
+
+// The literal that the source spells `text`, of n bytes.
+int ccam_lower_m_literal_of(CCAMMLower l, string text, int n) {
     CCAMMLowerShared sh = l.shared;
-    string key = int_to_str(e.n) + ":" + e.s;
+    string key = int_to_str(n) + ":" + text;
     if (let known = sh.literal_index.get(key)) { return known; }
-    CCAMLiteralBytesResult b = ccam_decode_escaped_literal(e.s, e.n);
+    CCAMLiteralBytesResult b = ccam_decode_escaped_literal(text, n);
     if (!b.ok) {
         ccam_lower_m_err(l, "invalid_string_literal_bytes");
         return -1;
@@ -794,7 +813,12 @@ int ccam_lower_m_literal(CCAMMLower l, Node e) {
 int ccam_lower_m_diagnostic(CCAMMLower l, Node e, string message, int cwe) {
     CCAMMLowerShared sh = l.shared;
     string file = "?";
-    if (e.file >= 0 && e.file < sh.ctx.files.len()) { file = sh.ctx.files[e.file]; }
+    if (e.file >= 0 && e.file < sh.ctx.files.len()) {
+        // A place in Seachest is named by its module, wherever the program found the file: the place is part of what
+        // that module's pin covers.
+        file = ccam_lower_m_module_of(sh, e.file);
+        if (!ccam_m_seachest_module(file)) { file = sh.ctx.files[e.file]; }
+    }
     string location = file + ":" + int_to_str(e.line);
     if (location.len() > CCAM_M_MAX_TEXT_BYTES) {
         ccam_lower_m_err(l, "diagnostic_location_limit_exceeded");
@@ -830,10 +854,27 @@ void ccam_lower_m_check_not_lt(CCAMMLower l, int a, int b, int diag) {
 // The index of the function e calls, or -1 for a builtin.
 int ccam_lower_m_callee(Map<int> function_indices, Node e) {
     if (let found = function_indices.get(e.s)) { return found; }
+    // hash() and the password builtins are functions of Seachest's, which the program was given with its own.
+    string of = seachest_builtin_fn(e.s);
+    if (of == "") { return -1; }
+    if (let found = function_indices.get(of)) { return found; }
     return -1;
 }
 
 // The authority that a builtin takes: the terminal for output, and the process.
+// The effect that one of Seachest's own builtins is, or "".
+string ccam_lower_m_module_effect(string name) {
+    if (name == "os_random_bytes") { return "random_bytes"; }
+    if (name == "seachest_process_flags") { return "module_flags"; }
+    if (name == "seachest_jitter_steps") { return "module_steps"; }
+    if (name == "seachest_clock_ns") { return "module_clock"; }
+    if (name == "seachest_darwin") { return "module_darwin"; }
+    if (name == "seachest_code_block") { return "module_code"; }
+    if (name == "seachest_code_digest") { return "module_digest"; }
+    if (name == "seachest_fail_closed") { return "module_stop"; }
+    return "";
+}
+
 int ccam_lower_m_builtin_authority(string name) {
     if (name == "print" || name == "println" || name == "flush" || name == "sql_query" || name == "run") { return CCAM_LOWER_M_CAP_STDOUT; }
     if (name == "exit") { return CCAM_LOWER_M_CAP_EXIT; }
@@ -841,6 +882,8 @@ int ccam_lower_m_builtin_authority(string name) {
     if (name == "args" || name == "arg_name") { return CCAM_LOWER_M_CAP_ARGS; }
     if (name == "arg_write" || name == "arg_write_c") { return CCAM_LOWER_M_CAP_ARGS | CCAM_LOWER_M_CAP_HOST; }
     if (ccam_lower_m_issues(name) || name == "host_env" || name == "secret_env" || name == "host_stdout") { return CCAM_LOWER_M_CAP_HOST; }
+    if (name == "os_random_bytes") { return CCAM_LOWER_M_CAP_RANDOM; }
+    if (ccam_lower_m_module_effect(name) != "") { return CCAM_LOWER_M_CAP_MODULE; }
     return 0;
 }
 
@@ -1334,8 +1377,9 @@ void ccam_lower_m_c_name(CCAMMLower l, int name, int yes, int no) {
 }
 
 // A string literal, in a register of type `type`.
-int ccam_lower_m_fixed(CCAMMLower l, Node e, string type) {
-    int index = ccam_lower_m_literal(l, e);
+int ccam_lower_m_fixed(CCAMMLower l, Node e, string type) { return ccam_lower_m_put_literal(l, ccam_lower_m_literal(l, e), type); }
+
+int ccam_lower_m_put_literal(CCAMMLower l, int index, string type) {
     if (index < 0) { return -1; }
     int d = ccam_lower_m_reg(l, type);
     if (d < 0) { return -1; }
@@ -1474,6 +1518,44 @@ int ccam_lower_m_typed_at(CCAMMLower l, Node e, string to) {
     return -1;
 }
 
+// One of Seachest's own builtins (CWE-330, CWE-284: the checker keeps them to its files, and CCAM's validator to its
+// modules). Those that give bytes give a list of them.
+int ccam_lower_m_module(CCAMMLower l, Node e, string op) {
+    int authority = ccam_lower_m_builtin_authority(e.s);
+    List<int> args = new List<int>();
+    if (op == "module_stop") {
+        string place = ccam_lower_m_module_of(l.shared, e.file) + ":" + int_to_str(e.line);
+        args.push(ccam_lower_m_put_literal(l, ccam_lower_m_literal_of(l, place, place.len()), CCAM_LOWER_M_STRING));
+    }
+    for (int i = 0; i < e.kids.len(); i += 1) { args.push(ccam_lower_m_expr(l, e.kids[i])); }
+    if (l.error != "") { return -1; }
+    if (op == "module_stop") {
+        ccam_lower_m_do(l, authority, op, args);
+        return 0;
+    }
+    if (op != "random_bytes" && op != "module_code" && op != "module_digest") { return ccam_lower_m_ask(l, authority, op, args, "int"); }
+    if (let li = ccam_lower_m_list_of(l, ty_of(e))) {
+        int bytes = ccam_lower_m_ask(l, authority, op, args, CCAM_LOWER_M_TAINTED);
+        int zero = ccam_lower_m_const_i(l, 0);
+        int list = ccam_lower_m_list_record(l, li, zero, ccam_lower_m_new_items(l, li, zero, ccam_lower_m_blank(l, li)));
+        int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, "int"), zero);
+        int size = ccam_lower_m_unary(l, "bytes_len", "int", bytes);
+        int head = ccam_lower_m_label(l);
+        int body = ccam_lower_m_label(l);
+        int done = ccam_lower_m_label(l);
+        ccam_lower_m_goto(l, head);
+        ccam_lower_m_place(l, head);
+        ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, i, size), body, done));
+        ccam_lower_m_place(l, body);
+        ccam_lower_m_list_call(l, li, "push", ccam_m_ints2(list, ccam_lower_m_op(l, "bytes_at", "int tainted", bytes, i)), "");
+        ccam_lower_m_move(l, i, ccam_lower_m_plus(l, i, ccam_lower_m_const_i(l, 1)));
+        ccam_lower_m_goto(l, head);
+        ccam_lower_m_place(l, done);
+        return list;
+    }
+    return -1;
+}
+
 // A builtin's call: its result's register, 0 for one that gives nothing, or -1.
 int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     int n = e.kids.len();
@@ -1527,6 +1609,8 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
         return ccam_lower_m_unary(l, "int_to_bytes", CCAM_LOWER_M_STRING, v);
     }
     if (n == 1 && e.s == "url") { return ccam_lower_m_url(l, e.kids[0]); }
+    string own = ccam_lower_m_module_effect(e.s);
+    if (own != "") { return ccam_lower_m_module(l, e, own); }
     if (n == 2 && e.s == "secret_eq") {
         int secret = ccam_lower_m_expr(l, e.kids[0]);
         int with = ccam_lower_m_expr(l, e.kids[1]);
@@ -1695,9 +1779,9 @@ void ccam_lower_m_check_byte(CCAMMLower l, int v, int diag) {
 }
 
 int ccam_lower_m_call(CCAMMLower l, Node e) {
-    int callee_index = -1;
-    if (let found = l.function_indices.get(e.s)) { callee_index = found; }
+    int callee_index = ccam_lower_m_callee(l.function_indices, e);
     if (callee_index < 0) { return ccam_lower_m_builtin(l, e); }
+    string form = "";
     if (callee_index >= l.source_functions.len()) {
         ccam_lower_m_err(l, "unknown_function_call");
         return -1;
@@ -1725,6 +1809,11 @@ int ccam_lower_m_call(CCAMMLower l, Node e) {
         if (lends && i == 0) {
             args.push(-1);
             continue;
+        }
+        // The builtins' functions take text; ccam_lower_m_secret_builtins makes the ones that take a Secret.
+        if (i == 0 && callee.s != e.s && ty_of(e.kids[0]).k == TY_SECRET) {
+            want = CCAM_LOWER_M_CONFINED;
+            form = ":secret";
         }
         int a = ccam_lower_m_coerced(l, e.kids[i], want);
         if (a < 0) { return -1; }
@@ -1762,7 +1851,7 @@ int ccam_lower_m_call(CCAMMLower l, Node e) {
         args[0] = ccam_lower_m_lend(l, e.kids[0], back);
         if (args[0] < 0) { return -1; }
     }
-    ccam_lower_m_emit(l, ccam_m_call(dst, has_dst, callee.s, args));
+    ccam_lower_m_emit(l, ccam_m_call(dst, has_dst, callee.s + form, args));
     ccam_lower_m_give_back(l, back);
     return dst;
 }
@@ -2624,7 +2713,7 @@ int ccam_lower_m_constant(CCAMMLower l, Node e, string type) {
 int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     string type = ccam_lower_m_type(l.shared, ty_of(e));
     if (ty_of(e).k == TY_PATH && (e.k == N_STR || e.k == N_BIN || ccam_lower_m_is_text_constant(l, e))) { return ccam_lower_m_fixed_path(l, e, type); }
-    if (ccam_lower_m_is_typed_text(type) && (e.k == N_BIN || (e.k == N_CALL && !l.function_indices.has(e.s)))) { return ccam_lower_m_typed(l, e, type); }
+    if (ccam_lower_m_is_typed_text(type) && (e.k == N_BIN || (e.k == N_CALL && ccam_lower_m_callee(l.function_indices, e) < 0))) { return ccam_lower_m_typed(l, e, type); }
     if (type == CCAM_LOWER_M_C && e.k == N_BIN) { return ccam_lower_m_c(l, e); }
     if (e.k == N_INT) {
         if (e.kids.len() != 0 || ccam_lower_m_plain(type) != "int") {
@@ -2697,6 +2786,7 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     }
     if (e.k == N_CALL) {
         if (type == "") {
+            if (ccam_lower_m_callee(l.function_indices, e) < 0) { ccam_lower_m_err(l, "gated: the builtin " + e.s); }
             ccam_lower_m_err(l, "invalid_scalar_call_result_type");
             return -1;
         }
@@ -3384,7 +3474,9 @@ string ccam_lower_m_list_function(CCAMMLowerShared shared, CCAMMLowerListOp made
     else if (op == "join") { ccam_lower_m_join_body(l, li); }
     else if (op == "join_range") { ccam_lower_m_join_range_body(l, li); }
     else { ccam_lower_m_err(l, "unknown_list_operation"); }
-    ccam_lower_m_finish(l, li.name + "." + op, params, ret, li.module, li.exported);
+    string module = li.module;
+    if (ccam_lower_m_shared_module(module)) { module += "." + op; }
+    ccam_lower_m_finish(l, li.name + "." + op, params, ret, module, li.exported);
     return l.error;
 }
 
@@ -4553,6 +4645,31 @@ string ccam_lower_m_gated_struct(Node d) {
     return "";
 }
 
+// For each builtin of Seachest's that may be given a Secret, a function that takes one and calls the builtin with its
+// text. All three are there whenever Seachest's builtins are, whatever the program calls, so that the module has
+// one form (its pin). The error, or "".
+string ccam_lower_m_secret_builtins(CCAMMLowerShared sh, List<Node> source_functions, Map<int> function_indices) {
+    List<string> names = new List<string>();
+    names.push("hash_verify"); names.push("hash_password"); names.push("verify_password");
+    for (int k = 0; k < names.len(); k += 1) {
+        if (let at = function_indices.get(seachest_builtin_fn(names[k]))) {
+            Node of = source_functions[at];
+            CCAMMLower l = ccam_lower_m_new(sh, source_functions, function_indices, ty_of(of));
+            ccam_lower_m_reg(l, CCAM_LOWER_M_CONFINED);
+            for (int p = 1; p < of.n; p += 1) { ccam_lower_m_reg(l, ccam_lower_m_type(sh, ty_of(of.kids[p]))); }
+            if (let needs = sh.authorities.get(of.s)) { ccam_lower_m_take(l, of, needs); }
+            int params = l.types.len();
+            List<int> args = ccam_m_ints1(ccam_lower_m_encoded(l, "secret_text", CCAM_LOWER_M_TAINTED, 0));
+            for (int p = 1; p < params; p += 1) { args.push(p); }
+            string ret = ccam_lower_m_return(sh, ty_of(of));
+            ccam_lower_m_return_of(l, ccam_lower_m_call_made(l, of.s, args, ret));
+            ccam_lower_m_finish(l, of.s + ":secret", params, ret, ccam_lower_m_home(sh, of), true);
+            if (l.error != "") { return l.error; }
+        }
+    }
+    return "";
+}
+
 // The constants that are not read in place: the globals record, a function for each initialiser in
 // the constant's own module, and the init function that calls them in the order of the
 // declarations, which the checker has shown reads no constant before it is set. init runs in the
@@ -4717,6 +4834,8 @@ export CCAMMLoweringResult ccam_lower_program_m(Ctx ctx, List<Node> declarations
             made.policy_name = sf.s2;
         }
     }
+    string confined = ccam_lower_m_secret_builtins(shared, source_functions, function_indices);
+    if (confined != "") { return ccam_lower_m_fail(confined); }
     string refused = ccam_lower_m_constants(shared, set_constants, source_functions, function_indices);
     if (refused != "") { return ccam_lower_m_fail(refused); }
     // An operation may use another (insert uses push, keys() a list's push), so each list grows while

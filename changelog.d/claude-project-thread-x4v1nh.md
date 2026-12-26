@@ -29,4 +29,5 @@
   and only that one program, pinned by its digest, may treat a number computed from input as its
   own. In a C build, text that `stdout_write()` wrote no longer comes out before what `print()`
   wrote earlier. No production program uses CCAM yet: the native compiler does not go through CCAM
-  until step 3.
+  until step 3. `hash()` and the password builtins are lowered too: they run Seachest's own
+  source, each file of it pinned by digest.
