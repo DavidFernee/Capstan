@@ -23,7 +23,8 @@ Run `check.sh` after `make native`. It takes about four minutes on four cores.
 | `lib/watch_on_deck` | A ship's hands: brace, full and by, tack, miss stays, wear, box-haul, heave to, set, reef and furl |
 | `lib/crew_aboard` | Four people on the keelboat: winches, headsail, two reefs, spinnaker set, gybed and dropped, broach and recovery |
 | `lib/errands` | The keelboat goes back for somebody overboard, picks up a mooring, or anchors and falls back on her chain |
-| `lib/berths` | Where a body is at each of eight jobs, with hands on the tiller, sheet, rope, wheel, sail, winch or halyard |
+| `lib/berths` | Where a body is at each job on deck and aloft, with hands on the rope, sail, wheel, winch or halyard |
+| `lib/in_the_dinghy` | The same in the dinghy: steering, hiking, crossing on the knees under the boom, and standing on the board to right her |
 | `lib/belaying` | A line on a belaying pin: the coil off, the locking turn off, three turns unwound, the line worked, three turns on and locked, the rope coiled and hung. Also the pin itself, turned with a rounded top and a shoulder wider than the hole in the board. Whole numbers and no body, so any ship can load it with `$BELAYS` |
 | `lib/ratlines`, `lib/gaskets`, `lib/clips` | Going aloft: which hand and foot is where on the shrouds, along the foot rope to each gasket to cast off or make fast, and what each safety lanyard is clipped to. Taken over from Enterprize's crew (`research/keel-k7`), whole numbers, no body, for any ship |
 | `lib/up_the_ratlines` | Somebody's body doing the first two |
@@ -31,7 +32,7 @@ Run `check.sh` after `make native`. It takes about four minutes on four cores.
 | `lib/to_the_yard` | From the head of the shrouds on to the foot rope of a yard, over the jackstay, the same way |
 | `lib/at_the_pin` | Somebody's body doing that |
 | `lib/crossing` | Somebody leaves one job, walks over a leaning deck in the athletes' own steps, and takes hold of the next |
-| `lib/drawn`, `lib/plain`, `programs/aboard`, `programs/crossing_look` | A plain boat and gear, and a plain figure, to look at the eight jobs and the walk between two of them |
+| `lib/drawn`, `lib/dinghy_drawn`, `lib/plain`, `programs/aboard`, `programs/crossing_look` | A plain boat and gear, and a plain figure, to look at the eight jobs and the walk between two of them |
 
 Skill changes how late somebody notices, how fast their hands are and how well timed they are. Strength and weight come from the body. Rope comes in only as fast as the hands on it can pull against the load that is in the sail.
 
@@ -50,6 +51,8 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 | Bark's speed in force 2, 3 and 4 | 2.5, 4.2 and 6.1 knots | Beaufort's own: 1 to 2, 3 to 4, 5 to 6 |
 | Keelboat back beside somebody overboard, 4 to 14 m/s | 60 to 88 s, one of twelve tries missing the first time and taking 144 s | Within four minutes in 155 of 179 tries under sail |
 | How fast she comes up to them | 2.0 to 2.5 knots | 1 to 3 knots |
+
+Every job is also held to the shared bodies' own limits (`research/keel-athletes/lib/limits.cap`) by `programs/able`: no joint more than 3 degrees past where a body stops, and no part of anybody more than 10 mm past what flesh gives in another part.
 
 `programs/berth_checks` holds three bodies (1.64 m, 1.80 m, 1.92 m) to every job: hands and feet land where they belong, and no joint goes past its limit. `programs/pin_checks` holds the same three to `belaying`: hands on the rope all the time, and the rope through nobody. `programs/ratline_checks` and `programs/yard_checks` hold them to going aloft: three of hands and feet fast at every moment on the ratlines, knees outside them; `programs/rail_checks` to getting there over the rail, with no shroud and no wood through anybody, and from the shrouds on to a yard; on the yard, one foot moving at a time on the foot rope, the yard under the belly and not through it, and a clip fast from the deck and back. `programs/seat_checks` holds them to sinking no more than 25 mm into the dinghy (15 mm at worst). The boom goes over their heads.
 

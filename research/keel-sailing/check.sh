@@ -11,9 +11,9 @@ make_ ship_checks $SAILING $T "$N/programs/ship_checks.cap" & c=$!
 make_ crew_checks $SAILING $T "$N/programs/crew_checks.cap" & d=$!
 wait $a; wait $b; wait $c; wait $d
 make_ errand_checks $SAILING $T "$N/programs/errand_checks.cap"
-make_ berth_checks $PLACED $T $ABLE "$N/programs/berth_checks.cap" & a=$!
-make_ seat_checks $DRAWN "$N/programs/seat_checks.cap" & b=$!
-make_ aboard $DRAWN "$N/lib/plain.cap" "$N/lib/deckhand.cap" "$N/programs/aboard.cap" & c=$!
+make_ berth_checks $PLACED $DINGHY $T $ABLE "$N/programs/berth_checks.cap" & a=$!
+make_ seat_checks $PLAINLY $DINGHY "$N/lib/dinghy_drawn.cap" "$N/programs/seat_checks.cap" & b=$!
+make_ aboard $DRAWN $DINGHY "$N/lib/dinghy_drawn.cap" "$N/lib/plain.cap" "$N/lib/deckhand.cap" "$N/programs/aboard.cap" & c=$!
 wait $a; wait $b; wait $c
 make_ belaying_checks $BELAYS $SAILING $T "$N/programs/belaying_checks.cap" & a=$!
 make_ pin_checks $PLACED $T $ABLE $PIN_SIDE "$N/programs/pin_checks.cap" & b=$!
