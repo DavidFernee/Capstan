@@ -8,6 +8,27 @@ int diver_whole_(Tainted a, int most) {
     }
     return -1;
 }
+// One of the two who dive here: a woman of 31 and a man of 44, invented, each from another place.
+Diver goes_down_(Camera_ c, Paints p, int who, Dive d, At_ lies, bool draft) {
+    Athlete a = person_for(adult_of(Grown.Woman, 1700, 62, 31).trained(480), 14, p);
+    a.cut = BUN;
+    if (who == 1) {
+        a = person_from(adult_of(Grown.Man, 1820, 84, 44).trained(420), 57, POLYNESIA, p);
+        a.cut = CROP;
+    }
+    Diver v = diver(a, who);
+    v.kick = (d.kick + who * 21000) & 65535;
+    v.pose = finning(v.kick, 406);
+    v.lies = lies;
+    v.bar10 = d.gauge() / 100;
+    v.air_ml = d.jacket * 1013 / pressure_at(d.down);
+    if (draft) {
+        v.fine = 2000;
+        v.draft = true;
+    }
+    v.enter(c);
+    return v;
+}
 int main() {
     List<Tainted> l = args(5, 6, 40);
     if (l.len() != 5) {
@@ -39,24 +60,22 @@ int main() {
             from_ = along_by(along_by(mid, side, 620 * PER_MM), ahead, 760 * PER_MM);
         }
         if (view == 3) {
-            from_ = along_by(along_by(p3(mid.x, mid.y + 1300 * PER_MM, mid.z), side, -1500 * PER_MM), ahead, -900 * PER_MM);
+            mid = along_by(at_, ahead, 350 * PER_MM);
+            from_ = along_by(along_by(p3(mid.x, mid.y + 950 * PER_MM, mid.z), side, -900 * PER_MM), ahead, 500 * PER_MM);
         }
         Camera_ c = camera_at(from_, mid, lens, 0, p);
         Dive d = dive_at(4700);
         d.fins(39, 406);
-        d.runs(11200);
-        Athlete a = person_for(adult_of(Grown.Woman, 1700, 62, 31).trained(480), 14, p);
-        a.cut = BUN;
-        Diver v = diver(a, 0);
-        v.kick = d.kick;
-        v.pose = finning(d.kick, 406);
-        v.lies = heading(at_, round, 8, 0);
-        v.bar10 = d.gauge() / 100;
-        v.air_ml = d.jacket * 1013 / pressure_at(d.down);
-        if (n < 8) {
-            v.fine = 1500;
+        d.runs(12900);
+        bool draft = n < 8;
+        Diver v = goes_down_(c, p, 0, d, heading(at_, round, 14, 0), draft);
+        List<Diver> dives = new List<Diver>();
+        dives.push(v);
+        if (view == 0) {
+            // the second is behind the first and nearer the bottom, half a kick later
+            P3 by = along_by(along_by(at_, ahead, -900 * PER_MM), side, -1500 * PER_MM);
+            dives.push(goes_down_(c, p, 1, d, heading(p3(by.x, by.y - 500 * PER_MM, by.z), round - 14, 6, 4), draft));
         }
-        v.enter(c);
         ReefWorld w = reef_world(7);
         if (plain) {
             w.stood.clear();
@@ -66,11 +85,14 @@ int main() {
         Under u = under(c, w, lee_of_reef(), water_of(outer_reef()));
         u.flash = 700;
         List<int> b = d.bubble;
-        for (int i = 0; i < b.len(); i += BUBBLE_HAS) {
-            int across = bubble_across(b[i + 3] * 1013 / pressure_at(b[i + 1]));
-            int up = (d.down - b[i + 1]) * PER_MM;
-            P3 q = along_by(along_by(v.mouth, ahead, (b[i + 2] - d.gone - 160) * PER_MM), side, b[i] * PER_MM);
-            u.blow(q.x, q.y + up - 120 * PER_MM, q.z, across * PER_MM * 6 / 10, m_clamp(1024 - across * 16, 420, 1000));
+        for (int k = 0; k < dives.len(); k += 1) {
+            P3 from_mouth = dives[k].mouth;
+            for (int i = 0; i < b.len(); i += BUBBLE_HAS) {
+                int across = bubble_across(b[i + 3] * 1013 / pressure_at(b[i + 1]));
+                int up = (d.down - b[i + 1]) * PER_MM;
+                P3 q = along_by(along_by(from_mouth, ahead, (b[i + 2] - d.gone - 160) * PER_MM), side, b[i] * (1 - 2 * k) * PER_MM);
+                u.blow(q.x, q.y + up - 120 * PER_MM, q.z, across * PER_MM * 6 / 10, m_clamp(1024 - across * 16, 420, 1000));
+            }
         }
         println($"{b.len() / BUBBLE_HAS} bubbles, {d.gauge()} mbar");
         int tall = wide * 5 / 8;
