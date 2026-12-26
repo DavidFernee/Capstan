@@ -1,0 +1,47 @@
+// What lib/plash must always do: the loudness of water broken by known bubbles, and their pitch.
+//   plash_checks          the checks;   plash_checks short | long     half a second and two seconds of a stroke, for check_plash.sh to compare the memory taken
+List<int> heard_(int um, int many, int over, int far, int side, int ms) {
+    Plash p = plash(3);
+    List<int> o = new List<int>();
+    p.shuts(um, many, over, far, side);
+    for (int i = 0; i < ms; i += 1) { p.run(o); }
+    return o;
+}
+// Mean square of one ear.
+int power_(List<int> x, int ear) { int s = 0; for (int i = ear; i < x.len(); i += 2) { s += (x[i] / 16) * (x[i] / 16); } return s * 2 / x.len(); }
+// Crossings of nothing a second: near enough the pitch of one note.
+int crossings_(List<int> x) { int n = 0; for (int i = 2; i < x.len(); i += 2) { if (x[i - 2] < 0 && x[i] >= 0) { n += 1; } } return n; }
+int main() {
+    List<Tainted> words_ = args(1, 8, 16);
+    if (words_.len() == 1) {
+        int n = 500;
+        if (words_[0] == "long") { n = 2000; }
+        Plash p = plash(3);
+        List<int> o = new List<int>();
+        for (int i = 0; i < n; i += 1) { if (i % 5 == 0 && i < 400) { p.shuts(1000, 200, 5, 2000, 0); } o.clear(); p.run(o); }
+        return 0;
+    }
+    Tester t = new Tester { passed: 0, failed: 0 };
+    int few = power_(heard_(1000, 1000, 1000, 1000, 0, 1000), 0);
+    int lots = power_(heard_(1000, 100000, 1000, 1000, 0, 1000), 0);
+    int more = lots * 10 / few;
+    t.that(more > 700 && more < 1400, $"a hundred times the bubbles make {more / 10} times the power, most of them standing for others: within 3 in 10 of a hundred");
+    int off = power_(heard_(1000, 1000, 1000, 2000, 0, 1000), 0);
+    int nearer = few * 100 / off;
+    t.that(nearer > 390 && nearer < 410, $"twice as far off, {nearer} hundredths less power; asked for 4 times");
+    List<int> right = heard_(1000, 1000, 1000, 1000, 1000, 1000);
+    t.that(power_(right, 0) == 0 && power_(right, 1) > few, "wholly to the right, the left ear hears nothing");
+    int big = crossings_(heard_(3000, 2000, 1000, 1000, 0, 1000));
+    int small = crossings_(heard_(1000, 2000, 1000, 1000, 0, 1000));
+    t.that(big > 800 && big < 1300, $"bubbles 3 mm in radius cross nothing {big} times a second; their note is 1,087");
+    t.that(small > 2500 && small < 3900, $"and those of 1 mm {small}; theirs is 3,260");
+    t.that(power_(heard_(1000, 0, 5, 1000, 0, 50), 0) == 0, "no bubbles, no sound");
+    List<int> a = heard_(2000, 300, 40, 1500, 200, 60);
+    List<int> b = heard_(2000, 300, 40, 1500, 200, 60);
+    bool same = a.len() == b.len();
+    for (int i = 0; i < a.len() && same; i += 1) { same = a[i] == b[i]; }
+    t.that(same, "the same water twice is the same to the last bit");
+    println($"{t.passed} passed, {t.failed} failed");
+    if (t.failed > 0) { return 1; }
+    return 0;
+}

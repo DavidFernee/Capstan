@@ -1,0 +1,50 @@
+// The sound of water broken by whatever lib/splash was told of.     plash_sound ROWS.txt [pool]     writes left and right, 48,000 pairs a second, in millionths of a pascal
+// ROWS.txt, whole numbers, in order of time:   ms um many over far side     as Plash.shuts takes them, and when. With `pool`, in an indoor pool 50 m long.
+int main() {
+    List<Tainted> a = args(2, 4096, 8192);
+    if (a.len() < 1) { println("plash_sound ROWS.txt [pool]"); return 2; }
+    bool indoors = a.len() > 1;
+    Tainted? file = none;
+    if (let d = host_arg_parent(0, "read")) { if (let n = arg_name(0)) { file = dir_read(d, n, 16777216); } }
+    if (let s = file) {
+        Plash p = plash(5);
+        Hall h = hall(q_int(25), q_int(50), q_int(8), qn(22, 10), qn(12, 10));
+        h.sits(q_int(25), q_int(9), qn(1, 10), q_int(25), q_int(5), qn(17, 10));
+        List<int> row = new List<int>();
+        List<int> dry = new List<int>();
+        List<int> wet = new List<int>();
+        List<int> ways = new List<int>();
+        int n = 0;
+        bool some = false;
+        int now = 0;
+        int last = 0;
+        for (int i = 0; i <= s.len(); i += 1) {
+            int b = 10;
+            if (i < s.len()) { b = s.at(i); }
+            if (b >= 48 && b <= 57) { n = n * 10 + b - 48; some = true; continue; }
+            if (some) { row.push(n); n = 0; some = false; }
+            if (b != 10) { continue; }
+            // A side is written 0 to 2000, 1000 straight ahead.
+            if (row.len() == 6) { last = row[0]; } else if (i == s.len()) { last = now + 1500; } else { row.clear(); continue; }
+            while (now < last) {
+                dry.clear();
+                wet.clear();
+                p.run(dry);
+                if (indoors) {
+                    ways.clear();
+                    for (int k = 0; k < 48; k += 1) { for (int w = 0; w < 7; w += 1) { ways.push((dry[2 * k] + dry[2 * k + 1]) * (Q_ONE / 1000000) / 32); } }
+                    h.run(ways, wet);
+                }
+                string o = "";
+                for (int k = 0; k < 96; k += 1) { int x = dry[k] / 16; if (indoors) { x += q_to(wet[k], 1000000); } o = o + $"{x} "; }
+                println(o);
+                now += 1;
+            }
+            if (row.len() == 6) { p.shuts(row[1], row[2], row[3], row[4], row[5] - 1000); }
+            row.clear();
+        }
+        return 0;
+    }
+    println("no such file");
+    return 1;
+}

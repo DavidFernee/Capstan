@@ -17,3 +17,4 @@
 - Research prototype: Keel works out a grand piano and an upright from their hammers, strings, dampers and board: loudness and tone follow the key's speed, with a sustain pedal, half pedalling and both kinds of left pedal.
 - Research prototype: `lib/apart.cap` lets any Keel game keep people, bats, balls and posts from going through each other, however fast they move, and says what had to be put right.
 - Research prototype: the tongue on Keel's clarinet now stops a note, as a player's does; before, the reed went on sounding under it.
+- Research prototype: Keel works out the sound of broken water, such as a swimmer's stroke, from the bubbles it shuts in, each ringing at the pitch of its size.

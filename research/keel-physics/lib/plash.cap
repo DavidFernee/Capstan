@@ -1,0 +1,66 @@
+// Keel physics: plash. What broken water sounds like: a swimmer's stroke, an oar, a dive. Nothing recorded.
+//
+//   Plash p=plash(7);                                       7: the seed. The same water always sounds the same
+//   p.shuts(um,many,over,far,side);                         so many bubbles, micrometres in radius, are shut in over the next `over` thousandths of a second,
+//                                                           so far from the listener, mm; side: -1000 all to the left, 1000 all to the right
+//   p.run(out);                                             one thousandth of a second: pushes 48 pairs, left and right, in sixteenths of a micropascal
+//
+// lib/splash gives the bubbles: for each batch b that is new, p.shuts(b.r,b.many,5,far,side).
+//
+// Hardly anything is heard of water but its air: each bubble rings as it is shut in, at the pitch of its size, and dies away. That ringing is the ships' lib/physics/bubbles (keel-k7),
+// which gives the sources; it has 224 sizes from 0.3 to 40 mm. A batch here stands for a step of sizes, so its bubbles are spread over the sizes round it, a quarter either way.
+//
+// Left out: the slap of a flat hand or a flat belly; that air already in the water swallows some of the sound; that a bubble near the surface is weaker; and what is thrown up falling back.
+//
+// HOW LOUD is fitted, by one number: how far a new bubble is squeezed out of its size. The ships' 2 parts in 100 made a fast front crawl 143 dB a metre off under water, where swimmers
+// were measured at 110 to 131 (Erbe and others 2016, https://acoustics.org/1aao5-underwater-sound-from-recreational-swimmers-divers-surfers-and-kayakers-christine-erbe). A quarter of it gives 131: the loudest of them.
+const int PLASH_SOFTER=4;
+const int PLASH_EACH=24;                                                       // so many are struck one by one in a thousandth of a second; more stand for the rest
+export struct PlashBatch { int kind; int many; int left; int to_left; int to_right; }
+export struct Plash {
+    Water water;
+    Dicer dice;
+    List<PlashBatch> due;
+    void shuts(int um, int many, int over, int far, int side) {
+        if (many < 1 || over < 1) { return; }
+        int kind = 0;
+        while (kind < SIZES - 1 && self.water.kind.radius[kind] < um) { kind += 1; }
+        int near = 65536 * 1000 / m_max(far, 300);
+        // The power is shared between the ears.
+        int right = m_isqrt((1000 + side) * 500);
+        int left = m_isqrt((1000 - side) * 500);
+        self.due.push(new PlashBatch { kind: kind, many: many, left: over, to_left: near * left / 1000 * 1414 / 1000, to_right: near * right / 1000 * 1414 / 1000 });
+    }
+    void strikes_(PlashBatch b, int n) {
+        int hits = m_min(n, PLASH_EACH);
+        int stands_for = m_isqrt(n * 1048576 / hits);                          // 1024ths: loudnesses add as squares, for no two start together
+        for (int i = 0; i < hits; i += 1) {
+            int k = m_max(m_min(b.kind - 10 + ((self.dice.toss() * 21) >> 30), SIZES - 1), 0);
+            int u = self.dice.toss() >> 15;
+            int a = (self.water.kind.loud[k] * ((u * u) >> 15)) >> 15;
+            if ((self.dice.toss() & 1) == 1) { a = -a; }
+            int x = (((a * self.water.kind.strike[k]) >> 30) * stands_for / PLASH_SOFTER) >> 10;
+            int o = (k * AT_ONCE + ((self.dice.toss() * AT_ONCE) >> 30)) * 2;
+            self.water.hit[o] = self.water.hit[o] + ((x * b.to_left) >> 16);
+            self.water.hit[o + 1] = self.water.hit[o + 1] + ((x * b.to_right) >> 16);
+            self.water.live[k] = 1;
+        }
+    }
+    void run(List<int> out) {
+        int kept = 0;
+        for (int i = 0; i < self.due.len(); i += 1) {
+            PlashBatch b = self.due[i];
+            int n = b.many / b.left;
+            // A few among many thousandths: chance says which.
+            if (((self.dice.toss() * b.left) >> 30) < b.many % b.left) { n += 1; }
+            if (n > 0) { self.strikes_(b, n); }
+            b.many -= n;
+            b.left -= 1;
+            if (b.left > 0 && b.many > 0) { self.due[kept] = b; kept += 1; }
+        }
+        while (self.due.len() > kept) { PlashBatch? _gone = self.due.pop(); }
+        self.water.ring();
+        for (int i = 0; i < AT_ONCE; i += 1) { out.push(self.water.left[i]); out.push(self.water.right[i]); }
+    }
+}
+export Plash plash(int seed) { return new Plash { water: still_water(48000), dice: new Dicer { s: seed * 7919 + 13 }, due: new List<PlashBatch>() }; }

@@ -224,3 +224,14 @@ Ours is 10 to 19% too long everywhere. The vault's figures were tuned by those a
 | Supposed | aisles 9 m high, the middle 10 m wide, a tenth of the wall glass, a timber roof, walls a metre thick, the organ's front 6 m up, half a square metre a person, and the 8,000 band |
 
 Left out: sound bending round pillars, and the shape of vaults and carvings.
+
+# Broken water
+
+`lib/plash.cap` makes the sound of a stroke, an oar or a dive from the bubbles it shuts in. `lib/splash.cap` (from the swimming work) says how many of what size are made and when; the ringing of each is the ships' `keel-k7/lib/physics/bubbles.cap`, by Minnaert's pitch and published damping. `check_plash.sh` checks it, and `programs/plash_sound` writes the sound of a list of bubbles, in the open or in an indoor pool.
+
+| What | Beside what | Came out |
+|---|---|---|
+| A man's front crawl at 1.78 m/s, a metre off under water, with the surface's upside-down echo | 110 to 131 dB re 1 micropascal for swimmers, surfers and others ([Erbe and others](https://acoustics.org/1aao5-underwater-sound-from-recreational-swimmers-divers-surfers-and-kayakers-christine-erbe)) | 143 dB with the ships' figure for how hard a new bubble is squeezed; 131 with a quarter of it. **Fitted**, by that one number, to the loudest |
+| Share of the sound in the octaves round 250, 500, 1,000, 2,000, 4,000 and 8,000 a second | The middle of 40 clips of waves on a beach (ESC-50, for comparison only): -9 -6 -5 -8 -12 -17 dB. Of water poured: -21 -10 -4 -8 -10 -10 | -24 -6 -4 -7 -11 -17 dB. Not fitted |
+
+No recording of a swimmer heard from the poolside has been set beside it. Still missing: the low gulp of a big hole closing (the swimmers measured had a peak under 100 a second), the slap of a flat hand, drops falling back, and the sound that air already in the water swallows.

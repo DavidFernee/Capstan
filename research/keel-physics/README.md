@@ -43,6 +43,7 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/orchestra`, `programs/rows_sound`, `programs/orchestra_checks` | A violin and its bigger sisters, a clarinet and a hall, played live from what the hands, lips and lungs do ([SOUND.md](SOUND.md#a-violin-a-clarinet-and-the-hall-they-play-in)); `check_orchestra.sh` |
 | `lib/orchestra/piano`, `programs/piano_sound`, `programs/piano_checks` | A grand piano and an upright, with both pedals ([SOUND.md](SOUND.md#a-piano)); `check_piano.sh` |
 | `lib/whistle`, `programs/whistle_sound`, `programs/whistle_checks` | An umpire's whistle, with a pea and without, blown by a player's lungs ([SOUND.md](SOUND.md#an-umpires-whistle)); `check_whistle.sh` |
+| `lib/plash`, `programs/plash_sound`, `programs/plash_checks` | The sound of broken water (a stroke, an oar, a dive) from the bubbles it shuts in ([SOUND.md](SOUND.md#broken-water)); `check_plash.sh` |
 | `lib/church`, `programs/echoes` | The echo of a cathedral, from its plan and materials ([SOUND.md](SOUND.md#the-echo-of-a-cathedral)); `check_church.sh` |
 | `lib/apart`, `programs/apart_checks` | Nothing goes through anything, for games that do not use the engine; `check_apart.sh` |
 | `lib/crew`, `programs/clear_checks` | A person of many pieces stopped as one; that nothing goes through anything |

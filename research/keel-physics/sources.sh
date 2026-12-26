@@ -18,3 +18,4 @@ PIANO="$ORCHESTRA $N/lib/orchestra/piano.cap"
 LUNGS="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap research/keel-athletes/lib/lungs.cap $N/lib/orchestra/winded.cap"
 CHURCH="$N/lib/orchestra/player.cap $N/lib/church.cap"
 WHISTLE="$N/lib/orchestra/player.cap $N/lib/orchestra/hall.cap $N/lib/whistle.cap"
+PLASH="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/physics/bubbles.cap $N/lib/plash.cap"      # broken water, from its bubbles
