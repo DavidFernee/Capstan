@@ -2,7 +2,7 @@
 // water is neither made nor lost. Let go, the hollow fills, heaps up, and goes out as rings, the long waves ahead of the short, as Cauchy and Poisson worked out for deep water in 1815.
 // Every hollow is the same one, by its own breadth: lengths by a, times by the root of a over g. So the solution is worked out once, and the sea is the sum of them. Good while they are not steep.
 //   Swell w=swell(); dent(w,x,z,ms,a,deep); height_at(w,x,z,ms)
-const int ALONG=200;const int AFTER=240;           // steps of a fifth in distance and of an eighth in time
+const int ALONG=200;const int SWELL_AFTER=240;           // steps of a fifth in distance and of an eighth in time
 export const int SWELL_REACH=40;const int SWELL_LONG=30;
 const int DIG=25;                                // hundredths of what a body brings that goes into the hollow. Assumed
 export struct Dent { int x;int z;int when;int a;int deep; }                                       // mm, ms, mm; deep below nought: something coming up
@@ -10,7 +10,7 @@ export struct Swell { List<int> h;List<Dent> l; }
 export Swell swell(){
     int most=8200;List<int> j0=new List<int>();for(int i=0;i<most;i+=1){int n=m_max(i/64+12,16);int sum=0;for(int k=0;k<n;k+=1){sum+=m_cos((i*m_sin((2*k+1)*1024/n)*20861/16777216)&4095);}j0.push(sum/n);}      // the Bessel function, by thirty-seconds: the mean of cos(x sin q)
     List<int> weigh=new List<int>();List<int> root=new List<int>();for(int k=0;k<200;k+=1){int q=k*32+16;weigh.push(q*q/1000*q/1000*exp_minus(q*q/4)/1000/8*32/1000);root.push(m_isqrt(q*1000));}                     // k by 0.032: k3/8 e(-k2/4) dk, millionths of a thousand; the root of k, thousandths
-    List<int> h=new List<int>();for(int t=0;t<=AFTER;t+=1){List<int> c=new List<int>();for(int k=0;k<200;k+=1){c.push(m_cos((root[k]*t/8*4096/6283)&4095)*weigh[k]/1000);}
+    List<int> h=new List<int>();for(int t=0;t<=SWELL_AFTER;t+=1){List<int> c=new List<int>();for(int k=0;k<200;k+=1){c.push(m_cos((root[k]*t/8*4096/6283)&4095)*weigh[k]/1000);}
         for(int r=0;r<=ALONG;r+=1){int sum=0;for(int k=0;k<200;k+=1){sum+=c[k]*j0[(k*32+16)*r/5*32/1000];}h.push(-sum/16384000);}}
     return new Swell{h:h,l:new List<Dent>()};
 }
@@ -18,11 +18,11 @@ export Swell swell(){
 export int digs(int kilos,int speed,int a){int joules=kilos*(speed/10)/100*(speed/10)/200;return m_min(m_isqrt(joules*DIG*26/10)*1000/m_max(a,1),a/2);}
 export void dent(Swell w,int x,int z,int when,int a,int deep){if(deep!=0){w.l.push(new Dent{x:x,z:z,when:when,a:m_max(a,300),deep:deep});}}
 int ringing_at(Swell w,int r,int t){ // r: 5ths by 256; t: 8ths by 256. 1<<14 is the first depth
-    int i=r>>8;int j=t>>8;if(i>=ALONG||j>=AFTER){return 0;}int f=r&255;int g=t&255;int o=j*(ALONG+1)+i;int a=w.h[o]*(256-f)+w.h[o+1]*f;int b=w.h[o+ALONG+1]*(256-f)+w.h[o+ALONG+2]*f;return (a*(256-g)+b*g)>>16;}
+    int i=r>>8;int j=t>>8;if(i>=ALONG||j>=SWELL_AFTER){return 0;}int f=r&255;int g=t&255;int o=j*(ALONG+1)+i;int a=w.h[o]*(256-f)+w.h[o+1]*f;int b=w.h[o+ALONG+1]*(256-f)+w.h[o+ALONG+2]*f;return (a*(256-g)+b*g)>>16;}
 int pace_of(Dent d){return m_isqrt(d.a*1000000/9810);}                                 // ms
 export int height_at(Swell w,int x,int z,int now){
-    int sum=0;for(int i=0;i<w.l.len();i+=1){Dent d=w.l[i];int t=now-d.when;if(t<0){continue;}int late_=t*2048/m_max(pace_of(d),1);if(late_>=AFTER*256){continue;}int dx=(x-d.x)/8;int dz=(z-d.z)/8;int far=m_isqrt(dx*dx+dz*dz)*8*1280/d.a;if(far>=ALONG*256){continue;}
-        int fade=1024;if(late_>AFTER*192){fade=(AFTER*256-late_)*1024/(AFTER*64);}sum+=ringing_at(w,far,late_)*d.deep/16384*fade/1024;}
+    int sum=0;for(int i=0;i<w.l.len();i+=1){Dent d=w.l[i];int t=now-d.when;if(t<0){continue;}int late_=t*2048/m_max(pace_of(d),1);if(late_>=SWELL_AFTER*256){continue;}int dx=(x-d.x)/8;int dz=(z-d.z)/8;int far=m_isqrt(dx*dx+dz*dz)*8*1280/d.a;if(far>=ALONG*256){continue;}
+        int fade=1024;if(late_>SWELL_AFTER*192){fade=(SWELL_AFTER*256-late_)*1024/(SWELL_AFTER*64);}sum+=ringing_at(w,far,late_)*d.deep/16384*fade/1024;}
     return sum;}
 // The same sea, seen from elsewhere: about a middle x, z, turned so that what lay along her lies along c, s.
 export Swell swell_from(Swell w,int x,int z,int c,int s){Swell o=new Swell{h:w.h,l:new List<Dent>()};for(int i=0;i<w.l.len();i+=1){Dent d=w.l[i];o.l.push(new Dent{x:x+(d.x*c-d.z*s)/16384,z:z+(d.x*s+d.z*c)/16384,when:d.when,a:d.a,deep:d.deep});}return o;}

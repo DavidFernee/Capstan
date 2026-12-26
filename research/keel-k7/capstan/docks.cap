@@ -114,34 +114,6 @@ export void ferry(Soup s,P3 c,int turn_,int stripe){
     block(s,0xE4E6E4,0xD5D6D2,PAINT,turn(c,-3600,4850,0,cs,sn),2400,2100,2300,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,-3700,5550,0,cs,sn),2430,850,2330,cs,sn);tube(s,METAL,0xC9CCC8,turn(c,-2500,6900,0,cs,sn),turn(c,-2100,10200,0,cs,sn),90,50,6,true);
     for(int k=0;k<9;k+=1){for(int side=-1;side<=1;side+=2){P3 q=turn(c,-500+k*1450,4850,side*3900,cs,sn);tube(s,METAL,0xC9CCC8,q,p_add(q,0,1050,0),22,22,5,false);}}
 }
-// A yacht at a berth or a mooring, of those in lib/ships/yacht: the first from her number on that is no longer than len.
-export Yacht yacht_within(int number,int len){for(int i=0;i<12;i+=1){Yacht y=club_boat(number+i*131);if(y.loa<=len){return y;}}return keelboat(ETCHELLS);}
-// The two that are out sailing (capstan/regatta): an America's Cup boat on her foils, and one person in a 2.4mR.
-export Soup cup_boat(int side){Soup s=soup();keelboat(CUP_FOILER).flying(side,13).draw(s,p3(0,0,0),0);return s;}
-export Soup small_boat(int side){Soup s=soup();keelboat(TWO_FOUR).painted(0xC23A22).sailing(side,24).heeled(14).draw(s,p3(0,0,0),0);return s;}
-// At swinging moorings.
-export void moorings(Shore sh,Soup s,int e0,int n0,int e1,int n1,int count,int seed){
-    for(int i=0;i<count;i+=1){
-        int e=e0+(e1-e0)*dice(seed,i)/1023;int n=n0+(n1-n0)*dice(seed+1,i)/1023;
-        if(inland(sh,e,n)>-45){continue;}
-        int k=dice(seed+2,i);
-        // All lie head to the same wind, give or take.
-        yacht_within(seed*17+i,12500).draw_far(s,at(e,n,0),680+k/14);
-    }
-}
-// Fingers off a walkway, a yacht at most of them.
-export void marina(Port p,P3 a,P3 b,int seed,int size){berths(p,a,b,seed,size,false);}
-// near: near enough for the boats to be drawn in full.
-export void berths(Port p,P3 a,P3 b,int seed,int size,bool near){
-    pontoon(p,a,b,1100);P3 u=p_unit(p_sub(b,a));int n=m_len(p_sub(b,a))/(size*46/100);
-    for(int i=1;i<n;i+=1){for(int side=-1;side<=1;side+=2){
-        P3 q=p_mix(a,b,i,n);if(i%2==0){P3 e=p_add(q,-u.z*side*size/16384,0,u.x*side*size/16384);List<P3> f=new List<P3>();f.push(q);f.push(e);sweep(p.quay,MASONRY,0xB2B0A8,f,420,260);continue;}
-        int k=dice(seed+side,i);if(k<190){continue;}
-        P3 c=p_add(q,-u.z*side*(size*62/100+900)/16384,-250,u.x*side*(size*62/100+900)/16384);
-        int t=angle_of(-u.z*side,u.x*side);if(k%2==0){t+=2048;}
-        Yacht y=yacht_within(seed*17+i*2+side,size);if(near){y.draw_berthed(p.fleet,p3(c.x,0,c.z),t);}else{y.draw_far(p.fleet,p3(c.x,0,c.z),t);}
-    }}
-}
 export void observation_wheel(Port p,int e,int n){
     Soup s=p.steel;P3 c=spot(e,n,64000);int r=54000;
     for(int i=0;i<42;i+=1){int a=i*4096/42;int b=(i+1)*4096/42;for(int k=-1;k<=1;k+=2){

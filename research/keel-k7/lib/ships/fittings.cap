@@ -206,6 +206,15 @@ export Soup made_fast(){
     c.push(p3(-104,486,104));c.push(p3(-46,452,152));c.push(p3(24,392,166));
     c.push(p3(130,240,215));c.push(p3(-60,80,340));c.push(p3(-300,20,440));c.push(p3(-416,17,640));c.push(p3(-380,17,820));coil_down(s,c);return s;
 }
+// The same in parts, as it is laid on turn by turn: the three round turns, which begin at x and go round towards z; and the turn above them and the lock, with the tail that goes down to the coil.
+export const int TURNS_AT=131;export const int RISES=34;export const int LOWER_TURNS=325;export const int UPPER_TURNS=505;      // how far from its middle, how much each rises, and where on the post the first of two lines goes, and the second
+export Soup post_turns(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=48;i+=1){int a=i*256;c.push(p3(TURNS_AT*m_cos(a%4096)/16384,i*RISES/16,TURNS_AT*m_sin(a%4096)/16384));}line_along(s,BRAIDED,c,16,WARP);return s;}
+// From the end of a turn at half round: up and round, then down across its own part and over the turns below, which pin it.
+export List<P3> lock_way(){List<P3> c=new List<P3>();int up=RISES*4;for(int i=0;i<=18;i+=1){int a=2048+i*2048/10;c.push(p3((TURNS_AT+2)*m_cos(a%4096)/16384,up+i*7/2,(TURNS_AT+2)*m_sin(a%4096)/16384));}c.push(p3(-104,up+46,104));c.push(p3(-46,up+12,152));c.push(p3(24,62,166));return c;}
+export Soup locked(int on){
+    Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<16;i+=1){int a=2048+i*256;c.push(p3(TURNS_AT*m_cos(a%4096)/16384,on+RISES*3+i*RISES/16,TURNS_AT*m_sin(a%4096)/16384));}List<P3> l=lock_way();for(int i=0;i<l.len();i+=1){c.push(p_add(l[i],0,on,0));}
+    c.push(p3(130,240,215));c.push(p3(-60,95,340));c.push(p3(-240,130,430));c.push(p3(-330,146,520));c.push(p3(-352,146,640));line_along(s,BRAIDED,smooth_path(c,2),16,WARP);return s;
+}
 // The same line before it is taken to the post, or when it is home again: only the coil.
 export Soup coiled(){Soup s=soup();List<P3> c=new List<P3>();c.push(p3(-416,17,640));c.push(p3(-380,17,820));coil_down(s,c);return s;}
 export const int COIL_IN=640;                    // its middle, straight inboard of the post
