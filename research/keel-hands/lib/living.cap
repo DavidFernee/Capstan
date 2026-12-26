@@ -10,27 +10,49 @@
 // step, so stiff touches stay steady. Each joint's own inertia is taken for the pose it is in; how one joint's swing throws another is
 // left out, which matters little for parts so light and muscles so strong.
 export const int TICK=268435;                       // a millisecond
-export const int A_BAR=0;export const int A_TOP=1;
+export const int A_BAR=0;export const int A_TOP=1;export const int A_BALL=2;
 // Something that can be touched: a rounded bar, or a flat top with edges. It may slide along one way against a spring.
+// Or a ball, round or oval, which is free: it has weight, speed and spin of its own, and hand and ball are worked out together, so each
+// feels the other. Its speed and spin are as seen from the hand's frame. One ball at most is touched at a time (lib/held in keel-ball).
 export struct Held_ { int kind;P3 a;P3 b;int r;                          // a bar: its ends and thickness
     P3 out;P3 across_;int half_a;int half_b;                               // a top: a its middle, `out` the way it faces; b the way it is long
     int rub;                                                              // friction
     P3 way;int slid;int going;int far;int mass;int weight;int spring;int drag;int catch_;bool gone;int on;int below;bool waits;                 // sliding: how far, how fast, how far it can; catch_: the push at which it gives way
     bool carried;                                                         // held by the palm itself, so that it moves with the hand
+    Free_? free;                                                           // a ball's own weight and movement
     P3 push;int touch;int hold;                                           // what the hand did to it in the last step, newtons; the sum of touches; the most they could hold against slipping
     void settle(){if(self.far==0){return;}int f=v_dot(self.push,self.way)-self.weight-q_mul(self.spring,self.slid)-q_mul(self.drag,self.going);if(self.catch_>0){if(self.slid>self.far*7/10){self.gone=true;}if(self.gone){f+=self.catch_*6/10;}}
         self.going+=q_mul(q_div(f,self.mass),TICK);self.slid+=q_mul(self.going,TICK);if(self.slid<0){self.slid=0;self.going=q_max(self.going,0);if(self.catch_>0){self.gone=false;}}if(self.slid>self.far){self.slid=self.far;self.going=q_min(self.going,0);}}
     P3 now(P3 p){if(self.far==0){return p;}return v_on(p,self.way,self.slid);}
 }
-export Held_ held_bar(P3 a,P3 b,int r){return new Held_{kind:A_BAR,a:a,b:b,r:r,out:p3(0,0,0),across_:p3(0,0,0),half_a:0,half_b:0,rub:qn(29,100),way:p3(0,0,0),slid:0,going:0,far:0,mass:Q_ONE,weight:0,spring:0,drag:0,catch_:0,gone:false,on:0,below:0,waits:false,carried:false,push:p3(0,0,0),touch:0,hold:0};}
+// What makes a ball free. mass: kilograms; about, along_: how hard it is to turn across its long way and round it, kg m2; half_long: half its length.
+export struct Free_ { int mass;int about;int along_;int half_long;P3 speed;P3 spin;P3 pull; }          // speed, spin: metres and radians a second; pull: weight and whatever else acts on it, newtons
+// a: its middle; along: the way it is long, one long; r: half its thickness.
+export Held_ held_ball(P3 middle_,P3 along,int r,Free_ f){Held_ h=held_bar(middle_,along,r);h.kind=A_BALL;h.free=f;return h;}
+// How far a place is outside a round or oval ball, very nearly so close to it, and the way straight out of it there.
+export struct Off_ { int far;P3 out; }
+export Off_ off_ball(P3 middle_,P3 along,int r,int half_long,P3 p){P3 d=v_sub(p,middle_);int t=v_dot(d,along);P3 w=v_on(d,along,-t);int ir=q_div(Q_ONE,r);int il=q_div(Q_ONE,half_long);P3 k=v_on(v_by(w,ir),along,q_mul(t,il));int k0=v_len(k);P3 g=v_on(v_by(w,ir),along,q_mul3(q_mul(t,il),il,r));int k1=v_len(g);if(k1==0){return new Off_{far:-r,out:p3(Q_ONE,0,0)};}
+    return new Off_{far:q_mul(r,q_div(q_mul(k0,k0-Q_ONE),k1)),out:p3(q_div(g.x,k1),q_div(g.y,k1),q_div(g.z,k1))};}
+// The ball's own weight and movement, as six more things to be found with the joints' speeds: rows BENDS to BENDS+5 of the n by n sum.
+export void loose_ball(List<int> a,List<int> r,int n,Free_ f,P3 along){int m=q_div(f.mass,TICK);int across=q_div(f.about,TICK);int more=q_div(f.along_-f.about,TICK);P3 mv=v_on(f.pull,f.speed,m);P3 iw=v_on(v_by(f.spin,across),along,q_mul(more,v_dot(along,f.spin)));int b=BENDS;
+    r[b]=mv.x;r[b+1]=mv.y;r[b+2]=mv.z;r[b+3]=iw.x;r[b+4]=iw.y;r[b+5]=iw.z;for(int i=0;i<3;i+=1){a[(b+i)*n+b+i]=m;for(int j=0;j<3;j+=1){int e=q_mul3(more,axis_of(along,i),axis_of(along,j));if(i==j){e+=across;}a[(b+3+i)*n+b+3+j]=e;}}}
+// How a place on the ball, d from its middle, moves with each of the six; taken away, since a touch goes by how the hand moves over the ball.
+export void ball_columns(List<int> id,List<P3> jac,P3 d){for(int i=0;i<6;i+=1){id.push(BENDS+i);}jac.push(p3(-Q_ONE,0,0));jac.push(p3(0,-Q_ONE,0));jac.push(p3(0,0,-Q_ONE));jac.push(p3(0,d.z,-d.y));jac.push(p3(-d.z,0,d.x));jac.push(p3(d.y,-d.x,0));}
+// Where along a rounded bar, from a and d long, r thick, a ball is pressed deepest: found by thirds. deep is nought or less if they do not touch.
+export struct Deep_ { int deep;P3 at_;P3 out; }
+export Deep_ deepest(P3 a,P3 d,int r,Held_ t,Free_ f){if(v_len(v_sub(v_on(a,d,Q_ONE/2),t.a))>f.half_long+r+v_len(d)/2+mm_(20)){return new Deep_{deep:0,at_:a,out:d};}
+    int lo=0;int hi=Q_ONE;for(int i=0;i<10;i+=1){int u=lo+(hi-lo)/3;int w=hi-(hi-lo)/3;if(off_ball(t.a,t.b,t.r,f.half_long,v_on(a,d,u)).far<off_ball(t.a,t.b,t.r,f.half_long,v_on(a,d,w)).far){hi=w;}else{lo=u;}}
+    P3 x=v_on(a,d,(lo+hi)/2);Off_ o=off_ball(t.a,t.b,t.r,f.half_long,x);int deep=r-o.far;return new Deep_{deep:deep,at_:v_on(x,o.out,-r+deep/2),out:o.out};}
+export Held_ held_bar(P3 a,P3 b,int r){return new Held_{kind:A_BAR,a:a,b:b,r:r,out:p3(0,0,0),across_:p3(0,0,0),half_a:0,half_b:0,rub:qn(29,100),way:p3(0,0,0),slid:0,going:0,far:0,mass:Q_ONE,weight:0,spring:0,drag:0,catch_:0,gone:false,on:0,below:0,waits:false,carried:false,free:none,push:p3(0,0,0),touch:0,hold:0};}
 export Held_ held_top(P3 middle_,P3 out,P3 long_,int half_long,int half_wide){Held_ h=held_bar(middle_,long_,0);h.kind=A_TOP;h.out=out;h.across_=v_cross(out,long_);h.half_a=half_long;h.half_b=half_wide;return h;}
 export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<int> v;List<int> told;List<int> awake;List<int> pull_;List<int> home;List<int> a_;List<int> rhs;P3 down;
-    P3 shove;P3 shove_on;int shove_at;List<int> id;List<P3> jac;List<int> felt;List<int> idle;List<int> lets_go;List<List<int>> chain;int age;int give;
+    P3 shove;P3 shove_on;int shove_at;int many;List<int> id;List<P3> jac;List<int> felt;List<int> onto;List<P3> onto_at;List<int> idle;List<int> lets_go;List<List<int>> chain;int age;int give;
     Bones bones_(){return self.b;} Laid laid_(){return self.l;}
     int bend(int j){return self.q[j];} int speed(int j){return self.v[j];}
     int sinews_(){return self.s.len();} string name_of(int m){return self.s[m].name;} Sinew sinew(int m){return self.s[m];}
     int awake_(int m){return self.awake[m];} int told_(int m){return self.told[m];} int pull(int m){return self.pull_[m];}       // how awake, how told, and how many newtons
     int felt_by(int piece_){return self.felt[piece_];}
+    int pushes(int piece_){return self.onto[piece_];} P3 pushes_at(int piece_){return self.onto_at[piece_];}       // how hard, and where, a piece pushes on things that are not itself
     // How much further than most people's its sinews go before they pull back, as a part of their best length: a dancer's go further.
     void supple(int more){self.give=q_clamp(more,0,Q_ONE/2);}
     int age_ms(){return self.age;}
@@ -52,16 +74,17 @@ export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<
     int drawn(int m){Sinew s=self.s[m];int d=0;for(int i=0;i<s.on.len();i+=1){d+=q_mul(s.arm[i],self.v[s.on[i]]);}return -q_div(d,s.fibre);}
     int could(int m){return q_mul3(self.s[m].most,by_length(self.length(m)),by_speed(self.drawn(m)));}
     void live(List<Held_> things){
-        int n=BENDS;List<int> a=self.a_;List<int> r=self.rhs;List<int> q=self.q;List<int> v=self.v;Bones b=self.b;Laid l=self.l;b.lay(l,q);for(int i=0;i<n*n;i+=1){a[i]=0;}for(int i=0;i<n;i+=1){r[i]=0;self.idle[i]=0;}for(int i=0;i<PIECES;i+=1){self.felt[i]=0;}
+        int n=BENDS;for(int i=0;i<things.len();i+=1){if(things[i].kind==A_BALL){n=BENDS+6;}}self.many=n;List<int> a=self.a_;List<int> r=self.rhs;List<int> q=self.q;List<int> v=self.v;Bones b=self.b;Laid l=self.l;b.lay(l,q);for(int i=0;i<n*n;i+=1){a[i]=0;}for(int i=0;i<n;i+=1){r[i]=0;self.idle[i]=0;}for(int i=0;i<PIECES;i+=1){self.felt[i]=0;self.onto[i]=0;self.onto_at[i]=p3(0,0,0);}
         // Inertia of what each joint carries, and its weight.
         for(int k=0;k<b.pads.len();k+=1){Pad_ p=b.pads[k];Seat_ s=l.at_[p.piece];P3 m=s.put(p3((p.a.x+p.b.x)/2,(p.a.y+p.b.y)/2,(p.a.z+p.b.z)/2));int len=v_len(v_sub(p.a,p.b));int own=q_mul(p.mass,q_mul(p.r,p.r)/4+q_mul(len,len)/12);List<int> c=self.chain[p.piece];
             for(int i=0;i<c.len();i+=1){int j=c[i];P3 e=v_cross(l.axis[j],v_sub(m,l.mid[j]));int jj=j*n+j;a[jj]+=q_div(q_mul(p.mass,v_dot(e,e))+own,TICK);int w=q_mul3(p.mass,qn(98,10),v_dot(e,self.down));r[j]+=w;self.idle[j]=self.idle[j]+w;}}
         // Flesh: a little spring towards rest, a little drag, and firm stops.
-        for(int j=0;j<n;j+=1){int st=stiff_(j);int dr=drag_(j);int lo=least_(j);int hi=greatest_(j);int t=-q_mul(st,q[j]-self.home[j]);int k=st;if(q[j]<lo){t+=q_mul(st*stop_(j),lo-q[j]);k+=st*stop_(j);}if(q[j]>hi){t-=q_mul(st*stop_(j),q[j]-hi);k+=st*stop_(j);}
+        for(int j=0;j<BENDS;j+=1){int st=stiff_(j);int dr=drag_(j);int lo=least_(j);int hi=greatest_(j);int t=-q_mul(st,q[j]-self.home[j]);int k=st;if(q[j]<lo){t+=q_mul(st*stop_(j),lo-q[j]);k+=st*stop_(j);}if(q[j]>hi){t-=q_mul(st*stop_(j),q[j]-hi);k+=st*stop_(j);}
             int jj=j*n+j;self.idle[j]=self.idle[j]+t;r[j]+=t+q_mul(a[jj],v[j]);a[jj]+=dr+q_mul(k,TICK);}
         for(int f=0;f<4;f+=1){ // the end joint follows the middle one a little: the slanting ligament
             int p=middle(f);int e=end_(f);int k=qn(12,1000);int t=q_mul(k,q[p]*55/100-q[e]);r[e]+=t;r[p]-=t*55/100;int kt=q_mul(k,TICK);int ee=e*n+e;int pp=p*n+p;int ep=e*n+p;int pe=p*n+e;a[ee]+=kt;a[pp]+=kt*30/100;a[ep]-=kt*55/100;a[pe]-=kt*55/100;}
         if(self.shove_at>=0){P3 at_=l.at_[self.shove_at].put(self.shove_on);List<int> c=self.chain[self.shove_at];for(int i=0;i<c.len();i+=1){int j=c[i];r[j]+=v_dot(v_cross(l.axis[j],v_sub(at_,l.mid[j])),self.shove);}}
+        for(int i=0;i<things.len();i+=1){if(let f=things[i].free){loose_ball(a,r,n,f,things[i].b);}}
         for(int i=0;i<things.len();i+=1){things[i].push=p3(0,0,0);things[i].touch=0;things[i].hold=0;for(int k=0;k<b.pads.len();k+=1){self.touch_(b.pads[k],things[i],k*2);}}
         self.touch_self();
         // The muscles.
@@ -71,10 +94,14 @@ export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<
             for(int i=0;i<c;i+=1){int j=s.on[i];int am=self.arm(m,i);r[j]+=q_mul(am,f1);self.idle[j]=self.idle[j]+q_mul(am,slack);int e=q_mul(am,k);for(int o=0;o<c;o+=1){int jo=j*n+s.on[o];a[jo]+=q_mul(e,self.arm(m,o));}}}
         // The inertia and drag above were put on the diagonal; solve for the speeds at the end of the step, by Cholesky without roots.
         solved_(a,r,n);
-        for(int j=0;j<n;j+=1){v[j]=q_clamp(r[j],-90*Q_ONE,90*Q_ONE);q[j]=q[j]+q_mul(v[j],TICK);}
+        for(int i=0;i<things.len();i+=1){if(let f=things[i].free){f.speed=p3(r[BENDS],r[BENDS+1],r[BENDS+2]);f.spin=p3(r[BENDS+3],r[BENDS+4],r[BENDS+5]);}}
+        for(int j=0;j<BENDS;j+=1){v[j]=q_clamp(r[j],-90*Q_ONE,90*Q_ONE);q[j]=q[j]+q_mul(v[j],TICK);}
         for(int i=0;i<things.len();i+=1){if(!things[i].waits){things[i].settle();}}         // what more than one hand can touch waits for them all
         b.lay(l,q);self.age+=1;}
+    // One pad against a ball.
+    void touch_ball_(Pad_ p,Held_ t,Free_ f){Seat_ s=self.l.at_[p.piece];P3 a=s.put(p.a);Deep_ d=deepest(a,v_sub(s.put(p.b),a),p.r,t,f);if(d.deep>0){self.press_(d.at_,p.piece,-1,d.out,d.deep,t,Q_ONE);}}
     void touch_(Pad_ p,Held_ t,int which){
+        if(let f=t.free){self.touch_ball_(p,t,f);return;}
         Seat_ s=self.l.at_[p.piece];P3 a=s.put(p.a);P3 b=s.put(p.b);
         if(t.kind==A_BAR){P3 c=t.now(t.a);P3 d=t.now(t.b);if(t.carried){c=self.l.at_[0].put(c);d=self.l.at_[0].put(d);}int gone=p.r+t.r;int two=-1;if(t.carried){two=0;if(p.piece==0){return;}}if(apart_(a,b,c,d,gone)){return;}Near_ w=nearest_(a,b,c,d);P3 g=v_sub(w.p,w.q);int l=v_len(g);int deep=gone-l;if(deep<=0||l==0){return;}
             P3 out=p3(q_div(g.x,l),q_div(g.y,l),q_div(g.z,l));
@@ -90,11 +117,15 @@ export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<
     // One touch: `out` points from what is touched to the piece; the flesh gives way more stiffly the deeper it is pressed.
     void press_(P3 at_,int one,int two,P3 out,int deep,Held_? t,int share){
         deep=q_min(deep,mm_(70));int k0=q_mul(share,4000*Q_ONE);int x=q_div(deep,mm_(15));int f=q_mul3(k0,deep,Q_ONE+x);int k=q_mul(k0,Q_ONE+2*x);int damp=q_mul(share,8*Q_ONE);int rub=qn(29,100);if(let h=t){rub=h.rub;}int hold=q_mul(rub,f);int slip=q_div(hold,qn(6,1000));       // rubbing: nearly still until it slips
-        self.id.clear();self.jac.clear();self.columns_(at_,one,1);if(two>=0){self.columns_(at_,two,-1);}int c=self.id.len();int n=BENDS;List<int> a=self.a_;int kt=q_mul(k,TICK)+damp;List<int> jn=new List<int>();for(int i=0;i<c;i+=1){jn.push(v_dot(self.jac[i],out));}
+        if(let h=t){if(let e=h.free){slip=q_div(hold,q_max(qn(6,1000),self.sliding_(at_,one,out,h,e)));}}          // past that, no harder however fast it slides
+        self.id.clear();self.jac.clear();self.columns_(at_,one,1);if(two>=0){self.columns_(at_,two,-1);}if(let h=t){if(h.kind==A_BALL){ball_columns(self.id,self.jac,v_sub(at_,h.a));}}int c=self.id.len();int n=self.many;List<int> a=self.a_;int kt=q_mul(k,TICK)+damp;List<int> jn=new List<int>();for(int i=0;i<c;i+=1){jn.push(v_dot(self.jac[i],out));}
         for(int i=0;i<c;i+=1){int o=self.id[i];self.rhs[o]=self.rhs[o]+q_mul(jn[i],f);for(int e=0;e<c;e+=1){int oe=o*n+self.id[e];a[oe]+=q_mul(q_mul(jn[i],jn[e]),kt-slip)+q_mul(v_dot(self.jac[i],self.jac[e]),slip);}}
-        self.felt[one]=self.felt[one]+f;if(two>=0){self.felt[two]=self.felt[two]+f;}if(let h=t){P3 o3=out;if(h.carried){Seat_ s=self.l.at_[0];o3=p3(v_dot(out,s.x),v_dot(out,s.y),v_dot(out,s.z));}h.push=v_on(h.push,o3,-f);h.touch+=f;h.hold+=hold;}}
+        self.felt[one]=self.felt[one]+f;if(two>=0){self.felt[two]=self.felt[two]+f;}if(let h=t){self.onto[one]=self.onto[one]+f;self.onto_at[one]=at_;P3 o3=out;if(h.carried){Seat_ s=self.l.at_[0];o3=p3(v_dot(out,s.x),v_dot(out,s.y),v_dot(out,s.z));}h.push=v_on(h.push,o3,-f);h.touch+=f;h.hold+=hold;}}
+    // How fast a place on the hand slides over a ball, metres a second.
+    int sliding_(P3 at_,int piece_,P3 out,Held_ t,Free_ f){P3 w=v_neg(v_add(f.speed,v_cross(f.spin,v_sub(at_,t.a))));List<int> c=self.chain[piece_];for(int i=0;i<c.len();i+=1){int j=c[i];w=v_on(w,v_cross(self.l.axis[j],v_sub(at_,self.l.mid[j])),self.v[j]);}return v_len(v_on(w,out,-v_dot(w,out)));}
     void columns_(P3 at_,int piece_,int sign){List<int> c=self.chain[piece_];for(int i=0;i<c.len();i+=1){int j=c[i];P3 e=v_cross(self.l.axis[j],v_sub(at_,self.l.mid[j]));if(sign<0){e=v_neg(e);}self.id.push(j);self.jac.push(e);}}
 }
+int axis_of(P3 a,int i){if(i==0){return a.x;}if(i==1){return a.y;}return a.z;}
 // How much stiffer a joint is past its stop than short of it: the wrist's is bone, and carries weight.
 int stop_(int j){if(j==0){return 240;}return 60;}
 // Which pieces may press on each other: not neighbours along a finger, and fingers only level with each other.
@@ -113,7 +144,7 @@ export Near_ nearest_(P3 a,P3 b,P3 c,P3 d){P3 u=v_sub(b,a);P3 w=v_sub(d,c);P3 r=
         t=q_div(q_mul(uw,s)+wr,ww);if(t<0){t=0;s=q_clamp(q_div(-ur,uu),0,Q_ONE);}else if(t>Q_ONE){t=Q_ONE;s=q_clamp(q_div(uw-ur,uu),0,Q_ONE);}}
     return new Near_{p:v_on(a,u,s),q:v_on(c,w,t)};}
 // Solves a symmetric system in place; the answer is left in r.
-void solved_(List<int> a,List<int> r,int n){
+export void solved_(List<int> a,List<int> r,int n){
     for(int j=0;j<n;j+=1){int d=a[j*n+j];for(int k=0;k<j;k+=1){int e=a[j*n+k];if(e!=0){d-=q_mul(q_mul(e,e),a[k*n+k]);}}d=q_max(d,64);a[j*n+j]=d;
         for(int i=j+1;i<n;i+=1){int e=a[i*n+j];for(int k=0;k<j;k+=1){int g=a[i*n+k];if(g!=0){int h=a[j*n+k];if(h!=0){e-=q_mul(q_mul(g,h),a[k*n+k]);}}}if(e==0){a[i*n+j]=0;}else{a[i*n+j]=q_div(e,d);}}}
     for(int i=0;i<n;i+=1){int x=r[i];for(int k=0;k<i;k+=1){x-=q_mul(a[i*n+k],r[k]);}r[i]=x;}for(int i=0;i<n;i+=1){r[i]=q_div(r[i],a[i*n+i]);}
@@ -121,6 +152,6 @@ void solved_(List<int> a,List<int> r,int n){
 // A hand at rest, in a pose of degrees. This is where it is born; from here on only its muscles move it.
 export LivingHand living_hand(Bones b,int strength,List<int> pose){List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(q_clamp(deg_(pose[j]),least_(j),greatest_(j)));}List<int> home=new List<int>();List<int> h=resting();for(int j=0;j<BENDS;j+=1){home.push(deg_(h[j]));}
     List<List<int>> chain=new List<List<int>>();for(int i=0;i<PIECES;i+=1){chain.push(moved_by(i));}List<Sinew> s=sinews(strength);int m=s.len();
-    LivingHand l=new LivingHand{b:b,l:laid_out(),s:s,q:q,v:new List<int>(BENDS,0),told:new List<int>(m,0),awake:new List<int>(m,0),pull_:new List<int>(m,0),home:home,a_:new List<int>(BENDS*BENDS,0),rhs:new List<int>(BENDS,0),down:p3(0,0,0),shove:p3(0,0,0),shove_on:p3(0,0,0),shove_at:-1,id:new List<int>(),jac:new List<P3>(),felt:new List<int>(PIECES,0),idle:new List<int>(BENDS,0),lets_go:straighteners(),chain:chain,age:0,give:0};b.lay(l.l,q);return l;}
+    LivingHand l=new LivingHand{b:b,l:laid_out(),s:s,q:q,v:new List<int>(BENDS,0),told:new List<int>(m,0),awake:new List<int>(m,0),pull_:new List<int>(m,0),home:home,a_:new List<int>((BENDS+6)*(BENDS+6),0),rhs:new List<int>(BENDS+6,0),down:p3(0,0,0),shove:p3(0,0,0),shove_on:p3(0,0,0),shove_at:-1,many:BENDS,id:new List<int>(),jac:new List<P3>(),felt:new List<int>(PIECES,0),onto:new List<int>(PIECES,0),onto_at:new List<P3>(PIECES,p3(0,0,0)),idle:new List<int>(BENDS+6,0),lets_go:straighteners(),chain:chain,age:0,give:0};b.lay(l.l,q);return l;}
 // How a hand lies when nothing is asked of it, in degrees.
 export List<int> resting(){List<int> l=new List<int>();l.push(-10);l.push(0);l.push(8);l.push(18);l.push(12);l.push(18);for(int f=0;f<4;f+=1){l.push(28+f*4);l.push(3-f*2);l.push(34+f*3);l.push(16);}return l;}
