@@ -8,18 +8,21 @@
 // what training does to that (training/doing) is not yet asked here.
 export const int QUANDONGS=0;export const int SHEARWATERS=1;export const int REFEREE=2;export const int QUANDONG_WOMEN=3;export const int SHEARWATER_WOMEN=4;
 export const int ON_WATCH=100;export const int AT_A_JOG=101;export const int AT_FULL_RUN=102;                          // besides the moves of soccer/moves.cap
-List<int> eleven_(){List<int> l=new List<int>();l.push(1);l.push(2);l.push(5);l.push(4);l.push(3);l.push(6);l.push(8);l.push(10);l.push(7);l.push(9);l.push(11);return l;}
-export int shirt_of(int who){return eleven_()[m_clamp(who,0,10)];}
-bool women_(int side){return side>=QUANDONG_WOMEN;}
+List<int> shirts_(){List<int> l=new List<int>();l.push(1);l.push(2);l.push(5);l.push(4);l.push(3);l.push(6);l.push(8);l.push(10);l.push(7);l.push(9);l.push(11);return l;}
+export int shirt_of(int who){return shirts_()[m_clamp(who,0,10)];}
+export bool women_(int side){return side>=QUANDONG_WOMEN;}
+export int tall_of_(int side,int who){int seed=seed_of_(side,who);int up=0;if(who==0){up=75;}if(who==2||who==3||who==9){up=45;}if(who==8||who==10){up=-35;}if(women_(side)){return 1675+up+about_(seed,1,60);}return 1795+up+about_(seed,1,60);}
 int about_(int seed,int k,int most){return (dice(seed,k)+dice(seed,k+40)+dice(seed,k+80))*most*2/3069-most;}
-Physique build_of_(int side,int who,int seed){int up=0;if(who==0){up=75;}if(who==2||who==3||who==9){up=45;}if(who==8||who==10){up=-35;}
-    if(women_(side)){int t=1675+up+about_(seed,1,60);return adult_of(Grown.Woman,t,t*t/10000*222/10000+about_(seed,2,4),20+dice(seed,3)*12/1024).trained(780);}int t=1795+up+about_(seed,1,60);return adult_of(Grown.Man,t,t*t/10000*234/10000+about_(seed,2,4),20+dice(seed,3)*13/1024).trained(760);}
+Physique build_of_(int side,int who,int seed){int t=tall_of_(side,who);if(women_(side)){return adult_of(Grown.Woman,t,t*t/10000*222/10000+about_(seed,2,4),20+dice(seed,3)*12/1024).trained(780);}return adult_of(Grown.Man,t,t*t/10000*234/10000+about_(seed,2,4),20+dice(seed,3)*13/1024).trained(760);}
 int boots_(int seed){int k=dice(seed,11);if(k<300){return 0x17181B;}if(k<560){return 0xE4E2DB;}if(k<780){return 0xD9512C;}return 0x2C7F8F;}
-export Athlete soccer_player(Paints p,int side,int who){int seed=1709+side*101+who*17;Physique b=build_of_(side,who,seed);b.own=seed;Athlete a=athlete(b,seed);
+int seed_of_(int side,int who){return 1709+side*101+who*17;}
+export Athlete soccer_player(Paints p,int side,int who){return soccer_dressed(p,side,who,build_of_(side,who,seed_of_(side,who)));}
+// The same person with a body that is given: the one their training made (soccer/squad.cap), for a match.
+export Athlete soccer_dressed(Paints p,int side,int who,Physique b){int seed=seed_of_(side,who);b.own=seed;Athlete a=athlete(b,seed);
     // Skin and hair go together, and the sides are as mixed as each other.
     int k=dice(seed,5);if(k<560){a.b.melanin=120+dice(seed,6)*250/1024;int h=dice(seed,7);a.hair=0x4A3222;if(h<200){a.hair=0x7D6448;}else if(h<280){a.hair=0x7A3E22;}else if(h>640){a.hair=0x241812;}}else{a.b.melanin=420+dice(seed,6)*500/1024;a.hair=0x15100E;}
     int c=dice(seed,8);if(women_(side)){a.cut=PONYTAIL;if(c>640){a.cut=BUN;}a.shadow=0;a.under=kit_(p,0,0x1B1C20,0x1B1C20,0x1B1C20,0,0);}else{a.cut=SHORT;if(c<330){a.cut=CROP;}a.shadow=dice(seed,9)*600/1024;}
-    a.feels(0,60+dice(seed,10)*160/1024,200,160);a.sleeve=205;a.neck=88;a.leg=215;a.loose=16;a.ease=14;a.sock_top=70;a.shoe=new Shoe{upper:boots_(seed),sole:0x202022,trim:0xE8E8E8,kind:0};a.air=p3(0,-9400,-1800);int n=shirt_of(who);int one=side%3;
+    a.feels(0,60+dice(seed,10)*160/1024,200,160);a.sleeve=205;a.neck=88;a.leg=215;a.loose=16;a.ease=14;if(women_(side)){a.leg=175;a.loose=7;a.ease=9;}a.sock_top=70;a.shoe=new Shoe{upper:boots_(seed),sole:0x202022,trim:0xE8E8E8,kind:0};a.air=p3(0,-9400,-1800);int n=shirt_of(who);int one=side%3;
     if(side==REFEREE){a.top=kit_(p,0,0x1D1F24,0x1D1F24,0x1D1F24,0,0);a.bottoms=kit_(p,0,0x1D1F24,0x1D1F24,0x1D1F24,0,0);a.socks=kit_(p,0,0x1D1F24,0,0,0,0);return a;}
     if(who==0){int ink=0x4FA66B;if(one==1){ink=0xE39A2E;}a.top=kit_(p,0,ink,ink,0x1B1C20,n,0);a.sleeve=520;a.bottoms=kit_(p,0,ink,ink,ink,0,0);a.socks=kit_(p,0,ink,0,0,0,0);return a;}
     if(one==0){a.top=kit_(p,3,0xA8263A,0x7E1A2C,0xF4E9D6,n,0);a.bottoms=kit_(p,6,0xF1E8DA,0xA8263A,0xA8263A,0,0);a.socks=kit_(p,1,0xA8263A,0xF1E8DA,0,0,0);}
