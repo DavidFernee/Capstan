@@ -1,0 +1,115 @@
+// Keel library: land/relief. Real country, from a file of measured heights and photographs of the ground.
+//
+//   if(let r=relief(tainted)){Country g=land(sea(300,300),0,0);g.relief=r;  Eye e=ashore(no_scene_(),sky,g);  ...}
+//   int y=r.height(x,z);   r.meet(ox,oy,oz,dx,dy,dz,far,false);  r.at_   r.soil(w,x,z,foot);  r.r r.g r.b
+//
+// x runs east, z south, y up, millimetres. Heights lie in squares one inside another, the finest first, each finer than the one round it, so that the ground underfoot and a peak thirty kilometres off are
+// one piece of country. A ray goes through them by the greatest height in each block of four, sixteen, sixty-four squares and so on: where it passes over all of a block it takes it in one stride.
+// The road is laid on top by rule: how far across and along it each spot is comes from the file, and its tarmac, joints, patches and paint are worked out from that. research/keel-tour/land/cut.py makes the file.
+const int FAR_OFF=1<<40;const int RISES=11;
+export struct Level { int x0;int z0;int cell;int w;int h;List<int> y;List<List<int>> top;List<int> across;
+    int x1(){return self.x0+self.cell*self.w-self.cell;}
+    int z1(){return self.z0+self.cell*self.h-self.cell;}
+    bool holds(int x,int z){return x>self.x0&&z>self.z0&&x<self.x1()&&z<self.z1();}
+    int height(int x,int z){int u=x-self.x0;int v=z-self.z0;int c=self.cell;int i=m_clamp(u/c,0,self.w-2);int j=m_clamp(v/c,0,self.h-2);int a=m_clamp(u-i*c,0,c);int b=m_clamp(v-j*c,0,c);int o=j*self.w+i;List<int> y=self.y;return ((y[o]*(c-a)+y[o+1]*a)/c*(c-b)+(y[o+self.w]*(c-a)+y[o+self.w+1]*a)/c*b)/c;}
+    // How steeply it rises east and south, 1/16384, eased from square to square.
+    int rise_x(int i,int j){i=m_clamp(i,1,self.w-2);j=m_clamp(j,0,self.h-1);int o=j*self.w+i;return (self.y[o+1]-self.y[o-1])*8192/self.cell;}
+    int rise_z(int i,int j){j=m_clamp(j,1,self.h-2);i=m_clamp(i,0,self.w-1);int o=j*self.w+i;return (self.y[o+self.w]-self.y[o-self.w])*8192/self.cell;}
+}
+export struct Sheet { int x0;int z0;int cell;int w;int h;List<int> px;
+    bool holds(int x,int z){return x>self.x0+self.cell&&z>self.z0+self.cell&&x<self.x0+self.cell*(self.w-1)&&z<self.z0+self.cell*(self.h-1);}
+    int dot(int i,int j){int k=j*self.w+i;return (self.px[k>>1]>>((k&1)*24))&0xFFFFFF;}
+}
+// An oblong building: the middle of its ground, how long and wide, which way its length lies, 1/4096 of a turn, how high to the eaves, and what sort.
+export struct House_at { int x;int y;int z;int long_;int wide;int turn;int high;int kind; }
+export struct Tree_at { int x;int y;int z;int high;int wide;int kind; }
+export struct Relief { bool laid;List<Level> lv;List<Sheet> sheets;List<int> way;int metres;List<Tree_at> trees;List<House_at> houses;List<int> road;int at_;int lev;int cell;int r;int g;int b;int rough;int shine;int nx;int nz;bool turf;bool paved;List<int> ink;int ink_w;int ink_h;int ink_from;int ink_long;int bright;
+    int height(int x,int z){for(int k=0;k<self.lv.len();k+=1){Level l=self.lv[k];if(l.holds(x,z)){return l.height(x,z);}}if(self.lv.len()==0){return 0;}Level l=self.lv[self.lv.len()-1];return l.height(m_clamp(x,l.x0,l.x1()),m_clamp(z,l.z0,l.z1()));}
+    // ---- the way: a point each metre ----
+    P3 on_way(int s,int side){int k=m_clamp(s/1000,0,self.metres-2);int f=m_clamp(s-k*1000,0,1000);List<int> w=self.way;int o=k*5;int x=w[o]+(w[o+5]-w[o])*f/1000;int y=w[o+1]+(w[o+6]-w[o+1])*f/1000;int z=w[o+2]+(w[o+7]-w[o+2])*f/1000;P3 t=self.along(s);int tilt=w[o+3]+(w[o+8]-w[o+3])*f/1000;return p3(x-t.z*side/16384,y+tilt*side/1000,z+t.x*side/16384);}
+    // Which way it goes there, 1/16384: x and z on the level, and y how steeply it climbs.
+    P3 along(int s){int k=m_clamp(s/1000,2,self.metres-4);int f=m_clamp(s-k*1000,0,1000);List<int> w=self.way;int o=k*5;int ax=w[o+5]-w[o-5];int az=w[o+7]-w[o-3];int bx=w[o+10]-w[o];int bz=w[o+12]-w[o+2];int x=ax+(bx-ax)*f/1000;int z=az+(bz-az)*f/1000;int l=m_max(m_isqrt(x*x+z*z),1);int up=(w[o+11]-w[o-9])*16384/4000;return p3(x*16384/l,up,z*16384/l);}
+    int half(int s){int k=m_clamp(s/1000,0,self.metres-1);return self.way[k*5+4];}
+    // How sharply it turns to the right, in thousandths of a turn's radius: 1000000/radius in mm.
+    int bend(int s){P3 a=self.along(s-3000);P3 b=self.along(s+3000);return (a.x*b.z-a.z*b.x)/16384*1000000/16384/6000;}
+    // ---- rays ----
+    // The first place a ray meets the ground, nearer than far: at_ is how far, or -1. any: whether it meets it at all is all that is asked.
+    bool meet(int ox,int oy,int oz,int dx,int dy,int dz,int far,bool any){self.at_=-1;int n=self.lv.len();
+        // In and out of each square, from the widest in: the way in to a finer one ends the piece before it, and the way out begins the last.
+        List<int> a=self.road;int o=a.len()-n*2;for(int k=0;k<n;k+=1){Level l=self.lv[k];int t0=0;int t1=far;for(int ax=0;ax<2;ax+=1){int s=ox;int d=dx;int lo=l.x0+1;int hi=l.x1()-1;if(ax==1){s=oz;d=dz;lo=l.z0+1;hi=l.z1()-1;}if(m_abs(d)<4){if(s<lo||s>hi){t1=-1;}continue;}int u=(lo-s)*EYE/d;int v=(hi-s)*EYE/d;t0=m_max(t0,m_min(u,v));t1=m_min(t1,m_max(u,v));}if(t0>=t1){t0=FAR_OFF;t1=-1;}a[o+k*2]=t0;a[o+k*2+1]=t1;}
+        for(int k=n-1;k>=0;k-=1){int t0=a[o+k*2];int t1=a[o+k*2+1];if(t1<0){continue;}int stop=t1;if(k>0&&a[o+k*2-1]>=0){stop=a[o+k*2-2];}if(stop>t0&&self.march(self.lv[k],ox,oy,oz,dx,dy,dz,t0,stop)){self.lev=k;self.cell=self.lv[k].cell;return true;}}
+        for(int k=1;k<n;k+=1){int t1=a[o+k*2+1];int t0=a[o+k*2-1];if(t1<0||t0<0){continue;}if(t1>t0&&self.march(self.lv[k],ox,oy,oz,dx,dy,dz,t0,t1)){self.lev=k;self.cell=self.lv[k].cell;return true;}}
+        return false;}
+    bool march(Level l,int ox,int oy,int oz,int dx,int dy,int dz,int t0,int t1){int m=0;int t=t0;int c=l.cell;int most=l.top.len();bool above=false;int px=ox-l.x0;int pz=oz-l.z0;
+        for(int step=0;step<6000;step+=1){if(t>=t1){return false;}int x=px+dx*(t+1)/EYE;int z=pz+dz*(t+1)/EYE;int i=m_clamp(x/c,0,l.w-2);int j=m_clamp(z/c,0,l.h-2);
+            if(m>0){i=i>>(m*2);j=j>>(m*2);}int size=c<<(m*2);int out_=t1;if(dx>3){out_=m_min(out_,((i+1)*size-px)*EYE/dx);}else if(dx< -3){out_=m_min(out_,(i*size-px)*EYE/dx);}if(dz>3){out_=m_min(out_,((j+1)*size-pz)*EYE/dz);}else if(dz< -3){out_=m_min(out_,(j*size-pz)*EYE/dz);}out_=m_max(out_,t+2);
+            int y0=oy+dy*t/EYE;int y1=oy+dy*out_/EYE;int low=m_min(y0,y1);
+            if(m>0){int wide=((l.w-2)>>(m*2))+1;if(low>l.top[m-1][j*wide+i]){t=out_;above=true;if(m<most){m+=1;}}else{m-=1;}continue;}
+            int k=j*l.w+i;List<int> y=l.y;int a=y[k];int b=y[k+1];int e=y[k+l.w];int f=y[k+l.w+1];int high=m_max(m_max(a,b),m_max(e,f));
+            if(low>high){t=out_;above=true;if(most>0){m=1;}continue;}
+            // Over one square: the height between ray and ground at both ends, and halved until it is found.
+            int g0=y0-patch_(a,b,e,f,px+dx*t/EYE-i*c,pz+dz*t/EYE-j*c,c);int g1=y1-patch_(a,b,e,f,px+dx*out_/EYE-i*c,pz+dz*out_/EYE-j*c,c);
+            if(g0>=0){above=true;}int q=t;int u=out_;bool found=g0>=0&&g1<0;if(!found&&g0>=0&&g1>=0){int h=(t+out_)/2;int gm=oy+dy*h/EYE-patch_(a,b,e,f,px+dx*h/EYE-i*c,pz+dz*h/EYE-j*c,c);if(gm<0){found=true;u=h;g1=gm;}}
+            if(!found&&above&&g0<0&&g1<0&&t>t0){self.at_=t;return true;}
+            if(found){for(int n=0;n<5&&u-q>1;n+=1){int h=q+m_clamp((u-q)*g0/m_max(g0-g1,1),(u-q)/16,(u-q)*15/16);int gm=oy+dy*h/EYE-patch_(a,b,e,f,px+dx*h/EYE-i*c,pz+dz*h/EYE-j*c,c);if(gm<0){u=h;g1=gm;}else{q=h;g0=gm;if(gm<2){break;}}}self.at_=m_max(q,1);return true;}
+            t=out_;}
+        return false;}
+    // ---- what it looks like ----
+    // The slope of the ground at a place that a ray has met, 1/16384: rises to the east and south.
+    void slope(int x,int z){int k=0;while(k<self.lv.len()-1&&!self.lv[k].holds(x,z)){k+=1;}Level l=self.lv[k];int c=l.cell;int u=x-l.x0;int v=z-l.z0;int i=u/c;int j=v/c;int a=m_clamp(u-i*c,0,c);int b=m_clamp(v-j*c,0,c);
+        self.nx=((l.rise_x(i,j)*(c-a)+l.rise_x(i+1,j)*a)/c*(c-b)+(l.rise_x(i,j+1)*(c-a)+l.rise_x(i+1,j+1)*a)/c*b)/c;self.nz=((l.rise_z(i,j)*(c-a)+l.rise_z(i+1,j)*a)/c*(c-b)+(l.rise_z(i,j+1)*(c-a)+l.rise_z(i+1,j+1)*a)/c*b)/c;self.cell=c;}
+    // Its colour, 1/4096, as so many mm of it (foot) are seen at once.
+    // What is painted at a place on the long picture, in 256ths of its squares, or 0. Where fewer than half of the four squares about it are painted, by how near each is, it is bare: so an edge runs clean between squares.
+    int painted_(int u,int v){int a=u&255;int b=v&255;int i=u>>8;int j=v>>8;int ink=0;int most=0;int c=0;for(int k=0;k<4;k+=1){int x=i+k%2;int y=j+k/2;if(x<0||x>=self.ink_w||y<0||y>=self.ink_h){continue;}int q=self.ink[y*self.ink_w+x];if(q==0){continue;}int wx=256-a;if(k%2==1){wx=a;}int wy=256-b;if(k/2==1){wy=b;}ink+=wx*wy;if(wx*wy>=most){most=wx*wy;c=q;}}if(ink<32768){return 0;}return c;}
+    void soil(Sea w,int x,int z,int foot){Sheet s=self.sheets[self.sheets.len()-1];for(int k=0;k<self.sheets.len();k+=1){if(self.sheets[k].holds(x,z)){s=self.sheets[k];break;}}
+        int u=m_clamp(x-s.x0-s.cell/2,0,s.cell*(s.w-1)-1);int v=m_clamp(z-s.z0-s.cell/2,0,s.cell*(s.h-1)-1);int i=u/s.cell;int j=v/s.cell;int a=(u-i*s.cell)*256/s.cell;int b=(v-j*s.cell)*256/s.cell;int p=s.dot(i,j);int q=s.dot(i+1,j);int e=s.dot(i,j+1);int f=s.dot(i+1,j+1);
+        int r=((p&255)*(256-a)+(q&255)*a)*(256-b)+((e&255)*(256-a)+(f&255)*a)*b;int g=(((p>>8)&255)*(256-a)+((q>>8)&255)*a)*(256-b)+(((e>>8)&255)*(256-a)+((f>>8)&255)*a)*b;int bl=((p>>16)*(256-a)+(q>>16)*a)*(256-b)+((e>>16)*(256-a)+(f>>16)*a)*b;
+        r=r>>8;g=g>>8;bl=bl>>8;self.r=(r>>4)*(r>>4)/4064;self.g=(g>>4)*(g>>4)/4064;self.b=(bl>>4)*(bl>>4)/4064;self.rough=930;self.shine=170;self.turf=self.g*100>self.r*96;self.paved=false;
+        // Finer than the photograph: tufts, earth between them and small stones, about the colour that was seen.
+        if(foot<900){int k=1000;if(foot<500){k+=(w.lumps(x,z,1700)-500)*34/100;}if(foot<150){k+=(w.lumps(z,x,430)-500)*40/100;}if(foot<40){k+=(w.lumps(x+900,z,95)-500)*46/100;}k=m_clamp(k,420,1700);self.r=self.r*k/1000;self.g=self.g*k/1000;self.b=self.b*k/1000;}
+        Level l=self.lv[0];if(!l.holds(x,z)&&self.lv.len()>1){l=self.lv[1];}if(l.across.len()==0||!l.holds(x,z)){return;}int o=((z-l.z0+l.cell/2)/l.cell)*l.w+(x-l.x0+l.cell/2)/l.cell;int c=l.across[o];if((c>>16)<=0){return;}
+        // The nearest of the road's own metres to here, and then exactly how far across and along
+        int m=m_clamp((c>>16)/100,1,self.metres-3);P3 at_=p3(self.way[m*5],0,self.way[m*5+2]);P3 t=self.along(m*1000);int far=((x-at_.x)*t.x+(z-at_.z)*t.z)/16384;int on=m*1000+far;P3 mid=self.on_way(on,0);t=self.along(on);far=((x-mid.x)*t.x+(z-mid.z)*t.z)/16384;on+=far;mid=self.on_way(on,0);t=self.along(on);int side=(-(x-mid.x)*t.z+(z-mid.z)*t.x)/16384;self.tar(w,x,z,on,side,foot);}
+    void to_(int r,int g,int b,int k){self.r+=(r-self.r)*k/1000;self.g+=(g-self.g)*k/1000;self.b+=(b-self.b)*k/1000;}
+    // Tarmac. on, side: mm up the road and to the right of its middle.
+    void tar(Sea w,int x,int z,int on,int side,int foot){int half=self.half(on);int off=m_abs(side);int ragged=(w.lumps(on,side*3+4000,900)-500)*18/100+(w.lumps(on,side,210)-500)*7/100;int edge=half+ragged-60-off;if(edge< -1500){return;}
+        // Grit and dust lie along the edge, thinner outwards.
+        if(edge<0){int k=ramp_(-650,-60,edge+(w.lumps(x,z,380)-500)*6/10);if(k>0){int s=1000;if(foot<30){s=700+w.lumps(x*2,z*2,70)*6/10;}self.to_(640*s/1000,585*s/1000,480*s/1000,k*75/100);if(k>500){self.turf=false;}}return;}
+        self.turf=false;self.paved=true;self.rough=760;self.shine=520;int base=400+(w.lumps(on/6,side,5200)-500)*14/100+(w.lumps(x,z,900)-500)*9/100;
+        // Wheels polish two tracks in each lane; the crown between is darker with oil.
+        int lane=half*2/3;int in_=(side+half)%lane;int track=m_abs(m_abs(in_-lane/2)-780);base+=(1000-ramp_(0,420,track))*45/1000;
+        int warm=0;if(foot<16){base+=(w.lumps(x*3,z*3,34)-500)*52/100;if(w.lumps(z*3+77,x*3,40)>690){base+=130;warm=40;}}else if(foot<60){base+=(w.lumps(x,z,60)-500)*24/100;}
+        // Repairs: squares of newer, darker stuff with a sealed edge; and long joints and cracks filled with tar.
+        int cut_=on/9000;if(dice(cut_,71)>640){int from=dice(cut_,72)*5;int long_=1200+dice(cut_,73)*5;int a=on-cut_*9000-from;int p=side-(dice(cut_,74)*2-1023)*half/1400;int wide=500+dice(cut_,75)*13/10;int in2=m_min(m_min(a,long_-a),wide/2-m_abs(p));if(in2>0){base-=95;if(in2<35){base-=120;}}}
+        int seam=m_abs(side-lane/2+(w.lumps(on,900,2600)-500)*5/100);if(seam<14+foot/3){base-=130*14/(14+foot/3);}int crack=m_abs(w.lumps(on+7000,side*2,1500)-500);if(crack<9&&w.lumps(on,side,7000)>560){base-=160;}
+        int dust=ramp_(450,0,edge)*30/100;self.r=base+warm;self.g=base*985/1000+warm;self.b=base*950/1000+warm;if(dust>0){self.to_(640,585,480,dust);}
+        // Paint: two broken lines between three lanes, 1.33 m in every 5, worn.
+        int line=m_abs(off-half/3);if(line<65+foot/4&&on%5000<1330){int worn=640+w.lumps(x*2,z*2,120)*50/100-m_max(foot-60,0);if(w.lumps(x*3,z*3,60)<230){worn=worn*35/100;}self.to_(3000,2980,2900,m_clamp(worn,0,930));}
+        // What the crowd has painted: a long picture, one number for each square of it, 0 for bare road.
+        if(self.ink.len()>0&&on>=self.ink_from&&on<self.ink_from+self.ink_long){int c=self.painted_((side+half)*self.ink_w*256/(half*2)-128,(on-self.ink_from)*self.ink_h*256/self.ink_long-128);if(c!=0){int k=820;if(w.lumps(x*3,z*3,54)<330){k=300;}int cr=(c>>16)&255;int cg=(c>>8)&255;int cb=c&255;self.to_(cr*cr/17,cg*cg/17,cb*cb/17,k);}}}
+}
+int patch_(int a,int b,int e,int f,int u,int v,int c){return ((a*(c-u)+b*u)/c*(c-v)+(e*(c-u)+f*u)/c*v)/c;}
+struct Bytes_ { Tainted t;int at_;bool bad;
+    int next(int n){if(self.at_+n>self.t.len()){self.bad=true;return 0;}int v=0;for(int k=0;k<n;k+=1){v=v|(self.t.at(self.at_+k)<<(k*8));}self.at_+=n;return v;}
+    int whole(){int v=self.next(4);if(v>=2147483648){v-=4294967296;}return v;}
+}
+// The greatest height in each block of 4 by 4, then of 4 by 4 of those, up to one for all.
+export List<List<int>> tops_(Level l){List<List<int>> o=new List<List<int>>();List<int> was=l.y;int w=l.w-1;int h=l.h-1;bool first=true;while(w>1||h>1){int w2=(w+3)/4;int h2=(h+3)/4;List<int> t=new List<int>(w2*h2,-FAR_OFF);
+        if(first){for(int j=0;j<h;j+=1){for(int i=0;i<w;i+=1){int k=j*l.w+i;int a=m_max(m_max(was[k],was[k+1]),m_max(was[k+l.w],was[k+l.w+1]));int q=(j>>2)*w2+(i>>2);if(a>t[q]){t[q]=a;}}}}
+        else{for(int j=0;j<h;j+=1){for(int i=0;i<w;i+=1){int a=was[j*w+i];int q=(j>>2)*w2+(i>>2);if(a>t[q]){t[q]=a;}}}}
+        o.push(t);was=t;w=w2;h=h2;first=false;}return o;}
+// Which metre of the way is nearest to each square of a coarser level, so that the road can be laid there too.
+void wayside_(Relief q,Level l){int c=l.cell;int n=11000/c+1;List<int> a=new List<int>(l.w*l.h,0);List<int> d=new List<int>(l.w*l.h,121000000);for(int m=0;m<q.metres;m+=1){int x=q.way[m*5];int z=q.way[m*5+2];int i=(x-l.x0)/c;int j=(z-l.z0)/c;for(int v=j-n;v<=j+n;v+=1){for(int u=i-n;u<=i+n;u+=1){if(u<0||v<0||u>=l.w||v>=l.h){continue;}int dx=l.x0+u*c-x;int dz=l.z0+v*c-z;int far=dx*dx+dz*dz;int o=v*l.w+u;if(far<d[o]){d[o]=far;a[o]=m_max(m,1)*6553600;}}}}l.across=a;}
+export Relief no_relief(){return new Relief{laid:false,lv:new List<Level>(),sheets:new List<Sheet>(),way:new List<int>(),metres:0,trees:new List<Tree_at>(),houses:new List<House_at>(),road:new List<int>(),at_:-1,lev:0,cell:0,r:0,g:0,b:0,rough:900,shine:200,nx:0,nz:0,turf:false,paved:false,ink:new List<int>(),ink_w:0,ink_h:0,ink_from:0,ink_long:0,bright:1000};}
+// Nothing if the file is not what it should be: what it says is not trusted.
+export Relief? relief(Tainted t){Bytes_ r=new Bytes_{t:t,at_:0,bad:false};Relief q=no_relief();if(r.next(4)!=0x31544C4B){return none;}
+    int n=r.next(4);if(n<1||n>8){return none;}
+    for(int k=0;k<n;k+=1){Level l=new Level{x0:r.whole(),z0:r.whole(),cell:r.whole(),w:r.whole(),h:r.whole(),y:new List<int>(),top:new List<List<int>>(),across:new List<int>()};if(l.cell<100||l.cell>1000000||l.w<8||l.h<8||l.w>8192||l.h>8192||r.at_+l.w*l.h*4>t.len()){return none;}
+        l.x0+=l.cell/2;l.z0+=l.cell/2;for(int i=0;i<l.w*l.h;i+=1){int y=r.whole();if(m_abs(y)>9000000){return none;}l.y.push(y);}l.top=tops_(l);q.lv.push(l);}
+    n=r.next(4);if(n<1||n>8){return none;}
+    for(int k=0;k<n;k+=1){Sheet s=new Sheet{x0:r.whole(),z0:r.whole(),cell:r.whole(),w:r.whole(),h:r.whole(),px:new List<int>()};if(s.cell<10||s.cell>1000000||s.w<8||s.h<8||s.w>16384||s.h>16384||s.w%2!=0||r.at_+s.w*s.h*4>t.len()){return none;}for(int i=0;i<s.w*s.h;i+=2){int a=r.next(4)&0xFFFFFF;s.px.push(a|((r.next(4)&0xFFFFFF)<<24));}q.sheets.push(s);}
+    Level f=q.lv[0];if(r.whole()+250!=f.x0||r.whole()+250!=f.z0||r.whole()!=f.cell||r.whole()!=f.w||r.whole()!=f.h||r.at_+f.w*f.h*8>t.len()){return none;}for(int i=0;i<f.w*f.h;i+=1){int a=r.next(4);f.across.push(a|(r.next(4)<<32));}
+    q.metres=r.whole();if(q.metres<10||q.metres>200000||r.at_+q.metres*20>t.len()){return none;}for(int i=0;i<q.metres*5;i+=1){q.way.push(r.whole());}
+    n=r.whole();if(n<0||n>2000000||r.at_+n*24>t.len()){return none;}for(int i=0;i<n;i+=1){q.trees.push(new Tree_at{x:r.whole(),y:r.whole(),z:r.whole(),high:r.whole(),wide:r.whole(),kind:r.whole()});}
+    n=r.whole();if(n<0||n>100000||r.at_+n*32>t.len()){return none;}for(int i=0;i<n;i+=1){q.houses.push(new House_at{x:r.whole(),y:r.whole(),z:r.whole(),long_:r.whole(),wide:r.whole(),turn:r.whole(),high:r.whole(),kind:r.whole()});}
+    if(r.bad||r.at_!=t.len()){return none;}if(q.lv.len()>1){wayside_(q,q.lv[1]);}q.road=new List<int>(q.lv.len()*2,0);q.laid=true;return q;}

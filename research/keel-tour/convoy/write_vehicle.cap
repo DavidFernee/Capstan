@@ -1,0 +1,29 @@
+// A road vehicle of keel-twin's written out for the race.     write_vehicle TYPE CELL MIRROR > car3_0.kvh
+// TYPE: its number in road/fleet; CELL: corners in one cube so many mm wide become one, 0 for all of them; MIRROR: 1 to have the wheel on the left, as in France.
+//
+// KVH1, the least byte first: "KVH1"; length, width, height and wheelbase, mm, two bytes each; where the driver's eyes are, as places are; how many parts, one byte. For each part: 0 the body, 1 a wheel; the middle of its hub, three numbers of three bytes with 2^23 added; how many corners and
+// how many triangles, four bytes each; each corner's place, as the hub's, its slope, three numbers of two bytes with 2^15 added, and its colour, four bytes: red, green, blue and a material of render/coats, 255 for the paint a team has its own of; then the triangles, three
+// bytes a corner. Places are 1/32 mm from the ground a metre behind the front of the vehicle; +z is forward and +x the driver's left.
+const int PER=32;const int PAINTED=255;
+struct Out_ { StandardOutput to;List<string> code;string part;int held;int bad;
+    void byte_(int b){self.part+=self.code[b&255];self.held+=1;if(self.held>=900){self.flush_();}}
+    void bytes(int v,int n){for(int i=0;i<n;i+=1){self.byte_(v>>(i*8));}}
+    void place(P3 p){self.bytes(p.x+8388608,3);self.bytes(p.y+8388608,3);self.bytes(p.z+8388608,3);}
+    void flush_(){if(self.held>0&&stdout_write(self.to,self.part)!=0){self.bad=1;}self.part="";self.held=0;} }
+// Corners alike in place, colour and the way they face, made one.
+Scene fewer_(Scene s,int cell){if(cell<1){return s;}int n=s.col.len();int room=1;while(room<n*2){room=room*2;}List<int> at_=new List<int>(room,-1);List<int> key=new List<int>();List<int> sum=new List<int>();List<int> col=new List<int>();List<int> to=new List<int>();
+    for(int i=0;i<n;i+=1){int x=s.nor[i*3];int y=s.nor[i*3+1];int z=s.nor[i*3+2];int way_=0;int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(s.nor[i*3+way_]<0){way_+=3;}int c=s.col[i];
+        int k=(((s.pos[i*3]+20000)/cell)<<40)|(((s.pos[i*3+1]+20000)/cell)<<20)|((s.pos[i*3+2]+20000)/cell);int g=(c&0xFFFFFFFF)*8+way_;int h=((k%1000003)*7919+(g%1000003)*104729+(k>>20)%99991)&(room-1);int o=at_[h];while(o>=0&&(key[o*2]!=k||key[o*2+1]!=g)){h=(h+1)&(room-1);o=at_[h];}
+        if(o<0){o=col.len();at_[h]=o;key.push(k);key.push(g);col.push(c);for(int q=0;q<7;q+=1){sum.push(0);}}to.push(o);for(int q=0;q<3;q+=1){sum[o*7+q]=sum[o*7+q]+s.pos[i*3+q];sum[o*7+3+q]=sum[o*7+3+q]+s.nor[i*3+q];}sum[o*7+6]=sum[o*7+6]+1;}
+    Scene r=new Scene{pos:new List<int>(),nor:new List<int>(),col:col,tex:new List<int>(),tri:new List<int>(),lo:s.lo,hi:s.hi};for(int o=0;o<col.len();o+=1){int m=sum[o*7+6];for(int q=0;q<3;q+=1){r.pos.push(sum[o*7+q]/m);}P3 u=p_unit(p3(sum[o*7+3],sum[o*7+4],sum[o*7+5]));r.nor.push(u.x);r.nor.push(u.y);r.nor.push(u.z);r.tex.push(0);}
+    for(int t=0;t+2<s.tri.len();t+=3){int a=to[s.tri[t]];int b=to[s.tri[t+1]];int c=to[s.tri[t+2]];if(a==b||b==c||a==c){continue;}r.tri.push(a);r.tri.push(b);r.tri.push(c);}return r;}
+P3 as_race_(int x,int y,int z,int hand){return p3(z*hand,y,-x);}
+int which_paint_(int c,int rgb,int finish_){if(((c>>24)&255)==finish_&&(c&0xFFFFFF)==(((rgb&255)<<16)|(rgb&0xFF00)|((rgb>>16)&255))){return (c&0xFFFFFF)|(PAINTED<<24);}return c&0xFFFFFFFF;}
+void part_(Out_ o,int what,P3 hub,Scene whole,int cell,int hand,int rgb,int finish_){Scene s=fewer_(whole,cell);o.byte_(what);P3 h=as_race_(hub.x-1000,hub.y,hub.z,hand);o.place(p3(h.x*PER,h.y*PER,h.z*PER));int n=s.col.len();o.bytes(n,4);o.bytes(s.tri.len()/3,4);
+    for(int i=0;i<n;i+=1){P3 p=as_race_(s.pos[i*3]+hub.x-1000,s.pos[i*3+1]+hub.y,s.pos[i*3+2]+hub.z,hand);P3 u=as_race_(s.nor[i*3],s.nor[i*3+1],s.nor[i*3+2],hand);o.place(p3(p.x*PER,p.y*PER,p.z*PER));o.bytes(u.x+32768,2);o.bytes(u.y+32768,2);o.bytes(u.z+32768,2);o.bytes(which_paint_(s.col[i],rgb,finish_),4);}
+    for(int t=0;t+2<s.tri.len();t+=3){o.bytes(s.tri[t],3);if(hand<0){o.bytes(s.tri[t+2],3);o.bytes(s.tri[t+1],3);}else{o.bytes(s.tri[t+1],3);o.bytes(s.tri[t+2],3);}}}
+int main(){List<Tainted> a=args(3,8,24);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=3||n[0]<0||n[0]>=KINDS||n[1]<0||n[1]>400){return 2;}int hand=1;if(n[2]==1){hand=-1;}
+    if(let to=host_stdout()){Out_ o=new Out_{to:to,code:new List<string>(),part:"",held:0,bad:0};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}Built b=vehicle_of(n[0],200);List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();b.shut(fair,plain,true);
+        Scene? body=none;bool sleek=false;for(int i=0;i<fair.len();i+=1){if(fair[i].t.len()>0){sleek=true;}}if(sleek){body=fair_scene(fair,plain);}else{body=scene(plain);}
+        if(let s=body){o.bytes(0x3148564B,4);o.bytes(b.z.length,2);o.bytes(b.z.width,2);o.bytes(b.z.height,2);o.bytes(b.z.base,2);P3 eye=as_race_(b.m.eye_x-1000,b.m.eye_y,b.m.eye_z,hand);o.place(p3(eye.x*PER,eye.y*PER,eye.z*PER));o.byte_(1+b.wheels.len());part_(o,0,p3(0,0,0),s,n[1],hand,b.m.rgb,b.m.finish_);
+            for(int i=0;i<b.wheels.len();i+=1){List<Soup> w=new List<Soup>();w.push(b.wheels[i]);if(let q=scene(w)){part_(o,1,b.hubs[i],q,n[1],hand,b.m.rgb,b.m.finish_);}else{return 4;}}o.flush_();return o.bad*3;}return 4;}return 5;}

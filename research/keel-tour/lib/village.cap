@@ -1,0 +1,22 @@
+// Keel tour: village. The chalets and hotels of the climb, each on its own ground, as long, wide and high as the map has it.
+//
+//   e.put_at(village(e,r),p3(0,0,0),0,1,0);        all of them, as one kind of the estate's; -1 if there are none
+//
+// The map gives the oblong and the height. Walls, balconies, windows and roofs are by rule: stone below and wood above on the chalets, render on the blocks.
+struct Site_ { Scene s;House_at h;int c;int n;
+    P3 out_(int u,int y,int v){return p3(self.h.x+(u*self.c-v*self.n)/16384,self.h.y+y,self.h.z+(v*self.c+u*self.n)/16384);}
+    void wall_(P3 a,P3 b,P3 c,P3 d,int col){P3 u=p_sub(b,a);P3 v=p_sub(d,a);P3 n=p3((u.y*v.z-u.z*v.y)/1024,(u.z*v.x-u.x*v.z)/1024,(u.x*v.y-u.y*v.x)/1024);sheet_(self.s,a,b,c,n,col);sheet_(self.s,a,c,d,n,col);}
+    void block_(int u0,int u1,int y0,int y1,int v0,int v1,int col){P3 a=self.out_(u0,y0,v0);P3 b=self.out_(u1,y0,v0);P3 c=self.out_(u1,y0,v1);P3 d=self.out_(u0,y0,v1);P3 e=self.out_(u0,y1,v0);P3 f=self.out_(u1,y1,v0);P3 g=self.out_(u1,y1,v1);P3 k=self.out_(u0,y1,v1);
+        self.wall_(a,b,f,e,col);self.wall_(b,c,g,f,col);self.wall_(c,d,k,g,col);self.wall_(d,a,e,k,col);self.wall_(e,f,g,k,col);self.wall_(a,b,c,d,col);}
+}
+export int village(Estate e,Relief r){Scene s=no_scene_();for(int i=0;i<r.houses.len();i+=1){House_at h=r.houses[i];Site_ w=new Site_{s:s,h:h,c:m_cos(h.turn),n:m_sin(h.turn)};int l=h.long_/2;int b=h.wide/2;int t=h.high;int stone=chanced_(i,1,88,130);int low=leafy_(stone,stone*96/100,stone*88/100);int k=chanced_(i,2,70,130);int wood=leafy_(k*60/100,k*38/100,k*22/100);if(dice(i,3)<330){wood=leafy_(k*145/100,k*138/100,k*122/100);}
+        int glass=leafy_(9,12,15);int floor=2900;if(h.kind==1){w.block_(-l,l,-2500,t,-b,b,leafy_(k*140/100,k*132/100,k*118/100));w.block_(-l-150,l+150,t,t+450,-b-150,b+150,leafy_(50,50,50));}
+        else{int mid=m_min(floor,t*45/100);w.block_(-l,l,-2500,mid,-b,b,low);w.block_(-l+20,l-20,mid,t,-b+20,b-20,wood);int up=b*48/100;int over=900;int roof=leafy_(46,42,40);if(dice(i,4)<420){roof=leafy_(74,46,32);}
+            // Two slopes, their ridge along the length, and the gables between
+            P3 g0=w.out_(-l+20,t,-b+20);P3 g1=w.out_(-l+20,t,b-20);P3 g2=w.out_(-l+20,t+up,0);sheet_(s,g0,g1,g2,p3(-w.c,0,-w.n),wood);g0=w.out_(l-20,t,-b+20);g1=w.out_(l-20,t,b-20);g2=w.out_(l-20,t+up,0);sheet_(s,g0,g1,g2,p3(w.c,0,w.n),wood);
+            for(int q=-1;q<2;q+=2){int drop=over*48/100;for(int y=0;y<2;y+=1){w.wall_(w.out_(-l-over,t-drop+y*220,q*(b+over)),w.out_(l+over,t-drop+y*220,q*(b+over)),w.out_(l+over,t+up+y*220,0),w.out_(-l-over,t+up+y*220,0),roof);}w.wall_(w.out_(-l-over,t-drop,q*(b+over)),w.out_(l+over,t-drop,q*(b+over)),w.out_(l+over,t-drop+220,q*(b+over)),w.out_(-l-over,t-drop+220,q*(b+over)),wood);}}
+        // Windows by the floor, and balconies along the front
+        if(h.wide<4000){continue;}for(int f=0;f<t/floor;f+=1){int y=f*floor+950;for(int q=-1;q<2;q+=2){int many=h.long_/3100;for(int j=0;j<many;j+=1){int u=-l+(j*2+1)*l/many;w.block_(u-560,u+560,y,y+1300,q*(b+25)-15,q*(b+25)+15,glass);w.block_(u-660,u+660,y-120,y,q*(b+45)-45,q*(b+45)+45,leafy_(120,112,100));}
+                if(f>0&&(i+q)%2==0){w.block_(-l+300,l-300,y-1050,y-900,q*(b+600)-600,q*(b+600)+600,wood);w.block_(-l+300,l-300,y-900,y+60,q*(b+1180)-30,q*(b+1180)+30,wood);}}
+            for(int q=-1;q<2;q+=2){int many=h.wide/3300;for(int j=0;j<many;j+=1){int v=-b+(j*2+1)*b/many;w.block_(q*(l+25)-15,q*(l+25)+15,y,y+1300,v-520,v+520,glass);}}}}
+    if(s.tri.len()==0){return -1;}boxed_in_(s);return e.kind(s);}

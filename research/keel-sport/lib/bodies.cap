@@ -10,11 +10,12 @@ export const int BONES=64;export const int POSE_LONG=BONES*12;       // nine num
 export const int WOVEN=231;                         // how rough cloth of its own colour is, 4/1000, which is also how it is told from the rest
 export struct Husk { List<int> place;List<int> slope;List<int> hold;List<int> col;List<int> tri;
     P3 corner(int i){return unpacked_(self.place[i]);}
+    P3 way(int i){return unpacked_(self.slope[i]);}
     int bone(int i,int e){return (self.hold[i]>>(e*6))&63;}
     int share(int i,int e){return (self.hold[i]>>(24+e*8))&255;}
 }
-int packed_(int x,int y,int z){return (x+1048576)|((y+1048576)<<21)|((z+1048576)<<42);}
-P3 unpacked_(int v){return p3((v&2097151)-1048576,((v>>21)&2097151)-1048576,((v>>42)&2097151)-1048576);}
+export int packed_(int x,int y,int z){return (x+1048576)|((y+1048576)<<21)|((z+1048576)<<42);}
+export P3 unpacked_(int v){return p3((v&2097151)-1048576,((v>>21)&2097151)-1048576,((v>>42)&2097151)-1048576);}
 export struct Reader { Tainted t;int at_;bool bad;
     int next(int n){if(self.at_+n>self.t.len()){self.bad=true;return 0;}int v=0;for(int k=0;k<n;k+=1){v=v|(self.t.at(self.at_+k)<<(k*8));}self.at_+=n;return v;}
     P3 place(){int x=self.next(3)-8388608;int y=self.next(3)-8388608;int z=self.next(3)-8388608;return p3(x,y,z);} }

@@ -56,7 +56,7 @@ export struct Eye {
         return -1;
     }
     // The same for the ground, with hills to look up at as well. No slope on it is steeper than 45 in 100, so a ray may safely go as far as that allows.
-    int meet_land(int ox,int oy,int oz,int dx,int dy,int dz,int far,bool first){Country g=self.land;
+    int meet_land(int ox,int oy,int oz,int dx,int dy,int dz,int far,bool first){Country g=self.land;if(g.relief.laid){if(g.relief.meet(ox,oy,oz,dx,dy,dz,m_min(far,90000000),false)){int t=g.relief.at_;if(t<far){return t;}}return -1;}
         // A playing field is level: one division finds it, where open country has to be felt for.
         if(g.turf.laid){if(dy>=0){return -1;}int t=oy*EYE/(-dy);if(t<1||t>=far||t>60000000){return -1;}return t;}if(dy>=0&&!first){return -1;}
         if(far<90000000&&oy>TOWN_FLAT&&oy+dy*far/EYE>TOWN_FLAT&&g.level_(ox,oz,ox+dx*far/EYE,oz+dz*far/EYE)){return -1;}      // it meets something before it could come down to level ground
@@ -64,22 +64,29 @@ export struct Eye {
         for(int i=0;i<260;i+=1){int y=oy+dy*t/EYE;int gap=y-g.height(ox+dx*t/EYE,oz+dz*t/EYE);if(gap<0){int a=last;int b=t;for(int k=0;k<9&&b-a>1;k+=1){int m=(a+b)/2;if(oy+dy*m/EYE<g.height(ox+dx*m/EYE,oz+dz*m/EYE)){b=m;}else{a=m;}}if(b<far){return b;}return -1;}
             if(t>=most||(dy>=0&&y>260000)){return -1;}last=t;t=m_min(t+m_max(gap*EYE/fast,t/90+8),most);}return -1;}
     // Its surface: tilted by lumps and pebbles down to what this distance can show, and coloured.
-    void ground_at(int x,int z,int foot){Country g=self.land;int e=m_max(foot,24);if(g.loess){e=m_max(foot*2,240);}   // heights are whole millimetres: over a short step, by a low sun, that would show as furrows
+    void ground_at(int x,int z,int foot){Country g=self.land;if(g.relief.laid){Relief f=g.relief;f.soil(self.sea,x,z,foot);f.slope(x,z);int sa=f.nx;int sb=f.nz;
+            // Turf is tussocks and hollows; tarmac is stones in tar.
+            if(f.turf){if(foot<700){int p=self.fall(x,z,900);sa+=(self.fall(x+60,z,900)-p)*26;sb+=(self.fall(x,z+60,900)-p)*26;}if(foot<140){int p=self.fall(x,z,210);sa+=(self.fall(x+14,z,210)-p)*46;sb+=(self.fall(x,z+14,210)-p)*46;}}
+            // Bare banks are gullied and stony.
+            else if(!f.paved&&foot<400){int p=self.fall(x,z,1300);sa+=(self.fall(x+80,z,1300)-p)*34;sb+=(self.fall(x,z+80,1300)-p)*34;if(foot<90){p=self.fall(x,z,170);sa+=(self.fall(x+12,z,170)-p)*70;sb+=(self.fall(x,z+12,170)-p)*70;}}
+            if(foot<14){int k=30;if(!f.turf){k=44;}if(f.paved){k=16;}int p=self.fall(x*3,z*3,40);sa+=(self.fall(x*3+8,z*3,40)-p)*k;sb+=(self.fall(x*3,z*3+8,40)-p)*k;}
+            self.face(-sa,16384,-sb);self.ar=f.r;self.ag=f.g;self.ab=f.b;self.rough=f.rough;self.f0=f.shine;self.through=false;return;}int e=m_max(foot,24);if(g.loess){e=m_max(foot*2,240);}   // heights are whole millimetres: over a short step, by a low sun, that would show as furrows
         int h=g.height(x,z);int a=(g.height(x+e,z)-h)*16384/e;int b=(g.height(x,z+e)-h)*16384/e;if(g.turf.laid){a=(dice(x/9,z/23+3)-512)*4;b=(dice(x/9,z/23+5)-512)*4;}else if(foot<300){int p=self.fall(x,z,170);a+=(self.fall(x+12,z,170)-p)*60;b+=(self.fall(x,z+12,170)-p)*60;if(foot<30){int q=self.fall(z,x,46);a+=(self.fall(z,x+4,46)-q)*46;b+=(self.fall(z+4,x,46)-q)*46;}}
         self.face(-a,16384,-b);g.soil(x,z,foot);self.ar=g.r;self.ag=g.g;self.ab=g.b;self.rough=930;self.f0=330;if(g.turf.laid){self.rough=880;self.f0=240;if(g.turf.sown&&g.turf.grown(x,z)){int k=300+g.turf.limed*45/100;self.ar=self.ar*k/1000;self.ag=self.ag*k*92/100000;self.ab=self.ab*k/1000;}}if(g.loess){self.f0=160;}self.through=false;}
     int fall(int x,int z,int size){return self.sea.lumps(x,z,size);}
     // The ship's surface at triangle t: its normal, colour, roughness.
     // A building's own surface is worked out in the building's own frame, then turned back into ours.
     void skin(int t,int wb,int wc,int x,int y,int z,int dx,int dy,int dz,int dist){
-        if(self.lot<0){self.skin_(t,wb,wc,x,y,z,dx,dy,dz,dist);return;}Estate e=self.estate;if(self.blade){e=self.sward;}Lot l=e.lots[self.lot];int mat=(e.kinds[l.kind].col[e.kinds[l.kind].tri[t*3]]>>24)&255;if(mat>=FLESH&&mat<=SHOWING){self.worn(l,mat,t,wb,wc,x,y,z,dx,dy,dz,dist);return;}e.in_(x-l.at_.x,z-l.at_.z,l.turn);int lx=e.px;int lz=e.pz;e.in_(dx,dz,l.turn);self.skin_(t,wb,wc,lx,y-l.at_.y,lz,e.px,dy,e.pz,dist);e.out_(self.nx,self.nz,l.turn);self.nx=e.px;self.nz=e.pz;}
+        if(self.lot<0){self.skin_(t,wb,wc,x,y,z,dx,dy,dz,dist);return;}Estate e=self.estate;if(self.blade){e=self.sward;}Lot l=e.lots[self.lot];int mat=(e.kinds[l.kind].col[e.kinds[l.kind].tri[t*3]]>>24)&255;if((mat>=FLESH&&mat<=SHOWING)||mat==LEAFY){self.worn(l,mat,t,wb,wc,x,y,z,dx,dy,dz,dist);return;}e.in_(x-l.at_.x,z-l.at_.z,l.turn);int lx=e.px;int lz=e.pz;e.in_(dx,dz,l.turn);self.skin_(t,wb,wc,lx,y-l.at_.y,lz,e.px,dy,e.pz,dist);e.out_(self.nx,self.nz,l.turn);self.nx=e.px;self.nz=e.pz;}
     // What people wear and are, seats, and blades of grass: render/kit. The colour is asked for at the very place, not by the triangle.
     void worn(Lot l,int mat,int t,int wb,int wc,int x,int y,int z,int dx,int dy,int dz,int dist){
         Estate e=self.estate;if(self.blade){e=self.sward;}Scene s=e.kinds[l.kind];int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int wa=1024-wb-wc;int nx=s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc;int ny=s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc;int nz=s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc;
         e.out_(nx,nz,l.turn);self.face(e.px,ny,e.pz);if(self.nx*dx+self.ny*dy+self.nz*dz>0){self.nx=-self.nx;self.ny=-self.ny;self.nz=-self.nz;}self.through=false;Wardrobe k=self.kits;
         if(mat==BLADE){self.leaf=true; // whatever the field is painted there; dark at the root, where little light comes; some blades yellower, a few dead
-            Country g=self.land;g.soil(x,z,12);int up=m_clamp(y*1000/30,0,1000);int own=(t/3)*31+l.seed;int f=430+up*78/100+(dice(own,1)-512)*380/1023;int straw=dice(own,2);self.ar=g.r;self.ag=g.g;self.ab=g.b;
+            Country g=self.land;g.soil(x,z,12);int up=m_clamp((y-l.at_.y)*1000/30,0,1000);int own=(t/3)*31+l.seed;int f=430+up*78/100+(dice(own,1)-512)*380/1023;int straw=dice(own,2);self.ar=g.r;self.ag=g.g;self.ab=g.b;
             if(g.g<1500){if(straw<34){self.ar=1250;self.ag=1000;self.ab=420;}else{int warm=(dice(own,3)-480)*30/100;self.ar+=self.ar*warm/500;self.ag+=self.ag*warm/2500;}}
-            self.ar=self.ar*f/600;self.ag=self.ag*f/600;self.ab=self.ab*f/600;self.rough=620;self.f0=300;return;}
+            if(g.relief.laid){self.ar=self.ar*78/100;self.ab=self.ab*85/100;f=f*70/100;}self.ar=self.ar*f/600;self.ag=self.ag*f/600;self.ab=self.ab*f/600;self.rough=620;self.f0=300;return;}
+        if(mat==LEAFY){self.leaf=true;int ink=s.col[a];int f=8*(880+dice(l.seed,61)*240/1023);self.ar=(ink&255)*f/1000*(930+dice(l.seed,62)*200/1023)/1000;self.ag=((ink>>8)&255)*f/1000;self.ab=((ink>>16)&255)*f/1000;self.rough=600;self.f0=420;return;}
         int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];int u=((ta&65535)*wa+(tb&65535)*wb+(tc&65535)*wc)/1024;int v=((ta>>16)*wa+(tb>>16)*wb+(tc>>16)*wc)/1024;k.look(mat,s.col[a],s.col[b],s.col[c],wa,wb,wc,u,v,l.seed,m_max(dist/1500,1));
         self.ar=k.r;self.ag=k.g;self.ab=k.b;self.rough=k.rough;self.f0=k.shine;self.threads=mat==FLESH&&(s.col[a]&255)==THREADS;if(self.threads){self.ar=self.ar*STRANDS/1000;self.ag=self.ag*STRANDS/1000;self.ab=self.ab*STRANDS/1000;}      // strands shade one another, which a head's own slope cannot tell
         // Close-fitting cloth still draws into small folds, slantwise round the body, deeper where it is slack. And skin is not a mirror of itself: it has a fine grain and a little sweat on it.
@@ -94,6 +101,20 @@ export struct Eye {
         if(mat==PANE){f.room(u,v,(dx*tx+dz*tz)/16384,(dx*bx+dy*by+dz*bz)/16384,-(dx*nx+dy*ny+dz*nz)/16384,seed);}else if(worn_indoors(mat)){f.within(mat,u,v,r,g,b,dist,seed);}else{f.show(mat,u,v,y,r,g,b,dist,seed);}
         self.ar=f.r;self.ag=f.g;self.ab=f.b;self.rough=f.rough;self.f0=f.shine;if(f.tu!=0||f.tv!=0){self.face(nx+(tx*f.tu+bx*f.tv)/16384,ny+by*f.tv/16384,nz+(tz*f.tu+bz*f.tv)/16384);int k=-(self.nx*dx+self.ny*dy+self.nz*dz)/16384;if(k<400){self.face(self.nx-dx*(400-k)/16384,self.ny-dy*(400-k)/16384,self.nz-dz*(400-k)/16384);}}
     }
+    // Finishes of road vehicles: lib/render/coats names them.
+    void motor_finish(int mat,int r,int g,int b,int x,int y,int z){self.rough=600;self.f0=620;
+        if(mat==ENAMEL||mat==FLAKE){self.rough=70;self.f0=700;
+            if(mat==FLAKE){int k=940+(self.fall(x*5+y*3,z*5+y*7,9)-500)/9;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.f0=760;}
+            int dust=ramp_(900,150,y)*(300+self.fall(x*2,y*2+z,240)*5/10)/1000*22/100;r+=(900-r)*dust/1000;g+=(760-g)*dust/1000;b+=(600-b)*dust/1000;self.rough+=dust;}
+        else if(mat==WINDOW_GLASS||mat==LENS){r=0;g=0;b=0;self.rough=45;self.f0=1300;self.through=true;self.plain_glass=true;}
+        else if(mat==PIANO){self.rough=60;self.f0=700;}
+        else if(mat==TRIM){self.rough=560+self.fall(x*3,y*3+z*3,40)/8;self.f0=560;}
+        else if(mat==ALLOY){self.rough=300;self.f0=2600;}
+        else if(mat==LAMP_PLASTIC){self.rough=60;self.f0=900;int rib=self.fall(x*7,y*7+z*7,24);r=r*(760+rib/3)/1000;g=g*(760+rib/3)/1000;b=b*(760+rib/3)/1000;}
+        else if(mat==ROAD_TYRE){int k=850+self.fall(x*2+z,y*2,90)*30/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;int dust=ramp_(500,0,y)*self.fall(x,y+z,160)/1000*14/100;r+=(700-r)*dust/1000;g+=(610-g)*dust/1000;b+=(500-b)*dust/1000;self.rough=780;self.f0=560;}
+        else if(mat==UPHOLSTERY){int k=880+self.fall(x*9+z*7,y*9,11)*24/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=860;self.f0=420;}
+        else if(mat==LOOKING_GLASS){self.rough=20;self.f0=14500;}
+        self.ar=r;self.ag=g;self.ab=b;}
     void skin_(int t,int wb,int wc,int x,int y,int z,int dx,int dy,int dz,int dist){
         Scene s=self.s;if(self.lot>=0){s=self.estate.kinds[self.estate.lots[self.lot].kind];}if(self.now>=0){s=self.spins[self.now].s;}int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int wa=1024-wb-wc;self.face(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
         if(self.now>=0){P3 n=self.spins[self.now].out_of(self.nx,self.ny,self.nz);self.face(n.x,n.y,n.z);}
@@ -121,6 +142,7 @@ export struct Eye {
             int foul=ramp_(430,800,self.fall(u/4+3000,v+mat*5000,900))*coat.wear/1000;if(mat==FAIR_UNDER){foul=foul*3/2+coat.wear/6;}foul=m_clamp(foul,0,1000)*30/100;r+=(150-r)*foul/1000;g+=(140-g)*foul/1000;bl+=(115-bl)*foul/1000;self.rough+=foul/3;}
         else if(mat==CLEAR){r=0;g=0;bl=0;self.rough=45;self.f0=1300;self.through=true;self.plain_glass=true;}
         else if(mat==TINTED){r=0;g=0;bl=0;self.plain_glass=false;self.rough=95;self.f0=1250;self.through=true;}
+        else if(mat>=ENAMEL&&mat<=LOOKING_GLASS){self.motor_finish(mat,r,g,bl,x,y,z);r=self.ar;g=self.ag;bl=self.ab;}
         else if(mat==HOT_METAL){int f=760+self.fall(x*3,y*3+z*3,260)*48/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=430;self.f0=3600;}
         else if(mat==DECKING){int d=self.fall(x,z,2600);int f=800+d*32/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;int worn=ramp_(560,760,self.fall(x+9000,z*2,7000))*25/100;r+=(r*3/2+60-r)*worn/1000;g+=(g*3/2+60-g)*worn/1000;bl+=(bl*3/2+55-bl)*worn/1000;self.rough=760;}
         else if(mat==ARMOUR){
@@ -211,7 +233,7 @@ export struct Eye {
     int halo(int x,int y,int focal){int sum=0;for(int i=0;i<self.glow_.len();i+=3){int a=(x-self.glow_[i])*57296/focal;int b=(y-self.glow_[i+1])*57296/focal;sum+=self.glow_[i+2]*1000/(a*a/1000+b*b/1000+160);}return sum;}
     // Is the sun hidden from a place, or lamp, a spot on one of the banks so far off?
     bool shaded(int ox,int oy,int oz,int dx,int dy,int dz){return self.hidden(ox,oy,oz,dx,dy,dz,900000,-1);}
-    bool hidden(int ox,int oy,int oz,int dx,int dy,int dz,int far,int lamp){int from=self.shade_of(ox,oy,oz,lamp);if(from>=0){self.t.begin(self.suns,from);}bool dark=self.t.blocked(ox,oy,oz,dx,dy,dz,far);self.t.start_at=-1;if(dark){return true;}int by=self.lot;if(self.blade){by=-1;}if(self.sward.lots.len()>0&&!self.afar&&oy<=self.land.turf.tall*12/10+2){int own=-1;if(self.blade){own=self.lot;}if(self.sward.blocked(ox,oy,oz,dx,dy,dz,far,own)){return true;}}if(from>=0&&self.estate.lots.len()>0){self.estate.top.begin(self.suns,from+BUNDLE);}dark=self.estate.blocked(ox,oy,oz,dx,dy,dz,far,by);self.estate.top.start_at=-1;if(dark){return true;}for(int i=0;i<self.spins.len();i+=1){Spin p=self.spins[i];if(p.turn_in(ox,oy,oz,dx,dy,dz,far)){if(p.t.blocked(p.ox,p.oy,p.oz,p.dx,p.dy,p.dz,far)){return true;}}}return false;}
+    bool hidden(int ox,int oy,int oz,int dx,int dy,int dz,int far,int lamp){int from=self.shade_of(ox,oy,oz,lamp);if(from>=0){self.t.begin(self.suns,from);}bool dark=self.t.blocked(ox,oy,oz,dx,dy,dz,far);self.t.start_at=-1;if(dark){return true;}int by=self.lot;if(self.blade){by=-1;}if(self.sward.lots.len()>0&&!self.afar&&oy<=self.land.turf.tall*12/10+2){int own=-1;if(self.blade){own=self.lot;}if(self.sward.blocked(ox,oy,oz,dx,dy,dz,far,own)){return true;}}if(from>=0&&self.estate.lots.len()>0){self.estate.top.begin(self.suns,from+BUNDLE);}dark=self.estate.blocked(ox,oy,oz,dx,dy,dz,far,by);self.estate.top.start_at=-1;if(dark){return true;}if(lamp<0&&self.land.relief.laid&&self.land.relief.meet(ox,oy,oz,dx,dy,dz,30000000,true)){return true;}for(int i=0;i<self.spins.len();i+=1){Spin p=self.spins[i];if(p.turn_in(ox,oy,oz,dx,dy,dz,far)){if(p.t.blocked(p.ox,p.oy,p.oz,p.dx,p.dy,p.dz,far)){return true;}}}return false;}
     // INDOORS. Nearly all the light in a room comes in by its windows, from the sky or from sunlit ground, and a ray sent off by chance seldom finds one. So at each of the first few
     // surfaces some of the rays are aimed at a window instead, and each ray is then weighed by how likely it was to be sent that way, by either road (Veach's balance). The average is
     // the same and the grain less, and no more rays are traced. Panes in one wall and near each other are taken as one window; which window is aimed at goes by its size, how squarely
@@ -272,9 +294,9 @@ export struct Eye {
             // The sun, half a degree across.
             int sa=self.chance()>>4;int sr=self.root.of(self.chance()*4)*76/512;int lx=sun.x+self.co(sa)*sr/16384;int ly=sun.y;int lz=sun.z+self.co(sa-1024)*sr/16384;int lr=self.sky.sun_r;int lg=self.sky.sun_g;int lb=self.sky.sun_b;int bank=-1;if(self.asked_all){self.ask_all(x,y,z,nx,ny,nz,tr,tg,tb);}
             if(self.by_night){lr=0;lg=0;lb=0;int h=self.chance();if(!wet){bank=self.lamps.choose(x,y,z,nx,ny,nz,self.leaf,h);}if(bank>=0){self.lamps.way_to(bank,x,y,z,sa<<4,(h*7)&65535);lx=self.lamps.lx;ly=self.lamps.ly;lz=self.lamps.lz;}}
-            int nl=(nx*lx+ny*ly+nz*lz)/16384;int off=6+far/20000;ox=x+nx*off/16384;oy=y+ny*off/16384;oz=z+nz*off/16384;
+            int nl=(nx*lx+ny*ly+nz*lz)/16384;int off=6+far/20000;if(sea&&self.dry&&self.land.relief.laid){off+=self.land.relief.cell/24;}ox=x+nx*off/16384;oy=y+ny*off/16384;oz=z+nz*off/16384;
             if(self.leaf&&nl<0){nl=-nl*7/10;ox=x-nx*off/16384;oy=y-ny*off/16384;oz=z-nz*off/16384;self.ar=self.ar*12/10;self.ab=self.ab*7/10;}bool lit=false;if(bank>=0){if(nl>0){lit=!self.hidden(ox,oy,oz,self.lamps.sx,self.lamps.sy,self.lamps.sz,self.lamps.far,bank);}if(lit){int k=self.lamps.all_*16384/m_max(nl,200);lr=k*98/100;lg=k;lb=k*104/100;}}else if(!self.by_night&&(nl>0||wet)){lit=!self.shaded(ox,oy,oz,lx*64,ly*64,lz*64);}
-            int graze=16384-nv;int g2=graze*graze/16384;int fr=self.f0+(16384-self.f0)*(g2*g2/16384*graze/16384)/16384;bool dusty=(sea&&self.dry&&(self.land.loess||(self.land.turf.sown&&!self.land.turf.grown(x,z))))||self.leaf||self.threads;if(dusty){fr=self.f0;}      // powdery soil, and rough grass past the mown field, have no sheen, however low the light
+            int graze=16384-nv;int g2=graze*graze/16384;int fr=self.f0+(16384-self.f0)*(g2*g2/16384*graze/16384)/16384;bool dusty=(sea&&self.dry&&(self.land.loess||self.land.relief.laid||(self.land.turf.sown&&!self.land.turf.grown(x,z))))||self.leaf||self.threads;if(dusty){fr=self.f0;}      // powdery soil, and rough grass past the mown field, have no sheen, however low the light
             if(lit&&!(wet&&!first)){int hx=lx-vx;int hy=ly-vy;int hz=lz-vz;int l=m_max(self.root.of(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;int vh=m_max(-(vx*hx+vy*hy+vz*hz)/l,0);
                 int al=m_max(self.rough*self.rough/1000,18);if(wet){al=70;}int a2=m_max(al*al/61,8);int q=nh*nh/16384;int den=q*(a2-16384)/16384+16384;int dd=0;if(nh>0&&den>0){dd=a2*5215/m_max(den*den/16384,1);}          // GGX, 1/16384
                 int g5=16384-vh;int g6=g5*g5/16384;int ff=self.f0+(16384-self.f0)*(g6*g6/16384*g5/16384)/16384;int by_=nv;if(!self.leaf&&!self.threads){by_=nv+(16384-nv)*al/2000;}int sp=m_min(dd*ff/16384*4096/m_max(4*by_,2000),700000);if(wet){sp=m_min(dd*ff/16384*4096/m_max(4*nv,1900),200000);}if(!first){sp=m_min(sp,2500);}if(self.leaf||self.threads){sp=sp/4;}else if(dusty){sp=0;}   // a flash met by chance, off glass or steel, would leave a white speck

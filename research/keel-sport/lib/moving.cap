@@ -8,7 +8,18 @@
 // where it comes, when it comes. Before the kick and after the mark it is where the moves have it. ASSUMED: it turns five times a second, end over end, backwards.
 export const int MOVER_MOST=134217728;
 const int SPIN=5;
-export struct Mover { Husk body;List<int> moves;int before;int step;int many;List<P3> ball;List<P3> along;List<bool> shown;int strays;int x;int z;int turn;int met;     // met: when the ball is met, ms
+// What of a body changes its shape as it moves: muscles that bulge, flesh that hangs. weights: for each pose, how much of each of so many things, of 1024; for every entry which corner it moves (24 bits) and by which thing, how far, 1/32 mm, and what it does to the slope.
+export struct Swell { int things;List<int> weights;List<int> whose;List<int> by;List<int> tilt;
+    // The body at rest with so much of each in it: what the bones then carry.
+    Husk shaped(Husk h,List<int> w){if(self.whose.len()==0){return h;}List<int> move=new List<int>(h.col.len()*3,0);List<int> turn_=new List<int>(h.col.len()*3,0);for(int i=0;i<self.whose.len();i+=1){int o=(self.whose[i]&16777215)*3;int k=w[self.whose[i]>>24];if(k==0){continue;}P3 d=unpacked_(self.by[i]);P3 n=unpacked_(self.tilt[i]);move[o]=move[o]+((d.x*k)>>10);move[o+1]=move[o+1]+((d.y*k)>>10);move[o+2]=move[o+2]+((d.z*k)>>10);turn_[o]=turn_[o]+((n.x*k)>>6);turn_[o+1]=turn_[o+1]+((n.y*k)>>6);turn_[o+2]=turn_[o+2]+((n.z*k)>>6);}
+        Husk r=new Husk{place:new List<int>(),slope:new List<int>(),hold:h.hold,col:h.col,tri:h.tri};for(int i=0;i<h.col.len();i+=1){P3 p=h.corner(i);P3 g=h.way(i);r.place.push(packed_(within_(p.x+move[i*3]),within_(p.y+move[i*3+1]),within_(p.z+move[i*3+2])));r.slope.push(packed_(within_(g.x+turn_[i*3]),within_(g.y+turn_[i*3+1]),within_(g.z+turn_[i*3+2])));}return r;}
+}
+int within_(int v){return m_clamp(v,-1048575,1048575);}
+// The part of a file that says so, after the body: nothing if it is not there, and the reader is bad if it is wrong.
+Swell swell_in_(Reader r,int poses,int corners){Swell w=new Swell{things:0,weights:new List<int>(),whose:new List<int>(),by:new List<int>(),tilt:new List<int>()};if(r.bad||r.at_==r.t.len()){return w;}if(r.next(4)!=0x3156474B){r.bad=true;return w;}int things=r.next(2);if(things>255||r.at_+poses*things*2+4>r.t.len()){r.bad=true;return w;}
+    w.things=things;for(int i=0;i<poses*things;i+=1){w.weights.push(r.next(2)-32768);}int n=r.next(4);if(r.at_+n*16!=r.t.len()){r.bad=true;return w;}
+    for(int i=0;i<n;i+=1){int c=r.next(3);int k=r.next(1);if(c>=corners||k>=things){r.bad=true;return w;}w.whose.push(c|(k<<24));int x=r.next(2)-32768;int y=r.next(2)-32768;int z=r.next(2)-32768;w.by.push(packed_(x,y,z));x=r.next(2)-32768;y=r.next(2)-32768;z=r.next(2)-32768;w.tilt.push(packed_(x,y,z));}return w;}
+export struct Mover { Husk body;List<int> moves;int before;int step;int many;List<P3> ball;List<P3> along;List<bool> shown;int strays;int x;int z;int turn;int met;Swell swell;     // met: when the ball is met, ms
     int moment(int ms){int a=ms-self.met;if(a<0){a-=self.step/2;}else{a+=self.step/2;}return m_clamp(self.before+a/self.step,0,self.many-1);}
     // As lib/figure has somebody: 1/32 mm, facing +z.
     Scene shape_at(int ms){Scene s=bent_body(self.body,self.moves,self.moment(ms)*POSE_LONG,true,false);box_of(s);return s;}
@@ -17,9 +28,9 @@ export struct Mover { Husk body;List<int> moves;int before;int step;int many;Lis
     P3 way_there(P3 p){int c=m_cos(self.turn);int s=m_sin(self.turn);return p3((p.x*c-p.z*s)/16384,p.y,(p.z*c+p.x*s)/16384);}
 }
 export Mover? mover(Tainted t){Reader r=reader_of(t);if(r.next(4)!=0x314D464B){return none;}int many=r.next(2);int before=r.next(2);int step=r.next(2);if(many<1||before>=many||step<1){return none;}
-    Mover m=new Mover{body:no_husk(),moves:new List<int>(),before:before,step:step,many:many,ball:new List<P3>(),along:new List<P3>(),shown:new List<bool>(),strays:0,x:0,z:0,turn:0,met:0};
+    Mover m=new Mover{body:no_husk(),moves:new List<int>(),before:before,step:step,many:many,ball:new List<P3>(),along:new List<P3>(),shown:new List<bool>(),strays:0,x:0,z:0,turn:0,met:0,swell:new Swell{things:0,weights:new List<int>(),whose:new List<int>(),by:new List<int>(),tilt:new List<int>()}};
     for(int i=0;i<many;i+=1){moves_in(r,m.moves,1);if(r.bad){return none;}m.shown.push(r.next(1)==1);m.ball.push(r.place());int x=r.next(4)-2147483648;int y=r.next(4)-2147483648;int z=r.next(4)-2147483648;m.along.push(p3(x/64,y/64,z/64));}
-    m.strays=r.next(2);husk_in(r,m.body);if(r.bad||r.at_!=t.len()||m.body.col.len()<3){return none;}return m;}
+    m.strays=r.next(2);husk_in(r,m.body);m.swell=swell_in_(r,many,m.body.col.len());if(r.bad||r.at_!=t.len()||m.body.col.len()<3){return none;}return m;}
 // Where a ball is, mm, and which way its long axis lies, of 16384.
 export struct Flying { P3 at_;P3 along;bool shown; }
 // Where a kicked ball is, ms after it leaves the boot. lies: how upright it lay there, of 16384.
