@@ -33,11 +33,12 @@ int k7_view_ok(const int32_t v[24]);
 
 /* sway 0: fixed. 1: rides the waves with the view's heel. 2: the same, sails shaking.
  * 4: a vessel under way that stands level; pitch is her speed in mm/s, and the one that looms largest leaves a wake.
- * The LAST draw of a frame is its ship. 3: attached to the ship; position and angles
+ * The LAST draw of a frame is its ship. If it is 1 with 1 in its high half, the flags in it stream as the wind felt aboard takes them. 3: attached to the ship; position and angles
  * are in the ship's own axes, so crew and gear move with the deck.
  * 5: a sail on its way up or down, in the axes of the ship, swung by y millidegrees about a mast at x: pitch is how far its head is below its hoisted place, mm; roll its
  * foot * 200 + its head, decimetres; heading how far it goes aft for each metre up, mm. What is at the foot stays where it is.
  * A sail with a gaff has z too: the slope of its gaff when it is up * 1024 + how much less it slopes now, thousandths.
+ * The high half of its sway, if it is not 0, is 1 + 1024 - the side it is set on: 1024 as its pack has it, -1024 the same sail seen in a glass, on the other side of the ship.
  * 6: a taut line aboard, from x,y,z to heading,pitch,roll, both in mm in the ship's axes. Its pack is the unit strand.
  * 7: smoke or thrown water, drawn last and seen through (shaders/smoke.vert). x,y,z,heading is where the ship lay when it was made, and pitch how long
  * ago that was, hundredths of a second. Its pack is small squares, one to a puff, whose colour says which puff and when it begins. It throws no shadow.

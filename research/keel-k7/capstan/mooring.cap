@@ -36,6 +36,8 @@ int tail_z(int i){if(i==0){return 700;}if(i==1){return 790;}return 1400;}
 int face_to(int x,int z,int to_x,int to_z){int ahead=x-to_x;int side=z-to_z;int a=turned_to(m_abs(side),m_max(m_abs(ahead),1))*3600/4096;if(ahead<0){a=1800-a;}if(side<0){a=-a;}return (a+3600)%3600;}
 void by_the_rail(Voyage v,Hand h,int t,int i,int kind){int x=rail_x(i);int z=rail_z(i);int f=2700;if(kind==LINE){f=face_to(x,z,mooring_x(i),m_abs(v.rail[i*3+2]));}task(h,t,x,-z,f,kind,0);}
 void by_the_post(Voyage v,Hand h,int t,int i,int kind){int k=post_of(i);int x=tail_x(i);int z=tail_z(i);task(h,t,x,-z,face_to(x,z,post_x(k),post_z(v.hull,k)),kind,0);}
+// At the after post on either side, 1 to port, with what is made fast there: the mainsheet, when she gybes. hoist.cap draws it from its horse.
+export void at_the_quarter(Voyage v,Hand h,int t,int side){int f=face_to(tail_x(3),tail_z(3),post_x(1),post_z(v.hull,1));if(side<0){f=(3600-f)%3600;}task(h,t,tail_x(3),-tail_z(3)*side,f,FAST,0);}
 void sends(Voyage v,Hand h,int b,int i){by_the_rail(v,h,b+thrown_at(i)-50,i,STAND);by_the_rail(v,h,b+thrown_at(i)-19,i,THROW);by_the_rail(v,h,b+thrown_at(i)+10,i,LINE);by_the_rail(v,h,b+tight_at(i)+12,i,STAND);}
 void tails(Voyage v,Hand h,int b,int i){int first=30;if(i==1){first=120;if(b==v.berth_at){first=94;task(h,b+thrown_at(i)-124,-4640,-1000,2700,STAND,0);task(h,b+thrown_at(i)-114,-5950,-960,2700,STAND,0);}}by_the_post(v,h,b+thrown_at(i)-first,i,STAND);by_the_post(v,h,b+thrown_at(i)+5,i,LINE);by_the_post(v,h,b+tight_at(i)+5,i,FAST);by_the_post(v,h,b+made_at(i),i,STAND);}
 void brings_in(Voyage v,Hand h,int off,int i){by_the_rail(v,h,off-84,i,STAND);by_the_rail(v,h,off-25,i,LINE);by_the_rail(v,h,off+HOME+3,i,STAND);}

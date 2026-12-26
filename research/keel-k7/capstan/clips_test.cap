@@ -10,7 +10,7 @@ P3 part_way(P3 p,Rise r){
     if(r.droop>0){int now=r.steep-r.droop;int a=m_isqrt((1000000+r.steep*r.steep)*100);int b=m_isqrt((1000000+now*now)*100);q.y-=r.droop*run/1000*k/1000;q.x+=(p.x-r.pivot-r.slope*p.y/1000)*(a-b)/b*k/1000;q.z+=p.z*(a-b)/b*k/1000;}
     q.x-=r.slope*r.down/1000*k/1000;q.y-=r.down*k/1000;return q;
 }
-P3 swung(P3 p,Rise r){int a=r.swing*4096/360000;int u=r.pivot;if(r.steep>0){u+=r.slope*p.y/1000;}int x=p.x-u;return p3(u+(x*m_cos(a)-p.z*m_sin(a))/16384,p.y,(p.z*m_cos(a)+x*m_sin(a))/16384);}
+P3 swung(P3 p,Rise r){int a=r.swing*4096/360000;int u=r.pivot;if(r.steep>0){u+=r.slope*p.y/1000;}int x=p.x-u;return p3(u+(x*m_cos(a)-p.z*m_sin(a))/16384,p.y,(p.z*m_cos(a)+x*m_sin(a))/16384*r.side/1024);}
 Soup risen(Soup s,Rise r,int turn){
     Soup o=soup();for(int i=0;i<s.t.len();i+=18){for(int j=0;j<18;j+=1){o.t.push(s.t[i+j]);}for(int c=0;c<3;c+=1){int k=i+3+c*5;P3 p=part_way(p3(s.t[k],s.t[k+1],s.t[k+2]),r);Rise w=r;w.swing=r.swing*turn;p=swung(p,w);o.t[k]=p.x;o.t[k+1]=p.y;o.t[k+2]=p.z;}}return o;
 }
@@ -31,5 +31,14 @@ int main(){
                 Rise r=rise(v,i,0);bool part=h>0&&h<1000;if(!part&&!(h==1000&&i==MAINSAIL&&(was[i]<0||(reef_low(v,0)>0&&now<0&&t%50==0)))){continue;}if(part&&m_abs(h-was[i])<25){continue;}
                 was[i]=h;int n=told($"part {i} at {h}, reef {now}, tick {t}",risen(up,r,1),rig,true);looks+=1;most=m_max(most,n);bad+=n;}
             println($"hoist {i} {looks} {most}");}}
+    if(!only||a[0]=="gybe"){
+        // The day she gybes: every sail and both yards, all the while that any of them moves from one side to the other; and as they come in from there.
+        Voyage v=voyage_in(CUP_DAY);if(!gybed_at_all(v)){println("CLIP she never gybes");bad+=1;}
+        for(int i=STILL;i<=HIGHSAIL;i+=1){int looks=0;int most=0;int of=-1;Soup up=soup();int was_=-1;
+            for(int t=v.gybe_at;t<v.hand_at+800;t+=10){
+                v.time=t;int h=0;if(i>STILL){h=hoisted(v,i,0);}Rise r=rise(v,i,0);if(h==0){r.down=0;r.droop=0;if(i>TOPSAIL){continue;}}int now=(r.swing+400000)*4+r.side*7+h;if(now==was_){continue;}was_=now;
+                int want=i;if(h>0){want+=HOISTS;}if(want!=of){of=want;up=enterprize_parts(1,1,6,want).canvas;}
+                int n=told($"part {i} at {h}, side {r.side}, tick {t}",risen(up,r,1),rig,true);looks+=1;most=m_max(most,n);bad+=n;}
+            println($"gybe {i} {looks} {most}");}}
     println($"total {bad}");if(bad>0){return 1;}println("PASS: nothing of hers goes through anything of hers");return 0;
 }

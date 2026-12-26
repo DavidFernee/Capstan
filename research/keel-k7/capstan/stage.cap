@@ -63,10 +63,11 @@ void the_party(Voyage v,Stage s,int now){
 }
 // While sails go up or come down each is drawn by itself, and the lines that hold them.
 export void line_aboard(Stage s,P3 a,P3 b){draw_(s,17,b.x,b.y,b.z,a.x,6,a.y,a.z);}
-bool under_way_(Voyage v,int c){if(cast_off(v,c)>0){return true;}int up=0;int down=0;for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,c);if(h<1000){down+=1;}if(h>0){up+=1;}}return up>0&&down>0;}
+bool under_way_(Voyage v,int c){if(cast_off(v,c)>0||gybed(v)){return true;}int up=0;int down=0;for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,c);if(h<1000){down+=1;}if(h>0){up+=1;}}return up>0&&down>0;}
+int on_side(Rise r){if(r.side==1024){return 5;}return 5+((1025-r.side)<<16);}
 void canvas(Stage s,Voyage v,int c){
-    draw_(s,FIRST_PART+STILL,0,0,0,0,3,0,0);
-    for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,c);if(h==0){int off=cast_off(v,c);int p=FIRST_PART+i;if(i==TOPSAIL&&off>0){p=6+off;}draw_(s,p,0,0,0,0,3,0,0);continue;}Rise r=rise(v,i,c);int p=FIRST_PART+HOISTS+i;if(i==MAINSAIL&&reef_tied(v)>=0){p=REEF_PACK+reef_tied(v);}draw_(s,p,r.pivot,r.swing,r.steep*1024+r.droop,r.slope,5,r.down,r.foot*200+r.head);}
+    Rise b=rise(v,STILL,c);bool same=b.swing==0&&b.side==1024;if(same){draw_(s,FIRST_PART+STILL,0,0,0,0,3,0,0);}else{draw_(s,FIRST_PART+STILL,b.pivot,b.swing,0,0,on_side(b),0,0);}
+    for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,c);if(h==0){int off=cast_off(v,c);int p=FIRST_PART+i;if(i==TOPSAIL&&off>0){p=6+off;}if(i==TOPSAIL&&!same){draw_(s,p,b.pivot,b.swing,0,0,on_side(b),0,0);}else{draw_(s,p,0,0,0,0,3,0,0);}continue;}Rise r=rise(v,i,c);int p=FIRST_PART+HOISTS+i;if(i==MAINSAIL&&reef_tied(v)>=0){p=REEF_PACK+reef_tied(v);}draw_(s,p,r.pivot,r.swing,r.steep*1024+r.droop,r.slope,on_side(r),r.down,r.foot*200+r.head);}
     List<P3> l=new List<P3>();int n=lines_of(v,l,c);for(int i=0;i<n;i+=1){line_aboard(s,l[i*2],l[i*2+1]);}
 }
 // When she is abeam, in ticks, or nearly: the cameras go by it.
@@ -134,7 +135,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     int thrown=plunge(v,c);if(thrown>=0){draw_(s,39+m_min(thrown*10/75,11),0,0,0,0,3,0,0);}
     draw_(s,14,8730,0,0,-v.tiller,3,0,0);
     int st=sail_stage(v);int p=6+st;if(st>=7){p=26+st;}if(st==6&&voyage_read(v,6)==2){p=13;}int yaw=(fine/10+90000)%360000;
-    if(!under_way_(v,c)){draw_(s,p,s.x,0,s.z,yaw,1,0,0);}else{canvas(s,v,c);}draw_(s,5,s.x,0,s.z,yaw,1,0,0);
+    if(!under_way_(v,c)){draw_(s,p,s.x,0,s.z,yaw,1,0,0);}else{canvas(s,v,c);}draw_(s,5,s.x,0,s.z,yaw,1+65536,0,0);
     s.f[24]=s.draws;s.f[793]=s.poses;
 }
 export int stage_read(Stage s,int i){return s.f[i];}

@@ -1,4 +1,5 @@
 centroid in vec3 vP,vN;centroid in vec2 vT;flat in vec3 vC;flat in int vM;in float vCov;centroid in vec3 vL;centroid in float vArm;centroid in vec3 vK;
+uniform float uWay; // below nothing: seen in a glass, so that what turns left turns right
 uniform int uPass;out vec4 o;
 uniform sampler2D uSky;uniform sampler2DShadow uShadow,uShadow2;uniform sampler2D uAO,uDepth;
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
@@ -154,7 +155,7 @@ void main(){
     if(vM==5||vM==13||vM==19||vM==21||vM==26||vM==27)discard;o=vec4(vC.rgb*.004,1.);return;} // but a hairline between two planks must show the dark inside, not the sky
   if(uPass==1&&vP.y<-.05)discard;
   vec3 V=normalize(uEye.xyz-vP);if(uPass==1)V=normalize(vec3(uEye.x,-uEye.y,uEye.z)-vP);
-  bool front=gl_FrontFacing;if(uPass==1)front=!front;
+  bool front=gl_FrontFacing;if(uPass==1)front=!front;if(uWay<0.)front=!front;
   vec3 N=normalize(vN);if(!front)N=-N;
   vec3 L=uSun.xyz;vec3 alb=lin(vC);vec4 fin=FINISH[vM]*.001,det=DETAIL[vM]*.001;float rough=fin.x,spec=fin.y,trans=fin.z,metal=fin.w,cavity=1.; // what Capstan says of this material
   float dist=length(uEye.xyz-vP);

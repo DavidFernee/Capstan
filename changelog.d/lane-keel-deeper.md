@@ -31,3 +31,4 @@
 - Research prototype (`research/keel-k7/`): the crew are made again from the newest of Keel's people, and their eyelashes go with their eyelids.
 - Research prototype (`research/keel-k7/`): the page of *Enterprize*'s voyage opens at once on pictures of her that a finger turns, while she herself is fetched
   behind them (`tools/round_pictures.py`), and says what is not right yet.
+- Research prototype (`research/keel-k7/`): *Enterprize* gybes when the wind crosses her stern (Cup morning), and her flags stream with the wind felt aboard.

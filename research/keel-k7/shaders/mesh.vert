@@ -2,7 +2,7 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec2 aOct;
 layout(location=2) in vec2 aUV;
 layout(location=3) in vec4 aCol;
-uniform mat4 uModel;uniform float uLuff,uSpan;uniform vec4 uDrop;uniform vec3 uGaff;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[15];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
+uniform mat4 uModel;uniform float uLuff,uSpan;uniform vec4 uDrop;uniform vec3 uGaff;uniform bool uSkin;uniform vec3 uApp;uniform float uWay;uniform mat4 uBone[15];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
 centroid out vec3 vP,vN;centroid out vec2 vT;flat out vec3 vC;flat out int vM;centroid out vec3 vK;out float vCov;centroid out vec3 vL;centroid out float vArm;
 invariant gl_Position; // the colour pass must land exactly on the depth laid down before it
 uniform float uFace[15]; // the last two: how far each hand has closed. Before them, corners of the mouth, jaw, brows lifted, brows knit, eyes narrowed, lips gathered, jaw clenched, sneer on either side, lids wide, lips pressed, inner brows lifted
@@ -106,6 +106,9 @@ void main(){
   }else if(m==29){ // a hard sail hardly stirs: a slow breath, and a quiver along the leech
     float u=aUV.x,v=aUV.y;p+=n*(.030*u*(1.-u)*4.*sin(t*.9+v*3.)+.012*pow(u,6.)*sin(t*13.+v*31.));
   }else if(m==4){
+    if(uWay>.5){ // Enterprize's own three, built streaming one way: turned about their halyards to go down the wind that is felt aboard, but never through the mast they fly from
+      bool low=int(aCol.b*255.+.5)==4;float hz=low?.33:0.,far=(p.z-hz)/.925;vec2 h=vec2(p.x-far*.38,hz),d=(transpose(mat3(uModel))*uApp).xz,no=vec2(low?-1.:1.,0.);
+      float off=atan(no.x*d.y,no.x*d.x),a=abs(off);a=max(a,.55*smoothstep(0.,.035,a));off=off<0.?-a:a;d=no.x*vec2(cos(off),sin(off));p.xz=h+d*far;n=vec3(-d.y,0.,d.x);}
     float u=aUV.x,v=aUV.y;float w=6.8*u-t*7.5+v*1.3;float g=u*(1.05-.25*u);
     p+=n*.17*g*sin(w)+vec3(0,1,0)*.05*g*sin(w*.5+1.);
     vec3 T=normalize(cross(n,vec3(0,1,0)));float s=dot(T,vec3(1,0,0))>0.?1.:-1.;
