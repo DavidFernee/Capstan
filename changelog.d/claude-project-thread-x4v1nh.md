@@ -23,8 +23,10 @@
   and asking the policy again (CWE-367). A `linear struct` is lowered to a linear record, whose
   values the validator proves are released exactly once (CWE-772, CWE-1341, CWE-672). The compiler
   itself lowers whole: run in the evaluator it writes, byte for byte, the C that the built
-  compiler writes for the programs tested (`make ccam-compiler`, step 2.13). C source text there
-  is made only by one pinned module, of whole C tokens (CWE-94), and only that one program, pinned
-  by its digest, may treat a number computed from input as its own. In a C build, text that
-  `stdout_write()` wrote no longer comes out before what `print()` wrote earlier. No production
-  program uses CCAM yet: the native compiler does not go through CCAM until step 3.
+  compiler writes for the programs tested, and the same native program (`make ccam-compiler`, step
+  2.13). The evaluator no longer measures the whole heap at every allocation unless it is asked
+  for the peak. C source text there is made only by one pinned module, of whole C tokens (CWE-94),
+  and only that one program, pinned by its digest, may treat a number computed from input as its
+  own. In a C build, text that `stdout_write()` wrote no longer comes out before what `print()`
+  wrote earlier. No production program uses CCAM yet: the native compiler does not go through CCAM
+  until step 3.

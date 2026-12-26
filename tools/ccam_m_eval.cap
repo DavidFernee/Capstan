@@ -60,11 +60,15 @@
 //     build/ccam_modules.cap build/ccam_pins.cap tools/ccam_m_eval.cap
 
 const int M_EVAL_MAX_STEPS = 10000000;
+// The compiler takes 5 million steps for a program of 40 lines, and 600 million to write native code for one line.
+const int M_EVAL_COMPILER_STEPS = 1000000000000;
 // Enough for the deepest program of tests/accept (functions.cap, 100,000 calls); an endless recursion
 // still stops soon.
 const int M_EVAL_MAX_DEPTH = 200000;
 // The evaluator's largest heap guarantee (2^31 abstract bytes).
 const int M_EVAL_HEAP = 2147483648;
+// What is allocated between collections, in abstract bytes: 64 MiB, or as much as is kept.
+const int M_EVAL_GROWN = 67108864;
 const int M_EVAL_MAX_STDIN = 16777216;
 
 int main() {
@@ -158,7 +162,12 @@ int main() {
     CCAMMValidation valid = ccam_m_validate(lowered.program);
     CCAMMValidated? checked = valid.validated;
     if (let v = checked) {
-        CCAMMConfig config = ccam_m_config(M_EVAL_MAX_STEPS, M_EVAL_MAX_DEPTH, M_EVAL_HEAP);
+        int steps = M_EVAL_MAX_STEPS;
+        if (compiler) { steps = M_EVAL_COMPILER_STEPS; }
+        CCAMMConfig config = ccam_m_config(steps, M_EVAL_MAX_DEPTH, M_EVAL_HEAP);
+        // Nothing here asks for the peak, and measuring it at every allocation made the compiler 20 times slower.
+        config.measure_peak = false;
+        config.collect_grown = M_EVAL_GROWN;
         if (m_eval_has(lowered.program, "stdin")) {
             if (let data = read_bytes(M_EVAL_MAX_STDIN)) { input.stdin = m_eval_bytes(data); }
             if (let more = read_bytes(1)) {

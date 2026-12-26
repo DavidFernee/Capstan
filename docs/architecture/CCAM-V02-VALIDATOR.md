@@ -374,6 +374,10 @@ run begins with, whose files are asked for as they are needed.
   (2^31 for arrays and concatenations) are always met before an allocation could fit in G; this
   is why no trap is needed for a concatenation longer than 2^31, which the profile does not
   name (Q-B1). The largest reachable size after any allocation is kept as `peak_reachable`.
+- **Measuring less often.** With `measure_peak` off, the machine keeps an upper bound of the reachable size: what the
+  last measurement found, and all that was allocated since. What is reachable grows by nothing else, so an allocation
+  that fits by the bound fits, and only one that does not is measured. The same allocations trap, after the same steps
+  (`verification/ccam_m_envelope_tests.cap`), and there is no `peak_reachable`. The driver runs so.
 - **Observable behaviour** (§8, §10) is the trace of effects (`print`, `write` and
   `flush`, each on standard output or standard error, with their bytes) and the outcome (`Halt`, `HaltVoid`, `Exit`, or `Trap` with code,
   function, instruction index and detail: the reason of an explicit trap, the diagnostic index
@@ -389,6 +393,9 @@ run begins with, whose files are asked for as they are needed.
   collection off, before every allocation and before every third, and require the same trace,
   outcome, step count and peak reachable size: collection is unobservable, including where the
   envelope traps.
+- **Collecting for long runs.** With `measure_peak` off and `collect_grown = k > 0`, the evaluator collects once what was
+  allocated since the last collection is k abstract bytes and no less than that one left, so that collecting costs no
+  more than a share of the run. It wipes as above and logs nothing. The driver runs so.
 - **The wiping log is self-attesting** (review, LOW): the evaluator zeroes a byte string and then
   records that it holds only zeros, so the log shows the reference collector does what §11
   obligation 4 asks of a native one; it is not evidence about any native collector, whose wiping

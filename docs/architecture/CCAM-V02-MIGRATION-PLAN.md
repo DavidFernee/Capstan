@@ -623,9 +623,21 @@ the pins of a second validator (`tools/privileged_table.py --ccam-program-pin`),
 - **Registers.** The longest functions of the compiler would need more than the 4,096 registers that a function may
   have. In the pinned program alone, a register that no later statement reads is used again for the same type.
 - **Seachest's files** are the modules `seachest:<file>`, each declaration exported unless it is `private`.
-- **Still to come in 2.13:** the native code generator (`capstanc native`) in the evaluator, which did not finish in
-  its step limit or in several minutes on the smallest program; the corpus beyond these six programs; the
-  compiler compiling itself; and the comparison of CI's cost.
+
+**Step 2.13, second part (26 December 2026): the native code generator, and the corpus.** Run in the evaluator, `capstanc
+native` writes the same x86-64 program as the built compiler, byte for byte (455,912 bytes for a program of one line,
+since the runtime is compiled with it): 584 million steps, 100 seconds and 5 GiB.
+- **What made it possible.** The evaluator measured all that is reachable at every allocation, to know the peak. The
+  driver no longer asks for the peak, so the machine measures only when an upper bound does not fit in the guarantee
+  (`CCAM-V02-VALIDATOR.md` section 3a), and it reclaims what the program dropped (section 3b). A program of 40 lines
+  compiles in 7 seconds, not 40, of which 5 go to lowering and validating the compiler.
+- **The corpus.** The compiler in the evaluator gives the built one's status, messages and C, byte for byte, for 375 programs:
+  every one of `tests/accept` and `tests/runtime` that is one file, and every twelfth of `tests/reject`. The longest,
+  `long_chains.cap`, takes 3 billion steps. CI compares ten of them, and one native program
+  (`CCAM_M_COMPILER_ALL=1` compares them all).
+- **Found on the way:** the evaluator gave a checked or converted string (`validate_ident`, `bytes_of_text` and the like)
+  the same bytes as the string it was made of, so reclaiming one of them wiped the other. Each now has its own.
+- **Still to come in 2.13:** the compiler compiling itself, and the comparison of CI's cost.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

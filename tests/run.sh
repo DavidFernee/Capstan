@@ -912,6 +912,11 @@ if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_output_tests.
 else
   bad "CCAM v0.2-M standard output, JSON and URLs (sink types S1, S2; G2-6)" "$out"
 fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_envelope_tests.cap" 2>&1)"; then
+  ok "v0.2-M heap envelope measured only when it must be (M-ENV-01): the same allocation traps at every guarantee"
+else
+  bad "CCAM v0.2-M heap envelope measured only when it must be (M-ENV-01)" "$out"
+fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_bits_tests.cap" 2>&1)"; then
   ok "v0.2-M bit operations and wrapping arithmetic (amendment 1, G2-1): values and traps against Python's integers"
 else

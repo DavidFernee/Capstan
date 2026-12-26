@@ -117,6 +117,13 @@ export struct CCAMMConfig {
     int heap_guarantee;
     // 0: never collect; k > 0: collect before every k-th allocation (1: before every one).
     int collect_every;
+    // Whether the largest reachable size is wanted, which means measuring what is reachable at every allocation.
+    // Without it the machine measures only when an upper bound of the size does not fit in G, and is otherwise the same.
+    bool measure_peak;
+    // 0: never; k > 0, where the peak is not measured: collect when what was allocated since the last collection is k
+    // abstract bytes, and no less than what that one left. Such a collection is not logged, for the log would outgrow
+    // what is reclaimed.
+    int collect_grown;
 }
 
 // One reclaimed object, as the reference collector logged it.
@@ -183,6 +190,13 @@ export opaque struct CCAMMMachine {
     List<CCAMMEvent> trace;
     // The largest reachable size seen after any allocation, for charge comparison.
     int peak_reachable;
+    // If the config does not ask for that: no less than what is reachable, or -1 before the first measurement. What is
+    // reachable grows only by what is allocated, so this is what the last measurement found and all allocated since.
+    int reachable_bound;
+    // What was reachable after the last collection for collect_grown, and what stands in the heap for the reclaimed.
+    int reachable_kept;
+    int allocated_since;
+    CCAMMObject gone;
     // Marking at an allocation (ccam_m_admit_size): object i is marked when mark[i] == epoch,
     // so no per-allocation array the size of the heap is built or cleared.
     List<int> mark;
@@ -213,7 +227,7 @@ export CCAMMInput ccam_m_input() {
 
 export CCAMMConfig ccam_m_config(int max_steps, int max_depth, int heap_guarantee) {
     return new CCAMMConfig{
-        max_steps: max_steps, max_depth: max_depth, heap_guarantee: heap_guarantee, collect_every: 0
+        max_steps: max_steps, max_depth: max_depth, heap_guarantee: heap_guarantee, collect_every: 0, measure_peak: true, collect_grown: 0
     };
 }
 
@@ -223,7 +237,6 @@ CCAMMValue ccam_m_vint(int i) { return ccam_m_v(CCAM_M_V_INT, i, false); }
 CCAMMValue ccam_m_vbool(bool b) { return ccam_m_v(CCAM_M_V_BOOL, 0, b); }
 CCAMMValue ccam_m_vref(int o) { return ccam_m_v(CCAM_M_V_REF, o, false); }
 CCAMMValue ccam_m_vnone() { return ccam_m_v(CCAM_M_V_NONE, 0, false); }
-CCAMMValue ccam_m_vcopy(CCAMMValue v) { return ccam_m_v(v.kind, v.i, v.b); }
 
 List<List<int>> ccam_m_copy_bytes_list(List<List<int>> s) {
     List<List<int>> r = new List<List<int>>();
@@ -250,6 +263,7 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
         return ccam_m_machine_error("invalid_heap_guarantee");
     }
     if (config.collect_every < 0) { return ccam_m_machine_error("invalid_collect_every"); }
+    if (config.collect_grown < 0) { return ccam_m_machine_error("invalid_collect_grown"); }
     if (input.env_names.len() != input.env_values.len()) { return ccam_m_machine_error("invalid_input"); }
     for (int i = 0; i < input.args.len(); i += 1) {
         if (!ccam_m_all_bytes(input.args[i])) { return ccam_m_machine_error("invalid_input"); }
@@ -278,12 +292,12 @@ CCAMMMachineResult ccam_m_machine_of(CCAMMValidated v, CCAMMConfig config, CCAMM
     CCAMMMachine m = new CCAMMMachine{
         program: p, config: new CCAMMConfig{
         max_steps: config.max_steps, max_depth: config.max_depth,
-        heap_guarantee: config.heap_guarantee, collect_every: config.collect_every
+        heap_guarantee: config.heap_guarantee, collect_every: config.collect_every, measure_peak: config.measure_peak, collect_grown: config.collect_grown
         },
         globals_obj: -1, in_init: false, stdin_pos: 0, files: files, environments: new List<CCAMMEnvironment>(), outputs: new List<bool>(), waiting: false,
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
-        peak_reachable: 0, mark: new List<int>(), epoch: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
+        peak_reachable: 0, reachable_bound: -1, reachable_kept: 0, allocated_since: 0, gone: ccam_m_no_object(), mark: new List<int>(), epoch: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
     };
     if (p.globals >= 0) {
         // §5a: the globals record exists, every field uninitialised, before anything runs; the
@@ -324,8 +338,8 @@ CCAMMMachineResult ccam_m_machine_error(string e) {
 }
 
 CCAMMFrame ccam_m_new_frame(CCAMMRFunction f, int index) {
-    List<CCAMMValue> regs = new List<CCAMMValue>();
-    for (int i = 0; i < f.types.len(); i += 1) { regs.push(ccam_m_uninit()); }
+    // One value stands in every register, since no value is ever changed (ccam_m_put).
+    List<CCAMMValue> regs = new List<CCAMMValue>(f.types.len(), ccam_m_uninit());
     return new CCAMMFrame{function: index, pc: 0, regs: regs, ret_dst: -1, has_ret_dst: false};
 }
 
@@ -365,11 +379,8 @@ bool ccam_m_readable(CCAMMMachine m, int r) {
 
 CCAMMValue ccam_m_get(CCAMMMachine m, int r) { return ccam_m_top(m).regs[r]; }
 
-void ccam_m_set(CCAMMMachine m, int r, CCAMMValue v) { ccam_m_top(m).regs[r] = ccam_m_vcopy(v); }
-
-// ccam_m_set for a value just made by ccam_m_vint, ccam_m_vbool, ccam_m_vref or ccam_m_vnone,
-// which nothing else holds: it is stored as it is instead of copied a second time (step 2.2).
-// No value is ever changed after it is made, so a copy and the value are indistinguishable.
+// No value is ever changed after it is made, so registers and cells share values: a copy and the value are
+// indistinguishable.
 void ccam_m_put(CCAMMMachine m, int r, CCAMMValue v) { ccam_m_top(m).regs[r] = v; }
 
 // Reads every register in rs, left to right; the first unreadable one traps.
@@ -514,7 +525,19 @@ bool ccam_m_admit(CCAMMMachine m, int dst, int size, List<int> held) {
     if (m.config.collect_every > 0 && m.allocations % m.config.collect_every == 0) { ccam_m_collect(m); }
     m.allocations += 1;
     if (size > m.config.heap_guarantee) { return ccam_m_fault(m, "heap_exhausted"); }
+    bool grown = m.config.collect_grown > 0 && !m.config.measure_peak && m.allocated_since >= m.config.collect_grown && m.allocated_since >= m.reachable_kept;
+    if (grown) { ccam_m_collect(m); }
+    m.allocated_since += size;
+    if (!m.config.measure_peak && !grown && m.reachable_bound >= 0 && m.reachable_bound + size <= m.config.heap_guarantee) {
+        m.reachable_bound += size;
+        return true;
+    }
     int after = ccam_m_admit_size(m, dst, held) + size;
+    m.reachable_bound = after;
+    if (grown) {
+        m.reachable_kept = after;
+        m.allocated_since = 0;
+    }
     if (after > m.config.heap_guarantee) { return ccam_m_fault(m, "heap_exhausted"); }
     if (after > m.peak_reachable) { m.peak_reachable = after; }
     return true;
@@ -531,6 +554,10 @@ export void ccam_m_collect(CCAMMMachine m) {
             for (int k = 0; k < o.bytes.len(); k += 1) {
                 if (o.bytes[k] != 0) { wiped = false; }
             }
+            if (m.config.collect_grown > 0 && !m.config.measure_peak) {
+                m.heap[i] = m.gone;
+                continue;
+            }
             m.reclaimed.push(new CCAMMReclaim{
                 object: i, kind: o.kind, label: o.label, length: o.bytes.len(), wiped: wiped
                 });
@@ -540,6 +567,12 @@ export void ccam_m_collect(CCAMMMachine m) {
             o.init = new List<bool>();
         }
     }
+}
+
+CCAMMObject ccam_m_no_object() {
+    return new CCAMMObject{
+        live: false, kind: 0, desc: -1, label: 0, cells: new List<CCAMMValue>(), init: new List<bool>(), bytes: new List<int>()
+    };
 }
 
 int ccam_m_alloc(CCAMMMachine m, int kind, int desc, int label) {
@@ -777,7 +810,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
     }
     if (op == CCAM_M_OP_MOVE) {
         if (!ccam_m_readable(m, g[1])) { return false; }
-        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        ccam_m_put(m, g[0], ccam_m_get(m, g[1]));
         return true;
     }
     if (op == CCAM_M_OP_ADD_I || op == CCAM_M_OP_SUB_I || op == CCAM_M_OP_MUL_I || op == CCAM_M_OP_DIV_I || op == CCAM_M_OP_REM_I ||
@@ -824,7 +857,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         if (!ccam_m_admit(m, g[0], ccam_m_size_of_new(CCAM_M_OBJ_RECORD, ins.args.len()), ins.args)) { return false; }
         int o = ccam_m_alloc(m, CCAM_M_OBJ_RECORD, ccam_m_rtype(m, g[0]).desc, 0);
         for (int a = 0; a < ins.args.len(); a += 1) {
-            m.heap[o].cells.push(ccam_m_vcopy(ccam_m_get(m, ins.args[a])));
+            m.heap[o].cells.push(ccam_m_get(m, ins.args[a]));
             m.heap[o].init.push(true);
         }
         ccam_m_put(m, g[0], ccam_m_vref(o));
@@ -835,14 +868,14 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_RECORD);
         if (o < 0) { return false; }
         if (!m.heap[o].init[ins.imm]) { return ccam_m_fault(m, "uninitialised_field"); }
-        ccam_m_set(m, g[0], m.heap[o].cells[ins.imm]);
+        ccam_m_put(m, g[0], m.heap[o].cells[ins.imm]);
         return true;
     }
     if (op == CCAM_M_OP_SET_FIELD) {
         if (!ccam_m_readable(m, g[0]) || !ccam_m_readable(m, g[1])) { return false; }
         int o = ccam_m_obj(m, g[0], CCAM_M_OBJ_RECORD);
         if (o < 0) { return false; }
-        m.heap[o].cells[ins.imm] = ccam_m_vcopy(ccam_m_get(m, g[1]));
+        m.heap[o].cells[ins.imm] = ccam_m_get(m, g[1]);
         m.heap[o].init[ins.imm] = true;
         return true;
     }
@@ -855,7 +888,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         int o = ccam_m_alloc(m, CCAM_M_OBJ_ARRAY, ccam_m_rtype(m, g[0]).desc, 0);
         CCAMMValue init = ccam_m_get(m, g[2]);
         for (int k = 0; k < len; k += 1) {
-            m.heap[o].cells.push(ccam_m_vcopy(init));
+            m.heap[o].cells.push(init);
             m.heap[o].init.push(true);
         }
         ccam_m_put(m, g[0], ccam_m_vref(o));
@@ -875,7 +908,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         int i = ccam_m_get(m, g[2]).i;
         if (i < 0 || i >= m.heap[o].cells.len()) { return ccam_m_fault(m, "index_out_of_bounds"); }
         if (!m.heap[o].init[i]) { return ccam_m_fault(m, "uninitialised_field"); }
-        ccam_m_set(m, g[0], m.heap[o].cells[i]);
+        ccam_m_put(m, g[0], m.heap[o].cells[i]);
         return true;
     }
     if (op == CCAM_M_OP_ARRAY_SET) {
@@ -884,7 +917,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         if (o < 0) { return false; }
         int i = ccam_m_get(m, g[1]).i;
         if (i < 0 || i >= m.heap[o].cells.len()) { return ccam_m_fault(m, "index_out_of_bounds"); }
-        m.heap[o].cells[i] = ccam_m_vcopy(ccam_m_get(m, g[2]));
+        m.heap[o].cells[i] = ccam_m_get(m, g[2]);
         m.heap[o].init[i] = true;
         return true;
     }
@@ -982,7 +1015,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         if (ccam_m_get(m, g[1]).kind == CCAM_M_V_NONE) { return ccam_m_fault(m, "none_unwrapped"); }
         int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_BOX);
         if (o < 0) { return false; }
-        ccam_m_set(m, g[0], m.heap[o].cells[0]);
+        ccam_m_put(m, g[0], m.heap[o].cells[0]);
         return true;
     }
     if (op == CCAM_M_OP_DESTROY) {
@@ -991,7 +1024,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
     }
     if (op == CCAM_M_OP_AS_GROUP) {
         if (!ccam_m_readable(m, g[1])) { return false; }
-        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        ccam_m_put(m, g[0], ccam_m_get(m, g[1]));
         return true;
     }
     if (op == CCAM_M_OP_MATCH_TAG) {
@@ -1001,7 +1034,7 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         string member = m.program.descs[m.heap[o].desc].name;
         for (int k = 0; k < ins.cases.len(); k += 1) {
             if (ins.cases[k] == member) {
-                ccam_m_set(m, ins.args[k], ccam_m_get(m, g[0]));
+                ccam_m_put(m, ins.args[k], ccam_m_get(m, g[0]));
                 f.pc = ins.targets[k];
                 return false;
             }
@@ -1012,31 +1045,31 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
     if (op == CCAM_M_OP_GET_GLOBAL) {
         CCAMMObject gl = m.heap[m.globals_obj];
         if (!gl.init[ins.imm]) { return ccam_m_fault(m, "uninitialised_field"); }
-        ccam_m_set(m, g[0], gl.cells[ins.imm]);
+        ccam_m_put(m, g[0], gl.cells[ins.imm]);
         return true;
     }
     if (op == CCAM_M_OP_INIT_GLOBAL) {
         if (!ccam_m_readable(m, g[0])) { return false; }
         CCAMMObject gl = m.heap[m.globals_obj];
         if (gl.init[ins.imm]) { return ccam_m_fault(m, "already_initialised"); }
-        gl.cells[ins.imm] = ccam_m_vcopy(ccam_m_get(m, g[0]));
+        gl.cells[ins.imm] = ccam_m_get(m, g[0]);
         gl.init[ins.imm] = true;
         return true;
     }
     if (op == CCAM_M_OP_SOME) {
         if (!ccam_m_readable(m, g[1])) { return false; }
-        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        ccam_m_put(m, g[0], ccam_m_get(m, g[1]));
         return true;
     }
     if (op == CCAM_M_OP_UNWRAP) {
         if (!ccam_m_readable(m, g[1])) { return false; }
         if (ccam_m_get(m, g[1]).kind == CCAM_M_V_NONE) { return ccam_m_fault(m, "none_unwrapped"); }
-        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        ccam_m_put(m, g[0], ccam_m_get(m, g[1]));
         return true;
     }
     if (op == CCAM_M_OP_BOX) {
         if (!ccam_m_readable(m, g[1])) { return false; }
-        return ccam_m_new_box(m, g[0], ccam_m_vcopy(ccam_m_get(m, g[1])), ccam_m_ints1(g[1]));
+        return ccam_m_new_box(m, g[0], ccam_m_get(m, g[1]), ccam_m_ints1(g[1]));
     }
     if (op == CCAM_M_OP_CONST_NONE) {
         ccam_m_put(m, g[0], ccam_m_vnone());
@@ -1129,7 +1162,8 @@ bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args)
         ccam_m_put(m, dst, ccam_m_vnone());
         return true;
     }
-    if (name == "bytes_of_text") { return ccam_m_new_bytes(m, dst, s); }
+    // A copy, for each string is wiped when it is reclaimed.
+    if (name == "bytes_of_text") { return ccam_m_new_bytes(m, dst, ccam_m_joined(s, new List<int>())); }
     if (name == "validate_ident" || name == "text_of_bytes" || ccam_m_intrinsic_of_path(name)) {
         bool valid = false;
         if (name == "text_of_bytes") { valid = ccam_m_is_text(s); }
@@ -1137,7 +1171,7 @@ bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args)
         if (name == "validate_path") { valid = ccam_m_is_path(s); }
         if (name == "validate_name") { valid = ccam_m_is_name(s, 0, s.len()); }
         if (name == "validate_url") { valid = ccam_m_is_url(s); }
-        if (valid) { return ccam_m_new_bytes(m, dst, s); }
+        if (valid) { return ccam_m_new_bytes(m, dst, ccam_m_joined(s, new List<int>())); }
         ccam_m_put(m, dst, ccam_m_vnone());
         return true;
     }
@@ -1204,7 +1238,7 @@ bool ccam_m_exec_array_copy(CCAMMMachine m, List<int> g) {
     List<CCAMMValue> tmp = new List<CCAMMValue>();
     List<bool> tinit = new List<bool>();
     for (int k = 0; k < count; k += 1) {
-        tmp.push(ccam_m_vcopy(m.heap[s].cells[sat + k]));
+        tmp.push(m.heap[s].cells[sat + k]);
         tinit.push(m.heap[s].init[sat + k]);
     }
     for (int k = 0; k < count; k += 1) {
@@ -1221,7 +1255,7 @@ bool ccam_m_exec_call(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInst
     int k = fn.callees[f.pc];
     CCAMMRFunction callee = m.program.functions[k];
     CCAMMFrame nf = ccam_m_new_frame(callee, k);
-    for (int a = 0; a < ins.args.len(); a += 1) { nf.regs[a] = ccam_m_vcopy(f.regs[ins.args[a]]); }
+    for (int a = 0; a < ins.args.len(); a += 1) { nf.regs[a] = f.regs[ins.args[a]]; }
     nf.has_ret_dst = ins.has_dst;
     if (ins.has_dst) { nf.ret_dst = ins.regs[0]; }
     f.pc += 1;
@@ -1235,7 +1269,7 @@ bool ccam_m_exec_ret(CCAMMMachine m, CCAMMFrame f, CCAMMInstr ins, bool value) {
     CCAMMValue v = ccam_m_uninit();
     if (value) {
         if (!ccam_m_readable(m, ins.regs[0])) { return false; }
-        v = ccam_m_vcopy(ccam_m_get(m, ins.regs[0]));
+        v = ccam_m_get(m, ins.regs[0]);
     }
     if (m.depth == 1 && m.in_init) {
         // The init function returned: the entry starts, with the globals in place.
@@ -1654,7 +1688,10 @@ export bool ccam_m_halted(CCAMMMachine m) { return m.halted; }
 
 export int ccam_m_steps(CCAMMMachine m) { return m.steps; }
 
-export int ccam_m_peak_reachable(CCAMMMachine m) { return m.peak_reachable; }
+export int ccam_m_peak_reachable(CCAMMMachine m) {
+    if (!m.config.measure_peak) { return -1; }
+    return m.peak_reachable;
+}
 
 export int ccam_m_heap_objects(CCAMMMachine m) { return m.heap.len(); }
 

@@ -8,13 +8,18 @@ and builds the driver tools/ccam_m_eval.cap with that validator. This checks:
    UNMARKED_CEILING where a value computed from input becomes a plain number (`unmark`). Only a reviewed
    change raises the ceiling (docs/architecture/CCAM-V02-LABEL-STEP.md, section 6).
 2. Run in the evaluator, it does what the built compiler does with each of PROGRAMS and REFUSED: the same
-   status, the same output and the same C, byte for byte.
+   status, the same output and the same C, byte for byte; and for NATIVE the same x86-64 program, which its native code
+   generator writes from that source and from the runtime. With CCAM_M_COMPILER_ALL=1 it does so with every program of
+   tests/accept, tests/runtime and tests/reject that is one file (more than an hour on four cores).
 3. The exemption belongs to that program alone: a validator without the pin refuses it, and the validator with the pin
    refuses the compiler with one more function.
+
+A run holds 1.4 GiB, and one that writes native code 5 GiB.
 
 Run: python3 -I tests/test_ccam_m_compiler.py (after make ccam-compiler).
 """
 import concurrent.futures
+import glob
 import os
 import re
 import shutil
@@ -31,7 +36,9 @@ MIN_FUNCTIONS = 1400
 UNMARKED_CEILING = 31
 
 PROGRAMS = ["tests/accept/contextual_output_sinks.cap", "tests/accept/opaque_enum_match.cap", "tests/accept/closures.cap",
-            "tests/accept/bitwise.cap"]
+            "tests/accept/bitwise.cap", "tests/accept/choice_open.cap", "tests/accept/map_get_then_set.cap", "tests/accept/generics.cap",
+            "tests/accept/html_typed_url.cap", "tests/accept/json_text.cap", "tests/accept/run_args.cap"]
+NATIVE = 'int main() { println("hello"); return 0; }\n'
 REFUSED = [
     # Refused by the checker, and by the parser.
     "int f(Tainted s) { print(s); return 0; }\nint main() { return f(taint(\"x\")); }\n",
@@ -67,28 +74,31 @@ def run(command, cwd=ROOT):
 def compare(item):
     """What differs between the compiler in the evaluator and the built one on `program`, or ""."""
     src, top, number, program = item
+    name, make = "p.c", ["build"]
+    if os.path.basename(program) == "native.cap":
+        name, make = "p", ["native", "--rt", os.path.join(ROOT, "lib", "native", "rt.cap")]
     built = os.path.join(top, "built%d" % number)
     model = os.path.join(top, "model%d" % number)
     os.mkdir(built)
     os.mkdir(model)
-    status, output = run([CAPSTANC, "build", "-o", os.path.join(built, "p.c"), program])
-    got_status, got = run([DRIVER] + src + ["--", "build", "-o", os.path.join(model, "p.c"), program])
+    status, output = run([CAPSTANC] + make + ["-o", os.path.join(built, name), program])
+    got_status, got = run([DRIVER] + src + ["--"] + make + ["-o", os.path.join(model, name), program])
     # The driver's report follows what the program printed, which ends no line of its own.
-    files = re.findall(rb"@@ccam-file wrote [^\n]*/p\.c\n([^\n]*)\n", got)
+    files = re.findall(rb"@@ccam-file wrote [^\n]*/" + re.escape(name).encode() + rb"\n([^\n]*)\n", got)
     said = re.split(rb"@@ccam", got)[0]
     said = plain(said)
     want_c = b""
-    if os.path.exists(os.path.join(built, "p.c")):
-        with open(os.path.join(built, "p.c"), "rb") as f:
+    if os.path.exists(os.path.join(built, name)):
+        with open(os.path.join(built, name), "rb") as f:
             want_c = f.read()
     if ("\n@@ccam exit %d\n" % status).encode() not in b"\n" + got.split(b"\n@@ccam-file")[0] + b"\n" + got or got_status != status:
         return "%s: status %d, and %d in the evaluator: %r" % (program, status, got_status, got[-400:])
     if said.rstrip(b"\n") != output.rstrip(b"\n"):
         return "%s: prints %r, and %r in the evaluator" % (program, output[-600:], said[-600:])
     if len(files) != (1 if want_c else 0) or (files and plain(files[0]) != want_c):
-        return "%s: the C differs (%d bytes, and %s in the evaluator)" % (program, len(want_c), [len(plain(x)) for x in files])
+        return "%s: what it writes differs (%d bytes, and %s in the evaluator)" % (program, len(want_c), [len(plain(x)) for x in files])
     if status == 0 and len(want_c) < 500:
-        return "%s: no C was written" % program
+        return "%s: nothing was written" % program
     return ""
 
 
@@ -118,6 +128,13 @@ def main():
     top = tempfile.mkdtemp()
     try:
         programs = [os.path.join(ROOT, p) for p in PROGRAMS]
+        if os.environ.get("CCAM_M_COMPILER_ALL") == "1":
+            programs = [p for d in ("accept", "runtime", "reject") for p in sorted(glob.glob(os.path.join(ROOT, "tests", d, "*.cap")))
+                        if not re.search(rb"^import", open(p, "rb").read(), re.M)]
+        # The longest first.
+        programs.insert(0, os.path.join(top, "native.cap"))
+        with open(programs[0], "w", encoding="utf-8") as f:
+            f.write(NATIVE)
         for i, text in enumerate(REFUSED):
             programs.append(os.path.join(top, "refused%d.cap" % i))
             with open(programs[-1], "w", encoding="utf-8") as f:
@@ -138,7 +155,7 @@ def main():
     if wrong:
         fail("\n".join(wrong))
     print("pass  v0.2-M compiler (step 2.13): its %d functions (%d instructions) are one valid program, which gives the same C, "
-          "messages and status as the built compiler for %d programs" % (functions, instructions, len(programs)))
+          "messages and status as the built compiler for %d programs, and the same native program for one more" % (functions, instructions, len(programs) - 1))
     print("pass  v0.2-M compiler (G2-15): only that program may unmark what comes from input (%d places, at most %d), and one "
           "that differs is refused" % (unmarked, UNMARKED_CEILING))
 
