@@ -4,6 +4,8 @@
 
 Two robot hands that play bars 1 and 2 of Chopin's op. 10 no. 1 as he wrote them, the left holding its octave while the right travels, from the same notes and fingering as #1312's animated hands. Each has a wrist that rolls, bends and turns, a palm, four fingers and a thumb that comes round to meet any of them, and that passes under them in a scale. They also plan every one of the 134 scale fingerings in C. P. E. Bach's *Versuch* of 1753, black keys included, and 279 of its other 295: chords, thirds, held notes and broken chords. All Capstan, in Keel's own physics engine.
 
+The same hands can also hang on two arms at a table. There they take things between the thumb and two fingers, lift them, carry them across, turn them and put them down, both arms at once.
+
 ![The right hand in Bach's G major, its thumb passing under the forefinger](images/playing.png)
 
 ## How a movement reaches a motor
@@ -22,6 +24,18 @@ Two robot hands that play bars 1 and 2 of Chopin's op. 10 no. 1 as he wrote them
 At a crossing the finger that holds its key stays down until the one that crosses it has landed, so the two notes join. The plan looks for a position of the whole hand (rail, slide and wrist) in which both keys are down and nothing is near anything else, and in which there is still room with the crossing finger lifted. It then tries up to 96 ways into it: the thumb turning early or late, the rail setting off early or late, the hand going in before it goes across. If a step on the way passes a limit or brings two parts within 1 mm, it tries another way; if none will do, the finger lets go sooner. A finger leaving a white key rises before the hand takes it in over the black ones.
 
 Two things had to change for it. The hand stands 1 cm higher, because the thumb caught the front corner of the next key. And the guard no longer counts what holds a finger up from straight below as a push from the side; a push from the side still stops it at 1 N.
+
+### Arms, and taking hold of something
+
+`guard_on_arms` puts each hand on an arm instead of the rail: a shoulder that turns and lifts, an elbow, and the same wrist. The arm, 28 cm to the elbow and 25 cm on to the wrist, has six joints, so any place and direction of the palm that it can reach has an exact answer. `keel-movement/lib/carry_asked` says what is to be done: a block of this size and weight, from here to there, turned so far. `lib/carry` works out how, and goes through all of it, both arms together, before any motor turns.
+
+- **Coming in.** The hand comes from above, then along the faces it will hold, so that nothing sweeps across them.
+- **Holding.** The thumb and every finger joint but the knuckles keep their places. The knuckles of the two fingers only push, with twice what holding the weight needs. A finger that has gone further in than the other pushes a little less, so the block does not turn between them.
+- **Lifting starts 60 ms after touching.** A firm thumb wedges a heavy block against the table if it waits, and the guard feels that as a push from the side.
+- **Putting down.** It lets go 3 mm above the table, because the block hangs a little out of true.
+- **What it refuses:** anything over about 120 g, out of reach, too soon after the last, or that would bring the two arms within 15 mm of each other.
+
+The guard keeps the arms 10 mm apart, off the table and off their own forearms, whatever is ordered. One stop and one key cover both. Stopped, an arm holds itself up; and if a finger is still pressed hard against something, the shoulder or elbow draws it straight back, at 10 mm a second and no more than 5 mm, so that nothing is left pinned.
 
 ### Several keys at once
 
@@ -46,6 +60,11 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 **Gaps still open.**
 
+- **The arms carry only upright blocks,** square in plan, tried from 25 to 50 mm wide, 100 to 140 mm tall and 15 to 120 g. The robot is told where the block is, how wide and how heavy. It cannot see or feel for it, and nothing notices a block that slips or is dropped.
+- **Many errands are refused:** in the checks, up to six pairs drawn at random were refused before one could be done, most often a wide, heavy block. The refusal comes before anything moves.
+- **Held things turn a little on the way,** up to 0.09 radians (5 degrees) more or less than asked, and are put down up to 5 mm out.
+- On the arms, wild orders have made two fingers of a hand touch, by up to 0.3 mm, mostly when pressed on the table. At the piano they never have.
+- The arms' rules cover each other, the table and their own forearms, and nothing else that stands about. Meeting anything else stops them, by touch.
 - **The soft sleeves give to the side only.** Each part of a finger is a bone in a light sleeve on a spring, which gives up to 4 mm to either side, so a knock from the side is spread out. Up and along the bone it does not give, so a fingertip brought straight down on something hard still knocks it with the finger's whole weight; the guard only limits how fast it may be coming down. Nor does the palm give.
 - Fingers that have sunk between the white keys can be pushed together by them, by up to 0.4 mm, though not by an order.
 - **It now spans a ninth, not a tenth.** The hand could go lower again for wide chords, but nothing does that yet.
@@ -60,7 +79,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 ## Checked
 
-`research/keel-robot/check.sh`, after `make native`, about fifteen minutes on four cores:
+`research/keel-robot/check.sh`, after `make native`, about twenty-five minutes on four cores:
 
 | What | Result |
 |---|---|
@@ -92,6 +111,13 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | Two seconds or more of wild orders to every joint, twice in the air and twice at the keys | No joint passed 102 percent of its limit or its buffers, and no two fingers touched |
 | Eleven more starts of wilder orders, restarted after every stop; eight of them had never been tried before | No joint passed 109 percent of its limit, and no two fingers touched; the nearest were 0.04 mm from it |
 | A finger pushed past its range while stopped | The operator can start it again, and it comes back in |
+| One arm: a 100 g block lifted 12 cm, carried 15 cm and turned by 0.5 radians | Put down 2.8 mm from where it was asked for, turned 0.49 radians. The thumb felt 98 percent of the push asked for, and no fingertip more than 2.5 N |
+| Two arms at once, a block each, 60 g and 100 g | Put down 0.1 mm and 2.9 mm out. The arms came no nearer to each other than 19 cm |
+| Two arms, two errands each, 30 g to 100 g | All four put down within 3.3 mm. No joint went at more than 47 percent of its greatest speed |
+| Errands nobody picked: both arms, random weights, sizes, places and turns | Twelve starts run by hand, 24 blocks of 37 to 119 g, all put down within 5 mm. The check keeps two of the starts that found faults |
+| A block out of reach, 400 g, the wrong hand, two too close together in time, arms that would meet, a grip on something fixed | Refused before moving |
+| A post in one arm's way | Both arms still in 193 ms, of the 200 allowed. One key starts both |
+| Two arms told anything at all, as fast and as hard as they can, restarted after every stop | Seven starts since the last change, four of them never tried before: no nearer to each other than 10.0 mm, nothing below the table but a fingertip pressed on it, by 0.5 mm, no joint above 101 percent of its limit. The check keeps three |
 | The same run twice | The same to the last bit |
 
 ## What the animated hands taught it, and what did not carry over
@@ -100,7 +126,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **Carried over since:** the left thumb leaving the octave's upper C to the right hand, whose first and last note it is, and taking it silently in between. Two robot hands cannot share a key.
 - **Carried over since:** the thumb passing under, and Bach's fingerings, which both kinds of hand now read from one table (`keel-movement/lib/bach.cap` and `bach_passages.cap`).
 - **Did not:** joint angles and muscles.
-- **Worse than the hands:** no forearm or arm behind the wrist. The travelling hand holds each key 176 ms of 340, so it does not play legato. A scale at two notes a second does join its notes.
+- **Worse than the hands:** at the piano the hands ride on a rail, not on the arms. The travelling hand holds each key 176 ms of 340, so it does not play legato. A scale at two notes a second does join its notes.
 
 **The engine.** A wrist carrying a whole hand first shook and swung, because the engine solved each motor in turn with the joints, ten times round, and that never settled. It can now solve motors and joints together (`World.firm`, off unless asked for): the same light wrist strays 36 millionths of a radian in two seconds, where it strayed 0.78 radians before. The physics and materials thread owns the engine and has been told. Fingers driven into each other once made the physics engine stop with an overflow. The guard no longer lets an order do that, and the physics and materials thread sent a fix, which is in this pull request (`keel-physics`: `body`, `joint`, `solve`).
 
@@ -112,6 +138,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 **What the black keys brought out.** The check of wild orders failed as soon as there were black keys, several times over. The guard knew only how high the white ones stand. Fingers were driven into the slots between the black ones, jammed, and sprang out at more than four times their speed limit; others caught on the front corner of a white key. Then the wrist's weakest motor could not hold the hand when the carriage made its hardest stop, and once that motor alone was made stronger, the wrist shook. All three are alike now. Last, a light part was set spinning too fast for the engine to count, which the physics and materials thread had already fixed. A held key was also pressed with 0.64 N instead of 1.5 while the hand slid over it, because the finger was told the exact place where the key stops.
 
+**What the arms brought out.** Blocks crept out of the fingers at 3 mm a second and tilted, until the 100 g one caught the table as it landed. The engine was not working the grip out finely enough: it goes round the touches ten times a step, and with arms it now goes round 24 times (`World.passes`). With that, all the errands picked by hand passed, and two of the first four picked at random did not. The thumb landed at 30 mm/s, too hard for the guard, and lands at 10 now; and a firm thumb wedged a heavy block against the table, so the hand now lifts as it takes hold. Then wild orders from starts never tried before found two more. The guard did not watch what sticks out behind the palm, which went 4 mm below the level of the table. And a stopped arm was left leaning on a fingertip with 25 N, three times the limit, so that it stopped again as often as it was restarted; that is why it now draws back. The guard's limits were not changed for any of these, though a thumb on an arm has been allowed 2 N from the side from the start, twice a finger's, because it bears the push of both.
+
 **The films were mirror images** until 26 December 2026, low notes on the wrong side: the renderer's third axis runs the other way. The robot itself was right.
 
 **Mistakes on the way.** The first version of that solver let a motor pull far harder than it can before cutting it back, which overflowed the engine when two fingers jammed; it now cuts back first. A fast finger could sweep into the side of a key, so the guard now slows it there. Two motors side by side struck each other when the little finger swung wide, so they are shorter. A held key was first pressed with 2.3 N when 1.5 was asked: aiming at a place below a key that grips the fingertip set the finger's two motors against each other. The knuckles were first so light that the engine's motors shook; the motors now sit behind them, as they would. And a joint pushed just past its range could never be started again, which a check of wild orders had been hiding: it was stopped nearly all the time it claimed to be running. A finger letting go was swept against the side of the next key with nearly 8 N, unnoticed until the guard could feel a push from the side; now it lifts clear first.
@@ -122,14 +150,14 @@ A skill is finished only when both the animated hands and the robot hands can do
 
 | Order | Skill | What it needs that is not here |
 |---|---|---|
-| 1 | Concertina | An arm that can place the wrist anywhere; presses in any direction; moving tracks. #1312 has a tune ready as a checked movement (`shanty_asked`) |
-| 1 | Tin whistle | The same arm, and a grip. See below |
-| 2 | Ropes: grip, haul, tie | A grip, tried on something first; friction by material; a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
+| 1 | Concertina | The arms, now here, with presses in any direction, and both hands on one moving thing. #1312 has a tune ready as a checked movement (`shanty_asked`) |
+| 1 | Tin whistle | Both hands on one thing that they hold up themselves. See below |
+| 2 | Ropes: grip, haul, tie | A grip on something thin that gives, by one hand after the other; friction by material; a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
 | 3 | Cooking and preparing vegetables | Tools. See knives, below |
-| 4 | Construction work | Arms, heavy loads, impact and vibration |
-| - | Ball skills, in `keel-ball` | A fast arm, whose figures #1373 has; a palm that may be pressed on purpose; contact sensed within a millisecond |
+| 4 | Construction work | Stronger arms, heavy loads, impact and vibration |
+| - | Ball skills, in `keel-ball` | A faster arm, whose figures #1373 has; a palm that may be pressed on purpose; contact sensed within a millisecond |
 
-**Tin whistle.** #1312 has Amazing Grace as a checked movement (`pipe_asked`, 47 touches). As it stands the plan refuses all 47: they rest on a thing with a frame of its own, and this robot only presses straight down on what stands still. The fingers themselves are not the difficulty. Tried once by hand, planned and not played, with the tube lying flat before the robot, no thumbs, and one hand at a time, either hand can cover and open its three holes for the whole tune, 21 and 24 touches, none let go early, if a finger comes down at 300 mm/s at most. At the speeds the animated fingers reach, up to 627 mm/s, a knuckle would pass 125 percent of its limit. Both hands cannot do it from one side, as they hang from one rail: on a whistle they come from opposite sides of the tube, with the thumbs beneath to bear it. So it needs the arm first.
+**Tin whistle.** #1312 has Amazing Grace as a checked movement (`pipe_asked`, 47 touches). As it stands the plan refuses all 47: they rest on a thing with a frame of its own, and this robot only presses straight down on what stands still. The fingers themselves are not the difficulty. Tried once by hand, planned and not played, with the tube lying flat before the robot, no thumbs, and one hand at a time, either hand can cover and open its three holes for the whole tune, 21 and 24 touches, none let go early, if a finger comes down at 300 mm/s at most. At the speeds the animated fingers reach, up to 627 mm/s, a knuckle would pass 125 percent of its limit. Both hands cannot do it from one side, as they hang from one rail: on a whistle they come from opposite sides of the tube, with the thumbs beneath to bear it. The arms to do that with are here now; the plan for it is not.
 
 **Knives.** A blade's force and speed limits cannot be the hand's. A knife should be a tool with its own lower limits, a zone it may not leave, and a rule that the holding hand stays out of its path. A stop must keep hold of it: a robot that goes limp would drop it.
 

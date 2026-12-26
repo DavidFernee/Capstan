@@ -21,7 +21,9 @@ match(checked(l,new List<Track>())){case Fine(m){...}case Wrong(why){...}}
 - **Units:** milliseconds, tenths of a millimetre, millimetres a second, thousandths of a newton and of a radian.
 - **It is no promise of safety.** A checked movement makes sense; whether a robot can or may do it is for the robot to decide.
 
-Only fingertip presses on things that stand still are used so far, by [keel-robot](../keel-robot/README.md). The rest was agreed with the instruments work and is checked for sense, but nothing performs it yet.
+[keel-robot](../keel-robot/README.md) performs fingertip presses on things that stand still, and holds between the thumb and fingers on a thing that is carried (a `Track`). The rest was agreed with the instruments work and is checked for sense, but the robot does not perform it yet.
+
+`lib/carry_asked.cap` writes such a hold from a few words: take a block of this size and weight from here, put it there, turned so far. `errands_asked` does several, for one hand or two.
 
 ## Bach's fingering
 

@@ -197,11 +197,15 @@ void off_forearm_(Guard g,List<int> v,int h){HandShape s=g.shapes[h];Nearness n=
 const int FOLD_KEEP=30;const int FOLD_THUMB=220;const int FOLD_SEE=1000;          // tenths of a millimetre; the thumb's more, for what turns it stands out behind its root
 // How high the lowest part of a whole arm is above the table.
 export int over_table(HandShape s){int least=F_ONE;for(int i=0;i<ARM_PARTS;i+=1){least=f_least(least,f_least(s.y(line_from_(i)),s.y(line_to_(i)))-mm(line_thick_(i)));}return least;}
-// A fingertip may always come down on the table as fast as it may land; anything else stops short of it.
-void over_table_(Guard g,List<int> v,int h){HandShape s=g.shapes[h];for(int i=0;i<ARM_PARTS;i+=1){int p=line_to_(i);int x=s.x(p);int y=s.y(p);int z=s.z(p);bool tip=p>=TIP_AT&&p<BONE_AT;
-        int room=y-mm(line_thick_(i));if(!tip){room-=mm(20);}int runs=part_runs_(g,v,h,i,x,y,z,0,-F_ONE,0);int less=slower_(room,runs);if(less>=F_ONE){continue;}
-        if(tip){int down=0;for(int e=0;e<5;e+=1){int k=group_for_(e,i);down+=nears_(g,v,h,k,100,x,y,z,0,-F_ONE,0);}if(down<=TOUCHES_AT){continue;}less=f_most(less,f_div(TOUCHES_AT,down));}
-        part_slows_(g,v,h,i,x,y,z,0,-F_ONE,0,less);}}
+// A fingertip may come down on the table as fast as it may land, but no further than pressing on it takes, for the table has an end and beyond it
+// nothing else would stop it. Anything else stops short of the table.
+// The far end of every part, and the near end too of what sticks out behind the palm; every other near end is another part's far one.
+void over_table_(Guard g,List<int> v,int h){for(int i=0;i<ARM_PARTS;i+=1){end_over_table_(g,v,h,i,line_to_(i));if(i>=2&&i<7){end_over_table_(g,v,h,i,line_from_(i));}}}
+void end_over_table_(Guard g,List<int> v,int h,int i,int p){HandShape s=g.shapes[h];int x=s.x(p);int y=s.y(p);int z=s.z(p);bool tip=p>=TIP_AT&&p<BONE_AT;
+        int room=y-mm(line_thick_(i));if(!tip){room-=mm(20);}int runs=part_runs_(g,v,h,i,x,y,z,0,-F_ONE,0);int less=slower_(room,runs);if(less>=F_ONE){return;}
+        if(tip){int down=0;for(int e=0;e<5;e+=1){int k=group_for_(e,i);down+=nears_(g,v,h,k,100,x,y,z,0,-F_ONE,0);}int lands=F_ONE;if(down>TOUCHES_AT){lands=f_div(TOUCHES_AT,down);}less=f_most(less,f_least(lands,slower_(room+mm(LANDS_PAST),runs)));if(less>=F_ONE){return;}}
+        part_slows_(g,v,h,i,x,y,z,0,-F_ONE,0,less);}
+const int LANDS_PAST=8;                // tenths of a millimetre
 const int TOUCHES_AT=3355443;          // m/s: a twentieth, how fast a fingertip on an arm may come down on the table
 // Slows a group, but no harder than it can brake, and then as one, so that the rules after this one reckon with what it will really do.
 void ease_(Guard g,List<int> v,int h,int group,int s){bool hard=false;for(int k=0;k<many_in(group);k+=1){int j=joint_in_(g,h,group,k);if(f_abs(f_mul(v[j],s)-g.sent[j])>g.lim.sharp(j)/g.hz){hard=true;}}
@@ -215,7 +219,18 @@ int slower_(int room,int runs){int most=room*3/5;if(runs<=most||runs<=0){return 
 // still for a while.
 void brake_(Guard g){Limits l=g.lim;for(int h=0;h<g.shapes.len();h+=1){for(int k=0;k<groups_(g);k+=1){int t=brakes_(g,g.sent,h,k,l.stops());int s=0;if(t*g.hz>F_ONE){s=f_div(t-F_ONE/g.hz,t);}slow_(g,g.sent,h,k,s);}}
         for(int j=0;j<g.motors.len();j+=1){if(g.sent[j]!=0){g.quiet=0;}}g.quiet+=1;bool slack=g.quiet*1000>HOLDS*g.hz;
-        for(int j=0;j<g.motors.len();j+=1){int n=l.strong(j);if(slack){n=l.limp(j);}g.motors[j].motor(g.sent[j],n);}}
+        for(int j=0;j<g.motors.len();j+=1){int n=l.strong(j);if(slack){n=l.limp(j);}g.motors[j].motor(g.sent[j],n);}
+        if(slack&&l.on_arms()&&g.quiet<g.hz*EASES_FOR/1000){for(int h=0;h<g.shapes.len();h+=1){eases_(g,h);}}}
+// A stopped arm must not go on leaning on what it met, which may be somebody's hand. While any part of its fingers is still pressed hard, the shoulder or
+// elbow, whichever does most, draws it straight back from there, slowly, no further than 5 mm, and with no more than would hold the arm up. No order is heard.
+void eases_(Guard g,int h){HandShape s=g.shapes[h];int most=0;int body=0;for(int f=h*FINGERS;f<(h+1)*FINGERS;f+=1){for(int k=0;k<3;k+=1){int n=g.touches(g.parts[3*f+k]);if(n>most){most=n;body=g.parts[3*f+k];}}}if(most<=g.lim.hardest()/4){return;}
+        int nx=0;int ny=0;int nz=0;World w=g.w;for(int k=0;k<w.met;k+=1){Meeting m=w.pool[w.now_[k]];if(m.a!=body&&m.b!=body){continue;}int way=1;if(m.b==body){way=-1;}for(int i=0;i<m.count;i+=1){int n=(m.t[i].n1+m.t[i].n2)*way;nx+=f_mul(m.t[i].nx,n);ny+=f_mul(m.t[i].ny,n);nz+=f_mul(m.t[i].nz,n);}}
+        int l=f_length(nx,ny,nz);if(l==0){return;}nx=f_div(nx,l);ny=f_div(ny,l);nz=f_div(nz,l);s.hold(g.at_all(),h*JOINTS);Rigid b=w.bodies[body];int best=0;int by=0;
+        for(int k=0;k<3;k+=1){int j=k*SHOULDER_LIFT;if(k==2){j=ELBOW;}int u=s.goes(j,b.x(),b.y(),b.z(),nx,ny,nz);int at=arm_joint_(g,h,j);int to=g.at_(at);if((u>0&&to>=g.lim.hi(at))||(u<0&&to<=g.lim.lo(at))){continue;}if(f_abs(u)>f_abs(best)){best=u;by=at;}}
+        if(f_abs(best)<mm(500)){return;}g.motors[by].motor(f_div(EASES_AT,best),g.lim.limp(by));}
+int arm_joint_(Guard g,int h,int j){if(j==ELBOW){return g.shapes.len()*JOINTS+h;}return h*JOINTS+j;}
+const int EASES_FOR=540;               // ms after it was still, of which it holds for the first 40
+const int EASES_AT=671089;             // m/s: a hundredth
 // Builds the robot in a world, fingers straight out, with its wrist so far along its rail, and puts a guard over its motors.
 export Guard guard_of(World w,Limits lim,int along){List<int> l=new List<int>();l.push(along);return built_(w,lim,l);}
 // The same with two hands, the left one first. One guard has them both: whatever stops one stops the other, and one key starts them.

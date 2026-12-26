@@ -9,8 +9,8 @@ native() { build/capstanc-native native --strict --release --root . --rt lib/nat
 native -o "$N/build/checks" $ROBOT "$N/programs/checks.cap"; chmod 700 "$N/build/checks"
 native -o "$N/build/arms" $ROBOT "$N/programs/arms.cap"; chmod 700 "$N/build/arms"
 bad=0; parts="0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29"
-# Hands on arms: five parts, wild orders from two starts, and errands that nobody picked from the two starts that once found faults.
-arms="0 1 2 3 4 101 107 1003 1005"; for i in $arms; do parts="$parts arms-$i"; done
+# Hands on arms: five parts, wild orders from three starts, and errands that nobody picked from two. Four of the five once found a fault.
+arms="0 1 2 3 4 402 404 409 1003 1005"; for i in $arms; do parts="$parts arms-$i"; done
 # As many at once as there are processors.
 export N; printf '%s\n' $parts | xargs -P "$(nproc)" -I{} sh -c 'case {} in arms-*) p=arms;; *) p=checks;; esac; i={}; if "$N/build/$p" "${i#arms-}" > "$N/build/part{}" 2>&1; then echo 0; else echo 1; fi > "$N/build/end{}"'
 for i in $parts; do cat "$N/build/part$i"; [ "$(cat "$N/build/end$i")" = 0 ] || { echo "FAIL: part $i"; bad=1; }; done
