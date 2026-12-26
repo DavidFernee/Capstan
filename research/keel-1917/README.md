@@ -73,8 +73,8 @@ The same battle, seen by somebody keeping pace with the line. Each rider is wher
 
 **How he sits** is worked out, not posed (`lib/seat.cap`). He is three weights on springs, driven by the horse's back a thousand times a second: hips on a seat that can push and not pull, a trunk that leans forward and is held by his back, and a hand on the end of an arm. His irons carry a quarter of him. At this gallop:
 
-- he stays down in the saddle: his hips go up and down by about 70 mm with the horse, and press up to 16 mm into the seat;
-- he bends forward by 4 to 19 degrees, some men more than others, and rocks some 5 degrees either way at every stride;
+- his hips go up and down by about 120 mm with the horse (70 mm before the horse's gallop was set beside published measurements, and rose and fell further). They press 17 to 28 mm into the seat, and for 35 to 51 in a hundred of the stride are clear of it, by 5 to 20 mm. That he leaves it so often is worked out from the horse; no measurement of a rider sitting to a gallop was found to set it beside;
+- he bends forward by 5 to 19 degrees, some men more than others, and rocks some 4 degrees either way at every stride;
 - no two men sit alike: lean, seat, back and arm differ by lot.
 
 Published: a seated body answers most to shaking near 5 times a second ([Toward and Griffin 2011](https://ui.adsabs.harvard.edu/abs/2011JSV...330..827T/abstract)). **Supposed:** how stiff a back and an arm are held, how far he means to lean, and what the irons bear. Nobody who rides has looked at it.
@@ -83,8 +83,8 @@ Published: a seated body answers most to shaking near 5 times a second ([Toward 
 
 | | A03313 | P00153.025 | Ours before | Ours now |
 |---|---|---|---|---|
-| Thigh below level | 61° | 38° | 55° to 62° | 58° to 60° |
-| Lower leg back from upright | 4° forward | 12° | 18° to 21° | 11° to 16° |
+| Thigh below level | 61° | 38° | 55° to 62° | 57° to 63° |
+| Lower leg back from upright | 4° forward | 12° | 18° to 21° | 9° to 14° |
 | Toe above a level foot | 34° | 0° | about 10° | about 17° |
 | Ankle behind the iron | 75 mm | 85 mm | 122 mm | 78 mm |
 | Rein hand over the seat | 280 mm | 240 mm | 23 mm | 140 mm |
