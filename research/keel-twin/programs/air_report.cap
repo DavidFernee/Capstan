@@ -1,0 +1,23 @@
+// What the model of an aircraft says, beside what is published. Straight and level; nothing about combat.
+int main(){return report(lightning_ii());}
+int report(Type_ t){
+    Airframe a=lightning(t.length.said().as_mm(),t.span.said().as_mm(),t.height.said().as_mm(),t.wing.said().as_cm2(),t.tail_span.said().as_mm());Measured m=measure(a,157);
+    println(t.name+", from published figures and the shape drawn. Unofficial.");
+    println($"  drawn: surface {m.wetted_cm2/10000}.{m.wetted_cm2/1000%10} m2, {m.wetted_cm2*100/t.wing.said().as_cm2()/100}.{m.wetted_cm2*10/t.wing.said().as_cm2()%10} times the wing; volume {m.volume_l/1000}.{m.volume_l/100%10} m3; widest {show_2(m.widest_cm2/100)} m2, {m.widest_at/1000}.{m.widest_at/100%10} m from the nose");
+    int start=newtons_of(t.empty.said().plus(t.fuel[0].said()).plus(kilograms(110)));int half=newtons_of(t.empty.said().plus(t.fuel[0].said().scaled(500)).plus(kilograms(110)));int spent=newtons_of(t.empty.said().plus(t.fuel[0].said().scaled(100)).plus(kilograms(110)));
+    for(int k=0;k<3;k+=1){int skin=SKIN_MEAN;int waves=WAVE_MID;string name="middle";if(k==1){skin=SKIN_LOW;waves=WAVE_LOW;name="slippery";}if(k==2){skin=SKIN_HIGH;waves=WAVE_HIGH;name="draggy";}
+        for(int j=0;j<2;j+=1){Flyer f=flyer(t,m,skin,waves,j);string line="  "+name+$", {t.lit[j].said().as_newtons()/1000} kN: drag coefficient {show_3(q_to(f.still(),10000)/10)}{q_to(f.still(),10000)%10}, best lift/drag {q_to(f.best(),10)/10}.{q_to(f.best(),10)%10}; top Mach";
+            for(int h=0;h<=15000;h+=3000){line=line+$" {h/1000} km "+show_2(f.top(air_at(metres(h,0)),half,true)/10)+",";}line=line+$" 11 km "+show_2(f.top(air_at(metres(11000,0)),half,true)/10);
+            println(line+$"; dry at 11 km "+show_2(f.top(air_at(metres(11000,0)),half,false)/10)+$"; range {f.range_km(air_at(metres(11000,0)),qn(85,100),start,spent,f.best()*94/100,BURN)} km");}}
+    // Not a fit: how far from the usual the wave drag would have to be for the published speed to come out.
+    int need=0;for(int k=WAVE_HIGH;k>=1000&&need==0;k-=20){if(flyer(t,m,SKIN_MEAN,k,0).top(air_at(metres(11000,0)),half,true)>=t.mach.said()){need=k;}}
+    println($"  to reach the published speed at 11 km with middling friction, waves would have to be {show_3(need)} times the ideal body's; {show_3(WAVE_LOW)} to {show_3(WAVE_HIGH)} was supposed beforehand");
+    println($"  published: Mach {show_2(t.mach.said()/10)}, range over {t.range_.said().as_mm()/1000000} km");hornet_too();army_report();return 0;
+}
+void army_report(){Air a=air_at(metres(0,0));for(int i=0;i<HELICOPTERS;i+=1){Helicopter h=helicopter(i);int w=newtons_of(kilograms(h.weight))/h.rotors;int p=h.r.pitch_for(a,w);println(h.name+$", {h.weight} kg: hover takes {q_to(h.r.watts(a,h.r.hover(a,p))/1000*h.rotors,1)} kW at the rotors of {h.kilowatts} in the engines; blade pitch {show_2(degrees_of(p,100))}, coning {show_2(degrees_of(h.r.hover_cone(a,p),100))} degrees; hovers to {hover_ceiling(h,h.weight)} m");
+        for(int v=20;v<=80;v+=20){Trimmed m=trim_for(i,v);Flight f=m.f;println($"  {v} m/s: {m.watts} kW, disc tilted {show_2(degrees_of(f.tilt,100))}, coning {show_2(degrees_of(f.coning,100))}, collective {show_2(degrees_of(f.collective,100))}, cyclic {show_2(degrees_of(-f.along,100))} fore and aft, {show_2(q_abs(degrees_of(f.across,100)))} across");}}
+    println("  published for the Black Hawk's export version at the same weight: hover to 1,890 m");}
+// The same method on another aircraft of the same published speed. If both come out slow, the method is at fault; if one, the drawing.
+void hornet_too(){Craft c=craft(1);Airframe a=built(1);Measured m=measure(a,183);int w=newtons_of(kilograms(18500));println(c.name+$": surface {m.wetted_cm2/10000}.{m.wetted_cm2/1000%10} m2, volume {m.volume_l/1000}.{m.volume_l/100%10} m3, widest {show_2(m.widest_cm2/100)} m2");
+    for(int k=0;k<3;k+=1){int skin=SKIN_MEAN;int waves=WAVE_MID;string name="middle";if(k==1){skin=SKIN_LOW;waves=WAVE_LOW;name="slippery";}if(k==2){skin=SKIN_HIGH;waves=WAVE_HIGH;name="draggy";}Flyer f=jet_flyer(c,m,skin,waves,124500,195700,9000);println("  "+name+$": drag coefficient {show_3(q_to(f.still(),10000)/10)}{q_to(f.still(),10000)%10}, top Mach at 11 km "+show_2(f.top(air_at(metres(11000,0)),w,true)/10)+", without the afterburners "+show_2(f.top(air_at(metres(11000,0)),w,false)/10));}
+    println("  published: Mach 1.60; measured in flight, drag coefficient 0.0239 for the smaller F/A-18 (NASA TP-3414)");}

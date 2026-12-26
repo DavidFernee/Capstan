@@ -1,0 +1,28 @@
+// Digital twins: twin/telemetry. What arrives from a ship, and whether to believe it.
+//
+//   Gate g=gate();   if(let r=g.admit(reading,now)){...}
+//
+// Reports come late, twice, out of order, or not at all, and instruments stick and spike. Each is judged once, here, before any
+// estimate sees it; a refused report is counted by reason and never altered to fit. Memory is bounded: WINDOW sequence numbers.
+export struct Report { Speed log;Power shaft;int sea; }     // through the water; at the shafts; sea: added resistance reported for wind and waves, permille
+const int WINDOW=512;                             // sequence numbers remembered
+const int OLD=6*3600;                             // seconds after which a report is history, not state
+const int SAME=9;                                 // identical log readings, to the millimetre a second, before the log is held to be stuck
+export const int STALE=12*3600;                   // seconds without a good report before an estimate is called stale
+export struct Tally { int good;int duplicate;int old;int future;int impossible;int stuck; int refused(){return self.duplicate+self.old+self.future+self.impossible+self.stuck;} }
+export opaque struct Gate {
+    List<int> seen;int last_mms;int repeats;int last_seq;Tally tally;
+    Tally counted(){return self.tally;}
+    Observed<Report>? admit(Observed<Report> o,int now){
+        int q=o.sequence();int slot=q%WINDOW;
+        if(o.when()>now+60){self.tally.future+=1;return none;}
+        if(now-o.when()>OLD){self.tally.old+=1;return none;}
+        if(self.seen[slot]==q){self.tally.duplicate+=1;return none;}
+        self.seen[slot]=q;Report r=o.read();int v=r.log.as_mms();int p=r.shaft.as_watts();
+        if(v<0||v>25000||p<0||p>200000000||r.sea<0||r.sea>600){self.tally.impossible+=1;return none;}
+        if(q>self.last_seq){if(v==self.last_mms&&v>0){self.repeats+=1;}else{self.repeats=0;}self.last_mms=v;self.last_seq=q;}
+        if(self.repeats>=SAME){self.tally.stuck+=1;return none;}
+        self.tally.good+=1;return o;
+    }
+}
+export Gate gate(){return new Gate{seen:new List<int>(WINDOW,-1),last_mms:-1,repeats:0,last_seq:-1,tally:new Tally{good:0,duplicate:0,old:0,future:0,impossible:0,stuck:0}};}

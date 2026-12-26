@@ -1,0 +1,14 @@
+// Digital twins: twin/trial. One voyage of a synthetic ship watched by a twin, start to finish. The same seed gives the same voyage.
+export struct Day { int day;int truth;int best;int spread;bool stale; }
+export struct Trial { List<Day> days;Tally post;Health health;int sent;int lost;int judged;int inside;int sum;int worst;Condition twin; }
+export Trial sail(Model m,int seed,int length){
+    Synthetic s=synthetic(m,seed,0);Gate g=gate();Condition c=condition(m,0);
+    Trial t=new Trial{days:new List<Day>(),post:g.counted(),health:c.health(0),sent:0,lost:0,judged:0,inside:0,sum:0,worst:0,twin:c};
+    for(int day=1;day<=length;day+=1){
+        for(int i=0;i<DAY/TICK;i+=1){s.advance();List<Observed<Report>> in_=s.arriving();for(int k=0;k<in_.len();k+=1){if(let o=g.admit(in_[k],s.clock())){c.take(o);}}}
+        Health h=c.health(s.clock());if(!h.calibrated){continue;}Estimated<int> e=c.fouling();Mark k=s.mark(e);
+        t.judged+=1;if(k.within){t.inside+=1;}t.sum+=q_abs(k.error);t.worst=q_max(t.worst,q_abs(k.error));t.days.push(new Day{day:day,truth:k.truth,best:e.best(),spread:e.deviation(),stale:h.stale});
+    }
+    t.post=g.counted();t.health=c.health(s.clock());t.sent=s.sent();t.lost=s.never_arrived();return t;
+}
+export string pc(int ppm){string s="";if(ppm<0){s="-";ppm=-ppm;}int t=(ppm+500)/1000;return s+$"{t/10}.{t%10}";}

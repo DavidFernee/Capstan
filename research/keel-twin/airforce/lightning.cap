@@ -1,0 +1,108 @@
+// The F-35A Lightning II, drawn. Outward shape only: what anybody sees at an air show. See SCOPE.md.
+//
+// Held to published figures: length 15.7 m, span 10.7 m, wing area 42.7 m2, tail span 6.86 m, height 4.38 m. The leading edge is swept
+// 34 degrees and the trailing edge 14 forward, by eye from photographs; the chords then follow from the span and the area.
+// Everything else is by eye. x aft of the nose, y above the edge that runs round the nose, z outboard. mm.
+export const int GEAR= -2100;                   // the ground, below the edge round the nose, with her wheels down
+const int GREY=0x565F66;
+const int APEX=5700;                               // where the leading edges would meet
+export const int SWEEP=34;export const int SWEEP_AFT=14;
+P3 q_(int x,int y,int z){return p3(x,y,z);}
+List<P3> cowl(int x,List<int> yz,List<int> lean){List<P3> l=new List<P3>();for(int i=0;i<7;i+=1){l.push(p3(x+lean[i],yz[i*2+1],yz[i*2]));}return l;}
+List<int> seven(int a,int b,int c,int d,int e,int f,int g){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);return l;}
+List<int> ten(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j){List<int> l=seven(a,b,c,d,e,f,g);l.push(h);l.push(i);l.push(j);return l;}
+List<P3> station(int x,List<int> z,List<int> y,List<int> lean){List<P3> l=new List<P3>();for(int i=0;i<z.len();i+=1){l.push(p3(x+lean[i],y[i],z[i]));}return l;}
+List<int> pairs(List<int> a,List<int> b){List<int> l=new List<int>();for(int i=0;i<a.len();i+=1){l.push(a[i]);l.push(b[i]);}return l;}
+// A curve from places and values, three words shorter to write.
+Curve runs(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k,int l,int m,int n){List<int> v=seven(a,c,e,g,i,k,m);return curve(pairs(v,seven(b,d,f,h,j,l,n)));}
+export struct Wing_plan { int span;int root;int tip;int apex;int area_cm2; }
+// Chords from span, area and the two sweeps: a trapezium has only one answer.
+export Wing_plan wing_plan(int span,int area_cm2,int apex){int half=span/2;int drop=half*(tan_(SWEEP)+tan_(SWEEP_AFT))/16384;int sum=area_cm2*100/half;return new Wing_plan{span:span,root:(sum+drop)/2,tip:(sum-drop)/2,apex:apex,area_cm2:area_cm2};}
+export Airframe lightning(int length,int span,int height,int area_cm2,int tail_span){
+    Airframe a=airframe(markings(),length,span,height);
+    // Ahead of the wing: nose, cockpit, and on inside the wider body behind.
+    Curve w=runs(0,8,450,215,1500,500,3000,800,5000,1010,6400,1000,7600,900);Curve up=runs(0,-215,450,-30,1500,290,2700,530,5600,860,6400,865,7600,760);
+    Curve down=runs(0,-225,450,-330,1500,-560,3000,-740,5000,-860,6400,-850,7600,-780);Curve waist=runs(0,-220,450,-170,1500,-70,3000,0,5000,30,6400,0,7600,0);
+    Curve f_up=runs(0,2000,450,1750,1500,1650,3000,1900,5000,2300,6400,2300,7600,2000);Curve f_down=runs(0,2000,450,1800,1500,1850,3000,2100,5000,3000,6400,3000,7600,2000);
+    Shell fore=rounded(0,7600,w,up,down,waist,f_up,f_down,190,96);fore.swell(p3(4900,-110,1000),1050,430,230);fore.swell(p3(4900,-110,-1000),1050,430,230);a.one(fore,GREY);
+    // From the lips of the intakes aft it is all one skin: back, shoulders, cowls and belly. Its middle starts under the skin ahead.
+    List<List<P3>> r=new List<List<P3>>();List<int> still=ten(0,0,0,0,0,0,0,0,0,0);List<int> z1=ten(0,450,880,1250,1610,1650,1470,1130,600,0);
+    r.push(station(4900,z1,ten(700,630,340,500,400,-60,-600,-800,-640,-700),ten(0,60,260,60,-170,-60,170,330,480,500)));
+    r.push(station(5800,ten(0,450,900,1300,1720,1730,1535,1130,600,0),ten(885,810,655,590,370,-105,-690,-905,-925,-935),still));
+    r.push(station(7700,ten(0,450,950,1400,1900,1800,1570,1130,600,0),ten(925,875,730,550,290,-170,-780,-945,-965,-965),still));
+    r.push(station(10000,ten(0,450,950,1400,1900,1780,1500,1100,600,0),ten(880,828,670,500,260,-140,-700,-895,-930,-930),still));
+    r.push(station(12000,ten(0,450,900,1350,1840,1720,1400,1050,600,0),ten(785,728,565,410,220,-80,-450,-640,-765,-800),still));
+    r.push(station(13300,ten(0,420,680,1220,1770,1680,1360,980,560,0),ten(670,560,330,290,165,-20,-200,-280,-570,-690),still));
+    r.push(station(13900,ten(0,410,640,1180,1720,1640,1340,960,520,0),ten(625,485,180,225,145,-5,-130,-190,-400,-660),still));
+    List<int> edge_=new List<int>();edge_.push(4);Shell c=lofted(r,120,8,edge_);a.both(c,GREY);
+    // The booms that carry the tail, either side of the nozzle.
+    List<List<P3>> q=new List<List<P3>>();q.push(cowl(12600,pairs(seven(700,1200,1780,1690,1360,1000,700),seven(280,300,170,-40,-250,-300,-60)),seven(0,0,0,0,0,0,0)));
+    q.push(cowl(13900,pairs(seven(700,1180,1720,1640,1340,960,700),seven(180,225,145,-5,-130,-170,-60)),seven(0,0,0,0,0,0,0)));q.push(cowl(14650,pairs(seven(860,1150,1640,1570,1310,1050,860),seven(120,175,105,20,-40,-60,-10)),seven(0,0,0,0,0,0,0)));
+    List<int> edge2=new List<int>();edge2.push(2);Shell boom=lofted(q,40,7,edge2);a.both(boom,GREY);
+    for(int i=0;i+1<boom.rows;i+=1){for(int k=-1;k<=1;k+=2){P3 u=boom.of(i,0);P3 v=boom.of(i+1,0);P3 x=boom.of(i+1,boom.wide-1);P3 y=boom.of(i,boom.wide-1);lay_sheet(a.skin,0,FAIR_TOP,GREY,p3(u.x,u.y,u.z*k),p3(v.x,v.y,v.z*k),p3(x.x,x.y,x.z*k),p3(y.x,y.y,y.z*k),a.d);}}
+    boom.cap(a.skin,FAIR_TOP,GREY,boom.rows-1,a.d);boom.mirrored().cap(a.skin,FAIR_TOP,GREY,boom.rows-1,a.d);
+    // Inside each lip: the cowl's part of the section, drawn in and run aft into the dark.
+    int j0=2*8;int j1=8*8-4;for(int k=0;k<2;k+=1){int hand=1-2*k;List<P3> d=new List<P3>();int wide=j1-j0+1;for(int i=0;i<16;i+=1){int shrink=45+i*14;for(int j=j0;j<=j1;j+=1){P3 o=c.of(0,j);int y=o.y+(-120-o.y)*shrink/1000;int z=o.z+(1180-o.z)*shrink/1000;if(i==0){y=o.y;z=o.z;}d.push(p3(o.x+i*i*7+i*30,y,z*hand));}}
+        List<int> corner_=new List<int>();corner_.push(2*8);Shell duct=new Shell{p:d,rows:16,wide:wide,sharp:corner_,hand:1};duct.part(a.skin,FAIR_TOP,GREY,0,1,a.d);duct.part(a.fine,PAINT,0x7F8587,1,15,a.d);duct.cap(a.fine,CLOTH,0x0A0B0C,15,a.d);}
+    // Wings, tailplanes, fins.
+    Wing_plan p=wing_plan(span,area_cm2,APEX);int z0=1450;int half=span/2;int tl=tan_(SWEEP);int chord=p.root-(p.root-p.tip)*z0/half;
+    a.wings(vane(p3(p.apex+z0*tl/16384,130,z0),chord,p3(p.apex+half*tl/16384,130,half),p.tip,50,42,16384,0,24,22),GREY);
+    int th=tail_span/2;int t0=1350;int tail_tip=1290;int drop=(th-t0)*tan_(SWEEP_AFT)/16384;int tail_end=length-3;int tip_x=tail_end-drop-tail_tip;a.wings(vane(p3(tip_x-(th-t0)*tl/16384,60,t0),tail_end-(tip_x-(th-t0)*tl/16384),p3(tip_x,60,th),tail_tip,44,36,16384,0,16,18),GREY);
+    int top=height+GEAR;int fy=250;int fin_z=1280;int lean=(top-fy)*tan_(24)/16384;a.wings(vane(p3(10850,fy,fin_z),3150,p3(10850+(top-fy)*tan_(41)/16384,top,fin_z+lean),1330,46,36,-6664,14967,16,18),GREY);
+    cockpit(a);nozzle(a);
+    // The glazed fairing under the nose: a small faceted window, as seen.
+    P3 e0=q_(1500,-540,0);for(int k=-1;k<=1;k+=2){tri(a.fine,0,GLASS,0x161B20,p_add(e0,0,-10,0),0,0,p_add(e0,330,-10,k*210),0,0,p_add(e0,360,-150,0),0,0);tri(a.fine,0,GLASS,0x161B20,p_add(e0,330,-10,k*210),0,0,p_add(e0,700,-60,k*190),0,0,p_add(e0,360,-150,0),0,0);tri(a.fine,0,GLASS,0x161B20,p_add(e0,360,-150,0),0,0,p_add(e0,700,-60,k*190),0,0,p_add(e0,860,-80,0),0,0);}
+    return a;
+}
+void cockpit(Airframe a){
+    // The canopy: one clear piece, with its frame and a painted fairing behind.
+    Curve w=runs(2450,20,2900,300,3500,455,4300,490,5000,455,5700,340,6900,60);Curve top=runs(2450,470,2900,700,3500,970,4200,1095,5000,1070,5800,985,6900,905);Curve low=runs(2450,330,2900,390,3500,430,4300,480,5000,520,5700,600,6900,700);
+    Curve f=runs(2450,2000,2900,2100,3500,2150,4300,2150,5000,2100,5700,2000,6900,2000);List<P3> l=new List<P3>();int n=70;int m=32;
+    for(int i=0;i<=n;i+=1){int x=2450+4450*i/n;int b=low.at(x);int h=top.at(x)-b;int k=w.at(x);int e=q_div(q_int(2),qn(f.at(x),1000));for(int j=0;j<=m;j+=1){int t=j*2048/m;int co=m_cos(t);int y=q_to(q_pow(qn(m_max(m_sin(t),0),16384),e),16384);int z=q_to(q_pow(qn(m_abs(co),16384),e),16384);if(co<0){z=-z;}l.push(p3(x,b+h*y/16384,k*z/16384));}}
+    Shell c=new Shell{p:l,rows:n+1,wide:m+1,sharp:new List<int>(),hand:1};int end=43;c.part(a.fine,TINTED,0xB08A4A,0,end,a.d);c.part(a.skin,FAIR_TOP,GREY,end,n,a.d);
+    // Frame: round the foot, across behind, and the bow inside.
+    for(int i=0;i<end;i+=1){for(int k=0;k<2;k+=1){int j=2;if(k==1){j=m-2;}tube(a.fine,PAINT,0x3E4346,c.of(i,j),c.of(i+1,j),16,16,6,false);}}
+    for(int j=2;j<m-2;j+=1){tube(a.fine,PAINT,0x54595C,c.of(end,j),c.of(end,j+1),20,20,6,false);P3 u=c.of(17,j);P3 v=c.of(17,j+1);tube(a.fine,CLOTH,0x15171A,p3(u.x+30*(j-16)*(j-16)/16,u.y-45,u.z*93/100),p3(v.x+30*(j-15)*(j-15)/16,v.y-45,v.z*93/100),24,24,6,false);}
+    // Within: dark tub, coaming, seat, and somebody flying her.
+    int dark=0x1B1D1F;Curve tub=runs(2560,350,2900,575,3500,650,4300,700,5000,745,5600,800,5700,810);P3 u=p3(2700,tub.at(2700),0);int uw=130;for(int i=1;i<=24;i+=1){int x=2700+2500*i/24;P3 v=p3(x,tub.at(x),0);int vw=w.at(x)*88/100;quad(a.fine,0,CLOTH,dark,p_add(u,0,0,-uw),p_add(v,0,0,-vw),p_add(v,0,0,vw),p_add(u,0,0,uw),0,0,9,9);u=v;uw=vw;}
+    ball(a.fine,CLOTH,0x202225,p3(3450,640,0),420,120,250);box(a.fine,CLOTH,0x24272A,p3(4830,800,0),110,200,200);box(a.fine,CLOTH,0x2A2D2F,p3(4760,1000,0),70,60,130);
+    ball(a.fine,CLOTH,0x4B5340,p3(4560,680,0),150,170,230);ball(a.fine,CLOTH,0x3E4433,p3(4430,700,170),160,70,65);ball(a.fine,CLOTH,0x3E4433,p3(4430,700,-170),160,70,65);
+    ball(a.fine,PAINT,0x565A58,p3(4570,930,0),160,150,130);ball(a.fine,GLASS,0x0C0E12,p3(4490,935,0),105,85,112);ball(a.fine,CLOTH,0x23262A,p3(4445,850,0),75,70,70);
+}
+// The end of the engine: fifteen petals with pointed tips, and the pipe within.
+void nozzle(Airframe a){
+    int n=15;int y0=-20;int rgb=0x57544F;for(int k=0;k<n;k+=1){for(int h=0;h<8;h+=1){int t0=(k*8+h)*4096/(n*8);int t1=(k*8+h+1)*4096/(n*8);int g=group(a.fine);
+        P3 l0=p3(0,0,0);P3 l1=l0;for(int i=0;i<=8;i+=1){int x=13780+i*140;int r=640-i*i*2-i*4;int in0=0;int in1=0;if(i==8){in0=m_abs(h-4)*40;in1=m_abs(h-3)*40;}P3 b0=p3(x-in0,y0+r*m_cos(t0)/16384,r*m_sin(t0)/16384);P3 b1=p3(x-in1,y0+r*m_cos(t1)/16384,r*m_sin(t1)/16384);if(i>0){int c=rgb;if(i>5){c=0x484541;}if(h==0){c=0x3C3935;}quad(a.fine,g,HOT_METAL,c,l0,b0,b1,l1,0,0,9,9);}l0=b0;l1=b1;}
+        // and inside, going forward
+        P3 m0=p3(l0.x,y0+(l0.y-y0)*96/100,l0.z*96/100);P3 m1=p3(l1.x,y0+(l1.y-y0)*96/100,l1.z*96/100);quad(a.fine,g,HOT_METAL,0x4A443D,l0,m0,m1,l1,0,0,9,9);
+        P3 e0=p3(13300,y0+430*m_cos(t0)/16384,430*m_sin(t0)/16384);P3 e1=p3(13300,y0+430*m_cos(t1)/16384,430*m_sin(t1)/16384);quad(a.fine,g,HOT_METAL,0x37322D,m0,e0,e1,m1,0,0,9,9);tri(a.fine,0,CLOTH,0x0C0B0A,e0,0,0,e1,0,0,p3(13300,y0,0),0,0);}}
+}
+// Paint: one grey, with the joints a little lighter, as they look in daylight. No badge, crest or number.
+Livery markings(){
+    Livery l=livery(draft(15700,GEAR),15800,5500,4600);l.matt=650;l.wear=260;int p=1150;int fine=860;int aft=APEX+wing_plan(10700,427000,APEX).root;int tl=tan_(SWEEP);int ta=tan_(SWEEP_AFT);
+    for(int k=0;k<2;k+=1){int m=FAIR_TOP;if(k==1){m=FAIR_UNDER;}
+        // edges of the wing, its flaps before and behind
+        l.line(m,APEX+1800*tl/16384+90,1800,APEX+5350*tl/16384+90,5350,190,p);l.line(m,aft-1800*ta/16384-70,1800,aft-5350*ta/16384-70,5350,150,p);
+        l.line(m,APEX+1900*tl/16384+620,1900,APEX+5350*tl/16384+330,5350,26,fine);l.line(m,aft-1950*ta/16384-1130,1950,aft-4250*ta/16384-640,4250,30,fine);l.line(m,aft-4250*ta/16384-640,4250,aft-4250*ta/16384,4250,24,fine);l.line(m,aft-1950*ta/16384-1130,1950,aft-1950*ta/16384,1950,24,fine);
+        l.line(m,APEX+5270*tl/16384,5270,aft-5270*ta/16384,5270,120,p);
+        // panels across the wing
+        l.line(m,8500,2050,11300,2050,40,p);l.line(m,9000,3150,11000,3150,16,fine);l.line(m,9450,4250,10700,4250,16,fine);
+        // tailplane edges
+        l.line(m,12700+80,1500,14000+80,3430,130,p);l.line(m,15660,1500,15190,3430,110,p);l.line(m,14020,3370,15190,3370,100,p);}
+    // On the back.
+    for(int k=0;k<2;k+=1){int m=FAIR_TOP;if(k==1){m=FAIR_UNDER;}for(int i=0;i<4;i+=1){int x=7050+i*1250;l.line(m,x,1000,x+420,1000,12,fine);l.line(m,x+420,1000,x+420,1320,12,fine);l.line(m,x+420,1320,x,1320,12,fine);l.line(m,x,1320,x,1000,12,fine);}l.line(m,1950,200,2350,240,12,fine);l.line(m,1950,430,2350,500,12,fine);l.line(m,1950,200,1950,430,12,fine);l.line(m,2350,240,2350,500,12,fine);l.line(m,11900,1300,13100,1300,14,fine);l.line(m,12300,900,12300,1650,14,fine);}
+    l.patch(FAIR_TOP,p3(9650,4950,0),p3(9750,4950,0),p3(10250,5180,0),p3(10150,5180,0),1260);
+    l.saw(FAIR_TOP,2560,0,2560,360,2,90,50,p);l.line(FAIR_TOP,5120,0,5120,430,60,p);l.line(FAIR_TOP,1500,0,1500,520,34,p);
+    l.line(FAIR_TOP,6500,0,6500,1800,30,p);l.saw(FAIR_TOP,8600,0,8600,1500,12,55,24,p);l.saw(FAIR_TOP,7300,0,7300,420,3,55,24,p);l.line(FAIR_TOP,7300,420,8600,420,24,p);l.saw(FAIR_TOP,10600,0,10600,1250,10,55,26,p);l.line(FAIR_TOP,8700,900,10500,900,14,fine);l.line(FAIR_TOP,10700,560,13500,520,30,p);l.saw(FAIR_TOP,13700,0,13700,900,5,70,60,p);l.line(FAIR_TOP,6100,1250,8300,1420,20,fine);
+    // Beneath: long doors with toothed ends, and the wheels' doors.
+    l.saw(FAIR_UNDER,5700,150,5700,1150,4,100,44,p);l.line(FAIR_UNDER,5700,150,9700,150,40,p);l.line(FAIR_UNDER,5700,1150,9700,1150,40,p);l.saw(FAIR_UNDER,9700,150,9700,1150,4,100,44,p);l.line(FAIR_UNDER,5700,640,9700,640,18,fine);
+    l.saw(FAIR_UNDER,2600,0,2600,330,2,80,40,p);l.line(FAIR_UNDER,2600,330,4300,330,36,p);l.saw(FAIR_UNDER,4300,0,4300,330,2,80,40,p);l.saw(FAIR_UNDER,8900,1300,8900,2300,4,80,36,p);l.line(FAIR_UNDER,8900,2300,10700,2250,34,p);l.saw(FAIR_UNDER,10700,1300,10700,2250,4,80,36,p);l.saw(FAIR_UNDER,11800,0,11800,1100,4,90,44,p);
+    // From the side; heights above GEAR.
+    int z=-GEAR;l.line(FAIR_SIDE,350,z-190,2000,z-40,34,p);l.line(FAIR_SIDE,2000,z-40,4700,z+30,34,p);l.line(FAIR_SIDE,1500,z-600,1500,z+400,34,p);l.line(FAIR_SIDE,3300,z-650,3300,z-60,26,p);l.line(FAIR_SIDE,3300,z-60,4300,z-40,30,p);l.line(FAIR_SIDE,6500,z-900,6500,z+300,30,p);l.line(FAIR_SIDE,8800,z-900,8800,z+100,26,p);l.line(FAIR_SIDE,6500,z-350,8800,z-330,16,fine);l.line(FAIR_SIDE,11500,z-800,11500,z+100,30,p);
+    for(int i=0;i<3;i+=1){int x=5350+i*1050;l.line(FAIR_SIDE,x,z-420,x+520,z-430,12,fine);l.line(FAIR_SIDE,x+520,z-430,x+520,z-120,12,fine);l.line(FAIR_SIDE,x+520,z-120,x,z-110,12,fine);l.line(FAIR_SIDE,x,z-110,x,z-420,12,fine);}
+    l.line(FAIR_SIDE,3650,z+140,4050,z+160,12,fine);l.line(FAIR_SIDE,3650,z+330,4050,z+350,12,fine);l.line(FAIR_SIDE,3650,z+140,3650,z+330,12,fine);l.line(FAIR_SIDE,4050,z+160,4050,z+350,12,fine);
+    l.patch(FAIR_SIDE,p3(2350,z+70,0),p3(3050,z+110,0),p3(3050,z+160,0),p3(2350,z+120,0),1300);l.patch(FAIR_SIDE,p3(13150,z+1500,0),p3(13260,z+1500,0),p3(13330,z+1950,0),p3(13220,z+1950,0),1260);
+    // fins: edges, rudder
+    int top=4380;l.line(FAIR_SIDE,10900,z+250,12660,top,150,p);l.line(FAIR_SIDE,13960,z+250,13900,top,110,p);l.line(FAIR_SIDE,12700,top-40,14000,top-40,110,p);l.line(FAIR_SIDE,12980,z+560,13260,top-420,30,fine);l.line(FAIR_SIDE,13260,top-420,13920,top-420,24,fine);l.line(FAIR_SIDE,12980,z+560,13980,z+560,24,fine);
+    return l;
+}

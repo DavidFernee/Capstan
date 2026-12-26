@@ -1,0 +1,66 @@
+// Digital twins: ship/form. The underwater shape of a displacement ship, from the few figures that are published.
+//
+//   Form f=form_for(length,beam,draught,mass,kind);     a hull of exactly that displacement
+//   Hydro h=hydrostatics(f);                             what the water makes of it
+//
+// Nobody publishes a warship's lines. This draws a fair hull from a family of curves and then fits it, by halving, until it
+// displaces what the navy says she displaces. So length, beam, draught and displacement are hers; everything between them is
+// this family's, and is an estimate. One form serves both the arithmetic and the drawing.
+export struct Kind { string name;int cm;int transom;int run_;int counter;int fine;int low;int high;int wall; }
+// cm: midship section coefficient, permille. transom: its breadth on the waterline over the beam. run_: where the keel starts to
+// rise, permille aft of amidships. counter: depth of water left under the transom, permille of draught. fine: how much fuller the
+// stern waterline is than the bow, permille. low, high: block coefficients usual for the type. wall: flare of the topsides forward.
+export Kind escort(){return new Kind{name:"escort",cm:820,transom:760,run_:80,counter:55,fine:1750,low:440,high:540,wall:210};}
+export Kind patrol(){return new Kind{name:"patrol ship",cm:780,transom:760,run_:120,counter:100,fine:1700,low:400,high:520,wall:200};}
+export Kind amphibious(){return new Kind{name:"amphibious ship",cm:965,transom:860,run_:300,counter:30,fine:1500,low:560,high:680,wall:260};}
+export Kind tanker(){return new Kind{name:"replenishment ship",cm:980,transom:560,run_:250,counter:20,fine:1300,low:580,high:700,wall:260};}
+export Kind workship(){return new Kind{name:"survey or mine warfare ship",cm:900,transom:640,run_:150,counter:60,fine:1450,low:480,high:600,wall:200};}
+export struct Form { Length l;Length b;Length t;Kind kind;int pf;int pa; }     // pf, pa: powers of the waterline forward and aft, fixed-point
+// x runs from -1 at the bow to 1 at the stern, fixed-point.
+int breadth_f(Form f,int x){int a=q_abs(x);if(a>=Q_ONE&&x<0){return 0;}if(x<0){return Q_ONE-q_pow(a,f.pf);}return Q_ONE-q_mul(qn(1000-f.kind.transom,1000),q_pow(a,f.pa));}
+int depth_f(Form f,int x){
+    int s=qn(f.kind.run_,1000);if(x>s){int u=q_div(x-s,Q_ONE-s);return Q_ONE-q_mul3(qn(1000-f.kind.counter,1000),u,q_pow(u,qn(7,10)));}
+    int k=qn(-86,100);if(x<k){int u=q_div(k-x,Q_ONE+k);return Q_ONE-q_mul3(u,u,u);}return Q_ONE;
+}
+int power_f(Form f,int x){int c=f.kind.cm;int m=qn(c,1000-c);int a=q_abs(x);int thin=qn(78,100);if(x>0){thin=qn(45,100);}return q_max(Q_ONE-qn(1,10),q_mul(m,Q_ONE-q_mul(thin,q_mul(a,a))));}
+struct Rib { int half;int deep;int power; }     // half breadth and depth over beam/2 and draught; the section's power
+Rib rib(Form f,int x){return new Rib{half:breadth_f(f,x),deep:depth_f(f,x),power:power_f(f,x)};}
+int area_f(Rib r){return q_mul3(r.half,r.deep,q_div(r.power,r.power+Q_ONE));}
+const int STATIONS=80;
+int volume_f(Form f){int s=0;for(int i=0;i<=STATIONS;i+=1){int w=simpson(i,STATIONS);s+=w*area_f(rib(f,qn(2*i-STATIONS,STATIONS)))/(3*STATIONS);}return s;}
+int simpson(int i,int n){if(i==0||i==n){return 1;}if(i%2==1){return 4;}return 2;}
+export enum Fitted { Hull(Form form,int block), No_such_hull(int block,string why) }                      // block coefficient, permille
+export Fitted form_for(Length l,Length b,Length t,Mass m,Kind kind){
+    int box_=q_mul3(l.real_m(),b.real_m(),t.real_m());int want=q_div(m.in_water(sea_water()).real_m3(),box_);int cb=q_to(want,1000);
+    Kind k2=new Kind{name:kind.name,cm:kind.cm,transom:kind.transom,run_:kind.run_,counter:kind.counter,fine:kind.fine,low:kind.low,high:kind.high,wall:kind.wall};
+    Form f=new Form{l:l,b:b,t:t,kind:k2,pf:qn(11,10),pa:qn(kind.fine*11,10000)};
+    if(volume_f(f)>want){int lo=600;int hi=kind.cm;for(int k=0;k<9;k+=1){int mid=(lo+hi)/2;k2.cm=mid;if(volume_f(f)<want){lo=mid;}else{hi=mid;}}k2.cm=lo;}   // finer than its ends allow: ease the bilges as well
+    int lo=qn(11,10);int hi=qn(12,1);
+    for(int k=0;k<26;k+=1){int mid=(lo+hi)/2;f.pf=mid;f.pa=q_mul(mid,qn(kind.fine,1000));if(volume_f(f)<want){lo=mid;}else{hi=mid;}}
+    if(q_abs(volume_f(f)-want)>qn(1,2000)){if(cb<500){return Fitted.No_such_hull(cb,"too fine: the box is far too big for the weight");}return Fitted.No_such_hull(cb,"too full: the weight does not fit in the box");}
+    return Fitted.Hull(f,cb);
+}
+export struct Hydro { int volume;int cb;int cp;int cm;int cwp;int lcb;int wetted;int transom;int kb;int bm;int plane; }   // m3, m2 and m, fixed-point; lcb % of length, forward of the middle positive
+export Hydro hydrostatics(Form f){
+    int l=f.l.real_m();int b=f.b.real_m();int t=f.t.real_m();int half=b/2;
+    int v=0;int mx=0;int wp=0;int inertia=0;int up=0;int skin=0;int most=0;
+    for(int i=0;i<=STATIONS;i+=1){
+        int x=qn(2*i-STATIONS,STATIONS);Rib r=rib(f,x);int w=simpson(i,STATIONS);int a=area_f(r);int n=3*STATIONS;most=q_max(most,a);
+        v+=w*a/n;mx+=w*q_mul(a,-x)/n;wp+=w*r.half/n;inertia+=w*q_mul3(r.half,r.half,r.half)/n;
+        // Depth of this section's centre: half*deep^2 times the integral of u(1-u^m), over the draught.
+        int sunk=q_mul3(r.half,r.deep,r.deep);up+=w*q_mul(sunk,Q_ONE/2-q_div(Q_ONE,r.power+2*Q_ONE))/n;
+        int girth=0;int py=q_mul(r.half,half);int pz=0;for(int k=1;k<=24;k+=1){int u=Q_ONE-q_mul(qn(24-k,24),qn(24-k,24));int y=q_mul3(r.half,half,Q_ONE-q_pow(u,r.power));int z=q_mul3(u,r.deep,t);girth+=q_sqrt(q_mul(y-py,y-py)+q_mul(z-pz,z-pz));py=y;pz=z;}
+        skin+=w*2*girth/n;
+    }
+    Rib last=rib(f,Q_ONE);int box_=q_mul3(l,b,t);int volume=q_mul(v,box_);int deep=q_mul(q_div(up,v),t);
+    return new Hydro{volume:volume,cb:v,cm:most,cp:q_div(v,most),cwp:wp,lcb:q_div(mx,v)*50,wetted:q_mul(skin,l),transom:q_mul3(area_f(last),b,t),
+        kb:t-deep,bm:q_div(q_mul(q_mul3(half,half,half),q_mul(inertia,l))*2/3,volume),plane:q_mul3(wp,l,b)};
+}
+// For drawing: half breadth in millimetres at x (thousandths of the half length) and at a depth below the water, or above it on
+// the topsides, where the side runs up to the deck edge with flare forward.
+export int half_at(Form f,int x,int up,int deck,int deck_half){
+    int xx=qn(x,1000);Rib r=rib(f,xx);int half=f.b.as_mm()/2;int w=q_to(q_mul(r.half,qn(half,1000)),1000);
+    if(up<=0){int d=q_to(q_mul(r.deep,f.t.real_m()),1000);if(-up>=d){return 0;}return q_to(q_mul(qn(w,1000),Q_ONE-q_pow(qn(-up,d),r.power)),1000);}
+    int top=deck_half;if(top<w){top=w;}int g=up*1000/deck;if(g>1000){g=1000;}int curve=g;if(x<0){curve=(g*(1000+x)+g*g/1000*(-x))/1000;}return w+(top-w)*curve/1000;
+}
+export int keel_at(Form f,int x){return q_to(q_mul(depth_f(f,qn(x,1000)),f.t.real_m()),1000);}

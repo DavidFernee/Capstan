@@ -1,0 +1,75 @@
+// Keel library: yard/fittings. The hundreds of small things that make a ship look her size. The yard calls dress() for every ship,
+// so a new one gets them without asking.
+//
+// On walls: framed doors with handles, ladders, louvres, lockers, hose stations, pipes and cable trays, lamps, liferafts in cradles.
+// Along every deck: a waterway bar and a coaming that throws a line of shadow. On roofs: vents, lockers, whip aerials, domes, lights.
+// On the open deck: bitts, fairleads, a capstan, hatches, a breakwater. On the side: scuppers, fender strake, draught marks.
+const int LIGHT_GREY=0xA7B0B2;const int CABLE=0x5B6365;const int RUBBER=0x1C1E20;const int RED=0x8E1F1A;
+void bx(Yard y,int rgb,int mat,P3 c,int hx,int hy,int hz){box(y.fine,mat,rgb,c,hx,hy,hz);}
+void rod(Yard y,int rgb,P3 a,P3 b,int r){tube(y.fine,METAL,rgb,a,b,r,r,6,true);}
+export void globe(Soup s,int mat,int rgb,P3 c,int r){int g=group(s);int n=20;int m=12;for(int j=0;j<m;j+=1){int a=-1024+2048*j/m;int b=-1024+2048*(j+1)/m;for(int i=0;i<n;i+=1){int u=4096*i/n;int v=4096*(i+1)/n;P3 p=orb(c,r,a,u);P3 q=orb(c,r,a,v);P3 t=orb(c,r,b,v);P3 w=orb(c,r,b,u);quad(s,g,mat,rgb,p,w,t,q,0,0,9,9);}}}
+P3 orb(P3 c,int r,int up,int round_){int k=r*m_cos(up)/16384;return p_add(c,k*m_cos(round_)/16384,r*m_sin(up)/16384,k*m_sin(round_)/16384);}
+// p: a place on a side wall at floor level; side: which way is out.
+void door(Yard y,P3 p,int side){bx(y,CABLE,PAINT,p_add(p,0,1050,side*20),440,980,30);bx(y,LIGHT_GREY,PAINT,p_add(p,0,1050,side*48),370,900,22);for(int k=0;k<3;k+=1){bx(y,RUBBER,METAL,p_add(p,330,500+k*550,side*80),70,18,14);}rod(y,CABLE,p_add(p,-600,700,side*70),p_add(p,-600,1500,side*70),16);}
+void ladder(Yard y,P3 p,int side,int high){rod(y,LIGHT_GREY,p_add(p,-190,0,side*150),p_add(p,-190,high+700,side*150),20);rod(y,LIGHT_GREY,p_add(p,190,0,side*150),p_add(p,190,high+700,side*150),20);for(int h=250;h<high;h+=300){rod(y,LIGHT_GREY,p_add(p,-190,h,side*150),p_add(p,190,h,side*150),12);}}
+void louvre(Yard y,P3 p,int side,int hx,int hy){bx(y,RUBBER,CLOTH,p_add(p,0,0,side*12),hx,hy,14);bx(y,LIGHT_GREY,PAINT,p_add(p,0,hy+30,side*40),hx+50,30,45);for(int h=-hy+60;h<hy;h+=120){bx(y,LIGHT_GREY,PAINT,p_add(p,0,h,side*45),hx,14,36);}}
+void hose(Yard y,P3 p,int side){bx(y,RED,PAINT,p_add(p,0,1200,side*130),300,380,130);rod(y,RED,p_add(p,420,0,side*80),p_add(p,420,1500,side*80),40);}
+void raft_pack(Yard y,P3 p,int side,int n){for(int k=0;k<n;k+=1){P3 q=p_add(p,k*1750,620,side*420);tube(y.fine,PAINT,0xE4E7E4,p_add(q,-720,0,0),p_add(q,720,0,0),330,330,16,true);tube(y.fine,PAINT,RUBBER,p_add(q,-420,0,0),p_add(q,-380,0,0),338,338,16,false);tube(y.fine,PAINT,RUBBER,p_add(q,380,0,0),p_add(q,420,0,0),338,338,16,false);bx(y,CABLE,METAL,p_add(q,0,-420,0),650,60,280);rod(y,CABLE,p_add(q,-600,-420,side*260),p_add(q,-600,120,side*350),25);rod(y,CABLE,p_add(q,600,-420,side*260),p_add(q,600,120,side*350),25);}}
+void floodlight(Yard y,P3 p,int side){rod(y,CABLE,p,p_add(p,0,0,side*260),18);bx(y,LIGHT_GREY,PAINT,p_add(p,0,-60,side*300),110,60,70);bx(y,0xF4F2E6,PAINT,p_add(p,0,-125,side*300),90,10,55);}
+void mushroom(Yard y,P3 p,int r,int h){tube(y.fine,PAINT,LIGHT_GREY,p,p_add(p,0,h,0),r*6/10,r*6/10,12,false);tube(y.fine,PAINT,LIGHT_GREY,p_add(p,0,h-60,0),p_add(p,0,h+80,0),r,r*8/10,14,true);}
+void whip(Yard y,P3 p,int high,int lean){tube(y.fine,PAINT,0xD0D5D4,p,p_add(p,0,700,0),75,55,8,true);tube(y.fine,PAINT,0x23282A,p_add(p,0,700,0),p_add(p,lean,high,lean/3),24,9,5,true);}
+void locker(Yard y,P3 p,int hx,int hy,int hz){bx(y,LIGHT_GREY,PAINT,p_add(p,0,hy,0),hx,hy,hz);bx(y,CABLE,PAINT,p_add(p,0,hy*2+15,0),hx+30,18,hz+30);}
+void bitts(Yard y,P3 p){bx(y,y.c.dark,METAL,p_add(p,0,40,0),700,40,260);for(int k=-1;k<=1;k+=2){tube(y.fine,METAL,y.c.dark,p_add(p,k*400,40,0),p_add(p,k*400,620,0),150,150,14,true);tube(y.fine,METAL,y.c.dark,p_add(p,k*400,560,0),p_add(p,k*400,640,0),195,195,14,true);}}
+// One side wall of a block, a stretch at a time.
+void dress_wall(Yard y,int id){
+    Block b=y.blocks[id];int tall=b.top-b.base;int wide=b.to-b.from;if(wide<2500||tall<1800){return;}int decks=m_max(tall/2700,1);int show=decks;if(b.glazed){show-=1;}int lx=tall*b.lean/1000;
+    for(int side=-1;side<=1;side+=2){
+        for(int k=0;k<=decks;k+=1){int up=b.base+k*2700;if(k==decks||up>b.top-1200){up=b.top-60;}if(k==0){continue;}P3 last=p3(0,0,0);int n=m_max(wide/2500,2);for(int i=0;i<=n;i+=1){int at_=b.from+lx*(up-b.base)/tall+(wide-2*lx*(up-b.base)/tall)*i/n;P3 q=y.wall(b,at_,up,side,30);if(i>0){tube(y.fine,PAINT,y.c.house,last,q,42,42,5,false);}last=q;}}
+        for(int k=0;k<show;k+=1){int at_=b.from+1300+dice(id*31+k,side+3)*700/1023;int tray=0;while(at_<b.to-1000){
+            int floor_=y.foot(b,at_)+k*2700+60;if(floor_+2300>b.top){break;}P3 p=y.wall(b,at_,floor_+1100,side,0);p.y=floor_;int d=dice(at_+id*77,k*31+side*5+b.top);int step=1500;
+            if(d<90){door(y,p,side);if(k==0||d<45){floodlight(y,p_add(p,0,2250,0),side);}step=1900;}
+            else if(d<190){ladder(y,p,side,2600);step=1100;}
+            else if(d<330){int h=350+d;louvre(y,p_add(p,0,1450,0),side,h,300+d%7*50);step=h*2+600;}
+            else if(d<400){hose(y,p,side);step=1400;}
+            else if(d<540){for(int q=0;q<2+d%2;q+=1){P3 o=p_add(p,q*900,1650,0);tube(y.fine,METAL,LIGHT_GREY,o,p_add(o,0,0,side*50),225,215,16,true);tube(y.fine,GLASS,0x0C1214,o,p_add(o,0,0,side*58),160,160,16,true);}step=2600;}
+            else if(d<640){bx(y,LIGHT_GREY,PAINT,p_add(p,0,900+d%5*120,side*110),220+d%4*60,260,110);rod(y,CABLE,p_add(p,0,1100,side*40),p_add(p,0,2500,side*40),22);step=1000;}
+            else if(d<720){for(int q=0;q<3;q+=1){rod(y,CABLE,p_add(p,q*110,0,side*45),p_add(p,q*110,2580,side*45),20+q*5);}step=900;}
+            else if(d<780&&b.grounded&&k==0){raft_pack(y,p,side,2);step=4300;}
+            else if(d<850){bx(y,y.c.house,PAINT,p_add(p,300,1250,side*30),700,1050,30);step=2100;}
+            if(tray==0&&d>850){tray=1;P3 q=y.wall(b,m_min(at_+7000,b.to-600),floor_+2350,side,60);P3 o=y.wall(b,at_,floor_+2350,side,60);for(int w=0;w<4;w+=1){rod(y,CABLE,p_add(o,0,w*45,0),p_add(q,0,w*45,0),17);}}
+            at_+=step;}}
+    }
+    // The fore and after walls: a door or two, louvres, boxes.
+    for(int e=0;e<2;e+=1){int at_=b.from;int out_=-1;if(e==1){at_=b.to;out_=1;}if(e==0&&b.glazed){continue;}int floor_=y.foot(b,at_)+60;if(floor_+2300>b.top){continue;}int half=m_abs(y.wall(b,at_,floor_+500,1,0).z)-900;int x=y.x_(at_)-out_*lx*1200/tall;for(int z=-half;z<half;z+=1700){int d=dice(z+id*13,e+b.top);if(d<170){bx(y,CABLE,PAINT,p3(x+out_*40,floor_+1050,z),60,980,440);bx(y,LIGHT_GREY,PAINT,p3(x+out_*85,floor_+1050,z),40,900,370);}else if(d<420){bx(y,RUBBER,CLOTH,p3(x+out_*60,floor_+1500,z),60,420,520);for(int h=-360;h<400;h+=120){bx(y,LIGHT_GREY,PAINT,p3(x+out_*120,floor_+1500+h,z),40,14,520);}}else if(d<560){bx(y,LIGHT_GREY,PAINT,p3(x+out_*150,floor_+900,z),140,300,260);}}}
+}
+void dress_roof(Yard y,int id){
+    Block b=y.blocks[id];int wide=b.to-b.from;if(wide<5000){return;}int lx=(b.top-b.base)*b.lean/1000;
+    for(int i=0;i<wide/1500;i+=1){int at_=b.from+lx+500+dice(i+id*17,61)*(wide-2*lx-1000)/1023;int half=m_abs(y.wall(b,m_clamp(at_,b.from+lx,b.to-lx),b.top,1,0).z)-500;if(half<800){continue;}int zz=(dice(i,id+71)-512)*half/512;if(y.taken(at_,b.top)){continue;}P3 p=p3(y.x_(at_),b.top,zz);int d=dice(i+b.top,id+91);
+        if(d<270){mushroom(y,p,150+d/2,350+d);}else if(d<520){locker(y,p,350+d/2,250+d%5*60,300);}else if(d<600&&m_abs(zz)>half*7/10){whip(y,p,5200+d*5,(d%9-4)*60);}else if(d<680){globe(y.fine,PAINT,0xDADEDC,p_add(p,0,700,0),260+d%5*60);rod(y,LIGHT_GREY,p,p_add(p,0,500,0),70);}
+        else if(d<760){for(int w=0;w<3;w+=1){rod(y,CABLE,p_add(p,-900,50+w*50,w*60),p_add(p,900,50+w*50,w*60),24);}}else if(d<830){rod(y,LIGHT_GREY,p,p_add(p,0,1500,0),35);bx(y,LIGHT_GREY,PAINT,p_add(p,0,1600,0),160,130,220);bx(y,0xEDEBDD,GLASS,p_add(p,-165,1600,0),12,100,180);}}
+    // Whips at the after corners of the larger houses.
+    if(wide>9000){for(int side=-1;side<=1;side+=2){P3 q=y.wall(b,b.to-lx-700,b.top,side,-250);whip(y,q,7600,side*160);}}
+}
+void dress_deck(Yard y){
+    int l=y.length;for(int side=-1;side<=1;side+=2){
+        for(int i=0;i<7;i+=1){int at_=l*(30+i*21)/1000+i*200;if(i>3){at_=l*(860+(i-4)*42)/1000;}int up=y.deck_up(at_);int z=y.deck_half(at_)-1100;if(z<1200){continue;}bitts(y,p3(y.x_(at_),up,side*z));P3 e=y.side_by(at_+700,up,side,-60);bx(y,y.c.dark,METAL,p_add(e,0,170,0),420,40,150);for(int k=-1;k<=1;k+=2){tube(y.fine,METAL,y.c.dark,p_add(e,k*200,0,0),p_add(e,k*200,240,0),70,70,10,true);}}
+        // Scuppers and the pipes that carry them clear, draught marks fore and aft, a rubbing strake.
+        for(int at_=l*8/100;at_<l*95/100;at_+=6200){P3 q=y.side_by(at_,y.deck_up(at_)-260,side,10);tube(y.fine,METAL,y.c.dark,q,p_add(q,0,-90,side*150),55,55,8,true);}
+        for(int e=0;e<2;e+=1){int at_=l*85/1000;if(e==1){at_=l*935/1000;}for(int k=0;k<9;k+=1){P3 q=y.side_by(at_,300+k*300,side,14);bx(y,0xE9ECEA,PAINT,q,60+k%2*40,50,18);}}
+        P3 last=p3(0,0,0);for(int i=0;i<=60;i+=1){int s=-880+i*1840/60;int at_=(s+1000)*l/2000;P3 q=y.side_at(s,y.deck_up(at_)*82/100,side,25);if(i>0){tube(y.fine,PAINT,y.c.side,last,q,55,55,6,false);}last=q;}
+    }
+    int at_=l*55/1000;P3 c=p3(y.x_(at_),y.deck_up(at_),0);tube(y.fine,METAL,y.c.dark,c,p_add(c,0,900,0),420,330,18,true);tube(y.fine,METAL,y.c.dark,p_add(c,0,820,0),p_add(c,0,1000,0),460,460,18,true);
+    for(int k=0;k<3;k+=1){int a=l*(80+k*33)/1000;if(y.taken(a,y.deck_up(a))){continue;}P3 h=p3(y.x_(a),y.deck_up(a),(k%2*2-1)*900);bx(y,y.c.side,PAINT,p_add(h,0,220,0),520,220,520);bx(y,y.c.dark,METAL,p_add(h,0,460,0),470,25,470);}
+}
+export void dress(Yard y){for(int i=0;i<y.blocks.len();i+=1){dress_wall(y,i);dress_roof(y,i);}dress_deck(y);}
+// The Australian White Ensign, both faces: the Union Flag in the upper hoist, the Commonwealth Star below it, the Southern Cross in the fly.
+struct Bunting { Soup s;P3 top;int w;int h;int side;
+    P3 at_(int u,int v){int x=u*self.w/1000;int wave=m_sin(u*3+v/3)*(u*2/10+20)/16384*self.h/1000;return p3(self.top.x+x,self.top.y-v*self.h/1000-u*u/1000*self.h*22/100000,self.top.z+wave+self.side);}
+    void patch(int rgb,int a,int b,int c,int d,int e,int f,int g,int h,int lift){int z=self.side;self.side=z*(1+lift);int n=5;for(int i=0;i<n;i+=1){for(int j=0;j<2;j+=1){List<P3> q=new List<P3>();for(int k=0;k<4;k+=1){int s=i;if(k==1||k==2){s+=1;}int t=j;if(k>1){t+=1;}int u0=a+(c-a)*s/n;int v0=b+(d-b)*s/n;int u1=g+(e-g)*s/n;int v1=h+(f-h)*s/n;q.push(self.at_(u0+(u1-u0)*t/2,v0+(v1-v0)*t/2));}quad(self.s,0,CLOTH,rgb,q[0],q[1],q[2],q[3],0,0,9,9);}}self.side=z;}
+    void star_(int rgb,int u,int v,int r,int points){int n=points*2;for(int i=0;i<n;i+=1){int a=i*4096/n+3072;int b=(i+1)*4096/n+3072;int ra=r;int rb=r*45/100;if(i%2==1){ra=rb;rb=r;}int z=self.side;self.side=z*4;tri(self.s,0,CLOTH,rgb,self.at_(u,v),0,0,self.at_(u+ra*m_cos(a)/32768,v+ra*m_sin(a)/16384),0,0,self.at_(u+rb*m_cos(b)/32768,v+rb*m_sin(b)/16384),0,0);self.side=z;}}
+}
+export void white_ensign(Soup s,P3 top,int w,int h){int white=0xF0F0EB;int blue=0x14236B;int red=0xB5121B;
+    for(int side=-1;side<=1;side+=2){Bunting f=new Bunting{s:s,top:top,w:w,h:h,side:side*5};f.patch(white,0,0,1000,0,1000,1000,0,1000,0);f.patch(blue,0,0,500,0,500,500,0,500,1);
+        f.patch(white,0,0,56,0,500,444,500,500,2);f.patch(white,0,0,0,56,444,500,500,500,2);f.patch(white,500,0,444,0,0,444,0,500,2);f.patch(white,500,0,500,56,56,500,0,500,2);f.patch(red,0,0,30,0,500,470,500,500,3);f.patch(red,500,0,500,30,30,500,0,500,3);
+        f.patch(white,208,0,292,0,292,500,208,500,4);f.patch(white,0,167,500,167,500,333,0,333,4);f.patch(red,225,0,275,0,275,500,225,500,5);f.patch(red,0,200,500,200,500,300,0,300,5);
+        f.star_(blue,250,750,150,7);f.star_(blue,750,833,72,7);f.star_(blue,625,438,72,7);f.star_(blue,750,167,72,7);f.star_(blue,861,371,72,7);f.star_(blue,800,542,42,5);}}

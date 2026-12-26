@@ -1,0 +1,49 @@
+// The aircraft libraries held to answers known beforehand. Status 1 if any fails.
+struct Judge { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(int got,int want,int slack,string what){self.that(q_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");} }
+int main(){
+    Judge t=new Judge{good:0,bad:0};
+    // The standard atmosphere, against its published table: pascals; kg/m3 in hundred-thousandths; m/s in hundredths.
+    List<int> l=new List<int>();
+    row(l,0,101325,122500,34029);row(l,5000,54020,73612,32053);row(l,11000,22632,36391,29507);row(l,15000,12044,19367,29507);row(l,20000,5475,8803,29507);
+    for(int i=0;i<l.len();i+=4){Air a=air_at(metres(l[i],0));t.near(q_to(a.pressure,1),l[i+1],4,$"pressure at {l[i]} m");t.near(q_to(a.density,100000),l[i+2],12,"  density");t.near(q_to(a.sound,100),l[i+3],2,"  speed of sound");}
+    // Curves: through every point, and never past the values either side.
+    List<int> c=new List<int>();c.push(0);c.push(0);c.push(100);c.push(1000);c.push(1000);c.push(1100);c.push(2000);c.push(1100);c.push(2600);c.push(0);Curve v=curve(c);bool tame=true;int last=0;for(int x=0;x<=2000;x+=1){int y=v.at(x);if(y<last-1||y>1101){tame=false;}last=y;}for(int i=0;i<c.len();i+=2){if(m_abs(v.at(c[i])-c[i+1])>1){tame=false;}}t.that(tame,"a curve goes through its points and does not overshoot between them");
+    // Measuring: a spheroid 14 m long and 2 m through, whose surface and volume are known exactly.
+    Airframe egg=airframe(livery(draft(14000,-1200),6,6,6),14000,2400,2400);Curve w=ellipse_();List<int> two=new List<int>();two.push(0);two.push(2000);Curve minus=curve(mirrored_(w));List<int> none_=new List<int>();none_.push(0);none_.push(0);
+    egg.one(rounded(0,14000,w,w,minus,curve(none_),curve(two),curve(two),240,96),0);Measured e=measure(egg,140);t.near(e.wetted_cm2,697163,14000,"surface of a spheroid, cm2 (exactly 2 pi b2 (1 + a/(b e) arcsin e))");t.near(e.volume_l,29321,300,"  its volume, litres");t.near(e.widest_cm2,31416,320,"  its girth, cm2");
+    // The F-35A as drawn against what is published.
+    lightning_(t,lightning_ii());
+    fleet_(t);
+    rotors_(t);army_(t);
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
+}
+void row(List<int> l,int a,int b,int c,int d){l.push(a);l.push(b);l.push(c);l.push(d);}
+Curve ellipse_(){List<int> l=new List<int>();for(int i=0;i<=180;i+=1){int a=i*2048/180;l.push(7000-7000*m_cos(a)/16384);l.push(1000*m_sin(a)/16384);}List<int> o=new List<int>();for(int i=0;i+1<l.len();i+=2){if(o.len()==0||l[i]>o[o.len()-2]){o.push(l[i]);o.push(l[i+1]);}}return curve(o);}
+List<int> mirrored_(Curve c){List<int> l=new List<int>();for(int i=0;i<c.x.len();i+=1){l.push(c.x[i]);l.push(-c.y[i]);}return l;}
+// A model rotor in hover: Caradonna and Tung, NASA TM-81232 (1981). Two blades, six chords long, untwisted, 1,250 turns a minute.
+// The model is known to be generous: it must come within a sixth, on the high side, and must not be quietly made better or worse.
+void rotors_(Judge t){Air a=air_at(metres(0,0));Rotor r=rotor(1143,191,2,0,130900,1);t.near(q_to(q_div(r.tip(),a.sound),1000),439,3,"NASA's model rotor: tip Mach number, thousandths");int c8=q_to(r.hover(a,q_div(q_mul(q_int(8),PI),q_int(180))).ct,100000);int c12=q_to(r.hover(a,q_div(q_mul(q_int(12),PI),q_int(180))).ct,100000);
+    t.that(c8>=459&&c8<=459*7/6,$"  thrust at 8 degrees: {c8} against 459 measured, hundred-thousandths, {(c8-459)*100/459}% high");t.that(c12>=796&&c12<=796*7/6,$"  at 12 degrees: {c12} against 796 measured, {(c12-796)*100/796}% high");
+    // A perfect rotor cannot be beaten: power to push air down is never less than momentum theory's least.
+    Hover h=r.hover(a,q_div(q_mul(q_int(8),PI),q_int(180)));int least=q_mul(h.ct,q_sqrt(h.ct/2));t.that(h.induced>least&&h.induced<q_mul(least,qn(150,100)),$"  it spends {q_to(q_div(h.induced,least),100)} hundredths of the least power any rotor could");
+    Rotor b=helicopter(0).r;int w=newtons_of(kilograms(9979));Flight slow=b.fly(a,q_int(5),w,q_int(50));Flight mid=b.fly(a,q_int(35),w,q_int(2100));Flight fast=b.fly(a,q_int(80),w,q_int(10980));int p0=slow.induced+slow.profile+slow.parasite;int p1=mid.induced+mid.profile+mid.parasite;int p2=fast.induced+fast.profile+fast.parasite;t.that(p1<p0&&p1<p2,$"  Black Hawk's rotor needs least at a middling speed: {q_to(p0/1000,1)}, {q_to(p1/1000,1)}, {q_to(p2/1000,1)} kW at 5, 35 and 80 m/s");
+    t.near(q_to(q_mul(b.scale(a),mid.ct),1),q_to(w,1),400,"  and the trim carries her weight, N");}
+void army_(Judge t){for(int i=0;i<HELICOPTERS;i+=1){Helicopter h=helicopter(i);Trimmed m=trim_for(i,55);Airframe a=m.a;List<Soup> l=new List<Soup>();l.push(a.skin);l.push(a.fine);if(let s=scene(l)){int long_=(s.hi.x-s.lo.x)/10;int d=0;int nose=100000;int tail=-100000;for(int k=0;k<a.whirls.len();k+=1){Whirl w=a.whirls[k];int r=0;for(int q=3;q+4<w.s.t.len();q+=18){for(int c=0;c<3;c+=1){int x=w.s.t[q+c*5];int z=w.s.t[q+c*5+2];int y=w.s.t[q+c*5+1];r=m_max(r,m_isqrt(x*x+z*z+y*y));}}r=r/10;if(k==0){d=r*2;}nose=m_min(nose,w.hub.x/10-r);tail=m_max(tail,w.hub.x/10+r);}
+        bool ok=out_by(long_,h.body)&&out_by(d,h.diameter)&&out_by(tail-nose,h.turning);t.that(ok,h.short_+$": body {long_} cm, rotor {d}, {tail-nose} with rotors turning; published {h.body}, {h.diameter}, {h.turning}");}else{t.that(false,h.short_+" does not build");}}}
+// Every type builds, and what is drawn has the published length, span and height, to one part in a hundred or 12 cm.
+void fleet_(Judge t){int n=0;for(int i=0;i<TYPES;i+=1){Craft c=craft(i);Airframe a=built(i);n+=c.number;List<Soup> l=new List<Soup>();l.push(a.skin);l.push(a.fine);if(let s=scene(l)){int front=s.lo.x;for(int k=0;k<a.whirls.len();k+=1){Whirl w=a.whirls[k];int y=0;for(int q=4;q<w.s.t.len();q+=18){y=m_max(y,w.s.t[q]);}front=m_min(front,w.hub.x-y);}int x=(s.hi.x-front)/10;int z=(s.hi.z-s.lo.z)/10;int y=(s.hi.y-a.d.ground)/10;bool ok=out_by(x,c.length)&&out_by(z,c.span)&&out_by(y,c.height);t.that(ok,c.short_+$": drawn {x} cm long, {z} across, {y} high; published {c.length}, {c.span}, {c.height}; {s.tri.len()/3} triangles");}else{t.that(false,c.short_+" does not build");}}
+    t.that(n==258,$"{TYPES} types, {n} aircraft");}
+bool out_by(int got,int want){return m_abs(got-want)<=m_max(want/100,12);}
+void lightning_(Judge t,Type_ f){
+    Airframe a=lightning(f.length.said().as_mm(),f.span.said().as_mm(),f.height.said().as_mm(),f.wing.said().as_cm2(),f.tail_span.said().as_mm());Wing_plan p=wing_plan(f.span.said().as_mm(),f.wing.said().as_cm2(),0);
+    t.near((p.root+p.tip)/2*p.span/100,427000,300,"F-35A: wing area from her chords, cm2");
+    List<Soup> l=new List<Soup>();l.push(a.skin);l.push(a.fine);if(let s=scene(l)){
+        t.near(s.hi.x-s.lo.x,f.length.said().as_mm(),30,"  drawn length, mm");t.near(s.hi.z-s.lo.z,f.span.said().as_mm(),4,"  drawn span, mm");t.near(s.hi.y-GEAR,f.height.said().as_mm(),25,"  drawn height above the ground, mm");}else{t.that(false,"  she can be drawn");}
+    Measured m=measure(a,157);int fuel=f.fuel[0].said().as_kg();t.that(m.volume_l*785/1000>fuel*2,$"  there is room in her for the published fuel: {m.volume_l} litres, fuel fills {fuel*1000/785}");
+    // The two halves of the evidence must stay in the record, not be averaged away.
+    t.that(f.lit.len()==2&&f.lit[0].said().as_newtons()!=f.lit[1].said().as_newtons()&&f.fuel.len()==2,"  both published thrusts and both fuel loads are kept, with who says so");
+    Flyer y=flyer(f,m,SKIN_MEAN,WAVE_MID,0);Air h=air_at(metres(11000,0));int slow=y.drag(h,qn(9,10),newtons_of(kilograms(18000)));int fast=y.drag(h,qn(16,10),newtons_of(kilograms(18000)));t.that(fast>slow*3&&y.thrust(h,qn(9,10),true)>y.thrust(h,qn(9,10),false),"  drag climbs through the speed of sound, and the afterburner adds thrust");
+    int best=y.best();int found=0;for(int k=300;k<900;k+=5){int x=qn(k,1000);int q=y.ram(h,x);int w=newtons_of(kilograms(18000));int cd=y.still()+q_mul(q_mul(q_div(q_div(w,q),y.wing),q_div(q_div(w,q),y.wing)),y.spread());found=q_max(found,q_div(q_div(q_div(w,q),y.wing),cd));}t.near(q_to(found,100),q_to(best,100),3,"  greatest lift over drag, searched for and by formula, hundredths");
+}

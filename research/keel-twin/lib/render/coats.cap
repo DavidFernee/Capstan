@@ -1,0 +1,38 @@
+// Keel library: render/coats. Surfaces beyond #1219's list, and paint laid by plan.
+//
+// A smooth painted skin is coloured from three drawings, as a draughtsman has them: from above, from below and from the side.
+//   Livery l=livery(16000,5600,4400);   l.line(FAIR_TOP,x0,v0,x1,v1,wide,tone);   l.saw(...);   l.patch(...)
+// Places are the skin's own, in mm, so the paint stays put however she is turned: x aft of the nose; v the distance from the
+// centreline in the plans, and height above the ground in the side view. tone: thousandths of the paint's own lightness.
+export const int FAIR_TOP=40;export const int FAIR_UNDER=41;export const int FAIR_SIDE=42;   // a smooth painted skin, by the drawing it is coloured from
+export const int TINTED=43;                       // a clear shell that light goes through
+export const int HOT_METAL=44;                    // metal that has been hot
+// How a craft lies on its drawings: k, how many times coarser than the finest (which reaches 16 m); ground, the height that is nought in the side view, mm.
+export struct Draft { int k;int ground; }
+export Draft draft(int longest,int ground){return new Draft{k:longest/16300+1,ground:ground};}
+// frame, string: how far apart the frames and stringers stand under the skin, mm, or nought for a skin sealed smooth. matt: thousandths, from
+// gloss to dead flat. wear: how dirty she is, thousandths.
+export struct Livery { Draft d;int frame;int string_;int matt;int wear;int cell;int w;int up;int tall;List<int> top;List<int> under;List<int> side;
+    List<int> of(int which){if(which==FAIR_TOP){return self.top;}if(which==FAIR_UNDER){return self.under;}return self.side;}
+    int high(int which){if(which==FAIR_SIDE){return self.tall;}return self.up;}
+    int tone(int which,int x,int v){int i=x/self.cell;int j=v/self.cell;if(i<0||j<0||i>=self.w||j>=self.high(which)){return 1000;}List<int> a=self.of(which);return a[j*self.w+i];}
+    void line(int which,int x0,int v0,int x1,int v1,int wide,int tone){
+        List<int> a=self.of(which);int n=self.high(which);int dx=x1-x0;int dv=v1-v0;int l2=m_max(dx*dx+dv*dv,1);int r=wide/2+self.cell;
+        for(int j=m_max((m_min(v0,v1)-r)/self.cell,0);j<=m_min((m_max(v0,v1)+r)/self.cell,n-1);j+=1){for(int i=m_max((m_min(x0,x1)-r)/self.cell,0);i<=m_min((m_max(x0,x1)+r)/self.cell,self.w-1);i+=1){
+            int px=i*self.cell+self.cell/2-x0;int pv=j*self.cell+self.cell/2-v0;int t=m_clamp((px*dx+pv*dv)*1024/l2,0,1024);int ex=px-dx*t/1024;int ev=pv-dv*t/1024;int d=m_isqrt(ex*ex+ev*ev);
+            int part=m_clamp((wide/2+self.cell/2-d)*1000/self.cell,0,1000);if(part>0){int o=j*self.w+i;a[o]=a[o]+(tone-a[o])*part/1000;}}}
+    }
+    // A line in teeth, deep mm either way, n of them.
+    void saw(int which,int x0,int v0,int x1,int v1,int n,int deep,int wide,int tone){
+        int l=m_max(m_isqrt((x1-x0)*(x1-x0)+(v1-v0)*(v1-v0)),1);int ax=-(v1-v0)*deep/l;int av=(x1-x0)*deep/l;int lx=x0;int lv=v0;
+        for(int i=1;i<=n*2;i+=1){int k=0;if(i%2==1){k=1;}int nx=x0+(x1-x0)*i/(n*2)+ax*k;int nv=v0+(v1-v0)*i/(n*2)+av*k;self.line(which,lx,lv,nx,nv,wide,tone);lx=nx;lv=nv;}
+    }
+    void block(int which,int x0,int v0,int x1,int v1,int tone){self.patch(which,p3(x0,v0,0),p3(x1,v0,0),p3(x1,v1,0),p3(x0,v1,0),tone);}
+    // A four-sided patch of another tone, corners in order.
+    void patch(int which,P3 a,P3 b,P3 c,P3 d,int tone){List<int> m=self.of(which);int n=self.high(which);int x0=m_min(m_min(a.x,b.x),m_min(c.x,d.x));int x1=m_max(m_max(a.x,b.x),m_max(c.x,d.x));int y0=m_min(m_min(a.y,b.y),m_min(c.y,d.y));int y1=m_max(m_max(a.y,b.y),m_max(c.y,d.y));
+        for(int j=m_max(y0/self.cell,0);j<=m_min(y1/self.cell,n-1);j+=1){for(int i=m_max(x0/self.cell,0);i<=m_min(x1/self.cell,self.w-1);i+=1){P3 p=p3(i*self.cell+self.cell/2,j*self.cell+self.cell/2,0);int s=side_of_(a,b,p)+side_of_(b,c,p)+side_of_(c,d,p)+side_of_(d,a,p);if(m_abs(s)==4){int o=j*self.w+i;m[o]=m[o]*tone/1000;}}}}
+}
+int side_of_(P3 a,P3 b,P3 p){if((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)>=0){return 1;}return -1;}
+// Room for a craft so long, so far from the centreline, so tall. mm.
+export Livery livery(Draft d,int long_,int out_,int tall){int c=6*d.k;int w=long_/c+1;int u=out_/c+1;int t=tall/c+1;return new Livery{d:d,frame:0,string_:0,matt:300,wear:300,cell:c,w:w,up:u,tall:t,top:new List<int>(w*u,1000),under:new List<int>(w*u,1000),side:new List<int>(w*t,1000)};}
+export Livery plain(){return livery(draft(100,0),6,6,6);}

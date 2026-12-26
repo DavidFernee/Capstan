@@ -1,0 +1,88 @@
+// Keel library: water/sea. Open water under a wind, worked out once and then looked up.
+//
+//   Sea w=sea(wind,towards);            wind in cm/s, the way it blows in 1/4096 turns
+//   w.look(x,z,foot);                   leaves w.sx, w.sz: slope, 1/16384; w.lost: slope too fine to see at this distance; w.fold, w.high
+//
+// This is the sea of the K7 prototype (#1219: ocean.frag, water.frag and make_waves in its C host) carried over into Capstan, in
+// whole numbers. The wind raises a JONSWAP spectrum. Its waves are shared among four square tiles, 113, 29, 6.7 and 1.63 metres
+// across, sixty-four to a tile, each with a whole number of waves along both sides, so that every tile repeats without a seam and
+// their sum never seems to. Each tile is kept at eight sizes. Detail averaged away in a smaller one is not thrown out: it is
+// returned as roughness, which is why far water is a soft sheen and does not flicker.
+const int SIDE=256;const int WAVES=64;const int LEVELS=8;
+const int VAR=4194304;                            // slope squared is kept in 1/2^22
+const int S_OFF=131072;
+export struct Sea {
+    List<List<int>> tile;List<List<int>> fold_;List<int> across;List<int> per;List<int> cosine;List<int> grain;List<int> fade;List<int> mirror;int wind;
+    int sx;int sz;int lost;int fold;int high;
+    // foot: how much sea one sample covers, mm. per: 1/256 of a texel for each mm, times 2^24, so that no place needs a division.
+    void look(int x,int z,int foot){
+        int sx=0;int sz=0;int lost=0;int fold=0;int high=0;
+        for(int c=0;c<4;c+=1){
+            int l=self.across[c];int per=self.per[c];int cell=l/SIDE;int k=0;while(k<LEVELS-1&&(cell<<(k+1))<=foot){k+=1;}
+            int n=SIDE>>k;List<int> t=self.tile[c*LEVELS+k];
+            int pu=((x*per)>>24)&(SIDE*256-1);int pv=((z*per)>>24)&(SIDE*256-1);int fu=pu>>k;int fv=pv>>k;int i=fu>>8;int j=fv>>8;fu=fu&255;fv=fv&255;int i2=(i+1)&(n-1);int j2=(j+1)&(n-1);
+            int a=t[j*n+i];int b=t[j*n+i2];int d=t[j2*n+i];int e=t[j2*n+i2];int wa=(256-fu)*(256-fv);int wb=fu*(256-fv);int wd=(256-fu)*fv;int we=fu*fv;
+            int px=(((a>>42)*wa+(b>>42)*wb+(d>>42)*wd+(e>>42)*we)>>16)-S_OFF;int pz=((((a>>24)&262143)*wa+((b>>24)&262143)*wb+((d>>24)&262143)*wd+((e>>24)&262143)*we)>>16)-S_OFF;int q=((a&16777215)*wa+(b&16777215)*wb+(d&16777215)*wd+(e&16777215)*we)>>16;
+            sx+=px;sz+=pz;lost+=m_max(q-(px*px+pz*pz)/64,0);if(c<3&&k<4){int f=self.fold_[c][(pv>>8)*SIDE+(pu>>8)];fold+=(f>>20)-S_OFF;high+=(f&1048575)-524288;}
+        }
+        self.sx=sx;self.sz=sz;self.lost=lost;self.fold=fold;self.high=high;
+    }
+    // Cloudy noise, 0 to 1000, with its largest lumps size mm across: four octaves, painted once.
+    int lumps(int x,int z,int size){int u=x*16*256/size;int v=z*16*256/size;int i=(u>>8)&(SIDE-1);int j=(v>>8)&(SIDE-1);int fu=u&255;int fv=v&255;int i2=(i+1)&(SIDE-1);int j2=(j+1)&(SIDE-1);List<int> g=self.grain;return (g[j*SIDE+i]*(256-fu)*(256-fv)+g[j*SIDE+i2]*fu*(256-fv)+g[j2*SIDE+i]*(256-fu)*fv+g[j2*SIDE+i2]*fu*fv)>>16;}
+    // e to the minus a, a in thousandths, answer in thousandths.
+    int e_(int a){if(a<=0){return 1000;}if(a>=8000){return 0;}return self.fade[a/16];}
+    // How much a rough sea mirrors, 1/16384: by the cosine of the glance (1/16384) and the roughness (standard deviation of slope, 1/16384).
+    int mirrors(int nv,int rough){return self.mirror[m_clamp(rough/170,0,31)*64+m_clamp(nv/256,0,63)];}
+    // White water a vessel leaves, thousandths, and through flat_ how much she smooths the sea. Local axes: bow to -x, middle at nought.
+    // half, beam: half her length and half breadth, mm; speed mm/s. Skirt, bow wave, road astern, churn of the screws, diverging crests.
+    int wake(int x,int z,int half,int beam,int speed){
+        self.flat_=0;if(speed<300||x< -half*12/10||x>half*14){return 0;}int side=m_abs(z);if(side>half*7){return 0;}
+        int b=x*1000/half;int v=m_min(speed*10/45,1300);int ab=m_abs(b);int body=0;if(ab<1000){int p=1000;int m=9;if(b>0){m=14;}for(int i=0;i<m;i+=1){p=p*ab/1000;}body=beam*(1000-p)/1000;}int o=m_max(side-body,0);if(b< -1000){o+=(-1000-b)*half/1000*3;}
+        int tx=(self.lumps(x,z*5/4,5700)*55+self.lumps(x*13/10,z,950)*45)/100;
+        int skirt=0;if(ab<1000){skirt=self.e_(o*75/100);}int d=(b+965)*(half/100)/1000;int bow=self.e_(d*d/10)*self.e_(o*3/10)/1000;
+        int aft=m_max(x-half*97/100,0);int road=0;int churn=0;if(b>970){int w=beam*62/100+aft*35/10000*beam/1000;int r=side*1000/m_max(w,1);if(r<2500){int r2=r*r/1000;road=self.e_(r2*r2/1000)*self.e_(aft/520)/1000;int c=side*1000/m_max(beam*34/100+aft*4/1000*beam/1000,1);if(c<3000){churn=self.e_(c*c/1000)*self.e_(aft/95)/1000;}}}
+        int arm=(side-beam*7/10-(x+half)*3/10)/100;int crest=0;if(b> -1000&&m_abs(arm)<120){crest=self.e_(arm*arm/2)*self.e_((b+1000)*17/10)/1000;}
+        int f=m_max(m_max(skirt/2,bow*105/100),m_max(churn,crest*42/100))*v/1000;self.flat_=road*v/1000;
+        return ramp_(400,880,f*8/10+tx*62/100-140)*ramp_(20,200,f)/1000;
+    }
+    int flat_;
+    // Whitecaps: where the surface folds over itself, more of them as it blows.
+    int caps(int x,int z){int need=16384*m_clamp(400-380*m_clamp((self.wind-400)*1000/900,0,1000)/1000,20,400)/1000;int f=16384+self.fold+(self.lumps(x,z,455)*36/10)-1638;int s=1000-ramp_(-4096,need,f);return s*8/10*ramp_(420,620,self.lumps(x,z,294))/1000;}
+}
+export int ramp_(int a,int b,int x){int t=m_clamp((x-a)*1000/(b-a),0,1000);return t*t/1000*(3000-2*t)/1000;}
+struct Train { int n;int m;int phase;int slope_x;int slope_z;int fold;int high; }
+export Sea sea(int wind,int towards){
+    List<int> cosine=new List<int>();for(int i=0;i<4096;i+=1){cosine.push(m_cos(i));}
+    List<int> across=new List<int>();across.push(113000);across.push(29000);across.push(6700);across.push(1630);List<int> per=new List<int>();for(int i=0;i<4;i+=1){per.push(((SIDE*256)<<24)/across[i]);}
+    Sea w=new Sea{tile:new List<List<int>>(),fold_:new List<List<int>>(),across:across,per:per,cosine:cosine,grain:new List<int>(),fade:new List<int>(),mirror:new List<int>(),wind:wind,sx:0,sz:0,lost:0,fold:0,high:0,flat_:0};
+    for(int i=0;i<500;i+=1){w.fade.push(q_to(q_exp(qn(-i*16-8,1000)),1000));}
+    // Reflection of a rough sea seen at a slant (the fit used in #1219's water.frag).
+    for(int r=0;r<32;r+=1){int sg=qn(r*170+85,16384);int p=5*q_exp(-q_mul(qn(269,100),sg));int d=Q_ONE+q_mul(qn(227,10),q_pow(sg,qn(3,2)));for(int k=0;k<64;k+=1){int nv=qn(k*2+1,128);w.mirror.push(328+q_to(q_div(q_pow(Q_ONE-nv,p),d),16056));}}
+    // Lumps: value noise in four octaves over a tile sixteen lumps across.
+    for(int j=0;j<SIDE;j+=1){for(int i=0;i<SIDE;i+=1){int s=0;int a=8;for(int o=0;o<4;o+=1){int cell=16>>o;int n=SIDE/cell;int x=i/cell;int y=j/cell;int fx_=(i%cell)*1024/cell;int fy_=(j%cell)*1024/cell;fx_=fx_*fx_/1024*(3072-2*fx_)/1024;fy_=fy_*fy_/1024*(3072-2*fy_)/1024;int x2=(x+1)%n;int y2=(y+1)%n;int p=dice(x+o*300,y);int q=dice(x2+o*300,y);int r=dice(x+o*300,y2);int t=dice(x2+o*300,y2);int u=p+(q-p)*fx_/1024;int v=r+(t-r)*fx_/1024;s+=a*(u+(v-u)*fy_/1024);a=a/2;}w.grain.push(s*1000/15360);}}
+    // The spectrum. U in m/s; fetch 20 km, or 1.4 km in light airs.
+    int g=qn(981,100);int u=qn(m_max(wind,60),100);int fetch=q_int(20000);if(wind<320){fetch=q_int(1400);}int wp=22*q_exp((2*q_ln(g)-q_ln(u)-q_ln(fetch))/3);int alpha=q_mul(qn(76,1000),q_exp(q_mul(qn(22,100),2*q_ln(u)-q_ln(fetch)-q_ln(g))));
+    List<int> edge=new List<int>();edge.push(qn(1,10));edge.push(qn(8,10));edge.push(qn(42,10));edge.push(q_int(20));edge.push(q_int(95));int seed=20261223;int two_pi=qn(6283185,1000000);
+    for(int c=0;c<4;c+=1){
+        int step=(q_ln(edge[c+1])-q_ln(edge[c]))/WAVES;List<Train> all=new List<Train>();
+        for(int i=0;i<WAVES;i+=1){
+            seed=draw_(seed);int k0=q_exp(q_ln(edge[c])+step*i);int k=q_mul(k0,q_exp(q_mul(step,qn(seed%10000,10000))));int dk=q_mul(k0,q_exp(step)-Q_ONE);
+            int th=0;for(int tries=0;tries<40;tries+=1){seed=draw_(seed);th=(seed%2355)-1178;int e=m_cos(th);int keep=e*e/16384;if(c<2){keep=keep*keep/16384;}else{keep=keep*e/16384+490;}seed=draw_(seed);if(e>0&&seed%16384<keep){break;}}
+            th+=towards;int f=q_div(qn(across[c],1000),two_pi);int n=q_to(q_mul(k,f)*m_cos(th)/16384,1);int m=q_to(q_mul(k,f)*m_sin(th)/16384,1);if(n==0&&m==0){n=1;}
+            int kk=q_div(q_sqrt(q_int(n*n+m*m)),f);int om=q_sqrt(q_mul(g,kk)+q_mul(qn(73,1000000),q_mul3(kk,kk,kk)));int dw=q_mul(q_div(g,2*om),dk);
+            int w1=om;int tail=0;if(om>3*wp){w1=3*wp;tail=-q_mul(qn(435,100),q_ln(om)-q_ln(w1));}
+            int rr=q_ln(wp)-q_ln(w1);int bump=q_div(w1-wp,q_mul(qn(8,100),wp));int peak=0;if(q_abs(bump)<q_int(5)){peak=q_mul(q_exp(-q_mul(bump,bump)/2),q_ln(qn(33,10)));}
+            int ls=q_ln(alpha)+2*q_ln(g)-5*q_ln(w1)-q_mul(qn(125,100),q_exp(4*rr))+peak+tail;
+            int amp=q_exp((ls+q_ln(2*dw))/2);int ks=q_div(two_pi,qn(across[c],1000));int ka=q_mul(ks,amp);seed=draw_(seed);        // amplitude in metres; ka times n is slope
+            all.push(new Train{n:n,m:m,phase:seed%4096,slope_x:q_to(ka*n,268435456)/16,slope_z:q_to(ka*m,268435456)/16,fold:q_to(q_mul(ka,q_sqrt(q_int(n*n+m*m))),268435456)/16,high:q_to(amp,1000000)});
+        }
+        // Lay the tile: slope to 1/16384 (kept 1024 finer while adding), slope squared, fold, height in tenths of a millimetre.
+        List<int> now=new List<int>();List<int> fold=new List<int>();
+        for(int j=0;j<SIDE;j+=1){for(int i=0;i<SIDE;i+=1){int sx=0;int sz=0;int jj=0;int hh=0;for(int q=0;q<WAVES;q+=1){Train t=all[q];int p=t.n*i*16+t.m*j*16-t.phase;int co=cosine[p&4095];int si=cosine[(p-1024)&4095];sx-=(t.slope_x*si)>>14;sz-=(t.slope_z*si)>>14;jj-=(t.fold*co)>>14;hh+=(t.high*co)>>14;}
+            int a=sx/1024;int b=sz/1024;now.push(((m_clamp(a,-131000,131000)+S_OFF)<<42)|((m_clamp(b,-131000,131000)+S_OFF)<<24)|m_min((a*a+b*b)/64,16777215));fold.push(((m_clamp(jj/1024,-131000,131000)+S_OFF)<<20)|(m_clamp(hh/100,-524000,524000)+524288));}}
+        w.tile.push(now);w.fold_.push(fold);int n=SIDE;
+        for(int k=1;k<LEVELS;k+=1){int h=n/2;List<int> less=new List<int>();for(int j=0;j<h;j+=1){for(int i=0;i<h;i+=1){int a=now[j*2*n+i*2];int b=now[j*2*n+i*2+1];int d=now[(j*2+1)*n+i*2];int e=now[(j*2+1)*n+i*2+1];less.push(((((a>>42)+(b>>42)+(d>>42)+(e>>42)+2)/4)<<42)|(((((a>>24)&262143)+((b>>24)&262143)+((d>>24)&262143)+((e>>24)&262143)+2)/4)<<24)|(((a&16777215)+(b&16777215)+(d&16777215)+(e&16777215)+2)/4));}}w.tile.push(less);now=less;n=h;}
+    }
+    return w;
+}
+int draw_(int s){return (s*48271)%2147483647;}

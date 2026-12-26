@@ -1,0 +1,70 @@
+// Keel library: render/heaven. Air, cloud and sun, by the method of #1219's skybake.frag, make_noise and sun_light, in whole numbers.
+//
+//   Heaven h=heaven(sun,haze,cloud);   h.air(dx,dy,dz); h.cloud(dx,dy,dz,steps);  h.r h.g h.b        h.dome(dx,dy,dz)
+//
+// Light is counted in 1/1024 of #1219's unit, in which the sun at sea level is about 18. Directions 1/16384. haze, cloud: thousandths.
+const int KM=1000;const int CELLS=48;const int DW=512;const int DH=128;     // the painted dome serves reflection and haze; the sky one looks at is worked out afresh
+export struct Heaven {
+    P3 sun;int m;int cover;List<int> e;List<int> toward;List<int> soft;List<int> frayed;List<int> pic;Roots root;
+    int sun_r;int sun_g;int sun_b;int r;int g;int b;int zr;int zg;int zb;int hr;int hg;int hb;int mean_r;int mean_g;int mean_b;
+    int ex(int x){if(x>=4096){return 0;}return self.e[m_max(x,0)];}                         // e to the minus x/256, 1/65536
+    int thin(int q0,int q1,int q2,int br,int bo){return self.ex((br*(q0/64)+self.m*11/10*(q1/64)+bo*(q2/64))/6103);}      // e^-(sum/1e8)
+    int hg_(int c,int g){int b=16384+g*g/16384-2*g*c/16384;return (16384-g*g/16384)*1304/16384*16384/m_max(b*self.root.of(b*16384)/16384,1)*16384/16384;}   // over 4 pi, 1/16384
+    // Light scattered towards us by clear air: one bounce, and a term that stands in for the rest.
+    void air(int dx,int dy,int dz){
+        int y=m_max(dy,20);int c=(dx*self.sun.x+dy*self.sun.y+dz*self.sun.z)/16384;int pr=978*(16384+c*c/16384)/16384;int pm=(self.hg_(c,12452)*3+self.hg_(c,-1638))/4;
+        int span=(self.root.of(y*y+5064844)-y)*388;int flat_=16384-y*y/16384;int q0=0;int q1=0;int q2=0;int sr=0;int sg=0;int sb=0;int last=0;int rise=m_clamp((self.sun.y+819)*1000/7373,0,1000);rise=(250+750*(rise*rise/1000*(3000-2*rise)/1000)/1000)*22/1000;
+        for(int i=1;i<=24;i+=1){int x=span*i/24*i/24;int dt=x-last;int t=last+dt/2;last=x;int h=30+y*t/16384+t/1000*(t/16)/16384*flat_/795;
+            int e0=self.ex(h*32/1000);int e1=self.ex(h*256/1200);int e2=m_max(0,65536-m_abs(h-25000)*65536/15000);q0+=e0*dt/65536;q1+=e1*dt/65536;q2+=e2*dt/65536;
+            int k=m_clamp(self.root.of(h*4),0,511)*3;int a0=q0+self.toward[k];int a1=q1+self.toward[k+1];int a2=q2+self.toward[k+2];int me=e1*self.m;
+            sr+=one_((e0*580/64*pr+me/64*pm)/16384,self.thin(a0,a1,a2,580,65),dt)+one_((e0*580+me)/64*rise/1000,self.thin(q0,q1,q2,580,65),dt);
+            sg+=one_((e0*1350/64*pr+me/64*pm)/16384,self.thin(a0,a1,a2,1350,188),dt)+one_((e0*1350+me)/64*rise/1000,self.thin(q0,q1,q2,1350,188),dt);
+            sb+=one_((e0*3310/64*pr+me/64*pm)/16384,self.thin(a0,a1,a2,3310,8),dt)+one_((e0*3310+me)/64*rise/1000,self.thin(q0,q1,q2,3310,8),dt);}
+        self.r=sr*22/256;self.g=sg*22/256;self.b=sb*22/256;
+    }
+    int lump(List<int> n,int x,int y,int z){int i=(x>>8)%CELLS;int j=(y>>8)%CELLS;int k=(z>>8)%CELLS;if(i<0){i+=CELLS;}if(j<0){j+=CELLS;}if(k<0){k+=CELLS;}int fx_=x&255;int fy_=y&255;int fz_=z&255;int i2=i+1;if(i2==CELLS){i2=0;}int j2=j+1;if(j2==CELLS){j2=0;}int k2=k+1;if(k2==CELLS){k2=0;}
+        int a=k*CELLS*CELLS;int b=k2*CELLS*CELLS;int p=j*CELLS;int q=j2*CELLS;int u=(n[a+p+i]*(256-fx_)+n[a+p+i2]*fx_)*(256-fy_)+(n[a+q+i]*(256-fx_)+n[a+q+i2]*fx_)*fy_;int v=(n[b+p+i]*(256-fx_)+n[b+p+i2]*fx_)*(256-fy_)+(n[b+q+i]*(256-fx_)+n[b+q+i2]*fx_)*fy_;return ((u>>8)*(256-fz_)+(v>>8)*fz_)>>16;}
+    // How much cloud there is at a place, metres, 0 to 1024.
+    int shape(int x,int y,int z,bool fine){
+        int h=(y-900)*1000/1500;if(h<0||h>1000){return 0;}int u=x*1617/1000+1597;int v=y*2363/1000;int w=z*1617/1000+4546;
+        int prof=ramp_(0,120,h)*(1000-ramp_(350,1000,h))/1000;int d=(self.lump(self.soft,u,v,w)*62+self.lump(self.soft,u*27/100+7496,v*27/100+2458,w*27/100+1352)*55)/100*prof/1000-self.cover;if(d<=0){return 0;}
+        if(fine){int e=self.lump(self.frayed,x*10685/1000,y*10685/1000,z*10685/1000)*50+self.lump(self.frayed,x*31508/1000,y*31508/1000,z*31508/1000)*30+self.lump(self.frayed,x*89693/1000,y*89693/1000,z*89693/1000)*20;d-=e/100*24/100*(1000-h*45/100)/1000;}
+        return m_clamp(d*65/10,0,1024);
+    }
+    // The cloud layer over whatever air() left in r, g, b.
+    void cloud(int dx,int dy,int dz,int steps,int jitter){
+        if(dy<100){return;}int y=m_max(dy,196);int a=900*16384/y;int b=2400*16384/y;if(a>90000){return;}int c=(dx*self.sun.x+dy*self.sun.y+dz*self.sun.z)/16384;
+        int ph=(self.hg_(c,10158)*65+self.hg_(c,-3277)*35)/100+m_min(self.hg_(c,14090),49152)*56/1000;int dt=(b-a)/steps;int clear=65536;int sr=0;int sg=0;int sb=0;int far=0;int wt=0;int grey=(self.zr+self.zg+self.zb)/2;
+        for(int i=0;i<steps;i+=1){int f=i*1024+jitter;int t=a+(b-a)*f/(steps*1024);int py=900+1500*f/(steps*1024);int px=dx*t/16384;int pz=dz*t/16384;int q=self.shape(px,py,pz,true);if(q<2){continue;}
+            int od=0;int s=70;int rx=px;int ry=py;int rz=pz;for(int k=0;k<5;k+=1){rx+=self.sun.x*s/16384;ry+=self.sun.y*s/16384;rz+=self.sun.z*s/16384;od+=self.shape(rx,ry,rz,k<2)*s;s=s*7/4;}od=od/1024;
+            int h=(py-900)*1000/1500;int beer=self.ex(od*1075/1000)+self.ex(od*237/1000)*42/100+self.ex(od*54/1000)*16/100;int powder=1000-550*self.ex(q*35/40)/65536;int lit=beer/16*ph/4096*26/10*powder/1000;     // 1/16384
+            int up=(450+55*h/100);int ar=(((grey*65+self.hr*14)/100)*(1000-h)+((self.zr*40+grey*60)*15/1000)*h)/1000*145/100*up/1000;int ag=(((grey*65+self.hg*14)/100)*(1000-h)+((self.zg*40+grey*60)*15/1000)*h)/1000*145/100*up/1000;int ab=(((grey*65+self.hb*14)/100)*(1000-h)+((self.zb*40+grey*60)*15/1000)*h)/1000*145/100*up/1000;
+            int al=65536-self.ex(q*dt/1024*968/1000);int w=clear/256*al/256;sr+=w*(self.sun_r*lit/16384+ar)/65536;sg+=w*(self.sun_g*lit/16384+ag)/65536;sb+=w*(self.sun_b*lit/16384+ab)/65536;far+=w/64*(t/16);wt+=w/64;clear-=w;if(clear<700){break;}}
+        int low=ramp_(98,688,dy);if(wt>0){far=far/wt*16;}int haze_=65536-self.ex(far*self.m/300*28/10000);int t0=65536-(65536-clear)*low/1000;int cr=self.r;int cg=self.g;int cb=self.b;sr=sr*low/1000;sg=sg*low/1000;sb=sb*low/1000;
+        sr+=(cr*(65536-t0)/65536-sr)*haze_/65536;sg+=(cg*(65536-t0)/65536-sg)*haze_/65536;sb+=(cb*(65536-t0)/65536-sb)*haze_/65536;self.r=cr*t0/65536+sr;self.g=cg*t0/65536+sg;self.b=cb*t0/65536+sb;
+    }
+    // The finished sky from the painted dome, for every ray but the ones that look at it.
+    void dome(int dx,int dy,int dz){int ax=m_abs(dx);int az=m_abs(dz);int u=0;if(ax>=az){u=dz*32768/m_max(ax,1)+32768;if(dx<0){u=196608-u;}}else{u=dx*32768/m_max(az,1)+32768;if(dz>0){u=131072-u;}else{u=196608+u;}}u=u*DW/1024-128;int part=u&255;u=u>>8;int v=self.root.of(m_clamp(dy,0,16383)*16384)*DH/16385;int c=self.pic[v*DW+(u&(DW-1))];int e=self.pic[v*DW+((u+1)&(DW-1))];self.r=((c>>40)*(256-part)+(e>>40)*part)/256;self.g=(((c>>20)&1048575)*(256-part)+((e>>20)&1048575)*part)/256;self.b=((c&1048575)*(256-part)+(e&1048575)*part)/256;}
+}
+int one_(int a,int thin,int dt){return a*(thin/16)/16*dt/100000000;}
+int lattice_(int x,int y,int z,int p,int s){return dice(((z%p+p)%p*p+(y%p+p)%p)*p+(x%p+p)%p,s*7919);}
+int value_(int x,int y,int z,int p,int s){int i=x>>10;int j=y>>10;int k=z>>10;int fx_=smooth_(x&1023);int fy_=smooth_(y&1023);int fz_=smooth_(z&1023);
+    int a=mix_(mix_(lattice_(i,j,k,p,s),lattice_(i+1,j,k,p,s),fx_),mix_(lattice_(i,j+1,k,p,s),lattice_(i+1,j+1,k,p,s),fx_),fy_);int b=mix_(mix_(lattice_(i,j,k+1,p,s),lattice_(i+1,j,k+1,p,s),fx_),mix_(lattice_(i,j+1,k+1,p,s),lattice_(i+1,j+1,k+1,p,s),fx_),fy_);return mix_(a,b,fz_);}
+int smooth_(int f){return f*f/1024*(3072-2*f)/1024;}
+int mix_(int a,int b,int f){return a+(b-a)*f/1024;}
+int cell_(int x,int y,int z,int p,int s){int i=x>>10;int j=y>>10;int k=z>>10;int m=1<<30;for(int c=-1;c<=1;c+=1){for(int b=-1;b<=1;b+=1){for(int a=-1;a<=1;a+=1){int u=(i+a)*1024+lattice_(i+a,j+b,k+c,p,s)-x;int v=(j+b)*1024+lattice_(i+a,j+b,k+c,p,s+1)-y;int w=(k+c)*1024+lattice_(i+a,j+b,k+c,p,s+2)-z;m=m_min(m,u*u+v*v+w*w);}}}return 1024-m_min(m_isqrt(m),1024);}
+export Heaven heaven(P3 sun,int haze,int cloud){
+    List<int> e=new List<int>();for(int i=0;i<4096;i+=1){e.push(q_to(q_exp(qn(-i,256)),65536));}
+    Heaven h=new Heaven{sun:sun,m:300+2900*haze/1000*haze/1000,cover:(720-420*cloud/1000)*1024/1000,e:e,toward:new List<int>(),soft:new List<int>(),frayed:new List<int>(),pic:new List<int>(),root:roots(),sun_r:0,sun_g:0,sun_b:0,r:0,g:0,b:0,zr:0,zg:0,zb:0,hr:0,hg:0,hb:0,mean_r:0,mean_g:0,mean_b:0};
+    int y=m_max(sun.y,60);int flat_=16384-y*y/16384;
+    for(int k=0;k<512;k+=1){int h0=k*k/4;int left=m_max(60000-h0,100);int span=(m_isqrt(y*y+left*844/10)-y)*388;int a=0;int b=0;int c=0;for(int i=0;i<24;i+=1){int t=span*(2*i+1)/48;int dt=span/24;int z=h0+y*t/16384+t/1000*(t/16)/16384*flat_/795;a+=h.ex(z*32/1000)*dt/65536;b+=h.ex(z*256/1200)*dt/65536;c+=m_max(0,65536-m_abs(z-25000)*65536/15000)*dt/65536;}h.toward.push(a);h.toward.push(b);h.toward.push(c);}
+    h.sun_r=22*h.thin(h.toward[0],h.toward[1],h.toward[2],580,65)/64;h.sun_g=22*h.thin(h.toward[0],h.toward[1],h.toward[2],1350,188)/64;h.sun_b=22*h.thin(h.toward[0],h.toward[1],h.toward[2],3310,8)/64;
+    for(int z=0;z<CELLS;z+=1){for(int y2=0;y2<CELLS;y2+=1){for(int x=0;x<CELLS;x+=1){int u=x*1024/CELLS;int v=y2*1024/CELLS;int w=z*1024/CELLS;
+        int f=(value_(u*4,v*4,w*4,4,1)*55+value_(u*8,v*8,w*8,8,2)*28+value_(u*16,v*16,w*16,16,3)*17)/100;int c=(cell_(u*4,v*4,w*4,4,11)*62+cell_(u*8,v*8,w*8,8,17)*38)/100;int g=(cell_(u*6,v*6,w*6,6,31)*6+cell_(u*12,v*12,w*12,12,37)*4)/10;
+        h.soft.push(m_clamp((f*55/100+c*62/100-20-256)*155/100,0,1024));h.frayed.push(1024-g);}}}
+    h.air(0,16384,0);h.zr=h.r;h.zg=h.g;h.zb=h.b;int l=m_max(m_isqrt(sun.x*sun.x+sun.z*sun.z),1);h.air(sun.x*16266/l,1966,sun.z*16266/l);h.hr=h.r;h.hg=h.g;h.hb=h.b;
+    int tr=0;int tg=0;int tb=0;int tw=0;
+    for(int j=0;j<DH;j+=1){int dy=(2*j+1)*(2*j+1)*4096/(DH*DH);int f=m_isqrt(16384*16384-dy*dy);for(int i=0;i<DW;i+=1){int c=i*4/DW;int q=(i%(DW/4)*2+1-DW/4)*512/DW;int x=128;int z=q;if(c==1){x=-q;z=128;}if(c==2){x=-128;z=-q;}if(c==3){x=q;z=-128;}int n=m_max(m_isqrt((x*x+z*z)*65536),1);int dx=x*256*f/n;int dz=z*256*f/n;
+        h.air(dx,dy,dz);h.cloud(dx,dy,dz,28,512);h.pic.push((m_min(h.r,1048575)<<40)|(m_min(h.g,1048575)<<20)|m_min(h.b,1048575));int w=(2*j+1)*dy/64;tr+=h.r*w;tg+=h.g*w;tb+=h.b*w;tw+=w;}}
+    h.mean_r=tr/tw;h.mean_g=tg/tw;h.mean_b=tb/tw;return h;
+}

@@ -1,0 +1,27 @@
+// The renderer, the yard and the sea held to answers known beforehand. Status 1 if any fails.
+struct Marks { int bad;int good; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+int main(){
+    Marks t=new Marks{bad:0,good:0};
+    // Visibility: a square 10 m across, 20 m off, behind a smaller one 10 m off.
+    Soup s=soup();quad(s,0,PAINT,0xFFFFFF,p3(-5000,-5000,20000),p3(5000,-5000,20000),p3(5000,5000,20000),p3(-5000,5000,20000),0,0,9,9);quad(s,0,PAINT,0xFF0000,p3(-1000,-1000,10000),p3(1000,-1000,10000),p3(1000,1000,10000),p3(-1000,1000,10000),0,0,9,9);List<Soup> l=new List<Soup>();l.push(s);
+    if(let sc=scene(l)){Lens e=lens(p3(0,0,0),p3(0,0,1000),1024,400,400);Sight v=sight(sc,e);int far=0;int near=0;bool deep=true;for(int i=0;i<v.which.len();i+=1){int w=v.which[i];if(w<0){continue;}int z=distance_at(v,i);if(w<2){far+=1;if(m_abs(z-20000)>4){deep=false;}}else{near+=1;if(m_abs(z-10000)>4){deep=false;}}}
+        // At a quarter turn across, the picture is twice as wide as it is far: 100x100 samples in all, 40x40 of them the near square.
+        t.that(m_abs(near-1600)<=0,$"the near square covers {near} samples, 1,600 by geometry");t.that(m_abs(far-8400)<=0,$"what is left of the far one covers {far}, 8,400 by geometry");t.that(deep,"and every distance is right to 4 mm in 20 m");}else{t.that(false,"a scene of two squares");}
+    // The sea against what is known of real ones: mean square slope (Cox and Munk 1954, clean sea) and height (Pierson and Moskowitz give 0.21 U^2/g fully risen; a 20 km fetch must be lower).
+    for(int u=500;u<=1000;u+=250){Sea w=sea(u,0);int sum=0;int hh=0;int n=0;int mean=0;for(int i=0;i<40000;i+=1){w.look(dice(i,1)*907+dice(i,3)*31,dice(i,2)*811+dice(i,4)*37,1);sum+=w.sx*w.sx/16384+w.sz*w.sz/16384;hh+=w.high*w.high;mean+=w.sx;n+=1;}
+        int mss=sum/n*100000/16384;int real_=300+512*u/100;int hs=4*m_isqrt(hh/n)/10;int full=214*u/100*u/100*100/981;t.that(mss>real_*45/100&&mss<real_*150/100,$"wind {u/100}.{u%100/10} m/s: mean square slope {mss}, Cox and Munk {real_}, in hundred-thousandths");t.that(hs>full*25/100&&hs<full,$"  waves {hs} mm high, under the {full} mm of a sea fully risen");t.that(m_abs(mean/n)<500,"  and no slope left over");
+        w.look(12345,67890,40000);int near=w.sx*w.sx/16384;int far=w.lost/256;t.that(far>sum/n*60/100&&near<sum/n/3,"  seen from far off the slope has become roughness, not vanished");}
+    // Every class: builds, keeps inside its published length and breadth, and the drawn hull is the calculated one.
+    int most=0;for(int i=0;i<CLASSES;i+=1){Class_ c=class_(i);match(model_of_class(c)){case Refused(why){t.that(false,why);}case Good(m){Yard y=draw_class(i,m,true);if(let sc=scene(y.parts())){int tris=sc.tri.len()/3;most=m_max(most,tris);int long_=sc.hi.x-sc.lo.x;int over=c.overall.said().as_mm();bool ok=m_abs(long_-over)<over*3/100+1500;
+        P3 a=y.side_at(0,0,1,0);if(m_abs(a.z*2-m.form.b.as_mm())>60){ok=false;}if(m_abs(sc.lo.y+m.form.t.as_mm())>200){ok=false;}t.that(ok,c.short_+$": {tris} triangles, {long_/1000} m long, drawn on the calculated waterline and draught");}else{t.that(false,c.short_+" does not build");}}}}
+    // The ray tree against the rasteriser, which share no code: do they see the same ship, at the same distance?
+    match(model_of_class(class_(4))){case Refused(why){t.that(false,why);}case Good(m){Yard y=draw_class(4,m,true);if(let sc=scene(y.parts())){Tree tr=tree(sc);P3 at_=p3(-118000,24780,-129800);Lens q=lens(at_,p3(-2360,5900,0),400,680,384);Sight v=sight(sc,q);int both=0;int only=0;int off=0;
+        for(int j=0;j<384;j+=1){for(int i=0;i<680;i+=1){P3 e=ray(q,i,j);int n=m_len(e);tr.nearest(at_.x,at_.y,at_.z,e.x*1024/(n/1024),e.y*1024/(n/1024),e.z*1024/(n/1024),1000000000);int o=j*680+i;int w=v.which[o];if((w>=0)!=(tr.hit>=0)){only+=1;}else if(w>=0){both+=1;if(m_abs(distance_at(v,o)*(n/1024)/1024-tr.at_)>250){off+=1;}}}}
+        // The wave she makes is water: it may be steep, but it has no walls. Every 50 mm along and across, from ahead of the stem to abaft it.
+        Eye w=eye(sc,m.form,knots(18,0).as_mms(),heaven(p_unit(p3(-5000,14000,-5000)),330,0),sea(980,900));int wall=0;int where=0;for(int z=0;z<16000;z+=350){int was=w.made(-w.half-9000,z);for(int x=-w.half-8950;x<-w.half+24000;x+=50){int h=w.made(x,z);if(m_abs(h-was)>wall){wall=m_abs(h-was);where=x+w.half;}was=h;}}for(int x=-w.half-8950;x<-w.half+24000;x+=350){int was=w.made(x,0);for(int z=50;z<16000;z+=50){int h=w.made(x,z);if(m_abs(h-was)>wall){wall=m_abs(h-was);where=x+w.half;}was=h;}}
+        t.that(wall<60,$"her bow wave has no walls: at most {wall} mm in 50, {where} mm from the stem");
+        t.that(only*50<both,$"rays and rasteriser agree where she is on {both} samples, differ on {only}");t.that(off*50<both,$"  and on how far off, within 250 mm, on all but {off}");}else{t.that(false,"she does not build");}}}
+    // Air: the sun must redden and dim as it sinks; the zenith must be blue; the film must keep middle grey.
+    Heaven high=heaven(p_unit(p3(-5000,14000,-5000)),330,0);Heaven low=heaven(p_unit(p3(-16000,1200,-2000)),330,0);t.that(low.sun_g<high.sun_g&&low.sun_b*high.sun_r<high.sun_b*low.sun_r,$"the sun reddens as it sinks: blue over red {high.sun_b*100/high.sun_r}% high, {low.sun_b*100/low.sun_r}% low");t.that(high.zb>high.zr*2,$"a clear zenith is blue: {high.zr} {high.zg} {high.zb}");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
+}

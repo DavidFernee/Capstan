@@ -1,0 +1,18 @@
+// Whether the falling piano does what it says. Prints a line for each check; fails if any does.
+struct Tally_ { int bad; void check(bool ok,LogText what){if(ok){println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+int settled_(Wreck w,int ms){w.fall();while(w.ms()<ms){w.step();}return w.still();}
+List<int> places_(Wreck w){List<int> o=new List<int>();for(int i=0;i<w.pieces.len();i+=1){Rigid b=w.w.bodies[w.pieces[i].body];o.push(f_to(b.x(),1000));o.push(f_to(b.y(),1000));o.push(f_to(b.z(),1000));}return o;}
+int lowest_(Wreck w){int low=1<<40;for(int i=0;i<w.pieces.len();i+=1){low=m_min(low,f_to(w.w.bodies[w.pieces[i].body].y(),1000));}return low;}
+int main(){Tally_ s=new Tally_{bad:0};
+    // The parts.
+    List<PianoPart> l=piano_parts(FOR_GAMES);int g=0;int empty=0;int keys=0;int hammers=0;int hit=0;for(int i=0;i<l.len();i+=1){PianoPart p=l[i];g+=p.grams;if(p.stave==0&&p.f.of_.len()==0){empty+=1;println("  nothing drawn: "+p.name);}if(p.name=="white key"||p.name=="black key"){keys+=1;}if(p.name=="hammer"){hammers+=1;}
+        for(int k=i+1;k<l.len();k+=1){PianoPart q=l[k];int ox=p.hx+q.hx-m_abs(p.x-q.x);int oy=p.hy+q.hy-m_abs(p.y-q.y);int oz=p.hz+q.hz-m_abs(p.z-q.z);if(ox>40&&oy>40&&oz>40){hit+=1;println("  "+p.name+" is in "+q.name+$" by {m_min(ox,m_min(oy,oz))} tenths of a mm");}}}
+    s.check(l.len()==206&&keys==85&&hammers==85&&empty==0,$"{l.len()} pieces, {keys} keys and {hammers} hammers, all drawn");s.check(hit==0,$"no piece stands in another by more than 4 mm");s.check(g>200000&&g<260000,$"it weighs {g/1000} kg; a modern upright of 111 cm weighs 220");
+    // The fall: 9.80665 m/s2, no air.
+    Wreck w=dropped(THIRD_RAIL,19);w.fall();int down=0;for(int i=0;i<w.pieces.len();i+=1){down+=f_to(w.w.bodies[w.pieces[i].body].vy,1000)*w.pieces[i].part.grams;}down=-down/g;int due=w.from_ms*980665/100000;s.check(m_abs(down-due)<120,$"after {w.from_ms} ms it goes down at {down} mm/s; g t is {due}");s.check(w.parted==0,$"nothing has come apart in the air");
+    int still_=settled_(w,6000);int low=lowest_(w);s.check(still_>=l.len()-4&&low>=0,$"six seconds on, {still_} of {l.len()} pieces lie still, none under the road");int first=w.w.checksum();
+    Wreck again=dropped(THIRD_RAIL,19);int same=settled_(again,6000);s.check(again.w.checksum()==first&&same==still_,$"the same fall twice ends the same to the last bit");
+    // Off a step, and off a balcony.
+    Wreck step_=dropped(300,19);int n=settled_(step_,2500);s.check(n>0&&step_.parted<w.parted/2,$"from 30 cm {step_.parted} pins part, from 12.1 m {w.parted}, of {w.joints.len()}");
+    int bad=0;int lost=0;for(int how=20;how<28;how+=1){Wreck t=dropped(THIRD_RAIL,how);int q=settled_(t,5000);List<int> was=places_(t);while(t.ms()<6000){t.step();}List<int> is_=places_(t);int most=0;for(int i=0;i<was.len();i+=1){most=m_max(most,m_abs(is_[i]-was[i]));}if(lowest_(t)<0||most>60){bad+=1;}lost+=t.w.lost;println($"  fall {how}: {t.parted} pins, {q} asleep, moved at most {most} mm in the sixth second, lowest {lowest_(t)} mm, lost {t.w.lost}, held back {t.held_back}");}s.check(bad==0&&lost==0,$"eight other falls end on the road, no piece moving more than 60 mm in the sixth second, and no touch lost");
+    if(s.bad>0){return 1;}return 0;}

@@ -1,0 +1,143 @@
+// Keel library: render/light. Sun, whole sky, shadow, sea and air, worked out once for each thing seen.
+//
+//   Studio st=studio(scene,weather());   Pixmap p=st.take(lens(eye,target,fov,w,h),wake);
+//
+// Speed. A picture is sampled at twice its width and height, which only the cheap half of the work sees. Where the four samples
+// of a pixel lie on one smooth surface it is lit once; only pixels an edge passes through are lit four times. Quality. The light
+// on a surface is the sun's, if nothing stands between, and the sky's from SKIES directions, each with a map of what the ship
+// hides from it, so that recesses are dark and undersides take the colour of the sea. That is measured shadow, not a guess from
+// the picture. The sea is water/sea: a level plane with the slope and roughness of real waves at every point, reflecting
+// a second view of the ship from beneath.
+export struct Weather { P3 sun;int sun_rgb;int high;int low;int haze;int clouds;int wind;int towards; }             // directions 1/16384, colours 0xRRGGBB, wind in cm/s and the way it blows in 1/4096 turns
+export Weather fair(){return new Weather{sun:p_unit(p3(-5200,9000,-11000)),sun_rgb:0xFFF1DC,high:0x3F72B0,low:0xBFD3E2,haze:18000000,clouds:480,wind:750,towards:700};}
+const int SKIES=14;const int SKY_MAP=640;const int SUN_MAP=2600;
+export struct Wake { Form f;int speed; }          // speed in mm/s: how much white water she makes
+export struct Lamp { P3 way;Sight map;int size; }
+export struct Hue { int r;int g;int b; }                 // light, 4096 is a white surface in full sun
+// Square root in a table and two divisions, where core/mesh's takes thirty-one steps. Within one part in 60,000.
+export struct Roots { List<int> t;
+    int of(int n){if(n<256){return self.t[m_max(n,0)*256]/256;}int k=0;int m=n;if(m>=(1<<32)){m=m>>32;k+=16;}if(m>=(1<<16)){m=m>>16;k+=8;}if(m>=(1<<8)){m=m>>8;k+=4;}if(m>=(1<<4)){m=m>>4;k+=2;}if(m>=(1<<2)){k+=1;}
+        // n is in [4^k, 4^(k+1)): look up its top sixteen bits, then one step of Newton's.
+        int top=0;if(k>=7){top=n>>(2*k-14);}else{top=n<<(14-2*k);}int r=self.t[top];if(k>=7){r=r<<(k-7);}else{r=r>>(7-k);}r=r/256;if(r<1){return 1;}return (r+n/r)/2;}
+    P3 unit(int x,int y,int z){int l=m_max(self.of(x*x+y*y+z*z),1);return p3(x*16384/l,y*16384/l,z*16384/l);}
+}
+export Roots roots(){List<int> t=new List<int>();for(int i=0;i<65536;i+=1){t.push(m_isqrt(i*65536));}return new Roots{t:t};}
+const int DOME_W=1024;const int DOME_H=256;       // the sky, painted once and looked up for every reflection and for haze
+export struct Studio {
+    Scene s;Weather sky;Lamp sun;List<Lamp> skies;Hue high;Hue low;Hue sunlight;Roots root;Sea sea;List<int> mirrored;List<int> tone;List<int> dome;Hue h1;Hue h2;Hue h3;P3 was;P3 was_n;int was_open;int run_;
+    // Shadow: is this place, a little off its surface, nearer the lamp than all else on the ray? Four looks a sample apart.
+    int seen_by(Lamp q,P3 p,P3 n,int soft){
+        Lens l=q.map.l;int off=l.wide/l.w*2+40;int x=p.x+n.x*off/16384-l.eye.x;int y=p.y+n.y*off/16384-l.eye.y;int z=p.z+n.z*off/16384-l.eye.z;
+        int d=(x*l.ahead.x+y*l.ahead.y+z*l.ahead.z)/EYE;int a=(x*l.right.x+y*l.right.y+z*l.right.z)/EYE;int b=(x*l.up.x+y*l.up.y+z*l.up.z)/EYE;
+        int u=l.w*8+a*16*l.w/l.wide-8;int v=l.h*8-b*16*l.w/l.wide-8;int c=u>>4;int r=v>>4;if(c<0||r<0||c+1>=l.w||r+1>=l.h){return 256;}
+        int want=DEEP/4096-d*65536;List<int> m=q.map.deep;int o=r*l.w+c;if(soft==0){if(m[o]>want){return 0;}return 256;}
+        int fx_=u&15;int fy_=v&15;int g=0;if(m[o]<=want){g+=(16-fx_)*(16-fy_);}if(m[o+1]<=want){g+=fx_*(16-fy_);}if(m[o+l.w]<=want){g+=(16-fx_)*fy_;}if(m[o+l.w+1]<=want){g+=fx_*fy_;}return g;
+    }
+    // The sky in a direction (1/16384).
+    void sky_at(P3 d,Hue out_,bool sun){
+        Weather w=self.sky;int e=m_max(d.y,0);int k=16384-e;k=k*k/16384;k=k*k/16384;k=m_min(k*11/10,16384);
+        int r=self.high.r+(self.low.r-self.high.r)*k/16384;int g=self.high.g+(self.low.g-self.high.g)*k/16384;int b=self.high.b+(self.low.b-self.high.b)*k/16384;
+        int near=(d.x*w.sun.x+d.y*w.sun.y+d.z*w.sun.z)/16384;if(near>0){int q=near*near/16384;q=q*q/16384;int z=q*q/16384;z=z*z/16384;int add=q/40+z/14;r+=add*2;g+=add*17/10;b+=add*13/10;if(sun&&near>16374){r+=20000;g+=19000;b+=17000;}}
+        if(e>500&&w.clouds>0){ // cloud on a sheet two kilometres up, thinning towards the horizon
+            int x=d.x*2000/e;int z=d.z*2000/e;int c=drift(x*5/2,z,900)*8/16+drift(x*5/2+9000,z+400,390)*5/16+drift(x*5/2,z+7000,170)*3/16;c=(c-w.clouds)*3;if(c>0){c=m_min(c,760)*m_min(e,2600)/2600;int lit=3500;r+=(lit-r)*c/1000;g+=(lit-g)*c/1000;b+=(lit*102/100-b)*c/1000;}}
+        out_.r=r;out_.g=g;out_.b=b;
+    }
+    // The same from the painted dome: by which way it lies on a square, and how high.
+    void sky_near(P3 d,Hue out_){int ax=m_abs(d.x);int az=m_abs(d.z);int u=0;if(ax>=az){u=d.z*128/m_max(ax,1)+128;if(d.x<0){u=512+256-u;}}else{u=d.x*128/m_max(az,1)+128;if(d.z>0){u=256+256-u;}else{u=768+u;}}
+        int c=self.dome[m_clamp(m_max(d.y,0)*DOME_H/16385,0,DOME_H-1)*DOME_W+(u&(DOME_W-1))];out_.r=c>>32;out_.g=(c>>16)&65535;out_.b=c&65535;}
+    void paint_dome(){for(int j=0;j<DOME_H;j+=1){int y=(j*2+1)*8192/DOME_H;int flat_=m_isqrt(16384*16384-y*y);for(int i=0;i<DOME_W;i+=1){int q=i%256-128;int x=128;int z=q;if(i>=256&&i<512){x=-q;z=128;}if(i>=512&&i<768){x=-128;z=-q;}if(i>=768){x=q;z=-128;}int l=m_max(m_isqrt((x*x+z*z)*65536),1);Hue c=self.h3;self.sky_at(p3(x*256*flat_/l,y,z*256*flat_/l),c,false);self.dome.push((m_clamp(c.r,0,65535)<<32)|(m_clamp(c.g,0,65535)<<16)|m_clamp(c.b,0,65535));}}}
+    // Colour of triangle t at place p, seen along d (1/16384, from the eye).
+    void surface(int t,P3 p,P3 d,Hue out_){
+        Scene s=self.s;int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];
+        P3 pa=p3(s.pos[a*3],s.pos[a*3+1],s.pos[a*3+2]);int ux=s.pos[b*3]-pa.x;int uy=s.pos[b*3+1]-pa.y;int uz=s.pos[b*3+2]-pa.z;int vx=s.pos[c*3]-pa.x;int vy=s.pos[c*3+1]-pa.y;int vz=s.pos[c*3+2]-pa.z;int qx=p.x-pa.x;int qy=p.y-pa.y;int qz=p.z-pa.z;
+        int uu=ux*ux+uy*uy+uz*uz;int uv=ux*vx+uy*vy+uz*vz;int vv=vx*vx+vy*vy+vz*vz;int qu=qx*ux+qy*uy+qz*uz;int qv=qx*vx+qy*vy+qz*vz;
+        int cut=1;while(m_max(uu,vv)/cut>1000000000){cut=cut*4;}uu=uu/cut;uv=uv/cut;vv=vv/cut;qu=qu/cut;qv=qv/cut;int det=(uu*vv-uv*uv)/1024;int wb=0;int wc=0;
+        if(det>0){wb=m_clamp((vv*qu-uv*qv)/det,0,1024);wc=m_clamp((uu*qv-uv*qu)/det,0,1024-wb);}int wa=1024-wb-wc;
+        P3 n=self.root.unit(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
+        int face_=(n.x*d.x+n.y*d.y+n.z*d.z)/16384;if(face_>0){n=p3(-n.x,-n.y,-n.z);face_=-face_;}
+        int rgb=s.col[a];int mat=(rgb>>24)&255;int r=rgb&255;int g=(rgb>>8)&255;int bl=(rgb>>16)&255;r=r*r/16;g=g*g/16;bl=bl*bl/16;
+        int shine=0;if(mat==GLASS){shine=14000;}else if(mat==PAINT||mat==SHIP_STEEL||mat==METAL){shine=1500;
+            // Years at sea: plates that do not quite match, and salt and rust drawn down them by the rain.
+            if(mat==SHIP_STEEL){int down=drift(p.x*4,p.y/5+p.z,260);int patch=drift(p.x/3,p.y/2+p.z/3,900);int f=1000+(patch-500)/9+(down-500)/11;int px=p.x%6000;if(px<0){px+=6000;}int py=p.y%2400;if(py<0){py+=2400;}if((px<45||py<40)&&m_abs(n.y)<12000){f=f*93/100;}r=r*f/1000;g=g*f/1000;bl=bl*f/1000;}}
+        else if(mat==DECKING||mat==ROAD){int f=930+drift(p.x,p.z,500)/7;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;}
+        // The sun.
+        P3 q=self.sky.sun;int lit=(n.x*q.x+n.y*q.y+n.z*q.z)/16384;int through=0;if(lit>0){through=self.seen_by(self.sun,p,n,1);}int sun=m_max(lit,0)*through/256;
+        // The sky, direction by direction; what faces down sees the sea instead.
+        // Sky light changes slowly over a flat plate: what was measured here is good for the next few pixels along it.
+        int open=self.was_open;P3 o=self.was_n;P3 near=self.was;self.run_+=1;
+        if(self.run_>3||m_abs(o.x-n.x)+m_abs(o.y-n.y)+m_abs(o.z-n.z)>300||m_abs(near.x-p.x)+m_abs(near.y-p.y)+m_abs(near.z-p.z)>900){
+            int all=0;int got=0;for(int i=0;i<SKIES;i+=1){Lamp k=self.skies[i];int c2=(n.x*k.way.x+n.y*k.way.y+n.z*k.way.z)/16384;if(c2>0){all+=c2;got+=c2*self.seen_by(k,p,n,0)/256;}}
+            open=16384;if(all>0){open=got*16384/all;}self.was_open=open;self.was=p;self.was_n=n;self.run_=0;}
+        int up=8192+n.y/2;int hr=(self.high.r+self.low.r)/2*up/16384+190*(16384-up)/16384;int hg=(self.high.g+self.low.g)/2*up/16384+420*(16384-up)/16384;int hb=(self.high.b+self.low.b)/2*up/16384+470*(16384-up)/16384;
+        int low_=2600+open*13784/16384;
+        out_.r=r*(self.sunlight.r*sun/16384+hr*low_/16384*13/10)/4096;out_.g=g*(self.sunlight.g*sun/16384+hg*low_/16384*13/10)/4096;out_.b=bl*(self.sunlight.b*sun/16384+hb*low_/16384*13/10)/4096;
+        if(shine>0){ // what it mirrors: the sky, more at a glancing look, and the sun on wet paint
+            int graze=16384+face_;graze=graze*graze/16384;graze=graze*graze/16384;int part=shine+(16384-shine)*graze/16384*6/10;if(mat!=GLASS){part=part/3;}
+            P3 m=p3(d.x-2*face_*n.x/16384,d.y-2*face_*n.y/16384,d.z-2*face_*n.z/16384);Hue h=self.h2;if(m.y<0){h.r=250;h.g=620;h.b=700;}else{self.sky_near(m,h);}part=part*open/16384;
+            out_.r+=(h.r-out_.r)*part/16384;out_.g+=(h.g-out_.g)*part/16384;out_.b+=(h.b-out_.b)*part/16384;
+            int spec=(m.x*q.x+m.y*q.y+m.z*q.z)/16384;if(spec>13000&&through>0){int z=spec*spec/16384;z=z*z/16384;z=z*z/16384;z=z*z/16384;z=z*through/256/5;out_.r+=z*2;out_.g+=z*19/10;out_.b+=z*17/10;}}
+    }
+    // The sea at p, by the method of #1219's water.frag. foot: how much of it one sample covers, mm.
+    void water(P3 p,P3 d,int far,int foot,Sight glass,Wake k,Hue out_){
+        Sea w=self.sea;w.look(p.x,p.z,foot);int gust=720+w.lumps(p.x,p.z,48000)*56/100;int sx=w.sx*(400+gust*6/10)/1000;int sz=w.sz*(400+gust*6/10)/1000;int lost=w.lost*gust/1000;
+        int half=k.f.l.as_mm()/2;int foam=w.wake(p.x,p.z,half,k.f.b.as_mm()/2,k.speed);if(w.flat_>0){int f=1000-w.flat_*62/100;sx=sx*f/1000;sz=sz*f/1000;lost+=w.flat_*17;}
+        if(foot<900){foam=m_max(foam,w.caps(p.x,p.z));}else{foam=m_max(foam,(w.wind-600)/40);}
+        P3 n=self.root.unit(-sx,16384,-sz);int nv=-(n.x*d.x+n.y*d.y+n.z*d.z)/16384;if(nv<330){n=self.root.unit(n.x-d.x*(330-nv)/16384,n.y-d.y*(330-nv)/16384,n.z-d.z*(330-nv)/16384);nv=330;}
+        int rough=self.root.of((lost+1050)*64);int mirrored=w.mirrors(nv,rough);
+        int rx=d.x+2*nv*n.x/16384;int ry=m_abs(d.y+2*nv*n.y/16384);int rz=d.z+2*nv*n.z/16384;P3 m=self.root.unit(rx,ry+rough*115/100,rz);
+        Hue h=self.h1;self.sky_near(m,h);int hr=h.r;int hg=h.g;int hb=h.b;
+        // The ship in the water: follow the reflection as far as she lies, and see what the mirrored view has there; five looks, spread by the roughness.
+        if(glass.deep.len()>1&&m_abs(p.x)<half*3&&m_abs(p.z)<half*3){int reach=m_clamp(m_abs(p.z)-k.f.b.as_mm()/2,1500,80000);int got=0;int ar=0;int ag=0;int ab=0;Lens l=glass.l;int j=speck(p.x/7,p.z/7);
+            for(int i=0;i<5;i+=1){int y=m_max(m.y+(i*1000+j-2500)*rough/2800,160);int tx=p.x+m.x*(reach/16)/1024-l.eye.x;int ty=-(y*(reach/16)/1024)-l.eye.y;int tz=p.z+m.z*(reach/16)/1024-l.eye.z;int z=(tx*l.ahead.x+ty*l.ahead.y+tz*l.ahead.z)/EYE;if(z<NEAR){continue;}
+                int gx=l.w/2+(tx*l.right.x+ty*l.right.y+tz*l.right.z)/65536*l.focal/z/16;int gy=l.h/2-(tx*l.up.x+ty*l.up.y+tz*l.up.z)/65536*l.focal/z/16;if(gx<0||gy<0||gx>=l.w||gy>=l.h){continue;}int c=self.mirrored[gy*l.w+gx];if(c>=0){got+=1;ar+=c>>32;ag+=(c>>16)&65535;ab+=c&65535;}}
+            hr=(hr*(5-got)+ar)/5;hg=(hg*(5-got)+ag)/5;hb=(hb*(5-got)+ab)/5;}
+        int sh=self.seen_by(self.sun,p,p3(0,16384,0),1);P3 q=self.sky.sun;
+        // Light scattered back up through the water, more in the crests.
+        int crest=m_clamp(350+w.high*9/100,0,1400);int part=(620+crest/2)*(600+sh*400/256)/1000;int back=m_max((d.x*q.x+d.z*q.z)/16384,0)*crest/16384;int r=44*part/1000+back*20/1000;int g=205*part/1000+back*90/1000;int b=262*part/1000+back*80/1000;
+        r+=(hr-r)*mirrored/16384;g+=(hg-g)*mirrored/16384;b+=(hb-b)*mirrored/16384;
+        // Glitter: how much of this patch is tilted just so.
+        P3 hv=self.root.unit(q.x-d.x,q.y-d.y,q.z-d.z);int hy=(hv.x*n.x+hv.y*n.y+hv.z*n.z)/16384;if(hy>9000&&sh>0){int vv=lost+4600;int t2=(268435456-hy*hy)/64*1000/m_max(hy*hy/16384*vv/16384,1);if(t2<8000){int z=w.e_(t2)*(4194304/vv)*sh/256*21/m_max(nv/64,30)/100;z=m_min(z,26000);r+=z;g+=z*95/100;b+=z*84/100;}}
+        if(foam>10){int lace=ramp_(340,620,w.lumps(p.x,p.z,244)*62/100+w.lumps(p.z,p.x,60)*38/100+foam*24/100-60);int f=foam*(300+lace*7/10)/1000;f=m_min(f,940);int lit=(900+m_max(q.y,0)*2600/16384*sh/256)*(700+lace*3/10)/1000;r+=(lit-r)*f/1000;g+=(lit*103/100-g)*f/1000;b+=(lit*105/100-b)*f/1000;}
+        out_.r=r;out_.g=g;out_.b=b;
+    }
+    // The mirrored view lit once, so that every glance off the water after that is a lookup. -1 where there is only sky.
+    void light_mirror(Sight glass){List<int> l=new List<int>(glass.which.len(),-1);Lens q=glass.l;for(int y=0;y<q.h;y+=1){for(int x=0;x<q.w;x+=1){int o=y*q.w+x;int t=glass.which[o];if(t<0){continue;}int z=distance_at(glass,o);P3 e=ray(q,x,y);P3 w=p3(q.eye.x+e.x*z/EYE,-(q.eye.y+e.y*z/EYE),q.eye.z+e.z*z/EYE);if(w.y<=0){continue;}
+        Hue c=self.h3;self.surface(t,w,self.root.unit(e.x/64,-e.y/64,e.z/64),c);l[o]=(m_clamp(c.r,0,65535)<<32)|(m_clamp(c.g,0,65535)<<16)|m_clamp(c.b,0,65535);}}self.mirrored=l;}
+    Pixmap take(Lens want,Wake k){
+        int w=want.w;int h=want.h;Lens fine=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w*2,h:h*2,focal:want.focal*2,flat:false,wide:0,mirror:false};
+        Lens under=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w,h:h,focal:want.focal,flat:false,wide:0,mirror:true};
+        Sight v=sight(self.s,fine);Sight glass=sight(self.s,under);self.light_mirror(glass);Pixmap pm=new_pixmap(w,h);Hue c=new Hue{r:0,g:0,b:0};
+        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){
+            int o=y*2*w*2+x*2;int t0=v.which[o];int t1=v.which[o+1];int t2=v.which[o+w*2];int t3=v.which[o+w*2+1];bool one=t0==t1&&t0==t2&&t0==t3;
+            if(!one&&t0>=0&&t1>=0&&t2>=0&&t3>=0){one=self.alike(t0,t1)&&self.alike(t0,t2)&&self.alike(t0,t3);}
+            int r=0;int g=0;int b=0;if(one){self.sample(v,glass,x*2,y*2,k,c);r=self.shown(c.r);g=self.shown(c.g);b=self.shown(c.b);}
+            else{for(int i=0;i<4;i+=1){self.sample(v,glass,x*2+i%2,y*2+i/2,k,c);r+=self.shown(c.r);g+=self.shown(c.g);b+=self.shown(c.b);}r=r/4;g=g/4;b=b/4;}
+            pm.px[y*w+x]=(255<<24)|(r<<16)|(g<<8)|b;}}
+        return pm;
+    }
+    // Two triangles that make one flat surface of one colour.
+    bool alike(int a,int b){Scene s=self.s;int i=s.tri[a*3]*3;int j=s.tri[b*3]*3;return s.col[i/3]==s.col[j/3]&&(s.nor[i]*s.nor[j]+s.nor[i+1]*s.nor[j+1]+s.nor[i+2]*s.nor[j+2])/16384>16250;}
+    void sample(Sight v,Sight glass,int x,int y,Wake k,Hue c){
+        P3 e=ray(v.l,x,y);int o=y*v.l.w+x;int t=v.which[o];P3 eye=v.l.eye;P3 d=self.root.unit(e.x/64,e.y/64,e.z/64);int far=0;if(e.y<0){far=eye.y*EYE/(-e.y);}int z=0;if(t>=0){z=distance_at(v,o);}
+        if(t>=0&&(far==0||z<=far)){P3 p=p3(eye.x+e.x*z/EYE,eye.y+e.y*z/EYE,eye.z+e.z*z/EYE);self.surface(t,p,d,c);self.air(c,z,d);}
+        else if(far>0&&far<60000000){P3 p=p3(eye.x+e.x*far/EYE,0,eye.z+e.z*far/EYE);int wide=far/v.l.focal*2+1;int foot=self.root.of(wide*(wide*(far/64)/m_max(eye.y/64,1)));self.water(p,d,far,foot,glass,k,c);self.air(c,far,d);}
+        else{self.sky_at(p3(d.x,m_max(d.y,0),d.z),c,true);}
+    }
+    int shown(int c){return self.tone[m_clamp(c,0,8191)];}
+    void air(Hue c,int z,P3 d){int f=m_min(z*1000/self.sky.haze*820/1000,1000);if(f<=0){return;}Hue h=self.h1;self.sky_near(p3(d.x,0,d.z),h);c.r+=(h.r-c.r)*f/1000;c.g+=(h.g-c.g)*f/1000;c.b+=(h.b-c.b)*f/1000;}
+}
+export P3 ray(Lens l,int x,int y){int a=(x*2+1-l.w)*EYE/2/l.focal;int b=(l.h-1-y*2)*EYE/2/l.focal;return p3(l.ahead.x+(l.right.x*a+l.up.x*b)/EYE,l.ahead.y+(l.right.y*a+l.up.y*b)/EYE,l.ahead.z+(l.right.z*a+l.up.z*b)/EYE);}
+// Light to a number on the screen: a gentle shoulder so that nothing burns out, then the square root the eye expects.
+int tone_of(int c){int x=m_max(c,0)*11/10;x=x*(4096+x/7)/(4096+x*6/10);return m_min(m_isqrt(m_min(x,4096)*4096)*255/4096,255);}
+Hue hue_of(int rgb){int r=(rgb>>16)&255;int g=(rgb>>8)&255;int b=rgb&255;return new Hue{r:r*r/16,g:g*g/16,b:b*b/16};}
+// Smooth noise, 0 to 1000, with bumps this many millimetres across.
+export int drift(int x,int z,int size){
+    if(size<1){size=1;}int i=x/size;if(x<0){i=(x-size+1)/size;}int j=z/size;if(z<0){j=(z-size+1)/size;}int f=(x-i*size)*1024/size;int g=(z-j*size)*1024/size;f=f*f/1024*(3072-2*f)/1024;g=g*g/1024*(3072-2*g)/1024;
+    int a=speck(i,j);int b=speck(i+1,j);int c=speck(i,j+1);int d=speck(i+1,j+1);int e=a+(b-a)*f/1024;int h=c+(d-c)*f/1024;return e+(h-e)*g/1024;
+}
+int speck(int i,int j){int h=((i&0xFFFFF)*374761+(j&0xFFFFF)*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*65599)&0x3FFFFFFF;return (h>>7)%1001;}
+Lamp lamp(Scene s,P3 way,int n){P3 mid=p_mix(s.lo,s.hi,1,2);int across=m_len(p_sub(s.hi,s.lo))*104/100;P3 eye=p3(mid.x+way.x*(across/16)/1024,mid.y+way.y*(across/16)/1024,mid.z+way.z*(across/16)/1024);return new Lamp{way:way,map:sight(s,flat_lens(eye,mid,across,n,n)),size:n};}
+export Studio studio(Scene s,Weather w){
+    List<Lamp> l=new List<Lamp>();for(int i=0;i<SKIES;i+=1){int y=16384*(2*i+1)/(2*SKIES);int out_=m_isqrt(16384*16384-y*y);int a=i*1565+200;l.push(lamp(s,p3(out_*m_cos(a)/16384,y,out_*m_sin(a)/16384),SKY_MAP));}   // spread evenly over the sky by the golden angle
+    List<int> tone=new List<int>();for(int i=0;i<8192;i+=1){tone.push(tone_of(i));}Hue sun=hue_of(w.sun_rgb);sun.r=sun.r*21/10;sun.g=sun.g*21/10;sun.b=sun.b*21/10;Studio st=new Studio{s:s,sky:w,sun:lamp(s,w.sun,SUN_MAP),skies:l,high:hue_of(w.high),low:hue_of(w.low),sunlight:sun,root:roots(),sea:sea(w.wind,w.towards),mirrored:new List<int>(),tone:tone,dome:new List<int>(),h1:hue_of(0),h2:hue_of(0),h3:hue_of(0),was:p3(0,0,0),was_n:p3(0,0,0),was_open:0,run_:0};st.paint_dome();return st;
+}

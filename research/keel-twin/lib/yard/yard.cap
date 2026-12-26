@@ -1,0 +1,146 @@
+// Keel library: yard. A ship described in a few lines, and built from them.
+//
+//   Yard y=lay_down(model,Paintwork{...},plan(1180,60,145,75));      dm overall, overhang aft, half breadth of deck, deck above water
+//   int h=y.house(260,560,55,1000,120);                              from, to, height, breadth (permille of the deck), lean inwards
+//   int b=y.on(h,300,420,30,800,150);  y.bridge(b);                  another on top of it, with the wheelhouse windows round it
+//   y.mast(h,390,150);  y.funnel(h,600,0,70,...);  y.pad(950,1175);  y.number(170,"154");
+//
+// Places are decimetres from the stemhead, heights decimetres. The hull below comes from the same Form that the arithmetic uses,
+// so what is drawn is what was calculated. The yard looks after everything that is the same on every ship: plating laid to the
+// curve, both sides at once, houses that follow the ship's side, doors, ports, vents, life rafts, guard rails, deck edges, the
+// boot top, the ensign.
+export struct Paintwork { int side;int deck;int house;int top;int below;int boot;int dark; }
+export Paintwork warship(){return new Paintwork{side:0x78868E,deck:0x434C50,house:0x7F8D95,top:0x576063,below:0x6B2C26,boot:0x17191B,dark:0x33393C};}
+export Paintwork auxiliary(){return new Paintwork{side:0x84929A,deck:0x55443D,house:0x8E9BA2,top:0x5E6668,below:0x6B2C26,boot:0x17191B,dark:0x3A4043};}
+export struct Plan { int overall;int aft;int breadth;int stern;int point;List<int> sheer; }      // sheer: place, height above water, ... in order; a step is two places a decimetre apart
+export Plan plan(int overall,int aft,int breadth,int stern,int point,int bow_up,int mid_at,int mid_up,int stern_up){List<int> s=new List<int>();s.push(0);s.push(bow_up);s.push(mid_at);s.push(mid_up);s.push(overall);s.push(stern_up);return new Plan{overall:overall,aft:aft,breadth:breadth,stern:stern,point:point,sheer:s};}
+export struct Block { int from;int to;int base;int top;int breadth;int lean;int flush;bool glazed;bool grounded; }          // mm from the stemhead, mm above water, permille
+export struct Yard {
+    Form f;Paintwork c;Plan p;Soup steel;Soup fine;int bow;int length;List<Block> blocks;bool rails;int off;List<int> stood;int wheelhouse;
+    int x_(int at_){return self.bow+at_;}
+    int deck_up(int at_){List<int> s=self.p.sheer;int a=at_/100;int n=s.len()/2;if(at_<=s[0]*100){return s[1]*100;}for(int i=0;i<n-1;i+=1){int p=s[i*2]*100;int q=s[i*2+2]*100;if(at_<=q){return s[i*2+1]*100+(s[i*2+3]-s[i*2+1])*100*(at_-p)/m_max(q-p,1);}}if(a>0){return s[n*2-1]*100;}return s[1]*100;}
+    // Half breadth of the deck: pointed forward, slightly narrowed aft.
+    int deck_half(int at_){int s=at_*2000/self.length-1000;int b=self.p.breadth*100;if(s<0){int k=qn(-s,1000);return b-q_to(q_mul(qn(b,1000),q_pow(k,qn(self.p.point,100))),1000);}int k=s*s/1000*s/1000;return b-b*(1000-self.p.stern)/1000*k/1000;}
+    // The side of the ship: s from -1000 at the bow to 1000 at the stern, up in mm.
+    P3 side_at(int s,int up,int side,int out_){
+        int l=self.f.l.as_mm();int fore=self.length-l-self.p.aft*100;int x=s*(l/2)/1000;int at0=x-self.bow;if(s<-500){int k=(-500-s)*(-500-s)/250;at0-=fore*k/1000;}if(s>700){int k=(s-700)*(s-700)/90;at0+=self.p.aft*100*k/1000;}
+        int deck=self.deck_up(at0);int half=half_at(self.f,s,up,deck,self.deck_half(at0));int g=m_clamp(up*1000/deck,-60,1000);
+        if(s<-500){int k=(-500-s)*(-500-s)/250;x-=fore*k/1000*(g*650+g*g/1000*350)/1000/1000;}if(s>700){int k=(s-700)*(s-700)/90;x+=self.p.aft*100*k/1000*m_max(g,0)/1000;}
+        return p3(x,up,side*(half+out_));
+    }
+    // The same by place along the deck, for fixing things to the side.
+    P3 side_by(int at_,int up,int side,int out_){int want=self.x_(at_);int lo=-1000;int hi=1000;for(int i=0;i<11;i+=1){int m=(lo+hi)/2;if(self.side_at(m,up,1,0).x<want){lo=m;}else{hi=m;}}P3 q=self.side_at(lo,up,side,out_);q.x=want;return q;}
+    void hull(){
+        Soup s=self.steel;Paintwork c=self.c;int n=110;int boot=700;
+        for(int side=-1;side<=1;side+=2){int g=group(s);int gb=group(s);int gd=group(s);List<P3> last=new List<P3>();
+            for(int i=0;i<=n;i+=1){int t=-1000+2000*i/n;if(i<16){t=-1000+i*i*2000/n/30;if(t>-1000+2000*i/n){t=-1000+2000*i/n;}}
+                int l=self.f.l.as_mm();int ax=t*(l/2)/1000-self.bow;if(t<-500){ax-=(self.length-l-self.p.aft*100)*((-500-t)*(-500-t)/250)/1000;}if(t>700){ax+=self.p.aft*100*((t-700)*(t-700)/90)/1000;}int deck=self.deck_up(ax);
+                List<P3> now=new List<P3>();int keel=keel_at(self.f,t);
+                for(int k=0;k<=8;k+=1){now.push(self.side_at(t,deck-(deck-boot)*k/8,side,0));}now.push(self.side_at(t,0,side,0));now.push(self.side_at(t,-boot/2,side,0));
+                for(int k=1;k<=9;k+=1){int u=1000-(9-k)*(9-k)*1000/81;now.push(self.side_at(t,m_min(-boot/2,-keel*u/1000),side,0));}
+                if(i>0){int m=now.len();for(int k=0;k<m-1;k+=1){int rgb=c.side;int gg=g;if(k>=8&&k<10){rgb=c.boot;gg=gb;}if(k>=10){rgb=c.below;gg=gb;}quad(s,gg,SHIP_STEEL,rgb,last[k],now[k],now[k+1],last[k+1],0,0,9,9);}
+                    P3 a=last[0];P3 b=now[0];quad(s,0,DECKING,c.deck,p3(a.x,a.y,0),p3(b.x,b.y,0),b,a,0,0,9,9);
+                    tube(s,PAINT,c.dark,p_add(a,0,30,0),p_add(b,0,30,0),45,45,4,false);
+                    if(self.rails){self.rail(p_add(a,0,0,-side*160),p_add(b,0,0,-side*160));}
+                    if(i==n){for(int k=0;k<m-1;k+=1){int rgb=c.side;if(k>=8){rgb=c.boot;}if(k>=10){rgb=c.below;}P3 a2=now[k];P3 b2=now[k+1];quad(s,gd,SHIP_STEEL,rgb,a2,p3(a2.x,a2.y,0),p3(b2.x,b2.y,0),b2,0,0,9,9);}}}
+                last=now;}}
+        // Anchors in their hawses.
+        for(int side=-1;side<=1;side+=2){P3 a=self.side_by(self.length*7/100,self.deck_up(self.length*7/100)*62/100,side,60);tube(s,METAL,0x202325,p_add(a,0,500,0),p_add(a,0,-700,0),110,110,8,true);tube(s,METAL,0x202325,p_add(a,-600,-500,0),p_add(a,600,-500,0),130,130,8,true);}
+    }
+    // The wave she makes, thrown up at the bow, dropping away amidships and rising again at the quarter. speed in mm/s.
+    void wave(int speed){Soup s=self.fine;int high=speed/100*speed/100*10000/19620/7;int n=170;for(int side=-1;side<=1;side+=2){int g=group(s);P3 a=p3(0,0,0);P3 b=a;P3 c=a;for(int i=0;i<=n;i+=1){int t=-1000+i*2000/n;int k=i*1000/n;int y=high*m_max(1000-k*4,0)/1000;if(k<25){y=high*(500+k*20)/1000;}if(k>800){y=m_max(y,high*(k-800)*2/1000);}y=y*(560+dice(i,side+5)*7/10)/1000+90;
+            P3 in_=self.side_at(t,y,side,-60);P3 top=p_add(self.side_at(t,m_max(y*8/10,60),side,150+y*5/10),0,0,0);P3 out_=p_add(self.side_at(t,0,side,500+y*13/10+k/2),0,-160,0);if(i>0){quad(s,g,PLUMAGE,0xE4ECEE,a,in_,top,b,0,0,9,9);quad(s,g,PLUMAGE,0xDCE7EA,b,top,out_,c,0,0,9,9);}a=in_;b=top;c=out_;}}}
+    void rail(P3 a,P3 b){int l=m_len(p_sub(b,a));if(l<100){return;}int rgb=0xC2C8C9;for(int k=1;k<=3;k+=1){tube(self.fine,METAL,rgb,p_add(a,0,k*340,0),p_add(b,0,k*340,0),13,13,3,false);}int n=l/1600+1;for(int i=0;i<n;i+=1){P3 q=p_mix(a,b,i,n);tube(self.fine,METAL,rgb,q,p_add(q,0,1040,0),18,18,3,false);}}
+    P3 wall(Block b,int at_,int up,int side,int out_){int half=self.deck_half(at_);if(b.flush>0){half=m_abs(self.side_by(at_,m_min(b.base+10,self.deck_up(at_)),1,0).z);}half=half*b.breadth/1000-(up-b.base)*b.lean/1000+out_;return p3(self.x_(at_),up,side*m_max(half,20));}
+    // A house on the deck, following the ship's side.
+    int house(int from,int to,int high,int breadth,int lean){int base=self.deck_up((from+to)*50);int a=self.deck_up(from*100);int z=self.deck_up(to*100);base=m_min(base,m_min(a,z))-60;return self.raise(from*100,to*100,base,base+60+high*100,breadth,lean);}
+    int on(int under,int from,int to,int high,int breadth,int lean){int t=self.blocks[under].top;return self.raise(from*100,to*100,t-10,t+high*100,breadth,lean);}
+    int raise(int from,int to,int base,int top,int breadth,int lean){
+        int flush=0;if(breadth>=990){flush=1;}Block b=new Block{from:from,to:to,base:base,top:top,breadth:breadth,lean:lean,flush:flush,glazed:false,grounded:base<self.deck_up((from+to)/2)};self.blocks.push(b);
+        Soup s=self.steel;int rgb=self.c.house;if(flush>0){rgb=self.c.side;}int n=m_max((to-from)/3500,1);int lx=(top-base)*lean/1000;List<P3> r=new List<P3>();
+        for(int side=-1;side<=1;side+=2){int g=group(s);P3 p=p3(0,0,0);P3 q=p;for(int i=0;i<=n;i+=1){int at_=from+(to-from)*i/n;P3 u=self.wall(b,at_,self.foot(b,at_),side,0);int at2=from+lx+(to-from-2*lx)*i/n;P3 v=self.wall(b,at2,top,side,0);
+            if(i>0){quad(s,g,SHIP_STEEL,rgb,p,u,v,q,0,0,9,9);quad(s,0,DECKING,self.c.top,p3(q.x,q.y,0),p3(v.x,v.y,0),v,q,0,0,9,9);if(self.rails&&top-base>1500){self.rail(p_add(q,0,0,-side*130),p_add(v,0,0,-side*130));}}else{r.push(u);r.push(v);}if(i==n){r.push(u);r.push(v);}p=u;q=v;}}
+        quad(s,0,SHIP_STEEL,rgb,r[0],r[4],r[5],r[1],0,0,9,9);quad(s,0,SHIP_STEEL,rgb,r[2],r[3],r[7],r[6],0,0,9,9);
+        return self.blocks.len()-1;
+    }
+    // A house of its own breadth, set to one side: the island of a flat-topped ship. Returns the height of its top, dm.
+    int aside(int from,int to,int up,int high,int z,int half,int lean){Soup s=self.steel;int k=high*lean*100/1000;int y0=up*100;int y1=(up+high)*100;int c=z*100;int h=half*100;List<P3> l=new List<P3>();
+        for(int j=0;j<2;j+=1){int y=y0;int q=0;if(j==1){y=y1;q=k;}l.push(p3(self.x_(from*100+q),y,c-h+q/2));l.push(p3(self.x_(to*100-q),y,c-h+q/2));l.push(p3(self.x_(to*100-q),y,c+h-q/2));l.push(p3(self.x_(from*100+q),y,c+h-q/2));}
+        for(int i=0;i<4;i+=1){int j=(i+1)%4;quad(s,0,SHIP_STEEL,self.c.house,l[i],l[j],l[4+j],l[4+i],0,0,9,9);}quad(s,0,DECKING,self.c.top,l[4],l[5],l[6],l[7],0,0,9,9);
+        for(int side=-1;side<=1;side+=2){for(int d=0;d<high/27;d+=1){for(int at_=from+15;at_<to-15;at_+=19){int u=dice(at_+side*7,d*31+up);P3 p=p3(self.x_(at_*100),y0+d*2700+1500,c+side*(h-k/2*(d*27+15)/high)+side*20);if(u<90&&d==0){self.plate(p_add(p,0,-500,0),420,950,self.c.dark,PAINT);}else if(u<430){tube(self.fine,GLASS,0x10181C,p,p_add(p,0,0,side*40),190,190,10,true);}}}}return up+high;}
+    void lights(int from,int to,int up,int z,int half){for(int at_=from+7;at_<to;at_+=13){for(int side=-1;side<=1;side+=2){box(self.fine,GLASS,0x10181C,p3(self.x_(at_*100),up*100,z*100+side*half*100),540,430,60);}}for(int i=0;i<half*2/12;i+=1){box(self.fine,GLASS,0x10181C,p3(self.x_(from*100)-20,up*100,z*100-half*100+600+i*1200),60,430,500);}}
+    // A ramp rising towards the bow on one side of a flight deck, never wider than the deck under it.
+    void ramp(int from,int to,int z0,int z1,int rise){Soup s=self.steel;int g=group(s);int n=14;P3 a=p3(0,0,0);P3 b=a;for(int i=0;i<=n;i+=1){int at_=to+(from-to)*i/n;int y=self.deck_up(at_*100)+30+rise*100*i/n*i/n;int edge=m_min(z1*100,self.deck_half(at_*100)-150);P3 p=p3(self.x_(at_*100),y,m_min(z0*100,edge-100));P3 q=p3(self.x_(at_*100),y,edge);if(i>0){quad(s,g,DECKING,0x4A5254,a,b,q,p,0,0,9,9);int d=self.deck_up(at_*100);quad(s,0,SHIP_STEEL,self.c.side,a,p,p3(p.x,d,p.z),p3(a.x,d,a.z),0,0,9,9);quad(s,0,SHIP_STEEL,self.c.side,b,q,p3(q.x,d,q.z),p3(b.x,d,b.z),0,0,9,9);}a=p;b=q;}int d=self.deck_up(from*100);quad(s,0,SHIP_STEEL,self.c.side,a,b,p3(b.x,d,b.z),p3(a.x,d,a.z),0,0,9,9);}
+    // Where a house meets what it stands on: the deck, which rises towards the bow.
+    int foot(Block b,int at_){if(b.grounded){return m_max(b.base,self.deck_up(at_)-60);}return b.base;}
+    // Whether something already stands on this level here: a house, or a mast or funnel put there by the ship's own description.
+    bool taken(int at_,int up){for(int i=0;i<self.blocks.len();i+=1){Block b=self.blocks[i];if(at_>b.from-900&&at_<b.to+900&&m_abs(b.base-up)<900){return true;}}for(int i=0;i+2<self.stood.len();i+=3){if(m_abs(self.stood[i]-at_)<self.stood[i+1]+700&&m_abs(self.stood[i+2]-up)<900){return true;}}return false;}
+    void stands(int at_,int half,int up){self.stood.push(at_*100);self.stood.push(half*100);self.stood.push(up*100);}
+    void plate(P3 c,int hx,int hy,int rgb,int mat){box(self.fine,mat,rgb,c,hx,hy,35);}
+    // Glass all round the front and part of each side: a bridge.
+    void bridge(int id,int back){Block b=self.blocks[id];b.glazed=true;self.wheelhouse=id;int y=b.top-1500;int h=430;Soup s=self.fine;int lx=(y-b.base)*b.lean/1000;P3 a=self.wall(b,b.from+lx,y,1,0);int n=m_max(a.z*2/1150,3);
+        for(int i=0;i<n;i+=1){int z=-a.z+(2*i+1)*a.z/n;box(s,GLASS,0x10181C,p3(self.x_(b.from+lx)-30,y,z),50,h,a.z/n-90);}
+        for(int side=-1;side<=1;side+=2){int m=m_max(back*100/1300,1);for(int i=0;i<m;i+=1){int at_=b.from+lx+500+(back*100-500)*(2*i+1)/(2*m);box(s,GLASS,0x10181C,self.wall(b,at_,y,side,10),(back*100-500)/(2*m)-90,h,45);}
+            P3 w=self.wall(b,b.from+back*50,b.top-2500,side,0);box(self.steel,PAINT,self.c.house,p_add(w,0,0,side*700),900,60,700);self.rail(p_add(w,-900,60,side*1400),p_add(w,900,60,side*1400));}
+        box(self.steel,PAINT,self.c.top,p3(self.x_(b.from+lx)-250,b.top+40,0),420,60,a.z+150);}
+    // Tapered bar and slab in ship's places, for whatever has no word of its own.
+    void bar(int rgb,int at_,int up,int z,int at2,int up2,int z2,int ra,int rb){tube(self.steel,PAINT,rgb,p3(self.x_(at_*100),up*100,z*100),p3(self.x_(at2*100),up2*100,z2*100),ra*10,rb*10,10,true);}
+    void slab(int rgb,int at_,int up,int z,int hx,int hy,int hz){box(self.steel,PAINT,rgb,p3(self.x_(at_*100),up*100,z*100),hx*100,hy*100,hz*100);}
+    void steer(int z){self.off=z;}                 // towers and poles that follow stand this far to one side, dm
+    int top_of(int id){return self.blocks[id].top/100;}
+    int deck_at(int at_){return self.deck_up(at_*100)/100;}
+    // A plated mast: a tapering tower with platforms, yards and a pole. wide, long at the foot, dm.
+    void mast(int id,int at_,int high,int long_,int wide){int y=self.top_of(id);self.tower(at_,y,high*62/100,long_,wide,450);int t=y+high*62/100;self.slab(self.c.top,at_,t,0,long_*38/100,1,wide*45/100);self.pole(at_,t,high*38/100);
+        for(int side=-1;side<=1;side+=2){self.bar(self.c.house,at_,t-high/8,0,at_,t-high/9,side*(wide*9/10+14),8,5);self.bar(self.c.house,at_,t-high/4,0,at_,t-high/4+1,side*(wide*8/10+8),8,5);}}
+    void pole(int at_,int up,int high){int o=self.off;self.bar(self.c.house,at_,up,o,at_,up+high,o,16,5);self.bar(self.c.house,at_,up+high/2,o-14,at_,up+high/2,o+14,5,5);tube(self.steel,PAINT,0xD9DCDA,p3(self.x_(at_*100),(up+high/3)*100-300,o*100),p3(self.x_(at_*100),(up+high/3)*100+300,o*100),420,420,20,true);if(self.rails){int x=self.x_(at_*100);for(int k=0;k<4;k+=1){P3 q=p3(x,(up+high*(2+k*2)/10)*100,o*100);tube(self.fine,PAINT,0xA7B0B2,p_add(q,0,0,-500+k*60),p_add(q,0,0,500-k*60),24,24,6,true);for(int e=-1;e<=1;e+=2){tube(self.fine,PAINT,0xE8E6D8,p_add(q,0,20,e*(480-k*60)),p_add(q,0,170,e*(480-k*60)),45,45,8,true);}}box(self.fine,PAINT,0xD8DCDA,p3(x-650,(up+high/6)*100,o*100),110,90,1050);for(int e=-1;e<=1;e+=2){for(int k=0;k<2;k+=1){tube(self.fine,METAL,0x3A4043,p3(x,(up+high/2)*100,(o+e*(13-k*5))*100),p3(x+2600+k*500,up*100-3200,(o+e*(26-k*7))*100),9,9,4,false);}}}}
+    // Four sloping walls: masts, radar towers and the like. keep: breadth left at the top, permille.
+    void tower(int at_,int up,int high,int long_,int wide,int keep){self.stands(at_,long_/2,up);Soup s=self.steel;int x=self.x_(at_*100);int y=up*100;int a=long_*50;int b=wide*50;int a2=a*keep/1000;int b2=b*keep/1000;int h=y+high*100;List<P3> l=new List<P3>();List<P3> u=new List<P3>();
+        for(int i=0;i<8;i+=1){int sx=1;int sz=1;if(i>=2&&i<6){sx=-1;}if(i>=4){sz=-1;}int cx=1000;int cz=640;if(i==1||i==2||i==5||i==6){cx=640;cz=1000;}l.push(p3(x+sx*a*cx/1000,y,self.off*100+sz*b*cz/1000));u.push(p3(x+sx*a2*cx/1000,h,self.off*100+sz*b2*cz/1000));}
+        for(int i=0;i<8;i+=1){int j=(i+1)%8;quad(s,0,SHIP_STEEL,self.c.house,l[i],l[j],u[j],u[i],0,0,9,9);tri(s,0,DECKING,self.c.top,u[i],0,0,u[j],0,0,p3(x,h,self.off*100),0,0);tube(s,PAINT,self.c.house,u[i],u[j],45,45,5,false);if(self.rails){tube(s,PAINT,self.c.house,p_mix(l[i],u[i],1,2),p_mix(l[j],u[j],1,2),35,35,5,false);}}}
+    // Flat eight-sided panels let into the four broad faces of a tower.
+    void faces(int at_,int up,int high,int long_,int wide,int keep){int f=(1000+keep)/2;for(int i=0;i<4;i+=1){int a=long_*50*f/1000;int b=wide*50*f/1000;int reach=a;int across=b;int run=long_*50;if(i>1){reach=b;across=a;run=wide*50;}int way=1;if(i%2==1){way=-1;}
+        P3 c=p3(self.x_(at_*100)+way*reach,(up+high/2)*100,self.off*100);P3 n=p_unit(p3(way*high*100,run*(1000-keep)/1000,0));P3 e=p3(0,0,16384);if(i>1){c=p3(self.x_(at_*100),(up+high/2)*100,self.off*100+way*reach);n=p_unit(p3(0,run*(1000-keep)/1000,way*high*100));e=p3(16384,0,0);}
+        P3 v=p_unit(p_cross(e,n));if(v.y<0){v=p3(-v.x,-v.y,-v.z);}int r=m_min(across*64/100*86/100,high*42);int g=group(self.steel);P3 m=p_add(c,n.x*70/16384,n.y*70/16384,n.z*70/16384);P3 last=m;
+        for(int k=0;k<=8;k+=1){int t=k*512+256;int p=r*108/100*m_cos(t)/16384;int q=r*108/100*m_sin(t)/16384;P3 o=p_add(m,(e.x*p+v.x*q)/16384,(e.y*p+v.y*q)/16384,(e.z*p+v.z*q)/16384);if(k>0){tri(self.steel,g,PAINT,0x757E81,m,0,0,last,0,0,o,0,0);tube(self.fine,PAINT,self.c.house,last,o,50,50,6,true);}last=o;}}}
+    void dome(int at_,int up,int z,int r){globe(self.steel,PAINT,0xD5D9D8,p3(self.x_(at_*100),up*100,z*100),r*100);tube(self.steel,PAINT,self.c.house,p3(self.x_(at_*100),up*100-r*180,z*100),p3(self.x_(at_*100),up*100,z*100),r*55,r*55,10,false);}
+    // A funnel: casing, black cap and uptakes. splay: how far its top leans outboard, dm.
+    void funnel(int at_,int up,int z,int high,int long_,int wide,int splay){self.stands(at_,long_/2,up);Soup s=self.steel;int x=self.x_(at_*100);int g=group(s);int g2=group(s);P3 a0=p3(0,0,0);P3 b0=a0;P3 c0=a0;P3 d0=a0;int n=20;
+        for(int i=0;i<=n;i+=1){int t=i*4096/n;int cx=m_cos(t)*long_*50/16384;int cz=m_sin(t)*wide*50/16384;P3 a=p3(x+cx,up*100,z*100+cz);P3 b=p3(x+cx*88/100+300,(up+high*82/100)*100,(z+splay*82/100)*100+cz*88/100);P3 c=p3(x+cx*85/100+360,(up+high)*100,(z+splay)*100+cz*85/100);P3 d=p3(x+cx*70/100+360,(up+high)*100-250,(z+splay)*100+cz*70/100);
+            if(i>0){quad(s,g,SHIP_STEEL,self.c.house,a0,a,b,b0,0,0,9,9);quad(s,g2,PAINT,self.c.boot,b0,b,c,c0,0,0,9,9);quad(s,0,PAINT,self.c.boot,c0,c,d,d0,0,0,9,9);tri(s,0,PAINT,0x0A0B0C,d0,0,0,d,0,0,p3(x+360,d.y,(z+splay)*100),0,0);}a0=a;b0=b;c0=c;d0=d;}}
+    void gun(int at_,int up,int calibre){Soup s=self.steel;int x=self.x_(at_*100);int y=up*100;int k=calibre;tube(s,PAINT,self.c.dark,p3(x,y,0),p3(x,y+250,0),k*17,k*17,20,true);self.tower(at_+k/50,up+2,k*22/100,k*40/100,k*28/100,720);tube(s,PAINT,self.c.house,p3(x-k*10,y+k*13,0),p3(x-k*50,y+k*18,0),k*17/10,k*9/10,12,true);}
+    // A landing deck, on the deck or on a house, with its circle and lines.
+    void pad(int from,int to,int up,int half){self.stands((from+to)/2,(to-from)/2,up);Soup s=self.fine;int y=up*100+25;int x0=self.x_(from*100);int x1=self.x_(to*100);quad(s,0,DECKING,0x3F4749,p3(x0,y,-half*100),p3(x1,y,-half*100),p3(x1,y,half*100),p3(x0,y,half*100),0,0,9,9);
+        int mid=(x0+x1)/2;int r=m_min((x1-x0)/2,half*100)*62/100;int w=0xE6E8E4;for(int i=0;i<40;i+=1){int a=i*4096/40;int b=(i+1)*4096/40;quad(s,0,PAINT,w,p3(mid+r*m_cos(a)/16384,y+12,r*m_sin(a)/16384),p3(mid+r*m_cos(b)/16384,y+12,r*m_sin(b)/16384),p3(mid+(r-230)*m_cos(b)/16384,y+12,(r-230)*m_sin(b)/16384),p3(mid+(r-230)*m_cos(a)/16384,y+12,(r-230)*m_sin(a)/16384),0,0,9,9);}
+        self.stripe(x0+400,x1-400,0,y,w);self.stripe(x0+300,x0+500,half*90,y,w);for(int side=-1;side<=1;side+=2){int z=side*(half*100-350);quad(s,0,PAINT,w,p3(x0+300,y+12,z-90),p3(x1-300,y+12,z-90),p3(x1-300,y+12,z+90),p3(x0+300,y+12,z+90),0,0,9,9);}}
+    void stripe(int x0,int x1,int half,int y,int rgb){int h=m_max(half,90);quad(self.fine,0,PAINT,rgb,p3(x0,y+12,-h),p3(x1,y+12,-h),p3(x1,y+12,h),p3(x0,y+12,h),0,0,9,9);}
+    void boat(int at_,int up,int z,int long_){self.stands(at_,long_/2,up);Soup s=self.steel;int x=self.x_(at_*100);int l=long_*50;P3 c=p3(x,up*100,z*100);for(int k=-1;k<=1;k+=2){tube(s,CLOTH,0x3B4042,p_add(c,-l*7/10,300,k*750),p_add(c,l,150,k*850),270,300,10,true);tube(s,CLOTH,0x3B4042,p_add(c,-l,520,0),p_add(c,-l*7/10,300,k*750),180,270,10,true);}box(s,PAINT,0x4A5052,p_add(c,0,-50,0),l*8/10,220,600);box(s,PAINT,0x8E9698,p_add(c,l/4,700,0),420,550,450);}
+    void crane(int at_,int up,int z,int high,int reach){self.bar(self.c.house,at_,up,z,at_,up+high,z,75,60);self.bar(self.c.house,at_,up+high-4,z,at_+reach,up+high+4,z,42,22);self.bar(self.c.dark,at_,up+high+8,z,at_+reach*3/4,up+high+4,z,6,6);self.slab(self.c.house,at_,up+high,z+8,8,8,5);}
+    // Her number, on both bows and across the stern, laid to the curve of the plating.
+    void number(int at_,int up,int high,string text){for(int side=-1;side<=1;side+=2){int n=text.len();int w=high*72;for(int i=0;i<n;i+=1){int slot=i;if(side<0){slot=n-1-i;}int x0=at_*100+slot*w;List<int> k=strokes(text.slice(i,i+1));for(int j=0;j+3<k.len();j+=4){self.stroke(x0,up*100,high*100,side,k[j],k[j+1],k[j+2],k[j+3],slant(k,j,0),slant(k,j,2));}}}}
+    void stroke(int x0,int y0,int high,int side,int a,int b,int c,int d,bool turn0,bool turn1){int m=4;int dx=c-a;int dy=d-b;int l=m_max(m_isqrt(dx*dx+dy*dy),1);int wx=-dy*60/l;int wy=dx*60/l;int ex=dx*52/l;int ey=dy*52/l;if(turn0){self.knuckle(x0,y0,high,side,a,b);}else{a-=ex;b-=ey;}if(turn1){self.knuckle(x0,y0,high,side,c,d);}else{c+=ex;d+=ey;}P3 p0=p3(0,0,0);P3 q0=p0;
+        for(int i=0;i<=m;i+=1){int u=a+(c-a)*i/m;int v=b+(d-b)*i/m;P3 p=self.on_side(x0,y0,high,side,u+wx,v+wy);P3 q=self.on_side(x0,y0,high,side,u-wx,v-wy);if(i>0){quad(self.fine,0,PAINT,0xE9ECEA,p0,p,q,q0,0,0,9,9);}p0=p;q0=q;}}
+    // Where strokes meet aslant, a round of paint fills the corner; square ends would stick out past it.
+    void knuckle(int x0,int y0,int high,int side,int u,int v){P3 o=self.on_side(x0,y0,high,side,u,v);P3 was=self.on_side(x0,y0,high,side,u+60,v);for(int i=1;i<=12;i+=1){int c=m_cos(i*4096/12);int e=m_sin(i*4096/12);P3 p=self.on_side(x0,y0,high,side,u+c*60/16384,v+e*60/16384);quad(self.fine,0,PAINT,0xE9ECEA,o,was,p,o,0,0,9,9);was=p;}}
+    P3 on_side(int x0,int y0,int high,int side,int u,int v){if(side<0){u=560-u;}return self.side_by(x0+u*high/1000,y0+v*high/1000,side,90);}
+    // An opening or a door in the ship's side, both sides, laid to the curve: hx, hy half its size, dm.
+    void recess(int at_,int up,int hx,int hy){for(int side=-1;side<=1;side+=2){int n=m_max(hx/8,2);for(int i=0;i<n;i+=1){int a=(at_-hx+2*hx*i/n)*100;int b=(at_-hx+2*hx*(i+1)/n)*100;P3 p=self.side_by(a,(up+hy)*100,side,30);P3 q=self.side_by(b,(up+hy)*100,side,30);P3 r=self.side_by(b,(up-hy)*100,side,30);P3 t=self.side_by(a,(up-hy)*100,side,30);quad(self.fine,0,CLOTH,0x23292B,p,q,r,t,0,0,9,9);}}}
+    // An opening in the side of a house, both sides: dark within, framed, with whatever is stowed there showing. dm.
+    void bay(int id,int from,int to,int up,int high){Block b=self.blocks[id];for(int side=-1;side<=1;side+=2){int n=8;for(int i=0;i<n;i+=1){int a=(from+(to-from)*i/n)*100;int c=(from+(to-from)*(i+1)/n)*100;int y0=up*100;int y1=(up+high)*100;P3 p=self.wall(b,a,y0,side,25);P3 q=self.wall(b,c,y0,side,25);P3 r=self.wall(b,c,y1,side,25);P3 t=self.wall(b,a,y1,side,25);quad(self.fine,0,CLOTH,0x15191B,p,q,r,t,0,0,9,9);tube(self.fine,PAINT,self.c.house,p,q,90,90,6,true);tube(self.fine,PAINT,self.c.house,t,r,90,90,6,true);if(i==0){tube(self.fine,PAINT,self.c.house,p,t,90,90,6,true);}if(i==n-1){tube(self.fine,PAINT,self.c.house,q,r,90,90,6,true);}}}}
+    // A roller door in the after wall of a house.
+    void shutter(int id,int half,int high){Block b=self.blocks[id];int x=self.x_(b.to)-(b.top-b.base)*b.lean/2000+90;for(int h=2;h<high;h+=3){box(self.fine,PAINT,self.c.top,p3(x,self.foot(b,b.to)+h*100,0),40,135,half*100);}}
+    // A bulwark round the bow, from the stem to a place, dm high, sloping away at its after end.
+    void bulwark(int to,int high){for(int side=-1;side<=1;side+=2){int g=group(self.steel);P3 a=p3(0,0,0);P3 b=a;int n=34;for(int i=0;i<=n;i+=1){int s=-1000+i*i*(to*200000/self.length)/(n*n);int at_=(s+1000)*self.length/2000;int h=high*100*m_min(1000,(n-i)*1000/6)/1000;int up=self.deck_up(at_);P3 p=self.side_at(s,up,side,0);P3 u=p_add(p,-h/7,h,side*h/9);if(i>0&&h>0){quad(self.steel,g,SHIP_STEEL,self.c.side,a,p,u,b,0,0,9,9);quad(self.steel,g,SHIP_STEEL,self.c.side,p_add(b,0,0,-side*60),p_add(u,0,0,-side*60),p_add(p,0,0,-side*60),p_add(a,0,0,-side*60),0,0,9,9);tube(self.steel,PAINT,self.c.side,b,u,55,55,6,false);}a=p;b=u;}}}
+    void ensign(){int at_=self.length-300;int y=self.deck_up(at_);P3 a=p3(self.x_(at_),y,0);P3 b=p_add(a,900,4800,0);tube(self.fine,PAINT,0xD8DBD8,a,b,38,26,6,true);int w=m_min(2700,self.length*22/1000);white_ensign(self.fine,p_add(b,60,-120,0),w,w/2);}
+    void containers(int from,int to,int up,int across){for(int at_=from;at_+61<=to;at_+=63){for(int i=0;i<across;i+=1){int z=(2*i-across+1)*13;int d=dice(at_,i);if(d<250){continue;}int rgb=0x5E6B4B;if(d>560){rgb=0x8A6F4A;}if(d>800){rgb=0xA5ABA9;}box(self.steel,CONTAINER,rgb,p3(self.x_(at_*100+3050),up*100+1300,z*100),3000,1290,1210);}}}
+    List<Soup> parts(){if(self.rails){dress(self);}List<Soup> l=new List<Soup>();l.push(self.steel);l.push(self.fine);return l;}
+}
+// Figures, drawn as strokes on a grid 560 wide and 1000 high.
+// Does another stroke meet this end of stroke j at anything but a right angle?
+bool slant(List<int> k,int j,int end){int u=k[j+end];int v=k[j+end+1];int dx=k[j+2]-k[j];int dy=k[j+3]-k[j+1];for(int i=0;i+3<k.len();i+=4){if(i==j){continue;}if((k[i]==u&&k[i+1]==v)||(k[i+2]==u&&k[i+3]==v)){if((k[i+2]-k[i])*dx+(k[i+3]-k[i+1])*dy!=0){return true;}}}return false;}
+List<int> strokes(string ch){List<int> l=new List<int>();bool a=false;bool b=false;bool c=false;bool d=false;bool e=false;bool f=false;bool g=false;
+    if(ch=="1"){ln(l,280,60,280,940);ln(l,280,940,170,800);return l;}if(ch=="4"){ln(l,400,60,400,940);ln(l,400,940,90,330);ln(l,90,330,500,330);return l;}if(ch=="7"){ln(l,70,940,490,940);ln(l,490,940,210,60);return l;}
+    if(ch=="L"){ln(l,90,940,90,60);ln(l,90,60,470,60);return l;}if(ch=="A"){ln(l,60,60,280,940);ln(l,280,940,500,60);ln(l,150,340,410,340);return l;}if(ch=="M"){ln(l,60,60,60,940);ln(l,60,940,280,420);ln(l,280,420,500,940);ln(l,500,940,500,60);return l;}if(ch=="P"){a=true;b=true;f=true;g=true;e=true;}
+    if(ch=="0"){a=true;b=true;c=true;d=true;e=true;f=true;}if(ch=="2"){a=true;b=true;g=true;e=true;d=true;}if(ch=="3"){a=true;b=true;g=true;c=true;d=true;}if(ch=="5"){a=true;f=true;g=true;c=true;d=true;}if(ch=="6"){a=true;f=true;g=true;c=true;d=true;e=true;}if(ch=="8"){a=true;b=true;c=true;d=true;e=true;f=true;g=true;}if(ch=="9"){a=true;b=true;c=true;d=true;f=true;g=true;}
+    if(a){ln(l,150,940,410,940);}if(b){ln(l,410,940,490,860);ln(l,490,860,490,580);ln(l,490,580,410,500);}if(c){ln(l,410,500,490,420);ln(l,490,420,490,140);ln(l,490,140,410,60);}if(d){ln(l,410,60,150,60);}if(e){ln(l,150,60,70,140);ln(l,70,140,70,420);ln(l,70,420,150,500);}if(f){ln(l,150,500,70,580);ln(l,70,580,70,860);ln(l,70,860,150,940);}if(g){ln(l,150,500,410,500);}return l;}
+void ln(List<int> l,int a,int b,int c,int d){l.push(a);l.push(b);l.push(c);l.push(d);}
+export Yard lay_down(Model m,Paintwork c,Plan p,bool rails){int length=p.overall*100;int bow=m.form.l.as_mm()/2+p.aft*100-length;Yard y=new Yard{f:m.form,c:c,p:p,steel:soup(),fine:soup(),bow:bow,length:length,blocks:new List<Block>(),rails:rails,off:0,stood:new List<int>(),wheelhouse:0};y.hull();return y;}

@@ -1,0 +1,92 @@
+// Keel library: yard/loft. A smooth body from a few ribs, for anything faired: fuselages, cowls, canopies, wings, fins.
+//
+//   Curve w=curve(list of x, y, x, y ...);  w.at(x)                    passes through every point and never overshoots
+//   Shell s=lofted(ribs,stations,round_,sharp);                        ribs of the same number of points, nose first
+//   Shell s=rounded(width,top,bottom,waist,...);                       superellipse sections, from curves along the length
+//   Shell s=vane(root,tip,...);                                        a wing or fin of straight taper
+//   s.lay(soup,mat,rgb);   s.mirrored()                                the skin, and its fellow on the other side
+//   List<P3> r=s.cut(x);                                               the section at x, for measuring what was drawn
+//
+// Millimetres. x runs aft from the nose, y up, z out to one side. Surfaces are laid in the drawing (above, below or side) that sees
+// them best, so that paint planned on paper lands where it was meant.
+// Numbers written in a row, as in a table: nums("0 8 45 21 150 50"). Whole numbers, spaces, minus signs.
+export List<int> nums(string s){List<int> l=new List<int>();int v=0;int sign=1;bool any=false;for(int i=0;i<s.len();i+=1){string c=s.slice(i,i+1);int d=-1;for(int k=0;k<10;k+=1){if(c==$"{k}"){d=k;}}if(d>=0){v=v*10+d;any=true;}else if(c=="-"){sign=-1;}else{if(any){l.push(v*sign);}v=0;sign=1;any=false;}}if(any){l.push(v*sign);}return l;}
+// A curve from a table in centimetres.
+export Curve table_cm(string s){List<int> l=nums(s);for(int i=0;i<l.len();i+=1){l[i]=l[i]*10;}return curve(l);}
+export struct Curve { List<int> x;List<int> y;List<int> m;                    // m: slope at each point, 1/65536
+    int at(int p){int n=self.x.len();if(p<=self.x[0]){return self.y[0];}if(p>=self.x[n-1]){return self.y[n-1];}int i=0;while(p>=self.x[i+1]){i+=1;}
+        int h=self.x[i+1]-self.x[i];int t=(p-self.x[i])*65536/h;int t2=t*t/65536;int t3=t2*t/65536;int a=2*t3-3*t2+65536;int b=t3-2*t2+t;int c=-2*t3+3*t2;int d=t3-t2;
+        return (self.y[i]*a+self.y[i+1]*c+(self.m[i]*h/256*(b/16)+self.m[i+1]*h/256*(d/16))/16+32768)>>16;}
+}
+// Fritsch and Carlson's rule: between two points the curve keeps between them.
+export Curve curve(List<int> l){
+    List<int> x=new List<int>();List<int> y=new List<int>();for(int i=0;i+1<l.len();i+=2){x.push(l[i]);y.push(l[i+1]);}int n=x.len();
+    List<int> s=new List<int>();for(int i=0;i+1<n;i+=1){s.push((y[i+1]-y[i])*65536/m_max(x[i+1]-x[i],1));}
+    List<int> m=new List<int>();for(int i=0;i<n;i+=1){if(n<2){m.push(0);continue;}if(i==0){m.push(s[0]);continue;}if(i==n-1){m.push(s[n-2]);continue;}int a=s[i-1];int b=s[i];if((a>0)!=(b>0)||a==0||b==0){m.push(0);continue;}
+        int ha=x[i]-x[i-1];int hb=x[i+1]-x[i];int wa=2*hb+ha;int wb=hb+2*ha;m.push((wa+wb)*1024/(wa*1024/a+wb*1024/b+tiny_(a)));}
+    for(int i=0;i+1<n;i+=1){int k=3*m_abs(s[i]);m[i]=m_clamp(m[i],-k,k);m[i+1]=m_clamp(m[i+1],-k,k);}
+    return new Curve{x:x,y:y,m:m};
+}
+int tiny_(int a){if(a>0){return 1;}return -1;}
+export struct Shell { List<P3> p;int rows;int wide;List<int> sharp;int hand;       // rows stations of wide points; sharp: places round where the skin has an edge
+    P3 of(int i,int j){return self.p[i*self.wide+j];}
+    bool edge(int j){for(int k=0;k<self.sharp.len();k+=1){if(self.sharp[k]==j){return true;}}return false;}
+    void lay(Soup s,int mat,int rgb,Draft d){self.part(s,mat,rgb,0,self.rows-1,d);}
+    void part(Soup s,int mat,int rgb,int from,int to,Draft d){int g=group(s);for(int j=0;j+1<self.wide;j+=1){if(self.edge(j)){g=group(s);}for(int i=from;i<to;i+=1){lay_sheet(s,g,mat,rgb,self.of(i,j),self.of(i+1,j),self.of(i+1,j+1),self.of(i,j+1),d);}}}
+    // Swell the skin outwards from the centreline round a place: as far as out_ in the middle, dying away smoothly by rx fore and aft and ry up and down.
+    void swell(P3 at_,int rx,int ry,int out_){for(int i=0;i<self.p.len();i+=1){P3 q=self.p[i];if((q.z>0)!=(at_.z>0)){continue;}int a=(q.x-at_.x)*1024/rx;int b=(q.y-at_.y)*1024/ry;int d=a*a+b*b;if(d>=1048576){continue;}int k=1048576-d;k=k/1024*(k/1024)/1024*(k/1024)/1024;int z=out_*k/1024;if(at_.z<0){z=-z;}self.p[i]=p3(q.x,q.y,q.z+z);}}
+    // Close an end: one row, to its own middle.
+    void cap(Soup s,int mat,int rgb,int row,Draft d){int x=0;int y=0;int z=0;for(int j=0;j<self.wide;j+=1){P3 a=self.of(row,j);x+=a.x;y+=a.y;z+=a.z;}P3 c=p3(x/self.wide,y/self.wide,z/self.wide);for(int j=0;j<self.wide;j+=1){lay_sheet(s,0,mat,rgb,self.of(row,j),self.of(row,(j+1)%self.wide),c,c,d);}}
+    Shell moved(int x,int y,int z){List<P3> q=new List<P3>();for(int i=0;i<self.p.len();i+=1){q.push(p_add(self.p[i],x,y,z));}return new Shell{p:q,rows:self.rows,wide:self.wide,sharp:self.sharp,hand:self.hand};}
+    Shell mirrored(){List<P3> q=new List<P3>();for(int i=0;i<self.p.len();i+=1){q.push(p3(self.p[i].x,self.p[i].y,-self.p[i].z));}return new Shell{p:q,rows:self.rows,wide:self.wide,sharp:self.sharp,hand:-self.hand};}
+    // The section at x, or nothing if she does not reach there.
+    List<P3> cut(int x){List<P3> r=new List<P3>();for(int j=0;j<self.wide;j+=1){for(int i=0;i+1<self.rows;i+=1){P3 a=self.of(i,j);P3 b=self.of(i+1,j);if(a.x<=x&&b.x>x){r.push(p3(x,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x),a.z+(b.z-a.z)*(x-a.x)/(b.x-a.x)));break;}}}return r;}
+    int skin_cm2(){int a=0;for(int i=0;i+1<self.rows;i+=1){for(int j=0;j+1<self.wide;j+=1){P3 o=self.of(i,j);P3 q=self.of(i+1,j+1);P3 d=p_sub(q,o);P3 e=p_sub(self.of(i+1,j),self.of(i,j+1));P3 n=p_cross(d,e);a+=m_len(n)/2;}}return a/100;}
+}
+// One piece of painted skin, in the drawing that sees it best. Other surfaces keep their own material.
+export void lay_sheet(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 e,Draft d){
+    int m=mat;if(mat==FAIR_TOP){P3 n=p_cross(p_sub(c,a),p_sub(e,b));if(m_abs(n.z)>m_abs(n.y)*3/2){m=FAIR_SIDE;}}
+    tri(s,g,m,rgb,a,drawn_u_(a,d),drawn_v_(m,a,d),b,drawn_u_(b,d),drawn_v_(m,b,d),c,drawn_u_(c,d),drawn_v_(m,c,d));tri(s,g,m,rgb,a,drawn_u_(a,d),drawn_v_(m,a,d),c,drawn_u_(c,d),drawn_v_(m,c,d),e,drawn_u_(e,d),drawn_v_(m,e,d));
+}
+int drawn_u_(P3 a,Draft d){return a.x*4/d.k;}
+int drawn_v_(int m,P3 a,Draft d){if(m==FAIR_SIDE){return (a.y-d.ground)*4/d.k;}return m_abs(a.z)*4/d.k;}
+// The tangent of an angle in degrees, 1/16384.
+export int tan_(int degrees){int a=qn(degrees*31415927,1800000000);return q_to(q_div(q_sin(a),q_cos(a)),16384);}
+// Skin through ribs. sharp: which of the ribs' own points are edges; between them the section is a smooth curve.
+export Shell lofted(List<List<P3>> ribs,int stations,int round_,List<int> sharp){
+    int k=ribs[0].len();int n=ribs.len();List<P3> dense=new List<P3>();List<int> edges=new List<int>();int wide=(k-1)*round_+1;
+    for(int e=0;e<sharp.len();e+=1){edges.push(sharp[e]*round_);}
+    // Round each rib first, by Catmull and Rom's curve, turning no corner at an edge.
+    for(int r=0;r<n;r+=1){List<P3> b=ribs[r];for(int j=0;j+1<k;j+=1){P3 p1=b[j];P3 p2=b[j+1];P3 p0=p1;P3 p4=p2;if(j>0&&!has_(sharp,j)){p0=b[j-1];}if(j+2<k&&!has_(sharp,j+1)){p4=b[j+2];}
+        for(int i=0;i<round_;i+=1){dense.push(p3(bend_(p0.x,p1.x,p2.x,p4.x,i,round_),bend_(p0.y,p1.y,p2.y,p4.y,i,round_),bend_(p0.z,p1.z,p2.z,p4.z,i,round_)));}}dense.push(b[k-1]);}
+    // Then run every line of points fore and aft.
+    List<P3> out_=new List<P3>(stations*wide,p3(0,0,0));
+    for(int j=0;j<wide;j+=1){List<int> cx=new List<int>();List<int> cy=new List<int>();List<int> cz=new List<int>();for(int r=0;r<n;r+=1){P3 q=dense[r*wide+j];int t=r*4096;cx.push(t);cx.push(q.x);cy.push(ribs[r][0].x);cy.push(q.y);cz.push(ribs[r][0].x);cz.push(q.z);}
+        Curve fx_=curve(along_(cy,cx));Curve fy_=curve(cy);Curve fz_=curve(cz);int a=ribs[0][0].x;int b=ribs[n-1][0].x;for(int i=0;i<stations;i+=1){int x=a+(b-a)*i/(stations-1);out_[i*wide+j]=p3(fx_.at(x),fy_.at(x),fz_.at(x));}}
+    return new Shell{p:out_,rows:stations,wide:wide,sharp:edges,hand:1};
+}
+List<int> along_(List<int> place,List<int> value){List<int> l=new List<int>();for(int i=0;i+1<place.len();i+=2){l.push(place[i]);l.push(value[i+1]);}return l;}
+bool has_(List<int> l,int v){for(int i=0;i<l.len();i+=1){if(l[i]==v){return true;}}return false;}
+int bend_(int a,int b,int c,int d,int i,int n){int t=i*1024/n;int t2=t*t/1024;int t3=t2*t/1024;return (2048*b+(c-a)*t+(2*a-5*b+4*c-d)*t2+(3*b-a-3*c+d)*t3)/2048;}
+// Superellipse sections: half width, top, bottom, height of the widest place, and how square each half is (2000 an ellipse, less a
+// lens with an edge, more a box). From x0 to x1. The whole round, starting on top.
+export Shell rounded(int x0,int x1,Curve width,Curve top,Curve bottom,Curve waist,Curve full_up,Curve full_down,int stations,int round_){
+    List<P3> l=new List<P3>();List<int> edges=new List<int>();edges.push(round_/4);edges.push(round_*3/4);
+    for(int i=0;i<stations;i+=1){int f=i*4096/(stations-1);f=(f*f/4096+3*f)/4;int x=x0+(x1-x0)*f/4096;int w=width.at(x);int t=top.at(x);int b=bottom.at(x);int c=waist.at(x);
+        for(int j=0;j<=round_;j+=1){int a=j*4096/round_;int co=m_cos(a);int si=m_sin(a);int n=full_up.at(x);int h=t-c;if(co<0){n=full_down.at(x);h=c-b;}
+            int e=q_div(q_int(2),qn(n,1000));int y=q_to(q_pow(qn(m_abs(co),16384),e),16384);int z=q_to(q_pow(qn(m_abs(si),16384),e),16384);if(co<0){y=-y;}if(si<0){z=-z;}l.push(p3(x,c+h*y/16384,w*z/16384));}}
+    return new Shell{p:l,rows:stations,wide:round_+1,sharp:edges,hand:1};
+}
+// Turned on a lathe: radius along the length, about a line fore and aft. in_: seen from inside.
+export Shell lathe(Curve r,P3 axis,int stations,int round_){List<P3> l=new List<P3>();int n=r.x.len();int a=r.x[0];int b=r.x[n-1];for(int i=0;i<stations;i+=1){int f=i*4096/(stations-1);f=(f*f/4096+3*f)/4;int x=a+(b-a)*f/4096;int q=r.at(x);for(int j=0;j<=round_;j+=1){int t=j*4096/round_;l.push(p3(axis.x+x,axis.y+q*m_cos(t)/16384,axis.z+q*m_sin(t)/16384));}}
+    return new Shell{p:l,rows:stations,wide:round_+1,sharp:new List<int>(),hand:1};}
+// A wing, tailplane or fin of straight taper: root and tip leading edge, their chords, and thickness in thousandths of the chord.
+// Stations run out along the span; points go round each section from the trailing edge over the top and back beneath.
+// lift_y, lift_z: which way is up off the surface, 1/16384.
+export Shell vane(P3 root,int root_chord,P3 tip,int tip_chord,int thick0,int thick1,int lift_y,int lift_z,int stations,int points){
+    List<P3> l=new List<P3>();for(int i=0;i<stations;i+=1){P3 e=p_mix(root,tip,i,stations-1);int c=root_chord+(tip_chord-root_chord)*i/(stations-1);int th=c*(thick0+(thick1-thick0)*i/(stations-1))/1000;
+        for(int j=0;j<=points*2;j+=1){int a=j*2048/(points*2);int u=(16384+m_cos(a*2))/2;int h=section_(u)*th/16384/2;if(j>points){h=-h;}l.push(p3(e.x+c*u/16384,e.y+h*lift_y/16384,e.z+h*lift_z/16384));}}
+    List<int> edges=new List<int>();edges.push(points);return new Shell{p:l,rows:stations,wide:points*2+1,sharp:edges,hand:1};
+}
+// Thickness of a thin fast section along its chord, both 1/16384: a fine nose, thickest at 45 hundredths, nearly straight behind.
+int section_(int u){int k=7373;if(u<k){int t=k-u;t=t*16384/k;return 16384-t*t/16384*(t*30/100+16384*70/100)/16384;}int t=(u-k)*16384/(16384-k);return 16384-t*t/16384*98/100;}

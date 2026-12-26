@@ -1,0 +1,74 @@
+// Keel library: render/scene. Triangles made ready to be seen, and the one loop that finds what is in front.
+//
+//   Scene s=scene(parts);                                 meshes from core/mesh, any number of parts
+//   Sight v=sight(s,lens(eye,target,fov,w,h));            which triangle each sample sees, and how far off it is
+//
+// Drawing is done in two halves. This half only decides visibility: a row of samples at a time, each row's span worked out by
+// division so that nothing outside a triangle is ever visited, one comparison and at most two stores a sample. No colour, no
+// light. The other half (render/light) then colours each sample once, however many surfaces lay behind it.
+export struct Scene { List<int> pos;List<int> nor;List<int> col;List<int> tex;List<int> tri;P3 lo;P3 hi; }  // three ints a vertex, one of colour, one of place in the paint; three indices a triangle
+export Scene? scene(List<Soup> whole){
+    List<Soup> parts=divide(whole);Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS)};
+    for(int i=0;i<parts.len();i+=1){if(parts[i].t.len()==0){continue;}if(let m=compile_mesh(parts[i])){
+        int base=s.pos.len()/3;int n=m.pos.len()/3;
+        for(int k=0;k<n;k+=1){for(int c=0;c<3;c+=1){s.pos.push(m.pos[k*3+c]);}unfold(s.nor,m.attr[k*3]);s.col.push(m.attr[k*3+2]);s.tex.push(m.attr[k*3+1]);}
+        for(int k=0;k<m.index.len();k+=1){s.tri.push(base+m.index[k]);}
+        s.lo=p3(m_min(s.lo.x,m.lo.x),m_min(s.lo.y,m.lo.y),m_min(s.lo.z,m.lo.z));s.hi=p3(m_max(s.hi.x,m.hi.x),m_max(s.hi.y,m.hi.y),m_max(s.hi.z,m.hi.z));
+    }else{return none;}}
+    return s;
+}
+// core/mesh packs a normal into two sixteen-bit numbers on an octahedron; unfold it to 1/16384.
+void unfold(List<int> out_,int o){int a=o&65535;int b=(o>>16)&65535;if(a>32767){a-=65536;}if(b>32767){b-=65536;}int y=32767-m_abs(a)-m_abs(b);int x=a;int z=b;
+    if(y<0){x=32767-m_abs(b);if(a<0){x=-x;}z=32767-m_abs(a);if(b<0){z=-z;}}int l=m_max(m_isqrt(x*x+y*y+z*z),1);out_.push(x*16384/l);out_.push(y*16384/l);out_.push(z*16384/l);}
+export const int NEAR=700;                        // millimetres; anything nearer is not drawn
+export const int DEEP=1125899906842624;           // 2^50: a sample keeps DEEP over its distance, which runs straight across a flat triangle
+export const int EYE=1048576;                     // scale of the camera's axes
+export struct Lens { P3 eye;P3 right;P3 up;P3 ahead;int w;int h;int focal;bool flat;int wide;bool mirror; }   // flat: parallel rays, wide mm across; mirror: the world upside down in the sea
+P3 eye_unit(P3 a){int l=m_max(m_len(a),1);return p3(a.x*EYE/l,a.y*EYE/l,a.z*EYE/l);}
+P3 eye_cross(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/EYE,(a.z*b.x-a.x*b.z)/EYE,(a.x*b.y-a.y*b.x)/EYE);}
+// fov: across the picture, in 1/4096 of a turn.
+export Lens lens(P3 eye,P3 target,int fov,int w,int h){
+    P3 f=eye_unit(p_sub(target,eye));P3 over=p3(0,EYE,0);if(m_abs(f.y)>EYE*99/100){over=p3(EYE,0,0);}P3 r=eye_unit(eye_cross(f,over));P3 u=eye_cross(r,f);
+    return new Lens{eye:eye,right:r,up:u,ahead:f,w:w,h:h,focal:w*m_cos(fov/2)/(2*m_sin(fov/2)),flat:false,wide:0,mirror:false};
+}
+export Lens flat_lens(P3 eye,P3 target,int wide,int w,int h){Lens l=lens(eye,target,400,w,h);l.flat=true;l.wide=wide;return l;}
+export struct Sight { Lens l;List<int> deep;List<int> which; }     // which: triangle, or -1 for nothing
+export Sight sight(Scene s,Lens l){
+    int size=l.w*l.h;Sight v=new Sight{l:l,deep:new List<int>(size,0),which:new List<int>(size,-1)};
+    int n=s.pos.len()/3;List<int> sx=new List<int>(n,0);List<int> sy=new List<int>(n,0);List<int> sz=new List<int>(n,0);
+    int ex=l.eye.x;int ey=l.eye.y;int ez=l.eye.z;P3 r=l.right;P3 u=l.up;P3 f=l.ahead;int hw=l.w*8;int hh=l.h*8;int flip=1;if(l.mirror){flip=-1;}
+    for(int i=0;i<n;i+=1){
+        int x=s.pos[i*3]-ex;int y=s.pos[i*3+1]*flip-ey;int z=s.pos[i*3+2]-ez;int d=(x*f.x+y*f.y+z*f.z)/EYE;if(d<NEAR){continue;}
+        int a=x*r.x+y*r.y+z*r.z;int b=x*u.x+y*u.y+z*u.z;
+        if(l.flat){sx[i]=hw+a/EYE*16*l.w/l.wide;sy[i]=hh-b/EYE*16*l.w/l.wide;sz[i]=DEEP/4096-d*65536;}
+        else{sx[i]=hw+a/65536*l.focal/d;sy[i]=hh-b/65536*l.focal/d;sz[i]=DEEP/d;}
+    }
+    int most=l.w*16*8;int m=s.tri.len()/3;List<int> deep=v.deep;List<int> which=v.which;int w=l.w;
+    for(int t=0;t<m;t+=1){
+        int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int za=sz[a];int zb=sz[b];int zc=sz[c];if(za==0||zb==0||zc==0){continue;}
+        int ax=sx[a];int ay=sy[a];int bx=sx[b];int by=sy[b];int cx=sx[c];int cy=sy[c];
+        int area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);if(area==0){continue;}if(area<0){int k=bx;bx=cx;cx=k;k=by;by=cy;cy=k;k=zb;zb=zc;zc=k;area=-area;}
+        int x0=m_min(ax,m_min(bx,cx));int x1=m_max(ax,m_max(bx,cx));int y0=m_min(ay,m_min(by,cy));int y1=m_max(ay,m_max(by,cy));
+        if(x1<0||y1<0||x0>=w*16||y0>=l.h*16||x0< -most||x1>most||y0< -most||y1>most){continue;}
+        int r0=m_max((y0+7)>>4,0);int r1=m_min((y1-8)>>4,l.h-1);if(r0>r1){continue;}
+        int c0=m_max((x0+7)>>4,0);int c1=m_min((x1-8)>>4,w-1);if(c0>c1){continue;}
+        // Depth is a plane over the picture.
+        int dzx=((zb-za)*(cy-ay)-(zc-za)*(by-ay))/area*16;int dzy=((zc-za)*(bx-ax)-(zb-za)*(cx-ax))/area*16;
+        int px=c0*16+8;
+        // Each edge: value at the first sample of the first row, and its step along a row and down one.
+        int e0=(cx-bx)*(r0*16+8-by)-(cy-by)*(px-bx);int e1=(ax-cx)*(r0*16+8-cy)-(ay-cy)*(px-cx);int e2=(bx-ax)*(r0*16+8-ay)-(by-ay)*(px-ax);
+        int i0=(by-cy)*16;int i1=(cy-ay)*16;int i2=(ay-by)*16;int j0=(cx-bx)*16;int j1=(ax-cx)*16;int j2=(bx-ax)*16;
+        int z0=za+dzx*(px-ax)/16+dzy*(r0*16+8-ay)/16;
+        for(int y=r0;y<=r1;y+=1){
+            int from=0;int to=c1-c0;
+            if(i0>0){if(e0<0){from=(-e0+i0-1)/i0;}}else if(e0<0){to=-1;}else if(i0<0){to=m_min(to,e0/(-i0));}
+            if(i1>0){if(e1<0){from=m_max(from,(-e1+i1-1)/i1);}}else if(e1<0){to=-1;}else if(i1<0){to=m_min(to,e1/(-i1));}
+            if(i2>0){if(e2<0){from=m_max(from,(-e2+i2-1)/i2);}}else if(e2<0){to=-1;}else if(i2<0){to=m_min(to,e2/(-i2));}
+            int at_=y*w+c0+from;int z=z0+dzx*from;for(int k=from;k<=to;k+=1){if(z>deep[at_]){deep[at_]=z;which[at_]=t;}at_+=1;z+=dzx;}
+            e0+=j0;e1+=j1;e2+=j2;z0+=dzy;
+        }
+    }
+    return v;
+}
+// Direction of the ray through a sample, scaled so that ahead is one; and the distance along ahead.
+export int distance_at(Sight v,int at_){int d=v.deep[at_];if(d<=0){return 0;}return DEEP/d;}

@@ -1,0 +1,11 @@
+// A twin run against a synthetic ship of the Anzac form for 180 days. No real ship's records are used or shown.
+int main(){
+    match(model_of_class(class_(4))){case Refused(why){println(why);return 1;}case Good(m){
+        Trial t=sail(m,20261224,180);println("Added friction, % of a clean hull's. She is cleaned on day 100, and nobody tells the twin.");println("day   truth  estimate   2 s.d.  error");
+        for(int i=0;i<t.days.len();i+=1){Day d=t.days[i];if(d.day%10==0||(d.day>98&&d.day<103)){string note="";if(d.stale){note="  stale";}println(lead($"{d.day}",3)+lead(pc(d.truth),8)+lead(pc(d.best),10)+lead(pc(2*d.spread),9)+lead(pc(d.best-d.truth),8)+note);}}
+        println($"{t.judged} days judged; truth within two standard deviations on {t.inside}; mean error {pc(t.sum/t.judged)}, worst {pc(t.worst)}");
+        println($"reports sent {t.sent}, lost {t.lost}, admitted {t.post.good}, refused {t.post.refused()}: duplicate {t.post.duplicate}, too old {t.post.old}, stuck log {t.post.stuck}, impossible {t.post.impossible}, from the future {t.post.future}");
+        println($"used {t.health.used}, wild reports set aside {t.health.outliers}, real changes noticed {t.health.resets}, innovation ratio {show_3(t.health.normal)}, baseline factor {show_3(t.twin.correction()/1000)}");
+        Speed v=knots(15,0);println($"at 15 knots now {t.twin.power_now(v).worked_out().as_kw()} kW; if cleaned today {t.twin.power_clean(v).worked_out().as_kw()} kW");
+    }}return 0;
+}

@@ -1,0 +1,26 @@
+// Keel library: yard/crew. #1219's people, standing and working about a ship. Invented figures, grown and clothed, as Keel requires.
+//   hand(soup,3,p3(x,deck,z),turned,LOOKOUT,22);        who, where their feet are, which way they face (1/4096 turns), what they are doing
+// grain: detail finer than this many mm is welded together, for people seen from a distance; 1 keeps all of it.
+// The engine of #1219 bends a body on the graphics card; here the same bones bend it once, for a still picture.
+export void hand(Soup out_,int who,P3 at_,int turned,int kind,int grain){Map<int> seen=new Map<int>();
+    Person k=crew_member(who%crew_size());k.wears.shirt=0x4E5B66;k.wears.trousers=0x3A4550;k.wears.boots=0x15171A;k.wears.hat=1;k.wears.hat_rgb=0x26303A;k.wears.vest=0;
+    Soup b=body_of(k);List<int> j=new List<int>(54,0);Actor a=actor(who,k.build);Posture p=a.work(kind,who*317+90,p3(-420,1010,-60));if(kind==WALK){p=a.walk(who*431);}p.solve(j,0,k.build);List<int> m=bone_matrices(j,0);int cs=m_cos(turned);int sn=m_sin(turned);
+    for(int i=0;i<b.t.len();i+=18){int g=0;if(b.t[i]!=0){g=out_.next+b.t[i];}List<P3> q=new List<P3>();for(int c=0;c<3;c+=1){int o=i+3+c*5;int u=b.t[o+3];int w=b.t[o+4];int one=u%256;int two=u/256;if(b.t[i+1]==HAIR||one>=BONES||two>=BONES){one=2;two=2;w=0;}w=m_clamp(w,0,1000);int k4=1;if(b.t[o+1]>90000){k4=4;}           // the front of the neck is laid four times finer than the rest
+            P3 r=bent(m,one,b.t[o]/k4,b.t[o+1]/k4,b.t[o+2]/k4);if(w>0){r=p_mix(r,bent(m,two,b.t[o]/k4,b.t[o+1]/k4,b.t[o+2]/k4),w,1000);}q.push(p_add(at_,(r.x*cs-r.z*sn)/16384,r.y,(r.x*sn+r.z*cs)/16384));}
+        if(grain>1){for(int c=0;c<3;c+=1){q[c]=p3(near_(q[c].x,grain),near_(q[c].y,grain),near_(q[c].z,grain));}P3 n=p_cross(p_sub(q[1],q[0]),p_sub(q[2],q[0]));if(n.x==0&&n.y==0&&n.z==0){continue;}string key=$"{q[0].x+q[1].x+q[2].x},{q[0].y+q[1].y+q[2].y},{q[0].z+q[1].z+q[2].z}";if(seen.has(key)){continue;}seen.set(key,1);}
+        tri(out_,g,b.t[i+1],b.t[i+2],q[0],0,0,q[1],0,0,q[2],0,0);}
+    out_.next+=b.next+1;
+}
+int near_(int a,int g){int h=g/2;if(a<0){return -((-a+h)/g*g);}return (a+h)/g*g;}
+P3 bent(List<int> m,int b,int x,int y,int z){int o=b*12;return p3((m[o]*x+m[o+1]*y+m[o+2]*z)/655360+m[o+3],(m[o+4]*x+m[o+5]*y+m[o+6]*z)/655360+m[o+7],(m[o+8]*x+m[o+9]*y+m[o+10]*z)/655360+m[o+11]);}
+// Water thrown up at the stem: drops that leave the plating at the waterline and fall under their own weight, in sheets where the
+// flare turns them outward. speed in mm/s; hard: how roughly she meets the sea, permille.
+export void thrown(Soup s,Yard y,int speed,int hard,int drops){
+    for(int i=0;i<drops;i+=1){int side=1-2*(i%2);int back=dice(i,2)*dice(i,12)/1023;int st=-1000+back*330/1023;P3 w=y.side_at(st,500,side,40);int t=dice(i,1)*(700+hard/3)/1023;int sheet=dice(i,3);int gust=300+drift_(i/97,7)*7/10;int k=(1200-back)*hard/1200*gust/1000;
+        int out__=(700+sheet*4200/1023)*k/1000;int up=(1400+dice(i,5)*4600/1023-sheet*900/1023)*k/1000;int aft=speed*(35+dice(i,6)*45/1023)/100;int slow=1000-t/6;
+        int px=w.x+aft*t/1000*slow/1000;int pz=w.z+side*out__*t/1000*slow/1000;int py=w.y+up*t/1000-4905*t/1000*t/1000;if(py<-200){continue;}int r=5+dice(i,7)*dice(i,8)/1023*dice(i,10)/1023*46/1023;if(t<260){r+=(260-t)/7;}
+        P3 a=p3(px,py,pz);int j=dice(i,14)*4;P3 b=p_add(a,r*m_cos(j)/16384,r*m_sin(j)/16384,r/2);P3 c=p_add(a,r*m_cos(j+1365)/16384,r*m_sin(j+1365)/16384,-r/2);P3 d=p_add(a,r*m_cos(j+2730)/16384,r*m_sin(j+2730)/16384,r/3);tri(s,0,PLUMAGE,0xF2F5F6,b,0,0,c,0,0,d,0,0);}
+}
+int drift_(int a,int b){return dice(a,b)*1000/1023;}
+// Tip a whole ship: bow up by pitch, over to port by roll, 1/16384, about the middle of her waterline.
+export void tip(List<Soup> l,int pitch,int roll){for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+3+c*5;int x=t[o];int y=t[o+1];int z=t[o+2];t[o+1]=y-x*pitch/16384+z*roll/16384;t[o]=x+y*pitch/16384;t[o+2]=z-y*roll/16384;}}}}

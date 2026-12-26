@@ -1,0 +1,148 @@
+// Keel athletes: borne. Somebody made once, in a rest pose, and then carried by their bones into any other, many times a second.
+//
+//   Borne w=borne_of(a,paints);                  once: a person takes a minute or two to make
+//   List<Carved> l=w.at_pose(stance);            again and again; each can be given to camera.stand
+//
+// THE BONES. 64 of them, always in this order: pelvis, waist, chest, the six joints of the neck from the lowest, head; then for the left side and
+// then the right, 27 each: shoulder*, upper arm, elbow*, forearm, wrist*, hand, hip*, thigh, knee*, shin, ankle*, foot, and fifteen for the fingers,
+// three from the knuckle out for each from the first, the thumb last. Those marked * are not bones. They lie at a joint and turn half as far as it
+// does: skin that is shared straight between two bones shrinks where they bend, and with one between them hardly does.
+//
+// A corner follows four of them at most, by shares that add to 1024. What is worn is carried as the skin under it is; shoes, hair, eyes and teeth go
+// whole with the bone they are on. `settled` puts bare skin back where the clay has it, for a film; a game can leave that out.
+//
+// WHAT GIVES. When somebody is made, each muscle's clay is thickened in turn and each soft part pushed each way, and every corner of skin, and of cloth close to
+// it, keeps how far it moved and how its slope changed. Carried into a pose, those are added up for how full each muscle is there (lib/swell) and how each soft part
+// hangs (lib/fat), so that a drawn-up calf bunches and a belly follows the ground's pull. For sway, time has to pass:
+//
+//   List<Carved> l=w.lively(w.rigged_in(stance),17);     17 ms since the last; r.pulls=pulls_at(...) first, if how hard the muscles work is known
+export const int BORNE_BONES=64;export const int SIDE_BONES=27;export const int FIRST_SIDE=10;export const int OF_HEAD_=9;
+export const int IN_SHOULDER=0;export const int IN_UPPER=1;export const int IN_ELBOW=2;export const int IN_FORE=3;export const int IN_WRIST=4;export const int IN_PALM=5;export const int IN_HIP=6;export const int IN_THIGH=7;export const int IN_KNEE=8;export const int IN_SHIN=9;export const int IN_ANKLE=10;export const int IN_FOOT=11;export const int IN_FINGERS=12;
+// Arms out from the sides and legs apart, so that no part of the skin lies near another it does not belong to.
+export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s,(2*s-1)*20,-92,0);p.fingers(s,120,700,60);}return p;}
+// Where each bone is, for a rig body_clay has been called with. Those at a joint are left as their parent: they mean something only as moves.
+export List<At_> carriers_(Rig r){List<At_> l=new List<At_>();l.push(r.pelvis);l.push(r.waist);l.push(r.chest);for(int i=0;i<JOINTS_;i+=1){l.push(r.nape[i]);}l.push(r.head);
+    for(int i=0;i<2;i+=1){At_ u=r.upper[i];At_ f=r.fore[i];At_ d=r.hand[i];At_ t=r.thigh[i];At_ s=r.shin[i];At_ g=r.foot[i];l.push(u);l.push(u);l.push(f);l.push(f);l.push(d);l.push(d);l.push(t);l.push(t);l.push(s);l.push(s);l.push(g);l.push(g);
+        for(int q=0;q<15;q+=1){int o=(i*15+q)*2;P3 a=r.rods[o];l.push(hung_(a,one_long(less(r.rods[o+1],a)),d.x));}}
+    return l;}
+// What takes a place in one rig to the same place in another: for each bone nine numbers of a turn and three of a shift, all 1/2^20.
+export List<int> moves_between(Rig a,Rig b){List<At_> p=carriers_(a);List<At_> q=carriers_(b);List<int> m=new List<int>(BORNE_BONES*12,0);for(int i=0;i<BORNE_BONES;i+=1){turn_into_(m,i,p[i],q[i]);}
+    for(int s=0;s<2;s+=1){int o=FIRST_SIDE+s*SIDE_BONES;half_(m,o+IN_SHOULDER,2,o+IN_UPPER,p,q);half_(m,o+IN_ELBOW,o+IN_UPPER,o+IN_FORE,p,q);half_(m,o+IN_WRIST,o+IN_FORE,o+IN_PALM,p,q);half_(m,o+IN_HIP,0,o+IN_THIGH,p,q);half_(m,o+IN_KNEE,o+IN_THIGH,o+IN_SHIN,p,q);half_(m,o+IN_ANKLE,o+IN_SHIN,o+IN_FOOT,p,q);}
+    return m;}
+void turn_into_(List<int> m,int i,At_ p,At_ q){int o=i*12;m[o]=(q.x.x*p.x.x+q.y.x*p.y.x+q.z.x*p.z.x)>>20;m[o+1]=(q.x.x*p.x.y+q.y.x*p.y.y+q.z.x*p.z.y)>>20;m[o+2]=(q.x.x*p.x.z+q.y.x*p.y.z+q.z.x*p.z.z)>>20;m[o+3]=(q.x.y*p.x.x+q.y.y*p.y.x+q.z.y*p.z.x)>>20;m[o+4]=(q.x.y*p.x.y+q.y.y*p.y.y+q.z.y*p.z.y)>>20;m[o+5]=(q.x.y*p.x.z+q.y.y*p.y.z+q.z.y*p.z.z)>>20;
+    m[o+6]=(q.x.z*p.x.x+q.y.z*p.y.x+q.z.z*p.z.x)>>20;m[o+7]=(q.x.z*p.x.y+q.y.z*p.y.y+q.z.z*p.z.y)>>20;m[o+8]=(q.x.z*p.x.z+q.y.z*p.y.z+q.z.z*p.z.z)>>20;pinned_(m,o,p.o,q.o);}
+void pinned_(List<int> m,int o,P3 a,P3 b){m[o+9]=(b.x<<20)-m[o]*a.x-m[o+1]*a.y-m[o+2]*a.z;m[o+10]=(b.y<<20)-m[o+3]*a.x-m[o+4]*a.y-m[o+5]*a.z;m[o+11]=(b.z<<20)-m[o+6]*a.x-m[o+7]*a.y-m[o+8]*a.z;}
+// Half way between the turns of two bones, about the joint where the second begins.
+void half_(List<int> m,int i,int one,int two,List<At_> p,List<At_> q){int o=i*12;int a=one*12;int b=two*12;P3 x=one_long(p3(m[a]+m[b],m[a+3]+m[b+3],m[a+6]+m[b+6]));P3 y=p3(m[a+1]+m[b+1],m[a+4]+m[b+4],m[a+7]+m[b+7]);P3 z=one_long(across_both(x,y));y=across_both(z,x);
+    m[o]=x.x;m[o+3]=x.y;m[o+6]=x.z;m[o+1]=y.x;m[o+4]=y.y;m[o+7]=y.z;m[o+2]=z.x;m[o+5]=z.y;m[o+8]=z.z;pinned_(m,o,p[two].o,q[two].o);}
+// How far n has gone from a to b, 0 to 1024, leaving and arriving gently.
+int gently_(int n,int a,int b){int t=m_clamp((n-a)*1024/m_max(b-a,1),0,1024);return (t*t*(3072-2*t))>>20;}
+// Which bones a place on the skin follows in the rest pose, and how much.
+export struct Sharer { Rig r;List<int> at_;int per;int hu;int thick;int fat;List<int> all_;List<int> bone;List<int> share;
+    void give(int bone,int w){self.all_[bone]=self.all_[bone]+w;}
+    // w shared out among three in a row as t goes from 0 to 1024
+    void three(int a,int b,int c,int t,int w){if(t<512){self.give(a,w*(512-t)/512);self.give(b,w*t/512);}else{self.give(b,w*(1024-t)/512);self.give(c,w*(t-512)/512);}}
+    void finger(int i,P3 p,int w){Rig r=self.r;int u=self.per;int o=FIRST_SIDE+i*SIDE_BONES;int best=0;int least=1<<40;for(int q=0;q<15;q+=1){int e=(i*15+q)*2;int d=off_line_(p,r.rods[e],r.rods[e+1]);if(q==12){d+=9*u;}if(d<least){least=d;best=q;}}
+        int f=best/3;int e=(i*15+f*3)*2;P3 k0=r.rods[e];P3 k1=r.rods[e+2];P3 k2=r.rods[e+4];P3 k3=r.rods[e+5];int c0=onward_(p,k0,k1);int in_=gently_(c0,-9*u,9*u);if(f==4){in_=gently_(c0,-6*u,24*u)*(1024-gently_(least,20*u,34*u))/1024;}
+        int one=(onward_(p,k1,k2)-onward_(p,k1,k0))/2;int two=(onward_(p,k2,k3)-onward_(p,k2,k1))/2;int t1=gently_(one,-6*u,6*u);int t2=gently_(two,-5*u,5*u);if(best%3==0){t2=0;}if(best%3==2){t1=1024;}
+        self.give(o+IN_PALM,w*(1024-in_)/1024);w=w*in_/1024;int b=o+IN_FINGERS+f*3;self.give(b,w*(1024-t1)/1024);self.give(b+1,w*t1/1024*(1024-t2)/1024);self.give(b+2,w*t1/1024*t2/1024);}
+    void arm(int i,P3 p,int w){Rig r=self.r;int per=self.per;int o=FIRST_SIDE+i*SIDE_BONES;P3 u=r.upper[i].back(p);P3 f=r.fore[i].back(p);P3 d=r.hand[i].back(p);int elbow=((-u.y-r.arm)-f.y)/2;int t=gently_(elbow,-self.at_[8]*per,self.at_[9]*per);
+        if(t<1024){self.three(o+IN_UPPER,o+IN_ELBOW,o+IN_FORE,t,w);return;}int far=-f.y;int wrist=gently_(far,r.forearm*self.at_[10]/100,r.forearm+self.at_[11]*per);if(-d.y< 45*per){self.three(o+IN_FORE,o+IN_WRIST,o+IN_PALM,wrist,w);return;}self.finger(i,p,w);}
+    void leg(int i,P3 p,int w){Rig r=self.r;int per=self.per;int o=FIRST_SIDE+i*SIDE_BONES;P3 u=r.thigh[i].back(p);P3 f=r.shin[i].back(p);P3 d=r.foot[i].back(p);int knee=((-u.y-r.leg)-f.y)/2;int t=gently_(knee,-self.at_[12]*per,self.at_[13]*per);if(t<1024){self.three(o+IN_THIGH,o+IN_KNEE,o+IN_SHIN,t,w);return;}
+        self.three(o+IN_SHIN,o+IN_ANKLE,o+IN_FOOT,gently_((-f.y-r.shank)-d.y+d.z*self.at_[16]/100,-self.at_[14]*per,self.at_[15]*per),w);}
+    void trunk(P3 p,int w){Rig r=self.r;int per=self.per;int yw=r.waist.o.y;int yc=r.chest.o.y;if(p.y<yc+self.at_[18]*per){self.three(0,1,2,(gently_(p.y,yw-self.at_[17]*per,(yw+yc)/2)+gently_(p.y,(yw+yc)/2,yc+self.at_[18]*per))/2,w);return;}
+        P3 h=r.head.back(p);int hu=self.hu;int top=gently_(h.y+40*hu+(h.z+60*hu)*48/100,-self.at_[21]*hu,self.at_[22]*hu);self.give(OF_HEAD_,w*top/1024);w=w*(1024-top)/1024;if(w==0){return;}
+        // the neck: how far up it, joint by joint, and how near it
+        int near=1<<40;int up=0;P3 a=r.chest.back(r.nape[0].o);a=along_by(r.nape[0].o,less_(r.nape[0].y),40*per);for(int k=0;k<=JOINTS_;k+=1){P3 b=r.head.o;if(k<JOINTS_){b=r.nape[k].o;}int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);int d=far_apart(p,partly_to(a,b,t));if(d<near){near=d;up=k*1024+t;}a=b;}
+        int on=1024-gently_(near,self.thick+self.at_[19]*per,self.thick+(self.at_[19]+self.at_[20])*per);int k=up>>10;int t=up&1023;if(k>JOINTS_){k=JOINTS_;t=1023;}int from=2+k;int to=3+k;self.give(2,w*(1024-on)/1024);w=w*on/1024;self.give(from,w*(1024-t)/1024);self.give(to,w*t/1024);}
+    // The four it follows most. A hand is taken to be 40 mm thicker than an arm: the tip of a lean person's thumb lies outside an arm's thickness, and would be shared with the trunk.
+    void of(P3 p){for(int i=0;i<BORNE_BONES;i+=1){self.all_[i]=0;}Rig r=self.r;int per=self.per;int left_=1024;
+        for(int i=0;i<2;i+=1){P3 u=r.upper[i].back(p);int d=m_min(off_line_(p,r.upper[i].o,r.fore[i].o),m_min(off_line_(p,r.fore[i].o,r.hand[i].o),m_max(off_line_(p,r.hand[i].o,r.hand[i].put(0,-190*per,0))-40*per,0)));P3 up=less(p,r.upper[i].o);int over=dot_(up,r.chest.y)+u.y*dot_(r.upper[i].y,r.chest.y)/-WHOLE;int in_=gently_(-u.y+over*self.at_[4]/100,-self.at_[0]*per,self.at_[1]*per)*(1024-gently_(d,self.fat+self.at_[2]*per,self.fat+(self.at_[2]+self.at_[3])*per))/1024;if(in_<=0){continue;}int o=FIRST_SIDE+i*SIDE_BONES;
+            if(in_<512){self.give(o+IN_SHOULDER,in_*2);left_-=in_*2;}else{int far=(in_-512)*2;self.give(o+IN_SHOULDER,1024-far);self.arm(i,p,far);left_=0;}}
+        if(left_>0){int i=0;P3 v=r.pelvis.back(p);if(v.x<0){i=1;}P3 u=r.thigh[i].back(p);int bow=v.z*self.at_[7]/100;if(v.z<0){bow=v.z*self.at_[23]/100;}int in_=gently_(-u.y-bow,-self.at_[5]*per,self.at_[6]*per);if(v.y>110*per){in_=0;}int o=FIRST_SIDE+i*SIDE_BONES;if(in_<512){int m=1024-gently_(m_abs(v.x),0,20*per);self.give(o+IN_HIP,in_*2*(2048-m)/2048);self.give(FIRST_SIDE+(1-i)*SIDE_BONES+IN_HIP,in_*2*m/2048);self.trunk(p,left_*(1024-in_*2)/1024);}else{int far=(in_-512)*2;self.give(o+IN_HIP,1024-far);self.leg(i,p,far);}}
+        int sum=0;int base=self.share.len();for(int k=0;k<4;k+=1){int most=0;int who=0;for(int i=0;i<BORNE_BONES;i+=1){if(self.all_[i]>most){most=self.all_[i];who=i;}}self.all_[who]=0;self.bone.push(who);self.share.push(most);sum+=most;}
+        int rest=1024;for(int k=1;k<4;k+=1){int s=self.share[base+k]*1024/m_max(sum,1);self.share[base+k]=s;rest-=s;}self.share[base]=rest;}
+}
+// How far along the way from a to b a place is, from a; and how far from the line between them.
+int onward_(P3 p,P3 a,P3 b){P3 w=one_long(less(b,a));return dot_(less(p,a),w);}
+export int off_line_(P3 p,P3 a,P3 b){int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);return far_apart(p,partly_to(a,b,t));}
+// How far, in mm on somebody of 1750, the skin about each joint shares its two bones. Found by trying: `programs/borne_fit` moves one at a time and keeps what brings carried skin nearer the clay's.
+export List<int> reaches_(){List<int> l=new List<int>();
+    l.push(118);l.push(30);l.push(66);l.push(38);l.push(120);      // shoulder: before it and past it along the arm; how thick the arm is taken to be, and the edge of that; more of what is above the arm than below, hundredths
+    l.push(15);l.push(76);l.push(0);                            // hip: above it and below it; the crease in front is lower, hundredths of how far forward
+    l.push(42);l.push(38);l.push(68);l.push(12);                // elbow; wrist: from where on the forearm, hundredths, to how far into the hand
+    l.push(60);l.push(60);l.push(80);l.push(16);l.push(74);     // knee; ankle, and how it slopes
+    l.push(48);l.push(48);l.push(0);l.push(56);l.push(30);l.push(8);     // the small of the back; the root of the neck; the edge of the jaw
+    l.push(-48);return l;}                                        // hip: the same behind
+export Sharer sharer(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return new Sharer{r:r,at_:reaches_(),per:per,hu:head_unit(b),thick:(40+b.muscle*8/1000+b.fat*8/1000)*per,fat:(b.fat*16/1000)*per,all_:new List<int>(BORNE_BONES,0),bone:new List<int>(),share:new List<int>()};}
+// One thing somebody is made of, in the rest pose; bone and share have four numbers for each of its corners.
+export struct Borne_ { Carved f;List<int> bone;List<int> share;List<int> stood;List<int> out;List<int> gives;List<int> now_pos;List<int> now_nor;             // gives: eight numbers for each thing that moves a corner: where the corner is in f.pos, which thing, how far it goes, and how its slope changes
+    Carved carried(List<int> m){return self.carried_with(m,self.f.nor);}
+    // How far every corner stands from the skin of a rest pose, and which way is out there; nothing for a head, a hand or a foot, which are carried well enough, nor for what hangs free.
+    void stands(Felt q){List<int> p=self.f.pos;for(int i=0;i<p.len();i+=3){int at_=i/3*4;bool in_=true;for(int e=0;e<4;e+=1){int b=self.bone[at_+e];int k=-1;if(b>=FIRST_SIDE){k=(b-FIRST_SIDE)%SIDE_BONES;}if(self.share[at_+e]>0&&(b==OF_HEAD_||k==IN_PALM||k>=IN_FOOT)){in_=false;}}
+            int far=NOT_HELD;P3 w=p3(self.f.nor[i],self.f.nor[i+1],self.f.nor[i+2]);if(in_){q.feel(p[i],p[i+1],p[i+2]);if(m_abs(q.d)<HOLDS){far=q.d;int l=m_max(whole_root_(q.gx*q.gx+q.gy*q.gy+q.gz*q.gz),64);w=p3(q.gx*16384/l,q.gy*16384/l,q.gz*16384/l);}}
+            self.stood.push(far);self.out.push(w.x);self.out.push(w.y);self.out.push(w.z);}}
+    // Carried, and then moved in or out until each corner stands as far from the new pose's skin as it did from the old one's.
+    Carved settled(List<int> m,Felt q){Carved o=self.carried(m);if(self.stood.len()==0){return o;}Carved was=self.carried_with(m,self.out);List<int> p=o.pos;for(int i=0;i<p.len();i+=3){int want=self.stood[i/3];if(want==NOT_HELD){continue;}int gx=0;int gy=0;int gz=0;int l=1;bool on=true;
+            for(int k=0;k<3;k+=1){q.feel(p[i],p[i+1],p[i+2]);if(q.d>FARTHEST||q.d< -FARTHEST){on=false;break;}gx=q.gx;gy=q.gy;gz=q.gz;l=m_max(whole_root_(gx*gx+gy*gy+gz*gz),64);if(k==2){break;}int go=want-q.d;p[i]=p[i]+gx*go/l;p[i+1]=p[i+1]+gy*go/l;p[i+2]=p[i+2]+gz*go/l;}
+            if(on){int x=gx*16384/l+o.nor[i]-was.nor[i];int y=gy*16384/l+o.nor[i+1]-was.nor[i+1];int z=gz*16384/l+o.nor[i+2]-was.nor[i+2];int n=m_max(whole_root_(x*x+y*y+z*z),1);o.nor[i]=x*16384/n;o.nor[i+1]=y*16384/n;o.nor[i+2]=z*16384/n;}}
+        size_up(o);return o;}
+    // Carried, with what gives by as much as `by` says of each thing.
+    Carved given_way(List<int> m,List<int> by){List<int> g=self.gives;int n=g.len();if(n==0){return self.carried(m);}List<int> p=self.f.pos;List<int> q=self.f.nor;List<int> pos=self.now_pos;List<int> nor=self.now_nor;int l=p.len();if(pos.len()!=l){pos.clear();nor.clear();for(int i=0;i<l;i+=1){pos.push(p[i]);nor.push(q[i]);}}
+        // What has moved is put back first; the rest is still where it was.
+        for(int i=0;i<n;i+=8){int o=g[i];pos[o]=p[o];pos[o+1]=p[o+1];pos[o+2]=p[o+2];nor[o]=q[o];nor[o+1]=q[o+1];nor[o+2]=q[o+2];}
+        for(int i=0;i<n;i+=8){int v=by[g[i+1]];if(v> -6&&v<6){continue;}int o=g[i];pos[o]=pos[o]+((g[i+2]*v+8192)>>14);pos[o+1]=pos[o+1]+((g[i+3]*v+8192)>>14);pos[o+2]=pos[o+2]+((g[i+4]*v+8192)>>14);nor[o]=nor[o]+((g[i+5]*v)>>10);nor[o+1]=nor[o+1]+((g[i+6]*v)>>10);nor[o+2]=nor[o+2]+((g[i+7]*v)>>10);}
+        return self.carried_from(m,pos,nor);}
+    Carved carried_with(List<int> m,List<int> nor){return self.carried_from(m,self.f.pos,nor);}
+    Carved carried_from(List<int> m,List<int> pos,List<int> nor){Carved f=self.f;Carved o=carved();o.parts=f.parts;o.tri=f.tri;o.of_=f.of_;o.grain=f.grain;List<int> bone=self.bone;List<int> share=self.share;int n=pos.len();List<int> to=new List<int>(n,0);List<int> way_=new List<int>(n,0);List<int> v=new List<int>(12,0);
+        int at_=0;for(int i=0;i<n;i+=3){int w=share[at_];int q=bone[at_]*12;if(w==1024){for(int k=0;k<12;k+=1){v[k]=m[q+k];}}else{for(int k=0;k<12;k+=1){v[k]=(m[q+k]*w)>>10;}for(int e=1;e<4;e+=1){w=share[at_+e];if(w==0){break;}q=bone[at_+e]*12;for(int k=0;k<12;k+=1){v[k]=v[k]+((m[q+k]*w)>>10);}}}at_+=4;
+            int x=pos[i];int y=pos[i+1];int z=pos[i+2];to[i]=(v[0]*x+v[1]*y+v[2]*z+v[9]+524288)>>20;to[i+1]=(v[3]*x+v[4]*y+v[5]*z+v[10]+524288)>>20;to[i+2]=(v[6]*x+v[7]*y+v[8]*z+v[11]+524288)>>20;
+            x=nor[i];y=nor[i+1];z=nor[i+2];way_[i]=(v[0]*x+v[1]*y+v[2]*z)>>20;way_[i+1]=(v[3]*x+v[4]*y+v[5]*z)>>20;way_[i+2]=(v[6]*x+v[7]*y+v[8]*z)>>20;}
+        o.pos=to;o.nor=way_;size_up(o);return o;}
+}
+const int NOT_HELD=1<<20;const int HOLDS=40*PER_MM;const int FARTHEST=140*PER_MM;
+export Borne_ borne_by(Sharer s,Carved f){s.bone=new List<int>();s.share=new List<int>();for(int i=0;i<f.pos.len();i+=3){s.of(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));}return new Borne_{f:f,bone:s.bone,share:s.share,stood:new List<int>(),out:new List<int>(),gives:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
+export Borne_ borne_whole(Carved f,int bone){int n=f.pos.len()/3;List<int> l=new List<int>(n*4,bone);List<int> w=new List<int>(n*4,0);for(int i=0;i<n;i+=1){w[i*4]=1024;}return new Borne_{f:f,bone:l,share:w,stood:new List<int>(),out:new List<int>(),gives:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
+// ---- what gives: the muscles of lib/swell first, then each soft part of lib/fat three times, once for each way it can go
+export const int GIVES_=SWELLS_*2;const int TRIED=150;            // how much a muscle is thickened to see what moves, thousandths
+// Muscles far enough apart to be tried together, one above the waist and one below.
+const List<int> ABOVE_=eight_(SW_SIDE,SW_FRONT,SW_BACK,SW_CHEST,SW_BICEPS,SW_TRICEPS,SW_FLEXORS,SW_EXTENSORS);const List<int> BELOW_=eight_(SW_CALF,SW_SOLEUS,SW_SHIN,SW_RECTUS,SW_VASTI,SW_HAMS,SW_SEAT,-1);
+List<int> eight_(int a,int b,int c,int d,int e,int f,int g,int h){List<int> l=six_(a,b,c,d,e,f);l.push(g);l.push(h);return l;}
+At_ holds_pad_(Rig r,int pad){if(pad<PAD_BELLY){return r.chest;}if(pad==PAD_BELLY){return r.waist;}if(pad<PAD_ARM){return r.pelvis;}if(pad<PAD_THIGH){return r.upper[pad-PAD_ARM];}return r.thigh[pad-PAD_THIGH];}
+P3 in_frame_(At_ f,P3 v){return p3(dot_(f.x,v),dot_(f.y,v),dot_(f.z,v));}
+// How much each thing gives in rig b, for skin made in rig a.
+export List<int> giving(Physique w,Rig a,Rig b){List<int> p=swells_of(w,a);List<int> l=swells_of(w,b);for(int i=0;i<GIVES_;i+=1){l[i]=l[i]-p[i];}
+    for(int i=0;i<PADS_;i+=1){At_ f=holds_pad_(a,i);P3 v=less(in_frame_(holds_pad_(b,i),b.felt[i]),in_frame_(f,a.felt[i]));l.push((f.x.x*(v.x>>10)+f.y.x*(v.y>>10)+f.z.x*(v.z>>10))>>20);l.push((f.x.y*(v.x>>10)+f.y.y*(v.y>>10)+f.z.y*(v.z>>10))>>20);l.push((f.x.z*(v.x>>10)+f.y.z*(v.y>>10)+f.z.z*(v.z>>10))>>20);}return l;}
+Felt tried_(Physique b,Rig r){P3 o=r.waist.o;return felt(body_clay_(b,r,false),p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000),400);}
+// Tries each thing on the clay of the pose they were made in, and writes down in every piece what it moves.
+export void find_what_gives(Physique b,Rig r,List<Borne_> l){int per=PER_MM*(b.tall*1000/1750)/1000;List<int> easy_=swells_of(b,r);List<P3> felt_=r.felt;List<List<int>> stood=new List<List<int>>();Felt q=tried_(b,r);
+    for(int i=0;i<l.len();i+=1){List<int> s=new List<int>();Borne_ w=l[i];List<int> p=w.f.pos;if(w.share.len()>0&&!whole_with_(w)){for(int k=0;k<p.len();k+=3){q.feel(p[k],p[k+1],p[k+2]);int n=m_max(whole_root_(q.gx*q.gx+q.gy*q.gy+q.gz*q.gz),64);int d=q.d;if(m_abs(d)>60*PER_MM||!gives_at_(w.bone[k/3*4])){d=1<<20;}s.push(d);s.push(q.gx*16384/n);s.push(q.gy*16384/n);s.push(q.gz*16384/n);}}stood.push(s);}
+    for(int t=0;t<14;t+=1){int by=TRIED;if(t<8){r.swell=new List<int>();for(int i=0;i<GIVES_;i+=1){int m=easy_[i];if(i%SWELLS_==ABOVE_[t]||i%SWELLS_==BELOW_[t]){m+=TRIED;}r.swell.push(m);}}
+        else{by=1024;r.swell=easy_;r.felt=new List<P3>();int way=(t-8)%3;for(int i=0;i<PADS_;i+=1){P3 v=felt_[i];if((i==PAD_BELLY||i>=PAD_THIGH)==(t>=11)){if(way==0){v=p3(v.x+WHOLE,v.y,v.z);}if(way==1){v=p3(v.x,v.y+WHOLE,v.z);}if(way==2){v=p3(v.x,v.y,v.z+WHOLE);}}r.felt.push(v);}if(b.fat<=60){break;}}
+        q=tried_(b,r);for(int i=0;i<l.len();i+=1){List<int> s=stood[i];Borne_ w=l[i];List<int> p=w.f.pos;for(int c=0;c<s.len();c+=4){if(s[c]==(1<<20)){continue;}int k=c/4*3;q.feel(p[k],p[k+1],p[k+2]);int far=(s[c]-q.d)*16*1024/by;if(q.d==(1<<20)||m_abs(s[c]-q.d)<3){continue;}
+            // which side it is on, and which thing it can be that moved it; what hangs well clear of the skin follows less
+            int bone=w.bone[c];int k2=-1;P3 v=r.pelvis.back(p3(p[k],p[k+1],p[k+2]));int left=gently_(v.x,-12*per,12*per);if(bone>=FIRST_SIDE){k2=(bone-FIRST_SIDE)%SIDE_BONES;left=1024;if(bone>=FIRST_SIDE+SIDE_BONES){left=0;}}bool low=bone==0||(k2>=IN_HIP&&k2<=IN_FOOT);int thing=-1;int step=SWELLS_;
+            if(t<8){thing=ABOVE_[t];if(low){thing=BELOW_[t];}if(thing<0){continue;}}else{step=3;int pad=PAD_BREAST;if(t<11){if(low){pad=PAD_SEAT;}else if(k2>=0){pad=PAD_ARM;}}else{pad=PAD_THIGH;if(k2<IN_HIP||(k2==IN_HIP&&v.z>0)){pad=PAD_BELLY;left=1024;}if(k2>=0&&k2<IN_HIP){continue;}}thing=GIVES_+pad*3+(t-8)%3;}
+            far=far*(1024-gently_(s[c],12*PER_MM,60*PER_MM))/1024;int n=m_max(whole_root_(q.gx*q.gx+q.gy*q.gy+q.gz*q.gz),64);for(int e=0;e<2;e+=1){int m=left;if(e==1){m=1024-left;thing+=step;}if(m<16){continue;}int f=far*m/1024;w.gives.push(k);w.gives.push(thing);for(int j=1;j<4;j+=1){w.gives.push((s[c+j]*f)>>14);}w.gives.push((q.gx*16384/n-s[c+1])*m/by);w.gives.push((q.gy*16384/n-s[c+2])*m/by);w.gives.push((q.gz*16384/n-s[c+3])*m/by);}}}}
+    r.swell=new List<int>();r.felt=felt_;}
+// A head, a hand and a foot do not give.
+bool gives_at_(int bone){if(bone==OF_HEAD_){return false;}if(bone<FIRST_SIDE){return true;}int k=(bone-FIRST_SIDE)%SIDE_BONES;return k!=IN_PALM&&k<IN_FOOT;}
+bool whole_with_(Borne_ w){for(int i=0;i<w.share.len();i+=44){if(w.share[i]!=1024||w.bone[i]!=w.bone[0]){return false;}}return true;}
+// Somebody whole.
+export struct Borne { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying sway;
+    // Their rig in another pose, with the fingers' bones laid.
+    Rig rigged_in(Stance p){Rig r=rigged(self.b,p);lay_fingers(self.b,r);return r;}
+    List<Carved> at_pose(Stance p){return self.at_rig(self.rigged_in(p));}
+    List<Carved> at_rig(Rig r){self.rig=r;List<int> m=moves_between(self.rest,r);List<int> by=giving(self.b,self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].given_way(m,by));}return o;}
+    // The same, `ms` after the last time, so that what is soft lags behind and swings.
+    List<Carved> lively(Rig r,int ms){self.sway.live(self.b,r,ms);return self.at_rig(r);}
+    // The same, settled on the clay: seconds, not thousandths of one.
+    List<Carved> settled_at(Stance p){Rig r=self.rigged_in(p);self.rig=r;if(self.l[0].stood.len()==0){Felt q=trunk_felt_(self.b,self.rest);for(int i=0;i<self.l.len();i+=1){self.l[i].stands(q);}}Felt q=trunk_felt_(self.b,r);List<int> m=moves_between(self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].settled(m,q));}return o;}
+}
+export Felt trunk_felt_(Physique b,Rig r){P3 o=r.waist.o;return felt(body_clay_(b,r,false),p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000),200);}
+bool same_shape_(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.tri.len()){return false;}for(int i=0;i<a.pos.len();i+=97){if(a.pos[i]!=b.pos[i]){return false;}}return true;}
+// The person as they are: dressed as they are dressed, looking as they look. They are put into the rest pose, and left in it.
+export Borne borne_of(Athlete a,Paints paints){a.pose=rest_pose();a.minded=none;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);Sharer s=sharer(a.b,r);Borne w=new Borne{b:a.b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying()};
+    for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;for(int k=0;k<a.kept.len();k+=1){if(same_shape_(a.kept[k].f,f)){int what=a.kept[k].what;bone=OF_HEAD_;if(what<2){bone=FIRST_SIDE+what*SIDE_BONES+IN_FOOT;}}}
+        if(f.parts.len()>0&&f.parts[0].matter==OF_EYEBALL){bone=OF_HEAD_;}if(bone>=0){w.l.push(borne_whole(f,bone));}else{w.l.push(borne_by(s,f));}}
+    find_what_gives(a.b,r,w.l);return w;}

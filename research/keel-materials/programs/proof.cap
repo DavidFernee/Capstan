@@ -1,0 +1,9 @@
+// What the check programs share: a count of passes and failures, and printing. Tolerances are parts in a million of the figure wanted.
+export struct Proof { int passed;int failed;
+    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
+    void close_to(int got,int want,int slack,string what){int e=off_by(got,want);self.that(q_abs(e)<=slack,what+": "+plainly(got)+" against "+plainly(want)+$", out by {e} parts in a million (allowed {slack})");}
+    int close(){println($"{self.passed} passed, {self.failed} failed");if(self.failed>0){return 1;}return 0;}
+}
+export Proof proof(){return new Proof{passed:0,failed:0};}
+// By how many millionths of the figure wanted. Past a thousand times out it says a thousand million.
+export int off_by(int got,int want){if(want==0){if(got==0){return 0;}return 1000000000;}int d=got-want;if(q_abs(d)/1000>=q_abs(want)){return 1000000000;}return q_to(q_div(d,q_abs(want)),1000000);}
