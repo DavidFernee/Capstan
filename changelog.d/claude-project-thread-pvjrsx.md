@@ -11,3 +11,4 @@
 - Research prototype: Keel works out the echo of a cathedral from its plan and materials; York Minster's chapter house comes out 10 to 19% longer than was measured.
 - Research prototype: Keel's ship planking works from the middle of whatever hull it is given, so a ship drawn off her own middle can be run onto a rock.
 - Research prototype: Keel works out an umpire's whistle from the player's breath, the jet, the chamber and the pea, and one without a pea from its three pipes.
+- Research prototype: in Keel's physics engine, things that meet too fast for one step to see keep between them the push they brought; before, something light could stop something heavy dead.

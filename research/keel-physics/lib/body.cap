@@ -102,7 +102,13 @@ export struct Rigid {
     // h1 h2 h3: an arm, but no further out than the body's own skin if it is several times that. A thin pill is looked at across its length too, since that is where it turns so easily.
     void on_skin(int x,int y,int z){int l=f_abs(x)+f_abs(y)+f_abs(z);if(l>self.reach*4){int c=f_div(self.reach,l);x=f_mul(x,c);y=f_mul(y,c);z=f_mul(z,c);}
         if(self.kind==2){int d=f_dot(x,y,z,self.m13,self.m23,self.m33);int ax=f_mul(d,self.m13);int ay=f_mul(d,self.m23);int az=f_mul(d,self.m33);int o=f_abs(x-ax)+f_abs(y-ay)+f_abs(z-az);if(o>self.radius*4){int c=f_div(self.radius,o);x=ax+f_mul(x-ax,c);y=ay+f_mul(y-ay,c);z=az+f_mul(z-az,c);}}
-        self.h1=x;self.h2=y;self.h3=z;}
+        self.h1=x;self.h2=y;self.h3=z;if(self.swift<20*F_ONE&&self.kind!=2){self.not_across(x,y,z);}}
+    // Any other long thin body, such as a rafter: a touch still far off to its side would turn it about its length faster than can be counted (over 2,047, which stops the program).
+    // Half as far out across that length, and again, until it is well inside. Nothing that could be counted is changed: at its own skin these come to 3 or less.
+    void not_across(int x,int y,int z){self.inward(x,y,z);int a=self.h1;int b=self.h2;int c=self.h3;bool far=false;
+        while(self.whips(b,c,self.r1)){b=b/2;c=c/2;far=true;}while(self.whips(a,c,self.r2)){a=a/2;c=c/2;far=true;}while(self.whips(a,b,self.r3)){a=a/2;b=b/2;far=true;}
+        if(far){self.arm(a,b,c);}else{self.h1=x;self.h2=y;self.h3=z;}}
+    bool whips(int a,int b,int r){int out=f_abs(a)+f_abs(b);int c=(self.over_k(out)>>13)*(r>>13);return c>1000*F_ONE||(c>>13)*(out>>13)>1000*F_ONE;}
     // An arm over k, 1/m. Any arm up to 512 m: ik is kept under 2^28.
     int over_k(int a){return (a*self.ik+(1<<(self.is-1)))>>self.is;}
     // A blow at an arm from its centre: the change it makes in the speed of the centre, m/s.

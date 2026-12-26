@@ -160,7 +160,7 @@ export struct World {
     }
     bool over(Rigid a,int g){int ns=self.slabs.len();if(g>=ns){return a.y()-a.reach-a.near<=self.peaks[g-ns];}Slab s=self.slabs[g];return f_dot((a.px-s.px+32)>>6,(a.py-s.py+32)>>6,(a.pz-s.pz+32)>>6,s.nx,s.ny,s.nz)<=a.reach+a.near;}
     void maybe_meet(int i,int j,Rigid a,Rigid b){
-        if((a.asleep||a.held)&&(b.asleep||b.held)){return;}int r=(a.reach+b.reach+a.near+b.near)*FINE_PER_F;int x=a.px-b.px;if(x>r||x< -r){return;}int y=a.py-b.py;if(y>r||y< -r){return;}int z=a.pz-b.pz;if(z>r||z< -r){return;}
+        if((a.asleep||a.held)&&(b.asleep||b.held)){return;}if(a.crew!=0&&a.crew==b.crew){return;}int r=(a.reach+b.reach+a.near+b.near)*FINE_PER_F;int x=a.px-b.px;if(x>r||x< -r){return;}int y=a.py-b.py;if(y>r||y< -r){return;}int z=a.pz-b.pz;if(z>r||z< -r){return;}
         int k=r>>28;x=x/(k+1);y=y/(k+1);z=z/(k+1);r=r/(k+1);if(x*x+y*y+z*z>r*r){return;}if(a.pinned&&b.pinned&&self.apart(i,j)){return;}
         // Whatever is held is the meeting's b, as the ground is.
         if(a.held){self.meets(j,i,-1);}else{self.meets(i,j,-1);}}
@@ -273,7 +273,10 @@ export struct World {
         return bad;}
     bool either(int i,int j,int land,int round){if(round<PARTINGS){return self.part(i,j,land,round);}
         // No room: back to where they were.
-        if(!self.minds(i,j)||self.inside(i,j,land)<=self.may_sink(i,j)){return false;}bool one=self.put_back(i);bool two=false;if(j>0){two=self.put_back(j);}if(one||two){return true;}self.tangled+=1;return false;}
+        if(!self.minds(i,j)||self.inside(i,j,land)<=self.may_sink(i,j)){return false;}Rigid a=self.bodies[i];Rigid b=self.bodies[j];bool loose=j>0&&!a.held&&!b.held;int x=0;int y=0;int z=0;
+        // Two loose things then go on as one, with what the two carried between them.
+        if(loose){int w=q_to_f(q_div(b.mass,a.mass+b.mass));x=a.vx+f_mul(b.vx-a.vx,w);y=a.vy+f_mul(b.vy-a.vy,w);z=a.vz+f_mul(b.vz-a.vz,w);}
+        bool one=self.put_back(i);bool two=false;if(j>0){two=self.put_back(j);}if(loose&&(one||two)){a.vx=x;a.vy=y;a.vz=z;b.vx=x;b.vy=y;b.vz=z;}if(one||two){return true;}self.tangled+=1;return false;}
     bool put_back(int i){Rigid b=self.bodies[i];if(self.back[i]||(b.held&&!self.moves[i])){return false;}self.back[i]=true;self.stir_[i]=true;List<int> p=self.pose;int o=i*7;b.px=p[o];b.py=p[o+1];b.pz=p[o+2];b.tw=p[o+3];b.tx=p[o+4];b.ty=p[o+5];b.tz=p[o+6];b.halt();b.adopt();self.wake(i);self.stopped+=1;return true;}
     // Along the way they came, both at once, in steps no longer than the thinner is thick: where they first are too far in each other, and then, by halves,
     // the last place before it. There they stop, for this step.
@@ -286,7 +289,10 @@ export struct World {
         for(k=0;k<=n;k+=1){int u=F_ONE/n*k;self.between(a,o,ax,ay,az,u);self.between(b,q,bx,by_,bz,u);if(self.inside(i,j,-1)>may){break;}}
         if(k>n||k==0){a.px=x1;a.py=y1;a.pz=z1;b.px=x2;b.py=y2;b.pz=z2;return false;}
         Touch t=self.probe.t[self.deep];self.ox=t.nx;self.oy=t.ny;self.oz=t.nz;int lo=F_ONE/n*(k-1);int hi=F_ONE/n*k;for(int h=0;h<10;h+=1){int u=(lo+hi)/2;self.between(a,o,ax,ay,az,u);self.between(b,q,bx,by_,bz,u);if(self.inside(i,j,-1)>may){hi=u;}else{lo=u;}}
-        self.between(a,o,ax,ay,az,lo);self.between(b,q,bx,by_,bz,lo);self.stopped+=1;self.stir_[i]=true;self.stir_[j]=true;self.slow(a,self.ox,self.oy,self.oz);self.slow(b,-self.ox,-self.oy,-self.oz);return true;}
+        self.between(a,o,ax,ay,az,lo);self.between(b,q,bx,by_,bz,lo);self.stopped+=1;self.stir_[i]=true;self.stir_[j]=true;if(a.held||b.held){self.slow(a,self.ox,self.oy,self.oz);self.slow(b,-self.ox,-self.oy,-self.oz);}else{self.go_on(a,b);}return true;}
+    // Two loose things that meet on the way go on together along the line between them, at the speed their masses give, so that nothing heavy is stopped dead by something light.
+    void go_on(Rigid a,Rigid b){int x=self.ox;int y=self.oy;int z=self.oz;int s=f_dot(a.vx-b.vx,a.vy-b.vy,a.vz-b.vz,x,y,z);if(s>=0){return;}int wa=f_mul(s,q_to_f(q_div(b.mass,a.mass+b.mass)));int wb=s-wa;
+        a.vx-=f_mul(wa,x);a.vy-=f_mul(wa,y);a.vz-=f_mul(wa,z);b.vx+=f_mul(wb,x);b.vy+=f_mul(wb,y);b.vz+=f_mul(wb,z);}
     // What is carried and is stopped by a thing goes on along it with what is left of its way, round three things at most.
     void sweep(int i){Rigid b=self.bodies[i];int o=i*3;
         for(int go=0;go<4;go+=1){int x=b.px;int y=b.py;int z=b.pz;int nx=0;int ny=0;int nz=0;bool hit=false;for(int j=1;j<self.bodies.len();j+=1){if(j!=i&&self.swept(i,j)){hit=true;nx=self.ox;ny=self.oy;nz=self.oz;}}
