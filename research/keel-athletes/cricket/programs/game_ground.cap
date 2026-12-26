@@ -7,7 +7,7 @@ const int DRESSES=20;
 const int OTHER_X=-1500;const int OTHER_Z=-20250;
 Stance across_to(Stance a){a.n[0]+=OTHER_X;a.n[2]+=OTHER_Z;return a;}
 Lead lead_there(Lead l){return new Lead{at:l.at,grip:p3(l.grip.x+OTHER_X*PER_MM,l.grip.y,l.grip.z+OTHER_Z*PER_MM),along:l.along,face:l.face};}
-const int LANE=1700;const int OTHER_LANE=-2500;                                           // mm to the off side: where each batter runs, clear of the other and of a bowler on the pitch
+const int LANE=1700;                                           // mm to the off side: where each batter runs, clear of the other and of a bowler on the pitch
 int gone_in(List<int> d,int ms){if(d.len()<2||ms<=0){return 0;}int i=m_min(ms/STEP,d.len()-2);return d[i]+(d[i+1]-d[i])*(ms%STEP)/STEP;}
 const int TURNS_TO_IT=320;                                                 // ms for a bowler to come out of the follow-through to a catch
 // Whoever it is, at any moment of the ball.
@@ -33,7 +33,7 @@ int main(){List<Tainted> l=args(6,8,64);if(l.len()!=6){return 2;}List<int> n=new
     int held_=met_+y.met_ms;Keeping_? keeper=none;         // a keeper wears pads, and gloves cast round open hands
     if(by_&&y.who==KEEPER&&(who==2||who==10)){Keeping_ q=keeping(g.side[KEEPER].body(),g.f.stood[KEEPER],y.path,met_);keeper=q;held_=q.meets;if(who==10){tells.somebody(q.b,30,q.at(q.meets),0x5A1F2E,0xD9D6CB);}}else if(who==10){tells.somebody(b,30,none,0x5A1F2E,0);}
     // The batters between the wickets, and the bowler after a ball that is his to field.
-    Runner_ run_=striker_runs(d,met_,y,d_one,LANE);if(who==3){Stance f=across_to(rest.batter_own(0));run_=other_runs(b,f,lead_there(rest.bat_.bat(rest.batter_own(0),0)),met_,y,d_two,OTHER_LANE);}
+    Runner_ run_=striker_runs(d,met_,y,d_one,LANE);if(who==3){Stance f=across_to(rest.batter_own(0));run_=other_runs(b,f,lead_there(rest.bat_.bat(rest.batter_own(0),0)),met_,y,d_two,other_lane(y));}
     bool chases=who==1&&y.who==BOWLER;if(chases){k=after_bowling(b,d.bowler_at(met_+SEES),to,y.met_ms-SEES);}int full=m_max(gone_in(gone,y.met_ms-SEES),1);k.in_time(full);bool sends=y.leaves_ms>=0&&!y.dropped&&!by_;P3 aims=y.aims();if(sends){k.throws_in(aims,y.leaves_ms-y.met_ms,y.steps,y.quick);}if(chases){k.runs_it(gone,BOWLER_GOES);}if(who>=10&&who-10==y.who&&who!=10){k.runs_it(gone,0);}
     // Whoever has the ball, to draw it in their hands and coming in from them.
     bool taking=false;if(let q=y.taker){taking=sends&&((who==1&&q.who==BOWLER)||(who>=10&&who-10==q.who));}Fielding_? has=none;if(sends&&(who==2||taking)){int w_=y.who;Physique o=g.side[w_].body();Fielding_ h=fielding(o,g.f.stood[w_],to,y.met_ms-SEES);int coming_=0;List<int> run__=dash(g.side[w_],1000,6000);if(w_==BOWLER){h=after_bowling(o,d.bowler_at(met_+SEES),to,y.met_ms-SEES);coming_=BOWLER_GOES;}h.in_time(m_max(gone_in(run__,y.met_ms-SEES),1));h.throws_in(aims,y.leaves_ms-y.met_ms,y.steps,y.quick);h.runs_it(run__,coming_);has=h;}

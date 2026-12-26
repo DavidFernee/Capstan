@@ -77,5 +77,8 @@ void turns_(List<Trip_> l,Play_ y,List<int> d,int met_,bool up){for(int n=1;n<tr
 // The one who hit it, met_ ms after the ball was let go. d: their dash, before the ball was bowled. If there is no run they stay as the stroke left them: no legs.
 export Runner_ striker_runs(Ball_ ball,int met_,Play_ y,List<int> d,int lane){List<Trip_> l=new List<Trip_>();int from=met_+SETS_OFF;Stance f=ball.batter_at(from);if(tried_for_(y)>0){l.push(new Trip_{from:from,to:from+time_for(d,GUARDED-BAT_AHEAD),z0:f.n[2],z1:FAR_CREASE+BAT_AHEAD,speeds:d,slides:true});turns_(l,y,d,met_,false);}return runner(ball.bat_.b,f,ball.bat_at(from),l,lane);}
 // The one at the other end, who walks out as the ball is let go, and is still behind the crease when it is.
+// How far to the leg side the batter from the bowler's end runs, mm: beside the pitch, or round the far side of a bowler whose way to the ball crosses that.
+export int other_lane(Play_ y){int wide=y.met_at.x-ROUND_BOWLER;if(y.who==BOWLER&&wide<BESIDE_PITCH&&wide> -WIDEST_LANE){return wide;}return BESIDE_PITCH;}
+const int BESIDE_PITCH=-2500;const int ROUND_BOWLER=1400;const int WIDEST_LANE=5000;
 export Runner_ other_runs(Physique b,Stance first,Lead bat,int met_,Play_ y,List<int> d,int lane){List<Trip_> l=new List<Trip_>();int out=FAR_CREASE+BACKED_UP-first.n[2];int off=met_+SEES;List<int> w=walks_then_(d,out,off+WALKS_OUT);
     if(tried_for_(y)>0){l.push(new Trip_{from:-WALKS_OUT,to:off+time_for(d,GUARDED-BAT_AHEAD-BACKED_UP),z0:first.n[2],z1:-CREASE_MM-BAT_AHEAD,speeds:w,slides:true});turns_(l,y,d,met_,true);}else{l.push(new Trip_{from:-WALKS_OUT,to:off,z0:first.n[2],z1:first.n[2]+out,speeds:w,slides:false});}return runner(b,first,bat,l,lane);}
