@@ -43,6 +43,7 @@ What that found, and what was mended:
 - Everybody had a frame for somebody of 1,800 mm. A rider of 1,580 bent the ankles too far at every turn. Frames, cranks and bars now come in the rider's size.
 - That also cured a standing rider's hand pressing 25 mm into the hoods; it is 11 now.
 - A leg swung out behind had its knee bending the wrong way. A knee off the pedals now goes round with its leg.
+- Drinking, nothing drew the bottle once it was out of its cage. It is in the hand now, spout to the mouth.
 - Riders who watched only the gap ran into the wheel ahead when a hill began. They now also see whether the one ahead is slowing, and the nearest they come is 201 mm.
 
 In the line the second gives 69 parts in 100 of what the first does, the third 61 and the fourth 60; a pursuit team on a track measured 71, 64 and 64 (Broker and others, 1999).
