@@ -67,7 +67,10 @@ int turned_arm_(Physique b,Stance p,int s,P3 fore){Stance q=stance_between(p,p,0
 int turned_leg_(Physique b,Stance p,int s,P3 shin){Stance q=stance_between(p,p,0,1);set_way_(q,s,5,shin);return joints_of(boned(b,q))[7+s*10];}
 // Which feet are stood on: a sole within a finger's breadth of the lower one, if they are not in the air.
 bool stood_on_(Physique b,Rig r,int s,int near){int h=b.tall*PER_MM;int low=1<<40;int own=1<<40;for(int k=0;k<2;k+=1){for(int e=0;e<2;e+=1){int z=-h*152/1000*26/100;if(e==1){z=h*152/1000*70/100;}int y=r.foot[k].put(0,-h*46/1000,z).y;low=m_min(low,y);if(k==s){own=m_min(own,y);}}}return own<low+near*PER_MM;}
-int put_right_(Physique b,Stance p,bool holds0,bool holds1){int most=0;
+// A knee that came out bent backwards, as when two movements are blended over a foot that stays, is bent as far forwards instead. The hip and the ankle stay where they are.
+int knees_forward_(Physique b,Stance p){int moved=0;Rig r=boned(b,p);List<int> j=joints_of(r);for(int s=0;s<2;s+=1){int back=-j[8+s*10];if(back<=1){continue;}moved=m_max(moved,back);
+        P3 a=r.thigh[s].o;P3 u=one_long(less(r.foot[s].o,a));P3 k=less(r.shin[s].o,a);P3 to=less(plus_(p3(0,0,0),u,2*dot_(k,u)),k);set_way_(p,s,4,one_long(to));set_way_(p,s,5,one_long(less(less(r.foot[s].o,a),to)));}return moved;}
+int put_right_(Physique b,Stance p,bool holds0,bool holds1){int most=knees_forward_(b,p)*32;
     for(int turn=0;turn<3;turn+=1){Rig r=boned(b,p);bool l0=stood_on_(b,r,0,12);bool l1=stood_on_(b,r,1,12);int now=0;now=m_max(now,within_its_range_(b,p,l0,l1)*32);
         if(!l0){now=m_max(now,freed_leg_(b,p,0));}else if(!l1){now=m_max(now,freed_leg_(b,p,1));}else{int s=0;if(stood_on_(b,r,0,2)){s=1;}now=m_max(now,freed_leg_(b,p,s));}
         now=m_max(now,freed_arm_(b,p,0,holds0));now=m_max(now,freed_arm_(b,p,1,holds1));most=m_max(most,now);if(now==0){break;}}
