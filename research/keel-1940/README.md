@@ -37,11 +37,11 @@ for his own place (`lib/patterns.cap`), and an RAF Attack No. 1, a Ju 87's dive 
 
 Flown, a Spitfire takes 19.5 seconds to go round at 12,000 ft (the RAE worked out 19) and a Bf 109 E 22 (25). A Ju 87 with
 her brakes out dives at 535 km/h (500 to 600 is published). A Merlin with its float carburettor cuts out when pushed over, and
-a Daimler-Benz does not.
+a Daimler-Benz does not. At 400 mph a Spitfire takes 4.3 seconds to roll to 45 degrees and a Bf 109 E 4.5; the RAE's pilots needed
+about 4 in either.
 
 **What is known to be wrong**
 
-- Both fighters roll too well when fast: 45 degrees in 2 seconds at 400 mph, where the RAE's pilots needed about 4.
 - The size of the Ju 87's dive brakes was chosen to give the published diving speed, so that speed is not a prediction.
 - Climb is too good high up on both British fighters.
 - The Bf 110, He 111, Do 17, Ju 88 and Ju 87 have only one to three published figures each to be held against, some from
@@ -52,7 +52,8 @@ a Daimler-Benz does not.
 ## What they look like
 
 Wing, tail and fin are drawn from the same rows of numbers that are flown, so their area and span are the published ones.
-Bodies, engines and glass are by eye, from general knowledge of the types: no photograph or drawing was measured. The
+Bodies, engines, glass and fins were corrected against photographs and outline drawings, read off by eye to about 10 cm, and
+the bombers' wings were moved to where those show them; [SOURCES.md](SOURCES.md) lists them. Some show later marks. The
 camouflage is in the manner of the time and not one aircraft's; unit letters are invented; the swastika is left off. The crews
 are simple stand-ins, not Keel's newer people.
 

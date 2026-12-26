@@ -24,6 +24,18 @@ web in December 2026.
 
 Some lines in `lib/kites.cap` say "usual figure". Those are repeated in many books and were **not** traced to a page.
 
+## Pictures looked at for the shapes
+
+None is copied here.
+
+| What | Where |
+|---|---|
+| Spitfire VII, Hurricane IIC, Bf 109 G-6 (and a model of one) | Smithsonian Open Access, National Air and Space Museum, CC0 |
+| Ju 87, He 111, Ju 88 R and Bf 110 at Hendon | Richard Seaman, richard-seaman.com |
+| Outlines of the Bf 110 C-4, Do 17 Z, He 111, Ju 88 and Ju 87; photographs of the same | historyofwar.org |
+
+The Smithsonian's three are later marks than those of 1940: noses, spinners and wheels differ, and were not followed.
+
 ## Guessed
 
 - 84% of the engine's power reaches the air as thrust would have it. Chosen so that the Spitfire's climb comes out; the same
@@ -33,11 +45,13 @@ Some lines in `lib/kites.cap` say "usual figure". Those are repeated in many boo
 - Engine power at sea level, from what is printed at height and for take-off.
 - How weight is spread about (Raymer's usual shares), and that each balances at 29% of the wing's mean chord.
 - How far ailerons, elevator and rudder move her, except full aileron on a Spitfire at low speed, which NACA measured.
-- Ailerons stiffen with the square of speed, so that a fifth of full travel is left at 400 mph, and would do nothing at 260 m/s.
+- Ailerons stiffen with the square of speed, so that a fifth of full travel is left at 400 mph (the RAE's figure).
+- The twisting wing loses a Spitfire 65% of her roll at 400 mph (NACA Report 868, page 131, as quoted on pprune.org; the report itself was not
+  read). The other seven are supposed to lose as much.
 - A round's drag: the old standard projectile's curve, from memory, times a supposed factor. A gun's scatter: 6 thousandths.
 - Where guns stand in the wings, by eye.
 - Fifteen rifle rounds stop half a bomber's power.
-- Every body, cowling, canopy and duct, and all colours, by eye.
+- All colours, and the width of every body, by eye. Heights and lengths were read off the pictures below, to about 10 cm.
 
 ## Where sources disagree
 

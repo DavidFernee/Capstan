@@ -1,22 +1,25 @@
 // Keel 1940: the eight as solid shapes. Wings, tails and fins are the very rows that lib/airborne cuts into strips, so what is seen is what flies;
-// bodies, engines, glass and small parts are by eye, from general knowledge of the types and no maker's drawing.
+// bodies, engines, glass and small parts were read by eye off photographs and outline drawings (SOURCES.md), to about 10 cm.
 //
 //   Airframe a=drawn(SPITFIRE);      Spin s=placed_(ready(a),place,ahead,up);
 //
 // Centimetres in the tables: aft from the tip of the spinner or nose; the line of the propeller is 200 up. A body's row: x, half width, top, foot.
 const int THRUST_MM=2000;export const int LOW_MM=-400;                                              // LOW_MM: the lowest a side drawing reaches
-export struct Build_ { Airframe a;Kite k;int rgb;Draft d;
+export struct Build_ { Airframe a;Kite k;int rgb;Draft d;int cut0;int cut1;int sill;                    // where the next body is cut down for a cockpit, cm; all nought if nowhere
+    void cockpit(int from,int to,int sill){self.cut0=from*10;self.cut1=to*10;self.sill=sill*10;}
     P3 p(int x,int y,int z){return p3(x*10,y*10,z*10);}
     // One of a table's columns as a curve, millimetres.
     Curve col(Rows r,int c){List<int> l=new List<int>();for(int i=0;i<r.n();i+=1){l.push(r.v[i*r.wide]*10);l.push(r.v[i*r.wide+c]*10);}return curve(l);}
     // A faired body. full: 2000 for ellipses, more for boxes. out_: how far to one side; nose: how much of the front is glass, cm.
     Shell hull(string rows,int full,int out_,int glass_to){Rows r=new Rows{v:nums(rows),wide:4};Curve w=self.col(r,1);Curve t=self.col(r,2);Curve b=self.col(r,3);int x0=r.v[0]*10;int x1=r.last()*10;int n=110;int m=64;List<P3> l=new List<P3>();
-        for(int i=0;i<=n;i+=1){int f=i*4096/n;f=(f*f/4096+f)/2;int x=x0+(x1-x0)*f/4096;int hw=w.at(x);int c=(t.at(x)+b.at(x))/2;int h=(t.at(x)-b.at(x))/2;for(int j=0;j<=m;j+=1){int a=j*4096/m;int e=q_div(q_int(2),qn(full,1000));int co=m_cos(a);int si=m_sin(a);int y=q_to(q_pow(qn(m_abs(co),16384),e),16384);int z=q_to(q_pow(qn(m_abs(si),16384),e),16384);if(co<0){y=-y;}if(si<0){z=-z;}l.push(p3(x,c+h*y/16384,hw*z/16384+out_*10));}}
+        for(int i=0;i<=n;i+=1){int f=i*4096/n;f=(f*f/4096+f)/2;int x=x0+(x1-x0)*f/4096;int hw=w.at(x);int c=(t.at(x)+b.at(x))/2;int h=(t.at(x)-b.at(x))/2;for(int j=0;j<=m;j+=1){int a=j*4096/m;int e=q_div(q_int(2),qn(full,1000));int co=m_cos(a);int si=m_sin(a);int y=q_to(q_pow(qn(m_abs(co),16384),e),16384);int z=q_to(q_pow(qn(m_abs(si),16384),e),16384);if(co<0){y=-y;}if(si<0){z=-z;}int yy=c+h*y/16384;if(x>=self.cut0&&x<=self.cut1&&yy>self.sill){yy=self.sill;}l.push(p3(x,yy,hw*z/16384+out_*10));}}self.cockpit(0,0,0);
         Shell s=new Shell{p:l,rows:n+1,wide:m+1,sharp:new List<int>(),hand:1};int g=0;while(g<n&&s.of(g,0).x<glass_to*10){g+=1;}if(g>0){s.part(self.a.fine,TINTED,0xB08A4A,0,g,self.d);
             // frames of the glass: rings, and bars running back
             Soup f=self.a.fine;for(int k=1;k<=4;k+=1){int row=g*k*k/16;if(row==0){continue;}for(int j=0;j<m;j+=2){tube(f,PAINT,self.rgb,s.of(row,j),s.of(row,j+2),14,14,5,false);}}for(int j=0;j<m;j+=8){for(int i=1;i<g;i+=2){tube(f,PAINT,self.rgb,s.of(i,j),s.of(m_min(i+2,g),j),11,11,5,false);}}
             for(int j=0;j<m;j+=1){P3 q=s.of(g,j);P3 e=s.of(g,j+1);P3 mid=p3(q.x,c_mid_(s,g),out_*10);tri(f,0,CLOTH,0x3C443E,q,0,0,e,0,0,mid,0,0);}}
-        s.part(self.a.skin,FAIR_TOP,self.rgb,g,n,self.d);self.a.shells.push(s);return s;}
+        self.body_(s,g,n);self.a.shells.push(s);return s;}
+    // A body takes its paint from the side, all but the flat of its back and of its belly: on the real ones the colours above ran well down.
+    void body_(Shell s,int from,int to){int g=group(self.a.skin);int way=s.turn();for(int j=0;j+1<s.wide;j+=1){for(int i=from;i<to;i+=1){P3 a=s.of(i,j);P3 b=s.of(i+1,j);P3 c=s.of(i+1,j+1);P3 e=s.of(i,j+1);P3 v=p_sub(c,a);P3 q=p_sub(e,b);int up=(v.z*q.x-v.x*q.z)*way;int side=m_abs(v.x*q.y-v.y*q.x);int mat=FAIR_SIDE;if(up>side*3/2){mat=FAIR_TOP;}if(-up>side*3){mat=FAIR_UNDER;}lay_faced(self.a.skin,g,mat,self.rgb,a,b,c,e,self.d,way);}}}
     void hulls(string rows,int full,int out_){Shell a_=self.hull(rows,full,out_,0);Shell b_=self.hull(rows,full,-out_,0);self.open_(a_);self.open_(b_);}
     // The dark mouth of a duct: its first section filled in, a little way inside.
     void open_(Shell s){for(int j=0;j<s.wide-1;j+=1){P3 a=s.of(0,j);P3 b=s.of(0,j+1);P3 c=p3(a.x,c_mid_(s,0),(s.of(0,s.wide/4).z+s.of(0,s.wide*3/4).z)/2);tri(self.a.fine,0,CLOTH,0x090A0B,a,0,0,b,0,0,c,0,0);}}
@@ -52,7 +55,7 @@ export struct Build_ { Airframe a;Kite k;int rgb;Draft d;
     void rod(int x0,int y0,int z0,int x1,int y1,int z1,int r_mm,int rgb){tube(self.a.fine,METAL,rgb,self.p(x0,y0,z0),self.p(x1,y1,z1),r_mm,r_mm,8,true);}
     void rods(int x0,int y0,int z0,int x1,int y1,int z1,int r_mm,int rgb){self.rod(x0,y0,z0,x1,y1,z1,r_mm,rgb);self.rod(x0,y0,-z0,x1,y1,-z1,r_mm,rgb);}
     // A row of exhaust stubs along both sides of a cowling on the line z=mid.
-    void stubs(int x0,int x1,int n,int y,int half,int mid,int r_mm){for(int i=0;i<n;i+=1){int x=x0+(x1-x0)*i/m_max(n-1,1);for(int s=-1;s<=1;s+=2){tube(self.a.fine,CLOTH,0x3A2C25,self.p(x,y,mid+s*(half-3)),p3(x*10+110,y*10-8,(mid+s*(half+5))*10),r_mm,r_mm*9/10,10,true);}}}
+    void stubs(int x0,int x1,int n,int y,int half,int mid,int r_mm){int back=110;if(n<=3){back=230;}for(int i=0;i<n;i+=1){int x=x0+(x1-x0)*i/m_max(n-1,1);for(int s=-1;s<=1;s+=2){tube(self.a.fine,CLOTH,0x3A2C25,self.p(x,y,mid+s*(half-3)),p3(x*10+back,y*10-8,(mid+s*(half+5))*10),r_mm,r_mm*9/10,10,true);}}}
     // A machine gun pointing where it is told.
     void gun_(int x,int y,int z,int dx,int dy,int dz){self.rod(x,y,z,x+dx,y+dy,z+dz,13,0x202224);self.rod(x,y,z,x-dx/3,y-dy/3,z-dz/3,26,0x202224);}
     // Fixed, trousered wheel, both sides.
