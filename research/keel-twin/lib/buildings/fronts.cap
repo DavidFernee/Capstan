@@ -1,0 +1,20 @@
+// Keel library: buildings/fronts. A classical front in a few lines: storeys of like windows one over another, and what stands along the top.
+//
+//   Side f=storey_of(s,a,b,y,6200,9,window(1500,900,3600,ROUND,0xE8E2D2,240),ASHLAR,STONE);       nine windows in a wall from a to b, a moulding over it
+//   parapet(s,f,ASHLAR,STONE,6200,9,true);                                                       piers and balusters along it, an urn on each pier
+//   storey_round(s,x0,z0,x1,z1,y,high,nums("7 5 7 5"),like,ASHLAR,STONE,true,true);           the same round a whole block, with a parapet and urns; -1 leaves a wall out
+// Shapes are usual ones, taken from no one building. mm.
+// The same opening somewhere else along the wall.
+export Gap like_(Gap g,int mid){return new Gap{mid:mid,wide:g.wide,foot:g.foot,spring:g.spring,head:g.head,fill:g.fill,deep:g.deep,trim:g.trim,shutters:g.shutters,paint:g.paint,glass:g.glass};}
+export Side storey_of(Soup s,P3 a,P3 b,int y,int high,int n,Gap like,int mat,int rgb){
+    Side f=side(a,b,y);List<Gap> g=no_gaps();for(int i=0;i<n;i+=1){g.push(like_(like,(i*2-n+1)*f.long_/(n*2)));}f.lined(s,mat,rgb,high,g,600,PLASTER,0xDDD5C4,0);f.slab(s,mat,rgb,-f.long_/2,f.long_-f.long_/2,high-340,high-120,0,150);f.slab(s,mat,rgb,-f.long_/2,f.long_-f.long_/2,high-120,high,0,280);return f;}
+// A window's own little roof: flat, or a triangle.
+export void hoods(Soup s,Side f,int mat,int rgb,int n,int half,int y,bool peaked){for(int i=0;i<n;i+=1){int m=(i*2-n+1)*f.long_/(n*2);f.slab(s,mat,rgb,m-half,m+half,y,y+190,0,380);for(int e=-1;e<=1;e+=2){f.slab(s,mat,rgb,m+e*(half-170)-110,m+e*(half-170)+110,y-460,y,0,250);}
+        if(peaked){int up=half*46/100;for(int e=-1;e<=1;e+=2){quad(s,0,mat,rgb,f.at_(m+e*half,y+190,0),f.at_(m,y+190+up,0),f.at_(m,y+190+up,380),f.at_(m+e*half,y+190,380),0,0,9,9);}tri(s,0,mat,rgb,f.at_(m-half,y+190,240),0,0,f.at_(m+half,y+190,240),0,0,f.at_(m,y+190+up,240),0,0);}}}
+export void urn(Soup s,int mat,int rgb,P3 o){turned(s,mat,rgb,o,nums("300 0 300 120 120 240 140 380 390 800 410 940 280 1040 110 1350 0 1500"),14,true);}
+// Balusters between n+1 piers.
+export void parapet(Soup s,Side f,int mat,int rgb,int y,int n,bool urns){int l=f.long_;for(int i=0;i<=n;i+=1){int m=m_clamp(i*l/n-l/2,-l/2+400,l/2-400);f.slab(s,mat,rgb,m-400,m+400,y,y+1150,-420,240);if(urns){urn(s,mat,rgb,f.at_(m,y+1150,-90));}if(i<n){int e=m_clamp((i+1)*l/n-l/2,-l/2+400,l/2-400);balustrade(s,mat,rgb,f,m+400,e-400,y,-90);}}}
+// The same storey, moulding and all, round a whole block: front, left, back, right have n[0] to n[3] windows.
+export void storey_round(Soup s,int x0,int z0,int x1,int z1,int y,int high,List<int> n,Gap like,int mat,int rgb,bool top,bool urns){for(int i=0;i<4;i+=1){Side q=of_box(i,x0,z0,x1,z1,y);if(n[i]<0){continue;}Side f=storey_of(s,q.a,p_add(q.a,q.t.x*q.long_/16384,0,q.t.z*q.long_/16384),y,high,n[i],like,mat,rgb);if(top){parapet(s,f,mat,rgb,high,m_max(n[i],2),urns);}}}
+// An iron lamp on a post, with one lantern.
+export void lamp_post(Soup s,P3 o){turned(s,METAL,0x22302B,o,nums("300 0 300 260 170 380 130 900 80 1000 65 2900 120 3000 70 3100"),12,true);turned(s,PAINT,0xF2EBD6,o,nums("120 3100 230 3620 0 3640"),6,false);turned(s,METAL,0x22302B,o,nums("270 3620 270 3660 90 3860 60 3960 0 4060"),6,false);}

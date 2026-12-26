@@ -1,6 +1,6 @@
 // Keel furniture: wells. What water was raised and carried with at Beersheba. The town's wells were what the charge of 31 October 1917 was for.
 // Asked for as the pieces of lib/levant are; PERIOD.md has the sources.
-export string well_rows_(){return "65;sakiya;8400;4810;4850;PHOTOGRAPHED: Beersheba itself, undated, Keystone-Mast Collection KU24871: two rough stone piers, a beam between them, a flat wheel under it with pegs standing round its rim, a smaller upright wheel geared into it behind, and a curved bar that a camel pulls. Sizes are judged by eye from the camel. The rope of earthen pots is DESCRIBED (J. Fowler, 1880). What carries the upright wheel, the pot wheel and the kerb cannot be made out and are SUPPOSED\n"
+export string well_rows_(){return "65;sakiya;8400;4800;6285;PHOTOGRAPHED: Beersheba itself, undated, Keystone-Mast Collection KU24871: two rough stone piers, a beam between them, a flat wheel under it with pegs standing round its rim, a smaller upright wheel geared into it behind, and a curved bar that a camel pulls. Sizes are judged by eye from the camel. The rope of earthen pots is DESCRIBED (J. Fowler, 1880). How the upright wheel is carried, the pot wheel, and where the well lies cannot be made out: they are SUPPOSED, so that the camel can walk under the axle\n"
     +"66;water cart;1500;1360;2850;PHOTOGRAPHED: a captured Turkish water cart near Beersheba, about 1917, AWM P05109.003: a barrel lying along a two-wheeled cart, fourteen spokes to a wheel, straight shafts. Sizes are judged by eye from the horse\n"
     +"67;bucket and rope;620;330;520;PHOTOGRAPHED: a deep well near Beersheba, AWM J03165: a dark bucket with a high round handle, and rope lying in coils. Sizes are judged by eye from the men. That the bucket is leather is SUPPOSED\n"
     +"68;round jar;360;560;360;PHOTOGRAPHED: the same well, AWM J03165: a big-bellied jar with a narrow neck, beside the women. The size is judged by eye; the two handles are SUPPOSED\n";}
@@ -12,35 +12,71 @@ void rough_pier_(Maker m,List<int> stone,int x,int z,int hx,int hz,int top,int s
             m.block(stone[dice(row*4+e+k*3,seed+5)*stone.len()/1024],x+from+half,y+hy,z+e*((hz-out_)-deep),half-m_min(30+dice(row+k*9,seed+9)*90/1023,half/3),hy-20-dice(row+k*5,seed+11)*90/1023,deep,ALONG_X,m_min(150+dice(row*7+k,seed+13)*170/1023,hy*4/10));from=to;}}
         // Smaller stuff in the heart of it.
         if(m.fine>0){m.block(stone[row%stone.len()],x,y+hy+70,z,hx-700,hy+60,hz-700,ALONG_X,200);}y+=hy*2;row+=1;}}
-void sakiya_(Maker m){List<int> stone=new List<int>();stone.push(m.stuff_(MATTER_CLAY,0xC2B08A));stone.push(m.stuff_(MATTER_CLAY,0xB5A47E));stone.push(m.stuff_(MATTER_CLAY,0xD0C2A0));stone.push(m.stuff_(MATTER_CLAY,0xA8976F));int o=-10000;P3 up=up_();P3 in_=deep_();
+// The wheel in the four pieces that move apart from one another, for whoever wants to turn it: still, piers, beam, frames, ropes and kerb; flat, the wheel
+// that the camel drives, with its shaft and bar, about its own upright line; upright, the geared wheel, its axle and the pot wheel, about the axle; and one pot.
+//   Waterwheel w=waterwheel(FOR_GAMES);   w.at(turn,false)                all of it as one mesh, the camel's bar so far round: WHOLE_TURN is once
+//   w.upright_turn(turn)   w.pots(turn)                                    or place the pieces yourself, at FLAT_AT, AXLE_AT and where pots says
+// The camel walks under the axle: that is why the gear stands so high, and the well lies outside its path.
+export const int PEGS=32;export const int COGS=18;export const int CAMEL_WALK=27000;          // CAMEL_WALK: from the shaft to the end of the bar, tenths of a millimetre
+const int SHAFT_Z=-17075;const int FLAT_Y=28300;const int AXLE_Y=38000;const int WELL_Z=24925;const int PEG_RING=13200;const int COG_RING=7426;const int POT_RING=9500;
+const int POTS=120;const int ONCE_=106116;const int BELOW_=177038;                    // the way the pots go while the camel goes once round, 26 pots' worth; how far down the rope hangs
+export P3 flat_at(){return p3(0,0,SHAFT_Z);}
+export P3 axle_at(){return p3(0,AXLE_Y,SHAFT_Z);}
+// Where a pot hangs, tenths of a millimetre, and how far it has tipped: at nought its mouth is up, at half a turn down.
+export struct Hung { P3 at_;int tipped; }
+export struct Waterwheel { Carved still;Carved flat;Carved upright;Carved pot;
+    // Cog for cog: the upright wheel goes round 32 times while the flat one goes 18.
+    int upright_turn(int turn){return -turn*PEGS/COGS;}
+    // Full pots rise on the one side, tip over the top and go down empty on the other. Those far down the well are left out.
+    List<Hung> pots(int turn){List<Hung> l=new List<Hung>();int all=POTS*ONCE_/26;int arc=POT_RING*355/113;int rise=AXLE_Y+BELOW_;for(int i=0;i<POTS;i+=1){int s=(i*ONCE_/26+(turn%WHOLE_TURN+WHOLE_TURN)*ONCE_/WHOLE_TURN)%all;
+            if(s<rise){if(s-BELOW_>-3000){l.push(new Hung{at_:p3(-POT_RING,s-BELOW_,WELL_Z),tipped:0});}}
+            else if(s<rise+arc){int a=(s-rise)*(WHOLE_TURN/2)/arc;l.push(new Hung{at_:p3(-POT_RING*turn_cosine_(a)/WHOLE,AXLE_Y+POT_RING*turn_sine_(a)/WHOLE,WELL_Z),tipped:-a});}
+            else if(s<rise*2+arc){int y=AXLE_Y-(s-rise-arc);if(y>-3000){l.push(new Hung{at_:p3(POT_RING,y,WELL_Z),tipped:-WHOLE_TURN/2});}}}
+        return l;}
+    // sinking: keep the pots that are going through the mouth of the well, partly below the ground.
+    Carved at(int turn,bool sinking){Carved all=carved();all.take(self.still,0,0,0);turned_in_(all,self.flat,flat_at(),turn,false);turned_in_(all,self.upright,axle_at(),self.upright_turn(turn),true);List<Hung> l=self.pots(turn);for(int i=0;i<l.len();i+=1){if(sinking||l[i].at_.y>=1350){turned_in_(all,self.pot,l[i].at_,l[i].tipped,true);}}return all;}
+}
+// One mesh into another: turned about its own middle, about a line to the front if upright, or else about a line straight up; then moved.
+void turned_in_(Carved all,Carved f,P3 to,int turn,bool upright){int c=turn_cosine_(turn);int s=turn_sine_(turn);Carved g=carved();g.take(f,0,0,0);g.lo=p3(1<<40,1<<40,1<<40);g.hi=p3(-(1<<40),-(1<<40),-(1<<40));int other=2;if(upright){other=1;}
+    for(int i=0;i<g.pos.len();i+=3){int x=g.pos[i];int q=g.pos[i+other];g.pos[i]=(x*c-q*s+WHOLE/2)>>20;g.pos[i+other]=(x*s+q*c+WHOLE/2)>>20;x=g.nor[i];q=g.nor[i+other];g.nor[i]=(x*c-q*s)>>20;g.nor[i+other]=(x*s+q*c)>>20;
+        g.lo=p3(m_min(g.lo.x,g.pos[i]),m_min(g.lo.y,g.pos[i+1]),m_min(g.lo.z,g.pos[i+2]));g.hi=p3(m_max(g.hi.x,g.pos[i]),m_max(g.hi.y,g.pos[i+1]),m_max(g.hi.z,g.pos[i+2]));}
+    all.take(g,to.x*PER_MM/10,to.y*PER_MM/10,to.z*PER_MM/10);}
+export Waterwheel waterwheel(int fine){Maker a=maker(baltic_pine_wood(),fine);Maker b=maker(baltic_pine_wood(),fine);b.next=300;Maker c=maker(baltic_pine_wood(),fine);c.next=500;Maker d=maker(baltic_pine_wood(),fine);d.next=700;
+    standing_(a);flat_wheel_(b);upright_wheel_(c);clay_pot_(d);a.level();weathered_(a.f);weathered_(b.f);weathered_(c.f);return new Waterwheel{still:a.f,flat:b.f,upright:c.f,pot:d.f};}
+void weathered_(Carved f){for(int i=0;i<f.parts.len();i+=1){if(f.parts[i].matter==MATTER_WOOD){f.parts[i].extra=-0x4E4438;}}}
+void sakiya_(Maker m){m.f=waterwheel(m.fine).at(0,false);}
+void standing_(Maker m){List<int> stone=new List<int>();stone.push(m.stuff_(MATTER_CLAY,0xC2B08A));stone.push(m.stuff_(MATTER_CLAY,0xB5A47E));stone.push(m.stuff_(MATTER_CLAY,0xD0C2A0));stone.push(m.stuff_(MATTER_CLAY,0xA8976F));int o=SHAFT_Z;P3 up=up_();P3 in_=deep_();
     for(int s=-1;s<2;s+=2){rough_pier_(m,stone,s*37500,o,4500,4500,41500,91+s*40);for(int i=0;i<4;i+=1){m.block(stone[i],s*37500+(i%2*2-1)*1900,42900,o+(i/2*2-1)*1900,1700,1300+i*110,1700,ALONG_X,500);}}
-    // The beam, a tree roughly squared, let into the piers; the shaft that turns in it, and the stone it turns on.
-    m.bent(points_(tenths_(-36500,34600,o),tenths_(0,35000,o),tenths_(36500,34500,o)),nums_("950 1050 900"),nums_("900 1000 850"),420,up);
-    m.block(stone[1],0,650,o,2600,650,2600,ALONG_X,420);m.lathe(0,1250,o,0,34100,o,"0 620 25 1300 60 1480 500 1420 820 1360 850 1250 970 900 1000 620");
-    // The flat wheel: two pairs of beams crossed on the shaft, a rim in eight curved pieces, and pegs.
-    int flat_=28300;for(int s=-1;s<2;s+=2){m.eased(0,flat_-700,o+s*2000,13300,620,600,ALONG_X,120);m.eased(s*2000,flat_+520,o,600,600,13300,ALONG_Z,120);}
-    for(int i=0;i<8;i+=1){int a=i*8192+40;List<P3> l=new List<P3>();for(int k=0;k<=4;k+=1){int t=a+k*8100/4;l.push(tenths_(13200*turn_cosine_(t)/WHOLE,flat_+(i%2)*60,o+13200*turn_sine_(t)/WHOLE));}m.bent(l,same_all(1150,5),same_all(640,5),130,up);}
-    int pegs=32;for(int i=0;i<pegs;i+=1){int t=i*WHOLE_TURN/pegs+1024;int x=13200*turn_cosine_(t)/WHOLE;int z=o+13200*turn_sine_(t)/WHOLE;m.lathe(x,flat_+500,z,x,flat_+2850,z,"0 330 700 310 1000 240");}
-    // The upright wheel behind it, its pegs reaching forward between those of the flat one; its axle, and the wheel that carries the pots.
-    int cy=38000;int cog=o+14700;int pot=o+27500;disc_wheel_(m,cy,cog,8300);int few=20;for(int i=0;i<few;i+=1){int t=i*WHOLE_TURN/few+16384*3;int x=7450*turn_cosine_(t)/WHOLE;int y=cy+7450*turn_sine_(t)/WHOLE;m.lathe(x,y,cog-300,x,y,cog-2900,"0 330 700 310 1000 230");}
-    m.lathe(0,cy,cog-900,0,cy,pot+6500,"0 500 60 900 940 900 1000 500");disc_wheel_(m,cy,pot-2000,8000);disc_wheel_(m,cy,pot+2000,8000);for(int i=0;i<12;i+=1){int t=i*WHOLE_TURN/12+900;int x=7700*turn_cosine_(t)/WHOLE;int y=cy+7700*turn_sine_(t)/WHOLE;m.lathe(x,y,pot-2700,x,y,pot+2700,"0 330 1000 330");}
-    // Two frames that hold the axle.
-    for(int e=0;e<2;e+=1){int z=cog+3600;if(e==1){z=pot+5200;}for(int s=-1;s<2;s+=2){m.stick(tenths_(s*11800,425,z),tenths_(s*1500,cy-900,z),1050,900,850,800,260,in_);}m.eased(0,cy-1500,z,2700,560,720,ALONG_X,130);m.stick(tenths_(-8500,13000,z),tenths_(8500,13200,z),620,560,600,520,160,up);}
-    // The rope ladder with a pot at every step, over the wheel and down each side into the well.
-    int rope=m.stuff_(MATTER_STRAW,0x9C8154);int clay=m.stuff_(MATTER_CLAY,0xB07A52);int r=8650;
-    for(int s=-1;s<2;s+=2){List<P3> l=new List<P3>();l.push(tenths_(r,700,pot+s*1050));l.push(tenths_(r,cy/2,pot+s*1050));for(int i=0;i<=8;i+=1){int t=i*4096;l.push(tenths_(r*turn_cosine_(t)/WHOLE,cy+r*turn_sine_(t)/WHOLE,pot+s*1050));}l.push(tenths_(-r,cy/2,pot+s*1050));l.push(tenths_(-r,700,pot+s*1050));m.cord(rope,eased_line(l,3),170);}
-    for(int i=0;i<9;i+=1){int y=2600+i*4050;clay_pot_(m,clay,r+850,y,pot,p3(0,-WHOLE,0));clay_pot_(m,clay,-r-850,y,pot,p3(0,WHOLE,0));}
-    for(int i=1;i<7;i+=1){int t=i*WHOLE_TURN/14;int c=turn_cosine_(t);int s=turn_sine_(t);clay_pot_(m,clay,(r+850)*c/WHOLE,cy+(r+850)*s/WHOLE,pot,p3(s,-c,0));}
-    // The mouth of the well and its kerb.
-    int dark=m.stuff_(MATTER_PAINT,0x0B0A09);m.top_of(dark,0,260,pot,11600,4900,240,4800,20,0,0,ALONG_X);int kerb=26;for(int i=0;i<kerb;i+=1){int t=i*WHOLE_TURN/kerb;int x=12600*turn_cosine_(t)/WHOLE;int z=pot+5750*turn_sine_(t)/WHOLE;m.block(stone[dice(i,97)*4/1024],x,900+dice(i,98)*200/1023,z,1250+dice(i,99)*350/1023,860,950,ALONG_X,420);}
-    // The draw-bar: a crooked limb pinned through the shaft, with a rope at its end for the harness.
-    m.bent(five_(tenths_(-3600,17800,o+1500),tenths_(0,16800,o),tenths_(8200,13200,o-1500),tenths_(17000,9800,o-2600),tenths_(26500,9300,o-3400)),nums_("700 980 900 760 560"),nums_("700 980 900 760 560"),900,up);
-    m.cord(rope,eased_line(points_(tenths_(26000,9700,o-3300),tenths_(28400,7600,o-3900),tenths_(29500,1200,o-4600)),4),150);m.cord(rope,eased_line(points_(tenths_(29500,1200,o-4600),tenths_(29100,280,o-5300),tenths_(26200,190,o-6900)),4),150);}
+    // The beam, a tree roughly squared, let into the piers. The shaft turns in it below; above, in a hollowed block, one end of the axle.
+    m.bent(points_(tenths_(-36500,34600,o),tenths_(0,35000,o),tenths_(36500,34500,o)),nums_("950 1050 900"),nums_("900 1000 850"),420,up);m.eased(0,36450,o,1900,700,900,ALONG_X,160);for(int s=-1;s<2;s+=2){m.eased(s*1450,37700,o,430,800,850,ALONG_Y,140);}
+    m.block(stone[1],0,650,o,2600,650,2600,ALONG_X,420);
+    // Two frames hold the axle over the well, both outside the camel's path.
+    for(int e=-1;e<2;e+=2){int z=WELL_Z+e*5200;for(int s=-1;s<2;s+=2){m.stick(tenths_(s*11800,425,z),tenths_(s*1500,AXLE_Y-900,z),1050,900,850,800,260,in_);}m.eased(0,AXLE_Y-1500,z,2700,560,720,ALONG_X,130);m.stick(tenths_(-8500,13000,z),tenths_(8500,13200,z),620,560,600,520,160,up);}
+    // The two ropes that carry the pots, over the wheel and down each side into the well; its mouth, and the kerb.
+    int rope=m.stuff_(MATTER_STRAW,0x9C8154);int r=8650;
+    for(int s=-1;s<2;s+=2){int z=WELL_Z+s*1050;List<P3> l=new List<P3>();l.push(tenths_(r,700,z));l.push(tenths_(r,AXLE_Y/2,z));for(int i=0;i<=8;i+=1){int t=i*4096;l.push(tenths_(r*turn_cosine_(t)/WHOLE,AXLE_Y+r*turn_sine_(t)/WHOLE,z));}l.push(tenths_(-r,AXLE_Y/2,z));l.push(tenths_(-r,700,z));m.cord(rope,eased_line(l,3),170);}
+    int dark=m.stuff_(MATTER_PAINT,0x0B0A09);m.top_of(dark,0,260,WELL_Z,11600,4900,240,4800,20,0,0,ALONG_X);int kerb=26;for(int i=0;i<kerb;i+=1){int t=i*WHOLE_TURN/kerb;int x=12600*turn_cosine_(t)/WHOLE;int z=WELL_Z+5750*turn_sine_(t)/WHOLE;m.block(stone[dice(i,97)*4/1024],x,900+dice(i,98)*200/1023,z,1250+dice(i,99)*350/1023,860,950,ALONG_X,240);}}
+void flat_wheel_(Maker m){P3 up=up_();m.lathe(0,1250,0,0,34100,0,"0 620 25 1300 60 1480 500 1420 820 1360 850 1250 970 900 1000 620");
+    // Two pairs of beams crossed on the shaft, a rim in eight curved pieces, and pegs.
+    for(int s=-1;s<2;s+=2){m.eased(0,FLAT_Y-700,s*2000,13300,620,600,ALONG_X,120);m.eased(s*2000,FLAT_Y+520,0,600,600,13300,ALONG_Z,120);}
+    for(int i=0;i<8;i+=1){int a=i*8192+40;List<P3> l=new List<P3>();for(int k=0;k<=4;k+=1){int t=a+k*8100/4;l.push(tenths_(PEG_RING*turn_cosine_(t)/WHOLE,FLAT_Y+(i%2)*60,PEG_RING*turn_sine_(t)/WHOLE));}m.bent(l,same_all(1150,5),same_all(640,5),130,up);}
+    for(int i=0;i<PEGS;i+=1){P3 p=peg_(i,0);m.lathe(p.x,FLAT_Y+500,p.z,p.x,FLAT_Y+2850,p.z,"0 330 700 310 1000 240");}
+    // The bar: a crooked limb pinned through the shaft, with a loop of rope at its end for the harness.
+    m.bent(five_(tenths_(-3600,17800,1500),tenths_(0,16800,0),tenths_(8200,13200,-1500),tenths_(17000,9800,-2600),tenths_(26700,9300,-3400)),nums_("700 980 900 760 560"),nums_("700 980 900 760 560"),900,up);
+    int rope=m.stuff_(MATTER_STRAW,0x9C8154);m.cord(rope,eased_line(five_(tenths_(26000,9900,-3350),tenths_(26600,8300,-4000),tenths_(26700,5200,-5200),tenths_(26500,5000,-5900),tenths_(26000,8800,-3900)),4),150);}
+void upright_wheel_(Maker m){int cog=14700;int pot=WELL_Z-SHAFT_Z;disc_wheel_(m,0,cog,8300);
+    for(int i=0;i<COGS;i+=1){P3 p=cog_(i,0);m.lathe(p.x,p.y,cog-300,p.x,p.y,cog-2900,"0 330 700 310 1000 230");}
+    m.lathe(0,0,-1500,0,0,pot+6500,"0 500 20 760 60 800 940 900 985 900 1000 500");disc_wheel_(m,0,pot-2000,8000);disc_wheel_(m,0,pot+2000,8000);for(int i=0;i<12;i+=1){int t=i*WHOLE_TURN/12+900;int x=7700*turn_cosine_(t)/WHOLE;int y=7700*turn_sine_(t)/WHOLE;m.lathe(x,y,pot-2700,x,y,pot+2700,"0 330 1000 330");}}
+// The middle line of a peg of the flat wheel, and of a cog of the upright one, each from its own wheel's middle.
+P3 peg_(int i,int turn){int t=i*WHOLE_TURN/PEGS+1024+turn;return p3(PEG_RING*turn_cosine_(t)/WHOLE,0,PEG_RING*turn_sine_(t)/WHOLE);}
+P3 cog_(int i,int turn){int t=i*WHOLE_TURN/COGS+16384*3+turn;return p3(COG_RING*turn_cosine_(t)/WHOLE,COG_RING*turn_sine_(t)/WHOLE,0);}
+// The least room between any peg and any cog that stand at one height and depth, turn by turn through one peg and the next: tenths of a millimetre, less than nought if they cross.
+export int room_between_cogs(int steps){int least=1<<30;for(int k=0;k<steps;k+=1){int turn=k*WHOLE_TURN/PEGS/steps;for(int i=0;i<PEGS;i+=1){P3 a=peg_(i,turn);if(a.z<11800-330){continue;}for(int j=0;j<COGS;j+=1){P3 b=cog_(j,-turn*PEGS/COGS);if(AXLE_Y+b.y-330>FLAT_Y+2850){continue;}least=m_min(least,m_abs(a.x-b.x)-660);}}}return least;}
 // A wheel of boards facing the front: a rim of six pieces, two arms side by side each way.
 void disc_wheel_(Maker m,int y,int z,int r){P3 in_=deep_();for(int i=0;i<6;i+=1){int a=i*WHOLE_TURN/6+30;List<P3> l=new List<P3>();for(int k=0;k<=4;k+=1){int t=a+k*10860/4;l.push(tenths_((r-700)*turn_cosine_(t)/WHOLE,y+(r-700)*turn_sine_(t)/WHOLE,z));}m.bent(l,same_all(680,5),same_all(420,5),90,in_);}
     for(int s=-1;s<2;s+=2){m.eased(0,y+s*1450,z-330,r-900,520,300,ALONG_X,80);m.eased(s*1450,y,z+330,520,r-900,300,ALONG_Y,80);}}
-// A pot lashed by its waist. to: the way its mouth looks.
-void clay_pot_(Maker m,int clay,int x,int y,int z,P3 to){P3 c=tenths_(x,y,z);m.spun(clay,along_by(c,to,-1150*TENTH),along_by(c,to,1150*TENTH),nums_("0 200 60 420 250 720 450 780 640 620 760 430 860 400 960 520 1000 500"),1);}
+// A pot, mouth up, about its own middle.
+void clay_pot_(Maker m){m.lathed(m.stuff_(MATTER_CLAY,0xB07A52),0,-1150,0,0,1150,0,"0 200 60 420 250 720 450 780 640 620 760 430 860 400 960 520 1000 500",1);}
 // ---- the cart ----
 void water_cart_(Maker m){P3 up=up_();P3 side=p3(WHOLE,0,0);int iron=m.stuff_(MATTER_PAINT,0x35302C);int r=6000;int back=6200;
     for(int s=-1;s<2;s+=2){P3 c=tenths_(s*6500,r,back);P3 zz=p3(0,0,WHOLE);ring_in_(m,m.timber(),c,zz,up,r-430,330,330,70);ring_in_(m,iron,c,zz,up,r-60,60,350,30);m.lathe(s*5350,r,back,s*7450,r,back,"0 620 120 700 380 860 600 860 860 640 1000 560");m.lathed(iron,s*6000,r,back,s*6150,r,back,"0 880 1000 880",1);m.lathed(iron,s*6900,r,back,s*7020,r,back,"0 800 1000 800",1);m.lathed(iron,s*7400,r,back,s*7500,r,back,"0 330 1000 280",1);

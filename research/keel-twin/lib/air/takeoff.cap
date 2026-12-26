@@ -1,0 +1,20 @@
+// Keel library: air/takeoff. A jet's run along the runway and her first seconds off it, a hundredth of a second at a time.
+//
+//   Departure d=departure(kg,newtons,wing_cm2);   d.until(ms);   d.x  d.h  d.v  d.vy  d.pitch  d.off_t  d.off_x
+//
+// Two dimensions, no wind, still sea-level air of 1.2 kg/m3, thrust held. Thrust, weight and wing are published figures handed in; how the wing
+// lifts and drags is textbook (Helmbold's slope for a short swept wing, a parabola for drag) with SUPPOSED constants, and so are the speed and rate
+// at which the pilot raises the nose. It is an illustration of how long a run looks, not performance data: see SCOPE.md.
+export const int ROTATE_AT=72000;                 // mm/s, supposed
+export const int NOSE_UP=13000;                   // thousandths of a degree, supposed; the rate below likewise
+const int RATE=5;
+export struct Departure { int kg;int newtons;int wing;int t;int x;int h;int v;int vy;int pitch;int off_t;int off_x;int hold;
+    void step(){int speed=m_isqrt(self.v*self.v+self.vy*self.vy);int climb=0;if(self.v>1000){climb=self.vy*57296/self.v;climb=climb-climb/1000*(climb/1000)*climb/1000/9850;}int meet=self.pitch-climb;if(speed<1000){meet=0;}
+        int press=speed*speed/1000000*6/10;int lifts=250+m_clamp(meet,-8000,22000)*52/1000;int drags=45+lifts*lifts*150/1000000;int lift=press*self.wing/10000*lifts/1000;int drag=press*self.wing/10000*drags/1000;
+        int p=self.pitch*4096/360000;int c=climb*4096/360000;int weight=self.kg*9807/1000;
+        int along=self.newtons*m_cos(p&4095)/16384-drag*m_cos(c&4095)/16384-lift*m_sin(c&4095)/16384;int up=self.newtons*m_sin(p&4095)/16384+lift*m_cos(c&4095)/16384-drag*m_sin(c&4095)/16384-weight;
+        if(self.off_t==0){if(up>0){self.off_t=self.t;self.off_x=self.x;}else{along=along-(-up)*25/1000;up=0;}}
+        self.v+=along*10/self.kg;self.vy+=up*10/self.kg;self.x+=self.v/100;self.h+=self.vy/100;if(self.h<0){self.h=0;self.vy=m_max(self.vy,0);}if(self.v>=ROTATE_AT&&self.pitch<self.hold){self.pitch+=RATE*10;}self.t+=10;}
+    void until(int ms){while(self.t<ms){self.step();}}
+}
+export Departure departure(int kg,int newtons,int wing_cm2){return new Departure{kg:kg,newtons:newtons,wing:wing_cm2,t:0,x:0,h:0,v:0,vy:0,pitch:0,off_t:0,off_x:0,hold:NOSE_UP};}

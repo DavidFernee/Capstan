@@ -1,0 +1,239 @@
+# Horses
+
+**Status:** experimental prototype, on #1224. Riderless. Not veterinary, and no vet has seen it.
+
+![Smoky, a grey Waler](images/waler-head.jpg)
+
+A horse is made by saying what breed it is, how old, and how big:
+
+```
+match(horse(Breed.Waler, years(7), hands(15,2))) {
+    case Foaled(h)    { h.coated(0);  Bones b = h.posed(h.gaits(millimetres_a_second(11000)), phase); }
+    case Refused(why) { println(why); }       // "a Shetland pony of 16.0 hands is outside the breed: 7.0 hands to 11.2 hands"
+}
+```
+
+- **Breed:** Waler, Thoroughbred, Arabian, StockHorse, QuarterHorse, Clydesdale, Percheron, Shetland.
+- **Age:** `years(n)` or `months(n)`, from birth to 45 years.
+- **Size:** height at the withers *when grown*. A foal is given the size it will be, and stands as high as a foal of that age does.
+
+These change the animal, not its scale: a foal is long in the leg and short in the neck; a draught horse has bone and feather; an old horse's back sinks and its face greys.
+
+## Libraries
+
+| File | What it does |
+|---|---|
+| `animal/breed` | Breeds with published heights and weights, growth by age, coats |
+| `animal/horse` | The constructor; a skeleton of four jointed legs, back, neck and head, posed for any stride |
+| `animal/tape` | Measures a horse as drawn, and alters one until it measures what was asked |
+| `animal/nature` | A horse's temper, and what that has its ears, eyes, neck, tail and legs doing |
+| `animal/troop` | Twelve Walers, each with its own build, coat, age, lead, stride and nature |
+| `animal/gait` | Walk, trot, canter and gallop: which foot is down, and when, at any speed |
+| `animal/flesh`, `animal/body` | Muscles as shapes that melt together, the skin over them, head, hooves, coat, mane and tail |
+| `animal/relief` | Veins, tendons, ribs, creases and the furrows between muscles |
+| `animal/soft` | The gut in its sling, the ribs, and the muscles as they pull |
+| `animal/hair` | The lie of a coat, single hairs along it, and their shine |
+| `animal/tress` | Long hair that hangs, slides over the horse, and streams |
+| `animal/mob` | Horses in company, what they do to each other, and the dust from each foot |
+| `render/land` | Dry ground, stones, grass, hills, dust, and a lens with a depth of focus |
+
+**For riders:** `Mob.seats` gives, for every horse and frame, where the saddle, both stirrup irons and the bit are, and how far the back is tipped.
+
+## Made to measure
+
+![Major, a Waler of 15.2 hands](images/waler-side.jpg)
+
+Any horse can be altered until it has the measurements asked for:
+
+```
+List<int> tape = new List<int>(TAPED, 0);    // 26 places; 0 where nothing was taken
+tape[0] = 1549;  tape[15] = 1830;  tape[17] = 600;  tape[23] = 201;      // height, girth, head, cannon, in mm
+int rounds = tailored(h, tape, roots());
+```
+
+or `horse_fit 0 108 61 0  0 1549 15 1830 17 600 23 201`. Those four come out exact. Asked for all 26, the four surveyed breeds are within 2 mm on every one, and the twelve horses of the troop within 3 mm.
+
+Numbers 0 to 25 below are the ones a tape can set. Lengths are hundredths of the height at the withers, taken from the drawn flesh at the places where surveys marked living horses.
+
+| No. | Landmark | Surveys | Waler | Thoroughbred | Arabian |
+|---|---|---|---|---|---|
+| 0 | height at the withers | 100.0 | 100.0 | 100.1 | 100.0 |
+| 1 | withers to point of shoulder | 37.4 ± 1.8 | 37.4 | 37.5 | 37.4 |
+| 2 | shoulder to elbow (humerus) | 17.8 ± 1.6 | 17.8 | 17.8 | 17.7 |
+| 3 | elbow to mid-knee (radius) | 27.8 ± 1.8 | 27.8 | 27.8 | 27.8 |
+| 4 | mid-knee to fetlock (fore cannon) | 18.1 ± 1.2 | 18.1 | 18.2 | 18.1 |
+| 5 | fore fetlock above the ground | 11.0 ± 0.7 | 11.0 | 11.0 | 10.9 |
+| 6 | hip to stifle (femur) | 29.7 ± 2.3 | 29.7 | 29.7 | 29.8 |
+| 7 | stifle to mid-hock (tibia) | 33.0 ± 2.6 | 33.0 | 33.0 | 33.0 |
+| 8 | mid-hock to fetlock (hind cannon) | 22.2 ± 1.7 | 22.2 | 22.3 | 22.1 |
+| 9 | hind fetlock above the ground | 11.2 ± 0.8 | 11.2 | 11.1 | 11.3 |
+| 10 | withers to breastbone | 46.3 ± 1.8 | 46.3 | 46.4 | 46.4 |
+| 11 | croup above the ground | 99.8 ± 2.0 | 99.8 | 99.8 | 99.8 |
+| 12 | withers to croup | 49.6 ± 3.0 | 49.6 | 49.5 | 49.5 |
+| 13 | croup to flank | 35.0 ± 2.5 | 35.0 | 35.1 | 34.8 |
+| 14 | point of shoulder to buttock | 100.0 ± 3.0 | 100.0 | 100.1 | 100.0 |
+| 15 | round the girth | 115.5 (Arabian 120.8) ± 4.0 | 115.5 | 115.6 | 120.8 |
+| 16 | round the middle of the neck | 62.1 ± 4.0 | 62.1 | 62.2 | 62.0 |
+| 17 | head, poll to lips | 39.2 ± 2.0 | 39.2 | 39.3 | 39.0 |
+| 18 | head, across the brows | 14.4 ± 1.2 | 14.4 | 14.5 | 14.5 |
+| 19 | across the points of shoulder | 27.2 ± 1.8 | 27.2 | 27.1 | 27.2 |
+| 20 | across the hips | 33.3 ± 2.0 | 33.3 | 33.4 | 33.3 |
+| 21 | round the forearm | 26.2 ± 2.2 | 26.2 | 26.2 | 26.1 |
+| 22 | round the knee | 20.6 ± 1.2 | 20.6 | 20.7 | 20.6 |
+| 23 | round the cannon | 12.4 ± 0.8 | 12.4 | 12.4 | 12.4 |
+| 24 | round the fetlock | 17.3 ± 1.2 | 17.3 | 17.3 | 17.2 |
+| 25 | notch of the eye to the jaw | 17.9 ± 1.2 | 18.0 | 17.9 | 18.0 |
+|  | elbow above the ground | 56.8 ± 2.0 | 56.9 | 56.9 | 56.8 |
+|  | breastbone above the ground | 53.1 ± 2.0 | 53.7 | 53.7 | 53.6 |
+|  | slope of the shoulder | 56° ± 4° | 57° | 56° | 56° |
+|  | shoulder joint | 102° ± 5° | 98° | 98° | 99° |
+|  | elbow joint | 115° to 145° | 127° | 127° | 128° |
+|  | knee | 180° ± 3° | 180° | 180° | 180° |
+|  | hip joint | 94° ± 8° | 87° | 87° | 86° |
+|  | stifle joint | 125° ± 6° | 125° | 125° | 125° |
+|  | hock joint | 145° ± 4° | 146° | 146° | 146° |
+
+- **Exact means exact to the target.** The target here is the average of surveys. For a real horse it would be that horse's own tape. Nobody has measured one for this yet.
+- **No horse could have every average at once.** The averages come from different animals and do not quite close. Lengths, girths, the slope of the shoulder and the stifle are set, and the other angles follow. With these bones and this shoulder the elbow comes to about 127 degrees. The three surveys that give it say 115, 138 and 145, so it is held to that range. It was first held to 141, the mean of two of them, which it cannot reach.
+- **The depth of the head** was drawn by eye at first and was about 6 cm too shallow, which made the whole head look small. It is now held to twelve measured skulls, whose jaws are 50.8% as deep as the skull is long. They were of the Standardbred type, and that a skull is nine tenths of the head with its lips on is supposed.
+- **No survey of Walers was found.** The Waler is built as an average riding horse. That is a supposition.
+- **Quarter Horses, draught horses and Shetlands** have no bone survey here, and are held to published weight. Draught horses are held to surveyed girth, length and neck too.
+- In a newborn, six leg bones are within 10% of measured foals for their height. The humerus was corrected to those foals.
+
+## Size and weight
+
+| | Age | Stands | Girth, cm | Length, cm | Weight, kg | Weigh-tape rule | Published, kg |
+|---|---|---|---|---|---|---|---|
+| Waler | 8 years | 15.2 hands | 181 | 157 | 433 | 437 | 438 |
+| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 478 | 482 | 500 |
+| Arabian | 8 years | 14.2 hands | 178 | 147 | 371 | 393 | 425 |
+| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 413 | 417 | 416 |
+| Quarter Horse | 8 years | 15.0 hands | 187 | 160 | 467 | 474 | 488 |
+| Clydesdale | 8 years | 17.2 hands | 229 | 188 | 862 | 830 | 851 |
+| Percheron | 8 years | 17.2 hands | 231 | 191 | 878 | 861 | 851 |
+| Shetland pony | 8 years | 10.1 hands | 144 | 124 | 210 | 219 | 190 |
+| Waler | 0 months | 9.3 hands | 88 | 75 | 54 | 49 | 43 |
+| Waler | 3 months | 11.2 hands | 117 | 92 | 112 | 106 | 122 |
+| Waler | 6 months | 12.3 hands | 137 | 109 | 180 | 173 | 192 |
+| Waler | 12 months | 14.0 hands | 155 | 126 | 262 | 255 | 275 |
+| Waler | 2 years | 15.0 hands | 174 | 145 | 373 | 371 | 389 |
+| Waler | 20 years | 15.2 hands | 181 | 156 | 426 | 433 | 438 |
+| Waler | 30 years | 15.2 hands | 180 | 156 | 415 | 425 | 438 |
+
+*Published* is the breed's weight, scaled by the cube of height and by age. For the Waler and Stock Horse none was found, so theirs is the weigh-tape rule on the surveys' average girth and length; the drawn volume agrees with it, which is a check on the volume and not on real Walers. An earlier version guessed 500 kg for the Waler. The Arabian comes out 13% light and the Quarter Horse 4%.
+
+## Natures
+
+![Six of the troop loose together in the morning](images/waler-muster.jpg)
+
+A nature is six traits: nervy, forward-going, short-tempered, curious, easy-going, bold. With the pace and the time, they decide what a horse is doing at any moment. Nothing is recorded and played back.
+
+| | Nature | Its own trick |
+|---|---|---|
+| Major | Steady and bold | Two slow, grave nods |
+| Tinder | All fire, never still | Throws his head up three times |
+| Parson | Asleep if he can be | Nods off, and wakes with a start |
+| Vinegar | Ears back; dislikes company | Snakes a low neck, ears flat |
+| Magpie | Must see everything | Tilts her head to look with one eye, then the other |
+| Bullet | Must be in front | Roots his nose out and pulls |
+| Old Tom | Long-striding, unhurried | Lifts his nose and yawns |
+| Flinch | Frightened of his own shadow | Starts, freezes and trembles |
+| Smoky | Young, and everything is new | Shakes his head hard, ears flapping |
+| Duchess | Old, cross, and knows her own mind | Swings round to glare at her own flank |
+| Banjo | An ordinary good horse | Rubs his nose on his knee |
+| Copper | Easily bored | Weaves from side to side |
+
+![The twelve, each in the middle of its trick](images/waler-tricks.jpg)
+
+The names are made up, and so are the tricks, though horses do all of these things. `horse_trick WHO FRAME WIDE LOCKS` draws one. In company, a short-tempered horse lays back its ears at a close neighbour, a nervous one leans away, and a curious one looks across. Standing, each has its feet where it last put them, shifts its weight, and changes legs one at a time; the calmer ones put their heads down and graze. At the gallop each has its own lead, length of stride, place in the line and way of wandering.
+
+What a sign means follows the RSPCA's guide to horses' body language and published ethograms: ears forward when attending, flat in threat; head low, ears to the side, a slack lip and a rested hind leg when dozing. How often each happens, and how the traits weigh on it, is supposed. **It is a performance, not a mind.**
+
+## Belly, ribs and muscles
+
+![Bullet at the gallop: the flank drawn up, and filled](images/waler-belly.jpg)
+
+| What | How it goes | From |
+|---|---|---|
+| The gut | Rides in the belly as a weight on a damped spring, about 100 mm from end to end at 9 m/s. It goes back as the horse breathes out, hardest as the forefeet land | Young and others, *J. Exp. Biol.* 166 (1992). They worked the 100 mm out; it was not measured |
+| Its fall | Not told to it: the spring alone has it falling as the forefeet land, which is what that paper worked out for real horses | the same |
+| The ribs | Out and in on each side by 40 and 47 mm (10th and 16th ribs) at a walk, 33 and 34 at a trot. One side goes out as the other goes in. At the canter and gallop, 25 to 35 and 23 to 46 mm on the leading side, and more on the other | *Equine and Comparative Exercise Physiology*, "Thoracic geometry changes during equine locomotion" |
+| The rump and thigh | The gluteal pulls from just before its hoof lands to about when it lifts; the biceps of the thigh starts sooner | ten horses at the canter, *Animals* 13 (2023) 1755 |
+| Shoulder, triceps, hamstring | The part of the stride each works in, in words only | seven Thoroughbreds, PMC10218737 |
+
+The markings of the muscles now travel with the shoulder, elbow and stifle, deepen as the muscle pulls, and show strands that a resting horse does not. After a hoof strikes, the flesh above it shakes for a quarter of a second. Each trooper has its own belly: Parson and Duchess hang low, Tinder is tucked up.
+
+**Supposed:** the spring's own rate (2.1 a second); that the outline shows four fifths of the gut's movement, which moves the flank 56 mm at 9 m/s; how far a muscle swells (5% to 30% of its width, and a third more in relief); that the swelling comes a twentieth of a stride after the nerve's signal; the shaking; how much further the ribs go on the side that does not lead; and that timings from the canter hold at other gaits, stretched to how long the foot is down.
+
+![Major standing, Magpie at the trot](images/waler-skin.jpg)
+
+**Under the skin.** Some thirty muscles are drawn as rounded bodies that lie together under a skin that does not follow the folds to the bottom. They were grooves before, and looked like seams in a cover. Their places are by eye.
+
+**Set beside real horses.** On 25 December the pictures were compared, by eye, with photographs and a film on Wikimedia Commons: a black Ukrainian Riding Horse at the trot, a chestnut in a paddock, and lean bay mares at a trough, filmed by the US Forest Service in desert light. Four things were wrong and were changed: the back dipped too far between withers and croup; the thigh was cut into strips where a real one is a single mass; the hip was a knob and is a ridge with a hollow before it; and the coat was one brown where a bay goes golden at the flank and shines in bands. Nothing was copied from them, and nothing was measured on them.
+
+`horse_soft WHO MMS` prints the belly line and the pulls through a stride.
+
+## Hair
+
+![Manes and tails, still and streaming](images/waler-hair.jpg)
+
+A few hundred guide hairs are each bent, joint by joint, by weight and wind, and pushed out wherever they meet the horse. Thousands more are grown between them and drawn together into locks. Whether real hair bends this much was judged by eye.
+
+## On film
+
+`Mob.shutter` says how long the film is open. Every corner of a horse is then carried to where its own bone will have taken it, and the picture is smeared by that much, as the ground is by the speed. The method is from memory of McGuire and others (2012), and nothing checks the blur against a camera.
+
+**Beside two grazing bays.** Later on 25 December the horses were set beside two photographs on Wikimedia Commons, *BayMare.jpg* and *Horses, Castlewellan Road, Clough, May 2010 (01).JPG*, again by eye. A grazing horse stands with its forelegs apart, and reaches forward with its neck; ours stood square, with its neck too steep. A coat's shine is broken up and mostly in the coat's own colour; ours was a pale patch with an edge. The stifle runs into the flank without a knob, and there is no dent before the hip. All four were changed, and every build was fitted to its measurements again. The muzzle still stops about a hand above the ground, at the height of the grass, and the neck is straighter than a real one.
+
+**Muscles that do the moving.** Until 25 December a standing horse's muscles never pulled, whatever its head did, the neck had none that worked, and at the paces a whole shoulder or thigh tightened at once. Now the neck is raised by the muscles over it, lowered with those under it, and bent by those on the side it turns to. They begin before the head moves, and go slack when it hangs to graze. On the shoulder and quarters each muscle pulls in its own part of the stride, bunches along its own length, and shows its strands. The times at the paces are the published ones above; how a neck's muscles share the work, how far flesh bunches and how much of it shows are supposed. The bones are still placed first, and the muscles worked out from where they are about to go: this is not a simulation of force.
+
+**Legs that went into the body.** Until 25 December the folded foreleg rose through the chest at every gait: at the trot a quarter of Magpie's forearm was inside her, and at the gallop over a third of Bullet's, with his gaskin a quarter in the belly. The elbow may now rise no more than 62 mm as the leg swings, and the knee folds further instead; the stifle and hock pass round the belly. Those limits are supposed, not measured. No forearm or gaskin of the twelve now enters the barrel in sixteen moments of the walk, trot, canter or gallop, going by the middle of the limb. `programs/horse_joints.cap` lists where the joints go.
+
+## Checks
+
+`programs/horse_checks.cap`: 137 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+
+They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
+
+## The line at Beersheba
+
+![Riderless Walers in line at the gallop](images/waler-line.jpg)
+
+`programs/horse_line.cap` draws eight of the troop in line.
+
+| | |
+|---|---|
+| Five yards from horse to horse | historynet.com; City of Parramatta says 5 metres |
+| Three lines, 300 yards apart; about 800 men | historynet.com. Not drawn yet: one line only |
+| 4.30 pm, 31 October 1917 | 12th Light Horse Regiment's report, Australian War Memorial |
+| Sun 4 degrees up, bearing 251 | Worked out for 31.24 N 34.79 E, taking clocks as two hours ahead of Greenwich |
+| Riding north-west | The attack came from the south-east (Australian War Memorial) |
+| 11 m/s | Supposed. No recorded speed was found |
+| Bare level ground, thin cloud | Supposed |
+
+## Known faults
+
+- It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
+- The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
+- Horses do not change gait, turn a corner, take a step to a new place, stumble or tire, and at the gallop do not steer round one another. The ground is level.
+- To graze, a horse sets one forefoot forward and the other back, which lets its shoulders down, and bends its neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
+- Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
+- A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
+- Native x86-64 only. The C back end and the repository's full suite were not run.
+
+## Sources
+
+Read on 24 December 2026, some through search extracts and page summaries.
+
+- Strides a second: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.
+- Growth: ker.com (Kentucky Equine Research) and horses.extension.org. Height at birth is supposed.
+- Girth, length and weight of 62 Arabians and 138 draught horses: extension.umn.edu.
+- Bone lengths, joint angles, body: 50 Arabian and 50 Thoroughbred racehorses, dergipark.org.tr article 3277545.
+- Elbow and breastbone heights, widths, girths of the leg: 17 sport horses, *R. Bras. Zootec.*, scielo.br. Leg girths: 168 Arabians, revistas.usp.br/bjvras article 223460.
+- Bodies and heads: 48 horses, *Arch. Anim. Breed.* 68 (2025) 253. Bones: 35 horses, PMC4019204.
+- Foals: warmbloods at one week, Virginia Tech thesis, vtechworks.lib.vt.edu.
+- Breed heights and weights: beside each breed in `lib/animal/breed.cap`.
+- Hair: Cabral and Leedom (1993); Kajiya and Kay (1989).
+- Behaviour: rspca.org.uk, *Understanding your horse's body language*; ethograms in *BMC Zool.* 7 (2022), s40850-022-00130-z, and *Animals* 11 (2021) 3214.
+- Belly, ribs and muscles at work: beside each in the table above, and in `lib/animal/soft.cap`. Read on 25 December, two of the papers only as abstracts or extracts.
+- Depth of the head: 12 horses, *Animals* 10 (2020) 1002, PMC7341236.

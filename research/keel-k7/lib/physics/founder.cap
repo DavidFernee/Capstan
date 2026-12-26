@@ -1,0 +1,105 @@
+// Keel library: physics/founder. A ship with holes in her: how the water comes in, how she lies as it does, and how she goes.
+//
+//   Hulk h=hulk(form,top,beam_gyration,gm);        from the same table of breadths she is drawn with
+//   h.opens(x,y,z,area);                           a hole or a port, square millimetres
+//   h.step();                                      a quarter of a second: read h.sunk(), h.lean(), h.trim(), h.water
+//
+// Nothing is scripted. Her outside is cut into some two thousand blocks. Those under water push up; what has come in weighs down, and lies
+// level inside her wherever she leans, which is what robs a flooded ship of her stability. Water goes through each opening by the depth of
+// it below the sea, less the depth of it below the water inside: q = 0.6 A sqrt(2 g h). There are no bulkheads: a wooden ship had none
+// that held water. She has decks, though, and they do hold it for a time. Each space between decks has its own water, at its own level, and it goes from
+// one to the next only by the hatchways. So what comes in at the ports lies high in her and as wide as she is, runs to whichever side is lower, and
+// takes her over: it is how Mary Rose went, and Royal George. She sinks when timber, stores and what air space is left weigh more than the sea they push aside.
+// Her masts and yards are timber too, and hold her up a little when they come down on the water. Guns on the high side break loose and go to the low.
+// Assumed: how much of each part of her water can fill, her metacentric height, her gyration, damping, how much of a hatchway is open, when a gun
+// breaks loose, and that no air is trapped.
+export const int BLOCKS_X=20;export const int BLOCKS_Z=6;export const int LAYER=600;
+// How much of her water can fill, thousandths: the rest is oak, iron, ballast and stores. Her timber and what she carries come to some 2,000 m3.
+export const int FILLS_LOW=650;export const int FILLS_HIGH=800;
+export const int TICKS=4;                       // steps to a second
+export const int SEA_DENSITY=1025;              // grams a litre
+export const int BREAKS=470000;                  // the sine of the angle at which guns tear out their breechings: some 28 degrees
+export const int GUN_ROOM=8000;                   // how far across her one then goes, mm
+export struct Hulk {
+    List<int> x;List<int> y;List<int> z;List<int> litres;List<int> fills;    // the blocks: middle, size, and how much of each water can fill, thousandths
+    List<int> room;List<int> deck;List<int> held;List<int> stands;List<int> hatch;List<int> sent;   // which space each block is in; where one space ends and the next begins, mm; water in each, kg; where it stands, micrometres in the world; hatchways: x, z, area, deck; what goes down each now
+    List<int> room_full;List<int> room_face;                                  // kilograms each can take; how broad it is, thousandths of a square metre
+    int wind;                                                                 // the push of the wind on her canvas, tonne metres, masts to port positive
+    int guns;int broke;                                                       // kilograms of guns that could cross her; how far across they are, 1024 all the way
+    List<int> hole;List<int> flow;                                            // openings: x, y, z, area; and what each passes now, litres a second
+    int weight;int gx;int gy;int gyre;                                        // kilograms; centre of gravity; radius of gyration in roll
+    int time;int s;int vs;int roll;int vr;int pitch;int vp;                   // steps; micrometres and a second; millionths of a radian and a second
+    int water;int level;int lifts;                                            // kilograms aboard; where it stands, micrometres in the world; what the sea holds up now, kg
+    int swell;int sea;int pumps;int floor;int keel;int long2;                                              // mm; millionths of a radian a second a second, the push of the sea that keeps her rolling; litres a second got out by pumping; depth of the sea, and of her keel, mm
+
+    void opens(int x,int y,int z,int area){self.hole.push(x);self.hole.push(y);self.hole.push(z);self.hole.push(area);self.flow.push(0);}
+    // A deck with hatchways down through it. Give them from the lowest up, before any opening.
+    void decked(int y){self.deck.push(y);self.held.push(0);self.stands.push(-7000000);for(int i=0;i<self.y.len();i+=1){if(self.y[i]>y&&self.fills[i]>0){self.room[i]=self.deck.len();}}}
+    void hatchway(int x,int z,int area,int deck){self.hatch.push(x);self.hatch.push(z);self.hatch.push(area);self.hatch.push(deck);self.sent.push(0);}
+    // Timber above her deck that is only wetted if she goes over.
+    void spar(int x,int y,int z,int litres){self.x.push(x);self.y.push(y);self.z.push(z);self.litres.push(litres);self.fills.push(0);self.room.push(0);}
+    int room_of(int y){int c=0;for(int i=0;i<self.deck.len();i+=1){if(y>self.deck[i]){c=i+1;}}return c;}
+    int sunk(){return self.s/1000;}                                           // mm, up positive
+    int lean(){return self.roll*573/10000;}                                   // thousandths of a degree, masts to port positive
+    int trim(){return self.pitch*573/10000;}                                  // stern up positive
+    void step(){
+        self.time+=1;int sr=sine_of(self.roll);int cr=cosine_of(self.roll);int sp=sine_of(self.pitch);int cp=cosine_of(self.pitch);int s0=self.s/1000;
+        int up=0;int upx=0;int upz=0;int inx=0;int inz=0;int n=self.x.len();int c_=self.held.len();List<int> in_=new List<int>(c_,0);List<int> ix=new List<int>(c_,0);List<int> iz=new List<int>(c_,0);List<int> face=new List<int>(c_,0);
+        for(int i=0;i<n;i+=1){
+            int bx=self.x[i];int by=self.y[i];int bz=self.z[i];int v=self.litres[i];int wy=s0+(by*cr-bz*sr)/1000000*cp/1000000+bx*sp/1000000;int wz=(bz*cr+by*sr)/1000000;
+            int f=m_clamp((LAYER/2-wy)*1024/LAYER,0,1024);if(f>0){int b=v*f/1024;up+=b;upx+=b*bx/1000;upz+=b*wz/1000;}
+            int q=self.room[i];if(self.held[q]>0&&self.fills[i]>0){int g=m_clamp((self.stands[q]/1000+LAYER/2-wy)*1024/LAYER,0,1024);if(g>0){int w=v*self.fills[i]/1000*g/1024;in_[q]=in_[q]+w;ix[q]=ix[q]+w*bx/1000;iz[q]=iz[q]+w*wz/1000;if(g<1024){face[q]=face[q]+v*self.fills[i]/LAYER;}}}   // face: square metres a thousandfold, near enough, of water surface inside
+        }
+        // The water in each space finds its level there, and is counted where it lies.
+        self.water=0;for(int q=0;q<c_;q+=1){int litres=self.held[q]*1000/SEA_DENSITY;self.water+=self.held[q];if(self.held[q]<=0){self.stands[q]=(s0+self.under(q)*cp/1000000)*1000;continue;}
+            int gap=m_clamp((litres-in_[q])*1000/m_max(face[q],m_max(self.room_face[q]/6,20000))*1000,-400000,400000);self.stands[q]=self.stands[q]+gap;if(q==0){self.stands[q]=m_min(self.stands[q],m_max(0,s0*1000+9000000));}
+            int still=1000;if(in_[q]>0){still=m_clamp(litres*1000/in_[q],0,3000);}inx+=ix[q]*still/1000;inz+=iz[q]*still/1000;}
+        self.level=self.stands[0];
+        int mass=self.weight+self.water;self.lifts=up*SEA_DENSITY/1000;int net=self.lifts-mass;                                   // kg
+        int acc=net*9810/((self.weight*18/10+self.water)/1000)-self.vs/2;                                                          // micrometres a second a second
+        // Heeling: the lift of the sea against the weight of ship and water, both where they now are.
+        int gz=self.gy*sr/1000000;int side=1;if(self.roll<0){side=-1;}if(m_abs(sr)>BREAKS){self.broke=m_min(self.broke+1024/(3*TICKS),1024);}
+        int turn_=(self.weight/1000*gz-upz*SEA_DENSITY/1000+inz*SEA_DENSITY/1000+side*self.guns/1000*self.broke/1024*GUN_ROOM/1000*cr/1000+self.wind*1000*(cr/1000)/1000*(cr/1000)/1000);                                      // kg m
+        int inert=self.weight/1000*self.gyre/1000*self.gyre/1000*12/10+self.water/1000*22;                                          // tonne m2
+        int push=self.sea*near_wave(self.time)/16384;int ar=turn_*9810/m_max(inert,1)+push-self.vr*(100+self.water/20000)/1000;
+        int tip=upx*SEA_DENSITY/1000-(self.weight/1000*self.gx)-inx*SEA_DENSITY/1000;int inertp=(self.weight/1000*18/10+self.water/1000)*self.long2;int ap=tip*9810/m_max(inertp,1)-self.vp*8/10;
+        self.vs+=acc/TICKS;self.vr+=ar/TICKS;self.vp+=ap/TICKS;self.s+=self.vs/TICKS;self.roll=m_clamp(self.roll+self.vr/TICKS,-1750000,1750000);self.pitch=m_clamp(self.pitch+self.vp/TICKS,-1200000,1200000);
+        if(self.s/1000<self.keel-self.floor){self.s=(self.keel-self.floor)*1000;self.vs=0;self.vr=self.vr*8/10;self.vp=self.vp*8/10;}      // on the bottom
+        // In at every opening that is under, and out again wherever it stands higher inside.
+        List<int> got=new List<int>(c_,0);for(int i=0;i<self.flow.len();i+=1){
+            int hx=self.hole[i*4];int hy=self.hole[i*4+1];int hz=self.hole[i*4+2];int q=self.room_of(hy);int wy=s0+(hy*cr-hz*sr)/1000000*cp/1000000+hx*sp/1000000;int sea_=self.swell*m_sin(self.time*4096/(TICKS*5)+hx/9+sign_z(hz)*700)/16384;
+            int out_=m_max(sea_-wy,0);int inside=0;if(self.held[q]>0){inside=m_max(self.stands[q]/1000-wy,0);}self.flow[i]=passes(self.hole[i*4+3],out_-inside);got[q]=got[q]+self.flow[i];}
+        // Down the hatchways, or up them once the space below is full.
+        for(int i=0;i<self.sent.len();i+=1){
+            int d=self.hatch[i*4+3];int hy=self.deck[d];int hz=self.hatch[i*4+1];int wy=s0+(hy*cr-hz*sr)/1000000*cp/1000000+self.hatch[i*4]*sp/1000000;int over=0;int below=0;
+            if(self.held[d+1]>0){over=m_max(self.stands[d+1]/1000-wy,0);}if(self.held[d]>0){below=m_max(self.stands[d]/1000-wy,0);}int f=passes(self.hatch[i*4+2],over-below);f=m_clamp(f,-self.held[d]/2,self.held[d+1]/2);self.sent[i]=f;got[d]=got[d]+f;got[d+1]=got[d+1]-f;}
+        got[0]=got[0]-m_min(self.pumps,self.held[0]/250);for(int q=0;q<c_;q+=1){self.held[q]=m_clamp(self.held[q]+got[q]*SEA_DENSITY/1000/TICKS,0,self.room_full[q]);}
+    }
+    // The lowest point of a space.
+    int under(int q){if(q==0){return self.keel*-1;}return self.deck[q-1];}
+    // Once all her decks are given: how much each space holds, and how wide it is.
+    void counted(){self.room_full=new List<int>(self.held.len(),0);self.room_face=new List<int>(self.held.len(),0);for(int i=0;i<self.y.len();i+=1){int q=self.room[i];int v=self.litres[i]*self.fills[i]/1000;self.room_full[q]=self.room_full[q]+v*SEA_DENSITY/1000;self.room_face[q]=self.room_face[q]+v/3;}}
+}
+// Litres a second by an opening of so many square millimetres, under so many millimetres of head: in, or out if it is less than nothing.
+int passes(int area,int head){if(head==0){return 0;}int q=area*6/10*m_isqrt(19620*m_abs(head))/1000000;if(head<0){return -q;}return q;}
+int sign_z(int z){if(z<0){return -1;}return 1;}
+int near_wave(int t){return m_sin(t*4096/(TICKS*19/2));}
+// Of millionths of a radian, in millionths: a series, good to a thousandth at right angles.
+export int sine_of(int a){int q=a*a/1000000;int c=a*q/1000000;int d=c*q/1000000;int e=d*q/1000000;return a-c/6+d/120-e/5040;}
+export int cosine_of(int a){int q=a*a/1000000;int c=q*q/1000000;int d=c*q/1000000;return 1000000-q/2+c/24-d/720;}
+// top: how high her side keeps the sea out, apart from its openings. gm: metacentric height, mm; it fixes how high her weight is.
+export Hulk hulk(FirstRate f,int top,int gyre,int gm){return hulk_part(f,top,gyre,gm,-29000,31000,200);}
+// Part of a ship, from one place along her to another, if she has come in two. long2: the square of her radius of gyration end to end, m2.
+export Hulk hulk_part(FirstRate f,int top,int gyre,int gm,int from,int to,int long2){
+    Hulk h=new Hulk{x:new List<int>(),y:new List<int>(),z:new List<int>(),litres:new List<int>(),fills:new List<int>(),hole:new List<int>(),flow:new List<int>(),room:new List<int>(),deck:new List<int>(),held:new List<int>(1,0),stands:new List<int>(1,-7000000),hatch:new List<int>(),sent:new List<int>(),room_full:new List<int>(),room_face:new List<int>(),wind:0,guns:0,broke:0,weight:0,gx:0,gy:0,gyre:gyre,time:0,s:0,vs:0,roll:0,vr:0,pitch:0,vp:0,water:0,level:0,lifts:0,swell:0,sea:0,pumps:0,floor:1000000,long2:long2,keel:-f.level[f.level.len()-1]};
+    int bottom=f.level[f.level.len()-1];int rows=(top-bottom)/LAYER;int dx=(to-from)/BLOCKS_X;int inertia=0;
+    for(int i=0;i<BLOCKS_X;i+=1){int x=from+dx*(2*i+1)/2;
+        for(int j=0;j<rows;j+=1){int y=bottom+LAYER*(2*j+1)/2;int b=side_out(f,x,y);if(b<150){continue;}
+            for(int k=0;k<BLOCKS_Z;k+=1){int z=b*(2*k+1-BLOCKS_Z)/BLOCKS_Z;h.x.push(x);h.y.push(y);h.z.push(z);h.litres.push(dx/100*(LAYER/100)*(2*b/BLOCKS_Z)/100);int fills=FILLS_LOW;if(y>1000){fills=FILLS_HIGH;}h.fills.push(fills);h.room.push(0);}}
+        int w=side_out(f,x,0)/100;inertia+=w*w*w/1000*2/3*(dx/1000);}                                                 // m4 of the waterplane
+    // Her weight is what she floats at; it lies under her middle, and as high as her stability says.
+    int up=0;int mx=0;int my=0;for(int i=0;i<h.x.len();i+=1){int a=m_clamp((LAYER/2-h.y[i])*1024/LAYER,0,1024);int v=h.litres[i]*a/1024;up+=v;mx+=v*h.x[i];my+=v*m_min(h.y[i],0);}
+    h.weight=up*SEA_DENSITY/1000;h.gx=mx/m_max(up,1);h.gy=my/m_max(up,1)+inertia*1000/m_max(up/1000,1)-gm;h.counted();return h;
+}
+// Half her breadth at x and a height above the water, not above the sheer; nought before her stem and abaft her post.
+int side_out(FirstRate f,int x,int y){int h=y;for(int i=0;i<3;i+=1){h+=y-fr_y(x,h);}int a=fr_curve(f,f.stem,h);int b=fr_curve(f,f.post,h);if(x<=a||x>=b){return 0;}return m_abs(fr_side(f,x,h,1,0).z);}

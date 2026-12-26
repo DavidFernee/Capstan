@@ -1,0 +1,16 @@
+// The F-35A lighting her afterburner, a frame at a time, as seen from the ground through a long lens in the last of the sun.
+//   burner_film FIRST LAST STEP SAMPLES ACROSS        writes f0000.png ...   FIRST and LAST in hundredths of a second; she lights at half a second
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// How hard it burns: a cough as it catches, then up by stages. By eye.
+int burning_at(int t){if(t<50){return 0;}if(t<58){return (t-50)*70;}if(t<66){return 560-(t-58)*30;}return m_min(320+(t-66)*680/90,1000);}
+int main(){
+    List<Tainted> a=args(5,6,40);if(a.len()<5){return 2;}int from=number_(a[0],2000);int last=number_(a[1],2000);int by=number_(a[2],2000);int n=number_(a[3],256);int wide=number_(a[4],1360);if(from<0||last<from||by<1||n<1||wide<340){return 2;}
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
+        Airframe f=built(0);f.kindle(1000);int high=420000;P3 at_=p3(0,high,0);int u=f.length;int pitch=230;int roll=330;
+        Sea w=sea(700,900);List<Soup> parts=f.attitude(pitch,roll,0,at_);if(let s=scene(parts)){Heaven sky=heaven(p_unit(p3(9000,2900,12500)),170,300);Eye y=aloft(s,f.coat,sky,w);y.embers=0;y.grain=36;y.brief=m_max(n/8,4);int tall=wide*768/1360/8*8;int ex=0;
+            for(int t=from;t<=last;t+=by){int t0=clock_now_ms(c);int power=burning_at(t);y.embers=power;y.past=t*900;y.flames=f.flames(pitch,roll,0,at_,power,t,w);
+                // Somebody on the ground turns to follow her as she goes by, and not quite steadily.
+                P3 e=p3(u*(4300+t*6)/1000,high-u*150/100,u*(4700-t*2)/1000);P3 to=p3(u*8/100+m_cos(t*17)/170+m_cos(t*41+900)/400,high+m_sin(t*13)/200+m_cos(t*47)/500,0);Lens q=lens(e,to,122,wide,tall);if(ex==0){List<Flame> lit=y.flames;y.flames=new List<Flame>();ex=y.meter(lens(p3(u*47/10,high-u*150/100,u*43/10),to,158,wide,tall))*78/100;y.flames=lit;}
+                Pixmap p=y.develop(q,halo(clean(calmed(y.gather(q,n,0,tall),wide),y.guide,wide),wide,m_max(1700000/ex,1)),ex,0);bool ok=false;if(let name=validate_name($"f{t/1000}{t/100%10}{t/10%10}{t%10}.png")){ok=png_write(dir,name,p);}if(!ok){return 4;}println($"{t}: burning {power}, {clock_now_ms(c)-t0} ms");}}else{println("no scene");return 3;}}}
+    return 0;
+}

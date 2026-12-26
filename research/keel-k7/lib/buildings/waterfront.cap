@@ -42,7 +42,7 @@ export void wharf(Port p,int a,int b,int top,bool timber,bool paved){
         else if(c==1){quad(p.deck,0,TIMBER,0x453F37,e,f,g,j,0,0,9,len);}
         else if(c==2&&timber){quad(p.deck,0,DECKING,0x8C7B62,e,f,g,j,0,0,9,9);}
         else if(c<5){quad(p.quay,0,MASONRY,0x99958A,e,f,g,j,0,0,9,9);}
-        else if(paved){quad(p.quay,0,MASONRY,0x8D897E,e,f,g,j,0,0,9,9);}else{quad(p.quay,0,GRASS,0x5B6B33,e,f,g,j,0,0,9,9);}
+        else if(paved){int tone=0x6E6C67;if(top<2300&&i%3==1){quad(p.quay,0,GRASS,0x5B6B33,e,f,g,j,0,0,9,9);continue;}quad(p.quay,0,MASONRY,tone,e,f,g,j,0,0,9,9);}else{quad(p.quay,0,GRASS,0x5B6B33,e,f,g,j,0,0,9,9);}
     }}
 }
 // Bollards, lamps and fender piles along a wharf face, metres e n to e n.
@@ -66,10 +66,15 @@ export void pontoon(Port p,P3 a,P3 b,int w){
 // ---- the working port along the river ----
 // Generic: box stacks, a ship, sheds, silos. No liveries or company marks.
 export int box_rgb(int k){int r=k%11;if(r==0){return 0x7A2A20;}if(r==1){return 0x24476B;}if(r==2){return 0x8C8F8E;}if(r==3){return 0x2F5E46;}if(r==4){return 0xA65A22;}if(r==5){return 0x6E2234;}if(r==6){return 0xB0ABA0;}if(r==7){return 0x1F3350;}if(r==8){return 0x8A7430;}if(r==9){return 0x51606A;}return 0x9A3B2A;}
+// A forty-foot box as it is seen in a stack: five faces of the CONTAINER material.
+export void box_of(Soup s,P3 c,int cs,int sn,int rgb){
+    P3 a=turn(c,-6050,0,-1219,cs,sn);P3 b=turn(c,6050,0,-1219,cs,sn);P3 d=turn(c,6050,0,1219,cs,sn);P3 e=turn(c,-6050,0,1219,cs,sn);P3 f=p_add(a,0,2560,0);P3 g=p_add(b,0,2560,0);P3 i=p_add(d,0,2560,0);P3 j=p_add(e,0,2560,0);
+    quad(s,0,CONTAINER,rgb,b,a,f,g,0,0,1219,259);quad(s,0,CONTAINER,rgb,e,d,i,j,0,0,1219,259);quad(s,0,CONTAINER,rgb,a,e,j,f,20000,0,20244,259);quad(s,0,CONTAINER,rgb,d,b,g,i,20000,0,20244,259);quad(s,0,CONTAINER,rgb,f,j,i,g,0,30000,1219,30244);
+}
 export void stack(Port p,int e,int n,int turn_,int rows,int bays,int high,int seed){
     int cs=m_cos(turn_);int sn=m_sin(turn_);P3 o=spot(e,n,2550);
     for(int i=0;i<bays;i+=1){for(int j=0;j<rows;j+=1){int h=high-dice(seed+i,j)*3/1024;if(dice(seed+i/3,j/4+50)<130){h=0;}
-        for(int k=0;k<h;k+=1){block(p.build,box_rgb(dice(seed+i*7+k,j)),box_rgb(dice(seed+i*7+k,j)),9,turn(o,i*12700,k*2600,j*2750,cs,sn),6050,2560,1210,cs,sn);}}}
+        for(int k=0;k<h;k+=1){box_of(p.build,turn(o,i*12700,k*2600,j*2750,cs,sn),cs,sn,box_rgb(dice(seed+i*7+k,j)));}}}
 }
 // A timber pier: piles, crossheads, stringers, planked deck and kerb. a to b, half width w.
 export void timber_pier(Port p,P3 a,P3 b,int w,int top){
@@ -77,7 +82,9 @@ export void timber_pier(Port p,P3 a,P3 b,int w,int top){
     P3 a1=p_add(a,q.x*w/16384,top-a.y,q.z*w/16384);P3 a2=p_add(a,-q.x*w/16384,top-a.y,-q.z*w/16384);P3 b1=p_add(b,q.x*w/16384,top-b.y,q.z*w/16384);P3 b2=p_add(b,-q.x*w/16384,top-b.y,-q.z*w/16384);
     quad(p.deck,0,DECKING,0x8C7B62,a1,b1,b2,a2,0,0,9,9);
     for(int k=-1;k<=1;k+=2){P3 e=a1;P3 f=b1;if(k<0){e=a2;f=b2;}quad(p.deck,0,TIMBER,0x3E3932,e,f,p_add(f,0,-420,0),p_add(e,0,-420,0),0,0,9,60000);
-        P3 i=p_add(e,-k*q.x*150/16384,130,-k*q.z*150/16384);P3 j=p_add(f,-k*q.x*150/16384,130,-k*q.z*150/16384);List<P3> path=new List<P3>();path.push(i);path.push(j);sweep(p.deck,TIMBER,0x4B463E,path,120,110);}
+        P3 i=p_add(e,-k*q.x*150/16384,130,-k*q.z*150/16384);P3 j=p_add(f,-k*q.x*150/16384,130,-k*q.z*150/16384);
+        // The kerb: squared baulks five or six metres long, butted, no two weathered alike.
+        int m=m_max(m_len(p_sub(j,i))/5600,1);for(int c=0;c<m;c+=1){P3 s0=p_mix(i,j,c,m);P3 s1=p_mix(i,j,c+1,m);List<P3> path=new List<P3>();path.push(p_add(s0,u.x*7/16384,dice(c,k+31)*9/1023,u.z*7/16384));path.push(p_add(s1,-u.x*7/16384,dice(c,k+61)*9/1023,-u.z*7/16384));sweep(p.deck,PLANK,shade_by(0x6A655C,80+dice(c,k+91)*40/1023),path,120,110);}}
     for(int i=0;i<=n;i+=1){P3 c=p_mix(a,b,i,n);
         for(int k=-1;k<=1;k+=1){int z=k*(w-250);P3 e=p_add(c,q.x*z/16384,0,q.z*z/16384);tube(p.deck,TIMBER,0x3B3027,p3(e.x,-4500,e.z),p3(e.x,top-60,e.z),190,180,10,false);}
         P3 e=p_add(c,q.x*(w+100)/16384,0,q.z*(w+100)/16384);P3 f=p_add(c,-q.x*(w+100)/16384,0,-q.z*(w+100)/16384);tube(p.deck,TIMBER,0x4A3C2E,p3(e.x,top-620,e.z),p3(f.x,top-620,f.z),170,170,6,true);
@@ -86,8 +93,8 @@ export void timber_pier(Port p,P3 a,P3 b,int w,int top){
     }
 }
 
-// A parked car: body, glasshouse and roof. Generic.
-export void car(Soup s,P3 c,int cs,int sn,int rgb){
+// A parked car as it looks across a river: body, glasshouse and roof. Generic.
+export void car_far(Soup s,P3 c,int cs,int sn,int rgb){
     block(s,rgb,rgb,METAL,p_add(c,0,260,0),2200,620,880,cs,sn);block(s,0x14181A,rgb,GLASS,p_add(c,-150*cs/16384,880,-150*sn/16384),1250,520,760,cs,sn);
 }
 export int car_rgb(int k){int r=k%9;if(r<3){return 0xD9DAD8;}if(r<5){return 0x2A2D30;}if(r==5){return 0x8E9498;}if(r==6){return 0x7A1E1C;}if(r==7){return 0x24405E;}return 0x5E6468;}

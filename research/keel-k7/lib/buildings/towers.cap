@@ -1,0 +1,55 @@
+// Keel library: buildings/towers. Tall buildings with a shape of their own: notched, rounded and stepped shafts, fins, plant floors, crowns.
+// A place on a plan with eight kinds of outline between a square and a round, i of n: round 0 is square, 1000 an ellipse.
+P3 on_plan(P3 c,int hx,int hz,int round,int i,int n,int up,int cs,int sn){
+    int a=i*4096/n+256;int x=m_cos(a);int z=m_sin(a);int k=16384*16384/m_max(m_max(m_abs(x),m_abs(z)),1);int f=k+(16384-k)*round/1000;return turn(c,x*(f/64)/256*(hx/8)/2048,up,z*(f/64)/256*(hz/8)/2048,cs,sn);
+}
+// A shaft of any such outline, or a slice of one.
+export void shaft(Soup s,int mat,int rgb,int roof,P3 c,int hx,int hz,int round,int y0,int y1,int cs,int sn){
+    int n=8;if(round>0){n=20;}int g=0;if(round>300){g=group(s);}
+    for(int i=0;i<n;i+=1){P3 a=on_plan(c,hx,hz,round,i,n,y0,cs,sn);P3 b=on_plan(c,hx,hz,round,i+1,n,y0,cs,sn);P3 e=p_add(a,0,y1-y0,0);P3 f=p_add(b,0,y1-y0,0);quad(s,g,mat,rgb,b,a,e,f,0,0,9,9);tri(s,0,MASONRY,roof,p_add(c,0,y1,0),0,0,f,0,0,e,0,0);}
+}
+// Upright fins along the faces of a square shaft, so far apart.
+export void fins(Soup s,int rgb,P3 c,int hx,int hz,int y0,int y1,int apart,int deep,int cs,int sn){
+    for(int k=0;k<2;k+=1){int along_=hx;int off=hz;if(k==1){along_=hz;off=hx;}int n=m_max(along_*2/apart,1);for(int i=0;i<=n;i+=1){int d=-along_+2*along_*i/n;for(int q=-1;q<=1;q+=2){P3 p=turn(c,d,y0,q*(off+deep/2),cs,sn);int wx=140;int wz=deep/2+60;if(k==1){p=turn(c,q*(off+deep/2),y0,d,cs,sn);wx=deep/2+60;wz=140;}block(s,rgb,rgb,MASONRY,p,wx,y1-y0,wz,cs,sn);}}}
+}
+// An ordinary tall building, made up from its number: a podium, a notched, rounded or stepped shaft, floors of plant, and a crown.
+export void high_rise(Soup s,P3 c,int hx,int hz,int h,int wall,int k,int cs,int sn){
+    int trim=shade_by(wall,128);int dark=0x33393D;int kind=k%5;int plant=h*38/100;int apart=5200;int step=3200;if(h<175000){apart=11000;step=9600;}
+    block(s,0x8A8B86,0x6E706E,MASONRY,c,hx*135/100,14000,hz*135/100,cs,sn);block(s,0x26323A,0x26323A,GLASS,p_add(c,0,900,0),hx*135/100+350,4300,hz*135/100+350,cs,sn);
+    if(kind==0){ // notched corners, with fins
+        block(s,wall,0x6C6E6C,FACADE,c,hx,h*95/100,hz*74/100,cs,sn);block(s,wall,0x6C6E6C,FACADE,c,hx*76/100,h*97/100,hz,cs,sn);fins(s,trim,c,hx*74/100,hz,14000,h*97/100,apart,700,cs,sn);
+    }else if(kind==1){ // rounded, floors run out as edges
+        shaft(s,FACADE,wall,0x6C6E6C,c,hx,hz,620,0,h*96/100,cs,sn);for(int y=20000;y<h*95/100;y+=step*2){shaft(s,MASONRY,trim,trim,c,hx+700,hz+700,620,y,y+420,cs,sn);}
+    }else if(kind==2){ // stepped back twice
+        block(s,wall,0x6C6E6C,FACADE,c,hx,h*62/100,hz,cs,sn);block(s,wall,0x6C6E6C,FACADE,turn(c,-hx*12/100,0,0,cs,sn),hx*86/100,h*84/100,hz*88/100,cs,sn);block(s,wall,0x6C6E6C,FACADE,turn(c,-hx*20/100,0,0,cs,sn),hx*68/100,h*97/100,hz*70/100,cs,sn);fins(s,trim,turn(c,-hx*20/100,0,0,cs,sn),hx*68/100,hz*70/100,h*84/100,h*99/100,apart,500,cs,sn);
+    }else if(kind==3){ // two slabs that slide past each other
+        block(s,wall,0x6C6E6C,FACADE,turn(c,hx*16/100,0,-hz*48/100,cs,sn),hx*84/100,h*97/100,hz*52/100,cs,sn);block(s,shade_by(wall,84),0x6C6E6C,FACADE,turn(c,-hx*16/100,0,hz*48/100,cs,sn),hx*84/100,h*90/100,hz*52/100,cs,sn);block(s,trim,trim,MASONRY,p_add(c,0,0,0),900,h,hz*102/100,cs,sn);
+    }else{ // balconies the length of two faces
+        block(s,wall,0x6C6E6C,FACADE,c,hx,h*96/100,hz*88/100,cs,sn);for(int y=17500;y<h*95/100;y+=step){block(s,trim,trim,MASONRY,p_add(c,0,y,0),hx*93/100,300,hz,cs,sn);}block(s,shade_by(wall,80),0x6C6E6C,FACADE,c,hx*22/100,h*99/100,hz*104/100,cs,sn);
+    }
+    if(kind!=1&&h>90000){for(int j=1;j<2+k%2;j+=1){block(s,dark,dark,ROAD,p_add(c,0,plant*j,0),hx*1005/1000+100,3600,hz*1005/1000+100,cs,sn);}}
+    // The crown: a lift house, a screen, a mast.
+    block(s,0x5E6466,0x4A4C4C,MASONRY,p_add(c,0,h*95/100,0),hx*46/100,h*5/100+2600,hz*46/100,cs,sn);if(k%3==0){tube(s,METAL,0xB9BDBA,p_add(c,0,h,0),p_add(c,0,h+h/14,0),420,120,8,true);}
+}
+// Eureka Tower, Southbank. Published: 297.3 m, 91 floors; blue glass with white bands like the marks on a surveyor's staff; the top
+// ten floors behind gold; a red stripe. Its outline and the order of its bands are by eye.
+export void eureka(Soup s,P3 c,int cs,int sn){
+    int blue=0x2C4E78;int white=0xE4E6E4;int gold=0xD9A12E;int red=0xA8231C;int top=297300;int g0=254000;
+    block(s,0xB9BBB6,0x7A7C7A,MASONRY,c,31000,30000,26000,cs,sn);for(int y=5000;y<29000;y+=3400){block(s,0x23303A,0x23303A,GLASS,p_add(c,0,y,0),31350,1500,26350,cs,sn);}
+    // The shaft: a slab with a deeper middle, its corners cut back.
+    block(s,blue,0x6C6E6C,FACADE,c,20500,g0,13500,cs,sn);block(s,blue,0x6C6E6C,FACADE,c,14500,g0+6000,18500,cs,sn);block(s,shade_by(blue,84),0x6C6E6C,FACADE,turn(c,-6500,0,0,cs,sn),9000,g0-34000,20000,cs,sn);
+    for(int i=0;i<34;i+=1){int y=33000+i*6500;int w=20500*42/100;if(i%5==0){w=20900;}else if(i%5==2||i%5==3){w=20500*64/100;}for(int q=-1;q<=1;q+=2){block(s,white,white,MASONRY,turn(c,q*(20900-w),y,0,cs,sn),w,900,13900,cs,sn);}
+        if(i%5==0){block(s,white,white,MASONRY,p_add(c,0,y,0),14900,900,18900,cs,sn);}else{int z=18500*(35+i%5*12)/100;block(s,white,white,MASONRY,turn(c,3000,y,18900-z,cs,sn),11900,900,z,cs,sn);block(s,white,white,MASONRY,turn(c,3000,y,z-18900,cs,sn),11900,900,z,cs,sn);}}
+    // Gold above, a little drawn in, and the stripe down one side of it.
+    for(int f=0;f<10;f+=1){int y=g0+f*3300;block(s,gold,gold,BRASS,p_add(c,0,y,0),19800-f*110,2900,13000,cs,sn);block(s,gold,gold,BRASS,p_add(c,0,y+400,0),14000,2900,17900-f*90,cs,sn);block(s,0x8E6A20,0x8E6A20,METAL,p_add(c,0,y+2850,0),19300-f*110,500,12500,cs,sn);}
+    for(int q=-1;q<=1;q+=2){block(s,red,red,PAINT,turn(c,9500,g0-46000,q*18400,cs,sn),1500,84000,420,cs,sn);}
+    block(s,0x3E444A,0x4A4C4C,FACADE,p_add(c,0,g0+30000,0),11000,top-g0-30000,10500,cs,sn);block(s,gold,gold,BRASS,turn(c,-4000,g0+33000,0,cs,sn),6500,6800,14000,cs,sn);
+}
+// Australia 108, Southbank: 316.7 m, slender, with a gold star thrown out at two thirds of its height.
+export void starburst_tower(Soup s,P3 c,int cs,int sn){
+    int wall=0x46586A;int h=316700;shaft(s,FACADE,wall,0x6C6E6C,c,15200,15200,430,0,h*97/100,cs,sn);block(s,0x8A8B86,0x6E706E,MASONRY,c,24000,26000,22000,cs,sn);
+    for(int i=0;i<8;i+=1){P3 a=on_plan(c,15300,15300,430,i*5+2,40,26000,cs,sn);int t=angle_of(a.x-c.x,a.z-c.z);block(s,0xB9C0C4,0xB9C0C4,MASONRY,a,320,h*97/100-26000,900,m_cos(t),m_sin(t));}
+    int y=h*67/100;for(int f=0;f<3;f+=1){for(int i=0;i<10;i+=1){int a=i*4096/10;int b=(i+1)*4096/10;int r0=16200;int r1=16200;if(i%2==0){r0=22800-f*500;}else{r1=22800-f*500;}P3 p=p_add(c,r0*m_cos(a)/16384,y+f*4100,r0*m_sin(a)/16384);P3 q=p_add(c,r1*m_cos(b)/16384,y+f*4100,r1*m_sin(b)/16384);P3 u=p_add(p,0,3700,0);P3 v=p_add(q,0,3700,0);
+        quad(s,0,BRASS,0xD9A12E,q,p,u,v,0,0,9,9);tri(s,0,BRASS,0x9A7428,p_add(c,0,y+f*4100+3700,0),0,0,v,0,0,u,0,0);tri(s,0,BRASS,0x9A7428,p_add(c,0,y+f*4100,0),0,0,p,0,0,q,0,0);}}
+    shaft(s,FACADE,0x30363C,0x4A4C4C,c,10500,10500,430,h*97/100,h,cs,sn);
+}

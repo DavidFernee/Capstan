@@ -1,0 +1,50 @@
+// Keel library: physics/spars. When a topmast goes: what the sea does to a mast that is carried down into it with a sail still set.
+//   Topmast t=topmast(...);  t.step(...)      a frame of film: read t.load, t.broke, and how it lies
+// The sea pushes on whatever moves through it by half its density, the area, and the square of the speed. That push, and the weight of the mast itself as she
+// leans, each times how far out it acts, bend the mast at the cap of the mast below, where it is held. Pine of a given thickness bears so much bending and no more: strength times pi d3 / 32.
+// Broken, it hangs by its rigging, and swings about the break as the water, its own weight and its own lightness take it.
+// Assumed: the strength of the pine; how much of the bending shrouds, stays and backstays take; that the rigging holds the broken part.
+export const int PINE=40;                        // newtons a square millimetre before it breaks: old, and wet
+export const int RIGGED=600;                     // thousandths of the bending that the rigging takes
+export int bears(int across){int cm=across/10;return PINE*(cm*cm*cm*982/10000)/1000;}            // kilonewton metres, for a round spar so many mm across
+export struct Topmast { P3 cap;P3 way;int long_;int bears;int load;int broke;List<int> pitch;List<int> roll;List<int> loads; P3 now;P3 vel; }   // cap: in her axes; way: which way up it, 16384ths; frames; how it lies, millionths of a radian
+export struct Patch { P3 at_;P3 faces;int area; }                                                  // of sail or spar, in her axes; faces: which way it is flat to, or nought for a round spar; tenths of a square metre
+export Topmast topmast(P3 cap,P3 way,int long_,int across){return new Topmast{cap:cap,way:way,long_:long_,bears:bears(across),load:0,broke:-1,pitch:new List<int>(),roll:new List<int>(),loads:new List<int>(),now:p3(0,0,0),vel:p3(0,0,0)};}
+// The push on one patch moving so: newtons, by axes. v: mm a second.
+P3 sea_push(Patch a,P3 v,P3 n){
+    int vx=v.x/10;int vy=v.y/10;int vz=v.z/10;if(a.faces.x!=0||a.faces.y!=0||a.faces.z!=0){int q=(vx*(n.x/16)+vy*(n.y/16)+vz*(n.z/16))/1024;int f=-q*m_abs(q)/100*62*a.area/100;return p3(f*(n.x/16)/1024,f*(n.y/16)/1024,f*(n.z/16)/1024);}       // half rho Cd: 615 and a little; cm/s squared over ten thousand
+    int s=m_isqrt(vx*vx+vy*vy+vz*vz);int k=s*56*a.area/100;return p3(-vx*k/100,-vy*k/100,-vz*k/100);
+}
+P3 heeled_by(P3 p,int roll,int pitch){return to_level(p,0,roll,pitch);}
+// An eighth of its length at a time, from the cap up: the topmast, the topsail yard and its sail in the fourth, the yard above in the seventh; kilograms.
+export int mass_at(int k){if(k==4){return 2300;}if(k==7){return 1100;}return 1300-k*110;}
+// One frame: how she lay the frame before, and lies now.
+export void topmast_step(Topmast t,List<Patch> l,int y0,int r0,int p0,int y1,int r1,int p1,int rate){
+    P3 a0=to_level(t.cap,y0,r0,p0);P3 a1=to_level(t.cap,y1,r1,p1);int frame=t.pitch.len();
+    if(t.broke<0){
+        int mx=0;int my=0;int mz=0;for(int i=0;i<l.len();i+=1){P3 q=to_level(l[i].at_,y1,r1,p1);if(q.y>0){continue;}P3 b=to_level(l[i].at_,y0,r0,p0);P3 f=sea_push(l[i],p3((q.x-b.x)*rate,(q.y-b.y)*rate,(q.z-b.z)*rate),heeled_by(l[i].faces,r1,p1));
+            int dx=(q.x-a1.x)/10;int dy=(q.y-a1.y)/10;int dz=(q.z-a1.z)/10;mx+=(dy*f.z-dz*f.y)/100;my+=(dz*f.x-dx*f.z)/100;mz+=(dx*f.y-dy*f.x)/100;}
+        // And its own weight, leaning out from her; less what the sea holds up of it.
+        P3 u=heeled_by(t.way,r1,p1);for(int k=1;k<=8;k+=1){int far=t.long_*(2*k-1)/16;int kilos=mass_at(k)*t.long_/26000;int lift=-kilos*98/10;if(a1.y+u.y*far/16384<0){lift=kilos*82/10;}mx+=-(u.z*(far/10)/16384)*lift/100;mz+=(u.x*(far/10)/16384)*lift/100;}
+        t.load=m_isqrt(mx/1000*(mx/1000)+my/1000*(my/1000)+mz/1000*(mz/1000))*(1000-RIGGED)/1000;                         // kilonewton metres
+        if(t.load>t.bears){t.broke=frame;t.now=heeled_by(t.way,r1,p1);P3 was=heeled_by(t.way,r0,p0);t.vel=p3((t.now.x-was.x)*rate,(t.now.y-was.y)*rate,(t.now.z-was.z)*rate);}
+        t.pitch.push(p1);t.roll.push(r1);t.loads.push(t.load);return;}
+    t.loads.push(0);P3 u=t.now;P3 w=t.vel;int steps=12;int dt=rate*steps;                                                                          // its direction, and that a second, 16384ths
+    for(int s=1;s<=steps;s+=1){
+        P3 c=p3(a0.x+(a1.x-a0.x)*s/steps,a0.y+(a1.y-a0.y)*s/steps,a0.z+(a1.z-a0.z)*s/steps);P3 cv=p3((a1.x-a0.x)*rate,(a1.y-a0.y)*rate,(a1.z-a0.z)*rate);int fx=0;int fy=0;int fz=0;int heavy=0;
+        for(int k=1;k<=8;k+=1){int far=t.long_*(2*k-1)/16;int py=c.y+u.y*far/16384;bool wet=py<0;int area=36-k*2;if(k==4){area=95;}if(k==7){area=45;}               // the mast, thinner upward, and its two yards; tenths of a square metre
+            int kilos=mass_at(k);int lift=-kilos*98/10;if(wet){lift=kilos*82/10;P3 v=p3(cv.x+w.x*far/16384,cv.y+w.y*far/16384,cv.z+w.z*far/16384);P3 f=sea_push(new Patch{at_:v,faces:p3(0,0,0),area:area},v,v);fx+=f.x*far/t.long_;fy+=f.y*far/t.long_;fz+=f.z*far/t.long_;}
+            fy+=lift*far/t.long_;int m=kilos;if(wet){m=kilos*28/10;}heavy+=m*far/t.long_*far/t.long_;}
+        // Only what is across it turns it.
+        int q=m_max(heavy*t.long_/1000,1);int along=(fx/16*u.x+fy/16*u.y+fz/16*u.z)/1024;int ax=(fx-along*u.x/16384)*16384/q;int ay=(fy-along*u.y/16384)*16384/q;int az=(fz-along*u.z/16384)*16384/q;
+        w=p3(m_clamp((w.x+ax/dt)*(dt*10-3)/(dt*10),-40000,40000),m_clamp((w.y+ay/dt)*(dt*10-3)/(dt*10),-40000,40000),m_clamp((w.z+az/dt)*(dt*10-3)/(dt*10),-40000,40000));u=p_unit(p3((u.x*64+w.x*64/dt),(u.y*64+w.y*64/dt),(u.z*64+w.z*64/dt)));
+        // Its rigging will let it lie back along the mast below, but not through it.
+        P3 mast=heeled_by(t.way,r1,p1);int fold=(u.x/16*mast.x+u.y/16*mast.y+u.z/16*mast.z)/1024;if(fold< -13000){u=p_unit(p_add(u,mast.x/24,mast.y/24,mast.z/24));w=p3(w.x/2,w.y/2,w.z/2);}
+        int d=(w.x/16*u.x+w.y/16*u.y+w.z/16*u.z)/1024;w=p3(w.x-d*u.x/16384,w.y-d*u.y/16384,w.z-d*u.z/16384);}
+    t.now=u;t.vel=w;P3 lies=lying_of(u);t.roll.push(lies.x);t.pitch.push(lies.z);
+}
+// How a thing must roll, x, and pitch, z, for its upright to point so: millionths of a radian. It is not let quite upside down.
+P3 lying_of(P3 u){int flat=m_isqrt(u.x*u.x+u.y*u.y);int r=turn_of(u.z,m_max(flat,1));int p=turn_of(-u.x,u.y);return p3(m_clamp(r,-1550000,1550000),0,m_clamp(p,-1550000,1550000));}
+int turn_of(int s,int c){ // the angle whose sine and cosine are in that proportion
+    int lo=-3141592/2;int hi=3141592/2;if(c<=0){if(s<0){return lo;}return hi;}for(int i=0;i<22;i+=1){int m=(lo+hi)/2;if(sine_of(m)/100*c<cosine_of(m)/100*s){lo=m;}else{hi=m;}}return (lo+hi)/2;
+}

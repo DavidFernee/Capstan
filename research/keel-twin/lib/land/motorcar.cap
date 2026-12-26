@@ -1,0 +1,81 @@
+// Keel library: land/motorcar. A car, van, bus or cab from its curves and a list of what is cut out of it.
+//
+//   Motor m=motor(coach,0x7A1E22,FLAKE);  m.arch(955,316,372,40,TRIM);  m.door(1290,2330,...);  m.windscreen(...);  m.lamp_front(...);
+//   m.finish();                           linings and what is left of the paint
+//   Scene s=m.whole(footing);             List<Spin> l=m.opened(footing,[...]);
+//
+// Things named once are made on both sides. fair holds skins whose corners carry their own directions (land/coachwork); plain is everything else;
+// loose is what is not counted in her size: number plates, aerials, roof rails, mirrors.
+export struct Leaf { string name;Facets skin;Facets lining;Facets clear;Facets edge;Soup plain;Soup loose;P3 hinge;int axis;int most;int tone; }
+export struct Motor { Coach c;Facets paint;Facets frit;Facets clear;Facets shaded;Facets dark;Facets backing;Soup fair;Soup plain;Soup loose;int rgb;int finish_;int tone;int behind;int cab0;int cab1;int floor;List<Leaf> leaves;int lined;List<P3> arches;int eye_x;int eye_y;int eye_z;
+    int rear_tone(int x){if(x>=self.behind){return 1;}return 0;}
+    // A strip standing in from the skin along an outline on one side: the edge of a door, or of the hole it leaves.
+    void returned(Soup s,List<P3> l,int hand,int from,int deep,int mat,int rgb){int n=l.len();for(int i=0;i<n;i+=1){P3 a=l[i];P3 b=l[(i+1)%n];int m=m_max(m_len(p_sub(b,a))/22,1);for(int k=0;k<m;k+=1){P3 p=p_mix(a,b,k,m);P3 q=p_mix(a,b,k+1,m);int zp=self.c.out_at(p.x,p.y);int zq=self.c.out_at(q.x,q.y);if(zp<60||zq<60||self.in_arch(p.x,p.y)||self.in_arch(q.x,q.y)){continue;}quad(s,0,mat,rgb,p3(p.x,p.y,(zp-from)*hand),p3(q.x,q.y,(zq-from)*hand),p3(q.x,q.y,(zq-deep)*hand),p3(p.x,p.y,(zp-deep)*hand),0,0,9,9);}}}
+    // A gap round a piece: the piece comes back a little smaller, and what shows through the gap is dark.
+    Facets gapped(Facets piece,int view,List<P3> l,int gap){Facets in_=take(piece,view,drawn_in(l,gap),-WIDE,WIDE);joined(self.backing,moved_in(piece,11,false));return in_;}
+    bool in_arch(int x,int y){for(int i=0;i<self.arches.len();i+=1){P3 a=self.arches[i];if((x-a.x)*(x-a.x)+(y-a.y)*(y-a.y)<=a.z*a.z){return true;}}return false;}
+    // Where the driver's eyes are, for a camera or a test.
+    void eyes_at(int x,int y,int z){self.eye_x=x;self.eye_y=y;self.eye_z=z;}
+    int low_(int hand){if(hand>0){return 150;}return -WIDE;}
+    int far_(int hand){if(hand>0){return WIDE;}return -150;}
+    // Wheel arch: the hole, a dark liner as far in as inner, and a lip so wide in its own material (nought for none).
+    void arch(int x,int y,int r,int lip,int mat,int rgb,int inner){self.arches.push(p3(x,y,r));for(int s=-1;s<=1;s+=2){Facets _off=take(self.paint,BESIDE,circle(x,y,r,44),self.low_(s),self.far_(s));if(lip>0){Facets band=take(self.paint,BESIDE,circle(x,y,r+lip,44),self.low_(s),self.far_(s));lay(self.fair,moved_in(band,-5,false),mat,rgb);}
+            int n=36;for(int i=0;i<n;i+=1){P3 a=round_z_(p3(x,y,0),i*4096/n,r,0);P3 b=round_z_(p3(x,y,0),(i+1)*4096/n,r,0);int za=self.c.out_at(a.x,m_max(a.y,self.c.sill_at(a.x)))+4;int zb=self.c.out_at(b.x,m_max(b.y,self.c.sill_at(b.x)))+4;if(a.y<self.c.sill_at(a.x)-40&&b.y<self.c.sill_at(b.x)-40){continue;}quad(self.plain,0,TRIM,0x0C0C0D,p3(a.x,a.y,za*s),p3(b.x,b.y,zb*s),p3(b.x,b.y,inner*s),p3(a.x,a.y,inner*s),0,0,9,9);tri(self.plain,0,TRIM,0x080809,p3(x,y,inner*s),0,0,p3(a.x,a.y,inner*s),0,0,p3(b.x,b.y,inner*s),0,0);}}}
+    // Everything below a height in unpainted plastic.
+    void clad(int x0,int x1,int y,int mat,int rgb){Facets b=take(self.paint,BESIDE,oblong(x0,-50,x1,y),-WIDE,WIDE);lay(self.fair,moved_in(b,-4,false),mat,rgb);}
+    // The outline of a side window lying_in two places along her, under the edge of the roof and over the shoulder.
+    List<P3> daylight(int x0,int x1,int up,int down){List<P3> l=new List<P3>();for(int i=0;i<=10;i+=1){int x=x0+(x1-x0)*i/10;int lo=self.c.belt_at(x)+up;int hi=self.c.rail_at(x)-down;if(hi>lo+8){l.push(p3(x,hi,0));l.push(p3(x,lo,0));}}return wrapped(l);}
+    // Glass with its fired black border.
+    void glaze(Facets from,int view,List<P3> l,int border,int lo,int hi,Facets clear,Facets frit){Facets p=take(from,view,l,lo,hi);Facets c=take(p,view,drawn_in(l,border),-WIDE,WIDE);joined(clear,moved_in(c,3,false));joined(frit,moved_in(p,2,false));}
+    void window(List<P3> l,int border){for(int s=-1;s<=1;s+=2){Facets c=self.clear;if(self.rear_tone(l[0].x)==1){c=self.shaded;}self.glaze(self.paint,BESIDE,l,border,self.low_(s),self.far_(s),c,self.frit);}}
+    // A window on one side only: 1 is her left, where the footpath is.
+    void window_on(List<P3> l,int border,int hand){Facets c=self.clear;if(self.rear_tone(l[0].x)==1){c=self.shaded;}self.glaze(self.paint,BESIDE,l,border,self.low_(hand),self.far_(hand),c,self.frit);}
+    // A front-hinged door and its window. foot: how far above the sill it ends. glass0, glass1: where its window runs along her.
+    void door(string name,int x0,int x1,int foot,int glass0,int glass1,int most,int handle){List<P3> l=new List<P3>();for(int i=0;i<=12;i+=1){int x=x0+(x1-x0)*i/12;l.push(p3(x,self.c.sill_at(x)+foot,0));l.push(p3(x,m_max(self.c.rail_at(x)+14,self.c.belt_at(x)-20),0));}l=rounded_off(wrapped(l),45);List<P3> w=rounded_off(self.daylight(glass0,glass1,16,20),30);
+        for(int s=-1;s<=1;s+=2){Facets piece=take(self.paint,BESIDE,l,self.low_(s),self.far_(s));Leaf f=new Leaf{name:name,skin:facets(),lining:facets(),clear:facets(),edge:facets(),plain:soup(),loose:soup(),hinge:p3(x0+4,0,(self.c.out_at(x0+20,self.c.belt_at(x0)-150)-22)*s),axis:1,most:most*(-s),tone:self.rear_tone(glass0)};
+            f.skin=take(piece,BESIDE,drawn_in(l,3),-WIDE,WIDE);self.glaze(f.skin,BESIDE,w,16,-WIDE,WIDE,f.clear,f.edge);self.returned(self.plain,l,s,7,62,TRIM,0x141416);self.returned(f.plain,drawn_in(l,4),s,3,58,TRIM,0x1A1B1D);
+            // its inside: a panel below the glass with an armrest, and a frame round the glass
+            f.lining=moved_in(f.skin,58,true);int y=self.c.belt_at((x0+x1)/2);int mid=(x0+x1)/2;int out_=self.c.out_at(mid,y-260);cushion(f.plain,TRIM,0x232427,p3(mid+60,y-250,(out_-85)*s),(x1-x0)*30/100,38,46,0,14);tube(f.plain,ALLOY,0x8E9296,p3(mid-160,y-120,(out_-72)*s),p3(mid-60,y-118,(out_-76)*s),9,9,8,true);
+            if(handle>0){int hx=x1-150;int hz=self.c.out_at(hx,handle);cushion(f.plain,self.finish_,self.rgb,p3(hx,handle,(hz-1)*s),112,15,12,0,14);cushion(f.plain,TRIM,0x0C0C0D,p3(hx-10,handle,(hz-5)*s),62,30,8,0,12);}
+            self.leaves.push(f);}}
+    // The mirror stands on whichever leaf is last, so that it goes with the door.
+    void mirror(int x,int y,int size){int n=self.leaves.len();for(int k=0;k<2;k+=1){int s=1;if(k==0){s=-1;}Leaf f=self.leaves[n-2+k];int z=self.c.out_at(x+60,y);cushion(f.loose,self.finish_,self.rgb,p3(x,y+size*55/100,(z+size*165/100)*s),size*62/100,size*72/100,size*118/100,0,20);cushion(f.loose,TRIM,0x121214,p3(x+20,y+size*2/10,(z+size*5/10)*s),size*30/100,size*16/100,size*75/100,0,12);P3 o=p3(x+size*63/100,y+size*55/100,(z+size*165/100)*s);int a=size*52/100;int b=size*98/100;quad(f.loose,0,LOOKING_GLASS,0x9AA2A6,p_add(o,0,-a,-b),p_add(o,0,-a,b),p_add(o,0,a,b),p_add(o,0,a,-b),0,0,9,9);cushion(f.loose,LAMP_PLASTIC,0xC8600E,p3(x-size*40/100,y+size*52/100,(z+size*250/100)*s),size*12/100,size*7/100,size*26/100,0,10);}}
+    // Windscreen or back window lying in the top: from its foot to its head, and how far it keeps from the edge.
+    void screen_above(int x0,int x1,int margin,int border,bool rear){List<P3> l=new List<P3>();for(int i=0;i<=8;i+=1){int x=x0+(x1-x0)*i/8;int z=self.c.flat_at(x)+margin;l.push(p3(x,z,0));l.push(p3(x,-z,0));}l=rounded_off(wrapped(l),70);Facets c=self.clear;if(rear&&self.rear_tone(x1)==1){c=self.shaded;}self.glaze(self.paint,ABOVE,l,border,m_min(self.c.belt_at(x0),self.c.belt_at(x1))-60,WIDE,c,self.frit);}
+    // The same standing in an end, by its corners z and y.
+    void screen_ahead(List<P3> l,int border,int lo,int hi,bool rear){Facets c=self.clear;if(rear){c=self.shaded;}self.glaze(self.paint,ALONG,l,border,lo,hi,c,self.frit);}
+    // A lid that stays shut, or a panel with a gap round it.
+    void lid(int view,List<P3> l,int lo,int hi,int gap){Facets p=take(self.paint,view,l,lo,hi);Facets q=self.gapped(p,view,l,gap);joined(self.paint,q);}
+    void lids(int view,List<P3> l,int gap){for(int s=-1;s<=1;s+=2){Facets p=take(self.paint,view,l,self.low_(s),self.far_(s));joined(self.paint,self.gapped(p,view,l,gap));}}
+    // A lamp round a front corner, by how far x and z together, and y. Behind the clear cover, a dark bowl with lights in it. day: depth of the band lit by day.
+    void headlamp(List<P3> l,int deep,int eyes,int day){Facets p=take(self.paint,CORNERS,l,-WIDE,self.c.x0+deep);lay(self.fair,p,LENS,0xF2F5F6);lay(self.fair,moved_in(p,40,false),PIANO,0x1B1E22);
+        int u0=WIDE;int u1=-WIDE;int v0=WIDE;int v1=-WIDE;for(int i=0;i<l.len();i+=1){u0=m_min(u0,l[i].x);u1=m_max(u1,l[i].x);v0=m_min(v0,l[i].y);v1=m_max(v1,l[i].y);}
+        Facets rim=facets();joined(rim,p);Facets _in=take(rim,CORNERS,drawn_in(l,day),-WIDE,WIDE);lay(self.fair,moved_in(rim,9,false),PIANO,0x24272B);List<P3> top=new List<P3>();P3 a=l[0];P3 b=l[0];for(int i=0;i<l.len();i+=1){if(l[i].x<=u0+(u1-u0)/2&&l[i].y>a.y){a=l[i];}if(l[i].x>u0+(u1-u0)/2&&l[i].y>b.y){b=l[i];}}if(a.x>u0+(u1-u0)/2){a=l[l.len()-1];}
+        top.push(p3(a.x,a.y-day*2,0));top.push(p3(b.x,b.y-day*2,0));top.push(p3(b.x,b.y-day*7/10,0));top.push(p3(a.x,a.y-day*7/10,0));Facets band=facets();joined(band,p);Facets lit=take(band,CORNERS,top,-WIDE,WIDE);lay(self.fair,moved_in(lit,7,false),LAMP_PLASTIC,0xF4F6F8);
+        for(int i=0;i<eyes;i+=1){int u=u0+(u1-u0)*(i*2+2)/(eyes*2+3);int lo=WIDE;int hi=-WIDE;for(int j=0;j<l.len();j+=1){P3 e=l[j];P3 f=l[(j+1)%l.len()];if((e.x<=u&&f.x>u)||(f.x<=u&&e.x>u)){int y=e.y+(f.y-e.y)*(u-e.x)/(f.x-e.x);lo=m_min(lo,y);hi=m_max(hi,y);}}if(hi-lo<50){continue;}int y=(lo+hi)/2-day/2;int r=m_min((hi-lo-day)*42/100,48);int z=u*8/10;for(int q=0;q<14;q+=1){z=(z+u-self.front_at(z,y))/2;}int x=self.front_at(z,y);
+            for(int k=-1;k<=1;k+=2){tube(self.plain,ALLOY,0xC9CDD0,p3(x+58,y,z*k),p3(x+26,y,z*k),r*7/10,r,22,false);ball(self.plain,GLASS,0x2A3036,p3(x+44,y,z*k),14,r*70/100,r*70/100);}}}
+    // How far aft the front stands at z and y, mm: read from the skin's own curves.
+    int front_at(int z,int y){int best=WIDE;List<int> l=self.c.stations(400);for(int i=0;i<l.len();i+=1){List<P3> r=self.c.ring(l[i]);for(int j=0;j<FRONT_ROWS;j+=1){if(r[j].y<=y*64&&r[j+1].y>y*64&&r[j].z>=m_abs(z)*64){int f=m_abs(z)*64*1024/m_max(r[j].z,1);int x=r[j].x/64;if(i==0){x-=self.c.bow*(1048576-f*f)/1048576;}best=m_min(best,x);}}if(best<WIDE){return best;}}return self.c.x0+self.c.length;}
+    // An opening in the front with bars across it.
+    void grille(List<P3> l,int pitch,int bar,int mat,int rgb){Facets p=take(self.paint,ALONG,l,-WIDE,self.c.x0+500);lay(self.fair,pushed(p,48,0,0),CLOTH,0x060607);int v0=WIDE;int v1=-WIDE;for(int i=0;i<l.len();i+=1){v0=m_min(v0,l[i].y);v1=m_max(v1,l[i].y);}for(int y=v0+pitch/2;y<v1;y+=pitch){Facets b=take(p,ALONG,oblong(-WIDE/10,y,WIDE/10,y+bar),-WIDE,WIDE);lay(self.fair,b,mat,rgb);lay(self.fair,pushed(b,22,-3,0),mat,shade_by(rgb,60));}}
+    // A tail lamp round a back corner: coloured plastic flush with the skin, by how far forward of the back and out from the middle together, and y, with a lit band and a clear one.
+    void taillamp(List<P3> l,int deep,int bright,int clear_band){int back=self.c.x0+self.c.length;Facets p=take(self.paint,back,l,back-deep,WIDE);int v0=WIDE;int v1=-WIDE;for(int i=0;i<l.len();i+=1){v0=m_min(v0,l[i].y);v1=m_max(v1,l[i].y);}
+        Facets rim=facets();Facets in_=take(p,back,drawn_in(l,7),-WIDE,WIDE);joined(rim,p);Facets a=take(in_,ALONG,oblong(-WIDE/10,v1-bright,WIDE/10,WIDE/10),-WIDE,WIDE);Facets w=facets();if(clear_band>0){w=take(in_,ALONG,oblong(-WIDE/10,v0-20,WIDE/10,v0+clear_band),-WIDE,WIDE);}lay(self.fair,rim,PIANO,0x1A0506);lay(self.fair,in_,LAMP_PLASTIC,0x5E0A0D);lay(self.fair,a,LAMP_PLASTIC,0xB01418);lay(self.fair,w,LAMP_PLASTIC,0xD9DCDD);}
+    // Panels in another material, by outline.
+    void piece(int view,List<P3> l,int lo,int hi,int out_,int mat,int rgb){Facets p=take(self.paint,view,l,lo,hi);lay(self.fair,moved_in(p,-out_,false),mat,rgb);}
+    void plate(int x,int y,int way){Soup s=self.loose;box(s,PAINT,0xE9E9E4,p3(x,y,0),4,67,186);box(s,PAINT,0x1C2B52,p3(x+way*5,y+52,0),1,6,150);box(s,TRIM,0x111112,p3(x-way*4,y,0),4,72,191);}
+    void wipers(int x,int z0,int z1,int long_){for(int k=0;k<2;k+=1){int z=z0;if(k==1){z=z1;}P3 a=p3(x-25,self.c.high_at(x-25)+22,z);int e=x+50;int zt=z+long_;P3 b=p3(e,self.c.high_at(e)+18,zt);tube(self.plain,TRIM,0x0C0C0D,a,p_mix(a,b,55,100),9,6,8,true);tube(self.plain,TRIM,0x08080A,p_mix(a,b,12,100),p_add(b,0,2,0),6,5,6,true);}}
+    // What is left: paint, linings, glass. cab0, cab1: where the cabin runs. Pillars and roof are lined in light cloth, below the glass in dark trim.
+    void finish(){lay(self.fair,self.paint,self.finish_,self.rgb);lay(self.fair,self.frit,PIANO,0x0A0B0C);lay(self.fair,self.clear,WINDOW_GLASS,GLASS_CLEAR);lay(self.fair,self.shaded,WINDOW_GLASS,self.tone);lay(self.fair,self.backing,CLOTH,0x040404);lay(self.fair,self.dark,PIANO,0x0C0D0E);
+        if(self.cab1>self.cab0){Facets in_=facets();joined(in_,self.paint);int b=self.c.belt_at((self.cab0+self.cab1)/2);lay(self.fair,lying_in(moved_in(in_,26,true),self.cab0,self.cab1,b+10,WIDE/10),UPHOLSTERY,self.lined);lay(self.fair,lying_in(moved_in(in_,60,true),self.cab0,self.cab1,self.floor,b+60),TRIM,0x202124);lay(self.fair,lying_in(moved_in(self.frit,9,true),self.cab0,self.cab1,b-100,WIDE/10),TRIM,0x0A0A0B);}
+    }
+    Soup leaf_skin(Leaf f){Soup o=soup();lay(o,f.skin,self.finish_,self.rgb);lay(o,f.edge,PIANO,0x0A0B0C);lay(o,moved_in(f.edge,10,true),TRIM,0x0A0A0B);int t=GLASS_CLEAR;if(f.tone==1){t=self.tone;}lay(o,f.clear,WINDOW_GLASS,t);lay(o,f.lining,TRIM,0x1E1F22);return o;}
+    // Everything with its doors shut, where it was drawn: skins, then plain parts. For measuring, for a crowd, or to hand to another program.
+    void shut(List<Soup> fair,List<Soup> plain,bool all_){fair.push(self.fair);plain.push(self.plain);if(all_){plain.push(self.loose);}for(int i=0;i<self.leaves.len();i+=1){Leaf q=self.leaves[i];fair.push(self.leaf_skin(q));plain.push(q.plain);if(all_){plain.push(q.loose);}}}
+    // Doors on their hinges, set in the world. by: how far each is open, thousandths of the most it can.
+    List<Spin> opened(Footing f,List<int> by){List<Spin> l=new List<Spin>();for(int i=0;i<self.leaves.len();i+=1){Leaf q=self.leaves[i];int k=0;if(i<by.len()){k=by[i];}Flap a=swings(self.leaf_skin(q),q.hinge,q.axis,q.most);Flap b=swings(q.plain,q.hinge,q.axis,q.most);Flap c=swings(q.loose,q.hinge,q.axis,q.most);List<Soup> x=a.own();if(q.axis==2){tipped(x[0]);}List<Soup> y=b.own();List<Soup> z=c.own();y.push(z[0]);if(let s=fair_scene(x,y)){l.push(a.hung(s,f,q.most*k/1000));}}return l;}
+}
+const int FRONT_ROWS=38;
+export const int GLASS_CLEAR=0xE2EAE4;            // a windscreen passes about three quarters of the light, a little green
+export const int PRIVACY=0x868C8C;                // darkened glass behind the front doors: about a quarter
+export Motor motor(Coach c,int rgb,int finish_,int step){return new Motor{c:c,paint:c.skin(step),frit:facets(),clear:facets(),shaded:facets(),dark:facets(),backing:facets(),fair:soup(),plain:soup(),loose:soup(),rgb:rgb,finish_:finish_,tone:GLASS_CLEAR,behind:WIDE,cab0:0,cab1:0,floor:300,leaves:new List<Leaf>(),lined:0xA9A59C,arches:new List<P3>(),eye_x:0,eye_y:0,eye_z:0};}

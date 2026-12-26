@@ -1,0 +1,44 @@
+// What roofs bear: wind that lifts an iron verandah, load on the curved iron at Gordon, and load on the trusses of an iron church. Strengths from the materials library.
+// INVENTED here and said beside each answer: how the iron was fixed, the timbers' sizes, how hard wind lifts. No answer is about the safety of a real building.
+int bad_(bool ok,string what){if(ok){println("PASS: "+what);return 0;}println("FAIL: "+what);return 1;}
+int kmh(int v){return q_to(v,36)/10;}
+int tenths(int v){return q_to(v,10);}
+string dot(int v){int t=tenths(v);return $"{t/10}.{t%10}";}
+// Pa of lift that a fixing holding so many newtons over so many square metres takes, the roof's own weight helping; and the wind that lifts so, by a share of what the moving air has to give.
+int lift_held(int newtons,int patch,int weight){return q_div(newtons,patch)+weight;}
+int wind_of(int pa,int share){return q_sqrt(q_div(q_mul(pa*2,Q_ONE),q_mul(qn(1225,1000),share)));}
+// AN ARCH OF CURVED IRON, its feet held and free to turn: span and rise m, a strip one metre wide. Its radius; the even pressure under which it bows sideways and gives (Timoshenko and Gere, Theory of Elastic Stability: EI/R^3 (pi^2/a^2 - 1), a half the angle it
+// turns through); and the pressure on one half alone that overstresses it: bending of q L^2 / 64, thrust of q L^2 / 16 r, as for a flat parabola.
+int radius_(int span,int rise){return q_div(q_mul(span,span)/4+q_mul(rise,rise),rise*2);}
+int half_angle(int span,int rise){int s=q_div(span/2,radius_(span,rise));int lo=0;int hi=qn(15707963,10000000);for(int i=0;i<34;i+=1){int x=(lo+hi)/2;if(quick_sine(x)<s){lo=x;}else{hi=x;}}return lo;}
+// Of a metre's width of sheet: its metal's area in millionths of a m2, its section in millionths of a m3 and its second moment in millionths of a m4, read back from the materials library's own rules for a load of one.
+int area_of(Shape s){return pull_breaks(Q_ONE,s);}
+int section_of(Shape s){return bend_breaks(Q_ONE,s,Q_ONE,CANTILEVER);}
+int second_of(Shape s){return bend_stiffness(Q_ONE,s,Q_ONE,CANTILEVER)/3;}
+int bows_at(int stiff,int second,int span,int rise){int r=radius_(span,rise);int a=half_angle(span,rise);int k=q_div(qn(98696044,10000000),q_mul(a,a))-Q_ONE;return q_div(q_mul(q_mul(stiff,second),k),q_mul(q_mul(r,r),r));}
+int half_loaded(int yield_,int area,int section,int span,int rise){int l2=q_mul(span,span);return q_div(yield_,q_div(l2/64,section)+q_div(q_div(l2/16,rise),area));}
+int flat_bears(int yield_,int section,int span){return q_div(q_mul(yield_,section)*8,q_mul(span,span));}
+int main(){int bad=0;
+    // By hand first. A strip with I = 1e-6 m4, E = 200,000 MPa, 4 m of span and 2 m of rise: a half circle of 2 m, so a = pi/2 and k = 3; EI/R^3 = 25,000; 75,000 Pa.
+    int h=bows_at(q_int(200000),Q_ONE,q_int(4),q_int(2));bad+=bad_(q_abs(h-q_int(75000))<q_int(600),$"a half round of iron bows under {q_to(h,1)} Pa; 75,000 by hand");
+    // Span 8, rise 1, yield 235 MPa, area 0.001 m2, section 0.00001 m3, loaded on one half: 64/64/0.00001 = 100,000 and 64/16/1/0.001 = 4,000 to the Pa; 235e6/104,000 = 2,260.
+    int g=half_loaded(q_int(235),q_int(1000),q_int(10),q_int(8),Q_ONE);bad+=bad_(q_abs(g-q_int(2260))<q_int(12),$"an arch loaded on one half gives at {q_to(g,1)} Pa; 2,260 by hand");
+    int fl=flat_bears(q_int(235),q_int(10),q_int(2));bad+=bad_(q_abs(fl-q_int(4700))<q_int(24),$"a flat strip on two supports 2 m apart gives at {q_to(fl,1)} Pa; 4,700 by hand");
+    int v=wind_of(q_int(1000),Q_ONE);bad+=bad_(q_abs(v-qn(40406,1000))<qn(3,100),$"1,000 Pa is a wind of {q_to(v,100)} hundredths of a m/s; 4,041 by hand");
+    // The iron itself, two gauges, a metre width of it.
+    Basis b=basis();int e=b.of(mild_steel_stuff(),DRY,STIFFNESS);int y=b.of(mild_steel_stuff(),DRY,YIELD);int d=b.of(mild_steel_stuff(),DRY,DENSITY);
+    println("");println("A verandah's iron in a gale. Wind goes under it and over it at once, and lifts: with 1.3 of the moving air's pressure, ASSUMED for an open lean-to, as guides give from 1 to 1.5. Iron 0.8 mm thick, soft; battens of Oregon 900 mm apart; a nail 4 mm thick, 40 mm into the wood, at every third wave: all supposed. The battens' own fixings, the posts' and the wall's are left out, and any of them may go before the nails.");
+    Shape c8=corrugated_shape(Q_ONE,qn(8,10000),qn(18,1000),qn(762,10000));int weight=q_mul(q_mul(area_of(c8),d)/1000000,qn(980665,100000));int patch=q_mul(qn(9,10),qn(2286,10000));int lift=qn(13,10);Basis w=basis();int ow=w.of(oregon_stuff(),DRY,DENSITY);int gr=gravity_of(ow);
+    int nail=nail_draws(gr,qn(4,1000),qn(40,1000));int screw=screw_draws(gr,qn(6,1000),qn(35,1000));println($"  the iron weighs {q_to(weight,1)} Pa. {b.say()}; {w.say()}");
+    int n0=wind_of(lift_held(nail,patch,weight),lift);int n1=wind_of(lift_held(q_mul(nail,WORKED_LOOSE),patch,weight),lift);int n2=wind_of(lift_held(screw,patch,weight),lift);int n3=wind_of(weight,lift);
+    println($"  one nail draws at {q_to(nail,1)} N: the iron goes at {kmh(n0)} km/h. Wetted and dried for years, when a nail may keep a quarter of its hold: {kmh(n1)}. With 6 mm screws instead: {kmh(n2)}. Laid loose: {kmh(n3)}.");bad+=bad_(n2>n0&&n0>n1&&n1>n3,"screws hold better than nails, new nails than old, and old nails than none");
+    println("");println("Gordon's curved roof: iron alone, sprung from wall to wall with nothing under it, as such roofs often were. Whether this one has timbers under it was not found. Drawn 5.2 m across and 1.7 high, which is invented; its feet are taken as unable to spread:");
+    int span=qn(52,10);int rise=qn(17,10);for(int k=0;k<2;k+=1){int t=8;if(k==1){t=12;}Shape c=corrugated_shape(Q_ONE,qn(t,10000),qn(18,1000)+qn(t,10000),qn(762,10000));int i2=second_of(c);int a2=area_of(c);int z2=section_of(c);int all=bows_at(e,i2,span,rise);int one=half_loaded(y,a2,z2,span,rise);int flat=flat_bears(y,z2,span);println($"  {t/10}.{t%10} mm iron: bows under {dot(all/1000)} kPa spread evenly; gives under {dot(one/1000)} kPa on one half alone; laid flat over the same width it would give under {dot(flat/1000)}.");if(k==0){bad+=bad_(one>flat*3&&all>one/4,"curving the iron makes it bear more than three times what it would flat");}}
+    println("  A person standing on it is not a spread load, and is left out. Iron's own strength is mild steel's, "+b.say()+"; old iron may be softer.");
+    println("");println("All Saints' Hall: a king-post truss as drawn, 8 m across and 1.9 high, one to every 3.07 m. Timbers of Baltic pine 180 by 200 mm: supposed. The roof is taken to rest on the truss at its joints only; were it laid along the rafters they would bend, and bear much less.");
+    Basis p=basis();int pe=p.of(baltic_pine_stuff(),DRY,STIFFNESS);int pc=p.of(baltic_pine_stuff(),DRY,CRUSH);int pt=p.of(baltic_pine_stuff(),DRY,PULL);int L=mm_(IRON_WIDE);int R=mm_(IRON_RISE);int bay=mm_((IRON_LONG-450)/IRON_BAYS);int slope=q_sqrt(q_mul(L/2,L/2)+q_mul(R,R));Shape raf=plank_shape(qn(18,100),qn(20,100));
+    // W on the whole truss: 3 W L / 16 R pulls the tie; 3 W / 8 over the sine of the slope presses each rafter's foot, which is propped half way by a strut.
+    int tie=q_div(L*3/16,R);int press=q_div(Q_ONE*3/8,q_div(R,slope));int by_raft=q_div(column_breaks(pe,pc,raf,slope/2,PINNED),press);int by_tie=q_div(pull_breaks(pt,raf),tie);int most=q_min(by_raft,by_tie);int kpa=q_div(most/1000,q_mul(L,bay));string first="a rafter";if(by_tie<by_raft){first="the tie";}
+    println($"  each tonne on it pulls its tie with {q_to(tie*1000,1)} kg and presses each rafter with {q_to(press*1000,1)}. {first} goes first, under {q_to(most/9807,1)} tonnes on one truss, or {q_to(kpa,1)} kPa of roof. "+p.say());
+    int joint=pin_bears(nail_side(gravity_of(p.of(baltic_pine_stuff(),DRY,DENSITY))),nail_side(gravity_of(p.of(baltic_pine_stuff(),DRY,DENSITY))),qn(9,100),qn(9,100),qn(20,1000),y);int bolt=q_div(joint*2,tie);println($"  But timbers are stronger than their joints. If one 20 mm iron bolt held the tie to the rafter, it would give under {dot(bolt/9807)} tonnes, {dot(q_div(bolt/1000,q_mul(L,bay)))} kPa: the bolt, not the wood, decides. Real trusses of the time were notched as well, and how these are joined was not found.");bad+=bad_(bolt<most,"a truss is weaker at a single bolt than in its timbers");
+    if(bad>0){return 1;}return 0;}

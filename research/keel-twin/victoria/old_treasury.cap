@@ -1,0 +1,51 @@
+// The Old Treasury, Spring Street at the head of Collins Street, Melbourne, 1858 to 1862, by J. J. Clark. Victorian Heritage Register, places/65601. Its outside only.
+//
+// Published: Clark's own drawing of the front (Wikimedia Commons, "Old Treasury Building facade.jpg"), which every window, door, arch and height of the front is measured from; three floors over a barrel-vaulted basement, with a floor a metre thick between;
+// Bacchus Marsh freestone over brick, on bluestone from Footscray; a slate roof of 1861; the terrace, its steps and its iron lamps of 1867 and 1868, up to the three front doors.
+// SUPPOSED: the drawing's scale, which was not found: a door in it is taken as 2.9 m high, which makes the front 56 m long. How deep the building and its porches are, the sides, the back, the shape of the terrace.
+// MISSING: carving, vermiculated bands, the guardhouse, the gardens, and everything within.
+// Axes: the front looks to -z, which here is west; as one faces it north is on the left, +x. mm.
+export const int OLDT_FLOOR=1000;                       // how thick the floor over the gold vaults is
+export const int OLDT_FRONT=55960;                      // 811 of the drawing's points at 69 mm to each
+const int OT_STONE=0xBFAA86;const int OT_BLUE=0x5C6166;const int OT_PAINT=0x5A4A36;const int OT_UP=2400;const int OT_1=5400;const int OT_2=11050;const int OT_TOP=15400;const int OT_MID=11040;const int OT_PAV=15800;const int OT_HALF=27980;const int OT_BACK=26000;const int OT_BAY=4540;const int OT_IN=3700;       // OT_1, OT_2, OT_TOP: over the ground floor
+// Three storeys of n windows: flat hoods, then little pediments, then shallow heads; and the courses between.
+void ot_wall_(Soup s,P3 a,P3 b,int n){Side q=side(a,b,0);int l=q.long_;q.lined(s,RUBBLE,OT_BLUE,OT_UP-600,no_gaps(),700,PLASTER,0xDDD5C4,0);q.slab(s,ASHLAR,OT_STONE,-l/2,l-l/2,OT_UP-620,OT_UP,-600,140);
+    Side f=storey_of(s,a,b,OT_UP,OT_1,n,window(1400,850,3400,LINTEL,OT_PAINT,210),ASHLAR,OT_STONE);hoods(s,f,ASHLAR,OT_STONE,n,1050,3750,false);f=storey_of(s,a,b,OT_UP+OT_1,OT_2-OT_1,n,window(1400,900,3450,LINTEL,OT_PAINT,210),ASHLAR,OT_STONE);hoods(s,f,ASHLAR,OT_STONE,n,1150,3750,true);
+    for(int i=0;i<n;i+=1){int m=(i*2-n+1)*l/(n*2);balustrade(s,ASHLAR,OT_STONE,f,m-800,m+800,-60,240);}storey_of(s,a,b,OT_UP+OT_2,OT_TOP-OT_2,n,window(1250,700,2250,SHALLOW,OT_PAINT,260),ASHLAR,OT_STONE);}
+// Corner stones, long and short by turns, at one end of a wall.
+void ot_corner_(Soup s,Side f,int e){for(int k=0;OT_UP+k*430+400<OT_UP+OT_TOP-1200;k+=1){int w=1100;if(k%2==1){w=700;}int m=e*f.long_/2;f.slab(s,ASHLAR,shade_by(OT_STONE,95),m_min(m,m-e*w),m_max(m,m-e*w),OT_UP+k*430,OT_UP+k*430+400,0,100);}}
+void ot_cornice_(Soup s,Side f){int l=f.long_;entablature(s,ASHLAR,OT_STONE,f,-l/2,l-l/2,OT_UP+OT_TOP-1250,1350,400,0);int n=m_max(l/520,1);for(int i=0;i<n;i+=1){int m=(i*2-n+1)*l/(n*2);f.slab(s,ASHLAR,OT_STONE,m-110,m+110,OT_UP+OT_TOP-560,OT_UP+OT_TOP-330,0,560);}}
+export Made old_treasury(){
+    Made m=new_made();Soup s=m.s;int top=OT_UP+OT_TOP;
+    for(int e=-1;e<=1;e+=2){
+        // An end: three windows by three storeys.
+        P3 a=p3(m_max(e*OT_PAV,e*OT_HALF),0,700);P3 b=p3(m_min(e*OT_PAV,e*OT_HALF),0,700);ot_wall_(s,a,b,3);Side f=side(a,b,0);ot_corner_(s,f,-e);ot_cornice_(s,f);
+        // The bay beside the arches, a little forward: a door, an arched window with its balcony, a small square one.
+        a=p3(m_max(e*OT_MID,e*OT_PAV),0,0);b=p3(m_min(e*OT_MID,e*OT_PAV),0,0);f=side(a,b,OT_UP);List<Gap> g=no_gaps();Gap q=gap(0,1500,10,3100,LINTEL,DOOR);q.paint=0x4A3018;q.trim=280;q.deep=350;g.push(q);f.lined(s,ASHLAR,OT_STONE,OT_1,g,700,PLASTER,0xDDD5C4,0);hoods(s,f,ASHLAR,OT_STONE,1,1300,3650,false);f.slab(s,ASHLAR,OT_STONE,-2380,2380,OT_1-340,OT_1,0,260);
+        f=side(a,b,OT_UP+OT_1);g=no_gaps();g.push(gap(0,1500,400,3500,ROUND,SASH));g[0].paint=OT_PAINT;g[0].trim=330;g[0].deep=350;f.lined(s,ASHLAR,OT_STONE,OT_2-OT_1,g,700,PLASTER,0xDDD5C4,0);balustrade(s,ASHLAR,OT_STONE,f,-1200,1200,0,420);f.slab(s,ASHLAR,OT_STONE,-1350,1350,-300,0,0,620);f.slab(s,ASHLAR,OT_STONE,-2380,2380,OT_2-OT_1-300,OT_2-OT_1,0,240);
+        f=side(a,b,OT_UP+OT_2);g=no_gaps();g.push(gap(0,1150,700,2450,LINTEL,SASH));g[0].paint=OT_PAINT;g[0].trim=300;g[0].deep=300;f.lined(s,ASHLAR,OT_STONE,OT_TOP-OT_2,g,700,PLASTER,0xDDD5C4,0);for(int k=-1;k<=1;k+=2){for(int j=0;j<2;j+=1){int y0=0;int h=OT_1-340;int w0=900;if(j==1){y0=OT_1;h=OT_TOP-OT_1-1250;w0=560;}Side p=side(a,b,OT_UP+y0);pilaster(s,ASHLAR,OT_STONE,p,k*(2380-w0*7/10),w0,0,h);}}
+        ot_cornice_(s,side(a,b,0));block_of(s,RUBBLE,OT_BLUE,m_min(e*OT_MID,e*OT_PAV),0,0,m_max(e*OT_MID,e*OT_PAV),OT_UP,700);
+        // Where one part stands before the next, and the sides.
+        for(int k=0;k<2;k+=1){int x=e*OT_PAV;int z=700;bool out_=e>0;if(k==1){x=e*OT_MID;z=OT_IN;out_=e<0;}P3 u=p3(x,0,0);P3 v=p3(x,0,z);if(out_){P3 t=u;u=v;v=t;}Side w=side(u,v,0);w.lined(s,ASHLAR,OT_STONE,top,no_gaps(),300,PLASTER,0xDDD5C4,0);}
+        P3 u=p3(e*OT_HALF,0,700);P3 v=p3(e*OT_HALF,0,OT_BACK);if(e>0){P3 t=u;u=v;v=t;}ot_wall_(s,u,v,6);Side w=side(u,v,0);ot_corner_(s,w,1);ot_corner_(s,w,-1);ot_cornice_(s,w);}
+    P3 bk=p3(-OT_HALF,0,OT_BACK);P3 bl=p3(OT_HALF,0,OT_BACK);ot_wall_(s,bk,bl,13);Side b0=side(bk,bl,0);ot_corner_(s,b0,1);ot_corner_(s,b0,-1);ot_cornice_(s,b0);
+    // The middle: a porch of columns with a flat top, and on it five arches as high as two storeys, a pair of columns between each and the next.
+    P3 a=p3(OT_MID,0,250);P3 b=p3(-OT_MID,0,250);Side lo=side(a,b,OT_UP);for(int i=0;i<=5;i+=1){int x=i*OT_BAY-OT_BAY*5/2;for(int k=-1;k<=1;k+=2){int c=x+k*430;if(m_abs(c)>OT_MID-250){continue;}P3 o=lo.at_(c,0,-420);roman_doric(s,ASHLAR,OT_STONE,o,270,OT_1-1150);for(int j=0;j<4;j+=1){turned(s,ASHLAR,shade_by(OT_STONE,95),p_add(o,0,700+j*760,0),nums("300 0 325 20 325 360 300 380"),16,false);}}
+        if(i<5&&i!=2){balustrade(s,ASHLAR,OT_STONE,lo,x+760,x+OT_BAY-760,0,-420);}}
+    block_of(s,ASHLAR,OT_STONE,-OT_MID,OT_UP+OT_1-1150,280,OT_MID,OT_UP+OT_1-20,980);entablature(s,ASHLAR,OT_STONE,lo,-OT_MID,OT_MID,OT_1-1150,1150,200,1500);
+    Side up=side(a,b,OT_UP+OT_1);List<Gap> g=no_gaps();for(int i=0;i<5;i+=1){Gap q=gap((i-2)*OT_BAY,3480,10,6000,ROUND,EMPTY);q.deep=700;q.trim=330;g.push(q);balustrade(s,ASHLAR,OT_STONE,up,(i-2)*OT_BAY-1300,(i-2)*OT_BAY+1300,0,-250);up.slab(s,ASHLAR,OT_STONE,(i-2)*OT_BAY-140,(i-2)*OT_BAY+140,7720,8260,0,230);}up.lined(s,ASHLAR,OT_STONE,OT_TOP-OT_1,g,700,ASHLAR,OT_STONE,0);
+    for(int i=0;i<=5;i+=1){int x=i*OT_BAY-OT_BAY*5/2;for(int k=-1;k<=1;k+=2){int c=x+k*330;if(m_abs(c)>OT_MID-250){continue;}ionic_column(s,ASHLAR,OT_STONE,up.at_(c,0,180),235,5650,up);}int c0=m_max(x-700,-OT_MID);int c1=m_min(x+700,OT_MID);up.slab(s,ASHLAR,OT_STONE,c0,c1,5650,6050,-300,470);}ot_cornice_(s,side(a,b,0));
+    // Behind them: windows on both floors, the middle door, and the ceilings.
+    Side r=side(p3(OT_MID,0,OT_IN),p3(-OT_MID,0,OT_IN),OT_UP);g=no_gaps();for(int i=0;i<5;i+=1){Gap q=gap((i-2)*OT_BAY,1450,850,3400,LINTEL,SASH);if(i==2){q=gap(0,1700,10,3200,LINTEL,DOOR);}q.paint=OT_PAINT;if(i==2){q.paint=0x4A3018;}q.trim=240;q.deep=300;g.push(q);}r.lined(s,ASHLAR,OT_STONE,OT_1,g,600,PLASTER,0xDDD5C4,0);hoods(s,r,ASHLAR,OT_STONE,5,1100,3650,false);
+    Side r1=storey_of(s,p3(OT_MID,0,OT_IN),p3(-OT_MID,0,OT_IN),OT_UP+OT_1,OT_TOP-OT_1,5,window(1450,850,3450,LINTEL,OT_PAINT,220),ASHLAR,OT_STONE);hoods(s,r1,ASHLAR,OT_STONE,5,1200,3750,true);
+    block_of(s,ASHLAR,shade_by(OT_STONE,92),-OT_MID+10,OT_UP-OLDT_FLOOR,280,OT_MID-10,OT_UP,OT_IN+400);block_of(s,ASHLAR,shade_by(OT_STONE,92),-OT_MID+10,OT_UP+OT_1-500,300,OT_MID-10,OT_UP+OT_1,OT_IN+100);block_of(s,PLASTER,0xD8CDB4,-OT_MID+10,top-1700,900,OT_MID-10,top-1300,OT_IN+100);
+    // Slates, and the chimneys where the drawing has them.
+    mansard(s,-OT_HALF-450,250,OT_HALF+450,OT_BACK+450,top+80,2280,3700,SLATE,0x565C64);List<int> ch=nums("23250 13520 6900 -6900 -13520 -23250");for(int i=0;i<ch.len();i+=1){stack_(s,ASHLAR,OT_STONE,ch[i],7500,750,top+1500,top+3700);stack_(s,ASHLAR,OT_STONE,ch[i],19500,750,top+1500,top+3700);}
+    // The terrace, its steps, walls and lamps.
+    int tz=-13000;block_of(s,SAWN_GRANITE,0x8A8780,-OT_HALF,-200,tz,OT_HALF,OT_UP,60);block_of(s,SAWN_GRANITE,0x8A8780,-OT_MID,-200,0,OT_MID,OT_UP,300);for(int e=-1;e<=1;e+=2){block_of(s,SAWN_GRANITE,0x8A8780,m_min(e*OT_PAV,e*OT_HALF),-200,0,m_max(e*OT_PAV,e*OT_HALF),OT_UP,690);}broad_steps(s,ASHLAR,0x7C8186,-9500,9500,tz+20,OT_UP);Side t=side(p3(OT_HALF,0,tz),p3(-OT_HALF,0,tz),0);t.slab(s,RUBBLE,OT_BLUE,-OT_HALF,-9900,0,OT_UP,0,120);t.slab(s,RUBBLE,OT_BLUE,9900,OT_HALF,0,OT_UP,0,120);
+    for(int e=-1;e<=1;e+=2){int gap_=(OT_HALF-420-9900)/3;for(int k=0;k<3;k+=1){int x0=9900+k*gap_;balustrade(s,ASHLAR,OT_STONE,t,m_min(e*(x0+450),e*(x0+gap_-450)),m_max(e*(x0+450),e*(x0+gap_-450)),OT_UP,-300);}
+        for(int k=0;k<4;k+=1){int x=e*(9900+k*gap_);block_of(s,ASHLAR,OT_STONE,x-450,OT_UP,tz-40,x+450,OT_UP+1200,tz+760);if(k%2==0){lamp_post(s,p3(x,OT_UP+1200,tz+360));}}Side q=side(p3(-OT_HALF,0,tz),p3(-OT_HALF,0,0),0);if(e>0){q=side(p3(OT_HALF,0,0),p3(OT_HALF,0,tz),0);}q.slab(s,RUBBLE,OT_BLUE,-q.long_/2,q.long_/2,0,OT_UP,0,100);balustrade(s,ASHLAR,OT_STONE,q,-q.long_/2+700,q.long_/2-700,OT_UP,-300);
+        block_of(s,ASHLAR,0x7C8186,m_min(e*9500,e*10300),-100,tz-5700,m_max(e*9500,e*10300),900,tz);lamp_post(s,p3(e*9900,900,tz-5200));}
+    // Paving and Spring Street, 99 ft wide.
+    int k0=-24000;block_of(s,SAWN_GRANITE,0x7A7C80,-42000,-300,k0,42000,20,tz);block_of(s,FLOATED,0x55555A,-42000,-300,k0-25675,42000,8,k0);block_of(s,SAWN_GRANITE,0x7A7C80,-42000,-300,k0-30175,42000,150,k0-25675);
+    m.rooms.push(p3(0,OT_UP,2300));m.rooms.push(p3(-9000,OT_UP,2300));m.rooms.push(p3(15000,OT_UP,-5000));return m;}

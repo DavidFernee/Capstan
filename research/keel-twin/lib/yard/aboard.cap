@@ -1,0 +1,12 @@
+// Keel library: yard/aboard. A ship's crew, on deck. Kept apart from yard/crew, for most programs have nobody aboard and little room.
+//   Crew crew=crew_aboard(directory);   hand(soup,crew,3,p3(x,deck,z),turned,LOOKOUT,22);        who, where their feet are, which way they face (1/4096 turns), what they are doing
+// Who they are comes from tables that research/keel-k7/tools/crew_down.sh writes, crew0.csv to crew7.csv, each somebody of Keel's athletes. Without a table there is nobody.
+export struct Crew { List<Made> l;List<Soup> dressed;List<int> whose; void join_(Made? m){if(let a=m){self.l.push(a);}} }
+export Crew crew_aboard(Directory here){Crew c=new Crew{l:new List<Made>(),dressed:new List<Soup>(),whose:new List<int>()};
+    if(let t=dir_read(here,"crew0.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew1.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew2.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew3.csv",MADE_MOST)){c.join_(made_from(t));}
+    if(let t=dir_read(here,"crew4.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew5.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew6.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew7.csv",MADE_MOST)){c.join_(made_from(t));}return c;}
+export void hand(Soup out_,Crew crew,int who,P3 at_,int turned,int kind,int grain){if(crew.l.len()!=crew_size()){return;}int no=who%crew_size();Person k=crew_member(no);k.build.made=crew.l[no];outfit_(k,0x4E5B66,0x3A4550,0x15171A,1,0x26303A);Actor a=actor(who,k.build);Posture p=a.work(kind,who*317+90,p3(-420,1010,-60));if(kind==WALK){p=a.walk(who*431);}List<int> j=new List<int>(54,0);p.solve(j,0,k.build);
+    // Dressing somebody takes ten seconds or more, for all the skin that cloth hides is found and taken away; so it is done once for each.
+    int had=-1;for(int i=0;i<crew.whose.len();i+=1){if(crew.whose[i]==no){had=i;}}if(had<0){had=crew.whose.len();crew.whose.push(no);crew.dressed.push(plain_skin(body_of(k)));}posed(out_,crew.dressed[had],j,at_,turned,grain);}
+// Their skin has a colour for each corner, kept beside the triangles. Here a triangle has one colour, so it takes the middle of its three.
+Soup plain_skin(Soup b){for(int i=0;i<b.t.len();i+=18){if(b.t[i+1]!=LIVING){continue;}int o=b.t[i+2];int red=0;int green=0;int blue=0;for(int c=0;c<3;c+=1){int v=b.paint[o+c*2];red+=(v>>16)&255;green+=(v>>8)&255;blue+=v&255;}b.t[i+1]=SKIN;b.t[i+2]=((red/3)<<16)|((green/3)<<8)|(blue/3);}return b;}

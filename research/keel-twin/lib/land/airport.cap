@@ -1,0 +1,80 @@
+// Keel library: land/airport. Any airport, from a short list of what lies where; drawn with land/airfield's paint, rubber, cracks and patches.
+//
+//   Port p=port("YXXX","Somewhere",TOWN,"8 13 2");      p.runway("16R","34L",x0,z0,x1,z1,3962,45);      ends in tenths of a metre, the first number at the first end
+//   p.taxi("x z x z ...");  p.apron("...");  p.building("...",high,true);  p.water("...");  p.wood("...");       metres
+//   p.plan()          the ground in squares of 3 m, painted from that list;     p.field(sea,plan)      the ground as the ray tracer wants it
+//   p.stands(plan)    where aircraft would park nose in along the terminals: only where the whole aircraft is on the apron and clear of walls and of one another
+//   p.reach(plan,...) every square an aircraft can roll to from a place; so that a check can ask whether each stand has a way to each runway
+//   p.tarmac(stands)  buildings, lamps, trees and the aircraft, ready to draw
+//
+// Axes: x east, y up, z south; nought at the port's own middle point. Flat: hills and slopes are left out. Not for navigation.
+export const int PORT_HALF=2700;const int PORT_CELL=3;                      // metres
+export struct Edge_ { string a;string b;int x0;int z0;int x1;int z1;int said;int wide;       // ends in tenths of a metre; length as published and width, m
+    int apart(){int dx=self.x1-self.x0;int dz=self.z1-self.z0;return m_isqrt(dx*dx+dz*dz);}
+    // Which way an aircraft faces that uses the first number: degrees clockwise from true north.
+    int bearing(){return bearing_(self.x1-self.x0,self.z1-self.z0);} }
+export int bearing_(int dx,int dz){int best=0;int most=-(1<<60);for(int d=0;d<360;d+=1){int a=d*4096/360;int k=dx*m_sin(a&4095)-dz*m_cos(a&4095);if(k>most){most=k;best=d;}}return best;}
+export struct Block_ { List<int> p;int high;bool glass; }
+// An aircraft on a stand: which type, where her nose is and which way it points (1/16384).
+export struct Stand { int type_;P3 nose;int fx;int fz; }
+export struct Port { string code;string name;int round_;List<int> types;List<Edge_> runways;List<string> taxis;List<string> aprons;List<Block_> blocks;List<string> waters;List<string> woods;
+    void runway(string a,string b,int x0,int z0,int x1,int z1,int said,int wide){self.runways.push(new Edge_{a:a,b:b,x0:x0,z0:z0,x1:x1,z1:z1,said:said,wide:wide});}
+    void taxi(string s){self.taxis.push(s);} void apron(string s){self.aprons.push(s);} void water(string s){self.waters.push(s);} void wood(string s){self.woods.push(s);}
+    void building(string s,int high,bool glass){self.blocks.push(new Block_{p:nums(s),high:high,glass:glass});}
+    string line_(Edge_ e){return $"{e.x0/10} {e.z0/10} {e.x1/10} {e.z1/10}";}
+    Groundplan plan(){int h=PORT_HALF;Groundplan g=groundplan(-h,-h,h,h,PORT_CELL);if(self.round_!=WILD){g.area($"{-h} {-h} {h} {-h} {h} {h} {-h} {h}",self.round_);}
+        for(int i=0;i<self.woods.len();i+=1){g.area(self.woods[i],FOREST);}
+        // mown grass round everything that rolls
+        for(int i=0;i<self.taxis.len();i+=1){g.strip(self.taxis[i],330,MOWN);}for(int i=0;i<self.runways.len();i+=1){g.strip(self.line_(self.runways[i]),420,MOWN);}
+        for(int i=0;i<self.waters.len();i+=1){g.area(self.waters[i],CORIO_BAY);}
+        for(int i=0;i<self.taxis.len();i+=1){g.strip(self.taxis[i],41,GRAVEL);}for(int i=0;i<self.aprons.len();i+=1){g.area(self.aprons[i],CONCRETE);}for(int i=0;i<self.taxis.len();i+=1){g.strip(self.taxis[i],25,ASPHALT);}
+        for(int i=0;i<self.runways.len();i+=1){Edge_ e=self.runways[i];g.strip(self.line_(e),e.wide,NEW_ASPHALT);}return g;}
+    Airfield field(Sea w,Groundplan near){Groundplan far=groundplan(-12000,-12000,12000,12000,30);if(self.round_!=WILD){far.area("-12000 -12000 12000 -12000 12000 12000 -12000 12000",self.round_);}for(int i=0;i<self.woods.len();i+=1){far.area(self.woods[i],FOREST);}for(int i=0;i<self.waters.len();i+=1){far.area(self.waters[i],CORIO_BAY);}
+        Airfield f=avalon(w);f.near=near;f.far=far;for(int i=0;i<self.runways.len();i+=1){Edge_ e=self.runways[i];int l=m_max(e.apart(),1);f.strips.push(new Strip{mid:p3((e.x0+e.x1)*50,0,(e.z0+e.z1)*50),ex:(e.x1-e.x0)*16384/l,ez:(e.z1-e.z0)*16384/l,long_:l*100,wide:e.wide*1000,ahead:numeral_(e.b),behind:numeral_(e.a)});}
+        for(int i=0;i<self.taxis.len();i+=1){List<int> t=nums(self.taxis[i]);for(int k=0;k+3<t.len();k+=2){for(int j=0;j<4;j+=1){f.lines.push(t[k+j]);}}}return f;}
+    bool in_block(int x,int z){for(int i=0;i<self.blocks.len();i+=1){if(within_(self.blocks[i].p,x,z)){return true;}}return false;}
+    // Is the whole of an aircraft so placed on concrete, clear of every wall by a metre or two? size: her length and half her span, m.
+    bool fits_(Groundplan g,int nx,int nz,int fx,int fz,int long_,int half){for(int u=0;u<=long_;u+=6){for(int v=-half;v<=half;v+=6){if(u<long_/4&&m_abs(v)>half/3){continue;}int x=nx-(u*fx+v*fz)/16384;int z=nz-(u*fz-v*fx)/16384;int k=g.at(x*1000,z*1000);if(k!=CONCRETE||self.in_block(x,z)){return false;}}}return true;}
+    List<Stand> stands(Groundplan g){List<Stand> l=new List<Stand>();List<int> taken=new List<int>();int next=0;                // taken: middle x, z and reach of each
+        for(int i=0;i<self.blocks.len();i+=1){Block_ b=self.blocks[i];if(!b.glass){continue;}int n=b.p.len()/2;for(int e=0;e<n;e+=1){int ax=b.p[e*2];int az=b.p[e*2+1];int dx=b.p[(e+1)%n*2]-ax;int dz=b.p[(e+1)%n*2+1]-az;int len=m_isqrt(dx*dx+dz*dz);if(len<14){continue;}
+                for(int side=-1;side<=1;side+=2){int fx=dz*16384/len*side;int fz=-dx*16384/len*side;                         // fx, fz: into the wall
+                    for(int at_=8;at_<=len-6;at_+=6){int wx=ax+dx*at_/len;int wz=az+dz*at_/len;if(!self.in_block(wx+fx*3/16384,wz+fz*3/16384)){continue;}int nx=wx-fx*9/16384;int nz=wz-fz*9/16384;
+                        for(int t=0;t<3;t+=1){int type_=self.types[(next+t)%self.types.len()];Liner c=airliner(type_);int long_=c.length/100;int half=c.span/200+4;int mx=nx-fx*long_/32768;int mz=nz-fz*long_/32768;bool free=true;for(int q=0;q<taken.len();q+=3){int ox=taken[q]-mx;int oz=taken[q+1]-mz;int gap=taken[q+2]+m_max(half,long_/2)+2;if(ox*ox+oz*oz<gap*gap){free=false;}}
+                            if(free&&self.fits_(g,nx,nz,fx,fz,long_,half)){l.push(new Stand{type_:type_,nose:p3(nx*1000,0,nz*1000),fx:fx,fz:fz});taken.push(mx);taken.push(mz);taken.push(m_max(half,long_/2));next+=t+1;break;}}}}}}
+        return l;}
+    // Squares of the plan that can be rolled to from a place without leaving hard ground or going through a wall: 1 where so.
+    List<int> reach(Groundplan g,int x,int z){List<int> seen=new List<int>(g.w*g.h,0);List<int> todo=new List<int>();int o=((z-g.z0)/g.cell)*g.w+(x-g.x0)/g.cell;todo.push(o);seen[o]=1;while(todo.len()>0){if(let c=todo.pop()){for(int d=0;d<4;d+=1){int n=c+1;if(d==1){n=c-1;}if(d==2){n=c+g.w;}if(d==3){n=c-g.w;}if(n<0||n>=g.w*g.h||seen[n]==1){continue;}int k=g.k[n];if(k!=CONCRETE&&k!=ASPHALT&&k!=NEW_ASPHALT){continue;}if(k==CONCRETE&&self.in_block(g.x0+n%g.w*g.cell+1,g.z0+n/g.w*g.cell+1)){continue;}seen[n]=1;todo.push(n);}}}return seen;}
+    // Edge lamps every sixty metres, green and red at the ends, blue along the taxiways, four lamps that show the way down, a sock for the wind.
+    Soup lamps(){Soup s=soup();for(int i=0;i<self.runways.len();i+=1){Edge_ e=self.runways[i];int l=e.apart()*100;int ux=(e.x1-e.x0)*16384/m_max(e.apart(),1);int uz=(e.z1-e.z0)*16384/m_max(e.apart(),1);int side=e.wide*500+1500;
+            for(int u=0;u<=l;u+=60000){for(int k=-1;k<=1;k+=2){P3 o=along_way_(e,u,side*k,ux,uz);tube(s,PAINT,0xC9A21C,o,p_add(o,0,190,0),38,32,8,false);ball(s,PAINT,0xE6E8E6,p_add(o,0,235,0),62,68,62);}}
+            for(int end=0;end<2;end+=1){for(int v=-side;v<=side;v+=3000){P3 o=along_way_(e,end*l-1500+end*3000,v,ux,uz);ball(s,PAINT,0x2C8A4A,p_add(o,0,120,0),90,80,90);}for(int j=0;j<4&&e.wide>=30;j+=1){P3 o=along_way_(e,400000+end*(l-800000),(side+15000+j*9000)*(end*2-1),ux,uz);box(s,PAINT,0xD9691E,p_add(o,0,620,0),420,190,520);}
+                P3 o=along_way_(e,520000+end*(l-1040000),(side+54000)*(1-end*2),ux,uz);tube(s,PAINT,0xE9E9E6,o,p_add(o,0,6200,0),60,45,8,false);for(int k=0;k<5&&e.wide>=30;k+=1){int c=0xE8E6E0;if(k%2==0){c=0xD8571C;}tube(s,CLOTH,c,p_add(o,k*720,6100-k*k*36,k*170),p_add(o,k*720+720,6100-(k+1)*(k+1)*36,k*170+170),430-k*48,382-k*48,12,false);}}}
+        return s;}
+    List<Soup> built_(){List<Soup> l=new List<Soup>();Soup s=soup();for(int i=0;i<self.blocks.len();i+=1){block_(s,self.blocks[i]);}l.push(s);l.push(self.lamps());return l;}
+    // Gums in the woods and scattered along the edges, thinned to what a picture can carry.
+    List<Soup> trees(Groundplan g,int many){List<Soup> l=new List<Soup>();Soup s=soup();int put=0;for(int i=0;i<many*12&&put<many;i+=1){int x=dice(i,201)*PORT_HALF*2/1024-PORT_HALF+dice(i,203)*5/1024;int z=dice(i,202)*PORT_HALF*2/1024-PORT_HALF+dice(i,204)*5/1024;int k=g.at(x*1000,z*1000);bool ok=k==FOREST||(k==WILD&&dice(i,205)<60)||(k==TOWN&&dice(i,206)<240);if(!ok||self.in_block(x,z)){continue;}tree_(s,p3(x*1000,0,z*1000),i+70000,9000);put+=1;if(s.t.len()>18*9000){l.push(s);s=soup();}}l.push(s);return l;}
+    // Everything that stands on the field, each aircraft with paint of her own. trees_: how many gums.
+    Tarmac tarmac(Groundplan g,List<Stand> l,int trees_){Tarmac t=new Tarmac{things:new List<Spin>(),places:new List<P3>(),coats:new List<Livery>(),lacking:0};List<Soup> still=self.built_();if(trees_>0){List<Soup> w=self.trees(g,trees_);for(int i=0;i<w.len();i+=1){still.push(w[i]);}}if(let s=scene(still)){t.put_(spin(s,p3(0,0,0),p3(0,16384,0),p3(16384,0,0),0,0),p3(0,0,0),plain());}else{t.lacking+=1;}
+        for(int i=0;i<l.len();i+=1){t.park(l[i],WHEELS_PLAIN);}return t;}
+}
+P3 along_way_(Edge_ e,int u,int v,int ux,int uz){return p3(e.x0*100+(u*ux-v*uz)/16384,0,e.z0*100+(u*uz+v*ux)/16384);}
+export struct Tarmac { List<Spin> things;List<P3> places;List<Livery> coats;int lacking;
+    void put_(Spin s,P3 o,Livery c){self.things.push(s);self.places.push(o);self.coats.push(c);}
+    void park(Stand d,int wheels_){Airframe a=airliner_built(d.type_,wheels_);a.coat.frame=0;List<Soup> parts=new List<Soup>();parts.push(a.skin);parts.push(a.fine);if(let s=scene(parts)){self.put_(spin(s,p3(0,0,0),p3(0,16384,0),p3(-d.fx,0,-d.fz),0,0),d.nose,a.coat);}else{self.lacking+=1;}}
+    // The camera's place is nought to the tracer: slide everything beneath it. Moves the field as well.
+    void stand(Airfield f,P3 eye){f.stand(eye.x,eye.y,eye.z);for(int i=0;i<self.things.len();i+=1){P3 o=p_sub(self.places[i],eye);self.things[i].hub=o;self.things[i].x0=o.x;self.things[i].y0=o.y;}}
+}
+export bool within_(List<int> p,int x,int z){bool in_=false;int n=p.len()/2;int b=n-1;for(int a=0;a<n;a+=1){int za=p[a*2+1];int zb=p[b*2+1];if((za>z)!=(zb>z)&&x<(p[b*2]-p[a*2])*(z-za)/(zb-za)+p[a*2]){in_=!in_;}b=a;}return in_;}
+// A building on its outline: a plinth, glass between posts if it is a terminal and ribbed sheet if it is a shed, a deep edge to the roof, and plant on top.
+void block_(Soup s,Block_ b){List<int> p=b.p;int n=p.len()/2;int turn=0;for(int i=0;i<n;i+=1){int j=(i+1)%n;turn+=p[i*2]*p[j*2+1]-p[j*2]*p[i*2+1];}int h=b.high*1000;
+    for(int i=0;i<n;i+=1){int j=(i+1)%n;P3 a=p3(p[i*2]*1000,0,p[i*2+1]*1000);P3 c=p3(p[j*2]*1000,0,p[j*2+1]*1000);int l=m_max(m_len(p_sub(c,a)),1);int g=group(s);
+        if(!b.glass){for(int k=0;k<l;k+=6000){int e=m_min(k+6000,l);int rgb=0xA9B0B2;if(k/6000%2==0){rgb=0xA3AAAD;}if(l>30000&&k>l/5&&k<l*4/5){rgb=0x7F888C;}P3 u=p_mix(a,c,k,l);P3 v=p_mix(a,c,e,l);quad(s,g,PAINT,rgb,u,v,p_add(v,0,h,0),p_add(u,0,h,0),0,0,9,9);}}
+        else{quad(s,g,PAINT,0xB9B7B0,a,c,p_add(c,0,h*24/100,0),p_add(a,0,h*24/100,0),0,0,9,9);quad(s,g,GLASS,0x1B262C,p_add(a,0,h*24/100,0),p_add(c,0,h*24/100,0),p_add(c,0,h*80/100,0),p_add(a,0,h*80/100,0),0,0,9,9);quad(s,g,PAINT,0xD6D7D4,p_add(a,0,h*80/100,0),p_add(c,0,h*80/100,0),p_add(c,0,h,0),p_add(a,0,h,0),0,0,9,9);
+            for(int k=0;k<=l;k+=4500){P3 u=p_mix(a,c,k,l);tube(s,PAINT,0xCDD0CF,p_add(u,0,h*22/100,0),p_add(u,0,h*82/100,0),140,140,4,false);}for(int q=1;q<3;q+=1){int y=h*(24+q*19)/100;tube(s,PAINT,0xC3C7C6,p_add(a,0,y,0),p_add(c,0,y,0),110,110,4,false);}}}
+    // the roof, cut into triangles an ear at a time
+    List<int> left=new List<int>();for(int i=0;i<n;i+=1){left.push(i);}int g=group(s);int guard=0;while(left.len()>2&&guard<400){guard+=1;int m=left.len();int i=guard%m;int a=left[(i+m-1)%m];int o=left[i];int c=left[(i+1)%m];int cross=(p[o*2]-p[a*2])*(p[c*2+1]-p[a*2+1])-(p[c*2]-p[a*2])*(p[o*2+1]-p[a*2+1]);if((cross>0)!=(turn>0)&&cross!=0){continue;}bool ear=true;for(int q=0;q<m;q+=1){int k=left[q];if(k==a||k==o||k==c){continue;}List<int> t=new List<int>();t.push(p[a*2]);t.push(p[a*2+1]);t.push(p[o*2]);t.push(p[o*2+1]);t.push(p[c*2]);t.push(p[c*2+1]);if(within_(t,p[k*2],p[k*2+1])){ear=false;}}if(!ear){continue;}
+        tri(s,g,PAINT,0xC6C9C8,p3(p[a*2]*1000,h,p[a*2+1]*1000),0,0,p3(p[o*2]*1000,h,p[o*2+1]*1000),0,0,p3(p[c*2]*1000,h,p[c*2+1]*1000),0,0);List<int> rest=new List<int>();for(int q=0;q<m;q+=1){if(q!=i){rest.push(left[q]);}}left=rest;}
+    int x0=p[0];int x1=x0;int z0=p[1];int z1=z0;for(int i=0;i<n;i+=1){x0=m_min(x0,p[i*2]);x1=m_max(x1,p[i*2]);z0=m_min(z0,p[i*2+1]);z1=m_max(z1,p[i*2+1]);}
+    for(int i=0;i<60;i+=1){int x=x0+dice(i,211)*(x1-x0)/1024;int z=z0+dice(i,212)*(z1-z0)/1024;int r=2+dice(i,213)/400;if(within_(p,x-r-1,z-r-1)&&within_(p,x+r+1,z+r+1)&&within_(p,x-r-1,z+r+1)&&within_(p,x+r+1,z-r-1)){box(s,PAINT,0x9BA1A3,p3(x*1000,h+900,z*1000),r*1000,900,r*800);}}
+}
+export Port port(string code,string name,int round_,string types){return new Port{code:code,name:name,round_:round_,types:nums(types),runways:new List<Edge_>(),taxis:new List<string>(),aprons:new List<string>(),blocks:new List<Block_>(),waters:new List<string>(),woods:new List<string>()};}

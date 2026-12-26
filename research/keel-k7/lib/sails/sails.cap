@@ -49,6 +49,10 @@ export void sail(Soup s,SailCut q){
 export void hanks(Soup s,SailCut q,P3 a,P3 b,int count){
     for(int i=1;i<count;i+=1){rope(s,sail_at(q,0,i,count),p_mix(a,b,i,count),9,0,0x2C2722);}
 }
+// Which way the wind of the voyage blows, a light northerly from 333 degrees (capstan/voyage: wind_from): 16384ths east and south. What stands
+// ashore or lies at a berth flies this way.
+export const int DOWNWIND_X=7440;export const int DOWNWIND_Z=14600;
+export void flag_ashore(Soup s,P3 hoist,int width,int height,int id){flag(s,hoist,width,height,DOWNWIND_X,DOWNWIND_Z,id);}
 export void flag(Soup s,P3 hoist,int width,int height,int dx,int dz,int id){
     // One cloth grid; the shader draws the design from uv, so it stays sharp.
     int g=group(s);int n=20;
@@ -63,7 +67,8 @@ export void flag(Soup s,P3 hoist,int width,int height,int dx,int dz,int id){
     }}
 }
 // Fore-and-aft gaff sail with its spars. lee is +1 (towards +Z) or -1.
-export struct GaffRig { P3 vang; int throat;int gaff;int gaff_rise;int boom_y;int boom;int foot_y;int foot;int swing;int peak_swing;bool boomed;bool reefed;int sheet_x;int sheet_y; }
+// falls: whether the lines from the gaff to the masthead and the rail, and the topping lift, are drawn with it.
+export struct GaffRig { bool falls;P3 vang; int throat;int gaff;int gaff_rise;int boom_y;int boom;int foot_y;int foot;int swing;int peak_swing;bool boomed;bool reefed;int sheet_x;int sheet_y; }
 export const int JAWS=92;                       // half thickness of the spar the jaws are made for, gaff and boom alike, mm
 export SailCut gaff_sail(Soup s,Mast m,GaffRig g,int lee,int spar){
     int bc=m_cos(g.swing);int bs=m_sin(g.swing);int pc=m_cos(g.peak_swing);int ps=m_sin(g.peak_swing);
@@ -88,10 +93,10 @@ export SailCut gaff_sail(Soup s,Mast m,GaffRig g,int lee,int spar){
     for(int y=g.foot_y+500;y<g.throat-300;y+=720){tube(s,TIMBER,0x6B4A2C,mast_at(m,y),mast_at(m,y+45),m.r+55,m.r+55,14,false);}
     int turns=g.gaff/330;for(int i=1;i<=turns;i+=1){lacing(s,p_mix(jaw,peak,i,turns+1),p_sub(peak,jaw),85-30*i/turns,sail_at(q,i,0,turns+1));}
     P3 cap=mast_at(m,m.hounds+800);
-    rope(s,p_mix(jaw,peak,97,100),cap,12,0,0x4A4034);rope(s,p_mix(jaw,peak,60,100),cap,12,0,0x4A4034);
-    rope(s,p_mix(jaw,peak,97,100),g.vang,7,350,0x6B604E);  // the vang, down to the rail
+    if(g.falls){rope(s,p_mix(jaw,peak,97,100),cap,12,0,0x4A4034);rope(s,p_mix(jaw,peak,60,100),cap,12,0,0x4A4034);}
+    if(g.falls){rope(s,p_mix(jaw,peak,97,100),g.vang,7,350,0x6B604E);}  // the vang, down to the rail
     if(g.boomed){
-        rope(s,end,cap,9,500,0x4A4034);
+        if(g.falls){rope(s,end,cap,9,500,0x4A4034);}
         rope(s,clew,p_mix(heel,end,98,100),11,0,0x6B604E);
         P3 sheet=p_mix(heel,end,88,100);
         for(int i=-1;i<=1;i+=1){rope(s,p_add(sheet,i*60,-60,0),p3(g.sheet_x+i*50,g.sheet_y,sheet.z*6/10+i*110),10,0,0xA08D6A);}
@@ -102,11 +107,14 @@ export P3 yard_at(P3 c,int half,int f,int brace,int lee){
     // f in permille of the half length, positive to leeward; lee arm is braced aft.
     return p_add(c,half*f/1000*m_sin(brace)/16384,-half*m_abs(f)/1000/90+half*f/1000*0,lee*half*f/1000*m_cos(brace)/16384);
 }
-export void yard(Soup s,P3 c,int half,int r,int brace,int lee,int rgb){
+export void yard(Soup s,P3 c,int half,int r,int brace,int lee,int rgb){yard_hung(s,c,half,r,brace,lee,rgb,0);}
+// deep: how far below the middle of the yard its foot rope hangs, held level by stirrups; 0 for one with no more than a sag in it.
+export void yard_hung(Soup s,P3 c,int half,int r,int brace,int lee,int rgb,int deep){
     P3 a=yard_at(c,half,-1000,brace,lee);P3 b=yard_at(c,half,1000,brace,lee);
     tube(s,TIMBER,rgb,c,a,r,r*55/100,12,true);tube(s,TIMBER,rgb,c,b,r,r*55/100,12,true);
     // Foot ropes and stirrups.
     P3 p=yard_at(c,half,-920,brace,lee);P3 q=yard_at(c,half,920,brace,lee);
+    if(deep>0){P3 last=p_add(p,60,-50,0);for(int i=-4;i<=5;i+=1){P3 z=p_add(yard_at(c,half,i*195,brace,lee),130,-deep,0);if(i==5){z=p_add(q,60,-50,0);}rope(s,last,z,10,18,0x1D1916);if(i<5&&i%2==0){rope(s,p_add(yard_at(c,half,i*195,brace,lee),r,0,0),z,8,0,0x1D1916);}last=z;}return;}
     rope(s,p_add(p,90,-60,0),p_add(c,150,-780,0),9,140,0x1D1916);rope(s,p_add(c,150,-780,0),p_add(q,90,-60,0),9,140,0x1D1916);
 }
 export SailCut square_sail(Soup s,P3 head,int hh,P3 low,int hl,int brace,int lee,int hollow){
@@ -128,11 +136,65 @@ export SailCut head_sail(Soup s,P3 top,P3 stay,P3 tack,P3 clew,P3 sheet,int lee,
     rope(s,clew,sheet,12,60,0xA08D6A);
     return q;
 }
-// Canvas rolled or stowed: a fat, uneven bundle with gaskets round it.
-export void stowed(Soup s,P3 a,P3 b,int r){
-    int n=9;P3 last=a;for(int i=1;i<=n;i+=1){P3 q=p_mix(a,b,i,n);int r0=r*(84+dice(i,3)*30/1024)/100;int r1=r*(84+dice(i+1,3)*30/1024)/100;if(i==1){r0=r*6/10;}if(i==n){r1=r*6/10;}
-        tube(s,CLOTH,0xB3A78C,last,q,r0,r1,14,i==1||i==n);P3 m=p_mix(last,q,1,2);P3 u=p_unit(p_sub(b,a));tube(s,LAID,0x8E7C5C,p_add(m,-u.x*18/16384,-u.y*18/16384,-u.z*18/16384),p_add(m,u.x*18/16384,u.y*18/16384,u.z*18/16384),r+16,r+16,14,false);last=q;}
+// Canvas rolled or stowed. The cloth lies in folds that run along the roll and wander, and is drawn in wherever a gasket goes round it. At
+// either end the layers show, one inside another, and no two of them stop at the same place.
+struct Roll { P3 a;P3 b;P3 out;P3 up;int r;int spans;int step;int seed;int loose; }   // step: rings from one gasket to the next, an even number
+const int ROLL_ROUND=30;      // points round it
+// How far the outside stands from the middle at ring i, and k of ROLL_ROUND round: puffs between sharp creases.
+int puffed(Roll q,int i,int k){
+    int t=k*4096/ROLL_ROUND;int far=m_abs(i%q.step-q.step/2)*1000/(q.step/2);if(far>650){far=650;}
+    int w=m_abs(m_sin(t*5/2+m_sin(i*150+q.seed*700)/22+q.seed*300));int v=m_sin(t*7+m_sin(i*230+q.seed*1100)/14);
+    int f=(745+245*w/16384+48*v/16384)*(850+far*150/650)/1000;int ends=m_min(i,q.spans*q.step-i);if(ends<5){f=f*(760+ends*48)/1000;}
+    return q.r*(f+dice(i/q.step,q.seed+3)*60/1024)/1000;
 }
+P3 round_at(Roll q,int along,int of,int push,int rad,int k){
+    P3 c=p_mix(q.a,q.b,along,of);P3 d=p_unit(p_sub(q.b,q.a));int t=k*4096/ROLL_ROUND;int x=rad*m_cos(t)/16384;int y=rad*m_sin(t)/16384;if(y<0){y=y*86/100;}   // it lies on its spar, and is a little flat below
+    if(q.loose>0&&y<0){int g=bagged(q,along);x=x*(1024-g/3)/1024+g*q.r*12/10240;y=y-g*q.r*m_min(-y*1024/m_max(q.r,1),900)/1024*42/10240;}   // let out, it hangs before the spar
+    return p_add(c,(q.out.x*x+q.up.x*y+d.x*push)/16384,(q.out.y*x+q.up.y*y+d.y*push)/16384,(q.out.z*x+q.up.z*y+d.z*push)/16384);
+}
+// What hangs out of the roll at ring i, where its gaskets are off: nothing at one still fast, and most between where they were.
+int bagged(Roll q,int i){
+    int n=q.spans*q.step;int e=m_min(i,n-i);int all=q.loose*q.step;if(q.loose<1||e>all){return 0;}if(q.loose*2>=q.spans){all=n;}
+    int in_=m_clamp((all-e)*1024/(q.step*3/4),0,1024);int out_=m_clamp(e*1024/3+300,0,1024);int gather=m_abs(m_sin(i*2048/q.step+1024));return ease(in_)*out_/1024*(840-gather*190/16384+dice(i/2,q.seed+9)*70/1024)/1000;
+}
+// The spar it lies on: how far below the middle of the roll, and how thick. Nought: it is lashed to nothing.
+export struct Under { int drop;int r; }
+P3 by_roll(Roll q,int along,int of,int push,int x,int y){P3 c=p_mix(q.a,q.b,along,of);P3 d=p_unit(p_sub(q.b,q.a));return p_add(c,(q.out.x*x+q.up.x*y+d.x*push)/16384,(q.out.y*x+q.up.y*y+d.y*push)/16384,(q.out.z*x+q.up.z*y+d.z*push)/16384);}
+// A lazy gasket made up: made fast to the spar, where it lives, it goes up round the sail and back under the spar twice, and is hitched at the
+// side with a slipped bight, so that one pull lets the sail go. Bight and tail hang. count: as many as hang there when the sail is up.
+void gasket_fast(Soup s,Roll q,int i,int n,Under u,int rgb){
+    List<int> x=new List<int>();List<int> y=new List<int>();int low=(q.r-u.r)*652/m_max(u.drop,1);low=m_clamp(low,0,900);
+    for(int k=0;k<=12;k+=1){int t=0-low+(2048+2*low)*k/12;int rad=puffed(q,i,((t+4096)*ROLL_ROUND/4096)%ROLL_ROUND)+7;int h=rad*m_sin(t)/16384;if(h<0){h=h*86/100;}x.push(rad*m_cos(t)/16384);y.push(h);}
+    for(int k=0;k<=6;k+=1){int t=2048+low+(2048-2*low)*k/6;x.push((u.r+9)*m_cos(t)/16384);y.push(0-u.drop+(u.r+9)*m_sin(t)/16384);}
+    int m=x.len();for(int turn_=-1;turn_<=1;turn_+=2){for(int k=0;k<m;k+=1){int o=(k+1)%m;tube(s,LAID,rgb,by_roll(q,i,n,turn_*12,x[k],y[k]),by_roll(q,i,n,turn_*12,x[o],y[o]),10,10,6,false);}}
+    int way=1;int at_=0;if(dice(i,q.seed+40)%2==0){way=-1;at_=12;}P3 w=by_roll(q,i,n,0,x[at_]+way*12,y[at_]);ball(s,LAID,rgb,w,22,26,22);
+    int long_=130+dice(i,811)*90/1024;int tail=210+dice(i,812)*260/1024;P3 last=w;for(int k=1;k<=6;k+=1){int sag=long_*m_sin(k*2048/6)/16384;P3 z=by_roll(q,i,n,k*58/6-6,x[at_]+way*16,y[at_]);z.y=w.y-sag;rope(s,last,z,8,0,rgb);last=z;}
+    P3 e=by_roll(q,i,n,-34,x[at_]+way*14,y[at_]);e.y=w.y-tail;rope(s,w,e,8,0,rgb);tube(s,LAID,0x3A2A1A,p_add(e,0,22,0),e,11,10,8,true);
+}
+export void stowed(Soup s,P3 a,P3 b,int r,int count,Under u){loosened(s,a,b,r,count,u,0);}
+// loose: how many gaskets are off, from each end inwards. The cloth there has fallen out before the spar in a bight.
+export void loosened(Soup s,P3 a,P3 b,int r,int count,Under u,int loose){
+    P3 d=p_unit(p_sub(b,a));P3 e=p_unit(p3(-d.z,0,d.x));if(e.x==0&&e.z==0){e=p3(0,0,16384);}P3 f=p_unit(p_cross(d,e));if(f.y<0){f=p3(-f.x,-f.y,-f.z);}
+    int spans=m_clamp(count,2,14);int step=m_clamp(m_len(p_sub(b,a))/(spans*340),3,14)*2;Roll q=new Roll{a:a,b:b,out:e,up:f,r:r,spans:spans,step:step,seed:(r+m_abs(a.x)/100)%17,loose:loose};
+    int n=spans*step;int g=group(s);int rgb=0xB9AE94;
+    for(int i=0;i<n;i+=1){for(int k=0;k<ROLL_ROUND;k+=1){
+        quad(s,g,CLOTH,rgb,round_at(q,i,n,0,puffed(q,i,k),k),round_at(q,i+1,n,0,puffed(q,i+1,k),k),round_at(q,i+1,n,0,puffed(q,i+1,k+1),k+1),round_at(q,i,n,0,puffed(q,i,k+1),k+1),i*900,k*400,(i+1)*900,(k+1)*400);}}
+    for(int c=0;c<spans;c+=1){int i=c*step+step/2;if(c<loose||spans-1-c<loose){continue;}if(u.drop>0){gasket_fast(s,q,i,n,u,0xA08A62);continue;}
+        for(int turn_=-1;turn_<=1;turn_+=2){for(int k=0;k<ROLL_ROUND;k+=2){int m=puffed(q,i,k);int o=puffed(q,i,k+2);tube(s,LAID,0xA08A62,round_at(q,i,n,turn_*13,m+5,k),round_at(q,i,n,turn_*13,o+5,k+2),12,12,6,false);}}
+        int top=ROLL_ROUND/4+dice(c,q.seed)%5-2;ball(s,LAID,0xA08A62,round_at(q,i,n,0,puffed(q,i,top)+16,top),26,20,24);}
+    // The ends: a strip of canvas wound inwards three times and a bit.
+    for(int end_=0;end_<2;end_+=1){int i=0;int way=-1;if(end_==1){i=n;way=1;}int g2=group(s);int g3=group(s);int all=ROLL_ROUND*7/2;
+        for(int k=0;k<all;k+=1){int h=k+1;
+            P3 o0=round_at(q,i,n,way*frayed(q,k),gasket_round(q,i,k,all,0),k);P3 o1=round_at(q,i,n,way*frayed(q,h),gasket_round(q,i,h,all,0),h);
+            P3 u0=round_at(q,i,n,way*frayed(q,k),gasket_round(q,i,k,all,9),k);P3 u1=round_at(q,i,n,way*frayed(q,h),gasket_round(q,i,h,all,9),h);
+            P3 v0=round_at(q,i,n,-way*230,gasket_round(q,i,k,all,0),k);P3 v1=round_at(q,i,n,-way*230,gasket_round(q,i,h,all,0),h);
+            P3 x0=round_at(q,i,n,-way*230,gasket_round(q,i,k,all,9),k);P3 x1=round_at(q,i,n,-way*230,gasket_round(q,i,h,all,9),h);
+            quad(s,g2,CLOTH,rgb,o0,v0,v1,o1,0,k*400,230,h*400);quad(s,g3,CLOTH,shade_by(rgb,88),u0,u1,x1,x0,0,k*400,230,h*400);quad(s,0,CLOTH,shade_by(rgb,112),o0,o1,u1,u0,0,0,9,9);}
+        for(int k=0;k<ROLL_ROUND;k+=1){tri(s,0,CLOTH,0x2A261F,round_at(q,i,n,-way*225,0,0),0,0,round_at(q,i,n,-way*225,puffed(q,i,k)*94/100,k),0,0,round_at(q,i,n,-way*225,puffed(q,i,k+1)*94/100,k+1),0,0);}}
+}
+// Where the edge of the strip stops, k steps in from the outside; and how far from the middle it is there, less so much for the thickness of the cloth.
+int frayed(Roll q,int k){return 8+(m_sin(k*170+q.seed*900)+m_sin(k*67+q.seed*400)+32768)*34/32768-k*2/5;}
+int gasket_round(Roll q,int i,int k,int all,int less){int out=puffed(q,i,k%ROLL_ROUND);int lie=940-k*770/all+m_sin(k*310+q.seed*500)*26/16384;return m_max(out*lie/1000-less,6);}
 // ---- reefs ----
 export const int REEF_GAP=950;   // mm between one reef band and the next
 export int bands(int foot){if(foot>6500){return 3;}return 2;}
@@ -170,5 +232,19 @@ export void reefed(Soup s,SailCut q,int tied,int rgb){
             P3 under=fold(q,i,n,around/2,around,tied);ball(s,LAID,rgb,p_add(under,0,-14,0),24,18,26);
             for(int e=-1;e<=1;e+=2){rope(s,p_add(under,0,-14,0),p_add(under,e*(30+dice(t,5)/40),-130-dice(t,e+7)/16,e*36),9,0,rgb);}}
         else{P3 p=sail_at(q,i,n,n);for(int e=-1;e<=1;e+=2){rope(s,p,p_add(p,q.cx*e*150/16384,-300-dice(t,e+3)/12,q.cz*e*150/16384),9,30,rgb);}}
+    }
+}
+// Lazy gaskets: cast off to let the sail go, and left hanging from the spar they are made fast to, each by two turns, with a bight and
+// an end of its own length. a to b: the spar; r: how thick it is.
+export void lazy_gaskets(Soup s,P3 a,P3 b,int r,int count,int rgb){
+    P3 u=p_unit(p_sub(b,a));P3 side=p_unit(p3(-u.z,0,u.x));
+    for(int i=0;i<count;i+=1){P3 c=p_mix(a,b,2*i+1,2*count);
+        for(int k=0;k<2;k+=1){int o=k*24-12;tube(s,LAID,rgb,p_add(c,u.x*(o-9)/16384,u.y*(o-9)/16384,u.z*(o-9)/16384),p_add(c,u.x*(o+9)/16384,u.y*(o+9)/16384,u.z*(o+9)/16384),r+11,r+11,12,false);}
+        // A bight on one side, with the end through it, and a longer tail on the other.
+        int long_=430+dice(i,801)*420/1024;int tail=560+dice(i,802)*620/1024;int lean=dice(i,803)*160/1024-80;
+        P3 h0=p_add(c,side.x*(r+8)/16384,0,side.z*(r+8)/16384);P3 h1=p_add(c,-side.x*(r+8)/16384,0,-side.z*(r+8)/16384);
+        P3 last=h0;for(int k=1;k<=7;k+=1){int t=k*1024/7;P3 q=p_mix(h0,h1,t,1024);int sag=long_*m_sin(t*2)/16384;q=p_add(q,u.x*lean*m_sin(t*2)/16384/16384,-sag,u.z*lean*m_sin(t*2)/16384/16384);rope(s,last,q,9,0,rgb);last=q;}
+        P3 e=p_add(h1,u.x*lean/16384,-tail,u.z*lean/16384);rope(s,h1,p_add(p_mix(h1,e,1,2),side.x*-30/16384,0,side.z*-30/16384),9,0,rgb);rope(s,p_add(p_mix(h1,e,1,2),side.x*-30/16384,0,side.z*-30/16384),e,9,0,rgb);
+        tube(s,LAID,0x3A2A1A,p_add(e,0,26,0),e,12,11,8,true);                       // whipped
     }
 }

@@ -1,0 +1,202 @@
+// Victory fires on Redoutable. Both lie to in Bass Strait, in seventy metres of water, ninety metres between them, broadside to
+// broadside; the wind is on Victory's far side. Each shot is followed: out of its gun, over the water, against so much oak, and through or not.
+export const int DEEP=70000;                     // of the sea there, mm: Port Phillip would not have covered her
+export const int GONE= -56000;                   // when her mainmast head goes under
+export const int RANGE_APART=90000;                      // between their sides, mm
+export const int REPLY=9000;                     // hundredths of a second from one broadside to the next: a minute and a half, which a good crew could keep to
+export const int ROUNDS=6;                       // broadsides fired, at most
+export struct Strike { int round;int when;int x;int h;int bore;int speed;int left;bool hit;bool skipped; }  // when: hundredths after the first gun of its broadside; h: height on her side; left: speed left inside her, m/s; hit: whether it strikes her
+// How thick her side is, planks, frames and lining together, mm: assumed, and usual for a seventy-four.
+export int side_of_oak(int h){if(h<1300){return 620;}if(h<3300){return 540;}if(h<5200){return 400;}return 260;}
+// Four dice for a bell: nought in the middle, 1000 for one standard deviation.
+int strays(int a,int b){return (dice(a,b)+dice(a+7919,b)+dice(a,b+104729)+dice(a+15485,b+32452)-2046)*1000/591;}
+export const int SPREAD_UP=950;export const int SPREAD_ALONG=900;   // how far from where it was meant a shot strikes at this range, mm, one standard deviation: sights there were none, and the ship moves
+export const int AIMED_AT=1500;                  // height on her side: her lower ports, as the custom was, to hull her
+export Strike strike_of(Piece p,int k,int round_){
+    Muzzle m=fr_muzzle(first_rate_victory(),vic_tier(p.tier),p.x,1);int seed=k*61+round_*977;
+    // Over ninety metres: how long, how fast at the end of it, and how far it has dropped below the line it was laid on.
+    int v=p.speed*1000;int x=0;int t=0;int area=p.bore*p.bore*785/1000;while(x<RANGE_APART){int c=470;if(v>270000){c=470+(m_min(v,410000)-270000)*400/140000;}int slow=c*area/1000*(v/1000)*(v/1000)/2*1225/1000/1000/p.shot;v-=slow*10;x+=v/100;t+=1;}
+    int rolls_=1500*m_sin((p.delay+round_*REPLY)*4096/950+round_*900)/16384;int lift=7300*rolls_/57296;                       // she is rolling: her near side is up or down as it strikes
+    int y=AIMED_AT+strays(seed,11)*SPREAD_UP/1000;int along=p.x+strays(seed,23)*SPREAD_ALONG/1000+fall_aside(m);bool skipped=false;int speed=v/1000;
+    if(y<0){ // it meets the sea short of her, glances, and comes on slower: iron does not go far under water at so flat an angle
+        skipped=true;y=-y*55/100+40;speed=speed*72/100;}
+    int h=y-lift;bool hit=h<7000&&along> -27500&&along<29500;if(skipped&&dice(seed,37)<220){hit=false;}
+    int left=0;if(hit){left=speed_after(p.shot,p.bore,speed,side_of_oak(h));}
+    return new Strike{round:round_,when:p.delay+t,x:along,h:h,bore:p.bore,speed:speed,left:left,hit:hit,skipped:skipped};
+}
+int fall_aside(Muzzle m){return RANGE_APART/1000*(m.way.x*1000/16384);}
+export List<Strike> volleys(int rounds){List<Strike> l=new List<Strike>();List<Piece> g=port_battery();for(int r=0;r<rounds;r+=1){for(int i=0;i<g.len();i+=1){l.push(strike_of(g[i],i,r));}}return l;}
+// The Frenchman, her ports open and their lids gone, as Captain Lucas wrote of her after Trafalgar. Two decks hold water, with four hatchways through
+// each: ladders and gratings, half of them clear. Her guns weigh some 180 tonnes with their carriages, and half of them are always on the high side.
+export int by_mast(int i,int a,int b,int c){if(i==0){return a;}if(i==1){return b;}return c;}
+export const int GUN_DECK=1150;export const int UPPER_DECK=3350;export const int HATCH=2200000;
+export Hulk hulk_redoutable(){
+    FirstRate f=hull_redoutable();Hulk h=hulk(f,5000,5700,1500);h.swell=300;h.sea=2600;h.floor=DEEP;h.decked(GUN_DECK);h.decked(UPPER_DECK);h.counted();h.guns=90000;h.wind=50;
+    for(int d=0;d<2;d+=1){for(int i=0;i<4;i+=1){h.hatchway(-14000+i*9000,0,HATCH,d);}}
+    // Three masts with their yards: pine, some eighteen cubic metres to each, less aloft than below.
+    for(int i=0;i<3;i+=1){int x=by_mast(i,-17500,3200,18300);int size=by_mast(i,95,110,70);for(int k=0;k<7;k+=1){h.spar(x,9000+k*5000,0,(4200-k*480)*size/100);}}
+    for(int t=0;t<2;t+=1){Tier q=red_tier(t);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){P3 p=fr_side(f,q.from+k*q.gap,q.h,side,0);for(int i=-1;i<=1;i+=1){h.opens(p.x,p.y+i*q.high*2/3,p.z,4*q.wide*q.high/3*75/100);}}}}   // three quarters of each port: a gun stands in it
+    for(int i=0;i<4;i+=1){h.opens(-14000+i*9000,5400+i*60,0,HATCH);}                                                    // and through the deck above, once the sea is over it
+    return h;
+}
+export const int PORTS_END=178;                  // openings before the first shot hole
+// ---- how it went ----
+// The whole of it, worked out once: every second, how low she is, how she leans and trims, and the water in her, tonnes.
+export struct Log_ { List<int> sunk;List<int> lean;List<int> trim;List<int> water;List<int> level;List<Strike> shot;int gone;int weight; }
+export const int EVERY=1;                        // seconds
+export Log_ founder(int rounds,int hours){
+    Hulk h=hulk_redoutable();Log_ g=new Log_{sunk:new List<int>(),lean:new List<int>(),trim:new List<int>(),water:new List<int>(),level:new List<int>(),shot:volleys(rounds),gone:0,weight:h.weight};FirstRate f=hull_redoutable();int next=0;
+    for(int t=0;t<hours*3600*TICKS&&g.gone==0;t+=1){
+        if(t%(EVERY*TICKS)==0){g.sunk.push(h.sunk());g.lean.push(h.lean());g.trim.push(h.trim());g.water.push(h.water/1000);g.level.push(h.level/1000);}
+        while(next<g.shot.len()&&g.shot[next].round*REPLY/100*TICKS<=t){Strike s=g.shot[next];if(s.hit&&s.left>0){P3 p=fr_side(f,s.x,s.h,-1,0);h.opens(p.x,p.y,p.z,hole_of(s.bore));}next+=1;}
+        h.step();if(h.sunk()<GONE){g.gone=t/TICKS;}
+    }
+    return g;
+}
+export int log_at(List<int> l,int centi){int n=l.len();int k=m_clamp(centi/(EVERY*100),0,n-1);int f=centi-k*EVERY*100;if(k>=n-1){return l[n-1];}return l[k]+(l[k+1]-l[k])*f/(EVERY*100);}
+// Which third of a broadside a shot belongs to, by when it strikes.
+export int third_of(Strike s){return m_clamp((s.when-16)/70,0,2);}
+export int third_strikes(int t){return 22+t*70;}
+// ---- everybody off ----
+// Her colours come down after the sixth broadside, Victory fires no more, and there are five hours to leave her in. The boats go to and fro.
+export const int COLOURS=600*100;                 // when they are struck, hundredths of a second
+export const int SWIM_PHASES=40;export const int SWIM_PARTY=10;   // models to a stroke, one for each frame of film; for the oars see lib/physics/rowing
+// ---- what is seen of it ----
+// In at a port, it leaves no mark.
+bool through_a_port(Strike k){for(int t=0;t<RED_TIERS;t+=1){Tier q=red_tier(t);for(int i=0;i<q.count;i+=1){if(m_abs(k.x-q.from-i*q.gap)<q.wide+90&&m_abs(k.h-q.h)<q.high+90){return true;}}}return false;}
+export void tri_(Soup s,int material,int rgb,P3 a,P3 b,P3 c){quad(s,0,material,rgb,a,c,b,a,0,0,1000,1000);quad(s,0,material,rgb,a,b,c,a,0,0,1000,1000);}
+// What each shot throws up as it strikes: dust and splinters from her side, and water where it met the sea first or went by.
+const int CHIPS=46;                             // to a hole, and one more for the dust
+export Soup shot_spray(int round_){
+    Soup s=soup();FirstRate f=hull_redoutable();List<Strike> l=volleys(ROUNDS);
+    for(int i=0;i<l.len();i+=1){Strike k=l[i];if(k.round!=round_){continue;}
+        if(k.hit){P3 p=fr_side(f,k.x,k.h,-1,60);if(through_a_port(k)){continue;}for(int j=0;j<=CHIPS;j+=1){puff(s,p,-1,(i*9+j*5)&255,64+j,k.when);}}
+        if(k.skipped){P3 w=p3(k.x,0,-RED_BEAM/2-2500-dice(i,71)*3);for(int j=0;j<6;j+=1){puff(s,w,-1,(i*7+j)&255,128+j,k.when-1);}}
+        if(!k.hit){P3 w=p3(k.x*13/10,0,RED_BEAM/2+30000+dice(i,73)*90);for(int j=0;j<6;j+=1){puff(s,w,1,(i*7+j)&255,128+j,k.when+12);}}}
+    return s;
+}
+// ---- shattered wood ----
+// Every shot of every broadside that strikes planking, as a hole in it.
+export struct Blows { List<Breach> hole;List<Strike> of;List<int> seed; }
+export Blows blows(int rounds){
+    Blows b=new Blows{hole:new List<Breach>(),of:new List<Strike>(),seed:new List<int>()};FirstRate f=hull_redoutable();List<Strike> l=volleys(rounds);
+    for(int i=0;i<l.len();i+=1){Strike k=l[i];if(!k.hit||k.h>6900){continue;}int o=fr_proud(k.h);P3 c=fr_side(f,k.x,k.h,-1,o);P3 a=fr_side(f,k.x+400,k.h,-1,o);P3 u=fr_side(f,k.x,k.h+120,-1,o);P3 along=p_unit(p_sub(a,c));P3 up=p_unit(p_sub(u,c));P3 out_=p_unit(p_cross(up,along));if(out_.z>0){out_=p3(-out_.x,-out_.y,-out_.z);}
+        // Of the push the ball loses on its way through, the outer planking takes its share.
+        int grams=14515;if(k.bore==143){grams=10886;}if(k.bore==113){grams=5443;}if(k.bore==201){grams=30844;}int kick=grams*(k.speed-speed_after(grams,k.bore,k.speed,PLANK_THICK))/1000;Breach h=breach(c,along,up,out_,k.bore,k.speed,kick,i*13+5);h.gone=through_a_port(k);b.hole.push(h);b.of.push(k);b.seed.push(i*13+5);}
+    return b;
+}
+// How far through the action: nought untouched, and then one more for every cut. The first broadside comes in by thirds; the second, which is seen slowed
+// down, shot by shot through its middle third; the rest whole. upto: strikes no later than that are in it; shown: when it is, both hundredths after the first gun.
+export struct Cut { int round;int upto;int shown; }
+export const int FILMED=2;export const int STATES=22;
+export List<Cut> cuts(){
+    List<Cut> c=new List<Cut>();for(int q=0;q<3;q+=1){c.push(new Cut{round:0,upto:15+70*(q+1)+q/2*900,shown:third_strikes(q)});}c.push(new Cut{round:1,upto:85,shown:third_strikes(0)});
+    Blows b=blows(2);for(int w=86;w<156;w+=1){bool any=false;for(int i=0;i<b.of.len();i+=1){if(b.of[i].round==1&&!b.hole[i].gone&&b.of[i].when==w){any=true;}}if(any){c.push(new Cut{round:1,upto:w,shown:w});}}
+    c.push(new Cut{round:1,upto:9999,shown:third_strikes(2)});for(int r=2;r<ROUNDS;r+=1){c.push(new Cut{round:r,upto:9999,shown:third_strikes(1)});}return c;
+}
+export int state_at(List<Cut> c,int now){int s=0;for(int i=0;i<c.len();i+=1){if(now>c[i].round*REPLY+c[i].shown){s+=1;}}return s;}
+bool struck_by(Strike k,List<Cut> c,int state){if(state>c.len()){return true;}Cut z=c[state-1];return k.round<z.round||(k.round==z.round&&k.when<=z.upto);}
+// Her two sides, with all that has struck them so far.
+export void torn_side(List<Soup> p,int state){if(state==0){Soup whole=soup();fr_shell(whole,hull_redoutable());p.push(whole);return;}Blows b=blows(ROUNDS);List<Cut> c=cuts();List<int> in_=new List<int>();for(int i=0;i<b.hole.len();i+=1){in_.push(one_if(struck_by(b.of[i],c,state)));}torn_by(p,b,in_);}
+// The same at one moment of the second broadside, for film slowed down: ms after its first gun. What has just been struck is still moving.
+export const int SLOWED=192;export const int SLOW_BY=8;export const int SLOW_FROM=880;
+export int slow_ms(int frame){return SLOW_FROM+frame*1000/(24*SLOW_BY);}
+export void slow_side(List<Soup> p,int ms){Blows b=blows(2);List<int> in_=new List<int>();for(int i=0;i<b.hole.len();i+=1){int ago=ms-b.of[i].when*10;bool yes=b.of[i].round==0||ago>=0;in_.push(one_if(yes));if(b.of[i].round==1&&ago<700){b.hole[i].ms=m_max(ago,0);}}torn_by(p,b,in_);}
+int one_if(bool b){if(b){return 1;}return 0;}
+void torn_by(List<Soup> p,Blows b,List<int> in_){
+    FirstRate f=hull_redoutable();Soup whole=soup();fr_shell(whole,f);List<Breach> l=new List<Breach>();Soup w=soup();List<int> e=fr_edges(f);
+    for(int i=0;i<b.hole.len();i+=1){if(in_[i]==1&&!b.hole[i].gone){l.push(b.hole[i]);wreckage(w,b.hole[i],b.seed[i]);}}
+    // Where planks have parted there is an edge to be seen, a hand thick, and the dark of the frames behind.
+    List<int> all=new List<int>();for(int i=0;i<l.len();i+=1){all.push(i);}
+    for(int i=0;i<l.len();i+=1){Breach h=l[i];List<int> near=new List<int>();for(int k=0;k<l.len();k+=1){if(m_abs(l[k].at_.x-h.at_.x)<3400&&m_abs(l[k].at_.y-h.at_.y)<1100){near.push(k);}}
+        for(int j=1;j<e.len()-1;j+=1){int y=fr_y(h.at_.x,e[j]);if(m_abs(y-h.at_.y)>560){continue;}int above=(e[j]+e[j-1])/2;int below=(e[j]+e[j+1])/2;
+            for(int q=-9;q<9;q+=1){int x0=h.at_.x+q*180;int x1=x0+180;if(m_abs(q*180+90)<130){continue;}P3 a=fr_side(f,x0,e[j],-1,fr_proud(above));P3 c=fr_side(f,x1,e[j],-1,fr_proud(above));int up=fr_y(h.at_.x,above);int down=fr_y(h.at_.x,below);
+                P3 a0=stands(l,near,a,up);P3 a1=stands(l,near,a,down);P3 c0=stands(l,near,c,up);P3 c1=stands(l,near,c,down);if(m_abs(a0.z-a1.z)+m_abs(c0.z-c1.z)<8){continue;}
+                quad(w,0,TIMBER,0x5E4429,a0,c0,p_add(c0,0,0,110),p_add(a0,0,0,110),0,0,900,200);quad(w,0,TIMBER,0x5E4429,p_add(a0,0,0,110),p_add(c0,0,0,110),c0,a0,0,0,900,200);quad(w,0,TIMBER,0x5E4429,a1,c1,p_add(c1,0,0,110),p_add(a1,0,0,110),0,0,900,200);quad(w,0,TIMBER,0x5E4429,p_add(a1,0,0,110),p_add(c1,0,0,110),c1,a1,0,0,900,200);}}
+        for(int q=-8;q<8;q+=1){for(int v=-2;v<2;v+=1){int x0=h.at_.x+q*200;int h0=b_height(f,h.at_)+v*230;P3 a=fr_side(f,x0,h0,-1,-125);P3 c=fr_side(f,x0+200,h0,-1,-125);P3 d=fr_side(f,x0+200,h0+230,-1,-125);P3 g=fr_side(f,x0,h0+230,-1,-125);quad(w,0,TIMBER,0x1E1610,a,g,d,c,0,0,900,900);quad(w,0,TIMBER,0x1E1610,a,c,d,g,0,0,900,900);}}}
+    p.push(breached(whole,l));p.push(w);
+}
+int b_height(FirstRate f,P3 at_){return at_.y-(fr_y(at_.x,at_.y)-at_.y);}
+// ---- pieces in the air ----
+// Thirteen to a pose, as many bones as the engine gives a living thing, but every one a stick of its own. Four models of thirteen shapes are used over and over,
+// stretched to the size of each piece; so their masses are the pieces' own, and only the way they are broken repeats.
+export const int STICKS=13;export const int STICK_MODELS=4;
+export Soup beams(int model){Soup s=sticks(model);for(int i=0;i<s.t.len();i+=18){int c=0x3A2C1E;if(i%54==0){c=0x6B4F30;}if(i%90==0){c=0x15110E;}s.t[i+2]=c;for(int k=0;k<3;k+=1){int v=i+3+k*5;s.t[v]=s.t[v]*20/3;s.t[v+1]=s.t[v+1]*21/4;s.t[v+2]=s.t[v+2]*5;}}return s;}     // four metres long, three hundred millimetres broad, two hundred and ten thick, and charred
+export Soup sticks(int model){
+    Soup s=soup();for(int i=0;i<STICKS;i+=1){int seed=model*STICKS+i;int from=s.t.len();
+        // Six hundred millimetres long, sixty broad and forty thick, about its own middle: a wedge of torn oak, one face sometimes still painted.
+        int n=5;List<P3> a=new List<P3>();for(int k=0;k<=n;k+=1){int x=-500+k*1000/n;int taper=1000-m_abs(k*2-n+1)*m_abs(k*2-n+1)*820/((n+1)*(n+1));int up=(dice(seed,k)-512)*260/1023;int half=taper*(300+dice(seed+3,k)*200/1023)/1000;int deep=taper*(320+dice(seed+5,k)*180/1023)/1000;if(k==0||k==n){half=half/4;deep=deep/3;}
+            a.push(p3(x+(dice(seed+7,k)-512)*90/1023,deep,up-half));a.push(p3(x+(dice(seed+9,k)-512)*90/1023,deep,up+half));a.push(p3(x+(dice(seed+11,k)-512)*90/1023,-deep,up+half*8/10));a.push(p3(x,-deep,up-half*8/10));}
+        for(int k=0;k<n;k+=1){for(int j=0;j<4;j+=1){int rgb=0xA27C4C;if((k+j+seed)%3==1){rgb=0x86643C;}if(j==2){rgb=0xB08C5C;}int mat=TIMBER;if(j==0&&seed%3!=0){mat=PAINT;rgb=0x6E3020;if(seed%2==0){rgb=0x1C1916;}}P3 e=a[k*4+j];P3 f=a[k*4+(j+1)%4];P3 g=a[k*4+4+(j+1)%4];P3 h=a[k*4+4+j];quad(s,0,mat,rgb,e,h,g,f,0,0,0,0);quad(s,0,mat,rgb,f,g,h,e,0,0,0,0);}}
+        quad(s,0,TIMBER,0xB08C5C,a[0],a[1],a[2],a[3],0,0,0,0);quad(s,0,TIMBER,0xB08C5C,a[n*4+3],a[n*4+2],a[n*4+1],a[n*4],0,0,0,0);
+        for(int q=from;q<s.t.len();q+=18){for(int k=0;k<3;k+=1){int v=q+3+k*5;s.t[v]=s.t[v]*24;s.t[v+1]=s.t[v+1]*16/10;s.t[v+2]=s.t[v+2]*24/10;s.t[v+3]=i|(i<<8);s.t[v+4]=0;}}}
+    return s;
+}
+export struct Flying { Shard s;int when;int hit; }
+// The greatest pieces of one broadside, in order along her side, so that those drawn together are near each other.
+// from, to: only what is broken off between those places along her.
+export List<Flying> flying(int round_,int many,int from,int to){
+    Blows b=blows(round_+1);List<Flying> l=new List<Flying>();int hits=0;for(int i=0;i<b.of.len();i+=1){if(b.of[i].round==round_&&!b.hole[i].gone&&b.of[i].x>=from&&b.of[i].x<=to){hits+=1;}}int each=many/m_max(hits,1);
+    for(int i=0;i<b.of.len();i+=1){if(b.of[i].round!=round_||b.hole[i].gone||b.of[i].x<from||b.of[i].x>to){continue;}Breach h=b.hole[i];List<Shard> q=shards_of(new Blow{at_:h.at_,out_:h.out_,bore:h.bore,torn:torn_out(h),lost:0},b.seed[i],each);
+        for(int k=0;k<q.len();k+=1){Flying y=new Flying{s:q[k],when:b.of[i].when,hit:i};l.push(y);int j=l.len()-1;while(j>0&&l[j-1].s.at_.x>y.s.at_.x){l[j]=l[j-1];j-=1;}l[j]=y;}}
+    return l;
+}
+// What is left floating when it is over: every piece thrown outward from every hole, as it came to rest, and a little adrift.
+export Soup flotsam(){
+    Soup s=soup();Blows b=blows(ROUNDS);for(int i=0;i<b.of.len();i+=1){Breach h=b.hole[i];if(h.gone){continue;}List<Shard> q=shards_of(new Blow{at_:h.at_,out_:h.out_,bore:h.bore,torn:torn_out(h),lost:0},b.seed[i],7);
+        for(int k=0;k<q.len();k+=1){Shard d=q[k];if(d.long_<160){continue;}Lying y=shard_at(d,420);int a=i*31+k;int dx=(dice(a,5)-512)*7+(dice(a,7)-512)*(6-b.of[i].round);int dz=-dice(a,9)*(8-b.of[i].round);P3 m=p3(y.at_.x+dx,-4,y.at_.z+dz);P3 e=p3(y.m[0]*d.long_/2/16384,0,y.m[2]*d.long_/2/16384);int c=0x6F5434;if(a%3==1){c=0x8A6B42;}if(a%5==2){c=0x4A2A1E;}
+            sliver(s,p_sub(m,e),p_add(m,e.x,8,e.z),p3(0,16384,0),d.wide*7/10,c);sliver(s,p_add(m,e.x/3,2,e.z/3),p_add(m,-e.x,8,-e.z),p3(0,16384,0),d.wide*7/10,c);}}
+    return s;
+}
+// ---- if her powder had gone up ----
+// Not what is supposed to have happened here, but what fire might have done: everybody off her, Victory standing five hundred metres away, and nothing put over the magazine.
+// A French seventy-four's allowance of powder was 21,500 kg; the greater magazine was aft. L'Orient went so at the Nile, and Achille of this ship's own class at Trafalgar.
+export const int POWDER=21500;export const int SOUTE=12500;export const int STOOD_OFF=480000;
+export const int FORE_ENDS=1500;export const int AFT_BEGINS=20500;export const int FORE_PIVOT= -13000;export const int AFT_PIVOT=25000;     // where she parts; and the middles of what is left
+export struct Half { List<int> sunk;List<int> lean;List<int> trim; }                       // every quarter of a second
+Half half_of(bool fore){
+    FirstRate f=hull_redoutable();int from=AFT_BEGINS;int to=31000;int long2=14;int pivot=AFT_PIVOT;if(fore){from= -29000;to=FORE_ENDS;long2=80;pivot=FORE_PIVOT;}
+    Hulk h=hulk_part(f,5000,5700,1500,from,to,long2);h.floor=DEEP;for(int i=0;i<h.x.len();i+=1){h.x[i]=h.x[i]-pivot;}h.gx=h.gx-pivot;
+    // The end that was next to it is thrown up and away; and that end is open to the sea from keel to deck, but for what is stowed there: something over a third of it.
+    int inner=from-pivot;int way= -1;if(fore){inner=to-pivot;way=1;}h.vs=2600000;h.vp=way*210000;h.vr=90000;if(!fore){h.vs=6500000;h.vp=-520000;h.vr=-260000;}
+    for(int j=0;j<7;j+=1){for(int k=-1;k<=1;k+=1){h.opens(inner,-6400+j*1450,k*3600,1300000);}}
+    Half a=new Half{sunk:new List<int>(),lean:new List<int>(),trim:new List<int>()};for(int t=0;t<240*TICKS;t+=1){a.sunk.push(h.sunk());a.lean.push(h.lean());a.trim.push(h.trim());h.step();}return a;
+}
+export int half_at(List<int> l,int ms){int n=l.len();int k=m_clamp(ms/250,0,n-2);int f=m_clamp(ms-k*250,0,250);return l[k]+(l[k+1]-l[k])*f/250;}
+export struct Disaster { Magazine m;Half fore;Half aft;List<Flying> beam;int heel; }
+export const int LUMPS=26;                      // of her side and decks, that come apart as they fly
+export Disaster disaster(){
+    Magazine m=magazine(POWDER);List<Flying> l=new List<Flying>();
+    for(int i=0;i<LUMPS;i+=1){int a=(i*1571+dice(i,301)*600/1023)%4096;int up=900+dice(i,303)*2700/1023;int fast=34000+dice(i,305)*62000/1023;P3 d=p_unit(p3(m_cos(a)*7/8,up*8,m_sin(a)));
+        for(int k=0;k<STICKS;k+=1){int q=i*STICKS+k;int long_=1300+dice(q,307)*dice(q,309)/1023*6200/1023;int wide=150+dice(q,311)*230/1023;
+            l.push(new Flying{s:new Shard{at_:p3(SOUTE+(dice(q,313)-512)*13,1500+dice(q,315)*4,(dice(q,317)-512)*11),go:p3(d.x*(fast/16)/1024+(dice(q,319)-512)*5,d.y*(fast/16)/1024+(dice(q,321)-512)*5,d.z*(fast/16)/1024+(dice(q,323)-512)*5),spin:p3((dice(q,325)-512)*6,(dice(q,327)-512)*5,(dice(q,329)-512)*5),long_:long_,wide:wide,thick:wide*7/10,turn_:dice(q,331)*4,tilt:dice(q,333)*4},when:0,hit:i});}}
+    return new Disaster{m:m,fore:half_of(true),aft:half_of(false),beam:l,heel:blast_heel(m,STOOD_OFF/1000,1500,13000,3556,GYRATION,ROLL_PERIOD)};
+}
+// Her main and mizzen masts go up with all their yards, turn over, and come down. which 0 main, 1 mizzen; what: x, y, z mm, then pitch and roll, thousandths of a degree.
+export const int MAST_MID=27000;const int MAST_TONS=19;                                          // with its yards. Assumed
+export int spar_at(int which,int ms,int what){
+    int vy=31000;int vx=-4500;int vz=-3500;int turn_=9500;int lean=3500;int x=3200;if(which==1){vy=47000;vx=9000;vz=5000;turn_= -17000;lean=-6000;x=18300;}
+    int land=(vy+m_isqrt(vy*vy+2*9810*(MAST_MID-1500)))*1000/9810;int t=m_min(ms,land);int y=MAST_MID+vy*t/1000-4905*t/1000*t/1000;
+    if(what==0){return x+vx*t/1000;}if(what==1){if(ms>land){return -600+90*m_sin((ms*4096/5200)&4095)/16384;}return y;}if(what==2){return vz*t/1000;}
+    // It comes to lie along the water, whichever way it was turning.
+    int p=turn_*t/1000;int on=m_clamp((ms-land+500)*1024/2200,0,1024);int flat=88000;if(turn_<0){flat= -88000;}if(what==3){return p+(flat-p)*on/1024;}return lean*t/1000*(1024-on)/1024;
+}
+// All that is only fire, smoke, water and pieces too many to follow: shaders/smoke.vert. blue is the breadth of the fireball, metres.
+export Soup blast_puffs(){
+    Soup s=soup();Magazine m=magazine(POWDER);int b=m.ball/1000*2;P3 c=p3(SOUTE,0,40);
+    for(int i=0;i<9;i+=1){puff(s,c,1,i*7,170+i%3,b);}for(int i=0;i<30;i+=1){puff(s,c,1,i*5+1,160+i%6,b);}for(int i=0;i<16;i+=1){puff(s,c,1,i*16,176,b);puff(s,c,1,i*16+8,180,b);}
+    for(int i=0;i<20;i+=1){for(int k=0;k<18;k+=1){puff(s,c,1,i*11+3,37+k,b);}}puff(s,c,1,3,184,b);puff(s,c,1,5,185,b);for(int i=0;i<34;i+=1){for(int k=192;k<256;k+=1){puff(s,c,1,i*7+2,k,b);}}return s;
+}
+// The fire before it: out of her after ports and up through her hatches.
+export Soup fire_puffs(){Soup s=soup();FirstRate f=hull_redoutable();for(int i=0;i<7;i+=1){P3 p=fr_side(f,4000+i*2500,LOWER_36+(i%2)*2200,-1,200);for(int k=0;k<3;k+=1){puff(s,p,-1,i*9+k,188,0);}puff(s,p,-1,i*13,189,0);}
+    for(int i=0;i<4;i+=1){for(int k=0;k<4;k+=1){puff(s,p3(5000+i*4200,7600,60),1,i*17+k*3,188,0);puff(s,p3(5000+i*4200,8200,60),1,i*19+k*5,189,0);}}return s;}
+
+// Where the masts come down, by eighths of their length, and the greater beams: hollows in the sea about her middle, and when, ms after the powder went.
+export List<Met> masts_land(){
+    List<Met> l=new List<Met>();for(int i=0;i<2;i+=1){for(int k=0;k<8;k+=1){int far=(2*k-7)*MAST_MID/8;P3 was=p3(0,0,0);bool in_=false;for(int t=0;t<16000&&!in_;t+=40){P3 u=to_level(p3(0,far,0),0,spar_at(i,t,4)*17453/1000,spar_at(i,t,3)*17453/1000);P3 p=p3(spar_at(i,t,0)+u.x,spar_at(i,t,1)+u.y,spar_at(i,t,2)+u.z);
+        if(t>2000&&was.y>300&&p.y<=300){in_=true;l.push(new Met{ms:t,at_:p,speed:m_clamp(m_len(p_sub(p,was))*25,8000,34000),kilos:MAST_TONS*1000/8,a:MAST_MID/8*3/4});}was=p;}}}return l;}
+export Swell comes_down(Disaster d){
+    Swell w=swell();List<Met> l=masts_land();for(int i=0;i<l.len();i+=1){dent(w,l[i].at_.x,l[i].at_.z,l[i].ms,l[i].a,digs(l[i].kilos,l[i].speed,l[i].a));}
+    for(int k=0;k<d.beam.len();k+=3){Shard s=d.beam[k].s;Lying y=shard_at(s,2400);int kilos=shard_grams(s)/1000;if(y.struck<0||kilos<140){continue;}int fall=s.go.y-9810*y.struck/100;int a=m_max(s.long_/4,700);dent(w,y.at_.x,y.at_.z,y.struck*10,a,digs(kilos,m_clamp(m_abs(fall),4000,28000),a));}
+    return w;
+}

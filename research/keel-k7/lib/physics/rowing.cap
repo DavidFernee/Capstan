@@ -1,0 +1,47 @@
+// Keel library: physics/rowing. A pulling boat: where an oar and its blade are at every moment of the stroke, and what that does to the boat.
+// The oar turns about its thole. The blade drops in square to the water at the catch, is drawn aft, comes out, is turned flat and goes forward
+// again. Her speed is not chosen: each blade pushes with the square of its speed through the water, the hull drags with the square of hers,
+// and the men's own weight swinging fore and aft sends her the other way. So she surges at each stroke and checks between them.
+//   Pull p=pulling(boat);   p.gone[phase] is how far she has come, mm, in the stroke at that phase; p.length how far in a whole one
+export const int STROKE_FRAMES=60;               // phases to a stroke, twenty-four to the second: twenty-four strokes a minute, which tired men can keep up
+export const int DRIVE=390;                      // thousandths of the stroke that the blade is in the water
+export const int CATCH=29000;export const int FINISH= -24000;     // how far round the oar is at either end of its swing, thousandths of a degree, blade towards the bow positive
+// 0 to 1024 smoothly: velocity nothing at either end.
+int swing_(int u){int k=m_clamp(u,0,1024);return k*k/1024*(3072-2*k)/1024;}
+// Between two smooth steps and a straight line: a stroke is taken up quickly and held.
+int firm_(int u){return (swing_(u)*7+m_clamp(u,0,1024)*3)/10;}
+// Everything about an oar at a moment. u: thousandths of the stroke. round: thousandths of a degree. sunk: how deep the middle of the blade is, mm, up negative.
+// square: 1024 on edge to the pull, 0 flat. swing, arms: how far through their work the body and the arms are, for whoever holds it.
+export struct Oar { int round;int sunk;int square;int swing;int arms; }
+export Oar oar_at(int u){
+    int k=0;if(u<DRIVE){k=firm_(u*1024/DRIVE);}else{int b=(u-DRIVE)*1024/(1000-DRIVE);k=1024-swing_(b);}
+    // In within a twentieth of the stroke, out within another; between strokes the blade is carried a hand's breadth or two clear.
+    int in_=swing_((u+18)*1024/50);if(u>1000-18){in_=swing_((u-982)*1024/50);}int out_=swing_((u-DRIVE+30)*1024/50);if(u>1000-18){out_=0;}int down=in_-out_;if(u>DRIVE+60&&u<=982){down=0;}
+    int high=110+80*m_sin(m_clamp((u-DRIVE)*2048/(1000-DRIVE),0,2048))/16384;
+    // Turned flat as it leaves the water, and square again before it goes in.
+    int square=1024-swing_((u-DRIVE-15)*1024/70)+swing_((u-850)*1024/110);
+    // The back does its work first and the arms finish; coming forward, the arms go away first and the back follows.
+    int body=0;int arm=0;if(u<DRIVE){int d=u*1024/DRIVE;body=swing_(d*1024/820);arm=swing_((d-520)*1024/504);}else{int b=(u-DRIVE)*1024/(1000-DRIVE);arm=1024-swing_(b*1024/380);body=1024-swing_((b-160)*1024/780);}
+    return new Oar{round:CATCH+(FINISH-CATCH)*k/1024,sunk:(190+high)*down/1024-high,square:square,swing:body,arms:arm};
+}
+export struct Boat { int oars;int blade;int out_;int mass;int drag;int crew; }     // blade: mm2; out_: thole to the middle of the blade, mm; kg; newtons at a metre a second; crew: kg that swing
+export struct Pull { List<int> gone;int length;int least;int most;int work; }      // least, most: speed in the stroke, mm/s; work: watts from each man, on the whole
+export Pull pulling(Boat b){
+    int sub=20;int steps=STROKE_FRAMES*sub;int v=1200000;int x=0;int work=0;Pull p=new Pull{gone:new List<int>(),length:0,least:0,most:0,work:0};     // micrometres
+    for(int n=0;n<40;n+=1){
+        bool last=n==39;int x0=x;if(last){p.least=100000000;}
+        for(int i=0;i<steps;i+=1){
+            int u=i*1000/steps;Oar a=oar_at(u);Oar c=oar_at((i+13)*1000/steps%1000);
+            if(last&&i%sub==0){int swung=(a.swing-512)*300/1024;p.gone.push((x-x0)/1000-swung*b.crew/b.mass);}     // the men go one way, the boat the other
+            int push=0;if(a.sunk>-40){
+                // Speed of the blade aft, over the ground: its swing, less what the boat carries it forward.
+                int arc=(a.round-c.round)*b.out_/57296*m_cos(a.round*4096/360000)/16384*24*sub/13;if(i+13>=steps){arc=0;}int slip=arc-v/1000;                    // mm a second
+                int wet=m_clamp((a.sunk+40)*1024/110,0,1024);push=slip*m_abs(slip)/1000*b.blade/1000*wet/1024*b.oars/1000;                                            // newtons: half rho Cd A v2, Cd two
+                if(last){work+=push*m_max(arc,0)/1000;}}
+            int hold=b.drag*(v/1000)/1000*(v/1000)/1000;v+=(push-hold)*1000/b.mass*1000/(24*sub);x+=v/(24*sub);
+            if(last){p.least=m_min(p.least,v/1000);p.most=m_max(p.most,v/1000);}}
+        if(last){p.length=(x-x0)/1000;}}
+    p.work=work/steps/b.oars;return p;
+}
+// Ten metres of ship's longboat with twenty-five in her.
+export Boat longboat_pulled(){return new Boat{oars:10,blade:85000,out_:2650,mass:4500,drag:105,crew:460};}
