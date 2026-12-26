@@ -35,18 +35,19 @@ as far as was measured. How fast the arm would go against nothing is by eye. Dra
 
 | | Measured | Ours | |
 |---|---|---|---|
-| Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.79 | fitted |
+| Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.78 | fitted |
 | Strokes a minute | 54.6 and 55.2 | 55.0 | fitted |
-| Metres a stroke | 1.96 and 1.98 | 1.95 | fitted |
-| How deep the hand goes | 0.63 to 0.67 m | 0.72 | came out, a little deep |
-| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 6.1 | came out |
+| Metres a stroke | 1.96 and 1.98 | 1.94 | fitted |
+| How deep the hand goes | 0.63 to 0.67 m | 0.71 | came out, a little deep |
+| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 6.2 | came out |
 | Elbow at its most bent | 105 degrees, 111 breathing | 104 | set |
-| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.39 at 1.44 | set; at the large end |
-| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.56, 1.67 | came out |
-| A man of 1.79 m | 1.70 m/s | 1.79 | came out, 5 per cent fast |
-| What the kick adds | 16.9 to 18.5 per cent | 10.5 | came out, too little |
-| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 231 | came out, a quarter too strong |
-| A man of 1.79 m at 1.6 m/s | 2.25 m a stroke | 1.95 | **wrong**: real swimmers lengthen their stroke far more as they slow |
+| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.38 at 1.40 | set; at the large end |
+| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.55, 1.66 | came out |
+| A man of 1.79 m | 1.70 m/s | 1.77 | came out, 4 per cent fast |
+| What the kick adds | 16.9 to 18.5 per cent | 10.0 | came out, too little |
+| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 217 | came out, a sixth too strong |
+| How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 5 at 0.86, 3 at 0.77, 2 shorter at 0.66 | came out; right way at first, then **wrong**: a slow body sinks too much here |
+| A man of 1.79 m at 1.5 to 1.6 m/s | 2.25 m a stroke | 1.96 | **wrong**: too short |
 
 Every joint is watched all round the stroke by `lib/possible`: none goes past where it stops or faster than anybody's has been measured to, and no limb goes through another. That found a head turned to breathe too fast
 to be true, and it now starts sooner. Every swimmer is drawn through `lib/doable`.
@@ -79,6 +80,7 @@ Found on the web unless it says otherwise. Papers marked "not read in full" were
 | A hand that turns and speeds up feels more than a steady one | [Takagi 2023](https://doi.org/10.1080/14763141.2021.1959946) (not read in full), found through PubMed |
 | What the kick adds | [Homoto 2024](https://doi.org/10.1080/14763141.2024.2424386) (not read in full), found through PubMed |
 | How the pull lengthens from a long swim to a sprint | [Chollet 2000](https://doi.org/10.1055/s-2000-8855) (not read in full), found through PubMed |
+| How much of a stroke is pull and push, and how long each stroke is, from seven tenths of top speed to all of it: twenty men in a flume | [Schnitzler, Seifert and Button 2021](https://doi.org/10.3389/fspor.2021.618990) |
 | Hip and knee in a kick, both legs together | [Yamakawa and others 2022](https://doi.org/10.3389/fspor.2022.829618) |
 | Weight of each part of a body | Winter, *Biomechanics and Motor Control of Human Movement* |
 | Colour of deep water | Pope and Fry 1997, *Applied Optics* 36 |

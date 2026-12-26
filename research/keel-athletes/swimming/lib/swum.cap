@@ -81,7 +81,7 @@ export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int 
     // Tired muscle gives less.
     int wind_(){return 1000-self.p.tired()/4;}
     // In quickly through the mouth while it is clear, and out all the rest of the time, under water.
-    void breathe_(){Lungs l=self.lungs;int deep=self.p.vital()*(20+self.asked*30/1000)/100;int low=l.rest;if(self.c.side<0){return;}if(self.c.mouth_out(self.phase)){if(l.air<low+deep){l.moves(deep*1000/BREATH_IN,1000/SWIM_HZ);}}else if(l.air>low){l.moves(-deep*f_to(self.hz,1000)/1000*13/10,1000/SWIM_HZ);}}
+    void breathe_(){Lungs l=self.lungs;int deep=self.p.vital()*(20+m_min(self.asked,500)*60/1000)/100;int low=l.rest;if(self.c.side<0){return;}if(self.c.mouth_out(self.phase)){if(l.air<low+deep){l.moves(deep*1000/BREATH_IN,1000/SWIM_HZ);}}else if(l.air>low){l.moves(-deep*f_to(self.hz,1000)/1000*13/10,1000/SWIM_HZ);}}
     void sums_(int need,int able_,int arms,int legs,int legwork){int n=SWIM_HZ;self.since+=1;int v=self.vz;self.went+=v/n;int hv=(self.oz-self.hip_was)*n;self.hip_was=self.oz;if(self.ticks>0){self.hips2+=f_mul(hv,hv)/n;}self.went2+=f_mul(v,v)/n;self.worked+=need/n;self.could+=able_/n;self.arms+=arms/n;self.legs+=legs/n;self.kicked+=legwork/n;self.tipped+=self.tip/n;
         for(int s=0;s<2;s+=1){Bit_ h=self.l[4+s*6+5];self.deep=f_least(self.deep,h.y);self.most=f_most(self.most,h.fz+self.l[4+s*6+4].fz);if(h.y< -si(1,10)){self.fastest=f_most(self.fastest,-h.vz);}}}
     // A stroke is over: what it came to, and whether to go faster.
@@ -90,13 +90,13 @@ export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int 
         self.went=0;self.went2=0;self.hips2=0;self.worked=0;self.could=0;self.arms=0;self.legs=0;self.kicked=0;self.most=0;self.deep=0;self.fastest=0;self.tipped=0;self.since=0;
         int by=f_most(f_least((si(self.asked,1000)-self.use)/2,si(8,100)),-si(8,100));self.hz+=f_mul(self.hz,by);self.hz=f_most(f_least(self.hz,si(13,10)),si(25,100));self.kicks_();}
     // Legs that beat faster beat smaller, for they can only push so hard.
-    void kicks_(){if(self.c.beats==0){return;}self.c.kick=m_clamp(TOE_FASTEST*(300+self.asked*7/10)/1000*(600+self.p.skill(STRIKING,"front crawl")*460/1000)*2/(1790*m_max(f_to(self.hz,1000)*self.c.beats/1000,1)),150,1000);}
+    void kicks_(){if(self.c.beats==0){return;}self.c.kick=m_clamp(TOE_FASTEST*(200+self.asked*8/10)/1000*(600+self.p.skill(STRIKING,"front crawl")*460/1000)*2000/(1790*m_max(f_to(self.hz,1000)*self.c.beats,1)),150,1000);}
     // Until one stroke is like the last.
     void settles(){for(int i=0;i<40;i+=1){int was=self.mean;int n=self.strokes;while(self.strokes==n){self.step();}if(i>10&&f_abs(self.mean-was)<si(2,1000)&&f_abs(self.use-si(self.asked,1000))<si(1,100)){return;}}}
     Rig rig(){return self.lies;}
 }
 // How fast the toes go at their fastest, mm a second: what makes them travel as far as was measured (McCabe and Sanders 2012: 0.30 to 0.36 m).
-const int TOE_FASTEST=2600;
+const int TOE_FASTEST=2800;
 // Fitted, all by one group of men (README, "What was set and what came out"): how hard a kilogram of pulling muscle turns the shoulder, newton metres; and how fast the arm would go with nothing to push, radians a second, hundredths for each tenth of quickness.
 const int PULLS_WITH=1900;const int SWING_MOST=18;const int GRIPS=150;const int BREATH_IN=250;            // ms the breath in takes
 // Noise of a place kept to a 32nd of a mm is not let through as a jerk.
