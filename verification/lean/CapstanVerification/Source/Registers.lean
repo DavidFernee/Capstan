@@ -83,6 +83,31 @@ theorem RegsAt.at {h r as ts regs} (H : RegsAt h r as ts regs) {i : Nat} (hi : i
   rw [if_pos ⟨by omega, by omega⟩]
   simp [ok_bind, orStuck, hi', bind, Except.bind]
 
+theorem RegsAt.append {h r as ts regs} (H : RegsAt h r as ts regs) (l : Heap) :
+    RegsAt (h ++ l) r as ts regs :=
+  ⟨holds_append H.list l, H.length, fun i a t ha ht => holds_append (H.holds i a t ha ht) l,
+    H.typed, H.distinct⟩
+
+/-- Changing an object that is neither the list nor a register leaves the file alone. -/
+theorem RegsAt.set {h r as ts regs} (H : RegsAt h r as ts regs) {a : Nat} (o : Obj) (hr : a ≠ r)
+    (ha : a ∉ as) : RegsAt (h.set a o) r as ts regs :=
+  ⟨holds_set_ne H.list hr, H.length, fun i b t hb ht => holds_set_ne (H.holds i b t hb ht)
+    fun e => ha (e ▸ List.mem_of_getElem? hb), H.typed, H.distinct⟩
+
+/-- An object of another kind is not part of the file. -/
+theorem RegsAt.ne_of_struct {h r as ts regs} (H : RegsAt h r as ts regs) {a : Nat} {n : String}
+    {fs : List (String × Val)} (ha : h[a]? = some (.struct n fs)) (hn : n ≠ "CCAMRegister") :
+    a ≠ r ∧ a ∉ as := by
+  constructor
+  · rintro rfl; rw [H.list] at ha; simp at ha
+  · intro hm
+    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hm
+    have hi' : i < ts.length := H.length ▸ (List.getElem?_eq_some_iff.1 hi).1
+    have := H.holds i a ts[i] hi (by simp [hi'])
+    rw [this] at ha
+    simp [regObj] at ha
+    exact hn ha.1.symm
+
 /-- What a register of each type can hold. -/
 theorem RegsAt.cases_at {h r as ts regs} (H : RegsAt h r as ts regs) {i : Nat} {t : Ty}
     (ht : ts[i]? = some t) : regs i = none ∨ (t = .int ∧ ∃ x, InRange x ∧ regs i = some (.int x)) ∨
@@ -331,5 +356,20 @@ theorem registers_create_run (ts : List Ty) (r : Nat) (h : Heap)
   · rfl
   · simp [newRegs]
   run_source [newRegs_length h ts _ (Nat.le_refl _)]
+
+/-- The new list is a file of registers never written. -/
+theorem newRegs_regsAt (h : Heap) (ts : List Ty) (l : Heap) :
+    RegsAt (newRegs h ts ts.length ++ l) h.length ((List.range ts.length).map (h.length + 1 + ·)) ts
+      fun _ => none := by
+  refine RegsAt.append ⟨?_, by simp, fun i a t ha ht => ?_, by simp, ?_⟩ l
+  · rw [newRegs_list, List.map_map]; rfl
+  · obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.1 ht
+    simp [hi] at ha
+    subst ha
+    rw [newRegs, List.getElem?_append_right (by omega),
+      show h.length + 1 + i - h.length = i + 1 by omega]
+    simp [hi]
+  · refine List.pairwise_iff_getElem.2 fun i j _ _ hij => ?_
+    simp; omega
 
 end CapstanVerification.Source
