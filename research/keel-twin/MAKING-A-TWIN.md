@@ -64,3 +64,4 @@ Hours were not recorded for any of these. For the next ones, note them here: hou
 - **Read the curves off a drawing before drawing anything.** The ambulance's first nose was by eye and looked like another van. Forty points read off one page of the maker's drawing put right the nose, the glass and the doors in one go.
 - **Markings are most of what the eye knows a service vehicle by.** Bands are cut out of one another (`land/bodywork`), later ones on top, so they may be laid over each other in any number.
 - **Light the room.** A van's back looked wrong until its ceiling lamps were on (`strip_lamp`) and the eye was let open to the room (`indoors`). None of the fittings had changed.
+- **Nothing on a road is clean.** `worn_at(middle,half sizes,ROAD_FILM,much)` in `eye.worn` lays spray, rain runs and dust on a vehicle's outside and leaves her cabin alone. About 700 is a week without washing.

@@ -108,8 +108,14 @@ export struct Eye {
             int q=self.fall(u,v,260);int q2=self.fall(u+16,v,260)-q;int q3=self.fall(u,v+16,260)-q;self.face(self.nx+q2*14-q3*5,self.ny+q3*14,self.nz+q2*6+q3*6);}
         else if(mat==TYRE){int dust=m_clamp(self.fall(x*2,y*2+z*2,300)*60/100+self.fall(x,y+z,60)*20/100-190,0,1000)*50/100;r+=(1080-r)*dust/1000;g+=(730-g)*dust/1000;bl+=(460-bl)*dust/1000;self.rough=880;self.f0=450;}
         else if(mat==HAIR){self.rough=430;self.f0=760;}else if(mat==METAL){self.rough=450;}else if(mat==PAINT){self.rough=360;int f=900+self.fall(x,y+z,1500)*20/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;}else{self.rough=850;self.f0=500;}
-        self.ar=r;self.ag=g;self.ab=bl;if(self.age>0&&mat!=GLASS&&mat!=TINTED&&mat!=TYRE&&mat!=HAIR&&!(mat>=ENAMEL&&mat<=LOOKING_GLASS)&&(self.now<0||self.spins[self.now].keeps)&&dist<60000){self.weathered(mat,x,y,z,m_clamp(1000-(dist-6000)/7,0,1000));}
+        self.ar=r;self.ag=g;self.ab=bl;if(self.age>0&&mat!=GLASS&&mat!=TINTED&&mat!=TYRE&&mat!=HAIR&&!(mat>=ENAMEL&&mat<=LOOKING_GLASS)&&(self.now<0||self.spins[self.now].keeps)&&dist<60000){self.weathered(mat,x,y,z,m_clamp(1000-(dist-6000)/7,0,1000));}if(self.worn.len()>0&&mat!=GLASS&&mat!=TINTED&&mat!=WINDOW_GLASS&&mat!=LENS&&mat!=LOOKING_GLASS&&!self.through){self.road_filmed(x,y,z,dist);}
     }
+    // Grey-brown spray, thickest low down and behind the wheels; thin runs where rain has carried it down; a dull bloom with dried drops on what lies flat.
+    void road_filmed(int x,int y,int z,int dist){for(int i=0;i<self.worn.len();i+=1){Worn w=self.worn[i];if(w.kind!=ROAD_FILM){continue;}int a=x-w.at_.x;int b=y-w.at_.y;int c=z-w.at_.z;int near=m_min(w.reach.x-m_abs(a),m_min(w.reach.y-m_abs(b),w.reach.z-m_abs(c)));if(near<-300||near>420){continue;}
+            if((self.nx/16*a+self.ny/16*b+self.nz/16*c)<0){continue;}int full=w.reach.y*2;int low=ramp_(full*46/100,full*9/100,y+(self.fall(x,z+y/3,900)-480)*4/10);int k=low*low/1000*(420+self.fall(x*2,y*3+z*2,210)*8/10)/1000*80/100;
+            if(self.ny>9000){k+=110+ramp_(560,760,self.fall(x*3,z*3,60))*70/1000;}
+            else{int run=ramp_(570,760,self.fall(x*7+z*5,y/5,150))*(300+self.fall(x,y/2+z,800)*7/10)/1000;int fine=ramp_(600,780,self.fall(x*16+z*16,y/4+4000,170));k+=(run*190/1000+fine*90/1000)*(1000-low/2)/1000+45;}
+            k=m_clamp(k*w.much/1000,0,800);self.toward(620,540,440,k);self.rough+=(760-self.rough)*m_min(k*2,900)/1000;self.metal=self.metal*(1000-k)/1000;}}
     // Finishes of road vehicles: lib/render/coats names them.
     void motor_finish(int mat,int r,int g,int b,int x,int y,int z){self.rough=600;self.f0=620;
         if(mat==ENAMEL||mat==FLAKE){self.rough=70;self.f0=700;
@@ -137,7 +143,7 @@ export struct Eye {
             // Scratches along the way she goes, from scrub; and rain that has run down and dried.
             int line=self.fall(u/9,v*9,60);if(few>480){int k=ramp_(735,790,line)*(few-480)/700*self.age/1000*near/1000;self.toward(self.ar*3/2+160,self.ag*3/2+150,self.ab*3/2+130,m_clamp(k,0,450));}
             int run=ramp_(590,760,self.fall(u*6,v/5+z,420))*self.age/1000*26/100;if(m_abs(self.ny)<9000){self.toward(self.ar*62/100,self.ag*60/100,self.ab*56/100,run);}}
-        for(int i=0;i<self.worn.len();i+=1){Worn w=self.worn[i];int a=(x-w.at_.x)*1000/w.reach.x;if(m_abs(a)>1000){continue;}int b=(y-w.at_.y)*1000/w.reach.y;if(m_abs(b)>1000){continue;}int c=(z-w.at_.z)*1000/w.reach.z;if(m_abs(c)>1000){continue;}int in_=1000-(a*a+b*b+c*c)/1000;if(w.kind==SOOT){int aft=(a+1000)/2;int wide=330+aft*67/100;b=b*1000/wide;c=c*1000/wide;in_=(1000-(b*b+c*c)/1000)*(1000-aft*aft/1000)/1000*m_min(aft*12,1000)/1000;}if(in_<=0){continue;}in_=in_*w.much/1000;
+        for(int i=0;i<self.worn.len();i+=1){Worn w=self.worn[i];if(w.kind==ROAD_FILM){continue;}int a=(x-w.at_.x)*1000/w.reach.x;if(m_abs(a)>1000){continue;}int b=(y-w.at_.y)*1000/w.reach.y;if(m_abs(b)>1000){continue;}int c=(z-w.at_.z)*1000/w.reach.z;if(m_abs(c)>1000){continue;}int in_=1000-(a*a+b*b+c*c)/1000;if(w.kind==SOOT){int aft=(a+1000)/2;int wide=330+aft*67/100;b=b*1000/wide;c=c*1000/wide;in_=(1000-(b*b+c*c)/1000)*(1000-aft*aft/1000)/1000*m_min(aft*12,1000)/1000;}if(in_<=0){continue;}in_=in_*w.much/1000;
             if(w.kind==BOOTS){int n=self.fall(x*2+y,z*5+y,70)*5/10+self.fall(x*5,z*2+y*3,210)*5/10;self.toward(1000,690,430,in_*45/100);int k=ramp_(780,980,in_*62/100+n*62/100);self.bared(k*88/100,1050);}
             else if(w.kind==HANDS){int n=self.fall(x*3,y*3+z*3,120);int k=m_clamp(in_*(500+n)/1000,0,1000);self.toward(self.ar*55/100,self.ag*52/100,self.ab*48/100,k*8/10);self.rough+=(230-self.rough)*k/1000;self.bared(ramp_(900,1080,in_*7/10+n*7/10)*7/10,850);}
             else if(w.kind==SOOT){int n=self.fall(x/5,y*2+z*2,260)*6/10+self.fall(x/2,y*3+z*3,120)*4/10;int k=m_clamp(in_*(300+n*14/10)/1000,0,930);self.toward(62,56,50,k);self.rough+=(880-self.rough)*k/1000;}
