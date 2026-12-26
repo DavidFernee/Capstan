@@ -8,7 +8,7 @@ NEEDED="$LENT"
 HANDS=""; for f in bones sinews living will complexion skin worn; do HANDS="$HANDS research/keel-hands/lib/$f.cap"; done      # the hand every body wears
 BODY="$NEEDED $HANDS $N/lib/build.cap $N/lib/rig.cap $N/lib/thews.cap $N/lib/neck.cap $N/lib/clay.cap $N/lib/fat.cap $N/lib/swell.cap $N/lib/lungs.cap $N/lib/breath.cap $N/lib/flesh.cap $N/lib/palms.cap $N/lib/touch.cap $VISAGE $N/lib/head.cap"
 W=research/keel-hair; HAIR="research/keel-cloth/lib/weather.cap $W/lib/fibre.cap $W/lib/curl.cap $W/lib/weathered.cap $W/lib/rod.cap $W/lib/solid.cap $W/lib/skull.cap $W/onto/any_head.cap $W/lib/style.cap $W/lib/beard.cap $W/lib/groom.cap $W/lib/catalogue.cap $W/onto/athlete.cap $W/onto/face.cap $W/onto/picker.cap"      # what its own sources.sh calls ONTO
-PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap research/keel-cloth/onto/knit.cap $N/lib/hide.cap $N/lib/belly.cap $N/lib/relief.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/gait.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/tape.cap $N/lib/outline.cap $N/holding/holding.cap $N/holding/three.cap $N/lib/sports.cap $N/lib/viewing.cap $N/lib/scenes.cap $N/lib/anyone.cap $N/lib/likeness.cap"
+PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap research/keel-cloth/onto/knit.cap $N/lib/hide.cap $N/lib/belly.cap $N/lib/relief.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/limits.cap $N/lib/gait.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/tape.cap $N/lib/outline.cap $N/holding/holding.cap $N/holding/three.cap $N/lib/sports.cap $N/lib/viewing.cap $N/lib/scenes.cap $N/lib/anyone.cap $N/lib/likeness.cap"
 # The compiler takes a program of a certain size and no more, and everything above is close to it. So a program with more of its own leaves out what it does not use:
 #   $(without "likeness feeling")        $PHOTO, but for those files
 without() { kept_=""; for f in $PHOTO; do case " $1 " in *" $(basename "$f" .cap) "*) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
@@ -30,7 +30,7 @@ EASEL="$N/lib/easel.cap"                                                # a body
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"
 SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
-MATCHES="$(without "likeness feeling crowd tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+MATCHES="$(without "scenes likeness feeling crowd tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"
 TRAINED="$(without "viewing outline scenes anyone likeness crowd feeling tape oval touch borne") $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody

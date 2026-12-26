@@ -67,6 +67,11 @@ joint or a body turning faster than anybody's, somebody faster than they can run
 air, feet under the ground or sliding while they stand on them, and a part of a body inside itself, somebody else or a thing. A match gives it
 every player and everything they could hit, and reads the list. `looked_over` does the same for one movement.
 
+`lib/limits.cap` is the rule nobody gets round: `Athlete.enter` and `MovingPerson.rigged_in`, the two ways of drawing somebody, take every pose through it first, so no body is drawn with a joint past where it stops or an arm or leg through its
+owner. A pose that can be done is not touched. One that cannot becomes the nearest that can, and `limits.says()` counts them, so that whoever wrote the movement can mend it. 1,500 poses thrown together by dice, 720 of them with a joint
+past its stop and 586 with a body inside itself, all came back right (`programs/limits_checks.cap`). Of the ten poses written by hand in `lib/plays.cap`, eight were already within it; the mark's foot moved 8 degrees and the bowler's
+front forearm 31. What is held is put where the hands are after that: take them from `w.rig` or `a.where()`. What is between two bodies, or a body and a thing, is `research/keel-physics/lib/apart.cap`, and `yielding` takes its pushes.
+
 `lib/doable.cap` goes one better: it takes how a game asks somebody to stand, moment by moment, and gives back the nearest thing a body can
 do. Joints stop where they stop, arms and legs go round the body and not through it, what is too fast is spread over the moments beside it, and
 a foot that is stood on stays where it is. The moment a ball is met is left alone. What it gives is sealed, so a game that draws only that cannot
