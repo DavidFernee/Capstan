@@ -42,6 +42,8 @@ export Outfit outfit(int n,bool woman,int age,int warmth){
     // One in three has come in a team's colours: a top on a warm day, a scarf or hat on a cold one. The colours are the crowd's to give, and the teams are invented.
     o.team=pick_(n,24,3)==0;if(o.team){if(w<430){if(o.scarf<0&&o.hat<0){o.scarf=1;}if(o.scarf>=0){o.scarf=1;}if(o.hat>=0){o.hat=1;}}else if(o.top_cloth==JERSEY){int k=pick_(n,25,3);o.top_style=5;if(k==1){o.top_style=2;}if(k==2){o.top_style=9;}if(o.outer==OPEN_SHIRT){o.outer=NOTHING_OVER;}}else{o.team=false;}}
     if(n>=LATER){later_(o,n,w,woman,old);}if(tucked_(o)){o.top.hem=48;}return o;}
+// Which of the caps: most stand up and have a bent peak, some are soft and worn, a few have a flat peak or mesh behind.
+int cap_of_(int n){int k=pick_(n,64,10);if(k<4){return CAP;}if(k<7){return SOFT_CAP;}if(k<8){return FLAT_PEAK;}return TRUCKER;}
 // Outfits numbered from here on have more to choose from. Those before it stay as they were, for whoever has already dressed a crowd in them.
 export const int LATER=3000;
 void later_(Outfit o,int n,int w,bool woman,bool old){int k=pick_(n,50,100);
@@ -50,8 +52,8 @@ void later_(Outfit o,int n,int w,bool woman,bool old){int k=pick_(n,50,100);
         else if(k<48&&!old){o.outer=NOTHING_OVER;o.top_cloth=JERSEY;o.top_style=pick_(n,54,3)*3;if(o.top_style==6){o.top_style=1;}o.top.cut_to(9,0,-50);if(woman){o.top.cut_to(6,0,-30);if(pick_(n,55,2)==0){o.top_cloth=PRINTED;o.top_style=pick_(n,56,4);}}}
         else if(woman&&k<74){o.skirted=true;o.outer=NOTHING_OVER;o.low.legged(190,2);if(pick_(n,57,5)<3){int sleeve=0;if(old||pick_(n,58,2)==0){sleeve=165;}o.skirt.falls(Kind.Dress,8,sleeve,450+pick_(n,59,150),50+pick_(n,60,80));o.top_cloth=PRINTED;o.top_style=pick_(n,61,4);}else{o.skirt.falls(Kind.Skirt,7,0,450+pick_(n,59,150),60+pick_(n,60,80));o.low_cloth=PRINTED;o.low_style=pick_(n,61,4);o.top.hem=0;o.top_cloth=JERSEY;o.top_style=0;}}}
     // Against the sun, or the cold.
-    if(w>560){int h=pick_(n,62,100);o.hat=-1;if(h<26){o.hat=CAP;}else if(h<40){o.hat=SUN_HAT;}else if(h<50){o.hat=BUCKET;}o.shaded=pick_(n,63,100)<42;}
-    else{if(w>300&&o.hat<0&&pick_(n,62,100)<20){o.hat=CAP;}o.shaded=pick_(n,63,100)<8;}
+    if(w>560){int h=pick_(n,62,100);o.hat=-1;if(h<26){o.hat=cap_of_(n);}else if(h<40){o.hat=SUN_HAT;}else if(h<50){o.hat=BUCKET;}o.shaded=pick_(n,63,100)<42;}
+    else{if(w>300&&o.hat<0&&pick_(n,62,100)<20){o.hat=cap_of_(n);}o.shaded=pick_(n,63,100)<8;}
     int c=pick_(n,64,100);int most=26;if(woman){most=44;}if(c<most){o.bag=HIP_BAG;if(c%3==0){o.bag=SATCHEL;}}else if(c<most+9){o.bag=BACKPACK;}
     if(o.bag!=BACKPACK&&(o.outer==PUFFER||o.outer==COAT||o.scarf>=0)){o.bag=-1;}}
 // The jacket's cut. A coat ends above the knee; it is worn open.
