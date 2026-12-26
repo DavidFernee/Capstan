@@ -141,6 +141,7 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them, thicker as they shorten |
 | `lib/fat` | Where fat lies, how it hangs and how it sways, and the girths measured people have |
 | `lib/swell` | How full each muscle is in a pose |
+| `lib/brawn` | What each muscle of the leg can do: force, length, speed and lever |
 | `lib/lungs`, `lib/breath` | How much air a person holds, how hard they can blow, and how the trunk moves with it |
 | `lib/head` | Whose face it is, and where it sits on the neck. The face itself is Keel's shared head, [`research/keel-visage`](../keel-visage/README.md), which has no neck of its own |
 | `lib/palms` | The hand everybody wears, which is Keel's own, [`research/keel-hands`](../keel-hands/lib/worn.cap): its bones, pads, creases and nails, put on the wrist, and closed on whatever is held |
@@ -222,6 +223,25 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 `programs/minding WHO FRAME` draws one frame of a film of it, and `programs/glance MS SAMPLES WIDE` photographs the jogger.
 
 `programs/turns 0` (a man), `1` (a woman) or `2` (a heavy man) draws a plain clay head and neck in six positions from four sides, to be looked at after any change.
+
+### What a muscle can do
+
+`lib/brawn` gives each muscle of the leg its strength, for whoever makes movement out of muscles. `leg_brawn(b)` takes a `Physique` and gives eight: hip flexors, glutes, hamstrings, rectus femoris, vasti, gastrocnemius, soleus and the shin's front. Each has its greatest force in newtons, the length of its fibres and tendon, its top speed, and its lever at hip, knee and ankle at any angle. How long it is comes from the levers, so the two never disagree. `strong_at`, `quick_at`, `taut_at` and `tendon_at` say how a pull changes with length, speed and stretch. It draws nothing and needs no flesh.
+
+A person's own figures come from how much of them is not fat, how tall they are, how long their legs are, and the share each muscle has of them. Fat adds nothing.
+
+| What | Where from |
+|---|---|
+| Size, slope, fibres and tendons | A model of the leg made from scans of 24 young adults and 21 dissections ([Rajagopal and others 2016](https://doi.org/10.1109/TBME.2016.2586891)), with fibres and tendons lengthened as [Lai and others 2017](https://doi.org/10.1007/s10439-017-1920-7) found bent knees need |
+| Force for each square centimetre | 35 N, ours. That model uses 60, which its authors call high; 11 to 47 had been reported ([Arnold and others 2010](https://doi.org/10.1007/s10439-009-9852-5)). At 35 people are about as strong as people measured |
+| Glutes 79 mm and hamstrings 61 mm behind the hip, standing | [Nemeth and Ohlsen 1985](https://doi.org/10.1016/0021-9290%2885%2990005-3) (not read in full) |
+| Kneecap, 47 mm at 25 degrees | Arnold and others 2010 |
+| Heel 43 to 56 mm, shin 29 to 45 mm, at rest | [Maganaris and others 2000](https://doi.org/10.1007/s004210000247), [Maganaris 2000](https://doi.org/10.1016/s0021-9290%2899%2900188-8) (neither read in full). A hard pull lifts both tendons a further 1 to 1.5 cm away, which is not in here |
+| Top speeds, 12 fibre lengths a second and 6 for the soleus | [Song and Geyer 2015](https://doi.org/10.1113/JP270228), its table only (not read in full) |
+| How pull falls with speed | Geyer and others 2003, as given by [Schumacher and Seyfarth 2017](https://doi.org/10.3389/fncom.2017.00108) (not read in full) |
+| The levers between and beyond those, the hip flexors', and the calf's at the knee; the angles at which each is at its best length; how soon a pull falls off with length | Ours, set so that strength changes with angle as [Anderson and others 2007](https://doi.org/10.1016/j.jbiomech.2007.03.022) measured |
+
+According to PubMed, where these papers were found.
 
 ## Rules kept
 
@@ -335,7 +355,18 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves |
 | A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
 
-1,006 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+`programs/brawn_checks` has 32 on what each muscle of the leg can do. A man of 1748 mm and 73 kg and a woman of 1606 mm and 62 kg, both 20, turn each joint as hard as they can at four angles. The people measured are the mean of men and women of 18 to 25 (Anderson and others 2007):
+
+| Joint | Here, beside people measured |
+|---|---|
+| Hip, leg back | 71 to 121 parts in 100 |
+| Hip, leg forward | 64 to 86 |
+| Knee straightened | 121 to 177; strongest at the right angle, too strong when nearly straight |
+| Knee bent | 89 to 121 |
+| Toes up | 122 to 158 |
+| Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
+
+1,038 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 

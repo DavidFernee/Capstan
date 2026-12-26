@@ -30,6 +30,7 @@ make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$
 make_ borne_checks $DRESSED "$N/lib/touch.cap" "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
+make_ brawn_checks $SKILLED $BRAWN "$N/programs/brawn_checks.cap"; "$N/build/brawn_checks" || bad=1
 make_ build_checks $BODIES "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ swell_checks $DRESSED "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
