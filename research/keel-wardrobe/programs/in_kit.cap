@@ -1,25 +1,37 @@
-// Somebody in a team's kit that is a list of plain garments, with nothing of research/keel-modern but the garments' names.     in_kit WHO SAMPLES WIDE      writes kit.png, or with 0 samples only puts it on
+// Somebody in a team's kit that is a list of plain garments, with nothing of research/keel-modern but the garments' names.     in_kit WHO SAMPLES WIDE KIT      KIT: 0 a shirt and shorts, 1 a basketball vest, 2 a netball dress, 3 a close guernsey and shorts; writes kit.png, or with 0 samples only puts it on
 int whole_in_(Tainted a, int most) {
     for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } }
     return -1;
 }
 // The team is invented.
-List<PlainGarment> our_kit_(int number) {
+List<PlainGarment> our_kit_(int kit, int number) {
     List<PlainGarment> l = new List<PlainGarment>();
-    l.push(playing_shirt().coloured(0x0F6E63, 0xF1C24B, 0x0B3B46).numbered(number));
-    l.push(playing_shorts().coloured(0x0B3B46, 0xF1C24B, 0));
+    if (kit == 1) {
+        l.push(playing_vest().coloured(0xE9E6DD, 0xC2491D, 0x1D2B44).numbered(number));
+        l.push(long_playing_shorts().coloured(0xE9E6DD, 0xC2491D, 0x1D2B44));
+    } else if (kit == 2) {
+        l.push(under_dress_shorts().coloured(0x2A1746, 0x2A1746, 0x2A1746));
+        l.push(playing_dress().coloured(0x6B2C91, 0xF4F1EA, 0x2A1746));
+    } else if (kit == 3) {
+        l.push(guernsey().coloured(0x1E5A5E, 0xF2E3C6, 0xE8743B).numbered(number));
+        l.push(close_playing_shorts().coloured(0x1E3437, 0x1E3437, 0x1E3437));
+    } else {
+        l.push(playing_shirt().coloured(0x0F6E63, 0xF1C24B, 0x0B3B46).numbered(number));
+        l.push(playing_shorts().coloured(0x0B3B46, 0xF1C24B, 0));
+    }
     return l;
 }
 int main() {
-    List<Tainted> l = args(3, 8, 40);
-    if (l.len() != 3) { return 2; }
+    List<Tainted> l = args(4, 8, 40);
+    if (l.len() != 4) { return 2; }
     int who = whole_in_(l[0], 5000);
     int n = whole_in_(l[1], 1024);
     int wide = whole_in_(l[2], 1600);
-    if (who < 0 || n < 0 || wide < 64) { return 2; }
+    int kit = whole_in_(l[3], 3);
+    if (kit < 0 || who < 0 || n < 0 || wide < 64) { return 2; }
     Paints p = paints();
     Athlete a = anyone(who, p);
-    if (!wears_kit(a, our_kit_(who % 40 + 1), p)) { return 3; }
+    if (!wears_kit(a, our_kit_(kit, who % 40 + 1), p)) { return 3; }
     // What has buttons cannot be put on so, and must say it was not.
     List<PlainGarment> wrong = new List<PlainGarment>();
     wrong.push(polo());

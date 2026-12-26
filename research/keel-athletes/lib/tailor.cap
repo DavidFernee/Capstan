@@ -137,14 +137,20 @@ export int down_(int long_,int per){return long_*per;}
 // One description for whatever is pulled on, so that a top, trousers, a skirt or a dress is cut in one place: `pulled_on(b,a_top(12,230,-70,80))`. Clothes that open down the front are cut in research/keel-modern/lib/shirt.
 // Lengths are mm on somebody of 1750. Every cut here is a plain one that belongs to nobody.
 export enum CutKind { Top, Legs, Skirt, Dress }
-export struct Pattern { CutKind kind;int ease;int sleeve;int hem;int neck;int leg;int loose;int flare;
+export struct Pattern { CutKind kind;int ease;int sleeve;int hem;int neck;int leg;int loose;int flare;int deep;bool close;
     void cut_to(int ease,int sleeve,int hem){self.ease=ease;self.sleeve=sleeve;self.hem=hem;}
     void falls(CutKind k,int ease,int sleeve,int down,int flare){self.kind=k;self.ease=ease;self.sleeve=sleeve;self.hem=-down;self.leg=down;self.flare=flare;}
-    void legged(int leg,int loose){self.leg=leg;self.loose=loose;} }       // ease: how far it stands off; sleeve: from the shoulder, 0 none; hem: above the hip joints, below them if under nought; leg: down from the hip joints; flare: how much wider a skirt is at its foot
-export Pattern a_top(int ease,int sleeve,int hem,int neck){return new Pattern{kind:CutKind.Top,ease:ease,sleeve:sleeve,hem:hem,neck:neck,leg:0,loose:0,flare:0};}
-export Pattern some_legs(int leg,int loose){return new Pattern{kind:CutKind.Legs,ease:7,sleeve:0,hem:0,neck:0,leg:leg,loose:loose,flare:0};}
-export Pattern a_skirt(int down,int flare){return new Pattern{kind:CutKind.Skirt,ease:7,sleeve:0,hem:-down,neck:0,leg:down,loose:0,flare:flare};}
-export Pattern a_dress(int sleeve,int down,int neck,int flare){return new Pattern{kind:CutKind.Dress,ease:8,sleeve:sleeve,hem:-down,neck:neck,leg:down,loose:0,flare:flare};}
+    void legged(int leg,int loose){self.leg=leg;self.loose=loose;} }       // ease: how far it stands off; sleeve: from the shoulder, 0 none; hem: above the hip joints, below them if under nought; leg: down from the hip joints; flare: how much wider a skirt is at its foot; deep: how far down the side the armholes of a vest or a sports dress go, 0 for an ordinary one; close: cast from the body itself, for stretch cloth
+export Pattern a_top(int ease,int sleeve,int hem,int neck){return new Pattern{kind:CutKind.Top,ease:ease,sleeve:sleeve,hem:hem,neck:neck,leg:0,loose:0,flare:0,deep:0,close:false};}
+export Pattern some_legs(int leg,int loose){return new Pattern{kind:CutKind.Legs,ease:7,sleeve:0,hem:0,neck:0,leg:leg,loose:loose,flare:0,deep:0,close:false};}
+export Pattern a_skirt(int down,int flare){return new Pattern{kind:CutKind.Skirt,ease:7,sleeve:0,hem:-down,neck:0,leg:down,loose:0,flare:flare,deep:0,close:false};}
+export Pattern a_dress(int sleeve,int down,int neck,int flare){return new Pattern{kind:CutKind.Dress,ease:8,sleeve:sleeve,hem:-down,neck:neck,leg:down,loose:0,flare:flare,deep:0,close:false};}
+// For teams, all without sleeves. A vest hangs straight, cut away under the arms; a sports dress has a skirt wider at its hem than the hips are, which hangs in flutes; a guernsey and close shorts are cast from the body.
+export Pattern a_vest(int ease,int down,int neck,int deep){Pattern p=a_top(ease,0,-down,neck);p.leg=down;p.deep=deep;return p;}
+export Pattern a_sports_dress(int ease,int down,int neck,int deep,int flare){Pattern p=a_dress(0,down,neck,flare);p.ease=ease;p.deep=deep;return p;}
+export Pattern a_guernsey(){Pattern p=a_top(4,0,-8,0);p.close=true;return p;}
+export Pattern some_close_shorts(){Pattern p=some_legs(138,0);p.ease=5;p.close=true;return p;}
+export Pattern copied_cut(Pattern p){return new Pattern{kind:p.kind,ease:p.ease,sleeve:p.sleeve,hem:p.hem,neck:p.neck,leg:p.leg,loose:p.loose,flare:p.flare,deep:p.deep,close:p.close};}
 // The hole for the neck has to be wider than the neck and what the cloth stands off it, or it climbs to the chin. `open`: mm more than that.
 export int neck_for(Physique b,int ease,int open){int nape=66+b.fat*14/1000+b.muscle*6/1000;if(b.woman){nape-=8;}return nape+ease+open;}
 // A top without sleeves: a strap over each shoulder, 34 mm wide at least on somebody of 1750, whatever the build, and a neck scooped out in front.
@@ -161,6 +167,34 @@ Sewn cut_singlet_(Physique b,Pattern s){
     P3 o=r.waist.o;Sewn g=sewn_from(b,r,q,s.ease*per,224,p3(o.x-30000,o.y-9000,o.z-11000),p3(o.x+30000,o.y+24000,o.z+11000),l,1000);
     for(int i=0;i<g.points();i+=1){P3 v=t.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>sy-24*per-shoulder_drop(b)*per*m_abs(v.x)/sx&&m_abs(v.x)<sx-32*per){g.held[i]=90;g.bone[i*3]=2;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}
     return g;}
+// The guernsey of women's football is a stretch jersey that lies along the ribs and the waist and ends over the hips, with an armhole close round the shoulder. Its threads are cut a little short, which is what draws a stretch cloth in, and from one breast to the other it goes straight across.
+const int DRAWN_IN=985;                          // how long its threads are cut, thousandths of the way they have to go; judged by eye
+Sewn cut_guernsey_(Physique b){
+    Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;At_ p=r.pelvis;List<Edge_> l=new List<Edge_>();
+    q.again(IN_TRUNK);if(b.woman){q.k=50*per;q.bar(t.put(-60*per,sy-122*per,58*per),t.put(60*per,sy-122*per,58*per),52*per,52*per,0);q.k=40*per;q.bar(t.put(-52*per,sy-172*per,48*per),t.put(52*per,sy-172*per,48*per),44*per,44*per,0);}
+    l.push(new Edge_{kind:1,f:p,g:p,a:-8*per,b:0,c:0,d:0,r:0});l.push(new Edge_{kind:2,f:t,g:t,a:70*per,b:sy+24*per,c:0,d:-52*per,r:0});
+    for(int i=0;i<2;i+=1){int round=(70+b.fat*14/1000+b.muscle*14/1000)*per;l.push(new Edge_{kind:3,f:r.upper[i],g:t,a:90*per,b:sx-34*per,c:3,d:1-2*i,r:round});}
+    P3 o=r.waist.o;Sewn g=sewn_from(b,r,q,4*per,224,p3(o.x-22000,o.y-16000,o.z-13000),p3(o.x+22000,o.y+24000,o.z+13000),l,DRAWN_IN);
+    for(int i=0;i<g.points();i+=1){P3 v=t.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>sy-24*per-shoulder_drop(b)*per*m_abs(v.x)/sx&&m_abs(v.x)<sx-32*per){g.held[i]=90;g.bone[i*3]=2;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}
+    g.off=130;return g;}
+// Football shorts as the women wear them: they end high on the thigh and lie close to it and to the seat, each leg cast from the thigh itself and not from a tube round it. They are
+// cast with the legs further apart than the rest of the fitting is, or full thighs would touch and the two legs come out as one, like a skirt.
+Sewn cut_close_shorts_(Physique b){Stance apart=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;apart.thigh(s,a*25,-97,2);apart.shin(s,a*15,-98,-2);}Rig r=rigged(b,apart);Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;At_ p=r.pelvis;int top=92*per;
+    q.all_bars();int fork=86;while(fork<230){P3 v=p.put(0,-fork*per,0);if(q.look(v.x,v.y,v.z)>0){break;}fork+=4;}int down=m_max(138,fork+48)*per;      // each leg is a few fingers longer than the way down to where the thighs part
+    List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:p,g:p,a:top,b:0,c:0,d:0,r:0});
+    for(int i=0;i<2;i+=1){l.push(new Edge_{kind:3,f:r.thigh[i],g:p,a:-down,b:0,c:8,d:1-2*i,r:0});}
+    l.push(new Edge_{kind:1,f:p,g:p,a:-down-24*per,b:0,c:0,d:0,r:0});      // and nothing hangs lower between them
+    P3 o=p.o;Sewn g=sewn_from(b,r,q,5*per,224,p3(o.x-22000,o.y-36000,o.z-12000),p3(o.x+22000,o.y+6000,o.z+12000),l,1020);
+    for(int i=0;i<g.points();i+=1){P3 v=p.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>top-34*per){g.held[i]=260;}}      // the waistband holds on
+    g.off=64;return g;}
+// The skirt of a sports dress is cut from the waist as part of a ring.
+Sewn cut_vest_(Physique b,int ease,int long_,int neck,int deep,int flare){
+    Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=spine*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;At_ p=r.pelvis;List<Edge_> l=new List<Edge_>();
+    q.again(IN_TRUNK);q.k=50*per;q.bar(t.put(-60*per,sy-122*per,58*per),t.put(60*per,sy-122*per,58*per),52*per,52*per,0);int hip=150+b.fat*30/1000;int rib=140+b.muscle*10/1000+b.fat*19/1000;if(b.woman){rib-=20;}if(flare>0){q.k=60*per;q.bar(p.put(0,120*per,0),p.put(0,-(long_+40)*per,0),(hip-34)*per,(hip+flare)*per,0);}else{q.k=70*per;q.flatten(t.z,740);q.bar(p.put(0,-(long_+40)*per,2*per),t.put(0,110*per,4*per),(rib+10)*per,(rib+2)*per,0);q.round_();}
+    l.push(new Edge_{kind:1,f:p,g:p,a:-long_*per,b:0,c:0,d:0,r:0});l.push(new Edge_{kind:2,f:t,g:t,a:neck*per,b:sy+22*per,c:0,d:-52*per,r:0});
+    for(int i=0;i<2;i+=1){int round=(deep+b.fat*14/1000+b.muscle*14/1000)*per;l.push(new Edge_{kind:3,f:r.upper[i],g:t,a:90*per,b:sx-46*per,c:3,d:1-2*i,r:round});}
+    P3 o=r.waist.o;Sewn g=sewn_from(b,r,q,ease*per,224,p3(o.x-22000,o.y-16000,o.z-13000),p3(o.x+22000,o.y+24000,o.z+13000),l,1000);
+    for(int i=0;i<g.points();i+=1){P3 v=t.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>sy-24*per-shoulder_drop(b)*per*m_abs(v.x)/sx&&m_abs(v.x)<sx-44*per){g.held[i]=90;g.bone[i*3]=2;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}return g;}
 // The cutting leaves out a patch or two now and then, 7 mm across. Such a hole, of twelve sides or fewer, is closed; an opening that somebody goes into has many times that.
 export Sewn darned(Sewn g){Carved f=g.cast.f;int m=f.tri.len();int n=g.points();Table_ way=pairs_(m);for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;way.put(f.tri[i],f.tri[j],1);}
     List<int> next_=new List<int>(n,-1);for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;if(way.find(f.tri[j],f.tri[i])<0){next_[f.tri[j]]=f.tri[i];}}
@@ -171,6 +205,9 @@ export Sewn cut_top(Physique b,int ease,int sleeve,int hem,int neck){return pull
 export Sewn cut_shorts(Physique b,int ease,int long_,int loose){Pattern s=some_legs(long_,loose);s.ease=ease;return pulled_on(b,s);}
 export Sewn pulled_on(Physique b,Pattern s){return darned(cut_out_(b,s));}
 Sewn cut_out_(Physique b,Pattern s){
+    if(s.close&&s.kind==CutKind.Top){return cut_guernsey_(b);}
+    if(s.close&&s.kind==CutKind.Legs){return cut_close_shorts_(b);}
+    if(s.deep>0){return cut_vest_(b,s.ease,s.leg,s.neck,s.deep,s.flare);}
     if(s.kind==CutKind.Top&&s.sleeve==0){return cut_singlet_(b,s);}
     if(s.kind==CutKind.Top){Sewn g=cut_sleeved_(b,s.ease,s.sleeve,s.hem,s.neck);if(s.sleeve>100){ribbed_in_(g,b,s);}return g;}
     if(s.kind==CutKind.Legs){return cut_legs_(b,s.ease,s.leg,s.loose);}

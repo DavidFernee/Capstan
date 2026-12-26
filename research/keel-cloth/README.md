@@ -250,7 +250,7 @@ build/kit_checks 3 1                       # a quarter of a second of that run: 
 
 ![Team clothes](images/team-kit.jpg)
 
-The kit of women's football (kit 4) is cut in `onto/guernsey.cap`, which needs only that library's tailor: a sleeveless guernsey cast from the body and drawn in to it, over a sports bra, and short, close shorts, whose legs reach a few fingers below where the thighs part. It is a stretch jersey, so `kit_checks` lets it grow further than loose cloth (90 thousandths on the average, not 60). `kit_checks WHO KIT DOING` does something else in place of a quarter of a second's run: 1 both arms overhead, 2 a kick, 3 sitting down, 4 a run of five sixths of a second. `kitted` draws the first three.
+The kit of women's football (kit 4) is cut by that library's tailor (`onto/guernsey.cap` keeps the old names): a sleeveless guernsey cast from the body and drawn in to it, over a sports bra, and short, close shorts, whose legs reach a few fingers below where the thighs part. It is a stretch jersey, so `kit_checks` lets it grow further than loose cloth (90 thousandths on the average, not 60). `kit_checks WHO KIT DOING` does something else in place of a quarter of a second's run: 1 both arms overhead, 2 a kick, 3 sitting down, 4 a run of five sixths of a second. `kitted` draws the first three.
 
 ![A close guernsey: standing, both arms overhead, and running](images/womens-guernsey.jpg)
 

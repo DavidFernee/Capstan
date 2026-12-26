@@ -14,8 +14,8 @@ sed -n '/^export struct Finish {/,/^}/p' research/keel-cloth/lib/finery.cap > "$
 grep -q 'Fabric? other' "$M/build/finish.cap" || { echo "FAIL: Finish has moved; sources.sh must be mended"; exit 1; }
 CLOTH="$M/build/finish.cap research/keel-cloth/lib/fabric.cap"
 NAMED="$M/lib/cloth_numbers.cap $M/lib/shirt_cut.cap $W/lib/cuts.cap $CLOTH $W/lib/garment.cap $W/lib/shirts.cap $W/lib/trousers.cap $W/lib/skirts.cap $W/lib/jackets.cap $W/lib/sports.cap"      # only to name garments, which is little: to wear on an athlete, with $W/lib/kit.cap, after any of research/keel-athletes' lists that has the tailor
-RACK="$NAMED $W/lib/loose.cap $W/lib/by_itself.cap"
-CLOTHES="$M/build/kits.cap $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap $M/lib/fabrics.cap $M/lib/wardrobe.cap $WARDROBE $RACK $M/lib/outfit.cap $M/lib/dressing.cap"
+RACK="$NAMED $W/lib/loose.cap $W/lib/by_itself.cap"      # and to have one by itself, for physics, which no outfit needs
+CLOTHES="$M/build/kits.cap $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap $M/lib/fabrics.cap $M/lib/wardrobe.cap $WARDROBE $NAMED $M/lib/outfit.cap $M/lib/dressing.cap"
 MODERN="$(ours "viewing likeness outline tape girths touch feeling crowd sports gait borne oval three scenes plays") $CLOTHES"      # with the people themselves
 HANDED="$(ours "viewing likeness outline tape girths touch feeling crowd sports gait three scenes plays") $CLOTHES"                             # and with the 64 bones that carry them
 ALL_="$HANDED $N/lib/ease.cap $M/lib/packed.cap"; PACKED=""; HANDED=""; for f in $ALL_; do case $f in */drops.cap|*/anyone.cap) ;; *) HANDED="$HANDED $f";; esac; done; HANDED=$(blind $HANDED)
