@@ -19,7 +19,7 @@ Every safety claim in [CWE-COVERAGE.md](CWE-COVERAGE.md) is backed by at least o
 | Event | What runs | Where |
 |---|---|---|
 | Every push and pull request | `tests/run.sh` | Linux (GCC, Clang), macOS (Clang) |
-| Nightly | `tests/run.sh --full` | the same three |
+| Nightly | `tests/run.sh --full`, as shards (`shard_parts` in `tests/run.sh`) | the same three |
 | **Every release** (pushing a tag `vX.Y.Z`) | `scripts/release-check.sh`, `scripts/repro.sh`, then `tests/run.sh --full`; then SBOMs, provenance and signatures, checked by `scripts/verify-release.sh` | the same three; the release is published only if all pass, with the test reports and supply-chain evidence attached |
 
 ## Making a release

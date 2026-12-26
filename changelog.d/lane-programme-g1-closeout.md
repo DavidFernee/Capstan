@@ -1,0 +1,1 @@
+- G1 close-out prepared (programme, not language): the seven interface contracts re-grounded against `main` and integration train 4, X01–X12 dispositioned in the ledger, the build-readiness candidate run defined, and `G1-DECISION-RECORD.md` setting out eleven decisions for David before acceptance.

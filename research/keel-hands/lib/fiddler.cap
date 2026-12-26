@@ -1,0 +1,102 @@
+// Keel hands: fiddler. The left hand on a violin's neck, in first position.
+//
+//   Fiddler p=fiddler(air,1000,tuned(air,1000,2));   p.run(4000);   p.stop_of(D_STRING)
+//
+// HOW IT IS HELD. The neck lies between the thumb and the root of the index finger; the chin and shoulder keep the violin where it is. The
+// fingers come over the strings from the E string's side, so that they reach furthest for the G string.
+//
+// HOW IT IS STOPPED. A finger is put down where its note is and stays until another string or a lower note wants it. Nobody tells a string
+// what it sounds: where it is stopped, and how hard, is worked out from where the fingertip's pulp really is on the board.
+//
+// Sizes are of a full-sized violin (Borman Violins' setup table): 16.25 mm across the strings at the nut, neck and board 18.5 mm deep, a string
+// 328 mm long. Taken as usual, with no source: 33.5 mm across the strings at the bridge.
+//
+// THE FRAME is the forearm's own, as in lib/bones: the board faces the fingers, away from the elbow, and the scroll is on the thumb's side.
+export const int G_STRING=0;export const int D_STRING=1;export const int A_STRING=2;export const int E_STRING=3;
+export const int STRING_LONG=3280;                                        // tenths of a millimetre, nut to bridge
+// One of the four that are bowed, as far as the left hand knows it. Tenths of a millimetre: how long its strings are, how far the outer two are apart at the nut and at the
+// bridge, half its board's width, how deep neck and board are; where the nut comes in the hand; and where the thumb stands: from the neck's middle, from its back, and down from the nut.
+export struct Necked_ { string name;int whole;List<int> opens;int nut_wide;int bridge_wide;int half_;int deep;int nut_z;int thumb_x;int thumb_y;int thumb_z;List<int> frames;
+    // How far from the nut a string is stopped to raise it by so many semitones.
+    int from_nut(int up){return self.whole-q_to(q_mul(self.whole*Q_ONE,q_exp(-up*15505440)),1);}
+    // Where a player puts the finger for it: a little nearer the bridge, since a bowed string sounds a shade flat of its length, by what lib/orchestra in keel-physics hears.
+    int in_tune(int up){int d=self.from_nut(up);return d+(self.whole-d)*6/1000;}
+    // How far a string lies there to the lowest string's side of where the highest leaves the nut.
+    int across_neck(int s,int from){return self.nut_wide/2+(3-2*s)*(self.nut_wide+(self.bridge_wide-self.nut_wide)*from/self.whole)/6;}
+}
+// frames: which finger stops a string so many semitones up, from the first semitone, with the hand where it lies in first position.
+export Necked_ violin_neck(){return new Necked_{name:"violin",whole:STRING_LONG,opens:signed_("55 62 69 76"),nut_wide:162,bridge_wide:335,half_:125,deep:189,nut_z:650,thumb_x:120,thumb_y:60,thumb_z:300,frames:signed_("1 1 2 2 3 3 4")};}
+// The other three, by the usual sizes of each, with no source: a viola as a violin but longer; a cello and a double bass with thicker necks, the thumb behind the
+// second finger, and a finger for every semitone on the one and for every other or so on the other, the fourth helped by the third.
+export Necked_ viola_neck(){return new Necked_{name:"viola",whole:3700,opens:signed_("48 55 62 69"),nut_wide:172,bridge_wide:370,half_:132,deep:200,nut_z:720,thumb_x:120,thumb_y:60,thumb_z:330,frames:signed_("1 1 2 2 3 3 4")};}
+export Necked_ cello_neck(){return new Necked_{name:"cello",whole:6900,opens:signed_("36 43 50 57"),nut_wide:220,bridge_wide:470,half_:165,deep:290,nut_z:1150,thumb_x:40,thumb_y:130,thumb_z:1080,frames:signed_("1 1 2 3 4 4 4")};}
+export Necked_ bass_neck(){return new Necked_{name:"double bass",whole:10600,opens:signed_("28 33 38 43"),nut_wide:310,bridge_wide:820,half_:215,deep:420,nut_z:1620,thumb_x:20,thumb_y:180,thumb_z:1640,frames:signed_("1 1 2 4 4")};}
+export int open_string(int s){return 55+7*s;}
+export int across_neck(int s,int from){return violin_neck().across_neck(s,from);}
+export struct Bowed_ { int at_;int long_;int midi;int string_;int finger; }        // finger 0: an open string
+export struct Air_ { List<Bowed_> l;int ends;string name; }
+export struct Lay_ { Necked_ n;int e_x;int top;int nut_z; }                        // where the neck is in the hand, tenths of a millimetre: the E string, the board, the nut
+export P3 on_board(Lay_ y,int s,int from,int high){return v_(y.e_x-y.n.across_neck(s,from),y.top-high,y.nut_z-from);}
+export struct Fiddler { Air_ air;LivingHand h;Will k;Bones b;Lay_ lay;List<Held_> neck;Wish idle;List<Wish> over;List<Wish> down;List<Wish> aside;List<Wish> along;List<int> slips;List<int> eases;List<int> pressed_;List<int> sides;List<int> put_;int t;int sways;List<int> warm;List<int> carry;        // carry: how far the arm moves the hand towards the bridge for each note, tenths of a millimetre, where the fingers' own reach is not enough; sways: how far the hand rocks on a long note, sixteenths of a degree; warm: how much of that for each note, thousandths, or nothing for all alike; over, down: one for each note; aside: the same as down but SIDE nearer the E string; along: but SIDE nearer the bridge; slips: how much of that each finger has to use to stay on its string, 64ths; sides: for each note, how much nearer the E string than it was shown the finger has learnt to go, tenths of a millimetre, or nothing; pressed_: how hard each finger pressed a moment ago, so that it is felt coming and going; eases: how much less far down each goes so as to press no harder than PRESSES, hundredths of a newton; put_: how far down each finger is, 0 to 1024
+    void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
+    void tick(){if(self.t%2==0){self.k.order(self.h,self.wanted(self.t),2);}self.h.live(self.neck);self.t+=1;}
+    // On a note longer than most the hand rocks to and fro on the finger, five and a half times a second, growing at first and dying away at the end.
+    int swing(int t){if(self.warm.len()>0){return self.rocked(t);}for(int i=0;i<self.air.l.len();i+=1){Bowed_ o=self.air.l[i];if(t<o.at_||t>=o.at_+o.long_||o.long_<ROCKS_FROM||o.finger==0){continue;}int in_=m_min((t-o.at_-120)*1024/250,(o.at_+o.long_-90-t)*1024/120);in_=m_clamp(in_,0,1024);return q_to(q_sin(q_mul((t-o.at_-120)*Q_ONE/1000,qn(3456,100))),1000)*self.sways*in_/1024/1000;}return 0;}
+    // With a phrase to play it rocks on every note but the quick ones, more on some than others, a little quicker and slower as it goes, and hardly stops between notes.
+    int rocked(int t){int i=0;while(i+1<self.air.l.len()&&self.air.l[i+1].at_<=t){i+=1;}Bowed_ o=self.air.l[i];int warm=self.warm[i];if(warm==0||o.finger==0||t<o.at_){return 0;}int u=t-o.at_;int in_=m_clamp(m_min((u-ROCKS_IN)*1024/160,(o.at_+o.long_-t)*1024/60),ALWAYS,1024);
+        int turns=q_mul(Q_ONE*t/1000,qn(56,10))+q_mul(q_sin(q_mul(Q_ONE*t/1000,qn(20,10))),qn(22,100));int round_=turns-turns/Q_ONE*Q_ONE;return (q_to(q_sin(q_mul(round_,qn(62831853,10000000))),1000)-LEANS_FLAT)*self.sways*warm/1000*in_/1024/1000*rocks_more(o.finger-1)/100;}
+    // Which note a finger is at, or is next to play.
+    int at_note(int f,int t){int now=-1;for(int i=0;i<self.air.l.len();i+=1){Bowed_ o=self.air.l[i];if(o.finger!=f+1){continue;}if(o.at_-SOON<=t){now=i;}else{if(now<0||!self.stays(now,t)){return i;}return now;}}return now;}
+    // It stays down until its string is wanted lower, or the tune goes to another string.
+    bool stays(int i,int t){Bowed_ o=self.air.l[i];for(int j=i+1;j<self.air.l.len();j+=1){Bowed_ p=self.air.l[j];int soon=SOON;if(p.string_==o.string_&&p.finger<o.finger){soon=LETS_GO_BY;}if(p.at_-soon>t){return true;}if(p.string_!=o.string_||p.finger<o.finger){return false;}}return t<self.air.ends;}
+    Wish wanted(int t){Wish w=self.idle.again_();w.firm=1500;self.carried(t);if(self.sways>0){w.wrist(0,0);w.n[1]=self.swing(t);}int sway=w.n[1];if(self.sways==0){sway=0;}
+        for(int f=0;f<4;f+=1){int i=self.at_note(f,t);if(i<0){continue;}Bowed_ o=self.air.l[i];int to=0;if(o.at_-SOON<=t&&self.stays(i,t)){to=1024;}self.put_[f]=self.put_[f]+m_clamp(to-self.put_[f],-36,48);int e=eased_to(self.put_[f],1024);int k=knuckle(f);
+            // It feels the string under it, and aims back towards it when it begins to slip off to the side.
+            if(self.put_[f]<1000||o.finger==0){self.slips[f]=self.slips[f]*31/32;self.eases[f]=self.eases[f]*31/32;}else{P3 p=self.pulp(f);int off=p.y-self.lay.n.across_neck(o.string_,p.x);if(m_abs(off)<NEAR_){self.slips[f]=self.slips[f]*SLACKENS/256;}else{self.slips[f]=m_clamp(self.slips[f]+m_clamp(off,-40,40)*3,-MOST_SLIP*64,MOST_SLIP*64);}
+            // Pressed hard it would stick where it is, so it eases until it has come back.
+            e=e-m_clamp((m_abs(off)-EASES_FROM)*EASES,0,220);
+            // Nor does it press harder than it must while the hand rocks, since a finger that grips cannot be rocked; and it leans in when the rocking hand would lift it.
+            int now_=q_to(self.presses(f),100);int hard=now_+m_clamp((now_-self.pressed_[f])*FORESEES,-FORESEES_MOST,FORESEES_MOST)-PRESSES;if(f==3){hard-=LITTLE_MORE;}self.pressed_[f]=now_;if(self.sways==0){hard-=STILL_MORE;}if(hard<0){hard=hard*8;}self.eases[f]=m_clamp(self.eases[f]+m_clamp(hard,-400,EASES_BY),-LEANS_MOST*64,EASED_MOST*64);e=e-self.eases[f]/64;if(f==3){e+=m_max(sway,0)*LEANS_IN;}}
+            int side_=self.slips[f];if(self.sides.len()>i){side_+=self.sides[i]*64;}for(int j=k;j<k+4;j+=1){int aim=(self.over[i].n[j]*(1024-e)+self.down[i].n[j]*e)/1024+(self.aside[i].n[j]-self.down[i].n[j])*side_/(64*SIDE)+(self.along[i].n[j]-self.down[i].n[j])*sway*goes_along(f)*e/1024/(16*SIDE);w.n[j]=aim;}}
+        return w;}
+    // The arm takes the hand, thumb and all, to where the note's finger stands easily: most of the way in a twentieth of a second.
+    void carried(int t){int i=0;while(i+1<self.air.l.len()&&self.air.l[i+1].at_-SOON-20<=t){i+=1;}int off=self.lay.n.nut_z+self.carry[i]-self.lay.nut_z;int step=off/10;if(step==0){step=m_clamp(off,-1,1);}self.lay.nut_z=self.lay.nut_z+m_clamp(step,-12,12);}
+    // Where the pulp of a finger is: from the nut, across from the E string, and how high above the board, tenths of a millimetre.
+    P3 pulp(int f){P3 x=self.h.tip(f+1);return p3(self.lay.nut_z-q_to(x.z,10000),self.lay.e_x-q_to(x.x,10000),self.lay.top-q_to(x.y,10000)-q_to(self.b.thick[piece(f,2)],10000));}
+    // How far from the nut a string is stopped, tenths of a millimetre; nought if it is open. The finger nearest the bridge counts.
+    int stop_of(int s){int f=self.finger_on(s);if(f<0){return 0;}return self.pulp(f).x;}
+    int finger_on(int s){int who=-1;int far=0;for(int f=0;f<4;f+=1){P3 p=self.pulp(f);if(p.z<=STRING_HIGH&&m_abs(p.y-self.lay.n.across_neck(s,p.x))<=PULP_HALF&&p.x>far){far=p.x;who=f;}}return who;}
+    int presses(int f){return self.h.felt_by(piece(f,2));}
+}
+// How much each finger goes along the string with the rocking hand, besides being carried by it: tenths of a millimetre for a degree. The third and fourth are carried least.
+int goes_along(int f){return signed_("2 4 8 8")[f];}
+// The further a finger is from the thumb the less the rocking moves it, so the hand rocks further for it, hundredths.
+int rocks_more(int f){return signed_("120 160 200 200")[f];}
+// How far a finger means to press into the board, tenths of a millimetre: the second has the furthest to bend and needs the most, or it comes off when the hand rocks.
+int bears(int f){return signed_("50 48 44 50")[f];}
+const int FAR_BY=100;const int NEAR_=12;const int EASES_FROM=26;const int EASES=8;const int SLACKENS=254;const int SIDE=30;const int MOST_SLIP=90;const int ROCKS_FROM=500;const int ALWAYS=120;const int ROCKS_IN=60;const int LEANS_IN=4;const int FORESEES=20;const int LITTLE_MORE=60;const int STILL_MORE=100;const int FORESEES_MOST=300;const int EASES_BY=60;const int PRESSES=120;const int EASED_MOST=260;const int LEANS_MOST=500;const int LEANS_FLAT=350;const int BACK=60;const int SOON=70;const int LETS_GO_BY=120;const int STRING_HIGH=2;const int PULP_HALF=45;const int WAITS_UP=80;         // ms before the note a finger starts; tenths of a millimetre: how near the board a pulp must be to stop a string, half its width, how high a finger waits, how far it means to press in
+// Plays the tune through, hears how far each stopped note is from its place, and next time sets the finger that much the other way.
+export List<int> tuned(Necked_ n,Air_ air,int strength,int rounds){List<int> by=new List<int>(air.l.len(),0);for(int k=0;k<rounds;k+=1){Fiddler p=fiddler_on(n,air,strength,by);for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];if(o.finger==0){continue;}p.run(o.at_+o.long_/2-p.t);int got=p.stop_of(o.string_);if(got>0){by[i]=m_clamp(by[i]+n.in_tune(o.midi-n.opens[o.string_])-got,-FAR_BY,FAR_BY);}}}return by;}
+// What it came to for the tune below at 112 crotchets a minute, after hearing itself three times, kept so that it need not be practised every time.
+export List<int> by_ear(){return signed_("28 12 -8 36 2 -5 39 3 17 26 4 10 9 3 4 10 9 -12 32 0 -17 25 4 18 25 6 12 4 1 24 6 4 12 18 5 12 -23 37 14 6 12 -23 37 3 17 4 3 56 31 -12 45 19 -11 22 4 18 25 7 12 4 0 24");}
+// `by`: how far to one side of its place, towards the bridge, each note's finger is set, tenths of a millimetre.
+export Fiddler fiddler(Air_ air,int strength,List<int> by){return fiddler_on(violin_neck(),air,strength,by);}
+export Fiddler fiddler_on(Necked_ n,Air_ air,int strength,List<int> by){Bones b=bones(1000,1000);List<int> carry=carried_by(n,air);int e_x=-380;if(n.whole<4000){e_x=-320;}Lay_ y=new Lay_{n:n,e_x:e_x,top:-1100,nut_z:n.nut_z};Wish w=at_rest().wrist(0,0).thumb(20,20,10,10);for(int f=0;f<4;f+=1){w.finger(f,25,0,75,34);}
+    int round_=n.deep/2;int mid_x=n.nut_wide/2+9;P3 mid=v_(y.e_x-mid_x,y.top+round_+3,0);P3 along=p3(0,0,Q_ONE);List<Held_> neck=new List<Held_>();neck.push(held_top(v_(y.e_x-mid_x,y.top,y.nut_z-n.whole*41/100),p3(0,-Q_ONE,0),along,mm_(n.whole*41/100),mm_(n.half_)));neck.push(held_bar(v_on(mid,along,mm_(n.nut_z-n.whole*2/5)),v_on(mid,along,mm_(n.nut_z)),mm_(round_-2)));
+    Wish th=reaching(b,w,0,v_(y.e_x-mid_x-n.thumb_x,y.top+round_+3+n.thumb_y,y.nut_z-n.thumb_z));for(int j=2;j<6;j+=1){w.n[j]=th.n[j];}
+    // With nothing to do yet, a finger waits over the D string at its own place.
+    List<Wish> over=new List<Wish>();List<Wish> down=new List<Wish>();List<Wish> aside=new List<Wish>();List<Wish> along_=new List<Wish>();Wish idle=w.again_();for(int f=0;f<4;f+=1){int up=2+f;for(int u=0;u<n.frames.len();u+=1){if(n.frames[u]==f+1){up=u+1;}}Wish r=reaching(b,w,f+1,on_board(y,1,n.from_nut(up),WAITS_UP+q_to(b.thick[piece(f,2)],10000)));for(int j=knuckle(f);j<knuckle(f)+4;j+=1){idle.n[j]=r.n[j];}}
+    for(int i=0;i<air.l.len();i+=1){y.nut_z=n.nut_z+carry[i];Bowed_ o=air.l[i];if(o.finger==0){over.push(idle);down.push(idle);aside.push(idle);along_.push(idle);continue;}int f=o.finger-1;int r=q_to(b.thick[piece(f,2)],10000);int d=n.in_tune(o.midi-n.opens[o.string_])+by[i];Wish e=reaching(b,w,f+1,on_board(y,o.string_,d,r-bears(f)));down.push(e);P3 by_=on_board(y,o.string_,d,r-bears(f));aside.push(reaching(b,e,f+1,p3(by_.x+mm_(SIDE),by_.y,by_.z)));along_.push(reaching(b,e,f+1,on_board(y,o.string_,d+SIDE,r-bears(f))));// Fingers a semitone apart are wider than their places: one that waits stands back from its neighbour's, and comes in as it goes down.
+        over.push(reaching(b,e,f+1,on_board(y,o.string_,n.from_nut(o.midi-n.opens[o.string_])+BACK*(f/2),r+WAITS_UP)));}
+    y.nut_z=n.nut_z+carry[0];LivingHand h=living_hand(b,strength,idle.degrees());h.upright(p3(0,Q_ONE,0));return new Fiddler{air:air,h:h,k:will_(),b:b,lay:y,neck:neck,idle:idle,over:over,down:down,aside:aside,along:along_,slips:new List<int>(4,0),eases:new List<int>(4,0),sides:new List<int>(),pressed_:new List<int>(4,0),put_:new List<int>(4,0),t:0,sways:0,warm:new List<int>(),carry:carry};}
+// Where each finger stands easily, from the first to the fourth, tenths of a millimetre towards the scroll from the middle of the wrist: as on a violin, which needs no carrying.
+List<int> carried_by(Necked_ n,Air_ air){List<int> l=new List<int>();List<int> easy=signed_("292 -15 -150 -410");int last=0;for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];if(o.finger>0&&n.whole!=STRING_LONG){last=m_clamp(easy[o.finger-1]+n.from_nut(o.midi-n.opens[o.string_])-n.nut_z,-MOST_CARRY,MOST_CARRY);}l.push(last);}return l;}
+const int MOST_CARRY=260;
+// The theme of the last movement of Beethoven's ninth symphony (1824), in D, for a violin in first position. `tempo` crotchets a minute.
+export Air_ ode_to_joy(int tempo){return ode_on(violin_neck(),tempo,0);}
+// The same for any of the four, so many semitones higher or lower: on the string that sounds it open or, if none does, the highest below it. But where
+// the fourth finger spans a fifth, on a violin and a viola, a note that an open string would give is stopped by it on the next string down, as players do in a tune like this one: an open string cannot
+// be rocked, and rings out from the rest.
+export Air_ ode_on(Necked_ k,int tempo,int higher){List<int> n=signed_("66 66 67 69 69 67 66 64 62 62 64 66 66 64 64 66 66 67 69 69 67 66 64 62 62 64 66 64 62 62 64 64 66 62 64 66 67 66 62 64 66 67 66 64 62 64 57 66 66 67 69 69 67 66 64 62 62 64 66 64 62 62");
+    List<int> d=signed_("2 2 2 2 2 2 2 2 2 2 2 2 3 1 4 2 2 2 2 2 2 2 2 2 2 2 2 3 1 4 2 2 2 2 2 1 1 2 2 2 1 1 2 2 2 2 4 2 2 2 2 2 2 2 2 2 2 2 2 3 1 4");List<Bowed_> l=new List<Bowed_>();int t=600;int half=30000/tempo;bool spans=k.frames.len()>6&&k.whole<4000;
+    for(int i=0;i<n.len();i+=1){int m=n[i]+higher;int s=0;for(int j=1;j<4;j+=1){if(m>k.opens[j]||(m==k.opens[j]&&!spans)){s=j;}}int up=m-k.opens[s];int f=0;if(up>0){f=k.frames[m_min(up,k.frames.len())-1];}l.push(new Bowed_{at_:t,long_:d[i]*half,midi:m,string_:s,finger:f});t+=d[i]*half;}return new Air_{l:l,ends:t,name:"Ode to Joy"};}
