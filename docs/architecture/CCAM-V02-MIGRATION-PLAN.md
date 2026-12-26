@@ -133,7 +133,7 @@ question.
 | Structs | records; fields `get_field`/`set_field` | Direct; lowered (2.4) |
 | `sensitive`, `opaque`, `public` structs, opaque enums (#1116) | records and variant groups with descriptor attributes (G2-4) | `opaque` and private fields lowered (2.4, 2.6), as the validator now has G2-4; `public` asks nothing of CCAM; `sensitive` waits for the roles of 2.12 |
 | `List<T>` | Library record `{length, array}` over `new_array`/`array_copy` | Library; lowered (2.4) |
-| `Map<T>` (273 uses in the compiler) | Library table over arrays: deterministic, buckets past a bound become balanced trees, insertion order kept (G2-3) | **Blocked on implementation** (G2-3 approved; a language change to SPEC's `Map` row, no key and no randomness) |
+| `Map<T>` (273 uses in the compiler) | Library functions over records: a balanced tree ordered by the keys' bytes, deterministic, with the entries in insertion order (G2-3 without its table of hashes) | Lowered (2.8). SPEC's `Map` row changes when the source runtimes do |
 | `T?` of a reference, string or struct | `ref D?`, `bytes L?`, `some`, `branch_none`, `unwrap` | Direct; lowered (2.4) |
 | `int?`, `bool?` | `box`, `branch_none`, `unbox` | Direct (G1-5, #1103); lowered (2.6) |
 | Enums, `match`, `Result<T, E>`, `?` | variant groups, `as_group`, `match_tag` | Direct (G1-1, #1103); lowered (2.6); `match_tag` counts as a branch on the tag's label once the pc rule lands (2.14) |
@@ -395,6 +395,21 @@ both stop with the source's message and line; `shl_i` is in the profile and not 
 `tests/test_ccam_m_data.py` compares programs with their builds. The evaluator before step 2.2
 (`tests/ccam/eval-base/`) stays the base of the speed test, whose programs use none of these.
 
+**Step 2.8 (26 December 2026): maps.** `Map<T>` is a record of a balanced tree (AVL) ordered by the
+bytes of the keys, whose entries are also in a list in the order they were set. `get`, `has`, `set`,
+`remove` and `keys` are functions the lowering makes once for each map type, as for `List`, in the
+module of the value's type or in `core:map` (which needs pinning as `core:list` does). There is no
+key and no randomness, and every operation takes logarithmic steps for any keys (CWE-407); a test
+counts the steps of rising, falling and mixed keys.
+- **Difference from G2-3's wording.** G2-3 puts such trees behind a table of hashes. The lowering
+  has the tree alone. No program can tell the two apart, and the bound is the same; the table
+  would save comparisons when the native compiler lowers through CCAM (step 3), and can be added
+  then without changing the meaning of a program.
+- **Limit.** A list or map type's record is named after what it holds, so about 25 levels of nesting
+  reach the profile's 256 bytes for a name and are refused.
+- **SPEC is unchanged.** Its `Map` row describes the runtimes that programs are built with today,
+  which still use SipHash under a random key. The row changes with them.
+
 | # | Work | Waits on | Size |
 |---|---|---|---|
 | 2.0 | Owner's answers to the blocking questions (§6, first group) | — | — |
@@ -405,7 +420,7 @@ both stop with the source's message and line; `shl_i` is in the profile and not 
 | 2.5 | Constants and globals | — (G1-6, #1103) | 300 |
 | 2.6 | Enums, `match`, `Result`, `?`; `int?`/`bool?` | — (G1-1, G1-5, #1103) | 900 |
 | 2.7 | Integer bit operations and wrapping arithmetic (new instructions, new profile version) | P1 | 400 + validator and evaluator 300 |
-| 2.8 | `Map<T>` as a library (deterministic table with a bounded worst case, insertion order; G2-3) | the SPEC change for G2-3 | 700 |
+| 2.8 | `Map<T>` as a library (deterministic table with a bounded worst case, insertion order; G2-3) | — (G2-3; SPEC's row changes with the source runtimes) | 700 |
 | 2.9 | Closures and function values (defunctionalised) | — (G1-13) | 700 |
 | 2.10 | Effects the compiler uses: arguments, directory reads under the path types and the launcher's preopens (§3.1), standard output, `print`'s encoding | Q-E1, G2-2, G2-6, G1-11 | 900 |
 | 2.11 | Sanitisers as intrinsics: `escape_*`, `validate_*` | G1-7/G1-8 as revised (origin mark) | 800 |

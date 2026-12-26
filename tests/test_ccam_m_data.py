@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Structs, lists, optionals, constants, enums, closures and bit operations in the CCAM
-v0.2-M lowering (migration plan steps 2.4 to 2.7 and 2.9).
+"""Structs, lists, maps, optionals, constants, enums, closures and bit operations in the CCAM
+v0.2-M lowering (migration plan steps 2.4 to 2.9).
 
 As tests/test_ccam_m_strings.py, whose driver and comparison this uses: the lowering
 (verification/ccam_lowering_m.cap) is run through tools/ccam_m_eval.cap and compared with a build
@@ -12,7 +12,8 @@ message, byte for byte. Nothing is compared with a value written here.
    while an element is assigned, a constant's initialiser that fails, private and exported types
    of several modules, closures of several modules).
 2. Generated programs (fixed seed, CCAM_M_DATA_SEED to change it): lists of int, string, bool,
-   structs and lists, with every list operation, optionals, enums and match.
+   structs and lists, with every list operation, optionals, enums and match; and of maps with
+   keys set, removed and set again in rising, falling and mixed orders.
 3. Negative controls: deliberately wrong lowerings, each of which must be told apart from the
    build on the programs of part 1.
 4. What the lowering does not open yet is refused (status 3) with its step, never run.
@@ -34,6 +35,7 @@ S = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(S)
 WORKERS = max(2, min(4, os.cpu_count() or 2))
 GENERATED = 60
+MAPS = 16
 
 RESULT = "enum Result<T, E> { Ok(T value), Err(E error) }\n"
 # Shared by the programs below: a trace of the order things happen in, and lists to fail on.
@@ -285,6 +287,67 @@ int twice(fn(int) -> int f, int x) { return f(f(x)); }
     "shift_right_count": failing("x = x >> -l.len();"),
     "shift_logical_count": failing("x = x >>> (64 * x);"),
     "shift_wrapping_count": failing("x = wrapping_shl(x, 64 * x);"),
+    "map_order": main_of("""    Map<int> m = new Map<int>();
+    m.set("b", 1); m.set("", 2); m.set("a", 3); m.set("b\\0", 4); m.set("é", 5); m.set("b", 6);
+    int r = seen(m);
+    if (!m.remove("b") || m.remove("b") || m.has("b")) { return 1; }
+    m.set("b", 7); m.set("a", 8);
+    r = (r * 31 + seen(m)) % 100003;
+    if (!m.remove("") || !m.remove("b")) { return 2; }
+    List<string> before = m.keys();
+    m.set("z", 9); before.push("own");
+    r = (r * 31 + seen(m) + before.len()) % 100003;
+    for (int i = 0; i < before.len(); i += 1) { if (m.remove(before[i])) { r += 3; } }
+    r = (r * 31 + seen(m)) % 100003;
+    if (!m.remove("z")) { return 3; }
+    r += m.keys().len();
+    m.set("again", 10);
+    return (r * 31 + seen(m)) % 251;""", """int seen(Map<int> m) {
+    int h = 7;
+    List<string> k = m.keys();
+    for (int i = 0; i < k.len(); i += 1) {
+        for (int j = 0; j < k[i].len(); j += 1) { h = (h * 31 + k[i].at(j)) % 100003; }
+        if (let v = m.get(k[i])) { h = (h * 31 + v) % 100003; }
+    }
+    return h;
+}
+"""),
+    "map_removal": main_of("""    string letters = "mfthcpwadgjnrvybeikloqsuxz";
+    int r = 1;
+    for (int gone = 0; gone < letters.len(); gone += 1) {
+        Map<int> m = new Map<int>();
+        for (int i = 0; i < letters.len(); i += 1) { m.set(letters.slice(i, i + 1), i); }
+        for (int k = 0; k < 9; k += 1) {
+            int i = (gone + k * 5) % letters.len();
+            if (!m.remove(letters.slice(i, i + 1))) { return 1; }
+            for (int j = 0; j < letters.len(); j += 1) { if (let v = m.get(letters.slice(j, j + 1))) { r = (r * 3 + v) % 10007; } else { r = (r * 5 + 1) % 10007; } }
+        }
+    }
+    return r % 251;"""),
+    "map_kinds": main_of("""    Trace t = new Trace{n: 1};
+    Map<P> people = new Map<P>();
+    people.set(name(t, 1), new P{x: note(t, 2), tags: new Map<bool>()});
+    pick(t, people).set(name(t, 3), new P{x: note(t, 4), tags: new Map<bool>()});
+    Map<P> same = people;
+    if (let p = same.get("n3")) { p.x += 40; p.tags.set("q", true); p.tags.set("r", false); }
+    int r = t.n;
+    if (let p = people.get("n3")) { r += p.x; if (let q = p.tags.get("q")) { if (q) { r += 7; } } if (let q = p.tags.get("r")) { if (!q) { r += 11; } } }
+    Map<List<string>> lists = new Map<List<string>>();
+    lists.set("a", people.keys());
+    if (let l = lists.get("a")) { l.push("more"); }
+    if (let l = lists.get("a")) { r += l.len() * 13; }
+    Map<string> text = new Map<string>(); text.set("k", "v" + "w");
+    if (let s = text.get("k")) { r += s.len(); }
+    if (let s = text.get("K")) { r += 100; }
+    Map<E> kinds = new Map<E>(); kinds.set("e", E.B(5));
+    if (let e = kinds.get("e")) { match (e) { case A { r += 1; } case B(n) { r += n; } } }
+    List<Map<int>> scopes = new List<Map<int>>(); scopes.push(new Map<int>()); scopes[0].set("x", 21);
+    if (let v = scopes[0].get("x")) { r += v; }
+    return r % 251;""", TRACE + """struct P { int x; Map<bool> tags; }
+enum E { A, B(int n) }
+string name(Trace t, int k) { note(t, k); return "n0n1n2n3".slice(k * 2, k * 2 + 2); }
+Map<P> pick(Trace t, Map<P> m) { t.n += 3; return m; }
+"""),
     "tree": main_of("""    T root = new T{key: 50, left: none, right: none};
     int x = 7;
     for (int i = 0; i < 40; i += 1) { x = (x * 109 + 89) % 101; add(root, x); }
@@ -353,7 +416,8 @@ MUTANTS = [
     ("an element written before the list's length is checked again",
      '        ccam_lower_m_check_index(l, list, i, ccam_lower_m_diagnostic(l, st, CCAM_LOWER_M_MSG_LIST_INDEX, CCAM_LOWER_M_CWE_WRITE), false);\n', ''),
     ("a struct literal's values in the order they are written", "            args[at] = v;\n", "            args[i] = v;\n"),
-    ("if-let with its branches swapped", "ccam_m_branch_none(v, absent, present)", "ccam_m_branch_none(v, present, absent)"),
+    ("if-let with its branches swapped", "ccam_m_branch_none(v, absent, present));\n    ccam_lower_m_place(l, present);\n    int x",
+     "ccam_m_branch_none(v, present, absent));\n    ccam_lower_m_place(l, present);\n    int x"),
     ("every enum value equal", "ccam_m_const_i(tag, i)", "ccam_m_const_i(tag, 0)"),
     ("a sort that ignores the last run",
      "ccam_lower_m_less(l, width, n), begin, done", "ccam_lower_m_less(l, ccam_lower_m_plus(l, width, width), n), begin, done"),
@@ -361,12 +425,17 @@ MUTANTS = [
      "    int cap = ccam_lower_m_unary(l, \"array_len\", \"int\", items);\n", "    int cap = ccam_lower_m_const_i(l, 0);\n"),
     ("a shift count of 64 let through", "ccam_lower_m_const_i(l, 63), count, diag", "ccam_lower_m_const_i(l, 64), count, diag"),
     (">>> that copies the sign", 'if (e.s == ">>>") { op = "ushr_i"; }', 'if (e.s == ">>>") { op = "shr_i"; }'),
+    ("a map entry that keeps its place when it is removed",
+     "    ccam_lower_m_put(l, ccam_lower_m_some_entry(l, mt, before, first), CCAM_LOWER_M_ENTRY_AFTER, after);\n",
+     "    ccam_lower_m_some_entry(l, mt, before, first);\n"),
+    ("a key set again that leaves the old value", "    ccam_lower_m_put(l, t, CCAM_LOWER_M_ENTRY_VALUE, 2);\n", ""),
+    ("a removal that loses the smaller side", "    ccam_lower_m_put(l, next, CCAM_LOWER_M_ENTRY_LEFT, smaller);\n", ""),
     ("clear() that keeps the length", "    ccam_lower_m_set_length(l, 0, zero);\n", ""),
 ]
 
 # (name, program, what the driver says, after "ccam: unsupported: ").
 REFUSED = [
-    ("a map", 'int main() { Map<int> m = new Map<int>(); m.set("a", 1); return 0; }\n', "unsupported_local_type"),
+    ("a map of labelled numbers", 'int main() { Map<Tainted int> m = new Map<Tainted int>(); m.set("a", 1); return 0; }\n', "unsupported_local_type"),
     ("untrusted text in a struct", "struct P { Tainted t; }\nint main() { return 0; }\n", "unsupported_field_type"),
     ("a labelled number in a struct", "struct P { Tainted int t; }\nint main() { return 0; }\n", "unsupported_field_type"),
     ("a list of labelled numbers", "int main() { List<Tainted int> l = new List<Tainted int>(); l.push(1); return 0; }\n", "unsupported_local_type"),
@@ -473,6 +542,34 @@ int main() {
     """ + "\n    ".join(self.lines) + "\n    return r % 251;\n}\n"
 
 
+def map_program(rng):
+    """A random program over two maps: keys in a random, rising or falling order, some of them
+    removed and set again, and every answer and the order of keys() in its status."""
+    lines = []
+    count = rng.choice([12, 60, 300])
+    for name in ("a", "b"):
+        order = rng.choice(["i", "%d - i" % count, "(i * %d + %d) %% %d" % (rng.randrange(1, 999, 2), rng.randint(0, 99), rng.choice([count, 2 * count]))])
+        lines.append("for (int i = 0; i < %d; i += 1) { int k = %s; %s.set(key(k), i * %d); }" % (count, order, name, rng.randint(1, 99)))
+    for _ in range(rng.randint(3, 9)):
+        name = rng.choice("ab")
+        k = "(i * %d + %d) %% %d" % (rng.randint(1, 999), rng.randint(0, 99), rng.choice([count, 2 * count]))
+        what = rng.choice(["if (%s.remove(key(k))) { r = mix(r, k); }", "%s.set(key(k), r);", "if (%s.has(key(k))) { r = mix(r, i); }",
+                           "if (let v = %s.get(key(k))) { r = mix(r, v); } else { r = mix(r, 5); }"]) % name
+        lines.append("for (int i = 0; i < %d; i += 1) { int k = %s; %s }" % (rng.randint(1, count), k, what))
+        lines.append("r = all(r, %s);" % name)
+    return """int mix(int r, int v) { return ((r * 31 + v) % 100003 + 100003) % 100003; }
+string key(int k) { string d = "0a1b2c3d4e"; return d.slice(k % 7, k % 10) + d.slice(k / 10 % 10, k / 10 % 10 + 1) + d.slice(k / 100 % 10, k / 100 % 10 + 1); }
+int all(int r, Map<int> m) {
+    List<string> k = m.keys();
+    for (int i = 0; i < k.len(); i += 1) { r = mix(r, k[i].at(k[i].len() - 1) + k[i].len()); if (let v = m.get(k[i])) { r = mix(r, v); } }
+    return r;
+}
+int main() {
+    int r = 1;
+    Map<int> a = new Map<int>(); Map<int> b = new Map<int>();
+    """ + "\n    ".join(lines) + "\n    return all(all(r, a), b) % 251;\n}\n"
+
+
 def fail(msg):
     print("FAIL " + msg)
     sys.exit(1)
@@ -509,6 +606,13 @@ def main():
             with open(p, "w", encoding="utf-8") as f:
                 f.write(Gen(random.Random(seed * 1000 + k)).program())
             generated.append(("generated %d (seed %d)" % (k, seed), p))
+        maps = []
+        for k in range(MAPS):
+            p = os.path.join(top, "map%03d.cap" % k)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(map_program(random.Random(seed * 2000 + k)))
+            maps.append(("generated map program %d (seed %d)" % (k, seed), p))
+        generated += maps
         modules = []
         for name in sorted(MODULES):
             d = os.path.join(top, "modules-" + name)
@@ -557,9 +661,9 @@ def main():
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.7, 2.9): %d programs written for a rule each, %d of two modules and %d generated ones"
-              " (%d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
-              % (len(programs), len(modules), len(generated), ends["exit"], ends["check"], seed))
+        print("pass  v0.2-M data (steps 2.4 to 2.9): %d programs written for a rule each, %d of two modules and %d generated ones"
+              " (%d over maps; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
+              % (len(programs), len(modules), len(generated), len(maps), ends["exit"], ends["check"], seed))
 
         # 3. Negative controls.
         caught = []
