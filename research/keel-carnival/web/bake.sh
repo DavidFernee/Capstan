@@ -3,7 +3,10 @@
 set -eu
 D=""; if [ $# -gt 0 ]; then D=$(cd "$1" && pwd); fi; C=""; if [ $# -gt 1 ]; then C=$(cd "$2" && pwd); fi; cd "$(dirname "$0")/../../.."; . research/keel-carnival/sources.sh; B=$R/build; mkdir -p $B/page
 ./build/capstanc build -o $B/bake.c $SHAPES $R/programs/bake.cap; gcc -O2 -w -I runtime -o $B/bake $B/bake.c -lm
-L="front ghosts railway0 railway1 railway2 railway3 rides stalls"; for k in $L; do echo $k; done | xargs -P4 -I{} sh -c "$B/bake {} > $B/shapes_{}.txt"
+L="front town railway0 railway1 railway2 railway3 rides stalls"; for k in $L ghosts; do echo $k; done | xargs -P4 -I{} sh -c "$B/bake {} > $B/shapes_{}.txt"
 python3 research/keel-rail/web/pack_shapes.py $B/page/shapes.bin $(for k in $L; do echo $B/shapes_$k.txt; done)
+# The ghost train and whoever is in it come after the park has opened, in a file of their own.
+./build/capstanc build -o $B/spooks.c $SPOOKS $R/programs/bake_spooks.cap; gcc -O2 -w -I runtime -o $B/bake_spooks $B/spooks.c -lm; K="bones cloaks guard sheets wraith spider front"; for k in $K; do echo $k; done | xargs -P4 -I{} sh -c "$B/bake_spooks {} > $B/shapes_spook_{}.txt"
+python3 research/keel-rail/web/pack_shapes.py $B/page/spooks.bin $B/shapes_ghosts.txt $(for k in $K; do echo $B/shapes_spook_$k.txt; done); python3 $R/web/art.py $B/page/art.webp
 if [ -n "$D" ]; then python3 $R/people/pack_people.py "$D" $B/page; fi
 if [ -n "$C" ]; then python3 $R/people/pack_floss.py "$C/cloud-full.json" "$C/cloud-light.json" $B/page; fi

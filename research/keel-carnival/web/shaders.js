@@ -3,7 +3,7 @@
 const TOP_ = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DArrayShadow; precision highp sampler3D;
 `;
-const UNIT = { uDark: 0, skymap: 1, skysoft: 2, uGround: 3, uLamps: 4, uPlan: 5, uBones: 6, uFaces: 7, uLocks: 8, uFloss: 9 };
+const UNIT = { uDark: 0, skymap: 1, skysoft: 2, uGround: 3, uLamps: 4, uPlan: 5, uBones: 6, uFaces: 7, uLocks: 8, uFloss: 9, uArt: 10 };
 const LIGHT_ = `
 uniform vec3 uSun, uSunlight, uEye; uniform sampler2DArrayShadow uDark; uniform mat4 uShade[2]; uniform vec2 uTexel; uniform sampler3D uLamps; uniform float uLit, uTime, uHaze;
 ` + Light.SKY.replace(/\b(sky_seen|sky_light)\b/g, '$1_day') + `
@@ -21,16 +21,22 @@ vec3 lamps_at(vec3 w) { vec3 u = (w - BOX_LO) / BOX_SIZE; if (any(lessThan(u, ve
 vec3 lamplight(vec3 at, vec3 n, out vec3 from) { from = vec3(0, 1, 0); if (uLit <= 0.) return vec3(0.); vec3 w = at + uEye, k = vec3(.3, .5, .2); vec3 c = lamps_at(w + n * 1.1); float m = dot(c, k); vec3 d = vec3(dot(lamps_at(w + vec3(1.6, 0, 0)), k) - dot(lamps_at(w - vec3(1.6, 0, 0)), k), dot(lamps_at(w + vec3(0, 1.6, 0)), k) - dot(lamps_at(w - vec3(0, 1.6, 0)), k), dot(lamps_at(w + vec3(0, 0, 1.6)), k) - dot(lamps_at(w - vec3(0, 0, 1.6)), k)); from = normalize(d + vec3(0., m * .12 + 1e-5, 0.)); float sharp = clamp(length(d) / max(m, 1e-4) * .9, 0., 1.); return c * uLit * mix(.62, .22 + .95 * max(dot(n, from), 0.), sharp); }
 float bump_(float c, float a) { float d = c * c * (a * a - 1.) + 1.; return a * a / (3.1416 * d * d); }
 vec3 hazed(vec3 c, vec3 at) { float d = length(at); vec3 e = at / d; float k = 1. - exp(-d / uHaze - d * d / (uHaze * uHaze * 4.)); return mix(c, sky_seen(normalize(vec3(e.x, max(e.y, .03), e.z)), 4.) * .92 + lamps_at(uEye + e * min(d, 30.)) * uLit * .25, k); }
-// Inside the ghost train's house no sky is seen: only green lamps that come and go.
-float housed(vec3 w) { vec3 d = abs(w - vec3(21., 2.4, 101.9)) - vec3(7.75, 2.75, 4.1); return smoothstep(.0, -.8, max(d.x, max(d.y, d.z))); }
+// Inside the ghost train's house no sky is seen, only its own lamps: eight at a time, each shut in by the walls about it (uZone: x0 z0 x1 z1), some of them black lights, which only shining paint answers.
+uniform vec4 uSpot[8], uSpotHue[8], uZone[8]; float black_;
+float housed(vec3 w) { vec3 d = abs(w - vec3(17.5, 1.2, 104.35)) - vec3(9.97, 2.22, 10.22); return smoothstep(.0, -.12, max(d.x, max(d.y, d.z))); }
+float porch(vec3 w) { vec3 d = abs(w - vec3(17.5, 1.9, 91.5)) - vec3(10., 2.1, 2.6); return 1. - .62 * smoothstep(.6, -1.2, max(d.x, max(d.y, d.z))); }
+vec3 house_lamps(vec3 w, vec3 n, vec3 e, float shine, vec3 f0, out vec3 glint) {
+  vec3 sum = vec3(.0035, .003, .006); glint = vec3(0.); black_ = 0.; for (int i = 0; i < 8; i++) { vec4 h = uSpotHue[i], z = uZone[i]; if (h.r + h.g + h.b + h.a <= 0.) continue; vec2 in_ = min(w.xz - z.xy, z.zw - w.xz); float k = smoothstep(-.12, .12, min(in_.x, in_.y)); if (k <= 0.) continue;
+    vec3 l = uSpot[i].xyz - w; float d2 = dot(l, l); l /= sqrt(d2); float far = max(1. - d2 / (uSpot[i].w * uSpot[i].w), 0.); k *= far * far / (d2 + .12); float wrap = max(dot(n, l) * .8 + .2, 0.); sum += h.rgb * k * wrap; black_ += h.a * k * (.35 + .65 * wrap); glint += h.rgb * k * max(dot(n, l), 0.) * min(bump_(max(dot(n, normalize(l + e)), 0.), max(shine, .02)), 12.) * .25 * f0; }
+  black_ *= 3.8; glint *= 3.; return sum * 4.4 * (.72 + .28 * smoothstep(0., .5, w.y)); }
 vec3 seen(vec3 at, vec3 n, vec3 g, vec3 c, float rough, vec3 f0, float open) {
-  float room = housed(at + uEye); open *= 1. - .985 * room;
+  vec3 here = at + uEye; float room = housed(here); open *= (1. - room) * porch(here);
   vec3 e = normalize(-at); if (dot(n, e) < .02) n = normalize(n + e * (.02 - dot(n, e))); float nl = max(dot(n, uSun), 0.), nv = max(dot(n, e), .02), dark = nl > 0. ? shade(at, g) * smoothstep(-.02, .10, dot(g, uSun)) : 0.;
   vec3 h = normalize(uSun + e), F = f0 + (1. - f0) * pow(1. - max(dot(h, e), 0.), 5.); float a = max(rough * rough, .004), k = (rough + 1.) * (rough + 1.) / 8., vis = 1. / (4. * (nv * (1. - k) + k) * (max(nl, .001) * (1. - k) + k));
   vec3 glint = F * min(bump_(max(dot(n, h), 0.), a) * vis * nl, 24.), r = reflect(-e, n), Fe = f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.), from, lamp = lamplight(at, n, from);
   vec3 low = vec3(.16, .15, .14) * (uSunlight * uSun.y * .7 + sky_light(vec3(0, 1, 0))) + lamp * .12, mirror = mix(low, sky_seen(vec3(r.x, abs(r.y), r.z), rough * 6.), smoothstep(-.05 - rough * .3, .05 + rough * .3, r.y)) * open; vec3 far = lamps_at(at + uEye + r * 4.) * uLit;
   vec3 sky = sky_light(n); sky = mix(sky, vec3(dot(sky, vec3(.3, .5, .2))) * vec3(1.04, 1., .95), .35); vec3 lh = normalize(from + e); vec3 lg = lamp * f0 * min(bump_(max(dot(n, lh), 0.), max(a, .03)) * .5, 6.);
-  if (room > 0.) { vec3 w = at + uEye; float a = .5 + .5 * sin(uTime * 1.7 + w.x), b = .5 + .5 * sin(uTime * 2.3 + w.x * .7 + 2.); lamp = mix(lamp, (vec3(.05, .24, .09) * a * a + vec3(.20, .05, .26) * b * b) * (.35 + .65 * max(n.y * -.3 + .5, 0.)) * .55, room); }
+  black_ = 0.; if (room > 0.) { vec3 g2, in_ = house_lamps(here, n, e, a, f0, g2); lamp = mix(lamp, in_ + black_ * vec3(.05, .012, .16), room); lg = mix(lg, g2, room); far *= 1. - room; dark *= 1. - room; black_ *= room; }
   return c * (uSunlight * nl * dark + sky * open + lamp) + (mirror + far * .7) * Fe * (1. - rough * .35) + uSunlight * glint * dark + lg; }
 `;
 const UNFOLD_ = `vec3 unfold(vec2 e) { vec3 n = vec3(e.x, 1. - abs(e.x) - abs(e.y), e.y); if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x < 0. ? -1. : 1., n.z < 0. ? -1. : 1.); return normalize(n); }
@@ -38,14 +44,24 @@ const UNFOLD_ = `vec3 unfold(vec2 e) { vec3 n = vec3(e.x, 1. - abs(e.x) - abs(e.
 // ---- everything solid. Each one of a kind has three rows that set it down, and a colour ----
 const BODY_V = TOP_ + UNFOLD_ + `
 layout(location=0) in vec3 aAt; layout(location=1) in vec2 aLook; layout(location=2) in vec4 aPaint; layout(location=3) in vec4 aR0; layout(location=4) in vec4 aR1; layout(location=5) in vec4 aR2; layout(location=6) in vec4 aTint;
-uniform mat4 uView; uniform vec3 uMid, uEye; uniform float uStep; out vec3 vAt, vLook, vOwn; flat out vec3 vTint; out vec3 vHue; flat out int vStuff; flat out float vLuck;
-void main() { vec3 p = aAt * uStep + uMid; vec4 q = vec4(p, 1.); vAt = vec3(dot(aR0, q), dot(aR1, q), dot(aR2, q)) - uEye; vec3 n = unfold(aLook); vLook = vec3(dot(aR0.xyz, n), dot(aR1.xyz, n), dot(aR2.xyz, n)); vOwn = p; vHue = aPaint.rgb; vStuff = int(aPaint.a * 255. + .5); vTint = aTint.rgb; vLuck = aTint.a; gl_Position = uView * vec4(vAt, 1.); }`;
+uniform mat4 uView; uniform vec3 uMid, uEye; uniform float uStep, uTime; out vec3 vAt, vLook, vOwn; flat out vec3 vTint; out vec3 vHue; flat out int vStuff; flat out float vLuck;
+void main() { vec3 p = aAt * uStep + uMid, n = unfold(aLook); vOwn = p;
+  // Rags stream behind whatever flies in them, more the lower they hang.
+  if (int(aPaint.a * 255. + .5) == 247) { float k = clamp(1.35 - p.y, 0., 1.4), t = uTime * 5.; p.x += k * k * (.34 + .10 * sin(t - p.y * 7. + p.z * 5.)); p.z += k * .11 * sin(t * .8 - p.y * 6. + p.x * 3.); p.y += k * k * .16 + k * .04 * sin(t * 1.3 + p.z * 9.); n = normalize(n + vec3(0., .3, .5) * k * cos(t * .8 - p.y * 6. + p.x * 3.) * .5); }
+  vec4 q = vec4(p, 1.); vAt = vec3(dot(aR0, q), dot(aR1, q), dot(aR2, q)) - uEye; vLook = vec3(dot(aR0.xyz, n), dot(aR1.xyz, n), dot(aR2.xyz, n)); vHue = aPaint.rgb; vStuff = int(aPaint.a * 255. + .5); vTint = aTint.rgb; vLuck = aTint.a; gl_Position = uView * vec4(vAt, 1.); }`;
 const BODY_F = TOP_ + LIGHT_ + `
-in vec3 vAt, vLook, vOwn; flat in vec3 vTint; in vec3 vHue; flat in int vStuff; flat in float vLuck; out vec4 oOut;
+in vec3 vAt, vLook, vOwn; flat in vec3 vTint; in vec3 vHue; flat in int vStuff; flat in float vLuck; out vec4 oOut; uniform sampler2DArray uArt;
+const vec2 ART_[8] = vec2[8](vec2(2.4), vec2(1.1), vec2(6.6, 3.3), vec2(1.6), vec2(6.6, 3.3), vec2(3.3), vec2(2.), vec2(5.2, 2.95));
 void main() {
   vec3 g = normalize(vLook), e = normalize(-vAt); if (dot(g, e) < 0.) g = -g; vec3 n = g, h = vHue, f0 = vec3(.045), a = abs(g); float rough = .42, open = 1., d = length(vAt); int s = vStuff; if (s == 242) { h *= vTint; s = 10; } vec3 c = pow(h, vec3(2.2)); vec3 w = vAt + uEye; vec2 u = a.y > .7 ? vOwn.xz : a.x > a.z ? vOwn.zy : vOwn.xy;
   bool globe = s == 10 && all(lessThan(abs(vHue * 255. - vec3(255., 246., 216.)), vec3(1.5)));
-  if (s == 241 || globe) { float on = uLit > 0. ? 1. : 0.; vec3 k = globe ? vec3(1., .76, .44) : c; float blink = .82 + .18 * sin(uTime * 5. + floor(vOwn.x * 1.7 + vOwn.y * 2.3 + vOwn.z * 1.3) * 2.1); vec3 glass = seen(vAt, n, g, c * .85, .12, vec3(.05), 1.); oOut = vec4(hazed(glass * (1. - on * .6) + k * on * 5.5 * blink, vAt), 1.); return; }
+  if (s == 241 || globe) { float on = uLit > 0. || housed(w) > .5 ? 1. : 0.; vec3 k = globe ? vec3(1., .76, .44) : c; float blink = .82 + .18 * sin(uTime * 5. + floor(vOwn.x * 1.7 + vOwn.y * 2.3 + vOwn.z * 1.3) * 2.1); vec3 glass = seen(vAt, n, g, c * .85, .12, vec3(.05), 1.); oOut = vec4(hazed(glass * (1. - on * .6) + k * on * 5.5 * blink, vAt), 1.); return; }
+  if (s == 240) {
+    // A painted picture (web/art.py): which one, and where its corner lies, are written where a colour goes. Read from the side it is seen from.
+    int k = int(vHue.r * 255. + .5); vec2 at = vec2(a.x > a.z ? vOwn.z : vOwn.x, vOwn.y) - vec2(floor(vHue.g * 255. + .5) - 128., floor(vHue.b * 255. + .5)) / 10., t = at / ART_[k]; if ((a.x > a.z ? g.x : -g.z) > 0.) t.x = 1. - t.x; t.y = 1. - t.y; c = texture(uArt, vec3(t, float(k))).rgb; rough = k == 3 || k == 6 ? .35 : .7; float lum = dot(c, vec3(.3, .5, .2));
+    vec3 o = seen(vAt, n, g, c, rough, f0, 1.); if (k > 0) o += c * black_ * (k == 1 ? .5 : 1.6) * smoothstep(.0, .12, lum + .02); oOut = vec4(hazed(o, vAt), 1.); return; }
+  if (s == 247) { float z = drift(vOwn.zy * vec2(5., 2.)), hang = clamp(1.2 - vOwn.y, 0., 1.4); if (z + chance(floor(vOwn.zy * 90.)) * .05 < hang * .48 - .12) discard; rough = .9; vec3 o = seen(vAt, n, g, c, rough, f0, 1.) + c * black_ * 1.1 * (.55 + .45 * pow(1. - abs(dot(g, e)), 2.)); oOut = vec4(hazed(o, vAt), 1.); return; }
+  if (s == 248) { rough = .5; c *= .85 + .25 * drift(u * 9.); vec3 o = seen(vAt, n, g, c, rough, f0, 1.); o += c * black_ * 1.5 * (.35 + .65 * pow(max(dot(n, e), 0.), 1.4)) * (.7 + .3 * n.y); oOut = vec4(hazed(o, vAt), 1.); return; }
   if (s == 10) { float z = drift(u * 2.1 + vOwn.xz * .6), fine = drift(u * 23.); rough = .30 + .22 * z; c *= .86 + .2 * z; c = mix(c, c * .72 + .02, smoothstep(.66, .86, drift(u * vec2(1.7, .5) + 9.)) * .6); c *= mix(1., .96 + .08 * fine, exp(-d * .2)); }
   else if (s == 6 || s == 23) { float z = drift(u * 7. + vOwn.y); rough = .30 + .22 * z; f0 = c * (.8 + .3 * z); c *= .22; if (vHue.r > .8 && vHue.b < .45) { f0 = vec3(.92, .68, .30); rough = .16 + .12 * z; } }
   else if (s == 59 || s == 54 || s == 2) { vec2 q = a.y > .7 ? vOwn.xz : vec2(vOwn.x + vOwn.z, vOwn.y); float board = .14, k = floor((s == 54 && a.y < .7 ? q.x : q.y) / board), f = fract((s == 54 && a.y < .7 ? q.x : q.y) / board), along = s == 54 && a.y < .7 ? q.y : q.x; float grain = lumps(vec2(along * 1.3 + k * 17., f * 9.)) * .6 + lumps(vec2(along * 6., f * 40. + k * 9.)) * .4, far = smoothstep(.02, .10, fwidth(q.y) + fwidth(q.x)); c *= (.72 + .5 * grain) * (.88 + .24 * chance(vec2(k, 3.))); c *= mix(smoothstep(0., .07, f) * smoothstep(1., .93, f) * .55 + .45, .93, far); rough = .62; }
@@ -127,7 +143,8 @@ layout(location=0) in vec2 aAt; uniform mat4 uView; uniform vec3 uEye; out vec3 
 const LAND_F = TOP_ + LIGHT_ + `
 in vec3 vAt; out vec4 oOut; uniform sampler2DArray uGround; uniform sampler2D uPlan;
 vec3 stuff(vec2 p, float k, float wide, inout vec3 n, inout float rough, float near) { vec2 u = p / wide; vec3 c = texture(uGround, vec3(u, k)).rgb; vec2 v = mat2(.8, .6, -.6, .8) * u * .37; c = mix(c, texture(uGround, vec3(v, k)).rgb, .35); vec4 f = texture(uGround, vec3(u, k + 4.)); f.rgb = pow(f.rgb, vec3(1. / 2.2)); n = normalize(vec3((f.x * 2. - 1.) * near, 1., -(f.y * 2. - 1.) * near)); rough = max(f.z, .5); return c; }
-void main() { vec3 w = vAt + uEye; vec2 p = w.xz; float d = length(vAt), near = exp(-d / 60.), rough = .8; vec3 n = vec3(0, 1, 0), g = n, c, m; float shore = p.y + 96. + 9. * sin(p.x * .013) + 3. * drift(p * .05);
+void main() { vec3 w = vAt + uEye; vec2 p = w.xz; if (abs(p.x - 17.5) < 9.98 && p.y > 88.82 && p.y < 114.5) discard;                    // the ghost train has a floor of its own
+  float d = length(vAt), near = exp(-d / 60.), rough = .8; vec3 n = vec3(0, 1, 0), g = n, c, m; float shore = p.y + 96. + 9. * sin(p.x * .013) + 3. * drift(p * .05);
   if (shore < 0.) { float a = exp(-d / 260.); vec2 s = (vec2(lumps(p * 1.3 + uTime * .5), lumps(p * 1.3 - uTime * .45 + 9.)) - .5) * .10 * a + (vec2(lumps(p * .31 + uTime * .16), lumps(p * .31 - uTime * .13 + 4.)) - .5) * .10; n = normalize(vec3(s.x, 1., s.y)); vec3 e = normalize(-vAt), r = reflect(-e, n); r.y = abs(r.y); float F = .02 + .98 * pow(1. - max(dot(n, e), 0.), 5.), sun = pow(max(dot(r, uSun), 0.), 500.) * 50., foam = smoothstep(-2.6, -.3, shore + sin(uTime * .5 + p.x * .05) * 1.1) * smoothstep(.45, .6, drift(p * 1.1 + uTime * .1)); vec3 o = mix(mix(vec3(.030, .062, .066), vec3(.10, .12, .09), smoothstep(-30., 0., shore)) * (uSunlight * uSun.y * .6 + sky_light(g)), sky_seen(r, 2.), F) + uSunlight * sun * F; o = mix(o, vec3(.7) * (uSunlight * uSun.y + sky_light(g)), foam); oOut = vec4(hazed(o, vAt), 1.); return; }
   vec4 q = texture(uPlan, (p - vec2(-80., -30.)) / vec2(160., 224.)); bool in_ = abs(p.x) < 79. && p.y > -29. && p.y < 193.; float big = drift(p * .09), mid = drift(p * .7);
   if (!in_) q = vec4(0., 1., 0., 0.);
