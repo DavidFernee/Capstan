@@ -52,7 +52,7 @@ make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_c
 make_ build_checks $(bare $(without "likeness feeling anyone outline scenes touch")) "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $DRESSED "$N/programs/carried.cap"
-make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_fit.cap"
+make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd three sports")) "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
 make_ sheet $DRESSED $EASEL "$N/programs/sheet.cap"
@@ -61,7 +61,7 @@ make_ layered $DRESSED $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
 make_ glance $DRESSED "$N/programs/glance.cap"
-make_ faces $BODIES "$N/programs/faces.cap"
+make_ faces $BODIES "$N/lib/scalp.cap" "$N/programs/faces.cap"
 make_ crowd $BODIES "$N/programs/crowd.cap"
 make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"
