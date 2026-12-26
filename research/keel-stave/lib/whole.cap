@@ -1,0 +1,58 @@
+// Keel stave: whole. Arithmetic on whole numbers, the same to the last bit on every machine.
+//   A length is in 100,000ths of the dancer's height (TALL is one height). A way (a direction one long) is in 65,536ths (UNIT).
+//   An angle is in tenths of a degree.
+export const int TALL=100000;export const int UNIT=65536;
+export int w_abs(int a){if(a<0){return -a;}return a;}
+export int w_min(int a,int b){if(a<b){return a;}return b;}
+export int w_max(int a,int b){if(a>b){return a;}return b;}
+export int w_clamp(int a,int lo,int hi){if(a<lo){return lo;}if(a>hi){return hi;}return a;}
+// The whole part of a square root, bit by bit.
+export int w_sqrt(int n){
+    if(n<=0){return 0;}
+    int r=0;int bit=1<<60;int left=n;
+    while(bit>left){bit=bit>>2;}
+    while(bit!=0){if(left>=r+bit){left-=r+bit;r=(r>>1)+bit;}else{r=r>>1;}bit=bit>>2;}
+    return r;
+}
+// The sine of tenths of a degree, in 65,536ths: the series to the ninth power, on a quarter turn.
+export int w_sin(int tenths){
+    int a=((tenths%3600)+3600)%3600;bool under=a>=1800;if(under){a-=1800;}if(a>900){a=1800-a;}
+    int x=a*102944/900;int q=(x*x)>>16;                                        // x in 65,536ths of a radian
+    int s=65536-q/72;s=65536-((q*s)>>16)/42;s=65536-((q*s)>>16)/20;s=65536-((q*s)>>16)/6;
+    int r=w_min((x*s)>>16,UNIT);if(under){return -r;}return r;
+}
+export int w_cos(int tenths){return w_sin(tenths+900);}
+// The angle whose cosine is this, by halving.
+export int w_arccos(int c){int lo=0;int hi=1800;for(int i=0;i<11;i+=1){int m=(lo+hi)/2;if(w_cos(m)>c){lo=m;}else{hi=m;}}return (lo+hi)/2;}
+// x to the dancer's left, y up, z forward.
+export struct V { int x;int y;int z; }
+export V v(int x,int y,int z){return new V{x:x,y:y,z:z};}
+export V add(V a,V b){return v(a.x+b.x,a.y+b.y,a.z+b.z);}
+export V sub(V a,V b){return v(a.x-b.x,a.y-b.y,a.z-b.z);}
+export V along(V way,int by){return v(way.x*by/UNIT,way.y*by/UNIT,way.z*by/UNIT);}
+export int dot(V a,V b){return (a.x*b.x+a.y*b.y+a.z*b.z)>>16;}
+export V cross(V a,V b){return v((a.y*b.z-a.z*b.y)>>16,(a.z*b.x-a.x*b.z)>>16,(a.x*b.y-a.y*b.x)>>16);}
+export int size(V a){return w_sqrt(a.x*a.x+a.y*a.y+a.z*a.z);}
+export V way(V a){int l=size(a);if(l==0){return v(0,-UNIT,0);}return v(a.x*UNIT/l,a.y*UNIT/l,a.z*UNIT/l);}
+// The angle between two ways.
+export int between(V a,V b){return w_arccos(w_clamp(dot(a,b),-UNIT,UNIT));}
+// What is left of a when the part of it along n is taken away.
+export V square_to(V a,V n){return sub(a,along(n,dot(a,n)));}
+// A frame turned to the left by yaw, then leaned forward, then rolled to the left, as Keel's bodies are turned.
+export struct Turned { V x;V y;V z;
+    V out_(V a){return v((self.x.x*a.x+self.y.x*a.y+self.z.x*a.z)>>16,(self.x.y*a.x+self.y.y*a.y+self.z.y*a.z)>>16,(self.x.z*a.x+self.y.z*a.y+self.z.z*a.z)>>16);}
+    V in_(V a){return v(dot(a,self.x),dot(a,self.y),dot(a,self.z));}
+}
+export V mixed(V a,int i,V b,int j){return v((a.x*i+b.x*j)>>16,(a.y*i+b.y*j)>>16,(a.z*i+b.z*j)>>16);}
+export Turned turned(int yaw,int lean,int roll){
+    V x=v(w_cos(yaw),0,-w_sin(yaw));V z=v(w_sin(yaw),0,w_cos(yaw));V up=v(0,UNIT,0);
+    V y=mixed(up,w_cos(lean),z,w_sin(lean));V z2=mixed(z,w_cos(lean),up,-w_sin(lean));
+    return new Turned{x:mixed(x,w_cos(roll),y,-w_sin(roll)),y:mixed(y,w_cos(roll),x,w_sin(roll)),z:z2};
+}
+// A thing that was laid out about a leg hanging straight down, carried round with the leg to where it now points.
+export V swung(V a,V to){
+    V down=v(0,-UNIT,0);V axis=cross(down,to);int s=size(axis);int c=dot(down,to);
+    if(s<40){if(c>0){return a;}return v(a.x,-a.y,-a.z);}
+    V k=way(axis);V p=cross(k,a);int d=dot(k,a);
+    return v((a.x*c+p.x*s+k.x*((d*(UNIT-c))>>16))>>16,(a.y*c+p.y*s+k.y*((d*(UNIT-c))>>16))>>16,(a.z*c+p.z*s+k.z*((d*(UNIT-c))>>16))>>16);
+}

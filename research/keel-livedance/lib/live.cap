@@ -1,0 +1,46 @@
+// Keel live dance: live. A dancer's bones, face and skirt from moment to moment, for a page whose graphics chip carries her skin.
+//
+//   Living l=living(dance,rest,spoke,hoop,eyes);      l.begin(ms);      l.go(ms);      then l.moves, l.by, l.mood and the skirt's points are hers at that moment
+//
+// Everything here is keel-swan's own: the same rig, the same skirt and the same face as in the film. What the film does next, which is to carry a
+// million corners by these numbers and follow light to each dot, is done by web/ on the graphics chip.
+export const int STEP_MS=20;                    // the skirt goes forward in the film's own steps of 20 ms, whatever the screen does
+export struct Living { Physique b;Rig rest;List<Fit> fit;Dance dance;Tutu t;P3 middle_;Rig rig;List<int> moves;List<int> by;Mood mood;int now;P3 slow_;BodyLimits limits;
+    // Kept to what a body can do (keel-athletes' lib/limits), so that her skirt and her skin are given the same limbs.
+    Rig rigged_at(int ms){Rig r=placed(self.b,self.dance.at(ms),self.fit);bool _p=bones_put_right(r,false,false,self.limits);int leg=r.leg+r.shank;r.shift(-self.middle_.x*leg/1000,0,-4900*PER_MM-self.middle_.z*leg/1000);return r;}
+    // Starts afresh at a moment: the skirt hangs still there, and is given a second to fall in with the dance.
+    void begin(int ms){int from=m_max(ms-1000,0);self.t.settle(self.rigged_at(from));self.now=from;while(self.now+STEP_MS<=ms){self.swing(STEP_MS);}self.pose();}
+    void swing(int ms){self.now+=ms;self.t.on(self.rigged_at(self.now),ms);}
+    // On to a later moment. Between two steps of the skirt nothing is made up: she is wherever the last whole step left her.
+    void go(int ms){bool moved=false;while(self.now+STEP_MS<=ms){self.swing(STEP_MS);moved=true;}if(moved){self.pose();}}
+    void pose(){Rig r=self.rigged_at(self.now);lay_fingers(self.b,r);self.rig=r;self.moves=moves_between(self.rest,r);self.by=giving(self.b,self.rest,r);self.mood=mood_at(self.b,self.fit,self.dance,self.now);
+        int sx=0;int sz=0;int high=0;for(int k=-6;k<=6;k+=1){Rig then=self.rigged_at(m_max(self.now+k*160,0));P3 o=then.pelvis.o;sx+=o.x;sz+=o.z;high+=then.head.o.y;}self.slow_=p3(sx/13,high/13,sz/13);}
+}
+// A dance that has been made ready before, and written down with what mends it, is taken as it is.
+export Dance ready_dance(List<int> n,List<int> mend){return new Dance{n:n,mend:mend,rate:50};}
+export Living living(Dance dance,List<int> rest,List<int> spoke,List<int> hoop){bool fresh=dance.mend.len()==0;Physique b=dancing_body();Rig r=rigged(b,toes_down());lay_fingers(b,r);Tutu t=bare_tutu(b);t.rest=rest;t.spoke=spoke;t.hoop=hoop;List<Fit> fit=new List<Fit>();for(int i=0;i<2;i+=1){fit.push(fit_of(b,i));}
+    P3 mid=dance.middle();if(fresh){dance.on(b,fit);}return new Living{b:b,rest:r,fit:fit,dance:dance,t:t,middle_:mid,rig:r,moves:new List<int>(),by:new List<int>(),mood:no_mood(),now:0,slow_:p3(0,0,0),limits:body_limits()};}
+
+// Lines `from` to `to` of a dance made ready by themselves, with PART_ABOUT lines to either side to see what comes before and after: a long dance is made ready a piece at a time, so that a page never needs room for all of it at once.
+// It may be one that somebody has just written, so whatever it asks for that no body can do is put right first (keel-athletes' lib/recording), with the moments about each such place evened so that nothing jumps.
+export const int PART_ABOUT=100;
+const int HIPS_AT_=1;const int TURNS_AT=4;const int WAYS_AT=13;const int FINGERS_AT_=67;       // the columns of a line: placed.cap's M_ names, which it keeps to itself
+// How much finer a dance keeps a column than the file it was written in, which is what the rules read.
+int finer_than_written_(int c){if(c>=HIPS_AT_&&c<TURNS_AT){return HIPS_FINE;}if(c>=TURNS_AT&&c<WAYS_AT){return TURNS_FINE;}if(c>=WAYS_AT&&c<FINGERS_AT_){return 64;}return 1;}
+int nearest_whole_(int v,int d){if(v<0){return -((d/2-v)/d);}return (v+d/2)/d;}
+// Only what the rules change is added, evened like the dance itself, so that a line nobody had to mend stays as fine as it was.
+void put_right_as_written_(Dance e,Physique b){List<int> w=new List<int>();for(int i=0;i<e.n.len();i+=1){w.push(nearest_whole_(e.n[i],finer_than_written_(i%MOMENT)));}Recording r=new Recording{rate:e.rate,stature:0,leg:0,n:w};List<int> was=new List<int>();for(int i=0;i<w.len();i+=1){was.push(w[i]);}Kept_ways _k=r.kept_to_a_body(b);
+    Dance by=new Dance{n:new List<int>(),mend:new List<int>(),rate:e.rate};for(int i=0;i<was.len();i+=1){int d=r.n[i]-was[i];int c=i%MOMENT;if(c>=TURNS_AT&&c<TURNS_AT+9){while(d>1800){d-=3600;}while(d<-1800){d+=3600;}}by.n.push(d*finer_than_written_(c));}by.even();for(int i=0;i<was.len();i+=1){e.n[i]=e.n[i]+by.n[i];}}
+export Dance part_ready(Dance d,int from,int to){int a=m_max(from-PART_ABOUT,0);int c=m_min(to+PART_ABOUT,d.moments());List<int> n=new List<int>();for(int i=a*MOMENT;i<c*MOMENT;i+=1){n.push(d.n[i]);}Dance e=new Dance{n:n,mend:new List<int>(),rate:d.rate};
+    Physique b=dancing_body();put_right_as_written_(e,b);List<Fit> fit=new List<Fit>();for(int i=0;i<2;i+=1){fit.push(fit_of(b,i));}e.on(b,fit);Dance o=new Dance{n:new List<int>(),mend:new List<int>(),rate:d.rate};for(int i=(from-a)*MOMENT;i<(to-a)*MOMENT;i+=1){o.n.push(e.n[i]);}for(int i=(from-a)*MENDS;i<(to-a)*MENDS;i+=1){o.mend.push(e.mend[i]);}return o;}
+// Whether the line from a to b goes through the three-cornered piece p, q, r. Six times the room between four places, in tenths of a millimetre or so, tells on which side the fourth lies.
+int side_of_(P3 a,P3 b,P3 c,P3 d){int f=PER_MM/8;if(f<1){f=1;}int bx=(b.x-a.x)/f;int by=(b.y-a.y)/f;int bz=(b.z-a.z)/f;int cx=(c.x-a.x)/f;int cy=(c.y-a.y)/f;int cz=(c.z-a.z)/f;int dx=(d.x-a.x)/f;int dy=(d.y-a.y)/f;int dz=(d.z-a.z)/f;int v=(by*cz-bz*cy)*dx+(bz*cx-bx*cz)*dy+(bx*cy-by*cx)*dz;if(v>0){return 1;}if(v<0){return -1;}return 0;}
+bool goes_through_(P3 a,P3 b,P3 p,P3 q,P3 r){int s=side_of_(p,q,r,a);if(s==0||s==side_of_(p,q,r,b)){return false;}int u=side_of_(a,b,p,q);return u!=0&&u==side_of_(a,b,q,r)&&u==side_of_(a,b,r,p);}
+// The skirt's sheet as places.
+export List<P3> sheet_of(Tutu t){List<P3> l=new List<P3>();for(int i=0;i<RINGS*AROUND;i+=1){l.push(p3(t.x[i*3]/128,t.x[i*3+1]/128,t.x[i*3+2]/128));}return l;}
+// How many of the lines along a limb go through a sheet of rings of 64 places: eight along its surface, `slim` thousandths of the way out, and with `slim` 0 the one down its middle.
+export int pierced_by(List<P3> l,Bar_ b,int slim){P3 u=one_long(less(b.b,b.a));P3 o=p3(0,WHOLE,0);if(m_abs(u.y)>WHOLE*7/10){o=p3(WHOLE,0,0);}P3 v=one_long(across_both(u,o));P3 w=one_long(across_both(u,v));int lines=8;if(slim==0){lines=1;}int found=0;
+    for(int k=0;k<lines;k+=1){int c=turn_cosine_(k*WHOLE_TURN/8);int s=turn_sine_(k*WHOLE_TURN/8);P3 out=one_long(p3((v.x>>10)*(c>>10)+(w.x>>10)*(s>>10),(v.y>>10)*(c>>10)+(w.y>>10)*(s>>10),(v.z>>10)*(c>>10)+(w.z>>10)*(s>>10)));P3 from=along_by(b.a,out,b.ra*slim/1000);P3 to=along_by(b.b,out,b.rb*slim/1000);bool hit=false;
+        for(int j=0;j<RINGS-1&&!hit;j+=1){for(int i=0;i<AROUND;i+=1){int e=j*AROUND+i;int f=j*AROUND+(i+1)%AROUND;if(goes_through_(from,to,l[e],l[f],l[f+AROUND])||goes_through_(from,to,l[e],l[f+AROUND],l[e+AROUND])){hit=true;break;}}}if(hit){found+=1;}}return found;}
+// How far inside a limb a place is, or 0.
+export int inside_by(Bar_ b,P3 q){P3 w=less(b.b,b.a);P3 e=less(q,b.a);int t=m_clamp((e.x*w.x+e.y*w.y+e.z*w.z)*1024/m_max(w.x*w.x+w.y*w.y+w.z*w.z,1),0,1024);return m_max(b.ra+(b.rb-b.ra)*t/1024-far_apart(q,p3(b.a.x+w.x*t/1024,b.a.y+w.y*t/1024,b.a.z+w.z*t/1024)),0);}

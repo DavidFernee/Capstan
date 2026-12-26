@@ -1,0 +1,272 @@
+// Keel stave: score. A dance written in Benesh Movement Notation, as text, and the reader that checks its form.
+//
+// The notation draws the dancer from behind on five lines: the top of the head, the shoulders, the waist, the knees and the
+// floor. A sign says where a hand, a foot, or a bent elbow or knee is seen, and whether it is in front of the body, level with
+// it or behind it. The text says the same in words. README.md has the whole of it.
+//
+//     score First position
+//     beats 4
+//     tempo 60
+//     bar 1
+//     1     lf flat level out 1, rf flat level out 1, lh front out 3 waist-4 bend level out 9 waist+2, rh ...
+//
+// What cannot be danced should not be sayable, so what a sign holds is a kind and not a number wherever there are only a few:
+// a hand cannot be given a footing, nor a limb be both on the floor and at the height of the waist. A Score is closed: the
+// only way to have one is read_score, and everything in one is within bounds.
+export opaque struct Depth { int n; int n_(){return self.n;} bool is(Depth d){return self.n==d.n_();} }
+export Depth front(){return new Depth{n:1};} export Depth level(){return new Depth{n:0};} export Depth behind(){return new Depth{n:-1};}
+// How a leg ends: in the air, on the tip of the foot, on the ball of it, flat, on its knee, or on its knee and sat back upon.
+export opaque struct Footing { int n; int n_(){return self.n;} bool is(Footing f){return self.n==f.n_();}
+    bool floor(){return self.n!=0;} bool knee(){return self.n>=4;} bool foot(){return self.n>=1&&self.n<=3;} }
+export Footing air(){return new Footing{n:0};} export Footing pointe(){return new Footing{n:1};} export Footing demi(){return new Footing{n:2};}
+export Footing flat(){return new Footing{n:3};} export Footing kneel(){return new Footing{n:4};} export Footing sit(){return new Footing{n:5};}
+// Where a sign stands. Tenths of the space between two lines: across is outwards from the middle to the limb's own side, and
+// less than nothing once it has crossed over; up is from the floor's line, so 10 is the knees, 20 the waist, 30 the shoulders.
+export struct Sign { Depth depth;int across;int up; }
+export struct Arm { Sign hand;Sign? bend;int wrist;bool trembles; }              // wrist: tenths of a degree the hand is bent, back or in to the palm (less than nothing)
+export struct Leg { Footing on;Sign foot;int by;Sign? bend; }                  // by: how far before or behind a foot on the floor is
+export struct Lean { int turn;int tilt;int bend; }                             // tenths of a degree: to the left, to the left, forward
+export struct Frame { int at;                                                  // 24ths of a beat from the start
+    List<Arm> arm;List<Leg> leg;Lean hips;Lean chest;Lean head;                // the left first
+    int facing;                                                                // tenths of a degree to the left of the audience, not brought back within a turn
+    int go_x;int go_z;bool couru;bool jump;int stays;                          // how it was come to: how far, to the left and forward, by what, and the foot that is said to stay, or -1
+    int line;                                                                  // of the text
+}
+export Lean upright(){return new Lean{turn:0,tilt:0,bend:0};}
+export const int PART=24;export const int MOST_FRAMES=2048;export const int MOST_BARS=512;export const int LONGEST_LINE=1000;
+export struct Fault { int line;LogText why; }
+struct Pace { int at;int us; }                                                // from this 24th of a beat on, how long a beat is, in millionths of a second
+export opaque struct Score { LogText title;int beats;List<Pace> pace;int tall;int turnout;List<Frame> l;
+    LogText name(){return self.title;} int beats_(){return self.beats;} int height(){return self.tall;} int turned_out(){return self.turnout;}
+    int count(){return self.l.len();} Frame frame(int i){return copied(self.l[i]);}
+    int ms(int i){
+        int at=self.l[i].at;int us=0;for(int j=0;j<self.pace.len();j+=1){int a=self.pace[j].at;int b=at;if(j+1<self.pace.len()){b=w_min(b,self.pace[j+1].at);}if(b>a){us+=(b-a)*self.pace[j].us;}}
+        return us/(PART*1000);
+    }
+}
+export enum Read { Fine(Score s), Refused(List<Fault> why) }
+export Frame copied(Frame f){
+    List<Arm> a=new List<Arm>();List<Leg> l=new List<Leg>();for(int s=0;s<2;s+=1){a.push(f.arm[s]);l.push(f.leg[s]);}
+    return new Frame{at:f.at,arm:a,leg:l,hips:f.hips,chest:f.chest,head:f.head,facing:f.facing,go_x:f.go_x,go_z:f.go_z,couru:f.couru,jump:f.jump,stays:f.stays,line:f.line};
+}
+// The same position on the other side of the body: right for left.
+Lean other(Lean a){return new Lean{turn:-a.turn,tilt:-a.tilt,bend:a.bend};}
+Frame other_side(Frame f){
+    Frame g=copied(f);g.arm[0]=f.arm[1];g.arm[1]=f.arm[0];g.leg[0]=f.leg[1];g.leg[1]=f.leg[0];
+    g.hips=other(f.hips);g.chest=other(f.chest);g.head=other(f.head);g.facing=-f.facing;g.go_x=-f.go_x;if(f.stays>=0){g.stays=1-f.stays;}return g;
+}
+// ---- the reader ----
+export bool white(int c){return c==32||c==9||c==13;}
+List<Tainted> words_of(Tainted t){
+    List<Tainted> l=new List<Tainted>();int i=0;
+    while(i<t.len()){
+        while(i<t.len()&&white(t.at(i))){i+=1;}
+        if(i+1<t.len()&&t.at(i)=='/'&&t.at(i+1)=='/'){break;}
+        int a=i;while(i<t.len()&&!white(t.at(i))&&t.at(i)!=','){i+=1;}
+        if(i>a){l.push(t.slice(a,i));}
+        if(i<t.len()&&t.at(i)==','){l.push(t.slice(i,i+1));i+=1;}
+    }
+    return l;
+}
+export bool starts(Tainted t,string with){return t.len()>=with.len()&&t.slice(0,with.len())==with;}
+struct Reader { List<Tainted> w;int i;int line;List<Fault> why;
+    bool more(){return self.i<self.w.len();}
+    Tainted word(){return self.w[self.i];}
+    bool is(string s){if(self.more()&&self.w[self.i]==s){self.i+=1;return true;}return false;}
+    void no(LogText why){if(self.why.len()<20){self.why.push(new Fault{line:self.line,why:why});}self.i=self.w.len();}
+    LogText here(){if(self.more()){return "'"+escape_log(self.word())+"'";}return "the end of the line";}
+    int number(int lo,int hi,string what){
+        if(self.more()){if(let n=validate_int(self.word())){if(n>=lo&&n<=hi){self.i+=1;return n;}self.no($"{what} is from {lo} to {hi}, not {n}");return lo;}}
+        self.no("expected "+escape_log(what)+", a whole number, and found "+self.here());return lo;
+    }
+    Depth depth(){
+        if(self.is("front")){return front();}if(self.is("level")){return level();}if(self.is("behind")){return behind();}
+        self.no("expected front, level or behind, and found "+self.here());return level();
+    }
+    int across(){
+        if(self.is("centre")){return 0;}
+        if(self.is("out")){return self.number(0,27,"how far out");}if(self.is("in")){return -self.number(1,20,"how far over the middle");}
+        self.no("expected out, in or centre, and found "+self.here());return 0;
+    }
+    // A line of the stave, and tenths of a space above or below it: waist+3, knee-2, head.
+    int height(){
+        if(!self.more()){self.no("expected a height: floor, knee, waist, shoulder or head");return 0;}
+        Tainted t=self.word();int up=-1;int n=0;
+        if(starts(t,"floor")){up=0;n=5;}else if(starts(t,"knee")){up=10;n=4;}else if(starts(t,"waist")){up=20;n=5;}else if(starts(t,"shoulder")){up=30;n=8;}else if(starts(t,"head")){up=40;n=4;}
+        if(up<0){self.no("expected a height, such as waist or knee+3, and found "+self.here());return 0;}
+        if(t.len()>n){
+            int c=t.at(n);
+            if((c!='+'&&c!='-')||(t.len()!=n+2&&t.len()!=n+3)){self.no("a height is a line and then + or - tenths of a space, not "+self.here());return 0;}
+            if(let by=validate_range(t.slice(n+1,t.len()),0,12)){if(c=='+'){up+=by;}else{up-=by;}}else{self.no("a height is at most 12 tenths of a space from its line, not "+self.here());return 0;}
+        }
+        if(up<-5||up>50){self.no("a height is from half a space under the floor, where pointed feet come to in a jump, to a space above the head, which "+self.here()+" is not");return 0;}
+        self.i+=1;return up;
+    }
+    Sign sign(){Depth d=self.depth();int a=self.across();return new Sign{depth:d,across:a,up:self.height()};}
+    Sign? bend(){if(self.is("bend")){return self.sign();}return none;}
+    // A hand's place, and then its wrist. With no place the arm is where it was, and what is not said of the hand is over.
+    Arm arm(Arm was,bool first){
+        Arm a=new Arm{hand:was.hand,bend:was.bend,wrist:0,trembles:false};bool said=false;
+        if(first||!(self.more()&&(self.word()=="wrist"||self.word()=="tremble"||self.word()=="still"))){a.hand=self.sign();a.bend=self.bend();said=true;}
+        if(self.is("wrist")){
+            said=true;if(self.is("back")){a.wrist=10*self.number(1,70,"how far a wrist bends back, in degrees,");}else if(self.is("in")){a.wrist=-10*self.number(1,80,"how far a wrist bends in, in degrees,");}
+            else{self.no("expected back or in, and found "+self.here());}
+        }
+        if(self.is("tremble")){a.trembles=true;}else if(!said){self.is("still");}
+        return a;
+    }
+    Leg leg(){
+        Footing f=air();
+        if(self.is("flat")){f=flat();}else if(self.is("demi")){f=demi();}else if(self.is("pointe")){f=pointe();}
+        else if(self.is("kneel")){f=kneel();}else if(self.is("sit")){f=sit();}
+        if(!f.floor()){Sign s=self.sign();return new Leg{on:f,foot:s,by:0,bend:self.bend()};}
+        if(f.knee()){int a=self.across();return new Leg{on:f,foot:new Sign{depth:behind(),across:a,up:0},by:0,bend:none};}
+        Depth d=self.depth();int a=self.across();int by=2;if(self.is("by")){by=self.number(1,24,"how far before or behind");}
+        return new Leg{on:f,foot:new Sign{depth:d,across:a,up:0},by:by*d.n_(),bend:self.bend()};
+    }
+    int side(){if(self.is("left")){return 1;}if(self.is("right")){return -1;}self.no("expected left or right, and found "+self.here());return 1;}
+    // turn, tilt and bend, each at most once, in degrees. What is not said is straight.
+    Lean lean(int turn,int tilt,int fore,int back){
+        Lean l=upright();if(self.is("straight")){return l;}
+        bool a=false;bool b=false;bool c=false;
+        while(self.more()&&self.word()!=","){
+            if(!a&&self.is("turn")){a=true;int s=self.side();l.turn=s*10*self.number(1,turn,"a turn there, in degrees,");}
+            else if(!b&&self.is("tilt")){b=true;int s=self.side();l.tilt=s*10*self.number(1,tilt,"a tilt there, in degrees,");}
+            else if(!c&&self.is("bend")){c=true;
+                if(self.is("forward")){l.bend=10*self.number(1,fore,"a bend forward there, in degrees,");}
+                else if(self.is("back")){l.bend=-10*self.number(1,back,"a bend back there, in degrees,");}
+                else{self.no("expected forward or back, and found "+self.here());}}
+            else{self.no("expected turn, tilt or bend, each once, or straight, and found "+self.here());}
+        }
+        if(!a&&!b&&!c){self.no("expected turn, tilt, bend or straight, and found "+self.here());}
+        return l;
+    }
+    int towards(){
+        if(self.is("audience")){return 0;}if(self.is("audience-left")){return 450;}if(self.is("left")){return 900;}if(self.is("back-left")){return 1350;}
+        if(self.is("back")){return 1800;}if(self.is("back-right")){return 2250;}if(self.is("right")){return 2700;}if(self.is("audience-right")){return 3150;}
+        self.no("expected a way to face, such as audience, left or back-right, and found "+self.here());return 0;
+    }
+}
+int fraction(Reader r){
+    if(!r.more()){return 0;}Tainted t=r.word();
+    if(t=="1/4"){r.i+=1;return 6;}if(t=="1/3"){r.i+=1;return 8;}if(t=="1/2"){r.i+=1;return 12;}if(t=="2/3"){r.i+=1;return 16;}if(t=="3/4"){r.i+=1;return 18;}
+    return 0;
+}
+// The nearest way round from one facing to another, or the way that is asked for, with whole turns more.
+int turn_to(Reader r,int was,int to){
+    int d=(((to-was)%3600)+3600)%3600;int more=0;int s=0;
+    if(r.is("by")){s=r.side();if(r.is("turns")){more=r.number(1,4,"how many more whole turns");}}
+    if(s==0){if(d==1800){r.no("half a turn can go either way: write by left or by right");}if(d>1800){d-=3600;}return was+d;}
+    if(s<0&&d>0){d-=3600;}
+    return was+d+s*more*3600;
+}
+// Beats a minute, or how long a beat is in ms, for music that slows or hurries by less than a whole beat a minute. In millionths of a second.
+int pace_of(Reader r){
+    int n=r.number(20,3000,"beats a minute, or the ms of a beat,");if(r.is("ms")){if(n<250){r.no($"a beat is from 250 to 3000 ms, not {n}");}return n*1000;}
+    if(n>240){r.no($"beats a minute are from 20 to 240, not {n}: write ms after it if that is how long a beat is");}return 60000000/n;
+}
+Frame frame_of(Reader r,Frame? before,int at){
+    Sign nowhere=new Sign{depth:level(),across:0,up:0};bool first=true;
+    Frame f=new Frame{at:at,arm:new List<Arm>(),leg:new List<Leg>(),hips:upright(),chest:upright(),head:upright(),facing:0,go_x:0,go_z:0,couru:false,jump:false,stays:-1,line:r.line};
+    if(let b=before){f=copied(b);first=false;f.at=at;f.go_x=0;f.go_z=0;f.couru=false;f.jump=false;f.stays=-1;f.line=r.line;}
+    else{for(int s=0;s<2;s+=1){f.arm.push(new Arm{hand:nowhere,bend:none,wrist:0,trembles:false});f.leg.push(new Leg{on:air(),foot:nowhere,by:0,bend:none});}}
+    List<bool> said=new List<bool>(9,false);
+    if(!r.more()){r.no("nothing is written here: write same for a position that is held");}
+    while(r.more()){
+        int k=-1;
+        if(r.is("lh")){k=0;}else if(r.is("rh")){k=1;}else if(r.is("lf")){k=2;}else if(r.is("rf")){k=3;}else if(r.is("hips")){k=4;}else if(r.is("chest")){k=5;}
+        else if(r.is("head")){k=6;}else if(r.is("face")){k=7;}else if(r.is("travel")){k=8;}
+        if(k>=0){if(said[k]){r.i-=1;r.no("this is written twice in one position: "+r.here());break;}said[k]=true;}
+        if(k==0||k==1){f.arm[k]=r.arm(f.arm[k],first);}
+        else if(k==2||k==3){
+            if(r.is("stays")){if(f.stays>=0){r.no("only one foot can be said to stay");}f.stays=k-2;}
+            f.leg[k-2]=r.leg();
+        }
+        else if(k==4){f.hips=r.lean(45,30,100,20);}
+        else if(k==5){f.chest=r.lean(45,35,70,45);}
+        else if(k==6){f.head=r.lean(80,40,55,55);}
+        else if(k==7){f.facing=turn_to(r,f.facing,r.towards());}
+        else if(k==8){
+            int most=400;
+            if(r.is("forward")){f.go_z=r.number(1,most,"how far");}else if(r.is("back")){f.go_z=-r.number(1,most,"how far");}
+            if(r.is("left")){f.go_x=r.number(1,most,"how far");}else if(r.is("right")){f.go_x=-r.number(1,most,"how far");}
+            if(f.go_x==0&&f.go_z==0){r.no("expected forward, back, left or right, and found "+r.here());}
+        }
+        else if(!f.couru&&r.is("couru")){f.couru=true;}
+        else if(!f.jump&&r.is("jump")){f.jump=true;}
+        else if(r.is("same")){if(first){r.no("the first position cannot be the same as the one before");}}
+        else{r.no("no sign is called "+r.here());}
+        if(r.more()&&!r.is(",")){r.no("expected a comma, and found "+r.here());}
+        else if(!r.more()&&r.w[r.w.len()-1]==","){r.no("the line ends with a comma");}
+    }
+    if(first&&!(said[0]&&said[1]&&said[2]&&said[3])){r.no("the first position must say where both hands (lh, rh) and both feet (lf, rf) are");}
+    if(f.couru&&f.jump){r.no("tiny steps and a jump cannot be one movement");}
+    if(said[8]&&!f.couru&&!f.jump){r.no("the body only travels by couru or jump. A step travels by where the foot is put down");}
+    return f;
+}
+// Letters, digits, spaces and a few stops, so that a title is only ever a title wherever it is written.
+bool plain(int c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c==' '||c=='.'||c==','||c=='-'||c=='('||c==')';}
+export Read read_score(List<Tainted> lines){
+    Reader r=new Reader{w:new List<Tainted>(),i:0,line:0,why:new List<Fault>()};
+    LogText title="";bool titled=false;int beats=0;List<Pace> pace=new List<Pace>();int tall=165;int turnout=60;int bar=0;List<Frame> l=new List<Frame>();List<int> from=new List<int>();int last=-1;
+    from.push(0);
+    for(int n=0;n<lines.len();n+=1){
+        r.line=n+1;r.w=words_of(lines[n]);r.i=0;if(!r.more()){continue;}
+        if(!titled){
+            if(!r.is("score")){r.no("a score begins with score and its name");break;}
+            Tainted t=lines[n];int a=0;while(white(t.at(a))){a+=1;}a+=5;while(a<t.len()&&white(t.at(a))){a+=1;}int b=t.len();while(b>a&&white(t.at(b-1))){b-=1;}
+            bool good=b>a&&b-a<=80;for(int i=a;i<b;i+=1){if(!plain(t.at(i))){good=false;}}
+            if(!good){r.no("a name is 1 to 80 letters, digits, spaces and . , - ( )");break;}
+            title=escape_log(t.slice(a,b));titled=true;continue;
+        }
+        if(bar==0){
+            if(r.is("beats")){beats=r.number(1,12,"beats in a bar");}else if(r.is("tempo")){if(pace.len()>0){r.no("tempo is written twice: a change of it goes in the bar where it changes");}pace.push(new Pace{at:0,us:pace_of(r)});}
+            else if(r.is("height")){tall=r.number(120,210,"the dancer's height in centimetres");}else if(r.is("turnout")){turnout=r.number(0,75,"the turnout of each leg in degrees");}
+            else if(r.is("bar")){
+                if(beats==0||pace.len()==0){r.no("write beats and tempo before the first bar");break;}
+                if(r.number(1,1,"the first bar")==1){bar=1;from.push(0);}
+            }else{r.no("expected beats, tempo, height, turnout or bar 1, and found "+r.here());}
+            if(r.more()){r.no("nothing should follow here, and there is "+r.here());}
+            continue;
+        }
+        if(r.is("bar")){bar+=1;r.number(bar,bar,"the next bar");from.push(l.len());if(r.more()){r.no("nothing should follow here, and there is "+r.here());}if(bar>MOST_BARS){r.no($"{MOST_BARS} bars is the most");break;}continue;}
+        if(r.is("repeat")){
+            // It stands for bars of its own, straight after the one it is written in.
+            int a=r.number(1,bar,"a bar already written");int b=a;if(r.is("to")){b=r.number(a,bar,"a bar already written");}bool flip=false;if(r.is("other")){if(r.is("side")){flip=true;}else{r.no("expected other side");}}
+            if(r.more()){r.no("nothing should follow here, and there is "+r.here());}
+            if(r.why.len()>0){continue;}
+            int upto=l.len();if(b<bar){upto=from[b+1];}int start=from[a];
+            if(upto==start){r.no("there is nothing in those bars to repeat");continue;}
+            if(l.len()+upto-start>MOST_FRAMES||bar+b-a+1>MOST_BARS){r.no($"more than {MOST_FRAMES} positions or {MOST_BARS} bars");break;}
+            int first=bar+1;int turned_=0;
+            for(int q=a;q<=b;q+=1){
+                int end=upto;if(q<b){end=from[q+1];}bar+=1;int start_=l.len();from.push(start_);
+                for(int i=from[q];i<end;i+=1){
+                    Frame f=copied(l[i]);if(flip){f=other_side(f);}
+                    f.at+=(first-a)*beats*PART;f.line=r.line;
+                    // The ways to face are the room's, so they are as they were, and are come to the nearest way round.
+                    if(i==start){int d=f.facing-l[l.len()-1].facing;int near=((d%3600)+3600+1800)%3600-1800;turned_=near-d;}
+                    f.facing+=turned_;l.push(f);last=f.at;
+                }
+            }
+            continue;
+        }
+        if(r.is("tempo")){
+            int us=pace_of(r);int b=1;if(r.is("from")){b=r.number(1,beats,"the beat it changes on");}if(r.more()){r.no("nothing should follow here, and there is "+r.here());}
+            int a=((bar-1)*beats+b-1)*PART;if(a<last||a<=pace[pace.len()-1].at){r.no("the tempo cannot change before what is already written");continue;}
+            pace.push(new Pace{at:a,us:us});continue;
+        }
+        int beat=0;
+        if(let b=validate_int(r.word())){r.i+=1;beat=b;}else{r.no("expected a beat, bar or repeat, and found "+r.here());continue;}
+        if(beat<1||beat>beats){r.no($"there are {beats} beats in a bar, and this is beat {beat}");continue;}
+        int at=((bar-1)*beats+beat-1)*PART+fraction(r);
+        if(at<=last){r.no("this is not later than the position before it");continue;}
+        if(l.len()>=MOST_FRAMES){r.no($"{MOST_FRAMES} positions is the most");break;}
+        Frame? before=none;if(l.len()>0){before=l[l.len()-1];}
+        l.push(frame_of(r,before,at));last=at;
+    }
+    if(!titled&&r.why.len()==0){r.line=1;r.no("a score begins with score and its name");}
+    if(titled&&l.len()==0&&r.why.len()==0){r.no("there is no position in it");}
+    if(r.why.len()>0){return Read.Refused(r.why);}
+    return Read.Fine(new Score{title:title,beats:beats,pace:pace,tall:tall,turnout:turnout,l:l});
+}
