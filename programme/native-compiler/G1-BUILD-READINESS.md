@@ -51,17 +51,18 @@ compiler, the runtime or the libraries. Whether a run on that commit meets crite
 
 ## Runs after the split (27 December 2026)
 
-Proposed evidence for the choice in `G1-DECISION-RECORD.md` §3c. It chooses nothing. The run on
+Evidence for the choice in `G1-DECISION-RECORD.md` §3c, where David chose train 6 on 27 December
+2026. The run on
 `e49ccc97` above stays evidence about `e49ccc97` and is not a pass on `38c9e814`.
 
 **Commits and trees.**
 
 | Commit | Tree | What it is |
 |---|---|---|
-| `38c9e81456a0f38a1cc65215614e51f4655fb51a` | `66d06d614ff5993eea44f50db9e0d203880c37a0` | train 4, the recorded candidate |
+| `38c9e81456a0f38a1cc65215614e51f4655fb51a` | `66d06d614ff5993eea44f50db9e0d203880c37a0` | train 4, the candidate until 27 December 2026 |
 | `e49ccc97766e115e2637e07e90629c618b8f833a` | `384fe51c83b8753b7793fdf3c5af44cd25aa5962` | train 4 and the split; ten files differ, none in the compiler, runtime or libraries |
 | `9a23d5b36892bf59d33607ccc1a8659fc1c8b9dc` | `d79d144809ff2b5acb0128ac9d03164dd9926536` | train 5 (#1354), merged as `e1577bf9` |
-| `fa12dbf56aca3610e3a0a563033eb1d153fa8116` | `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` | train 6 (#1370), merged as `8625c498` with the same tree |
+| `fa12dbf56aca3610e3a0a563033eb1d153fa8116` | `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` | train 6 (#1370), merged as `8625c498` with the same tree; **the candidate** |
 
 **Does the split run everything the unsplit run did?** Yes, on the two platforms where the unsplit
 run finished. The pass lines in the job logs were compared, with numbers masked:

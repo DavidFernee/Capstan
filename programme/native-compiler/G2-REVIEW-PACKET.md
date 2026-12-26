@@ -10,7 +10,7 @@
 | Item | Value |
 |---|---|
 | Repository | https://github.com/DavidFernee/Capstan |
-| Proposed candidate, not yet confirmed by David | `fa12dbf56aca3610e3a0a563033eb1d153fa8116` |
+| Candidate, chosen by David on 27 December 2026 | `fa12dbf56aca3610e3a0a563033eb1d153fa8116` |
 | Its tree | `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` |
 | Same tree on `main` | `8625c4983362c9fdf37dd0455b4183fb7ee4b626` |
 

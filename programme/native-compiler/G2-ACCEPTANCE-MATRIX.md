@@ -5,9 +5,9 @@
 - **Result: G2 cannot pass on this commit.** G1 is not accepted, the CCAM JSON decoder does not
   exist, seven named blockers are open, and no proof connects the evaluator's own code to the Lean model.
   What exists is tested and passes.
-- **Proposed candidate:** `fa12dbf56aca3610e3a0a563033eb1d153fa8116`, tree
+- **Candidate:** `fa12dbf56aca3610e3a0a563033eb1d153fa8116`, tree
   `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` (train 6). `main` `8625c4983362c9fdf37dd0455b4183fb7ee4b626`
-  has the same tree. **David has not confirmed it** (§9).
+  has the same tree. David chose it on 27 December 2026 (§9).
 - Line numbers are those of that tree.
 
 ## 1. What "G2" means here
@@ -193,7 +193,7 @@ kernel replay was not repeated here; GitHub ran it. No full run was started for 
 
 | Condition | Decision | Name | Date |
 |---|---|---|---|
-| Candidate commit and tree | | David: ______ | |
+| Candidate commit and tree | train 6, `fa12dbf5`, tree `95f8b82c` | David | 27 December 2026 |
 | Definition of G2 (§1) and the scope of §5 | | David: ______ | |
 | G1 accepted | | David: ______ | |
 | Independent review of this matrix | | Reviewer: ______ | |

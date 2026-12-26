@@ -6,9 +6,10 @@
   not yet acknowledged as frozen and G1 is **not accepted**. Prepared by Claude
   (review session) at David's request ("closing out G1", 23 December 2026), two months ahead of
   `G1-ACTION-PLAN.md` §6.
-- **Candidate commit:** the head of integration train 4, `38c9e81456a0f38a1cc65215614e51f4655fb51a`
-  (tree `66d06d614ff5993eea44f50db9e0d203880c37a0`), whose own full run did not pass
-  (`G1-BUILD-READINESS.md`). David has not chosen another; the options are in §3c. Contracts
+- **Candidate commit:** the head of integration train 6, `fa12dbf56aca3610e3a0a563033eb1d153fa8116`
+  (tree `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd`), chosen by David on 27 December 2026 (§3c) for G1
+  and G2. It replaces train 4's head, `38c9e81456a0f38a1cc65215614e51f4655fb51a`, whose own full run
+  did not pass (`G1-BUILD-READINESS.md`). Contracts
   re-grounded against `main` 66ea208b and the train 4 stack 1a4204ec, with citations re-checked at
   `main` 8625c498 (`G1-POST-MERGE-CITATIONS.md`).
 - **G0 acceptance identity:** accepted by David on 5 December 2026
@@ -34,7 +35,7 @@ v0.2-M interface. v0.2-M receives its own contracts and gate.
 | 1 | I01–I07 frozen at exact versions | Each is a v0.1.0 freeze candidate, re-grounded, carrying decisions G1-C1 to G1-C11 and G1-C13; none is frozen until acknowledged, in the order and under the conditions of §6 |
 | 2 | X01–X12 resolved, deferred by a recorded decision, or rejected | `G1-DECISION-LEDGER.md`, close-out table: X09 open (snapshot not built), X10 specified only, X07 and X12 in part; by G1-C8 each open part is a G2 obligation blocking the G2 gate |
 | 3 | D-G1-1 to D-G1-6 recorded | Recorded (6 December 2026), in §3a and now in the ledger. D-G1-6's file type is settled by G1-C6: static-pie |
-| 4 | Build-readiness matrix on the exact candidate commit | **Not met on train 4's head:** its full run was cancelled in Ubuntu clang at GitHub's six-hour limit. Trains 5 and 6 each have a full green run on one exact commit (`G1-BUILD-READINESS.md`); whether one of them becomes the candidate is David's choice (§3c) |
+| 4 | Build-readiness matrix on the exact candidate commit | Full green run on the candidate David chose, train 6's head (§3c; `G1-BUILD-READINESS.md`, with its limits). It was not met on train 4's head, whose full run was cancelled in Ubuntu clang at GitHub's six-hour limit |
 | 5 | Independent review, findings triaged | GPT's two reviews, triaged in §5 and §5a. Whether GPT is an eligible reviewer is for David to confirm (§5a, R5); the final pinned files have not been reviewed |
 
 ## 2. Interfaces
@@ -199,7 +200,9 @@ The scalar sources that I02, I03 and layout S rest on (`verification/ccam_core.c
 not change them. The next train (concurrency, #1355) changes the checker, so `main` will move past
 any of these commits; the candidate is a commit, not a branch.
 
-**David's choice:** ______  **Date:** ______
+**David's choice:** option C, train 6 (`fa12dbf5`, tree `95f8b82c`), as the version that G1 and G2 are
+judged on. Taken on a decision card in the project thread. **Date:** 27 December 2026. It accepts
+neither gate and freezes no contract. G1-C14 (§3b) is therefore needed before I05 freezes.
 
 ## 4. Acknowledgement and acceptance
 
@@ -210,7 +213,7 @@ To be completed by David (or an outside reviewer he engages for an interface):
 | G1-C3 (revised), G1-C12, G1-C13 | David directed that these be answered by the design principle (every vulnerability inexpressible: "I think you can answer them with the design principle!"). Applied: **G1-C3 reading (ii)**: the 0..255 rule binds every route that turns `main`'s value into a process status, and none narrows without the check; the direct route makes no process status, keeps CCAM's full signed 64-bit Halt value and is a test-toolchain evidence route only (G1-C5); silent narrowing (CWE-681) is inexpressible on every route. **G1-C12 withdrawn** (it followed only from reading (i)). **G1-C13 accepted**: `native_check` is the validator of record and the driver runs it before publishing any native image; until it does, that gap blocks the native backend's default and release routes | David (by the principle), applied by the review session | 23 December 2026 |
 | G1-C1 to G1-C11 | Decided as recommended in §3 (in his conversation with the review session: "Yes, OK to proceed", after the recommendations were revised under the design principle) | David | 23 December 2026 |
 | I01–I07 frozen at v0.1.0 | | | |
-| Candidate commit (§3c) | | | |
+| Candidate commit (§3c) | Train 6, `fa12dbf5`, tree `95f8b82c` | David | 27 December 2026 |
 | G1-C14 (§3b), if the candidate is train 6 or later | | | |
 | Reviewer eligibility (§5a, R5) | | | |
 | G1 accepted | | | |
@@ -251,7 +254,7 @@ contracts at the reviewed commit are the same files as on `main` `8625c498`. Tri
 | R1 All seven contracts are still candidates | Agreed | **Open.** Files pinned; citations re-checked; the "train 4 merged" conditions of I03, I05 and I06 marked met. The role acknowledgements are David's | David | `G1-CONTRACT-MANIFEST.md`, `G1-POST-MERGE-CITATIONS.md` | 27 December 2026 |
 | R2 X01–X12 need producer and consumer acknowledgements | Agreed: no name or date was recorded for any row | **Prepared, open.** The ledger has a row for each X item with its versioned deferral and blank acknowledgement fields | David | `G1-DECISION-LEDGER.md`, "Acknowledgements" | 27 December 2026 |
 | R3 Ledger not reconciled | Agreed: it still said "G0 HOLD" and "all decisions pending", omitted D-G1-5 and D-G1-6, and called G1-C4 pending | **Done**, by an added reconciliation; the original text is kept | This session | `G1-DECISION-LEDGER.md`, "Reconciliation" | 27 December 2026 |
-| R4 No green matrix on the exact candidate | Agreed for train 4. New since the review: trains 5 and 6 each passed a full run on one exact commit, with the split workflow in it | **Open: David's choice** (§3c) | David | `G1-BUILD-READINESS.md`, "Runs after the split" | 27 December 2026 |
+| R4 No green matrix on the exact candidate | Agreed for train 4. New since the review: trains 5 and 6 each passed a full run on one exact commit, with the split workflow in it | **Resolved by re-baselining:** David chose train 6 (§3c) | David | `G1-BUILD-READINESS.md`, "Runs after the split" | 27 December 2026 |
 | R5 Triage, reviewer eligibility, final set | Agreed | **Open.** This table is the triage. David confirms whether GPT is an eligible reviewer; the final pinned files then need a review of what changed since `93b49242` | David | The manifest lists what changed | 27 December 2026 |
 | R6 §6 and the I03 row are out of date | Agreed. Reading (i) of G1-C3 was also left in I01 (Status, §2, §10.2, §10.5, §10.6) and I03 (§4.2, §14.6), which the review did not report | **Done** | This session | §2, §6; I01 §10.7; I03 §4.2 | 27 December 2026 |
 
@@ -280,8 +283,8 @@ run. No interface is frozen by this record until then.
    (exit criterion 5).
 2. Integration train 4's full run (Ubuntu gcc, Ubuntu clang, macOS clang, CodeQL, formal
    verification) is green on the candidate commit and recorded in `G1-BUILD-READINESS.md`
-   (exit criterion 4). [27 December 2026: not met for train 4's head. If David re-baselines (§3c),
-   this condition reads on the commit David names.]
+   (exit criterion 4). [27 December 2026: not met for train 4's head. David has since chosen
+   train 6 (§3c), so this condition reads on `fa12dbf5`, whose full run passed.]
 3. Each role of the contract's acknowledgement table is acknowledged by David or an outside
    reviewer he engages, and by no agent (decision Q1 of 9 December 2026).
 
