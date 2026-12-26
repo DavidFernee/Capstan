@@ -17,7 +17,7 @@ make_ aboard $DRAWN "$N/lib/plain.cap" "$N/lib/deckhand.cap" "$N/programs/aboard
 wait $a; wait $b; wait $c
 make_ belaying_checks $BELAYS $SAILING $T "$N/programs/belaying_checks.cap" & a=$!
 make_ pin_checks $DRAWN $PIN_SIDE "$N/programs/pin_checks.cap" & b=$!
-make_ belaying_look $DRAWN "$N/lib/plain.cap" $PIN_SIDE "$N/programs/belaying_look.cap" & c=$!
+make_ belaying_look $DRAWN "$N/lib/plain.cap" "$N/lib/deckhand.cap" $PIN_SIDE "$N/programs/belaying_look.cap" & c=$!
 wait $a; wait $b; wait $c
 make_ crossing_checks $WALKING $T "$N/programs/crossing_checks.cap" & a=$!
 make_ crossing_look $SEEN_WALKING "$N/lib/plain.cap" "$N/programs/crossing_look.cap" & b=$!
