@@ -13,7 +13,7 @@ export int lump_of_(int near){if(near==110||near>=200){return P_HEAD;}if(near>=2
 // The same body as rounded pieces that cover it, always this many and in this order: 8 for the trunk, 2 for the neck, 2 for the head; then for the
 // left and then the right side 2 each for the upper arm and forearm, 4 for the palm, 15 for the fingers (three from the knuckle out for each
 // from the first, and the thumb last), 2 each for the thigh and shin, and 2 for the foot. r is as thick as it takes to hold all the skin
-// nearest it, but for a hand nine tenths of it, since the web of a finger would make the whole finger fat. off is how far the piece stands off
+// nearest it, but for a hand eight tenths of it, since the web of a finger and its joints would make the whole finger fat. off is how far the piece stands off
 // that skin at worst, and proud how far skin comes through it at worst: nothing but on a hand.
 export struct Round_ { int part;P3 a;P3 b;int r;int off;int proud; }
 export const int ROUNDS=70;
@@ -33,7 +33,7 @@ bool kin_(int a,int b){return a==b||(a==P_HEAD&&b==P_TRUNK);}
 // Measured on the person's own clay, with a head on it or without. Once will do for a person: rounds_at carries the answer to any other pose.
 export List<Round_> rounds_of(Clay q,Physique b,Rig r){List<Round_> l=laid_(b,r);P3 o=r.waist.o;Cast s=q.mould(256,0,p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000));List<int> seen=new List<int>(l.len()*FIT_STEPS,0);fit_rounds_(l,seen,s,true);
     for(int i=0;i<2;i+=1){P3 g=r.hand[i].put(0,-80*PER_MM,0);fit_rounds_(l,seen,q.mould(56,0,p3(g.x-5000,g.y-5000,g.z-5000),p3(g.x+5000,g.y+5000,g.z+5000)),false);}
-    for(int m=0;m<l.len();m+=1){Round_ x=l[m];int all_=0;int least=-1;int most=0;for(int k=0;k<FIT_STEPS;k+=1){int n=seen[m*FIT_STEPS+k];if(n>0){if(least<0){least=k;}most=k;all_+=n;}}int stop=all_;if(x.part==P_HANDS||x.part==P_HANDS+1){stop=all_*9/10;}int so=0;int at_=0;while(at_<most&&so+seen[m*FIT_STEPS+at_]<stop){so+=seen[m*FIT_STEPS+at_];at_+=1;}x.r=(at_+1)*4;x.off=(at_+1-m_max(least,0))*4;x.proud=(most-at_)*4;l[m]=x;}return l;}
+    for(int m=0;m<l.len();m+=1){Round_ x=l[m];int all_=0;int least=-1;int most=0;for(int k=0;k<FIT_STEPS;k+=1){int n=seen[m*FIT_STEPS+k];if(n>0){if(least<0){least=k;}most=k;all_+=n;}}int stop=all_;if(x.part==P_HANDS||x.part==P_HANDS+1){stop=all_*8/10;}int so=0;int at_=0;while(at_<most&&so+seen[m*FIT_STEPS+at_]<stop){so+=seen[m*FIT_STEPS+at_];at_+=1;}x.r=(at_+1)*4;x.off=(at_+1-m_max(least,0))*4;x.proud=(most-at_)*4;l[m]=x;}return l;}
 const int FIT_STEPS=2400;      // of an eighth of a millimetre
 void fit_rounds_(List<Round_> l,List<int> seen,Cast s,bool body){for(int v=0;v<s.near.len();v+=1){int part=lump_of_(s.near[v]);bool hand=part==P_HANDS||part==P_HANDS+1;if(hand==body){continue;}P3 p=p3(s.f.pos[v*3],s.f.pos[v*3+1],s.f.pos[v*3+2]);int best=-1;int d=1<<30;for(int m=0;m<l.len();m+=1){if(kin_(l[m].part,part)){int e=from_rod_(l[m],p);if(e<d){d=e;best=m;}}}if(best>=0){int k=best*FIT_STEPS+m_min(d/4,FIT_STEPS-1);seen[k]=seen[k]+1;}}}
 export List<Round_> rounds_at(List<Round_> fit,Physique b,Rig r){List<Round_> l=laid_(b,r);for(int m=0;m<l.len();m+=1){Round_ x=l[m];x.r=fit[m].r;x.off=fit[m].off;x.proud=fit[m].proud;l[m]=x;}return l;}
