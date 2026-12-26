@@ -9,6 +9,7 @@ run what they can. The players are invented.
 - `lib/delivery.cap`: how the ball must leave the hand to reach a chosen place, and its flight and bounce (from `research/keel-ball`).
 - `lib/swing.cap`: swing and reverse swing, from how the seam is slanted, how fast the ball goes and how worn it is. The seam only keeps its
   slant if the ball is spun about the seam's own axis; spun any other way it tumbles and goes nearly straight. Drift and turn come from spin.
+  It is also what the seam does off the pitch: the seam stands proud, so a ball that lands with it leaning is pushed over. A seam that nods in the air may lean either way as it lands, and nobody can say which.
 - `lib/batting.cap`: the stance, forward and back defensive, a drive off the front foot and a pull off the back foot, with where each hand and elbow goes and how firmly each hand holds. The hold itself is `holding/`'s, the one every sport here shares.
   `people_checks` measures every 20 ms that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
   what a wrist can do. A batter gets down to a lower ball with the knees, not the hands. The bat's path in the drive and the pull was found by
@@ -21,7 +22,8 @@ run what they can. The players are invented.
 - `lib/outfield.cap`: the ball let go on after the bat: through the air, off the grass, and rolling until it stops.
 - `lib/field.cap`: eleven fielders in their usual places. Whoever can get to the ball first does, at their own running speed; a catch is held only if the
   hands close at the right moment in the right place; the throw goes to the nearer end. The batters guess how long they have, and can guess wrong.
-- `lib/game.cap`: two invented sides playing on, one ball at a time; ball number n is always the same ball.
+- `lib/plan.cap`: what the bowler means to bowl. Five kinds of ball, each thought better or worse of by what has come of it, and mostly started afresh for a new batter.
+- `lib/game.cap`: two invented sides playing on, one ball at a time; ball number n is always the same ball, unless the bowler is left to plan.
 - `lib/fielding.cap`: what a fielder looks like: down and ready, up and running, and down again behind the ball.
 - `lib/running.cap`: the batters between the wickets: out of the stroke, the bat in the right hand, down at the far crease to ground it, and round again for another.
 - `lib/keeping.cap`: the keeper: down as the ball is bowled, up as it pitches, a step across, both gloves round it and drawn back with it. A ball they cannot reach runs on for byes.
@@ -36,7 +38,10 @@ run what they can. The players are invented.
 
 A batter defends with soft hands: the bat gets there early and is already drawing back, so a fast ball drops at about 5 m/s off the front foot and 8 off the back.
 
-Not here yet: a bowler changing plan, the seam kicking off the pitch, a keeper who dives or stands up to the stumps, and other strokes than these four. Nothing but the far stumps and the fielders who go for it is in the ball's way.
+A batter goes to where the ball was going as it landed, and has no time to follow what the seam then does, so a ball that seams finds the edge far oftener than one that does not.
+Left to it for 80 overs, with a bowler who plans, these batters score at about three an over, as in Tests, but lose a wicket for every 14 runs or so, which is about twice as often.
+
+Not here yet: a second bowler with other habits, a captain who moves the field, a keeper who dives or stands up to the stumps, and other strokes than these four and a push for one. Nothing but the far stumps and the fielders who go for it is in the ball's way.
 A batter's best bat speed comes from `training/`, and is about a third above what has been measured in good hitters, so these strokes are played at 65 parts in a hundred of the most they can do.
 Scoring leaves out retiring, five-run penalties, short runs, declaring and following on. In the clean-bowled film the ball's speed, 40 m/s, is set by hand; everywhere else it comes from the bowler.
 Grounds come from the stadiums' own work.

@@ -1,0 +1,24 @@
+// Keel cricket: a plan. What a bowler means to bowl next, from what has come of the balls before it.
+//
+//   Plans_ p=plans();   int k=p.next(seed);   Ended e=crease.sends_(meant_(k,seed),effort(900),seed);   p.learns(k,p.came_of(e,runs,out));   p.fresh();       fresh: somebody new is in
+//
+// The bowler has five balls. Each has a worth in the bowler's mind, which starts at what is commonly held of it and moves towards what it brings: up for wickets, edges and balls
+// that beat the bat, down for runs. The better one is thought to be the oftener it is bowled, but never one only, for a batter who knows what is coming has the best of it. Only what
+// a bowler could see is used: never how the batter was made. All the figures here are assumed.
+export const int AWAY_SWINGER=0;export const int SEAMER=1;export const int IN_SWINGER=2;export const int WIDE_AND_FULL=3;export const int SHORT_ONE=4;export const int KINDS=5;
+// Where each is meant for, mm at the stumps, with a little to and fro; middle stump is 0 and the off side over 0.
+export Meant meant_(int k,int seed){int to=dice(seed,58)*80/1024-40;if(k==AWAY_SWINGER){return new Meant{name:"an away swinger",x:200+to,y:430,slant:12,nod:0};}if(k==SEAMER){return new Meant{name:"a seamer",x:150+to,y:450,slant:0,nod:120};}
+    if(k==IN_SWINGER){return new Meant{name:"an in-swinger",x:30+to,y:300,slant:-12,nod:0};}if(k==WIDE_AND_FULL){return new Meant{name:"a full ball outside off",x:330+to,y:280,slant:12,nod:0};}return new Meant{name:"a short ball",x:20+to,y:860,slant:0,nod:0};}
+int held_of_(int k){if(k==AWAY_SWINGER){return 300;}if(k==SEAMER){return 320;}if(k==IN_SWINGER){return 260;}if(k==WIDE_AND_FULL){return 180;}return 200;}
+export struct Plans_ { List<int> worth;int last;int again;                    // worth: of each ball, thousandths; again: how many times running the last one has been bowled
+    // How likely each is to be next, in thousands.
+    List<int> likely(){List<int> w=new List<int>();int all=0;for(int k=0;k<KINDS;k+=1){int v=m_max(self.worth[k],0)+40;v=v*v/100;if(k==self.last&&self.again>=2){v=v/(self.again*self.again);}w.push(v);all+=v;}for(int k=0;k<KINDS;k+=1){w[k]=w[k]*1000/m_max(all,1);}return w;}
+    int next(int seed){List<int> w=self.likely();int at_=dice(seed,59)*1000/1024;for(int k=0;k<KINDS;k+=1){at_-=w[k];if(at_<0){return k;}}return SEAMER;}
+    // How well a ball turned out, thousandths.
+    int came_of(Ended e,int runs,bool out){if(out){return 1000;}if(e.way==TOO_WIDE){return -200;}int v=150;if(e.way==EDGED||e.way==BEATEN||e.way==ON_THE_PAD){v=600;}else if(e.way==MIDDLED&&e.stroke>=THE_DRIVE){v=0;}return v-runs*150;}
+    // A quarter of the way to what has just been seen. The two full balls ask the same of a batter, so what one teaches goes half as far for the other.
+    void learns(int k,int came){self.worth[k]=self.worth[k]+(came-self.worth[k])/4;int o=-1;if(k==IN_SWINGER){o=WIDE_AND_FULL;}if(k==WIDE_AND_FULL){o=IN_SWINGER;}if(o>=0){self.worth[o]=self.worth[o]+(came-self.worth[o])/8;}if(k==self.last){self.again+=1;}else{self.last=k;self.again=1;}}
+    // Somebody new: what was learnt was mostly about the one who is out.
+    void fresh(){for(int k=0;k<KINDS;k+=1){self.worth[k]=(self.worth[k]+3*held_of_(k))/4;}self.last=-1;self.again=0;}
+}
+export Plans_ plans(){List<int> w=new List<int>();for(int k=0;k<KINDS;k+=1){w.push(held_of_(k));}return new Plans_{worth:w,last:-1,again:0};}

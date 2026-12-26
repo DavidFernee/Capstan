@@ -19,7 +19,22 @@ export int by_slant(int s){int a=q_abs(s);int full=qn(2588,10000);int less_from=
 // The push, newtons. b.lies.y is square to the seam.
 export P3 seam_push(Ball b,P3 wind,int wear){P3 v=v_sub(b.speed,wind);int fast=far_of(v);if(fast<Q_ONE){return p3(0,0,0);}P3 u=way_of(v);int s=v_dot(b.lies.y,u);P3 n=v_on(b.lies.y,u,-s);int l=far_of(n);if(l<qn(1,1000)||q_abs(s)<qn(1,10000)){return p3(0,0,0);}
     int c=q_mul(side_push(reynolds_k(fast,b.round_),wear),by_slant(s));if(s>0){c=-c;}int half=q_mul(qn(60,100),q_mul3(b.round_,b.round_,qn(314159,100000)));return v_by(n,q_div(q_mul(q_mul3(half,c,fast),fast),l));}
+// Off the pitch. The seam stands proud of the leather as a low round ridge, so a ball that comes down on it with the seam leaning touches
+// to one side of its lowest place. The pitch gives a little round the ridge and so pushes from there towards the ball's middle: up, and
+// to the side the seam leans away from. How far a ball moves
+// comes from how the seam lies as it lands. The ball squashes by more than the ridge stands proud, so the leather beside it takes some of the load.
+const int PROUD=qn(8,10000);const int RIDGE=qn(10,1000);               // 0.8 mm, and 10 mm to each side of its middle
+const int ON_RIDGE=qn(60,100);                                      // the share of the load the ridge takes: assumed, and set so that a seam nodding 14 degrees moves the ball about as much as Test bowlers do
+// How far round from the lowest place it touches, for each unit of lean; and the lean past which the leather beside the ridge lands first.
+int touches_round_(int round_){int c=q_div(2*q_mul(PROUD,round_),q_mul(RIDGE,RIDGE));return q_div(c,Q_ONE+c);}
+int leans_to_(int round_){int k=touches_round_(round_);int f=Q_ONE-k;int wide=q_div(RIDGE,round_);int lost=q_div(q_mul(f,f),q_mul(wide,wide))+q_div(q_mul(k,k),2*PROUD)/1000*q_to(round_,1000);return q_sqrt(q_div(Q_ONE,lost));}
+// What the ground's push on the ball becomes, newtons: the sideways part.
+export P3 off_the_seam(Ball b){int s=b.lies.y.y;if(!b.down||q_abs(s)>leans_to_(b.round_)){return p3(0,0,0);}P3 a=p3(b.lies.y.x,0,b.lies.y.z);return v_by(way_of(a),-q_mul(ON_RIDGE,q_mul3(touches_round_(b.round_),s,b.ground_push.y)));}
 // A millisecond of flight, seam and all.
-export void through_air(Ball b,Ground g,int wear){b.speed=v_on(b.speed,seam_push(b,g.going,wear),q_div(qn(1,1000),b.mass));b.live(g);}
+export void through_air(Ball b,Ground g,int wear){true_air(b,g,wear);b.speed=v_on(b.speed,off_the_seam(b),q_div(qn(1,1000),b.mass));}
+// The same, but the ball comes off the pitch as if it had no seam: what somebody watching it land expects of it.
+export void true_air(Ball b,Ground g,int wear){b.speed=v_on(b.speed,seam_push(b,g.going,wear),q_div(qn(1,1000),b.mass));b.live(g);}
 // Backspin that keeps the seam where it is put: about the seam's own axis, `rate` radians a second. Any other spin makes it tumble, and what the seam does then averages out to little.
 export P3 seam_up(int slant,int rate){int a=qn(31416*slant/1800,1000);return p3(-q_mul(q_cos(a),rate),0,-q_mul(q_sin(a),rate));}
+// The same spin with its axis `wobble` tenths of a degree off the seam's own, to the side `round_from` (of 1024) of the way round. The seam then nods as it flies, once each turn of the ball, and lands leaning however the last nod left it.
+export P3 wobbled(int slant,int rate,int wobble,int round_from){int a=qn(31416*slant/1800,1000);P3 n=p3(q_cos(a),0,q_sin(a));P3 up=p3(0,Q_ONE,0);int r=q_mul(qn(628318,100000),qn(round_from,1024));P3 to=v_add(v_by(up,q_sin(r)),v_by(v_cross(n,up),q_cos(r)));int w=qn(31416*wobble/18000,1000);return v_by(v_add(v_by(n,q_cos(w)),v_by(to,q_sin(w))),-rate);}
