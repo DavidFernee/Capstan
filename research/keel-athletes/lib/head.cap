@@ -5,20 +5,23 @@
 // `FromLikeness` (`research/keel-image`), which asks for an adult's agreement, or from `lib/likeness`, whose one likeness was given by its own subject.
 // In the frame of the head x is to its left, y up and z to the front, from between the pupils.
 // What a face is doing, whose it is by number, and, if somebody has made one, the very face to use instead of an invented one.
-export struct Countenance { int smile;int open;int squint;int frown;int look_x;int look_y;int near;int seed;Looks_? given;Pulls? pulls; }
+export struct Countenance { int smile;int open;int squint;int frown;int look_x;int look_y;int near;int seed;int home;int other;Looks_? given;Pulls? pulls; }     // home, other: where their people are from, places of `folk`; -1 for wherever their skin is common
 export int by_chance_(int seed,int k){return (dice(seed*17+3,k)+dice(seed*17+3,k+90)+dice(seed*17+3,k+180))*2/3-1023;}
-export Countenance looks(int seed){return new Countenance{smile:0,open:0,squint:0,frown:0,look_x:0,look_y:0,near:0,seed:seed,given:none,pulls:none};}
+export Countenance looks(int seed){return new Countenance{smile:0,open:0,squint:0,frown:0,look_x:0,look_y:0,near:0,seed:seed,home:-1,other:-1,given:none,pulls:none};}
 export const int FORE=60;                                         // how far the ear holes are behind this frame's middle, tenths of a millimetre
+// Where somebody's people are from. Face, hair and beard all ask this, so that they are one person's.
+export int home_of(Physique b,Countenance l){if(l.home>=0){return l.home;}return home_by_skin(l.seed,26+b.melanin*330/1000,1);}
 // What somebody looks like: anybody of that sex, age and skin, by Keel's one maker of faces (`research/keel-visage`), a little fuller or
 // thinner in the face with the weight they carry. Somebody who plays outdoors has had sun.
 export Looks_ looks_of(Physique b,Countenance l){
     if(let g=l.given){return g;}
-    Somebody a=somebody(l.seed).aged(b.age.years()).skin(26+b.melanin*330/1000);if(b.woman){a=a.woman();}else{a=a.man();}
+    int one=home_of(b,l);Somebody a=somebody(l.seed).aged(b.age.years()).skin(26+b.melanin*330/1000).from(one);if(l.other>=0){a=a.mixed(one,l.other);}if(b.woman){a=a.woman();}else{a=a.man();}
     Looks_ w=a.done();Shaping s=w.shape;s.flesh=m_clamp(s.flesh/2+m_clamp((b.fat-420)/11,-34,48),-58,92);w.life.sun=m_max(w.life.sun,40);w.life.smoke=0;return w;}
 // What the muscles are doing, from the few things a pose says about a face. No face is quite even, and one that is working least of all.
 export Pulls pulls_of(Countenance l){
     if(let q=l.pulls){return q;}                          // what somebody else has worked out for every muscle
-    Pulls p=at_rest_();int sm=l.smile/10;int op=l.open/10;int sq=l.squint/10;int fr=l.frown/10;p.set(AU_SMILE,sm*85/100);p.set(AU_CHEEK,m_max(sm*70/100,sq*60/100));p.set(AU_LIDS,m_max(sq*80/100,sm*20/100));p.set(AU_PART,m_max((sm-45)*73/100,m_min(op*2,55)));p.set(AU_JAW,op*70/100);p.set(AU_KNIT,m_max(fr*85/100,sq*35/100));p.set(AU_NOSE,fr*28/100);p.set(AU_STRETCH,op*fr/260);p.set(AU_LIFT,m_max(sm,fr)*14/100);
+    Pulls p=at_rest_();int sm=l.smile/10;if(l.frown<200){sm+=9;}     // nobody at ease looks sour: the corners of the mouth are held up a little
+    int op=l.open/10;int sq=l.squint/10;int fr=l.frown/10;p.set(AU_SMILE,sm*85/100);p.set(AU_CHEEK,m_max(sm*70/100,sq*60/100));p.set(AU_LIDS,m_max(sq*80/100,sm*20/100));p.set(AU_PART,m_max((sm-45)*73/100,m_min(op*2,55)));p.set(AU_JAW,op*70/100);p.set(AU_KNIT,m_max(fr*85/100,sq*35/100));p.set(AU_NOSE,fr*28/100);p.set(AU_STRETCH,op*fr/260);p.set(AU_LIFT,m_max(sm,fr)*14/100);
     int off=by_chance_(l.seed,50)*8/1000;for(int i=0;i<=AU_FROWN;i+=1){p.left[i]=m_max(p.left[i]*(100+off)/100,0);}return p;}
 export struct Sculptor { List<Setting> sets;Clay c;At_ f;int u;bool woman;Countenance l;Physique b;Face_ face;Complexion skin;int eye_x;int eye_y;int eye_z;int eye_r;
     // Tenths of a millimetre of a usual head, carried to this one.
@@ -31,7 +34,7 @@ export struct Sculptor { List<Setting> sets;Clay c;At_ f;int u;bool woman;Counte
 // A millimetre of the usual head the face is sculpted on, for this one, 1/32 mm.
 export int head_unit(Physique b){if(b.woman){return b.head*PER_MM/214;}return b.head*PER_MM/224;}
 export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=head_unit(b);
-    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};List<Setting> sets=new List<Setting>();if(let mine=h.who.set){sets.push(mine);}else{sets.push(shared_setting());sets.push(own_setting(h.who.seed));}return new Sculptor{sets:sets,c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
+    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};List<Setting> sets=new List<Setting>();if(let mine=h.who.set){sets.push(mine);}else{sets.push(shared_setting());sets.push(home_setting(h.who.shape));sets.push(own_setting(h.who.seed));}return new Sculptor{sets:sets,c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
 // The head on its neck. This body has a neck of its own, and it moves.
 export Sculptor headed(Clay c,Physique b,Rig r,Countenance l,Mane m){
     Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-50*u,-85*u),24*u,150*u);c.tag=200;      // skull and nape are one slope; along the jaw the two melt less and less, and at the chin hardly at all

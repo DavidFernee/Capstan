@@ -1,20 +1,43 @@
 // Keel athletes: anyone. A whole person from a number: build, age, face, skin, hair and eyes, all invented and always the same for the number.
 //
 //   Athlete a=anyone(12,p);  a.pose=...;  a.enter(camera);
+//   Athlete f=somebody_with(player_of(Grown.Woman,12),12,p);      a footballer, one of a list
 //
 // They come dressed for training. Builds spread about as adults' do, the active ones; skin runs evenly from the palest to the deepest.
 // The body alone, before it is weighed.
 export Physique build_of(int n){
     bool she=chance_(n,1,100)<50;int age=19+chance_(n,2,30)+chance_(n,3,18);int tall=1765+(chance_(n,4,140)+chance_(n,5,140)-140);int bmi=200+chance_(n,6,50)+chance_(n,7,40);if(chance_(n,16,100)<28){bmi+=25+chance_(n,17,60);}if(she){tall-=130;bmi-=11;}Grown kind=Grown.Man;if(she){kind=Grown.Woman;}
     int skin=50+(n*381+chance_(n,8,160))%880;Physique b=adult_of(kind,tall,bmi*tall/1000*tall/10000,age).trained(180+chance_(n,9,420)+chance_(n,18,330));b.own=n+1;b.shoulder+=chance_(n,19,9)+chance_(n,20,9)-9;b.hip+=chance_(n,21,7)-3;b.legs+=chance_(n,22,9)+chance_(n,23,9)-9;b.melanin=skin;return b;}
-export Athlete anyone(int n,Paints p){
-    Physique b=build_of(n);bool she=b.woman;int age=b.age.years();int skin=b.melanin;Athlete a=athlete(b,n);a.l.smile=40+chance_(n,23,200);
-    int c=chance_(n,10,100);a.hair=0x15100E;a.eyes=0x3A2616;if(skin<520){a.hair=0x2A1C15;a.eyes=0x4A3220;}
-    if(skin<260){a.hair=0x3E2A1D;if(c<42){a.hair=0x7A5636;}if(c<22){a.hair=0xB08C58;}if(c>90){a.hair=0x7C3C1E;}int e=chance_(n,11,100);if(e<70){a.eyes=0x6B7A5A;}if(e<45){a.eyes=0x6E8C9A;}}
-    int cut=chance_(n,12,3);a.cut=SHORT;if(cut==1){a.cut=CROP;}if(cut==2&&skin>450){a.cut=CURLS;}if(she){a.cut=PONYTAIL;if(cut==1){a.cut=BUN;}if(cut==2){a.cut=BOB;}}
-    if(!she){a.shadow=150+chance_(n,13,550);if(chance_(n,14,100)<22){a.beard=2;}}
-    Hair_of h=hair_of(she,age,skin,n);a.hairdo=h;a.grey=h.grey*10;if(h.colour>=0){a.hair=h.rgb;}
-    int black=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);a.under=black;int k=chance_(n,15,6);int main_=0x35506B;if(k==1){main_=0x7A2F36;}if(k==2){main_=0x3F5B45;}if(k==3){main_=0xD8D5CB;}if(k==4){main_=0x2B2D33;}if(k==5){main_=0xB9812E;}
+// A footballer from a number, one of a whole list: height, weight, age, build, face and skin all their own. Not weighed yet, as with build_of. The women's heights
+// and weights spread as one club's did, 1698 mm and 66 kg, give or take 67 mm and 6.7 kg (README, Sources).
+export Physique player_of(Grown k,int n){
+    int tall=1698+scatter_(n,21,67);int bmi=229+scatter_(n,22,15);if(k==Grown.Man){tall=1880+scatter_(n,21,75);bmi=244+scatter_(n,22,12);}int age=19+chance_(n,2,8)+chance_(n,3,8);
+    Physique b=footballer_of(k,tall,bmi*tall/1000*tall/10000,age,n);b.melanin=50+(n*381+chance_(n,8,160))%880;return b;}
+export Athlete anyone(int n,Paints p){return made_up_(n,-1,-1,p);}
+// The same from somewhere asked for, or from two places: `anyone_from(12,POLYNESIA,p)`, `anyone_of_both(12,SOUTH_ASIA,EUROPE_NORTH,p)`. The places are `folk`'s.
+export Athlete anyone_from(int n,int home,Paints p){return made_up_(n,home,-1,p);}
+export Athlete anyone_of_both(int n,int home,int other,Paints p){return made_up_(n,home,other,p);}
+// Somebody with a build you have: `person_for(b,seed,p)` picks a background for them and then a face, skin, hair and eyes that go with it, as `anyone` does;
+// `person_from` takes the place, and `person_with_skin` keeps b.melanin and finds a place where such skin is common. Use these instead of `athlete` and dice of
+// your own: skin, hair and eyes picked apart from the face make people who look like nobody. They wear a close top and shorts until you dress them.
+export Athlete person_for(Physique b,int seed,Paints p){b.melanin=50+(seed*381+chance_(seed,8,160))%880;return grown_(b,seed,-1,-1,p);}
+export Athlete person_from(Physique b,int seed,int home,Paints p){return grown_(b,seed,home,-1,p);}
+export Athlete person_with_skin(Physique b,int seed,Paints p){return grown_(b,seed,-1,-1,p);}
+export Physique skinned(Physique b,int melanin){b.melanin=melanin;return b;}
+Athlete grown_(Physique b,int n,int home,int other,Paints p){
+    bool she=b.woman;int age=b.age.years();if(home>=0){int s=skin_from(home,n);if(other>=0){s=(s+skin_from(other,n))/2;}b.melanin=m_clamp((s-26)*1000/330,0,1000);}
+    Athlete a=athlete(b,n);a.l.smile=40+chance_(n,23,200);a.l.home=home_of(b,looks(n));a.l.other=other;if(home>=0){a.l.home=home;}else if(chance_(n,24,100)<18){a.l.other=home_by_skin(n,26+b.melanin*330/1000,2);}
+    // Face, hair and eyes are of one place, or of two.
+    Looks_ w=looks_of(b,a.l);a.eyes=0x3A2616;if(b.melanin<450&&chance_(n,11,100)<40){a.eyes=0x4F3622;}if(w.iris==0){a.eyes=0x6E8C9A;}if(w.iris==2){a.eyes=0x6B7A5A;}int two=a.l.other;if(two<0){two=a.l.home;}Hair_of h=hair_from(a.l.home,two,she,age,b.melanin,n);
+    int cut=chance_(n,12,3);a.cut=SHORT;if(cut==1){a.cut=CROP;}if(cut==2&&h.curl>4){a.cut=CURLS;}if(she){a.cut=PONYTAIL;if(cut==1){a.cut=BUN;}if(cut==2){a.cut=BOB;}}
+    if(!she){a.shadow=150+chance_(n,13,550);if(chance_(n,14,100)<22*h.brows.beard/100){a.beard=2;}}
+    a.hairdo=h;a.grey=h.grey*10;a.hair=h.rgb;if(h.colour<0){a.hair=natural(1);}
+    int black=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);a.under=black;a.bottoms=black;return a;}
+Athlete made_up_(int n,int home,int other,Paints p){return in_kit_(grown_(build_of(n),n,home,other,p),n,p);}
+// Somebody whose body and skin are given, in training clothes.
+export Athlete somebody_with(Physique b,int n,Paints p){return in_kit_(person_with_skin(b,n,p),n,p);}
+Athlete in_kit_(Athlete a,int n,Paints p){
+    if(let h=a.hairdo){a.hairdo=tied_for_sport(h,a.b.woman,n);}int k=chance_(n,15,6);int main_=0x35506B;if(k==1){main_=0x7A2F36;}if(k==2){main_=0x3F5B45;}if(k==3){main_=0xD8D5CB;}if(k==4){main_=0x2B2D33;}if(k==5){main_=0xB9812E;}
     a.top=kit_(p,0,main_,main_,main_,0,0);a.bottoms=kit_(p,0,0x22252B,0x22252B,0x22252B,0,0);a.leg=170;a.loose=4;a.socks=kit_(p,0,0xE6E5E0,0xE6E5E0,0xE6E5E0,0,0);a.sock_top=300;return a;}
 export int chance_(int n,int k,int most){return dice(n*31+7,k)*most/1024;}
 // Standing at rest, the weight a little more on one leg; the arms hang as near as this body lets them.
