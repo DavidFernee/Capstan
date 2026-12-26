@@ -14,9 +14,10 @@ Placed_ p=stretched_at_(body,STRETCH_CALF,800); six stretches, 0 standing to 100
 | File | What it holds |
 |---|---|
 | `named.cap` | the lifts and stretches, and the sizes that body and gym agree on |
-| `places.cap` | where the whole body is at each height of a lift: feet to the floor or the sled, hands to the bar, balance found |
-| `lifts.cap` | what the muscles make of it: the most, the speed, the slowing, tiredness from one repetition to the next |
-| `stretches.cap` | front and back of the thigh, calf, front of the hip, chest, back of the arm |
+| `../lib/squats.cap` | the squat, the lunge and any stance with one foot in front, for every sport and not only the gym |
+| `places.cap` | where the whole body is at each height of the other lifts: feet to the floor or the sled, hands to the bar, balance found |
+| `../training/lifts.cap` | what the muscles make of it: the most, the speed, the slowing, tiredness from one repetition to the next |
+| `../lib/stretches.cap` | front and back of the thigh, calf, front of the hip, chest, back of the arm |
 | `gym.cap` | a plain gym and its equipment; no maker's |
 | `who.cap` | the invented man of the film |
 | `programs/lift_checks.cap` | everything below, held |
@@ -48,7 +49,7 @@ A lifter can also push sideways on a bar, or push the feet apart, with nothing m
 | Deadlift, how far the hips are behind the bar in the first fifth, in a man of 1752 mm | 308 mm | 286 mm [11] |
 | Leg press at 45 degrees, most for body weight | 3.5 | about 3.4 [8] |
 | Pull-up, most with the body's own weight, for body weight | 1.32 | 1.50, give or take 0.34 [9] |
-| Lunge, front knee and hip at the bottom | 118 and 93 degrees | 123 and 100 degrees [10] |
+| Lunge, front knee and hip at the bottom, with a step as long as the leg | 95 and 97 degrees | 96 and 98 degrees [12]; 123 and 100 degrees in a lunge whose step was not measured against the leg [10] |
 
 No study was found to hold the most of a chin-up or a curl to: here he chins 30 kg more than himself, where his pull-up is 31, and curls 56 kg in the two hands.
 
@@ -59,6 +60,8 @@ Every lift and stretch is also gone over by `lib/possible.cap` for joints past t
 - In the chin-up, the turning strengths of the shoulder and elbow, each one number scaled by muscle and training. With `lib/brawn.cap`'s arm muscles in their place the same man falls 12 kg short of chinning himself: near the top his elbows are bent 130 degrees, where the biceps is too short to pull hard.
 - How wide a grip is. The studies give it in widths between the points of the shoulders, which we take as 236 thousandths of a man's height and 224 of a woman's: 415 and 365 mm in a [survey of the US Army](https://tools.openlab.psu.edu/publicData/ANSURII-TR15-007.pdf), over heights of about 1756 and 1629 mm, which we have not checked in the report.
 - Why the deadlift is still on the weak side: he leaves the floor with his hip bent 112 degrees, where the glutes and hamstrings run out. His lower back is bowed about 24 degrees there. Two studies saw people round the back more as the bar gets heavier ([11], [Gundersen 2025](https://doi.org/10.7717/peerj.20279)), but neither gives in its text how far, so we have not bowed it more to suit ourselves.
+- The lunge was held beside photographs of people lunging with weights and without: the step was far too short, so the knee was out past the toes. Men asked to step as far as the leg is long keep the shin nearly upright [12], and people left to choose step about 54 parts in 100 of their height ([Riemann 2013](https://pubmed.ncbi.nlm.nih.gov/23584319/), summary). How far the trunk leans, 12 degrees at the bottom, is ours: coaches ask for anything from upright to 20.
+- Beside photographs, his deadlift starts with the hips higher and the back flatter than most lifters'. Bending the knees 90 degrees instead of 76 was tried: the hips only went further back, and his forearms went through his thighs.
 - Where a deadlift starts from: body and bar together over the front of the foot, 110 mm ahead of the ankle. No study of that was found. It was moved forward from 82 mm so that the hips come nearer to where they were measured behind the bar [11], and we stopped short of the measured distance rather than put him on his toes.
 - The grips and stances, how quickly somebody lowers a bar, and how fast they tire.
 - The weights in the film: about three quarters of his most, and nothing added on the pull-up bar. The film holds a stretch for three seconds; the usual advice is 10 to 30 seconds, two to four times.
@@ -78,4 +81,5 @@ Marked (summary) where only the paper's summary was read. The others were read t
 9. Muñoz-López and others, 2017, https://doi.org/10.1123/ijspp.2016-0657 (summary)
 10. Gao and others, 2022, https://doi.org/10.3390/bioengineering9070272
 11. Shoji and others, 2025, thirteen men, table 2, https://doi.org/10.3389/fspor.2025.1682991
-11. Németh and Ohlsén, 1985, the inner thigh's lever, https://doi.org/10.1016/0021-9290(85)90005-3 (summary)
+12. Effects of step lengths on biomechanical characteristics of lower extremity during split squat movement, 2023, twenty men, tables 1 and 2, https://doi.org/10.3389/fbioe.2023.1277493
+13. Németh and Ohlsén, 1985, the inner thigh's lever, https://doi.org/10.1016/0021-9290(85)90005-3 (summary)
