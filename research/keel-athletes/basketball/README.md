@@ -36,12 +36,12 @@ John Cain Arena and Rod Laver Arena (Melbourne), the Sydney SuperDome, Perth Are
 - Each rule is put to the referee both kept and broken.
 - In a match nobody runs, leaps or throws beyond his own ability, and points, shooting and lost balls come out near the NBL's averages.
 - In the moves: the hand is on the ball for as long, and at the heights, that were measured for a dribble; both hands reach it; no elbow or wrist bends further than one does; the ball leaves the shooter within three hundredths of the height measured.
-- In the play: planted feet stay put, hands stay on the ball, no elbow jumps, nobody touches anybody, both feet are behind the arc, and the shot goes in.
+- In the play: planted feet stay put, hands stay on the ball, no elbow jumps, nobody touches anybody, the watch that every sport shares (`lib/possible.cap`) finds nothing a body cannot do, both feet are behind the arc, and the shot goes in.
 - In every arena: each row sees over the head in front, the seats come within six in a hundred of the number published, and the lines drawn are the lines the referee judges by.
 
 ## Limits
 
-- Set beside the NBL's averages the sides take too few offensive rebounds (20 in a hundred against 32), lose the ball a little too often, and hit fewer threes (29 in a hundred against 34.5). They score about 91 in forty minutes, against 95.
+- Set beside the NBL's averages over twenty matches, the sides take too few offensive rebounds (21 in a hundred against 32), pass too much before a basket (27 assists against 21) and lose the ball too often (15 times against 12). They score about 89 in forty minutes, against 95; twos and threes go in as often as the league's.
 - The match is played by bodies that are round pillars with reaching arms. The people with skin, hands and feet play one worked-out play, not yet the match.
 - Only men are drawn so far, though the squad and the match take women too.
 - The dribble is measured for somebody standing. Its heights at a run, the layup, the hand up at a shot and the rebound are shaped by eye.
