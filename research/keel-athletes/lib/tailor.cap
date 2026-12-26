@@ -45,7 +45,9 @@ export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest
 }
 // Everything somebody wears, from the fitting room to the pose, and then let hang. Inner clothes first.
 // far: seen from far off, so that a third of the work will do.
-export void dress_in(List<Sewn> l,Physique b,Stance to,P3 air,int frames,bool far){int still=70;int steps=32;if(far){still=30;steps=24;}
+export void dress_in(List<Sewn> l,Physique b,Stance to,P3 air,int frames){dress_as_(l,b,to,air,frames,false);}
+// far: somebody seen from far off, in fewer steps.
+export void dress_as_(List<Sewn> l,Physique b,Stance to,P3 air,int frames,bool far){int still=70;int steps=32;if(far){still=30;steps=24;}
     Stance from=fitting_pose();Rig was=l[0].fit;for(int i=1;i<=frames;i+=1){Rig now=rigged(b,stance_between(from,to,i,frames));Felt f=under_them(b,now);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);l[g].live(f,air,16,990);}was=now;
         if(i==frames){for(int g=0;g<l.len();g+=1){for(int k=0;k<still;k+=1){l[g].live(f,air,steps,988);if(g>0&&k%2==1){l[g].over(f,l[g-1].plain());}}}}}}
 export Felt under_them(Physique b,Rig now){P3 o=now.waist.o;return felt(body_clay_(b,now,false),p3(o.x-36000,o.y-40000,o.z-36000),p3(o.x+36000,o.y+34000,o.z+36000),288);}
