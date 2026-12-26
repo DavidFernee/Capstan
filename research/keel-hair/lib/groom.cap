@@ -17,12 +17,14 @@ export opaque struct Hairdo {
     // The hair as the weather has left it: its weight, its stiffness, and how far each piece of a lock is drawn out of its curl.
     void made_of(){
         self.f=self.is_.fibre();self.curl=curl_of(self.f);self.air_=air_on(self.f);int own=self.f.stiff*1000/m_max(self.f.heavy,1)*1000000;int k2=self.f.spring();      // B k^2, 1e-9 N
-        for(int i=0;i<self.lock_.len();i+=1){Rod r=self.lock_[i];r.stiff=m_min(own/100*self.f.grip,4000000000000);
+        int eases=100;if(self.as_.comb==FALLS){eases=30;}                         // hair left to fall dries lying as it falls, so that most of that bend is its own shape by now and does not push back: judged
+        for(int i=0;i<self.lock_.len();i+=1){Rod r=self.lock_[i];r.stiff=m_min(own/100*self.f.grip*eases/100,4000000000000);
             // Tight coils stand on one another: how much their spring outweighs the hair above. Judged; see README.
             int w=self.f.heavy*(r.long_()/MM)*10/1000;int load=w*1000/k2;r.carry=950*6000/(6000+load*load);if(self.as_.comb==FALLS){r.carry=m_min(r.carry,self.f.bend*3);}          // ringlets left to fall lean on one another, but only coils are borne up by it
             if(self.as_.comb==UP||self.as_.comb==OUTWARD||self.as_.comb==BRUSHED_UP){r.carry=m_max(r.carry,m_min(self.is_.product*9/10,900));}if(self.as_.comb==OUTWARD&&self.f.bend>=100){r.carry=995;}          // coils that stand all round hold one another up
             r.carry=r.carry*(1000-m_min(self.is_.film_of()*2,900))/1000;r.set_part=self.shape_left();self.hang_free(r);}
-        for(int i=0;i<self.tie.len();i+=1){if(let r=self.tie[i].rope){int much=5;if(self.as_.rope==FREE){much=3;}if(self.as_.rope==LOC){much=14;}r.stiff=m_min(own/100*self.f.grip*much,4000000000000);r.drag=m_clamp(870*self.f.thick/(m_max(self.tie[i].wide,1)*1250),2,400);}}
+        // How many times stiffer for its weight a rope is than one hair, tenths. Many thin ones have hung all day and lie as they hang. Judged.
+        for(int i=0;i<self.tie.len();i+=1){if(let r=self.tie[i].rope){int much=50;if(self.as_.rope==FREE){much=30;}else if(self.as_.gather==IN_CELLS||self.as_.gather==IN_ROWS){much=12;if(self.as_.rope==LOC){much=40;}}else if(self.as_.rope==LOC){much=140;}r.stiff=m_min(own/1000*self.f.grip*much,4000000000000);r.drag=m_clamp(870*self.f.thick/(m_max(self.tie[i].wide,1)*1250),2,400);}}
     }
     // As it hangs at rest: each piece carries the hair below it, and is drawn out of its curl by so much.
     void hang_free(Rod r){int dt=self.k.step;int k2=self.f.spring();for(int j=0;j<r.n-1;j+=1){int w=self.f.heavy*(r.each/656)/100*(r.n-1-j)*10*(1000-r.carry)/1000;r.keeps[j]=self.curl.look(self.curl.u,w/k2);r.pull[j]=(r.n-1-j)*(MM*98/10)*(1000-r.carry)/1000*dt/10000*dt/10;}}

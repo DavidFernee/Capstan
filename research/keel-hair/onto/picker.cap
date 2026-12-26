@@ -82,7 +82,7 @@ export List<string> cuts_for(int curl,bool woman,bool braids,int age,int seed){
             if(kind>=60&&kind<84){l=names_("Ponytail","Low ponytail","High ponytail","Low bun","Bun","Half-up tail");}else if(kind>=84&&kind<92){l=names_("Single plait","Two plaits","French plait","Side plait","Half-up plait","Plaited ponytail");}else if(kind>=92){l=names_("Pixie","Long pixie","Gamine crop","Graduated bob","French bob","Curtains");}
             else if(curl>=3){l=names_("Wavy lob","Beach waves","Long layers","Big curls","Shag","Shoulder length");}else if(kind<30){and_(l,names_("Blunt bob","Short layers","French bob","Butterfly cut","Feathered","Lob"));}}
         else{l=names_("Crew cut","Side parting","Textured crop","Taper","Ivy League","Short, brushed up in front");
-            if(kind>=45&&kind<66){l=names_("Quiff","French crop","Caesar","Low fade","Mid fade","Comb over");}else if(kind>=66&&kind<82){l=names_("Buzz cut","Burr cut","Butch cut","High and tight","Brush cut","Crew cut");}else if(kind>=82&&kind<95){l=names_("Slicked back","Undercut","Curtains","Two-block","Mop top","Textured crop");}else if(kind>=95){l=names_("Shag","Man bun","Shoulder length","Low ponytail","Man bun","Low ponytail");}}
+            if(kind>=45&&kind<66){l=names_("Quiff","French crop","Caesar","Low fade","Mid fade","Comb over");}else if(kind>=66&&kind<82){l=names_("Buzz cut","Burr cut","Butch cut","High and tight","Brush cut","Crew cut");}else if(kind>=82&&kind<95){l=names_("Slicked back","Undercut","Curtains","Two-block","Mop top","Textured crop");if(curl==4){l=names_("Curly top with a fade","Undercut","Curtains","Curly top with a fade","Taper","Textured crop");}}else if(kind>=95){l=names_("Shag","Man bun","Shoulder length","Low ponytail","Man bun","Low ponytail");}}
     }else if(curl==5||!braids){
         if(long_){l=names_("Curly bob","Beach waves","Wash and go","Curly fringe","Big curls","Wash and go");if(kind>=60){l=names_("Ponytail","Low bun","High ponytail","Low ponytail","Bun","Half-up tail");}}
         else{l=names_("Taper","Low fade","Curly top with a fade","Textured crop","Mid fade","French crop");if(kind>=65){l=names_("Buzz cut","Crew cut","Burr cut","High and tight","Low fade","Taper");}}
@@ -94,8 +94,12 @@ export List<string> cuts_for(int curl,bool woman,bool braids,int age,int seed){
     }
     return l;
 }
+// Whether short hair comes down over the brow as far as the eyes.
+export bool in_the_eyes(Haircut c){int longest=0;for(int i=0;i<5;i+=1){longest=m_max(longest,c.long_[i]);}return c.fringe!=NO_FRINGE&&c.gather==NOT_GATHERED&&c.long_[0]>=70&&longest<230;}
 // Long hair that hangs free, tied up as players tie it; hair that is short, tied or braided close stays as it is.
 export Hair_of tied_for_sport(Hair_of h,bool woman,int seed){
+    // Nor does a player leave a fringe to hang in their eyes: short hair that has one is cut in some way that has none.
+    if(in_the_eyes(h.cut_)){List<string> clear_=names_("Short, brushed up in front","Taper","Textured crop","Side parting","Low fade","Ivy League");if(woman){clear_=names_("Pixie","Micro bob","Shingle bob","Pixie","Micro bob","Shingle bob");if(h.curl>=5){clear_=names_("Ponytail","Low bun","High ponytail","Low ponytail","Bun","High ponytail");}}h.cut_=find_style(one_in(clear_,seed,43));return h;}
     Haircut c=h.cut_;int longest=0;for(int i=0;i<5;i+=1){longest=m_max(longest,c.long_[i]);}bool hangs=(c.gather==NOT_GATHERED||c.above>0)&&c.comb!=OUTWARD;if(c.gather==IN_CELLS){hangs=true;}if(!hangs||longest<230){return h;}
     List<string> l=names_("Ponytail","High ponytail","Low ponytail","Ponytail","Plaited ponytail","Bun");if(!woman){l=names_("Man bun","Low ponytail","Man bun","Low ponytail","Man bun","Low ponytail");}
     if(c.gather==IN_CELLS){l=names_("Cornrows, eight","Cornrows, ten","Cornrows to the crown","Flat twists","Cornrows, eight","Cornrows, ten");}

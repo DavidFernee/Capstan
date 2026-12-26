@@ -15,3 +15,5 @@
   held up, and curly hair no longer stands out from the sides of the head in a ledge.
 - Research prototype (`research/keel-hair/`): the hair of somebody who moves now falls and swings (`onto/swings.cap`). A plait or ponytail trails when its
   owner sets off, runs on when they stop, and drops to the ground when they go down, instead of going stiffly with the head.
+- Research prototype (`research/keel-hair/`): loose curls show as curls in short hair, thin twists and braids hang down where they stood out like a
+  tent, and `tied_for_sport` gives no player a fringe that hangs in their eyes.
