@@ -18,3 +18,4 @@
   They go forwards, backwards and sideways on legs held to published measurements, and turn their hips to the run as they get quicker.
   Both sides have the builds of measured women footballers and wear a guernsey and shorts cut to the body. The umpires' whistles in
   any stretch of a match can be made from the physics of the breath, the air and the pea, as heard from anywhere in the ground.
+  Twenty-four different people make up the crowds, and they wear outfits from the modern fashion library.

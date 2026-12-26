@@ -51,8 +51,8 @@ make_ play $DRESSED "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
 make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/oval.cap "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"
-make_ write_fan $LEAN_ $CROWD "$N/crowd/programs/write.cap"
-make_ look_fan $LEAN_ $CROWD "$N/crowd/programs/look.cap"
+make_ write_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/write.cap"
+make_ look_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/look.cap"
 make_ crowd_checks $(leaving "scenes sports three" $LEAN_) $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
 make_ side_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/side_checks" || bad=1
 # Two in contact, skin against skin: a tackle from the side, and a ruck contest.
