@@ -10,8 +10,9 @@ bad=0
 make_ checks $PHOTO "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $PHOTO "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $PHOTO "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
-make_ ability_checks $LEAN_ $TRAINING "$N/training/programs/ability_checks.cap"
-make_ doing_checks $LEAN_ $TRAINING "$N/training/programs/doing_checks.cap"
+make_ gait_checks $(without "likeness feeling anyone tape outline oval scenes") $PULLS "$N/programs/gait_checks.cap"; "$N/build/gait_checks" || bad=1
+make_ ability_checks $TRAINED "$N/training/programs/ability_checks.cap"
+make_ doing_checks $TRAINED "$N/training/programs/doing_checks.cap"
 "$N/build/doing_checks" 0 > "$N/build/doing_0.txt" & half=$!
 "$N/build/ability_checks" || bad=1
 "$N/build/doing_checks" 1 || bad=1
@@ -21,15 +22,15 @@ make_ body_checks $PHOTO "$N/programs/body_checks.cap"; "$N/build/body_checks" |
 make_ borne_checks $PHOTO "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ carried $PHOTO "$N/programs/carried.cap"
 make_ borne_fit $PHOTO "$N/programs/borne_fit.cap"
-make_ minding $PHOTO "$N/programs/minding.cap"
-make_ chins $PHOTO "$N/programs/chins.cap"
+make_ minding $PHOTO $EASEL "$N/programs/minding.cap"
+make_ chins $PHOTO $EASEL "$N/programs/chins.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"
 make_ glance $PHOTO "$N/programs/glance.cap"
 make_ faces $PHOTO "$N/programs/faces.cap"
 make_ crowd $PHOTO "$N/programs/crowd.cap"
 make_ people $PHOTO "$N/programs/people.cap"
 make_ play $PHOTO "$N/programs/play.cap"
-make_ match $PHOTO "$N/programs/match.cap"
+make_ match $MATCHES "$N/programs/match.cap"
 make_ figure $MATCH_ "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $LEAN_ $CROWD "$N/crowd/programs/write.cap"
@@ -40,7 +41,7 @@ make_ squad_checks $MATCH_ "$N/football/match/checks.cap"; "$N/build/squad_check
 make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
-    if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $LEAN_ $TRAINING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
+    if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $TRAINED "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
     elif printf '%s' "$said" | grep -Eq "$want"; then echo "PASS: the compiler refuses to $(basename "$f" .cap | tr _ ' ')"
     else echo "FAIL: refused for another reason: $f"; printf '%s\n' "$said" | head -3; bad=1; fi
 done

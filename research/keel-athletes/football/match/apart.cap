@@ -42,13 +42,13 @@ struct Pushed_ { List<P3> by_;List<P3> sum;List<int> over;
     int gather(){int most=0;for(int k=0;k<PLACES_;k+=1){int o=m_max(self.over[k],1);P3 d=p3(self.sum[k].x*3/(o*2),self.sum[k].y*3/(o*2),self.sum[k].z*3/(o*2));most=m_max(most,long_(d));self.by_[k]=p3(self.by_[k].x+d.x,self.by_[k].y+d.y,self.by_[k].z+d.z);self.sum[k]=p3(0,0,0);self.over[k]=0;}return most;} }
 Pushed_ pushed_(){return new Pushed_{by_:new List<P3>(PLACES_,p3(0,0,0)),sum:new List<P3>(PLACES_,p3(0,0,0)),over:new List<int>(PLACES_,0)};}
 P3 from_to_(P3 a,P3 d,int l){return along_by(a,d,l);}
-P3 sum_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
+P3 add_up_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 bool still_(P3 a){return m_abs(a.x)+m_abs(a.y)+m_abs(a.z)<8;}
 // Her stance with that done to it, each bone as long as it was. by_ is left as far as she could go.
 Stance shoved_by_(Physique b,Stance was,Pushed_ q){Stance p=new Stance{n:new List<int>(),up:was.up,on:was.on};for(int i=0;i<was.n.len();i+=1){p.n.push(was.n[i]);}Rig r=boned(b,was);P3 o=q.by_[THE_HIPS];p.n[0]=p.n[0]+round_mm_(o.x);p.n[2]=p.n[2]+round_mm_(o.z);
     for(int i=0;i<4;i+=1){int s=i%2;int k=1+i*3;if(still_(q.by_[k])&&still_(q.by_[k+1])&&still_(q.by_[k+2])){continue;}P3 a=r.upper[s].o;P3 c=r.fore[s].o;P3 d=r.hand[s].o;P3 e=r.hand[s].put(0,-PALM_LONG,0);if(i>1){a=r.thigh[s].o;c=r.shin[s].o;d=r.foot[s].o;e=d;}
-        P3 u=one_long(less(sum_(c,q.by_[k]),a));P3 c2=from_to_(a,u,long_(less(c,a)));P3 f=one_long(less(sum_(d,q.by_[k+1]),c2));P3 d2=from_to_(c2,f,long_(less(d,c)));q.by_[k]=less(c2,c);q.by_[k+1]=less(d2,d);
-        if(i>1){p.thigh(s,u.x,u.y,u.z);p.shin(s,f.x,f.y,f.z);continue;}p.upper_arm(s,u.x,u.y,u.z);p.forearm(s,f.x,f.y,f.z);P3 h=one_long(less(sum_(e,q.by_[k+2]),d2));q.by_[k+2]=less(from_to_(d2,h,PALM_LONG),e);p.hand(s,h.x,h.y,h.z);}
+        P3 u=one_long(less(add_up_(c,q.by_[k]),a));P3 c2=from_to_(a,u,long_(less(c,a)));P3 f=one_long(less(add_up_(d,q.by_[k+1]),c2));P3 d2=from_to_(c2,f,long_(less(d,c)));q.by_[k]=less(c2,c);q.by_[k+1]=less(d2,d);
+        if(i>1){p.thigh(s,u.x,u.y,u.z);p.shin(s,f.x,f.y,f.z);continue;}p.upper_arm(s,u.x,u.y,u.z);p.forearm(s,f.x,f.y,f.z);P3 h=one_long(less(add_up_(e,q.by_[k+2]),d2));q.by_[k+2]=less(from_to_(d2,h,PALM_LONG),e);p.hand(s,h.x,h.y,h.z);}
     p.up=p.up+round_mm_(r.pelvis.o.y+o.y-boned(b,p).pelvis.o.y);return p;}         // a stance is measured from its lower sole
 int round_mm_(int v){if(v<0){return -((PER_MM/2-v)/PER_MM);}return (v+PER_MM/2)/PER_MM;}
 // Which place on a limb a bone is moved by, and how: -1 for the trunk. at_: how far along it p is, 0 to 1024.
@@ -86,9 +86,9 @@ void once_apart_(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,List<bool> busy,L
     for(int stage=0;stage<3;stage+=1){int rounds=FIRST_ROUNDS;if(stage>0){evened_(x,4-stage);evened_(y,4-stage);}if(stage==2){rounds=LAST_ROUNDS;}
         for(int i=0;i<n;i+=1){if(m_abs(l[i].n[0]-m[i].n[0])+m_abs(l[i].n[2]-m[i].n[2])>NOWHERE_NEAR){continue;}
             for(int k=0;k<rounds;k+=1){Stance p=shoved_by_(a.w.b,l[i],x[i]);Stance q=shoved_by_(b.w.b,m[i],y[i]);Two_ t=new Two_{a:a,b:b,deepest:0,points:0,part:-1,part2:-1,caught:k>=FIRST_ROUNDS};Posed_ u=posed_(a,p);Posed_ v=posed_(b,q);t.into(a,u,x[i],busy[i],b,v,y[i],false);t.into(b,v,y[i],false,a,u,x[i],busy[i]);t.ground(a,u,x[i],busy[i]);t.ground(b,v,y[i],false);
-                if(busy[i]){Held h=balls[i];P3 o=x[i].by_[THE_HIPS];t.ball(b,v,y[i],new Held{mid:sum_(h.mid,o),along:h.along,rad:h.rad,half:h.half});}
+                if(busy[i]){Held h=balls[i];P3 o=x[i].by_[THE_HIPS];t.ball(b,v,y[i],new Held{mid:add_up_(h.mid,o),along:h.along,rad:h.rad,half:h.half});}
                 int far=m_max(x[i].gather(),y[i].gather());if(far<PER_MM/2){break;}}}}
-    for(int i=0;i<n;i+=1){Stance p=shoved_by_(a.w.b,l[i],x[i]);Stance q=shoved_by_(b.w.b,m[i],y[i]);put_into_(l[i],p);put_into_(m[i],q);if(busy[i]){balls[i].mid=sum_(balls[i].mid,x[i].by_[THE_HIPS]);}}}
+    for(int i=0;i<n;i+=1){Stance p=shoved_by_(a.w.b,l[i],x[i]);Stance q=shoved_by_(b.w.b,m[i],y[i]);put_into_(l[i],p);put_into_(m[i],q);if(busy[i]){balls[i].mid=add_up_(balls[i].mid,x[i].by_[THE_HIPS]);}}}
 void put_into_(Stance a,Stance b){for(int i=0;i<a.n.len();i+=1){a.n[i]=b.n[i];}a.up=b.up;a.on=b.on;}
 // The mend moves feet that were standing, and standing them firm again brings a little of it back, so each is done twice.
 export void keeps_apart(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,int step,List<bool> busy,List<Held> balls){for(int k=0;k<2;k+=1){once_apart_(a,l,b,m,busy,balls);stands_firm(a.w.b,l,step);stands_firm(b.w.b,m,step);}}
