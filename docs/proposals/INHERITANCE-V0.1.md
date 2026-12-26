@@ -11,9 +11,9 @@ after concurrency (#1355) is merged and David has accepted this design.
 ## 1. Summary
 
 ```java
-open struct Person { private int years; int tall; int age() { return self.years; } }
+open struct Person { int years; public int tall; int age() { return self.years; } }
 
-struct Athlete extends Person { int skill; }
+struct Athlete extends Person { public int skill; }
 
 int f(Athlete a) { return a.tall + a.age() + a.skill; }     // Person's parts, used as Athlete's own
 ```
@@ -29,6 +29,10 @@ int f(Athlete a) { return a.tall + a.age() + a.skill; }     // Person's parts, u
 
 This is less than Java or C++ calls inheritance. Section 3 says why the missing part, overriding, is
 where the vulnerabilities are, and section 7 says what to use in its place.
+
+The examples use the field rule David chose on 27 December 2026: a field is private to its file unless marked
+`public`. That is a change of its own, being built separately. Until it is in, `private` is written and `public` is
+not.
 
 ## 2. The three starting rules, tested
 
@@ -127,9 +131,11 @@ export open opaque struct KeelAthlete extends KeelPerson offering wearing, doing
   declares and what it offers. So `KeelFootballer extends KeelAthlete` can use `photo`, and cannot reach
   the person to change their height.
 - A child with nothing private offers everything without saying so. It has nothing to protect.
-- David decided on 27 December 2026 that struct fields will be private unless marked public. After that change most
-  children guard something, so most will carry an `offering` list. That is the safe default and is kept: forgetting to
-  list a method hides it, and never exposes it. The examples here are written for today's rule.
+- With fields private unless marked `public`, most children guard something, so most will carry an `offering`
+  list. That is the safe default and is kept: forgetting to list a method hides it, and never exposes it.
+- The held parent is not itself a field the author wrote, so it does not make a child guarded, and does not by
+  itself stop one being sent to an actor. Its own fields decide that, as they do for any `Person`: a child can be
+  sent only if every field at every level is `public`.
 
 **R8. Methods that hand back the object.** Keel's calls are chained: `keel_person(7).tall(1690).aged(26)`.
 Declared as returning `KeelPerson`, an inherited `tall` would turn an athlete into a person halfway along the
@@ -146,7 +152,7 @@ which is evaluated once. `Self` may be used only as such a result.
 
 | Written | Becomes |
 |---|---|
-| `struct C extends P { int skill; }` | `struct C { P parent$; int skill; }` |
+| `struct C extends P { public int skill; }` | `struct C { P parent$; public int skill; }` |
 | `c.tall`, `c.age()` | `c.parent$.tall`, `c.parent$.age()` |
 | `c as P` | `c.parent$` |
 | `new C{P: e, skill: 3}` | `new C{parent$: e, skill: 3}` |
