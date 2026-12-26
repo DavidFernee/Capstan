@@ -1,6 +1,6 @@
 # Keel tour
 
-**Status:** research prototype for Keel, stacked on #1381 (stadiums) with #1367 (people) joined in, and drawing the riders and bicycles of `research/keel-cycle`. Not a supported contract. The simulation, the renderer and every picture are Capstan; `land/` is Python that only downloads open data and writes one file.
+**Status:** research prototype for Keel, stacked on #1381 (stadiums) with #1367 (people, at 1af4743b6) joined in, and drawing the riders and bicycles of `research/keel-cycle`. Not a supported contract. The simulation, the renderer and every picture are Capstan; `land/` is Python that only downloads open data and writes one file.
 
 A mountain stage: the climb of Alpe d'Huez as it is, and an invented race of 160 riders up it in the light of the morning of 24 July 2026.
 

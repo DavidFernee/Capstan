@@ -8,36 +8,46 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
 make_ checks $(bare $(without "likeness feeling anyone oval scenes touch")) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
-make_ neck_checks $(bare $(without "likeness feeling anyone tape outline oval scenes png touch")) "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
+make_ neck_checks $(bare $(without "likeness anyone outline tape touch")) "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $(bare $(without "likeness anyone outline tape touch")) "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
-make_ gait_checks $(bare $(without "likeness feeling anyone tape outline oval scenes png")) $PULLS "$N/programs/gait_checks.cap"; "$N/build/gait_checks" || bad=1
+make_ gait_checks $(bare $(without "likeness feeling anyone tape outline oval scenes")) $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
+make_ sport_checks $(bare $(without "likeness feeling anyone tape outline oval scenes")) "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
+"$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
+"$N/build/gait_checks" || bad=1
+wait $sports || bad=1; cat "$N/build/sport_checks.txt"
 make_ ability_checks $TRAINED "$N/training/programs/ability_checks.cap"
+make_ breathing_checks $TRAINED "$N/training/programs/breathing_checks.cap"
 make_ doing_checks $TRAINED "$N/training/programs/doing_checks.cap"
 "$N/build/doing_checks" 0 > "$N/build/doing_0.txt" & half=$!
 "$N/build/ability_checks" || bad=1
+"$N/build/breathing_checks" || bad=1
 "$N/build/doing_checks" 1 || bad=1
 wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ holding_checks $(bare $(without "likeness anyone outline tape touch")) "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
-make_ body_checks $(bare $(without "likeness feeling outline tape touch png")) "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
+make_ body_checks $(bare $(without "likeness outline tape touch")) "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $(bare $(without "likeness anyone outline scenes")) "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
-make_ borne_checks $(bare $(without "likeness feeling anyone tape outline oval scenes")) "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
-make_ fat_checks $(bare $(without "likeness feeling anyone outline oval scenes")) "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
-make_ swell_checks $(bare $(without "likeness feeling anyone outline oval scenes")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
-make_ carried $(bare $(without "likeness feeling outline tape")) "$N/programs/carried.cap"
-make_ borne_fit $(bare $(without "likeness feeling anyone tape outline oval scenes")) "$N/programs/borne_fit.cap"
-make_ minding $(bare $(without "likeness feeling anyone tape outline oval scenes touch")) $EASEL "$N/programs/minding.cap"
-make_ chins $(bare $(without "likeness feeling anyone tape oval scenes touch")) $EASEL "$N/programs/chins.cap"
-make_ turns $(bare $(without "likeness feeling anyone outline oval scenes touch")) "$N/programs/turns.cap"
+make_ borne_checks $(bare $(without "likeness anyone outline tape scenes")) "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ carried $(bare $(without "likeness outline tape touch")) "$N/programs/carried.cap"
+make_ borne_fit $(bare $(without "likeness anyone outline tape scenes")) "$N/programs/borne_fit.cap"
+make_ minding $(bare $(without "likeness anyone tape outline touch")) $EASEL "$N/programs/minding.cap"
+make_ chins $(bare $(without "likeness anyone tape touch")) $EASEL "$N/programs/chins.cap"
+make_ turns $(bare $(without "likeness anyone outline touch")) "$N/programs/turns.cap"
 make_ glance $(bare $(without "likeness outline tape touch")) "$N/programs/glance.cap"
 make_ faces $(bare $(without "likeness outline tape touch")) "$N/programs/faces.cap"
 make_ crowd $(bare $(without "likeness outline tape touch")) "$N/programs/crowd.cap"
 make_ people $(bare $(without "likeness outline tape touch")) "$N/programs/people.cap"
 make_ play $(bare $(without "likeness outline tape touch")) "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
-make_ figure $MATCH_ "$N/football/match/figure.cap"
+make_ fat_checks $(bare $(without "likeness anyone outline scenes")) "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ swell_checks $(bare $(without "likeness anyone outline tape scenes")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
+make_ breath_checks $(bare $(without "likeness anyone outline scenes")) "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
+make_ sheet $(bare $(without "touch outline")) $EASEL "$N/programs/sheet.cap"
+make_ jog $(bare $(without "likeness anyone tape outline touch")) $EASEL "$N/programs/jog.cap"
+make_ figure $(leaving "moments sent apart bundle" $MOVER_) "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $LEAN_ $CROWD "$N/crowd/programs/write.cap"
-make_ look_fan $LEAN_ $CROWD "$N/crowd/programs/look.cap"
+make_ look_fan $(bare $(without "likeness feeling tape outline")) $CROWD "$N/crowd/programs/look.cap"
 make_ crowd_checks $LEAN_ $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
 make_ squad_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/squad_checks" || bad=1
 # Two in contact, skin against skin: a tackle from the side, and a ruck contest.
