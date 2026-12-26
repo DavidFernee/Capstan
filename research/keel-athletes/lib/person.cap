@@ -46,7 +46,7 @@ export struct Athlete { Physique b;Countenance l;Stance pose;int cut;int hair;in
                 Cast m=hand_skin(q,b,r,i,own,per,28*fine/1000,self.flush+20);
                 Carved bare3=uncovered(m.f,worn);own_parts(bare3,m.near,mine,own);c.stand(bare3);List<Carved> nails=nails_on(r,i,own,mine,self.flush+20);for(int d=0;d<nails.len();d+=1){c.stand(nails[d]);}}
             if(self.pads>0){c.stand(batting_pad(b,r,i,self.pads));}
-            if(!self.barefoot&&!self.again(c,i,r.foot[i])){Carved shod=shoe_on(b,r,i,self.shoe);c.stand(shod);self.kept.push(new Kept_{what:i,f:shod,at:r.foot[i]});}}
+            if(!self.barefoot&&!self.again(c,i,r.foot[i])){Carved shod=shoe_on(b,r,i,self.shoe);c.stand(bent_at_ball(b,shod,r.foot[i],r.toes[i]));self.kept.push(new Kept_{what:i,f:shod,at:r.foot[i]});}}
         int cell=72;if(self.bare){cell=64;}Cast skin=q.mould(cell*fine/1000,0,lo,hi);if(self.bare){muscled(skin,own,b,r);}relieved(skin,b,r);skin=trimmed_by(skin,r,0,true,per);for(int i=0;i<2;i+=1){if(self.gloved){skin=trimmed_by(skin,r,1+i,true,per);}else{skin=arm_of_(skin,r,i,true,per);}}
         if(self.barefoot){for(int i=0;i<2;i+=1){P3 g=r.foot[i].put(0,-10*per,60*per);int out=190*per;Cast m=q.mould(40*fine/1000,0,p3(g.x-out,g.y-out,g.z-out),p3(g.x+out,g.y+out,g.z+out));relieved(m,b,r);m=foot_of(m,r,i,per,false);own_colours(m,own,b,r,self.flush+20,false);own_parts(m.f,m.near,mine,own);c.stand(m.f);skin=foot_of(skin,r,i,per,true);}}
         else{for(int i=0;i<2;i+=1){At_ d=r.shin[i];P3 mid=d.put(0,-r.shank*55/100,0);Clay leg=q;Cast sk=leg.mould(80*fine/1000,52,p3(mid.x-9500,mid.y-9500,mid.z-9500),p3(mid.x+9500,mid.y+9500,mid.z+9500));List<int> g=new List<int>();for(int k=0;k<sk.near.len();k+=1){P3 v=d.back(p3(sk.f.pos[k*3],sk.f.pos[k*3+1],sk.f.pos[k*3+2]));int t=m_max(v.y+self.sock_top*per,-r.shank-14*per-v.y);int n=sk.near[k];if(n!=60+i&&n!=70+i){t=m_max(t,400);}P3 in_shoe=r.foot[i].back(p3(sk.f.pos[k*3],sk.f.pos[k*3+1],sk.f.pos[k*3+2]));t=m_max(t,m_min(in_shoe.z-52*per,24*per-in_shoe.y));g.push(t);sk.f.grain[k*3]=v.x;sk.f.grain[k*3+1]=v.y;sk.f.grain[k*3+2]=v.z;}
@@ -66,7 +66,7 @@ export struct Athlete { Physique b;Countenance l;Stance pose;int cut;int hair;in
         Carved bare=uncovered(skin.f,worn);Cast left=new Cast{f:bare,near:skin.near};own_colours(left,own,b,r,self.flush,false);own_parts(bare,skin.near,mine,own);settled(bare,s,true);c.stand(bare);
     }
     // Something kept from an earlier moment, put where its bone is now. False if there is none yet.
-    bool again(Camera_ c,int what,At_ to){bool any=false;for(int i=0;i<self.kept.len();i+=1){Kept_ k=self.kept[i];if(k.what==what){c.stand(carried_(k.f,k.at,to));any=true;}}return any;}
+    bool again(Camera_ c,int what,At_ to){bool any=false;for(int i=0;i<self.kept.len();i+=1){Kept_ k=self.kept[i];if(k.what==what){Carved f=carried_(k.f,k.at,to);if(what<2){f=bent_at_ball(self.b,f,to,self.rig.toes[what]);}c.stand(f);any=true;}}return any;}
 }
 // Where a woman's close top ends: at the neck and shoulders, and a little way along each arm. kind: 4 with a band under it, 5 going on down as a swimsuit does.
 export List<Edge_> neckline_(Physique b,Rig r,int per,int kind){At_ t=r.chest;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:kind,f:t,g:t,a:sy,b:per,c:0,d:0,r:0});for(int i=0;i<2;i+=1){l.push(new Edge_{kind:3,f:r.upper[i],g:t,a:-4*per,b:b.shoulder*b.tall/2000*PER_MM-34*per,c:3,d:1-2*i,r:66*per});}return l;}
