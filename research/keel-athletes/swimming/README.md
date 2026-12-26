@@ -20,7 +20,7 @@ w.step();                                                 // 1/200 s more
 Athlete a=in_the_water(0,paints());a.placed=w.lay(rigged(a.b,nearest_doable(a.b,w.c.at(w.phase))),0,TOP_);      // a picture of that very moment
 ```
 
-`programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE` takes the pictures, and `programs/swim_checks PART` (0 to 5) holds it to the figures below.
+`programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE DRILL` takes the pictures, and `programs/swim_checks PART` (0 to 7) holds it to the figures below.
 
 ![Under water](images/under-water.jpg)
 
@@ -30,32 +30,57 @@ law, from below a slant look finds a perfect mirror, water takes red out of ligh
 ## What was set and what came out
 
 Two numbers were fitted, both to one group: the ten men of McCabe and others (2015), swimming 25 m as fast as they could. They are how hard a kilogram of pulling muscle
-turns the shoulder, and how much more an arm, hand or foot that is speeding up and turning feels than a steady one (half as much again). How fast the toes go was set so that they travel about
-as far as was measured. How fast the arm would go against nothing is by eye. Drag comes from towing tests and is not fitted.
+turns the shoulder, and how much more an arm, hand or foot that is speeding up and turning feels than a steady one (2.1 times). How fast the toes go was set so that they travel about
+as far as was measured. How fast the arm would go against nothing is by eye. Drag comes from towing tests, and how much of it is the bow wave from another study; neither is fitted.
 
 | | Measured | Ours | |
 |---|---|---|---|
-| Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.79 | fitted |
-| Strokes a minute | 54.6 and 55.2 | 55.0 | fitted |
-| Metres a stroke | 1.96 and 1.98 | 1.95 | fitted |
-| How deep the hand goes | 0.63 to 0.67 m | 0.72 | came out, a little deep |
-| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 6.1 | came out |
-| Elbow at its most bent | 105 degrees, 111 breathing | 104 | set |
-| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.39 at 1.44 | set; at the large end |
-| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.56, 1.67 | came out |
-| A man of 1.79 m | 1.70 m/s | 1.79 | came out, 5 per cent fast |
-| What the kick adds | 16.9 to 18.5 per cent | 10.5 | came out, too little |
-| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 231 | came out, a quarter too strong |
-| A man of 1.79 m at 1.6 m/s | 2.25 m a stroke | 1.95 | **wrong**: real swimmers lengthen their stroke far more as they slow |
+| Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.83 | fitted, a little fast |
+| Strokes a minute | 54.6 and 55.2 | 56.1 | fitted |
+| Metres a stroke | 1.96 and 1.98 | 1.96 | fitted |
+| How deep the hand goes | 0.63 to 0.67 m | 0.67 | set |
+| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 5.5 | came out, a little too even |
+| Elbow at its most bent | 105 degrees, 111 breathing | 95 | set; ten degrees too bent |
+| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.36 at 1.49 | set |
+| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.63, 1.69 | came out |
+| A man of 1.79 m | 1.70 m/s | 1.82 | came out, 7 per cent fast |
+| What the kick adds | 16.9 to 18.5 per cent at the same stroke rate; from nothing to 11 in another study | 13.6 | came out |
+| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 229 | came out, **a fifth too strong** |
+| How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 5 at 0.87, 4 at 0.81, 3 at 0.75 | came out; right way, too little |
+| How hard floating turns the legs up and the head down | 22 N m at nearly a sprint, 9 to 14 over 200 m | 17 | came out |
+| A man of 1.79 m at 1.5 to 1.6 m/s | 2.25 m a stroke | 1.98 | **wrong**: too short |
 
 Every joint is watched all round the stroke by `lib/possible`: none goes past where it stops or faster than anybody's has been measured to, and no limb goes through another. That found a head turned to breathe too fast
 to be true, and it now starts sooner. Every swimmer is drawn through `lib/doable`.
 
-A woman who has swum for only twenty hours goes 1.07 m/s flat out, though she is taller than the woman above.
+A woman who has swum for only twenty hours goes 1.18 m/s flat out, though she is taller than the woman above.
+
+## The training set
+
+Swimmers practise the stroke in parts, and `c.drills(...)` with `practised` does the same here. Each part leaves something out that hid what was wrong with the rest.
+
+| | Measured | Ours |
+|---|---|---|
+| Kickboard, legs flat out, fast men | 1.26 m/s, give or take 0.09 | 1.18 |
+| What the legs' push is worth when pulled along at 1.27 m/s | 54 W, give or take 8 | 54 |
+| Kickboard, somebody new (measured: men racing at a lower level) | 0.59 and 0.66 m/s | 0.68 |
+| Pull buoy, arms alone, a man of 1.85 m | 1.57 m/s, give or take 0.08 | 1.47 |
+| Catch-up, and one arm | slower than the whole stroke, all thirteen swimmers | 1.40 and 1.41 m/s against 1.83 |
+| A breath every third arm, so to each side | breathing cost no length of stroke, six men | 998 thousandths of the speed |
+
+What it turned up, and what was mended:
+
+- **Kickboard.** The legs alone hardly moved anybody. A foot had been a flat board. It is a wedge, whose top slopes back when it goes down, and water swept along a leg is thrown off the toes.
+- **Pull buoy.** Without a kick to hide it, the hand slapped down in front and ripped up at the hip, and stood the swimmer on their feet. The hand now slides in, presses back and lets go, all along a new path.
+- **Easy lengths.** At an easy pace the hand going forward brushed the water. It goes higher.
+- **Breathing to each side.** The trunk jumped 22 mm as a breath ended, and the thighs twisted faster than hips can. The extra roll now comes and goes with the breath, and the legs roll with the hips.
+- **Catch-up.** The shoulders rolled at the wrong time for an arm that waits, and turned it past where a shoulder stops. They now roll with whichever arm is stroking.
+
+At 2.0 m/s the legs still push four times as hard as was measured (32 N against 8.5). Something that spoils a kick at speed is missing.
 
 ## What is not here
 
-- The surface stays flat to the forces: no bow wave, wake or splash pushes on anybody, and near 1.8 m/s real swimmers make waves. The white water in the pictures is laid on where hands and feet break the surface, and there are no bubbles.
+- The bow wave holds a swimmer back, by a rule, but the surface stays flat: no wake or splash is worked out. The white water in the pictures is laid on where hands and feet break the surface, and there are no bubbles.
 - The trunk rolls because the stroke says so, not because the water turns it. Both arms do the same thing half a stroke apart; real swimmers favour a side.
 - Set by eye: how far the hips roll, when the head turns, how deep a breath is, the beginner's wasted hand, bare toes, the swimming cap and the ripples.
 - How the kick is shared between hip and knee is taken from a study of a different kick, with both legs together under water, because we found no figures for this one.
@@ -77,8 +102,17 @@ Found on the web unless it says otherwise. Papers marked "not read in full" were
 | Speed of the hand | [PMC11768475](https://pmc.ncbi.nlm.nih.gov/articles/PMC11768475) |
 | Push of the water on a hand at each angle | [PMC3638706](https://pmc.ncbi.nlm.nih.gov/articles/PMC3638706) |
 | A hand that turns and speeds up feels more than a steady one | [Takagi 2023](https://doi.org/10.1080/14763141.2021.1959946) (not read in full), found through PubMed |
-| What the kick adds | [Homoto 2024](https://doi.org/10.1080/14763141.2024.2424386) (not read in full), found through PubMed |
+| What the kick adds | [Homoto 2024](https://doi.org/10.1080/14763141.2024.2424386) and [Silveira 2017](https://doi.org/10.1123/ijspp.2016-0232) (neither read in full), found through PubMed |
+| Kicking alone: speed, and what it is worth when pulled along at 1.27 and 2.0 m/s, eighteen men | [Gatta 2012](https://doi.org/10.1080/14763141.2012.670663) (not read in full), found through PubMed |
+| Kicking with a board, sixteen men, and how many kicks a second | [PMC6811994](https://pmc.ncbi.nlm.nih.gov/articles/PMC6811994) |
+| Arms alone with a buoy, twenty-five men | [Schreven 2022](https://doi.org/10.3389/fspor.2022.758095) |
+| How far they roll to breathe, and that it costs nothing, six men | [Payton 1999](https://doi.org/10.1080/026404199365551) (not read in full), found through PubMed |
+| Catch-up and one-arm drills are slower, thirteen swimmers | [Arellano, as summed up here](https://coachsci.sdsu.edu/swim/biomechs/arellano.htm) |
+| A long thin body's tail, and the water it throws back | Lighthill 1971, *Proceedings of the Royal Society B* 179 |
 | How the pull lengthens from a long swim to a sprint | [Chollet 2000](https://doi.org/10.1055/s-2000-8855) (not read in full), found through PubMed |
+| The bow wave: 12.1 per cent of all that held eight swimmers back at 1.89 m/s | [Wave drag in front crawl swimming](https://ojs.ub.uni-konstanz.de/cpa/article/view/684) |
+| How floating turns the body | [Yanai 2001](https://doi.org/10.1016/s0021-9290%2800%2900186-x) and [Psycharakis and Yanai 2018](https://doi.org/10.1080/02640414.2018.1436188) (neither read in full), found through PubMed |
+| How much of a stroke is pull and push, and how long each stroke is, from seven tenths of top speed to all of it: twenty men in a flume | [Schnitzler, Seifert and Button 2021](https://doi.org/10.3389/fspor.2021.618990) |
 | Hip and knee in a kick, both legs together | [Yamakawa and others 2022](https://doi.org/10.3389/fspor.2022.829618) |
 | Weight of each part of a body | Winter, *Biomechanics and Motor Control of Human Movement* |
 | Colour of deep water | Pope and Fry 1997, *Applied Optics* 36 |

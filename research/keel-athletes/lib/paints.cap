@@ -49,7 +49,7 @@ export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay
     if(m==OF_BALL){ball_look(p,k,s,g0,g1,g2);return;}
     if(m==OF_TIMBER){p.rgb(k,s.which);int v=(soft(g0/14,g1+g2/2,34)-512)*330/512+(soft(g0/5,g1+g2/3,150)-512)*200/512;times_(k,1000+v,1000+v*11/10,1000+v*12/10);k.rough=600;k.shine=560;k.bump=500;return;}
     if(m==OF_STEEL){p.rgb(k,s.which);k.rough=350;k.shine=9000;return;}
-    p.rgb(k,s.which);k.rough=s.extra;k.shine=600;int v=(soft3(px,py,pz,400)-512)*60/512;times_(k,1000+v,1000+v,1000+v);if(m==OF_RUBBER){k.bump=400;}if(m==OF_PLAIN&&near&&s.extra<700&&foot<70){int u=(px+pz+8000000)%70;int w=(py+800000)%70;if(u<30&&w<30){times_(k,800,800,800);}}
+    p.rgb(k,s.which);k.rough=s.extra;k.shine=600;if(m==OF_RUBBER&&s.seed>=9){k.shine=850;if(s.seed==10){k.through=260;}return;}int v=(soft3(px,py,pz,400)-512)*60/512;times_(k,1000+v,1000+v,1000+v);if(m==OF_RUBBER){k.bump=400;}if(m==OF_PLAIN&&near&&s.extra<700&&foot<70){int u=(px+pz+8000000)%70;int w=(py+800000)%70;if(u<30&&w<30){times_(k,800,800,800);}}
 }
 // A ball: 0 an Australian football, 1 a basketball, 2 a cricket ball. g is where on it, along its own axes, 1/32 mm; the long axis is y.
 export void ball_look(Paints p,Look_ k,Stock_ s,int x,int y,int z){
@@ -76,6 +76,11 @@ export int digit_on(int n,int x,int y){                 // is a place inside fig
 export bool number_on(int n,int x,int y,int high){int u=0;if(n<10){return digit_on(n,x*1000/high+300,y*1000/high)==1;}u=x*1000/high;if(u<0){return digit_on(n/10,u+660,y*1000/high)==1;}return digit_on(n%10,u-60,y*1000/high)==1;}
 // Clothes: x to the wearer's left, y up from the hip joints, z to the front, 1/32 mm, as they hung in the fitting room on a body of usual height.
 export void kit_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int foot,bool near){if(c.cloth>=5){knit_look(p,k,c,gx,gy,gz,foot,near);return;}
+    // A racing suit (lib/suit): gy is how far off the nearest seam is, gz how far in from the edge. Wet, the knit is darker and has a film of water on it; dry it is soft and dull.
+    if(c.cloth==13){int wet=m_clamp(s.extra,0,1000);p.rgb(k,c.a);k.rough=620-wet*330/1000;k.shine=480+wet*420/1000;k.sheen=1500-wet*1400/1000;k.through=0;k.bump=120-wet*80/1000;int v=1000-wet*220/1000;
+        if(gz<20*PER_MM){v=v*88/100;k.rough+=70;if(near&&m_abs(gz-(18*PER_MM))<20){v=v*70/100;}if(near&&foot<30&&((gz+99999)/28)%2==0){v=v*92/100;}}
+        else if(gy<2*PER_MM){v=v*68/100;k.rough+=90;}else if(gy<3*PER_MM){v=v*118/100;}
+        else if(near&&foot<14){if(((gx+4000000)/14+(gy+gz)/14)%2==0){v=v*93/100;}}times_(k,v,v,v);return;}
     int x=gx/PER_MM;int y=gy/PER_MM;bool front=gz>0;p.rgb(k,c.a);k.rough=640;k.shine=520;k.sheen=2600;k.through=0;int i=c.style;
     if(s.extra==2){p.rgb(k,c.c);k.bump=260;return;}                                                         // the band round every edge
     if(i==1){if(y>250){p.rgb(k,c.b);}if(m_abs(y-250)<26){p.rgb(k,c.c);}}                                    // a yoke
