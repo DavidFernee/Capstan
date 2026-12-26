@@ -1,0 +1,89 @@
+// Keel ball: kick. A drop punt: the ball falls, and the top of the boot goes through the lower end of it (18 metres of travel make it a mark).
+//
+//   Punter p=punter(false,kick_wanted(100));   p.until_true(16);        a person, as hard as she can; practises letting the ball go until it lands right on the boot
+//   Kicker k=p.once(3);   k.go_on();                                   k.boot, k.left, k.left_spin, k.on_boot, k.carried(high)
+//   Marker m=marks_it(k,true);   m.go_on();                            and a robot under it takes the mark
+//
+// The leg is an arm turned over: thigh, and shank with the foot held straight, driven at the hip and the knee and no harder than those can turn. The boot is a
+// flat top that meets the ball as ground would, moving and tilted. What the ball leaves at is not given: it follows from the air in the ball and from how much of
+// the leg's weight is behind the boot, and is what can be held against what people measured.
+export struct Kick { int thigh;int shank;int thigh_going;int shank_going;               // where they are when the boot meets the ball, degrees forward of hanging down, and how fast they turn, degrees a second
+    int foot;                                                                            // how far the top of the foot points forward of the shank, degrees: a foot held straight, about a third of a right angle
+    int nose;int up;int run_; }                                                          // the ball's upper end, degrees above level (over ninety leans back to the kicker); how far up the boot from the middle it lands, metres; the hips, metres a second
+// How hard, in hundredths of a full kick.
+export Kick kick_wanted(int hard){return new Kick{thigh:40,shank:8,thigh_going:290*hard/100,shank_going:1660*hard/100,foot:12,nose:70,up:-qn(20,1000),run_:3*Q_ONE};}
+// A woman of 1.71 m and 68 kg: parts after de Leva (1996). The shank carries the foot. Strengths ASSUMED.
+export Arm human_leg(){List<Link> l=new List<Link>();l.push(link("hip",400,10050,361,369,280,900));l.push(link("knee",470,4150,506,313,240,2000));return arm_of("a woman's leg",l);}
+export Arm robot_leg(){List<Link> l=new List<Link>();l.push(link("hip",400,7000,400,300,300,900));l.push(link("knee",470,3600,480,310,250,2000));return arm_of("a robot's leg",l);}
+export Ground boot_top(){return new Ground{name:"the top of a boot",rub:qn(50,100),keeps:1000,soft:0,going:p3(0,0,0)};}
+export const int SWING=240;export const int STROKE=450;                                         // how long the leg takes to come through, and from the start to the boot's meeting the ball, milliseconds
+// How the ball is let go: where its middle is then, from the hips; how its upper end points, degrees in 16ths; how long before the boot, milliseconds; and how far past its middle the palms take it, metres.
+export struct Drop { P3 at_;int nose;int ms;int grip; }
+const int HOLDS=360;const int PARTS=70;                                                  // held so long first; and the hands are out of the way so long after
+export struct Kicker { Arm leg;Ball b;Kick k;int t;int hung;int cocked;Ground top;P3 left;P3 left_at;P3 left_spin;int boot;int on_boot;int hardest;bool away;bool missed;int where;int off;Drop drop;List<Held> hands;int in_;List<P3> let_from;P3 met_at;int met_nose;P3 met_speed;
+    // Where a link is meant to be at a moment, radians.
+    int thigh_at(int ms){int to=deg_(self.k.thigh);int w=deg_(self.k.thigh_going);int u=qn(ms-STROKE,1000);if(u>=0){return to+eased_off(w,u,qn(20,100));}int whole=qn(SWING,1000);int s=q_div(u+whole,whole);if(s<=0){return self.hung;}int s2=q_mul(s,s);int s3=q_mul(s2,s);return self.hung+q_mul(to-self.hung,3*s2-2*s3)+q_mul3(w,whole,s3-s2);}
+    int shank_at(int ms){int to=deg_(self.k.shank);int w=deg_(self.k.shank_going);int u=qn(ms-STROKE,1000);if(u>=0){return to+eased_off(w,u,qn(8,100));}int lasts=q_div(2*(to-self.cocked),w);if(u<=-lasts){return self.cocked;}return self.cocked+q_mul3(to-self.cocked,q_div(u+lasts,lasts),q_div(u+lasts,lasts));}
+    int angle(){return self.leg.q[1]+deg_(self.k.foot);}
+    // Which way the top of the foot runs, to the toe; and out of it.
+    P3 toe(){return p3(q_sin(self.angle()),-q_cos(self.angle()),0);}
+    P3 out_(){return p3(q_cos(self.angle()),q_sin(self.angle()),0);}
+    P3 in_boot(P3 d){P3 f=self.toe();P3 n=self.out_();return p3(v_dot(d,f),v_dot(d,n),d.z);}
+    P3 in_world(P3 d){P3 f=self.toe();P3 n=self.out_();return p3(q_mul(f.x,d.x)+q_mul(n.x,d.y),q_mul(f.y,d.x)+q_mul(n.y,d.y),d.z);}
+    void lies_(bool in_){Seat_ s=self.b.lies;if(in_){s.x=self.in_boot(s.x);s.y=self.in_boot(s.y);s.z=self.in_boot(s.z);}else{s.x=self.in_world(s.x);s.y=self.in_world(s.y);s.z=self.in_world(s.z);}}
+    // Are the hands still at it?
+    bool holding(){return self.t<STROKE-self.drop.ms+PARTS;}
+    P3 held_at(){return v_add(self.leg.base,self.drop.at_);}
+    // One hand either side, palms in, pressing until each feels enough to carry the ball; then both straight out to the side.
+    void hold(int since){int touch=0;for(int i=0;i<self.hands.len();i+=1){touch+=self.hands[i].s.touch/2;}if(since<0){self.in_=q_clamp(self.in_+q_mul3(qn(25,100),q_clamp((16*Q_ONE-touch)/16,-Q_ONE,Q_ONE),TICK),mm_(-500),mm_(300));}
+        for(int i=0;i<self.hands.len();i+=1){Held d=self.hands[i];Seat_ s=d.frame();P3 to=laid_against(self.b,s.x,v_neg(s.y),v_on(self.held_at(),v_neg(s.y),self.drop.grip),self.in_);P3 going=p3(self.k.run_,0,0);if(since>=0){int out=qn(since,1000);int side=Q_ONE;if(!d.right){side=-side;}to=v_on(self.let_from[i],going,out);to=v_on(to,p3(0,0,side),q_mul3(9*Q_ONE,out,out));going=v_on(going,p3(0,0,side),18*out);}else{if(self.let_from.len()<=i){self.let_from.push(to);}self.let_from[i]=to;}
+            d.carry(at_rest().thumb(-10,20,6,8).finger(0,10,8,14,8).finger(1,10,1,16,8).finger(2,10,-7,16,8).finger(3,12,-15,16,8).firmly(1500),to,going);}}
+    void tick(){Arm a=self.leg;Ball b=self.b;P3 nothing=p3(0,0,0);List<int> q=new List<int>();List<int> v=new List<int>();List<int> c=new List<int>();for(int j=0;j<2;j+=1){int x=self.thigh_at(self.t-1);int y=self.thigh_at(self.t);int z=self.thigh_at(self.t+1);if(j==1){x=self.shank_at(self.t-1);y=self.shank_at(self.t);z=self.shank_at(self.t+1);}q.push(y);v.push((z-x)*500);c.push((z+x-2*y)*1000000);}
+        a.drive(q,v,c,nothing,70*Q_ONE);if(self.t==STROKE-1){self.met_at=b.at_;self.met_speed=b.speed;P3 u=b.along();self.met_nose=q_to(q_div(turn_of(u.y,u.x),deg_(1)),16);}
+        int lets=STROKE-self.drop.ms;if(self.hands.len()>0&&self.t<lets-HOLDS+200){b.at_=self.held_at();b.speed=p3(self.k.run_,0,0);b.spin=nothing;nose_at(b,self.drop.nose/16);}else{b.falls(TICK,firm_turf());}
+        if(self.holding()){self.hold(self.t-lets);}
+        if(self.away||self.missed){b.rolls_on(firm_turf());}else{
+            // The ball as the boot sees it, for one millisecond.
+            P3 at=a.tip(2);P3 going=a.tip_speed(2);int fast=far_of(going);P3 at0=v_on(at,going,-TICK);b.at_=self.in_boot(v_sub(b.at_,at0));b.speed=self.in_boot(v_sub(b.speed,going));b.spin=self.in_boot(b.spin);self.lies_(true);
+            // Only what is really there: 9 cm either way from the middle, and the ball in front of it.
+            int along=v_add(b.at_,b.foot(b.reach())).x;bool there=self.on_boot>0||(q_abs(along)<qn(9,100)&&b.at_.y>b.reach()-qn(3,100));P3 push=p3(0,0,0);bool on=false;if(there){b.rolls_on(self.top);push=b.ground_push;on=b.down;}else{b.at_=v_on(b.at_,b.speed,TICK);b.turn(TICK);}
+            if(on&&self.on_boot==0){self.where=along;self.boot=fast;}
+            b.at_=v_add(self.in_world(b.at_),at);b.speed=v_add(self.in_world(b.speed),going);b.spin=self.in_world(b.spin);self.lies_(false);push=self.in_world(push);
+            if(on){self.on_boot+=1;self.hardest=q_max(self.hardest,far_of(push));self.kicked_back(v_neg(push));}
+            if(self.on_boot>0&&!on){self.away=true;self.off=self.t;self.left=b.speed;self.left_at=b.at_;self.left_spin=b.spin;b.bounces=0;}
+            if(self.t>STROKE+60&&self.on_boot==0){self.missed=true;}}
+        self.t+=1;}
+    // What the ball does to the leg in a millisecond: no muscle answers so soon, only the leg's weight.
+    void kicked_back(P3 f){Arm a=self.leg;int x=a.shared(0,0);int y=a.shared(0,1);int z=a.shared(1,1);int g=q_mul(a.l[0].long_,q_mul(f.x,q_cos(a.q[0]))+q_mul(f.y,q_sin(a.q[0])));int h=q_mul(a.l[1].long_,q_mul(f.x,q_cos(a.q[1]))+q_mul(f.y,q_sin(a.q[1])));int d=q_mul(x,z)-q_mul(y,y);
+        a.v[0]=a.v[0]+q_mul(q_div(q_mul(z,g)-q_mul(y,h),d),TICK);a.v[1]=a.v[1]+q_mul(q_div(q_mul(x,h)-q_mul(y,g),d),TICK);}
+    void go_on(){while(!self.away&&!self.missed){self.tick();}}
+    // Which way up it goes, degrees above level.
+    int rise(){return q_to(q_div(turn_of(self.left.y,far_of(p3(self.left.x,0,self.left.z))),deg_(1)),1);}
+    // How far it goes in the air before it is down to that height, metres.
+    int carried(int high){Ball w=self.b.twin();w.put(self.left_at);w.speed=self.left;w.spin=self.left_spin;Ground g=firm_turf();int n=0;while(n<8000&&(w.speed.y>0||w.at_.y>high)&&w.at_.y>qn(15,100)){w.live(g);n+=1;}return w.at_.x-self.left_at.x;}
+}
+// Somebody under that kick, facing the kicker, where the ball comes down to the height of a mark. In the marker's own world the ball comes the other way, so all is turned half about.
+export Marker marks_it(Kicker r,bool robot){Ground g=firm_turf();P3 meet=p3(qn(42,100),qn(182,100),0);Ball w=r.b.twin();w.put(r.left_at);w.speed=r.left;w.spin=r.left_spin;int n=0;while(w.speed.y>0||w.at_.y>meet.y){w.live(g);n+=1;}P3 down=w.at_;
+    Ball b=footy();b.lies=new Seat_{o:r.b.lies.o,x:r.b.lies.x,y:r.b.lies.y,z:r.b.lies.z};b.put(r.left_at);b.speed=r.left;b.spin=r.left_spin;for(int i=0;i<n-400;i+=1){b.live(g);}
+    b.put(p3(meet.x+down.x-b.at_.x,b.at_.y,down.z-b.at_.z));b.speed=about_face(b.speed);b.spin=about_face(b.spin);b.lies=new Seat_{o:b.lies.o,x:about_face(b.lies.x),y:about_face(b.lies.y),z:about_face(b.lies.z)};b.bounces=0;return marker_(robot,b,meet);}
+P3 about_face(P3 a){return p3(-a.x,a.y,-a.z);}
+int eased_off(int w,int u,int whole){if(u>=whole){return q_mul(w,whole)/2;}return q_mul(w,u)-q_div(q_mul3(w,u,u),2*whole);}
+// Where the ball has to be, from the hips, and how, when the boot gets there.
+export P3 meeting(Kicker r){Arm a=r.leg;Kick k=r.k;P3 hips=a.base;int q0=a.q[0];int q1=a.q[1];a.base=p3(0,hips.y,0);a.q[0]=deg_(k.thigh);a.q[1]=deg_(k.shank);P3 there=v_on(a.tip(2),r.toe(),-k.up);nose_at(r.b,k.nose);r.lies_(true);P3 touch=r.b.foot(r.b.reach());r.lies_(false);P3 meet=v_sub(there,r.in_world(touch));a.base=hips;a.q[0]=q0;a.q[1]=q1;return v_sub(meet,p3(0,hips.y,0));}
+// The kick with a ball let go by nobody, exactly as it should be; or by two hands, as they can.
+export Kicker kicker(bool robot,Kick k){return kicker_(robot,k,false,first_drop(robot,k));}
+export Drop first_drop(bool robot,Kick k){Kicker r=kicker_(robot,k,false,new Drop{at_:p3(0,0,0),nose:k.nose*16,ms:370,grip:-qn(8,1000)});return new Drop{at_:v_add(meeting(r),p3(0,q_mul3(qn(490333,100000),qn(370,1000),qn(370,1000)),0)),nose:k.nose*16,ms:370,grip:-qn(8,1000)};}
+export Kicker kicker_(bool robot,Kick k,bool by_hand,Drop d){Ball b=footy();Arm a=human_leg();if(robot){a=robot_leg();}a.base=p3(0,qn(95,100),0);a.base_speed=p3(k.run_,0,0);P3 o=p3(0,0,0);
+    Kicker r=new Kicker{leg:a,b:b,k:k,t:STROKE-d.ms,hung:deg_(-20),cocked:deg_(-118),top:boot_top(),left:o,left_at:o,left_spin:o,boot:0,on_boot:0,hardest:0,away:false,missed:false,where:0,off:0,drop:d,hands:new List<Held>(),in_:mm_(-200),let_from:new List<P3>(),met_at:o,met_nose:0,met_speed:o};
+    if(by_hand){r.t-=HOLDS;}a.base=v_on(a.base,a.base_speed,qn(r.t,1000));a.q[0]=r.hung;a.q[1]=r.cocked;nose_at(b,d.nose/16);b.put(r.held_at());b.speed=p3(k.run_,0,0);
+    if(by_hand){for(int i=0;i<2;i+=1){Arm m=human_arm();if(robot){m=robot_arm();}m.base=p3(a.base.x,qn(130,100),0);m.base_speed=p3(k.run_,0,0);P3 w=v_on(r.held_at(),p3(-Q_ONE,0,0),qn(85,1000));List<int> q=reach_two(m,w);m.q[0]=q[0];m.q[1]=q[1];Held h=held_(m,b,Q_ONE);if(robot){h=held_by_robot(m,b,at_rest());}else{h=held(m,bones(1050,1000),1000,b,at_rest());}h.right=i==0;h.roll=deg_(90);h.side=qn(13,100);if(i==1){h.side=-h.side;}r.hands.push(h);}}return r;}
+// Practice: lets the ball go again and again, without kicking, until it is where the boot will come and lies as it should. The best drop is the one kept.
+export struct Punter { bool robot;Kick k;Drop d;Drop best;int least;int tries;int off_by;int tipped;
+    // nth: 0 is as practised; in the others the ball sits up to 6 mm and two degrees out in the hands.
+    Kicker once(int nth){Drop d=self.best;if(nth>0){d=new Drop{at_:v_add(d.at_,p3((nth*5%7-3)*mm_(20),(nth*3%7-3)*mm_(20),0)),nose:d.nose+(nth*7%5-2)*16,ms:d.ms,grip:d.grip};}return kicker_(self.robot,self.k,true,d);}
+    void until_true(int most){P3 meet=meeting(kicker_(self.robot,self.k,false,self.d));while(self.tries<most&&self.least>70){Kicker r=kicker_(self.robot,self.k,true,self.d);while(r.t<STROKE){r.tick();}P3 e=v_sub(v_add(r.leg.base,meet),r.met_at);self.off_by=v_len(e);self.tipped=self.k.nose*16-r.met_nose;self.tries+=1;
+            // A millimetre out counts as much as a quarter of a degree.
+            int bad=q_to(self.off_by,4000)+m_abs(self.tipped);if(bad<self.least){self.least=bad;self.best=self.d;}
+            P3 at=v_on(self.d.at_,e,qn(7,10));self.d=new Drop{at_:p3(q_clamp(at.x,qn(30,100),qn(55,100)),q_clamp(at.y,-qn(15,100),qn(15,100)),0),nose:self.d.nose+self.tipped*6/10,ms:self.d.ms,grip:self.d.grip};}}
+}
+export Punter punter(bool robot,Kick k){Drop d=first_drop(robot,k);return new Punter{robot:robot,k:k,d:d,best:d,least:1000000,tries:0,off_by:0,tipped:0};}

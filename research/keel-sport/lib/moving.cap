@@ -33,39 +33,56 @@ export Mover? mover(Tainted t){Reader r=reader_of(t);if(r.next(4)!=0x314D464B){r
     m.strays=r.next(2);husk_in(r,m.body);m.swell=swell_in_(r,many,m.body.col.len());if(r.bad||r.at_!=t.len()||m.body.col.len()<3){return none;}return m;}
 // Where a ball is, mm, and which way its long axis lies, of 16384.
 export struct Flying { P3 at_;P3 along;bool shown; }
+// Where a kicked ball is, ms after it leaves the boot. lies: how upright it lay there, of 16384.
+Flying along_flight_(Pass p,P3 from,P3 to,int lies,int ms){
+        // Along the flight: what the path has gone, of all it has to go, taken from the boot to the hands.
+        List<P3> l=p.path;int i=m_min(ms/10,l.len()-1);int k=m_min(i+1,l.len()-1);int f=ms%10;P3 q=p3(l[i].x+(l[k].x-l[i].x)*f/10,l[i].y+(l[k].y-l[i].y)*f/10,0);int all_=m_max(l[l.len()-1].x,1);P3 at_=p3(from.x+(to.x-from.x)*q.x/all_,q.y,from.z+(to.z-from.z)*q.x/all_);
+        // End over end, in the plane it flies in, from the way it lay on the boot.
+        int far=m_max(m_len(p3(to.x-from.x,0,to.z-from.z)),1);int up=lies;int on=m_isqrt(m_max(16384*16384-up*up,0));int c=m_cos((ms*SPIN*4096/1000)&4095);int s=m_sin((ms*SPIN*4096/1000)&4095);int y=(up*c+on*s)/16384;int x=(on*c-up*s)/16384;
+        return new Flying{at_:at_,along:p3((to.x-from.x)*x/far,y,(to.z-from.z)*x/far),shown:true};}
 export struct Kicked { Mover a;Mover b;Pass p;P3 from;P3 to;
     Flying held_(Mover m,int ms){int i=m.moment(ms);return new Flying{at_:m.out_there(m.ball[i]),along:m.way_there(m.along[i]),shown:m.shown[i]};}
     Flying ball_at(int ms){if(ms<=0){return self.held_(self.a,ms);}if(ms>=self.b.met){return self.held_(self.b,ms);}
-        // Along the flight: what the path has gone, of all it has to go, taken from the boot to the hands.
-        List<P3> l=self.p.path;int i=m_min(ms/10,l.len()-1);int k=m_min(i+1,l.len()-1);int f=ms%10;P3 q=p3(l[i].x+(l[k].x-l[i].x)*f/10,l[i].y+(l[k].y-l[i].y)*f/10,0);int all_=m_max(l[l.len()-1].x,1);P3 at_=p3(self.from.x+(self.to.x-self.from.x)*q.x/all_,q.y,self.from.z+(self.to.z-self.from.z)*q.x/all_);
-        // End over end, in the plane it flies in, from the way it lay on the boot.
-        P3 w=self.a.along[self.a.before];int far=m_max(m_len(p3(self.to.x-self.from.x,0,self.to.z-self.from.z)),1);int up=w.y;int on=m_isqrt(m_max(16384*16384-up*up,0));int c=m_cos((ms*SPIN*4096/1000)&4095);int s=m_sin((ms*SPIN*4096/1000)&4095);int y=(up*c+on*s)/16384;int x=(on*c-up*s)/16384;
-        return new Flying{at_:at_,along:p3((self.to.x-self.from.x)*x/far,y,(self.to.z-self.from.z)*x/far),shown:true};}
+        return along_flight_(self.p,self.from,self.to,self.a.along[self.a.before].y,ms);}
 }
 export Kicked kicked(Mover a,Mover b,int x,int z,int turn,int far){
     a.x=x;a.z=z;a.turn=turn&4095;a.met=0;P3 from=a.out_there(a.ball[a.before]);P3 way=a.way_there(p3(0,0,16384));b.turn=(turn+2048)&4095;b.x=0;b.z=0;P3 hands=b.out_there(b.ball[b.before]);P3 to=p3(from.x+way.x*far/16384,hands.y,from.z+way.z*far/16384);b.x=to.x-hands.x;b.z=to.z-hands.z;
     Pass p=pass(size_four(),far,from.y,hands.y,44);b.met=p.time*10;return new Kicked{a:a,b:b,p:p,from:from,to:to};}
 // ---- several at once, and a ball that goes from one to another
 //
-//   Play y=play();  y.joins(mover,x,z,turn,met,from_);  ...  y.ball_at(ms)  y.jumps()
+//   Play y=play();  y.joins(mover,x,z,turn,met,from_);  ...  y.marks(mover,far);  ...  y.ball_at(ms)  y.jumps()
 //
 // Each is where they are put, and does what they do so that the moment that matters to them is at `met`. The ball is where the last of them to have it says, from `from_` on: in an umpire's hands, then over two rucks
 // as they had it, then in a rover's hands. Two files never agree to the millimetre about where it changes hands, so in between it is led from where the one lets it go to where the other takes it.
 export const int NEVER_HAS_IT=99999;
-export struct Play { List<Mover> l;List<int> has;
-    void joins(Mover m,int x,int z,int turn,int met,int from_){m.x=x;m.z=z;m.turn=turn&4095;m.met=met;self.l.push(m);self.has.push(from_);}
+// The way a ball goes all through a stretch of a match, from research/keel-athletes/football/game/cast; its first moment is at `met`.
+export struct Path_ { List<P3> at_;List<P3> along;List<bool> shown;int step;int x;int z;int met;
+    Flying when(int ms){int t=m_clamp(ms-self.met,0,(self.at_.len()-1)*self.step);int i=m_min(t/self.step,self.at_.len()-1);int k=m_min(i+1,self.at_.len()-1);int f=t%self.step;P3 a=self.at_[i];P3 c=self.at_[k];int s=self.step;return new Flying{at_:p3(self.x+a.x+(c.x-a.x)*f/s,a.y+(c.y-a.y)*f/s,self.z+a.z+(c.z-a.z)*f/s),along:self.along[i],shown:self.shown[i]};}
+}
+export Path_? ball_path(Tainted t){Reader r=reader_of(t);if(r.next(4)!=0x3142464B){return none;}int many=r.next(2);int step=r.next(2);if(many<1||step<1){return none;}Path_ p=new Path_{at_:new List<P3>(),along:new List<P3>(),shown:new List<bool>(),step:step,x:0,z:0,met:0};
+    for(int i=0;i<many;i+=1){p.shown.push(r.next(1)==1);P3 a=r.place();p.at_.push(p3(a.x/FIGURE_FINE,a.y/FIGURE_FINE,a.z/FIGURE_FINE));int x=r.next(4)-2147483648;int y=r.next(4)-2147483648;int z=r.next(4)-2147483648;p.along.push(p3(x/64,y/64,z/64));if(r.bad){return none;}}if(r.at_!=t.len()){return none;}return p;}
+// `marks` has somebody mark what the last of them to have the ball kicks, `far` mm away: she faces the kick, and is timed and placed as `kicked` does it. The kick is when the ball goes out of sight in the kicker's file.
+export struct Play { Path_ path;List<Mover> l;List<int> has;List<int> kick;List<Pass> flight;          // kick: when the ball that each marks was kicked, or NEVER_HAS_IT; flight: its way there, one for each kick, in turn
+    bool marks(Mover b,int far){int k=-1;for(int i=0;i<self.l.len();i+=1){if(self.has[i]!=NEVER_HAS_IT&&(k<0||self.has[i]>=self.has[k])){k=i;}}if(k<0){return false;}Mover a=self.l[k];int last=a.many-1;while(last>=0&&!a.shown[last]){last-=1;}if(last<=a.before||last==a.many-1){return false;}
+        int at_=a.met+(last-a.before)*a.step;P3 from=a.out_there(a.ball[last]);P3 way=a.way_there(p3(0,0,16384));b.x=0;b.z=0;b.turn=(a.turn+2048)&4095;P3 hands=b.out_there(b.ball[b.before]);b.x=from.x+way.x*far/16384-hands.x;b.z=from.z+way.z*far/16384-hands.z;Pass p=pass(size_four(),far,from.y,hands.y,44);b.met=at_+p.time*10;
+        self.l.push(b);self.has.push(b.met);self.kick.push(at_);self.flight.push(p);return true;}
+    void joins(Mover m,int x,int z,int turn,int met,int from_){m.x=x;m.z=z;m.turn=turn&4095;m.met=met;self.l.push(m);self.has.push(from_);self.kick.push(NEVER_HAS_IT);}
     // Which of them has the ball, or -1; and who has it next.
     int holder(int ms){int w=-1;for(int i=0;i<self.l.len();i+=1){if(self.has[i]!=NEVER_HAS_IT&&self.has[i]<=ms&&(w<0||self.has[i]>=self.has[w])){w=i;}}return w;}
     int next_(int ms){int w=-1;for(int i=0;i<self.l.len();i+=1){if(self.has[i]!=NEVER_HAS_IT&&self.has[i]>ms&&(w<0||self.has[i]<self.has[w])){w=i;}}return w;}
     Flying by_(int i,int ms){Mover m=self.l[i];int k=m.moment(ms);return new Flying{at_:m.out_there(m.ball[k]),along:m.way_there(m.along[k]),shown:m.shown[k]};}
     P3 apart_(int a,int b,int ms){P3 p=self.by_(a,ms).at_;P3 q=self.by_(b,ms).at_;return p3(p.x-q.x,p.y-q.y,p.z-q.z);}
-    Flying ball_at(int ms){int w=self.holder(ms);if(w<0){w=self.next_(ms);if(w<0){return new Flying{at_:p3(0,0,0),along:p3(0,16384,0),shown:false};}return self.by_(w,ms);}
-        Flying f=self.by_(w,ms);int before=self.holder(self.has[w]-1);int after=self.next_(ms);if(before<0||after<0){return f;}
+    // A ball that has a file of its own: where it is, whoever has it.
+    void follows(Path_ q,int x,int z,int met){q.x=x;q.z=z;q.met=met;self.path=q;}
+    Flying ball_at(int ms){if(self.path.at_.len()>0){return self.path.when(ms);}int w=self.holder(ms);if(w<0){w=self.next_(ms);if(w<0){return new Flying{at_:p3(0,0,0),along:p3(0,16384,0),shown:false};}return self.by_(w,ms);}
+        Flying f=self.by_(w,ms);int before=self.holder(self.has[w]-1);int after=self.next_(ms);bool kicks=after>=0&&self.kick[after]!=NEVER_HAS_IT;if(kicks&&ms>=self.kick[after]){int nth=0;for(int i=0;i<after;i+=1){if(self.kick[i]!=NEVER_HAS_IT){nth+=1;}}return self.in_flight_(w,after,self.flight[nth],ms);}
+        if(before<0||after<0||self.kick[w]!=NEVER_HAS_IT){return f;}if(kicks){int t0=self.has[w];int all_=m_max(self.kick[after]-t0,1);int t=ms-t0;P3 a=self.apart_(before,w,t0);f.at_=p3(f.at_.x+a.x*(all_-t)/all_,f.at_.y+a.y*(all_-t)/all_,f.at_.z+a.z*(all_-t)/all_);return f;}
         int t0=self.has[w];int all_=self.has[after]-t0;int t=ms-t0;P3 a=self.apart_(before,w,t0);P3 c=self.apart_(after,w,self.has[after]);f.at_=p3(f.at_.x+(a.x*(all_-t)+c.x*t)/all_,f.at_.y+(a.y*(all_-t)+c.y*t)/all_,f.at_.z+(a.z*(all_-t)+c.z*t)/all_);return f;}
+    Flying in_flight_(int a,int b,Pass p,int ms){int at_=self.kick[b];return along_flight_(p,self.by_(a,at_).at_,self.by_(b,self.has[b]).at_,self.by_(a,at_).along.y,ms-at_);}
     // The most that any two of them disagree by when it changes hands, mm.
-    int jumps(){int most=0;for(int i=0;i<self.l.len();i+=1){if(self.has[i]==NEVER_HAS_IT){continue;}int before=self.holder(self.has[i]-1);if(before>=0){most=m_max(most,m_len(self.apart_(before,i,self.has[i])));}}return most;}
+    int jumps(){int most=0;for(int i=0;i<self.l.len();i+=1){if(self.has[i]==NEVER_HAS_IT||self.kick[i]!=NEVER_HAS_IT){continue;}int before=self.holder(self.has[i]-1);if(before>=0){most=m_max(most,m_len(self.apart_(before,i,self.has[i])));}}return most;}
 }
-export Play play(){return new Play{l:new List<Mover>(),has:new List<int>()};}
+export Play play(){return new Play{path:new Path_{at_:new List<P3>(),along:new List<P3>(),shown:new List<bool>(),step:40,x:0,z:0,met:0},l:new List<Mover>(),has:new List<int>(),kick:new List<int>(),flight:new List<Pass>()};}
 // The ball lying along a way, 1/16 mm.
 export Scene ball_along(P3 way,int rgb){Scene b=football(690,530,rgb);P3 y=p_unit(way);P3 x=p_unit(p_cross(y,p3(3000,9000,13000)));P3 z=p_cross(x,y);z=p_unit(z);List<int> a=b.pos;List<int> n=b.nor;
     for(int k=0;k<2;k+=1){for(int i=0;i+2<a.len();i+=3){int p=a[i];int q=a[i+1];int r=a[i+2];a[i]=(x.x*p+y.x*q+z.x*r)/16384;a[i+1]=(x.y*p+y.y*q+z.y*r)/16384;a[i+2]=(x.z*p+y.z*q+z.z*r)/16384;}a=n;}box_of(b);return b;}

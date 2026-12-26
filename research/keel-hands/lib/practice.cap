@@ -1,0 +1,51 @@
+// Keel hands: practice. The hands play a piece, notice what went wrong with each note, and play it again.
+//
+//   Lesson l=lesson(p);  then, with a fresh pianist each time:  taught(p,l);  p.run(...);  learn(p,l,round);
+//
+// It is practised in passages of a second and a half, one in three at a time, and a change is kept only if its passage, and the one that
+// follows it, went better. Nothing but the wish changes: where a finger is aimed, how far it is meant to press, how soon it is told, how
+// clear of the keys it is kept, how long it holds. The same muscles carry it out. The corrections are iterative learning control (Arimoto and
+// others, 1984); trying them a passage at a time and going back when they fail is plain hill climbing.
+export const int FACTS=5;                         // for each note: aim, depth, how much sooner, clearance, how much shorter
+const int PASSAGE_=1500;const int SAW=7;          // for each note, what was seen the last time it was played the way we now play it: fault, off, hit, late, brushed before, brushed after, cut short
+export struct Lesson { List<int> n;List<int> good;List<int> saw; }          // what to do now; what has worked best; what happened then
+export Lesson lesson(Pianist p){int c=0;for(int s=0;s<p.parts.len();s+=1){c+=p.parts[s].n.len();}return new Lesson{n:new List<int>(c*FACTS,0),good:new List<int>(c*FACTS,0),saw:new List<int>()};}
+export Lesson lesson_of(string s){List<int> n=signed_(s);List<int> g=new List<int>();for(int i=0;i<n.len();i+=1){g.push(n[i]);}return new Lesson{n:n,good:g,saw:new List<int>()};}
+// Numbers with a space between them, some below nought.
+export List<int> signed_(string s){List<int> l=new List<int>();int n=0;bool minus=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==32){if(minus){n=-n;}l.push(n);n=0;minus=false;}else if(c==45){minus=true;}else{n=n*10+c-48;}}return l;}
+export string written_(Lesson l){string s="";for(int i=0;i<l.good.len();i+=1){if(i>0){s=s+" ";}s=s+$"{l.good[i]}";}return s;}
+export void taught(Pianist p,Lesson l){int o=0;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){if(o+FACTS>l.n.len()){return;}Note_ a=n[i];a.aim=l.n[o];a.deep=l.n[o+1];a.ahead+=l.n[o+2];a.hover=l.n[o+3];a.long_=m_max(a.long_-l.n[o+4],90);o+=FACTS;}}}
+// What was seen of every note, in the order of the lesson.
+List<int> noticed_(Pianist p){List<int> l=new List<int>();for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;int c=n.len();List<int> on_way=new List<int>(c,0);List<int> leaving=new List<int>(c,0);
+        for(int b=0;b<p.blows.len();b+=1){Blow w=p.blows[b];if(w.meant||w.side!=s){continue;}int best=-1;int near=400;bool after=false;
+            for(int i=0;i<c;i+=1){if(n[i].finger!=w.finger){continue;}int before=n[i].at_-w.at_;int since=w.at_-n[i].at_-n[i].long_;if(before> -20&&before<near){near=before;best=i;after=false;}if(since> -80&&m_abs(since)<near){near=m_abs(since);best=i;after=true;}}
+            if(best<0){continue;}if(after){leaving[best]=leaving[best]+1;}else{on_way[best]=on_way[best]+1;}}
+        for(int i=0;i<c;i+=1){Note_ a=n[i];int cut=0;int late=0;int bad=(on_way[i]+leaving[i])*450;
+            if(a.done){late=a.heard-a.at_;for(int k=0;k<p.presses.len();k+=1){Press_ q=p.presses[k];if(q.midi==a.midi&&m_abs(q.from-a.heard)<60){int end=q.to;if(end<=0){end=a.at_+a.written;}cut=m_max(a.at_+a.written-end,0);}}
+                bad+=m_abs(late)*2+cut/4;if(a.want>0){bad+=m_abs(a.want-a.hit)/2;}}
+            else if(!a.quiet){bad+=1000;if(a.want>=TUNE_){bad+=600;}}
+            l.push(bad);l.push(a.off_);l.push(a.hit);if(a.done||a.quiet){l.push(late);}else{l.push(999);}l.push(on_way[i]);l.push(leaving[i]);l.push(cut);}}return l;}
+// Judge the round just played, keep what helped, and propose the next. Give it the same lesson each time and the number of the round.
+export void learn(Pianist p,Lesson l,int round){List<int> now=noticed_(p);List<int> when=new List<int>();int last=0;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){int w=n[i].at_/PASSAGE_;when.push(w);last=m_max(last,w);}}
+    if(l.saw.len()==0){l.saw=now;}
+    else{List<int> was=new List<int>(last+3,0);List<int> is_=new List<int>(last+3,0);for(int k=0;k<when.len();k+=1){was[when[k]]=was[when[k]]+l.saw[k*SAW];is_[when[k]]=is_[when[k]]+now[k*SAW];}
+        for(int k=0;k<when.len();k+=1){int w=when[k];int lead=w;if(w%3==round%3+1||(round%3==2&&w%3==0)){lead=w-1;}bool better=lead<0||(lead%3!=round%3)||is_[lead]+is_[lead+1]<=was[lead]+was[lead+1];
+            if(better){for(int j=0;j<SAW;j+=1){l.saw[k*SAW+j]=now[k*SAW+j];}for(int j=0;j<FACTS;j+=1){l.good[k*FACTS+j]=l.n[k*FACTS+j];}}
+            else{for(int j=0;j<FACTS;j+=1){l.n[k*FACTS+j]=l.good[k*FACTS+j];}}}}
+    int chance=round*7919+13;int o=0;
+    for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){int k=o+i;if(n[i].quiet||when[k]%3!=(round+1)%3){continue;}int f=k*FACTS;int v=k*SAW;
+            chance=(chance*1103515+12345)%2147483647;int dice=chance/64;int keen=20+(dice/32)%70;
+            if(dice%2==0&&m_abs(l.saw[v+1])>12){l.n[f]=m_clamp(l.n[f]-m_clamp(l.saw[v+1],-90,90)*keen/160,-150,150);}
+            if(l.saw[v+3]==999){l.n[f+1]=m_clamp(l.n[f+1]+keen*3,-260,1100);l.n[f+2]=m_clamp(l.n[f+2]+keen/8,-40,90);}
+            else{if((dice/2)%2==0){l.n[f+2]=m_clamp(l.n[f+2]+l.saw[v+3]*keen/140,-40,90);}if((dice/4)%2==0&&n[i].want>0){l.n[f+1]=m_clamp(l.n[f+1]+(n[i].want-l.saw[v+2])*keen/110,-260,1100);}}
+            if(l.saw[v+4]>0&&(dice/8)%2==0){l.n[f+3]=m_clamp(l.n[f+3]+keen*2,0,700);}
+            if(l.saw[v+5]>0){l.n[f+4]=m_clamp(l.n[f+4]+keen/2,-n[i].written/2,n[i].written/3);}else if(l.saw[v+6]>40&&(dice/16)%2==0){l.n[f+4]=m_clamp(l.n[f+4]-l.saw[v+6]*keen/160,-n[i].written/2,n[i].written/3);}}
+        o+=n.len();}}
+// How well it went, for telling one attempt from another: notes, wrong notes, evenness of touch and of time.
+export int marks(Pianist p){int m=p.struck*100-p.wrong*45;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){if(!n[i].done){if(n[i].want>=TUNE_){m-=100;}continue;}m-=m_abs(n[i].heard-n[i].at_)/2;if(n[i].want>0){m-=m_abs(n[i].want-n[i].hit)/6;}}}return m;}
+export const int TUNE_=280;
+// The top line sings, the bass supports it, and what is between keeps out of the way.
+export void voiced(Pianist p){for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){bool outer=true;for(int j=0;j<n.len();j+=1){if(n[j].at_==n[i].at_&&((s==1&&n[j].midi>n[i].midi)||(s==0&&n[j].midi<n[i].midi))){outer=false;}}n[i].want=185;if(outer){n[i].want=TUNE_;if(s==0){n[i].want=215;}}}}}
+// What programs/practise found for the Etude at a crotchet = 44, and a pianist who has learnt it. At another speed nothing has been learnt.
+const string LEARNT_44="-150 0 15 0 0 -16 0 -40 0 0 0 0 0 0 0 -150 0 18 0 0 -70 0 -40 0 0 -57 0 0 0 0 -16 0 -40 110 0 -150 0 17 0 0 -10 0 -40 0 0 0 0 3 0 0 0 0 -40 0 0 -78 0 10 0 0 2 0 -40 0 50 -150 0 14 0 0 -12 0 -40 110 0 -150 0 16 0 0 -9 0 -40 0 0 0 0 -19 110 0 -33 0 -7 0 0 0 0 -17 0 0 -150 150 24 0 0 -83 0 -30 0 0 -97 0 -1 0 0 7 0 -17 0 0 0 150 21 0 0 0 0 -25 0 0 -94 0 3 0 0 7 0 -16 0 0 -150 150 25 0 0 -87 150 -32 0 0 0 0 -7 0 0 15 0 -19 0 0 44 0 14 0 0 0 0 -15 0 0 0 0 -12 0 0 0 0 -24 0 0 21 0 14 0 0 19 0 -18 0 0 0 0 -17 0 0 13 0 -22 0 0 0 0 17 0 0 0 0 -18 0 0 0 0 -18 0 0 6 0 -21 0 0 22 0 16 0 0 25 0 -18 0 0 0 0 -17 0 0 9 0 -21 0 75 50 0 -17 0 0 -104 0 -11 0 0 0 0 -19 0 0 -150 150 22 0 0 -65 0 -29 0 0 -82 0 8 0 0 0 0 -12 0 0 0 150 19 0 0 0 0 -26 0 0 -86 0 2 0 0 0 0 -19 0 0 -150 150 19 0 0 -70 0 -29 0 0 0 0 1 0 0 -37 0 -18 0 0 37 0 9 0 0 21 0 -20 0 0 0 0 -19 0 0 0 0 -25 0 0 27 0 13 0 0 27 0 -18 0 0 0 0 -20 0 0 12 0 -23 0 0 0 0 18 0 0 0 0 -19 0 0 0 0 -19 0 0 12 0 -23 0 0 45 0 12 0 0 0 0 -19 0 0 0 0 -19 0 0 14 0 -22 0 0 72 0 -20 0 0 -71 0 -3 0 0 0 0 -21 0 0 -150 150 30 0 0 -83 150 -30 0 0 -59 0 4 0 0 0 0 -20 0 0 0 150 27 0 0 0 0 -25 0 0 -49 0 13 0 0 0 0 -19 0 0 -150 150 33 0 0 -85 0 -28 0 0 0 0 3 0 0 7 0 -23 0 0 37 0 14 0 0 -46 0 7 0 0 -14 0 -21 0 0 0 0 -23 0 0 40 0 10 0 0 -7 0 -22 0 0 0 0 -22 0 0 0 0 -22 0 0 0 0 4 0 0 0 0 -23 0 0 0 0 -22 0 0 0 0 -23 0 0 42 0 5 0 0 0 0 -21 0 0 0 0 -22 0 0 0 0 -22 0 50 79 0 -21 0 0 -22 0 -20 0 0 0 0 -22 0 0 16 0 14 0 0 -39 0 -25 0 0 -35 0 -17 0 0 0 0 -22 0 0 0 0 27 0 0 0 0 -22 0 0 -28 0 -15 0 0 25 0 -23 0 117 19 0 23 0 0 -67 0 -25 0 0 0 0 -18 0 0 0 0 -22 0 0 44 0 16 0 0 18 0 -15 0 0 0 0 -17 0 0 0 0 -23 0 0 31 0 20 0 0 0 0 -20 0 0 0 0 -18 0 0 0 0 -22 0 0 0 0 19 0 0 0 0 -19 0 0 0 0 -19 0 0 0 0 -22 0 0 33 0 13 0 0 0 0 -18 0 0 0 0 -19 0 0 8 0 -21 0 0";
+export Pianist practised(int tempo,int bars,int strength){Pianist p=pianist(tempo,bars,strength);if(tempo==44&&bars==8){taught(p,lesson_of(LEARNT_44));}return p;}

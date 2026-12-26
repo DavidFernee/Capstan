@@ -52,4 +52,6 @@ Papers marked "(not read in full)" were read as an abstract, or as a summary of 
 - Injury, pain, heat and illness are not here. Keel's medical model is separate and stays so.
 - Throwing and hitting were set on grown professional men, so untrained people are the least certain.
 
-`check.sh` one folder up runs all of the checks.
+Running goes at the athlete's own speed: `does` with the running movement builds the steps for that speed, so a tired or slower athlete takes different steps and not the same ones played slowly.
+
+[`MOVES.md`](MOVES.md) is the one list of every move, what it was checked against and what is still by eye. `check.sh` one folder up runs all of the checks.

@@ -5,11 +5,27 @@ NEEDED=""; for f in $PICTURES; do case "$f" in */seats.cap|*/tables.cap|*/storag
 HANDS=""; for f in bones sinews living will skin worn; do HANDS="$HANDS research/keel-hands/lib/$f.cap"; done      # the hand every body wears
 BODY="$NEEDED $HANDS $N/lib/build.cap $N/lib/rig.cap $N/lib/thews.cap $N/lib/neck.cap $N/lib/clay.cap $N/lib/flesh.cap $N/lib/palms.cap $N/lib/touch.cap $VISAGE $N/lib/head.cap"
 W=research/keel-hair; HAIR="research/keel-cloth/lib/weather.cap $W/lib/fibre.cap $W/lib/curl.cap $W/lib/weathered.cap $W/lib/rod.cap $W/lib/solid.cap $W/lib/skull.cap $W/onto/any_head.cap $W/lib/style.cap $W/lib/beard.cap $W/lib/groom.cap $W/lib/catalogue.cap $W/onto/athlete.cap $W/onto/picker.cap"      # what its own sources.sh calls ONTO
-PHOTO="$BODY $N/lib/camera.cap $N/lib/paints.cap $N/lib/hide.cap $N/lib/belly.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/tape.cap $N/lib/easel.cap $N/lib/outline.cap $N/holding/holding.cap $N/holding/three.cap $N/lib/sports.cap $N/lib/scenes.cap $N/lib/matches.cap $N/lib/anyone.cap"
+PHOTO="$BODY $N/lib/camera.cap $N/lib/paints.cap $N/lib/hide.cap $N/lib/belly.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/gait.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/tape.cap $N/lib/outline.cap $N/holding/holding.cap $N/holding/three.cap $N/lib/sports.cap $N/lib/scenes.cap $N/lib/anyone.cap $N/lib/likeness.cap"
+# The compiler takes a program of a certain size and no more, and everything above is close to it. So a program with more of its own leaves out what it does not use:
+#   $(without "likeness feeling")        $PHOTO, but for those files
+leaving() { gone_=" $1 "; shift; kept_=""; for f in "$@"; do case "$gone_" in *" $(basename "$f" .cap) "*) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+without() { leaving "$1" $PHOTO; }
+#   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
+bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap) ;; */darkroom.cap) kept_="$kept_ $N/lib/aside.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
+EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
+MATCHES="$(bare $(without "likeness feeling tape outline anyone touch crowd")) $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/roles.cap"                                # what training does to somebody, and what they can then do: after $PHOTO or $LEAN_
+TRAINED="$(bare $(without "outline scenes anyone likeness crowd feeling tape oval touch png")) $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 # People alone, for the largest programs: no furniture and no materials, which with hair and hands take a match past the compiler's limit on size.
-LEAN_=""; for f in $PHOTO; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap) ;; */darkroom.cap) LEAN_="$LEAN_ $N/lib/aside.cap";; *) LEAN_="$LEAN_ $f";; esac; done
+LEAN_="$(bare $(without "likeness feeling tape outline"))"
 # Keel football's match: its sides, and players written out for a stadium.
-MATCH_="$LEAN_ $TRAINING $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/squad.cap $N/football/match/footing.cap"
-MOVER_="$MATCH_ $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
-CROWD="$N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
+MATCH_="$(leaving "png touch crowd anyone" $LEAN_) $TRAINING $N/lib/sender.cap $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/side.cap $N/football/match/squad.cap $N/football/match/footing.cap"
+MOVER_="$MATCH_ $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/sent.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
+GAME_="$N/training/temper.cap $N/football/game/game.cap"                 # a whole match thought out: after $MATCH_
+ROAM_="$GAME_ $N/football/game/gait.cap $N/football/game/roam.cap"       # and played by lifelike people: after $MOVER_
+# The same with nobody drawn: hair, faces, clothes and pictures left out, to think a match out and work out how everybody in it moves. In place of $MOVER_ and $ROAM_.
+ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "flesh neck palms ear visage folk head hide belly tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne scenes apart sent bundle squad carry" $MOVER_ $ROAM_)"
+# One player who has been told what to do, dressed: the other half of that.
+DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
+CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
