@@ -16,7 +16,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/wardrobe.cap` | Patterns, made to measure: tops, trousers and shorts, skirts, dresses, scarves, beanies |
 | `lib/fabrics.cap` | What jersey, knitting, fleece, denim, cord, flannel, prints, quilting, wool and drill look like |
 | `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather |
-| `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file |
+| `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file. Its corners are taken away by `lib/ease.cap` in keel-athletes, which tears no cloth and keeps the edges of stripes |
 | `lib/beneath.cap` | Which skin a garment hides, so that it can be left out and never come through as somebody moves. Needs nothing else here |
 | `lib/unpacked.cap` | Reads that file. Needs nothing else here, so a stadium's program can use it |
 | `programs/photo.cap` | Photographs of somebody in a shirt or jacket, once for each way of doing it up |

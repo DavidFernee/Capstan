@@ -1,0 +1,73 @@
+// Keel athletes: ease. Fewer corners for the same shape, taken where they are not missed: a flat back loses most of its, a fold, a collar, a nostril or the edge of a print hardly any.
+//
+//   Easing e=easing(pos,nor,ink,tag,tri);      1/32 mm, 1/16384, ten bits each of red, green and blue; tag: corners of one tag are never joined to those of another
+//   e.ease(tolerance,longest,most);            all that can go without moving anything by more than `tolerance`, 1/32 mm, or leaving a side longer than `longest`; it stops when `most` triangles are left
+//   e.even(passes);                            first, if its open edges are to be drawn smooth: they come out of a grid with steps in them
+//   e.loose=true;                             for what is seen from so far that holes may close and small things run together
+//   e.own                                      what is left, and `e.kept` whether a corner is still used. `ease` moves and changes no corner, so whatever else a corner carries stays true of it.
+//
+// Corners in one place go together whatever way each is turned, for a seam or a hem has several there, and each triangle keeps the one that suits it. A place is drawn along a side into its neighbour, over and over, the cheapest first. What it costs is how far the neighbour lies from the planes of
+// all the triangles that ever met there (Garland and Heckbert, Surface Simplification Using Quadric Error Metrics, 1997), and something for a change of colour or of the way the cloth faces. It is refused where a triangle
+// would turn over, where the cloth would be knotted or a hole closed, and at an edge unless it runs along the edge. So nothing tears, which gathering corners by the cube they are in does wherever two folds share a cube.
+export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;List<int> tri;List<int> own;List<bool> kept;List<int> next;List<int> form;bool loose;      // tri: places, each named by the first corner in it; next: from a corner to another in the same place
+    void ease(int tolerance,int longest,int most){int n=self.tag.len();if(self.form.len()==0){self.form=quadrics_(self);}List<int> q=self.form;List<int> mark=new List<int>(n,0);int stamp=0;
+        for(int pass=1;pass<=PASSES_;pass+=1){int left_=self.tri.len()/3;if(left_<=most){break;}
+            // What is allowed rises from pass to pass, so that the cheap ones go first.
+            int part=m_min(pass*1000/(PASSES_*2/3),1000);int allow=tolerance*part/1000*tolerance*part/1000;
+            List<int> at_=new List<int>(n+1,0);for(int t=0;t<self.tri.len();t+=1){at_[self.tri[t]+1]=at_[self.tri[t]+1]+1;}for(int i=0;i<n;i+=1){at_[i+1]=at_[i+1]+at_[i];}List<int> put=new List<int>(n,0);List<int> fan=new List<int>(self.tri.len(),0);for(int t=0;t<self.tri.len();t+=1){int v=self.tri[t];fan[at_[v]+put[v]]=t/3;put[v]=put[v]+1;}
+            List<bool> rim=rims_(self.tri,at_,fan,n);List<bool> busy=new List<bool>(n,false);List<int> to=new List<int>(n,-1);int gone=0;
+            for(int j=0;j<n&&left_-gone>most;j+=1){if(busy[j]||at_[j+1]==at_[j]){continue;}
+                // The cheapest neighbour to go to.
+                int best=allow+1;int who=-1;for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;for(int e=0;e<3;e+=1){int i=self.tri[f+e];if(i==j||busy[i]||(rim[j]&&!rim[i]&&!self.loose)){continue;}int cost=self.costs_(q,j,i,longest);if(cost<best){best=cost;who=i;}}}
+                if(who<0){continue;}
+                stamp+=2;if(!self.may_(at_,fan,mark,stamp,busy,j,who,rim[j])){continue;}
+                to[j]=who;joined_to_(q,j,who,p3(self.pos[who*3]-self.pos[j*3],self.pos[who*3+1]-self.pos[j*3+1],self.pos[who*3+2]-self.pos[j*3+2]));
+                for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;bool goes=false;for(int e=0;e<3;e+=1){busy[self.tri[f+e]]=true;if(self.tri[f+e]==who){goes=true;}}if(goes){gone+=1;}}}
+            if(gone==0){if(part>=1000){break;}continue;}
+            List<int> more=new List<int>();List<int> mine=new List<int>();for(int t=0;t<self.tri.len();t+=3){int a=self.tri[t];int b=self.tri[t+1];int c=self.tri[t+2];if(to[a]>=0){a=to[a];}if(to[b]>=0){b=to[b];}if(to[c]>=0){c=to[c];}if(a==b||b==c||a==c){continue;}more.push(a);more.push(b);more.push(c);for(int e=0;e<3;e+=1){int o=self.own[t+e];if(to[self.tri[t+e]]>=0){o=self.like_(o,to[self.tri[t+e]]);}mine.push(o);}}self.tri=more;self.own=mine;}
+        self.count_();}
+    // Each corner on an open edge that has one neighbour on it either way goes half way to the middle of those two. pos is changed, for every corner in the place.
+    void even(int passes){int n=self.tag.len();Table_ sides=pairs_(self.tri.len()+16);for(int t=0;t<self.tri.len();t+=1){int a=self.tri[t];int b=self.tri[t-t%3+(t+1)%3];sides.put(m_min(a,b),m_max(a,b),m_max(sides.find(m_min(a,b),m_max(a,b)),0)+1);}
+        List<int> one=new List<int>(n,-1);List<int> two=new List<int>(n,-1);List<int> many=new List<int>(n,0);for(int t=0;t<self.tri.len();t+=1){int a=self.tri[t];int b=self.tri[t-t%3+(t+1)%3];if(sides.find(m_min(a,b),m_max(a,b))!=1){continue;}two[a]=b;one[b]=a;many[a]=many[a]+1;many[b]=many[b]+1;}
+        for(int pass=0;pass<passes;pass+=1){List<int> next=new List<int>();for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){int v=self.pos[i*3+c];if(many[i]==2&&one[i]>=0&&two[i]>=0){v=(v*2+self.pos[one[i]*3+c]+self.pos[two[i]*3+c])/4;}next.push(v);}}
+            for(int i=0;i<n;i+=1){if(many[i]!=2){continue;}int k=i;while(k>=0){for(int c=0;c<3;c+=1){self.pos[k*3+c]=next[i*3+c];}k=self.next[k];}}}}
+    int corners(){int n=0;for(int i=0;i<self.kept.len();i+=1){if(self.kept[i]){n+=1;}}return n;}
+    void count_(){self.kept=new List<bool>(self.tag.len(),false);for(int t=0;t<self.own.len();t+=1){self.kept[self.own[t]]=true;}}
+    // Which corner of the place that i names is most like corner c: of its tag, and turned its way. -1 if none is of its tag.
+    int like_(int c,int i){int best=-1;int most=-(1<<60);int k=i;while(k>=0){if(self.tag[k]==self.tag[c]){int d=self.nor[k*3]*self.nor[c*3]+self.nor[k*3+1]*self.nor[c*3+1]+self.nor[k*3+2]*self.nor[c*3+2];if(d>most){most=d;best=k;}}k=self.next[k];}return best;}
+    // Squared distances, 1/32 mm, so that it can be held to a tolerance.
+    int costs_(List<int> q,int j,int i,int longest){P3 t=p3(self.pos[i*3]-self.pos[j*3],self.pos[i*3+1]-self.pos[j*3+1],self.pos[i*3+2]-self.pos[j*3+2]);int far=t.x*t.x+t.y*t.y+t.z*t.z;if(far>longest*longest){return 1<<60;}
+        int o=j*10;int planes=(q[o]*t.x*t.x+q[o+3]*t.y*t.y+q[o+5]*t.z*t.z+2*(q[o+1]*t.x*t.y+q[o+2]*t.x*t.z+q[o+4]*t.y*t.z)+2*(q[o+6]*t.x+q[o+7]*t.y+q[o+8]*t.z)+q[o+9])>>20;
+        // Every corner of the one place must have its like in the other.
+        int turned=0;int hue=0;int c=j;while(c>=0){int k=self.like_(c,i);if(k<0){return 1<<60;}turned=m_max(turned,16384-(self.nor[k*3]*self.nor[c*3]+self.nor[k*3+1]*self.nor[c*3+1]+self.nor[k*3+2]*self.nor[c*3+2])/16384);hue=m_max(hue,self.hue_(k,c));c=self.next[c];}
+        return m_max(planes,0)+far*m_clamp(turned,0,16384)/16384/TURNS_COST_+far*hue/1023*HUES_COST_;}
+    // How far two corners' colours are apart, of 1023; those of different tags are as far apart as can be.
+    int hue_(int a,int b){if(self.tag[a]!=self.tag[b]){return 1023;}int m=0;for(int e=0;e<30;e+=10){m=m_max(m,m_abs(((self.ink[a]>>e)&1023)-((self.ink[b]>>e)&1023)));}return m;}
+    bool may_(List<int> at_,List<int> fan,List<int> mark,int stamp,List<bool> busy,int j,int i,bool edge){
+        for(int a=at_[i];a<at_[i+1];a+=1){int f=fan[a]*3;for(int e=0;e<3;e+=1){mark[self.tri[f+e]]=stamp;}}int shared=0;int common=0;
+        for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;int p=self.tri[f];int q=self.tri[f+1];int r=self.tri[f+2];if(busy[p]||busy[q]||busy[r]){return false;}if(p==i||q==i||r==i){shared+=1;}
+            for(int e=0;e<3;e+=1){int v=self.tri[f+e];if(v!=i&&v!=j&&mark[v]==stamp){mark[v]=stamp+1;common+=1;}}
+            if(p==i||q==i||r==i){continue;}P3 was=self.faces_(p,q,r);if(p==j){p=i;}if(q==j){q=i;}if(r==j){r=i;}P3 is_=self.faces_(p,q,r);if((was.x>>10)*(is_.x>>10)+(was.y>>10)*(is_.y>>10)+(was.z>>10)*(is_.z>>10)<300000&&!self.loose){return false;}}
+        int due=2;if(edge){due=1;}return self.loose||(shared==due&&common==due);}
+    P3 faces_(int a,int b,int c){P3 u=p3((self.pos[b*3]-self.pos[a*3])*1024,(self.pos[b*3+1]-self.pos[a*3+1])*1024,(self.pos[b*3+2]-self.pos[a*3+2])*1024);P3 v=p3((self.pos[c*3]-self.pos[a*3])*1024,(self.pos[c*3+1]-self.pos[a*3+1])*1024,(self.pos[c*3+2]-self.pos[a*3+2])*1024);return one_long(across_both(u,v));}
+}
+export const int LINE_=90;                                // of 1023
+const int PASSES_=60;const int TURNS_COST_=6;const int HUES_COST_=2;
+export Easing easing(List<int> pos,List<int> nor,List<int> ink,List<int> tag,List<int> tri){
+    int n=tag.len();List<int> as_=new List<int>();List<int> next=new List<int>(n,-1);List<bool> used=new List<bool>(n,false);for(int t=0;t<tri.len();t+=1){used[tri[t]]=true;}Table_ here=pairs_(n+16);
+    for(int i=0;i<n;i+=1){if(!used[i]){as_.push(i);continue;}int a=(pos[i*3]+131072)*262144+pos[i*3+1]+131072;int b=pos[i*3+2]+131072;int first=here.find(a,b);if(first<0){here.put(a,b,i);as_.push(i);continue;}as_.push(first);next[i]=next[first];next[first]=i;}
+    List<int> l=new List<int>();List<int> own=new List<int>();for(int t=0;t+2<tri.len();t+=3){int a=as_[tri[t]];int b=as_[tri[t+1]];int c=as_[tri[t+2]];if(a!=b&&b!=c&&a!=c){l.push(a);l.push(b);l.push(c);for(int e=0;e<3;e+=1){own.push(tri[t+e]);}}}
+    return new Easing{pos:pos,nor:nor,ink:ink,tag:tag,tri:l,own:own,kept:new List<bool>(),next:next,form:new List<int>(),loose:false};}
+// For each corner the planes of its triangles as one quadratic form, about the corner itself so that the numbers stay small: six of the square part, 1/2^20, three of the straight and one over. An edge has a plane of its own that stands on it, or it would creep in.
+List<int> quadrics_(Easing s){int n=s.tag.len();List<int> q=new List<int>(n*10,0);Table_ sides=pairs_(s.tri.len()+16);for(int t=0;t<s.tri.len();t+=1){int a=s.tri[t];int b=s.tri[t-t%3+(t+1)%3];int lo=m_min(a,b);int hi=m_max(a,b);sides.put(lo,hi,m_max(sides.find(lo,hi),0)+1);}
+    for(int t=0;t<s.tri.len();t+=3){P3 m=s.faces_(s.tri[t],s.tri[t+1],s.tri[t+2]);for(int e=0;e<3;e+=1){one_plane_(q,s.tri[t+e],m,1);}
+        // So has a line where one colour stops and another starts.
+        for(int e=0;e<3;e+=1){int a=s.tri[t+e];int b=s.tri[t+(e+1)%3];int u=s.own[t+e];int v=s.own[t+(e+1)%3];int c=s.own[t+(e+2)%3];bool line=s.hue_(u,v)<LINE_&&m_min(s.hue_(u,c),s.hue_(v,c))>LINE_;if(!line&&sides.find(m_min(a,b),m_max(a,b))!=1){continue;}P3 d=one_long(p3((s.pos[b*3]-s.pos[a*3])*1024,(s.pos[b*3+1]-s.pos[a*3+1])*1024,(s.pos[b*3+2]-s.pos[a*3+2])*1024));P3 w=one_long(across_both(d,m));one_plane_(q,a,w,2);one_plane_(q,b,w,2);}}
+    return q;}
+void one_plane_(List<int> q,int v,P3 m,int w){int x=m.x>>10;int y=m.y>>10;int z=m.z>>10;int o=v*10;q[o]=q[o]+x*x*w;q[o+1]=q[o+1]+x*y*w;q[o+2]=q[o+2]+x*z*w;q[o+3]=q[o+3]+y*y*w;q[o+4]=q[o+4]+y*z*w;q[o+5]=q[o+5]+z*z*w;}
+// What j had is i's as well, seen from i, which is t away from it.
+void joined_to_(List<int> q,int j,int i,P3 t){int o=j*10;int u=i*10;int x=q[o]*t.x+q[o+1]*t.y+q[o+2]*t.z;int y=q[o+1]*t.x+q[o+3]*t.y+q[o+4]*t.z;int z=q[o+2]*t.x+q[o+4]*t.y+q[o+5]*t.z;for(int k=0;k<6;k+=1){q[u+k]=q[u+k]+q[o+k];}
+    q[u+6]=q[u+6]+q[o+6]+x;q[u+7]=q[u+7]+q[o+7]+y;q[u+8]=q[u+8]+q[o+8]+z;q[u+9]=q[u+9]+q[o+9]+2*(q[o+6]*t.x+q[o+7]*t.y+q[o+8]*t.z)+x*t.x+y*t.y+z*t.z;}
+// Which corners are on an edge: some neighbour is met only once going round.
+List<bool> rims_(List<int> tri,List<int> at_,List<int> fan,int n){List<bool> l=new List<bool>(n,false);List<int> many=new List<int>(n,0);for(int j=0;j<n;j+=1){for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;for(int e=0;e<3;e+=1){many[tri[f+e]]=many[tri[f+e]]+1;}}
+        for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;for(int e=0;e<3;e+=1){int v=tri[f+e];if(v!=j&&many[v]!=2){l[j]=true;}}}for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;for(int e=0;e<3;e+=1){many[tri[f+e]]=0;}}}return l;}
