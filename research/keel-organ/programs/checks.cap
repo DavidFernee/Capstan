@@ -4,17 +4,17 @@ bool say(string what,bool right){string o="WRONG";if(right){o="ok   ";}println($
 List<List<int>> places(){List<List<int>> four=new List<List<int>>();for(int k=0;k<4;k+=1){four.push(new List<int>());}return four;}
 int loudest(List<List<int>> four,int from,int to){int m=0;for(int k=0;k<4;k+=1){for(int i=from*48;i<to*48;i+=1){m=q_max(m,q_abs(four[k][i]));}}return m;}
 // The keys and the wind.
-int played(){int bad=0;Organ o=organ(st_pauls(),0,1);o.draw(1,true);List<List<int>> four=places();for(int ms=0;ms<900;ms+=1){if(ms==20){o.key(false,72,20);}if(ms==100){o.key(false,72,60);}if(ms==300){o.key(false,72,31);}if(ms==400){o.key(false,72,10);}o.run(four);}
+int played(){int bad=0;Organ o=organ(st_pauls_organ(),0,1);o.draw(1,true);List<List<int>> four=places();for(int ms=0;ms<900;ms+=1){if(ms==20){o.key(false,72,20);}if(ms==100){o.key(false,72,60);}if(ms==300){o.key(false,72,31);}if(ms==400){o.key(false,72,10);}o.run(four);}
     int first=0;for(int ms=0;ms<900&&first==0;ms+=1){if(loudest(four,ms,ms+1)>qn(1,100)){first=ms;}}int gone=0;for(int ms=899;ms>0&&gone==0;ms-=1){if(loudest(four,ms,ms+1)>qn(1,100)){gone=ms;}}
-    if(!say($"a key pressed 2 mm is silent; pressed 6 mm at 100 it is heard from {first}; let up to 3.1 mm it holds, and let go at 400 it is heard until {gone}",first>128&&first<170&&gone>425&&gone<520)){bad+=1;}
-    List<List<int>> whole=places();List<List<int>> one=places();List<List<int>> two=places();Organ a=organ(st_pauls(),0,1);Organ b=organ(st_pauls(),0,2);Organ c=organ(st_pauls(),1,2);
+    if(!say($"a key pressed 2 mm is silent; pressed 6 mm at 100 it is heard from {first}; let up to 3.1 mm it holds, and let go at 400 it is heard until {gone}",first>128&&first<170&&gone>425&&gone<540)){bad+=1;}
+    List<List<int>> whole=places();List<List<int>> one=places();List<List<int>> two=places();Organ a=organ(st_pauls_organ(),0,1);Organ b=organ(st_pauls_organ(),0,2);Organ c=organ(st_pauls_organ(),1,2);
     a.draw(1,true);b.draw(1,true);c.draw(1,true);a.draw(5,true);b.draw(5,true);c.draw(5,true);for(int ms=0;ms<250;ms+=1){if(ms==10){a.key(false,67,100);b.key(false,67,100);c.key(false,67,100);a.key(false,72,100);b.key(false,72,100);c.key(false,72,100);}a.run(whole);b.run(one);c.run(two);}
     bool same=true;for(int k=0;k<4;k+=1){for(int i=0;i<whole[k].len();i+=1){if(whole[k][i]!=one[k][i]+two[k][i]){same=false;}}}if(!say("two half organs add up to the whole one, number for number",same&&loudest(whole,150,250)>0)){bad+=1;}
-    Organ g=organ(st_pauls(),63,64);g.coupled=true;for(int i=0;i<g.plan.stops.len();i+=1){g.draw(i,true);}List<List<int>> rest=places();for(int ms=0;ms<1500;ms+=1){if(ms==100){g.key(true,38,100);g.key(false,50,100);g.key(false,57,100);g.key(false,62,100);g.key(false,66,100);}g.run(rest);}
+    Organ g=organ(st_pauls_organ(),63,64);g.coupled=true;for(int i=0;i<g.plan.stops.len();i+=1){g.draw(i,true);}List<List<int>> rest=places();for(int ms=0;ms<1500;ms+=1){if(ms==100){g.key(true,38,100);g.key(false,50,100);g.key(false,57,100);g.key(false,62,100);g.key(false,66,100);}g.run(rest);}
     int dips=1000-q_to(q_div(g.lowest,g.flues.kept),1000);int back=q_to(q_div(g.flues.chest,g.flues.kept),1000);if(!say($"a great chord dips the wind by {dips} thousandths, and in a second and a half it is back to {back}",dips>30&&dips<200&&back>985&&back<1010)){bad+=1;}
     return bad;}
-int main(){int bad=played();Plan p=st_pauls();int c=p.pitch_of(6000);int g=p.pitch_of(5700);
-    Plan q=st_petri();int fifth=q_div(q.pitch_of(6700),q.pitch_of(6000));if(!say($"St Petri's middle A is {q_to(q.pitch_of(6900),10)} tenths, and its fifth from C is {q_to(fifth,100000)}, narrower than a pure 150000",q_to(q.pitch_of(6900),10)==4625&&fifth<qn(14970,10000)&&fifth>qn(14950,10000))){bad+=1;}
+int main(){int bad=played();Plan p=st_pauls_organ();int c=p.pitch_of(6000);int g=p.pitch_of(5700);
+    Plan q=st_petri_organ();int fifth=q_div(q.pitch_of(6700),q.pitch_of(6000));if(!say($"St Petri's middle A is {q_to(q.pitch_of(6900),10)} tenths, and its fifth from C is {q_to(fifth,100000)}, narrower than a pure 150000",q_to(q.pitch_of(6900),10)==4625&&fifth<qn(14970,10000)&&fifth>qn(14950,10000))){bad+=1;}
     int silent=0;List<Plan> both=new List<Plan>();both.push(p);both.push(q);for(int i=0;i<2;i+=1){Plan one=both[i];for(int s=0;s<one.stops.len();s+=1){int high=one.high;if(one.stops[s].feet){high=one.feet_high;}for(int k=one.low;k<=high;k+=1){if(one.sounds(s,k).len()==0){silent+=1;}}}}if(!say("every key of every stop has a pipe",silent==0&&p.stops.len()==11&&q.stops.len()==14)){bad+=1;}
     // The pipe Lewis printed: 2 3/16 inches across, 267 1/2 a second.
     Voiced v=voiced(p.sounds(0,60)[0]);int rule=q_div(q_int(SOUND),2*c)-v.s.across*5/3;int out=q_div(v.long_-rule,rule);
@@ -37,5 +37,7 @@ int main(){int bad=played();Plan p=st_pauls();int c=p.pitch_of(6000);int g=p.pit
         for(int i=137;i<410;i+=1){int e=o_times(x[i],x[i])+o_times(y[i],y[i]);if(k==0){early+=e/256;}else{late+=e;}}}}                       // 400 to 1,200 a second
     int fell=q_mul(q_div(q_ln(q_div(early,late))+q_ln(q_int(256)),q_ln(q_int(10))),q_int(10));
     if(!say($"middling notes' echo falls {q_to(fell,10)} tenths of a decibel in 1.2 seconds; 3.6 seconds to fall 60 would be 200",fell>q_int(17)&&fell<q_int(24))){bad+=1;}
+    List<Both> in_=in_st_pauls(0);List<List<int>> four=places();for(int k2=0;k2<4;k2+=1){for(int i=0;i<4800;i+=1){four[k2].push(0);}}four[2][100]=Q_ONE*8;Both o=heard(four,in_);int wide=0;int most2=0;for(int i=0;i<in_[2].left.len();i+=1){wide=q_max(wide,q_abs(o.left[i+100]/8-in_[2].left[i]));most2=q_max(most2,q_abs(in_[2].left[i]));}
+    if(!say($"a click from one part of the case comes back as St Paul's echo of it: at most {q_to(wide,1000000)} millionths out, of {q_to(most2,1000000)}",most2>qn(2,100)&&wide<most2/500)){bad+=1;}
     List<int> x=quiet(1<<18);List<int> y=quiet(1<<18);x[777]=Q_ONE;x[90000]=-Q_ONE/2;w.turn(x,y,false,false);w.turn(x,y,true,true);if(!say("Fourier's sum there and back",q_abs(x[777]-Q_ONE)<3000&&q_abs(x[90000]+Q_ONE/2)<3000&&q_abs(x[5])<3000)){bad+=1;}
     if(bad>0){println($"{bad} wrong");return 1;}println("all right");return 0;}

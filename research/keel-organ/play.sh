@@ -1,5 +1,5 @@
 #!/bin/sh
-# Plays a piece on the organ and makes a sound file of it.      play.sh ORGAN PIECE STOPS OUT.wav [dry|church]
+# Plays a piece on the organ and makes a sound file of it.      play.sh ORGAN PIECE STOPS OUT.wav [dry|church|some]
 # Everything heard is worked out by programs/play.cap. What follows it here only adds the four shares up and puts them in a file.
 set -eu
 case "$4" in /*) out=$4;; *) out=$(pwd)/$4;; esac
