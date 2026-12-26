@@ -1,11 +1,12 @@
-// An umpire's whistle blown by a player's own lungs, at a metre in the open.     whistle_sound [pealess]     writes 48,000 numbers a second, in millionths of a pascal, and a line starting with # after each blow
-// Six blows: a soft one, a short peep, two peeps, a long blast, a hard one, and one held until the breath is gone.
-int main(){List<Tainted> a=args(2,4096,8192);Whistle w=pea_whistle();if(a.len()>0&&a[0]=="pealess"){w=pealess_whistle();}Lungs l=winded().lungs;
+// An umpire's whistle blown by a player's own lungs, at a metre in the open.     whistle_sound [pealess] [hall]     writes 48,000 numbers a second, in millionths of a pascal, and a line starting with # after each blow
+// With `hall`, left and right by turns, as heard 8 m in front in a sports hall.
+// Seven blows: a soft one, a short peep, two quick ones, a long blast, a hard one, and one held until the breath is gone.
+int main(){List<Tainted> a=args(3,4096,8192);Whistle w=pea_whistle();if(a.len()>0&&a[0]=="pealess"){w=pealess_whistle();}bool inside=false;for(int i=0;i<a.len();i+=1){if(a[i]=="hall"){inside=true;}}Hall h=hall(q_int(22),q_int(36),q_int(9),qn(18,10),qn(8,10));h.sits(q_int(10),q_int(12),qn(16,10),q_int(18),q_int(13),qn(16,10));List<int> to=facing(h.ways);List<int> dry=new List<int>();Lungs l=winded().lungs;
     List<int> blows=numbers_("0 200 2600 450 0 700 4500 110 0 800 5000 90 0 90 5500 260 0 900 5000 1300 0 1400 8500 900 0 1600 6500 6000 0 500");List<int> out=new List<int>();
-    for(int i=0;i<blows.len();i+=2){int want=blows[i];int round=w.trills();int was=l.air;int gone=0;
+    for(int i=0;i<blows.len();i+=2){int want=blows[i];int round=w.trills();int was=l.air;int gone=0;Blast b=blast(want,blows[i+1],i+3);
         // Between blows of more than half a second the player breathes in.
         if(want==0&&blows[i+1]>500){l.gulps(l.total*9/10-l.air,blows[i+1]);}
-        for(int t=0;t<blows[i+1];t+=1){int pa=l.blows(want,w.drew);w.blows(qn(pa,1000));w.run(out);if(pa*2<want&&gone==0){gone=t;}
+        for(int t=0;t<blows[i+1];t+=1){int ask=b.next();int pa=l.blows(ask,w.drew);w.blows(qn(pa,1000));w.run(out);if(inside){dry.clear();for(int k=0;k<out.len();k+=1){for(int d=0;d<to.len();d+=1){dry.push(q_mul(out[k],to[d]));}}out.clear();h.run(dry,out);}if(pa*2<ask&&gone==0){gone=t;}
             string o="";for(int k=0;k<out.len();k+=1){o=o+$"{q_to(out[k],1000000)} ";}println(o);out.clear();}
         if(want>0){println($"# {want} Pa for {blows[i+1]} ms: {was-l.air} ml of breath, the pea {w.trills()-round} times round, out of breath after {gone} ms");}}
     return 0;}
