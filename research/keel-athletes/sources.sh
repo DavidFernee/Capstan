@@ -23,6 +23,7 @@ BRAWN="$N/lib/brawn.cap"                                                # what e
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"
+BYSPORT="$N/lib/bysport.cap"         # what each sport's players are built like: after $PHOTO or $MOVING
 SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
 MATCHES="$(without "likeness feeling crowd tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"

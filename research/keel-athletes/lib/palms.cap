@@ -20,7 +20,7 @@ void fingers_laid_(Rig r,int i,LivingHand h){Bones b=h.bones_();Laid l=h.laid_()
 void stays_in_line_(List<int> b,int o,At_ hand,At_ straight){P3 at_=hand.back(p3(b[o]/FINE_,b[o+1]/FINE_,b[o+2]/FINE_));if(at_.y<=0){return;}P3 to=straight.put(at_.x,at_.y,at_.z);int l=0;P3 w=p3(b[o+10],b[o+11],b[o+12]);P3 flat=straight.x;if(dot_(w,hand.x)<0){flat=p3(-flat.x,-flat.y,-flat.z);}if(m_abs(dot_(w,hand.x))>WHOLE*8/10){flat=one_long(p3((w.x+flat.x)/2,(w.y+flat.y)/2,(w.z+flat.z)/2));b[o+10]=flat.x;b[o+11]=flat.y;b[o+12]=flat.z;}
     if(b[o+6]>1){b[o+3]=b[o+3]+b[o]-to.x*FINE_;b[o+4]=b[o+4]+b[o+1]-to.y*FINE_;b[o+5]=b[o+5]+b[o+2]-to.z*FINE_;l=b[o+3]*b[o+3]+b[o+4]*b[o+4]+b[o+5]*b[o+5];b[o+6]=m_max(l,1);}b[o]=to.x*FINE_;b[o+1]=to.y*FINE_;b[o+2]=to.z*FINE_;}
 export void handed_(Clay c,Physique b,Rig r,int i,int per){LivingHand h=posed_hand_(b,r,i,per);if(r.rods.len()<60){fingers_laid_(r,i,h);}
-    int from=c.b.len();Fleshed s=worn_on(c,h,r.hand[i],i,person_of(b.melanin,0,b.fat,b.age,1),HAND_L+i*6,0,ARM_L+i);c.knit[(HAND_L+i*6)*6+4]=(WRIST_MELTS*per+m_clamp(WHOLE-dot_(r.hand[i].y,r.fore[i].y),0,WHOLE)/1024*8*per/1024)*FINE_;for(int o=from;o<c.b.len();o+=BAR){stays_in_line_(c.b,o,r.hand[i],unbent_(r.hand[i],r.fore[i]));c.b[o+16]=46+i+(c.b[o+16]+1)*HAND_BONE;}if(r.wears.len()<2){r.wears.push(s);}}
+    int from=c.b.len();Fleshed s=worn_on(c,h,r.hand[i],i,person_of(b.melanin,0,b.fat,b.age,1),HAND_L+i*6,0,ARM_L+i);c.knit[(HAND_L+i*6)*6+4]=(WRIST_MELTS*per+m_clamp(WHOLE-dot_(r.hand[i].y,r.fore[i].y),0,WHOLE)/1024*11*per/1024)*FINE_;for(int o=from;o<c.b.len();o+=BAR){stays_in_line_(c.b,o,r.hand[i],unbent_(r.hand[i],r.fore[i]));c.b[o+16]=46+i+(c.b[o+16]+1)*HAND_BONE;}if(r.wears.len()<2){r.wears.push(s);}}
 // A hand's frame as it would lie with the wrist straight, by the shortest turn.
 export At_ unbent_(At_ hand,At_ fore){P3 a=hand.y;P3 b=fore.y;int by=WHOLE+dot_(a,b);if(by<WHOLE/16){return hand;}return new At_{o:hand.o,x:turned_on_(hand.x,a,b,by),y:b,z:turned_on_(hand.z,a,b,by)};}
 P3 turned_on_(P3 v,P3 a,P3 b,int by){int d=dot_(v,a);int e=(d+dot_(v,b))*1024/(by>>10);return p3(v.x-(((a.x+b.x)*e)>>20)+((b.x*d)>>19),v.y-(((a.y+b.y)*e)>>20)+((b.y*d)>>19),v.z-(((a.z+b.z)*e)>>20)+((b.z*d)>>19));}
@@ -88,9 +88,10 @@ export void wrist_marks(Cast m,Physique b,Rig r,int i,int seed,int per){At_ d=r.
         int ax=nor.x+(((d.z.x>>10)*tilt)>>6)-(((on.x>>10)*down_)>>6);int ay=nor.y+(((d.z.y>>10)*tilt)>>6)-(((on.y>>10)*down_)>>6);int az=nor.z+(((d.z.z>>10)*tilt)>>6)-(((on.z>>10)*down_)>>6);int l=m_max(whole_root_(ax*ax+ay*ay+az*az),1);f.nor[o]=ax*16384/l;f.nor[o+1]=ay*16384/l;f.nor[o+2]=az*16384/l;}}
 // A whole hand, or a wrist, creased and coloured. cell: how fine, 1/32 mm; flush: how much blood shows.
 export const int HAND_ROOM=120;               // mm each way from the middle of a hand that are searched for its skin
-export Cast hand_skin(Clay q,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush){P3 g=r.hand[i].put(0,-90*per,0);return creased_(q,b,r,i,own,per,cell,flush,THE_HAND,g,HAND_ROOM*per);}
-export Cast wrist_skin(Clay q,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush){return creased_(q,b,r,i,own,per,cell,flush,THE_WRIST,r.hand[i].o,CUFF_ROOM*per);}
-Cast creased_(Clay q,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush,int which,P3 g,int e){q.finely=true;Cast m=q.mould(cell,0,p3(g.x-e,g.y-e,g.z-e),p3(g.x+e,g.y+e,g.z+e));q.finely=false;if(which==THE_WRIST){relieved(m,b,r);}
+export Cast hand_skin(Clay q,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush){P3 g=r.hand[i].put(0,-90*per,0);return creased_(close_to_(q,cell,g,HAND_ROOM*per),b,r,i,own,per,cell,flush,THE_HAND);}
+export Cast wrist_cast(Clay q,Rig r,int i,int per,int cell){return close_to_(q,cell,r.hand[i].o,CUFF_ROOM*per);}       // `person` gives it the arm's relief, then `creased_`
+Cast close_to_(Clay q,int cell,P3 g,int e){q.finely=true;Cast m=q.mould(cell,0,p3(g.x-e,g.y-e,g.z-e),p3(g.x+e,g.y+e,g.z+e));q.finely=false;return m;}
+export Cast creased_(Cast m,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush,int which){
     List<int> had=creases_in(m,r,i,own.seed);own_colours(m,own,b,r,flush,false);crease_colours(m,r,i,per,had,flush,14*28*28/(cell*cell));wrist_marks(m,b,r,i,own.seed,per);return of_three(m,r,i,which,per);}
 // The five nails of a hand, to stand.
 // `mine`: which of the picture's skins is theirs; the skin that folds round each nail is of that, in the colours the rest of the hand has.
