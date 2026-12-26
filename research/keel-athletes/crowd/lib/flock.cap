@@ -1,6 +1,6 @@
 // Keel crowd: flock. Somebody who watches, written out so that a program without this library can seat thousands of them, each doing something else.
 //
-//   Sender o=sender(out);  write_fan(o,4,true,true,paints);         number 4 of those who come, a woman, with a hat; read again by keel-sport's lib/audience
+//   Sender o=sender(out);  write_fan(o,4,true,true,none,paints);    number 4 of those who come, a woman, with a hat; read again by keel-sport's lib/audience
 //
 // lib/carry writes somebody in one pose. Here they are written once, at rest, with the bones that each corner follows, then where every bone goes for each thing they do and each way they look.
 //
@@ -39,12 +39,24 @@ List<Borne_> face_with_(Athlete a,Rig r,Camera_ c,Countenance l,Sharer sh){
     Cast face=trimmed_by(q.mould(96,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);face.f.parts[0]=stock_of(OF_SKIN,b.melanin,l.seed,0);paint_head(face,s,a.shadow,SHAVED,a.flush);own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,mine,own);
     List<Borne_> o=new List<Borne_>();o.push(borne_by(sh,face.f));o.push(borne_whole(eyes_of(s,a.eyes),OF_HEAD_));int from=c.l.len();show_mouth(c,s);for(int i=from;i<c.l.len();i+=1){o.push(borne_whole(c.l[i].f,OF_HEAD_));}o.push(borne_whole(face_hair(face,s,q,a.hair,a.grey,l.seed,a.beard),OF_HEAD_));return o;}
 export int poses_of_all(){int n=0;for(int how=0;how<MANNERS;how+=1){n+=moments_of(how);}return n*GAZES;}
-export void write_fan(Sender o,int n,bool woman,bool hatted,Paints p){
+// ---- clothes ----
+// Somebody dressed from the modern fashion library: research/keel-modern/lib/packed cuts an outfit for one body and writes it down. Their own top and trousers come off for it, but not a woman's close top, nor anybody's briefs.
+export bool whole_outfit(Unfolded? u){if(let w=u){return w.tri.len()>0;}return false;}
+bool own_clothes_(Carved f,Athlete a){return f.parts[0].matter==OF_CLOTH&&(f.parts[0].which==a.top||f.parts[0].which==a.bottoms);}
+// The skin that goes under it is drawn in a little, but never that of the head, hands or feet, which nothing here covers.
+void under_cloth_(Unfolded u,Borne_ w){Carved f=w.f;List<int> pos=new List<int>();List<int> nor=new List<int>();List<int> whose=new List<int>();for(int i=0;i<f.pos.len()/3;i+=1){if(bare_there_(w.bone[i*4])){continue;}whose.push(i*3);for(int c=0;c<3;c+=1){pos.push(f.pos[i*3+c]);nor.push(f.nor[i*3+c]);}}
+    tucked_in(u,pos,nor,10*PER_MM);for(int i=0;i<whose.len();i+=1){for(int c=0;c<3;c+=1){f.pos[whose[i]+c]=pos[i*3+c];}}}
+bool bare_there_(int b){if(b==OF_HEAD_){return true;}if(b<FIRST_SIDE){return false;}int k=(b-FIRST_SIDE)%SIDE_BONES;return k==IN_WRIST||k==IN_PALM||k>=IN_ANKLE;}
+// Whether it has something for the head: then they need no other hat, and the hair that would be in it is left out.
+bool covers_head_(Unfolded u,At_ line){int over=0;for(int i=0;i<u.pos.len();i+=3){if(line.back(p3(u.pos[i],u.pos[i+1],u.pos[i+2])).y>40*PER_MM){over+=1;}}return over>40;}
+void outfit_in_(Flock_ o,Unfolded u){int base=o.of_.len();for(int i=0;i<u.pos.len();i+=1){o.pos.push(u.pos[i]);o.nor.push(u.nor[i]);}for(int i=0;i<u.kind.len();i+=1){o.ink.push(u.ink[i]);o.of_.push(u.kind[i]);o.hair.push(false);}for(int i=0;i<u.bone.len();i+=1){o.bone.push(u.bone[i]);o.share.push(u.share[i]);}for(int i=0;i<u.tri.len();i+=1){o.tri.push(u.tri[i]+base);}}
+// clothes: from lib/unpacked, cut for this number; none, and they have a plain top and trousers.
+export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Paints p){
     Athlete a=fan(n,woman,p);a.coarse=2600;a.few=6;Borne w=made_fan(a,p);Rig r=w.rest;Clay q=body_clay(a.b,r);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);int hat=kit_(p,0,0x707070,0x707070,0x707070,0,0);
     // What borne_of made, but for its face, which is made again below with each feeling: the third thing it stands, the eyes, the mouth and the brows.
-    Flock_ body=flock_();int brows=-1;for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_HAIR){brows=i;}}Sculptor s=headed(q,a.b,r,a.l,a.mane_());At_ line=hat_line_(s);
-    for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.of_.len()==0||i==2||i==brows||f.parts[0].matter==OF_EYEBALL||(w.l[i].bone[0]==OF_HEAD_&&f.parts[0].matter!=OF_HAIR)){continue;}Borne_ one=w.l[i];if(hatted&&f.parts[0].matter==OF_HAIR){one=under_hat_(one,line);}gather_in_(body,one,c,r.head.o,a.top,a.bottoms,hat);}
-    if(hatted){gather_in_(body,borne_whole(hat_(q,s,hat,n%2==1),OF_HEAD_),c,r.head.o,a.top,a.bottoms,hat);}
+    Flock_ body=flock_();int brows=-1;for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_HAIR){brows=i;}}Sculptor s=headed(q,a.b,r,a.l,a.mane_());At_ line=hat_line_(s);bool dressed=false;bool hooded=false;if(let u=clothes){dressed=true;hooded=covers_head_(u,line);for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_SKIN&&i!=2){under_cloth_(u,w.l[i]);}}outfit_in_(body,u);}
+    for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.of_.len()==0||i==2||i==brows||(dressed&&own_clothes_(f,a))||f.parts[0].matter==OF_EYEBALL||(w.l[i].bone[0]==OF_HEAD_&&f.parts[0].matter!=OF_HAIR)){continue;}Borne_ one=w.l[i];if((hatted||hooded)&&f.parts[0].matter==OF_HAIR){one=under_hat_(one,line);}gather_in_(body,one,c,r.head.o,a.top,a.bottoms,hat);}
+    if(hatted&&!hooded){gather_in_(body,borne_whole(hat_(q,s,hat,n%2==1),OF_HEAD_),c,r.head.o,a.top,a.bottoms,hat);}
     List<Flock_> faces=new List<Flock_>();Sharer sh=sharer(a.b,r);for(int k=0;k<FACES;k+=1){Flock_ f=flock_();List<Borne_> l=face_with_(a,r,c,feeling_of(shown_by_(k),n,a.l),sh);for(int i=0;i<l.len();i+=1){if(l[i].f.of_.len()>0){gather_in_(f,l[i],c,r.head.o,a.top,a.bottoms,hat);}}faces.push(f);}
     o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);
     for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){for(int g=0;g<GAZES;g+=1){send_moves_(o,moves_between(r,in_seat(a.b,how,step,(g-GAZES/2)*GAZE_STEP,n)));}}}

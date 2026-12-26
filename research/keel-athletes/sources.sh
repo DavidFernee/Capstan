@@ -42,6 +42,6 @@ ROAM_="$GAME_ $N/lib/footwork.cap $N/football/game/roam.cap"       # and played 
 ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "swell flesh neck palms ear visage measured settle folk head hide belly relief tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts felt tailor shod oval person borne scenes apart sent bundle squad guernsey carry" $MOVER_ $ROAM_)"
 # One player who has been told what to do, dressed: the other half of that.
 DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
-CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
+CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap research/keel-modern/lib/unpacked.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
 # The umpires' whistles in a match, from physics: a program of its own.
 P_=research/keel-physics/lib; WHISTLES_="$AIR research/keel-twin/lib/science/real.cap research/keel-furniture/lib/carved.cap $N/lib/sender.cap $P_/orchestra/player.cap $P_/whistle.cap"
