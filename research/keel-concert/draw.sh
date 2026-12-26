@@ -11,4 +11,4 @@ case $1 in
     *) echo "no such program: $1"; exit 2 ;;
 esac
 build/capstanc-native build --strict --release --root . -o "$N/build/$1.c" $from
-gcc -O2 -w -Iruntime -o "$N/build/$1" "$N/build/$1.c" -lm -lpthread
+gcc -static-pie -fPIE -O2 -w -Iruntime -o "$N/build/$1" "$N/build/$1.c" -lm -lpthread
