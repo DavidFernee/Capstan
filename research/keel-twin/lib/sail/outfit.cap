@@ -7,7 +7,7 @@ export enum Gear {
     Wheel(int x), Tiller(int x,int long_), Binnacle(int x), Bitts(int x,int half), Pump(int x,int z), Cask(int x,int z), Stair(int x,int z,int from,int to),
     Boat(int x,int z,int long_,int up,int rgb), Gun(int x,int long_), Port(int x), Swivel(int x), Anchor(int x,int size), Lights(int n,int y,int half,int high), Lantern(int y), Ensign(int y,int high), Lion(int rgb), Dove(int y), Prince(int mast_,int long_,int high),
     Pins(int mid,int n), Hand(int who,int x,int z,int turned,int kind),
-    Rails(int from,int to,int high), Lady(int rgb), Fife(int mast_), Gallows(int x,int high), Funnel(int x,int half,int high,int rgb), Staff(int y,int high,British flag), Davits(int y,int rgb)
+    Rails(int from,int to,int high), Lady(int rgb), Fife(int mast_), Gallows(int x,int high), Funnel(int x,int half,int high,int rgb), Staff(int y,int high,British flag), Davits(int y,int rgb), Figurehead(Carved_figure who,int x,int y,int size)
 }
 export const int FENDER_GAP=550;                 // keel-k7's fender boards ask their scene for this: K7's own scenes have it in capstan/ships.cap
 const int IRON=0x17181A;const int DARK=0x0C0908;const int ELM=0x5A3B22;const int RED_=0x7E2018;
@@ -54,7 +54,7 @@ export void rowboat(Soup s,P3 o,int turn_,int long_,int rgb){int cs=m_cos(turn_)
         for(int i=1;i<14;i+=1){int u=-850+i*125;List<P3> rib=new List<P3>();for(int j=0;j<=5;j+=1){rib.push(boat_at(o,long_,u,j*190+30,-34,side,cs,sn));}for(int j=0;j<5;j+=1){tube(s,TIMBER,0x8A6A42,rib[j],rib[j+1],15,15,5,false);}}}
     List<P3> k=new List<P3>();for(int i=0;i<=n;i+=1){P3 a=boat_at(o,long_,-1000+2000*i/n,0,0,1,cs,sn);k.push(p3((a.x+boat_at(o,long_,-1000+2000*i/n,0,0,-1,cs,sn).x)/2,a.y-40,(a.z+boat_at(o,long_,-1000+2000*i/n,0,0,-1,cs,sn).z)/2));}for(int j=1;j<=6;j+=1){P3 a=boat_at(o,long_,-1000,j*170,0,1,cs,sn);P3 b=boat_at(o,long_,-1000,j*170,0,-1,cs,sn);k.insert(0,p_mix(a,b,1,2));}sweep(s,TIMBER,0x5A3B22,k,26,42);
     // Transom, thwarts, bottom boards, and the oars laid along them.
-    int g=group(s);for(int j=0;j<6;j+=1){int v=j*1000/6;int w=(j+1)*1000/6;P3 a=boat_at(o,long_,1000,v,10,1,cs,sn);P3 b=boat_at(o,long_,1000,v,10,-1,cs,sn);P3 c=boat_at(o,long_,1000,w,2,-1,cs,sn);P3 d=boat_at(o,long_,1000,w,2,1,cs,sn);quad(s,g,PAINT,shade_by(rgb,62),a,b,c,d,0,0,99,99);quad(s,g+0,TIMBER,0xA58458,b,a,d,c,0,0,99,99);}
+    int g=group(s);for(int j=0;j<6;j+=1){int v=j*1000/6;int w=(j+1)*1000/6;P3 a=boat_at(o,long_,1000,v,10,1,cs,sn);P3 b=boat_at(o,long_,1000,v,10,-1,cs,sn);P3 c=boat_at(o,long_,1000,w,2,-1,cs,sn);P3 d=boat_at(o,long_,1000,w,2,1,cs,sn);quad(s,g,PAINT,shade_by(rgb,62),a,b,c,d,0,0,99,99);P3 a1=boat_at(o,long_,985,v,-14,1,cs,sn);P3 b1=boat_at(o,long_,985,v,-14,-1,cs,sn);P3 c1=boat_at(o,long_,985,w,-14,-1,cs,sn);P3 d1=boat_at(o,long_,985,w,-14,1,cs,sn);quad(s,0,TIMBER,0xA58458,b1,a1,d1,c1,0,0,99,99);}
     int deep=long_*12/100;for(int i=0;i<4;i+=1){int u=-520+i*400;int half=boat_half(u,long_*17/100)*92/100;block_(s,TIMBER,0x9A7448,o,cs,sn,u*long_/2000,80+deep*72/100,0,110,18,half);}
     for(int i=0;i<4;i+=1){int z=-long_*4/100+i*long_*26/1000;P3 a=turned_(o,-long_*36/100,110+deep*76/100,z,cs,sn);P3 b=turned_(o,long_*22/100,110+deep*76/100,z,cs,sn);P3 c=turned_(o,long_*38/100,110+deep*76/100,z,cs,sn);tube(s,TIMBER,0xB08A56,a,b,24,28,8,true);tube(s,TIMBER,0xB08A56,b,c,34,60,6,true);}}
 // ---- ground tackle ----
@@ -81,7 +81,7 @@ void riding_bitts(Soup s,P3 o,int half){for(int k=-1;k<=1;k+=2){box(s,TIMBER,ELM
 void skylight(Soup s,P3 o){box(s,TIMBER,0x6E4828,p_add(o,0,170,0),650,200,520);for(int k=-1;k<=1;k+=2){for(int i=0;i<4;i+=1){int x=-480+i*320;P3 a=p_add(o,x-140,380,k*530);P3 b=p_add(o,x+140,380,k*530);P3 c=p_add(o,x+140,640,0);P3 d=p_add(o,x-140,640,0);if(k>0){quad(s,0,GLASS,0x22343A,a,b,c,d,0,0,9,9);}else{quad(s,0,GLASS,0x22343A,b,a,d,c,0,0,9,9);}for(int e=0;e<3;e+=1){tube(s,BRASS,0xB08A3A,p_add(p_mix(a,d,e+1,4),-10,16,0),p_add(p_mix(b,c,e+1,4),10,16,0),8,8,6,false);}}for(int i=0;i<5;i+=1){tube(s,TIMBER,0x6E4828,p_add(o,-640+i*320,380,k*530),p_add(o,-640+i*320,650,0),36,36,6,true);}}for(int e=-1;e<=1;e+=2){tri(s,0,TIMBER,0x6E4828,p_add(o,e*645,370,-520),0,0,p_add(o,e*645,370,520),300,0,p_add(o,e*645,640,0),150,300);tri(s,0,TIMBER,0x6E4828,p_add(o,e*645,370,520),0,0,p_add(o,e*645,370,-520),300,0,p_add(o,e*645,640,0),150,300);}}
 // ---- the stern ----
 // Where the flat of the stern stands at a height: its face, and half its breadth.
-P3 counter(Tallship q,Hull h,int y){int r=rail_y(h,10240);if(y>r){for(int i=0;i<q.castles.len();i+=1){Castle c=q.castles[i];if(c.to>=h.stern-250){return p3(c.to,y,m_abs(wall_(h,c,c.to,0,5,1,0).z)-(y-r)*c.lean/1000);}}}int lo=0;int hi=4000;while(hi-lo>4){int m=(lo+hi)/2;if(shell_at(h,m,10240,1,0).y>y){lo=m;}else{hi=m;}}return shell_at(h,lo,10240,1,0);}
+export P3 counter(Tallship q,Hull h,int y){int r=rail_y(h,10240);if(y>r){for(int i=0;i<q.castles.len();i+=1){Castle c=q.castles[i];if(c.to>=h.stern-250){return p3(c.to,y,m_abs(wall_(h,c,c.to,0,5,1,0).z)-(y-r)*c.lean/1000);}}}int lo=0;int hi=4000;while(hi-lo>4){int m=(lo+hi)/2;if(shell_at(h,m,10240,1,0).y>y){lo=m;}else{hi=m;}}return shell_at(h,lo,10240,1,0);}
 void sash(Soup s,Tallship q,Hull h,int y,int z,int half,int high){P3 a=counter(q,h,y-high);P3 b=counter(q,h,y+high);int cream=0xC9A24A;List<P3> l=new List<P3>();l.push(p3(b.x+34,y+high,z-half));l.push(p3(b.x+34,y+high,z+half));l.push(p3(a.x+34,y-high,z+half));l.push(p3(a.x+34,y-high,z-half));
     quad(s,0,GLASS,0x1A2A30,l[3],l[0],l[1],l[2],0,0,9,9);for(int i=0;i<4;i+=1){List<P3> e=new List<P3>();e.push(l[i]);e.push(l[(i+1)%4]);sweep(s,PAINT,cream,e,38,38);}
     for(int k=1;k<3;k+=1){tube(s,PAINT,cream,p_add(p_mix(l[0],l[1],k,3),12,0,0),p_add(p_mix(l[3],l[2],k,3),12,0,0),13,13,6,false);}for(int k=1;k<4;k+=1){tube(s,PAINT,cream,p_add(p_mix(l[0],l[3],k,4),12,0,0),p_add(p_mix(l[1],l[2],k,4),12,0,0),13,13,6,false);}}
@@ -109,11 +109,11 @@ export void fit_out(Vessel v,Tallship q,Hull h,bool crewed){Soup s=v.gear;Ship k
     case Drum(x){drum(s,p3(x,deck_under(q,h,x,0),0));}
     case Grating(x,hx,hz){grated_hatch(s,x,deck_under(q,h,x,hz)-20,hx,hz);}
     case Cover(x,hx,hz){int y=deck_under(q,h,x,hz)-20;hatch(s,x,y,hx,hz);box(s,CANVAS,0x8E8468,p3(x,y+365,0),hx-30,16,hz-30);for(int e=-1;e<=1;e+=1){tube(s,METAL,IRON,p3(x+e*hx*6/10,y+386,-hz),p3(x+e*hx*6/10,y+386,hz),20,20,6,true);}}
-    case Cabin(from,to,half,low,high,ports){deck_house(s,from,to,half,m_min(deck_under(q,h,from,half),deck_under(q,h,to,half))-30,low,high,ports);}
+    case Cabin(from,to,half,low,high,ports){if(q.late){panelled_house(s,from,to,half,m_min(deck_under(q,h,from,half),deck_under(q,h,to,half))-30,low+high,ports);continue;}deck_house(s,from,to,half,m_min(deck_under(q,h,from,half),deck_under(q,h,to,half))-30,low,high,ports);}
     case Skylight(x){skylight(s,p3(x,deck_under(q,h,x,0)-30,0));}
     case Wheel(x){wheel(s,x,deck_under(q,h,x,0)+860,620);}
     case Tiller(x,long_){helm_stick(s,p3(x,deck_under(q,h,x,0),0),long_);}
-    case Binnacle(x){binnacle(s,p3(x,deck_under(q,h,x,0)-30,0));}
+    case Binnacle(x){if(q.late){pedestal(s,p3(x,deck_under(q,h,x,0)-10,0));continue;}binnacle(s,p3(x,deck_under(q,h,x,0)-30,0));}
     case Bitts(x,half){riding_bitts(s,p3(x,deck_under(q,h,x,0)-40,0),half);}
     case Pump(x,z){pump(s,p3(x,deck_under(q,h,x,z),z));}
     case Cask(x,z){barrel(s,x,deck_under(q,h,x,z)-10,z);}
@@ -139,6 +139,7 @@ export void fit_out(Vessel v,Tallship q,Hull h,bool crewed){Soup s=v.gear;Ship k
     case Gallows(x,high){gallows(s,p3(x,deck_under(q,h,x,0)-30,0),high,q.dress.rail);}
     case Fife(m){P3 a=mast_top(q.masts[m],2500);fife(s,p3(a.x,deck_under(q,h,a.x,0)-30,0));}
     case Lady(rgb){lady_(s,q,h,rgb);}
+    case Figurehead(who,x,y,size){figurehead(s,who,p3(h.bow+x,rail_y(h,0)+y,0),size);}
     case Pins(mid,n){for(int e=-1;e<=1;e+=2){pin_board(k,mid,n,e,mid/100+e*50+200);}}
     case Hand(who,x,z,turned,kind){if(crewed){sailor(v.folk,who,p3(x,deck_under(q,h,x,z),z),turned,kind,helm_hold(q,h),6);}}
-}}}
+}}carve_all(s,q,h);}

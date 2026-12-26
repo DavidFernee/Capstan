@@ -1,0 +1,2 @@
+# Which files draw the steam tug. Sourced after ../sources.sh and ../tallships/sources.sh; $N is research/keel-twin.
+TUGS="$TALLSHIPS $N/lib/sail/plan.cap $N/tugs/wattle.cap"

@@ -14,3 +14,5 @@
   HMS Gannet, Tenacious, Pelican of London, Golden Hinde, Matthew, HMS Trincomalee and HMS Warrior. British ships fly their own ensigns, and steamers have funnels.
 - Research prototype: thirty of the thirty-four tall ships have been held against photographs and repainted to match (`research/keel-twin/lib/sail/livery.cap`):
   painted bands and ports, coloured masts, yards and sails. Lady Nelson gains topgallants, Yukon a topsail and South Passage her boat at the stern.
+- Research prototype: the tall ships look closer to the real ones. Six carry carved and gilded work or figureheads of our own drawing (Cutty Sark, Golden Hinde,
+  HMS Trincomalee, HMS Warrior, Pelican of London, Endeavour); later ships have two-piece bowsprits with their stays, open tops, panelled deckhouses and smooth painted sides.

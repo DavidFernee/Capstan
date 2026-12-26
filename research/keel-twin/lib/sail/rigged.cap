@@ -1,0 +1,38 @@
+// Digital twins: sail/rigged. What a ship of the last two hundred years has aloft and ahead of her: open tops with futtock shrouds, ratlines up to the
+// topmast head, a jibboom on her bowsprit with its striker, stays and footropes, and the knee of a clipper's bow. drawn() asks for it all.
+//
+// The half round platform at the head of a lower mast: slats on two beams each way, with a rim. o: on the mast, at the level of the slats; r: how far it reaches.
+export void open_top(Soup s,P3 o,int r,int rgb){int n=11;int back=r*62/100;for(int i=0;i<n;i+=1){int z=(2*i-n+1)*r*92/100/n;int front=r*m_isqrt(1000000-(z*1000/r)*(z*1000/r))/1000*88/100;box(s,PAINT,shade_by(rgb,94+i%2*8),p_add(o,(back-front)/2,0,z),(back+front)/2,18,r*92/100/n-14);}
+    for(int k=-1;k<=1;k+=2){box(s,PAINT,rgb,p_add(o,-r/10,-95,k*r*20/100),r*82/100,75,55);box(s,PAINT,rgb,p_add(o,k*r*34/100,-55,0),50,38,r*88/100);}
+    List<P3> l=new List<P3>();l.push(p_add(o,back,12,-r*92/100));for(int i=0;i<=12;i+=1){int a=1024+i*2048/12;l.push(p_add(o,r*88/100*m_cos(a)/16384,12,-r*m_sin(a)/16384));}l.push(p_add(o,back,12,r*92/100));l.push(p_add(o,back,12,-r*92/100));sweep(s,PAINT,rgb,l,38,45);}
+// Rungs across a set of shrouds that run from their feet up to one head.
+export void rungs(Soup s,List<P3> foot,P3 head,int apart,int upto){int high=head.y-foot[0].y;int n=m_max(high/apart,1);for(int i=1;i<n*upto/100;i+=1){for(int k=0;k+1<foot.len();k+=1){rope(s,p_mix(foot[k],head,i,n),p_mix(foot[k+1],head,i,n),7,0,TAR);}}}
+// From the edge of the top in to the mast below it, so that the pull of the topmast shrouds goes into the lower mast. The yard swings ahead of them.
+export void futtocks(Soup s,Stick m,int side){P3 to=p_add(mast_top(m,m.hounds-1500),m.r*2/10,0,side*m.r*9/10);P3 a=upper_foot(m,1,side);P3 b=upper_foot(m,2,side);P3 low=p_add(to,m.r*4/10,0,0);rope(s,a,to,14,0,TAR);rope(s,b,low,14,0,TAR);rope(s,p_mix(a,b,1,2),p_mix(to,low,1,2),14,0,TAR);
+    for(int i=1;i<4;i+=1){rope(s,p_mix(a,to,i,4),p_mix(b,low,i,4),8,0,TAR);}}
+export bool has_jibboom(Tallship q){return q.late&&q.bowsprit>=7000;}
+const int CAP=44;const int HEEL=26;          // hundredths of the bowsprit: where the bowsprit itself ends, and where the jibboom begins
+// Bowsprit and jibboom, one lying on the other between HEEL and CAP, held together by a cap and a band.
+export void two_piece(Soup s,Tallship q,Hull h,int rgb,int upper){int l=q.bowsprit;int r=l/44;int t=l/92;int under=(r*85+t*100)/100;P3 a=p_add(sprit_at(q,h,-1500),0,-under,0);P3 b=p_add(sprit_at(q,h,l*CAP/100),0,-under,0);tube(s,spar_stuff(rgb),rgb,a,b,r,r*80/100,20,true);tube(s,spar_stuff(upper),upper,sprit_at(q,h,l*HEEL/100),sprit_at(q,h,l*80/100),t,t*80/100,16,true);tube(s,spar_stuff(upper),upper,sprit_at(q,h,l*80/100),sprit_at(q,h,l),t*80/100,t*50/100,14,true);
+    P3 c=p_mix(b,sprit_at(q,h,l*CAP/100),1,2);box(s,METAL,0x1C1D1F,p_add(c,-20,0,0),60,(r+under)*62/100,r*105/100);P3 d=sprit_at(q,h,l*(HEEL+3)/100);box(s,METAL,0x1C1D1F,p_add(d,0,-under/2,0),45,(r+under)*62/100,r*105/100);}
+// Under and beside them, in a ship rigged in wire: a striker with its stays, two bobstays to the stem, shrouds and guys to the bows, and ropes for feet and hands. One rigged in hemp has the bobstays and shrouds.
+export void ahead(Soup s,Tallship q,Hull h){int l=q.bowsprit;P3 cap=p_add(sprit_at(q,h,l*CAP/100),0,-l/40,0);P3 tip=sprit_at(q,h,l*97/100);P3 mid=sprit_at(q,h,l*72/100);P3 toe=p_add(cap,-l/90,-l*17/100,0);bool striker=wired(q);if(striker){tube(s,TIMBER,q.dress.spar,cap,toe,l/170,l/260,10,true);rope(s,toe,tip,12,0,TAR);rope(s,toe,mid,12,0,TAR);}
+    int bow=rail_y(h,0);P3 low=fore_edge(q,h,250);P3 lower=fore_edge(q,h,480);rope(s,cap,low,24,0,0x17181A);rope(s,p_mix(cap,sprit_at(q,h,0),1,4),lower,22,0,0x17181A);
+    for(int e=-1;e<=1;e+=2){P3 on=planking_at(h,h.bow+q.shape.stem_to_post*4/100,bow-q.shape.bulwark*8/10,e,60);P3 on2=planking_at(h,h.bow+q.shape.stem_to_post*6/100,bow-q.shape.bulwark*6/10,e,60);rope(s,cap,on,18,0,TAR);if(!striker){continue;}rope(s,toe,p_add(on,0,-300,0),11,0,TAR);
+        rope(s,tip,on2,11,0,TAR);rope(s,mid,on2,11,0,TAR);
+        // Footropes, slung below the boom, with a net between them where the hands work on the jibs.
+        int n=9;P3 last=p_add(cap,0,0,e*90);for(int i=1;i<=n;i+=1){P3 at_=p_mix(cap,tip,i,n);int drop=l*5/100*(i*(n-i)*4)/(n*n)+120;P3 c=p_add(at_,0,-drop,e*(420-i*30));rope(s,last,c,10,0,TAR);if(i<n){rope(s,p_add(at_,0,60,0),c,7,0,TAR);}last=c;}
+        }}
+// The knee of a clipper's bow: the stem carried forward and up in a hollow curve, for a figurehead to stand on.
+export int cutwater(Tallship q){if(q.livery.knee>0){return q.livery.knee;}if(!q.shape.clipper||q.beak>0||q.bowsprit==0){return 0;}if(!bears_a_figure(q)){return m_min(q.shape.stem_to_post*17/1000,1200);}return m_min(q.shape.stem_to_post*36/1000,3000);}
+P3 stem_at(Hull h,int y){int lo=0;int hi=7168;while(hi-lo>8){int c=(lo+hi)/2;if(shell_at(h,c,0,1,0).y>y){lo=c;}else{hi=c;}}return shell_at(h,lo,0,1,0);}
+// With nobody to stand on it, the knee is only the stem itself, sweeping forward right up to the rail.
+bool bears_a_figure(Tallship q){if(q.livery.knee>0){return true;}for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){case Lady(_rgb){return true;}case Figurehead(_who,_x,_y,_size){return true;}else{}}}return false;}
+export int knee_top(Tallship q,Hull h){if(!bears_a_figure(q)){return rail_y(h,0)-60;}return rail_y(h,0)-q.shape.bulwark*105/100-q.livery.knee_low;}
+// A place on the fore edge of the knee, u thousandths of the way up it; on the bare stem where there is none.
+P3 fore_edge(Tallship q,Hull h,int u){int out_=cutwater(q);int top=knee_top(q,h);int foot=top*4/100;int y=foot+(top-foot)*u/1000;P3 p=stem_at(h,y);if(out_==0){return p3(p.x-190,y,0);}int e=m_min(u*120/100,1000);int c=(e*e/1000*7+e*3)/10;return p3((p.x-90)*(1000-c)/1000+(h.bow-out_)*c/1000,y+out_*10/100*u/1000*u/1000,0);}
+export void knee(Soup s,Tallship q,Hull h){int out_=cutwater(q);if(out_==0){return;}int top=knee_top(q,h);int foot=top*4/100;int n=14;int g=group(s);int g2=group(s);List<P3> f=new List<P3>();List<P3> b=new List<P3>();
+    for(int i=0;i<=n;i+=1){int u=i*1000/n;int y=foot+(top-foot)*u/1000;P3 p=stem_at(h,y);b.push(p3(p.x+350,y,0));f.push(fore_edge(q,h,u));}
+    int rgb=q.dress.side;for(int i=0;i<n;i+=1){int w=165-i*70/n;int w1=165-(i+1)*70/n;for(int e=-1;e<=1;e+=2){int gg=g;if(e>0){gg=g2;}P3 a=p_add(f[i],0,0,e*w);P3 c=p_add(f[i+1],0,0,e*w1);P3 d=p_add(b[i+1],0,0,e*(w1+60));P3 k=p_add(b[i],0,0,e*(w+60));if(e>0){quad(s,gg,PAINT,rgb,a,k,d,c,0,0,9,9);}else{quad(s,gg,PAINT,rgb,c,d,k,a,0,0,9,9);}}
+        quad(s,0,PAINT,rgb,p_add(f[i],0,0,-w),p_add(f[i],0,0,w),p_add(f[i+1],0,0,w1),p_add(f[i+1],0,0,-w1),0,0,9,9);}
+    quad(s,0,PAINT,rgb,p_add(f[n],0,0,-95),p_add(f[n],0,0,95),p_add(b[n],0,0,155),p_add(b[n],0,0,-155),0,0,9,9);}

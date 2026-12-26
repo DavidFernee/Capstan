@@ -75,6 +75,9 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 6. **Fit her out.** `gear` is a list of what stands on deck and where: windlass, capstan, hatches, boats, guns, pin rails, stairs, anchors, lantern, flags, crew.
    Each kind is drawn once, in `../lib/sail/outfit.cap`; the windlass, hatches, wheel, casks and crew are K7's own.
    An iron ship sets `plated`, and gets lapped plates, a round counter, open rails and more backstays from `../lib/sail/iron.cap`.
+   Jibbooms, open tops and the knee of the head come from `../lib/sail/rigged.cap`, panelled houses and the binnacle from `../lib/sail/joinery.cap`.
+   For gilding, `livery.carve` lays scrolls, names, windows and panels on her side or stern (`../lib/sail/carving.cap`); figureheads are in `../lib/sail/figureheads.cap`.
+   `tallship_photo SHIP 9` or `19` looks at the bow, `20` at the stern.
 7. **Run the checks and look at her.** Every ship in `fleet.cap` is held to her printed figures automatically.
 
 ## What each one taught
@@ -123,7 +126,8 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
   [National Historic Ships register](https://www.nationalhistoricships.org.uk), Sydney Tall Ships and the ships' own owners; each ship's file says which. They were
   looked at and are not kept here.
 - **What was put right after them**: hull paint of most ships, colours of masts, yards and sails, Lady Nelson's topgallants, Yukon's cream topsail, Julie Burgess's missing
-  mizzen topsail, Matthew's bare foremast, South Passage's boat at the stern. Shades are by eye. Carved and gilded work is not drawn, and patterns are plainer than the real ones.
+  mizzen topsail, Matthew's bare foremast, South Passage's boat at the stern. Shades are by eye. Carved and gilded work is drawn only for Cutty Sark, Golden Hinde, HMS Trincomalee,
+  HMS Warrior, Pelican of London and Endeavour: our own drawings after photographs, close in place and size and plainer than the real ones.
   Matthew is seen under sail without a topsail, but keeps hers: the printed area cannot be reached without it.
 - **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
 - **How hard the sails pull at each angle to the wind is by eye**, and so is how fast each ship turns. Weight, drag and stiffness are worked out. The wind on the bay is made up.

@@ -1,0 +1,107 @@
+// Digital twins: sail/carving. Carved and gilded work on a ship's bows, sides and stern: scrolls, leaves, mouldings, names, painted arcades,
+// windows and shields of paint. A ship lists it with the rest of her paint, and each piece is laid on her own planks, however they curve.
+//
+//   Board bow=flank(-31500,3300,-25500,2700,260);              a strip along both sides: from one place to another, sagging 260 mm between
+//   q.livery.carve(Carving.Vine(bow,0,6000,520,7,GILT));       seven scrolls along 6 m of it, 520 mm high
+//   q.livery.carve(Carving.Words(aft(2600,300,3400),"LONDON",2000,0,230,GILT));       on the stern, 2 m to starboard of her middle
+//
+// Along a strip, a is millimetres from its start; across the stern, a is millimetres to starboard. v is millimetres above the strip's middle line.
+// Every piece here is our own drawing of a kind of ornament, laid out after photographs; none is a copy of a carving.
+export const int GILT=0xD2A23C;
+const int NEAR_WHITE=0xE9E6DC;
+export enum Board { Flank(int x0,int y0,int x1,int y1,int sag), Aft(int y,int arch,int half) }      // Aft: y in the middle; the line falls by arch at half the breadth away
+export Board flank(int x0,int y0,int x1,int y1,int sag){return Board.Flank(x0,y0,x1,y1,sag);}
+export Board aft(int y,int arch,int half){return Board.Aft(y,arch,half);}
+export enum Carving {
+    Vine(Board on,int from,int to,int high,int n,int rgb), Mould(Board on,int from,int to,int v,int wide,int rgb), Words(Board on,string text,int a,int v,int high,int rgb),
+    Chain(Board on,int from,int to,int high,int n,int rgb), Star(Board on,int a,int v,int r,int rgb), Drop(Board on,int a,int v,int long_,int rgb), Curl(Board on,int a,int v,int r,bool back,int rgb),
+    Shield(Board on,int from,int to,int low,int high,int rgb), Barred(Board on,int from,int to,int v,int high,int rgb,int light), Arcade(Board on,int from,int to,int high,int n,int rgb,int light),
+    Panes(Board on,int from,int to,int high,int n,int rgb), Hind(Board on,int a,int v,int high,int rgb), Frame(Board on,int from,int to,int low,int high,int rgb)
+}
+// ---- where a piece lies ----
+struct Chisel { Soup s;Tallship q;Hull h;Board on;int side;int lift;
+    P3 at_(int a,int v,int out_){int up=out_+self.lift;match(self.on){
+        case Flank(x0,y0,x1,y1,sag){int long_=m_max(x1-x0,1);int u=a*1000/long_;return beside(self.q,self.h,x0+a,y0+(y1-y0)*u/1000-sag*u/250*(1000-u)/1000+v,self.side,up);}
+        case Aft(y,arch,half){int k=a*1000/half;return abaft(self.q,self.h,y-arch*k/1000*k/1000+v,a,up);}
+    }}
+    bool mirrored(){match(self.on){case Flank(_x0,_y0,_x1,_y1,_sag){return self.side<0;}case Aft(_y,_arch,_half){return false;}}}
+    // Four corners, anticlockwise as somebody outside the ship sees them when a runs to the right.
+    void four(int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d){if(self.mirrored()){quad(self.s,g,mat,rgb,d,c,b,a,0,0,9,9);}else{quad(self.s,g,mat,rgb,a,b,c,d,0,0,9,9);}}
+    // A carved line: triples of a, v and half its width, with a ridge high along its middle. Gold leaf and paint both take the light along the ridge.
+    void ridge(List<int> p,int high,int rgb){int n=p.len()/3;if(n<2){return;}int g=group(self.s);List<P3> l=new List<P3>();
+        for(int i=0;i<n;i+=1){int i0=m_max(i-1,0)*3;int i1=m_min(i+1,n-1)*3;int dx=p[i1]-p[i0];int dy=p[i1+1]-p[i0+1];int len=m_max(m_isqrt(dx*dx+dy*dy),1);int w=p[i*3+2];int nx=-dy*w/len;int ny=dx*w/len;int a=p[i*3];int v=p[i*3+1];l.push(self.at_(a-nx,v-ny,0));l.push(self.at_(a,v,high));l.push(self.at_(a+nx,v+ny,0));}
+        for(int i=0;i+1<n;i+=1){int k=i*3;self.four(g,PAINT,rgb,l[k],l[k+3],l[k+4],l[k+1]);self.four(g,PAINT,rgb,l[k+1],l[k+4],l[k+5],l[k+2]);}}
+    // A flat patch of paint, or a window: fine enough along the ship to follow her side.
+    void patch(int mat,int from,int to,int low,int high,int slant,int out_,int rgb){int n=m_clamp((to-from)/500+1,1,40);int g=group(self.s);int rows=m_clamp((high-low)/400+1,1,8);
+        for(int j=0;j<rows;j+=1){int v0=low+(high-low)*j/rows;int v1=low+(high-low)*(j+1)/rows;int s0=slant*j/rows;int s1=slant*(j+1)/rows;for(int i=0;i<n;i+=1){int a=from+(to-from)*i/n;int b=from+(to-from)*(i+1)/n;self.four(g,mat,rgb,self.at_(a+s0,v0,out_),self.at_(b+s0,v0,out_),self.at_(b+s1,v1,out_),self.at_(a+s1,v1,out_));}}}
+    void moulding(int from,int to,int v,int wide,int rgb){int n=m_clamp((to-from)/300,2,60);List<int> p=new List<int>();for(int i=0;i<=n;i+=1){p.push(from+(to-from)*i/n);p.push(v);p.push(wide/2);}self.ridge(p,wide*45/100,rgb);}
+    void upright(int a,int low,int high,int wide,int rgb){List<int> p=new List<int>();for(int i=0;i<=4;i+=1){p.push(a);p.push(low+(high-low)*i/4);p.push(wide/2);}self.ridge(p,wide*45/100,rgb);}
+    void leaf(int a,int v,int turn_,int long_,int rgb){int c=m_cos(turn_);int d=m_sin(turn_);List<int> w=nums("30 100 150 120 0");List<int> p=new List<int>();for(int i=0;i<5;i+=1){int u=long_*i/4;int bend=long_*i*i/90;p.push(a+(u*c-bend*d)/16384);p.push(v+(u*d+bend*c)/16384);p.push(long_*w[i]/1000);}self.ridge(p,long_*14/100,rgb);}
+    // A volute: it starts r from its middle, in the direction start, and winds in to a boss. way: 1 anticlockwise.
+    void volute(int a,int v,int r,int start,int way,int rgb){int n=15;List<int> p=new List<int>();for(int i=0;i<=n;i+=1){int e=start+way*i*5800/n;int k=r*(1000-i*820/n)/1000;p.push(a+k*m_cos(e)/16384);p.push(v+k*m_sin(e)/16384);p.push(m_max(r*(170-i*7)/1000,5));}self.ridge(p,r*20/100,rgb);self.boss(a,v,r*20/100,rgb);}
+    void boss(int a,int v,int r,int rgb){int n=8;int g=group(self.s);P3 top=self.at_(a,v,r*9/10);for(int i=0;i<n;i+=1){int e=i*4096/n;int f=(i+1)*4096/n;self.four(g,PAINT,rgb,top,self.at_(a+r*m_cos(e)/16384,v+r*m_sin(e)/16384,0),self.at_(a+r*m_cos(f)/16384,v+r*m_sin(f)/16384,0),top);}}
+    void ring(int a,int v,int r,int wide,int rgb){int n=24;List<int> p=new List<int>();for(int i=0;i<=n;i+=1){p.push(a+r*m_cos(i*4096/n)/16384);p.push(v+r*m_sin(i*4096/n)/16384);p.push(wide/2);}self.ridge(p,wide*45/100,rgb);}
+    // A running stem that bends over one scroll and under the next, with a leaf thrown out at every turn.
+    void vine(int from,int to,int high,int n,int rgb){int step=(to-from)/m_max(n,1);int r=m_min(step*46/100,high*40/100);List<int> stem=new List<int>();for(int i=0;i<=n*6;i+=1){stem.push(from+step*i/6);int e=i*2048/6;stem.push(high*36/100*m_sin(e)/16384);stem.push(m_max(high*45/1000,6));}self.ridge(stem,high*6/100,rgb);
+        for(int i=0;i<n;i+=1){int over=1-i%2*2;int mid=from+step*i+step/2;self.volute(mid+step/12,-over*high*7/100,r*82/100,2048-over*500,-over,rgb);int root=from+step*i;self.leaf(root+step/10,over*-high*12/100,-over*700,high*30/100,rgb);self.leaf(root+step*30/100,over*high*26/100,over*(1024+300),high*22/100,rgb);self.leaf(root+step*72/100,over*high*26/100,over*600,high*24/100,rgb);}}
+    // Diamonds linked end to end, as on Cutty Sark's name boards.
+    void chain(int from,int to,int high,int n,int rgb){int step=(to-from)/m_max(n,1);for(int k=-1;k<=1;k+=2){List<int> p=new List<int>();for(int i=0;i<=n*2;i+=1){int v=0;if(i%2==1){v=k*high/2;}p.push(from+step*i/2);p.push(v);p.push(m_max(high/14,5));}self.ridge(p,high/10,rgb);}}
+    void star(int a,int v,int r,int rgb){for(int i=0;i<5;i+=1){int e=1024+i*4096/5;List<int> p=new List<int>();p.push(a);p.push(v);p.push(r*22/100);p.push(a+r*m_cos(e)/32768);p.push(v+r*m_sin(e)/32768);p.push(r*13/100);p.push(a+r*m_cos(e)/16384);p.push(v+r*m_sin(e)/16384);p.push(0);self.ridge(p,r*20/100,rgb);}self.ring(a,v,r*125/100,r*28/100,rgb);}
+    // A swag of leaves and berries hanging down, smaller towards its tip.
+    void drop(int a,int v,int long_,int rgb){int n=5;for(int i=0;i<n;i+=1){int y=v-long_*i/n;int k=long_*(26-i*3)/100;self.boss(a,y,k*30/100,rgb);self.leaf(a,y,-500,k,rgb);self.leaf(a,y,-1900,k,rgb);}self.leaf(a,v-long_*85/100,-1100,long_*18/100,rgb);}
+    void words(string text,int a,int v,int high,int rgb){List<string> w=spell(text);int long_=0;for(int i=0;i<w.len();i+=1){long_+=capital(new List<Stroke>(),w[i])+90;}int way=1;if(self.mirrored()){way=-1;}int x=-(long_-90)/2;
+        for(int i=0;i<w.len();i+=1){List<Stroke> l=new List<Stroke>();int wide=capital(l,w[i]);for(int k=0;k<l.len();k+=1){Stroke t=l[k];List<int> p=new List<int>();p.push(a+way*(x+t.a)*high/1000);p.push(v+(t.b-500)*high/1000);p.push(t.w*high/2000);p.push(a+way*(x+t.c)*high/1000);p.push(v+(t.d-500)*high/1000);p.push(t.w*high/2000);self.ridge(p,high*35/1000,rgb);}x+=wide+90;}}
+    // Bars of two colours, leaning, between two edges.
+    void barred(int from,int to,int v,int high,int rgb,int light){int n=m_max((to-from)/(high*2),2);for(int i=0;i<n;i+=1){int a=from+(to-from)*i/n;int b=from+(to-from)*(i+1)/n;int m=(a+b)/2;self.patch(PAINT,a,m,v-high/2,v+high/2,0,0,rgb);self.patch(PAINT,m,b,v-high/2,v+high/2,0,0,light);}}
+    // Round arches on short pillars, dark within, a lily in each: how an Elizabethan gallery was painted.
+    void arcade(int from,int to,int high,int n,int rgb,int light){int step=(to-from)/n;int r=step*36/100;int spring=high/2-r-step*8/100;self.patch(PAINT,from,to,-high/2,high/2,0,0,0x14100E);
+        for(int i=0;i<=n;i+=1){int a=from+step*i;int w=step*20/100;int l=a-w/2;int m=a+w/2;if(i==0){l=a;}if(i==n){m=a;}self.patch(PAINT,l,m,-high/2,spring,0,14,rgb);self.patch(PAINT,l,m,spring-high*7/100,spring,0,24,light);}
+        for(int i=0;i<n;i+=1){int a=from+step*i+step/2;List<int> p=new List<int>();for(int k=0;k<=10;k+=1){p.push(a-(r+step*7/100)*m_cos(k*2048/10)/16384);p.push(spring+(r+step*7/100)*m_sin(k*2048/10)/16384);p.push(step*7/100);}self.ridge(p,30,rgb);self.leaf(a,-high*18/100,1024,high*36/100,light);self.leaf(a,-high*12/100,500,high*24/100,light);self.leaf(a,-high*12/100,1548,high*24/100,light);}}
+    // Tall sash windows in a row, twelve panes each, their bars and frames in one colour.
+    void panes(int from,int to,int high,int n,int rgb){int step=(to-from)/n;for(int i=0;i<n;i+=1){int a=from+step*i+step*15/100;int b=from+step*(i+1)-step*15/100;self.patch(GLASS,a,b,-high/2,high/2,0,0,0x1A2A30);self.moulding(a,b,high/2,70,rgb);self.moulding(a,b,-high/2,70,rgb);self.upright(a,-high/2,high/2,70,rgb);self.upright(b,-high/2,high/2,70,rgb);for(int k=1;k<3;k+=1){self.upright(a+(b-a)*k/3,-high/2,high/2,26,rgb);}for(int k=1;k<4;k+=1){self.moulding(a,b,-high/2+high*k/4,26,rgb);}}}
+    // A hind walking, one forefoot raised: broad strokes for body, neck, head, ears and legs, on a grid 1000 high.
+    void hind(int a,int v,int high,int rgb){List<string> l=new List<string>();
+        l.push("-330 470 60 -250 500 125 -80 490 118 120 500 112 270 520 120 350 560 70");l.push("270 540 115 350 680 72 400 800 52 420 860 50");l.push("395 870 58 470 850 50 560 805 24 575 800 0");l.push("400 890 22 350 960 30 290 1000 0");l.push("420 900 20 420 980 28 390 1050 0");
+        l.push("-290 470 95 -330 330 48 -290 210 26 -320 40 20 -280 0 26 -250 0 0");l.push("-210 440 80 -190 310 44 -130 200 24 -140 40 20 -100 0 26 -70 0 0");l.push("250 460 70 240 300 30 230 180 24 220 40 20 260 0 26 290 0 0");l.push("310 480 60 400 350 30 470 330 24 440 210 20 480 180 20 500 170 0");l.push("-340 520 30 -400 500 26 -410 440 0");
+        for(int i=0;i<l.len();i+=1){List<int> p=nums(l[i]);for(int k=0;k<p.len();k+=3){p[k]=a+p[k]*high/1000;p[k+1]=v+(p[k+1]-500)*high/1000;p[k+2]=p[k+2]*high/1000;}self.ridge(p,high*5/100,rgb);}}
+    // A frame of thin scrolls round a painted panel.
+    void frame(int from,int to,int low,int high,int rgb){int r=m_min(to-from,high-low)*9/100;for(int k=-1;k<=1;k+=2){int a=from+r;if(k>0){a=to-r;}List<int> p=new List<int>();for(int i=0;i<=16;i+=1){p.push(a+k*r/3*m_sin(i*4096*2/16)/16384);p.push(low+r*2+(high-low-r*4)*i/16);p.push(r/9);}self.ridge(p,r/9,rgb);for(int e=-1;e<=1;e+=2){int v=low+r;if(e>0){v=high-r;}self.boss(a,v,r/3,rgb);self.ring(a,v,r*55/100,r/5,rgb);
+        List<int> t=new List<int>();int mid=(from+to)/2;for(int i=0;i<=8;i+=1){t.push(a-k*r+(mid-a+k*r)*i/8);t.push(v+e*r/3*m_sin(i*4096/8)/16384);t.push(r/9);}self.ridge(t,r/9,rgb);}}}
+}
+// On her side, or on the wall of a castle where the place is above her rail. Forward of the stem there are no planks: a board stands out from it there.
+P3 beside(Tallship q,Hull h,int x,int y,int side,int out_){int r=rail_y(h,t_of_x(h,x));if(y>r){for(int i=0;i<q.castles.len();i+=1){Castle c=q.castles[i];if(x>=c.from-20&&x<=c.to+20){P3 p=wall_(h,c,x,m_clamp((y-r)*1000/m_max(castle_top(c,x)-r,1),0,1200),1000,side,-out_);return p3(x,y,p.z);}}}
+    P3 p=planking_at(h,x,m_min(y,r),side,out_);return p3(x,y,side*m_max(m_abs(p.z),110+out_));}
+// On her stern, a millimetres to starboard of the middle: flat, or round a counter.
+P3 abaft(Tallship q,Hull h,int y,int a,int out_){if(!counter_round(q)){return p3(counter(q,h,y).x+30+out_,y,-a);}
+    int lo=0;int hi=4000;while(hi-lo>4){int m=(lo+hi)/2;if(shell_at(h,m,10240,1,0).y>y){lo=m;}else{hi=m;}}P3 e=shell_at(h,lo,10240,1,0);int reach=(e.z+past(h,lo))*785/1000;return p3(round_at(h,lo,-a*1024/m_max(reach,1),out_).x,y,round_at(h,lo,-a*1024/m_max(reach,1),out_).z);}
+// Capitals that keel-k7's name boards have not needed yet.
+int capital(List<Stroke> l,string ch){int T=158;int t=62;
+    if(ch=="S"){bowl(l,330,735,215,234,560,3072,t,T);bowl(l,330,265,235,234,1024,-1500,t,T);st_(l,520,870,545,690,60);st_(l,110,310,125,120,60);return 640;}
+    if(ch=="K"){st_(l,160,0,160,1000,T);serif(l,160,0,155,1);serif(l,160,1000,155,-1);st_(l,170,420,610,985,t);st_(l,330,600,660,20,T);st_(l,560,983,730,983,34);st_(l,570,17,790,17,34);return 780;}
+    if(ch=="H"){st_(l,160,0,160,1000,T);serif(l,160,0,155,1);serif(l,160,1000,155,-1);st_(l,660,0,660,1000,T);serif(l,660,0,155,1);serif(l,660,1000,155,-1);st_(l,160,510,660,510,t);return 820;}
+    if(ch=="G"){bowl(l,440,500,340,470,520,3700,t,T);st_(l,715,800,700,640,70);st_(l,700,60,700,430,140);st_(l,560,430,810,430,40);return 830;}
+    if(ch=="V"){st_(l,60,1000,370,0,T);st_(l,370,0,650,1000,t);serif(l,60,1000,150,-1);serif(l,650,1000,120,-1);return 710;}
+    if(ch=="W"){st_(l,60,1000,300,0,T);st_(l,300,0,500,1000,t);st_(l,500,1000,740,0,T);st_(l,740,0,960,1000,t);serif(l,60,1000,150,-1);serif(l,960,1000,120,-1);return 1020;}
+    if(ch=="X"){st_(l,60,1000,660,0,T);st_(l,630,1000,80,0,t);serif(l,60,1000,140,-1);serif(l,660,0,140,1);serif(l,630,1000,120,-1);serif(l,80,0,120,1);return 720;}
+    return letter(l,ch);}
+export bool counter_round(Tallship q){return q.plated||q.livery.rounded;}
+bool across(Board on){match(on){case Aft(_y,_arch,_half){return true;}case Flank(_x0,_y0,_x1,_y1,_sag){return false;}}}
+export void carve_all(Soup s,Tallship q,Hull h){for(int i=0;i<q.livery.carved.len();i+=1){Carving c=q.livery.carved[i];carved_(s,q,h,c,-1);if(!across(board_of(c))){carved_(s,q,h,c,1);}}}
+void carved_(Soup s,Tallship q,Hull h,Carving c,int side){Chisel k=new Chisel{s:s,q:q,h:h,on:board_of(c),side:side,lift:12};if(!q.livery.flush||q.plated){k.lift=30;}if(across(k.on)&&!counter_round(q)){k.lift=65;}
+    match(c){
+        case Vine(_on,from,to,high,n,rgb){k.vine(from,to,high,n,rgb);}
+        case Mould(_on,from,to,v,wide,rgb){k.moulding(from,to,v,wide,rgb);}
+        case Words(_on,text,a,v,high,rgb){k.words(text,a,v,high,rgb);}
+        case Chain(_on,from,to,high,n,rgb){k.chain(from,to,high,n,rgb);}
+        case Star(_on,a,v,r,rgb){k.star(a,v,r,rgb);}
+        case Drop(_on,a,v,long_,rgb){k.drop(a,v,long_,rgb);}
+        case Curl(_on,a,v,r,back,rgb){int way=1;int start=0;if(back){way=-1;start=2048;}k.volute(a,v,r,start,way,rgb);}
+        case Shield(_on,from,to,low,high,rgb){k.lift-=9;k.patch(PAINT,from,to,low,high,0,0,rgb);}
+        case Barred(_on,from,to,v,high,rgb,light){k.barred(from,to,v,high,rgb,light);}
+        case Arcade(_on,from,to,high,n,rgb,light){k.arcade(from,to,high,n,rgb,light);}
+        case Panes(_on,from,to,high,n,rgb){k.panes(from,to,high,n,rgb);}
+        case Hind(_on,a,v,high,rgb){k.hind(a,v,high,rgb);}
+        case Frame(_on,from,to,low,high,rgb){k.frame(from,to,low,high,rgb);}
+    }}
+Board board_of(Carving c){match(c){case Vine(on,_a,_b,_c,_d,_e){return on;}case Mould(on,_a,_b,_c,_d,_e){return on;}case Words(on,_a,_b,_c,_d,_e){return on;}case Chain(on,_a,_b,_c,_d,_e){return on;}case Star(on,_a,_b,_c,_d){return on;}case Drop(on,_a,_b,_c,_d){return on;}case Curl(on,_a,_b,_c,_d,_e){return on;}
+    case Shield(on,_a,_b,_c,_d,_e){return on;}case Barred(on,_a,_b,_c,_d,_e,_f){return on;}case Arcade(on,_a,_b,_c,_d,_e,_f){return on;}case Panes(on,_a,_b,_c,_d,_e){return on;}case Hind(on,_a,_b,_c,_d){return on;}case Frame(on,_a,_b,_c,_d,_e){return on;}}}
