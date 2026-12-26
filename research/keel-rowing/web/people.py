@@ -5,6 +5,8 @@ same ones do for every pose. Needs numpy, scipy, meshoptimizer.   OUT: a line of
 import ctypes, json, mmap, sys
 import numpy as np
 from scipy.ndimage import gaussian_filter
+from scipy.sparse import coo_matrix, diags
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from meshoptimizer._loader import lib
 SKIN, NAIL, EYE, HAIR, CLOTH, OTHER = 30, 31, 32, 33, 34, 35; WANT = {1: 13000, 4: 6500, 3: 5000, 2: 500, 11: 2600}          # triangles kept, by Keel's name for the stuff
@@ -69,6 +71,52 @@ def shell(v, f, P, p0, mid, hair, skin):
     some = h[np.linspace(0, len(h) - 1, min(len(h), 4000)).astype(int)]; a = p0[some] - p0[some].mean(0)
     for k, o in P: b = o[some] / 32.; U, _, Vt = np.linalg.svd(a.T @ (b - b.mean(0))); R = Vt.T @ np.diag([1, 1, np.sign(np.linalg.det(Vt.T @ U.T))]) @ U.T; carried.append(np.round((o[h][near].mean(1) / 32. + (q - m0) @ R.T) * 32).astype(o.dtype))
     return w, F, carried
+def joins(f):                                                                                # which corners an edge runs between, both ways, and the edges with a face on one side only
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); k, many = np.unique(np.sort(e, axis=1), axis=0, return_counts=True); return np.concatenate([k, k[:, ::-1]]), k[many == 1]
+def evened(f, poses, rounds=60):
+    """Where a corner of a suit was carried off by the wrong bone, the cloth is drawn into a string, or crumples in the crease of the hip. There it is laid evenly between the cloth round it, in each pose for itself."""
+    used, i = np.unique(f, return_inverse=True); e, open_ = joins(i.reshape(-1, 3)); n = len(used); near = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr(); even = diags(1 / np.maximum(np.asarray(near.sum(1)).ravel(), 1)) @ near; edge = np.zeros(n, bool); edge[open_] = True; out = []
+    two = np.concatenate([open_, open_[:, ::-1]]); along = coo_matrix((np.ones(len(two)), (two[:, 0], two[:, 1])), shape=(n, n)).tocsr(); along = diags(1 / np.maximum(np.asarray(along.sum(1)).ravel(), 1)) @ along      # a hem is evened along itself, so that it stays where it was cut
+    for o in poses:
+        p = o[used] / 32.; l = np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1); usual = np.median(l); bad = np.zeros(n); bad[e[(l > usual * 2.6) | (l < usual * .22)].ravel()] = 1
+        for _ in range(4): bad = np.maximum(bad, .8 * (near @ bad > 0) * np.minimum(even @ bad * 3, 1))
+        bad = np.clip(bad, 0, 1); hem = np.where(edge, bad, 0); bad[edge] = 0
+        for _ in range(12): hem = np.where(edge, np.maximum(hem, .97 * (along @ hem)), 0)
+        for k in range(5): bad = np.where(edge, 0, np.maximum(bad, (near @ np.maximum(hem, bad) > .5) * (1 - k * .2)))
+        for _ in range(rounds): p += (bad * .7)[:, None] * (even @ p - p) + (hem * .7)[:, None] * (along @ p - p)
+        for by in (.5, -.52) * 5: q = by * (even @ p - p); q[edge] = 0; p += q
+        o = o.copy(); o[used] = np.round(p * 32); out.append(o)
+    return out
+def met(f, p):
+    """A body is made in pieces of finer and coarser net, and where two of them end their rims lie half a centimetre apart. The rim with more corners is sewn to the other, so that no step or gap shows at an elbow or the neck."""
+    _, rim = joins(f); n = len(p); loop = connected_components(coo_matrix((np.ones(len(rim)), (rim[:, 0], rim[:, 1])), shape=(n, n)), directed=False)[1]; many = np.bincount(loop[rim[:, 0]], minlength=loop.max() + 1); c = np.unique(rim); to = np.arange(n); sewn = 0; seam = [np.zeros(0, int)]
+    for a in sorted((a for a in np.flatnonzero(many) if many[a] >= 60), key=lambda a: -many[a]):
+        mine = c[loop[c] == a]; rest = c[(loop[c] != a) & (many[loop[c]] >= 40)]; d, k = cKDTree(p[rest]).query(p[mine]); ok = d < 9.
+        if ok.mean() < .6: continue
+        b = np.bincount(loop[rest[k[ok]]]).argmax()
+        if many[b] > many[a] or to[c[loop[c] == b]].tolist() != c[loop[c] == b].tolist(): continue
+        rest = c[loop[c] == b]; d, k = cKDTree(p[rest]).query(p[mine]); to[mine[d < 14.]] = rest[k[d < 14.]]; many[a] = many[b] = 0; sewn += 1; seam.append(rest)
+        lost = np.setdiff1d(rest, to[mine])                                                 # a corner of the other rim that nothing came to goes to the nearest that something did
+        if len(lost): kept = np.setdiff1d(rest, lost); to[lost] = kept[cKDTree(p[kept]).query(p[lost])[1]]; to = to[to]
+    f = to[f]; print('  rims sewn', sewn); return f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])], np.unique(to[np.concatenate(seam)])
+def eased(f, seam, poses, reach=45.):
+    """The two sides of a seam were carried a little differently, which leaves a step of up to a centimetre when an elbow bends: it is spread over the few centimetres round it."""
+    if not len(seam): return poses
+    p = poses[0] / 32.; used = np.unique(f); used = used[cKDTree(p[seam]).query(p[used], distance_upper_bound=reach + 15)[0] < reach + 15]; at = np.full(len(p), -1); at[used] = np.arange(len(used)); e = joins(f[(at[f] >= 0).all(1)])[0]; n = len(used); near = coo_matrix((np.ones(len(e)), (at[e[:, 0]], at[e[:, 1]])), shape=(n, n)).tocsr(); even = diags(1 / np.maximum(np.asarray(near.sum(1)).ravel(), 1)) @ near
+    d = cKDTree(p[seam]).query(p[used])[0]; w = np.clip(1 - d / reach, 0, 1)[:, None] ** 2 * .9; out = []
+    for o in poses:
+        q = o[used] / 32.
+        for _ in range(70): q += w * (even @ q - q)
+        o = o.copy(); o[used] = np.round(q * 32); out.append(o)
+    return out
+def over(skin, cloth, f, poses, by=2.5):
+    """Cloth that has sunk into the skin beneath it is lifted out."""
+    g = f[np.isin(f[:, 0], skin)]; out = []
+    for o in poses:
+        p = o / 32.; n = np.zeros((len(p), 3)); a = np.cross(p[g[:, 1]] - p[g[:, 0]], p[g[:, 2]] - p[g[:, 0]])
+        for k in range(3): np.add.at(n, g[:, k], a)
+        n = n[skin]; n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; d, k = cKDTree(p[skin]).query(p[cloth], 4, distance_upper_bound=30.); ok = np.isfinite(d).all(1); k = np.where(np.isfinite(d), k, 0); m = n[k].mean(1); m /= np.maximum(np.linalg.norm(m, axis=1), 1e-9)[:, None]; h = ((p[cloth][:, None] - p[skin][k]) * n[k]).sum(2).mean(1); up = np.where(ok, np.clip(by - h, 0, 25), 0); o = o.copy(); o[cloth] = np.round((p[cloth] + m * up[:, None]) * 32); out.append(o)
+    return out
 def person(path):
     v, f, seats, P = written(path)
     mat = v[:, 9]; p0 = v[:, :3] / 32.; n0 = v[:, 3:6] / 16384.; print(path, len(v), len(f), {int(m): int((mat[f[:, 0]] == m).sum()) for m in np.unique(mat)}, len(P), 'poses', flush=True)
@@ -83,6 +131,8 @@ def person(path):
     for loose, those in ((1., (mat != 3) & (mat != 4)), (5., mat == 4), (.3, (mat == 3) & ~brow), (1.5, brow)):
         key = np.round(np.column_stack([p0 / loose, P[len(P) // 2][1] / 32. / loose, mat * 100.])).astype(np.int64); key[~those] = -1; _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); to = np.where(those, first[back.ravel()], np.arange(len(v))); f = to[f]
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; f = np.unique(f, axis=0); used = np.unique(f); cloth = used[(mat[used] == 4) | (mat[used] == 11)]; skin = used[mat[used] == 1]
+    ours = mat[f[:, 0]] == 1; sewn, seam = met(f[ours], p0); f = np.concatenate([f[~ours], sewn]); wear = f[(mat[f[:, 0]] == 4) | (mat[f[:, 0]] == 11)]; whole = evened(wear, eased(sewn, seam, [o for _, o in P])); used = np.unique(f); whole = evened(wear, over(used[mat[used] == 1], np.unique(wear), f, whole), 10)
+    P = [(k, o) for (k, _), o in zip(P, whole)]; v = v.copy(); v[:, :3] = whole[0]; p0 = v[:, :3] / 32.
     gone = np.zeros(len(v), bool); gone[beneath(v, f, P, skin, cloth)] = True; print('  hidden', gone.sum(), 'of', len(used)); f = f[~gone[f].all(1)]; places = np.column_stack([p0, P[len(P) // 2][1] / 32., v[:, 6] / 40.]); near = np.linalg.norm(p0[f].mean(1) - mid, axis=1); care = v[:, 6] / 4096.
     for m in np.unique(mat[f[:, 0]]):
         here = mat[f[:, 0]] == m; want = WANT.get(int(m), 500)
