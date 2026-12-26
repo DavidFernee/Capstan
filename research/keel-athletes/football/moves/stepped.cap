@@ -1,7 +1,8 @@
 // Keel Football: stepped. The physics pushes a player about by the hips while they get up, stagger or are held, and their feet go along under them, over the grass. A person's do not: a foot stands where it was put until the body has
 // gone too far from it, and then it is picked up and put down again. Before a contest is kept, each foot that slides is given real steps instead. The hips, and all above them, stay where the physics has them.
 //
-//   stepped(t.a,t.met_at);  stepped(t.b,t.met_at);         nothing before they met: a run has its own footfalls
+//   made_whole(t);                 the lot, for a contest
+//   stepped(t.a,t.met_at);         one player; nothing before they met: a run has its own footfalls
 //
 // The times and lengths are chosen by eye, from how somebody shuffles to keep their balance.
 const int OFF_BY_=110;                                                          // how far the body may go from a foot before it steps, mm
@@ -70,3 +71,5 @@ bool dbg_(){return false;}
 int hipy_(Physique b,Stance p,P3 h){return h.y-boned(b,p).pelvis.o.y;}
 // Last of all, from when they met: any foot still in the ground is lifted out of it, the knee bending for it.
 export void out_of_the_ground(Doll d,int met){for(int i=m_max(met,0)/SHOT_;i<d.shots.len();i+=1){P3 h=d.spots[i];for(int s=0;s<2;s+=1){int deep=sole_low_(d.b,d.shots[i],s,h)+6*PER_MM;if(deep<0){Rig r=boned(d.b,d.shots[i]);P3 a=r.foot[s].o;P3 c=less(h,r.pelvis.o);puts_(d.b,d.shots[i],s,p3(a.x+c.x,a.y+c.y-deep,a.z+c.z),r.foot[s].z,h);}}}}
+// Everything a contest goes through before it is kept or looked at. Putting a joint right can put a foot wrong, and the other way about, so it goes round a few times.
+export void made_whole(Bout t){int since=t.met_at;if(let v=t.ball){if(v.caught_at>=0){since=m_min(since,v.caught_at);}}stepped(t.a,since);stepped(t.b,since);for(int again=0;again<5;again+=1){out_of_the_ground(t.a,since);out_of_the_ground(t.b,since);mended(t.a);mended(t.b);}}
