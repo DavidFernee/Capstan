@@ -8,7 +8,7 @@
 export const int CONDUCTING_=11;
 const int SWAYS_=100;const int SWAY_WAYS_=27;
 int sway_way_(int a){return (a-SWAY_WAYS_/2)*WHOLE_TURN/36;}
-export struct Holding { int kind;MovingPerson w;Stance p;P3 hold;P3 at_;P3 z;P3 y;int yaw;int pitch;int roll;At_ v;int worst;int bent;bool left_handed;List<int> swing;List<List<int>> sway;List<P3> skin;
+export struct Holding { int kind;MovingPerson w;Stance p;P3 hold;P3 at_;P3 z;P3 y;int yaw;int pitch;int roll;At_ v;int worst;int bent;bool left_handed;List<int> swing;List<List<int>> sway;List<P3> skin;List<P3> wood;List<BodyRod> trunk;
     Rig body(){return rigged(self.w.b,self.p);}
     // The instrument, turned so much about the place it is held by.
     At_ placed_(int yaw,int pitch,int roll,P3 at_){P3 z=turned_by_(self.z,yaw,pitch,roll);P3 y=turned_by_(self.y,yaw,pitch,roll);y=one_long(along_by(y,z,-dot_(y,z)));P3 x=one_long(across_both(y,z));if(self.left_handed){x=less_(x);}At_ v=new At_{o:p3(0,0,0),x:x,y:y,z:z};P3 q=v.put(self.hold.x,self.hold.y,self.hold.z);v.o=less(at_,q);return v;}
@@ -21,14 +21,23 @@ export struct Holding { int kind;MovingPerson w;Stance p;P3 hold;P3 at_;P3 z;P3 
         if(kind_turns_(self.kind)){bent+=m_abs(v.z.x)>>9;}
         // Nor does wood go through people: the instrument's own corners are tried against head, neck, ribs and thighs.
         for(int i=0;i<self.skin.len();i+=1){P3 p=through_(v,self.skin[i]);int deep=far_in_(p,r.head.put(0,40*PER_MM,0),r.head.put(0,41*PER_MM,0),100*PER_MM);deep=m_max(deep,far_in_(p,r.neck.o,r.head.o,62*PER_MM));P3 b=r.chest.back(p);if(b.y<170*PER_MM&&b.y> -330*PER_MM){int e=whole_root_(b.x*b.x*50/100+b.z*b.z);deep=m_max(deep,120*PER_MM-e);}for(int s=0;s<2;s+=1){deep=m_max(deep,far_in_(p,r.thigh[s].o,r.shin[s].o,75*PER_MM));}if(deep>14*PER_MM){bent+=(deep-14*PER_MM)*4/PER_MM;}}
+        for(int i=0;i<self.wood.len();i+=5){P3 p=through_(v,self.wood[i]);for(int k=0;k<self.trunk.len();k+=1){BodyRod d=self.trunk[k];int deep=far_in_(p,d.a,d.b,d.rad)/PER_MM;if(deep>10){bent+=(deep-10)*40;}}}
         if(keep){self.worst=worst/PER_MM;self.bent=bent;}return worst*24+bent*2;}
     // Tried from seven places to begin with, since a way of holding that is better than all those near it may still not be the best.
-    void fit(Played l){Rig r=self.body();List<int> from=starts_();int found=0x3FFFFFFF;int fa=0;int fb=0;int fc=0;P3 fo=self.at_;
-        for(int start=0;start<from.len()/4;start+=1){int yaw=from[start*4];int pitch=from[start*4+1];int roll=from[start*4+2];P3 at_=self.at_;P3 up=p3(at_.x,at_.y+from[start*4+3]*PER_MM,at_.z);if(self.may(yaw,pitch,roll,up)){at_=up;}if(!self.may(yaw,pitch,roll,at_)){continue;}
+    void fit(Played l){Rig r=self.body();self.trunk.clear();List<BodyRod> whole=body_rods_of(self.w.b,r);for(int k=0;k<5;k+=1){self.trunk.push(whole[k]);}List<int> from=starts_();int found=0x3FFFFFFF;int fa=0;int fb=0;int fc=0;P3 fo=self.at_;
+        // What stands on the floor is tried further from its player too, or it can be caught against their ribs with no small step that helps.
+        int away=1;if(self.kind==CELLO_||self.kind==BASS_){away=3;}
+        for(int go_=0;go_<from.len()/4*away;go_+=1){int start=go_%(from.len()/4);int yaw=from[start*4];int pitch=from[start*4+1];int roll=from[start*4+2];P3 at_=p3(self.at_.x,self.at_.y,self.at_.z+go_/(from.len()/4)*100*PER_MM);P3 up=p3(at_.x,at_.y+from[start*4+3]*PER_MM,at_.z);if(self.may(yaw,pitch,roll,up)){at_=up;}if(!self.may(yaw,pitch,roll,at_)){continue;}
             int best=self.cost(self.placed_(yaw,pitch,roll,at_),l,r,false);int by=16;for(int go=0;go<5;go+=1){for(int again=0;again<3;again+=1){for(int j=0;j<12;j+=1){int d=by;if(j%2==1){d=-by;}int a=yaw;int b=pitch;int c=roll;P3 o=at_;if(j<2){a+=d;}else if(j<4){b+=d;}else if(j<6){c+=d;}else{int mm=d*3*PER_MM/2;if(j<8){o=p3(o.x+mm,o.y,o.z);}else if(j<10){o=p3(o.x,o.y+mm,o.z);}else{o=p3(o.x,o.y,o.z+mm);}}
                 if(!self.may(a,b,c,o)){continue;}int v=self.cost(self.placed_(a,b,c,o),l,r,false);if(v<best){best=v;yaw=a;pitch=b;roll=c;at_=o;}}}by=m_max(by/2,1);}
             if(best<found){found=best;fa=yaw;fb=pitch;fc=roll;fo=at_;}}
-        self.yaw=fa;self.pitch=fb;self.roll=fc;self.v=self.placed_(fa,fb,fc,fo);self.cost(self.v,l,r,true);self.swung(l);self.swayed(l);}
+        self.yaw=fa;self.pitch=fb;self.roll=fc;self.v=self.placed_(fa,fb,fc,fo);self.cost(self.v,l,r,true);self.knees_clear();self.swung(l);self.swayed(l);}
+    // A cellist's knees go wide enough to stand either side of the instrument, and no wider. Each leg is tried by itself, from nearly together to as far out as a hip goes.
+    void knees_clear(){if(self.kind!=CELLO_){return;}for(int s=0;s<2;s+=1){int best=0x3FFFFFFF;int mine=46;for(int wide=30;wide<=130;wide+=4){leg_out_(self.p,s,wide);Rig r=self.body();int v=m_abs(wide-46)/4;for(int i=0;i<self.wood.len();i+=1){v+=m_max(self.in_leg_(r,s,self.wood[i]),0)*4/PER_MM;}if(v<best){best=v;mine=wide;}}leg_out_(self.p,s,mine);}}
+    // How deep a place on the instrument is in a leg, trousers and all.
+    int in_leg_(Rig r,int s,P3 q){P3 p=through_(self.v,q);return m_max(far_in_(p,r.thigh[s].o,r.shin[s].o,78*PER_MM),far_in_(p,r.shin[s].o,r.foot[s].o,60*PER_MM));}
+    // The deepest any of the instrument is in any part of its player, mm, and which part; hands are meant to touch it, so they and the last quarter of a forearm are left out.
+    int wood_in(Rig r,List<int> which){int deep=0;List<BodyRod> d=body_rods_of(self.w.b,r);for(int i=0;i<self.wood.len();i+=1){P3 p=through_(self.v,self.wood[i]);for(int k=0;k<d.len();k+=1){if(k==7||k==13){continue;}P3 to=d[k].b;if(k==6||k==12){to=partly_to(d[k].a,to,768);}int e=far_in_(p,d[k].a,to,d[k].rad)/PER_MM;if(e>deep){deep=e;which[0]=k;}}}return deep;}
     // With both hands where they are, an elbow can still swing about the line from shoulder to wrist. Each arm has one swing to go by, the least that keeps its joints
     // within where joints stop and the arm out of its owner (lib/limits of keel-athletes).
     void swung(Played l){for(int turn=0;turn<4;turn+=1){int s=turn%2;int best=0x3FFFFFFF;int mine=0;for(int k=0;k<17;k+=1){int d=(k+1)/2*15;if(k%2==1){d=-d;}int v=self.arm_wrong(l,s,d);if(v<best){best=v;mine=d;}}int near=mine;for(int d=near-10;d<=near+10;d+=5){int v=self.arm_wrong(l,s,d);if(v<best){best=v;mine=d;}}self.swing[s]=mine*WHOLE_TURN/360;}}
@@ -47,15 +56,15 @@ export struct Holding { int kind;MovingPerson w;Stance p;P3 hold;P3 at_;P3 z;P3 
             for(int pass=0;pass<2;pass+=1){List<int> o=self.sway[s];List<int> e=new List<int>();for(int k=0;k<n;k+=1){e.push((o[m_max(k-1,0)]+2*o[k]+o[m_min(k+1,n-1)])/4);}self.sway[s]=e;}}}
     int swing_at(int s,int t){List<int> l=self.sway[s];int k=m_clamp(t/SWAYS_,0,l.len()-1);int e=m_min(k+1,l.len()-1);return l[k]+(l[e]-l[k])*m_clamp(t-k*SWAYS_,0,SWAYS_)/SWAYS_;}
     // How far each may be tried: a mouthpiece stays at the lips, a chin rest under the chin, a spike is drawn out further and a drum stands on longer legs, but neither goes through the floor.
-    bool may(int a,int b,int c,P3 o){int x=m_abs(o.x-self.at_.x)/PER_MM;int y=m_abs(o.y-self.at_.y)/PER_MM;int z=m_abs(o.z-self.at_.z)/PER_MM;int k=self.kind;int up=(o.y-self.at_.y)/PER_MM;if(k==DRUMS_){return a==0&&b==0&&c==0&&up>=0&&y<=160&&x==0&&z<250;}if(k<=VIOLA_){return m_abs(a)<=42&&m_abs(b)<=20&&m_abs(c)<=26&&x<=34&&y<=25&&z<=25;}if(k<=BASS_){return m_abs(a)<=44&&m_abs(b)<=18&&m_abs(c)<=22&&x<=190&&up>=0&&y<=190&&z<=200;}int turn=25;if(kind_turns_(k)){turn=9;}int far=4;if(k==BASSOON_){return m_abs(a)<=40&&m_abs(b)<=34&&m_abs(c)<=40&&x<=8&&y<=8&&z<=8;}return m_abs(a)<=turn&&m_abs(b)<=22&&m_abs(c)<=30&&x<=far&&y<=far&&z<=far;}
+    bool may(int a,int b,int c,P3 o){int x=m_abs(o.x-self.at_.x)/PER_MM;int y=m_abs(o.y-self.at_.y)/PER_MM;int z=m_abs(o.z-self.at_.z)/PER_MM;int k=self.kind;int up=(o.y-self.at_.y)/PER_MM;if(k==DRUMS_){return a==0&&b==0&&c==0&&up>=0&&y<=160&&x==0&&z<250;}if(k<=VIOLA_){return m_abs(a)<=42&&m_abs(b)<=20&&m_abs(c)<=26&&x<=34&&y<=25&&z<=25;}if(k<=BASS_){return m_abs(a)<=44&&m_abs(b)<=18&&m_abs(c)<=22&&x<=190&&up>=0&&y<=190&&z<=280;}int turn=25;if(kind_turns_(k)){turn=9;}int far=4;if(k==BASSOON_){return m_abs(a)<=40&&m_abs(b)<=34&&m_abs(c)<=40&&x<=8&&y<=8&&z<=8;}return m_abs(a)<=turn&&m_abs(b)<=22&&m_abs(c)<=30&&x<=far&&y<=far&&z<=far;}
     // A simulated right hand is a left one in a mirror, so its palm's own frame is turned back to front before the people's hand is laid on it.
     Rig at_ms(Played l,int t){Touch_ m=l.at_ms(t);Rig r=self.body();for(int s=0;s<2;s+=1){At_ h=place_through_(self.v,m.palm[s]);if(s==1){h.x=less_(h.x);}P3 way=way_through_(self.v,m.fore[s].y);arm_to_(self.w.rest,r,s,h,way,self.swing_at(s,t));}r.rods.clear();for(int s=0;s<2;s+=1){P3 off=less(r.hand[s].o,through_(self.v,m.palm[s].o));for(int k=0;k<FINGER_BONES_;k+=1){P3 q=through_(self.v,m.rods[s][k]);r.rods.push(p3(q.x+off.x,q.y+off.y,q.z+off.z));}}return r;}
 }
 List<int> starts_(){List<int> l=new List<int>(28,0);l[4]=16;l[8]=-16;l[14]=16;l[18]=-16;l[21]=10;l[23]=90;l[25]=-10;l[27]=40;return l;}
-int far_in_(P3 p,P3 a,P3 b,int r){return r-off_line_(p,a,b);}
+export int far_in_(P3 p,P3 a,P3 b,int r){return r-off_line_(p,a,b);}
 bool kind_turns_(int k){return k==CLARINET_||k==OBOE_||k==TRUMPET_;}
 // So many corners of an instrument, for `cost`; near where it is held they may touch.
-export void corners_of(Holding h,Carved f){int n=f.pos.len()/3;for(int i=0;i<160;i+=1){int k=(i*n/160)*3;P3 q=p3(f.pos[k],f.pos[k+1],f.pos[k+2]);int near=95*PER_MM;if(h.kind<=VIOLA_){near=170*PER_MM;}if(far_apart(q,h.hold)>near){h.skin.push(q);}}}
+export void corners_of(Holding h,Carved f){int n=f.pos.len()/3;int one=m_max(n/1500,1);for(int i=0;i<n;i+=one){h.wood.push(p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));}for(int i=0;i<160;i+=1){int k=(i*n/160)*3;P3 q=p3(f.pos[k],f.pos[k+1],f.pos[k+2]);int near=95*PER_MM;if(h.kind<=VIOLA_){near=170*PER_MM;}if(far_apart(q,h.hold)>near){h.skin.push(q);}}}
 export P3 through_(At_ v,P3 p){return v.put(p.x,p.y,p.z);}
 P3 way_through_(At_ v,P3 d){return one_long(p3((v.x.x*d.x+v.y.x*d.y+v.z.x*d.z)>>20,(v.x.y*d.x+v.y.y*d.y+v.z.y*d.z)>>20,(v.x.z*d.x+v.y.z*d.y+v.z.z*d.z)>>20));}
 export At_ place_through_(At_ v,At_ a){return new At_{o:through_(v,a.o),x:way_through_(v,a.x),y:way_through_(v,a.y),z:way_through_(v,a.z)};}
@@ -69,11 +78,12 @@ export void arm_to_(Rig as_was,Rig r,int s,At_ h,P3 way,int swing){At_ u=r.upper
 // ---- how each sits
 // The front of the lips, in the frame of the head: before the teeth, wherever this player's are.
 P3 lips_(MovingPerson w){P3 o=p3(0,-60*PER_MM,95*PER_MM);for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_TOOTH&&f.parts[0].extra==0){P3 q=w.rest.head.back(p3((f.lo.x+f.hi.x)/2,(f.lo.y+f.hi.y)/2,f.hi.z));o=p3(0,q.y,q.z+11*PER_MM);}}return o;}
-Stance on_a_chair(int kind){Stance p=standing_pose();p.pelvis(0,2,0);p.chest(0,5,0);p.head(0,8,0);int wide=17;if(kind==CELLO_){wide=46;}for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*wide,-5,97);p.shin(s,a*(3+wide/6),-99,-6+a*7);p.foot(s,a*(12+wide/3),0,97);p.knee(s,a*wide,99,10);}
+void leg_out_(Stance p,int s,int wide){int a=1-2*s;p.thigh(s,a*wide,-5,97);p.shin(s,a*(3+wide/6),-99,-6+a*7);p.foot(s,a*(12+wide/3),0,97);p.knee(s,a*wide,99,10);}
+Stance on_a_chair(int kind){Stance p=standing_pose();p.pelvis(0,2,0);p.chest(0,5,0);p.head(0,8,0);int wide=17;if(kind==CELLO_){wide=46;}for(int s=0;s<2;s+=1){leg_out_(p,s,wide);}
     if(kind==BASS_||kind==DRUMS_||kind==CONDUCTING_){for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*8,-99,3);p.shin(s,a*3,-99,-3);p.foot(s,a*20,0,97);p.knee(s,a*14,0,99);}p.pelvis(0,1,0);}
     if(kind==BASS_){p.pelvis(-14,6,0);p.chest(-10,17,0);p.head(-6,20,4);}if(kind<=VIOLA_){p.chest(4,3,0);p.head(34,13,-14);}if(kind==CELLO_){p.chest(0,6,0);p.head(-9,12,-4);}if(kind==FLUTE_){p.chest(-14,3,0);p.head(12,6,6);}if(kind==DRUMS_){p.chest(0,10,0);p.head(0,20,0);}if(kind==CONDUCTING_){p.chest(0,5,0);p.head(0,8,0);}
     if(kind==CLARINET_||kind==OBOE_){p.head(0,13,0);}if(kind==TRUMPET_){p.head(0,5,0);}return p;}
-export Holding holding_of(int kind,MovingPerson w){Stance p=on_a_chair(kind);Rig r=rigged(w.b,p);P3 m=lips_(w);P3 lips=r.head.put(m.x,m.y,m.z);Holding h=new Holding{kind:kind,w:w,p:p,hold:p3(0,0,0),at_:lips,z:p3(0,766,-643),y:p3(0,643,766),yaw:0,pitch:0,roll:0,v:plain_place(),worst:0,bent:0,left_handed:false,swing:new List<int>(2,0),sway:new List<List<int>>(),skin:new List<P3>()};
+export Holding holding_of(int kind,MovingPerson w){Stance p=on_a_chair(kind);Rig r=rigged(w.b,p);P3 m=lips_(w);P3 lips=r.head.put(m.x,m.y,m.z);Holding h=new Holding{kind:kind,w:w,p:p,hold:p3(0,0,0),at_:lips,z:p3(0,766,-643),y:p3(0,643,766),yaw:0,pitch:0,roll:0,v:plain_place(),worst:0,bent:0,left_handed:false,swing:new List<int>(2,0),sway:new List<List<int>>(),skin:new List<P3>(),wood:new List<P3>(),trunk:new List<BodyRod>()};
     if(kind<=VIOLA_){h.left_handed=true;int k=100;if(kind==VIOLA_){k=113;}h.hold=p3(-20*PER_MM,8*PER_MM,-438*k/100*PER_MM);h.at_=r.chest.put(62*PER_MM,0,0);P3 n=r.neck.o;h.at_=p3(n.x+66*PER_MM,n.y+18*PER_MM,n.z+92*PER_MM);h.z=p3(620,70,800);h.y=p3(-320,930,170);}
     if(kind==CELLO_){h.left_handed=true;h.hold=p3(0,-60*PER_MM,-1220*PER_MM);h.at_=p3(-10*PER_MM,0,470*PER_MM);h.z=p3(90,940,-330);h.y=p3(-60,335,940);}
     if(kind==BASS_){h.left_handed=true;h.hold=p3(0,-60*PER_MM,-1930*PER_MM);h.at_=p3(60*PER_MM,0,520*PER_MM);h.z=p3(120,965,-230);h.y=p3(-420,240,875);}
