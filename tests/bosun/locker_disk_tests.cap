@@ -100,7 +100,7 @@ List<Tainted>? disk_list(Disk d, string at) {
         // In order: every name in a directory here has one length.
         Tainted name = taint(p.slice(n, p.len()));
         out.push(name);
-        for (int j = out.len() - 1; j > 0 && after(out[j - 1], out[j]); j -= 1) {
+        for (Tainted int j = out.len() - 1; j > 0 && after(out[j - 1], out[j]); j -= 1) {
             Tainted other = out[j];
             out[j] = out[j - 1];
             out[j - 1] = other;
@@ -109,9 +109,9 @@ List<Tainted>? disk_list(Disk d, string at) {
     return out;
 }
 
-bool after(Tainted a, Tainted b) {
+Tainted bool after(Tainted a, Tainted b) {
     for (int i = 0; i < a.len() && i < b.len(); i += 1) {
-        if (a.at(i) != b.at(i)) { return a.at(i) > b.at(i); }
+        if (text_byte(a, i) != text_byte(b, i)) { return text_byte(a, i) > text_byte(b, i); }
     }
     return false;
 }
@@ -283,7 +283,9 @@ void tidy(Disk d) {
     need(claims == 1 && starts == 1, "a claim or a start was left behind");
     for (int i = 0; i < d.paths.len(); i += 1) {
         if (d.paths[i].slice(0, 8) != "commits/") { continue; }
-        need(after(taint(d.paths[i].slice(8, d.paths[i].len())), start), "a commit was left behind");
+        bool newer = false;
+        if (after(taint(d.paths[i].slice(8, d.paths[i].len())), start)) { newer = true; }
+        need(newer, "a commit was left behind");
     }
 }
 
@@ -467,10 +469,10 @@ test "files that are missing, swapped, renamed, cut or damaged are refused" {
     // Every byte of one commit's file, changed or cut at.
     for (int i = 0; i < kept.len(); i += 1) {
         int other = 65;
-        if (kept.at(i) == 65) { other = 66; }
-        d.files[three] = kept.slice(0, i) + taint_char(other) + kept.slice(i + 1, kept.len());
+        if (text_byte(kept, i) == 65) { other = 66; }
+        d.files[three] = text_part(kept, 0, i) + taint_char(other) + text_part(kept, i + 1, kept.len());
         assert(opens(w, 0) != "1=10;2=20;3=30;4=40;" && opens(w, 0) != "1=10;2=20;");
-        d.files[three] = kept.slice(0, i);
+        d.files[three] = text_part(kept, 0, i);
         assert(opens(w, 0) != "1=10;2=20;");
     }
     d.files[three] = d.files[two];

@@ -18,7 +18,7 @@ import concurrent.futures, glob, os, random, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-BASE = [os.path.join(ROOT, p) for p in ("lib/seachest/api.cap", "lib/std/encoding.cap", "lib/bosun/locker.cap", "tests/bosun/bank.cap")]
+BASE = [os.path.join(ROOT, p) for p in ("lib/seachest/api.cap", "lib/std/text.cap", "lib/std/encoding.cap", "lib/bosun/locker.cap", "tests/bosun/bank.cap")]
 CHECKER = os.path.join(ROOT, "verification/bosuns_locker_history.cap")
 PROGRAMS = [("locker_tests.cap", []), ("locker_history_tests.cap", [CHECKER]), ("locker_recovery_tests.cap", [])]
 MIN_REJECTS = 24

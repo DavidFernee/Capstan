@@ -31,13 +31,15 @@
 // A database is kept in memory (locker_create, locker_open) or in a directory (locker_create_in,
 // locker_open_in). In a directory, a commit is Applied only once its file is on the disk, and one
 // program at a time has the database: opening it ends every earlier opening.
-// The host links lib/seachest/api.cap and lib/std/encoding.cap.
+// The host links lib/seachest/api.cap, lib/std/text.cap and lib/std/encoding.cap.
 
 const string LK_LABEL = "Bosun's Locker log, format 1";
 const int LK_TAG = 16;            // AES-256-GCM's tag, the end of every frame
 const int LK_HEAD = 32;           // magic, position, sealed length and the previous tag
 const int LK_SEAL_EXTRA = 28;     // GCM's IV and tag
 const int LK_ID = 16;             // a database's random identity
+const int LK_MAX_INT = 9223372036854775807;
+const int LK_MIN_INT = -9223372036854775807 - 1;
 const int LK_MAX_CANDIDATES = 64; // frames tried after a damaged one
 
 export const int LOCKER_MAX_TABLES = 256;
@@ -56,44 +58,54 @@ export const int LOCKER_MAX_POSITION = 134217728;
 
 // --- Bytes ------------------------------------------------------------------------------
 
-Tainted lk_text_of(List<int> bytes) {
+Tainted lk_text_of(List<Tainted int> bytes) {
     List<Tainted> parts = new List<Tainted>();
     for (int i = 0; i < bytes.len(); i += 1) { parts.push(taint_char(bytes[i])); }
     return join(parts, "");
 }
 
-void lk_add_text(List<int> out, Tainted t) {
-    for (int i = 0; i < t.len(); i += 1) { out.push(t.at(i)); }
+void lk_add_text(List<Tainted int> out, Tainted t) {
+    for (int i = 0; i < t.len(); i += 1) { out.push(text_byte(t, i)); }
 }
 
-void lk_add(List<int> out, List<int> bytes) {
+void lk_add(List<Tainted int> out, List<Tainted int> bytes) {
     for (int i = 0; i < bytes.len(); i += 1) { out.push(bytes[i]); }
 }
 
 // n as `width` bytes, most significant first.
-void lk_add_int(List<int> out, int n, int width) {
+void lk_add_int(List<Tainted int> out, Tainted int n, int width) {
     for (int i = width - 1; i >= 0; i -= 1) { out.push((n >>> (8 * i)) & 255); }
+}
+
+// A number read from input, as an ordinary one: the validator's way, so that the compiler goes on
+// treating what it chooses as chosen by input. Outside min..max it is min - 1, or min if there is
+// no such number.
+int lk_checked(Tainted int n, int min, int max) {
+    if (let good = validate_range(int_to_str(n), min, max)) { return good; }
+    if (min == LK_MIN_INT) { return min; }
+    return min - 1;
 }
 
 // The `width` bytes of t at `at`, most significant first. The caller has checked the length.
 int lk_int_at(Tainted t, int at, int width) {
-    int n = 0;
-    for (int i = 0; i < width; i += 1) { n = wrapping_shl(n, 8) | t.at(at + i); }
-    return n;
+    Tainted int n = 0;
+    for (int i = 0; i < width; i += 1) { n = wrapping_shl(n, 8) | text_byte(t, at + i); }
+    return lk_checked(n, LK_MIN_INT, LK_MAX_INT);
 }
 
 Tainted lk_int_text(int n, int width) {
-    List<int> out = new List<int>();
+    List<Tainted int> out = new List<Tainted int>();
     lk_add_int(out, n, width);
     return lk_text_of(out);
 }
 
 // Less than 0, 0 or more than 0: the order of a and b as byte strings.
-int lk_compare(Tainted a, Tainted b) {
-    int n = a.len();
+Tainted int lk_compare(Tainted a, Tainted b) {
+    Tainted int n = a.len();
     if (b.len() < n) { n = b.len(); }
     for (int i = 0; i < n; i += 1) {
-        if (a.at(i) != b.at(i)) { return a.at(i) - b.at(i); }
+        Tainted int d = text_byte(a, i) - text_byte(b, i);
+        if (d != 0) { return d; }
     }
     return a.len() - b.len();
 }
@@ -151,7 +163,7 @@ LkNode? lk_find(LkNode? root, Tainted key) {
     LkNode? here = root;
     while (true) {
         if (let node = here) {
-            int order = lk_compare(key, node.key);
+            Tainted int order = lk_compare(key, node.key);
             if (order == 0) { return node; }
             if (order < 0) { here = node.left; } else { here = node.right; }
         } else {
@@ -162,7 +174,7 @@ LkNode? lk_find(LkNode? root, Tainted key) {
 
 LkNode lk_put(LkNode? root, Tainted key, Tainted value, int stamp, bool gone) {
     if (let node = root) {
-        int order = lk_compare(key, node.key);
+        Tainted int order = lk_compare(key, node.key);
         if (order < 0) { return lk_balance(node, lk_put(node.left, key, value, stamp, gone), node.right); }
         if (order > 0) { return lk_balance(node, node.left, lk_put(node.right, key, value, stamp, gone)); }
         return new LkNode{
@@ -181,7 +193,7 @@ LkNode lk_first(LkNode root) {
 
 LkNode? lk_remove(LkNode? root, Tainted key) {
     if (let node = root) {
-        int order = lk_compare(key, node.key);
+        Tainted int order = lk_compare(key, node.key);
         if (order < 0) { return lk_balance(node, lk_remove(node.left, key), node.right); }
         if (order > 0) { return lk_balance(node, node.left, lk_remove(node.right, key)); }
         if (let r = node.right) {
@@ -199,8 +211,8 @@ LkNode? lk_remove(LkNode? root, Tainted key) {
 // The first `limit` nodes with lo <= key < hi, in order.
 void lk_collect(LkNode? root, Tainted lo, Tainted hi, int limit, List<LkNode> out) {
     if (let node = root) {
-        bool from_lo = lk_compare(node.key, lo) >= 0;
-        bool below_hi = lk_compare(node.key, hi) < 0;
+        Tainted bool from_lo = lk_compare(node.key, lo) >= 0;
+        Tainted bool below_hi = lk_compare(node.key, hi) < 0;
         if (from_lo && out.len() < limit) { lk_collect(node.left, lo, hi, limit, out); }
         if (from_lo && below_hi && out.len() < limit) { out.push(node); }
         if (below_hi && out.len() < limit) { lk_collect(node.right, lo, hi, limit, out); }
@@ -208,13 +220,13 @@ void lk_collect(LkNode? root, Tainted lo, Tainted hi, int limit, List<LkNode> ou
 }
 
 // The rows as they stand, and the bytes they take in a shortened log.
-struct LkState { LkNode? root; int bytes; }
+struct LkState { LkNode? root; Tainted int bytes; }
 
-int lk_size(Tainted key, Tainted value) { return key.len() + value.len() + 7; }
+Tainted int lk_size(Tainted key, Tainted value) { return key.len() + value.len() + 7; }
 
 // The state with one change made at `position`. The state given is not changed.
 LkState lk_changed(LkState state, Tainted key, Tainted value, int position, bool gone) {
-    int bytes = state.bytes;
+    Tainted int bytes = state.bytes;
     if (let old = lk_find(state.root, key)) { bytes -= lk_size(key, old.value); }
     if (gone) { return new LkState{root: lk_remove(state.root, key), bytes: bytes}; }
     return new LkState{root: lk_put(state.root, key, value, position, false), bytes: bytes + lk_size(key, value)};
@@ -225,7 +237,7 @@ LkState lk_changed(LkState state, Tainted key, Tainted value, int position, bool
 // Writes a row's columns, in order. Each column carries its kind, so a row can only be read back
 // as the columns it was written as.
 export opaque struct LockerWriter {
-    List<int> out;
+    List<Tainted int> out;
     string fault;
 
     void number(int n) {
@@ -268,7 +280,7 @@ export opaque struct LockerReader {
     }
     bool flag() {
         if (!lk_column(self, 2, 1)) { return false; }
-        int n = self.bytes.at(self.next);
+        int n = lk_checked(text_byte(self.bytes, self.next), 0, 255);
         self.next += 1;
         if (n > 1) { self.fault = "a flag is neither true nor false"; }
         return n == 1;
@@ -282,7 +294,7 @@ export opaque struct LockerReader {
             self.fault = "a text is longer than its column allows";
             return taint("");
         }
-        Tainted t = self.bytes.slice(self.next, self.next + n);
+        Tainted t = text_part(self.bytes, self.next, self.next + n);
         self.next += n;
         return t;
     }
@@ -291,7 +303,7 @@ export opaque struct LockerReader {
 // Whether the next column is of this kind and at least `width` bytes long; if so, step to them.
 bool lk_column(LockerReader r, int kind, int width) {
     if (r.fault != "") { return false; }
-    if (r.bytes.len() - r.next < width + 1 || r.bytes.at(r.next) != kind) {
+    if (r.bytes.len() - r.next < width + 1 || text_byte(r.bytes, r.next) != kind) {
         r.fault = "a column is missing or of another kind";
         return false;
     }
@@ -445,7 +457,7 @@ export opaque struct LockerTable<D, K: LockerKeyed<K>, R> {
     }
 }
 
-LockerWriter lk_writer() { return new LockerWriter{out: new List<int>(), fault: ""}; }
+LockerWriter lk_writer() { return new LockerWriter{out: new List<Tainted int>(), fault: ""}; }
 
 LockerReader lk_reader(Tainted bytes) { return new LockerReader{bytes: bytes, next: 0, fault: ""}; }
 
@@ -493,13 +505,13 @@ struct LkStore {
     SeachestModule crypto;
     SeachestAeadKey key;
     LkDesign design;
-    List<int> id;
+    List<Tainted int> id;
     LkState state;
     int position;
     List<Tainted> log;
     int log_bytes;
-    List<int> last_tag;  // the tag the next commit follows
-    int start;           // the position the log starts at
+    List<Tainted int> last_tag;  // the tag the next commit follows
+    int start;                   // the position the log starts at
     LkDevice? device;
     string claim;        // this opening's own file on the device
     string stopped;      // why no more commits are taken, or ""
@@ -533,8 +545,8 @@ export int locker_log_bytes<D>(Locker<D> l) { return l.s.log_bytes; }
 // altered, moved, repeated, left out between others or taken from another log. A frame holds the
 // tag it follows, and does not take it from the bytes before it, so that it can be recognised
 // after a damaged one.
-List<int> lk_frame_head(int position, int sealed_len, List<int> previous_tag) {
-    List<int> head = new List<int>();
+List<Tainted int> lk_frame_head(int position, Tainted int sealed_len, List<Tainted int> previous_tag) {
+    List<Tainted int> head = new List<Tainted int>();
     lk_add_text(head, taint("BLK1"));
     lk_add_int(head, position, 8);
     lk_add_int(head, sealed_len, 4);
@@ -542,8 +554,8 @@ List<int> lk_frame_head(int position, int sealed_len, List<int> previous_tag) {
     return head;
 }
 
-List<int> lk_frame_bound(List<int> head) {
-    List<int> aad = new List<int>();
+List<Tainted int> lk_frame_bound(List<Tainted int> head) {
+    List<Tainted int> aad = new List<Tainted int>();
     lk_add_text(aad, taint(LK_LABEL));
     lk_add(aad, head);
     return aad;
@@ -551,21 +563,21 @@ List<int> lk_frame_bound(List<int> head) {
 
 // Seal `body` as the frame at `position` and add it to the log. Nothing changes if it fails.
 // With a device, the frame is on the disk before anything here changes.
-string lk_append(LkStore l, int position, List<int> body) {
-    int sealed_len = body.len() + LK_SEAL_EXTRA;
+string lk_append(LkStore l, int position, List<Tainted int> body) {
+    Tainted int sealed_len = body.len() + LK_SEAL_EXTRA;
     if (sealed_len + LK_HEAD > LOCKER_MAX_LOG - l.log_bytes) { return "the log is full"; }
-    List<int> head = lk_frame_head(position, sealed_len, l.last_tag);
+    List<Tainted int> head = lk_frame_head(position, sealed_len, l.last_tag);
     match (seachest_aead_seal(l.crypto, l.key, lk_frame_bound(head), body)) {
         case Ok(sealed, _approved) {
             if (sealed.len() != sealed_len) { return "the seal has an unexpected length"; }
-            List<int> tag = new List<int>();
-            for (int i = sealed_len - LK_TAG; i < sealed_len; i += 1) { tag.push(sealed[i]); }
+            List<Tainted int> tag = new List<Tainted int>();
+            for (int i = LK_TAG; i > 0; i -= 1) { tag.push(sealed[sealed_len - i]); }
             lk_add(head, sealed);
             Tainted frame = lk_text_of(head);
             string failed = lk_keep(l, position, frame);
             if (failed != "") { return failed; }
             l.log.push(frame);
-            l.log_bytes += head.len();
+            l.log_bytes += lk_checked(head.len(), 0, LOCKER_MAX_LOG);
             l.last_tag = tag;
             return "";
         }
@@ -573,15 +585,15 @@ string lk_append(LkStore l, int position, List<int> body) {
     }
 }
 
-struct LkFrame { int position; List<int> previous_tag; List<int> body; int end; List<int> tag; }
+struct LkFrame { int position; List<Tainted int> previous_tag; List<Tainted int> body; int end; List<Tainted int> tag; }
 
-List<int> lk_ints(Tainted t, int from, int to) {
-    List<int> out = new List<int>();
-    for (int i = from; i < to; i += 1) { out.push(t.at(i)); }
+List<Tainted int> lk_ints(Tainted t, int from, int to) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = from; i < to; i += 1) { out.push(text_byte(t, i)); }
     return out;
 }
 
-bool lk_magic_at(Tainted t, int at) { return t.len() - at >= LK_HEAD && t.slice(at, at + 4) == taint("BLK1"); }
+Tainted bool lk_magic_at(Tainted t, int at) { return t.len() - at >= LK_HEAD && text_part(t, at, at + 4) == taint("BLK1"); }
 
 // The frame at `at`, if it is whole and its seal holds.
 LkFrame? lk_open_frame(SeachestModule m, SeachestAeadKey key, Tainted t, int at) {
@@ -590,7 +602,7 @@ LkFrame? lk_open_frame(SeachestModule m, SeachestAeadKey key, Tainted t, int at)
     int start = at + LK_HEAD;
     if (sealed_len < LK_SEAL_EXTRA || sealed_len > t.len() - start) { return none; }
     int end = start + sealed_len;
-    List<int> aad = lk_frame_bound(lk_ints(t, at, start));
+    List<Tainted int> aad = lk_frame_bound(lk_ints(t, at, start));
     match (seachest_aead_open(m, key, aad, lk_ints(t, start, end))) {
         case Ok(body, _approved) {
             return new LkFrame{
@@ -603,7 +615,7 @@ LkFrame? lk_open_frame(SeachestModule m, SeachestAeadKey key, Tainted t, int at)
 }
 
 // Whether frame is the one that follows the frame at `position` - 1, whose tag is last_tag.
-bool lk_follows(LkFrame frame, int position, List<int> last_tag) {
+bool lk_follows(LkFrame frame, int position, List<Tainted int> last_tag) {
     if (frame.position != position) { return false; }
     for (int i = 0; i < LK_TAG; i += 1) {
         if (frame.previous_tag[i] != last_tag[i]) { return false; }
@@ -611,10 +623,10 @@ bool lk_follows(LkFrame frame, int position, List<int> last_tag) {
     return true;
 }
 
-List<int> lk_zero_tag() { return new List<int>(LK_TAG, 0); }
+List<Tainted int> lk_zero_tag() { return new List<Tainted int>(LK_TAG, 0); }
 
-List<int> lk_design_bytes(LkDesign d) {
-    List<int> out = new List<int>();
+List<Tainted int> lk_design_bytes(LkDesign d) {
+    List<Tainted int> out = new List<Tainted int>();
     lk_add_int(out, d.name.len(), 4);
     lk_add_text(out, taint(d.name));
     lk_add_int(out, d.tables.len(), 4);
@@ -632,7 +644,7 @@ string lk_design_fault(LkDesign d) {
     return "";
 }
 
-LkStore lk_empty(SeachestModule m, SeachestAeadKey key, LkDesign design, List<int> id) {
+LkStore lk_empty(SeachestModule m, SeachestAeadKey key, LkDesign design, List<Tainted int> id) {
     return new LkStore{
         crypto: m, key: key, design: design, id: id, state: new LkState{root: none, bytes: 0}, position: 0,
         log: new List<Tainted>(), log_bytes: 0, last_tag: lk_zero_tag(), start: 0, device: none, claim: "",
@@ -645,8 +657,8 @@ LkStore lk_empty(SeachestModule m, SeachestAeadKey key, LkDesign design, List<in
 // follows: the last commit's, so that a commit follows the same tag whether or not the log was
 // shortened before it. A new database starts at 0 with no rows, and its first commit follows the
 // database's identity.
-string lk_start(LkStore l, int position, int parts, List<int> follows) {
-    List<int> header = lk_design_bytes(l.design);
+string lk_start(LkStore l, int position, int parts, List<Tainted int> follows) {
+    List<Tainted int> header = lk_design_bytes(l.design);
     lk_add(header, l.id);
     lk_add_int(header, position, 8);
     lk_add_int(header, parts, 4);
@@ -656,12 +668,12 @@ string lk_start(LkStore l, int position, int parts, List<int> follows) {
 
 // The rows of a state, in the order of their keys, as commits' bodies of at most
 // LOCKER_MAX_COMMIT bytes.
-void lk_parts(LkNode? root, List<List<int>> parts) {
+void lk_parts(LkNode? root, List<List<Tainted int>> parts) {
     if (let node = root) {
         lk_parts(node.left, parts);
-        int size = lk_size(node.key, node.value);
+        Tainted int size = lk_size(node.key, node.value);
         if (parts.len() == 0 || parts[parts.len() - 1].len() + size > LOCKER_MAX_COMMIT) {
-            parts.push(new List<int>());
+            parts.push(new List<Tainted int>());
         }
         lk_add_change(parts[parts.len() - 1], node);
         lk_parts(node.right, parts);
@@ -675,7 +687,7 @@ void lk_parts(LkNode? root, List<List<int>> parts) {
 string lk_shorten(LkStore l) {
     if (l.stopped != "") { return l.stopped; }
     if (l.start == l.position) { return ""; }
-    List<List<int>> parts = new List<List<int>>();
+    List<List<Tainted int>> parts = new List<List<Tainted int>>();
     lk_parts(l.state.root, parts);
     LkStore fresh = lk_empty(l.crypto, l.key, l.design, l.id);
     string failed = lk_start(fresh, l.position, parts.len(), l.last_tag);
@@ -724,12 +736,12 @@ export LockerCreated<D> locker_create<D>(SeachestModule m, SeachestAeadKey key, 
 export LockerOpened<D> locker_open<D>(
     SeachestModule m, SeachestAeadKey key, LockerDesign<D> design, LockerImage image, int at_least
 ) {
-    LkStore l = lk_empty(m, key, design.d, new List<int>());
+    LkStore l = lk_empty(m, key, design.d, new List<Tainted int>());
     string fault = lk_read_log(l, image.bytes);
     if (fault != "") { return LockerOpened<D>.Refused(fault); }
     if (l.position < at_least) { return LockerOpened<D>.Refused("the log is older than the position expected"); }
     design.d.fixed = true;
-    int lost = image.bytes.len() - l.log_bytes;
+    int lost = lk_checked(image.bytes.len(), 0, LOCKER_MAX_LOG) - l.log_bytes;
     if (lost > 0) { return LockerOpened<D>.Torn(new Locker<D>{s: l}, lost); }
     return LockerOpened<D>.Ready(new Locker<D>{s: l});
 }
@@ -742,17 +754,17 @@ string lk_read_log(LkStore l, Tainted t) {
     if (t.len() > LOCKER_MAX_LOG) { return "the log is longer than a log may be"; }
     int at = 0;
     int parts = 0;
-    List<int> follows = new List<int>();
+    List<Tainted int> follows = new List<Tainted int>();
     if (let first = lk_open_frame(l.crypto, l.key, t, 0)) {
-        List<int> want = lk_design_bytes(l.design);
-        int n = want.len();
+        List<Tainted int> want = lk_design_bytes(l.design);
+        Tainted int n = want.len();
         if (!lk_follows(first, 0, l.last_tag)) { return "the log does not begin with its first frame"; }
         if (first.body.len() != n + LK_ID + 12 + LK_TAG) { return "the log belongs to another design"; }
         for (int i = 0; i < n; i += 1) {
             if (first.body[i] != want[i]) { return "the log belongs to another design"; }
         }
         for (int i = 0; i < LK_ID; i += 1) { l.id.push(first.body[n + i]); }
-        Tainted start = lk_text_of(first.body).slice(n + LK_ID, n + LK_ID + 12);
+        Tainted start = text_part(lk_text_of(first.body), n + LK_ID, n + LK_ID + 12);
         l.position = lk_int_at(start, 0, 8);
         l.start = l.position;
         parts = lk_int_at(start, 8, 4);
@@ -786,7 +798,7 @@ string lk_read_log(LkStore l, Tainted t) {
         }
     }
     if (!whole && !lk_is_torn_end(l.crypto, l.key, t, at)) { return "the log is damaged before its end"; }
-    l.log.push(t.slice(0, at));
+    l.log.push(text_part(t, 0, at));
     l.log_bytes = at;
     return "";
 }
@@ -797,7 +809,7 @@ bool lk_is_torn_end(SeachestModule m, SeachestAeadKey key, Tainted t, int at) {
     if (t.len() - at > LK_HEAD + LK_SEAL_EXTRA + LOCKER_MAX_COMMIT) { return false; }
     int tried = 0;
     for (int i = at + 1; i <= t.len() - LK_HEAD; i += 1) {
-        if (t.at(i) != 66 || !lk_magic_at(t, i)) { continue; }
+        if (text_byte(t, i) != 66 || !lk_magic_at(t, i)) { continue; }
         tried += 1;
         if (tried > LK_MAX_CANDIDATES) { return false; }
         if (let _frame = lk_open_frame(m, key, t, i)) { return false; }
@@ -806,7 +818,7 @@ bool lk_is_torn_end(SeachestModule m, SeachestAeadKey key, Tainted t, int at) {
 }
 
 // A commit's body is its changes in the order of their keys: 1, key, row; or 2, key (removed).
-void lk_changes(LkNode? root, List<int> out) {
+void lk_changes(LkNode? root, List<Tainted int> out) {
     if (let node = root) {
         lk_changes(node.left, out);
         lk_add_change(out, node);
@@ -814,7 +826,7 @@ void lk_changes(LkNode? root, List<int> out) {
     }
 }
 
-void lk_add_change(List<int> out, LkNode node) {
+void lk_add_change(List<Tainted int> out, LkNode node) {
     if (node.gone) { out.push(2); } else { out.push(1); }
     lk_add_int(out, node.key.len(), 2);
     lk_add_text(out, node.key);
@@ -832,13 +844,13 @@ bool lk_replay(LkStore l, Tainted body, int position) {
     if (body.len() == 0) { return false; }
     while (at < body.len()) {
         if (body.len() - at < 3) { return false; }
-        int kind = body.at(at);
+        int kind = lk_checked(text_byte(body, at), 0, 255);
         int key_len = lk_int_at(body, at + 1, 2);
         at += 3;
         if ((kind != 1 && kind != 2) || key_len < 4 || key_len > LOCKER_MAX_KEY + 3 || key_len > body.len() - at) {
             return false;
         }
-        Tainted key = body.slice(at, at + key_len);
+        Tainted key = text_part(body, at, at + key_len);
         at += key_len;
         if (lk_int_at(key, 0, 2) >= l.design.tables.len() || lk_compare(last, key) >= 0) { return false; }
         last = key;
@@ -850,7 +862,7 @@ bool lk_replay(LkStore l, Tainted body, int position) {
         int value_len = lk_int_at(body, at, 4);
         at += 4;
         if (value_len > LOCKER_MAX_ROW || value_len > body.len() - at) { return false; }
-        state = lk_changed(state, key, body.slice(at, at + value_len), position, false);
+        state = lk_changed(state, key, text_part(body, at, at + value_len), position, false);
         at += value_len;
     }
     l.state = state;
@@ -933,18 +945,19 @@ LkDevice? lk_disk(Directory d) {
     return none;
 }
 
-string lk_hex(List<int> bytes) {
+string lk_hex(List<Tainted int> bytes) {
     string out = "";
     for (int i = 0; i < bytes.len(); i += 1) {
-        int hi = bytes[i] >>> 4;
-        int lo = bytes[i] & 15;
+        int b = lk_checked(bytes[i], 0, 255);
+        int hi = b >>> 4;
+        int lo = b & 15;
         out += LK_DIGITS.slice(hi, hi + 1) + LK_DIGITS.slice(lo, lo + 1);
     }
     return out;
 }
 
 string lk_file(int position) {
-    List<int> bytes = new List<int>();
+    List<Tainted int> bytes = new List<Tainted int>();
     lk_add_int(bytes, position, 8);
     return lk_hex(bytes) + ".log";
 }
@@ -954,7 +967,7 @@ int lk_file_position(Tainted name) {
     if (name.len() != 20) { return -1; }
     int n = 0;
     for (int i = 0; i < 16; i += 1) {
-        int c = name.at(i);
+        int c = lk_checked(text_byte(name, i), 0, 255);
         int digit = -1;
         if (c >= 48 && c <= 57) { digit = c - 48; }
         if (c >= 97 && c <= 102) { digit = c - 87; }
@@ -1079,7 +1092,7 @@ int lk_sweep(LkDevice dev, string at) {
     if (let names = list(at)) {
         for (int i = 0; i < names.len(); i += 1) {
             if (names[i].len() <= LK_UNFINISHED.len()) { continue; }
-            if (names[i].slice(0, LK_UNFINISHED.len()) != taint(LK_UNFINISHED)) { continue; }
+            if (text_part(names[i], 0, LK_UNFINISHED.len()) != taint(LK_UNFINISHED)) { continue; }
             if (let name = validate_name(names[i])) {
                 left += lk_left(dev, at + "/" + $"{name}");
             }
@@ -1101,7 +1114,7 @@ string lk_load(LkStore l, LkDevice dev) {
             List<Tainted> log = new List<Tainted>();
             if (let t = lk_read_frames(dev, LK_STARTS, start)) { log.push(t); } else { return LK_CHANGED; }
             int next = start + 1;
-            int bytes = log[0].len();
+            Tainted int bytes = log[0].len();
             for (int i = 0; i < commits.len(); i += 1) {
                 if (commits[i] <= start) { continue; }
                 if (commits[i] != next) { return "commits are missing from the directory"; }
@@ -1159,7 +1172,7 @@ LockerCreated<D> lk_create_on<D>(SeachestModule m, SeachestAeadKey key, LockerDe
 LockerOpened<D> lk_open_on<D>(
     SeachestModule m, SeachestAeadKey key, LockerDesign<D> design, LkDevice dev, int at_least
 ) {
-    LkStore l = lk_empty(m, key, design.d, new List<int>());
+    LkStore l = lk_empty(m, key, design.d, new List<Tainted int>());
     string fault = lk_design_fault(design.d);
     if (fault == "") { fault = lk_claim(l, dev); }
     if (fault == "") { fault = lk_load(l, dev); }
@@ -1339,12 +1352,12 @@ bool lk_charge(LkWork w, int work) {
 void lk_depend(LkWork w, Tainted lo, Tainted hi) { w.read.push(new LkSpan{lo: lo, hi: hi}); }
 
 void lk_change(LkWork w, Tainted key, Tainted value, bool gone) {
-    int size = lk_size(key, value);
+    Tainted int size = lk_size(key, value);
     if (size > LOCKER_MAX_COMMIT - w.bytes) {
         w.fault = "the transaction reached its limit of bytes";
         return;
     }
-    w.bytes += size;
+    w.bytes += lk_checked(size, 0, LOCKER_MAX_COMMIT);
     w.changes = lk_put(w.changes, key, value, -1, gone);
     if (gone) { w.mine = lk_remove(w.mine, key); } else { w.mine = lk_put(w.mine, key, value, -1, false); }
 }
@@ -1401,7 +1414,7 @@ LockerCommit lk_commit(LkWork w) {
         if (next.bytes > LOCKER_MAX_DATA && next.bytes > l.state.bytes) {
             return LockerCommit.Refused("the database is full: remove rows first");
         }
-        List<int> body = new List<int>();
+        List<Tainted int> body = new List<Tainted int>();
         lk_changes(changes, body);
         if (body.len() + LK_HEAD + LK_SEAL_EXTRA > LOCKER_MAX_LOG - l.log_bytes || lk_many_files(l)) {
             string stuck = lk_shorten(l);
