@@ -14,8 +14,9 @@ export const int SWEEP_CATCHES=-8884;export const int SWEEP_LETS_GO=6044;       
 const int HIPS_TAKE=-30;                                                  // of the lean forward, hundredths: under nought, the hips stay rolled back while the back reaches
 const int KNEES_OUT=40;const int KNEE_BY_OAR=1;const int KNEE_AWAY=50;    // how far apart the knees go when they come up, beside 100 of up: sculling, and with one oar the near and far knee
 const int ELBOW_WIDE=90;const int WRIST_TURNS=800;                        // one oar, at the finish: how far out the far elbow goes, and how far its wrist bends to keep the hand on the handle
-const int BENDS_KNEE=130;const int BENDS_HIP=128;                         // where a rower stops coming forward: shins about upright, and thighs against the ribs
-const int LEANS_IN=38;const int LEANS_BACK=-19;                         // the chest: with the hips less tipped than it, hip to shoulder comes to about 30 and 17
+const int BENDS_KNEE=146;const int SWEEP_KNEE=138;const int BENDS_HIP=140;                         // where a rower stops coming forward: shins about upright, and thighs against the ribs
+const int CHEST_TURNS=80;                                                  // one oar: how far the chest turns after it, thousandths
+const int LEANS_IN=46;const int SWEEP_LEANS=38;const int LEANS_BACK=-19;  // the chest, sculling and with one oar: with the hips less tipped than it, hip to shoulder comes to about 30 and 17
 export int degrees_turn(int tenths){return tenths*WHOLE_TURN/3600;}
 // Tenths of a degree between two directions, finer than whole degrees.
 export int tenths_between(P3 a,P3 b){int c=q_clamp(dot_(a,b)*256,-Q_ONE,Q_ONE);int s=far_apart(across_both(a,b),p3(0,0,0))*256;int low=0;int high=1800;while(high-low>1){int m=(low+high)/2;int t=m*Q_ONE/1000*3141593/1800000;if(q_mul(c,q_sin(t))<q_mul(s,q_cos(t))){low=m;}else{high=m;}}return low;}
@@ -41,7 +42,7 @@ export struct Rower_ { Shell b;Physique who;int side;int catch_;int finish;int p
     P3 elbow_goes_(int s,int turn){int a=1-2*s;if(!self.b.sweep||self.side==a){return p3(a*60,-45,-60);}int u=m_clamp((self.through(turn)-500)*1000/400,0,1000);return p3(a*(60+ELBOW_WIDE*u/1000),-45,-60);}
     int through(int turn){return m_clamp((turn-self.catch_)*1000/(self.finish-self.catch_),0,1000);}
     // How far the back has swung, 64ths of a degree.
-    int lean64(int turn){if(self.part==Part.ArmsOnly){return LEANS_BACK*64;}if(self.part==Part.ArmsAndBack){int v=self.through(turn);v=m_clamp(v*1000/700,0,1000);v=v*v/1000*(3000-2*v)/1000;return (22000+(LEANS_BACK-22)*v)*64/1000;}int u=m_clamp((self.through(turn)-140)*1000/800,0,1000);u=u*u/1000*(3000-2*u)/1000;return (LEANS_IN*1000+(LEANS_BACK-LEANS_IN)*u)*64/1000;}
+    int lean64(int turn){if(self.part==Part.ArmsOnly){return LEANS_BACK*64;}if(self.part==Part.ArmsAndBack){int v=self.through(turn);v=m_clamp(v*1000/700,0,1000);v=v*v/1000*(3000-2*v)/1000;return (22000+(LEANS_BACK-22)*v)*64/1000;}int u=m_clamp((self.through(turn)-140)*1000/800,0,1000);u=u*u/1000*(3000-2*u)/1000;int in_=LEANS_IN;if(self.b.sweep){in_=SWEEP_LEANS;}return (in_*1000+(LEANS_BACK-in_)*u)*64/1000;}
     P3 wrist_(int s,P3 grip,P3 to,P3 palm){return along_by(along_by(grip,palm,-(24*self.per()+17*PER_MM)),to,-84*self.per());}
     Stance stance_(int lean,int yaw){Stance p=standing_pose();int hips=lean;if(lean>0){hips=lean*HIPS_TAKE/100;}else{hips=lean*9/10;}p.finely(0,0,hips,0);p.finely(1,yaw*64,lean,0);p.head(0,4,0);for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*14,-30,95);p.forearm(s,a*4,-20,97);p.hand(s,0,-10,100);p.palm(s,0,-100,-10);p.thigh(s,a*8,40,92);p.shin(s,a*2,-60,80);p.knee(s,a*10,100,20);p.fingers(s,560,60,420);}p.n[75]=0;return p;}
     P3 hip_(Stance p,int s,P3 hips){At_ f=p.frame_(0);return along_by(hips,f.x,(1-2*s)*self.who.hip*self.who.tall*PER_MM/2000);}
@@ -55,7 +56,7 @@ export struct Rower_ { Shell b;Physique who;int side;int catch_;int finish;int p
     int furthest_(){P3 a=self.ankle_(0,PLATE_SLOPE);int l=self.leg_()*994/1000;int y=self.hips_up_()-a.y;return a.z-whole_root_(l*l-y*y);}
     // How far the hips would have to go past what the legs allow for these arms to be long, 1/32 mm: under nought, the legs are still bent.
     int spare(int turn){Physique b=self.who;Stance p=self.stance_(self.lean64(turn),0);Rig g=rigged(b,p);int up=self.hips_up_()-g.pelvis.o.y;P3 q=self.grip(0,turn,1000);P3 so=g.upper[0].o;int dx=q.x-so.x;int dy=q.y-so.y-up;int l=g.arm+g.forearm+80*self.per();return q.z-whole_root_(m_max(l*l-dx*dx-dy*dy,0))-(so.z-g.pelvis.o.z)-self.furthest_();}
-    Sits_ at(int turn,int wet){int lean=self.lean64(turn);int yaw=0;if(self.b.sweep){yaw=-self.side*turn_tenths(turn)*62/1000;}Stance p=self.stance_(lean,yaw);int up=self.hips_up_();P3 hips=p3(0,up,0);List<P3> grips=new List<P3>();for(int s=0;s<2;s+=1){grips.push(self.grip(s,turn,wet));}
+    Sits_ at(int turn,int wet){int lean=self.lean64(turn);int yaw=0;if(self.b.sweep){yaw=-self.side*turn_tenths(turn)*CHEST_TURNS/1000;}Stance p=self.stance_(lean,yaw);int up=self.hips_up_();P3 hips=p3(0,up,0);List<P3> grips=new List<P3>();for(int s=0;s<2;s+=1){grips.push(self.grip(s,turn,wet));}
         int last=self.furthest_();int miss=0;Physique b=self.who;
         for(int k=0;k<5;k+=1){Rig g=rigged(b,p);P3 d=less(hips,g.pelvis.o);int need=-(1<<40);List<P3> so=new List<P3>();List<P3> to=new List<P3>();
             for(int s=0;s<2;s+=1){so.push(plus(g.upper[s].o,d));P3 w=self.wrist_(s,grips[s],one_long(p.w(s,2)),one_long(p.w(s,3)));to.push(w);int dx=w.x-so[s].x;int dy=w.y-so[s].y;int l=(g.arm+g.forearm)*996/1000;int flat=whole_root_(m_max(l*l-dx*dx-dy*dy,0));need=m_max(need,w.z-flat-(so[s].z-hips.z));}
@@ -79,6 +80,6 @@ Links_ links_(P3 a,P3 to,int l1,int l2,P3 bends){int all_=far_apart(a,to);int fa
 export Rower_ seat_for(Shell b,Physique who,int side,Part part){Rower_ s=new Rower_{b:b,who:who,side:side,catch_:CATCHES_AT,finish:LETS_GO_AT,plate:0,part:Part.WholeStroke,handle_up:HEEL_UP+who.tall*245/1000};if(b.dry){s.catch_=-who.tall*400/1000*WHOLE_TURN/6283;s.finish=-s.catch_;}if(b.sweep){s.catch_=SWEEP_CATCHES;s.finish=SWEEP_LETS_GO;}
     int clear=75;if(b.sweep){clear=100;}int z=m_min(s.grip(0,s.finish,1000).z,s.grip(1,s.finish,1000).z)-who.tall*PER_MM*clear/1000;s.plate+=z-s.furthest_();
     // Nobody comes further forward than their knees and hips let them, so short people row a shorter stroke in the same boat.
-    for(int i=0;i<40;i+=1){Rig g=s.at(s.catch_,1000).g;if(tenths_between(g.thigh[0].y,g.shin[0].y)<=BENDS_KNEE*10+9&&tenths_between(g.thigh[0].y,g.pelvis.y)<=BENDS_HIP*10+9){break;}s.catch_+=182;}
+    int most=BENDS_KNEE;if(b.sweep){most=SWEEP_KNEE;}for(int i=0;i<40;i+=1){Rig g=s.at(s.catch_,1000).g;if(tenths_between(g.thigh[0].y,g.shin[0].y)<=most*10+9&&tenths_between(g.thigh[0].y,g.pelvis.y)<=BENDS_HIP*10+9){break;}s.catch_+=182;}
     // Shorter parts begin where the arms, or the arms and back, have gone as far as they can with the legs straight; half slide begins half way.
     if(part==Part.HalfSlide){s.catch_=s.catch_*45/100;}else if(part!=Part.WholeStroke){s.part=part;int low=s.catch_;int high=s.finish;for(int i=0;i<12;i+=1){s.catch_=(low+high)/2;if(s.spare(s.catch_)>0){low=s.catch_;}else{high=s.catch_;}}}return s;}

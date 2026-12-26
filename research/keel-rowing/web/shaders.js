@@ -17,7 +17,7 @@ void main(){if(clip>0.&&P.y<0.)discard;int k=int(C.a*255.+.5);vec3 v=normalize(e
  vec3 t=abs(n.y)>.7?vec3(P.xz,0.):vec3(abs(n.x)>abs(n.z)?P.z:P.x,P.y,0.);vec2 q=t.xy;vec2 step_=fwidth(q);fine=1.-smoothstep(.018,.075,max(step_.x,step_.y));c*=.94+.12*fbm(q*1.7);
  if(k==1){float b=fract(q.y/.17);c*=1.-fine*(.42*smoothstep(.12,.0,b)-.05*b);}
  else if(k==2){vec2 b=q/vec2(.24,.086);b.x+=.5*mod(floor(b.y),2.);vec2 f=fract(b);float m=max(smoothstep(.06,.02,f.x),smoothstep(.14,.06,f.y));c*=mix(1.,.82+.36*hash(floor(b)),fine);c=mix(c,vec3(.42,.37,.32),mix(.16,m*.8,fine));}
- else if(k==3){vec3 r=reflect(-v,n);r.y=abs(r.y);float f=.10+.9*pow(1.-max(dot(n,v),0.),4.);vec3 e=mix(sky(r),vec3(.10,.13,.08),smoothstep(.22,.05,r.y+.12*fbm(r.xz*14.)));o=vec4(seen(mix(c*.25,e,f+.12),P),1.);return;}
+ else if(k==3||k==13){vec3 r=reflect(-v,n);r.y=abs(r.y);float f=.10+.9*pow(1.-max(dot(n,v),0.),4.);vec3 e=mix(sky(r),vec3(.10,.13,.08),smoothstep(.22,.05,r.y+.12*fbm(r.xz*14.)));if(k==13)e=mix(e*.22,vec3(.05,.055,.05),.5);o=vec4(seen(mix(c*.25,e,f+.12),P),1.);return;}
  else if(k==4){c*=.9+.2*fbm(q*.6);}
  else if(k==5){float b=fract(q.x/.11);c*=(1.-fine*.65*smoothstep(.2,.05,b))*(.8+.4*hash(vec2(floor(q.x/.11),3.)));}
  else if(k==6){n=normalize(n+vec3(abs(n.x)>.7?0.:1.,0.,abs(n.x)>.7?1.:0.)*sin(q.x*62.)*.35*fine);spec=.35;gloss=30.;}

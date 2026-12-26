@@ -4,12 +4,12 @@ const course = (() => { const p = [], n = COURSE.length; for (let i = 0; i + 1 <
 function placeOn(s) { s = Math.max(0, Math.min(course.long - .01, s)); let a = 0, b = course.s.length - 1; while (b - a > 1) { const m = a + b >> 1; course.s[m] <= s ? a = m : b = m; } const t = (s - course.s[a]) / (course.s[b] - course.s[a]), p = course.p[a], q = course.p[b], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return { x: p[0] + (q[0] - p[0]) * t, z: p[1] + (q[1] - p[1]) * t, dx: (q[0] - p[0]) / l, dz: (q[1] - p[1]) / l }; }
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const TURN = 65536;
-// who: which of the four people sits in each seat, the stroke first; lane: metres to her right of the middle of the river, so that an oar's length of water is left between them; stop: how far short of the end of the course she turns; stiff: seconds she takes to turn about.
+// who: which of the people sits in each seat, the stroke first, nobody twice; cox: who steers; lane: metres to her right of the middle of the river, so that an oar's length of water is left between them; stop: how far short of the end of the course she turns; stiff: seconds she takes to turn about.
 const CREWS = [
-  { name: 'Eight', boat: 2, men: 1, who: [0, 1, 0, 1, 0, 1, 0, 1], cox: true, stop: 0, lane: 6, s: 292, dir: -1, rate: 27, stiff: 46 },
-  { name: 'Coxed four', boat: 1, men: 0, who: [2, 3, 2, 3], cox: true, stop: 31, lane: 13.5, s: 150, dir: 1, rate: 27, stiff: 36 },
-  { name: 'Single, men', boat: 0, men: 1, who: [0], stop: 58, lane: 20.5, s: 205, dir: 1, rate: 22.5, stiff: 20 },
-  { name: 'Single, women', boat: 0, men: 0, who: [2], stop: 80, lane: 20.5, s: 330, dir: -1, rate: 22.5, stiff: 20 }];
+  { name: 'Eight', boat: 2, men: 1, who: [0, 1, 2, 3, 4, 5, 6, 7], cox: 14, stop: 0, lane: 6, s: 292, dir: -1, rate: 27, stiff: 46 },
+  { name: 'Coxed four', boat: 1, men: 0, who: [8, 9, 10, 11], cox: 15, stop: 31, lane: 13.5, s: 150, dir: 1, rate: 27, stiff: 36 },
+  { name: 'Single, men', boat: 0, men: 1, who: [12], stop: 58, lane: 20.5, s: 205, dir: 1, rate: 22.5, stiff: 20 },
+  { name: 'Single, women', boat: 0, men: 0, who: [13], stop: 80, lane: 20.5, s: 330, dir: -1, rate: 22.5, stiff: 20 }];
 class Crew {
   constructor(d, strokes, boats) { Object.assign(this, d); this.want = d.rate; this.all = strokes.filter(k => k.boat === d.boat && k.men === d.men && !k.part).sort((a, b) => a.rate - b.rate); this.parts = strokes.filter(k => k.boat === d.boat && k.men === d.men && k.part); this.drill = 'row'; this.rest = 0; this.gain = 1; this.info = boats[d.boat]; this.long = this.info[7] / 1000; this.now = this.all[1]; this.t = 0; this.state = 'row'; this.v = this.now.speed / 1000; this.side = 1; this.begun = 0; this.puddles = []; this.last = 0; this.pose = { turn: 0, wet: 0, roll: 0, pull: 0 }; const p = placeOn(this.s); this.off = this.lane * this.dir; this.head = Math.atan2(p.dz * this.dir, p.dx * this.dir); this.move(); }
   // Where her middle is and which way her bow points.

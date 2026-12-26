@@ -66,10 +66,10 @@ if __name__ == '__main__':
     out, blob = [], b''
     for path in sys.argv[2:]:
         d = person(path); f = d['body']; used, i = np.unique(f, return_inverse=True); f = i.reshape(-1, 3); v = d['v'][used]; same = np.unique(np.round(d['p0'][used] * 8).astype(int), axis=0, return_inverse=True)[1].ravel(); kind = np.select([v[:, 9] == 1, v[:, 9] == 2, v[:, 9] == 3, (v[:, 9] == 4) | (v[:, 9] == 11)], [SKIN, EYE, HAIR, CLOTH], OTHER)
-        c = np.column_stack([np.clip(np.sqrt(np.clip(v[:, 6:9], 0, 4096) / 4096.) * 255, 0, 255), kind]).astype(np.uint8); e = dict(v=len(used), f=f.size, c=len(blob), seats=d['seats'], poses=[], t=0); blob += c.tobytes(); e['t'] = len(blob); blob += f.astype('<u4').tobytes()
+        c = np.column_stack([np.clip(np.sqrt(np.clip(v[:, 6:9], 0, 4096) / 4096.) * 255, 0, 255), kind]).astype(np.uint8); e = dict(v=len(used), f=f.size, c=len(blob), seats=d['seats'], poses=[], t=0); blob += c.tobytes(); e['t'] = len(blob); blob += f.astype("<u2").tobytes() + b"\0" * (f.size % 2 * 2)
         for h, p in d['P']:
             q = p[used] / 32.; n = slopes(q, f, same); q[kind == CLOTH] += n[kind == CLOTH] * 3.; tuft = kind == HAIR
-            if tuft.any(): r = q[tuft] - q[tuft].mean(0); r /= np.linalg.norm(r, axis=1)[:, None] + 1e-9; r = n[tuft] * np.sign((n[tuft] * r).sum(1) + 1e-9)[:, None] * .5 + r; n[tuft] = r / np.linalg.norm(r, axis=1)[:, None]
+            if tuft.any(): r = q[tuft] - q[tuft].mean(0); r /= np.linalg.norm(r, axis=1)[:, None] + 1e-9; r = n[tuft] * np.sign((n[tuft] * r).sum(1) + 1e-9)[:, None] * .2 + r; n[tuft] = r / np.linalg.norm(r, axis=1)[:, None]
             o = np.zeros(len(q), np.dtype([('p', '<i2', 3), ('n', 'i1', 2)])); o['p'] = np.clip(np.round(q * 4), -32767, 32767); u = n / np.maximum(np.abs(n).sum(1), 1e-9)[:, None]; w = u[:, :2].copy(); low = u[:, 2] < 0; w[low] = (1 - np.abs(u[low][:, 1::-1])) * np.where(u[low][:, :2] < 0, -1, 1); o['n'] = np.round(w * 127); e['poses'].append(h + [len(blob)]); blob += o.tobytes()
         out.append(e); print(len(used), 'corners', len(f), 'triangles')
     j = json.dumps(out, separators=(',', ':')).encode(); j += b' ' * (-(len(j) + 1) % 4) + b'\n'; open(sys.argv[1], 'wb').write(j + blob); print(len(j) + len(blob))

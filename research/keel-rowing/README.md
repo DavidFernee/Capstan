@@ -6,8 +6,9 @@ the crew's own weight moves up and down the slide. Nothing sets her speed.
 ![An eight on the Yarra](images/eight.jpg)
 
 - `lib/shell`: the boats and the rowing machine. `lib/seated`: a person's body sitting in one, from the catch to the finish. `lib/stroke`: the pull, the blades and the water, a thousandth of a second at a time.
-- `lib/rowers`, `lib/kit`: five invented people from Keel's shared bodies, in one-piece suits of our own colours. No club's name, crest, colours or rowers.
-- `lib/boathouses`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
+- `lib/rowers`, `lib/kit`: sixteen invented people from Keel's shared bodies, a different one in every seat, in one-piece suits of our own colours. No club's name, crest, colours or rowers. Their builds are held to a national team's tape measurements
+  (`programs/builds`, 47 heavyweights, <https://www.frontiersin.org/articles/10.3389/fspor.2023.1115336>): arms, thighs and calves come within 5 in 100, and the shared body's chest is still 18 to 30 in 100 too big round. No thickness of the lats was found, so ours are taken with the rest of the back.
+- `lib/boathouses`, `lib/university`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
 
 ## The water
 
@@ -28,16 +29,17 @@ Ours is first, theirs in brackets. No published figure has been changed to suit 
 
 | | speed, m/s | rises and falls by, m/s | mean pull on a pin, N | most pull, N |
 |---|---|---|---|---|
-| single, man | 4.63 (4.61) | 2.23 (2.27) | 250 (261) | 426 (497) |
-| single, woman | 4.16 (4.18) | 2.01 (2.14) | 196 (199) | 358 (371) |
-| pair, men | 5.19 (4.97) | 2.48 (2.71) | **660 (503)** | 1088 (968) |
-| pair, women | 4.52 (4.32) | 2.16 (2.30) | **487 (367)** | **851 (694)** |
+| single, man | 4.64 (4.61) | 2.42 (2.27) | **211 (261)** | **357 (497)** |
+| single, woman | 4.20 (4.18) | 2.33 (2.14) | **151 (199)** | **282 (371)** |
+| pair, men | 5.19 (4.97) | 2.62 (2.71) | 562 (503) | 940 (968) |
+| pair, women | 4.52 (4.32) | 2.25 (2.30) | 419 (367) | 756 (694) |
 
 Wrong still, and marked `NOT YET` by `check.sh`:
 
-- With one oar each, the mean pull is about 30 in 100 too strong.
-- The hardest pull comes 0.07 to 0.13 s too early, and blades take hold of the water too quickly (2 degrees of slip at the catch where 4 to 10 were measured).
-- Three of the four boats are slowest near 0.5 s, not at 0.13 s: before the catch, not just after it.
+- Scullers pull 19 to 24 in 100 too gently, over a drive that is too long: 0.85 to 0.96 s.
+- The hardest pull comes 0.13 to 0.16 s too early in three of the four boats.
+- Boats are slowest 0.02 to 0.15 s later than they should be, most of all the woman's single.
+- With one oar each they reach 39 to 42 degrees at the catch, where the pairs measured reached 48.8: further, and the near thigh goes into the chest. Sculling, they reach the 62 that was measured.
 - On the machine (collegiate rowers, <https://pmc.ncbi.nlm.nih.gov/articles/PMC3761858/>) the most pull is about 12 in 100 too strong, the drive 9 to 17 in 100 too long.
 
 Other sources: drag of each kind of boat, Kleshnev, <https://ojs.ub.uni-konstanz.de/cpa/article/view/4054/3753>; lift and drag of blades, Caplan and Gardner 2007, <https://ojs.ub.uni-konstanz.de/cpa/article/view/3132/2911>;
@@ -49,16 +51,16 @@ Supposed: how strong a back and a shoulder are for a body's size, how the effort
 Before racing they go on the rowing machine, then build a stroke from its end: arms only, arms and body, half slide, the whole of it. Every moment is asked of `lib/possible`, which knows
 what a body cannot do. It found, and we put right: short rowers folded themselves further than knees and hips go, so the body now sets how far forward each can reach; a sculler's hands went
 through each other where the handles cross, so the left goes over the right; a hand went into the belly at the finish.
-Left: thighs come 9 to 14 degrees further forward at the catch than it allows (its limit is 135). At the catch an upper arm presses 29 to 33 mm into a thigh in a scull and up to 51 with one oar each, where 20 is allowed for flesh.
-With one oar each the outside forearm presses up to 88 mm into the belly at the finish, where 35 is allowed. `lib/limits` only notes these and mends none, because a rower's bones are placed on the handle and not posed.
-Tried: finishing further from the belly takes 18 mm off that but makes the pull another 4 to 6 in 100 too strong; knees closer together free the arms with one oar each and put the thighs into the chest.
+Sculling and on the machine nothing is left. With one oar each the near thigh presses up to 41 mm into the chest at the catch and 40 into the near forearm, where 20 is allowed for flesh. `lib/limits` only notes these and mends none, because
+a rower's bones are placed on the handle and not posed. The outside elbow comes out wide at the finish and the wrist bends to keep the hand on the handle, which cleared the belly. How far knees, hips, chest and elbows go was found by trying.
+Tried with one oar each: the near knee further out frees the chest and puts the thigh into the arm; more lean, or thighs further up, reaches further and presses harder.
 
 The page has the same drills, with a pause and square blades. The speed of each is worked out for that drill; the bodies in them are taken from the whole stroke, at the same place of the handle.
 
 ## The river
 
 The river, trees, paths, other buildings and the city's towers are cut from Overture's open maps (16 December 2026). The boathouses' sizes come from there too, and what they look like from the City of Melbourne's
-South Yarra Heritage Review (GML Heritage, 2024), volume 4, looked at and not copied. Their heights and backs are supposed. Princes Bridge is the digital twins' own, from `research/keel-twin`.
+South Yarra Heritage Review (GML Heritage, 2024), volume 4, looked at and not copied. Their heights and backs are supposed, but for the University's: `lib/university` makes that one all the way round from a photograph of each end, and says at its head what was measured, what was read off photographs and what is guessed. Princes Bridge is the digital twins' own, from `research/keel-twin`.
 The bends of the river are followed at a steady place to starboard of the middle, which is our choice and not the river's traffic code.
 
 Getting away from rest is a guess, brought up to pace over four strokes. `web/test/water.js` rows all four boats for forty minutes and requires that no oar goes over a bank and no two boats touch.
