@@ -1,0 +1,21 @@
+// What a whole match, what somebody is like, and the feet of somebody who follows a path claim, tested. Exits 1 if anything fails.
+struct Said_ { int bad;void check(string what,bool ok){if(ok){println($"PASS: {what}");}else{self.bad+=1;println($"FAIL: {what}");}}}
+// A match in which one side is all of a kind.
+Game of_a_kind_(int seed,Temperament t){Game g=game(SALTBUSH,HERONS,160000,141000,seed);for(int i=0;i<SQUAD;i+=1){g.all_[i].t.temper=t;}g.plays_on(0);return g;}
+int did_(Game g,int side,int what){int n=0;for(int i=0;i<g.told.len();i+=1){if(g.told[i].what==what&&g.told[i].side==side){n+=1;}}return n;}
+Temperament middling_(){return new Temperament{risk:500,passes_first:500,reads_play:500,calm:500,fierce:500};}
+// A foot turns about its toes as it leaves and about its heel as it lands: one of the two is still.
+P3 heel_(Physique b,Stance p,int s){int h=b.tall*PER_MM;return rigged(b,p).foot[s].put(0,-h*46/1000,-h*40/1000);}
+int main(){Said_ m=new Said_{bad:0};
+    Game g=game(SALTBUSH,HERONS,160000,141000,10);g.plays_on(0);int over=0;for(int i=0;i<g.all_.len();i+=1){over+=g.all_[i].over;}
+    m.check("in a whole match nobody ever goes faster than she can",over==0);m.check("four quarters",did_(g,-1,DID_SIREN)==4);
+    for(int s=0;s<2;s+=1){m.check($"side {s}: {g.goals[s]} goals and {g.behinds[s]} behinds, each of them told",did_(g,s,DID_GOAL)==g.goals[s]&&did_(g,s,DID_BEHIND)==g.behinds[s]&&g.points(s)==g.goals[s]*6+g.behinds[s]);m.check($"side {s}: {g.changes[s]} changes, sixty at most",g.changes[s]<=60);}
+    // What she is like changes what she does, and not what she can do.
+    Temperament a=middling_();a.passes_first=1000;Temperament c=middling_();c.passes_first=0;int more=0;int fewer=0;for(int k=0;k<2;k+=1){Game x=of_a_kind_(20+k,a);Game y=of_a_kind_(20+k,c);more+=did_(x,0,DID_HANDBALL);fewer+=did_(y,0,DID_HANDBALL);}m.check($"sixteen who pass first handball {more} times in two matches, sixteen who back themselves {fewer}",more*4>fewer*5);
+    a=middling_();a.fierce=1000;c=middling_();c.fierce=0;int hard=0;int soft=0;for(int k=0;k<2;k+=1){Game x=of_a_kind_(30+k,a);Game y=of_a_kind_(30+k,c);hard+=did_(x,0,DID_TACKLE);soft+=did_(y,0,DID_TACKLE);}m.check($"sixteen who are fierce tackle {hard} times, sixteen who wait outside {soft}",hard>soft);
+    Able p=able_of(SALTBUSH,7);Player bold_=player(p,new Temperament{risk:5000,passes_first:0,reads_play:1000,calm:1000,fierce:1000});Player other=player(p,middling_());m.check("a temperament changes no speed, kick or leap",bold_.able.top_speed()==other.able.top_speed()&&bold_.able.leap()==other.able.leap()&&bold_.able.wide_by(KICKING,"a drop punt",effort(850))==other.able.wide_by(KICKING,"a drop punt",effort(850)));m.check("and a trait past the end of the scale counts as the end of it",bold_.of_risk(-4000,4000)==4000);
+    // Feet: she stands, runs, turns hard, stops and goes back.
+    Physique b=p.body();Roam r=roam_of(p,b,7);List<P3> path=new List<P3>();List<P3> ball=new List<P3>();List<bool> has=new List<bool>();int x=0;int z=0;for(int i=0;i<260;i+=1){int v=0;int way=0;if(i>25){v=m_min((i-25)*250,6500);}if(i>90){way=m_min((i-90)*70,1100);}if(i>170){v=m_max(6500-(i-170)*220,0);}if(i>215){v=-m_min((i-215)*100,2000);}x+=v*tenths_sine_(way)/1048576*40/1000;z+=v*tenths_cosine_(way)/1048576*40/1000;path.push(p3(x,0,z));ball.push(p3(5000,1000,60000));has.push(false);}
+    List<Stance> l=goes_by(r,path,ball,new List<Doing_>(),has,40);int most=0;int deep=0;int low=1<<40;int steps=0;int settled=0;bool was=true;for(int s=0;s<2;s+=1){for(int i=1;i<l.len();i+=1){Footfall_ o=footfall_(b,rigged(b,l[i-1]),s);Footfall_ q=footfall_(b,rigged(b,l[i]),s);if(o.low<12*PER_MM&&q.low<12*PER_MM){if(was){settled+=1;}if(settled>0){most=m_max(most,m_min(flat_long_(less(q.at_,o.at_)),flat_long_(less(heel_(b,l[i],s),heel_(b,l[i-1],s))))/PER_MM);}if(!was){steps+=1;}was=true;}else{was=false;settled=0;}deep=m_max(deep,-q.low/PER_MM);low=m_min(low,rigged(b,l[i]).pelvis.o.y/PER_MM);}}
+    m.check($"a foot that is down and has settled moves {most} mm at most from one picture to the next, 30 or less, in {steps} steps",most<=30&&steps>20);m.check($"none goes more than {deep} mm into the grass, 10 or less",deep<=10);m.check($"her hips never come lower than {low} mm, two fifths of her height or more",low*5>=b.tall*2);
+    if(m.bad==0){return 0;}return 1;}
