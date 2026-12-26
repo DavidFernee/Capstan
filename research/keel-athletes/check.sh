@@ -38,7 +38,7 @@ make_ crowd $(without "likeness outline tape touch") "$N/programs/crowd.cap"
 make_ people $(without "likeness outline tape touch") "$N/programs/people.cap"
 make_ play $(without "likeness outline tape touch") "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
-make_ fat_checks $(without "likeness anyone outline tape scenes") "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ fat_checks $(without "likeness anyone outline scenes") "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $(without "likeness anyone outline tape scenes") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
