@@ -1,0 +1,17 @@
+import "actor_credits.cap";
+
+test "actors: credits are conserved, and whoever holds one finds a mailbox slot free" {
+    ActorCredits t = actor_credits();
+    HolContext c = t.ctx;
+    // what is said
+    assert(states(c, t.start_def, "START = (\\S x. !a. x 0 a = S a /\\ x 1 a = 0 /\\ x 2 a = 0 /\\ x 3 a = 0 /\\ x 4 a = 0)"));
+    assert(states(c, t.move_def, "MOVE = (\\p q a k x y. x p a = y p a + k /\\ y q a = x q a + k /\\ (!d b. ~(b = a /\\ (d = p \\/ d = q)) ==> y d b = x d b))"));
+    assert(states(c, t.moves_def, "MOVES = (\\x y. ?a k. MOVE 0 1 a k x y \\/ MOVE 1 0 a k x y \\/ MOVE 1 4 a k x y \\/ MOVE 1 2 a k x y \\/ MOVE 2 3 a k x y \\/ MOVE 3 0 a k x y \\/ MOVE 3 4 a k x y \\/ MOVE 2 0 a k x y \\/ MOVE 2 4 a k x y \\/ MOVE 0 4 a k x y)"));
+    assert(states(c, t.credits_def, "CREDITS = (\\S x. REACH (START S) MOVES x)"));
+    // and proved
+    assert(states(c, t.moved, "!x y. MOVES x y ==> !b. y 0 b + y 1 b + y 2 b + y 3 b + y 4 b = x 0 b + x 1 b + x 2 b + x 3 b + x 4 b"));
+    assert(states(c, t.conserved, "!S x. CREDITS S x ==> !a. x 0 a + x 1 a + x 2 a + x 3 a + x 4 a = S a"));
+    assert(states(c, t.fits, "!S x. CREDITS S x ==> !a. x 2 a <= S a"));
+    assert(states(c, t.room, "!S x. CREDITS S x ==> !a. 1 <= x 1 a ==> x 2 a < S a"));
+    assert(states(c, t.once, "!x. CREDITS (\\a. SUC 0) x ==> !a. x 1 a + x 2 a <= SUC 0"));
+}

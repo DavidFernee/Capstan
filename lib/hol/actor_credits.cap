@@ -1,0 +1,180 @@
+// Credits are conserved, so a mailbox never overflows (concurrency step G2).
+//
+// Law 1 of docs/architecture/CONCURRENCY-ACTORS-V1.md, section 9, for any number of actors, links and slots. An actor a
+// has S a mailbox slots, and as many credits. A state x says how many of them are in each place: x p a, where p is
+//
+//     0  in a link to a             3  with the message that a is handling
+//     1  taken from a link          4  retired: the link it came from has been released
+//     2  with a message in a's queue
+//
+// Whoever holds a taken credit, and which of the links to a one is in, makes no difference to the law, so
+// the model does not say. A step (MOVES) moves some of one actor's credits along one of these ways, and
+// leaves everything else as it is:
+//
+//     0 -> 1  link.credit()                     3 -> 0, 3 -> 4  the handler ends
+//     1 -> 0, 1 -> 4  give_back(), or the       2 -> 0, 2 -> 4  the actor stops with messages in its queue
+//             holder stops                      0 -> 4  release()
+//     1 -> 2  a send                            2 -> 3  a handler starts
+//
+// Where a credit goes back to is the runtime's to decide (section 4.3). The model lets it do either at any time,
+// so it allows more than the runtime does. CREDITS S x says that x can be reached when every credit
+// starts in a link (START). Proved:
+//
+//     conserved:  CREDITS S x ==> !a. the five places sum to S a
+//     fits:       CREDITS S x ==> !a. x 2 a <= S a
+//     room:       CREDITS S x ==> !a. 1 <= x 1 a ==> x 2 a < S a
+//
+// The last is why a send needs no check: whoever holds a credit finds a slot free.
+//
+// Reply slots obey the same law (law 2). There 0 is a free slot, 1 one whose Reply somebody holds, 2 one with its
+// answer in the queue and 3 one whose answer is being handled, and the ways are 0 -> 1, 1 -> 2, 2 -> 3, 3 -> 0 and,
+// when the requester stops, 1 -> 0 and 2 -> 0. All of them are among those above. So are those of I/O slots.
+//
+// So does an actor's turn, with S a = 1 (step G3): 0 is idle, 1 in the queue of actors that are ready, and 2 run by a
+// worker. A message for an idle actor puts it in the queue, a worker takes it out, and after a batch it is idle, and in
+// the queue again if it has more to do:
+//
+//     once:       CREDITS (\a. SUC 0) x ==> !a. x 1 a + x 2 a <= SUC 0
+//
+// It is in the queue once or run by one worker, or neither, and never both.
+//
+// This is about the model. That the runtimes take only such steps is tested, not proved: actor_machine.cap
+// checks the same law in every state of small systems, and tests/actors compares the runtimes with it.
+// Untrusted, like the other libraries.
+
+import "reach.cap";
+
+export struct ActorCredits {
+    ArithDP dp;
+    HolContext ctx;
+    Reach reach;
+    Thm? start_def;
+    Thm? move_def;
+    Thm? moves_def;
+    Thm? credits_def;
+    Thm? moved;
+    Thm? conserved;
+    Thm? fits;
+    Thm? room;
+    Thm? once;
+}
+
+const string CREDIT_WAYS = "01 10 14 12 23 30 34 20 24 04";
+
+HolTerm crt(ActorCredits t, string s) { return atm(t.ctx, s); }
+
+string cr_sum(string x, string a) { return x + " 0 " + a + " + " + x + " 1 " + a + " + " + x + " 2 " + a + " + " + x + " 3 " + a + " + " + x + " 4 " + a; }
+
+string cr_move(string way, string x, string y) { return "MOVE " + way.slice(0, 1) + " " + way.slice(1, 2) + " a k " + x + " " + y; }
+
+// "A \/ B \/ ..." for the ways from the i-th on.
+string cr_ways(List<string> ways, int i) {
+    if (i == ways.len() - 1) { return cr_move(ways[i], "x", "y"); }
+    return cr_move(ways[i], "x", "y") + " \\/ " + cr_ways(ways, i + 1);
+}
+
+export ActorCredits actor_credits() { return actor_credits_from(arith_dp()); }
+
+export ActorCredits actor_credits_from(ArithDP dp) {
+    Reach reach = reach_theory(dp.ctx);
+    HolContext ctx = ctx_with_vars(reach.ctx);
+    ctx_vars(ctx, "a b d k p q", "num");
+    ctx_vars(ctx, "S", "num->num");
+    ctx_vars(ctx, "x y", "num->num->num");
+    ActorCredits t = new ActorCredits{dp: dp, ctx: ctx, reach: reach, start_def: none, move_def: none, moves_def: none, credits_def: none, moved: none, conserved: none, fits: none, room: none, once: none};
+    t.start_def = hol_new_definition("START", crt(t, "\\S x. !a. x 0 a = S a /\\ x 1 a = 0 /\\ x 2 a = 0 /\\ x 3 a = 0 /\\ x 4 a = 0"));
+    ctx_add_const(ctx, "START", defined(t.start_def));
+    // k of a's credits go from p to q
+    t.move_def = hol_new_definition("MOVE", crt(t, "\\p q a k x y. x p a = y p a + k /\\ y q a = x q a + k /\\ (!d b. ~(b = a /\\ (d = p \\/ d = q)) ==> y d b = x d b)"));
+    ctx_add_const(ctx, "MOVE", defined(t.move_def));
+    List<string> ways = tokenize(CREDIT_WAYS).toks;
+    t.moves_def = hol_new_definition("MOVES", crt(t, "\\x y. ?a k. " + cr_ways(ways, 0)));
+    ctx_add_const(ctx, "MOVES", defined(t.moves_def));
+    t.credits_def = hol_new_definition("CREDITS", crt(t, "\\S x. REACH (START S) MOVES x"));
+    ctx_add_const(ctx, "CREDITS", defined(t.credits_def));
+    t.moved = cr_moved(t, ways);
+    cr_laws(t);
+    return t;
+}
+
+// |- MOVE p q a k x y ==> the places of b sum to the same in y as in x
+Thm? cr_one(ActorCredits t, string way) {
+    HolTerm h = crt(t, cr_move(way, "x", "y"));
+    Thm? m = unfold_thm(t.move_def, hol_assume(h));
+    HolTerm goal = crt(t, cr_sum("y", "b") + " = " + cr_sum("x", "b"));
+    HolTerm same = crt(t, "b = a");
+    Thm? frame = conjunct2(conjunct2(m));
+    // Another actor: each place is as it was.
+    Thm? other = none;
+    // This one: the two places change by k, the other three do not.
+    Thm? own = none;
+    for (int d = 4; d >= 0; d -= 1) {
+        string n = int_to_str(d);
+        HolTerm among = crt(t, "b = a /\\ (" + n + " = " + way.slice(0, 1) + " \\/ " + n + " = " + way.slice(1, 2) + ")");
+        Thm? at = spec(crt(t, "b"), spec(crt(t, n), frame));
+        Thm? far = mp(at, not_intro(disch(among, mp(not_elim(hol_assume(crt(t, "~(b = a)"))), conjunct1(hol_assume(among))))));
+        other = cr_and(far, other);
+        if (n == way.slice(0, 1) || n == way.slice(1, 2)) { continue; }
+        HolTerm which = crt(t, n + " = " + way.slice(0, 1) + " \\/ " + n + " = " + way.slice(1, 2));
+        Thm? never = disj_cases(hol_assume(which), cr_differ(t, n, way.slice(0, 1)), cr_differ(t, n, way.slice(1, 2)));
+        Thm? near = mp(at, not_intro(disch(among, mp(disch(which, never), conjunct2(hol_assume(among))))));
+        own = cr_and(near, own);
+    }
+    // b = a: say so in the two that name a
+    List<Thm> eq = thms(sym(hol_assume(same)), none, none, none);
+    own = cr_and(rewrite_rule(eq, conjunct1(m)), cr_and(rewrite_rule(eq, conjunct1(conjunct2(m))), own));
+    Thm? there = from_facts(t.dp, other, goal);
+    Thm? here = from_facts(t.dp, own, goal);
+    return disch(h, disj_cases(spec(same, excluded_middle()), here, there));
+}
+
+// n = m |- F, for two different numerals
+Thm? cr_differ(ActorCredits t, string n, string m) {
+    HolTerm h = crt(t, n + " = " + m);
+    return mp(arith_prove(t.dp, crt(t, n + " = " + m + " ==> F")), hol_assume(h));
+}
+
+Thm? cr_and(Thm? a, Thm? b) {
+    if (let _x = b) { return conj(a, b); }
+    return a;
+}
+
+// |- MOVES x y ==> !b. the places of b sum to the same in y as in x
+Thm? cr_moved(ActorCredits t, List<string> ways) {
+    HolTerm h = crt(t, "MOVES x y");
+    int last = ways.len() - 1;
+    Thm? all = undisch(cr_one(t, ways[last]));
+    for (int i = last - 1; i >= 0; i -= 1) { all = disj_cases(hol_assume(crt(t, cr_ways(ways, i))), undisch(cr_one(t, ways[i])), all); }
+    HolTerm a = crt(t, "a");
+    HolTerm k = crt(t, "k");
+    Thm? one = choose(k, hol_assume(crt(t, "?k. " + cr_ways(ways, 0))), all);
+    return gen(crt(t, "x"), gen(crt(t, "y"), disch(h, gen(crt(t, "b"), choose(a, unfold_thm(t.moves_def, hol_assume(h)), one)))));
+}
+
+void cr_laws(ActorCredits t) {
+    HolTerm x = crt(t, "x");
+    HolTerm y = crt(t, "y");
+    HolTerm a = crt(t, "a");
+    string law = "!a. " + cr_sum("x", "a") + " = S a";
+    // to begin with
+    HolTerm h0 = crt(t, "START S x");
+    Thm? s0 = spec(a, unfold_thm(t.start_def, hol_assume(h0)));
+    Thm? base = gen(x, disch(h0, gen(a, from_facts(t.dp, s0, crt(t, cr_sum("x", "a") + " = S a")))));
+    // and after a step
+    HolTerm hi = crt(t, law);
+    HolTerm hs = crt(t, "MOVES x y");
+    Thm? eq = spec(a, mp(spec(y, spec(x, t.moved)), hol_assume(hs)));
+    Thm? kept = gen(x, gen(y, disch(hi, disch(hs, gen(a, trans(eq, spec(a, hol_assume(hi))))))));
+    Thm? inv = reach_invariant(t.reach, hol_type_of(x), crt(t, "START S"), crt(t, "MOVES"), crt(t, "\\x. " + law), base, kept);
+    HolTerm hc = crt(t, "CREDITS S x");
+    HolTerm s = crt(t, "S");
+    Thm? now = mp(spec(x, inv), unfold_thm(t.credits_def, hol_assume(hc)));
+    t.conserved = gen(s, gen(x, disch(hc, now)));
+    t.fits = gen(s, gen(x, disch(hc, gen(a, from_facts(t.dp, spec(a, now), crt(t, "x 2 a <= S a"))))));
+    HolTerm held = crt(t, "1 <= x 1 a");
+    t.room = gen(s, gen(x, disch(hc, gen(a, disch(held, from_facts(t.dp, conj(spec(a, now), hol_assume(held)), crt(t, "x 2 a < S a")))))));
+    Thm? turns = beta_all(spec(crt(t, "\\a. SUC 0"), t.conserved));
+    HolTerm h1 = crt(t, "CREDITS (\\a. SUC 0) x");
+    Thm? one = spec(a, mp(spec(x, turns), hol_assume(h1)));
+    t.once = gen(x, disch(h1, gen(a, from_facts(t.dp, one, crt(t, "x 1 a + x 2 a <= SUC 0")))));
+}

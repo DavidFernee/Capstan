@@ -64,3 +64,7 @@
 - Concurrency N4: native programs with actors run on several threads, as those built through C do: as many as the
   machine has processors, or as `CAPSTAN_WORKERS` says. `docs/NATIVE-BACKEND.md` says what order of memory accesses
   this relies on, and `tests/native/litmus.py` tries it. A program without actors is not slower for it.
+- Concurrency G1 to G5: proofs about actors, in HOL: credits are conserved and a mailbox never overflows, a message is a
+  separate copy and no heap refers into another, what one event causes is bounded, every actor that is ready gets its
+  turn, and the same choices give the same run. They are about models of the rules; that the runtimes follow them is
+  tested. `verification/actor_scheduler.cap` checks how workers wake each other, in every state of small systems.

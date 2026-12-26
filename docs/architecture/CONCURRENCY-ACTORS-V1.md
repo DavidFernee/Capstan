@@ -319,5 +319,23 @@ rule of §6.3 and checks that unreachable actors appear.
 - **Not a proof:** it is a check of these rules within those bounds, and of the runtime on the programs
   that were run.
 
+**The workers.** `verification/actor_scheduler.cap` is a second machine, for how several workers share the work: how
+they sleep, wake each other, look after the timers and end. It checks, in every state that a few workers, actors, messages and
+timers can reach, that no actor is run twice at once, that no wake-up is lost, and that the program ends when nothing is
+left. It has the rules of both runtimes, and shows that each is needed.
+
+**What is proved** (in HOL, `lib/hol/`), for any number of actors, links, messages and slots, and about
+models of these rules, not about the runtimes' code:
+
+| Statement | Library |
+|---|---|
+| Credits are conserved. A mailbox never holds more than its slots, and whoever holds a credit finds one free | `actor_credits.cap` |
+| A message is a separate copy of the same shape. If no heap refers into another before a send, none does after | `actor_copy.cap` |
+| What one outside event causes is bounded, so without news all work ends | `actor_hops.cap` |
+| An actor with n others before it in the queue is taken after n batches. It is in the queue once or run by one worker, never both | `actor_turns.cap`, `actor_credits.cap` |
+| The same choices give the same run, if each step leads one way | `actor_replay.cap` |
+
+That the runtimes follow these models is tested, not proved.
+
 The November task and channel models stay in the test run for now. The plan retires them in a separate
 change.

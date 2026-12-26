@@ -1,0 +1,24 @@
+import "actor_copy.cap";
+
+test "actors: a message is a separate copy of the same shape, and no heap refers into another" {
+    ActorCopy t = actor_copy();
+    HolContext c = t.ctx;
+    // what is said
+    assert(states(c, t.owned_def, "OWNED = (\\V w E. !n i m. V n ==> E n i m ==> V m /\\ (w m = w n \\/ w m = 0))"));
+    assert(states(c, t.carry_def, "CARRY = (\\w E R C m. ~(w m = 0) /\\ (R m \\/ ?n i. C n /\\ E n i m))"));
+    assert(states(c, t.take_def, "TAKE = (\\V w E R g C D. ?m. CARRY w E R C m /\\ ~C m /\\ ~V (g m) /\\ (!n. C n ==> ~(g n = g m)) /\\ (!n. D n = (C n \\/ n = m)))"));
+    assert(states(c, t.copying_def, "COPYING = (\\V w E R g C. REACH (\\C. !n. ~C n) (TAKE V w E R g) C)"));
+    assert(states(c, t.copied_def, "COPIED = (\\V w E R g C. COPYING V w E R g C /\\ (!m. CARRY w E R C m ==> C m))"));
+    assert(states(c, t.placed_def, "PLACED = (\\V w d E g C b V1 w1 d1 E1. (!n. V n ==> V1 n /\\ w1 n = w n /\\ d1 n = d n /\\ (!i k. E1 n i k = E n i k)) /\\ (!n. C n ==> V1 (g n) /\\ w1 (g n) = b /\\ d1 (g n) = d n /\\ (!i k. E1 (g n) i k = (?m. E n i m /\\ ((w m = 0 /\\ k = m) \\/ (~(w m = 0) /\\ k = g m))))) /\\ (!n. V1 n ==> V n \\/ (?m. C m /\\ n = g m)))"));
+    // and proved: of the copier
+    string mine = "OWNED V w E ==> (!n. R n ==> V n /\\ (w n = a \\/ w n = 0)) ==> ";
+    assert(states(c, t.within, mine + "COPYING V w E R g C ==> !n. C n ==> V n /\\ w n = a"));
+    assert(states(c, t.least, "(!m. CARRY w E R Q m ==> Q m) ==> COPYING V w E R g C ==> !n. C n ==> Q n"));
+    assert(states(c, t.fresh, "COPYING V w E R g C ==> !n. C n ==> ~V (g n)"));
+    assert(states(c, t.apart, "COPYING V w E R g C ==> !n k. C n ==> C k ==> g n = g k ==> n = k"));
+    // and of what it leaves
+    string done = mine + "COPIED V w E R g C ==> PLACED V w d E g C b V1 w1 d1 E1 ==> ";
+    assert(states(c, t.edges, done + "!n i m. C n ==> C m ==> E1 (g n) i (g m) = E n i m"));
+    assert(states(c, t.shares, done + "!n i k. C n ==> E1 (g n) i k ==> (V k /\\ w k = 0) \\/ (?m. C m /\\ k = g m)"));
+    assert(states(c, t.owned, done + "OWNED V1 w1 E1"));
+}
