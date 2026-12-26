@@ -14,10 +14,10 @@ export const int CUP_WIDE=700;export const int CUP_TALL=950;export const int CUP
 export int cup_held_at(Physique b){return 6+hand_size(b)*39/1000;}
 export const int CUP_REACHED=1210;export const int CUP_UP=1150;export const int CUP_THERE=1710;export const int CUP_DOWN=1770;export const int CUP_LEFT=1000;
 export const int LIPS_ON_CUP=800;             // how far apart the teeth are, hundredths of a millimetre
-// A mug's handle, tenths of a millimetre: how far under the lip the middle of its upper arm is, how thick it is and how much wider than thick on either side, how sharply it turns. A potter's own figures: 35 to 45 mm
-// inside for two fingers, 25 to 30 from the wall, corners of 8 to 11 (Old Forge Creations, "Mug handles"); 6 to 8 thick (ceramicartsnetwork.org).
-export const int HANDLE_IN=82;export const int HANDLE_ROLL=30;export const int HANDLE_STRAP=62;const int HANDLE_TURN=100;const int HANDLE_ROUND=20;
-const int HOOK_OUT=250;const int HOOK_ALONG=1100;const int HOOK_SLANT=8;const int HOOK_ROLLS=31;const int HOOK_DROP=12;          // how the handle lies in the fingers: how far from the bones of the palm and how far along them, tenths of a mm; its lean at the table, degrees, and at the lips, for it rolls about the index finger on the way up; and how far ring and little finger keep from the others, degrees in the hand of a man of 1.80 m and more in a smaller one
+// A mug's handle, tenths of a millimetre: how far under the lip the middle of its upper arm is, how thick it is where it leaves the wall, at the fingers and below, and how much wider than thick on either side. A potter's own figures: 35 to 45 mm
+// inside for two fingers, 25 to 30 from the wall, (Old Forge Creations, "Mug handles"); 6 to 8 thick (ceramicartsnetwork.org).
+export const int HANDLE_IN=70;export const int HANDLE_ROLL=35;export const int HANDLE_STRAP=72;const int HANDLE_TOP=85;const int HANDLE_LOW=56;const int HANDLE_ROUND=20;
+const int HOOK_OUT=250;const int HOOK_ALONG=1100;const int HOOK_SLANT=8;const int HOOK_ROLLS=32;const int HOOK_DROP=16;          // how the handle lies in the fingers: how far from the bones of the palm and how far along them, tenths of a mm; its lean at the table, degrees, and at the lips, for it rolls about the index finger on the way up; and how far ring and little finger keep from the others, degrees in the hand of a man of 1.80 m and more in a smaller one
 export const int EDGE=170;                    // mm from the tumbler to the near edge of what it stands on
 export const int SLANT=17;                    // guessed: degrees that a tumbler leans in a hand, its lip towards the fingertips
 export const int SLANT_AT_LIPS=37;            // and at the lips: it rolls in the fingers on the way up, or the wrist would only do it with the elbow across the chest. Chosen for that, not measured
@@ -33,16 +33,23 @@ export struct Vessel { int wide;int tall;int wall;int foot;int held;int handle;i
     int tilt_for(int ml){int lo=0;int hi=WHOLE_TURN/4;for(int i=0;i<16;i+=1){int mid=(lo+hi)/2;if(self.room_at(mid)>ml){lo=mid;}else{hi=mid;}}return lo;}
 }
 export Vessel a_tumbler(Physique b){return new Vessel{wide:CUP_WIDE,tall:CUP_TALL,wall:CUP_WALL,foot:CUP_FOOT,held:cup_held_at(b)*10,handle:0,loop:0};}
-// An ordinary mug, 84 mm wide and 100 tall. Its handle is made for the fingers that go through it, index and middle: its lower arm is
+// An ordinary mug, 84 mm wide and 102 tall. Its handle is made for the fingers that go through it, index and middle: its lower arm is
 // halfway between the middle finger, at the lips, and the ring finger, at the table. For somebody with very large hands it is up to 4 mm taller, and the handle as much deeper.
-export Vessel a_mug(Physique b){Hooked k=hooked(b,HOOK_SLANT);int big=m_clamp((hand_size(b)-HAND_FOR_IT)/2,0,45);int tall=1000+big;return new Vessel{wide:840,tall:tall,wall:40,foot:70,held:tall-HANDLE_IN-k.top,handle:330+big,loop:(k.under+hooked(b,HOOK_ROLLS).over)/2-6};}
-// The line a mug's handle follows, from the upper join to the lower: how far out from the mug's middle and how far up from its foot, tenths of a millimetre. A strap,
-// HANDLE_STRAP thick and wider than that by 2 x HANDLE_ROLL, that leaves the wall well under the lip and comes back to it well above the foot.
-export struct Bend_ { int out;int up; }
-export List<Bend_> handle_line(Vessel v){List<Bend_> l=new List<Bend_>();int wall=v.wide/2;int bar=wall+v.handle;int top=v.tall-HANDLE_IN;int low=top-v.loop;int r=HANDLE_TURN;for(int i=0;i<=3;i+=1){l.push(new Bend_{out:wall-12+(bar-r-wall+12)*i/3,up:top});}for(int i=1;i<=6;i+=1){int a=i*WHOLE_TURN/24;l.push(new Bend_{out:bar-r+((turn_sine_(a)*r)>>20),up:top-r+((turn_cosine_(a)*r)>>20)});}
-    for(int i=1;i<=6;i+=1){l.push(new Bend_{out:bar,up:top-r-(top-low-2*r)*i/6});}for(int i=1;i<=6;i+=1){int a=i*WHOLE_TURN/24;l.push(new Bend_{out:bar-r+((turn_cosine_(a)*r)>>20),up:low+r-((turn_sine_(a)*r)>>20)});}for(int i=2;i>=0;i-=1){l.push(new Bend_{out:wall-12+(bar-r-wall+12)*i/3,up:low});}return l;}
+export Vessel a_mug(Physique b){Hooked k=hooked(b,HOOK_SLANT);Hooked u=hooked(b,HOOK_ROLLS);int bar=deep_(b);int tall=1020+big_(b);int loop=0;int most=-9999;
+    for(int l=380;l<=620;l+=5){List<Bend_> ear=ear_(0,bar,0,-l);int near=m_min(near_ear_(k.l,1,4,ear,bar,k.top),near_ear_(u.l,1,4,ear,bar,u.top));if(near>most){most=near;loop=l;}}
+    return new Vessel{wide:840,tall:tall,wall:40,foot:70,held:tall-HANDLE_IN-k.top,handle:bar,loop:loop};}
+// The line a mug's handle follows, from the upper join to the lower: how far out from the mug's middle and how far up from its foot, and how thick it is there, tenths of a
+// millimetre. One curve, like an ear: it leaves the wall just under the lip, rises a little, turns down round the fingers, and comes back to the wall lower than it left the
+// fingers. Thickest above, where a potter begins, and thinner all the way down. It is wider than thick by 2 x HANDLE_ROLL.
+export struct Bend_ { int out;int up;int thick; }
+export List<Bend_> handle_line(Vessel v){return ear_(v.wide/2,v.wide/2+v.handle,v.tall-HANDLE_IN,v.tall-HANDLE_IN-v.loop);}
+List<Bend_> ear_(int wall,int bar,int top,int low){List<Bend_> l=new List<Bend_>();int deep=bar-wall;
+    curve_(l,wall-12,top-45,wall+deep*20/100,top-12,wall+deep*34/100,top,wall+deep*52/100,top,8,HANDLE_TOP,HANDLE_TOP);curve_(l,wall+deep*52/100,top,bar-deep*18/100,top,bar,top-70,bar,top-165,10,HANDLE_TOP,HANDLE_STRAP);
+    curve_(l,bar,top-165,bar,low+95,bar-deep*25/100,low+20,wall+deep*45/100,low-14,10,HANDLE_STRAP,HANDLE_LOW);curve_(l,wall+deep*45/100,low-14,wall+deep*30/100,low-30,wall+deep*18/100,low-52,wall-12,low-54,8,HANDLE_LOW,HANDLE_LOW);return l;}
+// A cubic from one end to the other, its two middle points pulling it; the first end is left out if there is something in the list already.
+void curve_(List<Bend_> l,int ax,int ay,int bx,int by,int cx,int cy,int dx,int dy,int n,int thick,int then){for(int i=0;i<=n;i+=1){if(i==0&&l.len()>0){continue;}int t=i*1024/n;int u=1024-t;int a=u*u/1024*u;int b=3*u*u/1024*t;int c=3*u*t/1024*t;int d=t*t/1024*t;l.push(new Bend_{out:(a*ax+b*bx+c*cx+d*dx)>>20,up:(a*ay+b*by+c*cy+d*dy)>>20,thick:thick+(then-thick)*i/n});}}
 // How far a place is from its surface, by the same three measures, `by` to the side of the handle's middle. Less than nothing inside it.
-export int off_handle(List<Bend_> l,int out,int up,int by){int side=m_max(m_abs(by)-HANDLE_ROLL,0);int best=1<<40;for(int i=0;i+1<l.len();i+=1){int x=l[i+1].out-l[i].out;int y=l[i+1].up-l[i].up;int t=m_clamp(((out-l[i].out)*x+(up-l[i].up)*y)*1024/m_max(x*x+y*y,1),0,1024);int a=out-l[i].out-x*t/1024;int b=up-l[i].up-y*t/1024;best=m_min(best,a*a+b*b);}return whole_root_(best+side*side)-HANDLE_STRAP/2;}
+export int off_handle(List<Bend_> l,int out,int up,int by){int side=m_max(m_abs(by)-HANDLE_ROLL,0);int best=1<<40;for(int i=0;i+1<l.len();i+=1){int x=l[i+1].out-l[i].out;int y=l[i+1].up-l[i].up;int t=m_clamp(((out-l[i].out)*x+(up-l[i].up)*y)*1024/m_max(x*x+y*y,1),0,1024);int a=out-l[i].out-x*t/1024;int b=up-l[i].up-y*t/1024;best=m_min(best,whole_root_(a*a+b*b+side*side)-(l[i].thick+(l[i+1].thick-l[i].thick)*t/1024)/2);}return best;}
 // A hand round it, by muscle (keel-hands/lib/cupped).
 export Grasp tumbler_grip(Physique b,int thick,int firm,int slant){Cupped c=cupping_at(hand_bones(b),1000,thick,firm,slant);c.run(700);Wish w=c.lies().wrist(0,0);
     // Pressing, a thumb gives past where it goes by itself. The hand a body wears does not, so there its thumb is drawn back until it only touches.
@@ -50,21 +57,27 @@ export Grasp tumbler_grip(Physique b,int thick,int firm,int slant){Cupped c=cupp
     return new Grasp{shut:w,open:o,at:kept_place_(c.mid),along:kept_way_(v_sub(c.thing.b,c.thing.a)),across:p3(-WHOLE,0,0)};}
 // A mug by its handle: index and middle finger through it, the thumb on top of it, and ring and little finger below, holding it up. Photographs of people with mugs show this
 // (Wikimedia Commons, "Close-up of the couple holding mugs of tea"). The bend of every joint is worked out from where the handle is, and not by muscles.
-export struct Hooked { Grasp grip;int top;int over;int under; }                // top: from the middle of the grip up to the middle of the handle's upper arm; over, under: from there down to the bottom of the middle finger and to the top of the ring finger; tenths of a millimetre
+export struct Hooked { Grasp grip;int top;List<Touch_> l; }        // top: from the middle of the grip up to the top of the handle's line, tenths of a millimetre; l: the fingers' surfaces
+// A place in a digit: how far toward the mug from the middle of the grip, how far up, how far to the side, and how thick the digit is there, tenths of a millimetre.
+export struct Touch_ { int digit;int in_;int up;int by;int r; }
+List<Touch_> skins_(Physique b,Bones n,Wish w,P3 at_,P3 al,P3 cup,P3 side){List<Touch_> all_=new List<Touch_>();LivingHand h=hand_posed(hand_size(b),n.stout,w);Laid l=h.laid_();for(int d=0;d<5;d+=1){for(int k=0;k<3;k+=1){int pc=1+k;if(d>0){pc=piece(d-1,k);}else if(k==0){continue;}Seat_ s=l.at_[pc];int r=n.thick[pc]*10000/Q_ONE;
+    for(int i=0;i<=8;i+=1){P3 q=less(kept_place_(v_on(s.o,s.y,-n.long_[pc]*i/8)),at_);all_.push(new Touch_{digit:d,in_:dot_(q,cup)*10/PER_MM,up:dot_(q,al)*10/PER_MM,by:dot_(q,side)*10/PER_MM,r:r});}}}return all_;}
+// How near digits `from_` to `to` come to a handle whose bar is where the grip is and whose top is so far over it: less than nothing if they are in it.
+// Only its two arms count, for the bar itself is what the fingers are bent round.
+int near_ear_(List<Touch_> l,int from_,int to,List<Bend_> ear,int bar,int top){int best=9999;List<Bend_> above=new List<Bend_>();List<Bend_> below=new List<Bend_>();for(int i=0;i<ear.len();i+=1){if(i<=EAR_TURNS){above.push(ear[i]);}else if(i>=ear.len()-EAR_TURNS){below.push(ear[i]);}}for(int i=0;i<l.len();i+=1){Touch_ q=l[i];if(q.digit<from_||q.digit>to){continue;}int out=bar-q.in_;int up=q.up-top;int o=off_handle(above,out,up,q.by);if(q.digit>0){o=m_min(o,off_handle(below,out,up,q.by));}best=m_min(best,o-q.r);}return best;}
+int deep_(Physique b){return HANDLE_OUT+big_(b);}
+int big_(Physique b){return m_clamp((hand_size(b)-HAND_FOR_IT)/2,0,45);}
 export Hooked hooked(Physique b,int slant){Bones n=hand_bones(b);P3 mid=p3(-mm_(HOOK_OUT),-q_mul(mm_(HOOK_ALONG),n.size),0);int lean=deg_(slant);P3 along=v_unit(p3(0,-q_mul(lean,Q_ONE-q_mul(lean,lean)/6),Q_ONE-q_mul(lean,lean)/2));
-    Wish w=closed_on_bar(q_to(n.size,1000),n.stout,mid,along,HANDLE_STRAP+16);w.wrist(0,0);for(int f=2;f<4;f+=1){w.n[spread(f)]=w.n[spread(f)]-HOOK_DROP*16000/m_max(hand_size(b),500);}w.n[spread(0)]=w.n[spread(0)]-3*16;w.n[spread(1)]=w.n[spread(1)]+3*16;
+    Wish w=closed_on_bar(q_to(n.size,1000),n.stout,mid,along,HANDLE_STRAP+HOOK_LOOSE+m_max(hand_size(b)-920,0)/4);w.wrist(0,0);for(int f=2;f<4;f+=1){w.n[spread(f)]=w.n[spread(f)]-HOOK_DROP*16000/m_max(hand_size(b),500);}w.n[spread(0)]=w.n[spread(0)]-3*16;w.n[spread(1)]=w.n[spread(1)]+3*16;
     P3 al=kept_way_(along);P3 at_=kept_place_(mid);P3 cup=turned_about(square_to(p3(-WHOLE,0,0),al),al,HANDLE_ROUND);P3 side=across_both(cup,al);
-    // How high the index finger comes where the upper arm crosses it, how low the middle finger, and how high the two below them.
-    LivingHand h=hand_posed(hand_size(b),n.stout,w);Laid l=h.laid_();int a=-9999;int m=9999;int c=-9999;for(int f=0;f<4;f+=1){for(int k=0;k<3;k+=1){int pc=piece(f,k);Seat_ s=l.at_[pc];int r=n.thick[pc]*10000/Q_ONE;for(int i=0;i<=8;i+=1){P3 q=less(kept_place_(v_on(s.o,s.y,-n.long_[pc]*i/8)),at_);int up=dot_(q,al)*10/PER_MM;if(dot_(q,cup)*10/PER_MM<HANDLE_STRAP/2||m_abs(dot_(q,side))*10/PER_MM>HANDLE_STRAP/2+HANDLE_ROLL+25){continue;}if(f==0){a=m_max(a,up+r);}else if(f==1){m=m_min(m,up-r);}else{c=m_max(c,up+r);}}}}
-    int top=a+HANDLE_STRAP/2-FLESH_GIVES;
-    P3 on=v_on(mid,along,mm_(top+HANDLE_STRAP/2+n.thick[3]*10000/Q_ONE-FLESH_GIVES));P3 out=v_unit(p3(cup.x<<8,cup.y<<8,cup.z<<8));Wish shut=w;int least=1<<40;
-    // The thumb comes down on the upper arm wherever along it, and from however high, it rests on it best.
-    for(int o=0;o<3;o+=1){for(int e=0;e<4;e+=1){Wish t=reaching(n,w,0,v_on(v_on(on,out,mm_(o*30-30)),along,mm_(e*20)));int gap=over_arm_(b,n,t,at_,al,cup,side,top);int cost=m_abs(gap+FLESH_GIVES);if(gap< -FLESH_GIVES){cost=cost*4;}if(cost<least){least=cost;shut=t;}}}
+    // The top of it is as low as the index finger lets it be.
+    List<Touch_> l=skins_(b,n,w,at_,al,cup,side);int bar=deep_(b);List<Bend_> ear=ear_(0,bar,0,-600);int top=0;for(int t=600;t>120;t-=3){if(near_ear_(l,1,1,ear,bar,t)< -FLESH_GIVES){break;}top=t;}
+    P3 on=v_on(mid,along,mm_(top+HANDLE_TOP/2+n.thick[3]*10000/Q_ONE-FLESH_GIVES));P3 out=v_unit(p3(cup.x<<8,cup.y<<8,cup.z<<8));Wish shut=w;int least=1<<40;
+    // The thumb comes down on the top of it wherever along it, and from however high, it rests on it best.
+    for(int o=0;o<5;o+=1){for(int e=-2;e<4;e+=1){Wish t=reaching(n,w,0,v_on(v_on(on,out,mm_(o*30-30)),along,mm_(e*20)));int gap=near_ear_(skins_(b,n,t,at_,al,cup,side),0,0,ear,bar,top);int cost=m_abs(gap+FLESH_GIVES);if(gap< -FLESH_GIVES){cost=cost*4;}cost+=m_abs(o-1)*4+m_abs(e)*2;if(cost<least){least=cost;shut=t;}}}
     Wish open=reaching(n,shut,0,v_on(on,along,mm_(220)));for(int f=0;f<4;f+=1){open.n[knuckle(f)]=4*16;open.n[middle(f)]=10*16;open.n[end_(f)]=6*16;}
-    return new Hooked{grip:new Grasp{shut:shut,open:open,at:at_,along:al,across:p3(-WHOLE,0,0)},top:top,over:top-m,under:top-c};}
-// How far a thumb is from the upper arm of a handle, tenths of a millimetre; less than nothing if it is in it.
-int over_arm_(Physique b,Bones n,Wish w,P3 at_,P3 al,P3 cup,P3 side,int top){LivingHand h=hand_posed(hand_size(b),n.stout,w);Laid l=h.laid_();int best=9999;for(int pc=2;pc<4;pc+=1){Seat_ s=l.at_[pc];int r=n.thick[pc]*10000/Q_ONE;for(int i=0;i<=8;i+=1){P3 q=less(kept_place_(v_on(s.o,s.y,-n.long_[pc]*i/8)),at_);int up=dot_(q,al)*10/PER_MM-top;int by=m_max(m_abs(dot_(q,side))*10/PER_MM-HANDLE_ROLL,0);int near=m_min(dot_(q,cup)*10/PER_MM,0);best=m_min(best,whole_root_(up*up+by*by+near*near)-HANDLE_STRAP/2-r);}}return best;}
-const int HAND_FOR_IT=1010;const int FLESH_GIVES=10;                     // tenths of a millimetre that a finger's flesh gives where it is held
+    return new Hooked{grip:new Grasp{shut:shut,open:open,at:at_,along:al,across:p3(-WHOLE,0,0)},top:top,l:skins_(b,n,shut,at_,al,cup,side)};}
+const int EAR_TURNS=14;const int HANDLE_OUT=330;const int HOOK_LOOSE=46;const int HAND_FOR_IT=1010;const int FLESH_GIVES=10;                     // tenths of a millimetre that a finger's flesh gives where it is held
 export Grasp handle_grip(Physique b,Vessel v,int slant){Hooked k=hooked(b,slant);Grasp g=k.grip;P3 out=turned_about(square_to(p3(-WHOLE,0,0),g.along),g.along,HANDLE_ROUND);return new Grasp{shut:g.shut,open:g.open,at:along_by(along_by(g.at,out,(v.wide/2+v.handle)*PER_MM/10),g.along,(k.top-(v.tall-HANDLE_IN-v.held))*PER_MM/10),along:g.along,across:g.across};}
 export struct Sip { int at;int from_;int to; }              // at: when the lips have it; from_, to: tenths of a ml in the tumbler before and after
 export struct Drinking { Stance pose;List<Wish> hands;Jawing jaw;At_ cup;int ml;bool held;bool at_lips;int off; }        // cup: the middle of its foot, y up it; ml: tenths
