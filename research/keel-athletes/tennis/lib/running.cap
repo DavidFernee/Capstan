@@ -37,7 +37,7 @@ export struct Run { Physique b;Movement m;End_ a;End_ r;End_ z;List<Leg_of_way> 
     int facing(int t){int i=self.part_(t);Leg_of_way w=self.way[i];int u=m_clamp(t-w.from,0,w.till-w.from)*1024/m_max(w.till-w.from,1);return self.turns[i]*smooth_(m_min(u*7/2,(1024-u)*7/2))/1024;}
     void falls_(int s,int on,Print_ q,int f,int low,int v){P3 w=one_long(p3(q.toe.x,0,q.toe.z));int n=self.g.falls.len();if(n>0){self.g.falls[n-1].next=on;}int k=self.g.long_*70/100;self.g.falls.push(new Fall_{s:s,on:on,off:on+300,next:on+300,at:p3(q.ball.x-((w.x*k)>>20),0,q.ball.z-((w.z*k)>>20)),face:bearing_(w)*64,hit:0,push:foot_leaves_like_(v)*64,flat:0,level:-low,dip:0,speed:v,ax:0,az:0,stays:false});self.down.push(q);}
     // Where a foot goes that comes down at a moment and has the body over it for so long.
-    Print_ under_(int s,int on,int down,int wide){int t=on+down/2;P3 h=self.over(t);P3 v=self.speed(t);P3 a=self.push_(t);int f=self.facing(t);int out=1-2*s;P3 across=yawed_(p3(WHOLE,0,0),f);P3 toe=yawed_(p3(0,0,WHOLE),f+out*8);int fast=whole_root_(v.x*v.x+v.z*v.z);
+    Print_ under_(int s,int on,int down,int wide){int t=on+down/2;P3 h=self.over(t);P3 v=self.speed(t);P3 a=self.push_(t);int f=self.facing(t);if(wide>0){f=0;}int out=1-2*s;P3 across=yawed_(p3(WHOLE,0,0),f);P3 toe=yawed_(p3(0,0,WHOLE),f+out*8);int fast=whole_root_(v.x*v.x+v.z*v.z);
         int high=self.b.tall*56/100;int ox=0-high*a.x/14000;int oz=0-high*a.z/14000;int far=whole_root_(ox*ox+oz*oz);int most=self.b.tall/5;if(far>most){ox=ox*most/far;oz=oz*most/far;}
         if(wide==0){wide=m_clamp((m_abs((v.x*(across.x>>10)+v.z*(across.z>>10))>>10)*down/1000+150)/2,self.b.tall*95/1000,self.b.tall*185/1000);if(fast>SIDEWAYS){wide=self.b.tall*28/1000;}}
         int back=m_min(fast*95/3500,105);if(fast>0){ox-=v.x*back/fast;oz-=v.z*back/fast;}
@@ -56,7 +56,7 @@ export struct Run { Physique b;Movement m;End_ a;End_ r;End_ z;List<Leg_of_way> 
         return new Print_{ball:p3(q.ball.x+c.x,m_max(q.ball.y+c.y,0),q.ball.z+c.z),toe:one_long(p3(q.toe.x+d.x,q.toe.y+d.y,q.toe.z+d.z))};}
     Print_ swung_(int s,int t){Goer g=self.g;Leg_ k=g.limb_at_(s,t);P3 h=g.hip_joint_(t,s);P3 a=along_by(along_by(h,k.thigh,g.thigh_),k.shin,g.shank);P3 up=one_long(p3(0-(k.foot.x>>10)*(k.foot.y>>10),WHOLE-(k.foot.y>>10)*(k.foot.y>>10),0-(k.foot.z>>10)*(k.foot.y>>10)));return new Print_{ball:along_by(along_by(a,up,-g.sole),k.foot,g.long_*70/100),toe:k.foot};}
     // A foot that hops goes so far and no further.
-    Print_ no_further_(int s,Print_ q,int on){int i=self.down.len()-1;while(self.g.falls[i].s!=s){i-=1;}int most=330+far_apart(self.over(self.g.falls[i].off),self.over(on));P3 b=in_reach_(q.ball,self.down[i].ball,most*PER_MM);P3 h=self.over(on+40);b=in_reach_(b,p3(h.x*PER_MM,0,h.z*PER_MM),self.b.tall*27/100*PER_MM);return new Print_{ball:b,toe:q.toe};}
+    Print_ no_further_(int s,Print_ q,int on){int i=self.down.len()-1;while(self.g.falls[i].s!=s){i-=1;}int most=330*m_clamp(on-self.g.falls[i].off,100,400)/130+far_apart(self.over(self.g.falls[i].off),self.over(on));P3 b=in_reach_(q.ball,self.down[i].ball,most*PER_MM);P3 h=self.over(on+40);b=in_reach_(b,p3(h.x*PER_MM,0,h.z*PER_MM),self.b.tall*27/100*PER_MM);return new Print_{ball:b,toe:q.toe};}
     // A foot is lifted before the body has gone further from it than a leg can reach.
     void lifts_in_time_(){for(int i=0;i<self.g.falls.len();i+=1){Fall_ f=self.g.falls[i];while(!f.stays&&f.off>m_max(f.on+50,20)){P3 h=self.over(f.off);P3 q=self.down[i].ball;int x=q.x/PER_MM-h.x;int z=q.z/PER_MM-h.z;if(whole_root_(x*x+z*z)<self.b.tall*30/100){break;}f.off-=10;}}}
     bool is_down(int s,int t){return self.g.on_at_(t)==BOTH_FEET||self.g.on_at_(t)==s;}
@@ -118,8 +118,11 @@ export Run run(Physique b,Played one,int since,P3 home,Played ready,P3 middle,Pl
     int first=0;if(way[0].b.x<way[0].a.x){first=1;}if(m_abs(a.f[1].ball.y-a.f[0].ball.y)>=8*PER_MM){first=0;if(a.f[1].ball.y>a.f[0].ball.y){first=1;}}
     u.falls_(first,-300,a.f[first],0,20,0);u.falls_(1-first,-290,a.f[1-first],0,20,0);List<Print_> none_=new List<Print_>();
     if(off<0){int n=m_max(steps_in_(way[0],busy),2);u.steps_(0,busy-20,n,first,40,z.f,0);}else{
-        u.steps_(0,off-90,m_max(steps_in_(way[0],off-90),1),first,60,none_,0);int c=g.falls.len();g.falls[c-1].off=off;g.falls[c-2].off=off;
-        int side=0;if(way[2].b.x<way[2].a.x){side=1;}int left_=ms-on;int n=steps_in_(way[2],left_-40);if(left_<300){n=0;}else if(left_<470){n=1;}else{n=m_max(n,2);}
+        int n0=m_max(steps_in_(way[0],off-90),1);
+        // Out of a run the last foot down before the hop is the one in front, or they would hop with their legs crossed.
+        if(way[0].pace()>SIDEWAYS){int front=0;if(way[0].b.x<way[0].a.x){front=1;}if((first+n0-1)%2!=front){if((off-90)/(n0+1)>=210){n0+=1;}else{n0=m_max(n0-1,1);}}}
+        u.steps_(0,off-90,n0,first,60,none_,0);int c=g.falls.len();g.falls[c-1].off=off;g.falls[c-2].off=off;u.lifts_in_time_();
+        int side=0;if(way[2].b.x<way[2].a.x){side=1;}int left_=ms-on;int n=steps_in_(way[2],left_-40);if(left_<300){n=0;}else if(left_<470&&(left_<360||far_apart(way[2].a,way[2].b)<300)){n=1;}else{n=m_max(n,2);}
         int wide=b.tall*135/1000;Print_ p=u.under_(side,on,90,wide);Print_ q=u.under_(1-side,on,220,wide);p=u.no_further_(side,p,on);q=u.no_further_(1-side,q,on);if(n==0){p=z.f[side];}if(n<2){q=z.f[1-side];}
         u.falls_(1-side,on,q,0,85,900);u.falls_(side,on+10,p,0,85,900);g.falls[c-1].next=on;
         if(n>0){u.steps_(on,ms-40,n,side,55,z.f,2);}}
