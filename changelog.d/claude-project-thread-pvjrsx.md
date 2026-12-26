@@ -9,3 +9,4 @@
 - Research prototype: a crash test dummy struck by a tram's front, for safety research and not for games, set beside published tests at 5 to 20 km/h: 12 of 38 figures come within a quarter.
 - Research prototype: Keel works out a violin, a clarinet and a concert hall live from what the hands, lips and lungs do, soft to loud, with a lighter setting for games that keeps up in a browser.
 - Research prototype: Keel works out the echo of a cathedral from its plan and materials; York Minster's chapter house comes out 10 to 19% longer than was measured.
+- Research prototype: Keel's ship planking works from the middle of whatever hull it is given, so a ship drawn off her own middle can be run onto a rock.
