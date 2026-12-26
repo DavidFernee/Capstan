@@ -27,7 +27,7 @@ List<Arm_key> arm_keys(){List<Arm_key> l=new List<Arm_key>();
     l.push(arm_key(1,420,    78,24,56,  -51,-2,85,  -51,-2,85,  1,-99,-2));
     l.push(arm_key(1,560,    77,-11,62,  -48,-35,79,  -47,-22,84,  11,-97,-19));
     l.push(arm_key(1,690,    67,-40,61,  -36,-63,67,  -25,-6,96,  2,-99,-6));
-    l.push(arm_key(1,820,    54,-66,51,  -22,-80,53,  -8,-25,95,  -93,-31,-16));
+    l.push(arm_key(1,820,    54,-66,51,  -22,-78,57,  -8,-25,95,  -93,-31,-16));
     l.push(arm_key(1,930,    45,-85,22,  -12,-82,54,  -5,-37,92,  -96,-21,-14));
     l.push(arm_key(2,60,     45,-88,-8,  -9,-86,48,  -9,-86,48,  -91,-12,-37));
     l.push(arm_key(2,200,    60,-68,-40,  -16,-89,40,  -16,-89,40,  -97,10,-15));
@@ -37,7 +37,7 @@ List<Arm_key> arm_keys(){List<Arm_key> l=new List<Arm_key>();
     l.push(arm_key(2,870,    64,61,-44,  -2,94,32,  -2,94,32,  -4,-32,94));
     l.push(arm_key(2,945,    45,84,-26,  -9,94,29,  -9,94,29,  -2,-29,95));
     return l;}
-export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kick;int side;int slip;int roll;int hip;int drill;int every;int nth;int looks;       // drill: which of those above; every: arms to a breath, 2 or 3; nth: how many strokes have gone before this one; thousandths of a stroke; beats of the legs in a stroke; thousandths of a full kick; the side they breathe to, or -1; degrees the hand is turned off its best; degrees of roll
+export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kick;int side;int slip;int roll;int hip;int drill;int every;int nth;int looks;int higher;       // higher: degrees the face is turned past the side to breathe, towards the sky, where the water stands over the mouth (lib/open_water); drill: which of those above; every: arms to a breath, 2 or 3; nth: how many strokes have gone before this one; thousandths of a stroke; beats of the legs in a stroke; thousandths of a full kick; the side they breathe to, or -1; degrees the hand is turned off its best; degrees of roll
     // What share of a stroke a hand spends pulling and pushing, and what share going back over the water. The rest is entry and catch.
     void reaching(int pull_,int recover){self.pull_=pull_;self.recover=recover;}
     void kicking(int beats,int size){self.beats=beats;self.kick=size;}
@@ -76,7 +76,7 @@ export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kic
         int c=turn_cosine_(phase-self.high_());int h=turn_cosine_(phase-self.high_()-1400);if(self.drill==KICKBOARD){c=0;h=0;}if(self.drill==CATCH_UP){c=self.rolls_by_turns_(phase);h=self.rolls_by_turns_(phase-700);}if(self.drill==ONE_ARM||self.drill==ONE_ARM_DOWN){if(c<0){c=c*45/100;}if(h<0){h=h*45/100;}}
         int l=self.breath_(LEFT_SIDE,phase);int r=self.breath_(RIGHT_SIDE,phase);int over=(self.roll*c)>>14;over+=((8*c)>>14)*m_max(l,r)/1024;p.finely(1,over,-64,0);int hips=(self.hip*h)>>14;p.finely(0,hips,0,0);
         // The face looks down and a little ahead, and does not roll with the shoulders until it is time to breathe.
-        int face=over*18/100;int look=-16*64;int turn=0;int b=m_max(l,r);if(b>0){int way=1;if(r>0){way=-1;}int to=way*88*64;face+=(to-face)*b/1024;look+=(12*64)*b/1024;turn=way*b*7*64/1024;}
+        int face=over*18/100;int look=-16*64;int turn=0;int b=m_max(l,r);if(b>0){int way=1;if(r>0){way=-1;}int to=way*(88+self.higher)*64;face+=(to-face)*b/1024;look+=(12*64)*b/1024;turn=way*b*7*64/1024;}
         int up=self.look_(phase);if(up>0){look+=(-LOOKS_UP*64-look)*up/1024;p.finely(1,over,-64-LOOKS_BACK*64*up/1024,0);}
         if(self.drill==KICKBOARD){look=-46*64;p.finely(1,0,-9*64,0);}p.finely(2,face,look,turn);
         if(self.beats>0){int t=phase*self.beats/2+self.beat_at_();int tilt=hips*7*WHOLE_TURN/(10*64*360);self.leg_(p,LEFT_SIDE,t&65535,tilt);self.leg_(p,RIGHT_SIDE,(t+32768)&65535,tilt);}
@@ -97,4 +97,4 @@ export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kic
 }
 export int eased_in_(int n,int d){int t=m_clamp(n*1024/m_max(d,1),0,1024);return (t*t*(3072-2*t))>>20;}
 P3 pointed_(int thousandths){int a=thousandths*WHOLE_TURN/360000;return p3(0,-((turn_cosine_(a)*100000)>>20),(turn_sine_(a)*100000)>>20);}
-export Crawl crawl(){return new Crawl{keys:arm_keys(),pull_:480,recover:250,beats:6,kick:850,side:LEFT_SIDE,slip:0,roll:52,hip:27,drill:WHOLE_STROKE,every:2,nth:0,looks:0};}
+export Crawl crawl(){return new Crawl{keys:arm_keys(),pull_:480,recover:250,beats:6,kick:850,side:LEFT_SIDE,slip:0,roll:52,hip:27,drill:WHOLE_STROKE,every:2,nth:0,looks:0,higher:0};}

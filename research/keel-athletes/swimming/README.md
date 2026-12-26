@@ -21,7 +21,7 @@ Athlete a=in_the_water(0,paints());a.placed=w.lay(rigged(a.b,nearest_doable(a.b,
 ```
 
 `programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE DRILL` takes the pictures, and `programs/swim_checks PART` (0 to 9) holds it to the figures below.
-`web/make.sh OUT` makes a page that plays in a browser: a woman and a man dive, swim and turn, seen from the poolside, under water or above, with the water worked out here and drawn there.
+`web/make.sh OUT` makes a page that plays in a browser: a woman and a man dive, swim and turn, seen from the poolside, under water or above, with the water worked out here and drawn there, and another woman and man swim off Whitehaven Beach.
 
 ![Under water](images/under-water.jpg)
 
@@ -94,6 +94,30 @@ lets that one person's feet land, and 60 of 60 different swimmers land it.
 | Hardest push on it | 1061 and 1044 N; 973 in another study | 990 to 1550 |
 | Speed off the wall | 2.19 and 1.83 m/s | 2.48 and 2.27: **too fast** |
 
+## In the sea
+
+`lib/open_water.cap` puts a swimmer in the sea of [keel-beach](../../keel-beach): every step it asks how high the sea stands and how it moves at each piece of the body, so waves lift them, turn them and
+hold them back, and the water carries them. They are not told that there are waves. `lib/crawl`'s `looking(4)` brings the eyes up at every fourth stroke to see the way, and a swimmer who gets
+a mouthful turns the face a little further to the sky at the next breath. In warm months at Whitehaven Beach they wear `STINGER`, a suit to the wrists and ankles, as
+[Queensland's parks service advises](https://parks.qld.gov.au/parks/whitsunday-islands/visiting-safely) against marine stingers.
+
+| | Measured | Ours |
+|---|---|---|
+| Speed kept in waves of 200 mm | 99.0 per cent, 33 swimmers; 95.1, 12 swimmers | 99.6 |
+| Speed kept in waves of 400 mm | 91.8 and 95.8 per cent | 98.5: **too little is lost** |
+| Speed kept with the head up all the way | about 89 per cent | 97.0: **too little is lost** |
+
+The measurements are from sprints of 25 m in a wave pool. The speeds of ours are through the water, the mean of four ways across the waves. `programs/sea_checks` holds these, run from
+`research/keel-beach/places`; `programs/sea_trial WHO HIGH SECONDS LOOKS` prints one swimmer's.
+
+Assumed or left out: the hollow the head ploughs beside itself, in which the mouth opens, is 50 mm deep at 1.8 m/s; swimmers keep to their heading and do not roll with the sea; waves do not break
+over them; how far the face turns up after a mouthful is ours.
+
+## What there is to hear
+
+`programs/heard` lists every batch of bubbles as the water shuts it in and every batch of drops as it lands, with where it is from the ear, for keel-physics' `plash_sound` to turn into sound;
+`web/sound.py` makes that the page's files. Nothing is recorded. How the drops sound is partly a guess, and **no real swimmer has been compared**. Under water it still sounds as it does from the poolside.
+
 ## The water's side of it
 
 `lib/wake.cap` tells [keel-physics' splash](../../keel-physics/lib/splash.cap) how each piece of the body bears on the water and goes through its surface. The bow wave, the trough beside
@@ -139,6 +163,7 @@ Found on the web unless it says otherwise. Papers marked "not read in full" were
 | A long thin body's tail, and the water it throws back | Lighthill 1971, *Proceedings of the Royal Society B* 179 |
 | How the pull lengthens from a long swim to a sprint | [Chollet 2000](https://doi.org/10.1055/s-2000-8855) (not read in full), found through PubMed |
 | The bow wave: 12.1 per cent of all that held eight swimmers back at 1.89 m/s | [Wave drag in front crawl swimming](https://ojs.ub.uni-konstanz.de/cpa/article/view/684) |
+| Speed in waves, and with the head up: 33 and 12 swimmers, 25 m sprints | [Kjendlie, Webber and Stanley 2018](https://doi.org/10.2174/1875399X01811010041) |
 | How floating turns the body | [Yanai 2001](https://doi.org/10.1016/s0021-9290%2800%2900186-x) and [Psycharakis and Yanai 2018](https://doi.org/10.1080/02640414.2018.1436188) (neither read in full), found through PubMed |
 | How much of a stroke is pull and push, and how long each stroke is, from seven tenths of top speed to all of it: twenty men in a flume | [Schnitzler, Seifert and Button 2021](https://doi.org/10.3389/fspor.2021.618990) |
 | Hip and knee in a kick, both legs together | [Yamakawa and others 2022](https://doi.org/10.3389/fspor.2022.829618) |

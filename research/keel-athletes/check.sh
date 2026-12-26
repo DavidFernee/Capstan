@@ -3,7 +3,7 @@
 # compiler to refuse each program in refused/ for the reason on its first line.
 #   research/keel-athletes/check.sh          after `make native`, from anywhere
 set -eu
-cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
+cd "$(dirname "$0")/../.."; TOP=$PWD; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
@@ -40,8 +40,15 @@ for i in $swimmers; do wait "$i" || bad=1; done; cat "$N"/build/swim_[0-9].txt
 make_ swim_trial $SKILLED $SWIMMING "$N/swimming/programs/trial.cap"
 make_ swims $SWIMMERS "$N/swimming/lib/pool.cap" "$N/swimming/programs/swims.cap"
 # What the page in swimming/web is made with: nobody is drawn, so one has no hair and neither has grass.
-make_ page_clips $(hairless "touch feeling crowd gait outline three sports likeness tape scenes plays anyone oval") "$N/lib/no_grass.cap" $POSSIBLE "$N/training/frame.cap" "$N/training/able.cap" $SWIMMING "$N/lib/sender.cap" "$N/swimming/programs/page_clips.cap"
+make_ page_clips $(hairless "touch feeling crowd gait outline three sports likeness tape scenes plays anyone oval") "$N/lib/no_grass.cap" $POSSIBLE "$N/training/frame.cap" "$N/training/able.cap" $SWIMMING "$N/lib/sender.cap" "$N/swimming/lib/told.cap" "$N/swimming/programs/page_clips.cap"
 make_ page_skin $(without "touch feeling crowd gait outline three sports likeness tape scenes plays oval holding") "$N/lib/no_grass.cap" "$N/training/frame.cap" "$N/training/able.cap" $(printf '%s\n' $STROKES | grep -v "splash\|wake") "$N/swimming/lib/dressed.cap" "$N/lib/sender.cap" "$N/lib/skins.cap" "$N/swimming/programs/page_skin.cap"
+# In the sea of research/keel-beach.
+SEA=$(N=research/keel-beach; . "$N/sources.sh"; echo $SEA) ; OPEN="$SEA $N/swimming/lib/shore.cap $N/swimming/lib/open_water.cap"
+make_ sea_checks $SKILLED $POSSIBLE $SWIMMING $OPEN "$N/swimming/programs/sea_checks.cap"; (cd research/keel-beach/places; "$TOP/$N/build/sea_checks") || bad=1
+make_ sea_trial $SKILLED $POSSIBLE $SWIMMING $OPEN "$N/swimming/programs/sea_trial.cap"
+make_ heard $SKILLED $POSSIBLE $SWIMMING $OPEN "$N/swimming/programs/heard.cap"
+make_ page_sea $(hairless "touch feeling crowd gait outline three sports likeness tape scenes plays anyone oval") "$N/lib/no_grass.cap" $POSSIBLE "$N/training/frame.cap" "$N/training/able.cap" $SWIMMING "$N/lib/sender.cap" "$N/swimming/lib/told.cap" $OPEN "$N/swimming/programs/page_sea.cap"
+make_ page_land $SEA lib/shroud/geom.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/color.cap lib/shroud/png.cap "$N/swimming/lib/shore.cap" "$N/swimming/programs/page_land.cap"
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
