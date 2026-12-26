@@ -1,0 +1,18 @@
+// What the sand of lib/sand does, checked: against published drops, and against itself.
+int within_(int a,int b){return a*100/b;}
+struct Sum_ { int well;int ill; void that(bool ok,string s){if(ok){self.well+=1;println($"PASS: {s}");}else{self.ill+=1;println($"FAIL: {s}");}} }
+int fifth_(int n,int p,int q){int lo=0;int hi=100000;while(hi-lo>1){int m=(lo+hi)/2;int a=1000000;for(int i=0;i<q;i+=1){a=a*m/1000;}int b=1000000;for(int i=0;i<p;i+=1){b=b*n/1000;}if(a<=b){lo=m;}else{hi=m;}}return lo;}        // n to the p/q, all in thousandths, for n under about 100
+int main(){Sum_ t=new Sum_{well:0,ill:0};int least=1000;int most=0;int rl=1000;int rm=0;int sum=0;int n=0;int rs=0;bool kept=true;bool lies=true;bool pays=true;bool paid=true;int d0=0;int d1=0;
+    for(int h=60;h<=540;h=h*3){for(int d=25;d<=50;d=d*2){for(int p=2500;p<=7800;p+=5300){SandPit s=sand_pit(d*8,d*8,d/8,3);SandDrop q=sand_drops(d,p,h,s);int fell=h+q.deep/1000;int x=p*1000/SAND_HEAVY*1000/SAND_LIES*1000/SAND_LIES;             // thousandths
+                int deep=160*fifth_(x,1,2)/1000*fifth_(d*100,2,3)/1000*fifth_(fell*100,1,3)/1000;int rim=920*fifth_(x,1,4)/1000*fifth_(d*100,3,4)/1000*fifth_(fell*100,1,4)/1000;if(p>4000){rim=1500*fifth_(d*100,3,4)/1000*fifth_(fell*100,1,4)/1000;}        // both in hundredths of a mm, near enough
+                int a=within_(q.deep/10,deep);int b=within_(q.rim*100,rim);println($"  a ball {d} mm wide, {p} kg a cubic metre, from {h} mm: goes in {q.deep/1000} mm, published {deep/100}; crater {q.rim} mm from rim to rim, published {rim/100}");least=m_min_(least,a);most=m_max_(most,a);rl=m_min_(rl,b);rm=m_max_(rm,b);sum+=a;rs+=b;n+=1;
+                if(s.sand_all()!=0){kept=false;}if(s.sand_steepest()>SAND_LIES*105/100){lies=false;}if(q.thrown>q.work){pays=false;}if(within_(q.work,q.had)<95||within_(q.work,q.had)>105){paid=false;}if(d==25&&p==2500){if(h==60){d0=q.deep;}d1=q.deep;}}}}
+    println($"KNOWN: balls go in {sum/n-100} parts in a hundred deeper than the older of the two papers' law, {least} to {most}: the push is the newer one's, as they print it");
+    println($"KNOWN WRONG: heavy balls from low down leave craters as little as {rl} hundredths as wide as published");
+    t.that(most-least<=30,$"and by the same everywhere: {least} to {most} hundredths of it");t.that(rs/n>=80&&rs/n<=115,$"craters are {rs/n} hundredths as wide as published, {rl} to {rm}: what is thrown, and where, was not fitted to them");
+    t.that(kept,"no sand is lost or made");t.that(lies,"none of it is left steeper than sand lies");t.that(pays,"what is thrown carries less than the sand took from the ball");t.that(paid,"the sand takes just what falling gave, to 5 parts in a hundred");t.that(d1>d0,"from higher it goes deeper");
+    SandPit s=sand_pit(1200,1200,20,5);for(int k=0;k<200;k+=1){SandSpot a=new SandSpot{x:-100,y:60-k,z:200+k*4};SandSpot b=new SandSpot{x:100,y:60-k,z:200+k*4};int _m=s.sand_takes(a,b,90,new SandSpot{x:0,y:-500,z:2000},1000);s.sand_goes(2000);}s.sand_rests();int ahead=0;int behind=0;for(int k=0;k<60;k+=1){for(int i=0;i<60;i+=1){int h=s.sand_cell(i,k);if(h>0){if(k*20>600){ahead+=h;}else{behind+=h;}}}}
+    t.that(s.sand_all()==0&&ahead>behind*2,$"dragged along, it piles up ahead: {ahead/1000} against {behind/1000} behind");
+    SandPit w=sand_pit(400,400,20,5);w.sand_goes(20000);t.that(w.sand_all()==0&&w.sand_air().len()==0,"left alone it does nothing");println($"{t.well} passed, {t.ill} failed");if(t.ill>0){return 1;}return 0;}
+int m_min_(int a,int b){if(a<b){return a;}return b;}
+int m_max_(int a,int b){if(a>b){return a;}return b;}

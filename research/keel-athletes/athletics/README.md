@@ -124,7 +124,22 @@ A leg with its heel down is some 18 cm shorter than one on tiptoe, and the physi
 much, and a toe that trails when the push is over, the foot stays put to 3 mm, the time on the board went from 88 to 112 ms and the angle from 17 to 19 degrees.
 
 **Wrong.** They leave a little too flat, and from three steps much too flat (21 degrees against 26.7). Ten steps from a standstill bring a woman to 8.0 m/s, not 8.6; many jumpers walk into it,
-which may be why. **By eye:** the hang in the air, the arms, the landing after the heels touch, how the foot rolls, and how well they hit the board. Turning over in the air is not worked out.
+which may be why. **By eye:** the hang in the air, the arms, how the foot rolls, and how well they hit the board. Turning over in the air is not worked out.
+
+### The sand
+
+`research/keel-physics/lib/sand` is a pit of it, for anything to land in. How hard it pushes back is Katsuragi and Durian's law [27], with nothing in it of ours. What is pushed out of the way is thrown or shoved aside,
+in the shares of the two parts of that push; it falls, and slides wherever it is steeper than sand lies. Every grain is kept. Balls dropped into it go in a quarter deeper than an older law from the same laboratory says [28],
+and leave craters on average nine tenths as wide, though heavy balls from low down leave them only half as wide. Nothing was fitted to either.
+
+`lib/pit` is somebody coming down in it: the feet, the rest of them, and a leg between that gives. They hold with their legs as hard as makes the best mark, as they choose how to take off. `lib/sandy` then takes every part of the body, as it is drawn,
+through the pit. A man after 18 steps comes in at 9 m/s and is still again in 0.28 s, 0.7 m on: the heels plough 0.23 m and stop, the hips pass over them, and he goes down on to his knees. The hole is 0.2 m deep when the sand has run back.
+
+**What it showed.** The landing was drawn by eye before, and looked well enough. Put in sand, the hips sat down 17 cm behind the heels, and a jump is measured to the nearest mark. Held up by the legs they pass over, and the heels' mark is the one that counts.
+After only three steps the two men still sit down behind their heels, by up to 0.27 m, for they reach out as far as in a long jump; our short jumps are measured to the heels all the same, and that is wrong.
+
+**Not known.** The law was measured with dry grains, things at least twice as heavy as the sand, and falls of less than a metre, straight down. A person is lighter than that, comes in along the pit, and the pit is raked and damp. We found nobody who measured the hole a jumper leaves.
+**By eye:** how hard legs can hold, the size of what meets the sand, which way and how fast sand is thrown, how the air slows it, and its colours.
 
 ## The shot put
 
@@ -210,6 +225,8 @@ Most were read as web pages through a summarising reader, not in print.
 24. Hanley and others 2021, the finals of the 2017 world championships in London, men's sixth hurdle and women's fifth, https://doi.org/10.3389/fspor.2021.704308. Heights 1.87 and 1.68 m, times 13.27 and 12.76 s, on average.
 25. Two of the fastest men, one hurdle each, https://www.mdpi.com/2076-3417/10/9/3302.
 26. World Athletics competition rules: 13.72 m to the first hurdle and 9.14 m between for men, 13.00 and 8.50 for women, ten of them; rule 22 for how a hurdle is made.
+27. Katsuragi and Durian 2013, https://ar5iv.labs.arxiv.org/html/1304.4212: how hard grains push back on a ball dropped into them.
+28. Uehara, Ambroso, Ojha and Durian 2003, https://arxiv.org/abs/cond-mat/0301549: how deep and how wide the craters are.
 
 ## Building
 

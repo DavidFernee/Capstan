@@ -1,0 +1,45 @@
+// Keel athletics: pit. Coming down in sand. Two weights, the feet and the rest of them, with a leg between; the sand of research/keel-physics/lib/sand pushes back on whatever is in it.
+//
+//   List<Landed_> l=comes_down_in(tall,grams,high,ahead,v,up);           a thousandth of a second at a time, from the heels touching until they lie still
+//
+// The heels plough on until the sand stops them. The knees give: the leg holds as hard as it is told and no harder. The body goes over the feet, and on, down on to the knees and shins, and those plough too.
+// How far the feet and the body go on, how deep, and how long it takes are worked out. BY EYE: how hard they hold with their legs, how the trunk comes up, and how big the parts are that meet the sand.
+export struct Landed_ { int z;int y;int v;int up;int foot;int deep;int knee;int hips;int seat; }        // from where the heels touched, thousandths of a mm: the middle of the body along and up, and how fast, mm a second; the heels along and up; how deep a knee is, mm; where the hips are along; and how high the seat is
+const int HOLDS_MOST_=5500;                                      // BY EYE: thousandths of their weight
+const int HIPS_BEHIND_=167;const int HIPS_UNDER_=73;              // where the hips are from the middle of the body as the heels touch, folded as lib/sprinting folds them, thousandths of their height,
+const int SAT_BEHIND_=135;const int SAT_UNDER_=118;const int SITS_UP_US_=110000;                                        // and when they sit: both measured from the whole body; and how soon
+const int FOLDS_TO_=170;                                         // the hip to the heel of a leg that is folded up, thousandths of their height
+const int SEAT_=70;                                              // from the middle of the hips to the seat, thousandths of their height
+const int FEET_WEIGH_=120;                                       // the feet and half the shins, thousandths of them
+const int SHOE_WIDE_=95;const int SHIN_WIDE_=110;
+const int DROP_US_=100;
+// They hold with their legs as hard as makes the best mark: too little, and they sit down behind their heels. Every way is tried, and practice keeps the best; of two as good, the softer.
+export List<Landed_> comes_down_in(int tall,int grams,int high,int ahead,int v,int up){int best=-(1<<40);int hold=0;for(int h=1000;h<=HOLDS_MOST_;h+=500){int mark=sat_at_(held_down_(tall,grams,high,ahead,v,up,h),tall);if(mark>best+5){best=mark;hold=h;}}return held_down_(tall,grams,high,ahead,v,up,hold);}
+// The nearest mark that leaves, mm from the heels'.
+int sat_at_(List<Landed_> l,int tall){int near=0;for(int i=0;i<l.len();i+=1){if(l[i].seat<0){near=m_min(near,l[i].hips-tall*40/1000);}}return near;}
+List<Landed_> held_down_(int tall,int grams,int high,int ahead,int v,int up,int hold){List<Landed_> l=new List<Landed_>();int kg=grams/1000;int full=whole_root_(high*high+ahead*ahead);int thigh=tall*245/1000;int shin=tall*290/1000;
+    int m1=grams*FEET_WEIGH_/1000;int m2=grams-m1;int heavy=1000;int sole=tall*152/1000;                                              // a body floats, just: it weighs what water does
+    int fz=0;int fy=0;int fv=v*1000;int fu=up*1000;int bz=-ahead*1000;int by=high*1000;int bv=v*1000;int bu=up*1000;int t=0;int still=0;int deep_knee=0;int was=0;int sinks=0;        // thousandths of a mm, and of a mm a second
+    while(t<900000&&still<20){
+        if(t%1000==0){l.push(new Landed_{z:bz,y:by,v:bv/1000,up:bu/1000,foot:fz,deep:fy,knee:deep_knee,hips:bz/1000-tall*hip_back_(t)/1000,seat:by/1000-tall*(hip_down_(t)+SEAT_)/1000});if(m_abs(bv)<120000&&m_abs(bu)<120000&&t>100000){still+=1;}else{still=0;}}
+        int dz=(bz-fz)/1000;int dy=(by-fy)/1000;int d=m_max(whole_root_(dz*dz+dy*dy),1);int shuts=(dz*((bv-fv)/1000)+dy*((bu-fu)/1000))/d;
+        int f=0;int weight=grams*EARTH/1000;int most=hold*(weight/1000);                                   // thousandths of a newton
+        if(d<full&&shuts<0){f=m_min(most,(0-shuts)*4000);}if(d>=full){f=0-m_min((d-full)*60000+m_max(shuts,0)*800,2*weight);}
+        int fa=-(f/1000*dz/d*1000/(m1/1000));int fb=-(f/1000*dy/d*1000/(m1/1000))-EARTH;int ba=f/1000*dz/d*1000/(m2/1000);int bb=f/1000*dy/d*1000/(m2/1000)-EARTH;           // mm a second, each second
+        // A leg folds until the calf is against the thigh, and then it carries the feet along.
+        int hz=dz-tall*hip_back_(t)/1000;int hy=dy-tall*hip_down_(t)/1000;int h=m_max(whole_root_(hz*hz+hy*hy),1);int shut=tall*FOLDS_TO_/1000;if(h<shut){int p=(shut-h)*m2/1000*5;fa-=p*hz/h*1000/(m1/1000);fb-=p*hy/h*1000/(m1/1000);ba+=p*hz/h*1000/(m2/1000);bb+=p*hy/h*1000/(m2/1000);}
+        if(fy<0){int z=-fy/1000;int fast=whole_root_((fv/1000)*(fv/1000)+(fu/1000)*(fu/1000));int front=2*SHOE_WIDE_*z;int under=2*SHOE_WIDE_*sole+2*SHIN_WIDE_*z*m_min(m_abs(dz)*1000/m_max(dy,1),2000)/1000;      // the soles, and as much of the shins as is in it and slants
+            if(fast>5){int meets=(front*(m_abs(fv)/1000)+under*(m_max(-fu,0)/1000))/fast;fa-=sand_pushes(fast,meets,z,heavy)/1000*(fv/1000)/fast*1000/(m1/1000);}
+            if(fu<0){fb+=sand_pushes(-fu/1000,under,z,heavy)/(m1/1000);}}
+        // Where the knees are:  the leg folded forward of the line to the heel.
+        h=m_clamp(h,m_abs(shin-thigh)+5,shin+thigh-5);int along=(shin*shin-thigh*thigh+h*h)/(2*h);int off=whole_root_(m_max(shin*shin-along*along,0));int kz=(hz*along+hy*off)/h;int ky=(hy*along-hz*off)/h+fy/1000;int low=60-ky;deep_knee=m_max(low,0);if(t%1000==0){sinks=0;if(t>0){sinks=m_max(low-was,0)*1000;}was=low;}           // how fast the knees go down, mm a second
+        if(low>0&&kz>0){int fast=whole_root_((bv/1000)*(bv/1000)+(bu/1000)*(bu/1000));int front=2*SHIN_WIDE_*low;int under=2*SHIN_WIDE_*m_min(shin,120+low*4);
+            if(fast>5){int meets=(front*(m_abs(bv)/1000)+under*(m_max(-bu,0)/1000))/fast;ba-=sand_pushes(fast,meets,low,heavy)/1000*(bv/1000)/fast*1000/(m2/1000);}
+            int lifts=sand_pushes(m_max(sinks,m_max(-bu/1000,0)),under,low,heavy);if(bu<0){bb+=lifts*2/3/(m2/1000);fb+=lifts/3/(m1/1000);}if(bv>0){ba-=SAND_LIES*EARTH/1000;}}
+        // And the seat.
+        int sat=0-(by/1000-tall*(hip_down_(t)+SEAT_)/1000);if(sat>0){int fast=whole_root_((bv/1000)*(bv/1000)+(bu/1000)*(bu/1000));int wide=tall*190/1000;int under=wide*m_min(80+sat*3,tall*150/1000);
+            if(fast>5){int meets=(wide*sat*(m_abs(bv)/1000)+under*(m_max(-bu,0)/1000))/fast;ba-=sand_pushes(fast,meets,sat,heavy)/1000*(bv/1000)/fast*1000/(m2/1000);}if(bu<0){bb+=sand_pushes(-bu/1000,under,sat,heavy)/(m2/1000);}if(bv>0&&low<=0){ba-=SAND_LIES*EARTH/1000;}}
+        fv+=fa*DROP_US_/1000;fu+=fb*DROP_US_/1000;bv+=ba*DROP_US_/1000;bu+=bb*DROP_US_/1000;if(fu>0&&fy<0){fu=m_min(fu,1500000);if(h<shut+20){fu=0;}}fz+=fv/1000*DROP_US_/1000;fy+=fu/1000*DROP_US_/1000;bz+=bv/1000*DROP_US_/1000;by+=bu/1000*DROP_US_/1000;t+=DROP_US_;if(kg<1){return l;}}
+    return l;}
+int hip_back_(int us){return HIPS_BEHIND_+(SAT_BEHIND_-HIPS_BEHIND_)*m_min(us,SITS_UP_US_)/SITS_UP_US_;}
+int hip_down_(int us){return HIPS_UNDER_+(SAT_UNDER_-HIPS_UNDER_)*m_min(us,SITS_UP_US_)/SITS_UP_US_;}

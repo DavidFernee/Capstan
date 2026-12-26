@@ -19,6 +19,8 @@ make_ drills_checks $MOVING $FOOTWORK $POSSIBLE $DRILLS "$N/programs/watching.ca
 make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
+make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
+make_ kept_recording $MOVING $RECORDED "$N/programs/kept_recording.cap"
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
 "$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
 "$N/build/gait_checks" || bad=1
@@ -40,7 +42,7 @@ make_ swims $SWIMMERS "$N/swimming/lib/pool.cap" "$N/swimming/programs/swims.cap
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
-make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd three sports")) "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $(bare $(without "likeness feeling anyone outline tape girths scenes touch")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1

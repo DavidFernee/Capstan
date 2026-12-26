@@ -1,0 +1,26 @@
+// Keel athletics: strand. The sand of a jump, photographed: the pit as it lies at a moment, and what is in the air. After lib/lane and lib/sandy.
+//
+//   pit_round(camera,to_pit,pit,s.from_-board,3600);  sand_lies(camera,s.pit,s.from_-board);  sand_flies(camera,s.pit,s.from_-board)
+//
+// BY EYE: its colours, darker where it was dug from below, as damp sand is; the roughness of its face, which stands for the grains; and how many grains are drawn for a handful.
+int sand_dice_(int i,int k,int n){int h=(i*73856093)^(k*19349663)^(n*83492791);h=(h^(h>>13))&1048575;h=(h*1274126177)&4294967295;return (h>>9)&1023;}
+const int SHADES_=5;export const int DUG_=450;                          // how far over the camera's own ground all this is, mm: who is in it has to be, too
+int sand_shade_(int n,int damp){int r=218-n*5-damp*62/1000;int g=196-n*5-damp*64/1000;int b=152-n*5-damp*60/1000;return r*65536+g*256+b;}
+// Every cell in so many each way, so that its slopes are not in steps.
+export void sand_lies(Camera_ c,SandPit p,int from_){Carved f=carved();for(int d=0;d<3;d+=1){for(int n=0;n<SHADES_;n+=1){int part=f.part(OF_PLAIN,sand_shade_(n,d*500),4);f.parts[part].extra=985;}}
+    int fine=2;int na=p.cells_across()*fine;int nl=p.cells_along()*fine;int cell=p.cell_mm();List<int> y=new List<int>();
+    for(int k=0;k<=nl;k+=1){for(int i=0;i<=na;i+=1){y.push(sand_between_(p,i*1024/fine-512,k*1024/fine-512)+(sand_dice_(i,k,1)-512)*2);}}                 // thousandths of a mm
+    int row=na+1;for(int k=0;k<=nl;k+=1){for(int i=0;i<=na;i+=1){int x=(i*cell*PER_MM/fine)-na*cell*PER_MM/fine/2;int z=k*cell*PER_MM/fine+from_*PER_MM;int h=y[k*row+i];f.pos.push(x);f.pos.push(h*PER_MM/1000+DUG_*PER_MM);f.pos.push(z);f.grain.push(x);f.grain.push(h*PER_MM/1000);f.grain.push(z);
+            int gx=(y[k*row+m_min(i+1,na)]-y[k*row+m_max(i-1,0)])*fine/(2*cell)+(sand_dice_(i,k,2)-512)/4;int gz=(y[m_min(k+1,nl)*row+i]-y[m_max(k-1,0)*row+i])*fine/(2*cell)+(sand_dice_(i,k,3)-512)/4;P3 n=one_long(p3(-gx*1024,1024000,-gz*1024));f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);}}
+    for(int k=0;k<nl;k+=1){for(int i=0;i<na;i+=1){int a=k*row+i;int h=y[a];int damp=0;if(h< -45000){damp=1;}if(h< -110000){damp=2;}if(sand_dice_(i,k,5)>820&&damp>0){damp-=1;}int part=damp*SHADES_+sand_dice_(i,k,4)*SHADES_/1024;f.tri.push(a);f.tri.push(a+row);f.tri.push(a+1);f.tri.push(a+1);f.tri.push(a+row);f.tri.push(a+row+1);f.of_.push(part);f.of_.push(part);}}
+    size_up(f);c.stand(f);}
+// The height at a place in 1024ths of a cell, between the middles of the four round it.
+int sand_between_(SandPit p,int x,int z){int i=x>>10;int k=z>>10;int u=x&1023;int v=z&1023;int a=p.sand_cell(i,k)*(1024-u)+p.sand_cell(i+1,k)*u;int b=p.sand_cell(i,k+1)*(1024-u)+p.sand_cell(i+1,k+1)*u;return (a/1024*(1024-v)+b/1024*v)/1024;}
+// Each handful that flies is drawn as some of its grains, spread as it has spread.
+export void sand_flies(Camera_ c,SandPit p,int from_){Carved f=carved();for(int n=0;n<SHADES_;n+=1){int part=f.part(OF_PLAIN,sand_shade_(n,200),4);f.parts[part].extra=985;}List<SandGrains> l=p.sand_air();
+    for(int j=0;j<l.len();j+=1){SandGrains g=l[j];int n=m_clamp(g.much*p.cell_mm()*p.cell_mm()/1000/40,1,14);for(int q=0;q<n;q+=1){int s=j*31+q;int far=26;int x=g.x/1000+(sand_dice_(s,1,7)-512)*far/512;int y=g.y/1000+(sand_dice_(s,2,7)-512)*far/512;int z=g.z/1000+(sand_dice_(s,3,7)-512)*far/512;if(y<0){continue;}int r=20+sand_dice_(s,4,7)*50/1024;                   // half as big as this many 32nds of a mm
+                int k=f.pos.len()/3;P3 m=p3(x*PER_MM,(y+DUG_)*PER_MM,(z+from_)*PER_MM);for(int e=0;e<4;e+=1){P3 d=p3(WHOLE*(1-e%2*2)*591/1024,WHOLE*(1-e/2*2)*591/1024,WHOLE*(1-(e%2+e/2)%2*2)*591/1024);P3 o=along_by(m,d,r);f.pos.push(o.x);f.pos.push(o.y);f.pos.push(o.z);f.grain.push(o.x);f.grain.push(o.y);f.grain.push(o.z);f.nor.push(d.x>>6);f.nor.push(d.y>>6);f.nor.push(d.z>>6);}
+                for(int e=0;e<4;e+=1){for(int w=0;w<3;w+=1){f.tri.push(k+(e+w)%4);}f.of_.push(sand_dice_(s,5,7)*SHADES_/1024);}}}
+    if(f.tri.len()>0){size_up(f);c.stand(f);}}
+// The runway, the board and the rest of the pit round a piece of it that is drawn grain by grain, from `a` for so many mm.
+export void pit_round(Camera_ c,int to_pit,int pit,int a,int long_){runway_to_(c,to_pit,pit,DUG_);int b=a+long_;for(int k=0;k<2;k+=1){int z0=to_pit;int z1=a;if(k==1){z0=b;z1=to_pit+pit;}if(z1>z0){int n=(z1-z0+39)/40*40;if(k==0){z0=z1-n;}SandPit p=sand_pit(2740,n,40,k+5);p.sand_raked(6000,120);sand_lies(c,p,z0);}}}

@@ -26,7 +26,10 @@ export List<At_> carriers_(Rig r){List<At_> l=new List<At_>();l.push(r.pelvis);l
         for(int q=0;q<15;q+=1){int o=(i*15+q)*2;P3 a=r.rods[o];l.push(hung_(a,one_long(less(r.rods[o+1],a)),d.x));}}
     return l;}
 // What takes a place in one rig to the same place in another: for each bone nine numbers of a turn and three of a shift, all 1/2^20.
-export List<int> moves_between(Rig a,Rig b){List<At_> p=carriers_(a);List<At_> q=carriers_(b);List<int> m=new List<int>(BORNE_BONES*12,0);for(int i=0;i<BORNE_BONES;i+=1){turn_into_(m,i,p[i],q[i]);}
+// Bones that no body could have are put right first, in `b` itself (lib/limits), so that a page or a game that carries the skin its own way draws nobody who could not be. `moves_even_if_no_body_could` does not, for fitting and for checks.
+export List<int> moves_between(Rig a,Rig b){if(bones_put_right(b,held_shut_(b,0),held_shut_(b,1),body_limits())){lay_fingers(b.whose,b);}return moves_even_if_no_body_could(a,b);}
+bool held_shut_(Rig r,int s){return r.grip[s*3]>=700;}
+export List<int> moves_even_if_no_body_could(Rig a,Rig b){List<At_> p=carriers_(a);List<At_> q=carriers_(b);List<int> m=new List<int>(BORNE_BONES*12,0);for(int i=0;i<BORNE_BONES;i+=1){turn_into_(m,i,p[i],q[i]);}
     for(int s=0;s<2;s+=1){int o=FIRST_SIDE+s*SIDE_BONES;half_(m,o+IN_SHOULDER,2,o+IN_UPPER,p,q);half_(m,o+IN_ELBOW,o+IN_UPPER,o+IN_FORE,p,q);half_(m,o+IN_WRIST,o+IN_FORE,o+IN_PALM,p,q);half_(m,o+IN_HIP,0,o+IN_THIGH,p,q);half_(m,o+IN_KNEE,o+IN_THIGH,o+IN_SHIN,p,q);half_(m,o+IN_ANKLE,o+IN_SHIN,o+IN_FOOT,p,q);}
     return m;}
 void turn_into_(List<int> m,int i,At_ p,At_ q){int o=i*12;m[o]=(q.x.x*p.x.x+q.y.x*p.y.x+q.z.x*p.z.x)>>20;m[o+1]=(q.x.x*p.x.y+q.y.x*p.y.y+q.z.x*p.z.y)>>20;m[o+2]=(q.x.x*p.x.z+q.y.x*p.y.z+q.z.x*p.z.z)>>20;m[o+3]=(q.x.y*p.x.x+q.y.y*p.y.x+q.z.y*p.z.x)>>20;m[o+4]=(q.x.y*p.x.y+q.y.y*p.y.y+q.z.y*p.z.y)>>20;m[o+5]=(q.x.y*p.x.z+q.y.y*p.y.z+q.z.y*p.z.z)>>20;
@@ -148,7 +151,7 @@ Stance folded_pose_(int t){Stance p=rest_pose();for(int i=0;i<2;i+=1){int s=1-2*
         else{P3 a=one_long(p.w(i,4));P3 front=one_long(across_both(a,p3(WHOLE,0,0)));P3 v=turned_from_(TO_[ARMS_+t],a,front);lay_(p,i,5,v);a=one_long(p.w(i,0));front=one_long(p3(-((a.x>>10)*(a.z>>10)),-((a.y>>10)*(a.z>>10)),WHOLE-((a.z>>10)*(a.z>>10))));v=turned_from_(TO_[ARMS_+BENDS_+t],a,front);lay_(p,i,1,v);lay_(p,i,2,v);}}
     return p;}
 void find_folds_(Physique b,Rig r,List<Borne_> l){int per=PER_MM*(b.tall*1000/1750)/1000;Felt was=trunk_felt_(b,r);for(int i=0;i<l.len();i+=1){if(l[i].gives.len()>0){l[i].stands(was);}}
-    for(int t=0;t<HIPS_+BENDS_;t+=1){Rig z=rigged(b,folded_pose_(t));lay_fingers(b,z);Felt q=trunk_felt_(b,z);List<int> m=moves_between(r,z);List<int> by=giving(b,r,z);for(int i=0;i<l.len();i+=1){if(l[i].gives.len()>0){l[i].learns(r,m,by,q,t,per);}}}}
+    for(int t=0;t<HIPS_+BENDS_;t+=1){Rig z=rigged(b,folded_pose_(t));lay_fingers(b,z);Felt q=trunk_felt_(b,z);List<int> m=moves_even_if_no_body_could(r,z);List<int> by=giving(b,r,z);for(int i=0;i<l.len();i+=1){if(l[i].gives.len()>0){l[i].learns(r,m,by,q,t,per);}}}}
 // Tries each thing on the clay of the pose they were made in, and writes down in every piece what it moves.
 export void find_what_gives(Physique b,Rig r,List<Borne_> l){int per=PER_MM*(b.tall*1000/1750)/1000;List<int> easy_=swells_of(b,r);List<P3> felt_=r.felt;List<List<int>> stood=new List<List<int>>();Felt q=tried_(b,r);for(int i=0;i<l.len();i+=1){if(!whole_with_(l[i])){for(int k=0;k<THINGS_;k+=1){l[i].gives.push(new List<int>());}}}
     for(int i=0;i<l.len();i+=1){List<int> s=new List<int>();Borne_ w=l[i];List<int> p=w.f.pos;if(w.share.len()>0&&!whole_with_(w)){for(int k=0;k<p.len();k+=3){q.feel(p[k],p[k+1],p[k+2]);int n=m_max(whole_root_(q.gx*q.gx+q.gy*q.gy+q.gz*q.gz),64);int d=q.d;if(m_abs(d)>60*PER_MM||!gives_at_(w.bone[k/3*4])){d=1<<20;}s.push(d);s.push(q.gx*16384/n);s.push(q.gy*16384/n);s.push(q.gz*16384/n);}}stood.push(s);}
@@ -173,13 +176,16 @@ export struct MovingPerson { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying 
     // Their rig in another pose, as near to it as a body can get (lib/limits), as full of air as their lungs are, with the fingers' bones laid.
     Rig rigged_in(Stance asked){Stance p=within_limits(self.b,asked,shut_(asked,0),shut_(asked,1),self.sway.kept_within());Rig r=rigged(self.b,p);r.breathes(self.lungs.shows());lay_fingers(self.b,r);return r;}
     List<Carved> at_pose(Stance p){return self.at_rig(self.rigged_in(p));}
-    List<Carved> at_rig(Rig r){looked_at(self.b,r,self.limits());self.rig=r;List<int> m=moves_between(self.rest,r);List<int> by=giving(self.b,self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].given_way(m,by));}return o;}
+    // Bones given from elsewhere are put right in place, so whatever goes in the hands is best placed from `rig` after this.
+    void kept_to_a_body_(Rig r){if(bones_put_right(r,held_shut_(r,0),held_shut_(r,1),self.limits())){lay_fingers(self.b,r);}}
+    List<Carved> at_rig(Rig r){self.kept_to_a_body_(r);self.rig=r;List<int> m=moves_even_if_no_body_could(self.rest,r);List<int> by=giving(self.b,self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].given_way(m,by));}return o;}
     // The same, `ms` after the last time, so that what is soft lags behind and swings.
-    List<Carved> lively(Rig r,int ms){self.sway.live(self.b,r,ms);return self.at_rig(r);}
+    List<Carved> lively(Rig r,int ms){self.kept_to_a_body_(r);self.sway.live(self.b,r,ms);return self.at_rig(r);}
     // The same, settled on the clay: seconds, not thousandths of one.
-    List<Carved> settled_at(Stance p){return self.settled_rig(self.rigged_in(p));}
+    List<Carved> settled_at(Stance p){return self.settled_as_(self.rigged_in(p));}
     // For a rig with something in its hands: give it what is held, and then lay_fingers, before this.
-    List<Carved> settled_rig(Rig r){self.rig=r;if(self.l[0].stood.len()==0){Felt q=trunk_felt_(self.b,self.rest);for(int i=0;i<self.l.len();i+=1){self.l[i].stands(q);}}Felt q=trunk_felt_(self.b,r);List<int> m=moves_between(self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].settled(m,q));}return o;}
+    List<Carved> settled_rig(Rig r){self.kept_to_a_body_(r);return self.settled_as_(r);}
+    List<Carved> settled_as_(Rig r){self.rig=r;if(self.l[0].stood.len()==0){Felt q=trunk_felt_(self.b,self.rest);for(int i=0;i<self.l.len();i+=1){self.l[i].stands(q);}}Felt q=trunk_felt_(self.b,r);List<int> m=moves_even_if_no_body_could(self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].settled(m,q));}return o;}
 }
 export Felt trunk_felt_(Physique b,Rig r){P3 o=r.waist.o;return felt(body_clay_(b,r,false),p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000),200);}
 bool same_shape_(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.tri.len()){return false;}for(int i=0;i<a.pos.len();i+=97){if(a.pos[i]!=b.pos[i]){return false;}}return true;}

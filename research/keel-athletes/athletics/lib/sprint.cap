@@ -68,15 +68,16 @@ export Need_ need_(Legs l,int v,int h,int a,int b,int round_,int wind){int w=v;i
 export int folded_(int reach,int h,int x){return whole_root_(m_max(1000000-(h*h+x*x)*1000/reach*1000/reach,0));}
 // Where the middle of the body is at a moment, and what holds it up. foot: which one is down, or -1; at: where; from_, to: when that began and ends.
 // A jump off the last step of a run: where the middle of the body goes, a thousandth of a second at a time while the foot is down, from `on`; then through the air till the heels meet the sand at `lands`, and down after them. at: the ball of the
-// foot; heel: the mark in the sand; ends: where the middle of the body comes to rest. Only lib/leap makes one.
-export struct LongLeap { List<Pushed_> path;int tread;int on;int off;int lands;int at;int heel;int ends;int ends_high;int knee;int least;int slant;int brakes;int peak;
+// foot; heel: where the heels meet the sand; down: what they do in it. Only lib/leap makes one.
+export struct LongLeap { List<Pushed_> path;List<Landed_> down;int tread;int on;int off;int lands;int at;int heel;int knee;int least;int slant;int brakes;int peak;
     Pushed_ leaves(){return self.path[self.path.len()-1];}
+    int still(){return self.lands+(self.down.len()-1)*1000;}                    // when they have stopped
+    Landed_ settles_(int us){int t=m_max(us-self.lands,0);int i=t/1000;if(i+1>=self.down.len()){return self.down[self.down.len()-1];}Landed_ a=self.down[i];Landed_ b=self.down[i+1];int f=t%1000;return new Landed_{z:a.z+(b.z-a.z)*f/1000,y:a.y+(b.y-a.y)*f/1000,v:a.v,up:a.up,foot:a.foot+(b.foot-a.foot)*f/1000,deep:a.deep+(b.deep-a.deep)*f/1000,knee:a.knee,hips:a.hips,seat:a.seat};}
     Going_ at(int us){Pushed_ e=self.leaves();if(us<self.off){int i=m_clamp((us-self.on)/BLOCK_US_,0,self.path.len()-2);Pushed_ a=self.path[i];Pushed_ b=self.path[i+1];int f=us-self.on-i*BLOCK_US_;return new Going_{z:(a.z+(b.z-a.z)*f/BLOCK_US_)/1000,y:(a.y+(b.y-a.y)*f/BLOCK_US_)/1000,v:a.v/1000,up:a.up/1000,foot:0,at:self.at,from_:self.on,to:self.off,tread:self.tread};}
         int t=m_min(us,self.lands)-self.off;int z=(e.z+e.v/1000*t/1000)/1000;int y=(e.y+e.up/1000*t/1000)/1000-fell_(t);int up=e.up/1000-EARTH*(t/100)/10000;if(us<=self.lands){return new Going_{z:z,y:y,v:e.v/1000,up:up,foot:-1,at:0,from_:self.off,to:self.lands,tread:self.tread};}
-        // The sand takes the speed out of them: BY EYE.
-        int u=m_min((us-self.lands)*1024/STOPS_US_,1024);int uu=u*u/1024;int uuu=uu*u/1024;int s1=3*uu-2*uuu;int m1=uuu-2*uu+u;int far=self.ends-z;int down=self.ends_high-y;return new Going_{z:z+(far*s1+m_min(e.v/1000*(STOPS_US_/1000)/1000,far*3)*m1)/1024,y:y+(down*s1+m_max(up*(STOPS_US_/1000)/1000,m_min(down*3,0))*m1)/1024,v:0,up:0,foot:-1,at:0,from_:self.lands,to:self.lands+STOPS_US_,tread:self.tread};}
+        // The sand takes the speed out of them: lib/pit.
+        Landed_ g=self.settles_(us);return new Going_{z:self.heel+g.z/1000,y:g.y/1000,v:g.v,up:g.up,foot:-1,at:0,from_:self.lands,to:self.still(),tread:self.tread};}
 }
-export const int STOPS_US_=420000;
 export struct Going_ { int z;int y;int v;int up;int foot;int at;int from_;int to;int tread; }
 export struct Barrier { int tread;int z;int high;int over; }                      // a hurdle: the tread they leave the ground from, where its bar is and how high, mm, and when the middle of the body goes by it
 export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int leaves;int back_leaves;int far;int front;int back;int reach;int react;DrillWay? how;int effort;LongLeap? jump;List<Barrier> bars;

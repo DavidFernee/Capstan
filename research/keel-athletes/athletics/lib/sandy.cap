@@ -1,0 +1,16 @@
+// Keel athletics: sandy. A jump and the sand it ends in: every part of the body, as it is drawn, goes through the pit of research/keel-physics/lib/sand, and leaves what it leaves.
+//
+//   Sandy s=lands_in_sand(body,sprinting,leap,seed);  s.until(us);          the pit as it lies at that moment, or later: time only goes on
+//   s.pit   s.from_                                                    the sand, and where its near end is, mm from the start of the run
+//   s.mark                                                             the nearest break any part of them made in it, which is what a jump is measured to
+export struct Sandy { Physique b;Sprinting m;LongLeap j;SandPit pit;int had;int from_;int mark;string by;int us;List<BodyRod> was;
+    void until(int us){while(self.us+SAND_STEP_US_<=us){self.us+=SAND_STEP_US_;Rig r=self.m.rig(m_min(self.us,self.j.still()));List<BodyRod> l=body_rods_of(self.b,r);if(self.was.len()==l.len()){for(int i=0;i<l.len();i+=1){BodyRod p=l[i];BodyRod q=self.was[i];int r_=p.rad/PER_MM;int low=m_min(p.a.y,p.b.y)/PER_MM-r_;if(low>=250){continue;}
+                        SandSpot v=new SandSpot{x:pace_mm_(q.a.x+q.b.x,p.a.x+p.b.x),y:pace_mm_(q.a.y+q.b.y,p.a.y+p.b.y),z:pace_mm_(q.a.z+q.b.z,p.a.z+p.b.z)};SandSpot a=self.spot_(p.a);SandSpot c=self.spot_(p.b);
+                        if(low<0&&self.us>=self.j.lands-SAND_STEP_US_){for(int e=0;e<=8;e+=1){int y=a.y+(c.y-a.y)*e/8;if(m_abs(y)<r_||y<0){int z=a.z+(c.z-a.z)*e/8-r_;if(y>0){z=a.z+(c.z-a.z)*e/8-whole_root_(r_*r_-y*y);}if(z+self.from_<self.mark){self.mark=z+self.from_;self.by=ROD_NAMES[i];}}}}
+                        int _moved=self.pit.sand_takes(a,c,r_,v,1000);}}
+                self.was=l;self.pit.sand_goes(SAND_STEP_US_);}}
+    SandSpot spot_(P3 p){return new SandSpot{x:p.x/PER_MM,y:p.y/PER_MM,z:p.z/PER_MM-self.from_};}
+}
+const int SAND_STEP_US_=2000;
+int pace_mm_(int was,int now){return (now-was)/2*1000/PER_MM*1000/SAND_STEP_US_;}
+export Sandy lands_in_sand(Physique b,Sprinting m,LongLeap j,int cell,int seed){SandPit p=sand_pit(2740,3600,cell,seed);p.sand_raked(6000,120);return new Sandy{b:b,m:m,j:j,pit:p,had:p.sand_all(),from_:j.heel-1200,mark:1<<40,by:"",us:j.lands-10000,was:new List<BodyRod>()};}

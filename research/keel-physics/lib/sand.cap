@@ -1,0 +1,92 @@
+// Keel physics: sand. A pit of it: how hard it pushes back on what goes into it, where it goes when it is pushed, thrown and slides, and what is left when it lies still. It draws nothing.
+//
+//   SandPit s=sand_pit(1300,4000,20,seed);                  so wide and so long, in cells so big, all mm; flat, its top at nothing
+//   int f=sand_pushes(v,area,deep,heavy);                   the push back, thousandths of a newton: mm a second, mm2, mm, kilograms a cubic metre
+//   int w=s.sand_takes(p,q,r,v,us);                         a round part of something from p to q, so thick, is there and going so fast: the sand gets out of its way
+//   s.sand_goes(us);                                        what is in the air falls, and what is too steep slides
+//   s.sand_high(x,z)  s.sand_air()                          how high it lies there, thousandths of a mm; and what is flying
+//
+// THE PUSH is Katsuragi and Durian's (2013), from balls dropped into many kinds of grain and of many weights: one part goes with the square of the speed and one with the depth. Nothing in it is ours.
+// They dropped things straight down, from less than a metre, into dry grains, and the grains were lighter than half of what fell. A person is lighter than that, comes in along the pit, and the pit is raked and a little damp: there it is a guess that the same holds.
+//
+// THE REST is a table of heights that keeps every grain: what one cell loses another gets, or it is in the air. No slope stays steeper than sand lies.
+//   How much is thrown and how much is shoved aside is the share of the two parts of the push. BY EYE: how fast and which way it is thrown, held under what the push on it could give.
+export const int SAND_HEAVY=1510;                                 // a cubic metre of beach sand, kilograms, and
+export const int SAND_LIES=727;                                   // the steepest it lies when dry: 36 degrees, as thousandths. Both from the same paper
+const int SAND_FALLS_=9810;
+const int SAND_SINKS_=6000;                                      // BY EYE: the fastest it falls through air, mm a second. One grain half a mm across falls at about 4,000, and a crowd of them shelter each other
+export struct SandSpot { int x;int y;int z; }                      // mm, or mm a second. y is up
+export struct SandGrains { int x;int y;int z;int vx;int vy;int vz;int much; }             // some that fly together: thousandths of a mm, mm a second, and how much, as it would lie in one cell
+int sand_root_(int n){if(n<=0){return 0;}int a=n;int b=(n+1)/2;while(b<a){a=b;b=(a+n/a)/2;}return a;}
+int sand_least_(int a,int b){if(a<b){return a;}return b;}
+int sand_most_(int a,int b){if(a>b){return a;}return b;}
+int sand_size_(int a){if(a<0){return -a;}return a;}
+// The two parts of the push.
+export int sand_ploughs(int v,int area){return v*v/1000*area/1000*(SAND_HEAVY*27*SAND_LIES/10000)/1000;}
+export int sand_bears(int area,int deep,int heavy){if(deep<=0){return 0;}return sand_root_(SAND_HEAVY*heavy)*SAND_FALLS_/1000*deep*area/1000*(8*SAND_LIES)/1000000;}
+export int sand_pushes(int v,int area,int deep,int heavy){if(deep<=0){return 0;}return sand_ploughs(v,area)+sand_bears(area,deep,heavy);}
+export opaque struct SandPit { int across;int along;int cell;int lies;int dice;List<int> high;List<SandGrains> air;int out;int x0;int x1;int z0;int z1;
+    int at_(int i,int k){return k*self.across+i;}
+    int cell_x(int x){return (x+self.across*self.cell/2)/self.cell;}
+    int cells_across(){return self.across;}
+    int cells_along(){return self.along;}
+    int cell_mm(){return self.cell;}
+    // Heights by cell, and by place: x from the middle, z from the near end, mm.
+    int sand_cell(int i,int k){return self.high[self.at_(sand_least_(sand_most_(i,0),self.across-1),sand_least_(sand_most_(k,0),self.along-1))];}
+    int sand_high(int x,int z){return self.sand_cell(self.cell_x(x),z/self.cell);}
+    List<SandGrains> sand_air(){return self.air;}
+    // All of it, thousandths of a mm in one cell, with what flies and what flew out over the edge.
+    int sand_all(){int n=self.out;for(int i=0;i<self.high.len();i+=1){n+=self.high[i];}for(int i=0;i<self.air.len();i+=1){n+=self.air[i].much;}return n;}
+    int sand_left(){return self.out;}
+    // Raked across: furrows so deep, thousandths of a mm, and so far apart, mm.
+    void sand_raked(int deep,int apart){for(int k=0;k<self.along;k+=1){int u=(k*self.cell%apart)*4096/apart;if(u>2048){u=4096-u;}for(int i=0;i<self.across;i+=1){self.high[self.at_(i,k)]=deep*(u-1024)/2048+self.thrown_(deep/4+1)-deep/8;}}}
+    // What moving sand carries, millionths of a joule.
+    int sand_carries(){int e=0;for(int i=0;i<self.air.len();i+=1){SandGrains g=self.air[i];int mg=g.much*self.cell*self.cell/1000*SAND_HEAVY/1000;e+=mg*((g.vx*g.vx+g.vy*g.vy+g.vz*g.vz)/100)/20000;}return e;}
+    int thrown_(int n){self.dice=(self.dice*1103515245+12345)&2147483647;return (self.dice>>8)%n;}
+    void near_(int i,int k){self.x0=sand_least_(self.x0,i);self.x1=sand_most_(self.x1,i);self.z0=sand_least_(self.z0,k);self.z1=sand_most_(self.z1,k);}
+    void falls_on_(int i,int k,int much){if(i<0||k<0||i>=self.across||k>=self.along){self.out+=much;return;}int o=self.at_(i,k);self.high[o]=self.high[o]+much;self.near_(i,k);}
+    // How far down a round part from p to q reaches over a cell, thousandths of a mm, or a great height where it is not over it.
+    int under_(SandSpot p,SandSpot q,int r,int x,int z){int dx=q.x-p.x;int dz=q.z-p.z;int l=dx*dx+dz*dz;int t=0;if(l>0){t=sand_least_(sand_most_(((x-p.x)*dx+(z-p.z)*dz)*1024/l,0),1024);}int ex=x-p.x-dx*t/1024;int ez=z-p.z-dz*t/1024;int d=r*r-ex*ex-ez*ez;if(d<=0){return 1<<40;}return (p.y*1000+(q.y-p.y)*1000*t/1024)-sand_root_(d*1000000);}
+    // The sand makes way for a part of something going at v. Some of it is thrown and the rest shoved to where the part is not. How much was moved, thousandths of a mm in one cell.
+    int sand_takes(SandSpot p,SandSpot q,int r,SandSpot v,int heavy){int c=self.cell;int all_=0;int half=self.across*c/2;int fast=sand_root_(v.x*v.x+v.y*v.y+v.z*v.z);int level=sand_root_(v.x*v.x+v.z*v.z);
+        int i0=sand_most_((sand_least_(p.x,q.x)-r+half)/c,0);int i1=sand_least_((sand_most_(p.x,q.x)+r+half)/c,self.across-1);int k0=sand_most_((sand_least_(p.z,q.z)-r)/c,0);int k1=sand_least_((sand_most_(p.z,q.z)+r)/c,self.along-1);
+        for(int k=k0;k<=k1;k+=1){for(int i=i0;i<=i1;i+=1){int x=i*c-half+c/2;int z=k*c+c/2;int low=self.under_(p,q,r,x,z);int o=self.at_(i,k);int over=self.high[o]-low;if(over<=0){continue;}
+                self.high[o]=low;self.near_(i,k);all_+=over;
+                // Which way out: from the middle line of the part, and along with it.
+                int dx=q.x-p.x;int dz=q.z-p.z;int l=dx*dx+dz*dz;int t=512;if(l>0){t=sand_least_(sand_most_(((x-p.x)*dx+(z-p.z)*dz)*1024/l,0),1024);}int ex=(x-p.x)*1024-dx*t;int ez=(z-p.z)*1024-dz*t;int e=sand_root_(ex*ex+ez*ez);if(e<1024){ex=self.thrown_(2048)-1024;ez=self.thrown_(2048)-1024;e=sand_root_(ex*ex+ez*ez)+1;}ex=ex*1024/e;ez=ez*1024/e;
+                if(level>0&&fast>0){ex+=v.x*1536/fast;ez+=v.z*1536/fast;}e=sand_root_(ex*ex+ez*ez);if(e<8){ez=1024;ex=0;e=1024;}ex=ex*1024/e;ez=ez*1024/e;
+                int deep=sand_most_((-low)/1000,1);int a=sand_ploughs(fast,10000);int b=sand_bears(10000,deep,heavy);int flies=over*(a*1024/sand_most_(a+b,1))/1024;if(flies<150){flies=0;}
+                if(flies>0){int go=fast*(200+self.thrown_(500))/1000;int up=600+self.thrown_(300);int out_=sand_root_(1048576-up*up);self.air.push(new SandGrains{x:x*1000,y:low+over,z:z*1000,vx:go*out_/1024*ex/1024,vy:go*up/1024,vz:go*out_/1024*ez/1024,much:flies});}
+                int rest=over-flies;int n=1;while(n<200){int nx=x+ex*n*c/1024;int nz=z+ez*n*c/1024;if(self.under_(p,q,r,nx,nz)>self.high_or_(nx,nz)){break;}n+=1;}int gx=x+ex*n*c/1024;int gz=z+ez*n*c/1024;if(gz<0){self.out+=rest;}else{self.falls_on_((gx+half)/c,gz/c,rest);}}}
+        return all_;}
+    int high_or_(int x,int z){int i=(x+self.across*self.cell/2)/self.cell;int k=z/self.cell;if(i<0||k<0||i>=self.across||k>=self.along){return -(1<<40);}return self.high[self.at_(i,k)];}
+    // So many millionths of a second go by.
+    void sand_goes(int us){List<SandGrains> still=new List<SandGrains>();int half=self.across*self.cell/2;for(int j=0;j<self.air.len();j+=1){SandGrains g=self.air[j];int x=g.x+g.vx*us/1000;int y=g.y+g.vy*us/1000-SAND_FALLS_*us/1000*us/2000000;int z=g.z+g.vz*us/1000;int vy=g.vy-SAND_FALLS_*us/1000000;int fast=sand_root_(g.vx*g.vx+g.vy*g.vy+g.vz*g.vz);int keeps=1000000-sand_least_(SAND_FALLS_*fast/SAND_SINKS_*us/SAND_SINKS_,200000);int vx=g.vx*keeps/1000000;int vz=g.vz*keeps/1000000;vy=vy*keeps/1000000;
+            int i=(x/1000+half)/self.cell;int k=z/1000/self.cell;if(z<0||x/1000+half<0||i>=self.across||k>=self.along){if(y<=0){self.out+=g.much;}else{still.push(new SandGrains{x:x,y:y,z:z,vx:vx,vy:vy,vz:vz,much:g.much});}continue;}
+            if(vy<0&&y<=self.high[self.at_(i,k)]){self.falls_on_(i,k,g.much);}else{still.push(new SandGrains{x:x,y:y,z:z,vx:vx,vy:vy,vz:vz,much:g.much});}}
+        self.air=still;self.slides_(m_rounds_(us));}
+    // Whatever is too steep goes down the steepest way until it is not, or for so many rounds: sand takes time to run.
+    int slides_(int rounds){int moved=0;for(int n=0;n<rounds;n+=1){int some=0;int a0=sand_most_(self.x0-1,0);int a1=sand_least_(self.x1+1,self.across-1);int b0=sand_most_(self.z0-1,0);int b1=sand_least_(self.z1+1,self.along-1);if(a1<a0||b1<b0){return moved;}
+            for(int kk=b0;kk<=b1;kk+=1){int k=kk;if(n%2==1){k=b0+b1-kk;}for(int ii=a0;ii<=a1;ii+=1){int i=ii;if(n%4>1){i=a0+a1-ii;}int o=self.at_(i,k);int h=self.high[o];int best=0;int to=-1;int ti=0;int tk=0;
+                    for(int d=0;d<8;d+=1){int di=SAND_ROUND_X_[d];int dk=SAND_ROUND_Z_[d];int ni=i+di;int nk=k+dk;if(ni<0||nk<0||ni>=self.across||nk>=self.along){continue;}int far=self.cell*self.lies;if(di!=0&&dk!=0){far=far*1414/1000;}int over=h-self.high[self.at_(ni,nk)]-far;if(di!=0&&dk!=0){over=over*707/1000;}if(over>best){best=over;to=self.at_(ni,nk);ti=ni;tk=nk;}}
+                    if(to>=0&&best>self.cell*4){int go=best*2/5;self.high[o]=h-go;self.high[to]=self.high[to]+go;self.near_(ti,tk);some+=go;}}}
+            moved+=some;if(some==0){break;}}return moved;}
+    // Left alone until nothing in it moves.
+    void sand_rests(){int n=0;while(self.air.len()>0&&n<2000){self.sand_goes(2000);n+=1;}int _m=self.slides_(4000);}
+    // The steepest it lies anywhere, thousandths.
+    int sand_steepest(){int most=0;for(int k=0;k<self.along-1;k+=1){for(int i=0;i<self.across-1;i+=1){int h=self.high[self.at_(i,k)];most=sand_most_(most,sand_size_(h-self.high[self.at_(i+1,k)])/self.cell);most=sand_most_(most,sand_size_(h-self.high[self.at_(i,k+1)])/self.cell);}}return most;}
+}
+const List<int> SAND_ROUND_X_=sand_eight_(1,-1,0,0,1,1,-1,-1);const List<int> SAND_ROUND_Z_=sand_eight_(0,0,1,-1,1,-1,1,-1);
+List<int> sand_eight_(int a,int b,int c,int d,int e,int f,int g,int h){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);return l;}
+int m_rounds_(int us){return sand_most_(us/500,1);}
+export SandPit sand_pit(int wide,int long_,int cell,int seed){return sand_pit_lying(wide,long_,cell,SAND_LIES,seed);}
+// Damp sand lies steeper than dry: how much nobody we found has measured for a pit, so whoever asks for it says.
+export SandPit sand_pit_lying(int wide,int long_,int cell,int lies,int seed){int a=sand_most_(wide/cell,4);int b=sand_most_(long_/cell,4);return new SandPit{across:a,along:b,cell:cell,lies:lies,dice:(seed*7919+17)&2147483647,high:new List<int>(a*b,0),air:new List<SandGrains>(),out:0,x0:a,x1:-1,z0:b,z1:-1};}
+// ---- something round dropped straight in
+export struct SandDrop { int deep;int us;int work;int had;int thrown;int rim;int hole; }          // how deep its bottom went, thousandths of a mm, and for how long; what the sand did to stop it, what falling had given it, and what the thrown sand was given, millionths of a joule; how wide the crater is from rim to rim and how deep it is, mm
+// A ball so wide (mm) and so heavy (kilograms a cubic metre) let go so high above the sand. The pit may be none, to know only how deep it goes. As in the paper, the whole width of the ball counts from the moment it touches.
+export SandDrop sand_drops(int wide,int heavy,int from_,SandPit? pit){int r=wide*500;int v=sand_root_(2*SAND_FALLS_*from_*10000)*10;int y=0;int t=0;int mg=wide*wide*wide/10*heavy/100*5236/10000;int work=0;int thrown=0;int step=20;int area=wide*wide*7854/10000;                    // y, thousandths of a mm; v, thousandths of a mm a second
+    while(v>0&&t<500000){int f=sand_pushes(v/1000,area,y/1000+1,heavy);v+=(SAND_FALLS_*1000-f*1000000/mg*1000)/1000*step/1000;y+=v*step/1000000;work+=f*(v/1000)/1000*step;t+=step;
+        if(let s=pit){if(t%500==0){int mid=s.cells_along()*s.cell_mm()/2;SandSpot at=new SandSpot{x:0,y:(r-y)/1000,z:mid};int before=s.sand_carries();int _m=s.sand_takes(at,at,r/1000,new SandSpot{x:0,y:-v/1000,z:0},heavy);thrown+=s.sand_carries()-before;s.sand_goes(500);}}}
+    int rim=0;int hole=0;if(let s=pit){s.sand_rests();int c=s.cell_mm();int mid=s.cells_along()/2;int best=0;int in_=s.cells_across()/2;List<int> sum=new List<int>(in_*2+2,0);List<int> n=new List<int>(in_*2+2,0);for(int k=0;k<s.cells_along();k+=1){for(int i=0;i<s.cells_across();i+=1){int far=sand_root_(((i-in_)*(i-in_)+(k-mid)*(k-mid))*4);if(far<sum.len()){sum[far]=sum[far]+s.sand_cell(i,k);n[far]=n[far]+1;}}}for(int j=2;j+2<in_*2;j+=1){int many=n[j-1]+n[j]+n[j+1];if(many==0){continue;}int h=(sum[j-1]+sum[j]+sum[j+1])/many;if(h>best){best=h;rim=j*c;}}hole=-s.sand_cell(s.cells_across()/2,mid)/1000;}
+    return new SandDrop{deep:y,us:t,work:work/1000,had:mg*SAND_FALLS_/1000*(from_*1000+y)/1000000,thrown:thrown,rim:rim,hole:hole};}
