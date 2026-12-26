@@ -1,0 +1,54 @@
+// Keel basketball: hoop. The backboard, the ring that gives, its net, and what the ball does when it meets them.
+//
+//   Hoop h=hoop(0);   Ball b=basketball();   b.put(hand);   b.going(v);   while(!h.scored){with_hoop(b,h);}
+//
+// Metres, on court.cap's axes. The ball is keel-ball's and netball's push between a ball and a hard thing is used as it is. FIBA's book of equipment
+// says what they must do: the ring takes 35 to 50 hundredths of the energy that comes into it, and a ball that falls 1.8 m on to a board laid flat
+// comes back at least half way. A basket is a ball that enters the ring from above and passes through; nothing decides it but where the ball went.
+export const int BB_RAD=121;                                                                                     // mm: 760 round
+export const int RIM_IN=225;export const int RIM_ROD=18;export const int RIM_GAP=150;export const int RIM_HIGH=3050;               // the ring's inside, its rod, from its inside to the board, and its top
+export const int BOARD_WIDE=1800;export const int BOARD_LOW=2900;export const int BOARD_TALL=1050;export const int BOARD_THICK=50;       // the glass is 12 and the frame behind it the rest
+export const int BOX_WIDE=590;export const int BOX_TALL=450;export const int CORD_DEEP=425;                                        // the rectangle on the board, and how long the net is
+const int CORD_ROPE=180;const int CORD_SLOWS=6;const int CORD_FOOT=165;                                              // supposed, as netball's net is: newtons a metre, newtons for each metre a second, and half its width at the bottom, mm
+const int BRACKET=70;                                                                                           // half the width of the plate that joins ring to board
+const int RIM_KEEPS=600;const int BOARD_KEEPS=740;                                                                // thousandths of its speed the ball keeps: the ball alone keeps 785, and sqrt(0.62 x 0.58) is 0.60; sqrt(0.55) is 0.74
+export struct Hoop { int end;P3 ring;int face;bool over;bool scored;int touches;int on_ring;int on_board;bool touching;int hardest;int side;      // end: +1 or -1; face: z of the board's face, counted towards its end; on_ring, on_board: how often the ball has come against each since it was made ready
+    void ready(){self.over=false;self.scored=false;self.touches=0;self.on_ring=0;self.on_board=0;self.touching=false;self.hardest=0;self.side=0;}
+    P3 below(P3 p){return p3(p.x-self.ring.x,0,p.z-self.ring.z);}
+    P3 near_ring(P3 p){P3 d=self.below(p);P3 u=p3(0,0,Q_ONE*self.end);if(far_of(d)>qn(1,1000)){u=way_of(d);}return v_on(self.ring,u,mil_(RIM_IN)+mil_(RIM_ROD)/2);}
+    P3 near_bracket(P3 p){int z=q_clamp(p.z*self.end,self.ring.z*self.end+mil_(RIM_IN+RIM_ROD),self.face);return p3(q_clamp(p.x,-mil_(BRACKET),mil_(BRACKET)),self.ring.y,z*self.end);}
+    P3 near_board(P3 p){int w=mil_(BOARD_WIDE/2);return p3(q_clamp(p.x,-w,w),q_clamp(p.y,mil_(BOARD_LOW),mil_(BOARD_LOW+BOARD_TALL)),q_clamp(p.z*self.end,self.face,self.face+mil_(BOARD_THICK))*self.end);}
+    bool about(P3 p){return p.z*self.end>self.face-q_int(2)&&p.y>qn(22,10)&&q_abs(p.x)<qn(14,10);}
+}
+export Hoop hoop(int team){int e=way_up(team);return new Hoop{end:e,ring:p3(0,mil_(RIM_HIGH)-mil_(RIM_ROD)/2,mil_(BASKET_FAR)*e),face:mil_(BC_LONG/2-BOARD_IN),over:false,scored:false,touches:0,on_ring:0,on_board:0,touching:false,hardest:0,side:0};}
+bool against_it_(Ball b,Hoop h,P3 at_,int thick,int rub,int give,int keeps,int dt){P3 d=v_sub(b.at_,at_);int l=far_of(d);int deep=b.round_+thick-l;if(deep<=0||l==0){return false;}h.hardest=q_max(h.hardest,pushed_off(b,way_of(d),deep,rub,give,mil_(keeps),dt));return true;}
+// A hanging net, as netball's: it closes on a ball that has come through the ring, and is pushed aside by one from outside.
+void cords_(Ball b,Hoop h,int dt){int down=h.ring.y-b.at_.y;if(down<0||down>mil_(CORD_DEEP)){h.side=0;return;}P3 d=h.below(b.at_);int l=far_of(d);int wide=mil_(RIM_IN)-q_mul(mil_(RIM_IN-CORD_FOOT),q_div(down,mil_(CORD_DEEP)));int k=q_div(dt,b.mass);if(h.side==0){h.side=2;if(l<wide){h.side=1;}}
+    if(h.side==1){b.speed=v_on(b.speed,b.speed,-q_mul(CORD_SLOWS*Q_ONE,k));int past=l+b.round_-wide;if(past>0&&l>0){b.speed=v_on(b.speed,way_of(d),-q_mul3(CORD_ROPE*Q_ONE,past,k));}return;}
+    int in_=wide+b.round_-l;if(in_>0&&l>0){P3 u=way_of(d);b.speed=v_on(b.speed,u,q_mul3(CORD_ROPE*Q_ONE,in_,k));b.speed=v_on(b.speed,u,-q_mul3(CORD_SLOWS*Q_ONE,v_dot(b.speed,u),k));}}
+// One millisecond of a ball anywhere on the court: air, board, ring, net and floor.
+export void with_hoop(Ball b,Hoop h){if(!h.about(b.at_)){b.live(boards());h.touching=false;if(b.at_.y<h.ring.y){h.over=false;}h.side=0;return;}
+    b.falls(TICK,boards());int far=b.round_+mil_(20)+q_mul(far_of(b.speed),2*TICK);bool r_=far_of(v_sub(b.at_,h.near_ring(b.at_)))<far;bool a_=far_of(v_sub(b.at_,h.near_bracket(b.at_)))<far;bool d_=far_of(v_sub(b.at_,h.near_board(b.at_)))<far;int n=2;if(r_||a_||d_){n=20;}int dt=TICK/n;bool ring_=false;bool board_=false;
+    for(int i=0;i<n;i+=1){if(r_){ring_=against_it_(b,h,h.near_ring(b.at_),mil_(RIM_ROD)/2,qn(45,100),600,RIM_KEEPS,dt)||ring_;}if(a_){ring_=against_it_(b,h,h.near_bracket(b.at_),mil_(RIM_ROD)/2,qn(45,100),600,RIM_KEEPS,dt)||ring_;}if(d_){board_=against_it_(b,h,h.near_board(b.at_),0,qn(40,100),900,BOARD_KEEPS,dt)||board_;}
+        cords_(b,h,dt);int was=b.at_.y-h.ring.y;b.at_=v_on(b.at_,b.speed,dt);b.turn(dt);int now=b.at_.y-h.ring.y;if(was>0&&now<=0&&far_of(h.below(b.at_))<mil_(RIM_IN)){h.over=true;}if(now>0){h.over=false;}if(h.over&&now< -(b.round_+mil_(RIM_ROD)/2)){h.scored=true;}if(h.over&&now< -mil_(CORD_DEEP)-b.round_){h.over=false;}}
+    bool any=ring_||board_;if(any&&!h.touching){h.touches+=1;if(ring_){h.on_ring+=1;}if(board_){h.on_board+=1;}}h.touching=any;}
+// ---- shooting at it
+// How a shot sent so passes the ring's height on its way down, off the board or not: how far from the ring's middle, x and z, and how steep.
+export struct Falls_ { int x;int z;int ms;int steep;int top;bool there; }
+export Falls_ falls_by(Ball like,P3 from_,Hoop h,P3 v,P3 spin,bool bank){Ball b=like.twin();b.put(from_);b.going(v);b.spin=spin;int ms=0;int top=from_.y;int high=h.ring.y;
+    while(ms<3500&&(b.speed.y>0||b.at_.y>high)){b.falls(TICK,boards());if(bank&&b.at_.z*h.end>h.face-b.round_-q_mul(q_abs(b.speed.z),2*TICK)&&b.at_.z*h.end<h.face+qn(3,10)){for(int i=0;i<10;i+=1){bool _t=against_it_(b,h,h.near_board(b.at_),0,qn(40,100),900,BOARD_KEEPS,TICK/10);b.at_=v_on(b.at_,b.speed,TICK/10);b.turn(TICK/10);}}else{b.at_=v_on(b.at_,b.speed,TICK);}top=q_max(top,b.at_.y);ms+=1;}
+    int flat=far_of(p3(b.speed.x,0,b.speed.z));return new Falls_{x:b.at_.x-h.ring.x,z:b.at_.z-h.ring.z,ms:ms,steep:q_div(-b.speed.y,q_max(flat,qn(1,100))),top:top,there:ms<3500&&top>high};}
+P3 sent_so_(P3 u,int fast,int up,int turn){int c=q_mul(fast,q_cos(up));P3 w=p3(q_mul(u.x,q_cos(turn))+q_mul(u.z,q_sin(turn)),0,q_mul(u.z,q_cos(turn))-q_mul(u.x,q_sin(turn)));return p3(q_mul(w.x,c),q_mul(fast,q_sin(up)),q_mul(w.z,c));}
+export struct Aim { P3 going;int ms;int steep;int top;bool found; }
+// As fast as it must leave, and which way, at `up` degrees, to come down through the middle of the ring; or, with bank, to do it off the board. Newton's rule on the two of them.
+export Aim aimed(Ball like,P3 from_,Hoop h,int up,P3 spin,bool bank){P3 to=h.ring;if(bank){to=p3(h.ring.x,h.ring.y,(2*(h.face-like.round_)-h.ring.z*h.end)*h.end);}
+    P3 flat=p3(to.x-from_.x,0,to.z-from_.z);int d=q_max(far_of(flat),qn(5,100));P3 u=way_of(flat);int a=deg_(up);int rise=h.ring.y-from_.y;int k=q_mul(d,q_div(q_sin(a),q_cos(a)))-rise;Aim none_=new Aim{going:p3(0,0,0),ms:0,steep:0,top:0,found:false};if(k<=qn(1,100)){return none_;}
+    int fast=q_sqrt(q_div(q_mul3(qn(980665,200000),d,d),q_mul3(q_cos(a),q_cos(a),k)));int turn=0;int dv=qn(2,100);int dt=qn(1,100);Falls_ f=falls_by(like,from_,h,sent_so_(u,fast,a,turn),spin,bank);
+    for(int go=0;go<9;go+=1){if(!f.there){fast+=qn(15,100);f=falls_by(like,from_,h,sent_so_(u,fast,a,turn),spin,bank);continue;}if(q_abs(f.x)+q_abs(f.z)<qn(3,1000)){break;}
+        Falls_ p=falls_by(like,from_,h,sent_so_(u,fast+dv,a,turn),spin,bank);Falls_ q=falls_by(like,from_,h,sent_so_(u,fast,a,turn+dt),spin,bank);int xx=q_div(p.x-f.x,dv);int zx=q_div(p.z-f.z,dv);int xt=q_div(q.x-f.x,dt);int zt=q_div(q.z-f.z,dt);int det=q_mul(xx,zt)-q_mul(xt,zx);if(q_abs(det)<qn(1,1000)){break;}
+        fast+=q_clamp(-q_div(q_mul(f.x,zt)-q_mul(xt,f.z),det),-qn(8,10),qn(8,10));turn+=q_clamp(-q_div(q_mul(xx,f.z)-q_mul(zx,f.x),det),-qn(2,10),qn(2,10));fast=q_max(fast,qn(5,10));f=falls_by(like,from_,h,sent_so_(u,fast,a,turn),spin,bank);}
+    return new Aim{going:sent_so_(u,fast,a,turn),ms:f.ms,steep:f.steep,top:f.top,found:f.there&&q_abs(f.x)+q_abs(f.z)<qn(20,1000)};}
+// Degrees up for a jump shot that comes down at 45, which is how good shooters' come down (43.5 to 45.2, SOURCES.md): tan up = 1 + 2 rise/away.
+export int up_for(P3 from_,Hoop h){int d=q_max(far_of(h.below(from_)),qn(20,100));int want=Q_ONE+q_div(2*(h.ring.y-from_.y),d);int up=40;while(up<78&&q_div(q_sin(deg_(up)),q_cos(deg_(up)))<want){up+=1;}return up;}
+// Backspin of so many turns a second for a ball sent the way v goes.
+export P3 backspin(P3 v,int tenths){P3 u=way_of(p3(v.x,0,v.z));return v_by(p3(-u.z,0,u.x),qn(tenths*62832,100000));}

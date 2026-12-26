@@ -10,7 +10,7 @@ const int FINE=20;                                                              
 // 690 to 710 mm round and 400 to 450 g (rule 1). Blown up to what its maker says; 80 kPa is supposed, and that it bounces as a basketball must.
 export Ball netball(){int a=q_div(qn(700,1000),qn(628318,100000));List<int> i=shell(qn(425,1000),a,a);Ball b=basketball();b.name="a netball";b.mass=qn(425,1000);b.round_=a;b.half_long=a;b.about=i[0];b.along_=i[1];b.air=80000*Q_ONE;b.back=qn(785,1000);b.lift=Q_ONE;return b;}
 export const int NB_RAD=111;                                                                                    // mm
-int mil_(int n){return qn(n,1000);}
+export int mil_(int n){return qn(n,1000);}
 // The nearest place on something to the ball's middle, and how thick it is there.
 export struct Closest_ { P3 at_;int thick; }
 export struct Post_ { int end;P3 ring;P3 foot;bool over;bool scored;int touches;bool touching;int hardest;int side;                  // side: once within the net's height, 1 inside it and 2 outside; end: +1 or -1, whose goal line; touches: how often the ball has come against ring, bar or post
@@ -23,11 +23,11 @@ export struct Post_ { int end;P3 ring;P3 foot;bool over;bool scored;int touches;
     bool near(P3 p,int a){int reach=mil_(700)+a;return q_abs(p.x)<reach&&(self.ring.z*self.end-p.z*self.end)<reach&&p.z*self.end-self.ring.z*self.end<q_int(1);}
 }
 export Post_ goalpost(int team){int e=way_up(team);return new Post_{end:e,ring:p3(0,mil_(POST_HIGH)-mil_(ROD)/2,mil_(NET_LONG/2-RING_OUT)*e),foot:p3(0,0,mil_(NET_LONG/2-POST_WIDE/2)*e),over:false,scored:false,touches:0,touching:false,hardest:0,side:0};}
-// The ball against something that does not move, `deep` into it, n the way out, for a step of dt. give: thousandths of its stiffness on the flat that it has against this. Everything else as keel-ball's `meets`.
-export void pushed_off(Ball b,P3 n,int deep,int rub,int give,int dt,Post_ g){P3 r=v_by(n,-(b.round_-deep));P3 v=v_add(b.speed,v_cross(b.spin,r));int k=q_mul3(b.air,qn(628318,100000),b.round_)*give/1000;int l=q_ln(b.back);int z=q_div(-l,q_sqrt(qn(98696,10000)+q_mul(l,l)));int c=q_mul(2*z,q_sqrt(q_mul(k,b.mass)));int into=v_dot(v,n);int f=q_mul(k,deep)-q_mul(c,into);if(f<=0){return;}
+// The ball against something that does not move, `deep` into it, n the way out, for a step of dt. give: thousandths of its stiffness on the flat that it has against this; back: the share of its speed it keeps. Gives how hard it was pushed, newtons. Everything else as keel-ball's `meets`.
+export int pushed_off(Ball b,P3 n,int deep,int rub,int give,int back,int dt){P3 r=v_by(n,-(b.round_-deep));P3 v=v_add(b.speed,v_cross(b.spin,r));int k=q_mul3(b.air,qn(628318,100000),b.round_)*give/1000;int l=q_ln(back);int z=q_div(-l,q_sqrt(qn(98696,10000)+q_mul(l,l)));int c=q_mul(2*z,q_sqrt(q_mul(k,b.mass)));int into=v_dot(v,n);int f=q_mul(k,deep)-q_mul(c,into);if(f<=0){return 0;}
     P3 slide=v_on(v,n,-into);int s=far_of(slide);P3 push=v_by(n,f);if(s>qn(1,10000)){P3 u=way_of(slide);P3 tu=v_cross(r,u);int iu=q_div(Q_ONE,b.mass)+q_div(v_dot(tu,tu),b.about);int want=q_div(q_div(s,iu),dt);push=v_on(push,u,-q_min(want,q_mul(rub,f)));}
-    b.speed=v_on(b.speed,push,q_div(dt,b.mass));b.spin=v_on(b.spin,v_cross(r,push),q_div(dt,b.about));g.hardest=q_max(g.hardest,f);}
-bool against_(Ball b,Post_ g,Closest_ q,int rub,int give,int dt){P3 d=v_sub(b.at_,q.at_);int l=far_of(d);int deep=b.round_+q.thick-l;if(deep<=0||l==0){return false;}pushed_off(b,way_of(d),deep,rub,give,dt,g);return true;}
+    b.speed=v_on(b.speed,push,q_div(dt,b.mass));b.spin=v_on(b.spin,v_cross(r,push),q_div(dt,b.about));return f;}
+bool against_(Ball b,Post_ g,Closest_ q,int rub,int give,int dt){P3 d=v_sub(b.at_,q.at_);int l=far_of(d);int deep=b.round_+q.thick-l;if(deep<=0||l==0){return false;}g.hardest=q_max(g.hardest,pushed_off(b,way_of(d),deep,rub,give,b.back,dt));return true;}
 // A hanging net: it closes on a ball that has come through the ring, and is pushed aside, grudgingly, by one that comes from outside.
 void net_(Ball b,Post_ g,int dt){int down=g.ring.y-b.at_.y;if(down<0||down>mil_(NET_DEEP)){g.side=0;return;}P3 d=p3(b.at_.x-g.ring.x,0,b.at_.z-g.ring.z);int l=far_of(d);int wide=mil_(RING_IN)-q_mul(mil_(RING_IN-NET_FOOT),q_div(down,mil_(NET_DEEP)));int k=q_div(dt,b.mass);if(g.side==0){g.side=2;if(l<wide){g.side=1;}}
     if(g.side==1){int slow=q_mul(NET_SLOWS*Q_ONE,k);b.speed=v_on(b.speed,b.speed,-slow);int past=l+b.round_-wide;if(past>0&&l>0){b.speed=v_on(b.speed,way_of(d),-q_mul3(NET_ROPE*Q_ONE,past,k));}return;}
@@ -37,7 +37,7 @@ export void on_court_with(Ball b,Post_ g){Ground floor=boards();if(!g.near(b.at_
     if(g.clear_of_it(b)){b.live(floor);g.touching=false;return;}
     b.falls(TICK,floor);bool any=false;int dt=TICK/FINE;bool low=b.at_.y<b.round_+qn(5,100);int far=b.round_+mil_(20)+q_mul(far_of(b.speed),2*TICK);bool r_=far_of(v_sub(b.at_,g.to_ring(b.at_).at_))<far;bool a_=far_of(v_sub(b.at_,g.to_bar(b.at_).at_))<far;bool p_=far_of(v_sub(b.at_,g.to_post(b.at_).at_))<far;
     for(int i=0;i<FINE;i+=1){if(r_){any=against_(b,g,g.to_ring(b.at_),qn(45,100),600,dt)||any;}if(a_){any=against_(b,g,g.to_bar(b.at_),qn(45,100),600,dt)||any;}if(p_){any=against_(b,g,g.to_post(b.at_),qn(60,100),700,dt)||any;}net_(b,g,dt);
-        if(low){int deep=b.round_-b.at_.y;if(deep>0){pushed_off(b,p3(0,Q_ONE,0),deep,floor.rub,1000,dt,g);if(!b.down){b.bounces+=1;b.down=true;b.struck=p3(b.at_.x,0,b.at_.z);}}else{b.down=false;}}
+        if(low){int deep=b.round_-b.at_.y;if(deep>0){g.hardest=q_max(g.hardest,pushed_off(b,p3(0,Q_ONE,0),deep,floor.rub,1000,b.back,dt));if(!b.down){b.bounces+=1;b.down=true;b.struck=p3(b.at_.x,0,b.at_.z);}}else{b.down=false;}}
         int was=b.at_.y-g.ring.y;b.at_=v_on(b.at_,b.speed,dt);b.turn(dt);int now=b.at_.y-g.ring.y;P3 d=p3(b.at_.x-g.ring.x,0,b.at_.z-g.ring.z);
         if(was>0&&now<=0&&far_of(d)<mil_(RING_IN)){g.over=true;}if(now>0){g.over=false;}if(g.over&&now< -(b.round_+mil_(ROD)/2)){g.scored=true;}if(g.over&&now< -mil_(NET_DEEP)-b.round_){g.over=false;}}
     if(any&&!g.touching){g.touches+=1;}g.touching=any;}

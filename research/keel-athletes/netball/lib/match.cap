@@ -8,14 +8,14 @@
 // idea of netball: go to space, stay between your player and the ball, pass to whoever is freest and furthest on. laws.cap says what it was worth.
 // Places are court.cap's. People move in steps of 20 ms and the ball in steps of one.
 export const int STEP_MS=20;export const int BODY_RAD=200;                                    // mm: half a body's breadth, about, as others have to go round it
-const int SEES_LATE=10;                                                               // steps: 200 ms from something happening to doing anything about it
-const int BRAKES=9000;const int LANDS_AT=11000;                                         // mm a second each second: as hard as a sole on boards holds on a turn; and landing with a braced leg, which is measured at about four times body weight. Both rounded
+export const int SEES_LATE=10;                                                               // steps: 200 ms from something happening to doing anything about it
+export const int BRAKES=9000;const int LANDS_AT=11000;                                         // mm a second each second: as hard as a sole on boards holds on a turn; and landing with a braced leg, which is measured at about four times body weight. Both rounded
 const int CLEAR_BY=720;                                                              // mm from middle to middle that people try to pass each other by
 const int BUMP=2400;                                                                 // mm a second two bodies must close at before the umpire calls it. Ours: the rule says "interferes"
 const int ON_THE_CLOCK=80;                                                            // ms between one thought and the next, of whoever has the ball
 const int TOO_NEAR=1250;                                                              // mm from under the middle of the ring: nearer than this the ball cannot clear the near side of it, and she takes her step back
-const int UP_BY=450;                                                                // ms from a ball leaving a hand to somebody who had to see it first being up in the air after it
-const int UNSURE=900;                                                                // mm for each second a ball is in the air, that somebody may have turned another way since she was seen: what a thrower leaves for it. Ours
+export const int UP_BY=450;                                                                // ms from a ball leaving a hand to somebody who had to see it first being up in the air after it
+export const int UNSURE=900;                                                                // mm for each second a ball is in the air, that somebody may have turned another way since she was seen: what a thrower leaves for it. Ours
 const int GOES_AT=880;                                                               // thousandths of her best that she runs at when she means it
 export const int DEAD=0;export const int IN_HAND=1;export const int IN_FLIGHT=2;export const int LOOSE_BALL=3;
 export struct Pl_ { int who;Able p;int x;int z;int vx;int vz;int top;int go;int arm;int chest;int leap;int to_x;int to_z;int pace;int next_ms;int blind;List<int> was;int hx;int hz;int hy;int hands_ms;bool up;int jumps_at;int faces;int fumbled;List<int> gone;List<int> pace_at;       // gone, pace_at: how far she is, tenths of a mm, and how fast, every 20 ms from a standing start, as she is now; x, z: fiftieths of a mm, so that a speed in mm a second is added as it is each step; was: x, z, vx, vz of the last SEES_LATE steps; hx, hy, hz: the middle of her outstretched hands when she defends
@@ -26,15 +26,15 @@ export struct Pl_ { int who;Able p;int x;int z;int vx;int vz;int top;int go;int 
     int gx(){return (self.was[0]+self.was[2]*SEES_LATE)/50;} int gz(){return (self.was[1]+self.was[3]*SEES_LATE)/50;}
 }
 // How far a pair of hands has got from the body so long after something was let go: seen, and then six metres a second.
-int hands_go(int ms){return m_max(ms-SEES_LATE*STEP_MS,0)*6;}
-int flat_(int x,int z){return whole_root_(x*x+z*z);}
+export int hands_go(int ms){return m_max(ms-SEES_LATE*STEP_MS,0)*6;}
+export int flat_(int x,int z){return whole_root_(x*x+z*z);}
 int abs_(int a){return m_abs(a);}
 // How far to a side her hands get to something so high, mm; -1 if they do not.
 export int reach_at(Pl_ q,int high,bool leaps){int up=0;if(leaps){up=q.leap;}int over=0;if(high>q.chest+up){over=high-q.chest-up;}if(high<q.chest-650){over=q.chest-650-high;}if(over>=q.arm){return -1;}return whole_root_(q.arm*q.arm-over*over);}
 // Her own start, worked out again when she tires.
-void learns_her_start_(Pl_ q){q.gone=new List<int>();q.pace_at=new List<int>();int top=q.top*GOES_AT/1000;int v=0;int d=0;for(int t=0;t<240;t+=1){q.gone.push(d);q.pace_at.push(v);int was=v;v=m_min(v+q.go*(q.top-v)/q.top*20/1000,top);d+=(was+v)/10;}}
+export void learns_her_start_(Pl_ q){q.gone=new List<int>();q.pace_at=new List<int>();int top=q.top*GOES_AT/1000;int v=0;int d=0;for(int t=0;t<240;t+=1){q.gone.push(d);q.pace_at.push(v);int was=v;v=m_min(v+q.go*(q.top-v)/q.top*20/1000,top);d+=(was+v)/10;}}
 // How far she can have gone after so long from the speed she has along that way.
-int gets_(Pl_ q,int along,int ms){if(ms<=0){return 0;}if(along<0){int t=-along*1000/BRAKES;int back=along*along/(2*BRAKES);if(t>=ms){return along*ms/1000+BRAKES*(ms*ms/1000)/2000;}return gets_(q,0,ms-t)-back;}
+export int gets_(Pl_ q,int along,int ms){if(ms<=0){return 0;}if(along<0){int t=-along*1000/BRAKES;int back=along*along/(2*BRAKES);if(t>=ms){return along*ms/1000+BRAKES*(ms*ms/1000)/2000;}return gets_(q,0,ms-t)-back;}
     int lo=0;int hi=150;while(lo<hi){int m=(lo+hi)/2;if(q.pace_at[m]<along){lo=m+1;}else{hi=m;}}int n=m_min(lo+ms/20,239);return (q.gone[n]-q.gone[lo])/10+q.pace_at[n]*(ms%20)/1000;}
 export struct Thrown { int to;int x;int z;int high;int ms;int side;int up;int worth;int free;bool lob; }
 export struct Tally { int passes;int lost;int shots;int in_;int rebounds;int caught;int dropped;int picked;int touched;int centre;int from_centre; }
