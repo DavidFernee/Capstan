@@ -14,7 +14,7 @@ export struct Dancer { Borne w;Acting act;Mood mood;List<Fit> fit;Physique b;Tut
     void enter(Camera_ c,Rig r){lay_fingers(self.b,r);self.act.play(self.w,self.mood);List<Carved> l=self.settled_on(r);l.push(self.t.nets());l.push(self.t.feathers());
         for(int i=0;i<l.len();i+=1){Carved f=l[i];if(f.of_.len()==0){f=nowhere_();}int m=f.parts[0].matter;if(i>=self.trees.len()){self.trees.push(glade(f));}else if(same_twigs(self.trees[i],f)){regrow(self.trees[i],f);}else{self.trees[i]=glade(f);}List<int> was=new List<int>();if(m==OF_SKIN&&i<self.act.plain.len()){was=self.act.plain[i].pos;}c.l.push(new Thing{f:f,t:self.trees[i],blur:p3(0,0,0),thin:m==OF_FEATHER||m==OF_NET,was:was});}}
 }
-const int TOP_TINT=0xD3B4A2;const int HOSE=0xDDD0CB;
+const int TOP_TINT=0xD3B4A2;const int HOSE=0xDCC3B8;
 bool bare(Carved f){return f.parts[0].matter==OF_SKIN;}
 // Places along the upper edge of the bodice, all round her, `off` outside her skin and `down` below the edge.
 List<P3> upper_edge(Clay q,Physique b,Rig r,int per,int many,int off,int down){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;List<P3> l=new List<P3>();List<int> outs=new List<int>();
@@ -45,11 +45,11 @@ Borne_ trunk_only(Borne_ e){
 Borne_ under_bodice(Borne_ e,Clay slip,Rig r,Physique b,int per){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Carved f=e.f;if((f.lo.y+f.hi.y)/2<r.waist.o.y){f.parts[0]=stock_of(OF_TIGHT,HOSE,1,0);return e;}
     Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){bool in_=true;for(int c=0;c<3;c+=1){P3 v=r.chest.back(corner_(f,f.tri[t*3+c]));if(v.y>neckline(v,sy,per)-3*per){in_=false;}}if(!in_){continue;}for(int c=0;c<3;c+=1){o.tri.push(f.tri[t*3+c]);}o.of_.push(f.of_[t]);}size_up(o);
     for(int i=0;i<o.pos.len();i+=3){P3 at_=drawn_in(slip,p3(o.pos[i],o.pos[i+1],o.pos[i+2]),40);o.pos[i]=at_.x;o.pos[i+2]=at_.z;}size_up(o);
-    return trunk_only(new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>(),gives:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()});}
+    return trunk_only(new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()});}
 // A place brought in, level, until it is no more than `lift` outside a clay.
 P3 drawn_in(Clay slip,P3 p,int lift){for(int k=0;k<9;k+=1){int d=slip.look(p.x,p.y,p.z)/FINE_-lift;if(d<=0){return p;}int h=64;int x=slip.look(p.x+h,p.y,p.z)-slip.look(p.x-h,p.y,p.z);int z=slip.look(p.x,p.y,p.z+h)-slip.look(p.x,p.y,p.z-h);int l=m_max(whole_root_(x*x+z*z),1);p=p3(p.x-d*x/l,p.y,p.z-d*z/l);}return p;}
 // Her sides, from the edge of the bodice down, stay with the ribs when an arm goes up: what gives is the skin between them and the arm.
-Borne_ still_sides(Borne_ e,Clay slip,Rig r,Physique b,int per){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Borne_ t=trunk_only(new Borne_{f:e.f,bone:same_again(e.bone),share:same_again(e.share),stood:new List<int>(),out:new List<int>(),gives:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()});
+Borne_ still_sides(Borne_ e,Clay slip,Rig r,Physique b,int per){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Borne_ t=trunk_only(new Borne_{f:e.f,bone:same_again(e.bone),share:same_again(e.share),stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()});
     // Over a hand's breadth above the edge they also come in to the ribs, so that the bodice meets skin all round; less so further out, where the arm begins.
     for(int i=0;i<e.bone.len();i+=4){int c=i/4*3;P3 at_=corner_(e.f,i/4);P3 v=r.chest.back(at_);int up=v.y-neckline(v,sy,per)+m_max(m_abs(v.x)-120*per,0)*35/100;if(up>75*per||v.y< -300*per||e.bone[i]==OF_HEAD_){continue;}
         int w=m_clamp((75*per-up)*1024/(65*per),0,1024);w=((w*w)>>10)*(3072-2*w)/1024;at_=drawn_in(slip,at_,-per);
@@ -60,7 +60,7 @@ void mixed(Borne_ e,int at_,Borne_ t,int w){List<int> who=new List<int>();List<i
     int left_=1024;for(int k=0;k<4;k+=1){int most=0;int pick=0;for(int q=0;q<who.len();q+=1){if(much[q]>most){most=much[q];pick=q;}}e.bone[at_+k]=who[pick];e.share[at_+k]=most;much[pick]=0;left_-=most;}e.share[at_]=e.share[at_]+left_;}
 // Skin without what lies well under the bodice, where nobody sees it and a raised arm might push it through.
 Borne_ laid_bare(Borne_ e,Clay slip,Rig r,Physique b,int per){e=still_sides(e,slip,r,b,per);int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Carved f=e.f;List<bool> under=new List<bool>();for(int i=0;i<f.pos.len()/3;i+=1){P3 p=corner_(f,i);P3 v=r.chest.back(p);int k=e.bone[i*4];bool in_=e.share[i*4]>900&&(k<3||(k>=FIRST_SIDE&&(k-FIRST_SIDE)%SIDE_BONES==IN_HIP));under.push(in_&&v.y<neckline(v,sy,per)-40*per&&r.pelvis.back(p).y>-30*per);}
-    Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(under[f.tri[t*3]]&&under[f.tri[t*3+1]]&&under[f.tri[t*3+2]]){continue;}for(int c=0;c<3;c+=1){o.tri.push(f.tri[t*3+c]);}o.of_.push(f.of_[t]);}size_up(o);return new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>(),gives:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
+    Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(under[f.tri[t*3]]&&under[f.tri[t*3+1]]&&under[f.tri[t*3+2]]){continue;}for(int c=0;c<3;c+=1){o.tri.push(f.tri[t*3+c]);}o.of_.push(f.of_[t]);}size_up(o);return new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
 List<int> same_again(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
 // A pointe shoe on one foot, in the foot's own frame: satin drawn over a stiff box with a flat end as broad as two fingers.
 int box_end(Physique b){return b.tall*152/1000*PER_MM*705/1000;}
@@ -110,33 +110,23 @@ Carved thinned(Carved f,int one_in,P3 mid,At_ h,int u){List<bool> whole=new List
 // Only the corners that some triangle uses. What clothes hide is taken away triangle by triangle, and leaves most of its corners behind.
 Borne_ no_spares(Borne_ e){Carved f=e.f;int n=f.pos.len()/3;List<int> to=new List<int>(n,-1);Carved o=carved();o.parts=f.parts;o.of_=f.of_;List<int> bone=new List<int>();List<int> share=new List<int>();int many=0;
     for(int i=0;i<f.tri.len();i+=1){int v=f.tri[i];if(to[v]<0){to[v]=many;many+=1;for(int c=0;c<3;c+=1){o.pos.push(f.pos[v*3+c]);o.nor.push(f.nor[v*3+c]);o.grain.push(f.grain[v*3+c]);}for(int c=0;c<4;c+=1){bone.push(e.bone[v*4+c]);share.push(e.share[v*4+c]);}}o.tri.push(to[v]);}
-    size_up(o);return new Borne_{f:o,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
+    size_up(o);return new Borne_{f:o,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
 // Her build is `dancer_of`, held against tapes of professionals: ten women of the Cuban National Ballet (161.9 cm, 48.9 kg: chest 76.7, waist 60.7, hips 83.9, tensed arm 22.5 cm)
 // and thirty of the Croatian (163.5 to 165.6 cm: thigh 52, calf 34 to 35 cm).
 export Physique dancing_body(){Physique b=dancer_of(1650,49,27);b.own=0;b.melanin=60;return b;}
-// A dancer's back. The shared body still has a little more on it than a dancer's tape allows: here the broad muscle from the flank to the arm, the low edge of the
-// blade, the filling of the armpit, the breast and the waist are drawn in, each found by where it begins and ends. The ribs keep their width, or there is no waist to see.
-export Clay dancers_back(Clay q,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;for(int o=0;o<q.b.len();o+=BAR){if(q.b[o+15]!=IN_TRUNK||q.b[o+17]<0){continue;}
-        P3 v=r.chest.back(p3(q.b[o]/FINE_,q.b[o+1]/FINE_,q.b[o+2]/FINE_));P3 w=r.chest.back(p3((q.b[o]+q.b[o+3])/FINE_,(q.b[o+1]+q.b[o+4])/FINE_,(q.b[o+2]+q.b[o+5])/FINE_));int out=m_abs(v.x);int by=1000;
-        if(out>30*per&&m_abs(v.y-20*per)<per&&m_abs(v.z+46*per)<per){by=700;}
-        if(m_abs(v.y-40*per)<per&&m_abs(v.z+66*per)<per){by=600;}
-        if(q.b[o+6]==0&&out>90*per&&v.y>130*per&&v.y<230*per&&m_abs(v.z+20*per)<20*per){by=700;}
-        if(out>50*per&&out<80*per&&v.z>40*per&&w.z>60*per){by=800;}
-        if(out<4*per&&m_abs(w.x)<4*per&&v.y< -100*per&&v.y> -140*per&&m_abs(v.z)<20*per&&w.y>v.y+100*per){by=940;}
-        if(by<1000){for(int k=7;k<10;k+=1){q.b[o+k]=q.b[o+k]*by/1000;}}}return q;}
 // Whose face she has: made up, like the rest of her, from the usual face of a woman of 27. `face` still says which small unevennesses are hers.
 export Looks_ her_looks(){Looks_ w=plain_woman(27);Shaping s=w.shape;w.hide.melanin=44;w.life.sun=0;w.life.tired=4;w.life.frowns=14;w.life.smiles=26;s.nose_wide=-92;s.tip_full=-30;s.ridge_wide=-26;s.nose_out=-30;s.nose_long=-38;s.eye_open=34;s.eye_wide=48;s.lip_up=34;s.lip_low=28;s.jaw_wide=-180;s.chin_wide=-140;s.bone=22;s.bone_high=16;s.hollow=8;s.flesh=4;s.crown=-60;s.brow_out=-10;s.brow_high=10;s.brow_thick=-26;s.face_long=-10;return w;}
 // Dancers' arms go as far above the shoulder as below it, so hers are made half way, straight out to the sides, where keel-athletes has them lower: then no
 // pose turns the skin of a shoulder much more than a quarter of a turn from how it was made. The rest is `borne_of`, as it is there.
 export Stance open_pose(){Stance p=rest_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*99,-6,2);p.forearm(s,a*99,-6,10);p.hand(s,a*99,-6,10);p.palm(s,0,-98,14);}return p;}
-Borne borne_open(Athlete a,Paints ps){a.pose=open_pose();a.minded=none;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,ps);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);Sharer s=sharer(a.b,r);Borne w=new Borne{b:a.b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying()};
+Borne borne_open(Athlete a,Paints ps){a.pose=open_pose();a.minded=none;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,ps);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);Sharer s=sharer(a.b,r);Borne w=new Borne{b:a.b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(a.b)};
     for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;for(int k=0;k<a.kept.len();k+=1){if(a.kept[k].f.pos.len()==f.pos.len()&&a.kept[k].f.lo.y==f.lo.y&&a.kept[k].f.lo.x==f.lo.x&&a.kept[k].f.hi.z==f.hi.z){int what=a.kept[k].what;bone=OF_HEAD_;if(what<2){bone=FIRST_SIDE+what*SIDE_BONES+IN_FOOT;}}}
         if(f.parts.len()>0&&f.parts[0].matter==OF_EYEBALL){bone=OF_HEAD_;}if(bone>=0){w.l.push(borne_whole(f,bone));}else{w.l.push(borne_by(s,f));}}return w;}
 export Dancer dancer(Paints p,int face,int coarse){
     Athlete a=athlete(dancing_body(),face);a.coarse=coarse;a.cut=BUN;a.hair=0x2A1B14;a.eyes=0x54402C;a.bare=true;a.flush=120;int white=p.kit(new Strip_{style:0,a:0xE9E9EC,b:0xE9E9EC,c:0xE9E9EC,number:0,cloth:0});int loose=p.kit(new Strip_{style:0,a:0xE9E9EB,b:0xE9E9EB,c:0xE9E9EB,number:0,cloth:0});a.under=white;a.bottoms=loose;a.socks=white;a.feels(0,110,40,30);a.l.given=her_looks();
-    Borne w=borne_open(a,p);for(int i=0;i<p.hides.len();i+=1){p.hides[i].freckled=0;p.hides[i].moles=0;p.hides[i].sun=0;}Physique b=a.b;Rig r=w.rest;Clay q=dancers_back(a.clay,b,r);int per=PER_MM*(b.tall*1000/1750)/1000;Clay slip=armless(q,b,r);slip.all_bars();Sharer s=sharer(b,r);List<Borne_> l=new List<Borne_>();int last=w.l.len()-1;
+    Borne w=borne_open(a,p);for(int i=0;i<p.hides.len();i+=1){p.hides[i].freckled=0;p.hides[i].moles=0;p.hides[i].sun=0;}Physique b=a.b;Rig r=w.rest;Clay q=a.clay;int per=PER_MM*(b.tall*1000/1750)/1000;Clay slip=armless(q,b,r);slip.all_bars();Sharer s=sharer(b,r);List<Borne_> l=new List<Borne_>();int last=w.l.len()-1;
     Carved hair=carved();for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];Stock_ k=e.f.parts[0];if(k.matter==OF_SOCK||k.matter==OF_RUBBER||(k.matter==OF_CLOTH&&k.which==loose)||(k.matter==OF_PLAIN&&e.bone.len()>0&&e.bone[0]>=FIRST_SIDE)){continue;}
         if(k.matter==OF_CLOTH){grained_flat(e.f,r.chest);e.f.parts[0]=stock_of(OF_TIGHT,TOP_TINT,1,0);e=under_bodice(e,slip,r,b,per);}if(k.matter==OF_TOOTH&&k.extra==0){e.f.parts[0]=stock_of(OF_TOOTH,0xA89E8C,k.seed,0);}if(i==last){e=borne_by(s,whole_skin(q,b,r,p.hides[0],per,coarse,a.flush));}if(k.matter==OF_SKIN){e=laid_bare(e,slip,r,b,per);}if(k.matter==OF_HAIR&&hair.pos.len()==0){hair=e.f;}if(k.matter==OF_HAIR&&coarse>1200&&e.f.of_.len()>200000){e.f=thinned(e.f,4,r.head.o,r.head,head_unit(b));}if(i==last){e.f=above(e.f,r.pelvis,-20*per);}if(e.f.of_.len()>0){l.push(e);}}
     l.push(borne_by(s,tights(q,r,per,HOSE,m_max(coarse,1000))));l.push(by_the_trunk(s,bodice(slip,b,r,per,m_max(coarse,1000))));l.push(by_the_trunk(s,neck_feathers(slip,b,r,per)));l.push(by_the_trunk(s,piping(slip,b,r,per)));if(hair.pos.len()>0){List<Carved> worn=headdress(hair,r,b);for(int i=0;i<worn.len();i+=1){l.push(borne_whole(worn[i],OF_HEAD_));}}List<Fit> fit=new List<Fit>();
-    for(int i=0;i<2;i+=1){l.push(borne_whole(pointe_shoe(b,r,i,0xE6D3CC),FIRST_SIDE+i*SIDE_BONES+IN_FOOT));l.push(borne_by(s,ribbons(q,r,i,per,0xE6D3CC)));fit.push(fit_of(b,i));}
+    for(int i=0;i<2;i+=1){l.push(borne_whole(pointe_shoe(b,r,i,0xE3C4B8),FIRST_SIDE+i*SIDE_BONES+IN_FOOT));l.push(borne_by(s,ribbons(q,r,i,per,0xE3C4B8)));fit.push(fit_of(b,i));}
     for(int i=0;i<l.len();i+=1){l[i]=no_spares(l[i]);}find_what_gives(b,r,l);w.l=l;return new Dancer{w:w,act:learnt(w,r,a.face,a.l),mood:no_mood(),fit:fit,b:b,t:tutu(q,b,r),middle_:p3(0,0,0),trees:new List<Glade>(),give:new List<Supple>()};}
