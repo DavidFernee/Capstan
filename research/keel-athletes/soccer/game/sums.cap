@@ -1,0 +1,26 @@
+// Keel soccer, the game: sums. Whole numbers only, and nothing here makes anything new, because a step of a game in a browser may not (soccer/web/host.c).
+//
+// An angle is in 65536ths of a turn. A way is 16384 long. Nought faces +z and a quarter turn faces +x, as lib/rig's people do.
+export const int G_TURN=65536;export const int G_ONE=16384;
+export int g_min(int a,int b){if(a<b){return a;}return b;}
+export int g_max(int a,int b){if(a>b){return a;}return b;}
+export int g_abs(int a){if(a<0){return -a;}return a;}
+export int g_clamp(int a,int lo,int hi){if(a<lo){return lo;}if(a>hi){return hi;}return a;}
+export int g_root(int n){if(n<=0){return 0;}int g=1;int k=n;while(k>3){k=k>>2;g=g<<1;}g=g<<1;int h=(g+n/g)/2;while(h<g){g=h;h=(g+n/g)/2;}return g;}
+export int g_far(int x,int z){return g_root(x*x+z*z);}
+// Sine by its series, right to about 1 in 16384.
+export int g_sin(int a){a=a&65535;bool less_than=a>=32768;a=a&32767;if(a>16384){a=32768-a;}int x=a*102944/65536;int q=(x*x)>>14;int s=16384-q/72;s=16384-((q*s/42)>>14);s=16384-((q*s/20)>>14);s=16384-((q*s/6)>>14);int v=(x*s)>>14;if(less_than){return -v;}return v;}
+export int g_cos(int a){return g_sin(a+16384);}
+// Which way (x, z) is, right to a twelfth of a degree (Rajan and others, 2006).
+export int g_way(int x,int z){if(x==0&&z==0){return 0;}int ax=g_abs(x);int az=g_abs(z);bool over=ax>az;int a=ax;int b=az;if(over){a=az;b=ax;}int t=a*16384/b;int r=(t*(16384-t))>>14;int w=t/2+((r*(2552+((692*t)>>14)))>>14);if(over){w=16384-w;}if(z<0){w=32768-w;}if(x<0){w=-w;}return w&65535;}
+// The least turn from a to b, -32768 to 32767.
+export int g_turn(int a,int b){int d=(b-a)&65535;if(d>32767){d-=65536;}return d;}
+export int g_mix(int a,int b,int w){return a+(((b-a)*w)>>10);}                         // w: 0 to 1024
+export int g_soft(int t,int a,int b){int u=g_clamp((t-a)*1024/g_max(b-a,1),0,1024);return (((u*u)>>10)*(3072-2*u))>>10;}
+// Chance. The same seed and the same presses give the same match.
+export struct Dice { int s;
+    int roll(){self.s=(self.s*48271)%2147483647;return self.s;}
+    int below(int n){return self.roll()/7%g_max(n,1);}
+    // Mostly near nothing, and seldom past three times w.
+    int about(int w){int t=0;for(int i=0;i<6;i+=1){t+=self.below(2001)-1000;}return t*w/1414;}
+}

@@ -1,0 +1,108 @@
+// Keel soccer: moves. What a player does with the ball that no other sport here does. A shot and a header are lib/sports's own.
+//
+//   Soccer f=soccer(INSIDE_PASS);   Played g=played(b,f.m);   Stance p=g.at(b,ms);   a.pose=p;   Round o=soccer_at(b,f,g,ms);   o.mid, o.shown
+//
+// All right-footed; the ball goes towards +Z, or comes from there, and the keeper goes to their own left. The bodies are lib/build's and their running and kicking lib/gait's: only what follows is soccer's own.
+//
+// MEASURED, and held to by programs/checks.cap. A side-foot pass: Nunome and others (ISBS 2020), eight university players: at three quarters of all they had the foot went at 13.5 m/s and the ball at 17.9, the knee opening at 1,023 degrees a second at
+// most, and the hip turning out at 659. A throw-in: Brown and others (ISBS), one school player, standing: let go at 16.3 to 18.2 m/s, 8 to 25 degrees up, from 1.83 to 1.96 m, trunk, upper arm and forearm quickest in that order at 184, 591 and 1,643 degrees a second.
+// A dive: Ibrahim and others (2019; and PMC7739625), ten elite keepers: quickest from feet three quarters of a leg apart and knees bent about 55, 0.97 to 1.05 s from the start to the ball; the far leg pushes first, the near one steps that way and pushes last (PMC7739716).
+// NOT MEASURED, and by eye: how a ball is taken down, a dribbler's touch and a standing tackle, for which no figures were found; every arm; and how anybody comes to rest on the ground after a dive.
+export const int INSIDE_PASS=0;export const int TRAP=1;export const int DRIBBLE=2;export const int THROW_IN=3;export const int KEEPER_DIVE=4;export const int BLOCK_TACKLE=5;export const int SOCCER_SHOT=6;export const int SOCCER_HEADER=7;export const int SOCCER_MOVES=8;
+export const int ROUND_RAD=110;                                          // mm: a size 5
+// How the ball gets to the moment that matters and goes from it. comes, goes: mm a second, over the ground; up: mm a second. loft: thrown or headed, so that it falls as well.
+export struct Soccer { Movement m;int which;int comes;int goes;int up;List<int> touches; }
+export struct Round { P3 mid;bool shown; }
+Physique maker_(){return adult_of(Grown.Man,1750,72,25);}
+P3 way_in_(Stance p,int s,int k){P3 v=p.w(s,k);return one_long(p3(v.x*1024,v.y*1024,v.z*1024));}
+P3 round_about_(P3 v,P3 u,int deg){int a=((deg+720)%360)*WHOLE_TURN/360;int si=turn_sine_(a);int co=turn_cosine_(a);int d=dot_(v,u);P3 in_=p3((u.x*d)>>20,(u.y*d)>>20,(u.z*d)>>20);P3 out_=less(v,in_);P3 q=spun_(out_,across_both(u,v),si,co);return p3(q.x+in_.x,q.y+in_.y,q.z+in_.z);}
+// Turns a leg out at the hip by so many degrees and the foot at the shin by more, with the toes drawn up: how the inside of a foot is shown to a ball. The thigh stays; the shin and all below go round it.
+void turned_out_(Stance p,int s,int hip,int foot,int toes){int o=1-2*s;P3 t=way_in_(p,s,4);P3 h=way_in_(p,s,5);P3 f=way_in_(p,s,6);P3 k=way_in_(p,s,8);P3 u=less_(t);h=round_about_(h,u,o*hip);f=round_about_(f,u,o*hip);k=round_about_(k,u,o*hip);f=round_about_(f,less_(h),o*foot);
+    // Square to the shin, and then the toes up a little.
+    P3 up=less_(h);int d=dot_(f,up);f=one_long(p3(f.x-((up.x*d)>>20),f.y-((up.y*d)>>20),f.z-((up.z*d)>>20)));int a=toes*WHOLE_TURN/360;f=one_long(spun_(f,up,turn_sine_(a),turn_cosine_(a)));p.shin(s,h.x>>4,h.y>>4,h.z>>4);p.foot(s,f.x>>4,f.y>>4,f.z>>4);p.knee(s,k.x>>4,k.y>>4,k.z>>4);}
+int rises_(int t,int a,int z){int u=m_clamp(t-a,0,z-a)*1024/m_max(z-a,1);return (((u*u)>>10)*(3072-2*u))>>10;}
+// The same over a movement: coming on from `from_`, all of it from `on` to `off`, and gone by `till`.
+void opens_(Movement m,int s,int hip,int foot,int toes,int from_,int on,int off,int till){for(int i=0;i<m.l.len();i+=1){int t=m.l[i].at;if(t<=from_||t>=till){continue;}int w=m_min(rises_(t,from_,on),1024-rises_(t,off,till));turned_out_(m.l[i].s,s,hip*w/1024,foot*w/1024,toes*w/1024);}}
+// The last moment before k that the foot is down, and the first after.
+int left_ground_(Movement m,int s,int k){int t=k;while(t>0&&m.on_at(t)!=s&&m.on_at(t)!=BOTH_FEET){t-=10;}return t+10;}
+int found_ground_(Movement m,int s,int k){int t=k;while(t<m.lasts()&&m.on_at(t)!=s&&m.on_at(t)!=BOTH_FEET){t+=10;}return t;}
+Soccer given_(Movement m,int which,int comes,int goes,int up){return new Soccer{m:m,which:which,comes:comes,goes:goes,up:up,touches:new List<int>()};}
+// ---- a pass with the inside of the foot, along the ground
+Soccer inside_pass_(){Goer g=goer_on(maker_(),0,RIGHT_SIDE);g.sets_off(1300,-150,150);g.step(2200,-300);g.step(2650,-350);g.step(2850,-350);g.face=20;
+    g.kicks(new Kick{s:0,on:0,at:0,to:0,stands:320,when:120,air:30,low:-34,near:250,back:24,fold:84,thigh:30,knee:34,rate:1200,point:-4,high:50,out:25,tip:15},1300,-100);g.step(1000,0);g.stops(300);int z=g.kicked[0].at;g.twist(z-230,0,0,0,0,0,0,0);g.twist(z-100,-4,0,0,-10,2,0,0);g.twist(z,16,2,0,2,6,0,0);g.twist(z+110,22,0,0,14,4,0,0);g.twist(z+420,0,0,0,0,0,0,0);
+    Movement m=g.moves("a pass");m.strikes=g.kicked[0].at-g.begun;int k=m.strikes;m.limb=RIGHT_SIDE;m.with_=BY_FOOT;opens_(m,RIGHT_SIDE,44,44,10,left_ground_(m,RIGHT_SIDE,k),k-15,k+70,found_ground_(m,RIGHT_SIDE,k)-40);
+    Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);Stance p=standing_pose();arm_(p,LEFT_SIDE,50,-72,34,30,-16,90,300);arm_(p,RIGHT_SIDE,-32,-88,-20,-10,-56,80,340);w.beat(k-230,p,BOTH_FEET);p=standing_pose();arm_(p,LEFT_SIDE,74,-50,40,46,10,86,260);arm_(p,RIGHT_SIDE,-50,-80,-22,-40,-60,66,320);w.beat(k-40,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,58,-54,60,0,6,98,280);arm_(p,RIGHT_SIDE,-54,-72,-42,-46,-66,52,340);w.beat(k+130,p,BOTH_FEET);p=standing_pose();arm_(p,LEFT_SIDE,30,-86,34,-10,-30,90,360);arm_(p,RIGHT_SIDE,-34,-88,-10,-6,-46,86,380);w.beat(k+430,p,BOTH_FEET);w.beat(k+640,p,BOTH_FEET);with_arms(m,w);return given_(m,INSIDE_PASS,0,17500,0);}
+// ---- taking a ball down: the foot goes out to meet it, turned out, and gives as it comes
+Soccer trap_(){Movement m=movement("taking the ball",BY_FOOT,RIGHT_SIDE,520);
+    Stance a=standing_pose();trunk_(a,0,10,0,0,14,0,0,14);legs_(a,LEFT_SIDE,18,-90,38,8,-92,-40,16,0,98);legs_(a,RIGHT_SIDE,-18,-90,38,-8,-92,-40,-16,0,98);both_(a,34,-82,38,20,-20,92,360);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-6,10,4,-2,16,2,0,22);legs_(b,LEFT_SIDE,6,-92,40,4,-94,-38,16,0,98);legs_(b,RIGHT_SIDE,-14,-90,42,-8,-84,-54,-16,-10,98);both_(b,48,-74,40,40,-4,88,340);m.beat(230,b,LEFT_SIDE);
+    Stance c=standing_pose();trunk_(c,-12,6,5,-4,16,2,0,30);legs_(c,LEFT_SIDE,6,-90,44,4,-93,-40,16,0,98);legs_(c,RIGHT_SIDE,-22,-80,56,-6,-94,-20,-14,0,98);arm_(c,LEFT_SIDE,64,-60,40,60,4,78,320);arm_(c,RIGHT_SIDE,-54,-74,12,-56,-24,78,320);m.beat(520,c,LEFT_SIDE);
+    Stance d=standing_pose();trunk_(d,-12,10,5,-4,20,2,0,34);legs_(d,LEFT_SIDE,6,-88,48,4,-92,-44,16,0,98);legs_(d,RIGHT_SIDE,-24,-90,34,-8,-90,-42,-14,4,98);arm_(d,LEFT_SIDE,64,-64,30,58,-10,80,320);arm_(d,RIGHT_SIDE,-52,-78,4,-54,-34,76,320);m.beat(660,d,LEFT_SIDE);
+    Stance e=standing_pose();trunk_(e,-6,12,2,-2,16,0,0,30);legs_(e,LEFT_SIDE,12,-90,42,6,-92,-42,16,0,98);legs_(e,RIGHT_SIDE,-26,-92,28,-10,-88,-46,-22,0,98);both_(e,44,-78,38,34,-14,90,340);m.beat(900,e,BOTH_FEET);m.beat(1200,e,BOTH_FEET);
+    opens_(m,RIGHT_SIDE,46,26,8,60,300,660,900);return given_(m,TRAP,9000,700,0);}
+// ---- the ball at the feet, at a run: a touch with the right foot at each stride, just before it lands, the toes down
+Soccer dribble_(){Goer g=goer(maker_(),4100);for(int i=0;i<9;i+=1){g.steps(0,4100,0,0,25);}Movement m=g.moves("running with the ball");
+    g.twist(0,0,0,0,0,0,0,0);List<int> l=new List<int>();for(int i=2;i<g.falls.len();i+=1){Fall_ f=g.falls[i];if(f.s==RIGHT_SIDE&&f.on-g.begun-50>150&&f.on-g.begun+300<m.lasts()){l.push(f.on-g.begun-50);}}
+    for(int i=0;i<m.l.len();i+=1){Stance p=m.l[i].s;int t=m.l[i].at;p.n[7]+=5;p.n[10]+=24;for(int k=0;k<l.len();k+=1){int w=m_min(rises_(t,l[k]-150,l[k]),1024-rises_(t,l[k],l[k]+50));if(w>0){P3 f=way_in_(p,RIGHT_SIDE,6);P3 h=way_in_(p,RIGHT_SIDE,5);int a=14*w/1024*WHOLE_TURN/360;f=one_long(spun_(f,h,turn_sine_(a),turn_cosine_(a)));p.foot(RIGHT_SIDE,f.x>>4,f.y>>4,f.z>>4);}}}
+    m.limb=RIGHT_SIDE;m.with_=BY_FOOT;m.strikes=l[0];Soccer o=given_(m,DRIBBLE,0,0,0);o.touches=l;return o;}
+// ---- a throw-in, both feet on the ground: back behind the head, then trunk, upper arms and forearms, one after another
+void behind_head_(Stance p,int lean,int chest,int uy,int uz,int fy,int fz,int out_){trunk_(p,0,lean,0,0,chest,0,0,chest/4);both_(p,out_,uy,uz,-out_/3,fy,fz,140);p.palm(LEFT_SIDE,-90,0,20);p.palm(RIGHT_SIDE,90,0,20);}
+void strides_apart_(Stance p,int a,int b,int c,int d,int toe){legs_(p,LEFT_SIDE,8,-94,a,4,-96,b,8,0,99);legs_(p,RIGHT_SIDE,-8,-94,c,-4,-90,d,-8,toe,90);}
+Soccer throwing_in_(){Movement m=movement("a throw-in",BY_HAND,RIGHT_SIDE,640);
+    Stance a=standing_pose();trunk_(a,0,4,0,0,4,0,0,0);both_(a,26,-60,70,-14,40,86,140);strides_apart_(a,30,-14,-12,-34,-14);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();behind_head_(b,-8,-14,92,14,24,-94,30);strides_apart_(b,38,-22,-2,-44,-20);m.beat(330,b,BOTH_FEET);
+    Stance c=standing_pose();behind_head_(c,-12,-24,88,-20,-20,-96,34);strides_apart_(c,42,-26,0,-46,-24);m.beat(470,c,BOTH_FEET);
+    Stance d=standing_pose();behind_head_(d,-2,-8,95,-8,-17,-97,34);strides_apart_(d,38,-20,-6,-44,-34);m.beat(565,d,BOTH_FEET);
+    Stance e=standing_pose();behind_head_(e,6,8,88,42,97,-20,26);strides_apart_(e,34,-14,-14,-44,-46);m.beat(640,e,BOTH_FEET);
+    Stance f=standing_pose();behind_head_(f,14,22,46,87,-6,99,22);strides_apart_(f,34,-14,-20,-46,-56);m.beat(699,f,BOTH_FEET);
+    Stance h=standing_pose();trunk_(h,0,22,0,0,36,0,0,6);both_(h,20,-50,84,-4,-60,78,300);strides_apart_(h,36,-16,-24,-46,-60);m.beat(840,h,BOTH_FEET);
+    Stance q=standing_pose();trunk_(q,0,8,0,0,10,0,0,0);both_(q,24,-90,30,-4,-40,90,380);strides_apart_(q,30,-14,-16,-40,-40);m.beat(1250,q,BOTH_FEET);m.beat(1500,q,BOTH_FEET);return given_(m,THROW_IN,0,16000,4800);}
+// ---- the block: a long low step beside the ball and the inside of the other foot driven into it, and held there
+Soccer block_tackle_(){Goer g=goer(maker_(),3000);g.step(3100,0);g.step(3000,0);g.steps(0,2700,0,0,0);
+    g.kicks(new Kick{s:0,on:0,at:0,to:0,stands:380,when:170,air:20,low:-28,near:240,back:12,fold:62,thigh:34,knee:36,rate:420,point:-6,high:30,out:8,tip:2},1250,0);g.steps(0,500,0,0,60);g.stops(500);
+    Movement m=g.moves("a standing tackle");m.strikes=g.kicked[0].at-g.begun;int k=m.strikes;m.limb=RIGHT_SIDE;m.with_=BY_FOOT;for(int i=0;i<m.l.len();i+=1){int w=m_min(rises_(m.l[i].at,k-300,k-60),1024-rises_(m.l[i].at,k+150,k+520));Stance p=m.l[i].s;p.n[7]+=16*w/1024;p.n[10]+=16*w/1024;}
+    opens_(m,RIGHT_SIDE,52,34,16,left_ground_(m,RIGHT_SIDE,k),k-40,k+90,found_ground_(m,RIGHT_SIDE,k)-40);Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);Stance p=standing_pose();both_(p,46,-78,30,40,-20,86,360);w.beat(k-260,p,BOTH_FEET);p=standing_pose();both_(p,66,-62,20,64,-14,70,320);w.beat(k-30,p,BOTH_FEET);w.beat(k+130,p,BOTH_FEET);p=standing_pose();both_(p,30,-88,20,14,-40,88,380);w.beat(k+500,p,BOTH_FEET);w.beat(k+740,p,BOTH_FEET);with_arms(m,w);return given_(m,BLOCK_TACKLE,2200,1600,0);}
+// ---- a keeper goes full length to the left. The feet push as any move's do; once they are off the ground the hips fly as they were thrown, and then the body lies on its side and slides
+void sideways_(Stance p,int pelvis,int chest,int head,int lean){p.pelvis(0,lean,pelvis);p.chest(0,lean,chest);p.head(0,lean/2,head);}
+Stance ready_keeper_(){Stance a=standing_pose();trunk_(a,0,28,0,0,34,0,0,6);legs_(a,LEFT_SIDE,42,-80,43,18,-88,-46,26,0,96);legs_(a,RIGHT_SIDE,-42,-80,43,-18,-88,-46,-26,0,96);both_(a,40,-70,56,10,-6,98,140);return a;}
+Soccer keeper_dive_(){Movement m=movement("a keeper's dive",BY_HAND,LEFT_SIDE,1050);Stance a=ready_keeper_();m.beat(0,a,BOTH_FEET);m.beat(160,a,BOTH_FEET);
+    Stance b=standing_pose();sideways_(b,12,16,8,30);legs_(b,RIGHT_SIDE,-58,-72,38,-46,-86,-30,-26,0,96);legs_(b,LEFT_SIDE,58,-66,48,20,-90,-40,40,0,92);both_(b,44,-70,50,20,-10,96,160);m.beat(300,b,RIGHT_SIDE);
+    Stance c=standing_pose();sideways_(c,26,34,22,28);legs_(c,RIGHT_SIDE,-72,-66,18,-68,-72,-14,-30,-40,86);legs_(c,LEFT_SIDE,34,-80,50,14,-88,-46,50,0,86);arm_(c,LEFT_SIDE,60,-60,50,60,20,76,160);arm_(c,RIGHT_SIDE,10,-70,70,50,0,86,160);m.beat(470,c,LEFT_SIDE);
+    Stance e=standing_pose();sideways_(e,44,52,38,22);legs_(e,LEFT_SIDE,0,-88,46,-32,-88,-34,56,-10,82);legs_(e,RIGHT_SIDE,-80,-56,20,-90,-38,-18,-40,-70,60);arm_(e,LEFT_SIDE,90,-10,40,90,30,30,140);arm_(e,RIGHT_SIDE,74,-20,64,86,30,40,140);m.beat(600,e,LEFT_SIDE);
+    Stance f=standing_pose();sideways_(f,58,68,52,14);legs_(f,LEFT_SIDE,-54,-82,16,-64,-76,-6,30,-90,30);legs_(f,RIGHT_SIDE,-84,-30,44,-94,-24,-22,-60,-76,20);arm_(f,LEFT_SIDE,84,22,50,90,26,34,120);arm_(f,RIGHT_SIDE,78,42,46,89,34,30,120);m.beat(760,f,LEFT_SIDE);
+    Stance h=standing_pose();sideways_(h,78,86,68,8);legs_(h,LEFT_SIDE,-92,-34,18,-96,-22,-16,-60,-70,36);legs_(h,RIGHT_SIDE,-84,4,54,-92,-24,-30,-80,-50,30);arm_(h,LEFT_SIDE,88,8,46,94,12,32,120);arm_(h,RIGHT_SIDE,82,36,44,92,24,30,120);m.beat(890,h,IN_AIR);
+    Stance q=standing_pose();sideways_(q,88,92,74,6);legs_(q,LEFT_SIDE,-97,-12,20,-92,-4,-38,-70,-20,-40);legs_(q,RIGHT_SIDE,-80,12,58,-88,-8,-46,-90,-20,20);arm_(q,LEFT_SIDE,90,-2,43,96,2,28,120);arm_(q,RIGHT_SIDE,84,30,44,96,8,26,120);m.beat(1050,q,IN_AIR);
+    Stance r=standing_pose();sideways_(r,92,94,80,12);legs_(r,LEFT_SIDE,-92,2,40,-80,2,-60,-70,0,-60);legs_(r,RIGHT_SIDE,-64,14,76,-80,-6,-60,-90,-10,-20);arm_(r,LEFT_SIDE,94,2,34,80,6,60,150);arm_(r,RIGHT_SIDE,86,16,48,70,-20,68,150);m.beat(1240,r,IN_AIR);
+    Stance t=standing_pose();sideways_(t,92,90,82,20);legs_(t,LEFT_SIDE,-84,2,54,-60,2,-80,-70,0,-60);legs_(t,RIGHT_SIDE,-40,14,90,-70,-6,-70,-90,-6,-20);arm_(t,LEFT_SIDE,60,4,80,-20,14,96,180);arm_(t,RIGHT_SIDE,40,-2,92,10,-20,97,180);m.beat(1600,t,IN_AIR);m.beat(2100,t,IN_AIR);
+    return given_(flown_(maker_(),m,760),KEEPER_DIVE,16000,0,0);}
+// The lowest any part of a body is below its hips, by the thickness of flesh there, 1/32 mm. A ball in the hands is not counted.
+export int hangs_down_(Physique b,Rig r){int u=PER_MM*b.tall/1750;int low=1<<40;P3 o=r.pelvis.o;for(int s=0;s<2;s+=1){low=m_min(low,r.thigh[s].o.y-105*u);low=m_min(low,r.shin[s].o.y-55*u);low=m_min(low,r.foot[s].o.y-45*u);low=m_min(low,r.upper[s].o.y-62*u);low=m_min(low,r.fore[s].o.y-42*u);low=m_min(low,r.hand[s].o.y-34*u);low=m_min(low,r.foot[s].put(0,-40*u,130*u).y-18*u);}low=m_min(low,r.head.put(0,60*u,10*u).y-95*u);return low-o.y;}
+const int GRASS_HOLDS=5500;                                              // how fast somebody sliding on their side slows, mm a second each second: supposed
+Movement flown_(Physique b,Movement m,int off){Played g=played(b,m);Movement o=movement(m.name,m.with_,m.limb,m.strikes);o.maker=b.tall*b.legs;P3 a=g.hip_at(off);P3 c=g.hip_at(off-60);int vx=(a.x-c.x)*1000/60;int vy=(a.y-c.y)*1000/60;int vz=(a.z-c.z)*1000/60;P3 h=a;bool down=false;
+    for(int t=0;t<=m.lasts();t+=10){Stance p=m.posed(t);p.n[75]=1000;int need=0-hangs_down_(b,boned(b,p));if(t<=off){h=g.hip_at(t);h=p3(h.x,m_max(h.y,need),h.z);}else{vy-=EARTH*PER_MM/100;h=p3(h.x+vx/100,h.y+vy/100,h.z+vz/100);if(h.y<need){h.y=need;vy=m_max(vy,0);down=true;}else if(down){h.y=m_max(need,h.y);}if(down){int v=whole_root_(vx*vx+vz*vz);int k=m_max(v-GRASS_HOLDS*PER_MM/100,0);vx=vx*k/m_max(v,1);vz=vz*k/m_max(v,1);}}o.way.push(h);int on=m.on_at(t);if(t>off){on=IN_AIR;}o.beat(t,p,on);}return o;}
+export Soccer soccer(int which){if(which==TRAP){return trap_();}if(which==DRIBBLE){return dribble_();}if(which==THROW_IN){return throwing_in_();}if(which==KEEPER_DIVE){return keeper_dive_();}if(which==BLOCK_TACKLE){return block_tackle_();}if(which==SOCCER_SHOT){return given_(sport(INSTEP_KICK),which,0,25000,5000);}if(which==SOCCER_HEADER){return given_(sport(JUMP_HEADER),which,11000,12000,-1500);}return inside_pass_();}
+// ---- the ball
+// The middle of a ball that is just touched: by the inside or the front of the right foot, by both hands, or by the forehead.
+export P3 ball_met(Physique b,Soccer f,Played g,int ms){Rig r=put_in_place_(b,g,ms);int u=PER_MM*b.tall/1750;int rad=ROUND_RAD*PER_MM;
+    if(f.which==THROW_IN||f.which==KEEPER_DIVE){P3 a=r.hand[0].put(0,-90*u,0);P3 c=r.hand[1].put(0,-90*u,0);P3 mid=p3((a.x+c.x)/2,(a.y+c.y)/2,(a.z+c.z)/2);P3 d=less_(r.fore[0].y);P3 e=less_(r.fore[1].y);P3 y=one_long(p3(d.x+e.x,d.y+e.y,d.z+e.z));if(f.which==KEEPER_DIVE){return along_by(mid,y,50*PER_MM);}return along_by(mid,y,20*PER_MM);}
+    if(f.which==SOCCER_HEADER){P3 q=r.head.put(0,75*u,70*u);return p3(q.x,q.y+20*PER_MM,q.z+rad);}
+    P3 q=r.foot[1].put(0,-20*u,60*u);int ahead=rad+35*u;if(f.which==DRIBBLE||f.which==SOCCER_SHOT){q=r.foot[1].put(0,-10*u,100*u);ahead=rad+25*u;}return p3(q.x,rad,q.z+ahead);}
+Rig put_in_place_(Physique b,Played g,int ms){Rig r=boned(b,g.at(b,ms));P3 h=g.hip_at(ms);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);return r;}
+// How far a ball kicked along the ground at v has gone, mm: it slides until it has lost two fifths of that, and then rolls, slowing as keel-sport's lib/soccer has it.
+export int rolled(int v,int ms){int slide=v*1000/5886*2/5;int t=m_min(ms,slide);int d=v*t/1000-5886*t/1000*t/2000;int u=v-5886*t/1000;int more=m_min(ms-t,u*1000/980);return d+u*more/1000-980*more/1000*more/2000;}
+// How fast it must be kicked to have gone so far by then.
+export int kicked_to(int far,int ms){int lo=0;int hi=30000;for(int i=0;i<20;i+=1){int m=(lo+hi)/2;if(rolled(m,ms)<far){lo=m;}else{hi=m;}}return lo;}
+// Where it is at any moment. A ball taken down or blocked stays on the foot for a little. In a dive it is held once it is reached, and in a throw until it is let go.
+export Round soccer_at(Physique b,Soccer f,Played g,int ms){int k=f.m.strikes;int rad=ROUND_RAD*PER_MM;
+    if(f.which==DRIBBLE){List<int> l=f.touches;int i=0;while(i<l.len()-2&&l[i+1]<=ms){i+=1;}P3 a=ball_met(b,f,g,l[i]);P3 c=ball_met(b,f,g,l[i+1]);int all_=l[i+1]-l[i];int far=(c.z-a.z)/PER_MM;int v=kicked_to(far,all_);int d=far*(ms-l[i])/all_;if(ms>=l[i]){d=rolled(v,ms-l[i]);}else{d=0-rolled(v,all_)*(l[i]-ms)/all_;}return new Round{mid:p3(a.x+(c.x-a.x)*d/m_max(far,1),rad,a.z+d*PER_MM),shown:true};}
+    if((f.which==THROW_IN&&ms<=k)||(f.which==KEEPER_DIVE&&ms>=k)){return new Round{mid:held_up_(ball_met(b,f,g,ms)),shown:true};}P3 o=held_up_(ball_met(b,f,g,k));int t=ms-k;
+    if(t<0){int up=0;if(f.which==KEEPER_DIVE||f.which==SOCCER_HEADER){up=EARTH*(0-t)/1000*(0-t)/2000;if(f.which==SOCCER_HEADER){up=0-up+3000*(0-t)/1000;}else{up=0-up/3;}}return new Round{mid:held_up_(p3(o.x,o.y+up*PER_MM,o.z+f.comes*(0-t)/1000*PER_MM)),shown:true};}
+    int with_=0;if(f.which==TRAP){with_=140;}if(f.which==BLOCK_TACKLE){with_=110;}if(t<with_){return new Round{mid:held_up_(ball_met(b,f,g,ms)),shown:true};}
+    if(with_>0){o=ball_met(b,f,g,k+with_);return new Round{mid:p3(o.x,rad,o.z+rolled(f.goes,t-with_)*PER_MM),shown:true};}
+    if(f.up!=0){int y=o.y+(f.up*t/1000-EARTH*t/1000*t/2000)*PER_MM;return new Round{mid:held_up_(p3(o.x,y,o.z+f.goes*t/1000*PER_MM)),shown:true};}return new Round{mid:p3(o.x,rad,o.z+rolled(f.goes,t)*PER_MM),shown:true};}
+P3 held_up_(P3 a){return p3(a.x,m_max(a.y,ROUND_RAD*PER_MM),a.z);}
+// A moment of a move, ms from its start, with the place where they are when the ball is met as the origin, or where a keeper stood before a dive. other: the same with left and right changed over: a left foot, or a dive to the right.
+export struct Moment { Stance s;P3 mid;bool shown;bool in_hands; }
+export Moment moment_of(Physique b,int which,int ms,bool other){Soccer f=soccer(which);Played g=played(b,f.m);ms=m_clamp(ms,0,f.m.lasts()-1);P3 home=g.hip_at(f.m.strikes);if(which==KEEPER_DIVE){home=p3(0,0,0);}Stance p=g.at(b,ms);p.n[0]=p.n[0]-home.x/PER_MM;p.n[2]=p.n[2]-home.z/PER_MM;Round o=soccer_at(b,f,g,ms);P3 at_=p3(o.mid.x-home.x,o.mid.y,o.mid.z-home.z);
+    if(other){Stance q=mirrored(p);q.n[75]=p.n[75];q.up=p.up;q.on=p.on;p=q;at_=p3(0-at_.x,at_.y,at_.z);}return new Moment{s:p,mid:at_,shown:o.shown,in_hands:(which==THROW_IN&&ms<=f.m.strikes)||(which==KEEPER_DIVE&&ms>=f.m.strikes)};}

@@ -10,11 +10,15 @@ SQUAD_=""; for f in $WHO_ $TRAINING $BALL_ $N/lib/squad.cap; do case "$f" in */k
 MATCH="$SQUAD_ $N/lib/match.cap"                                                              # and playing
 M_=research/keel-athletes/football/moves
 BODIES="$WHO_ $TRAINING $BALL_ $N/lib/squad.cap $M_/form.cap $N/lib/moves.cap"                          # and real bodies doing it
-TAPED="$MATCH $M_/form.cap $N/lib/moves.cap research/keel-athletes/football/game/gait.cap $N/lib/tape.cap $N/lib/bodies.cap research/keel-athletes/lib/sender.cap $N/lib/moving.cap"      # everybody in a match, moment by moment
-FEW_=""; for f in $TAPED; do case "$f" in */training/doing.cap|*/training/roles.cap) ;; */keel-hair/lib/catalogue.cap) FEW_="$FEW_ research/keel-athletes/lib/plain_hair.cap";; *) FEW_="$FEW_ $f";; esac; done; TAPED=$FEW_      # nobody is drawn, so no styles of hair: under what the compiler takes
-CHECKED="$(undrawn $WHO_ $TRAINING $BALL_) $N/lib/squad.cap $N/lib/match.cap $M_/form.cap $N/lib/moves.cap research/keel-athletes/football/game/gait.cap $N/lib/tape.cap $N/lib/bodies.cap research/keel-athletes/football/match/footing.cap"      # and checks of it, with nobody drawn
+G_="$WHO_ $TRAINING $BALL_"; A_=research/keel-athletes; F_=$A_/football      # nobody is drawn in what follows, so no skin, hair or clothes: with them it is more than the compiler takes
+PLAYS_IN="$N/lib/squad.cap $N/lib/match.cap $M_/form.cap $N/lib/moves.cap $F_/game/gait.cap $N/lib/tape.cap $N/lib/bodies.cap"
+TAPED="$(undrawn $G_) $PLAYS_IN $A_/lib/sender.cap $A_/lib/palms.cap $A_/lib/unborne.cap $N/lib/moving.cap"      # everybody in a match, moment by moment
+CHECKED="$(undrawn $G_) $PLAYS_IN $F_/match/footing.cap"      # and checks of it
+DOES_="$(undrawn $G_) $N/lib/squad.cap $F_/moves/form.cap $N/lib/moves.cap $F_/match/footing.cap $N/lib/play.cap"      # and the drawn plays, checked without drawing them
 SKETCH="$BODIES $M_/sketch.cap"
 S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEEP_; ARENA="$SPORT research/keel-athletes/tennis/lib/court.cap research/keel-athletes/tennis/venues/rod_laver.cap $N/lib/court.cap $N/venues/arena.cap"
 PLAY="$BODIES research/keel-athletes/football/match/footing.cap $N/lib/play.cap"
-PLAYED="$PLAY research/keel-athletes/football/moves/sketch.cap"
+PLAYED="$(leaving "breathing roles doing laws" $PLAY) research/keel-athletes/football/moves/sketch.cap"
 CAST="$PLAY $N/lib/team.cap research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"
+CAST=$(leaving "breathing roles doing laws" $CAST)
+KEEP_=$N; N=research/keel-athletes; SKINNED="$(blind $CAST) research/keel-athletes/lib/skins.cap"; N=$KEEP_                          # one player for a page to move

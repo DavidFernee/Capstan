@@ -33,7 +33,7 @@ export struct Her { int side;int who;Able p;Player t;int top;int go;int far;int 
     // Her legs are asked again every few seconds: what she ran is taken out of her, and her best is what is left.
     void breathes(int ms){int v=self.lately*1000/m_max(ms,1);self.lately=0;if(v<600){self.p.rests(ms);}else{self.p.runs(effort(m_clamp(v*1000/m_max(self.top,1),50,1000)),ms);}self.top=self.p.top_speed();} }
 // What each of them is like (training/temper.cap): it settles what she chooses, and nothing she can do.
-export Temperament temper_for(int side,int who){return nature(211+side*97+who*13);}
+export Temperament temper_for(int side,int who){return nature(211+side*132+who*13);}
 export Her her(int side,int who){Able p=able_of(side,who);int foot=p.best(KICKING,"a drop punt",0,0);return new Her{side:side,who:who,p:p,t:player(p,temper_for(side,who)),top:p.top_speed(),go:p.set_off(),far:carries_(foot*1310/1000),up_:p.body().tall*128/100+p.leap(),hands:p.skill(CATCHING,"a mark"),wide:p.wide_by(KICKING,"a drop punt",effort(850)),strong:p.shove(),
     spot:-1,x:0,z:0,vx:0,vz:0,down:0,ran:0,lately:0,lead_x:0,lead_z:0,lead_till:0,quickest:0,over:0,did:new List<int>(DEEDS,0),metres:0,plays:0,to_x:0,to_z:0,to_till:0};}
 // How far a ball kicked so fast, mm/s, goes: 35 degrees up, the air slowing it as keel-sport/lib/ball has it.
@@ -201,9 +201,9 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
             else if(k<7){int side=1;if(k<5){side=-1;}int half=-1;if(k%2==0){half=1;}gx=m_clamp(self.bx,m_min(0,half*self.e)+6000,m_max(0,half*self.e)-6000);gz=side*self.w;while(self.out_by(gx,gz)>1200){gz-=side*500;}if(self.state==IT_IS_DEAD&&self.again==FROM_THROW_IN&&side==sign_(self.bz)&&m_abs(self.bx-gx)<m_max(1,self.e/2)){gx=self.bx;gz=self.bz+side*THROWN_FROM;}}
             else{int end=(k-7)*2-1;gx=end*(self.e+900);gz=m_clamp(self.bz/9,-GOAL_HALF,GOAL_HALF);most=3800;}
             int d=far_off_(x,z,gx,gz);int go=m_min(d,most*BEAT_MS/1000);if(d>400){self.ux[k]=x+(gx-x)*go/d;self.uz[k]=z+(gz-z)*go/d;}}}
-    // Those who have run most come off, when the ball is nowhere near: she who is on the bench longest of those who play the same part of the ground goes on.
+    // Those who have run most come off, when the ball is nowhere near: she who has been on the bench longest goes on. (Her `plays` is how long she has played since she came on, or, on the bench, when she came off.)
     void changes_one(){int s=self.luck.below(2);if(self.changes[s]>=60||self.siren){return;}int tired=-1;int most=0;for(int i=s*A_SIDE;i<(s+1)*A_SIDE;i+=1){if(i==self.holder||i==self.kicker||i%A_SIDE==7){continue;}Her h=self.on_(i);if(far_off_(h.x,h.z,self.bx,self.bz)<30000){continue;}if(h.lead_x>-1&&h.plays>most){most=h.plays;tired=i;}}if(tired<0||most<240000){return;}
-        int fresh=-1;int least=1<<40;for(int j=s*SQUAD;j<(s+1)*SQUAD;j+=1){Her q=self.all_[j];if(q.spot>=0){continue;}if(q.plays<least){least=q.plays;fresh=j;}}if(fresh<0){return;}Her h=self.on_(tired);Her q=self.all_[fresh];q.spot=h.spot;h.spot=-1;q.x=h.x;q.z=h.z;q.vx=h.vx;q.vz=h.vz;q.plays=0;h.plays=0;q.down=0;self.on[tired]=fresh;self.changes[s]=self.changes[s]+1;self.tell(DID_CHANGE,s,tired,h.who);}
+        int fresh=-1;int least=1<<40;for(int j=s*SQUAD;j<(s+1)*SQUAD;j+=1){Her q=self.all_[j];if(q.spot>=0){continue;}if(q.plays<least){least=q.plays;fresh=j;}}if(fresh<0){return;}Her h=self.on_(tired);Her q=self.all_[fresh];q.spot=h.spot;h.spot=-1;q.x=h.x;q.z=h.z;q.vx=h.vx;q.vz=h.vz;q.plays=0;h.plays=self.now;q.down=0;self.on[tired]=fresh;self.changes[s]=self.changes[s]+1;self.tell(DID_CHANGE,s,tired,h.who);}
     bool step(){self.now+=BEAT_MS;
         if(self.quarter>3){return false;}
         self.all_move();self.ball_moves();self.umpires();

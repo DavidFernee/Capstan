@@ -1,0 +1,32 @@
+// Keel soccer: players. Two invented sides of men and two of women, eleven each, and a referee: who they are, what they wear, and somebody of them in the middle of a movement.
+//
+//   Athlete a=soccer_player(p,QUANDONGS,0);    the keeper of one side, dressed;      Placed_ t=set_moving(a,KEEPER_DIVE,700,true);     at a moment of a move;   t.mid: where the ball is
+//
+// Everything about their bodies, faces, hair, hands and clothes is the shared classes' (lib/build, person, tailor, keel-hair, keel-hands): nothing of that is copied here, so what is made better there is better here.
+// NOBODY IS REAL. The sides, their colours, players and numbers are made up; no club's, league's or maker's mark is here. Everybody is over eighteen: lib/build has no other kind.
+// SUPPOSED: their sizes, a little taller for keepers and centre backs, as anybody who has watched knows, and not from any squad. Keepers' gloves are not drawn: these are bare hands. A move plays at the speed it was written for whoever does it:
+// what training does to that (training/doing) is not yet asked here.
+export const int ON_WATCH=100;export const int AT_A_JOG=101;export const int AT_FULL_RUN=102;                          // besides the moves of soccer/moves.cap
+Physique build_of_(int side,int who,int seed){int t=tall_of_(side,who);if(women_(side)){return adult_of(Grown.Woman,t,t*t/10000*222/10000+about_(seed,2,4),20+dice(seed,3)*12/1024).trained(780);}return adult_of(Grown.Man,t,t*t/10000*234/10000+about_(seed,2,4),20+dice(seed,3)*13/1024).trained(760);}
+int boots_(int seed){int k=dice(seed,11);if(k<300){return 0x17181B;}if(k<560){return 0xE4E2DB;}if(k<780){return 0xD9512C;}return 0x2C7F8F;}
+export Athlete soccer_player(Paints p,int side,int who){return soccer_dressed(p,side,who,build_of_(side,who,seed_of_(side,who)));}
+// The same person with a body that is given: the one their training made (soccer/squad.cap), for a match.
+export Athlete soccer_dressed(Paints p,int side,int who,Physique b){int seed=seed_of_(side,who);b.own=seed;Athlete a=athlete(b,seed);
+    // Skin and hair go together, and the sides are as mixed as each other.
+    int k=dice(seed,5);if(k<560){a.b.melanin=120+dice(seed,6)*250/1024;int h=dice(seed,7);a.hair=0x4A3222;if(h<200){a.hair=0x7D6448;}else if(h<280){a.hair=0x7A3E22;}else if(h>640){a.hair=0x241812;}}else{a.b.melanin=420+dice(seed,6)*500/1024;a.hair=0x15100E;}
+    int c=dice(seed,8);if(women_(side)){a.cut=PONYTAIL;if(c>640){a.cut=BUN;}a.shadow=0;a.under=kit_(p,0,0x1B1C20,0x1B1C20,0x1B1C20,0,0);}else{a.cut=SHORT;if(c<330){a.cut=CROP;}a.shadow=dice(seed,9)*600/1024;}
+    a.feels(0,60+dice(seed,10)*160/1024,200,160);a.sleeve=205;a.neck=88;a.leg=215;a.loose=16;a.ease=14;if(women_(side)){a.leg=150;a.loose=2;a.ease=6;}a.sock_top=70;a.shoe=new Shoe{upper:boots_(seed),sole:0x202022,trim:0xE8E8E8,kind:0};a.air=p3(0,-9400,-1800);int n=shirt_of(who);int one=side%3;
+    if(side==REFEREE){a.top=kit_(p,0,0x1D1F24,0x1D1F24,0x1D1F24,0,0);a.bottoms=kit_(p,0,0x1D1F24,0x1D1F24,0x1D1F24,0,0);a.socks=kit_(p,0,0x1D1F24,0,0,0,0);return a;}
+    if(who==0){int ink=0x4FA66B;if(one==1){ink=0xE39A2E;}a.top=kit_(p,0,ink,ink,0x1B1C20,n,0);a.sleeve=520;a.bottoms=kit_(p,0,ink,ink,ink,0,0);a.socks=kit_(p,0,ink,0,0,0,0);return a;}
+    if(one==0){a.top=kit_(p,3,0xA8263A,0x7E1A2C,0xF4E9D6,n,0);a.bottoms=kit_(p,6,0xF1E8DA,0xA8263A,0xA8263A,0,0);a.socks=kit_(p,1,0xA8263A,0xF1E8DA,0,0,0);}
+    else{a.top=kit_(p,4,0xE9EEF0,0x2E5E73,0x16303D,n,0);a.bottoms=kit_(p,6,0x2E5E73,0xE9EEF0,0xE9EEF0,0,0);a.socks=kit_(p,1,0xE9EEF0,0x2E5E73,0,0,0);}return a;}
+// Knees a little bent and weight forward, arms loose and out: what anybody does while the ball is elsewhere. n: one of a few that differ.
+Stance on_watch_(int n){Stance p=standing_pose();int k=(n&3)*3;p.pelvis(-5+k,12+k,0);p.chest(-6+k,18+k,0);p.head(0,-4,0);for(int s=0;s<2;s+=1){int a=1-2*s;int f=0;if(s==(n&1)){f=14;}p.thigh(s,a*18,-94,26+f);p.shin(s,a*7,-95,-26+f/2);p.foot(s,a*24,0,97);arm_(p,s,a*26,-94,-4+k*2,a*8,-74+k*4,64,340);}if((n&4)!=0){return mirrored(p);}return p;}
+export struct Placed_ { P3 mid;bool has; }
+Stance brought_back_(Stance p,P3 home){p.n[0]=p.n[0]-home.x/PER_MM;p.n[2]=p.n[2]-home.z/PER_MM;return p;}
+// Puts somebody at a moment, ms from the start of a move. Where they are when the ball is met is the origin, and they face +Z; a keeper's dive starts from it.
+export Placed_ set_moving(Athlete a,int move,int ms,bool ball){Placed_ t=new Placed_{mid:p3(0,0,0),has:false};a.held=new List<Held>();if(move==ON_WATCH){a.pose=on_watch_(ms);return t;}
+    if(move==AT_A_JOG||move==AT_FULL_RUN){int v=3300;if(move==AT_FULL_RUN){v=6900;}Goer g=goer(a.b,v);for(int i=0;i<4;i+=1){g.steps(0,v,0,0,25);}Movement m=g.moves("a run");Played q=played(a.b,m);ms=m_clamp(ms,0,m.lasts());a.pose=brought_back_(q.at(a.b,ms),q.hip_at(ms));return t;}
+    Moment o=moment_of(a.b,m_clamp(move%OTHER_SIDE,0,SOCCER_MOVES-1),ms,move>=OTHER_SIDE);a.pose=o.s;if(ball&&o.shown){t.mid=o.mid;t.has=true;if(o.in_hands){a.holds(t.mid,p3(0,1,0),ROUND_RAD*PER_MM,ROUND_RAD*PER_MM);}}return t;}
+export const int OTHER_SIDE=50;                                          // more than a move's number: with left and right changed over
+export bool is_a_move(int n){return (n>=0&&n<SOCCER_MOVES)||(n>=OTHER_SIDE&&n<OTHER_SIDE+SOCCER_MOVES)||(n>=ON_WATCH&&n<=AT_FULL_RUN);}

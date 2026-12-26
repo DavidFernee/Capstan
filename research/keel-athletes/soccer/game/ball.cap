@@ -1,0 +1,36 @@
+// Keel soccer, the game: the ball. The flight, bounce and roll of keel-sport/lib/soccer.cap, sum for sum, kept in place so that a step makes nothing new. soccer/programs/game_checks.cap kicks both and compares them.
+//
+// Places are thousandths of a mm, speeds thousandths of a mm a second, spins thousandths of a radian a second, all as Shot has them. x: goal to goal; y: up; z: across.
+export const int HALF_LONG=52500;export const int HALF_WIDE=34000;export const int MOUTH_HALF=3660;export const int UNDER_BAR=2440;export const int POST_=60;export const int B_HALF=110;
+export int g_drag(int speed){return 470-290*g_clamp(speed*B_HALF*2/1500-1600,0,800)/800;}
+int g_fades(int x){int k=1048576-g_min(x,9000)*4096/1000;for(int i=0;i<8;i+=1){k=k*k/1048576;}return k*1000/1048576;}
+int g_swerve(int speed,int spin){if(speed<500){return 0;}int s=g_min(spin*B_HALF/speed,500);int re=g_clamp(speed*B_HALF*2/1500,900,2900);return 350*(1000-g_fades(239*re*s/100000))/1000;}
+export struct Thrown { int x;int y;int z;int vx;int vy;int vz;int sx;int sy;int sz;bool rolling;bool netted;int bounces;int struck;int lx;int ly;int lz;
+    void like(Thrown o){self.x=o.x;self.y=o.y;self.z=o.z;self.vx=o.vx;self.vy=o.vy;self.vz=o.vz;self.sx=o.sx;self.sy=o.sy;self.sz=o.sz;self.rolling=o.rolling;self.netted=o.netted;self.bounces=o.bounces;self.struck=o.struck;self.lx=o.lx;self.ly=o.ly;self.lz=o.lz;}
+    int pace(){return g_root((self.vx/1000)*(self.vx/1000)+(self.vy/1000)*(self.vy/1000)+(self.vz/1000)*(self.vz/1000));}
+    int over_ground(){return g_far(self.vx/1000,self.vz/1000);}
+    void rests_at(int x,int y,int z){self.x=x*1000;self.y=g_max(y,B_HALF)*1000;self.z=z*1000;self.vx=0;self.vy=0;self.vz=0;self.sx=0;self.sy=0;self.sz=0;self.rolling=y<=B_HALF;self.netted=false;self.lx=0;self.ly=0;self.lz=0;}
+    // Sent off at so many mm a second each way, with no spin or, along the ground, already rolling.
+    void sent(int vx,int vy,int vz,bool rolls){self.vx=vx*1000;self.vy=vy*1000;self.vz=vz*1000;self.sx=0;self.sy=0;self.sz=0;self.rolling=rolls;if(rolls){self.y=B_HALF*1000;self.vy=0;self.sx=vz*1000/B_HALF;self.sz=-vx*1000/B_HALF;}self.bounces=0;}
+    void rubs(int most){int a=self.vx+self.sz*B_HALF;int b=self.vz-self.sx*B_HALF;int n=g_far(a,b);if(n<1){return;}int d=g_min(n*2/5,most);int dx=-a*d/n;int dz=-b*d/n;self.vx+=dx;self.vz+=dz;self.sx-=dz*3/(2*B_HALF);self.sz+=dx*3/(2*B_HALF);}
+    // One millisecond.
+    void on(){int a=self.vx/1000;int b=self.vy/1000;int c=self.vz/1000;int n=g_root(a*a+b*b+c*c);
+        if(n>0){int k=600*3801/430;int d=g_drag(n);self.vx-=a*n/1000*d/1000*k/100000;self.vy-=b*n/1000*d/1000*k/100000;self.vz-=c*n/1000*d/1000*k/100000;
+            if(!self.rolling){int p=self.sx;int q=self.sy;int r=self.sz;int w=g_root(p*p+q*q+r*r);if(w>0){int s=g_swerve(n,w);self.vx+=(q*c-r*b)*16/w*n/1000*s/1000*k/1600000;self.vy+=(r*a-p*c)*16/w*n/1000*s/1000*k/1600000;self.vz+=(p*b-q*a)*16/w*n/1000*s/1000*k/1600000;}}}
+        if(self.rolling){self.vy=0;self.rubs(5886);int m=g_far(self.vx,self.vz);if(m<=980){self.vx=0;self.vz=0;self.sx=0;self.sy=0;self.sz=0;}else{int k=m-980;self.vx=self.vx*k/m;self.vz=self.vz*k/m;self.sx=self.sx*k/m;self.sy=self.sy*k/m;self.sz=self.sz*k/m;}}else{self.vy-=9810;}
+        int u=self.vx+self.lx;int v=self.vy+self.ly;int w2=self.vz+self.lz;self.lx=u%1000;self.ly=v%1000;self.lz=w2%1000;self.x+=u/1000;self.y+=v/1000;self.z+=w2/1000;
+        if(self.y<B_HALF*1000){self.y=B_HALF*1000;if(!self.rolling){int down=-self.vy;self.bounces+=1;self.rubs(down*1632/1000*600/1000);self.vy=down*632/1000;if(self.vy<200000){self.vy=0;self.rolling=true;}}}}
+    void off_bar(int qx,int qy,int qz){int dx=(self.x-qx*1000)/64;int dy=(self.y-qy*1000)/64;int dz=(self.z-qz*1000)/64;int n=g_root(dx*dx+dy*dy+dz*dz);if(n>=(B_HALF+POST_)*1000/64||n<1){return;}int into=-(self.vx/64*dx+self.vy/64*dy+self.vz/64*dz)/n*64;if(into<=0){return;}
+        int b=into*175/100;self.vx+=dx*b/n;self.vy+=dy*b/n;self.vz+=dz*b/n;self.struck+=1;self.rolling=false;}
+    // The posts, the bar and the net of whichever goal is near.
+    void meets(){int x=self.x/1000;if(g_abs(x)<HALF_LONG-400){return;}int y=self.y/1000;int z=self.z/1000;int e=1;if(x<0){e=-1;}int gx=e*HALF_LONG;int h=MOUTH_HALF+POST_;if(y<UNDER_BAR+POST_){self.off_bar(gx,y,h);self.off_bar(gx,y,-h);}if(g_abs(z)<h+POST_){self.off_bar(gx,UNDER_BAR+POST_,z);}
+        if(!self.netted&&self.goal()){self.netted=true;}
+        if(!self.netted){ // from outside: the net stops it
+            int deep_=(x-gx)*e;if(deep_>150&&deep_<2100&&g_abs(z)<h+B_HALF&&g_abs(z)>MOUTH_HALF-300&&y<UNDER_BAR){int s=1;if(z<0){s=-1;}if(self.vz*s<0){self.vz=-self.vz/12;self.vx=self.vx/2;self.z=s*(h+B_HALF)*1000;}}return;}
+        int deep=(x-gx)*e;int back=2000-1200*g_clamp(y,0,UNDER_BAR)/UNDER_BAR;int into=deep+B_HALF-back;if(into>0){ // the net gives, and lets it come back slowly
+            self.vx-=e*into*1736;self.vy-=self.vy/300;self.vz-=self.vz/60;self.sx-=self.sx/20;self.sy-=self.sy/20;self.sz-=self.sz/20;if(self.vx*e< -500000){self.vx=-e*500000;}}
+        int aside=g_abs(z)+B_HALF-MOUTH_HALF-POST_;if(aside>0){int s=1;if(z<0){s=-1;}self.vz-=s*aside*2400;self.vx-=self.vx/40;if(self.vz*s< -500000){self.vz=-s*500000;}}if(y+B_HALF>UNDER_BAR&&self.vy>0){self.vy=-self.vy/12;}}
+    // Law 10: the whole of it over the line, between the posts and under the bar.
+    bool goal(){int x=g_abs(self.x)/1000;return x-B_HALF>HALF_LONG+POST_&&x<HALF_LONG+2300&&g_abs(self.z)/1000<MOUTH_HALF&&self.y/1000<UNDER_BAR;}
+}
+export Thrown still_ball(){return new Thrown{x:0,y:B_HALF*1000,z:0,vx:0,vy:0,vz:0,sx:0,sy:0,sz:0,rolling:true,netted:false,bounces:0,struck:0,lx:0,ly:0,lz:0};}

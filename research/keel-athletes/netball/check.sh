@@ -10,13 +10,13 @@ make_ laws_checks $LAWS
 make_ squad_checks $SQUAD_
 make_ match_checks $MATCH
 make_ move_checks $BODIES
-make_ play_checks $PLAY
+make_ play_checks $DOES_
 make_ shot_checks $MATCH
 make_ match_told $MATCH
 make_ acted_checks $CHECKED
 make_ moved $TAPED
 make_ acted $TAPED
-make_ skin $CAST
+make_ skin $SKINNED
 make_ strip $SKETCH
 make_ play_strip $PLAYED
 make_ figure $CAST
