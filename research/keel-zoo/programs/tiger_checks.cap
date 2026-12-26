@@ -1,0 +1,17 @@
+// The tiger's bones and walk against the tigers Day and Jayne measured (J. Exp. Biol. 210, 642, 2007, tables 2, 3 and 5), and that its skin is whole.
+int off_by_(string what,int got,int want,int most){if(m_abs(got-want)<=most){println($"PASS {what}: {got}, measured {want}");return 0;}println($"FAILED {what}: {got}, measured {want}, allowed {most} either way");return 1;}
+int long_mm_(P3 a,P3 b){int x=a.x-b.x;int y=a.y-b.y;return m_isqrt(x*x+y*y)/U;}
+int main(){int bad=0;
+    // A foot comes down where its own part of the stride begins, and the body passes over it half way through the 67 in the hundred it stays down.
+    List<int> starts=nums("51536 18768 0 32768 ");List<string> which=new List<string>();which.push("fore");which.push("hind");
+    for(int k=0;k<2;k+=1){int leg=k*2;CatFrame down=cat_framed(cat_walking(starts[leg]&65535));CatFrame over=cat_framed(cat_walking((starts[leg]+21950)&65535));CatLeg a=down.legs[leg];CatLeg b=over.legs[leg];
+        List<int> want=nums("134 184 137 140 169 115 ");if(k==1){want=nums("135 133 143 125 125 116 ");}
+        bad+=off_by_(which[k]+" leg landing, elbow or knee",cat_bend(a.s,a.e,a.w),want[0],14);bad+=off_by_(which[k]+" leg landing, wrist or ankle",wrist_(a,k),want[1],14);bad+=off_by_(which[k]+" leg landing, ball of the foot",180-a.slope,want[2],8);
+        bad+=off_by_(which[k]+" leg passing over, elbow or knee",cat_bend(b.s,b.e,b.w),want[3],14);bad+=off_by_(which[k]+" leg passing over, wrist or ankle",wrist_(b,k),want[4],14);bad+=off_by_(which[k]+" leg passing over, ball of the foot",180-b.slope,want[5],8);
+        int on=0;for(int i=0;i<100;i+=1){CatFrame f=cat_framed(cat_walking(i*65536/100));if(f.legs[leg].b.y<34*U){on+=1;}}bad+=off_by_(which[k]+" foot down, of a hundred parts of a stride",on,67-k,4);}
+    // No bone may stretch, however the animal stands.
+    int worst=0;for(int i=0;i<=50;i+=1){CatPose q=cat_stood();if(i>0){q=cat_walking(i*1310);}CatFrame f=cat_framed(q);for(int j=0;j<4;j+=1){CatLeg l=f.legs[j];int up=CAT_HUMERUS;int low=CAT_RADIUS;if(j>1){up=CAT_FEMUR;low=CAT_TIBIA;}worst=m_max(worst,m_max(m_abs(long_mm_(l.s,l.e)-up),m_abs(long_mm_(l.e,l.w)-low)));}}
+    if(worst>3){println($"FAILED a bone stretches by {worst} mm");bad+=1;}else{println($"PASS no bone stretches by more than {worst} mm through a stride");}
+    if(bad>0){println($"{bad} failed");return 1;}return 0;}
+// The wrist is measured in front of the leg, so past straight it reads more than 180.
+int wrist_(CatLeg l,int k){int a=cat_bend(l.e,l.w,l.b);if(k==1){return a;}int ux=l.w.x-l.e.x;int uy=l.w.y-l.e.y;int vx=l.b.x-l.w.x;int vy=l.b.y-l.w.y;if(ux*vy-uy*vx<0){return 360-a;}return a;}

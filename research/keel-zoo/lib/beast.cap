@@ -1,0 +1,142 @@
+// Keel zoo: beast. A four-footed animal made from its plan: a skeleton set in a pose, muscle hung on it, and the skin laid over.
+//
+//   BeastPortrait p=beast(plan,standing(),cell,roots);        p.s: its triangles, in thousandths of its height at the shoulder
+//
+// It faces along -x, y is up and z is to its left, as Keel's horses do, and is made of their flesh (keel-twin animal/flesh).
+export const int Z_TRUNK=1;export const int Z_LIMB=2;export const int Z_SHIN=3;export const int Z_FOOT=4;export const int Z_CLAW=5;export const int Z_NECK=6;export const int Z_HEAD=7;export const int Z_MUZZLE=8;export const int Z_NOSE=9;export const int Z_EAR=10;export const int Z_TAIL=11;export const int Z_LID=12;export const int Z_JAW=13;export const int Z_HORN=14;export const int Z_SHELL=15;
+// going: 0 standing, 1 walking, 2 sitting, 3 lying, 4 upright. phase: 0 to 65535 through a stride. turn, nod: the head to its left and down, degrees. jaw: thousandths open.
+export struct BeastPose { int going;int phase;int turn;int nod;int jaw;int sway;int lid; }
+export BeastPose standing(){return new BeastPose{going:0,phase:0,turn:0,nod:0,jaw:0,sway:0,lid:200};}
+export struct BeastLeg { P3 s;P3 e;P3 w;P3 t;int fold; }              // a leg: its top, elbow or knee, wrist or hock, and the front of its foot
+export struct BeastFrame { BeastPlan p;BeastPose q;int pitch;int rise;int cx;int cy;List<BeastLeg> legs;List<P3> neck;P3 poll;int face;List<P3> tail;List<P3> eyes;List<P3> ears;
+    P3 body(int x,int y,int z){int c=cos_fine(self.pitch);int s=sin_fine(self.pitch);int dx=x-self.cx;int dy=y-self.cy;return p3(self.cx+(dx*c+dy*s)/16384,self.cy+(dy*c-dx*s)/16384+self.rise,z);}
+    P3 rest(P3 o){int c=cos_fine(self.pitch);int s=sin_fine(self.pitch);int dx=o.x-self.cx;int dy=o.y-self.cy-self.rise;return p3(self.cx+(dx*c-dy*s)/16384,self.cy+(dy*c+dx*s)/16384,o.z);}
+    // On the head: thousandths of its length forward from the poll, up, and out to its left.
+    P3 head(int along,int up,int out_){int h=self.p.of(MS_HEAD);int a=along*h/1000;int u=up*h/1000;int c=cos_fine(self.face);int s=sin_fine(self.face);return p3(self.poll.x+(-a*c-u*s)/16384,self.poll.y+(-a*s+u*c)/16384,self.poll.z+out_*h/1000);}
+    P3 unhead(P3 o){int h=m_max(self.p.of(MS_HEAD),1);int c=cos_fine(self.face);int s=sin_fine(self.face);int x=o.x-self.poll.x;int y=o.y-self.poll.y;return p3((-x*c-y*s)/16384*1000/h,(-x*s+y*c)/16384*1000/h,(o.z-self.poll.z)*1000/h);} }
+export P3 zoo_mid_joint_(P3 a,P3 c,int l1,int l2,int side){int dx=c.x-a.x;int dy=c.y-a.y;int d=m_max(m_isqrt(dx*dx+dy*dy),1);int e=m_clamp(d,m_abs(l1-l2)+1,l1+l2);int along=(e*e+l1*l1-l2*l2)/(2*e);int h=m_isqrt(m_max(l1*l1-along*along,0))*side;
+    return p3(a.x+(dx*along-dy*h)/d,a.y+(dy*along+dx*h)/d,a.z+(c.z-a.z)*l1/(l1+l2));}
+export int zoo_soft_step_(int t){t=m_clamp(t,0,1000);return t*t/1000*(3000-2*t)/1000;}
+int zoo_fore_x_(BeastPlan p){return -p.of(MS_LONG)/2;}
+int zoo_hind_x_(BeastPlan p){return p.of(MS_LONG)/2;}
+// Where a foot is through a stride: forward and back along the ground for the share of it that it stands, then up and over.
+P3 zoo_beast_paced_(BeastFrame f,P3 t,int leg,int stride){if(f.q.going==0){List<int> set=nums("-55 45 60 -70 ");return p3(t.x+set[leg]*f.p.of(MS_HIP)/1000,t.y,t.z);}if(f.q.going!=1){return t;}List<int> when=nums("16384 49152 0 32768 ");int u=(f.q.phase+when[leg])&65535;int duty=42000;if(u<duty){return p3(t.x-stride/2+stride*u/duty,t.y,t.z);}int k=(u-duty)*1000/(65536-duty);int e=zoo_soft_step_(k);return p3(t.x+stride/2-stride*e/1000,t.y+m_sin(k*2048/1000)*stride/16384*22/100,t.z);}
+// How long the hind foot is: a kangaroo's is far longer than its hand.
+int zoo_sole_(BeastPlan p){int l=p.of(MS_PAWLONG);if(p.of(MS_SPECIAL)==S_ROO){return l*26/10;}return l;}
+export BeastFrame framed(BeastPlan p,BeastPose q){
+    BeastFrame f=new BeastFrame{p:p,q:q,pitch:0,rise:0,cx:0,cy:600,legs:new List<BeastLeg>(),neck:new List<P3>(),poll:p3(0,0,0),face:0,tail:new List<P3>(),eyes:new List<P3>(),ears:new List<P3>()};
+    int hip=p.of(MS_HIP);int chest=p.of(MS_CHEST);int fx=zoo_fore_x_(p);int hx=zoo_hind_x_(p);
+    f.cx=fx;f.cy=1000-chest/2;
+    if(q.going==1){f.rise=-14-10*cos_fine(q.phase*2)/16384;}
+    if(q.going==2){f.pitch=deg(m_max(32,p.of(MS_STANCE)*8/10));if(p.of(MS_SPECIAL)==S_FROG){f.pitch=deg(20);}f.rise=-30;}
+    if(q.going==3){f.rise=-(1000-chest*98/100);f.pitch=deg(4);}
+    if(q.going==4){f.pitch=deg(p.of(MS_STANCE));f.rise=p.of(MS_SPECIAL)*0;}
+    if(q.going==4){ // it stands on its hind feet: they are where they were, and the body is lifted so that its hip is over them
+        P3 h=f.body(hx,hip-p.of(MS_RUMP)/3,0);f.rise=hip*82/100-p.of(MS_RUMP)/3-h.y+f.rise;}
+    int w=p.of(MS_WRIST);int elbow=1000-chest*92/100;
+    for(int i=0;i<4;i+=1){int side=1;if(i%2==1){side=-1;}
+        if(i<2){ // the foreleg hangs from the point of the shoulder; the elbow bends back
+            int out_=p.of(MS_CHESTW)*36/100;P3 s0=p3(fx-chest*10/100,1000-chest*60/100,out_*side);P3 e0=p3(fx+chest*16/100,m_max(elbow,w+60),out_*side);P3 w0=p3(fx,w,out_*side*9/10);int l1=gap_(s0,e0)*103/100;int l2=gap_(e0,w0)*103/100;
+            P3 s=f.body(s0.x,s0.y,s0.z);P3 t=zoo_beast_paced_(f,p3(fx-p.of(MS_PAWLONG)*6/10,0,out_*side*9/10+p.of(MS_SPLAY)*side),i,(w+elbow)*70/100);P3 wr=p3(t.x+p.of(MS_PAWLONG)*6/10,t.y+w,t.z);int fold=0;
+            if(t.y>0){wr.x-=t.y*2/10;wr.y+=t.y*6/10;t.x+=t.y*8/10;}
+            if(q.going==2){wr=p3(fx+20,w,t.z);t=p3(wr.x-p.of(MS_PAWLONG)*6/10,0,t.z);}
+            if(q.going==3){wr=p3(s.x-l2*62/100,p.of(MS_SHIN)*55/100,s.z);t=p3(wr.x-p.of(MS_PAWLONG)*8/10,0,s.z);fold=1;}
+            if(q.going==4){wr=p3(s.x-l2*55/100,s.y-l1*105/100,s.z*8/10);t=p3(wr.x-p.of(MS_PAWLONG)*35/100,wr.y-p.of(MS_PAWLONG)*60/100,wr.z);fold=2;}
+            P3 e=zoo_mid_joint_(s,wr,l1,l2,1);if(q.going==3){e.y=m_max(e.y,p.of(MS_SHIN)*7/10);}f.legs.push(new BeastLeg{s:s,e:e,w:wr,t:t,fold:fold});continue;}
+        int sole=zoo_sole_(p);int out_=p.of(MS_RUMPW)*33/100;int hock=p.of(MS_HOCK);P3 h0=p3(hx,hip-p.of(MS_RUMP)*36/100,out_*side);int bent=hip*13/100;if(p.of(MS_FOOT)==1||p.of(MS_FOOT)==4){bent=hip*8/100;}P3 k0=p3(hx-bent,hock+(hip-hock)*42/100,out_*side*11/10);P3 a0=p3(hx+bent,hock,out_*side);int l1=gap_(h0,k0)*102/100;int l2=gap_(k0,a0)*102/100;
+        P3 h=f.body(h0.x,h0.y,h0.z);P3 t=zoo_beast_paced_(f,p3(hx+hip*2/100-sole*4/10,0,out_*side+p.of(MS_SPLAY)*side),i,(w+elbow)*70/100);P3 a=p3(t.x+sole*4/10+bent*85/100,t.y+hock,t.z);int fold=0;
+        if(q.going==1){int u=(f.q.phase+i*32768-65536)&65535;int late=m_clamp((u-26000)/16,0,1000);if(t.y==0&&u<42000){a.y+=late*hock/1000*18/100;a.x-=late*hock/1000*10/100;}}
+        if(q.going==2||q.going==3){t=p3(h.x-hip*42/100,0,(out_+p.of(MS_RUMPW)*16/100)*side);a=p3(t.x+sole*5/10+hock*86/100,p.of(MS_HINDSHIN)*6/10,t.z);fold=1;}
+        if(q.going==4){t=p3(h.x-sole*7/10,0,out_*side*12/10);a=p3(t.x+sole*6/10+hock*8/10,p.of(MS_HINDSHIN)*65/100,t.z);fold=1;}
+        P3 k=zoo_mid_joint_(h,a,l1,l2,-1);k.z=(h.z+a.z)/2+p.of(MS_RUMPW)*8/100*side;if(q.going==3){k=p3(h.x-l1*62/100,h.y+p.of(MS_THIGH)*4/100,k.z+p.of(MS_RUMPW)*7/100*side);}f.legs.push(new BeastLeg{s:h,e:k,w:a,t:t,fold:fold});}
+    // The neck: from between the shoulders, up and forward, the last of it bending to meet the head.
+    int up=p.of(MS_NECKUP);if(q.going==3){up+=6;}if(q.going==1){up-=6;}P3 n=f.body(fx-chest*8/100,1000-p.of(MS_NECKD)*48/100,0);int nod=q.nod;int nl=p.of(MS_NECK);f.neck.push(n);
+    for(int i=0;i<6;i+=1){int a=deg(up-nod*7/10+m_min(up/6,9)*(i*2-5)/5);n=p3(n.x-nl*cos_fine(a)/16384/6,n.y+nl*sin_fine(a)/16384/6,0);f.neck.push(n);}
+    f.poll=n;f.face=deg(p.of(MS_DROP)+nod*5/10);
+    P3 r=f.body(hx+p.of(MS_RUMP)*36/100,hip-p.of(MS_RUMP)*20/100,0);int tl=p.of(MS_TAIL);int hang=p.of(MS_TAILHANG);int curl=p.of(MS_TAILCURL);if(q.going==2||q.going==4){hang=m_min(hang,40);}f.tail.push(r);
+    for(int i=0;i<10;i+=1){int a=deg(hang-(hang+curl)*i*i/81);P3 z=p3(r.x+tl*cos_fine(a)/163840,r.y-tl*sin_fine(a)/163840,q.sway*i*i/81);z.y=m_max(z.y,p.of(MS_TAILT)/2+6);f.tail.push(z);r=z;}
+    return f;}
+export struct BeastMaker { Flesh f;BeastFrame b;BeastPlan p;
+    void on(int x0,int y0,int z0,int x1,int y1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){self.f.bar(0,self.b.body(x0,y0,z0),self.b.body(x1,y1,z1),wa,wb,ha,hb,melt,tag);}
+    void bar(int g,P3 a,P3 b,int wa,int wb,int ha,int hb,int melt,int tag){self.f.bar(g,a,b,wa,wb,ha,hb,melt,tag+g*100);}
+    int h(int v){return m_max(v*self.p.of(MS_HEAD)/1000,2);}
+    void skull(int a0,int u0,int z0,int a1,int u1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){self.f.bar(0,self.b.head(a0,u0,z0),self.b.head(a1,u1,z1),self.h(wa),self.h(wb),self.h(ha),self.h(hb),self.h(melt),tag);}
+    void pair(int a0,int u0,int z0,int a1,int u1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){for(int s=-1;s<2;s+=2){self.skull(a0,u0,z0*s,a1,u1,z1*s,wa,wb,ha,hb,melt,tag);}}
+    void cut(int a0,int u0,int z0,int a1,int u1,int z1,int wa,int wb,int ha,int hb,int melt){for(int s=-1;s<2;s+=2){self.f.hollow(self.b.head(a0,u0,z0*s),self.b.head(a1,u1,z1*s),self.h(wa),self.h(wb),self.h(ha),self.h(hb),self.h(melt));}}
+}
+P3 zoo_along_(P3 a,P3 b,int f,int fwd,int out_){int dx=b.x-a.x;int dy=b.y-a.y;int l=m_max(m_isqrt(dx*dx+dy*dy),1);return p3(a.x+dx*f/1000+dy*fwd/l,a.y+dy*f/1000-dx*fwd/l,a.z+(b.z-a.z)*f/1000+out_);}
+export Flesh beast_flesh(BeastFrame b,Roots root){BeastMaker m=new BeastMaker{f:flesh(root),b:b,p:b.p};zoo_torso_(m);for(int i=0;i<4;i+=1){if(i<2){zoo_arm_(m,b.legs[i],i);}else{zoo_thigh_(m,b.legs[i],i);}}zoo_nape_(m);zoo_skull_(m);zoo_brush_(m);return m.f;}
+void zoo_torso_(BeastMaker m){BeastPlan p=m.p;int fx=zoo_fore_x_(p);int hx=zoo_hind_x_(p);int hip=p.of(MS_HIP);int c=p.of(MS_CHEST);int w=p.of(MS_WAIST);int r=p.of(MS_RUMP);int cw=p.of(MS_CHESTW);int ww=p.of(MS_WAISTW);int rw=p.of(MS_RUMPW);int l=p.of(MS_LONG);int arch=p.of(MS_ARCH);int melt=c*24/100;
+    int y0=1000-c/2;int back=(1000+hip)/2+arch;
+    m.on(fx-c*12/100,y0+c*4/100,0,fx+l*18/100,y0+arch/3,0,cw*38/100,cw/2,c*42/100,c/2,melt,Z_TRUNK);
+    m.on(fx+l*18/100,y0+arch/3,0,fx+l*48/100,back-(c+w)/4,0,cw/2,(cw+ww)/4+cw*4/100,c/2,(c+w)/4,melt,Z_TRUNK);
+    m.on(fx+l*48/100,back-(c+w)/4,0,hx-l*22/100,(back+hip+arch/2)/2-w/2,0,(cw+ww)/4+cw*4/100,ww/2,(c+w)/4,w/2,melt,Z_TRUNK);
+    m.on(hx-l*22/100,(back+hip+arch/2)/2-w/2,0,hx+r*8/100,hip-r*50/100,0,ww/2,rw*42/100,w/2,r*48/100,melt,Z_TRUNK);
+    m.on(hx,hip-r*42/100,0,hx+r*28/100,hip-r*48/100,0,rw*40/100,rw*26/100,r*40/100,r*28/100,melt*7/10,Z_TRUNK);
+    // The ridge of the back, over the blades and along to the hips.
+    m.on(fx+c*6/100,1000-c*12/100,0,fx+l*34/100,back-c*12/100-arch*2/10,0,cw*17/100,cw*20/100,c*12/100,c*12/100,melt,Z_TRUNK);m.on(fx+l*34/100,back-c*12/100-arch*2/10,0,hx,hip-c*12/100,0,cw*20/100,rw*22/100,c*12/100,c*11/100,melt,Z_TRUNK);}
+void zoo_arm_(BeastMaker m,BeastLeg l,int i){BeastPlan p=m.p;int g=i+1;int side=1;if(i==1){side=-1;}int c=p.of(MS_CHEST);int fx=zoo_fore_x_(p);int a=p.of(MS_ARM);int s=p.of(MS_SHIN);
+    // the blade and the muscle over it, the point of the shoulder, the upper arm
+    P3 top=m.b.body(fx+c*14/100,1000-c*10/100,p.of(MS_CHESTW)*18/100*side);m.bar(0,top,zoo_along_(top,l.s,1000,0,-side*a*6/100),a*24/100,a*40/100,c*20/100,c*21/100,c*20/100,Z_LIMB);
+    m.bar(0,zoo_along_(l.s,l.e,0,0,0),zoo_along_(l.s,l.e,900,-a*6/100,0),a*46/100,a*42/100,c*21/100,a*62/100,c*16/100,Z_LIMB);
+    m.bar(g,zoo_along_(l.e,l.w,-40,-a*4/100,0),zoo_along_(l.e,l.w,480,a*3/100,0),a*46/100,a*36/100,a*60/100,(a+s)*29/100,a*22/100,Z_LIMB);
+    m.bar(g,zoo_along_(l.e,l.w,400,0,0),l.w,(a+s)*20/100,s*48/100,(a+s)*24/100,s*52/100,a*20/100,Z_SHIN);zoo_foot_(m,l,g,side,p.of(MS_PAW),p.of(MS_PAWLONG),s);}
+void zoo_thigh_(BeastMaker m,BeastLeg l,int i){BeastPlan p=m.p;int g=i+1;int side=1;if(i==3){side=-1;}int t=p.of(MS_THIGH);int s=p.of(MS_HINDSHIN);int hx=zoo_hind_x_(p);int r=p.of(MS_RUMP);
+    P3 top=m.b.body(hx-r*4/100,p.of(MS_HIP)-r*30/100,p.of(MS_RUMPW)*24/100*side);m.bar(0,top,zoo_along_(l.s,l.e,820,-t*7/100,0),t*30/100,t*25/100,t*62/100,t*38/100,t*26/100,Z_LIMB);
+    m.bar(0,zoo_along_(l.s,l.e,300,-t*24/100,0),zoo_along_(l.e,l.w,260,-t*10/100,0),t*24/100,t*17/100,t*44/100,t*24/100,t*24/100,Z_LIMB);
+    m.bar(g,zoo_along_(l.e,l.w,-30,0,0),zoo_along_(l.e,l.w,520,-t*3/100,0),t*24/100,(t+s*2)*13/100,t*31/100,(t+s*2)*16/100,t*18/100,Z_LIMB);m.bar(g,zoo_along_(l.e,l.w,440,0,0),zoo_along_(l.e,l.w,985,0,0),(t+s*2)*13/100,s*42/100,(t+s*2)*17/100,s*48/100,t*14/100,Z_SHIN);
+    // hock down to the foot
+    P3 ball=p3(l.t.x+zoo_sole_(p)*42/100,l.t.y+p.of(MS_PAW)*24/100,l.t.z);m.bar(g,l.w,ball,s*44/100,s*46/100,s*54/100,s*46/100,s*30/100,Z_SHIN);zoo_foot_(m,new BeastLeg{s:l.s,e:l.e,w:ball,t:l.t,fold:l.fold},g,side,p.of(MS_PAW)*94/100,zoo_sole_(p)*92/100,s);}
+// Feet by their kind: 0 a paw of four toes; 1 a cloven hoof; 2 a hand or a flat foot of five; 3 a digger's paw with long claws; 4 a pad with nails, as a hippopotamus has; 5 a webbed foot.
+void zoo_foot_(BeastMaker m,BeastLeg l,int g,int side,int wide,int long_,int s){int kind=m.p.of(MS_FOOT);P3 t=l.t;P3 w=l.w;int high=wide*24/100;int y=t.y;bool hangs=l.fold==2;P3 dir=p3(-16384,0,0);if(hangs){dir=p_unit(p3((t.x-w.x)*16,(t.y-w.y)*16,0));}
+    if(kind==1){for(int q=-1;q<2;q+=2){P3 a=p3(t.x+long_*42/100,y+long_*52/100,t.z+q*wide*15/100);P3 b=p3(t.x+long_*28/100,y+long_*20/100,t.z+q*wide*22/100);m.bar(g,w,a,s*30/100,wide*22/100,s*42/100,wide*28/100,s*30/100,Z_SHIN);m.bar(g,a,b,wide*22/100,wide*21/100,wide*28/100,wide*26/100,wide*14/100,Z_FOOT);m.bar(g,b,p3(t.x+long_*18/100,y+long_*12/100,b.z),wide*22/100,wide*23/100,long_*21/100,long_*13/100,wide*5/100,Z_CLAW);}return;}
+    P3 pad=p3(w.x+dir.x*long_/16384*28/100,m_max(w.y+dir.y*long_/16384*28/100,y+high),t.z);if(!hangs){pad=p3(t.x+long_*46/100,y+high,t.z);}
+    m.bar(g,w,pad,s*48/100,wide*38/100,s*50/100,high*105/100,s*26/100,Z_FOOT);int toes=4;if(kind==2||kind==3||kind==5){toes=5;}if(kind==4){toes=3;}
+    if(kind==2&&!hangs){m.bar(g,p3(t.x+long_*82/100,y+high*9/10,t.z),pad,wide*30/100,wide*38/100,high*9/10,high,wide*16/100,Z_FOOT);}
+    for(int k=0;k<toes;k+=1){int off=(k*2-toes+1)*1000/(toes*2-2);int out_=wide*40*off/100000;int reach=long_*(1000-m_abs(off)*m_abs(off)/1400)/1000;int thick=wide*(62-toes*8)/100;if(kind==4){thick=wide*19/100;}if(kind==2){thick=wide*12/100;}
+        P3 a=p3(pad.x-long_*4/100,pad.y,pad.z+out_*8/10);P3 b=p3(pad.x-reach*34/100,y+thick*8/10,pad.z+out_*12/10);if(hangs){b=p3(pad.x+dir.x*reach/16384*50/100,pad.y+dir.y*reach/16384*50/100,pad.z+out_);}
+        m.bar(g,a,b,thick*9/10,thick,high*8/10,thick*9/10,wide*10/100,Z_FOOT);
+        if(kind==3){m.bar(g,b,p3(b.x-long_*26/100,m_max(b.y-long_*10/100,y+3),b.z),thick*4/10,2,thick*5/10,2,3,Z_CLAW);}if(kind==0||kind==5){m.bar(g,p3(b.x-thick*5/10,b.y+thick*2/10,b.z),p3(b.x-thick*13/10,b.y-thick*2/10,b.z),thick*2/10,2,thick*28/100,2,2,Z_CLAW);}if(kind==4){m.bar(g,p3(b.x-thick*6/10,b.y,b.z),p3(b.x-thick*8/10,b.y-thick*2/10,b.z),thick*7/10,thick*7/10,thick*5/10,thick*4/10,3,Z_CLAW);}}}
+void zoo_nape_(BeastMaker m){BeastPlan p=m.p;BeastFrame b=m.b;int d0=p.of(MS_NECKD);int d1=p.of(MS_NECKTOP);int w0=p.of(MS_NECKW);int w1=p.of(MS_NECKTW);for(int i=0;i<5;i+=1){int a=i*1000/5;int e=(i+1)*1000/5;a=a*(2000-a)/1000;e=e*(2000-e)/1000;m.f.bar(0,b.neck[i],b.neck[i+1],(w0+(w1-w0)*a/1000)/2,(w0+(w1-w0)*e/1000)/2,(d0+(d1-d0)*a/1000)/2,(d0+(d1-d0)*e/1000)/2,d0*24/100,Z_NECK);}
+    int fx=zoo_fore_x_(p);int c=p.of(MS_CHEST);P3 crest=b.neck[3];crest.y+=d1*18/100;m.f.bar(0,b.body(fx+c*22/100,1000-c*14/100,0),crest,w0*26/100,w1*30/100,c*14/100,d1*30/100,d0*40/100,Z_NECK);P3 low=b.neck[2];low.y-=d1*14/100;m.f.bar(0,b.body(fx-c*10/100,1000-c*62/100,0),low,w0*38/100,w1*36/100,c*22/100,d1*32/100,d0*36/100,Z_NECK);}
+void zoo_brush_(BeastMaker m){BeastFrame b=m.b;BeastPlan p=m.p;int a=p.of(MS_TAILT);int e=p.of(MS_TAILTIP);if(p.of(MS_TAIL)<20){return;}for(int i=0;i<10;i+=1){int u=(a+(e-a)*i/10)/2;int v=(a+(e-a)*(i+1)/10)/2;int melt=a*20/100;if(i==0){melt=a*70/100;}m.f.bar(0,b.tail[i],b.tail[i+1],u,v,u,v,melt,Z_TAIL);}}
+void zoo_skull_(BeastMaker m){BeastPlan p=m.p;int h=m_max(p.of(MS_HEAD),1);int w=p.of(MS_HEADW)*500/h;int t=p.of(MS_HEADH)*500/h;int mw=p.of(MS_MUZZLEW)*500/h;int mt=p.of(MS_MUZZLEH)*500/h;int mz=p.of(MS_MUZZLE)*10;int brow=1000-mz;int jaw=m.b.q.jaw*mt/1000*9/10;
+    int ny=-t*24/100;                                                                   // the middle of the muzzle, below that of the braincase
+    int kind=p.of(MS_SPECIAL);if(kind==S_LION||kind==S_CAT){zoo_cat_face_(m,w,t,mw,mt,jaw);}else if(kind==S_APE||kind==S_ORANG||kind==S_MONKEY||kind==S_SIAMANG){zoo_ape_face_(m,w,t,mw,mt,jaw);}else{
+    m.skull(40,0,0,brow*62/100,t*4/100,0,w*80/100,w*88/100,t*84/100,t*90/100,t*50/100,Z_HEAD);                      // braincase
+    m.skull(brow*52/100,t*2/100,0,brow+mz*24/100,ny*7/10,0,w*82/100,mw*92/100,t*78/100,mt*96/100,t*60/100,Z_HEAD);              // the face, narrowing to the muzzle
+    m.skull(brow+mz*8/100,ny*8/10,0,1000-mt*70/100,ny,0,mw*86/100,mw*88/100,mt*84/100,mt*76/100,mt*40/100,Z_MUZZLE);
+    m.pair(brow*30/100,-t*40/100,w*44/100,brow*92/100,-t*46/100,w*50/100,w*34/100,w*26/100,t*46/100,t*30/100,t*50/100,Z_HEAD);           // the muscle of the jaw
+    m.pair(brow*70/100,-t*2/100,w*58/100,brow+mz*10/100,-t*16/100,w*48/100,w*22/100,w*16/100,t*20/100,t*16/100,t*30/100,Z_HEAD);        // the cheek bone
+    m.skull(brow*70/100,-t*62/100-jaw/2,0,1000-mt*110/100,ny-mt*74/100-jaw,0,w*44/100,mw*56/100,t*26/100,mt*30/100,mt*30/100,Z_JAW);          // the lower jaw
+    if(kind!=S_PLATYPUS){m.pair(1000-mt*140/100,ny-mt*26/100,mw*46/100,1000-mt*78/100,ny-mt*22/100,mw*40/100,mw*42/100,mw*44/100,mt*48/100,mt*50/100,mt*26/100,Z_MUZZLE);        // the lips, where the whiskers grow
+    m.skull(1000-mt*60/100,ny+mt*44/100,0,1000-mt*20/100,ny+mt*30/100,0,mw*40/100,mw*36/100,mt*28/100,mt*24/100,mt*12/100,Z_NOSE);m.cut(1000-mt*14/100,ny+mt*26/100,mw*20/100,1000+mt*20/100,ny+mt*20/100,mw*26/100,mw*10/100,mw*10/100,mt*12/100,mt*10/100,mt*4/100);
+    m.f.hollow(m.b.head(1000-mt*165/100,ny-mt*72/100-jaw/2,0),m.b.head(1000-mt*70/100,ny-mt*56/100-jaw/2,0),m.h(mw*110/100),m.h(mw*106/100),1+m.h(jaw/2),1+m.h(jaw/2),2);m.f.hollow(m.b.head(1000-mt*70/100,ny-mt*56/100-jaw/2,0),m.b.head(1000+mt*20/100,ny-mt*50/100-jaw/2,0),m.h(mw*106/100),m.h(mw*70/100),1+m.h(jaw/2),1+m.h(jaw/2),2);}}
+    int br=p.of(MS_BROW)*500/h;int ex=p.of(MS_EYEX)*10;int eu=p.of(MS_EYEUP)*10*t/500;int r=p.of(MS_EYE);int look=zoo_looks_(p);int ca=cos_fine(look);int sa=sin_fine(look);int inner=w*p.of(MS_EYEOUT)*13/1000;
+    zoo_special_(m,w,t,mw,mt,ny);List<int> all=m.f.near_to(m.b.head(ex,eu,0),p.of(MS_HEAD));
+    for(int q=-1;q<2;q+=2){ // where a line drawn in from outside, the way the eye looks, meets the face
+        int reach=900;P3 far=m.b.head(ex+reach*sa/16384,eu,(inner+reach*ca/16384)*q);P3 near=m.b.head(ex,eu,inner*q);P3 way=p_unit(p3((near.x-far.x)*16,(near.y-far.y)*16,(near.z-far.z)*16));int go=m.f.meet(all,far,way,m.h(reach)*12/10);int in_=go+r*88/100;P3 c=p3(far.x+way.x*in_/16384,far.y+way.y*in_/16384,far.z+way.z*in_/16384);m.b.eyes.push(c);}
+    for(int q=0;q<2;q+=1){P3 c=m.b.eyes[q];int z=q*2-1;P3 o=m.b.unhead(c);int u=r*1000/h;int ax=o.x+u*sa/16384;int az=o.z+z*u*ca/16384;
+        m.skull(o.x-u*80/100+u*30*sa/1638400,o.y+u*96/100,o.z+z*u*20/100,o.x+u*90/100+u*30*sa/1638400,o.y+u*90/100,o.z+z*u*8/100,u*70/100+br,u*60/100+br,u*46/100+br,u*40/100+br,u,Z_HEAD);          // the brow
+        m.skull(o.x-u*70/100,o.y-u*92/100,o.z+z*u*20/100,o.x+u*70/100,o.y-u*94/100,o.z+z*u*8/100,u*60/100,u*50/100,u*36/100,u*34/100,u*8/10,Z_HEAD);
+        m.f.hollow(c,m.b.head(ax+u*90*sa/1638400,o.y,az+z*u*90*ca/1638400),r*106/100,r*125/100,r*106/100,r*125/100,m_max(r*30/100,2));m.skull(o.x,o.y,o.z,o.x+u*8/100,o.y,o.z,u*112/100,u*112/100,u*112/100,u*112/100,u*20/100,Z_LID);
+        P3 f0=m.b.head(o.x+u*75*sa/1638400,o.y-u*20/100,o.z+z*u*75*ca/1638400);P3 f1=m.b.head(o.x+u*200*sa/1638400,o.y-u*20/100,o.z+z*u*200*ca/1638400);int gape=r*(60-m.b.q.lid*30/1000)/100;for(int e=-1;e<2;e+=1){int off=r*e*58/100*1000/h;int high=gape*(100-m_abs(e)*34)/100;m.f.hollow(p3(f0.x-off*cos_fine(m.b.face)/16384*h/1000,f0.y-off*sin_fine(m.b.face)/16384*h/1000-e*r*8/100,f0.z),p3(f1.x-off*cos_fine(m.b.face)/16384*h/1000,f1.y-off*sin_fine(m.b.face)/16384*h/1000-e*r*8/100,f1.z),high,high*15/10,high,high*15/10,m_max(r*14/100,2));}}
+    zoo_ears_(m,w,t);}
+// A cat: a round broad head, a short square muzzle with full whisker pads and a strong chin, and a wide flat bridge to the nose.
+void zoo_cat_face_(BeastMaker m,int w,int t,int mw,int mt,int jaw){m.skull(70,t*4/100,0,400,t*12/100,0,w*74/100,w*78/100,t*78/100,t*78/100,t*50/100,Z_HEAD);m.skull(380,0,0,640,-t*26/100,0,w*76/100,mw*92/100,t*76/100,mt*86/100,t*40/100,Z_HEAD);
+    m.skull(430,t*46/100,0,900,-t*4/100,0,w*36/100,mw*36/100,t*30/100,t*20/100,t*24/100,Z_HEAD);m.pair(250,-t*30/100,w*54/100,480,-t*42/100,w*52/100,w*34/100,w*30/100,t*48/100,t*42/100,t*40/100,Z_HEAD);
+    m.pair(760,-t*44/100,mw*44/100,905,-t*46/100,mw*36/100,mw*54/100,mw*48/100,mt*50/100,mt*44/100,t*14/100,Z_MUZZLE);m.skull(560,-t*82/100-jaw/2,0,850,-t*92/100-jaw,0,w*44/100,mw*50/100,t*22/100,t*22/100,t*20/100,Z_JAW);m.skull(860,-t*88/100-jaw,0,890,-t*90/100-jaw,0,mw*46/100,mw*42/100,t*20/100,t*18/100,t*12/100,Z_JAW);
+    m.skull(925,-t*8/100,0,965,-t*14/100,0,mw*42/100,mw*36/100,t*15/100,t*13/100,t*7/100,Z_NOSE);m.skull(975,-t*22/100,0,978,-t*28/100,0,mw*24/100,mw*10/100,t*8/100,t*7/100,t*3/100,Z_NOSE);
+    m.cut(975,-t*16/100,mw*28/100,1040,-t*18/100,mw*42/100,mw*12/100,mw*12/100,t*5/100,t*5/100,6);m.f.hollow(m.b.head(1010,-t*30/100,0),m.b.head(990,-t*58/100,0),2,2,m.h(28),m.h(28),3);
+    m.f.hollow(m.b.head(690,-t*82/100-jaw/2,0),m.b.head(830,-t*70/100-jaw/2,0),m.h(w),m.h(mw*110/100),1+m.h(jaw/2),2+m.h(jaw/2),3);m.f.hollow(m.b.head(830,-t*70/100-jaw/2,0),m.b.head(1020,-t*62/100-jaw/2,0),m.h(mw*110/100),m.h(mw),2+m.h(jaw/2),2+m.h(jaw/2),3);}
+// An ape: a ridge right across over deep eyes, a flat wide nose, and long lips.
+void zoo_ape_face_(BeastMaker m,int w,int t,int mw,int mt,int jaw){bool big=m.p.of(MS_SPECIAL)==S_APE;m.skull(90,t*10/100,0,400,t*16/100,0,w*76/100,w*74/100,t*76/100,t*72/100,t*40/100,Z_HEAD);int ridge=62;int tall=t*30/100;if(!big){ridge=34;tall=t*26/100;}
+    m.f.bar(0,m.b.head(560,tall,-w*50/100),m.b.head(560,tall,w*50/100),m.h(60),m.h(60),m.h(ridge),m.h(ridge),m.h(50),Z_LID);
+    m.skull(420,-t*20/100,0,660,-t*30/100,0,w*68/100,w*50/100,t*60/100,t*46/100,t*30/100,Z_LID);m.skull(620,-t*52/100,0,820,-t*62/100,0,mw*88/100,mw*80/100,mt*92/100,mt*74/100,t*30/100,Z_MUZZLE);m.pair(520,-t*8/100,w*50/100,600,-t*22/100,w*40/100,w*20/100,w*16/100,t*18/100,t*18/100,t*20/100,Z_LID);
+    m.skull(600,t*4/100,0,770,-t*22/100,0,34,50,46,50,40,Z_LID);if(big){m.pair(775,-t*28/100,54,800,-t*30/100,62,58,56,56,50,20,Z_NOSE);m.cut(815,-t*30/100,56,900,-t*31/100,70,28,30,24,24,8);}else{m.pair(765,-t*30/100,30,780,-t*32/100,34,34,32,34,30,16,Z_NOSE);m.cut(790,-t*32/100,28,860,-t*32/100,36,14,14,13,13,6);}
+    m.skull(520,-t*98/100-jaw/2,0,780,-t*106/100-jaw,0,w*46/100,mw*66/100,t*22/100,t*20/100,t*24/100,Z_JAW);m.pair(300,-t*50/100,w*46/100,480,-t*62/100,w*40/100,w*30/100,w*26/100,t*46/100,t*40/100,t*40/100,Z_HEAD);
+    m.f.hollow(m.b.head(660,-t*88/100-jaw/2,0),m.b.head(960,-t*78/100-jaw/2,0),m.h(mw*130/100),m.h(mw*90/100),2+m.h(jaw/2),2+m.h(jaw/2),4);}
+// How far forward of straight out to the side the eyes look.
+export int zoo_looks_(BeastPlan p){return deg(m_clamp(18+(60-p.of(MS_EYEOUT))*2,8,72));}
+// Where each ear grows: its root on the skull. The ear itself is a thin leaf, laid by coat.
+void zoo_ears_(BeastMaker m,int w,int t){BeastPlan p=m.p;if(p.of(MS_EAR)<8){return;}int up=deg(p.of(MS_EARUP));int at_=p.of(MS_EARBACK)*10;List<int> all=m.f.near_to(m.b.head(at_,0,0),p.of(MS_HEAD));for(int q=-1;q<2;q+=2){int c=cos_fine(up);int s=sin_fine(up);int reach=1000;P3 far=m.b.head(at_,t*10/100+reach*s/16384,(w*30/100+reach*c/16384)*q);P3 near=m.b.head(at_,t*10/100,w*30/100*q);P3 way=p_unit(p3((near.x-far.x)*16,(near.y-far.y)*16,(near.z-far.z)*16));int go=m.f.meet(all,far,way,m.h(reach)*12/10)+p.of(MS_EAR)*10/100;m.b.ears.push(p3(far.x+way.x*go/16384,far.y+way.y*go/16384,far.z+way.z*go/16384));}}

@@ -1,0 +1,8 @@
+// A picture of one bird, on a plain floor.
+//   aviary NUMBER GOING PHASE TURN VIEW WIDE        writes bird.png; GOING 0 standing, 1 walking, 2 flying; PHASE 0 to 99; TURN is not used; VIEW 0 side, 1 three-quarter, 2 head, 3 front
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> a=args(6,6,40);if(a.len()!=6){return 2;}List<string> names=birds_drawn();int n=number_(a[0],names.len()-1);int going=number_(a[1],2);int phase=number_(a[2],99);int view=number_(a[4],3);int wide=number_(a[5],1600);if(n<0||going<0||phase<0||view<0||wide<64){return 2;}
+    if(let dir=host_start_directory("write,create")){Roots root=roots();match(bird(names[n])){case Unhatched(why){println(why);return 1;}case Hatched(p){BirdPose q=perched();q.going=going;q.phase=phase*65536/100;BirdPortrait b=bird_drawn(p,q,9,root);Scene s=b.s;Field f=field(s,studio_day());int w=s.hi.x-s.lo.x;int h=s.hi.y;int r=m_max(m_max(w,h*4/3),(s.hi.z-s.lo.z)*9/10);P3 mid=p3((s.lo.x+s.hi.x)/2,h*48/100,0);Lens l=lens(p3(mid.x,h*55/100,r*26/10),mid,310,wide,wide*3/4);
+        if(view==1){l=lens(p3(mid.x-r*20/10,h*80/100,r*17/10),mid,300,wide,wide*3/4);}int k=p.of(BM_HEAD)+p.of(BM_BILL)/2;P3 e=p3(b.poll.x-p.of(BM_BILL)/3,b.poll.y,0);if(view==2){l=lens(p3(e.x-k*3,e.y+k*4/10,k*4),e,300,wide,wide*3/4);}if(view==3){l=lens(p3(mid.x-r*26/10,h*62/100,r*3/10),mid,300,wide,wide*3/4);}
+        println(names[n]+$": {s.tri.len()/3} triangles, {b.skin/3} of them skin; a thousand measures are {b.size} mm");if(!png_write(dir,"bird.png",f.take(l))){return 4;}}}}
+    return 0;}
