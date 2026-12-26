@@ -134,6 +134,8 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 
 **The keys.** No noise of keys, pads or springs is made here. Until 26 December 2026 holes opened and closed in jumps a thousandth of a second apart, and each slurred note began with a click of up to 30 dB over the hiss above 5,000 a second. Fingers now move smoothly between rows, and half of the note changes add nothing there. How loud a real clarinet's keys are at that distance was not found.
 
+**The tongue.** It presses the reed all but shut and takes the ring out of it. Until 26 December 2026 it was far too weak: with the tongue on the reed for good, a held note fell by 10 to 110 dB a second or went on. Now it falls by 200, 215, 225 and 290 dB a second on the written C4, G4, B4 and G5. Players' notes fall by 340, 400, 380 (C5) and 520 ([Li and others](https://www.phys.unsw.edu.au/jw/reprints/LiArticulationEcology.pdf), table III), and a blowing machine's C4 by about 200 ([the same group](https://www.phys.unsw.edu.au/jw/reprints/LiArticulationRobot.pdf)). So ours still rings on too long against players, most of all on high notes, where the pipe itself loses too little.
+
 **Like a real clarinet.** On the D of 587 Hz its first twelve tones are 3.5 dB from a real one's at middling loudness, on average; before the reed's opening was halved they were 7. One player, one note; the recording is only for comparison.
 
 **Not right yet**

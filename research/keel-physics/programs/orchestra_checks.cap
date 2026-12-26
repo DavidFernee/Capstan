@@ -16,6 +16,13 @@ int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=500;if(wo
     int e3=cents(pitch(blown(clarinet(),Q_ONE,0,40,500),143),qn(14683,100));t.that(q_abs(e3)<=30,$"its lowest note, the written E: {e3} cents off");
     Reeded r2=clarinet();r2.eases();int low2=cents(pitch(blown(r2,0,0,40,500),175),qn(17461,100));t.that(q_abs(low2-low)<=10,$"the same in the live setting, {low2}: within 10 cents of it");
     Reeded r3=clarinet();r3.sways=0;List<int> all=new List<int>(6,q_int(8));List<int> og=new List<int>();r3.fingers(q_int(8),all,0,0,0,0);r3.blows(q_int(4),qn(15,10),0);for(int i=0;i<60;i+=1){r3.run(og);}r3.blows(q_int(4),qn(15,10),Q_ONE);for(int i=0;i<400;i+=1){r3.run(og);}int open=cents(pitch(og,349),qn(34923,100));t.that(q_abs(open)<=35,$"every finger lifted, the open G: {open} cents off");
+    // The tongue touches the reed of that open G and stays there, the breath still on: the note must die.
+    r3.blows(q_int(4), qn(15, 10), 0);
+    og.clear();
+    for (int i = 0; i < 80; i += 1) { r3.run(og); }
+    int before = loud(og, 480, 960);
+    int after = loud(og, 2880, 960);
+    t.that(before > 5 * after / 2, $"the tongue stops a note: in 50 ms it falls to {100 * after / before} parts in 100 of its loudness");
     int high=cents(pitch(blown(clarinet(),Q_ONE,Q_ONE,45,500),440),q_int(440));t.that(q_abs(high)<=30,$"the lowest with the register key jumps a twelfth, to the written B: {high} cents off");
     List<int> soft=blown(clarinet(),Q_ONE,0,10,300);t.that(loud(soft,soft.len()-4800,4800)<loud(q,q.len()-4800,4800)/30,"blown at a kilopascal the reed does not speak");
     List<int> a=bowed(violin(),1,qn(3,10),qn(8,10),100);List<int> b=bowed(violin(),1,qn(3,10),qn(8,10),100);bool same=a.len()==b.len();for(int i=0;i<a.len()&&same;i+=1){same=a[i]==b[i];}t.that(same,"the same bow stroke twice is the same to the last bit");

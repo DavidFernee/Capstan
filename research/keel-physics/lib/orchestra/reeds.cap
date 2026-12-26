@@ -65,8 +65,11 @@ export struct Reeded { int rate;string bore;string spots;List<int> marks;int n;L
         List<int> kp=self.kp;int from=in_;for(int i=0;i<n-1;i+=1){int to=u[i];p[i]=p[i]+times(kp[i],from-to);from=to;}p[n-1]=p[n-1]+times(kp[n-1],from-end.flow);
         for(int h=0;h<m;h+=1){Hole o=self.holes[h];if(o.flow==0){continue;}int j=o.slice;int f=times(o.flow,o.part);p[j]=p[j]-times(kp[j],o.flow-f);p[j+1]=p[j+1]-times(kp[j+1],f);}}
     // The reed for one step, and what it lets through.
-    int reed(int rest){int p=self.mouth;int q=self.quick;int shut=rest-qn(36,1000);if(self.tongue<Q_ONE/2){self.bent+=(rest-qn(6,100)-self.bent)*self.airy/50;self.going=self.going-self.going*self.airy/10;}
-        int push=times(p-self.p[0],GIVES)-self.bent-times(qn(8,10),self.going);if(self.bent>shut){push-=30*(self.bent-shut)+2*self.going;}self.going+=times(q,push);self.bent+=times(q,self.going);
+    int reed(int rest){int p=self.mouth;int q=self.quick;int shut=rest-qn(36,1000);
+        int push=times(p-self.p[0],GIVES)-self.bent-times(qn(8,10),self.going);
+        // The tongue is soft: it presses the reed all but shut and takes the ring out of it.
+        if(self.tongue<Q_ONE/2){push+=3*(rest-qn(20,1000)-self.bent)-2*self.going;}
+        if(self.bent>shut){push-=30*(self.bent-shut)+2*self.going;}self.going+=times(q,push);self.bent+=times(q,self.going);
         int h=q_max(rest-self.bent,0);h=q_sqrt(times(h,h)+qn(108,100000));int k=times(h,WIDE);int d=p-self.p[0]+times(self.kp[0],self.u[0]);int kk=times(k,k);int k2=times(kk,self.kp[0]);int f=(q_sqrt(times(k2,k2)+4*times(kk,q_abs(d)))-k2)/2;if(d<0){f=-f;}
         // Breath through so narrow a slit breaks up, and hisses.
         int wild=2*self.chance.next()-Q_ONE;self.hush+=(wild-self.hush)*35*self.airy/(80+20*self.airy);self.hush2+=(self.hush-self.hush2)*self.airy/50;

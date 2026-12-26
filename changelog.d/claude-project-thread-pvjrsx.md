@@ -16,3 +16,4 @@
 - Research prototype: a stopped string on Keel's violin now dies as quickly as a real one does under a fingertip, and the listener sits nearer, so that one note no longer blurs the next.
 - Research prototype: Keel works out a grand piano and an upright from their hammers, strings, dampers and board: loudness and tone follow the key's speed, with a sustain pedal, half pedalling and both kinds of left pedal.
 - Research prototype: `lib/apart.cap` lets any Keel game keep people, bats, balls and posts from going through each other, however fast they move, and says what had to be put right.
+- Research prototype: the tongue on Keel's clarinet now stops a note, as a player's does; before, the reed went on sounding under it.
