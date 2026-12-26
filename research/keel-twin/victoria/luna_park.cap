@@ -1,0 +1,92 @@
+// Luna Park, St Kilda: the face and towers by T. H. Eslick and the Scenic Railway by L. A. Thompson's company, as they opened in December 1912. Victorian Heritage Register H0938, places/1102 and places/66627.
+//
+// Published: a face with rays over it, joined by them to a pointed horseshoe arch between two towers; tall keyhole panels in the towers with a pattern of stars and dots, open pavilions of horseshoe
+// arches on top, and large square onion domes; red, yellow, light and dark blue, white picked out, the face flesh; strings of small globes. The railway: all timber but the rails, nearly a mile, 967 m, in a
+// double circuit about the park, 16 m at its highest, 60 km/h at its fastest, a cable lift whose top is over the entrance, tunnels and large drops on the first lap and bunny hills on the second,
+// trains of two cars with the brakeman between them, five benches each, dragons on the front cars.
+// SUPPOSED, because no size of the face or towers was found published: every size of them; the features of the face, which are drawn afresh and copy no photograph; the plan of the park, but that it has
+// corners at the bay and narrows; every height of the railway but its highest; where the two laps change places.
+// MISSING: the tunnels, the side entrance of the 1930s, the carousel, every other ride and building, the park's name, the people. The left tower leans in life, by one account; here both stand up.
+// Axes: the front looks to -z, which in life is west-south-west, over the bay; +x is on the left of somebody walking in. mm.
+export const int LUNA_LONG=967000;export const int LUNA_HIGH=16000;export const int LUNA_FAST=16667;               // 60 km/h in mm/s
+const int LP_FLESH=0xE8B08C;const int LP_RED=0xC02A28;const int LP_YELLOW=0xF0BE2C;const int LP_BLUE=0x1F4E9A;const int LP_SKY=0x6FB4DC;const int LP_WHITE=0xF4F0E4;const int LP_DARK=0x2A2018;
+const int LP_HALF=5600;const int LP_MID=4600;const int LP_ARCH=7100;const int LP_BAND=1500;const int LP_TOWER=11600;const int LP_T=2700;const int LP_BODY=13200;
+// The heights of the railway: metres along the line, centimetres up.
+export Scenic luna_railway(){return scenic(nums("625 70 -625 70 -403 1593 222 1694"),17000,43000,nums("0 260 22 260 76 170 126 1600 182 1520 222 170 258 1060 286 460 317 960 345 260 375 860 410 200 446 740 485 220 531 670 562 220 589 590 616 220 644 550 668 190 692 490 714 190 738 450 760 190 790 400 818 180 848 360 870 170 892 300 913 180 946 260"),76,126);}
+// A soft mound: 1024 in the middle, nought at its rim.
+int lp_mound(int x,int y,int cx,int cy,int rx,int ry){int u=(x-cx)*1024/rx;int v=(y-cy)*1024/ry;int q=u*u+v*v;if(q>=1048576){return 0;}int k=1024-q/1024;return k*k/1024;}
+List<P3> lp_lip(){List<P3> l=new List<P3>();List<int> p=nums("-2500 0 -2850 900 -3120 1900 -3330 2900 -3480 3700 -3560 4350 -3420 4560 -3050 4450 -2500 4230 -1800 4040 -900 3920 0 3880 900 3920 1800 4040 2500 4230 3050 4450 3420 4560 3560 4350 3480 3700 3330 2900 3120 1900 2850 900 2500 0");for(int i=0;i<p.len();i+=2){l.push(p3(p[i],p[i+1],0));}return l;}
+// How far from the edge of the mouth; less than nought inside it.
+int lp_edge(List<P3> l,int x,int y){int best=99999999999;bool in_=false;for(int i=0;i+1<l.len();i+=1){P3 a=l[i];P3 b=l[i+1];int dx=b.x-a.x;int dy=b.y-a.y;int t=m_clamp(((x-a.x)*dx+(y-a.y)*dy)*1024/(dx*dx+dy*dy),0,1024);int ex=x-a.x-dx*t/1024;int ey=y-a.y-dy*t/1024;best=m_min(best,ex*ex+ey*ey);if((a.y>y)!=(b.y>y)){if(x<a.x+dx*(y-a.y)/dy){in_=!in_;}}}int d=m_isqrt(best);if(in_){return -d;}return d;}
+// How far the skin stands out of the wall at a place on the face.
+int lp_skin(List<P3> lip,int x,int y){
+    int ry=5900;if(y<LP_MID){ry=9800;}int u=x*1024/LP_HALF;int v=(y-LP_MID)*1024/ry;int q=m_max(1048576-u*u-v*v,0);int d=2500*m_isqrt(q)/1024;int a=m_abs(x);
+    d+=1500*lp_mound(x,y,0,6150,900,1000)/1024+650*lp_mound(x,y,0,7300,560,1500)/1024+560*lp_mound(a,y,700,5950,620,560)/1024;                              // the nose, its bridge and its wings
+    d-=420*lp_mound(a,y,420,5560,260,200)/1024;d+=1150*lp_mound(a,y,3350,5700,1750,1450)/1024;                                                             // nostrils; cheeks pushed up by the grin
+    d-=620*lp_mound(a,y,1950,7750,1350,1050)/1024;d+=720*lp_mound(a,y,1950,7700,1080,760)/1024;                                                            // sockets, and the eyes in them
+    int arch=8950-(a-2000)*(a-2000)/4200+m_max(2000-a,0)/5;d+=520*lp_mound(a,y,2000,arch,1700,430)/1024;d+=260*lp_mound(x,y,0,9500,2600,900)/1024;                          // brows and forehead
+    int crease=2100+(6100-y)*62/100;if(y>4600&&y<6100){d-=330*lp_mound(a,y,crease,y,360,1000)/1024*m_min(6100-y,500)/500;}                                 // from the nose to the corners of the mouth
+    int e=lp_edge(lip,x,y);if(e>=0&&e<620){d+=430*(620-e)*(e+260)/200000;}else if(e<0){d+=300;}
+    return d;}
+int lp_colour(List<P3> lip,int x,int y){int a=m_abs(x);int e=lp_edge(lip,x,y);if(e<430){return LP_RED;}
+    int u=(a-1950)*1024/900;int v=(y-7700)*1024/600;int q=u*u+v*v;if(q<1048576){int dx=a-1950+0;int dy=y-7760;int r=m_isqrt(dx*dx+dy*dy);if(m_abs(a-1830)<70&&m_abs(y-7900)<70){return 0xFFFFFF;}if(r<190){return LP_DARK;}if(r<430){return 0x3F86C4;}if(q>880000){return LP_DARK;}return 0xFAF8F0;}
+    if(q<1750000&&y>7700){return LP_SKY;}int arch=8950-(a-2000)*(a-2000)/4200+m_max(2000-a,0)/5;if(m_abs(y-arch)<190-m_abs(a-2000)/12&&m_abs(a-2000)<1450){return 0x5A3420;}
+    int k=lp_mound(a,y,3500,5650,1250,1050);if(k>60){int t=m_min(k,700)/20*20;int r=232-t*16/700;int g=176-t*66/700;int b=140-t*36/700;return r*65536+g*256+b;}return LP_FLESH;}
+bool lp_soft(int rgb){return rgb!=LP_RED&&rgb!=LP_DARK&&rgb!=LP_SKY&&rgb!=0xFAF8F0&&rgb!=0x5A3420&&rgb!=0x3F86C4&&rgb!=0xFFFFFF;}                      // skin, whatever its blush
+P3 lp_within(List<P3> l,int o,int i,int j){return p_mix(p_mix(l[o],l[o+1],i,5),p_mix(l[o+3],l[o+2],i,5),j,5);}
+// Rows and columns crowd towards the outline, where the skin turns away. Where the paint changes within a patch the patch is cut in twenty-five, so that a line of paint is sharp.
+void lp_face(Soup s){
+    List<P3> lip=lp_lip();int w=62;int low=50;int hi=low+66;int row_=w*2+1;List<P3> d=new List<P3>();List<int> c=new List<int>();
+    for(int j=0;j<=hi;j+=1){int y=LP_MID*j/low;int q=9800;if(j>low){y=LP_MID+5900*m_sin((j-low)*1024/(hi-low))/16384;q=5900;}int v=(y-LP_MID)*16384/q;int half=LP_HALF*m_isqrt(m_max(268435456-v*v,0))/16384;for(int i=-w;i<=w;i+=1){int x=half*m_sin(i*1024/w)/16384;d.push(p3(x,y,-lp_skin(lip,x,y)));c.push(lp_colour(lip,x,y));}}
+    int g=group(s);List<P3> fine=new List<P3>();
+    for(int j=0;j<hi;j+=1){for(int i=0;i<w*2;i+=1){int o=j*row_+i;P3 a=d[o];P3 b=d[o+1];P3 e=d[o+1+row_];P3 f=d[o+row_];if(lp_edge(lip,(a.x+e.x)/2,(a.y+e.y)/2)<-90){continue;}
+        bool one=c[o]==c[o+1]&&c[o]==c[o+row_]&&c[o]==c[o+1+row_];bool skin_=lp_soft(c[o])&&lp_soft(c[o+1])&&lp_soft(c[o+row_])&&lp_soft(c[o+row_+1]);if(one||skin_){quad(s,g,PAINT,c[o],b,a,f,e,0,0,9,9);}else{fine.push(a);fine.push(b);fine.push(e);fine.push(f);}}}
+    int cut=group(s);for(int o=0;o<fine.len();o+=4){if(o%1600==0){cut=group(s);}for(int i=0;i<5;i+=1){for(int j=0;j<5;j+=1){P3 a=lp_within(fine,o,i,j);P3 b=lp_within(fine,o,i+1,j);P3 e=lp_within(fine,o,i+1,j+1);P3 f=lp_within(fine,o,i,j+1);if(lp_edge(lip,(a.x+e.x)/2,(a.y+e.y)/2)<-90){continue;}quad(s,cut,PAINT,lp_colour(lip,(a.x+e.x)/2,(a.y+e.y)/2),b,a,f,e,0,0,9,9);}}}
+    for(int j=0;j<hi;j+=1){for(int e=0;e<2;e+=1){P3 a=d[j*row_+e*w*2];P3 b=d[(j+1)*row_+e*w*2];quad(s,0,PAINT,LP_FLESH,a,b,p3(b.x,b.y,120),p3(a.x,a.y,120),0,0,9,9);}}
+    // The edge of the lips, rolled in; teeth above; the way in, red at first and then dark, with a ceiling.
+    for(int i=0;i+1<lip.len();i+=1){P3 a=lip[i];P3 b=lip[i+1];int za=-m_max(lp_skin(lip,a.x,a.y+0),300);int zb=-m_max(lp_skin(lip,b.x,b.y),300);tube(s,PAINT,LP_RED,p3(a.x,a.y,za),p3(b.x,b.y,zb),150,150,12,true);quad(s,0,PAINT,0x8E2222,p3(a.x,a.y,za),p3(b.x,b.y,zb),p3(b.x,b.y,2600),p3(a.x,a.y,2600),0,0,9,9);}
+    for(int i=-6;i<6;i+=1){int x0=i*470+18;int x1=x0+434;int m=(x0+x1)/2;int top=3960+m_abs(m)*m_abs(m)/11500;int z=-m_max(lp_skin(lip,m,top+100),600)+330;int foot=top-1080+m_abs(m)/7;for(int k=0;k<3;k+=1){int in_=k*(k+1)*26;block_of(s,PAINT,0xFBF8EE,x0+in_,foot-k*60+60,z-40+k*26,x1-in_,top+60,z+130);}}
+    tube(s,PAINT,LP_WHITE,p3(0,9,0),p3(0,10,0),1,1,4,false);}
+// The curve of the great arch: round out from its springing and in again to a point.
+P3 lp_bow(int r,int i,int n,int z){int x=0;int y=0;int low=n/4;if(i<=low){int t=(low-i)*420/low;x=r*m_cos(t)/16384;y=-r*m_sin(t)/16384;}else{int t=(i-low)*1024/(n-low);int big=r*135/100;int far=big-r;int up=m_isqrt(big*big-far*far);y=up*m_sin(t)/16384;x=m_isqrt(m_max(big*big-y*y,0))-far;if(i==n){x=0;}}return p3(x,LP_MID+1300+y,z);}
+void lp_globe(Soup s,P3 p){turned(s,PAINT,0xFFF6D8,p,nums("0 -45 40 -20 40 20 0 45"),6,true);}
+void lp_star(Soup s,int rgb,P3 o,int r,int out_){P3 m=p3(o.x,o.y,o.z-out_);for(int i=0;i<10;i+=1){int a=1024+i*4096/10;int b=a+4096/10;int ra=r;int rb=r*42/100;if(i%2==1){ra=rb;rb=r;}P3 p=p3(o.x+ra*m_cos(a)/16384,o.y+ra*m_sin(a)/16384,o.z);P3 q=p3(o.x+rb*m_cos(b)/16384,o.y+rb*m_sin(b)/16384,o.z);tri(s,0,PAINT,rgb,m,0,0,p,0,0,q,0,0);}}
+void lp_arch(Soup s){
+    int n=30;for(int e=-1;e<=1;e+=2){for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){int r0=LP_ARCH+k*LP_BAND/3;int r1=r0+LP_BAND/3;int rgb=LP_YELLOW;if(k==1){rgb=LP_BLUE;}int z=-900-(k%2)*-120;P3 a=lp_bow(r0,i,n,z);P3 b=lp_bow(r0,i+1,n,z);P3 c=lp_bow(r1,i+1,n,z);P3 d=lp_bow(r1,i,n,z);a.x=a.x*e;b.x=b.x*e;c.x=c.x*e;d.x=d.x*e;quad(s,0,PAINT,rgb,a,b,c,d,0,0,9,9);
+            for(int j=0;j<2;j+=1){P3 u=a;P3 v=b;if(j==1){u=d;v=c;}quad(s,0,PAINT,rgb,u,v,p3(v.x,v.y,600),p3(u.x,u.y,600),0,0,9,9);if(k!=1){tube(s,PAINT,LP_WHITE,u,v,55,55,6,false);}}
+            if(k==1){P3 m=p_mix(p_mix(a,b,1,2),p_mix(c,d,1,2),1,2);if(i%2==0){lp_star(s,LP_YELLOW,p_add(m,0,0,-10),190,60);}else{ball(s,PAINT,LP_WHITE,m,80,80,40);}}else{P3 m=p_mix(a,c,1,2);lp_globe(s,p_add(m,0,0,-60));lp_globe(s,p_add(p_mix(b,d,1,2),0,0,-60));}}}}
+    for(int e=-1;e<=1;e+=2){int x0=m_min(e*5480,e*(LP_TOWER-LP_T));int x1=m_max(e*5480,e*(LP_TOWER-LP_T));block_of(s,PAINT,LP_YELLOW,x0,0,-1150,x1,2500,600);block_of(s,PAINT,LP_RED,x0-60,2300,-1230,x1,2620,600);block_of(s,PAINT,LP_BLUE,x0-60,0,-1230,x1,500,600);for(int k=0;k<6;k+=1){lp_globe(s,p3(x0+(x1-x0)*(k*2+1)/12,2460,-1290));}}
+    // The sky behind the head: dark blue, and the rays, red and yellow by turns, each a ridge.
+    for(int e=-1;e<=1;e+=2){for(int i=0;i<n;i+=1){P3 a=lp_bow(LP_ARCH,i,n,100);P3 b=lp_bow(LP_ARCH,i+1,n,100);tri(s,0,PAINT,LP_BLUE,p3(a.x*e,a.y,100),0,0,p3(b.x*e,b.y,100),0,0,p3(0,8200,100),0,0);}P3 a=lp_bow(LP_ARCH,0,n,100);quad(s,0,PAINT,LP_BLUE,p3(e*a.x,a.y,100),p3(0,8200,100),p3(e*3500,3000,100),p3(e*a.x,0,100),0,0,9,9);quad(s,0,PAINT,LP_BLUE,p3(e*3700,0,100),p3(e*LP_ARCH,0,100),p3(e*LP_ARCH,a.y,100),p3(e*3700,a.y,100),0,0,9,9);P3 z=lp_bow(LP_ARCH,n,n,100);tri(s,0,PAINT,LP_BLUE,p3(0,8200,100),0,0,z,0,0,p3(0,z.y,100),0,0);}
+    int rays=19;for(int i=0;i<rays;i+=1){int t=40+i*(2048-80)/(rays-1);int rgb=LP_YELLOW;if(i%2==1){rgb=LP_RED;}int half=56;int r0=4300;int r1=6300;if(i%2==0){r1=6750;}int up=94*(1024-m_abs(t-1024))/1024;r1+=up*13;P3 o=p3(0,LP_MID+900,0);P3 tip=p3(o.x+r1*m_cos(t)/16384,o.y+r1*m_sin(t)/16384,-120);P3 ridge=p3(o.x+r0*m_cos(t)/16384,o.y+r0*m_sin(t)/16384,-760);P3 p=p3(o.x+r0*m_cos(t-half)/16384,o.y+r0*m_sin(t-half)/16384,-60);P3 q=p3(o.x+r0*m_cos(t+half)/16384,o.y+r0*m_sin(t+half)/16384,-60);tri(s,0,PAINT,rgb,ridge,0,0,p,0,0,tip,0,0);tri(s,0,PAINT,shade_by(rgb,88),ridge,0,0,tip,0,0,q,0,0);lp_globe(s,p_add(tip,0,0,-90));}}
+void lp_tower(Soup s,int cx){
+    int h=LP_T;int x0=cx-h;int x1=cx+h;int z0=-1600;int z1=z0+h*2;
+    for(int i=0;i<4;i+=1){Side f=of_box(i,x0,z0,x1,z1,0);List<Gap> g=no_gaps();if(i!=2){Gap k=gap(0,2500,1500,8600,HORSESHOE,BLIND);k.deep=260;g.push(k);}f.wall(s,PAINT,LP_YELLOW,LP_BODY,g);
+        f.slab(s,PAINT,LP_BLUE,-h,h,0,1100,0,120);f.slab(s,PAINT,LP_RED,-h-60,h+60,1100,1280,0,170);
+        if(i!=2){// The keyhole: a blue ground, stars and dots by turns, a white rim, globes round it.
+            f.sheet(s,PAINT,LP_SKY,-1230,1230,1500,8600,-240);for(int y=0;y<11;y+=1){for(int x=-1;x<=1;x+=1){if(y==10&&x!=0){continue;}P3 p=f.at_(x*780,2050+y*690,-238);if((x+y)%2==0){for(int j=0;j<10;j+=1){int a=1024+j*4096/10;int b=a+4096/10;int ra=235;int rb=100;if(j%2==1){ra=100;rb=235;}tri(s,0,PAINT,LP_WHITE,f.at_(x*780,2050+y*690,-190),0,0,f.at_(x*780+ra*m_cos(a)/16384,2050+y*690+ra*m_sin(a)/16384,-236),0,0,f.at_(x*780+rb*m_cos(b)/16384,2050+y*690+rb*m_sin(b)/16384,-236),0,0);}}else{ball(s,PAINT,LP_RED,p,95,95,95);}}}
+            for(int k=0;k<24;k+=1){int a=k*4096/24;int b=(k+1)*4096/24;tri(s,0,PAINT,LP_SKY,f.at_(0,9335,-239),0,0,f.at_(1420*m_cos(a)/16384,9335+1420*m_sin(a)/16384,-239),0,0,f.at_(1420*m_cos(b)/16384,9335+1420*m_sin(b)/16384,-239),0,0);}for(int k=0;k<5;k+=1){int a=k*2048/4;ball(s,PAINT,LP_WHITE,f.at_(980*m_cos(a)/16384,9400+980*m_sin(a)/16384,-238),90,90,90);}
+            List<int> o=gap_outline(gap(0,2500,1500,8600,HORSESHOE,BLIND));for(int k=0;k+3<o.len();k+=2){for(int e=-1;e<=1;e+=2){P3 a=f.at_(e*(o[k+1]+90),o[k],40);P3 b=f.at_(e*(o[k+3]+90),o[k+2],40);tube(s,PAINT,LP_WHITE,a,b,110,110,8,true);int c=m_max(m_len(p_sub(b,a))/420,1);for(int j=0;j<c;j+=1){P3 p=p_mix(a,b,j,c);lp_globe(s,p_add(p,f.n.x*150/16384,0,f.n.z*150/16384));}}}}
+        // Bands at the top: red, a row of white teeth, blue, and the ledge the pavilion stands on.
+        f.slab(s,PAINT,LP_RED,-h,h,11300,11800,0,110);f.slab(s,PAINT,LP_BLUE,-h,h,11800,12700,0,70);for(int k=0;k<9;k+=1){int m=(k*2-8)*h/9;tri(s,0,PAINT,LP_WHITE,f.at_(m-230,11850,90),0,0,f.at_(m+230,11850,90),0,0,f.at_(m,12600,90),0,0);lp_globe(s,f.at_(m,12780,130));}f.slab(s,PAINT,LP_YELLOW,-h-260,h+260,12850,LP_BODY,-300,260);for(int e=-1;e<=1;e+=2){f.slab(s,PAINT,LP_RED,e*(h-190)-190,e*(h-190)+190,1280,11300,0,90);}
+        // The pavilion: three horseshoe arches a side on a low rail.
+        Side p=of_box(i,x0+350,z0+350,x1-350,z1-350,LP_BODY);List<Gap> a=row(3,1450,900,700,2150,HORSESHOE,EMPTY);for(int k=0;k<3;k+=1){a[k].deep=260;}p.lined(s,PAINT,LP_WHITE,3500,a,260,PAINT,LP_SKY,0);p.slab(s,PAINT,LP_BLUE,-h+350,h-350,600,700,0,70);p.slab(s,PAINT,LP_RED,-h+350,h-350,3080,3260,0,60);p.slab(s,PAINT,LP_YELLOW,-h-80,h+80,3500,3800,-600,430);for(int k=0;k<10;k+=1){lp_globe(s,p.at_((k*2-9)*h/10,3650,480));}}
+    block_of(s,PAINT,0xCFC6B0,x0+100,LP_BODY-200,z0+100,x1-100,LP_BODY,z1-100);P3 c=p3(cx,LP_BODY+3800,(z0+z1)/2);
+    // The dome: an onion on a square plan, its ribs picked out, a crescent over it.
+    List<int> d=nums("2300 0 2560 350 2760 800 2820 1300 2700 1850 2360 2450 1850 3000 1280 3500 780 3950 440 4400 240 4900 110 5500 0 5900");turned(s,PAINT,LP_RED,c,d,4,false);
+    for(int k=0;k<4;k+=1){int ax=1;int az=1;if(k%2==1){ax=-1;}if(k>1){az=-1;}for(int i=0;i+3<d.len();i+=2){P3 a=p_add(c,ax*d[i],d[i+1],az*d[i]);P3 b=p_add(c,ax*d[i+2],d[i+3],az*d[i+2]);tube(s,PAINT,LP_YELLOW,a,b,75,75,8,true);lp_globe(s,p_add(a,ax*80,0,az*80));}}
+    for(int i=0;i<4;i+=1){Side f=of_box(i,x0,z0,x1,z1,LP_BODY+3800);for(int j=1;j<8;j+=1){int w=d[j*2];int y=d[j*2+1];if(w<700){break;}int k=1+w/900;for(int q=-k;q<=k;q+=1){ball(s,PAINT,LP_YELLOW,f.at_(q*w*8/10/m_max(k,1),y,w-h),70,70,70);}}}
+    P3 m=p_add(c,0,6500,0);tube(s,METAL,0xD8A83C,p_add(c,0,5700,0),p_add(m,0,-420,0),45,45,8,true);for(int i=0;i<12;i+=1){int a=1024+260+i*(4096-520)/12;int b=1024+260+(i+1)*(4096-520)/12;tube(s,METAL,0xD8A83C,p_add(m,430*m_cos(a)/16384,430*m_sin(a)/16384,0),p_add(m,430*m_cos(b)/16384,430*m_sin(b)/16384,0),20+m_min(i,12-i)*13,20+m_min(i+1,11-i)*13,8,true);}}
+// The low walls either side, with a wavy top, and booths in them.
+void lp_wall(Soup s,int from,int to){int a=m_min(from,to);int b=m_max(from,to);Side f=side(p3(b,0,-200),p3(a,0,-200),0);int l=f.long_;int n=l/4200;List<Gap> g=row(n,l/n,2100,300,2300,HORSESHOE,BLIND);for(int i=0;i<n;i+=1){g[i].trim=0;}f.lined(s,PAINT,LP_SKY,4000,g,300,PAINT,LP_WHITE,0);f.slab(s,PAINT,LP_BLUE,-l/2,l-l/2,0,300,0,60);f.slab(s,PAINT,LP_RED,-l/2,l-l/2,3700,4000,-340,120);
+    for(int i=0;i<n;i+=1){int m=(i*2-n+1)*l/(n*2);for(int k=0;k<3;k+=1){f.slab(s,PAINT,LP_YELLOW,m-1500+k*330,m+1500-k*330,4000+k*360,4360+k*360,-300,40);}P3 o=f.at_(m,2700,-100);lp_star(s,LP_YELLOW,p3(o.x,o.y,o.z),420,60);f.slab(s,PAINT,LP_WHITE,m+l/(n*2)-170,m+l/(n*2)+170,0,4700,-320,150);ball(s,PAINT,LP_YELLOW,f.at_(m+l/(n*2),4950,-80),260,260,260);for(int k=0;k<6;k+=1){lp_globe(s,f.at_(m-l/(n*2)+k*l/(n*6),3850,190));}}}
+// train, part: where the middle of the front car is, in steps along the line and mm past one.
+export Made luna_park(int train,int part){
+    Made m=new_made();Soup s=m.s;lp_face(s);lp_arch(s);lp_tower(s,LP_TOWER);lp_tower(s,-LP_TOWER);lp_wall(s,LP_TOWER+LP_T,56000);lp_wall(s,-LP_TOWER-LP_T,-56000);
+    Scenic r=luna_railway();r.build(s,3600,0xEDEAE0);r.car(s,train%r.steps(),part,LP_RED,true);r.car(s,(train+r.steps()-17)%r.steps(),part,LP_RED,false);
+    // The brakeman's stand between the cars, the station with its roof, and the ground.
+    Carriage_ c=r.stand((train+r.steps()-8)%r.steps(),part);c.box(s,PAINT,LP_YELLOW,-250,250,-300,300,300,420);
+    // The platform, along the stretch before the first curve, level with the cars' floors.
+    for(int i=8;i<80;i+=4){P3 p=r.beside(i,-1400,380);P3 q=r.beside(i+4,-1400,380);P3 u=r.beside(i,-4600,380);P3 v=r.beside(i+4,-4600,380);quad(s,0,JOINERY,0x9A7A54,p,q,v,u,0,0,9,9);quad(s,0,PAINT,LP_BLUE,p,q,p3(q.x,0,q.z),p3(p.x,0,p.z),0,0,9,9);quad(s,0,PAINT,LP_BLUE,u,v,p3(v.x,0,v.z),p3(u.x,0,u.z),0,0,9,9);P3 w=r.beside(i,-5400,4400);P3 x=r.beside(i+4,-5400,4400);P3 y=r.beside(i,2000,4900);P3 z=r.beside(i+4,2000,4900);quad(s,0,PAINT,LP_RED,w,x,z,y,0,0,9,9);quad(s,0,PAINT,LP_WHITE,p_add(w,0,-120,0),p_add(x,0,-120,0),p_add(z,0,-120,0),p_add(y,0,-120,0),0,0,9,9);if(i%16==8){tube(s,PAINT,LP_YELLOW,p3(u.x,0,u.z),p3(u.x,r.at[i].y+4500,u.z),90,90,8,false);}}
+    block_of(s,FLOATED,0x9A968C,-70000,-300,-9000,70000,60,185000);block_of(s,FLOATED,0x55555A,-90000,-300,-24000,90000,40,-9000);block_of(s,SAWN_GRANITE,0x7A7C80,-90000,-300,-9200,90000,150,-9000);
+    m.rooms.push(p3(0,60,1200));m.rooms.push(p3(0,60,16000));return m;}
