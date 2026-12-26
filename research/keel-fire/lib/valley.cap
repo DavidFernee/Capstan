@@ -1,0 +1,12 @@
+// Keel fire: valley. An invented valley to burn, 4 km across: forest on the ridge in the north-west, grassy woodland on its foot, paddocks and
+// long grass on the flat, heath in the east, a creek with green banks, a dam and a road. No real place.
+int wave(int x,int z,int a,int b,int c){return q_sin((x*a+z*b+c)*Q_ONE/1000)>>18;}                  // -1024 to 1024
+export Country valley(){Country c=country(200,20);for(int z=0;z<200;z+=1){for(int x=0;x<200;x+=1){int i=c.at(x,z);
+        int up=170-x-z*3/5;int h=q_max(0,up)*18+(wave(x,z,71,-43,300)+wave(x,z,-29,83,1900)+wave(x,z,131,97,700)/2)*(q_clamp(up+90,20,200))/400;c.ground[i]=600+h+z/2;
+        int rough=wave(x,z,173,-211,0)+wave(x,z,311,137,900)+wave(x,z,-97,263,400);int k=1;
+        if(up+rough/110>38){k=4;if(up+rough/110>105&&x<60){k=5;}}else{if(up+rough/110>4){k=3;}else{int px=(x+z/9)/27;int pz=(z-x/11)/23;int which=(px*5+pz*3)%4;if(which==1||which==2){k=2;}if(x+rough/90>158&&z<128){k=6;}}}
+        int creek=z-(150-x/3+wave(x,z,60,0,0)*9/1024+wave(x,z,23,0,1500)*14/1024);if(creek*creek<=9){k=7;}if(creek==0){k=BARE;}
+        int dx=x-128;int dz=z-150;if(dx*dx+dz*dz*2<50){k=BARE;}
+        int road=x-(112+wave(0,z,0,31,0)*8/1024);if(road==0){k=BARE;}
+        c.cover[i]=k;}}
+    c.load();return c;}

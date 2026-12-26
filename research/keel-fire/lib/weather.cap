@@ -1,0 +1,40 @@
+// Keel fire: weather. What the air and rain do to dead leaves and grass, hour by hour.
+//
+//   Damp d=damp(q_int(100));                       a dry spell: Keetch-Byram drought index 100 mm
+//   d.hour(air,14,LITTER)                          one hour of this weather; d.moisture(LITTER) is then the water in the litter, %
+//
+// Published: how damp dead fuel is in given air (Vesta Mk 2 for forest, McArthur 1966 for grass, Anderson 2015 for heath), and how much
+// of the heavier fuel is dry enough to burn after rain (the drought factor; Noble, Bary and Gill 1980).
+// ASSUMED, not published: how much rain the fuel catches, the most it holds, and how fast it dries.
+export const int GRASS=0;export const int LITTER=1;export const int HEATH=2;
+export struct Air { int warm;int humid;int wind;int from;int rain; }          // C, %, km/h at 10 m in the open, degrees it blows FROM, mm an hour
+export Air air(int warm,int humid,int wind,int from,int rain){return new Air{warm:q_int(warm),humid:q_int(humid),wind:q_int(wind),from:q_int(from),rain:q_int(rain)};}
+// Dead fuel in air like this for long enough, with no rain, in %.
+export int still_moisture(int fuel,Air a,int hour){
+    int m=0;if(fuel==GRASS){m=qn(958,100)-q_mul(qn(205,1000),a.warm)+q_mul(qn(138,1000),a.humid);}
+    else{if(fuel==HEATH){int sun=0;if(hour>11&&hour<17){sun=q_mul(qn(27,1000),a.humid);}m=qn(437,100)+q_mul(qn(161,1000),a.humid)-(a.warm-q_int(25))/10-sun;}
+    else{if(hour>=12&&hour<17){m=qn(276,100)+q_mul(qn(124,1000),a.humid)-q_mul(qn(187,10000),a.warm);}
+    else{if(hour>=9&&hour<20){m=qn(36,10)+q_mul(qn(169,1000),a.humid)-q_mul(qn(45,1000),a.warm);}
+    else{m=qn(308,100)+q_mul(qn(198,1000),a.humid)-q_mul(qn(483,10000),a.warm);}}}}
+    return q_max(m,Q_ONE);}
+// How strongly this air dries things, against 25 C and half humid: from the pressure of vapour it lacks (Tetens' formula).
+int thirst(Air a){int p=q_exp(q_div(q_mul(qn(1727,100),a.warm),a.warm+qn(2373,10)));int lack=q_mul(p,q_int(100)-a.humid)/100;return q_div(lack,qn(2594,1000));}
+export struct Damp { int kbdi;int since;int fell;                             // drought index mm; days since rain; how much that rain was, mm
+    int grass;int litter;int heath;                                           // the rain's water still in each, % of dry weight
+    int g0;int l0;int h0;                                                     // what the air alone gives, %
+    int moisture(int fuel){if(fuel==GRASS){return self.g0+self.grass;}if(fuel==HEATH){return self.h0+self.heath;}return self.l0+self.litter;}
+    // 0 to 10.
+    int drought(){int t=q_pow(self.since+Q_ONE,qn(3,2));int low=q_mul(qn(352,100),t)+self.fell-Q_ONE;if(self.fell<=0){low=q_mul(qn(352,100),t);}
+        return q_clamp(q_div(q_mul3(qn(191,1000),self.kbdi+q_int(104),t),low),0,q_int(10));}
+    // One minute of weather, `minutes` long.
+    void pass(Air a,int hour,int minutes){
+        self.g0=still_moisture(GRASS,a,hour);self.l0=still_moisture(LITTER,a,hour);self.h0=still_moisture(HEATH,a,hour);
+        int mm=a.rain*minutes/60;
+        if(mm>0){if(self.since>Q_ONE/4){self.fell=0;}self.since=0;self.fell+=mm;self.kbdi=q_max(0,self.kbdi-mm);
+            // Half the rain is caught, up to one and a half times the fuel's weight. ASSUMED. 0.45 kg/m2 of grass, 1.2 of litter, 1.0 of heath.
+            self.grass=q_min(q_int(150),self.grass+q_mul(mm,q_int(111)));self.litter=q_min(q_int(150),self.litter+q_mul(mm,q_int(42)));self.heath=q_min(q_int(150),self.heath+q_mul(mm,q_int(50)));}
+        else{self.since+=Q_ONE*minutes/1440;
+            // Dries by its own share each hour in middling air: grass in 1 hour, heath in 2, litter in 5. ASSUMED. Quicker in wind.
+            int t=q_mul(thirst(a),Q_ONE/2+a.wind/40)*minutes/60;self.grass=q_mul(self.grass,q_exp(-q_min(t,q_int(8))));self.heath=q_mul(self.heath,q_exp(-q_min(t/2,q_int(8))));self.litter=q_mul(self.litter,q_exp(-q_min(t/5,q_int(8))));}}
+}
+export Damp damp(int kbdi){return new Damp{kbdi:kbdi,since:q_int(20),fell:0,grass:0,litter:0,heath:0,g0:q_int(8),l0:q_int(8),h0:q_int(8)};}
