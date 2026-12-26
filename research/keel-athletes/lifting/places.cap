@@ -1,0 +1,105 @@
+// Keel athletes, lifting: places. Where the whole body is at each height of a lift. Nothing here says how fast, or whether it can be done at all: lifting/lifts.cap works that out from the muscles.
+//
+//   Placed_ w=placed_at_(b,LIFT_SQUAT,400);          the body 400 thousandths of the way up, from the bottom of a squat to standing
+//   Rig r=w.rig(b);                                  its bones, where they are in the gym, the floor at nothing
+//
+// What is fixed is fixed: feet to the floor or the sled, hands to the bar, the back to the bench or the seat. What is left is found: a standing lifter's hips go wherever body and bar together stand over the
+// middle of the feet, and in a deadlift the back leans as far as arms of that length need. How far each knee bends and the trunk leans come from the studies named beside each lift in lifting/README.md.
+// A pose, where the middle of the hips is, and the middle of what each hand, both shoulders or both feet move; 1/32 mm.
+export struct Placed_ { Stance p;P3 hip;List<P3> load;
+    Rig rig(Physique b){return stood_at_(b,self.p,self.hip);}
+}
+export Rig stood_at_(Physique b,Stance p,P3 hip){Rig r=boned(b,p);r.shift(hip.x-r.pelvis.o.x,hip.y-r.pelvis.o.y,hip.z-r.pelvis.o.z);return r;}
+// A line through values so many thousandths of the way along.
+export int along_line_(List<int> at_,List<int> l,int t){int n=at_.len();if(t<=at_[0]){return l[0];}for(int i=1;i<n;i+=1){if(t<=at_[i]){return l[i-1]+(l[i]-l[i-1])*(t-at_[i-1])/(at_[i]-at_[i-1]);}}return l[n-1];}
+export int ankle_high_(Physique b){return b.tall*PER_MM*46/1000;}
+export int foot_mm_(Physique b){return b.tall*152/1000;}
+// Ankles are here; the middle of the foot is this far in front of them.
+export int mid_foot_(Physique b){return foot_mm_(b)*PER_MM*22/100;}
+// From hip to ankle when the knee is bent so far, tenths of a degree.
+export int leg_long_(Physique b,int knee){int h=b.tall*PER_MM;int up=h*b.legs*462/1000000;int lo=h*b.legs*464/1000000;int c=turn_cosine_(knee*WHOLE_TURN/3600);return whole_root_(up*up+lo*lo+((((2*up)*lo)>>10)*(c>>10)));}
+// Both feet flat on the floor, toes out, the hips over them bent at the knees by `knee` tenths; hips `z` in front of the ankles. Gives the hips' place.
+export P3 on_both_feet_(Physique b,Stance p,int wide,int out,int knee,int z){int half=b.hip*b.tall*PER_MM/2000;int d=leg_long_(b,knee);int dx=wide-half;P3 hip=p3(0,ankle_high_(b)+whole_root_(m_max(d*d-dx*dx-z*z,d*d/16)),z);int si=turn_sine_(out*WHOLE_TURN/360);int co=turn_cosine_(out*WHOLE_TURN/360);
+    for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,a*(si>>10),0,co>>10);}Rig r=boned(b,p);P3 off=less(r.pelvis.o,hip);for(int s=0;s<2;s+=1){int a=1-2*s;leg_to_(b,p,s,p3(a*wide+off.x,ankle_high_(b)+off.y,off.z),p3(a*si,0,co));r=boned(b,p);off=less(r.pelvis.o,hip);}return hip;}
+// The weight's middle, body and load together: how far in front of the ankles. The load in grams.
+P3 weight_middle_(Physique b,Rig r,List<P3> load,int grams){List<P3> q=lumps_(r);int x=0;int y=0;int z=0;for(int i=0;i<q.len();i+=1){int w=lump_weighs_(i)*b.weight;x+=q[i].x*w;y+=q[i].y*w;z+=q[i].z*w;}int all_=b.weight*1000;for(int i=0;i<load.len();i+=1){int w=grams/load.len();x+=load[i].x*w;y+=load[i].y*w;z+=load[i].z*w;all_+=w;}return p3(x/all_,y/all_,z/all_);}
+// A closed hand round a bar at `bar`: `fingers` is the way from wrist to knuckles, `palm` the way the palm faces. Gives where the wrist is.
+P3 clasp_(Physique b,Stance p,P3 hip,int s,P3 bar,P3 fingers,P3 palm,int rad,P3 elbow){int per=PER_MM*(b.tall*1000/1750)/1000;P3 f=one_long(fingers);P3 n=one_long(palm);p.hand(s,f.x>>10,f.y>>10,f.z>>10);p.palm(s,n.x>>10,n.y>>10,n.z>>10);p.fingers(s,1000,0,900);
+    P3 wrist=along_by(along_by(bar,n,-(15*per+rad)),f,-80*per);for(int k=0;k<3;k+=1){Rig r=boned(b,p);arm_to_(b,p,s,p3(wrist.x+r.pelvis.o.x-hip.x,wrist.y+r.pelvis.o.y-hip.y,wrist.z+r.pelvis.o.z-hip.z),elbow);}return wrist;}
+// The elbow goes on the circle it can go round where it is most nearly under or over the hand, seen from beside: then the bar turns it least. `out` and `along_` are the two ways it may choose between.
+void elbow_under_(Physique b,Stance p,P3 hip,int s,P3 bar,P3 fingers,P3 palm,P3 out,P3 along_){int best=1<<60;P3 at_=out;for(int k=-4;k<=14;k+=1){int a=k*WHOLE_TURN/60;P3 pole=one_long(p3((out.x*(turn_cosine_(a&65535)>>10)+along_.x*(turn_sine_(a&65535)>>10))>>10,(out.y*(turn_cosine_(a&65535)>>10)+along_.y*(turn_sine_(a&65535)>>10))>>10,(out.z*(turn_cosine_(a&65535)>>10)+along_.z*(turn_sine_(a&65535)>>10))>>10));
+        clasp_(b,p,hip,s,bar,fingers,palm,BAR_RAD,pole);P3 e=stood_at_(b,p,hip).fore[s].o;int x=(e.x-bar.x)/PER_MM;int z=(e.z-bar.z)/PER_MM;int cost=x*x+z*z+(k-4)*(k-4)*6;if(cost<best){best=cost;at_=pole;}}clasp_(b,p,hip,s,bar,fingers,palm,BAR_RAD,at_);}
+// ---- the squat: the bar across the shoulders, down until the knees are bent 122 degrees
+const List<int> SQUAT_KNEE_=six_(0,250,492,847,1152,1253);const List<int> SQUAT_LEAN_=six_(70,200,325,500,505,480);const List<int> SQUAT_HIPS_=six_(50,140,220,330,245,180);          // knee, trunk and pelvis, tenths of a degree
+Placed_ squat_(Physique b,int u,int grams){int knee=1220-u*1190/1000;int wide=b.tall*PER_MM*105/1000;int lean=along_line_(SQUAT_KNEE_,SQUAT_LEAN_,knee)*64/10;int hips=along_line_(SQUAT_KNEE_,SQUAT_HIPS_,knee)*64/10;int want=mid_foot_(b);int lo=-520*PER_MM;int hi=200*PER_MM;Placed_ w=new Placed_{p:standing_pose(),hip:p3(0,0,0),load:new List<P3>()};
+    for(int k=0;k<14;k+=1){int z=(lo+hi)/2;Stance p=standing_pose();p.finely(0,0,hips,0);p.finely(1,0,lean,0);p.finely(2,0,lean*30/100,0);P3 hip=on_both_feet_(b,p,wide,24,knee,z);int spine=b.tall*PER_MM*(1000-b.legs)/1000;P3 bar=stood_at_(b,p,hip).chest.put(0,spine*398/1000,-spine*64/1000-62*PER_MM);
+        // hands just outside the shoulders, elbows down and a little back
+        if(k==13){for(int s=0;s<2;s+=1){int a=1-2*s;At_ c=stood_at_(b,p,hip).chest;int x=a*(b.shoulder*b.tall/2000+262)*PER_MM;P3 at_=p3(x,bar.y,bar.z);clasp_(b,p,hip,s,at_,p3((c.y.x*9-a*c.x.x*3)/10,(c.y.y*9)/10,(c.y.z*9)/10),c.z,BAR_RAD,p3(a*WHOLE/4,-WHOLE*8/10,-WHOLE/2));}}
+        w.p=p;w.hip=hip;w.load=new List<P3>();w.load.push(bar);if(weight_middle_(b,w.rig(b),w.load,grams).z>want){hi=z;}else{lo=z;}}
+    return w;}
+// ---- the deadlift: the bar from the floor to the thighs, arms straight, always just clear of the shins and thighs
+const List<int> PULL_UP_=six_(0,250,440,650,850,1000);const List<int> PULL_KNEE_=six_(760,470,280,180,90,30);           // how far up, and the knees
+int clear_of_leg_(Rig r,int y){P3 k=r.shin[0].o;P3 a=r.foot[0].o;P3 h=r.thigh[0].o;int per=PER_MM;if(y<k.y){return a.z+(k.z-a.z)*m_clamp(((y-a.y)*1000)/m_max(k.y-a.y,1),0,1000)/1000+(48*per)+BAR_RAD;}int t=m_clamp(((y-k.y)*1000)/m_max(h.y-k.y,1),0,1000);return k.z+(h.z-k.z)*t/1000+(56+24*t/1000)*per+BAR_RAD;}
+Stance arms_hanging_(Physique b,int lean,int hips){Stance p=standing_pose();p.finely(0,0,hips,0);p.finely(1,0,lean,0);p.finely(2,0,lean*55/100,0);for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*6,-100,0);p.forearm(s,a*6,-100,0);p.hand(s,0,-100,0);p.palm(s,0,0,-100);p.fingers(s,1000,0,900);}return p;}
+int hands_out_(Physique b){return (b.shoulder*b.tall/2000+74)*PER_MM;}
+// The hands hang this far below the shoulder.
+int arm_long_(Physique b){int h=b.tall*PER_MM;return h*332/1000*995/1000;}
+int bar_top_(Physique b){Stance p=arms_hanging_(b,0,0);P3 hip=on_both_feet_(b,p,b.tall*PER_MM*62/1000,12,30,0);Rig r=stood_at_(b,p,hip);int per=PER_MM*(b.tall*1000/1750)/1000;return r.upper[0].o.y-arm_long_(b)-80*per-6*PER_MM;}
+Placed_ deadlift_(Physique b,int u,int grams){int knee=along_line_(PULL_UP_,PULL_KNEE_,u);int wide=b.tall*PER_MM*62/1000;int y=PLATE_RAD+(bar_top_(b)-PLATE_RAD)*u/1000;int per=PER_MM*(b.tall*1000/1750)/1000;int lo=-460*PER_MM;int hi=60*PER_MM;Placed_ w=new Placed_{p:standing_pose(),hip:p3(0,0,0),load:new List<P3>()};
+    for(int k=0;k<13;k+=1){int z=(lo+hi)/2;int l0=-6*64;int l1=95*64;Stance p=standing_pose();P3 hip=p3(0,0,0);P3 bar=p3(0,0,0);
+        for(int j=0;j<13;j+=1){int lean=(l0+l1)/2;p=arms_hanging_(b,lean,lean*70/100);hip=on_both_feet_(b,p,wide,12,knee,z);Rig r=stood_at_(b,p,hip);bar=p3(0,y,clear_of_leg_(r,y));P3 o=r.upper[0].o;P3 wrist=p3(hands_out_(b),y+80*per,bar.z+15*per+BAR_RAD);if(far_apart(o,wrist)>arm_long_(b)){l0=lean;}else{l1=lean;}}
+        if(k==12){for(int s=0;s<2;s+=1){int a=1-2*s;clasp_(b,p,hip,s,p3(a*hands_out_(b),y,bar.z),p3(0,-WHOLE,0),p3(0,0,-WHOLE),BAR_RAD,p3(a*WHOLE/2,0,-WHOLE*8/10));}}
+        w.p=p;w.hip=hip;w.load=new List<P3>();w.load.push(bar);int want=mid_foot_(b)+(1000-u)*50*PER_MM/1000;          // as he starts, body and bar are over the front of the foot: further back, the hips sit further behind the bar than any lifter's were measured
+        if(weight_middle_(b,w.rig(b),w.load,grams).z>want){hi=z;}else{lo=z;}}
+    return w;}
+// ---- the lunge: feet a long step apart, front foot flat, back foot on its ball; each hand has a dumbbell. `front` is the foot in front.
+export Placed_ lunge_(Physique b,int u,int front){int leg=leg_long_(b,0);int step=leg*70/100;int knee=1180-u*980/1000;Stance p=arms_hanging_(b,(60+(1000-u)*110/1000)*64/10,(30+(1000-u)*60/1000)*64/10);int half=b.hip*b.tall*PER_MM/2000;int x=half*110/100;
+    // the front knee stays over the toes; the hips go down between the feet
+    int z=step-leg*(22+8*u/1000)/100;int d=leg_long_(b,knee);int dz=step-z;P3 hip=p3(0,ankle_high_(b)+whole_root_(d*d-dz*dz),z);int f=1-2*front;int back=1-front;int g=1-2*back;
+    P3 off=less(boned(b,p).pelvis.o,hip);p.foot(front,f*8,0,100);leg_to_(b,p,front,p3(f*x+off.x,ankle_high_(b)+off.y,step+off.z),p3(f*WHOLE/9,0,WHOLE));
+    int tip=(420+(1000-u)*260/1000)*WHOLE_TURN/3600;int si=turn_sine_(tip)>>10;int co=turn_cosine_(tip)>>10;p.foot(back,0,-si,co);p.n[76+back]=(420+(1000-u)*260/1000)*64/10;
+    // up on the ball of the back foot, the toes flat on the floor: the foot turns about the joint of the toes (lib/rig)
+    int h=b.tall*PER_MM;int ball=h*152/1000*BALL_AHEAD/100;int up=h*(46-BALL_UP)/1000;P3 ankle=p3(g*x,h*BALL_UP/1000+((up*co+ball*si)>>10),ball+((up*si-ball*co)>>10));off=less(boned(b,p).pelvis.o,hip);leg_to_(b,p,back,p3(ankle.x+off.x,ankle.y+off.y,ankle.z+off.z),p3(0,-WHOLE/3,WHOLE));
+    Placed_ w=new Placed_{p:p,hip:hip,load:new List<P3>()};for(int s=0;s<2;s+=1){int a=1-2*s;p.palm(s,-a*100,0,0);p.upper_arm(s,a*14,-100,0);p.forearm(s,a*10,-100,6);Rig r=w.rig(b);w.load.push(r.hand[s].put((2*s-1)*(15*PER_MM+16*PER_MM),-80*PER_MM,0));}return w;}
+// ---- the leg press: a sled that runs up a rail at 45 degrees, the back on a pad
+const int RAIL_=741455;                                               // the sine of 45 degrees, 1/2^20
+P3 up_rail_(P3 a,int far){return p3(a.x,a.y+((RAIL_*far)>>20),a.z+((RAIL_*far)>>20));}
+Placed_ leg_press_(Physique b,int u){int knee=1100-u*1020/1000;Stance p=standing_pose();p.finely(0,0,(SEAT_LEAN-2)*64,0);p.finely(1,0,SEAT_LEAN*64,0);p.finely(2,0,(SEAT_LEAN+22)*64,0);P3 hip=p3(0,SEAT_HIGH,0);int half=b.hip*b.tall*PER_MM/2000;int x=b.tall*PER_MM*92/1000;int d=leg_long_(b,knee);int off_=80*PER_MM;int dx=x-half;int far=whole_root_(d*d-dx*dx-off_*off_);
+    P3 mid=p3(0,0,0);for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,a*150,707,-707);P3 to=up_rail_(p3(a*x,hip.y+((RAIL_*off_)>>20),hip.z-((RAIL_*off_)>>20)),far);P3 o=less(boned(b,p).pelvis.o,hip);leg_to_(b,p,s,p3(to.x+o.x,to.y+o.y,to.z+o.z),p3(a*WHOLE/4,WHOLE*7/10,-WHOLE*7/10));if(s==0){mid=to;}}
+    for(int s=0;s<2;s+=1){int a=1-2*s;clasp_(b,p,hip,s,p3(a*300*PER_MM,hip.y+40*PER_MM,hip.z+70*PER_MM),p3(0,-WHOLE/2,WHOLE*8/10),p3(-a*WHOLE,0,0),16*PER_MM,p3(a*WHOLE/2,-WHOLE/2,-WHOLE/2));}
+    // the plate is a sole's thickness up the rail from the ankles, opposite the middle of the foot
+    int m=mid_foot_(b);P3 at_=up_rail_(p3(0,mid.y+((RAIL_*m)>>20),mid.z-((RAIL_*m)>>20)),ankle_high_(b));Placed_ w=new Placed_{p:p,hip:hip,load:new List<P3>()};w.load.push(at_);return w;}
+// ---- the bench press: on the back, feet flat; the bar comes down to the lower chest and goes back up over the shoulders
+const List<int> PRESS_UP_=six_(0,102,300,499,925,1000);const List<int> PRESS_ACROSS_=six_(131,121,90,56,-10,-4);          // thousandths of the way up, and mm towards the feet from the shoulders
+const int PRESS_LONG_=373;
+// Between the points of the shoulders, which is what studies give a grip in and stand further out than the joints: 236 thousandths of a man's height, 224 of a woman's.
+int points_apart_(Physique b){int wide=236;if(b.woman){wide=224;}return b.tall*wide*PER_MM/1000;}
+export int press_grip(Physique b){return points_apart_(b)*140/200;}          // from the middle to each hand
+void hold_press_(Physique b,Stance p,P3 hip,int x,P3 bar){for(int s=0;s<2;s+=1){int a=1-2*s;elbow_under_(b,p,hip,s,p3(a*x,bar.y,bar.z),p3(0,WHOLE*62/100,-WHOLE*78/100),p3(0,WHOLE*78/100,WHOLE*62/100),p3(a*WHOLE,-WHOLE*3/10,0),p3(0,-WHOLE*3/10,WHOLE));}}
+Placed_ bench_(Physique b,int u){Stance p=standing_pose();p.finely(0,0,-84*64,0);p.finely(1,0,-99*64,0);p.finely(2,0,-86*64,0);P3 hip=p3(0,BENCH_HIGH+b.tall*PER_MM*56/1000,0);
+    for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,a*30,0,96);P3 o=less(boned(b,p).pelvis.o,hip);leg_to_(b,p,s,p3(a*230*PER_MM+o.x,ankle_high_(b)+o.y,b.tall*PER_MM*190/1000+o.z),p3(a*WHOLE/2,WHOLE,WHOLE/3));}
+    Rig r=stood_at_(b,p,hip);P3 m=partly_to(r.upper[0].o,r.upper[1].o,512);int x=press_grip(b);int most=(r.arm+r.forearm)*985/1000;int dx=x-b.shoulder*b.tall*PER_MM/2000+14*PER_MM;int per=PER_MM*(b.tall*1000/1750)/1000;int top=whole_root_(most*most-dx*dx)+52*per;int long_=PRESS_LONG_*b.tall/1790*PER_MM;
+    // his shoulders come forward as he takes the bar: the bar starts from over where they are then
+    hold_press_(b,p,hip,x,p3(0,m.y+top-long_,m.z+along_line_(PRESS_UP_,PRESS_ACROSS_,0)*b.tall/1790*PER_MM));int over=stood_at_(b,p,hip).upper[0].o.z;
+    P3 bar=p3(0,m.y+top-long_*(1000-u)/1000,over+along_line_(PRESS_UP_,PRESS_ACROSS_,u)*b.tall/1790*PER_MM);
+    // the wrist is a little back, the elbows between beside the ribs and straight out
+    hold_press_(b,p,hip,x,bar);
+    Placed_ w=new Placed_{p:p,hip:hip,load:new List<P3>()};w.load.push(bar);return w;}
+// ---- pull-up and chin-up: hands fixed to a bar overhead, palms away and wide, or towards the face and as wide as the shoulders
+export int chin_grip(Physique b,bool chin){int k=154;if(chin){k=100;}return points_apart_(b)*k/200;}
+Placed_ hung_up_(Physique b,int u,bool chin,int grams){int x=chin_grip(b,chin);int per=PER_MM*(b.tall*1000/1750)/1000;int lo=-420*PER_MM;int hi=420*PER_MM;Placed_ w=new Placed_{p:standing_pose(),hip:p3(0,0,0),load:new List<P3>()};int lean=-(4*64+u*30*64/1000);
+    for(int k=0;k<13;k+=1){int z=(lo+hi)/2;Stance p=standing_pose();p.finely(0,0,lean*7/10,0);p.finely(1,0,lean,0);p.finely(2,0,-(4*64+u*16*64/1000),0);
+        for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*30,-980+u*60/1000,120+u*280/1000);p.shin(s,-a*20,-900,-380);p.foot(s,a*6,-88,46);p.knee(s,a*8,0,99);p.upper_arm(s,a*50,85-u*150/1000,20);}
+        // straight arms at the bottom; at the top the chin is level with the bar and just over it
+        Rig r=boned(b,p);P3 so=r.upper[0].o;P3 h=r.pelvis.o;int dx=x-so.x;int far=(r.arm+r.forearm)*985/1000;int dz=z-0;int low=CHIN_BAR_HIGH-75*per-whole_root_(m_max(far*far-dx*dx-dz*dz,far*far/4));P3 chin_=r.head.put(0,-b.head*PER_MM*40/100,40*PER_MM);int high=CHIN_BAR_HIGH+8*PER_MM-(chin_.y-so.y);int sy=low+(high-low)*u/1000;
+        P3 hip=p3(0,h.y-so.y+sy,h.z-so.z+z);
+        for(int s=0;s<2;s+=1){int a=1-2*s;P3 bar=p3(a*x,CHIN_BAR_HIGH,0);if(chin){if(k<12){clasp_(b,p,hip,s,bar,p3(0,WHOLE,-WHOLE/9),p3(0,0,-WHOLE),BAR_RAD,p3(a*WHOLE*4/10,-WHOLE,WHOLE*2/10));}else{elbow_under_(b,p,hip,s,bar,p3(0,WHOLE,-WHOLE/9),p3(0,0,-WHOLE),p3(a*WHOLE,-WHOLE*6/10,0),p3(0,-WHOLE*6/10,WHOLE));}}else{clasp_(b,p,hip,s,bar,p3(0,WHOLE,WHOLE/9),p3(0,0,WHOLE),BAR_RAD,p3(a*WHOLE,-WHOLE,WHOLE/5));}}
+        w.p=p;w.hip=hip;w.load=new List<P3>();w.load.push(stood_at_(b,p,hip).pelvis.put(0,-260*PER_MM,0));if(weight_middle_(b,w.rig(b),w.load,grams).z>0){hi=z;}else{lo=z;}}
+    return w;}
+// ---- the curl, standing: a dumbbell in each hand, palms up, elbows by the ribs
+Placed_ curl_(Physique b,int u){Stance p=standing_pose();p.finely(0,0,-64,0);p.finely(1,0,-(1+u*3/1000)*64,0);p.finely(2,0,4*64,0);P3 hip=on_both_feet_(b,p,b.tall*PER_MM*62/1000,12,60,-18*PER_MM);Placed_ w=new Placed_{p:p,hip:hip,load:new List<P3>()};
+    for(int s=0;s<2;s+=1){int a=1-2*s;int fore=(-20+u*170/1000)*WHOLE_TURN/3600;int up=turn_sine_(fore)>>10;int down=turn_cosine_(fore)>>10;p.upper_arm(s,a*110,-down,up);int bend=(-20+u*170/1000+120+u*1200/1000)*WHOLE_TURN/3600;int sf=turn_sine_(bend)>>10;int cf=turn_cosine_(bend)>>10;p.forearm(s,a*90,-cf,sf);
+        int wrist=bend+4*WHOLE_TURN/360;p.hand(s,a*60,-(turn_cosine_(wrist)>>10),turn_sine_(wrist)>>10);p.palm(s,0,turn_sine_(wrist)>>10,turn_cosine_(wrist)>>10);p.fingers(s,1000,0,900);Rig r=w.rig(b);w.load.push(r.hand[s].put((2*s-1)*(15*PER_MM+16*PER_MM),-80*PER_MM,0));}return w;}
+// grams: what the lifter is standing under, since a heavier bar pulls the hips back. `front` matters only to a lunge.
+export Placed_ placed_at_(Physique b,int lift,int u,int grams,int front){u=m_clamp(u,0,1000);
+    if(lift==LIFT_SQUAT){return squat_(b,u,grams);}if(lift==LIFT_DEADLIFT){return deadlift_(b,u,grams);}if(lift==LIFT_BENCH){return bench_(b,u);}if(lift==LIFT_LEG_PRESS){return leg_press_(b,u);}if(lift==LIFT_LUNGE){return lunge_(b,u,front);}if(lift==LIFT_PULL_UP){return hung_up_(b,u,false,grams);}if(lift==LIFT_CHIN_UP){return hung_up_(b,u,true,grams);}return curl_(b,u);}
