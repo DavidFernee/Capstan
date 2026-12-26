@@ -39,7 +39,7 @@ export Meal eating_floss(Physique b,Countenance l,Stance base,int side,Floss f,i
     Grasp g=stick_grip(b,STICK);int up=(f.tall/2+GRIP_BELOW)*PER_MM;Meal m=new Meal{b:b,lips:lips_of(b,l),side:side,grip:g,food:f,up:up,stick:track(b,side,g),other:track(b,1-side,g),taken:new List<Morsel>(),ends:0};
     int k=b.tall*PER_MM/1750;int a=1-2*side;At_ ch=chest_frame(b,boned(b,base));
     // Held ready: upright, a little away from them, in front of that shoulder.
-    P3 lean=ch.way(-a*60,970,170);Placed rest=easiest(b,base,side,g.at,g.along,g.across,ch.put(a*70*k,-250*k,300*k),lean,ch.way(-a*600,0,700),24,0);Key r=key_(0,ON_CHEST,ch,ch,rest,1024);m.stick.push(r);
+    P3 lean=ch.way(-a*60,970,170);Placed rest=easiest(b,base,side,g.at,g.along,g.across,ch.put(a*70*k,-250*k,300*k),lean,ch.way(-a*600,0,700),24,0);Key r=reach_key_(0,ON_CHEST,ch,ch,rest,1024);m.stick.push(r);
     m.other.push(ease_key_(0));Floss now=f.again();int t=600+by_seed_(seed,1,900);int n=0;
     while(t<lasts&&now.ml()>f.ml()/12){n+=1;bool bites=how==BY_BITING||(how==BOTH_WAYS&&by_seed_(seed,n*7+2,100)<55);if(bites){t=bite_(m,base,now,r,t,seed+n*13);}else{t=pluck_(m,base,now,r,t,seed+n*13);}t+=by_seed_(seed,n*7+3,1400);}
     m.stick.push(stays_(r,t+400,1024));m.other.push(ease_key_(t+400));m.ends=t;return m;}
@@ -52,7 +52,7 @@ int bite_(Meal m,Stance base,Floss now,Key rest,int t,int seed){Physique b=m.b;G
     for(int i=0;i<now.ways.len();i+=1){P3 w=now.ways[i];if(w.y<WHOLE*35/100||by_seed_(seed,i,3)>0){continue;}int far=now.reach(w);
         P3 at_way=one_long(three_sum(hx,w.x,g.along,w.y,hz,w.z));P3 place=along_by(mo.o,in_,-(far-BITE_DEEP*PER_MM/10));
         Placed q=easiest(b,p,s,mid,at_way,square_to(g.along,at_way),place,in_,mo.way(0,900,-300),12,75*PER_MM);int k=q.strain-far*3/(2*PER_MM);if(k<least){least=k;way=w;best=q;}}
-    int there=t+TO_MOUTH;int off=there+BITE_SHUTS;Key bite=key_(there,ON_MOUTH,mo,ch,best,1024);P3 away=way_seen_(mo,less_(in_));
+    int there=t+TO_MOUTH;int off=there+BITE_SHUTS;Key bite=reach_key_(there,ON_MOUTH,mo,ch,best,1024);P3 away=way_seen_(mo,less_(in_));
     m.stick.push(stays_(rest,t,1024));m.stick.push(further_(bite,there-260,away,55*PER_MM,1024));m.stick.push(bite);m.stick.push(stays_(bite,off,1024));m.stick.push(further_(bite,off+260,away,75*PER_MM,1024));m.stick.push(stays_(rest,off+TO_REST,1024));
     P3 at_=p3((way.x*now.reach(way))>>20,(way.y*now.reach(way))>>20,(way.z*now.reach(way))>>20);int ml=now.taken(way,BITE_DEEP,BITE_HALF);Mouthful goes=melting(seed,ml/12,1-2*(seed%2));
     m.taken.push(new Morsel{at:off,bitten:true,place:at_,way:way,deep:BITE_DEEP,half:BITE_HALF,ml:ml,there:there,in_mouth:off,goes:goes});return off+goes.ends;}
@@ -66,12 +66,12 @@ int pluck_(Meal m,Stance base,Floss now,Key rest,int t,int seed){Physique b=m.b;
     P3 points=one_long(p3(-WHOLE,-WHOLE/4,0));P3 near=square_to(p3(0,0,WHOLE),points);int least=1<<40;P3 way=p3(0,WHOLE,0);Placed best=new Placed{h:food,elbow:p3(0,-WHOLE,0),strain:1<<40};
     for(int i=0;i<now.ways.len();i+=1){P3 w=now.ways[i];if(w.y< -WHOLE*20/100||by_seed_(seed,i,4)>0){continue;}int far=now.reach(w);P3 out=food.way(w.x>>10,w.y>>10,w.z>>10);P3 place=along_by(food.o,out,far+9*PER_MM);
         Placed q=easiest(b,held,o,g.at,points,near,place,less_(out),p3(0,WHOLE,WHOLE/8),12,85*PER_MM);int k=q.strain-far*3/(2*PER_MM);if(k<least){k+=in_floss_(b,held,o,q,food,now,g.shut)*4;}if(k<least){least=k;way=w;best=q;}}
-    int grab=t+REACHES;int shut=grab+200;int off=shut+260;Key take=key_(grab,ON_FOOD,food,ch,best,0);
+    int grab=t+REACHES;int shut=grab+200;int off=shut+260;Key take=reach_key_(grab,ON_FOOD,food,ch,best,0);
     if(m.other.l[m.other.l.len()-1].at<t){m.other.push(ease_key_(t));}m.other.push(further_(take,grab-220,way,40*PER_MM,0));m.other.push(take);m.other.push(stays_(take,shut,1024));m.other.push(further_(take,off,way,85*PER_MM,1024));
     // To the lips, from in front and below and a little to its own side.
     Stance p=m.leaning(held,512);At_ mo=mouth_frame(boned(b,p),m.lips);At_ c2=chest_frame(b,boned(b,p));Placed at_=new Placed{h:mo,elbow:p3(0,-WHOLE,0),strain:1<<40};P3 from_=p3(0,0,WHOLE);
     for(int i=0;i<9;i+=1){P3 u=mo.way(a*(150+i%3*300),-100-i/3*300,900);Placed q=easiest(b,p,o,g.at,points,near,along_by(mo.o,u,TUFT_SHORT*PER_MM),less_(u),p3(0,WHOLE,WHOLE/8),24,70*PER_MM);if(q.strain<at_.strain){at_=q;from_=u;}}
-    int there=off+TO_MOUTH;Key put=key_(there,ON_MOUTH,mo,c2,at_,1024);P3 back=way_seen_(mo,from_);int in_=there+BITE_SHUTS;
+    int there=off+TO_MOUTH;Key put=reach_key_(there,ON_MOUTH,mo,c2,at_,1024);P3 back=way_seen_(mo,from_);int in_=there+BITE_SHUTS;
     m.other.push(further_(put,there-240,back,60*PER_MM,1024));m.other.push(put);m.other.push(stays_(put,in_-100,1024));m.other.push(further_(put,in_+80,back,12*PER_MM,0));m.other.push(further_(put,in_+300,back,70*PER_MM,0));m.other.push(ease_key_(in_+TO_REST));
     P3 spot_=p3((way.x*now.reach(way))>>20,(way.y*now.reach(way))>>20,(way.z*now.reach(way))>>20);int ml=now.taken(way,TUFT_DEEP,TUFT_HALF);Mouthful goes=melting(seed,ml/12,1-2*(seed%2));
     m.taken.push(new Morsel{at:shut+60,bitten:false,place:spot_,way:way,deep:TUFT_DEEP,half:TUFT_HALF,ml:ml,there:there,in_mouth:in_,goes:goes});m.stick.push(stays_(rest,t,1024));return in_+m_max(goes.ends,TO_REST);}

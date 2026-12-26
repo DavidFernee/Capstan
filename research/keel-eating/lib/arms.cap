@@ -14,10 +14,10 @@ export const int TO_PALM=80;export const int TO_BACK=70;export const int TO_THUM
 // The least there can be from shoulder to wrist: an elbow shuts to about 145 degrees.
 export struct Bent { int palm;int thumb;int twist;int elbow;       // palm: towards the palm, below nought towards the back; thumb: towards the thumb; twist: palm turned down from the thumb being up; elbow: 0 straight
     // How uncomfortable, 0 to about 100 at the end of a range, and quickly more beyond it.
-    int strain(){int a=share_(self.palm,TO_PALM,TO_BACK);int b=share_(self.thumb,TO_THUMB,TO_LITTLE);int c=share_(self.twist,TWISTS,TWISTS);int e=share_(self.elbow,145,5);int all_=0;all_+=hard_(a);all_+=hard_(b);all_+=hard_(c);all_+=hard_(e)/2;return all_;}
+    int strain(){int a=of_limit_(self.palm,TO_PALM,TO_BACK);int b=of_limit_(self.thumb,TO_THUMB,TO_LITTLE);int c=of_limit_(self.twist,TWISTS,TWISTS);int e=of_limit_(self.elbow,145,5);int all_=0;all_+=hard_(a);all_+=hard_(b);all_+=hard_(c);all_+=hard_(e)/2;return all_;}
     bool can(){return self.palm<=TO_PALM&&self.palm>= -TO_BACK&&self.thumb<=TO_THUMB&&self.thumb>= -TO_LITTLE&&m_abs(self.twist)<=TWISTS&&self.elbow<=145;}
 }
-int share_(int v,int up,int down){if(v>=0){return v*100/up;}return -v*100/down;}
+int of_limit_(int v,int up,int down){if(v>=0){return v*100/up;}return -v*100/down;}
 int hard_(int a){int q=a*a/200;if(a>85){q+=(a-85)*12;}if(a>98){q+=400;}return q;}
 // The angle whose sine and cosine are as y to x, whole degrees, -180 to 180.
 export int degrees_to(int y,int x){int l=whole_root_(x*x+y*y);if(l==0){return 0;}int best=0;int most=-(1<<60);for(int step=45;step>0;step=step/3){int c=best;if(step==45){for(int a=-180;a<180;a+=45){int w=along_angle_(x,y,a);if(w>most){most=w;best=a;}}continue;}
