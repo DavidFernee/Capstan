@@ -21,7 +21,7 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **Her proportions in the costume** were set by watching the Royal Ballet's and the Dutch National Ballet's *Dying Swan* (26 December 2026, by eye, nothing of them kept):
   the skirt is sewn just under the waist and falls as a bell to 55 hundredths of her height, long feathers cover four fifths of it, and net shows at the hem.
 - **Her pointe shoes** (`lib/pointe.cap`): a box with a flat platform, satin pleated under the toes and creased where the shank bends, a leather sole, a bound edge
-  drawn close to the foot, and two ribbons crossed over the instep and tied round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through.
+  drawn close to the foot, and a drawstring tied in a small bow, and two ribbons that come out of the shoe, cross over the instep and go round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through.
 - **Her feathers** lie along the skirt and take its curve, and their loose ends lag about a twenty-fifth of a second behind it.
 - **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
 - **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
@@ -82,7 +82,7 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. The hands are not kept off her face or each other.
 - The seams of the bodice do not end in points and it has no hooks.
-- The arch of her foot is made in and does not flatten when she stands on the whole foot. No knot or elastic is made for her ribbons.
+- The arch of her foot is made in and does not flatten when she stands on the whole foot. No knot or elastic is made for her ribbons: their ends are tucked in.
 - Her face is plain and a little blank from in front, and her skin is not yet a photograph's. There are small rough patches of shade at her armpits.
 - The satin of her shoes has folds and shines along its warp, but wears no creases that come and go as she rises.
 - It is not photorealistic.
