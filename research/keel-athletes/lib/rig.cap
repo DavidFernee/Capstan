@@ -53,7 +53,7 @@ export struct Rig { At_ pelvis;At_ waist;At_ chest;At_ neck;At_ head;List<At_> n
         self.neck.o=and_to_(self.neck.o,nod);self.head.o=and_to_(self.head.o,nod);self.level.o=and_to_(self.level.o,nod);self.straight.o=and_to_(self.straight.o,nod);for(int i=0;i<self.nape.len();i+=1){self.nape[i].o=and_to_(self.nape[i].o,nod);}}
     // How far a place goes when the chest tips forward about its foot.
     P3 tipped_(P3 p,int si,int co){P3 q=self.chest.back(p);return less_to_(self.chest.put(q.x,(q.y*co-q.z*si)>>20,(q.z*co+q.y*si)>>20),p);}
-    void shift(int x,int y,int z){List<At_> l=self.all();for(int i=0;i<l.len();i+=1){l[i].o=p3(l[i].o.x+x,l[i].o.y+y,l[i].o.z+z);}}
+    void shift(int x,int y,int z){List<At_> l=self.all();for(int i=0;i<l.len();i+=1){l[i].o=p3(l[i].o.x+x,l[i].o.y+y,l[i].o.z+z);}for(int i=0;i<self.rods.len();i+=1){self.rods[i]=and_to_(self.rods[i],p3(x,y,z));}for(int i=0;i<self.joints.len();i+=1){self.joints[i]=and_to_(self.joints[i],p3(x,y,z));}}
     List<At_> all(){List<At_> l=new List<At_>();l.push(self.pelvis);l.push(self.waist);l.push(self.chest);l.push(self.neck);l.push(self.head);for(int s=0;s<2;s+=1){l.push(self.upper[s]);l.push(self.fore[s]);l.push(self.hand[s]);l.push(self.thigh[s]);l.push(self.shin[s]);l.push(self.foot[s]);}for(int i=0;i<self.nape.len();i+=1){l.push(self.nape[i]);}l.push(self.level);l.push(self.straight);return l;}
 }
 P3 and_to_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
@@ -64,8 +64,8 @@ export At_ turned_frame(P3 o,int yaw,int lean,int roll){return turned_finely(o,y
 // The same in 64ths of a degree.
 export At_ turned_finely(P3 o,int yaw,int lean,int roll){int k=WHOLE_TURN;int d=360*64;int s1=turn_sine_(yaw*k/d);int c1=turn_cosine_(yaw*k/d);int s2=turn_sine_(lean*k/d);int c2=turn_cosine_(lean*k/d);int s3=turn_sine_(roll*k/d);int c3=turn_cosine_(roll*k/d);
     P3 x=p3(c1,0,-s1);P3 z=p3(s1,0,c1);P3 y=p3(0,WHOLE,0);P3 y2=spun_(y,z,s2,c2);P3 z2=spun_(z,less_(y),s2,c2);return new At_{o:o,x:spun_(x,less_(y2),s3,c3),y:spun_(y2,x,s3,c3),z:z2};}
-// Across the foot, rolled at the ankle towards level by as much as an ankle goes, about 30 degrees; not when the foot points up or down.
-P3 soled_(P3 fx,P3 ft,int much){int steep=m_abs(ft.y);int w=m_clamp((WHOLE*96/100-steep)*1000/(WHOLE*14/100),0,1000)*much/1000;if(w<=0){return fx;}P3 level=one_long(across_both(p3(0,WHOLE,0),ft));int off=whole_root_(m_max((1<<40)-dot_(fx,level)*dot_(fx,level),0));int most=WHOLE*52/100;if(off>most){w=w*most/off;}return one_long(partly_to(fx,level,w*1024/1000));}
+// Across the foot, rolled at the ankle towards level by as much as an ankle goes, about 30 degrees; not when the foot points up or down. Level is the nearer way round: a heel that goes over the toes, as before a kick, would turn the sole up otherwise.
+P3 soled_(P3 fx,P3 ft,int much){int steep=m_abs(ft.y);int w=m_clamp((WHOLE*96/100-steep)*1000/(WHOLE*14/100),0,1000)*much/1000;if(w<=0){return fx;}P3 level=one_long(across_both(p3(0,WHOLE,0),ft));if(dot_(fx,level)<0){level=less_(level);}int off=whole_root_(m_max((1<<40)-dot_(fx,level)*dot_(fx,level),0));int most=WHOLE*52/100;if(off>most){w=w*most/off;}return one_long(partly_to(fx,level,w*1024/1000));}
 // A frame whose y runs against `down` and whose x is as near `side` as that allows.
 export At_ hung_(P3 o,P3 down,P3 side){P3 y=less_(down);P3 z=one_long(across_both(side,y));return new At_{o:o,x:across_both(y,z),y:y,z:z};}
 export P3 partly_to(P3 a,P3 b,int w){return p3(a.x+(((b.x-a.x)*w)>>10),a.y+(((b.y-a.y)*w)>>10),a.z+(((b.z-a.z)*w)>>10));}
