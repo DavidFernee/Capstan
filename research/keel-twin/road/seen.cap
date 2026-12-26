@@ -27,8 +27,15 @@ export struct Seen { Moving m;int at_x;int at_z;List<Spin> parts;List<int> on;Li
 export void from_middle_(List<Soup> l,int x,int y){for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=3;k<t.len();k+=18){for(int j=0;j<15;j+=5){t[k+j]=t[k+j]-x;t[k+j+1]=t[k+j+1]-y;}}}}
 export Seen? seen(Moving m,Built b){return seen_with(m,b,none);}
 // The same with her metal as a crash has left it: c.cars[k] of a Clash. Built afresh, so once the crash is over, or for each picture of it.
-export Seen? seen_with(Moving m,Built b,Bodywork? dents){List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();b.shut(fair,plain,true);from_middle_(fair,m.body_x,m.body_y);from_middle_(plain,m.body_x,m.body_y);
+export Seen? seen_with(Moving m,Built b,Bodywork? dents){return seen_so(m,b,dents,new List<Soup>(),none);}
+// And with what a crash does not bend put in her: bags and a dummy (road/guarding), in the drawing's own millimetres.
+// away: a side left off her so that one can look in, or none.
+export struct Cutaway { int x0;int x1;int y;int z; }          // mm, in the drawing: what lies wholly between x0 and x1, above y, and further to starboard than z
+void cut_(List<Soup> l,Cutaway w){for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;List<int> o=new List<int>();for(int k=0;k<t.len();k+=18){bool out_=true;for(int j=3;j<18;j+=5){if(t[k+j]<w.x0||t[k+j]>w.x1||t[k+j+1]<w.y||t[k+j+2]>w.z){out_=false;}}if(!out_){for(int j=0;j<18;j+=1){o.push(t[k+j]);}}}l[i].t=o;}}
+export Seen? seen_so(Moving m,Built b,Bodywork? dents,List<Soup> inside,Cutaway? away){List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();b.shut(fair,plain,true);from_middle_(fair,m.body_x,m.body_y);from_middle_(plain,m.body_x,m.body_y);
     int foot=WIDE;if(let c=dents){foot=crumpled(fair,plain,c,b.z.height,m.body_y);}
+    if(let w=away){Cutaway v=new Cutaway{x0:w.x0-m.body_x,x1:w.x1-m.body_x,y:w.y-m.body_y,z:w.z};cut_(fair,v);cut_(plain,v);}
+    from_middle_(inside,m.body_x,m.body_y);for(int i=0;i<inside.len();i+=1){plain.push(inside[i]);}
     if(let s=fair_scene(fair,plain)){Seen q=new Seen{m:m,at_x:0,at_z:0,parts:new List<Spin>(),on:new List<int>(),off:new List<int>(),shoved:new List<P3>(),lo:s.lo,hi:s.hi};P3 o=p3(0,0,0);Spin body=spin(s,o,p3(0,16384,0),p3(16384,0,0),0,0);body.keeps=true;body.shut=o;q.parts.push(body);q.lo=p3(s.lo.x,-m.body_y,s.lo.z);
         for(int i=0;i<b.wheels.len();i+=1){P3 h=b.hubs[i];int best=-1;int near=WIDE;for(int k=0;k<m.v.wheels.len();k+=1){Runner u=m.v.wheels[k];int d=m_abs(h.x-m.body_x-f_to(u.x,1000));if((u.z>0)==(h.z>0)&&d<near){near=d;best=k;}}if(best<0||near>40){continue;}
             axle_up(b.wheels[i]);List<Soup> one=new List<Soup>();one.push(b.wheels[i]);if(let w=scene(one)){Spin p=spin(w,o,p3(0,16384,0),p3(16384,0,0),0,0);p.keeps=true;p.shut=o;q.parts.push(p);q.on.push(best);q.off.push(h.z-f_to(m.v.wheels[best].z,1000));}}

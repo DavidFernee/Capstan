@@ -6,13 +6,18 @@
 //   v.act();  c.act();  w.step();                                           each step, in this order
 //   c.lames(v,a);                                                          once a crash is over: jams the wheels that the metal has been pushed on to
 //   c.cars[a].dent(i)  c.cars[a].px[i]  c.cars[a].pz[i]                     what a picture needs: how far each place of its outline is pushed in, m, and where it now is
+//   c.cars[a].worst()                                                      how deep her deepest dent stays, m
 //   c.cars[a].took   c.force                                                joules; newtons in this step
 //
 // WHAT IT IS. A car seen from above is an outline, a point every tenth of a metre. Where two outlines overlap they are cut into strips
 // 5 cm wide along the way they press each other. In each strip the two press equally hard, each by the law crash investigators use,
 //        push for each metre of width = A + B x dent,
 // A and B being measured for the front, sides and back of each class of car. Whichever is weaker there gives way first. What is pressed in
-// stays in; the outline is moved, and the next thing to touch it meets the car as it now is. A little springs back. Metal that slides on
+// stays in; the outline is moved, and the next thing to touch it meets the car as it now is. A little springs back.
+// A front goes in 1.39 times as far as the dent that is measured on it afterwards, and A and B are for that dent: so while it is pressed the law is 0.72 A and
+// 0.72 x 0.72 B, which takes the same energy, and then it comes back out. 1.39 is 1.310 + 1.201 / (m/s) at 56 km/h, fitted to the United States' agency's wall
+// tests of cars from 2004 on by D. Vaughan ("Crumple", engrxiv.org 7697, a preprint; one test in ten lies further off than from 0.33 below to 0.78 above).
+// Nothing like it was found for sides and backs, which are left as they were. Metal that slides on
 // metal rubs. So it is a car's crushing seen from above, in the manner of SMAC (McHenry, Calspan, 1973), but on wheels, springs and tyres.
 //
 // WHAT IT IS NOT. Nothing folds, tears, or comes off; nothing rides up over anything; glass, engines and people are not in it.
@@ -22,6 +27,7 @@
 const int SPACED=6710886;                         // 0.1 m between points of an outline
 const int STRIP=3355443;                          // 0.05 m
 const int STRIPS=200;
+const int SET_IN=193273528;                       // 0.72: how much of a front's dent stays in it
 const int HARD=275;                               // what a wall gives: a thousand million N/m2. 1024 to a m2/N, so as to keep its figures
 // A in N/m, B in N/m2.
 export struct Stiffness { int front_a;int front_b;int side_a;int side_b;int back_a;int back_b;}
@@ -51,26 +57,31 @@ export Stiffness modern_car(int kg){List<int> t=figures_of("5315,711,6904,1016,8
 export Stiffness by_roots(int side0,int side1,int back0,int back1){return new Stiffness{front_a:0,front_b:0,side_a:q_mul(qn(side0,10),qn(side1,1)),side_b:qn(side1*side1,1),back_a:q_mul(qn(back0,10),qn(back1,1)),back_b:qn(back1*back1,1)};}
 
 export struct Bodywork { Rigid body;bool hard;int low;int high;      // low, high: of what meets, from the body's centre, m
-    List<int> px;List<int> pz;List<int> was_x;List<int> was_z;List<int> deep;List<int> a;List<int> b;          // the outline, going round: where each point is and was at first, in the body's own axes; how far it is pushed in; its law
+    List<int> px;List<int> pz;List<int> was_x;List<int> was_z;List<int> deep;List<int> most;List<int> a;List<int> b;          // the outline, going round: where each point is and was at first, in the body's own axes; how far it is pushed in; its law
     List<int> nx;List<int> nz;                                                  // which way its faces look
+    int stays;int slack;List<int> fold;                                         // stays: as face is called, how much of its dent stays in it, and fold: that of each point; slack: steps since anything touched it
     List<int> ps;List<int> ph;List<int> want;                                   // this step: along and across the push; how far to go in
     int took;int reach;
     int dent(int i){return self.deep[i];}
-    int worst(){int m=0;for(int i=0;i<self.deep.len();i+=1){m=f_most(m,self.deep[i]);}return m;}
+    // Its deepest dent, as that will be when she has sprung back.
+    int worst(){int m=0;for(int i=0;i<self.most.len();i+=1){m=f_most(m,q_to_f(q_mul(f_to_q(self.most[i]),self.fold[i])));}return m;}
     // Whether a place, in the body's own axes, is still inside its outline: how many times a line from it crosses that.
     bool holds(int x,int z){bool in_=false;int n=self.px.len();int j=n-1;for(int i=0;i<n;i+=1){int a=self.pz[i];int b=self.pz[j];if((a>z)!=(b>z)&&x<self.px[i]+f_mul(f_div(z-a,b-a),self.px[j]-self.px[i])){in_=!in_;}j=i;}return in_;}
-    void face(int x0,int z0,int x1,int z1,int a,int b){int l=f_length(x1-x0,z1-z0,0);int n=f_most(l/SPACED,1);for(int i=0;i<n;i+=1){self.px.push(x0+(x1-x0)*i/n);self.pz.push(z0+(z1-z0)*i/n);self.was_x.push(x0+(x1-x0)*i/n);self.was_z.push(z0+(z1-z0)*i/n);self.deep.push(0);self.a.push(a);self.b.push(b);self.ps.push(0);self.ph.push(0);self.want.push(0);}
+    void face(int x0,int z0,int x1,int z1,int a,int b){a=q_mul(a,self.stays);b=q_mul(b,q_mul(self.stays,self.stays));int l=f_length(x1-x0,z1-z0,0);int n=f_most(l/SPACED,1);for(int i=0;i<n;i+=1){self.px.push(x0+(x1-x0)*i/n);self.pz.push(z0+(z1-z0)*i/n);self.was_x.push(x0+(x1-x0)*i/n);self.was_z.push(z0+(z1-z0)*i/n);self.deep.push(0);self.most.push(0);self.fold.push(self.stays);self.a.push(a);self.b.push(b);self.ps.push(0);self.ph.push(0);self.want.push(0);}
         // Outwards, for an outline that goes round from -x -z to +x -z.
         self.nx.push(f_div(z1-z0,l));self.nz.push(-f_div(x1-x0,l));}
+    // Once nothing presses it, a front comes back out to what stays of its deepest dent, at a metre a second.
+    void eases(int hz){for(int i=0;i<self.px.len();i+=1){int d=self.deep[i];int over=d-q_to_f(q_mul(f_to_q(self.most[i]),self.fold[i]));if(over<=0||d<=0){continue;}int g=f_least(over,F_ONE/hz);
+        self.px[i]=self.px[i]+f_mul(f_div(g,d),self.was_x[i]-self.px[i]);self.pz[i]=self.pz[i]+f_mul(f_div(g,d),self.was_z[i]-self.pz[i]);self.deep[i]=d-g;}}
 }
-Bodywork bodywork(Rigid b,int low,int high){return new Bodywork{body:b,hard:false,low:low,high:high,px:new List<int>(),pz:new List<int>(),was_x:new List<int>(),was_z:new List<int>(),deep:new List<int>(),a:new List<int>(),b:new List<int>(),nx:new List<int>(),nz:new List<int>(),ps:new List<int>(),ph:new List<int>(),want:new List<int>(),took:0,reach:0};}
+Bodywork bodywork(Rigid b,int low,int high){return new Bodywork{body:b,hard:false,low:low,high:high,px:new List<int>(),pz:new List<int>(),was_x:new List<int>(),was_z:new List<int>(),deep:new List<int>(),most:new List<int>(),stays:Q_ONE,slack:0,fold:new List<int>(),a:new List<int>(),b:new List<int>(),nx:new List<int>(),nz:new List<int>(),ps:new List<int>(),ph:new List<int>(),want:new List<int>(),took:0,reach:0};}
 
 export struct Clash { World w;List<Bodywork> cars;List<int> facing;int rub;int digs;int slant;int force;int hits;      // facing: for each pair, whose face they press along, while they touch
     List<int> ha;List<int> hb;List<int> ia;List<int> ib;List<int> ta;List<int> tb;int from_;int wide;int count;
     int add(Rigid b,int front,int back,int half,int low,int high,Stiffness k){
         Bodywork s=bodywork(b,low,high);b.crushes=true;int c=si(15,100);                    // corners cut off by 0.15 m, ASSUMED
         s.face(-front+c,-half,back-c,-half,k.side_a,k.side_b);s.face(back-c,-half,back,-half+c,k.back_a,k.back_b);s.face(back,-half+c,back,half-c,k.back_a,k.back_b);s.face(back,half-c,back-c,half,k.back_a,k.back_b);
-        s.face(back-c,half,-front+c,half,k.side_a,k.side_b);s.face(-front+c,half,-front,half-c,k.front_a,k.front_b);s.face(-front,half-c,-front,-half+c,k.front_a,k.front_b);s.face(-front,-half+c,-front+c,-half,k.front_a,k.front_b);
+        s.face(back-c,half,-front+c,half,k.side_a,k.side_b);s.stays=SET_IN;s.face(-front+c,half,-front,half-c,k.front_a,k.front_b);s.face(-front,half-c,-front,-half+c,k.front_a,k.front_b);s.face(-front,-half+c,-front+c,-half,k.front_a,k.front_b);
         s.reach=f_length(f_most(front,back),half,0);return self.join(s);}
     int block(int x,int z,int hx,int hz,int low,int high){Rigid g=ground_();g.put(x,0,z);Bodywork s=bodywork(g,low,high);s.hard=true;
         s.face(-hx,-hz,hx,-hz,0,0);s.face(hx,-hz,hx,hz,0,0);s.face(hx,hz,-hx,hz,0,0);s.face(-hx,hz,-hx,-hz,0,0);s.reach=f_length(hx,hz,0);return self.join(s);}
@@ -78,7 +89,7 @@ export struct Clash { World w;List<Bodywork> cars;List<int> facing;int rub;int d
     // report of the twelve staged crashes has wheels locked and where not: tests 2, 5, 6 and 7 against 1, 4, 8 and 12. Call it when a crash is over, or now and then.
     void lames(Vehicle v,int k){Bodywork c=self.cars[k];for(int i=0;i<v.wheels.len();i+=1){Runner o=v.wheels[i];int z=f_most(f_abs(o.z)-si(15,100),0);if(o.z<0){z=-z;}if(!c.holds(o.x,z)){o.jam=Q_ONE;}}}
     int join(Bodywork s){int n=self.cars.len();self.cars.push(s);for(int i=0;i<n;i+=1){self.facing.push(-1);}return n;}
-    void act(){self.force=0;int k=0;for(int j=1;j<self.cars.len();j+=1){for(int i=0;i<j;i+=1){Bodywork p=self.cars[i];Bodywork q=self.cars[j];
+    void act(){self.force=0;int k=0;for(int i=0;i<self.cars.len();i+=1){Bodywork c=self.cars[i];if(c.hard){continue;}c.slack+=1;if(c.slack>1){c.eases(self.w.hz);}}for(int j=1;j<self.cars.len();j+=1){for(int i=0;i<j;i+=1){Bodywork p=self.cars[i];Bodywork q=self.cars[j];
         if(p.hard&&q.hard){k+=1;continue;}int far=p.reach+q.reach;int dx=q.body.x()-p.body.x();int dz=q.body.z()-p.body.z();if(f_abs(dx)>far||f_abs(dz)>far){self.facing[k]=-1;}else{self.facing[k]=self.meet(p,q,dx,dz,self.facing[k]);}k+=1;}}}
     // Points of an outline along (h) and across (s) the push, from the first car's centre.
     void lay(Bodywork c,int ox,int oz,int nx,int nz){Rigid b=c.body;int hx=f_mul(b.m11,nx)+f_mul(b.m31,nz);int hz=f_mul(b.m13,nx)+f_mul(b.m33,nz);int sx=f_mul(b.m31,nx)-f_mul(b.m11,nz);int sz=f_mul(b.m33,nx)-f_mul(b.m13,nz);int h0=f_mul(ox,nx)+f_mul(oz,nz);int s0=f_mul(oz,nx)-f_mul(ox,nz);
@@ -122,9 +133,9 @@ export struct Clash { World w;List<Bodywork> cars;List<int> facing;int rub;int d
             // The push is over the step to come, so it is reckoned from how deep they will be half way through it.
             d-=out_/(2*self.w.hz);if(d<=0){continue;}
             int deep=f_to_q(d);int i1=i+1;if(i1==p.px.len()){i1=0;}int j1=j+1;if(j1==q.px.len()){j1=0;}int t=self.ta[k];int u=self.tb[k];
-            int da=f_to_q(p.deep[i]+f_mul(t,p.deep[i1]-p.deep[i]));int db=f_to_q(q.deep[j]+f_mul(u,q.deep[j1]-q.deep[j]));
+            int da=f_to_q(p.most[i]+f_mul(t,p.most[i1]-p.most[i]));int db=f_to_q(q.most[j]+f_mul(u,q.most[j1]-q.most[j]));
             // How hard each can press before it gives way further.
-            int la=1<<60;int lb=1<<60;if(!p.hard){la=q_mul(share,p.a[i]+q_mul(p.b[i],da));ka=self.springs(la,da,hardest);la+=q_mul(share,more_a);}if(!q.hard){lb=q_mul(share,q.a[j]+q_mul(q.b[j],db));kb=self.springs(lb,db,hardest);lb+=q_mul(share,more_b);}
+            int la=1<<60;int lb=1<<60;if(!p.hard){la=q_mul(share,p.a[i]+q_mul(p.b[i],da));ka=self.springs(la,q_mul(da,p.fold[i]),hardest);la+=q_mul(share,more_a);}if(!q.hard){lb=q_mul(share,q.a[j]+q_mul(q.b[j],db));kb=self.springs(lb,q_mul(db,q.fold[j]),hardest);lb+=q_mul(share,more_b);}
             // d = f / spring of each, and (f - what it can bear) / B for each that gives way.
             int ease=ka+kb;int f=q_div(deep*32,ease)*32;int ga=0;int gb=0;int spent=0;
             if(f>la||f>lb){int ba=0;int bb=0;if(!p.hard){ba=q_div(Q_ONE,q_mul(share,p.b[i])/1024);}if(!q.hard){bb=q_div(Q_ONE,q_mul(share,q.b[j])/1024);}
@@ -141,7 +152,7 @@ export struct Clash { World w;List<Bodywork> cars;List<int> facing;int rub;int d
             if(!a.held){a.push_at(rx,y-a.y(),rz,-fx,-fy,-fz);}if(!b.held){b.push_at(rx-dx,y-b.y(),rz-dz,fx,fy,fz);}}
         if(gave&&k0>=0){if(p.hard){int _m=self.beside(q,k0,k1,self.ib,self.tb,nx,nz,true);}else{int _m=self.beside(p,k0,k1,self.ia,self.ta,-nx,-nz,true);}}
         if(gave){self.dented(p,-nx,-nz);self.dented(q,nx,nz);}
-        if(touch){return face_;}return -1;}
+        if(touch){p.slack=0;q.slack=0;return face_;}return -1;}
     // A front is braced across by its bumper beam, and a side by its sill, so a post drags in the metal to either side of it, as deep as the dent is at the post's
     // edge less slant for each metre away. x z: the way in. How hard that metal presses back, N; or, with moves, how far each point of it goes. That work is in the
     // push that strips can bear (more_a, more_b above), so none of it comes from nowhere.
@@ -155,12 +166,13 @@ export struct Clash { World w;List<Bodywork> cars;List<int> facing;int rub;int d
         for(int e=0;e<2;e+=1){int k=k0;int s=self.from_+k0*self.wide;if(e==1){k=k1;s=self.from_+(k1+1)*self.wide;}int i=at[k];int j=i+1;if(j==n){j=0;}int edge=c.deep[i]+c.want[i]+f_mul(on[k],c.deep[j]+c.want[j]-c.deep[i]-c.want[i]);int face_=f_mul(bx,c.was_x[i])+f_mul(bz,c.was_z[i]);
             for(int m=0;m<n;m+=1){int y=c.ps[m]-s;if(e==0){y=-y;}if(y<= -SPACED/2||c.a[m]!=c.a[i]||f_abs(f_mul(bx,c.was_x[m])+f_mul(bz,c.was_z[m])-face_)>si(16,100)){continue;}int g=edge-f_mul(self.slope,f_most(y,0))-c.deep[m];if(g<= -SPACED/5){continue;}
                 // Each point stands for the tenth of a metre about it: as much of that as lies beyond the post, and fading out where the metal is already deeper.
-                int part=f_mul(f_least(y+SPACED/2,SPACED),f_least(F_ONE+f_div(g,SPACED/5),F_ONE));all+=q_mul(c.a[m]+q_mul(c.b[m],f_to_q(c.deep[m])),f_to_q(part));if(moves&&y>0&&g>c.want[m]){c.want[m]=g;}}}
+                int part=f_mul(f_least(y+SPACED/2,SPACED),f_least(F_ONE+f_div(g,SPACED/5),F_ONE));all+=q_mul(c.a[m]+q_mul(c.b[m],f_to_q(c.most[m])),f_to_q(part));if(moves&&y>0&&g>c.want[m]){c.want[m]=g;}}}
         return all;}
     // The outline goes in by g where the strip crosses it, at h: the nearer of the two points it lies between goes all the way, the other as far as it is
     // near, and neither past where the outline then is. How far the outline itself went there.
     int give(Bodywork c,int i,int j,int t,int g,int h,int side){int to=h*side-g;int x=f_most(f_least(f_mul(g,f_least(2*(F_ONE-t),F_ONE)),c.ph[i]*side-to),0);int y=f_most(f_least(f_mul(g,f_least(2*t,F_ONE)),c.ph[j]*side-to),0);c.want[i]=f_most(c.want[i],x);c.want[j]=f_most(c.want[j],y);return x+f_mul(t,y-x);}
-    void dented(Bodywork c,int x,int z){Rigid b=c.body;int bx=f_mul(b.m11,x)+f_mul(b.m31,z);int bz=f_mul(b.m13,x)+f_mul(b.m33,z);for(int i=0;i<c.px.len();i+=1){int g=c.want[i];if(g>0){c.px[i]=c.px[i]+f_mul(bx,g);c.pz[i]=c.pz[i]+f_mul(bz,g);c.deep[i]=c.deep[i]+g;c.want[i]=0;}}}
+    // Whatever is pushed in from ahead comes back out as a front does, the flanks behind its corners too.
+    void dented(Bodywork c,int x,int z){Rigid b=c.body;int bx=f_mul(b.m11,x)+f_mul(b.m31,z);int bz=f_mul(b.m13,x)+f_mul(b.m33,z);for(int i=0;i<c.px.len();i+=1){int g=c.want[i];if(g>0){if(bx>si(3,4)&&!c.hard){c.fold[i]=SET_IN;}c.px[i]=c.px[i]+f_mul(bx,g);c.pz[i]=c.pz[i]+f_mul(bz,g);c.deep[i]=c.deep[i]+g;c.most[i]=f_most(c.most[i],c.deep[i]);c.want[i]=0;}}}
 }
 // Metal rubbing on metal: 0.55, ASSUMED, about what reconstruction programs take. What it costs to drag a
 // corner along inside a dent (digs) is the crush law's own work, no more: 1. From 1 to 4 the twelve staged crashes come out much alike.

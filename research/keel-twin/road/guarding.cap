@@ -1,0 +1,87 @@
+// What keeps people safe in a road vehicle: airbags in front, at the side and along the roof, belts, headrests and automatic braking. A crash test dummy can sit in
+// the driver's seat (keel-physics/lib/seated). There is no person in any of it.
+//
+//   Guard g=guard(c,a,m);                       c: the Clash; a: from crushable(c,m); m: from road/driving
+//   g.watching=true;                             she brakes by herself for what is ahead
+//   g.seats(true);                               a dummy in the driver's seat; belted
+//   g.looks();  m.act();  c.act();  w.step();  g.act();          each step, in this order
+//   g.front  g.port  g.starboard                 the step at which those bags were let off, -1 never
+//   g.warned  g.braked                           the step at which she warned the driver, and at which she braked by herself
+//   g.driver                                     the dummy, for its gauges: driver.over() once it is past
+//   List<Soup> l=g.seen(b);                      the bags as they now are, and the dummy, in the drawing's own millimetres; b: the Built that is drawn
+//
+// PUBLISHED. When a front bag goes: at the like of a wall at 8 to 14 mph and up (US National Highway Traffic Safety Administration, NHTSA); the rule in lib/seated is set between the two. A curtain is full
+// 25 thousandths of a second after it is let off and about 30 after the touch, covers the upper half of the side windows, is 70 mm thick and stays full three seconds
+// (Ohlund and others, "The Inflatable Curtain", 1998). Automatic braking must stop her short of a car standing in her way from any speed of 10 to 80 km/h on a dry
+// road, without the driver (49 CFR 571.127).
+// SUPPOSED. That a side's bags are let off once its metal is 50 mm in; that she sees 100 m ahead and what is no wider than her own path; that she warns 2.6 seconds before she
+// would hit and brakes hard when only braking at 5 m/s2 or more would stop her; the bags' shapes. She sees walls and posts as well as she sees cars, which real ones often do not.
+const int SEES=100;const int SPARES_=1300;const int AHEAD=100;         // m; mm, what she means to leave; mm, how far before the drawn hip the dummy's is, whose own hip is deeper in the seat
+export struct Guard { Clash c;int k;Moving m;Trigger feeler;bool watching;int steps;int front;int port;int starboard;int warned;int braked;int half;int nose;int was_x;int was_z;Seated? driver;
+    int hz(){return self.m.v.w.hz;}
+    void seats(bool belted){self.driver=seated(belted,true);}
+    // How far ahead the nearest thing in her path is, mm, and how fast she closes on it, mm/s. Below nought: nothing.
+    int ahead;int closing;Seated fit;                 // fit: how one sits in her, for the places of bags
+    void sees_(){Rigid h=self.m.v.w.bodies[self.m.v.hull];self.ahead=-1;self.closing=0;for(int j=0;j<self.c.cars.len();j+=1){if(j==self.k){continue;}Bodywork o=self.c.cars[j];
+        for(int i=0;i<o.px.len();i+=1){int x=o.body.x()-h.x()+f_mul(o.body.m11,o.px[i])+f_mul(o.body.m13,o.pz[i]);int z=o.body.z()-h.z()+f_mul(o.body.m31,o.px[i])+f_mul(o.body.m33,o.pz[i]);int mx=f_to(f_mul(h.m11,x)+f_mul(h.m31,z),1000);int mz=f_to(f_mul(h.m13,x)+f_mul(h.m33,z),1000);
+            int far=-mx-self.nose;if(far<=0||far>SEES*1000||m_abs(mz)>self.half){continue;}if(self.ahead<0||far<self.ahead){self.ahead=far;int vx=h.vx-o.body.vx;int vz=h.vz-o.body.vz;if(o.hard){vx=h.vx;vz=h.vz;}self.closing=-f_to(f_mul(h.m11,vx)+f_mul(h.m31,vz),1000);}}}}
+    void looks(){if(!self.watching||self.front>=0){return;}self.sees_();if(self.braked>=0){if(self.m.kmh()<5){self.m.pedals(0,1000);return;}self.m.pedals(0,1000);return;}
+        if(self.ahead<0||self.closing<1389){return;}if(self.warned<0&&self.ahead*10<self.closing*26){self.warned=self.steps;}int room=m_max(self.ahead-SPARES_,1);if(self.closing*(self.closing/2)/room>=5000){self.braked=self.steps;self.m.pedals(0,1000);}}
+    // A side's metal: how far in across her, by the doors.
+    int into_(int side){Bodywork b=self.c.cars[self.k];int most=0;for(int i=0;i<b.px.len();i+=1){if((b.was_z[i]>0)!=(side>0)||m_abs(f_to(b.was_x[i],1000))>1300||m_abs(f_to(b.was_z[i],1000))<self.half*8/10){continue;}most=m_max(most,-side*f_to(b.pz[i]-b.was_z[i],1000));}return most;}
+    void act(){Rigid h=self.m.v.w.bodies[self.m.v.hull];int hz=self.hz();
+        // What the car's middle feels along her: the change of her speed in this step, spread evenly over it.
+        int ax=f_mul(h.m11,h.vx-self.was_x)+f_mul(h.m31,h.vz-self.was_z);self.was_x=h.vx;self.was_z=h.vz;int a=q_mul(f_to_q(ax),q_int(hz));if(self.steps==0){a=0;}
+        for(int i=0;i<TICKS/hz;i+=1){if(self.feeler.feels(a)&&self.front<0){self.front=self.steps;}if(let d=self.driver){d.tick(a);}}
+        if(self.port<0&&self.into_(1)>50){self.port=self.steps;}if(self.starboard<0&&self.into_(-1)>50){self.starboard=self.steps;}self.steps+=1;}
+    // Thousandths of a second since a bag was let off; -1 if it never was.
+    int since_(int at){if(at<0){return -1;}return (self.steps-at)*1000/self.hz();}
+    List<Soup> seen(Built b){List<Soup> l=new List<Soup>();Soup s=soup();P3 hip=p3(b.m.eye_x-60-AHEAD,b.m.eye_y-640,b.m.eye_z);
+        for(int side=-1;side<=1;side+=2){int z=hip.z*-side;P3 at=p3(hip.x+q_to(self.fit.hub_x,1000),hip.y+q_to(self.fit.hub_y,1000),z);int t=self.since_(self.front);
+            // Empty, it goes in 30 thousandths of a second to its whole size; with nobody in it, it has sagged by a third a fifth of a second on. SUPPOSED.
+            Pillow_ w=new Pillow_{at:at,deep:0,high:q_to(self.fit.tall(),1000),who:none,hip:hip};if(t>=0){int part=1000*m_min(t,30)/30-333*m_min(m_max(t-60,0),200)/200;if(side<0){if(let d=self.driver){part=q_to(q_min(q_div(d.gas,d.full),Q_ONE),1000);w.who=d;at.x-=q_to(d.shoved,1000);w.at=at;}}w.deep=q_to(self.fit.thick(),1000)*part/1000;}
+            if(side<0){if(let d=self.driver){sat_(s,d,hip,w);}}if(w.deep>20){w.puffed(s);}}
+        for(int side=-1;side<=1;side+=2){int at=self.starboard;if(side>0){at=self.port;}int t=self.since_(at);if(t<0){continue;}int full=1000*m_min(t,25)/25;hung_(s,b,side,full,self.into_(side),hip);}
+        if(s.t.len()>0){l.push(s);}return l;}
+}
+// A place on a piece of the dummy, in the drawing.
+P3 on_(Seated s,int c,int x,int y,int z,P3 hip){List<int> p=s.spot(c,qn(x,1000),qn(y,1000));return p3(hip.x+q_to(p[0],1000),hip.y+q_to(p[1],1000),hip.z+z);}
+// A front bag: round, flat, pressed in by what is in it. at: the hub.
+struct Pillow_ { P3 at;int deep;int high;Seated? who;P3 hip;
+    // Half its thickness at a place so far out from its middle.
+    int thick_(int y,int z){int r=m_isqrt(y*y+z*z);if(r>=self.high){return 0;}return self.deep*m_isqrt(self.high*self.high-r*r)/self.high/2;}
+    // Where the dummy's front is at that height and breadth: the bag goes no further aft. Round what presses in it the skin is drawn in too, at a slope.
+    int stop_(int y,int z){int best=WIDE;if(let s=self.who){P3 h=on_(s,0,0,0,0,self.hip);int dy=(y-h.y)*1000/122;int dz=(z-h.z)*1000/85;int r=m_isqrt(dy*dy+dz*dz);if(r<900){best=h.x-107*m_isqrt(1000000-r*r)/1000;}else{best=h.x-47+(r-900)*12/100;}
+        P3 up=on_(s,2,-122,150,0,self.hip);P3 down=on_(s,2,-122,-150,0,self.hip);int x=down.x+(up.x-down.x)*(m_min(m_max(y,down.y),up.y)-down.y)/m_max(up.y-down.y,1);int u=m_max(m_abs(z-up.z)-110,0);int v=m_max(m_max(y-up.y+30,down.y+30-y),0);int far=m_isqrt(u*u+v*v);best=m_min(best,x+far*far/(far+90)*13/10);}return best;}
+    void puffed(Soup s){int g=group(s);int n=36;int rows=18;List<P3> aft=new List<P3>();List<P3> fore=new List<P3>();for(int j=0;j<=rows;j+=1){int b=j*1024/rows;int r=self.high*m_sin(b)/16384;for(int i=0;i<=n;i+=1){int a=(i%n)*4096/n;int y=r*m_cos(a)/16384;int z=r*m_sin(a)/16384;int t=self.thick_(y,z);
+            // The seam draws in at the rim, in small tucks.
+            if(j>rows*3/4&&i%2==1){y=y*98/100;z=z*98/100;}int mid=self.at.x+self.deep/2;int x0=mid-t;int x1=m_max(m_min(mid+t,self.stop_(self.at.y+y,self.at.z+z)-3),x0+4);aft.push(p3(x1,self.at.y+y,self.at.z+z));fore.push(p3(x0,self.at.y+y,self.at.z+z));}}
+        int w=n+1;for(int j=0;j<rows;j+=1){for(int i=0;i<n;i+=1){quad(s,g,UPHOLSTERY,BAG_,aft[j*w+i],aft[j*w+i+1],aft[(j+1)*w+i+1],aft[(j+1)*w+i],0,0,9,9);quad(s,g,UPHOLSTERY,BAG_,fore[j*w+i],fore[(j+1)*w+i],fore[(j+1)*w+i+1],fore[j*w+i+1],0,0,9,9);}}}
+}
+const int BAG_=0xDAD8D0;const int VINYL_=0xB9763A;const int JOINT_=0x3A3D40;
+// Webbing 48 mm wide through these places, standing upright on what it lies on.
+void web_(Soup s,List<P3> l,int half){int g=group(s);for(int i=0;i+1<l.len();i+=1){P3 a=l[i];P3 b=l[i+1];int long_=m_max(m_isqrt((b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y)+(b.z-a.z)*(b.z-a.z)),1);int flat=m_isqrt((b.x-a.x)*(b.x-a.x)+(b.z-a.z)*(b.z-a.z));int u=half*flat/long_;int v=half*m_abs(b.y-a.y)/long_;int w=v;if((b.z-a.z)*(b.y-a.y)>0){w=-v;}
+        P3 p=p3(a.x,a.y+u,a.z+w);P3 q=p3(a.x,a.y-u,a.z-w);P3 r=p3(b.x,b.y-u,b.z-w);P3 t=p3(b.x,b.y+u,b.z+w);quad(s,g,UPHOLSTERY,0x24262A,p,q,r,t,0,0,9,9);quad(s,g,UPHOLSTERY,0x24262A,p,t,r,q,0,0,9,9);}}
+// The dummy: what a test laboratory's looks like, vinyl over steel, with the marks that cameras follow. It has no face.
+void sat_(Soup s,Seated d,P3 hip,Pillow_ bag){List<int> lean=new List<int>();for(int c=0;c<7;c+=1){lean.push(-q_to(d.d.a[c],652));}
+    P3 h=on_(d,0,0,0,0,hip);cushion(s,ENAMEL,VINYL_,h,100,115,78,lean[0],22);tube(s,TRIM,JOINT_,on_(d,1,0,-75,0,hip),on_(d,1,0,75,0,hip),46,44,16,true);
+    cushion(s,ENAMEL,VINYL_,on_(d,2,0,0,0,hip),115,170,190,lean[2],26);cushion(s,TRIM,JOINT_,on_(d,3,0,70,0,hip),95,60,140,lean[3],16);cushion(s,ENAMEL,VINYL_,on_(d,3,0,-10,0,hip),118,110,178,lean[3],22);
+    if(d.belted){int o=1;if(hip.z<0){o=-1;}List<P3> l=new List<P3>();l.push(p3(hip.x+q_to(RING_X,1000)+20,hip.y+q_to(RING_Y,1000)+30,hip.z+o*232));l.push(on_(d,2,20,178,o*140,hip));l.push(on_(d,2,-70,158,o*105,hip));l.push(on_(d,2,-121,60,o*40,hip));l.push(on_(d,2,-121,-60,-o*45,hip));l.push(on_(d,2,-95,-150,-o*120,hip));l.push(on_(d,3,-70,20,-o*182,hip));l.push(p3(hip.x+q_to(BUCKLE_X,1000),hip.y-90,hip.z-o*235));web_(s,l,24);
+        List<P3> p=new List<P3>();p.push(p3(hip.x+q_to(LAP_X,1000),hip.y-150,hip.z+o*235));p.push(on_(d,3,-60,-30,o*182,hip));p.push(on_(d,3,-116,-35,o*110,hip));p.push(on_(d,3,-124,-35,0,hip));p.push(on_(d,3,-116,-35,-o*110,hip));p.push(on_(d,3,-60,-30,-o*182,hip));p.push(p3(hip.x+q_to(BUCKLE_X,1000),hip.y-90,hip.z-o*235));web_(s,p,24);}
+    for(int k=-1;k<=1;k+=2){
+        // The marks: quarters of yellow and black, on the head's side.
+        for(int q=0;q<4;q+=1){int rgb=0xE8C21C;if(q%2==0){rgb=0x101010;}P3 o=on_(d,0,0,10,k*81,hip);List<P3> l=new List<P3>();for(int i=0;i<=5;i+=1){int a=q*1024+i*1024/5;l.push(on_(d,0,30*m_cos(a)/16384,10+30*m_sin(a)/16384,k*81,hip));}for(int i=0;i<5;i+=1){if(k>0){quad(s,0,ENAMEL,rgb,o,l[i],l[i+1],o,0,0,1,1);}else{quad(s,0,ENAMEL,rgb,o,l[i+1],l[i],o,0,0,1,1);}}}
+        int z=k*95;tube(s,ENAMEL,VINYL_,on_(d,4,0,180,z,hip),on_(d,4,0,-180,z,hip),80,60,18,true);tube(s,TRIM,JOINT_,on_(d,4,0,-210,z-42,hip),on_(d,4,0,-210,z+42,hip),44,44,16,true);tube(s,ENAMEL,VINYL_,on_(d,5,0,215,z,hip),on_(d,5,0,-160,z,hip),57,42,18,true);
+        P3 a=on_(d,5,10,-205,z,hip);P3 t=on_(d,5,-170,-222,z,hip);tube(s,TRIM,0x15161A,a,t,46,36,14,true);
+        // The arms go round the bag, not through it.
+        List<P3> l=new List<P3>();for(int i=0;i<=8;i+=1){int y=280-i*66;P3 p=on_(d,6,0,y,0,hip);int out_=205;int x=p.x-bag.at.x-bag.deep/2;int up=p.y-bag.at.y;if(bag.deep>20&&m_abs(x)<bag.deep/2+45&&m_abs(up)<bag.high){int e=1000000-x*x*1000/((bag.deep/2+45)*(bag.deep/2+45))*1000;int r=(bag.high+45)*m_isqrt(m_max(e,0))/1000;out_=m_max(out_,m_isqrt(m_max(r*r-up*up,0)));}l.push(p3(p.x,p.y,hip.z+k*out_));}
+        for(int turn=0;turn<3;turn+=1){for(int i=1;i<8;i+=1){int z0=(l[i-1].z+l[i+1].z)/2;if((z0-l[i].z)*k>0){l[i].z=z0;}}}
+        for(int i=0;i<8;i+=1){int r=48-i*2;if(i==4){tube(s,TRIM,JOINT_,l[i],l[i+1],r-6,r-6,14,true);}else{tube(s,ENAMEL,VINYL_,l[i],l[i+1],r,r-2,14,true);}}}
+}
+// The bags of a side: a curtain along the roof's edge over the upper half of the side windows, in upright cells, and one out of the seat's edge, between it and the door.
+void hung_(Soup s,Built b,int side,int full,int in_,P3 hip){Coach c=b.m.c;int x0=hip.x-420;int long_=1750;int cells=18;int n=cells*6;int rows=10;int g=group(s);List<P3> a=new List<P3>();List<P3> z=new List<P3>();
+    for(int j=0;j<=rows;j+=1){for(int i=0;i<=n;i+=1){int x=x0+long_*i/n;int top=c.high_at(x)-75;int belt=c.belt_at(x);int low=belt+(top-belt)*45/100;int y=top-(top-low)*full/1000*j/rows;int out_=c.half_at(x)-(c.half_at(x)-c.flat_at(x))*(y-belt)/m_max(top-belt,1)-95;out_=m_min(out_,c.half_at(x)-in_-60);
+        int fat=35*full/1000*m_abs(m_sin(i*2048/6))/16384;fat=2+fat*m_isqrt(m_max(10000-(2*j-rows)*(2*j-rows)*10000/(rows*rows),0))/100;a.push(p3(x,y,side*(out_-fat)));z.push(p3(x,y,side*(out_+fat)));}}
+    int w=n+1;for(int j=0;j<rows;j+=1){for(int i=0;i<n;i+=1){List<P3> p=a;List<P3> q=z;if(side<0){p=z;q=a;}quad(s,g,UPHOLSTERY,BAG_,p[j*w+i],p[j*w+i+1],p[(j+1)*w+i+1],p[(j+1)*w+i],0,0,9,9);quad(s,g,UPHOLSTERY,BAG_,q[j*w+i],q[(j+1)*w+i],q[(j+1)*w+i+1],q[j*w+i+1],0,0,9,9);}}
+    int wide=c.half_at(hip.x)-95;cushion(s,UPHOLSTERY,BAG_,p3(hip.x+150,hip.y+260,side*m_min(wide*89/100,wide-in_-60)),20+150*full/1000,60+150*full/1000,6+50*full/1000,-230,20);}
+export Guard guard(Clash c,int k,Moving m){Measure z=measure_of(m.which);Rigid h=m.v.w.bodies[m.v.hull];return new Guard{c:c,k:k,m:m,feeler:trigger(),watching:false,steps:0,front:-1,port:-1,starboard:-1,warned:-1,braked:-1,half:z.width/2,nose:m.body_x,was_x:h.vx,was_z:h.vz,driver:none,ahead:-1,closing:0,fit:seated(true,true)};}
