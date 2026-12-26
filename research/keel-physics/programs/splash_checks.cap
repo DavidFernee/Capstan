@@ -1,0 +1,33 @@
+// Checks on lib/splash: still water stays still, a moving push leaves the wake that Kelvin worked out, nothing carries off more energy than hit the water, and bubbles come in the sizes that were measured.
+//   splash_checks           needs only lib/number and lib/splash
+struct SplashTally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(int v,int low,int high,string what){self.that(v>=low&&v<=high,$"{what}: {v}, wanted {low} to {high}");}}
+const int CHECK_HZ=200;
+int tenths_mm(int f){return f_to(f,10000);}
+// The same hand put in the water at 3 m/s, for a twentieth of a second.
+Splash slapped(int seed){Splash s=splash(seed);int dt=F_ONE/CHECK_HZ;for(int i=0;i<10;i+=1){s.step(dt);s.crosses(0,0,0,0,-3*F_ONE,F_ONE,si(15,1000),dt);}return s;}
+void still_(SplashTally t){Splash s=splash(1);s.step(F_ONE);t.that(s.high(0,0)==0&&s.high(F_ONE,F_ONE)==0,"water that nothing has touched is flat");
+    // Ten litres, held up by the water with its own weight in newtons: once the first rings have gone, the water over it is flat.
+    int dt=F_ONE/CHECK_HZ;int litres=si(10,1000);int weight=si(9778,100);for(int i=1;i<=1200;i+=1){s.step(dt);if(i%8==0){s.bears(0,0,si(20,100),weight,dt*8);}}
+    s.under(0,0,si(20,100),litres);int most=0;for(int i=0;i<8;i+=1){most=f_most(most,f_abs(s.high(si(i*20,100),0)));}t.near(tenths_mm(most),0,40,"and over 10 litres floating at rest, within so many tenths of a mm of flat");}
+// Along the middle of a wake the crests are 2 pi U U / g apart (Kelvin 1887).
+void kelvin_(SplashTally t,int mm){int u=si(mm,1000);Splash s=splash(2);int dt=F_ONE/CHECK_HZ;int z=0;for(int i=1;i<=1600;i+=1){s.step(dt);if(i%8==0){s.bears(0,z-f_mul(u,dt)*4,si(25,100),200*F_ONE,dt*8);}z+=f_mul(u,dt);}
+    // Counted where it goes through nought, from past the hollow just behind to as far as the waves have come whole: they go half as fast as what makes them, and lib/splash keeps a ring this size 6.5 s.
+    int wants=mm*mm/1000*6283/9807;int first=0;int last=0;int crossed=0;int before=0;int at_=0;
+    for(int d=wants*6/10;d<mm*325/100;d+=10){int h=s.high(0,z-si(d,1000));if(f_abs(h)<si(1,1000)){continue;}if(before!=0&&(h>0)!=(before>0)){int mid=(at_+d)/2;if(crossed==0){first=mid;}last=mid;crossed+=1;}before=h;at_=d;}
+    if(crossed<3){t.that(false,$"a wake with waves in it at {mm} mm a second: only {crossed} crossings");return;}
+    t.near((last-first)*2/(crossed-1),wants*88/100,wants*112/100,$"mm from crest to crest behind something going {mm} mm a second");}
+void energy_(SplashTally t){Splash s=slapped(3);t.that(s.struck>0&&s.air.len()>0&&s.drops.len()>0&&s.foam.len()>0,"a hand put in hard drags air under, throws up drops and leaves foam");
+    t.that(s.to_air<=s.struck*SPLASH_AIR/1000,$"air takes no more than its share: {f_to(s.to_air,1000)} of {f_to(s.struck,1000)} thousandths of a joule");t.that(s.to_drops<=s.struck*SPLASH_DROPS/1000,$"nor do drops: {f_to(s.to_drops,1000)}");
+    Splash q=splash(3);for(int i=0;i<10;i+=1){q.step(F_ONE/CHECK_HZ);q.crosses(0,0,0,0,-si(2,10),0,si(15,1000),F_ONE/CHECK_HZ);}t.that(q.air.len()==0&&q.drops.len()==0,"a hand slid in slowly makes no splash at all");
+    int end_=0;for(int i=0;i<CHECK_HZ*12;i+=1){s.step(F_ONE/CHECK_HZ);end_=s.air.len()+s.drops.len()+s.foam.len();}t.that(end_==0,"and twelve seconds later every bubble is up, every drop down and the foam gone");}
+void same_(SplashTally t){Splash a=slapped(5);Splash b=slapped(5);Splash c=slapped(6);bool alike=a.air.len()==b.air.len()&&a.drops.len()==b.drops.len();if(alike){for(int i=0;i<a.air.len();i+=1){if(a.air[i].x!=b.air[i].x||a.air[i].r!=b.air[i].r||a.air[i].many!=b.air[i].many){alike=false;}}}t.that(alike,"the same seed makes the same splash");
+    t.that(a.air[0].x!=c.air[0].x,"another seed makes another");}
+// Deane and Stokes 2002: how many there are goes as r to the -3/2 under 1 mm and -10/3 over it. How many in each of six steps to how many in the next, against those laws summed over the steps.
+int counted_(Splash s,int low,int high){int n=0;for(int i=0;i<s.air.len();i+=1){SplashBubbles b=s.air[i];if(b.r>=low&&b.r<high){n+=b.many;}}return n;}
+int fell_(Splash s,int low,int mid,int high){return counted_(s,low,mid)*100/m_one_(counted_(s,mid,high));}
+void sizes_(SplashTally t){Splash s=splash(4);int dt=F_ONE/CHECK_HZ;for(int i=0;i<200;i+=1){s.step(dt/50);s.crosses(0,0,0,0,-3*F_ONE,F_ONE,si(15,1000),dt);}
+    t.near(fell_(s,200,700,1250),313,425,"bubbles of 0.2 to 0.7 mm for each hundred to 1.25 mm (369 by the laws measured)");t.near(fell_(s,700,1250,2000),283,383,"of those to those up to 2 mm (333)");t.near(fell_(s,1250,2000,3000),277,375,"up to 3 mm (326)");t.near(fell_(s,2000,3000,4300),235,319,"up to 4.3 mm (277)");t.near(fell_(s,3000,4300,6000),207,281,"and up to 6 mm (244)");
+    int last=0;bool faster=true;for(int r=100;r<=700;r+=100){int v=splash_rises(r);if(v<=last){faster=false;}last=v;}t.that(faster,"bigger bubbles come up faster, to 0.7 mm");t.near(f_to(splash_rises(2000),1000),200,250,"one of 2 mm comes up at so many mm a second");t.near(splash_pitch(1000),3200,3300,"and one of 1 mm rings at so many hertz (Minnaert 1933)");}
+int m_one_(int n){if(n<1){return 1;}return n;}
+int main(){SplashTally t=new SplashTally{good:0,bad:0};still_(t);kelvin_(t,1400);kelvin_(t,1800);kelvin_(t,2200);energy_(t);same_(t);sizes_(t);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

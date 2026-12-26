@@ -1,0 +1,94 @@
+// Keel swimming: crawl. The movement of front crawl: where every limb points at each moment of a stroke. Technique only: how fast it is gone through is
+// settled in lib/swum by what the swimmer's muscles can drive through the water.
+//
+//   Crawl c=crawl();  c.reaching(470,250);  c.kicking(6,900);  c.breathing(LEFT_SIDE);
+//   c.breathing_every(3);                       a breath every third arm, so to each side by turns
+//   c.drills(CATCH_UP);                    the same stroke, practised in parts (KICKBOARD and the rest)
+//   Stance p=c.at(phase)                        phase: 1/65536 of a stroke, from the left hand's entry
+//
+// Written as if the swimmer stood upright: +Y is the way they swim, +Z is down to the bottom of the pool, +X their left. `Lying` in lib/swum lays them in the water.
+// Arms point where they do in the pool, not along the rolling trunk, because that is how hand paths are measured.
+export const int BEATS_NONE=0;
+// The ways swimmers practise parts of the stroke. KICKBOARD: both hands on a float, legs only. PULL_BUOY: a float between the thighs, arms only. CATCH_UP: one arm waits in front until the other is back. ONE_ARM: the right arm waits in front all the time. ONE_ARM_DOWN: it lies by the side.
+export const int WHOLE_STROKE=0;export const int KICKBOARD=1;export const int PULL_BUOY=2;export const int CATCH_UP=3;export const int ONE_ARM=4;export const int ONE_ARM_DOWN=5;
+export struct Arm_key { int part;int at;List<int> d; }      // part: 0 entry and catch, 1 pull and push, 2 recovery; at: thousandths of that part; d: upper arm, forearm, hand and palm, three each: out from the body, forward, down
+Arm_key arm_key(int part,int at,int ux,int uy,int uz,int fx,int fy,int fz,int hx,int hy,int hz,int px,int py,int pz){List<int> d=new List<int>();d.push(ux);d.push(uy);d.push(uz);d.push(fx);d.push(fy);d.push(fz);d.push(hx);d.push(hy);d.push(hz);d.push(px);d.push(py);d.push(pz);return new Arm_key{part:part,at:at,d:d};}
+// One arm through a stroke. Held to the depth and width of the hand and the bend of the elbow that were measured (README); what lies between those is by eye.
+List<Arm_key> arm_keys(){List<Arm_key> l=new List<Arm_key>();
+    l.push(arm_key(0,0,      26,94,-19,  -3,94,30,  -5,90,40,  -12,-40,90));
+    l.push(arm_key(0,250,    18,97,3,  5,96,23,  16,79,58,  21,-60,76));
+    l.push(arm_key(0,500,    23,96,10,  12,94,29,  31,72,60,  33,-68,64));
+    l.push(arm_key(0,750,    44,86,22,  6,94,32,  6,71,69,  7,-69,71));
+    l.push(arm_key(1,0,      54,78,29,  -3,87,47,  -1,66,74,  -1,-74,66));
+    l.push(arm_key(1,140,    66,65,35,  -18,69,69,  -20,65,72,  -17,-75,63));
+    l.push(arm_key(1,280,    74,48,45,  -40,36,83,  -40,36,83,  -15,-92,32));
+    l.push(arm_key(1,420,    78,24,56,  -51,-2,85,  -51,-2,85,  1,-99,-2));
+    l.push(arm_key(1,560,    77,-11,62,  -48,-35,79,  -47,-22,84,  11,-97,-19));
+    l.push(arm_key(1,690,    67,-40,61,  -36,-63,67,  -25,-6,96,  2,-99,-6));
+    l.push(arm_key(1,820,    54,-66,51,  -22,-80,53,  -8,-25,95,  -93,-31,-16));
+    l.push(arm_key(1,930,    45,-85,22,  -12,-82,54,  -5,-37,92,  -96,-21,-14));
+    l.push(arm_key(2,60,     45,-88,-8,  -9,-86,48,  -9,-86,48,  -91,-12,-37));
+    l.push(arm_key(2,200,    60,-68,-40,  -16,-89,40,  -16,-89,40,  -97,10,-15));
+    l.push(arm_key(2,360,    71,-5,-69,  7,-92,36,  7,-92,36,  -97,-14,-17));
+    l.push(arm_key(2,540,    22,-22,-94,  87,11,46,  87,11,46,  -22,-75,60));
+    l.push(arm_key(2,720,    72,-5,-67,  31,90,28,  31,90,28,  -10,-26,95));
+    l.push(arm_key(2,870,    64,61,-44,  -2,94,32,  -2,94,32,  -4,-32,94));
+    l.push(arm_key(2,945,    45,84,-26,  -9,94,29,  -9,94,29,  -2,-29,95));
+    return l;}
+export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kick;int side;int slip;int roll;int hip;int drill;int every;int nth;       // drill: which of those above; every: arms to a breath, 2 or 3; nth: how many strokes have gone before this one; thousandths of a stroke; beats of the legs in a stroke; thousandths of a full kick; the side they breathe to, or -1; degrees the hand is turned off its best; degrees of roll
+    // What share of a stroke a hand spends pulling and pushing, and what share going back over the water. The rest is entry and catch.
+    void reaching(int pull_,int recover){self.pull_=pull_;self.recover=recover;}
+    void kicking(int beats,int size){self.beats=beats;self.kick=size;}
+    void breathing(int side){self.side=side;self.every=2;}
+    void breathing_every(int arms){self.every=arms;}
+    void drills(int d){self.drill=d;}
+    // Where an arm is in its own stroke. In the whole stroke the two are half a stroke apart. In catch-up each does all of its stroke while the other waits, reaching.
+    int waits_(){return (1000-self.pull_-self.recover)*15*65536/100000;}
+    int arm_time(int s,int phase){int u=(phase+s*32768)&65535;if(self.drill==CATCH_UP){if(u<32768){return (self.waits_()+u*2)&65535;}return self.waits_();}if(s==RIGHT_SIDE&&self.drill==ONE_ARM){return self.waits_();}return u;}
+    // Whether an arm is stroking at all.
+    bool arm_strokes(int s){if(self.drill==KICKBOARD){return false;}return s==LEFT_SIDE||self.drill==WHOLE_STROKE||self.drill==PULL_BUOY||self.drill==CATCH_UP;}
+    int when_(int i){Arm_key k=self.keys[i];int enter=1000-self.pull_-self.recover;if(k.part==0){return k.at*enter*65536/1000000;}if(k.part==1){return (enter*1000+k.at*self.pull_)*65536/1000000;}return ((enter+self.pull_)*1000+k.at*self.recover)*65536/1000000;}
+    // The middle of the recovery, when that shoulder is highest.
+    int high_(){int t=(1000-self.recover*52/100)*65536/1000;return t;}
+    // In catch-up they roll with the one arm that is stroking, then lie flat with both in front, then roll with the other.
+    int rolls_by_turns_(int phase){phase=phase&65535;int s=phase/32768;int u=phase&32767;int c=turn_cosine_(self.arm_time(s,phase)-self.high_());c=c/1024*eased_in_(m_min(u,32768-u),4500);if(s==1){c=-c;}return c;}
+    // One of the twelve numbers of an arm at a moment: a curve through the keys that is never sharp, for no arm is.
+    int along_(int k,int t){int n=self.keys.len();int i=n-1;while(i>0&&self.when_(i)>t){i-=1;}int j=(i+1)%n;int a=(i+n-1)%n;int b=(j+1)%n;int ti=self.when_(i);int tj=self.when_(j);if(tj<=ti){tj+=65536;}int ta=self.when_(a);if(ta>=ti){ta-=65536;}int tb=self.when_(b);while(tb<=tj){tb+=65536;}
+        int pa=self.keys[a].d[k]*1000;int pi=self.keys[i].d[k]*1000;int pj=self.keys[j].d[k]*1000;int pb=self.keys[b].d[k]*1000;int w=tj-ti;int mi=(pj-pa)*w/(tj-ta);int mj=(pb-pi)*w/(tb-ti);
+        int u=(t-ti)*4096/w;int u2=u*u/4096;int u3=u2*u/4096;return (pi*(2*u3-3*u2+4096)+mi*(u3-2*u2+u)+pj*(3*u2-2*u3)+mj*(u3-u2))/4096;}
+    void arm_(Stance p,int s,int t){int a=1-2*s;List<int> v=new List<int>();for(int k=0;k<12;k+=1){v.push(self.along_(k,t)/10);}
+        // a hand not held square to its path lets water by
+        int c=turn_cosine_(self.slip*WHOLE_TURN/360)>>10;int z=turn_sine_(self.slip*WHOLE_TURN/360)>>10;v[9]=(v[9]*c+9000*z)/1024;v[10]=v[10]*c/1024;v[11]=v[11]*c/1024;
+        p.upper_arm(s,a*v[0],v[1],v[2]);p.forearm(s,a*v[3],v[4],v[5]);p.hand(s,a*v[6],v[7],v[8]);p.palm(s,a*v[9],v[10],v[11]);p.fingers(s,110,150,150);}
+    // The legs roll with the hips, by seven tenths as much, and beat across that slant. `tilt` is that, of a whole turn.
+    // One leg: t is 1/65536 of its own beat, 0 as the thigh goes down through the middle. How hip and knee share it out is from a kick with both legs together, under water (Yamakawa 2022, README), for want of figures for this one; how far the toes go is from front crawl.
+    void leg_(Stance p,int s,int t,int tilt){int a=1-2*s;int k=self.kick;int sn=turn_sine_(t)>>10;int bent=turn_cosine_(t-6400)>>10;int down=turn_cosine_(t)>>10;
+        int hip=4500+16300*sn/1024*k/1000;int knee=6500+(23000+29500*bent/1024)*k/1000;int toe=62500+2500*down/1024;int shin=hip-knee;int foot=shin+90000-toe;
+        P3 u=pointed_(hip);P3 v=pointed_(shin);P3 w=pointed_(foot);int cr=turn_cosine_(tilt)>>10;int sr=turn_sine_(tilt)>>10;p.thigh(s,(a*4000*cr+u.z*sr)/1024,u.y,(u.z*cr-a*4000*sr)/1024);p.shin(s,(a*4000*cr+v.z*sr)/1024,v.y,(v.z*cr-a*4000*sr)/1024);p.foot(s,(w.z*sr-a*14000*cr)/1024,w.y,(w.z*cr+a*14000*sr)/1024);p.knee(s,(a*10*cr+99*sr)/1024,-10,(99*cr-a*10*sr)/1024);}
+    Stance at(int phase){Stance p=standing_pose();phase=phase&65535;for(int s=0;s<2;s+=1){if(self.drill==KICKBOARD){self.on_board_(p,s);}else if(s==RIGHT_SIDE&&self.drill==ONE_ARM_DOWN){self.by_side_(p,s);}else{self.arm_(p,s,self.arm_time(s,phase));}}
+        // The shoulder of the arm that goes over rolls up; the hips follow by less.
+        // They roll further to breathe: 66 degrees against 57 (Payton 1999, README). With one arm, the shoulder that has no arm to bring over rolls up less than half as far.
+        int c=turn_cosine_(phase-self.high_());int h=turn_cosine_(phase-self.high_()-1400);if(self.drill==KICKBOARD){c=0;h=0;}if(self.drill==CATCH_UP){c=self.rolls_by_turns_(phase);h=self.rolls_by_turns_(phase-700);}if(self.drill==ONE_ARM||self.drill==ONE_ARM_DOWN){if(c<0){c=c*45/100;}if(h<0){h=h*45/100;}}
+        int l=self.breath_(LEFT_SIDE,phase);int r=self.breath_(RIGHT_SIDE,phase);int over=(self.roll*c)>>14;over+=((8*c)>>14)*m_max(l,r)/1024;p.finely(1,over,-64,0);int hips=(self.hip*h)>>14;p.finely(0,hips,0,0);
+        // The face looks down and a little ahead, and does not roll with the shoulders until it is time to breathe.
+        int face=over*18/100;int look=-16*64;int turn=0;int b=m_max(l,r);if(b>0){int way=1;if(r>0){way=-1;}int to=way*88*64;face+=(to-face)*b/1024;look+=(12*64)*b/1024;turn=way*b*7*64/1024;}
+        if(self.drill==KICKBOARD){look=-46*64;p.finely(1,0,-9*64,0);}p.finely(2,face,look,turn);
+        if(self.beats>0){int t=phase*self.beats/2+self.beat_at_();int tilt=hips*7*WHOLE_TURN/(10*64*360);self.leg_(p,LEFT_SIDE,t&65535,tilt);self.leg_(p,RIGHT_SIDE,(t+32768)&65535,tilt);}
+        else{for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*6,-99,2);p.shin(s,a*3,-99,-3);p.foot(s,-a*14,-86,46);}}return p;}
+    // The leg on the side of the hand that goes in finishes a beat as it does.
+    int beat_at_(){return 49152;}
+    // Whether this stroke of an arm has a breath with it: always on their own side, or every third arm, which is each side by turns.
+    bool breathes_with_(int s){if(self.side<0||(!self.arm_strokes(s)&&self.drill!=ONE_ARM_DOWN)){return false;}if(self.every==3){return (self.nth*2+1-s+self.side)%3==0;}return s==self.side;}
+    // How far the head is turned to breathe, 0 to 1024. It goes with that side's shoulder as the push ends, and is back before the hand goes in.
+    int breath_(int s,int phase){if(!self.breathes_with_(s)){return 0;}int t=self.arm_time(s,phase);int from=(1000-self.recover*195/100)*65536/1000;int full=(1000-self.recover*120/100)*65536/1000;int back=(1000-self.recover*68/100)*65536/1000;int down=65000;
+        if(t<from||t>down){return 0;}if(t<full){return eased_in_(t-from,full-from);}if(t<back){return 1024;}return 1024-eased_in_(t-back,down-back);}
+    // Both hands hold the back half of the float, arms straight ahead at the surface.
+    void on_board_(Stance p,int s){int a=1-2*s;p.upper_arm(s,a*2,97,-16);p.forearm(s,-a*3,99,-9);p.hand(s,-a*2,99,-6);p.palm(s,0,6,99);p.fingers(s,240,100,300);}
+    void by_side_(Stance p,int s){int a=1-2*s;p.upper_arm(s,a*14,-97,4);p.forearm(s,a*3,-98,10);p.hand(s,0,-99,8);p.palm(s,-a*98,0,10);p.fingers(s,110,150,150);}
+    // The mouth is clear: when air can be drawn in.
+    // With a float, face up in front, they breathe when they like: a third of the time in, two thirds out.
+    bool mouth_out(int phase){if(self.drill==KICKBOARD){return (phase&65535)<21845;}return m_max(self.breath_(LEFT_SIDE,phase),self.breath_(RIGHT_SIDE,phase))>860;}
+}
+export int eased_in_(int n,int d){int t=m_clamp(n*1024/m_max(d,1),0,1024);return (t*t*(3072-2*t))>>20;}
+P3 pointed_(int thousandths){int a=thousandths*WHOLE_TURN/360000;return p3(0,-((turn_cosine_(a)*100000)>>20),(turn_sine_(a)*100000)>>20);}
+export Crawl crawl(){return new Crawl{keys:arm_keys(),pull_:480,recover:250,beats:6,kick:850,side:LEFT_SIDE,slip:0,roll:52,hip:27,drill:WHOLE_STROKE,every:2,nth:0};}

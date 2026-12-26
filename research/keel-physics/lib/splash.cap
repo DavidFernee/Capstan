@@ -1,0 +1,106 @@
+// Keel physics: splash. What something does to still water by pushing on it, moving in it and coming through its surface: waves, eddies with a dip over each,
+// air dragged under, drops thrown up, and foam. Numbers in and numbers out: it draws nothing.
+//
+//   Splash s=splash(7);                                     7: the seed. The same pushes always make the same splash
+//   s.bears(x,z,a,newtons,dt);                              something bears down on the water with this force, over a patch about `a` across, for the dt just gone; x and z: where it was half way through
+//   s.under(x,z,a,m3);                                      this much of something is under water here now (say it every step, with its weight of water in `bears`)
+//   s.crosses(x,y,z,vx,vy,vz,area,dt);                      something this big across is going through the surface, down or up
+//   s.sweeps(x,y,z,fx,fz,wide,long_,dt);                    something pushes water along: a blade, a hand. Its puddle keeps what it was given
+//   s.drips(x,y,z,vx,vy,vz,m3);                             water falls off something in the air
+//   s.step(dt);   s.high(x,z);   s.slope_x(x,z);            the water's height there, metres
+//   s.air, s.drops, s.foam, s.swirls                        lists to draw, hear or count
+//
+// WAVES are linear and exact for deep water. A push is a blow to the surface, and a blow sends out Cauchy and Poisson's ring of waves, long ones first. A moving thing is a
+// row of blows, and from the sum of their rings come the bow wave, the trough beside it and Kelvin's wake, without anybody having drawn them. Something of volume V at depth d is a
+// push of its weight of water on a patch made wider by d, and a bump of V over it: at rest the two cancel and the water is flat. Breaking is left out, and so are bottom, walls and ropes.
+// AIR AND DROPS take a share of the energy the surface was hit with, never more: SPLASH_AIR and SPLASH_DROPS of it. SplashBubbles have the sizes found in breaking waves (Deane and
+// Stokes 2002, https://doi.org/10.1038/nature00967): as r^-3/2 under 1 mm and r^-10/3 above. Each batch has its size, how many, and when it was made, for sound (Minnaert: 3.26 m/s over r).
+// EDDIES: a push of J newton seconds leaves a pair spinning opposite ways with circulation J/(rho wide long), which carries itself along. Its dip is what spinning costs in height.
+//
+// HOW FAR. A ring is kept for 41 times the root of a/g and to 40 a from where it began: 6.5 s and 10 m for a patch 25 cm across. Behind something fast and small the wake ends there.
+//
+// Units: lib/number, SI in 1/2^26. y is up from the surface. Assumed, by eye, and to be measured: the two shares, how fast eddies spread, how fast bubbles lose the speed they were given, and how long foam lasts.
+const int SPLASH_WATER=997;const int SPLASH_G=658113141;const int SPLASH_XI=160;const int SPLASH_TAU=164;const int SPLASH_FINE=4;        // the table: distance over a, and time by the root of g/a, in quarters
+export const int SPLASH_AIR=200;export const int SPLASH_DROPS=60;                   // thousandths of the energy of the blow
+export struct SplashRing { int x;int z;int a;int born;int k;int quick; }
+export struct SplashBubbles { int x;int y;int z;int vx;int vy;int vz;int r;int many;int m3;int born; }      // r: micrometres; many: how many of them
+export struct SplashDrops { int x;int y;int z;int vx;int vy;int vz;int r;int many;int born; }
+export struct Lather { int x;int z;int r;int much;int born; }                        // foam: how far round, metres; thousandths; when
+export struct Swirl { int x;int z;int turns;int core;int core0;int drift_x;int drift_z;int born;int life; }         // turns: circulation, m2/s, left-handed positive
+export struct Splash { List<SplashRing> rings;List<SplashBubbles> air;List<SplashDrops> drops;List<Lather> foam;List<Swirl> swirls;List<int> lump;int now;int seed;List<int> table;
+    int struck;int to_air;int to_drops;                                              // joules: what hit the surface, and where it went
+    int dice_(int most){self.seed=(self.seed*1103515245+12345)&2147483647;return ((self.seed>>8)*most)>>23;}
+    int about_(int by){return (self.dice_(2001)-1000)*by/1000;}
+    // ---- waves
+    void bears(int x,int z,int a,int newtons,int dt){int j=f_mul(newtons/64,dt)*64;if(f_abs(j)<si(1,500)){return;}a=f_most(a,si(4,100));int root=f_root(f_div(a,SPLASH_G))*8192;int k=f_div(f_mul(j/6264,root),f_mul(a,f_mul(a,a)));self.rings.push(new SplashRing{x:x,z:z,a:a,born:self.now-dt/2,k:-k,quick:f_div(F_ONE,root)});}
+    void under(int x,int z,int a,int m3){a=f_most(a,si(4,100));self.lump.push(x);self.lump.push(z);self.lump.push(a);self.lump.push(f_div(m3,f_mul(a,a)*314/100));}
+    // What the waves alone come to over a patch `over` across, as something that size feels them.
+    int felt(int x,int z,int over){int h=0;List<int> t=self.table;for(int i=0;i<self.rings.len();i+=1){SplashRing r=self.rings[i];int a=f_root(f_mul(r.a,r.a)+f_mul(over,over))*8192;int c=f_div(r.a,a);int far=f_div(f_length(x-r.x,z-r.z,0),a);h+=f_mul(f_mul(r.k,f_mul(f_mul(c,c),f_root(c)*8192)),splash_ring_(t,far,f_mul((self.now-r.born)/16,f_mul(r.quick,f_root(c)*8192))*16));}return h;}
+    int high(int x,int z){int h=0;int now=self.now;List<int> t=self.table;List<SplashRing> l=self.rings;for(int i=0;i<l.len();i+=1){SplashRing r=l[i];int dx=x-r.x;int dz=z-r.z;int far=f_div(f_length(dx,dz,0),r.a);int xi=far*SPLASH_FINE;int m=xi>>F_BITS;if(m>=SPLASH_XI-1){continue;}int age=now-r.born;int tau=f_mul(age/16,r.quick)*16*SPLASH_FINE;int n=tau>>F_BITS;if(n>=SPLASH_TAU-1){continue;}
+            int u=(xi&(F_ONE-1))>>10;int v=(tau&(F_ONE-1))>>10;int o=n*SPLASH_XI+m;int p=t[o]+(((t[o+1]-t[o])*u)>>16);int q=t[o+SPLASH_XI]+(((t[o+SPLASH_XI+1]-t[o+SPLASH_XI])*u)>>16);h+=f_mul(r.k,p+(((q-p)*v)>>16));}
+        List<int> b=self.lump;for(int i=0;i<b.len();i+=4){int dx=f_div(x-b[i],b[i+2]);int dz=f_div(z-b[i+1],b[i+2]);if(f_abs(dx)>4*F_ONE||f_abs(dz)>4*F_ONE){continue;}h+=f_mul(b[i+3],splash_fades(f_mul(dx,dx)+f_mul(dz,dz)));}
+        for(int i=0;i<self.swirls.len();i+=1){Swirl w=self.swirls[i];int d=f_length(x-w.x,z-w.z,0);int c=f_div(d,w.core);if(c>5*F_ONE){continue;}h-=f_mul(splash_dip(w.turns,w.core),splash_fades(f_mul(c,c)*7/10));}
+        return h;}
+    int slope_x(int x,int z){int d=si(2,100);return (self.high(x+d,z)-self.high(x-d,z))*25;}
+    int slope_z(int x,int z){int d=si(2,100);return (self.high(x,z+d)-self.high(x,z-d))*25;}
+    // ---- through the surface
+    // Joules it brings to the surface in that time: half rho A v^3.
+    void crosses(int x,int y,int z,int vx,int vy,int vz,int area,int dt){int v=f_length(vx,vy,vz);if(v<si(3,10)){return;}int e=f_mul(f_mul(f_mul(area,f_mul(v,v)/16),v)*(SPLASH_WATER/2),dt)*16;self.struck+=e;if(e>si(1,20)){self.foam.push(new Lather{x:x+self.about_(si(3,100)),z:z+self.about_(si(3,100)),r:f_root(f_most(area,1))*8192,much:splash_least_(300+f_to(v,250),1000),born:self.now});}
+        // Air: what that share of the energy can push down two hands' breadth, and never more than half of the hole that was made.
+        int m3=f_least(e*SPLASH_AIR/1000/1960,f_mul(f_mul(area,v),dt)/2);if(vy>0){m3=m3/3;}self.to_air+=m3*1960;self.bubbles_(x,y,z,vx,vy,vz,m3,f_root(f_most(area,1))*8192/2);
+        int ed=e*SPLASH_DROPS/1000;self.to_drops+=self.thrown_(x,z,vx,vy,vz,ed,f_root(f_most(area,1))*8192/2);}
+    void bubbles_(int x,int y,int z,int vx,int vy,int vz,int m3,int wide){for(int i=0;i<SPLASH_SIZES.len();i+=1){int part=m3*SPLASH_PARTS[i]/1000;int r=SPLASH_SIZES[i]*(850+self.dice_(300))/1000;int one=r*r/1000*r*4189/1000000;                      // a bubble's volume, 1/10^12 m3 when r is in micrometres
+            int many=splash_count_(part,one);if(many<1){if(self.dice_(1000)>=splash_count_(part*1000,one)){continue;}many=1;}
+            self.air.push(new SplashBubbles{x:x+self.about_(wide),y:f_least(y+self.about_(wide),0),z:z+self.about_(wide),vx:vx*(300+self.dice_(500))/1000+self.about_(si(2,10)),vy:-f_abs(vy)*(300+self.dice_(600))/1000+self.about_(si(2,10)),vz:vz*(300+self.dice_(500))/1000+self.about_(si(2,10)),r:r,many:many,m3:part,born:self.now});}}
+    int thrown_(int x,int z,int vx,int vy,int vz,int joules,int wide){int left=joules;int v=f_length(vx,vy,vz);for(int i=0;i<3&&left>0;i+=1){int r=600+self.dice_(2600);int up=v*(450+self.dice_(700))/1000;int out=v*self.dice_(700)/1000;int turn=self.dice_(6283);int c=splash_wave(si(turn+1571,1000));int s=splash_wave(si(turn,1000));int px=f_mul(out,c)+vx*3/10;int pz=f_mul(out,s)+vz*3/10;
+            int v2=f_mul(px,px)+f_mul(up,up)+f_mul(pz,pz);int kg=r*r/1000*r*4177/1000;int each=f_mul(kg*F_ONE/1000000/1000,v2/2)/1000;                                    // of one drop: r^3 4.177e-15 kg with r in micrometres
+            int many=joules/3/f_most(each,1);if(many<1){continue;}many=splash_least_(many,400);self.drops.push(new SplashDrops{x:x+self.about_(wide),y:0,z:z+self.about_(wide),vx:px,vy:up,vz:pz,r:r,many:many,born:self.now});left-=many*each;}
+        return joules-left;}
+    void drips(int x,int y,int z,int vx,int vy,int vz,int m3){int r=1500+self.dice_(1200);int one=r*r/1000*r*4189/1000000;int many=splash_most_(splash_count_(m3,one),1);self.drops.push(new SplashDrops{x:x,y:y,z:z,vx:vx+self.about_(si(15,100)),vy:vy+self.about_(si(15,100)),vz:vz+self.about_(si(15,100)),r:r,many:many,born:self.now});}
+    // ---- eddies
+    void sweeps(int x,int y,int z,int fx,int fz,int wide,int long_,int dt){int f=f_length(fx/64,fz/64,0)*64;if(f<F_ONE){return;}int j=f_mul(f/64,dt)*64;int turns=f_div(j/SPLASH_WATER,f_mul(wide,long_));int ux=f_div(fx/64,f/64);int uz=f_div(fz/64,f/64);
+        // The last puddle, if it is still being made, takes this too.
+        int n=self.swirls.len();if(n>=2){Swirl a=self.swirls[n-2];Swirl b=self.swirls[n-1];if(self.now-a.life<dt*2&&f_length((a.x+b.x)/2-x,(a.z+b.z)/2-z,0)<wide){a.turns+=turns;b.turns-=turns;a.life=self.now;b.life=self.now;self.carry_(a,b,wide);return;}}
+        Swirl a=new Swirl{x:x-f_mul(uz,wide/2),z:z+f_mul(ux,wide/2),turns:turns,core:wide/4,core0:wide/4,drift_x:ux,drift_z:uz,born:self.now,life:self.now};Swirl b=new Swirl{x:x+f_mul(uz,wide/2),z:z-f_mul(ux,wide/2),turns:-turns,core:wide/4,core0:wide/4,drift_x:ux,drift_z:uz,born:self.now,life:self.now};self.swirls.push(a);self.swirls.push(b);self.carry_(a,b,wide);}
+    void carry_(Swirl a,Swirl b,int wide){int l=f_most(f_length(a.drift_x,a.drift_z,0),1);int u=f_div(f_abs(a.turns)*159/1000,wide);int x=f_mul(f_div(a.drift_x,l),u);int z=f_mul(f_div(a.drift_z,l),u);a.drift_x=x;a.drift_z=z;b.drift_x=x;b.drift_z=z;}
+    // ---- on
+    void step(int dt){self.now+=dt;int now=self.now;self.lump.clear();
+        List<SplashRing> r=new List<SplashRing>();for(int i=0;i<self.rings.len();i+=1){SplashRing q=self.rings[i];if(f_mul((now-q.born)/16,q.quick)*16<(SPLASH_TAU-2)*F_ONE/SPLASH_FINE){r.push(q);}}self.rings=r;
+        List<SplashBubbles> l=new List<SplashBubbles>();int keep=F_ONE-f_least(dt*6,F_ONE);for(int i=0;i<self.air.len();i+=1){SplashBubbles b=self.air[i];int up=splash_rises(b.r);b.vx=f_mul(b.vx,keep);b.vz=f_mul(b.vz,keep);b.vy=up+f_mul(b.vy-up,keep);b.x+=f_mul(b.vx,dt);b.y+=f_mul(b.vy,dt);b.z+=f_mul(b.vz,dt);
+            if(b.y>=0){ // out, as foam: a raft one bubble deep of what came up
+                int area=f_div(b.m3/64*15625,f_most(b.r*F_ONE/64,1));self.foam.push(new Lather{x:b.x,z:b.z,r:f_root(f_most(area*318/1000,1))*8192*2,much:600+self.dice_(400),born:now});}
+            else{l.push(b);}}self.air=l;
+        List<SplashDrops> d=new List<SplashDrops>();for(int i=0;i<self.drops.len();i+=1){SplashDrops b=self.drops[i];b.x+=f_mul(b.vx,dt);b.y+=f_mul(b.vy,dt)-f_mul(SPLASH_G,f_mul(dt,dt))/2;b.z+=f_mul(b.vz,dt);b.vy-=f_mul(SPLASH_G,dt);if(b.y>=0){d.push(b);}}self.drops=d;
+        List<Lather> f=new List<Lather>();for(int i=0;i<self.foam.len();i+=1){Lather b=self.foam[i];if(now-b.born<si(SPLASH_FOAM,1000)){f.push(b);}}self.foam=f;
+        List<Swirl> w=new List<Swirl>();for(int i=0;i<self.swirls.len();i+=1){Swirl b=self.swirls[i];b.x+=f_mul(b.drift_x,dt);b.z+=f_mul(b.drift_z,dt);b.core=f_root(f_mul(b.core0,b.core0)+f_mul(f_abs(b.turns)*SPLASH_SPREADS/1000,now-b.born))*8192;if(now-b.born<8*F_ONE&&splash_dip(b.turns,b.core)>si(1,10000)){w.push(b);}else if(now-b.born<si(1,2)){w.push(b);}}self.swirls=w;}
+    // How white the water is with foam at a place, thousandths.
+    int white(int x,int z){int most=0;for(int i=0;i<self.foam.len();i+=1){Lather f=self.foam[i];int dx=f_div(x-f.x,f.r);int dz=f_div(z-f.z,f.r);if(f_abs(dx)>F_ONE||f_abs(dz)>F_ONE){continue;}int e=f_to(F_ONE-f_mul(dx,dx)-f_mul(dz,dz),1000);if(e>0){most+=e*f.much/1000*(SPLASH_FOAM-f_to(self.now-f.born,1000))/SPLASH_FOAM;}}return splash_least_(most,1000);}
+    // Joules still in the drops: moving and height.
+    int in_drops(){int e=0;for(int i=0;i<self.drops.len();i+=1){SplashDrops d=self.drops[i];int v2=f_mul(d.vx,d.vx)+f_mul(d.vy,d.vy)+f_mul(d.vz,d.vz);e+=f_mul(d.r*d.r/1000*d.r*4177/1000*F_ONE/1000000/1000,v2/2+f_mul(SPLASH_G,d.y))/1000*d.many;}return e;}
+}
+int splash_ring_(List<int> t,int far,int age){int xi=far*SPLASH_FINE;int tau=age*SPLASH_FINE;int m=xi>>F_BITS;int n=tau>>F_BITS;if(m>=SPLASH_XI-1||n>=SPLASH_TAU-1){return 0;}int u=(xi&(F_ONE-1))>>10;int v=(tau&(F_ONE-1))>>10;int o=n*SPLASH_XI+m;int p=t[o]+(((t[o+1]-t[o])*u)>>16);int q=t[o+SPLASH_XI]+(((t[o+SPLASH_XI+1]-t[o+SPLASH_XI])*u)>>16);return p+(((q-p)*v)>>16);}
+const int SPLASH_FOAM=1400;const int SPLASH_SPREADS=60;                             // ms a raft of bubbles lasts in clean water; how fast an eddy spreads, thousandths of its circulation
+// How many of a size, 1/10^12 m3 each, make up so many m3.
+int splash_count_(int m3,int one){return m3*1000000000/67109/splash_most_(one,1);}
+int splash_least_(int a,int b){if(a<b){return a;}return b;}
+// The sizes the air comes in, micrometres, and the share of the air in each, thousandths: the two power laws, times r^3, summed from 0.2 mm to 0.7, 1.25, 2, 3, 4.3 and 6. Each size is the one that makes the number of bubbles in its step right too.
+const List<int> SPLASH_SIZES=splash_six_(423,945,1557,2420,3560,5040);const List<int> SPLASH_PARTS=splash_six_(41,124,167,192,220,256);
+List<int> splash_six_(int a,int b,int c,int d,int e,int f){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}
+// How fast a bubble rises in tap water, m/s, by its radius in micrometres: slow while it is a ball, and about a quarter of a metre a second for all that wobble. By eye, after the usual curve (Clift, Grace and Weber 1978, not opened).
+export int splash_rises(int r){if(r<700){return si(r*22/100,1000);}if(r<1500){return si(154+(r-700)*8/100,1000);}return si(218+(r-1500)*6/1000,1000);}
+// The pitch a bubble rings at as it is made, hertz (Minnaert).
+export int splash_pitch(int r){return 3260000/splash_most_(r,1);}
+int splash_most_(int a,int b){if(a>b){return a;}return b;}
+// How deep the dip over an eddy is, m: what is left when the pressure of its spinning is summed from the middle out (Lamb and Oseen's eddy): G^2 ln 2/(4 pi^2 g core^2).
+export int splash_dip(int turns,int core){int u=f_div(turns,core);u=f_least(f_abs(u),20*F_ONE);return f_div(f_mul(u,u)*17557/1000000,SPLASH_G);}
+// e to the minus n.
+export int splash_fades(int n){if(n>16*F_ONE){return 0;}int e=n/64;int v=F_ONE-e+f_mul(e,e)/2-f_mul(f_mul(e,e),e)/6;for(int i=0;i<6;i+=1){v=f_mul(v,v);}return v;}
+// The sine of an angle in radians.
+export int splash_wave(int a){int turn=421657428;a=a%turn;if(a>turn/2){a-=turn;}if(a< -turn/2){a+=turn;}if(a>turn/4){a=turn/2-a;}if(a< -turn/4){a=-turn/2-a;}int q=f_mul(a,a);return f_mul(a,F_ONE-f_mul(q,F_ONE/6-f_mul(q,F_ONE/120-f_mul(q,F_ONE/5040-q/362880))));}
+// Bessel's function J0, by its integral near nought and its long form beyond.
+int splash_bessel_(int x){if(x<12*F_ONE){int s=0;for(int i=0;i<24;i+=1){s+=splash_wave(f_mul(x,splash_wave(si((2*i+1)*31416,48*2*10000)*2))+105414357);}return s/24;}return f_mul(f_root(f_div(F_ONE*2/3,x)*955/1000)*8192,splash_wave(x-52707179-f_div(F_ONE/8,x)+105414357));}
+// The ring a blow sends out: the sum over all waves k of k^3/2 sin(root k t) J0(k r) e^(-k^2/4), with lengths in a and times in the root of a over g.
+List<int> splash_table_(){List<int> j=new List<int>();for(int i=0;i<=5000;i+=1){j.push(splash_bessel_(si(i,20)));}List<int> t=new List<int>(SPLASH_XI*SPLASH_TAU,0);int n=120;
+    for(int i=1;i<=n;i+=1){int s=si(i*24,n*10);int s2=f_mul(s,s);int s4=f_mul(s2,s2);int w=f_mul(s4*2,splash_fades(s4/4))*24/(n*10);
+        for(int b=0;b<SPLASH_TAU;b+=1){int v=f_mul(w,splash_wave(s*b/SPLASH_FINE));int late=b-(SPLASH_TAU-30);if(late>0){v=v*(30-late)/30;}if(v==0){continue;}for(int a=0;a<SPLASH_XI;a+=1){int o=s2*a/SPLASH_FINE*20;int k=o>>F_BITS;int f=j[k]+(((j[k+1]-j[k])*((o&(F_ONE-1))>>10))>>16);t[b*SPLASH_XI+a]=t[b*SPLASH_XI+a]+f_mul(v,f);}}}return t;}
+export Splash splash(int seed){return new Splash{rings:new List<SplashRing>(),air:new List<SplashBubbles>(),drops:new List<SplashDrops>(),foam:new List<Lather>(),swirls:new List<Swirl>(),lump:new List<int>(),now:0,seed:seed*7919+13,table:splash_table_(),struck:0,to_air:0,to_drops:0};}

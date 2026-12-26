@@ -1,0 +1,22 @@
+// Keel swimming: wake. What a swimmer does to the water: every piece of the body that lib/swum follows bears on it, takes up room in it, and goes in and out of it (research/keel-physics/lib/splash).
+//
+//   Splash s=splash(7);Wake k=wake(s);   w.step();k.after(w);     200 times a second, for a Swum
+//
+// The water that moves so does not push back on the swimmer yet: `swum` has its own allowance for the bow wave. k.resists() says what these waves cost, to set beside it.
+const int WAKE_EVERY=8;                                                        // steps between one blow and the next: 40 ms, 7 cm at full speed
+export struct Wake { Splash s;List<int> bore;int n;
+    void after(Swum w){self.body(w.l,f_mul(w.lungs.air*(F_ONE/1000),si(1,1000)));}
+    // The pieces of anybody in water, and the air in them, m3.
+    void body(List<Bit_> l,int air){Splash s=self.s;self.n+=1;int dt=F_ONE/SWIM_HZ;s.step(dt);bool blow=self.n%WAKE_EVERY==0;while(self.bore.len()<l.len()){self.bore.push(0);}
+        for(int i=0;i<l.len();i+=1){Bit_ q=l[i];if(!q.known||q.kind==4){continue;}int wet=f_least(f_most(F_HALF-f_div(q.y,q.thick),0),F_ONE);if(wet==0){self.bore[i]=0;continue;}int m3=f_mul(q.litres,wet);if(q.bone==2){m3+=f_mul(air,wet);}
+            int a=self.across_(q);self.bore[i]=self.bore[i]+(f_mul(m3*RHO,GRAVITY_)+q.fy)/WAKE_EVERY;s.under(q.x,q.z,a,m3);
+            if(blow){int f=self.bore[i];self.bore[i]=0;s.bears(q.x-q.vx/(SWIM_HZ*2)*WAKE_EVERY,q.z-q.vz/(SWIM_HZ*2)*WAKE_EVERY,a,f,dt*WAKE_EVERY);}
+            // through the surface: hands, forearms, feet and shins, and the crown of the head. A foot slants, so its toes come out while its middle stays under: only the part near the surface goes through
+            int part=F_ONE;if(q.kind==3){wet=f_least(f_most(F_HALF-f_div(q.y,q.thick+q.slant*2),0),F_ONE);part=f_mul(wet,F_ONE-wet)*4;}
+            if(wet>si(5,100)&&wet<si(95,100)&&(q.kind==2||q.kind==3||(q.kind==1&&i%2==0))){int area=f_mul(q.wide,q.thick);if(q.kind==3){area=f_mul(f_mul(q.wide,q.long_)/2,part);}int up=q.vy;int in_=f_abs(up);if(in_>si(2,10)){s.crosses(q.x,0,q.z,q.vx,up,q.vz/2,area,dt);if(up>0&&q.kind!=3&&self.n%6==0){s.drips(q.x,si(5,100),q.z,q.vx*8/10,up*8/10,q.vz*8/10,si(2,1000000));}}}}}
+    // Newtons that raising these waves costs now: every piece's push, down the slope of the waves as that piece feels them. The pull of one piece on another cancels.
+    int resists(List<Bit_> l,int air){int f=0;int d=si(2,100);for(int i=0;i<l.len();i+=1){Bit_ q=l[i];if(!q.known||q.kind==4){continue;}int wet=f_least(f_most(F_HALF-f_div(q.y,q.thick),0),F_ONE);if(wet==0){continue;}int m3=f_mul(q.litres,wet);if(q.bone==2){m3+=f_mul(air,wet);}
+            int a=self.across_(q);int slope=(self.s.felt(q.x,q.z+d,a)-self.s.felt(q.x,q.z-d,a))*25;f+=f_mul((f_mul(m3*RHO,GRAVITY_)+q.fy)/16,slope)*16;}return f;}
+    int across_(Bit_ q){return f_root(f_mul(q.wide,q.long_)*318/1000)*8192+f_most(-q.y,0);}
+}
+export Wake wake(Splash s){return new Wake{s:s,bore:new List<int>(),n:0};}

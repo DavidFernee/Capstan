@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-116 materials: 1083 figures published, 396 ASSUMED, 1039 MISSING.
+118 materials: 1086 figures published, 397 ASSUMED, 1059 MISSING.
 
 ## jarrah, timber
 
@@ -1994,3 +1994,15 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, density: 4832.5 kg/m3 (4810 to 4855); Ducting Express, 7x19 galvanised wire rope, https://ducting-express.co.uk/attachments/product/2531/GS7190400100_7X19_Galvanised_Wire_Strand_Core.pdf (seen in a search extract), steel core, 1770, 3 and 8 mm, on the circle round it
 - dry, strength in tension: 816.05 MPa (815.8 to 816.3); Ducting Express, 7x19 galvanised wire rope, https://ducting-express.co.uk/attachments/product/2531/GS7190400100_7X19_Galvanised_Wire_Strand_Core.pdf (seen in a search extract), steel core, 1770, 3 and 8 mm, on the circle round it
 - dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat
+
+## silicone rubber, rubber
+
+- dry, density: 1115 kg/m3 (1010 to 1220); Wacker, Solid and liquid silicone rubber, material and processing guidelines, https://www.wacker.com/h/en-us/medias/6858-EN.pdf, the range over its grades
+- dry, strength in tension: 6.4 MPa (1.3 to 11.5); Wacker, Solid and liquid silicone rubber, material and processing guidelines, https://www.wacker.com/h/en-us/medias/6858-EN.pdf, the range over its grades
+- dry, stretch at breaking: 5.75 (ratio) (0.5 to 11); Wacker, Solid and liquid silicone rubber, material and processing guidelines, https://www.wacker.com/h/en-us/medias/6858-EN.pdf, the range over its grades
+- dry, MISSING: stiffness, Poisson's ratio, strength in compression, strength in shear, strength in bending, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## swimwear knit, fibre
+
+- dry, density: 328 kg/m3 (314 to 342); ASSUMED: weight over thickness, thinnest and thickest, from PMC12692783, knits sold for swimwear, https://pmc.ncbi.nlm.nih.gov/articles/PMC12692783/
+- dry, MISSING: stiffness, Poisson's ratio, strength in tension, strength in shear, indentation hardness, fracture toughness, stretch at breaking, thermal expansion, thermal conductivity, specific heat

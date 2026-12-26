@@ -1,0 +1,20 @@
+// Keel swimming: swimmers. People who have trained to swim, by the same `Able` as every other athlete, and how each would swim at a pace.
+//
+//   Able p=swimmer_of(Grown.Woman,1740,64,23,2600,9,3);       height, weight, age, hours in the pool before, hours a week there now, and who they were born
+//   Swum w=swum(p,technique_of(p,flat_out()),flat_out());
+//
+// Hours in the pool work the arms, shoulders and back, and the heart. All are grown people, and invented.
+// Years of pulling make the swimmer's V: a wide back that stands clear of the ribs, and broad shoulders over an ordinary waist. How much differs from person to person, and somebody who has just begun has hardly any.
+Physique by_water_(Physique b,int before,int born){int sum=m_clamp(before,0,4000);b.shoulder+=7*m_min(sum,2000)/2000;b.shares=new List<int>(MUSCLES_,1000);int k=born*31+7;
+    b.shares[M_BACK]=m_clamp(1000+sum*110/1000+scatter_(k,1,90)*sum/4000,900,1600);b.shares[M_SHOULDERS]=1000+scatter_(k,2,50);b.shares[M_TRAPS]=1000+sum*10/1000+scatter_(k,3,50);b.shares[M_CHEST]=900+scatter_(k,4,60);b.shares[M_BICEPS]=1000+scatter_(k,5,50);b.shares[M_TRICEPS]=1000+sum*15/1000+scatter_(k,6,50);return b;}
+export Able swimmer_of(Grown k,int tall,int kg,int age,int before,int week_,int born){Physique b=adult_of(k,tall,kg,age);int strong=330;if(b.woman){strong=200;}b=by_water_(b.trained(strong),before,born);Able p=comer(b,born);p.played_before("front crawl",STRIKING,before);int gym=week_/6;
+    p.trains(week().lifts(UPPER,gym).lifts(LOWER,gym/2).runs(week_/3).drills("front crawl",STRIKING,week_),m_clamp(before/8,8,180));return p;}
+// How a stroke changes with pace: the pull takes more of it and the reach less, and the legs beat harder (README, phases).
+export Crawl technique_of(Able p,Effort e){Crawl c=crawl();int x=e.thousandths();c.reaching(490-m_clamp((1000-x)*DROPS/200,0,DROPS),250);c.kicking(6,500+m_clamp(x-300,0,700)*400/700);return c;}
+// The same stroke, practised in parts. With a buoy the legs only trail. In catch-up a stroke takes nearly twice as long, and the legs beat on as fast as before.
+export Crawl practised(Able p,Effort e,int d){Crawl c=technique_of(p,e);c.drills(d);if(d==PULL_BUOY){c.kicking(0,0);}if(d==CATCH_UP){c.kicking(10,c.kick);}return c;}
+// Thousandths of a stroke less spent pulling and pushing by nine tenths of top speed and below: the mean of the high and the medium swimmers of Schnitzler, Seifert and Button 2021 (README).
+const int DROPS=70;
+// A swimmer for every number, women even and men odd: 0 and 1 are the two that everything is checked with, 1.74 m and 1.83 m. The rest differ in height, weight, age, years of swimming and hours in the water, within what measured squads do (README).
+export Able racer(int who){if(who==1){return swimmer_of(Grown.Man,1830,70,23,3000,14,4);}if(who==0){return swimmer_of(Grown.Woman,1740,62,23,4000,16,3);}
+    int tall=dice(who,71)*130/1024-60;int stout=dice(who,73)*9/1024-4;int age=18+dice(who,79)*12/1024;int hours=2000+dice(who,83)*2600/1024;int strong=dice(who,89)*4/1024;if(who%2==1){return swimmer_of(Grown.Man,1845+tall,74+tall/8+stout,age,hours,12+strong,3+who);}return swimmer_of(Grown.Woman,1735+tall,62+tall/9+stout,age,hours,14+strong,3+who);}
