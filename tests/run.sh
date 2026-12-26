@@ -878,6 +878,18 @@ if out="$($PY "$ROOT/tests/test_ccam_m_data.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M data (steps 2.4 to 2.10)" "$out"
 fi
+# Step 2.10's files and directories: what each program does to a real directory, against what the
+# machine says it would, with deliberately wrong file models as controls.
+if out="$($PY "$ROOT/tests/test_ccam_m_files.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M files (step 2.10)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_files_tests.cap" 2>&1)"; then
+  ok "v0.2-M files and directories (amendment 1, G2-2b): the file model, the rights in an operation's name, and a machine that waits to be told"
+else
+  bad "CCAM v0.2-M files and directories (G2-2b)" "$out"
+fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_bits_tests.cap" 2>&1)"; then
   ok "v0.2-M bit operations and wrapping arithmetic (amendment 1, G2-1): values and traps against Python's integers"
 else

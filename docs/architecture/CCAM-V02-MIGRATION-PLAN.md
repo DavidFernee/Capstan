@@ -145,7 +145,7 @@ question.
 | `exit` | `exit` effect | Direct |
 | `args()` | `Args`: `arg_count`, `arg` (G2-2) | Lowered (2.10) |
 | `read_line`, `read_bytes` | `StandardInput` (G2-2) | Lowered (2.10) |
-| Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_start_directory`, `host_arg_directory`, `host_arg_parent`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | **Blocked (P4, G2-2, G2-6)**: §8's `read_file(path)` takes a string, which D1 made inexpressible |
+| Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_*`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | Lowered (2.10), but for the writers of `Bytes`, `CSource` and JSON, and `arg_write` |
 | `host_env`/`env_get` (`Environment`) | `env.env` | Blocked (Q-E1, P4) |
 | `StandardOutput`, clock | capabilities (G2-2) | Blocked on implementation (group 2 stack) |
 | Display, shared memory, TCP/UDP, `NetAddress` | capabilities (G2-2) | **Rejected fail-closed** by the validator until something lowered needs them (the compiler uses none); each is a **gate on step 3.7** |
@@ -443,7 +443,7 @@ capability for each of `args` and `stdin` passed as output's is.
   input.
 - **Checked by** four programs run on 39 command lines and inputs, as builds and in the evaluator.
 - **Still to come in 2.10:** the environment (`secret_env`, whose result is a `Secret` and so waits for
-  2.15), and files and directories (G2-2b, not in the profile yet), which the compiler itself needs.
+  2.15).
 
 **Step 2.11 (26 December 2026): escapers and validators.** `escape_html`, `escape_csv`, `escape_json`,
 `escape_c`, `validate_ident`, `validate_int` and `validate_range` are intrinsics of the profile, and `Html` and
@@ -479,6 +479,25 @@ and `validate_path`, `validate_name`, `path_join`, `path_name`, `path_parent`, `
   four. `tests/unit/path_names_agree.py` compares it with them and with the rule over Python's Unicode data.
 - **Printing a path** goes through `escape_log`, which keeps every character that a name may hold (a test tries
   them all).
+
+**Step 2.10, files and directories (26 December 2026).** `Directory` is lowered as a capability, with
+`host_start_directory`, `host_arg_directory`, `host_arg_parent`, `host_temp_directory`, `host_close`, `dir_sub`, `dir_read`,
+`dir_list`, `dir_error`, `dir_write` and `dir_create` of text, `dir_write_html`, `dir_write_csv`, `dir_write_log`, `dir_make`,
+`dir_remove`, `dir_remove_dir` and `arg_name` (profile §8, G2-2b).
+- **Authority.** The rights are part of the effect's name, fixed when the program is compiled. Only `main` is given
+  `host`; every other function has the directories it is handed.
+- **The machine never touches a disk.** It has a model of the files, asks for each thing the first time it
+  matters, and reports each change as an event. The driver (`tools/ccam_m_eval.cap`) looks through the directories the
+  launcher opened, and prints the changes (`@@ccam-file`) in place of making them.
+- **Checked by** a program of every operation run on 12 command lines and 40 generated programs of 40
+  operations, against their builds: output, status, and the names, kinds and bytes left on the disk. Nine
+  deliberately wrong models are each told apart.
+- **Refused for now:** the writers of `Bytes`, `CSource` and JSON, and `arg_write`, until those types are lowered.
+- **Known limits of the driver, not of the profile.** One directory that is named in two ways, by a link, `..` or an
+  absolute path as well as from the start directory, is two to the machine, so a change through one name is not
+  seen through the other. Every file is taken to be one the user may write. The run stops, saying that it is
+  unsupported, on removing a pipe or a second name of a file, which the record does not tell apart, and on
+  reading a file over 16 MiB with a limit above that.
 
 **Step 2.14, first part (26 December 2026): untrusted text, and what is computed from it.** `Tainted`,
 `Tainted int` and `Tainted bool` are lowered wherever a value may stand: locals, parameters,

@@ -681,6 +681,15 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
             ccam_m_ch_picked(s, report, fi, pc, f.types[ins.args[0]], by);
             if (ins.name == "write" && (by & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
         }
+        int written = ccam_m_effect_writes(ins.name);
+        if (written != 0) {
+            // Text written to a file is judged as text written to the terminal. dir_write and dir_create take
+            // the program's own text for a file of any name, so none that input had a part in (CWE-434).
+            int data = ccam_m_ch_value(s, fi, pc, ins.args[1]);
+            ccam_m_ch_text(s, report, fi, pc, ins.args[1], data);
+            ccam_m_ch_picked(s, report, fi, pc, f.types[ins.args[1]], data);
+            if (written == CCAM_M_LABEL_TRUSTED && (data & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
+        }
         // Any other effect looks at the world outside, where the program may have left itself a note.
         if (ins.name != "print" && ins.name != "println" && ins.name != "write" && ins.name != "flush" && ins.name != "random_bytes") { by = CCAM_M_CH_IN; }
         if (ins.has_dst) { ccam_m_ch_set(s, fi, pc, g[0], by & CCAM_M_CH_IN); }

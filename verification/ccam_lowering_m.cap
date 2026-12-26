@@ -107,11 +107,12 @@ const int CCAM_LOWER_M_CAP_STDOUT = 1;
 const int CCAM_LOWER_M_CAP_EXIT = 2;
 const int CCAM_LOWER_M_CAP_STDIN = 4;
 const int CCAM_LOWER_M_CAP_ARGS = 8;
+const int CCAM_LOWER_M_CAP_HOST = 16;
 // Their names in the profile, in the same order.
 const List<string> CCAM_LOWER_M_CAPS = ccam_lower_m_caps();
 List<string> ccam_lower_m_caps() {
     List<string> l = new List<string>();
-    l.push("stdout"); l.push("exit"); l.push("stdin"); l.push("args");
+    l.push("stdout"); l.push("exit"); l.push("stdin"); l.push("args"); l.push("host");
     return l;
 }
 // What the program reads, and its bounds (cap_read_line_max, cap_read_bytes, cap_args_bounded).
@@ -125,6 +126,12 @@ const int CCAM_LOWER_M_INPUT_MAX = 1048576;       // one argument or line
 const int CCAM_LOWER_M_BYTES_MAX = 1073741824;
 const int CCAM_LOWER_M_ARGS_MAX = 4096;
 const int CCAM_LOWER_M_ARGS_BYTES_MAX = 16777216;
+// A directory, and the limits on reading one (cap_dir_read, cap_dir_list).
+export const string CCAM_LOWER_M_DIRECTORY = "cap directory";
+export const string CCAM_LOWER_M_MSG_DIR_READ = "dir_read() limit outside 0..2^30";
+export const string CCAM_LOWER_M_MSG_DIR_LIST = "dir_list() limit outside 1..2^20";
+const int CCAM_LOWER_M_DIR_LIST_MAX = 1048576;
+const int CCAM_LOWER_M_ARG_PATH_MAX = 4096;       // a longer argument names no file (cap_fs_arg)
 // The run-time checks of a list (cap_list_get, cap_list_set, cap_list_insert, cap_list_new_filled).
 export const string CCAM_LOWER_M_MSG_LIST_INDEX = "list index out of bounds";
 export const string CCAM_LOWER_M_MSG_LIST_INSERT = "list insert position out of bounds";
@@ -422,6 +429,7 @@ string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
         if (t.name == "PathName") { return CCAM_LOWER_M_NAME; }
         return CCAM_LOWER_M_PATH;
     }
+    if (t.k == TY_HOST && t.name == "Directory") { return CCAM_LOWER_M_DIRECTORY; }
     // Every category of markup (Html<Flow> and the rest) has the one label; a Url is not markup (G2-6).
     if (t.k == TY_HTML && t.name != "Url") { return CCAM_LOWER_M_HTML; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) {
@@ -700,7 +708,8 @@ int ccam_lower_m_builtin_authority(string name) {
     if (name == "print" || name == "println" || name == "flush") { return CCAM_LOWER_M_CAP_STDOUT; }
     if (name == "exit") { return CCAM_LOWER_M_CAP_EXIT; }
     if (name == "read_line" || name == "read_bytes") { return CCAM_LOWER_M_CAP_STDIN; }
-    if (name == "args") { return CCAM_LOWER_M_CAP_ARGS; }
+    if (name == "args" || name == "arg_name") { return CCAM_LOWER_M_CAP_ARGS; }
+    if (ccam_lower_m_issues(name)) { return CCAM_LOWER_M_CAP_HOST; }
     return 0;
 }
 
@@ -874,6 +883,157 @@ int ccam_lower_m_args(CCAMMLower l, Node e) {
         return list;
     }
     return -1;
+}
+
+// ---- Directories (step 2.10) ----
+//
+// A Directory is a capability of its own (G2-2 part b): the machine gives it, and no instruction makes one.
+// What may be done with it is checked by the machine, as the runtime does; here only a limit on how much is
+// read is checked first, for the source's message.
+
+// The builtins that give a program its first directories.
+bool ccam_lower_m_issues(string name) {
+    return name == "host_start_directory" || name == "host_arg_directory" || name == "host_arg_parent" || name == "host_temp_directory";
+}
+
+int ccam_lower_m_issue(CCAMMLower l, Node e) {
+    List<int> args = ccam_m_ints0();
+    string op = e.s;
+    int n = e.kids.len();
+    if (n == 2) { args.push(ccam_lower_m_expr(l, e.kids[0])); }
+    if (n > 0) { op += ccam_lower_m_rights(l, e.kids[n - 1]); }
+    if (l.error != "") { return -1; }
+    return ccam_lower_m_ask(l, CCAM_LOWER_M_CAP_HOST, op, args, CCAM_LOWER_M_DIRECTORY + "?");
+}
+
+// The rights that a literal gives, as an operation's name ends with them (ccam_m_effect_rights).
+string ccam_lower_m_rights(CCAMMLower l, Node e) {
+    int bits = 0;
+    int from = 0;
+    for (int i = 0; i <= e.s.len(); i += 1) {
+        if (i == e.s.len() || e.s.at(i) == ',') {
+            string right = e.s.slice(from, i);
+            if (right == "read") { bits = bits | 1; }
+            if (right == "write") { bits = bits | 2; }
+            if (right == "create") { bits = bits | 4; }
+            if (right == "list") { bits = bits | 8; }
+            from = i + 1;
+        }
+    }
+    if (e.k != N_STR || bits == 0) { ccam_lower_m_err(l, "unsupported_rights"); }
+    return ":" + ccam_m_rights_text(bits);
+}
+
+// An operation on a directory, which is its first argument.
+int ccam_lower_m_directory(CCAMMLower l, Node e) {
+    string op = e.s;
+    int n = e.kids.len();
+    bool list = op == "dir_list";
+    string text = ccam_lower_m_written(op);
+    bool known = op == "dir_sub" || op == "dir_read" || list || op == "dir_error" || op == "dir_make" || op == "dir_remove" ||
+        op == "dir_remove_dir" || op == "host_close" || text != "";
+    if (!known) {
+        ccam_lower_m_err(l, "gated: the builtin " + op);
+        return -1;
+    }
+    int d = ccam_lower_m_expr(l, e.kids[0]);
+    List<int> args = ccam_m_ints0();
+    // dir_list(d, max), of the directory itself: the checker wrote it with this in place of a path.
+    if (n > 1 && !(list && e.kids[1].k == N_STR && e.kids[1].s3 == "$dir-self")) { args.push(ccam_lower_m_coerced(l, e.kids[1], CCAM_LOWER_M_PATH)); }
+    string type = "int";
+    if (op == "dir_sub") {
+        op += ccam_lower_m_rights(l, e.kids[2]);
+        type = CCAM_LOWER_M_DIRECTORY + "?";
+    } else if (text != "") {
+        args.push(ccam_lower_m_coerced(l, e.kids[2], text));
+    } else if (n == 3) {
+        int max = ccam_lower_m_expr(l, e.kids[2]);
+        if (max < 0) { return -1; }
+        if (l.types[max] != "int") { ccam_lower_m_err(l, "gated: a limit on input that comes from input"); }
+        args.push(max);
+        if (list) {
+            int bad = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_DIR_LIST, CCAM_LOWER_M_CWE_INPUT);
+            ccam_lower_m_check_not_lt(l, max, ccam_lower_m_const_i(l, 1), bad);
+            ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, CCAM_LOWER_M_DIR_LIST_MAX), max, bad);
+        } else {
+            ccam_lower_m_check_upto(l, max, CCAM_LOWER_M_BYTES_MAX, ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_DIR_READ, CCAM_LOWER_M_CWE_INPUT));
+            type = CCAM_LOWER_M_TAINTED + "?";
+        }
+    }
+    if (l.error != "") { return -1; }
+    if (l.types[d] != CCAM_LOWER_M_DIRECTORY) {
+        ccam_lower_m_err(l, "operand_type_mismatch");
+        return -1;
+    }
+    if (op == "host_close") {
+        ccam_lower_m_emit(l, ccam_m_effect(0, false, d, op, args));
+        return 0;
+    }
+    if (list) { return ccam_lower_m_names(l, e, d, args); }
+    int r = ccam_lower_m_reg(l, type);
+    if (r >= 0) { ccam_lower_m_emit(l, ccam_m_effect(r, true, d, op, args)); }
+    return r;
+}
+
+// The type of the text that a builtin writes to a file, or "" for one that writes none (or that a later
+// step lowers: C source, JSON and binary data).
+string ccam_lower_m_written(string name) {
+    if (name == "dir_write" || name == "dir_create") { return CCAM_LOWER_M_STRING; }
+    if (name == "dir_write_html") { return CCAM_LOWER_M_HTML; }
+    if (name == "dir_write_csv") { return CCAM_LOWER_M_CSV; }
+    if (name == "dir_write_log") { return CCAM_LOWER_M_LOG; }
+    return "";
+}
+
+// dir_list: the array of names that the machine gives, if it does, as the cells of a list.
+int ccam_lower_m_names(CCAMMLower l, Node e, int d, List<int> args) {
+    if (let li = ccam_lower_m_list(l.shared, ty_of(e).args[0])) {
+        int out = ccam_lower_m_reg(l, "ref " + li.name + "?");
+        int cells = ccam_lower_m_reg(l, "ref " + li.cells + "?");
+        if (cells < 0) { return -1; }
+        int none_there = ccam_lower_m_label(l);
+        int there = ccam_lower_m_label(l);
+        int done = ccam_lower_m_label(l);
+        ccam_lower_m_emit(l, ccam_m_effect(cells, true, d, "dir_list", args));
+        ccam_lower_m_emit(l, ccam_m_branch_none(cells, none_there, there));
+        ccam_lower_m_place(l, there);
+        int items = ccam_lower_m_unary(l, "unwrap", "ref " + li.cells, cells);
+        int count = ccam_lower_m_unary(l, "array_len", "int", items);
+        ccam_lower_m_move(l, out, ccam_lower_m_present(l, ccam_lower_m_list_record(l, li, count, items)));
+        ccam_lower_m_goto(l, done);
+        ccam_lower_m_place(l, none_there);
+        ccam_lower_m_move(l, out, ccam_lower_m_none(l, "ref " + li.name + "?"));
+        ccam_lower_m_place(l, done);
+        return out;
+    }
+    ccam_lower_m_err(l, "unsupported_list_type");
+    return -1;
+}
+
+// arg_name(i): the last name of argument i, if it is there and is one.
+int ccam_lower_m_arg_name(CCAMMLower l, Node e) {
+    ccam_lower_m_declare_paths(l.shared);
+    int i = ccam_lower_m_expr(l, e.kids[0]);
+    string type = CCAM_LOWER_M_NAME + "?";
+    int out = ccam_lower_m_reg(l, type);
+    if (i < 0 || out < 0) { return -1; }
+    int there = ccam_lower_m_label(l);
+    int short = ccam_lower_m_label(l);
+    int none_there = ccam_lower_m_label(l);
+    int done = ccam_lower_m_label(l);
+    int found = ccam_lower_m_ask(l, CCAM_LOWER_M_CAP_ARGS, "arg", ccam_m_ints2(i, ccam_lower_m_const_i(l, CCAM_LOWER_M_INPUT_MAX)), CCAM_LOWER_M_TAINTED + "?");
+    ccam_lower_m_emit(l, ccam_m_branch_none(found, none_there, there));
+    ccam_lower_m_place(l, there);
+    int text = ccam_lower_m_unary(l, "unwrap", CCAM_LOWER_M_TAINTED, found);
+    int long = ccam_lower_m_less(l, ccam_lower_m_const_i(l, CCAM_LOWER_M_ARG_PATH_MAX), ccam_lower_m_unary(l, "bytes_len", "int", text));
+    ccam_lower_m_emit(l, ccam_m_branch(long, none_there, short));
+    ccam_lower_m_place(l, short);
+    ccam_lower_m_move(l, out, ccam_lower_m_path_call(l, "last_name_of_input", ccam_m_ints1(text), type));
+    ccam_lower_m_goto(l, done);
+    ccam_lower_m_place(l, none_there);
+    ccam_lower_m_move(l, out, ccam_lower_m_none(l, type));
+    ccam_lower_m_place(l, done);
+    return out;
 }
 
 // A string literal, in a register of type `type`.
@@ -1053,6 +1213,9 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     if ((n == 1 && (e.s == "validate_ident" || e.s == "validate_int")) || (n == 3 && e.s == "validate_range")) {
         return ccam_lower_m_validated(l, e);
     }
+    if (ccam_lower_m_issues(e.s)) { return ccam_lower_m_issue(l, e); }
+    if (n >= 1 && (e.s == "host_close" || (e.s.len() > 4 && e.s.slice(0, 4) == "dir_"))) { return ccam_lower_m_directory(l, e); }
+    if (n == 1 && e.s == "arg_name") { return ccam_lower_m_arg_name(l, e); }
     if (n == 1 && ccam_lower_m_is_path_builtin(e.s)) { return ccam_lower_m_path_builtin(l, e); }
     if (n == 1 && e.s == "taint") { return ccam_lower_m_as(l, ccam_lower_m_expr(l, e.kids[0]), CCAM_LOWER_M_TAINTED); }
     if (n == 1 && (e.s == "exit" || e.s == "char_str" || e.s == "assert")) {
@@ -3101,7 +3264,7 @@ CCAMMLower ccam_lower_m_path_function(CCAMMLowerShared sh, string first, string 
 string ccam_lower_m_path_end(CCAMMLower l, string op, string ret) {
     int params = 1;
     if (op == "join") { params = 2; }
-    ccam_lower_m_finish(l, "core.path:" + op, params, ret, CCAM_M_PATH_MODULE, op != "last_slash");
+    ccam_lower_m_finish(l, "core.path:" + op, params, ret, CCAM_M_PATH_MODULE, op != "last_slash" && op != "last_slash_of_input");
     return l.error;
 }
 
@@ -3120,9 +3283,9 @@ string ccam_lower_m_path_maker(CCAMMLowerShared sh, string op, string from, stri
     return ccam_lower_m_path_end(l, op, made + "?");
 }
 
-// last_slash(text): where the last "/" is, or -1.
-string ccam_lower_m_path_last_slash(CCAMMLowerShared sh) {
-    CCAMMLower l = ccam_lower_m_path_function(sh, CCAM_LOWER_M_STRING, "");
+// last_slash(text): where the last "/" is, or -1; and the same for input, whose text says where that is.
+string ccam_lower_m_path_last_slash(CCAMMLowerShared sh, string op, string from) {
+    CCAMMLower l = ccam_lower_m_path_function(sh, from, "");
     int one = ccam_lower_m_const_i(l, 1);
     int slash = ccam_lower_m_const_i(l, '/');
     int i = ccam_lower_m_unary(l, "bytes_len", "int", 0);
@@ -3137,7 +3300,18 @@ string ccam_lower_m_path_last_slash(CCAMMLowerShared sh) {
     ccam_lower_m_emit(l, ccam_m_branch(found, done, loop));
     ccam_lower_m_place(l, done);
     ccam_lower_m_return_of(l, i);
-    return ccam_lower_m_path_end(l, "last_slash", "int");
+    return ccam_lower_m_path_end(l, op, l.types[i]);
+}
+
+// last_name_of_input(text): what follows the last "/" of an argument, as a name, or none.
+string ccam_lower_m_path_last_name(CCAMMLowerShared sh) {
+    CCAMMLower l = ccam_lower_m_path_function(sh, CCAM_LOWER_M_TAINTED, "");
+    int size = ccam_lower_m_unary(l, "bytes_len", "int", 0);
+    int slash = ccam_lower_m_path_call(l, "last_slash_of_input", ccam_m_ints1(0), l.types[size]);
+    int part = ccam_lower_m_reg(l, CCAM_LOWER_M_TAINTED);
+    ccam_lower_m_emit(l, ccam_m_op4("bytes_slice", part, 0, ccam_lower_m_plus(l, slash, ccam_lower_m_const_i(l, 1)), size));
+    ccam_lower_m_return_of(l, ccam_lower_m_path_call(l, "name_of_input", ccam_m_ints1(part), CCAM_LOWER_M_NAME + "?"));
+    return ccam_lower_m_path_end(l, "last_name_of_input", CCAM_LOWER_M_NAME + "?");
 }
 
 // path_name(path), what follows its last "/", or path_parent(path), what is before it, if anything is.
@@ -3171,7 +3345,9 @@ string ccam_lower_m_path_functions(CCAMMLowerShared sh) {
     if (failed == "") { failed = ccam_lower_m_path_maker(sh, "path_of_input", CCAM_LOWER_M_TAINTED, "validate_path", CCAM_LOWER_M_PATH); }
     if (failed == "") { failed = ccam_lower_m_path_maker(sh, "name_of_text", text, "validate_name", CCAM_LOWER_M_NAME); }
     if (failed == "") { failed = ccam_lower_m_path_maker(sh, "name_of_input", CCAM_LOWER_M_TAINTED, "validate_name", CCAM_LOWER_M_NAME); }
-    if (failed == "") { failed = ccam_lower_m_path_last_slash(sh); }
+    if (failed == "") { failed = ccam_lower_m_path_last_slash(sh, "last_slash", text); }
+    if (failed == "") { failed = ccam_lower_m_path_last_slash(sh, "last_slash_of_input", CCAM_LOWER_M_TAINTED); }
+    if (failed == "") { failed = ccam_lower_m_path_last_name(sh); }
     if (failed == "") { failed = ccam_lower_m_path_part(sh, "path_name"); }
     if (failed == "") { failed = ccam_lower_m_path_part(sh, "path_parent"); }
     if (failed != "") { return failed; }
@@ -3860,6 +4036,67 @@ string ccam_lower_m_parameters(CCAMMProgram p, string name) {
         }
     }
     return join(types, ", ");
+}
+
+// The names of the effects of a function, in order.
+string ccam_lower_m_performs(CCAMMProgram p, string name) {
+    List<string> found = new List<string>();
+    List<CCAMMInstr> is = ccam_lower_m_find_function(p, name).instructions;
+    for (int k = 0; k < is.len(); k += 1) { if (is[k].op == "effect") { found.push(is[k].name); } }
+    return join(found, " ");
+}
+
+test "CCAM v0.2-M lowering: a directory is a value, which main begins with and hands on" {
+    CCAMMLoweringResult m = ccam_lower_m_text(
+        "int look(Directory d, RelPath p) { if (let t = dir_read(d, p, 9)) { return 1; } return dir_error(d); }\n" +
+        "int keep(Directory d, string s) { int code = dir_write_log(d, \"a.log\", escape_log(s)); host_close(d); return code; }\n" +
+        "Directory? below(Directory d) { return dir_sub(d, \"a\", \"create,write\"); }\n" +
+        "int main() { if (let d = host_start_directory(\"list,create,read,write\")) { if (let s = below(d)) { return keep(s, \"x\"); } return look(d, \"b\"); } return 0; }\n");
+    assert(m.ok && ccam_m_validate(m.program).ok);
+    assert(join(m.program.manifest, " ") == "host" && ccam_lower_m_parameters(m.program, "main") == "cap host");
+    // The others have what they are given and no more.
+    assert(ccam_lower_m_parameters(m.program, "look") == "cap directory, ref core.path:RelPath");
+    assert(ccam_lower_m_parameters(m.program, "keep") == "cap directory, bytes trusted");
+    assert(ccam_lower_m_find_function(m.program, "below").return_type == "cap directory?");
+    // The rights are in the machine's one order, whatever order they were written in.
+    assert(ccam_lower_m_performs(m.program, "main") == "host_start_directory:read.write.create.list");
+    assert(ccam_lower_m_performs(m.program, "below") == "dir_sub:write.create");
+    assert(ccam_lower_m_performs(m.program, "keep") == "dir_write_log host_close");
+    // The writers whose text no step has reached yet.
+    assert(ccam_lower_m_error("int main() { if (let d = host_start_directory(\"write\")) { return dir_write(d, \"a.bin\", utf8_bytes(\"a\")); } return 0; }") != "");
+    assert(ccam_lower_m_error("int main() { if (let d = host_start_directory(\"write\")) { return dir_write_json(d, \"a.json\", json\"1\"); } return 0; }") != "");
+}
+
+// What the validator says when f's effect is another operation on a path (register 1) and what f printed.
+string ccam_lower_m_writes(string text, string op) {
+    CCAMMFunction f = ccam_lower_m_find_function(ccam_lower_m_text(text).program, "f");
+    int s = -1;
+    int dst = -1;
+    for (int k = 0; k < f.instructions.len(); k += 1) {
+        if (f.instructions[k].op == "intrinsic" && f.instructions[k].name == "escape_log") { s = f.instructions[k].args[0]; }
+        if (f.instructions[k].op == "effect") { dst = f.instructions[k].regs[0]; }
+    }
+    return ccam_lower_m_altered(text, "f", "effect", ccam_m_effect(dst, true, 0, op, ccam_m_ints2(1, s)));
+}
+
+test "CCAM v0.2-M lowering: what is written to a file carries the operation's label, under a path (CWE-22, CWE-79)" {
+    string rest = "int main() { if (let d = host_start_directory(\"write\")) { if (let t = read_line(9)) { return f(d, \"a.log\", t); } } return 0; }\n";
+    string plain = "int f(Directory d, RelPath p, Tainted t) { return dir_write_log(d, p, escape_log(\"a\" + \"b\")); }\n" + rest;
+    assert(ccam_lower_m_writes(plain, "dir_write") == "" && ccam_lower_m_writes(plain, "dir_create") == "");
+    assert(ccam_lower_m_writes(plain, "dir_write_html") == "label_sink" && ccam_lower_m_writes(plain, "dir_write_csv") == "label_sink");
+    assert(ccam_lower_m_writes(plain, "dir_write_log") == "label_sink");
+    assert(ccam_lower_m_writes(plain, "dir_write:write") == "effect_rights" && ccam_lower_m_writes(plain, "dir_make") == "effect_signature");
+    // The path is a RelPath: neither text nor a directory's place will do.
+    CCAMMInstr made = ccam_m_effect(0, true, 0, "dir_remove", ccam_m_ints1(2));
+    assert(ccam_lower_m_altered(plain, "f", "effect", made) == "type_mismatch");
+    made = ccam_m_effect(0, true, 0, "dir_remove", ccam_m_ints1(0));
+    assert(ccam_lower_m_altered(plain, "f", "effect", made) == "type_mismatch");
+    // Input is not written as it stands, nor is plain text that input had a part in choosing.
+    string input = "int f(Directory d, RelPath p, Tainted t) { return dir_write_log(d, p, escape_log(t)); }\n" + rest;
+    assert(ccam_lower_m_writes(input, "dir_write") == "label_sink");
+    string chosen = "int f(Directory d, RelPath p, Tainted t) { string s = \"a\"; if (let v = validate_ident(t)) { s = v; } return dir_write_log(d, p, escape_log(s)); }\n" + rest;
+    assert(ccam_lower_m_writes(chosen, "dir_write_log") == "label_sink");
+    assert(ccam_lower_m_writes(chosen, "dir_write") == "label_origin" && ccam_lower_m_writes(chosen, "dir_create") == "label_origin");
 }
 
 test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered" {

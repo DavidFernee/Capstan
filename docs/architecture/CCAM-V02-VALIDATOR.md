@@ -314,6 +314,14 @@ The profile's rules, with the reading taken where the text needs one:
   bound are `effect_failed` with detail `CWE-789`; `read_line` stops at and consumes byte 10. The
   kinds `out`, `in`, `fs_read` and `fs_write` are `invalid_capability_kind`; `env.env` and
   `random.random_bytes` are `undecided:G2-2c`; any other operation is `unknown_effect`.
+- **Directories** (G2-2b; profile §8): `host` in the entry's manifest, and `cap directory` and `cap directory?`,
+  which no manifest can hold (`invalid_capability_kind`). The rights are read from the operation's name
+  (`effect_rights`), and a path must be the `RelPath` record (`type_mismatch`). The label checker requires each
+  writer's own label (`label_sink`), and the choices pass refuses to write plain text that input had a part in
+  choosing (`label_origin`). In the evaluator the files are a model (`verification/ccam_m_files.cap`): the machine
+  stops and asks for what it needs to know (`ccam_m_wanted`, `ccam_m_supply`), once for each thing, and
+  keeps the program's changes to itself. Vectors: `verification/ccam_m_files_tests.cap`; whole programs against
+  their build, with the files each leaves, in `tests/test_ccam_m_files.py`.
 
 ## 3a. Evaluator
 
@@ -323,7 +331,8 @@ the evaluator builds it or changes its state, and everyone else reads it through
 return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
 `ccam_m_peak_reachable`, `ccam_m_heap_objects`, `ccam_m_machine_diagnostic`).
 `verification/ccam_m_forge_machine_probe.cap` must not compile. The configuration is `max_steps` (≥ 0), `max_depth` (≥ 1) and
-`heap_guarantee` G; the input record (§9) holds the argument vector and the environment.
+`heap_guarantee` G; the input record (§9) holds the argument vector, the environment, standard input and the places the
+run begins with, whose files are asked for as they are needed.
 
 - **Steps and limits** are v0.1's: one step per instruction, the limit checked before the
   instruction, a trapping instruction consumes its step, calls check depth after reading
@@ -472,7 +481,7 @@ in force is fail-closed.
 | Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | **Decided** (G2-5): two non-optional references of one descriptor, giving `bool`, only in policies and authorize (`ref_same_restricted`) |
 | Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | **Decided** (G1-5): `unbox` traps `none_unwrapped`; `some`/`unwrap` for `ref` and `bytes` only |
 | Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | **Decided** (G1-6): write-once globals set by the init function (profile §5a) |
-| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised. Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | **Decided** (G2-2a) for `arg`, `read_line`, `read_bytes` as §3 states; `env`, `random_bytes` wait for G2-2c, files for G2-2b |
+| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised. Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | **Decided** (G2-2a) for `arg`, `read_line`, `read_bytes` as §3 states; `env`, `random_bytes` wait for G2-2c; files as profile §8 states (G2-2b) |
 | Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | **Decided** (G1-11): both, as `print` (`log`) and `write` (`trusted`), on `stdout` and `stderr` alike |
 | Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | **Decided** (G1-9): as stated; fixed text is a labelled literal, computed text is escaped first |
 | Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected |

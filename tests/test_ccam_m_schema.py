@@ -73,9 +73,9 @@ class SchemaAgreesWithValidator(unittest.TestCase):
 
     def test_register_type_pattern(self):
         pattern = re.compile(schema()["$defs"]["type"]["pattern"])
-        for good in ["int", "bool?", "ref Pt", "ref m.Pt?", "bytes tainted?", "cap stdin"]:
+        for good in ["int", "bool?", "ref Pt", "ref m.Pt?", "bytes tainted?", "cap stdin", "cap host", "cap directory", "cap directory?"]:
             self.assertTrue(pattern.match(good), good)
-        for bad in ["Int", "int ?", "ref", "ref  Pt", "void", "cap stdout?", "cap out", "cap fs_read", "int??", "",
+        for bad in ["Int", "int ?", "ref", "ref  Pt", "void", "cap stdout?", "cap host?", "cap out", "cap fs_read", "int??", "",
                     "bytes untrusted", "cap net", "ref 9x"]:
             self.assertIsNone(pattern.match(bad), bad)
 

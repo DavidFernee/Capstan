@@ -465,6 +465,8 @@ capability field, and cannot be converted to anything.
 | `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
 | `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
 | `random` | `random_bytes(n)` |
+| `host` | `host_start_directory:R`, `host_temp_directory`, `host_arg_directory:R(i)`, `host_arg_parent:R(i)` (results `cap directory?`) |
+| `directory` | `dir_sub:R(path)` (result `cap directory?`); `dir_read(path, max)` (result `bytes tainted?`); `dir_list(max)`, `dir_list(path, max)` (result an optional reference to an array of `bytes tainted?`); `dir_error`; `dir_write`, `dir_create` (`path`, `bytes trusted`); `dir_write_html`, `dir_write_csv`, `dir_write_log` (`path`, `bytes` of that label); `dir_make(path)`, `dir_remove(path)`, `dir_remove_dir(path)` (results `int`); `host_close` |
 
 The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
 `StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,
@@ -475,8 +477,30 @@ takes trusted text only. An argument longer than `max`, a line longer than its b
 bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
 `effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input
 give `None`, except that `read_bytes(0)` is always the empty string, even at end of input.
-Directories and preopened files (G2-2b), and the environment and random
-operations (G2-2c), are not yet admitted.
+The environment and random operations (G2-2c) are not yet admitted.
+
+**Directories (G2-2b).** The language opens a file only beneath a directory it was given, by a path that has
+no way out of it. So does the profile, and nothing in it turns text into a place.
+
+- `host` is the right to begin with a directory. Only the entry is given it, as the source allows only
+  `main` to begin with one. `directory` is one directory. No manifest can ask for one: a value of that kind
+  comes only from the operations above. It is the one kind that has an optional type, since asking for a
+  directory can fail.
+- `R` is the rights, one or more of `read`, `write`, `create` and `list` in that order, joined by dots
+  (`dir_sub:read.list`). They are part of the operation's name because the language requires fixed text: a
+  reader of the document, or a tool, sees every right a program can have. `dir_sub` cannot give a right that its
+  directory lacks. An operation with rights it does not take, without those it needs, or with
+  another spelling is `effect_rights`.
+- `path` is a reference to the sink type `RelPath` (section 3a) and to nothing else, so only the pinned module
+  of paths can have made it.
+- Closing a directory closes those that were made from it. An operation on a closed directory gives the
+  runtime's error for that, and never reaches another directory.
+- Written text carries the operation's label. For `dir_write` and `dir_create` it is plain text that input
+  had no part in choosing, as for `write`. The three format writers refuse a name that has not
+  their format's extension, and that alone (CWE-434).
+- The error numbers are the runtime's (`dir_error`). A `max` of `dir_read` outside 0..2^30 or of `dir_list`
+  outside 1..2^20 is `effect_failed` (CWE-789).
+- A change is an event of the trace: what was done, where (`start/a.txt`), and the bytes written.
 
 The validator checks label signatures on every effect (section 4). The observable
 behaviour of a program is its trace of effects plus its outcome (section 10); two
@@ -487,7 +511,10 @@ implementations conform only if they produce the same trace for the same inputs.
 For a fixed validated program, configuration and **input record** — the argument
 vector, environment, standard input, file contents, and the bytes returned by `random` —
 execution has exactly one transition sequence, one trace and one outcome, except for the
-`may` resource traps of section 7. The per-process hash key of `Map` is drawn from
+`may` resource traps of section 7. The files are those of the directories the run begins with, as they were at
+its start: what the program changes, it changes in the machine's own copy. A record may leave out
+what it does not hold; a program that asks for it then traps `input_incomplete`, which is a fact about the
+record and no outcome of the program's. The per-process hash key of `Map` is drawn from
 `random` by the library at its first use, so differential tests can fix it.
 
 ## 10. Observable outcomes and traps
@@ -497,7 +524,7 @@ detail)`.
 
 New trap codes: `index_out_of_bounds`, `invalid_length`, `invalid_byte`,
 `none_unwrapped`, `uninitialised_field`, `already_initialised`, `heap_exhausted`, `check_failed`,
-`effect_failed`, `exit_status`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
+`effect_failed`, `exit_status`, `input_incomplete` (section 9), and the defensive `invalid_reference`, `descriptor_mismatch` (which
 validation makes unreachable).
 
 **Exit status (G2-17, decision 2 of 14 December, matching the language's decision 3).** A

@@ -155,6 +155,10 @@ export const int CCAM_M_CAP_ENV = 4;
 export const int CCAM_M_CAP_STDERR = 5;
 export const int CCAM_M_CAP_EXIT = 7;
 export const int CCAM_M_CAP_RANDOM = 8;
+// G2-2 part b: the right to begin with a directory (`host`, which only the entry is given), and one
+// directory, which only the effects of `host` and of another directory give.
+export const int CCAM_M_CAP_HOST = 9;
+export const int CCAM_M_CAP_DIRECTORY = 10;
 
 export const int CCAM_M_DESC_RECORD = 1;
 export const int CCAM_M_DESC_ARRAY = 2;
@@ -531,6 +535,8 @@ export int ccam_m_cap_of(string s) {
     if (s == "env") { return CCAM_M_CAP_ENV; }
     if (s == "exit") { return CCAM_M_CAP_EXIT; }
     if (s == "random") { return CCAM_M_CAP_RANDOM; }
+    if (s == "host") { return CCAM_M_CAP_HOST; }
+    if (s == "directory") { return CCAM_M_CAP_DIRECTORY; }
     return 0;
 }
 
@@ -643,7 +649,7 @@ CCAMMTypeResult ccam_m_type_ok(CCAMMType t) {
 }
 
 // Parses a register type tag (profile §2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`,
-// `bytes L`, `bytes L?` and `cap K`, with exactly one space after `ref`, `bytes` and `cap`.
+// `bytes L`, `bytes L?`, `cap K` and `cap directory?`, with exactly one space after `ref`, `bytes` and `cap`.
 // `void` is accepted only where allow_void is set (a return type). Everything else is
 // invalid_type. Descriptor names resolve through `names`.
 export CCAMMTypeResult ccam_m_parse_type(string s, Map<int> names, bool allow_void) {
@@ -678,10 +684,11 @@ export CCAMMTypeResult ccam_m_parse_type(string s, Map<int> names, bool allow_vo
         return ccam_m_type_ok(ccam_m_t_bytes(label, optional));
     }
     if (body.len() > 4 && body.slice(0, 4) == "cap ") {
-        if (optional) { return ccam_m_type_error("invalid_type"); }
         int k = ccam_m_cap_of(body.slice(4, body.len()));
+        // Asking for a directory can fail; the others are there or not when the program is validated.
+        if (optional && k != CCAM_M_CAP_DIRECTORY) { return ccam_m_type_error("invalid_type"); }
         if (k == 0) { return ccam_m_type_error("invalid_capability_kind"); }
-        return ccam_m_type_ok(ccam_m_type(CCAM_M_CAP, false, -1, 0, k));
+        return ccam_m_type_ok(ccam_m_type(CCAM_M_CAP, optional, -1, 0, k));
     }
     return ccam_m_type_error("invalid_type");
 }
@@ -923,13 +930,115 @@ int ccam_m_bytes_of(CCAMMCheck c, CCAMMType t) {
     return t.label;
 }
 
+// The effects on files (G2-2 part b, §8). An operation that gives a directory carries the rights to it in
+// its name, `dir_sub:read.list`: they are fixed text that a reader of the program sees, never a value.
+export string ccam_m_effect_base(string op) {
+    for (int i = 0; i < op.len(); i += 1) { if (op.at(i) == ':') { return op.slice(0, i); } }
+    return op;
+}
+
+// The rights in the name: read 1, write 2, create 4 and list 8, summed, or 0 unless there is at least one and
+// they are in that order.
+export int ccam_m_effect_rights(string op) {
+    string base = ccam_m_effect_base(op);
+    if (base.len() == op.len()) { return 0; }
+    string rest = op.slice(base.len() + 1, op.len());
+    for (int bits = 1; bits < 16; bits += 1) { if (rest == ccam_m_rights_text(bits)) { return bits; } }
+    return 0;
+}
+
+export string ccam_m_rights_text(int bits) {
+    string s = "";
+    if ((bits & 1) != 0) { s += ".read"; }
+    if ((bits & 2) != 0) { s += ".write"; }
+    if ((bits & 4) != 0) { s += ".create"; }
+    if ((bits & 8) != 0) { s += ".list"; }
+    if (s == "") { return ""; }
+    return s.slice(1, s.len());
+}
+
+// The label of the text that a writing operation writes, or 0 for any other operation.
+export int ccam_m_effect_writes(string op) {
+    if (op == "dir_write" || op == "dir_create") { return CCAM_M_LABEL_TRUSTED; }
+    if (op == "dir_write_html") { return CCAM_M_LABEL_HTML; }
+    if (op == "dir_write_csv") { return CCAM_M_LABEL_CSV; }
+    if (op == "dir_write_log") { return CCAM_M_LABEL_LOG; }
+    return 0;
+}
+
+// A path is a RelPath, made by the one module that makes them (G2-6), and nothing else.
+bool ccam_m_is_rel_path(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, int r) {
+    CCAMMType t = f.types[r];
+    if (t.kind != CCAM_M_REF || t.optional || descs[t.desc].sink != "RelPath") { return ccam_m_fail(c, "type_mismatch"); }
+    // The effect reads the path's text: its one field.
+    List<CCAMMType> fields = descs[t.desc].field_types;
+    if (fields.len() != 1 || !ccam_m_type_eq(fields[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false))) { return ccam_m_fail(c, "invalid_sink"); }
+    return true;
+}
+
+bool ccam_m_validate_file_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMInstr ins, int k) {
+    string op = ccam_m_effect_base(ins.name);
+    bool issues = op == "host_start_directory" || op == "host_arg_directory" || op == "host_arg_parent";
+    bool made = issues || op == "host_temp_directory" || op == "dir_sub";
+    bool known = false;
+    // The number of arguments, the least and the most.
+    int least = 1;
+    int most = 1;
+    if (k == CCAM_M_CAP_HOST) {
+        known = made && op != "dir_sub";
+        if (op == "host_start_directory" || op == "host_temp_directory") { least = 0; most = 0; }
+    } else {
+        known = op == "dir_sub" || op == "dir_make" || op == "dir_remove" || op == "dir_remove_dir";
+        if (op == "dir_error" || op == "host_close") { known = true; least = 0; most = 0; }
+        if (op == "dir_read" || ccam_m_effect_writes(op) != 0) { known = true; least = 2; most = 2; }
+        // dir_list(max) lists the directory itself.
+        if (op == "dir_list") { known = true; most = 2; }
+    }
+    if (!known) { return ccam_m_fail(c, "unknown_effect"); }
+    if ((ccam_m_effect_rights(ins.name) != 0) != (issues || op == "dir_sub") || (op.len() != ins.name.len() && !issues && op != "dir_sub")) {
+        return ccam_m_fail(c, "effect_rights");
+    }
+    int n = ins.args.len();
+    if (n < least || n > most || ins.has_dst == (op == "host_close")) { return ccam_m_fail(c, "effect_signature"); }
+    if (op == "host_close") { return true; }
+    int first = 0;
+    if (k == CCAM_M_CAP_DIRECTORY && n > 0 && !(op == "dir_list" && n == 1)) {
+        if (!ccam_m_is_rel_path(c, descs, f, ins.args[0])) { return false; }
+        first = 1;
+    }
+    if (first < n) {
+        int a = ins.args[first];
+        if (issues) {
+            // Which argument is meant may be input's choice, as for `arg`.
+            if (!ccam_m_any_int(c, f, a)) { return false; }
+        } else if (ccam_m_effect_writes(op) != 0) {
+            // The label checker requires the operation's label.
+            if (ccam_m_bytes_of(c, f.types[a]) == 0) { return false; }
+        } else if (!ccam_m_is_int(c, f, a)) { return false; }
+    }
+    int d = ins.regs[0];
+    if (made) { return ccam_m_is(c, f, d, ccam_m_type(CCAM_M_CAP, true, -1, 0, CCAM_M_CAP_DIRECTORY)); }
+    if (op == "dir_read") { return ccam_m_is(c, f, d, ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, true)); }
+    if (op == "dir_list") {
+        // The names, as an array of untrusted text, each there (an array of it holds optionals: a list's do).
+        CCAMMType t = f.types[d];
+        if (t.kind != CCAM_M_REF || !t.optional || descs[t.desc].kind != CCAM_M_DESC_ARRAY ||
+            !ccam_m_type_eq(descs[t.desc].element, ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, true))) {
+            return ccam_m_fail(c, "type_mismatch");
+        }
+        return true;
+    }
+    return ccam_m_is_int(c, f, d);
+}
+
 // The effect signatures the profile states completely (§8). An operation of a declared kind
 // whose signature or failure behaviour the profile leaves open is rejected as undecided (Q-E1).
-bool ccam_m_validate_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
+bool ccam_m_validate_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMInstr ins) {
     int capreg = ins.regs[ins.regs.len() - 1];
     CCAMMType ct = f.types[capreg];
-    if (ct.kind != CCAM_M_CAP) { return ccam_m_fail(c, "type_mismatch"); }
+    if (ct.kind != CCAM_M_CAP || ct.optional) { return ccam_m_fail(c, "type_mismatch"); }
     int k = ct.cap;
+    if (k == CCAM_M_CAP_HOST || k == CCAM_M_CAP_DIRECTORY) { return ccam_m_validate_file_effect(c, descs, f, ins, k); }
     string op = ins.name;
     bool known = false;
     if (k == CCAM_M_CAP_STDOUT) { known = op == "print" || op == "println" || op == "write" || op == "flush"; }
@@ -1277,10 +1386,10 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
             plain = f.types[g[0]];
             opt = f.types[g[1]];
         }
-        // `some`/`unwrap` convert `ref D` and `bytes L`; `int?` and `bool?` use box/unbox.
-        if (plain.kind != CCAM_M_REF && plain.kind != CCAM_M_BYTES) { return ccam_m_fail(c, "type_mismatch"); }
+        // `some`/`unwrap` convert `ref D`, `bytes L` and `cap directory`; `int?` and `bool?` use box/unbox.
+        if (plain.kind != CCAM_M_REF && plain.kind != CCAM_M_BYTES && plain.kind != CCAM_M_CAP) { return ccam_m_fail(c, "type_mismatch"); }
         if (plain.optional || !opt.optional) { return ccam_m_fail(c, "type_mismatch"); }
-        if (opt.kind != plain.kind || opt.desc != plain.desc || opt.label != plain.label) {
+        if (opt.kind != plain.kind || opt.desc != plain.desc || opt.label != plain.label || opt.cap != plain.cap) {
             return ccam_m_fail(c, "type_mismatch");
         }
         return true;
@@ -1384,7 +1493,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_shape(c, ins, nregs, false, 0, true, true, false)) { return false; }
         if (ins.args.len() > CCAM_M_MAX_ARGS) { return ccam_m_fail(c, "too_many_arguments"); }
         if (!ccam_m_regs_ok(c, f, g) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
-        return ccam_m_validate_effect(c, f, ins);
+        return ccam_m_validate_effect(c, r.descs, f, ins);
     }
     // Instructions whose semantics or static rules the profile leaves open.
     if (op == "ref_same") {
@@ -2865,7 +2974,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     if (p.manifest.len() > 8) { return ccam_m_fail(c, "invalid_manifest"); }
     for (int i = 0; i < p.manifest.len(); i += 1) {
         int k = ccam_m_cap_of(p.manifest[i]);
-        if (k == 0) { return ccam_m_fail(c, "invalid_capability_kind"); }
+        if (k == 0 || k == CCAM_M_CAP_DIRECTORY) { return ccam_m_fail(c, "invalid_capability_kind"); }
         for (int j = 0; j < r.manifest.len(); j += 1) {
             if (r.manifest[j] == k) { return ccam_m_fail(c, "invalid_manifest"); }
         }
@@ -3076,19 +3185,17 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     return true;
 }
 
+// Can a value of capability kind k exist? A directory's can wherever a function handles one: only `host`
+// begins with one, so without it such a function is never reached with a value.
 bool ccam_m_kind_in(List<int> manifest, int k) {
+    if (k == CCAM_M_CAP_DIRECTORY) { return true; }
     for (int i = 0; i < manifest.len(); i += 1) {
         if (manifest[i] == k) { return true; }
     }
     return false;
 }
 
-bool ccam_m_manifest_has(CCAMMResolved r, int k) {
-    for (int i = 0; i < r.manifest.len(); i += 1) {
-        if (r.manifest[i] == k) { return true; }
-    }
-    return false;
-}
+bool ccam_m_manifest_has(CCAMMResolved r, int k) { return ccam_m_kind_in(r.manifest, k); }
 
 List<int> ccam_m_ints_copy(List<int> s) {
     List<int> l = new List<int>();

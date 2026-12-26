@@ -23,6 +23,7 @@
 import "ccam_core.cap";
 import "ccam_m.cap";
 import "ccam_m_choices.cap";
+import "ccam_m_files.cap";
 import "ccam_m_intrinsics.cap";
 import "ccam_m_names.cap";
 
@@ -32,6 +33,8 @@ export const int CCAM_M_V_BOOL = 2;
 export const int CCAM_M_V_REF = 3;
 export const int CCAM_M_V_NONE = 4;
 export const int CCAM_M_V_CAP = 5;
+// G2-2b: a directory the program holds, by its number among those of the run.
+export const int CCAM_M_V_DIRECTORY = 6;
 
 export const int CCAM_M_OBJ_RECORD = 1;
 export const int CCAM_M_OBJ_ARRAY = 2;
@@ -41,6 +44,11 @@ export const int CCAM_M_OBJ_BOX = 4;
 export const int CCAM_M_EV_STDOUT = 1;
 export const int CCAM_M_EV_STDERR = 2;
 export const int CCAM_M_EV_FLUSH = 3;
+// G2-2b: a file written, a file removed, a directory made and one removed.
+export const int CCAM_M_EV_FILE = 4;
+export const int CCAM_M_EV_REMOVE = 5;
+export const int CCAM_M_EV_MAKE = 6;
+export const int CCAM_M_EV_REMOVE_DIRECTORY = 7;
 
 export const int CCAM_M_OUT_RUNNING = 0;
 export const int CCAM_M_OUT_HALT = 1;
@@ -78,6 +86,8 @@ export struct CCAMMFrame {
 export struct CCAMMEvent {
     int kind;
     List<int> bytes;
+    // Where a change to a file was made ("start/a.txt"); "" for the others.
+    string place;
 }
 
 // The input record of §9: everything the program can observe of the world.
@@ -87,6 +97,9 @@ export struct CCAMMInput {
     List<List<int>> env_values;
     // G2-2a: the bytes standard input will give, in order.
     List<int> stdin;
+    // G2-2b: the directories the run begins with. What they hold is asked for as it is needed
+    // (ccam_m_wanted, ccam_m_supply).
+    List<CCAMMPlace> places;
 }
 
 export struct CCAMMConfig {
@@ -143,6 +156,9 @@ export opaque struct CCAMMMachine {
     bool in_init;
     // How much of standard input has been read (G2-2a).
     int stdin_pos;
+    // The files, and whether the machine waits to be told of one (G2-2b).
+    CCAMMFiles files;
+    bool waiting;
     CCAMMConfig config;
     CCAMMInput input;
     List<CCAMMFrame> frames;
@@ -178,7 +194,7 @@ export struct CCAMMMachineResult {
 export CCAMMInput ccam_m_input() {
     return new CCAMMInput{
         args: new List<List<int>>(), env_names: new List<string>(), env_values: new List<List<int>>(),
-        stdin: new List<int>()
+        stdin: new List<int>(), places: new List<CCAMMPlace>()
     };
 }
 
@@ -229,6 +245,11 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
         if (!ccam_m_all_bytes(input.env_values[i])) { return ccam_m_machine_error("invalid_input"); }
     }
     if (!ccam_m_all_bytes(input.stdin)) { return ccam_m_machine_error("invalid_input"); }
+    if (let files = ccam_m_files(input.places)) { return ccam_m_machine_of(v, config, input, files); }
+    return ccam_m_machine_error("invalid_input");
+}
+
+CCAMMMachineResult ccam_m_machine_of(CCAMMValidated v, CCAMMConfig config, CCAMMInput input, CCAMMFiles files) {
     CCAMMProgramCopy p = new CCAMMProgramCopy{
         entry: ccam_m_v_entry(v), globals: ccam_m_v_globals(v), init: ccam_m_v_init(v), manifest: ccam_m_v_manifest(v), descs: ccam_m_v_descs(v),
         literals: ccam_m_v_literals(v), diagnostics: ccam_m_v_diagnostics(v), functions: ccam_m_v_functions(v),
@@ -237,7 +258,7 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
     p.opcodes = ccam_m_opcode_table(p.functions);
     CCAMMInput own = new CCAMMInput{
         args: ccam_m_copy_bytes_list(input.args), env_names: new List<string>(),
-        env_values: ccam_m_copy_bytes_list(input.env_values), stdin: new List<int>()
+        env_values: ccam_m_copy_bytes_list(input.env_values), stdin: new List<int>(), places: new List<CCAMMPlace>()
     };
     for (int i = 0; i < input.stdin.len(); i += 1) { own.stdin.push(input.stdin[i]); }
     for (int i = 0; i < input.env_names.len(); i += 1) { own.env_names.push(input.env_names[i]); }
@@ -246,7 +267,7 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
         max_steps: config.max_steps, max_depth: config.max_depth,
         heap_guarantee: config.heap_guarantee, collect_every: config.collect_every
         },
-        globals_obj: -1, in_init: false, stdin_pos: 0,
+        globals_obj: -1, in_init: false, stdin_pos: 0, files: files, waiting: false,
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
         peak_reachable: 0, mark: new List<int>(), epoch: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
@@ -530,7 +551,7 @@ bool ccam_m_new_bytes(CCAMMMachine m, int dst, List<int> bytes) {
 // Transitions.
 
 export void ccam_m_step(CCAMMMachine m) {
-    if (m.halted) { return; }
+    if (m.halted || m.waiting) { return; }
     if (m.steps >= m.config.max_steps) {
         ccam_m_fault(m, "step_limit_exceeded");
         ccam_m_finish(m);
@@ -561,7 +582,17 @@ void ccam_m_finish(CCAMMMachine m) {
 }
 
 export void ccam_m_run(CCAMMMachine m) {
-    while (!m.halted) { ccam_m_step(m); }
+    while (!m.halted && !m.waiting) { ccam_m_step(m); }
+}
+
+// What the machine waits to be told, if it does: ccam_m_run then stops with the run unfinished.
+export CCAMMWant? ccam_m_wanted(CCAMMMachine m) { return ccam_m_files_want(m.files); }
+
+// Tells it, so that the run can go on; false, and nothing has changed, if that is no answer.
+export bool ccam_m_supply(CCAMMMachine m, CCAMMEntry e) {
+    if (!m.waiting || !ccam_m_files_supply(m.files, e)) { return false; }
+    m.waiting = false;
+    return true;
 }
 
 bool ccam_m_int_result(CCAMMMachine m, int dst, CCAMIntResult r) {
@@ -1200,10 +1231,170 @@ export const int CCAM_M_MAX_INPUT_BOUND = 1048576;
 // machine allocates only the bytes it reads, never the count.
 export const int CCAM_M_MAX_READ_BYTES = 1073741824;
 
+// The largest limits of dir_read and dir_list (SPEC and the runtime's CAP_READ_FILE_MAX_BYTES and
+// CAP_FS_MAX_LIST).
+export const int CCAM_M_MAX_READ_FILE = 1073741824;
+export const int CCAM_M_MAX_LIST = 1048576;
+
+// Whether an operation on files has its answer. If not, the machine waits, and does the instruction
+// again when it has been told; or the run stops, since the record of the input cannot say.
+bool ccam_m_file_answered(CCAMMMachine m, CCAMMFileResult r) {
+    if (r.code == CCAM_M_FS_WAIT) {
+        m.waiting = true;
+        m.steps -= 1;
+        return false;
+    }
+    if (r.code == CCAM_M_FS_UNSAID) { return ccam_m_fault(m, "input_incomplete"); }
+    return true;
+}
+
+bool ccam_m_put_directory(CCAMMMachine m, int dst, CCAMMFileResult r) {
+    if (!ccam_m_file_answered(m, r)) { return false; }
+    if (r.code == 0) { ccam_m_put(m, dst, ccam_m_v(CCAM_M_V_DIRECTORY, r.directory, false)); } else { ccam_m_put(m, dst, ccam_m_vnone()); }
+    return true;
+}
+
+// The directories a program begins with (SINK-TYPES-PATHS-V0.1 section 2). The arguments that name them
+// are looked at as the runtime does: one that is empty or longer than 4,096 bytes names none, nor does one
+// whose last name is no name for host_arg_parent.
+bool ccam_m_exec_host(CCAMMMachine m, CCAMMInstr ins) {
+    string op = ccam_m_effect_base(ins.name);
+    int dst = ins.regs[0];
+    if (ccam_m_files_full(m.files)) { return ccam_m_fault(m, "heap_exhausted"); }
+    if (op == "host_temp_directory") {
+        ccam_m_put(m, dst, ccam_m_v(CCAM_M_V_DIRECTORY, ccam_m_files_temporary(m.files), false));
+        return true;
+    }
+    int rights = ccam_m_effect_rights(ins.name);
+    if (op == "host_start_directory") { return ccam_m_put_directory(m, dst, ccam_m_files_issue(m.files, "start", 0, rights)); }
+    int i = ccam_m_get(m, ins.args[0]).i;
+    bool names = i >= 0 && i < m.input.args.len();
+    if (names) { names = m.input.args[i].len() >= 1 && m.input.args[i].len() <= 4096; }
+    string kind = "argument";
+    if (op == "host_arg_parent") {
+        kind = "parent";
+        if (names) {
+            List<int> a = m.input.args[i];
+            int from = a.len();
+            while (from > 0) { if (a[from - 1] == '/') { break; } from -= 1; }
+            names = ccam_m_is_name(a, from, a.len());
+        }
+    }
+    if (!names) {
+        ccam_m_put(m, dst, ccam_m_vnone());
+        return true;
+    }
+    return ccam_m_put_directory(m, dst, ccam_m_files_issue(m.files, kind, i, rights));
+}
+
+// The text of byte string o.
+string ccam_m_text_of(CCAMMMachine m, int o) {
+    string t = "";
+    for (int k = 0; k < m.heap[o].bytes.len(); k += 1) { t += char_str(m.heap[o].bytes[k]); }
+    return t;
+}
+
+// The extensions of the format that an operation writes, or "" where any name will do.
+string ccam_m_extensions(string op) {
+    if (op == "dir_write_html") { return "html htm"; }
+    if (op == "dir_write_csv") { return "csv"; }
+    if (op == "dir_write_log") { return "log txt"; }
+    return "";
+}
+
+// An operation on directory h.
+bool ccam_m_exec_directory(CCAMMMachine m, CCAMMInstr ins, int h) {
+    string op = ccam_m_effect_base(ins.name);
+    if (op == "host_close") {
+        ccam_m_files_close(m.files, h);
+        return true;
+    }
+    int dst = ins.regs[0];
+    if (op == "dir_error") {
+        ccam_m_put(m, dst, ccam_m_vint(ccam_m_files_error(m.files, h)));
+        return true;
+    }
+    // The path's text, "" for the directory itself; it is a RelPath, whose one field is the text.
+    string path = "";
+    int last = ins.args.len() - 1;
+    if (op != "dir_list" || last == 1) {
+        int p = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_RECORD);
+        if (p < 0) { return false; }
+        CCAMMValue text = m.heap[p].cells[0];
+        if (!m.heap[p].init[0] || text.kind != CCAM_M_V_REF || !ccam_m_is_path(m.heap[text.i].bytes)) { return ccam_m_fault(m, "invalid_reference"); }
+        path = ccam_m_text_of(m, text.i);
+    }
+    if (op == "dir_sub") {
+        if (ccam_m_files_full(m.files)) { return ccam_m_fault(m, "heap_exhausted"); }
+        return ccam_m_put_directory(m, dst, ccam_m_files_sub(m.files, h, path, ccam_m_effect_rights(ins.name)));
+    }
+    if (op == "dir_read" || op == "dir_list") {
+        int max = ccam_m_get(m, ins.args[last]).i;
+        bool list = op == "dir_list";
+        if (max < 0 || (list && (max < 1 || max > CCAM_M_MAX_LIST)) || max > CCAM_M_MAX_READ_FILE) {
+            ccam_m_fault_at(m, "effect_failed", "CWE-789");
+            return false;
+        }
+        CCAMMFileResult r = ccam_m_fs_nothing();
+        if (list) { r = ccam_m_files_list(m.files, h, path, max); } else { r = ccam_m_files_read(m.files, h, path, max); }
+        if (!ccam_m_file_answered(m, r)) { return false; }
+        if (r.code != 0) {
+            ccam_m_put(m, dst, ccam_m_vnone());
+            return true;
+        }
+        if (list) { return ccam_m_new_texts(m, dst, r.names); }
+        return ccam_m_new_bytes(m, dst, r.bytes);
+    }
+    CCAMMFileResult r = ccam_m_fs_nothing();
+    int kind = CCAM_M_EV_FILE;
+    List<int> bytes = new List<int>();
+    if (ccam_m_effect_writes(op) != 0) {
+        int o = ccam_m_obj(m, ins.args[1], CCAM_M_OBJ_BYTES);
+        if (o < 0) { return false; }
+        string exts = ccam_m_extensions(op);
+        if (exts != "" && !ccam_m_files_fits(path, exts)) {
+            r = ccam_m_files_refuse(m.files, h);
+        } else {
+            r = ccam_m_files_write(m.files, h, path, m.heap[o].bytes, op == "dir_create");
+            if (r.code == 0) { for (int k = 0; k < m.heap[o].bytes.len(); k += 1) { bytes.push(m.heap[o].bytes[k]); } }
+        }
+    } else if (op == "dir_make") {
+        kind = CCAM_M_EV_MAKE;
+        r = ccam_m_files_make(m.files, h, path);
+    } else {
+        kind = CCAM_M_EV_REMOVE;
+        if (op == "dir_remove_dir") { kind = CCAM_M_EV_REMOVE_DIRECTORY; }
+        r = ccam_m_files_remove(m.files, h, path, op == "dir_remove_dir");
+    }
+    if (!ccam_m_file_answered(m, r)) { return false; }
+    if (r.code == 0) { m.trace.push(new CCAMMEvent{kind: kind, bytes: bytes, place: ccam_m_files_changed(m.files)}); }
+    ccam_m_put(m, dst, ccam_m_vint(r.code));
+    return true;
+}
+
+// An array of new byte strings, as one allocation.
+bool ccam_m_new_texts(CCAMMMachine m, int dst, List<List<int>> of) {
+    int size = ccam_m_size_of_new(CCAM_M_OBJ_ARRAY, of.len());
+    for (int i = 0; i < of.len(); i += 1) { size += ccam_m_size_of_new(CCAM_M_OBJ_BYTES, of[i].len()); }
+    if (!ccam_m_admit(m, dst, size, ccam_m_ints0())) { return false; }
+    int d = ccam_m_rtype(m, dst).desc;
+    int a = ccam_m_alloc(m, CCAM_M_OBJ_ARRAY, d, 0);
+    for (int i = 0; i < of.len(); i += 1) {
+        int o = ccam_m_alloc(m, CCAM_M_OBJ_BYTES, -1, m.program.descs[d].element.label);
+        m.heap[o].bytes = of[i];
+        m.heap[a].cells.push(ccam_m_vref(o));
+        m.heap[a].init.push(true);
+    }
+    ccam_m_put(m, dst, ccam_m_vref(a));
+    return true;
+}
+
 bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     int capreg = ins.regs[ins.regs.len() - 1];
     if (!ccam_m_readable(m, capreg) || !ccam_m_read_all(m, ins.args)) { return false; }
+    if (ccam_m_get(m, capreg).kind == CCAM_M_V_DIRECTORY) { return ccam_m_exec_directory(m, ins, ccam_m_get(m, capreg).i); }
     if (ccam_m_get(m, capreg).kind != CCAM_M_V_CAP) { return ccam_m_fault(m, "invalid_reference"); }
+    if (ccam_m_get(m, capreg).i == CCAM_M_CAP_HOST) { return ccam_m_exec_host(m, ins); }
     string op = ins.name;
     if (op == "print" || op == "println" || op == "write") {
         // G1-11: print and write share one ordered stream per capability.
@@ -1214,11 +1405,11 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
         if (op == "println") { b.push(10); }
         int kind = CCAM_M_EV_STDOUT;
         if (ccam_m_get(m, capreg).i == CCAM_M_CAP_STDERR) { kind = CCAM_M_EV_STDERR; }
-        m.trace.push(new CCAMMEvent{kind: kind, bytes: b});
+        m.trace.push(new CCAMMEvent{kind: kind, bytes: b, place: ""});
         return true;
     }
     if (op == "flush") {
-        m.trace.push(new CCAMMEvent{kind: CCAM_M_EV_FLUSH, bytes: new List<int>()});
+        m.trace.push(new CCAMMEvent{kind: CCAM_M_EV_FLUSH, bytes: new List<int>(), place: ""});
         return true;
     }
     if (op == "exit") {
@@ -1309,7 +1500,7 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
 export bool ccam_m_same_trace(List<CCAMMEvent> a, List<CCAMMEvent> b) {
     if (a.len() != b.len()) { return false; }
     for (int i = 0; i < a.len(); i += 1) {
-        if (a[i].kind != b[i].kind || ccam_m_compare(a[i].bytes, b[i].bytes) != 0) { return false; }
+        if (a[i].kind != b[i].kind || a[i].place != b[i].place || ccam_m_compare(a[i].bytes, b[i].bytes) != 0) { return false; }
     }
     return true;
 }
@@ -1383,7 +1574,7 @@ export List<CCAMMEvent> ccam_m_trace(CCAMMMachine m) {
     for (int i = 0; i < m.trace.len(); i += 1) {
         List<int> b = new List<int>();
         for (int k = 0; k < m.trace[i].bytes.len(); k += 1) { b.push(m.trace[i].bytes[k]); }
-        out.push(new CCAMMEvent{kind: m.trace[i].kind, bytes: b});
+        out.push(new CCAMMEvent{kind: m.trace[i].kind, bytes: b, place: m.trace[i].place});
     }
     return out;
 }
