@@ -84,7 +84,7 @@ def explore(replay, tmp, actions):
 
 def ways_of(name, long):
     """The settings and builds that a program runs with: (build, settings)."""
-    checked = {**VERIFY, **({} if name == "run_quota" else STRESS), **({} if name in running.LIMITED else POISON)}
+    checked = {**VERIFY, **({} if name in running.FULL else STRESS), **({} if name in running.LIMITED else POISON)}
     for n in range(12 if long else 4):
         yield "tsan", {**VERIFY, "CAPSTAN_WORKERS": str((2, 3, 4, 8)[n % 4])}
     for n in range(12 if long else 4):

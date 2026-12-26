@@ -38,12 +38,12 @@ NATIVE_MUTANTS = (
     ("poll() says that a stream is ready and nobody listens", ">>> 48) != 0) { j.ready = true; }", ">>> 48) != 0) { j.ready = false; }", "echo"),
     ("a send starts again after a part of it", "        j.off += r;\n", "        if (r == data.len()) { j.off += r; }\n", "big"),
     ("the last to send goes first", "    if (let last = n.last) { last.next = j; } else { n.first = j; }\n    n.last = j;\n",
-     "    if (let last = n.last) { if (kind == RT_ACT_N_SEND) { j.next = last.next; if (let f = n.first) { j.next = f.next; f.next = j; } return RT_ACT_STARTED; } last.next = j; } else { n.first = j; }\n    n.last = j;\n", "order"),
+     "    if (let last = n.last) { if (kind == RT_ACT_N_SEND) { j.next = last.next; if (let f = n.first) { j.next = f.next; f.next = j; } return rt_actor_started(RT_ACT_STARTED); } last.next = j; } else { n.first = j; }\n    n.last = j;\n", "order"),
     ("a deadline passes unnoticed", "    bool late = now >= j.due;\n", "    bool late = now < 0;\n", "noread"),
     ("a deadline to receive passes unnoticed", "    if (size == 0 && now < j.due) { return false; }\n", "    if (size == 0) { return false; }\n", "silent"),
     ("a stream closed meanwhile is not noticed", "    if (rt_net_check(s, s.kind) != 0) { size = -1; }\n", "", "revoke"),
     ("an actor stops and its operations stay", "    rt_actor_net_cancel(w, a);\n", "", "stop"),
-    ("a stream in use is not kept", "    if (area != 0) { rt_mark_word(rt_area_word(area + RT_A_HELD), stack); }\n", "", "alone"),
+    ("a stream in use is not kept", "    rt_mark_word(rt_word(RT_D_HELD), stack);\n", "", "alone"),
 )
 
 

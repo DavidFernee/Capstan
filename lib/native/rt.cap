@@ -99,6 +99,16 @@ void rt_zero(int a, int n) { if (a + n < 0) { return; } }
 // INTRINSIC: the address of the data segment's fixed words.
 int rt_data_base() { return 0; }
 
+// INTRINSIC (inlined): the address of this thread's copy of them. In a program without actors there is one: the first.
+int rt_words_base() { return 0; }
+
+// INTRINSIC: the program ends here, so only one thread returns from this. Nothing in a program without actors.
+void rt_only_thread() { return; }
+
+// INTRINSIC: FUTEX_WAIT (0) and FUTEX_WAKE (1), for this process alone with 128 added, on the lower half of
+// the word at a: how many were woken, 0, or -errno.
+int rt_sys_futex(int a, int op, int v) { return a + op + v; }
+
 // INTRINSIC: mark a new, empty list as holding references, so the collector follows them.
 void rt_list_set_refs(List<int> l) { if (l.len() < 0) { return; } }
 
@@ -119,9 +129,14 @@ string rt_random16() { return ""; }
 // runtime.
 int rt_seachest_process_flags(int set, int loc) {
     if (set < 0 || set > 7) { rt_panic("seachest_process_flags() bits outside 0..7", "CWE-682", loc); }
-    int now = rt_word(RT_D_SEACHEST) | set;
-    rt_set_word(RT_D_SEACHEST, now);
-    return now;
+    // For every thread: the flags are in the first copy of the words, and a flag once set stays.
+    int at = rt_data_base() + RT_D_SEACHEST;
+    int was = rt_peek(at);
+    while (true) {
+        int seen = rt_atomic_cas(at, was, was | set);
+        if (seen == was) { return was | set; }
+        was = seen;
+    }
 }
 
 // seachest_jitter_steps(steps): the noise source's calibration, kept for the process in a
@@ -131,11 +146,10 @@ int rt_seachest_jitter_steps(int steps, int loc) {
     if (steps != 0 && (steps < 1024 || steps > 65536 || (steps & (steps - 1)) != 0)) {
         rt_panic("seachest_jitter_steps() is not a power of two from 1024 to 65536", "CWE-682", loc);
     }
-    int kept = rt_word(RT_D_SEACHEST_JITTER);
-    if (kept == 0 && steps != 0) {
-        rt_set_word(RT_D_SEACHEST_JITTER, steps);
-        kept = steps;
-    }
+    int at = rt_data_base() + RT_D_SEACHEST_JITTER;
+    if (steps == 0) { return rt_peek(at); }
+    int kept = rt_atomic_cas(at, 0, steps);
+    if (kept == 0) { return steps; }
     return kept;
 }
 
@@ -272,6 +286,7 @@ string rt_file_name(int i) { if (i < 0) { return "?"; } return "?"; }
 
 // cap_panic: report a failed run-time check and stop with status 101.
 void rt_panic(string what, string cwe, int loc) {
+    rt_only_thread();
     string line = int_to_str(loc % 1000000);
     rt_sys_write_err(rt_file_name(loc / 1000000) + ":" + line + ": runtime check failed: " + what + " [" + cwe + " prevented]\n");
     rt_sys_exit(101);
@@ -279,6 +294,7 @@ void rt_panic(string what, string cwe, int loc) {
 
 // cap_gc_oom.
 void rt_oom() {
+    rt_only_thread();
     rt_sys_write_err("capstan: out of memory\n");
     rt_sys_exit(102);
 }
@@ -712,6 +728,7 @@ int rt_gc_stress() {
 // (RT_D_HEAP_SHORT), the heap has run out before the limit was reached: that is out of
 // memory (status 102, as when the C runtime's malloc fails), not the limit exceeded.
 void rt_heap_exhausted() {
+    rt_only_thread();
     if (rt_word(RT_D_HEAP_SHORT) != 0) { rt_oom(); }
     rt_set_word(RT_D_INGC, 1);
     // The reserve mapped beyond the limit (NX_PANIC_RESERVE): room for the message.
@@ -838,14 +855,25 @@ const int RT_D_SINCE = 5072;           // RT_D_ALLOCATED when RT_D_LIVE was coun
 const int RT_D_STEPS = 5080;           // what a handler may still do (concurrency step N3)
 const int RT_D_STOPPING = 5088;        // the handler called stop()
 const int RT_D_ACTING = 5096;          // the actor whose handler runs, or 0
+// Each thread of a program with actors has its own copy of the fixed words (rt_words_base), in which (step N4):
+const int RT_D_SELF = 5104;            // the copy's own address
+const int RT_D_WORKER = 5112;          // the record of the worker that runs on the thread
+const int RT_D_TID = 5120;             // nonzero until the thread has ended
+const int RT_D_NATURAL = 5128;         // what RT_D_TRIGGER would be without a quota
+const int RT_D_ROOT = 5136;            // the one reference that keeps an actor's fields: a root
+const int RT_D_HELD = 5144;            // the streams an actor has given the runtime: a root, in its heap
+const int RT_D_USING = 5152;           // the record of the heap in use, or 0 without actors
+const int RT_D_ENDING = 5168;          // in the first copy: the thread that ends the program
+const int RT_D_ENVP = 4160;
 const int RT_D_INPOS = 4216;
 const int RT_D_INLEN = 4224;
-const int RT_D_FIXED_END = 5104;
+const int RT_D_FIXED_END = 5184;
 const int RT_BOOT_HEAP = 1048576;
 const int RT_PANIC_RESERVE = 65536;  // NX_PANIC_RESERVE of native.cap
 
 // A failed check. No allocation: the heap may be what is wrong.
 void rt_mem_fault(string what, string cwe) {
+    rt_only_thread();
     rt_sys_write_err("capstan: runtime check failed in the collector: ");
     rt_sys_write_err(what);
     rt_sys_write_err(" [");
@@ -857,19 +885,19 @@ void rt_mem_fault(string what, string cwe) {
 // One of the collector's fixed words, by offset.
 int rt_word(int offset) {
     if (offset < 0 || offset >= RT_D_FIXED_END || (offset & 7) != 0) { rt_mem_fault("a data word outside the collector's fixed words", "CWE-125"); }
-    return rt_peek(rt_data_base() + offset);
+    return rt_peek(rt_words_base() + offset);
 }
 
 void rt_set_word(int offset, int v) {
     if (offset < 0 || offset >= RT_D_FIXED_END || (offset & 7) != 0) { rt_mem_fault("a data word outside the collector's fixed words", "CWE-787"); }
-    rt_poke(rt_data_base() + offset, v);
+    rt_poke(rt_words_base() + offset, v);
 }
 
 // Whether [a, a + n) is a word-aligned range inside the heap: the heap proper once
 // reserved, the start-up heap before. Reads the fixed words directly, as rt_word would,
 // because every heap access comes through here.
 bool rt_in_heap(int a, int n) {
-    int d = rt_data_base();
+    int d = rt_words_base();
     int lo = rt_peek(d + RT_D_HEAP_BASE);
     int hi = rt_peek(d + RT_D_HEAP_END);
     if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
@@ -878,7 +906,7 @@ bool rt_in_heap(int a, int n) {
 
 // A word of the heap.
 int rt_hword(int a) {
-    int d = rt_data_base();
+    int d = rt_words_base();
     int lo = rt_peek(d + RT_D_HEAP_BASE);
     int hi = rt_peek(d + RT_D_HEAP_END);
     if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
@@ -887,7 +915,7 @@ int rt_hword(int a) {
 }
 
 void rt_set_hword(int a, int v) {
-    int d = rt_data_base();
+    int d = rt_words_base();
     int lo = rt_peek(d + RT_D_HEAP_BASE);
     int hi = rt_peek(d + RT_D_HEAP_END);
     if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
@@ -897,15 +925,15 @@ void rt_set_hword(int a, int v) {
 
 // A free-list link: a list head among the fixed words, or a free block's link word.
 int rt_link(int a) {
-    int heads = rt_data_base() + RT_D_FREE;
-    if (a >= heads && a <= heads + RT_SMALL_BLOCK) { return rt_word(a - rt_data_base()); }
+    int heads = rt_words_base() + RT_D_FREE;
+    if (a >= heads && a <= heads + RT_SMALL_BLOCK) { return rt_word(a - rt_words_base()); }
     return rt_hword(a);
 }
 
 void rt_set_link(int a, int v) {
-    int heads = rt_data_base() + RT_D_FREE;
+    int heads = rt_words_base() + RT_D_FREE;
     if (a >= heads && a <= heads + RT_SMALL_BLOCK) {
-        rt_set_word(a - rt_data_base(), v);
+        rt_set_word(a - rt_words_base(), v);
         return;
     }
     rt_set_hword(a, v);
@@ -914,7 +942,7 @@ void rt_set_link(int a, int v) {
 // The bitmap word holding a block's start bit, which is bit (block - base) / 8 % 64.
 // The bitmap has a bit for every word of the reserved heap and its panic reserve.
 int rt_bitmap_at(int block) {
-    int d = rt_data_base();
+    int d = rt_words_base();
     int base = rt_peek(d + RT_D_HEAP_BASE);
     if (base == 0 || block < base || (block & 7) != 0 || block >= rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("a block-start bit for an address outside the heap", "CWE-787"); }
     return rt_peek(d + RT_D_BITMAP) + 8 * ((block - base) >>> 9);
@@ -928,7 +956,7 @@ int rt_bitmap_at(int block) {
 
 // The block on top of the mark stack, popped, or 0 if the stack is empty.
 int rt_mark_pop(int stack) {
-    int d = rt_data_base();
+    int d = rt_words_base();
     int n = rt_peek(stack);
     if (n == 0) { return 0; }
     if (n < 0 || 16 * n > rt_peek(d + RT_D_HEAP) - rt_peek(d + RT_D_HEAP_BASE)) { rt_mem_fault("mark stack corrupted", "CWE-125"); }
@@ -990,8 +1018,8 @@ int rt_init_block(int block, int size, int desc) {
 
 // The size-class head address for a free block of this size.
 int rt_free_head(int size) {
-    if (size <= RT_SMALL_BLOCK) { return rt_data_base() + RT_D_FREE + size; }
-    return rt_data_base() + RT_D_FREE;
+    if (size <= RT_SMALL_BLOCK) { return rt_words_base() + RT_D_FREE + size; }
+    return rt_words_base() + RT_D_FREE;
 }
 
 // RT_D_FREE + 8 (no block is 8 bytes, so no list uses it) holds a bit per small size class,
@@ -1069,7 +1097,7 @@ int rt_take_free(int size) {
         // be cut into a group here even if it did.
         int count = RT_REFILL / size;
         if (count >= 2 && size >= RT_MIN_BLOCK) {
-            int group = rt_take_fit(rt_data_base() + RT_D_FREE, size * count);
+            int group = rt_take_fit(rt_words_base() + RT_D_FREE, size * count);
             if (group != 0) {
                 // rt_take_fit leaves up to 16 spare bytes in the block; the first piece keeps them.
                 int first = rt_hword(group + 8) - size * (count - 1);
@@ -1080,7 +1108,7 @@ int rt_take_free(int size) {
             }
         }
     }
-    return rt_take_fit(rt_data_base() + RT_D_FREE, size);
+    return rt_take_fit(rt_words_base() + RT_D_FREE, size);
 }
 
 // The best fit among the first RT_FIT_LOOK blocks of the list at head (the smallest, the
@@ -1149,8 +1177,11 @@ bool rt_over_quota() {
 // The next collection comes before the quota is passed: rt_gc_alloc is entered for each block that would.
 void rt_quota_trigger() {
     int quota = rt_word(RT_D_QUOTA);
+    if (quota == 0) { return; }
+    int at = rt_word(RT_D_NATURAL);
     int most = rt_word(RT_D_SINCE) + quota - rt_word(RT_D_LIVE);
-    if (quota != 0 && rt_word(RT_D_TRIGGER) > most) { rt_set_word(RT_D_TRIGGER, most); }
+    if (at > most) { at = most; }
+    rt_set_word(RT_D_TRIGGER, at);
 }
 
 // After a collection for a block of `size` bytes, which is counted as allocated but was not there.
@@ -1158,7 +1189,7 @@ void rt_quota_collected(int size) {
     if (rt_word(RT_D_QUOTA) == 0) { return; }
     rt_set_word(RT_D_SINCE, rt_word(RT_D_SINCE) - size);
     rt_quota_trigger();
-    if (rt_over_quota()) { rt_heap_exhausted(); }
+    if (rt_over_quota() && !rt_quota_more()) { rt_heap_exhausted(); }
 }
 
 int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
@@ -1171,7 +1202,7 @@ int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
     int stress = rt_word(RT_D_STRESS);
     // Under stress nothing has counted this block yet.
     if (stress > 0 && rt_word(RT_D_QUOTA) != 0) { rt_set_word(RT_D_ALLOCATED, rt_word(RT_D_ALLOCATED) + size); }
-    bool over = rt_over_quota();
+    bool over = rt_over_quota() && !rt_quota_more();
     if (stress > 0) {
         int count = rt_word(RT_D_STRESS_COUNT) + 1;
         if (count >= stress) { count = 0; }
@@ -1213,7 +1244,7 @@ int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
 // rt_hword: every address they read or write is first shown to lie in [base, top), the
 // blocks below the bump pointer, and top is checked to lie within the heap.
 void rt_mark_word(int v, int stack) {
-    int d = rt_data_base();
+    int d = rt_words_base();
     int base = rt_peek(d + RT_D_HEAP_BASE);
     int top = rt_peek(d + RT_D_HEAP);
     if (v < base + 16 || v >= top || ((v - base) & 7) != 0) { return; }
@@ -1250,7 +1281,7 @@ void rt_mark_word(int v, int stack) {
 // reference and per block made up most of the marking time. Nothing else runs meanwhile,
 // so the depth is written back only at the end, when the stack is empty.
 void rt_trace(int block, int stack) {
-    int d = rt_data_base();
+    int d = rt_words_base();
     int base = rt_peek(d + RT_D_HEAP_BASE);
     int top = rt_peek(d + RT_D_HEAP);
     if (base == 0 || block < base || ((block - base) & 7) != 0 || block > top - 16 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
@@ -1368,10 +1399,9 @@ void rt_mark_roots(int frame, int ret, int sp, int stack) {
         top = f + 16;
         f = rt_stack_word(f);
     }
-    // An actor's fields are in its own heap, and only the actor runtime's record refers to them.
-    int area = rt_word(RT_D_ACTORS);
-    if (area != 0) { rt_mark_word(rt_area_word(area + RT_A_ROOT), stack); }
-    if (area != 0) { rt_mark_word(rt_area_word(area + RT_A_HELD), stack); }
+    // An actor's fields are in its own heap, and only the actor runtime refers to them.
+    rt_mark_word(rt_word(RT_D_ROOT), stack);
+    rt_mark_word(rt_word(RT_D_HELD), stack);
     int block = rt_mark_pop(stack);
     if (block != 0) { rt_trace(block, stack); }
 }
@@ -1545,6 +1575,7 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
         rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
     }
     rt_set_word(RT_D_SINCE, rt_word(RT_D_ALLOCATED));
+    rt_set_word(RT_D_NATURAL, rt_word(RT_D_TRIGGER));
     rt_quota_trigger();
     rt_set_word(RT_D_INGC, 0);
 }
@@ -1586,7 +1617,7 @@ void rt_sweep(bool clear_marks, bool merge) {
     }
     rt_check_sweep(base, end);
     int bitmap = rt_word(RT_D_BITMAP);
-    int heads = rt_data_base() + RT_D_FREE;
+    int heads = rt_words_base() + RT_D_FREE;
     int classes = 0;
     int merged = 0;
     int nblk = 0;
@@ -1717,9 +1748,12 @@ void rt_sweep_quarantine(bool clear_marks) {
 // (RT_HEAP_WORDS), kept in a record while another heap is in use, and rt_actor_heap_use puts them
 // in their place. So nothing that allocates, stores or collects knows of more than one heap, and
 // what the collector promises for one heap holds for each: it is never entered while it runs, and
-// nobody changes the heap it works on. One thread runs. A reference out of the heap in use, to a
+// nobody changes the heap it works on. A reference out of the heap in use, to a
 // constant, is left alone as it always was (rt_mark_word), and actors have no references into
 // each other's heaps.
+//
+// Each thread has its own copy of the fixed words, so each has one heap in use, and no heap is in use on
+// two threads (step N4). Everything else about actors belongs to whoever has the lock on the world.
 //
 // An actor's heap is one mapping: the blocks, RT_PANIC_RESERVE bytes for the
 // message when it is exhausted, the start bitmap and the mark stack, as the program's own.
@@ -1729,25 +1763,30 @@ void rt_sweep_quarantine(bool clear_marks) {
 // heap never refers to program data). [its size class][the record]; RT_D_ACTORS is its start:
 const int RT_A_END = 0;              // the area's end, the next free byte
 const int RT_A_NEXT = 8;
-const int RT_A_CURRENT = 16;         // the record of the heap in use
-const int RT_A_ROOT = 24;            // the one reference that keeps an actor's fields: a root
+const int RT_A_LOCK = 16;            // the lock on the world: 0 free, 1 taken, 2 taken and somebody sleeps
+const int RT_A_OWNER = 24;           // the thread that has it, by the address of its words
 const int RT_A_PROGRAM = 32;         // the record of the program's own heap
 const int RT_A_FREE = 40;            // lists of freed records: [k] holds those of 2^k bytes
 const int RT_A_CLOCK = 528;          // in a seeded run of actors, the time: it moves only when a timer fires
 const int RT_A_WORLD = 536;          // the actor runtime's own record (step N3)
-const int RT_A_HELD = 544;           // the streams an actor has given the runtime: a root, in its heap
-const int RT_A_FIRST = 552;
+const int RT_A_WORK = 544;           // changes when there may be something for a worker that sleeps
+const int RT_A_ENDED = 552;          // for CAPSTAN_GC_STATS, what heaps that have ended counted (RT_ENDED_WORDS)
+const int RT_A_FIRST = 584;
 const int RT_AREA_BYTES = 68719476736;       // reserved, not used
 const int RT_AREA_LEAST = 16777216;
+const int RT_LOCK_TRIES = 200;
 
 // A heap's record: its fixed words, then these.
-const int RT_HEAP_WORDS = 84;
-const int RT_H_MAP = 672;            // the mapping and its size; 0 for the program's own heap
-const int RT_H_BYTES = 680;
-const int RT_H_ROOT = 688;           // what RT_A_ROOT and RT_A_HELD are while it is in use
-const int RT_H_HELD = 696;
-const int RT_H_PROMISED = 704;       // bytes promised to messages on their way, which its quota leaves out
-const int RT_H_RECORD = 712;
+const int RT_HEAP_WORDS = 86;
+const int RT_H_MAP = 688;            // the mapping and its size; 0 for the program's own heap
+const int RT_H_BYTES = 696;
+const int RT_H_LIMIT = 704;          // the bytes it may hold with what is promised to messages, or 0 for no limit but its end
+const int RT_H_PROMISED = 712;       // the bytes promised to messages on their way
+const int RT_H_CLAIM = 720;          // what the thread that has it in use may fill without the lock; 0 if none does
+const int RT_H_BY = 728;             // and the thread that does, by the address of its words
+const int RT_H_RECORD = 736;
+const int RT_CLAIM_LEAST = 1024;
+const int RT_ENDED_WORDS = 4;
 
 // INTRINSIC: n bytes of new memory, zero, or a negative number.
 int rt_actor_map(int n) { return n; }
@@ -1762,31 +1801,96 @@ int rt_area_word(int a) {
     return rt_peek(a);
 }
 
+// The lock on the world. It is held for less time than it takes to sleep and be woken, so a thread first asks
+// for it a few times. `futex` puts to sleep and wakes whoever waits for it, and nothing in a program can
+// reach that. Every step on the word is a locked instruction, so what one owner wrote the next one sees.
+void rt_world_lock() {
+    int lock = rt_word(RT_D_ACTORS) + RT_A_LOCK;
+    rt_area_word(lock);
+    if (rt_world_mine()) { rt_mem_fault("the lock on the world was taken twice", "CWE-764"); }
+    bool have = false;
+    for (int i = 0; !have && i < RT_LOCK_TRIES; i += 1) { have = rt_peek(lock) == 0 && rt_atomic_cas(lock, 0, 1) == 0; }
+    while (!have) {
+        have = rt_atomic_swap(lock, 2) == 0;
+        if (!have) { rt_sys_futex(lock, 128, 2); }
+    }
+    rt_poke(rt_word(RT_D_ACTORS) + RT_A_OWNER, rt_word(RT_D_SELF));
+}
+
+bool rt_world_mine() { return rt_area_word(rt_word(RT_D_ACTORS) + RT_A_OWNER) == rt_word(RT_D_SELF); }
+
+void rt_world_unlock() {
+    int area = rt_word(RT_D_ACTORS);
+    if (!rt_world_mine()) { rt_mem_fault("the lock on the world was given up without having it", "CWE-832"); }
+    rt_poke(area + RT_A_OWNER, 0);
+    if (rt_atomic_swap(area + RT_A_LOCK, 0) == 2) { rt_sys_futex(area + RT_A_LOCK, 129, 1); }
+}
+
+// The heap in use is over what its thread claimed of it (RT_H_CLAIM). Whether it may go on: it claims more of
+// what is not promised to messages, if any is left.
+bool rt_quota_more() {
+    int h = rt_word(RT_D_USING);
+    if (h == 0 || rt_peek(rt_data_base() + RT_D_ENDING) != 0) { return false; }
+    bool mine = rt_world_mine();
+    if (!mine) { rt_world_lock(); }
+    int claim = rt_area_word(h + RT_H_CLAIM);
+    int left = rt_area_word(h + RT_H_LIMIT) - rt_area_word(h + RT_H_PROMISED);
+    if (claim != 0 && claim < left) {
+        int used = rt_word(RT_D_LIVE) + rt_word(RT_D_ALLOCATED) - rt_word(RT_D_SINCE);
+        int more = (left - claim) / 8;
+        if (more < RT_CLAIM_LEAST) { more = RT_CLAIM_LEAST; }
+        claim = used + more;
+        if (claim > left) { claim = left; }
+        rt_poke(h + RT_H_CLAIM, claim);
+        rt_set_word(RT_D_QUOTA, claim);
+        rt_quota_trigger();
+    }
+    if (!mine) { rt_world_unlock(); }
+    return !rt_over_quota();
+}
+
 void rt_actor_set(int a, int v) {
     int area = rt_word(RT_D_ACTORS);
     if (area == 0 || (a & 7) != 0 || a < area || a > rt_peek(area + RT_A_NEXT) - 8) { rt_mem_fault("a write outside the actors' records", "CWE-787"); }
     rt_poke(a, v);
 }
 
-// Before the first actor: the area, and a record for the program's own heap, which is in use.
-void rt_actor_start() {
-    int n = RT_AREA_BYTES;
-    int area = rt_actor_map(n);
-    while (area < 0 && n > RT_AREA_LEAST) {
-        n = n / 2;
-        area = rt_actor_map(n);
+// Memory of about n bytes, or as much as there is, but not less than `least`: [its address, its size].
+int rt_actor_reserve(int n, int least) {
+    int size = n;
+    int at = rt_actor_map(size);
+    while (at < 0 && size > least) {
+        size = (size / 2 + 4095) & ~4095;
+        at = rt_actor_map(size);
     }
-    if (area < 0) { rt_oom(); }
-    rt_poke(area + RT_A_END, area + n);
+    if (at < 0) { return 0; }
+    rt_poke(at, size);
+    return at;
+}
+
+// Before the first actor: the area, and a record for the program's own heap, which is in use. The lock is held from here.
+void rt_actor_start() {
+    int area = rt_actor_reserve(RT_AREA_BYTES, RT_AREA_LEAST);
+    if (area == 0) { rt_oom(); }
+    rt_poke(area + RT_A_END, area + rt_peek(area));
     rt_poke(area + RT_A_NEXT, area + RT_A_FIRST);
     rt_set_word(RT_D_ACTORS, area);
+    rt_world_lock();
     int heap = rt_actor_record(RT_H_RECORD);
     rt_actor_set(area + RT_A_PROGRAM, heap);
-    rt_actor_set(area + RT_A_CURRENT, heap);
+    rt_set_word(RT_D_USING, heap);
+    // Its bounds never change, and rt_actor_check_ref reads them while it is in use.
+    rt_actor_set(heap + 8, rt_word(RT_D_HEAP_END));
+    rt_actor_set(heap + 16, rt_word(RT_D_HEAP_BASE));
+}
+
+void rt_actor_locked(string what) {
+    if (!rt_world_mine()) { rt_mem_fault(what, "CWE-362"); }
 }
 
 // A new record of at least n bytes, all zero.
 int rt_actor_record(int n) {
+    rt_actor_locked("a record taken without the lock");
     if (n <= 0 || n > 4294967296) { rt_mem_fault("a record of no possible size", "CWE-789"); }
     int k = 5;
     while (wrapping_shl(1, k) < n) { k += 1; }
@@ -1796,7 +1900,7 @@ int rt_actor_record(int n) {
     int r = rt_area_word(head);
     if (r != 0) {
         rt_actor_set(head, rt_area_word(r));
-        rt_actor_wipe(r, size);
+        rt_actor_set(r, 0);                 // the rest was wiped when it was given back
         return r;
     }
     int at = rt_area_word(area + RT_A_NEXT);
@@ -1812,11 +1916,21 @@ void rt_actor_wipe(int a, int n) {
     rt_zero(a, n);
 }
 
-void rt_actor_forget(int r) {
+int rt_actor_record_size(int r) {
     int k = rt_area_word(r - 8);
     if (k < 5 || k > 32) { rt_mem_fault("a record with a corrupted header", "CWE-787"); }
-    rt_actor_wipe(r, wrapping_shl(1, k));
-    int head = rt_word(RT_D_ACTORS) + RT_A_FREE + 8 * k;
+    return k;
+}
+
+void rt_actor_forget(int r) {
+    rt_actor_wipe(r, wrapping_shl(1, rt_actor_record_size(r)));
+    rt_actor_record_free(r);
+}
+
+// Gives back a record that was wiped.
+void rt_actor_record_free(int r) {
+    rt_actor_locked("a record given back without the lock");
+    int head = rt_word(RT_D_ACTORS) + RT_A_FREE + 8 * rt_actor_record_size(r);
     rt_actor_set(r, rt_area_word(head));
     rt_actor_set(head, r);
 }
@@ -1831,27 +1945,38 @@ int rt_actor_heap_word(int i) {
     if (i < 80) { return RT_D_MINORS + 8 * (i - 76); }   // to RT_D_FULL_TOTAL
     if (i == 80) { return RT_D_MERGED; }
     if (i == 81) { return RT_D_STRESS_COUNT; }
-    if (i == 82) { return RT_D_QUOTA; }
-    return RT_D_SINCE;
+    if (i == 82) { return RT_D_NATURAL; }
+    if (i == 83) { return RT_D_SINCE; }
+    if (i == 84) { return RT_D_ROOT; }
+    return RT_D_HELD;
 }
 
-// Makes h the heap in use.
+// Whether another thread runs a handler in h.
+bool rt_actor_heap_elsewhere(int h) { return rt_area_word(h + RT_H_CLAIM) != 0 && rt_area_word(h + RT_H_BY) != rt_word(RT_D_SELF); }
+
+// Makes h the heap in use on this thread.
 void rt_actor_heap_use(int h) {
-    int area = rt_word(RT_D_ACTORS);
-    int was = rt_area_word(area + RT_A_CURRENT);
+    int was = rt_word(RT_D_USING);
     if (h == was) { return; }
     if (rt_word(RT_D_INGC) != 0) { rt_mem_fault("another heap taken into use during a collection", "CWE-362"); }
     if (rt_area_word(h + 8) == 0) { rt_mem_fault("a heap that has ended taken into use", "CWE-416"); }
+    if (rt_actor_heap_elsewhere(h)) { rt_mem_fault("a heap that another worker uses taken into use", "CWE-362"); }
     for (int i = 0; i < RT_HEAP_WORDS; i += 1) {
         int at = rt_actor_heap_word(i);
         rt_actor_set(was + 8 * i, rt_word(at));
         rt_set_word(at, rt_area_word(h + 8 * i));
     }
-    rt_actor_set(was + RT_H_ROOT, rt_area_word(area + RT_A_ROOT));
-    rt_actor_set(area + RT_A_ROOT, rt_area_word(h + RT_H_ROOT));
-    rt_actor_set(was + RT_H_HELD, rt_area_word(area + RT_A_HELD));
-    rt_actor_set(area + RT_A_HELD, rt_area_word(h + RT_H_HELD));
-    rt_actor_set(area + RT_A_CURRENT, h);
+    rt_set_word(RT_D_USING, h);
+    rt_actor_heap_quota(h);
+}
+
+// What the heap in use may hold: what its thread has claimed, or, while that has the lock, all that is not promised.
+void rt_actor_heap_quota(int h) {
+    int quota = rt_area_word(h + RT_H_CLAIM);
+    int limit = rt_area_word(h + RT_H_LIMIT);
+    // It is never 0 with a limit, which would mean none: rt_actor_promise leaves more.
+    if (quota == 0 && limit != 0) { quota = limit - rt_area_word(h + RT_H_PROMISED); }
+    rt_set_word(RT_D_QUOTA, quota);
     rt_quota_trigger();
 }
 
@@ -1874,14 +1999,26 @@ int rt_actor_heap_new(int limit) {
         int at = rt_actor_heap_word(i);
         int v = 0;
         if (at == RT_D_HEAP_BASE) { v = base; }
-        if (at == RT_D_TRIGGER) { v = RT_MIN_TRIGGER; }
-        if (at == RT_D_QUOTA) { v = limit; }
+        if (at == RT_D_TRIGGER || at == RT_D_NATURAL) { v = RT_MIN_TRIGGER; }
         if (at == RT_D_BITMAP) { v = base + size + RT_PANIC_RESERVE; }
         if (at == RT_D_MARKSTACK) { v = base + size + RT_PANIC_RESERVE + bits; }
         rt_actor_set(h + 8 * i, v);
     }
     rt_actor_set(h + RT_H_MAP, base);
     rt_actor_set(h + RT_H_BYTES, bytes);
+    rt_actor_set(h + RT_H_LIMIT, limit);
+    return h;
+}
+
+// A heap for the runtime's own work, with no limit but its end: for as much as the program's, if there is memory.
+int rt_actor_heap_own(int most) {
+    int limit = most;
+    int h = rt_actor_heap_new(limit);
+    while (h == 0 && limit > RT_BOOT_HEAP) {
+        limit = limit / 2;
+        h = rt_actor_heap_new(limit);
+    }
+    if (h != 0) { rt_actor_set(h + RT_H_LIMIT, 0); }
     return h;
 }
 
@@ -1889,45 +2026,60 @@ int rt_actor_heap_new(int limit) {
 // if half of what may be allocated between collections is used, at every handler under
 // CAPSTAN_GC_STRESS, and in full if a message found no room (`pressed`). `root` keeps the fields.
 void rt_actor_heap_rest(int root, bool pressed) {
-    int area = rt_word(RT_D_ACTORS);
-    int h = rt_area_word(area + RT_A_CURRENT);
-    if (h == rt_area_word(area + RT_A_PROGRAM) && root == 0) { return; }
-    rt_actor_set(area + RT_A_ROOT, root);
+    int h = rt_word(RT_D_USING);
+    if (h == rt_area_word(rt_word(RT_D_ACTORS) + RT_A_PROGRAM) && root == 0) { return; }
+    rt_set_word(RT_D_ROOT, root);
     int since = rt_word(RT_D_ALLOCATED) - rt_word(RT_D_SINCE);
-    int most = rt_word(RT_D_QUOTA);
-    if (most == 0) { most = rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP_BASE); }
+    int most = rt_area_word(h + RT_H_LIMIT) - rt_area_word(h + RT_H_PROMISED);
+    if (most <= 0) { most = rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP_BASE); }
     if (most > RT_MIN_TRIGGER) { most = RT_MIN_TRIGGER; }
     if (!pressed && rt_word(RT_D_STRESS) == 0 && since <= most / 2) { return; }
     rt_gc_collect(0, 0, 0, pressed);
 }
 
-// Ends a heap that is not in use: what it held is wiped (a Secret among it, CWE-226) and its memory
-// given back. Its counts are added to the program's, for CAPSTAN_GC_STATS.
+int rt_actor_ended_word(int k) {
+    if (k == 0) { return RT_D_COLLECTIONS; }
+    if (k == 1) { return RT_D_ALLOCATED; }
+    if (k == 2) { return RT_D_MINOR_TOTAL; }
+    return RT_D_FULL_TOTAL;
+}
+
+// Ends a heap that no thread has in use: what it held is wiped (a Secret among it, CWE-226) and its memory
+// given back. Its counts are kept for CAPSTAN_GC_STATS.
 void rt_actor_heap_end(int h) {
     int area = rt_word(RT_D_ACTORS);
-    int program = rt_area_word(area + RT_A_PROGRAM);
-    if (h == program || h == rt_area_word(area + RT_A_CURRENT)) { rt_mem_fault("a heap in use has ended", "CWE-416"); }
+    if (h == rt_area_word(area + RT_A_PROGRAM) || h == rt_word(RT_D_USING) || rt_area_word(h + RT_H_CLAIM) != 0) { rt_mem_fault("a heap in use has ended", "CWE-416"); }
     int base = rt_area_word(h + RT_H_MAP);
     int used = rt_area_word(h) - base;
     if (base == 0 || used < 0 || used > rt_area_word(h + RT_H_BYTES)) { rt_mem_fault("a heap that has ended has ended again", "CWE-415"); }
     rt_zero(base, used);
     if (rt_actor_unmap(base, rt_area_word(h + RT_H_BYTES)) != 0) { rt_mem_fault("a heap's memory was not given back", "CWE-404"); }
     for (int i = 72; i < 80; i += 1) {
-        int at = rt_actor_heap_word(i);
-        if (at == RT_D_COLLECTIONS || at == RT_D_ALLOCATED || at == RT_D_MINOR_TOTAL || at == RT_D_FULL_TOTAL) {
-            int ended = rt_area_word(h + 8 * i);
-            if (rt_area_word(area + RT_A_CURRENT) == program) { rt_set_word(at, rt_word(at) + ended); }
-            else { rt_actor_set(program + 8 * i, rt_area_word(program + 8 * i) + ended); }
+        for (int k = 0; k < RT_ENDED_WORDS; k += 1) {
+            int to = area + RT_A_ENDED + 8 * k;
+            if (rt_actor_heap_word(i) == rt_actor_ended_word(k)) { rt_actor_set(to, rt_area_word(to) + rt_area_word(h + 8 * i)); }
         }
     }
     rt_actor_forget(h);
+}
+
+// Adds what the heaps that have ended counted to the program's, which is in use.
+void rt_actor_heap_totals() {
+    int ended = rt_word(RT_D_ACTORS) + RT_A_ENDED;
+    for (int k = 0; k < RT_ENDED_WORDS; k += 1) {
+        int at = rt_actor_ended_word(k);
+        rt_set_word(at, rt_word(at) + rt_area_word(ended + 8 * k));
+        rt_actor_set(ended + 8 * k, 0);
+    }
 }
 
 // ---- actors (concurrency step N3) ----------------------------------------------
 //
 // The rules are those of docs/architecture/CONCURRENCY-ACTORS-V1.md, whose sections the comments name, and
 // every decision here is that of runtime/capstan_actors.h: with one CAPSTAN_SCHED_SEED both give the same trace
-// (tests/native/actors.py compares them). One thread runs everything.
+// (tests/native/actors.py compares them). Several threads run actors (step N4): each is a worker, and the program's
+// first thread is one too. A thread that changes what is kept here has the lock on the world (rt_world_lock). While
+// a handler runs, a message is copied, a file is read or a heap is collected between handlers, nobody needs to.
 //
 // The records below are the runtime's own, in the area: in no actor's heap. The program holds their addresses, as
 // Link, Credit, Reply and Budget values, and the compiler lets it use each such value once. The structs are views
@@ -1957,6 +2109,7 @@ struct RtActor {
     int retired;                 // credits for it that no longer exist (law 1)
     int mailbox;                 // the credits it was made with
     int hops;                    // of the message being handled
+    int streams;                 // its network streams with operations in progress
     RtActor? ready;              // the next actor in the run queue
     RtActor? check;              // the next actor rt_actor_settle looks at
     bool checking;
@@ -2019,7 +2172,7 @@ struct RtMessage {
 // A line of standard input that has been asked for (7.4).
 struct RtLineRead { int at; RtLineRead? next; int max; RtReply to; }
 
-// A file operation that has been started (7.4), done by the scheduler.
+// A file operation that has been started (7.4), done by any worker that has nothing else to do.
 struct RtFileJob {
     int at;
     RtFileJob? next;             // every one there is, in the order they were started
@@ -2031,9 +2184,30 @@ struct RtFileJob {
     int what;                    // RT_ACT_F_*
     int parcel;                  // a copy of the Directory, the path and the data
     int parcel_end;
+    int answer;                  // how to make its answer (nx_answer_table)
+    bool busy;                   // a worker is doing it
 }
 
 struct RtVec { int at; int data; int len; int cap; }
+
+// A thread that runs actors, and what it alone uses.
+struct RtWorker {
+    int at;
+    RtActor? first;              // the actors it made ready, which it runs in this order unless another takes them
+    RtActor? last;
+    RtVec todo;                  // what is still to be looked at (rt_actor_moving),
+    RtVec found;                 // and what moves
+    int rest;                    // the heap it has in use when no actor's: file operations are done there
+    int start;                   // the parcel being made (rt_actor_pack_start), in memory of the worker's own
+    int end;
+    int stop;                    // the end of that memory
+    int bytes;
+    int most;
+    bool too_large;
+    bool own;                    // the runtime's own: a handle that depends on another may be in it
+    int kept;                    // the record that a large parcel was already copied to, or 0
+    bool filed;                  // the last thing it did was a file operation: an actor comes next
+}
 
 // Everything else the runtime keeps.
 struct RtWorld {
@@ -2041,9 +2215,7 @@ struct RtWorld {
     RtActor? actors;
     RtActor? main;
     RtLink? links;
-    RtActor? first;              // the run queue
-    RtActor? last;
-    int nready;
+    int nready;                  // actors that are ready to run, in all queues
     RtActor? check;
     bool settling;
     int ids;
@@ -2054,16 +2226,21 @@ struct RtWorld {
     int state;                   // of the seeded sequence
     RtBudget budget;             // the program's own, where every budget ends up (6.4)
     RtReply no_reply;            // what reply_to() gives when every slot is in use
-    RtVec todo;                  // what is still to be looked at (rt_actor_moving),
-    RtVec found;                 // and what moves
+    RtVec workers;               // the first is the program's first thread
+    RtVec threads;               // the fixed words of every other one's thread
+    int stack;                   // of another worker's thread
+    int heap;                    // the most bytes the program's memory can hold
+    int most;                    // how many there may be
+    int waiting;                 // workers that sleep until there is something for them,
+    int woken;                   // and how many of them have been told so
+    int running;                 // workers that have an actor
+    bool polling;                // one worker looks after the outside,
+    bool asleep;                 // and sleeps in poll()
+    int wake;                    // the descriptor that wakes it, or -1 with one worker
+    int wake_word;
+    bool over;                   // the program is
     int outside;                 // the heap in which answers from outside are made
     int constants;               // the program's constants are below this, and every actor may refer to them
-    int start;                   // the parcel being made: rt_actor_pack_start
-    int end;
-    int bytes;
-    int most;
-    bool too_large;
-    bool own;                    // the runtime's own: a handle that depends on another may be in it
     RtVec timers;                // a binary heap of [due, order, reply slot]: the next to fire is the first
     int timer_order;
     RtLineRead? line_first;      // who waits for a line, in order
@@ -2083,6 +2260,10 @@ const int RT_ACT_STOPPED = 3;
 
 const int RT_ACT_HOPS = 64;                    // D21
 const int RT_ACT_BATCH = 100;
+const int RT_ACT_WORKERS_MAX = 64;
+const int RT_ACT_STACK_MAX = 67108864;         // of a worker other than the first thread
+const int RT_ACT_STACK_MARGIN = 262144;        // below the limit that every function checks
+const int RT_ACT_LARGE = 65536;                // a message above this is copied without the lock
 const int RT_ACT_MAIN_ACTORS = 1024;
 const int RT_ACT_MAIN_SLOTS = 65536;
 const int RT_ACT_LEAST_HEAP = 65536;
@@ -2156,6 +2337,7 @@ RtLineRead rt_actor_as_line(int a) { return rt_actor_as_line(a); }
 RtFileJob rt_actor_as_file(int a) { return rt_actor_as_file(a); }
 RtVec rt_actor_as_vec(int a) { return rt_actor_as_vec(a); }
 RtWorld rt_actor_as_world(int a) { return rt_actor_as_world(a); }
+RtWorker rt_actor_as_worker(int a) { return rt_actor_as_worker(a); }
 RtHost rt_actor_as_host(int a) { return rt_actor_as_host(a); }
 string rt_actor_as_text(int a) { return rt_actor_as_text(a); }
 int rt_actor_as_word(string s) { return rt_actor_as_word(s); }
@@ -2174,6 +2356,13 @@ int rt_actor_refs_desc() { return 0; }
 void rt_actor_copy(int from, int to, int n) { if (from + to + n < 0) { return; } }
 
 RtWorld rt_actor_world() { return rt_actor_as_world(rt_area_word(rt_word(RT_D_ACTORS) + RT_A_WORLD)); }
+
+// The worker that runs on this thread.
+RtWorker rt_actor_me() {
+    int at = rt_word(RT_D_WORKER);
+    rt_area_word(at);
+    return rt_actor_as_worker(at);
+}
 
 // A program's Reply, Link or Budget is used up once; a record that is gone is all zero.
 RtActor rt_actor_acting() {
@@ -2275,51 +2464,75 @@ void rt_actor_say_refused(string what, string name, string behaviour, int why) {
 
 // ---- room in heaps
 //
-// A heap's quota counts bytes: what was live when it was last collected (RT_D_LIVE), what has been
-// allocated since, and what is promised to messages on their way, which RT_D_QUOTA leaves out.
+// A heap's limit (RT_H_LIMIT) counts bytes: what was live when it was last collected (RT_D_LIVE), what has been
+// allocated since, and what is promised to messages on their way (RT_H_PROMISED). While a handler runs, only its
+// thread knows what is allocated, and only others may promise more: so it claims a part of the heap first
+// (RT_H_CLAIM), and asks for the lock again before it passes that (rt_quota_more).
 
 // Word i of heap h's record (rt_actor_heap_word), which is a fixed word while h is in use.
-const int RT_ACT_W_HEAP = 0;
+const int RT_ACT_W_END = 1;
 const int RT_ACT_W_BASE = 2;
 const int RT_ACT_W_LIVE = 71;
 const int RT_ACT_W_ALLOCATED = 73;
-const int RT_ACT_W_QUOTA = 82;
 const int RT_ACT_W_SINCE = 83;
 
 int rt_actor_heap_get(int h, int i) {
-    if (h == rt_area_word(rt_word(RT_D_ACTORS) + RT_A_CURRENT)) { return rt_word(rt_actor_heap_word(i)); }
+    if (h == rt_word(RT_D_USING)) { return rt_word(rt_actor_heap_word(i)); }
     return rt_area_word(h + 8 * i);
 }
 
-void rt_actor_quota_add(int h, int n) {
-    int quota = rt_actor_heap_get(h, RT_ACT_W_QUOTA) + n;
-    if (quota < 0) { rt_panic("more was promised to messages than a heap holds", "CWE-682", 0); }
-    // It never becomes 0, which would mean no limit: rt_actor_promise leaves more.
-    if (h == rt_area_word(rt_word(RT_D_ACTORS) + RT_A_CURRENT)) {
-        rt_set_word(RT_D_QUOTA, quota);
-        if (n > 0) { rt_set_word(RT_D_TRIGGER, rt_word(RT_D_TRIGGER) + n); }
-        rt_quota_trigger();
-    } else {
-        rt_actor_set(h + 8 * RT_ACT_W_QUOTA, quota);
+// How much of h is taken, or may be before its thread asks for the lock again.
+int rt_actor_heap_used(int h) {
+    if (rt_actor_heap_elsewhere(h)) { return rt_area_word(h + RT_H_CLAIM); }
+    return rt_actor_heap_get(h, RT_ACT_W_LIVE) + rt_actor_heap_get(h, RT_ACT_W_ALLOCATED) - rt_actor_heap_get(h, RT_ACT_W_SINCE);
+}
+
+// The heap in use, whose actor's handler runs next: what it may fill while this thread does not have the lock. With
+// one worker that is everything. Otherwise others must see how much is left for their messages.
+void rt_actor_heap_claim(int h, int bytes) {
+    int left = rt_area_word(h + RT_H_LIMIT) - rt_area_word(h + RT_H_PROMISED);
+    int claim = left;
+    if (rt_actor_world().most > 1) {
+        int used = rt_actor_heap_used(h) + bytes;
+        int more = (left - used) / 8;
+        if (more < RT_CLAIM_LEAST) { more = RT_CLAIM_LEAST; }
+        if (used + more < left) { claim = used + more; }
     }
-    rt_actor_set(h + RT_H_PROMISED, rt_area_word(h + RT_H_PROMISED) - n);
+    if (claim < 1) { rt_panic("more was promised to messages than a heap holds", "CWE-682", 0); }
+    rt_actor_set(h + RT_H_CLAIM, claim);
+    rt_actor_set(h + RT_H_BY, rt_word(RT_D_SELF));
+    rt_actor_heap_quota(h);
+}
+
+void rt_actor_heap_unclaim(int h) {
+    rt_actor_set(h + RT_H_CLAIM, 0);
+    rt_actor_heap_quota(h);
+}
+
+void rt_actor_promised(int h, int n) {
+    int promised = rt_area_word(h + RT_H_PROMISED) + n;
+    int left = rt_area_word(h + RT_H_LIMIT) - promised;
+    if (promised < 0 || left <= 0) { rt_panic("more was promised to messages than a heap holds", "CWE-682", 0); }
+    rt_actor_set(h + RT_H_PROMISED, promised);
+    if (h != rt_word(RT_D_USING)) { return; }
+    if (rt_area_word(h + RT_H_CLAIM) > left) { rt_actor_set(h + RT_H_CLAIM, left); }
+    rt_actor_heap_quota(h);
 }
 
 // Promises n bytes to a message. False, with nothing changed, if the heap has no room now.
 bool rt_actor_promise(RtActor a, int n) {
     int h = a.heap;
-    int used = rt_actor_heap_get(h, RT_ACT_W_LIVE) + rt_actor_heap_get(h, RT_ACT_W_ALLOCATED) - rt_actor_heap_get(h, RT_ACT_W_SINCE);
-    if (used + n >= rt_actor_heap_get(h, RT_ACT_W_QUOTA)) {
+    if (rt_actor_heap_used(h) + n >= rt_area_word(h + RT_H_LIMIT) - rt_area_word(h + RT_H_PROMISED)) {
         a.pressed = true;
         return false;
     }
-    rt_actor_quota_add(h, -n);
+    rt_actor_promised(h, n);
     return true;
 }
 
 void rt_actor_unpromise(int h, int n) {
     if (n > rt_area_word(h + RT_H_PROMISED)) { rt_panic("more was given back than was promised to messages", "CWE-682", 0); }
-    rt_actor_quota_add(h, n);
+    rt_actor_promised(h, -n);
 }
 
 // ---- parcels: a message on its way (D2, D24)
@@ -2333,12 +2546,11 @@ void rt_actor_unpromise(int h, int n) {
 // reference in it to another of its blocks is one more than that payload's place in the parcel; every other
 // is a multiple of 8. While it is made, the header of each block already in it is minus its place there: the
 // heap is the sender's own, and nothing allocates meanwhile. rt_actor_pack_end puts the headers back.
-
+//
+// Each worker makes its parcels in memory of its own, without the lock, and keeps them as records.
 void rt_actor_pack_start(int most, bool own) {
-    RtWorld w = rt_actor_world();
-    // Where the next new record would be, so that a parcel that is kept need not move (rt_actor_pack_keep).
-    w.start = rt_area_word(rt_word(RT_D_ACTORS) + RT_A_NEXT) + 8;
-    w.end = w.start;
+    RtWorker w = rt_actor_me();
+    if (w.end != w.start || w.kept != 0) { rt_mem_fault("a message was begun before the last one was sent", "CWE-787"); }
     w.bytes = 0;
     w.most = most;
     w.too_large = false;
@@ -2346,14 +2558,12 @@ void rt_actor_pack_start(int most, bool own) {
 }
 
 // Room for a block of `size` bytes; the address of its payload, or 0 if the parcel would be too large.
-int rt_actor_pack_room(RtWorld w, int size) {
+int rt_actor_pack_room(RtWorker w, int size) {
     if (size < RT_MIN_BLOCK || (size & 7) != 0) { rt_mem_fault("a block of no possible size in a message", "CWE-682"); }
     w.bytes += size;
     if (w.bytes > w.most) { w.too_large = true; }
     if (w.too_large) { return 0; }
-    int area = rt_word(RT_D_ACTORS);
-    if (w.start != rt_area_word(area + RT_A_NEXT) + 8) { rt_mem_fault("a record was made while a message was", "CWE-787"); }
-    if (w.end > rt_area_word(area + RT_A_END) - 2 * size - 64) { rt_oom(); }
+    if (w.end > w.stop - size - 8) { rt_oom(); }
     int at = w.end;
     w.end = at + size + 8;
     rt_actor_pack_set(w, at + 16, size);
@@ -2361,7 +2571,7 @@ int rt_actor_pack_room(RtWorld w, int size) {
 }
 
 // A new block of the runtime's own making.
-int rt_actor_pack_new(RtWorld w, int desc, int payload) {
+int rt_actor_pack_new(RtWorker w, int desc, int payload) {
     int size = 16 + ((payload + 7) & ~7);
     if (size < RT_MIN_BLOCK) { size = RT_MIN_BLOCK; }
     int to = rt_actor_pack_room(w, size);
@@ -2370,24 +2580,24 @@ int rt_actor_pack_new(RtWorld w, int desc, int payload) {
 }
 
 // Sets a word of the parcel being made.
-void rt_actor_pack_set(RtWorld w, int a, int v) {
+void rt_actor_pack_set(RtWorker w, int a, int v) {
     if ((a & 7) != 0 || a < w.start || a > w.end - 8) { rt_mem_fault("a write outside the message being made", "CWE-787"); }
     rt_poke(a, v);
 }
 
-int rt_actor_pack_word(RtWorld w, int a) {
+int rt_actor_pack_word(RtWorker w, int a) {
     if ((a & 7) != 0 || a < w.start || a > w.end - 8) { rt_mem_fault("a read outside the message being made", "CWE-125"); }
     return rt_peek(a);
 }
 
 // A reference to a payload in the parcel being made.
-int rt_actor_pack_link(RtWorld w, int payload) {
+int rt_actor_pack_link(RtWorker w, int payload) {
     if (payload == 0) { return 0; }
     return (payload - w.start) | 1;
 }
 
 // The word that stands for reference v in the parcel, to which its block is added.
-int rt_actor_pack_ref(RtWorld w, int v) {
+int rt_actor_pack_ref(RtWorker w, int v) {
     if (v < rt_word(RT_D_HEAP_BASE) + 16 || v >= rt_word(RT_D_HEAP) || w.too_large) { return v; }
     int block = v - 16;
     if (!rt_is_start(block)) { rt_panic("a message refers to the middle of a block", "CWE-416", 0); }
@@ -2398,7 +2608,7 @@ int rt_actor_pack_ref(RtWorld w, int v) {
     if (size < 16 || !rt_in_heap(block, size)) { rt_mem_fault("a corrupted block size", "CWE-787"); }
     int to = rt_actor_pack_room(w, size);
     if (to == 0) { return 0; }
-    // [block, block + size) is in the heap, and so much is free after `to` in the area.
+    // [block, block + size) is in the heap, and so much is free after `to` in the worker's memory.
     rt_actor_pack_set(w, to - 24, block);
     rt_actor_pack_set(w, to - 16, hdr);
     rt_actor_copy(v, to, size - 16);
@@ -2408,7 +2618,7 @@ int rt_actor_pack_ref(RtWorld w, int v) {
 }
 
 // A handle straight from its issuer is sent. An address refers to nothing.
-void rt_actor_pack_handle(RtWorld w, RtHost h) {
+void rt_actor_pack_handle(RtWorker w, RtHost h) {
     if (h.kind == RT_HK_NET_ADDRESS || w.own) { h.auth = none; }
     if (h.kind == RT_ACT_HK_NET_BYTES && !w.own) { rt_panic("a message holds a handle that depends on another", "CWE-567", 0); }
     if (let _up = h.auth) { rt_panic("a message holds a handle that depends on another", "CWE-567", 0); }
@@ -2417,7 +2627,7 @@ void rt_actor_pack_handle(RtWorld w, RtHost h) {
 // Adds what the parcel's blocks refer to, from the one at `from` on, until there is nothing more to add; then puts back
 // the headers in the heap it came from. False if it is too large.
 bool rt_actor_pack_end() {
-    RtWorld w = rt_actor_world();
+    RtWorker w = rt_actor_me();
     int at = w.start;
     while (at < w.end && !w.too_large) {
         int desc = rt_actor_pack_word(w, at + 8) & ~RT_HDR_BITS;
@@ -2450,29 +2660,55 @@ bool rt_actor_pack_end() {
 // Lists everything that the block at `root` refers to, for a receiver with a heap of `most` bytes.
 bool rt_actor_pack(int root, int most) {
     rt_actor_pack_start(most, false);
-    int _first = rt_actor_pack_ref(rt_actor_world(), root);
+    int _first = rt_actor_pack_ref(rt_actor_me(), root);
     return rt_actor_pack_end();
 }
 
-// The parcel will not be sent. The area past its records is zero.
+// What the parcel takes, as a record.
+int rt_actor_pack_size() {
+    RtWorker w = rt_actor_me();
+    return w.end - w.start;
+}
+
+// Before this thread takes the lock to send the parcel: a large one is copied into its record now.
+void rt_actor_pack_ready() {
+    RtWorker w = rt_actor_me();
+    int n = w.end - w.start;
+    if (n <= RT_ACT_LARGE) { return; }
+    rt_world_lock();
+    int to = rt_actor_record(n);
+    rt_world_unlock();
+    rt_actor_pack_copy(w, to, n);
+    w.kept = to;
+}
+
+void rt_actor_pack_copy(RtWorker w, int to, int n) {
+    rt_area_word(to);
+    rt_area_word(to + n - 8);
+    // [start, start + n) is what was made of the parcel, in the worker's memory.
+    rt_actor_copy(w.start, to, n);
+    rt_zero(w.start, n);
+}
+
+// The parcel will not be sent. Nothing of it stays.
 void rt_actor_pack_drop() {
-    RtWorld w = rt_actor_world();
-    if (w.end > w.start) { rt_zero(w.start, w.end - w.start); }
+    RtWorker w = rt_actor_me();
+    if (w.kept != 0) { rt_actor_forget(w.kept); } else if (w.end > w.start) { rt_zero(w.start, w.end - w.start); }
+    w.kept = 0;
     w.end = w.start;
 }
 
 // The parcel as a record; m, or whoever asks, keeps where it ends.
 int rt_actor_pack_keep() {
-    RtWorld w = rt_actor_world();
-    int from = w.start;
-    int n = w.end - from;
+    RtWorker w = rt_actor_me();
+    int n = w.end - w.start;
     if (n == 0) { return 0; }
-    int to = rt_actor_record(n);
-    if (to != from) {
-        rt_area_word(to + n - 8);
-        rt_actor_copy(from, to, n);
-        rt_zero(from, n);
+    int to = w.kept;
+    if (to == 0) {
+        to = rt_actor_record(n);
+        rt_actor_pack_copy(w, to, n);
     }
+    w.kept = 0;
     w.end = w.start;
     return to;
 }
@@ -2484,7 +2720,8 @@ int rt_actor_parcel_ref(int parcel, int v) {
 }
 
 // Moves a parcel into the heap in use, which has promised it `bytes`, and gives the address of its first block. With no
-// frame of the actor on the stack.
+// frame of the actor on the stack, and without the lock: the parcel is wiped, and its record is still to be given
+// back (rt_actor_record_free).
 int rt_actor_unpack(int parcel, int end, int bytes) {
     int left = rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP);
     if (left < bytes) { rt_gc_collect(0, 0, 0, true); }
@@ -2521,7 +2758,7 @@ int rt_actor_unpack(int parcel, int end, int bytes) {
         at += size + 8;
     }
     int root = rt_area_word(parcel);
-    rt_actor_forget(parcel);
+    rt_actor_wipe(parcel, end - parcel);
     return root;
 }
 
@@ -2530,7 +2767,7 @@ int rt_actor_unpack(int parcel, int end, int bytes) {
 // Finds every link, credit, reply, budget, secret and host handle in the record at `record`, of this shape, into
 // w.found as [kind, address]. In a parcel, a reference to another of its blocks is given as its address.
 void rt_actor_moving(int shape, int record, int parcel) {
-    RtWorld w = rt_actor_world();
+    RtWorker w = rt_actor_me();
     w.found.len = 0;
     if (shape == 0) { return; }
     RtVec todo = w.todo;
@@ -2581,7 +2818,7 @@ void rt_actor_secret_end(int s, int parcel) {
 // no longer has the descriptors.
 void rt_actor_moved(int shape, int record, RtActor to) {
     rt_actor_moving(shape, record, 0);
-    RtVec found = rt_actor_world().found;
+    RtVec found = rt_actor_me().found;
     for (int i = 0; i < found.len; i += 2) {
         int kind = rt_actor_vec_get(found, i);
         int v = rt_actor_vec_get(found, i + 1);
@@ -2606,7 +2843,7 @@ void rt_actor_moved(int shape, int record, RtActor to) {
 // only what its holder may keep to the end.
 void rt_actor_use_up(int shape, int record, int parcel, bool all, int why, int hops) {
     rt_actor_moving(shape, record, parcel);
-    RtVec found = rt_actor_world().found;
+    RtVec found = rt_actor_me().found;
     for (int i = 0; i < found.len; i += 2) {
         int kind = rt_actor_vec_get(found, i);
         int v = rt_actor_vec_get(found, i + 1);
@@ -2630,12 +2867,16 @@ void rt_actor_handle_end(int v, int parcel) {
 // ---- mailboxes
 
 void rt_actor_ready_add(RtActor a) {
+    rt_actor_locked("an actor made ready without the lock");
     RtWorld w = rt_actor_world();
+    RtWorker me = rt_actor_me();
     a.status = RT_ACT_READY;
     a.ready = none;
-    if (let last = w.last) { last.ready = a; } else { w.first = a; }
-    w.last = a;
+    if (let last = me.last) { last.ready = a; } else { me.first = a; }
+    me.last = a;
     w.nready += 1;
+    // A worker outside every handler looks at the queue itself before long.
+    if (rt_word(RT_D_ACTING) != 0) { rt_actor_worker_wake(w); }
 }
 
 RtMessage rt_actor_message(int behaviour, int hops) {
@@ -2767,8 +3008,13 @@ RtBudget rt_actor_budget_part(RtBudget b, int actors, int heap, int slots) {
 }
 
 RtBudget? rt_actor_budget_take(RtBudget b, int actors, int heap, int slots) {
-    if (actors < 1 || heap < 0 || slots < 0 || actors > b.actors || heap > b.heap || slots > b.slots) { return none; }
-    return rt_actor_budget_part(b, actors, heap, slots);
+    rt_world_lock();
+    RtBudget? part = none;
+    if (actors >= 1 && heap >= 0 && slots >= 0 && actors <= b.actors && heap <= b.heap && slots <= b.slots) {
+        part = rt_actor_budget_part(b, actors, heap, slots);
+    }
+    rt_world_unlock();
+    return part;
 }
 
 void rt_actor_budget_give_back(RtBudget b) {
@@ -2784,7 +3030,11 @@ void rt_actor_budget_give_back(RtBudget b) {
     rt_actor_forget(b.at);
 }
 
-void rt_actor_return_budget(RtBudget b) { rt_actor_budget_give_back(b); }
+void rt_actor_return_budget(RtBudget b) {
+    rt_world_lock();
+    rt_actor_budget_give_back(b);
+    rt_world_unlock();
+}
 
 // ---- links and credits (4)
 
@@ -2813,16 +3063,26 @@ void rt_actor_link_done(RtLink l) {
 }
 
 RtLink? rt_actor_link_credit(RtLink l) {
-    if (l.free < 1) { return none; }
-    l.free -= 1;
-    l.out += 1;
-    return l;
+    rt_world_lock();
+    RtLink? credit = none;
+    if (l.free > 0) {
+        l.free -= 1;
+        l.out += 1;
+        credit = l;
+    }
+    rt_world_unlock();
+    return credit;
 }
 
 RtLink? rt_actor_link_split(RtLink l, int credits) {
-    if (credits < 1 || credits > l.free) { return none; }
-    l.free -= credits;
-    return rt_actor_link_new(l.target, credits);
+    rt_world_lock();
+    RtLink? part = none;
+    if (credits >= 1 && credits <= l.free) {
+        l.free -= credits;
+        part = rt_actor_link_new(l.target, credits);
+    }
+    rt_world_unlock();
+    return part;
 }
 
 // The notice l's holder asked for is not wanted any more.
@@ -2858,11 +3118,13 @@ int rt_actor_link_notify(RtLink l) {
     RtActor me = rt_actor_acting();
     if (me.hops < 1) { return 1; }
     if (rt_table(me.type + RT_ACT_T_TOLD) < 0) { rt_panic("an actor without credit_returned asked for a notice", "CWE-691", 0); }
+    rt_world_lock();
     rt_actor_notice_cancel(l);
     l.asker = me;
     l.asked_hops = me.hops - 1;
     me.notices += 1;
     if (l.free > 0) { rt_actor_notice_queue(l); }
+    rt_world_unlock();
     return 0;
 }
 
@@ -2889,13 +3151,17 @@ void rt_actor_link_release(RtLink l) {
 }
 
 void rt_actor_give_back(RtLink credit) {
+    rt_world_lock();
     rt_actor_credit_return(credit);
     rt_actor_settle();
+    rt_world_unlock();
 }
 
 void rt_actor_release(RtLink l) {
+    rt_world_lock();
     rt_actor_link_release(l);
     rt_actor_settle();
+    rt_world_unlock();
 }
 
 // ---- replies (5.3)
@@ -2925,7 +3191,11 @@ RtReply rt_actor_reply_to(int behaviour) {
     RtActor me = rt_actor_acting();
     int room = rt_actor_refusal_bytes(rt_actor_answer_of(me, behaviour));
     int most = rt_table(me.type + RT_ACT_T_REPLIES);
-    if (me.waiting >= most || !rt_actor_promise(me, room)) { return rt_actor_world().no_reply; }
+    rt_world_lock();
+    if (me.waiting >= most || !rt_actor_promise(me, room)) {
+        rt_world_unlock();
+        return rt_actor_world().no_reply;
+    }
     if (me.slots == 0) { me.slots = rt_actor_record(RT_ACT_REPLY_BYTES * most); }
     int i = 0;
     while (rt_actor_slot(me, i).used) { i += 1; }
@@ -2937,6 +3207,7 @@ RtReply rt_actor_reply_to(int behaviour) {
     r.room = room;
     r.holder_name = "";
     me.waiting += 1;
+    rt_world_unlock();
     return r;
 }
 
@@ -2958,9 +3229,8 @@ void rt_actor_slot_free(RtReply r) {
 
 // Queues the parcel that was made, for which its receiver has promised w.bytes, as the answer to r.
 void rt_actor_answer_queue(RtReply r, int hops) {
-    RtWorld w = rt_actor_world();
-    int bytes = w.bytes;
-    int n = w.end - w.start;
+    int bytes = rt_actor_me().bytes;
+    int n = rt_actor_pack_size();
     int parcel = rt_actor_pack_keep();
     RtMessage m = rt_actor_message(r.behaviour, hops);
     m.slot = r;
@@ -2970,11 +3240,10 @@ void rt_actor_answer_queue(RtReply r, int hops) {
     rt_actor_mailbox_put(rt_actor_asker(r), m);
 }
 
-// Begins an answer that the runtime makes itself, and gives the payload of its Answer: a record with this part
-// (RT_ACT_AN_*) of it.
-int rt_actor_answer_begin(RtReply r, int part) {
-    RtWorld w = rt_actor_world();
-    int answer = rt_actor_answer_of(rt_actor_asker(r), r.behaviour);
+// Begins an answer that the runtime makes itself, by its behaviour's nx_answer_table, and gives the payload of
+// its Answer: a record with this part (RT_ACT_AN_*) of it.
+int rt_actor_answer_begin(int answer, int part) {
+    RtWorker w = rt_actor_me();
     rt_actor_pack_start(281474976710656, true);
     int record = rt_actor_pack_new(w, rt_table(answer), 8);
     int v = rt_actor_answer_part(w, answer, part);
@@ -2982,8 +3251,10 @@ int rt_actor_answer_begin(RtReply r, int part) {
     return v;
 }
 
+int rt_actor_reply_answer(RtReply r) { return rt_actor_answer_of(rt_actor_asker(r), r.behaviour); }
+
 // A new enum value: a part of an answer.
-int rt_actor_answer_part(RtWorld w, int answer, int part) {
+int rt_actor_answer_part(RtWorker w, int answer, int part) {
     int v = rt_actor_pack_new(w, rt_table(answer + part + 16), rt_table(answer + part + 8));
     rt_actor_pack_set(w, v, rt_table(answer + part));
     return v;
@@ -2998,14 +3269,15 @@ void rt_actor_answer_small(RtReply r, bool refused, int n, int hops) {
         rt_actor_slot_free(r);
         return;
     }
-    RtWorld w = rt_actor_world();
+    RtWorker w = rt_actor_me();
+    int answer = rt_actor_reply_answer(r);
     if (refused) {
-        int v = rt_actor_answer_begin(r, RT_ACT_AN_REFUSED);
-        int why = rt_actor_answer_part(w, rt_actor_answer_of(to, r.behaviour), RT_ACT_AN_WHY);
+        int v = rt_actor_answer_begin(answer, RT_ACT_AN_REFUSED);
+        int why = rt_actor_answer_part(w, answer, RT_ACT_AN_WHY);
         rt_actor_pack_set(w, why, n);
         rt_actor_pack_set(w, v + 8, rt_actor_pack_link(w, why));
     } else {
-        int value = rt_actor_answer_begin(r, RT_ACT_AN_VALUE);
+        int value = rt_actor_answer_begin(answer, RT_ACT_AN_VALUE);
         rt_actor_pack_set(w, value + 8, n);
     }
     // What is left of the promise goes back.
@@ -3014,32 +3286,37 @@ void rt_actor_answer_small(RtReply r, bool refused, int n, int hops) {
 
 // The answer that was made takes the room it needs of what r was promised.
 void rt_actor_answer_made(RtReply r, int hops) {
-    RtWorld w = rt_actor_world();
+    RtWorker w = rt_actor_me();
     if (w.bytes > r.room) { rt_panic("no room for an answer that was promised it", "CWE-682", 0); }
     rt_actor_unpromise(rt_actor_asker(r).heap, r.room - w.bytes);
     r.room = 0;
     rt_actor_answer_queue(r, hops);
 }
 
-// Queues an answer from outside, begun by rt_actor_answer_begin and finished here, if the actor has room for it. The heap
-// in use is where its parts come from.
-void rt_actor_answer_outside(RtReply r) {
-    RtWorld w = rt_actor_world();
+// Queues an answer from outside, begun by rt_actor_answer_begin, if the actor has room for it: it fits (rt_actor_pack_end)
+// in any case in the actor's empty heap.
+void rt_actor_answer_outside(RtReply r, bool fits) {
+    RtWorker w = rt_actor_me();
     RtActor to = rt_actor_asker(r);
-    w.most = to.limit;
-    if (rt_actor_pack_end()) {
-        int more = w.bytes - r.room;
-        if (more <= 0 || rt_actor_promise(to, more)) {
-            if (more > 0) { r.room += more; }
-            rt_actor_answer_made(r, RT_ACT_HOPS);
-            return;
-        }
+    int more = w.bytes - r.room;
+    if (fits && (more <= 0 || rt_actor_promise(to, more))) {
+        if (more > 0) { r.room += more; }
+        rt_actor_answer_made(r, RT_ACT_HOPS);
+        return;
     }
     rt_actor_pack_drop();
     rt_actor_answer_small(r, true, RT_ACT_ANSWER_HEAP_FULL, RT_ACT_HOPS);
 }
 
+// Finishes the parcel, whose parts the heap in use holds, for a heap of `most` bytes.
+bool rt_actor_answer_end(int most) {
+    rt_actor_me().most = most;
+    return rt_actor_pack_end();
+}
+
 // ---- what a handler does
+//
+// Copies are made before the lock is taken: what they are of is the actor's own, and an actor's limit never changes.
 
 // Sends the record to a behaviour of the credit's actor. 0, and the credit is used up; or the reason it was refused,
 // with nothing changed but that replies made for this send are given back and their words in the record cleared.
@@ -3054,18 +3331,21 @@ int rt_actor_send(RtLink l, int behaviour, int record) {
     for (int i = 0; i < replies; i += 1) {
         if (rt_table(shape + 24 + 24 * i) == RT_ACT_K_REPLY && rt_hword(record + rt_table(shape + 8 + 24 * i)) == w.no_reply.at) { why = RT_ACT_NO_REPLY_SLOT; }
     }
+    // The credit keeps the receiver's record.
+    bool fits = why == 0 && me.hops > 0 && record != 0 && rt_actor_pack(record, to.limit);
+    if (fits) { rt_actor_pack_ready(); }
+    rt_world_lock();
     if (why == 0 && to.status == RT_ACT_STOPPED) { why = RT_ACT_RECEIVER_STOPPED; }
     if (why == 0 && me.hops < 1) { why = RT_ACT_HOPS_SPENT; }
     int parcel = 0;
-    int n = 0;
-    int bytes = 0;
+    int n = rt_actor_pack_size();
+    int bytes = rt_actor_me().bytes;
     if (why == 0 && record != 0) {
-        if (!rt_actor_pack(record, to.limit)) { why = RT_ACT_TOO_LARGE; }
-        bytes = w.bytes;
+        if (!fits) { why = RT_ACT_TOO_LARGE; }
         if (why == 0 && !rt_actor_promise(to, bytes)) { why = RT_ACT_RECEIVER_FULL; }
-        n = w.end - w.start;
-        if (why == 0) { parcel = rt_actor_pack_keep(); } else { rt_actor_pack_drop(); }
+        if (why == 0) { parcel = rt_actor_pack_keep(); }
     }
+    if (why != 0) { rt_actor_pack_drop(); }
     if (why != 0) {
         for (int i = 0; i < replies; i += 1) {
             int place = record + rt_table(shape + 8 + 24 * i);
@@ -3079,6 +3359,7 @@ int rt_actor_send(RtLink l, int behaviour, int record) {
         }
         if (w.trace) { rt_actor_say_refused("sched:   ", to.name, rt_actor_behaviour_name(to, behaviour), why); }
         rt_actor_settle();
+        rt_world_unlock();
         return why;
     }
     rt_actor_moved(shape, record, to);
@@ -3086,7 +3367,7 @@ int rt_actor_send(RtLink l, int behaviour, int record) {
     m.credit = l;
     m.parcel = parcel;
     m.parcel_end = parcel + n;
-    m.bytes = bytes;
+    if (record != 0) { m.bytes = bytes; }
     rt_actor_mailbox_put(to, m);
     if (w.trace) {
         rt_actor_say("sched:   sends ", to, ".");
@@ -3094,12 +3375,13 @@ int rt_actor_send(RtLink l, int behaviour, int record) {
         rt_sys_write_err("\n");
     }
     rt_actor_settle();
+    rt_world_unlock();
     return 0;
 }
 
 RtActor rt_actor_make(int type, int heap, int limit) {
     RtWorld w = rt_actor_world();
-    int at = rt_actor_record(200);
+    int at = rt_actor_record(208);
     RtActor a = rt_actor_as_actor(at);
     a.at = at;
     a.type = type;
@@ -3121,7 +3403,7 @@ void rt_actor_fields(RtActor a) {
     if (b == 0) { rt_heap_exhausted(); }
     rt_set_word(RT_D_ALLOCATED, rt_word(RT_D_ALLOCATED) + size);
     a.self = rt_init_block(b, size, rt_table(a.type + RT_ACT_T_DESC));
-    rt_actor_set(rt_word(RT_D_ACTORS) + RT_A_ROOT, a.self);
+    rt_set_word(RT_D_ROOT, a.self);
 }
 
 // A new actor with everything in the budget, which is used up, and the one link to it; or why it is refused, with nothing
@@ -3132,24 +3414,28 @@ int rt_actor_spawn(int type, RtBudget b, int record) {
     string name = rt_actor_as_text(rt_table(type + RT_ACT_T_NAME));
     int state = rt_actor_block_bytes(rt_table(type + RT_ACT_T_BYTES));
     int why = 0;
+    // What others give back to this budget meanwhile only makes it larger.
     if (me.hops < 1) {
         why = 1;
     } else if (b.actors < 1 || b.slots < 1 || b.heap < RT_ACT_LEAST_HEAP || b.heap < state) {
         why = 2;
     } else if (record != 0 && !rt_actor_pack(record, b.heap - state)) {
         why = 3;
-        rt_actor_pack_drop();
     }
+    if (why == 0) { rt_actor_pack_ready(); }
+    rt_world_lock();
     if (why != 0) {
+        rt_actor_pack_drop();
         if (w.trace) { rt_actor_say_refused("sched:   spawn ", name, "", why); }
+        rt_world_unlock();
         return why;
     }
     int bytes = 0;
     int parcel = 0;
     int n = 0;
     if (record != 0) {
-        bytes = w.bytes;
-        n = w.end - w.start;
+        bytes = rt_actor_me().bytes;
+        n = rt_actor_pack_size();
         parcel = rt_actor_pack_keep();
     }
     int heap = rt_actor_heap_new(b.heap);
@@ -3172,6 +3458,7 @@ int rt_actor_spawn(int type, RtBudget b, int record) {
     RtLink l = rt_actor_link_new(a, a.mailbox);
     rt_actor_settle();
     if (w.trace) { rt_actor_say("sched:   spawns ", a, "\n"); }
+    rt_world_unlock();
     return l.at;
 }
 
@@ -3184,15 +3471,20 @@ void rt_actor_answer(RtReply r, int record) {
     int shape = rt_actor_message_shape(to, r.behaviour);
     string name = rt_actor_behaviour_name(to, r.behaviour);
     int hops = rt_actor_hops_after(me);
+    // The slot keeps the asker's record.
+    bool fits = rt_actor_pack(record, to.limit);
+    if (fits) { rt_actor_pack_ready(); }
+    rt_world_lock();
     if (to.status == RT_ACT_STOPPED) {
+        rt_actor_pack_drop();
         rt_actor_use_up(shape, record, 0, true, RT_ACT_ANSWER_STOPPED, hops);
         rt_actor_slot_free(r);
         rt_actor_settle();
+        rt_world_unlock();
         return;
     }
     // The answer may use the room kept for a refusal, which keeps it if the answer does not fit.
-    bool fits = rt_actor_pack(record, to.limit);
-    int more = w.bytes - r.room;
+    int more = rt_actor_me().bytes - r.room;
     if (fits && more > 0) {
         fits = rt_actor_promise(to, more);
         if (fits) { r.room += more; }
@@ -3211,22 +3503,29 @@ void rt_actor_answer(RtReply r, int record) {
         rt_sys_write_err("\n");
     }
     rt_actor_settle();
+    rt_world_unlock();
 }
 
 void rt_actor_refuse(RtReply r) {
+    rt_world_lock();
     rt_actor_answer_small(r, true, RT_ACT_DECLINED, rt_actor_hops_after(rt_actor_acting()));
     rt_actor_settle();
+    rt_world_unlock();
 }
 
 // kept.release(): what a refused send or spawn handed back is used up.
 void rt_actor_kept_release(int shape, int kept) {
+    rt_world_lock();
     rt_actor_use_up(shape, kept, 0, true, RT_ACT_DECLINED, rt_actor_hops_after(rt_actor_acting()));
     rt_actor_settle();
+    rt_world_unlock();
 }
 
 void rt_actor_exit_status(int status, int loc) {
     if (status < 0 || status > 255) { rt_panic("exit status outside 0..255", "CWE-681", loc); }
+    rt_world_lock();
     rt_actor_world().status = status;
+    rt_world_unlock();
 }
 
 // ---- asking the outside (7.4)
@@ -3243,11 +3542,10 @@ void rt_actor_charge_step() {
     if (left < 0) { rt_panic("a handler ran for more steps than its actor allows", "CWE-834", 0); }
 }
 
-// The slots for something the acting actor asks of the outside, if its argument is in range and `now`, a clock's
+// With the lock: the slots for something the acting actor asks of the outside, if its argument is in range and `now`, a clock's
 // reading, is one. RT_ACT_STARTED; or why not, with the reply slot free again.
 int rt_actor_start_io(RtReply r, bool in_range, int now, string what) {
     RtActor me = rt_actor_acting();
-    rt_actor_charge_step();
     if (r.at == rt_actor_world().no_reply.at) { return RT_ACT_START_NO_REPLY_SLOT; }
     if (rt_actor_asker(r).at != me.at || !r.fresh) { rt_panic("a request to the outside was given a Reply that is not its own", "CWE-415", 0); }
     int why = RT_ACT_STARTED;
@@ -3266,6 +3564,13 @@ int rt_actor_start_io(RtReply r, bool in_range, int now, string what) {
     r.holder_name = what;
     me.pending += 1;
     return RT_ACT_STARTED;
+}
+
+// The end of every start_ function: a worker that has the time looks after what was started.
+int rt_actor_started(int why) {
+    if (why == RT_ACT_STARTED) { rt_actor_outside_changed(rt_actor_world()); }
+    rt_world_unlock();
+    return why;
 }
 
 // ---- timers
@@ -3312,14 +3617,16 @@ RtReply rt_actor_timer_remove(RtVec t, int i) {
 
 // start_timer(clock, ms, reply_to(b)): in ms milliseconds, or a little later, b gets the clock's reading.
 int rt_actor_start_timer(RtHost clock, int ms, RtReply r) {
+    rt_actor_charge_step();
     int now = rt_clock_now_ms(clock);
+    rt_world_lock();
     int why = rt_actor_start_io(r, ms >= 1 && ms <= RT_ACT_TIMER_MAX_MS, now, "a timer");
-    if (why != RT_ACT_STARTED) { return why; }
+    if (why != RT_ACT_STARTED) { return rt_actor_started(why); }
     RtWorld w = rt_actor_world();
     for (int i = 0; i < 3; i += 1) { rt_actor_vec_push(w.timers, 0); }
     rt_actor_timer_place(w.timers, w.timers.len / 3 - 1, now + ms, w.timer_order, r.at);
     w.timer_order += 1;
-    return RT_ACT_STARTED;
+    return rt_actor_started(why);
 }
 
 // The first timer fires: outside input, so its message has a full budget of hops (7.2).
@@ -3346,8 +3653,10 @@ void rt_actor_timers_cancel(RtWorld w, RtActor a) {
 
 // start_read_line(max, reply_to(b)): b gets the next line that nobody has asked for before.
 int rt_actor_start_read_line(int max, RtReply r) {
+    rt_actor_charge_step();
+    rt_world_lock();
     int why = rt_actor_start_io(r, max >= 0 && max <= 1048576, 0, "standard input");
-    if (why != RT_ACT_STARTED) { return why; }
+    if (why != RT_ACT_STARTED) { return rt_actor_started(why); }
     RtWorld w = rt_actor_world();
     int at = rt_actor_record(32);
     RtLineRead l = rt_actor_as_line(at);
@@ -3356,11 +3665,17 @@ int rt_actor_start_read_line(int max, RtReply r) {
     l.to = r;
     if (let last = w.line_last) { last.next = l; } else { w.line_first = l; }
     w.line_last = l;
-    return RT_ACT_STARTED;
+    return rt_actor_started(why);
 }
 
 // Whether standard input can be read without waiting: some is in the buffer, or it has ended.
-bool rt_actor_line_ready(RtWorld w) { return w.ended || rt_word(RT_D_INPOS) < rt_word(RT_D_INLEN); }
+bool rt_actor_line_ready(RtWorld w) { return w.ended || rt_actor_stdin_left(); }
+
+// The buffer of standard input is the program's: its words are the first copy's.
+bool rt_actor_stdin_left() {
+    int words = rt_data_base();
+    return rt_peek(words + RT_D_INPOS) < rt_peek(words + RT_D_INLEN);
+}
 
 // Takes what has arrived, up to a line's end. True when that line, or the end of input, was given to the first actor
 // that waits. What has arrived of a line is kept in the heap for the outside, as its root.
@@ -3368,19 +3683,18 @@ bool rt_actor_line_take() {
     RtWorld w = rt_actor_world();
     if (let l = w.line_first) {
         rt_actor_heap_use(w.outside);
-        int root = rt_word(RT_D_ACTORS) + RT_A_ROOT;
         string line = "";
-        if (rt_area_word(root) != 0) { line = rt_actor_as_text(rt_area_word(root)); }
+        if (rt_word(RT_D_ROOT) != 0) { line = rt_actor_as_text(rt_word(RT_D_ROOT)); }
         bool end = false;
         if (!w.ended) {
             string run = rt_stdin_line(l.max - line.len() + 1);
             if (run.len() > 0) {
                 line = line + run;
-                rt_actor_set(root, rt_actor_as_word(line));
+                rt_set_word(RT_D_ROOT, rt_actor_as_word(line));
                 if (line.len() > l.max) { rt_panic("a line of standard input is longer than start_read_line() allows", "CWE-789", 0); }
             }
             // A newline is next, or nothing is left in the buffer; and if that was empty before, the input has ended.
-            if (rt_word(RT_D_INPOS) < rt_word(RT_D_INLEN)) {
+            if (rt_actor_stdin_left()) {
                 if (rt_stdin_byte() != '\n') { rt_mem_fault("a line ended before its end", "CWE-682"); }
                 end = true;
             } else if (run.len() == 0) {
@@ -3397,13 +3711,15 @@ bool rt_actor_line_take() {
         rt_actor_asker(to).pending -= 1;
         if (w.trace) { rt_actor_say("sched: standard input answers ", rt_actor_asker(to), "\n"); }
         if (end || line.len() > 0) {
-            int v = rt_actor_answer_begin(to, RT_ACT_AN_VALUE);
-            rt_actor_pack_set(w, v + 8, rt_actor_pack_ref(w, rt_actor_as_word(line)));
-            rt_actor_answer_outside(to);
+            int v = rt_actor_answer_begin(rt_actor_reply_answer(to), RT_ACT_AN_VALUE);
+            RtWorker me = rt_actor_me();
+            rt_actor_pack_set(me, v + 8, rt_actor_pack_ref(me, rt_actor_as_word(line)));
+            bool fits = rt_actor_answer_end(rt_actor_asker(to).limit);
+            rt_actor_answer_outside(to, fits);
         } else {
             rt_actor_answer_small(to, false, 0, RT_ACT_HOPS);        // none
         }
-        rt_actor_set(root, 0);
+        rt_set_word(RT_D_ROOT, 0);
         return true;
     }
     return false;
@@ -3435,7 +3751,8 @@ void rt_actor_lines_cancel(RtWorld w, RtActor a) {
 //
 // The scheduler does all of it, with sockets that never wait. On one stream the operations that send are done in order
 // and so are those that receive, each kind without waiting for the other; both wait for one that connects. A
-// stream belongs to its actor: a list in the actor's heap (RT_A_HELD, a root) keeps it while it has operations.
+// stream belongs to its actor: a list in the actor's heap (RT_D_HELD, a root) keeps it while it has operations. While
+// a handler of that actor runs on another thread, its streams wait.
 
 struct RtNetJob {
     int at;
@@ -3483,7 +3800,7 @@ void rt_actor_fill(RtWorld w) {
     if (rt_actor_stdin_fill() <= 0) { w.ended = true; }
 }
 
-int rt_actor_held() { return rt_area_word(rt_word(RT_D_ACTORS) + RT_A_HELD); }
+int rt_actor_held() { return rt_word(RT_D_HELD); }
 
 // The handle a stream is about. Its actor's heap is in use.
 RtHost rt_actor_stream_host(RtNetStream n) {
@@ -3495,13 +3812,12 @@ RtHost rt_actor_stream_host(RtNetStream n) {
 // Keeps h for the runtime, in a handler of its actor. The one place here that allocates in an actor's heap. The first
 // of the list is no stream, and stands in the places that are free.
 int rt_actor_hold(RtHost h) {
-    int held = rt_word(RT_D_ACTORS) + RT_A_HELD;
-    if (rt_area_word(held) == 0) {
+    if (rt_actor_held() == 0) {
         List<RtHost> first = new List<RtHost>();
         first.push(rt_host_new(0));
-        rt_actor_set(held, rt_actor_as_list(first));
+        rt_set_word(RT_D_HELD, rt_actor_as_list(first));
     }
-    List<RtHost> all = rt_actor_as_held(rt_area_word(held));
+    List<RtHost> all = rt_actor_as_held(rt_actor_held());
     for (int i = 1; i < all.len(); i += 1) {
         if (all[i].kind == 0) {
             all[i] = h;
@@ -3519,25 +3835,31 @@ int rt_actor_start_net(int kind, int host_kind, RtHost s, RtHost d, string data,
     int now = rt_host_mono_ms();
     int read = now;
     if (clock < 0) { read = clock; }
-    int why = rt_actor_start_io(r, in_range && d.status != RT_HE_INVALID_ARGUMENT, read, "a network operation");
-    if (why != RT_ACT_STARTED) { return why; }
-    RtActor me = rt_actor_acting();
-    if (room > 0 && !rt_actor_promise(me, room)) {
-        me.pending -= 1;                    // its heap is collected after this handler
-        rt_actor_slot_free(r);
-        return RT_ACT_START_NO_ROOM;
-    }
-    RtNetStream n = rt_actor_stream_of(me, s);
-    int parcel = 0;
-    if (kind == RT_ACT_N_SEND) {
-        RtWorld w = rt_actor_world();
+    rt_actor_charge_step();
+    if (kind == RT_ACT_N_SEND && in_range) {
+        RtWorker w = rt_actor_me();
         // Its one block is a new one, so that a literal is copied too.
         rt_actor_pack_start(281474976710656, true);
         int all = rt_actor_pack_new(w, rt_actor_refs_desc(), 8);
         rt_actor_pack_set(w, all, rt_actor_pack_ref(w, rt_actor_as_word(data)));
         rt_actor_pack_end();
-        parcel = rt_actor_pack_keep();
+        rt_actor_pack_ready();
     }
+    rt_world_lock();
+    int why = rt_actor_start_io(r, in_range && d.status != RT_HE_INVALID_ARGUMENT, read, "a network operation");
+    if (why != RT_ACT_STARTED) {
+        rt_actor_pack_drop();
+        return rt_actor_started(why);
+    }
+    RtActor me = rt_actor_acting();
+    if (room > 0 && !rt_actor_promise(me, room)) {
+        me.pending -= 1;                    // its heap is collected after this handler
+        rt_actor_slot_free(r);
+        rt_actor_pack_drop();
+        return rt_actor_started(RT_ACT_START_NO_ROOM);
+    }
+    RtNetStream n = rt_actor_stream_of(me, s);
+    int parcel = rt_actor_pack_keep();      // 0 if there is none
     int at = rt_actor_record(96);
     RtNetJob j = rt_actor_as_job(at);
     j.at = at;
@@ -3550,7 +3872,7 @@ int rt_actor_start_net(int kind, int host_kind, RtHost s, RtHost d, string data,
     j.max = max;
     if (let last = n.last) { last.next = j; } else { n.first = j; }
     n.last = j;
-    return RT_ACT_STARTED;
+    return rt_actor_started(RT_ACT_STARTED);
 }
 
 // The record of stream s, which this actor's handler has, a new one if it has no operations in progress.
@@ -3571,6 +3893,7 @@ RtNetStream rt_actor_stream_of(RtActor me, RtHost s) {
     n.place = place;
     if (w.streams != 0) { n.next = rt_actor_as_stream(w.streams); }
     w.streams = at;
+    me.streams += 1;
     return n;
 }
 
@@ -3731,9 +4054,11 @@ bool rt_actor_net_receive(RtWorld w, RtNetStream n, RtHost s, RtNetJob? before, 
     h.live = 1;
     if (size < 0) { h.live = 0; }
     if (size > 0) { h.env_names = got.slice(160, 160 + size); }
-    int v = rt_actor_answer_begin(to, RT_ACT_AN_VALUE);
-    rt_actor_pack_set(w, v + 8, rt_actor_pack_ref(w, rt_actor_as_handle(h)));
-    rt_actor_answer_outside(to);
+    int v = rt_actor_answer_begin(rt_actor_reply_answer(to), RT_ACT_AN_VALUE);
+    RtWorker me = rt_actor_me();
+    rt_actor_pack_set(me, v + 8, rt_actor_pack_ref(me, rt_actor_as_handle(h)));
+    bool fits = rt_actor_answer_end(rt_actor_asker(to).limit);
+    rt_actor_answer_outside(to, fits);
     return true;
 }
 
@@ -3766,6 +4091,10 @@ int rt_actor_net_due(RtWorld w, int most) {
         RtNetStream n = rt_actor_as_stream(at);
         at = 0;
         if (let m = n.next) { at = m.at; }
+        if (rt_actor_heap_elsewhere(n.of.heap)) {
+            before = n;
+            continue;
+        }
         rt_actor_heap_use(n.of.heap);
         left = rt_actor_stream_due(w, n, now, left);
         bool more = false;
@@ -3784,6 +4113,7 @@ int rt_actor_net_due(RtWorld w, int most) {
 void rt_actor_stream_end(RtNetStream n) {
     List<RtHost> all = rt_actor_as_held(rt_actor_held());
     all[n.place] = all[0];
+    n.of.streams -= 1;
     rt_actor_forget(n.at);
 }
 
@@ -3836,24 +4166,36 @@ int rt_actor_stream_due(RtWorld w, RtNetStream n, int now, int most) {
 // What poll() is to wait for: a descriptor and events in a word, as the kernel lays them out.
 void rt_actor_poll_add(RtVec polls, int fd, int events) { rt_actor_vec_push(polls, (fd & 0xFFFFFFFF) | wrapping_shl(events, 32)); }
 
-// Waits up to `left` milliseconds for standard input, if `line`, and for the first operation of each kind on each stream.
-// How many are ready.
+// Waits up to `left` milliseconds for standard input, if `line`, for the first operation of each kind on each stream, and
+// until another worker has something for this one (rt_actor_poll_again). How many are ready. Other workers go on
+// meanwhile: what is started or stopped then is not looked at here.
 int rt_actor_poll(RtWorld w, bool line, int left) {
     RtVec polls = w.polls;
     polls.len = 0;
+    if (w.wake >= 0) { rt_actor_poll_add(polls, w.wake, 1); }
+    int line_at = polls.len;
     if (line) { rt_actor_poll_add(polls, 0, 1); }
     int at = w.streams;
     while (at != 0) {
         RtNetStream n = rt_actor_as_stream(at);
-        rt_actor_heap_use(n.of.heap);
-        rt_actor_stream_polls(polls, n, rt_actor_stream_host(n).fd);
+        if (!rt_actor_heap_elsewhere(n.of.heap)) {
+            rt_actor_heap_use(n.of.heap);
+            rt_actor_stream_polls(polls, n, rt_actor_stream_host(n).fd);
+        }
         at = 0;
         if (let m = n.next) { at = m.at; }
     }
+    rt_actor_heap_use(rt_actor_me().rest);
+    w.asleep = left > 0;
+    rt_world_unlock();
+    if (left > 0) { rt_flush(); }           // what was printed is seen before the wait
     int r = rt_actor_poll_all(polls.data, polls.len, left);
+    rt_world_lock();
     if (r < 0 && r != -RT_EINTR) { rt_panic("cannot wait for a timer, input, a file or the network", "CWE-754", 0); }
+    if (left > 0 && !w.asleep) { rt_actor_wake_read(w.wake, w.wake_word); }
+    w.asleep = false;
     if (r <= 0) { return 0; }
-    if (line && (rt_actor_vec_get(polls, 0) >>> 48) != 0) { rt_actor_fill(w); }
+    if (line && rt_actor_line_wanted(w) && !rt_actor_line_ready(w) && (rt_actor_vec_get(polls, line_at) >>> 48) != 0) { rt_actor_fill(w); }
     at = w.streams;
     while (at != 0) {
         RtNetStream n = rt_actor_as_stream(at);
@@ -3912,7 +4254,7 @@ void rt_actor_net_cancel(RtWorld w, RtActor a) {
             if (let j = n.first) { rt_actor_slot_free(rt_actor_net_remove(n, none, j)); } else { more = false; }
         }
         if (let b = before) { b.next = n.next; } else { w.streams = at; }
-        int was = rt_area_word(rt_word(RT_D_ACTORS) + RT_A_CURRENT);
+        int was = rt_word(RT_D_USING);
         rt_actor_heap_use(a.heap);
         rt_actor_stream_end(n);
         rt_actor_heap_use(was);
@@ -3943,9 +4285,9 @@ int rt_actor_net_asked(RtWorld w, RtActor a, bool room) {
 
 // ---- files
 //
-// Until the native runtime has more than one thread (step N4) the scheduler does each operation itself, when nothing
-// else is due, in the heap for the outside, on copies of what the operation needs. It calls the functions that
-// sequential programs use, and they never stop the program: whatever goes wrong is the operation's result.
+// A worker that has nothing else to do does an operation, without the lock, in its own heap (RtWorker.rest), on copies
+// of what the operation needs. It calls the functions that sequential programs use, and they never stop the program:
+// whatever goes wrong is the operation's result. With one worker actors wait while it does.
 
 const int RT_ACT_F_READ = 0;
 const int RT_ACT_F_LIST = 1;
@@ -3958,30 +4300,40 @@ const int RT_ACT_F_WRITE = 5;                  // and those after it write
 // closing the Directory afterwards does not change where it works.
 int rt_actor_start_file(int what, RtHost d, string path, string data, int max, bool in_range, RtReply r) {
     int closed = rt_dir_live(d);
+    rt_actor_charge_step();
+    if (in_range) {
+        RtWorker w = rt_actor_me();
+        rt_actor_pack_start(281474976710656, true);
+        int all = rt_actor_pack_new(w, rt_actor_refs_desc(), 24);
+        rt_actor_pack_set(w, all, rt_actor_pack_ref(w, rt_actor_as_handle(d)));
+        rt_actor_pack_set(w, all + 8, rt_actor_pack_ref(w, rt_actor_as_word(path)));
+        rt_actor_pack_set(w, all + 16, rt_actor_pack_ref(w, rt_actor_as_word(data)));
+        rt_actor_pack_end();
+        rt_actor_pack_ready();
+    }
+    rt_world_lock();
     int why = rt_actor_start_io(r, in_range, 0, "a file operation");
-    if (why != RT_ACT_STARTED) { return why; }
+    if (why != RT_ACT_STARTED) {
+        rt_actor_pack_drop();
+        return rt_actor_started(why);
+    }
     RtActor me = rt_actor_acting();
     int room = 0;
     if (what >= RT_ACT_F_WRITE) { room = rt_actor_block_bytes(data.len() + 9); }
     if (room > 0 && !rt_actor_promise(me, room)) {
         me.pending -= 1;                    // its heap is collected after this handler
         rt_actor_slot_free(r);
-        return RT_ACT_START_NO_ROOM;
+        rt_actor_pack_drop();
+        return rt_actor_started(RT_ACT_START_NO_ROOM);
     }
     RtWorld w = rt_actor_world();
-    rt_actor_pack_start(281474976710656, true);
-    int all = rt_actor_pack_new(w, rt_actor_refs_desc(), 24);
-    rt_actor_pack_set(w, all, rt_actor_pack_ref(w, rt_actor_as_handle(d)));
-    rt_actor_pack_set(w, all + 8, rt_actor_pack_ref(w, rt_actor_as_word(path)));
-    rt_actor_pack_set(w, all + 16, rt_actor_pack_ref(w, rt_actor_as_word(data)));
-    rt_actor_pack_end();
-    RtHost own = rt_actor_as_host(w.start + (rt_actor_pack_word(w, all) & ~1));
+    int n = rt_actor_pack_size();
+    int parcel = rt_actor_pack_keep();
+    RtHost own = rt_actor_as_host(rt_actor_parcel_ref(parcel, rt_area_word(parcel + 24)));
     own.fd = -1;
     if (closed == 0) { own.fd = rt_sys_fcntl(d.fd, 1030, 3); }       // F_DUPFD_CLOEXEC
     own.domain = -1;                        // the directory above a temporary one stays with the Directory
-    int n = w.end - w.start;
-    int parcel = rt_actor_pack_keep();
-    int at = rt_actor_record(80);
+    int at = rt_actor_record(96);
     RtFileJob f = rt_actor_as_file(at);
     f.at = at;
     f.to = r;
@@ -3992,9 +4344,11 @@ int rt_actor_start_file(int what, RtHost d, string path, string data, int max, b
     f.what = what;
     f.parcel = parcel;
     f.parcel_end = parcel + n;
+    f.answer = rt_actor_reply_answer(r);
     if (let last = w.file_last) { last.next = f; } else { w.file_first = f; }
     w.file_last = f;
-    return RT_ACT_STARTED;
+    rt_actor_worker_wake(w);
+    return rt_actor_started(RT_ACT_STARTED);
 }
 
 int rt_actor_start_dir_read(RtHost d, string path, int max, RtReply r) { return rt_actor_start_file(RT_ACT_F_READ, d, path, "", max, max >= 0 && max <= 1073741824, r); }
@@ -4034,10 +4388,12 @@ int rt_actor_file_change(int what, RtHost d, string path, string data) {
     return rt_dir_write_exec(d, path, data);
 }
 
-// The k-th operation that may be next: the first of its actor's. With k negative, how many there are is w.found.len.
+// The k-th operation that may be next: the first of its actor's, which no worker is doing. With k negative, how many
+// there are is found.len of the worker.
 RtFileJob? rt_actor_files_next(RtWorld w, int k) {
-    RtVec who = w.found;
+    RtVec who = rt_actor_me().found;
     who.len = 0;
+    int busy = 0;                           // the first of `who` that are: there is one of each actor's
     RtFileJob? at = w.file_first;
     while (true) {
         if (let f = at) {
@@ -4047,12 +4403,19 @@ RtFileJob? rt_actor_files_next(RtWorld w, int k) {
                 if (rt_actor_vec_get(who, i) == f.who) { waits = true; }
             }
             if (waits) { continue; }
-            if (who.len == k) { return f; }
+            if (!f.busy && who.len - busy == k) { return f; }
+            if (f.busy) { busy += 1; }
             rt_actor_vec_push(who, f.who);
         } else {
+            who.len -= busy;
             return none;
         }
     }
+}
+
+bool rt_actor_files_wait(RtWorld w) {
+    if (let _f = rt_actor_files_next(w, 0)) { return true; }
+    return false;
 }
 
 void rt_actor_file_remove(RtWorld w, RtFileJob f) {
@@ -4075,16 +4438,19 @@ void rt_actor_file_remove(RtWorld w, RtFileJob f) {
     }
 }
 
-// Does an operation and gives its actor, if that has not stopped, the answer. With the heap for the outside in use.
+// Does an operation and gives its actor, if that has not stopped, the answer. The lock is held before and after.
 void rt_actor_file_do(RtWorld w, RtFileJob f) {
-    rt_actor_file_remove(w, f);
-    rt_actor_heap_use(w.outside);
+    f.busy = true;
+    if (w.waiting > w.woken && !w.polling) { rt_actor_worker_signal(w); }
+    rt_world_unlock();
+    RtWorker me = rt_actor_me();
     int all = rt_actor_unpack(f.parcel, f.parcel_end, 0);
     RtHost d = rt_actor_as_host(rt_hword(all));
     string path = rt_actor_as_text(rt_hword(all + 8));
     string data = rt_actor_as_text(rt_hword(all + 16));
     int result = 0;
     bool too_large = false;
+    bool fits = false;
     int got = 0;
     int max = f.max;
     // The names or the text are kept by these while the answer is made.
@@ -4106,6 +4472,23 @@ void rt_actor_file_do(RtWorld w, RtFileJob f) {
         result = rt_actor_file_change(f.what, d, path, data);
     }
     if (d.fd >= 0) { rt_close(d.fd); }
+    if (f.what <= RT_ACT_F_LIST && !too_large) {
+        int value = rt_actor_answer_begin(f.answer, RT_ACT_AN_VALUE);
+        int part = 0;
+        if (result == 0) {
+            part = rt_actor_answer_part(me, f.answer, RT_ACT_AN_GOT);
+            rt_actor_pack_set(me, part + 8, rt_actor_pack_ref(me, got));
+        } else {
+            part = rt_actor_answer_part(me, f.answer, RT_ACT_AN_FAILED);
+            rt_actor_pack_set(me, part + 8, result);
+        }
+        rt_actor_pack_set(me, value + 8, rt_actor_pack_link(me, part));
+        fits = rt_actor_answer_end(f.most);
+        if (fits) { rt_actor_pack_ready(); }
+    }
+    rt_world_lock();
+    rt_actor_file_remove(w, f);
+    rt_actor_record_free(f.parcel);
     if (let r = f.to) {
         RtActor a = rt_actor_asker(r);
         a.pending -= 1;
@@ -4116,19 +4499,10 @@ void rt_actor_file_do(RtWorld w, RtFileJob f) {
         } else if (too_large) {
             rt_actor_answer_small(r, true, RT_ACT_ANSWER_HEAP_FULL, RT_ACT_HOPS);
         } else {
-            int answer = rt_actor_answer_of(a, r.behaviour);
-            int value = rt_actor_answer_begin(r, RT_ACT_AN_VALUE);
-            int part = 0;
-            if (result == 0) {
-                part = rt_actor_answer_part(w, answer, RT_ACT_AN_GOT);
-                rt_actor_pack_set(w, part + 8, rt_actor_pack_ref(w, got));
-            } else {
-                part = rt_actor_answer_part(w, answer, RT_ACT_AN_FAILED);
-                rt_actor_pack_set(w, part + 8, result);
-            }
-            rt_actor_pack_set(w, value + 8, rt_actor_pack_link(w, part));
-            rt_actor_answer_outside(r);
+            rt_actor_answer_outside(r, fits);
         }
+    } else {
+        rt_actor_pack_drop();               // nobody waits for it any more
     }
     rt_actor_forget(f.at);
     if (text.len() < 0) { rt_mem_fault("a text of no possible length", "CWE-682"); }
@@ -4161,7 +4535,8 @@ void rt_actor_files_cancel(RtWorld w, RtActor a) {
 // here either way.
 void rt_actor_stop(RtActor a, bool holds) {
     RtWorld w = rt_actor_world();
-    int was = rt_area_word(rt_word(RT_D_ACTORS) + RT_A_CURRENT);
+    int was = rt_word(RT_D_USING);
+    if (was == a.heap) { was = rt_actor_me().rest; }
     if (w.trace) {
         if (holds) { rt_actor_say("sched: ", a, " is out of reach and stops\n"); } else { rt_actor_say("sched: ", a, " stops\n"); }
     }
@@ -4206,18 +4581,20 @@ void rt_actor_stop(RtActor a, bool holds) {
     int program = rt_area_word(rt_word(RT_D_ACTORS) + RT_A_PROGRAM);
     if (a.heap == program) {
         // It also holds the constants.
-        rt_actor_heap_rest(0, true);
-        if (was != program) { rt_actor_heap_use(was); }
+        rt_set_word(RT_D_ROOT, 0);
+        rt_gc_collect(0, 0, 0, true);
+        rt_actor_heap_use(was);
     } else {
-        if (was == a.heap) { was = program; }
         rt_actor_heap_use(was);
         rt_actor_heap_end(a.heap);
     }
     a.heap = 0;
+    rt_actor_outside_changed(w);
     rt_actor_check_later(a);
 }
 
-// Handles the message at the head of the actor's mailbox.
+// Handles the message at the head of the actor's mailbox. While the handler runs, and what it leaves is collected, the
+// actor is this worker's and the lock is free.
 void rt_actor_turn(RtActor a, RtMessage m) {
     RtWorld w = rt_actor_world();
     int row = rt_actor_row(a, m.behaviour);
@@ -4237,26 +4614,28 @@ void rt_actor_turn(RtActor a, RtMessage m) {
     a.status = RT_ACT_RUNNING;
     a.hops = m.hops;
     rt_actor_heap_use(a.heap);
+    if (m.parcel != 0) { rt_actor_unpromise(a.heap, m.bytes); }
+    rt_actor_heap_claim(a.heap, m.bytes);
+    rt_world_unlock();
     int record = 0;
-    if (m.parcel != 0) {
-        rt_actor_unpromise(a.heap, m.bytes);
-        record = rt_actor_unpack(m.parcel, m.parcel_end, m.bytes);
-    }
+    if (m.parcel != 0) { record = rt_actor_unpack(m.parcel, m.parcel_end, m.bytes); }
     rt_set_word(RT_D_STEPS, rt_table(a.type + RT_ACT_T_STEPS));
     rt_set_word(RT_D_STOPPING, 0);
     rt_set_word(RT_D_ACTING, a.at);
     rt_actor_call(rt_table(row + RT_ACT_B_NUMBER), a.self, record);
     rt_set_word(RT_D_ACTING, 0);
     rt_set_word(RT_D_STEPS, 9223372036854775807);
-    rt_actor_heap_use(a.heap);
     bool stopping = rt_word(RT_D_STOPPING) != 0;
     if (!stopping) {
         rt_actor_heap_rest(a.self, a.pressed);
         a.pressed = false;
-        if (rt_word(RT_D_VERIFY) != 0) { rt_actor_check_refs(w); }
     }
+    rt_world_lock();
+    rt_actor_heap_unclaim(a.heap);
+    if (!stopping && rt_word(RT_D_VERIFY) != 0) { rt_actor_check_refs(w); }
     a.hops = 0;
     if (let c = m.credit) { rt_actor_credit_return(c); }
+    if (m.parcel != 0) { rt_actor_record_free(m.parcel); }
     rt_actor_forget(m.at);
     a.status = RT_ACT_IDLE;
     if (stopping) {
@@ -4280,19 +4659,27 @@ int rt_actor_random(int n) {
     return ((z >>> 1) % n * 2 + (z & 1)) % n;
 }
 
-// Takes the next actor to run out of the queue: the first, or in a seeded run the one at place k.
+// Takes the next actor to run out of this worker's queue, or if that is empty another's: the first, or in a seeded run the
+// one at place k.
 RtActor? rt_actor_ready_take(RtWorld w, int k) {
+    RtWorker from = rt_actor_me();
+    int i = 0;
+    while (true) {
+        if (let _a = from.first) { break; }
+        from = rt_actor_as_worker(rt_actor_vec_get(w.workers, i));
+        i += 1;
+    }
     RtActor? before = none;
-    RtActor? at = w.first;
-    for (int i = 0; i < k; i += 1) {
+    RtActor? at = from.first;
+    for (int j = 0; j < k; j += 1) {
         before = at;
         if (let a = at) { at = a.ready; }
     }
     if (let a = at) {
-        if (let b = before) { b.ready = a.ready; } else { w.first = a.ready; }
+        if (let b = before) { b.ready = a.ready; } else { from.first = a.ready; }
         bool more = false;
         if (let _n = a.ready) { more = true; }
-        if (!more) { w.last = before; }
+        if (!more) { from.last = before; }
         a.ready = none;
         w.nready -= 1;
         return a;
@@ -4314,24 +4701,11 @@ bool rt_actor_line_wanted(RtWorld w) {
 }
 
 // Answers what is due and what has arrived. With `wait`, and nothing yet, waits until there is something. In a seeded
-// run this is for the network alone: the seed chooses when the rest is answered.
+// run this is for the network alone: the seed chooses when the rest is answered. Files are for whoever is free.
 void rt_actor_io_due(RtWorld w, bool wait) {
     bool rest = !w.seeded;
     bool some = false;
     for (int rounds = 0; true; rounds += 1) {
-        if (rest) {
-            // Each operation that was there when this began; those of one actor stay in order.
-            RtFileJob? last = w.file_last;
-            bool more = true;
-            while (more) {
-                more = false;
-                if (let f = w.file_first) {
-                    if (let l = last) { more = l.at != f.at; }
-                    rt_actor_file_do(w, f);
-                    some = true;
-                }
-            }
-        }
         while (rest && rt_actor_line_wanted(w) && rt_actor_line_ready(w)) { some = rt_actor_line_take() || some; }
         int now = 0;
         if (rest && w.timers.len > 0) { now = rt_actor_io_now(); }
@@ -4342,6 +4716,7 @@ void rt_actor_io_due(RtWorld w, bool wait) {
         }
         int left = rt_actor_net_due(w, 60000);
         if (w.net_some) { some = true; }
+        rt_actor_heap_use(rt_actor_me().rest);
         if (!(rest && rt_actor_outside(w)) && w.streams == 0) { return; }
         if (!wait || some) { left = 0; }
         if (rest && w.timers.len > 0 && rt_actor_vec_get(w.timers, 0) - now < left) { left = rt_actor_vec_get(w.timers, 0) - now; }
@@ -4349,9 +4724,10 @@ void rt_actor_io_due(RtWorld w, bool wait) {
         if (left == 0 && !line && w.streams == 0) { return; }
         // Something else must have its turn, however much arrives.
         if ((!wait || some) && rounds == RT_ACT_IO_ROUNDS) { return; }
-        if (left > 0) { rt_flush(); }       // what was printed is seen before the wait
         int ready = rt_actor_poll(w, line, left);
         if (ready == 0 && (!wait || some)) { return; }
+        // Another worker has something for this one.
+        if (wait && rest && (w.nready > 0 || rt_actor_files_wait(w))) { return; }
     }
 }
 
@@ -4375,7 +4751,7 @@ int rt_actor_schedule_seeded(RtWorld w) {
         int line = 0;
         if (rt_actor_line_wanted(w)) { line = 1; }
         RtFileJob? _none = rt_actor_files_next(w, -1);
-        int all = n + timer + line + w.found.len;
+        int all = n + timer + line + rt_actor_me().found.len;
         if (all == 0) {
             rt_actor_io_due(w, true);
             continue;
@@ -4395,22 +4771,54 @@ int rt_actor_schedule_seeded(RtWorld w) {
     return rt_actor_random(w.nready);
 }
 
-// The place in the queue of the next actor to run, after answering what is due; -1 when nothing is left to do.
+// The place in the queue of the next actor to run, after answering what is due; -1 when nothing is left to do. With no
+// actor ready, one worker waits for the next timer, line or network operation, and the others for something to
+// do. When there is neither, and no worker has an actor that could still ask for more, the program is over.
 int rt_actor_schedule(RtWorld w) {
     if (w.seeded) { return rt_actor_schedule_seeded(w); }
-    while (rt_actor_outside(w)) {
-        rt_actor_io_due(w, w.nready == 0);
-        if (w.nready > 0) { return 0; }
+    RtWorker me = rt_actor_me();
+    while (!w.over) {
+        if (rt_actor_outside(w) && !w.polling) {
+            w.polling = true;
+            rt_actor_io_due(w, w.nready == 0 && !rt_actor_files_wait(w));
+            w.polling = false;
+        }
+        if (w.nready == 0 || !me.filed) {
+            if (let f = rt_actor_files_next(w, 0)) {
+                rt_actor_file_do(w, f);
+                me.filed = true;
+                continue;
+            }
+        }
+        if (w.nready > 0) {
+            me.filed = false;
+            return 0;
+        }
+        bool outside = rt_actor_outside(w);
+        if (w.running == 0 && !outside) {
+            w.over = true;
+            rt_actor_poll_again(w);
+            rt_actor_work_changed(2147483647);
+            break;
+        }
+        if (outside && !w.polling) { continue; }
+        rt_actor_wait(w);
     }
-    if (w.nready > 0) { return 0; }
     return -1;
 }
 
+// What every worker does until the program is over. The lock is held before and after.
 void rt_actor_work(RtWorld w) {
+    int rest = rt_actor_me().rest;
+    rt_actor_heap_use(rest);                // no actor's heap is in use when this thread has none
     while (true) {
         int k = rt_actor_schedule(w);
         if (k < 0) { return; }
+        w.running += 1;
+        if (w.waiting > w.woken && !w.polling && rt_actor_outside(w)) { rt_actor_worker_signal(w); }
         if (let a = rt_actor_ready_take(w, k)) { rt_actor_batch(w, a); }
+        rt_actor_heap_use(rest);
+        w.running -= 1;
     }
 }
 
@@ -4420,6 +4828,7 @@ void rt_actor_batch(RtWorld w, RtActor a) {
     if (w.seeded) { n = 1; }
     bool more = true;
     while (more) {
+        if (w.nready > 0) { rt_actor_worker_wake(w); }
         if (let m = a.head) { rt_actor_turn(a, m); }
         n -= 1;
         more = a.status == RT_ACT_RUNNING;
@@ -4427,9 +4836,175 @@ void rt_actor_batch(RtWorld w, RtActor a) {
             rt_actor_ready_add(a);
             more = false;
         }
+        if (!more && a.streams > 0) { rt_actor_outside_changed(w); }     // its streams have rested
         rt_actor_settle();                  // a may be gone
-        if (w.verify) { rt_actor_laws(w); }
+        if (w.verify && w.running == 1) { rt_actor_laws(w); }
     }
+}
+
+// ---- workers (concurrency step N4)
+
+// INTRINSIC: runs rt_actor_worker_main on a new thread, with these fixed words and this end of its stack: its id, or
+// -errno. RT_D_TID of the words is nonzero until it has ended.
+int rt_actor_thread(int words, int top) { return words + top; }
+
+// INTRINSIC: nothing may read or write [a, a + n), pages of rt_actor_map; 0, or -errno.
+int rt_actor_guard(int a, int n) { return a + n; }
+
+// INTRINSICS: an eventfd that does not wait, or -errno; and the word at a, written to it or read from it.
+int rt_actor_wake_fd() { return -1; }
+int rt_actor_wake_write(int fd, int a) { return fd + a; }
+int rt_actor_wake_read(int fd, int a) { return fd + a; }
+
+// INTRINSIC: the processors this thread may use, a bit for each in the 128 bytes at a: how many bytes, or -errno.
+int rt_actor_cores(int a) { return a; }
+
+// Sleeps until there may be something to do.
+void rt_actor_wait(RtWorld w) {
+    int work = rt_word(RT_D_ACTORS) + RT_A_WORK;
+    // It changes only with the lock, so what changes it after this thread gives up the lock is seen.
+    int seen = rt_area_word(work);
+    w.waiting += 1;
+    rt_world_unlock();
+    rt_sys_futex(work, 128, seen);
+    rt_world_lock();
+    w.waiting -= 1;
+    if (w.woken > 0) { w.woken -= 1; }
+}
+
+// Wakes this many of the workers that sleep.
+void rt_actor_work_changed(int n) {
+    int work = rt_word(RT_D_ACTORS) + RT_A_WORK;
+    rt_actor_set(work, (rt_area_word(work) + 1) & 0x7FFFFFFF);
+    rt_sys_futex(work, 129, n);
+}
+
+void rt_actor_worker_signal(RtWorld w) {
+    w.woken += 1;
+    rt_actor_work_changed(1);
+}
+
+// The worker that waits for the outside looks again at what it waits for.
+void rt_actor_poll_again(RtWorld w) {
+    if (!w.asleep || w.wake < 0) { return; }
+    w.asleep = false;
+    rt_actor_set(w.wake_word, 1);
+    if (rt_actor_wake_write(w.wake, w.wake_word) != 8) { rt_panic("cannot wake a worker", "CWE-667", 0); }
+}
+
+// An actor or a file operation waits and this worker has something else to do: some other worker should take it.
+void rt_actor_worker_wake(RtWorld w) {
+    if (w.waiting > 0) {
+        if (w.waiting > w.woken) { rt_actor_worker_signal(w); }
+    } else if (w.asleep) {
+        rt_actor_poll_again(w);
+    } else if (w.workers.len < w.most) {
+        // If no thread can be had, the workers there are do everything.
+        if (!rt_actor_worker_start(w)) { w.most = w.workers.len; }
+    }
+}
+
+// What the outside is asked for has changed.
+void rt_actor_outside_changed(RtWorld w) {
+    if (w.asleep) { rt_actor_poll_again(w); } else if (w.waiting > w.woken && !w.polling) { rt_actor_worker_signal(w); }
+}
+
+// A new worker's record, or 0 if there is no memory for its heap or its messages, which are at most as large as a heap.
+int rt_actor_worker_new(RtWorld w, int most) {
+    int rest = rt_actor_heap_own(most);
+    if (rest == 0) { return 0; }
+    int start = rt_actor_reserve(2 * most + RT_AREA_LEAST, RT_AREA_LEAST);
+    if (start == 0) {
+        rt_actor_heap_end(rest);
+        return 0;
+    }
+    int at = rt_actor_record(8 * 16);
+    RtWorker me = rt_actor_as_worker(at);
+    me.at = at;
+    me.todo = rt_actor_vec_new();
+    me.found = rt_actor_vec_new();
+    me.rest = rest;
+    me.start = start + 8;
+    me.end = start + 8;
+    me.stop = start + rt_peek(start);
+    return at;
+}
+
+// Starts another worker. Its thread has [a page that nothing may touch][its stack][its fixed words], of which the words
+// are the first copy's, but for those that belong to a thread.
+bool rt_actor_worker_start(RtWorld w) {
+    int size = w.stack + RT_ACT_STACK_MARGIN + 4096;
+    int base = rt_actor_map(size + 8192);
+    if (base < 0) { return false; }
+    int at = 0;
+    if (rt_actor_guard(base, 4096) == 0) { at = rt_actor_worker_new(w, w.heap); }
+    if (at == 0) {
+        rt_actor_unmap(base, size + 8192);
+        return false;
+    }
+    int words = base + size;
+    int rest = rt_actor_as_worker(at).rest;
+    // [words, words + RT_D_FIXED_END) is in the last two pages of the mapping.
+    rt_actor_copy(rt_data_base(), words, RT_D_FIXED_END);
+    for (int i = 0; i < RT_HEAP_WORDS; i += 1) { rt_poke(words + rt_actor_heap_word(i), rt_area_word(rest + 8 * i)); }
+    rt_poke(words + RT_D_USING, rest);
+    rt_poke(words + RT_D_QUOTA, 0);
+    rt_poke(words + RT_D_INGC, 0);
+    rt_poke(words + RT_D_ACTING, 0);
+    rt_poke(words + RT_D_STOPPING, 0);
+    rt_poke(words + RT_D_STEPS, 9223372036854775807);
+    rt_poke(words + RT_D_STACK_LIMIT, base + 4096 + RT_ACT_STACK_MARGIN);
+    rt_poke(words + RT_D_SELF, words);
+    rt_poke(words + RT_D_WORKER, at);
+    rt_poke(words + RT_D_TID, 0);
+    if (rt_actor_thread(words, words) < 0) {
+        rt_actor_heap_end(rest);            // the rest of it is not used again
+        rt_actor_unmap(base, size + 8192);
+        return false;
+    }
+    rt_actor_vec_push(w.workers, at);
+    rt_actor_vec_push(w.threads, words);
+    return true;
+}
+
+// A worker's thread, from its beginning to its end.
+void rt_actor_worker_main() {
+    rt_world_lock();
+    rt_actor_work(rt_actor_world());
+    rt_world_unlock();
+}
+
+// Waits until every other thread has ended.
+void rt_actor_threads_end(RtWorld w) {
+    for (int i = 0; i < w.threads.len; i += 1) {
+        int tid = rt_actor_vec_get(w.threads, i) + RT_D_TID;
+        while (true) {
+            // The kernel clears the lower half and wakes whoever waits for it, but not only within this process.
+            int id = rt_atomic_add(tid, 0) & 0xFFFFFFFF;
+            if (id == 0) { break; }
+            rt_sys_futex(tid, 0, id);
+        }
+    }
+}
+
+// How many workers there may be: CAPSTAN_WORKERS, or one for each processor.
+int rt_actor_worker_count(int asked) {
+    int n = asked;
+    if (n == 0) {
+        int bits = rt_actor_record(128);
+        int bytes = rt_actor_cores(bits);
+        for (int i = 0; i < bytes; i += 8) {
+            int left = rt_area_word(bits + i);
+            while (left != 0) {
+                left = left & wrapping_sub(left, 1);
+                n += 1;
+            }
+        }
+        rt_actor_forget(bits);
+    }
+    if (n < 0 || n > RT_ACT_WORKERS_MAX) { return RT_ACT_WORKERS_MAX; }     // the number is unsigned
+    if (n == 0) { return 1; }
+    return n;
 }
 
 // CAPSTAN_SCHED_VERIFY: the laws of section 9, between two handlers.
@@ -4552,8 +5127,8 @@ void rt_actor_laws_of(RtWorld w, RtActor a) {
     if (calls > a.mailbox) { rt_panic("a mailbox holds more messages than it has slots", "CWE-770", 0); }
     bool sound = a.heap == 0 && a.self == 0;
     if (a.status != RT_ACT_STOPPED) {
-        sound = promised == rt_area_word(a.heap + RT_H_PROMISED) && promised + rt_actor_heap_get(a.heap, RT_ACT_W_QUOTA) == a.limit
-            && rt_actor_heap_get(a.heap, RT_ACT_W_LIVE) <= rt_actor_heap_get(a.heap, RT_ACT_W_QUOTA);
+        sound = promised == rt_area_word(a.heap + RT_H_PROMISED) && rt_area_word(a.heap + RT_H_LIMIT) == a.limit
+            && rt_area_word(a.heap + RT_H_CLAIM) == 0 && promised + rt_actor_heap_get(a.heap, RT_ACT_W_LIVE) <= a.limit;
     }
     if (!sound) { rt_panic("an actor's heap does not match its messages", "CWE-682", 0); }
 }
@@ -4591,9 +5166,9 @@ void rt_actor_check_ref(RtWorld w, int v) {
         if (let a = at) {
             at = a.next;
             if (a.heap == 0) { continue; }
-            int from = rt_actor_heap_get(a.heap, RT_ACT_W_BASE);
+            int from = rt_area_word(a.heap + 8 * RT_ACT_W_BASE);     // the bounds are there whoever has it in use
             if (rt_actor_is_main(a)) { from = w.constants; }
-            if (v >= from && v < rt_actor_heap_get(a.heap, RT_ACT_W_HEAP)) { rt_panic("an actor refers to another actor's heap", "CWE-362", 0); }
+            if (v >= from && v < rt_area_word(a.heap + 8 * RT_ACT_W_END)) { rt_panic("an actor refers to another actor's heap", "CWE-362", 0); }
         } else {
             return;
         }
@@ -4655,8 +5230,10 @@ RtWorld rt_actor_world_new() {
     int none_at = rt_actor_record(RT_ACT_REPLY_BYTES);
     w.no_reply = rt_actor_as_reply(none_at);
     w.no_reply.at = none_at;
-    w.todo = rt_actor_vec_new();
-    w.found = rt_actor_vec_new();
+    w.workers = rt_actor_vec_new();
+    w.threads = rt_actor_vec_new();
+    w.wake = -1;
+    w.wake_word = rt_actor_record(8);
     w.timers = rt_actor_vec_new();
     w.polls = rt_actor_vec_new();
     return w;
@@ -4673,6 +5250,7 @@ int rt_actor_main(int type, int takes_budget) {
     int seed = rt_actor_setting("CAPSTAN_SCHED_SEED");
     int trace = rt_actor_setting("CAPSTAN_SCHED_TRACE");
     int verify = rt_actor_setting("CAPSTAN_SCHED_VERIFY");
+    int workers = rt_actor_setting("CAPSTAN_WORKERS");
     // Main uses the program's heap, where the constants are. It keeps what they use and its own declared quota;
     // the rest is for the actors it spawns.
     int used = rt_word(RT_D_HEAP) - rt_word(RT_D_HEAP_BASE);
@@ -4683,9 +5261,11 @@ int rt_actor_main(int type, int takes_budget) {
     if (own > all) { own = all; }
     rt_set_word(RT_D_LIVE, used);
     rt_set_word(RT_D_SINCE, rt_word(RT_D_ALLOCATED));
+    rt_set_word(RT_D_NATURAL, rt_word(RT_D_TRIGGER));
     rt_actor_start();
-    rt_set_word(RT_D_QUOTA, own);
-    rt_quota_trigger();
+    int program = rt_word(RT_D_USING);
+    rt_actor_set(program + RT_H_LIMIT, own);
+    rt_actor_heap_quota(program);
     RtWorld w = rt_actor_world_new();
     w.seeded = seeded;
     w.state = seed;
@@ -4693,10 +5273,22 @@ int rt_actor_main(int type, int takes_budget) {
     w.constants = rt_word(RT_D_HEAP);
     w.trace = trace != 0;
     w.verify = verify != 0;
-    w.outside = rt_actor_heap_new(all);
-    if (w.outside == 0) { rt_oom(); }
-    rt_actor_set(w.outside + 8 * RT_ACT_W_QUOTA, 0);        // no limit but its end
-    int program = rt_area_word(rt_word(RT_D_ACTORS) + RT_A_PROGRAM);
+    w.heap = all;
+    w.outside = rt_actor_heap_own(all);
+    int first = rt_actor_worker_new(w, all);
+    if (w.outside == 0 || first == 0) { rt_oom(); }
+    rt_actor_vec_push(w.workers, first);
+    rt_set_word(RT_D_WORKER, first);
+    w.most = 1;
+    if (!seeded) { w.most = rt_actor_worker_count(workers); }
+    if (w.most > 1) {
+        w.wake = rt_actor_wake_fd();
+        if (w.wake < 0) { w.most = 1; }
+        rt_map_key(0);                      // every thread uses this one
+        // Another worker has the same room for recursion as the first thread, up to a limit.
+        w.stack = (rt_word(RT_D_ENVP) - rt_word(RT_D_STACK_LIMIT)) & ~65535;
+        if (w.stack > RT_ACT_STACK_MAX) { w.stack = RT_ACT_STACK_MAX; }
+    }
     RtActor a = rt_actor_make(type, program, own);
     w.main = a;
     rt_actor_fields(a);
@@ -4707,17 +5299,22 @@ int rt_actor_main(int type, int takes_budget) {
     if (takes_budget != 0) {
         RtBudget b = rt_actor_budget_part(w.budget, RT_ACT_MAIN_ACTORS, rest, RT_ACT_MAIN_SLOTS);
         rt_actor_pack_start(own, true);
-        int record = rt_actor_pack_new(w, rt_actor_refs_desc(), 8);
-        rt_actor_pack_set(w, record, b.at);
-        int n = w.end - w.start;
-        m.bytes = w.bytes;
+        RtWorker me = rt_actor_me();
+        int record = rt_actor_pack_new(me, rt_actor_refs_desc(), 8);
+        rt_actor_pack_set(me, record, b.at);
+        int n = rt_actor_pack_size();
+        m.bytes = me.bytes;
         m.parcel = rt_actor_pack_keep();
         m.parcel_end = m.parcel + n;
         if (!rt_actor_promise(a, m.bytes)) { rt_heap_exhausted(); }
     }
     rt_actor_mailbox_put(a, m);
     rt_actor_work(w);
+    rt_world_unlock();
+    rt_actor_threads_end(w);
+    rt_world_lock();
     rt_actor_heap_use(program);
+    rt_actor_heap_totals();
     rt_actor_check_answered(w);
     if (w.trace) { rt_sys_write_err("sched: nothing is left to do\n"); }
     return w.status;

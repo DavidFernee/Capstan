@@ -34,7 +34,9 @@ STRESS = {"CAPSTAN_GC_STRESS": "1", "CAPSTAN_GC_GEN_VERIFY": "1"}
 # Freed memory is poisoned and never used again, so a program that depends on its heap limit fails.
 POISON = {"CAPSTAN_GC_VERIFY": "1"}
 OPEN = object()
-LIMITED = ("run_files_limits", "run_quota", "run_refusals")
+# These hold much in one handler: a collection at every allocation takes minutes.
+FULL = ("run_fill", "run_quota")
+LIMITED = ("run_fill", "run_files_limits", "run_quota", "run_refusals")
 # What these expect holds when a handler ends before any other starts, as with one worker: that a mailbox
 # is still full, or that an I/O slot is still in use. With more, all that can be asked is that they end.
 ORDERED = ("run_files_limits", "run_moves", "run_refusals")
@@ -169,7 +171,7 @@ def check_program(compiler, path, tmp):
     want, text = expected(path)
     failures = []
     # The work of a heap that is filled on purpose is too much to repeat with a collection each time.
-    stressed = {} if name == "run_quota" else dict(STRESS)
+    stressed = {} if name in FULL else dict(STRESS)
     if name not in LIMITED:
         stressed.update(POISON)
     ways = [{}, {**VERIFY, **stressed}]

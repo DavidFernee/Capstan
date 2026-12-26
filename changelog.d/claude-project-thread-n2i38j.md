@@ -61,3 +61,6 @@
 - Concurrency N3: `capstanc native` builds programs with actors, timers, input, files and the network included,
   and runs them on one thread. With the same `CAPSTAN_SCHED_SEED` they handle the same messages in the same
   order as when built through C.
+- Concurrency N4: native programs with actors run on several threads, as those built through C do: as many as the
+  machine has processors, or as `CAPSTAN_WORKERS` says. `docs/NATIVE-BACKEND.md` says what order of memory accesses
+  this relies on, and `tests/native/litmus.py` tries it. A program without actors is not slower for it.

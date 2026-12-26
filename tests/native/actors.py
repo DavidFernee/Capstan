@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actors in native programs (concurrency step N3).
+"""Actors in native programs (concurrency steps N3 and N4).
 
 1. Every tests/actors/run_*.cap, built without a C compiler, ends with the status, text and files it
    names: on its own, with several seeds under the runtime's own law checks, and with a collection forced
@@ -7,6 +7,7 @@
 2. With the same seed, it prints and leaves what the C runtime does, and its trace is the same: the same
    handlers, sends, refusals and answers in the same order. Between them they also give each a check that the
    other's own tests make: tests/actors/running.py compares the C runtime with the reference machine.
+   With 2, 4 and 16 workers instead of a seed, where the order is nobody's to say, each still ends as it says.
 3. Each of a few faults put into the native runtime is noticed (MUTANTS).
 4. Nothing to spare: each place where the runtime sets something aside for an actor says no, once in every run,
    at each of its uses in turn (at most 40, spread over them). The program must go on or end as its own code decides,
@@ -40,7 +41,7 @@ MUTANTS = (
     ("a stopped actor's budget is lost", "        b.actors += 1;                      // itself\n", "", ("run_moves",)),
     ("an answer keeps its reply slot", "    if (let r = m.slot) { rt_actor_slot_free(r); }\n    if (let l = m.about)", "    if (let l = m.about)", ("run_moves",)),
     ("an actor nothing can reach stays", "a.status == RT_ACT_IDLE && empty && a.notices == 0", "a.status == RT_ACT_IDLE && empty && a.notices < 0", ("run_reach",)),
-    ("a message's room is never given back", "    if (m.parcel != 0) {\n        rt_actor_unpromise(a.heap, m.bytes);\n", "    if (m.parcel != 0) {\n", ("run_many", "run_copies")),
+    ("a message's room is never given back", "    if (m.parcel != 0) { rt_actor_unpromise(a.heap, m.bytes); }\n", "", ("run_fill",)),
     ("an object sent twice arrives as two", "    if (hdr < 0) { return -hdr | 1; }\n", "    if (hdr < 0) { hdr = rt_area_word(w.start - hdr - 16) & ~RT_HDR_BITS; }\n", ("run_copies",)),
     ("a string that is sent stays the sender's", "    if (v < rt_word(RT_D_HEAP_BASE) + 16 || v >= rt_word(RT_D_HEAP) || w.too_large) { return v; }",
      "    if (v < rt_word(RT_D_HEAP_BASE) + 16 || v >= rt_word(RT_D_HEAP) || w.too_large) { return v; }\n    if (rt_table(rt_hword(v - 16) & ~RT_HDR_BITS) == RT_KIND_ATOMIC) { return v; }", ("run_copies",)),
@@ -53,13 +54,19 @@ MUTANTS = (
     ("part of a line is given as a line", "        if (!end && !w.ended) { return false; }\n", "", ("run_input",)),
     ("an actor's file operations are done in any order", "if (rt_actor_vec_get(who, i) == f.who) { waits = true; }", "if (rt_actor_vec_get(who, i) < 0) { waits = true; }", ("run_files",)),
     ("a request left without an answer goes unnoticed", "    rt_actor_check_answered(w);\n", "", ("run_unanswered",)),
+    # With several threads (step N4).
+    ("the lock on the world keeps nobody out", "        if (!have) { rt_sys_futex(lock, 128, 2); }\n", "        have = true;\n", ("run_many", "run_moves")),
+    ("a handler cannot claim more of its heap", "    if (claim != 0 && claim < left) {\n", "    if (claim != 0 && claim < left - left) {\n", ("run_fill",)),
+    ("the worker that waits for the outside is not woken", "    rt_actor_set(w.wake_word, 1);\n", "    if (w.wake >= 0) { return; }\n    rt_actor_set(w.wake_word, 1);\n", ("run_wake",)),
+    ("workers that sleep are not woken", "    rt_sys_futex(work, 129, n);\n", "", ("run_many", "run_moves")),
+    ("a worker keeps an actor's heap in use", "        rt_actor_heap_use(rest);\n        w.running -= 1;\n", "        w.running -= 1;\n", ("run_many", "run_moves")),
 )
 
 # Where something is set aside, and how it is refused.
 FAULTS = (
-    ("a credit", "    if (l.free < 1) { return none; }\n", "    if (l.free < 1 || rt_actor_fault()) { return none; }\n"),
-    ("part of a link", "    if (credits < 1 || credits > l.free) {", "    if (credits < 1 || credits > l.free || rt_actor_fault()) {"),
-    ("part of a budget", " || slots > b.slots) { return none; }", " || slots > b.slots || rt_actor_fault()) { return none; }"),
+    ("a credit", "    if (l.free > 0) {\n        l.free -= 1;", "    if (l.free > 0 && !rt_actor_fault()) {\n        l.free -= 1;"),
+    ("part of a link", "    if (credits >= 1 && credits <= l.free) {", "    if (credits >= 1 && credits <= l.free && !rt_actor_fault()) {"),
+    ("part of a budget", " && slots <= b.slots) {", " && slots <= b.slots && !rt_actor_fault()) {"),
     ("a reply slot", "    if (me.waiting >= ", "    if (rt_actor_fault() || me.waiting >= "),
     ("an I/O slot", "    if (me.pending >= ", "    if (rt_actor_fault() || me.pending >= "),
     ("room for a message", "        if (why == 0 && !rt_actor_promise(to, bytes))", "        if (why == 0 && (rt_actor_fault() || !rt_actor_promise(to, bytes)))"),
@@ -67,9 +74,9 @@ FAULTS = (
     ("a place for an actor", "    } else if (b.actors < 1 || ", "    } else if (rt_actor_fault() || b.actors < 1 || "),
     ("room for what a file gets", "    if (what >= RT_ACT_F_WRITE) { room = rt_actor_block_bytes(data.len() + 9); }\n    if (room > 0 && !rt_actor_promise(me, room)) {",
      "    if (what >= RT_ACT_F_WRITE) { room = rt_actor_block_bytes(data.len() + 9); }\n    if (room > 0 && (rt_actor_fault() || !rt_actor_promise(me, room))) {"),
-    ("room for what comes from outside", "        if (more <= 0 || rt_actor_promise(to, more)) {", "        if (!rt_actor_fault() && (more <= 0 || rt_actor_promise(to, more))) {"),
-    ("the count", "    int nready;\n", "    int nready;\n    int uses;\n    int fault_at;\n"),
-    ("the setting", "    w.outside = rt_actor_heap_new(all);\n", "    w.fault_at = fault_at;\n    w.outside = rt_actor_heap_new(all);\n"),
+    ("room for what comes from outside", "    if (fits && (more <= 0 || ", "    if (fits && !rt_actor_fault() && (more <= 0 || "),
+    ("the count", "    int nready;                  //", "    int uses;\n    int fault_at;\n    int nready;                  //"),
+    ("the setting", "    w.outside = rt_actor_heap_own(all);\n", "    w.fault_at = fault_at;\n    w.outside = rt_actor_heap_own(all);\n"),
     ("reading it", "    int seed = rt_actor_setting(\"CAPSTAN_SCHED_SEED\");\n", "    int seed = rt_actor_setting(\"CAPSTAN_SCHED_SEED\");\n    int fault_at = rt_actor_setting(\"CAP_FAULT_AT\");\n"),
     ("the report", "    return w.status;\n", "    if (w.fault_at == 0) { rt_sys_write_err(\"uses \"); rt_actor_say_number(w.uses); }\n    return w.status;\n"),
     ("asking", "int rt_actor_random(int n) {", "bool rt_actor_fault() {\n    RtWorld w = rt_actor_world();\n    w.uses += 1;\n    return w.uses == w.fault_at;\n}\n\nint rt_actor_random(int n) {"),
@@ -89,7 +96,7 @@ def shown(env):
 
 def ways(name, given):
     # The work of a heap that is filled on purpose is too much to repeat with a collection each time.
-    stressed = {} if name == "run_quota" else dict(STRESS)
+    stressed = {} if name in running.FULL else dict(STRESS)
     if name not in LIMITED:
         stressed.update(POISON)
     yield {}
@@ -116,6 +123,16 @@ def check(name, path, native, in_c, seeds, limit=300):
         status, out, left = running.run_with([native], {**ONE, **env}, given, limit)
         if status != want[0] or want[1] not in out or left != running.leaves(path) or out.count("check failed") > 1:
             return f"{name} with {shown(env)}: status {status}, expected {want}, and leaves {left}\n{out[-3000:]}"
+    for workers in running.WORKERS:
+        for env in ways(name, given):
+            if "CAPSTAN_SCHED_SEED" in env:
+                continue
+            env = {**env, "CAPSTAN_WORKERS": str(workers)}
+            status, out, left = running.run_with([native], env, given, limit)
+            if name in running.ORDERED and status < 100 and "check failed" not in out:
+                continue
+            if status != want[0] or want[1] not in out or left != running.leaves(path) or out.count("check failed") > 1:
+                return f"{name} with {shown(env)}: status {status}, expected {want}, and leaves {left}\n{out[-3000:]}"
     if given is OPEN:
         return ""
     for seed in seeds:

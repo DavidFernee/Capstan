@@ -719,8 +719,8 @@ accepted at a time.
 
 **Status:** not yet stable. Part A9 of the concurrency plan; the rules are those of section 2 of
 [CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). The C backend builds a program with
-actors, and its runtime runs them on several threads (parts P4 to P6). `capstanc native` builds one too and runs
-it on one thread (part N3), but not for the Helm kernel, and stage 0 refuses actors (D11).
+actors, and its runtime runs them on several threads (parts P4 to P6). `capstanc native` builds one too, with
+the same runtime behaviour (parts N3 and N4), but not for the Helm kernel, and stage 0 refuses actors (D11).
 
 ```capstan
 actor struct Counter {

@@ -26,9 +26,13 @@ RAW_USERS = {
     "rt_init_block", "rt_set_start", "rt_is_start", "rt_mark_word", "rt_trace",
     "rt_safepoint", "rt_sweep", "rt_clear_marks",
     # the actor runtime's own memory (concurrency step N2)
-    "rt_area_word", "rt_actor_set", "rt_actor_start", "rt_actor_wipe", "rt_actor_heap_end",
+    "rt_area_word", "rt_actor_set", "rt_actor_start", "rt_actor_reserve", "rt_actor_wipe", "rt_actor_heap_end",
     # and a message on its way (step N3)
-    "rt_actor_copy", "rt_actor_pack_set", "rt_actor_pack_word", "rt_actor_pack_ref", "rt_actor_pack_drop", "rt_actor_pack_keep", "rt_actor_unpack",
+    "rt_actor_copy", "rt_actor_pack_set", "rt_actor_pack_word", "rt_actor_pack_ref", "rt_actor_pack_drop", "rt_actor_pack_copy", "rt_actor_unpack",
+    # the lock on it, the claim on a heap, and a new thread's own words (step N4)
+    "rt_world_lock", "rt_world_unlock", "rt_quota_more", "rt_actor_worker_new", "rt_actor_worker_start", "rt_actor_threads_end",
+    # words that all threads share, in the first copy of the fixed words
+    "rt_seachest_process_flags", "rt_seachest_jitter_steps", "rt_actor_stdin_left",
 }
 
 PROGRAM = """

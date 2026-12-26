@@ -85,6 +85,7 @@ void rt_actor_check() {
     if (mode == "twice") { rt_actor_heap_end(a); }
     int before = rt_word(RT_D_FULL_TOTAL);
     rt_actor_heap_end(b);
+    rt_actor_heap_totals();
     if (rt_word(RT_D_FULL_TOTAL) - before < 4) { rt_exit(48, 0); }
     rt_check_same(own, "own", 500, 49);
     // The records of the heaps that ended serve again.
@@ -104,9 +105,9 @@ STOPS = (
 MUTANTS = (
     ("a heap keeps another's mark stack", "    if (i < 71) { return RT_D_HEAP_BASE", "    if (i == 70) { return RT_D_STRESS_COUNT; }\n    if (i < 71) { return RT_D_HEAP_BASE"),
     ("a heap keeps another's free lists", "    if (i < 71) { return RT_D_HEAP_BASE", "    if (i > 9 && i < 60) { return RT_D_STRESS_COUNT; }\n    if (i < 71) { return RT_D_HEAP_BASE"),
-    ("an actor's fields are no root", "    if (area != 0) { rt_mark_word(rt_area_word(area + RT_A_ROOT), stack); }", ""),
+    ("an actor's fields are no root", "    rt_mark_word(rt_word(RT_D_ROOT), stack);", ""),
     ("a heap's bitmap is too short", "    int bits = ((size + RT_PANIC_RESERVE) / 64 + 4103) & ~4095;", "    int bits = 0;"),
-    ("a record is not wiped", "    rt_actor_wipe(r, wrapping_shl(1, k));", ""),
+    ("a record is not wiped", "    rt_actor_wipe(r, wrapping_shl(1, rt_actor_record_size(r)));", ""),
 )
 PROGRAM = 'int main() {\n    println("done");\n    return 0;\n}\n'
 

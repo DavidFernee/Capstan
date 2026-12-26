@@ -2300,7 +2300,9 @@ PYEOF
   if out="$($PY "$ROOT/tests/native/atomic.py" "$ROOT" "$C" "$tmp/atomic" 2>&1)"; then ok "native $out"; else bad "native atomic operations" "$out"; fi
   # Concurrency N2: a heap for each actor.
   if out="$($PY "$ROOT/tests/native/actor_heaps.py" "$ROOT" "$C" "$tmp/actor-heaps" 2>&1)"; then ok "native $out"; else bad "native actor heaps" "$out"; fi
-  # Concurrency N3: actors run natively, and do what they do in C (tests/net/actors.py has the network).
+  # Concurrency N4: the order of memory accesses that native actors on several threads rely on.
+  if out="$(HOST_CC="$HOST_CC" $PY "$ROOT/tests/native/litmus.py" "$ROOT" "$tmp/litmus" 2>&1)"; then ok "$out"; else bad "native memory order" "$out"; fi
+  # Concurrency N3 and N4: actors run natively, on one thread and on several, and do what they do in C (tests/net/actors.py has the network).
   if out="$($PY "$ROOT/tests/native/actors.py" "$ROOT" "$C" "$tmp/native-actors" 2>&1)"; then ok "native $out"; else bad "native actors" "$out"; fi
   if out="$($PY "$ROOT/tests/net/actors.py" --native "$C" "$CT" 2>&1)"; then ok "$out"; else bad "native net actors" "$out"; fi
   # Generational collection (docs/architecture/GENERATIONAL-GC.md): GC programs under the

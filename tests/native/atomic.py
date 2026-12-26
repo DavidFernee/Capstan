@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """The native backend's atomic operations (concurrency step N1).
 
-No program can reach them: only the runtime (lib/native/rt.cap) may call them, and until actors run
-natively it does not. So a runtime with a self-check is linked into a program, which must
+No program can reach them: only the runtime (lib/native/rt.cap) may call them. So a runtime with a self-check is linked into a program, which must
 
 1. compute what lib/hol/x64atomic.cap says each instruction does,
 2. contain exactly the bytes that lib/hol/x64atomic_tests.cap names, each as often as it is used,
 
-while the same program with the runtime as it is contains none of the locked ones, and a program
-that calls one itself is refused. Where objdump exists, it must read the bytes as the instructions
+while the same program with the runtime as it is, having no actors, contains the locked ones only where
+IN_EVERY_PROGRAM says, and a program that calls one itself is refused. Where objdump exists, it must read the bytes as the instructions
 the theorems are about.
 
 Usage: atomic.py ROOT capstanc WORK
@@ -40,6 +39,9 @@ void rt_atomic_check() {
 """
 # In CHECK.
 USES = {"LOCK_CMPXCHG": 2, "LOCK_XADD": 2, "XCHG": 2, "MFENCE": 1}
+# In a program without actors: Seachest's two process-wide words, which every thread may set, and the one
+# routine by which the thread that reports a failure stops the others (rt_only_thread).
+IN_EVERY_PROGRAM = {"LOCK_CMPXCHG": 3, "LOCK_XADD": 0}
 READS = {
     "LOCK_CMPXCHG": "lock cmpxchg QWORD PTR [rdx],rcx",
     "LOCK_XADD": "lock xadd QWORD PTR [rdx],rcx",
@@ -107,8 +109,8 @@ def main():
         # The two shorter ones may also be data.
         before = occurrences(os.path.join(work, "plain"), code)
         after = occurrences(os.path.join(work, "checked"), code)
-        if after - before != USES[name] or name.startswith("LOCK") and before:
-            return f"{name}: its bytes {code} occur {before} times without the check and {after} with it, expected {USES[name]} more"
+        if after - before != USES[name] or before != IN_EVERY_PROGRAM.get(name, before):
+            return f"{name}: its bytes {code} occur {before} times without the check and {after} with it, expected {IN_EVERY_PROGRAM.get(name, before)} and {USES[name]} more"
     status, text = build(capstanc, as_it_is, write(os.path.join(work, "own.cap"), OWN), os.path.join(work, "own"))
     if status == 0:
         return "a program may use rt_atomic_add"
