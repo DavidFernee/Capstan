@@ -7,14 +7,16 @@
 const int LEAN_IN=2300;const int REACHES_BY=900;                                    // mm before they are home: when they begin to go down for the crease, and when they are right down
 export const int SETTLES=380;const int COMES_UP=320;const int SLOWS=520;                     // ms: out of the stroke and into the run; up again once home; and how quickly they pull up
 const int EVENS=300;const int DEEPER=1000;                                            // ms either side of a turn; and mm further in that they go to turn
-const int FULL_STRIDE=6000;const int STANDS=500;                                          // mm/s at which their stride is as long as it gets; ms after they are home before they come to a stand
+const int STANDS=500;                                                               // ms after they are home before they come to a stand
+const int CATCHES_UP=450;const int ASIDE_BY=900;const int CHECKS=2600;               // ms in which a step makes good what the ones before it left, along the pitch and across it; and mm/s of change one foot can push for
+const int DOWN_BY=110;const int CURVES=30;const int EDGES=400;const int TURNS_PAST=150;    // mm lower at the hips, reaching for the crease, and curving out into their lane; thousandths less that the ankle holds the sole level then; and mm further in than need be that they aim for when they are to turn
 const int OUT_BY=5200;                                                              // mm down the pitch by which they are in their own lane beside it
-// The stride is everybody's. The right arm has the bat ahead of it, blade low and turned out from the legs, and swings less than an empty one would.
-Movement runs_with_bat(bool low){Movement m=movement("running with a bat",BY_GEAR,RIGHT_SIDE,0);m.hands=1;m.meets=640;bat_held().takes(m);Movement c=run_cycle();
-    for(int i=0;i<c.l.len();i+=1){Stance s=c.l[i].s;if(low){s.pelvis(s.n[3]+6,s.n[4]+26,s.n[5]);s.chest(s.n[6]+14,s.n[7]+44,s.n[8]);s.head(s.n[9],s.n[10]+10,s.n[11]);}s.fingers(LEFT_SIDE,1000,0,900);m.beat(c.l[i].at,s,c.l[i].on);
-        int t=c.l[i].at;int back=turn_cosine_(((t-45)*WHOLE_TURN/640+WHOLE_TURN*2)&65535)>>10;        // 1024 when the right foot is down and the right arm back
-        if(low){m.lead(t,p3(-130,-590,330),ways_(-12,-76,64),ways_(98,-12,4));}else{m.lead(t,p3(-250,-370,250-back*70/1024),ways_(-30,-30-back*8/1024,90),ways_(95,-10,28));}}
-    m.elbows(0,ways_(-50,-70,-50),ways_(-50,-70,-50));m.elbows(m.lasts(),ways_(-50,-70,-50),ways_(-50,-70,-50));return m;}
+// Where the right hand has the bat, from between the shoulders, for somebody facing +z: ahead of them, blade low and turned out from the legs, swinging less than an empty arm would; and reaching down for the crease.
+// back: 1024 when the right foot is down and the right arm back. low: 0 running, 1024 right down.
+Lead led_running_(int at,int way,int back,int low){P3 g=partly_to(p3(-250,-370,250-back*70/1024),p3(-190,-590,330),low);P3 a=one_long(partly_to(ways_(-30,-30-back*8/1024,90),ways_(-12,-76,64),low));P3 f=one_long(partly_to(ways_(95,-10,28),ways_(98,-12,4),low));
+    return new Lead{at:at,grip:turned_to_(p3(g.x*1024,g.y*1024,g.z*1024),way,1024),along:turned_to_(a,way,1),face:turned_to_(f,way,1)};}
+// Round by so many degrees, as `facing_deg` counts them.
+P3 turned_to_(P3 v,int deg,int less_by){int a=(deg*WHOLE_TURN/360+WHOLE_TURN*4)&65535;int c=turn_cosine_(a)>>10;int n=turn_sine_(a)>>10;return p3((c*(v.x>>4)-n*(v.z>>4))/64/less_by,v.y/less_by,(n*(v.x>>4)+c*(v.z>>4))/64/less_by);}
 // Where the bat lies in the right hand: its grip and two ways, as the hand sees them.
 export struct In_hand { P3 grip;P3 along;P3 face; }
 P3 hand_sees_(At_ h,P3 v){return one_long(p3(dot_(h.x,v),dot_(h.y,v),dot_(h.z,v)));}
@@ -26,7 +28,7 @@ export struct Trip_ { int from;int to;int z0;int z1;List<int> speeds;bool slides
     int along_(int ms){int far=m_abs(self.z1-self.z0);int whole=m_max(self.gone_(self.to-self.from),1);if(ms<self.to){return self.gone_(ms-self.from)*far/whole;}int v=(self.gone_(self.to-self.from)-self.gone_(self.to-self.from-40))*far/whole;int t=ms-self.to;int on_=v*SLOWS/40;return far+on_*t/(t+SLOWS);}
 }
 export int easy_(int a,int n){int u=m_clamp(a,0,n)*1024/m_max(n,1);return (3*u*u-2*((u*u)>>10)*u)>>10;}
-export struct Runner_ { Physique b;Stance first;In_hand bat;Played high;Played low;List<Trip_> legs;int lane;int stride;int x0;List<int> beats;List<int> full;     // beats, full: how far through the stride they are, thousandths of a ms, and how much of a full stride it is, of 1024, every STEP from when they set off
+export struct Runner_ { Physique b;Stance first;In_hand bat;Played? ran;List<Trip_> legs;int lane;int x0;     // ran: the whole of it, footfall by footfall, from when they set off
     int leg_(int ms){int k=0;while(k+1<self.legs.len()&&self.legs[k+1].from<=ms){k+=1;}return k;}
     int down_the_pitch_(int ms){int k=self.leg_(ms);Trip_ g=self.legs[k];int on_=g.along_(ms);if(k+1<self.legs.len()){on_=m_min(on_,m_abs(g.z1-g.z0)+DEEPER);}if(k>0){on_=on_*(m_abs(g.z1-g.z0)+DEEPER)/m_abs(g.z1-g.z0)-DEEPER;}if(g.z1<g.z0){return g.z0-on_;}return g.z0+on_;}
     // Nobody stops dead and sets off again. About a turn, where they are is evened out over the moments either side of it.
@@ -36,25 +38,35 @@ export struct Runner_ { Physique b;Stance first;In_hand bat;Played high;Played l
     int way_(int ms){Trip_ g=self.legs[0];int base=0;if(g.z1<g.z0){base=-180;}int d=base;if(g.along_(ms)<OUT_BY){P3 a=self.place(m_max(ms,g.from)+20);P3 c=self.place(m_max(ms,g.from)+120);d=facing_deg(c.x-a.x,c.z-a.z);while(d>base+180){d-=360;}while(d<base-180){d+=360;}}
         int to=-1;if(base<0){to=1;}for(int k=1;k<self.legs.len();k+=1){d+=to*180*easy_(ms-self.legs[k].from+TURNED*3/4,TURNED*2)/1024;to=-to;}return d;}
     int down_(int ms){int most=0;for(int k=0;k<self.legs.len();k+=1){Trip_ g=self.legs[k];if(ms<g.from||!g.slides){continue;}int left=m_abs(g.z1-g.z0)-g.along_(ms);int w=1024;if(ms>g.to){w=1024-easy_(ms-g.to-80,COMES_UP);}else{w=easy_(LEAN_IN-left,LEAN_IN-REACHES_BY);}most=m_max(most,w);}return most;}
-    // The feet go by the ground covered, so they never slide on it: and somebody going slowly takes shorter steps, not the same ones slowly.
-    void paces_(){P3 was=self.place(self.legs[0].from);int t=0;int till=self.legs[self.legs.len()-1].to+3000;for(int ms=self.legs[0].from;ms<=till;ms+=STEP){P3 o=self.place(ms);int d=level_(o,was);was=o;int f=m_clamp(d*1000/STEP*1024/FULL_STRIDE,300,1024);t+=d*640*1000/self.stride*1024/f;self.beats.push(t);self.full.push(f);}}
-    Stance at(int ms){if(self.legs.len()==0||ms<=self.legs[0].from){return self.first;}
-        int k=m_min((ms-self.legs[0].from)/STEP,self.beats.len()-2);int part=m_clamp(ms-self.legs[0].from-k*STEP,0,STEP);int t=(self.beats[k]+(self.beats[k+1]-self.beats[k])*part/STEP)/1000%640;int full_=self.full[k]+(self.full[k+1]-self.full[k])*part/STEP;
-        Stance a=self.high.at(self.b,t);Stance c=self.low.at(self.b,t);int w=self.down_(ms);int up=a.up+(c.up-a.up)*w/1024;Stance p=stance_between(a,c,w,1024);
-        // Shorter steps, and at the last none: standing, with the arm as it was.
-        int still=(1024-full_)*(1024-w)/1024;int over=easy_(ms-self.legs[self.legs.len()-1].to-STANDS,700);still+=(1024-still)*over/1024;if(still>0){Stance q=standing_pose();bow_(q,0,6,0,0,10,0,0,2,0);for(int s=0;s<2;s+=1){for(int i=12+s*27;i<24+s*27;i+=1){q.n[i]=p.n[i];}for(int i=33+s*27;i<36+s*27;i+=1){q.n[i]=p.n[i];}}p=stance_between(p,q,still,1024);up=up*(1024-still)/1024;}
-        p.n[0]=0;p.n[2]=0;p=stepped_round(p,self.way_(ms),p3(0,0,0));P3 o=self.place(ms);
-        int out=easy_(ms-self.legs[0].from,SETTLES);p.n[0]=o.x;p.n[2]=o.z;if(out<1024){int was=self.first.up;Stance f=stance_between(self.first,p,out,1024);f.up=was+(up-was)*out/1024;f.n[0]=o.x;f.n[2]=o.z;return f;}p.up=up;return p;}
+    // Every footfall of it (keel-athletes lib/gait): each step is as fast as will keep them with where they should be by then, and no foot that is down slides.
+    // over: how much further than the plan to aim about the end of each run, mm: somebody who has to turn there brakes for it, and would fall short of it by a step's worth.
+    int aims_(List<int> over,int ms){int o=0;for(int k=0;k<self.legs.len();k+=1){Trip_ g=self.legs[k];int d=over[k]*(1024-easy_(m_abs(ms-g.to),700))/1024;if(g.z1<g.z0){d=-d;}o+=d;}return o;}
+    Goer going_(List<int> over){int from=self.legs[0].from;int end=self.legs[self.legs.len()-1].to+STANDS;Goer g=goer(self.b,0);P3 o=self.place(from);P3 v=self.pace_at_(from+260);int fast=whole_root_(v.x*v.x+v.z*v.z);if(fast<300){P3 w=turned_to_(p3(0,0,WHOLE),self.way_(from),1);v=p3((w.x*3)>>12,0,(w.z*3)>>12);}g.sets_off(v.z,v.x,0);int round=0;while(g.face-round+self.way_(from)>180){round+=360;}while(g.face-round+self.way_(from)<-180){round-=360;}      // lib/gait counts degrees the other way about
+        while(from+g.at<end){int t=from+g.at;int each=step_ms(m_max(whole_root_(g.vx*g.vx+g.vz*g.vz),1300));P3 at_=self.place(t);int d=self.aims_(over,t);at_.z+=d;P3 u=self.pace_at_(t+each);u.z+=(self.aims_(over,t+each+60)-self.aims_(over,t+each-60))*1000/120;int vx=u.x+(at_.x-o.x-g.px/1000/PER_MM)*1000/ASIDE_BY-g.vx;int vz=u.z+(at_.z-o.z-g.pz/1000/PER_MM)*1000/CATCHES_UP-g.vz;
+            int by=whole_root_(vx*vx+vz*vz);if(by>CHECKS){vx=vx*CHECKS/by;vz=vz*CHECKS/by;}g.steps(g.vx+vx,g.vz+vz,round-self.way_(t+each/2),0,m_max(self.down_(t+each/2)*DOWN_BY/1024,self.curving_(t)));}
+        g.stops(600);return g;}
+    void paces_(){int from=self.legs[0].from;P3 o=self.place(from);List<int> over=new List<int>(self.legs.len(),0);Goer g=self.going_(over);
+        for(int go=0;go<7;go+=1){for(int k=0;k<self.legs.len();k+=1){Trip_ l=self.legs[k];int off=self.place(l.to).z-o.z-g.hip_at_(l.to-from).z/PER_MM;if(l.z1<l.z0){off=-off;}if(k+1<self.legs.len()){off+=TURNS_PAST;}over[k]=m_clamp(over[k]+off*3/2,-900,900);}g=self.going_(over);}
+        int last=g.hips.len()*10;for(int t=0;t<=last;t+=60){int w=self.down_(from+t);if(t+60>last){w=0;}g.twist(t,6*w/1024,26*w/1024,0,14*w/1024,44*w/1024,0,10*w/1024);}
+        Movement m=g.moves("running with a bat");m.with_=BY_GEAR;m.limb=RIGHT_SIDE;m.hands=1;m.meets=640;bat_held().takes(m);int i=0;
+        // Leaning into the curve, an ankle that held the sole quite level would have to let go of it all at once as the heel comes up, and the ball of the foot would slip: so it holds it less.
+        for(int k=0;k<m.l.len();k+=1){m.l[k].s.n[75]=1000-self.curving_(from+m.l[k].at)*EDGES/CURVES;}
+        for(int t=0;t<=m.lasts();t+=20){while(i<g.falls.len()-2&&g.falls[i+1].on<=t){i+=1;}Fall_ f=g.falls[i];int half=m_clamp((t-f.on)*320/m_max(g.falls[i+1].on-f.on,1),0,320);if(f.s==LEFT_SIDE){half+=320;}int back=turn_cosine_(((half-45)*WHOLE_TURN/640+WHOLE_TURN*2)&65535)>>10;back=back*m_clamp(f.speed,0,6000)/6000;m.led.push(led_running_(t,0-g.face_at_(t)/64,back,self.down_(from+t)));}
+        m.elbows(0,ways_(-50,-70,-50),ways_(-50,-70,-50));m.elbows(m.lasts(),ways_(-50,-70,-50),ways_(-50,-70,-50));
+        // Reaching down, the hips still rise and fall with the stride: so the bat is tipped a little more or less at each moment of it, to keep its end just off the grass.
+        Played q=played(self.b,m);for(int go=0;go<3;go+=1){for(int k=0;k<m.led.len();k+=1){Lead w=m.led[k];int low=self.down_(from+w.at);if(low==0){continue;}Lead l=still_held(self.b,q.at(self.b,w.at),self.bat);int off=along_by(l.grip,l.along,780*PER_MM).y/PER_MM-SLIDES;if(off>0){off=(off*((low*low)>>10))>>10;}w.along=one_long(p3(w.along.x,w.along.y-off*WHOLE/780,w.along.z));}}
+        self.ran=q;}
+    // Curving out into their lane they are a little lower, mm: the leg they push off with has further to reach.
+    int curving_(int ms){return CURVES*(1024-easy_(self.legs[0].along_(ms)-OUT_BY,1500))/1024;}
+    // How fast they should be going, mm a second.
+    P3 pace_at_(int ms){P3 a=self.place(ms-60);P3 c=self.place(ms+60);return p3((c.x-a.x)*1000/120,0,(c.z-a.z)*1000/120);}
+    Stance at(int ms){if(let q=self.ran){int from=self.legs[0].from;if(ms>from){P3 o=self.place(from);Stance p=q.at(self.b,ms-from);p.n[0]+=o.x;p.n[2]+=o.z;
+            int out=easy_(ms-from,SETTLES);if(out<1024){int x=p.n[0];int z=p.n[2];int was=self.first.up;int up=p.up;p=stance_between(self.first,p,out,1024);p.up=was+(up-was)*out/1024;p.n[0]=x;p.n[2]=z;}return p;}}return self.first;}
     Lead bat_at(int ms){return still_held(self.b,self.at(ms),self.bat);}
 }
-// Reaching down, the hips still rise and fall with the stride: so the bat is tipped a little more or less at each step of it, to keep its end just off the grass.
-const int SLIDES=45;                                                                // mm
-Played down_to_the_ground_(Physique b,Stance first,Lead bat){Movement m=runs_with_bat(true);Played g=played(b,m);In_hand i=as_held(b,first,bat);
-    for(int go=0;go<4;go+=1){for(int k=0;k<m.led.len();k+=1){Stance p=g.at(b,m.led[k].at);Lead l=still_held(b,p,i);int off=along_by(l.grip,l.along,780*PER_MM).y/PER_MM-SLIDES;Lead w=m.led[k];w.along=one_long(p3(w.along.x,w.along.y-off*WHOLE/780,w.along.z));}g=played(b,m);}
-    return g;}
+const int SLIDES=45;                                                                // mm the end of the bat is off the ground
 // first: how they stand as the first run begins, and the bat in their hands then.
-export Runner_ runner(Physique b,Stance first,Lead bat,List<Trip_> legs,int lane){Played g=played(b,runs_with_bat(false));Played low=down_to_the_ground_(b,first,bat);P3 a=g.hip_at(0);P3 c=g.hip_at(640);
-    Runner_ r=new Runner_{b:b,first:first,bat:as_held(b,first,bat),high:g,low:low,legs:legs,lane:lane,stride:m_max((c.z-a.z)/PER_MM,500),x0:first.n[0],beats:new List<int>(),full:new List<int>()};if(legs.len()>0){r.paces_();}return r;}
+export Runner_ runner(Physique b,Stance first,Lead bat,List<Trip_> legs,int lane){Runner_ r=new Runner_{b:b,first:first,bat:as_held(b,first,bat),ran:none,legs:legs,lane:lane,x0:first.n[0]};if(legs.len()>0){r.paces_();}return r;}
 // Walked first, so many mm in so many ms, and then run flat out from there.
 List<int> walks_then_(List<int> d,int mm,int ms){List<int> l=new List<int>();int v=mm*1000/(ms-WALKS_BY/2);int gone=0;for(int i=0;i<d.len();i+=1){l.push(gone/1000);int t=i*STEP;int now_=v;if(t<WALKS_BY){now_=v*t/WALKS_BY;}else if(t>=ms){int k=m_min((t-ms)/STEP,d.len()-2);now_=m_max(v,(d[k+1]-d[k])*1000/STEP);}gone+=now_*STEP;}return l;}
 const int WALKS_BY=400;const int WALKS_OUT=250;                                      // ms: to get walking; and before the ball is let go that the batter at the other end begins to
