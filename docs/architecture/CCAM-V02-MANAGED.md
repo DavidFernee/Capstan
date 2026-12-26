@@ -277,7 +277,7 @@ the following, whatever the program says:
 1. **Only declared sanitisers change a label.** The instruction `relabel` exists for
    exactly the conversions in the table below, each naming a library sanitiser whose
    result the validator accepts. Every other label change is a validation error.
-2. **Sinks accept only their labels.** `print` (terminal output) accepts `log`
+2. **Sinks accept only their labels.** `print` and `println` (terminal output) accept `log`
    and `write` (a data channel) only `trusted` (G1-11); file writers accept the labels SPEC
    allows for each; `secret` is accepted by no output sink.
 3. **Secrets do not flow into non-secret values.** No instruction reads the bytes of a
@@ -299,7 +299,9 @@ the following, whatever the program says:
 source's `Tainted int` and `Tainted bool`; decision 9, I3). A labelled operand labels every result
 computed from it, a labelled number turned into text gives `tainted` text (decision 11), and decoded
 numbers keep their label everywhere (decision 19). The entry's result, `exit`'s status, an array's
-length and every bound of an input effect are plain `int`. A position computed from input selects only
+length and every bound of an input effect are plain `int`. One result is not labelled: `bytes_eq` of a
+whole `tainted` value with fixed text that the same block spells out, which is a decision the program
+names (`IMPLICIT-FLOW-V0.1.md`, R6; `CCAM-V02-VALIDATOR.md` §3c). A position computed from input selects only
 labelled values.
 
 **Choices.** A branch may test a labelled value. Where control repeats, what such a branch decides may
@@ -456,7 +458,7 @@ capability field, and cannot be converted to anything.
 
 | Kind | Operations |
 |---|---|
-| `stdout`, `stderr` | `print(bytes log)`, `write(bytes trusted)`, `flush` |
+| `stdout`, `stderr` | `print(bytes log)`, `println(bytes log)`, `write(bytes trusted)`, `flush` |
 | `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
 | `args` | `arg_count` (result `int tainted`), `arg(i, max)` (result `bytes tainted?`) |
 | `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
@@ -466,7 +468,8 @@ capability field, and cannot be converted to anything.
 The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
 `StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,
 `Environment`, `Exit` and `Random`. `print` models the language's `print`, whose computed
-parts the compiler has encoded (`log`); `write` models `stdout_write`, a data channel that
+parts the compiler has encoded (`log`), and `println` its `println`: the same bytes and then one line
+feed, in one event. `write` models `stdout_write`, a data channel that
 takes trusted text only. An argument longer than `max`, a line longer than its bound, a
 bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
 `effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input

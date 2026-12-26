@@ -111,23 +111,23 @@ question.
 | Unary `-`, checked `<<` | `sub_i` from 0; `<<` as `wrapping_shl` and the source's check that `shr_i` undoes it | Direct; lowered (2.7) |
 | `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | `and_i`, `or_i`, `xor_i`, `not_i`, `shr_i`, `ushr_i`, `wrapping_*` (G2-1) | Direct; lowered (2.7). Labels propagate as through `add_i` (decision 19) |
 | `string` | `bytes trusted`; `len`, `at`, `slice`, `+`, `==`, `<` map to `bytes_*` | Direct |
-| `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19). `char_str` lowered (2.10) |
-| `int_to_str` | `int_to_bytes` | Direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); lowered for a plain integer (2.10). A labelled one waits for step 2.14 |
-| Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log` | Lowered (2.10), but for a labelled number's hole (2.14) |
-| `Tainted int`, `Tainted bool` (I3) | `int tainted`, `bool tainted` | The types and their rules are in the validator; the lowering of labelled locals is still to come (step 2.14) |
+| `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19). `char_str` lowered (2.10, and 2.14 for a labelled one); `taint_char` waits for `ByteInt` |
+| `int_to_str` | `int_to_bytes` | Direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); lowered (2.10, and 2.14 for a labelled one) |
+| Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log` | Lowered (2.10, 2.14) |
+| `Tainted int`, `Tainted bool` (I3) | `int tainted`, `bool tainted` | Direct; lowered (2.14, first part), with the decisions of R6 in the label checker |
 | Rule R4 and I5: no fixed text to a sink, and no write outside it, where input decides, numbers included | `verification/ccam_m_choices.cap` (`label_choice`, `label_origin`) | In the validator (Q-L7, I8) |
 | Origin marks (decision 15): carried by everything computed from input | the choice analysis derives the mark; it is not part of a type | In the validator. The intrinsics (G1-7, G1-8) must keep it when they are admitted |
 | `unmark` (decision 10), allowed only in a whole pinned program | an intrinsic from a labelled to an unlabelled integer | **Blocked: step 2.14 and P15** (how CCAM represents the pinned-program exemption without making it expressible elsewhere) |
 | Digests of marked data compare-only (decision 14b); stored or published only through AES-CMAC under a deployment key (14c) | the digest's result carries the origin mark; a marked digest is accepted only by a comparison | **Blocked: step 2.14**, and on Seachest's labelled interface (decision 1 of 14 December, #1126) |
 | I8: CCAM mirrors each source rule in the same release | the label checker | The rule for steps 2.14 and 2.11: no CCAM label rule lands before, or after, its source rule |
-| `join` | Library function over `bytes_concat` | Library; lowered for `string` (2.4) |
-| `Tainted` | `bytes tainted` | Direct; sources blocked (Q-E1) |
+| `join` | Library function over `bytes_concat` | Library; lowered for `string` (2.4) and `Tainted` (2.14) |
+| `Tainted` | `bytes tainted` | Direct; lowered (2.14, first part). Its sources are the rest of 2.10 |
 | `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct; `secret_env` admitted; `Secret` being Move is not represented (P7) |
 | `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted); `LogText` lowered (2.10) |
 | `escape_*`, `validate_*` | intrinsics that compute their result (R1) | `escape_log` is in the profile, the validator and the evaluator (2.10); the others are step 2.11 |
 | `Bytes`, `ByteBuffer`, `ByteInt` (S2: binary data is not text) | `bytes` with a **binary** label (P16), or a restricted descriptor; `ByteInt` as a labelled integer | **Blocked (P16, step 2.14)**: nothing in CCAM today stops binary data from becoming text; S2's rules (no sink, no conversion but the `text_of_bytes` decoder, which gives `tainted?`) need a label or a descriptor the validator checks |
 | `Box<T>` and other generic library structs | records after monomorphisation (G1-14) | Direct |
-| `print`/`println` (the compiler encodes computed parts), `flush`, `exit` | `print` of `log` after `escape_log` (G1-11), `flush`, `exit` | Lowered (2.10) |
+| `print`/`println` (the compiler encodes computed parts), `flush`, `exit` | `print` and `println` of `log` after `escape_log` (G1-11), `flush`, `exit` | Lowered (2.10, 2.14) |
 | `stdout_write` (data channel) | `write` of `trusted` (G1-11) | Direct once the output split lands |
 | `trust()` | none | Deleted (G1-12, accepted) |
 | Structs | records; fields `get_field`/`set_field` | Direct; lowered (2.4) |
@@ -367,8 +367,8 @@ programs of two modules and of generated ones, and requires eight wrong lowering
 `tests/accept` gains almost nothing, since nearly every program there prints (2.10).
 
 Limits, each refused rather than lowered some other way, except the last two:
-- A number labelled as input (`Tainted int`, `ByteInt`) in a field, payload, element, optional or
-  constant waits for integer labels (2.14).
+- Binary data (`ByteInt`, `Bytes`) waits for P16 (2.14). (Numbers labelled as input, refused when
+  this was written, are lowered since the first part of 2.14.)
 - Names private to two modules cannot meet in one function: constants whose types are private to
   two different modules, and in a program of several modules a closure that captures a private type
   or a function type that names one, are `private_type`. So is a function that holds another
@@ -425,13 +425,33 @@ counts the steps of rising, falling and mixed keys.
 - **Constants.** Output or `exit` in a constant's initialiser is refused: it runs before `main` has a
   capability.
 - **Still to come in 2.10:** everything that reads (arguments, files, the environment), which gives
-  untrusted text and so needs step 2.14's labels.
-- **To settle in 2.14.** `println` ends with a line feed as a literal of its own. Where input chose to
-  print, the validator would refuse that literal (R4) though the source allows it. No program that
-  lowers today can meet this, as none has input.
+  untrusted text.
 - **The test programs.** With output lowered, about half of `tests/accept` and `tests/runtime` runs in
   the evaluator and does what its build does. Two end elsewhere, at the memory limit a real run is
   given (`heap_limit.cap`, `list_filled_limit_at.cap`): the evaluator counts abstract bytes.
+
+**Step 2.14, first part (26 December 2026): untrusted text, and what is computed from it.** `Tainted`,
+`Tainted int` and `Tainted bool` are lowered wherever a value may stand: locals, parameters,
+results, fields, payloads, elements, optionals, and the elements of lists and maps.
+- **Labels are the source's.** Each register has the type the source checker gave the expression. The
+  lowering never drops a label: where the source converts a plain value to a labelled one it emits an
+  instruction that does so (`add_i` with 0, `not_b` twice, `bytes_concat` with nothing), and there is
+  no lowering for the other direction. The validator's label checker works them out again.
+- **Decisions (R6).** The source gives `t == "yes"` a plain `bool` when `t` is a whole `Tainted` and the
+  other side is fixed text. The label checker refused that; it now allows it where it can see, in
+  the same block, that one side is a literal (or literals joined) and that the other is not a slice
+  of input. The lowering writes the constants of such a comparison out as literals. A comparison
+  with a `const string` parameter is refused for now (`gated`): its text is the caller's.
+- **`println` is an effect of its own** in the profile, on `stdout` and `stderr`, beside `print`. The line
+  feed was a literal before, and where input decides whether a line is printed, R4 refuses a literal
+  that the encoder would change, though the source allows that `println`.
+- **Lists of a labelled size.** `new_array` takes only a plain length (decision 19), so `new List<T>(n, v)`
+  with an `n` from input adds its elements one at a time.
+- **Checked by** seven programs written for a rule each, 40 generated ones over labelled values, and four more
+  wrong lowerings that must be told from the build (`tests/test_ccam_m_data.py`), and by vectors for
+  each rule of the label checker.
+- **Still to come in 2.14:** `ByteInt`, `Bytes` and `taint_char` (P16), `unmark` (P15) and compare-only
+  digests.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

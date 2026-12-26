@@ -156,3 +156,19 @@ string refusal(string name, List<int> args, int dst) {
     if (v.ok) { return "ok"; }
     return v.error;
 }
+
+test "v0.2-M eval: println writes its text and a line feed, as one event" {
+    Prog g = prog(names("stdout", "", "", ""), names("bytes log", "int", "", ""), "int");
+    g.p.literals.push(ccam_m_ascii("ab"));
+    g.p.literals.push(ccam_m_ascii(""));
+    emit(g, ccam_m_bytes_lit(1, 0));
+    emit(g, ccam_m_effect(0, false, 0, "println", ccam_m_ints1(1)));
+    emit(g, ccam_m_bytes_lit(1, 1));
+    emit(g, ccam_m_effect(0, false, 0, "println", ccam_m_ints1(1)));
+    emit(g, ccam_m_effect(0, false, 0, "print", ccam_m_ints1(1)));
+    emit(g, ccam_m_const_i(2, 0));
+    emit(g, ccam_m_op1("ret", 2));
+    CCAMMMachine m = run_with(g.p, cfg(), ccam_m_input());
+    assert(ccam_m_outcome(m).kind == CCAM_M_OUT_HALT && ccam_m_trace(m).len() == 3);
+    assert(same_bytes(ccam_m_trace(m)[0].bytes, "ab\n") && same_bytes(ccam_m_trace(m)[1].bytes, "\n") && ccam_m_trace(m)[2].bytes.len() == 0);
+}

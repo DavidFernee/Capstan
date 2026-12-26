@@ -77,8 +77,7 @@ MUTANTS = [
     ("a wrong message", '"string slice out of bounds"', '"string slice out of range"'),
     ("a wrong CWE", 'CCAM_LOWER_M_CWE_STR_BOUNDS = 125;', 'CCAM_LOWER_M_CWE_STR_BOUNDS = 126;'),
     ("no index checks at all",
-     '        ccam_lower_m_check_not_lt(l, i, zero, diag);\n        int n = ccam_lower_m_reg(l, "int");\n'
-     '        if (n < 0) { return -1; }\n        ccam_lower_m_emit(l, ccam_m_op2("bytes_len", n, s));\n'
+     '        ccam_lower_m_check_not_lt(l, i, zero, diag);\n        int n = ccam_lower_m_unary(l, "bytes_len", "int", s);\n'
      '        ccam_lower_m_emit_check(l, ccam_lower_m_op(l, "lt_i", "bool", i, n), diag);\n', ''),
 ]
 

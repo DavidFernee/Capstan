@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Structs, lists, maps, optionals, constants, enums, closures, bit operations and output in the CCAM
-v0.2-M lowering (migration plan steps 2.4 to 2.10).
+v0.2-M lowering (migration plan steps 2.4 to 2.10 and 2.14).
 
 As tests/test_ccam_m_strings.py, whose driver and comparison this uses: the lowering
 (verification/ccam_lowering_m.cap) is run through tools/ccam_m_eval.cap and compared with a build
@@ -39,6 +39,7 @@ WORKERS = max(2, min(4, os.cpu_count() or 2))
 GENERATED = 60
 MAPS = 16
 PRINTING = 40
+LABELLED = 40
 
 RESULT = "enum Result<T, E> { Ok(T value), Err(E error) }\n"
 # Shared by the programs below: a trace of the order things happen in, and lists to fail on.
@@ -406,6 +407,79 @@ void add(T t, int k) {
 }
 void walk(T t, List<int> out) { if (let l = t.left) { walk(l, out); } out.push(t.key); if (let r = t.right) { walk(r, out); } }
 """),
+    # Input's labels (step 2.14): untrusted text, and the numbers and truth values computed from it.
+    "labels_everywhere": """struct P { Tainted t; Tainted int n; Tainted? o; Tainted int? k; Tainted bool b; }
+enum E { A(Tainted t, Tainted int n), B }
+Tainted glue(Tainted a, string b) { return a + b + "|" + a; }
+Tainted int size(Tainted t) { return t.len() * 2 - 1; }
+void show(Tainted t) { println(escape_log(t)); }
+int main() {
+    Tainted t = taint("x\\ny"); Tainted u = taint("plain"); t += "!" + $"{size(t)}"; t += u;
+    show($"{t} {t.len()} {t == "q"} {t != u}"); show(t);
+    P p = new P{t: taint("lit"), n: 4, o: taint("some"), k: 9, b: true}; p.n += t.len(); p.t = glue(p.t, "z"); p.b = p.b && !(p.n < 3);
+    show($"{p.t} {p.n} {p.b}");
+    if (let o = p.o) { show(o); } p.o = none; if (let k = p.k) { show($"{k}"); } p.k = t.len(); if (let k = p.k) { show($"{k}"); }
+    if (t.len() > 3) { println("long"); } else { println("short"); }
+    List<Tainted> l = new List<Tainted>(); l.push(t); l.push(taint("a")); l.push(u); show(join(l, "; ")); show(join(new List<Tainted>(), "; "));
+    List<Tainted int> ns = new List<Tainted int>(3, 7); ns.push(u.len()); ns[0] = 5; ns[1] += size(t); ns[2] -= 1;
+    for (int i = 0; i < 4; i += 1) { print($"{ns[i]},"); }
+    println($"{ns[2]}|{t.len()}|{t == u}|" + int_to_str(t.len()));
+    List<Tainted bool> bs = new List<Tainted bool>(2, false); bs[1] = t.len() == 3; bs.push(true); println($"{bs[0]}{bs[1]}{bs[2]}{bs.len()}");
+    Map<Tainted> m = new Map<Tainted>(); m.set("k", t); m.set("k", taint("v")); if (let v = m.get("k")) { show(v); }
+    Map<Tainted int> mi = new Map<Tainted int>(); mi.set("a", 1); mi.set("b", t.len()); if (let v = mi.get("b")) { println($"{v}"); }
+    E e = E.A(taint("p"), 3);
+    match (e) { case A(x, n) { show($"{x}{-n}{~n}{n << 3}{n / 2}{n % 2}{wrapping_mul(n, 7)}"); } case B { } }
+    Tainted bool b = false; b = t == u || b; println($"{b == true} {b != (u.len() == 5)}");
+    return 0;
+}
+""",
+    "decisions": """const string A = "yes";
+const string AB = A + "/" + "no";
+int main() {
+    Tainted t = taint("yes");
+    bool a = t == "yes"; bool b = A != t; bool c = t + "/no" == AB; bool d = $"{t}" == "y"; bool e = "ye" + "s" == t;
+    println($"{a}{b}{c}{d}{e}");
+    int n = 0; if (t == "a" + "b") { n = 1; } if (t != AB) { n += 2; }
+    return n;
+}
+""",
+    "a_line_for_each": """int main() {
+    Tainted t = taint("abc");
+    for (int i = 0; i < 3; i += 1) { if (t.len() == 3) { println("hello"); println(""); } else { println("other"); } }
+    return 0;
+}
+""",
+    "a_labelled_size": """int main() {
+    Tainted t = taint("yes"); List<Tainted> l = new List<Tainted>(t.len(), t); l[1] = taint("no");
+    println($"{l.len()} " + escape_log(join(l, " ")));
+    List<Tainted int> e = new List<Tainted int>(t.len() - 3, 1); println($"{e.len()}");
+    List<Tainted int> n = new List<Tainted int>(t.len() - 4, 1);
+    return 0;
+}
+""",
+    "a_labelled_byte": """int main() {
+    Tainted t = taint("yes");
+    print(escape_log(char_str(t.len() + 70) + char_str(t.len() + 7)));
+    print(escape_log(char_str(0 - t.len())));
+    return 0;
+}
+""",
+    "types_named_as_labels": """struct log { int n; }
+struct tainted { int n; }
+int main() {
+    List<LogText> a = new List<LogText>(); a.push("x"); List<log> b = new List<log>(); b.push(new log{n: 1});
+    List<Tainted> c = new List<Tainted>(); c.push(taint("q")); List<tainted> d = new List<tainted>(); d.push(new tainted{n: 2});
+    println($"{a.len()}{b[0].n}{c.len()}{d[0].n}");
+    return 0;
+}
+""",
+    "a_labelled_index": """int main() {
+    Tainted t = taint("yes"); List<Tainted int> l = new List<Tainted int>(4, 6); l[t.len()] = 9;
+    println($"{l[t.len()]}{l[t.len() - 1]}");
+    println($"{l[t.len() + 1]}");
+    return 0;
+}
+""",
 }
 
 # Programs of two files: main.cap imports other.cap. The driver takes no imports, so it is given both
@@ -477,17 +551,20 @@ MUTANTS = [
     ("fixed text encoded as computed text is", "    if (e.k == N_STR) { return ccam_lower_m_fixed(l, e, CCAM_LOWER_M_LOG); }\n",
      "    if (e.k == N_STR) { return ccam_lower_m_escaped(l, ccam_lower_m_expr(l, e)); }\n"),
     ("a function's fixed text given as another parameter's", "args.push(ccam_lower_m_log(l, e.kids[i])); }", "args.push(ccam_lower_m_log(l, e.kids[e.kids.len() - 1])); }"),
-    ("println without its line feed", 'if (e.s == "println") {', 'if (e.s == "printline") {'),
+    ("println without its line feed", "ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, e.s, ccam_m_ints1(text));",
+     'ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, "print", ccam_m_ints1(text));'),
+    ("a truth value turned over when it is labelled", "    return ccam_lower_m_not(l, opposite);\n", "    return opposite;\n"),
+    ("a number changed when it is labelled", '    if (have == "int") {\n        int zero = ccam_lower_m_const_i(l, 0);', '    if (have == "int") {\n        int zero = ccam_lower_m_const_i(l, 1);'),
+    ("a decision that ignores !=", '    ccam_lower_m_emit(l, ccam_m_op3("bytes_eq", d, v[0], v[1]));\n    if (e.s == "!=") {', '    ccam_lower_m_emit(l, ccam_m_op3("bytes_eq", d, v[0], v[1]));\n    if (e.s == "") {'),
+    ("a list of a labelled size with one element too few", "    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, \"int\"), zero);", "    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, \"int\"), ccam_lower_m_const_i(l, 1));"),
     ("true and false swapped", "ccam_m_branch(b, yes, no)", "ccam_m_branch(b, no, yes)"),
     ("a status and a character of 256 let through", "ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 255), v, diag);", "ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 256), v, diag);"),
 ]
 
 # (name, program, what the driver says, after "ccam: unsupported: ").
 REFUSED = [
-    ("a map of labelled numbers", 'int main() { Map<Tainted int> m = new Map<Tainted int>(); m.set("a", 1); return 0; }\n', "unsupported_local_type"),
-    ("untrusted text in a struct", "struct P { Tainted t; }\nint main() { return 0; }\n", "unsupported_field_type"),
-    ("a labelled number in a struct", "struct P { Tainted int t; }\nint main() { return 0; }\n", "unsupported_field_type"),
-    ("a list of labelled numbers", "int main() { List<Tainted int> l = new List<Tainted int>(); l.push(1); return 0; }\n", "unsupported_local_type"),
+    ("a byte of binary data", "int main() { ByteInt b = 5; return 0; }\n", "unsupported_local_type"),
+    ("input compared with a constant parameter", 'bool is(Tainted t, const string s) { return t == s; }\nint main() { if (is(taint("a"), "a")) { return 1; } return 0; }\n', "gated: input compared with a constant parameter"),
     ("a sensitive struct", "sensitive struct P { int t; }\nint main() { return 0; }\n", "gated: sensitive structs (step 2.12)"),
 ]
 
@@ -673,6 +750,86 @@ int main() { show(%s, 0, %s); return 0; }
 """ % (fixed(), "\n    ".join(lines), fixed(), computed())
 
 
+def labelled_program(rng):
+    """A random program over untrusted text and the numbers and truth values computed from it: locals, a
+    struct's fields, a list, functions, decisions, and branches and lines printed as input decides."""
+    word = lambda: '"%s"' % "".join(rng.choice("abc 9") for _ in range(rng.randint(0, 3)))
+    plain = lambda: rng.choice(["i", str(rng.randint(-9, 9)), "7"])
+
+    def text(depth=0):
+        k = rng.randrange(9 if depth < 2 else 4)
+        if k < 4:
+            return rng.choice(["t", "u", "p.t", "l[i]"])
+        if k == 4:
+            return "taint(%s)" % word()
+        if k == 5:
+            return "(%s + %s)" % (text(depth + 1), rng.choice([word(), text(depth + 1)]))
+        if k == 6:
+            return "glue(%s, %s)" % (text(depth + 1), rng.choice([word(), "s"]))
+        if k == 7:
+            return "int_to_str(%s)" % number(depth + 1)
+        return '$"{%s}:{%s}"' % (number(depth + 1), truth(depth + 1))
+
+    def number(depth=0):
+        k = rng.randrange(8 if depth < 2 else 3)
+        if k < 3:
+            return rng.choice(["n", "p.n", "t.len()", "u.len()", "ns[i]"])
+        if k < 6:
+            a, b = number(depth + 1), rng.choice([plain(), number(depth + 1)])
+            return "(%s %s %s)" % ((a, rng.choice("+-"), b) if rng.random() < 0.5 else (b, rng.choice("+-"), a))
+        if k == 6:
+            return "(%s %% 97)" % number(depth + 1)
+        return "half(%s)" % rng.choice([number(depth + 1), plain()])
+
+    def truth(depth=0):
+        k = rng.randrange(8 if depth < 2 else 4)
+        if k < 2:
+            return rng.choice(["b", "p.b"])
+        if k == 2:
+            return "(%s %s %s)" % (number(depth + 1), rng.choice(["<", "<=", "==", "!=", ">"]), rng.choice([plain(), number(depth + 1)]))
+        if k == 3:
+            return "(%s %s %s)" % (text(depth + 1), rng.choice(["==", "!="]), rng.choice([word(), "WORD", "s", text(depth + 1)]))
+        if k == 4:
+            return "!%s" % truth(depth + 1)
+        if k == 5:
+            return "(%s %s %s)" % (truth(depth + 1), rng.choice(["==", "!="]), rng.choice(["true", "i > 1", truth(depth + 1)]))
+        return "(%s %s %s)" % (rng.choice(["i > 1", truth(depth + 1)]), rng.choice(["&&", "||"]), truth(depth + 1))
+
+    def statement(depth=0):
+        k = rng.randrange(12 if depth < 2 else 9)
+        if k < 2:
+            return "%s %s %s;" % (rng.choice(["t", "u", "p.t"]), "=", text())
+        if k < 4:
+            return "%s %s (%s) %% 1000;" % (rng.choice(["n", "p.n", "ns[i]"]), rng.choice(["=", "+=", "-="]), number())
+        if k == 4:
+            return "%s = %s;" % (rng.choice(["b", "p.b"]), truth())
+        if k == 5:
+            return "l.push(%s); ns.push(%s);" % (text(), rng.choice([plain(), number()]))
+        if k < 8:
+            return "println(%s);" % rng.choice(["escape_log(%s)" % text(), 'escape_log(join(l, %s))' % word(), '$"{%s} {%s}"' % (number(), truth())])
+        if k == 8:
+            return "p.o = %s; if (let o = p.o) { %s }" % (rng.choice(["none", number()]), "println($\"{o}\");")
+        return "if (%s) { %s } else { %s }" % (truth(), statement(depth + 1), statement(depth + 1))
+
+    return """struct P { Tainted t; Tainted int n; Tainted bool b; Tainted int? o; }
+const string WORD = "a" + "b";
+Tainted glue(Tainted a, string b) { if (a.len() > 60) { return a; } return a + b; }
+Tainted int half(Tainted int n) { return n / 2; }
+int main() {
+    Tainted t = taint(%s); Tainted u = taint(%s); Tainted int n = %d; Tainted bool b = false; string s = "ab";
+    P p = new P{t: t, n: 3, b: true, o: none};
+    List<Tainted> l = new List<Tainted>(); l.push(u); l.push(t); l.push(taint("")); l.push(t);
+    List<Tainted int> ns = new List<Tainted int>(4, 5);
+    for (int i = 0; i < 4; i += 1) {
+        if (t.len() > 200) { t = u; } if (u.len() > 200) { u = taint(""); } if (p.t.len() > 200) { p.t = u; } s = s + "c";
+        %s
+    }
+    println(escape_log(t + u) + $"{n} {p.n} {b}");
+    return s.len();
+}
+""" % (word(), word(), rng.randint(-9, 9), "\n        ".join(statement() for _ in range(rng.randint(5, 14))))
+
+
 def fail(msg):
     print("FAIL " + msg)
     sys.exit(1)
@@ -721,7 +878,13 @@ def main():
             with open(p, "w", encoding="utf-8") as f:
                 f.write(printing_program(random.Random(seed * 3000 + k)))
             printing.append(("generated printing program %d (seed %d)" % (k, seed), p))
-        generated += maps + printing
+        labelled = []
+        for k in range(LABELLED):
+            p = os.path.join(top, "label%03d.cap" % k)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(labelled_program(random.Random(seed * 4000 + k)))
+            labelled.append(("generated labelled program %d (seed %d)" % (k, seed), p))
+        generated += maps + printing + labelled
         modules = []
         for name in sorted(MODULES):
             d = os.path.join(top, "modules-" + name)
@@ -770,9 +933,9 @@ def main():
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.10): %d programs written for a rule each, %d of two modules and %d generated ones"
-              " (%d over maps, %d that print; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
-              % (len(programs), len(modules), len(generated), len(maps), len(printing), ends["exit"], ends["check"], seed))
+        print("pass  v0.2-M data (steps 2.4 to 2.10 and 2.14): %d programs written for a rule each, %d of two modules and %d generated ones"
+              " (%d over maps, %d that print, %d over input; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
+              % (len(programs), len(modules), len(generated), len(maps), len(printing), len(labelled), ends["exit"], ends["check"], seed))
 
         # 3. Negative controls.
         caught = []

@@ -5,7 +5,9 @@
 source rule was built, not as sketched here: the label is one, `tainted` (no `int binary` yet); the
 origin mark is derived by an analysis and is not written in a type; and the pc rule is the choice
 analysis of `CCAM-V02-VALIDATOR.md` §3c. Of the intrinsics (sections 3 and later) only `escape_log`
-is implemented (step 2.10).
+is implemented (step 2.10). The declared decision of §5, a whole value compared with a literal in the
+same block, gives a plain `bool` in the label checker (step 2.14); the choice analysis still judges what
+a branch on it decides, as the source does.
 It describes how CCAM will carry the approved answers R1, R2
 and G2-15 of amendment 1 (`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`, approved as decision 2 of
 14 December), together with the integer labels and the pc rule they rest on (decisions 9–11 and

@@ -907,18 +907,18 @@ bool ccam_m_validate_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
     int k = ct.cap;
     string op = ins.name;
     bool known = false;
-    if (k == CCAM_M_CAP_STDOUT) { known = op == "print" || op == "write" || op == "flush"; }
-    if (k == CCAM_M_CAP_STDERR) { known = op == "print" || op == "write" || op == "flush"; }
+    if (k == CCAM_M_CAP_STDOUT) { known = op == "print" || op == "println" || op == "write" || op == "flush"; }
+    if (k == CCAM_M_CAP_STDERR) { known = op == "print" || op == "println" || op == "write" || op == "flush"; }
     if (k == CCAM_M_CAP_STDIN) { known = op == "read_line" || op == "read_bytes"; }
     if (k == CCAM_M_CAP_ARGS) { known = op == "arg_count" || op == "arg"; }
     if (k == CCAM_M_CAP_ENV) { known = op == "env" || op == "secret_env"; }
     if (k == CCAM_M_CAP_EXIT) { known = op == "exit"; }
     if (k == CCAM_M_CAP_RANDOM) { known = op == "random_bytes"; }
     if (!known) { return ccam_m_fail(c, "unknown_effect"); }
-    if (op == "print" || op == "write") {
-        // G1-11: one ordered stream per standard output or error; `print` takes only `log` (the
-        // compiler's encoding of computed parts), `write` only `trusted` (the data channel). The
-        // label checker enforces the labels.
+    if (op == "print" || op == "println" || op == "write") {
+        // G1-11: one ordered stream per standard output or error; `print` and `println`, which ends
+        // the line after its text, take only `log` (the compiler's encoding of computed parts), and
+        // `write` only `trusted` (the data channel). The label checker enforces the labels.
         if (ins.has_dst || ins.args.len() != 1) { return ccam_m_fail(c, "effect_signature"); }
         return ccam_m_bytes_of(c, f.types[ins.args[0]]) != 0;
     }

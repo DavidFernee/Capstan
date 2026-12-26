@@ -21,6 +21,7 @@
 //
 // Open points (docs/architecture/CCAM-V02-VALIDATOR.md §4) are rejected as undecided.
 import "ccam_m.cap";
+import "ccam_m_choices.cap";
 
 export struct CCAMMLabelResult {
     bool ok;
@@ -76,7 +77,66 @@ string ccam_m_label_result_of(CCAMMRFunction f, List<int> g, int from, int to) {
     return "";
 }
 
-string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMInstr ins) {
+// ---- Decisions about whole untrusted values (R6 of IMPLICIT-FLOW-V0.1) ----
+//
+// The source gives `t == "yes"` a plain bool: the program names the text, and learns one bit about
+// the whole of t. Any other comparison of input is labelled. What makes one a decision is where its
+// operands come from, so this follows the byte strings defined since control last could join: one that
+// is fixed text (a literal, or literals joined), and one that is a slice of input (or text joined to
+// one), which is not a whole value. The branch it leads to is still one that input decides
+// (ccam_m_choices.cap).
+const int CCAM_M_LABEL_FIXED = 1;
+const int CCAM_M_LABEL_PART = 2;
+
+struct CCAMMLabelBlock {
+    List<int> origin;       // per register: 0, or one of the two above
+    List<int> block;        // per register: the block that `origin` was set in
+    List<bool> joins;       // per instruction: is it the target of another?
+    int at;                 // the block now, counted from 1
+}
+
+CCAMMLabelBlock ccam_m_label_block(CCAMMRFunction f) {
+    CCAMMLabelBlock b = new CCAMMLabelBlock{
+        origin: new List<int>(f.types.len(), 0), block: new List<int>(f.types.len(), 0),
+        joins: new List<bool>(f.instructions.len(), false), at: 1
+    };
+    for (int pc = 0; pc < f.instructions.len(); pc += 1) {
+        List<int> targets = f.instructions[pc].targets;
+        for (int k = 0; k < targets.len(); k += 1) { b.joins[targets[k]] = true; }
+    }
+    return b;
+}
+
+int ccam_m_label_origin(CCAMMLabelBlock b, int r) {
+    if (b.block[r] != b.at) { return 0; }
+    return b.origin[r];
+}
+
+// What the registers that ins defines hold after it.
+void ccam_m_label_define(CCAMMRFunction f, CCAMMInstr ins, CCAMMLabelBlock b) {
+    int o = 0;
+    if (ins.op == "bytes_lit") { o = CCAM_M_LABEL_FIXED; }
+    if (ins.op == "bytes_slice" && ccam_m_label_input(f, ins.regs[1])) { o = CCAM_M_LABEL_PART; }
+    if (ins.op == "bytes_concat") {
+        int x = ccam_m_label_origin(b, ins.regs[1]);
+        int y = ccam_m_label_origin(b, ins.regs[2]);
+        if (x == CCAM_M_LABEL_FIXED && y == CCAM_M_LABEL_FIXED) { o = CCAM_M_LABEL_FIXED; }
+        if (x == CCAM_M_LABEL_PART || y == CCAM_M_LABEL_PART) { o = CCAM_M_LABEL_PART; }
+    }
+    List<int> defs = ccam_m_ch_defines(ins);
+    for (int k = 0; k < defs.len(); k += 1) {
+        b.origin[defs[k]] = o;
+        b.block[defs[k]] = b.at;
+    }
+}
+
+// Is `bytes_eq` of the two a decision about the untrusted text in `whole`?
+bool ccam_m_label_decides(CCAMMRFunction f, CCAMMLabelBlock b, int whole, int fixed) {
+    return ccam_m_label_input(f, whole) && ccam_m_label_at(f, fixed) == CCAM_M_LABEL_TRUSTED &&
+        ccam_m_label_origin(b, whole) != CCAM_M_LABEL_PART && ccam_m_label_origin(b, fixed) == CCAM_M_LABEL_FIXED;
+}
+
+string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMInstr ins, CCAMMLabelBlock b) {
     string op = ins.op;
     List<int> g = ins.regs;
     int secret = CCAM_M_LABEL_SECRET;
@@ -91,6 +151,7 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         for (int k = 1; k < g.len(); k += 1) {
             if (ccam_m_label_at(f, g[k]) == secret) { return "label_secret_read"; }
         }
+        if (op == "bytes_eq" && (ccam_m_label_decides(f, b, g[1], g[2]) || ccam_m_label_decides(f, b, g[2], g[1]))) { return ""; }
         return ccam_m_label_result_of(f, g, 1, g.len());
     }
     if (op == "bytes_len" || op == "bytes_slice") {
@@ -151,11 +212,11 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         if (ccam_m_label_at(f, g[0]) != CCAM_M_LABEL_LOG) { return "label_result"; }
         return "";
     }
-    if (op == "effect" && (ins.name == "print" || ins.name == "write")) {
+    if (op == "effect" && (ins.name == "print" || ins.name == "println" || ins.name == "write")) {
         // G1-11: one sink per label. `print` takes only `log` (computed parts encoded by
         // escape_log), `write` (the data channel) only `trusted`; no output sink takes secret.
         int l = ccam_m_label_at(f, ins.args[0]);
-        if (ins.name == "print" && l != CCAM_M_LABEL_LOG) { return "label_sink"; }
+        if (ins.name != "write" && l != CCAM_M_LABEL_LOG) { return "label_sink"; }
         if (ins.name == "write" && l != CCAM_M_LABEL_TRUSTED) { return "label_sink"; }
         return "";
     }
@@ -180,9 +241,12 @@ export CCAMMLabelResult ccam_m_check_labels(List<CCAMMDesc> descs, List<CCAMMRFu
         }
         string e = ccam_m_label_type_error(f.return_type);
         if (e != "") { return ccam_m_label_fail(e, i, -1); }
+        CCAMMLabelBlock b = ccam_m_label_block(f);
         for (int pc = 0; pc < f.instructions.len(); pc += 1) {
-            string ie = ccam_m_label_instruction(descs, f, f.instructions[pc]);
+            if (b.joins[pc]) { b.at += 1; }
+            string ie = ccam_m_label_instruction(descs, f, f.instructions[pc], b);
             if (ie != "") { return ccam_m_label_fail(ie, i, pc); }
+            ccam_m_label_define(f, f.instructions[pc], b);
         }
     }
     return new CCAMMLabelResult{ok: true, error: "", function: -1, pc: -1};

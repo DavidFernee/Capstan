@@ -86,6 +86,10 @@ export const string CCAM_LOWER_M_MSG_STR_SLICE = "string slice out of bounds";
 export const int CCAM_LOWER_M_CWE_STR_BOUNDS = 125;
 // The type of a source `string` (trusted text) in v0.2-M.
 export const string CCAM_LOWER_M_STRING = "bytes trusted";
+// Untrusted text (`Tainted`), and what a labelled number's or truth value's type ends with
+// (`Tainted int`, `Tainted bool`).
+export const string CCAM_LOWER_M_TAINTED = "bytes tainted";
+const string CCAM_LOWER_M_INPUT = " tainted";
 // LogText: fixed text, and computed text that escape_log() has encoded.
 export const string CCAM_LOWER_M_LOG = "bytes log";
 export const string CCAM_LOWER_M_MSG_CHAR = "char_str value outside 0..255";
@@ -271,16 +275,17 @@ string ccam_lower_m_function_module(CCAMMLowerShared sh, List<Node> declarations
     return only;
 }
 
-// What a list or map type t of the program holds; none if its element has no lowering. One of a
-// labelled number has none until integer labels do (step 2.14).
+// What a list or map type t of the program holds; none if its element has no lowering.
 CCAMMLowerPart? ccam_lower_m_part(CCAMMLowerShared sh, Type t) {
     if (t.args.len() != 1) { return none; }
     Type el = t.args[0];
     string type = ccam_lower_m_type(sh, el);
-    if (type == "" || el.k == TY_OPT || carries_input(el)) { return none; }
+    if (type == "" || el.k == TY_OPT) { return none; }
     string key = type;
+    if (el.k == TY_TAINT) { key = "string:tainted"; }
+    if (is_labelled(el)) { key = ccam_lower_m_plain(type) + ":tainted"; }
     if (el.k == TY_STR) { key = "string"; }
-    if (el.k == TY_LOG) { key = "log"; }
+    if (el.k == TY_LOG) { key = "string:log"; }
     if (el.k == TY_STRUCT || el.k == TY_ENUM || el.k == TY_LIST || el.k == TY_MAP) { key = type.slice(4, type.len()); }
     return new CCAMMLowerPart{type: type, key: key, module: "", exported: true};
 }
@@ -316,7 +321,7 @@ CCAMMLowerList? ccam_lower_m_list(CCAMMLowerShared sh, Type t) {
         string name = "core.list:" + part.key;
         if (let known = sh.lists.get(name)) { return known; }
         ccam_lower_m_part_home(sh, part, t, CCAM_LOWER_M_LIST_MODULE);
-        bool scalar = part.type == "int" || part.type == "bool";
+        bool scalar = ccam_lower_m_is_scalar(part.type);
         string cell = part.type;
         if (!scalar) { cell = part.type + "?"; }
         CCAMMLowerList li = new CCAMMLowerList{
@@ -376,9 +381,12 @@ Node? ccam_lower_m_declared(CCAMMLowerShared sh, Type t) {
 
 // The v0.2-M register type of a source type, or "" where this lowering has none.
 string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
+    if (is_byteint(t)) { return ""; }
+    if (is_labelled(t)) { return ccam_lower_m_type(sh, mk_type(t.k)) + CCAM_LOWER_M_INPUT; }
     if (t.k == TY_INT) { return "int"; }
     if (t.k == TY_BOOL) { return "bool"; }
     if (t.k == TY_STR) { return CCAM_LOWER_M_STRING; }
+    if (t.k == TY_TAINT) { return CCAM_LOWER_M_TAINTED; }
     if (t.k == TY_LOG) { return CCAM_LOWER_M_LOG; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) {
         if (let d = ccam_lower_m_declared(sh, t)) { return "ref " + ccam_lower_m_desc(d.s); }
@@ -392,9 +400,8 @@ string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
         if (let mt = ccam_lower_m_map(sh, t)) { return "ref " + mt.name; }
         return "";
     }
-    // T? of any of these; the source has no T??. A labelled number's optional waits for integer
-    // labels, as its list does.
-    if (t.k == TY_OPT && t.args.len() == 1 && t.args[0].k != TY_OPT && !carries_input(t.args[0])) {
+    // T? of any of these; the source has no T??.
+    if (t.k == TY_OPT && t.args.len() == 1 && t.args[0].k != TY_OPT) {
         string inner = ccam_lower_m_type(sh, t.args[0]);
         if (inner != "") { return inner + "?"; }
     }
@@ -470,20 +477,89 @@ int ccam_lower_m_move(CCAMMLower l, int dst, int src) {
     return dst;
 }
 
-// An instruction whose one operand is a register of type `type`, written by `op` from a and b.
+// ---- Input's labels (step 2.14) ----
+
+// Is `type` that of input: untrusted text, or a number or truth value computed from it?
+bool ccam_lower_m_is_input(string type) {
+    int n = CCAM_LOWER_M_INPUT.len();
+    return type.len() > n && type.slice(type.len() - n, type.len()) == CCAM_LOWER_M_INPUT;
+}
+
+// A number's or truth value's type without the label; any other type as it is.
+string ccam_lower_m_plain(string type) {
+    if (type == "int tainted") { return "int"; }
+    if (type == "bool tainted") { return "bool"; }
+    return type;
+}
+
+bool ccam_lower_m_is_scalar(string type) { return ccam_lower_m_plain(type) == "int" || ccam_lower_m_plain(type) == "bool"; }
+
+bool ccam_lower_m_is_text(string type) { return type == CCAM_LOWER_M_STRING || type == CCAM_LOWER_M_TAINTED; }
+
+// The type of the number or truth value that an instruction computes from a and b (b may be -1): it
+// has the label if one of them does, as the source's operators give it (label_join) and the label
+// checker requires (label_scalar). Text that was encoded still holds input.
+string ccam_lower_m_result(CCAMMLower l, string type, int a, int b) {
+    if (type != "int" && type != "bool") { return type; }
+    if (ccam_lower_m_reads_input(l, a) || ccam_lower_m_reads_input(l, b)) { return type + CCAM_LOWER_M_INPUT; }
+    return type;
+}
+
+bool ccam_lower_m_reads_input(CCAMMLower l, int r) {
+    if (r < 0) { return false; }
+    string t = l.types[r];
+    return ccam_lower_m_is_input(t) || (t.len() > 6 && t.slice(0, 6) == "bytes " && t != CCAM_LOWER_M_STRING);
+}
+
+// The value in v where one of type `want` is expected: a plain number or truth value converts to
+// input's, and trusted text does where the source says so (taint(), join()'s separator); never back.
+// A value of another type is left as it is, for the caller to refuse.
+int ccam_lower_m_as(CCAMMLower l, int v, string want) {
+    if (v < 0 || l.error != "") { return -1; }
+    string have = l.types[v];
+    if (have == want || !ccam_lower_m_is_input(want)) { return v; }
+    if (want == CCAM_LOWER_M_TAINTED && have == CCAM_LOWER_M_STRING) {
+        int empty = ccam_lower_m_own_text(l, mk_node(N_STR, 0, 0), "", 0, want);
+        return ccam_lower_m_op(l, "bytes_concat", want, v, empty);
+    }
+    if (have + CCAM_LOWER_M_INPUT != want) { return v; }
+    if (have == "int") {
+        int zero = ccam_lower_m_const_i(l, 0);
+        int d = ccam_lower_m_reg(l, want);
+        ccam_lower_m_emit(l, ccam_m_op3("add_i", d, v, zero));
+        return d;
+    }
+    int opposite = ccam_lower_m_reg(l, want);
+    ccam_lower_m_emit(l, ccam_m_op2("not_b", opposite, v));
+    return ccam_lower_m_not(l, opposite);
+}
+
+// Expression e, whose value goes on as input if the source says it does (`!t.ok && x` is labelled
+// for the sake of its other operand, a list of input has a labelled length).
+int ccam_lower_m_expr(CCAMMLower l, Node e) {
+    if (l.error != "") { return -1; }
+    if (l.depth >= CCAM_LOWER_M_MAX_DEPTH) {
+        ccam_lower_m_err(l, "expression_depth_limit_exceeded");
+        return -1;
+    }
+    l.depth += 1;
+    int r = ccam_lower_m_expr_at(l, e);
+    l.depth -= 1;
+    Type t = ty_of(e);
+    if (is_labelled(t)) { return ccam_lower_m_as(l, r, ccam_lower_m_type(l.shared, t)); }
+    return r;
+}
+
+// An instruction whose one result is a register of type `type`, written by `op` from a and b.
 int ccam_lower_m_op(CCAMMLower l, string op, string type, int a, int b) {
-    int d = ccam_lower_m_reg(l, type);
+    if (l.error != "") { return -1; }
+    int d = ccam_lower_m_reg(l, ccam_lower_m_result(l, type, a, b));
     if (d < 0) { return -1; }
     ccam_lower_m_emit(l, ccam_m_op3(op, d, a, b));
     return d;
 }
 
-int ccam_lower_m_not(CCAMMLower l, int a) {
-    int d = ccam_lower_m_reg(l, "bool");
-    if (d < 0) { return -1; }
-    ccam_lower_m_emit(l, ccam_m_op2("not_b", d, a));
-    return d;
-}
+int ccam_lower_m_not(CCAMMLower l, int a) { return ccam_lower_m_unary(l, "not_b", "bool", a); }
 
 void ccam_lower_m_push_loop(CCAMMLower l) {
     CCAMMLowerLoop loop = new CCAMMLowerLoop{break_sites: new List<int>(), continue_sites: new List<int>()};
@@ -713,11 +789,14 @@ int ccam_lower_m_bool_text(CCAMMLower l, Node at, int b, string type) {
 int ccam_lower_m_digits(CCAMMLower l, Node e) {
     int v = ccam_lower_m_expr(l, e);
     if (v < 0) { return -1; }
-    if (l.types[v] != "int") {
+    if (ccam_lower_m_plain(l.types[v]) != "int") {
         ccam_lower_m_err(l, "operand_type_mismatch");
         return -1;
     }
-    return ccam_lower_m_unary(l, "int_to_bytes", CCAM_LOWER_M_STRING, v);
+    // The digits of input's number are input's (decision 11).
+    string type = CCAM_LOWER_M_STRING;
+    if (ccam_lower_m_is_input(l.types[v])) { type = CCAM_LOWER_M_TAINTED; }
+    return ccam_lower_m_unary(l, "int_to_bytes", type, v);
 }
 
 int ccam_lower_m_escaped(CCAMMLower l, int s) {
@@ -760,8 +839,10 @@ int ccam_lower_m_log_at(CCAMMLower l, Node e) {
             return ccam_lower_m_log(l, of);
         }
         if (e.s == "escape_log") { return ccam_lower_m_escaped(l, ccam_lower_m_expr(l, of)); }
-        if (e.s == "to_text" && from.k == TY_BOOL && !carries_input(from)) {
-            return ccam_lower_m_bool_text(l, e, ccam_lower_m_expr(l, of), CCAM_LOWER_M_LOG);
+        if (e.s == "to_text" && from.k == TY_BOOL) {
+            int b = ccam_lower_m_expr(l, of);
+            if (is_labelled(from)) { return ccam_lower_m_escaped(l, ccam_lower_m_bool_text(l, e, b, CCAM_LOWER_M_TAINTED)); }
+            return ccam_lower_m_bool_text(l, e, b, CCAM_LOWER_M_LOG);
         }
         if (e.s == "to_text" || e.s == "int_to_str") { return ccam_lower_m_escaped(l, ccam_lower_m_digits(l, of)); }
     }
@@ -785,11 +866,7 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     if (n == 1 && (e.s == "print" || e.s == "println")) {
         int text = ccam_lower_m_log(l, e.kids[0]);
         if (text < 0) { return -1; }
-        ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, "print", ccam_m_ints1(text));
-        if (e.s == "println") {
-            int end = ccam_lower_m_own_text(l, e, "\\012", 1, CCAM_LOWER_M_LOG);
-            ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, "print", ccam_m_ints1(end));
-        }
+        ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, e.s, ccam_m_ints1(text));
         return 0;
     }
     if (n == 0 && e.s == "flush") {
@@ -799,15 +876,24 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     if (n == 1 && (e.s == "to_text" || e.s == "int_to_str")) {
         Type from = ty_of(e.kids[0]);
         if (e.s == "to_text" && from.k == TY_STR) { return ccam_lower_m_expr(l, e.kids[0]); }
-        if (e.s == "to_text" && from.k == TY_BOOL && !carries_input(from)) {
-            return ccam_lower_m_bool_text(l, e, ccam_lower_m_expr(l, e.kids[0]), CCAM_LOWER_M_STRING);
+        if (e.s == "to_text" && from.k == TY_TAINT) {
+            // A value of its own, also where it is a slice (R6 asks which).
+            int whole = ccam_lower_m_reg(l, CCAM_LOWER_M_TAINTED);
+            return ccam_lower_m_move(l, whole, ccam_lower_m_expr(l, e.kids[0]));
+        }
+        if (e.s == "to_text" && from.k == TY_BOOL) {
+            string type = CCAM_LOWER_M_STRING;
+            if (is_labelled(from)) { type = CCAM_LOWER_M_TAINTED; }
+            return ccam_lower_m_bool_text(l, e, ccam_lower_m_expr(l, e.kids[0]), type);
         }
         return ccam_lower_m_digits(l, e.kids[0]);
     }
+    if (n == 1 && e.s == "taint") { return ccam_lower_m_as(l, ccam_lower_m_expr(l, e.kids[0]), CCAM_LOWER_M_TAINTED); }
     if (n == 1 && (e.s == "exit" || e.s == "char_str" || e.s == "assert")) {
         int v = ccam_lower_m_expr(l, e.kids[0]);
         if (v < 0) { return -1; }
-        if ((e.s == "assert" && l.types[v] != "bool") || (e.s != "assert" && l.types[v] != "int")) {
+        if ((e.s == "assert" && ccam_lower_m_plain(l.types[v]) != "bool") || (e.s == "exit" && l.types[v] != "int") ||
+            (e.s == "char_str" && ccam_lower_m_plain(l.types[v]) != "int")) {
             ccam_lower_m_err(l, "operand_type_mismatch");
             return -1;
         }
@@ -817,7 +903,9 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
         }
         if (e.s == "char_str") {
             ccam_lower_m_check_byte(l, v, ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_CHAR, CCAM_LOWER_M_CWE_CHAR));
-            return ccam_lower_m_unary(l, "bytes_from_byte", CCAM_LOWER_M_STRING, v);
+            string type = CCAM_LOWER_M_STRING;
+            if (ccam_lower_m_is_input(l.types[v])) { type = CCAM_LOWER_M_TAINTED; }
+            return ccam_lower_m_unary(l, "bytes_from_byte", type, v);
         }
         ccam_lower_m_check_byte(l, v, ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_EXIT, CCAM_LOWER_M_CWE_EXIT));
         ccam_lower_m_do(l, CCAM_LOWER_M_CAP_EXIT, "exit", ccam_m_ints1(v));
@@ -895,15 +983,16 @@ int ccam_lower_m_call(CCAMMLower l, Node e) {
 int ccam_lower_m_short_circuit(CCAMMLower l, Node e) {
     int left = ccam_lower_m_expr(l, e.kids[0]);
     if (left < 0) { return -1; }
-    int result = ccam_lower_m_reg(l, "bool");
+    string type = ccam_lower_m_type(l.shared, ty_of(e));
+    int result = ccam_lower_m_reg(l, type);
     if (result < 0) { return -1; }
     int branch_pc = ccam_lower_m_emit(l, ccam_m_branch(left, -1, -1));
     int short_pc = l.instrs.len();
-    int constant = ccam_lower_m_const_b(l, e.s == "||");
+    int constant = ccam_lower_m_as(l, ccam_lower_m_const_b(l, e.s == "||"), type);
     ccam_lower_m_move(l, result, constant);
     int join_jump_pc = ccam_lower_m_emit(l, ccam_m_jump(-1));
     int right_pc = l.instrs.len();
-    int right = ccam_lower_m_expr(l, e.kids[1]);
+    int right = ccam_lower_m_as(l, ccam_lower_m_expr(l, e.kids[1]), type);
     if (right < 0) { return -1; }
     ccam_lower_m_move(l, result, right);
     int join_pc = l.instrs.len();
@@ -916,10 +1005,45 @@ int ccam_lower_m_short_circuit(CCAMMLower l, Node e) {
     return result;
 }
 
+// A decision (R6): a whole untrusted value compared with fixed text, whose result the source leaves
+// unlabelled. The label checker allows that where it can see the text in the same block, so the fixed
+// operand is written out there, whatever constants it is made of.
+int ccam_lower_m_decision(CCAMMLower l, Node e) {
+    List<int> v = new List<int>();
+    for (int k = 0; k < 2; k += 1) {
+        if (ty_of(e.kids[k]).k == TY_TAINT) { v.push(ccam_lower_m_expr(l, e.kids[k])); } else { v.push(ccam_lower_m_spelled(l, e.kids[k])); }
+        if (v[k] < 0) { return -1; }
+    }
+    int d = ccam_lower_m_reg(l, "bool");
+    if (d < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_op3("bytes_eq", d, v[0], v[1]));
+    if (e.s == "!=") { return ccam_lower_m_not(l, d); }
+    return d;
+}
+
+// Fixed text (a literal, a constant, a join of those) as literals. The text of a constant parameter
+// is the caller's.
+int ccam_lower_m_spelled(CCAMMLower l, Node e) {
+    if (l.error != "") { return -1; }
+    if (e.k == N_STR) { return ccam_lower_m_expr(l, e); }
+    if (e.k == N_BIN && e.s == "+") {
+        int a = ccam_lower_m_spelled(l, e.kids[0]);
+        int b = ccam_lower_m_spelled(l, e.kids[1]);
+        if (a < 0 || b < 0) { return -1; }
+        return ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_STRING, a, b);
+    }
+    if (e.k == N_VAR && e.n == 1) {
+        if (let d = l.shared.consts.get(e.s)) { return ccam_lower_m_spelled(l, d.kids[0]); }
+    }
+    ccam_lower_m_err(l, "gated: input compared with a constant parameter");
+    return -1;
+}
+
 // Both operands have already been evaluated in source order.
-int ccam_lower_m_bool_comparison(CCAMMLower l, int left, int right, bool equal) {
-    int result = ccam_lower_m_reg(l, "bool");
+int ccam_lower_m_bool_comparison(CCAMMLower l, int left, int other, bool equal) {
+    int result = ccam_lower_m_reg(l, ccam_lower_m_result(l, "bool", left, other));
     if (result < 0) { return -1; }
+    int right = ccam_lower_m_as(l, other, l.types[result]);
     int branch_pc = ccam_lower_m_emit(l, ccam_m_branch(left, -1, -1));
     int copy_pc = l.instrs.len();
     ccam_lower_m_move(l, result, right);
@@ -964,10 +1088,7 @@ int ccam_lower_m_string_method(CCAMMLower l, Node e) {
     if (m == "len" && e.kids.len() == 1 && ty_of(e).k == TY_INT) {
         int s = ccam_lower_m_expr(l, e.kids[0]);
         if (s < 0) { return -1; }
-        int d = ccam_lower_m_reg(l, "int");
-        if (d < 0) { return -1; }
-        ccam_lower_m_emit(l, ccam_m_op2("bytes_len", d, s));
-        return d;
+        return ccam_lower_m_unary(l, "bytes_len", "int", s);
     }
     if (m == "at" && e.kids.len() == 2 && ty_of(e).k == TY_INT && ty_of(e.kids[1]).k == TY_INT) {
         int s = ccam_lower_m_expr(l, e.kids[0]);
@@ -977,13 +1098,11 @@ int ccam_lower_m_string_method(CCAMMLower l, Node e) {
         // 0 <= i < len (cap_str_at: (uint64_t)i >= (uint64_t)len fails).
         int zero = ccam_lower_m_const_i(l, 0);
         ccam_lower_m_check_not_lt(l, i, zero, diag);
-        int n = ccam_lower_m_reg(l, "int");
-        if (n < 0) { return -1; }
-        ccam_lower_m_emit(l, ccam_m_op2("bytes_len", n, s));
+        int n = ccam_lower_m_unary(l, "bytes_len", "int", s);
         ccam_lower_m_emit_check(l, ccam_lower_m_op(l, "lt_i", "bool", i, n), diag);
         return ccam_lower_m_op(l, "bytes_at", "int", s, i);
     }
-    if (m == "slice" && e.kids.len() == 3 && ty_of(e).k == TY_STR && ty_of(e.kids[1]).k == TY_INT &&
+    if (m == "slice" && e.kids.len() == 3 && ty_of(e).k == ty_of(e.kids[0]).k && ty_of(e.kids[1]).k == TY_INT &&
         ty_of(e.kids[2]).k == TY_INT) {
         int s = ccam_lower_m_expr(l, e.kids[0]);
         int a = ccam_lower_m_expr(l, e.kids[1]);
@@ -994,11 +1113,9 @@ int ccam_lower_m_string_method(CCAMMLower l, Node e) {
         int zero = ccam_lower_m_const_i(l, 0);
         ccam_lower_m_check_not_lt(l, a, zero, diag);
         ccam_lower_m_check_not_lt(l, b, a, diag);
-        int n = ccam_lower_m_reg(l, "int");
-        if (n < 0) { return -1; }
-        ccam_lower_m_emit(l, ccam_m_op2("bytes_len", n, s));
+        int n = ccam_lower_m_unary(l, "bytes_len", "int", s);
         ccam_lower_m_check_not_lt(l, n, b, diag);
-        int d = ccam_lower_m_reg(l, CCAM_LOWER_M_STRING);
+        int d = ccam_lower_m_reg(l, l.types[s]);
         if (d < 0) { return -1; }
         ccam_lower_m_emit(l, ccam_m_op4("bytes_slice", d, s, a, b));
         return d;
@@ -1044,7 +1161,7 @@ int ccam_lower_m_wrapping(CCAMMLower l, Node e) {
     int a = ccam_lower_m_expr(l, e.kids[0]);
     int b = ccam_lower_m_expr(l, e.kids[1]);
     if (a < 0 || b < 0) { return -1; }
-    if (l.types[a] != "int" || l.types[b] != "int") {
+    if (ccam_lower_m_plain(l.types[a]) != "int" || ccam_lower_m_plain(l.types[b]) != "int") {
         ccam_lower_m_err(l, "operand_type_mismatch");
         return -1;
     }
@@ -1101,7 +1218,8 @@ int ccam_lower_m_get(CCAMMLower l, int obj, int field, string type) {
 
 // dst = op src, for a register dst of its own of type `type`.
 int ccam_lower_m_unary(CCAMMLower l, string op, string type, int src) {
-    int d = ccam_lower_m_reg(l, type);
+    if (l.error != "") { return -1; }
+    int d = ccam_lower_m_reg(l, ccam_lower_m_result(l, type, src, -1));
     if (d < 0) { return -1; }
     ccam_lower_m_emit(l, ccam_m_op2(op, d, src));
     return d;
@@ -1122,15 +1240,16 @@ int ccam_lower_m_coerced(CCAMMLower l, Node e, string want) {
     if (want == CCAM_LOWER_M_LOG) { return ccam_lower_m_log(l, e); }
     if (want == CCAM_LOWER_M_LOG + "?" && ty_of(e).k != TY_OPT) { return ccam_lower_m_present(l, ccam_lower_m_log(l, e)); }
     int v = ccam_lower_m_expr(l, e);
-    if (v < 0 || !ccam_lower_m_is_optional(want) || l.types[v] + "?" != want) { return v; }
-    return ccam_lower_m_present(l, v);
+    if (!ccam_lower_m_is_optional(want)) { return ccam_lower_m_as(l, v, want); }
+    if (v < 0 || ccam_lower_m_is_optional(l.types[v])) { return v; }
+    return ccam_lower_m_present(l, ccam_lower_m_as(l, v, want.slice(0, want.len() - 1)));
 }
 
 // The present optional of the value in register v.
 int ccam_lower_m_present(CCAMMLower l, int v) {
     if (v < 0) { return -1; }
     string type = l.types[v];
-    if (type == "int" || type == "bool") { return ccam_lower_m_unary(l, "box", type + "?", v); }
+    if (ccam_lower_m_is_scalar(type)) { return ccam_lower_m_unary(l, "box", type + "?", v); }
     return ccam_lower_m_unary(l, "some", type + "?", v);
 }
 
@@ -1152,7 +1271,7 @@ void ccam_lower_m_if_let(CCAMMLower l, Node st) {
     int x = ccam_lower_m_bind(l, st, inner);
     if (x < 0) { return; }
     string op = "unwrap";
-    if (inner == "int" || inner == "bool") { op = "unbox"; }
+    if (ccam_lower_m_is_scalar(inner)) { op = "unbox"; }
     ccam_lower_m_emit(l, ccam_m_op2(op, x, v));
     ccam_lower_m_stmt(l, st.kids[1]);
     ccam_lower_m_goto(l, done);
@@ -1166,9 +1285,9 @@ int ccam_lower_m_combine(CCAMMLower l, Node st, int old) {
     if (old < 0) { return -1; }
     string type = l.types[old];
     string op = "";
-    if (type == "int" && st.s == "+=") { op = "add_i"; }
-    if (type == "int" && st.s == "-=") { op = "sub_i"; }
-    if ((type == CCAM_LOWER_M_STRING || type == CCAM_LOWER_M_LOG) && st.s == "+=") { op = "bytes_concat"; }
+    if (ccam_lower_m_plain(type) == "int" && st.s == "+=") { op = "add_i"; }
+    if (ccam_lower_m_plain(type) == "int" && st.s == "-=") { op = "sub_i"; }
+    if ((ccam_lower_m_is_text(type) || type == CCAM_LOWER_M_LOG) && st.s == "+=") { op = "bytes_concat"; }
     if (op == "") {
         ccam_lower_m_err(l, "unsupported_compound_assignment");
         return -1;
@@ -1271,8 +1390,8 @@ int ccam_lower_m_from_cell(CCAMMLower l, CCAMMLowerList li, int cell) {
 
 // A cell that holds no element.
 int ccam_lower_m_blank(CCAMMLower l, CCAMMLowerList li) {
-    if (li.elem == "int") { return ccam_lower_m_const_i(l, 0); }
-    if (li.elem == "bool") { return ccam_lower_m_const_b(l, false); }
+    if (ccam_lower_m_plain(li.elem) == "int") { return ccam_lower_m_as(l, ccam_lower_m_const_i(l, 0), li.elem); }
+    if (ccam_lower_m_plain(li.elem) == "bool") { return ccam_lower_m_as(l, ccam_lower_m_const_b(l, false), li.elem); }
     return ccam_lower_m_none(l, li.cell);
 }
 
@@ -1392,10 +1511,31 @@ int ccam_lower_m_new_list(CCAMMLower l, Node e) {
         int diag = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_LIST_SIZE, CCAM_LOWER_M_CWE_SIZE);
         ccam_lower_m_check_not_lt(l, n, ccam_lower_m_const_i(l, 0), diag);
         ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, CCAM_LOWER_M_LIST_MAX), n, diag);
+        if (ccam_lower_m_is_input(l.types[n])) { return ccam_lower_m_filled(l, li, n, v); }
         int items = ccam_lower_m_new_items(l, li, n, ccam_lower_m_to_cell(l, li, v));
         return ccam_lower_m_list_record(l, li, n, items);
     }
     return -1;
+}
+
+// A list of n elements v, for an n that comes from input: an array has a length of the program's own
+// (decision 19), so the elements are added one at a time.
+int ccam_lower_m_filled(CCAMMLower l, CCAMMLowerList li, int n, int v) {
+    int zero = ccam_lower_m_const_i(l, 0);
+    int list = ccam_lower_m_list_record(l, li, zero, ccam_lower_m_new_items(l, li, zero, ccam_lower_m_blank(l, li)));
+    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, "int"), zero);
+    int head = ccam_lower_m_label(l);
+    int body = ccam_lower_m_label(l);
+    int done = ccam_lower_m_label(l);
+    ccam_lower_m_goto(l, head);
+    ccam_lower_m_place(l, head);
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, i, n), body, done));
+    ccam_lower_m_place(l, body);
+    ccam_lower_m_list_call(l, li, "push", ccam_m_ints2(list, v), "");
+    ccam_lower_m_move(l, i, ccam_lower_m_plus(l, i, ccam_lower_m_const_i(l, 1)));
+    ccam_lower_m_goto(l, head);
+    ccam_lower_m_place(l, done);
+    return list;
 }
 
 // A method of a list: the receiver, then the arguments, then the check, then the operation. The
@@ -1509,16 +1649,17 @@ int ccam_lower_m_map_call(CCAMMLower l, CCAMMLowerMap mt, string op, List<int> a
 
 // join(parts, separator) of trusted strings.
 int ccam_lower_m_join(CCAMMLower l, Node e) {
-    if (e.kids.len() != 2 || ty_of(e).k != TY_STR || ty_of(e.kids[0]).k != TY_LIST ||
-        ty_of(e.kids[0]).args[0].k != TY_STR || ty_of(e.kids[1]).k != TY_STR) {
+    Type of = ty_of(e);
+    if (e.kids.len() != 2 || (of.k != TY_STR && of.k != TY_TAINT) || ty_of(e.kids[0]).k != TY_LIST ||
+        ty_of(e.kids[0]).args[0].k != of.k || ty_of(e.kids[1]).k != TY_STR) {
         ccam_lower_m_err(l, "unsupported_or_unknown_function_call");
         return -1;
     }
     if (let li = ccam_lower_m_list_of(l, ty_of(e.kids[0]))) {
         int parts = ccam_lower_m_expr(l, e.kids[0]);
-        int separator = ccam_lower_m_expr(l, e.kids[1]);
+        int separator = ccam_lower_m_as(l, ccam_lower_m_expr(l, e.kids[1]), li.elem);
         if (parts < 0 || separator < 0) { return -1; }
-        return ccam_lower_m_list_call(l, li, "join", ccam_m_ints2(parts, separator), CCAM_LOWER_M_STRING);
+        return ccam_lower_m_list_call(l, li, "join", ccam_m_ints2(parts, separator), li.elem);
     }
     return -1;
 }
@@ -1680,23 +1821,11 @@ int ccam_lower_m_constant(CCAMMLower l, Node e, string type) {
     return -1;
 }
 
-int ccam_lower_m_expr(CCAMMLower l, Node e) {
-    if (l.error != "") { return -1; }
-    if (l.depth >= CCAM_LOWER_M_MAX_DEPTH) {
-        ccam_lower_m_err(l, "expression_depth_limit_exceeded");
-        return -1;
-    }
-    l.depth += 1;
-    int r = ccam_lower_m_expr_at(l, e);
-    l.depth -= 1;
-    return r;
-}
-
 int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     string type = ccam_lower_m_type(l.shared, ty_of(e));
     if (type == CCAM_LOWER_M_LOG && (e.k == N_BIN || (e.k == N_CALL && !l.function_indices.has(e.s)))) { return ccam_lower_m_log(l, e); }
     if (e.k == N_INT) {
-        if (e.kids.len() != 0 || type != "int") {
+        if (e.kids.len() != 0 || ccam_lower_m_plain(type) != "int") {
             ccam_lower_m_err(l, "invalid_integer_literal_ast");
             return -1;
         }
@@ -1707,7 +1836,7 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
         return ccam_lower_m_const_i(l, e.n);
     }
     if (e.k == N_BOOL) {
-        if (e.kids.len() != 0 || type != "bool" || (e.n != 0 && e.n != 1)) {
+        if (e.kids.len() != 0 || ccam_lower_m_plain(type) != "bool" || (e.n != 0 && e.n != 1)) {
             ccam_lower_m_err(l, "invalid_boolean_literal_ast");
             return -1;
         }
@@ -1735,7 +1864,7 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
         return snapshot;
     }
     if (e.k == N_NEG) {
-        if (e.kids.len() != 1 || type != "int") {
+        if (e.kids.len() != 1 || ccam_lower_m_plain(type) != "int") {
             ccam_lower_m_err(l, "invalid_integer_negation_ast");
             return -1;
         }
@@ -1747,14 +1876,14 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     if (e.k == N_BNOT) {
         int operand = ccam_lower_m_expr(l, e.kids[0]);
         if (operand < 0) { return -1; }
-        if (type != "int" || l.types[operand] != "int") {
+        if (ccam_lower_m_plain(type) != "int" || ccam_lower_m_plain(l.types[operand]) != "int") {
             ccam_lower_m_err(l, "invalid_integer_complement_ast");
             return -1;
         }
         return ccam_lower_m_unary(l, "not_i", "int", operand);
     }
     if (e.k == N_NOT) {
-        if (e.kids.len() != 1 || type != "bool") {
+        if (e.kids.len() != 1 || ccam_lower_m_plain(type) != "bool") {
             ccam_lower_m_err(l, "invalid_boolean_negation_ast");
             return -1;
         }
@@ -1783,7 +1912,7 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
     if (e.k == N_METHOD && e.kids.len() > 0 && ty_of(e.kids[0]).k == TY_LIST) { return ccam_lower_m_list_method(l, e); }
     if (e.k == N_METHOD && e.kids.len() > 0 && ty_of(e.kids[0]).k == TY_MAP) { return ccam_lower_m_map_method(l, e); }
     if (e.k == N_METHOD) {
-        if (e.kids.len() < 1 || ty_of(e.kids[0]).k != TY_STR) {
+        if (e.kids.len() < 1 || (ty_of(e.kids[0]).k != TY_STR && ty_of(e.kids[0]).k != TY_TAINT)) {
             ccam_lower_m_err(l, "unsupported_method_receiver");
             return -1;
         }
@@ -1795,17 +1924,21 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
             return -1;
         }
         if (e.s == "&&" || e.s == "||") {
-            if (type != "bool") {
+            if (ccam_lower_m_plain(type) != "bool") {
                 ccam_lower_m_err(l, "binary_result_type_mismatch");
                 return -1;
             }
             return ccam_lower_m_short_circuit(l, e);
         }
+        if ((e.s == "==" || e.s == "!=") && ty_of(e.kids[0]).k != ty_of(e.kids[1]).k && type == "bool") {
+            return ccam_lower_m_decision(l, e);
+        }
         int left = ccam_lower_m_expr(l, e.kids[0]);
         int right = ccam_lower_m_expr(l, e.kids[1]);
         if (left < 0 || right < 0) { return -1; }
-        string operand = l.types[left];
-        if (operand != l.types[right]) {
+        string operand = ccam_lower_m_plain(l.types[left]);
+        bool text = ccam_lower_m_is_text(l.types[left]) && ccam_lower_m_is_text(l.types[right]);
+        if (operand != ccam_lower_m_plain(l.types[right]) && !text) {
             ccam_lower_m_err(l, "operand_type_mismatch");
             return -1;
         }
@@ -1816,20 +1949,18 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
             if (e.s == "!=") { return ccam_lower_m_not(l, same); }
             return same;
         }
-        if (operand == CCAM_LOWER_M_STRING) {
-            if ((e.s == "==" || e.s == "!=") && type == "bool") {
+        if (text) {
+            if ((e.s == "==" || e.s == "!=") && ccam_lower_m_plain(type) == "bool") {
                 int eq = ccam_lower_m_op(l, "bytes_eq", "bool", left, right);
                 if (e.s == "!=") { return ccam_lower_m_not(l, eq); }
                 return eq;
             }
-            if (e.s == "+" && type == CCAM_LOWER_M_STRING) {
-                return ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_STRING, left, right);
-            }
+            if (e.s == "+" && ccam_lower_m_is_text(type)) { return ccam_lower_m_op(l, "bytes_concat", type, left, right); }
             ccam_lower_m_err(l, "unsupported_string_operator");
             return -1;
         }
         if ((e.s == "==" || e.s == "!=") && operand == "bool") {
-            if (type != "bool") {
+            if (ccam_lower_m_plain(type) != "bool") {
                 ccam_lower_m_err(l, "binary_result_type_mismatch");
                 return -1;
             }
@@ -1874,7 +2005,7 @@ int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
         }
         string result = "int";
         if (op == "eq_i" || op == "lt_i") { result = "bool"; }
-        if (type != result) {
+        if (ccam_lower_m_plain(type) != result) {
             ccam_lower_m_err(l, "binary_result_type_mismatch");
             return -1;
         }
@@ -2261,13 +2392,13 @@ void ccam_lower_m_join_body(CCAMMLower l, CCAMMLowerList li) {
     ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, zero, n), some, empty));
     ccam_lower_m_place(l, empty);
     // The first no bytes of the separator: no text.
-    int nothing = ccam_lower_m_reg(l, CCAM_LOWER_M_STRING);
+    int nothing = ccam_lower_m_reg(l, li.elem);
     ccam_lower_m_emit(l, ccam_m_op4("bytes_slice", nothing, 1, zero, zero));
     ccam_lower_m_emit(l, ccam_m_op1("ret", nothing));
     ccam_lower_m_place(l, some);
     List<int> args = ccam_m_ints3(0, 1, zero);
     args.push(n);
-    ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_list_call(l, li, "join_range", args, CCAM_LOWER_M_STRING)));
+    ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_list_call(l, li, "join_range", args, li.elem)));
 }
 
 // join_range(parts, separator, from, to), from < to: each half joined and then the two, so that
@@ -2286,10 +2417,10 @@ void ccam_lower_m_join_range_body(CCAMMLower l, CCAMMLowerList li) {
     before.push(half);
     List<int> after = ccam_m_ints3(0, 1, half);
     after.push(3);
-    int left = ccam_lower_m_list_call(l, li, "join_range", before, CCAM_LOWER_M_STRING);
-    int right = ccam_lower_m_list_call(l, li, "join_range", after, CCAM_LOWER_M_STRING);
-    int text = ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_STRING, left, 1);
-    ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_STRING, text, right)));
+    int left = ccam_lower_m_list_call(l, li, "join_range", before, li.elem);
+    int right = ccam_lower_m_list_call(l, li, "join_range", after, li.elem);
+    int text = ccam_lower_m_op(l, "bytes_concat", li.elem, left, 1);
+    ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_op(l, "bytes_concat", li.elem, text, right)));
 }
 
 // Adds the function of one list operation to the document; the error, or "".
@@ -2310,8 +2441,8 @@ string ccam_lower_m_list_function(CCAMMLowerShared shared, CCAMMLowerListOp made
     }
     if (op == "pop") { ret = li.elem + "?"; }
     if (op == "join" || op == "join_range") {
-        ccam_lower_m_reg(l, CCAM_LOWER_M_STRING);
-        ret = CCAM_LOWER_M_STRING;
+        ccam_lower_m_reg(l, li.elem);
+        ret = li.elem;
     }
     if (op == "join_range") {
         ccam_lower_m_reg(l, "int");
@@ -2678,7 +2809,7 @@ string ccam_lower_m_declare(CCAMMLowerShared sh, Node d) {
         r.exported = exported;
         if (d.s3 == "opaque") { r.attributes.push("opaque"); }
         for (int f = 0; f < d.kids.len(); f += 1) {
-            string type = ccam_lower_m_field_type(sh, d.kids[f]);
+            string type = ccam_lower_m_type(sh, ty_of(d.kids[f]));
             if (type == "") { return "unsupported_field_type"; }
             string owner = "";
             if (d.kids[f].s2 == "private") { owner = module; }
@@ -2695,7 +2826,7 @@ string ccam_lower_m_declare(CCAMMLowerShared sh, Node d) {
         r.attributes.push("variant");
         if (d.s3 == "opaque") { r.attributes.push("opaque"); }
         for (int f = 0; f < d.kids[v].kids.len(); f += 1) {
-            string type = ccam_lower_m_field_type(sh, d.kids[v].kids[f]);
+            string type = ccam_lower_m_type(sh, ty_of(d.kids[v].kids[f]));
             if (type == "") { return "unsupported_payload_type"; }
             ccam_m_add_field(r, type, false);
         }
@@ -2708,13 +2839,6 @@ string ccam_lower_m_declare(CCAMMLowerShared sh, Node d) {
     if (d.s3 == "opaque") { g.attributes.push("opaque"); }
     sh.program.descriptors.push(g);
     return "";
-}
-
-// The register type of a field or a payload, which has none for a labelled number until integer
-// labels are lowered (step 2.14).
-string ccam_lower_m_field_type(CCAMMLowerShared sh, Node field) {
-    if (carries_input(ty_of(field))) { return ""; }
-    return ccam_lower_m_type(sh, ty_of(field));
 }
 
 // What a struct's declaration asks for that a later step lowers, or "".
@@ -2744,7 +2868,7 @@ string ccam_lower_m_constants(CCAMMLowerShared sh, List<Node> consts, List<Node>
         Node d = consts[i];
         string module = ccam_lower_m_module_of(sh, d.file);
         if (module == "") { return "invalid_module_name"; }
-        string type = ccam_lower_m_field_type(sh, d);
+        string type = ccam_lower_m_type(sh, ty_of(d));
         if (type == "") { return "unsupported_constant_type"; }
         bool exported = d.binding_id == EXPORTED;
         string owner = "";
@@ -3180,6 +3304,27 @@ test "CCAM v0.2-M lowering: strings are bytes trusted, and their checks carry th
     assert(m.program.functions[0].return_type == CCAM_LOWER_M_STRING);
 }
 
+test "CCAM v0.2-M lowering: input's labels are the source's (step 2.14)" {
+    CCAMMLoweringResult m = ccam_lower_m_text(
+        "struct P { Tainted t; Tainted int n; Tainted bool b; }\n" +
+        "Tainted int twice(Tainted int n) { return n * 2; }\n" +
+        "int main() {\n Tainted t = taint(\"abc\"); P p = new P{t: t, n: 3, b: true}; p.n = twice(t.len());\n" +
+        " List<Tainted int> l = new List<Tainted int>(); l.push(p.n);\n bool same = t == \"abc\"; Tainted bool other = t == p.t;\n" +
+        " if (same && other) { return 1; } return 0; }\n");
+    assert(m.ok);
+    CCAMMDescriptor p = m.program.descriptors[0];
+    assert(p.name == "P" && p.fields[0].type == "bytes tainted" && p.fields[1].type == "int tainted" && p.fields[2].type == "bool tainted");
+    assert(m.program.functions[0].register_types[0] == "int tainted" && m.program.functions[0].return_type == "int tainted");
+    // The decision about the whole of t is a plain bool, the comparison of two values of input is not.
+    List<string> results = new List<string>();
+    CCAMMFunction f = m.program.functions[1];
+    for (int k = 0; k < f.instructions.len(); k += 1) {
+        if (f.instructions[k].op == "bytes_eq") { results.push(f.register_types[f.instructions[k].regs[0]]); }
+    }
+    assert(results.len() == 2 && results[0] == "bool" && results[1] == "bool tainted");
+    assert(ccam_m_validate(m.program).ok);
+}
+
 test "CCAM v0.2-M lowering: a function takes the capabilities it needs, after its own parameters, and no other" {
     CCAMMLoweringResult m = ccam_lower_m_text(
         "void say(const string head, string s) { println(head + s); }\n" +
@@ -3237,15 +3382,18 @@ test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered
     // A constant is set before main has its capabilities.
     assert(ccam_lower_m_error("int f() { println(\"x\"); return 1; } const int A = f(); int main() { return A; }") ==
         "gated: output or exit in a constant's initialiser (step 2.10)");
-    // What no step has opened yet is refused: untrusted text, a labelled number in data, a
-    // test, and a struct whose rules the validator is still to be given.
-    assert(ccam_lower_m_error("int main() { Map<Tainted int> m = new Map<Tainted int>(); m.set(\"a\", 1); return 0; }") == "unsupported_local_type");
-    assert(ccam_lower_m_error("struct P { Tainted int x; } int main() { return 0; }") == "unsupported_field_type");
-    assert(ccam_lower_m_error("enum E { A(Tainted int x) } int main() { return 0; }") == "unsupported_payload_type");
-    assert(ccam_lower_m_error("int main() { List<Tainted int> l = new List<Tainted int>(); l.push(1); return 0; }") == "unsupported_local_type");
+    // What no step has opened yet is refused: binary data, wherever it is held, a test, and a
+    // struct whose rules the validator is still to be given.
+    assert(ccam_lower_m_error("int main() { ByteInt b = 1; return 0; }") == "unsupported_local_type");
+    assert(ccam_lower_m_error("struct P { ByteInt x; } int main() { return 0; }") == "unsupported_field_type");
+    assert(ccam_lower_m_error("enum E { A(ByteInt x) } int main() { return 0; }") == "unsupported_payload_type");
+    assert(ccam_lower_m_error("int main() { List<ByteInt> l = new List<ByteInt>(); l.push(1); return 0; }") == "unsupported_local_type");
+    assert(ccam_lower_m_error("int main() { ByteInt? b = none; return 0; }") == "unsupported_local_type");
+    // The callers' fixed text cannot be seen where it is compared (R6).
+    assert(ccam_lower_m_error("bool is(Tainted t, const string s) { return t == s; } int main() { if (is(taint(\"a\"), \"a\")) { return 1; } return 0; }") ==
+        "gated: input compared with a constant parameter");
     assert(ccam_lower_m_error("int main() { return 0; } test \"t\" { assert(true); }") == "unsupported_top_level_declaration");
     assert(ccam_lower_m_error("sensitive struct P { int x; } int main() { return 0; }") == "gated: sensitive structs (step 2.12)");
-    assert(ccam_lower_m_error("int main() { Tainted t = taint(\"x\"); if (t == \"x\") { return 1; } return 0; }") == "unsupported_local_type");
     // The plain programs around them lower.
     assert(ccam_lower_m_error("int main() { string s = \"v\"; return s.len(); }") == "");
 }

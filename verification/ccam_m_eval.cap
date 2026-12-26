@@ -1189,12 +1189,13 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     if (!ccam_m_readable(m, capreg) || !ccam_m_read_all(m, ins.args)) { return false; }
     if (ccam_m_get(m, capreg).kind != CCAM_M_V_CAP) { return ccam_m_fault(m, "invalid_reference"); }
     string op = ins.name;
-    if (op == "print" || op == "write") {
+    if (op == "print" || op == "println" || op == "write") {
         // G1-11: print and write share one ordered stream per capability.
         int o = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_BYTES);
         if (o < 0) { return false; }
         List<int> b = new List<int>();
         for (int k = 0; k < m.heap[o].bytes.len(); k += 1) { b.push(m.heap[o].bytes[k]); }
+        if (op == "println") { b.push(10); }
         int kind = CCAM_M_EV_STDOUT;
         if (ccam_m_get(m, capreg).i == CCAM_M_CAP_STDERR) { kind = CCAM_M_EV_STDERR; }
         m.trace.push(new CCAMMEvent{kind: kind, bytes: b});

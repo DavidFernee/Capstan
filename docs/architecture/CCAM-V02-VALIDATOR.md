@@ -300,7 +300,7 @@ The profile's rules, with the reading taken where the text needs one:
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)
 - Effects (G1-11, G2-2a): capabilities are the language's authorities, of kinds `stdout`,
-  `stderr`, `stdin`, `args`, `env`, `exit` and `random`. On `stdout` and `stderr`, `print` takes
+  `stderr`, `stdin`, `args`, `env`, `exit` and `random`. On `stdout` and `stderr`, `print` and `println` take
   one byte string the label checker restricts to `log`, `write` one restricted to `trusted`
   (§3c), and `flush()` takes nothing; all give nothing. `exit.exit(int)` gives nothing;
   `args.arg_count()` gives `int`; `args.arg(int, int)`, `stdin.read_line(int)` and
@@ -388,13 +388,14 @@ operands', read a byte string's bytes, or hand one to a sink:
 
 | Rule | Instructions | Error |
 |---|---|---|
-| Sinks accept only their labels (§4.2) | `print`: `log`; `write`: `trusted` | `label_sink` |
+| Sinks accept only their labels (§4.2) | `print`, `println`: `log`; `write`: `trusted` | `label_sink` |
 | Secrets are not read (§4.3) | `bytes_at`, `bytes_eq`, `bytes_cmp` on `secret` | `label_secret_read` |
 | | `bytes_len`, `bytes_slice` on `secret` | `undecided:Q-S1` |
 | | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
 | Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
 | Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
 | Scalars from input (I3, decision 19) | `bytes_at`, `bytes_len`, `bytes_eq`, `bytes_cmp` of any text but `trusted`, and arithmetic, bit operations (G2-1), `eq_i`, `lt_i` and `not_b` with a labelled operand: the result is labelled. A result may always carry the label, which only loses trust | `label_scalar` |
+| Decisions (R6) | `bytes_eq` of a `tainted` value with `trusted` fixed text may give a plain `bool`. Fixed: defined in the same block by `bytes_lit`, or by `bytes_concat` of two such. The `tainted` operand may not be defined in that block by `bytes_slice` of input, or by `bytes_concat` with one: a part is not the whole value | `label_scalar` otherwise |
 | Positions (decision 19) | A labelled bound of `bytes_slice` only on `tainted`; a labelled index of `array_get`, `array_set` or `array_copy` only where the elements are labelled. An array's length is a plain `int` | `label_position` |
 | New bytes (§6, decision 11) | `bytes_from_byte` and `int_to_bytes` of a labelled integer only into `tainted`; of a plain one, into `trusted` or `tainted` | `label_result` |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
@@ -443,6 +444,11 @@ serves both input and the program's own counters. Within a function a register t
 set cannot be read (`uninitialised_register`), so a register with one definition, a constant, is not
 marked by the choice to run it. The source's rule R1 (byte access to input only in audited decoders) is
 a rule on modules and is not checked here: the byte read is `int tainted` in any module.
+
+A decision (R6) gives a plain `bool`, but its mark stays: what a branch on it decides is judged as above.
+"Whole value" is a rule about how the comparison is written, in the source and here: a slice kept in a
+variable first is compared as a value of its own in both. What makes that safe in the source is R1,
+which leaves `slice` of input to the audited decoders.
 
 ## 4. Open questions for the project owner
 

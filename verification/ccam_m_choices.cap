@@ -676,13 +676,13 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
     if (op == "effect") {
         int by = 0;
         for (int a = 0; a < ins.args.len(); a += 1) { by = by | ccam_m_ch_value(s, fi, pc, ins.args[a]); }
-        if (ins.name == "print" || ins.name == "write") {
+        if (ins.name == "print" || ins.name == "println" || ins.name == "write") {
             ccam_m_ch_text(s, report, fi, pc, ins.args[0], by);
             ccam_m_ch_picked(s, report, fi, pc, f.types[ins.args[0]], by);
             if (ins.name == "write" && (by & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
         }
         // Any other effect looks at the world outside, where the program may have left itself a note.
-        if (ins.name != "print" && ins.name != "write" && ins.name != "flush" && ins.name != "random_bytes") { by = CCAM_M_CH_IN; }
+        if (ins.name != "print" && ins.name != "println" && ins.name != "write" && ins.name != "flush" && ins.name != "random_bytes") { by = CCAM_M_CH_IN; }
         if (ins.has_dst) { ccam_m_ch_set(s, fi, pc, g[0], by & CCAM_M_CH_IN); }
         return;
     }
@@ -836,7 +836,7 @@ bool ccam_m_ch_fresh(CCAMMChoices s, int fi, int pc, int r) {
 // The whole program.
 
 // The registers an instruction defines.
-List<int> ccam_m_ch_defines(CCAMMInstr ins) {
+export List<int> ccam_m_ch_defines(CCAMMInstr ins) {
     List<int> out = new List<int>();
     string op = ins.op;
     if (op == "match_tag") { for (int k = 0; k < ins.args.len(); k += 1) { out.push(ins.args[k]); } return out; }

@@ -57,6 +57,59 @@ CCAMMInstr out(int r) { return ccam_m_effect(0, false, 0, "write", ccam_m_ints1(
 
 CCAMMInstr prt(int r) { return ccam_m_effect(0, false, 0, "print", ccam_m_ints1(r)); }
 
+CCAMMInstr line(int r) { return ccam_m_effect(0, false, 0, "println", ccam_m_ints1(r)); }
+
+test "v0.2-M labels: println takes what print takes" {
+    assert(label_verdict(line(L)) == "ok");
+    assert(label_verdict(line(T)) == "label_sink");
+    assert(label_verdict(line(U)) == "label_sink");
+    assert(label_verdict(line(S)) == "label_sink");
+    assert(label_verdict(line(H)) == "label_sink");
+}
+
+string body_verdict(List<CCAMMInstr> body) {
+    CCAMMValidation v = ccam_m_validate(labelled(body).p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+// The first instruction, then the others.
+List<CCAMMInstr> then(CCAMMInstr first, List<CCAMMInstr> rest) {
+    List<CCAMMInstr> l = one(first);
+    for (int i = 0; i < rest.len(); i += 1) { l.push(rest[i]); }
+    return l;
+}
+
+test "v0.2-M labels: a whole untrusted value compared with fixed text is a decision (R6)" {
+    CCAMMInstr text = ccam_m_bytes_lit(T, 0);
+    CCAMMInstr eq = ccam_m_op3("bytes_eq", B, U, T);
+    assert(body_verdict(then(text, one(eq))) == "ok");
+    assert(body_verdict(then(text, one(ccam_m_op3("bytes_eq", B, T, U)))) == "ok");
+    // Literals joined are fixed text.
+    assert(body_verdict(then(text, then(cat(T, T, T), one(eq)))) == "ok");
+    // Text that is not seen to be fixed: a register's, a number's, one written over the literal.
+    assert(body_verdict(one(eq)) == "label_scalar");
+    assert(body_verdict(then(ccam_m_op2("int_to_bytes", T, I), one(eq))) == "label_scalar");
+    assert(body_verdict(then(text, then(ccam_m_op2("int_to_bytes", T, I), one(eq)))) == "label_scalar");
+    // The label of the fixed text matters as well: input that a literal holds decides nothing.
+    assert(body_verdict(then(ccam_m_bytes_lit(U, 0), one(ccam_m_op3("bytes_eq", B, U, U)))) == "label_scalar");
+    assert(body_verdict(then(text, one(ccam_m_op3("bytes_eq", B, L, T)))) == "label_scalar");
+    // Another block may have come another way: the comparison is the target of a jump.
+    assert(body_verdict(then(text, then(ccam_m_jump(2), one(eq)))) == "label_scalar");
+    // A part of the value is not the whole of it, alone or joined to other text.
+    CCAMMInstr part = ccam_m_op4("bytes_slice", U, U, I, I);
+    assert(body_verdict(then(text, then(part, one(eq)))) == "label_scalar");
+    assert(body_verdict(then(text, then(part, then(cat(U, T, U), one(eq))))) == "label_scalar");
+    assert(body_verdict(then(text, then(part, then(cat(U, U, T), one(eq))))) == "label_scalar");
+    assert(body_verdict(then(text, then(cat(U, U, T), one(eq)))) == "ok");
+    // A slice of the program's own text is no part of input.
+    assert(body_verdict(then(ccam_m_op4("bytes_slice", T, T, I, I), then(cat(U, U, T), then(text, one(eq))))) == "ok");
+    // Only equality decides, and the labelled result is always right.
+    assert(body_verdict(then(text, one(ccam_m_op3("bytes_cmp", I, U, T)))) == "label_scalar");
+    assert(body_verdict(then(text, one(ccam_m_op3("bytes_eq", TB, U, T)))) == "ok");
+    assert(body_verdict(then(ccam_m_bytes_lit(T, 0), one(ccam_m_op3("bytes_eq", B, S, T)))) == "label_secret_read");
+}
+
 test "v0.2-M labels: sinks accept only their labels (G1-11: one sink per label)" {
     // write, the data channel, takes only trusted text; print only log text (amendment 1,
     // G1-11, which replaces §4's "terminal output accepts trusted and log").
