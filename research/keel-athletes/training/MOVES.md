@@ -50,6 +50,23 @@ the ground; now it waits its turn. Thirty metres in 4.2 s asks for a best speed 
 
 Next, in this order: the walk and the run made by muscles pulling (`lib/brawn.cap`); getting up from the back and the side; handball; then the swings of bat, racket, stick and club.
 
+## What nobody can do
+
+`lib/possible.cap` watches anybody, moment by moment, in any sport, and says what could not have happened: a joint past where it stops, a
+joint or a body turning faster than anybody's, somebody faster than they can run or stopping harder than the ground lets them, hanging in the
+air, feet under the ground or sliding while they stand on them, and a part of a body inside itself, somebody else or a thing. A match gives it
+every player and everything they could hit, and reads the list. `looked_over` does the same for one movement.
+
+`lib/doable.cap` goes one better: it takes how a game asks somebody to stand, moment by moment, and gives back the nearest thing a body can
+do. Joints stop where they stop, arms and legs go round the body and not through it, what is too fast is spread over the moments beside it, and
+a foot that is stood on stays where it is. The moment a ball is met is left alone. What it gives is sealed, so a game that draws only that cannot
+draw what nobody can do.
+
+Both were run over every move in this list. Walking, running any way, the jump shot and the netball shot were clean as written. The other
+sports moves had 61 faults between them as written, and 12 after `lib/doable.cap`. Most of the 12 are the baseball swing, whose hands go round
+with the bat through its owner: that has to be written better, and so do the spike, which falls too fast, and the feet that skid as the mark, the
+header and the serve leave the ground.
+
 ## Where the figures come from
 
 Found through PubMed unless it says otherwise, and read in full unless marked.
@@ -108,5 +125,12 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Women's average for it, 18.0 to 21.7 s | [norms after Getchell 1979](https://topendsports.com/testing/tests/illinois.htm), a testing site |
 | Standing up from face down as fast as they can: about 2 s to be upright and steady, women and men alike | [Sanchez 2023](https://doi.org/10.5937/nabepo28-47624) (not read in full), found on the web |
 | Best speed backwards 0.7 of forwards; 7 percent of a footballer's purposeful movement backwards and 8 sideways | Weyand and others, as [a review](https://core.ac.uk/download/161882308.pdf) reports it, and [Bloomfield 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC3778701) (neither read by this thread; from the soccer library's notes) |
+| How far each joint goes | round figures for grown people after the American Academy of Orthopaedic Surgeons, with room added by this thread |
+| Knee opening at up to 1874 degrees a second, thigh forward at up to 745, ankle at 860, in kicks | [Kellis and Katis 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC3786235), a review of nine studies |
+| The best serves: chest turning at 870 degrees a second, hips 440, elbow opening 1510, wrist 1950, shoulder turning 2420 in men and 1370 in women | [Fleisig 2003](https://research-repository.uwa.edu.au/en/publications/kinematics-used-by-word-class-tennis-players-to-produce-high-velo/), 20 players at an Olympics (not read in full) |
+| A two-handed pass from the chest: shoulder 731, elbow 1265 and wrist 1531 degrees a second, ball at 11.8 m/s | According to PubMed, [Li 2021](https://doi.org/10.3390/ijerph18020700), 11 young basketball players |
+
+The most a joint may turn in `lib/possible.cap` is over all of these. A pitcher's shoulder turns several times faster than a server's; 8500 is this
+thread's own ceiling for it, not a figure read in a paper, and so are the limits for the head, for bending aside and for stopping (11 m/s2).
 
 **Not measured, and by eye:** how far a runner's elbows bend and arms swing; how much the chest turns against the hips when sprinting; the thigh and knee at speeds between the ones above; how the toes point in the air.

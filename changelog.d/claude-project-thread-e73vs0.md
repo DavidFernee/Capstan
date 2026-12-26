@@ -21,3 +21,7 @@
   takes 16 seconds over the Illinois run, as measured players do.
   A trained footballer is now drawn with the muscle and fat they carry: a list of women matches a tape put round 173 professionals
   at waist, hips, arm, thigh and calf, where they had been drawn with under half that muscle.
+  Any sport can now be watched for what no body can do (`lib/possible.cap`): joints past where they stop, speeds nobody has, hanging in the
+  air, feet that slide, and people passing through themselves, each other or things.
+  And a game can ask for the nearest thing a body can do (`lib/doable.cap`): limbs go round the body and not through it, joints stop where they
+  stop, and a foot that is stood on stays where it is. What comes back is sealed, so a game that draws only that cannot draw the impossible.
