@@ -1,0 +1,65 @@
+// Keel library: render/opening. Doors, lids, canopies, ramps and bonnets: parts that swing or slide, and the holes they leave.
+//
+//   Soup door=freed(skin,Cut{x0:2680,x1:4440,y0:660,y1:2060,hand:-1,from:600},40,0x3A3D38);     cut a door out of any skin, edges closed
+//   Flap f=swings(door,hinge,1,800);   Flap g=flap_slides(door,p3(1750,0,-60));                      on a hinge, or along a rail
+//   eye.spins.push(f.hung(scene_of_it,footing,amount));   parts.push(f.struts(amount));          drawn so far open
+//
+// A part is kept as drawn shut. It moves by its frame and not by its corners, so its paint, dirt and pattern go with it.
+export struct Cut { int x0;int x1;int y0;int y1;int hand;int from; }              // mm; the side it is on, and how far out from the middle it begins
+// Where something drawn in its own measure stands in the world: moved back by half, tilted a little about mid, and lifted. Slopes in 4096ths, lift in 256ths of a mm.
+export struct Footing { int half;int mid;int lift;int nose;int lean;
+    P3 placed(P3 a){int x=a.x-self.mid;return p3(a.x-self.half,a.y+(self.lift+(self.nose*x+self.lean*a.z)/4096)/256,a.z);}
+}
+export struct Flap { Soup s;P3 hinge;int axis;int most;P3 run;List<P3> stays;           // axis 1 swings about an upright line, 2 about one across, 3 about one fore and aft, nought slides along run; most: 1/4096 of a turn, or 1024 for the whole run; 4 is a van's side door, which comes out before it slides
+    // stays: pairs of places, the first on the body, the second on the part, with a gas strut between
+    P3 swung(P3 p,int by){if(self.axis==4){return p_add(p,self.run.x*m_max(by-CLEAR_OF,0)/(1024-CLEAR_OF),0,self.run.z*m_sin(m_min(by,CLEAR_OF)*1024/CLEAR_OF)/16384);}if(self.axis==0){return p_add(p,self.run.x*by/1024,self.run.y*by/1024,self.run.z*by/1024);}int c=m_cos(by&4095);int d=m_sin(by&4095);int x=p.x-self.hinge.x;int y=p.y-self.hinge.y;int z=p.z-self.hinge.z;
+        if(self.axis==1){return p3(self.hinge.x+(x*c+z*d)/16384,p.y,self.hinge.z+(z*c-x*d)/16384);}if(self.axis==2){return p3(self.hinge.x+(x*c-y*d)/16384,self.hinge.y+(x*d+y*c)/16384,p.z);}return p3(p.x,self.hinge.y+(y*c-z*d)/16384,self.hinge.z+(y*d+z*c)/16384);}
+    // Its own triangles measured from the hinge, with the hinge's line upright as a Spin wants it, for scene().
+    List<Soup> own(){Soup o=soup();List<int> t=self.s.t;o.next=self.s.next;o.bad=self.s.bad;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){o.t.push(t[k+c]);}for(int j=0;j<3;j+=1){int q=k+3+j*5;int x=t[q]-self.hinge.x;int y=t[q+1]-self.hinge.y;int z=t[q+2]-self.hinge.z;if(self.axis==2){o.t.push(x);o.t.push(z);o.t.push(-y);}else if(self.axis==3){o.t.push(z);o.t.push(x);o.t.push(y);}else{o.t.push(x);o.t.push(y);o.t.push(z);}o.t.push(t[q+3]);o.t.push(t[q+4]);}}List<Soup> l=new List<Soup>();l.push(o);return l;}
+    // Set in the world, so far open. s is scene(own()).
+    Spin hung(Scene s,Footing f,int by){P3 at_=self.hinge;int turn=0;if(self.axis==0||self.axis==4){at_=self.swung(at_,by);}else{turn=(by&4095)*16;}P3 up=p3(0,16384,0);P3 ahead=p3(16384,0,0);if(self.axis==2){up=p3(0,0,16384);}if(self.axis==3){up=p3(16384,0,0);ahead=p3(0,0,16384);}
+        Spin p=spin(s,f.placed(at_),up,ahead,0,turn);p.shut=f.placed(self.hinge);p.keeps=true;return p;}
+    // The same part a moment later: only where it is changes, and its tree of triangles is kept.
+    void moved(Spin p,Footing f,int by){P3 at_=self.hinge;int turn=0;if(self.axis==0||self.axis==4){at_=self.swung(at_,by);}else{turn=(by&4095)*16;}P3 h=f.placed(at_);p.hub=h;p.x0=h.x;p.y0=h.y;p.phase=turn;}
+    Soup struts(int by){Soup o=soup();for(int k=0;k+1<self.stays.len();k+=2){P3 a=self.stays[k];P3 b=self.swung(self.stays[k+1],by);P3 u=p_unit(p_sub(b,a));P3 m=p_add(a,u.x*330/16384,u.y*330/16384,u.z*330/16384);tube(o,CLOTH,0x151614,a,m,13,13,10,true);tube(o,METAL,0xC8CACC,m,b,6,6,8,true);}return o;}
+}
+const int CLEAR_OF=150;                              // of 1024: how much of the way a sliding door comes straight out of its hole
+export Flap flap_runs(Soup s,P3 run){return new Flap{s:s,hinge:p3(0,0,0),axis:4,most:1024,run:run,stays:new List<P3>()};}
+export Flap swings(Soup s,P3 hinge,int axis,int most){return new Flap{s:s,hinge:hinge,axis:axis,most:most,run:p3(0,0,0),stays:new List<P3>()};}
+export Flap flap_slides(Soup s,P3 run){return new Flap{s:s,hinge:p3(0,0,0),axis:0,most:1024,run:run,stays:new List<P3>()};}
+export void stood(Soup s,Footing f){List<int> t=s.t;for(int k=0;k<t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;P3 p=f.placed(p3(t[o],t[o+1],t[o+2]));t[o]=p.x;t[o+1]=p.y;t[o+2]=p.z;}}}
+struct Corner { P3 p;int u;int v; }
+Corner corner_between(Corner a,Corner b,int n,int d){return new Corner{p:p_mix(a.p,b.p,n,d),u:a.u+(b.u-a.u)*n/d,v:a.v+(b.v-a.v)*n/d};}
+int how_far_(Corner c,Cut k,int side){if(side==0){return c.p.x-k.x0;}if(side==1){return k.x1-c.p.x;}if(side==2){return c.p.y-k.y0;}return k.y1-c.p.y;}
+// The part of a flat shape on the near or far side of one edge of the cut.
+List<Corner> half_(List<Corner> l,Cut k,int side,bool near){List<Corner> r=new List<Corner>();for(int i=0;i<l.len();i+=1){Corner a=l[i];Corner b=l[(i+1)%l.len()];int da=how_far_(a,k,side);int db=how_far_(b,k,side);if(!near){da=-da;db=-db;}if(da>=0){r.push(a);}if((da>0&&db<0)||(da<0&&db>0)){Corner m=corner_between(a,b,m_abs(da),m_abs(da)+m_abs(db));if(side<2){int x=k.x0;if(side==1){x=k.x1;}m.p.x=x;}else{int y=k.y0;if(side==3){y=k.y1;}m.p.y=y;}r.push(m);}}return r;}
+void fan_out_(Soup s,int g,int mat,int rgb,List<Corner> l){for(int i=1;i+1<l.len();i+=1){P3 n=p_cross(p_sub(l[i].p,l[0].p),p_sub(l[i+1].p,l[0].p));if(n.x==0&&n.y==0&&n.z==0){continue;}tri(s,g,mat,rgb,l[0].p,l[0].u,l[0].v,l[i].p,l[i].u,l[i].v,l[i+1].p,l[i+1].u,l[i+1].v);}}
+// Cut a piece out of a skin. What is left stays in s, its edge turned in; what comes back is a panel thick mm through, lined in plain paint, its edges closed.
+// Triangles that the cut crosses are divided along it exactly, and carry their paint with them.
+export Soup freed(Soup s,Cut k,int thick,int lining){Soup out_=soup();List<int> old=s.t;s.t=new List<int>();out_.next=s.next;int g2=s.next+1;out_.next=g2;int in_=-thick*k.hand;
+    for(int i=0;i<old.len();i+=18){List<Corner> l=new List<Corner>();bool side_=true;for(int j=0;j<3;j+=1){int o=i+3+j*5;l.push(new Corner{p:p3(old[o],old[o+1],old[o+2]),u:old[o+3],v:old[o+4]});if(old[o+2]*k.hand<k.from){side_=false;}}
+        int g=old[i];int mat=old[i+1];int rgb=old[i+2];bool off=!side_;for(int e=0;e<4&&!off;e+=1){if(how_far_(l[0],k,e)<=0&&how_far_(l[1],k,e)<=0&&how_far_(l[2],k,e)<=0){off=true;}}
+        if(off){for(int j=0;j<18;j+=1){s.t.push(old[i+j]);}continue;}
+        for(int e=0;e<4;e+=1){List<Corner> away=half_(l,k,e,false);if(away.len()>2){fan_out_(s,g,mat,rgb,away);}l=half_(l,k,e,true);if(l.len()<3){break;}}
+        if(l.len()<3){continue;}fan_out_(out_,g,mat,rgb,l);List<Corner> b=new List<Corner>();for(int j=l.len()-1;j>=0;j-=1){Corner c=l[j];b.push(new Corner{p:p3(c.p.x,c.p.y,c.p.z+in_),u:0,v:0});}if(lining>=0){fan_out_(out_,g2,CLOTH,lining,b);}
+        if(lining<0){continue;}                    // glass: the pane alone, with neither back nor frame
+        for(int j=0;j<l.len();j+=1){P3 a=l[j].p;P3 c=l[(j+1)%l.len()].p;if((a.x==c.x&&(a.x==k.x0||a.x==k.x1))||(a.y==c.y&&(a.y==k.y0||a.y==k.y1))){quad(out_,0,CLOTH,lining,a,c,p_add(c,0,0,in_),p_add(a,0,0,in_),0,0,9,9);int m=7;P3 a1=a;P3 c1=c;if(a.x==c.x){if(a.x==k.x0){m=-7;}a1=p_add(a,m,0,0);c1=p_add(c,m,0,0);}else{if(a.y==k.y0){m=-7;}a1=p_add(a,0,m,0);c1=p_add(c,0,m,0);}
+            quad(s,0,CLOTH,lining,a1,c1,p_add(c1,0,0,in_*2),p_add(a1,0,0,in_*2),0,0,9,9);quad(s,0,CLOTH,0x101110,a,c,c1,a1,0,0,9,9);}}}
+    return out_;}
+// The same through a top or a belly: y0 and y1 then measure across her, and from is how high it begins (hand 1) or how low (hand -1, from its negative).
+export Soup freed_above(Soup s,Cut k,int thick,int lining){on_its_side_(s);Soup r=freed(s,k,thick,lining);on_its_side_(s);on_its_side_(r);return r;}
+void on_its_side_(Soup s){List<int> t=s.t;for(int k=0;k<t.len();k+=18){for(int j=0;j<3;j+=1){int o=k+3+j*5;int y=t[o+1];t[o+1]=t[o+2];t[o+2]=y;}}}
+// How high a skin stands at x and z, looking no higher than below: where a foot would come down.
+export int stood_on(Soup s,int x,int z,int below){int best=-1000000;List<int> t=s.t;for(int k=0;k<t.len();k+=18){P3 a=p3(t[k+3]-x,t[k+4],t[k+5]-z);P3 b=p3(t[k+8]-x,t[k+9],t[k+10]-z);P3 c=p3(t[k+13]-x,t[k+14],t[k+15]-z);int u=b.x*c.z-c.x*b.z;int v=c.x*a.z-a.x*c.z;int w=a.x*b.z-b.x*a.z;int all_=u+v+w;if(all_==0||!((u>=0&&v>=0&&w>=0)||(u<=0&&v<=0&&w<=0))){continue;}int y=(a.y*u+b.y*v+c.y*w)/all_;if(y>best&&y<=below){best=y;}}return best;}
+// A window: a hole of any number of straight sides (none of them hollow), given by its corners in the side view, x and y. What stood there is gone. The
+// edge is turned in by thick, in plain paint; nought leaves it raw. pierced_above is the same for a windscreen or a roof, by x and z.
+export void pierced(Soup s,List<P3> hole,int hand,int from,int thick,int lining){int n=hole.len();int turn=0;for(int e=0;e<n;e+=1){P3 a=hole[e];P3 b=hole[(e+1)%n];turn+=a.x*b.y-b.x*a.y;}List<int> old=s.t;s.t=new List<int>();int in_=-thick*hand;
+    for(int i=0;i<old.len();i+=18){List<Corner> l=new List<Corner>();bool off=false;for(int j=0;j<3;j+=1){int o=i+3+j*5;l.push(new Corner{p:p3(old[o],old[o+1],old[o+2]),u:old[o+3],v:old[o+4]});if(old[o+2]*hand<from){off=true;}}
+        for(int e=0;e<n&&!off;e+=1){if(past_(l[0].p,hole,e,turn)<=0&&past_(l[1].p,hole,e,turn)<=0&&past_(l[2].p,hole,e,turn)<=0){off=true;}}
+        if(off){for(int j=0;j<18;j+=1){s.t.push(old[i+j]);}continue;}
+        for(int e=0;e<n;e+=1){List<Corner> away=one_side_(l,hole,e,turn,false);if(away.len()>2){fan_out_(s,old[i],old[i+1],old[i+2],away);}l=one_side_(l,hole,e,turn,true);if(l.len()<3){break;}}
+        if(l.len()<3||thick==0){continue;}for(int j=0;j<l.len();j+=1){P3 a=l[j].p;P3 c=l[(j+1)%l.len()].p;for(int e=0;e<n;e+=1){if(m_abs(past_(a,hole,e,turn))<=2&&m_abs(past_(c,hole,e,turn))<=2){quad(s,0,CLOTH,lining,a,c,p_add(c,0,0,in_),p_add(a,0,0,in_),0,0,9,9);break;}}}}}
+export void pierced_above(Soup s,List<P3> hole,int from,int thick,int lining){on_its_side_(s);pierced(s,hole,1,from,thick,lining);on_its_side_(s);}
+// How far inside one side of the hole a place is, mm.
+int past_(P3 p,List<P3> hole,int e,int turn){P3 a=hole[e];P3 b=hole[(e+1)%hole.len()];int dx=b.x-a.x;int dy=b.y-a.y;int d=(dx*(p.y-a.y)-dy*(p.x-a.x))/m_max(m_isqrt(dx*dx+dy*dy),1);if(turn<0){d=-d;}return d;}
+List<Corner> one_side_(List<Corner> l,List<P3> hole,int e,int turn,bool near){List<Corner> r=new List<Corner>();for(int i=0;i<l.len();i+=1){Corner a=l[i];Corner b=l[(i+1)%l.len()];int da=past_(a.p,hole,e,turn);int db=past_(b.p,hole,e,turn);if(!near){da=-da;db=-db;}if(da>=0){r.push(a);}if((da>0&&db<0)||(da<0&&db>0)){r.push(corner_between(a,b,m_abs(da),m_abs(da)+m_abs(db)));}}return r;}

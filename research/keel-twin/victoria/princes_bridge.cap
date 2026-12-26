@@ -1,0 +1,47 @@
+// Princes Bridge, Swanston Street over the Yarra, Melbourne, 1886 to 1888, by John Grainger and Jenkins. Victorian Heritage Register, places/817.
+//
+// Published: 120 m long and 30 m wide; three spans of 33 m, each on ten arched iron girders with open webs; piers, abutments and wing walls of rock-faced bluestone, with granite half
+// columns standing on the piers and a lamp standard on each; iron fretwork at the sides with coats of arms in it; brackets and a balustrade of cast iron; on the south bank a shorter span
+// of 24 ft, on ten girders, over the road beside the river; tram tracks along it.
+// SUPPOSED: how high it stands over the water and how far its arches rise, how thick piers, girders and deck are, the lattice, brackets and balusters, every colour, the banks and the stairs.
+// MISSING: what is on the coats of arms, the capitals' carving, the little skew it has, the slope of the road, the tram wires. A width of 120 ft over all, printed in 1927, was not used.
+// Axes: +z is north, to Swanston Street; +x is west, downstream. y up from a little under the water, mm.
+export const int PRINCES_LONG=120000;export const int PRINCES_WIDE=30000;export const int PRINCES_SPAN=33000;export const int PRINCES_GIRDERS=10;export const int PRINCES_LAND=7315;
+const int PB_BLUE=0x5C6166;const int PB_GRANITE=0xA39A8C;const int PB_IRON=0x5E6A64;const int PB_PALE=0x8D9890;const int PB_PIER=4000;const int PB_SPRING=2600;const int PB_RISE=3300;const int PB_RING=850;const int PB_UNDER=7300;export const int PRINCES_ROAD=8000;const int PB_PATH=8150;export const int PRINCES_QUAY=1800;const int PB_N=24;
+int pb_arch_(int k){int u=k*2-PB_N;return PB_SPRING+PB_RISE-PB_RISE*u*u/(PB_N*PB_N);}
+// One arched girder, from z0 on: a ring with flanges, and struts up to the deck. Those at the sides carry the fretwork.
+void pb_girder_(Soup s,int x,int z0,int face_){int w=110;int o=260;for(int k=0;k<PB_N;k+=1){int za=z0+PRINCES_SPAN*k/PB_N;int zb=z0+PRINCES_SPAN*(k+1)/PB_N;int a=pb_arch_(k);int b=pb_arch_(k+1);
+        for(int e=-1;e<=1;e+=2){quad(s,0,METAL,PB_IRON,p3(x+e*w,a,za),p3(x+e*w,b,zb),p3(x+e*w,b+PB_RING,zb),p3(x+e*w,a+PB_RING,za),0,0,9,9);for(int j=0;j<2;j+=1){int y=j*(PB_RING-70);quad(s,0,METAL,PB_IRON,p3(x+e*o,a+y,za),p3(x+e*o,b+y,zb),p3(x+e*o,b+y+70,zb),p3(x+e*o,a+y+70,za),0,0,9,9);}}
+        for(int j=0;j<4;j+=1){int y=nums("0 70 780 850")[j];quad(s,0,METAL,PB_IRON,p3(x-o,a+y,za),p3(x+o,a+y,za),p3(x+o,b+y,zb),p3(x-o,b+y,zb),0,0,9,9);}
+        if(PB_UNDER-a-PB_RING>250){block_of(s,METAL,PB_IRON,x-70,a+PB_RING-60,za-60,x+70,PB_UNDER,za+60);}}
+    if(face_==0){return;}
+    // The fretwork: a lattice between the ring and the deck, and a shield in a ring over each haunch.
+    int f=x+face_*170;for(int k=0;k<66;k+=1){int za=k*500;for(int e=-1;e<=1;e+=2){int y=PB_UNDER;int z=za;for(int j=0;j<16;j+=1){int zn=z+e*250;int yn=y-250;if(zn<0||zn>PRINCES_SPAN){break;}int u=zn*2-PRINCES_SPAN;int ring=PB_SPRING+PB_RISE+PB_RING-u/10*(u/10)*(PB_RISE/100)/(PRINCES_SPAN/10*(PRINCES_SPAN/10)/100);if(yn<ring-30){break;}tube(s,METAL,PB_PALE,p3(f,y,z0+z),p3(f,yn,z0+zn),26,26,4,false);y=yn;z=zn;}}}
+    for(int e=-1;e<=1;e+=2){P3 c=p3(f+face_*60,5950,z0+PRINCES_SPAN/2+e*13900);for(int i=0;i<20;i+=1){int a=i*4096/20;int b=(i+1)*4096/20;tube(s,METAL,PB_PALE,p_add(c,0,960*m_sin(a)/16384,960*m_cos(a)/16384),p_add(c,0,960*m_sin(b)/16384,960*m_cos(b)/16384),110,110,6,false);}ball(s,METAL,PB_IRON,c,70,930,930);ball(s,BRASS,0x9A7A3A,c,150,520,430);}}
+// A granite half column on the end of a pier, from its foot to the pedestal of its lamp.
+void pb_column_(Soup s,int e,int z){P3 o=p3(e*(PRINCES_WIDE/2+100),0,z);turned(s,SAWN_GRANITE,PB_GRANITE,o,nums("1950 2500 1950 2900 1750 3000 1750 3250 1560 3400 1500 6300 1620 6400 1620 6560 1520 6640 1800 7250 2050 7350 2050 8000 1700 8060 1700 8200 0 8210"),28,false);block_of(s,SAWN_GRANITE,PB_GRANITE,o.x-800,8190,z-800,o.x+800,9300,z+800);block_of(s,SAWN_GRANITE,PB_GRANITE,o.x-950,9300,z-950,o.x+950,9480,z+950);lamp_post(s,p3(o.x,9480,z));
+    for(int k=-1;k<=1;k+=2){P3 q=p3(o.x,12050,z);tube(s,METAL,0x22302B,q,p_add(q,0,250,k*620),40,34,6,true);ball(s,PAINT,0xF2EBD6,p_add(q,0,470,k*620),200,230,200);}}
+// Deck, footpaths, rails and balustrades between two places along it.
+void pb_deck_(Soup s,int z0,int z1){int h=PRINCES_WIDE/2;block_of(s,METAL,PB_IRON,-h+900,PB_UNDER,z0,h-900,PRINCES_ROAD-60,z1);block_of(s,FLOATED,0x4E4F52,-9500,PRINCES_ROAD-60,z0,9500,PRINCES_ROAD,z1);
+    for(int e=-1;e<=1;e+=2){block_of(s,SAWN_GRANITE,0x7F8184,m_min(e*9500,e*h),PRINCES_ROAD-120,z0,m_max(e*9500,e*h),PB_PATH,z1);block_of(s,METAL,PB_PALE,m_min(e*(h-900),e*h),PB_PATH-420,z0,m_max(e*(h-900),e*h),PRINCES_ROAD-118,z1);
+        Side f=side(p3(h,0,z1),p3(h,0,z0),0);if(e<0){f=side(p3(-h,0,z0),p3(-h,0,z1),0);}int n=f.long_/1100;for(int i=0;i<n;i+=1){int m=(i*2-n+1)*f.long_/(n*2);f.slab(s,METAL,PB_PALE,m-90,m+90,PB_UNDER+60,PB_PATH-418,-880,-60);f.slab(s,METAL,PB_PALE,m-90,m+90,PB_UNDER-250,PB_UNDER+62,-880,-420);}
+        balustrade(s,METAL,PB_PALE,f,-f.long_/2,f.long_-f.long_/2,PB_PATH,-190);f.slab(s,METAL,PB_PALE,-f.long_/2,f.long_-f.long_/2,PB_PATH+970,PB_PATH+1080,-330,-40);
+        for(int k=0;k<2;k+=1){int x=e*(1100+k*1435);block_of(s,METAL,0xA0A3A6,x-35,PRINCES_ROAD-5,z0,x+35,PRINCES_ROAD+6,z1);}}}
+export Made princes_bridge(){
+    Made m=new_made();Soup s=m.s;int h=PRINCES_WIDE/2;int half=PRINCES_LONG/2;int step_=PRINCES_SPAN+PB_PIER;
+    for(int k=-1;k<=1;k+=1){int z0=k*step_-PRINCES_SPAN/2;for(int i=0;i<PRINCES_GIRDERS;i+=1){int x=(i*2-PRINCES_GIRDERS+1)*(h-1100)/(PRINCES_GIRDERS-1);int f=0;if(i==0){f=-1;}if(i==PRINCES_GIRDERS-1){f=1;}pb_girder_(s,x,z0,f);}
+        for(int j=1;j<8;j+=1){int kk=j*PB_N/8;int y=pb_arch_(kk)+PB_RING/2;int z=z0+PRINCES_SPAN*j/8;block_of(s,METAL,PB_IRON,-h+1100,y-140,z-50,h-1100,y+140,z+50);}pb_deck_(s,z0-20,z0+PRINCES_SPAN+20);}
+    // Two piers in the water, rounded at their ends, and an abutment on each bank.
+    for(int e=-1;e<=1;e+=2){int z=e*step_/2;block_of(s,RUBBLE,PB_BLUE,-h-300,-400,z-PB_PIER/2,h+300,PB_UNDER,z+PB_PIER/2);for(int j=-1;j<=1;j+=2){turned(s,RUBBLE,PB_BLUE,p3(j*(h+300),0,z),nums("2450 -400 2450 900 2000 1000 2000 2520 0 2521"),28,false);pb_column_(s,j,z);}pb_deck_(s,z-PB_PIER/2,z+PB_PIER/2);
+        int a=step_*3/2-PB_PIER/2;block_of(s,RUBBLE,PB_BLUE,-h-300,-400,m_min(e*a,e*half),h+300,PB_UNDER,m_max(e*a,e*half));for(int j=-1;j<=1;j+=2){block_of(s,SAWN_GRANITE,PB_GRANITE,j*(h+300)-1950,PRINCES_QUAY-200,e*(a+2300)-1950,j*(h+300)+1950,2520,e*(a+2300)+1950);pb_column_(s,j,e*(a+2300));}pb_deck_(s,m_min(e*a,e*half),m_max(e*a,e*half));}
+    // The south bank: the road beside the river, a short span over it, then Saint Kilda Road. The north: straight on to Swanston Street, with stairs down to the water.
+    int s0=-half-PRINCES_LAND;for(int i=0;i<PRINCES_GIRDERS;i+=1){int x=(i*2-PRINCES_GIRDERS+1)*(h-1100)/(PRINCES_GIRDERS-1);block_of(s,METAL,PB_IRON,x-150,PB_UNDER-700,s0-100,x+150,PB_UNDER,-half+100);}pb_deck_(s,s0,-half);
+    int far=46000;block_of(s,RUBBLE,PB_BLUE,-h-300,-400,s0-far,h+300,PB_UNDER,s0);pb_deck_(s,s0-far,s0);block_of(s,RUBBLE,PB_BLUE,-h-300,-400,half,h+300,PB_UNDER,half+far);
+    block_of(s,FLOATED,0x4E4F52,-9500,PB_UNDER-10,half,9500,PRINCES_ROAD,half+far);for(int e=-1;e<=1;e+=2){block_of(s,SAWN_GRANITE,0x7F8184,m_min(e*9500,e*(h+300)),PB_UNDER-10,half,m_max(e*9500,e*(h+300)),PB_PATH,half+far);for(int k=0;k<2;k+=1){int x=e*(1100+k*1435);block_of(s,METAL,0xA0A3A6,x-35,PRINCES_ROAD-5,half,x+35,PRINCES_ROAD+6,half+far);}
+        Side f=side(p3(h+300,0,half+far),p3(h+300,0,half),0);if(e<0){f=side(p3(-h-300,0,half),p3(-h-300,0,half+far),0);}int l=f.long_/2;int g0=0;int g1=0;if(e>0){g0=l-9000;g1=l-3000;}else{g0=-l+3000;g1=-l+9000;}for(int k=0;k<2;k+=1){int u=-l;int v=g0;if(k==1){u=g1;v=l;}f.slab(s,ASHLAR,PB_BLUE,u,v,PB_PATH-5,PB_PATH+1000,-420,-30);f.slab(s,SAWN_GRANITE,PB_GRANITE,u,v,PB_PATH+1000,PB_PATH+1160,-500,40);}
+        side_steps(s,ASHLAR,PB_BLUE,e*(h+300),-e,half+3000,half+9000,PB_PATH);}
+    // The river, brown and still, between two walks and their grass.
+    quad(s,0,ENAMEL,0x3A3524,p3(-260000,60,-half+4000),p3(260000,60,-half+4000),p3(260000,60,half-4000),p3(-260000,60,half-4000),0,0,9,9);
+    for(int e=-1;e<=1;e+=2){for(int j=-1;j<=1;j+=2){int x0=j*(h+290);int x1=j*260000;int a=e*(step_*3/2-PB_PIER/2+600);int b=e*(half+9200);int c=e*(half+far);block_of(s,RUBBLE,PB_BLUE,m_min(x0,x1),-400,m_min(a,b),m_max(x0,x1),PRINCES_QUAY,m_max(a,b));block_of(s,PAINT,0x4E6230,m_min(x0,x1),-400,m_min(b,c),m_max(x0,x1),PRINCES_QUAY-40,m_max(b,c));}}
+    block_of(s,FLOATED,0x55555A,-h-300,-300,s0,h+300,PRINCES_QUAY,-half);
+    m.rooms.push(p3(12000,PB_PATH,half+6000));m.rooms.push(p3(12000,PB_PATH,0));m.rooms.push(p3(-12000,PB_PATH,-half-20000));return m;}

@@ -1,0 +1,142 @@
+// Keel athletes: sports. The movements themselves. Everybody here is right-handed and right-footed; `mirrored` makes a pose the other way about.
+//
+//   Movement m=sport(DROP_PUNT);        m.name, m.lasts(), m.strikes
+//
+// Written by eye and by the usual account of each skill: nobody was filmed or traced, and no recorded movement is used. The ball goes towards +Z.
+export const int RUN_CYCLE=0;export const int DROP_PUNT=1;export const int HANDBALL_=2;export const int HIGH_MARK=3;export const int JUMP_SHOT=4;export const int FAST_BOWL=5;export const int COVER_DRIVE=6;export const int INSTEP_KICK=7;export const int JUMP_HEADER=8;export const int SERVE=9;export const int FOREHAND=10;export const int NET_SHOT=11;export const int SPIN_PASS=12;export const int SPIKE=13;export const int HOCKEY_HIT=14;export const int BAT_SWING=15;export const int GOLF_DRIVE=16;export const int THROW=17;export const int SPORTS=18;
+export void legs_(Stance p,int s,int tx,int ty,int tz,int sx,int sy,int sz,int fx,int fy,int fz){p.thigh(s,tx,ty,tz);p.shin(s,sx,sy,sz);p.foot(s,fx,fy,fz);p.knee(s,fx,0,m_max(fz,20));}
+export void arm_(Stance p,int s,int ux,int uy,int uz,int fx,int fy,int fz,int curl){p.upper_arm(s,ux,uy,uz);p.forearm(s,fx,fy,fz);p.hand(s,fx,fy,fz);int in_=2*s-1;p.palm(s,in_*(m_abs(fy)+m_abs(fz))/2+in_,-in_*fx/2,0);p.fingers(s,curl,100,curl*6/10);}
+export void trunk_(Stance p,int py,int pl,int pr,int cy,int cl,int cr,int hy,int hl){p.pelvis(py,pl,pr);p.chest(cy,cl,cr);p.head(hy,hl,0);}
+export P3 v3(int x,int y,int z){return p3(x,y,z);}
+export P3 w3_(int x,int y,int z){return one_long(p3(x*1000,y*1000,z*1000));}
+// ---- running: at 3.5 m/s, worked out step by step in lib/gait.cap; run_at gives any other speed
+Stance land_right(){Stance p=running();p.pelvis(-3,8,-1);p.chest(4,10,1);p.head(0,4,0);legs_(p,RIGHT_SIDE,-2,-86,48,-2,-99,-4,-6,8,99);legs_(p,LEFT_SIDE,2,-96,-18,3,-22,-97,4,-90,-40);arm_(p,LEFT_SIDE,28,-94,14,-26,-10,96,560);arm_(p,RIGHT_SIDE,-34,-86,-36,-4,-52,85,600);return p;}
+Stance over_right(){Stance p=running();p.pelvis(-5,9,-3);p.chest(8,11,2);p.head(0,4,0);legs_(p,RIGHT_SIDE,0,-94,34,-3,-90,-42,-8,0,99);legs_(p,LEFT_SIDE,3,-88,46,4,-26,-96,4,-88,-46);arm_(p,LEFT_SIDE,30,-88,-36,-18,-46,87,560);arm_(p,RIGHT_SIDE,-26,-94,18,20,8,97,600);return p;}
+Movement running_(){return run_at(adult_of(Grown.Man,1750,72,25),3500);}
+// The arms of a right-footed kick, from 140 ms before the ball is met: the left goes out and up for balance and comes across as the foot goes through; the right is thrown back.
+void kicker_arms_(Movement w,int k){
+    Stance d=standing_pose();arm_(d,LEFT_SIDE,86,-14,38,60,34,70,240);arm_(d,RIGHT_SIDE,-18,-88,42,4,-66,72,300);w.beat(k-140,d,BOTH_FEET);
+    Stance e=standing_pose();arm_(e,LEFT_SIDE,76,-30,58,24,14,95,240);arm_(e,RIGHT_SIDE,-50,-84,-14,-36,-66,62,320);w.beat(k,e,BOTH_FEET);
+    Stance f=standing_pose();arm_(f,LEFT_SIDE,24,-34,90,-46,26,82,260);arm_(f,RIGHT_SIDE,-60,-66,-46,-60,-66,34,320);w.beat(k+140,f,BOTH_FEET);
+    Stance h=standing_pose();arm_(h,LEFT_SIDE,28,-78,54,-24,4,96,360);arm_(h,RIGHT_SIDE,-34,-88,-16,-10,-44,88,400);w.beat(k+420,h,BOTH_FEET);w.beat(k+640,h,BOTH_FEET);}
+// ---- a drop punt: a run-up of three steps, a long last one, the kick, and the steps that take up what is left. Held to what was measured on Australian footballers: training/MOVES.md
+Movement drop_punt(){Goer g=goer(adult_of(Grown.Man,1750,72,25),3000);g.step(3200,0);g.step(3400,0);g.step(3300,0);g.kicks(new Kick{s:0,on:0,at:0,to:0,stands:320,when:110,air:90,low:-20,near:265,back:27,fold:116,thigh:52,knee:60,rate:1430,point:39,high:88,out:-6,tip:8},1500,0);g.step(1100,0);g.stops(300);
+    Movement m=g.moves("a drop punt");m.strikes=g.kicked[0].at-g.begun;int k=m.strikes;
+    Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);Stance a=standing_pose();arm_(a,LEFT_SIDE,16,-90,34,-24,-12,94,420);arm_(a,RIGHT_SIDE,-16,-90,34,24,-12,94,420);w.beat(0,a,BOTH_FEET);w.beat(k-380,a,BOTH_FEET);
+    Stance c=standing_pose();arm_(c,LEFT_SIDE,40,-76,50,-6,2,96,380);arm_(c,RIGHT_SIDE,-16,-90,40,16,-42,88,420);w.beat(k-270,c,BOTH_FEET);
+    kicker_arms_(w,k);with_arms(m,w);return m;}
+Movement handball_(){Movement m=movement("a handball",BY_HAND,RIGHT_SIDE,340);Stance a=handballing();trunk_(a,-18,18,0,-6,32,0,0,16);arm_(a,RIGHT_SIDE,-24,-72,-66,-10,-94,-32,1000);m.beat(0,a,BOTH_FEET);
+    Stance b=handballing();trunk_(b,-24,18,0,-16,34,0,2,14);arm_(b,RIGHT_SIDE,-26,-40,-88,-14,-78,-60,1000);m.beat(200,b,BOTH_FEET);m.beat(340,handballing(),LEFT_SIDE);
+    Stance c=handballing();trunk_(c,0,16,0,24,28,0,4,8);arm_(c,RIGHT_SIDE,-6,-60,80,20,10,97,900);m.beat(450,c,LEFT_SIDE);m.beat(620,a,BOTH_FEET);return m;}
+Movement high_mark(){Goer g=goer(adult_of(Grown.Man,1750,72,25),4400);g.step(4900,0);g.step(5200,0);g.steps(0,5100,0,0,25);
+    int a=g.at;g.leaps(new Leap{s:0,on:0,off:0,rise:480,ball:330,up0:78,up1:74,up2:62,fold0:100,fold1:96,fold2:88,back1:-14,back2:-6,hang1:42,hang2:46},4000,0);int k=a+230+330;int d=g.at;g.steps(0,3300,0,270,0);g.step(3000,0);g.step(2800,0);
+    g.twist(a-160,0,0,0,0,0,0,0);g.twist(a+40,0,-8,0,0,-6,0,-12);g.twist(a+230,0,-6,0,0,-10,0,-20);g.twist(k,0,-8,0,0,-14,0,-22);g.twist(d,0,2,0,0,12,0,14);g.twist(d+160,0,6,0,0,14,0,10);g.twist(d+700,0,0,0,0,0,0,0);
+    Movement m=g.moves("a mark");int o=g.begun;m.limb=LEFT_SIDE;m.with_=BY_HAND;m.strikes=k-o;a-=o;k-=o;d-=o;Movement w=movement("arms",BY_HAND,LEFT_SIDE,0);
+    Stance p=standing_pose();both_(p,18,-78,-58,6,-60,78,300);w.beat(a+30,p,BOTH_FEET);p=standing_pose();both_(p,16,-20,96,-6,50,86,260);w.beat(a+190,p,BOTH_FEET);
+    p=marking();w.beat(k-60,p,BOTH_FEET);w.beat(k,p,BOTH_FEET);p=standing_pose();both_(p,16,30,92,-34,70,60,330);w.beat(k+110,p,BOTH_FEET);p=standing_pose();both_(p,20,-74,62,-46,30,82,360);w.beat(d+40,p,BOTH_FEET);p=standing_pose();both_(p,18,-90,34,-52,14,84,360);w.beat(d+260,p,BOTH_FEET);w.beat(d+900,p,BOTH_FEET);with_arms(m,w);return m;}
+// The same of both arms, each on its own side; and leaning into the ball.
+void both_(Stance p,int ux,int uy,int uz,int fx,int fy,int fz,int curl){arm_(p,LEFT_SIDE,ux,uy,uz,fx,fy,fz,curl);arm_(p,RIGHT_SIDE,-ux,uy,uz,-fx,fy,fz,curl);}
+Movement jump_shot(){Physique b=adult_of(Grown.Man,1750,72,25);Movement m=jumped_(b,105,100,340);m.name="a jump shot";m.limb=RIGHT_SIDE;m.with_=BY_HAND;int off=0;while(m.on_at(off)!=IN_AIR){off+=10;}int low=off-360;int k=off+110;m.strikes=k;Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);
+    // The ball is caught at the waist, goes to the forehead as the legs begin to push, and is let go just before the top, the elbow opening last and the wrist going after it.
+    Stance p=standing_pose();set_shot_(p,-22,-84,48,4,24,97,-20);w.beat(0,p,BOTH_FEET);w.beat(low-420,p,BOTH_FEET);p=standing_pose();set_shot_(p,-20,-70,68,8,50,84,-30);w.beat(low-160,p,BOTH_FEET);
+    p=standing_pose();set_shot_(p,-20,2,98,10,76,-64,-50);w.beat(low+90,p,BOTH_FEET);p=standing_pose();set_shot_(p,-18,40,90,8,74,-67,-60);w.beat(off,p,BOTH_FEET);p=standing_pose();set_shot_(p,-17,58,80,6,80,-60,-60);w.beat(k-60,p,BOTH_FEET);
+    p=standing_pose();set_shot_(p,-13,82,56,0,96,28,10);w.beat(k,p,BOTH_FEET);p=standing_pose();set_shot_(p,-13,84,54,0,92,40,130);w.beat(k+90,p,BOTH_FEET);p=standing_pose();set_shot_(p,-14,76,64,0,86,50,120);w.beat(k+260,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,28,-76,58,4,20,97,300);arm_(p,RIGHT_SIDE,-28,-76,58,-4,20,97,300);w.beat(k+640,p,BOTH_FEET);w.beat(m.lasts()+240,p,BOTH_FEET);with_arms(m,w);return m;}
+// The arms of a right-handed shot: the right upper arm and forearm, and the hand bent back under the ball (less than nothing) or over after it, degrees from straight along the forearm. The left hand stays at the side of the ball until it goes.
+void set_shot_(Stance p,int ux,int uy,int uz,int fx,int fy,int fz,int over){arm_(p,RIGHT_SIDE,ux,uy,uz,fx,fy,fz,200);P3 f=one_long(p3(fx*WHOLE/100,fy*WHOLE/100,fz*WHOLE/100));P3 on=one_long(p3(0,0-f.z,f.y));int c=turn_cosine_(over*32768/180)>>10;int s=turn_sine_(over*32768/180)>>10;P3 h=one_long(p3((f.x>>10)*c+(on.x>>10)*s,(f.y>>10)*c+(on.y>>10)*s,(f.z>>10)*c+(on.z>>10)*s));P3 l=one_long(p3((on.x>>10)*c-(f.x>>10)*s,(on.y>>10)*c-(f.y>>10)*s,(on.z>>10)*c-(f.z>>10)*s));
+    p.hand(RIGHT_SIDE,h.x>>8,h.y>>8,h.z>>8);p.palm(RIGHT_SIDE,l.x>>8,l.y>>8,l.z>>8);arm_(p,LEFT_SIDE,0-ux+6,uy,uz-6,0-fx-20,fy,fz+20,160);p.palm(LEFT_SIDE,-94,0,-10);}
+Movement fast_bowl(){Goer g=goer(adult_of(Grown.Man,1750,72,25),4900);g.step(5300,0);g.step(5600,0);g.step(5700,0);g.later=90;g.step(5500,0);
+    // The back foot lands turned out, the front leg is planted nearly straight and well ahead, and the body goes over it.
+    int b=g.at;g.later=-35;g.near=330;g.steps(0,4300,0,160,-10);g.braced(0,28);int c=g.at;g.sharp=150;g.near=-110;g.steps(0,1900,0,300,0);g.braced(3,0);int k=c+90;g.step(2300,0);g.step(2700,0);g.step(2700,0);g.step(2500,0);
+    g.twist(b-330,0,0,0,0,0,0,0);g.twist(b-90,-34,-8,0,-40,-10,-4,2);g.twist(b,-58,-10,-2,-62,-16,-8,4);g.twist(c-60,-42,-8,2,-56,-16,2,6);g.twist(c,-26,-6,6,-46,-10,14,8);g.twist(k,8,16,10,4,34,30,8);g.twist(k+90,34,34,8,56,64,22,16);g.twist(k+230,24,26,3,42,56,10,12);g.twist(k+620,0,0,0,0,0,0,0);
+    Movement m=g.moves("fast bowling");int o=g.begun;m.limb=RIGHT_SIDE;m.with_=BY_HAND;m.strikes=k-o;Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);k-=o;b-=o;c-=o;
+    Stance p=standing_pose();arm_(p,LEFT_SIDE,24,-70,66,-6,50,86,360);arm_(p,RIGHT_SIDE,-26,-84,46,14,40,90,400);w.beat(b-190,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,16,50,84,-4,92,38,300);arm_(p,RIGHT_SIDE,-30,-74,58,16,58,78,420);w.beat(b-60,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,10,82,56,4,96,28,300);arm_(p,RIGHT_SIDE,-34,-86,34,-10,-60,78,400);w.beat(b+40,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,8,56,82,4,70,70,300);arm_(p,RIGHT_SIDE,-34,-94,0,-30,-94,10,380);w.beat(c-60,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,14,-6,98,6,6,99,320);arm_(p,RIGHT_SIDE,-36,-74,-56,-36,-76,-54,380);w.beat(c,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,26,-66,70,4,-60,80,420);arm_(p,RIGHT_SIDE,-44,20,-88,-44,14,-88,380);w.beat(c+46,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,40,-88,20,16,-66,74,460);arm_(p,RIGHT_SIDE,-24,96,8,-20,97,14,260);w.beat(k,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,46,-78,-42,30,-90,10,440);arm_(p,RIGHT_SIDE,8,24,96,20,0,98,220);w.beat(k+44,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,50,-36,-78,40,-50,-76,400);arm_(p,RIGHT_SIDE,40,-72,56,56,-80,16,260);w.beat(k+110,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,44,-60,-66,30,-90,-20,400);arm_(p,RIGHT_SIDE,40,-90,10,60,-72,-34,320);w.beat(k+210,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,30,-92,14,0,-40,90,420);arm_(p,RIGHT_SIDE,-24,-92,20,10,-50,84,420);w.beat(k+480,p,BOTH_FEET);w.beat(k+720,p,BOTH_FEET);with_arms(m,w);return m;}
+// ---- two hands to a bat: a front-foot drive
+Movement cover_drive(){Movement m=movement("a cover drive",BY_GEAR,RIGHT_SIDE,720);m.hands=2;m.gap=105;m.meets=640;
+    Stance a=standing_pose();trunk_(a,-78,14,0,-82,30,0,-14,8);legs_(a,LEFT_SIDE,-40,-88,24,24,-96,4,-90,0,34);legs_(a,RIGHT_SIDE,-40,-88,-20,24,-96,-6,-99,0,4);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-80,14,2,-88,28,3,-18,10);legs_(b,LEFT_SIDE,-34,-78,54,16,-97,-10,-70,-10,68);legs_(b,RIGHT_SIDE,-34,-92,-10,20,-97,-6,-99,0,6);m.beat(330,b,RIGHT_SIDE);
+    Stance c=standing_pose();trunk_(c,-62,14,4,-72,36,6,-6,24);legs_(c,LEFT_SIDE,-24,-60,78,-2,-94,30,-36,16,92);legs_(c,RIGHT_SIDE,-26,-90,-34,10,-84,-52,-92,-10,20);m.beat(560,c,LEFT_SIDE);
+    Stance d=standing_pose();trunk_(d,-46,12,4,-54,40,6,-4,42);legs_(d,LEFT_SIDE,-18,-62,77,-4,-96,-20,-34,0,94);legs_(d,RIGHT_SIDE,-22,-90,-40,2,-62,-78,-70,-64,30);m.beat(720,d,LEFT_SIDE);
+    Stance e=standing_pose();trunk_(e,-40,8,4,-40,28,6,0,18);legs_(e,LEFT_SIDE,-18,-68,72,-4,-96,-24,-34,0,94);legs_(e,RIGHT_SIDE,-20,-88,-46,0,-62,-78,-60,-70,36);m.beat(900,e,LEFT_SIDE);
+    Stance f=standing_pose();trunk_(f,-36,6,3,-32,18,5,0,6);legs_(f,LEFT_SIDE,-18,-72,68,-4,-96,-26,-34,0,94);legs_(f,RIGHT_SIDE,-20,-88,-46,0,-66,-74,-60,-70,36);m.beat(1150,f,LEFT_SIDE);
+    m.lead(0,v3(-250,-440,30),w3_(-14,-96,-22),w3_(0,-10,99));m.lead(330,v3(-190,-230,-190),w3_(-4,30,-95),w3_(-20,95,30));m.lead(560,v3(-150,-240,-170),w3_(-6,20,-97),w3_(-10,97,20));m.lead(650,v3(-170,-420,20),w3_(-10,-84,-52),w3_(-10,-50,84));m.lead(720,v3(-170,-440,250),w3_(-10,-98,-10),w3_(-14,-10,97));m.lead(800,v3(-150,-320,420),w3_(-12,-50,84),w3_(-14,84,50));m.lead(930,v3(-90,-60,500),w3_(0,60,78),w3_(-10,78,-60));m.lead(1150,v3(0,110,430),w3_(24,92,-26),w3_(-20,-20,-92));return m;}
+// ---- the ball on the ground, struck with the laces
+// A still ball, from a stand: four steps in from the left, the last a long one. Held to what was measured on soccer players: training/MOVES.md
+Movement instep_kick(){Goer g=goer_on(adult_of(Grown.Man,1750,72,25),0,RIGHT_SIDE);g.sets_off(1400,-800,150);g.step(2350,-1350);g.step(2850,-1600);g.step(2950,-1550);g.face=-16;g.kicks(new Kick{s:0,on:0,at:0,to:0,stands:320,when:110,air:80,low:-54,near:290,back:29,fold:106,thigh:36,knee:28,rate:1680,point:24,high:74,out:17,tip:18},1500,-250);g.step(1200,0);g.stops(300);
+    Movement m=g.moves("a shot at goal");m.strikes=g.kicked[0].at-g.begun;Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);kicker_arms_(w,m.strikes);with_arms(m,w);return m;}
+Movement jump_header(){Goer g=goer(adult_of(Grown.Man,1750,72,25),3900);g.step(4400,0);g.step(4700,0);g.steps(0,4600,0,0,25);
+    int a=g.at;g.leaps(new Leap{s:0,on:0,off:0,rise:400,ball:320,up0:62,up1:-8,up2:20,fold0:86,fold1:74,fold2:26,back1:-24,back2:10,hang1:76,hang2:24},3500,0);int k=a+230+320;int d=g.at;g.steps(0,2800,0,270,0);g.step(2500,0);g.step(2400,0);
+    g.twist(a-160,0,0,0,0,0,0,0);g.twist(a+40,0,-8,0,0,-6,0,-10);g.twist(a+230,0,-6,0,0,-12,0,-16);g.twist(k-130,0,-10,0,0,-24,0,-12);g.twist(k,0,2,0,0,2,0,4);g.twist(k+90,0,10,0,0,24,0,16);g.twist(d+60,0,4,0,0,12,0,6);g.twist(d+600,0,0,0,0,0,0,0);
+    Movement m=g.moves("a header");int o=g.begun;m.limb=LEFT_SIDE;m.with_=BY_HEAD;m.strikes=k-o;a-=o;k-=o;d-=o;Movement w=movement("arms",BY_HEAD,LEFT_SIDE,0);
+    Stance p=standing_pose();both_(p,22,-78,-58,8,-60,78,420);w.beat(a+30,p,BOTH_FEET);p=standing_pose();both_(p,40,-36,82,8,40,90,420);w.beat(a+200,p,BOTH_FEET);p=standing_pose();both_(p,82,-22,46,34,34,84,460);w.beat(k-130,p,BOTH_FEET);
+    p=standing_pose();both_(p,70,-60,-30,44,-30,84,500);w.beat(k,p,BOTH_FEET);p=standing_pose();both_(p,58,-76,-34,36,-40,82,480);w.beat(k+110,p,BOTH_FEET);p=standing_pose();both_(p,46,-84,6,20,-40,88,440);w.beat(d+120,p,BOTH_FEET);w.beat(d+700,p,BOTH_FEET);with_arms(m,w);return m;}
+// ---- a racquet in one hand
+Movement serve(){Movement m=movement("a serve",BY_GEAR,RIGHT_SIDE,1000);m.hands=1;m.meets=500;
+    Stance a=standing_pose();trunk_(a,-58,2,0,-62,6,0,-14,2);legs_(a,LEFT_SIDE,-10,-97,22,-6,-99,2,-60,0,80);legs_(a,RIGHT_SIDE,-20,-95,-22,-8,-98,-14,-96,0,10);arm_(a,LEFT_SIDE,10,-70,70,-30,-10,94,300);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-64,-8,-6,-76,-6,-14,-20,-24);legs_(b,LEFT_SIDE,-26,-84,48,0,-94,-32,-56,-10,82);legs_(b,RIGHT_SIDE,-40,-90,4,0,-92,-36,-90,-20,30);arm_(b,LEFT_SIDE,24,80,54,14,96,24,100);m.beat(560,b,BOTH_FEET);
+    Stance c=standing_pose();trunk_(c,-40,-6,-4,-48,-12,-4,-8,-34);legs_(c,LEFT_SIDE,-14,-96,22,-4,-97,-22,-40,-60,70);legs_(c,RIGHT_SIDE,-24,-94,-24,-6,-88,-46,-60,-76,26);arm_(c,LEFT_SIDE,40,40,82,-10,40,90,240);m.beat(850,c,BOTH_FEET);
+    Stance d=standing_pose();trunk_(d,-6,4,8,-4,10,22,0,-34);legs_(d,LEFT_SIDE,2,-99,-10,0,-97,-24,-14,-84,54);legs_(d,RIGHT_SIDE,-16,-92,-36,-8,-74,-66,-20,-92,-30);arm_(d,LEFT_SIDE,30,-70,64,-70,-10,70,400);m.beat(1000,d,IN_AIR);
+    Stance e=standing_pose();trunk_(e,14,20,4,30,36,8,4,16);legs_(e,LEFT_SIDE,0,-88,46,0,-97,-20,-6,0,99);legs_(e,RIGHT_SIDE,-12,-92,-36,-6,-20,-97,-6,-90,-40);arm_(e,LEFT_SIDE,40,-88,-10,-40,-60,66,400);m.beat(1180,e,LEFT_SIDE);
+    Stance f=standing_pose();trunk_(f,16,16,2,30,30,4,4,10);legs_(f,LEFT_SIDE,0,-94,32,0,-92,-38,-6,0,99);legs_(f,RIGHT_SIDE,-8,-80,58,-4,-70,-70,-6,-70,60);arm_(f,LEFT_SIDE,40,-88,-10,-30,-50,76,400);m.beat(1400,f,LEFT_SIDE);
+    m.lead(0,v3(-160,-260,330),w3_(10,30,95),w3_(90,0,0));m.lead(330,v3(-240,-500,-200),w3_(-20,-70,-60),w3_(90,0,0));m.lead(560,v3(-330,40,-330),w3_(16,96,6),w3_(80,0,50));m.lead(850,v3(-300,190,-230),w3_(-10,-80,-50),w3_(80,0,40));m.lead(930,v3(-270,390,-60),w3_(-30,40,-86),w3_(60,70,40));m.lead(1000,v3(-210,560,150),w3_(4,98,14),w3_(0,-14,98));m.lead(1070,v3(-90,250,480),w3_(10,-10,98),w3_(0,-98,-10));m.lead(1180,v3(170,-300,420),w3_(50,-80,-20),w3_(-60,-20,-70));m.lead(1400,v3(300,-330,150),w3_(60,-40,-70),w3_(-60,20,-60));return m;}
+Movement forehand(){Movement m=movement("a forehand",BY_GEAR,RIGHT_SIDE,620);m.hands=1;m.meets=500;
+    Stance a=standing_pose();trunk_(a,-20,14,0,-24,18,0,0,4);legs_(a,LEFT_SIDE,24,-84,48,8,-92,-38,20,-20,96);legs_(a,RIGHT_SIDE,-24,-84,48,-8,-92,-38,-30,-20,92);arm_(a,LEFT_SIDE,24,-76,60,-40,-20,90,300);m.beat(0,a,BOTH_FEET);
+    Stance b=standing_pose();trunk_(b,-66,12,0,-96,14,0,-30,8);legs_(b,LEFT_SIDE,-4,-86,50,-4,-86,-50,-40,-40,82);legs_(b,RIGHT_SIDE,-52,-80,-10,-10,-96,-22,-94,0,30);arm_(b,LEFT_SIDE,-60,-30,74,-86,-10,50,200);m.beat(360,b,RIGHT_SIDE);
+    Stance c=standing_pose();trunk_(c,-40,12,0,-66,14,2,-14,10);legs_(c,LEFT_SIDE,16,-74,64,6,-96,-14,0,10,99);legs_(c,RIGHT_SIDE,-46,-84,-20,-16,-84,-50,-80,-50,34);arm_(c,LEFT_SIDE,0,-30,95,-60,0,80,220);m.beat(530,c,BOTH_FEET);
+    Stance d=standing_pose();trunk_(d,-4,10,0,-6,14,2,-4,12);legs_(d,LEFT_SIDE,16,-78,60,6,-94,-34,4,0,99);legs_(d,RIGHT_SIDE,-34,-88,-28,-14,-68,-72,-50,-76,40);arm_(d,LEFT_SIDE,60,-50,50,-30,20,90,300);m.beat(620,d,LEFT_SIDE);
+    Stance e=standing_pose();trunk_(e,26,8,0,56,10,-2,6,4);legs_(e,LEFT_SIDE,16,-84,52,6,-92,-38,10,0,99);legs_(e,RIGHT_SIDE,-28,-88,-24,-12,-66,-74,-30,-88,30);arm_(e,LEFT_SIDE,70,-60,-20,30,20,90,300);m.beat(840,e,LEFT_SIDE);m.beat(1000,e,LEFT_SIDE);
+    m.lead(0,v3(-60,-250,360),w3_(24,40,88),w3_(90,0,-20));m.lead(360,v3(-430,-20,-340),w3_(-30,60,-70),w3_(80,0,-20));m.lead(500,v3(-440,-300,-270),w3_(-50,-30,-80),w3_(80,-30,-30));m.lead(620,v3(-400,-230,270),w3_(-90,-6,20),w3_(20,0,97));m.lead(720,v3(-140,-20,470),w3_(-20,40,88),w3_(90,0,40));m.lead(840,v3(160,130,300),w3_(60,40,-40),w3_(-40,20,-80));m.lead(1000,v3(210,130,190),w3_(50,10,-80),w3_(-60,20,-60));return m;}
+// ---- the rest
+Movement net_shot(){Movement m=movement("a netball shot",BY_HAND,RIGHT_SIDE,520);Stance a=shooting();a.up=0;trunk_(a,4,8,0,4,4,-2,0,-16);legs_(a,LEFT_SIDE,10,-90,42,4,-92,-38,10,0,99);legs_(a,RIGHT_SIDE,-10,-88,46,-4,-90,-42,-10,0,99);arm_(a,RIGHT_SIDE,-14,72,68,4,94,-30,220);a.hand(RIGHT_SIDE,2,74,-66);a.palm(RIGHT_SIDE,0,66,74);arm_(a,LEFT_SIDE,24,62,74,-8,98,-10,200);m.beat(0,a,BOTH_FEET);
+    m.beat(260,a,BOTH_FEET);Stance c=shooting();c.up=0;trunk_(c,4,2,0,4,0,-2,0,-18);legs_(c,LEFT_SIDE,8,-99,4,4,-99,-4,10,-70,70);legs_(c,RIGHT_SIDE,-8,-99,4,-4,-99,-4,-10,-70,70);arm_(c,RIGHT_SIDE,-10,92,38,2,98,18,160);c.hand(RIGHT_SIDE,0,86,50);c.palm(RIGHT_SIDE,0,-50,86);arm_(c,LEFT_SIDE,30,70,64,10,97,18,200);m.beat(520,c,BOTH_FEET);
+    m.beat(760,c,BOTH_FEET);return m;}
+// A rugby pass to the left off a run: the ball is taken back by the right hip as the right foot lands, and both arms sweep it across, the right hand behind and rolling over it, as the left foot is planted a little wide with the hips dropped.
+Movement spin_pass(){Goer g=goer_on(adult_of(Grown.Man,1750,72,25),4600,LEFT_SIDE);g.step(4800,0);int a=g.at;g.steps(0,4700,0,0,10);int b=g.at;g.steps(300,4300,0,200,30);int c=g.at;g.steps(0,4300,0,0,20);g.step(4400,0);g.step(4500,0);int z=g.at;g.step(4500,0);int k=b+90;
+    g.twist(a-160,0,0,0,0,0,0,0);g.twist(a+110,-16,4,0,-40,14,-4,44);g.twist(b-60,-14,8,2,-44,22,-4,60);g.twist(b+20,-4,8,2,-18,18,0,58);g.twist(k,8,8,0,30,18,4,52);g.twist(k+100,10,8,0,40,18,4,46);g.twist(c+180,4,2,0,14,6,0,14);g.twist(z,0,0,0,0,0,0,0);
+    Movement m=g.moves("a spin pass");int o=g.begun;m.limb=RIGHT_SIDE;m.with_=BY_HAND;m.strikes=k-o;a-=o;b-=o;c-=o;k-=o;z-=o;Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);
+    Stance p=standing_pose();both_(p,26,-84,44,-44,-4,88,340);w.beat(a-60,p,BOTH_FEET);p=standing_pose();arm_(p,LEFT_SIDE,-22,-96,4,-84,-43,29,360);arm_(p,RIGHT_SIDE,-40,-89,-19,-19,-37,90,360);w.beat(a+110,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,-39,-91,-2,-89,-42,13,360);arm_(p,RIGHT_SIDE,-42,-88,-22,-52,-48,71,360);w.beat(b-80,p,BOTH_FEET);p=standing_pose();arm_(p,LEFT_SIDE,-4,-88,46,-38,-52,76,340);arm_(p,RIGHT_SIDE,-10,-91,38,26,-62,74,340);w.beat(b+34,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,60,-64,46,55,-21,79,240);arm_(p,RIGHT_SIDE,68,-70,14,91,-30,24,220);p.palm(RIGHT_SIDE,40,-70,-60);w.beat(k,p,BOTH_FEET);p=standing_pose();arm_(p,LEFT_SIDE,81,-34,45,79,-3,60,160);arm_(p,RIGHT_SIDE,88,-43,11,97,-11,17,160);p.palm(RIGHT_SIDE,10,-96,-20);w.beat(k+70,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,82,-48,26,86,-16,46,240);arm_(p,RIGHT_SIDE,40,-68,60,84,-24,48,240);w.beat(k+170,p,BOTH_FEET);p=standing_pose();both_(p,26,-90,-10,0,-30,94,420);w.beat(c+200,p,BOTH_FEET);w.beat(z+240,p,BOTH_FEET);with_arms(m,w);return m;}
+Movement spike(){Goer g=goer(adult_of(Grown.Man,1750,72,25),2600);g.step(3100,0);g.steps(0,3700,0,0,20);
+    int a=g.at;g.leaps_off_two(new Leap{s:0,on:0,off:0,rise:490,ball:300,up0:0,up1:0,up2:0,fold0:0,fold1:0,fold2:0,back1:-22,back2:12,hang1:80,hang2:34},2100,1100,0,77);int b=a+160;int f=b+350;int k=f+300;int d=g.at;g.exact=50;g.steps(0,900,0,420,0);g.steps(0,300,0,420,0);g.stops(500);
+    g.twist(a-200,0,0,0,0,0,0,0);g.twist(b,-22,28,0,-28,42,0,-24);g.twist(b+130,-24,30,0,-30,46,0,-30);g.twist(f,-20,-2,0,-30,-6,0,-20);g.twist(k-130,-26,-10,0,-52,-22,-4,-14);g.twist(k-50,-6,-2,4,-22,-10,8,-12);g.twist(k,2,4,6,6,8,14,-8);g.twist(k+110,6,8,2,26,26,8,4);g.twist(d+80,4,8,0,14,24,0,6);g.twist(d+700,0,0,0,0,0,0,0);
+    Movement m=g.moves("a spike");int o=g.begun;m.limb=RIGHT_SIDE;m.with_=BY_HAND;m.strikes=k-o;a-=o;b-=o;f-=o;k-=o;d-=o;Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);
+    // Both arms are thrown back as the feet are planted and swung up through take-off; then the left points at the ball, the right is drawn back, and it comes over the top as the left is pulled in.
+    Stance p=standing_pose();both_(p,18,-90,-30,4,-88,20,360);w.beat(a-90,p,BOTH_FEET);p=standing_pose();both_(p,26,-28,-92,14,-6,-99,260);w.beat(b-10,p,BOTH_FEET);p=standing_pose();both_(p,22,-50,-84,8,-44,-88,260);w.beat(b+110,p,BOTH_FEET);
+    p=standing_pose();both_(p,20,-70,68,-4,-20,97,300);w.beat(b+240,p,BOTH_FEET);p=standing_pose();both_(p,18,40,90,-6,84,54,260);w.beat(f+20,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,16,82,54,2,96,26,200);arm_(p,RIGHT_SIDE,-84,40,-36,-10,86,-50,240);w.beat(k-150,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,26,50,82,0,70,70,260);arm_(p,RIGHT_SIDE,-84,50,-18,4,40,-91,220);w.beat(k-60,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,44,-40,80,-40,-20,88,420);arm_(p,RIGHT_SIDE,-52,78,34,-4,94,32,120);p.hand(RIGHT_SIDE,-4,90,42);p.palm(RIGHT_SIDE,0,-42,90);w.beat(k,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,40,-80,30,-20,-60,76,420);arm_(p,RIGHT_SIDE,-24,20,95,-4,-26,96,200);w.beat(k+60,p,BOTH_FEET);p=standing_pose();arm_(p,LEFT_SIDE,40,-86,10,0,-60,80,400);arm_(p,RIGHT_SIDE,-8,-72,68,10,-86,48,260);w.beat(k+150,p,BOTH_FEET);
+    p=standing_pose();both_(p,40,-70,56,-10,-20,96,380);w.beat(d+90,p,BOTH_FEET);p=standing_pose();both_(p,20,-90,36,-20,-10,96,400);w.beat(d+500,p,BOTH_FEET);w.beat(d+900,p,BOTH_FEET);with_arms(m,w);return m;}
+// ---- a hard overarm throw from a couple of steps, right handed: the back foot lands side on, the front foot strides, and hips, chest, upper arm and forearm come round one after another
+Movement throw_(){Goer g=goer(adult_of(Grown.Man,1750,72,25),3000);g.step(3200,0);g.step(3300,0);
+    int b=g.at;g.later=-20;g.steps(0,2700,0,260,-10);g.braced(0,28);int c=g.at;g.near=0;g.steps(0,1500,0,330,0);g.braced(38,0);int k=c+150;g.step(1500,0);g.step(1200,0);g.stops(500);
+    g.twist(b-300,0,0,0,0,0,0,0);g.twist(b-40,-52,0,0,-58,-2,-4,0);g.twist(b+110,-74,0,-2,-84,-4,-8,2);g.twist(c-50,-62,0,0,-90,-4,-8,2);g.twist(c,-54,2,0,-86,-2,-6,2);g.twist(c+60,-28,8,4,-58,6,6,2);g.twist(c+112,-7,14,6,-24,18,16,2);g.twist(k,3,24,8,0,46,28,6);g.twist(k+110,22,26,5,34,56,22,10);g.twist(k+260,20,14,2,26,34,8,8);g.twist(k+700,0,0,0,0,0,0,0);
+    Movement m=g.moves("an overarm throw");int o=g.begun;m.limb=RIGHT_SIDE;m.with_=BY_HAND;m.strikes=k-o;Movement w=movement("arms",BY_HAND,RIGHT_SIDE,0);k-=o;b-=o;c-=o;
+    Stance p=standing_pose();arm_(p,LEFT_SIDE,24,-84,46,-50,0,84,360);arm_(p,RIGHT_SIDE,-24,-84,46,50,0,84,300);w.beat(b-120,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,-10,-84,50,-70,-10,66,360);arm_(p,RIGHT_SIDE,-30,-92,20,-50,-70,46,280);w.beat(b+20,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,-14,-50,84,-10,-20,96,360);arm_(p,RIGHT_SIDE,-14,-80,-56,-20,-86,-46,260);w.beat(b+130,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,6,-8,98,2,8,99,340);arm_(p,RIGHT_SIDE,8,-34,-92,-50,-34,-78,260);w.beat(c-60,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,16,-8,97,4,2,99,340);arm_(p,RIGHT_SIDE,14,-4,-98,-77,64,-4,260);w.beat(c,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,50,-46,70,-20,-30,92,440);arm_(p,RIGHT_SIDE,-44,8,-88,-50,84,-20,260);w.beat(c+60,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,64,-72,10,0,-20,98,480);arm_(p,RIGHT_SIDE,-94,30,6,4,58,-81,260);w.beat(c+112,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,60,-72,-34,20,-10,97,480);arm_(p,RIGHT_SIDE,-88,38,28,-52,70,50,200);w.beat(k,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,58,-70,-40,30,-20,92,460);arm_(p,RIGHT_SIDE,-54,6,84,-20,-24,95,220);w.beat(k+45,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,56,-70,-44,34,-40,84,440);arm_(p,RIGHT_SIDE,20,-52,83,56,-78,28,260);w.beat(k+120,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,40,-88,-26,14,-60,78,420);arm_(p,RIGHT_SIDE,30,-84,44,70,-66,-14,320);w.beat(k+240,p,BOTH_FEET);
+    p=standing_pose();arm_(p,LEFT_SIDE,22,-96,-8,4,-80,60,420);arm_(p,RIGHT_SIDE,-22,-96,8,4,-76,64,420);w.beat(k+620,p,BOTH_FEET);w.beat(k+900,p,BOTH_FEET);with_arms(m,w);return m;}
+export Movement sport(int which){
+    if(which==DROP_PUNT){return drop_punt();}if(which==HANDBALL_){return handball_();}if(which==HIGH_MARK){return high_mark();}if(which==JUMP_SHOT){return jump_shot();}if(which==FAST_BOWL){return fast_bowl();}if(which==COVER_DRIVE){return cover_drive();}if(which==INSTEP_KICK){return instep_kick();}if(which==JUMP_HEADER){return jump_header();}
+    if(which==SERVE){return serve();}if(which==FOREHAND){return forehand();}if(which==NET_SHOT){return net_shot();}if(which==SPIN_PASS){return spin_pass();}if(which==SPIKE){return spike();}if(which==HOCKEY_HIT){return hockey_hit();}if(which==BAT_SWING){return bat_swing();}if(which==GOLF_DRIVE){return golf_drive();}if(which==THROW){return throw_();}return running_();}

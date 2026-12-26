@@ -1,0 +1,44 @@
+// The Old Melbourne Gaol, Russell Street, Melbourne: the Second Cell Block, 1851 to 1853 and lengthened to its central hall in 1860, attributed to Henry Ginn. A museum. Victorian Heritage Register, places/796.
+//
+// Published: bluestone, a long block with three tiers of cells that ends in a central hall; a wall 6.5 m high about the yards; single cells below, somewhat larger ones for two or more in the middle, large ones for up to six at the top,
+// after the plan of Pentonville, where the cells stand along both sides of one tall hall and open on to iron galleries.
+// SUPPOSED: every size but the wall's height, how many cells there are to a tier, the galleries, stairs, roof, windows and gate. An outline.
+// MISSING: the insides of the cells; the chapel, the entrance buildings and the watch house beside it; and the scaffold, which is left out on purpose.
+// Axes: the end wall looks to -z; the central hall is at the far end. y up from the yard, mm.
+export const int GAOL_WALL=6500;export const int GAOL_TIERS=3;export const int GAOL_LOW=16;export const int GAOL_MID=12;export const int GAOL_HIGH=8;export const int GAOL_FLOOR=300;
+const int MG_L=46400;const int MG_IN=2400;const int MG_OUT=7300;const int MG_UP=3300;const int MG_EAVE=10500;const int MG_TOP=14200;const int MG_HALL=13000;const int MG_BLUE=0x55585C;const int MG_WHITE=0xDAD6C8;const int MG_IRON=0x2B2E30;
+int mg_cells_(int tier){if(tier==0){return GAOL_LOW;}if(tier==1){return GAOL_MID;}return GAOL_HIGH;}
+// An iron rail along a gallery: a top bar, a middle one and uprights.
+void mg_rail_(Soup s,P3 a,P3 b){int n=m_max(m_len(p_sub(b,a))/260,1);for(int k=0;k<3;k+=1){int y=nums("1050 560 110")[k];tube(s,METAL,MG_IRON,p_add(a,0,y,0),p_add(b,0,y,0),22,22,6,false);}for(int i=0;i<=n;i+=1){P3 p=p_mix(a,b,i,n);tube(s,METAL,MG_IRON,p,p_add(p,0,1050,0),11,11,4,false);}}
+// A straight iron stair from one floor to the next, going away along z.
+void mg_stair_(Soup s,int x,int z,int y,int way){int n=17;for(int i=0;i<n;i+=1){int z0=z+way*i*230;block_of(s,METAL,MG_IRON,x-450,y+MG_UP*(i+1)/n-45,m_min(z0,z0+way*270),x+450,y+MG_UP*(i+1)/n,m_max(z0,z0+way*270));}for(int e=-1;e<=1;e+=2){P3 a=p3(x+e*470,y,z);P3 b=p3(x+e*470,y+MG_UP,z+way*n*230);tube(s,METAL,MG_IRON,p_add(a,0,60,0),p_add(b,0,-60,0),70,70,4,false);tube(s,METAL,MG_IRON,p_add(a,0,1000,0),p_add(b,0,1000,0),22,22,6,false);for(int k=0;k<=8;k+=1){P3 p=p_mix(a,b,k,8);tube(s,METAL,MG_IRON,p,p_add(p,0,1000,0),12,12,4,false);}}}
+export Made melbourne_gaol(){Made m=new_made();Soup s=m.s;
+    block_of(s,ASHLAR,0x6E6F70,-MG_IN,-300,0,MG_IN,0,MG_L);          // the hall's flags
+    for(int e=-1;e<=1;e+=2){Side f=flank_(e,-MG_IN,0,MG_L,0);Side w=flank_(-e,MG_OUT,0,MG_L,0);
+        for(int t=0;t<GAOL_TIERS;t+=1){int n=mg_cells_(t);List<Gap> g=no_gaps();List<Gap> o=no_gaps();int y=t*MG_UP;for(int i=0;i<n;i+=1){int c=(i*2-n+1)*MG_L/(n*2);Gap d=gap(c,760,1,1950,SHALLOW,DOOR);d.paint=0x3C4344;d.deep=420;d.trim=150;g.push(d);Gap v=gap(c,900,1750,2250,SHALLOW,GRILLE);v.trim=190;v.deep=300;o.push(v);}
+            Side q=new Side{a:f.a,t:f.t,n:f.n,long_:f.long_,base:y};int high=MG_UP;if(t==2){high=MG_EAVE-y;}q.lined(s,LIMEWASH,MG_WHITE,high,g,500,LIMEWASH,MG_WHITE,0);Side r=new Side{a:w.a,t:w.t,n:w.n,long_:w.long_,base:y};r.lined(s,RUBBLE,MG_BLUE,high,o,600,LIMEWASH,MG_WHITE,0);r.slab(s,ASHLAR,0x6A6D70,-MG_L/2,MG_L/2,high-170,high,0,60);
+            // A number's plate and a peephole's cover to each door, and the bolt across it.
+            for(int i=0;i<n;i+=1){int c=(i*2-n+1)*MG_L/(n*2);q.slab(s,METAL,MG_IRON,c-300,c+470,1050,1110,-420,-370);turned(s,METAL,MG_IRON,q.at_(c,1500,-415),nums("70 0 70 25 0 26"),10,false);q.slab(s,PAINT,0xE8E2D0,c+560,c+760,1700,1840,0,14);}
+            if(t>0){int x0=-e*MG_IN;int x1=-e*(MG_IN-1150);block_of(s,ASHLAR,0x7A7B7A,m_min(x0,x1),y-130,0,m_max(x0,x1),y,MG_L);mg_rail_(s,p3(x1+e*0,y,0),p3(x1,y,MG_L));int k=MG_L/2900;for(int i=0;i<=k;i+=1){int z=m_clamp(i*2900,120,MG_L-120);tube(s,METAL,MG_IRON,p3(x0,y-780,z),p3(x1,y-150,z),35,35,6,false);tube(s,METAL,MG_IRON,p3(x0,y-165,z),p3(x1,y-165,z),35,35,6,false);}}}
+        // Slates to a strip of glass along the ridge.
+        int gx=MG_IN-300;int gy=MG_TOP-(MG_TOP-MG_EAVE)*gx/MG_OUT;P3 a=p3(-e*(MG_OUT+350),MG_EAVE-170,-300);P3 b=p3(-e*(MG_OUT+350),MG_EAVE-170,MG_L);P3 c=p3(-e*gx,gy,MG_L);P3 d=p3(-e*gx,gy,-300);quad(s,0,SLATE,0x555A60,a,b,c,d,0,0,99,20);quad(s,0,LIMEWASH,MG_WHITE,p_add(a,0,-90,0),p_add(b,0,-90,0),p_add(c,0,-90,0),p_add(d,0,-90,0),0,0,9,9);
+        quad(s,0,CLEAR,0xFFFFFF,d,c,p3(0,MG_TOP,MG_L),p3(0,MG_TOP,-300),0,0,9,9);int bars=MG_L/800;for(int i=0;i<=bars;i+=1){int z=MG_L*i/bars;tube(s,PAINT,0xC8C2B0,p3(-e*gx,gy-25,z),p3(0,MG_TOP-25,z),24,24,4,false);}
+        block_of(s,LIMEWASH,MG_WHITE,m_min(-e*(MG_IN+1),-e*gx),MG_EAVE-60,400,m_max(-e*(MG_IN+1),-e*gx),MG_EAVE+20,MG_L);quad(s,0,LIMEWASH,MG_WHITE,p3(-e*gx,MG_EAVE,0),p3(-e*gx,MG_EAVE,MG_L),p3(-e*gx,gy,MG_L),p3(-e*gx,gy,0),0,0,9,9);
+        for(int i=0;i<4;i+=1){int z=5800+i*11600;int cx=-e*(MG_OUT-1500);block_of(s,RUBBLE,MG_BLUE,cx-500,MG_EAVE-200,z-700,cx+500,MG_TOP+700,z+700);course(s,ASHLAR,0x6A6D70,cx-500,z-700,cx+500,z+700,MG_TOP+400,220,110);for(int k=-1;k<=1;k+=1){turned(s,CLAY_TILE,0xA0654A,p3(cx,MG_TOP+700,z+k*420),nums("150 0 130 620 0 621"),10,true);}}}
+    // Two iron bridges over the hall, and stairs at the far end.
+    for(int t=1;t<3;t+=1){for(int i=0;i<2;i+=1){int z=14500+i*14500;int y=t*MG_UP;int h=MG_IN-1150;block_of(s,ASHLAR,0x7A7B7A,-h,y-130,z-500,h,y,z+500);mg_rail_(s,p3(-h,y,z-500),p3(h,y,z-500));mg_rail_(s,p3(-h,y,z+500),p3(h,y,z+500));}}
+    // The end wall: a gate, a tall window over it, stone at the corners and along the gable.
+    // Two storeys of wall, for the builder makes one opening in any upright strip of a wall, and wants them from left to right.
+    Side f=side(p3(MG_OUT,0,0),p3(-MG_OUT,0,0),0);int lift=3900;Side u=new Side{a:f.a,t:f.t,n:f.n,long_:f.long_,base:lift};List<Gap> g=no_gaps();Gap d=gap(0,1900,1,2300,ROUND,EMPTY);d.trim=330;List<Gap> w=no_gaps();Gap v=gap(0,2600,500,4200,ROUND,SASH);v.trim=330;v.paint=0xC8C2B0;v.glass=CLEAR;
+    for(int e=-1;e<=1;e+=1){if(e==0){g.push(d);w.push(v);continue;}Gap b=gap(e*4900,900,1750,2250,SHALLOW,BLIND);b.trim=190;g.push(b);Gap c=gap(e*4900,900,2600,3400,SHALLOW,BLIND);c.trim=190;w.push(c);}f.lined(s,RUBBLE,MG_BLUE,lift,g,600,LIMEWASH,MG_WHITE,0);u.lined(s,RUBBLE,MG_BLUE,MG_EAVE-lift,w,600,LIMEWASH,MG_WHITE,0);
+    for(int k=0;k<2;k+=1){int z=k*600;int mat=RUBBLE;int rgb=MG_BLUE;if(k==1){mat=LIMEWASH;rgb=MG_WHITE;}tri(s,0,mat,rgb,p3(MG_OUT,MG_EAVE,z),0,0,p3(-MG_OUT,MG_EAVE,z),0,0,p3(0,MG_TOP+100,z),0,0);}
+    for(int e=-1;e<=1;e+=2){f.slab(s,ASHLAR,0x6A6D70,m_min(e*MG_OUT,e*(MG_OUT-900)),m_max(e*MG_OUT,e*(MG_OUT-900)),0,MG_EAVE,0,130);P3 a=p3(e*(MG_OUT+400),MG_EAVE-200,-150);P3 b=p3(0,MG_TOP+200,-150);for(int k=0;k<2;k+=1){tube(s,ASHLAR,0x6A6D70,p_add(a,0,k*180,k*320),p_add(b,0,k*180,k*320),210,210,4,true);}}
+    // The central hall: square and taller, a pyramid of slates over it with a lantern, and high round windows.
+    int h=8200;int z0=MG_L;int z1=MG_L+MG_HALL;int up=MG_TOP+1200;for(int i=0;i<4;i+=1){Side q=of_box(i,-h,z0,h,z1,0);g=no_gaps();if(i==0){Gap o=gap(0,MG_IN*2,1,MG_EAVE-2300,ROUND,EMPTY);o.deep=600;g.push(o);}else{for(int k=-1;k<=1;k+=1){Gap o=gap(k*4100,1500,5200,9600,ROUND,SASH);o.trim=260;o.paint=0xC8C2B0;o.glass=CLEAR;g.push(o);}if(i==2){g.push(gap(0,1900,1,2300,ROUND,DOOR));}}q.lined(s,RUBBLE,MG_BLUE,up,g,600,LIMEWASH,MG_WHITE,0);q.slab(s,ASHLAR,0x6A6D70,-q.long_/2,q.long_/2,up-420,up,0,320);}
+    block_of(s,ASHLAR,0x6E6F70,-h+300,-300,z0,h-300,0,z1-300);int mid=(z0+z1)/2;turned(s,SLATE,0x555A60,p3(0,up,mid),nums("11800 -150 2300 3900"),4,false);turned(s,LIMEWASH,MG_WHITE,p3(0,up,mid),nums("11000 -120 2250 3750"),4,false);turned(s,PAINT,0xC8C2B0,p3(0,up+3800,mid),nums("2350 0 2350 250 2150 260"),8,false);turned(s,CLEAR,0xFFFFFF,p3(0,up+4050,mid),nums("2150 0 2150 1500"),8,false);turned(s,SLATE,0x555A60,p3(0,up+5550,mid),nums("2600 0 200 1500 0 1500"),8,false);
+    mg_stair_(s,-5600,mid+2000,0,-1);mg_stair_(s,5600,mid+2000,0,-1);
+    // The yards and the wall about them.
+    int wx=21000;int wz=-19000;int we=MG_L+MG_HALL+9000;for(int i=0;i<4;i+=1){Side q=of_box(i,-wx,wz,wx,we,0);g=no_gaps();if(i==0){Gap o=gap(0,3400,1,3300,ROUND,OPEN_DOOR);o.paint=0x3C4344;o.trim=420;g.push(o);}q.lined(s,RUBBLE,MG_BLUE,GAOL_WALL-300,g,700,RUBBLE,MG_BLUE,0);q.slab(s,ASHLAR,0x6A6D70,-q.long_/2-60,q.long_/2+60,GAOL_WALL-300,GAOL_WALL,-780,80);}
+    block_of(s,ASHLAR,0x77787A,-1600,-300,wz-6000,1600,-20,0);block_of(s,ASHLAR,0x77787A,-1600,-300,wz-6400,1600,-160,wz-6000);block_of(s,FLOATED,0x837C6E,-wx,-320,wz,wx,-60,we);
+    List<int> t=s.t;for(int o=0;o<t.len();o+=18){for(int j=0;j<3;j+=1){t[o+4+j*5]=t[o+4+j*5]+GAOL_FLOOR;}}
+    m.rooms.push(p3(0,GAOL_FLOOR,3000));m.rooms.push(p3(0,GAOL_FLOOR,MG_L/2));m.rooms.push(p3(0,GAOL_FLOOR,mid));return m;}

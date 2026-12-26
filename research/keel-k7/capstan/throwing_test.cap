@@ -1,0 +1,17 @@
+// The slack rope of Enterprize's lines, through every throw and every eye put on a bollard: tests/test_throwing.py.
+// How far round a post a ring of rope goes, in quarters of a turn: 4 or -4 if it is inside, 0 if not.
+int quarter(P3 p,P3 o){int x=p.x-o.x;int z=p.z-o.z;if(x>=0){if(z>=0){return 0;}return 3;}if(z>=0){return 1;}return 2;}
+int turns_round(Bight b,P3 o){int n=0;for(int j=0;j<b.n;j+=1){P3 a=b.at_(j);P3 c=b.at_((j+1)%b.n);int q=(quarter(c,o)-quarter(a,o)+4)%4;if(q==1){n+=1;}if(q==3){n-=1;}if(q==2){int side=(c.x-a.x)*(o.z-a.z)-(c.z-a.z)*(o.x-a.x);if(side>0){n+=2;}else{n-=2;}}}return n;}
+// How far across a ring is, one way against the other: 1000 for a circle, less for anything drawn out.
+int roundness(Bight b){int most=0;int least=1000000;for(int j=0;j<6;j+=1){int d=m_len(p_sub(b.at_(j),b.at_(j+6)));most=m_max(most,d);least=m_min(least,d);}return least*1000/m_max(most,1);}
+int main(){
+    List<Tainted> a=args(2,16,32);bool show=a.len()>0;Voyage v=voyage_new();List<int> t_=new List<int>(8*16,0);
+    for(int t=0;t<voyage_end(v);t+=1){voyage_tick(v);int T=v.time*10;int e=evolution(v,T);if(e<0){continue;}bool coming=e==1||e==3;
+        for(int i=0;i<4;i+=1){Cast q=v.casts[i];if(q.k[0]==0){continue;}Warped w=warped(v,i,T);Post p=bollard_of(v,i,e);int on=(base_(v,e)+eye_on(i));int o=(e*4+i)*8;int go=release(base_(v,e),i);
+            int r=m_abs(turns_round(q.eye,p.foot));t_[o+7]=m_max(t_[o+7],q.eye.around_());
+            if(w.stage==5&&(v.time>=on||!coming)){t_[o]=t_[o]+1;if(r!=4){t_[o+1]=t_[o+1]+1;}}
+            if(coming&&(q.k[1]==2||q.k[1]==4)&&T>go){int c=roundness(q.eye);if(t_[o+2]==0){t_[o+3]=2000;}t_[o+2]=t_[o+2]+1;t_[o+3]=m_min(t_[o+3],c);t_[o+4]=m_max(t_[o+4],c);}
+            if(show&&((coming&&v.time>on-24&&v.time<on+30&&v.time%3==0)||(!coming&&w.stage>=5&&v.time>let_go_at(v,i,e==0)-16))){string s=$"{v.time-on} line {i} stage {w.stage} round {r} long {q.eye.around_()}:";for(int j=0;j<LINKS;j+=1){P3 c=p_sub(q.eye.at_(j),p.foot);s=$"{s} {c.x},{c.y},{c.z}";}println(s);}}}
+    for(int e=0;e<4;e+=1){for(int i=0;i<4;i+=1){int o=(e*4+i)*8;println($"eye {e} {i} {t_[o]} {t_[o+1]} {t_[o+2]} {t_[o+3]} {t_[o+4]} {t_[o+7]}");}}
+    println($"rope {LINKS*EYE_LINK}");return 0;
+}

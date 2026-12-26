@@ -37,10 +37,10 @@ export P3 one_long(P3 a){int m=m_max(m_abs(a.x),m_max(m_abs(a.y),m_abs(a.z)));if
 export P3 across_both(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)>>20,(a.z*b.x-a.x*b.z)>>20,(a.x*b.y-a.y*b.x)>>20);}
 
 // A section through a piece: a rectangle with rounded corners, which with corners round enough is a circle or an oval.
-export struct Cut { P3 at_;P3 right;P3 up;int wide;int high;int round_;                  // half breadths and corner, in shaping units
+export struct Carving { P3 at_;P3 right;P3 up;int wide;int high;int round_;                  // half breadths and corner, in shaping units
     int along;                                                                          // how far along the timber
 }
-export Cut rib_at(P3 at_,P3 right,P3 up,int wide,int high,int round_,int along){return new Cut{at_:at_,right:right,up:up,wide:wide,high:high,round_:m_clamp(round_,0,m_min(wide,high)),along:along};}
+export Carving rib_at(P3 at_,P3 right,P3 up,int wide,int high,int round_,int along){return new Carving{at_:at_,right:right,up:up,wide:wide,high:high,round_:m_clamp(round_,0,m_min(wide,high)),along:along};}
 // A closed skin before it is kept: rows of points, each row a loop. Makers may move points before it is laid.
 export struct Skin_ { List<P3> p;List<P3> g;int loop;
     int rows(){return self.p.len()/self.loop;}
@@ -70,7 +70,7 @@ export struct Carved {
     }
     // One triangle, unless its corners have run together.
     void face_(int part,int a,int b,int c,bool turned){List<int> p=self.pos;if(same_(p,a,b)||same_(p,b,c)||same_(p,a,c)){return;}self.tri.push(a);if(turned){self.tri.push(c);self.tri.push(b);}else{self.tri.push(b);self.tri.push(c);}self.of_.push(part);}
-    void loft(int part,List<Cut> ribs,int sides){if(sides==0){self.parts[part].flat=true;}self.lay(part,skin_over(ribs,sides));}
+    void loft(int part,List<Carving> ribs,int sides){if(sides==0){self.parts[part].flat=true;}self.lay(part,skin_over(ribs,sides));}
     // Volume of one part or, with -1, of all of one matter: cubic centimetres, by the skin's own triangles.
     int volume(int part,int matter){int v=0;for(int t=0;t<self.of_.len();t+=1){int q=self.of_[t];if((part>=0&&q!=part)||(matter>=0&&self.parts[q].matter!=matter)){continue;}int a=self.tri[t*3]*3;int b=self.tri[t*3+1]*3;int c=self.tri[t*3+2]*3;
             v+=(self.pos[a]*(self.pos[b+1]*self.pos[c+2]-self.pos[b+2]*self.pos[c+1])+self.pos[a+1]*(self.pos[b+2]*self.pos[c]-self.pos[b]*self.pos[c+2])+self.pos[a+2]*(self.pos[b]*self.pos[c+1]-self.pos[b+1]*self.pos[c]))/6;}
@@ -85,16 +85,16 @@ int kept_unit_(int a){if(a<0){return -((KEPT_UNIT/2-a)/KEPT_UNIT);}return (a+KEP
 bool same_(List<int> p,int a,int b){a=a*3;b=b*3;return p[a]==p[b]&&p[a+1]==p[b+1]&&p[a+2]==p[b+2];}
 int six_volumes(P3 a,P3 b,P3 c){a=p3(a.x>>7,a.y>>7,a.z>>7);b=p3(b.x>>7,b.y>>7,b.z>>7);c=p3(c.x>>7,c.y>>7,c.z>>7);return a.x*(b.y*c.z-b.z*c.y)+a.y*(b.z*c.x-b.x*c.z)+a.z*(b.x*c.y-b.y*c.x);}
 // sides: flats to each rounded corner. Rows run from the first rib to the last; a rib of no breadth closes an end.
-export Skin_ skin_over(List<Cut> ribs,int sides){
+export Skin_ skin_over(List<Carving> ribs,int sides){
     int m=4*(sides+1);Skin_ s=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:m};
     List<int> co=new List<int>();List<int> si=new List<int>();for(int c=0;c<4;c+=1){for(int k=0;k<=sides;k+=1){int a=c*16384+k*16384/m_max(sides,1);co.push(turn_cosine_(a));si.push(turn_sine_(a));}}
-    for(int i=0;i<ribs.len();i+=1){Cut b=ribs[i];for(int j=0;j<m;j+=1){int c=j/(sides+1);int cx=b.wide-b.round_;int cy=b.high-b.round_;if(sides==0){cx=b.wide;cy=b.high;}if(c==1||c==2){cx=-cx;}if(c>1){cy=-cy;}int x=cx;int y=cy;if(sides>0){x+=(b.round_*co[j])>>20;y+=(b.round_*si[j])>>20;}
+    for(int i=0;i<ribs.len();i+=1){Carving b=ribs[i];for(int j=0;j<m;j+=1){int c=j/(sides+1);int cx=b.wide-b.round_;int cy=b.high-b.round_;if(sides==0){cx=b.wide;cy=b.high;}if(c==1||c==2){cx=-cx;}if(c>1){cy=-cy;}int x=cx;int y=cy;if(sides>0){x+=(b.round_*co[j])>>20;y+=(b.round_*si[j])>>20;}
         s.p.push(p3(b.at_.x+((b.right.x*x+b.up.x*y)>>20),b.at_.y+((b.right.y*x+b.up.y*y)>>20),b.at_.z+((b.right.z*x+b.up.z*y)>>20)));s.g.push(p3(b.along,x,y));}}
     return s;
 }
 // Close both ends of a row of ribs, with the arris taken off to radius ease.
-export List<Cut> closed(List<Cut> r,int ease,int steps){
-    List<Cut> o=new List<Cut>();int n=r.len();for(int e=0;e<2;e+=1){Cut a=r[0];Cut b=r[1];if(e==1){a=r[n-1];b=r[n-2];}P3 d=one_long(less(b.at_,a.at_));int away=1;if(b.along<a.along){away=-1;}int k=m_min(ease,m_min(a.wide,a.high)*9/10);k=m_min(k,far_apart(a.at_,b.at_)*2/5);List<Cut> l=new List<Cut>();
+export List<Carving> closed(List<Carving> r,int ease,int steps){
+    List<Carving> o=new List<Carving>();int n=r.len();for(int e=0;e<2;e+=1){Carving a=r[0];Carving b=r[1];if(e==1){a=r[n-1];b=r[n-2];}P3 d=one_long(less(b.at_,a.at_));int away=1;if(b.along<a.along){away=-1;}int k=m_min(ease,m_min(a.wide,a.high)*9/10);k=m_min(k,far_apart(a.at_,b.at_)*2/5);List<Carving> l=new List<Carving>();
         l.push(rib_at(a.at_,a.right,a.up,0,0,0,a.along));
         if(steps==0){l.push(a);}
         for(int i=0;steps>0&&i<=steps;i+=1){int t=i*16384/steps;int in_=k-((k*turn_sine_(t))>>20);int on=k-((k*turn_cosine_(t))>>20);l.push(rib_at(along_by(a.at_,d,on),a.right,a.up,a.wide-in_,a.high-in_,m_max(a.round_-in_,m_min(a.round_,k)/3),a.along+away*on));}

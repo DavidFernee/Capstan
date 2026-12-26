@@ -1,0 +1,166 @@
+// Keel cloth: photo. A cloth from a photograph of it.
+//
+//   match(photograph(here,"tweed.jpg")){case Taken(p){Swatch s=swatch(p,120);...}case NotTaken(why){println(why);}}
+//
+// Photograph the cloth flat and square on, in even shade, filling the picture; 120 is how many millimetres of cloth the picture
+// spans from side to side. swatch() takes out the unevenness of the light, finds the width and height at which the pattern best
+// repeats, joins the edges so that the tile has no seam, and reads its relief from its shading.
+//
+// WHAT A PHOTOGRAPH CANNOT SAY: how heavy the cloth is, how stiff, or how it takes the wind and the rain. Those still come from the
+// Fabric that wears this face. Relief is a guess: what is darker than its surroundings is taken to be deeper, which is right for threads
+// and wrong for print. And this is for pictures of cloth. It does not find a garment in a picture, or a person: a likeness needs
+// that person's consent, and is no business of this file (research/keel-k7/ACCEPTABLE-USE.md).
+//
+// PNG (eight bits, not interlaced) and ordinary JPEG (baseline Huffman) are read here, in Capstan. Every length in the file is checked
+// before it is used, a broken or hostile file is refused, and only a reduced picture is ever held, however large the original.
+const int MOST_FILE=33554432;const int MOST_SIDE=16384;const int KEPT=900;
+export struct Photo { int w;int h;List<int> light; }             // red, green and blue in light, 16 bits each
+export enum Taking { Taken(Photo p), NotTaken(string why) }
+// Where pixels go as they are read: summed into a picture no more than KEPT on a side.
+struct Easel { int w;int h;int by;int ew;int eh;List<int> r;List<int> g;List<int> b;List<int> n;List<int> lin;
+    void dab(int x,int y,int r,int g,int b){int i=(y/self.by)*self.ew+x/self.by;self.r[i]=self.r[i]+self.lin[m_clamp(r,0,255)];self.g[i]=self.g[i]+self.lin[m_clamp(g,0,255)];self.b[i]=self.b[i]+self.lin[m_clamp(b,0,255)];self.n[i]=self.n[i]+1;}
+    Photo done(){Photo p=new Photo{w:self.ew,h:self.eh,light:new List<int>()};for(int i=0;i<self.ew*self.eh;i+=1){int k=m_max(self.n[i],1);p.light.push(((self.r[i]/k)<<32)|((self.g[i]/k)<<16)|(self.b[i]/k));}return p;}
+}
+Easel easel(int w,int h){int by=(m_max(w,h)+KEPT-1)/KEPT;int ew=(w+by-1)/by;int eh=(h+by-1)/by;Easel e=new Easel{w:w,h:h,by:by,ew:ew,eh:eh,r:new List<int>(ew*eh,0),g:new List<int>(ew*eh,0),b:new List<int>(ew*eh,0),n:new List<int>(ew*eh,0),lin:new List<int>()};for(int i=0;i<256;i+=1){e.lin.push(i*i/16);}return e;}
+// The bytes of the file. Past the end there is nothing, and the file is marked as bad.
+struct Reel { Tainted t;int at_;bool bad;int bits;int have;
+    int byte_(int i){if(i<0||i>=self.t.len()){self.bad=true;return 0;}return self.t.at(i);}
+    int next(){int v=self.byte_(self.at_);self.at_+=1;return v;}
+    int two(int i){return self.byte_(i)*256+self.byte_(i+1);}
+    int four(int i){return self.two(i)*65536+self.two(i+2);}
+}
+export Taking photograph(Directory d,RelPath file){if(let t=dir_read(d,file,MOST_FILE)){return develop(t);}return Taking.NotTaken("There is no such file here, or it is over 32 MB.");}
+export Taking develop(Tainted t){
+    Reel r=new Reel{t:t,at_:0,bad:false,bits:0,have:0};if(t.len()<32){return Taking.NotTaken("That file is too short to be a picture.");}
+    if(r.two(0)==0x8950&&r.two(2)==0x4E47&&r.four(4)==0x0D0A1A0A){return png(r);}if(r.two(0)==0xFFD8){return jpeg(r);}
+    return Taking.NotTaken("That is neither a PNG nor a JPEG. A telephone may have saved it as HEIC: export it as JPEG.");
+}
+// ---- PNG: RFC 2083, and DEFLATE, RFC 1951 ----
+struct Codes { List<int> count;List<int> symbol; }               // canonical Huffman: how many of each length, and the symbols in order
+Codes codes(List<int> lengths,int from,int n){
+    List<int> c=new List<int>(17,0);for(int i=0;i<n;i+=1){int l=lengths[from+i];c[l]=c[l]+1;}List<int> o=new List<int>(17,0);for(int i=1;i<16;i+=1){o[i+1]=o[i]+c[i];}List<int> s=new List<int>(m_max(n,1),0);for(int i=0;i<n;i+=1){int l=lengths[from+i];if(l>0){s[o[l]]=i;o[l]=o[l]+1;}}c[0]=0;return new Codes{count:c,symbol:s};
+}
+struct Png { Reel r;Easel e;int chunk;int kind;int bytes;int wide;List<int> row;List<int> last;int got;int filter;int y;List<int> window;int at_;List<int> ink;
+    // The next byte of the compressed stream, which runs on from one IDAT chunk to the next.
+    int feed(){for(int k=0;k<4096&&self.chunk==0;k+=1){int o=self.r.at_+4;int len=self.r.four(o);if(self.r.four(o+4)!=0x49444154||len>MOST_FILE){self.r.bad=true;return 0;}self.r.at_=o+8;self.chunk=len;}if(self.chunk==0){self.r.bad=true;return 0;}self.chunk-=1;return self.r.next();}
+    int take(int n){Reel r=self.r;while(r.have<n){r.bits=r.bits|(self.feed()<<r.have);r.have+=8;}int v=r.bits&((1<<n)-1);r.bits=r.bits>>n;r.have-=n;return v;}
+    int read(Codes c){int code=0;int first=0;int index=0;for(int l=1;l<16;l+=1){code=code|self.take(1);int n=c.count[l];if(code-n<first){return c.symbol[index+code-first];}index+=n;first=(first+n)<<1;code=code<<1;}self.r.bad=true;return 256;}
+    // One byte of the picture, as it comes out.
+    void put(int v){
+        self.window[self.at_&32767]=v;self.at_+=1;if(self.y>=self.e.h){return;}if(self.filter<0){self.filter=v;return;}int i=self.got;int n=self.bytes;int a=0;int c=0;int b=self.last[i];if(i>=n){a=self.row[i-n];c=self.last[i-n];}int p=0;
+        if(self.filter==1){p=a;}else if(self.filter==2){p=b;}else if(self.filter==3){p=(a+b)/2;}else if(self.filter==4){int q=a+b-c;int pa=m_abs(q-a);int pb=m_abs(q-b);int pc=m_abs(q-c);if(pa<=pb&&pa<=pc){p=a;}else if(pb<=pc){p=b;}else{p=c;}}else if(self.filter>4){self.r.bad=true;}
+        self.row[i]=(v+p)&255;self.got=i+1;if(self.got<self.wide){return;}
+        for(int x=0;x<self.e.w;x+=1){int o=x*n;if(self.kind==2||self.kind==6){self.e.dab(x,self.y,self.row[o],self.row[o+1],self.row[o+2]);}else if(self.kind==3){int k=self.row[o]*3;self.e.dab(x,self.y,self.ink[k],self.ink[k+1],self.ink[k+2]);}else{int g=self.row[o];self.e.dab(x,self.y,g,g,g);}}
+        List<int> s=self.last;self.last=self.row;self.row=s;self.got=0;self.filter=-1;self.y+=1;
+    }
+}
+Taking png(Reel r){
+    int w=r.four(16);int h=r.four(20);int deep=r.byte_(24);int kind=r.byte_(25);if(w<8||h<8||w>MOST_SIDE||h>MOST_SIDE){return Taking.NotTaken("The picture is smaller than 8 or larger than 16,384 pixels on a side.");}
+    if(deep!=8||r.byte_(28)!=0||kind>6||kind==1||kind==5){return Taking.NotTaken("Only PNG files of eight bits a channel, not interlaced, are read.");}
+    int n=1;if(kind==2){n=3;}if(kind==4){n=2;}if(kind==6){n=4;}List<int> ink=new List<int>(768,0);int o=8;bool found=false;
+    for(int k=0;k<4096&&!found&&!r.bad;k+=1){int len=r.four(o);int name=r.four(o+4);if(len>MOST_FILE){r.bad=true;}else if(name==0x49444154){found=true;}else{if(name==0x504C5445){for(int i=0;i<m_min(len,768);i+=1){ink[i]=r.byte_(o+8+i);}}o+=len+12;}}
+    if(!found||r.bad){return Taking.NotTaken("The PNG file is damaged.");}
+    r.at_=o+8;Png p=new Png{r:r,e:easel(w,h),chunk:r.four(o),kind:kind,bytes:n,wide:w*n,row:new List<int>(w*n,0),last:new List<int>(w*n,0),got:0,filter:-1,y:0,window:new List<int>(32768,0),at_:0,ink:ink};p.take(16);bool more=true;
+    List<int> base=new List<int>();List<int> extra=new List<int>();List<int> dbase=new List<int>();List<int> dextra=new List<int>();int v=3;for(int i=0;i<28;i+=1){int e=0;if(i>=8){e=i/4-1;}base.push(v);extra.push(e);v+=1<<e;}base.push(258);extra.push(0);v=1;for(int i=0;i<30;i+=1){int e=0;if(i>=4){e=i/2-1;}dbase.push(v);dextra.push(e);v+=1<<e;}
+    while(more&&!r.bad){
+        if(p.take(1)==1){more=false;}int type=p.take(2);if(type==3){r.bad=true;break;}
+        if(type==0){p.take(r.have%8);int len=p.take(16);p.take(16);for(int i=0;i<len&&!r.bad;i+=1){p.put(p.take(8));}continue;}
+        List<int> l=new List<int>(320,0);int nl=288;int nd=30;
+        if(type==1){for(int i=0;i<288;i+=1){int e=8;if(i>=144){e=9;}if(i>=256){e=7;}if(i>=280){e=8;}l[i]=e;}for(int i=0;i<30;i+=1){l[288+i]=5;}}
+        else{nl=p.take(5)+257;nd=p.take(5)+1;int nc=p.take(4)+4;if(nl>286||nd>30){r.bad=true;break;}List<int> cl=new List<int>(19,0);for(int i=0;i<nc;i+=1){cl[order_of(i)]=p.take(3);}Codes c=codes(cl,0,19);int i=0;
+            while(i<nl+nd&&!r.bad){int s=p.read(c);if(s<16){l[i]=s;i+=1;}else{int again=0;int times=0;if(s==16){if(i>0){again=l[i-1];}times=3+p.take(2);}else if(s==17){times=3+p.take(3);}else{times=11+p.take(7);}if(i+times>nl+nd){r.bad=true;break;}for(int k=0;k<times;k+=1){l[i]=again;i+=1;}}}if(r.bad){break;}}
+        Codes a=codes(l,0,nl);Codes b=codes(l,nl,nd);
+        while(!r.bad){int s=p.read(a);if(s==256){break;}if(s<256){p.put(s);continue;}s-=257;if(s>28){r.bad=true;break;}int len=base[s]+p.take(extra[s]);int q=p.read(b);if(q>29){r.bad=true;break;}int back=dbase[q]+p.take(dextra[q]);if(back>p.at_||p.y>=h){r.bad=true;break;}for(int k=0;k<len;k+=1){p.put(p.window[(p.at_-back)&32767]);}}
+    }
+    if(p.y<h){return Taking.NotTaken("The PNG file is damaged.");}return Taking.Taken(p.e.done());
+}
+int order_of(int i){if(i<3){return 16+i;}if(i==3){return 0;}int k=i-4;if(k%2==0){return 8+k/2;}return 7-k/2;}
+// ---- JPEG: ITU T.81, sequential Huffman ----
+struct Part { int id;int across;int down;int table;int dc;int ac;int last;List<int> block; }
+struct Jpeg { Reel r;List<List<int>> scale;List<Codes> dc;List<Codes> ac;List<int> cos_;List<int> zig;List<int> coef;List<int> tmp;
+    int bit(){Reel r=self.r;if(r.have==0){int v=r.next();if(v==255){int m=r.byte_(r.at_);if(m==0){r.at_+=1;}else{r.at_-=1;v=0;}}r.bits=v;r.have=8;}r.have-=1;return (r.bits>>r.have)&1;}
+    int bits_(int n){int v=0;for(int i=0;i<n;i+=1){v=v*2+self.bit();}return v;}
+    int read(Codes c){int code=0;int first=0;int index=0;for(int l=1;l<17;l+=1){code=code|self.bit();int n=c.count[l];if(code-n<first){return c.symbol[index+code-first];}index+=n;first=(first+n)<<1;code=code<<1;}self.r.bad=true;return 0;}
+    int grown(int n){if(n==0){return 0;}int v=self.bits_(n);if(v<(1<<(n-1))){v-=(1<<n)-1;}return v;}
+    // One block of eight by eight, into the part's own list at o, rows w apart.
+    void block(Part p,int o,int w){
+        List<int> c=self.coef;for(int i=0;i<64;i+=1){c[i]=0;}List<int> q=self.scale[p.table];int s=self.read(self.dc[p.dc]);if(s>11){self.r.bad=true;return;}p.last=m_clamp(p.last+self.grown(s),-40000,40000);c[0]=p.last*q[0];
+        for(int k=1;k<64;k+=1){int v=self.read(self.ac[p.ac]);int run=v>>4;int size=v&15;if(size==0){if(run==15){k+=15;continue;}break;}k+=run;if(k>63||size>10){self.r.bad=true;return;}c[self.zig[k]]=self.grown(size)*q[k];}
+        List<int> t=self.tmp;for(int y=0;y<8;y+=1){for(int x=0;x<8;x+=1){int e=0;for(int u=0;u<8;u+=1){int f=c[y*8+u];if(f!=0){e+=f*self.cos_[x*8+u];}}t[y*8+x]=e/64;}}
+        for(int x=0;x<8;x+=1){for(int y=0;y<8;y+=1){int e=0;for(int u=0;u<8;u+=1){e+=t[u*8+x]*self.cos_[y*8+u];}p.block[o+y*w+x]=m_clamp(((e+8388608)>>24)+128,0,255);}}
+    }
+}
+Taking jpeg(Reel r){
+    Jpeg j=new Jpeg{r:r,scale:new List<List<int>>(),dc:new List<Codes>(),ac:new List<Codes>(),cos_:new List<int>(),zig:new List<int>(),coef:new List<int>(64,0),tmp:new List<int>(64,0)};List<int> none_=new List<int>(17,0);for(int i=0;i<4;i+=1){j.scale.push(new List<int>(64,1));j.dc.push(codes(none_,0,0));j.ac.push(codes(none_,0,0));}
+    for(int x=0;x<8;x+=1){for(int u=0;u<8;u+=1){int v=cos_fine((2*x+1)*u*2048);if(u==0){v=11585;}j.cos_.push(v);}}   // cos((2x+1)u pi/16), and one over root two for the mean
+    int a=0;int b=0;for(int i=0;i<64;i+=1){j.zig.push(a*8+b);if((a+b)%2==0){if(b==7){a+=1;}else if(a==0){b+=1;}else{a-=1;b+=1;}}else{if(a==7){b+=1;}else if(b==0){a+=1;}else{a+=1;b-=1;}}}
+    int o=2;int w=0;int h=0;int every=0;List<Part> parts=new List<Part>();
+    for(int k=0;k<4096&&!r.bad;k+=1){
+        if(r.byte_(o)!=255){r.bad=true;break;}int m=r.byte_(o+1);if(m==255){o+=1;continue;}int len=r.two(o+2);if(len<2){r.bad=true;break;}int p=o+4;int end=o+2+len;
+        if(m==0xDB){while(p<end&&!r.bad){int c=r.byte_(p);p+=1;if((c&15)>3){r.bad=true;break;}for(int i=0;i<64;i+=1){int v=0;if(c>15){v=r.two(p);p+=2;}else{v=r.byte_(p);p+=1;}List<int> t=j.scale[c&15];t[i]=v;}}}
+        else if(m==0xC4){while(p<end&&!r.bad){int c=r.byte_(p);p+=1;if((c&15)>3||c>31){r.bad=true;break;}List<int> n=new List<int>(17,0);int all=0;for(int i=1;i<17;i+=1){n[i]=r.byte_(p);p+=1;all+=n[i];}if(all>256){r.bad=true;break;}List<int> s=new List<int>(m_max(all,1),0);for(int i=0;i<all;i+=1){s[i]=r.byte_(p);p+=1;}Codes t=new Codes{count:n,symbol:s};if(c>15){j.ac[c&15]=t;}else{j.dc[c&15]=t;}}}
+        else if(m==0xC0||m==0xC1){if(r.byte_(p)!=8){return Taking.NotTaken("Only JPEG files of eight bits a channel are read.");}h=r.two(p+1);w=r.two(p+3);int n=r.byte_(p+5);if(w<8||h<8||w>MOST_SIDE||h>MOST_SIDE||parts.len()>0){return Taking.NotTaken("The picture is smaller than 8 or larger than 16,384 pixels on a side.");}if(n!=1&&n!=3){return Taking.NotTaken("Only grey and colour JPEG files are read.");}
+            for(int i=0;i<n;i+=1){int s=r.byte_(p+7+i*3);int c=s>>4;int d=s&15;int q=r.byte_(p+8+i*3);if(c<1||c>4||d<1||d>4||q>3||c==3||d==3){r.bad=true;break;}if(n==1){c=1;d=1;}parts.push(new Part{id:r.byte_(p+6+i*3),across:c,down:d,table:q,dc:0,ac:0,last:0,block:new List<int>(c*d*64,0)});}}
+        else if(m==0xC2){return Taking.NotTaken("That is a progressive JPEG, which is not read yet. Save it as an ordinary JPEG, or as PNG.");}
+        else if(m==0xDD){every=r.two(p);}
+        else if(m==0xDA){int n=r.byte_(p);if(n!=parts.len()||n==0){r.bad=true;break;}for(int i=0;i<n;i+=1){int t=r.byte_(p+2+i*2);if((t>>4)>3||(t&15)>3){r.bad=true;break;}parts[i].dc=t>>4;parts[i].ac=t&15;}r.at_=end;break;}
+        o=end;
+    }
+    if(r.bad||parts.len()==0||r.at_==0){return Taking.NotTaken("The JPEG file is damaged.");}
+    int mx=1;int my=1;for(int i=0;i<parts.len();i+=1){mx=m_max(mx,parts[i].across);my=m_max(my,parts[i].down);}Easel e=easel(w,h);int nx=(w+mx*8-1)/(mx*8);int ny=(h+my*8-1)/(my*8);int since=0;
+    for(int y=0;y<ny&&!r.bad;y+=1){for(int x=0;x<nx&&!r.bad;x+=1){
+        if(every>0&&since==every){since=0;r.have=0;if(r.byte_(r.at_)!=255||(r.byte_(r.at_+1)&0xF8)!=0xD0){r.bad=true;break;}r.at_+=2;for(int i=0;i<parts.len();i+=1){parts[i].last=0;}}since+=1;
+        for(int i=0;i<parts.len();i+=1){Part p=parts[i];for(int v=0;v<p.down;v+=1){for(int u=0;u<p.across;u+=1){j.block(p,v*8*p.across*8+u*8,p.across*8);}}}
+        for(int v=0;v<my*8;v+=1){int yy=y*my*8+v;if(yy>=h){break;}for(int u=0;u<mx*8;u+=1){int xx=x*mx*8+u;if(xx>=w){break;}Part p=parts[0];int l=p.block[(v*p.down/my)*p.across*8+u*p.across/mx];if(parts.len()==1){e.dab(xx,yy,l,l,l);}else{Part q=parts[1];Part s=parts[2];int cb=q.block[(v*q.down/my)*q.across*8+u*q.across/mx]-128;int cr=s.block[(v*s.down/my)*s.across*8+u*s.across/mx]-128;e.dab(xx,yy,l+cr*1402/1000,l-(cb*344+cr*714)/1000,l+cb*1772/1000);}}}
+    }}
+    if(r.bad){return Taking.NotTaken("The JPEG file is damaged.");}return Taking.Taken(e.done());
+}
+// ---- from a photograph to a tile ----
+int bright_of(int c){return ((c>>32)*3+((c>>16)&65535)*6+(c&65535))/10;}
+int scaled(int c,int k){return (m_clamp((c>>32)*k/4096,0,65535)<<32)|(m_clamp(((c>>16)&65535)*k/4096,0,65535)<<16)|m_clamp((c&65535)*k/4096,0,65535);}
+// Take out light that falls off across the picture. The light is taken to be a smooth slope and curve, fitted to a grid of
+// sixteen by sixteen means, each over a fifth of the picture, so that a check or a stripe, which goes up and down again, is left alone.
+void even_out(Photo p){
+    int n=16;List<int> m=new List<int>();for(int j=0;j<n;j+=1){for(int i=0;i<n;i+=1){int all=0;int k=0;int cx=p.w/10+p.w*8*(2*i+1)/(20*n);int cy=p.h/10+p.h*8*(2*j+1)/(20*n);for(int y=m_max(cy-p.h/10,0);y<m_min(cy+p.h/10,p.h);y+=1){for(int x=m_max(cx-p.w/10,0);x<m_min(cx+p.w/10,p.w);x+=1){all+=bright_of(p.light[y*p.w+x]);k+=1;}}m.push(all*64/m_max(k,1));}}
+    // On an even grid 1, x, y, xx, yy and xy do not disturb one another, so each is found alone. x runs over odd numbers, -15 to 15; the mean of xx is 85.
+    int c=0;int a=0;int b=0;int aa=0;int bb=0;int ab=0;for(int j=0;j<n;j+=1){for(int i=0;i<n;i+=1){int v=m[j*n+i];int x=2*i-15;int y=2*j-15;c+=v;a+=v*x;b+=v*y;aa+=v*(x*x-85);bb+=v*(y*y-85);ab+=v*x*y;}}
+    int mean=m_max(c/256,1);for(int y=0;y<p.h;y+=1){for(int x=0;x<p.w;x+=1){int u=(2*x+1-p.w)*20480/p.w;int v=(2*y+1-p.h)*20480/p.h;   // 1024ths of a step
+        int fit=mean+a*u/(256*85*1024)+b*v/(256*85*1024)+aa*(u*u/1048576-85)/(256*5712)+bb*(v*v/1048576-85)/(256*5712)+ab*u/1024*v/1024/(256*85*85);int o=y*p.w+x;p.light[o]=scaled(p.light[o],mean*4096/m_max(fit,mean/6+1));}}
+}
+// The length, between half the picture and nine tenths of it, at which it most nearly repeats.
+int repeat_of(Photo p,bool down){
+    int whole=p.w;int other=p.h;if(down){whole=p.h;other=p.w;}int best=whole*7/8;int least=1<<60;int lines=24;
+    for(int lag=whole/2;lag<=whole*9/10;lag+=1){int all=0;int k=0;for(int l=0;l<lines;l+=1){int q=other*(2*l+1)/(2*lines);for(int i=0;i+lag<whole;i+=1){int a=q*p.w+i;int b=a+lag;if(down){a=i*p.w+q;b=a+lag*p.w;}all+=m_abs(bright_of(p.light[a])-bright_of(p.light[b]));k+=1;}}int d=all*1000/m_max(k,1);if(d<least){least=d;best=lag;}}
+    return best;
+}
+// Two places one repeat apart show the same threads, so any difference left between them is the light's: take that slope out too.
+void level(Photo p,int lag,bool down){
+    int whole=p.w;if(down){whole=p.h;}int one=0;int two=0;for(int y=0;y<p.h;y+=1){for(int x=0;x<p.w;x+=1){int i=x;if(down){i=y;}int v=bright_of(p.light[y*p.w+x]);if(i<whole-lag){one+=v;}if(i>=lag){two+=v;}}}
+    int slope=m_clamp((two-one)*8192/m_max(one+two,1),-2000,2000);for(int y=0;y<p.h;y+=1){for(int x=0;x<p.w;x+=1){int i=x;if(down){i=y;}int o=y*p.w+x;p.light[o]=scaled(p.light[o],4096*4096/(4096+slope*(2*i-whole)/(2*lag)));}}
+}
+export Swatch swatch(Photo from,int mm){
+    Photo p=new Photo{w:from.w,h:from.h,light:new List<int>()};for(int i=0;i<from.light.len();i+=1){p.light.push(from.light[i]);}even_out(p);int w=repeat_of(p,false);int h=repeat_of(p,true);level(p,w,false);level(p,h,true);int mx=m_max(m_min(p.w-w,w/6),1);int my=m_max(m_min(p.h-h,h/6),1);
+    // What lies past the end of the tile is laid over its beginning and faded out, so that the last thread leads into the first.
+    List<int> f=new List<int>();for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int c=p.light[y*p.w+x];if(x<mx){c=blend_light(p.light[y*p.w+x+w],c,(x*2+1)*512/mx);}if(y<my){int d=p.light[(y+h)*p.w+x];if(x<mx){d=blend_light(p.light[(y+h)*p.w+m_min(x+w,p.w-1)],d,(x*2+1)*512/mx);}c=blend_light(d,c,(y*2+1)*512/my);}f.push(c);}}
+    // Relief: how much lighter each place is than what is round it.
+    List<int> lum=new List<int>();int all=0;for(int i=0;i<f.len();i+=1){int v=bright_of(f[i]);lum.push(v);all+=v;}int mean=m_max(all/f.len(),1);List<int> wide=softened(lum,w,h,m_max(w/60,3));List<int> near=softened(lum,w,h,1);List<int> high=new List<int>();for(int i=0;i<f.len();i+=1){high.push(m_clamp((near[i]-wide[i])*1000/mean,-1000,1000));}
+    return new Swatch{w:w,h:h,across:m_max(m_clamp(mm,5,5000)*16*w/p.w,16),face:f,high:high,gloss:60};
+}
+int part_way(int a,int b,int k){return (a*(1024-k)+b*k)/1024;}
+int blend_light(int a,int b,int k){return (part_way(a>>32,b>>32,k)<<32)|(part_way((a>>16)&65535,(b>>16)&65535,k)<<16)|part_way(a&65535,b&65535,k);}
+// Mean over a square 2r+1 wide, going round at the edges.
+List<int> softened(List<int> l,int w,int h,int r){
+    List<int> t=new List<int>();int n=2*r+1;for(int y=0;y<h;y+=1){int s=0;for(int i=-r;i<=r;i+=1){s+=l[y*w+(i+w)%w];}for(int x=0;x<w;x+=1){t.push(s/n);s+=l[y*w+(x+r+1)%w]-l[y*w+(x-r+w)%w];}}
+    List<int> o=new List<int>(w*h,0);for(int x=0;x<w;x+=1){int s=0;for(int i=-r;i<=r;i+=1){s+=t[((i+h)%h)*w+x];}for(int y=0;y<h;y+=1){o[y*w+x]=s/n;s+=t[((y+r+1)%h)*w+x]-t[((y-r+h)%h)*w+x];}}return o;
+}
+// The mean colour of a tile, as a number.
+export int colour_of(Swatch s){int r=0;int g=0;int b=0;int n=m_max(s.face.len(),1);for(int i=0;i<s.face.len();i+=1){int c=s.face[i];r+=c>>32;g+=(c>>16)&65535;b+=c&65535;}return (m_min(m_isqrt(r/n*16),255)<<16)|(m_min(m_isqrt(g/n*16),255)<<8)|m_min(m_isqrt(b/n*16),255);}
+// ---- straight to a garment ----
+//   match(made_from(AS_COAT,here,"tweed.jpg",120)){case Made(g){outfit.wear(g);}case NotMade(why){println(why);}}
+// The photograph gives the look. How it hangs is that of the cloth such a garment is usually made of; to choose another,
+// in_photo(coat(canvas_duck()),here,"tweed.jpg",120).
+export enum Making { Made(Garment g), NotMade(string why) }
+export Making in_photo(Garment g,Directory d,RelPath file,int mm){match(photograph(d,file)){case Taken(p){return Making.Made(faced_with(g,swatch(p,mm)));}case NotTaken(why){return Making.NotMade(why);}}}
+export Making made_from(int c,Directory d,RelPath file,int mm){return in_photo(usual_of(c),d,file,mm);}
+export Garment faced_with(Garment g,Swatch s){int shine=g.of.gloss;g.of=g.of.dyed(colour_of(s)).faced(s);g.of.gloss=shine;return g;}
+export Garment usual_of(int c){if(c==AS_SKIRT){return skirt(wool_serge());}if(c==AS_SHIRT){return shirt(cotton_poplin());}if(c==AS_JUMPER){return jumper(knitted_wool());}if(c==AS_TROUSERS){return trousers(denim());}if(c==AS_COAT){return coat(wool_coating());}if(c==AS_CAPE){return cape(wool_coating());}return scarf(knitted_wool());}

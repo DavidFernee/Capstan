@@ -1,0 +1,80 @@
+// Keel library: animal/tape. A horse measured with a stick and a tape, from the same flesh that is drawn.
+//
+//   Measure m=measured(horse,roots());    m.height  m.girth  m.long_  m.cannon  m.weight()
+//
+// Everything here comes from the shape. None of it is copied from the breed table, so the two can be compared.
+export struct Measure { Length height;Length girth;Length long_;Length cannon;int litres_;
+    // Weight, if a horse weighs what as much water would. Lungs make it a little lighter and bone a little heavier: supposed.
+    Simulated<Mass> weight(){return simulated(kilograms(self.litres_),"volume of the drawn body, at 1 kg a litre",Fitness.Inside,Scenario.None);}
+    // The same by the weigh-tape rule horsemen use: girth squared times length over 11,880 cm3/kg. The constant is from general knowledge.
+    Simulated<Mass> taped(){int g=self.girth.as_mm();return simulated(kilograms(g*g/1000*self.long_.as_mm()/11880),"weigh-tape rule",Fitness.Inside,Scenario.None);} }
+// Round a body at a place, across a direction: the tape pulled tight over 96 points.
+int round_(Flesh f,List<int> all,P3 at_,P3 u,P3 v,int reach){List<int> a=new List<int>();List<int> b=new List<int>();
+    for(int i=0;i<96;i+=1){int t=i*4096/96;int c=m_cos(t);int s=m_sin(t);P3 w=p3((u.x*c+v.x*s)/16384,(u.y*c+v.y*s)/16384,(u.z*c+v.z*s)/16384);int r=reach*16-f.meet_fine(all,p3(at_.x+w.x*reach/16384,at_.y+w.y*reach/16384,at_.z+w.z*reach/16384),p3(-w.x,-w.y,-w.z),reach);a.push(r*c/16384);b.push(r*s/16384);}
+    // A tape crosses hollows: walk the convex hull.
+    int start=0;for(int i=1;i<96;i+=1){if(a[i]>a[start]){start=i;}}int now=start;int sum=0;
+    for(int k=0;k<96;k+=1){int next=(now+1)%96;for(int j=2;j<48;j+=1){int q=(now+j)%96;int x=(a[next]-a[now])*(b[q]-b[now])-(b[next]-b[now])*(a[q]-a[now]);if(x<0){next=q;}}int dx=a[next]-a[now];int dy=b[next]-b[now];sum+=m_isqrt((dx*dx+dy*dy)*256);bool done=(next+96-start)%96<(now+96-start)%96||next==start;now=next;if(done){break;}}
+    return sum/256;}
+export Measure measured(Horse h,Roots root){
+    Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Flesh f=fleshed(h,b,root);List<int> all=f.every();P3 down=p3(0,-16384,0);
+    int high=0;for(int x=-444;x<= -330;x+=12){P3 p=b.body(x,2300,0);high=m_max(high,p.y-f.meet(all,p,down,p.y));}
+    int front=0;int back=0;for(int y=1010;y<1160;y+=25){P3 p=b.body(-1300,y,125);int x=p.x+f.meet(all,p,p3(16384,0,0),900);front=m_min(front,x);}for(int y=1160;y<1320;y+=25){P3 p=b.rump(1300,y,85);int x=p.x-f.meet(all,p,p3(-16384,0,0),900);back=m_max(back,x);}
+    int girth=round_(f,all,b.body(-300,1190,0),p3(0,16384,0),p3(0,0,16384),900*h.trunk/1000);Leg l=b.legs[LF];P3 c=p_mix(l.c,l.d,1,2);int cannon=round_(f,all,p3(c.x,c.y,c.z),p3(16384,0,0),p3(0,0,16384),70*h.bone/1000);
+    int s=30;int n=0;P3 lo=in_head(b,640,0,0);P3 hi=b.rump(960,0,0);for(int x=lo.x-60;x<hi.x+60;x+=s){for(int y=10;y<neck_at(b,65536).y+240;y+=s){for(int z=s/2;z<420*h.trunk/1000*h.kind.wide/1000;z+=s){if(f.far(all,new List<int>(),x*F,y*F,z*F)<0){n+=1;}}}}
+    return new Measure{height:millimetres(high),girth:millimetres(girth),long_:millimetres(back-front),cannon:millimetres(cannon),litres_:n*2*27/1000};}
+// ---- the skeleton, at the landmarks a vet marks ----
+// Everything in thousandths of the height at the withers, or in tenths of a degree, as the surveys in HORSES.md give them.
+export struct Mark { string name;int got;int want;int slack;bool angle;string who;int fit;int mm;int aim; }     // fit: what alters it, -1 if it follows from the others; mm, aim: as drawn and as asked for
+int turn_at_(P3 a,P3 m,P3 b){int x=a.x-m.x;int y=a.y-m.y;int u=b.x-m.x;int v=b.y-m.y;int t=m_abs(angle_of(x*v-y*u,x*u+y*v));return t*3600/65536;}
+const string T_SET="Thoroughbreds and Arabians, 100";const string B_SET="sport horses, 17";
+struct Marker { List<Mark> l;int H;
+    void add(string name,int mm,int want,int slack,string who,int fit){self.l.push(new Mark{name:name,got:(mm*1000+self.H/2)/self.H,want:want,slack:slack,angle:false,who:who,fit:fit,mm:mm,aim:(want*self.H+500)/1000});}
+    void turn(string name,int tenths,int want,int slack,string who){self.l.push(new Mark{name:name,got:tenths,want:want,slack:slack,angle:true,who:who,fit:-1,mm:0,aim:0});}
+    void turned(string name,int tenths,int want,int slack,string who,int fit){self.turn(name,tenths,want,slack,who);self.l[self.l.len()-1].fit=fit;} }
+// Withers, croup, shoulder, hip and the joints are places on the skeleton, as a vet marks them with tape before taking the lengths between.
+export List<Mark> marks(Horse h,Roots root){
+    Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Flesh f=fleshed(h,b,root);List<int> all=f.every();Leg a=b.legs[LF];Leg p=b.legs[LH];P3 down=p3(0,-16384,0);P3 up=p3(0,16384,0);Marker l=new Marker{l:new List<Mark>(),H:h.now};
+    P3 w=b.body(-385,2300,0);w=p3(w.x,w.y-f.meet(all,w,down,w.y),0);int high=w.y;for(int x=-444;x<= -330;x+=12){P3 q=b.body(x,2300,0);high=m_max(high,q.y-f.meet(all,q,down,q.y));}
+    int cx=b.rump(445+h.fit[FIT_CROUP_X],1507,0).x;int croup=0;for(int x=240;x<=560;x+=16){P3 q=b.rump(x,2300,0);croup=m_max(croup,q.y-f.meet(all,q,down,q.y));}
+    P3 s=b.body(-385,300,0);int chest=s.y+f.meet(all,s,up,1200);int flank=0;for(int x=150;x<=300;x+=15){P3 e=b.rump(x,300,130);flank=m_max(flank,e.y+f.meet(all,e,up,1300));}
+    P3 cz=b.rump(236,1440,700);int hipz=cz.z*16-f.meet_fine(all,cz,p3(0,0,-16384),700);int sz=700*16-f.meet_fine(all,p3(a.a.x,a.a.y,700),p3(0,0,-16384),700);
+    int hz=0;for(int k=175;k<=225;k+=10){P3 q=in_head(b,k,62,260);hz=m_max(hz,q.z*16-f.meet_fine(all,q,p3(0,0,-16384),q.z));}P3 t1=in_head(b,900,108,0);int cn=cos_fine(b.nose);int sn=sin_fine(b.nose);int hd=900*h.by(h.head,FIT_HEAD)/1000-f.meet(all,t1,p3(cn,sn,0),700);
+    int front=0;int back=0;for(int y=1010;y<1160;y+=25){P3 q=b.body(-1300,y,125);front=m_min(front,q.x+f.meet(all,q,p3(16384,0,0),900));}for(int y=1160;y<1320;y+=25){P3 q=b.rump(1300,y,85);back=m_max(back,q.x-f.meet(all,q,p3(-16384,0,0),900));}
+    int girth=round_(f,all,b.body(-300,1190,0),p3(0,16384,0),p3(0,0,16384),900*h.trunk/1000);
+    l.add("height at the withers",high,1000,2,"the size asked for",FIT_WITHERS);
+    l.add("withers to point of shoulder",gap_(w,a.a),374,18,T_SET,FIT_BLADE);l.add("shoulder to elbow (humerus)",gap_(a.a,a.b),178,16,T_SET,FIT_HUMERUS);l.add("elbow to mid-knee (radius)",gap_(a.b,a.c),278,18,T_SET,FIT_RADIUS);l.add("mid-knee to fetlock (fore cannon)",gap_(a.c,a.d),181,12,T_SET,FIT_CANNON);l.add("fore fetlock above the ground",a.d.y,110,7,T_SET,FIT_PASTERN);
+    l.add("hip to stifle (femur)",gap_(p.root,p.b),297,23,T_SET,FIT_FEMUR);l.add("stifle to mid-hock (tibia)",gap_(p.b,p.c),330,26,T_SET,FIT_TIBIA);l.add("mid-hock to fetlock (hind cannon)",gap_(p.c,p.d),222,17,T_SET,FIT_SHANK);l.add("hind fetlock above the ground",p.d.y,112,8,T_SET,FIT_HIND_PASTERN);
+    l.add("withers to breastbone",high-chest,463,18,"four surveys",FIT_CHEST);l.add("croup above the ground",croup,998,20,"four surveys",FIT_CROUP);l.add("withers to croup",cx-w.x,496,30,T_SET,FIT_CROUP_X);l.add("croup to flank",croup-flank,350,25,T_SET,FIT_FLANK);
+    l.add("point of shoulder to buttock",back-front,1000,30,"six surveys",FIT_BUTTOCK);int gw=1155;string who="six surveys";match(h.breed){case Arabian{gw=1208;who="Arabians, 62";}case Waler{}case Thoroughbred{}case StockHorse{}case QuarterHorse{}case Clydesdale{}case Percheron{}case Shetland{}}l.add("round the girth",girth,gw,40,who,FIT_GIRTH);   // Arabians were measured by themselves, and are deeper than the rest
+    P3 nm=neck_at(b,32768);int ns=sin_fine(b.neck);int nc=cos_fine(b.neck);l.add("round the middle of the neck",round_(f,all,p3(nm.x+20*ns/16384,nm.y+20*nc/16384,0),p3(ns,nc,0),p3(0,0,16384),460*h.neck/1000),621,40,"Arabians, 62",FIT_NECK);
+    l.add("head, poll to lips",hd,392,20,"three surveys",FIT_HEAD);l.add("head, across the brows",(hz+4)/8,144,12,"two surveys",FIT_BROW);l.add("across the points of shoulder",(sz+4)/8,272,18,"two surveys",FIT_SHOULDERS);l.add("across the hips",(hipz+4)/8,333,20,B_SET,FIT_HIPS);
+    P3 k=p_mix(a.b,a.c,18,100);l.add("round the forearm",round_(f,all,k,p3(16384,0,0),p3(0,0,16384),150*h.bone/1000),262,22,"two surveys",FIT_FOREARM);l.add("round the knee",round_(f,all,a.c,p3(16384,0,0),p3(0,0,16384),100*h.bone/1000),206,12,"two surveys",FIT_KNEE);P3 m=p_mix(a.c,a.d,45,100);l.add("round the cannon",round_(f,all,m,p3(16384,0,0),p3(0,0,16384),70*h.bone/1000),124,8,"four surveys",FIT_ROUND_CANNON);l.add("round the fetlock",round_(f,all,a.d,p3(16384,0,0),p3(0,0,16384),80*h.bone/1000),173,12,B_SET,FIT_FETLOCK);
+    // From the notch above and behind the eye to the furthest of the jaw, the neck left out of it. Skulls give 508 thousandths of their own length; a
+    // skull is taken to be nine tenths of the head with its lips on, which is supposed.
+    List<int> face_=new List<int>();for(int i=0;i<all.len();i+=1){if(f.l[all[i]+13]==HEAD_TAG){face_.push(all[i]);}}P3 no=in_head(b,175,50,34);int jaw=0;for(int e=70;e<=130;e+=5){int co=-cos_fine(deg(e));int si=sin_fine(deg(e));P3 to_=in_head(b,175-450*co/16384*-1,50+450*si/16384,34);P3 way=p_unit(p3((no.x-to_.x)*32,(no.y-to_.y)*32,0));int out_=gap_(no,to_);jaw=m_max(jaw,out_-f.meet(face_,to_,way,out_));}
+    l.add("notch of the eye to the jaw",jaw,179,12,"skulls of 12 horses",FIT_JAW);
+    // These follow from the lengths. No horse could have all of them at the surveys' averages, which come from different animals and do not quite close.
+    l.add("elbow above the ground",a.b.y,568,20,B_SET,-1);l.add("breastbone above the ground",chest,531,20,B_SET,-1);
+    l.turned("slope of the shoulder",m_abs(angle_of(w.y-a.a.y,w.x-a.a.x))*3600/65536,565,45,T_SET,FIT_SLOPE);l.turn("shoulder joint",turn_at_(w,a.a,a.b),1018,50,T_SET);l.turn("elbow joint",turn_at_(a.a,a.b,a.c),1300,150,"three surveys, 115 to 145");l.turn("knee",turn_at_(a.b,a.c,a.d),1800,30,T_SET);
+    P3 cox=b.rump(232,1490,0);l.turn("hip joint",turn_at_(cox,p.root,p.b),942,80,T_SET);l.turned("stifle joint",turn_at_(p.root,p.b,p.c),1252,63,T_SET,FIT_HIP);l.turn("hock joint",turn_at_(p.b,p.c,p.d),1452,35,T_SET);
+    return l.l;}
+// ---- a horse made to measure ----
+// What a tape found, mm, for each of the TAPED lengths in the order marks() gives them; 0 where it was not taken, and then nothing is altered for it.
+export const int TAPED=26;
+// The surveys' averages for a horse of this height.
+export List<int> average(Horse h,Roots root){List<int> o=new List<int>();List<Mark> l=marks(h,root);for(int i=0;i<TAPED;i+=1){o.push(l[i].aim);}return o;}
+// One horse of a breed, and not its average: every length its own way from the mean, by up to six tenths of what the surveys found to be usual.
+export List<int> own_build(Horse h,int seed,Roots root){List<int> o=new List<int>();List<Mark> l=marks(h,root);int bone_=dice(seed,3)-511;int flesh_=dice(seed,5)-511;
+    for(int i=0;i<TAPED;i+=1){Mark m=l[i];int d=dice(seed,40+i)-511;if(i==0){d=0;}else if(i==11||i==13){d=d*3/10;}else if(i<10){d=d/4+bone_*4/10;}else if(i==15||i==16||i>20){d=(d+flesh_)/2;}o.push(((m.want*800+d*m.slack)*h.now/800+500)/1000);}return o;}
+// Alter the horse until each length is what was asked for, to the millimetre. Returns how many rounds it took, or -1 if it could not be done.
+export int tailored(Horse h,List<int> tape,Roots root){
+    for(int round=1;round<=60;round+=1){List<Mark> l=marks(h,root);int off=0;
+        for(int i=0;i<TAPED;i+=1){Mark m=l[i];if(tape[i]==0||m.fit<0){continue;}int d=tape[i]-m.mm;if(d==0){continue;}if(m_abs(d)>1||round<12){off+=1;}
+            int way=1;if(d<0){way=-1;}int step=d*1000/m_max(m.mm,1);int f=m.fit;
+            if(f==FIT_WITHERS||f==FIT_CROUP||f==FIT_CROUP_X||f==FIT_BUTTOCK||f==FIT_JAW){step=d;}else if(f==FIT_CHEST){step=-d;way=-way;}else if(f==FIT_FLANK){step=-d;way=-way;}else if(f==FIT_SHOULDERS){step=d/2;}else if(f==FIT_GIRTH){step=step*3/2;}else if(f==FIT_HIPS){step=step*2;}
+            if(step==0){step=way;}int most=250;if(f==FIT_FLANK||f==FIT_CROUP||f==FIT_CHEST){most=150;}h.altered(f,m_clamp(step,-25,25),most);}
+        // Two angles as well, a tenth of a degree being near enough; the other five and two heights follow.
+        for(int i=TAPED;i<l.len();i+=1){Mark m=l[i];if(m.fit<0){continue;}int d=m.want-m.got;if(m_abs(d)<=1){continue;}off+=1;int step=m_clamp(d*2/3,-20,20);if(m.fit==FIT_HIP){step=m_clamp(d/3,-12,12);}if(step==0){step=m_clamp(d,-1,1);}h.altered(m.fit,step,120);}
+        if(off==0){return round;}}
+    return -1;}
+export List<int> read_marks(Horse h,Roots root){List<int> o=new List<int>();List<Mark> l=marks(h,root);for(int i=0;i<TAPED;i+=1){o.push(l[i].mm);}return o;}

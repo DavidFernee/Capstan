@@ -1,5 +1,5 @@
 // Bolte Bridge. Published: twin cantilever box girders, two main spans of 173 m,
-// side spans of 72 m, clearance about 25 to 28 m, two free-standing 140 m towers.
+// side spans of 72 m, clearance about 25 to 28 m, two free-standing 140 m towers. Red girders over the river: by the look of it.
 export void bolte(Port p){
     Soup s=p.build;P3 o=spot(1225,4700,0);int ux=2850;int uz=-16134;   // along the deck, bearing 010
     for(int lane=-1;lane<=1;lane+=2){
@@ -16,7 +16,8 @@ export void bolte(Port p){
                 List<int> f=new List<int>();f.push(-7700);f.push(0);f.push(7700);f.push(0);f.push(7700);f.push(-700);f.push(3600);f.push(-1300);f.push(3300);f.push(-dep);f.push(-3300);f.push(-dep);f.push(-3600);f.push(-1300);f.push(-7700);f.push(-700);
                 for(int i=0;i<8;i+=1){q.push(p_add(c,-uz*f[i*2]/16384,f[i*2+1],ux*f[i*2]/16384));}
             }
-            for(int i=0;i<8;i+=1){int j=(i+1)%8;int rgb=0xBDBBB2;int gg=0;if(i==0){rgb=0x4A4B4C;gg=g;}if(i==4){gg=g2;}if(i==3||i==5){gg=0;}quad(s,gg,MASONRY,rgb,q[i],q[8+i],q[8+j],q[j],0,0,9,9);}
+            for(int i=0;i<8;i+=1){int j=(i+1)%8;int rgb=0xC6C4BC;int gg=0;if(i>=2&&i<=6&&m_abs(x+5)<=173){rgb=0x782318;}if(i==0){rgb=0x4A4B4C;gg=g;}   // the girders of the two river spans are red, below a pale edge
+               if(i==4){gg=g2;}if(i==3||i==5){gg=0;}quad(s,gg,MASONRY,rgb,q[i],q[8+i],q[8+j],q[j],0,0,9,9);}
             for(int k=-1;k<=1;k+=2){P3 a=p_mix(q[0],q[1],(k+1)*48+2,100);P3 b=p_mix(q[8],q[9],(k+1)*48+2,100);
                 quad(s,0,MASONRY,0xB2B0A6,a,b,p_add(b,0,1100,0),p_add(a,0,1100,0),0,0,9,9);quad(s,0,MASONRY,0xB2B0A6,b,a,p_add(a,-uz*k*200/16384,1100,ux*k*200/16384),p_add(b,-uz*k*200/16384,1100,ux*k*200/16384),0,0,9,9);}
             if(x%40==0){P3 l=p_mix(q[0],q[1],1,2);tube(p.steel,METAL,0xA9ADAA,l,p_add(l,0,11000,0),110,60,6,true);}
@@ -33,10 +34,50 @@ export void bolte(Port p){
         block(s,0xC6C4BB,0xA9A79E,MASONRY,t,2100,146000,3900,m_cos(114),m_sin(114));block(s,0x9A978C,0x9A978C,MASONRY,t,5200,8600,7000,m_cos(114),m_sin(114));
     }
 }
+// The stadium's concourse: a storey above the street all round it (its Level 1, reached by lifts and steps), with a broad flight down to Harbour
+// Esplanade, and a square on the south side from which Bourke Street's footbridge goes over the road and the railway to Southern Cross. How high
+// it stands, 6.2 m, is by eye.
+const int RAISED=6200;
+P3 round_it(P3 o,int hx,int hz,int up,int k,int cs,int sn){ // place k of 72 on a rounded square, held clear of the esplanade's pavement
+    int a=k*4096/72;int c=m_cos(a);int d=m_sin(a);int x=m_isqrt(m_abs(c)*16384);int z=m_isqrt(m_abs(d)*16384);if(c<0){x=-x;}if(d<0){z=-z;}x=(x*6+c*4)/10;z=(z*6+d*4)/10;return turn(o,m_max(hx*x/16384,-124000),up,hz*z/16384,cs,sn);
+}
+void rail_along(Port p,P3 a,P3 b){int n=m_max(m_len(p_sub(b,a))/2400,1);tube(p.steel,METAL,0xB9BDBB,p_add(a,0,1050,0),p_add(b,0,1050,0),26,26,5,false);for(int i=0;i<n;i+=1){P3 q=p_mix(a,b,i,n);tube(p.steel,METAL,0xB9BDBB,q,p_add(q,0,1050,0),22,22,5,false);}}
+void concourse(Port p,P3 o,int cs,int sn){
+    int pave=0xB1ADA3;int wall=0x8E8B84;
+    for(int k=0;k<72;k+=1){P3 a=round_it(o,112000,130000,RAISED,k,cs,sn);P3 b=round_it(o,112000,130000,RAISED,k+1,cs,sn);P3 d=round_it(o,146000,160000,RAISED,k+1,cs,sn);P3 e=round_it(o,146000,160000,RAISED,k,cs,sn);quad(p.build,0,MASONRY,pave,a,b,d,e,0,0,9,9);
+        quad(p.build,0,MASONRY,wall,d,e,p_add(e,0,-RAISED,0),p_add(d,0,-RAISED,0),0,0,9,9);if(k%2==0){P3 q=p_mix(d,e,1,2);int t=angle_of(d.x-e.x,d.z-e.z);block(p.glass,0x26323A,0x26323A,GLASS,p_add(q,0,700-RAISED,0),m_len(p_sub(d,e))*36/100,3300,90,m_cos(t),m_sin(t));}
+        if(k<30||k>42){rail_along(p,e,d);}}
+    // The steps to Harbour Esplanade: two flights and a landing, rails up them, and planters at each side.
+    int n=36;for(int i=0;i<n;i+=1){int x=-124000-i*285;if(i>=18){x-=1000;}block(p.build,shade_by(0xBDB9AE,94+i%2*8),0xBDB9AE,MASONRY,turn(o,x-150,0,0,cs,sn),650,RAISED-(i+1)*RAISED/(n+1),52000,cs,sn);}
+    for(int r=-4;r<=4;r+=1){P3 a=turn(o,-124000,RAISED,r*12500,cs,sn);P3 b=turn(o,-129100,RAISED/2,r*12500,cs,sn);P3 c=turn(o,-130200,RAISED/2,r*12500,cs,sn);P3 d=turn(o,-135300,100,r*12500,cs,sn);rail_along(p,a,b);rail_along(p,b,c);rail_along(p,c,d);}
+    for(int q=-1;q<=1;q+=2){block(p.build,wall,pave,MASONRY,turn(o,-129000,0,q*55000,cs,sn),6200,RAISED-1400,3000,cs,sn);block(p.green,0x4B5A34,0x4B5A34,FOLIAGE,turn(o,-129000,RAISED-1450,q*55000,cs,sn),5800,900,2600,cs,sn);}
+    // The southern square, and the footbridge from it.
+    block(p.build,wall,pave,MASONRY,turn(o,-8000,0,203000,cs,sn),52000,RAISED,50000,cs,sn);for(int i=0;i<n;i+=1){block(p.build,0xBDB9AE,0xBDB9AE,MASONRY,turn(o,-60000-i*300,0,226000,cs,sn),600,RAISED-(i+1)*RAISED/(n+1),20000,cs,sn);}
+    rail_along(p,turn(o,-59800,RAISED,253000,cs,sn),turn(o,43800,RAISED,253000,cs,sn));rail_along(p,turn(o,43800,RAISED,160000,cs,sn),turn(o,43800,RAISED,228000,cs,sn));
+    block(p.build,0xC4C2B8,pave,MASONRY,turn(o,152000,RAISED-1100,242000,cs,sn),110000,1100,10500,cs,sn);for(int q=-1;q<=1;q+=2){block(p.glass,0x8FA8AE,0x8FA8AE,PAINT,turn(o,152000,RAISED,242000+q*10400,cs,sn),110000,1450,45,cs,sn);for(int i=0;i<8;i+=1){block(p.build,0xA9A69C,0xA9A69C,MASONRY,turn(o,55000+i*27500,0,242000+q*6500,cs,sn),650,RAISED-1000,650,cs,sn);}}
+    for(int i=0;i<9;i+=1){lamp(p.steel,turn(o,50000+i*24000,RAISED,233500,cs,sn));}
+}
+// Southern Cross Station: one roof over a city block, 34,000 square metres and 23 m at its highest as published, in a field of soft mounds;
+// trains at the platforms beneath, glass along Spencer Street. The number and shape of the mounds are by eye. No sign or name is shown.
+int mounds(int x,int z){ // millimetres from its middle
+    int a=m_cos(x/1000*4096/28);int b=m_cos(z/1000*4096/40+x/1000*4096/170);int edge=m_min(m_min(85000-m_abs(x),100000-m_abs(z)),16000);return 12500+(a+16384)/16*(b+30000)/12800+edge*3000/16000;
+}
+export void southern_cross(Port p){
+    P3 o=spot(3032,4850,2200);int cs=m_cos(-228);int sn=m_sin(-228);int nx=42;int nz=40;int g=group(p.build);int g2=group(p.build);
+    for(int i=0;i<nx;i+=1){for(int j=0;j<nz;j+=1){int x0=-85000+170000*i/nx;int x1=-85000+170000*(i+1)/nx;int z0=-100000+200000*j/nz;int z1=-100000+200000*(j+1)/nz;
+        P3 a=turn(o,x0,mounds(x0,z0),z0,cs,sn);P3 b=turn(o,x1,mounds(x1,z0),z0,cs,sn);P3 d=turn(o,x1,mounds(x1,z1),z1,cs,sn);P3 e=turn(o,x0,mounds(x0,z1),z1,cs,sn);quad(p.build,g,METAL,0xBFC4C6,a,e,d,b,0,0,9,9);quad(p.build,g2,METAL,0x8E9496,p_add(b,0,-700,0),p_add(d,0,-700,0),p_add(e,0,-700,0),p_add(a,0,-700,0),0,0,9,9);
+        if(i==0||i==nx-1||j==0||j==nz-1){P3 u=a;P3 v=e;if(i==nx-1){u=d;v=b;}if(j==0){u=b;v=a;}if(j==nz-1){u=e;v=d;}quad(p.build,0,METAL,0xD2D5D4,v,u,p_add(u,0,-900,0),p_add(v,0,-900,0),0,0,9,9);}}}
+    // Forked columns down the platforms; the platforms; trains of no particular line.
+    for(int i=0;i<6;i+=1){int x=-70000+i*28000;for(int j=0;j<5;j+=1){int z=-80000+j*40000;P3 f=turn(o,x,0,z,cs,sn);tube(p.steel,METAL,0xC9CCCB,f,p_add(f,0,9000,0),450,330,10,false);for(int q=-1;q<=1;q+=2){for(int r=-1;r<=1;r+=2){tube(p.steel,METAL,0xC9CCCB,p_add(f,0,9000,0),turn(o,x+q*7000,mounds(x+q*7000,z+r*7000)-700,z+r*7000,cs,sn),260,170,8,false);}}}
+        block(p.build,0x9A978D,0xB1ADA3,MASONRY,turn(o,x,0,0,cs,sn),4200,1100,112000,cs,sn);int rgb=0xD8D6CE;if(i%3==1){rgb=0x3A4A66;}if(i%3==2){rgb=0x8E979A;}
+        for(int c=0;c<6;c+=1){if(dice(i,c+3)<260){continue;}P3 t=turn(o,x+7600,500,-95000+c*24500+i*3000,cs,sn);block(p.craft,rgb,0x9EA4A6,PAINT,t,1480,3400,11800,cs,sn);block(p.glass,0x14191C,0x14191C,GLASS,p_add(t,0,1500,0),1500,950,11200,cs,sn);}}
+    block(p.glass,0x51646C,0x51646C,GLASS,turn(o,84000,0,0,cs,sn),120,12000,98000,cs,sn);for(int i=0;i<=24;i+=1){block(p.steel,0xC9CCCB,0xC9CCCB,METAL,turn(o,84200,0,-98000+i*8160,cs,sn),130,12300,130,cs,sn);}
+    block(p.build,0xC4C2B8,0xB1ADA3,MASONRY,turn(o,0,7000,-106000,cs,sn),92000,1100,9500,cs,sn);block(p.build,0xC4C2B8,0xB1ADA3,MASONRY,turn(o,0,7000,106000,cs,sn),92000,1100,9500,cs,sn);
+}
 // Docklands Stadium. Published: centre 37.8164 S 144.9475 E, field 159.5 x 128.8 m,
 // roof structure 35 m above it, a sliding roof. No signs, badges or sponsor marks.
 export void stadium(Port p){
-    P3 o=spot(2593,5062,2200);int cs=m_cos(228);int sn=m_sin(228);int n=72;
+    P3 o=spot(2593,5062,2200);int cs=m_cos(-228);int sn=m_sin(-228);int n=72;   // its length lies along Harbour Esplanade
     // Rings: half width, half length, height; a rounded rectangle in plan.
     List<int> r=new List<int>();r.push(118);r.push(136);r.push(0);r.push(118);r.push(136);r.push(7000);r.push(112);r.push(130);r.push(7600);r.push(113);r.push(131);r.push(24500);r.push(120);r.push(138);r.push(25500);r.push(120);r.push(138);r.push(27800);r.push(100);r.push(118);r.push(33500);r.push(72);r.push(88);r.push(37800);r.push(36);r.push(46);r.push(40200);r.push(1);r.push(1);r.push(40900);
     int m=r.len()/3;List<P3> v=new List<P3>();
@@ -44,6 +85,7 @@ export void stadium(Port p){
         // Superellipse of the fourth order, by square roots.
         int x=m_isqrt(m_abs(c)*16384);int z=m_isqrt(m_abs(d)*16384);if(c<0){x=-x;}if(d<0){z=-z;}x=(x*6+c*4)/10;z=(z*6+d*4)/10;
         v.push(turn(o,r[i*3]*1000*x/16384,r[i*3+2],r[i*3+1]*1000*z/16384,cs,sn));}}
+    concourse(p,o,cs,sn);
     int g=group(p.build);
     for(int i=0;i<m-1;i+=1){for(int k=0;k<n;k+=1){int j=(k+1)%n;P3 a=v[i*n+k];P3 b=v[i*n+j];P3 c=v[(i+1)*n+j];P3 d=v[(i+1)*n+k];
         if(i==0){quad(p.glass,0,FACADE,0x7E7A70,b,a,d,c,0,0,9,9);}
@@ -72,15 +114,32 @@ export void ferry(Soup s,P3 c,int turn_,int stripe){
     block(s,0xE4E6E4,0xD5D6D2,PAINT,turn(c,-3600,4850,0,cs,sn),2400,2100,2300,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,-3700,5550,0,cs,sn),2430,850,2330,cs,sn);tube(s,METAL,0xC9CCC8,turn(c,-2500,6900,0,cs,sn),turn(c,-2100,10200,0,cs,sn),90,50,6,true);
     for(int k=0;k<9;k+=1){for(int side=-1;side<=1;side+=2){P3 q=turn(c,-500+k*1450,4850,side*3900,cs,sn);tube(s,METAL,0xC9CCC8,q,p_add(q,0,1050,0),22,22,5,false);}}
 }
+// A yacht at a berth or a mooring, of those in lib/ships/yacht: the first from her number on that is no longer than len.
+export Yacht yacht_within(int number,int len){for(int i=0;i<12;i+=1){Yacht y=club_boat(number+i*131);if(y.loa<=len){return y;}}return keelboat(ETCHELLS);}
+// The two that are out sailing (capstan/regatta): an America's Cup boat on her foils, and one person in a 2.4mR.
+export Soup cup_boat(int side){Soup s=soup();keelboat(CUP_FOILER).flying(side,13).draw(s,p3(0,0,0),0);return s;}
+export Soup small_boat(int side){Soup s=soup();keelboat(TWO_FOUR).painted(0xC23A22).sailing(side,24).heeled(14).draw(s,p3(0,0,0),0);return s;}
+// At swinging moorings.
+export void moorings(Shore sh,Soup s,int e0,int n0,int e1,int n1,int count,int seed){
+    for(int i=0;i<count;i+=1){
+        int e=e0+(e1-e0)*dice(seed,i)/1023;int n=n0+(n1-n0)*dice(seed+1,i)/1023;
+        if(inland(sh,e,n)>-45){continue;}
+        int k=dice(seed+2,i);
+        // All lie head to the same wind, give or take.
+        yacht_within(seed*17+i,12500).draw_far(s,at(e,n,0),680+k/14);
+    }
+}
 // Fingers off a walkway, a yacht at most of them.
-export void marina(Port p,P3 a,P3 b,int seed,int size){
+export void marina(Port p,P3 a,P3 b,int seed,int size){berths(p,a,b,seed,size,false);}
+// near: near enough for the boats to be drawn in full.
+export void berths(Port p,P3 a,P3 b,int seed,int size,bool near){
     pontoon(p,a,b,1100);P3 u=p_unit(p_sub(b,a));int n=m_len(p_sub(b,a))/(size*46/100);
     for(int i=1;i<n;i+=1){for(int side=-1;side<=1;side+=2){
         P3 q=p_mix(a,b,i,n);if(i%2==0){P3 e=p_add(q,-u.z*side*size/16384,0,u.x*side*size/16384);List<P3> f=new List<P3>();f.push(q);f.push(e);sweep(p.quay,MASONRY,0xB2B0A8,f,420,260);continue;}
         int k=dice(seed+side,i);if(k<190){continue;}
         P3 c=p_add(q,-u.z*side*(size*62/100+900)/16384,-250,u.x*side*(size*62/100+900)/16384);
-        int t=turn_of(-u.z*side,u.x*side);if(k%2==0){t+=2048;}int rgb=0xD9D7CF;if(k%7==1){rgb=0x1C2B45;}if(k%7==4){rgb=0xBBC2C6;}
-        yacht(p.craft,p3(c.x,0,c.z),t,size*7/10+k*size/4096,rgb);
+        int t=angle_of(-u.z*side,u.x*side);if(k%2==0){t+=2048;}
+        Yacht y=yacht_within(seed*17+i*2+side,size);if(near){y.draw_berthed(p.fleet,p3(c.x,0,c.z),t);}else{y.draw_far(p.fleet,p3(c.x,0,c.z),t);}
     }}
 }
 export void observation_wheel(Port p,int e,int n){
@@ -98,72 +157,120 @@ export void artwork(Port p,P3 q){
 }
 // Bollards at the ship's berth on Yanonung Quay, from south to north.
 export P3 quay_bollard(int i){return berth_bollard(0,i,1970);}
-export Port docklands(){
+// A gum, unless the place turns out to be in the river.
+export void rooted_(Town t,int e,int n,int k,int base){if(inland(t.sh,e,n)>=4){gum(t,e,n,k,base);}}
+int stop_at(int i){if(i==0){return 120000;}return 440000;}
+// Harbour Esplanade: between the promenade and the stadium runs a road with trams down its middle and trees on either side. The line
+// of the tramway is the surveyed one; how wide each part is comes from looking at it from above.
+void esplanade(Port p,Town g){
+    int up=2130;List<P3> l=new List<P3>();l.push(spot(2352,5272,0));l.push(spot(2365,5234,0));l.push(spot(2378,5196,0));l.push(spot(2403,5123,0));l.push(spot(2445,5002,0));l.push(spot(2487,4881,0));l.push(spot(2502,4829,0));l.push(spot(2522,4773,0));l.push(spot(2563,4654,0));
+    int all=length_of(l);tramway(p,l,up+20);
+    for(int k=-1;k<=1;k+=2){int a=5800*k;int b=12800*k;strip(p.quay,ROAD,0x3C3D3E,l,m_min(3500*k,b),m_max(3500*k,b),up-60);
+        for(int i=0;i<all/9000;i+=1){P3 q=street_at(l,i*9000+3000,(a+b)/2);int t=bearing_at(l,i*9000+3000);block(p.quay,0xD9D7CC,0xD9D7CC,PAINT,p_add(q,0,up-64,0),1500,20,60,m_cos(t),m_sin(t));}
+        int d=25500*k;strip(p.quay,MASONRY,0xA8A296,l,m_min(b,d),m_max(b,d),up+80);
+        Shore land=shore();
+        for(int row=0;row<2;row+=1){for(int i=0;i<all/12500;i+=1){int seed=i*4+row*2+(k+1)/2;P3 q=street_at(l,i*12500+4000+row*6000,k*(15200+row*7600));if(inland(land,q.x/1000,-q.z/1000)<3){continue;}gum_tree(g,q.x/1000,-q.z/1000,dice(6,seed)*5/10+120,up+80,k<0);}}
+        for(int i=0;i<all/34000;i+=1){lamp(p.steel,p_add(street_at(l,i*34000+11000,k*13600),0,up+80,0));}
+        // Traffic, keeping left.
+        for(int i=0;i<15;i+=1){int at_=dice(55+k,i)*(all-24000)/1023+9000;int t=bearing_at(l,at_);if(k>0){t+=2048;}P3 q=street_at(l,at_,k*(7600+i%2*3500));car(p.craft,p_add(q,0,up-60,0),m_cos(t),m_sin(t),car_rgb(dice(77+k,i)));}
+    }
+    for(int i=0;i<2;i+=1){tram_stop(p,l,stop_at(i),up+20,1);tram_stop(p,l,stop_at(i)+36000,up+20,-1);}
+    for(int i=0;i<3;i+=1){int at_=stop_at(0);int k=1;if(i==1){at_=262000;k=-1;}if(i==2){at_=470000;}P3 q=street_at(l,at_,k*1750);P3 on_=p_add(q,0,up+20,0);if(i==1){old_tram(p,on_,bearing_at(l,at_));}else{tram(p,on_,bearing_at(l,at_));}}   // the old one goes round the City Circle, which comes this way
+}
+// South Wharf, by the foot of Bolte Bridge. Alma Doepel has lain here since January 2026, when she and her gear had to leave North Wharf: the Port of
+// Melbourne found her a berth, and what was in the shed is in eight containers under the bridge (Daily Cargo News, 12 March 2026; Tall Ships
+// Victoria). That there are eight, and that they stand under the bridge, is as reported. Their colours, sizes and order are made up, and so is the yard.
+void south_wharf(Port p){
+    int up=2300;P3 a=spot(1139,4582,up);P3 b=spot(871,4618,up);P3 u=p_unit(p_sub(b,a));int t=angle_of(-u.x,-u.z);int cs=m_cos(t);int sn=m_sin(t);   // x upstream along the quay, z away from the water
+    wharf(p,coast_part(4)-1,coast_part(4),up,false,true);berth_gear(p,p_mix(a,b,-24,1000),p_mix(a,b,330,1000),up+30,p3(sn,0,-cs));
+    P3 yard=turn(p3(1139000,up+30,-4582000),62000,0,24000,cs,sn);   // the middle of it, under the southern spans
+    // Five boxes abreast of the bank, one on another's shoulder, and two with an awning between them for a workshop; the eighth stands open by the ship.
+    List<int> c=new List<int>();c.push(0x2E5F7E);c.push(0x7E3A2A);c.push(0x8C8F8E);c.push(0x35604A);c.push(0x24476B);c.push(0xB0ABA0);c.push(0x9A5A28);c.push(0xD4D1C6);
+    for(int i=0;i<3;i+=1){container(p.craft,turn(yard,-25000+i*12900,0,9000-i*350,cs,sn),m_cos(t+i*9-6),m_sin(t+i*9-6),6058,c[i],true);}container(p.craft,turn(yard,13200,0,8300,cs,sn),cs,sn,3029,c[3],true);container(p.craft,turn(yard,19900,0,8600,cs,sn),m_cos(t+14),m_sin(t+14),3029,c[4],true);
+    for(int q=-1;q<=1;q+=2){container(p.craft,turn(yard,-9500+q*4700,0,-3200,cs,sn),-sn,cs,6058,c[5+(q+1)/2],true);}dome_awning(p.craft,turn(yard,-9500,2600,-3200,cs,sn),-sn,cs,5600,3600,2300,0xD9D8D0);
+    // In the workshop: benches, a spar on trestles, drums, coils of rope, timber stacked on bearers.
+    for(int i=0;i<2;i+=1){P3 w=turn(yard,-11300+i*3600,0,-2500,cs,sn);block(p.deck,0x8A6A42,0x9A7A4E,PLANK,p_add(w,0,850,0),380,60,2400,cs,sn);for(int q=-1;q<=1;q+=2){block(p.deck,0x6E5434,0x6E5434,TIMBER,turn(w,0,0,q*2100,cs,sn),330,850,60,cs,sn);}}
+    P3 s0=turn(yard,-34000,900,-6800,cs,sn);P3 s1=turn(yard,-20500,900,-7100,cs,sn);tube(p.deck,TIMBER,0x9A6A3C,s0,s1,165,120,14,true);for(int i=0;i<4;i+=1){P3 q=p_mix(s0,s1,i*2+1,8);for(int k=-1;k<=1;k+=2){tube(p.deck,TIMBER,0x7A5E3E,p3(q.x+k*sn*260/16384,up,q.z-k*cs*260/16384),p3(q.x-k*sn*110/16384,up+780,q.z+k*cs*110/16384),45,45,5,true);}}
+    for(int i=0;i<18;i+=1){P3 q=turn(yard,3500+i%6*330,120+i/6*150,-4500+dice(i,71)/8,cs,sn);block(p.deck,shade_by(0xA8865A,86+dice(i,72)*28/1023),0xA8865A,PLANK,q,140,130,2700,cs,sn);}
+    for(int i=0;i<7;i+=1){P3 q=turn(yard,8200+i%4*680,0,-6200+i/4*690,cs,sn);int rgb=0x2C4E78;if(i%3==1){rgb=0x3E4448;}if(i==5){rgb=0xB8902C;}tube(p.steel,PAINT,rgb,q,p_add(q,0,880,0),290,290,16,true);for(int k=1;k<3;k+=1){tube(p.steel,PAINT,rgb,p_add(q,0,k*290,0),p_add(q,0,k*290+30,0),302,302,16,false);}}
+    container(p.craft,turn(yard,-37500,0,3500,cs,sn),-sn,cs,3029,c[7],true);
+    // A fence along the road side with a gate standing open, a hut, cars, a light, and a table where the volunteers eat their lunch.
+    P3 f0=turn(yard,-62000,0,17000,cs,sn);P3 f1=turn(yard,-8000,0,17000,cs,sn);P3 f2=turn(yard,-1000,0,17000,cs,sn);P3 f3=turn(yard,34000,0,17000,cs,sn);mesh_fence(p.steel,f0,f1,2100);mesh_fence(p.steel,f2,f3,2100);mesh_fence(p.steel,f3,turn(yard,34000,0,-19000,cs,sn),2100);mesh_fence(p.steel,f2,turn(yard,-2500,0,23500,cs,sn),2100);
+    site_hut(p.build,turn(yard,26500,0,-1000,cs,sn),m_cos(t+2048),m_sin(t+2048),3000,0xB9BDB6);for(int i=0;i<4;i+=1){car(p.craft,turn(yard,-46000+i*3100,60,12500,cs,sn),-sn,cs,car_rgb(i*2+1));}yard_light(p.steel,turn(yard,-42000,0,14500,cs,sn));
+    P3 tb=turn(yard,-28500,0,-1500,cs,sn);block(p.deck,0x9A7A4E,0x9A7A4E,PLANK,p_add(tb,0,720,0),900,50,380,cs,sn);for(int q=-1;q<=1;q+=2){block(p.deck,0x9A7A4E,0x9A7A4E,PLANK,turn(tb,0,420,q*680,cs,sn),900,45,130,cs,sn);block(p.deck,0x7A5E3E,0x7A5E3E,TIMBER,turn(tb,q*650,0,0,cs,sn),50,720,650,cs,sn);}
+    // Her gangway, fenders and lines. The quay's face lies five metres south of her middle.
+    P3 her=p3(ALMA_E,0,-ALMA_N);P3 g0=turn(her,6200,3150,3000,cs,sn);P3 g1=turn(her,6200,up+140,8300,cs,sn);for(int k=0;k<9;k+=1){P3 q=p_mix(g0,g1,k*2+1,18);block(p.deck,0x9A9C98,0x9A9C98,METAL,p_add(q,0,-40,0),420,45,310,cs,sn);}
+    for(int q=-1;q<=1;q+=2){P3 e0=turn(g0,q*430,0,0,cs,sn);P3 e1=turn(g1,q*430,0,0,cs,sn);tube(p.steel,METAL,0xC9CCC8,e0,e1,45,45,6,true);tube(p.steel,METAL,0xC9CCC8,p_add(e0,0,1000,0),p_add(e1,0,1000,0),20,20,5,true);for(int k=0;k<=4;k+=1){P3 v=p_mix(e0,e1,k,4);tube(p.steel,METAL,0xC9CCC8,v,p_add(v,0,1000,0),17,17,5,false);}}
+    for(int i=0;i<4;i+=1){P3 q=turn(her,-10500+i*6900,1150,4560,cs,sn);tube(p.steel,CLOTH,0x17181A,turn(q,-900,0,0,cs,sn),turn(q,900,0,0,cs,sn),420,420,14,true);}
+    List<int> l=new List<int>();l.push(-16800);l.push(4250);l.push(1900);l.push(-24000);l.push(-13500);l.push(3950);l.push(2900);l.push(-1500);l.push(11500);l.push(3300);l.push(3000);l.push(1500);l.push(14800);l.push(3400);l.push(2500);l.push(22500);
+    for(int i=0;i<4;i+=1){P3 v=turn(her,l[i*4],l[i*4+1],l[i*4+2],cs,sn);P3 w=turn(her,l[i*4+3],up+420,6000,cs,sn);rope(p.steel,v,w,19,260,0xC9C2AC);bollard(p.steel,p3(w.x,up+30,w.z));}
+    // Downstream along the quay: a lorry with a box on, more yard lights; and upstream of the bridge the old Goods Shed 21.
+    lorry(p.craft,turn(p3(1139000,up+40,-4582000),-72000,0,19000,cs,sn),cs,sn,0x24507A,0x7A2A20);for(int i=0;i<4;i+=1){yard_light(p.steel,turn(p3(1139000,up,-4582000),-20000-i*62000,0,30000,cs,sn));}
+    shed(p,1467,4500,angle_of(166,59),62000,11500,8600,0xA8A294);
+    for(int i=0;i<16;i+=1){Town g=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};rooted_(g,890+i*17+dice(i,81)/90,4560-i*2-dice(i,82)/70,dice(i,83)*6/10+200,2250);}
+}
+// What is always on the bridge: lorries, vans and cars, keeping left. They stand still, as anything does at this distance.
+void on_the_bolte(Port p){
+    P3 o=spot(1225,4700,0);int ux=2850;int uz=-16134;for(int lane=-1;lane<=1;lane+=2){for(int i=0;i<17;i+=1){int m=-590+i*74+dice(lane+5,i)*40/1023;int top=33600-m_max(m_abs(m)-173,0)*24-m_abs(m)*3;int in_=dice(lane+15,i)%2*3500-1700;
+        P3 c=p3(o.x+ux*m*1000/16384-uz*(lane*9300+in_)/16384,top+20,o.z+uz*m*1000/16384+ux*(lane*9300+in_)/16384);int cs=ux*lane;int sn=uz*lane;int k=dice(lane+25,i);if(k<380){int load=0;if(k%4!=0){load=box_rgb(k);}lorry(p.craft,c,cs,sn,car_rgb(k),load);}else if(k<520){vehicle(p.craft,c,cs,sn,VAN,0xDCDDD8,DISTANT);}else if(k<560){vehicle(p.craft,c,cs,sn,TIPPER,car_rgb(k),DISTANT);}else if(k<600){vehicle(p.craft,c,cs,sn,LIGHT_TRUCK,0xDCDCD8,DISTANT);}else{vehicle(p.craft,c,cs,sn,usual_kind(dice(i,lane+45)),car_rgb(k),DISTANT);}}}
+}
+// The rest of Docklands: blocks of offices and flats on their grid between the esplanade and the railway, with a street of trees between every two
+// rows, and the big plain shops north of NewQuay. What stands there is made up; that it is built up, and about how high, is not.
+export void precinct(Port p,int t){
+    int cs=m_cos(-228);int sn=m_sin(-228);Town g=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};
+    for(int i=-7;i<=7;i+=1){for(int j=-10;j<=9;j+=1){int x=i*66+dice(i+9,j+50)*10/1023;int y=j*74;int e=2690+(x*cs-y*sn)/16384;int n=5040-(x*sn+y*cs)/16384;int k=dice(i+40,j+71);int lx=((e-2593)*cs+(5062-n)*sn)/16384;int lz=((5062-n)*cs-(e-2593)*sn)/16384;
+        if(e<2470+(5290-n)*28/100||e>3080||inland(p.sh,e,n)<55){continue;}if((m_abs(lx)<185&&m_abs(lz)<200)||(m_abs(lx-340)<128&&m_abs(lz-349)<145)||(lz>195&&lz<285&&lx> -100&&lx<340)){continue;}
+        if(k<90){for(int q=0;q<3;q+=1){gum(g,e+q*17-17,n+q%2*14,dice(k,q)*6/10+100,2200);}continue;}
+        int wall=0x3E4C56;int c=k%8;if(c==1){wall=0x8E9294;}if(c==2){wall=0x5A6E7C;}if(c==3){wall=0xA7A095;}if(c==4){wall=0x2E3C46;}if(c==5){wall=0x6E4A3A;}if(c==6){wall=0xC4C2B8;}if(c==7){wall=0x4A6072;}office(p,e,n,t,21000+dice(k,3)*7,21000+dice(k,4)*9,17000+dice(k,5)*46,wall);if(j%2==0){gum(g,e+36,n-6,dice(k,6)*5/10+60,2200);gum(g,e+33,n+17,dice(k,7)*5/10+60,2200);}
+    }}
+    for(int i=0;i<13;i+=1){int e=1330+i%7*118;int n=5400+i/7*110+i%7*36;int rgb=0xC9C7BE;if(i%5==1){rgb=0x9A2E28;}if(i%5==3){rgb=0x8E979A;}shed(p,e,n,t,46000,30000,9000,rgb);for(int q=0;q<14;q+=1){car_far(p.craft,spot(e-35+q*5,n-46,2320),m_cos(1400),m_sin(1400),car_rgb(dice(i,q)));}}
+}
+// A tall slab of dark glass whose top slopes and whose narrow sides lean, as one at the west end of NewQuay does.
+void glass_slab(Port p,P3 c,int turn_,int hx,int hz,int h,int rgb){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);block(p.build,0x8A8B86,0x6E706E,MASONRY,c,hx+5000,9000,hz+6000,cs,sn);block(p.glass,0x1E292F,0x1E292F,GLASS,p_add(c,0,300,0),hx+5120,3600,hz+6120,cs,sn);
+    P3 a=turn(c,-hx,0,-hz,cs,sn);P3 b=turn(c,hx,0,-hz,cs,sn);P3 d=turn(c,hx,0,hz,cs,sn);P3 e=turn(c,-hx,0,hz,cs,sn);int o=3800;P3 f=turn(c,-hx-o,h-14000,-hz+1500,cs,sn);P3 g=turn(c,hx-o,h,-hz+1500,cs,sn);P3 i=turn(c,hx-o,h,hz-1500,cs,sn);P3 j=turn(c,-hx-o,h-14000,hz-1500,cs,sn);
+    quad(p.glass,0,FACADE,rgb,b,a,f,g,0,0,9,9);quad(p.glass,0,FACADE,rgb,e,d,i,j,0,0,9,9);quad(p.glass,0,FACADE,shade_by(rgb,120),d,b,g,i,0,0,9,9);quad(p.glass,0,FACADE,shade_by(rgb,120),a,e,j,f,0,0,9,9);quad(p.build,0,MASONRY,0x55585A,f,j,i,g,0,0,9,9);
+    for(int k=0;k<10;k+=1){for(int q=-1;q<=1;q+=2){P3 u=turn(c,-hx+2*hx*k/9,0,q*hz,cs,sn);P3 v=turn(c,-hx-o+2*hx*k/9,h-14000+14000*k/9,q*(hz-1500),cs,sn);tube(p.steel,PAINT,0x6E7A82,u,v,170,170,4,false);}}
+}
+export Port docklands(){return docklands_with(true);}
+export Port docklands_with(bool bridge){
     Port p=port_new();Shore sh=p.sh;int d0=coast_part(3);int d1=coast_part(4);
-    wharf(p,d0,d0+4,1950,true,true);wharf(p,d0+4,d0+7,1950,true,true);wharf(p,d0+7,d1-9,2100,true,true);wharf(p,d1-9,d1-4,2300,false,true);wharf(p,d1-3,d1,2300,false,true);
-    wharf(p,coast_part(2)+26,d0,2600,false,false);wharf(p,d1,coast_part(5)-4,2600,false,true);
-    furnish(p,2473,4860,2316,5290,1950,24);furnish(p,2290,5334,2109,5252,1950,24);furnish(p,2109,5252,1700,5122,1950,26);furnish(p,1560,4592,1960,4690,2100,26);furnish(p,1960,4690,2417,4838,2100,24);
-    bolte(p);stadium(p);observation_wheel(p,1652,5605);
+    // The coast here is surveyed: tools/data/docklands.json.
+    wharf(p,d0+1,d0+6,1950,true,true);wharf(p,d0+6,d0+8,1950,true,true);wharf(p,d0+8,d0+14,2100,true,true);wharf(p,d0+14,d0+20,2300,false,true);wharf(p,d0+21,d1-1,2300,false,true);
+    furnish(p,2417,4885,2327,5149,1950,24);furnish(p,2327,5149,2272,5296,1950,24);furnish(p,2272,5296,2104,5183,1950,24);furnish(p,2041,5186,1773,5063,1950,26);furnish(p,1773,5063,1413,4889,1950,26);furnish(p,1449,4798,1941,4655,2100,26);furnish(p,1941,4655,2170,4766,2100,24);furnish(p,2246,4804,2417,4885,2100,24);
+    if(bridge){bolte(p);on_the_bolte(p);}stadium(p);observation_wheel(p,1652,5605);
     // NewQuay and the towers behind it, along the north shore.
     int t=-228;
-    flats(p,2235,5372,t,15500,11500,22,0x5D6F7C,0xC9C5BA);flats(p,2172,5336,t,11500,12500,26,0x4E5A62,0xB3B1A8);flats(p,2106,5322,t,13500,11000,19,0x6A7680,0xD2CEC4);flats(p,2046,5290,t,12000,12000,24,0x7B6A58,0xC2BBAC);
-    flats(p,1984,5268,t,14500,11000,15,0x53656F,0xCDC9BF);flats(p,1922,5252,t,12000,11500,29,0x5F6E72,0xBDB9AE);flats(p,1858,5228,t,14000,11000,17,0x46525C,0xD6D2C8);flats(p,1786,5202,t,11500,11500,31,0x66747C,0xC4C0B5);
-    flats(p,2150,5440,t,13000,13000,28,0x55646E,0xB9B5AA);flats(p,2030,5400,t,14000,12000,21,0x4A565E,0xC9C5BA);flats(p,1890,5350,t,12500,12500,27,0x6B7780,0xAFACA3);office(p,1760,5330,t,34000,24000,17000,0x8A938F);office(p,1640,5260,t,38000,22000,14000,0x9A9486);
+    flats(p,2235,5344,t,15500,11500,22,0x5D6F7C,0xC9C5BA);flats(p,2172,5308,t,11500,12500,26,0x4E5A62,0xB3B1A8);flats(p,2106,5294,t,13500,11000,19,0x6A7680,0xD2CEC4);flats(p,2046,5262,t,12000,12000,24,0x7B6A58,0xC2BBAC);
+    flats(p,1984,5240,t,14500,11000,15,0x53656F,0xCDC9BF);flats(p,1922,5224,t,12000,11500,29,0x5F6E72,0xBDB9AE);flats(p,1858,5200,t,14000,11000,17,0x46525C,0xD6D2C8);glass_slab(p,spot(1786,5174,2200),t,15500,9500,138000,0x26343C);
+    flats(p,2150,5412,t,13000,13000,28,0x55646E,0xB9B5AA);flats(p,2030,5372,t,14000,12000,21,0x4A565E,0xC9C5BA);flats(p,1890,5322,t,12500,12500,27,0x6B7780,0xAFACA3);office(p,1760,5302,t,34000,24000,17000,0x8A938F);office(p,1640,5232,t,38000,22000,14000,0x9A9486);
     // Victoria Harbour precinct on the south side, and Collins Wharf towards the point.
     office(p,2400,4775,t,30000,19000,31000,0x6E4A3A);office(p,2318,4700,t,24000,24000,36000,0x5A6E7C);office(p,2235,4610,t,42000,26000,43000,0x7C8C92);office(p,2440,4640,t,24000,24000,58000,0x47586A);office(p,2350,4540,t,28000,22000,52000,0x75848C);
     office(p,1968,4652,t,27000,9500,14500,0x8C6E4A);flats(p,2090,4660,t,13000,11500,20,0x5F6E78,0xC9C5BA);flats(p,2068,4560,t,12000,12000,31,0x4C5A64,0xBDB9AE);
-    flats(p,1840,4580,t,12500,11500,28,0x6A6158,0xCFCBC1);flats(p,1745,4555,t,12500,11500,30,0x56646C,0xC4C0B5);flats(p,1650,4540,t,12500,11500,27,0x61707A,0xB9B5AA);
-    for(int i=0;i<2;i+=1){P3 c=spot(1890+i*130,4490+i*32,2300);block(p.build,0x7E7466,0x8D8F8C,MASONRY,c,52000,7200,11000,m_cos(t),m_sin(t));}  // North Wharf sheds
+    flats(p,1840,4632,t,12500,11500,28,0x6A6158,0xCFCBC1);flats(p,1745,4656,t,12500,11500,30,0x56646C,0xC4C0B5);
+    for(int i=0;i<2;i+=1){P3 c=spot(1470+i*75,4738-i*21,2300);shed(p,c.x/1000,-c.z/1000,angle_of(958,285),32000,11000,7200,0xA39C8C);}  // North Wharf sheds
+    control_tower(p,spot(1338,4751,2100),angle_of(958,285));
+    south_wharf(p);
+    // The power line that comes down beside the bridge on the north bank, and trees about its feet.
+    List<P3> line=new List<P3>();line.push(spot(1128,4948,2300));line.push(spot(1176,5236,2300));line.push(spot(1236,5520,2300));for(int i=0;i<3;i+=1){pylon(p.steel,line[i],angle_of(48,-288),52000);if(i>0){wires(p.steel,line[i-1],line[i],angle_of(48,-288),52000);}}
+    // Collins Wharf is being built on: a frame part way up, its screens, two tower cranes.
+    frame_going_up(p,spot(1655,4683,2200),t,12500,11500,14);tower_crane(p.steel,spot(1632,4702,2200),64000,46000,900);tower_crane(p.steel,spot(1716,4676,2200),82000,42000,2500);
     // Yarra's Edge, south bank.
-    flats(p,2300,4090,-160,13000,13000,30,0x5C6C78,0xC9C5BA);flats(p,2215,4110,-160,12500,12500,34,0x4E5E6A,0xBFBBB0);flats(p,2130,4135,-160,12500,12500,41,0x66757E,0xD0CCC2);flats(p,2045,4160,-160,12500,12500,25,0x59666E,0xB9B5AA);flats(p,1960,4185,-160,13500,12000,22,0x6E7A80,0xC4C0B5);
+    flats(p,2320,4150,-160,13000,13000,30,0x5C6C78,0xC9C5BA);flats(p,2222,4176,-160,12500,12500,34,0x4E5E6A,0xBFBBB0);flats(p,2132,4282,-160,12500,12500,41,0x66757E,0xD0CCC2);flats(p,2045,4310,-160,12500,12500,25,0x59666E,0xB9B5AA);flats(p,1962,4336,-160,13500,12000,22,0x6E7A80,0xC4C0B5);
     // East of the esplanade, around the stadium.
-    office(p,2700,5290,t,26000,20000,62000,0x5B7080);office(p,2560,5300,t,28000,20000,44000,0x6C7A80);office(p,2800,5150,t,24000,24000,78000,0x8A969C);office(p,2840,5000,t,24000,22000,70000,0x4C5F70);office(p,2660,4840,t,30000,20000,54000,0x7A8890);office(p,2790,4850,t,24000,24000,84000,0x5E707C);office(p,2590,4730,t,24000,24000,66000,0x8C8A80);
+    office(p,2700,5290,t,26000,20000,62000,0x5B7080);office(p,2560,5300,t,28000,20000,44000,0x6C7A80);office(p,2800,5150,t,24000,24000,78000,0x8A969C);office(p,2840,5000,t,24000,22000,70000,0x4C5F70);office(p,2705,4762,t,30000,20000,54000,0x7A8890);office(p,2800,4790,t,24000,24000,84000,0x5E707C);office(p,2590,4730,t,24000,24000,66000,0x8C8A80);
     for(int i=0;i<34;i+=1){int e=2480+dice(811,i)*420/1023;int n=5420+dice(812,i)*300/1023;office(p,e,n,t,11000+dice(813,i)*9,11000+dice(814,i)*8,24000+dice(815,i)*60,0x707C84+dice(816,i)/60*65793);}
     // Ferry terminal at Yanonung Quay: pontoon, gangway, pavilion, one ferry in.
-    P3 a=spot(2350,5170,250);P3 b=spot(2332,5219,250);pontoon(p,a,b,2600);tube(p.steel,METAL,0xB9BDBB,spot(2358,5178,2000),spot(2345,5183,700),900,900,4,false);
-    ferry(p.craft,spot(2338,5188,0),turn_of(-343,-939),0x1F5C7A);
+    P3 a=spot(2309,5170,250);P3 b=spot(2291,5219,250);pontoon(p,a,b,2600);tube(p.steel,METAL,0xB9BDBB,spot(2317,5178,2000),spot(2304,5183,700),900,900,4,false);
+    ferry(p.craft,spot(2297,5188,0),angle_of(-343,-939),0x1F5C7A);
     for(int i=0;i<6;i+=1){bollard(p.steel,quay_bollard(i));}
-    P3 c=spot(2392,5150,2000);int cs=m_cos(228);int sn=m_sin(228);block(p.build,0x8E8B82,0x8E8B82,MASONRY,c,5200,120,14000,cs,sn);block(p.build,0x6E5A44,0xC2BEB2,TIMBER,p_add(c,0,3500,0),6400,420,15400,cs,sn);block(p.build,0xB9B4A6,0xB9B4A6,MASONRY,turn(c,0,120,-11800,cs,sn),4000,3400,1700,cs,sn);
+    P3 c=spot(2351,5150,2000);int cs=m_cos(228);int sn=m_sin(228);block(p.build,0x8E8B82,0x8E8B82,MASONRY,c,5200,120,14000,cs,sn);block(p.build,0x6E5A44,0xC2BEB2,TIMBER,p_add(c,0,3500,0),6400,420,15400,cs,sn);block(p.build,0xB9B4A6,0xB9B4A6,MASONRY,turn(c,0,120,-11800,cs,sn),4000,3400,1700,cs,sn);
     for(int k=-6;k<=6;k+=1){for(int q=-1;q<=1;q+=2){P3 u=turn(c,q*4300,120,k*2100,cs,sn);box(p.steel,METAL,0x2E3336,p_add(u,0,1700,0),70,1700,70);if(k<6&&k!=0&&k> -5){block(p.glass,0x51646C,0x51646C,GLASS,turn(c,q*4300,520,k*2100+1050,cs,sn),18,2600,960,cs,sn);}}if(k%3==0&&k> -5){block(p.deck,0x8A6A42,0x8A6A42,TIMBER,turn(c,0,560,k*2100,cs,sn),1900,90,260,cs,sn);block(p.steel,0x2E3336,0x2E3336,METAL,turn(c,0,120,k*2100,cs,sn),1500,440,60,cs,sn);}}
-    artwork(p,spot(2437,5005,2000));
-    marina(p,spot(2268,5300,250),spot(2282,5262,250),741,12000);marina(p,spot(2130,5238,250),spot(2160,5150,250),751,14000);marina(p,spot(2010,5198,250),spot(2040,5110,250),761,13000);marina(p,spot(1880,5156,250),spot(1910,5070,250),771,15000);
+    artwork(p,spot(2394,5004,2000));
+    marina(p,spot(2257,5280,250),spot(2271,5242,250),741,12000);marina(p,spot(2126,5196,250),spot(2154,5110,250),751,14000);marina(p,spot(2010,5167,250),spot(2038,5080,250),761,13000);marina(p,spot(1880,5104,250),spot(1908,5030,250),771,15000);
     // Trees along the esplanade and the promenades.
     Town g=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:sh};
-    for(int i=0;i<26;i+=1){int n=4850+i*17;gum_tree(g,2455+(5000-n)*365/1000+dice(5,i)/300,n,dice(6,i)*6/10,1960,i>3&&i<20);}
-    for(int i=0;i<24;i+=1){gum(g,1720+i*24,5143+i*83/10,dice(8,i)*5/10,1960);gum(g,1580+i*34,4583+i*83/10,dice(9,i)*5/10,2100);}
-    return p;
-}
-export Port river_port(){
-    Port p=port_new();
-    // Swanson Dock lies 010 degrees: terminals on both sides. The ship that sails is drawn by traffic.cap.
-    int s=turn_of(-174,985);int q=s+3072;
-    stack(p,-560,4850,q,14,9,5,1100);stack(p,-545,5030,q,14,9,5,1200);stack(p,-30,4930,q,14,9,5,1300);stack(p,-10,5110,q,14,9,5,1400);
-    stack(p,130,4900,-120,10,7,4,1500);shed(p,790,4935,-40,62000,19000,9500,0x8C9698);shed(p,1010,4960,-40,48000,17000,9000,0xA0A49E);
-    // South bank, Fishermans Bend: sheds, box parks and a bulk berth.
-    shed(p,700,4480,40,66000,21000,10500,0x9AA3A6);shed(p,480,4530,40,52000,19000,9500,0xB3AFA2);shed(p,250,4545,-20,52000,19000,9000,0x7F8F96);shed(p,1020,4450,130,60000,21000,11000,0xA7A79C);shed(p,30,4530,-60,46000,18000,9500,0x8A8478);
-    stack(p,-330,4440,-160,12,10,4,1600);stack(p,-620,4310,-280,12,9,4,1700);shed(p,-960,4120,-500,56000,20000,9500,0x9AA3A6);shed(p,-1180,3900,-560,52000,20000,10000,0xAEA999);
-    for(int i=0;i<5;i+=1){P3 c=spot(-1330+i*24,3700+i*28,2300);tube(p.build,MASONRY,0xC2BEB2,c,p_add(c,0,31000,0),9500,9500,24,true);}shed(p,-1390,3560,-700,42000,17000,11000,0x8C9698);
-    shed(p,-1560,3060,1050,62000,22000,10000,0x9FA5A3);shed(p,-1560,2820,1040,54000,21000,9500,0xB0AB9E);shed(p,-1490,2560,1120,58000,22000,10500,0x87939A);shed(p,-1400,2320,1150,46000,20000,9500,0xA8A294);
-    // Along the east bank below the West Gate: vehicles for shipment in blocks, box stacks and carriers between the sheds.
-    for(int b=0;b<34;b+=1){int n=2180+b*34;int kind=dice(b/3,91);int t0=1100;int cs=m_cos(t0);int sn=m_sin(t0);
-        for(int e=-1690;e< -1330;e+=3){int d=inland(p.sh,e,n);if(d<26||d>118){continue;}
-            if(kind<560&&b%3!=2){for(int r=0;r<4;r+=1){if(dice(e,n+r)<140||(d>112)){continue;}int m=n+r*6;bool clear=true;for(int z=0;z<4;z+=1){int se=-1560;int sn2=3060;if(z==1){sn2=2820;}if(z==2){se=-1490;sn2=2560;}if(z==3){se=-1400;sn2=2320;}if(m_abs(e-se)<34&&m_abs(m-sn2)<74){clear=false;}}
-                if(clear&&inland(p.sh,e,m)>24){car(p.craft,spot(e,m,2360),cs,sn,car_rgb(dice(e+7,m)));}}}
-            else if(kind>=560&&b%3==0&&d>30&&d<76&&(e%9==0)){int h=1+dice(e,n)/260;for(int k=0;k<h;k+=1){block(p.craft,box_rgb(dice(e+k,n)),box_rgb(dice(e+k,n)),24,spot(e,n,2320+k*2600),6050,2560,1210,cs,sn);}}}
-    }
-    for(int b=0;b<9;b+=1){int n=2230+b*125;for(int e=-1700;e< -1330;e+=1){if(inland(p.sh,e,n)>=48){yard_light(p.steel,spot(e,n,2300));if(b%2==0){straddle(p.steel,spot(e+16,n+20,2320),m_cos(300+b*90),m_sin(300+b*90),0xC9791E);}break;}}}
-    // Gums and she-oaks between the yards and the road.
-    for(int b=0;b<60;b+=1){int n=2150+b*20;int e=-1240-dice(b,5)/16;if(inland(p.sh,e,n)>120){Town gt=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};gum(gt,e,n,dice(b,6),2300);}}
-    // Fishermans Bend and Coode Island behind the front row: works, yards, lighting towers.
-    for(int i=0;i<150;i+=1){int e=-1450+dice(971,i)*2600/1023;int n=2350+dice(972,i)*1950/1023;if(inland(p.sh,e,n)<190){continue;}int g=dice(973,i);int rgb=0x9AA3A6;if(g%5==1){rgb=0xB0AB9E;}if(g%5==2){rgb=0x87939A;}if(g%5==3){rgb=0x8A5A46;}if(g%5==4){rgb=0xC4C2B8;}shed(p,e,n,g/9,18000+g*24,11000+dice(974,i)*9,7000+g*5,rgb);}
-    for(int i=0;i<26;i+=1){int e=-1000+dice(981,i)*2100/1023;int n=4700+dice(982,i)*900/1023;if(inland(p.sh,e,n)<30){continue;}P3 m=spot(e,n,2500);tube(p.steel,METAL,0xA9ADAA,m,p_add(m,0,32000,0),380,180,8,true);box(p.steel,PAINT,0xD9DAD6,p_add(m,0,32500,0),1900,450,1900);}
-    // Webb Dock: stacks on the eastern arm.
-    stack(p,-700,1700,-780,9,7,4,1800);stack(p,-620,1560,-780,8,6,4,1900);
-    // West bank: Spotswood and Newport.
-    for(int i=0;i<10;i+=1){P3 c=spot(-2090-(i%3)*62,3080+(i/3)*66,2300);tube(p.build,MASONRY,0xC9C9C2,c,p_add(c,0,14500,0),21000,21000,28,true);}
-    shed(p,-2050,2640,1000,48000,19000,9500,0xA08A76);shed(p,-2060,3420,1000,42000,17000,9000,0x9C9A90);shed(p,-1960,3700,900,44000,17000,9500,0x8A5A46);shed(p,-1810,3960,640,46000,18000,9000,0xA39D8E);shed(p,-1500,4280,560,50000,19000,9500,0x9AA3A6);
-    for(int i=0;i<40;i+=1){int k=dice(951,i);int m=1700+i*70;int w=-1700;if(m>2000){w=-1990;}if(m>3300){w=-1990+(m-3300)*62/100;}for(int e=w+70;e>w-160;e-=1){if(inland(p.sh,e,m)>=8+k/200){lamp(p.steel,spot(e,m,2500));break;}}}
-    Town g=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};
-    for(int i=0;i<90;i+=1){int m=1650+i*30;int w=-1735;if(m>1950){w=-1990-(m-1950)*4/100;}if(m>3300){w=-2020+(m-3300)*62/100;}if(m>3950){break;}if(dice(961,i)<330){continue;}gum(g,w-18-dice(962,i)/20,m+dice(963,i)/60,dice(964,i),2350);}
+    esplanade(p,g);
+    for(int i=0;i<24;i+=1){rooted_(g,1450+i*24,4895+i*116/10,dice(8,i)*5/10,1960);rooted_(g,1478+i*19,4776-i*55/10,dice(9,i)*5/10,2100);}
     return p;
 }

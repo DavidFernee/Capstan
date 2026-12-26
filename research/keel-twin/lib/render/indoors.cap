@@ -1,0 +1,24 @@
+// Keel library: render/indoors. Cleaning the grain from a picture taken indoors, where light is faint and arrives by long ways round.
+// Now and then one ray in a room finds the sun by a long way round, and its spot is many times as bright as the wall about it. What it has over four times the mean of the spots around
+// that face the same way is shared out among them. None is lost. A real patch of sun is left alone: there the rays agree with each other.
+List<int> share(List<int> l,List<int> g,int w){
+    int n=l.len()/3;int h=n/w;List<int> out_=new List<int>();for(int i=0;i<n*3;i+=1){out_.push(l[i]);}
+    for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=y*w+x;int f=o*GUIDE;int m=(l[o*3]*213+l[o*3+1]*715+l[o*3+2]*72)>>10;if(g[f+3]==0||g[f+8]*6<m*m){continue;}
+        List<int> near=new List<int>();int sum=0;for(int j=m_max(y-6,0);j<=m_min(y+6,h-1);j+=1){for(int i=m_max(x-6,0);i<=m_min(x+6,w-1);i+=1){int q=j*w+i;int k=q*GUIDE;if(q==o||g[k+3]==0||m_abs(g[k]-g[f])+m_abs(g[k+1]-g[f+1])+m_abs(g[k+2]-g[f+2])>512||m_abs(g[k+7]-g[f+7])*16>g[f+7]){continue;}near.push(q);sum+=(l[q*3]*213+l[q*3+1]*715+l[q*3+2]*72)>>10;}}
+        int many=near.len();if(many<16){continue;}int most=sum*4/many;if(m<=most){continue;}
+        for(int c=0;c<3;c+=1){int over=l[o*3+c]-l[o*3+c]*most/m;out_[o*3+c]=out_[o*3+c]-over;int each=over/many;for(int i=0;i<many;i+=1){int q=near[i]*3+c;out_[q]=out_[q]+each;}}}}
+    return out_;}
+// The same for a room. The light that falls on a surface is cleaned apart from the surface's own colour, which the guide gives almost without grain: so boards, joints and patterns do
+// not stand in the way of averaging, and come back as sharp as they were. Glass has no colour to divide by and is left as it is.
+// Light in a room is faint, a few dozen steps where daylight is thousands, and every pass rounds down: it is cleaned in steps FAINT_STEPS times smaller, or walls would come out dark and yellow.
+const int FAINT_STEPS=64;
+export List<int> clean_indoors(List<int> light,List<int> guide,int w){
+    int n=light.len()/3;List<int> l=new List<int>();List<int> g=new List<int>();List<int> by=new List<int>();
+    for(int i=0;i<n;i+=1){int o=i*GUIDE;bool glass=guide[o+3]+guide[o+4]+guide[o+5]<30;int all=0;for(int c=0;c<3;c+=1){int k=1024;if(!glass){k=guide[o+3+c]+90;}by.push(k);all+=k;l.push(light[i*3+c]*1024*FAINT_STEPS/k);}
+        for(int c=0;c<3;c+=1){g.push(guide[o+c]/2);}for(int c=0;c<3;c+=1){if(glass){g.push(0);}else{g.push(1365);}}g.push(guide[o+6]);g.push(guide[o+7]);int k=all/3;g.push(m_min(guide[o+8],1<<32)*FAINT_STEPS*FAINT_STEPS*1024/k*1024/k);}
+    List<int> a=passes(share(l,g,w),g,w,true);
+    // Where surfaces meet, a spot that is part one and part the other finds no fellow to be averaged with, and is left a dark or a bright speck. Its light is brought within that of
+    // its eight neighbours, leaving out the greatest and the least of them.
+    List<int> out_=new List<int>();int h=n/w;for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=y*w+x;int m=(a[o*3]*213+a[o*3+1]*715+a[o*3+2]*72)>>10;int hi=-1;int hi2=-1;int lo=1<<60;int lo2=lo;int seen=0;
+        for(int j=m_max(y-1,0);j<=m_min(y+1,h-1);j+=1){for(int i=m_max(x-1,0);i<=m_min(x+1,w-1);i+=1){int q=j*w+i;if(q==o||g[q*GUIDE+3]==0){continue;}int v=(a[q*3]*213+a[q*3+1]*715+a[q*3+2]*72)>>10;seen+=1;if(v>hi){hi2=hi;hi=v;}else if(v>hi2){hi2=v;}if(v<lo){lo2=lo;lo=v;}else if(v<lo2){lo2=v;}}}
+        int to=m;if(seen>=5&&g[o*GUIDE+3]>0){to=m_clamp(m,lo2,hi2);}for(int c=0;c<3;c+=1){int v=a[o*3+c];if(to!=m){if(m*8<to){v=to;}else{v=v*to/m_max(m,1);}}out_.push((v*by[o*3+c]+512*FAINT_STEPS)/(1024*FAINT_STEPS));}}}return out_;}

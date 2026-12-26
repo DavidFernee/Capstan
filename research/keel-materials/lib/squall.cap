@@ -1,0 +1,33 @@
+// A sailing ship that rolls: struck by a gust, or in waves from the side, moment by moment. Angles in degrees, winds m/s, times seconds, lengths metres.
+// step allocates nothing and is meant for a game or a physics step. Steps of a sixtieth of a second or less; a tenth is the most it takes. Any other argument from 0 to 1,000,000 is safe.
+// Needs real.cap, load.cap, change.cap, canvas.cap and heel.cap.
+
+// The time she takes to roll over and back: the International Maritime Organization's rule, 2 C beam / root of metacentric height, C = 0.373 + 0.023 beam / draught - 0.043 length / 100
+// (https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/AssemblyDocuments/A.562(14).pdf , seen in a search extract). Fitted to 71 ships, within 7.5% of them.
+export int roll_period(int beam,int draught,int long_,int gm){if(gm<=0||draught<=0){return FULL;}int c=q_max(qn(373,1000)+up(lg(qn(23,1000))+lg(beam)-lg(draught))-up(lg(qn(43,100000))+lg(long_)),qn(3,10));return up(LN_2+lg(c)+lg(beam)-lg(gm)/2);}
+// The share of the damping that would just stop her rolling at all which the water gives: 0.025, MEASURED on a yacht with her mainsail stowed; with it up she had 0.079
+// (https://www.academia.edu/74575729/ , seen in a search extract). The sails' own share is worked out here, not put in. ASSUMED the same for a long-keeled ship, which should have more.
+export const int WATER_STILLS=6710886;
+
+export struct Swaying {
+    Afloat ship;int inertia;int stills;      // what she is; how hard she is to set turning, kg m2, and to keep turning, N m for a radian a second
+    int lean;int turning;                    // degrees, to leeward, and degrees a second
+    bool lost;                               // her hatches have been under
+    void start(int lean){self.lean=lean;self.turning=0;self.lost=false;}
+    int rights_(int d){if(d<0){return -self.ship.rights(-d);}return self.ship.rights(d);}
+    // The push of the wind that the sails feel as they swing: less as they go away from it and more as they come back.
+    int blows_(int wind){int felt=q_clamp(wind,0,q_int(1000))-q_mul(q_mul(self.turning,4685083),q_clamp(self.ship.arm,0,q_int(1000)));int m=q_min(self.ship.tips(q_abs(felt),q_abs(self.lean)),q_int(1000000000));if(felt<0){return -m;}return m;}
+    // One step in this wind, on a sea that slopes so many degrees up to windward: 0 for flat.
+    void step(int wind,int slope,int seconds){int dt=q_clamp(seconds,0,Q_ONE/10);int top=q_int(1000000000);int back=q_clamp(self.rights_(self.lean-q_clamp(slope,-q_int(60),q_int(60))),-top,top);
+        int drag=up(lg(self.stills)+lg(q_mul(q_abs(self.turning),4685083)));if(self.turning<0){drag=-drag;}int all_=self.blows_(wind)+q_min(self.ship.burdens(q_abs(self.lean)),top)-back-q_clamp(drag,-top,top);
+        // Moment over inertia, turned into degrees; as a logarithm, so that no ship is too great or small.
+        int a=q_min(up(lg(q_abs(all_))-lg(self.inertia)+1086687651),q_int(10000));if(all_<0){a=-a;}
+        self.turning=q_clamp(self.turning+q_mul(a,dt),-q_int(720),q_int(720));self.lean=q_clamp(self.lean+q_mul(self.turning,dt),-q_int(180),q_int(180));if(q_abs(self.lean)>=self.ship.floods_at){self.lost=true;}} }
+// One that rolls in so many seconds when nothing is set. The water's share of damping as above.
+export Swaying swaying_ship(Afloat ship,int period,int stills){int stiff=lg(ship.kilograms)+612854447+lg(ship.gm);int turn=lg(period)-LN_2-LN_PI;return new Swaying{ship:ship,inertia:up(stiff+2*turn),stills:up(LN_2+lg(stills)+stiff+turn),lean:0,turning:0,lost:false};}
+// The most she leans when a wind she had settled to rises evenly to another in so many seconds and stays; 180 if her hatches go under. In steps of a sixtieth, for so many seconds.
+export int squall_leans(Swaying s,int from,int to,int rise,int seconds){int d=s.ship.heels_to(from);if(d>=q_int(180)){return d;}s.start(d);int most=d;int n=q_to(q_clamp(seconds,0,q_int(600)),60);int dt=Q_ONE/60;
+    for(int i=0;i<n;i+=1){int t=i*dt;int w=to;if(t<rise){w=from+q_mul(to-from,q_div(t,rise));}s.step(w,0,dt);most=q_max(most,s.lean);if(s.lost){return q_int(180);}}return most;}
+// How long after it strikes until her hatches are under, or FULL if they are not in so many seconds.
+export int drowns_in(Swaying s,int from,int to,int rise,int seconds){int d=s.ship.heels_to(from);if(d>=q_int(180)){return 0;}s.start(d);int n=q_to(q_clamp(seconds,0,q_int(600)),60);int dt=Q_ONE/60;
+    for(int i=0;i<n;i+=1){int t=i*dt;int w=to;if(t<rise){w=from+q_mul(to-from,q_div(t,rise));}s.step(w,0,dt);if(s.lost){return t+dt;}}return FULL;}
