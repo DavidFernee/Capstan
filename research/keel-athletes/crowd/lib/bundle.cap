@@ -4,9 +4,9 @@
 //   f=thinned(f,cell);  send_moves_(o,moves_between(rest,rig));  send_flock_(o,f);
 //
 // lib/flock gives the form of the file.
-const int PLAIN_=0;const int HATTED_=3;const int SKINNED_=4;
-export struct Flock_ { List<int> pos;List<int> nor;List<int> ink;List<int> of_;List<int> bone;List<int> share;List<int> tri;List<bool> hair; }
-export Flock_ flock_(){return new Flock_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),of_:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>(),hair:new List<bool>()};}
+const int PLAIN_=0;const int HATTED_=3;const int SKINNED_=4;export const int SKIN_KIND=4;
+export struct Flock_ { List<int> pos;List<int> nor;List<int> ink;List<int> of_;List<int> bone;List<int> share;List<int> tri;List<bool> hair;List<bool> rim; }
+export Flock_ flock_(){return new Flock_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),of_:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>(),hair:new List<bool>(),rim:new List<bool>()};}
 // One thing they are made of, its colours worked out as the camera would. top, legs: the kits that wait for a seat's colours.
 export void gather_in_(Flock_ o,Borne_ w,Camera_ c,P3 head,int top,int legs,int hat){Carved f=w.f;Look_ k=c.k;int base=o.of_.len();int n=f.pos.len()/3;List<int> part=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int q=0;q<3;q+=1){part[f.tri[t*3+q]]=f.of_[t];}}
     for(int i=0;i<n;i+=1){Stock_ s=f.parts[part[i]];P3 p=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);P3 m=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);k.sheen=0;k.through=0;k.bump=0;int kind=PLAIN_;bool hairy=s.matter==OF_HAIR;
@@ -19,14 +19,16 @@ export void gather_in_(Flock_ o,Borne_ w,Camera_ c,P3 head,int top,int legs,int 
 // Arms, legs, head and trunk are kept apart, or where they lie side by side they would be joined.
 int limb_of_(int bone,bool hair){if(hair){return 6;}if(bone==OF_HEAD_){return 5;}if(bone<FIRST_SIDE){return 0;}int k=bone-FIRST_SIDE;int s=k/SIDE_BONES;if(k%SIDE_BONES>=IN_HIP&&k%SIDE_BONES<IN_FINGERS){return 3+s;}return 1+s;}
 // The same with fewer corners: those in one cube `cell` wide, of one limb and one stuff, and turned the same way while there are enough of them to tell, become one at their middle.
-export Flock_ thinned(Flock_ f,int cell){return thinned_as_(f,cell,true);}
+export Flock_ thinned(Flock_ f,int cell){return thinned_as_(f,cell,true,false);}
+// And, if `edges`, finer along the edge of anything: a hem, a collar, or where a neck meets a head and would come apart. What is an edge is settled the first time, since what has been thinned has edges of its own.
+export Flock_ thinned_to(Flock_ f,int cell,bool edges){return thinned_as_(f,cell,true,edges);}
 // And with every hair kept, for somebody nearer.
-export Flock_ thinned_but_hair(Flock_ f,int cell){return thinned_as_(f,cell,false);}
-Flock_ thinned_as_(Flock_ f,int cell,bool hair_too){
-    Flock_ o=flock_();int n=f.of_.len();List<int> to=new List<int>();Table_ seen=pairs_(n+16);List<int> sum=new List<int>();bool ways=cell<16*PER_MM;List<bool> edge=new List<bool>(n,false);if(!hair_too){edge=on_an_edge_(f.tri,n);}
+export Flock_ thinned_but_hair(Flock_ f,int cell){return thinned_as_(f,cell,false,true);}
+Flock_ thinned_as_(Flock_ f,int cell,bool hair_too,bool edges){
+    Flock_ o=flock_();int n=f.of_.len();List<int> to=new List<int>();Table_ seen=pairs_(n+16);List<int> sum=new List<int>();bool ways=cell<16*PER_MM;List<bool> edge=new List<bool>(n,false);if(edges){edge=f.rim;if(f.rim.len()!=n){edge=on_an_edge_(f.tri,n);}}
     for(int v=0;v<n;v+=1){int x=f.nor[v*3];int y=f.nor[v*3+1];int z=f.nor[v*3+2];int way_=0;if(ways&&!f.hair[v]){int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(f.nor[v*3+way_]<0){way_+=3;}}
-        int a=((f.pos[v*3]+131072)/cell)*4096+(f.pos[v*3+1]+131072)/cell;int b=((f.pos[v*3+2]+131072)/cell)*448+limb_of_(f.bone[v*4],f.hair[v])*64+f.of_[v]*8+way_;int k=-1;bool lone=edge[v]||(f.hair[v]&&!hair_too);if(!lone){k=seen.find(a,b);}
-        if(k<0){k=sum.len()/10;if(!lone){seen.put(a,b,k);}for(int q=0;q<10;q+=1){sum.push(0);}for(int e=0;e<4;e+=1){o.bone.push(f.bone[v*4+e]);o.share.push(f.share[v*4+e]);}o.of_.push(f.of_[v]);o.hair.push(f.hair[v]);}
+        int a=((f.pos[v*3]+131072)/cell)*4096+(f.pos[v*3+1]+131072)/cell;int b=((f.pos[v*3+2]+131072)/cell)*448+limb_of_(f.bone[v*4],f.hair[v])*64+f.of_[v]*8+way_;int k=-1;bool lone=(edge[v]&&!hair_too)||(f.hair[v]&&!hair_too);bool rim=edge[v]&&hair_too&&!f.hair[v];if(rim){int c=m_max(cell/4,4*PER_MM);a=((f.pos[v*3]+131072)/c)*4096*8+(f.pos[v*3+1]+131072)/c;b=((f.pos[v*3+2]+131072)/c)*448+limb_of_(f.bone[v*4],false)*64+f.of_[v]*8+7;}if(!lone){k=seen.find(a,b);}
+        if(k<0){k=sum.len()/10;if(!lone){seen.put(a,b,k);}for(int q=0;q<10;q+=1){sum.push(0);}for(int e=0;e<4;e+=1){o.bone.push(f.bone[v*4+e]);o.share.push(f.share[v*4+e]);}o.of_.push(f.of_[v]);o.hair.push(f.hair[v]);o.rim.push(edge[v]);}
         to.push(k);int w=k*10;for(int q=0;q<3;q+=1){sum[w+q]=sum[w+q]+f.pos[v*3+q];sum[w+3+q]=sum[w+3+q]+f.nor[v*3+q];sum[w+6+q]=sum[w+6+q]+((f.ink[v]>>(q*10))&1023);}sum[w+9]=sum[w+9]+1;}
     for(int w=0;w<sum.len();w+=10){int m=sum[w+9];for(int q=0;q<3;q+=1){o.pos.push(sum[w+q]/m);}int l=m_max(whole_root_(sum[w+3]*sum[w+3]+sum[w+4]*sum[w+4]+sum[w+5]*sum[w+5]),1);for(int q=3;q<6;q+=1){o.nor.push(sum[w+q]*16384/l);}o.ink.push((sum[w+6]/m)|((sum[w+7]/m)<<10)|((sum[w+8]/m)<<20));}
     // Two pieces that have become the same are kept once.

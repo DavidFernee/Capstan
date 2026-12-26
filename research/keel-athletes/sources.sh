@@ -21,11 +21,11 @@ TRAINED="$(bare $(without "outline scenes anyone likeness crowd feeling tape ova
 LEAN_="$(bare $(without "likeness feeling tape outline"))"
 # Keel football's match: its sides, and players written out for a stadium.
 MATCH_="$(leaving "png touch crowd anyone" $LEAN_) $TRAINING $N/lib/sender.cap $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/side.cap $N/football/match/squad.cap $N/football/match/footing.cap"
-MOVER_="$MATCH_ $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/sent.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
+MOVER_="$(leaving "plays three sports" $MATCH_) $N/football/match/unplayed.cap $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/sent.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
 GAME_="$N/training/temper.cap $N/football/game/game.cap"                 # a whole match thought out: after $MATCH_
 ROAM_="$GAME_ $N/football/game/gait.cap $N/football/game/roam.cap"       # and played by lifelike people: after $MOVER_
 # The same with nobody drawn: hair, faces, clothes and pictures left out, to think a match out and work out how everybody in it moves. In place of $MOVER_ and $ROAM_.
-ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "flesh neck palms ear visage folk head hide belly tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne scenes apart sent bundle squad carry" $MOVER_ $ROAM_)"
+ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "swell flesh neck palms ear visage folk head hide belly tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne scenes apart sent bundle squad carry" $MOVER_ $ROAM_)"
 # One player who has been told what to do, dressed: the other half of that.
 DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
 CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_

@@ -59,6 +59,8 @@ export struct Relief { bool laid;List<Level> lv;List<Sheet> sheets;List<int> way
     void slope(int x,int z){int k=0;while(k<self.lv.len()-1&&!self.lv[k].holds(x,z)){k+=1;}Level l=self.lv[k];int c=l.cell;int u=x-l.x0;int v=z-l.z0;int i=u/c;int j=v/c;int a=m_clamp(u-i*c,0,c);int b=m_clamp(v-j*c,0,c);
         self.nx=((l.rise_x(i,j)*(c-a)+l.rise_x(i+1,j)*a)/c*(c-b)+(l.rise_x(i,j+1)*(c-a)+l.rise_x(i+1,j+1)*a)/c*b)/c;self.nz=((l.rise_z(i,j)*(c-a)+l.rise_z(i+1,j)*a)/c*(c-b)+(l.rise_z(i,j+1)*(c-a)+l.rise_z(i+1,j+1)*a)/c*b)/c;self.cell=c;}
     // Its colour, 1/4096, as so many mm of it (foot) are seen at once.
+    // What is painted at a place on the long picture, in 256ths of its squares, or 0. Where fewer than half of the four squares about it are painted, by how near each is, it is bare: so an edge runs clean between squares.
+    int painted_(int u,int v){int a=u&255;int b=v&255;int i=u>>8;int j=v>>8;int ink=0;int most=0;int c=0;for(int k=0;k<4;k+=1){int x=i+k%2;int y=j+k/2;if(x<0||x>=self.ink_w||y<0||y>=self.ink_h){continue;}int q=self.ink[y*self.ink_w+x];if(q==0){continue;}int wx=256-a;if(k%2==1){wx=a;}int wy=256-b;if(k/2==1){wy=b;}ink+=wx*wy;if(wx*wy>=most){most=wx*wy;c=q;}}if(ink<32768){return 0;}return c;}
     void soil(Sea w,int x,int z,int foot){Sheet s=self.sheets[self.sheets.len()-1];for(int k=0;k<self.sheets.len();k+=1){if(self.sheets[k].holds(x,z)){s=self.sheets[k];break;}}
         int u=m_clamp(x-s.x0-s.cell/2,0,s.cell*(s.w-1)-1);int v=m_clamp(z-s.z0-s.cell/2,0,s.cell*(s.h-1)-1);int i=u/s.cell;int j=v/s.cell;int a=(u-i*s.cell)*256/s.cell;int b=(v-j*s.cell)*256/s.cell;int p=s.dot(i,j);int q=s.dot(i+1,j);int e=s.dot(i,j+1);int f=s.dot(i+1,j+1);
         int r=((p&255)*(256-a)+(q&255)*a)*(256-b)+((e&255)*(256-a)+(f&255)*a)*b;int g=(((p>>8)&255)*(256-a)+((q>>8)&255)*a)*(256-b)+(((e>>8)&255)*(256-a)+((f>>8)&255)*a)*b;int bl=((p>>16)*(256-a)+(q>>16)*a)*(256-b)+((e>>16)*(256-a)+(f>>16)*a)*b;
@@ -84,7 +86,7 @@ export struct Relief { bool laid;List<Level> lv;List<Sheet> sheets;List<int> way
         // Paint: two broken lines between three lanes, 1.33 m in every 5, worn.
         int line=m_abs(off-half/3);if(line<65+foot/4&&on%5000<1330){int worn=640+w.lumps(x*2,z*2,120)*50/100-m_max(foot-60,0);if(w.lumps(x*3,z*3,60)<230){worn=worn*35/100;}self.to_(3000,2980,2900,m_clamp(worn,0,930));}
         // What the crowd has painted: a long picture, one number for each square of it, 0 for bare road.
-        if(self.ink.len()>0&&on>=self.ink_from&&on<self.ink_from+self.ink_long){int u=(side+half)*self.ink_w/(half*2);int v=(on-self.ink_from)*self.ink_h/self.ink_long;if(u>=0&&u<self.ink_w){int c=self.ink[v*self.ink_w+u];if(c!=0){int k=820;if(w.lumps(x*3,z*3,54)<330){k=300;}int cr=(c>>16)&255;int cg=(c>>8)&255;int cb=c&255;self.to_(cr*cr/17,cg*cg/17,cb*cb/17,k);}}}}
+        if(self.ink.len()>0&&on>=self.ink_from&&on<self.ink_from+self.ink_long){int c=self.painted_((side+half)*self.ink_w*256/(half*2)-128,(on-self.ink_from)*self.ink_h*256/self.ink_long-128);if(c!=0){int k=820;if(w.lumps(x*3,z*3,54)<330){k=300;}int cr=(c>>16)&255;int cg=(c>>8)&255;int cb=c&255;self.to_(cr*cr/17,cg*cg/17,cb*cb/17,k);}}}
 }
 int patch_(int a,int b,int e,int f,int u,int v,int c){return ((a*(c-u)+b*u)/c*(c-v)+(e*(c-u)+f*u)/c*v)/c;}
 struct Bytes_ { Tainted t;int at_;bool bad;
