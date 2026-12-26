@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Yanonung Quay to Gem Pier</title>
-<meta name="claude:search" content="A 3D ship-handling demonstration: the topsail schooner Enterprize lets go her mooring lines at Yanonung Quay in Docklands, passes Marvel Stadium, Bolte Bridge and the West Gate Bridge down the Yarra, sets and stows sail, and berths at Gem Pier, Williamstown beside HMAS Castlemaine. Animated crew work the tiller, halyards, fenders and lines. Channel depths, beacons, chart, chapters and cameras.">
+<meta name="claude:search" content="A 3D passage under sail: the topsail schooner Enterprize lets go her mooring lines at Yanonung Quay in Docklands, goes down the Yarra under Bolte Bridge and the West Gate, sets, reefs and stows sail, and berths at Gem Pier, Williamstown. Opens on a view of her at the quay that can be turned with a finger at once. Animated crew work the tiller, halyards, fenders and lines. Fair weather, rain and squalls, a chart, chapters and cameras.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
 <script>
@@ -11,7 +11,14 @@ const PHONE=/iPhone|iPod|Android.*Mobile/.test(navigator.userAgent)||(navigator.
 const FEW=PHONE||document.documentElement.dataset.models=='light';
 // Each of these has a first version, a few triangles standing in for many, which is changed for the better one once she is under way.
 const QUICK=['bay','docks','hullrig','set0','crew0','crew1','crew2','crew3','crew4','crew5','crew6','crew7'],SMALL=['tiller','fender','board','strand','eyesplice'];
-const ask=n=>fetch(n,{cache:'no-cache'}),asked={};if(FEW){for(const n of [...SMALL,...QUICK.slice().reverse()]){const u=(QUICK.includes(n)?'f_':'')+n+'.k7.txt';asked[u]=ask(u);asked[u].catch(()=>{})}}asked['coast.json']=ask('coast.json');asked['coast.json'].catch(()=>{});
+// She can be looked at and turned before any of that is here: pictures of her from all round (tools/round.js), a sixtieth of a turn apart,
+// the nearest first, and the rest only once somebody turns her. What the ship herself is made of waits until those first few are in.
+let engine_;const engine=new Promise(f=>{engine_=f});
+const ROUND={step:6,from:1,at:39,near:5,got:{},wide:innerWidth>=innerHeight,r:innerWidth<innerHeight?32000:42000,url:k=>`round/${ROUND.wide?'w':'t'}${String(ROUND.from+ROUND.step*k).padStart(3,'0')}.webp`,
+  get:k=>ROUND.got[k]||(ROUND.got[k]=new Promise(f=>{const i=new Image();i.onload=()=>{i.here=true;f(i)};i.onerror=()=>f(null);i.src=ROUND.url(k);ROUND.got['i'+k]=i}))};
+const first_=[];for(let d=1;d<=ROUND.near;d++)for(const e of [d,-d])first_.push(ROUND.get(ROUND.at+e));
+const near_=Promise.race([Promise.all(first_),new Promise(f=>setTimeout(f,1200))]);
+const ask=n=>fetch(n,{cache:'no-cache'}),asked={};if(FEW)near_.then(()=>{for(const n of [...SMALL,...QUICK.slice().reverse()]){const u=(QUICK.includes(n)?'f_':'')+n+'.k7.txt';asked[u]=ask(u);asked[u].catch(()=>{})}});asked['coast.json']=ask('coast.json');asked['coast.json'].catch(()=>{});
 </script>
 <style>
 :root{color-scheme:dark;--sea:#0b252be8;--foam:#eef2ea;--dim:#a9bdba;--varnish:#c4532b;--gold:#f0b94c}
@@ -31,8 +38,8 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 #card h1{margin:0 0 6px;font-size:44px;line-height:1;font-weight:700}#card p{margin:0 0 14px}#card button{background:var(--varnish);color:#fff;font-weight:700}
 #more{margin:0 0 14px}#more summary{cursor:pointer;min-height:44px;line-height:44px;color:var(--dim)}#more p:last-child{margin:0}#keys,#note{color:var(--dim);font-size:15px}
 @media(max-width:560px){#card p{font-size:16px;margin-bottom:8px}#card{padding:16px 18px;max-height:calc(100% - 210px);overflow-y:auto}#top{gap:16px;right:130px}.n{font-size:25px}#side,#side canvas{width:112px}#pad button{padding:0 10px}#card h1{font-size:34px}}
-#gl:focus-visible{outline:0}#poster{position:fixed;inset:0;pointer-events:none;background:center/cover;transition:opacity .6s}#poster.gone{opacity:0}
-#tm{position:fixed;left:18px;bottom:72px;margin:0;font-size:15px;color:#fff;text-shadow:0 1px 3px #000c;font-variant-numeric:tabular-nums;z-index:1}#tm[hidden]{display:none}#wait{position:fixed;inset:0;z-index:3;background:linear-gradient(#071a1f30 30%,#071a1fe8 62%);display:flex;flex-direction:column;justify-content:flex-end;padding:24px 24px max(72px,calc(env(safe-area-inset-bottom) + 48px));opacity:1;transition:opacity .7s}#wait[hidden]{display:none}#wait.gone{opacity:0;pointer-events:none}
+#gl:focus-visible{outline:0}#poster{position:fixed;inset:0;pointer-events:none;background:url(round/t235.webp) center/cover;transition:opacity .4s}#poster canvas{width:100%;height:100%;display:block}@media(orientation:landscape){#poster[aria-hidden]{background-image:url(round/w235.webp)!important}}#poster.gone{opacity:0}
+#tm{position:fixed;left:18px;bottom:72px;margin:0;font-size:15px;color:#fff;text-shadow:0 1px 3px #000c;font-variant-numeric:tabular-nums;z-index:1}#tm[hidden]{display:none}#wait{position:fixed;inset:0;z-index:3;pointer-events:none;background:linear-gradient(#071a1f00 58%,#071a1fe8 82%);display:flex;flex-direction:column;justify-content:flex-end;padding:24px 24px max(72px,calc(env(safe-area-inset-bottom) + 48px));opacity:1;transition:opacity .7s}#wait[hidden]{display:none}#wait.gone{opacity:0;pointer-events:none}
 #wait h2{margin:0;font-size:44px;line-height:1.05;font-weight:700;max-width:16ch}#wait p{margin:10px 0 22px;font-size:19px;color:var(--dim);max-width:44ch;min-height:2.6em}#wait #wn{margin:0 0 14px;font-size:15px;min-height:1.4em}#wait div{height:5px;background:#ffffff1f}#wait i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}@media(max-width:560px){#wait h2{font-size:34px}}@media(prefers-reduced-motion:reduce){#wait,#wait i{transition:none}}
 
 #say{top:88px;max-width:min(44ch,calc(100vw - 250px));font-size:19px;line-height:1.3}#say b{display:block;font-size:27px;line-height:1.15;margin-bottom:2px}
@@ -43,21 +50,35 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 #menu small{font-size:15px;color:var(--dim);font-weight:400}#menu button[aria-checked=true] small{color:inherit}#menu .back{border-bottom:1px solid #ffffff2b;color:var(--dim)}
 #card{bottom:92px}
 @media(max-width:560px){#side,#side canvas{width:120px}#top{display:grid;grid-template-columns:auto auto;justify-content:start;gap:8px 18px;right:146px;font-size:14px}.n{font-size:22px}.n small{font-size:13px}#en{font-size:17px!important;line-height:22px!important}#say{top:166px;max-width:calc(100vw - 36px);font-size:16px}#say b{font-size:21px}}
-@media(max-height:440px){#card h1{font-size:28px}#card{padding:14px 18px;max-height:calc(100% - 100px);overflow-y:auto}#keys{display:none}}
+#card{bottom:max(18px,env(safe-area-inset-bottom))}#more li{margin:0 0 6px}#more ul{margin:0 0 12px;padding-left:18px;color:var(--dim);font-size:15px}#more h2{font-size:17px;margin:4px 0 6px}#more[open]{max-height:min(52vh,420px);overflow-y:auto}
+/* Until she lets go there is only the ship, and what to press. */
+body:has(#card:not([hidden])) :is(#top,#side,#bar,#pad,#tm),body:has(#wait:not([hidden]):not(.gone)) :is(#top,#side,#bar,#pad,#tm,#say){display:none}body:has(#card:not([hidden])) #say{top:max(16px,env(safe-area-inset-top));max-width:calc(100vw - 36px)}
+@media(max-width:560px){#card{left:0;right:0;bottom:0;width:auto;max-height:86%;padding:14px 18px max(16px,env(safe-area-inset-bottom))}#card h1{font-size:27px}#card p{margin-bottom:6px}#more{margin-bottom:8px}#wait h2{font-size:30px}#wait p{margin:6px 0 14px;font-size:17px;min-height:0}}
+@media(max-height:440px){#card h1{font-size:23px}#card p{font-size:15px;margin-bottom:6px}#card button{padding:0 12px}#more{margin-bottom:6px}#more summary{line-height:1.25;padding:10px 0}#more[open]{max-height:none}#wait h2{font-size:24px}#wait p{margin:2px 0 8px;min-height:0}#wait{padding-bottom:22px}#card{left:0;bottom:0;width:min(290px,39vw);padding:14px 18px;max-height:calc(100% - 100px);overflow-y:auto}#keys{display:none}}
 </style></head><body>
 <canvas id="gl" tabindex="0" aria-label="3D view of the ship and harbour. Drag to look round the ship."></canvas>
-<div id="poster" aria-hidden="true"></div>
+<div id="poster" aria-hidden="true"><canvas id="turn"></canvas></div>
 <div class="hud" id="top"><span>Speed<b class="n" id="sp">0.0</b></span><span>Heading<b class="n" id="hd">340°</b></span><span>Channel depth<b class="n" id="dp">–</b></span><span>Engine<b class="n" id="en" style="font-size:23px;line-height:34px">Stopped</b></span></div>
-<p class="hud" id="say" role="status" style="margin:0">Loading the harbour…</p>
+<p class="hud" id="say" role="status" style="margin:0"></p>
 <div id="side" aria-hidden="true"><canvas id="chart" width="380" height="450"></canvas></div>
-<section id="card"><h1>Yanonung Quay to Gem Pier</h1><p><i>Enterprize</i> springs off the quay in Docklands, goes down the Yarra under Bolte Bridge and the West Gate, and berths at Williamstown under engine, sails stowed, boards and fenders out. Then she shifts round to Workshops Pier, at Seaworks, and lies there with her bow to Melbourne.</p>
-<details id="more"><summary>How to, and about this</summary><p id="keys">Drag to look round; two fingers, or the wheel, come nearer or stand off. The menu goes to any part of the passage and changes the camera, the speed and the weather; so does the bar at the bottom, for the passage. Space pauses. Beacons and depths are published figures where shown in full. Not for navigation.</p><p id="note">A demonstration of the Capstan language and the Keel engine. Not affiliated with, or endorsed by, the ships, clubs, venues or port shown. The crew are invented figures.</p></details><button id="go">Let go</button> <button id="wet">Let go in the rain</button></section>
-<section id="wait" aria-labelledby="wt" hidden><h2 id="wt">Singling up</h2><p id="ws" role="status">Bringing in the harbour.</p><p id="wn"></p><div id="wb" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="wi"></i></div></section>
+<section id="card"><h1>Melbourne to Williamstown</h1><p>The topsail schooner <i>Enterprize</i>, down the Yarra under sail and alongside at Gem Pier. Drag to look round her.</p>
+<details id="more"><summary>What this is, and what isn’t right yet</summary>
+<p>A model of the schooner and her passage from Yanonung Quay in Docklands, drawn as you watch. It takes about 70 minutes, or press Menu to go to any part of it. It is unfinished, and made from published measurements and photographs.</p>
+<h2>Not right yet</h2><ul>
+<li>Her sails stay sheeted to port, whichever side the wind is on.</li>
+<li>The square course is never set, and the booms are a little high.</li>
+<li>In the rain the crew are still in shirts, and their faces and hands need work.</li>
+<li>Who handles which line, how long it takes and when sail comes in are partly guesses.</li>
+<li>Buildings and quays are simplified, and the Seaworks sign is a guess.</li></ul>
+<p>If you know her, please tell whoever sent you this what you would change.</p>
+<p id="keys">Drag to look round; two fingers, or the wheel, come nearer or stand off. The menu changes the camera, the speed and the weather. Space pauses. Beacons and depths are published figures where shown in full. Not for navigation.</p>
+<p id="note">Not affiliated with, or endorsed by, the ships, clubs, venues or port shown. The crew are invented figures.</p></details><button id="go">Let go</button> <button id="wet">Let go in the rain</button></section>
+<section id="wait" aria-labelledby="wt" hidden><h2 id="wt">Singling up</h2><p id="ws" role="status">She lets go in a moment. Turn her with a finger meanwhile.</p><p id="wn"></p><div id="wb" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="wi"></i></div></section>
 <div id="bar" role="slider" aria-label="Position in the passage" tabindex="0"><i></i><b id="done"></b></div>
 <p id="tm" hidden></p>
 <div id="menu" role="menu" aria-label="Menu" hidden></div>
 <div id="pad"><button id="m" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">Menu</button><button id="p">Pause</button></div>
-<script src="k7web.js"></script>
+<script async src="k7web.js" onload="engine_(true)" onerror="engine_(false)"></script>
 <script>
 {
 const $=i=>document.getElementById(i);let cv=$('gl');
@@ -69,7 +90,7 @@ const LATER=/^(fleet|cargo|street|ladycutler|guest|skirt|stones|spray|reef)/;
 // When each is first wanted, in tenths of a second from the start; the rest from the beginning.
 const WANT={concertina:15900,gem:22860,part13:2580,part14:2720,part15:2870,cup0:23440,cup1:22860,splash0:17690,ladycutler:3790,fleet:22860,coil:320,harness0:1920,harness1:1990,set6:3390,set7:8470,set8:8900,set9:9300,run6:3390,heaving:32690,fist:32620,slackline:33090,slackheaving:32620,westgate:300,almarest:20,port:60,cargo:250,street:200},wants=n=>WANT[n]??(/^spray/.test(n)?7860:/^stones/.test(n)?900:/^(guest|skirt|mini)/.test(n)?3790:/^part/.test(n)?2580:/^(boxship|fast|tug)/.test(n)?700:400);
 const CAM=['round the ship','on the quay','at the helm','foredeck','aloft','from a boat','along the fenders','the waist','high above'],ENG=['Stopped','Dead slow ahead','Slow ahead','Half ahead','Slow astern'];
-let M,H=[],raw={},play=false,ready=false,acc=0,last=0,rate=1,cam=-1,orbit={a:235,e:5.5,r:42000},eased={...orbit},shot=-1,held=-99,W=0,Hh=0,tier=1,clock=0,said='',coast=[],film=false,T={},legs=[],beacons=[],track=[];
+let M,H=[],raw={},play=false,ready=false,acc=0,last=0,rate=1,cam=0,orbit={a:235,e:5.5,r:ROUND.r},eased={...orbit},shot=-1,held=-99,W=0,Hh=0,tier=1,clock=0,said='',coast=[],film=false,T={},legs=[],beacons=[],track=[];
 const R=i=>M._v_read(i),say=(b,t)=>{const s=b+'|'+t;if(s!==said){said=s;const e=$('say');e.textContent='';if(b){const q=document.createElement('b');q.textContent=b;e.append(q)}e.append(t)}};
 async function load(n,as=(FEW&&LIGHT.test(n)?'s_':'')){if(!n)return;const u=as+n+'.k7.txt',r=await (asked[u]||ask(u));delete asked[u];if(!r.ok)throw Error(n+' is missing');// Straight from text to bytes, a character at a time and with nothing made on the way: a telephone's browser is closed for a moment's excess.
   let s=(await r.text()).replace(/\s+/g,''),bin;if(Uint8Array.fromBase64)bin=Uint8Array.fromBase64(s);else{const d=atob(s);s='';bin=new Uint8Array(d.length);for(let i=0;i<d.length;i++)bin[i]=d.charCodeAt(i)}s='';
@@ -87,7 +108,7 @@ async function acquire(){for(let i=0;;i++){
     const c=cv.cloneNode(false);cv.width=cv.height=1;cv.replaceWith(c);cv=c;wire();SW=SH=W=Hh=0;await new Promise(f=>setTimeout(f,700+i*400))}}
 // What exactly this browser will not do, in words that can be passed on.
 function lacking(){const c=document.createElement('canvas'),g=c.getContext('webgl2'),e=g?g.getSupportedExtensions()||[]:[],kept=!!M.GL.currentContext;
-  if(!g)return c.getContext('webgl')?'this browser offers WebGL 1 here, and Keel needs WebGL 2.':'this browser offers no WebGL here.';
+  if(!g)return c.getContext('webgl')?'this browser offers WebGL 1 here, and this page needs WebGL 2.':'this browser offers no WebGL here.';
   return `WebGL 2 is here, half-float drawing ${e.includes('EXT_color_buffer_half_float')?'yes':'no'}, float drawing ${e.includes('EXT_color_buffer_float')?'yes':'no'}, main picture ${!kept?'refused':M.GL.currentContext.GLctx.isContextLost()?'stopped':'opened'}, ${e.length} extensions.`}
 // So many at once, and no more.
 // Where a telephone has got to, kept so that if its browser closes the page, the next visit can say where and ask for less.
@@ -95,7 +116,7 @@ const KEEP='windward-start-2';let fell=null,spare=0;
 try{const k=JSON.parse(localStorage.getItem(KEEP)||'null');if(PHONE&&k){fell=k.at||null;spare=Math.min(3,(k.spare||0)+(fell?1:0))}}catch(e){}
 if(PHONE)addEventListener('pagehide',()=>step('')); // left on purpose
 let now='the beginning';
-async function step(at){if(at)now=at;if(!PHONE)return;try{localStorage.setItem(KEEP,JSON.stringify(at?{at,spare}:{at:'',spare}))}catch(e){}const m=(at?'Step: '+at+'.':'')+(fell?' Last time it stopped at: '+fell+'. This time with less ('+spare+').':'');$('wn').textContent=m;if(at&&!$('card').hidden&&!voyage.whole)say('',m);if(at)await new Promise(f=>setTimeout(f,/^picture|surfaces|program/.test(at)?16:0))}
+async function step(at){if(at)now=at;if(!PHONE)return;try{localStorage.setItem(KEEP,JSON.stringify(at?{at,spare}:{at:'',spare}))}catch(e){}const m=(at&&fell?'Step: '+at+'.':'')+(fell?' Last time it stopped at: '+fell+'. This time with less ('+spare+').':'');$('wn').textContent=m;if(fell&&at&&!$('card').hidden&&!voyage.whole)say('',m);if(at)await new Promise(f=>setTimeout(f,/^picture|surfaces|program/.test(at)?16:0))}
 async function few(list,most,f){const q=[...list];await Promise.all(Array.from({length:most},async()=>{while(q.length)await f(q.shift())}))}
 // The picture on the screen keeps its size; what it is drawn at behind the scenes follows how fast this computer is, a twentieth at a
 // time and seldom, so that no step is seen. A step up that proves too much is taken back, and the next is waited for longer.
@@ -175,19 +196,18 @@ function concert(){const u=R(26);if(!air||film)return;if(!sent&&(u>=0||Math.abs(
 function jump(t){t=Math.max(0,Math.min(T.end-1,Math.round(t)));if(t<R(4))M._v_start();M._v_tick(t-R(4));acc=0;track=[];hud()}
 // Pressed before everything has come: a screen of its own until it has, so that nothing turns up half way.
 let wanted=false,come=0;const COUNT=FEW?SMALL.length+QUICK.length:PACK.filter(n=>n&&!LATER.test(n)).length;
-function arrived(n){const k=Math.round(100*++come/COUNT);$('wi').style.width=k+'%';$('wb').setAttribute('aria-valuenow',k);
-  $('ws').textContent=/^crew/.test(n)?'The crew come aboard.':/^(guest|skirt|ladycutler)/.test(n)?'Lady Cutler\u2019s guests are arriving.':/^(set|part|run)/.test(n)?'Bending on the sails.':/^(stones|spray)/.test(n)?'Laying the shoreline.':'Bringing in the harbour.'}
+function arrived(n){const k=Math.round(100*++come/COUNT);$('wi').style.width=k+'%';$('wb').setAttribute('aria-valuenow',k);}
 function start(){if(!voyage.whole&&!film){wanted=true;$('card').hidden=true;$('wait').hidden=false;return}
-  $('card').hidden=true;if(R(4)>=T.end-2)jump(0);play=true;$('p').textContent='Pause';cv.focus();hud()}
+  $('card').hidden=true;if(!touched_&&cam==0)cam=-1;arrive();if(R(4)>=T.end-2)jump(0);play=true;$('p').textContent='Pause';cv.focus();hud()}
 let busy=0,fresh=0;
 function advance(dt){clock+=dt;const q=1-Math.exp(-dt*3.2);for(const k in orbit)eased[k]+=(orbit[k]-eased[k])*q;if(play&&!short()){acc+=dt*rate*10;const n=Math.floor(acc);if(n>0){M._v_tick(n);acc-=n;if(R(4)%60<n){track.push([R(0)/1000,R(1)/1000]);if(track.length>900)track.shift()}}if(R(4)>=T.end)play=false}}
-function frame(t){requestAnimationFrame(frame);if(!ready||film||PHONE&&!voyage.whole||!$('wait').hidden&&!$('wait').classList.contains('gone')||M.GL.currentContext.GLctx.isContextLost())return;const raw=Math.min(.1,(t-last)/1000);last=t;
+function frame(t){requestAnimationFrame(frame);if(!ready||film||!live||!$('wait').hidden&&!$('wait').classList.contains('gone')||M.GL.currentContext.GLctx.isContextLost())return;const raw=Math.min(.1,(t-last)/1000);last=t;
   // Time goes evenly from frame to frame, though the frames themselves come a little early or late.
   pace+=(raw-pace)*.12;owed+=raw-pace;const give=owed*.08;owed-=give;const dt=Math.max(0,pace+give);
   advance(dt);const e=draw();if(fresh>0)fresh--;else steer(raw);concert();if(e&&e!=-5)say('','Renderer stopped ('+e+')');if(busy++%6==0)hud();if(timed&&busy%30==0)$('tm').textContent=`${(1/mean).toFixed(0)} frames a second (${(mean*1000).toFixed(1)} ms), ${W} × ${Hh}, ${(M._w_count(1)/1e6).toFixed(1)} million triangles, ${M._w_count(0)} draws. ${told()}`}
 // The menu: four subjects, each with what it is set to, and behind each of them its choices.
 let page='';const up=t=>t[0].toUpperCase()+t.slice(1),chapter=()=>{let k=0;legsOf.forEach(([,t],i)=>{if(R(4)>=t-2)k=i});return k};let legsOf=[];
-const took={};const told=()=>took.sail?`Ready in ${took.sail.toFixed(1)} s (page ${took.page.toFixed(1)}, programs ${took.programs.toFixed(1)}, models ${took.models.toFixed(1)}, picture ${(took.sail-took.models).toFixed(1)})${took.all?', everything in '+took.all.toFixed(0)+' s':', the rest still coming'}.`:'';const mark=n=>{took[n]=performance.now()/1000};
+const took={};const told=()=>took.sail?`${took.turn?'Could be turned in '+took.turn.toFixed(1)+' s. ':''}Ready in ${took.sail.toFixed(1)} s (page ${took.page.toFixed(1)}, programs ${took.programs.toFixed(1)}, models ${took.models.toFixed(1)}, picture ${(took.sail-took.models).toFixed(1)})${took.all?', everything in '+took.all.toFixed(0)+' s':', the rest still coming'}.`:'';const mark=n=>{took[n]=performance.now()/1000};
 let timed=false; // how fast it runs here, for whoever wants to know
 const PAGES={Passage:()=>legsOf.map(([n,t],i)=>[n,i==chapter(),()=>{cam=-1;jump(t);start()}]),
   Camera:()=>['directed',...CAM].map((n,i)=>[up(n),cam==i-1,()=>{cam=i-1}]),Speed:()=>[1,4,16].map(n=>[n==1?'As it happens':n+' times as fast',rate==n,()=>{rate=n}]),
@@ -215,20 +235,33 @@ function open(){const gl=M.GL.currentContext.GLctx;
   // Safari writes out every list of triangles anew at every draw to suit, and on a telephone runs out of room.
   const pv=gl.getExtension('WEBGL_provoking_vertex');if(pv)pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
   if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw Error('no floating-point targets');const e=M._w_open(PHONE?2:tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
+// The picture of her from where the finger has turned to, or the nearest to it that has come, as large as two fingers have made it.
+let shown=ROUND.at,touched=false,touched_=false;const N=360/ROUND.step;
+const frame_=()=>((Math.round((orbit.a-ROUND.from)/ROUND.step)%N)+N)%N;
+function turned(){if(live)return;if(!touched){touched=true;(async()=>{for(const every of [4,2,1])await Promise.all(Array.from({length:N},(_,k)=>k%every?0:ROUND.get(k)))})();if(!wanted)say('','')}
+  orbit.r=Math.min(ROUND.r,orbit.r);orbit.e=5.5;const to=frame_();let best=-1,far=N;ROUND.get(to).then(()=>{if(frame_()==to&&shown!=to&&!live)turned()});
+  for(let k=0;k<N;k++)if(k==ROUND.at||ROUND.got['i'+k]?.here){const d=Math.min((k-to+N)%N,(to-k+N)%N);if(d<far){far=d;best=k}}
+  let i=ROUND.got['i'+best];if(!i){i=new Image();ROUND.got['i'+best]=i;i.onload=()=>{i.here=true;turned()};i.src=ROUND.url(best);return}if(!i.here)return;
+  shown=best;const c=$('turn'),k=Math.min(devicePixelRatio||1,2),w=c.width=Math.round(innerWidth*k),h=c.height=Math.round(innerHeight*k),z=Math.max(w/i.width,h/i.height)*ROUND.r/orbit.r;
+  c.getContext('2d').drawImage(i,(w-i.width*z)/2,(h-i.height*z)/2,i.width*z,i.height*z)}
+// The ship herself takes the picture's place, seen from exactly where it was: when she is asked to let go, or once her better models and
+// the quay's are in, so that nobody at the quay sees them change. Until then the pictures answer the finger.
+let live=false;const BETTER=/^(docks|hullrig|set0)$/;
+function arrive(){if(live||!ready)return;live=true;if(cam==0&&!film){orbit.a=ROUND.from+ROUND.step*shown;Object.assign(eased,orbit)}if(!film)draw();last=performance.now();$('poster').classList.add('gone');for(const k in ROUND.got)delete ROUND.got[k]}
 function wire(){
   // One finger, or the mouse, looks round her; two come nearer or stand off, and look round as they move together.
   const on=new Map(),near=r=>Math.min(160000,Math.max(13000,r)),mid=()=>{let x=0,y=0;for(const p of on.values()){x+=p[0]/on.size;y+=p[1]/on.size}let d=0;for(const p of on.values())d+=Math.hypot(p[0]-x,p[1]-y)/on.size;return[x,y,d]};let was=null;
   cv.addEventListener('pointerdown',e=>{if(on.size>1)return;on.set(e.pointerId,[e.clientX,e.clientY]);cv.setPointerCapture(e.pointerId);was=mid()});
   cv.addEventListener('pointermove',e=>{if(!on.has(e.pointerId))return;on.set(e.pointerId,[e.clientX,e.clientY]);const n=mid();
-    if(cam!=0){cam=0;label()}orbit.a-=(n[0]-was[0])*.18;orbit.e=Math.min(64,Math.max(-1,orbit.e+(n[1]-was[1])*.14));if(on.size>1&&was[2]>4&&n[2]>4){orbit.r=near(orbit.r*was[2]/n[2]);eased.r+=(orbit.r-eased.r)*.6}was=n});
+    if(cam!=0){cam=0;label()}touched_=true;orbit.a-=(n[0]-was[0])*.18;orbit.e=Math.min(64,Math.max(-1,orbit.e+(n[1]-was[1])*.14));if(on.size>1&&was[2]>4&&n[2]>4){orbit.r=near(orbit.r*was[2]/n[2]);eased.r+=(orbit.r-eased.r)*.6}was=n;turned()});
   for(const k of ['pointerup','pointercancel'])cv.addEventListener(k,e=>{on.delete(e.pointerId);was=on.size?mid():null});
-  cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=near(orbit.r*Math.exp(Math.max(-120,Math.min(120,e.deltaY))*(e.ctrlKey?.008:.0008)));if(cam!=0){cam=0;label()}},{passive:false});
+  cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=near(orbit.r*Math.exp(Math.max(-120,Math.min(120,e.deltaY))*(e.ctrlKey?.008:.0008)));touched_=true;if(cam!=0){cam=0;label()}turned()},{passive:false});
   cv.addEventListener('webglcontextlost',e=>{if(e.target!==cv)return;e.preventDefault();if(!ready)return;ready=false;M._w_lost();say('','The graphics stopped at: '+now+'.'+(PHONE?' Reload to try with less.':' Restoring…'))});
   cv.addEventListener('webglcontextrestored',async e=>{if(e.target!==cv||!voyage.whole||PHONE)return;try{open();for(const n of PACK)if(n){if(!raw[n])await load(n);upload(n,PACK.indexOf(n))}ready=true;said=''}catch(e){say('','Could not restore: '+e.message)}});
 }
-wire();
-window.voyage={weather,film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;label()},ready:()=>ready,times:()=>T,count:()=>M._w_count(1),step(dt){advance(dt);const e=draw();hud();return e}};
-(async()=>{try{M=await K7();await acquire();mark('page');const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
+wire();first_[0]?.then(()=>{mark('turn');window.turnable=performance.now()});addEventListener('resize',()=>{const wide=innerWidth>=innerHeight;if(wide!=ROUND.wide){ROUND.wide=wide;orbit.r*=(wide?42000:32000)/ROUND.r;ROUND.r=wide?42000:32000;ROUND.got={}}if(touched)turned()});
+window.voyage={weather,film(on){film=on;if(on&&!touched_)cam=-1},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;label()},ready:()=>ready,times:()=>T,count:()=>M._w_count(1),step(dt){advance(dt);const e=draw();hud();return e}};
+(async()=>{try{if(!await engine)throw Error('the engine did not come. Reload to try again.');await near_;M=await K7();await acquire();mark('page');const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
   // The drawing programs: on a telephone one after another; elsewhere all at once, while the page stays awake.
   const kind=PHONE?2:tier;await step('the drawing programs');for(let i=0;!M._w_ask(kind,i);i++)if(PHONE){await step('drawing program '+(i+1));while(!M._w_asked(i))await new Promise(f=>setTimeout(f,4))}for(let i=0;i<16;i++)while(!M._w_asked(i))await new Promise(f=>setTimeout(f,15));
   mark('programs');await step('the drawing surfaces');open();
@@ -236,10 +269,10 @@ window.voyage={weather,film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)O
   const got=async(n,as)=>{await load(n,as);if(M.GL.currentContext.GLctx.isContextLost())throw Error('the graphics stopped.');upload(n,PACK.indexOf(n));arrived(n)};
   if(FEW){await few([...SMALL,...QUICK],3,n=>got(n,QUICK.includes(n)?'f_':''))}else{let k=0;await few(PACK.filter(n=>n&&!LATER.test(n)),8,async n=>{await got(n);say('',`Loading the harbour… ${++k}`)})}
   coast=await(await asked['coast.json']).json();mark('models');marks();if(first)weather(first);
-  ready=true;hud();say('','');if(PHONE&&!film)await gently();voyage.whole=true;mark('sail');$('poster').classList.add('gone');if(!wanted&&FEW)say('',fell?'Last time it stopped at: '+fell+'. This time with less ('+spare+').':`Ready in ${took.sail.toFixed(1)} seconds.`);
+  ready=true;hud();say('','');if(PHONE&&!film)await gently();if(day)cam=-1;voyage.whole=true;mark('sail');if(!FEW||film||fell)arrive();if(!wanted&&fell)say('','Last time it stopped at: '+fell+'. This time with less ('+spare+').');
   // Everything else, while she sails: one at a time, always the one wanted soonest from where she is now.
-  const rest=PACK.filter(n=>n&&!/^reef/.test(n)&&!SMALL.includes(n)&&(FEW?!(QUICK.includes(n)&&spare>1):LATER.test(n))&&!(spare>2&&LATER.test(n)&&n!='ladycutler')),soon=n=>{const d=wants(n)-R(4),had=H[PACK.indexOf(n)]?600:0;return(d<0?-d*.02:d)+had};
-  const behind=async()=>{await few(Array(rest.length).fill(0),FEW?1:6,async()=>{rest.sort((a,b)=>soon(a)-soon(b));const n=rest.shift();try{if(PHONE)step('bringing in '+n);await load(n);if(ready){upload(n,PACK.indexOf(n));fresh=20}}catch(e){lost.add(n);console.warn(e.message)}if(PHONE)await new Promise(f=>setTimeout(f,60))});mark('all');voyage.all=true;if(PHONE)setTimeout(()=>step(''),45000)};
+  const rest=PACK.filter(n=>n&&!/^reef/.test(n)&&!SMALL.includes(n)&&(FEW?!(QUICK.includes(n)&&spare>1):LATER.test(n))&&!(spare>2&&LATER.test(n)&&n!='ladycutler')),soon=n=>{if(!live&&BETTER.test(n))return -1e6;const d=wants(n)-R(4),had=H[PACK.indexOf(n)]?600:0;return(d<0?-d*.02:d)+had};
+  const behind=async()=>{await few(Array(rest.length).fill(0),FEW?1:6,async()=>{rest.sort((a,b)=>soon(a)-soon(b));const n=rest.shift();try{if(PHONE)step('bringing in '+n);await load(n);if(ready){upload(n,PACK.indexOf(n));fresh=20}if(!live&&!rest.some(n=>BETTER.test(n)))arrive()}catch(e){lost.add(n);console.warn(e.message);if(BETTER.test(n))arrive()}if(PHONE)await new Promise(f=>setTimeout(f,60))});mark('all');voyage.all=true;if(PHONE)setTimeout(()=>step(''),45000)};
   setTimeout(()=>behind().catch(e=>console.warn(e.message)),wanted?900:0);
   // One picture is drawn behind the screen before it lifts, so that the first one seen is not the slow one.
   if(wanted){await new Promise(f=>setTimeout(f,60));if(ready&&!film)draw();last=performance.now();const w=$('wait');w.classList.add('gone');setTimeout(()=>w.hidden=true,800);start()}

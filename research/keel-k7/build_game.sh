@@ -19,3 +19,4 @@ for s in enterprize alma westgate bay standing mark dolphin albatross star0 star
 for s in bay docks gem fleet cargo street westgate almarest hullrig port fast boxship tug ladycutler set0 set6 set7 set8 set9 run6 stones0 stones1 stones2 crew0 crew1 crew2 crew3 crew4 crew5 crew6 crew7; do python3 tools/shrink.py build/light/$s.k7 | gzip -9n | base64 -w 120 > build/web/s_$s.k7.txt; done   # the light ones, for a telephone
 for s in bay docks hullrig set0 crew0 crew1 crew2 crew3 crew4 crew5 crew6 crew7; do python3 tools/shrink.py build/first/$s.k7 | gzip -9n | base64 -w 120 > build/web/f_$s.k7.txt; done   # what a telephone begins with
 python3 tools/phone.py
+python3 tools/round_pictures.py   # her from all round, to look at and turn while the rest comes
