@@ -19,6 +19,7 @@ research/keel-athletes/basketball/check.sh        # after `make native`: builds 
 | `lib/play.cap` | a play worked out whole: four men, one ball, a pass to the wing and a three over a defender running out |
 | `lib/team.cap` | the same men as they are drawn |
 | `venues/arenas.cap` | the court laid in nine arenas |
+| `venues/outsides.cap` | what seven of them look like from the street |
 
 The people are keel-athletes' own: bodies, faces, hair, hands, clothes, running, shuffling and the jump shot all come from the shared files, so what is improved there is improved here. Only what is basketball's alone is in this folder.
 
@@ -44,6 +45,6 @@ John Cain Arena and Rod Laver Arena (Melbourne), the Sydney SuperDome, Perth Are
 - Only men are drawn so far, though the squad and the match take women too.
 - The dribble is measured for somebody standing. Its heights at a run, the layup, the hand up at a shot and the rebound are shaped by eye.
 - The net hangs still as the ball goes through it, and no picture is a film.
-- Of the arenas, only seat numbers, places and a few sizes are published. Rows, heights, outsides and colours are ours.
+- Of the arenas, only seat numbers, places and a few sizes are published. Rows, heights and most measurements are ours. Seats, walls and seven outsides are shaped by eye from photographs; Cairns and Wollongong have a plain outside, because no photograph of theirs was found. They stand in a park, not in their own streets.
 
 What is published and what is supposed is in [SOURCES.md](SOURCES.md).
