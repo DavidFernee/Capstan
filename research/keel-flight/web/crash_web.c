@@ -4,7 +4,7 @@
 #include "crash.c"
 #undef main
 #define API(name) __attribute__((export_name(#name)))
-static cv_St_Wreck *W; static double in_[4400]; static float out_[1200];
+static cv_St_Wreck *W; static double in_[4400]; static float out_[16384];
 static int64_t q28(double v) { return (int64_t)(v * 268435456.0); }
 static int64_t f26(double v) { return (int64_t)(v * 67108864.0); }
 static float m26(int64_t v) { return (float)((double)v / 67108864.0); }
@@ -18,6 +18,8 @@ API(c_start) void c_start(int cell, int wheels, int wet, int paved) {
 }
 API(c_tree) void c_tree(double x, double z, double foot, double tall) { cv_fn_Wreck__tree(W, f26(x), f26(z), f26(foot), f26(tall)); }
 API(c_shed) void c_shed(double x, double z, double foot, double hx, double hz, double turn, double tall) { cv_fn_Wreck__shed(W, f26(x), f26(z), f26(foot), f26(hx), f26(hz), f26(turn), f26(tall)); }
+/* A light building, which breaks: where its eave and its top are, whether it is a house, and where along its own sides she meets it. */
+API(c_light) void c_light(double x, double z, double foot, double hx, double hz, double turn, double eave, double top, int house, double ax, double az) { cv_fn_Wreck__light(W, f26(x), f26(z), f26(foot), f26(hx), f26(hz), f26(turn), f26(eave), f26(top), house != 0, f26(ax), f26(az)); }
 API(c_go) void c_go(void) { cv_fn_Wreck__go(W); }
 API(c_run) int c_run(int steps) { cv_fn_Wreck__run(W, steps); return W->cv_f_quiet; }
 /* Which of her parts a place on her belongs to, mm. */
@@ -29,6 +31,11 @@ API(c_pose) float *c_pose(void) {
     for (int i = 0; i < W->cv_f_trees->len; i++) { cv_St_Rigid *b = W->cv_f_w->cv_f_bodies->items[W->cv_f_trees->items[i].i].p; *o++ = !b->cv_f_held; o = body_(o, b); }
     return out_;
 }
+/* The sheets of the light buildings: half length, half width and whether it is roof, once; how each lies, as the trees; and how far each of its patches is bowed, metres, or 99 where it has ripped open. */
+API(c_sheets) int c_sheets(void) { float *o = out_; for (int i = 0; i < W->cv_f_sheets->len; i++) { cv_St_Sheet *q = W->cv_f_sheets->items[i].p; *o++ = m26(q->cv_f_hu); *o++ = m26(q->cv_f_hv); *o++ = (float)q->cv_f_roof; } return W->cv_f_sheets->len; }
+API(c_lie) float *c_lie(void) { float *o = out_; for (int i = 0; i < W->cv_f_sheets->len; i++) { cv_St_Rigid *b = ((cv_St_Bit *)((cv_St_Sheet *)W->cv_f_sheets->items[i].p)->cv_f_bit)->cv_f_body; *o++ = !b->cv_f_held; o = body_(o, b); } return out_; }
+API(c_bowed) float *c_bowed(void) { float *o = out_; for (int i = 0; i < W->cv_f_sheets->len; i++) { cv_St_Sheet *q = W->cv_f_sheets->items[i].p; for (int k = 0; k < q->cv_f_bow->len; k++) *o++ = q->cv_f_used->items[k].i >= q->cv_f_gives ? 99.f : m26(q->cv_f_bow->items[k].i); } return out_; }
+API(c_out) float *c_out(void) { return out_; }
 /* Where her skin is pushed in: part, x y z from the part's middle, how deep; how many come first. */
 API(c_dents) float *c_dents(void) { float *o = out_ + 1; int n = 0; for (int i = 0; i < W->cv_f_skins->len; i++) { cv_St_Skin *k = W->cv_f_skins->items[i].p; if (k->cv_f_wheel) continue; *o++ = (float)k->cv_f_part; *o++ = m26(k->cv_f_x); *o++ = m26(k->cv_f_y); *o++ = m26(k->cv_f_z); *o++ = m28(cv_fn_Wreck__dent(W, i)); n++; } out_[0] = (float)n; return out_; }
 /* What has happened since the last look: how hard the hardest blow was, how fast anything scrapes, how many joints have gone, how many puffs there have ever been; then the last 64 puffs, eight numbers each. */

@@ -18,9 +18,10 @@
 //
 // PUBLISHED: 5 blades 2.388 m across (type certificate F 56-35); engines of this family have a free turbine, a gas generator that turns 37,500 times a minute at its fastest and two stages of planet gears.
 // SUPPOSED: 1,190 kW, the 2,000 turns a minute, how heavy the propeller is to turn, all teeth and blade counts inside the engine, how loudly shafts and gears reach the cabin, the canopy's weight, the cabin's
-// size, the hull's and panels' pitches, and every strength in a crash. She wears no sound proofing and the pilot no helmet.
+// size, the hull's and panels' pitches, how hard each blade's wake beats the thin side panels and how unevenly, how far tones and gusts wander, the hiss and sharp bite of the blades from outside, and every strength in a crash. She wears no sound proofing and the pilot no helmet.
 const int ROUND_H=1686629713;const int AIR_H=322122547;const int BLADES=5;const int TABLE=1024;const int BEAT_=32;
 const int KW=1190;
+const int BUFFET=75;const int WIDE_=12079596;const int WAIT_=120;const int TEAR_=2400;const int SNAP_=5000;const int ROUGHER=322122547;
 export const int MOST_H=8192;
 export struct Dice_h { int s;
     int both(){self.s=(self.s*1103515245+12345)%2147483648;return ((self.s>>8)-4194304)*64;}
@@ -44,6 +45,15 @@ Hum hum_h(int hz,int loss,int rate){Hum h=new Hum{r:ring_h(hz,loss,rate),k:0};h.
 int dull_(int w,int rate){return Q_ONE-q_exp(-w/rate);}
 // By how much white noise from -1 to 1 must be made stronger to come out of such a dulling with a mean square of 1.
 int lift_(int k){return q_sqrt(q_div(3*(2*Q_ONE-k),q_max(k,qn(1,4000))));}
+// Something that wanders about nothing, `far` of itself as a rule, and forgets where it was in 1/`quick` of a second. Moved on once in BEAT_ samples.
+export struct Sway { int now;int k;int most;
+    int go(int noise){self.now+=q_mul(q_mul(noise,self.most)-self.now,self.k);return self.now;}
+}
+Sway sway_h(int quick,int far,int rate){int k=q_int(quick*BEAT_)/rate;return new Sway{now:0,k:k,most:q_mul(q_sqrt(q_div(6*Q_ONE,k)/16)*4,far)};}
+// A thin panel of her side, beaten on: the air within feels how fast it moves, not how far. A wake sweeps back along her and comes to each panel in its own time, `after` blades later, and that wanders.
+export struct Pane_ { Ring r;int g;int after;Sway when;Sway much;int k;
+    int go(int push){int was=self.r.a;return q_mul(self.r.driven(push)-was,self.g);}
+}
 export const int CRUMPLE=0;export const int SPLASH=1;export const int THUMP=2;export const int CLUNK=3;
 export struct Heard {
     int rate;Dice_h d;List<int> left;List<int> right;
@@ -53,9 +63,9 @@ export struct Heard {
     // What follows from it.
     int turns;int angle;int gas;int pull;int wash;int at;List<int> own;List<int> place;List<int> gust;int gust_i;int gust_t;
     List<int> p0;List<int> t0;List<int> p1;List<int> t1;List<int> po;List<int> to;List<int> bell;
-    int slap_n;int slap_sway;int slap_hard;int slap_wide;List<int> slap_k;int slap_most;
+    List<Sway> hard_;List<Sway> late_;Sway squall;Sway hunt;int gale;int buffet;List<Pane_> side_;List<int> wave;List<int> wake_h;int chop;int slap_n;int slap_sway;int slap_late;int slap_hard;int slap_wide;List<int> slap_k;int slap_most;
     int k1;int k2;int rub;int a1;int a2;int c1;int c2;int wall;int wl;int wr;int stiff;int hl;int hr;int jl;int jr;
-    Hum fire;int fire_loud;int g_at;int g_step;int g_loud;int m_loud;int n_step;int n_at;int drift;int drift_to;
+    Hum fire;int fire_loud;Hum hiss;Hum tear;Hum tear2;int tear_loud;int hiss_at;int hiss_loud;int g_at;int g_step;int g_loud;int m_loud;int n_step;int n_at;int drift;int drift_to;
     Hum leg_a;Hum leg_b;int leg_loud;Hum flap_;int flap_loud;List<Ring> box;List<Ring> hull;List<int> hull_g;int bump_k;int bump_a;int bump_b;int bump_loud;int beat_at;int beat_step;int beat_loud;int beat_own;
     List<Ring> panel;List<int> panel_g;List<int> panel_hz;int crush;int snap;int spray;Hum water;Hum water2;int thump;int thump_t;int thump_long;int skid;int skid_at;int skid_loud;int grind;int g_air;int g_legs;int count;
 
@@ -69,20 +79,28 @@ export struct Heard {
         // The shaft: power in, less power taken, against the weight that turns. 20 kg m2 at 209 a second holds 877 kJ. The governor turns the blades, as far as their fine stop.
         int shaft=qn(3,100)+q_mul(qn(97,100),p);int cube=q_mul3(self.turns,self.turns,self.turns);int change=q_div(q_mul(shaft-q_mul(self.angle,cube),qn(KW,877)),q_max(self.turns,Q_ONE/5));if(self.stopped){change=-6*self.turns;}
         self.turns=q_clamp(self.turns+q_mul(change,dt),0,qn(115,100));int fine=q_div(qn(11,100),Q_ONE+q_mul(v/45,v/45));self.angle=q_clamp(self.angle+q_mul(14*(self.turns-Q_ONE)+3*change,dt),fine,2*Q_ONE);
+        // Rough air: each blade's wake grows and fades and comes early or late as she flies through it, and the whole stream swells.
+        for(int b=0;b<BLADES;b+=1){self.hard_[b].go(d.both());self.late_[b].go(d.both());self.wake_h[b]=q_mul(self.slap_k[b],q_exp(self.hard_[b].now));}self.gale=q_exp(self.squall.go(d.both()));for(int m=0;m<self.side_.len();m+=1){Pane_ k=self.side_[m];k.when.go(d.both());k.k=q_mul(self.buffet,q_exp(k.much.go(d.both())));}
+        // Her thin sides are beaten by the wakes as the canopy is, evened out over a panel.
+        self.buffet=q_mul(self.slap_most,qn(BUFFET,1000));self.hunt.go(d.both());
         int given=q_mul(self.angle,cube);int turn=q_mul(self.turns,qn(2000,60));
         self.pull=q_div(q_mul(given,q_int(KW*800/62)),Q_ONE+v/62);self.wash=q_sqrt(q_mul(v,v)+self.pull*2/549*100);
         // Gusts hang in the air for as long as it takes to fly through one, some 2 m.
-        self.gust_t+=q_mul(dt,q_max(self.wash,q_int(8))/2);while(self.gust_t>Q_ONE/4){self.gust_t-=Q_ONE/4;self.gust_i=(self.gust_i+1)%self.gust.len();self.gust[self.gust_i]=self.gust[self.gust_i]*6/10+q_mul(d.both(),qn(5,100)+self.torn/6);}
+        self.gust_t+=q_mul(dt,q_max(self.wash,q_int(8))/2);while(self.gust_t>Q_ONE/4){self.gust_t-=Q_ONE/4;self.gust_i=(self.gust_i+1)%self.gust.len();self.gust[self.gust_i]=self.gust[self.gust_i]*6/10+q_mul(d.both(),qn(9,100)+self.torn/6);}
         // The wakes on the canopy, by Schlichting: see propeller.cap, washes().
         int back=qn(26,10);int side=q_mul(turn*9/10,ROUND_H);int drag=qn(24,10000);int past=q_sqrt(q_mul(side/64,side/64)+q_mul(self.wash/64,self.wash/64))*64;int lost=q_mul(past,q_mul(qn(98,100),q_sqrt(q_div(drag,back))));
         self.slap_most=q_mul(q_mul(q_mul(self.wash,AIR_H),lost),qn(3,10));self.slap_wide=q_mul(q_div(q_sqrt(q_mul(drag,back))/4,q_max(side,Q_ONE)),turn*BLADES);
         // Air rubbing on the canopy.
         int w=q_max(self.wash,q_int(3));int skin=3*q_div(qn(46,1000),q_pow(q_div(w*3,qn(150,10000000)/64)/64,Q_ONE/5));self.k1=dull_(q_min(q_div(w,skin),q_int(r)*2),r);self.k2=dull_(w*7*345/1000,r);
-        self.rub=q_mul(q_mul(q_mul(w,w),AIR_H/2),qn(7,1000));self.rub=q_mul(self.rub,lift_(self.k1));
+        self.rub=q_mul(q_mul(q_mul(w,w),AIR_H/2),qn(7,1000));self.rub=q_mul(q_mul(self.rub,lift_(self.k1)),self.gale);
         // The fire: at full power 93 W by the SAE's rule, of which the turbine lets 1 part in 20 by; heard 3 m off that is 3.9 Pa. The flow, the heating and the pressure all go with the gas generator.
         int g2=q_mul(self.gas,self.gas);int g4=q_mul(g2,g2);self.fire_loud=q_mul(qn(39,10),q_mul(g4,qn(3,10)+p*7/10));if(self.stopped){self.fire_loud=0;}
         if((self.count/BEAT_)%64==0){self.drift_to=d.both()/900;}self.drift+=(self.drift_to-self.drift)/400;int g_hz=q_mul(self.gas,Q_ONE+self.drift);
-        self.g_step=g_hz*625/r;self.g_loud=q_mul(qn(18,100),g2);self.n_step=q_mul(turn,q_int(102))/r;int torque=q_div(given,q_max(self.turns,Q_ONE/4));self.m_loud=q_mul(qn(12,100),q_min(torque,Q_ONE)+qn(5,100));
+        self.g_step=g_hz*625/r;self.g_loud=q_mul(qn(5,100),g2);self.n_step=q_mul(turn,q_int(102))/r;int torque=q_div(given,q_max(self.turns,Q_ONE/4));self.m_loud=q_mul(qn(35,1000),q_min(torque,Q_ONE)+qn(5,100));
+        // The hiss of air leaving the blades: its strength goes with the fifth power of their speed.
+        self.hiss_loud=q_mul(self.hiss_at,q_mul(q_mul(self.turns,self.turns),q_sqrt(self.turns)));
+        // And the rough air they chop through, which is far louder. How rough is SUPPOSED, to sound as real ones going by do.
+        self.tear_loud=q_mul(q_mul(qn(TEAR_,1000),q_mul(q_mul(self.turns,self.turns),q_sqrt(self.turns))),q_mul(self.gale,qn(35,100)+q_min(self.pull/6000,Q_ONE)));
         // Legs and flaps in the wind: density x speed cubed x 0.2 x 0.3 x length / (5.7 x c x how far off).
         int v3=q_mul3(v/50,v/50,v/50);self.leg_loud=q_mul(q_mul(v3,q_int(4)),self.g_legs);self.flap_loud=q_mul(q_mul(v3,Q_ONE*3/2),self.flaps);
         if((self.count/BEAT_)%16==0){int f=q_max(v*2,q_int(20));self.leg_a.tune(f,qn(12,100),r);self.leg_b.tune(f*18/10,qn(14,100),r);self.flap_.tune(q_max(v*6,q_int(60)),qn(6,10),r);}
@@ -100,15 +118,20 @@ export struct Heard {
     void run(int n){
         Dice_h d=self.d;int fast=0;int thin=0;int strong=0;int step=0;int whole=0;
         for(int i=0;i<n;i+=1){
-            if(self.count%BEAT_==0){self.think();fast=q_clamp(q_div(self.g_air-q_int(20),q_int(110)),0,Q_ONE);thin=q_mul(self.turns,self.turns);strong=q_div(self.pull,q_int(5000));step=q_mul(self.turns,qn(2000,60))/self.rate;whole=0;}
+            if(self.count%BEAT_==0){self.think();fast=q_clamp(q_div(self.g_air-q_int(20),q_int(110)),0,Q_ONE);thin=q_mul(self.turns,self.turns);strong=q_div(self.pull,q_int(5000));step=q_mul(q_mul(self.turns,Q_ONE+self.hunt.now),qn(2000,60))/self.rate;whole=0;}
             self.count+=1;self.at+=step;int blades=0;
             for(int b=0;b<BLADES;b+=1){int a=self.at+self.place[b];int s=((a&(Q_ONE-1))*4);int e=s>>28;int g=self.gust[(self.gust_i+e)%8];g+=q_mul(self.gust[(self.gust_i+(e+1)%4)%8]-g,s&(Q_ONE-1));int push=0;int fat=0;
-                if(self.outside){push=self.read(self.po,a);fat=self.read(self.to,a);}else{push=self.read(self.p0,a);push+=q_mul(self.read(self.p1,a)-push,fast);fat=self.read(self.t0,a);fat+=q_mul(self.read(self.t1,a)-fat,fast);}
+                if(self.outside){g=g*2+self.hard_[b].now/3;push=self.read(self.po,a);fat=self.read(self.to,a);}else{push=self.read(self.p0,a);push+=q_mul(self.read(self.p1,a)-push,fast);fat=self.read(self.t0,a);fat+=q_mul(self.read(self.t1,a)-fat,fast);}
                 blades+=q_mul(self.own[b],q_mul(q_mul(push,strong),Q_ONE+g)+q_mul(fat,thin));}
+            // Each blade meets the slowed air before the cowling and wing root and pushes harder for an instant: a sharp beat that carries. How hard is SUPPOSED.
+            if(self.outside){int a=self.at*BLADES;blades+=q_mul(q_mul(self.wave[(a&(Q_ONE-1))>>16]-Q_ONE/12,self.wake_h[(a>>28)%BLADES]),q_mul(strong,qn(SNAP_,1000)));}
             // One wake after another.
-            int pass=self.at*BLADES;int k=(pass+Q_ONE/2)>>28;if(k!=self.slap_n){self.slap_n=k;self.slap_sway=d.both();self.slap_hard=q_mul(self.slap_own_(k),Q_ONE+d.both()*3/10);}
-            int slap=0;if(self.slap_wide>0&&!self.outside){int x=q_div(pass-q_int(k)-self.slap_sway*3/100,q_mul(self.slap_wide,Q_ONE+self.slap_sway*3/10));x=q_abs(x)*32;if(x<q_int(127)){slap=-q_mul(q_mul(self.slap_most,self.slap_hard),self.bell[x>>28]);}}
-            int n1=d.both();int n2=d.both();int fire=q_mul(self.fire.go(n1),self.fire_loud);
+            int pass=self.at*BLADES;int k=(pass+Q_ONE/2)>>28;if(k!=self.slap_n){self.slap_n=k;self.slap_sway=d.both();self.slap_hard=q_mul(q_mul(self.slap_own_(k),q_exp(self.hard_[k%BLADES].now)),Q_ONE+d.both()*3/10);self.slap_late=self.slap_sway*3/100+self.late_[k%BLADES].now;}
+            int slap=0;if(self.slap_wide>0&&!self.outside){int x=q_div(pass-q_int(k)-self.slap_late,q_mul(self.slap_wide,Q_ONE+self.slap_sway*3/10));x=q_abs(x)*32;if(x<q_int(127)){slap=-q_mul(q_mul(self.slap_most,self.slap_hard),self.bell[x>>28]);}}
+            // Wider than the wake, the rough air it brings.
+            int rough=0;{int x=q_abs(pass-q_int(k)-self.slap_late)*32;int y=q_div(x,WIDE_);rough=q_mul(self.slap_hard,self.bell[q_min(y/2,q_int(127))>>28]);}
+            self.chop+=(q_mul(q_mul(ROUGHER,rough),q_min(self.pull/4000,Q_ONE))-self.chop)/8;int loud=Q_ONE*7/10+self.chop;
+            int n1=d.both();int n2=d.both();int fire=q_mul(q_mul(self.fire.go(n1),self.fire_loud),loud);
             // Shaft, first ring of 16 blades, and the two meshes of the gears, swelling as each of 5 planets goes by.
             self.g_at=(self.g_at+self.g_step)&(Q_ONE*16-1);int ga=q_mul(ROUND_H,self.g_at&(Q_ONE-1));int hum=q_mul(q_sin(ga)+q_sin(2*(ga%(ROUND_H/2)))/3,self.g_loud);int sing=q_mul(q_sin(q_mul(ROUND_H,(self.g_at*16)&(Q_ONE-1))),self.g_loud);
             self.n_at=(self.n_at+self.n_step)&(Q_ONE-1);int na=q_mul(ROUND_H,self.n_at);int planets=Q_ONE+q_mul(q_sin(q_mul(ROUND_H,(self.at*5)&(Q_ONE-1))),qn(35,100))+q_mul(q_sin(q_mul(ROUND_H,self.at&(Q_ONE-1))),qn(20,100));
@@ -128,14 +151,15 @@ export struct Heard {
             int splash=0;if(self.spray>Q_ONE/300){splash=q_mul(self.water.go(n1)*2+self.water2.go(n2),self.spray);}
             // To the ear.
             int l=0;int e=0;
-            if(self.outside){int near=q_div(q_int(12),q_max(self.off,q_int(4)));int all=q_mul(blades*2+fire*3+hum+sing*2+mesh+legs*2,near)+drum*2+drum2;l=all+squeal*2+metal*4+splash*4;e=all-drum2+squeal*2+metal*4+splash*3;self.wl=0;self.wr=0;}
+            if(self.outside){int swish=Q_ONE+q_mul(q_sin(q_mul(ROUND_H,pass&(Q_ONE-1))),qn(6,10));int hiss=q_mul(q_mul(self.hiss.go(n2),self.hiss_loud)+q_mul(self.tear.go(n1)+self.tear2.go(n2)*6/10,self.tear_loud),swish);int near=q_div(q_int(12),q_max(self.off,q_int(4)));int all=q_mul(blades*2+hiss*2+fire*3+hum+sing*2+mesh+legs*2,near)+drum*2+drum2;l=all+squeal*2+metal*4+splash*4;e=all-drum2+squeal*2+metal*4+splash*3;self.wl=0;self.wr=0;}
             else{// Rubbing air is a different noise at each ear; the rest comes to both through the same wall.
-                self.a1+=q_mul(n1-self.a1,self.k1);self.a2+=q_mul(self.a1-self.a2,self.k2);self.c1+=q_mul(n2-self.c1,self.k1);self.c2+=q_mul(self.c1-self.c2,self.k2);int al=q_mul(self.a2+(self.a1-self.a2)/5,self.rub);int ar=q_mul(self.c2+(self.c1-self.c2)/5,self.rub);
+                self.a1+=q_mul(n1-self.a1,self.k1);self.a2+=q_mul(self.a1-self.a2,self.k2);self.c1+=q_mul(n2-self.c1,self.k1);self.c2+=q_mul(self.c1-self.c2,self.k2);int al=q_mul(self.a2+(self.a1-self.a2)/5,q_mul(self.rub,loud));int ar=q_mul(self.c2+(self.c1-self.c2)/5,q_mul(self.rub,loud));
                 int both=blades+slap+fire+legs+sing/2;self.wl+=q_mul(both+al+ar/2-self.wl,self.wall);self.wr+=q_mul(both+ar+al/2-self.wr,self.wall);
                 // The canopy's own stiffness holds it against slow pushes.
                 self.hl+=q_mul(self.wl-self.hl,self.stiff);self.hr+=q_mul(self.wr-self.hr,self.stiff);int hl=self.wl-self.hl;int hr=self.wr-self.hr;self.jl+=q_mul(hl-self.jl,self.stiff);self.jr+=q_mul(hr-self.jr,self.stiff);hl-=self.jl;hr-=self.jr;
                 int air=(hl+hr)/2;int room=0;int room2=0;for(int m=0;m<self.box.len();m+=1){int o=0;if(m<self.box.len()-4){o=self.box[m].driven(air/8);}else{o=self.box[m].driven(air/3);}room+=o;if(m%2==0){room2+=o;}else{room2-=o;}}
-                int own=hum+mesh+drum+squeal/3+metal+splash;l=hl+room+own+drum2/3;e=hr+room2+own-drum2/3;}
+                int skin=0;int skin2=0;for(int m=0;m<self.side_.len();m+=1){Pane_ q=self.side_[m];int y=pass+q.after+q.when.now;int o=q.go(-q_mul(q_mul(self.wave[(y&(Q_ONE-1))>>16],self.wake_h[(y>>28)%BLADES]),q.k));skin+=o;if(m%4<2){skin2-=o;}else{skin2+=o;}}
+                int own=hum+mesh+drum+squeal/3+metal+splash;l=hl+room+own+drum2/3+skin;e=hr+room2+own-drum2/3+skin2;}
             self.left[i]=l;self.right[i]=e;}}
     int slap_own_(int k){return self.slap_k[k%BLADES];}
     // Whole again, and idling.
@@ -150,11 +174,16 @@ export struct Heard {
 }
 List<int> less_(List<int> a,List<int> b){List<int> o=new List<int>();for(int i=0;i<a.len();i+=1){o.push(a[i]-b[i]);}return o;}
 export Heard heard(int rate,int seed){
-    Dice_h d=new Dice_h{s:seed*7919+17};Screw s=screw_of(BLADES,qn(1194,1000),qn(20,100));List<List<int>> t=new List<List<int>>();
+    Dice_h d=new Dice_h{s:seed*7919+17};Screw s=screw_of(BLADES,qn(1194,1000),qn(20,100));List<List<int>> t=new List<List<int>>();int hiss=0;int hiss_hz=0;
     // What one blade does to the ear through a turn: pulling 5,000 N with 900 kW, and only by its thickness; slow, fast, and from outside.
     for(int k=0;k<3;k+=1){int v=q_int(20);int ahead=-qn(26,10);int aside=qn(9,10);if(k==1){v=q_int(130);}if(k==2){v=q_int(60);ahead=-q_int(9);aside=q_int(8);}
-        List<int> fat=s.beat(2000,0,0,v,ahead,aside).once(TABLE);List<int> all=s.beat_on(2000,q_int(5000),q_int(900000),v,ahead,aside,Q_ONE/8).once(TABLE);t.push(less_(all,fat));t.push(fat);}
+        if(k==2){Beat b=s.beat(2000,q_int(5000),q_int(900000),v,ahead,aside);hiss=b.hiss;hiss_hz=b.hiss_hz;}
+        List<int> fat=s.beat(2000,0,0,v,ahead,aside).once(TABLE);List<int> all=s.beat_on(2000,q_int(5000),q_int(900000),v,ahead,aside,Q_ONE/8+Q_ONE/8*(k/2)).once(TABLE);t.push(less_(all,fat));t.push(fat);}
     List<int> own=new List<int>();List<int> place=new List<int>();List<int> slap=new List<int>();for(int b=0;b<BLADES;b+=1){own.push(Q_ONE+d.both()*2/100);place.push(Q_ONE*b/BLADES+d.both()*4/1000/6);slap.push(Q_ONE+d.both()*15/100);}
+    List<Sway> hard=new List<Sway>();List<Sway> late=new List<Sway>();for(int b=0;b<BLADES;b+=1){hard.push(sway_h(9,qn(28,100),rate));late.push(sway_h(7,qn(15,1000),rate));}
+    List<int> wave=new List<int>();for(int i=0;i<4096;i+=1){int x=q_div(q_abs(qn(i-2048,4096)),WIDE_);wave.push(q_exp(-q_min(q_mul(x,x)*7/10,q_int(20))));}List<int> wake_h=new List<int>(BLADES,Q_ONE);
+    // Her sides: thin sheet between frames and stringers, no two panels alike.
+    List<Pane_> sides=new List<Pane_>();for(int m=0;m<14;m+=1){int f=q_mul(q_int(150),q_exp(q_mul(qn(25,10),(q_int(m)+d.one())/14)));int w=q_mul(ROUND_H,f)/rate;sides.push(new Pane_{r:ring_h(f,qn(65,1000),rate),g:q_div(qn(6,100),w)*(1-2*(m%2)),after:d.one()+q_int(8),when:sway_h(4,qn(WAIT_,1000),rate),much:sway_h(5,qn(35,100),rate),k:0});}
     List<int> bell=new List<int>();for(int i=0;i<128;i+=1){int x=qn(i,32);bell.push(q_exp(-q_mul(x,x)*7/10));}
     // The cabin: a box 2.9 m long, 1.2 m high and 0.8 m wide.
     List<Ring> box=new List<Ring>();for(int i=1;i<=3;i+=1){for(int j=0;j<2;j+=1){int x=qn(i*10,58);int y=qn(j*10,24);box.push(ring_h(q_mul(q_int(343),q_sqrt(q_mul(x,x)+q_mul(y,y))),qn(9,100),rate));}}box.push(ring_h(q_int(143),qn(9,100),rate));box.push(ring_h(q_int(214),qn(7,100),rate));
@@ -163,7 +192,7 @@ export Heard heard(int rate,int seed){
     List<Ring> hull=new List<Ring>();List<int> hull_g=new List<int>();for(int m=0;m<22;m+=1){int f=q_mul(q_int(18),q_exp(q_mul(qn(3912,1000),(q_int(m)+d.one())/22)));hull.push(ring_h(f,qn(4,100),rate));hull_g.push(q_mul(q_sqrt(f/100),Q_ONE*6/10+d.one()*8/10));}
     List<Ring> panel=new List<Ring>();List<int> panel_g=new List<int>();List<int> panel_hz=new List<int>();for(int m=0;m<18;m+=1){int f=q_mul(q_int(140),q_exp(q_mul(qn(34,10),(q_int(m)+d.one())/18)));panel_hz.push(f);panel.push(ring_h(f,qn(12,1000)+d.one()*2/100,rate));panel_g.push(Q_ONE*4/10+d.one()*8/10);}
     return new Heard{rate:rate,d:d,left:new List<int>(MOST_H,0),right:new List<int>(MOST_H,0),power:0,air:0,along:0,legs:Q_ONE,flaps:0,torn:0,ground:0,scrape:0,outside:false,off:q_int(15),stopped:false,
-        turns:qn(65,100),angle:qn(11,100),gas:qn(62,100),pull:0,wash:0,at:0,own:own,place:place,gust:new List<int>(8,0),gust_i:0,gust_t:0,p0:t[0],t0:t[1],p1:t[2],t1:t[3],po:t[4],to:t[5],bell:bell,slap_n:0,slap_sway:0,slap_hard:Q_ONE,slap_wide:0,slap_k:slap,slap_most:0,
-        k1:0,k2:0,rub:0,a1:0,a2:0,c1:0,c2:0,wall:dull_(q_int(2*343*12/10/14),rate),wl:0,wr:0,stiff:dull_(q_int(500),rate),hl:0,hr:0,jl:0,jr:0,fire:hum_h(q_int(400),qn(55,100),rate),fire_loud:0,g_at:0,g_step:0,g_loud:0,m_loud:0,n_step:0,n_at:0,drift:0,drift_to:0,
+        turns:qn(65,100),angle:qn(11,100),gas:qn(62,100),pull:0,wash:0,at:0,own:own,place:place,gust:new List<int>(8,0),gust_i:0,gust_t:0,p0:t[0],t0:t[1],p1:t[2],t1:t[3],po:t[4],to:t[5],bell:bell,hard_:hard,late_:late,squall:sway_h(3,qn(20,100),rate),hunt:sway_h(4,qn(15,10000),rate),gale:Q_ONE,buffet:0,side_:sides,wave:wave,wake_h:wake_h,chop:0,slap_n:0,slap_sway:0,slap_late:0,slap_hard:Q_ONE,slap_wide:0,slap_k:slap,slap_most:0,
+        k1:0,k2:0,rub:0,a1:0,a2:0,c1:0,c2:0,wall:dull_(q_int(2*343*12/10/14),rate),wl:0,wr:0,stiff:dull_(q_int(500),rate),hl:0,hr:0,jl:0,jr:0,fire:hum_h(q_int(400),qn(55,100),rate),fire_loud:0,hiss:hum_h(q_min(hiss_hz,q_int(rate/5)),qn(9,10),rate),tear:hum_h(q_int(650),qn(9,10),rate),tear2:hum_h(q_int(2400),qn(9,10),rate),tear_loud:0,hiss_at:hiss,hiss_loud:0,g_at:0,g_step:0,g_loud:0,m_loud:0,n_step:0,n_at:0,drift:0,drift_to:0,
         leg_a:hum_h(q_int(100),qn(12,100),rate),leg_b:hum_h(q_int(180),qn(14,100),rate),leg_loud:0,flap_:hum_h(q_int(300),qn(6,10),rate),flap_loud:0,box:box,hull:hull,hull_g:hull_g,bump_k:0,bump_a:0,bump_b:0,bump_loud:0,beat_at:0,beat_step:0,beat_loud:0,beat_own:Q_ONE,
         panel:panel,panel_g:panel_g,panel_hz:panel_hz,crush:0,snap:0,spray:0,water:hum_h(q_int(500),qn(7,10),rate),water2:hum_h(q_int(1900),qn(8,10),rate),thump:0,thump_t:0,thump_long:1,skid:0,skid_at:0,skid_loud:0,grind:0,g_air:0,g_legs:Q_ONE,count:0};}
