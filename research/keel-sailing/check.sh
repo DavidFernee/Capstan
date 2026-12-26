@@ -38,6 +38,9 @@ make_ bollard_look $DRAWN "$N/lib/plain.cap" "$N/lib/rows.cap" $MOORS "$N/lib/at
 make_ bitts_checks $PLACED $T $ABLE $MOORS "$N/lib/at_the_bitts.cap" "$N/programs/bitts_checks.cap" & c=$!
 make_ bitts_look $DRAWN "$N/lib/plain.cap" "$N/lib/rows.cap" $MOORS "$N/lib/at_the_bitts.cap" "$N/programs/bitts_look.cap" & d=$!
 wait $a; wait $b; wait $c; wait $d
+make_ fender_checks $PLACED $T $ABLE $FENDS "$N/lib/at_the_fender.cap" "$N/programs/fender_checks.cap" & a=$!
+make_ fender_look $DRAWN "$N/lib/plain.cap" "$N/lib/rows.cap" $FENDS "$N/lib/at_the_fender.cap" "$N/programs/fender_look.cap" & b=$!
+wait $a; wait $b
 "$N/build/foil_checks" > "$N/build/foil.txt" & a=$!
 "$N/build/dinghy_checks" > "$N/build/dinghy.txt" & b=$!
 "$N/build/ship_checks" > "$N/build/ship.txt" & c=$!
@@ -63,5 +66,9 @@ done
 "$N/build/bitts_checks" 1 > "$N/build/bitts_1.txt" & b=$!
 "$N/build/bitts_checks" 2 > "$N/build/bitts_2.txt" & c=$!
 wait $a || bad=1; wait $b || bad=1; wait $c || bad=1
-for f in foil dinghy ship crew errand belaying pin_0 pin_1 pin_2 ratline_0 ratline_1 ratline_2 rail_0 rail_1 rail_2 throw_0 throw_1 throw_2 bollard_0 bollard_1 bollard_2 bitts_0 bitts_1 bitts_2 yard_0 yard_1 yard_2 berth_0 berth_1 berth_2 seat_0 seat_1 seat_2 crossing_0 crossing_1 crossing_2; do grep FAIL "$N/build/$f.txt" || true; echo "$f: $(tail -n 1 "$N/build/$f.txt")"; done
+"$N/build/fender_checks" 0 > "$N/build/fender_0.txt" & a=$!
+"$N/build/fender_checks" 1 > "$N/build/fender_1.txt" & b=$!
+"$N/build/fender_checks" 2 > "$N/build/fender_2.txt" & c=$!
+wait $a || bad=1; wait $b || bad=1; wait $c || bad=1
+for f in foil dinghy ship crew errand belaying pin_0 pin_1 pin_2 ratline_0 ratline_1 ratline_2 rail_0 rail_1 rail_2 throw_0 throw_1 throw_2 bollard_0 bollard_1 bollard_2 bitts_0 bitts_1 bitts_2 fender_0 fender_1 fender_2 yard_0 yard_1 yard_2 berth_0 berth_1 berth_2 seat_0 seat_1 seat_2 crossing_0 crossing_1 crossing_2; do grep FAIL "$N/build/$f.txt" || true; echo "$f: $(tail -n 1 "$N/build/$f.txt")"; done
 exit $bad

@@ -1,0 +1,15 @@
+// Keel sailing: at the fender. A body on deck that puts a fender out over the rail and gets it in again (lib/fendering).
+//
+//   Berth p=at_fender(body,w,t);       in their own frame, on the deck at the rail
+//
+// Two steps and one to close take them out to the rail, and the same back; there they lean over it from the hips as the hands go out, and bend to the ring inside it.
+export Berth at_fender(Physique b,Fendering w,int t){Berth p=berth_("fender");int tall=b.tall;p.thick=9;
+    int high=0;int ahead=0;for(int i=-3;i<=3;i+=1){Fendering_now q=w.at(t+i*8);int z=(q.left.at_.z+q.right.at_.z)/2+w.walks()*(1024-q.walked)/1024;high+=(q.left.at_.y+q.right.at_.y)/2;ahead+=z;}high=high/7;ahead=ahead/7;Fendering_now h=w.at(t);
+    int back=-w.walks()*(1024-h.walked)/1024;int out=m_clamp((ahead-tall*17/100)*1024/(tall*22/100),0,1024);int low=m_clamp((tall*58/100-high)*1024/(tall*20/100),0,1024);
+    p.lean=3-h.tilt*3/1024+out*(20-h.tilt*16/1024)/1024+low*16/1024;p.chest=5-h.tilt*5/1024+out*(20-h.tilt*18/1024)/1024+low*22/1024;p.nods=14+low*8/1024;p.hips=mm(0,tall*(492-low*40/1024-out*6/1024-m_sin(h.walked*2)*9/16384)/1000,back+out*(tall*7/100)/1024-low*20/1024+tall*3/100);
+    // The right foot, the left past it, and the right again.
+    int walk=w.walks();int k=h.walked;int r1=smooth_go_(k,340);int l1=smooth_go_(k-300,400);int r2=smooth_go_(k-680,344);
+    for(int s=0;s<2;s+=1){int a=1-2*s;int z=0;int up=0;if(s==0){z=-walk+tall*35/1000+(walk+tall*2/100)*l1/1024;up=m_sin(l1*2)*60/16384;}else{int mid=walk*52/100;z=-walk-tall*35/1000+mid*r1/1024+(walk-mid+tall*2/100)*r2/1024;up=(m_sin(r1*2)+m_sin(r2*2))*60/16384;}
+        p.foot(s,mm(a*tall*90/1000,tall*46/1000+up,z),p3(a*22,0,100),p3(a*(20+low*10/1024),10,100));Fend_hand g=h.left;if(s==1){g=h.right;}
+        P3 at_=g.at_;P3 in_=p3(g.in_.x,g.in_.y,g.in_.z);if(g.flat>512){at_=p_add(at_,in_.x*9/16384,in_.y*9/16384,in_.z*9/16384);}
+        p.hand(s,mm(at_.x,at_.y,at_.z),in_,g.thumb,p3(a*70,-70,-50));if(g.on<512||g.flat>512){p.opens(s);}}return p;}
