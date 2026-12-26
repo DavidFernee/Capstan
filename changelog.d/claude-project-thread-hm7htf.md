@@ -11,4 +11,8 @@
   is redder where blood is near. One athlete, `david`, is a likeness given by the person it is of.
   Everybody wears hair from `research/keel-hair/`, singlets end short of the shoulder, and mouths no longer look pursed. Their hands are now those of `research/keel-hands/`,
   with nails, creases and a grip that closes on the shape of what is held.
+  Every head is now carried the last few millimetres to measured proportions, and by a number of its own to a
+  shape nobody else has. Skin colours follow published measurements, and the sun no longer turns them orange.
+  Hair, brows and stubble grow out of the skin; muscles bulge, fat sways, chests breathe, and women's muscle
+  edges are softer than men's. Shorts hang in broad folds, and each hand closes on the thing nearest it.
   Rough cloth and grass no longer bleach to white when the light rakes across them. `research/keel-athletes/`, Capstan only. The language is unchanged.

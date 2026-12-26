@@ -8,6 +8,8 @@ People of different builds, ages and colouring, running, jumping, sitting, kicki
 
 *Everybody here is invented, and so are their clubs.*
 
+What each person can do, and how training changes it, is in [`training/`](training/README.md).
+
 ## Use it
 
 ```java
@@ -133,6 +135,8 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
 | `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
 | `lib/moves`, `lib/sports` | Movements through time, and the seventeen written so far |
+| `lib/gait` | Running, sprinting, stopping, setting off, turning and jumping, worked out step by step for one body |
+| `lib/pulls` | Which muscles are pulling at a moment of a movement, and how hard; after `$PHOTO`, as `$PULLS` |
 | `lib/gear`, `lib/matches` | What games are played with, and twelve people playing |
 | `lib/hide`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
 | `lib/touch` | How far a place is from a body, and the body as rounded pieces |
@@ -149,6 +153,14 @@ Hit h=g.hit(a.b);                                        // where the ball is me
 ```
 
 Seventeen movements (`lib/sports`): running; a drop punt, handball and mark; a jump shot and a netball shot; fast bowling and a cover drive; a shot at goal and a header; a serve and a forehand; a spin pass, a volleyball spike, a hockey hit, a swing with a round bat and a golf drive. All are right-handed; `mirrored` turns a pose about.
+
+```java
+Movement r=run_at(b,7000);                               // this body running at 7 m/s: its own steps, for as long as you like
+Goer g=goer(b,4000);g.step(4600,0);g.stops(120);            // or a path, a step at a time: lib/gait.cap says how to set off, turn, stop and jump
+List<int> w=pulls_at(b,played(b,r),120);                 // how hard each muscle is pulling then, 0 to 1000
+```
+
+Running is held to what was measured on real runners: how long each foot is down, how far a step goes, and how far thigh and knee swing. [`training/MOVES.md`](training/MOVES.md) lists every move, what it was checked against, and which are still by eye.
 
 - **Feet do not slide.** The foot that is down stays where it was put, and the body goes over it. A swinging knee bends as far as it must to clear the ground.
 - **Bodies fall as they should.** In the air the hips follow the pull of the earth from take-off to landing.
