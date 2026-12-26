@@ -1,0 +1,548 @@
+// Keel reef: corals. The ways a coral grows, each as a shape made by its rule of growth, not copied from any scan or photograph.
+//
+//   Carved f = staghorn(12);          one colony, from the number 12; the same number always gives the same colony
+//
+// Sizes, 1/32 mm, are for a colony of ordinary size; lib/reef makes each one larger or smaller and turns it. Every corner carries, in `grain`:
+//   0  how near the growing tip or rim it is, thousandths: tips are paler, because the youngest skeleton has few algae in it yet
+//   1  a number of the branch's own
+//   2  how deep in the colony it is, thousandths: 1000 at the outside, less where little light comes
+// The forms are the ones reef surveys sort corals by: branching, table, digitate, bushy, massive, leafy, soft, and fans.
+// Proportions are by eye from general descriptions; no colony was measured.
+export const int OF_CORAL = 40;
+export const int OF_BRAIN = 41;
+export const int OF_SOFT = 42;
+export const int OF_CLAM = 43;
+
+export P3 reef_mm(int x, int y, int z) {
+    return p3(x * PER_MM, y * PER_MM, z * PER_MM);
+}
+export int coral_corner(Carved o, P3 p, P3 n, int tip, int own, int out_) {
+    o.pos.push(p.x);
+    o.pos.push(p.y);
+    o.pos.push(p.z);
+    o.nor.push(n.x >> 6);
+    o.nor.push(n.y >> 6);
+    o.nor.push(n.z >> 6);
+    o.grain.push(tip);
+    o.grain.push(own);
+    o.grain.push(out_);
+    return o.pos.len() / 3 - 1;
+}
+// A round rod along a line, closed at its far end with a dome. rad: 1/32 mm at each point. knob: how lumpy its skin is, thousandths of its thickness.
+export void coral_rod(Carved o, int part, List<P3> line, List<int> rad, int sides, int tip0, int tip1, int own, int out0, int out1, int knob) {
+    int n = line.len();
+    int first = o.pos.len() / 3;
+    P3 side = p3(WHOLE, 0, 0);
+    for (int i = 0; i < n + 2; i += 1) {
+        int k = m_min(i, n - 1);
+        P3 d = one_long(less(line[m_min(k + 1, n - 1)], line[m_max(k - 1, 0)]));
+        P3 u = one_long(across_both(d, across_both(side, d)));
+        if (u.x == 0 && u.y == 0 && u.z == 0) {
+            u = one_long(across_both(d, p3(0, WHOLE, 77)));
+        }
+        side = u;
+        P3 v = across_both(d, u);
+        int r = rad[k];
+        P3 mid = line[k];
+        int slope = 0;                                        // how far the skin faces along the rod, 1/1024
+        if (i == n) {
+            mid = along_by(mid, d, r * 55 / 100);
+            r = r * 80 / 100;
+            slope = 560;
+        }
+        if (i == n + 1) {
+            mid = along_by(mid, d, rad[k] * 92 / 100);
+            r = r * 25 / 100;
+            slope = 980;
+        }
+        int flat = whole_root_(1048576 - slope * slope);
+        int t = tip0 + (tip1 - tip0) * m_min(i, n) / n;
+        int out_ = out0 + (out1 - out0) * m_min(i, n) / n;
+        for (int j = 0; j < sides; j += 1) {
+            int a = (j * 2 + (i & 1)) * 32768 / sides;
+            int c = turn_cosine_(a & 65535);
+            int s = turn_sine_(a & 65535);
+            P3 w = p3((u.x * (c >> 10) + v.x * (s >> 10)) >> 10, (u.y * (c >> 10) + v.y * (s >> 10)) >> 10, (u.z * (c >> 10) + v.z * (s >> 10)) >> 10);
+            int q = r;
+            if (knob > 0) {
+                q = r * (1000 + (dice(own * 31 + i, j + 7) - 512) * knob / 512) / 1000;
+            }
+            int _c = coral_corner(o, along_by(mid, w, q), p3((w.x * flat + d.x * slope) >> 10, (w.y * flat + d.y * slope) >> 10, (w.z * flat + d.z * slope) >> 10), t, own, out_);
+        }
+    }
+    for (int i = 0; i < n + 1; i += 1) {
+        for (int j = 0; j < sides; j += 1) {
+            int a = first + i * sides + j;
+            int b = first + i * sides + (j + 1) % sides;
+            o.face_(part, a, b, a + sides, false);
+            o.face_(part, b, b + sides, a + sides, false);
+        }
+    }
+    for (int j = 1; j < sides - 1; j += 1) {
+        int a = first + (n + 1) * sides;
+        o.face_(part, a, a + j, a + j + 1, false);
+    }
+}
+P3 coral_bent_(P3 d, int seed, int k, int much) {
+    int x = dice(seed, k) - 512;
+    int y = dice(seed, k + 100) - 512;
+    int z = dice(seed, k + 200) - 512;
+    return one_long(p3(d.x + x * much, d.y + y * much, d.z + z * much));
+}
+// Stems that fork as they climb. each: how long between forks, mm; thick: at the foot; forks: how many times.
+void coral_forks_(Carved o, int part, P3 from_, P3 d, int each, int thick, int forks, int seed, int rise, int most) {
+    List<P3> l = new List<P3>();
+    List<int> r = new List<int>();
+    P3 p = from_;
+    int steps = 3;
+    for (int i = 0; i <= steps; i += 1) {
+        l.push(p);
+        r.push(thick * (100 - i * 6) / 100);
+        d = one_long(p3(d.x + (dice(seed, i) - 512) * 260, d.y + rise * 1024 / steps, d.z + (dice(seed, i + 50) - 512) * 260));
+        p = along_by(p, d, each * PER_MM / steps * (80 + dice(seed, i + 90) * 40 / 1023) / 100);
+    }
+    int done = most - forks;
+    int t0 = 0;
+    int t1 = 0;
+    if (forks == 0) {
+        r[steps] = thick * 60 / 100;
+        t1 = 1000;
+    }
+    coral_rod(o, part, l, r, 7, t0, t1, seed & 1023, 250 + 650 * done / most, 350 + 650 * done / most, 90);
+    if (forks == 0) {
+        return;
+    }
+    int kids = 2;
+    if (dice(seed, 77) > 560) {
+        kids = 3;
+    }
+    for (int k = 0; k < kids; k += 1) {
+        int own = mix_hash(seed, k + 11) & 1048575;
+        P3 way = coral_bent_(d, own, 3, 1050);
+        // now and then a side branch comes off lower down
+        P3 at_ = l[steps];
+        if (k == 2) {
+            at_ = l[steps - 1];
+        }
+        coral_forks_(o, part, at_, way, each * (84 + dice(own, 5) * 24 / 1023) / 100, thick * 90 / 100, forks - 1, own, rise, most);
+    }
+}
+// Branching Acropora: a thicket of antlers, a good half metre high.
+export Carved staghorn(int seed) {
+    Carved o = carved();
+    int part = o.part(OF_CORAL, 0, seed);
+    int stems = 9;
+    for (int i = 0; i < stems; i += 1) {
+        int own = mix_hash(seed, i + 300) & 1048575;
+        int a = (i * 65536 / stems + dice(own, 1) * 6) & 65535;
+        int far = 40 + dice(own, 2) * 170 / 1023;
+        P3 from_ = p3((turn_cosine_(a) >> 10) * far * PER_MM / 1024, -30 * PER_MM, (turn_sine_(a) >> 10) * far * PER_MM / 1024);
+        int out_ = 250 + far * 5;
+        P3 d = one_long(p3((turn_cosine_(a) >> 10) * out_, 1024 * 900, (turn_sine_(a) >> 10) * out_));
+        coral_forks_(o, part, from_, d, 105, 10 * PER_MM, 4, own, 150, 4);
+    }
+    size_up(o);
+    return o;
+}
+// Bushy Pocillopora: a tight round head of short thick branches covered in warts.
+export Carved bushy(int seed) {
+    Carved o = carved();
+    int part = o.part(OF_CORAL, 1, seed);
+    int n = 78;
+    for (int i = 0; i < n; i += 1) {
+        int own = mix_hash(seed, i + 700) & 1048575;
+        // evenly over a dome, by the golden angle
+        int up = 1024 - i * 980 / n;
+        int flat = whole_root_(1048576 - up * up);
+        int a = (i * 25036 + dice(own, 3) * 4) & 65535;
+        P3 d = one_long(p3((turn_cosine_(a) >> 10) * flat, up * 1024 + 90000, (turn_sine_(a) >> 10) * flat));
+        int long_ = (118 + dice(own, 4) * 34 / 1023) * PER_MM;
+        List<P3> l = new List<P3>();
+        List<int> r = new List<int>();
+        for (int k = 0; k < 4; k += 1) {
+            l.push(along_by(p3(0, 0, 0), coral_bent_(d, own, k, 110), long_ * (30 + k * 23) / 100));
+            r.push((6 + k * 2) * PER_MM);
+        }
+        r[3] = 10 * PER_MM;
+        coral_rod(o, part, l, r, 8, 0, 850, own & 1023, 300, 1000, 330);
+    }
+    size_up(o);
+    return o;
+}
+// Digitate Acropora: a low crust with a crowd of stubby fingers standing on it.
+export Carved fingers(int seed) {
+    Carved o = carved();
+    int part = o.part(OF_CORAL, 2, seed);
+    coral_mound_(o, part, seed, 190, 70, 30, 20, 60, 300);
+    int n = 92;
+    for (int i = 0; i < n; i += 1) {
+        int own = mix_hash(seed, i + 900) & 1048575;
+        int a = (i * 25036) & 65535;
+        int far = whole_root_(i * 1000000 / n) * 185 / 1000;
+        int h = 66 * whole_root_(m_max(190 * 190 - far * far, 0)) / 190;
+        P3 from_ = p3((turn_cosine_(a) >> 10) * far * PER_MM / 1024, (h - 12) * PER_MM, (turn_sine_(a) >> 10) * far * PER_MM / 1024);
+        P3 d = coral_bent_(one_long(p3((turn_cosine_(a) >> 10) * far * 5, 1024 * 1024, (turn_sine_(a) >> 10) * far * 5)), own, 5, 330);
+        int long_ = (44 + dice(own, 6) * 42 / 1023) * PER_MM;
+        List<P3> l = new List<P3>();
+        List<int> r = new List<int>();
+        int thick = 9 + dice(own, 7) * 5 / 1023;
+        for (int k = 0; k < 4; k += 1) {
+            l.push(along_by(from_, d, long_ * k / 3));
+            r.push((thick + 3 - k) * PER_MM);
+        }
+        coral_rod(o, part, l, r, 9, 0, 1000, own & 1023, 380, 1000, 120);
+    }
+    size_up(o);
+    return o;
+}
+// A lumpy dome, wide and high in mm; lump: how deep its lumps, mm; cell: how far apart they are.
+export void coral_mound_(Carved o, int part, int seed, int wide, int high, int rows, int lump, int cell, int out_) {
+    int first = o.pos.len() / 3;
+    int m = rows * 3;
+    List<P3> l = new List<P3>();
+    for (int i = 0; i <= rows; i += 1) {
+        int e = i * 20000 / rows;                                 // from the top to a little under the widest part
+        int up = turn_cosine_(e) >> 10;
+        int flat = turn_sine_(e) >> 10;
+        for (int j = 0; j < m; j += 1) {
+            int a = j * 65536 / m;
+            int x = (turn_cosine_(a) >> 10) * flat / 1024;
+            int z = (turn_sine_(a) >> 10) * flat / 1024;
+            int px = x * wide / 1024;
+            int py = up * high / 1024;
+            int pz = z * wide / 1024;
+            int big = soft3(px * 32 + seed * 9999, py * 32, pz * 32, cell * 32) - 512;
+            int small = soft3(px * 32 + seed * 7777, py * 32 + 99999, pz * 32, cell * 14) - 512;
+            int k = 1024 * PER_MM + (big + small * 4 / 10) * lump * PER_MM * 2 / m_max(wide, 1);
+            l.push(p3(px * k / 1024, py * k / 1024, pz * k / 1024));
+        }
+    }
+    for (int i = 0; i <= rows; i += 1) {
+        for (int j = 0; j < m; j += 1) {
+            P3 u = less(l[i * m + (j + 1) % m], l[i * m + (j + m - 1) % m]);
+            P3 v = less(l[m_min(i + 1, rows) * m + j], l[m_max(i - 1, 0) * m + j]);
+            P3 n = one_long(p3(u.z * v.y - u.y * v.z, u.x * v.z - u.z * v.x, u.y * v.x - u.x * v.y));
+            if (i == 0) {
+                n = p3(0, WHOLE, 0);
+            }
+            if (n.x * l[i * m + j].x + n.y * l[i * m + j].y + n.z * l[i * m + j].z < 0) {
+                n = p3(-n.x, -n.y, -n.z);
+            }
+            int _c = coral_corner(o, l[i * m + j], n, 0, 0, out_ + (1000 - out_) * (rows - i) / rows);
+        }
+    }
+    for (int i = 0; i < rows; i += 1) {
+        for (int j = 0; j < m; j += 1) {
+            int a = first + i * m + j;
+            int b = first + i * m + (j + 1) % m;
+            o.face_(part, a, b, a + m, false);
+            o.face_(part, b, b + m, a + m, false);
+        }
+    }
+}
+// Massive corals: Porites, lumpy and smooth, and brain corals, whose winding valleys are drawn by lib/reef's colouring.
+export Carved boulder_coral(int seed) {
+    Carved o = carved();
+    coral_mound_(o, o.part(OF_CORAL, 3, seed), seed, 420, 360, 44, 46, 210, 700);
+    size_up(o);
+    return o;
+}
+export Carved brain_coral(int seed) {
+    Carved o = carved();
+    coral_mound_(o, o.part(OF_BRAIN, 0, seed), seed, 260, 215, 34, 9, 190, 700);
+    size_up(o);
+    return o;
+}
+// Table Acropora: a thin plate on a short foot, its top crowded with little upright branches.
+export Carved table_coral(int seed) {
+    Carved o = carved();
+    int part = o.part(OF_CORAL, 4, seed);
+    int wide = 620;
+    int rings = 13;
+    int m = 64;
+    List<P3> foot = new List<P3>();
+    List<int> thick = new List<int>();
+    for (int i = 0; i < 5; i += 1) {
+        foot.push(reef_mm(i * 6, -40 + i * 52, i * 3));
+        thick.push((70 - i * 14 + i * i * 7) * PER_MM);
+    }
+    coral_rod(o, part, foot, thick, 12, 0, 0, 1, 150, 200, 90);
+    int first = o.pos.len() / 3;
+    for (int side = 0; side < 2; side += 1) {
+        for (int i = 0; i <= rings; i += 1) {
+            for (int j = 0; j < m; j += 1) {
+                P3 p = coral_plate_(seed, wide, i * 1000 / rings, j * 65536 / m);
+                int down = 0;
+                P3 n = p3(0, WHOLE, 0);
+                if (side == 1) {
+                    down = (26 - i * 17 / rings) * PER_MM;
+                    n = p3(0, -WHOLE, 0);
+                }
+                int tip = m_max(i * 1000 / rings - 780, 0) * 4;
+                int _c = coral_corner(o, p3(p.x, p.y - down, p.z), n, tip, j, 850 - side * 600);
+            }
+        }
+    }
+    for (int side = 0; side < 2; side += 1) {
+        for (int i = 0; i < rings; i += 1) {
+            for (int j = 0; j < m; j += 1) {
+                int a = first + (side * (rings + 1) + i) * m + j;
+                int b = first + (side * (rings + 1) + i) * m + (j + 1) % m;
+                o.face_(part, a, b, a + m, side == 1);
+                o.face_(part, b, b + m, a + m, side == 1);
+            }
+        }
+    }
+    for (int j = 0; j < m; j += 1) {
+        int a = first + rings * m + j;
+        int b = first + rings * m + (j + 1) % m;
+        int low = (rings + 1) * m;
+        o.face_(part, a, b, a + low, false);
+        o.face_(part, b, b + low, a + low, false);
+    }
+    int n = 1500;
+    for (int i = 0; i < n; i += 1) {
+        int own = mix_hash(seed, i + 2000) & 1048575;
+        int out_ = whole_root_(i * 1000000 / n);
+        int a = (i * 25036 + dice(own, 1) * 3) & 65535;
+        P3 p = coral_plate_(seed, wide, out_, a);
+        int lean = m_max(out_ - 500, 0) * 9 / 10;
+        P3 d = coral_bent_(one_long(p3((turn_cosine_(a) >> 10) * lean, 1024 * 900, (turn_sine_(a) >> 10) * lean)), own, 3, 420);
+        int long_ = (17 + dice(own, 2) * 21 / 1023) * PER_MM;
+        List<P3> l = new List<P3>();
+        List<int> r = new List<int>();
+        l.push(along_by(p, d, -4 * PER_MM));
+        l.push(along_by(p, d, long_ * 6 / 10));
+        l.push(along_by(p, d, long_));
+        r.push(6 * PER_MM);
+        r.push(5 * PER_MM);
+        r.push(3 * PER_MM);
+        coral_rod(o, part, l, r, 5, 0, 1000, own & 1023, 450, 1000, 0);
+    }
+    size_up(o);
+    return o;
+}
+// A place on a table: `out_` thousandths from its middle, towards `a`. The rim wanders and lifts a little.
+P3 coral_plate_(int seed, int wide, int out_, int a) {
+    int c = turn_cosine_(a) >> 10;
+    int s = turn_sine_(a) >> 10;
+    int rim = wide * (820 + (soft(c * 3 + seed * 5000 + 90000, s * 3 + 90000, 1100) - 512) * 330 / 512 + (soft(c * 3 + 50000, s * 3 + seed * 3000 + 90000, 330) - 512) * 120 / 512) / 1000;
+    int far = rim * out_ / 1000;
+    int up = 178 + out_ * out_ / 1000 * 46 / 1000 + (soft(c * far / 40 + 90000, s * far / 40 + 90000 + seed * 999, 5000) - 512) * 26 / 512;
+    return p3(c * far * PER_MM / 1024, up * PER_MM, s * far * PER_MM / 1024);
+}
+// Leafy corals: thin sheets that curl up out of one foot, whorl round whorl.
+export Carved leafy(int seed) {
+    Carved o = carved();
+    int part = o.part(OF_CORAL, 5, seed);
+    int leaves = 11;
+    for (int q = 0; q < leaves; q += 1) {
+        int own = mix_hash(seed, q + 5000) & 1048575;
+        int turn = (q * 25036 + dice(own, 1) * 8) & 65535;
+        int span = 15000 + dice(own, 2) * 14;
+        int long_ = 130 + q * 15 + dice(own, 3) * 70 / 1023;
+        int stand = 780 - q * 52;                                   // the inner ones stand up, the outer lie out
+        int m = 26;
+        int rows = 9;
+        int first = o.pos.len() / 3;
+        List<P3> l = new List<P3>();
+        for (int i = 0; i <= rows; i += 1) {
+            for (int j = 0; j <= m; j += 1) {
+                int a = (turn + (j * 2 - m) * span / (2 * m)) & 65535;
+                int far = long_ * i / rows * (870 + (soft(j * 400 + own, own, 1500) - 512) * 260 / 512) / 1000;
+                int wave = (turn_sine_((j * 9000 + own * 7) & 65535) >> 10) * i * i * 20 / (rows * rows) / 1024;
+                int up = far * stand / 1000 * (1300 - 300 * i / rows) / 1000 + wave + 14;
+                int flat = 22 + far * (1050 - stand) / 1000 + far * far / 700;
+                l.push(reef_mm((turn_cosine_(a) >> 10) * flat / 1024, up, (turn_sine_(a) >> 10) * flat / 1024));
+            }
+        }
+        for (int side = 0; side < 2; side += 1) {
+            for (int i = 0; i <= rows; i += 1) {
+                for (int j = 0; j <= m; j += 1) {
+                    int k = i * (m + 1) + j;
+                    P3 u = less(l[i * (m + 1) + m_min(j + 1, m)], l[i * (m + 1) + m_max(j - 1, 0)]);
+                    P3 v = less(l[m_min(i + 1, rows) * (m + 1) + j], l[m_max(i - 1, 0) * (m + 1) + j]);
+                    P3 n = one_long(p3(u.z * v.y - u.y * v.z, u.x * v.z - u.z * v.x, u.y * v.x - u.x * v.y));
+                    if (side == 1) {
+                        n = p3(-n.x, -n.y, -n.z);
+                    }
+                    P3 p = l[k];
+                    if (side == 1) {
+                        p = along_by(p, n, (6 - i * 4 / rows) * PER_MM);
+                    }
+                    int _c = coral_corner(o, p, n, m_max(i * 1000 / rows - 800, 0) * 5, q, 300 + 700 * i / rows);
+                }
+            }
+        }
+        for (int side = 0; side < 2; side += 1) {
+            for (int i = 0; i < rows; i += 1) {
+                for (int j = 0; j < m; j += 1) {
+                    int a = first + side * (rows + 1) * (m + 1) + i * (m + 1) + j;
+                    o.face_(part, a, a + 1, a + m + 1, side == 1);
+                    o.face_(part, a + 1, a + m + 2, a + m + 1, side == 1);
+                }
+            }
+        }
+    }
+    size_up(o);
+    return o;
+}
+// Leather coral: a soft stalk under a cap folded like a cushion.
+export Carved leather_coral(int seed) {
+    Carved o = carved();
+    int part = o.part(OF_SOFT, 0, seed);
+    List<P3> l = new List<P3>();
+    List<int> r = new List<int>();
+    for (int i = 0; i < 5; i += 1) {
+        l.push(reef_mm(0, -20 + i * 32, i * 3));
+        r.push((62 - i * 9 + i * i * 4) * PER_MM);
+    }
+    coral_rod(o, part, l, r, 16, 0, 0, 1, 250, 300, 50);
+    int rings = 16;
+    int m = 90;
+    for (int side = 0; side < 2; side += 1) {
+        int first = o.pos.len() / 3;
+        for (int i = 0; i <= rings; i += 1) {
+            for (int j = 0; j < m; j += 1) {
+                int a = j * 65536 / m;
+                int out_ = i * 1000 / rings;
+                int fold = (turn_sine_((a * 7 + seed * 5000) & 65535) >> 10) * 60 / 100 + (turn_sine_((a * 11 + seed * 9000) & 65535) >> 10) * 40 / 100;
+                int far = 170 * out_ / 1000 * (1000 + fold * out_ / 1000 * 80 / 1024) / 1000;
+                int up = 130 + 14 * out_ / 1000 + fold * out_ / 1000 * out_ / 1000 * 44 / 1024 - m_max(out_ - 850, 0) * 14 / 100;
+                int lean = fold * out_ / 1000 * 500 / 1024;
+                P3 n = one_long(p3((turn_cosine_(a) >> 10) * (out_ / 4 - 60), 1024 * 700, (turn_sine_(a) >> 10) * (out_ / 4 - 60)));
+                if (side == 1) {
+                    up -= 24 - out_ * 16 / 1000;
+                    n = p3(-n.x, -n.y, -n.z);
+                }
+                n = one_long(p3(n.x - (turn_sine_(a) >> 10) * lean, n.y, n.z + (turn_cosine_(a) >> 10) * lean));
+                int _c = coral_corner(o, reef_mm((turn_cosine_(a) >> 10) * far / 1024, up, (turn_sine_(a) >> 10) * far / 1024), n, m_max(out_ - 880, 0) * 6, j, 900 - side * 600);
+            }
+        }
+        for (int i = 0; i < rings; i += 1) {
+            for (int j = 0; j < m; j += 1) {
+                int a = first + i * m + j;
+                int b = first + i * m + (j + 1) % m;
+                o.face_(part, a, b, a + m, side == 1);
+                o.face_(part, b, b + m, a + m, side == 1);
+            }
+        }
+    }
+    size_up(o);
+    return o;
+}
+// A sea fan: one flat tree of thin rods, spread across the current.
+export Carved sea_fan(int seed) {
+    Carved o = carved();
+    int part = o.part(OF_SOFT, 1, seed);
+    for (int i = 0; i < 3; i += 1) {
+        fan_twig_(o, part, 0, 0, 16384 + (i - 1) * 4200, 130, 9 * 32, 6, mix_hash(seed, i + 40) & 1048575);
+    }
+    size_up(o);
+    return o;
+}
+void fan_twig_(Carved o, int part, int x, int y, int way, int long_, int thick, int forks, int seed) {
+    List<P3> l = new List<P3>();
+    List<int> r = new List<int>();
+    for (int i = 0; i <= 2; i += 1) {
+        l.push(reef_mm(x, y, (dice(seed, i) - 512) * 5 / 512));
+        r.push(thick * (100 - i * 8) / 100);
+        if (i < 2) {
+            int a = (way + (dice(seed, i + 5) - 512) * 4) & 65535;
+            x += (turn_cosine_(a) >> 10) * long_ / 2048;
+            y += (turn_sine_(a) >> 10) * long_ / 2048;
+        }
+    }
+    int t = 0;
+    if (forks == 0) {
+        t = 700;
+    }
+    coral_rod(o, part, l, r, 5, 0, t, seed & 1023, 900, 1000, 60);
+    if (forks == 0) {
+        return;
+    }
+    for (int k = 0; k < 3; k += 1) {
+        if (k == 1 && dice(seed, 9) < 420) {
+            continue;
+        }
+        fan_twig_(o, part, x, y, way + (k - 1) * (3600 + dice(seed, k + 20) * 2), long_ * 86 / 100, thick * 78 / 100, forks - 1, mix_hash(seed, k + 60) & 1048575);
+    }
+}
+// A giant clam, gaping: two fluted shells and the bright mantle between them.
+export Carved giant_clam(int seed) {
+    Carved o = carved();
+    int shell = o.part(OF_CORAL, 6, seed);
+    int mantle = o.part(OF_CLAM, 0, seed);
+    int m = 72;
+    int rows = 10;
+    for (int s = -1; s <= 1; s += 2) {
+        for (int layer = 0; layer < 2; layer += 1) {
+            int first = o.pos.len() / 3;
+            for (int i = 0; i <= rows; i += 1) {
+                for (int j = 0; j <= m; j += 1) {
+                    int t = j * 2000 / m - 1000;                            // along the hinge
+                    int e = i * 1000 / rows;
+                    int bay = turn_cosine_(((j * 5 * 65536 / m)) & 65535) >> 10;
+                    int lip = whole_root_(m_max(1000000 - t * t * 92 / 100, 0));
+                    int up = lip * (170 + bay * 30 / 1024) / 1000 * e / 1000;
+                    int out_ = 6 + 80 * (turn_sine_(e * 15000 / 1000) >> 10) / 1024 * lip / 1000 + bay * 16 / 1024 * e / 1000;
+                    if (layer == 1) {
+                        // the mantle lies over the lip from inside, and ruffles
+                        up = lip * (172 + bay * 30 / 1024) / 1000 - 26 * (1000 - e) / 1000 + (turn_sine_((j * 21 * 65536 / m) & 65535) >> 10) * 5 * e / 1024000;
+                        out_ = (14 + (86 * lip / 1000 + bay * 16 / 1024 + 6) * e / 1000);
+                    }
+                    P3 n = one_long(p3(0, 300 * 1024, s * 1024 * 800));
+                    if (layer == 1) {
+                        n = one_long(p3((turn_sine_((j * 5 * 65536 / m) & 65535) >> 10) * 200, 1024 * 900, s * 1024 * 220));
+                    }
+                    int which = 0;
+                    if (layer == 1) {
+                        which = e;
+                    }
+                    int _c = coral_corner(o, reef_mm(t * 270 / 1000, up, s * out_), n, which, j, 800);
+                }
+            }
+            int part = shell;
+            if (layer == 1) {
+                part = mantle;
+            }
+            for (int i = 0; i < rows; i += 1) {
+                for (int j = 0; j < m; j += 1) {
+                    int a = first + i * (m + 1) + j;
+                    o.face_(part, a, a + 1, a + m + 1, s == 1);
+                    o.face_(part, a + 1, a + m + 2, a + m + 1, s == 1);
+                }
+            }
+        }
+    }
+    size_up(o);
+    return o;
+}
+// An anemone: a low disc hidden under some two hundred arms that lean with the water.
+export Carved anemone(int seed) {
+    Carved o = carved();
+    int part = o.part(OF_SOFT, 2, seed);
+    int n = 230;
+    for (int i = 0; i < n; i += 1) {
+        int own = mix_hash(seed, i + 7000) & 1048575;
+        int far = whole_root_(i * 1000000 / n) * 150 / 1000;
+        int a = (i * 25036) & 65535;
+        P3 p = reef_mm((turn_cosine_(a) >> 10) * far / 1024, 26 - far / 9, (turn_sine_(a) >> 10) * far / 1024);
+        P3 d = coral_bent_(one_long(p3((turn_cosine_(a) >> 10) * far * 6 + 220000, 1024 * 800, (turn_sine_(a) >> 10) * far * 6)), own, 1, 500);
+        List<P3> l = new List<P3>();
+        List<int> r = new List<int>();
+        for (int k = 0; k < 6; k += 1) {
+            l.push(p);
+            int fat = 5;
+            if (k == 4) {
+                fat = 6;
+            }
+            r.push(fat * PER_MM);
+            p = along_by(p, d, (14 + dice(own, 3) * 5 / 1023) * PER_MM);
+            d = one_long(p3(d.x + 130000 + (dice(own, k + 10) - 512) * 500, d.y - 60000, d.z + (dice(own, k + 30) - 512) * 500));
+        }
+        coral_rod(o, part, l, r, 6, 0, 1000, own & 1023, 300, 1000, 0);
+    }
+    size_up(o);
+    return o;
+}

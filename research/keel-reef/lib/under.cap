@@ -1,0 +1,837 @@
+// Keel reef: under. A camera under the sea: light that comes down through waves, and the blue of the water between here and there.
+//
+//   Under u = under(camera, reef_world(7), lee_of_reef(), water_of(outer_reef()));
+//   u.stand(thing);                              people, gear and boats, as for the athletes' camera
+//   u.blow(x, y, z, r, flat);                    a bubble
+//   Pixmap p = u.take(wide, tall, samples, 0, tall);
+//
+// The people, their looks and the polish are Keel athletes' own, unchanged. What is added is everything that water does to light:
+//   it takes red first (lib/clear_water, by wavelength), and sends a blue glow back from every metre looked through;
+//   waves on top are lenses, so the sun falls in a moving net, and in shafts where the water itself catches it (lib/lagoon_sea);
+//   from below, the sky is squeezed into a round window 97 degrees across, and all round it the surface is a mirror (Snell, Fresnel);
+//   a bubble is a mirror near its edge, for the same reason, and a weak lens in the middle.
+// OURS, by eye: the share of light that still comes straight from the sun, how strong the shafts are, and the film.
+// Light 1024 is a white sheet in soft light; SUNLIT is one in full sun at the surface. Places 1/32 mm, ways 1/2^20, slopes 1/2^14.
+export const int SUNLIT = 3000;
+export const int MASK_GLASS = 777;                       // a part of OF_PLAIN with this for its seed is seen through
+const int BUBBLE = 5;
+const int BUNCH = 16;
+export struct Under {
+    Camera_ c;
+    ReefWorld reef;
+    ReefSea sea;
+    Water water;
+    int ms;
+    P3 sun_in;                                           // towards the sun, as it stands seen from under water
+    P3 sun_out;
+    List<int> bubble;                                    // x y z, how far to its side, how flat (1024 round)
+    List<int> bunch;                                     // a box round every BUNCH of them
+    int gain_r;                                          // the film's gain for each colour, thousandths, as a diver sets the white balance
+    int gain_g;
+    int gain_b;
+    int flash;                                           // the photographer's two lamps: how bright a white sheet is 1 m off, thousandths of full sun. 0 for none
+    int shafts;                                          // how strong the shafts of light are, thousandths
+    int what;                                            // of the last find: 0 nothing, 1 a thing, 2 the reef, 3 a bubble, 4 the top of the water
+    int at_;
+    int which;
+    int nx;
+    int ny;
+    int nz;
+    int gx;
+    int gy;
+    int gz;
+    int l_r;                                             // light that falls on a place
+    int l_g;
+    int l_b;
+    int s_r;                                             // and what it mirrors
+    int s_g;
+    int s_b;
+    int turned_x;
+    int turned_y;
+    int turned_z;
+    void stand(Carved f) {
+        self.c.stand(f);
+    }
+    void blow(int x, int y, int z, int r, int flat) {
+        List<int> b = self.bubble;
+        b.push(x);
+        b.push(y);
+        b.push(z);
+        b.push(r);
+        b.push(flat);
+    }
+    void bunched_() {
+        List<int> o = new List<int>();
+        List<int> b = self.bubble;
+        for (int i = 0; i < b.len(); i += BUBBLE * BUNCH) {
+            int stop = m_min(i + BUBBLE * BUNCH, b.len());
+            for (int a = 0; a < 3; a += 1) {
+                int lo = 1 << 40;
+                int hi = -(1 << 40);
+                for (int k = i; k < stop; k += BUBBLE) {
+                    lo = m_min(lo, b[k + a] - b[k + 3]);
+                    hi = m_max(hi, b[k + a] + b[k + 3]);
+                }
+                o.push(lo);
+                o.push(hi);
+            }
+        }
+        self.bunch = o;
+    }
+    // The nearest bubble on a line, if there is one nearer than `far`.
+    void bubbles_(int ox, int oy, int oz, int dx, int dy, int dz, int far) {
+        List<int> u = self.bunch;
+        List<int> b = self.bubble;
+        int ix = inv_(dx);
+        int iy = inv_(dy);
+        int iz = inv_(dz);
+        for (int i = 0; i < u.len(); i += 6) {
+            int a1 = (u[i] - ox) * ix;
+            int a2 = (u[i + 1] - ox) * ix;
+            int b1 = (u[i + 2] - oy) * iy;
+            int b2 = (u[i + 3] - oy) * iy;
+            int c1 = (u[i + 4] - oz) * iz;
+            int c2 = (u[i + 5] - oz) * iz;
+            int in_ = m_max(m_min(a1, a2), m_max(m_min(b1, b2), m_min(c1, c2)));
+            int out_ = m_min(m_max(a1, a2), m_min(m_max(b1, b2), m_max(c1, c2)));
+            if (out_ < 0 || in_ > out_ || (in_ >> 16) >= far) {
+                continue;
+            }
+            int first = i / 6 * BUNCH * BUBBLE;
+            int stop = m_min(first + BUNCH * BUBBLE, b.len());
+            for (int k = first; k < stop; k += BUBBLE) {
+                int t = ball_at_(ox - b[k], oy - b[k + 1], oz - b[k + 2], dx, dy, dz, b[k + 3], b[k + 4], false);
+                if (t > 40 && t < far) {
+                    far = t;
+                    self.at_ = t;
+                    self.what = 3;
+                    self.which = k;
+                }
+            }
+        }
+    }
+    void find(int ox, int oy, int oz, int dx, int dy, int dz) {
+        self.what = 0;
+        int best = 60000 * PER_MM;
+        if (dy < -8) {
+            // beyond the edge of the reef that was made, level sand
+            int t = (oy - 1300 * PER_MM) * WHOLE / -dy;
+            if (t < best && !on_the_map(ox + ((dx * t) >> 20), oz + ((dz * t) >> 20))) {
+                best = m_max(t, 0);
+                self.what = 5;
+            }
+        }
+        if (dy > 8) {
+            int t = (REEF_TOP - oy) * WHOLE / dy;
+            if (t < best) {
+                best = m_max(t, 0);
+                self.what = 4;
+            }
+        }
+        if (self.c.seek(ox, oy, oz, dx, dy, dz, best, false)) {
+            best = self.c.at_;
+            self.what = 1;
+        }
+        if (self.reef.seek(ox, oy, oz, dx, dy, dz, best, false)) {
+            best = self.reef.at_;
+            self.what = 2;
+        }
+        self.at_ = best;
+        self.bubbles_(ox, oy, oz, dx, dy, dz, best);
+    }
+    bool dark(int ox, int oy, int oz, P3 way) {
+        int far = m_max(REEF_TOP - oy, 0) * WHOLE / m_max(way.y, 1000) + 200000;
+        return self.c.seek(ox, oy, oz, way.x, way.y, way.z, far, true) || self.reef.seek(ox, oy, oz, way.x, way.y, way.z, far, true);
+    }
+    // Reads the looks and the slope of what was found.
+    void read_(int px, int py, int pz, int vx, int vy, int vz, int foot, bool near) {
+        if (self.what == 5) {
+            ground_of_reef(self.c.k, 0, px, py, pz, foot);
+            self.nx = 0;
+            self.ny = 16384;
+            self.nz = 0;
+            self.gx = 0;
+            self.gy = 16384;
+            self.gz = 0;
+        } else if (self.what == 2) {
+            ReefWorld w = self.reef;
+            w.surface(self.c.paints, self.c.k, px, py, pz, vx, vy, vz, foot);
+            self.nx = w.nx;
+            self.ny = w.ny;
+            self.nz = w.nz;
+            self.gx = w.gx;
+            self.gy = w.gy;
+            self.gz = w.gz;
+        } else {
+            Camera_ c = self.c;
+            c.surface(px, py, pz, vx, vy, vz, foot, near);
+            self.nx = c.nx;
+            self.ny = c.ny;
+            self.nz = c.nz;
+            self.gx = c.gx;
+            self.gy = c.gy;
+            self.gz = c.gz;
+        }
+    }
+    // How bright the water is by itself that way, thousandths of what falls on a level place. up: 1/1024.
+    int from_water_(int up) {
+        if (up > 700) {
+            return 1500;
+        }
+        if (up > 610) {
+            return 420 + (up - 610) * 12;
+        }
+        if (up > 0) {
+            return 230 + up * 190 / 610;
+        }
+        return 130 + (1024 + up) * 100 / 1024;
+    }
+    // Light on a place, before the water between it and the eye has had its share. Thousandths of what falls on a level place there.
+    void lights_(int px, int py, int pz, int vx, int vy, int vz, bool well) {
+        Camera_ c = self.c;
+        Look_ k = c.k;
+        int ar = k.r;
+        int ag = k.g;
+        int ab = k.b;
+        int nx = self.nx;
+        int ny = self.ny;
+        int nz = self.nz;
+        int gx = self.gx;
+        int gy = self.gy;
+        int gz = self.gz;
+        int rough = k.rough;
+        int shine = k.shine;
+        int through = k.through;
+        bool hair = k.sheen < 0;
+        int down = m_max(REEF_TOP - py, 0) / PER_MM;
+        int straight = 640 * 15000 / (15000 + down);
+        P3 s = self.sun_in;
+        int ox = px + ((gx * 20) >> 14);
+        int oy = py + ((gy * 20) >> 14);
+        int oz = pz + ((gz * 20) >> 14);
+        int nl = (nx * s.x + ny * s.y + nz * s.z) >> 20;
+        int gl = (gx * s.x + gy * s.y + gz * s.z) >> 20;
+        if (hair) {
+            gl = 1;
+            nl = m_max((nl + 9000) * 16384 / 25384, 0);
+        }
+        int sun = 0;
+        self.s_r = 0;
+        self.s_g = 0;
+        self.s_b = 0;
+        if (gl < 0 && through > 0) {
+            ox = px - ((gx * 20) >> 14);
+            oy = py - ((gy * 20) >> 14);
+            oz = pz - ((gz * 20) >> 14);
+            nl = -gl * through / 1024;
+            gl = 1;
+        }
+        if (nl > 0 && gl > 0 && !self.dark(ox, oy, oz, s)) {
+            int net = self.sea.gathers(px + s.x / 1024 * down * PER_MM / (s.y / 1024), pz + s.z / 1024 * down * PER_MM / (s.y / 1024), self.ms, down);
+            sun = straight * net / 1000 * nl / 16384 * WHOLE / s.y;
+            if (well) {
+                int hx = (s.x >> 6) - vx;
+                int hy = (s.y >> 6) - vy;
+                int hz = (s.z >> 6) - vz;
+                int l = m_max(whole_root_(hx * hx + hy * hy + hz * hz), 1);
+                int nh = m_max((nx * hx + ny * hy + nz * hz) / l, 0);
+                int al = m_max(rough * rough / 1000, 30);
+                int a2 = m_max(al * al * 16384 / 1000000, 8);
+                int q = (nh * nh) >> 14;
+                int den = 16384 - ((q * (16384 - a2)) >> 14);
+                int dd = m_min(a2 * 5215 / m_max((den * den) >> 14, 1), 60000);
+                // under water a wet thing mirrors about a third of what it does in air
+                int e = ((dd * shine / 3) >> 14) * straight / 1000 * net / 1000 / 4;
+                self.s_r = e;
+                self.s_g = e;
+                self.s_b = e;
+            }
+        }
+        int soft_ = 1000 - straight;
+        int lr = sun;
+        int lg = sun;
+        int lb = sun;
+        ox = px + ((gx * 20) >> 14);
+        oy = py + ((gy * 20) >> 14);
+        oz = pz + ((gz * 20) >> 14);
+        if (!well) {
+            int e = soft_ * (420 + ny * 400 / 16384) / 1000;
+            self.l_r = lr + e;
+            self.l_g = lg + e;
+            self.l_b = lb + e;
+            return;
+        }
+        int a4 = c.chance();
+        int up = c.two / 2 - 16384;
+        int side = whole_root_(m_max(268435456 - up * up, 0));
+        int ex = nx + ((side * c.ring[a4 >> 6]) >> 10);
+        int ey = ny + up * 16350 / 16384;
+        int ez = nz + ((side * c.ring[((a4 >> 6) + 256) & 1023]) >> 10);
+        if (ex * gx + ey * gy + ez * gz > 0 || hair) {
+            int l = m_max(whole_root_(ex * ex + ey * ey + ez * ez), 1);
+            int dx = ex * WHOLE / l;
+            int dy = ey * WHOLE / l;
+            int dz = ez * WHOLE / l;
+            int far = 6000 * PER_MM;
+            int hit = 0;
+            if (c.seek(ox, oy, oz, dx, dy, dz, far, false)) {
+                hit = 1;
+                far = c.at_;
+            }
+            if (self.reef.seek(ox, oy, oz, dx, dy, dz, far, false)) {
+                hit = 2;
+                far = self.reef.at_;
+            }
+            if (hit == 0) {
+                int e = soft_ * self.from_water_(dy >> 10) / 1000;
+                lr += e;
+                lg += e;
+                lb += e;
+            } else {
+                // what lies that way is lit too, and gives some back in its own colour
+                int kept = self.what;
+                self.what = hit;
+                self.read_(ox + ((dx * far) >> 20), oy + ((dy * far) >> 20), oz + ((dz * far) >> 20), dx >> 6, dy >> 6, dz >> 6, 200, false);
+                self.what = kept;
+                int n2 = m_max((self.nx * s.x + self.ny * s.y + self.nz * s.z) >> 20, 0);
+                int e = soft_ * (330 + self.ny * 300 / 16384) / 1000 + straight * n2 / 16384 * 55 / 100;
+                lr += e * k.r / 4096;
+                lg += e * k.g / 4096;
+                lb += e * k.b / 4096;
+            }
+        }
+        int nv = m_max(-(nx * vx + ny * vy + nz * vz) >> 14, 200);
+        int graze = 16384 - nv;
+        int q2 = (graze * graze) >> 14;
+        int q5 = (((q2 * q2) >> 14) * graze) >> 14;
+        int fr = shine / 3 + (16384 - shine) * q5 / 16384 * (1000 - rough * 8 / 10) / 1000;
+        int my = (vy >> 0) + ((2 * nv * ny) >> 14);
+        int e3 = soft_ * self.from_water_(m_clamp(my >> 4, -1024, 1024)) / 1000 * fr / 16384;
+        self.s_r += e3;
+        self.s_g += e3;
+        self.s_b += e3;
+        k.r = ar;
+        k.g = ag;
+        k.b = ab;
+        self.nx = nx;
+        self.ny = ny;
+        self.nz = nz;
+        self.l_r = lr;
+        self.l_g = lg;
+        self.l_b = lb;
+    }
+    // Bends or mirrors a way at a slope. eta: thousandths. Gives false where nothing goes through.
+    bool bends_(int vx, int vy, int vz, int nx, int ny, int nz, int eta) {
+        int face_ = m_max(-((vx * nx + vy * ny + vz * nz) >> 14), 0);
+        int s2 = (268435456 - face_ * face_) / 16384 * eta / 1000 * eta / 1000;
+        if (s2 >= 16384) {
+            self.turned_x = vx + ((2 * face_ * nx) >> 14);
+            self.turned_y = vy + ((2 * face_ * ny) >> 14);
+            self.turned_z = vz + ((2 * face_ * nz) >> 14);
+            return false;
+        }
+        int k = face_ * eta / 1000 - whole_root_((16384 - s2) * 16384);
+        self.turned_x = vx * eta / 1000 + ((k * nx) >> 14);
+        self.turned_y = vy * eta / 1000 + ((k * ny) >> 14);
+        self.turned_z = vz * eta / 1000 + ((k * nz) >> 14);
+        return true;
+    }
+    // The glow of the water along a line, added to what is mirrored.
+    void veil_(int ox, int oy, int oz, int dx, int dy, int dz, int long_, int more, int part) {
+        Camera_ c = self.c;
+        int down = m_max(REEF_TOP - oy, 0) / PER_MM;
+        Water w = self.water;
+        w.glows(down, (long_ + more) / PER_MM, dy >> 10);
+        int r = w.r;
+        int g = w.g;
+        int b = w.b;
+        if (more > 0) {
+            w.glows(down, more / PER_MM, dy >> 10);
+            r = m_max(r - w.r, 0);
+            g = m_max(g - w.g, 0);
+            b = m_max(b - w.b, 0);
+        }
+        P3 s = self.sun_in;
+        int to_sun = (((dx >> 6) * (s.x >> 6) + (dy >> 6) * (s.y >> 6) + (dz >> 6) * (s.z >> 6)) >> 14);
+        int lit = 1000 + lobe_(to_sun, 3) * 700 / 16384;
+        int beam = 0;
+        int reach = m_min(long_, 14000 * PER_MM);
+        for (int i = 0; i < 2; i += 1) {
+            int t = reach / 65536 * ((c.chance() + i * 65536) / 2);
+            int qx = ox + ((dx * t) >> 20);
+            int qy = oy + ((dy * t) >> 20);
+            int qz = oz + ((dz * t) >> 20);
+            int deep = m_max(REEF_TOP - qy, 0) / PER_MM;
+            beam += self.sea.gathers(qx + s.x / 1024 * deep * PER_MM / (s.y / 1024), qz + s.z / 1024 * deep * PER_MM / (s.y / 1024), self.ms, m_max(deep, 1500));
+        }
+        lit += (m_min(beam / 2, 2600) - 1000) * self.shafts / 1000;
+        lit = lit * part / 1024;
+        c.m_r += SUNLIT * r / 65536 * lit / 1000;
+        c.m_g += SUNLIT * g / 65536 * lit / 1000;
+        c.m_b += SUNLIT * b / 65536 * lit / 1000;
+    }
+    // One line of sight. Leaves what it found where the camera's own `follow` does.
+    void look(int ox, int oy, int oz, int dx, int dy, int dz, int spread) {
+        Camera_ c = self.c;
+        Look_ k = c.k;
+        c.o_r = 0;
+        c.o_g = 0;
+        c.o_b = 0;
+        c.m_r = 0;
+        c.m_g = 0;
+        c.m_b = 0;
+        c.a0 = 0;
+        c.a1 = 0;
+        c.a2 = 0;
+        c.n0 = 0;
+        c.n1 = 0;
+        c.n2 = 0;
+        c.far0 = 1 << 21;
+        c.gloss0 = 0;
+        c.skin0 = 0;
+        c.lot0 = -3;
+        int gone = 0;
+        bool first = true;
+        for (int go = 0; go < 7; go += 1) {
+            self.find(ox, oy, oz, dx, dy, dz);
+            int d = self.at_;
+            self.veil_(ox, oy, oz, dx, dy, dz, d, gone, 1024);
+            if (self.what == 0) {
+                return;
+            }
+            int px = ox + ((dx * d) >> 20);
+            int py = oy + ((dy * d) >> 20);
+            int pz = oz + ((dz * d) >> 20);
+            int vx = dx >> 6;
+            int vy = dy >> 6;
+            int vz = dz >> 6;
+            gone += d;
+            if (self.what == 3) {
+                List<int> b = self.bubble;
+                int o = self.which;
+                P3 n = one_long(p3((px - b[o]) * 256, (py - b[o + 1]) * 1024 / b[o + 4] * 1024 / b[o + 4] * 256, (pz - b[o + 2]) * 256));
+                int nx = n.x >> 6;
+                int ny = n.y >> 6;
+                int nz = n.z >> 6;
+                if (first) {
+                    c.n0 = nx;
+                    c.n1 = ny;
+                    c.n2 = nz;
+                    c.far0 = d;
+                    c.gloss0 = 40;
+                    c.lot0 = -4;
+                }
+                int face_ = m_max(-((vx * nx + vy * ny + vz * nz) >> 14), 0);
+                if (!self.bends_(vx, vy, vz, nx, ny, nz, 1333)) {
+                    P3 w = one_long(p3(self.turned_x * 64, self.turned_y * 64, self.turned_z * 64));
+                    ox = px + ((nx * 60) >> 14);
+                    oy = py + ((ny * 60) >> 14);
+                    oz = pz + ((nz * 60) >> 14);
+                    dx = w.x;
+                    dy = w.y;
+                    dz = w.z;
+                    continue;
+                }
+                // through the air inside, and bent again on the way out; a little comes back off the front
+                int back = 330 + (16384 - face_) * 1700 / 16384;
+                int e = back * self.from_water_(m_clamp((vy + ((2 * face_ * ny) >> 14)) >> 4, -1024, 1024)) / 1000 * 420 / 16384;
+                int deep = m_max(REEF_TOP - py, 0) / PER_MM;
+                self.water.passes(deep, gone / PER_MM);
+                c.m_r += e * self.water.r / 65536;
+                c.m_g += e * self.water.g / 65536;
+                c.m_b += e * self.water.b / 65536;
+                P3 w = one_long(p3(self.turned_x * 64, self.turned_y * 64, self.turned_z * 64));
+                int t = ball_at_(px - b[o], py - b[o + 1], pz - b[o + 2], w.x, w.y, w.z, b[o + 3], b[o + 4], true);
+                px += (w.x * t) >> 20;
+                py += (w.y * t) >> 20;
+                pz += (w.z * t) >> 20;
+                P3 m = one_long(p3((b[o] - px) * 256, (b[o + 1] - py) * 1024 / b[o + 4] * 1024 / b[o + 4] * 256, (b[o + 2] - pz) * 256));
+                bool _through = self.bends_(w.x >> 6, w.y >> 6, w.z >> 6, m.x >> 6, m.y >> 6, m.z >> 6, 750);
+                w = one_long(p3(self.turned_x * 64, self.turned_y * 64, self.turned_z * 64));
+                ox = px - ((m.x * 60) >> 20);
+                oy = py - ((m.y * 60) >> 20);
+                oz = pz - ((m.z * 60) >> 20);
+                dx = w.x;
+                dy = w.y;
+                dz = w.z;
+                continue;
+            }
+            if (self.what == 4) {
+                self.window_(px, pz, vx, vy, vz, gone, first);
+                return;
+            }
+            if (self.what == 1) {
+                Carved f = c.l[c.lot].f;
+                Stock_ st = f.parts[f.of_[c.hit]];
+                if (st.matter == OF_PLAIN && st.seed == MASK_GLASS) {
+                    self.read_(px, py, pz, vx, vy, vz, 8, false);
+                    int nv = m_clamp(-(self.nx * vx + self.ny * vy + self.nz * vz) >> 14, 200, 16384);
+                    int graze = 16384 - nv;
+                    int q = (graze * graze) >> 14;
+                    q = (q * q) >> 14;
+                    int deep = m_max(REEF_TOP - py, 0) / PER_MM;
+                    self.water.passes(deep, gone / PER_MM);
+                    // air behind the glass, so it mirrors as a window does: some 5 per cent straight on
+                    int e = (700 + q * 5000 / 16384) * self.from_water_(m_clamp((vy + ((2 * nv * self.ny) >> 14)) >> 4, -1024, 1024)) / 1000 * SUNLIT / 1000 * 480 / 16384;
+                    c.m_r += e * self.water.r / 65536;
+                    c.m_g += e * self.water.g / 65536;
+                    c.m_b += e * self.water.b / 65536;
+                    ox = px + ((dx * 40) >> 20);
+                    oy = py + ((dy * 40) >> 20);
+                    oz = pz + ((dz * 40) >> 20);
+                    continue;
+                }
+            }
+            self.read_(px, py, pz, vx, vy, vz, m_max(((gone >> 6) * spread) >> 14, 1), true);
+            int skin = 0;
+            if (k.through == -1) {
+                skin = 1;
+            }
+            self.lights_(px, py, pz, vx, vy, vz, true);
+            int down = m_max(REEF_TOP - py, 0) / PER_MM;
+            Water w = self.water;
+            w.passes(down, gone / PER_MM);
+            c.o_r = SUNLIT * self.l_r / 1000 * k.r / 4096 * w.r / 65536;
+            c.o_g = SUNLIT * self.l_g / 1000 * k.g / 4096 * w.g / 65536;
+            c.o_b = SUNLIT * self.l_b / 1000 * k.b / 4096 * w.b / 65536;
+            c.m_r += SUNLIT * self.s_r / 1000 * w.r / 65536;
+            c.m_g += SUNLIT * self.s_g / 1000 * w.g / 65536;
+            c.m_b += SUNLIT * self.s_b / 1000 * w.b / 65536;
+            if (self.flash > 0) {
+                // the lamps are held a little above and to each side, so what faces the camera is lit most; their light crosses the same water twice
+                int far = m_max(gone / PER_MM, 400);
+                int facing = m_max(-((self.nx * vx + self.ny * (vy - 3500) + self.nz * vz) >> 14), 0);
+                w.passes(0, far * 2);
+                int e = SUNLIT * self.flash / 1000 * 1000 / far * 1000 / far * facing / 16384;
+                c.o_r += e * k.r / 4096 * w.r / 65536;
+                c.o_g += e * k.g / 4096 * w.g / 65536;
+                c.o_b += e * k.b / 4096 * w.b / 65536;
+                int e2 = e * lobe_(m_min(facing, 16384), 4) / 16384 * k.shine / 16384 * 1000 / m_max(k.rough, 150) / 3;
+                c.m_r += e2 * w.r / 65536;
+                c.m_g += e2 * w.g / 65536;
+                c.m_b += e2 * w.b / 65536;
+            }
+            c.a0 = k.r;
+            c.a1 = k.g;
+            c.a2 = k.b;
+            if (first || c.lot0 == -4) {
+                c.n0 = self.nx;
+                c.n1 = self.ny;
+                c.n2 = self.nz;
+            }
+            c.far0 = gone;
+            c.gloss0 = k.rough;
+            c.skin0 = skin;
+            c.lot0 = 1;
+            return;
+        }
+    }
+    // The top of the water from below: a window on the sky, and beyond its edge a mirror.
+    void window_(int px, int pz, int vx, int vy, int vz, int gone, bool first) {
+        Camera_ c = self.c;
+        self.sea.ripple(px, pz, self.ms, 0);
+        int nx = -self.sea.nx;
+        int ny = -self.sea.ny;
+        int nz = -self.sea.nz;
+        if (first) {
+            c.n0 = nx;
+            c.n1 = ny;
+            c.n2 = nz;
+            c.far0 = gone;
+            c.gloss0 = 30;
+        }
+        int across = gone / PER_MM;
+        int face_ = m_max(-((vx * nx + vy * ny + vz * nz) >> 14), 60);
+        int back = 1024;
+        if (self.bends_(vx, vy, vz, nx, ny, nz, 1333)) {
+            P3 t = one_long(p3(self.turned_x * 64, m_max(self.turned_y, 200) * 64, self.turned_z * 64));
+            int small = m_max(t.y >> 6, 0);
+            int g = 16384 - small;
+            int q = (g * g) >> 14;
+            q = (q * q) >> 14;
+            q = (q * g) >> 14;
+            back = 20 + q * 1004 / 16384;
+            int r = 0;
+            int gg = 0;
+            int b = 0;
+            if (c.seek(px, REEF_TOP + 40, pz, t.x, t.y, t.z, 1 << 22, false)) {
+                // a boat or somebody above the water, lit by the open sky
+                int d = c.at_;
+                c.surface(px + ((t.x * d) >> 20), REEF_TOP + 40 + ((t.y * d) >> 20), pz + ((t.z * d) >> 20), t.x >> 6, t.y >> 6, t.z >> 6, 30, true);
+                int e = 620 + c.ny * 420 / 16384 + m_max((c.nx * self.sun_out.x + c.ny * self.sun_out.y + c.nz * self.sun_out.z) >> 20, 0) * 1900 / 16384;
+                r = e * c.k.r / 4096;
+                gg = e * c.k.g / 4096;
+                b = e * c.k.b / 4096;
+            } else {
+                int up = t.y >> 10;
+                int cloud = m_clamp((soft3(t.x / 3 + 900000, 0, t.z / 3 + 900000, 90000) + soft3(t.x / 3 + 900000, 7, t.z / 3 + 100000, 34000) / 2 - 800) * 4, 0, 1000);
+                r = 330 + (1024 - up) * 700 / 1024;
+                gg = 560 + (1024 - up) * 640 / 1024;
+                b = 980 + (1024 - up) * 420 / 1024;
+                r += (1900 - r) * cloud / 1000;
+                gg += (1950 - gg) * cloud / 1000;
+                b += (2000 - b) * cloud / 1000;
+                int at_ = dot_(t, self.sun_out) >> 6;
+                if (at_ > 15800) {
+                    // the sun's own glare, wide enough to stand for ripples finer than these
+                    int glare = (at_ - 15800) * 26;
+                    r += glare;
+                    gg += glare;
+                    b += glare * 94 / 100;
+                }
+            }
+            self.water.passes(0, across);
+            int keep = 1024 - back;
+            c.m_r += r * keep / 1024 * self.water.r / 65536;
+            c.m_g += gg * keep / 1024 * self.water.g / 65536;
+            c.m_b += b * keep / 1024 * self.water.b / 65536;
+        }
+        if (back < 60) {
+            return;
+        }
+        int mx = vx + ((2 * face_ * nx) >> 14);
+        int my = m_min(vy + ((2 * face_ * ny) >> 14), -200);
+        int mz = vz + ((2 * face_ * nz) >> 14);
+        P3 m = one_long(p3(mx * 64, my * 64, mz * 64));
+        int ox = px;
+        int oy = REEF_TOP - 60;
+        int oz = pz;
+        self.find(ox, oy, oz, m.x, m.y, m.z);
+        if (self.what == 3) {
+            self.what = 0;
+        }
+        int d = self.at_;
+        self.veil_(ox, oy, oz, m.x, m.y, m.z, d, gone, back);
+        if (self.what == 0) {
+            return;
+        }
+        int qy = oy + ((m.y * d) >> 20);
+        self.read_(ox + ((m.x * d) >> 20), qy, oz + ((m.z * d) >> 20), m.x >> 6, m.y >> 6, m.z >> 6, 100, false);
+        self.lights_(ox + ((m.x * d) >> 20), qy, oz + ((m.z * d) >> 20), m.x >> 6, m.y >> 6, m.z >> 6, false);
+        self.water.passes((REEF_TOP - qy) / PER_MM, across + d / PER_MM);
+        c.m_r += SUNLIT * self.l_r / 1000 * c.k.r / 4096 * self.water.r / 65536 * back / 1024;
+        c.m_g += SUNLIT * self.l_g / 1000 * c.k.g / 4096 * self.water.g / 65536 * back / 1024;
+        c.m_b += SUNLIT * self.l_b / 1000 * c.k.b / 4096 * self.water.b / 65536 * back / 1024;
+    }
+    // From above the water: things in the sun and the open air, and where the line meets the sea, part mirrored and part bent down into it.
+    void look_down(int ox, int oy, int oz, int dx, int dy, int dz, int spread) {
+        Camera_ c = self.c;
+        int meet = 1 << 30;
+        if (dy < -200) {
+            meet = (oy - REEF_TOP) * WHOLE / -dy;
+        }
+        bool solid = c.seek(ox, oy, oz, dx, dy, dz, 1 << 25, false);
+        if (meet > (1 << 25) || (solid && c.at_ < meet)) {
+            c.sun = self.sun_out;
+            c.follow(ox, oy, oz, dx, dy, dz, spread);
+            return;
+        }
+        int px = ox + ((dx * meet) >> 20);
+        int pz = oz + ((dz * meet) >> 20);
+        // Far off, one dot takes in many ripples: those too small to be seen there are drawn by lot, one slope for each line of sight.
+        int foot = ((meet >> 6) * spread) >> 14;
+        int vx = dx >> 6;
+        int vy = dy >> 6;
+        int vz = dz >> 6;
+        int stretch = foot * 16384 / m_max(-vy, 500);
+        self.sea.ripple(px + (c.chance() - 32768) * stretch / 65536, pz + (c.two - 32768) * stretch / 65536, self.ms, 0);
+        P3 m = one_long(p3((self.sea.nx) * 64, self.sea.ny * 64, self.sea.nz * 64));
+        int nx = m.x >> 6;
+        int ny = m.y >> 6;
+        int nz = m.z >> 6;
+        int face_ = m_max(-((vx * nx + vy * ny + vz * nz) >> 14), 300);
+        int g = 16384 - face_;
+        int q = (g * g) >> 14;
+        q = (q * q) >> 14;
+        q = (q * g) >> 14;
+        int back = 20 + q * 1004 / 16384;
+        int r0 = 0;
+        int r1 = 0;
+        int r2 = 0;
+        if (back > 6) {
+            P3 u = one_long(p3((vx + ((2 * face_ * nx) >> 14)) * 64, m_max(vy + ((2 * face_ * ny) >> 14), 300) * 64, (vz + ((2 * face_ * nz) >> 14)) * 64));
+            c.sun = self.sun_out;
+            c.follow(px, REEF_TOP + 60, pz, u.x, u.y, u.z, spread);
+            r0 = m_min(c.o_r + c.m_r, 6000);
+            r1 = m_min(c.o_g + c.m_g, 6000);
+            r2 = m_min(c.o_b + c.m_b, 6000);
+            int at_ = dot_(u, self.sun_out) >> 6;
+            if (at_ > 16340) {
+                r0 += 60000;                             // the sun itself, broken up on the ripples
+                r1 += 57000;
+                r2 += 52000;
+            }
+        }
+        bool _in = self.bends_(vx, vy, vz, nx, ny, nz, 752);
+        P3 t = one_long(p3(self.turned_x * 64, self.turned_y * 64, self.turned_z * 64));
+        c.sun = self.sun_in;
+        self.look(px, REEF_TOP - 60, pz, t.x, m_min(t.y, -2000), t.z, spread);
+        int keep = 1024 - back;
+        c.o_r = c.o_r * keep / 1024;
+        c.o_g = c.o_g * keep / 1024;
+        c.o_b = c.o_b * keep / 1024;
+        c.m_r = c.m_r * keep / 1024 + r0 * back / 1024;
+        c.m_g = c.m_g * keep / 1024 + r1 * back / 1024;
+        c.m_b = c.m_b * keep / 1024 + r2 * back / 1024;
+        c.far0 = meet;
+        c.n0 = nx;
+        c.n1 = ny;
+        c.n2 = nz;
+        c.gloss0 = 60;
+    }
+    // Rows `from` up to `to` of a picture so many dots wide and tall, so that several processors may each take a band.
+    Pixmap take(int wide, int tall, int samples, int from, int to) {
+        self.bunched_();
+        Camera_ c = self.c;
+        P3 f = one_long(less(c.to, c.from));
+        P3 rt = one_long(across_both(f, p3(0, WHOLE, 0)));
+        P3 up = across_both(rt, f);
+        int half = 18 * WHOLE / c.lens;
+        int spread = 2 * 18 * 16384 * 64 / (c.lens * wide);
+        int bits = 1;
+        while (bits < samples) {
+            bits = bits * 2;
+        }
+        c.cut_ = bits - 1;
+        c.aside = new List<int>();
+        c.fell = new List<int>();
+        c.gleam = new List<int>();
+        int n = samples;
+        // a few rows either side, so that the polish of one band runs on into the next
+        int start = m_max(from - 28, 0);
+        int stop = m_min(to + 28, tall);
+        for (int y = start; y < stop; y += 1) {
+            for (int x = 0; x < wide; x += 1) {
+                c.seed = y * wide + x + 1;
+                List<int> t = new List<int>(21, 0);
+                for (int i = 0; i < n; i += 1) {
+                    c.turn = i;
+                    c.dim = 0;
+                    int j = c.chance();
+                    int k = c.two;
+                    int u = ((x * 2 - wide) * 65536 + j * 2) / wide;
+                    int v = ((tall - y * 2) * 65536 - k * 2) / wide;
+                    int hu = (u * half) >> 16;
+                    int hv = (v * half) >> 16;
+                    c.time = 0;
+                    P3 d = one_long(p3(f.x + ((rt.x * hu + up.x * hv) >> 20), f.y + ((rt.y * hu + up.y * hv) >> 20), f.z + ((rt.z * hu + up.z * hv) >> 20)));
+                    if (c.from.y > REEF_TOP) {
+                        self.look_down(c.from.x, c.from.y, c.from.z, d.x, d.y, d.z, spread);
+                    } else {
+                        self.look(c.from.x, c.from.y, c.from.z, d.x, d.y, d.z, spread);
+                    }
+                    int dr = m_min(c.o_r, 30000);
+                    int dg = m_min(c.o_g, 30000);
+                    int db = m_min(c.o_b, 30000);
+                    int sr = m_min(c.m_r, 5000);
+                    int sg = m_min(c.m_g, 5000);
+                    int sb = m_min(c.m_b, 5000);
+                    t[0] = t[0] + dr;
+                    t[1] = t[1] + dg;
+                    t[2] = t[2] + db;
+                    t[3] = t[3] + sr;
+                    t[4] = t[4] + sg;
+                    t[5] = t[5] + sb;
+                    t[6] = t[6] + c.a0;
+                    t[7] = t[7] + c.a1;
+                    t[8] = t[8] + c.a2;
+                    t[9] = t[9] + c.n0;
+                    t[10] = t[10] + c.n1;
+                    t[11] = t[11] + c.n2;
+                    t[12] = t[12] + c.far0;
+                    t[13] = t[13] + c.gloss0;
+                    t[14] = t[14] + c.skin0;
+                    int lum = (dr + dg * 2 + db) / 4 * 4096 / ((c.a0 + c.a1 * 2 + c.a2) / 4 + 60);
+                    t[15] = t[15] + lum;
+                    t[16] = t[16] + lum * lum;
+                    int q = (sr + sg * 2 + sb) / 4;
+                    t[17] = t[17] + q;
+                    t[18] = t[18] + q * q;
+                }
+                List<int> o = c.aside;
+                for (int i = 6; i < 14; i += 1) {
+                    o.push(t[i] / n);
+                }
+                o.push(m_max(t[16] / n - (t[15] / n) * (t[15] / n), 0) / m_max(n - 1, 1));
+                o.push(m_max(t[18] / n - (t[17] / n) * (t[17] / n), 0) / m_max(n - 1, 1));
+                o.push(t[14] * 1024 / n);
+                while (o.len() % ASIDE != 0) {
+                    o.push(0);
+                }
+                for (int i = 0; i < 3; i += 1) {
+                    c.fell.push(t[i] * 4096 / (t[6 + i] + n * 30));
+                    c.gleam.push(t[3 + i] / n);
+                }
+            }
+        }
+        return self.film_(wide, tall, start, from, to);
+    }
+    Pixmap film_(int wide, int tall, int start, int from, int to) {
+        Camera_ c = self.c;
+        List<int> light = polished(c.fell, c.aside, wide, 8);
+        List<int> gleam = polished(c.gleam, c.aside, wide, 9);
+        for (int i = 0; i < light.len(); i += 1) {
+            light[i] = (light[i] * 8 + c.fell[i] * 2) / 10;
+        }
+        light = soaked(light, c.aside, wide, far_apart(c.to, c.from) / PER_MM * 36 * 1024 / (c.lens * wide));
+        List<int> film = film_tones();
+        Pixmap p = new_pixmap(wide, to - from);
+        for (int y = from; y < to; y += 1) {
+            for (int x = 0; x < wide; x += 1) {
+                int i = (y - start) * wide + x;
+                int u = (x * 2 - wide) * 1000 / tall;
+                int v = (y * 2 - tall) * 1000 / tall;
+                int e = 1024 * (1000 - (u * u + v * v) / 1000 * 70 / 1000) / 1000;
+                int r = (light[i * 3] * (c.aside[i * ASIDE] + 30) / 4096 + gleam[i * 3]) * e / 1024;
+                int g = (light[i * 3 + 1] * (c.aside[i * ASIDE + 1] + 30) / 4096 + gleam[i * 3 + 1]) * e / 1024;
+                int b = (light[i * 3 + 2] * (c.aside[i * ASIDE + 2] + 30) / 4096 + gleam[i * 3 + 2]) * e / 1024;
+                // a camera's red sees a little green and its green a little of both, so nothing is ever wholly without red
+                int cr = (r * 98 + g * 2) / 100 * self.gain_r / 1000;
+                int cg = (r * 4 + g * 92 + b * 4) / 100 * self.gain_g / 1000;
+                int cb = (r + g * 5 + b * 94) / 100 * self.gain_b / 1000;
+                int m = m_max(cr, m_max(cg, cb));
+                if (m > 2200) {
+                    int k = m_min((m - 2200) / 9, 850);
+                    cr += (m - cr) * k / 1000;
+                    cg += (m - cg) * k / 1000;
+                    cb += (m - cb) * k / 1000;
+                }
+                int noise = (dice(y * wide + x, 77) + dice(y * wide + x, 78)) / 2 - 512;
+                p.px[(y - from) * wide + x] = (255 << 24) | (tone_of_(film, cr, noise) << 16) | (tone_of_(film, cg, noise) << 8) | tone_of_(film, cb, noise);
+            }
+        }
+        return p;
+    }
+}
+// How far along a line it meets a bubble whose middle is at nought: the near side, or from inside the far one. Under nought if it does not.
+int ball_at_(int x, int y, int z, int dx, int dy, int dz, int r, int flat, bool inside) {
+    // stand in a frame where it is round
+    y = y * 1024 / flat;
+    dy = dy * 1024 / flat;
+    int ex = dx >> 6;
+    int ey = dy >> 6;
+    int ez = dz >> 6;
+    int a = (ex * ex + ey * ey + ez * ez) >> 14;
+    int b = -(x * ex + y * ey + z * ez) / m_max(a, 1);
+    int hx = x + ((ex * b) >> 14);
+    int hy = y + ((ey * b) >> 14);
+    int hz = z + ((ez * b) >> 14);
+    int off = r * r - hx * hx - hy * hy - hz * hz;
+    if (off <= 0) {
+        return -1;
+    }
+    int half = whole_root_(off * 16384 / m_max(a, 1));
+    if (inside) {
+        return b + half;
+    }
+    return b - half;
+}
+export Under under(Camera_ c, ReefWorld w, ReefSea sea, Water water) {
+    P3 s = one_long(p3(-30, 82, -42));
+    int x = s.x * 752 / 1000;
+    int z = s.z * 752 / 1000;
+    P3 in_ = one_long(p3(x / 64, whole_root_(m_max(268435456 - (x / 64) * (x / 64) - (z / 64) * (z / 64), 0)), z / 64));
+    c.field = ON_COURT;
+    c.sun = in_;
+    return new Under{c: c, reef: w, sea: sea, water: water, ms: 4000, sun_in: in_, sun_out: s, bubble: new List<int>(), bunch: new List<int>(), gain_r: 2600, gain_g: 1000, gain_b: 1180, flash: 0, shafts: 260, what: 0, at_: 0, which: 0, nx: 0, ny: 0, nz: 0, gx: 0, gy: 0, gz: 0, l_r: 0, l_g: 0, l_b: 0, s_r: 0, s_g: 0, s_b: 0, turned_x: 0, turned_y: 0, turned_z: 0};
+}

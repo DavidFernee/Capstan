@@ -1,0 +1,253 @@
+// Keel reef: dive. A diver's air, weight and way through the water, worked out a hundredth of a second at a time. It draws nothing.
+//
+//   Dive d = dive_at(10000);            a diver in good trim 10 m down, the cylinder full, about to breathe in
+//   d.fins(39, 406);                    39 kicks a minute, each 406 mm from top to bottom
+//   d.runs(60000);                      a minute of it
+//   d.gauge()  d.lung  d.jacket  d.down  d.speed  d.bubble ...
+//
+// WHAT MAKES IT GO. Water presses a tenth of a bar harder with each metre, near enough, so every gas in a diver's kit grows and shrinks with
+// depth: the jacket, the bubbles in the suit's rubber, the breath let out. The breath is the one a diver steers by. Nothing here is told to rise
+// or sink: it does so because of what it weighs and what it pushes aside.
+//
+// PUBLISHED
+//   Air used: 17.6 litres a minute at the surface, over 959 dives (https://www.dhmjournal.com/images/IndividArticles/44June/Buzzacott_dhm.44.2.74-78.pdf).
+//   Cylinder: 11.1 litres, 207 bar; in the sea 0.80 kg heavy when full and 1.54 kg light at 35 bar (Luxfer's sheet for the S80; it holds 77.4 cubic feet).
+//   Finning: 39 kicks a minute of 406 mm go 30.6 m a minute; 47 of 464 go 40.8; 59 of 432 go 53.4 (https://apps.dtic.mil/sti/pdfs/ADA289090.pdf).
+//   Suit: sheets 5.5 mm thick on average lose 1.86, 2.70, 3.19 and 3.52 mm at 5, 10, 15 and 20 m (https://www.mdpi.com/2073-4360/17/21/2820).
+//   Big bubbles rise at 0.707 of the root of g times their size (Davies and Taylor 1950).
+// OURS
+//   The person (80 kg, 74.8 litres without air in the lungs), a breath of 1.4 litres, the area that meets the water, the weight of the rest of the
+//   kit, how a breath out divides into bubbles, and how a diver decides to use the jacket. This is a picture maker's model and not for planning a dive.
+//
+// mm, ms, grams, millilitres; pressure in thousandths of a bar.
+export const int DIVE_TICK = 10;
+const int SEA_WEIGHS = 1025;                         // grams a litre
+const int AIR_WEIGHS = 1205;                         // milligrams a litre, at the surface
+const int SURFACE_PRESSES = 1013;
+export const int CYLINDER = 11100;                   // ml
+export const int FILLED = 207000;
+export const int KEPT_BACK = 50000;                  // what a diver comes up with
+const int FULL_HOLDS = 2192;                         // litres at the surface: 77.4 cubic feet
+const int FULL_SINKS = 800;
+const int BREATH = 1400;
+const int LUNGS_LOW = 2500;
+const int PERSON_G = 80000;
+const int PERSON_ML = 74800;
+const int SUIT_AREA = 1850;                          // ml for each mm of thickness: 1.85 square metres
+const int SUIT_THICK = 3000;                         // thousandths of a mm
+const int SUIT_G = 1300;
+const int KIT_SINKS = 1500;                          // jacket, valves and fins, in the sea
+const int JACKET_MOST = 17000;
+export const int BUBBLE_HAS = 6;                     // numbers to a bubble: x, down and z in mm, air in cubic mm at the surface, age in ms, own number
+const List<int> SUIT_LOSES = water_figures("0 1860 2700 3190 3520 3700 3830");     // of 5.5 mm, every 5 m; the last two are ours
+
+export int pressure_at(int down) {
+    return SURFACE_PRESSES + m_max(down, 0) * 10055 / 100000;
+}
+// How thick the suit still is, thousandths of a mm.
+export int suit_at(int down) {
+    int i = m_clamp(down / 5000, 0, 5);
+    int part = m_clamp(down - i * 5000, 0, 5000);
+    int loses = SUIT_LOSES[i] + (SUIT_LOSES[i + 1] - SUIT_LOSES[i]) * part / 5000;
+    return SUIT_THICK - loses * SUIT_THICK / 5500;
+}
+// How fast a bubble rises, mm a second: `ml` of air in thousandths. Small ones keep to about a quarter of a metre a second.
+export int bubble_rises(int cubic_mm) {
+    return m_max(whole_root_(9810 * bubble_across(cubic_mm)) * 707 / 1000, 240);
+}
+// How wide a ball with the same air in it would be, mm.
+export int bubble_across(int cubic_mm) {
+    int d = 1;
+    int v = cubic_mm * 191 / 100;
+    while (d * d * d < v) {
+        d += 1;
+    }
+    return d;
+}
+export struct Dive {
+    int ms;
+    int down;                                        // of the middle of the chest
+    int speed;                                       // upwards, mm a second
+    int ahead;                                       // forwards, mm a second
+    int gone;                                        // how far forwards, mm
+    int kicks;                                       // a minute
+    int sweep;                                       // top to bottom of a kick, mm
+    int kick;                                        // where in a kick, 65536 to a whole one
+    int holds;                                       // surface millilitres of air in the cylinder
+    int used;                                        // and breathed so far
+    int lung;                                        // millilitres in the lungs, as they are down there
+    int phase;                                       // where in a breath, 65536 to a whole one
+    int each;                                        // how long a breath takes, ms
+    int jacket;                                      // surface millilitres in the jacket
+    int lead;                                        // grams of lead
+    int want;                                        // how deep the diver means to be
+    bool minds;                                      // whether the diver works the jacket
+    int next;                                        // when the diver next thinks of it
+    int lean;                                        // how much fuller than usual the diver breathes, ml
+    int rest_;                                       // what is left over in the sums, so that nothing is lost to rounding
+    int fast_;
+    int deep_;
+    int on_;
+    int far_;
+    bool blows;                                      // whether bubbles are followed; a long dive goes quicker without
+    int out_;                                        // air let out and not yet made into bubbles, surface cubic mm
+    int count;
+    List<int> bubble;
+    // What the gauge reads. Air this tightly packed pushes back a little harder than a perfect gas, about a twentieth when full.
+    int gauge() {
+        int share = self.holds / FULL_HOLDS;                         // thousandths
+        return FILLED / 1000 * share * (952 + share * 48 / 1000) / 1000;
+    }
+    // Everything that has to be moved, grams.
+    int mass_() {
+        return PERSON_G + SUIT_G + self.lead + 14300 + KIT_SINKS * 2 + self.holds * AIR_WEIGHS / 1000000;
+    }
+    // Grams it is pushed up, less what it weighs: more than nought and the diver rises.
+    int floats() {
+        int p = pressure_at(self.down);
+        int volume = PERSON_ML + self.lung + SUIT_AREA * suit_at(self.down) / 1000 + self.jacket * SURFACE_PRESSES / p;
+        int empty = FULL_HOLDS * AIR_WEIGHS / 1000 - FULL_SINKS;      // how light the cylinder would be with nothing in it
+        int lead = self.lead * (11340 - SEA_WEIGHS) / 11340;          // lead pushes a little water aside too
+        return volume * SEA_WEIGHS / 1000 + empty - self.holds * AIR_WEIGHS / 1000000 - KIT_SINKS - lead - PERSON_G - SUIT_G;
+    }
+    void fins(int kicks, int sweep) {
+        self.kicks = kicks;
+        self.sweep = sweep;
+    }
+    void breathes(int litres10) {                                     // tenths of a litre a minute
+        self.each = 60000 * BREATH / 100 / m_max(litres10, 1);
+    }
+    void steps() {
+        int t = DIVE_TICK;
+        self.ms += t;
+        int p = pressure_at(self.down);
+        // Breath: in for two fifths of it, out for two fifths, and a rest.
+        self.phase += 65536 * t / self.each;
+        if (self.phase >= 65536) {
+            self.phase -= 65536;
+        }
+        int was = self.lung;
+        int full = 0;
+        if (self.phase < 26214) {
+            full = 512 - (turn_cosine_(self.phase * 32768 / 26214) >> 11);
+        } else if (self.phase < 52428) {
+            full = 512 + (turn_cosine_((self.phase - 26214) * 32768 / 26214) >> 11);
+        }
+        // A diver who is a little deep breathes a little fuller, and one who is rising breathes lower: this is the fine steering.
+        if (self.minds) {
+            int wish = m_clamp((self.down - self.want) * 35 / 100 - self.fast_ * 5 / 1000, -600, 600);
+            self.lean += m_clamp(wish - self.lean, -4, 4);
+        }
+        self.lung = LUNGS_LOW + self.lean + BREATH * full / 1024;
+        int moved = self.lung - was;
+        if (moved > 0) {
+            int fine = moved * p + self.rest_;
+            int takes = fine / SURFACE_PRESSES;
+            self.rest_ = fine - takes * SURFACE_PRESSES;
+            self.holds -= takes;
+            self.used += takes;
+        } else {
+            self.lets_out_(-moved * 1000 * p / SURFACE_PRESSES);
+        }
+        // Up and down. Thousandths of a mm, because a hundredth of a second moves a diver very little.
+        int drag = self.speed * m_abs(self.speed) * 431 / 10000;
+        int heavy = self.mass_() * 3 / 2;                              // and the water that must move with it
+        self.fast_ += 9810 * t * (self.floats() - drag) / heavy;
+        self.deep_ = m_max(self.deep_ - self.fast_ * t / 1000, 0);
+        self.speed = self.fast_ / 1000;
+        self.down = self.deep_ / 1000;
+        // Along: a kick drives as hard as the drag at the speed it was measured to give.
+        int goes = self.kicks * self.sweep / 60 * 1000 / 510;
+        self.on_ += (goes * goes - self.ahead * m_abs(self.ahead)) * t / 1300;
+        self.ahead = self.on_ / 1000;
+        self.far_ += self.on_ * t / 1000;
+        self.gone = self.far_ / 1000;
+        self.kick = (self.kick + self.kicks * 65536 / 60 * t / 1000) & 65535;
+        if (self.minds && self.ms >= self.next) {
+            self.minds_();
+        }
+        self.bubbles_();
+    }
+    // Every four seconds the diver moves a part of what the lungs are making up for into the jacket, or out of it.
+    void minds_() {
+        self.next = self.ms + 4000;
+        int puff = self.lean * 25 / 100 * pressure_at(self.down) / SURFACE_PRESSES;
+        puff = m_clamp(puff, -self.jacket, JACKET_MOST - self.jacket);
+        self.jacket += puff;
+        if (puff > 0) {
+            self.holds -= puff;
+        } else {
+            self.lets_out_(-puff * 1000);
+        }
+    }
+    void lets_out_(int air) {
+        if (!self.blows) {
+            return;
+        }
+        self.out_ += air;
+        // It breaks up as it leaves: anything from a pea to a fist.
+        while (true) {
+            int h = dice(self.count, 5);
+            int next = 1000 + h * h / 1024 * h / 1024 * 260;
+            if (self.out_ < next) {
+                return;
+            }
+            self.out_ -= next;
+            List<int> b = self.bubble;
+            b.push((dice(self.count, 6) - 512) * 90 / 512);
+            b.push(self.down - 120 + dice(self.count, 7) * 60 / 1024);
+            b.push(self.gone + 160 + (dice(self.count, 8) - 512) * 70 / 512);
+            b.push(next);
+            b.push(0);
+            b.push(self.count);
+            self.count += 1;
+        }
+    }
+    void bubbles_() {
+        List<int> b = self.bubble;
+        List<int> o = new List<int>();
+        for (int i = 0; i < b.len(); i += BUBBLE_HAS) {
+            int down = b[i + 1];
+            int size = b[i + 3] * SURFACE_PRESSES / pressure_at(down);
+            down -= bubble_rises(size) * DIVE_TICK / 1000 + dice(b[i + 5] + self.ms, 9) / 700;
+            if (down <= 0) {
+                continue;                                              // it has reached the top
+            }
+            int own = b[i + 5];
+            int age = b[i + 4] + DIVE_TICK;
+            // they wander as they go, and push each other apart
+            o.push(b[i] + ((turn_cosine_((own * 9973 + age * 30) & 65535) >> 10) + (dice(own, 11) - 512) / 2) * 3 / 1024 );
+            o.push(down);
+            o.push(b[i + 2] + ((turn_sine_((own * 7919 + age * 27) & 65535) >> 10) + (dice(own, 12) - 512) / 2) * 3 / 1024);
+            o.push(b[i + 3]);
+            o.push(age);
+            o.push(own);
+        }
+        self.bubble = o;
+    }
+    void runs(int ms) {
+        int stop = self.ms + ms;
+        while (self.ms < stop) {
+            self.steps();
+        }
+    }
+}
+// As divers are taught to be weighted: with an empty jacket and the last of the air, neither rising nor sinking 5 m down.
+export int right_lead_() {
+    Dive d = dive_raw_(5000);
+    d.holds = FULL_HOLDS * 1000 * KEPT_BACK / FILLED;
+    d.lung = LUNGS_LOW + BREATH / 2;
+    return d.floats() * 11340 / (11340 - SEA_WEIGHS);
+}
+Dive dive_raw_(int down) {
+    return new Dive{ms: 0, down: down, speed: 0, ahead: 0, gone: 0, kicks: 0, sweep: 0, kick: 0, holds: FULL_HOLDS * 1000, used: 0, lung: LUNGS_LOW, phase: 0, each: 60000 * BREATH / 17600, jacket: 0, lead: 0, want: down, minds: true, next: 0, lean: 0, rest_: 0, fast_: 0, deep_: down * 1000, on_: 0, far_: 0, blows: true, out_: 0, count: 0, bubble: new List<int>()};
+}
+export Dive dive_at(int down) {
+    Dive d = dive_raw_(down);
+    d.lead = right_lead_();
+    d.lung = LUNGS_LOW + BREATH / 2;
+    int spare = -d.floats() * 1000 / SEA_WEIGHS;
+    d.jacket = m_max(spare, 0) * pressure_at(down) / SURFACE_PRESSES;
+    d.lung = LUNGS_LOW;
+    return d;
+}

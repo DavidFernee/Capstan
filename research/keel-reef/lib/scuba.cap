@@ -1,0 +1,599 @@
+// Keel reef: scuba. A diver's gear, put on one of Keel's shared people: suit, mask, regulator, hoses, jacket, cylinder and fins.
+//
+//   Athlete a = person_for(body, 21, paints);
+//   Diver v = diver(a, 0);                              0, 1 or 2: which colours
+//   v.pose = finning(16384);                            a quarter of the way through a kick
+//   v.lies = heading(place, 60, 12, 0);                 going 60 degrees round from +z, head 12 degrees up
+//   v.enter(camera);
+//
+// The person is the athletes' own, in a swimsuit underneath, and everything here goes on over them. Nothing is any maker's: sizes are the
+// published ones where there are any and plain ones otherwise, and there is no name or mark on any of it.
+// PUBLISHED: the cylinder, 184 mm across and 663 mm long (Luxfer's sheet for the S80). Jacket with a power inflator, a second regulator in a
+// bright colour, and gauges, as Queensland's 2024 code for recreational diving asks. The rest of the sizes are ours.
+// Places 1/32 mm, ways 1/2^20.
+const List<int> DIVER_BRIGHT = reef_shades("1F7FB5 C2356B D9641E");
+const List<int> DIVER_DARK = reef_shades("20242A 1E2130 23262A");
+
+// Everything turned together about the hips: lying down to swim, instead of standing up. o: where the hips go.
+export At_ heading(P3 o, int round, int up, int roll) {
+    int r = round * WHOLE_TURN / 360;
+    int e = up * WHOLE_TURN / 360;
+    P3 ahead = p3(turn_sine_(r & 65535), 0, turn_cosine_(r & 65535));
+    int c = turn_cosine_(e & 65535);
+    int s = turn_sine_(e & 65535);
+    P3 y = one_long(p3((ahead.x >> 10) * (c >> 10), s, (ahead.z >> 10) * (c >> 10)));
+    P3 x = one_long(across_both(p3(0, WHOLE, 0), y));                    // the diver's left is on the right of somebody who lies on their back, so:
+    x = less_(x);
+    P3 z = across_both(x, y);
+    if (z.y > 0) {
+        x = less_(x);
+        z = less_(z);
+    }
+    int q = roll * WHOLE_TURN / 360;
+    return new At_{o: o, x: spun_(x, z, turn_sine_(q & 65535), turn_cosine_(q & 65535)), y: y, z: spun_(z, less_(x), turn_sine_(q & 65535), turn_cosine_(q & 65535))};
+}
+P3 lies_to_(At_ to, P3 a) {
+    return less(to.put(a.x, a.y, a.z), to.o);
+}
+export Rig laid_down(Rig r, At_ to) {
+    P3 h = r.pelvis.o;
+    List<At_> l = r.all();
+    for (int i = 0; i < l.len(); i += 1) {
+        At_ f = l[i];
+        f.o = to.put(f.o.x - h.x, f.o.y - h.y, f.o.z - h.z);
+        f.x = lies_to_(to, f.x);
+        f.y = lies_to_(to, f.y);
+        f.z = lies_to_(to, f.z);
+    }
+    for (int i = 0; i < r.rods.len(); i += 1) {
+        r.rods[i] = to.put(r.rods[i].x - h.x, r.rods[i].y - h.y, r.rods[i].z - h.z);
+    }
+    for (int i = 0; i < r.joints.len(); i += 1) {
+        r.joints[i] = to.put(r.joints[i].x - h.x, r.joints[i].y - h.y, r.joints[i].z - h.z);
+    }
+    return r;
+}
+// A slow flutter from the hips with loose knees. turn: 65536 to a whole kick. sweep: how far the fins go from top to bottom, mm.
+export Stance finning(int turn, int sweep) {
+    Stance p = standing_pose();
+    int wide = sweep * 100 / 1900;                                         // a leg and a fin are about 1.3 m from the hip, and the knee adds to it
+    for (int s = 0; s < 2; s += 1) {
+        int a = 1 - 2 * s;
+        int t = (turn + s * 32768) & 65535;
+        int hip = (turn_sine_(t) >> 10) * wide / 1024;
+        int bend = 16 - (turn_cosine_((t + 6000) & 65535) >> 10) * 15 / 1024;   // the knee gives on the way back, and straightens to push
+        p.thigh(s, a * 7, -97, hip + 4);
+        p.shin(s, a * 5, -97, hip - bend * 2);
+        p.foot(s, a * 6, -86, 30 + hip - bend * 2);
+        p.knee(s, a * 8, 0, 99);
+        p.fingers(s, 420, 80, 350);
+    }
+    p.pelvis(0, 0, 0);
+    p.chest(0, -14, 0);
+    p.head(0, -46, 0);
+    // hands held loosely in front, out of the way
+    p.upper_arm(0, 40, -74, 40);
+    p.forearm(0, -52, -10, 82);
+    p.hand(0, -70, -6, 70);
+    p.palm(0, -30, 30, -88);
+    p.upper_arm(1, -40, -74, 40);
+    p.forearm(1, 52, -22, 80);
+    p.hand(1, 72, -20, 64);
+    p.palm(1, 30, 30, -88);
+    return p;
+}
+export struct Diver {
+    Athlete a;
+    int colours;
+    Stance pose;
+    At_ lies;
+    int kick;                                              // where in a kick, so that the fins bend the right way; 65536 to a whole one
+    int bar10;                                             // what the gauge shows
+    int air_ml;                                            // what is in the jacket, as it is down there
+    bool draft;                                            // see stands_in_
+    int fine;                                              // thousandths: 1000 as fine as can be
+    Clay trunk;
+    P3 mouth;                                              // where the breath comes out, once `enter` has been
+    P3 eye;
+    void enter(Camera_ c) {
+        Athlete a = self.a;
+        Stance p = nearest_doable(a.b, self.pose);
+        a.pose = p;
+        a.placed = laid_down(rigged(a.b, p), self.lies);
+        a.coarse = self.fine;
+        if (self.draft) {
+            self.stands_in_(c);
+        } else {
+            a.enter(c);
+        }
+        Rig r = a.rig;
+        self.trunk = body_clay(a.b, r);                                 // the body without its face, which takes far longer to go round
+        int per = PER_MM * (a.b.tall * 1000 / 1750) / 1000;
+        int bright = DIVER_BRIGHT[self.colours];
+        List<Carved> suit = self.suit_(c.paints, r, per, bright);
+        for (int i = 0; i < suit.len(); i += 1) {
+            c.stand(suit[i]);
+        }
+        At_ back = back_of_(r);
+        List<Carved> jacket = self.jacket_(c.paints, r, back, per, bright);
+        for (int i = 0; i < jacket.len(); i += 1) {
+            c.stand(jacket[i]);
+        }
+        c.stand(self.cylinder_(back, r, per));
+        c.stand(self.mask_(c, per, bright));
+        c.stand(self.breather_(back, r, per));
+        for (int i = 0; i < 2; i += 1) {
+            c.stand(self.fin_(r, i, per, bright));
+        }
+    }
+    // For trying how the gear sits, in seconds and not minutes: the same body and head in plain clay, all of it in a grey suit.
+    void stands_in_(Camera_ c) {
+        Athlete a = self.a;
+        if (let r = a.placed) {
+            a.rig = r;
+            Clay q = body_clay(a.b, r);
+            a.clay = q;
+            a.face = headed(q, a.b, r, a.l, a.mane_());
+            P3 h = r.head.o;
+            int out = 6400;
+            Cast s = q.mould(100, 0, p3(h.x - out, h.y - out, h.z - out), p3(h.x + out, h.y + out, h.z + out));
+            s.f.parts[0] = stock_of(OF_RUBBER, 0xB08870, 3, 800);
+            c.stand(s.f);
+        }
+    }
+    // Knitted cloth over foamed rubber, 3 mm: from the neck to wrists and ankles, black with a bright yoke and forearms.
+    List<Carved> suit_(Paints w, Rig r, int per, int bright) {
+        List<P3> box = room_for_(r);
+        Cast s = self.trunk.mould(80 * self.fine / 1000, 4 * per, box[0], box[1]);
+        List<int> dark = new List<int>();
+        List<int> light = new List<int>();
+        for (int k = 0; k < s.near.len(); k += 1) {
+            P3 p = p3(s.f.pos[k * 3], s.f.pos[k * 3 + 1], s.f.pos[k * 3 + 2]);
+            int n = s.near[k];
+            int v = r.neck.back(p).y - 44 * per;
+            v = m_max(v, 108 * per - far_apart(p, r.head.o));
+            for (int i = 0; i < 2; i += 1) {
+                if (far_apart(p, r.hand[i].o) < 260 * per) {
+                    v = m_max(v, -16 * per - r.hand[i].back(p).y);
+                }
+            }
+            if (n == 200) {
+                v = 2000;
+            }
+            // the bright panels: a sleeve from below the shoulder to above the elbow, and a band under each knee
+            int h = 4000;
+            for (int i = 0; i < 2; i += 1) {
+                P3 u = r.upper[i].back(p);
+                h = m_min(h, m_max(m_max(-u.y - r.arm * 62 / 100, u.y + r.arm * 22 / 100), whole_root_(u.x * u.x + u.z * u.z) - 84 * per));
+                P3 q = r.shin[i].back(p);
+                h = m_min(h, m_max(m_max(-q.y - r.shank * 30 / 100, q.y + r.shank * 20 / 100), whole_root_(q.x * q.x + q.z * q.z) - 110 * per));
+            }
+            dark.push(m_max(v, -h));
+            light.push(m_max(v, h));
+            s.f.grain[k * 3] = p.x;
+            s.f.grain[k * 3 + 1] = 90000;
+            s.f.grain[k * 3 + 2] = 0;
+        }
+        int cloth = 0;
+        int cloth2 = w.kit(new Strip_{style: 0, a: bright, b: bright, c: bright, number: 0, cloth: SUIT_CLOTH});
+        cloth = w.kit(new Strip_{style: 0, a: DIVER_DARK[self.colours], b: 0, c: 0, number: 0, cloth: SUIT_CLOTH});
+        Carved f = cut_along(s, dark).f;
+        f.parts[0] = stock_of(OF_CLOTH, cloth, 0, 200);
+        Carved f2 = cut_along(s, light).f;
+        f2.parts[0] = stock_of(OF_CLOTH, cloth2, 0, 200);
+        List<Carved> both = new List<Carved>();
+        both.push(f);
+        both.push(f2);
+        return both;
+    }
+    // The jacket: a stout nylon bag that goes round the back and under the arms, fuller the more air there is in it.
+    List<Carved> jacket_(Paints w, Rig r, At_ b, int per, int bright) {
+        P3 o = r.chest.o;
+        int out = 15000;
+        int full = 17 + m_clamp(self.air_ml, 0, 9000) / 420;
+        Cast s = self.trunk.mould(96 * self.fine / 1000, full * per, p3(o.x - out, o.y - out, o.z - out), p3(o.x + out, o.y + out, o.z + out));
+        int long_ = far_apart(b.o, r.pelvis.o);
+        List<int> g = new List<int>();
+        List<int> tape = new List<int>();
+        for (int k = 0; k < s.near.len(); k += 1) {
+            P3 p = p3(s.f.pos[k * 3], s.f.pos[k * 3 + 1], s.f.pos[k * 3 + 2]);
+            P3 q = b.back(p);
+            int side = m_abs(q.x);
+            int v = -long_ * 92 / 100 - q.y;                             // ends at the hips
+            v = m_max(v, q.y - 34 * per);
+            if (q.z > 0) {
+                // open down the front, wider at the neck, and cut in for the arms
+                int open = 20 * per + m_max(q.y + 190 * per, 0) * 42 / 100;
+                v = m_max(v, open - side);
+                if (q.y > -170 * per) {
+                    v = m_max(v, side - 128 * per + m_max(-q.y - 100 * per, 0) / 2 * -1);
+                }
+            } else {
+                v = m_max(v, m_min(q.y + 45 * per, 60 * per - side));
+            }
+            for (int i = 0; i < 2; i += 1) {
+                P3 u = r.upper[i].back(p);
+                int far = whole_root_(u.x * u.x + u.z * u.z);
+                if (u.y > -r.arm && u.y < 60 * per) {
+                    v = m_max(v, 78 * per - far + m_max(u.y, 0) / 2);
+                }
+                // nor round an elbow, a forearm or a hand held near by
+                v = m_max(v, 90 * per - from_line_(p, r.fore[i].o, r.hand[i].o));
+                v = m_max(v, 150 * per - far_apart(p, r.hand[i].put(0, -90 * per, 0)));
+            }
+            g.push(v + 13 * per);
+            tape.push(m_max(v, -v - 13 * per));
+            s.f.grain[k * 3] = q.x;
+            s.f.grain[k * 3 + 1] = q.y;
+            s.f.grain[k * 3 + 2] = v;
+        }
+        Carved f = drawn_in_(cut_along(s, g).f, per, full);
+        f.parts[0] = stock_of(OF_RUBBER, 0x43484F, SMOOTH_, 820);
+        Carved trim = drawn_in_(cut_along(s, tape).f, per, full);
+        trim.parts[0] = stock_of(OF_RUBBER, bright, SMOOTH_, 760);
+        // a band round the waist, and two straps over the shoulders that hold it on
+        int web = f.part(OF_RUBBER, 0x17191C, 3);
+        f.parts[web].extra = 850;
+        int hard = f.part(OF_PLAIN, 0x2E3238, 3);
+        f.parts[hard].extra = 380;
+        for (int e = -1; e <= 1; e += 2) {
+            List<P3> l = new List<P3>();
+            for (int k = 0; k <= 12; k += 1) {
+                int y = 40 - m_abs(k - 4) * 26;
+                int z = -120 + k * 24;
+                if (k <= 4) {
+                    y = 46 - (4 - k) * (4 - k) * 9;
+                }
+                l.push(self.on_body_(b.put(e * (88 + k * 3) * per, m_min(y, 60) * per, z * per), b.put(e * 70 * per, -150 * per, 0), 9 * per));
+            }
+            made_strap(f, web, l, less_(b.x), 21 * per, 3 * per, b.put(e * 60 * per, -160 * per, 0));
+            // a buckle where strap and jacket meet
+            P3 at_ = l[11];
+            made_box(f, hard, new At_{o: at_, x: b.x, y: b.y, z: b.z}, 20 * per, 26 * per, 9 * per);
+        }
+        size_up(f);
+        List<Carved> both = new List<Carved>();
+        both.push(f);
+        both.push(trim);
+        return both;
+    }
+    // From a place outside, straight in towards `to`, until `off` above the skin.
+    P3 on_body_(P3 from_, P3 to, int off) {
+        return on_clay_(self.trunk, from_, to, off);
+    }
+    P3 on_face_(P3 from_, P3 to, int off) {
+        return on_clay_(self.a.clay, from_, to, off);
+    }
+    // An aluminium cylinder with its boot, bands, valve and the first stage of the regulator.
+    Carved cylinder_(At_ b, Rig r, int per) {
+        Carved f = carved();
+        int metal = f.part(OF_STEEL, 0xB9BEC2, 5);
+        int black = f.part(OF_RUBBER, 0x1C1E21, 4);
+        f.parts[black].extra = 700;
+        int chrome = f.part(OF_STEEL, 0xD6D9DB, 5);
+        int mark = f.part(OF_PLAIN, 0xE2C21C, 5);
+        f.parts[mark].extra = 420;
+        P3 top = self.top_of_(b, per);
+        P3 down = less_(b.y);
+        made_turned(f, chrome, along_by(top, b.y, 0), down, water_figures("-20 0 20 150 170"), water_figures("0 90 150 150 0"), 20);
+        made_turned(f, metal, along_by(top, down, 20 * PER_MM), down, water_figures("0 0 60 160 300 460 660 900 3000 5900 6150 6300 6330"), water_figures("0 200 290 360 560 740 860 920 920 920 860 700 0"), 40);
+        made_turned(f, black, along_by(top, down, 560 * PER_MM), down, water_figures("0 0 20 860 900 910"), water_figures("880 965 975 975 900 0"), 40);
+        for (int i = 0; i < 2; i += 1) {
+            made_turned(f, black, along_by(top, down, (170 + i * 230) * PER_MM), down, water_figures("0 0 10 470 480 480"), water_figures("900 938 942 942 938 900"), 40);
+        }
+        made_turned(f, mark, along_by(top, down, 118 * PER_MM), down, water_figures("0 0 300 300"), water_figures("900 926 926 900"), 40);
+        // the valve's knob to the diver's right, and the first stage on the side towards the head
+        P3 v = along_by(top, down, 4 * PER_MM);
+        made_turned(f, chrome, v, less_(b.x), water_figures("0 0 300 320"), water_figures("0 90 90 0"), 14);
+        made_turned(f, black, along_by(v, b.x, -30 * PER_MM), less_(b.x), water_figures("0 0 40 220 260 260"), water_figures("0 190 215 215 190 0"), 18);
+        P3 s = along_by(along_by(v, b.y, 6 * PER_MM), b.z, 42 * PER_MM);
+        made_turned(f, chrome, along_by(s, b.x, -34 * PER_MM), b.x, water_figures("0 0 30 240 260 420 450 680 700 700"), water_figures("0 170 200 200 250 250 200 200 170 0"), 20);
+        made_turned(f, chrome, v, b.z, water_figures("0 420"), water_figures("120 120"), 12);
+        size_up(f);
+        return f;
+    }
+    P3 top_of_(At_ b, int per) {
+        // lies on the back: as far behind it as the jacket's plate and half the cylinder
+        P3 hit = self.on_body_(b.put(0, -150 * per, -200 * per), b.put(0, -150 * per, 0), 0);
+        int z = b.back(hit).z - (12 + 92) * PER_MM;
+        return b.put(0, 62 * per, z);
+    }
+    // Mask: a soft black skirt sealed to the face, a hard rim, one pane of glass, and a strap round the head.
+    Carved mask_(Camera_ c, int per, int bright) {
+        Sculptor s = self.a.face;
+        Carved f = carved();
+        int skirt = f.part(OF_RUBBER, 0x15171A, SMOOTH_);
+        f.parts[skirt].extra = 420;
+        int rim = f.part(OF_PLAIN, bright, 5);
+        f.parts[rim].extra = 260;
+        int glass = f.part(OF_PLAIN, 0x101418, MASK_GLASS);
+        f.parts[glass].extra = 60;
+        int n = 48;
+        int front = s.eye_z + s.eye_r + 300;                             // tenths of a mm of the usual head
+        int mid = s.eye_y - 70;
+        P3 ahead = one_long(less(s.p(0, mid, 1000), s.p(0, mid, 0)));
+        List<P3> face_ = new List<P3>();
+        List<P3> edge = new List<P3>();
+        for (int i = 0; i < n; i += 1) {
+            int a = i * 65536 / n;
+            int co = turn_cosine_(a) >> 10;
+            int si_ = turn_sine_(a) >> 10;
+            // a shape between an oval and a box
+            int k = 1024 * 1024 / m_max(whole_root_(whole_root_(co * co * co * co + si_ * si_ * si_ * si_)), 1);
+            int x = co * k / 1024;
+            int y = si_ * k / 1024;
+            int low = 0;
+            if (y < 0) {
+                low = -y * m_max(1024 - m_abs(x) * 26 / 10, 0) / 1024;   // dips under the nose
+            }
+            edge.push(s.p(x * 790 / 1024, mid + y * 400 / 1024 - low * 70 / 1024, front - m_abs(x) * m_abs(x) / 1024 * 90 / 1024));
+            P3 out = s.p(x * 740 / 1024, mid + y * 430 / 1024 - low * 215 / 1024, front + 500);
+            P3 in_ = s.p(x * 740 / 1024, mid + y * 430 / 1024 - low * 215 / 1024, 0);
+            face_.push(self.on_face_(out, in_, 0));
+        }
+        P3 centre = s.p(0, mid, front);
+        made_skin(f, skirt, face_, edge, centre, 5, 60 * PER_MM / 10);
+        // the rim
+        List<P3> ring_line = new List<P3>();
+        List<int> thick = new List<int>();
+        for (int i = 0; i <= n; i += 1) {
+            ring_line.push(edge[i % n]);
+            thick.push(4 * PER_MM);
+        }
+        coral_rod(f, rim, ring_line, thick, 8, 0, 0, 0, 0, 0, 0);
+        // the glass, set a little inside it
+        int first = f.pos.len() / 3;
+        int _m = coral_corner(f, along_by(centre, ahead, -6 * PER_MM / 10), ahead, 0, 0, 0);
+        for (int i = 0; i < n; i += 1) {
+            P3 e = partly_to(centre, edge[i], 1000);
+            int _e = coral_corner(f, e, ahead, 0, 0, 0);
+        }
+        for (int i = 0; i < n; i += 1) {
+            f.face_(glass, first, first + 1 + i, first + 1 + (i + 1) % n, false);
+        }
+        // the strap: from each end of the rim round the back of the head
+        List<P3> l = new List<P3>();
+        for (int i = 0; i <= 24; i += 1) {
+            int a = 1200 + i * (32768 - 2400) / 24;
+            int x = turn_cosine_(a) >> 10;
+            int z = -(turn_sine_(a) >> 10);
+            P3 out = s.p(x * 1500 / 1024, mid + 120 - z * 40 / 1024, z * 1800 / 1024 + 250);
+            l.push(self.on_face_(out, s.p(0, mid + 60, 0), 5 * PER_MM));
+        }
+        l[0] = s.p(810, mid, front - 110);
+        l[24] = s.p(-810, mid, front - 110);
+        for (int e = 0; e < 2; e += 1) {
+            // it bridges the ears and does not go down round them
+            l[1 + e * 22] = partly_to(l[e * 24], l[3 + e * 18], 340);
+            l[2 + e * 20] = partly_to(l[e * 24], l[3 + e * 18], 680);
+        }
+        made_strap(f, skirt, l, s.f.y, 12 * per, 2 * PER_MM, s.p(0, mid, 0));
+        self.eye = s.p(0, s.eye_y, s.eye_z);
+        size_up(f);
+        return f;
+    }
+    // The second stage in the mouth, the spare one, the gauge, and the hoses that feed them.
+    Carved breather_(At_ b, Rig r, int per) {
+        Sculptor s = self.a.face;
+        Carved f = carved();
+        int black = f.part(OF_RUBBER, 0x17191C, SMOOTH_);
+        f.parts[black].extra = 520;
+        int shell = f.part(OF_PLAIN, 0x22262B, 5);
+        f.parts[shell].extra = 300;
+        int yellow = f.part(OF_PLAIN, 0xE8C414, 5);
+        f.parts[yellow].extra = 300;
+        int yellow_hose = f.part(OF_RUBBER, 0xE0B80E, SMOOTH_);
+        f.parts[yellow_hose].extra = 520;
+        int pale = f.part(OF_PLAIN, 0xE8EAEA, 5);
+        f.parts[pale].extra = 500;
+        int metal = f.part(OF_STEEL, 0xC9CDD0, 5);
+        int lips = s.eye_y - 640;
+        P3 lip = self.on_face_(s.p(0, lips, 1800), s.p(0, lips, 0), 0);
+        P3 ahead = one_long(less(s.p(0, 0, 1000), s.p(0, 0, 0)));
+        P3 up = one_long(less(s.p(0, 1000, 0), s.p(0, 0, 0)));
+        P3 left = one_long(less(s.p(1000, 0, 0), s.p(0, 0, 0)));
+        P3 case_ = along_by(lip, ahead, 14 * PER_MM);
+        // mouthpiece, case, the cover that is pressed to clear it, and the horns the breath goes out by
+        made_turned(f, black, along_by(lip, ahead, -8 * PER_MM), ahead, water_figures("0 0 180 240"), water_figures("0 130 130 180"), 16);
+        made_turned(f, shell, case_, ahead, water_figures("0 0 40 260 330 370"), water_figures("0 260 320 330 300 270"), 28);
+        made_turned(f, metal, along_by(case_, ahead, 36 * PER_MM), ahead, water_figures("0 0 16 24"), water_figures("250 262 250 0"), 28);
+        P3 horn = along_by(along_by(case_, up, -26 * PER_MM), ahead, 9 * PER_MM);
+        for (int e = -1; e <= 1; e += 2) {
+            List<P3> l = new List<P3>();
+            List<int> t = new List<int>();
+            for (int k = 0; k < 5; k += 1) {
+                l.push(along_by(along_by(along_by(horn, left, e * k * 12 * PER_MM), up, -k * k * 13 * PER_MM / 10), ahead, -k * 2 * PER_MM));
+                t.push((15 - k) * PER_MM);
+            }
+            coral_rod(f, black, l, t, 12, 0, 0, 0, 0, 0, 0);
+        }
+        self.mouth = along_by(horn, up, -24 * PER_MM);
+        P3 first_ = along_by(along_by(self.top_of_(b, per), b.y, 2 * PER_MM), b.z, 42 * PER_MM);
+        // over the right shoulder to the mouth
+        P3 at_ = along_by(along_by(case_, left, -30 * PER_MM), ahead, 14 * PER_MM);
+        made_hose(f, black, first_, along_by(along_by(first_, b.x, -150 * PER_MM), b.y, 60 * PER_MM), along_by(at_, left, -210 * PER_MM), at_, 5 * PER_MM + 16);
+        made_turned(f, metal, at_, less_(left), water_figures("-40 -40 180 180"), water_figures("0 85 85 0"), 12);
+        // the spare one, in yellow, clipped to the right of the jacket
+        P3 spare = self.on_body_(b.put(-120 * per, -250 * per, 260 * per), b.put(-60 * per, -250 * per, 0), 34 * per);
+        P3 out_ = one_long(less(spare, b.put(-40 * per, -250 * per, 0)));
+        made_turned(f, yellow, spare, out_, water_figures("0 0 40 240 300 340"), water_figures("0 250 310 320 290 0"), 28);
+        made_hose(f, yellow_hose, first_, along_by(first_, b.x, -260 * PER_MM), along_by(b.put(-330 * per, -170 * per, 60 * per), b.y, 0), along_by(spare, less_(b.x), 24 * PER_MM), 5 * PER_MM + 16);
+        // the gauge, held in to the left hip, its needle at what is left
+        P3 dial = self.on_body_(b.put(150 * per, -400 * per, 230 * per), b.put(50 * per, -400 * per, 0), 34 * per);
+        P3 face_ = one_long(less(dial, b.put(60 * per, -400 * per, 0)));
+        made_turned(f, black, along_by(dial, face_, -14 * PER_MM), face_, water_figures("0 0 40 220 260 270"), water_figures("0 300 340 340 310 285"), 26);
+        made_turned(f, pale, along_by(dial, face_, 11 * PER_MM), face_, water_figures("0 0 4"), water_figures("280 280 0"), 26);
+        P3 dx = one_long(across_both(b.y, face_));
+        P3 dy = across_both(face_, dx);
+        int turn = 40000 - m_clamp(self.bar10, 0, 3000) * 47000 / 3000;
+        P3 way = one_long(p3((dx.x >> 10) * (turn_cosine_(turn & 65535) >> 10) + (dy.x >> 10) * (turn_sine_(turn & 65535) >> 10), (dx.y >> 10) * (turn_cosine_(turn & 65535) >> 10) + (dy.y >> 10) * (turn_sine_(turn & 65535) >> 10), (dx.z >> 10) * (turn_cosine_(turn & 65535) >> 10) + (dy.z >> 10) * (turn_sine_(turn & 65535) >> 10)));
+        made_turned(f, black, along_by(dial, face_, 13 * PER_MM), way, water_figures("-50 220"), water_figures("14 6"), 6);
+        made_hose(f, black, first_, along_by(along_by(first_, b.x, 230 * PER_MM), b.y, -120 * PER_MM), along_by(along_by(dial, b.x, 170 * PER_MM), b.y, 60 * PER_MM), along_by(dial, b.y, 20 * PER_MM), 4 * PER_MM);
+        // and over the left shoulder to the jacket's inflator, inside a wide soft tube
+        P3 grip = self.on_body_(b.put(95 * per, -190 * per, 260 * per), b.put(60 * per, -190 * per, 0), 30 * per);
+        P3 high = self.on_body_(b.put(110 * per, 90 * per, -60 * per), b.put(80 * per, -100 * per, 0), 26 * per);
+        made_hose(f, black, high, along_by(high, b.z, 190 * PER_MM), along_by(grip, b.y, 150 * PER_MM), grip, 12 * PER_MM);
+        made_box(f, shell, new At_{o: along_by(grip, b.y, -26 * PER_MM), x: b.x, y: b.y, z: b.z}, 17 * PER_MM, 40 * PER_MM, 17 * PER_MM);
+        size_up(f);
+        return f;
+    }
+    // A fin: a pocket round the foot, and a blade with a stiff rail down each side that lags behind the foot as it kicks.
+    Carved fin_(Rig r, int i, int per, int bright) {
+        At_ d = r.foot[i];
+        int long_ = self.a.b.tall * 152 / 1000;                          // of the foot, mm
+        Cast s = self.trunk.mould(80 * self.fine / 1000, 7 * per, p3(d.o.x - 11000, d.o.y - 11000, d.o.z - 11000), p3(d.o.x + 11000, d.o.y + 11000, d.o.z + 11000));
+        List<int> g = new List<int>();
+        for (int k = 0; k < s.near.len(); k += 1) {
+            P3 q = d.back(p3(s.f.pos[k * 3], s.f.pos[k * 3 + 1], s.f.pos[k * 3 + 2]));
+            int n = s.near[k];
+            int v = q.y - 26 * per;
+            if (q.z < 60 * per) {
+                v = m_max(v, q.y + 4 * per - m_max(-q.z, 0) / 3);
+            }
+            if (n % 10 != i && n < 100) {
+                v = 4000;
+            }
+            if (n < 60 || n >= 80) {
+                v = 4000;
+            }
+            g.push(v);
+        }
+        Cast on = largest_(cut_along(s, g));
+        Carved f = on.f;
+        f.parts[0] = stock_of(OF_RUBBER, 0x1A1C1F, SMOOTH_, 560);
+        int blade = f.part(OF_PLAIN, bright, 5);
+        f.parts[blade].extra = 420;
+        int rail = f.part(OF_RUBBER, 0x1A1C1F, SMOOTH_);
+        f.parts[rail].extra = 500;
+        // which way the foot is going: the blade trails
+        int t = (self.kick + i * 32768) & 65535;
+        int lag = (turn_cosine_(t) >> 10) * 130 / 1024;                  // mm at the tip
+        int rows = 22;
+        int cols = 14;
+        List<P3> left_ = new List<P3>();
+        List<P3> right_ = new List<P3>();
+        List<int> thick = new List<int>();
+        for (int face_ = 0; face_ < 2; face_ += 1) {
+            int first = f.pos.len() / 3;
+            for (int a = 0; a <= rows; a += 1) {
+                int u = a * 1000 / rows;
+                int z = (long_ * 45 / 100 + u * (long_ * 40 / 100 + 400) / 1000);
+                int half = 52 + m_min(u, 720) * 52 / 720;
+                if (u > 900) {
+                    half -= (u - 900) * (u - 900) / 1100;
+                }
+                int y = -46 - u * 40 / 1000 - lag * (u * u / 1000) / 1000;
+                for (int e = 0; e <= cols; e += 1) {
+                    int x = (e * 2 - cols) * half / cols;
+                    int dip = 0;
+                    if (u > 940) {
+                        dip = (u - 940) * m_abs(e * 2 - cols) / cols * 26 / 60;   // a shallow notch between two points
+                        dip = 26 - dip;
+                    }
+                    int rib = (m_abs(((e + 1) % 4) - 2)) * 7 / 10;
+                    P3 p = d.put(x * per, y * per + (rib - 3 * face_) * PER_MM, (z - dip) * per);
+                    P3 m = d.y;
+                    if (face_ == 1) {
+                        m = less_(d.y);
+                    }
+                    int _c = coral_corner(f, p, m, 0, 0, 0);
+                    if (face_ == 0 && e == 0) {
+                        left_.push(d.put(x * per, (y - 1) * per, (z - dip) * per));
+                        thick.push((10 - u * 6 / 1000) * PER_MM);
+                    }
+                    if (face_ == 0 && e == cols) {
+                        right_.push(d.put(x * per, (y - 1) * per, (z - dip) * per));
+                    }
+                }
+            }
+            for (int a = 0; a < rows; a += 1) {
+                for (int e = 0; e < cols; e += 1) {
+                    int o = first + a * (cols + 1) + e;
+                    f.face_(blade, o, o + 1, o + cols + 1, false);
+                    f.face_(blade, o + 1, o + cols + 2, o + cols + 1, false);
+                }
+            }
+        }
+        coral_rod(f, rail, left_, thick, 8, 0, 0, 0, 0, 0, 0);
+        coral_rod(f, rail, right_, thick, 8, 0, 0, 0, 0, 0, 0);
+        size_up(f);
+        return f;
+    }
+}
+// How far a place is from the line between two others.
+int from_line_(P3 p, P3 a, P3 b) {
+    P3 w = one_long(less(b, a));
+    P3 q = less(p, a);
+    int t = (q.x * (w.x >> 10) + q.y * (w.y >> 10) + q.z * (w.z >> 10)) >> 10;
+    return far_apart(p, along_by(a, w, m_clamp(t, 0, far_apart(a, b))));
+}
+Carved drawn_in_(Carved f, int per, int full) {
+    // the edges are drawn in to the body, where the tape is sewn round
+    for (int k = 0; k < f.pos.len() / 3; k += 1) {
+        int edge = -f.grain[k * 3 + 2];
+        int in_ = m_clamp(1000 - edge * 1000 / (26 * per), 0, 1000);
+        in_ = in_ * in_ / 1000 * (full - 9) * per / 1000;
+        for (int c = 0; c < 3; c += 1) {
+            f.pos[k * 3 + c] = f.pos[k * 3 + c] - f.nor[k * 3 + c] * in_ / 16384;
+        }
+    }
+    List<int> m = slopes_(f.pos, f.tri);
+    for (int i = 0; i < m.len(); i += 1) {
+        f.nor[i] = m[i];
+    }
+    size_up(f);
+    return f;
+}
+P3 on_clay_(Clay q, P3 from_, P3 to, int off) {
+    P3 w = one_long(less(to, from_));
+    int gone = -90 * PER_MM;
+    int most = far_apart(from_, to);
+    P3 p = along_by(from_, w, gone);
+    for (int i = 0; i < 60; i += 1) {
+        q.choose(p.x, p.y, p.z, 4200);
+        int d = 4000;
+        if (q.pick.len() + q.who.len() > 0) {
+            d = m_min((q.look(p.x, p.y, p.z) / FINE_ - off) * 8 / 10, 4000);
+        }
+        if (d < 16 || gone >= most) {
+            break;                                                       // there, or as far as it was to go with nothing in the way
+        }
+        d = m_min(d, most - gone);
+        gone += d;
+        p = along_by(p, w, d);
+    }
+    return p;
+}
+// A box with room for the whole of somebody, whichever way they lie.
+List<P3> room_for_(Rig r) {
+    List<At_> l = r.all();
+    P3 lo = l[0].o;
+    P3 hi = lo;
+    for (int i = 0; i < l.len(); i += 1) {
+        P3 p = l[i].o;
+        lo = p3(m_min(lo.x, p.x), m_min(lo.y, p.y), m_min(lo.z, p.z));
+        hi = p3(m_max(hi.x, p.x), m_max(hi.y, p.y), m_max(hi.z, p.z));
+    }
+    int more = 7000;
+    List<P3> o = new List<P3>();
+    o.push(p3(lo.x - more, lo.y - more, lo.z - more));
+    o.push(p3(hi.x + more, hi.y + more, hi.z + more));
+    return o;
+}
+// The frame of the back: from the middle of the shoulders, y up the spine, z out of the chest.
+At_ back_of_(Rig r) {
+    P3 mid = partly_to(r.upper[0].o, r.upper[1].o, 512);
+    P3 y = one_long(less(mid, r.pelvis.o));
+    P3 z = one_long(across_both(r.chest.x, y));
+    return new At_{o: mid, x: across_both(y, z), y: y, z: z};
+}
+export Diver diver(Athlete a, int colours) {
+    a.bare = true;
+    a.barefoot = true;
+    a.suit = 200;
+    a.sweat = 700;
+    a.l.smile = 0;
+    a.l.open = 120;
+    a.air = p3(0, -500, 0);                                               // hair and cloth hardly weigh anything in the sea
+    return new Diver{a: a, colours: colours, pose: finning(0, 400), lies: heading(p3(0, 0, 0), 0, 0, 0), kick: 0, bar10: 1500, air_ml: 2500, draft: false, fine: 1000, trunk: a.clay, mouth: p3(0, 0, 0), eye: p3(0, 0, 0)};
+}
