@@ -9,7 +9,7 @@
 // Pieces start at the goal end where x is greatest and go round towards greatest z, the main cameras' side, at 180. Stands should begin and end at multiples of BAY.
 // The same numbers draw the stadium, seat it, place its cameras and find its faults, so that they cannot disagree.
 export const int HUNG=0;export const int TRUSSED=1;export const int SHELL=2;export const int HALO=3;export const int SLUNG=4;   // roofs: by cables from masts; under trusses; one curved shell; a sheet on a lattice, which may wave or have a square opening; slung from a great arch
-const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;const int PAVILION=17;const int DECKS=18;const int GATEHOUSE=19;
+const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;const int PAVILION=17;const int DECKS=18;const int GATEHOUSE=19;const int FOLDS_=20;const int FINNED=21;const int CAST=22;const int ARCADE=23;const int SCOREBOARD=24;const int FIGS=25;
 export struct Part { int kind;int from;int to;int in_;int back;int y0;int y1;int size;int rgb;int waves;int rim;int open_x;int open_z; }
 export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;int north;int east;int faces;List<P3> hooks;int play;Turf? winter;bool women;bool white_ball;
     // Changes what is played there, before it is raised: see lib/cricket. Only an oval takes cricket; false if it cannot.
@@ -41,6 +41,14 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
     // An older stand's outside, open floors and ramps; and a glass hall to come in by, half: how many pieces to each side of its middle.
     void decks(int from,int to,int out_,int in_,int top){self.part(DECKS,from,to,in_,out_,0,top,0,0xC3BDB1);}
     void gatehouse_(int piece,int half,int in_,int out_,int top){self.part(GATEHOUSE,piece,half,in_,out_,0,top,0,0xE4E8EA);}
+    // Newer outsides, from lib/fronts: metal in folds, its ends standing size mm off the wall; metal blades over glass; the cast base that carries either, glazed from its top as far as over; and an old arcade.
+    void folded(int from,int to,int out_,int in_,int y0,int y1,int peel,int rgb){self.part(FOLDS_,from,to,in_,out_,y0,y1,peel,rgb);}
+    void finned(int from,int to,int out_,int in_,int y0,int y1,int rgb){self.part(FINNED,from,to,in_,out_,y0,y1,0,rgb);}
+    void cast_wall(int from,int to,int out_,int in_,int top,int over,int rgb){self.part(CAST,from,to,in_,out_,top,over,0,rgb);}
+    void arches(int from,int to,int out_,int in_,int top){self.part(ARCADE,from,to,in_,out_,0,top,0,0xA9674A);}
+    // A hand-worked scoreboard on the bank, facing the field; and great figs along a bank's back, many of them.
+    void old_scoreboard(int piece,int out_,int up){self.part(SCOREBOARD,piece,piece,out_,out_,up,up,0,0);}
+    void figs(int from,int to,int out_,int many,int high){self.part(FIGS,from,to,out_,out_,0,high,many,0);}
     void bank(int from,int to,int in_,int back,int high){self.part(BANK,from,to,in_,back,0,high,0,0x4C7A33);}
     void screens(int piece,int out_,int y,int wide,int high){self.part(SCREENS,piece,piece,out_,out_,y,high,wide,0);}
     void lights(int first,int many,int out_,int high){self.part(LIGHTS,first,many,out_,out_,0,high,0,0);}
@@ -69,6 +77,8 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
             if(p.kind==HUNG){hung_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,15,p.size);}else if(p.kind==TRUSSED){trussed_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,12,p.size);}else if(p.kind==SHELL){shell_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,p.size,p.rgb,4000+p.waves);}
             else if(p.kind==HALO){halo_roof(b,o,new Sheet_{from:p.from,long_:stretch_(p.from,p.to),in_:p.in_,back:p.back,y_in:p.y0,y_back:p.y1,rise:p.size,waves:p.waves,open_x:p.open_x,open_z:p.open_z},p.rgb,p.rim);}else if(p.kind==SLUNG){slung_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,p.rgb);}else if(p.kind==PAVILION){pavilion(b,o,p.from,p.to,p.in_,p.back-p.in_,p.y1,p.rgb,0xC9A27A);}
             else if(p.kind==ROOMS){suites(b,o,p.from,p.to,p.in_,p.y0,p.y1);}else if(p.kind==OUTER){facade(b,o,p.from,p.to,p.back,p.in_,p.y1,p.rgb);}else if(p.kind==DECKS){open_decks(b,o,p.from,p.to,p.back,p.in_,p.y1,p.rgb);}else if(p.kind==GATEHOUSE){gatehouse(b,o,p.from,p.to,p.in_,p.back,p.y1,p.rgb);}else if(p.kind==BANK){mound(b,o,p.from,p.to,p.in_,p.back,p.y1,p.rgb);}
+            else if(p.kind==FOLDS_){folded_front(b,o,p.from,p.to,p.back,p.in_,p.y0,p.y1,p.rgb,p.size);}else if(p.kind==FINNED){finned_front(b,o,p.from,p.to,p.back,p.in_,p.y0,p.y1,p.rgb);}else if(p.kind==CAST){cast_base(b,o,p.from,p.to,p.back,p.in_,p.y0,p.y1,p.rgb);}
+            else if(p.kind==ARCADE){arcade(b,o,p.from,p.to,p.back,p.in_,p.y1,p.rgb);}else if(p.kind==SCOREBOARD){P3 n=b.out(b.turn_(p.from));scoreboard(o,b.at_(p.from,p.in_,p.y0),p3(-n.x,0,-n.z));}else if(p.kind==FIGS){for(int j=0;j<p.size;j+=1){int i=p.from+stretch_(p.from,p.to)*(j*2+1)/(p.size*2);fig_tree(o,b.at_(i,p.in_+dice(j,91)*4000/1023,0),p.y1*(85+dice(j,92)*25/1023)/100,j*17+5);}}
             else if(p.kind==WALL){int long_=stretch_(p.from,p.to);for(int j=0;j<long_;j+=1){b.strip(o,CONCRETE,p.rgb,p.from+j,p.in_,p.y0,p.in_,p.y1);}}
             else if(p.kind==BAND&&self.say.len()>0){ribbon(b,o,p.from,p.to,p.in_,p.y0,p.y1,self.say,self.ink,self.band,p.size);}
             else if(p.kind==SCREENS){P3 n=b.out(b.turn_(p.from));screen(o,b.at_(p.from,p.in_,p.y0),p3(-n.x,0,-n.z),p.size,p.y1);}

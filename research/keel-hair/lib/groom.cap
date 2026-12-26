@@ -19,13 +19,14 @@ export opaque struct Hairdo {
         self.f=self.is_.fibre();self.curl=curl_of(self.f);self.air_=air_on(self.f);int own=self.f.stiff*1000/m_max(self.f.heavy,1)*1000000;int k2=self.f.spring();      // B k^2, 1e-9 N
         for(int i=0;i<self.lock_.len();i+=1){Rod r=self.lock_[i];r.stiff=m_min(own/100*self.f.grip,4000000000000);
             // Tight coils stand on one another: how much their spring outweighs the hair above. Judged; see README.
-            int w=self.f.heavy*(r.long_()/MM)*10/1000;int load=w*1000/k2;r.carry=950*6000/(6000+load*load);if(self.as_.comb==UP||self.as_.comb==OUTWARD||self.as_.comb==BRUSHED_UP){r.carry=m_max(r.carry,m_min(self.is_.product*9/10,900));}if(self.as_.comb==OUTWARD&&self.f.bend>=100){r.carry=995;}          // coils that stand all round hold one another up
+            int w=self.f.heavy*(r.long_()/MM)*10/1000;int load=w*1000/k2;r.carry=950*6000/(6000+load*load);if(self.as_.comb==FALLS){r.carry=m_min(r.carry,self.f.bend*3);}          // ringlets left to fall lean on one another, but only coils are borne up by it
+            if(self.as_.comb==UP||self.as_.comb==OUTWARD||self.as_.comb==BRUSHED_UP){r.carry=m_max(r.carry,m_min(self.is_.product*9/10,900));}if(self.as_.comb==OUTWARD&&self.f.bend>=100){r.carry=995;}          // coils that stand all round hold one another up
             r.carry=r.carry*(1000-m_min(self.is_.film_of()*2,900))/1000;r.set_part=self.shape_left();self.hang_free(r);}
         for(int i=0;i<self.tie.len();i+=1){if(let r=self.tie[i].rope){int much=5;if(self.as_.rope==FREE){much=3;}if(self.as_.rope==LOC){much=14;}r.stiff=m_min(own/100*self.f.grip*much,4000000000000);r.drag=m_clamp(870*self.f.thick/(m_max(self.tie[i].wide,1)*1250),2,400);}}
     }
     // As it hangs at rest: each piece carries the hair below it, and is drawn out of its curl by so much.
     void hang_free(Rod r){int dt=self.k.step;int k2=self.f.spring();for(int j=0;j<r.n-1;j+=1){int w=self.f.heavy*(r.each/656)/100*(r.n-1-j)*10*(1000-r.carry)/1000;r.keeps[j]=self.curl.look(self.curl.u,w/k2);r.pull[j]=(r.n-1-j)*(MM*98/10)*(1000-r.carry)/1000*dt/10000*dt/10;}}
-    int shape_left(){int s=self.is_.product*7/10;if(self.is_.shape!=AS_GROWN){s=m_max(s,self.is_.set_*6/10);}s=m_max(s,320);if(self.is_.stands()>200){s=1000;}return s;}
+    int shape_left(){int s=self.is_.product*7/10;if(self.is_.shape!=AS_GROWN){int most=600;if(self.as_.comb==FALLS){most=320;}s=m_max(s,self.is_.set_*most/1000);}s=m_max(s,320);if(self.is_.stands()>200){s=1000;}return s;}
     // How open the curls are, from the pull along each lock.
     void open_curls(){int dt=self.k.step;int k2=self.f.spring();for(int i=0;i<self.lock_.len();i+=1){Rod r=self.lock_[i];for(int j=0;j<r.n-1;j+=1){int pull=pull_at(r,j,dt,self.f.heavy)/k2;int to=self.curl.look(self.curl.u,pull);r.keeps[j]=r.keeps[j]+(to-r.keeps[j])/4;}}}
     void settle(int steps){self.on.keep_off_face(true);self.k.step=100;self.pulls(25,4);self.k.thick_air=900;self.calm();for(int i=0;i<self.lock_.len();i+=1){self.hang_free(self.lock_[i]);}P3 no_wind=p3(0,0,0);for(int i=0;i<self.lock_.len()+self.tie.len();i+=1){if(i<self.lock_.len()){self.at_rest(self.lock_[i],steps,no_wind);}else if(let r=self.tie[i-self.lock_.len()].rope){self.at_rest(r,steps,no_wind);}}self.time+=steps*self.k.step;for(int i=0;i<self.lock_.len();i+=1){self.hang_free(self.lock_[i]);}self.on.keep_off_face(false);self.k.thick_air=0;self.k.step=40;self.pulls(4,25);self.calm();}
@@ -61,7 +62,7 @@ export opaque struct Hairdo {
         int cells=PILE_ROWS*ROUND_;List<int> t=new List<int>(cells*DEEP_,0);int each=self.is_.of.many*self.gap*self.gap/100;int room_=self.room();
         for(int pass=0;pass<2;pass+=1){if(pass==1){t=evened(evened(t));}for(int i=0;i<self.lock_.len();i+=1){Rod r=self.lock_[i];for(int j=1;j<r.n;j+=1){P3 p=r.at_(j);int c=patch_of(self.on,p);int off=24;
             if(c>=0){int b=m_min(j*r.each/MM/36,DEEP_-1);if(pass==0){if(height_over(self.on,p)<900){t[c*DEEP_+b]=t[c*DEEP_+b]+each*(r.each/656)/100*room_/1000;}}
-                else{int under=0;for(int q=0;q<b;q+=1){under+=t[c*DEEP_+q];}int all=under;for(int q=b;q<DEEP_;q+=1){all+=t[c*DEEP_+q];}int own=t[c*DEEP_+b];int h=(under+own*(35+(r.phase*37)%30)/100)*16/1000/m_max(patch_area(self.on,c/ROUND_),1);int most=640;int row=c/ROUND_;if(row<3){most=90+row*50;}off=10+m_min(h,most);if(j==r.n/2){r.rank=(under+own/2)*1000/m_max(all,1);}}}
+                else{int under=0;for(int q=0;q<b;q+=1){under+=t[c*DEEP_+q];}int all=under;for(int q=b;q<DEEP_;q+=1){all+=t[c*DEEP_+q];}int own=t[c*DEEP_+b];int h=(under+own*(35+(r.phase*37)%30)/100)*16/1000/m_max(patch_area(self.on,c/ROUND_),1);int most=640;int row=c/ROUND_;if(row<8){most=90+row*50+m_max(row-2,0)*25;}off=10+m_min(h,most);if(j==r.n/2){r.rank=(under+own/2)*1000/m_max(all,1);}}}
             if(pass==1){int soft=m_min(j*r.each/MM*1024/40,1024);r.clear_[j]=10+(off-10)*soft/1024;}}
             if(pass==1){r.drag=8+r.rank/20;}}}
     }
@@ -111,7 +112,7 @@ P3 sprung_out(P3 way,P3 p,Skull k,int part){if(part<100){return way;}P3 a=unit14
 P3 ball_at(Skull k,P3 at_,int long_){int cx=k.middle_x()+150;int cy=k.middle_y()+420;P3 u=unit14(p3((at_.x-cx)*4,(at_.y-cy)*4+m_max(cy-at_.y,0)*2,(at_.z)*5));int far=1530+long_;return p3(cx+u.x*far/16384,cy+u.y*far/16384,u.z*far/16384);}
 Rod first_lie(Hairdo d,Root r,int tenths,int n){
     Haircut s=d.as_;int side=1;if(s.part!=NONE_){if(r.side<s.part*10){side=-1;}}else if(r.side<0){side=-1;}
-    int load=d.f.heavy*(tenths/10)*10/1000*1000/d.f.spring();int springs=950*6000/(6000+load*load)*45/100;if(s.comb!=FALLS){springs=0;}
+    int load=d.f.heavy*(tenths/10)*10/1000*1000/d.f.spring();int springs=m_min(950*6000/(6000+load*load),d.f.bend*3)*45/100;if(s.comb!=FALLS){springs=0;}
     P3 way=sprung_out(combing(s,r,r.at_,d.on,side),r.at_,d.on,springs);P3 o=r.out_;int in_=dot14(way,o);P3 along=unit14(p3(way.x-o.x*in_/16384,way.y-o.y*in_/16384,way.z-o.z*in_/16384));int lift=s.lift*4096/360;if(s.comb==COMBED_BACK){lift=lift*m_clamp(700-r.back,150,1000)/1000;}if(s.comb==OUTWARD){lift=1000;}if(s.comb==UP){lift=700;}if(s.comb==BRUSHED_UP){lift=lift*m_clamp((r.y-16900)*1024/600,300,1024)/1024;}if(s.finish==BLOWN){lift+=170;}if(s.finish==SLEEK){lift=lift/2;}if(tenths<120){lift=m_max(lift,430);}
     P3 dir=unit14(p3((along.x*m_cos(lift)+o.x*m_sin(lift))/16384,(along.y*m_cos(lift)+o.y*m_sin(lift))/16384,(along.z*m_cos(lift)+o.z*m_sin(lift))/16384));if(s.comb==OUTWARD){P3 t=p_sub(ball_at(d.on,r.at_,s.long_[1]*160/10),r.at_);dir=unit14(p3(t.x*4,t.y*4,t.z*4));}
     int joints=m_clamp(tenths/110+4,6,MOST_JOINTS-6);int each=tenths*(MM/10)/(joints-1);Rod q=rod(r.at_.x*4096,r.at_.y*4096,r.at_.z*4096,dir,joints,m_max(each,64));q.phase=n;q.zone=side;if(s.comb==OUTWARD){q.zone=7;}else if(s.part==NONE_&&!(in_front(r)&&s.fringe!=NO_FRINGE)){q.zone=0;}if(in_front(r)&&s.fringe!=NO_FRINGE){q.zone=5;if(s.fringe==CURTAIN){if(r.side<0){q.zone=4;}else{q.zone=6;}}if(s.fringe==SWEPT){q.zone=swept_to(s);}}

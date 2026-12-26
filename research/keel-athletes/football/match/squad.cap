@@ -6,14 +6,9 @@
 // SIZES. A women's league squad measured 169.8 cm (spread 6.7) and 66.0 kg (6.7), aged 25.8 (4.4) (Frontiers in Sports and Active Living, 2022, 963946). Ours come from training/roles.cap: a body, and
 // years of the training that goes with where she plays, which is also what decides how fast she runs, how high she leaps and how hard she kicks (theirs.cap). checks.cap holds them to that squad.
 // NOBODY IS REAL. The clubs, their colours, their players and the players' numbers are made up, and no league's or club's mark is here. Everybody is over eighteen: lib/build has no other kind.
-export Athlete footballer(Paints p,int side,int who){return dressed_as_(p,side,who,able_of(side,who).body());}
-// The same woman at a height, mm, and weight, kg, that are given: for two in contact, whose bodies were settled when their contact was worked out.
+// Somebody of a side at a height, mm, and weight, kg, that are given: for two in contact, whose bodies were settled when their contact was worked out.
 export Athlete footballer_sized(Paints p,int side,int who,int high,int heavy){return dressed_as_(p,side,who,adult_of(Grown.Woman,high,heavy,26).trained(780));}
-Athlete dressed_as_(Paints p,int side,int who,Physique body){int seed=211+side*132+who*13;if(body.own==0){body.own=seed;}Athlete a=athlete(body,seed);
-    // Skin and hair go together, and both sides are as mixed as each other.
-    int k=dice(seed,5);if(k<620){a.b.melanin=120+dice(seed,6)*230/1024;int h=dice(seed,7);a.hair=0x5A3D28;if(h<240){a.hair=0xA57C48;}else if(h<330){a.hair=0x7A3E22;}else if(h>700){a.hair=0x2C1D15;}}
-    else{a.b.melanin=420+dice(seed,6)*520/1024;a.hair=0x16100E;}
-    int c=dice(seed,8);a.cut=PONYTAIL;if(c>620){a.cut=BUN;}if(c>860){a.cut=CROP;}
+export Athlete dressed_as_(Paints p,int side,int who,Physique body){int seed=211+side*132+who*13;if(body.own==0){body.own=seed;}Athlete a=neighbour(body,seed,who+side*21,p);if(let h=a.hairdo){a.hairdo=tied_for_sport(h,true,seed);}
     a.shadow=0;a.feels(0,60+dice(seed,9)*120/1024,120,90);a.sock_top=100;a.shoe=new Shoe{upper:boot_ink(seed),sole:0x202022,trim:0xE8E8E8,kind:0};a.air=p3(0,-9400,-2200);
     int n=number_of(side,who);
     if(side==SALTBUSH){a.top=kit_(p,1,0x7E9A78,0xF1E8D2,0x9A4B2E,n,0);a.bottoms=kit_(p,6,0x9A4B2E,0xF1E8D2,0xF1E8D2,0,0);a.socks=kit_(p,1,0x7E9A78,0xF1E8D2,0,0,0);a.under=kit_(p,0,0x9A4B2E,0x9A4B2E,0x9A4B2E,0,0);}
@@ -25,20 +20,9 @@ Athlete dressed_as_(Paints p,int side,int who,Physique body){int seed=211+side*1
 // A player's guernsey and shorts, cut to her by research/keel-cloth/onto/guernsey.cap and worn into the pose she is dressed in; the umpires' are cut by lib/person.
 export void fitted_out(Athlete a,int side,Stance at_){if(side>1||a.worn.len()>0){return;}a.worn.push(close_shorts(a.b));a.worn.push(cut_guernsey(a.b));dress_as_(a.worn,a.b,at_,a.air,40,a.few>1);}
 // Somebody of a side, dressed and made ready to be carried from pose to pose.
-export Borne borne_player(Athlete a,int side,Paints p){fitted_out(a,side,rest_pose());return borne_of(a,p);}
+export MovingPerson borne_player(Athlete a,int side,Paints p){fitted_out(a,side,rest_pose());return moving_person(a,p);}
 int boot_ink(int seed){int k=dice(seed,11);if(k<340){return 0x1C1C20;}if(k<560){return 0xDCDAD3;}if(k<760){return 0xC23B4E;}return 0x2F7FA8;}
 export struct Taking_ { P3 ball;P3 along;bool has; }
-// Puts her at a moment of a move: one of moves/footy.cap's, or WAITING (ms: which way of waiting), JOGGING or AT_A_RUN (ms: how far through a stride). Her place on the ground when the
-// ball is met is the origin, and she faces +z. ball: it is drawn too, wherever that move has it.
-// p: who is doing it, so that she does it in her own time. ms is as the move was written, so that the same number is the same instant of it whoever she is.
-export Taking_ taken(Athlete a,Able p,int move,int ms,bool ball){
-    Taking_ t=new Taking_{ball:p3(0,0,0),along:p3(0,WHOLE,0),has:false};a.held=new List<Held>();
-    if(move==WAITING){a.pose=waiting(ms);return t;}if(move==JOGGING){Stance j=jogging();if((ms&1)==1){j=mirrored(j);}a.pose=j;return t;}
-    if(move==AT_A_RUN){Movement w=sport(RUN_CYCLE);Movement m=does(p,w,effort(850),1).movement();Played g=played(a.b,m);ms=kept_in_step_(w,m,m_clamp(ms,0,w.lasts()));a.pose=set_back_(g.at(a.b,ms),g.hip_at(ms));return t;}
-    Go go=goes(p,move,flat_out(),1);Footy f=go.f;Played g=go.g;ms=m_clamp(go.now(ms),0,f.m.lasts());P3 home=g.hip_at(f.m.strikes);BallAt o=footy_ball(a.b,f,g,ms);
-    a.pose=set_back_(footy_at(a.b,f,g,ms),home);
-    if(ball&&o.shown){t.ball=p3(o.place.x-home.x,o.place.y,o.place.z-home.z);t.along=one_long(o.along);t.has=true;if(o.how<=BALL_RIGHT){a.holds(t.ball,t.along,OVAL_RAD*PER_MM,OVAL_HALF*PER_MM);}}
-    return t;}
 // Two in contact, from football/takes: which of them, and the moment. Both are placed from the same origin, which is that of the take.
 export const int IN_CONTACT=200;export const int SECOND_OF_THEM=100;
 export Taking_ met(Athlete a,Pair p,bool second,int ms,bool ball){Taking_ t=new Taking_{ball:p.ball_at(ms),along:way(20,96,10),has:ball};a.held=new List<Held>();Played g=p.a;if(second){g=p.b;}a.pose=g.at(a.b,m_clamp(ms,0,p.lasts()));return t;}

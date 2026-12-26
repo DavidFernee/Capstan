@@ -6,3 +6,5 @@
   signals), held to published figures where there are any, and tackles, bumps, ruck and marking
   contests between two players with weight, who see each other coming, shuffle into line, brace on a
   held breath, fall, get up again and step apart.
+  Every contest is also run by itself as a drill that looks for what no body can do; joints now have
+  stops, and 32 of the 158 faults the first drill found are left, with feet that still slide.

@@ -1,0 +1,40 @@
+// Keel sport: fronts. The outsides of two newer kinds of stand, one over the other: a metal front held off the building, and the heavy base it stands on.
+//
+//   folded_front(bowl,soup,from,to,57000,44560,10500,35500,0x9A6B43,9000);     metal in folds from 10.5 to 35.5 m up, its ends peeling 9 m away from the wall
+//   finned_front(bowl,soup,from,to,57000,o,12500,29500,0x8A6240);              upright blades over glass
+//   cast_base(bowl,soup,from,to,55500,44560,9000,0x9E7B62);                    cast walls in a saw's teeth, with ways in
+//   arcade(bowl,soup,from,to,56000,o,11500,0xB98E66);                          a brick wall of round arches
+//
+// Pieces are the bowl's, WAY to the whole oval; heights, and distances from the fence, in mm. How big a fold, a blade and an arch are is supposed.
+const int FOLD=4;const int COURSE=3400;const int DOORS=60;const int DOOR=12;const int ARCH=6;
+int pieces_(int from,int to){int n=((to-from)%WAY+WAY)%WAY;if(n==0){return WAY;}return n;}
+// Sheets of metal, each a shallow fold, the courses laid like bricks and no two quite the same tone; behind them the floors they hide, and a soffit to close the gap beneath.
+export void folded_front(Bowl b,Soup s,int from,int to,int out_,int in_,int y0,int y1,int rgb,int peel){int long_=pieces_(from,to);int rows=m_max((y1-y0)/COURSE,1);
+    for(int k=0;k<long_;k+=1){int i=from+k;int o=out_+peeled_(k,long_,peel);int n=out_+peeled_(k+1,long_,peel);b.strip(s,CONCRETE,0xA9A8A3,i,in_,y1-400,out_,y1-400);b.strip(s,PAINT,0x3B3632,i,out_-600,y0,out_-600,y1-400);b.strip(s,PAINT,0xD8D2C8,i,in_,y0,out_,y0);
+        for(int r=0;r<rows;r+=1){int y=y0+(y1-y0)*r/rows;int z=y0+(y1-y0)*(r+1)/rows-90;int at_=(k+r%2*FOLD/2)%FOLD;int d0=ridge_(at_);int d1=ridge_(at_+1);int tone=shade_by(rgb,86+r*14/rows+dice((k+r%2*FOLD/2)/FOLD,r+31)*14/1023);
+            quad(s,0,METAL,tone,b.at_(i,o+d0,y),b.at_(i+1,n+d1,y),b.at_(i+1,n+d1,z),b.at_(i,o+d0,z),0,0,9,9);quad(s,0,METAL,shade_by(tone,70),b.at_(i,o,z),b.at_(i+1,n,z),b.at_(i+1,n+d1,z),b.at_(i,o+d0,z),0,0,9,9);}
+        // Where it peels away its back shows, and the frame that holds it.
+        if(peel>0&&o>out_+400){quad(s,0,PAINT,0x57483B,b.at_(i,o-150,y0),b.at_(i+1,n-150,y0),b.at_(i+1,n-150,y1),b.at_(i,o-150,y1),0,0,9,9);if(k%FOLD==0){for(int r=0;r<=rows;r+=2){int y=y0+(y1-y0)*r/rows;tube(s,PAINT,0xE4E8EA,b.at_(i,out_-600,y),b.at_(i,o-150,y),90,90,6,false);}}}}}
+int ridge_(int at_){if(at_==FOLD/2){return 750;}return 0;}
+int peeled_(int k,int long_,int peel){int near=m_min(k,long_-k);if(peel==0||near>=36){return 0;}return peel*(36-near)*(36-near)/(36*36);}
+// Upright blades of metal, a pair to each piece and deeper by turns, standing in front of glass and floors; a band of metal along the top and the foot.
+export void finned_front(Bowl b,Soup s,int from,int to,int out_,int in_,int y0,int y1,int rgb){int long_=pieces_(from,to);int floors=m_max((y1-y0)/4600,1);
+    for(int k=0;k<long_;k+=1){int i=from+k;b.strip(s,CONCRETE,0xA9A8A3,i,in_,y1,out_+1300,y1);b.strip(s,PAINT,0xD8D2C8,i,in_,y0,out_+1300,y0);
+        for(int f=0;f<floors;f+=1){int y=y0+(y1-y0)*f/floors;int z=y0+(y1-y0)*(f+1)/floors;b.strip(s,PANE,0xFFFFFF,i,out_,y+700,out_,z);b.strip(s,PAINT,0xCFC9BE,i,out_,y,out_,y+700);}
+        // How far each stands out swells and falls along the front, a slow wave, so that it reads as cloth from far off.
+        for(int q=0;q<2;q+=1){int deep=700+400*m_sin(((k*2+q)*4096/96)&4095)/16384;int tone=shade_by(rgb,84+dice(k*2+q,37)*34/1023);P3 a=p_mix(b.at_(i,out_+150,0),b.at_(i+1,out_+150,0),q,2);P3 c=p_mix(b.at_(i,out_+150+deep,0),b.at_(i+1,out_+150+deep,0),q*10+3,20);
+            quad(s,0,METAL,tone,p_add(a,0,y0+300,0),p_add(c,0,y0+300,0),p_add(c,0,y1-300,0),p_add(a,0,y1-300,0),0,0,9,9);}
+        b.strip(s,METAL,rgb,i,out_+1300,y1-600,out_+1300,y1);b.strip(s,METAL,rgb,i,out_+1300,y0,out_+1300,y0+450);}}
+// Walls of cast stone, each panel turned a little from its neighbour, some smooth and some of bare pebble; every so often a way in, glazed, under a canopy. Glass runs above it, set back, as far as over.
+export void cast_base(Bowl b,Soup s,int from,int to,int out_,int in_,int top,int over,int rgb){int long_=pieces_(from,to);
+    for(int k=0;k<long_;k+=1){int i=from+k;b.strip(s,CONCRETE,shade_by(rgb,112),i,in_,top,out_+500,top);b.strip(s,PANE,0xFFFFFF,i,out_-1800,top,out_-1800,over);bool open_=k%DOORS>=(DOORS-DOOR)/2&&k%DOORS<(DOORS+DOOR)/2;int up=0;
+        if(open_){up=top*55/100;b.strip(s,PANE,0xFFFFFF,i,out_-1500,0,out_-1500,up);b.strip(s,CONCRETE,rgb,i,out_-1500,up,out_,up);b.strip(s,PAINT,0x4A3A2E,i,out_,up-350,out_+3200,up-350);b.strip(s,PAINT,0x4A3A2E,i,out_,up,out_+3200,up);b.strip(s,METAL,0x9A6B43,i,out_+3200,up-350,out_+3200,up);b.strip(s,GLOWING,0xFFF1DC,i,out_-1000,up-20,out_-700,up-20);}
+        int tone=shade_by(rgb,88+dice(k/2,43)*26/1023);int o=(k&1)*500;quad(s,0,CONCRETE,tone,b.at_(i,out_+o,up),b.at_(i+1,out_+500-o,up),b.at_(i+1,out_+500-o,top),b.at_(i,out_+o,top),0,0,9,9);}}
+// A wall of brick with a row of round arches in it, a shadowed walk behind, a stone string along the springing and a parapet.
+export void arcade(Bowl b,Soup s,int from,int to,int out_,int in_,int top,int rgb){int long_=pieces_(from,to);int spring=top*48/100;
+    for(int k=0;k<long_;k+=1){int i=from+k;b.strip(s,CONCRETE,0xB9B2A4,i,in_,top,out_+350,top);b.strip(s,CONCRETE,shade_by(rgb,70),i,out_-3600,0,out_-3600,top);b.strip(s,CONCRETE,0xCFC2A8,i,out_+350,top-500,out_+350,top);b.strip(s,CONCRETE,0xCFC2A8,i,out_,top-500,out_+350,top-500);
+        P3 e=p_sub(b.at_(i+1,out_,0),b.at_(i,out_,0));int wide=m_max(m_len(e),1);int half=wide*(ARCH-1)/2;int bay=k%ARCH;bool last=k/ARCH*ARCH+ARCH>long_;
+        // The pier is the bay's first piece, and the arch springs over the others, four short straight pieces to each.
+        if(bay==0||last){b.strip(s,BRICK,rgb,i,out_,0,out_,top-500);b.strip(s,CONCRETE,0xCFC2A8,i,out_+90,spring-160,out_+90,spring+160);if(!last){for(int q=0;q<2;q+=1){quad(s,0,BRICK,rgb,b.at_(i+q,out_-900,0),b.at_(i+q,out_,0),b.at_(i+q,out_,spring),b.at_(i+q,out_-900,spring),0,0,9,9);}}continue;}
+        for(int q=0;q<4;q+=1){int x0=(bay-1)*wide+wide*q/4-half;int x1=(bay-1)*wide+wide*(q+1)/4-half;int h0=spring+m_isqrt(m_max(half*half-x0*x0,0));int h1=spring+m_isqrt(m_max(half*half-x1*x1,0));P3 a=p_mix(b.at_(i,out_,0),b.at_(i+1,out_,0),q,4);P3 c=p_mix(b.at_(i,out_,0),b.at_(i+1,out_,0),q+1,4);P3 a1=p_mix(b.at_(i,out_-900,0),b.at_(i+1,out_-900,0),q,4);P3 c1=p_mix(b.at_(i,out_-900,0),b.at_(i+1,out_-900,0),q+1,4);
+            quad(s,0,BRICK,rgb,p_add(a,0,h0,0),p_add(c,0,h1,0),p_add(c,0,top-500,0),p_add(a,0,top-500,0),0,0,9,9);quad(s,0,BRICK,rgb,p_add(a,0,h0,0),p_add(c,0,h1,0),p_add(c1,0,h1,0),p_add(a1,0,h0,0),0,0,9,9);}}}

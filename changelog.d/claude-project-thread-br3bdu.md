@@ -19,3 +19,5 @@
   Both sides have the builds of measured women footballers and wear a guernsey and shorts cut to the body. The umpires' whistles in
   any stretch of a match can be made from the physics of the breath, the air and the pea, as heard from anywhere in the ground.
   Twenty-four different people make up the crowds, and they wear outfits from the modern fashion library.
+  Perth Stadium, Adelaide Oval and Sydney Football Stadium have outsides of their own, and three grounds that were mirror images are the right way round.
+  In a match nobody is drawn in a position a body can't reach, and two players who are not in a contest never go through each other.

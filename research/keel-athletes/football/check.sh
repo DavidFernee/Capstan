@@ -7,6 +7,7 @@ cd "$(dirname "$0")/../../.."; N=research/keel-athletes/football; mkdir -p "$N/b
 . "$N/sources.sh"
 make_() { out=$1; shift; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 make_ checks $MOVES "$N/programs/checks.cap"
+make_ drill $DRILL "$N/programs/drill.cap"
 make_ strip $MOVES "$N/programs/strip.cap"
 make_ bouts $BOUTS "$N/programs/bouts.cap"
 make_ pair $BOUTS "$N/programs/pair.cap"
@@ -23,3 +24,4 @@ for t in $TAKES; do
     i=$((i + 1))
 done
 "$N/build/checks"
+( cd "$N/takes"; ../build/drill 99 )

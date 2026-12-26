@@ -11,14 +11,14 @@ const int BUMP_AT=700;                                                          
 void meets_it_(Stance p,int k){p.n[5]=p.n[5]-5*k/1000;p.n[8]=p.n[8]-10*k/1000;p.n[4]=p.n[4]+4*k/1000;p.n[7]=p.n[7]+8*k/1000;}
 // Knocked off her line: the arm away from the knock goes out for balance.
 void throws_out_(Stance p,int k){if(k<=0){return;}Stance q=stance_between(p,p,0,1);armed_(q,RIGHT_SIDE,30,30,84,0,120);for(int i=12+27;i<12+27+12;i+=1){p.n[i]=p.n[i]+(q.n[i]-p.n[i])*k/1000;}}
-Stance leaning_(Stance p,int lean){trunk(p,0,14,lean/2,-10,16,lean,-30,2);armed_(p,RIGHT_SIDE,16,96,8,60,900);return p;}
+Stance leans_out_(Stance p,int lean){trunk(p,0,14,lean/2,-10,16,lean,-30,2);armed_(p,RIGHT_SIDE,16,96,8,60,900);return p;}
 export Bout bumped(Physique a,Physique b){Legs_ la=legs_of_(a,true,RUNS);Legs_ lb=legs_of_(b,false,RUNS);int gap=(a.shoulder*a.tall+b.shoulder*b.tall)/2000+30;P3 at_a=p3(0,la.high(STARTS_),0);P3 at_b=p3((gap+IN_*BUMP_AT/2000)*PER_MM,lb.high(0),-40*PER_MM);
     Bout t=new_bout(a,la.at_(STARTS_,0),at_a,b,lb.at_(0,0),at_b);t.a.hips_going=p3(0,0,RUNS);t.b.hips_going=p3(0,0,RUNS);set_off_(t.a,RUNS,0);set_off_(t.b,RUNS,0);
     for(int ms=0;ms<2600;ms+=10){if(ms%SHOT_==0){t.a.shoot();t.b.shoot();}int since=0;if(ms>0){since=10;}Doll x=t.a;Doll y=t.b;bool met=t.met_at>=0;int on=ms-t.met_at;
         if(!met){int ready=part_of_(ms,BUMP_AT-300,260);if(ms>BUMP_AT-440){x.looks_at(y.middle(D_SHOULDERS));}y.looks_at(x.middle(D_RIBS));Stance p=la.at_(ms+STARTS_,0);meets_it_(p,ready);x.tries(p,since);x.hips_want=p3(0,la.high(ms+STARTS_)-ready*30*PER_MM/1000,RUNS*ms/1000*PER_MM);
             // She gathers speed sideways all the way in.
-            int in_=IN_*ms/BUMP_AT*ms/2000;int k=m_clamp((ms-BUMP_AT+300)*1000/260,0,1000);y.tries(leaning_(lb.at_(ms,0),-13*k/1000),since);y.hips_want=p3(at_b.x-in_*PER_MM,lb.high(ms)-k*50*PER_MM/1000,at_b.z+RUNS*ms/1000*PER_MM);y.hips_going=p3(-IN_*ms/BUMP_AT,0,RUNS);}
-        else{int back=m_clamp(1000-(on-150)*3,0,1000);Stance p=la.at_(ms+STARTS_,0);meets_it_(p,1000-part_of_(on,120,200));throws_out_(p,part_of_(on,60,160)-part_of_(on,700,500));x.tries(p,since);if(on>500){x.gazes=on>1500;y.gazes=on>1300;}y.tries(leaning_(lb.at_(ms,0),-13*back/1000),since);x.plants=true;y.plants=true;x.push_=420;y.push_=480;x.upright=220;y.upright=220;x.stand=la.high(ms+STARTS_)/PER_MM;y.stand=lb.high(ms)/PER_MM-back*50/1000;
+            int in_=IN_*ms/BUMP_AT*ms/2000;int k=m_clamp((ms-BUMP_AT+300)*1000/260,0,1000);y.tries(leans_out_(lb.at_(ms,0),-13*k/1000),since);y.hips_want=p3(at_b.x-in_*PER_MM,lb.high(ms)-k*50*PER_MM/1000,at_b.z+RUNS*ms/1000*PER_MM);y.hips_going=p3(-IN_*ms/BUMP_AT,0,RUNS);}
+        else{int back=m_clamp(1000-(on-150)*3,0,1000);Stance p=la.at_(ms+STARTS_,0);meets_it_(p,1000-part_of_(on,120,200));throws_out_(p,part_of_(on,60,160)-part_of_(on,700,500));x.tries(p,since);if(on>500){x.gazes=on>1500;y.gazes=on>1300;}y.tries(leans_out_(lb.at_(ms,0),-13*back/1000),since);x.plants=true;y.plants=true;x.push_=420;y.push_=480;x.upright=220;y.upright=220;x.stand=la.high(ms+STARTS_)/PER_MM;y.stand=lb.high(ms)/PER_MM-back*50/1000;
             // Both keep running, and get their feet back under themselves: a leg reaches for the ground however her hips are tipped (plants).
             x.steadies(800);y.steadies(500);x.drive.z=RUNS-600;y.drive.z=RUNS-600;}
         P3 was=x.going_();for(int i=0;i<HZ_/100;i+=1){t.tick_();if(t.met_at<0&&t.touching()){t.met_at=ms;x.carried=false;y.carried=false;}}

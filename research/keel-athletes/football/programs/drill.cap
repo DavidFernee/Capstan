@@ -1,0 +1,16 @@
+// Every contest run over by itself, as at training, and looked at for what no body can do (../../lib/possible.cap): each joint, how fast it goes, the ground, a foot that slides, and one limb inside another. In a match one contest hides
+// behind another, and most of it is out of the picture.
+//   drill WHICH       a contest in the order of match/squad.cap's takes, or 99 for a line on each; to be started from football/takes
+// How deep one of the two may be in the other is measured on their skin by match/contact_checks.cap, not here.
+const int LEFT_=32;                                                             // faults of these two kinds not mended yet, in all the contests together (158 before the first drill): to come down, never to go up
+const int RUNS_=8100;                                                           // mm a second, the fastest either could run
+struct Drilled_ { int joints;int quick;int ground;int slides;int inside; }
+int drill_(string name,Pair q,bool says){Watch w=watching();int one=w.player("first",q.first,RUNS_);int other=w.player("second",q.second,RUNS_);
+    for(int ms=0;ms<=q.lasts();ms+=q.step){for(int k=0;k<2;k+=1){Played g=q.a;Physique b=q.first;int who=one;if(k==1){g=q.b;b=q.second;who=other;}Rig r=boned(b,g.at(b,ms));P3 h=g.hip_at(ms);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);w.sees(who,ms,r);}w.together(ms);}
+    Drilled_ d=new Drilled_{joints:0,quick:0,ground:0,slides:0,inside:0};
+    for(int k=0;k<w.faults.len();k+=1){Fault f=w.faults[k];if(f.kind==Wrong.PastItsRange){d.joints+=1;}else if(f.kind==Wrong.InsideThemselves){d.inside+=1;}else if(f.kind==Wrong.FootSlides){d.slides+=1;}else if(f.kind==Wrong.UnderTheGround||f.kind==Wrong.HangsInTheAir){d.ground+=1;}else if(f.kind!=Wrong.InsideSomebody){d.quick+=1;}}
+    println($"{name}, met at {q.met_at} ms, over at {q.lasts()}: past a joint's range {d.joints}, a limb in her own body {d.inside}, too fast {d.quick}, in the air or the ground {d.ground}, feet that slide {d.slides}");
+    if(says){println(w.says(40));}return d.joints+d.inside;}
+int main(){List<Tainted> l=args(1,2,8);if(l.len()!=1){return 2;}int which=99;if(let v=validate_int(l[0])){which=v;}int bad=0;
+    if(let here=host_start_directory("read")){for(int t=0;t<takes().len();t+=1){if(which!=99&&which!=t){continue;}if(let name=validate_path(takes()[t]+".csv")){if(let text=dir_read(here,name,4000000)){if(let q=pair_read(text)){bad+=drill_(takes()[t],q,which!=99);}else{return 4;}}else{return 4;}}}}
+    println($"{bad} joints past where they stop or limbs in the same body, {LEFT_} or fewer when all are looked at");if(bad>LEFT_){return 1;}return 0;}

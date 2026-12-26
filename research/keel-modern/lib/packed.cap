@@ -16,6 +16,9 @@ Bit_ coloured_(Paints p,Carved f,bool team){
     Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Look_ k=c.k;int n=f.pos.len()/3;List<int> part=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int q=0;q<3;q+=1){part[f.tri[t*3+q]]=f.of_[t];}}List<int> ink=new List<int>();List<int> kind=new List<int>();List<int> limb=new List<int>();
     for(int i=0;i<n;i+=1){Stock_ s=f.parts[part[i]];int side=0;if(f.pos[i*3]<0){side=1;}int at_=0;if(s.extra<1900||s.extra>=2400){int w=piece_at(p.kits[s.which],s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2]);if(w==1){at_=1+side;}if(w==2){at_=3+side;}if(w==3&&m_abs(f.pos[i*3])>330*PER_MM){at_=1+side;}}limb.push(at_);k.sheen=0;k.through=0;k.bump=0;seen_as(p,k,s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],110,true);
         if(team){int q=2;if(k.r>1200){q=1;}kind.push(q);ink.push(0);}else{kind.push(0);ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));}}
+    // Pieces sewn together have corners of their own on either side of the seam. Here those in one place are made alike, so that they become one and no seam opens when an arm goes up.
+    Table_ here=pairs_(n);for(int i=0;i<n;i+=1){int a=(f.pos[i*3]+131072)*262144+f.pos[i*3+1]+131072;int b=f.pos[i*3+2]+131072;int first=here.find(a,b);if(first<0){here.put(a,b,i);continue;}
+        if(f.nor[i*3]*f.nor[first*3]+f.nor[i*3+1]*f.nor[first*3+1]+f.nor[i*3+2]*f.nor[first*3+2]<=0){continue;}limb[i]=limb[first];kind[i]=kind[first];for(int q=0;q<3;q+=1){f.nor[i*3+q]=f.nor[first*3+q];}}
     return new Bit_{f:f,ink:ink,kind:kind,limb:limb};}
 Bit_ gathered_(Bit_ w,int cell){Carved f=w.f;int n=w.kind.len();List<int> to=new List<int>(n,-1);Table_ seen=pairs_(n+16);List<int> sum=new List<int>();List<int> kind=new List<int>();List<int> limb=new List<int>();
     List<bool> used=new List<bool>(n,false);for(int t=0;t<f.tri.len();t+=1){used[f.tri[t]]=true;}
@@ -33,9 +36,10 @@ P3 lying_closer_(Physique b,Rig r,P3 q){int per=PER_MM*(b.tall*1000/1750)/1000;P
 // A loose sleeve hangs well clear of the arm, where the skin's own rule would take it for the trunk and leave it behind when the arm goes up: it is judged by the place beneath it, near the arm.
 P3 within_sleeve_(Rig r,P3 q,int limb){if(limb!=1&&limb!=2){return q;}At_ u=r.upper[limb-1];P3 l=u.back(q);int on=gently_(-l.y,40*PER_MM,170*PER_MM);if(l.y< -r.arm){u=r.fore[limb-1];l=u.back(q);}int far=whole_root_(l.x*l.x+l.z*l.z);int most=44*PER_MM;if(far<=most||on==0){return q;}most=far-(far-most)*on/1024;return u.put(l.x*most/far,l.y,l.z*most/far);}
 // What each corner follows, evened out with its neighbours, or where a sleeve meets a body one thread would follow the arm and the next the chest.
-void evened_out_(List<int> tri,List<int> bone,List<int> share,int n,int passes){
+// `beneath`: those under an arm, which are evened out further, as cloth there is drawn up in one long slope.
+void evened_out_(List<int> tri,List<int> bone,List<int> share,int n,List<bool> beneath){
     List<int> a=new List<int>(n*BORNE_BONES,0);for(int i=0;i<n;i+=1){for(int e=0;e<4;e+=1){int k=i*BORNE_BONES+bone[i*4+e];a[k]=a[k]+share[i*4+e]*256;}}
-    for(int pass=0;pass<passes;pass+=1){List<int> s=new List<int>(n*BORNE_BONES,0);List<int> many=new List<int>(n,0);for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];many[i]=many[i]+1;for(int k=0;k<BORNE_BONES;k+=1){int v=a[j*BORNE_BONES+k];if(v>0){s[i*BORNE_BONES+k]=s[i*BORNE_BONES+k]+v;}}}
+    for(int pass=0;pass<34;pass+=1){List<int> s=new List<int>(n*BORNE_BONES,0);List<int> many=new List<int>(n,0);for(int t=0;t<tri.len();t+=1){int i=tri[t];if(pass>=4&&!beneath[i]){continue;}int j=tri[t-t%3+(t+1)%3];many[i]=many[i]+1;for(int k=0;k<BORNE_BONES;k+=1){int v=a[j*BORNE_BONES+k];if(v>0){s[i*BORNE_BONES+k]=s[i*BORNE_BONES+k]+v;}}}
         for(int i=0;i<n;i+=1){if(many[i]==0){continue;}for(int k=0;k<BORNE_BONES;k+=1){int o=i*BORNE_BONES+k;if(a[o]>0||s[o]>0){a[o]=(a[o]+s[o]/many[i])/2;}}}}
     for(int i=0;i<n;i+=1){int sum=0;for(int e=0;e<4;e+=1){int most=0;int who=0;for(int k=0;k<BORNE_BONES;k+=1){if(a[i*BORNE_BONES+k]>most){most=a[i*BORNE_BONES+k];who=k;}}a[i*BORNE_BONES+who]=0;bone[i*4+e]=who;share[i*4+e]=most;sum+=most;}int rest=1024;for(int e=1;e<4;e+=1){int w=share[i*4+e]*1024/m_max(sum,1);share[i*4+e]=w;rest-=w;}share[i*4]=rest;}}
 // Everything over the skin, for a body in its rest pose. a: from athlete() or anyone(), not yet entered; its own clothes are left out.
@@ -54,7 +58,7 @@ export Folded_ folded(Athlete a,Outfit o,Paints p,int most){
             for(int c=0;c<3;c+=1){out.pos.push(g.f.pos[v*3+c]);out.nor.push(g.f.nor[v*3+c]);}out.ink.push(g.ink[v]);out.kind.push(g.kind[v]);
         // Collars and scarves lie on the shoulders and stay there when the head turns.
             for(int e=0;e<4;e+=1){int k=bone[v*4+e];if(k>2&&k<FIRST_SIDE&&what[i]!=5){bone[v*4+e]=2;}}}
-        if(what[i]!=5){evened_out_(g.f.tri,bone,share,g.kind.len(),4);}for(int e=0;e<bone.len();e+=1){out.bone.push(bone[e]);out.share.push(share[e]);}
+        if(what[i]!=5){List<bool> beneath=new List<bool>();for(int v=0;v<g.kind.len();v+=1){P3 at_=p3(g.f.pos[v*3],g.f.pos[v*3+1],g.f.pos[v*3+2]);bool near=false;for(int e=0;e<2;e+=1){P3 u=r.upper[e].o;if(far_apart(at_,p3(u.x,u.y-240*PER_MM,u.z))<190*PER_MM){near=true;}}beneath.push(near);}evened_out_(g.f.tri,bone,share,g.kind.len(),beneath);}for(int e=0;e<bone.len();e+=1){out.bone.push(bone[e]);out.share.push(share[e]);}
         for(int t=0;t<g.f.tri.len();t+=1){out.tri.push(base+g.f.tri[t]);}}
     return out;}
 // ---- sent ----
