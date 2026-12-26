@@ -1,0 +1,44 @@
+// Keel athletes: cloth on somebody who moves. The rules of lib/cloth_rules for a person who is made once and carried by their bones (lib/borne), where there is no time to
+// hang the cloth again: it goes with the skin under it, and is then put right where the pose has brought something else against it.
+//
+//   1. A hand, a finger or a forearm presses a shirt in, and is never under it.
+//   2. A shirt lies over a raised thigh.
+//   3. What was over something in the rest pose stays over it: a shirt over shorts, a hem and a cuff over the skin at their edge.
+//
+// `moving_person` finds what there is to keep, once, and `at_rig` keeps to it, so nobody has to ask. w.clothes.off=true leaves it out, to see the difference.
+const int CLOTH_NEAR=30*PER_MM;const int CLOTH_LEAST=22;const int CLOTH_MOST=64;            // what is this near is bound; and it is kept between these off what is under it, or as far as it was, 1/32 mm
+const int CLOTH_FORE=7;const int CLOTH_PALM=5;
+export struct ClothBound { int piece;int under;List<int> n; }                                          // n: a corner of piece, one of what is under it, and how far apart they stay; the first two are places in pos
+export struct ClothMoving { bool off;int per;List<int> garments;List<List<int>> round;List<List<int>> low;List<ClothBound> bound;List<int> fore;List<int> palm;List<int> thigh;int rod; }
+bool cloth_is_(Borne_ w,int matter){return w.f.parts.len()>0&&w.f.parts[0].matter==matter&&w.share.len()>0;}
+// 0 for the trunk and legs, 1 for an arm: which a corner goes with most.
+bool on_arm_(Borne_ w,int i){int arm=0;for(int e=0;e<4;e+=1){int b=w.bone[i*4+e];if(b>=FIRST_SIDE&&(b-FIRST_SIDE)%SIDE_BONES<=IN_FORE){arm+=w.share[i*4+e];}}return arm>400;}
+export ClothMoving cloth_moving(Physique b,Rig r,List<Borne_> l){int per=PER_MM*(b.tall*1000/1750)/1000;Clay q=body_clay(b,r);ClothMoving c=new ClothMoving{off:false,per:per,garments:new List<int>(),round:new List<List<int>>(),low:new List<List<int>>(),bound:new List<ClothBound>(),fore:cloth_round(q,r.fore[0],-r.forearm,-r.forearm/6,CLOTH_FORE,90*per),palm:cloth_round(q,r.hand[0],-95*per,10*per,CLOTH_PALM,70*per),thigh:cloth_girth(q,r.thigh[0].put(0,-60*per,0),r.shin[0].o,7,115*per),rod:10*per};
+    for(int i=0;i<l.len();i+=1){Borne_ w=l[i];if(!cloth_is_(w,OF_CLOTH)){continue;}List<int> round=new List<int>();List<int> low=new List<int>();for(int k=0;k<w.f.pos.len();k+=3){if(on_arm_(w,k/3)){continue;}round.push(k);if(c.garments.len()>0&&r.pelvis.back(p3(w.f.pos[k],w.f.pos[k+1],w.f.pos[k+2])).y<70*per){low.push(k);}}
+        for(int j=0;j<l.len();j+=1){bool under=cloth_is_(l[j],OF_SKIN);if(cloth_is_(l[j],OF_CLOTH)&&j!=i){for(int g=0;g<c.garments.len();g+=1){if(c.garments[g]==j){under=true;}}}if(under){ClothBound d=cloth_bound_(i,j,w,l[j]);if(d.n.len()>0){c.bound.push(d);}}}
+        c.garments.push(i);c.round.push(round);c.low.push(low);}
+    return c;}
+ClothBound cloth_bound_(int piece,int under,Borne_ a,Borne_ b){ClothBound d=new ClothBound{piece:piece,under:under,n:new List<int>()};List<int> p=a.f.pos;List<int> q=b.f.pos;List<int> nor=b.f.nor;int n=q.len()/3;int size=4096;while(size<n*2){size=size*2;}int mask=size-1;List<int> head=new List<int>(size,-1);List<int> after=new List<int>(n,-1);int far=1<<24;int cell=CLOTH_NEAR;
+    for(int i=0;i<n;i+=1){int s=cloth_slot_((q[i*3]+far)/cell,(q[i*3+1]+far)/cell,(q[i*3+2]+far)/cell)&mask;after[i]=head[s];head[s]=i;}
+    for(int o=0;o<p.len();o+=3){int cx=(p[o]+far-cell/2)/cell;int cy=(p[o+1]+far-cell/2)/cell;int cz=(p[o+2]+far-cell/2)/cell;int least=cell*cell/4;int best=-1;
+        for(int k=0;k<8;k+=1){int j=head[cloth_slot_(cx+(k&1),cy+((k>>1)&1),cz+(k>>2))&mask];while(j>=0){int dx=p[o]-q[j*3];int dy=p[o+1]-q[j*3+1];int dz=p[o+2]-q[j*3+2];int ll=dx*dx+dy*dy+dz*dz;if(ll<least&&a.f.nor[o]*nor[j*3]+a.f.nor[o+1]*nor[j*3+1]+a.f.nor[o+2]*nor[j*3+2]>0){least=ll;best=j;}j=after[j];}}
+        if(best<0){continue;}int e=best*3;int h=((p[o]-q[e])*nor[e]+(p[o+1]-q[e+1])*nor[e+1]+(p[o+2]-q[e+2])*nor[e+2])>>14;if(h< -CLOTH_NEAR/4){continue;}d.n.push(o);d.n.push(e);d.n.push(m_clamp(h,CLOTH_LEAST,CLOTH_MOST));}
+    return d;}
+// The way in from a part to the trunk, square to its length, in its own frame: x and z, 1/2^20.
+P3 cloth_inward_(At_ a,int mid,Rig r){P3 o=a.put(0,mid,0);P3 h=r.waist.back(o);P3 to=r.waist.put(0,h.y,0);P3 v=less(a.back(to),p3(0,mid,0));return one_long(p3(v.x,0,v.z));}
+// What has been carried into rig r, put right. o: what somebody is made of, in the order of `l` that this was made from.
+export void cloth_put_right(ClothMoving c,List<Carved> o,Rig r){if(c.off){return;}int per=c.per;
+    List<ClothPart> parts=new List<ClothPart>();List<P3> way=new List<P3>();List<ClothLimb> thighs=new List<ClothLimb>();
+    for(int s=0;s<2;s+=1){List<int> fore=c.fore;List<int> palm=c.palm;if(s==1){fore=cloth_mirrored_(fore);palm=cloth_mirrored_(palm);}parts.push(cloth_part(r.fore[s],fore,0,-r.forearm,-r.forearm/6,CLOTH_FORE));way.push(cloth_inward_(r.fore[s],-r.forearm*7/12,r));parts.push(cloth_part(r.hand[s],palm,0,-95*per,10*per,CLOTH_PALM));way.push(cloth_inward_(r.hand[s],-50*per,r));thighs.push(cloth_leg(r.thigh[s].put(0,-60*per,0),r.shin[s].o,c.thigh,r.pelvis));}
+    for(int g=0;g<c.garments.len();g+=1){int piece=c.garments[g];List<int> pos=o[piece].pos;P3 lo=o[piece].lo;P3 hi=o[piece].hi;
+        for(int k=0;k<4;k+=1){ClothPart m=parts[k];int len=-m.low;P3 a=m.at_.put(0,m.low/2,0);int out=len/2+m.most+CLOTH_THROUGH;if(k%2==1){out+=110*per;}if(a.x+out<lo.x||a.y+out<lo.y||a.z+out<lo.z||a.x-out>hi.x||a.y-out>hi.y||a.z-out>hi.z){continue;}P3 w=way[k];P3 v=p3(0,0,0);if(k%2==1){v=less(m.at_.put(w.x>>6,0,w.z>>6),m.at_.o);v=one_long(v);}
+            List<int> l=c.round[g];for(int i=0;i<l.len();i+=1){int e=l[i];int x=pos[e];int y=pos[e+1];int z=pos[e+2];int dx=x-a.x;int dy=y-a.y;int dz=z-a.z;if(dx>out||dx< -out||dy>out||dy< -out||dz>out||dz< -out){continue;}bool any=m.press(x,y,z,w.x,w.z,PER_MM);if(any){x=m.x;y=m.y;z=m.z;}
+                if(k%2==1){for(int f=0;f<15;f+=1){int q=(k/2*15+f)*2;P3 p0=r.rods[q];P3 p1=r.rods[q+1];int by=cloth_rod_(x,y,z,p0,p1,v,c.rod+PER_MM);if(by>0){x+=(v.x*by)>>20;y+=(v.y*by)>>20;z+=(v.z*by)>>20;any=true;}}}
+                if(any){pos[e]=x;pos[e+1]=y;pos[e+2]=z;}}}
+        List<int> low=c.low[g];for(int s=0;s<2;s+=1){ClothLimb t=thighs[s];for(int i=0;i<low.len();i+=1){int e=low[i];if(t.keep(pos[e],pos[e+1],pos[e+2],6*per)){pos[e]=t.x;pos[e+1]=t.y;pos[e+2]=t.z;}}}
+        for(int k=0;k<c.bound.len();k+=1){ClothBound d=c.bound[k];if(d.piece!=piece){continue;}List<int> q=o[d.under].pos;List<int> nor=o[d.under].nor;List<int> n=d.n;for(int i=0;i<n.len();i+=3){int a=n[i];int e=n[i+1];int h=((pos[a]-q[e])*nor[e]+(pos[a+1]-q[e+1])*nor[e+1]+(pos[a+2]-q[e+2])*nor[e+2])>>14;int by=n[i+2]-h;if(by>0){pos[a]=pos[a]+((nor[e]*by)>>14);pos[a+1]=pos[a+1]+((nor[e+1]*by)>>14);pos[a+2]=pos[a+2]+((nor[e+2]*by)>>14);}}}
+        size_up(o[piece]);}}
+// How far along v a place has to go to be over a rod, lying on it like a tent; 0 if it is clear.
+int cloth_rod_(int x,int y,int z,P3 a,P3 b,P3 v,int thick){int ex=x-a.x;int ey=y-a.y;int ez=z-a.z;int far=thick*3+CLOTH_THROUGH;int gx=b.x-a.x;int gy=b.y-a.y;int gz=b.z-a.z;int ll=m_max(gx*gx+gy*gy+gz*gz,1);int t=m_clamp((ex*gx+ey*gy+ez*gz)*1024/ll,0,1024);int cx=ex-gx*t/1024;int cy=ey-gy*t/1024;int cz=ez-gz*t/1024;int off=cx*cx+cy*cy+cz*cz;if(off>far*far){return 0;}int high=(cx*v.x+cy*v.y+cz*v.z)>>20;if(high>=thick||high< -thick-CLOTH_THROUGH){return 0;}int wide=whole_root_(m_max(off-high*high,0));int l=wide*1024/thick;if(l>1448){return 0;}int need=thick*(1448-l)/1024;if(l<717){need=thick*whole_root_(1048576-l*l)/1024;}return m_max(need-high,0);}
+// Measured on the left; the right is the same the other way round.
+List<int> cloth_mirrored_(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=16){for(int k=0;k<16;k+=1){o.push(l[i+(28-k)%16]);}}return o;}

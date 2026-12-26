@@ -26,6 +26,7 @@ export struct ClothLimb { P3 a;P3 d;int long_;List<int> thick;int stout;P3 way;P
     // How much of the cloth is on each side of an arm, near it: above it counts up, below it down; 0 when none of it is near. l: points, three numbers each, `unit` to 1/32 mm; from: the first that counts.
     int vote(List<int> l,int unit,int from){if(self.leg||self.side==0){return 0;}int sum=0;for(int i=from*3;i<l.len();i+=3){P3 e=less(p3(l[i]/unit,l[i+1]/unit,l[i+2]/unit),self.a);int t=cloth_along_(e,self.d);if(t<0||t>self.long_){continue;}int r=self.thick[0]*2;P3 c=along_by(e,self.d,-t);int high=cloth_along_(c,self.way);if(high>r*2||high< -r*2){continue;}P3 q=along_by(c,self.way,-high);if(q.x*q.x+q.y*q.y+q.z*q.z>r*r){continue;}sum+=high;}return sum;}
 }
+export const int CLOTH_THROUGH=40*32;                 // cloth found this far out on the far side of an arm is brought back through it
 int cloth_along_(P3 a,P3 d){return (a.x*d.x+a.y*d.y+a.z*d.z)>>20;}
 ClothLimb cloth_limb_(P3 a,P3 b,List<int> thick,At_ hips,bool leg,bool end){
     P3 v=less(b,a);int long_=whole_root_(v.x*v.x+v.y*v.y+v.z*v.z);P3 d=one_long(v);P3 up=one_long(less(hips.put(0,WHOLE>>6,0),hips.o));P3 mid=less(p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2),hips.o);P3 o=along_by(mid,up,-cloth_along_(mid,up));bool any=o.x*o.x+o.y*o.y+o.z*o.z>32*32*400;if(any){o=one_long(o);}else{o=p3(0,0,0);}
@@ -51,9 +52,15 @@ export List<int> cloth_round(Clay q,At_ part,int low,int high,int n,int most){q.
     return l;}
 // A part measured so, in one moment. keep: as for a limb.
 export struct ClothPart { At_ at_;List<int> l;int from;int low;int high;int n;int most;int x;int y;int z;
+    // How far the skin is from the middle, at a height hy in its own frame, the way (hx,hz) lies.
+    int reach(int hx,int hy,int hz){int v=m_clamp((hy-self.low)*(self.n-1)*256/(self.high-self.low),0,(self.n-1)*256);int k=m_min(v>>8,self.n-2);v=v-k*256;int m=m_max(m_max(m_abs(hx),m_abs(hz)),1);int e=0;if(hx==m){e=hz*1024/m+1024;}else if(hz==m){e=3072-hx*1024/m;}else if(hx== -m){e=5120-hz*1024/m;}else{e=7168+hx*1024/m;}
+        int i=(e>>9)&15;int u=e&511;int j=(i+1)&15;int o=self.from+k*16;List<int> l=self.l;int p=l[o+i]+(l[o+j]-l[o+i])*u/512;o+=16;int q=l[o+i]+(l[o+j]-l[o+i])*u/512;return p+(q-p)*v/256;}
+    // An arm or a hand that comes against cloth from outside: the cloth goes in, the way (wx,wz) in its own frame, square to its length, and lies over it like a tent. 1/2^20.
+    bool press(int px,int py,int pz,int wx,int wz,int more){At_ a=self.at_;int ex=px-a.o.x;int ey=py-a.o.y;int ez=pz-a.o.z;int hy=(ex*a.y.x+ey*a.y.y+ez*a.y.z)>>20;if(hy<self.low||hy>self.high){return false;}int hx=(ex*a.x.x+ey*a.x.y+ez*a.x.z)>>20;int hz=(ex*a.z.x+ey*a.z.y+ez*a.z.z)>>20;int out=(self.most+more)*5/2;if(hx*hx+hz*hz>out*out){return false;}
+        int high=(hx*wx+hz*wz)>>20;int side=(hz*wx-hx*wz)>>20;int up=self.reach(wx,hy,wz)+more;if(high>=up*3/2||high< -up-CLOTH_THROUGH){return false;}int s=1;if(side<0){s=-1;}int wide=m_max(self.reach(-wz*s,hy,wx*s)+more,1);int l=m_abs(side)*1024/wide;if(l>1638){return false;}
+        int need=up*(1448-l)/1024;if(l<717){need=up*whole_root_(1048576-l*l)/1024;}if(high>=need){return false;}int by=need-high;hx=(wx*by)>>20;hz=(wz*by)>>20;self.x=px+((a.x.x*hx+a.z.x*hz)>>20);self.y=py+((a.x.y*hx+a.z.y*hz)>>20);self.z=pz+((a.x.z*hx+a.z.z*hz)>>20);return true;}
     bool keep(int px,int py,int pz,int more){At_ a=self.at_;int ex=px-a.o.x;int ey=py-a.o.y;int ez=pz-a.o.z;int hy=(ex*a.y.x+ey*a.y.y+ez*a.y.z)>>20;if(hy<self.low||hy>self.high){return false;}int hx=(ex*a.x.x+ey*a.x.y+ez*a.x.z)>>20;int hz=(ex*a.z.x+ey*a.z.y+ez*a.z.z)>>20;int ff=hx*hx+hz*hz;int out=self.most+more;if(ff>out*out||ff<256){return false;}
-        int v=(hy-self.low)*(self.n-1)*256/(self.high-self.low);int k=m_min(v>>8,self.n-2);v=v-k*256;int m=m_max(m_abs(hx),m_abs(hz));int e=0;if(hx==m){e=hz*1024/m+1024;}else if(hz==m){e=3072-hx*1024/m;}else if(hx== -m){e=5120-hz*1024/m;}else{e=7168+hx*1024/m;}
-        int i=(e>>9)&15;int u=e&511;int j=(i+1)&15;int o=self.from+k*16;List<int> l=self.l;int p=l[o+i]+(l[o+j]-l[o+i])*u/512;o+=16;int q=l[o+i]+(l[o+j]-l[o+i])*u/512;int want=p+(q-p)*v/256+more;if(ff>=want*want){return false;}
+        int want=self.reach(hx,hy,hz)+more;if(ff>=want*want){return false;}
         int far=whole_root_(ff);int by=want-far;hx=hx*by/far;hz=hz*by/far;self.x=px+((a.x.x*hx+a.z.x*hz)>>20);self.y=py+((a.x.y*hx+a.z.y*hz)>>20);self.z=pz+((a.x.z*hx+a.z.z*hz)>>20);return true;}
 }
 // l: what cloth_round gave, from `from` on in the list.
