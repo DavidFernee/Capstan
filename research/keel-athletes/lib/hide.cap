@@ -105,7 +105,7 @@ export int noise_at_(OwnSkin h,P3 q,int which,int cell){int o=3000000+(h.seed*79
 // What each corner carries: 0 how much blood shows, 1 how much browner than the rest (below nothing), or, above it, how far round to the palm,
 // 2 how dark. A head has been painted already, and this is laid over that.
 export void own_colours(Cast m,OwnSkin h,Physique b,Rig r,int flush,bool head){
-    Carved f=m.f;int per=PER_MM*(b.tall*1000/1750)/1000;List<int> vein=new List<int>();if(!head){vein=over_veins_(h,m,per);}int deep=m_min(h.melanin,900);
+    Carved f=m.f;int per=PER_MM*(b.tall*1000/1750)/1000;List<int> vein=new List<int>();if(!head){vein=over_veins_(h,m,per);}int deep=m_min(h.melanin,900);List<P3> on=new List<P3>();for(int i=0;i<2;i+=1){on.push(wrist_way_(r,i));}
     for(int v=0;v<m.near.len();v+=1){int o=v*3;int tag=m.near[v];P3 p=p3(f.pos[o],f.pos[o+1],f.pos[o+2]);int bone=bone_under(tag);P3 q=h.now[bone].back(p);
         int big=field_(h,bone,p,1,1100);int small=field_(h,bone,p,2,260);int red=(big*60+field_(h,bone,p,3,420)*80)/512*h.mottle/1000+small*46/512;int brown=(big*26+field_(h,bone,p,4,560)*18)/512*h.mottle/1000;int dark=0;int palm=0;
         if(!head&&h.teat.len()>0){for(int k=0;k<h.teat.len();k+=1){int far=far_apart(p,h.teat[k])-(soft3(p.x+90000,p.y+90000,p.z+90000,150)-512)*2*per/512;int e=m_clamp((12*per-far)*1000/(4*per),0,1000);if(e>0){brown+=e*(110+m_min(deep,500)/4)/1000;red+=e*170/1000;}}}
@@ -116,7 +116,7 @@ export void own_colours(Cast m,OwnSkin h,Physique b,Rig r,int flush,bool head){
         int rub=0;if(tag>=30&&tag<46){P3 e=h.now[H_FORE+side_].back(p);rub=m_max(1000-far_apart(e,p3(0,-4*per,-34*per))*1000/(46*per),0);}if(tag>=50&&tag<70){P3 e=h.now[H_SHIN+side_].back(p);rub=m_max(1000-far_apart(e,p3(0,0,44*per))*1000/(58*per),0);}
         if(tag>=46&&tag<50){
             // The palm, and the front of the fingers, which face a place just off the middle of it.
-            At_ d=h.now[bone];P3 c=d.put(-s*44*per,-84*per,0);P3 w=one_long(less(c,p));int face_=(f.nor[o]*(w.x>>6)+f.nor[o+1]*(w.y>>6)+f.nor[o+2]*(w.z>>6))>>14;palm=m_clamp((face_-1200)/8,0,1000);palm=palm*m_clamp((-q.y+4*per)*1000/(16*per),0,1000)/1000;red+=palm*110/1000;
+            At_ d=h.now[bone];P3 c=d.put(-s*44*per,-84*per,0);P3 w=one_long(less(c,p));int face_=(f.nor[o]*(w.x>>6)+f.nor[o+1]*(w.y>>6)+f.nor[o+2]*(w.z>>6))>>14;palm=m_clamp((face_-1200)/8,0,1000);palm=palm*m_clamp((dot_(less(p,r.hand[side_].o),on[side_])+4*per)*1000/(20*per),0,1000)/1000;red+=palm*110/1000;
             int k=0;while(k<r.joints.len()){if(r.joint_of[k]==side_){int far=far_apart(p,r.joints[k]);int wide=13*per;if(k%3!=0){wide=9*per;}rub=m_max(rub,(1000-far*1000/wide)*(1000-palm)/1000);}k+=1;}
             if(q.y< -110*per){red+=60;}if(tag>=48){red+=260;palm=700;}}
         red+=rub*h.ruddy/1000*(1100-deep)/1000*26/100;brown+=rub*deep/1000*150/1000;if(tag==60||tag==61){red+=40;}
