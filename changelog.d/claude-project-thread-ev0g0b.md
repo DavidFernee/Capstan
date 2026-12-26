@@ -17,6 +17,6 @@
   read from tables that the clothing library writes.
 - **Research prototype: every door, boot and bonnet of the road vehicles opens, and people use them.**
   Hinged and sliding doors, tailgates, boot lids, bonnets, utes' tails, truck cabs, bus and trailer
-  doors, on seventeen vehicles. Eight people of different builds get in and out, or lift the lid and shut it.
+  doors, on seventeen vehicles. Eight people of different builds get in and out, or lift the lid and shut it. 19 of the 153 checks on them still fail, by small brushes and fast hands; the README lists them.
 - **Fixed in a research prototype: rough things in the furniture pictures no longer shine white at a slant.** Far sand and plaster
   facing a low sun keep their colour. Polished things look as they did.

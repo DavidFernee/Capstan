@@ -676,7 +676,7 @@ People use them, in and out:
 
 The people are those of [Keel's athletes](../keel-athletes/README.md), from head to foot, in their own clothes: `programs/kerbside_poses` writes the joints, `people/carried` poses one of them by the shared classes and writes the result down, and `programs/kerbside_photo` draws it. Nothing of them is copied here, so they improve as those classes do.
 
-`programs/kerbside_checks` holds all eight, at every door, to the same limits as the boardings above. @RESULT@
+`programs/kerbside_checks` holds all eight, at every door, to the same limits as the boardings above. **Not finished: 134 of its 153 checks pass and 19 fail.** Every bus door passes, both ways, and most car doors, boots and bonnets. What fails is small and each is named by the program: one brush of a boot, shin, thigh, head or hand for some of the eight (the wagon's and utes' front doors, the sedan's and small SUV's back doors, the van's tailgate, the truck cabs); a hand up to 66 mm short of what it holds, mostly the shortest person at a truck's door or the wagon's bonnet; a hand at up to 3.5 m/s where 2.5 is allowed; and at the tray ute their weight 546 mm past their feet where 450 is allowed. The limits were not loosened to hide it, so `check.sh` reports these failures. Nobody works the trailers' doors or the tipper's tail gate yet, and no pictures of the people at the doors are here yet.
 
 ### Uniforms
 
@@ -720,7 +720,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
 | Whole dressed people read from a table (`programs/attired_checks.cap`) | 7 pass |
 | Getting in: eight people, each at two sets of sizes, into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 903 pass |
-| Every car door, cab, bus door, boot and bonnet used by eight people (`programs/kerbside_checks.cap`) | @CHECKS@ |
+| Every car door, cab, bus door, boot and bonnet used by eight people (`programs/kerbside_checks.cap`) | 134 pass, **19 fail**: see *Every door of a car, and its boot* |
 | Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 83 pass |
 | Luna Park, Coop's Shot Tower and the Customs House: the same, a train run round the Scenic Railway, and 327 steps climbed (`programs/landmark_checks.cap`) | 18 pass |
 | Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 99 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
