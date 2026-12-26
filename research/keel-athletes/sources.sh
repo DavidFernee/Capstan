@@ -52,3 +52,4 @@ ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "measur
 DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
 CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
 K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body
+RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding

@@ -11,8 +11,8 @@ export Carved shoe_on(Physique b,Rig r,int i,Shoe w){
     int whole=c.stout;c.stout=1000;c.cut=true;c.k=6*per;c.bar(d.put(0,floor-396*per,-100*per),d.put(0,floor-396*per,fl),400*per,400*per,0);c.cut=false;c.stout=whole;
     P3 at_=d.o;Cast u=c.mould(44,0,p3(at_.x-9000,at_.y-9000,at_.z-9000),p3(at_.x+9000,at_.y+9000,at_.z+9000));List<int> g=new List<int>();for(int k=0;k<u.near.len();k+=1){P3 q=d.back(p3(u.f.pos[k*3],u.f.pos[k*3+1],u.f.pos[k*3+2]));int rim=(high+10)*per-m_clamp(q.z+44*per,0,50*per)*36/100+m_clamp(q.z-6*per,0,34*per)*5/10;g.push(q.y-rim);}
     Cast v=cut_along(u,g);v.f.parts[0]=stock_of(OF_PLAIN,w.upper,7,560);int trim=v.f.part(OF_PLAIN,w.trim,3);v.f.parts[trim].extra=560;
-    // marks along the side, laces drawn as cords
-    for(int t=0;t<v.f.of_.len();t+=1){int k=v.f.tri[t*3];P3 q=d.back(p3(v.f.pos[k*3],v.f.pos[k*3+1],v.f.pos[k*3+2]));int z=q.z/per;int y=q.y/per;int x=q.x/per;if(z< -50&&y> -30&&y<-18+(-z-40)){v.f.of_[t]=trim;}int up=(y+34)-(z-8)*7/10;int back2=(y+34)-(z+10)*7/10;if(y> -34&&y<14&&m_abs(x)>14&&((up>0&&up<7)||(back2>0&&back2<7)||(w.kind==1&&up< -11&&up> -18))){v.f.of_[t]=trim;}if(w.kind==1&&z>l*50/100&&y< -34){v.f.of_[t]=trim;}}
+    // one plain, level line just above the sole, all the way round: nobody's mark; laces drawn as cords
+    for(int t=0;t<v.f.of_.len();t+=1){int k=v.f.tri[t*3];P3 q=d.back(p3(v.f.pos[k*3],v.f.pos[k*3+1],v.f.pos[k*3+2]));int y=q.y/per;if(y> -31&&y< -26){v.f.of_[t]=trim;}}
     o.take(v.f,0,0,0);
     
     // the laces are laid on whatever is beneath
@@ -23,6 +23,13 @@ export Carved shoe_on(Physique b,Rig r,int i,Shoe w){
     q.stout=1000;q.cut=true;q.k=5*per;q.bar(d.put(0,floor+410*per,-120*per),d.put(0,floor+410*per,fl),404*per,404*per,0);int under=floor-th*per+8*per;q.bar(d.put(0,under-400*per,-120*per),d.put(0,under-400*per,fl),400*per,400*per,0);q.cut=false;
     Cast so=q.mould(72,0,p3(at_.x-9000,at_.y-9000,at_.z-9000),p3(at_.x+9000,at_.y+9000,at_.z+9000));so.f.parts[0]=stock_of(OF_RUBBER,w.sole,9,650);o.take(so.f,0,0,0);
     if(w.kind==0||w.kind==3){Clay st=clay();st.k=per;for(int k=0;k<4;k+=1){int zz=-46;if(k==1){zz=l*28/100;}if(k==2){zz=l*42/100;}if(k==3){zz=l*56/100;}for(int e=-1;e<=1;e+=2){int xx=e*20;st.bar(d.put(xx*per,under+4*per,zz*per),d.put(xx*per,under-10*per,zz*per),6*per,4*per,0);}}Cast sc=st.mould(64,0,p3(at_.x-9000,at_.y-9000,at_.z-9000),p3(at_.x+9000,at_.y+9000,at_.z+9000));sc.f.parts[0]=stock_of(OF_RUBBER,0xC8C8C4,9,400);o.take(sc.f,0,0,0);}
+    size_up(o);return o;}
+// How much of a place, in the foot's own frame, goes with the toes, 1024 when all of it does. Someone's foot is `fl` long here. The sole bends over about 36 mm at the ball,
+// and what is above it over more: the top of a shoe is on the inside of the bend, and would fold through itself.
+export int with_the_toes(P3 q,int fl,int per){int ball=fl*BALL_AHEAD/100;int more=m_clamp(q.y+38*per,0,60*per)*70/100;return gently_(q.z,ball-20*per-more,ball+16*per+more);}
+// What is on a straight foot, bent at the ball as far as the toes of that foot are.
+export Carved bent_at_ball(Physique b,Carved f,At_ foot,At_ toes){At_ flat=toes_on(b,foot,0);if(far_apart(flat.z,toes.z)<WHOLE/500){return f;}int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*PER_MM*152/1000;Carved t=carried_(f,flat,toes);Carved o=carved();o.parts=f.parts;o.tri=f.tri;o.of_=f.of_;o.grain=f.grain;
+    for(int i=0;i<f.pos.len();i+=3){int w=with_the_toes(foot.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2])),fl,per);for(int k=i;k<i+3;k+=1){o.pos.push(f.pos[k]+(t.pos[k]-f.pos[k])*w/1024);}P3 n=one_long(p3(f.nor[i]+(t.nor[i]-f.nor[i])*w/1024,f.nor[i+1]+(t.nor[i+1]-f.nor[i+1])*w/1024,f.nor[i+2]+(t.nor[i+2]-f.nor[i+2])*w/1024));o.nor.push(n.x>>6);o.nor.push(n.y>>6);o.nor.push(n.z>>6);}
     size_up(o);return o;}
 // Something worn tight: the body's own cast a little larger, cut off above and below. part 0 of the body's cast is replaced by cloth.
 export Cast worn_tight(Clay q,int lift,int cell,P3 lo,P3 hi,List<Edge_> edges){Cast s=q.mould(cell,lift,lo,hi);List<int> g=new List<int>();for(int i=0;i<s.near.len();i+=1){g.push(cut_at_(edges,p3(s.f.pos[i*3],s.f.pos[i*3+1],s.f.pos[i*3+2])));}return cut_along(s,g);}
