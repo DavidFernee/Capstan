@@ -48,6 +48,8 @@ export struct Machine {
     int kernel_table;           // the table through which every map reaches the kernel's memory
     int first_table;
     int table_pages;
+    int programs_end;           // where memory for programs and tables ends
+    int memory_end;             // where the machine's memory ends: only devices may lie from there on
 }
 
 export struct Spaces {
@@ -124,7 +126,11 @@ string images_fault(List<Image> images, Machine on) {
             if (p.first < 0 || p.first > SPACE_MAX_PAGE || overlap(p.first, part_end(p), on.kernel_first, on.kernel_end)) {
                 return "a part lies in the kernel's memory or beyond the machine's";
             }
-            if (p.first < on.kernel_first && p.use != Use.Registers) { return "a part that is not a device lies below the kernel"; }
+            if (p.use == Use.Registers) {
+                if (overlap(p.first, part_end(p), on.kernel_first, on.memory_end)) { return "a device lies in memory"; }
+            } else if (p.first < on.kernel_first || part_end(p) > on.programs_end) {
+                return "a part lies outside the memory for programs";
+            }
             if (overlap(p.first, part_end(p), on.first_table, on.first_table + on.table_pages)) { return "a part lies in the memory of the tables"; }
             for (int j = 0; j <= i; j += 1) {
                 for (int m = 0; m < images[j].parts.len(); m += 1) {
@@ -208,6 +214,7 @@ export Built spaces_build(List<Image> images, Machine on, List<int> chance) {
     if (on.kernel_first < 0 || on.kernel_table < 1 || on.kernel_table < on.kernel_first || on.kernel_table >= on.kernel_end) {
         return Built.Refused("the kernel's table is not in its memory");
     }
+    if (on.first_table + on.table_pages > on.programs_end || on.programs_end > on.memory_end) { return Built.Refused("the memory for programs is not in the machine's"); }
     Tables t = new Tables{first: on.first_table, pages: on.table_pages, taken: 0, words: new List<int>(on.table_pages * SPACE_ENTRIES, 0)};
     string fault = images_fault(images, on);
     if (fault != "") { return Built.Refused(fault); }

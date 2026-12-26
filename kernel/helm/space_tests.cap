@@ -5,19 +5,23 @@ import "space.cap";
 const int KERNEL_END = 2048;
 const int KERNEL_TABLE = 768;
 const int TABLES = 2048;
+const int MEMORY_END = 16384;
+const int DEVICE = 20000;
 
 // Both machines have the same memory here; on a real ARM board the kernel's does not start at 0.
 Machine machine(bool arm, int table_pages) {
     Processor processor = Processor.X86;
     if (arm) { processor = Processor.Arm; }
-    return new Machine{processor: processor, kernel_first: 0, kernel_end: KERNEL_END, kernel_table: KERNEL_TABLE, first_table: TABLES, table_pages: table_pages};
+    return new Machine{processor: processor, kernel_first: 0, kernel_end: KERNEL_END, kernel_table: KERNEL_TABLE, first_table: TABLES, table_pages: table_pages, programs_end: MEMORY_END, memory_end: MEMORY_END};
 }
 
 Image image_of(int first, Use last) {
     List<Part> parts = new List<Part>();
     parts.push(new Part{use: Use.Code, first: first, pages: 2});
     parts.push(new Part{use: Use.Constants, first: first + 2, pages: 1});
-    parts.push(new Part{use: last, first: first + 3, pages: 3});
+    int third = first + 3;
+    if (last == Use.Registers) { third = DEVICE; }
+    parts.push(new Part{use: last, first: third, pages: 3});
     return new Image{parts: parts};
 }
 
@@ -261,7 +265,7 @@ test "on ARM each page allows what its use allows, and only devices may lie belo
         }
     }
     on.kernel_first = 512;
-    assert(refusal(build_on(changed(0, 1, Use.Data, 100, 1), on, 1)) == "a part that is not a device lies below the kernel");
+    assert(refusal(build_on(changed(0, 1, Use.Data, 100, 1), on, 1)) == "a part lies outside the memory for programs");
     assert(refusal(build_on(changed(0, 1, Use.Registers, 100, 1), on, 1)) == "built 2");
     assert(refusal(build_on(changed(0, 1, Use.Registers, 511, 2), on, 1)) == "a part lies in the kernel's memory or beyond the machine's");
 }

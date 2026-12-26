@@ -8,6 +8,8 @@
 //                   (x86-64 Linux executable, no C compiler: compiler/native.cap)
 //   capstanc native --kernel ...  (the same, as a Helm kernel image booted by PVH:
 //                   docs/architecture/HELM-H0C-BOOT.md)
+//   capstanc native --program -o NAME.cap ...  (a program for Schooner, as Capstan source that a
+//                   kernel imports: compiler/native_schooner.cap)
 //
 // The native executable records each input's name, for run-time check messages. The name is
 // path_text() of the file's RelPath, relative by construction (SINK-TYPES-PATHS-V0.1 section
@@ -160,7 +162,7 @@ string dir_of(string path) {
 export void usage() {
     println("Capstan " + VERSION);
     println("usage: capstanc (check|build|test) [-o out.c] [--sendable] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--root DIR] [--net-ipv4] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [--kernel] [--strict] [--release] [--net-ipv4] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [--kernel | --program] [--strict] [--release] [--net-ipv4] file.cap...");
     println("       capstanc check (--blocks | --blocks-as-actor FUNCTION | --blocks-as-main-new FUNCTION) file.cap...");
     println("       capstanc check (--const-reads | --const-reads-as-actor FUNCTION) file.cap...");
 }
@@ -197,6 +199,7 @@ int main() {
     int root_at = -1;
     List<int> path_at = new List<int>();
     bool kernel = false;
+    bool program = false;
     bool net_ipv4 = false;
     bool privileged_tests = false;
     string query = "";
@@ -223,6 +226,8 @@ int main() {
             net_ipv4 = true;
         } else if (arg == "--kernel") {
             kernel = true;
+        } else if (arg == "--program") {
+            program = true;
         } else if (arg == "--const-reads" || arg == "--const-reads-as-actor") {
             // Concurrency A5: report which constants are confined and which functions read them,
             // or apply A9's rule to one function as if it were an actor's behaviour (check only).
@@ -346,6 +351,19 @@ int main() {
         println("capstanc: --kernel applies to native only");
         return 2;
     }
+    // A program for Schooner is written as Capstan source, whose one function has the file's name.
+    string program_name = "";
+    if (program) {
+        if (cmd != "native" || kernel) {
+            println("capstanc: --program applies to native only, and not together with --kernel");
+            return 2;
+        }
+        program_name = program_file_name(out_at);
+        if (program_name == "") {
+            println("capstanc: --program needs -o NAME.cap, where NAME is small letters, digits and underscores and begins with a letter");
+            return 2;
+        }
+    }
     int operands = paths.len();
     if (cmd == "native") {
         if (rt_path == "") {
@@ -397,7 +415,7 @@ int main() {
     Emitted em = new Emitted{c_source: new List<CChunk>(), image: "", map: new List<string>()};
     int privileged_named = 0;
     if (privileged_tests) { privileged_named = operands; }
-    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, em);
+    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, program_name, em);
     if (status != 0 || cmd == "check") { return status; }
     // The symbol map (--map) and a native executable are the code generator's FileBytes, written
     // to the files the operator named (arg_write); C is its CSource, from the emitter to the file
@@ -422,6 +440,23 @@ int main() {
         return 1;
     }
     return 0;
+}
+
+// NAME, if argument `at` names a file NAME.cap that can name a function; otherwise "".
+string program_file_name(int at) {
+    if (at < 0) { return ""; }
+    if (let n = arg_name(at)) {
+        string file = path_text(n);
+        int len = file.len() - 4;
+        if (len < 1 || len > 64 || file.slice(len, file.len()) != ".cap") { return ""; }
+        for (int i = 0; i < len; i += 1) {
+            int ch = file.at(i);
+            bool letter = ch >= 'a' && ch <= 'z';
+            if (!letter && (i == 0 || (ch != '_' && (ch < '0' || ch > '9')))) { return ""; }
+        }
+        return file.slice(0, len);
+    }
+    return "";
 }
 
 // What compile produced: the generated C in pieces, or the native executable image, and the
@@ -449,7 +484,7 @@ string recorded_name(Source s) {
 // goes into em, for main to write. 0 on success.
 // privileged_named: under --privileged-tests, the number of leading sources (the files the operator
 // named, not --rt) that have every privilege; 0 otherwise.
-export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, string program_name, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -671,7 +706,13 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         for (int f = 0; f < ctx.files.len(); f += 1) {
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
-        if (let image = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel)) {
+        string? made = none;
+        if (program_name != "") {
+            made = native_program(c, decls, rt_file, map_file.name, em.map, names, program_name);
+        } else {
+            made = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel);
+        }
+        if (let image = made) {
             em.image = image;
             if (test_toolchain() && types_fingerprint(decls) != fingerprint) { return types_changed(); }
             return 0;

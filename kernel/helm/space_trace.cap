@@ -13,6 +13,7 @@ const int KERNEL_TABLE = 768;       // these three count from where the machine'
 const int KERNEL_END = 2048;
 const int PROGRAM_PAGES = 4096;
 const int TABLE_PAGES = 128;
+const int MACHINE_END = 16384;
 const int X86_CLOCK = 1043712;      // the page of the HPET's registers, 0xFED00000
 const int ARM_MEMORY = 262144;      // QEMU's ARM board has its memory from 1 GiB on, and devices below
 const int ARM_CLOCK = 36880;        // the page of its clock's registers, 0x09010000
@@ -26,11 +27,11 @@ int number_of(Use use) {
     }
 }
 
-Machine x86() { return new Machine{processor: Processor.X86, kernel_first: 0, kernel_end: KERNEL_END, kernel_table: KERNEL_TABLE, first_table: KERNEL_END, table_pages: TABLE_PAGES}; }
+Machine x86() { return new Machine{processor: Processor.X86, kernel_first: 0, kernel_end: KERNEL_END, kernel_table: KERNEL_TABLE, first_table: KERNEL_END, table_pages: TABLE_PAGES, programs_end: MACHINE_END, memory_end: MACHINE_END}; }
 
 Machine arm() {
     int first = ARM_MEMORY;
-    return new Machine{processor: Processor.Arm, kernel_first: first, kernel_end: first + KERNEL_END, kernel_table: first + KERNEL_TABLE, first_table: first + KERNEL_END, table_pages: TABLE_PAGES};
+    return new Machine{processor: Processor.Arm, kernel_first: first, kernel_end: first + KERNEL_END, kernel_table: first + KERNEL_TABLE, first_table: first + KERNEL_END, table_pages: TABLE_PAGES, programs_end: first + MACHINE_END, memory_end: first + MACHINE_END};
 }
 
 void show(string name, Machine on, int clock) {

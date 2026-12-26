@@ -1,0 +1,93 @@
+// Schooner's isolation on a processor (tests/helm/isolation.py builds, boots and reads this). Each program
+// runs in memory of its own. The hostile ones come from the test, as machine code that no Capstan program
+// could contain. For each the kernel prints what stopped it, and goes on.
+import "helm/machine.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int SLICE = 2000;
+const int MOST_SLICES = 400;
+
+const int ASK_WRITE = 1;
+const int ASK_CHANCE = 2;
+const int ASK_END = 3;
+const int ASK_SUM = 17;
+const int ASK_TURN = 18;            // turn round the words of the message
+
+// What a program prints, each line under its name, so that none can pass for the kernel's.
+void say(string name, string text) {
+    int from = 0;
+    for (int i = 0; i <= text.len(); i += 1) {
+        if (i < text.len() && text.at(i) != 10) { continue; }
+        if (i > from) { println(name + " says " + text.slice(from, i)); }
+        from = i + 1;
+    }
+}
+
+// Answer a request. False if the program has ended.
+bool answer(string name, Running r) {
+    int what = r.registers[REG_RAX];
+    int a = r.registers[REG_RDI];
+    if (what == ASK_END) { return false; }
+    r.registers[REG_RAX] = 0;
+    if (what == ASK_WRITE) { say(name, program_text(r.loaded, a)); }
+    if (what == ASK_CHANCE) { give_chance(r.loaded); }
+    if (what == ASK_SUM) { r.registers[REG_RAX] = a + r.registers[REG_RSI] + r.registers[REG_RDX] + r.registers[REG_R10]; }
+    if (what == ASK_TURN) {
+        List<int> words = new List<int>();
+        for (int i = 0; i < a && i < PROGRAM_BUFFER_WORDS; i += 1) { words.push(message_word(r.loaded, i)); }
+        for (int i = 0; i < words.len(); i += 1) { set_message_word(r.loaded, i, words[words.len() - 1 - i]); }
+    }
+    return true;
+}
+
+// Run programs in turn until each has ended or was stopped.
+void run_all(List<string> names, List<Running> programs, int rate) {
+    List<bool> over = new List<bool>(programs.len(), false);
+    for (int turn = 0; turn < MOST_SLICES; turn += 1) {
+        for (int i = 0; i < programs.len(); i += 1) {
+            if (over[i]) { continue; }
+            int why = run(programs[i], SLICE);
+            if (why == STOPPED_BY_TIMER) { continue; }
+            if (why == STOPPED_TO_ASK && answer(names[i], programs[i])) { continue; }
+            over[i] = true;
+            if (why == STOPPED_TO_ASK) {
+                println(names[i] + ": ended " + int_to_str(programs[i].registers[REG_RDI]));
+            } else {
+                println(names[i] + ": stopped " + int_to_str(why) + " " + int_to_str(programs[i].registers[REG_FAULT_CODE]));
+            }
+        }
+    }
+    for (int i = 0; i < programs.len(); i += 1) {
+        if (over[i]) { continue; }
+        println(names[i] + ": still running");
+        println("average run " + int_to_str(programs[i].ran / MOST_SLICES * 10000 / rate));
+    }
+}
+
+int main() {
+    int rate = machine_clock_rate();
+    List<string> names = hostile_names();
+    for (int i = 0; i < names.len(); i += 1) {
+        // each beside an honest program, whose data it is told the address of
+        List<string> two = new List<string>();
+        List<string> called = new List<string>();
+        two.push(hostile_image(i));
+        two.push(honest_image());
+        called.push(names[i]);
+        called.push("honest");
+        match (start_programs(two)) {
+            case Not(why) {
+                println("refused: " + why);
+                return 1;
+            }
+            case Programs(p) {
+                p[0].registers[0] = p[1].registers[REG_R8];
+                println("places " + int_to_str(p[0].registers[REG_RIP]) + " " + int_to_str(p[0].registers[REG_R8]) + " " + int_to_str(p[0].registers[REG_RSP]));
+                run_all(called, p, rate);
+            }
+        }
+    }
+    println("isolation: done");
+    return 0;
+}

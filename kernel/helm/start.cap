@@ -1,0 +1,89 @@
+// Schooner: programs in memory of their own, on an x86-64 processor (RFC-schooner-robot.md, RB-2, RB-5).
+//
+// Every program starts here and in no other way: its image is read, its map is built and checked by
+// space.cap from the processor's own chance, and it is put where the map says. What a program is to the
+// kernel afterwards is a map, its registers, and two buffers whose place the kernel worked out itself.
+import "machine.cap";
+import "program.cap";
+import "space.cap";
+
+export struct Running {
+    Loaded loaded;
+    int root;                   // the page its map starts from
+    List<int> registers;
+    int ran;                    // how long it has run, on the processor's clock
+}
+
+export enum Begun { Programs(List<Running> programs), Not(string reason) }
+
+const int TABLE_PAGES = 256;
+const int KERNEL_MEMORY = 262144;       // pages: the kernel's own map ends at 1 GiB
+
+export Machine this_machine() {
+    return new Machine{
+        processor: Processor.X86, kernel_first: 0, kernel_end: MACHINE_FIRST_FRAME, kernel_table: MACHINE_KERNEL_TABLE,
+        first_table: MACHINE_FIRST_FRAME, table_pages: TABLE_PAGES,
+        programs_end: MACHINE_FIRST_FRAME + MACHINE_FRAMES, memory_end: KERNEL_MEMORY
+    };
+}
+
+// The images' pages, one after another behind the tables; or none if an image cannot be read.
+List<Loaded>? pages_of(List<string> images) {
+    List<Loaded> all = new List<Loaded>();
+    int next = MACHINE_FIRST_FRAME + TABLE_PAGES;
+    for (int i = 0; i < images.len(); i += 1) {
+        if (let image = program_image(images[i])) {
+            Loaded l = program_pages(image, next);
+            next = program_end(l);
+            all.push(l);
+        } else {
+            return none;
+        }
+    }
+    return all;
+}
+
+// Write the tables where the processor will read them.
+void write_tables(Tables t) {
+    for (int i = 0; i < t.taken * SPACE_ENTRIES; i += 1) { machine_write(t.first + i / SPACE_ENTRIES, i % SPACE_ENTRIES, t.words[i]); }
+}
+
+Begun put_in_place(Spaces s, List<Loaded> loaded) {
+    write_tables(s.tables);
+    List<Running> programs = new List<Running>();
+    for (int i = 0; i < loaded.len(); i += 1) {
+        if (let registers = program_load(loaded[i], s.places[i])) {
+            programs.push(new Running{loaded: loaded[i], root: s.roots[i], registers: registers, ran: 0});
+        } else {
+            return Begun.Not("an image names a place that it does not have");
+        }
+    }
+    return Begun.Programs(programs);
+}
+
+// Start programs from their images.
+export Begun start_programs(List<string> images) {
+    if (let loaded = pages_of(images)) {
+        List<Image> parts = new List<Image>();
+        List<int> chance = new List<int>();
+        for (int i = 0; i < loaded.len(); i += 1) {
+            parts.push(program_parts(loaded[i]));
+            for (int k = 0; k < PROGRAM_PARTS * SPACE_CHANCE; k += 1) { chance.push(machine_random()); }
+        }
+        match (spaces_build(parts, this_machine(), chance)) {
+            case Refused(why) { return Begun.Not(why); }
+            case Safe(s) { return put_in_place(s, loaded); }
+        }
+    }
+    return Begun.Not("an image cannot be read");
+}
+
+// Let a program run on, for at most that long. Returns why it stopped.
+export int run(Running r, int microseconds) {
+    for (int i = 0; i < REG_COUNT; i += 1) { machine_set_context(i, r.registers[i]); }
+    int from = machine_clock();
+    int why = machine_enter(r.root, microseconds);
+    r.ran += machine_clock() - from;
+    for (int i = 0; i < REG_COUNT; i += 1) { r.registers[i] = machine_context(i); }
+    return why;
+}

@@ -1,0 +1,57 @@
+// Schooner: what the kernel asks of the processor (RFC-schooner-robot.md, RB-2 and RB-5).
+//
+// In a kernel (`capstanc native --kernel`) the bodies of the machine_... functions are replaced by the
+// code in compiler/native_schooner.cap. Anywhere else they stop the program. None of them takes an
+// address: memory is named by a page set aside for programs, and a page or word outside them stops the
+// kernel. So nothing written with them can touch the kernel's own code, stack or heap.
+
+export const int MACHINE_FIRST_FRAME = 16384;       // the pages set aside for programs: 64 MiB to 256 MiB
+export const int MACHINE_FRAMES = 49152;
+export const int MACHINE_KERNEL_TABLE = 4104;       // the table that shows a program's map the little it needs of the kernel
+export const int MACHINE_PAGE_WORDS = 512;
+export const int MACHINE_LONGEST = 50000;           // microseconds: the longest one run
+
+// The registers of the program that runs.
+export const int REG_R10 = 5;
+export const int REG_R9 = 6;
+export const int REG_R8 = 7;
+export const int REG_RDI = 8;
+export const int REG_RSI = 9;
+export const int REG_RDX = 12;
+export const int REG_RAX = 14;
+export const int REG_FAULT_CODE = 16;
+export const int REG_RIP = 17;
+export const int REG_RSP = 20;
+export const int REG_FAULT_AT = 22;                 // the address of a page fault
+export const int REG_COUNT = 23;
+
+// Why a program stopped running. Any other number is the processor's own, for something it may not do.
+export const int STOPPED_BY_TIMER = 32;
+export const int STOPPED_TO_ASK = 48;
+
+int only_in_a_kernel() {
+    println("capstan: this function exists only in Schooner's kernel");
+    exit(1);
+}
+
+// Word `word` of a page.
+export int machine_read(int page, int word) { return only_in_a_kernel(); }
+
+export int machine_write(int page, int word, int value) { return only_in_a_kernel(); }
+
+// Word i of the registers.
+export int machine_context(int i) { return only_in_a_kernel(); }
+
+export int machine_set_context(int i, int value) { return only_in_a_kernel(); }
+
+// Run the program whose map starts from page `root`, with those registers, for at most that long.
+// Returns why it stopped.
+export int machine_enter(int root, int microseconds) { return only_in_a_kernel(); }
+
+// The processor's clock, and how far it moves in 10 milliseconds.
+export int machine_clock() { return only_in_a_kernel(); }
+
+export int machine_clock_rate() { return only_in_a_kernel(); }
+
+// 64 bits from the processor's random number generator. The kernel stops if it has none to give.
+export int machine_random() { return only_in_a_kernel(); }
