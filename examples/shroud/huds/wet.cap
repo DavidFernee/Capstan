@@ -1,0 +1,697 @@
+// The Big Wet's display: what a prisoner on the run can read at a glance.
+//
+// The middle of the picture is for looking through. What matters at once sits near it and
+// goes away again: who hit you and from where, who has begun to notice you, what the hand
+// can do. What can wait is at the edges, and dims when there is nothing to say about it.
+
+// What the game tells, by number.
+export const int WET_CALM = 0;
+export const int WET_MODE = 1;              // 0 nothing, 1 on foot, 2 at the wheel, 3 on the gun
+export const int WET_LIFE = 2;              // 0 to 100
+export const int WET_ROUNDS = 3;
+export const int WET_SPARE = 4;
+export const int WET_GUN = 5;               // 0 none, 1 to 3
+export const int WET_LOAD = 6;              // 0 not loading, to 1000 done
+export const int WET_GOAL_X = 7;            // from the middle, sixteenths of a device pixel
+export const int WET_GOAL_Y = 8;
+export const int WET_GOAL_BEHIND = 9;
+export const int WET_GOAL_FAR = 10;         // metres, or -1 for no goal
+export const int WET_SEEN = 11;             // 0 to 1000
+export const int WET_LOUD = 12;             // they all know
+export const int WET_ON_HIM = 13;
+export const int WET_HIT = 14;              // 1 hit, 2 down
+export const int WET_PAIN = 15;             // 14 as it lands, to 0
+export const int WET_PAIN_FROM = 16;        // a turn is 65536
+export const int WET_SIGHTS = 17;           // looking down the sights
+export const int WET_DOWN = 18;
+export const int WET_HEADING = 19;
+export const int WET_GOAL_WAY = 20;         // where the goal lies on the compass
+export const int WET_SPEED = 21;
+export const int WET_REVERSE = 22;
+export const int WET_LEFT = 23;             // metres of road left
+export const int WET_ROAD = 24;             // and of the whole road
+export const int WET_STICK_X = 25;          // -1000 to 1000
+export const int WET_STICK_Y = 26;
+export const int WET_PRESSED = 27;          // one bit for each button, by its number
+export const int WET_DONE = 28;             // the mission is over, and won
+const int SLOTS = 29;
+
+export const int WET_SAYS = 0;              // Zahra: "Hurry."
+export const int WET_ORDER = 1;
+export const int WET_OFFER = 2;             // [E] Take him down
+export const int WET_GUN_NAME = 3;
+
+// The buttons, by number.
+export const int BUTTON_MENU = 1;
+export const int BUTTON_STICK = 2;
+export const int BUTTON_FIRE = 3;
+export const int BUTTON_USE = 4;
+export const int BUTTON_LOW = 5;
+export const int BUTTON_LOAD = 6;
+export const int BUTTON_AIM = 7;
+export const int BUTTON_WHEEL = 8;
+export const int BUTTON_GO = 9;
+export const int BUTTON_BRAKE = 10;
+
+const int PAPER = 0xF6EDDC;
+const int DUST = 0xC9B99F;
+const int OCHRE = 0xFFB454;
+const int BLOOD = 0xFF5236;
+
+const int MAGAZINE = 30;
+const int BANNER = 230;                     // steps an order stands in the middle before it goes to its corner
+
+export struct Display {
+    Hud h;
+    Face figure;
+    Face head;
+    Face body;
+    Face name;
+    Face small;
+    List<int> v;
+    Said who;
+    Said says;
+    Said order;
+    Said offer;
+    Said gun;
+    Spring talk;                // 0 to 256: the words are there
+    Spring ask;
+    Spring gap;                 // the cross hairs' opening, DOT
+    Spring life;                // 0 to 25600
+    Spring bled;                // where it was, coming after
+    Spring speed;               // 1/256 km/h
+    Spring seen;
+    Spring drive;               // 0 on foot, 256 at the wheel
+    int hit_for;
+    int hit_kind;
+    int empty_for;
+    Spots spots;
+    int hurt_for;               // steps since life last fell
+}
+
+export Display? display_open(int w, int h, int dens, int l, int t, int r, int b, bool touch, Tainted heavy, Tainted plain) {
+    if (let strong = font_load(heavy)) {
+        if (let light = font_load(plain)) {
+            Hud d = new_hud(w, h, dens, l, t, r, b, touch);
+            Display o = new Display{h: d, figure: hud_face(d, strong, 60, false), head: hud_face(d, strong, 38, true), body: hud_face(d, light, 24, true), name: hud_face(d, strong, 21, true), small: hud_face(d, strong, 16, true),
+                v: new List<int>(SLOTS, 0), who: no_words(), says: no_words(), order: no_words(), offer: no_words(), gun: no_words(), talk: spring(0, 14, 60), ask: spring(0, 30, 70), gap: spring(d.px(9), 40, 70), life: spring(25600, 30, 90), bled: spring(25600, 2, 40), speed: spring(0, 30, 90), seen: spring(0, 24, 80), drive: spring(0, 12, 60), hit_for: 1000, hit_kind: 0, empty_for: 0, spots: no_spots(), hurt_for: 1000};
+            o.v[WET_LIFE] = 100;
+            o.v[WET_GOAL_FAR] = -1;
+            lay_spots(o);
+            return o;
+        }
+    }
+    return none;
+}
+
+export Hud display_hud(Display o) { return o.h; }
+
+bool narrow(Display o) { return o.h.right - o.h.left < o.h.px(640); }
+
+// Where thumbs go. They are drawn where the page's buttons are, by the same numbers.
+void lay_spots(Display o) {
+    Hud h = o.h;
+    Spots s = o.spots;
+    s.n = 0;
+    int m = h.px(14);
+    s.add(BUTTON_MENU, h.right - m - h.px(46), h.top + m, h.px(46), h.px(46));
+    if (!h.touch) { return; }
+    int e = h.px(20);
+    int y = h.bottom - e;
+    if (o.v[WET_MODE] == 2) {
+        s.add(BUTTON_WHEEL, h.left + e, y - h.px(96), int_min(h.px(180), h.right - h.left - e * 2 - h.px(192)), h.px(96));
+        s.add(BUTTON_GO, h.right - e - h.px(88), y - h.px(104), h.px(88), h.px(104));
+        s.add(BUTTON_BRAKE, h.right - e - h.px(182), y - h.px(84), h.px(84), h.px(84));
+        return;
+    }
+    s.add(BUTTON_STICK, h.left + e, y - h.px(136), h.px(136), h.px(136));
+    s.add(BUTTON_FIRE, h.right - e - h.px(96), y - h.px(96), h.px(96), h.px(96));
+    s.add(BUTTON_AIM, h.right - e - h.px(70), y - h.px(176), h.px(66), h.px(66));
+    s.add(BUTTON_USE, h.right - e - h.px(178), y - h.px(70), h.px(70), h.px(70));
+    s.add(BUTTON_LOAD, h.right - e - h.px(152), y - h.px(148), h.px(66), h.px(66));
+    // Beside the stick, or over it where the thumbs are close together.
+    if (narrow(o)) { s.add(BUTTON_LOW, h.left + e + h.px(100), y - h.px(196), h.px(60), h.px(60)); } else { s.add(BUTTON_LOW, h.left + e + h.px(146), y - h.px(60), h.px(60), h.px(60)); }
+}
+
+export Spots display_spots(Display o) { return o.spots; }
+
+export void display_tell(Display o, int slot, int value) {
+    if (slot < 0 || slot >= SLOTS) { return; }
+    int was = o.v[slot];
+    o.v[slot] = value;
+    if (slot == WET_CALM) { o.h.calm = value != 0; }
+    if (slot == WET_MODE && was != value) {
+        lay_spots(o);
+        if (value == 2) { o.drive.to = 256; } else { o.drive.to = 0; }
+    }
+    if (slot == WET_LIFE) {
+        o.life.to = clamp(value, 0, 100) * 256;
+        if (value < was) { o.hurt_for = 0; }
+        if (value > was) { o.bled.set(o.life.to); }
+    }
+    if (slot == WET_ROUNDS && value < was && value >= was - 3 && o.v[WET_LOAD] == 0) { o.gap.speed += o.h.px(5) * 60; }
+    if (slot == WET_HIT && value != 0 && value != was) {
+        o.hit_for = 0;
+        o.hit_kind = value;
+    }
+}
+
+// Zahra: "Hurry." becomes who and what.
+void take(Said s, List<int> cp, int from, int to) {
+    int n = int_min(to - from, MAX_WORDS);
+    bool same = n == s.n;
+    for (int i = 0; i < n; i += 1) {
+        if (s.cp[i] != cp[from + i]) { same = false; }
+        s.cp[i] = cp[from + i];
+    }
+    s.n = int_max(n, 0);
+    if (!same) { s.age = 0; }
+}
+
+export void display_word(Display o, int slot, string words) {
+    if (slot == WET_SAYS) {
+        List<int> l = text_codepoints(words);
+        int n = l.len();
+        if (n == 0) {
+            o.talk.to = 0;
+            return;
+        }
+        int from = 0;
+        int name = 0;
+        for (int i = 0; i + 2 < n && name == 0; i += 1) {
+            if (l[i] == 0x3A && l[i + 2] == 0x22) { name = i; }
+        }
+        if (name > 0) { from = name + 2; }
+        int to = n;
+        if (l[from] == 0x22) { from += 1; }
+        if (to > from && l[to - 1] == 0x22) { to -= 1; }
+        take(o.who, l, 0, name);
+        take(o.says, l, from, to);
+        o.talk.to = 256;
+    }
+    if (slot == WET_ORDER) { o.order.say(words); }
+    if (slot == WET_OFFER) {
+        if (words.len() == 0) { o.ask.to = 0; } else {
+            o.ask.to = 256;
+            if (o.offer.say(words)) { o.ask.at = 90; }
+        }
+    }
+    if (slot == WET_GUN_NAME) { o.gun.say(words); }
+}
+
+export void display_step(Display o) {
+    Hud h = o.h;
+    h.tick += 1;
+    o.who.step();
+    o.says.step();
+    o.order.step();
+    o.offer.step();
+    o.gun.step();
+    o.talk.step();
+    o.ask.step();
+    o.life.step();
+    o.speed.to = o.v[WET_SPEED] * 256;
+    o.speed.step();
+    o.seen.to = o.v[WET_SEEN];
+    o.seen.step();
+    o.drive.step();
+    int open = h.px(8);
+    if (o.v[WET_SIGHTS] != 0) { open = h.px(4); }
+    o.gap.to = open;
+    o.gap.step();
+    o.hit_for = int_min(o.hit_for + 1, 1000);
+    o.hurt_for = int_min(o.hurt_for + 1, 1000);
+    // What was lost stays a moment, then runs down.
+    if (o.hurt_for > 40) { o.bled.to = o.life.to; } else { o.bled.to = o.bled.at; }
+    o.bled.step();
+    if (o.v[WET_GUN] != 0 && o.v[WET_ROUNDS] == 0) { o.empty_for += 1; } else { o.empty_for = 0; }
+}
+
+export void display_frame(Display o) {
+    Hud h = o.h;
+    h.begin();
+    icon(h, o.spots, BUTTON_MENU, ICON_MENU, PAPER);
+    if (o.v[WET_MODE] == 0) { return; }
+    int foot = 256 - clamp(o.drive.at, 0, 256);
+    compass(o);
+    if (foot > 0 && o.v[WET_DOWN] == 0) {
+        h.strong = foot;
+        cross(o);
+        eyes(o);
+        h.strong = 256;
+    }
+    goal(o);
+    pain(o);
+    order(o);
+    h.strong = foot;
+    health(o);
+    rounds(o);
+    h.strong = 256 - foot;
+    wheel(o);
+    h.strong = 256;
+    asked(o);
+    talk(o);
+    if (h.touch) { thumbs(o); }
+}
+
+// ---- round the middle ---------------------------------------------------------------------
+
+void cross(Display o) {
+    Hud h = o.h;
+    int x = h.w / 2;
+    int y = h.h / 2;
+    int ink = PAPER;
+    if (o.v[WET_ON_HIM] != 0) { ink = BLOOD; }
+    if (o.v[WET_GUN] == 0) {
+        h.disc(x, y, h.px(2), ink, 230);
+    } else {
+        int g = int_max(o.gap.at, h.px(3));
+        int l = h.px(8);
+        int wide = h.px(2);
+        int a = 235;
+        if (o.v[WET_SIGHTS] != 0) { a = 110; }
+        h.line(x - g - l, y, x - g, y, wide, ink, a);
+        h.line(x + g, y, x + g + l, y, wide, ink, a);
+        h.line(x, y + g, x, y + g + l, wide, ink, a);
+        h.disc(x, y, h.px(1), ink, a);
+    }
+    if (o.hit_for < 26) {
+        int a = 255 - ease_out(8, 26, o.hit_for) * 255 / 256;
+        int out = h.px(9) + h.px(6) * ease_out(0, 14, o.hit_for) / 256;
+        int l = h.px(8);
+        int wide = h.px(2);
+        ink = 0xFFFFFF;
+        if (o.hit_kind == 2) {
+            ink = BLOOD;
+            l = h.px(12);
+            wide = h.px(3);
+        }
+        for (int i = 0; i < 4; i += 1) {
+            int sx = 1 - (i & 1) * 2;
+            int sy = 1 - (i >> 1) * 2;
+            h.line(x + sx * out, y + sy * out, x + sx * (out + l), y + sy * (out + l), wide, ink, a);
+        }
+    }
+}
+
+// Somebody is beginning to notice: an arc over the cross hairs closes from both ends.
+void eyes(Display o) {
+    Hud h = o.h;
+    int k = clamp(o.seen.at, 0, 1000);
+    if (o.v[WET_LOUD] != 0 || k < 40) { return; }
+    int x = h.w / 2;
+    int y = h.h / 2;
+    int r = h.px(64);
+    int half = 7300;
+    int ink = OCHRE;
+    int a = 240;
+    if (k > 600) {
+        ink = BLOOD;
+        a = breathing(h, 30, 150, 250);
+    }
+    h.ring(x, y, r, h.px(3), -half, half * 2, PAPER, 60);
+    int s = half * k / 1000;
+    h.ring(x, y, r, h.px(5), -half, s, ink, a);
+    h.ring(x, y, r, h.px(5), half - s, s, ink, a);
+    // an eye, opening as he sees more
+    int ey = y - r - h.px(17);
+    int lid = h.px(2) + h.px(4) * k / 1000;
+    int hw = h.px(11);
+    h.line(x - hw, ey, x, ey - lid, h.px(2), ink, a);
+    h.line(x, ey - lid, x + hw, ey, h.px(2), ink, a);
+    h.line(x - hw, ey, x, ey + lid, h.px(2), ink, a);
+    h.line(x, ey + lid, x + hw, ey, h.px(2), ink, a);
+    h.disc(x, ey, h.px(2) + h.px(1) * k / 1000, ink, a);
+}
+
+void pain(Display o) {
+    Hud h = o.h;
+    int p = o.v[WET_PAIN];
+    if (p <= 0) { return; }
+    int a = clamp(p * 255 / 10, 0, 255);
+    int r = int_min(h.w, h.h) * 21 / 100;
+    int at = o.v[WET_PAIN_FROM];
+    // thick in the middle and thin at the ends, so that it points
+    h.ring(h.w / 2, h.h / 2, r, h.px(4), at - 5200, 10400, BLOOD, a / 2);
+    h.ring(h.w / 2, h.h / 2, r + h.px(1), h.px(9), at - 2900, 5800, BLOOD, a);
+}
+
+void diamond(Hud h, int x, int y, int r, int rgb, int a) {
+    h.tilted(x, y, r, r, h.px(1), 0, 8192, rgb, a);
+}
+
+// The mark on the place itself. Near the cross hairs it gets out of the way.
+void goal(Display o) {
+    Hud h = o.h;
+    int far = o.v[WET_GOAL_FAR];
+    if (far < 0 || o.v[WET_DOWN] != 0) { return; }
+    int rx = h.w / 2 - h.px(56);
+    int ry = h.h / 2 - h.px(112);
+    if (h.touch) { ry = h.h / 2 - h.px(150); }
+    ry = int_max(ry, h.px(60));
+    int up = 0;
+    if (o.v[WET_GOAL_BEHIND] == 0 && int_abs(o.v[WET_GOAL_X]) < rx) { up = h.px(6); }
+    keep_in_sight(h, o.v[WET_GOAL_X], o.v[WET_GOAL_Y] - up, o.v[WET_GOAL_BEHIND] != 0, rx, ry);
+    int x = h.w / 2 + h.spare[0];
+    int y = h.h / 2 + h.spare[1];
+    int way = h.spare[2];
+    bool out = h.spare[3] == 1;
+    int close = isqrt(h.spare[0] / DOT * (h.spare[0] / DOT) + h.spare[1] / DOT * (h.spare[1] / DOT)) * DOT;
+    int a = 250;
+    if (!out) { a = 90 + clamp((close - h.px(40)) * 160 / h.px(80), 0, 160); }
+    diamond(h, x, y, h.px(6), OCHRE, a);
+    if (out) {
+        // an arrow beyond it, the way to turn
+        int d = h.px(20);
+        int tx = x + sin16(way) * d / 65536;
+        int ty = y - cos16(way) * d / 65536;
+        int bx = x + sin16(way) * h.px(12) / 65536;
+        int by = y - cos16(way) * h.px(12) / 65536;
+        int wx = cos16(way) * h.px(7) / 65536;
+        int wy = sin16(way) * h.px(7) / 65536;
+        h.tri(tx, ty, bx + wx, by + wy, bx - wx, by - wy, OCHRE, a);
+    }
+    int n = distance_words(h, far);
+    h.run(o.small, h.spare, 0, n, x, y + h.px(27), MIDDLE, 0, PAPER, a);
+}
+
+// ---- the top --------------------------------------------------------------------------------
+
+int compass_wide(Display o) {
+    Hud h = o.h;
+    if (narrow(o)) { return h.right - h.left - h.px(150); }
+    return clamp(h.right - h.left - h.px(620), h.px(180), h.px(400));
+}
+
+void compass(Display o) {
+    Hud h = o.h;
+    int wide = compass_wide(o);
+    int x = h.w / 2;
+    int y = h.top + h.px(18);
+    if (narrow(o)) { x = h.left + h.px(14) + wide / 2; }
+    int span = 21845;                                           // a third of a turn across
+    int way = o.v[WET_HEADING] & 65535;
+    h.within(x - wide / 2, h.top, wide, h.px(74), wide / 5, 0);
+    int first = (way - span / 2) / 2731 - 1;
+    for (int k = first; k <= first + 11; k += 1) {
+        int turn = k * 65536 / 24;
+        int at = x + (turn - way) * wide / span;
+        int point = (k % 24 + 24) % 24;
+        if (point % 6 == 0) {
+            string name = "N";
+            if (point == 6) { name = "E"; }
+            if (point == 12) { name = "S"; }
+            if (point == 18) { name = "W"; }
+            h.words(o.name, name, at, y + h.px(16), MIDDLE, 0, PAPER, 250);
+        } else if (point % 3 == 0) {
+            string name = "NE";
+            if (point == 9) { name = "SE"; }
+            if (point == 15) { name = "SW"; }
+            if (point == 21) { name = "NW"; }
+            h.words(o.small, name, at, y + h.px(14), MIDDLE, h.px(1), DUST, 230);
+        } else { h.line(at, y + h.px(5), at, y + h.px(12), h.px(1) * 3 / 2, DUST, 190); }
+    }
+    h.whole();
+    h.tri(x, y + h.px(23), x - h.px(5), y + h.px(30), x + h.px(5), y + h.px(30), PAPER, 235);
+    if (o.v[WET_GOAL_FAR] >= 0) {
+        int off = ((o.v[WET_GOAL_WAY] - way + 98304) & 65535) - 32768;
+        int at = clamp(off * wide / span, -wide / 2, wide / 2);
+        diamond(h, x + at, y - h.px(6), h.px(4), OCHRE, 255);
+    }
+}
+
+// A new order stands in the middle of the picture, then moves to its place.
+void order(Display o) {
+    Hud h = o.h;
+    if (o.order.n == 0) { return; }
+    int age = o.order.age;
+    int stay = BANNER;
+    if (o.v[WET_DONE] != 0) { stay = 480; }
+    int x = h.left + h.px(24);
+    int y = h.top + h.px(40);
+    int side = LEFT;
+    int room = int_max(h.w / 2 - compass_wide(o) / 2 - h.left - h.px(70), h.px(140));
+    if (narrow(o)) {
+        y = h.top + h.px(76);
+        room = h.right - h.left - h.px(48);
+    }
+    if (age < stay) {
+        int a = shown_for(age, stay);
+        h.strong = a;
+        int cx = h.w / 2;
+        int cy = h.h * 27 / 100;
+        int most = int_min(h.right - h.left - h.px(60), h.px(760));
+        room = h.even_room(o.head, o.name, o.order, most);
+        int lead = o.head.size * DOT * 108 / 100;
+        int lines = h.lay(o.head, o.name, o.order, room, cx, cy, MIDDLE, lead, PAPER, OCHRE, 0);
+        int w = h.spare[0];
+        h.shade(cx - w / 2 + h.px(30), cy - lead * 3 / 5, w - h.px(60), lead * lines, h.px(120), 120);
+        h.lay(o.head, o.name, o.order, room, cx, cy, MIDDLE, lead, PAPER, OCHRE, 255);
+        // a line that opens from the middle
+        int half = int_min(w / 2, h.px(150)) * ease_out(0, 34, age) / 256;
+        int ly = cy + lead * (lines - 1) + h.px(20);
+        h.line(cx - half, ly, cx + half, ly, h.px(2), OCHRE, 255);
+        h.strong = 256;
+        return;
+    }
+    h.strong = clamp((age - stay) * 256 / 20, 0, 256);
+    int lead = o.body.size * DOT * 112 / 100;
+    diamond(h, x + h.px(4), y - o.body.cap / 2, h.px(4), OCHRE, 255);
+    int lines = h.lay(o.body, o.small, o.order, room, x + h.px(18), y, side, lead, PAPER, OCHRE, 245);
+    int road = o.v[WET_ROAD];
+    if (o.v[WET_MODE] == 2 && road > 0) {
+        // the road as a line, and how far down it you are
+        int ly = y + lead * lines - h.px(4);
+        int from = x + h.px(18);
+        int long_ = h.px(170);
+        int gone = clamp((road - o.v[WET_LEFT]) * 256 / road, 0, 256);
+        h.line(from, ly, from + long_, ly, h.px(3), DUST, 110);
+        h.line(from, ly, from + long_ * gone / 256, ly, h.px(3), OCHRE, 255);
+        h.disc(from + long_ * gone / 256, ly, h.px(5), PAPER, 255);
+        int n = distance_words(h, o.v[WET_LEFT]);
+        h.run(o.small, h.spare, 0, n, from + long_ + h.px(12), ly + o.small.cap / 2, LEFT, 0, PAPER, 235);
+    }
+    h.strong = 256;
+}
+
+// ---- the bottom -------------------------------------------------------------------------------
+
+void health(Display o) {
+    Hud h = o.h;
+    int life = clamp(o.life.at, 0, 25600);
+    int each = h.px(17);
+    int tall = h.px(8);
+    int x = h.left + h.px(24);
+    int y = h.bottom - h.px(30);
+    if (h.touch) {
+        // between the thumbs, or over them where there is no between
+        x = (h.left + h.right) / 2 - each * 5;
+        y = h.bottom - h.px(26);
+        if (narrow(o)) { y = h.bottom - h.px(238); }
+    }
+    int a = 250;
+    if (life >= 25344 && o.bled.at >= 25344) { a = 120; }
+    int ink = PAPER;
+    if (o.v[WET_LIFE] < 35) {
+        ink = BLOOD;
+        a = breathing(h, 44, 145, 255);
+    }
+    for (int i = 0; i < 10; i += 1) {
+        int at = x + i * each;
+        int w = each - h.px(3);
+        h.box(at, y, w, tall, h.px(1), 0x1A1512, 120);
+        int was = clamp(o.bled.at - i * 2560, 0, 2560);
+        int k = clamp(life - i * 2560, 0, 2560);
+        int halo = h.halo;
+        h.halo = 0;
+        if (was > k) { h.box(at, y, w * was / 2560, tall, h.px(1), BLOOD, 220); }
+        if (k > 0) { h.box(at, y, w * k / 2560, tall, h.px(1), ink, a); }
+        h.halo = halo;
+    }
+    // a cross, so that nobody wonders what it is
+    int cx = x - h.px(13);
+    if (!h.touch) { cx = x + each * 10 + h.px(10); }
+    h.line(cx - h.px(5), y + tall / 2, cx + h.px(5), y + tall / 2, h.px(3), ink, a);
+    h.line(cx, y + tall / 2 - h.px(5), cx, y + tall / 2 + h.px(5), h.px(3), ink, a);
+}
+
+// The magazine, a stroke for a round.
+void rounds(Display o) {
+    Hud h = o.h;
+    if (o.v[WET_GUN] == 0) { return; }
+    int n = clamp(o.v[WET_ROUNDS], 0, 99);
+    int right = h.right - h.px(24);
+    int base = h.bottom - h.px(52);
+    if (h.touch) {
+        right = h.right - h.px(76);
+        base = h.top + h.px(58);
+        if (narrow(o)) {
+            right = h.right - h.px(20);
+            base = h.top + h.px(136);
+        }
+    }
+    int ink = PAPER;
+    if (n <= 7) { ink = OCHRE; }
+    if (n == 0) { ink = BLOOD; }
+    int load = o.v[WET_LOAD];
+    int step = h.px(5);
+    int y = base + h.px(12);
+    int most = MAGAZINE;
+    if (o.v[WET_GUN] == 3) { most = 15; }
+    most = int_max(most, n);
+    int full = n;
+    if (load > 0) { full = most * load / 1000; }
+    for (int i = 0; i < most; i += 1) {
+        int x = right - i * step - h.px(1);
+        if (i < full) { h.line(x, y, x, y + h.px(11), h.px(3), ink, 250); } else { h.line(x, y + h.px(8), x, y + h.px(11), h.px(3), DUST, 110); }
+    }
+    int w = 0;
+    if (load > 0) { h.words(o.name, "Reloading", right, base, RIGHT, 0, DUST, 250); } else {
+        w = h.number(o.figure, n, 1, right - h.px(44), base, RIGHT, ink, 255);
+        // what is left in the pockets
+        h.number(o.name, int_min(o.v[WET_SPARE], 999), 1, right, base, RIGHT, DUST, 245);
+        h.line(right - h.px(36), base + h.px(1), right - h.px(36), base - h.px(20), h.px(2), DUST, 150);
+    }
+    int seen = shown_for(o.gun.age, 200);
+    if (o.gun.n > 0 && seen > 0) { h.run(o.small, o.gun.cp, 0, o.gun.n, right, y + h.px(30), RIGHT, 0, DUST, seen * 245 / 256); }
+    if (o.empty_for > 20 && load == 0 && o.v[WET_SPARE] > 0) {
+        int a = breathing(h, 40, 120, 255);
+        h.words(o.name, "Reload", h.w / 2, h.h / 2 + h.px(54), MIDDLE, 0, BLOOD, a);
+    }
+}
+
+void wheel(Display o) {
+    Hud h = o.h;
+    if (h.strong <= 0) { return; }
+    int r = h.px(66);
+    int x = h.right - h.px(24) - r;
+    int y = h.bottom - h.px(18) - r;
+    if (h.touch) {
+        r = h.px(52);
+        x = h.right - h.px(84) - r;
+        y = h.top + h.px(16) + r;
+        if (narrow(o)) {
+            x = h.right - h.px(20) - r;
+            y = h.top + h.px(76) + r;
+        }
+    }
+    int from = -21845;
+    int whole = 43690;
+    int v = clamp(o.speed.at, 0, 110 * 256);
+    h.ring(x, y, r, h.px(4), from, whole, DUST, 100);
+    for (int k = 0; k <= 10; k += 2) {
+        int t = from + whole * k / 11;
+        int in_ = r - h.px(8);
+        h.line(x + sin16(t) * in_ / 65536, y - cos16(t) * in_ / 65536, x + sin16(t) * (r - h.px(3)) / 65536, y - cos16(t) * (r - h.px(3)) / 65536, h.px(2), PAPER, 170);
+    }
+    h.ring(x, y, r, h.px(6), from, whole * v / (110 * 256), OCHRE, 255);
+    h.number(o.figure, (o.speed.at + 128) / 256, 1, x, y + o.figure.cap * 36 / 100, MIDDLE, PAPER, 255);
+    if (o.v[WET_REVERSE] != 0) { h.words(o.name, "Reverse", x, y + r - h.px(6), MIDDLE, 0, OCHRE, 255); } else { h.words(o.small, "km/h", x, y + r - h.px(12), MIDDLE, 0, DUST, 240); }
+}
+
+// ---- words --------------------------------------------------------------------------------------
+
+void asked(Display o) {
+    Hud h = o.h;
+    int a = clamp(o.ask.at, 0, 256);
+    if (a <= 4 || o.offer.n == 0) { return; }
+    int x = h.w / 2;
+    int y = h.h * 63 / 100;
+    h.strong = a;
+    h.lay(o.name, o.small, o.offer, h.w, x, y, MIDDLE, 0, PAPER, OCHRE, 0);
+    int w = h.spare[0];
+    h.shade(x - w / 2 + h.px(10), y - h.px(12), w - h.px(20), h.px(12), h.px(46), 135);
+    h.lay(o.name, o.small, o.offer, h.w, x, y + h.px(5) * (256 - a) / 256, MIDDLE, 0, PAPER, OCHRE, 255);
+    h.strong = 256;
+}
+
+void talk(Display o) {
+    Hud h = o.h;
+    int a = clamp(o.talk.at, 0, 256);
+    if (a <= 4 || o.says.n == 0) { return; }
+    int x = h.w / 2;
+    int foot = h.bottom - h.px(46);
+    int most = int_min(h.right - h.left - h.px(40), h.px(640));
+    if (h.touch) {
+        foot = h.bottom - h.px(54);
+        most = int_min(most, h.right - h.left - h.px(440));
+        if (narrow(o)) {
+            most = h.right - h.left - h.px(36);
+            foot = h.bottom - h.px(262);
+        }
+    } else { most = int_min(most, h.right - h.left - h.px(500)); }
+    most = int_max(most, h.px(230));
+    int room = h.even_room(o.body, o.name, o.says, most);
+    int lead = o.body.size * DOT * 118 / 100;
+    int lines = h.lay(o.body, o.name, o.says, room, 0, 0, LEFT, lead, 0, 0, 0);
+    int w = h.spare[0];
+    int y = foot - lead * (lines - 1);
+    h.strong = a;
+    int up = 0;
+    if (o.who.n > 0) { up = o.name.size * DOT * 118 / 100; }
+    h.shade(x - w / 2 + h.px(30), y - lead / 3 - up, w - h.px(60), lead * (lines - 1) + up + h.px(6), h.px(90), 150);
+    if (up > 0) { h.run(o.name, o.who.cp, 0, o.who.n, x, y - lead * 100 / 118, MIDDLE, 0, OCHRE, 255); }
+    h.lay(o.body, o.name, o.says, room, x, y, MIDDLE, lead, PAPER, OCHRE, 255);
+    h.strong = 256;
+}
+
+// ---- hands ----------------------------------------------------------------------------------------
+
+bool held(Display o, int id) { return ((o.v[WET_PRESSED] >> id) & 1) == 1; }
+
+void pad(Display o, int id, string name, int rgb, bool lit) {
+    Hud h = o.h;
+    int i = o.spots.find(id);
+    if (i < 0) { return; }
+    int r = int_min(o.spots.at[i + 3], o.spots.at[i + 4]) / 2;
+    int x = o.spots.at[i + 1] + o.spots.at[i + 3] / 2;
+    int y = o.spots.at[i + 2] + o.spots.at[i + 4] / 2;
+    int a = 120;
+    int ink = PAPER;
+    if (lit) { a = 235; }
+    h.halo = 0;
+    if (held(o, id)) {
+        h.disc(x, y, r, rgb, 200);
+        ink = 0x1A120C;
+    } else {
+        h.disc(x, y, r, 0x14100D, 105);
+        h.ring(x, y, r - h.px(1), h.px(2), 0, 65536, rgb, a);
+    }
+    h.words(o.small, name, x, y + o.small.cap / 2, MIDDLE, 0, ink, int_min(255, a + 60));
+    h.halo = 170;
+}
+
+void thumbs(Display o) {
+    Hud h = o.h;
+    int i = o.spots.find(BUTTON_STICK);
+    if (i >= 0) {
+        int r = o.spots.at[i + 3] / 2;
+        int x = o.spots.at[i + 1] + r;
+        int y = o.spots.at[i + 2] + r;
+        h.halo = 0;
+        h.disc(x, y, r, 0x14100D, 90);
+        h.ring(x, y, r - h.px(1), h.px(2), 0, 65536, PAPER, 110);
+        h.disc(x + o.v[WET_STICK_X] * h.px(38) / 1000, y + o.v[WET_STICK_Y] * h.px(38) / 1000, h.px(28), PAPER, 190);
+        h.halo = 170;
+    }
+    i = o.spots.find(BUTTON_WHEEL);
+    if (i >= 0) {
+        int x = o.spots.at[i + 1] + o.spots.at[i + 3] / 2;
+        int y = o.spots.at[i + 2] + o.spots.at[i + 4] / 2;
+        int hw = o.spots.at[i + 3] / 2;
+        int hh = o.spots.at[i + 4] / 2;
+        h.halo = 0;
+        h.tilted(x, y, hw, hh, hh, 0, 0, 0x14100D, 90);
+        h.tilted(x, y, hw, hh, hh, h.px(2), 0, PAPER, 110);
+        for (int k = -1; k <= 1; k += 2) { h.tri(x + k * (hw - h.px(12)), y, x + k * (hw - h.px(22)), y - h.px(7), x + k * (hw - h.px(22)), y + h.px(7), PAPER, 170); }
+        h.disc(x + o.v[WET_STICK_X] * (hw - h.px(38)) / 1000, y, h.px(32), PAPER, 190);
+        h.halo = 170;
+    }
+    pad(o, BUTTON_FIRE, "Fire", BLOOD, o.v[WET_GUN] != 0);
+    pad(o, BUTTON_AIM, "Aim", PAPER, o.v[WET_SIGHTS] != 0);
+    pad(o, BUTTON_USE, "Use", OCHRE, o.ask.to > 0);
+    pad(o, BUTTON_LOAD, "Load", PAPER, o.empty_for > 0);
+    pad(o, BUTTON_LOW, "Low", PAPER, false);
+    pad(o, BUTTON_GO, "Go", OCHRE, true);
+    pad(o, BUTTON_BRAKE, "Brake", PAPER, true);
+}
