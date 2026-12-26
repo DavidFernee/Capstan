@@ -1,0 +1,17 @@
+// Keel sport: pitch. A pitch for football as the rest of the world plays it: the lines and goals of Law 1 of the IFAB's Laws of the Game.
+//
+//   Ground g=pitch(105000,68000);  g.runoff(136000,82000);  Turf t=pitch_marked(g);  goals(soup,g);
+//
+// From Law 1: penalty area 16.5 m out from each post and into the field, goal area 5.5 m, spot 11 m, circle and arcs 9.15 m, corner arcs 1 m, goals 7.32 by 2.44 m, lines at most 12 cm.
+export const int PENALTY=16500;export const int GOAL_AREA=5500;export const int SPOT=11000;export const int TEN_YARDS=9150;export const int MOUTH=7320;export const int BAR=2440;const int LINE_HALF=60;
+export Ground pitch(int long_,int wide){return new Ground{square:true,long_:long_,wide:wide,out_long:long_+10000,out_wide:wide+10000,bound_x:long_/2};}
+export Turf pitch_marked(Ground g){Turf t=turf(g.out_long*7072/10000,g.out_wide*7072/10000);int w=LINE_HALF;int x=g.long_/2;int z=g.wide/2;t.box(-x,-z,x,z,w);t.line(0,-z,0,z,w);t.ring(0,0,TEN_YARDS,w);t.ring(0,0,50,60);
+    for(int e=-1;e<=1;e+=2){int a=MOUTH/2+PENALTY;int c=MOUTH/2+GOAL_AREA;int p=e*(x-PENALTY);t.line(e*x,-a,p,-a,w);t.line(e*x,a,p,a,w);t.line(p,-a,p,a,w);int q=e*(x-GOAL_AREA);t.line(e*x,-c,q,-c,w);t.line(e*x,c,q,c,w);t.line(q,-c,q,c,w);t.ring(e*(x-SPOT),0,50,60);
+        // The arc outside the penalty area: 9.15 m from the spot, in short straight pieces.
+        int s=e*(x-SPOT);int half=m_isqrt(TEN_YARDS*TEN_YARDS-(PENALTY-SPOT)*(PENALTY-SPOT));for(int k=0;k<12;k+=1){int z0=half*(k*2-12)/12;int z1=half*(k*2-10)/12;t.line(s-e*m_isqrt(TEN_YARDS*TEN_YARDS-z0*z0),z0,s-e*m_isqrt(TEN_YARDS*TEN_YARDS-z1*z1),z1,w);}
+        for(int f=-1;f<=1;f+=2){for(int k=0;k<4;k+=1){t.line(e*(x-1000*m_cos(k*256)/16384),f*(z-1000*m_sin(k*256)/16384),e*(x-1000*m_cos(k*256+256)/16384),f*(z-1000*m_sin(k*256+256)/16384),w);}}}
+    return t;}
+export void goals(Soup s,Ground g){for(int e=-1;e<=1;e+=2){int x=e*(g.long_/2);int h=MOUTH/2+60;P3 a=p3(x,0,-h);P3 b=p3(x,0,h);P3 c=p3(x,BAR+60,-h);P3 d=p3(x,BAR+60,h);tube(s,PAINT,0xF6F6F4,a,c,60,60,16,true);tube(s,PAINT,0xF6F6F4,b,d,60,60,16,true);tube(s,PAINT,0xF6F6F4,c,d,60,60,16,true);
+        int deep=e*2000;for(int side=0;side<2;side+=1){P3 p=c;if(side==1){p=d;}tube(s,METAL,0xD0D4D6,p,p_add(p,deep*4/10,0,0),22,22,6,false);tube(s,METAL,0xD0D4D6,p_add(p,deep*4/10,0,0),p3(x+deep,0,p.z),22,22,6,false);}
+        // A net, 240 mm between threads.
+        for(int k=0;k<=31;k+=1){int z=-h+h*2*k/31;tube(s,CLOTH,0xE8EAEA,p3(x+deep*4/10,BAR+40,z),p3(x+deep,0,z),3,3,3,false);tube(s,CLOTH,0xE8EAEA,p3(x,BAR+60,z),p3(x+deep*4/10,BAR+40,z),3,3,3,false);}for(int k=0;k<=11;k+=1){int y=(BAR+40)*k/11;int u=x+deep-deep*6/10*k/11;tube(s,CLOTH,0xE8EAEA,p3(u,y,-h),p3(u,y,h),3,3,3,false);}}}

@@ -1,0 +1,104 @@
+// Keel hands: player. Two hands in the straps of an Anglo concertina.
+//
+//   Player p=player(shanty(100),1000);   p.run(4000);   p.box.push  p.struck  p.wrong
+//
+// HOW IT IS HELD. Each hand goes under a leather strap, thumb outside it, with the palm on a wooden rail, so that four fingers hang over
+// the buttons and the instrument goes wherever the palm goes. The left end stands on the knee and the right one travels. The right thumb
+// is on the air button, which lets the bellows move without a note.
+//
+// HOW IT IS FINGERED. Each finger keeps to its own buttons: the index the fifth from the little finger's end, the middle finger the
+// fourth, the ring finger the third, and the little finger the first two (John Kirkpatrick's resting place).
+//
+// The buttons are little domed pegs that go with the palm, and a finger that comes down between two of them catches both. Only muscle
+// moves a finger, as everywhere in this library. The arms are not muscled: how hard they push and draw is a wish, but how far the ends
+// then go is up to the air.
+export struct Stroke_ { int at_;int long_;int button;bool drawn;int lead;int deep;bool done;int heard;int off_;bool tune; }     // ms; lead: how much sooner than usual to tell the finger; deep: how much further to press, 1024ths; heard: when the pad left its hole
+export struct Draw_ { int at_;int hard; }                  // from at_ on, this pressure is wanted: tenths of a pascal, below nought when drawn
+export struct Piece_ { List<Stroke_> l;List<Draw_> way;int ends;string name; }
+export struct Grip_ { int side;LivingHand h;Will k;List<Held_> pegs;Wish idle;List<Wish> over;List<Wish> down; }        // ten pegs, 0 to 9 as the hand has them, and the air button; over and down: how each peg's finger lies above it and pressing it
+export struct Opened_ { int at_;int button;bool drawn;bool meant;int until; }
+export struct Player { Piece_ music;Squeezebox box;List<Grip_> hands;int t;int struck;int wrong;List<Opened_> log;int arms;int air_ms;Bones b;
+    void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
+    void tick(){int t=self.t;self.t+=1;
+        // The arms: the pressure that is wanted, times the bellows' breadth, coming on over some forty milliseconds.
+        int want=0;for(int i=0;i<self.music.way.len();i+=1){if(self.music.way[i].at_<=t){want=self.music.way[i].hard;}}int force=-q_mul(qn(want,10),BELLOWS_AREA);self.arms+=(force-self.arms)/18;self.box.breathe(self.arms);
+        for(int s=0;s<2;s+=1){Grip_ g=self.hands[s];if(t%2==0){g.k.order(g.h,self.wanted(g,t),2);}
+            // The rail pushes the palm back when the bellows are pressed; the strap pulls the back of the hand when they are drawn.
+            g.h.shoved(0,g.h.laid_().at_[0].way(p3(-self.arms,0,0)));g.h.live(g.pegs);
+            for(int i=0;i<10;i+=1){int n=button_at(s,i);int was=self.box.down[n-1];int now=g.pegs[i].slid;self.box.down[n-1]=now;if(opened(was)==0&&opened(now)>0){self.begun(n,t);}if(opened(was)>0&&opened(now)==0){for(int j=self.log.len()-1;j>=0;j-=1){if(self.log[j].button==n){self.log[j].until=t;break;}}}}
+            if(s==1){self.box.air=g.pegs[10].slid;if(opened(self.box.air)>0){self.air_ms+=1;}}}}
+    void begun(int n,int t){bool meant=false;for(int i=0;i<self.music.l.len();i+=1){Stroke_ o=self.music.l[i];if(!o.done&&o.button==n&&m_abs(t-o.at_)<90){o.done=true;o.heard=t;meant=true;self.struck+=1;break;}}if(!meant){self.wrong+=1;}self.log.push(new Opened_{at_:t,button:n,drawn:self.box.push<0,meant:meant,until:-1});}
+    Wish wanted(Grip_ g,int t){Wish w=g.idle.again_();w.firm=1700;List<Stroke_> l=self.music.l;
+        for(int f=2;f<=5;f+=1){int last=-1;int next=-1;for(int i=0;i<l.len();i+=1){if(hand_of(l[i].button)!=g.side||finger_for(l[i].button)!=f){continue;}if(l[i].at_-EARLY-l[i].lead<=t){last=i;}else{next=i;break;}}
+            // Ring and little fingers are slower to leave a button, and are told sooner.
+            if(last<0&&next<0){continue;}int press=0;int deep=0;int from=last;if(last<0){from=next;}else{deep=l[last].deep;}int to=from;int go=0;
+            if(last>=0){Stroke_ o=l[last];int up=o.at_+o.long_-LATE;if(next>=0){up=m_min(up,l[next].at_-EARLY-l[next].lead-CLEAR-f/4*30);}int start=o.at_-EARLY-o.lead;if(t<up){press=eased_to(t-start,30);}else{press=1024-eased_to(t-up,26);if(next>=0){to=next;go=eased_to(t-up-20,m_clamp(l[next].at_-EARLY-up-30,30,160));}}}
+            int a=peg_at(l[from].button);int b=peg_at(l[to].button);int k=knuckle(f-2);for(int j=k;j<k+4;j+=1){int up_=(g.over[a].n[j]*(1024-go)+g.over[b].n[j]*go)/1024;int low=g.down[a].n[j]+(g.down[a].n[j]-g.over[a].n[j])*deep/1024;w.n[j]=(up_*(1024-press)+low*press)/1024;}}
+        // The thumb lets air by when the bellows are running out of room for what is wanted next.
+        if(g.side==RIGHT_HAND_){int press=0;if(self.airing(t)){press=1024;}self.thumb_+=m_clamp(press-self.thumb_,-60,60);for(int j=2;j<6;j+=1){w.n[j]=(g.over[10].n[j]*(1024-self.thumb_)+g.down[10].n[j]*self.thumb_)/1024;}}
+        return w;} int thumb_;
+    // A player listens and feels: with the bellows wide and being pressed, or nearly shut and being drawn, a little air is let by.
+    bool airing(int t){if(t>self.music.ends){return false;}int o=self.box.out;int p=self.box.push;return (p>qn(5,100)&&o>qn(205,1000))||(p<-qn(5,100)&&o<qn(45,1000));}
+    int late(){int m=0;int c=0;for(int i=0;i<self.music.l.len();i+=1){Stroke_ o=self.music.l[i];if(o.done){m+=m_abs(o.heard-o.at_);c+=1;}}return m/m_max(c,1);}
+}
+const int EARLY=34;const int LATE=18;const int CLEAR=80;
+export int finger_for(int n){int c=along_row(n);if(c==4){return 2;}if(c==3){return 3;}if(c==2){return 4;}return 5;}
+// Peg i of a hand: 0 to 4 the C row from the little finger's end, 5 to 9 the G row.
+export int peg_at(int n){int i=along_row(n);if(inner_row(n)){i+=5;}return i;}
+export int button_at(int side,int i){int c=i%5;if(side==RIGHT_HAND_){c=9-c;}if(i>=5){c+=10;}return c+1;}
+// Where the middle of a peg's top is in the palm's frame, tenths of a millimetre: 15.5 mm from the next along the row, 13.5 between rows, the rows a little arched as fingers are. Assumed: no maker's figure was found. At 14 mm
+// neighbouring fingers rub so hard, side by side, that one coming down is held back by the one going up.
+export const int PEG_TOP=-400;export const int PEG_R=28;export const int PEG_PUSH=720;          // the last is what holds one all the way down, thousandths of a newton: 450 to start it and 90 a millimetre
+export int peg_z(int i){return -385+(i%5)*155;}
+export int peg_y(int i){int c=i%5;int y=-1190;if(c==1){y=-1270;}if(c==2){y=-1330;}if(c==3){y=-1360;}if(c==4){y=-1330;}if(i>=5){y+=135;}return y;}
+Held_ peg_(P3 top,P3 way,int r,int weight_mn,int spring){Held_ k=held_bar(v_on(top,way,r),v_on(top,way,r+mm_(120)),r);k.carried=true;k.way=way;k.far=TRAVEL;k.mass=qn(8,1000);k.weight=qn(weight_mn,1000);k.spring=spring*Q_ONE;k.drag=qn(8,10);k.rub=qn(29,100);return k;}
+Grip_ grip_(Bones b,int side,int strength){
+    Wish w=at_rest().wrist(-4,0).thumb(-4,26,8,14).finger(0,30,0,52,24).finger(1,32,0,54,24).finger(2,32,0,52,24).finger(3,30,-4,46,20);Wish flat=w.again_().wrist(0,0);
+    List<Held_> pegs=new List<Held_>();List<Wish> over=new List<Wish>();List<Wish> down=new List<Wish>();Wish idle=w.again_();
+    for(int i=0;i<10;i+=1){int f=finger_for(button_at(side,i));int r=b.thick[piece(f-2,2)];P3 top=v_(PEG_TOP,peg_y(i),peg_z(i));pegs.push(peg_(top,p3(-Q_ONE,0,0),mm_(PEG_R),450,90));
+        Wish u=reaching(b,flat,f-1,p3(top.x+r+mm_(HOVER),top.y,top.z));Wish d=reaching(b,u,f-1,p3(top.x+r-TRAVEL-mm_(PRESSED_BY),top.y,top.z));over.push(u);down.push(d);if(i<5&&i!=1){int k=knuckle(f-2);for(int j=k;j<k+4;j+=1){idle.n[j]=u.n[j];}}}
+    // The air button is put where the thumb falls, on the end of the instrument beside the rail, and goes the way a thumb bends.
+    Wish u=flat.again_().thumb(2,16,6,12);Wish d=flat.again_().thumb(13,14,20,24);P3 p=tip_of(b,u,0);P3 e=tip_of(b,d,0);P3 way=v_unit(v_sub(e,p));pegs.push(peg_(v_on(p,way,b.thick[3]+mm_(15)),way,mm_(35),700,120));over.push(u);down.push(d);
+    for(int j=2;j<6;j+=1){idle.n[j]=u.n[j];}
+    LivingHand h=living_hand(b,strength,idle.degrees());h.upright(p3(0,0,-Q_ONE));return new Grip_{side:side,h:h,k:will_(),pegs:pegs,idle:idle,over:over,down:down};}
+const int HOVER=32;const int PRESSED_BY=45;
+export Player player(Piece_ m,int strength){Bones b=bones(1000,1000);List<Grip_> g=new List<Grip_>();g.push(grip_(b,0,strength));g.push(grip_(b,1,strength));return new Player{music:m,box:squeezebox(qn(70,1000)),hands:g,t:0,struck:0,wrong:0,log:new List<Opened_>(),arms:0,air_ms:0,b:b,thumb_:0};}
+// Practice, as in lib/practice but for a piece short enough to be gone through whole: each note that came late is started sooner, each that
+// was missed is started sooner and pressed further, and each that caught a neighbour less far. Only the wish changes. Two numbers a note.
+export void take_heed(Player p,List<int> l){for(int i=0;i<p.music.l.len();i+=1){Stroke_ o=p.music.l[i];int a=i*2;if(!o.done){l[a]=m_min(l[a]+12,60);l[a+1]=m_min(l[a+1]+160,700);continue;}l[a]=m_clamp(l[a]+(o.heard-o.at_)*6/10,-30,60);
+        for(int j=0;j<p.log.len();j+=1){Opened_ q=p.log[j];if(!q.meant&&hand_of(q.button)==hand_of(o.button)&&q.at_>=o.at_-30&&q.at_<o.at_+60){l[a+1]=m_max(l[a+1]-90,-350);}}}}
+export void heeding(Piece_ m,List<int> l){for(int i=0;i<m.l.len()&&i*2+1<l.len();i+=1){m.l[i].lead=l[i*2];m.l[i].deep=l[i*2+1];}}
+export int notes_right(Player p){return p.struck*100-p.wrong*60-p.late()*3;}
+// What programs/rehearse found at a crotchet = 100, and a player who has learnt it. At another speed nothing has been learnt.
+const string LEARNT_100="-11 0 -10 0 -8 0 -8 0 -7 0 -6 0 -5 0 -8 0 -8 0 -7 0 -6 0 -11 0 -5 0 -8 0 -8 0 -6 0 9 0 -8 0 -8 0 5 0 -11 0 -7 0 -8 0 -8 0 -6 0 -6 0 -5 0 -8 0 -8 0 -7 0 -6 0 -13 0 -6 0 -8 0 -8 0 -6 0 8 0 -8 0 -8 0 5 0 -12 0 -6 0 -8 0 -8 0 -8 0 -6 0 -6 0 -8 0 -8 0 -7 0 -6 0 -5 0 -9 0 -7 0 38 -90 -1 0 -9 0 -7 0 16 0 -11 -90 25 -90 -8 0 -8 0 -12 0 -11 0 -10 0 -8 0 -8 0 -7 0 -8 0 -8 0 -7 0 -11 0 -7 0 -8 0 -8 0 -6 0 9 0 -8 0 -8 0 6 0 -11 0 -7 0 -8 0 -8 0 -6 0 -8 0 -8 0 -8 0 -12 0 -7 0 -8 0 -8 0 -6 0 8 0 -8 0 -8 0 5 0 -12 0 -6 0 -7 0 -8 0 -8 0 -8 0 -8 0 -8 0 -6 0 -9 0 -6 0 38 -90 -1 0 -9 0 -7 0 15 0 -11 -90 27 -90 -8 0 -8 0 -13 0";
+export Player rehearsed(int tempo,int strength){Piece_ m=shanty(tempo);if(tempo==100){heeding(m,signed_(LEARNT_100));}return player(m,strength);}
+// The Drunken Sailor: a capstan shanty, traditional, older than any copyright; written down here from the tune as it is commonly sung, with
+// an accompaniment made for this library. It lies as an Anglo player would lay it: the tune along the C row, its D minor bars all drawn
+// and its C major bars all pressed, so the bellows turn with the harmony; the left little finger puts a bass on the beat, and the right hand the
+// chord off it.
+//
+// Two crotchets to a bar: the verse, then the chorus. Each word: which button, d for drawn or p for pressed, and how many semiquavers. The
+// right hand's are the chords.
+const string SAILOR_="5d2 5d1 5d1 5d2 5d1 5d1 5d2 3d2 4d2 5d2 5p2 5p1 5p1 5p2 5p1 5p1 5p2 3p2 4p2 5p2 5d2 5d1 5d1 5d2 5d1 5d1 5d2 6d2 6p2 7d2 6p2 5d2 5p2 4p2 3d4 3d4 "+
+    "5d4 5d3 5d1 5d2 3d2 4d2 5d2 5p4 5p3 5p1 5p2 3p2 4p2 5p2 5d4 5d3 5d1 5d2 6d2 6p2 7d2 6p2 5d2 5p2 4p2 3d4 3d6";
+const List<int> CHORDS_AT=numbers_("2 6 10 14 18 22 26 30 34 38 60 66 70 74 78 82 86 90 94 98 102 124");
+const List<int> BASS_AT=numbers_("0 8 16 24 32 56 64 72 80 88 96 120");
+const int CHORUS=64;
+export Piece_ shanty(int tempo){List<Stroke_> l=new List<Stroke_>();List<Draw_> way=new List<Draw_>();int step=15000/tempo;int t=LEAD_IN;way.push(new Draw_{at_:0,hard:0});int i=0;int was=0;int n=0;string s=SAILOR_;
+    while(i<s.len()){int b=0;while(s.at(i)<58){b=b*10+s.at(i)-48;i+=1;}bool drawn=s.at(i)==100;int long_=s.at(i+1)-48;i+=3;int sign=1;if(drawn){sign=-1;}
+        for(int c=0;c<CHORDS_AT.len();c+=1){int at_=CHORDS_AT[c];if(at_>=n&&at_<n+long_){for(int k=7;k<9;k+=1){l.push(stroke_(LEAD_IN+at_*step,step*19/10,k,drawn,false));}}}
+        // The left little finger puts a bass under the first beat of a bar: A when drawn, G when pressed.
+        for(int c=0;c<BASS_AT.len();c+=1){if(BASS_AT[c]==n){int k=2;if(drawn){k=11;}l.push(stroke_(t,step*36/10,k,drawn,false));}}
+        // The bellows turn in the gap between two notes, which is why the last one before a turn is let go a little early.
+        if(sign!=was){way.push(new Draw_{at_:t-TURN_,hard:sign*loud_(n)});was=sign;for(int j=0;j<l.len();j+=1){Stroke_ o=l[j];if(o.at_<t&&o.at_+o.long_>t-TURN_){o.long_=t-TURN_-o.at_;}}}
+        for(int k=0;k<long_;k+=1){if(n+k>0&&(k>0||t-TURN_>way[way.len()-1].at_)){way.push(new Draw_{at_:t+k*step-ARMS_LAG,hard:sign*loud_(n+k)});}}
+        // Quick notes are cut short, so that the tune skips; the others are held to the next.
+        int held=long_*step-20;if(long_==1){held=step*7/10;}l.push(stroke_(t,held,b,drawn,true));t+=long_*step;n+=long_;}
+    way.push(new Draw_{at_:t+40,hard:0});
+    for(int a=1;a<l.len();a+=1){int k=a;while(k>0&&l[k-1].at_>l[k].at_){Stroke_ o=l[k];l[k]=l[k-1];l[k-1]=o;k-=1;}}
+    return new Piece_{l:l,way:way,ends:t,name:"The Drunken Sailor"};}
+// How hard the arms go at a semiquaver: harder on the beat, growing through each line of four bars and dying a little at its end, and more in the chorus.
+int loud_(int n){int k=n%32;int swell=900+k*8;if(k>26){swell=1110-(k-26)*30;}int beat=980;if(n%8==0){beat=1160;}else if(n%4==0){beat=1090;}int all=LOUD;if(n>=CHORUS){all=LOUD*115/100;}return all*swell/1000*beat/1000;}
+const int ARMS_LAG=18;
+Stroke_ stroke_(int at_,int long_,int button,bool drawn,bool tune){return new Stroke_{at_:at_,long_:long_,button:button,drawn:drawn,lead:0,deep:0,done:false,heard:0,off_:0,tune:tune};}
+const int TURN_=52;const int LOUD=6800;

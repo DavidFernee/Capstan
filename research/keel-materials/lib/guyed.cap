@@ -1,0 +1,163 @@
+// A mast held up by shrouds and stays: how far it goes, what each stay pulls, where it breaks, and when it bows out sideways under the squeeze of its own rigging.
+//
+//   Pole p=new_pole(q_int(12),...);p.held(0,qn(15,10));p.pull(...);p.spread(...);p.bore(...)       the mast itself, by pole.cap. Its upper hold is the deck, or 0 for none; its lower one is not used: the heel is at 0
+//   Guyed g=new_guyed(p);g.loose=true;                     the heel only stands in its step; false, it is built in
+//   g.stay(q_int(10),qn(15,10),q_int(2),q_int(90),q_int(1000000),q_int(3000))      from 10 m up to a place 1.5 m up and 2 m out, 90 degrees round from forward, set up to 3,000 N; it would take 1,000,000 N to stretch it to twice its length. Eight at most
+//   g.topmast(q,qn(115,10))                                a second spar, a Pole of its own, whose heel stands on the first at 11.5 m and which the cap holds to the first one's head; before any stays. A stay to higher than the first one's head is made fast to the second
+//   g.second_turns(q_int(13),1)   g.aloft                  the topmast's own bending where the two stand side by side; and whether it is the topmast that at speaks of
+//   g.crooked=qn(24,1000)                                  the mast bows 24 mm forward at its middle before anything pulls on it
+//   g.solve(Q_ONE)                                         true if it stands steady with its loads as they are; q_int(2), with twice the loads; the set-up of the stays does not grow
+//   g.pulls(0)   g.leans(q_int(12),0)   g.turns(q_int(6),1)       then: the pull in the first stay, 0 if it hangs slack; how far the mast has gone at 12 m, forward; its bending at 6 m, to the side
+//   g.worst()   g.at   g.why                               the most of its strength used, where and why, as in pole.cap
+//   g.rope(q_int(10),qn(15,10),q_int(2),q_int(90),rope_bears(q_int(82),qn(1,10)),HEMP_MOST,HEMP_BEND,q_int(3000))      a shroud of rope, 100 mm round, instead: what it bears, how far it stretches before it breaks, and its power, as in rope_pulls of force.cap
+//   g.bears(0,q_int(60000))   g.shrinks(0,qn(5,1000))      what a stay of wire bears, if it is to be able to snap; and that rain has shrunk a stay by a two hundredth of its length
+//   g.stands()                                             how many times its loads it would stand, and it is left just so; why is BREAKS_STAY if a stay snaps first, which says which, and BREAKS_BOWED if the mast bows out, or goes so far that it will not settle, before the wood is used up
+//
+// Lengths metres, forces newtons. Any argument from -1,000,000 to 1,000,000 is safe, and loads as pole.cap has them. Nothing is allocated once made. Needs what pole.cap needs, and pole.cap and force.cap.
+//
+// HOW. The bent mast itself, step by step from heel to head: bending turns it, and what presses on it bends it more as it goes, by a series in each step, the taper within it reckoned in, at least 64 steps, a step ending at every load, stay, hold, hole and change of taper. What is not known at the heel, at the deck and in the stays is then found together, so that the head is free, the deck does not move, and each stay has stretched by as much as its pull says.
+// A stay pulls towards its foot from wherever the mast has gone, and cannot push; the mast comes down as it bows and as it is squeezed, which slackens its stays. The pull in the stays presses on the mast, so all is worked over until it settles. Steady: pushed anywhere, it gives the way it is pushed. That is tried at four heights and two ways.
+// A topmast goes where the first spar goes at its heel and at the cap, and may turn in both: they push on it there, equal and opposite if nothing else does, and all that presses on it comes down on its heel. ASSUMED: trestletrees, cap and fid that fit and do not give, and that it stands right over the first, not a hand ahead of it.
+// LEFT OUT: how rope creeps, and stretches less once worked; that the coming down could itself make a mast unsteady is seen only when it will not settle; spreaders and tops, and futtock shrouds; give in the deck, the step and the chainplates; twisting. Small bends only: a mast gone further than a tenth of its height is past what this can say.
+export const int BREAKS_BOWED=4;export const int BREAKS_STAY=5;
+const int GUYS=8;const int GUY_CLOSE=60;const int GUY_PLACES=480;const int GUY_ROWS=20;const int GUY_COLUMNS=18;const int GUY_KNOWNS=20;const int GUY_WIDE=29;const int GUY_PI=843314857;const int GUY_MOST=26843545600000;
+export struct Guyed { Pole p;Pole top;bool two;int step;int tall;int split;int base_;int fid;bool aloft;int spot;bool loose;int crooked;int at;int why;
+    List<int> high_;List<int> low_;List<int> out_;List<int> cos_;List<int> sin_;List<int> stretch;List<int> set_;List<int> pull_;List<int> strong;List<int> most_;List<int> bend_;List<int> short_;int stays;int which;
+    List<int> wayx;List<int> wayy;List<int> dropped;List<int> footx;List<int> footy;List<int> rise;List<int> tug;List<int> ux;List<int> uy;List<int> firm;List<int> goal;List<int> drops;List<int> off_;List<int> goodx;List<int> goody;List<int> goodz;bool steady;int growth;
+    List<int> z;List<int> give;List<int> give1;List<int> give2;List<int> squeeze;List<int> sidex;List<int> sidey;List<int> evenx;List<int> eveny;List<int> back;int n;
+    List<int> y;List<int> m;List<int> h;List<int> t;List<int> now;List<int> yx;List<int> yy;List<int> mx;List<int> my;List<int> vx;List<int> vy;
+    List<int> basis;List<int> a;List<int> seat;int y_;int stiff0;int ln_force;int ln_turn;
+    // A second spar, standing with its heel so high up the first and held to its head: before any stays.
+    void topmast(Pole top,int step_){int l=self.p.long_;int s=q_clamp(step_,0,l);if(self.stays>0||l-s<l/100||s<l/10||s+top.long_<=l+l/100){return;}self.top=top;self.two=true;self.step=s;self.tall=s+top.long_;}
+    void stay(int at_,int low,int out,int round,int stretch_,int set_up){if(self.stays>=GUYS||stretch_<=0||out<=0){return;}int l=self.tall;int hi=q_clamp(at_,0,l);int lo=q_clamp(low,-l,l);if(hi-lo<l/100||hi<=0){return;}int i=self.stays;self.high_[i]=hi;self.low_[i]=lo;self.out_[i]=q_clamp(out,l/1000,10*l);int r=radians_(q_clamp(round,-q_int(360),q_int(360)));self.cos_[i]=quick_cosine(r);self.sin_[i]=quick_sine(r);self.stretch[i]=stretch_;self.set_[i]=q_max(set_up,0);self.strong[i]=0;self.bend_[i]=0;self.short_[i]=0;self.stays+=1;}
+    void rope(int at_,int low,int out,int round,int strength,int most,int bend,int set_up){int n=self.stays;if(most<=0||strength<=0){return;}self.stay(at_,low,out,round,strength,q_min(set_up,strength));if(self.stays>n){self.strong[n]=strength;self.most_[n]=q_clamp(most,Q_ONE/1000,q_int(10));self.bend_[n]=q_clamp(bend,Q_ONE/10,q_int(10));}}
+    void bears(int k,int strength){if(k>=0&&k<self.stays&&self.bend_[k]==0){self.strong[k]=q_max(strength,0);}}
+    void shrinks(int k,int share){if(k>=0&&k<self.stays){self.short_[k]=q_clamp(share,-Q_ONE/2,Q_ONE/2);}}
+    // Each stay as it stands now, with the mast where it has got to: how long it is and which way it lies, what it pulls, and how much more it would for a little further.
+    void see_(){int l=self.tall;for(int k=0;k<self.stays;k+=1){int o=q_div(self.out_[k],l);int v0=q_div(self.high_[k]-self.low_[k],l);self.footx[k]=tame_(o,self.cos_[k]);self.footy[k]=tame_(o,self.sin_[k]);int hx=self.footx[k]-self.wayx[k];int hy=self.footy[k]-self.wayy[k];int v=v0-self.dropped[k];
+        int was=q_sqrt(tame_(o,o)+tame_(v0,v0));int now_=q_max(q_sqrt(tame_(hx,hx)+tame_(hy,hy)+tame_(v,v)),Q_ONE/1000);int e=q_div(now_-was,was)+self.short_[k];int t=0;int more=0;int s=self.small_(self.stretch[k]);
+        if(self.bend_[k]==0){more=s;t=self.small_(self.set_[k])+tame_(s,e);}else{int b=self.bend_[k];int m=self.most_[k];e+=rope_stretches(self.strong[k],m,self.set_[k],b);if(e>m){more=q_div(tame_(s,b),m);t=s+tame_(more,e-m);}else{if(e>0){t=up(lg(s)+tame_(b,lg(e)-lg(m)));more=up(q_min(lg(t)+lg(b)-lg(e),lg(q_int(100000))));}}}
+        t=q_clamp(t,0,q_int(100000));self.pull_[k]=t;self.rise[k]=v;self.tug[k]=q_div(t,now_);self.ux[k]=q_div(hx,now_);self.uy[k]=q_div(hy,now_);self.firm[k]=0;if(t>0){self.firm[k]=q_max(q_div(more,was)-self.tug[k],Q_ONE/1000);}self.goal[k]=tame_(self.ux[k],self.wayx[k])+tame_(self.uy[k],self.wayy[k]);}}
+    // Everything is worked as shares of the mast's length, forces as so many times sixteen times its stiffness at the heel over its length squared: that keeps the most figures.
+    int small_(int newtons){int v=up(q_min(lg(q_abs(newtons))+self.ln_force,lg(q_int(100000))));if(newtons<0){return -v;}return v;}
+    int large_(int v,int ln){int x=up(q_min(lg(q_abs(v))-ln,LN_FULL-LN_4));if(v<0){return -x;}return x;}
+    void place_(int s){int l=self.tall;if(s<0||s>l||self.n>=GUY_PLACES){return;}int x=q_div(s,l);if(x>Q_ONE-1000){x=Q_ONE;}if(x<1000){x=0;}int i=self.n;while(i>self.base_&&self.z[i-1]>x){i-=1;}if(i>self.base_&&x-self.z[i-1]<1000){return;}if(i<self.n&&self.z[i]-x<1000){return;}
+        for(int k=self.n;k>i;k-=1){self.z[k]=self.z[k-1];}self.z[i]=x;self.n+=1;}
+    // The places of the first spar come first, from its heel to its head, and then those of the second: the one nearest to so high on either.
+    int nth_(int s,bool up_){int x=q_div(q_clamp(s,0,self.tall),self.tall);int i=0;int end_=self.split;if(up_){i=self.split;end_=self.n;}while(i<end_-1&&self.z[i]<x-1000){i+=1;}return i;}
+    void lay_one_(Pole p,int from,bool up_){int l=from+p.long_;self.place_(from);self.place_(l);if(!up_&&p.high>0){self.place_(p.high);}for(int i=0;i<p.places;i+=1){self.place_(from+p.place[i]);}for(int i=0;i<self.stays;i+=1){if((self.high_[i]>self.p.long_)==up_){self.place_(self.high_[i]);}}for(int i=0;i<p.loads;i+=1){self.place_(from+p.from_[i]);self.place_(from+p.to_[i]);}
+        for(int i=0;i<p.holes;i+=1){int e=p.hole_long[i]/2;self.within_(p.hole_at[i],p,from);self.within_(p.hole_at[i]-e,p,from);self.within_(p.hole_at[i]+e,p,from);}if(p.rotten>0){self.within_(p.rot_from,p,from);self.within_(p.rot_to,p,from);}for(int i=1;i<64;i+=1){self.place_(from+p.long_/64*i);}}
+    void within_(int s,Pole p,int from){if(s>=0&&s<=p.long_){self.place_(from+s);}}
+    void lay_(){Pole p=self.p;self.n=0;self.base_=0;self.lay_one_(p,0,false);if(self.two){self.place_(self.step);}self.split=self.n;if(self.two){self.base_=self.n;self.lay_one_(self.top,self.step,true);self.place_(p.long_);}self.base_=0;self.fid=0;if(self.two){self.fid=self.nth_(self.step,false);}for(int k=0;k<self.stays;k+=1){self.seat[k]=self.nth_(self.high_[k],self.high_[k]>p.long_);}
+        self.stiff0=up(q_min(lg(p.stiff)+LN_PI-3*LN_4+4*lg(p.thickness(0)),LN_FULL));int e0=lg(p.stiff)+MILLION+LN_PI-LN_4+4*lg(p.thickness(0));int l=lg(self.tall);self.ln_force=2*l-e0;self.ln_turn=l-e0;
+        for(int i=0;i+1<self.n;i+=1){if(i+1==self.split){self.give[i]=0;self.give1[i]=0;self.give2[i]=0;continue;}int s=tame_(self.z[i],self.tall);int u=tame_(self.z[i+1],self.tall);bool up_=i>=self.split;int a=self.gives_at_(s,up_);int b=self.gives_at_((s+u)/2,up_);int c=self.gives_at_(u,up_);int d=self.z[i+1]-self.z[i];self.give[i]=a;self.give1[i]=0;self.give2[i]=0;if(d<Q_ONE/200){self.give[i]=b;}else{self.give1[i]=q_div(4*b-3*a-c,d);self.give2[i]=q_div(q_div(4*(a-2*b+c),d),d);}}}
+    int thick_(int s,bool up_){if(up_){return self.top.thickness(s-self.step);}return self.p.thickness(s);}
+    int softer_(bool up_){if(up_){return lg(self.p.stiff)-lg(self.top.stiff);}return 0;}
+    int gives_at_(int s,bool up_){return up(q_min(2*LN_4+4*(lg(self.p.thickness(0))-lg(self.thick_(s,up_)))+self.softer_(up_),lg(q_int(10000))));}
+    // What pulls sideways at each place and between, and what presses in each step, with so many times the loads.
+    // So much pressing down at a place is felt by all of its own spar below, and if that is the second, by the first below the second's heel.
+    void press_(int i,int e){int from=0;if(i>=self.split){from=self.split;for(int q=0;q<self.fid;q+=1){self.squeeze[q]+=e;}}for(int q=from;q<i;q+=1){self.squeeze[q]+=e;}}
+    void load_one_(Pole p,int up_from,bool up_,int times,bool pressed){for(int k=0;k<p.loads;k+=1){int i=self.nth_(up_from+p.from_[k],up_);int j=self.nth_(up_from+p.to_[k],up_);int x=self.times_(self.small_(p.ahead[k]),times);int y=self.times_(self.small_(p.aside[k]),times);int e=self.times_(self.small_(p.down[k]),times);
+            if(j<=i){self.sidex[i]+=x;self.sidey[i]+=y;if(pressed){self.press_(i,e);}continue;}int span=self.z[j]-self.z[i];if(pressed){self.press_(i,e);}
+            for(int q=i;q<j;q+=1){self.evenx[q]+=q_div(x,span);self.eveny[q]+=q_div(y,span);if(pressed){self.squeeze[q]+=tame_(e,q_div(self.z[j]-(self.z[q]+self.z[q+1])/2,span));}}}}
+    void load_(int times,bool pressed){for(int i=0;i<self.n;i+=1){self.sidex[i]=0;self.sidey[i]=0;self.evenx[i]=0;self.eveny[i]=0;self.squeeze[i]=0;self.back[i]=0;}
+        self.load_one_(self.p,0,false,times,pressed);if(self.two){self.load_one_(self.top,self.step,true,times,pressed);}
+        for(int k=0;k<self.stays;k+=1){if(self.pull_[k]<=0||!pressed){continue;}int i=self.seat[k];int g=self.tug[k];self.press_(i,tame_(g,self.rise[k]));self.back[i]+=g;self.sidex[i]+=tame_(g,self.footx[k]);self.sidey[i]+=tame_(g,self.footy[k]);}
+        for(int i=0;i<self.n;i+=1){self.squeeze[i]=q_clamp(self.squeeze[i],-q_int(20000),q_int(20000));}}
+    int times_(int v,int times){return q_clamp(tame_(q_clamp(v,-q_int(1000),q_int(1000)),q_clamp(times,0,q_int(10000))),-q_int(1000),q_int(1000));}
+    // From heel to head, started one way: what turns it and what pushes it at the heel, a pull of one at some place, and the loads of one side, or neither. It leaves the way gone, the bending and the sideways force at every place.
+    // Then the second spar the same, from its heel, which goes where the first goes: how it is turned there and what pushes it, and what the cap gives it. What it is given the first spar gives.
+    void march_(int first,int push,int unit,int way,int turn2,int push2,int cap){int t=0;int m=0;if(self.loose){t=first;}else{m=first;}int bow=0;int l=self.p.long_;if(way==0&&self.crooked!=0){bow=tame_(GUY_PI,q_div(q_clamp(self.crooked,-l/10,l/10),l));}
+        self.y_=0;self.leg_(0,self.split,t,m,push,unit,way,bow,self.fid,push2,-cap);if(self.two){self.y_=self.y[self.fid];self.leg_(self.split,self.n,turn2,0,push2,unit,way,0,self.nth_(l,true),cap,0);}}
+    void leg_(int lo,int hi,int t_,int m_,int h_,int unit,int way,int bow,int where,int gets,int head){int y=self.y_;int t=t_;int m=m_;int h=h_;int most=GUY_MOST;int whole=q_div(self.tall,self.p.long_);
+        for(int i=lo;i<hi;i+=1){self.t[i]=h;h+=tame_(self.back[i],y);if(i==unit){h-=Q_ONE;}if(self.two){if(i==where){h-=gets;}if(i+1==hi){h-=head;}}if(way==0){h-=self.sidex[i];}if(way==1){h-=self.sidey[i];}self.y[i]=y;self.m[i]=m;self.h[i]=h;if(i+1>=hi){break;}
+            int s=self.z[i+1]-self.z[i];int e=self.give[i];int e1=self.give1[i];int e2=self.give2[i];int f=self.squeeze[i];int q=0;if(way==0){q=self.evenx[i];}if(way==1){q=self.eveny[i];}int t0=0;if(bow!=0){t0=tame_(bow,quick_cosine(tame_(GUY_PI,tame_(whole,(self.z[i]+self.z[i+1])/2))));}
+            int k0=tame_(m,e);int m1=-h-tame_(f,t+t0);int k1=tame_(m1,e)+tame_(m,e1);int m2=q-tame_(f,k0);int k2=tame_(m2,e)+2*tame_(m1,e1)+tame_(m,e2);int m3=-tame_(f,k1);
+            y=q_clamp(y+tame_(s,t+tame_(s,k0+tame_(s,k1+tame_(s,k2)/4)/3)/2),-most,most);t=q_clamp(t+tame_(s,k0+tame_(s,k1+tame_(s,k2)/3)/2),-most,most);m=q_clamp(m+tame_(s,m1+tame_(s,m2+tame_(s,m3)/3)/2),-most,most);h=h-tame_(q,s);}}
+    int spot_(int j){if(j==0){return self.nth_(self.p.high,false);}if(j<=GUYS){return self.seat[j-1];}int s=self.tall/4*(j-GUYS);if(j==12){s=self.tall;}return self.nth_(s,self.two&&s>self.p.long_);}
+    // The rows: turned at the heel, pushed there, a pull of one at the deck, at each stay and at the four heights it is tried at, and the loads of each side. The columns: how far each of those places goes, and the bending and force left over at the head.
+    void row_(int r){int c=r*GUY_COLUMNS;for(int j=0;j<13;j+=1){int i=0;if(j==0||j>GUYS||j<=self.stays){i=self.now[j];}self.basis[c+j]=self.y[i];}int low=self.split-1;self.basis[c+13]=self.m[low];self.basis[c+14]=self.h[low];self.basis[c+15]=0;self.basis[c+16]=0;self.basis[c+17]=0;
+        if(self.two){self.basis[c+15]=self.m[self.n-1];self.basis[c+16]=self.h[self.n-1];self.basis[c+17]=self.y[self.nth_(self.p.long_,true)]-self.y[low];}}
+    bool taut_(int k){return self.firm[k]>0;}
+    void bases_(){for(int j=0;j<13;j+=1){self.now[j]=0;if(j==0||j>GUYS||j<=self.stays){self.now[j]=self.spot_(j);}}self.march_(Q_ONE,0,-1,2,0,0,0);self.row_(0);self.march_(0,Q_ONE,-1,2,0,0,0);self.row_(1);for(int j=0;j<13;j+=1){if(j==0||j>GUYS||j<=self.stays){self.march_(0,0,self.now[j],2,0,0,0);self.row_(2+j);}}self.march_(0,0,-1,0,0,0,0);self.row_(15);self.march_(0,0,-1,1,0,0,0);self.row_(16);
+        if(self.two){self.march_(0,0,-1,2,Q_ONE,0,0);self.row_(17);self.march_(0,0,-1,2,0,Q_ONE,0);self.row_(18);self.march_(0,0,-1,2,0,0,Q_ONE);self.row_(19);}}
+    // How many things are not known each way, besides the stays; which row each is; and which column says that it is right: the heads free, the deck still, the two spars together at the cap.
+    int per_(){int n=2;if(self.p.high>0){n+=1;}if(self.two){n+=3;}return n;}
+    int asks_(int e){if(e<2){return e;}if(self.p.high>0){if(e==2){return 2;}return 14+e;}return 15+e;}
+    int tells_(int e){if(e<2){return 13+e;}if(self.p.high>0){if(e==2){return 0;}return 12+e;}return 13+e;}
+    int b_(int r,int c){return self.basis[r*GUY_COLUMNS+c];}
+    // What a pull towards a stay's foot does at a place, as a share: it has a part each way.
+    void more_(int i,int v){self.a[i]=self.a[i]+v;}
+    int part_(int k,int way){if(way==0){return self.ux[k];}return self.uy[k];}
+    // Sets the unknowns out and finds them: two at the heel each way, one at the deck each way if it has one, and the pull in each taut stay; for the loads, and for a pull of one at each of the four heights, each way. False if there is no answer.
+    bool find_(){int per=self.per_();int u=2*per;int w=GUY_WIDE;for(int i=0;i<GUY_KNOWNS*w;i+=1){self.a[i]=0;}
+        for(int way=0;way<2;way+=1){int c=way*per;for(int e=0;e<per;e+=1){int row=(c+e)*w;int col=self.tells_(e);for(int k=0;k<per;k+=1){self.a[row+c+k]=self.b_(self.asks_(k),col);}int v=u;for(int k=0;k<self.stays;k+=1){if(self.taut_(k)){self.a[row+v]=tame_(self.b_(3+k,col),self.part_(k,way));v+=1;}}
+            self.a[row+GUY_KNOWNS]=-self.b_(15+way,col);for(int k=0;k<4;k+=1){self.a[row+GUY_KNOWNS+1+k+4*way]=-self.b_(11+k,col);}}}
+        int r=u;for(int k=0;k<self.stays;k+=1){if(!self.taut_(k)){continue;}int row=r*w;
+            for(int way=0;way<2;way+=1){int n=self.part_(k,way);int c=way*per;for(int e=0;e<per;e+=1){self.a[row+c+e]=tame_(self.b_(self.asks_(e),1+k),n);}int v=u;for(int j=0;j<self.stays;j+=1){if(self.taut_(j)){self.more_(row+v,tame_(tame_(self.b_(3+j,1+k),self.part_(j,way)),n));v+=1;}}
+                self.more_(row+GUY_KNOWNS,-tame_(self.b_(15+way,1+k),n));for(int j=0;j<4;j+=1){self.a[row+GUY_KNOWNS+1+j+4*way]=-tame_(self.b_(11+j,1+k),n);}}
+            self.more_(row+r,q_div(Q_ONE,self.firm[k]));self.more_(row+GUY_KNOWNS,self.goal[k]);r+=1;}
+        for(int i=0;i<r;i+=1){int big=i;for(int k=i+1;k<r;k+=1){if(q_abs(self.a[k*w+i])>q_abs(self.a[big*w+i])){big=k;}}int pivot=self.a[big*w+i];if(q_abs(pivot)<16){return false;}if(big!=i){for(int c=0;c<w;c+=1){int x=self.a[i*w+c];self.a[i*w+c]=self.a[big*w+c];self.a[big*w+c]=x;}}
+            for(int c=i;c<w;c+=1){if(c<r||c>=GUY_KNOWNS){int v=self.a[i*w+c];if(q_abs(v)/GUY_LIMIT_>q_abs(pivot)){return false;}self.a[i*w+c]=q_div(v,pivot);}}
+            for(int k=0;k<r;k+=1){if(k==i){continue;}int f=self.a[k*w+i];if(f==0){continue;}for(int c=i;c<w;c+=1){if(c<r||c>=GUY_KNOWNS){int x=self.a[i*w+c];if(x==0){continue;}if(lg(q_abs(x))+lg(q_abs(f))>LN_FULL-3*LN_4){return false;}self.a[k*w+c]=q_clamp(self.a[k*w+c]-tame_(f,x),-FULL/8,FULL/8);}}}}
+        return true;}
+    int x_(int row,int right){return self.a[row*GUY_WIDE+GUY_KNOWNS+right];}
+    // How far each height gives, pushed there: the least steady of them is the one that tells.
+    int gives_(int k,int way){int per=self.per_();int right=1+k+4*way;int col=9+k;int g=self.b_(11+k,col);int c=way*per;for(int e=0;e<per;e+=1){g+=tame_(self.b_(self.asks_(e),col),q_clamp(self.x_(c+e,right),-q_int(100000),q_int(100000)));}int v=2*per;
+        for(int j=0;j<self.stays;j+=1){if(self.taut_(j)){g+=tame_(tame_(self.b_(3+j,col),self.part_(j,way)),q_clamp(self.x_(v,right),-q_int(100000),q_int(100000)));v+=1;}}return g;}
+    // Each time round, every stay is seen afresh from where the mast has gone: straight up at first; and if it will not settle so, the loads are laid on by eighths.
+    bool solve(int times){self.lay_();self.upright_();if(self.settle_(times)){return true;}self.upright_();for(int i=1;i<8;i+=1){if(!self.settle_(times/8*i)){return false;}}return self.settle_(times);}
+    void upright_(){for(int k=0;k<GUYS;k+=1){self.wayx[k]=0;self.wayy[k]=0;self.dropped[k]=0;self.pull_[k]=0;}}
+    void hold_(bool back){for(int k=0;k<GUYS;k+=1){if(back){self.wayx[k]=self.goodx[k];self.wayy[k]=self.goody[k];self.dropped[k]=self.goodz[k];}else{self.goodx[k]=self.wayx[k];self.goody[k]=self.wayy[k];self.goodz[k]=self.dropped[k];}}}
+    // From where it was left.
+    bool settle_(int times){self.steady=false;self.growth=FULL;if(self.p.stiff<=0||self.stiff0<=0||self.top.stiff<=0){return false;}bool settled=false;int part=Q_ONE/2;
+        for(int round=0;round<150&&!settled;round+=1){self.see_();self.load_(times,true);self.bases_();if(!self.find_()){return false;}self.keep_();self.sink_();settled=true;int top=0;int under=0;int close=GUY_CLOSE;if(round>=20){close=8*GUY_CLOSE;}
+            for(int k=0;k<self.stays;k+=1){int i=self.seat[k];int x=self.yx[i];int y=self.yy[i];int d=self.drops[i];if(q_abs(x)>Q_ONE||q_abs(y)>Q_ONE||q_abs(d)>Q_ONE/2){return false;}if(q_abs(x-self.wayx[k])>close||q_abs(y-self.wayy[k])>close||q_abs(d-self.dropped[k])>close){settled=false;}
+                if(round>=25){x=(x+self.wayx[k])/2;y=(y+self.wayy[k])/2;}self.wayx[k]=x;self.wayy[k]=y;int off=d-self.dropped[k];int less=off-self.off_[k];top+=less*self.off_[k];under+=less*less;self.off_[k]=off;}
+            // How far to follow the drop, by how the last step answered: Aitken's rule. It saves nine rounds in ten near the end.
+            if(round>0&&under>0){part=q_clamp(-tame_(part,q_div(top,under)),Q_ONE/8,q_int(2));}for(int k=0;k<self.stays;k+=1){self.dropped[k]=q_clamp(self.dropped[k]+tame_(part,self.off_[k]),-Q_ONE/4,Q_ONE/4);}}
+        if(!settled){return false;}
+        // Is it steady, and how much softer does what presses on it make it?
+        List<int> g=self.t;for(int i=0;i<8;i+=1){g[i]=self.gives_(i%4,i/4);if(g[i]<-64){return false;}}for(int i=0;i<8;i+=1){self.basis[i+GUY_ROWS*GUY_COLUMNS]=g[i];}
+        self.load_(times,false);self.bases_();if(!self.find_()){return false;}int most=Q_ONE;for(int i=0;i<8;i+=1){int bare=self.gives_(i%4,i/4);if(bare>64){int soft=q_max(self.basis[i+GUY_ROWS*GUY_COLUMNS],1);most=q_max(most,up(q_min(lg(soft)-lg(bare),LN_FULL)));}}self.growth=most;self.steady=true;self.load_(times,true);return true;}
+    // How far each place has come down: by the slope of the bow, beyond what the mast had before, and by the squeeze.
+    void sink_(){self.sink_one_(0,self.split,0,false);if(self.two){self.sink_one_(self.split,self.n,self.drops[self.fid],true);}}
+    void sink_one_(int lo,int hi,int from,bool up_){int l=self.p.long_;int foot=self.p.thickness(0);int f=q_div(foot,self.tall);f=up(2*lg(f)+self.softer_(up_));int whole=q_div(self.tall,l);int bow=0;if(!up_&&self.crooked!=0){bow=tame_(GUY_PI,q_div(q_clamp(self.crooked,-l/10,l/10),l));}int d=from;self.drops[lo]=d;
+        for(int i=lo;i+1<hi;i+=1){int h=self.z[i+1]-self.z[i];int m=(self.z[i]+self.z[i+1])/2;int x=q_clamp(q_div(self.yx[i+1]-self.yx[i],h),-q_int(10),q_int(10));int y=q_clamp(q_div(self.yy[i+1]-self.yy[i],h),-q_int(10),q_int(10));int b=0;if(bow!=0){b=tame_(bow,quick_cosine(tame_(GUY_PI,tame_(whole,m))));}int r=q_div(foot,self.thick_(tame_(m,self.tall),up_));
+            d+=tame_(h,(tame_(x,x)+tame_(y,y))/2+tame_(x,b)+tame_(self.squeeze[i],tame_(f,tame_(r,r))));self.drops[i+1]=d;}}
+    // Puts the parts together at every place.
+    void keep_(){int per=self.per_();for(int way=0;way<2;way+=1){List<int> ys=self.yx;List<int> ms=self.mx;List<int> vs=self.vx;if(way==1){ys=self.yy;ms=self.my;vs=self.vy;}int c=way*per;
+        List<int> side=self.sidex;if(way==1){side=self.sidey;}if(self.p.high>0){int j=self.nth_(self.p.high,false);side[j]=side[j]+self.x_(c+2,0);}int v=2*per;for(int k=0;k<self.stays;k+=1){if(self.taut_(k)){int j=self.seat[k];side[j]=side[j]+tame_(self.x_(v,0),self.part_(k,way));v+=1;}}
+        int t2=0;int p2=0;int cap=0;if(self.two){t2=self.x_(c+per-3,0);p2=self.x_(c+per-2,0);cap=self.x_(c+per-1,0);}self.march_(self.x_(c,0),self.x_(c+1,0),-1,way,t2,p2,cap);for(int i=0;i<self.n;i+=1){ys[i]=self.y[i];ms[i]=self.m[i];int a=self.t[i];int b=self.h[i];int slope=0;bool last=i+1==self.n||i+1==self.split;if(!last){slope=tame_(self.squeeze[i],q_div(self.y[i+1]-self.y[i],self.z[i+1]-self.z[i]));}if(i>0&&last){slope=tame_(self.squeeze[i-1],q_div(self.y[i]-self.y[i-1],self.z[i]-self.z[i-1]));}a+=slope;b+=slope;if(q_abs(a)>q_abs(b)){vs[i]=a;}else{vs[i]=b;}}}}
+    int pulls(int k){if(k<0||k>=self.stays||!self.steady){return 0;}return self.large_(self.pull_[k],self.ln_force);}
+    int between__(List<int> v,int s,bool up_){int x=q_div(q_clamp(s,0,self.tall),self.tall);int lo=0;int hi=self.split;if(up_){lo=self.split;hi=self.n;}int i=lo+1;while(i<hi-1&&self.z[i]<x){i+=1;}return v[i-1]+tame_(v[i]-v[i-1],q_clamp(q_div(x-self.z[i-1],self.z[i]-self.z[i-1]),0,Q_ONE));}
+    // Where the two spars stand side by side these are of the first; second says so of the second.
+    int leans(int s,int way){if(!self.steady){return FULL;}bool up_=self.two&&s>self.p.long_;if(way==0){return tame_(self.between__(self.yx,s,up_),self.tall);}return tame_(self.between__(self.yy,s,up_),self.tall);}
+    int turns(int s,int way){return self.turned_(s,way,self.two&&s>self.p.long_);}
+    int second_turns(int s,int way){if(!self.two){return 0;}return self.turned_(s,way,true);}
+    int turned_(int s,int way,bool up_){if(!self.steady){return FULL;}if(way==0){return self.large_(self.between__(self.mx,s,up_),self.ln_turn);}return self.large_(self.between__(self.my,s,up_),self.ln_turn);}
+    int used_at_(int i){int f=self.ln_force;int g=self.ln_turn;int push=self.squeeze[i];if(i>0&&i!=self.split){push=q_max(push,self.squeeze[i-1]);}int s=tame_(self.z[i],self.tall);Pole p=self.p;if(i>=self.split){p=self.top;s-=self.step;}int u=p.used_by(s,self.large_(self.mx[i],g),self.large_(self.my[i],g),self.large_(self.vx[i],f),self.large_(self.vy[i],f),self.large_(push,f));self.p.cause_=p.cause_;return u;}
+    // The strength used at the place it reckons at nearest to so high, on the first spar where there are two.
+    int used_near(int s){if(!self.steady){return FULL;}bool up_=self.two&&s>self.p.long_;int x=q_div(q_clamp(s,0,self.tall),self.tall);int b=0;int hi=self.split;if(up_){b=self.split;hi=self.n;}for(int i=b+1;i<hi;i+=1){if(q_abs(self.z[i]-x)<q_abs(self.z[b]-x)){b=i;}}return self.used_at_(b);}
+    // Whether a hole or rot is what tells there.
+    bool at_fault(int s){int u=self.used_near(s);return u!=FULL&&(self.p.cause_==BREAKS_AT_HOLE||self.p.cause_==BREAKS_AT_ROT);}
+    int worst(){if(!self.steady){self.why=BREAKS_BOWED;return FULL;}int most=-1;for(int i=0;i<self.n;i+=1){int u=self.used_at_(i);if(u>most){most=u;self.at=tame_(self.z[i],self.tall);self.aloft=i>=self.split&&self.two;self.spot=i;self.why=self.p.cause_;}}for(int k=0;k<self.stays;k+=1){if(self.strong[k]>0){int u=self.stay_used(k);if(u>most){most=u;self.at=self.high_[k];self.why=BREAKS_STAY;self.which=k;}}}return most;}
+    int stay_used(int k){if(k<0||k>=self.stays||self.strong[k]<=0){return 0;}if(!self.steady){return FULL;}return up(q_min(lg(self.pulls(k))-lg(self.strong[k]),LN_FULL));}
+    // Loads are raised no faster than leaves it short of bowing out, by how much softer it has grown; then the last step is halved until it is found.
+    // It is left settled under the most that it stands, so that pulls, leans and turns are those of just before.
+    int stands(){int s=self.most_it_stands_();int why_=self.why;int at_=self.at;bool aloft_=self.aloft;if(s>=FULL){return s;}for(int i=0;i<8;i+=1){self.hold_(true);if(self.settle_(s)){self.why=why_;self.at=at_;self.aloft=aloft_;return s;}s-=s/500;}return 0;}
+    int most_it_stands_(){self.lay_();self.upright_();self.hold_(false);int good=0;int bad=0;int s=Q_ONE/64;int again=0;
+        for(int i=0;i<260;i+=1){self.hold_(true);if(self.settle_(s)&&self.worst()<Q_ONE){good=s;self.hold_(false);if(self.growth>q_int(1000)){self.why=BREAKS_BOWED;return good;}if(s>q_int(5000)){return FULL;}}else{bad=s;}
+            if(bad==0){s=good+tame_(good/2,q_div(Q_ONE,self.growth));continue;}if(bad-good>bad/20000){s=good+(bad-good)/2;continue;}
+            // Did it fail there, or only fail to settle from too far off?
+            self.hold_(true);if(!self.settle_(bad)){self.why=BREAKS_BOWED;return good;}if(self.worst()>=Q_ONE){return good;}if(again>=8){self.why=BREAKS_BOWED;return good;}good=bad;bad=0;self.hold_(false);again+=1;s=good+good/100;}
+        self.why=BREAKS_BOWED;return good;}
+}
+// q_mul, but what would be past all reckoning is held at 2,000 million.
+int tame_(int a,int b){int x=q_abs(a);if(x>Q_ONE){int most=GUY_HOLDS/(x/Q_ONE);if(q_abs(b)>most){if((a<0)==(b<0)){return GUY_HOLDS;}return -GUY_HOLDS;}}return q_mul(a,b);}
+const int GUY_HOLDS=536870912000000000;
+const int GUY_LIMIT_=20000000000;
+List<int> guys_(int many){return new List<int>(many,0);}
+export Guyed new_guyed(Pole p){int g=GUY_PLACES;return new Guyed{p:p,top:p,two:false,step:0,tall:p.long_,split:0,base_:0,fid:0,aloft:false,spot:0,loose:false,crooked:0,at:0,why:0,high_:guys_(GUYS),low_:guys_(GUYS),out_:guys_(GUYS),cos_:guys_(GUYS),sin_:guys_(GUYS),stretch:guys_(GUYS),set_:guys_(GUYS),pull_:guys_(GUYS),strong:guys_(GUYS),most_:guys_(GUYS),bend_:guys_(GUYS),short_:guys_(GUYS),stays:0,which:0,wayx:guys_(GUYS),wayy:guys_(GUYS),dropped:guys_(GUYS),footx:guys_(GUYS),footy:guys_(GUYS),rise:guys_(GUYS),tug:guys_(GUYS),ux:guys_(GUYS),uy:guys_(GUYS),firm:guys_(GUYS),goal:guys_(GUYS),drops:guys_(g),off_:guys_(GUYS),goodx:guys_(GUYS),goody:guys_(GUYS),goodz:guys_(GUYS),steady:false,growth:0,
+        z:guys_(g),give:guys_(g),give1:guys_(g),give2:guys_(g),squeeze:guys_(g),sidex:guys_(g),sidey:guys_(g),evenx:guys_(g),eveny:guys_(g),back:guys_(g),n:0,y:guys_(g),m:guys_(g),h:guys_(g),t:guys_(g),now:guys_(16),yx:guys_(g),yy:guys_(g),mx:guys_(g),my:guys_(g),vx:guys_(g),vy:guys_(g),
+        basis:guys_(GUY_ROWS*GUY_COLUMNS+8),a:guys_(GUY_KNOWNS*GUY_WIDE),seat:guys_(GUYS),y_:0,stiff0:0,ln_force:0,ln_turn:0};}

@@ -7,9 +7,9 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $(without "png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
-make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
+make_ move_checks $(bare $(without "likeness outline tape girths touch")) "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
 make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ footwork_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/footwork_checks.cap"; "$N/build/footwork_checks" || bad=1
@@ -38,17 +38,17 @@ make_ swims $SWIMMERS "$N/swimming/lib/pool.cap" "$N/swimming/programs/swims.cap
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
-make_ borne_checks $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding three sports") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
-make_ shorts_checks $(hairless "likeness anyone outline tape viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
+make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ swell_checks $(bare $(without "likeness feeling anyone outline tape girths scenes touch")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
 make_ brawn_checks $SKILLED $BRAWN "$N/programs/brawn_checks.cap"; "$N/build/brawn_checks" || bad=1
-make_ build_checks $BODIES "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
-make_ swell_checks $(without "likeness anyone outline tape viewing scenes touch feeling crowd oval png gait holding three sports") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ build_checks $(bare $(without "likeness feeling anyone outline scenes touch")) "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $DRESSED "$N/programs/carried.cap"
-make_ borne_fit $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding three sports") "$N/programs/borne_fit.cap"
+make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
 make_ sheet $DRESSED $EASEL "$N/programs/sheet.cap"
@@ -62,6 +62,21 @@ make_ crowd $BODIES "$N/programs/crowd.cap"
 make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
+make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/oval.cap "$N/football/match/figure.cap"
+make_ mover $MOVER_ "$N/football/match/mover.cap"
+make_ write_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/write.cap"
+make_ look_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/look.cap"
+make_ crowd_checks $(leaving "scenes sports three" $LEAN_) $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
+make_ side_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/side_checks" || bad=1
+# Two in contact, skin against skin: a tackle from the side, and a ruck contest.
+make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
+# A whole match: the score, the running and the temperaments, about a minute through C and several in the native compiler's program.
+make_ whole_match $ACTS_ "$N/football/game/match.cap"
+make_ cast $ACTS_ "$N/football/game/cast.cap"; ( cd "$N/football/takes"; ../../build/cast 8 1044700 100 97 && ../../build/cast 8 1197200 60 97 && ../../build/cast 8 1044700 100 96 && ../../build/cast 8 1197200 60 96 ) || bad=1
+make_ whistles $WHISTLES_ "$N/football/game/whistles.cap"
+make_ dressed $DRESSED_ "$N/football/game/dressed.cap"
+make_ parted $MOVER_ "$N/football/game/acted.cap" "$N/football/game/parted.cap"
+make_ game_checks $ACTS_ "$N/football/game/checks.cap"; ( cd "$N/football/takes"; ../../build/game_checks ) || bad=1
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $SKILLED $POSSIBLE "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

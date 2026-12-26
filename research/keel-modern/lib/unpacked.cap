@@ -1,0 +1,19 @@
+// Keel modern: unpacked. Reads an outfit that lib/packed wrote. It needs nothing else of this library, so that a program with little room can use it.
+//
+//   if(let w=unpacked(text)){...}     none if it is not whole, or a corner, bone or colour is not one there is
+//   tucked_in(w,pos,nor,320);        the skin beneath it drawn in by 10 mm, so that no pose brings it through; not to be done to a head, hands or feet
+//
+// pos, nor: 1/32 mm and 1/16384, in the rest pose; ink: ten bits each of red, green and blue; kind: 0 its own colour, 1 and 2 the seat's two; bone, share: four to a corner, of the 64 bones of lib/borne, 1024 in all.
+export struct Unfolded { bool team;List<int> pos;List<int> nor;List<int> ink;List<int> kind;List<int> bone;List<int> share;List<int> tri; }
+struct Leaf_ { Tainted t;int at_;int next(int n){int v=0;for(int k=0;k<n;k+=1){v=v|(self.t.at(self.at_+k)<<(k*8));}self.at_+=n;return v;} }
+export const int OUTFIT_MOST=4000000;      // bytes
+export Unfolded? unpacked(Tainted t){
+    int all_=t.len();if(all_<13||all_>OUTFIT_MOST){return none;}Leaf_ r=new Leaf_{t:t,at_:0};if(r.next(4)!=0x314E574B){return none;}int team=r.next(1);int n=r.next(4);int m=r.next(4);if(team>1||n>65535||m>131071||all_!=13+n*28+m*9){return none;}
+    Unfolded o=new Unfolded{team:team==1,pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),kind:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>()};
+    for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){int v=r.next(3)-8388608;if(v>131071||v< -131071){return none;}o.pos.push(v);}for(int c=0;c<3;c+=1){o.nor.push(r.next(2)-32768);}int ink=r.next(4);int kind=r.next(1);if(ink>1073741823||kind>2){return none;}o.ink.push(ink);o.kind.push(kind);
+        for(int e=0;e<4;e+=1){int b=r.next(1);if(b>63){return none;}o.bone.push(b);}int sum=0;for(int e=0;e<4;e+=1){int s=r.next(1);sum+=s;o.share.push(s*1024/255);}if(sum!=255){return none;}int rest=1024;for(int e=1;e<4;e+=1){rest-=o.share[i*4+e];}o.share[i*4]=rest;}
+    for(int i=0;i<m*3;i+=1){int v=r.next(3);if(v>=n){return none;}o.tri.push(v);}return o;}
+// Skin that has cloth just outside it goes in by `by`, 1/32 mm. Nothing is taken away, so no hole can show. pos, nor: the skin's own, in the same rest pose.
+export int tucked_in(Unfolded w,List<int> pos,List<int> nor,int by){int cell=24*32;int size=262144;List<bool> near=new List<bool>(size,false);for(int i=0;i<w.pos.len();i+=3){int x=(w.pos[i]+131072)/cell;int y=(w.pos[i+1]+131072)/cell;int z=(w.pos[i+2]+131072)/cell;for(int k=0;k<27;k+=1){near[tuck_(x+k%3-1,y+k/3%3-1,z+k/9-1)%size]=true;}}
+    int n=0;for(int i=0;i<pos.len();i+=3){int x=pos[i]+nor[i]*640/16384;int y=pos[i+1]+nor[i+1]*640/16384;int z=pos[i+2]+nor[i+2]*640/16384;if(near[tuck_((x+131072)/cell,(y+131072)/cell,(z+131072)/cell)%size]){n+=1;for(int c=0;c<3;c+=1){pos[i+c]=pos[i+c]-nor[i+c]*by/16384;}}}return n;}
+int tuck_(int x,int y,int z){return m_max(x,0)*131101+m_max(y,0)*373+m_max(z,0);}

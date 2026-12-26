@@ -1,0 +1,23 @@
+// A round spar that has split as it dried: how deep and how wide, and how much softer that leaves it under an iron band.
+//
+//   rent_deep(spar,q_int(30),qn(19,10),q_int(4),SPLITS_AT)            how much of the way to the heart it splits, a share of the radius: a Spar of banded.cap that was made at 30% moisture, shrinking 1.9% along its rays and 4 round its rings to 12%, if its wood splits when stretched 2%
+//   rent_opens(spar,qn(75,1000),q_int(30),qn(19,10),q_int(4))         how wide one split gapes at the face of a 150 mm spar, m, if all is in that one and nothing holds it. Only once it is deep: a new and shallow one cannot gape so far, and there are many of them
+//   rent_stiff(q_int(972),q_int(715),qn(39,100),Q_ONE/2)              MPa: round_stiff of banded.cap for a spar split half way to its heart
+//   rent_shuts(q_int(972),q_int(715),Q_ONE/2,qn(75,1000),qn(3,1000))  MPa that a band must press with to shut a split 3 mm wide
+//
+// Lengths metres, stresses MPa, moisture and shrinkage per cent, depths a share of the radius from 0 to 1. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated. Needs real.cap, load.cap and banded.cap.
+//
+// WHY A SPAR SPLITS AND A PLANK NEED NOT. A ring of a trunk is tied to its own radius: it would shrink more than that lets it, and must stretch or part. In a plank dried through nothing is left to part it; in a round spar dried through every ring from face to heart is still stretched by the difference of its two shrinkages. So the split follows the drying in, and ends at the heart: that is why it takes years.
+// The stretch of a ring is what it would shrink round itself less what the wood within has shrunk along its rays. That it gives slowly, and may be saved so, is left out here: drying.cap has that for planks.
+// HOW MUCH SOFTER. A disc with one straight split, squeezed evenly round its rim, worked out by finite elements in Python on three meshes and carried on to the finest: 1.5% at the most between the last two. rent_extra is how much further its rim is pressed in than a sound one's, on average, over the pressure, times its stiffness along the rays; rent_mouth how far
+// the split's mouth shuts, times the middle of its two stiffnesses, over the radius. Worked for wood alike both ways, and for Oregon, 1.36 times as stiff along its rays, where these come within 2% and 7%. At the heart itself the mesh was coarse: a tenth. Between the five depths, straight lines. Once the split has shut the spar is as good as sound again: left out.
+int five_deep(int deep,int a,int b,int c,int d,int e){int x=q_clamp(deep,0,Q_ONE);int q=Q_ONE/4;if(x<q){return q_mul(a,4*x);}if(x<2*q){return a+q_mul(b-a,4*(x-q));}if(x<3*q){return b+q_mul(c-b,4*(x-2*q));}if(x<3*q+q/2){return c+q_mul(d-c,8*(x-3*q));}return d+q_mul(e-d,8*(x-3*q-q/2));}
+export int rent_extra(int deep){return five_deep(deep,qn(51,1000),qn(279,1000),qn(905,1000),qn(152,100),qn(245,100));}
+export int rent_mouth(int deep){return five_deep(deep,qn(198,100),qn(563,100),qn(1266,100),qn(1859,100),q_int(27));}
+export int rent_stiff(int rays,int rings,int sideways,int deep){int s=round_stiff(rays,rings,sideways);if(s<=0){return 0;}int r=q_clamp(rays,Q_ONE,q_int(100000));return q_div(s,Q_ONE+up(q_min(lg(s)+lg(rent_extra(deep))-lg(r),LN_RENT_)));}
+export int rent_shuts(int rays,int rings,int deep,int radius,int opening){if(opening<=0||rays<=0||rings<=0||radius<=0){return 0;}int m=rent_mouth(deep);if(m<=0){return FULL;}return up(q_min((lg(rays)+lg(rings))/2+lg(opening)-lg(radius)-lg(m),LN_FULL));}
+const int LN_RENT_=3708572876;
+// The stretch of each ring, a share, over nought if it is pulled; ring 0 is the heart, and there are sixteen.
+export int rent_stretch(Spar spar,int ring,int from,int along,int round_){int k=q_clamp(ring,0,15);int f=q_clamp(from,0,q_int(30));int a=q_clamp(along,0,q_int(25));int g=q_clamp(round_,0,q_int(25));int s=0;for(int i=0;i<=k;i+=1){s+=q_mul(a,f-spar.damp[i])/1800;}return q_mul(g,f-spar.damp[k])/1800-s/(k+1);}
+export int rent_deep(Spar spar,int from,int along,int round_,int bears){int n=0;for(int i=15;i>=0;i-=1){if(rent_stretch(spar,i,from,along,round_)>bears){n=16-i;}}return Q_ONE/16*n;}
+export int rent_opens(Spar spar,int radius,int from,int along,int round_){int s=rent_stretch(spar,15,from,along,round_);if(s<=0||radius<=0){return 0;}return up(q_min(LN_2+LN_PI+lg(radius)+lg(s),LN_FULL));}
