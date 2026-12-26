@@ -1,0 +1,49 @@
+// Her halyards at their pins, worked as David, who sails in her, says: the coil taken off, the locking turn pulled off, the three turns unwound, the line worked, three
+// turns put on again and locked, and the rope coiled and hung. How that is done is Keel sailing's (research/keel-sailing/lib/belaying.cap); here is which pin, whose, and when.
+//   Falls 0 the topsail's, 1 the headsails', 2 the mainsail's and the main topmast staysail's, 3 the foresail's; each has a pin to either side.
+export const int FALLS=4;const int STANDS_OFF=590;    // how far in from the pin whoever works at it stands
+const int TAIL=3900;const int GETS_THERE=100;const int FALL_SEGS=LINKS*5;const int HANK_SEGS=LINKS*3;
+export int fall_of(int x){if(x<-4000){return 1;}if(x<-3000){return 0;}if(x<0){return 3;}return 2;}
+export P3 fall_pin(Hull h,int f,int side){if(f==2){return pin_at(h,pin_x(2),PINS,1,side);}return pin_at(h,pin_x(0),PINS,f,side);}
+P3 fall_from(int f,int side){Mast m=fore_mast();if(f==2){m=main_mast();}return p_add(mast_at(m,m.hounds+200),180,0,side*140);}
+// The pin's own frame, in the ship's axes: it looks outboard, and its x is to the left of whoever faces it.
+P3 off_pin(P3 pin,int side,P3 p){return p3(pin.x+p.x*side,pin.y+p.y,pin.z+p.z*side);}
+export Belaying at_fall(Hull h,int f,int side){P3 pin=fall_pin(h,f,side);P3 a=p_sub(fall_from(f,side),pin);return belaying(belaying_at(55,28,9),p3(a.x*side,a.y,a.z*side),TAIL,0,0,600);}
+const int OFF_LONG=730;const int WORKED=731;            // coil, lock and turns off; and from there on is making fast
+export const int ON_LONG=1100;
+// Hauling on a halyard from first to last: off its pin by `hauls`, worked until `done`, and made fast. x, z, face: where they stand to haul.
+export int makes_fast(int done){return done+(GETS_THERE+ON_LONG)/10;}
+export void works_halyard(Voyage v,Hand h,int t,int hauls,int done,int x,int z,int face){
+    int side=1;int out_=900;if(z<0){side=-1;out_=2700;}P3 p=fall_pin(v.hull,fall_of(x),side);int in_=p.z-STANDS_OFF*side;
+    task(h,t,p.x,in_,out_,UNBELAY,0);task(h,hauls,x,z,face,HAUL,0);task(h,done,p.x,in_,out_,BELAY,0);
+}
+int next_task(Voyage v,int who,int T){Hand h=v.crew[who];int t=T/10;int n=1<<28;for(int i=0;i<h.todo.len();i+=1){if(h.todo[i].t>t){n=m_min(n,h.todo[i].t);}}return n*10;}
+// Where in it somebody is, hundredths of a second, or -1.
+export int belay_clock(Voyage v,int who,int kind,int since,int T){if(kind==UNBELAY){return m_clamp(OFF_LONG-next_task(v,who,T-since)+T,0,OFF_LONG-1);}if(kind==BELAY){return WORKED+m_clamp(since-GETS_THERE,0,ON_LONG-1);}return -1;}
+export InHand at_the_pin(Voyage v,int who,Task q,int since,int T,P3 at_,int c,int s){
+    InHand n=empty_handed();int t=belay_clock(v,who,q.kind,since,T);if(t<0){return n;}int side=1;if(q.z<0){side=-1;}int f=fall_near(q.x);P3 pin=fall_pin(v.hull,f,side);Belayed b=at_fall(v.hull,f,side).at(t);
+    P3 l=own_(off_pin(pin,side,b.left),at_,c,s);P3 r=own_(off_pin(pin,side,b.right),at_,c,s);P3 up=own_(fall_from(f,side),at_,c,s);bool coil=b.stage==COIL_OFF||b.stage>=COILS_DOWN;
+    if(coil){n.left=on_level(l,p3(-12000,-9000,0),1,24,b.left_shut);n.right=on_level(r,p3(-12000,-9000,0),-1,ROPE_THICK,b.right_shut);}else{n.left=on_upright(l,up,1,b.left_shut);n.right=on_level(r,p3(-14000,6000,0),-1,ROPE_THICK,b.right_shut);}
+    n.hold=1024;return n;
+}
+const int ROPE_THICK=10;
+// Which fall a pin is, from where they stand at it.
+int fall_near(int x){int best=0;int least=1<<30;for(int f=0;f<FALLS;f+=1){int k=f;int mid=pin_x(0);if(f==2){k=1;mid=pin_x(2);}int d=m_abs(mid+(2*k-PINS+1)*PIN_GAP/2-x);if(d<least){least=d;best=f;}}return best;}
+// So many lengths along a path, evenly but for its long straights, which need few.
+const int STRAIGHT=90;int leg_(P3 a,P3 b){return m_min(m_len(p_sub(b,a)),STRAIGHT);}
+List<P3> evenly_along(List<P3> p,int from,int n){
+    int all=0;for(int i=from+1;i<p.len();i+=1){all+=leg_(p[i-1],p[i]);}List<P3> o=new List<P3>();int k=from+1;int gone_=0;
+    for(int j=0;j<=n;j+=1){int d=all*j/n;while(k<p.len()-1&&gone_+leg_(p[k-1],p[k])<d){gone_+=leg_(p[k-1],p[k]);k+=1;}int leg=m_max(leg_(p[k-1],p[k]),1);o.push(p_mix(p[k-1],p[k],m_clamp(d-gone_,0,leg),leg));}return o;}
+void fall_drawn(Stage s,Voyage v,int c,P3 pin,int side,Belayed b){
+    if(s.poses+8>MOST_POSES){return;}List<P3> r=new List<P3>();for(int i=1;i<b.rope.len();i+=1){r.push(off_pin(pin,side,b.rope[i]));}line_aboard(s,off_pin(pin,side,b.rope[0]),r[0]);List<P3> e=evenly_along(eased_(r),0,FALL_SEGS);List<P3> q=new List<P3>();for(int i=0;i<e.len();i+=1){q.push(in_scene(v,c,e[i]));}in_packs(s,FALL_PACK,q);
+    if(b.coil.len()<LOOP_POINTS){return;}r=new List<P3>();for(int i=0;i<b.coil.len();i+=1){r.push(off_pin(pin,side,b.coil[i]));}e=evenly_along(r,0,HANK_SEGS);q=new List<P3>();for(int i=0;i<e.len();i+=1){q.push(in_scene(v,c,e[i]));}in_packs(s,FALL_PACK,q);
+}
+void lies_by(Stage s,P3 pin,int side){draw_(s,LAID_BY,pin.x,pin.y,pin.z,90000-90000*side,3,0,0);}
+// All of them: those nobody is at, as they hang; the others as they are worked.
+export void the_falls(Stage s,Voyage v,int c){
+    int T=v.time*10+c;for(int side=-1;side<=1;side+=2){for(int f=0;f<FALLS;f+=1){bool idle=true;P3 pin=fall_pin(v.hull,f,side);
+        for(int i=2;i<7;i+=1){Moment m=moment(v,v.crew[i],T);int kind=m.task_.kind;if((m.task_.z>0)!=(side>0)){continue;}
+            if(kind==HAUL&&fall_of(m.task_.x)==f){idle=false;lies_by(s,pin,side);line_aboard(s,pin,off_pin(pin,side,p3(-255,-880,-300)));}
+            if((kind==UNBELAY||kind==BELAY)&&fall_near(m.task_.x)==f){idle=false;Belayed b=at_fall(v.hull,f,side).at(belay_clock(v,i,kind,T-m.task_.t*10,T));fall_drawn(s,v,c,pin,side,b);if(b.stage>COIL_OFF&&b.stage<COILS_DOWN){lies_by(s,pin,side);}}}
+        if(idle){draw_(s,HUNG,pin.x,pin.y,pin.z,90000-90000*side,3,0,0);}}}
+}

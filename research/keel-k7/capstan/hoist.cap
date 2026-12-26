@@ -29,14 +29,14 @@ export bool gybed_at_all(Voyage v){return v.gybe_at<v.hand_at;}
 // Up: thousandths of the way, 0 stowed to 1000 set. part: TOPSAIL to HIGHSAIL, ships.cap.
 export int hoisted(Voyage v,int part,int centi){
     int s=v.set_at;int m=v.more_at;int d=v.hand_at;int u0=0;int u1=0;int d0=0;int d1=0;
-    if(part==TOPSAIL){u0=s+90;u1=s+440;d0=d+2090;d1=d+2490;}if(part==STAYSAIL){u0=m+70;u1=m+260;d0=d+1760;d1=d+1960;}if(part==JIB){u0=m+280;u1=m+490;d0=d+1530;d1=d+1740;}
-    if(part==MAINSAIL){u0=m+590;u1=m+1370;d0=d+840;d1=d+1490;}if(part==FORESAIL){u0=m+1490;u1=m+2170;d0=d+70;d1=d+690;}if(part==HIGHSAIL){u0=m+150;u1=m+440;d0=d+200;d1=d+480;}
+    if(part==TOPSAIL){u0=s+90;u1=s+440;d0=d+2090;d1=d+2490;}if(part==STAYSAIL){u0=m+95;u1=m+270;d0=d+1760;d1=d+1960;}if(part==JIB){u0=m+280;u1=m+490;d0=d+1530;d1=d+1740;}
+    if(part==MAINSAIL){u0=m+590;u1=m+1370;d0=d+950;d1=d+1600;}if(part==FORESAIL){u0=m+1630;u1=m+2310;d0=d+90;d1=d+690;}if(part==HIGHSAIL){u0=m+150;u1=m+440;d0=d+200;d1=d+480;}
     if(heavy(v)){d0=comes_in(v,part,0);d1=comes_in(v,part,1);}
     int T=v.time*10+centi;if(T<=u0*10||T>=d1*10){return 0;}if(T>=u1*10&&T<=d0*10){return 1000;}
     if(T<u1*10){int t=T-u0*10;int all=(u1-u0)*10;t=m_clamp(t+11*m_sin((t*4096/75)&4095)/16384-11*m_min(t,40)/40+11,0,all);return m_clamp(t*1000/all,1,999);}   // a pull every three quarters of a second
     int t=T-d0*10;int all=(d1-d0)*10;return m_clamp(1000-ease(t*1024/all)*1000/1024,1,999);
 }
-export bool at_the_halyards(Voyage v){int t=v.time;int m=v.more_at;if(heavy(v)&&((t>v.tops_at+60&&t<v.tops_at+570)||(t>v.main_at+60&&t<v.main_at+800)||(t>v.hand_at+60&&t<v.hand_at+730)||(t>v.reef_by&&t<v.reef_by+500))){return true;}return (t>=v.set_at+60&&t<m+2190)||(t>v.hand_at+60&&t<v.hand_at+2520);}
+export bool at_the_halyards(Voyage v){int t=v.time;int m=v.more_at;if(heavy(v)&&((t>v.tops_at+60&&t<v.tops_at+570)||(t>v.main_at+60&&t<v.main_at+800)||(t>v.hand_at+60&&t<v.hand_at+730)||(t>v.reef_by&&t<v.reef_by+500))){return true;}return (t>=v.set_at+60&&t<m+2330)||(t>v.hand_at+60&&t<v.hand_at+2520);}
 // ---- where the lines go ----
 // A sail as it is drawn: how far down, how it is swung about its mast, millidegrees, and the numbers the renderer wants.
 export struct Rise { int down;int swing;int pivot;int slope;int foot;int head;int steep;int droop;int side; }   // steep: the slope of its gaff when it is up, thousandths; droop: how much less it is now
@@ -64,7 +64,8 @@ export int lines_of(Voyage v,List<P3> to,int centi){ // pairs of ends, in the sh
         Mast m=main_mast();int throat=MAIN_THROAT;int gaff=MAIN_GAFF;int out_=MAIN_OUT;int boom=9000;if(g==0&&reef_tied(v)>=0){throat-=REEF_GAP+130;}if(g==1){m=fore_mast();throat=FORE_THROAT;gaff=FORE_GAFF;out_=FORE_OUT;boom=5200;}
         int jaw=mast_at(m,throat).x+m.r+60;P3 cap=mast_at(m,m.hounds+800);P3 end=on_spar(r,mast_at(m,BOOM_Y).x+m.r+60,BOOM_Y+boom*45/1000,boom,out_,0);P3 near=on_gaff(r,jaw,throat,out_+PEAK_OUT,gaff*60/100);P3 far=on_gaff(r,jaw,throat,out_+PEAK_OUT,gaff*97/100);
         if(h==0){P3 j=stowed_boom(g);if(g==0){end=p_add(j,9000,400,0);near=p_add(j,560,560,0);far=p_add(j,5400,820,0);}else{end=p_add(j,5200,234,0);near=p_add(j,60,560,0);far=p_add(j,3870,738,0);}}
-        end.z=end.z*r.side/1024;near.z=near.z*r.side/1024;far.z=far.z*r.side/1024;to.push(cap);to.push(end);to.push(cap);to.push(near);to.push(cap);to.push(far);}
+        end.z=end.z*r.side/1024;near.z=near.z*r.side/1024;far.z=far.z*r.side/1024;end.y+=215;near.y+=285;far.y+=258;      // to the blocks on the spars (capstan/scenes)
+        to.push(cap);to.push(end);to.push(cap);to.push(near);to.push(cap);to.push(far);}
     P3 up=topsail_yard(false);P3 head=mast_at(fore_mast(),fore_mast().top-800);to.push(p_add(head,-250,0,0));int down=rise(v,TOPSAIL,centi).down;to.push(p_add(up,130-fore_mast().rake*down/1000,-down,0));
     // The braces of the lower yard, from its arms to the mainmast.
     P3 low=p_add(mast_at(fore_mast(),LOWER_YARD),-620,0,0);Rise y=rise(v,STILL,centi);int c=m_cos(y.swing*4096/360000);int s=m_sin(y.swing*4096/360000);

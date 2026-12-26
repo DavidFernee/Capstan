@@ -6,13 +6,13 @@ const int FLEET=74;const int CARGO=76;const int MINI=69;const int STREET=78;    
 export const int FIRST_PART=83;                 // FIRST_GUEST+GUESTS*2
 const int HARNESS=FIRST_PART+HOISTS*2+1;         // one cut for each of the two who go aloft
 export const int HEAVING=HARNESS+2;             // a heaving line; after it a coil by a post, and a monkey's fist
-export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;const int CONCERTINA=HEAVING+6;const int REEF_PACK=HEAVING+7;export const int LID=HEAVING+10;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
-export int stage_count(){return HEAVING+11;}
+export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;const int CONCERTINA=HEAVING+6;const int REEF_PACK=HEAVING+7;export const int LID=HEAVING+10;export const int FALL_PACK=HEAVING+11;export const int HUNG=HEAVING+12;export const int FALL_LINE=HEAVING+13;export const int LAID_BY=HEAVING+14;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
+export int stage_count(){return HEAVING+15;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
     if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return $"cup{i-10}";}if(i==FLEET){return "fleet";}if(i==CARGO){return "cargo";}if(i==STREET){return "street";}if(i==MINI||i==MINI+3){return $"mini{(i-MINI)/3}";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
-    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}if(i==CONCERTINA){return "concertina";}if(i==LID){return "lid";}if(i>=REEF_PACK){return $"reef{i-REEF_PACK}";}
+    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}if(i==CONCERTINA){return "concertina";}if(i==LID){return "lid";}if(i==FALL_PACK){return "slackfall";}if(i==HUNG){return "hung";}if(i==FALL_LINE){return "fall";}if(i==LAID_BY){return "laidby";}if(i>=REEF_PACK){return $"reef{i-REEF_PACK}";}
     if(i>=HARNESS){return $"harness{i-HARNESS}";}
     if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
@@ -62,7 +62,8 @@ void the_party(Voyage v,Stage s,int now){
         if(skirt==1){carry(s,skirt_pose(r.d,now,p.joint,0,e.seam-e.hem,e.flare,e.seam));draw_(s,FIRST_GUEST+GUESTS+r.guest,q.x,q.y,q.z,face,s.poses<<16,0,0);}}
 }
 // While sails go up or come down each is drawn by itself, and the lines that hold them.
-export void line_aboard(Stage s,P3 a,P3 b){draw_(s,17,b.x,b.y,b.z,a.x,6,a.y,a.z);}
+export void line_of(Stage s,int pack,P3 a,P3 b){draw_(s,pack,b.x,b.y,b.z,a.x,6,a.y,a.z);}
+export void line_aboard(Stage s,P3 a,P3 b){line_of(s,FALL_LINE,a,b);}      // her own running rigging, tarred and brown; mooring lines are 17
 bool under_way_(Voyage v,int c){if(cast_off(v,c)>0||gybed(v)){return true;}int up=0;int down=0;for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,c);if(h<1000){down+=1;}if(h>0){up+=1;}}return up>0&&down>0;}
 int on_side(Rise r){if(r.side==1024){return 5;}return 5+((1025-r.side)<<16);}
 void canvas(Stage s,Voyage v,int c){
@@ -124,13 +125,14 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     the_party(v,s,now);
     for(int i=0;i<voyage_crew(v)&&s.poses<MOST_POSES;i+=1){
         if(voyage_hand(v,i,c,0)==0){continue;}if(k==2&&i==0){continue;}
-        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING||kind==LINE){grip=1000;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}else if(kind==HUG){grip=300;}else if(kind==CLIMB){grip=820;}
+        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING||kind==LINE){grip=1000;}else if(kind==UNBELAY||kind==BELAY){grip=560;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}else if(kind==HUG){grip=300;}else if(kind==CLIMB){grip=820;}
         if(s.draws<MOST_DRAWS-6&&kind!=CLIMB){rope_in_hand(s,v.held[i]);}
         List<int> body=carried_by(v.joint,i*54,grip,wave(now,390+i*7,i*700)/16,v.moods[i].face(kind,now,in_the_sun(s,v,i,c)));if(kind==CLIMB||v.grasps[i*2].hold>0){take_hold(body,v.joint,i*54,v.grasps[i*2],v.grasps[i*2+1]);}carry(s,body);int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
         draw_(s,18+voyage_hand(v,i,c,6),voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);
         if(geared(v,i,now)){draw_(s,HARNESS+i-2,voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);}
         if(has_box(v,i,now)&&s.poses<MOST_POSES){carry(s,squeezed(box_at(v,now)));draw_(s,CONCERTINA,voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);}
     }
+    the_falls(s,v,c);
     touched(v,now);s.f[7546]=v.presses.len();for(int i=0;i<v.presses.len();i+=1){Press q=v.presses[i];int o=7547+i*12;put3(s,o,q.at_);s.f[o+3]=q.back;put3(s,o+4,q.along);s.f[o+7]=q.fore;put3(s,o+8,q.give);s.f[o+11]=q.arc*262144+q.core*4096+q.reach;}
     int thrown=plunge(v,c);if(thrown>=0){draw_(s,39+m_min(thrown*10/75,11),0,0,0,0,3,0,0);}
     draw_(s,14,8730,0,0,-v.tiller,3,0,0);

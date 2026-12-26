@@ -1,0 +1,71 @@
+// Keel sailing: belaying. A line cast off its pin, worked, made fast again and its tail coiled, as somebody who sails in a square-rigger says it is done: the coil off the pin, the locking turn pulled off, the three turns unwound,
+// the line worked, three turns on again and locked, and then the rope coiled and hung.
+//
+//   Pin p=belaying_at(60,30,9);                how far the board's face stands in from the middle of the pin, half the board's thickness, half the rope's
+//   Belaying w=belaying(p,p3(0,3000,-90),9000,0,2500,600);        where the line comes from; how long its tail is; how much line is out before and after; how fast it is worked, mm/s
+//   Belayed b=w.at(t);                         any moment from 0 to w.lasts: the rope, both hands, how much is out, and the order for it
+//
+// Whole numbers only: mm, turns in 4096ths, hundredths of a second. It needs keel-k7's core/mesh for P3 and nothing else, so any ship can load it. It draws nothing and moves no body.
+//
+// THE FRAME is the pin's: its middle where it goes through the board, y up, z the way the sailor faces, which is outboard, and x to the sailor's left. So the sailor is at z below nought.
+// The right hand puts the turns on and takes them off. The left holds the line above the pin meanwhile, and then holds the coil.
+//
+// THE TURNS. The line comes down in front of the board, goes round under the pin, and up; three figures of eight go over the head and under the tail; the last is a loop dropped on the head the other way, so that it jams under
+// itself. Each turn lies outside the one before. How fast each part goes is by eye, as is the size of the coil.
+export const int COIL_OFF=0;export const int LOCK_OFF=1;export const int TURNS_OFF=2;export const int WORKS_LINE=3;export const int TURNS_ON=4;export const int LOCK_ON=5;export const int COILS_DOWN=6;export const int HANGS_COIL=7;
+const int IN_FRONT=1024;const int UNDER=3072;const int ALL_ON=15360;const int LOCKED=17408;                  // round the pin: where the line first meets the board, once it is under the pin, after three eights, after the lock
+const List<int> TAKES=takes_(200,150,380,440,130,200);                                                    // coil off, lock off, turns off, turns on, lock on, coil hung
+const int A_LOOP=110;const int LOOP_LONG=1300;const int ON_DECK=-900;                                   // hundredths of a second for each loop of the coil; its length; the deck below the pin
+List<int> takes_(int a,int b,int c,int d,int e,int f){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}
+export struct Pin { int front;int thick;int r;
+    // The line round the pin after so much turning, its middle; `on` of 1024: how far out from the pin, where the hand that lays it goes.
+    P3 round(int turn){int q=turn;int side=1;if(turn>ALL_ON){side=-1;}int s=m_sin(q*2)*side;int c=m_cos(q*2);int up=m_cos(q);int n=m_max(turn-IN_FRONT,0);
+        int face=self.front+self.r+4+self.r*5/2*n/2048;int behind=25+self.r+4;int wide=25+self.r+19;int high=self.thick+self.r+34+self.r*5/2*(n/4096);if(up<0){high+=self.r*2;}
+int w=smooth_in_(m_max(c,0),16384);int z=(behind+face)*w/1024-face;return p3(wide*s/16384,high*up/16384,z);}
+    // Where the hand is that lays the line there: further out, over the head and under the tail.
+    P3 laying(int turn){int side=1;if(turn>ALL_ON){side=-1;}int c=m_cos(turn*2);return p3(105*m_sin(turn*2)*side/16384,300*m_cos(turn)/16384,-100-self.front/2-self.r*8+(130+self.front/2)*c/16384);}
+}
+export Pin belaying_at(int front,int thick,int r){return new Pin{front:front,thick:thick,r:r};}
+export struct Belayed { int stage;int turns;int out;List<P3> rope;List<P3> coil;P3 left;P3 right;P3 left_palm;P3 right_palm;int left_shut;int right_shut; }       // turns: thousandths of a turn on the pin; rope: from aloft to its end; coil: LOOP_POINTS places a loop; palms: which way they face, 16384 long; shut: of 1024
+export const int LOOP_POINTS=13;
+int smooth_in_(int t,int all_){int u=m_clamp(t,0,all_)*1024/m_max(all_,1);return u*u*(3072-2*u)/1048576;}
+P3 mixed_(P3 a,P3 b,int w){return p_mix(a,b,w,1024);}
+export struct Hands_ { P3 left;P3 right;int left_shut;int right_shut; }
+export struct Belaying { Pin pin;P3 from;int tail;int out_from;int out_to;int speed;List<int> ends;int lasts;
+    int stage_at(int t){for(int i=0;i<7;i+=1){if(t<self.ends[i]){return i;}}return HANGS_COIL;}
+    int starts(int stage){if(stage<=0){return 0;}return self.ends[stage-1];}
+    int out_at_(int t){int a=self.starts(WORKS_LINE);int all_=m_max(self.ends[WORKS_LINE]-a,1);return self.out_from+(self.out_to-self.out_from)*m_clamp(t-a,0,all_)/all_;}
+    // How far the line has been taken round the pin.
+    int turn_at_(int t){int k=self.stage_at(t);int u=smooth_in_(t-self.starts(k),self.ends[k]-self.starts(k));if(k==COIL_OFF||k>LOCK_ON){return LOCKED;}if(k==LOCK_OFF){return LOCKED-(LOCKED-ALL_ON)*u/1024;}if(k==LOCK_ON){return ALL_ON+(LOCKED-ALL_ON)*u/1024;}
+        int w=t-self.starts(k);int all_=self.ends[k]-self.starts(k);if(k==TURNS_OFF){return ALL_ON-(ALL_ON-IN_FRONT)*w/all_;}if(k==TURNS_ON){return IN_FRONT+(ALL_ON-IN_FRONT)*w/all_;}return IN_FRONT;}
+    // A place on the line above the pin, so far up it.
+    P3 above(int far){P3 a=self.pin.round(IN_FRONT);P3 d=p_unit(p_sub(self.from,a));return p_add(a,d.x*far/16384,d.y*far/16384,d.z*far/16384);}
+    int loops_(int out){return m_clamp((self.tail+self.out_from-out)/LOOP_LONG,2,8);}
+    P3 hung_from_(){return p3(0,0-self.pin.thick-20,0-self.pin.front-self.pin.r*22-16);}
+    P3 held_at_(){return p3(150,120,-360);}
+    P3 coil_at_(int t){int k=self.stage_at(t);int u=smooth_in_(t-self.starts(k),self.ends[k]-self.starts(k));if(k==COIL_OFF){P3 h=self.hung_from_();if(u<400){return mixed_(h,p3(h.x-200,h.y+130,h.z-60),u*1024/400);}return mixed_(p3(h.x-200,h.y+130,h.z-60),p3(-430,ON_DECK+20,-230),(u-400)*1024/624);}
+        if(k==HANGS_COIL){return mixed_(self.held_at_(),self.hung_from_(),u);}return self.held_at_();}
+    Hands_ hands_(int k,int t){
+        if(k==COIL_OFF||k==HANGS_COIL){P3 c=self.coil_at_(m_clamp(t,self.starts(k),self.ends[k]-1));int y=m_max(c.y,-230);int x=m_max(c.x,-230);int shut=900;if(c.y<y){shut=300;}return new Hands_{left:p3(x+70,y,c.z-20),right:p3(x-70,y,c.z-20),left_shut:shut,right_shut:shut};}
+        if(k==WORKS_LINE){Hands_ h=new Hands_{left:self.held_at_(),right:self.held_at_(),left_shut:900,right_shut:900};int out=self.out_at_(t);for(int s=0;s<2;s+=1){int q=((out+s*HOLD_AGAIN/2)%HOLD_AGAIN+HOLD_AGAIN)%HOLD_AGAIN;int far=q;int off=0;int shut=920;if(q>HOLDS_FOR){int w=smooth_in_(HOLD_AGAIN-q,HOLD_AGAIN-HOLDS_FOR);far=HOLDS_FOR*w/1024;off=m_sin(w*2)*70/16384;shut=919-m_sin(w*2)*560/16384;}
+                P3 at_=p_add(self.above(LOWEST_HOLD+far),0,0,0-off);if(s==0){h.left=at_;h.left_shut=shut;}else{h.right=at_;h.right_shut=shut;}}return h;}
+        if(k==COILS_DOWN){P3 c=self.held_at_();int all_=self.ends[k]-self.starts(k);int a=((t-self.starts(k))%A_LOOP)*4096/A_LOOP;if(all_<=0){a=0;}return new Hands_{left:p3(c.x,c.y+10,c.z),right:p3(c.x-90-280*(16384-m_cos(a))/32768,c.y-10-230*m_sin(a)/16384*m_sin(a/2)/16384,c.z-60*m_sin(a/2)/16384),left_shut:900,right_shut:900};}
+        int turn=self.turn_at_(m_clamp(t,self.starts(k),self.ends[k]-1));return new Hands_{left:self.above(360),right:self.pin.laying(turn),left_shut:950,right_shut:850};}
+    Belayed at(int when){int t=m_clamp(when,0,self.lasts-1);int k=self.stage_at(t);Hands_ h=self.hands_(k,t);
+        // A hand goes from what it was at to what is next.
+        int since=t-self.starts(k);if(k>0&&since<HAND_MOVES){Hands_ was=self.hands_(k-1,self.ends[k-1]-1);int w=smooth_in_(since,HAND_MOVES);h.left=mixed_(was.left,h.left,w);h.right=mixed_(was.right,h.right,w);int opens=m_sin(w*2)*500/16384;h.left_shut=m_max(h.left_shut-opens,200);h.right_shut=m_max(h.right_shut-opens,200);}
+        int turn=self.turn_at_(t);int out=self.out_at_(t);List<P3> l=new List<P3>();l.push(self.from);P3 end=self.pin.round(turn);P3 deck=p3(-260,ON_DECK,-300);
+        if(k==WORKS_LINE){P3 low=h.left;if(h.right.y<low.y){low=h.right;}l.push(self.above(LOWEST_HOLD+HOLDS_FOR));l.push(low);end=low;}else{l.push(self.above(360));for(int q=IN_FRONT;q<turn;q+=ROUND_STEP){l.push(self.pin.round(q));}l.push(end);}
+        List<P3> c=new List<P3>();bool holds=k>COIL_OFF&&k<=LOCK_ON;if(holds){if(k!=WORKS_LINE){l.push(h.right);end=h.right;}}
+        // The rest of it: down to the deck, or to the coil.
+        if(k<=COIL_OFF||k==HANGS_COIL||k==COILS_DOWN){P3 at_=self.coil_at_(t);int n=self.loops_(out);if(k==COILS_DOWN){n=since/A_LOOP;}int flat=0;if(k==COIL_OFF){flat=smooth_in_(since-TAKES[0]*6/10,TAKES[0]*4/10);}l.push(p_add(p_mix(end,at_,1,2),0,-60,-20));l.push(at_);
+            for(int i=0;i<n;i+=1){for(int j=0;j<LOOP_POINTS;j+=1){int a=j*4096/(LOOP_POINTS-1);int in_=(i%2)*self.pin.r*5/2;int x=(140-in_)*m_sin(a)/16384;int y=in_+(440-(i/2%2)*30-2*in_)*(16384-m_cos(a))/32768;int deep=(i/2)*self.pin.r*2;c.push(p3(at_.x+x,at_.y-y*(1024-flat)/1024+deep*flat/1024,at_.z-deep*(1024-flat)/1024+(y-230)*flat/1024));}}
+            if(k==COILS_DOWN){l.push(p3(at_.x,at_.y-10,at_.z));l.push(h.right);sags_(l,h.right,deck);}}
+        else{sags_(l,end,deck);}
+        // Palms: to the line that comes down from aloft each from its own side, and otherwise towards what they work at.
+        P3 lp=p3(-16384,0,0);P3 rp=p3(16384,0,0);if(k!=WORKS_LINE&&holds){rp=p_unit(p3(0-h.right.x,0-h.right.y,m_max(0-h.right.z,30)));}int on=(turn-IN_FRONT)*1000/4096;if(k==WORKS_LINE){on=0;}return new Belayed{stage:k,turns:on,out:out,rope:l,coil:c,left:h.left,right:h.right,left_palm:lp,right_palm:rp,left_shut:h.left_shut,right_shut:h.right_shut};}
+    string reads(int t){int k=self.stage_at(t);if(k==COIL_OFF){return "takes the coil off the pin";}if(k==LOCK_OFF){return "pulls the locking turn off";}if(k==TURNS_OFF){return "unwinds the three turns";}if(k==WORKS_LINE){if(self.out_to<self.out_from){return "hauls";}return "eases";}if(k==TURNS_ON){return "puts three turns on";}if(k==LOCK_ON){return "locks it";}if(k==COILS_DOWN){return "coils the rope";}return "hangs the coil";}
+}
+const int HOLDS_FOR=420;const int HOLD_AGAIN=700;const int LOWEST_HOLD=330;const int HAND_MOVES=60;const int ROUND_STEP=256;       // mm a hand goes with the line, and until it holds again, as keel-k7's lib/people/linework has it; the lowest a hand takes the line above the pin
+void sags_(List<P3> l,P3 a,P3 b){for(int i=1;i<=6;i+=1){P3 q=p_mix(a,b,i,6);l.push(p3(a.x+(b.x-a.x)*i*i/36,q.y,a.z+(b.z-a.z)*i*i/36));}}
+export Belaying belaying(Pin pin,P3 from,int tail,int out_from,int out_to,int speed){Belaying w=new Belaying{pin:pin,from:from,tail:tail,out_from:out_from,out_to:out_to,speed:speed,ends:new List<int>(),lasts:0};int t=0;for(int k=0;k<8;k+=1){int d=0;if(k<3){d=TAKES[k];}else if(k==WORKS_LINE){d=m_max(m_abs(out_to-out_from)*100/m_max(speed,1),1);}else if(k<6){d=TAKES[k-1];}else if(k==COILS_DOWN){d=w.loops_(out_to)*A_LOOP;}else{d=TAKES[5];}t+=d;w.ends.push(t);}w.lasts=t;return w;}

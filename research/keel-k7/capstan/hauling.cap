@@ -7,16 +7,14 @@ export bool on_a_rope(int kind){return kind==HAUL||kind==HEAVE||kind==FAST||kind
 export P3 from_own(P3 p,P3 o,int c,int s){return p3(o.x+(p.x*c-p.z*s)/16384,o.y+p.y,o.z+(p.x*s+p.z*c)/16384);}
 const int ROPE_=11;                              // half as thick as a halyard, mm
 // A hand on a rope that goes up, thumb uppermost, the forearm coming from behind and from its own side.
-Grasp on_upright(P3 on,P3 to,int side,int closed){int c=closed;return slanted(grasp(on,p_sub(to,on),p_add(on,100,-20,side*100),ROPE_,c),m_clamp((on.y-1250)*8/10,-160,420));}
+export Grasp on_upright(P3 on,P3 to,int side,int closed){int c=closed;return slanted(grasp(on,p_sub(to,on),p_add(on,100,-20,side*100),ROPE_,c),m_clamp((on.y-1250)*8/10,-160,420));}
 // A hand on a rope that comes towards its owner: thumb away from them, the palm in and up.
 export Grasp on_level(P3 on,P3 ahead,int side,int thick,int closed){return slanted(grasp(on,ahead,p_add(on,20,100,side*100),thick,closed),430);}
 // How far down a fender from its eye it is over a place so far across the ship, or as near to that as it reaches.
 int fender_reach(Held f,int z,int least){int best=least;int off=1<<30;for(int d=least;d<=900;d+=30){int o=m_abs(on_fender(f,d).z-z);if(o<off){off=o;best=d;}}return best;}
-// The pin that a fall goes to: the one most nearly before whoever hauls on it.
+// The pin that a fall goes to.
 P3 pin_for(Voyage v,Task q){
-    int a=(3600-q.face)*4096/3600;P3 o=p3(q.x,0,q.z);int side=1;if(q.z<0){side=-1;}P3 best=o;int least=1<<30;
-    for(int r=0;r<3;r+=1){for(int k=0;k<PINS;k+=1){P3 p=pin_at(v.hull,pin_x(r),PINS,k,side);p.z=m_abs(p.z)*side;P3 l=own_(p,o,m_cos(a),m_sin(a));int off=m_abs(l.x+420)+m_abs(l.z)/2;if(off<least){least=off;best=p;}}}
-    return best;
+    int side=1;if(q.z<0){side=-1;}return fall_pin(v.hull,fall_of(q.x),side);
 }
 P3 planks_at(Voyage v,int x,int up,int z){return p3(x,v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)]+up,z);}
 InHand led_through(P3 a,P3 one,P3 two,P3 b,Grasp left,Grasp right){List<P3> r=new List<P3>();r.push(a);r.push(one);r.push(two);r.push(b);return new InHand{left:left,right:right,hold:1024,rope:r};}
@@ -64,5 +62,5 @@ export InHand handed_over(InHand a,InHand b,int k){
 // The rope as it is drawn: laid into the hands as they take hold of it, and straight until then.
 export void rope_in_hand(Stage s,InHand n){
     int m=n.rope.len();if(m<4||n.hold<=0){return;}P3 a=n.rope[0];P3 b=n.rope[3];int d1=m_len(p_sub(n.rope[1],a));int d2=d1+m_len(p_sub(n.rope[2],n.rope[1]));int d3=m_max(d2+m_len(p_sub(b,n.rope[2])),1);
-    P3 one=p_mix(p_mix(a,b,d1,d3),n.rope[1],n.hold,1024);P3 two=p_mix(p_mix(a,b,d2,d3),n.rope[2],n.hold,1024);line_aboard(s,a,one);if(d2>d1){line_aboard(s,one,two);}line_aboard(s,two,b);
+    P3 one=p_mix(p_mix(a,b,d1,d3),n.rope[1],n.hold,1024);P3 two=p_mix(p_mix(a,b,d2,d3),n.rope[2],n.hold,1024);int pack=FALL_LINE;if(n.right.thick>ROPE_&&n.right.thick<20){pack=17;}line_of(s,pack,a,one);if(d2>d1){line_of(s,pack,one,two);}line_of(s,pack,two,b);
 }
