@@ -11,6 +11,8 @@ PlainGarment headwear_(string name, Fabric f, int which, int made) {
 export PlainGarment cap() { return headwear_("cap", cotton_drill(), CAP, 300); }
 export PlainGarment sun_hat() { return headwear_("sun hat", cotton_drill(), SUN_HAT, 150); }
 export PlainGarment bucket_hat() { return headwear_("bucket hat", cotton_drill(), BUCKET, 150); }
+export PlainGarment flat_peaked_cap() { return headwear_("flat peaked cap", cotton_drill(), FLAT_PEAK, 300); }
+export PlainGarment soft_cap() { return headwear_("soft cap", cotton_drill(), SOFT_CAP, 300); }
 export PlainGarment beanie() {
     PlainGarment g = headwear_("beanie", knitted_wool(), 0, 60);
     g.paint = JUMPER_KNIT;
@@ -27,7 +29,13 @@ export void head_only_(Athlete a) {
 export Loose hat_alone(PlainGarment g, Athlete a) {
     head_only_(a);
     Carved f = carved();
-    if (g.cut.hem >= CAP) { f = hat_on(a, 0, g.cut.hem); } else { f = beanie_on(a, 0); }
+    if (g.cut.hem >= CAP) {
+        // Without its stitches, eyelets and sweatband, which would each be a piece to work out.
+        int few = a.few;
+        a.few = 2;
+        f = hat_on(a, 0, g.cut.hem);
+        a.few = few;
+    } else { f = beanie_on(a, 0); }
     // Corners that lie in the same place are one.
     int n = f.pos.len() / 3;
     List<int> to = new List<int>(n, -1);

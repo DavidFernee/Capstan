@@ -6,7 +6,6 @@
 //
 // Sizes. A tall cap measured by its maker (sanmar.com/p/72788, read 26 December 2026) has a peak 70 mm long, 171 mm from the button down to it, and two front panels 187 mm across; bucket hats (sanmar.com 38788, 38789
 // and 7677) have brims of 51 to 60 mm. Where no maker gave a figure (the opening, the strap, the sweatband, the board in the peak, the sun hat's and the felt hat's brims) it is by eye.
-// The knitted hat is still in research/keel-modern/lib/wardrobe (beanie_on).
 export const int CAP = 2;               // six panels that stand up, a curved peak
 export const int SUN_HAT = 3;
 export const int BUCKET = 4;
@@ -14,7 +13,8 @@ export const int FLAT_PEAK = 5;         // tall, six panels, a flat peak, a stra
 export const int SOFT_CAP = 6;          // low and unstiffened, washed, a well bent peak, a cloth strap and buckle
 export const int TRUCKER = 7;           // one broad stiff front panel and four behind, usually of mesh
 export const int FELT_HAT = 8;          // a pinched crown, a ribbon and a snapped brim
-export const int HATS_ = 9;
+export const int BEANIE = 9;           // knitted in ribs, its foot turned up
+export const int HATS_ = 10;
 
 // How a hat is cut: millimetres, and thousandths where it says so.
 export struct HatCut {
@@ -72,13 +72,13 @@ export HatCut hat_cut(int kind) {
         c.peak = 0;
         c.gap = 0;
         c.seams = hat_list_("90 270");
-        c.low = 18;
-        c.tall = 94;
+        c.low = 7;
+        c.tall = 88;
         c.square = 640;
         c.behind = 640;
         c.limp = 800;
         c.brim = 57;
-        c.fall = 52;
+        c.fall = 47;
         c.apart = 7;
     }
     if (kind == SUN_HAT) {
@@ -97,6 +97,16 @@ export HatCut hat_cut(int kind) {
         c.fall = 4;
         c.apart = 0;
         c.low = 14;
+    }
+    if (kind == BEANIE) {
+        c.tall = 126;
+        c.square = 225;
+        c.behind = 215;
+        c.low = 16;
+        c.seams = hat_list_("180");
+        c.limp = 900;
+        c.peak = 0;
+        c.gap = 0;
     }
     return c;
 }
@@ -251,20 +261,21 @@ export struct HatShape {
     P3 put(P3 p) { return self.f.put(p.x, p.y, p.z); }
     // Is a place in the world inside the crown, clear of its cloth and of the strap?
     bool holds(P3 w) { return self.holds_(self.f.back(w)); }
-    bool holds_(P3 p) {
-        if (p.y < 0) { return false; }
+    bool holds_(P3 p) { return p.y >= 0 && self.inside_(p) > PER_MM * 5 / 2; }
+    // How far a place in the hat's own frame is inside the crown, measured level; under nought outside it.
+    int inside_(P3 p) {
         int turn = hat_turn_(p.x, p.z);
         int flat = whole_root_(p.x * p.x + p.z * p.z);
         for (int i = 0; i < 16; i += 1) {
             P3 a = self.crown(turn, i * 256);
-            P3 b = self.crown(turn, i * 256 + 255);
+            P3 b = self.crown(turn, i * 256 + 256);
             if (p.y >= a.y && p.y < b.y) {
                 int r = whole_root_(a.x * a.x + a.z * a.z);
                 int s = whole_root_(b.x * b.x + b.z * b.z);
-                return flat < r + (s - r) * (p.y - a.y) / m_max(b.y - a.y, 1) - PER_MM * 5 / 2;
+                return r + (s - r) * (p.y - a.y) / m_max(b.y - a.y, 1) - flat;
             }
         }
-        return false;
+        return -whole_root_(p.x * p.x + p.z * p.z);
     }
 }
 // Whole numbers written out in a line.
@@ -297,7 +308,7 @@ int hat_round_(List<int> l, int turn) {
 }
 P3 hat_square_(P3 a, P3 b) { return one_long(p3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)); }
 // The way round to a place, 1/65536 of a turn from the front towards their left; and how far above level, as reach_ takes it.
-int hat_turn_(int x, int z) { return hat_angle_(x, z) & 65535; }
+export int hat_turn_(int x, int z) { return hat_angle_(x, z) & 65535; }
 int hat_rise_(int flat, int up) { return m_max((hat_angle_(up, flat) + 2185) * 1024 / 774, 0); }
 // The angle whose sine and cosine go as x and z: a first guess, then put right by how far off it is.
 int hat_angle_(int x, int z) {
@@ -495,16 +506,66 @@ export Carved hat_worn(Athlete a, HatCut c, HatCloths k) {
     int trim = f.part(OF_CLOTH, k.trim, 0);
     for (int i = 0; i < 4; i += 1) { f.parts[i].extra = 1000; }
     HatSewn_ s = new HatSewn_{f: f, w: w, thread: trim, fine: a.few < 2};
+    if (c.kind == BEANIE) {
+        f.parts[0].extra = 2500;
+        hat_knit_(s, cloth);
+        hat_slopes_(f);
+        return f;
+    }
     hat_crown_(s, cloth, back);
     if (c.gap > 0) { s.f = cut_along(new Cast{f: f, near: new List<int>(f.pos.len() / 3, 0)}, hat_opening_(w, f)).f; }
     hat_trimmings_(s, trim);
     if (c.peak > 0) { hat_peak_(s, peak); }
     if (c.brim > 0) { hat_brim_(s, peak); }
-    f = s.f;
+    hat_slopes_(s.f);
+    return s.f;
+}
+void hat_slopes_(Carved f) {
     List<int> n = slopes_(f.pos, f.tri);
     for (int i = 0; i < n.len(); i += 1) { f.nor[i] = n[i]; }
     size_up(f);
-    return f;
+}
+// A knitted hat: 84 ribs, two stitches up and two down, that run up and draw together at the top, and a cuff turned up 60 mm over its foot.
+void hat_knit_(HatSewn_ s, int part) {
+    HatShape w = s.w;
+    int cols = 504;
+    int rows = 64;
+    if (!s.fine) {
+        cols = 48;
+        rows = 18;
+    }
+    int cuff = 1500;
+    for (int skin = 0; skin < 2; skin += 1) {
+        // 0 is the hat, from inside its foot to the top; 1 the cuff, from its foot up to its edge and in again.
+        int base = s.f.pos.len() / 3;
+        int many = rows;
+        if (skin == 1) { many = rows / 2; }
+        for (int i = 0; i <= many; i += 1) {
+            int up = i * 4095 / many;
+            int lift = 0;
+            int deep = 34;
+            if (skin == 1) {
+                // Round at its foot, which grips, and at its edge.
+                up = m_clamp((i - 2) * cuff / (many - 5), -60, cuff + 30);
+                int e = m_min(i, many - i);
+                lift = 70 + (turn_sine_(m_min(i * WHOLE_TURN / 2 / many, 24000)) >> 14);
+                if (e == 0) { lift = 0; }
+                if (e == 1) { lift = lift * 2 / 3; }
+            }
+            for (int j = 0; j <= cols; j += 1) {
+                int turn = (j % cols) * WHOLE_TURN / cols;
+                P3 p = w.crown(turn, m_max(up, 0));
+                P3 o = w.out_of_(turn, m_max(up, 0));
+                int far = whole_root_(p.x * p.x + p.z * p.z);
+                int rib = 0;
+                if (s.fine) { rib = (turn_sine_((j % 6) * WHOLE_TURN / 6 + 5461) >> 10) * deep / 1024 * m_min(far, 2400) / 2400; }
+                P3 q = along_by(p, o, lift + rib);
+                if (up < 0) { q = p3(q.x, q.y - 40, q.z); }
+                s.at_(q, turn * 3000 / 10430, up * 5400 / 4096 + skin * 9000);
+            }
+        }
+        s.sheet_(part, base, cols + 1, many + 1, false);
+    }
 }
 List<int> hat_opening_(HatShape w, Carved f) {
     List<int> g = new List<int>();
@@ -559,7 +620,20 @@ void hat_crown_(HatSewn_ s, int cloth, int back) {
                     if (w.cut.kind != BUCKET && w.cut.kind != SUN_HAT) { d -= m_max(wide - x, 0) * m_max(wide - x, 0) / m_max(wide, 1) / 60 - wide / 100; }
                 }
                 if (corner > 0) { d -= m_max(70 - m_abs(up - corner), 0) * 22 / 70; }
+                // At the seam itself the depth is the same from both sides, so that the panels meet.
+                if (x == 0 && w.cut.kind != FELT_HAT) {
+                    int here = whole_root_(p.x * p.x + p.z * p.z) / 2;
+                    d = -26 * m_min(here, 400) / 400;
+                    if (w.cut.kind != BUCKET && w.cut.kind != SUN_HAT) { d -= here / 150; }
+                    if (corner > 0) { d -= m_max(70 - m_abs(up - corner), 0) * 22 / 70; }
+                }
                 P3 o = w.out_of_(turn, up);
+                if (i == rows) {
+                    // All the panels end in one place.
+                    p = w.crown(0, 4095);
+                    o = p3(0, WHOLE, 0);
+                    d = 0;
+                }
                 int across = x - wide;
                 if (j > cols) { across = -across; }
                 s.at_(along_by(p, o, d), across + q * 40000, up * 5400 / 4096);
@@ -610,7 +684,6 @@ int hat_corner_(HatShape w) {
 void hat_trimmings_(HatSewn_ s, int trim) {
     HatShape w = s.w;
     HatCut c = w.cut;
-    int per = PER_MM;
     if (c.kind == BUCKET || c.kind == SUN_HAT) {
         for (int side = -1; side < 2; side += 2) {
             List<P3> l = new List<P3>();
@@ -628,6 +701,10 @@ void hat_trimmings_(HatSewn_ s, int trim) {
     if (c.peak > 0) {
         P3 top = w.crown(0, 4095);
         s.turned_(trim, top, p3(0, WHOLE, 0), hat_list_("260 268 235 170 90 1"), hat_list_("-40 30 88 125 144 148"));
+    }
+    if (!s.fine) {
+        if (c.gap > 0) { hat_strap_(s, trim); }
+        return;
     }
     // One to a panel, two thirds of the way up; a bucket hat has two on each side.
     for (int q = 0; q < c.seams.len() && c.kind != FELT_HAT; q += 1) {
@@ -734,6 +811,7 @@ void hat_strap_(HatSewn_ s, int trim) {
         }
         s.sheet_(part, start, 25, 4, false);
     }
+    if (!s.fine) { return; }
     if (c.kind != SOFT_CAP) {
         for (int i = -4; i <= 4; i += 1) {
             P3 p = hat_behind_(w, i * 11 * per, per + tall / 2);
@@ -930,6 +1008,37 @@ void hat_brim_(HatSewn_ s, int part) {
         }
         s.row_(l, n);
     }
+}
+// The room there is inside a hat, for whoever lays hair under it: in the hat's own frame, y up through the crown from the edge and z forward, and HatShape.f says where that is in the world.
+export struct HatRoom {
+    List<int> out;      // how far the inside lies from the upright through the middle, 1/16 mm: 64 ways round, from the front towards their left, by 32 heights, evenly from the edge to the top. By height first
+    int tall;           // how high the top is inside, 1/16 mm
+    int gap;            // half as wide as the opening at the back, 1/16 mm, 0 for none; its middle is way 32
+    int gap_tall;
+}
+export HatRoom hat_room(HatShape w) {
+    int per = PER_MM;
+    int tall = w.crown(0, 4095).y - 2 * per;
+    List<int> out = new List<int>();
+    for (int i = 0; i < 32; i += 1) {
+        int y = tall * i / 31;
+        int thick = per;
+        if (y < 28 * per) { thick = 5 * per / 2; }
+        for (int j = 0; j < 64; j += 1) {
+            int turn = j * WHOLE_TURN / 64;
+            int lo = 0;
+            int hi = 4095;
+            for (int k = 0; k < 12; k += 1) {
+                int m = (lo + hi) / 2;
+                if (w.crown(turn, m).y < y) { lo = m; } else { hi = m; }
+            }
+            P3 p = w.crown(turn, lo);
+            out.push(m_max(whole_root_(p.x * p.x + p.z * p.z) - thick, 0) / 2);
+        }
+    }
+    int high = 0;
+    if (w.cut.gap > 0) { high = 48 * 16; }
+    return new HatRoom{out: out, tall: tall / 2, gap: w.cut.gap * 8, gap_tall: high};
 }
 export Carved hat_on(Athlete a, int kit, int which) { return hat_worn(a, hat_cut(which), hat_cloths(kit, kit, kit)); }
 // Hair, without what would come through a hat.
