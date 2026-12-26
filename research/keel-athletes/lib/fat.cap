@@ -14,13 +14,21 @@ export List<P3> pads_at_rest(){List<P3> l=new List<P3>();for(int i=0;i<PADS_;i+=
 export P3 hanging_(Rig r,At_ f,P3 at_,int mm,int pad){P3 d=r.felt[pad];return p3(at_.x+(((d.x+f.y.x)*mm)>>20),at_.y+(((d.y+f.y.y)*mm)>>20),at_.z+(((d.z+f.y.z)*mm)>>20));}
 // Whether somebody carries more above the waist (over 0) or below it (under 0), thousandths, beyond what their sex does.
 export int carries_high(Physique b){if(b.own==0){return 0;}return dice(b.own*23+11,5)+dice(b.own*23+11,6)-1023;}
+// Fat inside the belly, behind the muscle and round the bowels, square centimetres of a slice at the third bone of the low back. By scans of 1,787 adults (README,
+// Sources) men carry nearly twice what women do, and the old much more than the young. The study does not give it by weight: that it goes as the root of the rest is ours.
+export int fat_inside(Physique b){return inside_at_(b,b.age.years());}
+int inside_at_(Physique b,int years){int i=0;while(i<3&&years>=35+i*10){i+=1;}int from=0;int to=0;
+    if(b.woman){from=28;to=49;if(i==1){from=49;to=66;}if(i==2){from=66;to=81;}if(i==3){from=81;to=120;}}else{from=60;to=126;if(i==1){from=126;to=131;}if(i==2){from=131;to=147;}if(i==3){from=147;to=147;}}
+    int usual=380;if(b.woman){usual=480;}return (from+(to-from)*m_clamp(years-25-i*10,0,10)/10)*whole_root_(b.fat*1000000/usual)/1000;}
+// How much further out, mm, it pushes the wall of the belly than in somebody of 35 (a man) or 45 (a woman).
+export int pushed_out(Physique b){int then=35;int round_=780+b.fat*22/100;if(b.woman){then=45;round_=670+b.fat*19/100;}return (inside_at_(b,b.age.years())-inside_at_(b,then))*100/round_;}
 export struct Cover { int rib;int belt;int seat;int belly;int belly_out;int apron;int flank;int breast;int hip;int thigh;int shin;int arm; }      // what fat adds to each, mm on somebody of 1750
-export Cover cover_of(Physique b){int f=b.fat;int q=m_max(f-250,0);int e=m_max(f-650,0);int hi=1000+carries_high(b)*22/100;int lo=2000-hi;
-    if(b.woman){return new Cover{rib:f*6/1000,belt:f*15/1000*hi/1000,seat:f*26/1000*lo/1000,belly:q*28/1000*hi/1000,belly_out:q*20/1000*hi/1000,apron:e*hi/1000,flank:q*13/1000,breast:f*19/1000,hip:f*17/1000*lo/1000,thigh:f*25/1000*lo/1000,shin:f*8/1000,arm:f*15/1000};}
-    int g=m_max(f-1200,0);return new Cover{rib:(f*8+g*9)/1000,belt:(f*22-g*14)/1000*hi/1000,seat:(f*19-g*16)/1000*lo/1000,belly:q*34/1000*hi/1000,belly_out:q*52/1000*hi/1000,apron:e*hi/1000,flank:q*16/1000*hi/1000,breast:q*14/1000,hip:0,thigh:f*17/1000*lo/1000,shin:f*6/1000,arm:f*13/1000};}
+export Cover cover_of(Physique b,int f){int q=m_max(f-250,0);int e=m_max(f-650,0);int in_=pushed_out(b);int hi=1000+carries_high(b)*45/100;int lo=2000-hi;
+    if(b.woman){return new Cover{rib:f*6/1000,belt:f*15/1000*hi/1000,seat:f*26/1000*lo/1000,belly:q*28/1000*hi/1000+in_/2,belly_out:q*20/1000*hi/1000+in_/2,apron:e*hi/1000,flank:q*13/1000,breast:f*19/1000,hip:f*17/1000*lo/1000,thigh:f*25/1000*lo/1000,shin:f*8/1000,arm:f*15/1000};}
+    int g=m_max(f-1200,0);return new Cover{rib:(f*8+g*9)/1000,belt:(f*22-g*14)/1000*hi/1000,seat:(f*19-g*16)/1000*lo/1000,belly:q*34/1000*hi/1000+in_/2,belly_out:q*52/1000*hi/1000+in_/2,apron:e*hi/1000,flank:q*16/1000*hi/1000,breast:q*14/1000,hip:0,thigh:f*17/1000*lo/1000,shin:f*6/1000,arm:f*13/1000};}
 // The soft parts of the trunk, laid over its muscle. `belt` is how far out the waist is.
 export void padded_(Clay c,Physique b,Rig r,int per,int belt){
-    At_ p=r.pelvis;At_ t=r.chest;At_ a=r.waist;Cover v=cover_of(b);int f=b.fat;if(f<=250){return;}int q=f-250;int w=0;if(b.woman){w=1;}int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int loose=(3+q*20/1000)*per;
+    At_ p=r.pelvis;At_ t=r.chest;At_ a=r.waist;Cover v=cover_of(b,b.fat);int f=b.fat;if(f<=250){return;}int q=f-250;int w=0;if(b.woman){w=1;}int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int loose=(3+q*20/1000)*per;
     // the belly: round and forward, and lower the heavier it is
     c.k=60*per;c.flatten(a.z,800);c.lump(hanging_(r,a,a.put(0,-(16+w*14+q*20/1000)*per,(24+v.belly_out)*per),loose,PAD_BELLY),(80-w*5+v.belly)*per);
     // and the apron of it, which hangs over the groin and folds there

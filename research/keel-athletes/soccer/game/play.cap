@@ -139,7 +139,7 @@ void meets_(Game g,Body b){Thrown f=g.ball;bool taking=b.act==A_TRAP&&!b.met;if(
         if(fast<21000&&g.dice.below(1000)<g_clamp(1120-fast/32+b.can[13]/12-d/8,120,1000)){holds_(g,b);}else{parries_(g,b,fast);}return;}
     if(g.owner==b.i){return;}
     if(g.owner>=0){Body o=g.p[g.owner];if(o.side==b.side){return;}       // loose between two touches: theirs who gets a foot to it
-        if(d<520&&high<700&&from_ball(g,o)>d+180){takes(g,b);b.think=260;tells(g,TOLD_TACKLE,b.i,o.i);o.cool=350;}return;}
+        if(d<520&&high<700&&from_ball(g,o)>d+300){takes(g,b);b.think=200;tells(g,TOLD_TACKLE,b.i,o.i);o.cool=1000;}return;}
     if(high>1450||d>g_clamp(430+fast*MS/1000,560,760)){return;}
     // Too soon after it was struck, or too hard: it hits them instead.
     if(g.kick_ms<REACTS+80&&fast>9000&&g.p[g_max(g.kicked,0)].side!=b.side){if(d<330){bounces_(g,b,rx,rz,fast);}return;}
@@ -175,7 +175,7 @@ export void rises_up(Body b,int ms){b.starts(A_RISE,ms,ms);b.met=true;}
 void tackled_(Game g,Body b){if(g.held>=0||g.mode!=PLAYING){return;}int s=g_sin(b.face);int c=g_cos(b.face);int fx=b.mx()+s*620/G_ONE;int fz=b.mz()+c*620/G_ONE;int d=g_far(ball_x(g)-fx,ball_z(g)-fz);int o=g.owner;bool got=d<560&&ball_y(g)<600;
     if(o>=0&&g.p[o].side!=b.side){Body v=g.p[o];int body=g_far(v.mx()-fx,v.mz()-fz);int behind=g_abs(g_turn(b.face,v.face));bool first=body<d-60&&body<520;
         if(first&&(behind<8000||!got)&&g.dice.below(1000)<450){if(v.speed()>800){v.face=g_way(v.vx,v.vz);v.want=v.face;}v.starts(A_FALL,0,1300);v.met=true;if(b.side==0){g.fouls0+=1;}else{g.fouls1+=1;}g_given(g,v.side,FREEKICK,TOLD_FOUL,o);g.who=b.i;return;}
-        if(got&&g.dice.below(1000)<g_clamp(820-g.p[o].can[9]/5-g_max(d-250,0),250,900)){int a=b.face+g.dice.about(9000);int k=1800+g.dice.below(3200);g.ball.sent(g_sin(a)*k/G_ONE,0,g_cos(a)*k/G_ONE,true);g.owner=-1;v.cool=520;b.cool=80;g.last=b.i;g.last_side=b.side;g.kicked=-1;g.to=-1;g.by_foot=false;tells(g,TOLD_TACKLE,b.i,o);ahead_(g);}return;}
+        if(got&&g.dice.below(1000)<g_clamp(820-g.p[o].can[9]/5-g_max(d-250,0),250,900)){int a=b.face+g.dice.about(9000);int k=1800+g.dice.below(3200);g.ball.sent(g_sin(a)*k/G_ONE,0,g_cos(a)*k/G_ONE,true);g.owner=-1;v.cool=850;v.think=1500;b.cool=80;b.think=160;g.last=b.i;g.last_side=b.side;g.kicked=-1;g.to=-1;g.by_foot=false;tells(g,TOLD_TACKLE,b.i,o);ahead_(g);}return;}
     if(got&&o<0){int a=b.face+g.dice.about(5000);g.ball.sent(g_sin(a)*3500/G_ONE,0,g_cos(a)*3500/G_ONE,true);g.last=b.i;g.last_side=b.side;g.kicked=-1;g.to=-1;b.cool=80;ahead_(g);}}
 // A keeper going to one side: `out_` mm at full stretch, there when the ball is. Their hands stop it if they are where it goes.
 void dives_(Game g,Body b){int e=way_(g,b.side);int s=1;if(b.left){s=-1;}int go=g_soft(b.ms,120,b.hit+140);int at=b.out_*go/1024;int side=-s*e;      // left is -z for somebody facing +x

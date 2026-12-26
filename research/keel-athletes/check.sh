@@ -7,9 +7,9 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $(blind $(bare $(without "likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $BODIES "$N/lib/tailor.cap" "$N/lib/shod.cap" "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
-make_ move_checks $(bare $(without "likeness anyone outline tape girths touch")) "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
+make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
 make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
@@ -27,16 +27,19 @@ wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
-make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ borne_checks $DRESSED "$N/lib/touch.cap" "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
-make_ swell_checks $(bare $(without "likeness feeling anyone outline tape girths scenes touch")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
+make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
+make_ build_checks $BODIES "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
+make_ swell_checks $DRESSED "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $DRESSED "$N/programs/carried.cap"
-make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_fit.cap"
+make_ borne_fit $DRESSED "$N/lib/touch.cap" "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
 make_ sheet $DRESSED $EASEL "$N/programs/sheet.cap"
+make_ peeled $PEELED "$N/programs/peeled.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
 make_ glance $DRESSED "$N/programs/glance.cap"

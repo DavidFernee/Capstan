@@ -5,7 +5,7 @@
 //
 // Gloves are cast round a closed fist and pads made on the shin, and each goes whole with the hand or the leg it is on.
 const int GLOVE_=0xC9C7C0;const int GLOVE_THICK=5;                                  // as lib/person makes them; mm
-export struct Player_ { Borne w;Athlete a;List<Sewn> worn;Rig stood;Carved? cap;List<Carved> gloves;Rig fist;int pads;int since;bool fresh;        // since: sixtieths of a second between one stance and the next
+export struct Player_ { MovingPerson w;Athlete a;List<Sewn> worn;Rig stood;Carved? cap;List<Carved> gloves;Rig fist;int pads;int since;bool fresh;        // since: sixtieths of a second between one stance and the next
     // Their clothes brought along to this stance, with nothing made to be looked at: for getting quickly to where a film begins.
     void goes(Stance p){self.wears_(p,boned(self.w.b,p));}
     void wears_(Stance p,Rig r){Physique b=self.w.b;Sewn low=self.worn[0];Sewn high=self.worn[1];
@@ -26,7 +26,7 @@ export struct Player_ { Borne w;Athlete a;List<Sewn> worn;Rig stood;Carved? cap;
 // fist: a stance in which both hands are closed, for casting gloves round; or none, for bare hands.
 export Player_ dressed(Athlete a,Paints paints,Stance? fist){
     // Skin is kept wherever these clothes may leave it, so it is made with a short shirt on, which is then taken off with the trousers.
-    int sleeve=a.sleeve;int hem=a.hem;int neck=a.neck;a.sleeve=90;a.neck=neck+20;a.pads=0;a.gloved=false;if(let _s=fist){a.gloved=true;}Borne w=borne_of(a,paints);List<Borne_> bare=new List<Borne_>();for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];if(e.f.parts.len()>0&&(e.f.parts[0].matter==OF_CLOTH||(e.f.parts[0].matter==OF_PLAIN&&e.f.parts[0].which==GLOVE_))){continue;}bare.push(e);}w.l=bare;
+    int sleeve=a.sleeve;int hem=a.hem;int neck=a.neck;a.sleeve=90;a.neck=neck+20;a.pads=0;a.gloved=false;if(let _s=fist){a.gloved=true;}MovingPerson w=borne_of(a,paints);List<Borne_> bare=new List<Borne_>();for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];if(e.f.parts.len()>0&&(e.f.parts[0].matter==OF_CLOTH||(e.f.parts[0].matter==OF_PLAIN&&e.f.parts[0].which==GLOVE_))){continue;}bare.push(e);}w.l=bare;
     a.sleeve=sleeve;a.hem=hem;a.neck=neck;Physique b=w.b;Sewn low=cut_shorts(b,7,a.leg,a.loose);low.off=64;Sewn high=cut_top(b,a.ease,a.sleeve,a.hem,a.neck);high.off=130;if(a.tucked){for(int i=0;i<high.points();i+=1){if(high.rest[i*3+1]<(a.hem+45)*PER_MM){high.held[i]=260;}}}List<Sewn> worn=new List<Sewn>();worn.push(low);worn.push(high);
     Player_ o=new Player_{w:w,a:a,worn:worn,stood:w.rest,cap:none,gloves:new List<Carved>(),fist:w.rest,pads:0,since:1,fresh:true};
     if(let s=fist){Rig r=rigged(b,s);Clay q=body_clay(b,r);o.fist=r;int per=PER_MM*(b.tall*1000/1750)/1000;for(int i=0;i<2;i+=1){P3 g=r.hand[i].put(0,-90*per,0);Cast m=trimmed_by(q.mould(48,GLOVE_THICK*PER_MM,p3(g.x-5200,g.y-5200,g.z-5200),p3(g.x+5200,g.y+5200,g.z+5200)),r,1+i,false,per);m.f.parts[0]=stock_of(OF_PLAIN,GLOVE_,3,820);o.gloves.push(m.f);}}

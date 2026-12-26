@@ -5,7 +5,7 @@ const TEAMS = ['Quandongs', 'Shearwaters'], SHIRTS = [1, 2, 5, 4, 3, 6, 8, 10, 7
 const KIT = [{ one: 0xa8263a, two: 0x7e1a2c, ink: 0xf4e9d6, legs: 0xf1e8da, side: 0xa8263a, way: 0 }, { one: 0xe9eef0, two: 0x2e5e73, ink: 0x16303d, legs: 0x2e5e73, side: 0xe9eef0, way: 1 }, { one: 0x4fa66b, two: 0x4fa66b, ink: 0x1b1c20, legs: 0x4fa66b, side: 0x4fa66b, way: 2 }, { one: 0xe39a2e, two: 0xe39a2e, ink: 0x1b1c20, legs: 0xe39a2e, side: 0xe39a2e, way: 2 }];
 // ---- shaders
 const LIGHT = `
-const vec3 L=normalize(vec3(.38,.74,.56));const vec3 SUN=vec3(1.,.93,.82)*3.1;
+const vec3 L=normalize(vec3(.46,.62,.64));const vec3 SUN=vec3(1.,.90,.75)*3.3;
 uniform highp sampler2DShadow uS0,uS1,uS2;uniform mat4 uM0,uM1,uM2;uniform vec3 uEye;
 float tap(highp sampler2DShadow s,vec3 c,float e){return (texture(s,c)*2.+texture(s,c+vec3(e,e*.4,0.))+texture(s,c+vec3(-e*.4,e,0.))+texture(s,c+vec3(-e,-e*.4,0.))+texture(s,c+vec3(e*.4,-e,0.)))/6.;}
 bool in_(vec3 c){return all(greaterThan(c,vec3(.004)))&&all(lessThan(c,vec3(.996)));}
@@ -32,7 +32,7 @@ if(vK==1){float gx=vG.x,gy=vG.y;c=uOne;float w=fwidth(gx)+.5,wy=fwidth(gy)+.5;if
 bool front=vG.z>0.;float high=front?100.:215.,base=front?285.:135.,x=front?gx:-gx;vec2 q=vec2(x/(high*1.1)+.5,(gy-base)/high);if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.&&abs(vG.z)>30.){float a=texture(uNumbers,vec2((uShirt+q.x)/11.,1.-q.y)).r;c=mix(c,uInk,a);}}
 else if(vK==6){float gx=abs(vG.x),gz=abs(vG.z);c=uLegs;float w=fwidth(gz)+.4;if(gx>90.)c=mix(c,uSide,smoothstep(14.+w,14.-w,gz));}
 if(vK==1||vK==6||vK==2||vK==7){r=.78;sheen=.35;float f=smoothstep(2.6,.5,px);float weave=sin(vR.x*5200.)*sin(vR.y*5200.);float fold=noise(vR*vec3(16.,7.,16.))+.5*noise(vR*vec3(34.,15.,34.));n=bumped(n,fold*.0045+weave*.00006*f,1.);c*=.80+.1*noise(vR*420.)*f;}
-if(vK==0){r=.46;wrap=.24;deep=vec3(.55,.13,.06);float f=smoothstep(3.,.4,px);n=bumped(n,noise(vR*900.)*.00022*f+noise(vR*230.)*.0004*f,1.);r+=.12*(noise(vR*60.)-.5);spec=.035;}
+if(vK==0){r=.54;wrap=.24;deep=vec3(.55,.13,.06);float f=smoothstep(3.,.4,px);n=bumped(n,noise(vR*900.)*.00022*f+noise(vR*230.)*.0004*f,1.);r+=.12*(noise(vR*60.)-.5);spec=.035;}
 if(vK==3){r=.52;spec=.05;c*=.72+.6*noise(vR*vec3(420.,60.,420.));wrap=.2;}
 if(vK==4){r=.09;spec=.05;}if(vK==5){r=.5;}
 float s=sun(vP+n*.014,.0006),a=dot(n,L);vec3 e;if(wrap>0.){vec3 w=wrap*deep;e=SUN*clamp((vec3(a)+w)/(1.+w),0.,1.)*s;}else e=SUN*max(a,0.)*s;
@@ -86,7 +86,7 @@ const mulM = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (a, b, k) => a + (b - a) * k;
 const looking = (e, t, up = [0, 1, 0]) => { const z = unit(sub(e, t)), x = unit(cross(up, z)), y = cross(z, x); return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]); };
 const seen = (fov, wide, n, f) => { const t = 1 / Math.tan(fov / 2); return new Float32Array([t / wide, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); };
-const flatly = (r, n, f) => new Float32Array([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]), SUN = unit([.38, .74, .56]);
+const flatly = (r, n, f) => new Float32Array([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]), SUN = unit([.46, .62, .64]);
 const sunSees = (r, at, far) => mulM(flatly(r, 1, far * 2), looking([at[0] + SUN[0] * far, at[1] + SUN[1] * far, at[2] + SUN[2] * far], at));
 // ---- what is drawn
 const P = {}, G = {}, B = new Bones(), people = [];
