@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Live violin and clarinet</title>
+<meta name="claude:search" content="A page that plays a violin and a clarinet worked out live from the physics of the bow, strings, breath and reed, with no recordings. Press an instrument to hear a tune in a concert hall, and see the sound wave and how hard the device is working. A sound test, instrument simulator or physical modelling demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7dcc0,#2a0e08);--ink:light-dark(#2b0f07,#f9e3cb);--wood:light-dark(#8c2f14,#6e2410);--wire:#ffe2a8;--hot:light-dark(#0b5d66,#7fd6dc)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--wood);color:#fff1dc;padding:clamp(24px,5vw,56px) max(5vw,16px) 0}
+h1{font:500 clamp(32px,6vw,52px)/1.05 Fraunces,Georgia,serif;margin:0 0 20px;max-width:22ch;text-wrap:balance}
+canvas{display:block;width:100%;height:38vh;min-height:220px}
+main{padding:28px max(5vw,16px) 48px;max-width:1240px}
+.keys{display:flex;flex-wrap:wrap;gap:12px}
+button{font:600 18px Figtree,system-ui,sans-serif;min-height:56px;padding:0 28px;border:0;border-radius:28px;background:var(--wood);color:#fff1dc;cursor:pointer}
+button[aria-pressed=true]{background:var(--hot);color:var(--bg)}
+button:disabled{opacity:.5}button:focus-visible{outline:3px solid var(--hot);outline-offset:3px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:20px;margin:32px 0}
+dd{margin:0;font:500 clamp(34px,5vw,48px)/1.1 Fraunces,Georgia,serif;font-variant-numeric:tabular-nums}dt{order:2}dl div{display:flex;flex-direction:column}
+p{max-width:66ch;margin:0 0 14px}
+</style></head><body>
+<header><h1>A violin and a clarinet, worked out as you listen</h1><canvas id="wave" role="img" aria-label="The sound wave now playing"></canvas></header>
+<main>
+<div class="keys"><button id="violin" aria-pressed="false" disabled>Play the violin</button><button id="clarinet" aria-pressed="false" disabled>Play the clarinet</button></div>
+<p id="say" role="status" style="margin-top:16px">Getting ready…</p>
+<dl><div><dd id="load">–</dd><dt>of real time spent working out the sound. Under 100% keeps up.</dt></div><div><dd id="gaps">0</dd><dt>gaps, where the sound ran late</dt></div></dl>
+<p>Nothing here is a recording. The bow's rosin grips and lets go of the string, and the breath drives a reed at the end of a tube with 24 holes. The hands' movements are Keel's own, playing Beethoven's Ode to Joy, and the room is a plain concert hall 34 metres deep.</p>
+<p>The violin's higher tones are fitted to real violins, and are not yet worked out from its wood.</p>
+</main>
+<script>{
+const WASM="@WASM@",ROWS={violin:"@VIOLIN@",clarinet:"@CLARINET@"},WIDE={violin:11,clarinet:14};
+const $=i=>document.getElementById(i),bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+// The worker makes the sound, 40 thousandths of a second at a time, when asked.
+const work=()=>{let e,rows,wide,at;onmessage=async m=>{const d=m.data;
+  if(d.wasm){const w=await WebAssembly.compile(d.wasm),im={};for(const i of WebAssembly.Module.imports(w))(im[i.module]??={})[i.name]=()=>0;e=(await WebAssembly.instantiate(w,im)).exports;e._initialize?.();postMessage({ready:1});return}
+  if(d.rows){rows=d.rows;wide=d.wide;at=0;e.o_new();return}
+  const out=new Float32Array(3840),t=performance.now(),n=rows.length/wide;for(let i=0;i<40;i++,at++){if(at<n)new Float64Array(e.memory.buffer,e.o_row(),14).set(rows.subarray(at*wide,(at+1)*wide));out.set(new Float32Array(e.memory.buffer,e.o_run(at<n?wide:1),96),i*96)}
+  postMessage({out,took:performance.now()-t,id:d.id,done:at>n+1800},[out.buffer])}};
+const w=new Worker(URL.createObjectURL(new Blob(['('+work+')()'],{type:'text/javascript'}))),rows={};
+let c,when=0,asked=0,id=0,now='',gaps=0,took=[],ears,ended=1,live=[];
+const ask=()=>{while(now&&!ended&&asked<2&&when+asked*.04<c.currentTime+.4){asked++;w.postMessage({id})}};
+const stop=s=>{id++;now='';ended=1;for(const x of live)x.stop();live=[];for(const k of['violin','clarinet']){$(k).setAttribute('aria-pressed','false');$(k).textContent='Play the '+k}$('say').textContent=s};
+w.onerror=e=>{$('say').textContent='This browser stopped the sound engine: '+(e.message||'unknown reason')};
+w.onmessage=m=>{const d=m.data;if(d.ready){$('violin').disabled=$('clarinet').disabled=false;$('say').textContent='Ready.';return}
+  asked--;if(d.id!==id||!now){ask();return}
+  took.push(d.took);if(took.length>25)took.shift();$('load').textContent=Math.round(took.reduce((a,b)=>a+b)/took.length/.4)+'%';
+  const b=c.createBuffer(2,1920,48000);for(let k=0;k<2;k++){const x=b.getChannelData(k);for(let i=0;i<1920;i++)x[i]=d.out[2*i+k]*.75}
+  if(when<c.currentTime+.005){if(when)$('gaps').textContent=++gaps;when=c.currentTime+.15}
+  const s=c.createBufferSource();s.buffer=b;s.connect(ears);s.start(when);live.push(s);s.onended=()=>{live=live.filter(x=>x!==s)};when+=.04;if(d.done){ended=1;const i=id;setTimeout(()=>i===id&&stop('Finished.'),(when-c.currentTime)*1000)}ask()};
+const play=async k=>{if(now===k)return stop('Stopped.');stop('');if(!c){c=new AudioContext({sampleRate:48000});ears=c.createAnalyser();ears.fftSize=2048;ears.connect(c.destination)}await c.resume();now=k;when=0;ended=1;gaps=0;took=[];$('gaps').textContent=0;$(k).setAttribute('aria-pressed','true');$(k).textContent='Stop the '+k;$('say').textContent='Playing. The tune lasts 36 seconds.';
+  if(!rows[k]){const r=new Response(new Blob([bytes(ROWS[k])]).stream().pipeThrough(new DecompressionStream('gzip'))),f=new Float32Array(await r.arrayBuffer()),n=f.length/WIDE[k],o=new Float64Array(f.length);for(let j=0;j<WIDE[k];j++){let s=0;for(let i=0;i<n;i++){s+=f[j*n+i];o[i*WIDE[k]+j]=s}}rows[k]=o}
+  if(now!==k)return;w.postMessage({rows:rows[k],wide:WIDE[k]});ended=0;ask()};
+for(const k of['violin','clarinet'])$(k).onclick=()=>play(k).catch(e=>stop('Could not play: '+e.message));
+setInterval(()=>now&&ask(),30);
+const v=$('wave'),g=v.getContext('2d'),x=new Float32Array(2048);const draw=()=>{const r=devicePixelRatio||1,W=v.clientWidth*r|0,H=v.clientHeight*r|0;if(v.width!==W||v.height!==H){v.width=W;v.height=H}g.clearRect(0,0,W,H);if(ears)ears.getFloatTimeDomainData(x);
+  let a=0;for(let i=1;i<900;i++)if(x[i-1]<0&&x[i]>=0){a=i;break}g.lineWidth=3*r;g.strokeStyle='#ffe2a8';g.lineJoin='round';g.beginPath();for(let i=0;i<1100;i++){const y=now?x[a+i]*1.3:.18*Math.sin(i/1100*Math.PI*6)*Math.sin(i/1100*Math.PI);g[i?'lineTo':'moveTo'](i/1099*W,H/2-Math.max(-.95,Math.min(.95,y))*H/2)}g.stroke();requestAnimationFrame(draw)};draw();
+const b=bytes(WASM);w.postMessage({wasm:b.buffer},[b.buffer]);
+}</script></body></html>

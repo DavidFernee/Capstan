@@ -12,3 +12,5 @@ SHIP="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap 
 ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/lib/core/letters.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap research/keel-materials/lib/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap $N/lib/scarred.cap $N/programs/aground.cap"
 # Trains into trains, cars and buffers, live.
 PILEUP="$N/lib/crumple.cap $N/lib/pileup.cap"
+ORCHESTRA="$N/lib/orchestra/player.cap $N/lib/orchestra/strings.cap $N/lib/orchestra/reeds.cap $N/lib/orchestra/hall.cap"
+CHURCH="$N/lib/orchestra/player.cap $N/lib/church.cap"
