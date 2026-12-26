@@ -1,0 +1,53 @@
+// Keel concert: platform. Who sits where, and each of them stood in the hall whole: chair, instrument, player.
+//
+//   List<Place_> l=places();   Seated q=seated_at(here,l[i],i,sounds,shapes,paints);   Thing t=q.at_ms(ms);
+//
+// The usual seating for a symphony of Beethoven's time played by a modern orchestra without trombones: 14 first violins, 12 seconds, 10 violas, 8 cellos and 6 double basses round the conductor, with first
+// violins on the conductor's left; behind them on risers flutes and oboes, clarinets and bassoons with the horns, trumpets, and kettledrums at the back. Distances are ours; two players share a desk.
+export struct Place_ { int kind;P3 at;P3 face;int late;int stand; }            // stand: 1 if this one's stand is stood here, for one of the two who share it; late: ms behind the first of them
+const int CONDUCTORS_Z=3000;
+void desk_(List<Place_> l,int kind,int r,int degrees){int a=degrees*WHOLE_TURN/360;P3 out=p3(turn_sine_(a),0,-turn_cosine_(a));P3 side=p3(-out.z,0,out.x);P3 c=along_by(p3(0,0,CONDUCTORS_Z*PER_MM),out,r*PER_MM);P3 f=less_(out);
+    int half=370;if(kind==CELLO_){half=430;}for(int e=0;e<2;e+=1){int w=half*(1-2*e);Place_ p=new Place_{kind:kind,at:along_by(c,side,w*PER_MM),face:f,late:0,stand:1-e};l.push(p);}}
+void desks_round_(List<Place_> l,int kind,int r,int many,int from,int to){for(int i=0;i<many;i+=1){desk_(l,kind,r,from+(to-from)*(i*2+1)/(many*2));}}
+void row_(List<Place_> l,int kind,int x,int apart,int many,int y,int z){for(int i=0;i<many;i+=1){P3 o=p3((x+apart*i)*PER_MM,y*PER_MM,z*PER_MM);P3 f=one_long(p3(-o.x,0,CONDUCTORS_Z*PER_MM-o.z));l.push(new Place_{kind:kind,at:o,face:f,late:0,stand:1});}}
+export List<Place_> places(){List<Place_> l=new List<Place_>();
+    desks_round_(l,VIOLIN_,2000,1,-86,-46);desks_round_(l,VIOLIN_,3350,1,-84,-50);desks_round_(l,VIOLIN_,4650,2,-87,-47);desks_round_(l,VIOLIN_,5950,2,-87,-50);desks_round_(l,VIOLIN_,7200,1,-80,-60);
+    desks_round_(l,VIOLIN_,2000,1,-44,-4);desks_round_(l,VIOLIN_,3350,1,-46,-10);desks_round_(l,VIOLIN_,4650,2,-47,-9);desks_round_(l,VIOLIN_,5950,2,-48,-12);
+    desks_round_(l,VIOLA_,2000,1,-2,34);desks_round_(l,VIOLA_,3350,1,-8,24);desks_round_(l,VIOLA_,4650,2,-9,27);desks_round_(l,VIOLA_,5950,1,-8,8);
+    desks_round_(l,CELLO_,2050,1,42,84);desks_round_(l,CELLO_,3450,1,34,76);desks_round_(l,CELLO_,4850,2,30,76);
+    for(int i=0;i<4;i+=1){int a=(37+i*13)*WHOLE_TURN/360;P3 o=p3(((6300*turn_sine_(a))>>20)*PER_MM,0,(CONDUCTORS_Z-((6300*turn_cosine_(a))>>20))*PER_MM);l.push(new Place_{kind:BASS_,at:o,face:one_long(p3(-o.x,0,CONDUCTORS_Z*PER_MM-o.z)),late:0,stand:1});}
+    for(int i=0;i<2;i+=1){int a=(52+i*12)*WHOLE_TURN/360;P3 o=p3(((7600*turn_sine_(a))>>20)*PER_MM,0,(CONDUCTORS_Z-((7600*turn_cosine_(a))>>20))*PER_MM);l.push(new Place_{kind:BASS_,at:o,face:one_long(p3(-o.x,0,CONDUCTORS_Z*PER_MM-o.z)),late:0,stand:1});}
+    row_(l,FLUTE_,-1550,950,2,200,-3750);row_(l,OBOE_,500,950,2,200,-3750);row_(l,CLARINET_,-1550,950,2,400,-5350);row_(l,BASSOON_,500,950,2,400,-5350);row_(l,HORN_,-5500,950,4,400,-5350);row_(l,TRUMPET_,-500,950,2,600,-7050);row_(l,DRUMS_,0,1000,1,800,-9500);
+    l.push(new Place_{kind:CONDUCTING_,at:p3(0,180*PER_MM,CONDUCTORS_Z*PER_MM),face:p3(0,0,-WHOLE),late:0,stand:1});
+    for(int i=0;i<l.len()-1;i+=1){l[i].late=dice(i,41)%45;}return l;}
+// ---- things heaped into one
+void heap(Carved o,List<int> was,Carved f,List<int> before){int k0=o.parts.len();int n0=o.pos.len()/3;for(int i=0;i<f.parts.len();i+=1){o.parts.push(f.parts[i]);}for(int i=0;i<f.pos.len();i+=1){o.pos.push(f.pos[i]);o.nor.push(f.nor[i]);o.grain.push(f.grain[i]);was.push(before[i]);}for(int i=0;i<f.tri.len();i+=1){o.tri.push(f.tri[i]+n0);}for(int i=0;i<f.of_.len();i+=1){o.of_.push(f.of_[i]+k0);}}
+Carved put_at_(Carved f,At_ b){Carved o=carved();o.parts=f.parts;o.tri=f.tri;o.of_=f.of_;o.grain=f.grain;for(int i=0;i<f.pos.len();i+=3){P3 p=b.put(f.pos[i],f.pos[i+1],f.pos[i+2]);o.pos.push(p.x);o.pos.push(p.y);o.pos.push(p.z);int x=f.nor[i];int y=f.nor[i+1];int z=f.nor[i+2];o.nor.push((b.x.x*x+b.y.x*y+b.z.x*z)>>20);o.nor.push((b.x.y*x+b.y.y*y+b.z.y*z)>>20);o.nor.push((b.x.z*x+b.y.z*y+b.z.z*z)>>20);}return o;}
+// A chair as high as whoever sits on it needs: its legs are cut or lengthened, its back goes up and down with the seat.
+Carved seat_high_(Carved f,int seat,int to){Carved o=put_at_(f,plain_place());for(int i=1;i<o.pos.len();i+=3){int y=o.pos[i];if(y<seat-28*PER_MM){o.pos[i]=y*(to-28*PER_MM)/(seat-28*PER_MM);}else{o.pos[i]=y+to-seat;}}return o;}
+// A round stick between two places.
+Carved stick_(P3 a,P3 b,int thick,int thin,int tip){Carved f=carved();int k=f.part(OF_TIMBER,0xD9B27C,11);P3 w=one_long(less(b,a));P3 u=one_long(across_both(w,p3(3000,WHOLE,9000)));P3 v=across_both(w,u);int long_=far_apart(a,b);for(int i=0;i<=9;i+=1){int t=long_*i/7;int r=thick+(thin-thick)*i/7;if(i>=7){t=long_+tip*(i-8);r=tip*(9-i)/2;if(i==8){r=tip;}if(i==9){r=1;}}for(int j=0;j<8;j+=1){int c=turn_cosine_(j*8192);int s=turn_sine_(j*8192);P3 n=p3(((u.x*c)>>20)+((v.x*s)>>20),((u.y*c)>>20)+((v.y*s)>>20),((u.z*c)>>20)+((v.z*s)>>20));P3 q=along_by(along_by(a,w,t),n,r);f.pos.push(q.x);f.pos.push(q.y);f.pos.push(q.z);f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);f.grain.push(j*20);f.grain.push(t);f.grain.push(0);}}
+    for(int i=0;i<9;i+=1){for(int j=0;j<8;j+=1){int p=i*8+j;int q=i*8+(j+1)%8;f.face_(k,p,q,p+8,false);f.face_(k,q,q+8,p+8,false);}}size_up(f);return f;}
+export struct Shapes { List<Carved> l;List<Played> tunes;Carved of(int kind){if(kind<KINDS_){return self.l[kind];}return self.l[kind-20+KINDS_];} }
+export Shapes? shapes_heard(Directory here){Shapes s=new Shapes{l:new List<Carved>(),tunes:new List<Played>()};for(int i=0;i<KINDS_+6;i+=1){int k=i;if(i>=KINDS_){k=20+i-KINDS_;}if(let f=heard_shape(here,$"shape-{k}.txt")){for(int j=0;j<f.parts.len();j+=1){int m=f.parts[j].matter;if(m==18){f.parts[j].matter=OF_VARNISHED;}if(m==OF_STEEL){f.parts[j].matter=OF_METAL;}}s.l.push(f);}else{return none;}}for(int i=0;i<KINDS_;i+=1){if(let p=heard_played(here,$"play-{i}.txt")){if(i==CELLO_){bowed_from_below(p,80*PER_MM);}if(i==BASS_){bowed_from_below(p,124*PER_MM);}s.tunes.push(p);}else{return none;}}return s;}
+export struct Seated { Place_ p;Borne w;Holding h;At_ room;Shapes s;Carved still;List<Sleeve> sleeves;int kit;
+    Rig rig_at(int t){Rig r=self.w.rest;if(self.p.kind==CONDUCTING_){r=beating(self.w,t,535);}else{r=self.h.at_ms(self.s.tunes[self.p.kind],m_max(t-self.p.late,0));}return r;}
+    Thing at_ms(int t){Rig r=self.rig_at(t);Carved o=carved();List<int> was=new List<int>();heap(o,was,self.still,self.still.pos);int kind=self.p.kind;
+        if(kind==CONDUCTING_){heap(o,was,put_at_(self.s.of(24),place_through_(self.room,batons_place(r))),self.s.of(24).pos);}
+        else{At_ v=place_through_(self.room,self.h.v);Touch_ m=self.s.tunes[kind].at_ms(m_max(t-self.p.late,0));if(kind<=BASS_){Carved b=self.s.of(25);heap(o,was,put_at_(b,place_through_(v,m.bow)),b.pos);}
+            for(int i=0;i+1<m.stick.len();i+=2){Carved b=stick_(through_(v,m.stick[i]),through_(v,m.stick[i+1]),7*PER_MM,5*PER_MM,17*PER_MM);heap(o,was,b,b.pos);}}
+        for(int e=0;e<2;e+=1){int steps=14;if(!self.sleeves[e].begun){steps=220;}self.sleeves[e].settle(r,steps);Carved f=self.sleeves[e].shape(self.kit);heap(o,was,put_at_(f,self.room),f.pos);}
+        taken_to(r,self.room);List<int> moves=moves_between(self.w.rest,r);for(int i=0;i<self.w.l.len();i+=1){Borne_ e=self.w.l[i];heap(o,was,e.carried(moves),e.f.pos);}
+        size_up(o);Thing q=thing(o);q.was=was;return q;}
+}
+export Seated? seated_at(Directory here,Place_ p,int person,Shapes s,Paints paints,bool alone){Athlete a=in_black(player_number(person),paints,2600);if(let w=heard_light(here,$"player-{person}.txt",a,paints)){
+        At_ room=new At_{o:p.at,x:p3(p.face.z,0,-p.face.x),y:p3(0,WHOLE,0),z:p.face};Holding h=holding_of(m_min(p.kind,CONDUCTING_),w);if(p.kind<KINDS_){corners_of(h,s.of(p.kind));h.fit(s.tunes[p.kind]);}Carved o=carved();List<int> was=new List<int>();int k=p.kind;
+        if(k<KINDS_){Carved f=s.of(k);heap(o,was,put_at_(f,place_through_(room,h.v)),f.pos);}
+        if(k==DRUMS_){At_ v=place_through_(room,h.v);for(int d=0;d<2;d+=1){int x=370-740*d;for(int e=0;e<4;e+=1){int turn=(e*90+45)*WHOLE_TURN/360;int q=300-20*d;P3 top=v.put((x+((q*turn_cosine_(turn))>>20))*PER_MM,850*PER_MM,((q*turn_sine_(turn))>>20)*PER_MM);P3 low=p3(top.x,p.at.y,top.z);Carved b=stick_(low,top,14*PER_MM,14*PER_MM,14*PER_MM);b.parts[0]=stock_of(OF_METAL,0x3A3B3E,5,300);heap(o,was,b,b.pos);}}}
+        if(k<BASS_||(k>BASS_&&k<DRUMS_)){Rig r=h.body();Carved f=seat_high_(s.of(20),480*PER_MM,r.pelvis.o.y-88*PER_MM);At_ c=place_through_(room,plain_place());c.o=room.put(0,0,r.pelvis.o.z+30*PER_MM);heap(o,was,put_at_(f,c),f.pos);}
+        if(p.stand==1&&!alone){int x=0;int z=1000;if(k<=VIOLA_){x=-370;z=1050;}if(k==CELLO_){x=-430;z=1200;}if(k==BASS_){x=-350;z=1250;}if(k==FLUTE_){x=150;z=950;}if(k==DRUMS_){z=1300;}if(k==CONDUCTING_){z=850;}At_ c=new At_{o:room.put(x*PER_MM,0,z*PER_MM),x:less_(room.x),y:room.y,z:less_(room.z)};c.o.y-=190*PER_MM;if(k==BASS_||k==DRUMS_){c.o.y+=190*PER_MM;}heap(o,was,put_at_(s.of(21),c),s.of(21).pos);}
+        if(k==CONDUCTING_){At_ c=plain_place();c.o=p3(p.at.x,p.at.y-180*PER_MM,p.at.z);heap(o,was,put_at_(s.of(23),c),s.of(23).pos);}
+        int per=PER_MM*(w.b.tall*1000/1750)/1000;List<Sleeve> sleeves=new List<Sleeve>();for(int e=0;e<2;e+=1){sleeves.push(sleeve_on(w.rest,e,per));}int kit=a.top;for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];int m=e.f.parts[0].matter;if(m==OF_CLOTH&&e.f.hi.y>w.rest.chest.o.y+80*PER_MM){w.l[i]=shorn(e,w.rest,per);}
+            if(m==OF_SKIN){w.l[i]=under_black(e,w.rest,per,a.top);}
+            if(m!=OF_CLOTH&&m!=OF_SOCK&&m!=OF_SKIN&&m!=OF_FINGERNAIL&&e.f.hi.y<300*PER_MM+w.rest.shin[0].o.y-w.rest.shank/2){for(int j=0;j<e.f.parts.len();j+=1){e.f.parts[j].which=0x14110F;}}}
+        return new Seated{p:p,w:w,h:h,room:room,s:s,still:o,sleeves:sleeves,kit:kit};}return none;}

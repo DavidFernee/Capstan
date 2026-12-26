@@ -36,12 +36,12 @@ export struct Stroke2_ { int at_;int long_;int from_;int far;int string_; }
 export List<Stroke2_> bowing(Air_ air){List<Stroke2_> l=new List<Stroke2_>();int place=1200;int way=1;for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];int far=m_clamp(o.long_*3,800,3600);int room=HAIR_LONG-700-place;if(way<0){room=place-500;}if(room<far*6/10){way=-way;room=HAIR_LONG-700-place;if(way<0){room=place-500;}}far=m_min(far,room);l.push(new Stroke2_{at_:o.at_,long_:o.long_,from_:place,far:far*way,string_:o.string_});place+=far*way;way=-way;}return l;}
 // What the bow is doing at a moment, for the sound and for the picture: SI, 1/2^28. speed: downwards above nought; bridge: how far from it.
 export struct Drawn_ { int string_;int place;int speed;int force;int bridge;int lean; }           // place: tenths of a millimetre from the frog; lean: which string's height it is at, 1024 a string
-export Drawn_ drawn(List<Stroke2_> l,int t){int i=0;while(i+1<l.len()&&l[i+1].at_<=t){i+=1;}Stroke2_ s=l[i];int u=m_clamp(t-s.at_,0,s.long_);int turn=TURNS;int top=m_max(s.long_-turn,1);
-    // It starts from rest, goes evenly, and comes to rest: the ends take TURNS ms each.
+export Drawn_ drawn(List<Stroke2_> l,int t){int i=0;while(i+1<l.len()&&l[i+1].at_<=t){i+=1;}Stroke2_ s=l[i];int u=m_clamp(t-s.at_,0,s.long_);int turn=BOW_TURNS;int top=m_max(s.long_-turn,1);
+    // It starts from rest, goes evenly, and comes to rest: the ends take BOW_TURNS ms each.
     int gone=0;int quick=0;if(u<turn){gone=u*u*512/turn;quick=u*1024/turn;}else if(u>s.long_-turn){int v=s.long_-u;gone=top*1024-v*v*512/turn;quick=v*1024/turn;}else{gone=u*1024-turn*512;quick=1024;}
     int full=q_div(mm_(s.far),q_div(Q_ONE*top,Q_ONE*1000));int lean=s.string_*1024;if(i+1<l.len()&&l[i+1].at_-t<CROSSES){int w=(CROSSES-l[i+1].at_+t)*512/CROSSES;lean+=(l[i+1].string_-s.string_)*w;}if(i>0&&t-s.at_<CROSSES){int w=(CROSSES-t+s.at_)*512/CROSSES;lean+=(l[i-1].string_-s.string_)*w;}
     int force=qn(9,10);if(t<s.at_||t>=s.at_+s.long_){force=0;quick=0;}return new Drawn_{string_:s.string_,place:s.from_+q_to(q_mul(Q_ONE*s.far,Q_ONE*gone/(top*1024)),1),speed:q_mul(full,Q_ONE*quick/1024),force:force,bridge:mm_(300),lean:lean};}
-const int TURNS=60;const int CROSSES=60;
+const int BOW_TURNS=60;const int CROSSES=60;
 const int ROCKS=24;                                                     // how far the hand rocks for a warm note, sixteenths of a degree: the fingertip goes about 1.5 mm to and fro
 // Both hands together, in step.
 export struct Violinist { Fiddler left;BowHand right;List<Stroke2_> strokes;Stroked said;          // said: the bow's part when there is a phrase to play, or empty

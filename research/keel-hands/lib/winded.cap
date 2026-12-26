@@ -7,7 +7,7 @@ P3 with_three(P3 x,P3 y,P3 z,int a,int b,int c){return p3((x.x*(a>>8)+y.x*(b>>8)
 // A forearm, from three directions that are known both in the palm (e0, e1, e2) and in the room (r0, r1, r2), and one place known in both.
 export At_ arm_from(LivingHand h,int side,P3 e0,P3 e1,P3 e2,P3 r0,P3 r1,P3 r2,P3 in_palm,P3 in_room){Seat_ w=h.laid_().at_[0];P3 ex=p3(w.x.x,w.y.x,w.z.x);P3 ey=p3(w.x.y,w.y.y,w.z.y);P3 ez=p3(w.x.z,w.y.z,w.z.z);
     P3 x=with_three(r0,r1,r2,v_dot(ex,e0),v_dot(ex,e1),v_dot(ex,e2));P3 y=with_three(r0,r1,r2,v_dot(ey,e0),v_dot(ey,e1),v_dot(ey,e2));P3 z=with_three(r0,r1,r2,v_dot(ez,e0),v_dot(ez,e1),v_dot(ez,e2));P3 a=w.put(in_palm);At_ m=new At_{o:p3(0,0,0),x:x,y:y,z:z};P3 off=m.put(kept_(a.x),kept_(a.y),kept_(a.z));if(side==1){x=less(p3(0,0,0),x);}return new At_{o:less(in_room,off),x:x,y:y,z:z};}
-At_ pipe_arm(PipeGrip g,At_ v){P3 third=v_cross(g.up_,g.out);P3 room=one_long(across_both(v.z,v.y));if(g.side==1){room=less(p3(0,0,0),room);}return arm_from(g.h,g.side,g.up_,g.out,third,v.z,v.y,room,g.axis,v.put(0,0,-g.mid*PER_MM/10));}
+export At_ pipe_arm(PipeGrip g,At_ v){P3 third=v_cross(g.up_,g.out);P3 room=one_long(across_both(v.z,v.y));if(g.side==1){room=less(p3(0,0,0),room);}return arm_from(g.h,g.side,g.up_,g.out,third,v.z,v.y,room,g.axis,v.put(0,0,-g.mid*PER_MM/10));}
 export Camera_ winding(int which,Thing body,Winder w,int cell,List<Fleshed> made){At_ v=held_at(which);bool again_=made.len()>0;P3 look=v.put(0,0,-3000*PER_MM/10);Camera_ c=hand_camera(look,28,18,1150,60,0x46504A,0x2A1E18);if(which==1){c=hand_camera(v.put(0,0,-3300*PER_MM/10),6,26,1150,60,0x46504A,0x2A1E18);}if(which==2){c=hand_camera(v.put(0,-250*PER_MM/10,-2300*PER_MM/10),-64,18,1100,60,0x46504A,0x2A1E18);}
     c.sun_r=1150;c.sun_g=1100;c.sun_b=1010;Person_ who=person_of(300-which*60,480+which*30,150-which*20,years_old(29+which*13),31+which*17);
     for(int s=0;s<w.hands.len();s+=1){PipeGrip g=w.hands[s];At_ base=pipe_arm(g,v);if(!again_){made.push(seen_hand(g.h,base,g.side,who,cell,g.things,false));}Fleshed f=made[s];if(again_){f=carried_on(f,g.h,base);}f.stand(c);c.stand(long_sleeve(base,62,30,0x1B1D24,8+s));}
@@ -18,11 +18,11 @@ export Camera_ winding(int which,Thing body,Winder w,int cell,List<Fleshed> made
             At_ base=new At_{o:o,x:in_three(g.back,load,up,over),y:less(p3(0,0,0),in_three(g.fingers,load,up,over)),z:in_three(g.thumb,load,up,over)};made.push(seen_hand(h,base,0,who,cell,new List<Held_>(),false));}
         made[1].stand(c);c.stand(long_sleeve(made[1].base,62,30,0x1B1D24,9));}
     List<int> down=new List<int>();for(int i=0;i<w.pipe.stops.len();i+=1){int d=0;if(w.pipe.stops[i].goes>0){d=q_to(w.key_down(i),1024);}down.push(d);}c.stand(wind_keys(which,w.pipe,v,down));c.l.push(body);return c;}
-P3 in_three(P3 a,P3 x,P3 y,P3 z){return with_three(x,y,z,a.x<<8,a.y<<8,a.z<<8);}
+export P3 in_three(P3 a,P3 x,P3 y,P3 z){return with_three(x,y,z,a.x<<8,a.y<<8,a.z<<8);}
 // The two drums. The lower one is on the player's left, as German players have it, and each hand strikes a third of the way in from the edge.
-At_ drum_at(int k){return new At_{o:p3((3600-7200*k)*PER_MM/10,9000*PER_MM/10,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
+export At_ drum_at(int k){return new At_{o:p3((3600-7200*k)*PER_MM/10,9000*PER_MM/10,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
 export List<Thing> two_drums(){List<Thing> l=new List<Thing>();l.push(thing(kettledrum(drum_at(0),3500)));l.push(thing(kettledrum(drum_at(1),3100)));return l;}
-At_ drum_arm(StickHand g){int k=1-2*g.side;P3 land=p3((3600-7200*g.side-k*500)*PER_MM/10,9000*PER_MM/10,-1900*PER_MM/10);
+export At_ drum_arm(StickHand g){int k=1-2*g.side;P3 land=p3((3600-7200*g.side-k*500)*PER_MM/10,9000*PER_MM/10,-1900*PER_MM/10);
     // In the forearm's frame the back of the hand is up, x; the elbow is along y. The forearm points ahead and a little inward.
     P3 ahead=one_long(p3(-k*180,0,1000));P3 up=p3(0,WHOLE,0);P3 y=less(p3(0,0,0),ahead);P3 z=one_long(across_both(up,y));P3 x=up;if(g.side==1){x=less(p3(0,0,0),up);z=less(p3(0,0,0),one_long(across_both(up,y)));}
     // The stick's end, with the wrist as it was when the skin's height was set, lies on the skin there.

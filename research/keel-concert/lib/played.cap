@@ -1,0 +1,20 @@
+// Keel concert: played. What two hands did on an instrument, moment by moment, in the instrument's own frame; and how it is written down and read again.
+//
+//   Played? p=heard_played(here,"play-4.txt");   Touch_ m=p.at_ms(t);        m.fore[s]  m.palm[s]  m.rods[s]  m.bow          s 0 the left hand
+export const int VIOLIN_=0;export const int VIOLA_=1;export const int CELLO_=2;export const int BASS_=3;export const int CLARINET_=4;export const int FLUTE_=5;export const int TRUMPET_=6;export const int OBOE_=7;export const int BASSOON_=8;export const int HORN_=9;export const int DRUMS_=10;export const int KINDS_=11;
+export const int EACH=40;export const int RODS_=30;                      // ms from one moment to the next; the two ends of three bones of five fingers, as a rig has them
+export struct Touch_ { List<At_> fore;List<At_> palm;List<List<P3>> rods;At_ bow;List<P3> stick;List<int> felt; }       // bow: the bow's own frame; stick: where a drumstick is held and its end, for each hand; felt: newtons by the thousandth: the hardest pressed fingertip of the left hand, the bow on the string
+export struct Played { int kind;List<Touch_> l;
+    Touch_ at_ms(int t){return self.l[m_clamp((t+EACH/2)/EACH,0,self.l.len()-1)];} }
+export At_ plain_place(){return new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
+export Touch_ touch_(){return new Touch_{fore:new List<At_>(),palm:new List<At_>(),rods:new List<List<P3>>(),bow:plain_place(),stick:new List<P3>(),felt:new List<int>()};}
+// ---- written down and read again
+const int PLAYED_AS=27182;
+void tell_place(Teller_ t,At_ a){t.place(a.o);t.place(a.x);t.place(a.y);t.place(a.z);}
+At_ hear_place(Hearer_ h){P3 o=h.place();P3 x=h.place();P3 y=h.place();P3 z=h.place();return new At_{o:o,x:x,y:y,z:z};}
+export bool told_played(Directory here,string name,Played p){Teller_ t=teller();t.say(PLAYED_AS);t.say(p.kind);t.say(p.l.len());for(int i=0;i<p.l.len();i+=1){Touch_ m=p.l[i];for(int s=0;s<2;s+=1){tell_place(t,m.fore[s]);tell_place(t,m.palm[s]);for(int k=0;k<RODS_;k+=1){t.place(m.rods[s][k]);}}tell_place(t,m.bow);t.say(m.stick.len());for(int k=0;k<m.stick.len();k+=1){t.place(m.stick[k]);}t.say(m.felt[0]);t.say(m.felt[1]);}t.say(PLAYED_AS);return t.done(here,name);}
+export Played? heard_played(Directory here,string name){Hearer_ h=hearer();if(!heard_from(here,name,h)||h.hear()!=PLAYED_AS){return none;}Played p=new Played{kind:h.hear(),l:new List<Touch_>()};int n=h.count();for(int i=0;i<n;i+=1){Touch_ m=touch_();for(int s=0;s<2;s+=1){m.fore.push(hear_place(h));m.palm.push(hear_place(h));List<P3> r=new List<P3>();for(int k=0;k<RODS_;k+=1){r.push(h.place());}m.rods.push(r);}m.bow=hear_place(h);int q=h.count();for(int k=0;k<q;k+=1){m.stick.push(h.place());}m.felt.push(h.hear());m.felt.push(h.hear());p.l.push(m);}if(h.hear()!=PLAYED_AS||!h.whole()||n==0){return none;}return p;}
+// ---- a shape, told the same way
+const int SHAPED_AS=16180;
+export bool told_shape(Directory here,string name,Carved f){Teller_ t=teller();t.say(SHAPED_AS);t.say(f.parts.len());for(int k=0;k<f.parts.len();k+=1){Stock_ s=f.parts[k];t.say(s.matter);t.say(s.which);t.say(s.seed);t.say(s.extra);int flat=0;if(s.flat){flat=1;}t.say(flat);}t.all_of(f.pos);t.all_of(f.nor);t.all_of(f.grain);t.all_of(f.tri);t.all_of(f.of_);t.say(SHAPED_AS);return t.done(here,name);}
+export Carved? heard_shape(Directory here,string name){Hearer_ h=hearer();if(!heard_from(here,name,h)||h.hear()!=SHAPED_AS){return none;}Carved f=carved();int n=h.count();for(int k=0;k<n;k+=1){int a=h.hear();int b=h.hear();int c=h.hear();int e=h.hear();int g=f.part(a,b,c);f.parts[g].extra=e;f.parts[g].flat=h.hear()==1;}f.pos=h.all_of();f.nor=h.all_of();f.grain=h.all_of();f.tri=h.all_of();f.of_=h.all_of();if(h.hear()!=SHAPED_AS||!h.whole()){return none;}size_up(f);return f;}

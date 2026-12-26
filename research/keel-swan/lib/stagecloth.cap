@@ -2,7 +2,7 @@
 //
 // Matters from 40 up are this library's own; those below are keel-athletes'. For each corner, grain says where on the stuff it is.
 // Colours are how much light comes back, 1/4096. Judged by eye.
-export const int OF_VELVET=40;export const int OF_SCENE=41;export const int OF_NET=42;export const int OF_FEATHER=43;export const int OF_SATIN=44;export const int OF_TIGHT=45;export const int OF_BODICE=46;export const int OF_REED=47;export const int OF_HOUSE=48;export const int OF_GLOWING=49;
+export const int OF_VELVET=40;export const int OF_SCENE=41;export const int OF_NET=42;export const int OF_FEATHER=43;export const int OF_SATIN=44;export const int OF_TIGHT=45;export const int OF_BODICE=46;export const int OF_REED=47;export const int OF_HOUSE=48;export const int OF_GLOWING=49;export const int OF_VARNISHED=50;export const int OF_METAL=51;
 export const int STAGE_EDGE=1500*PER_MM;             // how far the boards run out before the curtain line
 // How much of a thin stuff is there to stop light, of 1024. Net: extra thousandths, more where it gathers. A feather: whole along its middle, open between the barbs at its edge, and down at its root.
 export int stuff_covers(Stock_ s,int g0,int g1,int g2){
@@ -23,6 +23,9 @@ export void cloth_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,int
     if(m==OF_TIGHT){p.rgb(k,s.which);k.rough=640;k.shine=420;k.sheen=1500;if(near&&foot<30){int u=(g0+g1*2+900000)%26;int w=(g1+900000)%30;if(u<9||w<8){times_(k,930,930,935);}}return;}
     if(m==OF_BODICE){shade_to(k,3330,3270,3130);int seam=m_abs((g0+2048)%4096-2048);if(seam<34){times_(k,700,700,710);}else if(seam<230){int e=1040-(230-seam)/6;times_(k,e,e,e);}int v=(soft(g0,g1/5+300000,150)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=420;k.shine=640;k.sheen=1100;k.bump=160;return;}
     // A theatre's plaster, wood, gilt and plush, as its own tables say: rough and metal are in `extra`, shine is in `seed`.
+    if(m==OF_VARNISHED){ // an instrument's wood, as keel-hands' studio paints it: g0 across the grain, g1 along it; extra 1: maple, whose fibres wave
+        p.rgb(k,s.which);int v=(soft(g0+90000,g1/22+g2/2+90000,26)-512)*230/512+(soft(g0/2+90000,g1/40+g2/3+90000,120)-512)*120/512;if(s.extra==1){v=v/3;int wave=g1+g0/6+(soft(g0/2+90000,g1/2+90000,220)-512)*260/512;v+=(turn_sine_(wave*WHOLE_TURN/230)>>10)*190/1024*(500+soft(g0/3+90000,g1/3+70000,150))/1024;}times_(k,1000+v,1000+v*13/10,1000+v*16/10);k.rough=210;k.shine=1000;k.bump=60;return;}
+    if(m==OF_METAL){p.rgb(k,s.which);k.rough=m_max(s.extra,150);k.shine=5200;return;}
     if(m==OF_HOUSE||m==OF_GLOWING){p.rgb(k,s.which);int rough=s.extra%4096;int metal=s.extra/4096;int v=(soft(px+90000000,pz+py+90000000,2600)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=m_clamp(rough,120,1000);k.shine=160+s.seed*9+metal*16;if(metal>0){times_(k,1150,1080,900);}if(m==OF_GLOWING){k.glow=1;}return;}
     if(m==OF_REED){p.rgb(k,s.which);k.rough=900;k.shine=250;k.through=60;return;}
     p.rgb(k,s.which);k.rough=700;k.shine=400;}

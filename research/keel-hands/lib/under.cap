@@ -10,7 +10,7 @@ struct Way_ { Fleshed s;Carved f;int bone;int cord;int age;
     // One muscle: a belly between two shares of its way, tendon for the rest. l: places along the way.
     void muscle(int m,List<P3> l,int from,int to,int belly,int cord){if(l.len()<2){return;}List<P3> p=eased_line(l,8);int n=p.len();int work=self.s.work(m);int part=self.f.part(OF_FLESH,m,3);int all=0;for(int i=1;i<n;i+=1){all+=far_apart(p[i],p[i-1]);}all=m_max(all,1);
         List<P3> a=new List<P3>();List<int> ra=new List<int>();List<P3> b=new List<P3>();List<int> rb=new List<int>();List<P3> b2=new List<P3>();List<int> rb2=new List<int>();int gone=0;int full=belly*(1000+work*220/1000)/1000;
-        for(int i=0;i<n;i+=1){if(i>0){gone+=far_apart(p[i],p[i-1]);}int t=gone*1000/all;if(t>=from&&t<=to){int x=(t-from)*1000/m_max(to-from,1);int w=4*x*(1000-x)/1000;a.push(p[i]);ra.push(self.s.u(m_max(full*(300+w*7/10)/1000*root_of(w*1000)/1000,cord)));}if(t>=to-60){b.push(p[i]);rb.push(self.s.u(cord));}if(from>0&&t<=from+60){b2.push(p[i]);rb2.push(self.s.u(cord));}}
+        for(int i=0;i<n;i+=1){if(i>0){gone+=far_apart(p[i],p[i-1]);}int t=gone*1000/all;if(t>=from&&t<=to){int x=(t-from)*1000/m_max(to-from,1);int w=4*x*(1000-x)/1000;a.push(p[i]);ra.push(self.s.u(m_max(full*(300+w*7/10)/1000*whole_root_(w*1000)/1000,cord)));}if(t>=to-60){b.push(p[i]);rb.push(self.s.u(cord));}if(from>0&&t<=from+60){b2.push(p[i]);rb2.push(self.s.u(cord));}}
         if(a.len()>1){tube_(self.f,part,a,ra,22,work);}if(b.len()>1){tube_(self.f,self.cord,b,rb,10,0);}if(b2.len()>1){tube_(self.f,self.cord,b2,rb2,10,0);}}
     P3 a(int s,int x,int y,int z){return self.s.at_(s,x,y,z);}
 }
@@ -21,7 +21,7 @@ export Fleshed beneath(LivingHand h,At_ base,int side,Person_ p,List<Held_> agai
 void skeleton_(Way_ w,Bones b){Fleshed s=w.s;int k=s.k;
     w.bone_(ON_ARM,10,30,110,125,10,2300,70,90,62);w.bone_(ON_ARM,20,60,-165,75,10,2300,-120,110,58);
     // the wrist's eight small bones
-    int seed=0;for(int r=0;r<2;r+=1){for(int i=0;i<4;i+=1){int z=150-i*95;int y=-60-r*115;if(i==0||i==3){y+=20;}P3 p=s.at_(0,5-r*4,y,z);List<P3> q=new List<P3>();List<int> t=new List<int>();P3 e=s.at_(0,5-r*4,y-46,z-4);for(int j=0;j<=8;j+=1){q.push(p_mix(s.at_(0,5-r*4,y+46,z),e,j,8));t.push(s.u(root_of(m_max(2600-(j-4)*(j-4)*155,60))));}tube_(w.f,w.bone,q,t,16,seed);if(p.y>0){seed+=1;}}}
+    int seed=0;for(int r=0;r<2;r+=1){for(int i=0;i<4;i+=1){int z=150-i*95;int y=-60-r*115;if(i==0||i==3){y+=20;}P3 p=s.at_(0,5-r*4,y,z);List<P3> q=new List<P3>();List<int> t=new List<int>();P3 e=s.at_(0,5-r*4,y-46,z-4);for(int j=0;j<=8;j+=1){q.push(p_mix(s.at_(0,5-r*4,y+46,z),e,j,8));t.push(s.u(whole_root_(m_max(2600-(j-4)*(j-4)*155,60))));}tube_(w.f,w.bone,q,t,16,seed);if(p.y>0){seed+=1;}}}
     for(int f=0;f<4;f+=1){P3 r=b.root[f];int x=q_to(r.x,10000)*1000/k;int y=q_to(r.y,10000)*1000/k;int z=q_to(r.z,10000)*1000/k;int cup=0;if(f==RING){cup=cup_of(s,RING)*25/1000;}if(f==LITTLE){cup=cup_of(s,LITTLE)*65/1000;}w.bone_(0,8,-225,z*62/100,68,x-cup,y+8,z,72,38);
         for(int j=0;j<3;j+=1){int a=piece(f,j);int long_=q_to(b.long_[a],10000)*1000/k;int t=q_to(b.thick[a],10000);if(j==2){w.bone_(a,0,-8,0,t*56/100,6,-long_+58,0,t*42/100,t*26/100);}else{w.bone_(a,0,-10,0,t*72/100,0,-long_+8,0,t*60/100,t*36/100);}}}
     w.bone_(1,0,-10,0,82,0,-450,0,76,46);w.bone_(2,0,-10,0,74,0,-320,0,62,40);w.bone_(3,0,-10,0,60,4,-200,0,46,30);}

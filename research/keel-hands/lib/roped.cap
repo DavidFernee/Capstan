@@ -5,7 +5,7 @@
 const int ROLLED_=-5;                               // degrees; with the wrist bent back 25, the elbows then hang about 20 below the hands
 export Camera_ on_the_line(LineWork w,int phase,int cell,int view){
     Camera_ c=hand_camera(p3(0,HIGH_-20*PER_MM,0),14,34,1250,58,0x5C6B75,0x3A342C);if(view==1){c=hand_camera(p3(w.at_(phase,0).along*PER_MM/10,HIGH_,0),20,35,560,72,0x5C6B75,0x3A342C);}
-    int s=fine_sin(ROLLED_*WHOLE_TURN/360);int k=fine_cos(ROLLED_*WHOLE_TURN/360);
+    int s=turn_sine_(ROLLED_*WHOLE_TURN/360);int k=turn_cosine_(ROLLED_*WHOLE_TURN/360);
     for(int side=0;side<2;side+=1){LineHold g=w.at_(phase,side);sailor_s_hand(c,g,p3(g.along*PER_MM/10,HIGH_,0),p3(WHOLE,0,0),p3(0,-k,s*(1-2*side)),side,cell,14+side);}
     int by=w.rope_gone(phase)*PER_MM/10;c.stand(twisted_rope(p3(-900*PER_MM+by,HIGH_,0),p3(900*PER_MM+by,HIGH_,0),w.thick*PER_MM/2,0xA8926A));return c;}
 // One hand on a line, in a sailor's sleeve. at: where on the line; load: which way it is pulled; up: the rope frame's y, square to the load. The hold's own `along` is left to the caller.
@@ -28,14 +28,14 @@ export Camera_ made_fast(Belay b,LineHold g,int u,int cell){
 // The posts' frame has z upwards; the world has y.
 P3 standing_(P3 mid,int x,int y,int z){return p3(mid.x+x*PER_MM/10,mid.y+z*PER_MM/10,mid.z-y*PER_MM/10);}
 // A post with its top edge rounded.
-Carved post_(P3 a,P3 b,int r,int rgb){Carved f=carved();int part=f.part(OF_STEEL,rgb,5);f.parts[part].extra=700;P3 d=one_long(less(b,a));int soft=r/4;int big=r-soft;List<P3> p=new List<P3>();List<int> l=new List<int>();p.push(a);l.push(r*PER_MM/10);for(int i=0;i<=8;i+=1){int t=i*WHOLE_TURN/32;p.push(along_by(b,d,((soft*fine_sin(t))>>20)*PER_MM/10));l.push((big+((soft*fine_cos(t))>>20))*PER_MM/10);}
+Carved post_(P3 a,P3 b,int r,int rgb){Carved f=carved();int part=f.part(OF_STEEL,rgb,5);f.parts[part].extra=700;P3 d=one_long(less(b,a));int soft=r/4;int big=r-soft;List<P3> p=new List<P3>();List<int> l=new List<int>();p.push(a);l.push(r*PER_MM/10);for(int i=0;i<=8;i+=1){int t=i*WHOLE_TURN/32;p.push(along_by(b,d,((soft*turn_sine_(t))>>20)*PER_MM/10));l.push((big+((soft*turn_cosine_(t))>>20))*PER_MM/10);}
     for(int i=1;i<=6;i+=1){p.push(along_by(b,d,(soft*10+i)*PER_MM/100));l.push(big*(7-i)/7*PER_MM/10);}int n0=f.nor.len();tube_(f,part,p,l,72,0);
     // A tube's faces look straight out; over the rounded edge and the top they turn to look along it.
-    for(int i=1;i<p.len();i+=1){int t=m_min(i-1,8)*WHOLE_TURN/32;int c=fine_cos(t);int up=fine_sin(t);for(int j=0;j<72;j+=1){int at=n0+(i*72+j)*3;f.nor[at]=((f.nor[at]*c)>>20)+(((d.x>>6)*up)>>20);f.nor[at+1]=((f.nor[at+1]*c)>>20)+(((d.y>>6)*up)>>20);f.nor[at+2]=((f.nor[at+2]*c)>>20)+(((d.z>>6)*up)>>20);}}size_up(f);return f;}
+    for(int i=1;i<p.len();i+=1){int t=m_min(i-1,8)*WHOLE_TURN/32;int c=turn_cosine_(t);int up=turn_sine_(t);for(int j=0;j<72;j+=1){int at=n0+(i*72+j)*3;f.nor[at]=((f.nor[at]*c)>>20)+(((d.x>>6)*up)>>20);f.nor[at+1]=((f.nor[at+1]*c)>>20)+(((d.y>>6)*up)>>20);f.nor[at+2]=((f.nor[at+2]*c)>>20)+(((d.z>>6)*up)>>20);}}size_up(f);return f;}
 // A three-strand rope along any path.
 export Carved laid_rope(List<P3> path,int r,int rgb){Carved f=carved();int part=f.part(OF_ROPE,rgb,3);List<List<P3>> way=new List<List<P3>>();for(int k=0;k<3;k+=1){way.push(new List<P3>());}P3 u=p3(0,WHOLE,0);int gone=0;int n=path.len();List<int> wide=new List<int>();
     for(int i=0;i<n;i+=1){P3 d=one_long(less(path[m_min(i+1,n-1)],path[m_max(i-1,0)]));u=one_long(across_both(across_both(d,u),d));P3 v=across_both(d,u);if(i>0){gone+=far_apart(path[i],path[i-1]);}
-        for(int k=0;k<3;k+=1){int t=gone*WHOLE_TURN/(r*7)+k*WHOLE_TURN/3;int off=r/2;way[k].push(along_by(along_by(path[i],u,(off*fine_cos(t))>>20),v,(off*fine_sin(t))>>20));}wide.push(r*53/100);}
+        for(int k=0;k<3;k+=1){int t=gone*WHOLE_TURN/(r*7)+k*WHOLE_TURN/3;int off=r/2;way[k].push(along_by(along_by(path[i],u,(off*turn_cosine_(t))>>20),v,(off*turn_sine_(t))>>20));}wide.push(r*53/100);}
     for(int k=0;k<3;k+=1){tube_(f,part,way[k],wide,20,k);}size_up(f);return f;}
 // Two hands on a club, as a picture, the lower one's little finger over the upper one's. The club's head is away to the right (x).
 export Camera_ on_a_club(Overlap g,int thick,int cell,int view){
