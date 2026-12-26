@@ -1,0 +1,23 @@
+// Keel athletics: disc. A discus in the air, which bears it as well as slows it.
+//
+//   DiscFlight f=disc_flies(woman,v,angle,tilt,high,wind);       mm a second; 64ths of a degree above level that it goes, and that it is tilted; mm; and a wind behind it, mm a second
+//   f.far   f.us   f.after(us)                              mm; how long; and where it is, mm: z along, y up
+//
+// How much the air lifts it and drags on it, by how steeply it meets the air, was measured at 25 m a second (README, Sources, 33). Nothing is fitted. Its spin is taken to hold its tilt all the way.
+// LEFT OUT: that it slowly rolls over, and so drifts to the side; and spin's own drag.
+export struct DiscFlight { int far;int us;List<P3> path;P3 after(int us){int k=m_clamp(us/DISC_STEP_US_,0,self.path.len()-1);return self.path[k];}}
+const int DISC_STEP_US_=5000;
+// At so many degrees from edge on: lift and drag, ten thousandths.
+const List<int> DISC_AT_=ten_(0,10,20,30,32,45,50,60,70,90);const List<int> DISC_LIFTS_=ten_(152,2940,5410,7880,7780,6580,6110,4960,3820,202);const List<int> DISC_DRAGS_=ten_(714,642,2000,3370,5460,7470,8280,9740,11200,12200);
+List<int> ten_(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);l.push(j);return l;}
+int disc_reads_(List<int> l,int a){int i=0;while(i<8&&DISC_AT_[i+1]*G64<=a){i+=1;}int u=a-DISC_AT_[i]*G64;return l[i]+(l[i+1]-l[i])*u/((DISC_AT_[i+1]-DISC_AT_[i])*G64);}
+// Half the air's weight, 1.2 kg a cubic metre, times its face, over its own weight: a man's is 2 kg and 220 mm across, a woman's 1 kg and 181 (World Athletics rule 34). Ten millionths a metre.
+export int disc_grams(bool woman){if(woman){return 1000;}return 2000;}
+export int disc_wide(bool woman){if(woman){return 181;}return 220;}
+export DiscFlight disc_flies(bool woman,int v,int angle,int tilt,int high,int wind){int k=114000;if(woman){k=154400;}int y=high*1000;int z=0;int vy=v*(si64_(angle)>>10)/1024;int vz=v*(co64_(angle)>>10)/1024;List<P3> path=new List<P3>();int us=0;
+    while(us<12000000){path.push(p3(0,y/1000,z/1000));int az=vz-wind;int fast=whole_root_(az*az+vy*vy);int a=tilt-to_64ths_(vy,az);int side=1;if(a<0){a=-a;side=-1;}a=m_min(a,90*G64);int q=fast*fast/1000*k/10000;                      // mm/s2 for a coefficient of one, thousandths
+        int lift=side*q/1000*disc_reads_(DISC_LIFTS_,a)/10000;int drag=q/1000*disc_reads_(DISC_DRAGS_,a)/10000;int cy=vy*1024/m_max(fast,1);int cz=az*1024/m_max(fast,1);int ay=(lift*cz-drag*cy)/1024-EARTH;int bz=(-lift*cy-drag*cz)/1024;
+        vy+=ay*DISC_STEP_US_/1000000;vz+=bz*DISC_STEP_US_/1000000;int ny=y+vy*DISC_STEP_US_/1000;int nz=z+vz*DISC_STEP_US_/1000;if(ny<=0){int f=y*1000/m_max(y-ny,1);return new DiscFlight{far:(z+(nz-z)*f/1000)/1000,us:us+DISC_STEP_US_*f/1000,path:path};}y=ny;z=nz;us+=DISC_STEP_US_;}
+    return new DiscFlight{far:z/1000,us:us,path:path};}
+// The tilt that sends it farthest, 64ths of a degree.
+export int disc_best_tilt(bool woman,int v,int angle,int high){int best=0;int most=-1;for(int t=0;t<=50;t+=1){int f=disc_flies(woman,v,angle,t*G64,high,0).far;if(f>most){most=f;best=t*G64;}}return best;}

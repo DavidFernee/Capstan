@@ -7,3 +7,4 @@ HURDLE="$A_/lib/hurdle.cap $A_/lib/walkover.cap"                                
 FLOP="$A_/lib/flop.cap $A_/lib/curve.cap"                      # the high jump: after $LEAP and the gymnasts' $FLYING (gymnastics/sources.sh)
 PUT="$A_/lib/put.cap"                                         # the shot put: after $SPRINTING
 RACING="$(bare $(without "outline likeness crowd feeling tape girths touch scenes oval viewing anyone three sports plays borne gait")) $N/gymnastics/lib/no_turf.cap $N/lib/viewing.cap $N/lib/anyone.cap $N/training/frame.cap $N/training/able.cap $SPRINT $SPRINTING $A_/lib/lane.cap"      # sprinters of the shared bodies, dressed: in place of $PHOTO
+DISCUS="$A_/lib/disc.cap $A_/lib/discus.cap"                      # the discus: after $PUT and the gymnasts' $FLYING

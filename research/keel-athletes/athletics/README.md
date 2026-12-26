@@ -164,6 +164,38 @@ hips drove; the timing let nobody move for the first third of the push and then 
 **Wrong.** The drawn hand is going up at 26 degrees as it lets go, not 40. The thrower is still moving at 1.7 m/s then, not 1.2 (20). Light men throw 11.4 m where three measured ones threw 9.0; ours have trained for five years.
 **By eye:** the poses, that the push grows along the way, the timing of the glide, and what they do after it. Nobody fouls, and nobody spins.
 
+## The discus
+
+`lib/discus`: `standing_discus(p)`, feet in place, which is how it is taught, and `turning_discus(p)`, one and a half turns across the circle. Right-handed. `lib/disc` is how it flies.
+
+**The flight** was given only a wind tunnel's lift and drag at each angle to the air (33). That paper prints the two under each other's names; we use them the way round that physics has them. **Nothing was fitted**, and it was tried with how measured throwers let go:
+
+| let go as | ours | measured or worked out by others |
+|---|---|---|
+| twelve of the world's best: 23.66 m/s, 35 degrees, 1.91 m | 61.4 m | 64.55 (36) |
+| twelve national throwers: 21.94 m/s, 36 degrees, 1.62 m | 52.5 m | 53.18 (36) |
+| 24 m/s, 39.4 degrees, 1.73 m | 63.3 m | 63.2, another simulation (37) |
+| a wind of 5 m/s in the face, or from behind | 3.6 m farther, 2.9 m less | farther into the wind (38) |
+
+It leaves out the discus rolling over as it flies, and the drag of its spin.
+
+**The throwers** give what the same throwing strength gives a shot, less the same work, and what their turning body carries into the last push.
+
+| turning | ours | measured |
+|---|---|---|
+| college men: speed and distance | 19.2 m/s, 40.1 m | 19.89 (1.13), 42.08 (4.89) (35) |
+| from the left foot landing to letting go | 0.26 s | 0.24 (35) |
+| how high they let go | 1.54 m | 1.69 (0.15) (35) |
+| the same men, feet in place | 32.8 m | not compared |
+
+The angles between shoulders and hips, the leans and the times of the phases were set from (34) and (35), so those are given and not results.
+
+**Training first.** The standing throw came first. Checking the turn found the trunk wound past where it stops, an ankle bent too far as the right foot left, and one thigh passing through the other in the air.
+The shoulders were measured 68 degrees behind the hips; our trunk stops at 55, so the arm trails by the rest.
+
+**Wrong.** The best man throws 48.4 m at 21.1 m/s, where the best were measured at 64.55 and 23.66: ours is far short, and we do not know why. They let go at 40 degrees, not 35. A turning foot wanders up to 29 mm.
+**By eye:** where the feet go, and what is done after it. Nobody fouls. No finished photograph has been looked at yet.
+
 ## The hurdles
 
 `lib/hurdle`: `hurdles(p,high_hurdles(),seed)` is a race on the sprint's own legs: eight steps, over, three steps, over. Only the rules' numbers are given: where the hurdles stand, how high, and how many steps between.
@@ -260,8 +292,14 @@ Most were read as web pages through a summarising reader, not in print.
 30. Frontiers in Sports and Active Living 2022, https://www.frontiersin.org/articles/10.3389/fspor.2022.873526/full: men and women at the 2017 World Championships.
 31. Dapena, https://ojs.ub.uni-konstanz.de/cpa/article/view/2670/2502: what the curve is for, and where the turn over the bar comes from.
 32. Tan and Yeadon 2005, https://core.ac.uk/download/288388479.pdf: the radius of the curve, and how far jumpers lean.
+33. Lift and drag of a discus at 25 m/s, https://core.ac.uk/download/304002879.pdf.
+34. Twenty-five men, how long each phase lasts, https://ojs.ub.uni-konstanz.de/cpa/article/view/2239/2095.
+35. Eight men of 1.78 m and 110 kg, PMC8708368.
+36. Twelve of the world's best beside twelve national throwers, https://core.ac.uk/download/235627791.pdf.
+37. A simulation of the flight, https://link.springer.com/article/10.1007/s12283-025-00513-8.
+38. ISBS conference archive, Konstanz, article 3294: sizes of a discus, and that a headwind helps.
 
 ## Building
 
 `check.sh`, after `make native`. `leap_table.cap` prints jumps, `leap_strip.cap` draws one with a wooden figure and `jumpers.cap` photographs one. `programs/sprint_table.cap WOMAN BORN` prints one runner's steps, `drills_table.cap` the drills;
-`hurdlers.cap` photographs a hurdler; `high_jumpers.cap` a high jumper, with `$RACING $LEAP $(leaving no_turf $FLYING) $FLOP lib/bed.cap`, which is too big for the native compiler and is built through C; `sprinters.cap` makes a picture, and `sprint_strip.cap` and `drill_strip.cap` a strip of moments with a wooden figure.
+`hurdlers.cap` photographs a hurdler; `high_jumpers.cap` a high jumper, with `$RACING $LEAP $(leaving no_turf $FLYING) $FLOP lib/bed.cap`, which is too big for the native compiler and is built through C; `discus_throwers.cap` a discus thrower; `sprinters.cap` makes a picture, and `sprint_strip.cap` and `drill_strip.cap` a strip of moments with a wooden figure.

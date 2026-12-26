@@ -1,0 +1,86 @@
+// Keel athletics: discus. Thrown right-handed: how fast it goes, how far it then flies, and the whole body that sends it. After lib/put and lib/disc.
+//
+//   Discus q=standing_discus(p);                 an Able, feet in place, the way everybody learns it
+//   Discus q=turning_discus(p);                  one and a half times round, across the circle
+//   q.far()  q.speed()  q.angle()                mm from the rim; mm a second; degrees above level
+//   Stance s=q.stance(ms);  q.disc(ms)           that body, and where the middle of the discus is, 1/32 mm, `ms` from when they begin
+//
+// NOTHING HERE WAS FITTED TO A DISCUS. What they can give is `Able`'s throw, set on the arms of baseball pitchers, and what a run-up gives a throw. It has to lift the thrower and the discus, and leave every part of them moving as it then is; what is left is in the discus.
+// That is lib/put's reckoning. Here the arm is long and swings with the trunk, so what the body keeps is counted part by part from the drawn body.
+//
+// GIVEN: when each foot leaves and lands, from 25 men (README, 34); and the twist of the shoulders on the hips, of the arm on the shoulders, how high the arm is and how far the trunk leans at each of those moments, from eight (35).
+// The shoulders were measured 68 degrees behind the hips at their farthest, shoulder blades and all. Our trunk stops at 55, so there the arm trails by what is left.
+// BY EYE: where the feet go, how the hips go round and how high they are, the left arm, and what follows the throw.
+export struct DiscHeld_ { P3 at_;P3 face; }
+// hips: which way they face; ahead: how far they are ahead of the shoulders; arm: how far it trails the shoulders; up: how high it is; tips: how far the trunk leans over to its left, less than nothing to the right; degrees. Facing backwards is -180, and one and a half turns before the throw -540.
+Key_ disc_key_(int at,int hx,int hy,int hz,int hips,int lean,int ahead,int trunk,int looks,int arm,int up,int tips,Key_ feet){Key_ k=moment_of_(at,hx,hy,hz,hips,lean/2,hips-ahead,trunk,0,hips-ahead+looks,trunk/2);for(int i=10;i<20;i+=1){k.v.push(feet.v[i]);}k=arms_(k,94,-14,24,96,-10,24,0,0);k.v[26]=arm;k.v[27]=up;k.v[7]=tips;return k;}
+Key_ disc_feet_(int rx,int ry,int rz,int ryaw,int rheel,int lx,int ly,int lz,int lyaw,int lheel){return feet_(moment_of_(0,0,0,0,0,0,0,0,0,0,0),rx,ry,rz,ryaw,rheel,lx,ly,lz,lyaw,lheel);}
+// Moments, as in lib/put: ms before the left foot lands for the throw; 0 to 1000 through the poses of the throw; and what follows.
+List<Key_> discus_keys_(bool turns){List<Key_> l=new List<Key_>();
+    if(turns){l.push(disc_key_(-2300,10,980,-640,-540,4,0,4,0,-30,-60,0,disc_feet_(140,0,-640,-552,0,-130,0,-640,-528,0)));
+        l.push(disc_key_(-1250,40,900,-640,-556,8,53,17,20,38,-21,0,disc_feet_(140,0,-640,-552,6,-130,0,-640,-528,24)));
+        l.push(disc_key_(-900,-50,860,-645,-506,10,50,13,20,36,-30,0,disc_feet_(140,0,-640,-528,30,-130,0,-640,-476,22)));
+        l.push(disc_key_(-660,-95,860,-640,-446,10,35,10,20,38,-35,0,disc_feet_(130,10,-645,-478,62,-130,0,-640,-430,22)));
+        l.push(disc_key_(-475,-105,870,-560,-400,8,28,10,16,30,-30,0,disc_feet_(-200,170,-790,-414,64,-130,0,-640,-398,28)));
+        l.push(disc_key_(-290,-80,900,-345,-340,8,20,10,10,22,-26,0,disc_feet_(-230,150,-240,-330,20,-130,0,-630,-362,64)));
+        l.push(disc_key_(-200,-40,880,-215,-266,10,22,19,0,32,-18,0,disc_feet_(0,0,0,-262,24,-120,110,-480,-300,60)));
+        l.push(disc_key_(-95,-15,860,-75,-184,10,34,14,0,40,-24,0,disc_feet_(0,0,0,-176,28,-140,100,30,-168,40)));}
+    else{l.push(disc_key_(-1100,30,985,190,-80,4,0,4,0,0,-20,0,disc_feet_(0,0,0,-85,0,58,0,440,-50,0)));}
+    l.push(disc_key_(0,10,860,70,-104,10,44,6,0,43,-30,0,disc_feet_(0,0,0,-108,26,58,0,440,-56,10)));
+    l.push(disc_key_(450,18,965,185,-52,6,42,-4,10,36,-22,0,disc_feet_(0,0,4,-62,44,58,0,440,-42,2)));
+    l.push(disc_key_(800,26,1055,236,-14,2,10,-16,4,14,-6,8,disc_feet_(-6,2,20,-24,60,58,0,440,-32,4)));
+    l.push(disc_key_(1000,30,1085,245,-3,0,-13,-23,0,-2,8,14,disc_feet_(-10,10,40,-10,66,58,0,440,-26,18)));
+    l.push(disc_key_(1300,36,1040,262,18,4,-34,-14,-6,-50,24,10,disc_feet_(-14,10,90,6,62,58,0,440,-18,14)));
+    l.push(disc_key_(1650,40,990,268,34,8,-30,2,-10,-80,10,0,disc_feet_(-18,0,150,20,40,58,0,440,-14,4)));
+    l.push(disc_key_(2000,40,980,262,30,6,-14,6,-10,-60,-30,0,disc_feet_(-18,0,150,16,20,58,0,440,-14,0)));return l;}
+export opaque struct Discus { Physique b;bool turns;int into;int angle_;int tilt;int v;int way_;List<int> gone;P3 leaves;DiscFlight air;int keeps;int joules;int rise;
+    int pushes_at(){if(self.turns){return 2400;}return 1200;}
+    int goes_at(){return self.pushes_at()+self.push_us()/1000;}
+    int push_us(){return time_along_(1000,self.way_,self.v,self.into);}
+    Physique body(){return self.b;}
+    bool turned(){return self.turns;}
+    int pulled_mm(){return self.way_;}                                  // how far the discus goes from the left foot landing until it leaves the hand
+    int had(){return self.into;}                                        // how fast the discus is going already then
+    int gives(){return self.joules;}
+    int body_keeps(){return self.keeps;}                                // the thrower goes on moving as so many grams would at the speed of the discus
+    int weight_up(){return self.rise;}
+    int speed(){return self.v;}
+    int angle(){return self.angle_;}
+    int leaves_at(){return self.leaves.y/PER_MM;}
+    int tilted(){return self.tilt/G64;}
+    int flown(){return self.air.far;}
+    int far(){return self.air.far+self.leaves.z/PER_MM-RIM_*self.b.tall/1000;}
+    DiscFlight flight(){return self.air;}
+    int lasts(){return self.goes_at()+1500;}
+    int moment_(int ms){if(ms<self.pushes_at()){return ms-self.pushes_at();}int g=self.goes_at();if(ms>=g){int t=ms-g;if(t<170){return 1000+t*300/170;}if(t<460){return 1300+(t-170)*350/290;}return m_min(1650+(t-460)*350/600,2000);}
+        int s=along_at_(self.push_us()*(ms-self.pushes_at())/m_max(g-self.pushes_at(),1),self.way_,self.v,self.into);int i=0;while(i<self.gone.len()-2&&self.gone[i+1]<=s){i+=1;}int a=self.gone[i];int c=self.gone[i+1];return (i*1000+(s-a)*1000/m_max(c-a,1))/(self.gone.len()-1);}
+    Stance stance(int ms){return swings_(self.b,self.turns,self.moment_(ms));}
+    P3 disc(int ms){int g=self.goes_at();if(ms<=g){return in_hand_(self.b,self.stance(ms)).at_;}P3 p=self.air.after((ms-g)*1000);return p3(self.leaves.x,p.y*PER_MM,self.leaves.z+p.z*PER_MM);}
+    // Which way its flat side faces.
+    P3 disc_face(int ms){if(ms<=self.goes_at()){return in_hand_(self.b,self.stance(ms)).face;}return p3(0,co64_(self.tilt),-si64_(self.tilt));}
+}
+const int RIM_=510;                                              // where the inside of the rim is, thousandths of height from the ball of the right foot
+// The discus lies against the palm, its rim under the last joints of the fingers.
+export DiscHeld_ in_hand_(Physique b,Stance p){int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=boned(b,p);P3 f=r.hand[1].x;if(f.y>0){f=less_(f);}return new DiscHeld_{at_:r.hand[1].put(34*per,-92*per,0),face:less_(f)};}
+export Stance swings_(Physique b,bool turns,int at){List<int> v=keys_between_(discus_keys_(turns),at);Stance p=stands_as_(b,v);int yaw=v[5]-90*G64-v[26];int up=v[27];P3 l=level_way_(yaw);int c=co64_(up)>>10;int s=si64_(up)>>10;P3 d=p3((l.x>>10)*c,s*1024,(l.z>>10)*c);P3 over=p3(-((l.x>>10)*s),c*1024,-((l.z>>10)*s));
+    // A straight arm, the elbow a hair bent, the palm down over it.
+    p.upper_arm(1,d.x>>10,d.y>>10,d.z>>10);P3 fo=along_by(d,over,60);p.forearm(1,d.x>>10,(d.y>>10)+30,d.z>>10);p.hand(1,d.x>>10,(d.y>>10)+10,d.z>>10);p.palm(1,-(over.x>>10),-(over.y>>10),-(over.z>>10));p.fingers(1,200,260,120);int _z=fo.x;return p;}
+const int SAMPLED_=40;
+export Discus standing_discus(Able p){return discus_best_(p,false);}
+export Discus turning_discus(Able p){return discus_best_(p,true);}
+Discus discus_best_(Able p,bool turns){Discus best=discus_at_(p,turns,36);for(int a=30;a<=42;a+=2){Discus q=discus_at_(p,turns,a);if(q.far()>best.far()){best=q;}}return best;}
+Discus discus_at_(Able p,bool turns,int angle){Physique b=p.body();List<int> gone=new List<int>();P3 was=p3(0,0,0);P3 first=was;P3 low=was;P3 high=was;int s=0;List<Part> pa=new List<Part>();List<Part> pc=pa;
+    for(int i=0;i<=SAMPLED_;i+=1){Stance t=swings_(b,turns,i*1000/SAMPLED_);P3 at_=in_hand_(b,t).at_;if(i==0){first=at_;low=weight_middle(b,boned(b,t));}else{s+=far_apart(at_,was)/PER_MM;}gone.push(s);if(i==SAMPLED_-2){pa=parts_of(b,boned(b,t));}if(i==SAMPLED_){Rig r=boned(b,t);high=weight_middle(b,r);pc=parts_of(b,r);}was=at_;}
+    // Every part of them goes on moving as it is then, beside the discus.
+    int step=m_max(gone[SAMPLED_]-gone[SAMPLED_-2],1);int keeps=0;for(int i=0;i<pa.len();i+=1){int d=far_apart(pa[i].at_,pc[i].at_)*1000/PER_MM/step;keeps+=pa[i].grams*d/1000*d/1000;}
+    Reckon r=p.reckon_(THROWING,0,1);int skill=p.skill(THROWING,"discus");int gives=r.joules*(450+skill*550/1000)/1000*p.braced_()/1000;int disc=disc_grams(b.woman);int into=0;
+    if(turns){P3 c=weight_middle(b,boned(b,swings_(b,true,-290)));P3 d=weight_middle(b,boned(b,swings_(b,true,-200)));int hops=far_apart(c,d)/PER_MM*1000/90;into=far_apart(in_hand_(b,swings_(b,true,-20)).at_,first)/PER_MM*50;gives+=p.grams()/1000*(hops*hops/1000)/2000*HOP_GIVES_/1000+turn_is_worth_(b,-30,0)+disc*(into/100*(into/100)/100)/2000;}
+    int rise=(high.y-low.y)/PER_MM;int lift=(was.y-first.y)/PER_MM;int left=gives-p.grams()*rise/1000*EARTH/1000000-disc*lift/1000*EARTH/1000000;int v=quickest_with_(m_max(left,20),disc+keeps,r.long_*120);
+    int tilt=disc_best_tilt(b.woman,v,angle*G64,was.y/PER_MM);return new Discus{b:b,turns:turns,into:into,angle_:angle,tilt:tilt,v:v,way_:s,gone:gone,leaves:was,air:disc_flies(b.woman,v,angle*G64,tilt,was.y/PER_MM,0),keeps:keeps,joules:gives,rise:rise};}
+// What their turning is worth between two moments of the turn, joules: every part, beside the middle of them. The going forward is mostly lost in the leg that stops it, but the turn goes on into the throw.
+export int turn_is_worth_(Physique b,int from_,int to){Rig r=boned(b,swings_(b,true,from_));Rig q=boned(b,swings_(b,true,to));List<Part> a=parts_of(b,r);List<Part> c=parts_of(b,q);P3 m=less(whole_of(c).mid,whole_of(a).mid);int e=0;for(int i=0;i<a.len();i+=1){P3 d=less(less(c[i].at_,a[i].at_),m);int v=far_apart(d,p3(0,0,0))/PER_MM*1000/(to-from_);e+=a[i].grams*(v/10*(v/10)/1000)/20000;}return e;}
+// ---- people who throw it; all invented.
+Able discus_thrower_(Grown k,int born,int tall,int kg,int hours,int strong,int lifts){Physique b=adult_of(k,tall,kg,24).trained(strong);b.own=1+m_abs(born)%900*32+22;Able p=comer(b,born);p.eats(100);p.played_before("discus",THROWING,hours);p.trains(week().lifts(LOWER,lifts).lifts(UPPER,lifts).sprints(2).drills("discus",THROWING,4),250);return p;}
+export Able world_thrower(int born){return discus_thrower_(Grown.Man,born,1960+bell_curve_(born,61)*30/1000,116,6000,600,6);}
+export Able world_thrower_she(int born){return discus_thrower_(Grown.Woman,born,1800+bell_curve_(born,61)*30/1000,86,6000,600,6);}
+export Able college_thrower(int born){return discus_thrower_(Grown.Man,born,1781+bell_curve_(born,61)*50/1000,106,2000,450,5);}

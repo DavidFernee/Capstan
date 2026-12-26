@@ -15,11 +15,11 @@ const int WAYS_=30;
 const int GONE_=1000;                                               // the shot leaving the hand
 const int STEEPER_=16;                                              // BY EYE: the arm is this much steeper than the way the shot goes, since the shoulder is still going forward; degrees
 // Lengths are thousandths of height, angles degrees. x is to the left of the throw, z along it, from the ball of the right foot in the power position.
-struct Key_ { int at;List<int> v; }
-Key_ moment_of_(int at,int hx,int hy,int hz,int py,int pp,int cy,int cp,int cr,int hdy,int hdp){List<int> v=new List<int>();v.push(hx);v.push(hy);v.push(hz);v.push(py);v.push(pp);v.push(cy);v.push(cp);v.push(cr);v.push(hdy);v.push(hdp);return new Key_{at:at,v:v};}
-Key_ feet_(Key_ k,int rx,int ry,int rz,int ryaw,int rheel,int lx,int ly,int lz,int lyaw,int lheel){List<int> v=k.v;v.push(rx);v.push(ry);v.push(rz);v.push(ryaw);v.push(rheel);v.push(lx);v.push(ly);v.push(lz);v.push(lyaw);v.push(lheel);return k;}
+export struct Key_ { int at;List<int> v; }
+export Key_ moment_of_(int at,int hx,int hy,int hz,int py,int pp,int cy,int cp,int cr,int hdy,int hdp){List<int> v=new List<int>();v.push(hx);v.push(hy);v.push(hz);v.push(py);v.push(pp);v.push(cy);v.push(cp);v.push(cr);v.push(hdy);v.push(hdp);return new Key_{at:at,v:v};}
+export Key_ feet_(Key_ k,int rx,int ry,int rz,int ryaw,int rheel,int lx,int ly,int lz,int lyaw,int lheel){List<int> v=k.v;v.push(rx);v.push(ry);v.push(rz);v.push(ryaw);v.push(rheel);v.push(lx);v.push(ly);v.push(lz);v.push(lyaw);v.push(lheel);return k;}
 // The left arm, in the frame of the chest: x to their left, y up, z to their front. out: how far the right arm has gone from the neck to its full stretch; cocked: how far the wrist is bent back.
-Key_ arms_(Key_ k,int ux,int uy,int uz,int fx,int fy,int fz,int out,int cocked){List<int> v=k.v;v.push(ux);v.push(uy);v.push(uz);v.push(fx);v.push(fy);v.push(fz);v.push(out);v.push(cocked);v.push(0);v.push(0);return k;}
+export Key_ arms_(Key_ k,int ux,int uy,int uz,int fx,int fy,int fz,int out,int cocked){List<int> v=k.v;v.push(ux);v.push(uy);v.push(uz);v.push(fx);v.push(fy);v.push(fz);v.push(out);v.push(cocked);v.push(0);v.push(0);return k;}
 // Moments: -1000 standing ready; 0 the deepest, wound back over the right foot; 1000 the shot goes; 2000 after it.
 // Before the push a moment is so many ms before it; from 0 to 1000 it is how far through the poses of the push they are; after 1000 it is what follows.
 List<Key_> put_keys_(bool glides){List<Key_> l=new List<Key_>();
@@ -71,21 +71,22 @@ export const int STOP_BOARD_=490;                                          // wh
 // How thick a shot is, its radius: men's 110 to 130 mm across, women's 95 to 110 (World Athletics' rules).
 export int shot_mm(bool woman){if(woman){return 52;}return 61;}
 export int shot_grams(bool woman){if(woman){return 4000;}return 7260;}
-int falls_(int up,int high){return (up+whole_root_(up*up+2*EARTH*m_max(high,0)))*1000/EARTH*1000;}
+export int falls_(int up,int high){return (up+whole_root_(up*up+2*EARTH*m_max(high,0)))*1000/EARTH*1000;}
 // ---- the push. Its strength grows along the way, so the speed squared is a quarter part x and three quarters x squared.
-int speed_part_(int x,int had){return whole_root_(had*had+(1000000-had*had)*(x*250/1000+x/1000*(x/1000)*750/1000)/1000000);}      // thousandths, x millionths of the way
+export int speed_part_(int x,int had){return whole_root_(had*had+(1000000-had*had)*(x*250/1000+x/1000*(x/1000)*750/1000)/1000000);}      // thousandths, x millionths of the way
 // Microseconds to go so many thousandths of the way.
-int time_along_(int x,int way,int v,int v0){int t=0;int n=64;int had=v0*1000/v;for(int i=0;i<n;i+=1){int a=x*1000*i/n*i/n;int c=x*1000*(i+1)/n*(i+1)/n;t+=(c-a)*way*2000/m_max(speed_part_(a,had)+speed_part_(c,had),1)/v;}return t;}
-int along_at_(int us,int way,int v,int v0){int lo=0;int hi=1000;while(hi-lo>1){int m=(lo+hi)/2;if(time_along_(m,way,v,v0)<=us){lo=m;}else{hi=m;}}return way*lo/1000+way*(us-time_along_(lo,way,v,v0))/m_max(time_along_(hi,way,v,v0)-time_along_(lo,way,v,v0),1)/1000;}
+export int time_along_(int x,int way,int v,int v0){int t=0;int n=64;int had=v0*1000/v;for(int i=0;i<n;i+=1){int a=x*1000*i/n*i/n;int c=x*1000*(i+1)/n*(i+1)/n;t+=(c-a)*way*2000/m_max(speed_part_(a,had)+speed_part_(c,had),1)/v;}return t;}
+export int along_at_(int us,int way,int v,int v0){int lo=0;int hi=1000;while(hi-lo>1){int m=(lo+hi)/2;if(time_along_(m,way,v,v0)<=us){lo=m;}else{hi=m;}}return way*lo/1000+way*(us-time_along_(lo,way,v,v0))/m_max(time_along_(hi,way,v,v0)-time_along_(lo,way,v,v0),1)/1000;}
 // ---- the body
-List<int> between_keys_(bool glides,int at){List<Key_> l=put_keys_(glides);int n=l.len();int i=0;while(i<n-2&&l[i+1].at<=at){i+=1;}int a=m_max(i-1,0);int d=m_min(i+2,n-1);List<int> o=new List<int>();for(int k=0;k<l[i].v.len();k+=1){o.push(eased_(l[a].v[k]*64,l[i].v[k]*64,l[i+1].v[k]*64,l[d].v[k]*64,l[a].at,l[i].at,l[i+1].at,l[d].at,m_clamp(at,l[i].at,l[i+1].at)));}return o;}
-P3 level_way_(int yaw){return p3(si64_(yaw),0,co64_(yaw));}
+List<int> between_keys_(bool glides,int at){return keys_between_(put_keys_(glides),at);}
+export List<int> keys_between_(List<Key_> l,int at){int n=l.len();int i=0;while(i<n-2&&l[i+1].at<=at){i+=1;}int a=m_max(i-1,0);int d=m_min(i+2,n-1);List<int> o=new List<int>();for(int k=0;k<l[i].v.len();k+=1){o.push(eased_(l[a].v[k]*64,l[i].v[k]*64,l[i+1].v[k]*64,l[d].v[k]*64,l[a].at,l[i].at,l[i+1].at,l[d].at,m_clamp(at,l[i].at,l[i+1].at)));}return o;}
+export P3 level_way_(int yaw){return p3(si64_(yaw),0,co64_(yaw));}
 // One foot on its ball at a place, the heel up so many degrees, and the ankle over it.
 P3 foot_on_(Physique b,Stance p,int s,List<int> v,int o){int h=b.tall*PER_MM;P3 f=level_way_(v[o+3]);int e=v[o+4];int si=si64_(e);int co=co64_(e);P3 d=p3((f.x>>10)*(co>>10),-si,(f.z>>10)*(co>>10));P3 u=p3((f.x>>10)*(si>>10),co,(f.z>>10)*(si>>10));p.foot(s,d.x>>10,d.y>>10,d.z>>10);
     p.knee(s,f.x>>10,0,f.z>>10);p.thigh(s,f.x>>11,-800,f.z>>11);p.shin(s,-(f.x>>11),-800,-(f.z>>11));int fore=h*152/1000*70/100;int sole=h*46/1000;return along_by(along_by(p3(v[o]*h/64000,v[o+1]*h/64000,v[o+2]*h/64000),u,sole),d,-fore);}
 P3 ball_at_(Physique b,List<int> v,int o){int h=b.tall*PER_MM;return p3(v[o]*h/64000,v[o+1]*h/64000,v[o+2]*h/64000);}
 export P3 ball_of_(Physique b,Rig r,int s){int h=b.tall*PER_MM;return r.foot[s].put(0,-h*46/1000,h*152/1000*70/100);}
-P3 as_chest_lies_(At_ f,int x,int y,int z){return one_long(p3((f.x.x>>10)*x+(f.y.x>>10)*y+(f.z.x>>10)*z,(f.x.y>>10)*x+(f.y.y>>10)*y+(f.z.y>>10)*z,(f.x.z>>10)*x+(f.y.z>>10)*y+(f.z.z>>10)*z));}
+export P3 as_chest_lies_(At_ f,int x,int y,int z){return one_long(p3((f.x.x>>10)*x+(f.y.x>>10)*y+(f.z.x>>10)*z,(f.x.y>>10)*x+(f.y.y>>10)*y+(f.z.y>>10)*z,(f.x.z>>10)*x+(f.y.z>>10)*y+(f.z.z>>10)*z));}
 // Where the shot is held: against the right side of the neck, over the collar bone.
 P3 at_neck_(Physique b,Rig r){int h=b.tall*PER_MM;P3 o=mid_shoulders(b,r);P3 v=p3(0,0,0);v=along_by(along_by(along_by(o,r.chest.x,-(h*36/1000+shot_mm(b.woman)*PER_MM)),r.chest.y,h*42/1000),r.chest.z,h*52/1000);return v;}
 // Bends the right arm so that the shot lies in the hand, the wrist bent back `cocked` 64ths of a degree. Gives where the middle of the shot then is.
@@ -98,7 +99,8 @@ P3 hold_shot_(Physique b,Stance p,P3 want,P3 hint,P3 up,int cocked){int per=PER_
 P3 mixed_way_(P3 a,int m,P3 c,int n){return one_long(p3((a.x>>10)*(m>>10)+(c.x>>10)*(n>>10),(a.y>>10)*(m>>10)+(c.y>>10)*(n>>10),(a.z>>10)*(m>>10)+(c.z>>10)*(n>>10)));}
 // Where the shot is in a hand that holds it.
 export P3 shot_in_(Physique b,Stance p){int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=boned(b,p);return r.hand[1].put(15*per+shot_mm(b.woman)*PER_MM,-95*per,0);}
-export Stance posed_(Physique b,bool glides,int at,int angle){List<int> v=between_keys_(glides,at);int h=b.tall*PER_MM;Stance p=standing_pose();int stands_=boned(b,p).pelvis.o.y;p.finely(0,v[3],v[4],0);p.finely(1,v[5],v[6],v[7]);p.finely(2,v[8],v[9],0);p.on=-1;p.n[75]=0;
+// The trunk, both feet, the legs between them and the left arm, as the numbers say.
+export Stance stands_as_(Physique b,List<int> v){int h=b.tall*PER_MM;Stance p=standing_pose();int stands_=boned(b,p).pelvis.o.y;p.finely(0,v[3],v[4],0);p.finely(1,v[5],v[6],v[7]);p.finely(2,v[8],v[9],0);p.on=-1;p.n[75]=0;
     P3 a0=foot_on_(b,p,0,v,15);P3 a1=foot_on_(b,p,1,v,10);Rig r=boned(b,p);int hx=v[0]*h/64000;int hz=v[2]*h/64000;int hy=stands_*v[1]/64000;
     // The hips are as high as was asked, or as both legs let them be.
     for(int go=0;go<4;go+=1){for(int s=0;s<2;s+=1){P3 a=a0;if(s==1){a=a1;}int dx=hx+r.thigh[s].o.x-r.pelvis.o.x-a.x;int dz=hz+r.thigh[s].o.z-r.pelvis.o.z-a.z;int l=(r.leg+r.shank)*996/1000;hy=m_min(hy,a.y+whole_root_(m_max(l*l-dx*dx-dz*dz,0))-(r.thigh[s].o.y-r.pelvis.o.y));}}
@@ -106,11 +108,12 @@ export Stance posed_(Physique b,bool glides,int at,int angle){List<int> v=betwee
     // The foot follows its shin a little, so the ankles are moved until the balls of the feet are where they were meant to be.
     for(int go=0;go<3;go+=1){ankle_to_(b,p,0,a0);ankle_to_(b,p,1,a1);Rig f=boned(b,p);P3 e0=less(ball_at_(b,v,15),ball_of_(b,f,0));P3 e1=less(ball_at_(b,v,10),ball_of_(b,f,1));a0=p3(a0.x+e0.x,a0.y+e0.y,a0.z+e0.z);a1=p3(a1.x+e1.x,a1.y+e1.y,a1.z+e1.z);}
     ankle_to_(b,p,0,a0);ankle_to_(b,p,1,a1);
-    r=boned(b,p);P3 u=as_chest_lies_(r.chest,v[20]/64,v[21]/64,v[22]/64);P3 f=as_chest_lies_(r.chest,v[23]/64,v[24]/64,v[25]/64);P3 n=less_(r.chest.x);n=one_long(along_by(n,f,-dot_(n,f)));p.upper_arm(0,u.x>>10,u.y>>10,u.z>>10);p.forearm(0,f.x>>10,f.y>>10,f.z>>10);p.hand(0,f.x>>10,f.y>>10,f.z>>10);p.palm(0,n.x>>10,n.y>>10,n.z>>10);p.fingers(0,300,150,200);
+    r=boned(b,p);P3 u=as_chest_lies_(r.chest,v[20]/64,v[21]/64,v[22]/64);P3 f=as_chest_lies_(r.chest,v[23]/64,v[24]/64,v[25]/64);P3 n=less_(r.chest.x);n=one_long(along_by(n,f,-dot_(n,f)));p.upper_arm(0,u.x>>10,u.y>>10,u.z>>10);p.forearm(0,f.x>>10,f.y>>10,f.z>>10);p.hand(0,f.x>>10,f.y>>10,f.z>>10);p.palm(0,n.x>>10,n.y>>10,n.z>>10);p.fingers(0,300,150,200);return p;}
+export Stance posed_(Physique b,bool glides,int at,int angle){List<int> v=between_keys_(glides,at);Stance p=stands_as_(b,v);Rig r=boned(b,p);
     int out=v[26]/64;P3 near=at_neck_(b,r);P3 so=r.upper[1].o;int long_=(r.arm+r.forearm)*982/1000+110*PER_MM;int up=(angle+STEEPER_)*64;P3 to=along_by(so,p3(0,si64_(up),co64_(up)),long_);P3 want=p3(near.x+(to.x-near.x)*out/1000,near.y+(to.y-near.y)*out/1000,near.z+(to.z-near.z)*out/1000);
     P3 hint=as_chest_lies_(r.chest,-90,-40,-20);P3 _at=hold_shot_(b,p,want,hint,partly_to(as_chest_lies_(r.chest,0,45,-90),p3(0,WHOLE,-WHOLE/3),out*1024/1000),v[27]);return p;}
 // ---- the throw
-const int SAMPLES_=40;const int HOP_GIVES_=170;                    // thousandths of a run-up's energy that reach a throw (training/README.md)
+const int SAMPLES_=40;export const int HOP_GIVES_=170;                    // thousandths of a run-up's energy that reach a throw (training/README.md)
 export Put standing_put(Able p,int _seed){return farthest_(p,false);}
 // The same after a glide across the circle, which is how it is done in competition. What the hop adds is what `Able` gives a throw for a run-up.
 export Put glide_put(Able p,int _seed){return farthest_(p,true);}
@@ -126,7 +129,7 @@ Put put_at_(Able p,Physique b,bool glides,int shot,int angle){List<int> gone=new
     int moves=far_apart(high,before)/PER_MM*1000/m_max(gone[SAMPLES_]-gone[SAMPLES_-4],1);int heavy=grams+p.grams()*moves/1000*moves/1000;int v=quickest_with_(m_max(left,20),heavy,r.long_*120);
     P3 off=p3(0,v*(si64_(angle*64)>>10)/1024,v*(co64_(angle*64)>>10)/1024);int us=falls_(off.y,was.y/PER_MM-shot_mm(b.woman));return new Put{b:b,moves:moves*v/1000,glides:glides,into:into,hops:hops,angle_:angle,v:v,way_:s,gone:gone,leaves:was,off:off,lands:was.z/PER_MM+off.z*(us/1000)/1000,weight_rise:rise,shot_rise:lift,joules:gives};}
 // The speed so many joules give so many grams when quickness costs as well: `Able` has the same for a ball and a boot.
-int quickest_with_(int joules,int grams,int limit){int e=joules*1000000000;int b=e/m_max(limit,1);return (whole_root_(b*b+2*grams*e)-b)/m_max(grams,1);}
+export int quickest_with_(int joules,int grams,int limit){int e=joules*1000000000;int b=e/m_max(limit,1);return (whole_root_(b*b+2*grams*e)-b)/m_max(grams,1);}
 // ---- people who put the shot: as big as those who were measured, and all invented.
 export Able putter(Grown k,int born,int tall,int kg,int hours,int strong,int lifts){Physique b=adult_of(k,tall,kg,21).trained(strong);b.own=1+m_abs(born)%900*32+22;Able p=comer(b,born);p.eats(100);p.played_before("shot put",THROWING,hours);p.trains(week().lifts(LOWER,lifts).lifts(UPPER,lifts).sprints(2).drills("shot put",THROWING,4),250);return p;}
 // Mastalerz and Sadowski 2022: 1.95 m and 124 kg. Judge 2013: 1.87 m and 123 kg, 1.76 m and 95. Howard, Conway and Harrison 2015: 1.87 m and 77.5 kg, 1.66 m and 74.
