@@ -4,7 +4,8 @@
   hand and make it fast, take golf's overlapping grip, play C. P. E. Bach's scales with the thumb
   passing under and his two whole pieces, play a tune on a tin whistle, slice
   a cucumber, and play one tune on thirteen instruments of the orchestra (the four bowed strings,
-  eight winds and kettledrums) and at the piano. The violinist practises each note for its place
+  eight winds and kettledrums) and at the piano, soft and loud as the phrase asks, with chords in the left hand and both pedals worked by the player's feet.
+  The violinist plays the opening of the Nutcracker, and practises each note for its place
   and its vibrato. Nails are clear plates over beds of blood that pale when pressed. The
   compiler refuses a program that moves a finger any other way. The concertina's sound is worked out
   from its reeds, the piano's from its strings, hammers and board, and the whistle's from its air. What the hands do can be written out for a robot.

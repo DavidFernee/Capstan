@@ -1,0 +1,40 @@
+// Keel hands: pedals. A pianist's feet: the right on the sustain pedal, the left on the left one.
+//
+//   Foot f=foot_on(pedalled(notes,said));   f.tick(t);   f.depth()          0 up, 1000 as far down as it goes
+//
+// Each foot pivots on its heel and presses with the ball. A pedal is a lever with a spring; a foot can push it but never pull it, so it comes up no faster than its spring brings it.
+// The calf takes a few hundredths of a second to press and rather longer to let go, so a change of pedal is begun before it is wanted.
+//
+// The right pedal changes with each note of a tune that goes by steps: up as the new key goes down, and down again once the last string is quiet, so that the notes join and never blur.
+// Under quick notes it comes only half way up. The notes that are said short, standing clear of each other, have none. The left pedal goes down for what is quietest, before the note and not on it.
+// On a grand it slides the keys and hammers sideways, and the hands go along; on an upright it brings the hammers nearer. The foot does the same for both: which it is, is said in the file.
+//
+// How far a pedal goes, how stiff its spring is and how heavy a foot is on it are assumed.
+export struct Press_on { int at_;int deep; }          // from when, ms, how far down it is wanted, 0 to 1000
+export struct Foot { List<Press_on> plan;int down;int going;int force;int next;int want;
+    void tick(int t){while(self.next<self.plan.len()&&self.plan[self.next].at_<=t){self.want=self.plan[self.next].deep;self.next+=1;}
+        int to=PEDAL_GOES/1000*self.want;int ask=q_mul(PEDAL_STIFF,to)+PEDAL_HELD_UP+q_mul(FOOT_SEEKS,to-self.down)-q_mul(FOOT_STEADIES,self.going);if(self.want==0){ask=0;}else if(self.want>=1000){ask+=RESTS_DOWN;}
+        ask=m_clamp(ask,0,FOOT_MOST);int slow=PRESSES_IN;if(ask<self.force){slow=LETS_UP_IN;}self.force+=(ask-self.force)/slow;
+        int all_=self.force-q_mul(PEDAL_STIFF,self.down)-PEDAL_HELD_UP-q_mul(PEDAL_DRAGS,self.going);self.going+=q_div(all_,FOOT_HEAVY)/1000;self.down+=self.going/1000;
+        if(self.down<=0){self.down=0;self.going=q_max(self.going,0);}if(self.down>=PEDAL_GOES){self.down=PEDAL_GOES;self.going=q_min(self.going,0);}}
+    int depth(){return self.down/(PEDAL_GOES/1000);} }
+export Foot foot_on(List<Press_on> plan){return new Foot{plan:plan,down:0,going:0,force:0,next:0,want:0};}
+const int PEDAL_GOES=4831838;                   // 18 mm at the ball of the foot
+const int PEDAL_STIFF=483183820800;             // 1,800 newtons a metre
+const int PEDAL_HELD_UP=4831838208;             // 18 newtons before it moves at all
+const int PEDAL_DRAGS=10737418240;              // 40 newtons for each metre a second
+const int FOOT_HEAVY=375809638;                 // 1.4 kg, of foot and lever together
+const int FOOT_SEEKS=1073741824000;const int FOOT_STEADIES=32212254720;          // how hard it corrects itself: 4,000 newtons a metre, 120 for each metre a second
+const int RESTS_DOWN=2684354560;                // 10 newtons more, to rest on the stop
+const int FOOT_MOST=32212254720;                // 120 newtons
+const int PRESSES_IN=35;const int LETS_UP_IN=50; // ms
+// The right foot's part, and the left's, for a tune as it is said and the notes as they are played.
+export List<Press_on> pedalled(List<Note_> n,Phrasing p){List<Press_on> l=new List<Press_on>();bool on=false;for(int i=0;i<n.len();i+=1){int long_=p.l[i].long_;bool clear_=p.l[i].gap*100>long_*STANDS_CLEAR;
+        if(on){int up=0;if(long_<QUICK_NOTE&&!clear_){up=HALF_WAY;}l.push(new Press_on{at_:n[i].at_-UP_BEFORE,deep:up});on=false;}
+        if(!clear_){l.push(new Press_on{at_:n[i].at_+DOWN_AFTER,deep:1000});on=true;}
+        if(p.l[i].rest>0||i+1==n.len()){l.push(new Press_on{at_:n[i].at_+long_-p.l[i].rest,deep:0});on=false;}}return l;}
+export List<Press_on> softened(List<Note_> n,Phrasing p){List<Press_on> l=new List<Press_on>();bool on=false;for(int i=0;i<n.len();i+=1){int v=p.l[i].level;if(!on&&v<SOFT_UNDER){int at_=0;if(i>0){at_=n[i-1].at_+m_max(p.l[i-1].long_-p.l[i-1].rest,60);}else{at_=n[0].at_-400;}l.push(new Press_on{at_:m_min(at_,n[i].at_-120),deep:1000});on=true;}else if(on&&v>SOFT_OVER){l.push(new Press_on{at_:n[i].at_-60,deep:0});on=false;}}
+    if(on&&n.len()>0){l.push(new Press_on{at_:n[n.len()-1].at_+p.l[n.len()-1].long_,deep:0});}return l;}
+const int STANDS_CLEAR=15;                      // hundredths of a note left out at its end, over which it has no pedal
+const int QUICK_NOTE=330;const int HALF_WAY=420;const int UP_BEFORE=25;const int DOWN_AFTER=95;          // ms, and thousandths of the way
+export const int SOFT_UNDER=300;export const int SOFT_OVER=370;          // loudness, in thousandths, at which the left foot goes down, and comes up

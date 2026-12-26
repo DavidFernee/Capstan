@@ -62,6 +62,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/deeds`, `lib/etude`, `lib/scales` | The five deeds; the Chopin, its notes, fingering and keys; scales from a written fingering |
 | `lib/as_written`, `lib/passage`, `lib/piece` | Bach's C major; his chords and held notes; his two whole pieces, with what was learnt of them |
 | `lib/whistle`, `lib/piper`, `lib/piped`, `lib/asked_pipe` | How a tin whistle sounds; two hands fingering it; how it looks; its tune as a movement for a robot |
+| `lib/pedals` | A pianist's two feet |
 | `lib/practice` | Plays a piece again and again and keeps the corrections that help |
 | `lib/skin`, `lib/studio` | Skin over those bones: creases, nails, veins, tendons that stand out when they pull, pallor where it is really pressed |
 | `lib/complexion` | What shows through skin: a nail's bed of blood, which pales under a press, the blood in skin of any tone, and the net of fine furrows. Asks only for a camera's `Look_` and the tones, so bodies use it too |
@@ -86,12 +87,13 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Grip on a 28 mm bar, every bending muscle told to do its most | 465 N. Men measured 355 to 538 N |
 | Grip on a 40 mm bar | 346 N, just under that range. Reported, not counted as a check |
 | The same with muscles half as strong; with no nerve told anything | 201 N; 0 N |
+| Thumb, with the bones `own_bones` gives | About 70 mm from root to tip in a man, as Greiner measured in 1991. The orchestra's hands still have a thumb 8 mm shorter |
 | Open hand, and a fist | Every finger joint within 9 degrees of what was asked |
 | Rope | Asked for 80 N, could hold 106; slips 18 mm as the hand closes, then stays |
 | Lift | 24 kg on one hand, fingers straight; the wrist is pushed back to 77 degrees |
-| Punch | Lands with 1263 N; the wrist gives 4 degrees |
-| A posed hand on bars 25 to 61 mm thick | Every finger touches, and the thumb too, except on the thinnest, where it meets the fingers first; none sinks in more than 1.7 mm |
-| Skin | 806 open edges in 960,642 triangles: nearly closed, not quite |
+| Punch | Lands with 1290 N; the wrist gives 4 degrees |
+| A posed hand on bars 25 to 61 mm thick | Every finger touches, and the thumb too, except on the thinnest, where it meets the fingers first; none sinks in more than 0.7 mm |
+| Skin | 800 open edges in 969,186 triangles: nearly closed, not quite |
 | Étude, 8 bars at ♩ = 44, after practice | 140 of 140 notes, 9 other keys grazed. Without practice, 12 grazed, which fails the check |
 | Left hand's octaves | Down for 92 percent of their written time; the rest is the reach to the next |
 | Right thumb, going up | Strikes from under the hand 12 times of 12 |
@@ -103,6 +105,8 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Violin, whole tune, said in phrases and rocked for warmth | 62 of 62 notes stopped in their places |
 | Viola, cello and double bass, first two phrases | 30 of 30 on each, within 13 cents of where the finger was meant to be |
 | The same tune at the piano, in phrases, not practised | 62 of 62 keys, no more than two others; the arm lifts 45 mm at each rest with the hand hanging |
+| The same with chords in the left hand, after practice | 133 of 133 notes sound. The right hand, which learnt note by note, touches no other key; the left thumb brushes the G below middle C five times, at 70 to 148 mm a second. Keys go down within 6 in 100 of the speed asked in the right hand and 11 in the left, on average |
+| Both pedals | The right one changes just after every new chord; the left one is down for the quiet passages. The feet's strength and the pedals' springs are assumed |
 | Kettledrums | 40 strokes of 40, none more than 3 ms off its beat |
 | Tin whistle, its seven notes blown as hard as a real one was | 6 to 20 cents from true. All holes shut and blown twice as hard, it jumps the octave |
 | Amazing Grace on it, at ♩ = 100, not practised | 35 of 35 notes with every hole shut or open as it should be |
@@ -171,14 +175,25 @@ A whistle in D, held as players hold it: three fingers of each hand on the holes
 
 Thirteen instruments so far, all playing the theme from Beethoven's ninth symphony (1824): violin, viola, cello, double bass, flute, oboe, clarinet, bassoon,
 horn, trumpet, trombone, tuba and kettledrums. `violin_rows`, `wind_rows` and `drum_rows` write what the hands, bow, breath and lips do, a row a millisecond, and
-keel-physics turns that into sound.
+keel-physics turns that into sound. `piano_rows` does the same for a pianist's hands and feet, a line for each key and for each movement of a pedal.
 
 - **Nobody tells a string it is stopped or a hole that it is shut.** Both are read off where the fingers have got to, and `orchestra_checks` asks, half way through each note, whether they are all right.
 - **The tune is said, not counted** (`lib/phrasing`). Its four phrases have a character each: quiet and joined; warmer; light, with the notes standing clear; full and broad, then dying away. `lib/bowed` makes that into a bow's speed, weight and distance from the bridge, and `lib/breath` into breath, lips and tongue. The numbers are our choice, as a player's are.
 - **The violin's bow lies as heavily as a finger makes it.** The first finger leans on the stick 39 mm in front of the thumb, so the same weight on the string takes little at the frog and a lot at the tip. Over the tune the string gets within about a sixth of what was meant, worst at accents. How fast the bow goes and where on the string are planned, for the arm has no muscles here.
-- **The clarinet player has a mouth.** Quiet is firm lips and a breath just over the least that speaks; loud is looser lips and a strong breath. The tongue touches the reed for about 40 ms, as players' do (Pàmies-Vilà and others 2018), and the breath stops and the lips open for about 430 ms between phrases. The lips are fitted to keel-physics's reed.
-- **What it sounds like, in keel-physics:** the violin from 62 to 85 dB in a hall, the clarinet from 64 to 92 dB without one, and no note missing on either. The players before these used 5 and 11 dB.
-- **A finger feels its string.** When it begins to slip off sideways, it aims back.
+- **The clarinet player has a mouth.** Quiet is firm lips and a breath about a quarter over the least that speaks, since with less the sound is hollow; loud is looser lips and a strong breath. The tongue touches the reed for about 40 ms, as players' do (Pàmies-Vilà and others 2018), and the breath stops and the lips open for about 430 ms between phrases. The lips are fitted to keel-physics's reed.
+- **Beside real players.** The playing was measured against one violinist and one clarinettist in the [Bach10](https://github.com/flippy-fyp/bach10_v1.1) recordings, 460 long notes each; nothing of theirs is in the sound. In keel-physics, without a room (theirs in brackets):
+
+  | | Violin | Clarinet |
+  |---|---|---|
+  | Dip where two notes join | 9 dB for 40 ms (12, 60) | 13 dB for 75 ms (13, 65) |
+  | The same note again | 8 dB (5) | 11 dB (12) |
+  | A long note is loudest | 84% of the way (82) | 14% of the way (9) |
+  | Vibrato | 5.5 a second, 9 cents (5.5, 12) | none (none) |
+  | From soft notes to loud | 7 dB (8) | 6 dB (8) |
+- **A finger feels its string.** When it begins to slip off sideways, it aims back. The violinist also hears a held note that is out and moves the finger until it is right, and has practised every note of the tune: where to put the finger down, when, and how far to rock.
+- **A pianist's loudness is how fast the key goes down** (`lib/etude`, `lib/keyed`). Fingers alone reach about 260 mm a second at the front of the key; slower, a finger takes longer about it, and louder, the arm comes down behind it, up to about 950. Real keys go at 300 to 500 for a middling loudness and seldom over 1,000 ([Askenfelt and Jansson](https://www.speech.kth.se/music/5_lectures/askenflt/motions.html)). Each note is asked for the loudness its phrase has just there, and the player, hearing itself, corrects it.
+- **The pianist has feet** (`lib/pedals`). The right one lets the sustain pedal up as each new key goes down and presses it again once the last string is quiet, only half way for quick notes and not at all for notes meant to stand clear. The left one goes down for the quietest phrases. A foot can push a pedal but not pull it. The left pedal slides a grand's hammers sideways and brings an upright's nearer the strings; the foot does the same for both, and `piano_rows` says which it is.
+- **The opening of the Nutcracker** (`lib/nutcracker`): the first violins' eight bars of Tchaikovsky's Miniature Overture (1892), read from an arrangement of 1922, with short thrown bows. Its second violins and violas are not here yet.
 - **On the big strings the arm helps.** On a viola, cello or double bass the arm carries the hand by up to 26 mm, so that each finger stands easily over its note.
 - **From published sources:** the clarinet's holes (Dalmont and others, arXiv:physics/0309051), the flute's (Boehm's schema), the violin's neck and bow, and the weight that holds a trumpet's valve half way.
 - **Assumed:** where nearly all other keys lie, how far they go and what they take to press; the necks of the three larger strings; the trombone's weight and places; everything about breath and lips; the arms' paths.
@@ -276,6 +291,7 @@ These come from a simulated hand. No robot has played the concertina yet.
 - The concertina's button spacing, travel and springs are assumed: no maker's figures were found. The layout is from general knowledge and was not checked against a printed chart.
 - The dancer's sinews are given 10 percent more stretch than other people's. Without it her fingers curled as the wrist bent back. That figure is assumed.
 - The body held in the lift is a padded cylinder, and the punch lands on a bag. There is no partner and no opponent.
+- **Two hands.** The orchestra and the piano tune are played by a hand with fingers as long as people are measured to have (`bones`). The grips, the line, the scales, the Chopin, the shanty and the tin whistle still use the first hand (`hand_that_learnt`), with shorter fingers and a longer palm, because what was learnt with one is not right for the other: moved over without practice, the Chopin fell to 134 of 140 notes with 23 other keys, and the trigger was not pulled.
 - A fist closes fingers first and then the thumb. Asked for all at once, the index finger is caught under the thumb.
 - Shapes, colour and poses are judged by eye. No anatomist, pianist, concertina player, dancer or martial artist has looked at them.
 - Skin has no mesh of its own to carry fine detail, so pores are laid on in the scene and would slide over a hand that moves. The finest lines of the fingertips are not there.

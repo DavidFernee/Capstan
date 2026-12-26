@@ -17,7 +17,7 @@ export string written_(Lesson l){string s="";for(int i=0;i<l.good.len();i+=1){if
 export void taught(Pianist p,Lesson l){int o=0;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){if(o+FACTS>l.n.len()){return;}Note_ a=n[i];a.aim=l.n[o];a.deep=l.n[o+1];a.ahead+=l.n[o+2];a.hover=l.n[o+3];a.long_=m_max(a.long_-l.n[o+4],90);o+=FACTS;}}}
 // What was seen of every note, in the order of the lesson.
 List<int> noticed_(Pianist p){List<int> l=new List<int>();for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;int c=n.len();List<int> on_way=new List<int>(c,0);List<int> leaving=new List<int>(c,0);
-        for(int b=0;b<p.blows.len();b+=1){Blow w=p.blows[b];if(w.meant||w.side!=s){continue;}int best=-1;int near=400;bool after=false;
+        for(int b=0;b<p.blows.len();b+=1){Blow w=p.blows[b];if(w.meant||w.side!=p.parts[s].side){continue;}int best=-1;int near=400;bool after=false;
             for(int i=0;i<c;i+=1){if(n[i].finger!=w.finger){continue;}int before=n[i].at_-w.at_;int since=w.at_-n[i].at_-n[i].long_;if(before> -20&&before<near){near=before;best=i;after=false;}if(since> -80&&m_abs(since)<near){near=m_abs(since);best=i;after=true;}}
             if(best<0){continue;}if(after){leaving[best]=leaving[best]+1;}else{on_way[best]=on_way[best]+1;}}
         for(int i=0;i<c;i+=1){Note_ a=n[i];int cut=0;int late=0;int bad=(on_way[i]+leaving[i])*450;
@@ -41,8 +41,8 @@ export void learn(Pianist p,Lesson l,int round){List<int> now=noticed_(p);List<i
             if(l.saw[v+4]>0&&(dice/8)%2==0){l.n[f+3]=m_clamp(l.n[f+3]+keen*2,0,700);}
             if(l.saw[v+5]>0){l.n[f+4]=m_clamp(l.n[f+4]+keen/2,-n[i].written/2,n[i].written/3);}else if(l.saw[v+6]>40&&(dice/16)%2==0){l.n[f+4]=m_clamp(l.n[f+4]-l.saw[v+6]*keen/160,-n[i].written/2,n[i].written/3);}}
         o+=n.len();}}
-// How well it went, for telling one attempt from another: notes, wrong notes, evenness of touch and of time.
-export int marks(Pianist p){int m=p.struck*100-p.wrong*45;for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){if(!n[i].done){if(n[i].want>=TUNE_){m-=100;}continue;}m-=m_abs(n[i].heard-n[i].at_)/2;if(n[i].want>0){m-=m_abs(n[i].want-n[i].hit)/6;}}}return m;}
+// How well it went, for telling one attempt from another: notes, wrong notes and how loud they are, evenness of touch and of time.
+export int marks(Pianist p){int m=p.struck*100-p.wrong*45;for(int i=0;i<p.blows.len();i+=1){if(!p.blows[i].meant){m-=m_max(p.blows[i].hard-100,0)/2;}}for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){if(!n[i].done){if(n[i].want>=TUNE_){m-=100;}continue;}m-=m_abs(n[i].heard-n[i].at_)/2;if(n[i].want>0){m-=m_abs(n[i].want-n[i].hit)/6;}}}return m;}
 export const int TUNE_=280;
 // The top line sings, the bass supports it, and what is between keeps out of the way.
 export void voiced(Pianist p){for(int s=0;s<p.parts.len();s+=1){List<Note_> n=p.parts[s].n;for(int i=0;i<n.len();i+=1){bool outer=true;for(int j=0;j<n.len();j+=1){if(n[j].at_==n[i].at_&&((s==1&&n[j].midi>n[i].midi)||(s==0&&n[j].midi<n[i].midi))){outer=false;}}n[i].want=185;if(outer){n[i].want=TUNE_;if(s==0){n[i].want=215;}}}}}

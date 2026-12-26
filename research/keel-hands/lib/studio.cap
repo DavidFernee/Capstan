@@ -11,17 +11,16 @@ export Paints studio(int back,int floor){List<int> l=new List<int>();for(int i=0
 export int soft3(int x,int y,int z,int cell){return (soft(x+z/3,y+5000000,cell)+soft(z-x/4+3000000,y+5000000,cell))/2;}
 export void times_(Look_ k,int r,int g,int b){k.r=k.r*r/1000;k.g=k.g*g/1000;k.b=k.b*b/1000;}
 export void tint_to(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
-// From lib/paints: the paler four are the means measured on some 960 people (Xiao and others 2017, doi 10.1111/srt.12295), the darker ones by eye.
-export const List<int> TONE_R=nine_tones(2143,1930,1730,1521,1193,876,587,356,241);
-export const List<int> TONE_G=nine_tones(1500,1281,1083,861,615,429,293,193,151);
-export const List<int> TONE_B=nine_tones(1150,947,768,563,371,258,188,136,116);
-List<int> nine_tones(int a,int b,int c,int d,int e,int f,int g,int h,int i){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);return l;}
-export int tone_at(List<int> l,int m){m=m_clamp(m,0,999);int i=m/125;return l[i]+(l[i+1]-l[i])*(m-i*125)/125;}
+const int FRESH=60;const int BLOOD_SHOWS=22;          // tenths: how much more blood a thousandth of `red` is, on the scale of lib/skin_tone
+// The two names this folder's skin shares with the branch that draws people (#1367), where fine_sin and fine_cos are called so.
+export int turn_sine_(int a){return fine_sin(a);}
+export int turn_cosine_(int a){return fine_cos(a);}
 // red: how much blood shows; palm: how far round to the palm, where even dark skin is pale; dark: how deep in a line.
 void skin_look(Look_ k,Stock_ s,int red,int palm,int dark,int px,int py,int pz,int foot,bool near){
     int m=s.which-m_max(s.which-150,0)*palm*62/100000;m+=(soft3(px+5555,py,pz,420)-512)*34/512+(soft3(px+3333,py,pz,130)-512)*24/512;if(near&&foot<40){m+=(soft3(px,py,pz,46)-512)*20/512+(soft3(px+9999,py,pz,19)-512)*14/512;}
-    k.r=tone_at(TONE_R,m);k.g=tone_at(TONE_G,m);k.b=tone_at(TONE_B,m);int close=0;if(near){close=m_clamp(1150-foot*42,0,1000);}
-    blooded(k,s.which,red+(soft3(px+70000,py+40000,pz,95)-512)*150/512+(soft3(px+20000,py+40000,pz,28)-512)*90/512);
+    int close=0;if(near){close=m_clamp(1150-foot*42,0,1000);}
+    // Blood that comes quickly is fuller of oxygen than the three quarters the table is made for, and lets red light by: a flushed knuckle is pink, where slow blood makes it mauve.
+    skin_tone(k,m,0);int lit=k.r;skin_tone(k,m,BLOOD_SHOWS*(red+(soft3(px+70000,py+40000,pz,95)-512)*150/512+(soft3(px+20000,py+40000,pz,28)-512)*90/512)/10);if(k.r<lit){k.r+=(lit-k.r)*FRESH/100;}
     if(dark>0){int w=m_min(dark,700);times_(k,1000-w*34/100,1000-w*46/100,1000-w*47/100);}
     // Sweat and oil lie unevenly, and the furrows between the diamonds of the skin are dull: the shine is broken up.
     int oil=soft3(px,py,pz,340)-512;k.rough=500+s.which*30/1000-palm*20/1000+oil*70/512;k.shine=470;k.through=-1;k.bump=close;
@@ -54,6 +53,6 @@ export void heaven_(Camera_ c,int dx,int dy,int dz,int ox,int oy,int oz,bool fir
     if(first){int l=m_clamp(700+(dy>>10)*7/10+(ox+oy+oz)%2,150,1500);c.r=c.paints.lin[(c.paints.back>>16)&255]*l/1000/4;c.g=c.paints.lin[(c.paints.back>>8)&255]*l/1000/4;c.b=c.paints.lin[c.paints.back&255]*l/1000/4;return;}
     int x=dx>>10;int y=dy>>10;int z=dz>>10;c.r=150+m_max(y,0)*110/1024;c.g=152+m_max(y,0)*112/1024;c.b=165+m_max(y,0)*125/1024;
     int key=(x*(c.sun.x>>10)+y*(c.sun.y>>10)+z*(c.sun.z>>10))>>10;if(key>760){int w=m_min((key-760)*9,1000);c.r+=2400*w/1000;c.g+=2350*w/1000;c.b+=2250*w/1000;}
-    int rim=(-x*(c.sun.x>>10)+y*420-z*(c.sun.z>>10))>>10;if(rim>640){int w=m_min((rim-640)*8,1000);c.r+=820*w/1000;c.g+=930*w/1000;c.b+=1150*w/1000;}}
+    int rim=(-x*(c.sun.x>>10)+y*420-z*(c.sun.z>>10))>>10;if(rim>640){int w=m_min((rim-640)*8,1000);c.r+=430*w/1000;c.g+=470*w/1000;c.b+=540*w/1000;}}
 // A camera in the room, looking at `to` from `far` millimetres away.
 export Camera_ hand_camera(P3 to,int yaw,int up,int far,int lens,int back,int floor){int a=yaw*WHOLE_TURN/360;int e=up*WHOLE_TURN/360;int ce=fine_cos(e)>>10;P3 d=p3((fine_sin(a)>>10)*ce,fine_sin(e),(fine_cos(a)>>10)*ce);Camera_ c=camera_at(along_by(to,d,far*PER_MM),to,lens,0,studio(back,floor));c.field=ON_COURT;int b=a-7300;c.sun=one_long(p3(fine_sin(b),700000,fine_cos(b)));c.sun_r=700;c.sun_g=690;c.sun_b=660;return c;}
