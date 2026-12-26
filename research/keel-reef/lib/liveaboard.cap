@@ -1,0 +1,351 @@
+// Keel reef: liveaboard. A boat that takes divers out to the reef for some days at a time: two hulls, cabins, and a dive deck at the back.
+//
+//   Carved b = liveaboard(place, 200);              floating with the middle of its waterline at a place, its bow 200 degrees round from +z
+//
+// It is nobody's boat: the size is that of boats which do this work on the Great Barrier Reef, 30 m by 10.5 m with two hulls and 14 cabins
+// (https://mikeball.com/vessel), drawing 1.5 m as a smaller one of the kind does, and everything else is ours. There is no name on it.
+// It flies the flag for divers down, the letter A of the signal code, as Queensland's 2024 code asks.
+//
+// In its own frame x is to port, y up from the water, z to the bow, all in mm.
+export const int BOAT_LONG = 30000;
+export const int BOAT_WIDE = 10500;
+const int BOAT_DRAWS = 1500;
+const int MAIN_DECK = 2050;
+const int UPPER_DECK = 4650;
+const int HULL_OUT = 3800;                                  // the middle of each hull, out from the middle of the boat
+struct Yard {
+    Carved f;
+    At_ at_;
+    int white;
+    int dark;                                               // glass
+    int blue;
+    int deck;                                               // sanded grey deck
+    int teak;
+    int steel;
+    int rubber;
+    int yellow;
+    int tank;
+    int red;
+    int cream;
+    P3 p(int x, int y, int z) {
+        return self.at_.put(x * PER_MM, y * PER_MM, z * PER_MM);
+    }
+    void box(int part, int x0, int y0, int z0, int x1, int y1, int z1) {
+        P3 mid = self.p((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        made_box(self.f, part, new At_{o: mid, x: self.at_.x, y: self.at_.y, z: self.at_.z}, m_abs(x1 - x0) * PER_MM / 2, m_abs(y1 - y0) * PER_MM / 2, m_abs(z1 - z0) * PER_MM / 2);
+    }
+    // The same on both sides.
+    void both(int part, int x0, int y0, int z0, int x1, int y1, int z1) {
+        self.box(part, x0, y0, z0, x1, y1, z1);
+        self.box(part, -x0, y0, z0, -x1, y1, z1);
+    }
+    void pole(int part, int x0, int y0, int z0, int x1, int y1, int z1, int thick) {
+        P3 a = self.p(x0, y0, z0);
+        P3 b = self.p(x1, y1, z1);
+        int l = far_apart(a, b) * 10 / PER_MM;
+        List<int> far = new List<int>();
+        List<int> t = new List<int>();
+        far.push(0);
+        far.push(l);
+        t.push(thick * 10);
+        t.push(thick * 10);
+        made_turned(self.f, part, a, one_long(less(b, a)), far, t, 8);
+    }
+    // Four corners, each way round.
+    void sheet(int part, P3 a, P3 b, P3 c, P3 d) {
+        P3 n = one_long(across_both(one_long(less(b, a)), one_long(less(c, a))));
+        int o = self.f.pos.len() / 3;
+        int _a = coral_corner(self.f, a, n, 0, 0, 0);
+        int _b = coral_corner(self.f, b, n, 0, 0, 0);
+        int _c = coral_corner(self.f, c, n, 0, 0, 0);
+        int _d = coral_corner(self.f, d, n, 0, 0, 0);
+        self.f.face_(part, o, o + 1, o + 2, false);
+        self.f.face_(part, o, o + 2, o + 3, false);
+    }
+    // A rail of three wires on posts from place to place, along level lines.
+    void rail(int x0, int z0, int x1, int z1, int y) {
+        int long_ = whole_root_((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+        int n = m_max(long_ / 1300, 1);
+        for (int i = 0; i <= n; i += 1) {
+            int x = x0 + (x1 - x0) * i / n;
+            int z = z0 + (z1 - z0) * i / n;
+            self.pole(self.steel, x, y, z, x, y + 1050, z, 17);
+        }
+        self.pole(self.steel, x0, y + 1050, z0, x1, y + 1050, z1, 21);
+        self.pole(self.steel, x0, y + 700, z0, x1, y + 700, z1, 9);
+        self.pole(self.steel, x0, y + 370, z0, x1, y + 370, z1, 9);
+    }
+    // One hull. e: 1 to port, -1 to starboard.
+    void hull(int e) {
+        int rows = 60;
+        int cols = 22;
+        int first = self.f.pos.len() / 3;
+        List<P3> l = new List<P3>();
+        for (int i = 0; i <= rows; i += 1) {
+            int u = i * 1000 / rows;                         // from the stern forward
+            int fore = m_max(u - 560, 0) * 1000 / 440;
+            int half = 1380 * (1000 - fore * fore / 1000 * fore / 1000) / 1000;
+            if (u < 120) {
+                half -= (120 - u) * 130 / 120;
+            }
+            int keel = -BOAT_DRAWS + fore * fore / 1000 * fore / 1000 * 1300 / 1000 + m_max(260 - u, 0) * 900 / 260;
+            int top = MAIN_DECK - 60 + fore * fore / 1000 * 900 / 1000;
+            for (int j = 0; j <= cols; j += 1) {
+                int s = j * 2000 / cols - 1000;              // from the inner gunwale round under the keel to the outer
+                int a = m_abs(s);
+                int y = keel + (top - keel) * a / 1000;
+                // full above the water and rounded in below it
+                int w = 1000 - (1000 - a) * (1000 - a) / 1000 * (1000 - a) / 1000;
+                w = w * (820 + a * 180 / 1000) / 1000;
+                int x = half * w / 1000;
+                if (s < 0) {
+                    x = -x;
+                }
+                int z = -BOAT_LONG / 2 + BOAT_LONG * u / 1000;
+                z -= fore * m_max(top - y, 0) / 1000 * 34 / 100;       // a raked stem
+                l.push(self.p(e * HULL_OUT + x, y, z));
+            }
+        }
+        int m = cols + 1;
+        for (int i = 0; i <= rows; i += 1) {
+            for (int j = 0; j <= cols; j += 1) {
+                P3 a = less(l[i * m + m_min(j + 1, cols)], l[i * m + m_max(j - 1, 0)]);
+                P3 b = less(l[m_min(i + 1, rows) * m + j], l[m_max(i - 1, 0) * m + j]);
+                P3 n = one_long(across_both(one_long(a), one_long(b)));
+                P3 off = less(l[i * m + j], self.p(e * HULL_OUT, 900, -BOAT_LONG / 2 + BOAT_LONG * i / rows - 200));
+                if (n.x / 1024 * (off.x / 16) + n.y / 1024 * (off.y / 16) + n.z / 1024 * (off.z / 16) < 0) {
+                    n = less_(n);
+                }
+                int _c = coral_corner(self.f, l[i * m + j], n, 0, 0, 0);
+            }
+        }
+        for (int i = 0; i < rows; i += 1) {
+            for (int j = 0; j < cols; j += 1) {
+                int a = first + i * m + j;
+                int part = self.white;
+                int s = m_abs(j * 2 + 1 - cols) * 1000 / cols;
+                if (s < 500) {
+                    part = self.blue;                       // the paint that keeps weed off, up to just over the water
+                }
+                if (s > 870 && s < 930) {
+                    part = self.blue;
+                }
+                self.f.face_(part, a, a + 1, a + m, false);
+                self.f.face_(part, a + 1, a + m + 1, a + m, false);
+            }
+        }
+        // the transom, and a deck over the hull
+        int mid = self.f.pos.len() / 3;
+        P3 n = less_(self.at_.z);
+        int _m = coral_corner(self.f, self.p(e * HULL_OUT, 800, -BOAT_LONG / 2), n, 0, 0, 0);
+        for (int j = 0; j <= cols; j += 1) {
+            int _t = coral_corner(self.f, l[j], n, 0, 0, 0);
+        }
+        for (int j = 0; j < cols; j += 1) {
+            self.f.face_(self.white, mid, mid + 1 + j, mid + 2 + j, false);
+        }
+        self.f.face_(self.white, mid, mid + 1, mid + 1 + cols, false);
+        for (int i = 0; i < rows; i += 1) {
+            self.sheet(self.deck, l[i * m], l[i * m + cols], l[(i + 1) * m + cols], l[(i + 1) * m]);
+        }
+        // cabins look out through a row of ports
+        for (int k = 0; k < 7; k += 1) {
+            int z = -8200 + k * 2450;
+            self.box(self.dark, e * (HULL_OUT + 1290), 780, z, e * (HULL_OUT + 1392), 1160, z + 900);
+        }
+    }
+    // A house on a deck: walls with a band of glass, its front leaning back.
+    void house(int half, int z0, int z1, int y0, int y1, int sill, int lintel, int lean, int panes) {
+        for (int e = -1; e <= 1; e += 2) {
+            self.sheet(self.white, self.p(e * half, y0, z0), self.p(e * half, y1, z0), self.p(e * half, y1, z1 - lean), self.p(e * half, y0, z1));
+            int long_ = (z1 - lean - z0 - 500) / panes;
+            for (int k = 0; k < panes; k += 1) {
+                int a = z0 + 260 + k * long_;
+                self.box(self.dark, e * (half - 10), sill, a + 70, e * (half + 14), lintel, a + long_ - 70);
+            }
+        }
+        self.sheet(self.white, self.p(-half, y0, z0), self.p(half, y0, z0), self.p(half, y1, z0), self.p(-half, y1, z0));
+        self.sheet(self.white, self.p(-half, y0, z1), self.p(half, y0, z1), self.p(half, y1, z1 - lean), self.p(-half, y1, z1 - lean));
+        int front = panes / 2 + 1;
+        for (int k = 0; k < front; k += 1) {
+            int a = -half + 160 + k * (half * 2 - 320) / front + 50;
+            int b = -half + 160 + (k + 1) * (half * 2 - 320) / front - 50;
+            int za = z1 - lean * (sill - y0) / (y1 - y0) + 18;
+            int zb = z1 - lean * (lintel - y0) / (y1 - y0) + 18;
+            self.sheet(self.dark, self.p(a, sill, za), self.p(b, sill, za), self.p(b, lintel, zb), self.p(a, lintel, zb));
+        }
+    }
+    void cylinder(int x, int y, int z, int body) {
+        made_turned(self.f, body, self.p(x, y, z), self.at_.y, water_figures("0 0 5400 5900 6200 6200"), water_figures("0 920 920 700 300 0"), 14);
+        made_turned(self.f, self.steel, self.p(x, y + 620, z), self.at_.y, water_figures("0 700 700"), water_figures("150 150 0"), 8);
+        self.pole(self.rubber, x - 60, y + 675, z, x + 60, y + 675, z, 16);
+    }
+    void stairs(int x0, int x1, int y0, int z0, int y1, int z1, int n) {
+        for (int i = 0; i < n; i += 1) {
+            int y = y0 + (y1 - y0) * (i + 1) / n;
+            int z = z0 + (z1 - z0) * i / n;
+            self.box(self.deck, x0, y - 50, z, x1, y, z + (z1 - z0) / n + 60);
+        }
+        for (int e = 0; e < 2; e += 1) {
+            int x = x0 + (x1 - x0) * e;
+            self.pole(self.steel, x, y0 + 900, z0, x, y1 + 950, z1, 19);
+            self.pole(self.white, x, y0, z0, x, y1, z1, 45);
+        }
+    }
+}
+export Carved liveaboard(P3 place, int round) {
+    Carved f = carved();
+    int white = made_of_(f, 0xE9ECEC, 330);
+    int dark = made_of_(f, 0x121A20, 60);
+    int blue = made_of_(f, 0x17427A, 380);
+    int deck = made_of_(f, 0xA9ACA8, 900);
+    int teak = made_of_(f, 0x9A6B42, 800);
+    int steel = f.part(OF_STEEL, 0xC4C9CC, 5);
+    int rubber = made_of_(f, 0x1D1F22, 750);
+    int yellow = made_of_(f, 0xE6C21A, 450);
+    int tank = f.part(OF_STEEL, 0xAEB4B8, 5);
+    int red = made_of_(f, 0xD8431F, 700);
+    int cream = made_of_(f, 0xD9D3C2, 800);
+    int a = round * WHOLE_TURN / 360;
+    P3 z = p3(turn_sine_(a & 65535), 0, turn_cosine_(a & 65535));
+    P3 up = p3(0, WHOLE, 0);
+    Yard y = new Yard{f: f, at_: new At_{o: place, x: across_both(up, z), y: up, z: z}, white: white, dark: dark, blue: blue, deck: deck, teak: teak, steel: steel, rubber: rubber, yellow: yellow, tank: tank, red: red, cream: cream};
+    y.hull(1);
+    y.hull(-1);
+    // the bridge between the hulls, its front edge rounded up, and the main deck over all of it
+    y.box(white, -HULL_OUT, 1080, -11800, HULL_OUT, 1900, 9200);
+    y.sheet(white, y.p(-HULL_OUT, 1080, 9200), y.p(HULL_OUT, 1080, 9200), y.p(HULL_OUT, 1900, 11400), y.p(-HULL_OUT, 1900, 11400));
+    y.box(deck, -5150, 1900, -12200, 5150, MAIN_DECK, 9300);
+    y.box(white, -5230, 1880, -12320, -5120, MAIN_DECK + 60, 9300);
+    y.box(white, 5230, 1880, -12320, 5120, MAIN_DECK + 60, 9300);
+    y.box(deck, -HULL_OUT, 1900, 9300, HULL_OUT, MAIN_DECK, 11400);
+    // rubbing strake
+    y.both(rubber, 5150, 1700, -14800, 5215, 1800, 8800);
+    // saloon and cabins; the deck above it runs on aft as a roof for the divers
+    y.house(4150, -5600, 7900, MAIN_DECK, UPPER_DECK - 160, 2950, 4050, 1000, 7);
+    y.box(white, -4900, UPPER_DECK - 170, -12200, 4900, UPPER_DECK - 20, 7300);
+    y.box(teak, -4820, UPPER_DECK - 20, -12120, 4820, UPPER_DECK, 7220);
+    y.both(blue, 4900, UPPER_DECK - 130, -12200, 4912, UPPER_DECK - 60, 7300);
+    for (int k = 0; k < 4; k += 1) {
+        y.both(white, 4600, MAIN_DECK, -12000 + k * 2050, 4720, UPPER_DECK - 170, -11880 + k * 2050);
+    }
+    // wheelhouse, sun deck with an awning, mast
+    y.house(2700, 900, 5400, UPPER_DECK, 6900, 5500, 6600, 900, 3);
+    y.box(white, -3000, 6900, 500, 3000, 7030, 5200);
+    y.box(cream, -4300, 7000, -9200, 4300, 7060, 600);
+    for (int k = 0; k < 4; k += 1) {
+        y.both(steel, 4180, UPPER_DECK, -9100 + k * 3050, 4240, 7000, -9040 + k * 3050);
+    }
+    for (int k = 0; k < 5; k += 1) {
+        y.both(cream, 1500, UPPER_DECK + 250, -8600 + k * 1500, 2150, UPPER_DECK + 420, -7300 + k * 1500);     // places to lie in the sun
+        y.both(white, 1520, UPPER_DECK, -8500 + k * 1500, 2130, UPPER_DECK + 250, -7400 + k * 1500);
+    }
+    y.pole(white, 0, 7030, 2200, 0, 11200, 1700, 60);
+    y.pole(white, -1500, 9300, 1930, 1500, 9300, 1930, 30);
+    y.box(white, -650, 8250, 2050, 650, 8370, 2230);                       // radar
+    y.pole(white, 900, 7030, 3000, 900, 9900, 2800, 14);
+    y.pole(white, -900, 7030, 3000, -900, 9900, 2800, 14);
+    made_turned(f, white, y.p(1700, 7030, 3600), up, water_figures("0 2600 4600 6000 6400"), water_figures("2600 3000 2500 1200 0"), 18);
+    // rails
+    for (int e = -1; e <= 1; e += 2) {
+        y.rail(e * 5080, -4800, e * 5080, 9000, MAIN_DECK);
+        y.rail(e * 5080, 9000, e * 3950, 13800, MAIN_DECK + 180);
+        y.rail(e * 4800, -12100, e * 4800, 7000, UPPER_DECK);
+    }
+    y.rail(-HULL_OUT, 11300, HULL_OUT, 11300, MAIN_DECK);
+    y.rail(-4800, -12100, 4800, -12100, UPPER_DECK);
+    y.rail(-4800, 7000, 4800, 7000, UPPER_DECK);
+    // the dive deck: a bench down each side with cylinders standing behind it, twelve a side
+    for (int e = -1; e <= 1; e += 2) {
+        y.box(white, e * 4550, MAIN_DECK, -11700, e * 3850, MAIN_DECK + 470, -6000);
+        y.box(teak, e * 4250, MAIN_DECK + 470, -11700, e * 3820, MAIN_DECK + 520, -6000);
+        y.box(steel, e * 4520, MAIN_DECK + 900, -11700, e * 4480, MAIN_DECK + 940, -6000);
+        for (int k = 0; k < 12; k += 1) {
+            int body = tank;
+            if (k % 4 == 2) {
+                body = yellow;
+            }
+            y.cylinder(e * 4390, MAIN_DECK + 470, -11450 + k * 475, body);
+        }
+        // suits hung to dry
+        for (int k = 0; k < 5; k += 1) {
+            int cloth = rubber;
+            if (k % 3 == 1) {
+                cloth = blue;
+            }
+            y.box(cloth, e * 4080, MAIN_DECK + 1050, -5500 - k * 130 + 0, e * 3640, MAIN_DECK + 2250, -5450 - k * 130);
+        }
+    }
+    // two flights down to the platform at the water, and ladders into it
+    y.box(deck, -5000, 330, -16200, 5000, 460, -13400);
+    y.box(rubber, -5030, 350, -16260, 5030, 440, -16200);
+    y.both(white, 4900, 460, -15000, 4950, 700, -13400);
+    y.stairs(700, 2150, 460, -13500, MAIN_DECK, -12200, 6);
+    y.stairs(-2150, -700, 460, -13500, MAIN_DECK, -12200, 6);
+    y.box(white, -2420, 460, -12180, 2420, 1900, -12100);
+    y.box(dark, -1500, MAIN_DECK + 60, -5630, -520, 4150, -5560);                // the way in to the saloon
+    y.box(dark, 300, 2950, -5630, 2900, 4050, -5560);
+    for (int e = -1; e <= 1; e += 2) {
+        for (int s = 0; s < 2; s += 1) {
+            int x = e * 2400 + s * 520;
+            y.pole(steel, x, 1350, -16150, x, -1300, -16750, 24);
+            y.pole(steel, x, 1350, -16150, x, 460, -15500, 24);
+        }
+        for (int k = 0; k < 5; k += 1) {
+            y.pole(steel, e * 2400, -1200 + k * 300, -16725 + k * 67, e * 2400 + 520, -1200 + k * 300, -16725 + k * 67, 20);
+        }
+    }
+    y.rail(-2300, -16000, 2300, -16000, 460);
+    // life rings, and rafts in their canisters
+    for (int e = -1; e <= 1; e += 2) {
+        for (int k = 0; k < 2; k += 1) {
+            List<P3> ring_ = new List<P3>();
+            List<int> thick = new List<int>();
+            for (int i = 0; i <= 24; i += 1) {
+                int t = (i * 65536 / 24) & 65535;
+                ring_.push(y.p(e * 5150, MAIN_DECK + 620 + (turn_sine_(t) >> 10) * 300 / 1024, -3600 + k * 7600 + (turn_cosine_(t) >> 10) * 300 / 1024));
+                thick.push(60 * PER_MM);
+            }
+            coral_rod(f, red, ring_, thick, 10, 0, 0, 0, 0, 0, 0);
+            made_turned(f, white, y.p(e * 4300, UPPER_DECK + 420, 1400 + k * 2000), y.at_.z, water_figures("0 300 1200 12800 13700 14000"), water_figures("0 2200 3100 3100 2200 0"), 18);
+        }
+    }
+    // the flag for divers down: white by the hoist, blue in the fly, with a notch cut in it
+    y.pole(white, 1500, 9300, 1930, 1500, 11000, 1930, 14);
+    boat_flag_(y, 1500, 9500, 1930);
+    size_up(f);
+    return f;
+}
+int made_of_(Carved f, int rgb, int rough) {
+    int p = f.part(OF_PLAIN, rgb, 5);
+    f.parts[p].extra = rough;
+    return p;
+}
+void boat_flag_(Yard y, int x, int up, int z) {
+    int n = 16;
+    int first = y.f.pos.len() / 3;
+    for (int i = 0; i <= n; i += 1) {
+        for (int j = 0; j <= 8; j += 1) {
+            int out = i * 1900 / n;
+            int notch = 0;
+            if (i > 11) {
+                notch = (i - 11) * (4 - m_abs(j - 4)) * 1500 / 80;
+            }
+            int wave_ = (turn_sine_((i * 6200 + j * 900) & 65535) >> 10) * i * 9 / 1024;
+            int sag = i * i * 2;
+            int slope = (turn_cosine_((i * 6200 + j * 900) & 65535) >> 10) * 30;
+            int _c = coral_corner(y.f, y.p(x + wave_, up + j * 170 - sag, z - out + notch), one_long(p3((y.at_.x.x >> 10) * 1000 + (y.at_.z.x >> 10) * slope / 100, 0, (y.at_.x.z >> 10) * 1000 + (y.at_.z.z >> 10) * slope / 100)), 0, 0, 0);
+        }
+    }
+    for (int i = 0; i < n; i += 1) {
+        for (int j = 0; j < 8; j += 1) {
+            int a = first + i * 9 + j;
+            int part = y.white;
+            if (i >= 6) {
+                part = y.blue;
+            }
+            y.f.face_(part, a, a + 1, a + 9, false);
+            y.f.face_(part, a + 1, a + 10, a + 9, false);
+        }
+    }
+}

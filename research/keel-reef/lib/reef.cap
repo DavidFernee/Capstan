@@ -55,6 +55,10 @@ export int reef_ground_mm(int x, int z) {
     y += (1024 - s) * (turn_sine_((bent * 58) & 65535) >> 10) / 1024 * 11 / 1024;
     return y;
 }
+// Whether a place, 1/32 mm, is on the piece of ground that is made.
+export bool on_the_map(int x, int z) {
+    return x > REEF_X0 * PER_MM && x < REEF_X1 * PER_MM && z > REEF_Z0 * PER_MM && z < REEF_Z1 * PER_MM;
+}
 // The agreed call: how deep the water is at rest there, 1/32 mm.
 export int reef_depth(int x, int z) {
     return REEF_TOP - reef_ground_mm(x / PER_MM, z / PER_MM) * PER_MM;
@@ -457,7 +461,7 @@ export struct ReefWorld {
         int rough_ = 0;                                       // how much its skin is broken up, and how finely
         int cell = 90;
         if (self.lot < 0) {
-            ground_of_reef_(k, g0, px, py, pz, foot);
+            ground_of_reef(k, g0, px, py, pz, foot);
             rough_ = 7000 - g0 * 2;
             cell = 60;
             if (g0 > 300) {
@@ -524,7 +528,7 @@ export struct ReefWorld {
 int ground_spots_(int x, int y, int z, int cell, int own) {
     return soft3(x + own * 1000003, y, z + own * 700001, cell) - 512;
 }
-void ground_of_reef_(Look_ k, int reef, int px, int py, int pz, int foot) {
+export void ground_of_reef(Look_ k, int reef, int px, int py, int pz, int foot) {
     int x = px / PER_MM;
     int y = py / PER_MM;
     int z = pz / PER_MM;

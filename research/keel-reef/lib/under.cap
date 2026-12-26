@@ -113,6 +113,14 @@ export struct Under {
     void find(int ox, int oy, int oz, int dx, int dy, int dz) {
         self.what = 0;
         int best = 60000 * PER_MM;
+        if (dy < -8) {
+            // beyond the edge of the reef that was made, level sand
+            int t = (oy - 1300 * PER_MM) * WHOLE / -dy;
+            if (t < best && !on_the_map(ox + ((dx * t) >> 20), oz + ((dz * t) >> 20))) {
+                best = m_max(t, 0);
+                self.what = 5;
+            }
+        }
         if (dy > 8) {
             int t = (REEF_TOP - oy) * WHOLE / dy;
             if (t < best) {
@@ -137,7 +145,15 @@ export struct Under {
     }
     // Reads the looks and the slope of what was found.
     void read_(int px, int py, int pz, int vx, int vy, int vz, int foot, bool near) {
-        if (self.what == 2) {
+        if (self.what == 5) {
+            ground_of_reef(self.c.k, 0, px, py, pz, foot);
+            self.nx = 0;
+            self.ny = 16384;
+            self.nz = 0;
+            self.gx = 0;
+            self.gy = 16384;
+            self.gz = 0;
+        } else if (self.what == 2) {
             ReefWorld w = self.reef;
             w.surface(self.c.paints, self.c.k, px, py, pz, vx, vy, vz, foot);
             self.nx = w.nx;
@@ -597,6 +613,72 @@ export struct Under {
         c.m_g += SUNLIT * self.l_g / 1000 * c.k.g / 4096 * self.water.g / 65536 * back / 1024;
         c.m_b += SUNLIT * self.l_b / 1000 * c.k.b / 4096 * self.water.b / 65536 * back / 1024;
     }
+    // From above the water: things in the sun and the open air, and where the line meets the sea, part mirrored and part bent down into it.
+    void look_down(int ox, int oy, int oz, int dx, int dy, int dz, int spread) {
+        Camera_ c = self.c;
+        int meet = 1 << 30;
+        if (dy < -200) {
+            meet = (oy - REEF_TOP) * WHOLE / -dy;
+        }
+        bool solid = c.seek(ox, oy, oz, dx, dy, dz, 1 << 25, false);
+        if (meet > (1 << 25) || (solid && c.at_ < meet)) {
+            c.sun = self.sun_out;
+            c.follow(ox, oy, oz, dx, dy, dz, spread);
+            return;
+        }
+        int px = ox + ((dx * meet) >> 20);
+        int pz = oz + ((dz * meet) >> 20);
+        // Far off, one dot takes in many ripples: those too small to be seen there are drawn by lot, one slope for each line of sight.
+        int foot = ((meet >> 6) * spread) >> 14;
+        int vx = dx >> 6;
+        int vy = dy >> 6;
+        int vz = dz >> 6;
+        int stretch = foot * 16384 / m_max(-vy, 500);
+        self.sea.ripple(px + (c.chance() - 32768) * stretch / 65536, pz + (c.two - 32768) * stretch / 65536, self.ms, 0);
+        P3 m = one_long(p3((self.sea.nx) * 64, self.sea.ny * 64, self.sea.nz * 64));
+        int nx = m.x >> 6;
+        int ny = m.y >> 6;
+        int nz = m.z >> 6;
+        int face_ = m_max(-((vx * nx + vy * ny + vz * nz) >> 14), 300);
+        int g = 16384 - face_;
+        int q = (g * g) >> 14;
+        q = (q * q) >> 14;
+        q = (q * g) >> 14;
+        int back = 20 + q * 1004 / 16384;
+        int r0 = 0;
+        int r1 = 0;
+        int r2 = 0;
+        if (back > 6) {
+            P3 u = one_long(p3((vx + ((2 * face_ * nx) >> 14)) * 64, m_max(vy + ((2 * face_ * ny) >> 14), 300) * 64, (vz + ((2 * face_ * nz) >> 14)) * 64));
+            c.sun = self.sun_out;
+            c.follow(px, REEF_TOP + 60, pz, u.x, u.y, u.z, spread);
+            r0 = m_min(c.o_r + c.m_r, 6000);
+            r1 = m_min(c.o_g + c.m_g, 6000);
+            r2 = m_min(c.o_b + c.m_b, 6000);
+            int at_ = dot_(u, self.sun_out) >> 6;
+            if (at_ > 16340) {
+                r0 += 60000;                             // the sun itself, broken up on the ripples
+                r1 += 57000;
+                r2 += 52000;
+            }
+        }
+        bool _in = self.bends_(vx, vy, vz, nx, ny, nz, 752);
+        P3 t = one_long(p3(self.turned_x * 64, self.turned_y * 64, self.turned_z * 64));
+        c.sun = self.sun_in;
+        self.look(px, REEF_TOP - 60, pz, t.x, m_min(t.y, -2000), t.z, spread);
+        int keep = 1024 - back;
+        c.o_r = c.o_r * keep / 1024;
+        c.o_g = c.o_g * keep / 1024;
+        c.o_b = c.o_b * keep / 1024;
+        c.m_r = c.m_r * keep / 1024 + r0 * back / 1024;
+        c.m_g = c.m_g * keep / 1024 + r1 * back / 1024;
+        c.m_b = c.m_b * keep / 1024 + r2 * back / 1024;
+        c.far0 = meet;
+        c.n0 = nx;
+        c.n1 = ny;
+        c.n2 = nz;
+        c.gloss0 = 60;
+    }
     // Rows `from` up to `to` of a picture so many dots wide and tall, so that several processors may each take a band.
     Pixmap take(int wide, int tall, int samples, int from, int to) {
         self.bunched_();
@@ -633,7 +715,11 @@ export struct Under {
                     int hv = (v * half) >> 16;
                     c.time = 0;
                     P3 d = one_long(p3(f.x + ((rt.x * hu + up.x * hv) >> 20), f.y + ((rt.y * hu + up.y * hv) >> 20), f.z + ((rt.z * hu + up.z * hv) >> 20)));
-                    self.look(c.from.x, c.from.y, c.from.z, d.x, d.y, d.z, spread);
+                    if (c.from.y > REEF_TOP) {
+                        self.look_down(c.from.x, c.from.y, c.from.z, d.x, d.y, d.z, spread);
+                    } else {
+                        self.look(c.from.x, c.from.y, c.from.z, d.x, d.y, d.z, spread);
+                    }
                     int dr = m_min(c.o_r, 30000);
                     int dg = m_min(c.o_g, 30000);
                     int db = m_min(c.o_b, 30000);
