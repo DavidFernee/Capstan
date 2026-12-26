@@ -9,7 +9,7 @@
 // Pieces start at the goal end where x is greatest and go round towards greatest z, the main cameras' side, at 180. Stands should begin and end at multiples of BAY.
 // The same numbers draw the stadium, seat it, place its cameras and find its faults, so that they cannot disagree.
 export const int HUNG=0;export const int TRUSSED=1;export const int SHELL=2;export const int HALO=3;export const int SLUNG=4;   // roofs: by cables from masts; under trusses; one curved shell; a sheet on a lattice, which may wave or have a square opening; slung from a great arch
-const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;const int PAVILION=17;const int DECKS=18;const int GATEHOUSE=19;const int FOLDS_=20;const int FINNED=21;const int CAST=22;const int ARCADE=23;const int SCOREBOARD=24;const int FIGS=25;
+const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;const int PAVILION=17;const int DECKS=18;const int GATEHOUSE=19;const int FOLDS_=20;const int FINNED=21;const int CAST=22;const int ARCADE=23;const int SCOREBOARD=24;const int FIGS=25;const int RAMPS=26;const int RAMPS_FAR=12500;
 export struct Part { int kind;int from;int to;int in_;int back;int y0;int y1;int size;int rgb;int waves;int rim;int open_x;int open_z; }
 export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;int north;int east;int faces;List<P3> hooks;int play;Turf? winter;bool women;bool white_ball;
     // Changes what is played there, before it is raised: see lib/cricket. Only an oval takes cricket; false if it cannot.
@@ -34,6 +34,10 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
     void opening(int long_,int wide){Part p=self.parts[self.parts.len()-1];p.open_x=long_;p.open_z=wide;}
     // For a SHELL: its ends reach nearly as far forward as its middle, by so many 1/16384 more than a quarter.
     void blunted(int n){self.parts[self.parts.len()-1].waves=n;}
+    // A SHELL that goes on past its back, over and down to the ground, out_ mm further off; its foot rises to up in the middle. See lib/shells.
+    void wrapped(int out_,int up){Part p=self.parts[self.parts.len()-1];p.open_x=out_;p.open_z=up;}
+    // A tower of ramps, round and round, its middle out_ from the fence, with bridges to the stand at a piece, so far out.
+    void ramps(int piece,int out_,int high,int door,int door_out){self.part(RAMPS,piece,piece,out_,door_out,0,high,door,0);}
     // An old members' pavilion: how far back it stands, how deep and how high to the eaves; its roof's colour.
     void pavilion_(int from,int to,int out_,int deep,int high,int roof_){self.part(PAVILION,from,to,out_,out_+deep,0,high,0,roof_);}
     void rooms(int from,int to,int out_,int y0,int y1){self.part(ROOMS,from,to,out_,out_,y0,y1,0,0);}
@@ -68,17 +72,22 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
         // From the back row to the far side of play, under every roof's edge and over every tier's front.
         for(int q=0;q<self.b.tiers.len();q+=1){Tier t=self.b.tiers[q];int o=t.back+(t.rows-1)*t.run;int eye_=t.level[t.rows-1]+EYE_UP;int i=piece_of(t.from)+BAY;for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind<=SLUNG&&round_from(i,p.from,p.to)&&p.in_<o&&p.y0<eye_){l.push($"tier {q}: the roof's edge comes below the eyes of the back row");}}
             for(int p=0;p<self.b.tiers.len();p+=1){Tier u=self.b.tiers[p];if(u.back<o&&u.back>t.back&&self.meet_(t,u)&&u.up-900<eye_){l.push($"tier {q}: the back row looks into the front of tier {p}");}}}
+        // A tower of ramps in the way of an arch, or of a stand's end wall.
+        for(int k=0;k<self.parts.len();k+=1){Part r=self.parts[k];if(r.kind!=RAMPS){continue;}P3 c=self.b.at_(r.from,r.in_,0);for(int j=0;j<self.parts.len();j+=1){Part p=self.parts[j];
+                if(p.kind==SLUNG){P3 m=self.b.at_(p.from+stretch_(p.from,p.to)/2,p.in_,0);P3 t=p_unit(p_sub(self.b.at_(p.to,0,0),self.b.at_(p.from,0,0)));int off=m_abs((c.x-m.x)*t.z-(c.z-m.z)*t.x)/16384;if(off<RAMPS_FAR+3300){l.push($"a tower of ramps is only {off} mm from the line of an arch");}}
+                if(p.kind==OUTER){int near=1<<40;for(int i=0;i<=stretch_(p.from,p.to);i+=2){P3 a=self.b.at_(p.from+i,p.in_,0);P3 e=p_sub(self.b.at_(p.from+i,p.back,0),a);for(int q=0;q<=8;q+=1){near=m_min(near,m_len(p_sub(p_add(a,e.x*q/8,0,e.z*q/8),c)));}}if(near<RAMPS_FAR+200){l.push($"a tower of ramps is {near} mm from the inside of a stand");}}}}
         return l;}
     bool meet_(Tier a,Tier c){for(int i=0;i<WAY;i+=BAY){if(self.b.has(a,i)&&self.b.has(c,i)){return true;}}return false;}
     // How many of its seats have roof over them, in a thousand: call after fill().
     int covered(){int all_=0;int dry=0;for(int q=0;q<self.b.tiers.len();q+=1){Tier t=self.b.tiers[q];for(int i=0;i<WAY;i+=BAY/2){if(!self.b.has(t,i)){continue;}for(int r=0;r<t.rows;r+=1){int o=t.back+r*t.run;P3 w=p_sub(self.b.at_(i+1,o,0),self.b.at_(i,o,0));int n=m_len(w);all_+=n;bool under=false;for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind<=SLUNG&&round_from(i,p.from,p.to)&&o>=p.in_&&o<p.back){under=true;}}if(under){dry+=n;}}}}return dry*1000/m_max(all_,1);}
     List<Soup> raise(){Soup s=soup();Soup o=soup();Bowl b=self.b;b.build(s,self.concrete,self.front);b.fence(s,self.fence,self.rail);
         for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];
-            if(p.kind==HUNG){hung_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,15,p.size);}else if(p.kind==TRUSSED){trussed_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,12,p.size);}else if(p.kind==SHELL){shell_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,p.size,p.rgb,4000+p.waves);}
+            if(p.kind==HUNG){hung_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,15,p.size);}else if(p.kind==TRUSSED){trussed_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,12,p.size);}else if(p.kind==SHELL&&p.open_x>0){wrapped_shell(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,p.size,p.rgb,4000+p.waves,p.open_x,p.open_z);}else if(p.kind==SHELL){shell_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,p.size,p.rgb,4000+p.waves);}
             else if(p.kind==HALO){halo_roof(b,o,new Sheet_{from:p.from,long_:stretch_(p.from,p.to),in_:p.in_,back:p.back,y_in:p.y0,y_back:p.y1,rise:p.size,waves:p.waves,open_x:p.open_x,open_z:p.open_z},p.rgb,p.rim);}else if(p.kind==SLUNG){slung_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,p.rgb);}else if(p.kind==PAVILION){pavilion(b,o,p.from,p.to,p.in_,p.back-p.in_,p.y1,p.rgb,0xC9A27A);}
             else if(p.kind==ROOMS){suites(b,o,p.from,p.to,p.in_,p.y0,p.y1);}else if(p.kind==OUTER){facade(b,o,p.from,p.to,p.back,p.in_,p.y1,p.rgb);}else if(p.kind==DECKS){open_decks(b,o,p.from,p.to,p.back,p.in_,p.y1,p.rgb);}else if(p.kind==GATEHOUSE){gatehouse(b,o,p.from,p.to,p.in_,p.back,p.y1,p.rgb);}else if(p.kind==BANK){mound(b,o,p.from,p.to,p.in_,p.back,p.y1,p.rgb);}
             else if(p.kind==FOLDS_){folded_front(b,o,p.from,p.to,p.back,p.in_,p.y0,p.y1,p.rgb,p.size);}else if(p.kind==FINNED){finned_front(b,o,p.from,p.to,p.back,p.in_,p.y0,p.y1,p.rgb);}else if(p.kind==CAST){cast_base(b,o,p.from,p.to,p.back,p.in_,p.y0,p.y1,p.rgb);}
             else if(p.kind==ARCADE){arcade(b,o,p.from,p.to,p.back,p.in_,p.y1,p.rgb);}else if(p.kind==SCOREBOARD){P3 n=b.out(b.turn_(p.from));scoreboard(o,b.at_(p.from,p.in_,p.y0),p3(-n.x,0,-n.z));}else if(p.kind==FIGS){for(int j=0;j<p.size;j+=1){int i=p.from+stretch_(p.from,p.to)*(j*2+1)/(p.size*2);fig_tree(o,b.at_(i,p.in_+dice(j,91)*4000/1023,0),p.y1*(85+dice(j,92)*25/1023)/100,j*17+5);}}
+            else if(p.kind==RAMPS){ramp_tower(o,b.at_(p.from,p.in_,0),RAMPS_FAR,6500,p.y1,b.at_(p.size,p.back,0));}
             else if(p.kind==WALL){int long_=stretch_(p.from,p.to);for(int j=0;j<long_;j+=1){b.strip(o,CONCRETE,p.rgb,p.from+j,p.in_,p.y0,p.in_,p.y1);}}
             else if(p.kind==BAND&&self.say.len()>0){ribbon(b,o,p.from,p.to,p.in_,p.y0,p.y1,self.say,self.ink,self.band,p.size);}
             else if(p.kind==SCREENS){P3 n=b.out(b.turn_(p.from));screen(o,b.at_(p.from,p.in_,p.y0),p3(-n.x,0,-n.z),p.size,p.y1);}
