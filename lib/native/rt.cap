@@ -4166,6 +4166,21 @@ int rt_actor_stream_due(RtWorld w, RtNetStream n, int now, int most) {
 // What poll() is to wait for: a descriptor and events in a word, as the kernel lays them out.
 void rt_actor_poll_add(RtVec polls, int fd, int events) { rt_actor_vec_push(polls, (fd & 0xFFFFFFFF) | wrapping_shl(events, 32)); }
 
+// The operations of the stream have no place in `polls` any more. With `answered`, those that poll() says
+// are ready are.
+void rt_actor_stream_polled(RtVec polls, RtNetStream n, bool answered) {
+    RtNetJob? next = n.first;
+    while (true) {
+        if (let j = next) {
+            if (answered && j.polled != 0 && (rt_actor_vec_get(polls, j.polled - 1) >>> 48) != 0) { j.ready = true; }
+            j.polled = 0;
+            next = j.next;
+        } else {
+            return;
+        }
+    }
+}
+
 // Waits up to `left` milliseconds for standard input, if `line`, for the first operation of each kind on each stream, and
 // until another worker has something for this one (rt_actor_poll_again). How many are ready. Other workers go on
 // meanwhile: what is started or stopped then is not looked at here.
@@ -4178,6 +4193,7 @@ int rt_actor_poll(RtWorld w, bool line, int left) {
     int at = w.streams;
     while (at != 0) {
         RtNetStream n = rt_actor_as_stream(at);
+        rt_actor_stream_polled(polls, n, false);         // what a poll() that found nothing left, and for the streams passed over
         if (!rt_actor_heap_elsewhere(n.of.heap)) {
             rt_actor_heap_use(n.of.heap);
             rt_actor_stream_polls(polls, n, rt_actor_stream_host(n).fd);
@@ -4199,17 +4215,7 @@ int rt_actor_poll(RtWorld w, bool line, int left) {
     at = w.streams;
     while (at != 0) {
         RtNetStream n = rt_actor_as_stream(at);
-        RtNetJob? next = n.first;
-        bool more = true;
-        while (more) {
-            if (let j = next) {
-                if (j.polled != 0 && (rt_actor_vec_get(polls, j.polled - 1) >>> 48) != 0) { j.ready = true; }
-                j.polled = 0;
-                next = j.next;
-            } else {
-                more = false;
-            }
-        }
+        rt_actor_stream_polled(polls, n, true);
         at = 0;
         if (let m = n.next) { at = m.at; }
     }
@@ -4222,7 +4228,6 @@ void rt_actor_stream_polls(RtVec polls, RtNetStream n, int fd) {
     while (true) {
         if (let j = next) {
             next = j.next;
-            j.polled = 0;
             int events = 4;                 // POLLOUT
             if (j.kind == RT_ACT_N_RECEIVE) { events = 1; }
             if (j.kind == RT_ACT_N_CONNECT && asked != 0) { return; }
@@ -5180,7 +5185,7 @@ void rt_actor_check_answered(RtWorld w) {
     RtActor? at = w.actors;
     while (true) {
         if (let a = at) {
-            for (int i = 0; a.waiting > 0 && i < rt_table(a.type + RT_ACT_T_REPLIES); i += 1) {
+            for (int i = 0; a.waiting > 0 && a.status != RT_ACT_STOPPED && i < rt_table(a.type + RT_ACT_T_REPLIES); i += 1) {
                 RtReply r = rt_actor_slot(a, i);
                 if (!r.used) { continue; }
                 rt_panic("the program has nothing left to do, but " + rt_actor_shown(a.name) + " still waits for an answer at "

@@ -17453,6 +17453,7 @@ struct LbState {
     int cur;                    // label bits of the labelled branches enclosing the statement walked
     Map<int> shared;            // objects reachable from a constant: state that outlives a request
     bool changed;
+    List<Node> replies;     // the functions that make a Reply, one for each behaviour that takes an answer
 }
 
 LbVal lb_none() { return new LbVal{bits: 0, objs: new Map<int>()}; }
@@ -17559,7 +17560,42 @@ LbVal lb_fresh(LbState s, Node e, int b) {
 bool lb_source(string f) {
     return f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
         || f == "display_receive" || f == "display_read_fd"
-        || f == "dir_read" || f == "dir_list" || f == "tcp_receive" || f == "udp_receive" || f == "env_get";
+        || f == "dir_read" || f == "dir_list" || f == "tcp_receive" || f == "udp_receive" || f == "net_bytes" || f == "env_get";
+}
+
+// What function f, called with the label p, does: the branches its callers took reach what it stores.
+void lb_runs(LbState s, string f, int p) {
+    int theirs = 0;
+    if (let q = s.pcin.get(f)) { theirs = q; }
+    if ((theirs | p) == theirs) { return; }
+    s.pcin.set(f, theirs | p);
+    s.changed = true;
+}
+
+// What an actor may learn without being sent it. The behaviour that a call names with reply_to() runs
+// because of the call, and what the runtime answers it with comes from outside if what it asks for does:
+// all of it, down to whether there was any. The one a Reply belongs to runs because of the refusal, and
+// any requester may be answered, or refused as a sender, because an actor stopped.
+void lb_told(LbState s, Node g, Node e) {
+    int p = lb_pc_of(s, s.fname, true);
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        Node to = e.kids[i];
+        if (to.k != N_CALL || !starts_with(to.s, "$reply$")) { continue; }
+        if (let b = s.c.fns.get(to.s.slice(7, to.s.len()))) {
+            lb_runs(s, b.s, p);
+            if (is_start(g.s) && lb_source(g.s.slice(START.len(), g.s.len()))) { lb_add(s, lb_var(b.kids[1]), LB_OTHER, new Map<int>(), e); }
+        }
+    }
+    if (starts_with(g.s, "Reply$")) { lb_answered(s, ty_of(g.kids[0]).name, p); }
+}
+
+// Every behaviour that a Reply of this type ("": of any) may belong to runs under the label p.
+void lb_answered(LbState s, string reply, int p) {
+    if (p == 0) { return; }
+    for (int i = 0; i < s.replies.len(); i += 1) {
+        Node q = s.replies[i];
+        if (reply == "" || ty_of(q).name == reply) { lb_runs(s, q.s.slice(7, q.s.len()), p); }
+    }
 }
 
 // Types whose values are references to objects (structs, collections, enums, and optionals of them);
@@ -17584,13 +17620,10 @@ LbVal lb_call(LbState s, Node fnode, List<LbVal> args, Node at) {
     // a callee runs under its caller's branches: that labels what it stores (its return value goes
     // back to the caller, which labels what it does with it)
     int mypc = lb_pc_of(s, s.fname, true);
-    if (mypc != 0) {
-        int theirs = 0;
-        if (let q = s.pcin.get(fnode.s)) { theirs = q; }
-        if ((theirs | mypc) != theirs) {
-            s.pcin.set(fnode.s, theirs | mypc);
-            s.changed = true;
-        }
+    if (mypc != 0) { lb_runs(s, fnode.s, mypc); }
+    if (is_runtime(fnode)) {
+        lb_told(s, fnode, at);
+        if (starts_with(ty_of(fnode).name, "$sent$")) { lb_add(s, "r:" + fnode.s, lb_get(s, "stop").bits, new Map<int>(), at); }
     }
     return lb_get(s, "r:" + fnode.s);
 }
@@ -17755,6 +17788,11 @@ LbVal lb_expr_inner(LbState s, Node e) {
             b = b | lb_field(s, args[i], ".[]").bits;
         }
         if (lb_source(e.s)) { b = b | LB_OTHER; }
+        if (e.s == "stop") {
+            int p = lb_pc_of(s, s.fname, true);
+            lb_add(s, "stop", p, new Map<int>(), e);
+            lb_answered(s, "", p);
+        }
         if (lb_collection(ty_of(e))) { return lb_fresh(s, e, b); }
         LbVal r = lb_none();
         r.bits = b;
@@ -18056,7 +18094,7 @@ int lb_forbidden(int bits) {
 void check_labels(Checker c, List<Node> decls) {
     if (!lb_wanted(c, decls)) { return; }
     LbState s = new LbState{c: c, bits: new Map<int>(), pts: new Map<Map<int>>(), otype: new Map<string>(),
-        site: new Map<Node>(), pc: new Map<int>(), pcin: new Map<int>(), fname: "", cur: 0, shared: new Map<int>(), changed: true};
+        site: new Map<Node>(), pc: new Map<int>(), pcin: new Map<int>(), fname: "", cur: 0, shared: new Map<int>(), replies: new List<Node>(), changed: true};
     // An actor's one value is made by the runtime, not by the program. Its fields outlive every
     // message, and with it every request.
     for (int a = 0; a < decls.len(); a += 1) {
@@ -18068,6 +18106,9 @@ void check_labels(Checker c, List<Node> decls) {
         Map<int> me = new Map<int>();
         me.set(ao, 1);
         lb_add(s, lb_var(decls[a].kids[0]), 0, me, decls[a]);
+    }
+    for (int q = 0; q < decls.len(); q += 1) {
+        if (decls[q].k == N_FN && starts_with(decls[q].s, "$reply$")) { s.replies.push(decls[q]); }
     }
     int rounds = 0;
     while (s.changed && rounds < LB_MAX_ROUNDS) {

@@ -1,0 +1,25 @@
+// expect: this puts data from outside the program into it
+public struct Page { int files; }
+actor struct Main {
+    Directory? d;
+    Page page;
+    new () {
+        self.d = host_start_directory("read,list");
+        self.page = new Page{files: 0};
+        if (let d = self.d) {
+            if (start_dir_list(d, 100, reply_to(names)) != StartOutcome.Started) { set_exit_status(2); }
+        }
+    }
+    behaviour names(Answer<FileNames> a) {
+        match (a) {
+            case Value(r) {
+                match (r) {
+                    case Names(names) { self.page.files = names.len(); }
+                    case Failed(_e) {}
+                }
+            }
+            case Refused(_why) {}
+        }
+        set_exit_status(self.page.files);
+    }
+}

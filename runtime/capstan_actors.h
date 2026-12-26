@@ -2593,7 +2593,7 @@ static uint64_t cap_sched_number(const char *name) {
 /* 8.4: at the end no request may be left without an answer. */
 static void cap_check_answered(void) {
     for (CapActor *a = cap_actors; a; a = a->next) {
-        for (int64_t i = 0; a->waiting && i < a->type->replies; i++) {
+        for (int64_t i = 0; a->waiting && a->status != CAP_ACTOR_STOPPED && i < a->type->replies; i++) {
             const CapReply *r = &a->slots[i];
             if (!r->used) continue;
             char what[512];

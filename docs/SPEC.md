@@ -1570,7 +1570,9 @@ claimed to provide that property.
     flows (a branch on labelled data labels what it encloses, and the whole function if the branch
     can leave early; a function called under such a branch labels its heap writes), runs only for
     programs with a public type or route, and refuses to compile if it does not reach a fixpoint
-    within 200 rounds.
+    within 200 rounds. Between actors it follows messages, answers and refusals, the answers of
+    `start_` functions that bring something in, and what an actor can learn from whether it was asked,
+    started, refused or stopped.
 
   Protected handlers already hold a grant, and code reached only from `main` or a test is not
   affected (assumption A1: the operating system authenticates the user who runs `main`).
