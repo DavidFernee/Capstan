@@ -36,6 +36,8 @@ measures how one dancer moves.
     within WHO COARSE FROM TO FLOOR                          how far each joint goes, beside what the shared limits allow
     motion WHO COARSE FROM TO FLOOR                          where every joint is, for motion.py
     lesson VIEW FROM STEP COUNT SAMPLES WIDE COARSE          the teacher; 10 more on VIEW for the class on the floor
+    led FROM STEP COUNT SAMPLES WIDE COARSE                  the teacher in front of the class on the floor, without the piano
+    heads WHO NUMBER                                         the face a number gives somebody, down to the neck, to choose by
     film FROM TO SAMPLES WIDE COARSE                         sixteen seconds of it, 25 pictures a second
 
 They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two to four minutes to make the first time and is then kept in `kept-N.txt` and
@@ -66,4 +68,6 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
 - The teacher has no voice, and the corners of her mouth look stern.
+- A leotard's straps and a shirt's neckline are kinked at the collarbone while the arms hang down: the skin creases there and the cloth goes with it. Evening the cloth out over the skin, holding it to
+  the chest, and evening its creases alone were each tried and looked no better.
 - The knee of a leg held high is a little too square under tights.
