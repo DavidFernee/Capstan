@@ -14,3 +14,5 @@
   set against scans of real cloth. Uniforms and the eight period gowns are cut to one of those people's
   own measure and hung on them (`programs/dressmaker.cap`), the gowns with fine creases and with net laid thread by
   thread, to be seen through.
+  Team shirts, vests, shorts, socks and a netball dress swing, crease and are blown about on people who run
+  (`onto/teamwear.cap`), with close shorts under all of them.
