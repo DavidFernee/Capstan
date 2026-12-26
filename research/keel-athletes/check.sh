@@ -22,6 +22,8 @@ make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/liftin
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
+make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
+make_ kept_recording $MOVING $RECORDED "$N/programs/kept_recording.cap"
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
 "$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
 "$N/build/gait_checks" || bad=1
@@ -57,7 +59,7 @@ make_ layered $DRESSED $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
 make_ glance $DRESSED "$N/programs/glance.cap"
-make_ faces $BODIES "$N/programs/faces.cap"
+make_ faces $BODIES "$N/lib/scalp.cap" "$N/programs/faces.cap"
 make_ crowd $BODIES "$N/programs/crowd.cap"
 make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"
