@@ -53,12 +53,15 @@ void smoothed_(Scene s){List<int> p=s.pos;List<int> m=s.nor;List<int> f=s.tri;fo
     for(int i=0;i+2<m.len();i+=3){P3 q=p_unit(p3(m[i],m[i+1],m[i+2]));m[i]=q.x;m[i+1]=q.y;m[i+2]=q.z;}box_of(s);}
 // ---- all of them ----
 const int UP_IN=42;const int DOWN_IN=70;           // hundredths of a second to get up, and to sit down again
-export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int whose;int since;int clock;int step;List<int> made;List<Sitter> cast;int alone;int sitting;int hats;int sunny;int up;
+export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int whose;int since;int clock;int step;List<int> made;List<Sitter> cast;int alone;int sitting;int hats;int sunny;int up;Lens? through;
     // Who comes: twenty-four, as crowd_from reads them. Until they have, every seat is empty.
     bool comes(List<Sitter> l){self.cast=l;self.forget();return l.len()==VARIETY*2;}
     void watches(P3 at_){self.ball=at_;}
     // Where they are looked at from, and with what lens: focal length in pixels. Each is given the detail that can be seen from there.
-    void seen_from(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);}
+    void seen_from(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);self.through=none;}
+    // The same by a lens: whoever is outside its picture, who only throws a shadow into it or shows in a pane, is given the least. A full ground of dressed people is otherwise more than a machine holds.
+    void seen_through(Lens c){self.seen_from(c.eye,c.focal);self.through=c;}
+    bool in_picture_(P3 p){if(let c=self.through){P3 d=p_sub(p3(p.x,p.y+700,p.z),c.eye);int along=(d.x*c.ahead.x+d.y*c.ahead.y+d.z*c.ahead.z)>>20;if(along<=0){return m_len(d)<3000;}int x=m_abs((d.x*c.right.x+d.y*c.right.y+d.z*c.right.z)>>20);int y=m_abs((d.x*c.up.x+d.y*c.up.y+d.z*c.up.z)>>20);return x-1500<along*c.w/(2*c.focal)&&y-1500<along*c.h/(2*c.focal);}return true;}
     // What stands over them, and the sun: more wear hats where it falls.
     void sunlit(Tree over,P3 sun){self.over=over;self.sun=sun;self.open=true;}
     // A goal, HOME's or AWAY's, so many hundredths of a second ago; below nought, or never called, and play is going on.
@@ -68,7 +71,7 @@ export struct Audience { P3 ball;P3 eye;int focal;Tree over;P3 sun;bool open;int
     // What the time is, in hundredths of a second from anywhere: for a film. Hands clap and arms pump by it.
     void at_time(int clock){self.clock=clock;}
     bool in_sun(P3 p){if(!self.open){return false;}return !self.over.blocked(p.x,p.y+1250,p.z,self.sun.x*64,self.sun.y*64,self.sun.z*64,900000);}
-    int detail_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<3){return 0;}if(d<8){return 1;}if(d<18){return 2;}if(d<42){return 3;}return 4;}
+    int detail_(P3 p){if(!self.in_picture_(p)){return DETAILS-1;}int d=m_len(p_sub(p,self.eye))/self.focal;if(d<3){return 0;}if(d<8){return 1;}if(d<18){return 2;}if(d<42){return 3;}return 4;}
     // Which way of turning the head brings the eyes nearest to the ball, for somebody whose seat faces a way.
     int gaze_(P3 p,int facing,int seed){int a=(turned_to(self.ball.x-p.x,self.ball.z-p.z)-facing)&4095;if(a>2047){a-=4096;}a=-a;if(dice(seed,51)<60&&self.since<0){a=(dice(seed,52)-512)*2;}return m_clamp((a+142+284*(GAZES/2))/284,0,GAZES-1);}
     // What somebody is doing. party: the seed of whoever came first of those they came with, who have all come to see the same side win.
@@ -95,7 +98,7 @@ export void in_hand_(Soup s,Sitter w,int how,int pose,int seed){if(how!=HOLDING_
 // Somebody and what goes with them, in millimetres, as one thing: half as many to look through.
 export Scene together_(Scene s,Soup more){List<Soup> l=new List<Soup>();l.push(more);if(let c=scene(l)){Scene o=no_scene_();int n=s.pos.len()/3;for(int i=0;i<s.pos.len();i+=1){o.pos.push(s.pos[i]);o.nor.push(s.nor[i]);}for(int i=0;i<n;i+=1){o.col.push(s.col[i]);o.tex.push(s.tex[i]);}for(int i=0;i<s.tri.len();i+=1){o.tri.push(s.tri[i]);}
         for(int i=0;i<c.pos.len();i+=1){o.pos.push(c.pos[i]*TO_A_MM);o.nor.push(c.nor[i]);}for(int i=0;i<c.col.len();i+=1){o.col.push(c.col[i]);o.tex.push(c.tex[i]);}for(int i=0;i<c.tri.len();i+=1){o.tri.push(c.tri[i]+n);}box_of(o);return o;}return s;}
-export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,whose:HOME,since:-1,clock:0,step:0,made:new List<int>(MANNERS*2*VARIETY*GAZES*DETAILS*2*MOMENTS,-1),cast:new List<Sitter>(),alone:-1,sitting:0,hats:0,sunny:0,up:0};}
+export Audience audience(){return new Audience{ball:p3(0,0,0),eye:p3(0,20000,0),focal:600,over:tree(no_scene_()),sun:p3(0,16384,0),open:false,whose:HOME,since:-1,clock:0,step:0,made:new List<int>(MANNERS*2*VARIETY*GAZES*DETAILS*2*MOMENTS,-1),cast:new List<Sitter>(),alone:-1,sitting:0,hats:0,sunny:0,up:0,through:none};}
 // The twenty-four who come, from the folder a program is started in, where programs/crowd.sh has put them; nobody if any of them is missing or damaged.
 export List<Sitter> crowd_from(Directory here){List<Sitter> l=new List<Sitter>();for(int i=0;i<VARIETY*2;i+=1){if(let file=validate_path($"crowd_{i}.kfn")){if(let t=dir_read(here,file,FAN_MOST)){if(let s=sitter(t)){l.push(s);continue;}}}return new List<Sitter>();}return l;}
 const int FAN_MOST=33554432;

@@ -1,6 +1,6 @@
 // Keel tour: roadside. Those who have come up the mountain to watch, their flags, and what they have painted on the road.
 //
-//   Roadside w=roadside(crowd_from(here));   w.look(eye,focal);   int people=w.lines(e,r,race,from,to);        everybody along so much of the road, mm up it
+//   Roadside w=roadside(crowd_from(here));   w.look_through(lens);   int people=w.lines(e,r,race,from,to);        everybody along so much of the road, mm up it
 //   painted(r,10700000,1500000,2026);                                       words on the tarmac
 //
 // They stand where there is ground to stand on, clear of the road's edge and so of the riders, who cannot leave it (lib/race). Most are at the bends. Whoever has riders coming near them cheers, holds a fist up or films; the rest wait and
@@ -14,9 +14,12 @@ const int PLOTS=1048576;const int PLOT_=590;const int NOBODY_=1<<40;const int AP
 bool room_among_(List<int> taken_by,P3 g){int x=(g.x+400000000)/PLOT_;int z=(g.z+400000000)/PLOT_;for(int j=-2;j<3;j+=1){for(int i=-2;i<3;i+=1){int o=(((z+j)&1023)*1024+((x+i)&1023))*2;int dx=taken_by[o]-g.x;int dz=taken_by[o+1]-g.z;if(m_abs(dx)<APART_&&m_abs(dz)<APART_&&dx*dx+dz*dz<APART_*APART_){return false;}}}
     int me=((z&1023)*1024+(x&1023))*2;taken_by[me]=g.x;taken_by[me+1]=g.z;return true;}
 bool lately_here_(List<int> l,int who){for(int i=0;i<l.len();i+=1){if(l[i]==who){return true;}}return false;}
-export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int clock;int people;int flags;
-    void look(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);}
-    int detail_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<2){return 0;}if(d<5){return 1;}if(d<12){return 2;}if(d<24){return 3;}return 4;}
+export struct Roadside { List<Sitter> cast;P3 eye;int focal;Lens? through;List<int> made;int clock;int people;int flags;
+    void look(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);self.through=none;}
+    // The same by a lens: whoever is outside its picture, and only throws a shadow into it, is given the least detail.
+    void look_through(Lens c){self.look(c.eye,c.focal);self.through=c;}
+    bool in_picture_(P3 p){if(let c=self.through){P3 d=p_sub(p3(p.x,p.y+900,p.z),c.eye);int along=(d.x*c.ahead.x+d.y*c.ahead.y+d.z*c.ahead.z)>>20;if(along<=0){return m_len(d)<3000;}int x=m_abs((d.x*c.right.x+d.y*c.right.y+d.z*c.right.z)>>20);int y=m_abs((d.x*c.up.x+d.y*c.up.y+d.z*c.up.z)>>20);return x-1500<along*c.w/(2*c.focal)&&y-1500<along*c.h/(2*c.focal);}return true;}
+    int detail_(P3 p){if(!self.in_picture_(p)){return DETAILS-1;}int d=m_len(p_sub(p,self.eye))/self.focal;if(d<2){return 0;}if(d<5){return 1;}if(d<12){return 2;}if(d<24){return 3;}return 4;}
     int kind_(Estate e,int who,int how,int step,int gaze,int detail){int o=(((who*MANNERS+how)*MOMENTS+step)*GAZES+gaze)*DETAILS+detail;if(self.made[o]>=0){return self.made[o];}Sitter b=self.cast[who];Scene s=likeness(b,how,step,gaze,detail);Soup more=soup();if(detail<=2){in_hand_(more,b,how,seat_pose(how,step,gaze),who);}self.made[o]=e.kind(together_(s,more));return self.made[o];}
     // How far off the nearest rider still to come past a place on the road is, mm of road; or a great way.
     int coming_(Race c,int s){int best=1<<40;for(int i=0;i<c.l.len();i+=1){int d=s-c.l[i].s;if(d> -6000&&d<best){best=m_abs(d);}}return best;}
@@ -52,7 +55,7 @@ Scene flag_shape_(int which){Scene s=no_scene_();int per=8;int pole=leafy_(150,1
             // Every square has corners of its own, so that its colour is its own
             int b=s.col.len();for(int q=0;q<4;q+=1){int from=o+(j+q/2)*(across+1)+i+q%2;for(int x=0;x<3;x+=1){s.pos.push(s.pos[from*3+x]);s.nor.push(s.nor[from*3+x]);}s.col.push(a);s.tex.push(0);}s.tri.push(b);s.tri.push(b+1);s.tri.push(b+2);s.tri.push(b+1);s.tri.push(b+3);s.tri.push(b+2);}}
     boxed_in_(s);return s;}
-export Roadside roadside(List<Sitter> l){return new Roadside{cast:l,eye:p3(0,0,0),focal:600,made:new List<int>(CAME*MANNERS*MOMENTS*GAZES*DETAILS+1,-1),clock:0,people:0,flags:0,no_sea_:none};}
+export Roadside roadside(List<Sitter> l){return new Roadside{cast:l,eye:p3(0,0,0),focal:600,through:none,made:new List<int>(CAME*MANNERS*MOMENTS*GAZES*DETAILS+1,-1),clock:0,people:0,flags:0,no_sea_:none};}
 // ---- paint ----
 const int INK_WIDE=288;const int INK_LONG=42;     // squares across the road; and mm of road to a square
 // Letters as a roller makes them, long enough to read from a bicycle: 5 squares by 7, each square so many of the ink's.
