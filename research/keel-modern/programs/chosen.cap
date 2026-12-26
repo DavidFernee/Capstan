@@ -7,7 +7,8 @@ string all_of_(Outfit o){string s=$"{cut_(o.top)}/{o.top_cloth} {o.top_style}/{c
 string far_off_(Outfit o){int legs=o.low.leg/250;int skirt=0;if(o.skirted){skirt=1;}return $"{o.set%16} {o.swap} {o.top_cloth} {o.outer} {legs} {skirt}";}
 int main(){int bad=0;int twice=0;int bare=0;int hot=0;int cold=0;int teams=0;int cold_days=0;int all_=0;int polos=0;int prim=0;
     for(int i=0;i<10000;i+=1){int n=i%5001;bool woman=(i/5)%2==1;int age=18+i%67;int w=i%11*100;Outfit o=outfit(n,woman,age,w);all_+=1;if(all_of_(o)!=all_of_(outfit(n,woman,age,w))){twice+=1;}
-        if(o.top.hem>0||o.top.ease<4||o.low.kind!=Kind.Legs||o.low.leg<190||(o.skirted&&o.skirt.leg<400)){bare+=1;}
+        bool tucked=o.skirted&&o.skirt.kind==Kind.Skirt&&o.outer==NOTHING_OVER&&o.top.sleeve==0; // A top without sleeves ends inside the skirt, 48 mm above the hip joints, and the skirt is worn whole to its waist.
+        if((o.top.hem>0&&!(tucked&&o.top.hem<=48))||o.top.ease<4||o.low.kind!=Kind.Legs||o.low.leg<190||(o.skirted&&o.skirt.leg<400)){bare+=1;}
         if(o.outer==POLO){polos+=1;if(o.open<1||o.open>2){prim+=1;}}
         if(w>=900&&(o.outer==PUFFER||o.outer==COAT||(o.hat>=0&&o.hat<CAP)||o.scarf>=0)){hot+=1;}if(w<=200&&!o.skirted&&o.low.leg<600){cold+=1;}if(w<=200){cold_days+=1;if(o.team){teams+=1;}}}
     println($"{all_} outfits: {twice} changed when asked for again, {bare} leave somebody uncovered, {hot} too warm for a hot day, {cold} with bare legs in the cold");if(twice+bare+hot+cold>0){bad=1;println("FAIL: outfits");}
