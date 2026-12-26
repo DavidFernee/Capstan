@@ -49,10 +49,10 @@ export int smooth_(int n,int of_){int w=m_clamp(n*1024/m_max(of_,1),0,1024);retu
 export P3 chest_of_(Tape t,int w,int i){P3 q=t.path[w][m_clamp(i,0,t.many-1)];return p3(q.x*PER_MM,t.able[w].tall()*790/1000*PER_MM,q.z*PER_MM);}
 // ---- room. A match's people touch at 0.4 m from middle to middle; bodies with arms need more, so two that come nearer than this go a little round each other. Nobody may defend from closer than 0.9 m once
 // a player has landed with the ball (rule 11 of 2024), so whoever is against her comes to 0.96 m, given time to get there and to come back.
-export const int ROOM=690;const int KEEPS_OFF=270;const int GETS_THERE=9;
+export const int ROOM=740;const int KEEPS_OFF=270;const int GETS_THERE=9;
 export bool has_it(Tape t,int w,int i){for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(s.who==w&&i>=s.from_&&i<=s.until){return true;}}return false;}
 // Nobody goes through a post either: she passes it at arm's width.
-const int POST_ROOM=430;
+const int POST_ROOM=480;
 bool clear_of_posts_(Tape t){bool any=false;for(int w=0;w<14;w+=1){List<P3> l=t.path[w];for(int e=-1;e<2;e+=2){int pz=(NET_LONG/2-POST_WIDE/2)*e;for(int i=0;i<t.many;i+=1){int x=l[i].x;int z=l[i].z-pz;if(m_abs(x)>=POST_ROOM||m_abs(z)>=POST_ROOM){continue;}int far=whole_root_(x*x+z*z);if(far>=POST_ROOM){continue;}any=true;if(far<30){x=30;z=-20*e;far=36;}int by_=(POST_ROOM+12-far)*7/10;
             for(int k=-10;k<=10;k+=1){int j=i+k;if(j<0||j>=t.many){continue;}int m=by_*(121-k*k)/121/2;l[j]=p3(l[j].x+x*m/far,0,l[j].z+z*m/far);}}}}return any;}
 export void roomy_(Tape t){List<List<int>> off_=new List<List<int>>();for(int w=0;w<14;w+=1){List<int> l=new List<int>(t.many,0);for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(s.who!=w||s.until-s.live<6){continue;}for(int i=m_max(s.live-4,0);i<s.until+GETS_THERE&&i<t.many;i+=1){int w1=m_min(i-s.live+5,GETS_THERE);if(i>s.until){w1=m_min(w1,s.until+GETS_THERE-i);}l[i]=m_max(l[i],KEEPS_OFF*w1/GETS_THERE);}}off_.push(l);}
@@ -60,5 +60,9 @@ export void roomy_(Tape t){List<List<int>> off_=new List<List<int>>();for(int w=
     for(int go=0;go<24;go+=1){int any=0;for(int a=0;a<14;a+=1){for(int c=a+1;c<14;c+=1){List<P3> l=t.path[a];List<P3> o=t.path[c];for(int i=0;i<t.many;i+=1){int x=o[i].x-l[i].x;int z=o[i].z-l[i].z;int room=ROOM;if(a<7&&c>=7){room+=m_max(off_[a][i],off_[c][i]);}if(m_abs(x)>=room||m_abs(z)>=room){continue;}int far=whole_root_(x*x+z*z);if(far>=room){continue;}any+=1;if(far<40){x=40;z=30;far=50;}
                 int by_=(room+16-far)*6/10;int wa=512;if(still[a][i]&&!still[c][i]){wa=0;}if(still[c][i]&&!still[a][i]){wa=1024;}
                 for(int k=-10;k<=10;k+=1){int j=i+k;if(j<0||j>=t.many){continue;}int w=by_*(121-k*k)/121/3;l[j]=p3(l[j].x-x*w/far*wa/1024,0,l[j].z-z*w/far*wa/1024);o[j]=p3(o[j].x+x*w/far*(1024-wa)/1024,0,o[j].z+z*w/far*(1024-wa)/1024);}}}}if(!clear_of_posts_(t)&&any==0){break;}}
-    for(int w=0;w<14;w+=1){t.path[w]=straightened_(t.path[w],2);}}
+    for(int w=0;w<14;w+=1){t.path[w]=straightened_(t.path[w],2);}for(int go=0;go<4;go+=1){for(int w=0;w<14;w+=1){t.path[w]=as_shoes_grip_(t.path[w]);}if(!clear_of_posts_(t)){break;}}}
+// Nobody starts, stops or turns harder than shoes hold on the floor: where a way asks for more, it is shared with the moments on either side.
+const int GRIPS=6000;                                                    // mm/s2, about 0.6 of her weight
+export List<P3> as_shoes_grip_(List<P3> l){int n=l.len();int most=GRIPS*9/1000*TAPE_MS*TAPE_MS/1000;for(int go=0;go<140;go+=1){bool any=false;for(int i=3;i+3<n;i+=1){int x=l[i-3].x+l[i+3].x-2*l[i].x;int z=l[i-3].z+l[i+3].z-2*l[i].z;int d=whole_root_(x*x+z*z);if(d<=most+2){continue;}any=true;int by_=(d-most)*4/10;
+        for(int k=-2;k<=2;k+=1){int m=by_*(9-k*k)/9;P3 q=l[i+k];l[i+k]=p3(q.x+x*m/d,q.y,q.z+z*m/d);}}if(!any){break;}}return l;}
 List<P3> straightened_(List<P3> l,int wide){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){int x=0;int z=0;int n=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 q=l[m_clamp(i+j,0,l.len()-1)];x+=q.x*w;z+=q.z*w;n+=w;}o.push(p3(x/n,0,z/n));}return o;}
