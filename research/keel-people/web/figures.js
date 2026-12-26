@@ -4,7 +4,7 @@
 //   const who = F.add(Figures.read(klp), colour, slope);           a .klp file's bytes and its two pictures, as ImageBitmaps (colour: premultiplyAlpha 'none')
 //   F.moves(rows, count);                                         Float32Array, 66 bones of three rows of four for each way of holding oneself (metres)
 //   shader: TOP + the page's own light + FIGURES.V / FIGURES.F     the page gives: uniform vec3 uSun, uSunlight, uEye;  vec3 seen(at, n, g, c, rough, f0, open);  float shade(at, g);  vec3 hazed(c, at);
-//   F.draw(program, buffer, who, size, first, n)                   rows of FIGURES.ROW numbers: three rows that set them down, [way, other way, how far between, tall], [first colour, luck], [second colour, 2 + turn of head]
+//   F.draw(program, buffer, who, size, first, n)                   rows of FIGURES.ROW numbers: three rows that set them down, [way, other way, how far between, tall], [first colour, luck: 0, or another dye for their clothes], [second colour, 2 + turn of head]
 //
 // FORMAT.md says what is in a file.
 'use strict';
@@ -32,12 +32,14 @@ void main() {
   if (vKind > 127) c = pow(vInk.rgb, vec3(2.2));
   else { vec4 t = texture(uColours, vec3(vLeaf, uWhich)); c = t.rgb; all_ = t.a; if (k != 5) { vec4 s = texture(uSlopes, vec3(vLeaf, uWhich)); dye = s.a; s = s * 2. - 1.; n = normalize(vX * s.x + vY * s.y + vZ * s.z); } }
   if (k != 2 && k != 5) all_ = 1.; else if (vKind < 128) { float w = max(fwidth(all_), .02); all_ = clamp((all_ - .42) / w + .5, 0., 1.); if (all_ < .02) discard; }
-  float edge = smoothstep(-.1, .3, dot(g, e)); if (dot(g, e) < 0.) { g = -g; if (k == 0) n = -n; } if (dot(n, g) < .1) n = normalize(n + g * (.15 - dot(n, g)));
+  float edge = smoothstep(-.1, .3, dot(g, e)); if (dot(g, e) < 0.) { if (k == 5) c *= .4; g = -g; if (k == 0) n = -n; } if (dot(n, g) < .1) n = normalize(n + g * (.15 - dot(n, g)));
+  // The same clothes on somebody else, where their luck is not nought: another dye, and washed more or less often. White and black stay what they are.
+  if (k == 0 && vLuck > 0.) { float a = (fract(vLuck * 7.31) * .74 + .13) * 6.2832, cs = cos(a), sn = sin(a); vec3 w = vec3(.57735); c = max(c * cs + cross(w, c) * sn + w * dot(w, c) * (1. - cs), 0.) * (.7 + .5 * fract(vLuck * 3.7)); }
   if (k == 0) c *= mix(mix(vTwo, vOne, smoothstep(.42, .58, dye)) / .6, vec3(1.), smoothstep(.76, .90, dye)); float open = mix(.6, 1., smoothstep(-.9, .5, n.y)) * mix(.72, 1., smoothstep(.0, .9, vRest.y));
   if (k == 1) {
     float nl = dot(n, uSun), s = shade(vAt, g); vec3 wrap = vec3(.26, .14, .10), soft = clamp((vec3(nl) + wrap) / (1. + wrap), 0., 1.);
     // Skin in the open is lit from below too, and by what has come through it.
-    c = min(c * 1.1, .8); vec3 o = seen(vAt, n, g, c, .52, vec3(.028) * edge, open); o += c * uSunlight * max(soft - max(nl, 0.), 0.) * s; oOut = vec4(hazed(o, vAt), 1.); return; }
+    c = min(c, .8); vec3 o = seen(vAt, n, g, c, .52, vec3(.028) * edge, open); o += c * uSunlight * max(soft - max(nl, 0.), 0.) * s; oOut = vec4(hazed(o, vAt), 1.); return; }
   if (k == 2 || k == 5) {
     vec3 down = normalize(vec3(.15, -1., .1)), t = normalize(down - g * dot(g, down)), h = normalize(uSun + e); float th = dot(t, h) + (dot(c, vec3(.33)) * 3. - .3) * .3; vec3 o = seen(vAt, normalize(mix(g, n, .5)), g, c, 1., vec3(.004), open); o += (c * 1.2 + .003) * uSunlight * pow(max(1. - th * th, 0.), 26.) * max(dot(g, uSun) * .7 + .3, 0.) * shade(vAt, g) * .35; oOut = vec4(hazed(o, vAt), all_); return; }
   if (k == 4) { rough = .08; n = normalize(mix(g, n, .3)); } else if (k == 3) rough = .55; else if (k == 6) { rough = .22; f0 = vec3(.05); }
@@ -53,18 +55,21 @@ class Figures {
     const n = v.getUint32(4, true), about = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))); if (about.version !== FIGURES.VERSION) throw Error('This page and its people are of different versions: rebuild them together.'); return { about, buffer: b, from: 8 + n };
   }
   // The colours have to come as they are: an ImageBitmap made with premultiplyAlpha 'none'.
-  add(file, colour, slope) {
-    const gl = this.gl, { about, buffer, from } = file, s = about.stride, most = Math.max(...about.corners), who = this.men.length, vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buffer, from, most * s), gl.STATIC_DRAW);
+  add(file, colour, slope) { const who = this.men.length; this.men.push({ ...this.shape(file), pictured: false, drawn: false }); if (colour) this.picture(who, colour, slope); return who; }
+  // More of somebody who came with their smaller sizes only.
+  grow(who, file) { const gl = this.gl, m = this.men[who]; gl.deleteVertexArray(m.vao); for (const b of m.held) gl.deleteBuffer(b); Object.assign(m, this.shape(file)); }
+  shape(file) {
+    const gl = this.gl, { about, buffer, from } = file, s = about.stride, most = Math.max(...about.corners), vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buffer, from, most * s), gl.STATIC_DRAW);
     const put = (i, n, t, unit, at) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, unit, s, at); }, whole = (i, n, t, at) => { gl.enableVertexAttribArray(i); gl.vertexAttribIPointer(i, n, t, s, at); }; put(0, 3, gl.SHORT, false, 0); whole(1, 1, gl.UNSIGNED_BYTE, 6); put(2, 3, gl.BYTE, true, 8); put(3, 2, gl.UNSIGNED_SHORT, true, 12); put(4, 4, gl.UNSIGNED_BYTE, true, 12); whole(5, 4, gl.UNSIGNED_BYTE, 16); put(6, 4, gl.UNSIGNED_BYTE, true, 20);
     const all = about.triangles.reduce((a, b) => a + b, 0) * 3, ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(buffer, from + most * s, all * 2), gl.STATIC_DRAW); for (let i = 7; i < 13; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null);
     // The smallest size lies first.
-    const sizes = []; let at = 0; for (let i = about.triangles.length - 1; i >= 0; i--) { sizes[i] = { first: at * 2, n: about.triangles[i] * 3 }; at += about.triangles[i] * 3; } this.men.push({ vao, sizes, about, pictured: false }); if (colour) this.picture(who, colour, slope); return who;
+    const sizes = []; let at = 0; for (let i = about.triangles.length - 1; i >= 0; i--) { sizes[i] = { first: at * 2, n: about.triangles[i] * 3 }; at += about.triangles[i] * 3; } return { vao, sizes, about, held: [vb, ib] };
   }
-  picture(who, colour, slope) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0); for (const [t, p, w] of [[this.colours, colour, this.side], [this.slopes, slope, this.side / 2]]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, who, w, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); } this.men[who].pictured = true; }
+  picture(who, colour, slope) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0); for (const [t, p, w] of [[this.colours, colour, this.side], [this.slopes, slope, this.side / 2]]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, who, w, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); } this.men[who].drawn = true; }
   // Once, after some pictures have come: the smaller ones of each.
-  ready() { const gl = this.gl; gl.activeTexture(gl.TEXTURE0); for (const t of [this.colours, this.slopes]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); } }
+  ready() { const gl = this.gl; gl.activeTexture(gl.TEXTURE0); for (const t of [this.colours, this.slopes]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); } for (const m of this.men) m.pictured = m.drawn; }
   moves(rows, count) { const gl = this.gl, w = FIGURES.BONES * 3; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.table); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, count, 0, gl.RGBA, gl.FLOAT, rows); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b); }
   // units: three texture units that the page leaves free.
   begin(u, units) { const gl = this.gl; [[u.uMoves, gl.TEXTURE_2D, this.table], [u.uColours, gl.TEXTURE_2D_ARRAY, this.colours], [u.uSlopes, gl.TEXTURE_2D_ARRAY, this.slopes]].forEach(([at, kind, t], i) => { if (!at) return; gl.activeTexture(gl.TEXTURE0 + units[i]); gl.bindTexture(kind, t); gl.uniform1i(at, units[i]); }); }
-  draw(u, buffer, who, size, first, n) { const gl = this.gl, m = this.men[who], z = m.sizes[Math.min(m.pictured ? size : Math.max(size, 2), m.sizes.length - 1)]; if (u.uWhich) gl.uniform1f(u.uWhich, who); gl.uniform1f(u.uLevel, m.about.level / 1000); gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let i = 0; i < 6; i++) gl.vertexAttribPointer(7 + i, 4, gl.FLOAT, false, 96, first * 96 + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, z.n, gl.UNSIGNED_SHORT, z.first, n); }
+  draw(u, buffer, who, size, first, n) { const gl = this.gl, m = this.men[who], z = m.sizes[Math.min(m.pictured ? size : Math.max(size, 2), m.sizes.length - 1)]; if (!z.n) return; if (u.uWhich) gl.uniform1f(u.uWhich, who); gl.uniform1f(u.uLevel, m.about.level / 1000); gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let i = 0; i < 6; i++) gl.vertexAttribPointer(7 + i, 4, gl.FLOAT, false, 96, first * 96 + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, z.n, gl.UNSIGNED_SHORT, z.first, n); }
 }
