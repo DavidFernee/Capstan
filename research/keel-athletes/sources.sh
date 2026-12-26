@@ -21,6 +21,9 @@ BODIES=$(without "viewing relief face touch feeling weather curl weathered rod s
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these
+SQUATS="$N/lifting/named.cap $N/lib/squats.cap"          # the squat, the lunge and a stance with one foot in front, for any sport: after $PULLS and $FOOTWORK
+STRETCHED="$N/lib/stretches.cap"                                          # stretches: after $BRAWN and $SQUATS
+LIFTING="$SQUATS $N/lifting/places.cap $N/training/lifts.cap $STRETCHED"          # lifting weights, and stretching: after $SKILLED $PULLS $FOOTWORK $BRAWN; a program that only draws a lift needs named.cap and gym.cap
 DRILLS="$N/lib/drills.cap"                                               # training sessions with witches hats, timed and looked over: after $FOOTWORK and $POSSIBLE
 POSSIBLE="$N/lib/possible.cap $N/lib/doable.cap"                                          # whether what somebody did is something a body can do, and the nearest thing that is: after any of these that has holding
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
@@ -30,11 +33,12 @@ EASEL="$N/lib/easel.cap"                                                # a body
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"
 SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
-MATCHES="$(without "scenes likeness feeling crowd tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+MATCHES="$(without "scenes likeness feeling crowd tape outline touch borne suit swim_cap") $N/lib/no_swimmers.cap $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"
 TRAINED="$(without "viewing outline scenes anyone likeness crowd feeling tape oval touch borne") $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
-SWIMMING="research/keel-physics/lib/number.cap research/keel-physics/lib/splash.cap $N/swimming/lib/crawl.cap $N/swimming/lib/swum.cap $N/swimming/lib/swimmers.cap $N/swimming/lib/wake.cap"      # front crawl through water: after $SKILLED
-SWIMMERS="$(without "touch feeling crowd gait outline three sports likeness borne") $POSSIBLE $N/training/frame.cap $N/training/able.cap $SWIMMING $N/swimming/lib/dressed.cap"      # swimmers to be drawn: in place of $PHOTO
+STROKES="research/keel-physics/lib/number.cap research/keel-physics/lib/splash.cap $N/swimming/lib/crawl.cap $N/swimming/lib/swum.cap $N/swimming/lib/swimmers.cap $N/swimming/lib/wake.cap"      # front crawl through water: after $SKILLED
+SWIMMING="$STROKES $N/swimming/lib/walls.cap"                              # and dives, push-offs and turns
+SWIMMERS="$(without "touch feeling crowd gait outline three sports likeness borne tape scenes plays oval catalogue") $N/swimming/lib/cuts.cap $N/lib/no_grass.cap $N/training/frame.cap $N/training/able.cap $STROKES $N/swimming/lib/dressed.cap"      # swimmers to be drawn: in place of $PHOTO
 K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body
 RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding
