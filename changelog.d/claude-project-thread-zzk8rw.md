@@ -11,4 +11,7 @@
   by themselves (`lib/lungs`). `footballer_of` and `player_of` give a list of footballers, each
   with their own build; the women's girths are held to 173 professionals. Women's bellies are
   softer and show fewer veins.
+  Muscle, fat and skin can now be drawn as three layers (`lib/layers`, `lib/muscles`, `programs/peeled`):
+  fat as thick at each place as ultrasound studies found, each muscle by name, and fat inside the
+  belly that makes waists grow with age.
   `research/keel-athletes/`, Capstan only. The language is unchanged.
