@@ -24,9 +24,9 @@ const int THROW_FINER=4;                                      // how many pieces
 const int SLIDES=998;                                    // sixteen touches in a hundredth of a second: about what wood takes off a line that slides over it
 const int CATCHES=500;                                   // how far above or below the chest somebody can still take it
 const int EYE_ROUND=12;const int EYE_PIECE=150;
-export struct Throwing_place { int tall;P3 to;P3 fast;int rail;int rail_top;int rail_half;int beyond;int quay;int water;int strong; }
-// tall: the thrower's height; to: where the line is wanted; fast: where its other end is fast; rail: how far ahead the middle of the rail is, its top and half its breadth; beyond: from how far ahead there is a quay, and quay its height; strong: the fastest they can throw, mm/s
-export Throwing_place a_throw(int tall,P3 to){return new Throwing_place{tall:tall,to:to,fast:p3(700,60,500),rail:1150,rail_top:900,rail_half:90,beyond:to.z-900,quay:to.y-1200,water:-1500,strong:11000};}
+export struct Throwing_place { int tall;P3 to;P3 fast;int rail;int rail_top;int rail_half;int beyond;int quay;int water;int strong;P3 lies;int laid; }
+// tall: the thrower's height; to: where the line is wanted; fast: where its other end is fast; rail: how far ahead the middle of the rail is, its top and half its breadth; beyond: from how far ahead there is a quay, and quay its height; strong: the fastest they can throw, mm/s; laid: 0 if what is not in the hand yet lies to and fro behind them, or 1 or -1 if it lies coiled at lies (coil_lies_), its eye at the bottom
+export Throwing_place a_throw(int tall,P3 to){return new Throwing_place{tall:tall,to:to,fast:p3(700,60,500),rail:1150,rail_top:900,rail_half:90,beyond:to.z-900,quay:to.y-1200,water:-1500,strong:11000,lies:p3(0,0,0),laid:0};}
 export struct Thrown { List<P3> line;List<P3> eye;P3 left;P3 right;int left_shut;int right_shut;P3 one;P3 two;bool caught;string does; }   // line: from the eye to where it is fast; one and two: the catcher's hands, the left first; shut: of 1024
 // The thrower's hands: a shoulder and an arm.
 struct Arm_way { P3 from;int long_;int back;int up;int swing; }
@@ -52,7 +52,7 @@ export struct Line_throw { Throwing_place o;int turns;int long_;int speed;int ai
     P3 turn_at_(P3 hand,P3 down,int q){int a=q*4096/TURN_ROUND;int over=TURN_ROUND*163/1024;int ahead=over*3/4*m_sin(a)/16384;int far=(over*5/4)*(16384-m_cos(a))/16384;int off=q*16/TURN_ROUND-32;P3 f=p3(0,down.z,-down.y);return p3(hand.x+off,hand.y+(down.y*far+f.y*ahead)/16384,hand.z+(down.z*far+f.z*ahead)/16384);}
     // The line so far along it from where it is fast, before it is thrown. bridge: where the turn hangs that joins one half of the coil to the other.
     P3 laid_at_(int l,int t){P3 lh=self.left_at(t);P3 rh=self.right_at(t);P3 straight=p3(0,-16384,0);int d=m_len(p_sub(lh,self.o.fast));int slack=self.slack_();if(l<d+slack){return hangs_between_(self.o.fast,lh,l,d+slack);}l-=d+slack;int c=self.coils_for();
-        if(t<c){int n=t/A_TURN;int u=t-n*A_TURN;int in_=n*TURN_ROUND+TURN_ROUND*smooth_go_(u-0,A_TURN*3/5)/1024;if(l<in_){return self.turn_at_(lh,straight,l);}P3 on=self.turn_at_(lh,straight,in_);l-=in_;int b=m_max(m_len(p_sub(rh,on)),1);if(l<b){return p_mix(on,rh,l,b);}l-=b;return self.on_deck_(rh,l);}
+        if(t<c){int n=t/A_TURN;int u=t-n*A_TURN;int in_=n*TURN_ROUND+TURN_ROUND*smooth_go_(u-0,A_TURN*3/5)/1024;if(l<in_){return self.turn_at_(lh,straight,l);}P3 on=self.turn_at_(lh,straight,in_);l-=in_;int b=m_max(m_len(p_sub(rh,on)),1);if(l<b){return p_mix(on,rh,l,b);}l-=b;if(self.o.laid!=0){return self.off_the_coil_(rh,l,self.long_-(d+slack)-in_-b);}return self.on_deck_(rh,l);}
         int stays=self.turns/2*TURN_ROUND;P3 here=self.turn_at_(lh,straight,l);if(l<stays){return here;}int k=smooth_go_(t-c-HALVES/3,HALVES*2/3);P3 there=self.turn_at_(rh,self.hangs_(t),l);if(l<stays+BRIDGE){there=self.bridge_(lh,rh,l-stays);}return p_mix(here,there,k,1024);}
     // Between the two hands it hangs in front of whoever holds it, their thighs holding it off: while the right one is behind them, it goes round by the hip.
     P3 bridge_(P3 lh,P3 rh,int l){P3 p=self.bridges_(lh,rh,l);int k=l*1024/BRIDGE;p.z+=190*4*k/1024*(1024-k)/1024;return p;}
@@ -61,8 +61,10 @@ export struct Line_throw { Throwing_place o;int turns;int long_;int speed;int ai
     // What is not coiled yet: down from the right hand, and to and fro over the deck behind it. It is drawn along by its own way as it is brought in.
     P3 on_deck_(P3 hand,int l){P3 foot=p3(-self.o.tall*330/1000,THROW_LIES,-60);int d=m_max(m_len(p_sub(hand,foot)),1);if(l<d){return p_mix(hand,foot,l,d);}l-=d;int run=900;int round_=220;int each=run+round_*355/113;int n=l/each;int r=l-n*each;int way=1;if(n%2==1){way=-1;}int x=foot.x-n*round_*2;int z=foot.z;if(way<0){z=foot.z-run;}
         if(r<run){return p3(x,THROW_LIES,z-way*r);}int a=(r-run)*2048/(each-run);return p3(x-round_+round_*m_cos(a)/16384,THROW_LIES,z-way*(run+round_*m_sin(a)/16384));}
+    // From the hand down to the top of the coil on the deck, and round it to the eye. rest: how much there is from the hand to the throat.
+    P3 off_the_coil_(P3 hand,int l,int rest){int half=EYE_ROUND*EYE_PIECE/2;int top=half;for(int i=0;i<4;i+=1){top=m_max(rest+half-m_len(p_sub(hand,coil_lies_(self.o.lies,top,self.o.laid))),half);}P3 on=coil_lies_(self.o.lies,top,self.o.laid);int d=m_max(m_len(p_sub(hand,on)),1);if(l<d){return p_mix(hand,on,l,d);}return coil_lies_(self.o.lies,m_max(top-(l-d),0),self.o.laid);}
     // The eye before it is thrown: flat on the deck at the end of the line, and then doubled in the right hand with the last turn.
-    P3 eye_laid_(int j,int t,P3 throat){int a=j*4096/EYE_ROUND;int half=EYE_ROUND*EYE_PIECE*163/1024;P3 flat=p3(throat.x+half*m_sin(a)/16384,THROW_LIES,throat.z-half+half*m_cos(a)/16384);int near=j%(EYE_ROUND/2);if(near>EYE_ROUND/4){near=EYE_ROUND/2-near;}P3 down=self.hangs_(t);int side=140*m_sin(a)/16384;if(side>0){side=side/9;}P3 hangs=p3(throat.x+side,throat.y+down.y*near*EYE_PIECE/16384*9/10,throat.z+down.z*near*EYE_PIECE/16384*9/10);
+    P3 eye_laid_(int j,int t,P3 throat){int a=j*4096/EYE_ROUND;int half=EYE_ROUND*EYE_PIECE*163/1024;P3 flat=p3(throat.x+half*m_sin(a)/16384,THROW_LIES,throat.z-half+half*m_cos(a)/16384);if(self.o.laid!=0){int from_=m_min(j,EYE_ROUND-j)*EYE_PIECE;int w=m_sin(j*4096/EYE_ROUND)*60/16384;P3 at_=coil_lies_(self.o.lies,EYE_ROUND*EYE_PIECE/2-from_,self.o.laid);flat=p_add(at_,(at_.x-self.o.lies.x)*w/200,0,(at_.z-self.o.lies.z)*w/200);}int near=j%(EYE_ROUND/2);if(near>EYE_ROUND/4){near=EYE_ROUND/2-near;}P3 down=self.hangs_(t);int side=140*m_sin(a)/16384;if(side>0){side=side/9;}P3 hangs=p3(throat.x+side,throat.y+down.y*near*EYE_PIECE/16384*9/10,throat.z+down.z*near*EYE_PIECE/16384*9/10);
         int up=m_clamp((throat.y-THROW_LIES)*1024/(EYE_ROUND*EYE_PIECE/3),0,1024);return p_mix(flat,hangs,up,1024);}
     // How high the ground is under a place: the deck, the rail, the water, the quay.
     int ground_(P3 p){Throwing_place o=self.o;if(p.z<o.rail-o.rail_half){return THROW_LIES;}if(p.z<=o.rail+o.rail_half){return o.rail_top+THROW_LIES;}if(p.z>=o.beyond){return o.quay+THROW_LIES;}return o.water;}
@@ -84,6 +86,9 @@ export struct Line_throw { Throwing_place o;int turns;int long_;int speed;int ai
             int z=0;int y=0;int first=0;int far=-90000;for(int j=0;j<EYE_ROUND;j+=1){P3 p=e.at_(j);z+=p.z;y+=p.y;if(p.z>far){far=p.z;first=j;}}if(self.taken==0&&far>=self.o.to.z-REACHES_OUT){found=y/EYE_ROUND;if(!keeps){return found;}if(m_abs(found-self.o.to.y)<CATCHES){self.taken=s+1;self.which=first;self.meets=e.at_(first);self.reached=true;}}
             if(!keeps&&s>220){return -90000;}while(held_from<LINE_PIECES-1&&m_len(p_sub(b.at_(held_from-1),b.at_(held_from)))>b.piece*102/100){held_from+=1;}self.goes_(b,e,s+1,held_from);}
         return found;}
+    // The easiest throw that gets there. The line is drawn out of the other hand with a tug at a time, so a little faster is not always further: the last of it is feeling for one that does.
+    void throws_(){Throwing_place o=self.o;self.reached=false;self.flown=new List<P3>();self.flown_eye=new List<P3>();self.gone=new List<int>();int hi=o.strong;int best=380;for(int a=340;a<=420;a+=40){self.aim=a;if(self.flies_(hi,false)<o.to.y){continue;}best=a;int lo=2500;for(int i=0;i<6;i+=1){int v=(lo+hi)/2;if(self.flies_(v,false)<o.to.y){lo=v;}else{hi=v;}}}
+        self.aim=best;while(hi<o.strong&&m_abs(self.flies_(hi,false)-o.to.y)>=CATCHES){hi=m_min(hi+150,o.strong);}self.flies_(hi,true);self.lasts=self.leaves+AFTER;}
     int phase_(int t){if(t<self.coils_for()){return 0;}if(t<self.coils_for()+HALVES){return 1;}if(t<self.leaves-self.swings){return 2;}if(t<self.leaves){return 3;}if(!self.reached||t<self.leaves+self.taken){return 4;}return 5;}
     Thrown at(int asked){int t=m_clamp(asked,0,self.lasts);string does=THROW_SAYS[self.phase_(t)];int since=t-self.leaves;Thrown h=new Thrown{line:new List<P3>(),eye:new List<P3>(),left:self.left_at(t),right:self.right_at(t),left_shut:1024,right_shut:1024,one:p3(0,0,0),two:p3(0,0,0),caught:false,does:does};
         if(since<0){int fine=LINE_PIECES*THROW_FINER;for(int j=0;j<=fine;j+=1){h.line.push(self.laid_at_(self.long_*(fine-j)/fine,t));}P3 throat=h.line[0];for(int j=0;j<EYE_ROUND;j+=1){h.eye.push(self.eye_laid_(j,t,throat));}}
@@ -93,6 +98,9 @@ export struct Line_throw { Throwing_place o;int turns;int long_;int speed;int ai
 const List<string> THROW_SAYS=throw_says_();
 List<string> throw_says_(){List<string> l=new List<string>();l.push("coils the line");l.push("takes half of it in the other hand");l.push("swings it back");l.push("throws");l.push("the line runs out");l.push("caught");return l;}
 export const int REACHES_OUT=620;const int AFTER=420;    // how far before the chest a catcher takes it, mm; how long the line is followed after it leaves the hand
+// A line coiled down on the deck round a place, the end of it first: where it is so far from the end. One turn in two is a little smaller, and lies inside the last. way: 1 or -1, whichever way round.
+const int COIL_OUTER=1300;const int COIL_INNER=1074;
+export P3 coil_lies_(P3 on,int q,int way){int two=COIL_OUTER+COIL_INNER;int turn=q/two*2;int past=q%two;int a=past*4096/COIL_OUTER;if(past>=COIL_OUTER){turn+=1;a=(past-COIL_OUTER)*4096/COIL_INNER;}int r=COIL_OUTER*163/1024-turn%2*36;return p_add(on,way*r*m_cos(a)/16384,THROW_LIES+turn/2*30+a*(turn%2)*30/4096,r*m_sin(a)/16384);}
 export int smooth_go_(int t,int all_){int u=m_clamp(t,0,all_)*1024/m_max(all_,1);return u*u*(3072-2*u)/1048576;}
 // Hanging from one place to another with more rope than the way between them.
 export P3 hangs_between_(P3 a,P3 b,int l,int long_){int d=m_len(p_sub(b,a));P3 p=p_mix(a,b,l,m_max(long_,1));int sag=0;if(long_>d){sag=m_isqrt(d*3*(long_-d)/8+(long_-d)*(long_-d)/4);}int k=l*1024/m_max(long_,1);p.y-=sag*4*k/1024*(1024-k)/1024;p.y=m_max(p.y,THROW_LIES);return p;}
@@ -103,6 +111,5 @@ int through_(int a,int b,int c,int d,int i){int f=THROW_FINER;return b+((c-a)*i*
 export Line_throw line_throw(Throwing_place o){Line_throw w=new Line_throw{o:o,turns:2,long_:0,speed:0,aim:380,swings:30,leaves:0,lasts:0,reached:false,taken:0,which:0,meets:p3(0,0,0),flown:new List<P3>(),flown_eye:new List<P3>(),gone:new List<int>()};
     // As many whole turns as will reach, with an arm's length to spare.
     int first=m_len(p_sub(w.coil_place_(),o.fast))+w.slack_();int over=m_len(p_sub(o.to,o.fast));while(first+w.turns*TURN_ROUND<over*108/100+500){w.turns+=1;}w.long_=first+w.turns*TURN_ROUND;
-// The easiest throw that gets there. The line is drawn out of the other hand with a tug at a time, so a little faster is not always further: the last of it is feeling for one that does.
-    int hi=o.strong;int best=380;for(int a=340;a<=420;a+=40){w.aim=a;if(w.flies_(hi,false)<o.to.y){continue;}best=a;int lo=2500;for(int i=0;i<6;i+=1){int v=(lo+hi)/2;if(w.flies_(v,false)<o.to.y){lo=v;}else{hi=v;}}}
-    w.aim=best;while(hi<o.strong&&m_abs(w.flies_(hi,false)-o.to.y)>=CATCHES){hi=m_min(hi+150,o.strong);}w.flies_(hi,true);w.lasts=w.leaves+AFTER;return w;}
+    // One that falls short for want of line is tried again with a turn or two more.
+    w.throws_();for(int more=0;more<2&&!w.reached;more+=1){w.turns+=1;w.long_=first+w.turns*TURN_ROUND;w.throws_();}return w;}
