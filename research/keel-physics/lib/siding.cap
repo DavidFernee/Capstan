@@ -218,7 +218,12 @@ export struct Siding {
 void five(List<int> l,int a,int b,int c,int d,int e){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);}
 // Which t of the hull's own tables is at x on a level.
 export int t_level(Hull h,int level,int x){int a=curve8(h.stem,level);int b=curve8(h.post,level);return m_clamp((x-a)*10240/(b-a),0,10240);}
-export Siding siding(Hull h,int side){
+// The hull moved along until its middle, at the rail, is where x is 0: a ship swings about her middle, and the stations here run 8.2 m each way from it.
+export Hull centred(Hull h){int m=(h.stem[0]+h.post[0])/2;if(m==0){return h;}List<int> stem=new List<int>();List<int> post=new List<int>();for(int i=0;i<h.stem.len();i+=1){stem.push(h.stem[i]-m);post.push(h.post[i]-m);}
+    return new Hull{id:h.id,half:h.half,bow:h.bow-m,stern:h.stern-m,draft:h.draft,bulwark:h.bulwark,rail_mid:h.rail_mid,rail_bow:h.rail_bow,rail_stern:h.rail_stern,tab:h.tab,stem:stem,post:post,
+        paint_top:h.paint_top,paint_wale:h.paint_wale,paint_low:h.paint_low,paint_deck:h.paint_deck,paint_inner:h.paint_inner,spar:h.spar,tuck:h.tuck};}
+// Every x of a Siding, and of the hull it keeps in `h`, is from the ship's middle.
+export Siding siding(Hull drawn,int side){Hull h=centred(drawn);
     List<int> ey=new List<int>();List<int> ez=new List<int>();List<int> thick=new List<int>();
     for(int j=0;j<ROWS_;j+=1){thick.push(THICK);for(int d=0;d<2;d+=1){int l=(j+d)*7168/ROWS_;for(int i=0;i<STATIONS_;i+=1){P3 p=hull_at(h,l,t_level(h,l,X0_+i*STEP_),1,0);ey.push(qn(p.y,1000));ez.push(qn(p.z,1000));}}}
     // The three that stand proud, as planking.cap sweeps them: level, how far inside the hull's line their middle is, how far up, half breadth and half depth, mm.
