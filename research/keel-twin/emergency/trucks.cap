@@ -30,27 +30,7 @@ export void rail_tube(Soup s,P3 a,P3 b,int out_y,int rgb){P3 c=p_add(a,0,out_y,0
 export int ladder_rack(Machine w,int x0,int x1,int y,int back,int most){int a=w.slides_on(0,"ladder rack out",p3(back,0,0));return w.swings_on(a,"ladder rack down",p3(x0,y,0),ACROSS_HER,-most);}
 // A locker behind a panel that lifts on a hinge along its top.
 export void lift_locker(Machine w,int on,Motor m,string name,int x0,int x1,int y0,int y1,int hand,int deep,int kit,List<Band> b){int out_=m.c.out_at((x0+x1)/2,(y0+y1)/2);room(m.plain,PAINT,0xB4B8BA,x0+8,x1-8,y0+8,y1-8,(out_-deep)*hand,(out_-26)*hand);stowed(m.plain,kit,x0+30,x1-30,y0+14,y1-60,(out_-deep+20)*hand,(out_-60)*hand);int d=lid_on(w,on,m,name,BESIDE,rounded_off(oblong(x0,y0,x1,y1),16),m.low_(hand),m.far_(hand),p3(0,y1,(out_-10)*hand),ALONG_HER,-9500*hand,b);Soup s=w.plain(d);box(s,TRIM,0x121315,p3((x0+x1)/2,y0+90,(out_+4)*hand),46,62,8);box(s,METAL,0x9A9EA2,p3((x0+x1)/2,y0+90,(out_+12)*hand),20,34,5);}
-List<int> axles_(int a,int b){List<int> l=new List<int>();l.push(a);l.push(b);return l;}
-
-// The pumper that does most of the work in Melbourne: a crew cab, a pump panel amidships, three shuttered lockers a side.
-export Rescue pumper(int turned){Rescue e=rescue("Pumper",8436,2400,2969);Machine w=e.w;int fx_=1480;int rx=6380;Tyre t=tyre("279/88R22");int r=t.radius();List<Band> b=new List<Band>();int grey=0x2B2D30;
-    hatched(b,690,3080,1330,1480,24,-1,LIME);int cab=cab_up_(e,new Crew_cab{len:3150,wide:2400,sill:420,belt:1860,high:2965,slope:170,fx:fx_,r:r,floor:1280,door0:640,split:1740,door1:3080,foot:1190,glass0:760,glass1:0,screen0:1870,screen1:2690,rgb:FIRE_RED,top_rgb:WHITE_,cloth:0x2B2E34,lower:grey,hinge_y:900,tilt:5200},b,790,1040,1640,LIME,true);fire_word(w.plain(cab),p3(-4,1700,0),p3(0,0,1),130,WHITE_);
-    // the body: pump panel each side, then the lockers, the middle and last ones over and behind the wheels
-    Motor m=motor(body_box(3260,8380,1200,420,2460),FIRE_RED,ENAMEL,90);List<Band> v=new List<Band>();m.arch(rx,r,r+90,46,TRIM,0x151618,620);
-    for(int k=-1;k<=1;k+=2){string side="left locker ";int one=MIXED;int two=HOSES;int three=TOOLS;if(k<0){side="right locker ";one=BREATHING;two=BRANCHES;three=HOSES;}shutter_locker(w,0,m,side+"pump",3300,4420,560,2230,k,430,PUMP,-1);shutter_locker(w,0,m,side+"1",4640,5700,640,2250,k,520,one,SLATS);shutter_locker(w,0,m,side+"2",5760,6980,1340,2250,k,520,two,SLATS);shutter_locker(w,0,m,side+"3",7060,8300,1150,2250,k,520,three,SLATS);v.push(band(BESIDE,oblong(4600,2280,8400,2420),k,PAINT,WHITE_));
-        box(w.plain(0),ALLOY,0xD0A418,p3(3860,545,1130*k),560,16,150);rail_tube(w.plain(0),p3(8330,900,1150*k),p3(8330,2300,1150*k),0,0xD9B21C);for(int q=0;q<2;q+=1){box(w.plain(0),LAMP_PLASTIC,0xF4F6F8,p3(4760+q*3400,2350,1206*k),100,50,14);}}
-    hatched(v,4620,5720,560,620,14,-1,LIME);hatched(v,5750,7000,1270,1330,16,-1,LIME);hatched(v,7050,8320,1080,1140,16,-1,LIME);
-    back_shutter_locker(w,0,m,"back locker",560,960,2120,700,HOSES,SLATS);fire_word(w.plain(w.named("back locker")),p3(8400,1300,0),p3(0,0,-1),260,0xB3141B);chevrons_(v,8200,620,1180,520,2300);
-    Soup s=w.plain(0);for(int k=0;k<6;k+=1){box(s,ALLOY,0xA9ADB0,p3(8420,700+k*280,900),14,14,190);}
-    // on top: a reel each side behind the cab, a monitor, and the ladders
-    for(int k=-1;k<=1;k+=2){hose_reel(s,p3(3850,2790,820*k),310,560,0x7A2A26,true);tube(s,TRIM,0x7A2A26,p3(4200,2960,1010*k),p3(4540,2200,1180*k),19,19,12,true);tube(s,ALLOY,0xB9BDC0,p3(3560,3130,600*k),p3(4160,3130,600*k),22,22,12,true);}
-    int a=w.swings_on(0,"cannon turn",p3(6900,2470,-520),UPRIGHT,9000);tube(w.plain(a),PAINT,0x7A1418,p3(6900,2460,-520),p3(6900,2700,-520),86,76,22,true);int d=w.swings_on(a,"cannon lift",p3(6900,2740,-520),ACROSS_HER,4500);ball(w.plain(d),PAINT,0x7A1418,p3(6900,2760,-520),130,110,110);tube(w.plain(d),TRIM,0x17181A,p3(6900,2790,-520),p3(7350,2830,-520),66,52,20,true);
-    int l=ladder_rack(w,4300,8100,2690,4100,3600);ladder_along(w.plain(l),4300,8250,2700,300,230,42,0);ladder_along(w.plain(l),4500,8150,2790,300,200,38,0xC9A21E);for(int k=0;k<2;k+=1){box(s,ALLOY,0x9DA1A4,p3(6200,2590,120+k*360),1900,14,24);}tube(s,ALLOY,0xC4C8CA,p3(4350,2600,-880),p3(8100,2600,-880),58,58,20,true);
-    rear_lamps(s,8385,620,1200);box(s,ALLOY,0xA9ADB0,p3(8400,470,0),36,30,1150);beacon(s,p3(8200,2520,1020),80,60,80,0x1C3FC4);beacon(s,p3(8200,2520,-1020),80,60,80,0xB3121A);tube(s,ALLOY,0xC4C8CA,p3(3230,900,-960),p3(3230,3080,-960),75,75,24,true);
-    // under the cab and between the lockers
-    Soup u=e.works;truck_engine(u,520,860,1000);frame_under(u,300,8250,860,axles_(fx_,rx),r,400);tube(u,METAL,0x6A6F73,p3(3700,1000,-300),p3(3700,1000,300),260,260,28,true);tube(u,METAL,0x3A3D40,p3(2600,900,0),p3(3650,980,0),46,46,14,true);
-    int _a=e.tank("water",1300,p3(6300,1720,0),560,600,PAINT,0xC7CDD0);int _b=e.tank("class B foam",200,p3(5450,1720,120),480,430,PAINT,0xC9A23A);int _c=e.tank("class A foam",25,p3(5200,1500,-420),250,130,PAINT,0x4C8A5A);int _d=e.tank("diesel",200,p3(5000,760,700),230,250,ALLOY,0xA9ADB0);int _f=e.tank("AdBlue",47,p3(5100,740,-700),200,190,PAINT,0x2E6FA8);
-    carry(w,0,m,v);e.axle(t,fx_,2060,true,false,turned);e.axle(t,rx,1830,false,true,turned+70);e.base=rx-fx_;return e;}
+export List<int> axles_(int a,int b){List<int> l=new List<int>();l.push(a);l.push(b);return l;}
 
 // The bush fire tanker: four-wheel drive, high off the ground, four thousand litres, a place behind the cab where a crew can work the hoses from.
 export Rescue heavy_tanker(int turned){Rescue e=rescue("Heavy tanker",8220,2500,3350);Machine w=e.w;int fx_=1387;int rx=fx_+4150;Tyre t=tyre("279/88R22");int r=t.radius();List<Band> b=new List<Band>();int black=0x17181A;

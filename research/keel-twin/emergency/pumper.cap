@@ -1,0 +1,92 @@
+// The pumper that does most of the work in Melbourne: a crew cab, a pump panel each side behind it, three shuttered lockers a side, two hose reels and ladders on top.
+//
+//   pumper(turned)   the whole of it: four doors, seven shutters, the flap in her nose, the cab that tilts off its engine, the water cannon and the ladders move
+//
+// Where each part comes from (emergency/PUMPER.md has the whole list):
+//   published       length, width, height over everything, power, water, foam and fuel
+//   photographs     outline, doors, glass, arches, steps, lockers, pump panel, reels, lamps and livery: read off three photographs, scaled from both wheels, to about 40 mm
+//   by eye          the cab's insides, lockers' insides, her right-hand panel, engine and pipes
+// Left out: the maker's badge and name, the service's crest, name, slogans and web address, her number and registration.
+const int PU_GREY=0x33363A;const int PU_FRONT=1480;export const int PU_REAR=6380;const int PU_LOW=1040;const int PU_CAB=3190;export const int PU_END=8436;export const int PU_IRON=0x7C1A1C;
+export Rescue pumper(int turned){Rescue e=rescue("Pumper",8436,2400,2969);Machine w=e.w;Tyre t=tyre("279/88R22");int r=t.radius();List<Band> b=new List<Band>();
+    Coach c=coach(0,PU_CAB);c.top=fine_curve("0 2690 140 2735 520 2766 3190 2768");c.belt=fine_curve("0 1830 3190 1830");c.half=fine_curve("0 1200 3190 1200");c.sill=fine_curve("0 330 3190 330");c.flank=fine_curve("0 0 800 0 900 3 1000 10");
+    c.nose=fine_curve("330 46 420 10 700 0 860 4 1030 34 1048 26 1400 34 1650 84 1700 112 2510 318 2660 330 2768 372");c.tail=fine_curve("0 0 2768 20");c.lean=60;c.plan_x=340;c.plan_z=190;c.lip=26;c.back_x=130;c.back_z=46;c.back_lip=20;c.corner=110;c.crown=26;c.bow=60;c.fade=760;c.back_fade=300;
+    Motor m=motor(c,FIRE_RED,ENAMEL,50);m.cab0=80;m.cab1=PU_CAB-60;m.floor=1180;m.lined=0xA9AAA6;Motor n=motor(c,PU_GREY,TRIM,50);n.cab0=80;n.cab1=100;
+    // What stays when the cab tilts: bumper, lamps, arches and steps, all below one line.
+    List<P3> lip=outline_of("738 -50 738 480 850 880 1030 1110 1250 1184 1700 1184 1960 1100 2100 820 2152 480 2152 -50");n.paint=take(m.paint,BESIDE,lip,-WIDE,WIDE);joined(n.paint,take(m.paint,BESIDE,oblong(-300,0,2152,PU_LOW),-WIDE,WIDE));Facets _under=take(m.paint,BESIDE,oblong(2152,0,3400,PU_LOW+14),-WIDE,WIDE);
+    arch_cut(n,PU_FRONT,r,600,outline_of("892 -50 892 600 965 880 1120 1062 1290 1118 1670 1118 1850 1055 2005 860 2068 600 2068 -50"),lip,TRIM,0x25272A,620);
+    int cab=w.swings_on(0,"engine cab tilt",p3(260,900,0),ACROSS_HER,5200);
+    pu_front_(m,n,b);pu_livery_(b);
+    m.screen_ahead(rounded_off(outline_of("-1092 1692 1092 1692 1092 2520 -1092 2520"),70),44,-WIDE,760,false);
+    hung_door_by(m,"front door",rounded_off(outline_of("300 1052 760 1052 1384 1206 1384 2592 336 2592 300 1800"),34),rounded_off(outline_of("356 1790 1262 1862 1262 2498 436 2498"),50),0,true,7600,56,1352);pu_mirrors_(m);
+    hung_door_by(m,"rear door",rounded_off(outline_of("1862 1196 2170 1066 2952 1066 2952 2604 1862 2604"),40),rounded_off(outline_of("1932 1846 2842 1890 2842 2538 1932 2538"),50),0,true,7600,56,1352);
+    m.screen_ahead(rounded_off(outline_of("-700 1900 700 1900 700 2480 -700 2480"),70),40,PU_CAB-250,WIDE,true);
+    int bay=lid_on(w,cab,m,"front flap",ALONG,rounded_off(outline_of("-846 1050 846 1050 930 1400 985 1510 1060 1640 -1060 1640 -985 1510 -930 1400"),14),-200,420,p3(110,1640,0),ACROSS_HER,-6800,b);pu_flap_(m,w.plain(bay));pu_nose_bay_(m.plain);
+    pu_inside_(e,m.plain);pu_roof_(m.plain);carry(w,cab,m,b);
+    // the bumper and the steps
+    List<Band> g=new List<Band>();pu_bumper_(n,g);pu_steps_(n);belly_under(n.plain,c,90,736,TRIM,0x0E0F10);carry(w,0,n,g);
+    pu_body_(e,w);
+    Soup u=e.works;truck_engine(u,520,750,980);frame_under(u,300,8250,820,axles_(PU_FRONT,PU_REAR),r,400);tube(u,METAL,0x6A6F73,p3(3700,960,-300),p3(3700,960,300),260,260,28,true);tube(u,METAL,0x3A3D40,p3(2600,900,0),p3(3650,960,0),46,46,14,true);for(int k=-1;k<=1;k+=2){tube(u,ALLOY,0xA9ADB0,p3(3700,960,240*k),p3(3980,958,900*k),62,62,18,true);}
+    int _a=e.tank("water",1300,p3(6300,1450,0),440,600,PAINT,0xC7CDD0);int _b=e.tank("class B foam",200,p3(5100,1500,120),440,430,PAINT,0xC9A23A);int _c=e.tank("class A foam",25,p3(5000,1450,-420),250,90,PAINT,0x4C8A5A);int _d=e.tank("diesel",200,p3(5080,740,700),220,250,ALLOY,0xA9ADB0);int _f=e.tank("AdBlue",47,p3(5100,740,-700),200,190,PAINT,0x2E6FA8);
+    e.axle(t,PU_FRONT,2060,true,false,turned);for(int q=0;q<2;q+=1){pointers_(e.wheels[q],t,q*2-1,turned+PU_FRONT);}e.axle(t,PU_REAR,1830,false,true,turned+70);e.base=PU_REAR-PU_FRONT;return e;}
+// Slanting lime bars on red, their heads towards the front, as on her sides. wide: from one bar to the next.
+export void pu_bars_(List<Band> b,int x0,int x1,int y0,int y1,int wide){int lean=(y1-y0)*75/100;int n=(x1-x0)/wide+2;for(int i=0;i<n;i+=1){int x=x0+wide*i-lean;int h=wide*72/100;List<P3> l=new List<P3>();int a=m_max(x,x0);int d=m_min(x+h,x1);if(d<=a){continue;}l.push(p3(a,y1,0));l.push(p3(d,y1,0));l.push(p3(m_min(x+h+lean,x1),y0,0));l.push(p3(m_min(m_max(x+lean,x0),x1),y0,0));b.push(band(BESIDE,wrapped(l),0,PAINT,LIME));}}
+void pu_livery_(List<Band> b){b.push(band(BESIDE,oblong(-100,2612,PU_CAB+60,2900),0,ENAMEL,WHITE_));pu_bars_(b,306,PU_CAB-6,1285,1425,238);
+    // black between the glass of her nose and her front doors, and a dark joint where the doors meet the panel between them
+    b.push(band(BESIDE,outline_of("0 1690 262 1690 296 1800 330 2612 200 2612"),0,PIANO,0x141517));}
+// Her nose above the bumper: a flap between two seams, a dark intake at each upper corner, lime lines with black slots between them.
+void pu_front_(Motor m,Motor n,List<Band> b){Soup s=m.plain;int black=0x0C0D0E;
+    b.push(band(ALONG,oblong(-1250,2636,1250,2900),-1,ENAMEL,WHITE_));b.push(band(ALONG,oblong(-1250,2500,1250,2640),-1,PIANO,0x111214));b.push(band(ALONG,oblong(-1250,1652,1250,1702),-1,PIANO,black));b.push(band(ALONG,oblong(-1250,1690,-1080,2520),-1,PIANO,0x141517));b.push(band(ALONG,oblong(1080,1690,1250,2520),-1,PIANO,0x141517));
+    both_ways_(b,"668 1482 775 1556 1040 1622 958 1476",TRIM,black);
+    for(int q=0;q<3;q+=1){int y=nth_(nums("1420 1240 1064"),q);int z=nth_(nums("760 745 725"),q);b.push(band(ALONG,oblong(-z,y-19,z,y+19),-1,PAINT,LIME));int y0=nth_(nums("1292 1112 1050"),q);int y1=nth_(nums("1380 1198 1060"),q);z=nth_(nums("600 540 1"),q);if(q<2){b.push(band(ALONG,rounded_off(oblong(-z,y0,z,y1),14),-1,TRIM,black));}}
+    // a visor of dark plastic over the glass, proud of the roof
+    pu_ledge_(m,s,2512,2628,40,PIANO,0x101113);
+    // each corner: a dark slot, two bars of small lamps beside it, and the word that a driver ahead reads in the mirror
+    for(int k=-1;k<=1;k+=2){P3 a=pu_side_(m.c,132,1225,4,k);P3 d=pu_side_(m.c,200,1225,4,k);for(int i=0;i<2;i+=1){P3 q=pu_side_(m.c,46,1204+i*44,14,k);P3 v=pu_side_(m.c,112,1204+i*44,14,k);tube(s,TRIM,0x15171A,q,v,20,20,8,true);tube(s,LAMP_PLASTIC,0xDDE3E6,p_add(q,-10,0,5*k),p_add(v,-10,0,5*k),13,13,8,true);}
+        tube(s,TRIM,black,p_mix(a,d,1,2),p_add(p_mix(a,d,1,2),4,-104,0),26,26,14,true);tube(s,TRIM,black,p_mix(a,d,1,2),p_add(p_mix(a,d,1,2),-4,104,0),26,26,14,true);
+        for(int i=0;i<4;i+=1){int x=nth_(nums("78 126 186 254"),i);int j=i;if(k>0){j=3-i;}int out_=nth_(nums("26 13 9 8"),i);P3 p=pu_side_(m.c,x-16,1540,out_,k);P3 q=pu_side_(m.c,x+16,1540,out_,k);P3 u=p_unit(p_sub(q,p));if(k>0){u=p3(-u.x,-u.y,-u.z);}painted_(s,spell("FIRE".slice(j,j+1)),p_add(p_mix(p,q,1,2),0,-50,0),u,p3(1400,8000,0),104,WHITE_);}}
+    // wipers, one after the other, and their grey caps
+    for(int k=0;k<2;k+=1){int z=-820+k*840;P3 a=pu_ahead_(m,z,1690,34);P3 d=pu_ahead_(m,z+800,1764,18);tube(s,TRIM,0x0B0B0C,a,p_mix(a,d,52,100),15,9,8,true);tube(s,TRIM,0x08080A,p_mix(a,d,18,100),p_add(d,6,14,0),8,7,8,true);ball(s,TRIM,0x0B0B0C,a,24,24,24);}
+    // lamps let into the white over the glass
+    for(int i=0;i<5;i+=1){int z=nth_(nums("-1020 -400 -160 80 760"),i);if(i==0||i==4){z=nth_(nums("-1000 1000"),i/4);}P3 a=pu_ahead_(m,z,2692,6);cushion(s,TRIM,0x24272A,a,12,20,74,0,12);for(int j=0;j<4;j+=1){ball(s,LAMP_PLASTIC,0xE6D9B8,p_add(a,-10,0,-48+j*32),6,11,11);}}
+    int _n=n.c.x0;}
+P3 pu_ahead_(Motor m,int z,int y,int proud){return p3(m.front_at(z,y)-proud,y,z);}
+// A place on her side or round her front corner, so far proud of it.
+P3 pu_side_(Coach c,int x,int y,int proud,int k){int g=c.out_at(x+6,y)-c.out_at(x-6,y);P3 d=p_unit(p3(-g,0,12));return p3(x+c.shifted(x,y*64)/64+d.x*proud/16384,y,(c.out_at(x,y)+d.z*proud/16384)*k);}
+// A ledge across her front and round its corners, its edges closed.
+void pu_ledge_(Motor m,Soup s,int y0,int y1,int proud,int mat,int rgb){List<P3> l=new List<P3>();List<P3> h=new List<P3>();for(int i=0;i<=8;i+=1){int x=330-i*270/8;l.push(pu_side_(m.c,x,y0,proud,-1));h.push(pu_side_(m.c,x,y1,proud/3,-1));}for(int i=1;i<12;i+=1){int z=-1000+i*2000/12;l.push(pu_ahead_(m,z,y0,proud));h.push(pu_ahead_(m,z,y1,proud/3));}for(int i=0;i<=8;i+=1){int x=60+i*270/8;l.push(pu_side_(m.c,x,y0,proud,1));h.push(pu_side_(m.c,x,y1,proud/3,1));}
+    int g=group(s);for(int i=0;i+1<l.len();i+=1){P3 a=l[i];P3 b=l[i+1];quad(s,g,mat,rgb,a,b,h[i+1],h[i],0,0,9,9);P3 c=p3(a.x+proud+20,a.y+6,a.z*96/100);P3 d=p3(b.x+proud+20,b.y+6,b.z*96/100);quad(s,0,mat,rgb,b,a,c,d,0,0,9,9);}}
+void pu_flap_(Motor m,Soup s){for(int k=-1;k<=1;k+=2){P3 a=pu_ahead_(m,590*k,1150,40);cushion(s,TRIM,0x0E0F10,a,44,58,60,0,16);tube(s,TRIM,0x17191B,p_add(a,-40,0,0),p_add(a,-52,0,0),46,42,20,true);box(s,TRIM,0x0A0B0C,p_add(a,-50,0,0),6,5,44);P3 q=pu_ahead_(m,525*k,1420,8);cushion(s,TRIM,0x15171A,q,12,20,66,0,12);cushion(s,LAMP_PLASTIC,side_blue_(k),p_add(q,-8,0,0),8,11,54,0,12);}
+    for(int q=0;q<2;q+=1){for(int i=0;i<5;i+=1){int y=nth_(nums("1300 1120"),q)+8+i*17;int z=nth_(nums("590 530"),q);tube(s,TRIM,0x2B2E31,pu_ahead_(m,-z,y,5),pu_ahead_(m,0,y,5),3,3,4,false);tube(s,TRIM,0x2B2E31,pu_ahead_(m,0,y,5),pu_ahead_(m,z,y,5),3,3,4,false);}}}
+void pu_nose_bay_(Soup s){room_facing_fore_(s,-820,820,1066,1636,120,430);for(int k=0;k<3;k+=1){int col=0xD8DCD6;if(k==1){col=0x3E7FC0;}if(k==2){col=0xD0A418;}ball(s,LAMP_PLASTIC,col,p3(300,1230,-460+k*460),90,120,130);tube(s,TRIM,0x17181A,p3(280,1340,-460+k*460),p3(262,1384,-460+k*460),36,36,14,true);}for(int k=0;k<2;k+=1){tube(s,TRIM,0x101113,p3(400,1580,-600+k*110),p3(400,1100,-300+k*120),17,17,10,false);}}
+// Bumper, lamps, the lower half of her grille, tow eyes and plate.
+void pu_bumper_(Motor n,List<Band> g){Soup s=n.plain;int black=0x0C0D0E;
+    g.push(band(ALONG,rounded_off(outline_of("-852 1034 852 1034 800 720 660 566 -660 566 -800 720"),60),-1,ENAMEL,FIRE_RED));
+    for(int q=0;q<3;q+=1){int y=nth_(nums("922 757 602"),q);int z=nth_(nums("712 700 610"),q);g.push(band(ALONG,oblong(-z,y-18,z,y+18),-1,PAINT,LIME));}g.push(band(ALONG,rounded_off(oblong(-500,966,500,1008),12),-1,TRIM,black));g.push(band(ALONG,rounded_off(oblong(-560,818,560,888),12),-1,TRIM,black));g.push(band(ALONG,rounded_off(oblong(-530,656,530,722),12),-1,TRIM,black));
+    g.push(band(ALONG,oblong(-1250,870,-840,876),-1,TRIM,black));g.push(band(ALONG,oblong(840,870,1250,876),-1,TRIM,black));g.push(band(ALONG,oblong(-1250,676,-790,682),-1,TRIM,black));g.push(band(ALONG,oblong(790,676,1250,682),-1,TRIM,black));
+    n.headlamp(rounded_off(outline_of("872 690 1392 690 1392 862 872 862"),18),640,2,10);
+    for(int k=-1;k<=1;k+=2){for(int i=0;i<3;i+=1){P3 a=pu_side_(n.c,136+i*26,775,3,k);P3 d=pu_side_(n.c,158+i*26,775,3,k);P3 u=p3(0,64,0);quad(s,0,LAMP_PLASTIC,0xD9761A,p_sub(a,u),p_sub(d,u),p_add(d,0,64,0),p_add(a,0,64,0),0,0,9,9);}
+        for(int q=0;q<2;q+=1){P3 a=pu_ahead_(n,(900+q*140)*k,580,4);if(q==1){a=pu_side_(n.c,72,580,2,k);}tube(s,TRIM,0x1A1C1E,p_add(a,40,0,0),p_add(a,-2,0,0),62,62,28,false);tube(s,ALLOY,0xDDE1E4,p_add(a,40,0,0),p_add(a,-4,0,0),34,53,28,false);ball(s,LENS,0xE8ECEE,p_add(a,10,0,0),16,52,52);}
+        P3 q=pu_ahead_(n,(-20+140*k),922,8);cushion(s,TRIM,0x15171A,q,12,20,66,0,12);cushion(s,LAMP_PLASTIC,side_blue_(k),p_add(q,-8,0,0),8,11,54,0,12);
+        // bolts of the bumper, a brass coupling each side to rinse her or fill her from the front
+        for(int i=0;i<2;i+=1){P3 v=pu_ahead_(n,(700+i*330)*k,410,1);ball(s,TRIM,0x0C0D0E,v,5,11,11);}P3 h=pu_ahead_(n,980*k,470,0);tube(s,METAL,0x8E7A55,p_add(h,30,0,0),p_add(h,-52,0,0),30,30,18,true);tube(s,METAL,0x8E7A55,p_add(h,-34,0,0),p_add(h,-34,-90,0),22,26,18,true);
+        // the lamp and the lock in the grey above her front steps
+        P3 f=pu_side_(n.c,520,930,2,k);cushion(s,LENS,0xDDE1E3,f,34,20,9,0,12);tube(s,TRIM,0x0F1012,pu_side_(n.c,380,930,0,k),pu_side_(n.c,380,930,10,k),44,38,20,true);}
+    P3 p=pu_ahead_(n,0,398,8);box(n.loose,PAINT,0xE9E9E4,p,4,62,186);box(n.loose,TRIM,0x15171A,p_add(p,4,0,0),4,86,300);}
+// A yellow tread with a ribbed top.
+export void yellow_tread_(Soup s,P3 c,int hx,int hy,int hz){cushion(s,PAINT,pu_yellow(),c,hx,hy,hz,0,14);int n=m_max(hx*2/34,2);for(int i=0;i<n;i+=1){box(s,TRIM,shade_by(pu_yellow(),62),p_add(c,-hx+hx*(i*2+1)/n,hy,0),6,3,hz-14);}}
+void pu_steps_(Motor n){Soup s=n.plain;for(int k=-1;k<=1;k+=2){// two steps ahead of the wheel, the lower one in a dark hollow
+        List<P3> l=rounded_off(oblong(276,446,706,690),14);Facets _gone=take(n.paint,BESIDE,l,n.low_(k),n.far_(k));n.returned(s,l,k,0,150,TRIM,0x15171A);box(s,TRIM,0x0C0D0E,p3(490,568,1040*k),216,124,6);
+        yellow_tread_(s,p3(492,822,1176*k),232,22,54);yellow_tread_(s,p3(484,412,1170*k),226,22,62);cushion(s,LAMP_PLASTIC,0xE07A10,p3(420,740,1200*k),50,24,8,0,12);
+        // two more under the rear door, on a dark frame that stands behind the arch
+        box(s,TRIM,0x1A1C1E,p3(2620,640,960*k),420,300,30);box(s,TRIM,PU_GREY,p3(2196,620,1080*k),36,330,120);box(s,TRIM,PU_GREY,p3(3010,560,1070*k),26,220,110);box(s,TRIM,0x24272A,p3(2620,770,1060*k),410,44,100);box(s,TRIM,0x24272A,p3(2640,350,1050*k),400,34,90);
+        yellow_tread_(s,p3(2540,838,1120*k),320,22,70);yellow_tread_(s,p3(2680,402,1122*k),330,22,76);cushion(s,LAMP_PLASTIC,0x9E1418,p3(2620,560,994*k),50,34,10,0,12);
+        // air bottles behind the steps
+        tube(s,PAINT,0x101113,p3(3060,800,960*k),p3(3200,800,960*k),110,110,26,true);tube(s,PAINT,0x101113,p3(3060,540,960*k),p3(3200,540,960*k),92,92,26,true);}
+    box(s,METAL,0x1C1E20,p3(3180,700,0),24,300,800);}
+// Two glasses in a tall black shell with a small one over it, and one over the door that looks down at the kerb.
+void pu_mirrors_(Motor m){int n=m.leaves.len();for(int q=0;q<2;q+=1){int k=q*2-1;Soup s=m.leaves[n-2+q].loose;int z=1420*k;cushion(s,TRIM,0x17181B,p3(240,2010,z),66,232,118,0,22);cushion(s,TRIM,0x17181B,p3(240,2330,z),72,92,122,0,20);tube(s,TRIM,0x141517,p3(420,2290,1170*k),p3(260,2262,1340*k),24,20,12,true);tube(s,TRIM,0x141517,p3(400,1800,1196*k),p3(260,1772,1370*k),36,28,14,true);cushion(s,TRIM,0x141517,p3(392,1800,1206*k),62,54,26,0,14);
+        quad(s,0,LOOKING_GLASS,0x9AA2A6,p3(309,1810,z-92),p3(309,1810,z+92),p3(309,2200,z+92),p3(309,2200,z-92),0,0,9,9);quad(s,0,LOOKING_GLASS,0x9AA2A6,p3(315,2266,z-92),p3(315,2266,z+92),p3(315,2394,z+92),p3(315,2394,z-92),0,0,9,9);
+        cushion(s,TRIM,0x17181B,p3(960,2496,1300*k),146,52,94,0,18);box(s,TRIM,0x141517,p3(960,2566,1200*k),34,36,50);}}
+// Yellow pointers on the nuts of a front wheel, which show at a glance if one has turned.
+void pointers_(Soup s,Tyre t,int hand,int turned){int m=t.rim_radius();int h=t.wide/2;for(int i=0;i<10;i+=1){int a=i*4096/10+turned;int r=m*61/100;P3 c=p3(r*m_cos(a)/16384,r*m_sin(a)/16384,h*60/100*hand);tube(s,PAINT,0xD9B21C,p_add(c,0,0,-16*hand),p_add(c,0,0,12*hand),25,22,14,true);int b=a+130;P3 d=p3((r+30)*m_cos(b)/16384,(r+30)*m_sin(b)/16384,h*60/100*hand);ball(s,PAINT,0xD9B21C,d,11,11,5);}}

@@ -38,7 +38,7 @@ KERB_="$N/lib/land/dust.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N
 ROAD="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/coachwork.cap $N/lib/land/wheels.cap $N/lib/land/cabin.cap $N/lib/land/motorcar.cap $N/lib/land/duty.cap $N/road/fleet.cap $N/road/shapes.cap $N/road/cars.cap $N/road/working.cap $N/road/twin.cap"
 # Emergency vehicles: the same bodies, with parts that move on one another.
 RESCUERS="$ROAD $N/lib/land/moving.cap $N/lib/land/bodywork.cap $N/lib/land/gear.cap $N/emergency/rescue.cap $N/emergency/markings.cap $N/emergency/fleet.cap $N/emergency/pose.cap"
-FIRE_FLEET="$RESCUERS $N/emergency/electric.cap $N/emergency/electric_room.cap $N/emergency/trucks.cap $N/emergency/platform.cap $N/emergency/garage_fire.cap"
+FIRE_FLEET="$RESCUERS $N/emergency/electric.cap $N/emergency/electric_room.cap $N/emergency/trucks.cap $N/emergency/pumper.cap $N/emergency/pumper_works.cap $N/emergency/platform.cap $N/emergency/garage_fire.cap"
 LIGHT_FLEET="$RESCUERS $N/emergency/light.cap $N/emergency/stretcher.cap $N/emergency/ambulance_room.cap $N/emergency/ambulance.cap $N/emergency/helicopter.cap $N/emergency/garage_light.cap"
 KERBSIDE="$ROAD $KERB_"          # people at a car's doors
 # How materials behave, from the materials library: record, sources, the materials, loads, pairs, and what time and damp do.
