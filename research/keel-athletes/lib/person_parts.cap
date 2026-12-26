@@ -16,6 +16,15 @@ export void paint_head(Cast m,Sculptor s,int shadow,int cut,int blush){
 export int bearded(int x,int y,int f,int long_){int py=y*100/(100+long_);int pz=m_abs(x);int line=-190-(f-60)*62/100;if(f>560){line=-560+(f-560)*30/100;}if(f>860){line=-470;}int keep=m_clamp((line-py+20)*1000/130,0,1000);int low=-790-(f-190)*58/100;if(low< -1150){low=-1150;}keep=keep*m_clamp((py-low+20)*1000/110,0,1000)/1000;if(f<100){keep=keep*m_clamp((f+10)*1000/110,0,1000)/1000;}if(f>800){int bald=soft_box_(py,-865,65)*soft_box_(pz,125,65)/1000*m_clamp((f-840)*12,0,1000)/1000;bald=m_max(bald,m_clamp((py+590)*14,0,1000)*soft_box_(pz,0,34)/1000);keep=keep*(1000-bald*(360+m_clamp((py+900)*2,0,290))/1000)/1000;}return keep;}
 // 1000 within `half` of `mid`, and fading to nothing over as much again.
 int soft_box_(int v,int mid,int half){return m_clamp((half*2-m_abs(v-mid))*1000/half,0,1000);}
+// The skin of a head and what of the neck goes with it. The part of it that is looked at, from the brows to the chin, is made nearly twice as
+// fine as the rest: lids, nostrils and the line of the lips are narrower than a millimetre, and in the coarser skin their edges came out as teeth.
+export Cast head_skin(Clay q,Rig r,int u,int cell,int per){
+    P3 h=r.head.o;Cast whole=trimmed_by(q.mould(cell,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);if(cell>30){return whole;}
+    P3 m=r.head.put(0,-36*u,70*u);int out=70*u;Cast fine=in_front_(q.mould(cell*9/16,0,p3(m.x-out,m.y-out,m.z-out),p3(m.x+out,m.y+out,m.z+out)),r.head,u,false);Cast rest=in_front_(whole,r.head,u,true);
+    int n=rest.near.len();for(int i=0;i<fine.near.len();i+=1){rest.near.push(fine.near[i]);for(int k=0;k<3;k+=1){rest.f.pos.push(fine.f.pos[i*3+k]);rest.f.nor.push(fine.f.nor[i*3+k]);rest.f.grain.push(fine.f.grain[i*3+k]);}}
+    for(int i=0;i<fine.f.tri.len();i+=1){rest.f.tri.push(fine.f.tri[i]+n);}for(int i=0;i<fine.f.of_.len();i+=1){rest.f.of_.push(0);}size_up(rest.f);return rest;}
+// The front of a face, or all but that. They meet with a quarter of a millimetre to spare.
+Cast in_front_(Cast s,At_ h,int u,bool rest){List<int> g=new List<int>();for(int i=0;i<s.near.len();i+=1){P3 v=h.back(p3(s.f.pos[i*3],s.f.pos[i*3+1],s.f.pos[i*3+2]));int d=m_max(m_max(m_abs(v.x)-56*u,m_abs(v.y+36*u)-56*u),18*u-v.z);if(rest){d=-d-u/4;}g.push(d);}return cut_along(s,g);}
 // Teeth, gums and tongue, where a mouth is open enough to show them.
 export void show_mouth(Camera_ c,Sculptor s){
     if(s.l.open<60&&s.l.smile<260){return;}List<Putty> in_=inside_mouth(s.face);for(int i=0;i<in_.len();i+=1){Clay q=clay();q.hold(in_[i],s.f,s.u,IN_TRUNK);P3 mid=s.p(0,-740,700);Cast m=q.mould(18,0,p3(mid.x-1900,mid.y-1900,mid.z-1900),p3(mid.x+1900,mid.y+1900,mid.z+1900));if(m.near.len()==0){continue;}

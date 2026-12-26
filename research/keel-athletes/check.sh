@@ -39,7 +39,7 @@ make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks"
 make_ vein_checks $DRESSED "$N/programs/vein_checks.cap"; "$N/build/vein_checks" || bad=1
 make_ wrist_checks $DRESSED "$N/programs/wrist_checks.cap"; "$N/build/wrist_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
-make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports moments veins")) $N/lib/plain_arms.cap "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
@@ -50,12 +50,12 @@ make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_c
 make_ build_checks $(bare $BODIES) "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $DRESSED "$N/programs/carried.cap"
-make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports moments veins")) $N/lib/plain_arms.cap "$N/programs/borne_fit.cap"
+make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
 make_ sheet $DRESSED $BYSPORT $EASEL "$N/programs/sheet.cap"
 make_ peeled $PEELED "$N/programs/peeled.cap"
-make_ layered $DRESSED $BYSPORT $LAYERS "$N/programs/layered.cap"
+make_ layered $(bare $(without "touch feeling crowd gait outline holding ready three sports scenes moments veins likeness")) $N/lib/plain_arms.cap $BYSPORT $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
 make_ glance $DRESSED "$N/programs/glance.cap"

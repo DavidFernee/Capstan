@@ -110,14 +110,14 @@ export void sculpt_lips(Putty s,Mouth m){
         s.tube(way,r,34);
         if(which>0){Spot p=margin(m,0,1);int h=lip_high(m,k,0,1);s.egg(to_tenths(spot(p.x+h*14/100,p.y+h*34/100,0)),spot(h*4/MM_+4,h*4/MM_,62),0,0,0,26);}
         else{for(int i=1;i>=-1;i-=2){Spot p=margin(m,330*i,-1);int h=lip_high(m,k,330*i,-1);s.egg(to_tenths(spot(p.x+h*16/100,p.y-h*46/100,p.z)),spot(h*5/MM_+3,h*43/10/MM_,86),120*i,0,0,30);}}
-        s.stroke(rim,fine,2);
+        s.stroke(rim,fine,1);
     }
 }
 // Where a place is on the mouth. red: how far within the red, 0 to ONE_. wet: how near the line between the lips. up: which lip.
 export struct OnLip { int red;int wet;bool upper; }
 export void on_lip(Mouth m,Lipline k,OnLip o,int x,int y,int z,int uneven){
     o.red=0;o.wet=0;int f=-x*10/MM_;if(f<780||f>1120||y> -36*MM_||y< -130*MM_){return;}int end=tenths(m.left.z);if(z<0){end=-tenths(m.right.z);}int t=(z<<10)/fx_max(end,1);if(fx_abs(t)>1090){return;}t=fx_clamp(t,-1024,1024);
-    Spot a=margin(m,t,1);Spot b=margin(m,t,-1);int ha=lip_high(m,k,t,1);int hb=lip_high(m,k,t,-1);int in_=fx_min(a.y+ha-y,y-(b.y-hb))+uneven;o.red=fx_step(in_,-tenths(8),tenths(11));if(o.red==0){return;}
+    Spot a=margin(m,t,1);Spot b=margin(m,t,-1);int ha=lip_high(m,k,t,1);int hb=lip_high(m,k,t,-1);int in_=fx_min(a.y+ha-y,y-(b.y-hb))+uneven;o.red=fx_step(in_,-tenths(11),tenths(17));if(o.red==0){return;}
     o.upper=y>(a.y+b.y)/2;int off=y-a.y;int h=ha;if(!o.upper){off=b.y-y;h=hb;}o.wet=ONE_-fx_step((off<<10)/fx_max(h,tenths(6)),40,760);
 }
 export const int AU_INNER=0;                                                  // 1   frontalis, inner: lifts the brows where they meet
@@ -461,7 +461,7 @@ export struct Complexion {
         // The wet rim of the lids.
         for(int i=1;i>=-1;i-=2){int px=x+tenths(self.ef);int pz=z-tenths(self.ez*i);int q=px*px+y*y+pz*pz;int wet=tenths(133);if(q<wet*wet&&px<0){int h=ONE_-fx_step(fx_sqrt(q),tenths(125),wet);b+=h*3/2;m-=(m*h*6/10)>>16;oil+=h/2;}
             // And the pink flesh in the two corners, which has next to no pigment in anybody. Found by how far behind the skin round it it lies.
-            int side_=fx_abs(pz);if(side_>tenths(84)&&side_<tenths(172)&&fx_abs(y)<tenths(52)&&px<0){int front=tenths(112)-fx_max(side_-tenths(120),0)/2;if(pz*i>0){front=front-(side_-tenths(84))/3;}int h=ONE_-fx_step(-px,front-tenths(12),front-tenths(2));b+=h*2;m-=(m*h*8/10)>>16;oil+=h*2/3;}}
+            int side_=fx_abs(pz);int most=172;if(pz*i>0){most=148;}if(side_>tenths(84)&&side_<tenths(most)&&fx_abs(y)<tenths(46)&&px<0){int front=tenths(112)-fx_max(side_-tenths(120),0)/2;if(pz*i>0){front=front-(side_-tenths(84))/3;}int h=ONE_-fx_step(-px,front-tenths(12),front-tenths(2));b+=h*2;m-=(m*h*8/10)>>16;oil+=h*2/3;}}
         self.blood=b;self.melanin=m;self.coarse=coarse;self.rough=fx_clamp(32000-((oil*6000)>>16)+fx_noise(x,y,z,11,s+85)/22-((self.lip*(3500+((self.wet*5000)>>16)))>>16),9000,40000);self.shine=720+((oil*220)>>16)-((self.lip*170)>>16);
     }
 }
