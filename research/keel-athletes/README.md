@@ -294,9 +294,9 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 
 | What | Found |
 |---|---|
-| The average of the twelve, against 173 women of the Italian first division | @@ |
+| The average of the twelve, against 173 women of the Italian first division | Waist 673 mm (692), hips 956 (940), flexed arm 285 (280), thigh 548 (536), calf 361 (359) |
 | From one to the next | Girths differ by 10 to 20 mm at one weight; real players, who differ in weight too, by 20 to 48 |
-| Where fat sits | Waist against hips runs from about 0.69 to 0.76: some carry it high, some low |
+| Where fat sits | Waist against hips runs from about 0.68 to 0.74: some carry it high, some low |
 | Three hundred on paper | Fat from the least a woman player is given to twice the average; fewer than one in sixteen at the least |
 | Against a ballerina | Thigh, hips and arm all much rounder |
 
