@@ -14,16 +14,23 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 
 ## The kinds
 
+    PlainGarment g=polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(2);
+    Loose l=shirt_alone(g,mens(SizeLetter.L));
+
 | file | what is in it |
 |---|---|
-| `lib/garment.cap` | what every garment shares: cloth, colours, size, fit, how much its seams weigh, how far it may stretch |
+| `lib/garment.cap` | what every garment shares: `in_cloth`, `coloured`, `looser`, `long_`, `undone`, `unzipped`; sizes `mens` and `womens`; what its seams weigh and how far it may stretch |
 | `lib/shirts.cap` | `t_shirt`, `singlet`, `long_sleeved_top`, `jumper`, `sweatshirt`, `shirt`, `short_sleeved_shirt`, `polo` |
-| `lib/trousers.cap` | `jeans`, `plain_trousers`, `tracksuit_trousers`, `shorts`, and for now `plain_skirt` and `plain_dress` |
-| `lib/hats.cap` | cap, sun hat, bucket hat, drawn on a person |
+| `lib/trousers.cap` | `jeans`, `plain_trousers`, `tracksuit_trousers`, `shorts` |
+| `lib/skirts.cap` | `short_skirt`, `plain_skirt`, `long_skirt`, `sleeveless_dress`, `dress_plain`, `long_dress` |
+| `lib/jackets.cap` | `denim_jacket`, `coat`, `hooded_top`, `quilted_jacket`, `sailing_shell`; their cuts are in `lib/cuts.cap` |
+| `lib/socks.cap` | `ankle_sock`, `crew_sock`, `long_sock` |
+| `lib/gloves.cap` | `knitted_glove`, `leather_glove` |
+| `lib/headwear.cap` | `cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves; `lib/hats.cap` draws them on a person |
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
 
-Still to come: jackets, underwear and swimwear, socks, gloves, shoes; hats by themselves.
-The cutting is `research/keel-modern`'s, which moves here as each kind is ready; its names go on working.
+Underwear and swimwear are being written by the historical fashions session, and shoes by the sneakers session.
+The cutting itself is still in `research/keel-modern`, and its names go on working.
 
 ## What the figures rest on
 
@@ -34,4 +41,6 @@ What seams, pockets and buttons add, how far a cloth may be drawn, and the sizes
 
 Women keep at least a bra and close shorts on under whatever they wear. The cuts belong to nobody, and there are no logos.
 
-`check.sh` cuts thirteen garments by themselves, reads them back with `lib/loose.cap` alone and holds their weights to a range we set for ordinary ones.
+A brim is as soft as the crown, a jacket has no lining or wadding, and fingers of a glove are parted with a few slits, tied, where the cut had joined them.
+
+`check.sh` cuts twenty-eight garments by themselves, reads them back with `lib/loose.cap` alone, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans.

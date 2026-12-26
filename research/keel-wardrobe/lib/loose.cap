@@ -6,6 +6,7 @@
 //   g.pull[e]                                the force that would stretch it to double, mN. It pulls and hardly pushes: cloth buckles
 //   g.mass[i]                                what a corner weighs, micrograms; g.milligrams() for all of it
 //   g.tie_a  g.tie_b  g.tie_len              buttons and seams that hold two corners together, 1/512 mm apart
+//   g.openings()                             how many holes there are to go in or out by: four in a T-shirt
 //   g.cloth                                  the cloth's own figures
 //   Loose h=simpler(g,25);                   the same garment with a corner about every 25 mm, for something that has to move at once; it weighs the same
 //
@@ -19,6 +20,10 @@ export struct Loose { ClothFigures cloth;List<int> pos;List<int> tri;List<int> a
     int milligrams(){int n=0;for(int i=0;i<self.mass.len();i+=1){n+=self.mass[i];}return n/1000;}
     // Square millimetres of cloth.
     int area(){int n=0;for(int t=0;t+2<self.tri.len();t+=3){n+=self.wide_(t);}return n/1024;}
+    // How many holes there are to go in or out by: four in a T-shirt, one in a sock. -1 if anywhere three triangles share a side, which no cloth does.
+    int openings(){int n=self.corners();LooseEnds_ side=loose_ends_(self.tri.len());for(int t=0;t+2<self.tri.len();t+=3){for(int q=0;q<3;q+=1){int a=self.tri[t+q];int b=self.tri[t+(q+1)%3];int had=side.find(a,b);if(had<0){had=0;}if(had>1){return -1;}side.put(a,b,had+1);}}
+        List<int> up=new List<int>();for(int i=0;i<n;i+=1){up.push(-1);}int rings=0;
+        for(int t=0;t+2<self.tri.len();t+=3){for(int q=0;q<3;q+=1){int a=self.tri[t+q];int b=self.tri[t+(q+1)%3];if(side.find(a,b)!=1){continue;}if(up[a]<0){up[a]=a;rings+=1;}if(up[b]<0){up[b]=b;rings+=1;}while(up[a]!=a){a=up[a];}while(up[b]!=b){b=up[b];}if(a!=b){up[a]=b;rings-=1;}}}return rings;}
     // Twice a triangle's area over two: 1/1024 mm2.
     int wide_(int t){int i=self.tri[t]*3;int j=self.tri[t+1]*3;int k=self.tri[t+2]*3;int ux=self.pos[j]-self.pos[i];int uy=self.pos[j+1]-self.pos[i+1];int uz=self.pos[j+2]-self.pos[i+2];int vx=self.pos[k]-self.pos[i];int vy=self.pos[k+1]-self.pos[i+1];int vz=self.pos[k+2]-self.pos[i+2];
         int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;return loose_root_(x*x+y*y+z*z)/2;}

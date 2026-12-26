@@ -1,0 +1,14 @@
+// Keel wardrobe: gloves. A knitted glove and a leather one, by themselves, one hand at a time.
+//
+//   PlainGarment g=knitted_glove();   Loose l=glove_alone(g,size,0);      0 the left hand, 1 the right
+//
+// A glove is cut from the hand of a standard body of its size. cut.ease: how far it stands off the skin, mm; cut.sleeve: how far up the forearm it comes from the wrist, mm on somebody of 1750.
+PlainGarment glove_(string name,Fabric f,int paint,int ease,int up){PlainGarment g=plain_garment(name,f,paint,a_top(ease,up,0,0));g.made=150;return g;}
+export PlainGarment knitted_glove(){return glove_("knitted glove",knitted_wool().weighing(300),JUMPER_KNIT,1,55);}
+// Leather: about 1 mm thick and 700 g to the square metre, stiff and hard to stretch. Typical figures, set by us.
+export PlainGarment leather_glove(){Fabric f=make_fabric("glove leather",700,300,300,12000,12000,400,100,0);f.grip=600;return glove_("leather glove",f,DRILL,1,40);}
+// Fingers and thumb held apart, so that the wool of one is not cut in one with the next.
+void spread_out_(Rig r){while(r.grip.len()<6){r.grip.push(0);}for(int i=0;i<2;i+=1){r.grip[i*3]=0;r.grip[i*3+1]=900;r.grip[i*3+2]=0;}}
+export Loose glove_alone_for(PlainGarment g,Physique b,int side){Rig r=rigged(b,fitting_pose());spread_out_(r);lay_fingers(b,r);Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int i=m_clamp(side,0,1);At_ f=r.fore[i];List<Edge_> l=new List<Edge_>();
+    l.push(new Edge_{kind:0,f:f,g:f,a:-r.forearm+g.cut.sleeve*per,b:0,c:0,d:0,r:0});P3 o=r.hand[i].o;Sewn w=darned(sewn_from(b,r,q,g.cut.ease*per,56,p3(o.x-9000,o.y-9000,o.z-6000),p3(o.x+9000,o.y+5000,o.z+6000),l,1000));return loosened(g,w.x,w.cast.f.tri,w.ea,w.eb,w.len,new List<int>());}
+export Loose glove_alone(PlainGarment g,GarmentSize s,int side){return glove_alone_for(g,standing_in(s),side);}

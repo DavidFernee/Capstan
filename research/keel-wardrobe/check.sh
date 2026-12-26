@@ -1,15 +1,21 @@
 #!/bin/bash
 # Cuts a few garments by themselves, reads them back with lib/loose alone, and holds them to what such things weigh. Run from anywhere: research/keel-wardrobe/check.sh
 cd "$(dirname "$0")/../.."; . research/keel-wardrobe/sources.sh; B=$D/build; bad=0
-build/capstanc build --release -o $B/loose.c $GARMENTS $D/programs/loose.cap > $B/loose.log 2>&1 || { grep -A3 error $B/loose.log; exit 1; }
-build/capstanc build --release -o $B/weighed.c $LOOSE $D/programs/weighed.cap > $B/weighed.log 2>&1 || { grep -A3 error $B/weighed.log; exit 1; }
-gcc -O3 -std=gnu11 -w -Iruntime $B/loose.c -o $B/loose -lm & gcc -O2 -std=gnu11 -w -Iruntime $B/weighed.c -o $B/weighed -lm & wait
-# name size woman undone, and between how many grams it has to be: our idea of an ordinary one, wide on purpose
-one() { f=$1_$2_$3; if $B/loose $1 $2 $3 $4 0 > $B/$f.klg && $B/loose $1 $2 $3 $4 25 > $B/${f}_light.klg; then a=$(cd $B; ./weighed $f.klg); b=$(cd $B; ./weighed ${f}_light.klg); else echo "FAIL $f: not made"; return; fi
-    g=${a%% g,*}; h=${b%% g,*}; n=$(sed 's/.*metre, \([0-9]*\) corners.*/\1/' <<< "$b"); d=$((g-h)); if [ "$g" -ge $5 ] && [ "$g" -le $6 ] && [ ${d#-} -le 1 ] && [ "$n" -gt 300 ] && [ "$n" -lt 4000 ]; then echo "PASS $f: $a; light: $n corners"; else echo "FAIL $f: $a / $b"; fi; }
+make_() { build/capstanc build --release -o $B/$1.c $2 $D/programs/$1.cap > $B/$1.log 2>&1 || { grep -A3 error $B/$1.log; return 1; }; gcc -O3 -std=gnu11 -w -Iruntime $B/$1.c -o $B/$1 -lm; }
+rm -f $B/loose $B/hats $B/weighed; make_ loose "$GARMENTS" & make_ hats "$HEADWEAR" & make_ weighed "$LOOSE" & wait
+[ -x $B/loose ] && [ -x $B/hats ] && [ -x $B/weighed ] || { echo "FAIL: not built"; exit 1; }
+# name, size, woman, undone; mm from corner to corner when light; between how many grams it has to be, our idea of an ordinary one and wide on purpose; and how many openings it has, 0 for one or more (a glove has slits where its fingers were parted)
+one() { f=$1_$2_$3; if [ "$2" = head ]; then $B/hats $1 $3 0 > $B/$f.klg && $B/hats $1 $3 $5 > $B/${f}_light.klg; else $B/loose $1 $2 $3 $4 0 > $B/$f.klg && $B/loose $1 $2 $3 $4 $5 > $B/${f}_light.klg; fi || { echo "FAIL $f: not made"; return; }
+    a=$(cd $B; ./weighed $f.klg); b=$(cd $B; ./weighed ${f}_light.klg); g=${a%% g,*}; h=${b%% g,*}; n=$(sed 's/.*metre, \([0-9]*\) corners.*/\1/' <<< "$b"); o=$(sed 's/.* ties, \(-*[0-9]*\) openings.*/\1/' <<< "$a"); d=$((g-h)); ok=1
+    [ "$g" -ge $6 ] && [ "$g" -le $7 ] && [ ${d#-} -le 1 ] && [ "$n" -gt 300 ] && [ "$n" -lt 4000 ] || ok=0
+    if [ $8 = 0 ]; then [ "$o" -ge 1 ] || ok=0; else [ "$o" = $8 ] && [[ "$b" == *" ties, $8 openings"* ]] || ok=0; fi
+    if [ $ok = 1 ]; then echo "PASS $f: $a; light: $n corners"; else echo "FAIL $f: $a / $b"; fi; }
 export -f one; export B
-printf '%s\n' "t_shirt M 0 0 120 200" "t_shirt M 1 0 90 170" "singlet S 1 0 60 130" "jumper M 0 0 350 700" "shirt M 0 2 140 280" "short_shirt M 0 2 110 240" "polo M 1 2 140 280" "jeans M 0 0 450 850" "trousers L 0 0 300 650" "shorts M 0 0 150 350" "tracksuit XL 0 0 300 600" "dress M 1 0 110 320" "skirt M 1 0 70 260" | xargs -P 3 -I{} bash -c 'one {}' | tee $B/check.log
-grep -q FAIL $B/check.log && bad=1
+printf '%s\n' "t_shirt M 0 0 25 120 200 4" "t_shirt M 1 0 25 90 170 4" "singlet S 1 0 25 60 130 4" "jumper M 0 0 25 350 700 4" "shirt M 0 2 25 140 280 3" "short_shirt M 0 2 25 110 240 3" "polo M 1 2 25 140 280 3" \
+    "jeans M 0 0 25 450 850 3" "trousers L 0 0 25 300 650 3" "shorts M 0 0 25 150 350 3" "tracksuit XL 0 0 25 300 600 3" "dress M 1 0 25 110 320 4" "skirt M 1 0 25 70 260 2" "long_dress M 1 0 25 160 450 4" \
+    "denim_jacket M 0 2 25 500 1100 3" "coat M 1 1 25 700 1800 3" "hooded_top M 0 2 25 350 800 3" "quilted_jacket M 1 1 25 250 800 3" "sailing_jacket M 0 1 25 350 900 3" \
+    "crew_sock M 0 0 8 18 50 0" "long_sock M 1 0 8 25 80 0" "knitted_glove M 0 0 5 12 45 0" "leather_glove M 1 0 5 25 80 0" "singlet XL 0 0 25 80 160 4" "sleeveless_dress XXS 1 0 25 90 260 4" "cap head 0 0 8 25 100 2" "beanie head 1 0 8 20 100 1" "sun_hat head 1 0 8 40 150 3" | xargs -P 4 -I{} bash -c 'one {}' | tee $B/check.log
+[ $(grep -c PASS $B/check.log) = 28 ] || bad=1
 # What is not a garment is refused.
 cd $B; head -c 5000 t_shirt_M_0.klg > half.klg; head -c 3000 /dev/zero > none.klg; for f in half none; do if [ "$(./weighed $f.klg)" = "not a garment" ]; then echo "PASS $f refused"; else echo "FAIL $f read"; bad=1; fi; done
 exit $bad
