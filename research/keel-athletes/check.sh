@@ -20,6 +20,9 @@ make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N
 make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS research/keel/doors/athletes.cap "$N/programs/watching.cap" "$N/programs/door_checks.cap"; "$N/build/door_checks" || bad=1
 make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/lifting/who.cap" "$N/programs/watching.cap" "$N/lifting/programs/lift_checks.cap"; for k in 0 1 2 3 4 5 6 7 8; do "$N/build/lift_checks" $k || bad=1; done
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
+make_ floor_checks $MOVING $PULLS $FOOTWORK $SQUATS $PILATES "$N/programs/watching.cap" "$N/floor/programs/floor_checks.cap"; "$N/build/floor_checks" || bad=1
+make_ floor_look lib/shroud/png.cap $MOVING $EASEL $PULLS $FOOTWORK $SQUATS $PILATES "$N/floor/programs/floor_look.cap"
+make_ mat $(python3 -I "$N/whittle.py" "$N/build/whittled" $ON_A_MAT "$N/floor/programs/mat.cap")
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1

@@ -1,0 +1,70 @@
+// Keel athletes: Pilates. Eight mat exercises from Joseph Pilates' own list of 1945, each at any moment of its movement.
+//
+//   Placed_ w=pilates_at(b,PILATES_TEASER,1000);          0 where it starts, 1000 where it is furthest; w.rig(b) the bones, the floor at nothing
+//   int ms=pilates_lasts(which);                          about how long one takes, there and back
+//
+// $PILATES in sources.sh, after $YOGA, whose way of balancing on the seat and lifting the hips it shares. What was measured and what is ours is in floor/README.md.
+export const int PILATES_HUNDRED=0;export const int PILATES_LEG_STRETCH=1;export const int PILATES_SPINE_STRETCH=2;export const int PILATES_TEASER=3;
+export const int PILATES_SWIMMING=4;export const int PILATES_LEG_PULL=5;export const int PILATES_SIDE_KICK=6;export const int PILATES_BRIDGE=7;export const int PILATES_EXERCISES=8;
+const List<string> PILATES_NAMES_=pilates_names_();
+List<string> pilates_names_(){List<string> l=new List<string>();l.push("the hundred");l.push("one leg stretch");l.push("spine stretch");l.push("teaser");l.push("swimming");l.push("leg pull, facing down");l.push("side kick");l.push("shoulder bridge");return l;}
+export string pilates_called(int which){return PILATES_NAMES_[which];}
+// Five beats of the arms to a breath in and five to a breath out, and ten such breaths, give the hundred its name: a beat is half a second. The rest are by eye.
+export int pilates_lasts(int which){if(which==PILATES_HUNDRED){return 500;}if(which==PILATES_SWIMMING){return 800;}if(which==PILATES_TEASER||which==PILATES_SPINE_STRETCH){return 6000;}return 3000;}
+// On the back, the head and the points of the shoulders curled off the mat.
+Stance curled_up_(Physique b){Stance p=calm_pose();trunk_leans(p,-99,-90+as_supple_(b,16,20),-90+as_supple_(b,58,74));return p;}
+Placed_ hundred_(Physique b,int u){Stance p=curled_up_(b);int legs=as_supple_(b,138,122);
+    for(int s=0;s<2;s+=1){int a=1-2*s;leg_goes_(p,s,legs,0,1);points_(b,p,s,60);int beat=(u-500)*9/500;set_way_(p,s,0,hung_at_(90+beat,a*5));set_way_(p,s,1,hung_at_(96+beat,a*3));set_way_(p,s,2,hung_at_(96+beat,a*3));p.palm(s,0,-100,0);p.fingers(s,20,0,60);}
+    return settled_(p,laid_down_(b,p,0,0));}
+// One knee drawn in by both hands, which let go as the legs change over, the other leg long and low; 0 the left knee is in, 1000 the right.
+Placed_ leg_stretch_(Physique b,int u){Stance p=curled_up_(b);int f=m_clamp(u,0,1000);
+    for(int s=0;s<2;s+=1){int in_=f;if(s==LEFT_SIDE){in_=1000-f;}leg_goes_(p,s,mid_(116,as_supple_(b,196,208),in_),mid_(0,as_supple_(b,112,122),in_),1);points_(b,p,s,60);}
+    P3 hip=laid_down_(b,p,0,0);Rig r=stood_at_(b,p,hip);int k=LEFT_SIDE;if(f>500){k=RIGHT_SIDE;}
+    for(int s=0;s<2;s+=1){int a=1-2*s;int down=as_supple_(b,16,30);if(s==k){down+=34;}int off=0;if(f>150&&f<850){off=m_min(m_min(f-150,850-f),150)*b.tall*PER_MM*44/150000;}P3 on=r.shin[k].put(a*(b.tall*PER_MM*36/1000*thick_(b)/1000+off),-r.shank*down/100,b.tall*PER_MM*20/1000+off);reaches_to_(b,p,hip,s,on,p3(a*WHOLE,-WHOLE/3,0));P3 way=less_(stood_at_(b,p,hip).fore[s].y);
+        set_way_(p,s,2,one_long(p3(way.x-a*WHOLE/3,way.y,way.z)));P3 shin=stood_at_(b,p,hip).shin[k].z;p.palm(s,-(shin.x>>13)-a*60,-(shin.y>>13),-(shin.z>>13));p.fingers(s,380,60,200);}
+    return settled_(p,hip);}
+// Sitting tall with the legs apart, then rounding forward over them from the head down.
+Placed_ spine_stretch_(Physique b,int u){Stance p=calm_pose();int bow=mid_(0,as_supple_(b,46,74),u);trunk_leans(p,mid_(as_supple_(b,-10,0),as_supple_(b,-2,14),u),bow+mid_(as_supple_(b,-4,0),0,u),bow+mid_(0,34,u));
+    for(int s=0;s<2;s+=1){arm_goes_(p,s,mid_(90,80,u),0,2);p.palm(s,0,-100,0);p.fingers(s,20,20,60);}
+    P3 hip=trunk_down_(b,p,0,0);for(int s=0;s<2;s+=1){leg_rests_(b,p,hip,s,100,70,as_supple_(b,14,2),as_supple_(b,16,22),0);}
+    return settled_(p,hip);}
+// From flat on the back up into a V on the seat, the arms beside the legs.
+Placed_ teaser_(Physique b,int u){Placed_ top=balanced_on_seat_(b,as_supple_(b,42,52),as_supple_(b,16,10),90+as_supple_(b,34,46));if(u>=1000){return top;}Stance flat=calm_pose();trunk_leans(flat,-90,-86,-84);
+    for(int s=0;s<2;s+=1){leg_goes_(flat,s,92,0,1);points_(b,flat,s,60);arm_goes_(flat,s,250,0,4);}
+    // the chest comes up first and the seat rolls up after it
+    Stance p=stance_between(flat,top.p,u,1000);p.pelvis(0,mid_(-90,top.p.fine(1)/64,m_max(u-300,0)*10/7),0);for(int s=0;s<2;s+=1){leg_goes_(p,s,mid_(92,90+as_supple_(b,42,52),u),0,1);points_(b,p,s,60);arm_goes_(p,s,mid_(250,90+as_supple_(b,34,46),u),0,3);}return settled_(p,laid_down_(b,p,0,0));}
+// Face down, one arm and the other leg lifted, and then the other two; 0 the left arm is high, 1000 the right.
+Placed_ swimming_(Physique b,int u){Stance p=calm_pose();trunk_leans(p,88,as_supple_(b,88,87),as_supple_(b,66,48));p.chest((u-500)*3/500,as_supple_(b,88,87),0);
+    for(int s=0;s<2;s+=1){int arm=u;int leg=1000-u;if(s==LEFT_SIDE){arm=1000-u;leg=u;}leg_goes_(p,s,-mid_(90,as_supple_(b,98,110),leg),0,4);p.knee(s,0,-100,0);points_(b,p,s,80);int up=mid_(96,as_supple_(b,112,124),arm);arm_goes_(p,s,up,0,8);p.palm(s,0,-100,(up-90)*2);p.fingers(s,20,20,60);}
+    return settled_(p,laid_down_(b,p,0,0));}
+// Held up on the hands and the balls of the feet, straight as a board; the left leg goes up behind.
+Placed_ leg_pull_(Physique b,int u){int h=b.tall*PER_MM;int slope=74;Stance p=calm_pose();P3 hip=p3(0,0,0);int low=60;int high=95;
+    // the foot stands on its ball with the toes flat behind it (lib/rig), and the slope of the body is whatever puts the hands under the shoulders
+    int tip=as_supple_(b,56,60);P3 ankle=p3(0,h*BALL_UP/1000+((h*(46-BALL_UP)/1000*whole_cosine(tip)+h*152/1000*BALL_AHEAD/100*whole_sine(tip))>>20),0);
+    while(high-low>1){slope=(low+high)/2;p=calm_pose();trunk_leans(p,slope+1,slope-1,slope-8);int d=leg_long_(b,30);hip=p3(0,ankle.y+((d*whole_cosine(slope))>>20),(d*whole_sine(slope))>>20);if(stood_at_(b,p,hip).hand[0].o.y>wrist_down_(b)-h*5/1000){low=slope;}else{high=slope;}}
+    for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,0,-whole_sine(tip)>>10,whole_cosine(tip)>>10);p.n[76+s]=tip*64;ankle_at_(b,p,hip,s,p3(a*half_hips_(b),ankle.y,0),p3(0,-WHOLE,WHOLE/4));
+        P3 so=stood_at_(b,p,hip).upper[s].o;reaches_to_(b,p,hip,s,p3(a*b.shoulder*b.tall*PER_MM/2050,wrist_down_(b),so.z),p3(a*WHOLE/3,0,-WHOLE));palm_down_(p,s,a*4,100);}
+    if(u>0){int up=mid_(0,as_supple_(b,12,22),u);leg_goes_(p,LEFT_SIDE,-slope-up,0,0);p.knee(LEFT_SIDE,0,-100,0);points_(b,p,LEFT_SIDE,mid_(0,60,u));p.n[76]=0;}
+    return settled_(p,hip);}
+// Lying on the right side, the head on a bent arm and the other hand on the mat in front; the upper leg swings forward, 1000, and back, 0.
+Placed_ side_kick_(Physique b,int u){Stance p=calm_pose();p.pelvis(0,0,-90);int kick=mid_(as_supple_(b,-12,-22),as_supple_(b,52,84),u);
+    // straight down the body is now +X, and forward is still +Z
+    for(int s=0;s<2;s+=1){int swing=14;int lift=0;if(s==LEFT_SIDE){swing=kick;lift=7;}P3 way=p3(whole_cosine(swing),(whole_sine(lift)*2)>>1,whole_sine(swing));set_way_(p,s,4,one_long(way));set_way_(p,s,5,one_long(way));p.knee(s,-(whole_sine(swing)>>10),0,whole_cosine(swing)>>10);set_way_(p,s,6,one_long(p3(-whole_sine(swing),0,whole_cosine(swing))));points_(b,p,s,50);}
+    int h=b.tall*PER_MM;P3 hip=p3(0,0,0);
+    // propped on the elbow: the ribs come up off the mat until the shoulder is above it
+    for(int up=0;up<50;up+=1){p.chest(0,0,-84+up);p.head(0,4,m_min(-66+up,-40));hip=laid_down_(b,p,0,0);if(stood_at_(b,p,hip).upper[RIGHT_SIDE].o.y>h*36/1000){break;}}
+    Rig r=stood_at_(b,p,hip);P3 up_=r.upper[RIGHT_SIDE].o;int fall=up_.y-h*12/1000;int out=whole_root_(m_max(r.arm*r.arm*96/100-fall*fall,0));P3 elbow=p3(up_.x-out,h*12/1000,up_.z+r.arm/5);set_way_(p,RIGHT_SIDE,0,one_long(less(elbow,up_)));
+    r=stood_at_(b,p,hip);set_way_(p,RIGHT_SIDE,1,one_long(less(r.head.put(-h*70/1000,h*80/1000,-h*10/1000),r.fore[RIGHT_SIDE].o)));p.hand(RIGHT_SIDE,-50,60,-50);p.palm(RIGHT_SIDE,30,90,20);p.fingers(RIGHT_SIDE,240,60,120);
+    P3 so=stood_at_(b,p,hip).upper[LEFT_SIDE].o;reaches_to_(b,p,hip,LEFT_SIDE,p3(so.x+h*110/1000,wrist_down_(b),so.z+h*150/1000),p3(WHOLE,WHOLE/2,0));palm_down_(p,LEFT_SIDE,-100,10);
+    return settled_(p,hip);}
+// The hips lifted on both feet, then one leg up to the ceiling with the other still holding.
+Placed_ bridge_(Physique b,int u){Placed_ w=hips_lifted_(b,as_supple_(b,22,28));if(u>0){leg_goes_(w.p,LEFT_SIDE,mid_(115,as_supple_(b,158,178),u),mid_(80,as_supple_(b,10,0),u),0);points_(b,w.p,LEFT_SIDE,60);}return w;}
+export Placed_ pilates_at(Physique b,int which,int u){u=m_clamp(u,0,1000);
+    if(which==PILATES_HUNDRED){return hundred_(b,u);}
+    if(which==PILATES_LEG_STRETCH){return leg_stretch_(b,u);}
+    if(which==PILATES_SPINE_STRETCH){return spine_stretch_(b,u);}
+    if(which==PILATES_TEASER){return teaser_(b,u);}
+    if(which==PILATES_SWIMMING){return swimming_(b,u);}
+    if(which==PILATES_LEG_PULL){return leg_pull_(b,u);}
+    if(which==PILATES_SIDE_KICK){return side_kick_(b,u);}
+    return bridge_(b,u);}
