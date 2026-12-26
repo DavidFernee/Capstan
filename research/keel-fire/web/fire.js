@@ -15,7 +15,7 @@ $('days').onclick = e => { const b = e.target.closest('button'); if (b) pick(+b.
 for (const i of ['warm', 'humid', 'wind', 'from', 'rain']) $(i).oninput = () => { day = -1; marks(); words(); }; $('deep').oninput = $('pace').oninput = words;
 const tools = t => { tool = t; $('tool-fire').setAttribute('aria-pressed', t === 'fire'); $('tool-water').setAttribute('aria-pressed', t === 'water'); }; $('tool-fire').onclick = () => tools('fire'); $('tool-water').onclick = () => tools('water');
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Go'; };
-const begin = () => { smoke = []; queue = { lay: [], light: [] }; busy = true; work.postMessage({ start: 1, sky: sky(), light: [[62, 62]], run: 12 }); }; $('again').onclick = begin;
+const begin = () => { smoke = []; fresh = true; queue = { lay: [], light: [] }; busy = true; work.postMessage({ start: 1, sky: sky(), light: [[62, 62]], run: 12 }); }; $('again').onclick = begin;
 
 // The country from above: lit from the north-west, with trees, tussock, crop lines and water.
 const rnd = (() => { let s = 7; return () => (s = s * 16807 % 2147483647) / 2147483647; })();
@@ -41,11 +41,21 @@ function draw(dt) { if (!now) return; const { edge, more } = now, d = li.data; t
   for (let i = 0; i < 40000; i++) { const t = edge[40000 + i]; if (t >= 0 && t < 2.5 && kinds[i]) lit.push(i); } const step = Math.max(1, Math.ceil(lit.length / 500));
   for (let j = 0; j < lit.length; j += step) { const i = lit[j], x = i % N * 5 + 2.5, y = (i / N | 0) * 5 + 2.5, f = Math.min(1, more[40000 + i] / 15000), r = 7 + f * 16 + (still ? 0 : Math.sin(turn * 9 + i) * 2); over.fillStyle = `rgba(255,${100 + f * 60 | 0},24,.34)`; over.beginPath(); over.ellipse(x + vx * .06, y + vy * .06, r, r * .7, a - Math.PI / 2, 0, 7); over.fill(); if (!still && playing && smoke.length < 260 && Math.random() < .035 * step * (.3 + f)) smoke.push({ x, y, t: 0, s: 14 + f * 34 }); }
   over.globalCompositeOperation = 'source-over'; smoke = smoke.filter(s => s.t < 6); for (const s of smoke) { if (playing) { s.t += dt; s.x += vx * dt; s.y += vy * dt; } const r = s.s * (1 + s.t * .8); over.globalAlpha = .5 * Math.min(1, s.t * 2) * (1 - s.t / 6); over.drawImage(puff, s.x - r, s.y - r, 2 * r, 2 * r); } over.globalAlpha = 1;
+  animals(dt);
   if (val('rain') && !still) { over.strokeStyle = 'rgba(200,220,235,.35)'; over.lineWidth = 1.5; over.beginPath(); for (let i = 0; i < 20 + val('rain') * 14; i++) { const x = Math.random() * W, y = Math.random() * W; over.moveTo(x, y); over.lineTo(x + vx * .3, y + vy * .3 + 9); } over.stroke(); } }
-function tell() { const s = now.state, m = s[0] / 60, clock = 720 + m; $('clock').textContent = `${((clock / 60 | 0) + 11) % 12 + 1}:${String(Math.round(clock % 60) % 60).padStart(2, '0')} ${clock / 60 % 24 < 12 ? 'AM' : 'PM'}, ${Math.round(m)} minutes in`;
+// Animals, small and from above: where each was, moving to where it is now.
+let herd = [], since = 0;
+const meet = a => { const old = new Map(herd.map(h => [h.id, h])); herd = []; for (let i = 0; i < a.length; i += 8) { const h = old.get(a[i]), x = a[i + 2] / 4, y = a[i + 3] / 4; herd.push({ id: a[i], kind: a[i + 1], x0: h && !fresh ? h.x : x, y0: h && !fresh ? h.y : y, x, y, face: a[i + 4], doing: a[i + 6], gone: a[i + 7], ran: !!h && !fresh && a[i + 7] > h.gone && a[i + 6] < 4 }); } since = 0; fresh = false; }; let fresh = true;
+const size = [4.6, 3.6, 3.2, 3.6, 2.8, 4.4];
+function animals(dt) { since += playing ? dt : 0; const p = still ? 1 : Math.min(1, since * val('pace')), c = over;
+  for (const h of herd) { const x = h.x0 + (h.x - h.x0) * p, y = h.y0 + (h.y - h.y0) * p, r = size[h.kind]; c.lineWidth = 2; c.strokeStyle = '#1a120a';
+    if (h.doing === 7) { c.strokeStyle = '#1a120a'; c.lineWidth = 5; for (let k = 0; k < 2; k++) { c.beginPath(); c.moveTo(x - 5, y - 5); c.lineTo(x + 5, y + 5); c.moveTo(x + 5, y - 5); c.lineTo(x - 5, y + 5); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 2; } continue; }
+    if (h.doing >= 4) { c.beginPath(); c.arc(x, y, r + 1, 0, 7); c.lineWidth = 4.5; c.stroke(); c.strokeStyle = '#fff4d6'; c.lineWidth = 2; c.stroke(); continue; }
+    const go = h.ran, a = h.face * Math.PI / 180; c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); if (go) { c.moveTo(0, -r * 1.9); c.lineTo(r, r); c.lineTo(-r, r); c.closePath(); } else c.arc(0, 0, r, 0, 7); c.fillStyle = go ? '#ffd23f' : '#fff4d6'; c.stroke(); c.fill(); c.restore(); } }
+function tell() { const s = now.state, of = (...k) => herd.filter(h => k.includes(h.doing)).length; $('move').textContent = herd.filter(h => h.ran).length + ', ' + of(4, 5, 6); $('lost').textContent = of(7) + ' of ' + herd.length; const m = s[0] / 60, clock = 720 + m; $('clock').textContent = `${((clock / 60 | 0) + 11) % 12 + 1}:${String(Math.round(clock % 60) % 60).padStart(2, '0')} ${clock / 60 % 24 < 12 ? 'AM' : 'PM'}, ${Math.round(m)} minutes in`;
   $('burnt').textContent = Math.round(s[1] * .04).toLocaleString('en-AU') + ' ha'; $('heat').textContent = Math.round(s[4] / 100) / 10 + ' MW a metre'; $('run').textContent = s[15].toFixed(1) + ' km/h'; $('used').textContent = litres(s[3]); $('spots').textContent = s[2]; $('damp').textContent = Math.round(s[5]) + '%, ' + Math.round(s[6]) + '%';
   $('hose').textContent = !s[4] ? 'Nothing is spreading now.' : s[4] > 2000 ? 'The fiercest edge is past 2 MW a metre: too hot for a hose at the front. Lay water well ahead, or work in from the flanks.' : `The fiercest edge needs about ${(.234 + s[4] * .00168).toFixed(1)} mm of water on the burning strip.`; }
-work.onmessage = ({ data: d }) => { if (d.failed) { $('clock').textContent = 'The simulation stopped: ' + d.failed + ' (' + d.at + ')'; return; } if (d.kinds) { kinds = d.kinds; ground = d.ground; paint(); return; } if (d.hose) { bars(d.hose); return; } now = d; busy = false; tell(); };
+work.onmessage = ({ data: d }) => { if (d.failed) { $('clock').textContent = 'The simulation stopped: ' + d.failed + ' (' + d.at + ')'; return; } if (d.kinds) { kinds = d.kinds; ground = d.ground; paint(); return; } if (d.hose) { bars(d.hose); return; } now = d; busy = false; meet(d.herd); tell(); };
 
 const mapped = e => { const r = $('map').getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / r.width * N), Math.floor((e.clientY - r.top) / r.height * N)]; }; let last = null;
 const dab = ([x, z]) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const X = x + a, Z = z + b, k = Z * N + X; if (X < 0 || Z < 0 || X >= N || Z >= N || done.has(k)) continue; done.add(k); queue.lay.push([X, Z, val('deep') * 10]); if (now) now.more[k] += val('deep'); } }; let done = new Set();
@@ -59,5 +69,5 @@ $('flow').oninput = ask;
 
 set('deep', 5); set('pace', 2); set('flow', 74); pick(1); begin(); ask(); let before = performance.now();
 const frame = t => { const dt = Math.min(.1, (t - before) / 1000); before = t; wait += playing ? dt * val('pace') : 0; const acts = queue.lay.length || queue.light.length; if (now && !busy && (wait >= 1 || acts)) { const run = Math.min(5, Math.floor(wait)); wait -= run; if (wait > 3) wait = 0; busy = true; work.postMessage({ sky: sky(), lay: queue.lay, light: queue.light, run }); queue = { lay: [], light: [] }; } draw(dt); requestAnimationFrame(frame); };
-requestAnimationFrame(frame); window.fire = { at: () => now && [...now.state], days: pick };
+requestAnimationFrame(frame); window.fire = { herd: () => herd.filter(h => h.ran).length, at: () => now && [...now.state], days: pick };
 }

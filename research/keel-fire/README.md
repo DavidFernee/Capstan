@@ -5,7 +5,7 @@
 How things burn, how much water puts them out, and how a bushfire crosses country in changing weather. All of it Capstan, in whole numbers, so the same fire burns the same way to the last bit. The page's drawing is JavaScript.
 
 ```
-research/keel-fire/check.sh          # after `make native`; about ten seconds
+research/keel-fire/check.sh          # after `make native`; about two minutes
 research/keel-fire/web/build.sh      # the page, in build/page; needs ziglang 0.13.0
 ```
 
@@ -17,6 +17,8 @@ research/keel-fire/web/build.sh      # the page, in build/page; needs ziglang 0.
 | `lib/spread` | How fast fire runs in forest, grass and heath; its power, flames and embers |
 | `lib/country` | The bushfire on a grid of ground: any wind, slopes, rain, water laid in its way, embers |
 | `lib/valley` | An invented valley to burn |
+| `lib/fauna` | Kangaroos, wallabies, koalas, wombats, echidnas and emus that notice the fire, flee, double back or shelter |
+| `programs/real_fires` | 22 real fires in Victoria and California beside the model: [REAL-FIRES.md](REAL-FIRES.md) |
 
 ## How water is worked out
 
@@ -36,13 +38,19 @@ These are floors for a near perfect attack. Real crews use many times more: the 
 | Burning goods in a large hall | **out: 16 L against 68 to 79** |
 | 120 figures in CSIRO's forest tables | all within 0.01 km/h |
 | A fire's head after 11 minutes, in twelve winds | 3 to 6% behind the grass model's own speed |
+| **18 real fires in Victoria** | **distance 61% out on average, mostly too fast; 13 within a factor of two** |
+| 4 real fires in California | 25% out on average |
+| Animals caught, of 126 whose home ground burnt on two days of severe weather | 7 (5.6%); published, 7% (2 to 21%) |
+| The same on a mild day | 0 of 8; published, 2% |
 | Kilmore East, 7 February 2009, noon to 4 PM | 26.5 km against 21.9. Hour by hour 69%, 49% and 50% too fast, then 27% too slow |
 
 The limits on the average errors in `fire_checks` were set after seeing the first results, so they guard against getting worse and are not targets that were met. In Kilmore's first two hours the real fire was in grass and mixed country; the long grass model gives 18 km/h there, about four times too fast. The model knows nothing of rough gullies, broken fuel or long-distance spotting.
 
 **ASSUMED, not published:** how much rain fuel catches and how fast it dries; how poured water dries; how water slows a fire it is not enough to stop, and all stopping by water above 2,000 kW/m; how many embers fly, scatter and take; how long a spot flames; every size and share in `lib/cases` but the room's; both ends of the battery's range. A bare strip one cell wide stops a fire that throws no embers.
 
-**Not here yet:** animals, real plants, fire's own wind, crown fire as a thing of its own, fire inside buildings, houses catching (WUI), smoke as a hazard, sound.
+How far off each animal notices, how fast most of them go, how it weighs its ways out and how much heat it bears are ASSUMED too. The published deaths are for animals of many kinds, mostly in fires smaller than the great ones; seven deaths are too few to prove the rate right.
+
+**Not here yet:** real plants, fires that build up speed after they start, fire's own wind, crown fire as a thing of its own, fire inside buildings, houses catching (WUI), smoke as a hazard, sound.
 
 ## Sources
 
@@ -52,6 +60,7 @@ The limits on the average errors in `fire_checks` were set after seeing the firs
 - Batteries, 300 to 20,000 US gallons reported: Yuan and others, 2023. https://stacks.cdc.gov/view/cdc/215648/cdc_215648_DS1.pdf ; cars: https://www.ctif.org/node/2042
 - Forest: Cruz, *The Vesta Mk 2 rate of fire spread model: a user's guide*, CSIRO 2021, and CSIRO's Spark model library for forest, grass (Cheney, Gould and Catchpole 1998) and heath (Anderson and others 2015). https://research.csiro.au/spark/resources/model-library
 - Noble, Bary and Gill 1980: drought factor and spotting distance.
+- Animals: deaths, Jolly and others 2022, by way of the NESP factsheet; koala speeds, Gaschk, Frere and Clemente 2019, https://journals.biologists.com/jeb (jeb207506); the 7 kW/m2 rule, Butler and Cohen 1998 (WF9980073), used from memory of the paper; behaviour, Nimmo and others (The Conversation, CSU).
 - Cruz and others 2012, *Anatomy of a catastrophic wildfire*: Kilmore East's speeds and weather. https://www.academia.edu/13961249
 
 Every source was read through a web reader's extract, not from the page image: check a figure against its paper before publishing it.

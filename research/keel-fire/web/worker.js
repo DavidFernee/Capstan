@@ -3,7 +3,7 @@
 let R; const none = () => 0, wasi = new Proxy({}, { get: () => none });
 const ready = (async () => { const b = await (await fetch('fire.wasm')).arrayBuffer(); R = (await WebAssembly.instantiate(b, { wasi_snapshot_preview1: wasi })).instance.exports; if (R._initialize) R._initialize(); R.f_start(); })();
 const floats = (at, n) => new Float32Array(R.memory.buffer, at, n).slice();
-const show = extra => { const edge = floats(R.f_edge(), 80000), more = floats(R.f_more(), 80000), state = floats(R.f_state(), 23); postMessage({ edge, more, state, ...extra }, [edge.buffer, more.buffer]); };
+const show = extra => { const edge = floats(R.f_edge(), 80000), more = floats(R.f_more(), 80000), state = floats(R.f_state(), 23), herd = floats(R.f_animals(), R.f_many() * 8); postMessage({ edge, more, state, herd, ...extra }, [edge.buffer, more.buffer]); };
 onmessage = async ({ data: d }) => {
   try {
     await ready;
