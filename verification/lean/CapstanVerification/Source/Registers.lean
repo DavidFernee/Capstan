@@ -239,4 +239,97 @@ theorem RegsAt.write {h r as regs regs'} {f : Compiler.Ccam.Func} (H : RegsAt h 
           exact hv
         · exact H.typed j u w hu hj
 
+/-! ### A new register file -/
+
+/-- The heap after `k` registers are created: the list, then the objects. -/
+def newRegs (h : Heap) (ts : List Ty) (k : Nat) : Heap :=
+  h ++ .list ((List.range k).map fun j => .ref (h.length + 1 + j)) ::
+    (ts.take k).map (regObj · none)
+
+theorem newRegs_length (h : Heap) (ts : List Ty) (k : Nat) (hk : k ≤ ts.length) :
+    (newRegs h ts k).length = h.length + 1 + k := by
+  simp [newRegs]; omega
+
+theorem newRegs_list (h : Heap) (ts : List Ty) (k : Nat) : (newRegs h ts k)[h.length]? =
+    some (.list ((List.range k).map fun j => .ref (h.length + 1 + j))) := holds_new _ _ _
+
+theorem newRegs_succ (h : Heap) (ts : List Ty) (k : Nat) (t : Ty) (hk : ts[k]? = some t) :
+    (newRegs h ts k ++ [regObj t none]).set h.length
+      (.list ((List.range k).map (fun j => .ref (h.length + 1 + j)) ++ [.ref (h.length + 1 + k)])) =
+    newRegs h ts (k + 1) := by
+  simp [newRegs, List.append_assoc, List.range_succ, List.take_succ, hk]
+
+theorem tyCode_ok (t : Ty) : ¬(¬tyCode t = 1 ∧ ¬tyCode t = 2) := by cases t <;> decide
+
+/-- The type of register `i`, read from the evaluator's list of types. -/
+theorem types_at {ts : List Ty} {r : Nat} {h : Heap}
+    (hr : h[r]? = some (.list (ts.map fun t => .int (tyCode t)))) {i : Nat} {t : Ty}
+    (ht : ts[i]? = some t) : getIndex h (.ref r) (.int i) = .ok (.int (tyCode t)) := by
+  have hi := (List.getElem?_eq_some_iff.1 ht).1
+  simp only [getIndex, getList_ref, hr, listOf_list, ok_bind, position, List.length_map]
+  rw [if_pos ⟨by omega, by omega⟩]
+  simp [ok_bind, orStuck, ht]
+
+theorem fit_succ {i k : Nat} (hi : i < k) (hk : (k : Int) ≤ intMax) :
+    fit ((i : Int) + 1) = .ok (.int ((i + 1 : Nat) : Int)) := by
+  unfold intMax at hk
+  rw [fit_ok (by unfold intMin; omega) (by unfold intMax; omega)]; rfl
+
+theorem registers_create_run (ts : List Ty) (r : Nat) (h : Heap)
+    (hr : h[r]? = some (.list (ts.map fun t => .int (tyCode t))))
+    (hl : (ts.length : Int) ≤ intMax) (m : Nat) (hm : ts.length < m) :
+    callN program (m + 1) "ccam_registers_create" [.ref r] h =
+      .ok (.ref (h.length + 1 + ts.length), newRegs h ts ts.length ++
+        [.struct "CCAMRegisterFileResult"
+          [("ok", .bool true), ("registers", .ref h.length), ("error", .str "")]]) := by
+  rw [callN_eq program m "ccam_registers_create" ccam_registers_create _ _ rfl rfl]
+  obtain ⟨n, hm⟩ : ∃ n, m = n + 1 + ts.length := ⟨m - ts.length - 1, by omega⟩
+  have hti : globVal program m "CCAM_TYPE_INT" = .ok (.int 1) := by
+    rw [show m = (m - 1) + 1 by omega]; exact type_int _
+  have htb : globVal program m "CCAM_TYPE_BOOL" = .ok (.int 2) := by
+    rw [show m = (m - 1) + 1 by omega]; exact type_bool _
+  simp only [ccam_registers_create]
+  run_source []
+  -- the first loop only checks
+  rw [loop_steps (fun i => [("i", .int i), ("types", .ref r)]) (fun _ => h) ts.length (n + 1)
+    hm ?_ ?_ ?first, loop_done (h' := h)]
+  case first =>
+    intro i hi k
+    have ht : ts[i]? = some ts[i] := by simp [hi]
+    have h1 : (i : Int) < ts.length := by omega
+    refine loop_once (h' := h) (h1 := h) (e1 := [("i", .int i), ("types", .ref r)]) ?_ ?_ ?_ k
+    · run_source [hr, List.length_map, h1, decide_true]
+    · run_source [types_at hr ht, hti, htb]
+      generalize ts[i] = t
+      cases t <;> simp [tyCode, ok_bind, asBool, leave, bind, Except.bind]
+    · run_source [fit_succ hi hl]
+  rotate_left
+  · run_source [hr, List.length_map, Int.lt_irrefl, decide_false]
+  · rfl
+  · rfl
+  run_source []
+  -- the second creates them
+  rw [loop_steps (fun i => [("i", .int i), ("registers", .ref h.length), ("types", .ref r)])
+    (newRegs h ts) ts.length (n + 1) hm ?_ ?_ ?second, loop_done (h' := newRegs h ts ts.length)]
+  case second =>
+    intro i hi k
+    have ht : ts[i]? = some ts[i] := by simp [hi]
+    have h1 : (i : Int) < ts.length := by omega
+    have hr' := holds_append hr (.list ((List.range i).map fun j => .ref (h.length + 1 + j)) ::
+      (ts.take i).map (regObj · none))
+    have hs := newRegs_succ h ts i _ ht
+    have hL := holds_append (newRegs_list h ts i) [regObj ts[i] none]
+    refine loop_once (h' := newRegs h ts i) (h1 := newRegs h ts (i + 1))
+      (e1 := [("i", .int i), ("registers", .ref h.length), ("types", .ref r)]) ?_ ?_ ?_ k
+    · run_source [show (newRegs h ts i)[r]? = _ from hr', List.length_map, h1, decide_true]
+    · simp only [regObj, Option.isSome_none] at hL hs
+      run_source [types_at (h := newRegs h ts i) hr' ht, newRegs_length h ts i (by omega), hL, hs]
+    · run_source [fit_succ hi hl]
+  rotate_left
+  · run_source [show (newRegs h ts ts.length)[r]? = _ from holds_append hr _, List.length_map,
+      Int.lt_irrefl, decide_false]
+  · rfl
+  · simp [newRegs]
+  run_source [newRegs_length h ts _ (Nat.le_refl _)]
+
 end CapstanVerification.Source

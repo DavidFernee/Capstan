@@ -3,41 +3,44 @@ import CapstanVerification.Source.Lang
 /-!
 Rules that run the meaning of `Lang.lean` symbolically. `run_source [facts]` rewrites with them
 until only the program's own conditions are left.
+
+The rules are proved by `id rfl`, not `rfl`, so that `simp` keeps each rewrite as a step of the proof.
+With `rfl` the kernel repeats them all at once, and can unfold a 64-bit bound in unary.
 -/
 
 namespace CapstanVerification.Source
 
-theorem ok_bind {α β : Type} (a : α) (f : α → R β) : (Except.ok a >>= f) = f a := rfl
+theorem ok_bind {α β : Type} (a : α) (f : α → R β) : (Except.ok a >>= f) = f a := id rfl
 
 theorem error_bind {α β : Type} (e : Err) (f : α → R β) :
-    ((Except.error e : R α) >>= f) = .error e := rfl
+    ((Except.error e : R α) >>= f) = .error e := id rfl
 
 theorem ite_bind {α β : Type} (c : Prop) [Decidable c] (a b : R α) (f : α → R β) :
     ((if c then a else b) >>= f) = if c then a >>= f else b >>= f := by split <;> rfl
 
-theorem asBool_bool (b : Bool) : asBool (.bool b) = .ok b := rfl
+theorem asBool_bool (b : Bool) : asBool (.bool b) = .ok b := id rfl
 
-theorem orStuck_some {α : Type} (a : α) : orStuck (some a) = .ok a := rfl
+theorem orStuck_some {α : Type} (a : α) : orStuck (some a) = .ok a := id rfl
 
 section
 variable (a b : Int) (p q : Bool) (s t : String)
-theorem binop_add : binop .add (.int a) (.int b) = fit (a + b) := rfl
-theorem binop_sub : binop .sub (.int a) (.int b) = fit (a - b) := rfl
-theorem binop_mul : binop .mul (.int a) (.int b) = fit (a * b) := rfl
+theorem binop_add : binop .add (.int a) (.int b) = fit (a + b) := id rfl
+theorem binop_sub : binop .sub (.int a) (.int b) = fit (a - b) := id rfl
+theorem binop_mul : binop .mul (.int a) (.int b) = fit (a * b) := id rfl
 theorem binop_div : binop .div (.int a) (.int b) =
-    if b = 0 then .error .divByZero else fit (a.tdiv b) := rfl
+    if b = 0 then .error .divByZero else fit (a.tdiv b) := id rfl
 theorem binop_rem : binop .rem (.int a) (.int b) =
-    if b = 0 then .error .divByZero else fit (a.tmod b) := rfl
-theorem binop_lt : binop .lt (.int a) (.int b) = .ok (.bool (decide (a < b))) := rfl
-theorem binop_le : binop .le (.int a) (.int b) = .ok (.bool (decide (a ≤ b))) := rfl
-theorem binop_gt : binop .gt (.int a) (.int b) = .ok (.bool (decide (a > b))) := rfl
-theorem binop_ge : binop .ge (.int a) (.int b) = .ok (.bool (decide (a ≥ b))) := rfl
-theorem binop_eq_int : binop .eq (.int a) (.int b) = .ok (.bool (decide (a = b))) := rfl
-theorem binop_eq_bool : binop .eq (.bool p) (.bool q) = .ok (.bool (decide (p = q))) := rfl
-theorem binop_eq_str : binop .eq (.str s) (.str t) = .ok (.bool (decide (s = t))) := rfl
-theorem binop_ne_int : binop .ne (.int a) (.int b) = .ok (.bool (decide (a ≠ b))) := rfl
-theorem binop_ne_bool : binop .ne (.bool p) (.bool q) = .ok (.bool (decide (p ≠ q))) := rfl
-theorem binop_ne_str : binop .ne (.str s) (.str t) = .ok (.bool (decide (s ≠ t))) := rfl
+    if b = 0 then .error .divByZero else fit (a.tmod b) := id rfl
+theorem binop_lt : binop .lt (.int a) (.int b) = .ok (.bool (decide (a < b))) := id rfl
+theorem binop_le : binop .le (.int a) (.int b) = .ok (.bool (decide (a ≤ b))) := id rfl
+theorem binop_gt : binop .gt (.int a) (.int b) = .ok (.bool (decide (a > b))) := id rfl
+theorem binop_ge : binop .ge (.int a) (.int b) = .ok (.bool (decide (a ≥ b))) := id rfl
+theorem binop_eq_int : binop .eq (.int a) (.int b) = .ok (.bool (decide (a = b))) := id rfl
+theorem binop_eq_bool : binop .eq (.bool p) (.bool q) = .ok (.bool (decide (p = q))) := id rfl
+theorem binop_eq_str : binop .eq (.str s) (.str t) = .ok (.bool (decide (s = t))) := id rfl
+theorem binop_ne_int : binop .ne (.int a) (.int b) = .ok (.bool (decide (a ≠ b))) := id rfl
+theorem binop_ne_bool : binop .ne (.bool p) (.bool q) = .ok (.bool (decide (p ≠ q))) := id rfl
+theorem binop_ne_str : binop .ne (.str s) (.str t) = .ok (.bool (decide (s ≠ t))) := id rfl
 end
 
 theorem fit_ok {x : Int} (h1 : intMin ≤ x) (h2 : x ≤ intMax) : fit x = .ok (.int x) :=
@@ -50,20 +53,20 @@ def andThen (r : SR) (k : Env → Heap → SR) : SR := do
   | .next => k env h
   | _ => .ok (fl, env, h)
 
-theorem andThen_next (env : Env) (h : Heap) (k) : andThen (.ok (.next, env, h)) k = k env h := rfl
+theorem andThen_next (env : Env) (h : Heap) (k) : andThen (.ok (.next, env, h)) k = k env h := id rfl
 theorem andThen_ret (v : Val) (env : Env) (h : Heap) (k) :
-    andThen (.ok (.ret v, env, h)) k = .ok (.ret v, env, h) := rfl
+    andThen (.ok (.ret v, env, h)) k = .ok (.ret v, env, h) := id rfl
 theorem andThen_brk (env : Env) (h : Heap) (k) :
-    andThen (.ok (.brk, env, h)) k = .ok (.brk, env, h) := rfl
+    andThen (.ok (.brk, env, h)) k = .ok (.brk, env, h) := id rfl
 theorem andThen_cont (env : Env) (h : Heap) (k) :
-    andThen (.ok (.cont, env, h)) k = .ok (.cont, env, h) := rfl
-theorem andThen_error (e : Err) (k) : andThen (.error e) k = .error e := rfl
+    andThen (.ok (.cont, env, h)) k = .ok (.cont, env, h) := id rfl
+theorem andThen_error (e : Err) (k) : andThen (.error e) k = .error e := id rfl
 theorem andThen_ite (c : Prop) [Decidable c] (a b : SR) (k) :
     andThen (if c then a else b) k = if c then andThen a k else andThen b k := by split <;> rfl
 
 theorem leave_ok (env env' : Env) (fl : Flow) (h : Heap) :
-    leave env (.ok (fl, env', h)) = .ok (fl, env'.drop (env'.length - env.length), h) := rfl
-theorem leave_error (env : Env) (e : Err) : leave env (.error e) = .error e := rfl
+    leave env (.ok (fl, env', h)) = .ok (fl, env'.drop (env'.length - env.length), h) := id rfl
+theorem leave_error (env : Env) (e : Err) : leave env (.error e) = .error e := id rfl
 theorem leave_ite (env : Env) (c : Prop) [Decidable c] (a b : SR) :
     leave env (if c then a else b) = if c then leave env a else leave env b := by split <;> rfl
 
@@ -165,15 +168,16 @@ theorem loop_once {h' h1 h2 : Heap} {e1 e2 : Env}
   simp [loopN, iter, hc, hb, hs, asBool, bind, Except.bind]
 
 /-- A loop whose first `k` iterations take the states `E i`, `H i` through to the next. -/
-theorem loop_steps (E : Nat → Env) (H : Nat → Heap) (k : Nat)
+theorem loop_steps {env0 : Env} {h0 : Heap} {m : Nat} (E : Nat → Env) (H : Nat → Heap) (k n : Nat)
+    (hm : m = n + k) (he : env0 = E 0) (hh : h0 = H 0)
     (hi : ∀ i, i < k → ∀ n, loopN glob call fuel c body step (n + 1) (E i) (H i) =
-      loopN glob call fuel c body step n (E (i + 1)) (H (i + 1))) (n : Nat) :
-    loopN glob call fuel c body step (n + k) (E 0) (H 0) =
-      loopN glob call fuel c body step n (E k) (H k) := by
+      loopN glob call fuel c body step n (E (i + 1)) (H (i + 1))) :
+    loopN glob call fuel c body step m env0 h0 = loopN glob call fuel c body step n (E k) (H k) := by
+  subst hm he hh
   induction k generalizing n with
   | zero => rfl
   | succ k ih =>
-    rw [show n + (k + 1) = (n + 1) + k by omega, ih (fun i h => hi i (by omega)),
+    rw [show n + (k + 1) = (n + 1) + k by omega, ih _ (fun i h => hi i (by omega)),
       hi k (by omega)]
 end
 
@@ -185,9 +189,9 @@ def result (r : SR) : R (Val × Heap) := do
   | .next => .ok (.unit, h)
   | _ => .error .stuck
 
-theorem result_ret (v : Val) (env : Env) (h : Heap) : result (.ok (.ret v, env, h)) = .ok (v, h) := rfl
-theorem result_next (env : Env) (h : Heap) : result (.ok (.next, env, h)) = .ok (.unit, h) := rfl
-theorem result_error (e : Err) : result (.error e) = .error e := rfl
+theorem result_ret (v : Val) (env : Env) (h : Heap) : result (.ok (.ret v, env, h)) = .ok (v, h) := id rfl
+theorem result_next (env : Env) (h : Heap) : result (.ok (.next, env, h)) = .ok (.unit, h) := id rfl
+theorem result_error (e : Err) : result (.error e) = .error e := id rfl
 theorem result_ite (c : Prop) [Decidable c] (a b : SR) :
     result (if c then a else b) = if c then result a else result b := by split <;> rfl
 
@@ -244,10 +248,10 @@ theorem setList_ref (h : Heap) (a : Nat) (xs : List Val) :
   | some o => cases o <;> rfl
 
 theorem fieldOf_struct (n : String) (fs : List (String × Val)) (f : String) :
-    fieldOf (some (.struct n fs)) f = orStuck (get fs f) := rfl
-theorem listOf_list (xs : List Val) : listOf (some (.list xs)) = .ok xs := rfl
+    fieldOf (some (.struct n fs)) f = orStuck (get fs f) := id rfl
+theorem listOf_list (xs : List Val) : listOf (some (.list xs)) = .ok xs := id rfl
 theorem withField_struct (n : String) (fs : List (String × Val)) (f : String) (v : Val) :
-    withField (some (.struct n fs)) f v = (do let fs ← orStuck (set fs f v); .ok (.struct n fs)) := rfl
+    withField (some (.struct n fs)) f v = (do let fs ← orStuck (set fs f v); .ok (.struct n fs)) := id rfl
 
 theorem lt_of_holds {h : Heap} {a : Nat} {o : Obj} (e : h[a]? = some o) : a < h.length :=
   (List.getElem?_eq_some_iff.1 e).1
@@ -282,6 +286,7 @@ macro_rules
       andThen_next, andThen_ret, andThen_brk, andThen_cont, andThen_error, andThen_ite,
       leave_ok, leave_error, leave_ite, result_ret, result_next, result_error, result_ite,
       List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_right, List.drop_zero,
+      List.drop_succ_cons, Nat.reduceAdd, Nat.reduceSub,
       Nat.sub_self, getField_ref, setField_ref, getList_ref, setList_ref, fieldOf_struct,
       listOf_list, withField_struct, List.set_set, decide_eq_true_eq, String.reduceEq, ne_eq, reduceCtorEq,
       if_true, if_false, gt_iff_lt, ge_iff_le, not_false_eq_true, not_true_eq_false, $ls,*])
