@@ -4,7 +4,7 @@
 // COARSE in thousandths, 1000 for close to; FEW: how many hairs are drawn as one. Each player takes a minute or so to make before the first picture.
 // Film's place for a frame: always four figures.
 bool saved_(Directory here,int i,Pixmap x){string s=$"{i}";while(s.len()<4){s="0"+s;}if(let name=validate_path("film"+s+".png")){return png_write(here,name,x);}return false;}
-void stands_(Camera_ c,Borne w,Stance p,P3 hips){List<Carved> l=w.settled_at(p);P3 d=less(hips,w.rig.pelvis.o);for(int i=0;i<l.len();i+=1){Carved f=l[i];for(int k=0;k<f.pos.len();k+=3){f.pos[k]=f.pos[k]+d.x;f.pos[k+1]=f.pos[k+1]+d.y;f.pos[k+2]=f.pos[k+2]+d.z;}size_up(f);c.stand(f);}}
+void stands_(Camera_ c,MovingPerson w,Stance p,P3 hips){List<Carved> l=w.settled_at(p);P3 d=less(hips,w.rig.pelvis.o);for(int i=0;i<l.len();i+=1){Carved f=l[i];for(int k=0;k<f.pos.len();k+=3){f.pos[k]=f.pos[k]+d.x;f.pos[k+1]=f.pos[k+1]+d.y;f.pos[k+2]=f.pos[k+2]+d.z;}size_up(f);c.stand(f);}}
 Carved leather_(P3 mid,P3 along){Carved b=ball_of(0,p3(0,0,0),along,p3(3000,WHOLE/2,WHOLE*8/10));for(int i=0;i<b.pos.len();i+=3){b.pos[i]=b.pos[i]*973/1000+mid.x;b.pos[i+1]=b.pos[i+1]*973/1000+mid.y;b.pos[i+2]=b.pos[i+2]*973/1000+mid.z;}size_up(b);return b;}
 // The camera goes along with whoever is filmed, on the grass, at a steady height.
 Camera_ shot_(Paints p,P3 on,int turn,int up,int lens){Camera_ c=view_(p,p3(on.x,up*PER_MM,on.z),turn,9000,1000,lens,6);grassed(c);return c;}
@@ -13,7 +13,7 @@ int main(){List<Tainted> l=args(9,6,60);if(l.len()!=9){return 2;}List<int> n=new
     if(let here=host_start_directory("read,write,create")){int up=1000;int lens=125;if(which==FOOTY_CONTESTED_MARK||which==FOOTY_OVERHEAD_MARK||which==FOOTY_SPOIL||which>=IN_CONTACT+13||(which>=IN_CONTACT+3&&which<IN_CONTACT+9)){up=1420;lens=88;}      // room for what happens overhead
         Pair? two=none;Athlete a=footballer(p,SALTBUSH,9);Athlete b=footballer(p,HERONS,4);
         if(which>=IN_CONTACT){if(let name=validate_path(takes()[which-IN_CONTACT]+".csv")){if(let text=dir_read(here,name,4000000)){two=pair_read(text);}}if(let q=two){a=squad_player(p,SALTBUSH,7,q.first.tall,q.first.weight);b=squad_player(p,HERONS,7,q.second.tall,q.second.weight);}else{return 4;}}
-        a.coarse=m_clamp(n[7],1000,6000);b.coarse=a.coarse;a.few=m_clamp(n[8],1,60);b.few=a.few;Borne one=borne_of(a,p);Borne other=one;if(let q=two){if(q.step>0){other=borne_of(b,p);}}
+        a.coarse=m_clamp(n[7],1000,6000);b.coarse=a.coarse;a.few=m_clamp(n[8],1,60);b.few=a.few;MovingPerson one=moving_person(a,p);MovingPerson other=one;if(let q=two){if(q.step>0){other=moving_person(b,p);}}
         Footy f=footy(FOOTY_CARRY);if(which<FOOTY_MOVES){f=footy(which);}Played g=footy_played(one.b,f);
         for(int i=0;n[1]+i*n[3]<=n[2];i+=1){int ms=n[1]+i*n[3];P3 ball=p3(0,0,0);P3 along=way(20,96,10);bool shown=true;P3 h=g.hip_at(ms);
             if(let q=two){h=q.a.hip_at(ms);P3 k=q.b.hip_at(ms);Camera_ c=shot_(p,p3((h.x+k.x)/2,0,(h.z+k.z)/2),n[4],up-100,lens);stands_(c,one,q.a.at(one.b,ms),h);stands_(c,other,q.b.at(other.b,ms),k);c.stand(leather_(q.ball_at(ms),along));if(!saved_(here,n[1]/n[3]+i,c.take(n[5],n[5]*3/4,n[6]))){return 1;}continue;}

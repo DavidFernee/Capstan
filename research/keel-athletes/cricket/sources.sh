@@ -5,7 +5,7 @@ HAPPENS="research/keel-hands/lib/bones.cap $N/lib/tick.cap $MOVES_"            #
 LAWS="$S_ $HAPPENS $N/lib/laws.cap"                             # and what it means
 WICKET="$S_ $HAPPENS"                                          # what happens: the balls of keel-ball, and the wicket
 KEEP_=$N; N=research/keel-athletes; . "$N/sources.sh"; N=$KEEP_
-WHO_=""; for f in $LEAN_; do case "$f" in */shroud/png.cap|*/lib/easel.cap|*/lib/outline.cap|*/lib/anyone.cap|*/lib/tape.cap|*/lib/touch.cap|*/lib/feeling.cap|*/lib/crowd.cap|*/keel-athletes/lib/viewing.cap|*/keel-athletes/lib/scenes.cap|*/lib/likeness.cap|*/keel-athletes/lib/matches.cap) ;; *) WHO_="$WHO_ $f";; esac; done      # the people, without what cricket never asks of them: all of it together is more than the compiler takes
+WHO_=""; for f in $LEAN_; do case "$f" in */shroud/png.cap|*/lib/easel.cap|*/lib/outline.cap|*/lib/tape.cap|*/lib/touch.cap|*/lib/feeling.cap|*/lib/crowd.cap|*/keel-athletes/lib/viewing.cap|*/keel-athletes/lib/scenes.cap|*/lib/likeness.cap|*/keel-athletes/lib/matches.cap) ;; *) WHO_="$WHO_ $f";; esac; done      # the people, without what cricket never asks of them: all of it together is more than the compiler takes
 PEOPLE="$WHO_ $MOVES_ $N/lib/drawn.cap $N/lib/batting.cap $N/lib/bowling.cap $N/lib/contact.cap $N/lib/whites.cap"
 OVER_="$SKILLED $MOVES_ $N/lib/batting.cap $N/lib/bowling.cap $N/lib/contact.cap $N/lib/laws.cap $N/lib/over.cap"      # two people with their own abilities, playing: how they move, with nobody drawn, so that a whole match is far from what the compiler takes
 FIELD_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap"                                  # and with nine more, a field
