@@ -5,9 +5,10 @@
   G1 action plan (`G1-ACTION-PLAN.md`). It becomes frozen when the acknowledgements in §9 are
   recorded (decision Q1 of 9 December 2026, `G1-OPEN-DECISIONS-PROPOSED.md`); until then nothing
   here is normative. Still unmet: the acknowledgements, and the conditions of
-  `G1-DECISION-RECORD.md` §6, among them the code fix of §4 (the exit-status rule on the CCAM
-  route), which must land before I01 freezes [G1-C3, David, 23 December 2026]. David's decisions
-  of 23 December 2026 settle §10's findings 3, 6 and 9 (§10.6). I01 v0.1.0 was a freeze candidate
+  `G1-DECISION-RECORD.md` §6. No code fix is among them: the exit-status fix that an earlier text
+  of this contract required came from reading (i) of G1-C3, which reading (ii) replaced on 23
+  December 2026 (§4; §10.7). David's decisions of 23 December 2026 settle §10's findings 3, 6 and
+  9 (§10.6). I01 v0.1.0 was a freeze candidate
   when #886 merged, not frozen, and it freezes with the G1 decision record once acknowledged
   [G1-C1, David, 23 December 2026]. It is stacked logically on WP1 (I02, #884): the scalar subset
   below lowers to I02 v0.1.0.
@@ -36,8 +37,12 @@ is published** by the scalar profile, never silently lowered another way or sent
 
 - **Input:** the source bytes of the entry file and every file it imports, untrusted, together
   with the profile name (`scalar-v0.1`) and the compiler's identity. The route (production
-  native, C, CCAM, or the test toolchain's direct ELF) is not an input: no route admits a program
-  that another route refuses (§4, exit status) [G1-C3, David, 23 December 2026].
+  native, C, CCAM, or the test toolchain's direct ELF) changes one thing only, the exit-status
+  rule of §4: the rule binds every route that turns `main`'s value into a process status, and the
+  direct CCAM route makes none. So a `main` that returns a literal outside 0..255 is refused on
+  every process-status route and accepted on the direct route, which reports the whole 64-bit
+  value. In every other respect the route is not an input: no route admits a program that another
+  route refuses [G1-C3 reading (ii); reconciled 27 December 2026].
 - **Output:** exactly one of:
   - `Accept(S)`: `S` is the **checked snapshot** (§3);
   - `Reject(diagnostics)`: at least one error, in the deterministic order of §5. No artifact, and no
@@ -132,7 +137,9 @@ for the same input.
 - The checker's security rules (taint, CWE checks, R2 for public routes) are part of "checked". The
   scalar profile admits none of the constructs they govern, so for I01 v0.1.0 they reject rather than
   pass anything through.
-- The trusted base is the compiler binary, its runtime, and the bytes of the files it read.
+- The trusted base is the compiler binary, its runtime (on Linux, musl's static C library and the
+  ASLR and DEP start-up check linked into the compiler since train 4 merged; §10.2 finding 7), and
+  the bytes of the files it read.
 
 ## 7. Vectors
 
@@ -244,10 +251,12 @@ lists as existing is present.
    *Disposition: contract change for David to accept: either add the route to I01's inputs, or
    state that the scalar-v0.1 profile is checked with the flag off (CCAM's `Halt(int)` is 64-bit)
    and that the 0..255 rule belongs to the process boundary (I03, I06).* **Disposed of by G1-C3**
-   (David, 23 December 2026), by neither option: the rule holds on every route, the checker
-   applies it on the CCAM route too, and the process boundary keeps its run-time check (status
-   101) (§2, §4). The CCAM route's gap is a code fix that must land before I01 freezes
-   (`G1-DECISION-RECORD.md` §6).
+   (David, 23 December 2026), in its revised reading (ii) (`G1-DECISION-RECORD.md` §4): the rule
+   binds every route that turns `main`'s value into a process status, with the run-time check
+   (status 101) kept at the process boundary; the direct CCAM route makes no process status and
+   keeps the whole signed 64-bit `Halt` value (§2, §4). There is no code gap, and no code fix is a
+   condition of the freeze. (This disposition first recorded reading (i), which reading (ii)
+   replaced the same day; corrected 27 December 2026, §10.7.)
 7. **Other landed work.** Ignored results as an error (CWE-252, #1143) apply to results of enum
    type, and opaque enums (#1116) are enum types; the scalar subset has neither. Path types (#1117)
    changed how the driver opens the workspace, not the import rule of §6, which still refuses
@@ -292,9 +301,9 @@ scalar profile; profile rejection for the other constructs, including literal by
 Ready with conditions. The facts are corrected, and David's decisions of 23 December 2026 settle
 findings 3, 6 and 9 (§10.6). The gaps found (no snapshot, no profile admission check, missing
 vectors) are G2 work; the snapshot is a G2 obligation that blocks the G2 gate (G1-C2, G1-C8).
-Before I01 v0.1.0 can be acknowledged as frozen, the CCAM route's exit-status gap must be fixed
-in the code, with its vector (§4; G1-C3), and the §9 rows must be acknowledged by David or an
-outside reviewer he engages (`G1-DECISION-RECORD.md` §6).
+Before I01 v0.1.0 can be acknowledged as frozen, the common conditions of `G1-DECISION-RECORD.md`
+§6 must hold, I02 must be frozen with it or before it, and the §9 rows must be acknowledged by
+David or an outside reviewer he engages. No exit-status fix is owed (§4; G1-C3 reading (ii)).
 
 ### 10.6 Decisions of 23 December 2026
 
@@ -305,9 +314,26 @@ contract:
 | --- | --- | --- |
 | G1-C1 (I01 was a freeze candidate and freezes with the decision record) | finding 9 | Status |
 | G1-C2 (the immutable checked snapshot, a type only the checker can construct; a G2 obligation that blocks the G2 gate) | finding 3 | §3; §7 (snapshot integrity); §9; §10.4 (X09) |
-| G1-C3 (the exit-status rule on every route; the CCAM route's gap fixed before I01 freezes) | finding 6 | §2; §4; §7 (exit status) |
+| G1-C3, reading (ii) (the exit-status rule on every route that makes a process status; the direct CCAM route makes none and keeps the 64-bit `Halt` value) | finding 6 | §2; §4; §7 (exit status) |
 | G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | the X09, X10 and X12 rows of §10.4 | §3; §10.4 |
 
 Findings 1, 2, 4, 5, 7 and 8 keep the dispositions given above. Finding 5 (literal byte output
 admitted by the assembler-backed route) is a code gap for G2 that no decision of 23 December
 changed: under §1 the scalar profile still refuses it before publication.
+
+### 10.7 Reconciliation of 27 December 2026
+
+Proposed by Claude (G1/G2 readiness session) after GPT's second readiness review
+(`G1-DECISION-RECORD.md` §5a). It takes no decision and acknowledges nothing.
+
+- **G1-C3.** §4 and §7 already carried reading (ii); the Status, §2, §10.2 (finding 6), §10.5 and
+  §10.6 still carried reading (i), which would have refused `int main() { return 256; }` on the
+  direct route and required a code fix. They now agree with §4. No rule of §4 changes, and the
+  code did not change.
+- **Trusted base.** Finding 7 deferred naming musl to the merge of train 4, which merged on 25
+  December 2026 (UTC); §6 names it now.
+- **Citations** were re-checked against `main` `8625c498` (`G1-POST-MERGE-CITATIONS.md`). The
+  ceilings of §5 have the same values there.
+- **Not changed, for David to know before signing:** a proposal to raise two §5 ceilings after
+  the concurrency change lands (tokens to 1,000,000 and syntax nodes to 500,000) has not been
+  decided. If I01 is frozen first, that change is a new I01 version.
