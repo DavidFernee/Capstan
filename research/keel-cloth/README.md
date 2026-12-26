@@ -250,12 +250,14 @@ build/kit_checks 3 1                       # a quarter of a second of that run: 
 
 ![Team clothes](images/team-kit.jpg)
 
-The kit of women's football (kit 4) is cut in `onto/guernsey.cap`, which needs only that library's tailor: a sleeveless guernsey cast from the body and drawn in to it, over a sports bra, and short, close shorts. It is a stretch jersey, so `kit_checks` lets it grow further than loose cloth (90 thousandths on the average, not 60). `kit_checks 1 4 1` lifts both arms overhead in place of running.
+The kit of women's football (kit 4) is cut in `onto/guernsey.cap`, which needs only that library's tailor: a sleeveless guernsey cast from the body and drawn in to it, over a sports bra, and short, close shorts. It is a stretch jersey, so `kit_checks` lets it grow further than loose cloth (90 thousandths on the average, not 60). `kit_checks WHO KIT DOING` does something else in place of a quarter of a second's run: 1 both arms overhead, 2 a kick, 3 sitting down, 4 a run of five sixths of a second. `kitted` draws the first three.
 
 ![A close guernsey: standing, both arms overhead, and running](images/womens-guernsey.jpg)
 
 - Between two parts of the body with less than about 14 mm between them, such as the thighs as they pass, there is no room for cloth, and it goes into one or the other. The check counts those times and leaves them out.
 - Arms are held a little further out than `lib/gait.cap` has them (`clear_of_cloth`), or a wrist would pin the shirt to the hip.
+- Known faults. In the long run (4), about 6 threads in 1,000 are drawn half as long again on the basketball vest and shorts of the third person and the netball dress of the second, where 5 is allowed; both fail that check. The shirt with sleeves rides up 24 cm with both arms overhead, too far, and fails there: its sleeve needs a gusset. The kick and sitting down have been tried on four kits, on one person each.
+- Cloth loses 13 thousandths of its speed, against the wearer's, in each of the twenty parts of a sixtieth of a second. That is by eye: with less, a loose hem bounced 12 cm at every step.
 - The air is given a fifth of its push, and folds their stiffness, by eye. Nothing here has been measured against a filmed runner.
 - With three programs at once on four cores, somebody took one and a half to two minutes to dress for a standing picture, and about 3 seconds more for each sixtieth of a second they then moved. It is for pictures and films, not for a game as it is played.
 
