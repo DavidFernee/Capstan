@@ -15,3 +15,6 @@ export Stance further_(Played run,Physique b,int ms){int all_=run.m.lasts();int 
 export Stance reaching_up(Physique b){Stance p=easy(b);for(int s=0;s<2;s+=1){int o=1-2*s;p.upper_arm(s,o*26,92,26);p.forearm(s,o*4,96,24);p.hand(s,o*2,96,20);}return p;}
 // Somebody in clothes holds their arms a little further out, and more so the wider their hips are, or a hand going past the hip would catch the shirt against it.
 export Stance clear_of_cloth(Stance p,Physique b){for(int s=0;s<2;s+=1){int out=(1-2*s)*(28+m_clamp((b.fat-300)*8/100,0,44));P3 u=p.w(s,0);P3 f=p.w(s,1);P3 h=p.w(s,2);p.upper_arm(s,u.x+out*2/3,u.y,u.z);p.forearm(s,f.x+out,f.y,f.z);p.hand(s,h.x+out,h.y,h.z);}return p;}
+// Things done from standing, k sixtieths of a second in: 1 both arms go over the head, 2 a kick, 3 sitting down; and how many sixtieths each takes.
+export int how_long(int doing){if(doing==1){return 30;}if(doing==2){return 15;}return 45;}
+export Stance doing_so(Physique b,int doing,int k){Stance to=reaching_up(b);if(doing==2){to=clear_of_cloth(kicking(),b);}if(doing==3){to=sitting();}int n=how_long(doing);return stance_between(easy(b),to,m_min(k,n),n);}

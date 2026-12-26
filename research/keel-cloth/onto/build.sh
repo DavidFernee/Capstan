@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds onto/runners.cap, onto/shown.cap, onto/running_film.cap, onto/sized_up.cap, onto/uniformed.cap and onto/handed_over.cap, which put this folder's garments on the people of research/keel-athletes, with the hands of research/keel-hands and the hair of research/keel-hair.
-# None of those is on this branch: run it in a tree that has all four. It also needs research/keel-cloth/build/pattern_book (see README.md).
+# None of those is on this branch: run it in a tree that has all four, with the shared people of claude/project-thread-hm7htf at 1af4743b6 or later. It also needs research/keel-cloth/build/pattern_book (see README.md).
 #   research/keel-cloth/onto/build.sh
 # Then onto/kitted.cap and onto/kit_checks.cap, which put team clothes on them, and need that folder's runs (lib/gait.cap) as well.
 # Through the C back end, because the native compiler's code takes several times as long to draw one of these people.
@@ -10,7 +10,8 @@ for d in research/keel-athletes research/keel-hands research/keel-hair; do [ -d 
 N=research/keel-athletes; . $N/sources.sh; people=$PHOTO      # the hair is among them, and since 1af4743b6 so is onto/knit.cap
 knit=$O/knit.cap; case " $people " in *" $knit "*) knit=;; esac
 # Sports and matches that nobody here plays are left out, to stay under the compiler's limit on the size of one program.
-unused='athletes/(lib/(matches|sports|outline|easel)\.cap|holding/three\.cap)'
+unused='athletes/(lib/(matches|sports|outline|easel)\.cap|holding/(three|holding)\.cap)'
+[ -z "$knit" ] && unused='athletes/(lib/(matches|sports|outline|easel|likeness|touch|tape|gait|feeling|anyone|crowd)\.cap|holding/(three|holding)\.cap)'      # the newest people have more in them
 files=; for f in $people; do printf '%s' "$f" | grep -qE "$unused" || files="$files $f"; done
 for p in runners shown running_film sized_up uniformed handed_over gowned; do
     B=research/keel-cloth/build/$p
