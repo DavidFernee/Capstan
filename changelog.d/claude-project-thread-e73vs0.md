@@ -25,3 +25,19 @@
   air, feet that slide, and people passing through themselves, each other or things.
   And a game can ask for the nearest thing a body can do (`lib/doable.cap`): limbs go round the body and not through it, joints stop where they
   stop, and a foot that is stood on stays where it is. What comes back is sealed, so a game that draws only that cannot draw the impossible.
+  A change of direction is now a movement by itself (`cut_at`), at any angle up to right round and any speed, off the outside foot, which
+  is down longer the sharper the turn, as measured. Legs keep to their own side as somebody turns.
+- Keel athletes: a foot whose heel goes over its toes, as before a kick, no longer turns its sole up, and somebody who is moved takes their finger bones with them. Both were found by the soccer and gymnastics work.
+- Keel athletes: a knee that a game bends backwards is now put right by `lib/doable.cap`, bent the same amount the way knees go (found by the basketball work).
+- Keel athletes: walking made by the muscles (`lib/stride.cap`, `lib/walked.cap`). A body falls, swings and is stopped by the floor, and nothing but the nine muscles of each leg moves it, no stronger than that
+  person's. Each person walks their own way, their hips and ankles within a few degrees of measured people of their sex, age and build; `treads_of` puts it on any path. Games that go on using `treads` are unchanged.
+- Keel athletes: training drills for every sport to load (`lib/drills.cap`): ten courses with witches hats, or a sport's own. A session says how long somebody took and lists whatever they did that no body can.
+  What the drills turned up is mended for everybody: going sideways or turning back, one leg closes up to the other and no longer goes through it; the turn starts before the foot that makes it is down; a course can ask for the
+  front to be kept one way, and going over a mark and back costs what a stop costs; and somebody getting up brings a knee through between their arms.
+- Keel athletes: no Keel body can be drawn in a pose no body can be in (`lib/limits.cap`). However a game asks somebody to stand, joints stop where they stop and no arm or leg goes through its owner; what had to be put right is
+  counted and said, for whoever wrote the movement to mend. `yielding` lets an arm or a leg give way to somebody else, a bat or a post.
+- Keel athletes: feet bend at the ball. People jump by dipping, driving the hips and knees, coming up on to the balls of their feet and pushing off their toes last, and land on the ball of the foot before the heel. Dancers and gymnasts can be given
+  looser joints (`limbered`).
+- Keel athletes: nobody can be drawn round the body rules any more. People placed bone by bone, and the bones a web page or a game is sent, are put right like poses, and the only way round it has to be asked for in plain words.
+  `lib/recording.cap` keeps a whole recorded movement to what a body can do, smoothly, before it is handed to another program.
+- Keel athletes: feet bend at the ball in running, walking, turning and getting up, not only in a jump.

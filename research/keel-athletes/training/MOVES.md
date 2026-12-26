@@ -9,7 +9,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Setting off from a stand | feet and ground checked; timing by eye | `sets_off` | no figures found yet for the first steps of a field player |
 | Stopping hard | checked | `stops` | time, distance, how far the braking knee gives |
 | Turning a corner, 90 degrees | partly | `steps` | how far the chest tips, how long the feet are down, how far the knee they turn on bends. The knee of the step before bends more, 90 degrees; that it bends more was measured, how much was not found |
-| Jump off both feet, and landing | checked | `jump_up` | time down and up, time in the air, knee at landing and at its deepest |
+| Jump off both feet, and landing | checked; how far the toes bend is by eye | `jump_up` | time down and up, time in the air, knee at landing and at its deepest; heels, then ball, then toes leave the ground, and ball before heel coming down |
 | Golf, baseball and hockey strokes | grip, stance and speed checked | `holding/` | see `holding/README.md` |
 | Drop punt, with its run-up | checked; the arms, and when the ball is let go, by eye | `drop_punt`, `lib/sports.cap`, by way of `Goer.kicks` | last step, speed coming in and at the ball, both knees, how fast the knee opens, speed of the foot |
 | Leap off one foot at a run | checked | `Goer.leaps`, `lib/gait.cap` | how long the last foot is down, how far its knee gives and how straight it leaves, how far the hips go up |
@@ -29,9 +29,12 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Shuffling sideways, 1 to 4 m/s, setting off, changing direction and stopping | order of the feet, time down and the turning knee checked; arms, trunk, how far apart the feet go and how long a stride takes, by eye | `shuffle_at`, `shuffled`, `lib/shuffle.cap` | which foot lands where and when both are down or off the ground, how much of the body the measured pushes hold up, how long the turning foot is down and how far its knee gives |
 | Going any way while facing any other: backwards, sideways, on the slant, and changing from one to the next | feet, knees, thighs and the rise of the hips checked backwards and sideways; arms, and speeds between those measured, by eye | `treads`, `going_there`, `gone`, `lib/footwork.cap` | how long a step takes, how long a foot is down, where the toes land and leave, how far a knee folds and a thigh swings, that no foot slides and no knee flicks |
 | Walking forwards, 0.7 to 2 m/s | checked; the ankle, and slower than 0.9 m/s, by eye | `going_there`, `lib/footwork.cap` | the knee as the heel comes down, as the weight comes on and in the air; how far the thigh goes; how long a foot is down; how far the hips tip, turn, sway and rise; how far the arms swing |
+| Walking made by the muscles, 0.8 to 1.7 m/s, each person their own way | checked | `stride_of`, `lib/stride.cap`; `own_walk`, `lib/walked.cap` | hip, knee and ankle beside measured people of the same sex, age, height and weight; speed; the floor carrying half of them on each foot; which muscles work when; a heavy body on a small, old person's muscles does not get far |
 | How the trunk goes with the legs, running | hips' tip and chest's turn checked, women's and men's apart; when each comes, and the elbows, by eye | `going_there` | how far the hips tip and the chest turns; how far forward the trunk is |
 | Getting up from face down, by the arms, and off into a sprint | feet, hands, knees and ground checked; order and timing by eye | `rises`, `rising_there`, `lib/rising.cap` | hands and feet that are down stay where they are; nothing goes into the ground; no joint jerks |
 | Going round marks: speeding up, braking, corners, weaving; the head into a corner first | time round a course checked | `course`, `round_it`, `illinois_run`, `lib/errand.cap` | the time soccer players take over the Illinois run; how near a hat they pass; the hardest they push |
+| Training: ten drills with witches hats (30 m sprint, T-test, Illinois run, 5-0-5, 5-10-5, box, weave, shuttles, back away and run on, zigzag), for any sport to load | times and hats checked; what no body can do is counted, and may only come down (20 over twenty sessions, from 103) | `trained_on`, `trained_round`, `lib/drills.cap` | a foot skids where they change from sideways to backwards; arms pass close to a high thigh in a hard stop; only the T-test and the Illinois run have times of real people beside them |
+| A cut by itself, 20 to 180 degrees at any speed, off the outside foot | how long that foot is down checked | `cut_at`, `lib/errand.cap` | turning right round, the foot is down 0.31 to 0.38 s and 0.42 to 0.52 is measured; the trunk's lean; a dodge with no turn |
 | Which way they face and look, and how fast they can go that way | best speed backwards checked; when they turn, and how often they look round, by eye | `bearing`, `share_of_best`, `lib/bearing.cap` | backwards 0.7 of forwards, sideways 0.45 |
 | Getting up from the back or the side | not made here yet | | |
 | Front crawl | checked; hip roll, breath and head by eye; the stroke lengthens too little as they slow | `swimming/` | speed, strokes a minute, metres a stroke, elbow, depth of the hand, toes, what the kick adds, pull on a rope: see `swimming/README.md` |
@@ -45,11 +48,17 @@ Looked at beside slow-motion film of two people running backwards and one forwar
 and the knee now folds less there; forwards, the real runner leaned a little further than ours do.
 Players in a game hardly ever run backwards for more than a step or two: past about 1.8 m/s they turn their hips and run, with the head round to the ball.
 
+Walking can now be made by the muscles. `stride_of` lets a body of seven parts fall, swing and be stopped by the floor, and the only thing that moves it is the pull of
+nine muscles in each leg, no stronger or quicker than that person's. They learned it by trying: what is learned is when to push and how strongly to answer when a joint is not where it was meant, the trunk tips
+or they go too fast. Everybody uses the same learning, and still walks their own way, because their muscles, their weight and their legs are their own.
+A game asks once for each person, `OwnWalk w=own_walk(b)`, about a second of work, and then `treads_of(path,face,step,b,which,w)` where it had `treads`. Turning, stopping, going backwards or sideways,
+running, the arms and the sway from side to side are as they were.
+
 Walking, the hips ride over a leg that is nearly straight, tip and sway to the side they stand on, and turn against the chest. Braking, they sit and the chest comes forward, where the whole body
 used to tip back like a plank; and a foot goes down up to 43 cm to the outside of a tight corner. Somebody braking hard used to put down again, for a hundredth of a second or two, a foot that had just left
 the ground; now it waits its turn. Thirty metres in 4.2 s asks for a best speed of about 9 m/s, and at that the Illinois run takes ours 16.05 s: the 113 players measured took 16.28, and the professionals among them 16.01.
 
-Next, in this order: the walk and the run made by muscles pulling (`lib/brawn.cap`); getting up from the back and the side; handball; then the swings of bat, racket, stick and club.
+Next, in this order: the run made by muscles pulling, and the walk's arms and sway; getting up from the back and the side; handball; then the swings of bat, racket, stick and club.
 
 ## What nobody can do
 
@@ -57,6 +66,23 @@ Next, in this order: the walk and the run made by muscles pulling (`lib/brawn.ca
 joint or a body turning faster than anybody's, somebody faster than they can run or stopping harder than the ground lets them, hanging in the
 air, feet under the ground or sliding while they stand on them, and a part of a body inside itself, somebody else or a thing. A match gives it
 every player and everything they could hit, and reads the list. `looked_over` does the same for one movement.
+
+The foot bends at the ball. `Stance.n[76]` and `n[77]` say how far the left and right toes are bent up, 64ths of a degree, `Rig.toes` is their frame, and `sole_of` gives the heel, the ball and the end of the toes. The jump is
+the first move to use it: the heels come up over flat toes about a sixth of a second before the feet leave, the ball goes 40 ms before, and the toes last. Yamauchi and Koyama 2022 (PubMed, https://doi.org/10.1371/journal.pone.0268634)
+found people jump lower with that joint held still; we found no published angle for it in a jump, so 48 degrees at the most is ours. Ankles went through 61 to 68 degrees in thirty-eight men's jumps (Dynamic loading and kinematics analysis of
+vertical jump, 2016, PubMed, https://doi.org/10.1186/s40064-016-3682-3), and here through about 100: the shins still lean too far forward at the bottom of the dip.
+
+`lib/limits.cap` is the rule nobody gets round, however somebody is placed: as a pose (`Athlete.enter`, `MovingPerson.at_pose`, `rigged_in`), as bones (`Athlete.placed`, `MovingPerson.at_rig`, `lively`; `bones_put_right` mends the rig itself, so whoever holds it has the
+bones as they are drawn) or sent to a page or a game (`moves_between`). So no body is drawn with a joint past where it stops or an arm or leg through its owner. There is one way round it, and it has to be asked for in those words:
+`limits.draw_even_what_no_body_can_do(because)`, after which `limits.says()` says so. A whole recording, 81 columns a line, goes through `lib/recording.cap` before it is handed on. The Dying Swan as it was written down on 26 December had a limb in its owner in
+1,023 of 8,676 moments, 52 mm at the worst, and has none after it; nothing jumps, though her right forearm goes round the left at 490 degrees a second where the two went through each other, 161 to 163 s in. A pose that can be done is not touched. One that cannot becomes the nearest that can, and `limits.says()` counts them, so that whoever wrote the movement can mend it. Somebody who has stretched for years goes further: `body.limbered(1000)`, which `dancer_of` does by itself. A dancer's pointed foot is 89 degrees
+(fifteen women, https://wlv.openrepository.com/items/b34e62b0-06b0-4ca1-b2ea-c6f32b4f6add, not read in full) and a professional's thigh turns out 30 to 80 (twenty dancers, https://www.artanim.ch/pdf/publications/7.pdf, not read in full), both found by the
+ballet studio work; the rest of what is added for them is ours. 1,500 poses thrown together by dice, 720 of them with a joint
+past its stop and 586 with a body inside itself, all came back right (`programs/limits_checks.cap`). Of the ten poses written by hand in `lib/plays.cap`, eight were already within it; the mark's foot moved 8 degrees and the bowler's
+front forearm 31. What is held is put where the hands are after that: take them from `w.rig` or `a.where()`. What is between two bodies, or a body and a thing, is `research/keel-physics/lib/apart.cap`, and `yielding` takes its pushes.
+
+The toe joint is in running, walking, shuffling, turning and getting up as well as in the jump: toes lie flat as the heel rises, to 46 degrees, then the foot goes onto their ends, and they are drawn up before a heel lands. The ankle gives by what the toes took, so
+walkers lift the heel earlier and runners leave the ground steeper. In sideways changes the hips no longer drop by 120 mm in 10 ms, a first step no longer crouches, and a foot just put down is no longer cut short.
 
 `lib/doable.cap` goes one better: it takes how a game asks somebody to stand, moment by moment, and gives back the nearest thing a body can
 do. Joints stop where they stop, arms and legs go round the body and not through it, what is too fast is spread over the moments beside it, and
@@ -123,7 +149,13 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Running at 3.58 m/s: hips tip 13.1 degrees in women and 8.9 in men, and the chest turns 34.5 and 22.6 | [Ford 2013](https://doi.org/10.1249/MSS.0b013e3182825aca) (not read in full), found through PubMed |
 | Each metre a second faster turns the chest 3.4 degrees more and the hips about 4, and tips the trunk a degree further forward | [Preece 2016](https://doi.org/10.1016/j.gaitpost.2016.03.011) |
 | The Illinois run: 16.28 s (spread 0.57), professionals 16.01, amateurs 16.30, students 16.54; 30 m in 4.23 s | [Kutlu 2012](https://doi.org/10.2478/v10078-012-0053-1), 113 men who play soccer, read through an automatic summary |
+| How long the foot that turns somebody is down: 0.16 to 0.28 s at 45 degrees, shorter the faster; 0.25 to 0.31 at 90; 0.39 to 0.50 at 135; 0.42 to 0.52 right round | [Dos'Santos 2018](https://doi.org/10.1007/s40279-018-0968-3), a review; its table of a dozen studies |
+| The T-test: 12.2 s for 34 women who play soccer as amateurs | Yilmaz and others 2017 (PMC5384069), as the soccer drills already cite it |
 | Women's average for it, 18.0 to 21.7 s | [norms after Getchell 1979](https://topendsports.com/testing/tests/illinois.htm), a testing site |
+| How the hip, knee and ankle go through a stride, by speed, sex, age and build, 0.5 to 1.75 m/s | According to PubMed, [Moissenet 2019](https://doi.org/10.1038/s41598-019-45397-4), 54 adults |
+| How much each part of a body weighs and where it balances; what each joint pushes with in a walk, by eye from its figures | D. Winter, Biomechanics and Motor Control of Human Movement |
+| Walking at 1.27 m/s, the shoulder goes 17 degrees forward and 8 back, and the elbow from straight to 27 degrees | According to PubMed, [Kahn 2019](https://doi.org/10.1186/s12984-019-0637-2), its 36 healthy adults |
+| A body of seven parts moved by muscles alone, and a floor of springs under heel and toe: the kind of model, not its numbers | [Geyer and Herr 2010](https://pubmed.ncbi.nlm.nih.gov/20378480) (not read in full) |
 | Standing up from face down as fast as they can: about 2 s to be upright and steady, women and men alike | [Sanchez 2023](https://doi.org/10.5937/nabepo28-47624) (not read in full), found on the web |
 | Best speed backwards 0.7 of forwards; 7 percent of a footballer's purposeful movement backwards and 8 sideways | Weyand and others, as [a review](https://core.ac.uk/download/161882308.pdf) reports it, and [Bloomfield 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC3778701) (neither read by this thread; from the soccer library's notes) |
 | How far each joint goes | round figures for grown people after the American Academy of Orthopaedic Surgeons, with room added by this thread |

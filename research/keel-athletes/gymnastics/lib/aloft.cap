@@ -14,7 +14,7 @@ export const int FINE=1024;export const int STEP_US=250;export const int SHOWN_U
 export const int LOOKS_MS=200;export const int PRESS_=9;             // how far ahead the balance looks, and how many mm of lean a degree at the ankle answers
 export const int YIELDS_=1500;export const int FASTEST_=1100;export const int MOST_GIVE_=95;         // degrees a second a joint gives for each time over what it holds, and at the most; and how far
 // What can touch: left then right of each. The heel and the fingers of a hand, then the knees, and down the back from the seat to the back of the head, which is what a roll goes over.
-export const int TOES=0;export const int HEELS=2;export const int PALMS=4;export const int FINGERS=6;export const int KNEES=8;export const int SEAT=10;export const int LOINS=12;export const int BACK=14;export const int BLADES=16;export const int NAPE=18;export const int CROWN=20;export const int TOUCHES=22;
+export const int TOES=0;export const int HEELS=2;export const int PALMS=4;export const int FINGERS=6;export const int KNEES=8;export const int SEAT=10;export const int LOINS=12;export const int ON_BACK=14;export const int BLADES=16;export const int NAPE=18;export const int CROWN=20;export const int TOUCHES=22;
 export const int ANKLES_=TOUCHES;               // after them the joints themselves: ankles, knees, hips, shoulders, wrists
 export const int WRISTS_AT_=ANKLES_+8;
 export const int FLESH_=400;                    // thousandths: a seat, a back or a knee gives more than a foot or a hand does
@@ -84,9 +84,9 @@ export struct Going { Physique b;Plan plan;List<Pad> pads;int us;P3 c;P3 v;At_ f
     // Nothing touches anything.
     bool free(){return self.load==0;}
     // The shared body's bones at a moment that has been gone through.
-    Rig rig(int us){Shown s=self.shown[m_clamp(us/SHOWN_US-self.first,0,self.shown.len()-1)];Moment_ a=self.moment_(self.slot_(us));return borne_off(boned(self.b,stance_of(a.is_)),a.mid,s.mid,s.f);}
+    Rig rig(int us){Shown s=self.shown[m_clamp(us/SHOWN_US-self.first,0,self.shown.len()-1)];Moment_ a=self.moment_(self.slot_(us));return borne_off(boned(self.b,stance_by_joints(a.is_)),a.mid,s.mid,s.f);}
     // The same for a rig made another way, such as one with thews and fingers, in the shape `stance` gives for that moment.
-    Stance stance(int us){return stance_of(self.moment_(self.slot_(us)).is_);}
+    Stance stance(int us){return stance_by_joints(self.moment_(self.slot_(us)).is_);}
     Rig rig_from(Rig r,int us){Shown s=self.shown[m_clamp(us/SHOWN_US-self.first,0,self.shown.len()-1)];return borne_off(r,self.moment_(self.slot_(us)).mid,s.mid,s.f);}
     // How high what they are over is, mm.
     int ground(){int z=self.c.z/FINE;int y=0;for(int i=0;i<self.pads.len();i+=1){if(self.pads[i].under(z)){y=m_max(y,self.pads[i].top(z)/PER_MM);}}return y;}
@@ -114,7 +114,7 @@ export P3 cross_way_(P3 w,P3 r){return p3((w.y*r.z-w.z*r.y)>>20,(w.z*r.x-w.x*r.z
 export At_ spun_on_(At_ f,P3 w,int us){int a=w.x*us/1000000;int b=w.y*us/1000000;int c=w.z*us/1000000;P3 t=p3(a,b,c);P3 x=on_by_(f.x,t);P3 y=on_by_(f.y,t);x=one_long(x);P3 z=one_long(across_both(x,y));return new At_{o:f.o,x:x,y:across_both(z,x),z:z};}
 P3 on_by_(P3 v,P3 t){P3 d=p3((t.y*v.z-t.z*v.y+524288)>>20,(t.z*v.x-t.x*v.z+524288)>>20,(t.x*v.y-t.y*v.x+524288)>>20);P3 e=p3((t.y*d.z-t.z*d.y)>>21,(t.z*d.x-t.x*d.z)>>21,(t.x*d.y-t.y*d.x)>>21);return p3(v.x+d.x+e.x,v.y+d.y+e.y,v.z+d.z+e.z);}
 export const int HEEL_OF_HAND=32;              // mm from the middle of the wrist to the floor under the heel of the hand; the fingers are 10 thick, so the wrist is not bent quite square
-export Moment_ shape_at_(Physique b,Joints is_){Rig r=boned(b,stance_of(is_));List<Part> parts=parts_of(b,r);Whole_ w=whole_of(parts);List<P3> e=new List<P3>();int h=b.tall*PER_MM;for(int s=0;s<2;s+=1){e.push(r.foot[s].put(0,-h*46/1000,h*152/1000*70/100));}for(int s=0;s<2;s+=1){e.push(r.foot[s].put(0,-h*46/1000,-h*152/1000*26/100));}for(int s=0;s<2;s+=1){e.push(r.hand[s].put((2*s-1)*HEEL_OF_HAND*PER_MM,-h*14/1000,0));}for(int s=0;s<2;s+=1){e.push(r.hand[s].put((2*s-1)*10*PER_MM,-h*82/1000,0));}
+export Moment_ shape_at_(Physique b,Joints is_){Rig r=boned(b,stance_by_joints(is_));List<Part> parts=parts_of(b,r);Whole_ w=whole_of(parts);List<P3> e=new List<P3>();int h=b.tall*PER_MM;for(int s=0;s<2;s+=1){e.push(r.foot[s].put(0,-h*46/1000,h*152/1000*70/100));}for(int s=0;s<2;s+=1){e.push(r.foot[s].put(0,-h*46/1000,-h*152/1000*26/100));}for(int s=0;s<2;s+=1){e.push(r.hand[s].put((2*s-1)*HEEL_OF_HAND*PER_MM,-h*14/1000,0));}for(int s=0;s<2;s+=1){e.push(r.hand[s].put((2*s-1)*10*PER_MM,-h*82/1000,0));}
     int spine=h*(1000-b.legs)/1000;for(int s=0;s<2;s+=1){e.push(r.shin[s].put(0,0,h*28/1000));}for(int s=0;s<2;s+=1){e.push(r.pelvis.put((1-2*s)*h*32/1000,-h*38/1000,-h*64/1000));}for(int s=0;s<2;s+=1){e.push(r.waist.put((1-2*s)*h*32/1000,h*12/1000,-h*52/1000));}for(int s=0;s<2;s+=1){e.push(r.chest.put((1-2*s)*h*38/1000,spine*120/1000,-h*62/1000));}for(int s=0;s<2;s+=1){e.push(r.chest.put((1-2*s)*h*44/1000,spine*335/1000,-h*66/1000));}for(int s=0;s<2;s+=1){e.push(r.neck.put((1-2*s)*h*12/1000,h*12/1000,-h*34/1000));}for(int s=0;s<2;s+=1){e.push(r.head.put((1-2*s)*h*12/1000,h*52/1000,-h*52/1000));}
     for(int s=0;s<2;s+=1){e.push(r.foot[s].o);}for(int s=0;s<2;s+=1){e.push(r.shin[s].o);}for(int s=0;s<2;s+=1){e.push(r.thigh[s].o);}for(int s=0;s<2;s+=1){e.push(r.upper[s].o);}for(int s=0;s<2;s+=1){e.push(r.hand[s].o);}return new Moment_{mid:w.mid,t:w.t,among:p3(0,0,0),ends:e,parts:parts,is_:is_};}
 // Every bone of a rig taken with the body: turned as `f`, its middle from `was` to `now`.
