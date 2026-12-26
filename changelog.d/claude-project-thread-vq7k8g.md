@@ -16,3 +16,4 @@
   thread, to be seen through.
   Team shirts, vests, shorts, socks and a netball dress swing, crease and are blown about on people who run
   (`onto/teamwear.cap`), with close shorts under all of them.
+  For women's football there is a close guernsey over a sports bra, with short, close shorts (`onto/guernsey.cap`).
