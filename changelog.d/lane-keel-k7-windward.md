@@ -1,0 +1,1 @@
+- Research prototype (`research/keel-k7/`): Capstan generates indexed 3D scenes of two ships and Hobsons Bay and holds the rules of a sailing game, which a persistent C graphics host draws on Linux and in a browser. It is experimental, not part of Keel, and needs an exception to the Capstan-only policy before any product use.
