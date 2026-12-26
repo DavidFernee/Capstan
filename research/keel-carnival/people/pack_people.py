@@ -155,6 +155,44 @@ def fitted(cloth, shape, pose, level, neck=235, near=(7., 20.)):
     new = v[to]; k = np.flatnonzero(part > .01); back = np.linalg.solve(A[k][:, :, :3], (new[k] - A[k][:, :, 3] * 1000)[:, :, None])[:, :, 0]; m = slopes(v, f)[to][k]; m = np.einsum('nji,nj->ni', A[k][:, :, :3], m); m /= np.maximum(np.linalg.norm(m, axis=1), 1e-9)[:, None]; same = np.sign((m * cloth['n'][k]).sum()); m = cloth['n'][k] * (1 - part[k][:, None]) + m * np.where(same == 0, 1, same) * part[k][:, None]
     cloth['p'][k] = back; cloth['n'][k] = m / np.maximum(np.linalg.norm(m, axis=1), 1e-9)[:, None]
 
+def as_near(c, v, f):
+    """A new surface with the colour of the skin nearest to it, moving as that does."""
+    n = c['n']; m = slopes(v, f); d, i = cKDTree(c['p']).query(v, 12)
+    if (m * n[i[:, 0]]).sum() < 0: m = -m
+    face = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]); f = f if (face * m[f[:, 0]]).sum() > 0 else f[:, ::-1]; w = 1 / (d + 3); w /= w.sum(1)[:, None]; W = np.zeros((len(v), 64)); np.add.at(W, (np.arange(len(v))[:, None, None], c['bone'][i]), c['share'][i] * w[:, :, None]); top = np.argsort(-W, 1)[:, :4]; share = np.take_along_axis(W, top, 1)
+    return dict(p=v, n=m, rgb=(c['rgb'][i] * w[:, :, None]).sum(1), bone=top, share=share / share.sum(1)[:, None], f=f)
+def shank(c, low, high, exact=0, cell=5., round_=56):
+    """A leg made again as how far its skin is from its middle, all round and all the way up: what is missing follows what is beside it, and ledges and small dents go: a small person's knees and elbows can come with holes in them."""
+    p = c['p']; ys = np.arange(low, high + cell, cell); ys = ys[ys <= high + .01]; mid = np.zeros((len(ys), 2))
+    for k, y in enumerate(ys):
+        q = p[np.abs(p[:, 1] - y) < 9][:, [0, 2]]
+        mid[k] = np.nan
+        if len(q) > 30: a = np.column_stack([2 * q, np.ones(len(q))]); m = np.linalg.lstsq(a, (q ** 2).sum(1), rcond=None)[0][:2]; turn = np.sort(np.arctan2(*(q - m).T)); mid[k] = m if np.diff(np.r_[turn, turn[0] + 2 * np.pi]).max() < 2.4 and np.hypot(*(q - m).T).max() < 130 else np.nan      # only where most of the way round is there
+    ok = np.isfinite(mid[:, 0]); mid = np.column_stack([np.interp(ys, ys[ok], ndimage.median_filter(mid[ok, a], 9, mode='nearest')) for a in (0, 1)]); mid = ndimage.gaussian_filter1d(mid, 6, axis=0, mode='nearest')
+    row = np.clip((p[:, 1] - low) / cell, 0, len(ys) - 1.001); at = np.column_stack([np.interp(row, np.arange(len(ys)), mid[:, a]) for a in (0, 1)]); d = p[:, [0, 2]] - at; far = np.hypot(*d.T); turn = np.arctan2(d[:, 1], d[:, 0]) / (2 * np.pi) * round_; I = np.round(row).astype(int), np.round(turn).astype(int) % round_; near = (p[:, 1] >= low - cell) & (p[:, 1] <= high + cell)
+    total, many = np.zeros((len(ys), round_)), np.zeros((len(ys), round_)); np.add.at(total, tuple(a[near] for a in I), far[near]); np.add.at(many, tuple(a[near] for a in I), 1); r = total / np.maximum(many, 1); has = (many > 0).astype(float); full = np.where(has > 0, r, np.nan)
+    for wide in (1.5, 3., 6., 12.):
+        w = ndimage.gaussian_filter(has, wide, mode=('nearest', 'wrap')); v = ndimage.gaussian_filter(r * has, wide, mode=('nearest', 'wrap')); gap = np.isnan(full) & (w > .06 if wide < 12 else w > 0); full[gap] = v[gap] / w[gap]
+    full = np.where(np.isnan(full), np.nanmedian(full), full); rough = full; k = np.clip((ys - high) / max(exact, 1) + 1, 0, 1)[:, None] * (exact > 0); full = ndimage.median_filter(np.pad(full, ((0, 0), (6, 6)), 'wrap'), (11, 9), mode='nearest')[:, 6:-6]; full = ndimage.gaussian_filter(full, (2.2, 1.2), mode=('nearest', 'wrap')) * (1 - k) + rough * k             # `exact`: over how much of its end it meets what comes next, the hand, as it did
+    t = np.arange(round_) / round_ * 2 * np.pi; v = np.stack([mid[:, None, 0] + full * np.cos(t), np.repeat(ys[:, None], round_, 1), mid[:, None, 1] + full * np.sin(t)], -1).reshape(-1, 3); a = (np.arange(len(ys) - 1)[:, None] * round_ + np.arange(round_)).ravel(); b = (np.arange(len(ys) - 1)[:, None] * round_ + (np.arange(round_) + 1) % round_).ravel()
+    f = np.concatenate([np.column_stack([a, a + round_, b]), np.column_stack([b, a + round_, b + round_])]); return as_near(c, v, f)
+def arm_of(c):
+    """An arm made whole in the same way, along its own length."""
+    p = c['p']; o = p.mean(0); way = np.linalg.svd(p[::7] - o, full_matrices=False)[2][0]; way = way * np.sign(way[2] * o[2] + 1e-9); x = np.cross(way, [0, 1., 0]); x /= np.linalg.norm(x); T = np.stack([x, way, np.cross(x, way)]); q = (p - o) @ T.T; low, high = q[:, 1].min(), q[:, 1].max()
+    r = shank(dict(c, p=q, n=c['n'] @ T.T), low + 8, high - 1, 40); return dict(r, p=r['p'] @ T + o, n=r['n'] @ T)
+def limbs_of(body):
+    """The skin of the body with its legs, below the hips, and its arms, down to the wrists, made whole."""
+    l = []; HIP = 690
+    for c in body:
+        c = eased(only(c, np.ones(len(c['f']), bool))); part = np.where(c['bone'][:, 0] >= 10, (c['bone'][:, 0] - 10) % 27, 99)
+        if len(c['p']) > 12000 and np.isin(part, (1, 2, 3)).mean() > .5: l.append(arm_of(c)); continue
+        leg = np.isin(part, (7, 8, 9)) & (c['p'][:, 1] < HIP + 40)
+        if leg.sum() < 4000: l.append(c); continue
+        l.append(only(c, ~((np.isin(part, (7, 8, 9)) & (c['p'][:, 1] < HIP))[c['f']].all(1))))
+        for side in (-1, 1):
+            mine = only(c, (leg & (c['p'][:, 2] * side > 0))[c['f']].all(1))
+            if len(mine['p']) > 1500: l.append(shank(mine, mine['p'][:, 1].min(), min(HIP, mine['p'][:, 1].max() - 2)))
+    return l
 def eased(skin):
     """The skin where it was drawn in under a sleeve or a hem (crowd's under_cloth_), without the ledge that leaves: hands and feet are left alone."""
     _, first, to = np.unique(np.round(skin['p'] * 20).astype(np.int64), axis=0, return_index=True, return_inverse=True); to = to.ravel(); f = to[skin['f']]; v = skin['p'][first].copy(); n = len(v); e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = e[e[:, 0] != e[:, 1]]; e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0); many = np.maximum(np.bincount(e[:, 0], minlength=n), 1)
@@ -164,7 +202,7 @@ def eased(skin):
     m /= np.maximum(np.linalg.norm(m, axis=1), 1e-6)[:, None]; way = v[e[:, 1]] - v[e[:, 0]]; far = np.linalg.norm(way, axis=1); rise = np.abs((way * m[e[:, 0]]).sum(1)); bone = skin['bone'][first][:, 0]; arm = np.where(bone >= 10, (bone - 10) % 27, 99); limb = np.isin(arm, (1, 2, 3, 4)) | (bone < 3)
     step = e[(rise > 2.) & (rise > far * .6), 0]; step = step[limb[step] & (v[step][:, 1] > 200)]
     if len(step) < 4: return skin
-    w = np.clip(1.3 - cKDTree(v[step]).query(v)[0] / 32, 0, 1) * limb
+    w = np.clip(1.3 - cKDTree(v[step]).query(v)[0] / 32, 0, 1) * limb * (np.bincount(e[:, 0], minlength=n) > 0)
     for _ in range(90): v += (even(v) - v) * (w * .8)[:, None]
     p = v[to]; new = slopes(v, f)[to]; new *= np.sign((new * skin['n']).sum()); k = np.clip(w[to] * 3, 0, 1)[:, None]; n_ = skin['n'] * (1 - k) + new * k; return dict(skin, p=p, n=n_ / np.maximum(np.linalg.norm(n_, axis=1), 1e-9)[:, None])
 def covered(p, n, cloth, at):
@@ -228,8 +266,8 @@ def figure(path):
     skins = [c for c in parts if c['of'] in (SKIN, NAIL)]; heads = [c for c in skins if c['p'][:, 1].max() > level + 40]; body = [c for c in skins if c['p'][:, 1].max() <= level + 40]; head = join(heads); mid = np.array([(balls[:, 0].mean()) + 78, level + 22, balls[:, 2].min() / 2 + balls[:, 2].max() / 2])
     # Hair of the head stands above the brows or behind the eyes; the rest, brows, lashes and beard, goes into the picture.
     hairs = [c for c in parts if c['of'] == HAIR]; top = [c for c in hairs if c['p'][:, 1].max() > level + 50]; small = [c for c in hairs if c['p'][:, 1].max() <= level + 50]; others = [c for c in parts if c['of'] not in (SKIN, NAIL, EYEBALL, HAIR) and c['p'][:, 1].max() > 400]; shod = [c for c in parts if c['of'] not in (SKIN, NAIL, EYEBALL, HAIR) and c['p'][:, 1].max() <= 400]
-    pic = face(head, join(small) if small else None, level); limbs = join(body); cloth = join(garments(cloth)); followed(cloth); fitted(cloth, shape, next(bones_of(m) for n, m in poses if n == 'stand'), level); arm = (cloth['share'] * (cloth['bone'] >= 10) * np.isin((cloth['bone'] - 10) % 27, (0, 1, 2, 3))).sum(1); cloth['deep'] = np.maximum(hollows(cloth['p'], cloth['n'], cloth['f'], 30., 240), 104 * np.clip(arm * 8, 0, 1))          # where a sleeve folds under the arm is no hollow to be seen into
-    limbs = under(eased(limbs), cloth, next(bones_of(m) for n, m in poses if n == 'stand'))
+    pic = face(head, join(small) if small else None, level); limbs = join(limbs_of(body)); cloth = join(garments(cloth)); followed(cloth); fitted(cloth, shape, next(bones_of(m) for n, m in poses if n == 'stand'), level); arm = (cloth['share'] * (cloth['bone'] >= 10) * np.isin((cloth['bone'] - 10) % 27, (0, 1, 2, 3))).sum(1); cloth['deep'] = np.maximum(hollows(cloth['p'], cloth['n'], cloth['f'], 30., 240), 104 * np.clip(arm * 8, 0, 1))          # where a sleeve folds under the arm is no hollow to be seen into
+    limbs = under(limbs, cloth, next(bones_of(m) for n, m in poses if n == 'stand'))
     for c in (head, limbs): c['kind'] = np.zeros(len(c['p']), int)
     both = join([head, limbs]); both = hollows(both['p'], both['n'], both['f'], 14., 130); head['deep'], limbs['deep'] = both[:len(head['p'])], both[len(head['p']):]
     shoes, teeth = (join(l) if l else None for l in (shod, others)); sizes = []

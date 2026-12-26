@@ -8,8 +8,8 @@ fairy floss. By day, dusk or night. It is not made or approved by Luna Park Melb
 | `lib/coaster` | The railway's train on the line that `keel-twin/lib/buildings/scenic` draws: gravity, rolling and air, a cable up the first hill, and a brakeman with the only brake |
 | `lib/rides`, `lib/dodgems` | Wheel, chairs, ship and gallopers from their own mechanics; bumper cars that keep their momentum |
 | `lib/fairground`, `lib/gallopers`, `lib/stalls`, `lib/town` | What all of it looks like, as triangles |
-| `people/fairgoer`, `people/fairgoer_ways` | Sixteen invented people from Keel's shared libraries: those who come to a match (`keel-athletes/crowd`), dressed by `keel-modern`; and every way they hold themselves here, each taken through `keel-athletes/lib/limits` first, so that nobody does what a body can't. `keel-eating` says how each of them eats floss, `keel-athletes` how each walks |
-| `people/pack_people.py` | Makes the page's people from those, in four sizes. Each garment is made again as one clean sheet and laid on its wearer's bare shape; hair and faces keep a picture of what the full person has |
+| `people/fairgoer`, `people/fairgoer_ways` | Eleven invented people from Keel's shared libraries: those who come to a match (`keel-athletes/crowd`), dressed by `keel-modern`; and every way they hold themselves here, each taken through `keel-athletes/lib/limits` first, so that nobody does what a body can't. `keel-eating` says how each of them eats floss, `keel-athletes` how each walks |
+| `people/pack_people.py` | Makes the page's people from those, in four sizes. Each garment is made again as one clean sheet and laid on its wearer's bare shape; arms and legs are made whole; hair and faces keep a picture of what the full person has |
 | `people/pack_floss.py` | `keel-eating`'s fairy floss for the page, with its threads combed the way they run |
 | `web/park.js` | Where things stand; the crowd, which walks round everything and everybody; the queue; who rides and who eats |
 | `web/draw.js`, `web/shaders.js` | Pictures: WebGL 2, with `keel-live`'s sky and finish; every lamp of the park summed into one grid of light |
