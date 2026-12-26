@@ -1,0 +1,182 @@
+// Keel athletes, lifting: lifts. The muscles move the bar.
+//
+//   Lifted l=lift_of(a,LIFT_SQUAT);                  a: an Able; works out what a squat asks of that body, and what its muscles can give, all the way up. About a second
+//   l.most()                                         grams on the bar that they can lift once and no more
+//   Reps r=l.set_of(grams,5,effort(1000),1500);      five repetitions, each lowered in about 1500 ms; r.done says how many went up
+//   Moment_ m=r.at(ms);  Rig g=l.rig(m);             the body at a moment of it, with m.pulls for Rig.pulls
+//
+// A lift has one way to go: up or down its path (lifting/places.cap). At every height the weight of each part of the body and of the bar, and what it takes to speed them up, turn each joint; that is what the muscles there
+// have to hold. What they can hold depends on how long they are at that height, how far from the joint they pass and how fast they are shortening (lib/brawn.cap). So the bar rises as fast as the first muscle to run out allows,
+// slows where the leverage is worst, and stops if one has nothing left. No speed, no sticking point and no greatest load is written down anywhere here.
+//
+// The legs' muscles are lib/brawn's. The arms', the chest's, the back's and the trunk's are one turning strength for each joint, set in `strong_joints_` below, until brawn has them too. Not for medical use.
+export const int J_HIP=0;export const int J_KNEE=1;export const int J_ANKLE=2;export const int J_TRUNK=3;export const int J_SHOULDER=4;export const int J_ELBOW=5;export const int JOINTS_LIFTED=6;
+const int NODES_=49;const int LAID_OUT_=65;                               // places along the path that are worked out; and poses first laid out to find how long it is
+const int GROUPS_=13;const int G_TRUNK_=8;const int G_SHOULDER_=9;const int G_STRAIGHTENS_=10;const int G_BENDS_=11;const int G_GRIP_=12;const int G_INNER_=12;      // 0 to 7 are lib/brawn's legs; the inner thigh works as hard as the glutes, so it needs no place of its own among the efforts
+// What one side is asked for at one place: millinewton metres held still, for each metre a second a second, and for each metre a second squared. Above nought straightens a hip or knee, points a foot, straightens the back,
+// drives the shoulder the way the lift goes and straightens an elbow.
+export struct Asked_ { List<int> still;List<int> hastens;List<int> swings; int of(int j,int v,int a){return self.still[j]+self.hastens[j]*a/1000+self.swings[j]*(v*v/1000)/1000;} }
+// What it has: what muscles that are stretched hold by themselves, millinewton metres, at hip, knee and ankle; newtons of each leg muscle, its three levers in 1/32 mm, and how fast it shortens, thousandths of its top speed for each metre a second. For the other groups the newton metres and the same.
+export struct Able_there_ { List<int> given;List<int> force;List<List<int>> lever;List<int> rate;
+    int at_speed(int g,int v){return self.force[g]*quick_at(m_clamp(self.rate[g]*v/1000,-1000,990))/1000;} }
+export struct Node_ { Placed_ place;List<Asked_> asks;List<Able_there_> has;List<int> bends;int across; }      // asks and has: one side or, in a lunge, front leg then back; bends: the joints, tenths of a degree; across: sideways push on the bar, thousandths of the load
+export struct Moment_ { int ms;int q;int v;int a;int most;List<int> pulls;int rep;bool up; }                // q: how far up, 1/32 mm; v: mm a second; a: mm a second a second; most: the hardest worked, thousandths
+export struct Reps { List<Moment_> l;int done;int step;int grams;
+    int lasts(){return (self.l.len()-1)*self.step;}
+    Moment_ at(int ms){int n=self.l.len();ms=m_clamp(ms,0,(n-1)*self.step);int i=m_min(ms/self.step,m_max(n-2,0));Moment_ x=self.l[i];if(i+1>=n){return x;}Moment_ y=self.l[i+1];int u=ms-i*self.step;return new Moment_{ms:ms,q:x.q+(y.q-x.q)*u/self.step,v:x.v+(y.v-x.v)*u/self.step,a:x.a,most:x.most,pulls:x.pulls,rep:x.rep,up:x.up};}
+}
+int newton_mm_(int grams,P3 at_,P3 joint,int ay,int az){return grams*(((at_.z-joint.z)*ay-(at_.y-joint.y)*az)/PER_MM)/1000000;}      // mm a second a second; millinewton metres
+// The same about any axis, for arms.
+int about_(int grams,P3 at_,P3 joint,P3 a,P3 axis){int rx=at_.x-joint.x;int ry=at_.y-joint.y;int rz=at_.z-joint.z;int x=(ry*a.z-rz*a.y)/PER_MM;int y=(rz*a.x-rx*a.z)/PER_MM;int z=(rx*a.y-ry*a.x)/PER_MM;return grams*((x*(axis.x>>8)+y*(axis.y>>8)+z*(axis.z>>8))>>12)/1000000;}
+int turn10_(int s,int c){return angle_of_(s,c)*3600/WHOLE_TURN;}
+int between10_(P3 a,P3 c){P3 x=across_both(a,c);return turn10_(whole_root_(x.x*x.x+x.y*x.y+x.z*x.z),dot_(a,c));}
+// How the joints of one side are bent, in lib/brawn's way of saying it, then the trunk, the arm away from the side and the elbow.
+export List<int> bent_joints_(Rig r,int s){List<int> l=new List<int>();P3 th=less_(r.thigh[s].y);P3 sh=less_(r.shin[s].y);int h=between10_(th,less_(r.pelvis.y));if(dot_(th,r.pelvis.z)<0){h=0-h;}l.push(h);l.push(between10_(th,sh));l.push(900-between10_(r.foot[s].z,r.shin[s].y));l.push(between10_(r.chest.y,r.pelvis.y));l.push(between10_(less_(r.upper[s].y),less_(r.chest.y)));l.push(between10_(r.upper[s].y,r.fore[s].y));return l;}
+// ---- strength of the joints lib/brawn does not have yet, newton metres on one side of an untrained man of 1780 mm and 80 kg in his twenties, holding still at his best angle; and radians a second at which nothing is left.
+// Elbow and shoulder after 93 men measured turning at 60 degrees a second by Harbo and others (2012): 51 bending the elbow, 47 straightening it, 83 bringing the arm down, each a third more held still. The chest's 88 is set so that
+// a trained man presses what Larsen and others (2021) saw pressed at the same place, so it is no test of the bench press; the trunk's 400 for both sides, belly held tight, is ours. Shapes over angle are round figures.
+const int BENDS_NM_=68;const int STRAIGHTENS_NM_=62;const int PULLS_NM_=110;const int PRESSES_NM_=88;const int TRUNK_NM_=400;const int ELBOW_QUICK_=20;const int SHOULDER_QUICK_=17;const int TRUNK_QUICK_=9;
+const List<int> EVERY_30_=six_(0,300,600,900,1200,1500);const List<int> BENDS_AT_=six_(620,800,950,1000,900,680);const List<int> STRAIGHTENS_AT_=six_(620,790,920,1000,960,860);const List<int> PULLS_AT_30_=six_(700,860,960,1000,980,900);
+// By how far the upper arm has come forward from straight out at the side: the chest is strongest a little stretched.
+const List<int> FORWARD_=six_(-300,0,300,600,900,1200);const List<int> PRESSES_AT_30_=six_(1000,1000,960,860,720,520);
+export struct Muscle_ { List<Brawn> legs;Brawn inner;List<int> nerve;List<int> joint;int grip;Physique b; }
+// The inside of the thigh, which straightens a hip that is well bent: until lib/brawn has it. 15 mm behind the hip standing and furthest at 75 degrees, Nemeth and Ohlsen 1985; how far that is, its size beside the hamstrings' and its
+// fibres are ours. A squat or a deadlift cannot be done with the glutes and hamstrings alone.
+Brawn inner_thigh_(Brawn hams){List<List<int>> arm=new List<List<int>>();arm.push(six_(0,-150,-400,-600,-620,-540));arm.push(new List<int>());arm.push(new List<int>());return new Brawn{most:hams.most*600/1000,best:hams.best*1100/1050,slack:hams.slack*200/1000,quick:hams.quick,slope:hams.slope,arm:arm,prime:six_(600,0,0,0,0,0),size:hams.size};}
+int load_against_(Able a,int part,int nm){Able man=comer(adult_of(Grown.Man,1780,80,24),0);int size=a.part_grams(part)*1000/m_max(man.part_grams(part),1);return nm*size/1000*a.nerve_of(part)*a.body().tall/1780;}      // millinewton metres: as much muscle, on a longer lever
+Muscle_ muscle_of_(Able a){Physique b=a.body();List<int> n=new List<int>();n.push(a.nerve_of(PART_THIGHS));n.push(a.nerve_of(PART_GLUTES));n.push(a.nerve_of(PART_HAMS));n.push(a.nerve_of(PART_THIGHS));n.push(a.nerve_of(PART_THIGHS));for(int i=0;i<3;i+=1){n.push(a.nerve_of(PART_CALVES));}
+    List<int> j=new List<int>();j.push(load_against_(a,PART_BACK,TRUNK_NM_)/2);j.push((load_against_(a,PART_CHEST,PRESSES_NM_)*2+load_against_(a,PART_SHOULDERS,PRESSES_NM_))/3);j.push(load_against_(a,PART_TRICEPS,STRAIGHTENS_NM_));j.push(load_against_(a,PART_BICEPS,BENDS_NM_));j.push(load_against_(a,PART_BACK,PULLS_NM_));List<Brawn> legs=leg_brawn(b);return new Muscle_{legs:legs,inner:inner_thigh_(legs[LEG_HAMS]),nerve:n,joint:j,grip:a.grip(),b:b};}
+export bool pulls_up_(int lift){return lift==LIFT_PULL_UP||lift==LIFT_CHIN_UP;}
+bool by_arms_(int lift){return lift==LIFT_BENCH||pulls_up_(lift)||lift==LIFT_CURL;}
+// ---- one lift by one body
+export struct Lifted { int lift;Physique b;Muscle_ has;List<Node_> l;int long_;int step;int front;int carried;       // long_: the path from bottom to top, 1/32 mm; carried: grams on the bar when the path was laid out
+    int tilt_(){if(self.lift==LIFT_LEG_PRESS){return 707;}return 1000;}
+    // Between two places of the path. `grams` on the bar does not change what the body asks, only how much the bar does; so the two are kept apart.
+    // The hardest anything has to work, thousandths of its best, to have the bar there doing v mm a second and speeding up by a; and, if `out` holds places for them, how hard each group works on each side.
+    int worst(int q,int grams,int v,int a,List<int> out){int f=q*1000/self.step;int i=m_clamp(f/1000,0,NODES_-2);int u=m_clamp(f-i*1000,0,1000);int x=self.worst_at_(i,grams,v,a,out,1000-u);int y=self.worst_at_(i+1,grams,v,a,out,u);return (x*(1000-u)+y*u)/1000;}
+    int worst_at_(int i,int grams,int v,int a,List<int> out,int share){if(share<=0){return 0;}Node_ n=self.l[i];int most=0;for(int k=0;k<n.has.len();k+=1){List<int> need=new List<int>();for(int j=0;j<JOINTS_LIFTED;j+=1){need.push(n.asks[k*2].of(j,v,a)+n.asks[k*2+1].of(j,v,a)*(grams/100)/1000);}List<int> e=new List<int>(GROUPS_,0);int w=self.shared_(n.has[k],need,v,grams,e);most=m_max(most,w);if(out.len()>0){for(int g=0;g<GROUPS_;g+=1){out[k*GROUPS_+g]=out[k*GROUPS_+g]+e[g]*share/1000;}}}return most;}
+    // Who does it. Muscles over two joints help at one and hinder at the other, so how hard the hamstrings pull is tried at every tenth, and the easiest for the hardest worked is taken.
+    int shared_(Able_there_ h,List<int> need,int v,int grams,List<int> out){int w=0;
+        if(self.lift!=LIFT_CURL&&self.lift!=LIFT_BENCH&&!pulls_up_(self.lift)){List<int> f=new List<int>();for(int g=0;g<8;g+=1){f.push(h.at_speed(g,v));}for(int j=0;j<3;j+=1){int x=need[j];int y=h.given[j];if((x>0)==(y>0)){if(m_abs(y)>m_abs(x)){need[j]=0;}else{need[j]=x-y;}}}
+            int calf=-(f[LEG_GASTROC]*h.lever[LEG_GASTROC][AT_ANKLE]+f[LEG_SOLEUS]*h.lever[LEG_SOLEUS][AT_ANKLE])/PER_MM;int ec=0;int es=0;if(need[J_ANKLE]>0){ec=need[J_ANKLE]*1000/m_max(calf,1);}else{es=0-need[J_ANKLE]*1000/m_max(f[LEG_SHIN]*h.lever[LEG_SHIN][AT_ANKLE]/PER_MM,1);}
+            int gas=f[LEG_GASTROC]*h.lever[LEG_GASTROC][AT_KNEE]/PER_MM*m_min(ec,1000)/1000;int hk=f[LEG_HAMS]*h.lever[LEG_HAMS][AT_KNEE]/PER_MM;int hh=-f[LEG_HAMS]*h.lever[LEG_HAMS][AT_HIP]/PER_MM;int qk=-(f[LEG_RECTUS]*h.lever[LEG_RECTUS][AT_KNEE]+f[LEG_VASTI]*h.lever[LEG_VASTI][AT_KNEE])/PER_MM;int rh=f[LEG_RECTUS]*h.lever[LEG_RECTUS][AT_HIP]/PER_MM;int gh=-(f[LEG_GLUTES]*h.lever[LEG_GLUTES][AT_HIP]+h.at_speed(G_INNER_,v)*h.lever[LEG_MUSCLES][AT_HIP])/PER_MM;int fh=f[LEG_FLEXORS]*h.lever[LEG_FLEXORS][AT_HIP]/PER_MM;
+            int best=1<<40;int bq=0;int bg=0;int bh=0;int bf=0;for(int eh=0;eh<=1500;eh+=50){int k=need[J_KNEE]+hk*eh/1000+gas;int eq=0;int short_=0;if(k>0){eq=k*1000/m_max(qk,1);}else{short_=0-k*1000/m_max(hk,1);}int t=need[J_HIP]-hh*eh/1000+rh*m_min(eq,1500)/1000;int eg=0;int ef=0;if(t>0){eg=t*1000/m_max(gh,1);}else{ef=0-t*1000/m_max(fh,1);}int m=m_max(m_max(eh,eq),m_max(eg,ef))*1000+(eh+eq+eg+ef)*20+m_min(short_,9000)*1000;if(m<best){best=m;bq=eq;bg=eg;bh=eh;bf=ef;}}
+            w=m_max(m_max(m_max(bq,bg),m_max(bh,bf)),m_max(ec,es));int et=m_abs(need[J_TRUNK])*1000/m_max(h.at_speed(G_TRUNK_,v),1);w=m_max(w,et);
+            out[LEG_FLEXORS]=bf;out[LEG_GLUTES]=bg;out[LEG_HAMS]=bh;out[LEG_RECTUS]=bq;out[LEG_VASTI]=bq;out[LEG_GASTROC]=ec;out[LEG_SOLEUS]=ec;out[LEG_SHIN]=es;out[G_TRUNK_]=et;}
+        else{int s=m_abs(need[J_SHOULDER])*1000/m_max(h.at_speed(G_SHOULDER_,v),1);int e=0;if(self.lift==LIFT_CURL){s=s*6/10;}if(need[J_ELBOW]>0){e=need[J_ELBOW]*1000/m_max(h.at_speed(G_STRAIGHTENS_,v),1);out[G_STRAIGHTENS_]=e;}else{e=0-need[J_ELBOW]*1000/m_max(h.at_speed(G_BENDS_,v),1);out[G_BENDS_]=e;}out[G_SHOULDER_]=s;w=m_max(s,e);}
+        // What hangs from the hands, against the grip.
+        int hangs=0;if(self.lift==LIFT_DEADLIFT||self.lift==LIFT_LUNGE||self.lift==LIFT_CURL){hangs=grams*981/200000;}if(pulls_up_(self.lift)){hangs=(self.b.weight*1000+grams)*981/200000;}out[G_GRIP_]=hangs*1000/m_max(self.has.grip*GRIP_HOLDS_,1);return w;}
+    // The fastest it can be made to speed up with nothing working harder than `most`; mm a second a second.
+    int drives(int q,int grams,int v,int most){int lo=-12000;int hi=9000;List<int> none_=new List<int>();while(hi-lo>40){int a=(lo+hi)/2;if(self.worst(q,grams,v,a,none_)>most){hi=a;}else{lo=a;}}return lo;}
+    // One time up from the bottom, or `reps`, each let down first. `down`: ms to lower it. Everybody slows it before it lands and before their joints are straight.
+    Reps set_of(int grams,int reps,Effort e,int down){return self.goes_(grams,reps,e.thousandths(),down,2000);}
+    Reps gently(int grams,int reps,Effort e,int down,int up){return self.goes_(grams,reps,e.thousandths(),down,up);}
+    Reps goes_(int grams,int reps,int effort_,int down,int fast){Reps r=new Reps{l:new List<Moment_>(),done:0,step:LIFT_STEP_,grams:grams};int top=self.long_;int q=top;int v=0;int ms=0;bool floor_=self.lift==LIFT_DEADLIFT;if(floor_){q=0;}int mm=top/PER_MM;int part=0;
+        for(int k=0;k<reps;k+=1){int left=effort_*(1000-m_min(k*TIRES_,600))/1000;
+            // down: at one speed but for the ends, held by the same muscles, which can hold more than they can lift
+            int vd=mm*1000/m_max(down-300,300);if(!floor_||k>0){int guard=0;while(q>PER_MM/2&&guard<4000){guard+=1;int d=q/PER_MM;int want=0-m_min(vd,whole_root_(2*BRAKES_*d)+6);int a=m_clamp((want-v)*1000/60,-3000,3000);int need=0;List<int> e=new List<int>(GROUPS_*2,0);need=self.worst(q,grams,v,a,e);if(need>left){a=m_max(m_min(self.drives(q,grams,v,left),a),-9000);if(v<0-3*vd-600){return r;}}
+                r.l.push(new Moment_{ms:ms,q:q,v:v,a:a,most:need,pulls:self.told_(e),rep:k,up:false});v+=a*LIFT_STEP_/1000;v=m_min(v,0);part+=v*LIFT_STEP_*PER_MM;q+=part/1000;part=part-part/1000*1000;q=m_max(q,0);ms+=LIFT_STEP_;}}
+            // the turn, then up as hard as they mean to: a muscle takes a few hundredths of a second to come on
+            v=0;q=m_max(q,0);List<int> e0=new List<int>(GROUPS_*2,0);int on=m_min(self.worst(q,grams,0,0,e0),left);int turn=80;if(self.lift==LIFT_BENCH){turn=140;}if(floor_){turn=420;}
+            for(int t=0;t<turn;t+=LIFT_STEP_){List<int> e=new List<int>(GROUPS_*2,0);int w=self.worst(q,grams,0,0,e);if(floor_&&k==0){for(int g=0;g<e.len();g+=1){e[g]=e[g]*(t+200)/(turn+200);}}r.l.push(new Moment_{ms:ms,q:q,v:0,a:0,most:w,pulls:self.told_(e),rep:k,up:true});ms+=LIFT_STEP_;}
+            int began=ms;int stuck=0;bool there=false;while(!there){on+=(left-on*1000/1000)*LIFT_STEP_/45;if(on>850){left-=(on-850)*LIFT_STEP_*FADES_/150000;}int d=(top-q)/PER_MM;int fresh=1000;if(!floor_||k>0){fresh+=m_max(SPRINGS_-(ms-began)*SPRINGS_/SPRINGS_MS_,0);}int a=self.drives(q,grams,v,on*fresh/1000);int want=m_min(fast,whole_root_(2*BRAKES_*m_max(d,0)));a=m_min(a,m_max((want-v)*1000/30,-7000));List<int> e=new List<int>(GROUPS_*2,0);int w=self.worst(q,grams,v,a,e);
+                r.l.push(new Moment_{ms:ms,q:q,v:v,a:a,most:w,pulls:self.told_(e),rep:k,up:true});v+=a*LIFT_STEP_/1000;if(v<=0){v=m_max(v,-60);stuck+=LIFT_STEP_;}part+=v*LIFT_STEP_*PER_MM;q+=part/1000;part=part-part/1000*1000;if(q<0){q=0;v=0;}ms+=LIFT_STEP_;if(top-q<PER_MM*3/2){there=true;}if(stuck>600||ms-began>12000){return r;}}
+            r.done+=1;v=0;q=top;int rest=360;if(floor_){rest=500;}for(int t=0;t<rest;t+=LIFT_STEP_){List<int> e=new List<int>(GROUPS_*2,0);int w=self.worst(q,grams,0,0,e);r.l.push(new Moment_{ms:ms,q:q,v:0,a:0,most:w,pulls:self.told_(e),rep:k,up:true});ms+=LIFT_STEP_;}}
+        return r;}
+    // The most that goes up once, grams. For a pull-up it is what can be hung from the belt; less than nothing means they cannot lift their own body.
+    int most(){int lo=0;int hi=700000;if(pulls_up_(self.lift)){lo=0-self.b.weight*700;hi=200000;}if(self.lift==LIFT_CURL||self.lift==LIFT_LUNGE){hi=300000;}while(hi-lo>250){int g=(lo+hi)/2;if(self.goes_(g,1,1000,1600,3000).done==1){lo=g;}else{hi=g;}}return lo;}
+    // As lib/pulls.cap says it, for Rig.pulls: fifteen a side. What holds the body still while others lift works a little too.
+    List<int> told_(List<int> e){List<int> o=new List<int>(PULLS_A_SIDE*2,0);for(int s=0;s<2;s+=1){int k=s*PULLS_A_SIDE;int f=0;if(self.lift==LIFT_LUNGE&&s!=self.front){f=GROUPS_;}int g=f;for(int i=0;i<PULLS_A_SIDE;i+=1){o[k+i]=40;}if(by_arms_(self.lift)){int sh=e[G_SHOULDER_];if(self.lift==LIFT_BENCH){o[k+PULL_CHEST]=sh;o[k+PULL_SHOULDERS]=sh*8/10;o[k+PULL_BACK]=sh/5;o[k+PULL_BICEPS]=120;}else if(self.lift==LIFT_CURL){o[k+PULL_SHOULDERS]=sh;o[k+PULL_SPINE]=150;o[k+PULL_BELLY]=120;}else{o[k+PULL_BACK]=sh;o[k+PULL_CHEST]=sh/4;o[k+PULL_BELLY]=280;}
+                o[k+PULL_TRICEPS]=m_max(e[G_STRAIGHTENS_],80);o[k+PULL_BICEPS]=m_max(e[G_BENDS_],o[k+PULL_BICEPS]);o[k+PULL_FOREARMS]=m_max(e[G_GRIP_],250);}
+            else{o[k+PULL_GLUTES]=e[g+LEG_GLUTES];o[k+PULL_HIP_FLEXORS]=e[g+LEG_FLEXORS];o[k+PULL_QUADS]=e[g+LEG_VASTI];o[k+PULL_HAMS]=e[g+LEG_HAMS];o[k+PULL_CALVES]=e[g+LEG_SOLEUS];o[k+PULL_SHINS]=e[g+LEG_SHIN];o[k+PULL_HIP_SIDE]=e[g+LEG_GLUTES]/2;o[k+PULL_SPINE]=e[G_TRUNK_];o[k+PULL_BELLY]=e[G_TRUNK_]*6/10;o[k+PULL_FOREARMS]=m_max(e[G_GRIP_],150);if(self.lift==LIFT_DEADLIFT){o[k+PULL_BACK]=e[G_TRUNK_]*7/10;}if(self.lift==LIFT_SQUAT){o[k+PULL_BACK]=250;}}
+            for(int i=0;i<PULLS_A_SIDE;i+=1){o[k+i]=m_clamp(o[k+i],0,1000);}}return o;}
+    // ---- the body at a height
+    Placed_ place(int q){int f=q*1024/self.step;int i=m_clamp(f>>10,0,NODES_-2);int u=m_clamp(f-(i<<10),0,1024);Placed_ x=self.l[i].place;Placed_ y=self.l[i+1].place;Placed_ w=new Placed_{p:stance_between(x.p,y.p,u,1024),hip:partly_to(x.hip,y.hip,u),load:new List<P3>()};for(int k=0;k<x.load.len();k+=1){w.load.push(partly_to(x.load[k],y.load[k],u));}return w;}
+    Rig rig(Moment_ m){Rig r=self.place(m.q).rig(self.b);r.pulls=m.pulls;return r;}
+}
+const int LIFT_STEP_=10;const int BRAKES_=2600;                            // ms; mm a second a second, before a lockout or the floor
+const int TIRES_=28;                                                  // each repetition costs this many thousandths: a man's best ten are at 75 parts in 100 of his best one (Larsen and others 2022)
+const int SPRINGS_=130;const int SPRINGS_MS_=600;                       // a muscle that has just been stretched under load pulls harder than one starting from rest, for a while. That it does is well known; how much and how long are ours
+const int FADES_=20;                                                 // and pulling flat out costs this many thousandths a second, so nobody can creep up for ever; ours
+const int GRIP_HOLDS_=2;                                              // a bar in hooked fingers holds about twice what the same hand squeezes; ours
+export Lifted lift_of(Able a,int lift){return lift_with(a,lift,0,0);}
+// The path of a standing lift moves a little with what is on the bar. grams 0 takes about what somebody trained like this lifts. `front`: the foot in front in a lunge.
+export Lifted lift_with(Able a,int lift,int grams,int front){Physique b=a.body();if(grams<=0){grams=b.weight*1000;if(lift==LIFT_CURL||lift==LIFT_LUNGE){grams=b.weight*350;}if(pulls_up_(lift)){grams=0;}}
+    // Poses at even steps of the pose, then how far the load has gone by each, then places at even distances.
+    List<Placed_> f=new List<Placed_>();List<int> q=new List<int>();for(int i=0;i<LAID_OUT_;i+=1){Placed_ w=placed_at_(b,lift,i*1000/(LAID_OUT_-1),grams,front);f.push(w);if(i==0){q.push(0);}else{int d=0;if(pulls_up_(lift)){d=w.hip.y-f[i-1].hip.y;}else{d=far_apart(w.load[0],f[i-1].load[0]);}q.push(q[i-1]+m_max(d,1));}}
+    int long_=q[LAID_OUT_-1];Lifted l=new Lifted{lift:lift,b:b,has:muscle_of_(a),l:new List<Node_>(),long_:long_,step:m_max(long_/(NODES_-1),1),front:front,carried:grams};int j=0;
+    for(int i=0;i<NODES_;i+=1){int at_=m_min(i*l.step,long_);while(j<LAID_OUT_-2&&q[j+1]<at_){j+=1;}int u=(at_-q[j])*1024/m_max(q[j+1]-q[j],1);u=m_clamp(u,0,1024);Placed_ w=new Placed_{p:stance_between(f[j].p,f[j+1].p,u,1024),hip:partly_to(f[j].hip,f[j+1].hip,u),load:new List<P3>()};for(int k=0;k<f[j].load.len();k+=1){w.load.push(partly_to(f[j].load[k],f[j+1].load[k],u));}l.l.push(new Node_{place:w,asks:new List<Asked_>(),has:new List<Able_there_>(),bends:new List<int>(),across:0});}
+    weighed_up_(l);return l;}
+// Places are whole thousandths of a direction, so they step by half a millimetre; what is worked out from how they change is smoothed first.
+void smooth_(List<int> l){for(int k=0;k<4;k+=1){List<int> o=new List<int>();int n=l.len();for(int i=0;i<n;i+=1){if(i<2||i>n-3){o.push(l[i]);}else{o.push((l[i-2]+4*l[i-1]+6*l[i]+4*l[i+1]+l[i+2])/16);}}for(int i=0;i<n;i+=1){l[i]=o[i];}}}
+struct Track_ { List<int> x;List<int> y;List<int> z;
+    P3 at(int i){return p3(self.x[i],self.y[i],self.z[i]);}
+    // How far it goes for each step of the bar, thousandths; and how that changes, millimetres a second a second at one metre a second.
+    P3 goes(int i,int h){int a=m_max(i-2,0);int c=m_min(i+2,NODES_-1);int d=(c-a)*h;return p3((self.x[c]-self.x[a])*1000/d,(self.y[c]-self.y[a])*1000/d,(self.z[c]-self.z[a])*1000/d);}
+    P3 bends(int i,int h){i=m_clamp(i,4,NODES_-5);int d=4*h/PER_MM;int k=1000000/PER_MM;return p3((self.x[i+4]+self.x[i-4]-2*self.x[i])*k/(d*d)*1000/1000,(self.y[i+4]+self.y[i-4]-2*self.y[i])*k/(d*d),(self.z[i+4]+self.z[i-4]-2*self.z[i])*k/(d*d));}
+}
+Track_ track_(List<P3> l){Track_ t=new Track_{x:new List<int>(),y:new List<int>(),z:new List<int>()};for(int i=0;i<l.len();i+=1){t.x.push(l[i].x*16);t.y.push(l[i].y*16);t.z.push(l[i].z*16);}smooth_(t.x);smooth_(t.y);smooth_(t.z);for(int i=0;i<l.len();i+=1){t.x[i]=t.x[i]/16;t.y[i]=t.y[i]/16;t.z[i]=t.z[i]/16;}return t;}
+Asked_ nothing_asked_(){return new Asked_{still:new List<int>(JOINTS_LIFTED,0),hastens:new List<int>(JOINTS_LIFTED,0),swings:new List<int>(JOINTS_LIFTED,0)};}
+// So many grams at a place that moves with the bar, beyond a joint in the up-and-forward plane. way: 1 straightens the joint against it, -1 the other.
+void leans_on_(Asked_ q,int j,int way,int grams,P3 at_,P3 joint,P3 goes,P3 bends){q.still[j]=q.still[j]+way*newton_mm_(grams,at_,joint,9810,0);q.hastens[j]=q.hastens[j]+way*newton_mm_(grams,at_,joint,goes.y,goes.z);q.swings[j]=q.swings[j]+way*newton_mm_(grams,at_,joint,bends.y,bends.z);}
+void weighed_up_(Lifted l){int h=l.step;Physique b=l.b;List<Rig> r=new List<Rig>();for(int i=0;i<NODES_;i+=1){r.push(l.l[i].place.rig(b));}
+    // every part and the load, as tracks
+    List<Track_> t=new List<Track_>();List<List<P3>> p=new List<List<P3>>();for(int k=0;k<14;k+=1){p.push(new List<P3>());}List<P3> bar=new List<P3>();List<P3> bar2=new List<P3>();for(int i=0;i<NODES_;i+=1){List<P3> q=lumps_(r[i]);for(int k=0;k<14;k+=1){p[k].push(q[k]);}List<P3> d=l.l[i].place.load;bar.push(d[0]);bar2.push(d[d.len()-1]);}for(int k=0;k<14;k+=1){t.push(track_(p[k]));}Track_ tb=track_(bar);Track_ tc=track_(bar2);
+    int sides=1;if(l.lift==LIFT_LUNGE){sides=2;}
+    for(int k=0;k<sides;k+=1){int s=0;if(sides==2){s=l.front;if(k==1){s=1-l.front;}}
+        List<Track_> joint=new List<Track_>();for(int j=0;j<JOINTS_LIFTED;j+=1){List<P3> q=new List<P3>();for(int i=0;i<NODES_;i+=1){Rig g=r[i];if(j==J_HIP){q.push(g.thigh[s].o);}if(j==J_KNEE){q.push(g.shin[s].o);}if(j==J_ANKLE){q.push(g.foot[s].o);}if(j==J_TRUNK){q.push(g.waist.o);}if(j==J_SHOULDER){q.push(g.upper[s].o);}if(j==J_ELBOW){q.push(g.fore[s].o);}}joint.push(track_(q));}
+        List<List<int>> bend=new List<List<int>>();for(int j=0;j<JOINTS_LIFTED;j+=1){bend.push(new List<int>());}for(int i=0;i<NODES_;i+=1){List<int> w=bent_joints_(r[i],s);for(int j=0;j<JOINTS_LIFTED;j+=1){bend[j].push(w[j]*16);}}for(int j=0;j<JOINTS_LIFTED;j+=1){smooth_(bend[j]);for(int i=0;i<NODES_;i+=1){bend[j][i]=bend[j][i]/16;}}
+        // the chest's angle: how far the upper arm has come forward of straight out
+        List<int> fore=new List<int>();for(int i=0;i<NODES_;i+=1){Rig g=r[i];P3 u=less_(g.upper[s].y);int out=dot_(u,g.chest.x)*(1-2*s);fore.push(turn10_(dot_(u,g.chest.z),whole_root_(m_max((1<<40)-dot_(u,g.chest.z)*dot_(u,g.chest.z),0))));if(out<0){fore[i]=900;}}smooth_(fore);
+        for(int i=0;i<NODES_;i+=1){Asked_ body=nothing_asked_();Asked_ load=nothing_asked_();int first=2+s*6;Node_ n=l.l[i];
+            if(!by_arms_(l.lift)&&l.lift!=LIFT_LEG_PRESS&&l.lift!=LIFT_LUNGE){standing_(l,t,tb,tc,joint,i,h,body,load);}
+            if(l.lift==LIFT_LUNGE){lunging_(l,t,tb,tc,joint,r[i],i,h,s,k,body,load);}
+            if(l.lift==LIFT_LEG_PRESS){pressing_(l,t,tb,joint,i,h,body,load);}
+            if(by_arms_(l.lift)){armed_(l,t,tb,joint,r[i],i,h,first,bend[J_ELBOW][i],fore[i],body,load,n);}
+            n.asks.push(body);n.asks.push(load);if(k==0){for(int j=0;j<JOINTS_LIFTED;j+=1){n.bends.push(bend[j][i]);}}
+            // what each muscle has here, and how fast it shortens as the bar goes up
+            Able_there_ e=new Able_there_{given:new List<int>(3,0),force:new List<int>(),lever:new List<List<int>>(),rate:new List<int>()};int x=m_max(i-2,0);int y=m_min(i+2,NODES_-1);int mm=m_max((y-x)*h/PER_MM,1);int hip=m_clamp(bend[J_HIP][i],-300,1400);int knee=bend[J_KNEE][i];int ankle=bend[J_ANKLE][i];
+            for(int g=0;g<LEG_MUSCLES;g+=1){Brawn m=l.has.legs[g];e.force.push(m.held(1000,hip,knee,ankle)*l.has.nerve[g]/1000);List<int> lv=new List<int>();lv.push(m.lever(AT_HIP,hip));lv.push(m.lever(AT_KNEE,knee));lv.push(m.lever(AT_ANKLE,ankle));e.lever.push(lv);int taut=m.most*taut_at(m.fibre_at(600,hip,knee,ankle))/1000*m.slope/1000;e.given[J_HIP]=e.given[J_HIP]-taut*lv[0]/PER_MM;e.given[J_KNEE]=e.given[J_KNEE]-taut*lv[1]/PER_MM;e.given[J_ANKLE]=e.given[J_ANKLE]-taut*lv[2]/PER_MM;int drawn=0;for(int j=0;j<3;j+=1){drawn+=lv[j]*(bend[j][y]-bend[j][x]);}e.rate.push(drawn*174533/mm/100000*1000/m_max(m.best*m.quick,1)*1000/1000);}
+            List<int> jt=l.has.joint;int trunk=(bend[J_TRUNK][x]-bend[J_TRUNK][y]);e.force.push(jt[0]);e.rate.push(spins_(trunk,mm,TRUNK_QUICK_));if(l.lift==LIFT_BENCH){e.force.push(jt[1]*along_line_(FORWARD_,PRESSES_AT_30_,fore[i])/1000);e.rate.push(spins_(m_abs(fore[y]-fore[x]),mm,SHOULDER_QUICK_));}else if(l.lift==LIFT_CURL){e.force.push(jt[1]);e.rate.push(0);}else{e.force.push(jt[4]*along_line_(EVERY_30_,PULLS_AT_30_,bend[J_SHOULDER][i])/1000);e.rate.push(spins_(bend[J_SHOULDER][x]-bend[J_SHOULDER][y],mm,SHOULDER_QUICK_));}
+            e.force.push(jt[2]*along_line_(EVERY_30_,STRAIGHTENS_AT_,bend[J_ELBOW][i])/1000);e.rate.push(spins_(bend[J_ELBOW][x]-bend[J_ELBOW][y],mm,ELBOW_QUICK_));e.force.push(jt[3]*along_line_(EVERY_30_,BENDS_AT_,bend[J_ELBOW][i])/1000);e.rate.push(spins_(bend[J_ELBOW][y]-bend[J_ELBOW][x],mm,ELBOW_QUICK_));
+            Brawn inner=l.has.inner;e.force.push(inner.held(1000,hip,0,0)*l.has.nerve[LEG_GLUTES]/1000);int il=inner.lever(AT_HIP,hip);e.given[J_HIP]=e.given[J_HIP]-inner.most*taut_at(inner.fibre_at(600,hip,0,0))/1000*il/PER_MM;List<int> lv=new List<int>();lv.push(il);lv.push(0);lv.push(0);e.lever.push(lv);e.rate.push(il*(bend[J_HIP][y]-bend[J_HIP][x])*174533/mm/100000*1000/m_max(inner.best*inner.quick,1));n.has.push(e);}}
+    if(l.lift==LIFT_LEG_PRESS||l.lift==LIFT_LUNGE){spared_(l,t,tb,tc,r,h);}}
+// Two feet on the floor can push apart or together, and feet on a sled can push along the plate as well as at it. Neither moves the weight, and either shifts work between hip and knee: as much of it, up to three
+// tenths of the load, as spares whatever is working hardest.
+void spared_(Lifted l,List<Track_> t,Track_ tb,Track_ tc,List<Rig> r,int h){int was=0;for(int i=0;i<NODES_;i+=1){Node_ n=l.l[i];int best=1<<60;int at_=0;List<Asked_> kept=n.asks;List<int> none_=new List<int>();for(int k=-300;k<=300;k+=20){Node_ m=new Node_{place:n.place,asks:new List<Asked_>(),has:n.has,bends:n.bends,across:k};for(int j=0;j<n.asks.len();j+=1){m.asks.push(same_asked_(n.asks[j]));}
+            for(int side=0;side<n.has.len();side+=1){int s=0;P3 way=p3(0,0,0);P3 under=tb.at(i);int part=1000;if(l.lift==LIFT_LUNGE){s=l.front;under=r[i].foot[s].put(0,-ankle_high_(l.b),mid_foot_(l.b)*7/10);way=p3(0,0,-9810*k/1000);if(side==1){s=1-l.front;under=r[i].foot[s].put(0,-ankle_high_(l.b),foot_mm_(l.b)*PER_MM*52/100);way=p3(0,0,9810*k/1000);}}else{way=p3(0,9810*k/2000,-9810*k/2000);part=500;}
+                for(int j=J_HIP;j<=J_ANKLE;j+=1){int sign=1;if(j==J_KNEE){sign=-1;}P3 o=r[i].thigh[s].o;if(j==J_KNEE){o=r[i].shin[s].o;}if(j==J_ANKLE){o=r[i].foot[s].o;}int more=sign*newton_mm_(LOAD_,under,o,way.y,way.z)*part/1000;Asked_ load=m.asks[side*2+1];load.still[j]=load.still[j]+more;if(l.lift==LIFT_LUNGE){Asked_ body=m.asks[side*2];body.still[j]=body.still[j]+more*(l.b.weight*10)/1000;}}}
+            l.l[i]=m;int cost=l.worst_at_(i,l.carried,0,0,none_,1000)*100+m_abs(k)+m_abs(k-was)*3;if(cost<best){best=cost;at_=k;kept=m.asks;}}
+        was=at_;l.l[i]=new Node_{place:n.place,asks:kept,has:n.has,bends:n.bends,across:at_};}}
+Asked_ same_asked_(Asked_ a){Asked_ c=nothing_asked_();for(int j=0;j<JOINTS_LIFTED;j+=1){c.still[j]=a.still[j];c.hastens[j]=a.hastens[j];c.swings[j]=a.swings[j];}return c;}
+int spins_(int tenths,int mm,int quick){return tenths*17453/mm/10/quick;}          // thousandths of the top speed for each metre a second: tenths of a degree to radians, over the metres the bar went
+const int LOAD_=100000;                                               // the load's share is worked out for 100 kg
+// Everything above a joint stands on it, half on each side.
+void standing_(Lifted l,List<Track_> t,Track_ tb,Track_ tc,List<Track_> joint,int i,int h,Asked_ body,Asked_ load){int w=l.b.weight;for(int j=J_HIP;j<=J_TRUNK;j+=1){int way=1;if(j==J_KNEE){way=-1;}P3 at_=joint[j].at(i);for(int k=0;k<14;k+=1){int g=lump_weighs_(k)*w/2;int part=(k-2)%6;if(k>=2&&part==5){continue;}if(k>=2&&part==4&&j!=J_ANKLE){continue;}if(k>=2&&part==3&&(j==J_HIP||j==J_TRUNK)){continue;}
+            // above the waist the trunk weighs less and its middle is higher
+            P3 c=t[k].at(i);if(k==1&&j==J_TRUNK){g=g*355/497;c=p3(c.x+(c.x-at_.x)/3,c.y+(c.y-at_.y)/3,c.z+(c.z-at_.z)/3);}leans_on_(body,j,way,g,c,at_,t[k].goes(i,h),t[k].bends(i,h));}
+        leans_on_(load,j,way,LOAD_/2,tb.at(i),at_,tb.goes(i,h),tb.bends(i,h));}}
+// The ground under each foot of a lunge carries what keeps the whole upright.
+void lunging_(Lifted l,List<Track_> t,Track_ tb,Track_ tc,List<Track_> joint,Rig r,int i,int h,int s,int k,Asked_ body,Asked_ load){int w=l.b.weight;int f=l.front;P3 a=r.foot[f].put(0,-ankle_high_(l.b),mid_foot_(l.b)*7/10);P3 c=r.foot[1-f].put(0,-ankle_high_(l.b),foot_mm_(l.b)*PER_MM*52/100);P3 under=a;if(k==1){under=c;}
+    for(int m=0;m<15;m+=1){int g=LOAD_;P3 at_=partly_to(tb.at(i),tc.at(i),512);P3 goes=tb.goes(i,h);P3 bends=tb.bends(i,h);Asked_ q=load;if(m<14){g=lump_weighs_(m)*w;at_=t[m].at(i);goes=t[m].goes(i,h);bends=t[m].bends(i,h);q=body;}int share=m_clamp((at_.z-c.z)*1000/(a.z-c.z),-300,1300);if(k==1){share=1000-share;}
+        int fg=g*share/1000;
+        for(int j=J_HIP;j<=J_ANKLE;j+=1){int way=1;if(j==J_KNEE){way=-1;}P3 o=joint[j].at(i);q.still[j]=q.still[j]+way*newton_mm_(fg,under,o,9810,0);q.hastens[j]=q.hastens[j]+way*newton_mm_(fg,under,o,goes.y,0);q.swings[j]=q.swings[j]+way*newton_mm_(fg,under,o,bends.y,0);}
+        if(m==0||m==1||(m>=2&&(m-2)%6<3)||m==14){int g2=g/2;P3 o=joint[J_TRUNK].at(i);if(m==1){g2=g2*355/497;}leans_on_(q,J_TRUNK,1,g2,at_,o,goes,bends);}}
+    // less the weight of the leg itself, below each joint
+    int first=2+s*6;for(int j=J_HIP;j<=J_ANKLE;j+=1){int way=-1;if(j==J_KNEE){way=1;}for(int m=3;m<6;m+=1){if((j==J_KNEE&&m==3)||(j==J_ANKLE&&m<5)){continue;}leans_on_(body,j,way,lump_weighs_(first+m)*w,t[first+m].at(i),joint[j].at(i),t[first+m].goes(i,h),t[first+m].bends(i,h));}}}
+// The sled pushes back along its rail, on the middle of each foot; its own weight pulls it down the slope.
+void pressing_(Lifted l,List<Track_> t,Track_ tb,List<Track_> joint,int i,int h,Asked_ body,Asked_ load){int w=l.b.weight;P3 at_=tb.at(i);P3 foot=p3(joint[J_ANKLE].at(i).x,at_.y,at_.z);for(int j=J_HIP;j<=J_ANKLE;j+=1){int way=1;if(j==J_KNEE){way=-1;}P3 o=joint[j].at(i);int g=9810*707/1000;load.still[j]=0-way*newton_mm_(LOAD_/2,foot,o,g*707/1000,g*707/1000);load.hastens[j]=0-way*newton_mm_(LOAD_/2,foot,o,707,707);
+        for(int m=3;m<6;m+=1){if((j==J_KNEE&&m==3)||(j==J_ANKLE&&m<5)){continue;}leans_on_(body,j,0-way,lump_weighs_(2+m)*w,t[2+m].at(i),o,t[2+m].goes(i,h),t[2+m].bends(i,h));}}}
+// An arm with the bar at its end. The hands may push it outwards or inwards along the bar as well: whichever spares the harder worked of shoulder and elbow, up to a third of the load.
+void armed_(Lifted l,List<Track_> t,Track_ tb,List<Track_> joint,Rig r,int i,int h,int first,int bent,int fore,Asked_ body,Asked_ load,Node_ n){P3 hand=r.hand[0].put(-(15*PER_MM+BAR_RAD),-80*PER_MM,0);P3 so=joint[J_SHOULDER].at(i);P3 eo=joint[J_ELBOW].at(i);bool hangs=pulls_up_(l.lift);P3 hinge=r.fore[0].x;int half=LOAD_/2;P3 goes=tb.goes(i,h);P3 bends=tb.bends(i,h);int whole=l.b.weight*1000;
+    // the force on the hand is the load's weight, or the bar holding up the body
+    int up=-9810;if(hangs){up=9810;}int best=1<<60;int side_=0;P3 axis=p3(WHOLE,0,0);int cs=l.has.joint[1]*along_line_(FORWARD_,PRESSES_AT_30_,fore)/1000;if(l.lift!=LIFT_BENCH){cs=l.has.joint[4];}P3 arm=r.upper[0].y;
+    for(int k=-330;k<=330;k+=30){if((l.lift==LIFT_CURL)&&k!=0){continue;}P3 a=p3(9810*k/1000,up,0);int e=0-about_(half,hand,eo,a,hinge);P3 m=p3(about_(half,hand,so,a,p3(WHOLE,0,0)),about_(half,hand,so,a,p3(0,WHOLE,0)),about_(half,hand,so,a,p3(0,0,WHOLE)));int on=(m.x*(arm.x>>10)+m.y*(arm.y>>10)+m.z*(arm.z>>10))>>10;m=p3(m.x-((arm.x*on)>>20),m.y-((arm.y*on)>>20),m.z-((arm.z*on)>>20));int s=whole_root_(m.x*m.x+m.y*m.y+m.z*m.z);int ce=l.has.joint[2]*along_line_(EVERY_30_,STRAIGHTENS_AT_,bent)/1000;if(e<0){ce=l.has.joint[3]*along_line_(EVERY_30_,BENDS_AT_,bent)/1000;}
+        int cost=m_max(s*1000/m_max(cs,1),m_abs(e)*1000/m_max(ce,1))*1000+m_abs(k);if(cost<best){best=cost;side_=k;axis=one_long(less_(m));}}
+    n.across=side_;for(int k=0;k<2;k+=1){int j=J_SHOULDER;P3 o=so;P3 x=axis;if(k==1){j=J_ELBOW;o=eo;x=hinge;}
+        if(hangs){load.still[j]=0-about_(half,hand,o,p3(9810*side_/1000,9810,0),x);load.hastens[j]=0-about_(half,hand,o,p3(side_,1000,0),x);body.still[j]=load.still[j]*(whole/100)/1000;body.hastens[j]=load.hastens[j]*(whole/100)/1000;}
+        else{load.still[j]=0-about_(half,hand,o,p3(9810*side_/1000,-9810,0),x);load.hastens[j]=0-about_(half,hand,o,p3(0,0-goes.y,0-goes.z),x);load.swings[j]=0-about_(half,hand,o,p3(0,0-bends.y,0-bends.z),x);}
+        for(int m=0;m<3;m+=1){if(k==1&&m==0){continue;}P3 q=t[first+m].at(i);P3 g=t[first+m].goes(i,h);P3 c=t[first+m].bends(i,h);int w=lump_weighs_(first+m)*l.b.weight;body.still[j]=body.still[j]-about_(w,q,o,p3(0,-9810,0),x);body.hastens[j]=body.hastens[j]-about_(w,q,o,p3(0-g.x,0-g.y,0-g.z),x);body.swings[j]=body.swings[j]-about_(w,q,o,p3(0-c.x,0-c.y,0-c.z),x);}}}
+// The bend of a joint, tenths of a degree, and what one side of it is asked for in newton metres, at a place on the way up.
+export int bent_there(Lifted l,int joint,int q){int f=q*1000/l.step;int i=m_clamp(f/1000,0,NODES_-2);int u=m_clamp(f-i*1000,0,1000);return (l.l[i].bends[joint]*(1000-u)+l.l[i+1].bends[joint]*u)/1000;}
+export int asked_there(Lifted l,int joint,int grams,Moment_ m){int f=m.q*1000/l.step;int i=m_clamp((f+500)/1000,0,NODES_-1);Node_ n=l.l[i];return (n.asks[0].of(joint,m.v,m.a)+n.asks[1].of(joint,m.v,m.a)*(grams/100)/1000)/1000;}

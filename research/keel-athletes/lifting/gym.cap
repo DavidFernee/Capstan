@@ -1,0 +1,39 @@
+// Keel athletes, lifting: gym. A plain gymnasium and what is lifted in it, nobody's make and no maker's mark. A bar of 20 kg and 2.2 m, 28 mm through where it is held and 50 at its ends, and plates 450 mm across are the
+// sizes weightlifting's rules give a men's bar; the rest is the usual size of such things. Everything is where lifting/places.cap has the hands, feet and back.
+//
+//   int g=near_plates(grams);                          the nearest that can really be loaded, 20 kg of bar with it
+//   c.stand(loaded_bar(at,g));  c.stand(dumb_bell(at,along,grams));  fit_out(c,lift);
+const int BLACK_IRON_=0x202226;const int PALE_STEEL_=0xB4B8BD;const int FRAME_=0x2A2D33;const int PAD_=0x17181B;const int WALL_=0xA9ADAF;
+// A box in any frame, half sizes in 1/32 mm.
+void crate_(Carved f,int part,At_ o,int hx,int hy,int hz){for(int k=0;k<3;k+=1){for(int way=-1;way<2;way+=2){P3 n=o.x;if(k==1){n=o.y;}if(k==2){n=o.z;}if(way<0){n=less_(n);}int base=f.pos.len()/3;for(int c=0;c<4;c+=1){int u=1;int v=1;if(c==0||c==3){u=-1;}if(c<2){v=-1;}int x=way*hx;int y=u*hy;int z=v*hz;if(k==1){x=v*hx;y=way*hy;z=u*hz;}if(k==2){x=u*hx;y=v*hy;z=way*hz;}P3 p=o.put(x,y,z);f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);f.grain.push(x);f.grain.push(y);f.grain.push(z);}
+        f.face_(part,base,base+1,base+2,way<0);f.face_(part,base,base+2,base+3,way<0);}}}
+At_ squarely_(int x,int y,int z){return new At_{o:p3(x*PER_MM,y*PER_MM,z*PER_MM),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
+void box_mm_(Carved f,int part,int x,int y,int z,int hx,int hy,int hz){crate_(f,part,squarely_(x,y,z),hx*PER_MM,hy*PER_MM,hz*PER_MM);}
+void pole_mm_(Carved f,int part,P3 a,P3 c,int rad){int l=far_apart(a,c)*10/PER_MM;List<int> far=new List<int>();List<int> t=new List<int>();far.push(0);t.push(0);far.push(1);t.push(rad*10);far.push(l-1);t.push(rad*10);far.push(l);t.push(0);lathe_(f,part,a,one_long(less(c,a)),far,t,18);}
+// A disc: its face, its rim and its other face, tenths of a mm from `from_` along the bar.
+void disc_(Carved f,int part,P3 o,P3 along,int from_,int thick,int rad){List<int> far=new List<int>();List<int> t=new List<int>();far.push(from_);t.push(250);far.push(from_);t.push(rad*82/100);far.push(from_+thick/4);t.push(rad*84/100);far.push(from_+thick/4);t.push(rad*96/100);far.push(from_+thick*3/8);t.push(rad);far.push(from_+thick*5/8);t.push(rad);far.push(from_+thick*3/4);t.push(rad*96/100);far.push(from_+thick*3/4);t.push(rad*84/100);far.push(from_+thick);t.push(rad*82/100);far.push(from_+thick);t.push(250);lathe_(f,part,o,along,far,t,40);}
+const List<int> PLATE_G_=six_(20000,15000,10000,5000,2500,1250);const List<int> PLATE_RAD_=six_(2250,2250,2250,1150,950,800);const List<int> PLATE_WIDE_=six_(450,400,320,260,200,160);
+// One side's plates from the inside out; gives how far along they end, tenths of a mm. big: as if every plate were full size.
+int plates_(Carved f,int part,P3 o,P3 along,int from_,int grams){int at_=from_;for(int i=0;i<6;i+=1){while(grams>=PLATE_G_[i]){disc_(f,part,o,along,at_,PLATE_WIDE_[i],PLATE_RAD_[i]);at_+=PLATE_WIDE_[i]+15;grams-=PLATE_G_[i];}}return at_;}
+export Carved loaded_bar(P3 at_,int grams){Carved f=carved();int steel=f.part(OF_STEEL,PALE_STEEL_,3);int iron=f.part(OF_PLAIN,BLACK_IRON_,5);int rod=f.part(OF_PLAIN,0x55585C,7);P3 x=p3(WHOLE,0,0);
+    pole_mm_(f,steel,p3(at_.x-660*PER_MM,at_.y,at_.z),p3(at_.x+660*PER_MM,at_.y,at_.z),14);for(int s=0;s<2;s+=1){int a=1-2*s;P3 w=p3(a*WHOLE,0,0);pole_mm_(f,steel,along_by(at_,w,655*PER_MM),along_by(at_,w,1100*PER_MM),25);disc_(f,steel,at_,w,6400,150,380);int end=plates_(f,iron,at_,w,6560,(grams-20000)/2);disc_(f,rod,at_,w,end,300,400);}if(x.x<0){return f;}size_up(f);return f;}
+export Carved dumb_bell(P3 at_,P3 along,int grams){Carved f=carved();int steel=f.part(OF_STEEL,PALE_STEEL_,3);int iron=f.part(OF_PLAIN,BLACK_IRON_,9);pole_mm_(f,steel,along_by(at_,along,-75*PER_MM),along_by(at_,along,75*PER_MM),16);
+    // two iron heads: 7.2 g a cubic centimetre, as wide as half their height
+    int head=(grams-1500)/2;int rad=20;while(rad*rad/100*314/100*rad*7200/1000/10<head){rad+=1;}for(int s=0;s<2;s+=1){P3 w=along;if(s==1){w=less_(along);}disc_(f,iron,at_,w,700,rad*10,rad*10);}size_up(f);return f;}
+void room_(Camera_ c){Carved f=carved();int wall=f.part(OF_PLAIN,WALL_,3);int low=f.part(OF_PLAIN,0x3A4148,5);int mat=f.part(OF_RUBBER,0x2B2D30,7);int metal=f.part(OF_PLAIN,FRAME_,9);
+    box_mm_(f,wall,0,1900,-2950,5200,1900,40);box_mm_(f,wall,2950,1900,600,40,1900,3600);box_mm_(f,low,0,60,-2900,5200,60,14);box_mm_(f,low,2900,60,600,14,60,3600);box_mm_(f,mat,0,-9,0,1500,10,1500);
+    // a rack of dumbbells along the back wall
+    for(int s=-1;s<2;s+=2){box_mm_(f,metal,-300+s*1150,430,-2560,30,430,40);box_mm_(f,metal,-300+s*1150,20,-2480,30,20,230);}for(int k=0;k<2;k+=1){box_mm_(f,metal,-300,340+k*420,-2560,1150,14,130);}size_up(f);c.stand(f);
+    for(int k=0;k<2;k+=1){for(int i=0;i<7;i+=1){int g=6000+i*2500+k*17500;c.stand(dumb_bell(mm3(-1290+i*330,420+k*420,-2560),p3(0,0,WHOLE),g));}}}
+// What does not move while a lift is done.
+export void fit_out(Camera_ c,int lift){room_(c);Carved f=carved();int metal=f.part(OF_PLAIN,FRAME_,3);int pad=f.part(OF_PLAIN,PAD_,5);int steel=f.part(OF_STEEL,PALE_STEEL_,7);
+    if(lift==LIFT_SQUAT){for(int s=-1;s<2;s+=2){box_mm_(f,metal,s*560,1150,-780,30,1150,30);box_mm_(f,metal,s*560,1420,-725,22,14,40);box_mm_(f,metal,s*560,1440,-690,22,34,6);box_mm_(f,metal,s*560,30,-780,30,30,420);}box_mm_(f,metal,0,2270,-780,560,30,30);}
+    if(lift==LIFT_BENCH){box_mm_(f,pad,0,430-40,-420,145,40,640);box_mm_(f,metal,0,330,-420,40,20,600);for(int s=-1;s<2;s+=2){box_mm_(f,metal,0,165,-420+s*480,30,165,30);box_mm_(f,metal,0,22,-420+s*480,260,22,30);box_mm_(f,metal,s*560,520,-1090,30,520,30);box_mm_(f,metal,s*560,1010,-1040,22,10,35);box_mm_(f,metal,s*560,22,-1010,30,22,260);}box_mm_(f,metal,0,120,-1090,560,25,25);}
+    if(lift==LIFT_PULL_UP||lift==LIFT_CHIN_UP){int y=CHIN_BAR_HIGH/PER_MM;pole_mm_(f,steel,mm3(-820,y,0),mm3(820,y,0),BAR_RAD/PER_MM);for(int s=-1;s<2;s+=2){box_mm_(f,metal,s*840,y/2+40,-30,32,y/2+40,40);box_mm_(f,metal,s*840,25,-30,32,25,560);}box_mm_(f,metal,0,60,-560,840,25,25);}
+    if(lift==LIFT_LEG_PRESS){ // the seat, its back, and a rail each side that the sled runs up
+        int hy=SEAT_HIGH/PER_MM;box_mm_(f,pad,0,hy-135,60,190,40,170);At_ o=turned_frame(mm3(0,hy,0),0,SEAT_LEAN,0);o.o=o.put(0,390*PER_MM,-165*PER_MM);crate_(f,pad,o,200*PER_MM,400*PER_MM,38*PER_MM);box_mm_(f,metal,0,hy/2-90,0,60,hy/2-90,160);box_mm_(f,metal,0,25,250,40,25,900);
+        for(int s=-1;s<2;s+=2){pole_mm_(f,steel,mm3(s*380,hy-90,-20),mm3(s*380,hy+1050,1120),25);box_mm_(f,metal,s*380,(hy+900)/2,1085,30,(hy+900)/2,30);box_mm_(f,metal,s*380,(hy-60)/2,-10,30,(hy-60)/2,30);pole_mm_(f,steel,mm3(s*300,hy+40,30),mm3(s*300,hy-10,140),16);box_mm_(f,metal,s*340,hy-90,60,60,14,40);}for(int k=0;k<2;k+=1){box_mm_(f,metal,0,25,-10+k*1095,410,25,30);}}
+    size_up(f);c.stand(f);}
+// The sled of the leg press: the plate the feet are on, square to the rail, and what is loaded on its sides.
+export Carved sled_of(P3 at_,int grams){Carved f=carved();int metal=f.part(OF_PLAIN,0x4A4E55,3);int iron=f.part(OF_PLAIN,BLACK_IRON_,5);int steel=f.part(OF_STEEL,PALE_STEEL_,7);At_ o=turned_frame(at_,0,-45,0);o.o=o.put(0,0,10*PER_MM);crate_(f,metal,o,300*PER_MM,260*PER_MM,10*PER_MM);At_ q=new At_{o:o.put(0,-60*PER_MM,60*PER_MM),x:o.x,y:o.y,z:o.z};crate_(f,metal,q,410*PER_MM,40*PER_MM,40*PER_MM);
+    for(int s=0;s<2;s+=1){P3 w=p3((1-2*s)*WHOLE,0,0);pole_mm_(f,steel,along_by(q.o,w,400*PER_MM),along_by(q.o,w,780*PER_MM),25);plates_(f,iron,q.o,w,4400,m_max(grams-45000,0)/2);}size_up(f);return f;}
