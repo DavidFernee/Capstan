@@ -34,28 +34,29 @@ A lifter can also push sideways on a bar, or push the feet apart, with nothing m
 
 | | Here | Measured |
 |---|---|---|
-| Squat, most for body weight | 1.80 | 1.44, 80 men [1] |
-| Squat, mean speed at 60 and 80 parts in 100 of the most | 0.72 and 0.59 m/s | 0.95 and 0.67 m/s [1] |
+| Squat, most for body weight | 1.68 | 1.44, 80 men [1] |
+| Squat, mean speed at 60 and 80 parts in 100 of the most | 0.74 and 0.61 m/s | 0.95 and 0.67 m/s [1] |
 | Squat, hip, knee and trunk at the bottom | 110, 121 and 49 degrees | 112, 125 and 49 degrees [2] |
 | Squat, height where it sticks | **not yet**: slowest at the very bottom | 240 mm up [2] |
 | Bench press, most for body weight | 1.41 | 1.24 [3] |
 | Bench press, mean speed at 60 | **not yet**: 0.55 m/s | 0.76 m/s [4] |
-| Bench press, mean speed at 80, how far the bar goes, height where it sticks | 0.36 m/s, 405 mm, 146 mm | 0.47 m/s [4]; 373 mm, 186 mm [3] |
+| Bench press, mean speed at 80, how far the bar goes, height where it sticks | 0.36 m/s, 405 mm and, **not yet**, 88 mm | 0.47 m/s [4]; 373 mm, 186 mm [3] |
 | Bench press, repetitions with 73, 81 and 88 parts of the most | 10, 7 and, **not yet**, 5 | 10, 6 and 3 [5] |
-| Deadlift, most for body weight | **not yet**: 1.34 | 1.81 [6] |
-| Deadlift, mean speed at 60 and 80 | 0.73 and 0.63 m/s | 0.80 and 0.57 m/s [6] |
+| Deadlift, most for body weight | **not yet**: 1.27 | 1.81 [6] |
+| Deadlift, mean speed at 60 and 80 | 0.71 and 0.59 m/s | 0.80 and 0.57 m/s [6] |
 | Deadlift, hip at the floor | **not yet**: 114 degrees | 91 degrees [7] |
-| Leg press at 45 degrees, most for body weight | 3.1 | about 3.4 [8] |
-| Pull-up, most with the body's own weight, for body weight | **not yet**: 1.98 | 1.50, give or take 0.34 [9] |
+| Leg press at 45 degrees, most for body weight | 3.5 | about 3.4 [8] |
+| Pull-up, most with the body's own weight, for body weight | **not yet**: 1.97 | 1.50, give or take 0.34 [9] |
 | Lunge, front knee and hip at the bottom | 118 and 93 degrees | 123 and 100 degrees [10] |
 
-No study was found to hold the most of a chin-up or a curl to. This man chins only 14 kg more than himself, which is low beside his pull-up: his elbows' strength is a stand-in.
+No study was found to hold the most of a chin-up or a curl to. This man chins only 13 kg more than himself, which is low beside his pull-up: his elbows' strength is a stand-in.
 
 Every lift and stretch is also gone over by `lib/possible.cap` for joints past their range, anything too fast, and one part of the body inside another. Each of the four leg stretches makes the muscle it is for longer than it is standing.
 
 ## Ours, not measured
 
-- The turning strengths of the trunk, chest and front of the shoulder, triceps, elbow flexors and lats, each one number scaled by muscle and training, and the inner thigh. The leg's muscles come from studies; these wait for the same work on the muscles above the hip.
+- The turning strengths of the trunk, chest and front of the shoulder, triceps, elbow flexors and lats, each one number scaled by muscle and training. The leg's muscles, with the inner thigh, come from studies. `lib/brawn.cap` has the arm's muscles too, but with them the same man pressed 81 kg and could not do a chin-up: they have little left when the elbow is bent past 120 degrees, where a press starts and a chin-up ends, and nothing in them turns the shoulder blade.
+- Why the deadlift is weak: he leaves the floor with his hip bent 114 degrees, where the glutes and hamstrings run out. Bending the knees more was tried and does not change that.
 - The grips and stances, how quickly somebody lowers a bar, and how fast they tire.
 - The weights in the film: about three quarters of his most, and nothing added on the pull-up bar. The film holds a stretch for three seconds; the usual advice is 10 to 30 seconds, two to four times.
 
