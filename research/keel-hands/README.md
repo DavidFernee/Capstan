@@ -162,6 +162,20 @@ A whistle in D, held as players hold it: three fingers of each hand on the holes
 - **Not here yet:** a mouth, breath as muscle, ornaments (cuts, taps and rolls), vibrato, and practice. The even harmonics of the low notes are weaker than the paper's description of a real one.
 - The arms keep the whistle still in each palm; only the fingers and thumbs are muscle.
 
+## The orchestra
+
+Thirteen instruments so far, all playing the theme from Beethoven's ninth symphony (1824): violin, viola, cello, double bass, flute, oboe, clarinet, bassoon,
+horn, trumpet, trombone, tuba and kettledrums. `violin_rows`, `wind_rows` and `drum_rows` write what the hands, bow, breath and lips do, a row a millisecond, and
+keel-physics turns that into sound.
+
+- **Nobody tells a string it is stopped or a hole that it is shut.** Both are read off where the fingers have got to, and `orchestra_checks` asks, half way through each note, whether they are all right.
+- **The tune is said, not counted** (`lib/phrasing`). Four phrases grow and fall away, notes are joined, some start firmly, and it waits a little at the ends. `lib/bowed` makes that into a bow's speed, weight and distance from the bridge, and `lib/breath` into breath, lips and tongue. The numbers are our choice, as a player's are.
+- **A finger feels its string.** When it begins to slip off sideways, it aims back.
+- **On the big strings the arm helps.** On a viola, cello or double bass the arm carries the hand by up to 26 mm, so that each finger stands easily over its note.
+- **From published sources:** the clarinet's holes (Dalmont and others, arXiv:physics/0309051), the flute's (Boehm's schema), the violin's neck and bow, and the weight that holds a trumpet's valve half way.
+- **Assumed:** where nearly all other keys lie, how far they go and what they take to press; the necks of the three larger strings; the trombone's weight and places; everything about breath and lips; the arms' paths.
+- **Not here yet:** bows for the viola, cello and double bass; the horn player's right hand in the bell and the trombonist's left; percussion with sticks other than kettledrums; harp and celesta. Whether the pinch on the trombone's slide would hold is not worked out. The bassoon's half hole is late on two quavers in the third phrase, which the check does not reach.
+
 ## The concertina
 
 ![The concertina](images/concertina.jpg)
