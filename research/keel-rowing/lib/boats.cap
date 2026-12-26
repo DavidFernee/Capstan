@@ -1,4 +1,4 @@
-// Keel rowing: boats. A shell, her riggers, her slides and her oars, to be drawn. Sizes are lib/shell's; the shape of the sections and everything on her is supposed. No maker's boat.
+// Keel rowing: boats. A shell, her riggers, her slides and her oars, to be drawn. Sizes are lib/shell's; how thick handles are is Concept2's. The shape of her sections, her decks, riggers, tracks and seats are ours, after the way such boats are put together, and in no maker's likeness: supposed.
 //
 //   Built_ s=hull_of(eight());  oar_of(eight())  slide_()  foot_plate()
 //
@@ -7,30 +7,71 @@ export int pins_at(Shell b,int seat){return (b.seats-1)*b.between/2-seat*b.betwe
 void round_bar(Built_ s,int kind,int rgb,P3 a,P3 b,int ra,int rb,int n){P3 w=one_long(less(b,a));P3 u=one_long(across_both(w,p3(0,WHOLE,1000)));if(m_abs(w.y)>WHOLE*9/10){u=p3(WHOLE,0,0);}P3 v=across_both(w,u);for(int i=0;i<n;i+=1){int t0=WHOLE_TURN*i/n;int t1=WHOLE_TURN*(i+1)/n;P3 d0=round_(u,v,t0);P3 d1=round_(u,v,t1);
         s.quad(kind,rgb,along_by(a,d0,ra),along_by(a,d1,ra),along_by(b,d1,rb),along_by(b,d0,rb));s.tri(kind,rgb,b,along_by(b,d0,rb),along_by(b,d1,rb));s.tri(kind,rgb,a,along_by(a,d1,ra),along_by(a,d0,ra));}}
 P3 round_(P3 u,P3 v,int t){int c=turn_cosine_(t);int n=turn_sine_(t);return p3((u.x*c+v.x*n)>>20,(u.y*c+v.y*n)>>20,(u.z*c+v.z*n)>>20);}
-// Half her breadth at the water, thousandths of the most, so many thousandths of the way from the middle to an end.
-int breadth_(int u){int v=m_abs(u);int w=v*v/1000;return 1000-(w*620+w*v/1000*380)/1000;}
-const int SECTION_=15;
-P3 section_(Shell b,int z,int i,bool cockpit){int u=z*2000/b.long_;int half=b.wide/2*breadth_(u)/1000;int deep=(70+b.wide/6)*m_max(breadth_(u)*13/10,0)/1000;deep=m_min(deep,70+b.wide/6);int top=95+b.wide/12;int far=m_abs(u);if(far>550){top-=(far-550)*60/450;}half=m_max(half,4);
-    if(i<2){return p3(-half,top-i*top,z);}if(i>SECTION_-3){return p3(half,(i-SECTION_+2)*top,z);}int t=(i-1)*WHOLE_TURN/2/(SECTION_-3);if(cockpit){t=t+0;}return p3(-((half*turn_cosine_(t))>>20),-((deep*turn_sine_(t))>>20),z);}
-export Built_ hull_of(Shell b,int rgb,int deck){Built_ s=built();int n=48;int open_a=pins_at(b,b.seats-1)-1250;int open_b=pins_at(b,0)+850;if(b.cox){open_b+=1250;}
-    for(int k=0;k<n;k+=1){int z0=-b.long_/2+b.long_*k/n;int z1=-b.long_/2+b.long_*(k+1)/n;for(int i=0;i+1<SECTION_;i+=1){s.quad(BT_SHELL_,rgb,section_(b,z0,i,false),section_(b,z0,i+1,false),section_(b,z1,i+1,false),section_(b,z1,i,false));}
-        P3 a=section_(b,z0,0,false);P3 c=section_(b,z0,SECTION_-1,false);P3 d=section_(b,z1,SECTION_-1,false);P3 e=section_(b,z1,0,false);if(z1<=open_a||z0>=open_b){P3 m0=p3(0,a.y+c.x/5,z0);P3 m1=p3(0,e.y+d.x/5,z1);s.quad(BT_SHELL_,deck,c,m0,m1,d);s.quad(BT_SHELL_,deck,m0,a,e,m1);}
-        else{int in_=12;s.quad(BT_INSIDE,0x34373A,p3(a.x+in_,a.y,z0),p3(a.x+in_,-20,z0),p3(e.x+in_,-20,z1),p3(e.x+in_,e.y,z1));s.quad(BT_INSIDE,0x34373A,p3(c.x-in_,-20,z0),p3(c.x-in_,c.y,z0),p3(d.x-in_,d.y,z1),p3(d.x-in_,-20,z1));s.quad(BT_INSIDE,0x2C2F32,p3(c.x-in_,-20,z0),p3(a.x+in_,-20,z0),p3(e.x+in_,-20,z1),p3(d.x-in_,-20,z1));s.quad(BT_SHELL_,deck,a,p3(a.x+in_,a.y,z0),p3(e.x+in_,e.y,z1),e);s.quad(BT_SHELL_,deck,p3(c.x-in_,c.y,z0),c,d,p3(d.x-in_,d.y,z1));}}
-    // a white ball on the bow, as the rules ask, and a fin beneath
-    round_bar(s,BT_PAINTED,0xF4F3EE,p3(0,75,-b.long_/2-30),p3(0,75,-b.long_/2+10),24,24,8);
-    int pin=PIN_UP-12;int metal=0xB9BDC1;for(int i=0;i<b.seats;i+=1){int z=pins_at(b,i);int half=section_(b,z,SECTION_-1,false).x;int top=section_(b,z,0,false).y;for(int e=0;e<2;e+=1){int a=1-2*e;if(b.sweep&&(i%2==0)!=(e==0)){continue;}P3 p=p3(a*b.pin_out(),pin-45,0+z);
-            round_bar(s,BT_PAINTED,metal,p3(a*(half-6),top-15,z+330),p,13,11,6);round_bar(s,BT_PAINTED,metal,p3(a*(half-6),top-15,z-330),p,13,11,6);round_bar(s,BT_PAINTED,metal,p3(a*(half-6),top-85,z),p3(p.x,p.y-10,z),11,9,6);round_bar(s,BT_PAINTED,0x6E7276,p3(p.x,pin-60,z),p3(p.x,pin+75,z),8,8,6);
-            s.box(BT_PAINTED,0x24272A,p.x-28,pin-26,z-24,p.x+28,pin-18,z+30);s.box(BT_PAINTED,0x24272A,p.x-28,pin+38,z-24,p.x+28,pin+46,z+30);}
-        // the slides, and wings under them where she is narrow
-        for(int e=0;e<2;e+=1){int a=(1-2*e)*115;if(half<230){a=(1-2*e)*92;}s.box(BT_PAINTED,metal,a-12,SEAT_UP-62,z-820,a+12,SEAT_UP-46,z+60);}if(half<230){s.box(BT_INSIDE,0x3A3D40,-118,SEAT_UP-75,z-830,118,SEAT_UP-60,z+60);}}
-    if(b.cox){int z=pins_at(b,0)+1500;s.box(BT_INSIDE,0x3A3D40,-190,20,z+180,190,60,z+560);s.box(BT_INSIDE,0x3A3D40,-190,60,z+540,190,260,z+580);}
+// Half her breadth at the water, thousandths of the most, so many thousandths of the way from the middle to an end: nearly parallel amidships, and fining off in the last third.
+int breadth_(int u){int v=m_abs(u);int w=v*v/1000;return 1000-(w*300+w*v/1000*350+w*w/1000*350)/1000;}
+const int SECTION_=19;
+// Top of her side, above the water: level along the cockpit, lower towards the ends.
+int side_(Shell b,int z){int far=m_abs(z*2000/b.long_);int top=118+b.wide/9;if(far>600){top-=(far-600)*85/400;}return top;}
+int half_(Shell b,int z){return m_max(b.wide/2*breadth_(z*2000/b.long_)/1000,5);}
+// Round under water, and above it standing a little outwards as far as the side.
+P3 section_(Shell b,int z,int i){int half=half_(b,z);int u=breadth_(z*2000/b.long_);int deep=(70+b.wide/6)*m_min(m_max(u*14/10,60),1000)/1000;int top=side_(b,z);int out=half+half*7/100;
+    if(i==0){return p3(-out,top,z);}if(i==1){return p3(-half-half*5/100,top/2,z);}if(i==SECTION_-1){return p3(out,top,z);}if(i==SECTION_-2){return p3(half+half*5/100,top/2,z);}int t=(i-2)*WHOLE_TURN/2/(SECTION_-5);return p3(-((half*turn_cosine_(t))>>20),-((deep*turn_sine_(t))>>20),z);}
+const int METAL_=0xB4B8BC;const int CARBON_=0x24272A;const int LINING_=0xA9A79C;const int DECK_IN=0xD6D4CA;
+void tube_(Built_ s,P3 a,P3 b,int r){round_bar(s,BT_PAINTED,METAL_,a,b,r,r-2,10);}
+export Built_ hull_of(Shell b,int rgb,int deck){Built_ s=built();int n=b.long_/230;int open_a=pins_at(b,b.seats-1)-1180;int open_b=pins_at(b,0)+760;if(b.cox){open_b+=1330;}List<int> at=new List<int>();for(int k=0;k<=n;k+=1){at.push(-b.long_/2+b.long_*k/n);}for(int k=0;k<=n;k+=1){if(m_abs(at[k]-open_a)<=b.long_/n/2){at[k]=open_a;}else if(m_abs(at[k]-open_b)<=b.long_/n/2){at[k]=open_b;}}
+    int bay=9;for(int k=0;k<n;k+=1){int z0=at[k];int z1=at[k+1];for(int i=0;i+1<SECTION_;i+=1){int c=rgb;if(i==0||i+2==SECTION_){c=deck;}s.quad(BT_SHELL_,c,section_(b,z0,i),section_(b,z0,i+1),section_(b,z1,i+1),section_(b,z1,i));}
+        P3 a=section_(b,z0,0);P3 e=section_(b,z1,0);if(z1<=open_a||z0>=open_b){int m=8;for(int i=0;i<m;i+=1){s.quad(BT_SHELL_,deck,canvas_(a,i,m),canvas_(a,i+1,m),canvas_(e,i+1,m),canvas_(e,i,m));}}
+        else{for(int g=0;g<2;g+=1){int o=1-2*g;P3 p=p3(a.x*o,a.y,z0);P3 q=p3(e.x*o,e.y,z1);s.quad(BT_SHELL_,deck,p,p3(p.x+o*20,p.y+5,z0),p3(q.x+o*20,q.y+5,z1),q);s.quad(BT_INSIDE,LINING_,p3(p.x+o*20,p.y+5,z0),p3(p.x+o*26,-bay,z0),p3(q.x+o*26,-bay,z1),p3(q.x+o*20,q.y+5,z1));}int w0=a.x+26;int w1=e.x+26;s.quad(BT_INSIDE,0x77766F,p3(-w0,-bay,z0),p3(w0,-bay,z0),p3(w1,-bay,z1),p3(-w1,-bay,z1));}}
+    // the ends of the decks, and a low splash board in a vee over the bow one
+    for(int e=0;e<2;e+=1){int z=open_a;if(e==1){z=open_b;}P3 a=section_(b,z,0);int m=8;for(int i=0;i<m;i+=1){P3 c=canvas_(a,i,m);P3 d=canvas_(a,i+1,m);s.quad(BT_INSIDE,0x8C8B83,c,d,p3(d.x*9/10,-bay,z),p3(c.x*9/10,-bay,z));}}
+    {P3 a=section_(b,open_a,0);for(int e=0;e<2;e+=1){int o=1-2*e;P3 foot=p3(o*a.x,a.y,open_a+40);P3 mid=p3(0,a.y+38,open_a-210);P3 up=p3(0,62,-18);s.quad(BT_SHELL_,deck,foot,mid,plus(mid,up),plus(foot,p3(0,26,-8)));s.quad(BT_SHELL_,deck,plus(foot,p3(0,26,-8)),plus(mid,up),plus(mid,p3(0,62,-8)),plus(foot,p3(0,26,4)));}}
+    // a white ball on the bow, as the rules ask, a card for her number with none on it, and a fin beneath
+    round_bar(s,BT_PAINTED,0xF4F3EE,p3(0,60,-b.long_/2-34),p3(0,60,-b.long_/2+8),21,24,12);round_bar(s,BT_PAINTED,0xF4F3EE,p3(0,60,-b.long_/2-42),p3(0,60,-b.long_/2-34),12,21,12);{int z=-b.long_/2+420;s.box(BT_PAINTED,0xF4F3EE,-3,side_(b,z)-10,z-85,3,side_(b,z)+150,z+85);}s.box(BT_PAINTED,0x3A3D40,-3,-210,b.long_*30/100,3,-40,b.long_*30/100+140);
+    int pin=PIN_UP-12;for(int i=0;i<b.seats;i+=1){int z=pins_at(b,i);int half=section_(b,z,SECTION_-1).x;int top=side_(b,z);
+        // the deck the seat runs on, open under it at the ends, and its tracks
+        int wide=m_min(half-26,190);s.box(BT_PAINTED,DECK_IN,-wide,SEAT_UP-84,z-880,wide,SEAT_UP-66,z+70);s.box(BT_PAINTED,DECK_IN,-wide,-9,z+52,wide,SEAT_UP-66,z+70);s.box(BT_PAINTED,DECK_IN,-wide,-9,z-880,wide,SEAT_UP-66,z-862);
+        for(int e=0;e<2;e+=1){int a=(1-2*e)*115;if(half<190){a=(1-2*e)*92;}s.box(BT_PAINTED,0x8D9195,a-15,SEAT_UP-66,z-840,a+15,SEAT_UP-58,z+62);for(int d=0;d<2;d+=1){int x=a-15+d*25;s.box(BT_PAINTED,METAL_,x,SEAT_UP-58,z-840,x+5,SEAT_UP-44,z+62);}s.box(BT_PAINTED,0xE8E6DF,a-13,SEAT_UP-58,z+50,a+13,SEAT_UP-36,z+62);s.box(BT_PAINTED,0xE8E6DF,a-13,SEAT_UP-58,z-840,a+13,SEAT_UP-36,z-828);}
+        // the rail each side that her stretcher is screwed to, with its teeth, and the bar across it
+        for(int e=0;e<2;e+=1){int o=1-2*e;int x=o*(half-34);s.box(BT_PAINTED,METAL_,m_min(x,x-o*10),30,z+180,m_max(x,x-o*10),62,z+700);for(int k=0;k<13;k+=1){s.box(BT_PAINTED,0x6E7276,m_min(x-o*10,x-o*13),36,z+190+k*40,m_max(x-o*10,x-o*13),56,z+206+k*40);}}
+        // a frame at the pins and one behind them, which the riggers pull on
+        for(int f=0;f<2;f+=1){int zz=z+330-f*660;P3 a=section_(b,zz,SECTION_-1);for(int e=0;e<2;e+=1){int o=1-2*e;int x=o*(a.x-26);s.box(BT_PAINTED,CARBON_,m_min(x,x-o*22),-9,zz-14,m_max(x,x-o*22),a.y+4,zz+14);s.box(BT_PAINTED,METAL_,m_min(o*a.x,o*(a.x+4)),a.y-78,zz-34,m_max(o*a.x,o*(a.x+4)),a.y-6,zz+34);}}
+        for(int e=0;e<2;e+=1){int a=1-2*e;if(b.sweep&&(i%2==0)!=(e==0)){continue;}P3 p=p3(a*b.pin_out(),pin-48,z);
+            for(int f=0;f<2;f+=1){int zz=z+330-f*660;P3 g=section_(b,zz,SECTION_-1);tube_(s,p3(a*(g.x+4),g.y-24,zz),p,12);round_bar(s,BT_PAINTED,0x7B8084,p3(a*(g.x+2),g.y-24,zz),p3(a*(g.x+14),g.y-24,zz),15,15,8);round_bar(s,BT_PAINTED,0x7B8084,p3(a*(g.x+2),g.y-62,zz),p3(a*(g.x+14),g.y-62,zz),11,11,8);}
+            tube_(s,p3(a*(half+4),top-66,z),p3(p.x-a*20,p.y-26,z),11);tube_(s,p3(a*(half+4),top-66,z),p3(p.x-a*20,p.y-26,z),11);
+            // the backstay, from the head of the pin down to the side towards the bow
+            {P3 g=section_(b,z-760,SECTION_-1);tube_(s,p3(a*(g.x+2),g.y-10,z-760),p3(p.x,pin+86,z-8),8);}
+            // pin, washers and gate: a sill the oar lies on, a face it pulls against, and a bar screwed down over it
+            round_bar(s,BT_PAINTED,0x6E7276,p3(p.x,pin-74,z),p3(p.x,pin+98,z),7,7,10);round_bar(s,BT_PAINTED,METAL_,p3(p.x,pin-74,z),p3(p.x,pin-44,z),16,14,10);round_bar(s,BT_PAINTED,0x2E6FB0,p3(p.x,pin-44,z),p3(p.x,pin-28,z),14,14,10);round_bar(s,BT_PAINTED,METAL_,p3(p.x,pin+72,z),p3(p.x,pin+86,z),12,12,8);
+            s.box(BT_PAINTED,CARBON_,p.x-24,pin-28,z-14,p.x+24,pin-19,z+62);s.box(BT_PAINTED,CARBON_,p.x-22,pin-28,z-16,p.x+22,pin+62,z-6);s.box(BT_PAINTED,CARBON_,p.x-20,pin-19,z+54,p.x+20,pin+40,z+62);s.box(BT_PAINTED,METAL_,p.x-7,pin+50,z-14,p.x+7,pin+58,z+66);round_bar(s,BT_PAINTED,0xC9A64A,p3(p.x,pin+40,z+60),p3(p.x,pin+72,z+60),11,11,8);}}
+    if(b.cox){int z=pins_at(b,0)+1500;int w=section_(b,z+470,SECTION_-1).x-34;w=m_min(w,175);s.box(BT_PAINTED,DECK_IN,-w,20,z+170,w,44,z+470);s.box(BT_SHELL_,CARBON_,-w+8,44,z+180,w-8,66,z+462);s.box(BT_SHELL_,CARBON_,-w,44,z+462,w,250,z+484);for(int e=0;e<2;e+=1){int o=1-2*e;int x=o*(w+14);s.box(BT_PAINTED,METAL_,m_min(x,x-o*14),90,z+120,m_max(x,x-o*14),104,z+460);}
+        // a loudspeaker under every other seat's deck, for whoever steers with a microphone
+        for(int i=1;i<b.seats;i+=2){int q=pins_at(b,i)+74;s.box(BT_PAINTED,CARBON_,-62,0,q,62,58,q+40);s.box(BT_PAINTED,0x6E7276,-48,8,q+40,48,50,q+44);}}
     return s;}
-// An oar lying out from its pin along +x, the way its blade faces when it pulls being +z. The page turns it.
-export Built_ oar_of(Shell b,int rgb,int tip){Built_ s=built();int out=b.oar-b.inboard;int r=19;if(b.sweep){r=22;}round_bar(s,BT_SHELL_,0x1E2022,p3(-b.inboard+130,0,0),p3(out-b.blade_long,0,0),r,r-6,8);int grip=130;if(b.sweep){grip=560;}round_bar(s,BT_PLANKS,0xB99A6A,p3(-b.inboard,0,0),p3(-b.inboard+grip,0,0),16,16,8);round_bar(s,BT_PAINTED,0xD8D6CE,p3(-40,0,0),p3(160,0,0),r+7,r+7,8);
-    // the blade: hung low from the end of the shaft, hollow on the side that pulls
-    int l=b.blade_long;int h=b.blade_high;int n=8;for(int i=0;i<n;i+=1){for(int j=0;j<4;j+=1){P3 a=blade_place_(l,h,out,i*1000/n,j*250);P3 c=blade_place_(l,h,out,(i+1)*1000/n,j*250);P3 d=blade_place_(l,h,out,(i+1)*1000/n,j*250+250);P3 e=blade_place_(l,h,out,i*1000/n,j*250+250);int k=rgb;if(i>=n-3){k=tip;}s.quad(BT_SHELL_,k,a,c,d,e);P3 w=p3(0,0,7);s.quad(BT_SHELL_,k,plus(e,w),plus(d,w),plus(c,w),plus(a,w));}}
-    round_bar(s,BT_SHELL_,rgb,p3(out-l,0,0),p3(out-l/3,-10,-8),r-7,5,6);return s;}
-P3 blade_place_(int l,int h,int out,int u,int v){int wide=1000-(1000-u)*(1000-u)/1000*62/100;int top=h*45/100*wide/1000;int low=-h*55/100*wide/1000;int y=top+(low-top)*v/1000;int hollow=(u-500)*(u-500)/12000+(v-500)*(v-500)/16000;return p3(out-l+l*u/1000,y,-hollow);}
-export Built_ slide_(){Built_ s=built();s.box(BT_PLANKS,0x2B2A28,-150,-18,-125,150,0,120);for(int e=0;e<4;e+=1){int x=115-230*(e%2);int z=-90+180*(e/2);s.box(BT_PAINTED,0xD8D8D4,x-10,-46,z-22,x+10,-12,z+22);}return s;}
+// Across a covered end, from one side over to the other.
+P3 canvas_(P3 a,int i,int m){int x=a.x-2*a.x*i/m;int u=i*2000/m-1000;return p3(x,a.y+m_abs(a.x)*24/100*(1000-u*u/1000)/1000,a.z);}
+// An oar lying out from its pin along +x, the way its blade faces when it pulls being +z. The page turns it. Lengths are the shell's; how thick handles are, Concept2's own sizes: 42 mm to row with, 34 to scull.
+export Built_ oar_of(Shell b,int rgb,int tip){Built_ s=built();int out=b.oar-b.inboard;int r=17;int hold=17;int grip=135;if(b.sweep){r=21;hold=21;grip=600;}int neck=out-b.blade_long;round_bar(s,BT_SHELL_,0x1B1D1F,p3(grip-b.inboard,0,0),p3(200,0,0),r+2,r+1,12);round_bar(s,BT_SHELL_,0x1B1D1F,p3(200,0,0),p3(neck,0,0),r+1,r-5,12);
+    round_bar(s,BT_PAINTED,0xB08C5C,p3(5-b.inboard,0,0),p3(grip-b.inboard,0,0),hold,hold,12);round_bar(s,BT_PAINTED,0xB08C5C,p3(0-b.inboard,0,0),p3(5-b.inboard,0,0),hold-5,hold,12);round_bar(s,BT_PAINTED,METAL_,p3(grip-b.inboard,0,0),p3(grip-b.inboard+9,0,0),hold+3,hold+3,12);if(!b.sweep){round_bar(s,BT_PAINTED,0x3A3D40,p3(6-b.inboard,0,0),p3(grip-8-b.inboard,0,0),hold+1,hold+1,12);}
+    // the sleeve, flat where it lies in the gate, and the button that stops it going out through it
+    round_bar(s,BT_PAINTED,0x2A2D31,p3(-70,0,0),p3(190,0,0),r+6,r+6,12);round_bar(s,BT_PAINTED,0xE4E1D6,p3(-42,0,0),p3(-28,0,0),r+22,r+22,14);round_bar(s,BT_PAINTED,0xE4E1D6,p3(-62,0,0),p3(-42,0,0),r+11,r+13,12);
+    // the blade: hung low from the end of the shaft, hollow on the side that pulls, stiffened down its middle
+    int l=b.blade_long;int h=b.blade_high;int n=14;int m=6;for(int i=0;i<n;i+=1){for(int j=0;j<m;j+=1){P3 a=blade_place_(l,h,out,i*1000/n,j*1000/m);P3 c=blade_place_(l,h,out,(i+1)*1000/n,j*1000/m);P3 d=blade_place_(l,h,out,(i+1)*1000/n,(j+1)*1000/m);P3 e=blade_place_(l,h,out,i*1000/n,(j+1)*1000/m);int k=rgb;if(i>=n-5){k=tip;}s.quad(BT_SHELL_,k,a,c,d,e);P3 w=p3(0,0,5);s.quad(BT_SHELL_,k,plus(e,w),plus(d,w),plus(c,w),plus(a,w));if(j==0){s.quad(BT_SHELL_,k,a,c,plus(c,w),plus(a,w));}if(j==m-1){s.quad(BT_SHELL_,k,e,d,plus(d,w),plus(e,w));}if(i==n-1){s.quad(BT_SHELL_,k,c,d,plus(d,w),plus(c,w));}}}
+    round_bar(s,BT_SHELL_,rgb,p3(neck-60,0,0),p3(neck+l/3,-8,-9),r-4,9,10);round_bar(s,BT_SHELL_,rgb,p3(neck+l/3,-8,-9),p3(neck+l*3/4,-16,-7),9,4,8);return s;}
+// It broadens fast from the neck and then hardly at all; the end is cut across a little aslant, its corners rounded.
+P3 blade_place_(int l,int h,int out,int u,int v){int w=1000-u;int wide=1000-w*w/1000*w/1000*78/100;int past=m_max(u-900,0);wide-=past*past*9/1000;int top=h*42/100*wide/1000;int low=-h*58/100*wide/1000;int y=top+(low-top)*v/1000;int hollow=(u-450)*(u-450)/11000+(v-500)*(v-500)/14000;return p3(out-l+l*u/1000-(1000-v)*u/1000*l*4/100/1000,y,-hollow);}
+// The seat: a carbon shell with two hollows for the bones one sits on, a notch behind, four wheels on two axles.
+int seat_dip_(int x,int z){int a=m_abs(x)-62;int d=a*a+(z+18)*(z+18)*7/10;int dip=0;if(d<3000){dip=12-d*12/3000;}int edge=m_max(m_abs(x)-120,0)*10/30;return edge-dip;}
+export Built_ slide_(){Built_ s=built();int nx=12;int nz=8;for(int i=0;i<nx;i+=1){for(int j=0;j<nz;j+=1){int x0=-150+300*i/nx;int x1=-150+300*(i+1)/nx;int z0=-122+240*j/nz;int z1=-122+240*(j+1)/nz;if(j==0&&(i==5||i==6)){continue;}s.quad(BT_SHELL_,0x2A2C2F,p3(x1,seat_dip_(x1,z0),z0),p3(x0,seat_dip_(x0,z0),z0),p3(x0,seat_dip_(x0,z1),z1),p3(x1,seat_dip_(x1,z1),z1));}}
+    s.box(BT_SHELL_,0x1E2022,-146,-16,-120,146,-13,116);s.box(BT_SHELL_,0x1E2022,-150,-14,114,150,0,118);s.box(BT_SHELL_,0x1E2022,-150,-14,-122,-26,0,-118);s.box(BT_SHELL_,0x1E2022,26,-14,-122,150,0,-118);
+    for(int e=0;e<2;e+=1){int z=-85+170*e;round_bar(s,BT_PAINTED,METAL_,p3(-124,-32,z),p3(124,-32,z),4,4,8);for(int k=0;k<2;k+=1){int x=(1-2*k)*115;round_bar(s,BT_PAINTED,0xE8E6DF,p3(x-6,-32,z),p3(x+6,-32,z),15,15,12);}}return s;}
 // Where the feet go: its ball at nothing, sloping as lib/seated has it.
 export Built_ foot_plate(){Built_ s=built();int w=degrees_turn(PLATE_SLOPE*10);P3 up=p3(0,turn_sine_(w),turn_cosine_(w));P3 off=p3(0,-turn_cosine_(w),turn_sine_(w));for(int k=0;k<2;k+=1){int t=k*14;P3 a=along_by(along_by(p3(-160,0,0),up,-210),off,8+t);P3 b=along_by(along_by(p3(160,0,0),up,-210),off,8+t);P3 c=along_by(along_by(p3(160,0,0),up,110),off,8+t);P3 d=along_by(along_by(p3(-160,0,0),up,110),off,8+t);if(k==0){s.quad(BT_INSIDE,0x4A4D50,b,a,d,c);}else{s.quad(BT_INSIDE,0x4A4D50,a,b,c,d);}}return s;}
+// What a coxswain calls through, either of them. The middle of the eyes is at nothing, the face towards +z; the page fits the band to each head. Half the head's width is 80 here, its front 14 and its back -190.
+int round_x_(int k,int n){return (80*turn_cosine_(WHOLE_TURN*k/n))>>20;}int round_z_(int k,int n){return -88+((102*turn_sine_(WHOLE_TURN*k/n))>>20);}
+void strap_(Built_ s,int rgb,int front,int back,int tall){int n=28;for(int k=0;k<n;k+=1){List<P3> q=new List<P3>();for(int j=0;j<2;j+=1){int z=round_z_(k+j,n);int y=back+(front-back)*(z+190)/204;q.push(p3(round_x_(k+j,n),y,z));}P3 up=p3(0,tall,0);s.quad(BT_PAINTED,rgb,q[0],q[1],plus(q[1],up),plus(q[0],up));}}
+// A headband with a microphone on a stalk to the corner of the mouth, and its wire down behind the ear.
+export Built_ headset(){Built_ s=built();strap_(s,0x1E2226,38,22,30);s.box(BT_PAINTED,0x1E2226,72,18,-62,88,60,-24);round_bar(s,BT_PAINTED,0x2A2D31,p3(82,24,-36),p3(74,-34,4),3,3,8);round_bar(s,BT_PAINTED,0x2A2D31,p3(74,-34,4),p3(34,-60,32),3,3,8);round_bar(s,BT_PAINTED,0x111315,p3(38,-58,30),p3(20,-64,36),9,11,10);round_bar(s,BT_PAINTED,0x111315,p3(20,-64,36),p3(12,-66,38),11,6,10);round_bar(s,BT_PAINTED,0x1E2226,p3(82,20,-56),p3(70,-150,-110),2,2,6);return s;}
+// The older way: a small cone held to the mouth by a strap round the head.
+export Built_ megaphone(){Built_ s=built();strap_(s,0x4A3524,-52,4,16);P3 mouth=p3(0,-62,24);int n=20;for(int k=0;k<n;k+=1){for(int j=0;j<3;j+=1){int za=j*78;int zb=(j+1)*78;P3 a=cone_(mouth,k,n,za);P3 b=cone_(mouth,k+1,n,za);P3 c=cone_(mouth,k+1,n,zb);P3 d=cone_(mouth,k,n,zb);s.quad(BT_PAINTED,0xD9D4C4,a,b,c,d);}P3 e=cone_(mouth,k,n,234);P3 f=cone_(mouth,k+1,n,234);P3 on=p3(0,0,7);s.quad(BT_PAINTED,0x6B4A2C,e,f,plus(f,on),plus(e,on));}
+    for(int e=0;e<2;e+=1){int o=1-2*e;round_bar(s,BT_PAINTED,0x4A3524,p3(o*74,-44,-20),p3(o*30,-60,34),3,3,6);}return s;}
+P3 cone_(P3 m,int k,int n,int z){int r=26+z*22/100+z*z/1900;return p3(m.x+((r*turn_cosine_(WHOLE_TURN*k/n))>>20),m.y+((r*turn_sine_(WHOLE_TURN*k/n))>>20)-z*6/100,m.z+z);}

@@ -55,6 +55,9 @@ Sculling and on the machine nothing is left. With one oar each the near thigh pr
 a rower's bones are placed on the handle and not posed. The outside elbow comes out wide at the finish and the wrist bends to keep the hand on the handle, which cleared the belly. How far knees, hips, chest and elbows go was found by trying.
 Tried with one oar each: the near knee further out frees the chest and puts the thigh into the arm; more lean, or thighs further up, reaches further and presses harder.
 
+Each cox can call through a headset or an old-fashioned megaphone strapped to the head, whichever the visitor picks (`web/calls.js`). A call comes 0.16 s before the blades go in and another as the hands go away, off the same stroke the boat is moved by.
+Spoken aloud, once asked for, they are in the voice of the visitor's own device, and sound the same through either.
+
 The page has the same drills, with a pause and square blades. The speed of each is worked out for that drill; the bodies in them are taken from the whole stroke, at the same place of the handle.
 
 ## The river
@@ -65,4 +68,6 @@ The bends of the river are followed at a steady place to starboard of the middle
 
 Getting away from rest is a guess, brought up to pace over four strokes. `web/test/water.js` rows all four boats for forty minutes and requires that no oar goes over a bank and no two boats touch.
 
-Not made: getting in and out, carrying the boat down, oars that touch, wind, steering by the cox, and any sound.
+The boats' lengths, breadths, spreads and oars are the builders' and the championships' (`lib/shell`). Everything on them that has no published size is ours: sections, decks, riggers, gates, tracks and seats.
+
+Not made: getting in and out, carrying the boat down, oars that touch, wind, steering by the cox, and any sound but the cox's voice.
