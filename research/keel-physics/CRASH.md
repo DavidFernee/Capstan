@@ -9,6 +9,7 @@
 | `lib/crumple.cap` | `Crush`: a part that crushes and stays crushed, as a curve of force against depth. Curves from A and B, from one crash test, or from the strength of a metal. `Smash`: a row of masses, such as a train |
 | `lib/collide.cap` | `RailRam`, a train on its rails, against a `Crumpler`, a vehicle that is a body of the World with a `Crush` for each patch of its sides |
 | `lib/folds.cap`, `programs/fold_trials.cap` | sheet metal that folds, plate by plate, and its checks (`check_folds.sh`) |
+| `lib/pileup.cap`, `programs/pileup_trials.cap`, `programs/pileup_checks.cap` | whole trains, live: carriages that couple, crush, climb, fold and leave the rails; a car at a crossing; buffers ([below](#whole-trains-live)). `check_pileup.sh`, half a minute |
 | `lib/hewn.cap` | a ship's planks from any timber in [`research/keel-materials`](../keel-materials/README.md) |
 | `programs/crash_trials.cap`, `programs/hewn_checks.cap` | what follows |
 
@@ -108,6 +109,52 @@ The same published tests as above, with the crush worked out from the metal and 
 - The plates are 1/16 of a side across. Finer ones have not been run to the end, so how much of each figure is owed to the size of the plates is not known.
 - The tube is pressed in and out by a twentieth of its thickness near its top, or it would not know where to fold. That figure is chosen, not measured.
 - Folds that touch slide without friction. Nothing tears.
+
+## Whole trains, live
+
+`lib/pileup.cap` runs whole trains into each other fast enough for a game. Each carriage is a stiff box on two bogies with an end that crushes at each end. The push goes down the train from coupler to coupler, throws ends out of line, and lifts one floor over another. A bogie pushed sideways harder than its weight can hold climbs the rail and comes off. The same library has a car at a crossing and the buffers at the end of a line.
+
+Only the end curves of the US cars were made from a test, the one-car test above. **None of the aims above was written for these; the figures are shown, not scored.**
+
+**A US train at 30 mph into a standing one** ([FRA, 31 January 2002](https://rosap.ntl.bts.gov/view/dot/9890/dot_9890_DS1.pdf)).
+
+| | Engine | Measured |
+|---|---|---|
+| Crush of the leading car | 6.1 m | 6.6 m |
+| Crush of the cars behind it | none | none |
+| Taken in by crushing | 13.4 MJ | about 13 MJ |
+| How far it all went | 85 m | about 43 m, **missed** |
+
+- **The crush rests on a guess.** The leading car climbed onto the locomotive. It does so here because the locomotive's floor is supposed to be 10 cm higher, which was put in after a first run with level floors gave 4.2 m. The report's floor heights were not found.
+- How hard the brakes were on is not known, which may be why it goes twice as far.
+
+**A Comeng suburban train at 47 km/h into a standing goods train, Craigieburn, Melbourne** ([4 May 2010](https://vic.gov.au/sites/default/files/2023-10/2010-05-14-Train-to-Train-Collision-Craigieburn-Copy.pdf)).
+
+| | Engine | Measured |
+|---|---|---|
+| How far the suburban train went on | 12 to 15 m | about 16 m |
+| How far the goods train was pushed | 32 to 37 m | about 30 m |
+| Greatest, on the suburban train | 3.6 g | 6 g at most |
+| Leading bogie | stays on | came off, **missed** |
+
+- How its ends crush, and that the goods locomotive's brakes were on, are supposed.
+
+**A locomotive into a standing sedan**, the US tests of 1974 above, with this library's simpler car.
+
+| | Engine | Measured |
+|---|---|---|
+| Test 1, dent | 28.5 in | 37.3 in |
+| Test 3, dent | 28.6 in | 29.8 in |
+| Until the car goes with the locomotive | 49 and 53 ms | 84 and 110 ms, **missed**: there is no coupler ahead of the flat front |
+| Into the front wing: along, and to the side | 82 to 263 ft, 34 to 75 ft | 93 and 90 ft, 32 and 35 ft |
+
+- The last depends on where along the car it was struck, which was not found. Five places were tried, 1.4 to 3.0 m from its middle. The nearest is 2.6 to 3.0 m. The car also spins three or four times, which is more than is likely: nothing here digs in, snags or rolls over.
+
+**The simulator's own trains, X'Trapolis 100 of six carriages.** No figures for how their ends crush are published, so those are supposed, at about what EN 15227 asks of newer trains. At 5 km/h they couple and nothing bends. At 80 km/h into a standing one, the ends between carriages lose about half a metre to a metre each. On a bend of 300 m the carriages fold and come off. Do not take these for how the real train would do.
+
+**What it leaves out:** carriages do not bend in the middle or tear open, throw nothing off, and do not come to lie across a third. Only next neighbours are kept out of each other, to 36 cm at the corners in the worst crash tried, which is within the crushed end. A train on the other track is not touched by one that falls over.
+
+**Cost:** with twelve carriages, about 2 ms for each sixtieth of a second as WebAssembly on this cloud machine (Node 22). No phone was tried. It allocates nothing once the trains are added.
 
 ## Assumed
 

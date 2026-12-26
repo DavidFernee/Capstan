@@ -16,6 +16,8 @@ export struct Crush { List<int> at;List<int> bears;int back;int deepest;int most
     // Force the first time it is pushed so deep. Past the end of its curve there is nothing left to fold, and it is as stiff as it springs.
     int curve(int d){if(d<=0){return 0;}int n=self.at.len();for(int i=1;i<n;i+=1){if(d<self.at[i]){int a=self.at[i-1];return self.bears[i-1]+q_mul(q_div(d-a,self.at[i]-a),self.bears[i]-self.bears[i-1]);}}
         return self.bears[n-1]+q_mul(self.back,d-self.at[n-1]);}
+    // What it would push back with at this depth, without being pushed there.
+    int would(int d){if(d>self.deepest){return self.curve(d);}return q_max(self.most-q_mul(self.back,self.deepest-d),0);}
     // Steel is stronger when it is bent fast (Cowper and Symonds): 1 + (rate / quick)^(1/root), the rate being per times the speed.
     int hurry(int speed){if(self.quick<=0||speed<=0){return Q_ONE;}int r=q_div(q_mul(self.per,speed),self.quick);if(r<=0){return Q_ONE;}return Q_ONE+q_pow(r,q_div(Q_ONE,self.root));}
     int press(int d,int speed){

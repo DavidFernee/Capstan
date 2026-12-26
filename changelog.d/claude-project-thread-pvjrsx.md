@@ -5,3 +5,4 @@
 - Research prototype: Keel's materials library has European oak, celery top pine and Monterey cypress, for the twins of tall ship replicas.
 - Research prototype: Keel's physics engine can stop a person of many pieces as one body, no longer stops on overflow when a thin rope whips over people, and has an accurate mode in which a thin steel tube folds: four of five published crush tests come within 25%.
 - Research prototype: Keel works out the sound of a propeller aircraft, of boots on concrete and gravel, of a room's echo and of thunder from what makes them, measured beside real recordings, none of which is used.
+- Research prototype: Keel's physics engine runs whole trains into one another, live: carriages couple, crush, climb, fold and leave the rails, and a train can strike a car or the buffers. Compared with a US crash test, a collision in Melbourne and four car tests, misses included.
