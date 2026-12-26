@@ -120,14 +120,28 @@ static CapList *cap_list_new_filled(int64_t n, CapVal v, int64_t l) { return cap
 static CapBList *cap_blist_new_filled(int64_t n, bool v, int64_t l) { if (n < 0 || n > 1 << 24) cap_stop(l); CapBList *r = cap_blist_new(); r->items = cap_alloc((size_t)n + 1); r->len = r->cap = n; memset(r->items, v, (size_t)n); return r; }
 static _Noreturn void cap_unreachable(int64_t l) { cap_stop(l); }
 static int64_t cap_wrapping_add(int64_t a, int64_t b) { return (int64_t)((uint64_t)a + (uint64_t)b); }
+static CapOptI cap_opt_unbox(const int64_t *p) { return p ? cap_opt_some(*p) : CAP_OPT_NONE; }
+/* As in runtime/capstan_rt.h: canonical decimal only, no leading zeros and no "-0". */
+static int64_t *cap_validate_int(CapStr *t) {
+    int64_t i = 0, v = 0; int neg = 0; if (t->len == 0) return NULL; if (t->data[0] == '-') { neg = 1; i = 1; if (t->len == 1) return NULL; } if (t->data[i] == '0' && (neg || t->len > i + 1)) return NULL;
+    for (; i < t->len; i++) { unsigned char c = (unsigned char)t->data[i]; if (c < '0' || c > '9') return NULL; if (__builtin_mul_overflow(v, 10, &v)) return NULL; if (neg ? __builtin_sub_overflow(v, c - '0', &v) : __builtin_add_overflow(v, c - '0', &v)) return NULL; }
+    int64_t *r = cap_alloc(sizeof *r); *r = v; return r;
+}
+static int64_t *cap_validate_range(CapStr *t, int64_t lo, int64_t hi) { int64_t *v = cap_validate_int(t); if (!v || *v < lo || *v > hi) return NULL; return v; }
+/* Stricter than runtime/capstan_rt.h: every byte that is not plain printable ASCII is written \\xHH, and a backslash twice. */
+static CapStr *cap_escape_log(CapStr *t) {
+    if (t->len > 1 << 24) cap_stop(-6); CapStr *r = cap_alloc(sizeof(CapStr) + (size_t)t->len * 4 + 1); char *w = r->data;
+    for (int64_t i = 0; i < t->len; i++) { unsigned char c = (unsigned char)t->data[i]; if (c == '\\') { *w++ = c; *w++ = c; } else if (c >= 32 && c < 127) *w++ = (char)c; else { *w++ = '\\'; *w++ = 'x'; *w++ = "0123456789abcdef"[c >> 4]; *w++ = "0123456789abcdef"[c & 15]; } }
+    r->len = w - r->data; return r;
+}
 #define cap_gc_root(x) ((void)(x))
 /* What a page has not got: windows, files, a clock, a console. The parts of Shroud that ask for them are never called. */
-static void cap_println(CapStr *s) { (void)s; }
+static void (*cap_said)(CapStr *); static void cap_println(CapStr *s) { if (cap_said) cap_said(s); }
 static _Noreturn void cap_exit(int64_t c, int64_t l) { (void)c; cap_stop(l); }
 #define CAP_NEVER(t, n, a) static t n a { cap_stop(-9); }
 CAP_NEVER(CapHost *, cap_shm_create, (CapHost *a, int64_t n)) CAP_NEVER(int64_t, cap_display_send, (CapHost *c, CapStr *d, CapHost *s, int64_t t)) CAP_NEVER(CapStr *, cap_display_receive, (CapHost *c, int64_t m, int64_t t))
 CAP_NEVER(int64_t, cap_display_status, (CapHost *c)) CAP_NEVER(int64_t, cap_dir_write_png, (CapHost *d, CapStr *r, CapStr *x)) CAP_NEVER(void, cap_host_close, (CapHost *h)) CAP_NEVER(int64_t, cap_clock_now_ms, (CapHost *h))
-CAP_NEVER(int64_t, cap_shm_write_pixels, (CapHost *m, int64_t o, CapList *p, int64_t f, int64_t c)) CAP_NEVER(CapStr *, cap_validate_ident, (CapStr *t)) CAP_NEVER(CapStr *, cap_escape_json, (CapStr *t)) CAP_NEVER(CapStr *, cap_escape_log, (CapStr *t))
+CAP_NEVER(int64_t, cap_shm_write_pixels, (CapHost *m, int64_t o, CapList *p, int64_t f, int64_t c)) CAP_NEVER(CapStr *, cap_validate_ident, (CapStr *t)) CAP_NEVER(CapStr *, cap_escape_json, (CapStr *t))
 CAP_NEVER(CapStr *, cap_validate_name, (CapStr *t)) CAP_NEVER(CapStr *, cap_dir_read, (CapHost *d, CapStr *r, int64_t n, int64_t l)) CAP_NEVER(int64_t, cap_dir_write_log, (CapHost *d, CapStr *r, CapStr *x))
 static void cap_gc_init_barriered(void) {} static void cap_preopens_init(void) {}
 static int cap_argc; static char **cap_argv; static const char *const *cap_files;

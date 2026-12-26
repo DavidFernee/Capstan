@@ -19,3 +19,8 @@ export struct Living { Physique b;Rig rest;List<Fit> fit;Dance dance;Tutu t;P3 m
 export Dance ready_dance(List<int> n,List<int> mend){return new Dance{n:n,mend:mend,rate:50};}
 export Living living(Dance dance,List<int> rest,List<int> spoke,List<int> hoop){bool fresh=dance.mend.len()==0;Physique b=dancing_body();Rig r=rigged(b,toes_down());lay_fingers(b,r);Tutu t=bare_tutu(b);t.rest=rest;t.spoke=spoke;t.hoop=hoop;List<Fit> fit=new List<Fit>();for(int i=0;i<2;i+=1){fit.push(fit_of(b,i));}
     P3 mid=dance.middle();if(fresh){dance.on(b,fit);}return new Living{b:b,rest:r,fit:fit,dance:dance,t:t,middle_:mid,rig:r,moves:new List<int>(),by:new List<int>(),mood:no_mood(),now:0,slow_:p3(0,0,0)};}
+
+// Lines `from` to `to` of a dance made ready by themselves, with PART_ABOUT lines to either side to see what comes before and after: a long dance is made ready a piece at a time, so that a page never needs room for all of it at once.
+export const int PART_ABOUT=100;
+export Dance part_ready(Dance d,int from,int to){int a=m_max(from-PART_ABOUT,0);int c=m_min(to+PART_ABOUT,d.moments());List<int> n=new List<int>();for(int i=a*MOMENT;i<c*MOMENT;i+=1){n.push(d.n[i]);}Dance e=new Dance{n:n,mend:new List<int>(),rate:d.rate};
+    Physique b=dancing_body();List<Fit> fit=new List<Fit>();for(int i=0;i<2;i+=1){fit.push(fit_of(b,i));}e.on(b,fit);Dance o=new Dance{n:new List<int>(),mend:new List<int>(),rate:d.rate};for(int i=(from-a)*MOMENT;i<(to-a)*MOMENT;i+=1){o.n.push(e.n[i]);}for(int i=(from-a)*MENDS;i<(to-a)*MENDS;i+=1){o.mend.push(e.mend[i]);}return o;}

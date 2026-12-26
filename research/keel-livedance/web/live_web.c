@@ -12,10 +12,17 @@ API(room) char *room(int n, int m) {
 }
 API(cut) int32_t *cut(void) { return cut_; }
 static CapList *take(int *at) { int n = *at < cut_n ? cut_[(*at)++] : 0; if (n < 0 || n > cut_n - *at) cap_stop(-20); CapList *l = cap_list_new(); for (int i = 0; i < n; i++) cap_ilist_push(l, cut_[(*at)++]); return l; }
+enum { PIECE = 400 };
+/* Its mending, for a check: 15 numbers a line. */
+API(mending) int mending(int i) { CapList *m = V->cv_f_dance->cv_f_mend; return i < m->len ? (int)m->items[i].i : -1 << 30; }
 /* Reads the dance and makes it ready for her body. How long it lasts, ms; 0 if it could not be read. */
 API(ready) int ready(void) {
     CapStr *s = cap_str_new(text_, text_n); int at = 0; CapList *a = take(&at), *b = take(&at), *c = take(&at);
-    cv_St_Dance *d = cv_fn_dance_from(s); if (cv_fn_Dance__moments(d) < 2) return 0; V = cv_fn_living(d, a, b, c); return (int)cv_fn_Dance__lasts(d);
+    cv_St_Dance *d = cv_fn_dance_from(s); int k = (int)cv_fn_Dance__moments(d), one = (int)(d->cv_f_n->len / (k ? k : 1)); if (k < 2) return 0;
+    /* A piece at a time; what each leaves behind is dropped, and its numbers kept. */
+    CapList *n = cap_ilist_new_filled((int64_t)k * one, 0, -21), *m = cap_ilist_new_filled((int64_t)k * 15, 0, -22); uintptr_t was = (cap_top + 15) & ~(uintptr_t)15;
+    for (int i = 0; i < k; i += PIECE) { int to = i + PIECE < k ? i + PIECE : k; cap_top = was; cv_St_Dance *p = cv_fn_part_ready(d, i, to); memcpy(n->items + (int64_t)i * one, p->cv_f_n->items, (size_t)p->cv_f_n->len * 8); memcpy(m->items + (int64_t)i * 15, p->cv_f_mend->items, (size_t)p->cv_f_mend->len * 8); }
+    cap_top = was; d = cv_fn_ready_dance(n, m); V = cv_fn_living(d, a, b, c); return (int)cv_fn_Dance__lasts(d);
 }
 /* The same for a dance that was made ready before: the numbers after the skirt's are its lines and what mends them. */
 API(ready_made) int ready_made(void) {
