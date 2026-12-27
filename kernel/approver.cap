@@ -11,6 +11,7 @@ import "helm/internet.cap";
 import "helm/consent.cap";
 
 const int MINUTE = 60;                  // seconds
+const int TELLINGS = 4;                 // how often the network program is told when it does not answer, 10 seconds each time at most
 
 struct Asking {
     Ways ways;
@@ -82,7 +83,11 @@ int open_window(Asking q, ApproverGrant grant) {
     if (let site = approver_use(q.rules, grant)) {
         if (schooner_ask(ASK_AFRESH, 0, 0, 0, 0) == SAID_DONE) {
             int start = schooner_word(0);
-            if (internet_approve(start, bytes_of_text(site)) == INTERNET_DONE) { return CONSENT_YES; }
+            // While it starts, the network program answers nobody. If it did hear and only its answer was lost, it refuses the second
+            // telling and takes the approval back, so the window reaches nothing and the person can ask again.
+            int said = INTERNET_NO_DOOR;
+            for (int i = 0; i < TELLINGS && said == INTERNET_NO_DOOR; i += 1) { said = internet_approve(start, bytes_of_text(site)); }
+            if (said == INTERNET_DONE) { return CONSENT_YES; }
         }
         approver_closed(q.rules);
     }
