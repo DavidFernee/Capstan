@@ -38,16 +38,16 @@ as far as was measured. How fast the arm would go against nothing is by eye. Dra
 |---|---|---|---|
 | Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.83 | fitted, a little fast |
 | Strokes a minute | 54.6 and 55.2 | 56.1 | fitted |
-| Metres a stroke | 1.96 and 1.98 | 1.95 | fitted |
-| How deep the hand goes | 0.63 to 0.67 m | 0.68 | set |
-| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 5.4 | came out, a little too even |
+| Metres a stroke | 1.96 and 1.98 | 1.96 | fitted |
+| How deep the hand goes | 0.63 to 0.67 m | 0.67 | set |
+| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 5.6 | came out, a little too even |
 | Elbow at its most bent | 105 degrees, 111 breathing | 95 | set; ten degrees too bent |
 | Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.34 at 1.49 | set |
 | A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.62, 1.68 | came out |
 | A man of 1.79 m | 1.70 m/s | 1.81 | came out, 6 per cent fast |
-| What the kick adds | 16.9 to 18.5 per cent at the same stroke rate; from nothing to 11 in another study | 13.5 | came out |
+| What the kick adds | 16.9 to 18.5 per cent at the same stroke rate; from nothing to 11 in another study | 13.6 | came out |
 | Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 228 | came out, **a fifth too strong** |
-| How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 5 at 0.87, 4 at 0.81, 3 at 0.75 | came out; right way, too little |
+| How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 5 at 0.87, 4 at 0.82, 3 at 0.75 | came out; right way, too little |
 | How hard floating turns the legs up and the head down | 22 N m at nearly a sprint, 9 to 14 over 200 m | 15 | came out |
 | A man of 1.79 m at 1.5 to 1.6 m/s | 2.25 m a stroke | 1.98 | **wrong**: too short |
 
@@ -65,9 +65,9 @@ Swimmers practise the stroke in parts, and `c.drills(...)` with `practised` does
 | Kickboard, legs flat out, fast men | 1.26 m/s, give or take 0.09 | 1.18 |
 | What the legs' push is worth when pulled along at 1.27 m/s | 54 W, give or take 8 | 54 |
 | Kickboard, somebody new (measured: men racing at a lower level) | 0.59 and 0.66 m/s | 0.68 |
-| Pull buoy, arms alone, a man of 1.85 m | 1.57 m/s, give or take 0.08 | 1.47 |
-| Catch-up, and one arm | slower than the whole stroke, all thirteen swimmers | 1.40 and 1.41 m/s against 1.83 |
-| A breath every third arm, so to each side | breathing cost no length of stroke, six men | 998 thousandths of the speed |
+| Pull buoy, arms alone, a man of 1.85 m | 1.57 m/s, give or take 0.08 | 1.48 |
+| Catch-up, and one arm | slower than the whole stroke, all thirteen swimmers | 1.38 and 1.41 m/s against 1.83 |
+| A breath every third arm, so to each side | breathing cost no length of stroke, six men | 997 thousandths of the speed |
 
 What it turned up, and what was mended:
 
@@ -87,12 +87,12 @@ lets that one person's feet land, and 60 of 60 different swimmers land it.
 | | Measured, men and women | Ours |
 |---|---|---|
 | Time from the signal to leaving the block | 0.71 s | 0.745 and 0.76 |
-| Speed off the block | 4.67 and 4.56 m/s | 4.26 and 3.9: **too slow** |
-| Where the head goes in | 3.12 and 2.75 m | 3.02 and 2.84 |
-| Deepest | 0.88 and 0.94 m | 0.98 and 0.89 |
-| Feet on the wall in a turn | 0.37 and 0.30 s | 0.32 |
-| Hardest push on it | 1061 and 1044 N; 973 in another study | 990 to 1550 |
-| Speed off the wall | 2.19 and 1.83 m/s | 2.48 and 2.27: **too fast** |
+| Speed off the block | 4.67 and 4.56 m/s | 4.18 and 3.87: **too slow** |
+| Where the head goes in | 3.12 and 2.75 m | 2.95 and 2.83 |
+| Deepest | 0.88 and 0.94 m | 1.20 and 0.89: the man goes **too deep** |
+| Feet on the wall in a turn | 0.37 and 0.30 s | 0.32 and 0.33 |
+| Hardest push on it | 1061 and 1044 N; 973 in another study | 1025 to 1518 |
+| Speed off the wall | 2.19 and 1.83 m/s | 2.33 and 2.21: **too fast** |
 
 ## In the sea
 
@@ -103,8 +103,8 @@ a mouthful turns the face a little further to the sky at the next breath. In war
 
 | | Measured | Ours |
 |---|---|---|
-| Speed kept in waves of 200 mm | 99.0 per cent, 33 swimmers; 95.1, 12 swimmers | 99.6 |
-| Speed kept in waves of 400 mm | 91.8 and 95.8 per cent | 98.5: **too little is lost** |
+| Speed kept in waves of 200 mm | 99.0 per cent, 33 swimmers; 95.1, 12 swimmers | 99.4 |
+| Speed kept in waves of 400 mm | 91.8 and 95.8 per cent | 98.3: **too little is lost** |
 | Speed kept with the head up all the way | about 89 per cent | 96.6: **too little is lost** |
 
 The measurements are from sprints of 25 m in a wave pool. The speeds of ours are through the water, the mean of four ways across the waves. `programs/sea_checks` holds these, run from
@@ -128,15 +128,17 @@ how fast something crosses the surface upward and are slowed by the air as rain 
 ## Bodies
 
 Swimmers grow, with their hours in the water, into the build that `lib/bysport` fitted to tapes put round real ones: a wide back, full shoulders and upper arms, strong hips. Three of our men
-(1, 17 and 45) beside the men measured there (sources in `../README.md`), mm:
+(1, 17 and 45) and three of our women (22, 36 and 50) beside those measured (sources in `../README.md`), mm:
 
 | | waist | hips | bent upper arm | thigh | calf |
 |---|---|---|---|---|---|
-| measured | 784 | 957 | 348 | 545 | 376 |
-| ours | 734 to 740 | 921 to 944 | 341 to 355 | 538 to 544 | 359 to 372 |
+| men measured | 784 | 957 | 348 | 545 | 376 |
+| ours | 737 to 750 | 944 to 970 | 341 to 355 | 528 to 535 | 360 to 373 |
+| women measured | 725 | 963 | 307 | 526 | 343 |
+| ours | 686 to 710 | 917 to 962 | 312 to 315 | 504 to 524 | 329 to 340 |
 
-The waist is too small. The chest is 1061 to 1075, where another thirty-three trained men measured 995, give or take 52: **too deep**. Those men were 471 across the deltoids, give or take 19, and ours
-have been wider than that. No women swimmers were measured, so how women are built is an estimate.
+The waists are still 3 to 4 cm too small. The men's chests are 1022 to 1024 here, where another thirty-three trained men measured 995, give or take 52; `../programs/bysport_checks` holds a swimmer made their size
+to theirs at two heights. We found no measured chests for women who swim.
 
 ## What is not here
 
