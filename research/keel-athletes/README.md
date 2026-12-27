@@ -147,7 +147,7 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 
 ## Clothes
 
-Cloth is a material, and every garment keeps to the same rules without being asked (`lib/cloth_rules`). Those for cloth that moves (`lib/cloth_limbs`, `lib/cloth_moving`) are being mended for people of every build, and until then are only in a program that asks for them with `$(ruled FILES...)`:
+Cloth is a material, and every garment keeps to the same rules without being asked (`lib/cloth_rules`). Those for cloth that moves (`lib/cloth_limbs`, `lib/cloth_skirts`, `lib/cloth_moving`) are in every program too, but for one that leaves them out with `$(without "cloth_moving")`, as those do that write people out with their bones:
 
 1. It stays outside the skin, and garments stay in the order they were put on. Which lies over which is found from the clothes themselves (`cloth_order_`): when it was taken from the order in the list, a bra listed after a T-shirt was drawn over it.
 2. A hand or a forearm presses cloth in and takes the cloth about it along, so it makes a dent and not a hole. Evening the dent out lets some of the cloth back, so it is pressed 8 mm further than the hand goes, and once more after that. A sleeve is kept off its own upper arm too, which swells as the elbow bends.
