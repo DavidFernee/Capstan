@@ -2,7 +2,8 @@
 # Makes the five plain shoes, holds them to what they must be, writes one down and reads it back with lib/loose_shoe alone.     research/keel-wardrobe/check_shoes.sh     after `make native`, from anywhere
 set -eu
 cd "$(dirname "$0")/../.."; . research/keel-wardrobe/shoes_sources.sh; D=research/keel-wardrobe; B=$D/build; mkdir -p "$B"; bad=0
-make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$B/$out" "$@"; chmod 700 "$B/$out"; }
+# What is past the compiler's size limit is built without what it never uses.
+make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$B/$out" $(python3 -I research/keel-athletes/whittle.py "$B/whittled/$out" "$@"); chmod 700 "$B/$out"; }
 make_ plain_shoe_checks $SHOE_STUDIO "$D/programs/plain_shoe_checks.cap"; make_ shoe $SHOE_STUDIO "$D/programs/shoe.cap"; make_ shoe_picture $SHOE_STUDIO "$D/programs/shoe_picture.cap"
 make_ plain_worn $SHOES_ON "$D/programs/plain_worn.cap"                          # on a person: only that it builds, since one picture takes minutes
 make_ shoe_weighed $LOOSE_SHOE "$D/programs/shoe_weighed.cap"
