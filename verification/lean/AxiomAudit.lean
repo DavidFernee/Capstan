@@ -41,7 +41,7 @@ import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
 import CapstanVerification.Compiler.Example
-import CapstanVerification.Source.Create
+import CapstanVerification.Source.OneFrame
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -620,3 +620,10 @@ import CapstanVerification.Source.Create
 #print axioms CapstanVerification.Source.copy_function_ok
 #print axioms CapstanVerification.Source.create_sound
 #print axioms CapstanVerification.Source.evaluator_sound
+#print axioms CapstanVerification.Compiler.OneFrame.arith_same
+#print axioms CapstanVerification.Compiler.OneFrame.step_same
+#print axioms CapstanVerification.Compiler.OneFrame.runs_same
+#print axioms CapstanVerification.Compiler.OneFrame.ofValid
+#print axioms CapstanVerification.Compiler.OneFrame.toCcam
+#print axioms CapstanVerification.Compiler.OneFrame.readName_nameOf
+#print axioms CapstanVerification.Source.evaluator_follows_machine

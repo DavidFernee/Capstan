@@ -57,6 +57,26 @@ uses an index outside a list while it does this.
 * **They start from well-typed records** (`ProgIs` in `Source/Sites.lean`): every field holds a value of
   its declared type, which the Capstan compiler's type checker ensures. The records may share lists.
 
+### The older model of one function
+
+`CapstanVerification/Machine.lean` holds an older Lean model: one function, no calls, a step budget. Its
+own theorems are part of the candidate. `Compiler/OneFrame.lean` proves that it and the model of whole
+programs are the same machine on the programs that both can express.
+
+| Theorem | Statement |
+|---|---|
+| `step_same` | One `budgetedMachineStep` and one `step` give the same registers, step count and value, or the same trap at the same instruction, under the same step limit. |
+| `runs_same` | So a whole run ends in the same way in both. |
+| `ofValid` | Every valid program whose entry function makes no call, and whose last instruction does not go on to the next, is a program of `Machine.lean`. |
+| `toCcam` | Every program of `Machine.lean` is a function of the model of whole programs. The run theorem needs its entry to be instruction 0. |
+| `evaluator_follows_machine` | For such a program, if the evaluator's source accepts it, its loop ends as `Machine.lean` says. |
+
+Two limits. `Machine.lean` has a closed list of reasons for an explicit trap, where the evaluator has a
+string, so the string itself is not compared there. `Machine.lean` asks that the last instruction ends or
+jumps even where it cannot be reached, which validation does not ask. The other older modules
+(`MultiFrame.lean`, `IntegratedMachine.lean`), which describe calls and returns one at a time, are not
+linked.
+
 ### By requirement
 
 The numbers are those of the G2 acceptance matrix.
