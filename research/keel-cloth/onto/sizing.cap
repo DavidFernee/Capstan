@@ -1,0 +1,26 @@
+// Keel cloth: onto, sizing. An athlete's measure as lib/wearer's `sized` takes it, so that whole outfits can be cut for them and hung on them over there, where the cloth is worked out.
+const int SIZE_ROWS=88;const int SIZE_LOW=8600;const int SIZE_STEP=80;const int SIZE_ROUND=64;          // as lib/wearer's Tape
+// How far behind the line from hip to chest the middle of the trunk is there, tenths of a millimetre: spine_x of #1219's people.
+int spine_back(int y){if(y>15300){return 6+(y-15300)*130/1050;}if(y<11000){return 60;}if(y<14000){return 40;}return m_max(40-(y-14000)*50/1900,-10)+m_max(700-m_abs(y-14600),0)/12;}
+// The two places that the trunk of a wearer over there hangs between, on somebody in their fitting room.
+export P3 hip_joint(Dressing d,Rig f){return p3(0,f.pelvis.o.y+d.height(9500),f.pelvis.o.z);}
+export P3 chest_joint(Dressing d,Rig f){return p3(0,f.pelvis.o.y+d.height(14000),f.chest.o.z);}
+// The top of the arm is for the sleeve to cover, so up there the trunk ends a little outside the shoulder's joint.
+export List<int> girths_of(Dressing d,Rig f){int out_=m_abs(f.upper[0].o.x)*10/PER_MM+80;List<int> l=new List<int>();P3 a=hip_joint(d,f);P3 b=chest_joint(d,f);
+    for(int r=0;r<SIZE_ROWS;r+=1){int y=SIZE_LOW+r*SIZE_STEP;int up=a.y+(b.y-a.y)*(y-9500)/4500;int z0=a.z+(b.z-a.z)*(y-9500)/4500-spine_back(y)*PER_MM/10;
+        for(int i=0;i<SIZE_ROUND;i+=1){int t=i*WHOLE_TURN/SIZE_ROUND;int c=m_max(m_abs(turn_cosine_(t)>>6),1024);int far=d.girth(up,z0,turn_cosine_(t)>>6,-(turn_sine_(t)>>6),0)*10/PER_MM;if(y>13000){far=m_min(far,out_*16384/c);}l.push(m_clamp(far,300,5000));}}return l;}
+// The radii of the rods of a limb: between the mean and the most, as over there.
+int stout_at(Felt q,At_ f,int down){int all_=0;int most=0;for(int i=0;i<16;i+=1){int c=turn_cosine_(i*WHOLE_TURN/16)>>10;int s=turn_sine_(i*WHOLE_TURN/16)>>10;int r=10*PER_MM;while(r<150*PER_MM){P3 p=f.put(c*r/1024,-down,s*r/1024);q.feel(p.x,p.y,p.z);if(q.d>=0){break;}r+=PER_MM;}all_+=r;most=m_max(most,r);}return (all_/16+most)*10/(2*PER_MM)+10;}
+export List<int> rods_of(Physique b,Rig f){P3 o=f.waist.o;Felt q=felt(body_clay(b,f),p3(o.x-34000,0,o.z-20000),p3(o.x+34000,o.y+22000,o.z+20000),160);List<int> l=new List<int>();
+    for(int s=0;s<2;s+=1){At_ u=f.upper[s];At_ e=f.fore[s];At_ t=f.thigh[s];At_ k=f.shin[s];int elbow=stout_at(q,e,f.forearm*4/100);int wrist=stout_at(q,e,f.forearm*90/100);int knee=stout_at(q,k,f.shank*4/100);int calf=stout_at(q,k,f.shank*33/100);
+        l.push(stout_at(q,u,f.arm*40/100)+20);l.push(elbow);l.push(elbow);l.push(wrist);l.push(wrist+20);l.push(wrist-40);l.push(m_min(stout_at(q,t,f.leg*24/100),1150));l.push(knee);l.push(knee);l.push(calf);l.push(calf);l.push(stout_at(q,k,f.shank*92/100));l.push(440);l.push(340);}return l;}
+// The eighteen joints over there, millimetres, for a pose: x backwards, y up, z to the left.
+export List<int> joints_of(Dressing d,Rig f,Rig r){List<int> l=new List<int>();P3 a=hip_joint(d,f);P3 b=chest_joint(d,f);P3 h=f.pelvis.back(a);P3 c=f.chest.back(b);joint_to(l,r.pelvis.put(h.x,h.y,h.z));joint_to(l,r.chest.put(c.x,c.y,c.z));joint_to(l,r.head.o);
+    for(int s=0;s<2;s+=1){joint_to(l,r.upper[s].o);joint_to(l,r.fore[s].o);joint_to(l,r.hand[s].o);}
+    for(int s=0;s<2;s+=1){joint_to(l,r.thigh[s].o);joint_to(l,r.shin[s].o);joint_to(l,r.foot[s].o);joint_to(l,r.foot[s].put(0,-50*PER_MM,175*PER_MM));}joint_to(l,r.head.put(0,0,145*PER_MM));return l;}
+void joint_to(List<int> l,P3 p){l.push(whole_mm(-p.z));l.push(whole_mm(p.y));l.push(whole_mm(p.x));}
+int whole_mm(int a){if(a<0){return -((-a+PER_MM/2)/PER_MM);}return (a+PER_MM/2)/PER_MM;}
+// Their head, for a hat: tenths of a millimetre from the middle of the head to where a hat's band goes round it, how far it is there to the side and from front to back by halves, how far forward the middle of it is, and how far up the top is. lift: room for hair.
+export List<int> brow_of(Turnout w,Rig f,int lift){Clay q=body_clay(w.b,f);Sculptor s=head_of_(q,w,f);P3 h=f.head.o;int per=PER_MM*(w.b.tall*1000/1750)/1000;if(s.u<1){return new List<int>();}Cast m=q.mould(60,0,p3(h.x-5600,h.y,h.z-5600),p3(h.x+5600,h.y+6400,h.z+5600));
+    int top=0;for(int i=1;i<m.f.pos.len();i+=3){top=m_max(top,f.head.back(p3(m.f.pos[i-1],m.f.pos[i],m.f.pos[i+1])).y);}int band=top-80*per;int side=0;int front=-(1<<30);int back=1<<30;for(int i=0;i<m.f.pos.len();i+=3){P3 p=f.head.back(p3(m.f.pos[i],m.f.pos[i+1],m.f.pos[i+2]));if(p.y<band){continue;}side=m_max(side,m_abs(p.x));front=m_max(front,p.z);back=m_min(back,p.z);}
+    List<int> l=new List<int>();l.push(band*10/PER_MM);l.push(side*10/PER_MM+lift);l.push((front-back)*5/PER_MM+lift);l.push((front+back)*5/PER_MM);l.push(top*10/PER_MM+lift);return l;}

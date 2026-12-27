@@ -9,6 +9,8 @@
 //   L  t, hand, wrist's place, roll, then for each    micrometres, microradians; each joint of the arm from the body out: microradians, milliradians a
 //      joint its angle, speed and turning force       second, thousandths of a newton metre
 //   F  t, hand, piece, push, place                    what a piece of the hand pushes on the ball with, millinewtons, and where, micrometres from its middle
+//   G  t, hips' place, then hip and knee: angle,       as the arm's joints are
+//      speed and turning force
 export Recording skill_recording(string name,Held d,int every){Recording r=recording(name,every);Bones b=bones(1000,1000);int robot=1;if(let h=d.h){b=h.bones_();robot=0;}if(let m=d.r){b=m.bones_();}r.body(b,1000*(1-robot));r.fact("robot",robot);
     r.fact("ball_mass_mg",q_to(d.b.mass,1000000));r.fact("ball_half_thick_um",micro_(d.b.round_));r.fact("ball_half_long_um",micro_(d.b.half_long));for(int i=0;i<d.a.l.len();i+=1){Link l=d.a.l[i];r.fact($"{l.name}_length_um",micro_(l.long_));r.fact($"{l.name}_most_mNm",milli_(l.most));}return r;}
 export void write_row(Recording r,int t,Ball b,List<Held> l){if(t%r.every!=0){return;}r.lines.push($"K,{t},{three(b.at_,1000)},{three(b.speed,1)},{three(b.spin,1)},{three(b.along(),1000)}");
@@ -20,3 +22,4 @@ void robot_row(Recording r,int t,int side,RobotHand h){string s=$"H,{t},{side}";
 string three(P3 a,int k){if(k==1000){return $"{micro_(a.x)},{micro_(a.y)},{micro_(a.z)}";}return $"{milli_(a.x)},{milli_(a.y)},{milli_(a.z)}";}
 // Three places after the point.
 export string dec(int q){int n=q_to(q_abs(q),1000);string sign="";if(q<0&&n>0){sign="-";}int f=n%1000;string z="";if(f<100){z="0";}if(f<10){z="00";}return $"{sign}{n/1000}.{z}{f}";}
+export void write_leg(Recording r,int t,Arm m){if(t%r.every!=0){return;}string s=$"G,{t},{three(m.base,1000)}";for(int j=0;j<m.l.len();j+=1){s+=$",{micro_(m.joint(j))},{milli_(m.joint_speed(j))},{milli_(m.push[j])}";}r.lines.push(s);}

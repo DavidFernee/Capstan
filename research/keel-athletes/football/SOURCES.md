@@ -24,10 +24,13 @@ Umpires' signals, from what the handbooks say in words; what they only picture i
 | All clear, a goal and a behind: two hands and one hand before the face | [Umpire4Fun Handbook 2024](https://aflq.com.au/wp-content/uploads/2024/06/2024-AFLQ-Umpire4Fun-Handbook-V2.pdf) |
 | High contact, trip, in the back, holding the player, holding the ball, no score | [AFL International](https://www.aflinternational.com/umpire/field-umpire-signals/) |
 
+The front tackle: the tackler at 3.8 m/s and the carrier slowed to 1.6, as somebody who sees it coming braces; both under the averages above, which are for men. **Assumed.** Getting up: 0.6 s to hands and knees, 0.5 to one knee, 0.6 to standing. **Assumed.**
+
 The bump: both at 4.3 m/s along the ground and 2.3 m/s towards each other when they meet. **Assumed.**
 
-The ball in a tackle: 440 g, squashing by 39 N for each millimetre, worked out from the 69 kPa it is blown up to. **Assumed:** hands that hold it with 260 N each, or 20 N
-by the fingertips, and a hurried handball at 6.8 m/s. Flesh over the trunk and thighs, 28 mm that gives at 45 N/mm, is assumed too.
+The ball in a tackle: 440 g, squashing by 39 N for each millimetre, worked out from the 69 kPa it is blown up to. **Assumed:** hands that hold it with 260 N each, or 14 N
+by the fingertips, and a hurried handball at 6.8 m/s. Flesh over the trunk, thighs and shins, 44 mm that gives at 22 N/mm, is assumed too.
+A ball dropped on grass comes up at about half the speed it landed with, assumed.
 
 The marking contest: a kick coming in at 11.5 m/s along the ground and 7 m/s down, a fist that sends it back at 5.2 m/s, and hips that can hold her upright with 300 N m. **Assumed.**
 

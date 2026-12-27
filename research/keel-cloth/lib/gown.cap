@@ -1,0 +1,142 @@
+// Keel cloth: gown. Evening gowns as the great houses of 1860 to 1925 cut them: a boned bodice, and a skirt shaped over petticoats, with
+// a waist where it is wanted, folds that open towards the hem, and a train that lies on the floor.
+//
+//   Garment g=evening_gown(a_gown().trained(700),moire_silk());
+//
+// The skirt is cut in one with its folds and then hangs like any other cloth, but no further from the shape its petticoats give it than
+// `soft` millimetres. Heights are tenths of a millimetre in the rest pose, like everything in lib/outfit; the rest is in millimetres.
+export struct Gown {
+    int waist;                                       // height of the seam between bodice and skirt: 10900 is natural, 12600 under the bust
+    int hem;                                         // height of the hem where it does not trail
+    int front;int side;int back;                     // how far the skirt stands out from the middle of the waist at its hem
+    int bell;                                        // thousandths: 0 a plain cone, 1000 close over the hip and thrown out below the knee
+    int dome;                                        // thousandths: how soon it swells out from the waist, as gathers over a pad or a hoop make it
+    int bustle;                                      // how far a pad stands the skirt out behind, just under the waist
+    int train;                                       // how much of it lies on the floor behind
+    int folds;int deep;                              // how many folds round it, and how deep they are at the hem
+    int behind;                                      // thousandths of the folds that are gathered to the back
+    int soft;                                        // how far it may fall from its petticoats
+    int open;                                        // how wide it is open down the front, 4096ths of a turn each side; 0 closed
+    int neck_front;int neck_back;int neck_side;      // heights of the top of the bodice
+    int rise;                                        // how much higher the top of the bodice is where it goes up to the shoulders than in the middle: the depth of the neckline
+    int frill;Fabric? lace;                          // a gathered edge round the neckline: how deep, and of what
+    int point;                                       // how far below the waist the bodice comes to a point in front
+    int shoulder;                                    // width of what goes over each shoulder; 0 bare
+    int set_out;                                     // how far out from the middle that is, tenths of a millimetre: 1230 beside the neck, 1550 at the point of the shoulder
+    int puff;int sleeve;                             // how far a sleeve stands out, and how far down the arm it comes, thousandths of the upper arm; 0 none
+    Fabric? top;Fabric? arms;                        // the bodice, and what goes over the shoulders and arms, if they are not of the same stuff as the skirt
+    bool bodiced;                                    // false for a skirt alone, or an underskirt
+    Gown waisted(int y){self.waist=m_clamp(y,10300,12900);return self;}
+    Gown trained(int mm){self.train=m_clamp(mm,0,2500);return self;}
+    Gown spread(int front,int side,int back){self.front=m_clamp(front,150,1200);self.side=m_clamp(side,150,1200);self.back=m_clamp(back,150,1200);return self;}
+    Gown belled(int thousandths){self.bell=m_clamp(thousandths,0,1000);return self;}
+    Gown domed(int thousandths){self.dome=m_clamp(thousandths,0,1000);return self;}
+    Gown bustled(int mm){self.bustle=m_clamp(mm,0,400);return self;}
+    Gown folded(int many,int deep,int behind){self.folds=m_clamp(many,0,40);self.deep=m_clamp(deep,0,150);self.behind=m_clamp(behind,0,1000);return self;}
+    Gown hanging(int soft){self.soft=m_clamp(soft,2,400);return self;}
+    Gown ending(int y){self.hem=m_clamp(y,60,9800);return self;}
+    Gown opening(int each){self.open=m_clamp(each,0,900);return self;}
+    Gown necked(int front,int back,int side){self.neck_front=m_clamp(front,12600,14300);self.neck_back=m_clamp(back,12600,14500);self.neck_side=m_clamp(side,12600,13900);return self;}
+    Gown scooped(int tenths){self.rise=m_clamp(tenths,0,1100);return self;}
+    Gown frilled(int mm,Fabric f){self.frill=m_clamp(mm,0,80);self.lace=f;return self;}
+    Gown pointed(int mm){self.point=m_clamp(mm,0,140);return self;}
+    Gown shouldered(int mm){self.shoulder=m_clamp(mm,0,120);return self;}
+    Gown wide_set(int mm){self.set_out=m_clamp(mm,100,165)*10;return self;}
+    Gown sleeved(int puff,int to){self.puff=m_clamp(puff,0,220);self.sleeve=m_clamp(to,0,1900);return self;}
+    Gown with_bodice(Fabric f){self.top=f;return self;}
+    Gown with_sleeves(Fabric f){self.arms=f;return self;}
+    Gown skirt_only(){self.bodiced=false;return self;}
+}
+export Gown a_gown(){return new Gown{waist:10900,hem:120,front:360,side:430,back:560,bell:600,dome:0,bustle:0,train:0,folds:15,deep:36,behind:700,soft:14,open:0,neck_front:13450,neck_back:13700,neck_side:13350,rise:480,frill:0,lace:none,point:50,shoulder:60,set_out:1230,puff:0,sleeve:0,top:none,arms:none,bodiced:true};}
+export Garment evening_gown(Gown w,Fabric f){Garment g=garment(AS_GOWN,f);g.gown=w;return g;}
+// How far a bearing is towards the back, 0 in front to 16384 behind, and how far to either side.
+int to_back(int b){return (16384-m_cos(b-3072))/2;}
+int to_side(int b){int e=m_sin(b-3072);return e*(e/4)/4096;}
+int three_ways(int b,int front,int side,int back){int s=to_side(b);int k=back;if(m_cos(b-3072)>0){k=front;}return k+(side-k)*s/16384;}
+// Folds: cosines of two counts that do not agree, each fold a little unlike the next, and fewer in front than behind.
+int fold_at(Gown w,int b){int turn_=(b-3072)&4095;int bunched=turn_-m_sin(turn_)*w.behind/1000*460/16384;int a=bunched*w.folds+m_sin(turn_*3)/60+smooth_lump(turn_*3+500,77,900)/2;int size=620+smooth_lump(turn_*2,9000,300)*6/10;return (m_cos(a)*7+m_cos(bunched*(w.folds*2-3)+900)*2)/9*size/1000;}
+const int HIP_ROWS=30;const int HIP_STEP=120;
+void round_the_hip(Tape k,Gown w,int cols,int off,List<int> to){
+    for(int i=0;i<HIP_ROWS;i+=1){for(int j=0;j<cols;j+=1){int b=3072+j*4096/cols;if(w.open>0){b=3072+w.open+j*(4096-w.open*2)/(cols-1);}to.push(k.girth(m_max(w.waist-i*HIP_STEP,9200),b)+off*10+20);}}
+    for(int j=0;j<cols;j+=1){List<int> r=new List<int>();for(int i=0;i<HIP_ROWS;i+=1){r.push(to[i*cols+j]);if(i>0){r[i]=m_max(r[i],r[i-1]-12);}}for(int i=1;i+1<HIP_ROWS;i+=1){int best=r[i];for(int a=0;a<i;a+=1){for(int d=i+1;d<HIP_ROWS;d+=1){best=m_max(best,r[a]+(r[d]-r[a])*(i-a)/(d-a));}}to[i*cols+j]=best;}}
+    // Stays and petticoats smooth over the small hollows of the body, so the cloth over them shines in long lines and not in patches.
+    for(int i=0;i<HIP_ROWS;i+=1){List<int> wide=new List<int>();for(int j=0;j<cols;j+=1){int e=0;for(int d=-5;d<=5;d+=1){e=m_max(e,to[i*cols+beside_col(w,cols,j+d)]);}wide.push(e);}for(int j=0;j<cols;j+=1){int sum=0;for(int d=-8;d<=8;d+=1){sum+=wide[beside_col(w,cols,j+d)];}to[i*cols+j]=sum/17;}}
+}
+int beside_col(Gown w,int cols,int j){if(w.open>0){return m_clamp(j,0,cols-1);}return (j+cols)%cols;}
+// One skirt, from the waist to the end of its train. Down each line from the waist it falls to the floor, rounds it, and runs on behind.
+Piece gown_skirt(Tape k,Fabric f,Gown w,int off){
+    int cols=176;int rows=64;bool round=w.open==0;Cloth c=blank(f,cols,rows,round);List<Place> l=new List<Place>();int fall=w.waist-w.hem;List<int> hip=new List<int>();int axis=spine_x(m_max(w.waist,8600));
+    // The hip under it, with the cloth drawn straight over any hollow.
+    round_the_hip(k,w,cols,off,hip);
+    for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){
+        int b=3072+j*4096/cols;if(!round){b=3072+w.open+j*(4096-w.open*2)/(cols-1);}
+        int tb=to_back(b);int most=tb*tb/16384;most=most*most/16384;int trail=w.train*10*most/16384;int turn_=m_min(trail,900);
+        int s=(fall+trail)*(i*(i+24))/((rows-1)*(rows+23));int t=m_min(s*1024/fall,1024);int y=m_max(w.waist-s,w.hem);
+        // Out from the waist: a cone, or a bell that is close over the hip, and a pad behind.
+        int near_=k.girth(m_max(w.waist,9200),b)+off*10+20;int far=three_ways(b,w.front,w.side,w.back)*10;int bell_=t*t/1024*t/1024;int go_=t+(bell_-t)*w.bell/1000;if(w.dome>0){int early=m_sin(t)*1024/16384;early=(early+m_isqrt(early*1024))/2;go_+=(early-go_)*w.dome/1000;}int e=near_+(far-near_)*go_/1024;
+        if(w.bustle>0){int u=m_min(t*5,2048);int up=m_sin(u/2);if(t>410){up=16384-(t-410)*11000/614;}e+=w.bustle*10*most/16384*up/16384;}
+        int deep_=w.deep*10*(t*(700+t*324/1024)/1024)/1024;if(t<60){deep_=m_max(deep_,w.deep*10*t/60*12/100);}int fold=fold_at(w,b)*deep_/16384;
+        // It never goes into the body, nor into the hollow under what holds it out.
+        int down=m_clamp((w.waist-y)*16/HIP_STEP,0,HIP_ROWS*16-17);int skin_=(hip[(down/16)*cols+j]*(16-down%16)+hip[(down/16+1)*cols+j]*(down%16))/16;e+=fold;int apart=m_abs(e-skin_);e=m_max(e,skin_);if(apart<360){e+=(360-apart)*(360-apart)/1440;}if(t<56){int soft_=t*(112-t)*1024/3136;e=near_+(e-near_)*soft_/1024;}
+        if(s>fall-turn_&&trail>0){int past=s-(fall-turn_);int arc=turn_*1571/1000;if(past<arc){int a=past*1024/m_max(arc,1);y=w.hem+turn_-turn_*m_sin(a)/16384;e+=turn_-turn_*m_cos(a)/16384;}else{y=w.hem;e+=turn_+past-arc;}}
+        // On the floor a fold cannot go in and out any more, so it stands up instead.
+        if(y<w.hem+400&&trail>0){int part=m_clamp(400-(y-w.hem),0,400);y+=m_max(fold_at(w,b)+6000,0)*m_min(w.deep*10,420)/22384*part/400*m_min(trail,1500)/1500;}
+        Place at_=on_trunk(k,m_max(y,60),b,e);at_.p=p3(axis+e*m_sin(b)/16384,m_max(y,60),e*m_cos(b)/16384);if(y<11000){at_.bones=0;at_.weight=0;}l.push(at_);}}
+    lay_out(c,l);for(int j=0;j<cols;j+=1){c.hold(j);c.hold(cols+j);}
+    return new Piece{cloth:c,of:f,at_:l,name:"gown",order:0,from:w.waist,to:w.hem,give:w.soft,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
+}
+// The height of the top of a bodice at a bearing: low in the middle, up to each shoulder, and down again under the arm.
+int neck_at(Gown w,int b){
+    int s=to_side(b);int top=w.neck_back;int a=(b-3072)&4095;if(a>2048){a=4096-a;}bool before=a<1024;if(before){top=w.neck_front;}top+=(w.neck_side-top)*s/16384;
+    int from=a;if(!before){from=2048-a;}int up=0;int out_=wider_by(w);if(from<560+out_){up=(16384-m_cos(from*2048/(560+out_)))/2;}else if(from<680+out_){up=16384;}else if(from<960){up=(16384+m_cos((from-680-out_)*2048/(280-out_)))/2;}int much=w.rise;if(!before){much=much/2;}return top+much*up/16384;
+}
+// How much further round the shoulder pieces lie than beside the neck, 4096ths of a turn.
+int wider_by(Gown w){return (w.set_out-1230)*380/1000;}
+// How much of a frill there is at a bearing, 1024 for all of it: beyond the shoulder pieces it is sewn down flat, for there an arm lies against it.
+int frill_at(Gown w,int b){int a=(b-3072)&4095;if(a>2048){a=4096-a;}if(a>1024){a=2048-a;}return 1024-m_clamp((a-600-wider_by(w))*1024/80,0,924);}
+// A gathered edge of lace or gauze standing up out of the neckline, in small uneven pleats.
+Piece gown_frill(Tape k,Fabric f,Gown w,int off){
+    int cols=360;int rows=7;Cloth c=blank(f,cols,rows,true);List<Place> l=new List<Place>();
+    for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){int b=3072+j*4096/cols;int t=i*1024/(rows-1);int some=frill_at(w,b);int y=neck_at(w,b)-90+w.frill*10*(1024-t)/1024*some/1024;int wave=(m_cos(b*41+m_sin(b*5)/12)*6+m_cos(b*67+900)*4)/10;int out_=off*10+16+(wave+12000)*(8+(1024-t)*34/1024)/16384*some/1024;y+=wave*(1024-t)/1024*18/16384;
+        int e=k.girth(m_max(y,9200),b);if(y>12900){e=m_min(e,k.girth(12900,b)+40);}Place at_=on_trunk(k,y,b,e+out_);if((at_.bones>>8)>=3){at_.bones=257;at_.weight=0;}l.push(at_);}}
+    lay_out(c,l);for(int i=0;i<rows*cols;i+=1){c.hold(i);}
+    return new Piece{cloth:c,of:f,at_:l,name:"strap",order:0,from:0,to:0,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
+}
+// How far out a skirt's own shape is at a height near its waist, before its folds: a pointed bodice lies over that.
+int skirt_at(Tape k,Gown w,int y,int b){int t=m_clamp((w.waist-y)*1024/m_max(w.waist-w.hem,1),0,1024);int near_=k.girth(m_max(w.waist,9200),b)+20;int far=three_ways(b,w.front,w.side,w.back)*10;int bell_=t*t/1024*t/1024;int go_=t+(bell_-t)*w.bell/1000;if(w.dome>0){int early=m_sin(t)*1024/16384;early=(early+m_isqrt(early*1024))/2;go_+=(early-go_)*w.dome/1000;}return near_+(far-near_)*go_/1024;}
+// A boned bodice, cut to its own line at the top and to a point in front. It is held all over, as whalebone holds it.
+Piece gown_bodice(Tape k,Fabric f,Gown w,int off){
+    int cols=128;int rows=30;Cloth c=blank(f,cols,rows,true);List<Place> l=new List<Place>();int high=14500;int low=w.waist-w.point*10-60;int steps=72;List<int> far=new List<int>();
+    for(int i=0;i<steps;i+=1){int y=high-(high-low)*i/(steps-1);for(int j=0;j<cols;j+=1){int b=3072+j*4096/cols;int e=k.girth(m_max(y,9200),b);if(y>12900){e=m_min(e,k.girth(12900,b)+40);}far.push(e);}}
+    // Smooth over the bust; but its bones follow the stays beneath, so from the ribs down it goes all the way in to the waist.
+    List<int> own=new List<int>();for(int i=0;i<far.len();i+=1){own.push(far[i]);}spanned(far,cols,steps,true,high,low,true);for(int i=0;i<steps;i+=1){int part=m_clamp(12700-(high-(high-low)*i/(steps-1)),0,1000);part=part*part/1000*(3000-2*part)/1000;for(int j=0;j<cols;j+=1){int at_=i*cols+j;far[at_]=far[at_]+(own[at_]-far[at_])*part/1000;}}
+    for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){int b=3072+j*4096/cols;int top=neck_at(w,b);
+        int front_=m_max(m_cos(b-3072),0);int down=front_*front_/16384;down=down*down/16384;down=down*down/16384;int bottom=w.waist-60-w.point*10*down/16384;int y=top-(top-bottom)*i/(rows-1);
+        int v=(high-y)*(steps-1)*16/(high-low);int r=m_clamp(v/16,0,steps-2);int part=m_clamp(v-r*16,0,16);int e=(far[r*cols+j]*(16-part)+far[(r+1)*cols+j]*part)/16+off*10+8;if(y<w.waist-60){e=m_max(e,skirt_at(k,w,y,b)+off*10+50);}
+        Place at_=on_trunk(k,y,b,e);if((at_.bones>>8)>=3){at_.bones=257;at_.weight=0;}l.push(at_);}}
+    lay_out(c,l);for(int i=0;i<rows*cols;i+=1){c.hold(i);}
+    return new Piece{cloth:c,of:f,at_:l,name:"bodice",order:0,from:high,to:low,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
+}
+// What goes over a shoulder: a strip gathered into soft folds, from the front of the bodice to its back. The way over is found as strap() of lib/outfit finds it.
+Piece gown_shoulder(Outfit o,Fabric f,Gown w,int off,int side){
+    Body trunk=flesh(o.wearer_().person().build,TRUNK);int cols=22;int rows=46;Cloth c=blank(f,cols,rows,false);List<Place> l=new List<Place>();int wide=w.shoulder*10;int mid=w.set_out;int low=m_min(w.neck_front+w.rise,w.neck_back+w.rise/2)-380;
+    for(int i=0;i<rows;i+=1){int t=i*2048/(rows-1);int rise=m_sin(t);int narrow=1000-rise*330/16384;for(int j=0;j<cols;j+=1){int u=(j*2-cols+1)*1024/(cols-1);int z=mid+u*wide/2048*narrow/1000+(m_cos(t)*(m_cos(t)/16)/1024)*60/16384;if(side==1){z=-z;}
+        int e=skin_along(trunk,40,low+260,z,-m_cos(t),m_sin(t),0,2600);int fold=(m_cos(u*7+t/3)+16384)*42/32768+(m_cos(u*11+900-t/5)+16384)*20/32768;e+=off*10+14+fold+rise*(1024-u*u/1024)/1024*30/16384;
+        l.push(new Place{p:p3(40-e*m_cos(t)/16384,low+260+e*m_sin(t)/16384,z),bones:257,weight:0});}}
+    lay_out(c,l);for(int i=0;i<rows*cols;i+=1){c.hold(i);}
+    return new Piece{cloth:c,of:f,at_:l,name:"strap",order:0,from:0,to:0,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
+}
+// A puffed sleeve: gathered at the shoulder and into a plain band that ends it, and full between.
+Piece gown_puff(Tape k,Fabric f,Gown w,int off,int side){
+    int cols=84;int rows=30;Cloth c=blank(f,cols,rows,true);List<Place> l=new List<Place>();int part=ON_ARM_L+side*4;int from=-40;
+    for(int i=0;i<rows;i+=1){int t=i*2048/(rows-1);int u=from+(w.sleeve-from)*i/(rows-1);int limb=part;int v=u;if(u>1000){limb=part+1;v=u-1000;}int full=m_isqrt(m_max(m_sin(t),0)*16384);if(i>rows/2){full=full*(16384+m_sin(t))/32768;}
+        for(int j=0;j<cols;j+=1){int b=j*4096/cols;int a=(m_cos(b*13+m_sin(b)/20)*6+m_cos(b*21+500)*3)/9;int near_ends=1024-m_sin(t)*600/16384;int out_=off*10+w.puff*10*full/16384+a*(30+w.puff*8/10)/16384*near_ends/1024;int bearing=b;if(side==1){bearing=4096-b;}out_=m_max(out_,off*10);if(i>=rows-5){out_=off*10+14;}Place q=k.at(limb,m_max(v,0),bearing&4095,out_);if(u<0){q.p=p3(q.p.x,q.p.y+(-u)*3,q.p.z);}q.bones=q.bones&0xF0F;l.push(q);}}
+    lay_out(c,l);for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){c.hold(i*cols+j);}}
+    return new Piece{cloth:c,of:f,at_:l,name:"puff",order:0,from:from,to:w.sleeve,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
+}
+export void cut_gown(Outfit o,Tape k,Garment g,int off){
+    if(let w=g.gown){Fabric top=g.of;if(let f=w.top){top=f;}Fabric arms=top;if(let f=w.arms){arms=f;}sew(o,gown_skirt(k,g.of,w,off),off);if(w.bodiced){sew(o,gown_bodice(k,top,w,off+1),off+1);if(let lace=w.lace){if(w.frill>0){sew(o,gown_frill(k,lace,w,off+2),off+2);}}}
+        for(int s=0;s<2;s+=1){if(w.bodiced&&w.shoulder>0){sew(o,gown_shoulder(o,arms,w,off+1,s),off+1);}if(w.sleeve>0){sew(o,gown_puff(k,arms,w,off+2,s),off+2);}}}
+}
+// A stand to show a gown on, laced as those who wore them were: slim at the waist and round at the hip.
+export Outfit on_a_gown_stand(){Person p=person_from(5);p.build=build_(1680,102,100,94,112,84,92,p.build.bust,0,0,100,100,0,94,104,28);Outfit o=on_a_long_form(p);o.form_in(0xEFEDE8);return o;}
