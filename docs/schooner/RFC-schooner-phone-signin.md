@@ -281,6 +281,29 @@ any two of three recover, and no single one does.
 A person whose only everyday factor is the phone, on a computer without a reader, must keep the security
 key to hand. The installer makes the key compulsory already.
 
+## 9a. Administrator actions
+
+David asked on 27 December 2026 that opening a site off the browser's trusted list be "an admin action",
+not easily done. This section says how such an action is approved. **All of it is proposed, and none of it
+is built or covered by the proof in §4.5.**
+
+- **An administrator is a mark, not an account.** It is kept with a person's enrolment on one machine and
+  names the types of request they may approve. It gives no access to other people's data and no right that
+  implies the rest. The person still works as themselves.
+- **Every action is approved afresh,** with both factors, on the trusted path: the machine's own reader, a
+  fingerprint security key or the phone. Being signed in is not enough, and an approval is not remembered.
+- **Each kind of action is its own request type.** The first is *open an untrusted site*. An approval of one
+  type never serves as another, as in §4.4.
+- **The statement gains one field,** 48 bytes, present for every type: SHA-384 of what is being approved.
+  For a site it covers the exact host, or the fixed value for "any site". For a sign-in it covers nothing.
+- **The phone shows the host.** This is the one exception to the rule that no text from the machine is
+  shown. The host is signed by the machine, sent in its ASCII form with a fixed longest length, and shown
+  apart from the app's own words, so a site's name cannot pass as an instruction.
+- **Closing the sheet closes the request,** so an approval that arrives late is refused. An approval of a site
+  lasts as long as the untrusted window it opened, and no longer.
+- **Who is first.** The person enrolled by the installer has the mark. Giving it to somebody else is itself an
+  administrator action, and the last mark on a machine cannot be removed. *For David to decide.*
+
 ## 10. The app itself
 
 - **Two apps,** for iPhone and Android, because each phone's secure hardware is reached through its
