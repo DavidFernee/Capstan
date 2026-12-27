@@ -27,6 +27,7 @@ make_ floor_checks $MOVING $PULLS $FOOTWORK $SQUATS $PILATES "$N/programs/watchi
 make_ floor_look lib/shroud/png.cap $MOVING $EASEL $PULLS $FOOTWORK $SQUATS $PILATES "$N/floor/programs/floor_look.cap"
 make_ mat $ON_A_MAT "$N/floor/programs/mat.cap"
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
+make_ afoot_checks $MOVING $FOOTWORK $BRAWN $WALKED $AFOOT $POSSIBLE "$N/programs/watching.cap" "$N/programs/afoot_checks.cap"; for part in 0 1 2 3; do "$N/build/afoot_checks" $part || bad=1; done
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
 make_ kept_recording $MOVING $RECORDED "$N/programs/kept_recording.cap"
@@ -63,11 +64,12 @@ make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks"
 make_ vein_checks $DRESSED "$N/programs/vein_checks.cap"; "$N/build/vein_checks" || bad=1
 make_ wrist_checks $DRESSED "$N/programs/wrist_checks.cap"; "$N/build/wrist_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
+make_ hand_carried $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/hand_carried.cap"; "$N/build/hand_carried" || bad=1
 make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ bra_checks $BODIES "$N/programs/bra_checks.cap"; "$N/build/bra_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
-make_ cloth_checks $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval gait holding ready three sports"))) "$N/programs/cloth_checks.cap"
+make_ cloth_checks $(ruled $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval gait holding ready three sports")))) "$N/programs/cloth_checks.cap"
 "$N/build/cloth_checks" man > "$N/build/cloth_man.txt" & man=$!
 "$N/build/cloth_checks" woman > "$N/build/cloth_woman.txt" & woman=$!
 "$N/build/cloth_checks" rules || bad=1
