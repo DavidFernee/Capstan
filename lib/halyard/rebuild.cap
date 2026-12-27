@@ -1,6 +1,7 @@
 // Halyard: rebuilds a file from outside in one strict form (SF3 in docs/schooner/DESIGN-DECISIONS.md).
 //
-// The file is opened, and what it showed is written anew: a picture as PNG (png_write.cap). Not one byte
+// The file is opened, and what it showed is written anew: a photograph that came as JPEG as JPEG
+// (jpeg_write.cap), any other picture as PNG (png_write.cap), music as FLAC (flac_write.cap). Not one byte
 // is copied across. Names, places, dates, profiles, colours under pixels that cannot be seen, and anything
 // after the end are left behind. Before the new file is given out it is opened again and compared, so what
 // comes out opens to the same picture or does not come out.
@@ -8,6 +9,8 @@
 import "picture.cap";
 import "still.cap";
 import "png_read.cap";
+import "jpeg_read.cap";
+import "jpeg_write.cap";
 import "png_write.cap";
 import "sound.cap";
 import "flac_read.cap";
@@ -21,8 +24,37 @@ export struct HalyardRebuilt {
 
 HalyardRebuilt halyard_not_rebuilt(string why) { return new HalyardRebuilt{file: none, error: why}; }
 
-// A PNG, JPEG or GIF (its first frame) from outside, as a new PNG.
+// A JPEG from outside as a new JPEG, exact to the last pixel, or no file if its numbers do not fit the form.
+HalyardRebuilt halyard_rebuild_photo(Bytes b, HalyardAllowance allowance) {
+    JpegFacts f = jpeg_nothing();
+    ByteBuffer divisors = halyard_zeros(512);
+    ByteBuffer store = byte_buffer(0);
+    string why = jpeg_open(b, f, divisors, store, allowance);
+    if (why != "") { return halyard_not_rebuilt(why); }
+    Bytes tables = divisors.freeze();
+    if (let file = deadeye_jpeg_write(f, store, tables)) {
+        DeadeyePictureResult first = jpeg_picture(f, store, tables);
+        HalyardAllowance enough = halyard_photo_allowance();
+        DeadeyePictureResult again = deadeye_jpeg(file, enough);
+        if (let p = first.picture) {
+            if (let q = again.picture) {
+                if (q.width == p.width && q.height == p.height && p.rgba == q.rgba) { return new HalyardRebuilt{file: file, error: ""}; }
+                return halyard_not_rebuilt("not_the_same");
+            }
+            return halyard_not_rebuilt(again.error);
+        }
+        return halyard_not_rebuilt(first.error);
+    }
+    return halyard_not_rebuilt("does_not_fit");
+}
+
+// A PNG, JPEG or GIF (its first frame) from outside, as a new PNG, or as a new JPEG if it was one.
 export HalyardRebuilt halyard_rebuild_picture(Bytes b, HalyardAllowance allowance) {
+    if (deadeye_is_jpeg(b)) {
+        HalyardAllowance own = new HalyardAllowance{max_side: allowance.max_side, max_pixels: allowance.max_pixels, work: allowance.work};
+        HalyardRebuilt r = halyard_rebuild_photo(b, own);
+        if (r.error != "does_not_fit") { return r; }
+    }
     DeadeyePictureResult first = deadeye_still(b, allowance);
     if (let p = first.picture) {
         if (let file = deadeye_png_write(p)) {
@@ -177,5 +209,24 @@ test "Shanty's own file opens to the same sound, and rebuilds to the same file" 
                 }
             }
         }
+    }
+}
+
+test "Halyard's copy of a photograph is the same to the last pixel, and rebuilds to the same file" {
+    // Made up, 16 by 24, colour kept at half the detail, a note of where it was taken beside it.
+    Bytes photo = halyard_test_bytes("ffd8ffe000104a46494600010100000100010000ffe1005a4578696600004d4d002a000000080002010e00020000002c000000260112000300000001000600000000000041206d61646520757020706c6163652c20333720532031343420452c206b657074206279206e6f626f647900ffdb00430006040506050406060506070706080a100a0a09090a140e0f0c1017141818171416161a1d251f1a1b231c1616202c20232627292a29191f2d302d283025282928ffdb0043010707070a080a130a0a13281a161a2828282828282828282828282828282828282828282828282828282828282828282828282828282828282828282828282828ffc00011080018001003012200021101031101ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffc4001f0100030101010101010101010000000000000102030405060708090a0bffc400b51100020102040403040705040400010277000102031104052131061241510761711322328108144291a1b1c109233352f0156272d10a162434e125f11718191a262728292a35363738393a434445464748494a535455565758595a636465666768696a737475767778797a82838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9eaf2f3f4f5f6f7f8f9faffda000c03010002110311003f00f0ad1745dfb7e5aedf4bd1234c065cb7a019357f43d2b642182fcc781c77aecf49d24018039fe27f4ffebd62eb518d14da4e4d5f5feb7fc12d5e87abc359c3bad4b9a2e9404709c7404e33f95765a56938da0af4ef9efdc9fa51457cc56ab274e3af48fe4bfc933f3de19c4d4bad4fffd9");
+    HalyardRebuilt r = halyard_rebuild_picture(photo, halyard_photo_allowance());
+    if (let file = r.file) {
+        assert(deadeye_is_jpeg(file) && file.len() < photo.len());
+        assert(halyard_is_rebuilt(file, halyard_photo_allowance()) && !halyard_is_rebuilt(photo, halyard_photo_allowance()));
+        DeadeyePictureResult a = deadeye_jpeg(photo, halyard_photo_allowance());
+        DeadeyePictureResult b = deadeye_jpeg(file, halyard_photo_allowance());
+        if (let p = a.picture) {
+            if (let q = b.picture) { assert(p.width == 24 && p.height == 16 && q.width == 24 && p.rgba == q.rgba); } else { assert(false); }
+        } else {
+            assert(false);
+        }
+    } else {
+        assert(false);
     }
 }

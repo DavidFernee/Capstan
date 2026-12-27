@@ -3,5 +3,5 @@
 # Capstan to C by capstanc (make build/capstanc), C to WebAssembly by Zig's compiler (pip install ziglang).
 set -eu
 cd "$(dirname "$0")/../.."; H=lib/halyard; E=examples/halyard; mkdir -p build
-./build/capstanc build --strict -o build/halyard-viewer.c $H/picture.cap $H/inflate.cap $H/png_read.cap $H/jpeg_read.cap $H/gif_read.cap $H/still.cap $H/sound.cap $H/flac_read.cap $H/pack.cap $H/png_write.cap $H/flac_write.cap $H/rebuild.cap $E/viewer.cap
+./build/capstanc build --strict -o build/halyard-viewer.c $H/picture.cap $H/inflate.cap $H/png_read.cap $H/jpeg_read.cap $H/gif_read.cap $H/still.cap $H/sound.cap $H/flac_read.cap $H/pack.cap $H/png_write.cap $H/jpeg_write.cap $H/flac_write.cap $H/rebuild.cap $E/viewer.cap
 python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -DCAP_PROGRAM_ENTRY= -I $E/web -I build -o build/halyard-viewer.wasm $E/web/door.c -Wl,--strip-all
