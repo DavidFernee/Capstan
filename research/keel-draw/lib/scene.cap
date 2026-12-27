@@ -135,7 +135,7 @@ void dr_programs(KeelScene s) {
     int m = DR_BONES + 75;
     KeelShade things = dr_thing_pixels(n, f.lamps, f.two_shadows, false);
     if (let thing = o.program(dr_thing_corners(), things)) { if (let dark = o.program(dr_thing_corners(), dr_dark_pixels(n, false))) { if (let dark_leaves = o.program(dr_thing_corners(), dr_dark_pixels(n, true))) {
-    if (let body = o.program(dr_body_corners(25), dr_thing_pixels(m, f.lamps, f.two_shadows, true))) { if (let body_dark = o.program(dr_body_corners(25), dr_dark_pixels(m, false))) {
+    if (let body = o.program(dr_body_corners(DR_OWN_BONES), dr_thing_pixels(m, f.lamps, f.two_shadows, true))) { if (let body_dark = o.program(dr_body_corners(DR_OWN_BONES), dr_dark_pixels(m, false))) {
     if (let grass = o.program(dr_grass_corners(), dr_grass_pixels(f.lamps, f.two_shadows))) { if (let ground = o.program(dr_ground_corners(), dr_ground_pixels(f.lamps, f.unders, f.two_shadows, f.mirror))) {
     if (let water = o.program(dr_ground_corners(), dr_water_pixels(f.lamps, f.two_shadows))) { if (let dome = o.program(dr_dome_corners(), dr_dome_pixels())) { if (let puff = o.program(dr_puff_corners(), dr_puff_pixels(f.lamps))) {
     if (let mark = o.program(dr_mark_corners(), dr_mark_pixels())) { if (let rain = o.program(dr_rain_corners(), dr_rain_pixels())) {
@@ -914,6 +914,9 @@ void dr_shadow(KeelScene s, DrEye e, DrCast c, KeelPicture onto, List<DrRun> run
 }
 
 // ---- people ----
+// One of a game's own people: 31 bones of twelve numbers, the last six for hands, wrists and fingers, after which model it is and its tint.
+const int DR_OWN_BONES = 31;
+const int DR_OWN_LONG = 374;
 List<DrPerson> dr_people(KeelScene s, DrEye e, List<int> was, List<int> now, DrParts a, DrParts b, int k) {
     List<DrPerson> l = new List<DrPerson>();
     int n = dr_count(now, b.people);
@@ -922,17 +925,17 @@ List<DrPerson> dr_people(KeelScene s, DrEye e, List<int> was, List<int> now, DrP
     int old = a.people + 1;
     for (int i = 0; i < n; i += 1) {
         if (i > 0) { to += dr_person_long(now, to); if (same) { old += dr_person_long(was, old); } }
-        if (to + 302 > now.len()) { break; }
-        if (dr_person_long(now, to) != 302) { continue; }
+        if (to + DR_OWN_LONG > now.len()) { break; }
+        if (dr_person_long(now, to) != DR_OWN_LONG) { continue; }
         List<int> before = now;
         int from = to;
-        if (same) { if (old + 302 <= was.len() && was[old] == now[to] && !dr_leapt(was, now, old + 2, to + 2)) { before = was; from = old; } }
+        if (same) { if (old + DR_OWN_LONG <= was.len() && was[old] == now[to] && !dr_leapt(was, now, old + 2, to + 2)) { before = was; from = old; } }
         // A person's lighter body has the number after their own. Until the finer one has come it does for near as well.
         DrModel? fine = dr_known(s, now[to]);
         DrModel? plain = dr_known(s, now[to] + 1);
         if (let one = dr_either(fine, plain)) { if (let two = dr_either(plain, fine)) {
             List<int> rows = new List<int>();
-            for (int bone = 0; bone < 25; bone += 1) {
+            for (int bone = 0; bone < DR_OWN_BONES; bone += 1) {
                 int q = 2 + bone * 12;
                 for (int r = 0; r < 3; r += 1) {
                     for (int c = 0; c < 3; c += 1) { rows.push(dr_toward(before[from + q + 3 + c * 3 + r], now[to + q + 3 + c * 3 + r], k) << 8); }
@@ -1142,8 +1145,8 @@ void dr_hulls(KeelScene s, DrEye e, List<int> was, List<int> now, DrParts a, DrP
 // ---- the shared people ----
 // Somebody at this moment: three rows a bone, from the eye, and their middle.
 struct DrFigured { DrFigure who; List<int> rows; int tint; bool away; bool shadeless; bool close; int x; int y; int z; }
-// How many numbers a person takes in a list: 794 for one of the shared people, whose colour has 128 in its top byte, and else 302.
-int dr_person_long(List<int> l, int at) { if (at + 1 < l.len() && ((l[at + 1] >> 31) & 1) == 1) { return 2 + DR_PERSON_BONES * 12; } return 302; }
+// How many numbers a person takes in a list: 794 for one of the shared people, whose colour has 128 in its top byte, and else 374.
+int dr_person_long(List<int> l, int at) { if (at + 1 < l.len() && ((l[at + 1] >> 31) & 1) == 1) { return 2 + DR_PERSON_BONES * 12; } return DR_OWN_LONG; }
 DrFigure? dr_figure(KeelScene s, int key) { for (int i = 0; i < s.figures.len(); i += 1) { if (s.figures[i].key == key) { return s.figures[i]; } } return none; }
 bool dr_person_came(KeelScene s, List<int> about, List<int> words) {
     if (about.len() == 0 || s.figures.len() >= 64) { return false; }
