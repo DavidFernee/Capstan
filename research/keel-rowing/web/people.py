@@ -134,6 +134,9 @@ def person(path):
         key = np.round(np.column_stack([p0 / loose, P[len(P) // 2][1] / 32. / loose, mat * 100.])).astype(np.int64); key[~those] = -1; _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); to = np.where(those, first[back.ravel()], np.arange(len(v))); f = to[f]
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; f = np.unique(f, axis=0); used = np.unique(f); cloth = used[(mat[used] == 4) | (mat[used] == 11)]; skin = used[mat[used] == 1]
     ours = mat[f[:, 0]] == 1; sewn, seam = met(f[ours], p0); f = np.concatenate([f[~ours], sewn]); wear = f[(mat[f[:, 0]] == 4) | (mat[f[:, 0]] == 11)]; whole = evened(wear, eased(sewn, seam, [o for _, o in P])); used = np.unique(f); whole = evened(wear, over(used[mat[used] == 1], np.unique(wear), f, whole), 10)
+    # only below the ribs: a reaching arm really does stretch the cloth of the armpit, which must not be evened away
+    worn = np.unique(wear); low, high = np.percentile(p0[worn[mat[worn] == 4], 1], [1, 99]) if (mat[worn] == 4).any() else (0., 1.); up = np.where(mat[worn] == 4, np.clip((.62 - (p0[worn, 1] - low) / (high - low)) / .12, 0, 1), 1.)[:, None]
+    for (_, o), q in zip(P, whole): q[worn] = np.round(o[worn] + (q[worn] - o[worn]) * up)
     P = [(k, o) for (k, _), o in zip(P, whole)]; v = v.copy(); v[:, :3] = whole[0]; p0 = v[:, :3] / 32.
     gone = np.zeros(len(v), bool); gone[beneath(v, f, P, skin, cloth)] = True; print('  hidden', gone.sum(), 'of', len(used)); f = f[~gone[f].all(1)]; places = np.column_stack([p0, P[len(P) // 2][1] / 32., v[:, 6] / 40.]); near = np.linalg.norm(p0[f].mean(1) - mid, axis=1); care = v[:, 6] / 4096.
     for m in np.unique(mat[f[:, 0]]):
