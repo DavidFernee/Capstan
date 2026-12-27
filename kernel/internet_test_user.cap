@@ -37,6 +37,17 @@ void fetch(string what, int way, string site, string path, int kind, Bytes body,
     } else { println(what + ": the answer could not be taken"); }
 }
 
+// A page, and what the site said of it.
+void look_at(string what, string path) {
+    fetch(what, WAY_GET, "weather.example", path, BODY_NONE, bytes(""), MOST);
+    say_about(what + " is", ABOUT_KIND);
+    say_about(what + " at", ABOUT_PLACE);
+}
+
+void say_about(string what, int which) {
+    if (let b = internet_about(which)) { println(what + " [" + escape_log(text_or_none(b)) + "]"); } else { println(what + " no good"); }
+}
+
 Tainted text_or_none(Bytes b) {
     if (let t = text_of_bytes(b)) { return t; }
     return taint("?");
@@ -47,7 +58,10 @@ int main() {
     ByteBuffer letter = byte_buffer(0);
     for (int i = 0; i < 5000; i += 1) { letter.push(i & 255); }
     fetch("page", WAY_GET, "weather.example", "/today?place=here", BODY_NONE, nothing, MOST);
-    fetch("again", WAY_GET, "weather.example", "/today?place=here", BODY_NONE, nothing, MOST);
+    look_at("again", "/today?place=here");
+    look_at("moved", "/moved");
+    look_at("moved far", "/moved/far");
+    look_at("not moved", "/not/moved");
     fetch("letter", WAY_POST, "weather.example", "/echo", BODY_BYTES, letter.freeze(), MOST);
     fetch("head", WAY_HEAD, "weather.example", "/today", BODY_NONE, nothing, MOST);
     fetch("long", WAY_GET, "weather.example", "/long", BODY_NONE, nothing, MOST);

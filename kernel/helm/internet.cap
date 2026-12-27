@@ -1,7 +1,8 @@
 // Schooner: how a program asks the network program for something from a site (docs/schooner/RFC-schooner-network-plan.md).
 //
 // A program asks for one thing at a time: a way, one of its sites, a path, and perhaps a body. It gets the whole answer or a reason,
-// and never a packet, a connection, an address, a certificate or a header. Whose request it is follows from the badge, which the
+// and never a packet, a connection, an address or a certificate, and of
+// the headers only the two in INTERNET_ABOUT. Whose request it is follows from the badge, which the
 // kernel sets. Every message is answered at once, so a slow site holds up nobody: a program asks again until its answer is there.
 import "ask.cap";
 import "plan.cap";
@@ -11,6 +12,8 @@ export const int INTERNET_BODY = 2;         // where this part of the body begin
 export const int INTERNET_LOOK = 3;         // answer: INTERNET_DONE, the status and the bytes of the body; or INTERNET_NOTHING, bytes of the reason, the reason
 export const int INTERNET_TAKE = 4;         // from where. Answer: INTERNET_DONE, how many bytes; the bytes
 export const int INTERNET_FORGET = 5;       // the request and its answer
+
+export const int INTERNET_ABOUT = 6;        // ABOUT_KIND or ABOUT_PLACE. Answer: INTERNET_DONE, how many bytes; the bytes; or INTERNET_NOTHING if it is there and no good
 
 export const int INTERNET_DONE = 0;
 export const int INTERNET_WAIT = 1;         // not there yet
@@ -26,6 +29,10 @@ export const int WAY_POST = 3;
 export const int BODY_NONE = 0;             // what the site is told that the body is
 export const int BODY_JSON = 1;
 export const int BODY_BYTES = 2;
+
+export const int ABOUT_KIND = 1;            // what the site says that the body is, such as text/html; charset=utf-8
+export const int ABOUT_PLACE = 2;           // where it says to ask instead, with a status of 301, 302, 303, 307 or 308 only
+export const int ABOUT_LONGEST_KIND = 128;
 
 export const int INTERNET_LONGEST_BODY = 65536;
 export const int INTERNET_LONGEST_ANSWER = 1048576;
@@ -134,6 +141,17 @@ export Bytes? internet_take(int whole) {
         out.append(get_bytes(INTERNET_PART_WORDS, count));
     }
     return out.freeze();
+}
+
+// What the site said of its answer: ABOUT_KIND or ABOUT_PLACE. Empty if it said nothing; none if what it said is too long or has characters that
+// cannot be seen. It is only the site's word. Nobody follows a place: whether it may be asked is for the program to judge, and for the plan.
+export Bytes? internet_about(int what) {
+    schooner_set_word(0, INTERNET_ABOUT);
+    schooner_set_word(1, what);
+    if (ask_internet(2) != INTERNET_DONE) { return none; }
+    int count = schooner_word(1);
+    if (count < 0 || count > INTERNET_PART) { return none; }
+    return get_bytes(INTERNET_PART_WORDS, count);
 }
 
 export void internet_forget() {

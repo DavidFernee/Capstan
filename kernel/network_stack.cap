@@ -38,6 +38,8 @@ struct Asker {
     int port;
     int status;
     Bytes answer;
+    Bytes? body_kind;                       // what the site said that the answer is, and where it said to ask instead; none if that is no good
+    Bytes? place;
     string why;
     Bytes known;                            // the name whose addresses are kept, and until when, in milliseconds
     List<NetAddressFound> addresses;
@@ -168,6 +170,14 @@ void let_go(Stack s, Asker a) {
     a.port = 0;
 }
 
+// What a header says, whole or not at all: empty if it is not there, none if it is too long or has other than visible characters and spaces.
+Bytes? said_well(NetHeaderFound h, int longest) {
+    if (!h.found) { return bytes(""); }
+    if (h.value.len() > longest) { return none; }
+    for (ByteInt i = 0; i < h.value.len(); i += 1) { if (h.value.at(i) < 32 || h.value.at(i) > 126) { return none; } }
+    return h.value;
+}
+
 // What a running connection has come to.
 void step(Stack s, Asker a) {
     if (let e = a.running) {
@@ -186,6 +196,9 @@ void step(Stack s, Asker a) {
         if (!net_exchange_is_whole(e)) { return; }
         ByteInt status = net_exchange_status(e);
         Bytes body = net_exchange_take(e);
+        Bytes? body_kind = said_well(net_exchange_header(e, bytes("content-type")), ABOUT_LONGEST_KIND);
+        Bytes? place = bytes("");
+        if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) { place = said_well(net_exchange_header(e, bytes("location")), INTERNET_PART); }
         let_go(s, a);
         if (a.stage == 2) {
             if (status != 200) { refuse(a, "the directory could not say"); return; }
@@ -202,6 +215,8 @@ void step(Stack s, Asker a) {
         a.status = 0;
         if (let n = validate_int(int_to_str(word_of(status)))) { a.status = n; }
         a.answer = body;
+        a.body_kind = body_kind;
+        a.place = place;
     }
 }
 
@@ -256,6 +271,8 @@ void forget(Asker a) {
     a.port = 0;
     a.stage = 0;
     a.answer = bytes("");
+    a.body_kind = none;
+    a.place = none;
     a.body = byte_buffer(0);
     a.why = "";
 }
@@ -343,6 +360,17 @@ void answer(Stack s) {
                 words = INTERNET_PART_WORDS + put_bytes(INTERNET_PART_WORDS, a.answer, from, to);
             }
         }
+        if (what == INTERNET_ABOUT && count == 2 && a.stage == 4 && (schooner_word(1) == ABOUT_KIND || schooner_word(1) == ABOUT_PLACE)) {
+            Bytes? about = a.body_kind;
+            if (schooner_word(1) == ABOUT_PLACE) { about = a.place; }
+            said = INTERNET_NOTHING;
+            if (let b = about) {
+                said = INTERNET_DONE;
+                schooner_set_word(1, word_of(b.len()));
+                schooner_set_word(2, 0);
+                words = INTERNET_PART_WORDS + put_bytes(INTERNET_PART_WORDS, b, 0, b.len());
+            }
+        }
         // The whole body is there: the request goes out.
         if (a.stage == 1 && a.body.len() == a.body_long) { a.stage = 2; }
     }
@@ -407,7 +435,7 @@ Stack? open_stack() {
             for (int i = 0; i < s.askers.len(); i += 1) { if (s.askers[i].badge == site.badge) { known = true; } }
             if (!known) {
                 s.askers.push(new Asker{badge: site.badge, stage: 0, way: 0, kind: 0, site: bytes(""), path: bytes(""), body: byte_buffer(0), body_long: 0, most: 0, began: 0, running: none, port: 0,
-                    status: 0, answer: bytes(""), why: "", known: bytes(""), addresses: new List<NetAddressFound>(), known_until: 0});
+                    status: 0, answer: bytes(""), body_kind: none, place: none, why: "", known: bytes(""), addresses: new List<NetAddressFound>(), known_until: 0});
             }
         }
     }

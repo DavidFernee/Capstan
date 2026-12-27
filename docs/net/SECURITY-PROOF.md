@@ -86,7 +86,7 @@ Seachest is written in a wider part of the language than the reading knows.
 
 ## Where it stands
 
-"Proved" is for the source: 141 functions, 1,226 different statements.
+"Proved" is for the source: 142 functions, 1,226 different statements.
 
 | Part | NP-1 | NP-2 | NP-3 | NP-4 | NP-5 |
 |---|---|---|---|---|---|

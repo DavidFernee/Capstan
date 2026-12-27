@@ -4,6 +4,7 @@
 This builds kernel/internet_image.cap and boots it on the ARM board with a network card, whose other end is this test: a router,
 a directory of names and some sites, each with TCP written here and TLS from Python's ssl. Nothing leaves this machine.
   - Pages, a letter and a long answer come as the sites sent them, though every 13th frame is lost and wrong ones come between.
+  - Of what a site says about its answer, the kind and a new place are handed on, whole or not at all, and no place is ever gone to.
   - A site with another's certificate, with one from an authority nobody knows, one that is cut short, one that is closed, one that
     does not exist and one whose address leads back inside: each gives a reason and no answer.
   - A site that the plan does not give a program is refused, however it is spelled, and nothing goes out for it.
@@ -238,6 +239,14 @@ class World(threading.Thread):
             return page(LONG), True
         if path == "/cut":
             return b"HTTP/1.1 200 OK\r\n\r\nhalf of it", False
+        if path == "/moved":
+            return b"HTTP/1.1 302 Found\r\nlocation: http://news.example/own\r\nset-cookie: a=b\r\ncontent-type: text/plain\xff\r\ncontent-length: 0\r\n\r\n", True
+        if path == "/moved/far":
+            return b"HTTP/1.1 308 Moved\r\nlocation: https://weather.example/" + b"a" * 913 + b"\r\ncontent-type: " + b"b" * 128 + b"\r\ncontent-length: 0\r\n\r\n", True
+        if path == "/not/moved":
+            return page(b"", "location: https://weather.example/\r\n"), True
+        if path.startswith("/today"):
+            return page((fields["host"] + path).encode(), "content-type: text/html; charset=utf-8\r\n"), True
         return page((fields["host"] + path).encode()), True
 
     def look_up(self, question):
@@ -359,6 +368,9 @@ def main():
         took = time.time() - began
     page = b"weather.example/today?place=here"
     for line in ["stack says network: ready", "user says page: " + total(page), "user says again: " + total(page),
+                 "user says again is [text/html; charset=utf-8]", "user says again at []",
+                 "user says moved: 302, 0 bytes, sum 0", "user says moved is no good", "user says moved at [http://news.example/own]",
+                 "user says moved far: 308, 0 bytes, sum 0", "user says moved far is [%s]" % ("b" * 128), "user says moved far at no good", "user says not moved is []", "user says not moved at []",
                  "user says letter: " + total(bytes(i & 255 for i in range(5000))), "user says head: 200, 0 bytes, sum 0", "user says long: " + total(LONG),
                  "user says too long: nothing, longer than allowed", "user says another's certificate: nothing, a certificate for another name",
                  "user says cut short: nothing, cut short", "user says no such name: nothing, no such name",
@@ -371,6 +383,8 @@ def main():
     for what in ("an unknown authority", "a closed door"):
         if not re.search("^user says %s: nothing, " % what, said, re.M):
             problems.append("not refused: " + what)
+    if [r for r in world.requests if r[1] == "news.example"] != [("GET", "news.example", "/own")]:
+        problems.append("a move was followed")
     if world.wrong:
         problems.append("sent, and should not have been: " + ", ".join(world.wrong[:5]))
     if set(world.names) != {"weather.example", "news.example", "impostor.example", "stranger.example", "gone.example", "inside.example", "shut.example"}:

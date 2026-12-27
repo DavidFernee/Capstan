@@ -78,6 +78,9 @@ address, a header or an insecure connection, so none can be asked for.
 - **The name's address** is asked of the directory, over HTTPS like anything else. Only a public IPv6 address is used, so a
   directory that lies cannot lead a program to a machine inside. A program's last name is kept for five minutes, for that program alone, so
   another cannot see by a quick answer that it was asked for.
+- **What the site says of its answer** is handed on in two things only: the kind of page (128 bytes at most) and, if it says to ask
+  elsewhere, where (936 bytes at most). Either comes whole or not at all. The network program never goes there by itself: a program that
+  wants to must ask, and may only ask its own sites, over HTTPS. Cookies and all other headers are dropped.
 - **What a program can use up is limited:** one request at a time, 1 MiB of answer, 60 seconds; four programs wait at one time, and a
   fifth is told to ask again. That much a program can learn of the others.
 
