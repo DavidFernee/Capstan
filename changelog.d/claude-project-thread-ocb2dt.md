@@ -78,3 +78,4 @@
   cannot reach memory by itself; every other device on the bus is off. There are no network protocols yet.
 - HOL: `lib/hol/plan_start.cap` proves that only Schooner's network program can ask the network card's program, which itself can only
   answer. The proof is about the plan's source.
+- `capstanc native` refuses actors with `--program` and `--arm64`, as it already did with `--kernel`.

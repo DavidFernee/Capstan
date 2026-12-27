@@ -1,0 +1,87 @@
+// spec: concurrency.actors
+// run: 0
+// std/actors: one worker with room for one message. Its answer often comes before its credit is back, so
+// Main also goes on when it is told of the credit. If it went on only when answers came, it would sometimes
+// stop half way.
+import std "actors";
+
+actor struct Worker limits { mailbox: 1 } {
+    new () {}
+    behaviour next(int n, Reply<int> r) { r.answer(n + 1); }
+}
+
+actor struct Main limits { replies: 4 } {
+    Pool<Worker> pool;
+    Gather<int> answers;
+    int sent;
+
+    new (Budget budget) {
+        Pool<Worker> p = pool_new<Worker>();
+        if (let b = budget.take_for(Worker)) {
+            match (spawn Worker() with b) {
+                case Spawned(link) { p = pool_add(p, link); }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        budget.give_back();
+        self.pool = p;
+        self.answers = gather_new<int>();
+        self.sent = 0;
+        set_exit_status(99);
+        self.send();
+    }
+
+    void send() {
+        while (self.sent < 20) {
+            match (pool_next(self.pool)) {
+                case Ready(p, credit) {
+                    self.pool = p;
+                    match (credit.next(self.sent, reply_to(answered))) {
+                        case Sent {
+                            self.answers.asked();
+                            self.sent += 1;
+                        }
+                        case Refused(back, kept, _why) {
+                            kept.release();
+                            back.give_back();
+                            return;
+                        }
+                    }
+                }
+                case Busy(p) {
+                    self.pool = p;
+                    self.ask();
+                    return;
+                }
+            }
+        }
+    }
+
+    void ask() {
+        match (pool_take(self.pool)) {
+            case Took(q, link) {
+                match (link.notify()) {
+                    case Asked {}
+                    case HopsSpent { set_exit_status(98); }
+                }
+                self.pool = pool_add<Worker>(q, link);
+            }
+            case Empty(q) { self.pool = q; }
+        }
+    }
+
+    behaviour credit_returned() { self.send(); }
+
+    behaviour answered(Answer<int> a) {
+        self.answers.answered(a);
+        // It may have a credit and no free slot for another reply until now.
+        self.send();
+        if (self.sent == 20 && !self.answers.waits()) {
+            int sum = 0;
+            for (int i = 0; i < self.answers.values().len(); i += 1) { sum += self.answers.values()[i]; }
+            if (sum == 210 && self.answers.refused() == 0) { set_exit_status(0); }
+            pool_release(self.pool);
+            self.pool = pool_new<Worker>();
+        }
+    }
+}

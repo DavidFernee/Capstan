@@ -1,0 +1,11 @@
+// expect: CWE-20
+actor struct Join {
+    string text;
+    new (int b) { self.text = char_str(b); }
+}
+void feed(Budget b, Tainted t) {
+    match (spawn Join(t.at(0)) with b) {
+        case Spawned(l) { l.release(); }
+        case Refused(back, _kept, _why) { back.give_back(); }
+    }
+}
