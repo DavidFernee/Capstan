@@ -18,8 +18,29 @@ TOKEN = re.compile(r'//[^\n]*|"(?:\\.|[^"\\\n])*"|\w+|[^\s\w]')
 NAME = re.compile(r"[A-Za-z_]\w*")
 
 
+def handed(toks, k):
+    """How many things stand between the bracket at toks[k] and the one that closes it. None if that cannot be told without knowing the kinds, as in `f(a<b,c>(d))`."""
+    depth, n, some, angle = 0, 1, False, False
+    for t in toks[k:]:
+        if t in ("(", "[", "{"):
+            depth += 1
+            some = some or depth > 1
+        elif t in (")", "]", "}"):
+            depth -= 1
+            if depth == 0:
+                return None if angle and n > 1 else n if some else 0
+        else:
+            some = True
+            n += t == "," and depth == 1
+            angle = angle or (t in "<>" and depth == 1)
+    return None
+
+
 def said_in(toks):
-    """What these words could mean: `name` for a class or constant, `name(` for a function, and `.name` for a method.
+    """What these words could mean: `name` for a class or constant, `name(` for a function, and `.name 2` for a method that is handed two things.
+
+    How many things it is handed tells apart two methods of one name in different classes; `.name` alone stands for any number of them,
+    and `.name #` for one that takes a number that cannot be told.
 
     After a dot a word is a field or a method and never a function, and only one that is then called can be a method. So `a.thin` does not
     keep a function called `thin`, and neither does a variable of that name: a function is only ever called. What stands inside a string's {} counts as both."""
@@ -31,7 +52,8 @@ def said_in(toks):
         elif NAME.fullmatch(t):
             if k and toks[k - 1] == ".":
                 if k + 1 < len(toks) and toks[k + 1] in ("(", "<"):
-                    found.add("." + t)
+                    n = handed(toks, k + 1) if toks[k + 1] == "(" else None
+                    found |= {"." + t} if n is None else {f".{t} {n}", f".{t} #"}
             else:
                 found.add(t)
                 if k + 1 < len(toks) and toks[k + 1] in ("(", "<"):
@@ -88,7 +110,7 @@ def pieces(text):
 
 
 def methods(text, first, last):
-    """Each method with a body of the struct in text[first:last], as (name, first character, last character, words)."""
+    """Each method with a body of the struct in text[first:last], as (its name and how many things it is handed, first character, last character, words)."""
     toks = [m for m in TOKEN.finditer(text, first, last) if not m.group().startswith("//")]
     i = next((k for k, m in enumerate(toks) if m.group() == "{"), len(toks)) + 1
     while i < len(toks) - 1:
@@ -104,7 +126,8 @@ def methods(text, first, last):
                         k -= 1
                         inside += {">": 1, "<": -1}.get(toks[k].group(), 0)
                     k -= 1
-                name = toks[k].group()
+                n = handed([m.group() for m in toks[i - 1:]], 0)
+                name = f".{toks[k].group()} {'#' if n is None else n}"
             if t in "{([":
                 body = body or (t == "{" and depth == 0)
                 depth += 1
@@ -140,6 +163,10 @@ def main():
                 words |= said_in(words_of(texts[f][at:b]))
             uses.setdefault(name, set()).update(words)
     kept, said, waiting = set(), set(), {}
+
+    def is_said(method):
+        return method in said or method.split()[0] in said
+
     while todo:
         name = todo.pop()
         if name in said:
@@ -150,10 +177,11 @@ def main():
             kept.add(name)
             todo += uses[name]
             for method, inside in theirs.get(name, []):
-                if "." + method in said:
+                if is_said(method):
                     todo += inside
                 else:
-                    waiting.setdefault("." + method, []).append(inside)
+                    for call in (method, method.split()[0]):
+                        waiting.setdefault(call, []).append(inside)
     made = []
     for f in files:
         if f.startswith("lib/"):
@@ -162,7 +190,7 @@ def main():
         live = [(a, b) for name, a, b, _ in cut[f] if name is None or name in kept]
         if not live:
             continue
-        idle = sorted((c, d) for _, method, c, d in spare[f] if "." + method not in said)
+        idle = sorted((c, d) for _, method, c, d in spare[f] if not is_said(method))
         to = os.path.join(out, f)
         os.makedirs(os.path.dirname(to), exist_ok=True)
         with open(to, "w", encoding="utf-8") as h:
