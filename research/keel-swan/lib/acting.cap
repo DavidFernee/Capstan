@@ -52,7 +52,7 @@ export int ease_(int t){return (t*t*(3072-2*t))>>20;}
 // ---- learning ----
 Pulls doing_(Pulls from,int which){Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){p.left[i]=from.left[i];p.right[i]=from.right[i];}
     if(which==DOES_SHUT){p.set(AU_DROOP,230);p.set(AU_LIDS,40);}
-    if(which==DOES_GRIEVE){p.left[AU_INNER]=84;p.right[AU_INNER]=78;p.set(AU_KNIT,44);p.set(AU_FROWN,34);p.set(AU_LIDS,16);}
+    if(which==DOES_GRIEVE){p.left[AU_INNER]=84;p.right[AU_INNER]=78;p.set(AU_KNIT,22);p.set(AU_FROWN,10);p.set(AU_LIDS,16);}
     if(which==DOES_GASP){p.set(AU_JAW,26);p.set(AU_PART,26);}
     if(which==DOES_CLOSE){p.set(AU_JAW,0);p.set(AU_PART,0);}
     if(which==DOES_LIFT){p.set(AU_INNER,58);p.set(AU_OUTER,46);p.set(AU_WIDE,52);}
@@ -63,10 +63,11 @@ int jaw_at_(int f,int y,int z,int line){int side=m_clamp((-y-250)*100/600,0,100)
 export int lid_open_(int t){int tt=m_min(t*t/100,100);return (100-tt)*(100+tt*45/100)/100;}
 export int lid_line_(Lids e,int t){return e.m+(e.out_-e.in_)*t/200+((e.in_+e.out_)/2-e.m)*(t*t/100)/100;}
 struct Lesson_ { Face_ was;Face_ now;Lids a0;Lids a1;Lids b0;Lids b1;Mouth m0;Mouth m1;
-    // Where flesh at a place of the usual head goes, tenths of a millimetre.
-    Spot goes(Spot s){int side=1;if(s.z<0){side=-1;}int f=-s.x;int z=fx_abs(s.z);int line=(self.m0.upper.y+self.m0.lower.y)/2;int jaw=jaw_at_(f,s.y,z,line);Spot u=carried(self.was.p,s,jaw);Spot v=carried(self.now.p,s,jaw);int x=s.x+v.x-u.x;int y=s.y+v.y-u.y;int w=s.z+v.z-u.z;
+    // Where flesh at a place of the usual head goes, tenths of a millimetre. lip: 1 where it faces down and -1 where it faces up. Closed lips meet in a slit that is not quite level, and what is
+    // the roof of it goes with the upper lip and its floor with the lower, whichever side of the middle height it is; told by height alone, a corner of one lip hung on the other as the mouth opened.
+    Spot goes(Spot s,int lip){int side=1;if(s.z<0){side=-1;}int f=-s.x;int z=fx_abs(s.z);int line=(self.m0.upper.y+self.m0.lower.y)/2;int high=s.y;if(f>560&&z<330&&m_abs(high-line)<80){if(lip>0){high=m_max(high,line+1);}if(lip<0){high=m_min(high,line-1);}}int jaw=jaw_at_(f,high,z,line);Spot u=carried(self.was.p,s,jaw);Spot v=carried(self.now.p,s,jaw);int x=s.x+v.x-u.x;int y=s.y+v.y-u.y;int w=s.z+v.z-u.z;
         // the lips, over and above what jaw and cheeks do to them
-        if(f>700&&z<330){int k=m_clamp(1024-z*z*1024/(300*300),0,1024);Spot from=self.m0.upper;Spot to=self.m1.upper;int share=0;int down=1024;if(s.y<line){from=self.m0.lower;to=self.m1.lower;share=84;down=m_clamp(1024-(line-s.y)*1024/260,0,1024);}else{down=m_clamp(1024-(s.y-line)*1024/190,0,1024);}
+        if(f>700&&z<330){int k=m_clamp(1024-z*z*1024/(300*300),0,1024);Spot from=self.m0.upper;Spot to=self.m1.upper;int share=0;int down=1024;if(high<line){from=self.m0.lower;to=self.m1.lower;share=84;down=m_clamp(1024-(line-high)*1024/260,0,1024);}else{down=m_clamp(1024-(high-line)*1024/190,0,1024);}
             Spot a=carried(self.was.p,from,share);Spot b=carried(self.now.p,from,share);k=(k*ease_(down))>>10;x+=(to.x-from.x-(b.x-a.x))*k/1024;y+=(to.y-from.y-(b.y-a.y))*k/1024;}
         // the lids
         Lids e0=self.a0;Lids e1=self.a1;if(side<0){e0=self.b0;e1=self.b1;}int t=(z*side-e0.mid)*side*100/e0.half;if(f>560&&m_abs(t)<125){int o=lid_open_(t);int mid0=lid_line_(e0,t);int top0=mid0+e0.up*o/100;int low0=mid0-e0.down*o/100;int top1=mid0+e1.up*o/100;int low1=mid0-e1.down*o/100;
@@ -102,7 +103,7 @@ export Acting learnt(MovingPerson w,Rig r,Sculptor s,Countenance l){
                     int o=e.about[k]-1;int side=1-2*o;Lids e0=t.a0;Lids e1=t.a1;if(side<0){e0=t.b0;e1=t.b1;}int z=m_clamp((at_.z-e0.mid)*side*100/e0.half,-92,92);int open=lid_open_(z);int mid=lid_line_(e0,z);int from=mid+e0.up*open/100;int to=mid+e1.up*open/100;int low1=mid-e1.down*open/100;if(at_.y<mid){from=mid-e0.down*open/100;to=low1;}else if(to<low1){to=low1;}
                     int an=angle_up_(to)-angle_up_(from);int beyond=far_apart(p,made[o])*10/u-134;if(beyond>0&&at_.y>=mid){an+=an*beyond/90;}int s2=turn_sine_(an);int c2=turn_cosine_(an);P3 m=h.back(made[o]);P3 n=nodded_(p3(g.x-m.x,g.y-m.y,g.z-m.z),0,WHOLE,s2,c2);P3 k1=brought_(s,h.put(m.x+n.x,m.y+n.y,m.z+n.z));P3 w0=from_there_(h,p3(f.nor[v],f.nor[v+1],f.nor[v+2]));P3 w1=nodded_(w0,0,WHOLE,s2,c2);w1=from_here_(h,w1.x,w1.y,w1.z);
                     e.by.push(k1.x-from_.x);e.by.push(k1.y-from_.y);e.by.push(k1.z-from_.z);e.by.push(w1.x-f.nor[v]);e.by.push(w1.y-f.nor[v+1]);e.by.push(w1.z-f.nor[v+2]);continue;}
-                Spot to=t.goes(at_);int fade=m_clamp((-at_.x-150)*8,0,1024);P3 step=from_here_(h,(to.z-at_.z)*u/10*fade/1024,(to.y-at_.y)*u/10*fade/1024,-(to.x-at_.x)*u/10*fade/1024);P3 n=p3(p.x+step.x,p.y+step.y,p.z+step.z);P3 guess=n;int stood=0;P3 way0=p3(0,0,0);if(!hairs){stood=q0.slope(p);way0=p3(q0.gx,q0.gy,q0.gz);}else{stood=q0.look(p);}
+                int stood=0;P3 way0=p3(0,0,0);int lip=0;if(!hairs){stood=q0.slope(p);way0=p3(q0.gx,q0.gy,q0.gz);int up_=from_there_(h,way0).y;if(up_>9000){lip=-1;}if(up_< -9000){lip=1;}}else{stood=q0.look(p);}Spot to=t.goes(at_,lip);int fade=m_clamp((-at_.x-150)*8,0,1024);P3 step=from_here_(h,(to.z-at_.z)*u/10*fade/1024,(to.y-at_.y)*u/10*fade/1024,-(to.x-at_.x)*u/10*fade/1024);P3 n=p3(p.x+step.x,p.y+step.y,p.z+step.z);P3 guess=n;
                 for(int turn=0;turn<3;turn+=1){int off=q1.slope(n)-stood;int go=m_clamp(off/8,-64,64);n=p3(n.x-((q1.gx*go)>>14),n.y-((q1.gy*go)>>14),n.z-((q1.gz*go)>>14));}
                 if(far_apart(n,guess)>4*u){n=guess;lost+=1;}n=brought_(s,n);moved=m_max(moved,far_apart(n,from_));e.by.push(n.x-from_.x);e.by.push(n.y-from_.y);e.by.push(n.z-from_.z);
                 if(hairs){e.by.push(0);e.by.push(0);e.by.push(0);}else{e.by.push(q1.gx-way0.x);e.by.push(q1.gy-way0.y);e.by.push(q1.gz-way0.z);}}}
