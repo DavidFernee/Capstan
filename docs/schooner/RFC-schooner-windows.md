@@ -87,8 +87,8 @@ A program cannot cause the change. It can learn from it that it is not in front,
 front ends, the part stays empty until the person presses something: if the next one came forward by itself, a program could
 tell another something by ending.
 
-This is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it is **David's decision**, and the
-first version uses A with two apps. More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
+This is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it was David's
+to decide: **C, "only when you switch"** (27 December 2026). The first version uses A with two apps, until W-4. More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
 
 ## 6. What has to be proved first
 
@@ -115,11 +115,11 @@ one that draws a false strip or a false sheet.
 | W-1 | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6. Source and proof change together | with the microkernel's work |
 | W-2 | Placing the pages, the instructions that draw in a window and read one, and an image with the desktop and two small apps, and the hostile ones of §6 | here |
 | W-3 | The design's windows moved out one at a time, Anchor first, each with a drawing library of its own | here, with the design's authors |
-| W-4 | The front part of §5, once David has decided, with a proof that every program keeps its own time | with the microkernel's work |
+| W-4 | The front part of §5, with a proof that every program keeps its own time | with the microkernel's work |
 
 ## 8. Decisions
 
 | ID | Decision | State |
 |---|---|---|
 | WN-1 | Only the desktop can read a window, and only its owner can write it; two apps never share memory. | proposed; it follows from SE-D3 and RB-D9 |
-| WN-2 | The program in front gets most of the time, from one part of a fixed timetable, and only the person changes who has that part (§5, C). | **David's to decide** |
+| WN-2 | The program in front gets most of the time, from one part of a fixed timetable, and only the person changes who has that part (§5, C). | **Decided** by David, 27 December 2026: "Yes, only when you switch" |
