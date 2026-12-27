@@ -46,6 +46,8 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
   others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.
   Over a raised arm what was put back is crowded together and would fold through itself, so there the skin is let go a little more, but not where another piece of it begins.
+  Over a raised shoulder the skin faces as it now lies and not as it was carried, for where it folded on the way that showed as furrows down her chest; and her collarbones, which the smoothing
+  takes away, are raised again where the shared body has them in the new pose (`collarbones`).
 
 ## Running it
 
