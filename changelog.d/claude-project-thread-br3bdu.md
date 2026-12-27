@@ -38,3 +38,4 @@
   Clothes under a raised arm are no longer drawn out into spikes: the change from following the chest to following the arm is spread along all of the cloth between them. A check counts what is left.
   An open shirt hangs over the skirt or trousers of a spectator who stands, instead of letting them through in strips, and what is cut away beneath it is cut in a straight line.
   The sides of a jacket over a long-sleeved dress hang straight. They were pushed out past the dress's sleeves in rags. A dress's cuff no longer hangs out through a jacket's sleeve.
+  Spectators in a skirt or a dress sit with their knees together.

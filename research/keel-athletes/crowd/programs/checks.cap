@@ -9,7 +9,10 @@ void the_people(Tally_ t){
 void the_seats(Tally_ t){int astray=0;int sunk=0;int seen=0;int far=0;
     for(int i=0;i<12;i+=1){bool woman=i%2==1;Physique b=fan_build(900+i*50,woman);for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){Rig r=in_seat(b,how,step,(i%5-2)*25,900+i*50);seen+=1;
         for(int s=0;s<2;s+=1){int y=r.foot[s].o.y/PER_MM;bool crossed=how==CROSSED&&s==1;if(!crossed&&(y<60||y>125)){astray+=1;}}int hip=r.pelvis.o.y/PER_MM;if(!on_feet(how)&&hip<PAN+60){sunk+=1;}far=m_max(far,m_abs(r.head.o.x)/PER_MM);}}}
-    t.that(astray==0,$"in {seen} ways of sitting, rising and standing every foot that should be is on the floor: {astray} are not");t.that(sunk==0,$"nobody sinks into the seat: {sunk} do");t.that(far<250,$"no head is further than {far} mm to the side, where a seat is half a metre wide");}
+    t.that(astray==0,$"in {seen} ways of sitting, rising and standing every foot that should be is on the floor: {astray} are not");t.that(sunk==0,$"nobody sinks into the seat: {sunk} do");the_knees(t);t.that(far<250,$"no head is further than {far} mm to the side, where a seat is half a metre wide");}
+// Whoever has a skirt on sits with the knees together, and not one through the other: from joint to joint, against twice what a knee is from its joint to its inner side.
+void the_knees(Tally_ t){int most=0;int least=1<<30;for(int i=0;i<12;i+=1){Physique b=fan_build(900+i*50,true);for(int how=0;how<MANNERS;how+=1){if(on_feet(how)||how==CROSSED||how==RISING){continue;}Rig r=in_seat_neatly(b,how,0,0,900+i*50);int d=far_apart(r.shin[0].o,r.shin[1].o)/PER_MM;most=m_max(most,d);least=m_min(least,d);}}
+    t.that(least>=96&&most<=150,$"in a skirt the knees are {least} to {most} mm apart from joint to joint, where 96 to 150 is asked");}
 // A long hair that lies 2 mm over a head 90 mm round its middle and then hangs, made light: it stays outside the head all the way, or the head looks bald.
 const int LAID=60;
 void the_hair(Tally_ t){Flock_ f=flock_();int r=92*PER_MM;
