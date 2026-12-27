@@ -38,13 +38,17 @@ actor struct Holder {
     }
 }
 
-actor struct Main limits { replies: 40 } {
+actor struct Main limits { replies: 40, io: 1 } {
+    MonotonicClock? clock;
+    int looks;
     Budget budget;
     Link<Leaf>? leaf;
     int refused;
     int wrong;
 
     new (Budget budget) {
+        self.clock = host_clock();
+        self.looks = 0;
         self.refused = 0;
         self.wrong = 0;
         self.leaf = start_leaf(budget.take_for(Leaf));
@@ -123,10 +127,25 @@ actor struct Main limits { replies: 40 } {
             l.release();
         }
         self.leaf = none;
-        // Only the leaf is left, and it has a last release to notice.
-        if (let b = self.budget.take(1023, 0, 0)) { b.give_back(); } else { self.wrong = 7; }
-        set_exit_status(self.wrong);
+        self.look();
     }
+
+    // Only the leaf is left, and it has a last release to notice. With several workers the holder's other
+    // leaf can still be ending its first handler, and is stopped after that: look again, for up to 10 seconds.
+    void look() {
+        if (let b = self.budget.take(1023, 0, 0)) {
+            b.give_back();
+            set_exit_status(self.wrong);
+            return;
+        }
+        set_exit_status(7);
+        self.looks += 1;
+        if (self.looks > 1000) { return; }
+        if (let c = self.clock) {
+            if (start_timer(c, 10, reply_to(again)) != StartOutcome.Started) { set_exit_status(8); }
+        }
+    }
+    behaviour again(Answer<int> _now) { self.look(); }
 }
 
 Link<Leaf>? start_leaf(Budget? given) {

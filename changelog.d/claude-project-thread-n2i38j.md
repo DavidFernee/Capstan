@@ -80,3 +80,5 @@
   heap of another actor. No program could read them.
 - Concurrency D1: the README, status page, design map and threat documents say what actors do, what is
   tested, what is proved about models, and what is not claimed.
+- Two actor tests no longer fail by chance: `run_reach.cap` expected an order that several workers do not
+  promise, and `running.py` could send a program only part of its input.
