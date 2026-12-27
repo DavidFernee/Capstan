@@ -43,12 +43,12 @@ A lifter can also push sideways on a bar, or push the feet apart, with nothing m
 | Bench press, mean speed at 60 | 0.63 m/s | 0.76 m/s [4] |
 | Bench press, mean speed at 80, how far the bar goes, height where it sticks | 0.49 m/s, 405 mm and, **not yet**, 94 mm | 0.47 m/s [4]; 373 mm, 186 mm [3] |
 | Bench press, repetitions with 73, 81 and 88 parts of the most | 10, 7 and, **not yet**, 5 | 10, 6 and 3 [5] |
-| Deadlift, most for body weight | 1.45 | 1.81 [6] |
-| Deadlift, mean speed at 60 and 80 | 0.71 and 0.59 m/s | 0.80 and 0.57 m/s [6] |
+| Deadlift, most for body weight | 1.50 | 1.81 [6] |
+| Deadlift, mean speed at 60 and 80 | 0.70 and 0.55 m/s | 0.80 and 0.57 m/s [6] |
 | Deadlift, hip and knee at the floor | 112 and 76 degrees | 91 and 85 degrees [7] |
-| Deadlift, how far the hips are behind the bar in the first fifth, in a man of 1752 mm | 304 mm | 286 mm [11] |
-| Deadlift, most for body weight, a man of 1670 mm and 77 kg trained the same | 1.87 | 1.82, in twenty of 1670 mm and 76 kg [14] |
-| Deadlift, how far that man's hips are behind the bar as it leaves the floor | 295 mm | 279 mm, give or take 52 [14] |
+| Deadlift, how far the hips are behind the bar in the first fifth, in a man of 1752 mm | 310 mm | 286 mm [11] |
+| Deadlift, most for body weight, a man of 1670 mm and 77 kg trained the same | 1.81 | 1.82, in twenty of 1670 mm and 76 kg [14] |
+| Deadlift, how far that man's hips are behind the bar as it leaves the floor | 299 mm | 279 mm, give or take 52 [14] |
 | Leg press at 45 degrees, most for body weight | 3.5 | about 3.4 [8] |
 | Pull-up, most with the body's own weight, for body weight | 1.32 | 1.50, give or take 0.34 [9] |
 | Lunge, front knee and hip at the bottom, with a step as long as the leg | 95 and 97 degrees | 96 and 98 degrees [12]; 123 and 100 degrees in a lunge whose step was not measured against the leg [10] |
