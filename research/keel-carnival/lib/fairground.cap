@@ -30,12 +30,24 @@ export string strokes_(string c){
 export void word(Soup s,int rgb,string w,P3 mid,P3 across,int high,int fat,bool bright){int pitch=high*92/100;int x0=-(w.len()*pitch-pitch*3/10)/2;P3 out_=p3(-across.z,0,across.x);
     for(int i=0;i<w.len();i+=1){List<int> l=nums(strokes_(w.slice(i,i+1)));for(int k=0;k+3<l.len();k+=4){int a=x0+i*pitch+l[k]*high/6*95/100;int b=x0+i*pitch+l[k+2]*high/6*95/100;P3 p=p3(mid.x+across.x*a/16384,mid.y+l[k+1]*high/6-high/2,mid.z+across.z*a/16384);P3 q=p3(mid.x+across.x*b/16384,mid.y+l[k+3]*high/6-high/2,mid.z+across.z*b/16384);
         tube(s,PAINT,rgb,p,q,fat,fat,6,true);if(bright){P3 o=p3(out_.x*fat/16384,0,out_.z*fat/16384);lamps(s,WARM,p_add(p,o.x,0,o.z),p_add(q,o.x,0,o.z),high/5,22);}}}}
+// What is carved on a panel of such a board. high: half of what it may fill, up and down; half: half the panel's width, mm. A place is so far along from the middle, so far up, and so far out of the board.
+P3 on_panel(int r,int lean,int mid,int m,int along,int up,int out_){return flat_(p3(0,mid+up,0),r+lean/2+up*lean/900+out_,m+along*652/r);}
+void carved_panel(Soup s,int r,int lean,int mid,int high,int m,int half){
+    int w=m_min(high*72/100,half*30/100);int n=12;int g=group(s);P3 o=on_panel(r,lean,mid,m,0,0,14);
+    for(int k=0;k<n;k+=1){int t=k*4096/n;int u=(k+1)*4096/n;P3 a=on_panel(r,lean,mid,m,w*m_cos(t)/16384,high*8/10*m_sin(t)/16384,14);P3 b=on_panel(r,lean,mid,m,w*m_cos(u)/16384,high*8/10*m_sin(u)/16384,14);tri(s,g,MIRROR_,0xE8ECEE,o,0,0,b,0,0,a,0,0);tube(s,PAINT,F_GOLD,p_add(a,0,0,0),b,30,34,4,false);}
+    ball(s,PAINT,F_GOLD,on_panel(r,lean,mid,m,0,high*98/100,34),62,54,62);
+    for(int e=-1;e<=1;e+=2){
+        // The scroll comes from under the glass, swells, and curls in on itself; leaves spring from its back.
+        int cx=half*60/100;int cy=high*12/100;P3 last=on_panel(r,lean,mid,m,e*w*30/100,-high*96/100,24);for(int k=0;k<19;k+=1){int t=2560+k*330;int far=high*(1000-k*46)/1000*72/100;P3 q=on_panel(r,lean,mid,m,e*(cx+far*110/100*m_cos(t)/16384),cy+far*m_sin(t)/16384,26);int thick=m_clamp(18+k*5,18,48)-m_max(k-8,0)*4;tube(s,PAINT,F_GOLD,last,q,thick,thick+2,4,false);last=q;
+            if(k>1&&k<9&&k%2==0){int f=far+high*22/100;int v=t-150;P3 tip=on_panel(r,lean,mid,m,e*(cx+f*110/100*m_cos(v)/16384),cy+f*m_sin(v)/16384,20);loft_leaf(s,q,tip);}}
+        ball(s,PAINT,F_GOLD,last,46,46,46);}}
+void loft_leaf(Soup s,P3 a,P3 b){for(int k=0;k<3;k+=1){int w=nums("26 34 20")[k];tube(s,PAINT,F_GOLD,p_mix(a,b,k,3),p_mix(a,b,k+1,3),w,nums("34 20 3")[k],4,false);}}
 // A board round a circle, cut in panels painted by turns, a gilt edge above and below and a lamp on every join.
 void rim_board(Soup s,int r,int y0,int y1,int panels,int a_rgb,int b_rgb,int lean,int lamps_){
     for(int i=0;i<panels;i+=1){int t=i*4096/panels;int u=(i+1)*4096/panels;int rgb=a_rgb;if(i%2==1){rgb=b_rgb;}int n=3;int g=group(s);for(int k=0;k<n;k+=1){int c=t+(u-t)*k/n;int d=t+(u-t)*(k+1)/n;P3 o0=p3(0,y0,0);P3 o1=p3(0,y1,0);quad(s,g,PAINT,rgb,flat_(o0,r,d),flat_(o0,r,c),flat_(o1,r+lean,c),flat_(o1,r+lean,d),0,0,9,9);quad(s,g,PAINT,shade_by(rgb,80),flat_(o0,r-40,c),flat_(o0,r-40,d),flat_(o1,r+lean-40,d),flat_(o1,r+lean-40,c),0,0,9,9);
             tube(s,PAINT,F_GOLD,flat_(o0,r+10,c),flat_(o0,r+10,d),45,45,6,false);tube(s,PAINT,F_GOLD,flat_(o1,r+lean+10,c),flat_(o1,r+lean+10,d),55,55,6,false);}
-        // A gilt garland hung from the panel's upper corners, with a boss in the middle. (Two arches side by side, as it once was, read as a well-known company's sign.)
-        int m=(t+u)/2;P3 c=flat_(p3(0,(y0+y1)/2,0),r+lean/2+25,m);ball(s,PAINT,F_GOLD,c,80,(y1-y0)*22/100,80);for(int e=-1;e<=1;e+=2){P3 last=c;for(int k=1;k<8;k+=1){int w=(u-t)*k/17;P3 p=flat_(p3(0,(y0+y1)/2+(y1-y0)*(k*k*30/49)/100,0),r+lean/2+22,m+e*w);tube(s,PAINT,F_GOLD,last,p,32-k*2,30-k*2,5,false);last=p;}}
+        // A looking-glass in a gilt frame, and on each side of it a carved scroll with leaves. (Two arches side by side, as it once was, read as a well-known company's sign.)
+        carved_panel(s,r,lean,(y0+y1)/2,(y1-y0)*36/100,(t+u)/2,(u-t)*r/652/2);
         for(int k=0;k<lamps_;k+=1){int w=t+(u-t)*k/lamps_;lamp_(s,WARM,flat_(p3(0,y0-30,0),r+70,w),36);lamp_(s,WARM,flat_(p3(0,y1+30,0),r+lean+70,w),36);}}}
 // A tent roof over a circle, gored in two colours.
 void tent(Soup s,int r,int y0,int y1,int top_r,int gores,int a_rgb,int b_rgb){for(int i=0;i<gores;i+=1){int t=i*4096/gores;int u=(i+1)*4096/gores;int rgb=a_rgb;if(i%2==1){rgb=b_rgb;}int g=group(s);for(int k=0;k<5;k+=1){int f0=k*205;int f1=(k+1)*205;if(k==4){f1=1024;}int r0=r-(r-top_r)*f0/1024;int r1=r-(r-top_r)*f1/1024;int h0=y0+(y1-y0)*f0/1024*f0/1024*45/100+(y1-y0)*f0/1024*55/100;int h1=y0+(y1-y0)*f1/1024*f1/1024*45/100+(y1-y0)*f1/1024*55/100;for(int e=0;e<2;e+=1){int c=t+(u-t)*e/2;int d=t+(u-t)*(e+1)/2;quad(s,g,CANVAS,rgb,flat_(p3(0,h0,0),r0,d),flat_(p3(0,h0,0),r0,c),flat_(p3(0,h1,0),r1,c),flat_(p3(0,h1,0),r1,d),0,0,9,9);quad(s,g,CANVAS,shade_by(rgb,70),flat_(p3(0,h0-30,0),r0,c),flat_(p3(0,h0-30,0),r0,d),flat_(p3(0,h1-30,0),r1,d),flat_(p3(0,h1-30,0),r1,c),0,0,9,9);}}}}
@@ -91,14 +103,13 @@ export void ship_stand(Soup s){for(int e=-1;e<=1;e+=2){P3 top=p3(0,SHIP_PIN,e*(S
     block_of(s,METAL,F_DARK,-700,0,-400,700,560,400);fence_(s,-8200,-5000,8200,5000,F_BLUE,2200);}
 int keel_(int x){return SHIP_LONG+1050-x*x/21000;}
 export void ship_hull(Soup s){
-    // Planked in strakes from the keel to the rail, sheer rising to both ends; a figurehead at each, for it sails both ways.
+    // Planked in strakes from the keel to the rail, sheer rising to both ends; a dragon at each (lib/spooks), for it sails both ways.
     int n=18;List<int> half=nums("0 480 900 1130 1250 1300");List<int> up=nums("0 90 330 720 1180 1650");
     for(int e=-1;e<=1;e+=2){for(int j=0;j<5;j+=1){int rgb=0x6E3B1C;if(j==3){rgb=F_CREAM;}if(j==4){rgb=F_RED;}if(j<2){rgb=0x26313A;}int g=group(s);for(int i=0;i<n;i+=1){List<P3> q=new List<P3>();for(int c=0;c<4;c+=1){int ii=i;if(c==1||c==2){ii+=1;}int jj=j;if(c>1){jj+=1;}int x=-5400+10800*ii/n;int thin=1024-m_max(m_abs(x)-2200,0)*1024/3200*m_max(m_abs(x)-2200,0)/3200*96/100;int y=-keel_(x)+up[jj]*(1024+m_abs(x)/14)/1024;q.push(p3(x+x*jj*3/100,y,e*half[jj]*thin/1024));}
             quad(s,g,PAINT,rgb,q[0],q[1],q[2],q[3],0,0,9,9);quad(s,g,PAINT,0x5A3A22,p_add(q[1],0,0,-e*50),p_add(q[0],0,0,-e*50),p_add(q[3],0,0,-e*50),p_add(q[2],0,0,-e*50),0,0,9,9);if(j==4){tube(s,PAINT,F_GOLD,q[3],q[2],62,62,8,false);if(i%2==0){lamp_(s,WARM,p_add(q[3],0,-150,e*50),42);}}}}
         for(int i=0;i<9;i+=1){int x=-3200+i*800;ball(s,PAINT,F_GOLD,p3(x,-keel_(x)+1300,e*1275),150,150,60);}
         // Hangers, from the pin down to the hull.
         for(int f=-1;f<=1;f+=2){tube(s,PAINT,F_CREAM,p3(0,0,e*(SHIP_HALF+130)),p3(f*3300,-keel_(3300)+1700,e*1290),110,90,8,false);lamps(s,WARM,p3(f*120,-400,e*(SHIP_HALF+240)),p3(f*3200,-keel_(3300)+1900,e*1400),620,40);}tube(s,PAINT,F_CREAM,p3(-1650,-4300,e*(SHIP_HALF+90)),p3(1650,-4300,e*(SHIP_HALF+90)),70,70,8,false);}
-    for(int f=-1;f<=1;f+=2){List<int> neck=nums("5300 1900 5750 2700 5900 3500 5650 4150 5150 4350 4700 4150");P3 last=p3(f*5000,-keel_(5000)+1200,0);for(int k=0;k<6;k+=1){P3 p=p3(f*neck[k*2],-keel_(5000)+neck[k*2+1],0);tube(s,PAINT,F_GREEN,last,p,m_max(310-k*32,120),m_max(280-k*32,110),10,true);ball(s,PAINT,F_GREEN,p,m_max(290-k*32,110),m_max(290-k*32,110),m_max(280-k*32,110));last=p;}ball(s,PAINT,F_GREEN,p3(f*4850,-keel_(5000)+4330,0),380,250,230);for(int e=-1;e<=1;e+=2){ball(s,PAINT,F_CREAM,p3(f*4900,-keel_(5000)+4480,e*170),70,70,50);ball(s,PAINT,F_DARK,p3(f*4870,-keel_(5000)+4490,e*210),34,34,20);}}
     // The deck in steps, eight benches that face the middle.
     for(int f=-1;f<=1;f+=2){for(int k=0;k<4;k+=1){int x=1150+k*930;int y=ship_floor(k);int w=ship_wide(k);block_of(s,JOINERY,0x8A6240,m_min(f*(x-560),f*(x+370)),y-60,-w-40,m_max(f*(x-560),f*(x+370)),y,w+40);block_of(s,PAINT,0x7A2A24,m_min(f*(x-190),f*(x+230)),y,-w,m_max(f*(x-190),f*(x+230)),y+430,w);block_of(s,PAINT,F_RED,m_min(f*(x+200),f*(x+260)),y+300,-w,m_max(f*(x+200),f*(x+260)),y+980,w);tube(s,METAL,0xC8CCD0,p3(f*(x-440),y+760,-w),p3(f*(x-440),y+760,w),22,22,8,true);}}block_of(s,JOINERY,0x8A6240,-600,-keel_(0)+480,-1000,600,-keel_(0)+540,1000);}
 // Half the length of a bench: the hull narrows.
