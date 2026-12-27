@@ -18,13 +18,13 @@ export int chance_of(int seed,int which){int h=wrapping_mul(seed^0x5BD1E995,0x25
 // The root of p x u / 2^20, to the nearest whole number. A small p must not be divided first: 2 to 4 trucks would never be 3.
 int root_of_share_(int p,int u){int x=0;if(p<1099511627776){x=p*u/262144;}else{x=p/1024*u/256;}return (int_root(x)+1)/2;}
 // Times until a fire is found and until water is on it run from seconds to hours, most of them short: London's average 9.1 min with a standard deviation of 15.
-// So these two fall away by ratio: twice the likeliest is as likely as half of it.
-bool by_ratio_(int which){return which==FOUND||which==SET_UP;}
+// Buildings and rooms run the same way: half of premises are under 103 m2 and the average is 369. So these four fall away by ratio, not by difference.
+bool by_ratio_(int which){return which==FOUND||which==SET_UP||which==FLOOR||which==CELL;}
 int between_(int a,int m,int b,int u){if(a>=b){return m;}int w=b-a;int part=u*256;if(part<q_div(m-a,w)){return a+q_sqrt(q_mul(q_mul(w,m-a),part));}return b-q_sqrt(q_mul(q_mul(w,b-m),Q_ONE-part));}
 export struct Drawn { int seed;List<int> v;int of(int which){return self.v[which];} }
 export struct Scenario { List<int> low;List<int> mid;List<int> high;
     // Likeliest at mid, falling away in a straight line to low and high.
-    int one(int which,int u){if(by_ratio_(which)){return m_least_(m_most_(q_to(q_exp(between_(q_ln(qn(self.low[which]+1,1)),q_ln(qn(self.mid[which]+1,1)),q_ln(qn(self.high[which]+1,1)),u)),1)-1,self.low[which]),self.high[which]);}int a=self.low[which];int m=self.mid[which];int b=self.high[which];if(a>=b){return m;}int w=b-a;if(u<(m-a)*1048576/w){return a+root_of_share_(w*(m-a),u);}return b-root_of_share_(w*(b-m),1048575-u);}
+    int one(int which,int u){if(self.low[which]>=self.high[which]){return self.mid[which];}if(by_ratio_(which)){return m_least_(m_most_(q_to(q_exp(between_(q_ln(qn(self.low[which]+1,1)),q_ln(qn(self.mid[which]+1,1)),q_ln(qn(self.high[which]+1,1)),u)),1)-1,self.low[which]),self.high[which]);}int a=self.low[which];int m=self.mid[which];int b=self.high[which];if(a>=b){return m;}int w=b-a;if(u<(m-a)*1048576/w){return a+root_of_share_(w*(m-a),u);}return b-root_of_share_(w*(b-m),1048575-u);}
     Drawn draw(int seed){List<int> v=new List<int>();for(int i=0;i<FIGURES;i+=1){v.push(self.one(i,chance_of(seed,i)));}return new Drawn{seed:seed,v:v};}
     void set(int which,int low,int mid,int high){self.low[which]=low;self.mid[which]=mid;self.high[which]=high;}
 }

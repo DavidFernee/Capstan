@@ -22,15 +22,14 @@ research/keel-scenario/check.sh          # after `make native`; about a minute
 
 ## How far off it is
 
-It is **not accurate yet**. Three figures were set by London's records alone: `reach` (the share of water that boils on what burns), `damp` (water on each burnt square metre once the flames are out) and `covers` (how much fire a crew gives one jet). `programs/fit_london` tries 48 mixes, and several score nearly alike. The one in use came second in each of the last two passes over 500 runs (reach 150, covers 20, damp 150 came first), and was left alone. The British, Chicago and Thomas records set nothing, but earlier versions had been compared with them, so they are not blind. Middle run of each size, as a percentage of what the record gives for the same area (3,000 runs of `any_building`, seeds 1 to 3,000):
+It is **not accurate yet**. Three figures were set by London's records alone: `reach` (the share of water that boils on what burns), `damp` (water on each burnt square metre once the flames are out) and `covers` (how much fire a crew gives one jet). `programs/fit_london` tries 48 mixes, and several score nearly alike. The one in use came second in each of the last two passes over 500 runs (reach 150 and damp 150 came first), and was left alone. The British, Chicago and Thomas records set nothing, but earlier versions had been compared with them, so they are not blind. Middle run of each size, as a percentage of what the record gives for the same area (3,000 runs of `any_building`, seeds 1 to 3,000):
 
 | Burnt, m2 | Runs | London (fitted): flow, water, time | Flow: Britain, Chicago | Time to hold: Chicago, Thomas |
 |---|---|---|---|---|
-| 10 to 29 | 768 | 173, 132, 76 | 203, 128 | 16, 9 |
-| 30 to 99 | 406 | 112, 114, 102 | 101, 59 | 25, 16 |
-| 100 to 299 | 445 | 92, 102, 109 | 78, 42 | 28, 19 |
-| 300 to 999 | 504 | 82, 84, 105 | 58, 29 | 25, 18 |
-| 1,000 to 3,000 | 43 | 64, 72, 120 | 38, 18 | 27, 21 |
+| 10 to 29 | 778 | 176, 125, 70 | 202, 128 | 13, 8 |
+| 30 to 99 | 673 | 114, 116, 102 | 104, 61 | 26, 16 |
+| 100 to 299 | 226 | 96, 98, 104 | 82, 45 | 27, 18 |
+| 300 to 999 | 21 | 73, 79, 109 | 55, 28 | 21, 15 |
 
 - London's flow is all the water over all the time it was at work. The other flows are set beside the model's average up to the moment the fire is held.
 - **Held** here means that what burns has fallen to a tenth of the most that burnt since the first water. Note 803 does not define its control time, nor say whether the clock starts at ignition, arrival or first water. Ours starts at first water, so part of this miss may be only that. The Thomas record is for fires over 200 m2.
@@ -39,21 +38,21 @@ How the fires went is a clearer test. 3,000 runs, all sizes together:
 
 | | Record | Model |
 |---|---|---|
-| Burnt when found, average | 3.2 m2 | 45 |
-| Burnt when the brigade came, average | 10.0 m2 | 101 |
-| Burnt at the end, average | 24.0 m2 | 148 |
-| Never left the first room, in 100 | 58 | 65 |
-| Did not grow after discovery | about half | 14 in 100 |
-| Did not grow after the brigade arrived | about three quarters | 41 in 100 |
-| First water to spread stopped, average | 7.4 min | 2.0 |
-| Spread stopped to flames out, average | 13.3 min | 3.1 |
-| Flames out to fire dead, average | 40.3 min | 14.3 |
+| Burnt at the end, average | 24.0 m2 (London 1990s); 22.1 (England 2024/25, leaving out fires over 1,000 m2) | 34 |
+| Burnt when found, average | 3.2 m2 (London) | 13 |
+| Burnt when the brigade came, average | 10.0 m2 (London) | 31 |
+| Fire left the room, in 100 | 26 (England 2024/25) | 6 |
+| Did not grow after discovery | about half (London) | 37 in 100 |
+| Did not grow after the brigade arrived | about three quarters (London) | 92 in 100 |
+| First water to spread stopped, average | 7.4 min (London) | 0.1 |
+| Spread stopped to flames out, average | 13.3 min (London) | 2.0 |
+| Flames out to fire dead, average | 40.3 min (London) | 6.1 |
 
-The first row is Britain, 1963, single-storey non-residential buildings (Note 694, table 6A, read through a web extract; it gives 55 to 62 by time of attendance). The share that never left the first thing alight, 21 in 100, is from the same table and is put in, not tested. The rest is London, whose table 4 gives the areas.
+London is the 307 fires of Lund report 7003, table 4. England is the government's detailed analysis for 2024/25: 13,134 fires in buildings that were not homes. None of these rows set anything. Four other published figures did, and they were looked for because the average fire had come out at 283 m2: London's time to discovery (9.1 min; ours had averaged 17), the floor of premises in England and Wales (half under 103 m2, average 369; ours had averaged 1,230), rooms in offices (about 19 m2 on average) and the share of England's fires that never left the first thing alight (53 in 100). So the average area is a fair test but no longer a blind one.
 
-**The largest miss is size.** London's fires were mostly small; ours burn about six times the floor. Too few of ours stop by themselves: half of London's did not grow after they were found. So the averages above set big fires beside small ones, and the times are further out than they look: our fires of 10 to 29 m2, with 17 m2 burnt on average, stop spreading 1.3 min after first water. Until the time to discovery was drawn with London's own average (9.1 min; ours had averaged 17) the average fire was 283 m2.
+**The largest miss now** is that our fires seldom leave their room, and have mostly filled it before the brigade comes, so there is little left to stop when water arrives. The way from room to room is a guess: a wall or door gives way 5 to 60 minutes after the room is burning from end to end. Doors left open are not in it. Buildings on fire may also be larger than the ordinary building, and no run here burnt 1,000 m2, where England has about 1 in 100. London's times spread very widely (first water to spread stopped: average 7.4 min, standard deviation 25), so a few long fires pull the averages up.
 
- None of these set anything. "Did not grow" is our choice of under a tenth. London's times spread very widely (first water to spread stopped: average 7.4 min, standard deviation 25), so a few long fires pull the averages up. Its graphs would show an ordinary fire; we have not been able to read them. Crews go in behind a hose at 50 to 350 mm a second. That hardly matters: only at 5 to 20 mm a second, far slower than any hose was timed at, would the spread take as long to stop as London's average, so we did not set it to fit. Fire goes from room to room when a wall or door gives way, after 5 to 60 minutes: a guess.
+Crews go in behind a hose at 50 to 350 mm a second. That hardly matters at any speed a hose has been timed at.
 
 - The smoke layer has not been tested above about 1,000 m2, so the factory hall (2,000 m2) is outside what keel-fire has been checked for, and its greatest heat, about 1,450 MW, looks too high to trust.
 
@@ -75,6 +74,9 @@ The list of what to mend, in order: https://claude.ai/artifact/M2LGim3Rw18v5wUgh
 - Hose losses: Scheffey, Forssell and Benfer, Fire Protection Research Foundation, 2012, table 9, from `research/keel-twin/emergency/working-figures.csv`.
 - Fires that stayed small: Fire Research Note 694. https://publications.iafss.org/publications/frn/694/-1/view/frn_694.pdf
 - Hose going in: NIST Technical Note 1797, figure 70 and section 8.7. https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1797.pdf . Cooling 15 m ahead: NIPV, *When water goes up in smoke*. https://nipv.nl/documenten/when-water-goes-up-in-smoke
+- Fires that stay small, area burnt, England 2024/25: https://www.gov.uk/government/statistics/detailed-analysis-of-fires-england-april-2024-to-march-2025 . Read through a web extract
+- Premises' floor area: Non-Domestic Building Stock in England and Wales, March 2023. https://assets.publishing.service.gov.uk/media/65c3b42a3f634b000d42c67b/non-domestic-building-stock-part-1-stock-description.pdf . Read through a web extract
+- Rooms in offices: NBS Building Science Series 85, 1976, appendix. https://nvlpubs.nist.gov/nistpubs/Legacy/BSS/nbsbuildingscience85.pdf
 - Fuel: CIB W14, 1986, in BRE's BD 2887, table 9. https://assets.publishing.service.gov.uk/media/5c7e3e0540f0b603da952aae/WS_1_DCLG_BD_2887__D23V2__286855_Final_Work_Stream_1_report.pdf
 - Response: Fire Rescue Victoria, October to December 2025. https://www.frv.vic.gov.au/sites/default/files/2026-06/Structure-Fire-Response-Times-Q2-2025-26.pdf
 - Crew times: NIST Technical Note 1661, figures 30 to 33, read on the page. https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1661.pdf
