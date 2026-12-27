@@ -508,9 +508,9 @@ as they cover the rest. What was pressed comes to it as numbers that are Tainted
 The kernel and the board speak through two pages that are given to no program: where the screen is, and what was
 pressed. The kernel passes an event on without looking at more than its number.
 
-A part of a program can have up to 65,536 pages, where 256 was the most. A large one takes several tables one after another,
+A part of a program can have up to 131,072 pages (512 MiB), where 256 was the most. A large one takes several tables one after another,
 and still has 255 places or more to start at within them. All programs together share the memory from 512 MiB to its end,
-which is 512 MiB of a machine with 1 GiB, the most the kernel uses. In a kernel that runs programs the kernel's own heap has
+of which the kernel uses 8 GiB at most (on a PC only what lies below its first hole, 3 GiB or so). In a kernel that runs programs the kernel's own heap has
 the 192 MiB from 64 MiB on instead; until 27 December it was the other way round. The board decides how much there is, and
 the kernel asks (`machine_frames`). `tools/hol_home_check.py` refuses a layout in which any two of these areas overlap.
 
@@ -525,8 +525,8 @@ in the machine, none starts. A program that needs more than it has is stopped, a
 no test in the suite yet: it needs the files of the design, which are in another pull request.
 
 What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
-gives. A fine screen, with two pixels to a point, still needs more: the desktop comes up, and runs out when the second window
-opens. The runtime keeps about 44% of a program's heap for its collector, so the 256 MiB a part may have hold about 144 MiB.
+gives. With two pixels to a point the desktop needs a heap of 512 MiB, so a machine with 2 GiB: every window keeps its own
+pixels, and the runtime keeps about 44% of a program's heap for its collector.
 
 ## 10. Decisions (David, 25 to 27 December 2026)
 

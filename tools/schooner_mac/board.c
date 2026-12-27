@@ -1,6 +1,6 @@
 /* A board for Schooner on an Apple Silicon Mac: the smallest virtual machine that its ARM kernel runs in.
  *
- * It uses Apple's Hypervisor.framework, so the Mac's own processor runs the kernel. It shows the kernel one core, 1 GiB of
+ * It uses Apple's Hypervisor.framework, so the Mac's own processor runs the kernel. It shows the kernel one core, 2 GiB of
  * memory, a serial port that only sends, the few registers of the interrupt controller that the kernel uses, and the
  * firmware's calls for switching off (PSCI) and for random numbers (ARM's DEN0098, from macOS's generator). There is no
  * disk, no network and no shared folder, and a screen, keyboard and pointer only with -w (window.c): what is not here cannot
@@ -54,7 +54,7 @@ enum { REG_PC = 31, REG_CPSR = 34 };
 enum { SYS_SPSR_EL1 = 0xc200, SYS_ELR_EL1 = 0xc201, SYS_ESR_EL1 = 0xc290, SYS_VBAR_EL1 = 0xc600, SYS_PMUSERENR_EL0 = 0xdcf0, SYS_CNTV_CTL_EL0 = 0xdf19, SYS_CNTV_CVAL_EL0 = 0xdf1a };
 
 #define RAM 0x40000000ull
-#define RAM_BYTES 0x40000000ull
+#define RAM_BYTES 0x80000000ull
 #define FIRST_IMAGE 0x400000ull /* the board's description lies below this */
 #define SERIAL 0x09000000ull
 #define DISTRIBUTOR 0x08000000ull

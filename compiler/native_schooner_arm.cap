@@ -149,7 +149,7 @@ void arm_big(NGen g, int reg, int base, int disp) {
 
 // Read how much memory there is from the board's description (a flattened device tree): the `reg` of the
 // node memory@4... directly below the root, which must begin where memory does. Memory is then used to its end or to
-// 1 GiB, whichever comes first, and that end is recorded at NK_STATE + 8. Anything unexpected is a refusal.
+// most_memory, whichever comes first, and that end is recorded at NK_STATE + 8. Anything unexpected is a refusal.
 void arm_find_memory(NGen g, int bad) {
     int next = new_label(g);
     int node = new_label(g);
@@ -258,7 +258,7 @@ void arm_find_memory(NGen g, int bad) {
     arm_big(g, RCX, RSI, 12);
     shift_ri(g, 4, RAX, 32);
     op_rr(g, 9, RAX, RCX);
-    mov_ri(g, RCX, NK_MAPPED);
+    mov_ri(g, RCX, most_memory(g));
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_BE, within);
     mov_rr(g, RAX, RCX);
@@ -285,7 +285,7 @@ void arm_find_memory(NGen g, int bad) {
 void arm_no_cached(NGen g) {
     int next = new_label(g);
     mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
-    mov_ri(g, RCX, 30 * 4096 / 16);          // the shortest line that a cache may have is 16 bytes
+    mov_ri(g, RCX, NK_PAGES_USED * 4096 / 16);          // the shortest line that a cache may have is 16 bytes
     arm_code(g, "d5033f9f");       // dsb sy
     bind(g, next);
     arm_code(g, "d50b7e27");       // dc civac, x7
@@ -300,7 +300,7 @@ void arm_no_cached(NGen g) {
 void arm_first_map(NGen g) {
     mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
     mov_ri(g, RAX, 0);
-    mov_ri(g, RCX, 30 * 512);
+    mov_ri(g, RCX, NK_PAGES_USED * 512);
     rep_stosq(g);   // heap-copy: nonheap (tables)
     mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
     mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES + 4096 + 3);

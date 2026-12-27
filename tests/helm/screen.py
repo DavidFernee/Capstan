@@ -6,6 +6,7 @@ usage: screen.py ROOT CAPSTANC x86|arm [QEMU]     Exit status: 0 all as it must 
 import os
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board import Board, run  # noqa: E402
@@ -23,11 +24,13 @@ def main():
             if status != 0:
                 print("building: " + out[-2000:])
                 return 1
-        status, said = board.start(kernel)
-    if status != 0 or "screen: passed\n" not in said:
-        print("ended with %s; the kernel said:\n%s" % (status, said[-3000:]))
-        return 1
-    print("a program draws on its own screen and nowhere else, in memory larger than others have")
+        with ThreadPoolExecutor(2) as pool:
+            ran = list(pool.map(lambda more: board.start(kernel, *more), ([], ["-m", "3G"])))
+    for (status, said), large in zip(ran, (False, True)):
+        if status != 0 or "screen: passed\n" not in said or ("more than 1 GiB for programs\n" in said) != large:
+            print("ended with %s; the kernel said:\n%s" % (status, said[-3000:]))
+            return 1
+    print("a program draws on its own screen and nowhere else, in memory larger than others have, with 1 GiB of memory and with 3")
     return 0
 
 
