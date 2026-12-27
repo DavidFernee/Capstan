@@ -1,0 +1,52 @@
+// Keel wardrobe: strap_load. What a bra's straps and band press on the shoulders, the back and the ribs, from the weight of the breasts they carry, and how far that sinks them into the skin.
+//
+//   StrapPull t=strap_pull(b,33);           one strap 33 mm wide on her: how hard it is pulled, thousandths of a newton
+//   int p=strap_presses(t,26);              where it bends over the shoulder with a radius of 26 mm: how hard it presses, pascals
+//   int d=sinks_in(p,33,b);                 and how far in, 1/32 mm
+//
+// THE WEIGHT. Each breast is taken as half a ball of the size her body has it, and between fat (0.90) and gland (1.04) in density. Of 591 g a side on average, a bra held up 11.7 N: the whole of
+// it and no more (McGhee and others, Applied Ergonomics 44, 2013, 112).
+// THE STRAPS' SHARE. Under straps 25 and 45 mm wide women of D cup and more had 4.3 and 3.5 kPa, standing (Coltman and others, Sports Medicine Open 1, 2015, 21, table 2). A load shared over the
+// width falls as the width grows, and the pull of the elastic, the same in every millimetre of it, does not; those two figures part into 2.5 kPa of elastic and 45 kPa mm of load. Over a shoulder bent to
+// 30 mm that is 1.35 N a strap, 23 hundredths of such a breast; bra makers say about a fifth. The band carries the rest. The 30 mm, and that two averages can be parted so, are ours.
+// THE ELASTIC. 2.5 kPa at 30 mm is 75 mN in every millimetre of width, which a tape of 0.68 MPa (as sewn into the bras of PMC9740386) and 1.5 mm, our guess, gives when drawn out by 7 hundredths.
+// THE SKIN. Pressed over the bone a relaxed forearm answers with 14 to 23 kPa, and 59 with its muscle tight (indentation by ultrasound, three men). Nobody seems to have measured a shoulder; it is given 20,
+// and 16 mm of soft tissue and more with her fat. A strip on a layer sinks less than on something deep: how much less is a plain fit of ours.
+// Grooves that stay after years of wear are not made: these come back out.
+const int STRAP_FLESH_=940;const int STRAP_SHARE_=230;const int STRAP_DRAWN_=75;const int STRAP_SOFT_=20;      // g in a litre; thousandths of one breast's weight on its strap; mN in a mm of width; kPa
+export int breast_grams(Physique b){if(!b.woman||b.fat<=0){return 0;}int per=PER_MM*(b.tall*1000/1750)/1000;int r=bust_of(b,b.fat,per).r*1000/bra_of(b).wide*10/PER_MM;return r*r*r/1000*2094/1000*STRAP_FLESH_/1000000;}
+export struct StrapPull { int pull;int wide; }      // mN; mm
+export StrapPull strap_pull(Physique b,int wide){return new StrapPull{pull:wide*STRAP_DRAWN_+breast_grams(b)*981/100*STRAP_SHARE_/1000,wide:m_max(wide,1)};}
+// Round a bend of so many mm, pascals: the pull over the width and the radius. None where the strap runs straight.
+export int strap_presses(StrapPull t,int bend){return t.pull*1000/t.wide/m_max(bend,8);}
+// The band goes round the ribs, about 130 mm in radius, by its own elastic; and the breasts, 80 mm ahead of the ribs, lean the bra forward, which presses the band into the back.
+export int band_presses(Physique b,int deep,bool behind){int p=STRAP_DRAWN_*1000/130;if(behind){p+=breast_grams(b)*981/100*2*(1000-STRAP_SHARE_)/1000*80/200*1000/(200*m_max(deep,20));}return p;}
+export int sinks_in(int pascals,int wide,Physique b){int thick=16+b.fat*8/1000;return m_min(pascals*wide*8/10*thick/(thick+wide/2)*32/(STRAP_SOFT_*1000),7*32);}
+// ---- found on a finished top ----
+int strap_apart_(List<int> l,int a,int b){int x=l[a*3]-l[b*3];int y=l[a*3+1]-l[b*3+1];int z=l[a*3+2]-l[b*3+2];return whole_root_(x*x+y*y+z*z);}
+const int STRAP_STEP_=8*PER_MM;const int STRAP_STEPS_=100;      // a strap is looked at in lengths of 8 mm
+// A place on a strap where something is fixed to it: where, which way it faces, which way the strap runs there, how wide it is, mm, and whether it is the ring or the slider.
+export struct StrapSpot { P3 at_;P3 up;P3 on;int wide;bool ring; }
+// How far each corner of a top is pressed into the skin, 1/32 mm. pos, nor: where it is and which way it faces; flat: where it was when it was cut; in_: how far from the nearest edge; low: how far the band goes down, or none.
+// A strap is what lies further than its own width from any broader cloth. Along it, from where it leaves the front, its middle is followed over the shoulder and down the back, and how sharply that bends is what presses.
+export List<int> straps_sink(List<int> pos,List<int> nor,List<int> flat,List<int> tri,List<int> in_,int n,Physique b,Rig r,int strap,int band,List<StrapSpot> spots){
+    List<int> deep=new List<int>(n,0);if(!b.woman){return deep;}int far=1<<20;int per=PER_MM*(b.tall*1000/1750)/1000;At_ t=r.chest;
+    if(band>0){int sy=0;int lowest=far;for(int i=0;i<n;i+=1){int y=t.back(p3(flat[i*3],flat[i*3+1],flat[i*3+2])).y;lowest=m_min(lowest,y);}for(int i=0;i<n;i+=1){P3 q=t.back(p3(flat[i*3],flat[i*3+1],flat[i*3+2]));int up=(q.y-lowest)/PER_MM;if(up<band+12+sy){int d=sinks_in(band_presses(b,band,q.z<0),band,b);deep[i]=d*m_clamp(band+12-up,0,12)/12;}}}
+    if(strap<=0){return deep;}
+    List<int> off=new List<int>(n,far);for(int i=0;i<n;i+=1){if(in_[i]>strap*per/2+5*PER_MM){off[i]=0;}}
+    for(int pass=0;pass<60;pass+=1){bool more=false;for(int e=0;e<tri.len();e+=1){int i=tri[e];int j=tri[e-e%3+(e+1)%3];int d=strap_apart_(flat,i,j);if(off[i]+d<off[j]){off[j]=off[i]+d;more=true;}if(off[j]+d<off[i]){off[i]=off[j]+d;more=true;}}if(!more){break;}}
+    int clear=strap*per/2+9*PER_MM;List<int> along=new List<int>(n,far);List<int> side=new List<int>(n,0);List<int> own=new List<int>();
+    for(int e=0;e<tri.len();e+=1){int i=tri[e];int j=tri[e-e%3+(e+1)%3];if(off[i]>clear&&off[j]>clear){own.push(i);own.push(j);}for(int turn=0;turn<2;turn+=1){if(off[i]>clear&&off[j]<=clear){P3 q=t.back(p3(flat[i*3],flat[i*3+1],flat[i*3+2]));if(q.z>0){along[i]=0;side[i]=0;if(q.x<0){side[i]=1;}}}int k=i;i=j;j=k;}}
+    for(int pass=0;pass<400;pass+=1){bool more=false;for(int e=0;e<own.len();e+=2){int i=own[e];int j=own[e+1];int d=strap_apart_(flat,i,j);if(along[i]+d<along[j]){along[j]=along[i]+d;side[j]=side[i];more=true;}if(along[j]+d<along[i]){along[i]=along[j]+d;side[i]=side[j];more=true;}}if(!more){break;}}
+    StrapPull pull=strap_pull(b,strap*b.tall/1750);
+    for(int s=0;s<2;s+=1){List<int> mid=new List<int>(STRAP_STEPS_*3,0);List<int> way=new List<int>(STRAP_STEPS_*3,0);List<int> many=new List<int>(STRAP_STEPS_,0);
+        for(int i=0;i<n;i+=1){int k=along[i]/STRAP_STEP_;if(k>=STRAP_STEPS_||side[i]!=s){continue;}many[k]=many[k]+1;for(int c=0;c<3;c+=1){mid[k*3+c]=mid[k*3+c]+pos[i*3+c];way[k*3+c]=way[k*3+c]+nor[i*3+c];}}
+        int last=0;while(last<STRAP_STEPS_&&many[last]>0){for(int c=0;c<3;c+=1){mid[last*3+c]=mid[last*3+c]/many[last];way[last*3+c]=way[last*3+c]/many[last];}last+=1;}
+        List<int> sink=new List<int>(STRAP_STEPS_,0);
+        for(int k=3;k+3<last;k+=1){int a=k-3;int z=k+3;int chord=strap_apart_(mid,a,z)/PER_MM;int sag=0;for(int c=0;c<3;c+=1){sag+=(mid[k*3+c]-(mid[a*3+c]+mid[z*3+c])/2)*way[k*3+c]/16384;}if(sag<=8||chord<10){continue;}      // bent the other way, over a hollow, it stands off the skin
+            int bend=chord*chord*32/(8*sag)+sag/64;sink[k]=sinks_in(strap_presses(pull,bend),pull.wide,b);}
+        for(int pass=0;pass<4;pass+=1){List<int> next=new List<int>(STRAP_STEPS_,0);for(int k=1;k+1<STRAP_STEPS_;k+=1){next[k]=(sink[k-1]+2*sink[k]+sink[k+1])/4;}sink=next;}
+        // The ring where the strap ends behind, and the slider 48 mm up from it.
+        if(last>16){for(int e=0;e<2;e+=1){int k=last-2-e*6;P3 u=p3(way[k*3],way[k*3+1],way[k*3+2]);P3 on=p3(mid[k*3-3]-mid[k*3+3],mid[k*3-2]-mid[k*3+4],mid[k*3-1]-mid[k*3+5]);spots.push(new StrapSpot{at_:p3(mid[k*3]-u.x*sink[k]/16384,mid[k*3+1]-u.y*sink[k]/16384,mid[k*3+2]-u.z*sink[k]/16384),up:u,on:on,wide:strap*b.tall/1750,ring:e==0});}}
+        for(int i=0;i<n;i+=1){int k=along[i]/STRAP_STEP_;if(k+1>=STRAP_STEPS_||side[i]!=s){continue;}int part=along[i]-k*STRAP_STEP_;deep[i]=m_max(deep[i],(sink[k]*(STRAP_STEP_-part)+sink[k+1]*part)/STRAP_STEP_);}}
+    return deep;}
