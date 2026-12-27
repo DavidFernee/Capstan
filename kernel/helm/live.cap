@@ -51,6 +51,10 @@ export struct Live {
     int desktop;                // the program that says which one does, or -1
     bool pressed;               // whether the person has pressed something since it last said so
     int visitor;                // the program that the approver can have started afresh, or -1
+    List<int> asked_at;         // when each program began the wait that it is in now for a service on this core, and at which door
+    List<int> asks_for;
+    List<int> question;         // of a program on another core: the number of the question that this is about
+    int counted;                // the round in which the kernel last looked whether any has waited too long
     int listened;               // the round in which the kernel last looked how far the sound chip is,
     int played;                 // ... and the moment of its pages that it was at
     Attention attention;        // whose screen the person sees, and who is told what they press
@@ -238,7 +242,7 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
         system: system, programs: programs, here: new List<int>(all, -1), spares: new List<int>(all, 0), next_spare: new List<int>(all, 0), last_stop: new List<int>(all, STILL_RUNNING), boxes: boxes_of(p, machine_core()), answer: new_answer(), looked: -1, domains: new List<int>(), threads: new List<int>(),
         waits: new List<bool>(all, false), asked: new List<bool>(all, false), ended: new List<int>(all, STILL_RUNNING),
         slowest: new List<int>(all, 0), desk: desk, began: 0, rate: desk.rate,
-        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false, visitor: -1, attention: new_attention(-1, -1), listened: -1, played: 0
+        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false, visitor: -1, attention: new_attention(-1, -1), asked_at: new List<int>(all, 0), asks_for: new List<int>(all, 0), question: new List<int>(all, 0), counted: -1, listened: -1, played: 0
     };
     int next = 0;
     int approver = -1;
@@ -457,6 +461,32 @@ void look_elsewhere(Live l) {
     }
 }
 
+// Once in each round of the schedule, in the network programs' time: whoever has waited too long for a service on this core learns that no
+// answer will come (`door_patience`). A program of another core waits here too, by the thread that stands for it, so its answer
+// goes back the way that every answer does.
+void end_long_waits(Live l) {
+    int round = l.system.schedule.now / l.system.schedule.frame;
+    if (l.system.schedule.slot != LOOKS_IN || l.counted == round) { return; }
+    l.counted = round;
+    for (int i = 0; i < l.here.len(); i += 1) {
+        if (l.here[i] < 0 && l.boxes.open[i] && l.question[i] != l.boxes.taken[i]) {
+            l.question[i] = l.boxes.taken[i];
+            began_to_wait(l, i, l.boxes.taken[i] % PLAN_DOORS);
+        }
+        if ((l.here[i] < 0 && !l.boxes.open[i]) || (l.here[i] >= 0 && !l.waits[i])) { continue; }
+        if (l.asks_for[i] < 0 || l.system.schedule.now - l.asked_at[i] <= door_patience(door_at(l.asks_for[i]))) { continue; }
+        KResult r = k_late(l.system.kernel, l.system.threads[i]);
+        if (r != KResult.Done && r != KResult.BadArgument) { println("Schooner: a program that waits is not there"); }     // or it has its answer already
+        l.asks_for[i] = -1;
+    }
+}
+
+// Program `i` waits from now on, for the service behind this door, or with -1 for something that may take for ever.
+void began_to_wait(Live l, int i, int door) {
+    l.asked_at[i] = l.system.schedule.now;
+    l.asks_for[i] = door;
+}
+
 // Whether program `i` asks a service on another core, and may: then its question is on its way, and it waits. All else, what is
 // wrong with the question too, is for this core's kernel to answer.
 bool asks_elsewhere(Live l, int i) {
@@ -485,6 +515,7 @@ void decide(Live l) {
     Scheduler s = l.system.schedule;
     sched_pick(s);
     if (machine_cores() > 1) { look_elsewhere(l); }
+    end_long_waits(l);
     listen(l);
     l.until = s.now + s.allowed;
     if (s.thread == SCHED_IDLE) {
@@ -553,10 +584,13 @@ export int live_until(Live l, int end) {
             decision_over(l, true);
             continue;
         }
+        int door = -1;
+        if (register_of(r, REG_RAX) == ASK_SEND) { door = register_of(r, REG_RDI); }
         match (answer_request(l.system.kernel, l.system.threads[i], r, l.desk, time_told(l))) {
             case GoesOn {}
             case Rests {
                 l.waits[i] = !runnable(l.system.kernel, l.system.threads[i]);
+                if (l.waits[i]) { began_to_wait(l, i, door); }
                 decision_over(l, true);
             }
             case Ended {

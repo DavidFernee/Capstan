@@ -1,0 +1,22 @@
+// A service for tests/helm/late.py: it takes one question and leaves it unanswered for longer than anybody waits. Then its answer has
+// to reach nobody, and those who asked again meanwhile get the answers to what they asked last.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "late_words.cap";
+
+int main() {
+    int door = door_number(Door.Display);
+    while (receive(door) != SAID_DONE) {}
+    int asked = schooner_word(0);
+    while (time_now() < LATE) { rest(); }
+    schooner_set_word(0, asked + 1);
+    int how = reply(1);
+    println("service: took " + int_to_str(asked) + ", too late: " + int_to_str(how));
+    while (true) {
+        if (receive(door) == SAID_DONE) {
+            schooner_set_word(0, schooner_word(0) + 1);
+            if (reply(1) != SAID_DONE) { println("service: an answer reached nobody"); }
+        }
+    }
+    return 0;
+}

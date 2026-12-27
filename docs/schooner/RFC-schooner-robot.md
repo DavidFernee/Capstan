@@ -410,7 +410,7 @@ The aim is that none can. These are the places where that is not yet true.
 | Whether a robot balances is stated, not discovered. If that is stated wrongly, the robot falls when it stops. | the same description |
 | A program's request that takes the kernel longer than the 10 microseconds set aside at each change of program can make the next program that much late. The longest seen in the robot images is 20, on an emulated processor. | copying messages faster, and a bound that is checked for each request |
 | Sensors can be wrong. The gate notices silence and impossible readings, not a plausible lie. | independent sensors |
-| A program that stops closes the doors it served, and whoever waits for it learns that it has gone. One that goes on running but never answers still leaves its callers waiting. | time limits on calls |
+| A program that stops closes the doors it served, and whoever waits for it learns that it has gone. One that goes on running but never answers holds each caller up for as long as `door_patience` says (§9.6), up to a minute and a half. | an answer that a service promises within a time |
 | A started system cannot start a program with a device or a window again (§9.3), so a storage or a screen that fails is gone until the machine restarts. | setting the device back to a known state first |
 | While a visitor's new map is made and looked at (§9.4), every other program on that core stands still: 11 ms on an emulated processor with five programs, and somewhat more for a larger one. | looking at the maps in steps, which needs a proof that they do not change in between |
 | Which screen is on the display (§9.5) is the board's to carry out. No board does it yet: the test plays that part. | the Mac's board; a display driver |
@@ -615,6 +615,26 @@ What this does not do: the approver is still told by the desktop what to ask abo
 somebody has taken over can draw a false approver, but what is pressed there approves nothing. The approver has the fine clock, as storage and the network program do, because
 Seachest draws chance from it for what it says to the person's phone; so a fault in it could time other programs. And the board has to show the screen that the kernel names,
 and to tell the truth about when it does.
+
+### 9.6 When no answer comes
+
+A service can go on running and never answer, because of a fault or because somebody has taken it over. Until 28 December 2026 whoever had asked it
+waited for ever. Now the kernel ends every such wait.
+
+- **Every call has a limit, and there is no way to ask for none.** The limits stand in one table, by door (`door_patience` in `kernel/helm/plan.cap`): a second for
+  everything that moves a robot, five or ten for a window or a sound, a minute for storage and an AI's answer, a minute and a half for the
+  person. A plan cannot change them, and a program neither gives one nor can forget to. They are far longer than a service that works
+  takes, so reaching one means that the service is broken, not busy.
+- **It covers both waits:** until the question is taken, and until it is answered. A program on another core is told in the same way: its question waits on the service's
+  core, whose kernel counts. The longest that anyone waits is the limit and a few rounds of the schedule.
+- **The caller learns what it learns from a service that has stopped** (`SAID_CANCELLED`): no answer comes, and whether the service did what it was asked is not
+  known. It goes on, and may ask again.
+- **A late answer reaches nobody,** not even the same program when it waits for the answer to another question by then.
+- **It gives nobody a new power.** `k_late` in `kernel/helm/objects.cap` changes no permission, which is proved with every other kernel operation
+  (`lib/hol/authority_kernel.cap`), and only the kernel's own clock leads to it. A program that waits to be *asked* may wait for ever.
+
+`tests/helm/late.py` boots it on both boards, on one core and on two. That each wait ends is tested, not proved. If the whole kernel of another core stops, whoever waits
+for a service there still waits (cores RFC §4.1).
 
 ## 10. Decisions (David, 25 to 27 December 2026)
 
