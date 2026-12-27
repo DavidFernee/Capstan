@@ -1,0 +1,660 @@
+// Capstan native runtime: windows on a Mac.
+//
+// A Capstan program shows a window by speaking Wayland (lib/shroud/wayland_client.cap), which macOS does not. So
+// host_display() starts the same program again as its display part, which this file is: at the other end of a socket
+// it does as much of a Wayland compositor's work as one window with a pointer needs, and shows the frames through
+// Apple's library AppKit. AppKit is loaded there only: it never shares memory with the program. No library is linked
+// for it, and what can be asked of it is the list in the compiler (MX_WINDOW in compiler/native_mac.cap).
+//
+// compiler/main.cap reads this file after rt_mac.cap. Its functions are in a program only if that asks for
+// host_display(), and rt_host_display replaces the one in rt.cap.
+//
+// What the program sends is checked as if another program had sent it. Whatever is not expected ends the display part,
+// and the program then finds its display gone.
+
+// INTRINSIC: calls function `what` of the compiler's list. Its arguments are in the room that rt_mac_ask(10, 0) tells,
+// in words of 8 bytes: 0 to 7 the first eight, 8 to 10 those on the stack, 11 to 14 numbers with a fraction, in
+// 256ths. Afterwards word 0 is its answer, and 11 to 14 an answer that has a fraction. False: there is no such function.
+bool rt_mac_call(int what) { return what < 0; }
+
+// ---- calling ------------------------------------------------------------------
+//
+// The room is one for the whole program: host_display() is only asked for where the program begins, by one actor at
+// most, and the display part has one thread. After the 16 words it has space for names, and for what a call reads
+// or writes: words 16 to 31, 32 to 255 and 256 to 527.
+
+int rt_win_word(int k) {
+    if (k < 0 || k > 527) { rt_mem_fault("a word outside the window calls' room", "CWE-125"); }
+    return rt_peek(rt_mac_ask(10, 0) + 8 * k);
+}
+
+void rt_win_set(int k, int v) {
+    if (k < 0 || k > 527) { rt_mem_fault("a word outside the window calls' room", "CWE-787"); }
+    rt_poke(rt_mac_ask(10, 0) + 8 * k, v);
+}
+
+int rt_win_at(int k) { return rt_mac_ask(10, 0) + 8 * k; }
+
+// The address of `s`, ended with a 0, from word `first` of the room to before word `end`. Longer text is cut.
+int rt_win_text(int first, int end, string s) {
+    int n = s.len();
+    if (n > 8 * (end - first) - 1) { n = 8 * (end - first) - 1; }
+    for (int k = 0; 8 * k <= n; k += 1) {
+        int w = 0;
+        for (int b = 7; b >= 0; b -= 1) {
+            int c = 0;
+            if (8 * k + b < n) { c = s.at(8 * k + b); }
+            w = wrapping_shl(w, 8) | c;
+        }
+        rt_win_set(first + k, w);
+    }
+    return rt_win_at(first);
+}
+
+int rt_win_call(int what, int a, int b, int c, int d, int e, int f) {
+    rt_win_set(0, a);
+    rt_win_set(1, b);
+    rt_win_set(2, c);
+    rt_win_set(3, d);
+    rt_win_set(4, e);
+    rt_win_set(5, f);
+    if (!rt_mac_call(what)) { return 0; }
+    return rt_win_word(0);
+}
+
+// The answer is an int of C: its other half means nothing.
+bool rt_win_did(int what, int a, int b, int c, int d, int e, int f) { return (rt_win_call(what, a, b, c, d, e, f) & 4294967295) == 0; }
+
+int rt_win_class(string name) { return rt_win_call(1, rt_win_text(16, 32, name), 0, 0, 0, 0, 0); }
+
+// [object selector: a, b, c, d], and what of it has a fraction, in 256ths. An object that is not there answers 0.
+int rt_win_tell(int object, string selector, int a, int b, int c, int d, int x, int y, int w, int h) {
+    if (object == 0) { return 0; }
+    int name = rt_win_call(2, rt_win_text(16, 32, selector), 0, 0, 0, 0, 0);
+    rt_win_set(11, x);
+    rt_win_set(12, y);
+    rt_win_set(13, w);
+    rt_win_set(14, h);
+    return rt_win_call(0, object, name, a, b, c, d);
+}
+
+int rt_win_ask(int object, string selector) { return rt_win_tell(object, selector, 0, 0, 0, 0, 0, 0, 0, 0); }
+
+int rt_win_give(int object, string selector, int a) { return rt_win_tell(object, selector, a, 0, 0, 0, 0, 0, 0, 0); }
+
+bool rt_win_is(int object, string selector) { return (rt_win_ask(object, selector) & 255) != 0; }
+
+// An NSString, or 0 if the text is not UTF-8.
+int rt_win_string(string s) {
+    int text = rt_win_text(32, 256, s);
+    return rt_win_give(rt_win_class("NSString"), "stringWithUTF8String:", text);
+}
+
+// ---- the program's side ---------------------------------------------------------
+
+RtHost? rt_host_display() {
+    if (rt_mac_ask(2, 0) != 0) { return none; }                         // rights that its starter lacks
+    if (!rt_win_did(3, 1, 1, 0, rt_win_at(256), 0, 0)) { return none; }    // socketpair(AF_UNIX, SOCK_STREAM)
+    int ends = rt_win_word(256);
+    int ours = ends & 4294967295;
+    int low = (ends >>> 32) & 4294967295;
+    rt_sys_fcntl(ours, 2, 1);
+    int theirs = rt_sys_fcntl(low, 1030, 10);                           // out of the way of the numbers it will have
+    rt_close(low);
+    if (theirs < 0 || !rt_win_quiet(ours) || !rt_win_quiet(theirs) || !rt_win_start(theirs)) {
+        rt_close(ours);
+        if (theirs >= 0) { rt_close(theirs); }
+        return none;
+    }
+    rt_close(theirs);
+    RtHost h = rt_host_new(RT_HK_DISPLAY);
+    h.fd = ours;
+    return h;
+}
+
+// No signal when the other end is gone, and room for more than 8 KiB on its way.
+bool rt_win_quiet(int fd) {
+    rt_win_set(256, 1);
+    if (!rt_win_did(4, fd, 65535, 4130, rt_win_at(256), 4, 0)) { return false; }
+    rt_win_set(256, 262144);
+    return rt_win_did(4, fd, 65535, 4097, rt_win_at(256), 4, 0);
+}
+
+// Starts the display part, with `theirs` as its file 3, standard error as it is and nothing else of the program's:
+// neither its files nor what its environment says to Capstan.
+bool rt_win_start(int theirs) {
+    int count = rt_envc();
+    int bytes = 8 * count + 8;
+    int list = rt_win_call(5, 0, bytes, 3, 4098, -1, 0);                  // mmap(PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON)
+    if (list == -1 || list == 0) { return false; }
+    int from = rt_mac_ask(11, 0);
+    int kept = 0;
+    for (int i = 0; i < count; i += 1) {
+        if (rt_env_len(i, 8) < 8 || rt_env_copy(i, 8) != "CAPSTAN_") {
+            rt_poke(list + 8 * kept, rt_peek(from + 8 * i));
+            kept += 1;
+        }
+    }
+    bool started = rt_win_spawn(theirs, list);
+    rt_win_call(6, list, bytes, 0, 0, 0, 0);
+    return started;
+}
+
+bool rt_win_spawn(int theirs, int environment) {
+    int files = rt_win_at(256);
+    int how = rt_win_at(257);
+    rt_win_set(258, 2040);
+    int path = rt_win_at(270);
+    if (!rt_win_did(7, path, rt_win_at(258), 0, 0, 0, 0)) { return false; }   // _NSGetExecutablePath
+    if (!rt_win_did(8, files, 0, 0, 0, 0, 0)) { return false; }
+    bool ok = rt_win_did(9, how, 0, 0, 0, 0, 0);
+    if (ok) {
+        ok = rt_win_did(10, how, 16384, 0, 0, 0, 0)                     // POSIX_SPAWN_CLOEXEC_DEFAULT
+            && rt_win_did(11, files, 0, rt_win_text(32, 256, "/dev/null"), 2, 0, 0)
+            && rt_win_did(12, files, 0, 1, 0, 0, 0)
+            && rt_win_did(12, files, 2, 2, 0, 0, 0)
+            && rt_win_did(12, files, theirs, 3, 0, 0, 0);
+        if (ok) {
+            rt_win_set(259, rt_win_text(16, 32, "capstan-display"));
+            rt_win_set(260, 0);
+            ok = rt_win_did(13, rt_win_at(261), path, files, how, rt_win_at(259), environment);
+        }
+        rt_win_did(14, how, 0, 0, 0, 0, 0);
+    }
+    rt_win_did(15, files, 0, 0, 0, 0, 0);
+    return ok;
+}
+
+// ---- the display part -------------------------------------------------------------
+
+struct RtWinPool {          // the program's shared memory, which can be read here
+    int at;
+    int size;
+    int uses;               // the pool itself, and each buffer in it
+}
+
+struct RtWinBuffer {
+    RtWinPool pool;
+    int from;
+    int w;
+    int h;
+    int row;
+}
+
+struct RtWin {
+    string got;                     // what the program sent and is not dealt with
+    string out;                     // what it has not taken yet
+    List<int> files;                // sent, and not yet used
+    List<int> kinds;                // of each object the program named, or 0
+    Map<RtWinPool> pools;
+    Map<RtWinBuffer> buffers;
+    List<int> frames;               // callbacks for the next frame
+    int serial;
+    int surface;
+    int shell_surface;
+    int toplevel;
+    int pointer;
+    int attached;                   // the buffer for the next frame, 0 none, or -1 nothing new
+    bool configured;
+    string title;
+    int app;                        // NSApplication and so on
+    int mode;
+    int window;
+    int view;
+    int layer;
+    int colors;
+    int w;                          // of the window's content, in points
+    int h;
+    bool active;
+    bool closed;                    // the program was told
+    bool inside;                    // the pointer
+    int x;                          // in 256ths of a point
+    int y;
+    bool held;
+    int wheel;
+    int busy_until;                 // milliseconds
+}
+
+// Called where every program with a window begins. The display part never comes back from here.
+void rt_win_main() {
+    if (rt_argc() != 1 || rt_argv_len(0, 16) != 15 || rt_argv_copy(0, 15) != "capstan-display") { return; }
+    RtWin s = new RtWin{got: "", out: "", files: new List<int>(), kinds: new List<int>(), pools: new Map<RtWinPool>(),
+        buffers: new Map<RtWinBuffer>(), frames: new List<int>(), serial: 0, surface: 0, shell_surface: 0, toplevel: 0,
+        pointer: 0, attached: -1, configured: false, title: "", app: 0, mode: 0, window: 0, view: 0, layer: 0, colors: 0,
+        w: 0, h: 0, active: false, closed: false, inside: false, x: 0, y: 0, held: false, wheel: 0, busy_until: 0};
+    s.kinds.push(0);
+    s.kinds.push(1);
+    if (!rt_win_open(s)) { rt_sys_exit(1); }
+    while (true) {
+        int pool = rt_win_call(16, 0, 0, 0, 0, 0, 0);                    // objc_autoreleasePoolPush
+        rt_win_events(s);
+        rt_win_look(s);
+        rt_win_receive(s);
+        rt_win_flush(s);
+        rt_win_call(17, pool, 0, 0, 0, 0, 0);
+    }
+}
+
+// Something is not as it should be: the program is told, if it still listens.
+void rt_win_wrong(RtWin s, int object, string why) {
+    string text = why + char_str(0);
+    while (text.len() % 4 != 0) { text = text + char_str(0); }
+    rt_win_event(s, 1, 0, rt_win_u32(object) + rt_win_u32(1) + rt_win_u32(why.len() + 1) + text);
+    rt_win_flush(s);
+    rt_sys_exit(1);
+}
+
+bool rt_win_open(RtWin s) {
+    if (rt_win_call(18, rt_win_text(32, 256, "/System/Library/Frameworks/AppKit.framework/AppKit"), 2, 0, 0, 0, 0) == 0) { return false; }
+    int pool = rt_win_call(16, 0, 0, 0, 0, 0, 0);
+    s.app = rt_win_ask(rt_win_class("NSApplication"), "sharedApplication");
+    if (s.app == 0) { return false; }
+    rt_win_give(s.app, "setActivationPolicy:", 0);
+    s.mode = rt_win_ask(rt_win_string("kCFRunLoopDefaultMode"), "retain");
+    s.colors = rt_win_call(19, 0, 0, 0, 0, 0, 0);
+    rt_win_ask(s.app, "finishLaunching");
+    rt_win_call(17, pool, 0, 0, 0, 0, 0);
+    return s.mode != 0 && s.colors != 0;
+}
+
+// ---- to the program
+
+string rt_win_u32(int v) { return char_str(v & 255) + char_str((v >>> 8) & 255) + char_str((v >>> 16) & 255) + char_str((v >>> 24) & 255); }
+
+void rt_win_event(RtWin s, int object, int code, string words) {
+    if (s.out.len() > 262144) { rt_sys_exit(1); }                       // it has long stopped listening
+    s.out = s.out + rt_win_u32(object) + rt_win_u32(((8 + words.len()) << 16) | code) + words;
+}
+
+void rt_win_flush(RtWin s) {
+    int off = 0;
+    while (off < s.out.len()) {
+        int r = rt_sys_sendmsg(3, s.out, off, s.out.len() - off, -1);
+        if (r == -4) { continue; }
+        if (r == -11 || r == -105) { break; }                           // EAGAIN, ENOBUFS: later
+        if (r <= 0) { rt_sys_exit(0); }
+        off += r;
+    }
+    if (off > 0) { s.out = s.out.slice(off, s.out.len()); }
+}
+
+int rt_win_serial(RtWin s) {
+    s.serial = (s.serial + 1) & 1073741823;
+    return s.serial;
+}
+
+int rt_win_time() { return rt_host_mono_ms() & 4294967295; }
+
+void rt_win_configure(RtWin s, int w, int h) {
+    if (s.toplevel == 0 || s.shell_surface == 0) { return; }
+    string states = rt_win_u32(0);
+    if (s.active) { states = rt_win_u32(4) + rt_win_u32(4); }
+    rt_win_event(s, s.toplevel, 0, rt_win_u32(w) + rt_win_u32(h) + states);
+    rt_win_event(s, s.shell_surface, 0, rt_win_u32(rt_win_serial(s)));
+}
+
+// ---- from the program
+
+void rt_win_receive(RtWin s) {
+    while (rt_sys_poll(3, 1, 0) > 0) {
+        string got = rt_sys_recvmsg(3, 65536);
+        int n = rt_le_word(got, 0);
+        if (n == -4 || n == -11) { return; }
+        if (n <= 0) { rt_sys_exit(0); }                                 // the program has ended
+        s.busy_until = rt_host_mono_ms() + 1000;
+        if ((rt_le_word(got, 8) & 40) != 0) { rt_win_wrong(s, 1, "too much beside a message"); }
+        if (rt_le_word(got, 16) == 24) { s.files.push(rt_le(got, 48, 4)); }
+        if (s.files.len() > 8 || s.got.len() > 262144) { rt_win_wrong(s, 1, "too much at once"); }
+        s.got = s.got + got.slice(160, 160 + n);
+        int at = 0;
+        while (s.got.len() - at >= 8) {
+            int object = rt_le(s.got, at, 4);
+            int size = rt_le(s.got, at + 6, 2);
+            if (size < 8 || size % 4 != 0) { rt_win_wrong(s, 1, "a malformed request"); }
+            if (s.got.len() - at < size) { break; }
+            rt_win_request(s, object, rt_le(s.got, at + 4, 2), s.got.slice(at + 8, at + size));
+            at += size;
+        }
+        s.got = s.got.slice(at, s.got.len());
+    }
+}
+
+// Word k of a request, which must be there.
+int rt_win_arg(RtWin s, string p, int k) {
+    if (4 * k + 4 > p.len()) { rt_win_wrong(s, 1, "a request that is too short"); }
+    return rt_le(p, 4 * k, 4);
+}
+
+// The same with a sign.
+int rt_win_signed(RtWin s, string p, int k) {
+    int v = rt_win_arg(s, p, k);
+    if (v >= 2147483648) { return v - 4294967296; }
+    return v;
+}
+
+// A new object, which has the next number: the program never uses one again.
+int rt_win_new(RtWin s, int id, int kind) {
+    if (id != s.kinds.len() || id > 1048576) { rt_win_wrong(s, 1, "an object with an unexpected number"); }
+    s.kinds.push(kind);
+    return id;
+}
+
+void rt_win_gone(RtWin s, int id) {
+    s.kinds[id] = 0;
+    rt_win_event(s, 1, 1, rt_win_u32(id));
+}
+
+// Kinds of object: 1 wl_display, 2 wl_registry, 3 wl_callback, 4 wl_compositor, 5 wl_shm, 6 xdg_wm_base, 7 wl_seat,
+// 8 wl_surface, 9 xdg_surface, 10 xdg_toplevel, 11 wl_pointer, 12 wl_shm_pool, 13 wl_buffer, 14 wl_region.
+void rt_win_request(RtWin s, int id, int code, string p) {
+    if (id <= 0 || id >= s.kinds.len()) { rt_win_wrong(s, 1, "a request to no object"); }
+    int kind = s.kinds[id];
+    int first = 0;
+    if (p.len() >= 4) { first = rt_le(p, 0, 4); }
+    if (kind == 1 && code == 0) {                                       // sync
+        rt_win_new(s, rt_win_arg(s, p, 0), 3);
+        rt_win_event(s, first, 0, rt_win_u32(rt_win_serial(s)));
+        rt_win_gone(s, first);
+    } else if (kind == 1 && code == 1) {
+        rt_win_new(s, rt_win_arg(s, p, 0), 2);
+        rt_win_global(s, first, 1, "wl_compositor", 4);
+        rt_win_global(s, first, 2, "wl_shm", 1);
+        rt_win_global(s, first, 3, "xdg_wm_base", 1);
+        rt_win_global(s, first, 4, "wl_seat", 4);
+    } else if (kind == 2 && code == 0) {
+        rt_win_bind(s, p);
+    } else if (kind == 4 && code == 0) {
+        rt_win_new(s, rt_win_arg(s, p, 0), 8);
+        if (s.surface != 0) { rt_win_wrong(s, id, "more than one surface"); }
+        s.surface = first;
+    } else if (kind == 4 && code == 1) {
+        rt_win_new(s, rt_win_arg(s, p, 0), 14);
+    } else if (kind == 5 && code == 0) {
+        rt_win_pool(s, id, rt_win_new(s, rt_win_arg(s, p, 0), 12), rt_win_signed(s, p, 1));
+    } else if (kind == 6 && code == 2) {
+        rt_win_new(s, rt_win_arg(s, p, 0), 9);
+        if (s.shell_surface != 0 || rt_win_arg(s, p, 1) != s.surface) { rt_win_wrong(s, id, "not the surface"); }
+        s.shell_surface = first;
+    } else if (kind == 6 && (code == 0 || code == 3)) {                 // destroy, pong
+        return;
+    } else if (kind == 7 && code == 0) {
+        rt_win_new(s, rt_win_arg(s, p, 0), 11);
+        if (s.pointer != 0) { rt_win_wrong(s, id, "more than one pointer"); }
+        s.pointer = first;
+    } else if (kind == 8) {
+        rt_win_surface(s, id, code, p);
+    } else if (kind == 9 && code == 1) {
+        rt_win_new(s, rt_win_arg(s, p, 0), 10);
+        if (s.toplevel != 0) { rt_win_wrong(s, id, "more than one window"); }
+        s.toplevel = first;
+    } else if (kind == 9 && (code == 0 || code == 3 || code == 4)) {    // destroy, set_window_geometry, ack_configure
+        if (code == 0) { s.shell_surface = 0; rt_win_gone(s, id); }
+    } else if (kind == 10) {
+        rt_win_toplevel(s, id, code, p);
+    } else if (kind == 11 && code < 2) {                                // set_cursor: the pointer is macOS's
+        if (code == 1) { s.pointer = 0; rt_win_gone(s, id); }
+    } else if (kind == 12 && code == 0) {
+        rt_win_buffer(s, id, p);
+    } else if (kind == 12 && code == 1) {
+        if (let pool = s.pools.get(int_to_str(id))) { rt_win_pool_less(pool); }
+        s.pools.remove(int_to_str(id));
+        rt_win_gone(s, id);
+    } else if (kind == 13 && code == 0) {
+        if (let b = s.buffers.get(int_to_str(id))) { rt_win_pool_less(b.pool); }
+        s.buffers.remove(int_to_str(id));
+        if (s.attached == id) { s.attached = 0; }
+        rt_win_gone(s, id);
+    } else if (kind == 14) {
+        if (code == 0) { rt_win_gone(s, id); }
+    } else {
+        rt_win_wrong(s, id, "a request that is not known here");
+    }
+}
+
+void rt_win_global(RtWin s, int registry, int name, string kind, int version) {
+    string text = kind + char_str(0);
+    while (text.len() % 4 != 0) { text = text + char_str(0); }
+    rt_win_event(s, registry, 0, rt_win_u32(name) + rt_win_u32(kind.len() + 1) + text + rt_win_u32(version));
+}
+
+void rt_win_bind(RtWin s, string p) {
+    int name = rt_win_arg(s, p, 0);
+    int length = rt_win_arg(s, p, 1);
+    if (name < 1 || name > 4 || length > 64) { rt_win_wrong(s, 1, "a request for what is not offered"); }
+    int id = rt_win_arg(s, p, 2 + (length + 3) / 4 + 1);
+    rt_win_new(s, id, 3 + name);
+    if (name == 4) { rt_win_event(s, id, 0, rt_win_u32(1)); }           // a pointer, and nothing else
+}
+
+void rt_win_surface(RtWin s, int id, int code, string p) {
+    if (code == 0) {
+        s.surface = 0;
+        rt_win_gone(s, id);
+    } else if (code == 1) {                                             // attach
+        int buffer = rt_win_arg(s, p, 0);
+        if (buffer != 0 && !s.buffers.has(int_to_str(buffer))) { rt_win_wrong(s, id, "no such buffer"); }
+        s.attached = buffer;
+    } else if (code == 3) {                                             // frame
+        s.frames.push(rt_win_new(s, rt_win_arg(s, p, 0), 3));
+        if (s.frames.len() > 64) { rt_win_wrong(s, id, "too many callbacks"); }
+    } else if (code == 6) {
+        rt_win_commit(s);
+    } else if (code > 9 || (code == 7 && rt_win_arg(s, p, 0) != 0) || (code == 8 && rt_win_arg(s, p, 0) != 1)) {
+        rt_win_wrong(s, id, "a surface that is turned or scaled");
+    }
+}
+
+void rt_win_commit(RtWin s) {
+    if (s.attached > 0) {
+        if (!s.configured) { rt_win_wrong(s, s.surface, "a frame before the first configure"); }
+        if (let b = s.buffers.get(int_to_str(s.attached))) { rt_win_show(s, b); }
+        rt_win_event(s, s.attached, 0, "");                             // release: it was copied
+        s.attached = -1;
+    } else if (s.toplevel != 0 && !s.configured) {
+        s.configured = true;
+        s.active = true;
+        rt_win_configure(s, 0, 0);
+    }
+    for (int i = 0; i < s.frames.len(); i += 1) {
+        rt_win_event(s, s.frames[i], 0, rt_win_u32(rt_win_time()));
+        rt_win_gone(s, s.frames[i]);
+    }
+    s.frames = new List<int>();
+}
+
+void rt_win_toplevel(RtWin s, int id, int code, string p) {
+    if (code == 0) {
+        rt_win_give(s.window, "orderOut:", 0);
+        s.closed = true;
+        s.toplevel = 0;
+        rt_win_gone(s, id);
+    } else if (code == 2) {                                             // set_title
+        int length = rt_win_arg(s, p, 0);
+        if (length < 1 || 4 + length > p.len()) { rt_win_wrong(s, id, "a malformed title"); }
+        s.title = p.slice(4, 4 + length - 1);
+        if (s.window != 0) { rt_win_name(s); }
+    } else if (code == 1 || code == 4 || code == 6 || code > 13) {      // a parent, a menu, resizing by the program
+        rt_win_wrong(s, id, "a request that is not known here");
+    }
+}
+
+void rt_win_name(RtWin s) {
+    int text = rt_win_string(s.title);
+    if (text != 0) { rt_win_give(s.window, "setTitle:", text); }
+}
+
+// ---- shared memory
+
+void rt_win_pool(RtWin s, int shm, int id, int size) {
+    if (s.files.len() == 0) { rt_win_wrong(s, shm, "a pool without its memory"); }
+    int fd = s.files[0];
+    List<int> rest = new List<int>();
+    for (int i = 1; i < s.files.len(); i += 1) { rest.push(s.files[i]); }
+    s.files = rest;
+    string st = rt_sys_stat(fd, "", 4096);
+    if (size <= 0 || rt_le(st, 0, 8) != 0 || rt_le(st, 56, 8) < size) { rt_win_wrong(s, shm, "a pool larger than its memory"); }
+    int at = rt_win_call(5, 0, size, 1, 1, fd, 0);                        // mmap(PROT_READ, MAP_SHARED)
+    rt_close(fd);
+    if (at == -1 || at == 0) { rt_win_wrong(s, shm, "a pool that cannot be read"); }
+    s.pools.set(int_to_str(id), new RtWinPool{at: at, size: size, uses: 1});
+}
+
+void rt_win_pool_less(RtWinPool pool) {
+    pool.uses -= 1;
+    if (pool.uses == 0) { rt_win_call(6, pool.at, pool.size, 0, 0, 0, 0); }
+}
+
+void rt_win_buffer(RtWin s, int pool_id, string p) {
+    int id = rt_win_new(s, rt_win_arg(s, p, 0), 13);
+    int from = rt_win_signed(s, p, 1);
+    int w = rt_win_signed(s, p, 2);
+    int h = rt_win_signed(s, p, 3);
+    int row = rt_win_signed(s, p, 4);
+    if (let pool = s.pools.get(int_to_str(pool_id))) {
+        if (from < 0 || w < 1 || h < 1 || w > 16384 || h > 16384 || row < 4 * w || row > 65536 || from > pool.size - row * h) {
+            rt_win_wrong(s, pool_id, "a buffer outside its pool");
+        }
+        if (rt_win_arg(s, p, 5) > 1) { rt_win_wrong(s, pool_id, "an unknown format"); }
+        pool.uses += 1;
+        s.buffers.set(int_to_str(id), new RtWinBuffer{pool: pool, from: from, w: w, h: h, row: row});
+    }
+}
+
+// ---- the window
+
+void rt_win_show(RtWin s, RtWinBuffer b) {
+    if (s.closed) { return; }
+    if (s.window == 0) { rt_win_make(s, b.w, b.h); }
+    // A copy, so that the program may write the next frame there.
+    int data = rt_win_call(20, 0, b.pool.at + b.from, b.row * b.h, 0, 0, 0);  // CFDataCreate
+    int source = rt_win_call(21, data, 0, 0, 0, 0, 0);                    // CGDataProviderCreateWithCFData
+    rt_win_set(6, 8198);                                                // kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little
+    rt_win_set(7, source);
+    for (int k = 8; k < 11; k += 1) { rt_win_set(k, 0); }
+    int image = rt_win_call(22, b.w, b.h, 8, 32, b.row, s.colors);         // CGImageCreate
+    if (data == 0 || source == 0 || image == 0) { rt_win_wrong(s, s.surface, "no memory for a frame"); }
+    int change = rt_win_class("CATransaction");
+    rt_win_ask(change, "begin");
+    rt_win_give(change, "setDisableActions:", 1);
+    rt_win_give(s.layer, "setContents:", image);
+    rt_win_ask(change, "commit");
+    rt_win_call(23, image, 0, 0, 0, 0, 0);
+    rt_win_call(24, source, 0, 0, 0, 0, 0);
+    rt_win_call(25, data, 0, 0, 0, 0, 0);
+}
+
+void rt_win_make(RtWin s, int w, int h) {
+    int raw = rt_win_ask(rt_win_class("NSWindow"), "alloc");
+    // A title, and it can be closed, put away and resized.
+    s.window = rt_win_tell(raw, "initWithContentRect:styleMask:backing:defer:", 15, 2, 0, 0, 0, 0, 256 * w, 256 * h);
+    s.view = rt_win_ask(s.window, "contentView");
+    s.layer = rt_win_ask(rt_win_ask(rt_win_class("CALayer"), "layer"), "retain");
+    if (s.window == 0 || s.view == 0 || s.layer == 0) { rt_win_wrong(s, s.surface, "no window"); }
+    s.w = w;
+    s.h = h;
+    rt_win_give(s.window, "setReleasedWhenClosed:", 0);
+    rt_win_give(s.window, "setAcceptsMouseMovedEvents:", 1);
+    rt_win_name(s);
+    rt_win_give(s.view, "setLayer:", s.layer);
+    rt_win_give(s.view, "setWantsLayer:", 1);
+    rt_win_ask(s.window, "center");
+    rt_win_give(s.window, "makeKeyAndOrderFront:", 0);
+    rt_win_give(s.app, "activateIgnoringOtherApps:", 1);
+}
+
+// What has changed about the window since the program was last told.
+void rt_win_look(RtWin s) {
+    if (s.window == 0 || s.closed) { return; }
+    if (!rt_win_is(s.window, "isVisible") && !rt_win_is(s.window, "isMiniaturized") && !rt_win_is(s.app, "isHidden")) {
+        rt_win_close(s);
+        return;
+    }
+    rt_win_ask(s.view, "frame");
+    int w = rt_win_word(13) / 256;
+    int h = rt_win_word(14) / 256;
+    bool active = rt_win_is(s.window, "isKeyWindow");
+    if (w >= 1 && h >= 1 && w <= 16384 && h <= 16384 && (w != s.w || h != s.h || active != s.active)) {
+        s.w = w;
+        s.h = h;
+        s.active = active;
+        rt_win_configure(s, w, h);
+    }
+    // AppKit keeps the end of a press for itself while a window is moved or resized.
+    if (s.held && (rt_win_ask(rt_win_class("NSEvent"), "pressedMouseButtons") & 1) == 0) { rt_win_button(s, false); }
+}
+
+void rt_win_close(RtWin s) {
+    if (s.toplevel != 0 && !s.closed) { rt_win_event(s, s.toplevel, 1, ""); }
+    s.closed = true;
+}
+
+// ---- the pointer
+
+// Waits for what the user does, not for long: the program may have sent something.
+void rt_win_events(RtWin s) {
+    int wait = 8;                                                       // 256ths of a second
+    if (rt_host_mono_ms() < s.busy_until) { wait = 1; }
+    int until = rt_win_tell(rt_win_class("NSDate"), "dateWithTimeIntervalSinceNow:", 0, 0, 0, 0, wait, 0, 0, 0);
+    for (int n = 0; n < 64; n += 1) {
+        int e = rt_win_tell(s.app, "nextEventMatchingMask:untilDate:inMode:dequeue:", -1, until, s.mode, 1, 0, 0, 0, 0);
+        if (e == 0) { return; }
+        until = 0;
+        s.busy_until = rt_host_mono_ms() + 1000;
+        int kind = rt_win_ask(e, "type");
+        if (kind == 10 || kind == 11) {                                 // a key: Command with Q or W closes the window
+            int key = rt_win_ask(e, "keyCode") & 65535;
+            if (kind == 10 && (rt_win_ask(e, "modifierFlags") & 1048576) != 0 && (key == 12 || key == 13)) {
+                rt_win_give(s.window, "orderOut:", 0);
+                rt_win_close(s);
+            }
+            continue;
+        }
+        if (s.window != 0 && rt_win_ask(e, "window") == s.window) { rt_win_pointer(s, e, kind); }
+        rt_win_give(s.app, "sendEvent:", e);
+    }
+}
+
+void rt_win_pointer(RtWin s, int e, int kind) {
+    if (kind != 1 && kind != 2 && kind != 5 && kind != 6 && kind != 22) { return; }
+    if (s.pointer == 0 || s.closed) { return; }
+    rt_win_ask(e, "locationInWindow");
+    int x = rt_win_word(11);
+    int y = 256 * s.h - rt_win_word(12);                                // macOS counts from the bottom
+    // As far as a number of the protocol goes, whatever AppKit says.
+    if (x < -2147483648 || x > 2147483647 || y < -2147483648 || y > 2147483647) { return; }
+    bool inside = x >= 0 && y >= 0 && x < 256 * s.w && y < 256 * s.h;
+    if (inside && !s.inside) {
+        s.inside = true;
+        rt_win_event(s, s.pointer, 0, rt_win_u32(rt_win_serial(s)) + rt_win_u32(s.surface) + rt_win_u32(x) + rt_win_u32(y));
+    } else if (!inside && s.inside && !s.held) {
+        s.inside = false;
+        rt_win_event(s, s.pointer, 1, rt_win_u32(rt_win_serial(s)) + rt_win_u32(s.surface));
+    } else if (s.inside && (x != s.x || y != s.y)) {
+        rt_win_event(s, s.pointer, 2, rt_win_u32(rt_win_time()) + rt_win_u32(x) + rt_win_u32(y));
+    }
+    s.x = x;
+    s.y = y;
+    if (kind == 1 && inside && !s.held) { rt_win_button(s, true); }
+    if (kind == 2 && s.held) { rt_win_button(s, false); }
+    if (kind == 22 && inside) {
+        rt_win_ask(e, "scrollingDeltaY");
+        int turned = rt_win_word(11);
+        if (turned < -1048576 || turned > 1048576) { return; }
+        if (!rt_win_is(e, "hasPreciseScrollingDeltas")) { turned = 10 * turned; }
+        s.wheel -= turned;                                              // down is more here
+        while (s.wheel >= 2560 || s.wheel <= -2560) {                   // a step is ten points
+            int step = 2560;
+            if (s.wheel < 0) { step = -2560; }
+            rt_win_event(s, s.pointer, 4, rt_win_u32(rt_win_time()) + rt_win_u32(0) + rt_win_u32(step));
+            s.wheel -= step;
+        }
+    }
+}
+
+void rt_win_button(RtWin s, bool down) {
+    int state = 0;
+    if (down) { state = 1; }
+    s.held = down;
+    if (s.pointer == 0) { return; }
+    rt_win_event(s, s.pointer, 3, rt_win_u32(rt_win_serial(s)) + rt_win_u32(rt_win_time()) + rt_win_u32(272) + rt_win_u32(state));
+}

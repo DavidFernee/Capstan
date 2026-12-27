@@ -227,6 +227,7 @@ def main():
         with open(runtime, "w", encoding="utf-8") as f:
             f.write(whole.replace(WORKER, "    rt_lit_thread(rt_word(RT_D_WORKER));\n").replace(START, START + "    rt_actor_check();\n") + TESTS)
         shutil.copy(os.path.join(root, "lib", "native", "rt_mac.cap"), tmp)
+        shutil.copy(os.path.join(root, "lib", "native", "rt_mac_window.cap"), tmp)
         with open(source, "w", encoding="utf-8") as f:
             f.write("int main() { return 0; }\n")
         done = subprocess.run([compiler, "native", "--macos", "-o", made, "--rt", runtime, source], capture_output=True, text=True)

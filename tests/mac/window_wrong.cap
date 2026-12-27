@@ -1,0 +1,84 @@
+// Built by tests/mac/window.py: requests that no compositor may take, one for each number given. The display part must
+// end, and must not end for the one that is right (0).
+void word(ByteBuffer b, int v) { for (int i = 0; i < 4; i += 1) { b.push((v >>> (8 * i)) & 255); } }
+
+// `words` are numbers with a space between them.
+ByteBuffer request(int object, int code, string words) {
+    List<int> all = new List<int>();
+    int v = 0;
+    bool minus = false;
+    for (int i = 0; i <= words.len() && words != ""; i += 1) {
+        if (i == words.len() || words.at(i) == ' ') {
+            if (minus) { v = -v; }
+            all.push(v);
+            v = 0;
+            minus = false;
+        } else if (words.at(i) == '-') {
+            minus = true;
+        } else {
+            v = 10 * v + words.at(i) - '0';
+        }
+    }
+    ByteBuffer b = byte_buffer(256);
+    word(b, object);
+    word(b, ((8 + 4 * all.len()) << 16) | code);
+    for (int i = 0; i < all.len(); i += 1) { word(b, all[i]); }
+    return b;
+}
+
+bool say(DisplayConnection c, int object, int code, string words) { return display_send(c, request(object, code, words).freeze(), none, 1000) == 0; }
+
+// name, a text of `letters` letters (only how long it is matters), version, id
+void bind(DisplayConnection c, int name, int id) { say(c, 2, 0, $"{name} 4 7303014 1 {id}"); }
+
+void wrong(DisplayConnection c, SharedMemory m, int n) {
+    say(c, 1, 1, "2");
+    bind(c, 1, 3);
+    bind(c, 2, 4);
+    bind(c, 3, 5);
+    bind(c, 4, 6);
+    say(c, 3, 0, "7");                                       // a surface
+    int size = 40000;
+    if (n == 3) { size = 40001; }
+    if (n == 12) { size = -1; }
+    if (n == 2) { say(c, 4, 0, $"8 {size}"); return; }
+    display_send(c, request(4, 0, $"8 {size}").freeze(), m, 1000);
+    if (n == 1) { say(c, 50, 0, "1"); }
+    if (n == 4) { say(c, 8, 0, "9 4 100 100 400 0"); }
+    if (n == 5) { say(c, 8, 0, "9 0 100 100 396 0"); }
+    if (n == 6) { say(c, 8, 0, "9 -4 100 100 400 0"); }
+    if (n == 13) { say(c, 8, 0, "9 0 100 2147483647 400 0"); }
+    if (n == 14) { say(c, 8, 0, "9 0 100 100 400 7"); }
+    if (n == 8) { say(c, 8, 0, "10 0 100 100 400 0"); }
+    if (n == 15) { say(c, 8, 0, "9 0 100"); }
+    if (n == 7) { say(c, 7, 1, "8 0 0"); }
+    if (n == 10) { say(c, 6, 1, "9"); }                     // a keyboard
+    if (n == 11) { ByteBuffer b = byte_buffer(8); word(b, 1); word(b, 4 << 16); display_send(c, b.freeze(), none, 1000); }
+    if (n == 0 || n == 9) {
+        say(c, 8, 0, "9 0 100 100 400 0");
+        say(c, 8, 1, "");                                    // the buffer keeps its pool
+    }
+    if (n == 9) {
+        say(c, 7, 1, "9 0 0");
+        say(c, 7, 6, "");
+    }
+}
+
+int main() {
+    for (int n = 0; n < 16; n += 1) {
+        if (let c = host_display()) { if (let a = host_shm(40000)) { if (let m = shm_create(a, 40000)) {
+            wrong(c, m, n);
+            say(c, 1, 0, "10");
+            bool ended = false;
+            Tainted all = taint("");
+            for (int i = 0; i < 100 && !ended; i += 1) {
+                if (let some = display_receive(c, 4096, 20)) { all = all + some; if (n == 0 && i > 20) { break; } } else { ended = true; }
+            }
+            println($"{n} {ended} " + escape_log(all));
+            host_close(c);
+            host_close(m);
+            host_close(a);
+        } } }
+    }
+    return 0;
+}

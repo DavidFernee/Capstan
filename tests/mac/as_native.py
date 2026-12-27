@@ -20,9 +20,10 @@ def compile_for_mac(root, loader, compiler, args):
         os.execv(compiler, [compiler, *args])
     out = args[args.index("-o") + 1]
     runtime = args[args.index("--rt") + 1]
-    beside = os.path.join(os.path.dirname(runtime), "rt_mac.cap")
-    if not os.path.exists(beside):                              # a runtime that the test has changed
-        shutil.copy(os.path.join(root, "lib", "native", "rt_mac.cap"), beside)
+    for name in ("rt_mac.cap", "rt_mac_window.cap"):
+        beside = os.path.join(os.path.dirname(runtime), name)
+        if not os.path.exists(beside):                          # a runtime that the test has changed
+            shutil.copy(os.path.join(root, "lib", "native", name), beside)
     args = [out + ".mac" if i and args[i - 1] == "-o" else a for i, a in enumerate(args)]
     status = subprocess.run([compiler, "native", "--macos", *args[1:]], check=False).returncode
     if status == 0:

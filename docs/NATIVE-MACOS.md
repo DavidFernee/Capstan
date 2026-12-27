@@ -22,7 +22,7 @@ macOS, on an emulated processor, which is also what the automatic tests use (`te
   in, and the system calls. Apple keeps only the functions of libSystem stable, so the program calls those. The runtime asks
   as it asks Linux, and one routine turns each request into Apple's and each answer back; one it does not know gets ENOSYS.
 - `lib/native/rt_mac.cap` replaces those functions of `lib/native/rt.cap` that differ on a Mac: the checks at the start, and
-  how files are opened. It is read as the end of that file.
+  how files are opened. It is read as the end of that file, and after it `lib/native/rt_mac_window.cap` ("Windows").
 
 The program is linked twice, for two places, and only the listed addresses may differ, as for Schooner. There are none in
 the code. The same sources make the same file, byte for byte.
@@ -60,12 +60,9 @@ three, and gave the same weights each time.
 | Seachest's integrity test | the program in memory | the same; an address is compared by what it points at, since it has moved |
 | Set-user-ID | no directories or addresses from the command line | the same (`issetugid`) |
 | A network connection's socket | made so that it does not wait, closes itself and raises no signal | set at once after it is made, or it is closed again |
+| A window | the compositor is another program | so is the part that shows it: AppKit is loaded only in a second process, which cannot touch the program's memory |
 
 The signature is "ad hoc": it says that the file is as it was made, not who made it.
-
-## What is refused
-
-Windows (`host_display`), when the program is built.
 
 ## Shared memory
 
@@ -73,6 +70,26 @@ macOS has no memory without a name, as Linux has. The runtime makes it under a n
 random bits) and takes the name away at once. It is never a file, and macOS lets its size be set only once, which the
 runtime tries before the program gets it: what cannot be shown to keep its size is given back. Pixels are written through
 a map of the pages they are in, for as long as that takes.
+
+## Windows
+
+`host_display()` gives a program the same connection as on Linux, and the program speaks the same protocol, Wayland, over
+it: `lib/shroud/wayland_client.cap` and programs that use it are unchanged. macOS has no Wayland, so the runtime starts the
+same executable once more as its **display part** (`lib/native/rt_mac_window.cap`, in Capstan). That is the other end of the
+connection: it does as much of a compositor's work as one window with a pointer needs, and shows each frame through AppKit.
+
+- AppKit is large and not ours, so it is loaded in that second process only. The program itself still has no library but
+  libSystem. The display part gets one end of a socket and standard error, no other file and no `CAPSTAN_` variable.
+- It checks each request as if a stranger had sent it: sizes, offsets, numbers of objects, and that a pool is no
+  larger than its memory. For anything unexpected it sends the protocol's error and ends. A frame is copied before it
+  is shown, so the program cannot change it afterwards.
+- What it can call is a fixed list in `compiler/native_mac.cap` (`MX_WINDOW`). Each function is looked up by name when it
+  is called, so no address of a function is ever in memory that can be written.
+- A program that does not ask for `host_display()` has none of this in it.
+
+Not there yet: the keyboard (nor has the Linux client one), more than one window, and the full sharpness of a Retina
+screen: a frame has one pixel for each point and macOS enlarges it. Command-Q and Command-W close the window. While the
+user drags an edge, the last frame is stretched. It has been tried only in the stand-in, not yet on a Mac.
 
 ## Actors
 
@@ -128,6 +145,9 @@ byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of
   of the actors' heaps and of their network operations.
 - `tests/mac/litmus.py`: the order of memory accesses that actors rely on. It shows something only on a real Mac.
 - `tests/mac/net.py`: the network clients of `tests/net` end as on Linux, against the same peers.
+- `tests/mac/window.py`: a Shroud program's frames reach AppKit pixel for pixel as they reach a compositor on Linux; a click,
+  the wheel, a new size and closing arrive; 15 wrong requests each end the display part, for the right reason; and shared
+  memory holds what was written, at offsets on both sides of a page's edge. AppKit is a stand-in too (`tests/mac/window.h`).
 - `tests/mac/launch.py`: the two launchers pass the same.
 - `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.
 - `tests/helm/arm_words.py`: every hand-written instruction is what the assembler makes of its text.

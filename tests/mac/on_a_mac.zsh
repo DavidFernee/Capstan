@@ -73,5 +73,15 @@ done
 
 print -- "8. actors and the network, $times times"
 if (cd more && perl run.pl $times | sed 's/^/   /'; exit $pipestatus[1]); then print -- "   pass"; else print -- "   FAIL"; failed+=1; fi
+
+print -- "9. shared memory, and a window for four seconds"
+for f in shared*(*); do
+  said=$(./$f 2>&1); code=$?
+  if [[ $said == 0 && $code == 0 ]]; then print -- "   pass: $f"; else print -r -- "   FAIL: $f ended with $code and said: $said"; failed+=1; fi
+done
+said=$(./window --exit-after 4000 2>&1); code=$?
+print -r -- "   ${said//$'\n'/, }"
+if [[ $code == 0 && $said == *"frames "[1-9]* ]]; then print -- "   pass, if you saw it"; else print -- "   FAIL: ended with $code"; failed+=1; fi
+
 print -- "faults: $failed"
 exit $(( failed > 0 ))

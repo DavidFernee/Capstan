@@ -28,6 +28,7 @@
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -87,7 +88,18 @@ static long stat_out(int r, struct stat *s, struct d_stat *d) {
 static long f_exit(long c) { _exit((int)c); }
 static long f_write(long fd, const void *p, long n) { return ret(write((int)fd, p, (size_t)n)); }
 static long f_read(long fd, void *p, long n) { return ret(read((int)fd, p, (size_t)n)); }
-static long f_close(long fd) { return ret(close((int)fd)); }
+static int is_shared(long fd);
+/* What shared memory holds when the program closes it goes to the file MAC_SHM_OUT. */
+static long f_close(long fd) {
+    const char *to = getenv("MAC_SHM_OUT");
+    struct stat s;
+    if (to && is_shared(fd) && !fstat((int)fd, &s)) {
+        uint8_t *p = mmap(NULL, (size_t)s.st_size, PROT_READ, MAP_SHARED, (int)fd, 0);
+        FILE *f = fopen(to, "wb");
+        if (p == MAP_FAILED || !f || fwrite(p, 1, (size_t)s.st_size, f) != (size_t)s.st_size || fclose(f)) bad("shared memory cannot be read back");
+    }
+    return ret(close((int)fd));
+}
 static long f_open(const char *p, long f, long mode) { return ret(open(p, open_flags((int)f), (mode_t)mode)); }
 /* A Mac has /private/tmp, which /tmp is a link to. */
 static long f_openat(long d, const char *p, long f, long mode) {
@@ -135,6 +147,7 @@ static long f_mmap(void *a, long n, long prot, long flags, long fd, long off) {
         if (fstat((int)fd, &s) || off + n > ((s.st_size + 16383) & ~16383L)) { d_errno = 22; return -1; }
         return ret((long)mmap(NULL, (size_t)n, 3, MAP_SHARED, (int)fd, off));
     }
+    if (!a && fd >= 0 && prot == 1 && flags == 1 && !off) return ret((long)mmap(NULL, (size_t)n, 1, MAP_SHARED, (int)fd, 0));
     if (a || fd != -1 || off || (prot & 4) || (flags & ~0x40L) != 0x1002) bad("mmap() asked for something else than new memory");
     return ret((long)mmap(NULL, (size_t)n, (int)prot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0));
 }
@@ -285,13 +298,36 @@ static long f_send(long fd, const void *p, long n, long flags) {
 }
 struct d_msghdr { void *name; uint32_t namelen, p1; struct iovec *iov; int32_t iovlen, p2; void *control; uint32_t controllen; int32_t flags; };
 static long f_recvmsg(long fd, struct d_msghdr *m, long flags) {
-    if (flags != 0x80 || m->name || m->namelen || m->iovlen != 1 || m->control || m->controllen) bad("recvmsg()");
+    if (flags != 0x80 || m->name || m->namelen || m->iovlen != 1 || !m->control != !m->controllen) bad("recvmsg()");
     struct msghdr h = {0};
+    union { struct cmsghdr c; uint8_t room[128]; } beside;
     h.msg_iov = m->iov; h.msg_iovlen = 1;
+    if (m->control) { h.msg_control = &beside; h.msg_controllen = sizeof beside; }
     long r = recvmsg((int)fd, &h, MSG_DONTWAIT);
-    m->flags = (h.msg_flags & MSG_TRUNC ? 0x10 : 0) | 0x8;     /* and one that the program does not know */
+    m->flags = (h.msg_flags & MSG_TRUNC ? 0x10 : 0) | (h.msg_flags & MSG_CTRUNC ? 0x20 : 0) | 0x8;     /* and one that the program does not know */
+    struct cmsghdr *c = r >= 0 && m->control ? CMSG_FIRSTHDR(&h) : NULL;
+    m->controllen = 0;
+    if (c) {                                                /* files: Apple's header is 12 bytes */
+        uint32_t *to = m->control, n = (uint32_t)(c->cmsg_len - CMSG_LEN(0));
+        to[0] = 12 + n; to[1] = 0xffff; to[2] = 1;
+        memcpy(to + 3, CMSG_DATA(c), n);
+        m->controllen = 12 + n;
+    }
     return ret(r);
 }
+/* one file beside the bytes */
+static long f_sendmsg(long fd, struct d_msghdr *m, long flags) {
+    uint32_t *from = m->control;
+    if (flags != 0x80 || m->name || m->namelen || m->iovlen != 1 || m->controllen != 16 || from[0] != 16 || from[1] != 0xffff || from[2] != 1) bad("sendmsg()");
+    struct msghdr h = {0};
+    union { struct cmsghdr c; uint8_t room[CMSG_SPACE(4)]; } beside;
+    memset(&beside, 0, sizeof beside);
+    h.msg_iov = m->iov; h.msg_iovlen = 1; h.msg_control = &beside; h.msg_controllen = sizeof beside;
+    beside.c.cmsg_len = CMSG_LEN(4); beside.c.cmsg_level = SOL_SOCKET; beside.c.cmsg_type = SCM_RIGHTS;
+    memcpy(CMSG_DATA(&beside.c), from + 3, 4);
+    return ret(sendmsg((int)fd, &h, MSG_DONTWAIT | (quiet[fd] ? MSG_NOSIGNAL : 0)));
+}
+#include "window.h"
 /* ---- threads ---- */
 static long f_pause(void) { return ret(pause()); }
 static long f_pthread_create(uint64_t *t, void *how, void *(*f)(void *), void *with) {
@@ -347,6 +383,7 @@ static long f_fstatfs(long fd, uint8_t *o) {
 }
 
 /* A call as Apple's compiler makes it: `stack` says which argument comes on the stack. */
+static long f_dlsym(long where, const char *name);
 static const struct { const char *name; void *f; int stack; } functions[] = {
     {"_exit", f_exit, 0}, {"write", f_write, 0}, {"read", f_read, 0}, {"close", f_close, 0}, {"open", f_open, 2}, {"openat", f_openat, 3},
     {"fstat", f_fstat, 0}, {"fstatat", f_fstatat, 0}, {"__getdirentries64", f_getdirentries64, 0}, {"mmap", f_mmap, 0}, {"munmap", f_munmap, 0},
@@ -355,33 +392,51 @@ static const struct { const char *name; void *f; int stack; } functions[] = {
     {"unlinkat", f_unlinkat, 0}, {"renameat", f_renameat, 0}, {"linkat", f_linkat, 0}, {"renameatx_np", f_renameatx_np, 0}, {"poll", f_poll, 0},
     {"socket", f_socket, 0}, {"connect", f_connect, 0}, {"setsockopt", f_setsockopt, 0}, {"getsockopt", f_getsockopt, 0}, {"send", f_send, 0},
     {"recvmsg", f_recvmsg, 0}, {"shm_open", f_shm_open, 2}, {"shm_unlink", f_shm_unlink, 0},
+    {"sendmsg", f_sendmsg, 0}, {"dlsym", f_dlsym, 0},
     {"pause", f_pause, 0}, {"kqueue", f_kqueue, 0}, {"kevent", f_kevent, 0}, {"pthread_create", f_pthread_create, 0},
     {"pthread_detach", f_pthread_detach, 0}, {"pthread_exit", f_pthread_exit, 0}, {"os_sync_wait_on_address", f_wait, 0},
     {"os_sync_wake_by_address_any", f_wake_any, 0}, {"os_sync_wake_by_address_all", f_wake_all, 0},
     {"ftruncate", f_ftruncate, 0}, {"pwrite", f_pwrite, 0}, {"__error", f_error, 0}, {"getpid", f_getpid, 0}, {"geteuid", f_geteuid, 0},
     {"issetugid", f_issetugid, 0}, {"csops", f_csops, 0}, {"_dyld_image_count", f_image_count, 0}, {"_dyld_get_image_header", f_image_header, 0},
     {"_dyld_get_image_vmaddr_slide", f_image_slide, 0}, {"_dyld_get_image_name", f_image_name, 0}, {"_NSGetMachExecuteHeader", f_main_header, 0},
-    {"strcmp", f_strcmp, 0}, {"mach_vm_region_recurse", f_region, 0}, {"fstatfs", f_fstatfs, 0}, {"mach_task_self_", &f_task, -1}};
+    {"strcmp", f_strcmp, 0}, {"mach_vm_region_recurse", f_region, 0}, {"fstatfs", f_fstatfs, 0}, {"mach_task_self_", &f_task, -1}, WINDOW_FUNCTIONS};
 #define N ((int)(sizeof functions / sizeof functions[0]))
+
+/* The address the program calls for a function it has, whether it was linked or asked for by name. */
+extern uint8_t entries[];
+extern int32_t stacks[];
+extern void *targets[];
+static uint64_t entry_of(const char *name) {
+    int k = 0;
+    while (k < N && strcmp(functions[k].name, name)) k++;
+    if (k == N) { fprintf(stderr, "loader: libSystem has no %s\n", name); _exit(99); }
+    stacks[k] = functions[k].stack; targets[k] = functions[k].f;
+    return functions[k].stack < 0 ? (uint64_t)functions[k].f : (uint64_t)(entries + 16 * k);
+}
+static long f_dlsym(long where, const char *name) {
+    if (where != -2) bad("dlsym()");
+    return (long)entry_of(name);
+}
 
 /* One entry of 32 bytes for each function: x17 = its number, then the common part, which moves the argument from the
    stack, makes the call, and afterwards spoils every register that a function may change. */
-extern uint8_t entries[];
 __asm__(".text\n.balign 16\n.globl entries\nentries:\n"
-        ".set i, 0\n.rept 96\nmov x17, #i\nb common\n.balign 16\n.set i, i + 1\n.endr\n"
+        ".set i, 0\n.rept 128\nmov x17, #i\nb common\n.balign 16\n.set i, i + 1\n.endr\n"
         "common:\n"
         "mov x16, sp\ntst x16, #15\nb.ne unaligned\n"
         "stp x29, x30, [sp, #-32]!\nstr x16, [sp, #16]\nmov x29, sp\n"
         "adrp x9, stacks\nadd x9, x9, :lo12:stacks\nldr w10, [x9, x17, lsl #2]\n"
         "cmp w10, #2\nb.ne 1f\nmov x2, #-1\nldr x2, [x16]\n1: cmp w10, #3\nb.ne 2f\nldr x3, [x16]\n2:\n"
+        "adrp x9, on_stack\nadd x9, x9, :lo12:on_stack\nstr x16, [x9]\n"
         "adrp x9, targets\nadd x9, x9, :lo12:targets\nldr x9, [x9, x17, lsl #3]\nblr x9\n"
+        "adrp x9, fractions\nadd x9, x9, :lo12:fractions\nldp d0, d1, [x9]\nldp d2, d3, [x9, #16]\n"
         "ldp x29, x30, [sp], #32\n"
         "movn x1, #0x1111, lsl #32\nmov x2, x1\nmov x3, x1\nmov x4, x1\nmov x5, x1\nmov x6, x1\nmov x7, x1\nmov x8, x1\nmov x9, x1\n"
         "mov x10, x1\nmov x11, x1\nmov x12, x1\nmov x13, x1\nmov x14, x1\nmov x15, x1\nmov x16, x1\nmov x17, x1\nmov x18, x1\n"
         "ret\n"
         "unaligned: bl unaligned_c\n");
-int32_t stacks[96];
-void *targets[96];
+int32_t stacks[128];
+void *targets[128];
 __attribute__((used)) void unaligned_c(void) { bad("sp is not a multiple of 16"); }
 
 static uint32_t r32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
@@ -391,7 +446,9 @@ int main(int argc, char **argv) {
     if (argc < 2) bad("which program?");
     const char *f = getenv("MAC_FAULT");
     if (f) { fault_name = f; unsetenv("MAC_FAULT"); }
-    int fd = open(argv[1], O_RDONLY);
+    program = argv[1];
+    if (getenv("MAC_ARGV0")) { argv[1] = strdup(getenv("MAC_ARGV0")); unsetenv("MAC_ARGV0"); }
+    int fd = open(program, O_RDONLY);
     struct stat st;
     if (fd < 0 || fstat(fd, &st)) bad("the program cannot be read");
     uint8_t *file = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
@@ -446,11 +503,8 @@ int main(int argc, char **argv) {
                     if (ord >= r32(fix + 16)) bad("an import that is not in the list");
                     const char *name = (const char *)names + (r32(imports + 4 * ord) >> 9);
                     if ((r32(imports + 4 * ord) & 0xff) != 1) bad("an import from another library");
-                    int k = 0;
-                    while (k < N && (name[0] != '_' || strcmp(functions[k].name, name + 1))) k++;
-                    if (k == N) { fprintf(stderr, "loader: libSystem has no %s\n", name); _exit(99); }
-                    stacks[k] = functions[k].stack; targets[k] = functions[k].f;
-                    to = functions[k].stack < 0 ? (uint64_t)functions[k].f : (uint64_t)(entries + 16 * k);
+                    if (name[0] != '_') bad("an import without its _");
+                    to = entry_of(name + 1);
                 } else to = (v & 0xfffffffffull) + (uint64_t)image;
                 memcpy(at, &to, 8);
                 if (!((v >> 51) & 0xfff)) break;

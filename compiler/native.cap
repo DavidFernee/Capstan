@@ -233,6 +233,7 @@ export struct NGen {
     int within_end;          // the label after that body
     bool actors;             // the actor runtime is part of the program (nx_needs_actors)
     bool steps;              // the program declares an actor: its functions charge steps (nx_step)
+    bool windows;            // a program for a Mac that asks for host_display(): it has rt_mac_window.cap
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -3459,10 +3460,6 @@ void nx_inline(NGen g, Node e, Node f) {
 
 void nx_call(NGen g, Node e) {
     string f = e.s;
-    if (g.mac && mac_lacks(f)) {
-        unsupported(g, e, f + "() on macOS");
-        return;
-    }
     string sb = seachest_builtin_fn(f);
     // The checker refuses a declaration named like a builtin (CWE-694, #800), so the second
     // test never fails; it stays as defence in depth.
@@ -5138,6 +5135,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
         store(g, RDX, ND_STEPS, RAX);
     }
     call_l(g, rt_label(g, "init_globals"));
+    if (g.windows) { call_l(g, fn_label(g, "rt_win_main")); }
     if (emit_mac_tests(g, decls)) { return; }
     if (g.steps) { nx_start_actors(g, types); } else { call_l(g, fn_label(g, "main")); }
     bool int_main = false;
@@ -5399,6 +5397,7 @@ export bool nx_omitted(NGen g, Node d) {
     if (d.k != N_FN || d.file != g.rt_file) { return false; }
     if (nx_is_atomic(d.s) || nx_is_view(d.s) || d.s == "rt_actor_host_desc" || d.s == "rt_actor_refs_desc" || d.s == "rt_actor_call") { return true; }
     if (d.s.len() > 9 && d.s.slice(0, 9) == "rt_actor_") { return !g.actors; }
+    if (g.mac && !g.windows && mac_only_windows(d.s)) { return true; }
     return !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
@@ -5447,9 +5446,9 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         program: false, rel_code: new List<int>(), rel_data: new List<int>(), own_words: 0,
         arm: arm, flags: FLAGS_NONE, joined: 0, called: new List<bool>(), mac: false,
         keep: new Map<int>(), kept_at: new List<int>(), kept_ref: new List<bool>(), put_away: new List<int>(),
-        small: new Map<int>(), within: "", within_end: 0, actors: false, steps: has_actors(decls)};
+        small: new Map<int>(), within: "", within_end: 0, actors: false, steps: has_actors(decls), windows: false};
     g.actors = nx_needs_actors(g, decls);
-    if (layout > 2) { mac_layout(g, layout); } else if (layout > 0) { moving_layout(g, layout); }
+    if (layout > 2) { mac_layout(g, layout, decls); } else if (layout > 0) { moving_layout(g, layout); }
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
     for (int ch = 0; ch < 256; ch += 1) {
@@ -5494,6 +5493,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
     // Everything after the constant slots is fixed at build time (literals, frame and
     // safepoint descriptors, the collector's tables), so the seal covers it all.
     if (g.program) { place_own_words(g); }
+    if (g.windows) { mac_window_room(g); }
     d_align8(g);
     int sealed_data_start = g.data.len();
     // Any Seachest function or constant: a Seachest file holding only constants still needs

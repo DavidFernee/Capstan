@@ -5,8 +5,7 @@ Each program of tests/runtime and tests/accept is built for x86-64 and for a Mac
 with the same number. The programs of tests/runtime break one rule of the language each, or come just short of it, so this
 says that every check is there. The Mac's run in a stand-in (loader.c) on an emulated 64-bit ARM processor. Then:
 - the file is read again here: its parts, its list of addresses and every fingerprint in its signature;
-- a program refuses to start where ASLR or DEP does not hold, as the C runtime does on a Mac;
-- what this target does not have is refused when the program is built.
+- a program refuses to start where ASLR or DEP does not hold, as the C runtime does on a Mac.
 Whether a Mac takes the file, only a Mac can say.
 
 Usage: mac.py ROOT CAPSTANC [NAME...], or mac.py ROOT CAPSTANC --compiler SOURCE... Prints one line; exits with 0 if all is well, 1 if not, 3 if the emulator or the
@@ -34,8 +33,6 @@ FAULTS = [
     ("wxmemory", "memory is both writable and executable"), ("wxsubmap", "memory is both writable and executable"),
     ("deep", "nest too deeply"), ("noregions", "the address space cannot be listed"),
 ]
-# Builtins this target does not have: the compiler must say so.
-LACKS = ["host_display()"]
 # Programs that fill whatever memory they may have, given less of it so that the emulator is done in a moment.
 LITTLE_MEMORY = {"runtime/heap_limit.cap": "64M"}
 # Programs that collect at every allocation on the Mac, with nothing freed used again.
@@ -138,13 +135,6 @@ class Checks:
             status, said = self.start(made, fault)
             if status != 104 or wanted not in said or not said.startswith("capstan: refusing to run: ") or "hello" in said:
                 return "with %s it ended with %d and said %r" % (fault, status, said)
-        return ""
-
-    def lacks(self):
-        for i, call in enumerate(LACKS):
-            _, wrong = self.text("lacks%d" % i, "int main() {\n    if (let h = %s) { println(\"yes\"); }\n    return 0;\n}\n" % call)
-            if "on macOS" not in wrong:
-                return "%s: %r" % (call, wrong)
         return ""
 
     def shared_memory(self):
@@ -266,7 +256,7 @@ def main():
             problem = c.compiler(sources)
             print(problem or "the compiler for a Mac compiles itself there to the very same file")
             return 1 if problem else 0
-        work = [] if sys.argv[3:] else [pool.submit(c.refusals), pool.submit(c.lacks), pool.submit(c.shared_memory), pool.submit(c.tests), pool.submit(c.twice), pool.submit(c.stopped)]
+        work = [] if sys.argv[3:] else [pool.submit(c.refusals), pool.submit(c.shared_memory), pool.submit(c.tests), pool.submit(c.twice), pool.submit(c.stopped)]
         work += [pool.submit(c.same, p) for p in programs]
         problems = [p for p in (w.result() for w in work) if p]
     if not sys.argv[3:] and len(c.compared) < AT_LEAST:

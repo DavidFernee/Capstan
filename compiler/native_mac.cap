@@ -26,6 +26,11 @@ const int MX_STACK_LEAST = 524288;
 const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs socket connect setsockopt getsockopt send recvmsg shm_open shm_unlink";
 // ... and those that only a program with actors asks for. The last three are there from macOS 14.4 on.
 const string MX_IMPORTS_ACTORS = " pause kqueue kevent pthread_create pthread_detach pthread_exit os_sync_wait_on_address os_sync_wake_by_address_any os_sync_wake_by_address_all";
+// ... and those for a program with a window, which finds the functions of MX_WINDOW by their names.
+const string MX_IMPORTS_WINDOWS = " dlsym sendmsg";
+// What rt_mac_call can call, by number: lib/native/rt_mac_window.cap.
+const string MX_WINDOW = "objc_msgSend objc_getClass sel_registerName socketpair setsockopt mmap munmap _NSGetExecutablePath posix_spawn_file_actions_init posix_spawnattr_init posix_spawnattr_setflags posix_spawn_file_actions_addopen posix_spawn_file_actions_adddup2 posix_spawn posix_spawnattr_destroy posix_spawn_file_actions_destroy objc_autoreleasePoolPush objc_autoreleasePoolPop dlopen CGColorSpaceCreateDeviceRGB CFDataCreate CGDataProviderCreateWithCFData CGImageCreate CGImageRelease CGDataProviderRelease CFRelease";
+const int MX_WINDOW_WORDS = 528;            // of 8 bytes: what those calls take and give
 const int MX_SYSTEM = 851968;               // macOS 13
 const int MX_SYSTEM_ACTORS = 918528;        // macOS 14.4
 
@@ -47,8 +52,9 @@ const int MK2 = 21;
 
 // Link where no ordinary number of a program is likely to be taken for an address, with the code at the start of
 // a page. Two such places, which must agree (linked_twice).
-export void mac_layout(NGen g, int layout) {
+export void mac_layout(NGen g, int layout, List<Node> decls) {
     g.mac = true;
+    for (int i = 0; i < decls.len(); i += 1) { if (asks_display(decls[i])) { g.windows = true; } }
     g.text_base = mac_far(11272192) + MX_PAGE - NX_HDR;          // 0x2b0000000000
     g.data_base = mac_far(22282240);                             // 0x550000000000
     if (layout == 4) {
@@ -63,14 +69,29 @@ int mac_far(int n) { return n * 4194304; }
 // The functions of rt.cap that are one request to Linux, and that rt_mac.cap has written out instead.
 export bool mac_has_own(string name) { return name == "rt_sys_openat2" || name == "rt_actor_stack_room"; }
 
-// What the language offers and this target does not have yet. Refused when the program is built.
-export bool mac_lacks(string builtin) {
-    return builtin == "host_display";
+bool asks_display(Node n) {
+    if (n.k == N_CALL && n.s == "host_display") { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) { if (asks_display(n.kids[i])) { return true; } }
+    return false;
+}
+
+// The functions of the runtime that only a program with a window has.
+export bool mac_only_windows(string name) {
+    return name == "rt_host_display" || name == "rt_mac_call" || (name.len() > 7 && name.slice(0, 7) == "rt_win_");
+}
+
+// Among the constants' places, which the program may write.
+export void mac_window_room(NGen g) {
+    d_align8(g);
+    g.own_words = d_here(g);
+    for (int i = 0; i < MX_WINDOW_WORDS; i += 1) { d64(g, 0); }
 }
 
 List<string> mac_imports(NGen g) {
-    if (g.actors) { return mac_words(MX_IMPORTS + MX_IMPORTS_ACTORS); }
-    return mac_words(MX_IMPORTS);
+    string all = MX_IMPORTS;
+    if (g.actors) { all = all + MX_IMPORTS_ACTORS; }
+    if (g.windows) { all = all + MX_IMPORTS_WINDOWS; }
+    return mac_words(all);
 }
 
 List<string> mac_words(string s) {
@@ -795,6 +816,7 @@ void mac_network(NGen g, int answer32, int answer, int number, int invalid) {
     next = mac_case(g, 46);
     alu_ri(g, 7, RDX, 16448);
     jcc_l(g, CC_NE, invalid);
+    if (g.windows) { mac_send_file(g, answer, invalid); }
     mac_one_piece(g, invalid);
     m_mov(g, MR0, RDI);
     m_ldr(g, MR1, 12, 0);
@@ -817,14 +839,22 @@ void mac_network(NGen g, int answer32, int answer, int number, int invalid) {
     a_number(g, 1, 1);
     m_str(g, 1, 31, 24);                        // msg_iovlen
     arm_code(g, "a9027fff");                    // stp xzr, xzr, [sp, 32]
+    if (g.windows) {
+        m_ldr(g, 1, MK0, 32);
+        m_str(g, 1, 31, 32);                    // msg_control
+        m_ldr(g, 1, MK0, 40);
+        m_str(g, 1, 31, 40);                    // msg_controllen
+    }
     m_mov(g, MR0, RDI);
     m_sp(g, MR1);
     a_number(g, MR2, 128);                      // MSG_DONTWAIT
     m_call(g, "recvmsg");
+    m_ldr(g, 2, 31, 40);                        // msg_controllen
     arm_code(g, "b9402fe1");                    // ldr w1, [sp, 44]; msg_flags
     m_room_back(g, 48);
     m_str(g, 31, MK0, 40);                      // msg_controllen
-    alu_ri(g, 4, RCX, 16);                      // MSG_TRUNC
+    if (g.windows) { mac_received_file(g); }
+    alu_ri(g, 4, RCX, 48);                      // MSG_TRUNC, MSG_CTRUNC
     jcc_l(g, CC_E, whole);
     a_number(g, 1, 32);
     bind(g, whole);
@@ -834,6 +864,80 @@ void mac_network(NGen g, int answer32, int answer, int number, int invalid) {
 }
 
 const int MAC_INET6 = 30;
+
+// sendmsg() with one file beside the bytes: the message at x6 as Linux has it. Without one it goes on after this.
+void mac_send_file(NGen g, int answer, int invalid) {
+    int plain = new_label(g);
+    m_ldr(g, 12, RSI, 32);
+    alu_ri(g, 7, 12, 0);
+    jcc_l(g, CC_E, plain);
+    m_ldr(g, 1, RSI, 24);
+    alu_ri(g, 7, RCX, 1);
+    jcc_l(g, CC_NE, invalid);
+    m_ldr(g, 1, 12, 0);
+    alu_ri(g, 7, RCX, 20);
+    jcc_l(g, CC_NE, invalid);
+    m_ldr(g, 13, 12, 16);
+    m_ldr(g, 12, RSI, 16);
+    m_room(g, 64);
+    arm_code(g, "a9007fff");                    // stp xzr, xzr, [sp]
+    m_str(g, 12, 31, 16);                       // msg_iov
+    a_number(g, 1, 1);
+    m_str(g, 1, 31, 24);                        // msg_iovlen
+    m_sp(g, 1);
+    alu_ri(g, 0, RCX, 48);
+    m_str(g, 1, 31, 32);                        // msg_control
+    a_number(g, 1, 16);
+    m_str(g, 1, 31, 40);                        // msg_controllen
+    a_number(g, 1, MAC_FILE_BESIDE);
+    m_str(g, 1, 31, 48);
+    a_number(g, 1, 1);                          // SCM_RIGHTS, and the file
+    arm_code(g, "aa0d8021");                    // orr x1, x1, x13, lsl 32
+    m_str(g, 1, 31, 56);
+    m_mov(g, MR0, RDI);
+    m_sp(g, MR1);
+    a_number(g, MR2, 128);                      // MSG_DONTWAIT
+    m_call(g, "sendmsg");
+    m_room_back(g, 64);
+    jmp_l(g, answer);
+    bind(g, plain);
+}
+
+const int MAC_FILE_BESIDE = 281470681743376;    // cmsg_len 16, SOL_SOCKET
+
+// After recvmsg(): x2 = how many bytes came beside the message at x19, and w1 = its flags. One file is told as Linux
+// tells it; anything else as if there had been no room for it.
+void mac_received_file(NGen g) {
+    int nothing = new_label(g);
+    int other = new_label(g);
+    arm_code(g, "2a0203e2");                    // mov w2, w2
+    alu_ri(g, 7, RDX, 0);
+    jcc_l(g, CC_E, nothing);
+    m_ldr(g, 12, MK0, 32);
+    alu_ri(g, 7, RDX, 16);
+    jcc_l(g, CC_NE, other);
+    m_ldr(g, 2, 12, 0);
+    a_number(g, 3, MAC_FILE_BESIDE);
+    arm_code(g, "eb03005f");                    // cmp x2, x3
+    arm_compared(g);
+    jcc_l(g, CC_NE, other);
+    m_ldr(g, 2, 12, 8);
+    arm_code(g, "d360fc43");                    // lsr x3, x2, 32
+    arm_code(g, "2a0203e2");                    // mov w2, w2
+    alu_ri(g, 7, RDX, 1);                       // SCM_RIGHTS
+    jcc_l(g, CC_NE, other);
+    m_str(g, 3, 12, 16);
+    a_number(g, 2, 20);
+    m_str(g, 2, 12, 0);
+    a_number(g, 2, 4294967297);
+    m_str(g, 2, 12, 8);
+    a_number(g, 2, 24);
+    m_str(g, 2, MK0, 40);
+    jmp_l(g, nothing);
+    bind(g, other);
+    alu_ri(g, 1, RCX, 32);
+    bind(g, nothing);
+}
 
 // Shared memory. macOS has no memory without a name, so it is made under one that nobody can guess (80 bits from
 // getentropy) and that is taken away before anything else happens. It is never a file, and its size can be set only
@@ -908,7 +1012,7 @@ void mac_shared_memory(NGen g, int answer32, int answer, int failed, int over) {
     m_mov(g, 11, R10);
     alu_ri(g, 4, 11, MX_PAGE - 1);
     m_mov(g, 12, R10);
-    op_rr(g, 41, 12, 11);                       // not in x5: op_rr's 5 is the frame's register
+    op_rr(g, 41, 12, 11);                     // in x5 it would be the frame: op_rr has x86-64's numbers
     m_mov(g, MR5, 12);
     m_mov(g, MR4, RDI);
     m_mov(g, MR1, 11);
@@ -1159,7 +1263,7 @@ int mac_decimal(string s) {
 
 // ---- what lib/native/rt_mac.cap asks ----
 
-export bool is_mac_intrinsic(string name) { return name == "rt_mac_ask" || name == "rt_mac_region" || name == "rt_mac_statfs" || name == "rt_shm_put"; }
+export bool is_mac_intrinsic(string name) { return name == "rt_mac_ask" || name == "rt_mac_region" || name == "rt_mac_statfs" || name == "rt_shm_put" || name == "rt_mac_call"; }
 
 export void emit_mac_intrinsic(NGen g, string name) {
     prologue(g);
@@ -1175,10 +1279,27 @@ export void emit_mac_intrinsic(NGen g, string name) {
         load(g, R10, RBP, arg_disp(4, 5));
         mov_ri(g, RAX, MAC_SHM_PUT);
         call_l(g, rt_label(g, "ksys"));
+    } else if (name == "rt_mac_call") {
+        mac_window_call(g);
     } else if (name == "rt_mac_ask") {
         // (what, i): rt_mac.cap names the questions
         int done = new_label(g);
         load(g, R8, RBP, arg_disp(0, 2));
+        if (g.windows) {
+            int more = new_label(g);
+            alu_ri(g, 7, R8, 10);                   // where the room for the window calls is
+            jcc_l(g, CC_NE, more);
+            mov_ri(g, RAX, g.own_words);
+            jmp_l(g, done);
+            bind(g, more);
+            more = new_label(g);
+            alu_ri(g, 7, R8, 11);                   // the environment
+            jcc_l(g, CC_NE, more);
+            shared_base(g, RDX);
+            load(g, RAX, RDX, ND_ENVP);
+            jmp_l(g, done);
+            bind(g, more);
+        }
         mac_ask(g, 0, "getpid", true, done);
         mac_ask(g, 1, "geteuid", true, done);
         mac_ask(g, 2, "issetugid", true, done);
@@ -1275,6 +1396,52 @@ export void emit_mac_intrinsic(NGen g, string name) {
     }
     for (int i = 0; i < 4; i += 1) { load(g, 12 + i, RBP, -16 - 8 * i); }
     epilogue(g);
+}
+
+// Function `what` of MX_WINDOW, found by its name each time: the program's memory holds the address of none. Its
+// arguments and answers are in the room (rt_mac_window.cap).
+void mac_window_call(NGen g) {
+    List<string> all = mac_words(MX_WINDOW);
+    List<int> names = new List<int>();
+    for (int i = 0; i < all.len(); i += 1) { names.push(d_string(g, all[i])); }
+    d_align8(g);
+    int table = d_here(g);
+    for (int i = 0; i < names.len(); i += 1) { d64(g, names[i]); }
+    int done = new_label(g);
+    load(g, R8, RBP, arg_disp(0, 1));
+    a_number(g, RAX, 0);
+    alu_ri(g, 7, R8, names.len());
+    jcc_l(g, CC_AE, done);
+    mov_ri(g, RCX, table);
+    arm_code(g, "f8687821");                    // ldr x1, [x1, x8, lsl 3]
+    alu_ri(g, 0, RCX, 8);
+    a_number(g, MR0, -2);                       // RTLD_DEFAULT
+    m_call(g, "dlsym");
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_E, done);
+    m_mov(g, 17, RAX);
+    mov_ri(g, RAX, g.own_words);
+    m_mov(g, MK0, RAX);
+    m_room(g, 32);
+    for (int i = 0; i < 3; i += 1) {
+        m_ldr(g, 0, MK0, 64 + 8 * i);
+        m_str(g, 0, 31, 8 * i);
+    }
+    for (int i = 0; i < 4; i += 1) {
+        m_ldr(g, 0, MK0, 88 + 8 * i);
+        a_word(g, 2655182848 | i);              // scvtf d<i>, x0, 8
+    }
+    for (int i = 0; i < 8; i += 1) { m_ldr(g, i, MK0, 8 * i); }
+    arm_code(g, "d63f0220");                    // blr x17
+    g.flags = FLAGS_NONE;
+    m_str(g, 0, MK0, 0);
+    for (int i = 0; i < 4; i += 1) {
+        a_word(g, 2656624640 | (i << 5));       // fcvtzs x0, d<i>, 8
+        m_str(g, 0, MK0, 88 + 8 * i);
+    }
+    m_room_back(g, 32);
+    a_number(g, RAX, 1);
+    bind(g, done);
 }
 
 void mac_ask(NGen g, int number, string name, bool small, int done) {
