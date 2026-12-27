@@ -19,8 +19,6 @@ export const int EYES_ALONG=12;                                      // where th
 export const int HEAD_TILT=13;                                       // degrees the head is tipped to a side
 export const int HANDS_HIGH=14;                                      // how high the hands are, thousandths of height
 export const int OVER_FEET=15;                                       // how far forward over the feet the weight is: 0 the heels, 1000 the toes
-export string what_name(int w){if(w==FRONT_KNEE){return "front knee bent";}if(w==BACK_KNEE){return "back knee bent";}if(w==FRONT_HIP){return "front hip bent";}if(w==BACK_HIP){return "back hip bent";}if(w==TRUNK_LEAN){return "trunk leaning";}if(w==FEET_APART){return "feet apart";}if(w==HEELS_UP){return "heels up";}if(w==FRONT_WEIGHT){return "weight on the front foot";}if(w==FRONT_ELBOW){return "front elbow bent";}if(w==BACK_ELBOW){return "back elbow bent";}if(w==FRONT_WRIST){return "front wrist bent";}if(w==BACK_WRIST){return "back wrist bent";}if(w==EYES_ALONG){return "eyes along the feet";}if(w==HEAD_TILT){return "head tipped";}if(w==HANDS_HIGH){return "hands high";}return "weight over the feet";}
-export string when_name(int w){if(w==AT_READY){return "ready";}if(w==AT_TOP){return "at the top";}return "at the ball";}
 export struct Want { int what;int when_;int low;int high;string source; }
 export struct Reading { Want w;int got;bool ok; }
 export struct Holding { string name;int gear;int front;int ready;int top;List<Grip> grips;List<Want> asked;
@@ -63,15 +61,3 @@ P3 heel_of_(Physique b,Rig r,int s,int which){return sole_of(b,r,s,which);}
 // facing: degrees they are turned from the way the ball will go; front: which side is nearer that; knees: degrees each is bent; lean: how far the trunk leans forward from the hips, degrees; apart: heel to heel, thousandths of height; weight: thousandths of it over
 // the front foot; toes: degrees each foot is turned out; head: degrees the face looks down.
 export struct Ready { int facing;int front;int front_knee;int back_knee;int lean;int apart;int weight;int front_toes;int back_toes;int head; }
-// The pose of it. The arms are left for what is held.
-export Stance ready_stance(Ready q){Stance p=standing_pose();int pelvis=q.lean*55/100;p.pelvis(q.facing,pelvis,0);p.chest(q.facing,q.lean,0);p.head(q.facing,q.head,0);
-    P3 f=p3(sine_(q.facing),0,cosine_(q.facing));P3 left=p3(f.z,0,-f.x);
-    for(int s=0;s<2;s+=1){int out=1-2*s;int knee=q.back_knee;int toes=q.back_toes;int over=q.weight-500;if(s==q.front){knee=q.front_knee;toes=q.front_toes;over=-over;}
-        // The hips sit back as the trunk goes forward, so the weight stays over the feet. Each foot is out from its hip by half of what is between them, less or more as the weight is over it.
-        int thigh=knee*50/100+q.lean*11/100;int shin=knee-thigh;int side=(q.apart*500/1000-53+q.apart*over/1000)*1024/475;side=side*1024/1000;
-        P3 t=legs_way_(f,left,sine_(thigh),cosine_(thigh),out*side);p.thigh(s,t.x,t.y,t.z);P3 n=legs_way_(f,left,-sine_(shin),cosine_(shin),out*side);p.shin(s,n.x,n.y,n.z);
-        int a=q.facing+out*toes;p.foot(s,sine_(a)/1024,-20,cosine_(a)/1024);int k=q.facing+out*(toes*6/10+4);p.knee(s,sine_(k)/1024,0,cosine_(k)/1024);}
-    return p;}
-int sine_(int degrees){return turn_sine_((degrees*WHOLE_TURN/360+WHOLE_TURN*2)&65535);}
-int cosine_(int degrees){return turn_cosine_((degrees*WHOLE_TURN/360+WHOLE_TURN*2)&65535);}
-P3 legs_way_(P3 f,P3 left,int si,int co,int side){return p3((((f.x>>10)*(si>>10))>>10)+(((left.x>>10)*side)>>10),-(co>>10),(((f.z>>10)*(si>>10))>>10)+(((left.z>>10)*side)>>10));}
