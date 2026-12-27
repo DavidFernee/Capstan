@@ -34,7 +34,7 @@ These are floors for a near perfect attack. Real crews use many times more: the 
 
 | Against | Result |
 |---|---|
-| **Fires in rooms, 52 the model was not set from** | **hottest moment 13% out on average, smoke's height 10% of the room; [how that was scored](ROOMS.md)** |
+| **Fires in rooms, 52 the model was not set from** | **hottest moment 14% out on average, smoke's height 10% of the room; [how that was scored](ROOMS.md)** |
 | Nine wood piles the model was not set from | litres 24% out on average, 50% at worst |
 | 21 beds of pine needles, not used | depth of water 51% out on average, 159% at worst |
 | 5 beds of spruce slash, not used | 30% out on average, 52% at worst |
