@@ -6,19 +6,19 @@ Bouncing a basketball, bouncing an Australian football on the run, handballing i
 
 | Skill | Person's hand | Robot's hand |
 |---|---|---|
-| Basketball, on the spot for 8 s | 14 bounces, none lost, 270 ms in the hand | 14 bounces, none lost, 178 ms in the hand |
-| Football, running at 3 m/s | learnt in 2 tries, then 10 catches in 12 varied throws | 9 tries, then 10 in 12 |
-| Football, running at 4 m/s | 5 tries, then 8 in 12 | 6 tries, then 11 in 12 |
-| Handball to a team-mate 6 m away | learnt in 3 rounds of four, then 12 of 12 can be taken; ball at 8.6 m/s | 2 rounds, then 12 of 12; 9.3 m/s |
-| Overhead mark, 12 varied balls | 12 held with the ball arriving at 9 m/s, 11 at 11.5 | 12 held at 10.5 m/s, and 12 at 14 |
-| Drop punt from the hands, running at 3 m/s | boot 18.3 m/s, ball 24.2, carries 33 m | 18.2, 23.6, 31 m |
-| That same kick marked by a second player | 7 of 8 at 33 m, 8 of 8 at 23 m | 8 of 8 at 31 m, and at 21 m |
-| Cricket, one fast ball | 34.5 m/s, pitching 6.8 m short of the stumps, seam spinning back at 107 rad/s | 34.3 m/s, 6.9 m, 133 rad/s |
+| Basketball, for 8 s | 15 bounces, none lost, 240 ms in the hand | 15 bounces, none lost, 174 ms in the hand |
+| Football, running at 3 m/s | learnt in 7 tries, then 12 catches in 12 varied throws | 7 tries, then 12 in 12 |
+| Football, running at 4 m/s | 6 tries, then 11 in 12 | 6 tries, then 12 in 12 |
+| Handball to a team-mate 6 m away | learnt in 6 rounds of eight, then 12 of 12 can be taken; ball at 8.6 m/s | 5 rounds, then 12 of 12; 8.5 m/s |
+| Overhead mark, 12 varied balls | 10 held with the ball arriving at 9 m/s, 12 at 11.5 | 12 held at 10.5 m/s, and 12 at 13 |
+| Drop punt from the hands, running at 3 m/s | boot 18.3 m/s, ball 24.2, carries 33 m | 18.2, 23.4, 31 m |
+| That same kick marked by a second player | 8 of 8 at 33 m, and at 23 m | 8 of 8 at 31 m, and at 21 m |
+| Cricket, one fast ball | 34.5 m/s, pitching 6.8 m short of the stumps, seam spinning back at 107 rad/s | 33.3 m/s, 7.1 m, 132 rad/s |
 
 ## Use it
 
 ```sh
-research/keel-ball/check.sh                                      # builds, and checks 82 things in about ten minutes
+research/keel-ball/check.sh                                      # builds, checks 82 things and runs the training drills, in about 25 minutes
 research/keel-ball/build/skill cricket robot say                 # what happened, and how hard each arm joint worked
 research/keel-ball/build/skill cricket robot record > ball.txt   # every joint, push and place, for training
 ```
@@ -26,6 +26,30 @@ research/keel-ball/build/skill cricket robot record > ball.txt   # every joint, 
 `skill basketball|football|handball|mark|kick|cricket person|robot say|record`
 
 Recordings use the row format of [keel-hands](../keel-hands/lib/recording.cap), so one reader takes both. `lib/record` adds rows for the ball, the arm and where each part of the hand pushes.
+
+## Training
+
+`training basketball|bounce|handball|mark|bowl person|robot START` puts a skill through the drills a player does. It finds what one good try hides. START picks a slightly different beginning.
+
+| Drill | Before | Now |
+|---|---|---|
+| Basketball: waist, knee and chest high, pounded hard, a soft ball, knocked about, a minute without a stop | lost in 7 of 14 | not lost from two beginnings, nor in the minute. In harder trials the person lost one hard-pounded start in ten |
+| Mark, a person, ball at 8, 17 and 20 m/s | 7, 3 and 0 of 12 | 12, 12 and 8 of 12 |
+| Mark, a robot, at 17 and 20 m/s | 12 and 7 of 12 | 12 and 12 of 12 |
+| Bounce, a person running at 5 and 6 m/s | 4 and 0 of 12 | 8 and 9 of 12 |
+| Bounce, a robot running at 2 and 6 m/s | 7 and 1 of 12 | 9 and 12 of 12 |
+| Handball | one distance, 6 m | 3 to 6 m, a robot 7, and high over a tackler's arms |
+| Bowling | one ball | to a chosen length: yorker, full, good, short |
+
+**Whose hand.** Since 27 December 2026 Keel's hands have fingers and palms as long as people are measured to have: longer fingers, a palm about 5 mm shorter. Basketball, football bounces, marks and kicks are done with those. A person's bowling and handball still use `hand_that_learnt`, the earlier hand: with the longer fingers the grip sends the ball elsewhere, and the holding hand's thumb gets in the fist's way about one time in six.
+
+What it taught:
+
+- **The dribble** steps after a ball that gets away, stays over it, meets a short one lower, puts each push right by the last, and puts less behind a ball that is already going down fast enough.
+- **The mark** snatched back faster than arms can. The hands now go back at 3.5 m/s at most, open wide for a slow ball and close in for a fast one, and go with it if it slips forward.
+- **The bounce** needs the upper hand further behind the ball the faster the run, a longer push at a fast one, and a grip of 60 N to stop it.
+- **The handball** goes further when the fist lands lower on the ball, as far as it can without touching the holding hand. That hand was hit by up to 2 cm at distances nobody had tried.
+- **The bowler** changes length by how long the arm takes: about 45 cm for each thousandth of a second.
 
 ## How it works
 
@@ -42,10 +66,10 @@ It is met deep in the palm, by firm hands that wait close. Those settings came f
 **A throw to rely on.** The throw that is practised is one that still comes back with its nose two degrees out either way. It is no harder than about four and a half metres a second: thrown harder, the ball leaves the hand turning, and never twice alike.
 
 **The handball.** The ball sits on the palm and the clenched fist of the other hand strikes its end, for about 25 thousandths of a second. The fist swings round the shoulder and then goes straight on at the target: when it kept curling upwards it dragged the ball for twice as long.
-It lines up on where the ball is, not on where it should be. Practice sets how steeply the fist rises and how much it goes across, from where four handballs went on the whole.
-On the living palm the ball's nose sinks, so a person holds it flatter (20 degrees) than the robot (30) and strikes 28 mm lower. The fist is measured against the holding hand all the way through, and never touches it.
+It lines up on where the ball is, not on where it should be. Practice sets how steeply the fist rises and how much it goes across, from where eight handballs went on the whole.
+On the living palm the ball's nose sinks, so a person holds it flatter (20 degrees) than the robot (30) and strikes lower on it. The fist is measured against the holding hand all the way through, and never touches it.
 
-**The mark.** The hands go to where the ball is seen to be coming, palms in a V round the back of it and facing the way it is coming, and are already moving back at a third of its speed when it lands. They go with it for nine thousandths of a second, then squeeze and stop it.
+**The mark.** The hands go to where the ball is seen to be coming, palms in a V round the back of it and facing the way it is coming, and are already moving back at a third of its speed, or 3.5 m/s if that is less, when it lands. They go with it for nine thousandths of a second, then squeeze and stop it.
 Two things lost the ball: a V too flat (it bounced off the palms) or too deep (it went between them), and squeezing on after it had stopped, which pushed it out in front. So the hands then ease off and turn to face each other.
 
 **The kick.** Two hands let the ball go at hip height and get out of the way. The leg comes through, and the top of the boot meets the lower end of the ball 0.37 s later. Practice moves the hands until the ball is within a few millimetres and a couple of degrees of right when the boot gets there.
@@ -65,14 +89,14 @@ The most each joint gave in these runs. A joint marked * reached the limit it wa
 
 | Skill | Joint | Turning force | Speed | Power |
 |---|---|---|---|---|
-| Basketball | shoulder | 120 N m * | 690°/s | 1.4 kW |
-| | elbow | 90 N m * | 1,620°/s | 0.7 kW |
+| Basketball | shoulder | 120 N m * | 710°/s | 1.4 kW |
+| | elbow | 84 N m | 1,750°/s | 0.7 kW |
 | Football | shoulder | 120 N m * | 1,020°/s | 1.5 kW |
 | | elbow | 90 N m * | 2,250°/s | 0.6 kW |
 | Handball | shoulder | 120 N m * | 1,400°/s | 1.2 kW |
 | | elbow | 90 N m * | 1,750°/s | 0.5 kW |
-| Mark | shoulder | 120 N m * | 360°/s | 0.3 kW |
-| | elbow | 90 N m * | 1,170°/s | 1.3 kW |
+| Mark | shoulder | 120 N m * | 370°/s | 0.4 kW |
+| | elbow | 90 N m * | 1,090°/s | 1.2 kW |
 | Kick | hip | 300 N m * | 340°/s | 1.6 kW |
 | | knee | 250 N m * | 1,360°/s | 4.1 kW |
 | Cricket | trunk | 400 N m * | 460°/s | 2.7 kW |
@@ -87,11 +111,12 @@ For the football it also needs a forearm that rolls a quarter turn at up to 700�
 - **Arms move in one upright plane**, with a slide to the side. The turn of a bowler's shoulders is left out, and so is swing from the seam.
 - **Legs are not simulated.** How the hips move is given.
 - **The person's bowling is touchy.** With the ball 2 mm out of place in the fingers, two of four deliveries were full tosses. The robot's stayed within 10 cm of its length.
-- **The football is one bounce**, not a run of them. Neither hand catches every try, and it was tried only at 3 and 4 m/s.
-- **The handball mostly tumbles forwards.** Whether good players' handballs turn that way was not found in a source. It was tried standing still, to one distance, and nobody catches it at the other end yet.
-- **Harder balls beat the person's hands.** The marker stands still, already in the right place, with nobody else in the contest; contests are in [Keel Football](../keel-athletes/football/README.md), where the hold is given.
+- **The football is one bounce**, not a run of them. Neither hand catches every try.
+- **The handball mostly tumbles forwards.** Whether good players' handballs turn that way was not found in a source. It is done standing still, and nobody catches it at the other end yet. At the fist speeds measured in players a person's reaches a team-mate 6 m away and a robot's 7; at 10 m neither got there on the full.
+- **Marks faster than about 20 m/s beat the person's hands**, which feel up to 2,000 N for a moment. The marker stands still, already in the right place, with nobody else in the contest; contests are in [Keel Football](../keel-athletes/football/README.md), where the hold is given.
 - **The kick is one swing of the leg** in one upright plane, from hips that glide at a steady height. Where the leg goes is given and its strength is assumed. The boot is a flat plate, and the foot does not bend at the ankle.
 - **The hands are a man's size** in every skill here. A woman's have not been tried.
+- **Pushed up fast, the basketball can run away with the person** for a few seconds: bounced hard and quick, up to 4 m off, before it settles.
 - **The robot holds the basketball for less time** than any player measured.
 - **The player sees the ball perfectly.** A camera would not.
 - **Nothing here is safe to run on a machine.** These are demands on a robot, not commands for one.

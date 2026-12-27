@@ -1,0 +1,28 @@
+// A crash test dummy struck by a tram's front: lib/dummy.cap beside 30 published tests, then a study of what makes the blow softer. Sources and misses: CRASH.md.
+//   dummy_trials           the comparison, the study and the checks
+string one(int q){int n=q_to(q_abs(q),10);string s="";if(q<0&&n>0){s="-";}return s+$"{n/10}.{n%10}";}
+string wide(string s,int n){string o=s;while(o.len()<n){o=" "+o;}return o;}
+Dummy hit(bool facing,int lean,int hs,int kmh,int front,int panel){Dummy d=dummy(facing);Nose n=nose(hs,lean,qn(11,10),q_int(front*1000),q_int(panel*1000));n.v=qn(kmh*10,36);d.run(n,150+1000/kmh*12/10+250/kmh*4);return d;}
+List<int> list(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<=s.len();i+=1){if(i<s.len()&&s.at(i)!=32){n=n*10+s.at(i)-48;}else{l.push(n);n=0;}}return l;}
+struct Tally { int within;int all; }
+// Measured figures are in tenths, at 5, 10, 15 and 20 km/h.
+void beside(Tally t,string what,List<int> got,string real,int fitted){List<int> r=list(real);string s="   "+wide(what,34);for(int i=0;i<4;i+=1){int m=qn(r[i],10);string mark=" ";if(i==fitted){mark="*";}else{t.all+=1;if(q_abs(got[i]-m)<=m/4){t.within+=1;}}s=s+wide(one(got[i])+mark,8)+wide("("+one(m)+")",8);}println(s);}
+void tram(Tally t,string name,int lean,int front,int panel,string head,string hic,string side,string side_hic,string hip){println("== "+name+$": front {front} kN/m, windscreen {panel} kN/m. Ours, and measured in brackets, at 5, 10, 15 and 20 km/h; * is the one figure the stiffness was set by");
+    List<int> a=new List<int>();List<int> b=new List<int>();List<int> c=new List<int>();List<int> e=new List<int>();List<int> h=new List<int>();for(int i=1;i<5;i+=1){Dummy f=hit(true,lean,qn(35,100),5*i,front,panel);a.push(f.head);b.push(f.hic);Dummy s=hit(false,lean,qn(35,100),5*i,front,panel);c.push(s.head);e.push(s.hic);h.push(s.pelvis);}
+    beside(t,"facing it, head, g",a,head,1);beside(t,"facing it, HIC15",b,hic,-1);beside(t,"side on, head, g",c,side,-1);beside(t,"side on, HIC15",e,side_hic,-1);beside(t,"side on, hip, g",h,hip,-1);}
+int main(){Tally t=new Tally{within:0,all:0};
+    tram(t,"Tram 14T, a front that leans back",qn(27,100),400,PANEL_14T,"188 426 649 1141","114 488 1077 2606","35 56 105 268","3 9 44 309","50 170 290 420");
+    tram(t,"Tram T3, upright, the head on sheet metal",0,400,PANEL_T3,"372 493 535 1234","149 564 1338 2958","35 84 155 295","3 27 95 282","70 170 320 540");
+    println($"   {t.within} of {t.all} within a quarter");
+    println("== What makes the blow softer: head g and HIC15, dummy facing the train. Above 20 km/h nothing has been checked against a test.");
+    List<int> v=list("10 20 30 40 50");string s=wide("km/h",44);for(int i=0;i<5;i+=1){s=s+wide($"{v[i]}",14);}println(s);
+    for(int c=0;c<4;c+=1){string n="upright, metal at head height";int lean=0;int panel=PANEL_T3;if(c==1){n="leaning back 15 degrees, metal";lean=qn(27,100);}if(c==2){n="leaning back 15 degrees, windscreen";lean=qn(27,100);panel=PANEL_14T;}if(c==3){n="the same, a front half as stiff";lean=qn(27,100);panel=PANEL_14T/2;}
+        string o=wide(n,44);for(int i=0;i<5;i+=1){Dummy d=hit(true,lean,qn(35,100),v[i],400,panel);o=o+wide(one(d.head)+$" / {q_to(d.hic,1)}",14);}println(o);}
+    Tester k=new Tester{passed:0,failed:0};
+    Dummy d=dummy(true);int g=q_div(q_mul(q_sqrt(q_mul(2*2632478900,qn(376,1000))),q_sqrt(q_div(d.pads[0].skin,d.kg[0]))),2632478900);k.that(g>q_int(225)&&g<q_int(275),"its head, dropped 376 mm onto steel, feels "+one(g)+" g; the rule for the real one is 225 to 275");
+    int kg=0;for(int i=0;i<d.kg.len();i+=1){kg+=d.kg[i];}k.that(q_abs(kg-qn(785,10))<q_int(1),"it weighs "+one(kg)+" kg; the real one 78.5, give or take 2.4");
+    Nose far=nose(qn(35,100),0,q_int(1),q_int(400000),q_int(400000));far.v=0;d.run(far,300);k.that(d.head<qn(15,10)&&q_abs(d.x[0])<qn(10,100),"left alone it still stands after 0.3 s, and its head feels no more than "+one(d.head)+" g");
+    Dummy a=hit(true,qn(27,100),qn(35,100),20,400,PANEL_14T);Dummy b=hit(true,qn(27,100),qn(35,100),20,400,PANEL_14T);k.that(a.head==b.head&&a.hic==b.hic&&a.x[3]==b.x[3],"the same blow twice is the same to the last bit");
+    int gap=0;for(int i=0;i<a.pins.len();i+=1){Hinge p=a.pins[i];int x=a.x[p.b]-q_mul(p.by,q_sin(a.a[p.b]))-a.x[p.a]+q_mul(p.ay,q_sin(a.a[p.a]));int y=a.y[p.b]+q_mul(p.by,q_cos(a.a[p.b]))-a.y[p.a]-q_mul(p.ay,q_cos(a.a[p.a]));gap=q_max(gap,q_max(q_abs(x),q_abs(y)));}k.that(gap<qn(3,1000),$"its joints hold to {q_to(gap,10000)} tenths of a millimetre");
+    println($"{k.passed} passed, {k.failed} failed");if(k.failed>0){return 1;}return 0;}
+const int PANEL_14T=60;const int PANEL_T3=220;

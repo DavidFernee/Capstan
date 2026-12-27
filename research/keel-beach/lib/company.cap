@@ -1,0 +1,179 @@
+// Keel beach: company. Swimmers in the photograph, each read from a file that programs/swimmer.cap wrote: a body, its colours, and the water it stirs.
+//
+//   Company c = company();
+//   if (let raw = dir_read(here, "swimmer0.body", 60000000)) { c.joins(raw); }
+//   b.company = c;                                b: lib/photo's Beach
+//
+//   if (c.seek(x, y, z, dx, dy, dz, far, false))   what a line of sight meets first: places 1/32 mm on the beach, directions 1/2^20
+//       c.at_ c.nx c.ny c.nz c.r c.g c.b c.kind     how far off, its slope (1/2^14), its colour (1/65,536) and what it is
+//   c.up(x, z)  c.white(x, z)  c.fog(x, z)          the stirred water at a place, mm: height, 1/32 mm; foam, and bubbles below, thousandths
+//
+// Nobody is drawn who was not dressed by the people's own library: the file holds only what that library would have drawn.
+
+const int COMPANY_MARK = 1262633525;
+export const int BODY_SKIN = 1;
+export const int BODY_HAIR = 2;
+export const int BODY_DROP = 3;
+const int BODY_REACH = 224000;                    // 1/32 mm: no part of a swimmer or their drops is further from their middle than this, 7 m
+
+export struct Swimmer_ {
+    Carved f;
+    Glade t;
+    int e;                                        // 1/32 mm, where on the beach their middle is
+    int y;
+    int s;
+    List<int> hue;                                // for each corner: red, green, blue, roughness and kind
+    int sin_;
+    int cos_;
+    int wide;                                     // the stirred water: squares each way, their size and where they begin, mm
+    int long_;
+    int cell;
+    int back;
+    List<int> high;
+    List<int> foam;
+    List<int> below;
+}
+
+export struct Company {
+    List<Swimmer_> l;
+    int at_;
+    int nx;
+    int ny;
+    int nz;
+    int r;
+    int g;
+    int b;
+    int rough;
+    int kind;
+
+    // False, and nobody joins, if it is not a whole file of a swimmer.
+    bool joins(Tainted t) {
+        Received o = received(t);
+        if (o.next(4) != COMPANY_MARK) { return false; }
+        int corners = o.next(4);
+        int faces = o.next(4);
+        int e = (o.next(4) - 8388608) * 32;
+        int s = (o.next(4) - 8388608) * 32;
+        o.next(4);                                // the moment, for people to read
+        int sin_ = o.next(4) - 8388608;
+        int cos_ = o.next(4) - 8388608;
+        int wide = o.next(4);
+        int long_ = o.next(4);
+        int cell = o.next(4);
+        int back = o.next(4);
+        for (int i = 12; i < 16; i += 1) { o.next(4); }
+        if (o.bad || corners > 4000000 || faces > 8000000 || faces == 0 || wide < 2 || wide > 1000 || long_ < 2 || long_ > 1000 || cell < 1 || cell > 10000) { return false; }
+        if (m_abs(sin_) > 16384 || m_abs(cos_) > 16384 || o.left() != corners * 11 + faces * 3 + wide * long_ * 3) { return false; }
+        Carved f = carved();
+        List<int> hue = new List<int>();
+        for (int i = 0; i < corners; i += 1) {
+            for (int c = 0; c < 3; c += 1) {
+                int v = o.next(3) - 8388608;
+                if (v < -BODY_REACH || v > BODY_REACH) { return false; }
+                f.pos.push(v);
+            }
+            for (int c = 0; c < 3; c += 1) { f.nor.push(o.next(2) - 32768); }
+            for (int c = 0; c < 3; c += 1) { hue.push(o.next(2) * 16); }
+            hue.push(o.next(1));
+            hue.push(o.next(1));
+        }
+        for (int i = 0; i < faces; i += 1) {
+            for (int c = 0; c < 3; c += 1) {
+                int v = o.next(3);
+                if (v >= corners) { return false; }
+                f.tri.push(v);
+            }
+            f.of_.push(0);
+        }
+        Swimmer_ w = new Swimmer_{f: f, t: glade(f), e: e, y: 0, s: s, hue: hue, sin_: sin_, cos_: cos_, wide: wide, long_: long_, cell: cell, back: back,
+            high: new List<int>(), foam: new List<int>(), below: new List<int>()};
+        for (int i = 0; i < wide * long_; i += 1) {
+            w.high.push(o.next(3) - 8388608);
+            w.foam.push(o.next(2));
+            w.below.push(o.next(2));
+        }
+        if (o.bad) { return false; }
+        self.l.push(w);
+        return true;
+    }
+
+    // tide: how high still water stands, 1/32 mm. Bodies are told from there.
+    void floats(int tide) { for (int i = 0; i < self.l.len(); i += 1) { self.l[i].y = tide; } }
+
+    bool seek(int ox, int oy, int oz, int dx, int dy, int dz, int far, bool any) {
+        int best = far;
+        int who = -1;
+        int hit = 0;
+        int wb = 0;
+        int wc = 0;
+        for (int i = 0; i < self.l.len(); i += 1) {
+            Swimmer_ q = self.l[i];
+            int x = ox - q.e;
+            int y = oy - q.y;
+            int z = oz - q.s;
+            // Pass by at once whoever this line goes nowhere near.
+            int near = -((x / 64) * (dx / 64) + (y / 64) * (dy / 64) + (z / 64) * (dz / 64)) / 256;
+            int px = x + (((dx / 64) * near) >> 14);
+            int py = y + (((dy / 64) * near) >> 14);
+            int pz = z + (((dz / 64) * near) >> 14);
+            if (m_max(m_abs(px), m_max(m_abs(py), m_abs(pz))) > BODY_REACH * 9 / 5) { continue; }
+            if (near < -BODY_REACH * 2 || near - BODY_REACH * 2 > best) { continue; }
+            Glade t = q.t;
+            t.walk(x, y, z, dx, dy, dz, best, any);
+            if (t.hit >= 0) {
+                if (any) { return true; }
+                best = t.at_;
+                who = i;
+                hit = t.own[t.hit];
+                wb = t.wb;
+                wc = t.wc;
+            }
+        }
+        if (who < 0) { return false; }
+        self.at_ = best;
+        Swimmer_ q = self.l[who];
+        int a = q.f.tri[hit * 3];
+        int b = q.f.tri[hit * 3 + 1];
+        int c = q.f.tri[hit * 3 + 2];
+        int wa = 1048576 - wb - wc;
+        List<int> n = q.f.nor;
+        self.nx = (n[a * 3] * wa + n[b * 3] * wb + n[c * 3] * wc) >> 20;
+        self.ny = (n[a * 3 + 1] * wa + n[b * 3 + 1] * wb + n[c * 3 + 1] * wc) >> 20;
+        self.nz = (n[a * 3 + 2] * wa + n[b * 3 + 2] * wb + n[c * 3 + 2] * wc) >> 20;
+        List<int> h = q.hue;
+        self.r = (h[a * 5] * wa + h[b * 5] * wb + h[c * 5] * wc) >> 20;
+        self.g = (h[a * 5 + 1] * wa + h[b * 5 + 1] * wb + h[c * 5 + 1] * wc) >> 20;
+        self.b = (h[a * 5 + 2] * wa + h[b * 5 + 2] * wb + h[c * 5 + 2] * wc) >> 20;
+        self.rough = h[a * 5 + 3];
+        self.kind = h[a * 5 + 4];
+        return true;
+    }
+
+    // One of the three tables of stirred water, all swimmers' together.
+    int stirred_(int which, int x, int z) {
+        int sum = 0;
+        for (int i = 0; i < self.l.len(); i += 1) {
+            Swimmer_ q = self.l[i];
+            int e = x - q.e / 32;
+            int s = z - q.s / 32;
+            if (m_abs(e) > 12000 || m_abs(s) > 12000) { continue; }
+            // Back into the swimmer's own left and ahead.
+            int u = (e * q.cos_ - s * q.sin_) / 16384 * 64 / q.cell + q.wide * 32;
+            int v = ((e * q.sin_ + s * q.cos_) / 16384 + q.back) * 64 / q.cell;
+            if (u < 0 || v < 0 || (u >> 6) >= q.wide - 1 || (v >> 6) >= q.long_ - 1) { continue; }
+            int o = (v >> 6) * q.wide + (u >> 6);
+            u = u & 63;
+            v = v & 63;
+            List<int> t = q.high;
+            if (which == 1) { t = q.foam; }
+            if (which == 2) { t = q.below; }
+            sum += ((t[o] * (64 - u) + t[o + 1] * u) * (64 - v) + (t[o + q.wide] * (64 - u) + t[o + q.wide + 1] * u) * v) / 4096;
+        }
+        return sum;
+    }
+    int up(int x, int z) { return self.stirred_(0, x, z); }
+    int white(int x, int z) { return self.stirred_(1, x, z); }
+    int fog(int x, int z) { return self.stirred_(2, x, z); }
+}
+
+export Company company() { return new Company{l: new List<Swimmer_>(), at_: 0, nx: 0, ny: 0, nz: 0, r: 0, g: 0, b: 0, rough: 0, kind: 0}; }

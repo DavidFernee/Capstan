@@ -51,8 +51,8 @@ void pivots_(Tape t,Her h,List<Span> mine){int n=t.many;List<P3> q=h.path;
         int side=-1;int first=1<<60;Footstep_ f=h.t.feet[0][0];for(int e=1;e>=0;e-=1){for(int j=0;j<h.t.feet[e].len();j+=1){Footstep_ g=h.t.feet[e][j];if(g.to<rest_*TAPE_MS-60||g.from_>rest_*TAPE_MS+120){continue;}int at_=g.from_;if(at_<stop*TAPE_MS-80){at_=stop*TAPE_MS-80;}int sooner=0;if(side>=0&&s.went!=TO_KEEP){sooner=m_clamp((across_her_(h,s,f,side)-across_her_(h,s,g,e))/2,-200,200)+m_clamp(leaves_it_(s,f)-leaves_it_(s,g),-400,400);}if(at_<first+sooner||side<0){first=at_;side=e;f=g;}}}if(side<0){continue;}
         // Set for a pass or a shot the umpire has given, she has put her feet where she will stand to it.
         if(s.live>s.from_&&s.went!=TO_KEEP){int out=1-2*side;int yaw=h.face[m_min(s.until,n-1)];f.at_=to_her_side_(p3(s.went_on.x,0,s.went_on.z),yaw,out*110,-40);f.yaw=yaw+out*70;}
-        P3 ball=ball_under_(h.b,f.at_,f.yaw);P3 h0=less(q[rest_],ball);int l0=m_max(whole_root_(h0.x*h0.x+h0.z*h0.z),1);if(l0>640){continue;}P3 was_end=q[m_min(s.until,n-1)];int end=m_min(s.until,n-1);P3 off=p3(0,0,0);
-        for(int i=rest_;i<=end;i+=1){int phi=h.face[i]-h.face[rest_];int l=l0;if(l0>190){l=l0-(l0-190)*smooth_(i-rest_,14)/1024;}int si=tenths_sine_(phi);int co=tenths_cosine_(phi);int x=h0.x*l/l0;int z=h0.z*l/l0;P3 c=p3(ball.x+((x*co+z*si)>>20),0,ball.z+((z*co-x*si)>>20));
+        P3 ball=ball_under_(h.b,f.at_,f.yaw);P3 h0=less(q[rest_],ball);int l0=m_max(whole_root_(h0.x*h0.x+h0.z*h0.z),1);if(l0>640){continue;}P3 was_end=q[m_min(s.until,n-1)];int end=m_min(s.until,n-1);P3 off=p3(0,0,0);int rim=190-m_clamp(m_abs(h.face[end]-h.face[rest_])-600,0,900)*90/900;      // mm: the further round she goes, the more she is over that foot
+        for(int i=rest_;i<=end;i+=1){int phi=h.face[i]-h.face[rest_];int l=l0;if(l0>rim){l=l0-(l0-rim)*smooth_(i-rest_,14)/1024;}int si=tenths_sine_(phi);int co=tenths_cosine_(phi);int x=h0.x*l/l0;int z=h0.z*l/l0;P3 c=p3(ball.x+((x*co+z*si)>>20),0,ball.z+((z*co-x*si)>>20));
             // By the time it goes she is where the match has her, if that is near enough to her foot.
             if(s.went!=TO_KEEP){P3 e=over_her_foot_(h.b,ball,side,h.face[end],s.went_on);int w=smooth_(i-rest_,m_min(end-rest_,24));c=p3(c.x+(e.x-c.x)*w/1024,0,c.z+(e.z-c.z)*w/1024);}q[i]=c;}
         // As the ball goes her weight goes after it.
@@ -86,6 +86,8 @@ void foot_points_(Stance p,int s,int yaw,int deg,int toes){p.n[76+s]=toes;int d=
 int folds_so_far_(Stance p,int s){P3 k=p.w(s,5);P3 f=p.w(s,6);return angle_of(p3(f.x*1000,f.y*1000,f.z*1000),p3(k.x*1000,k.y*1000,k.z*1000))-90;}
 // The foot she turns on as it lies at a moment, once her hips have begun to go round: round the ball of it, by as much as they have.
 Footstep_ gone_round_(Physique b,List<int> face,Pin_ q,Footstep_ f,int ms){int i=m_clamp(m_min(ms,q.to)/TAPE_MS,0,face.len()-1);int yaw=q.yaw;if(ms>q.first*TAPE_MS){yaw+=face[i]-face[q.first];}return new Footstep_{from_:f.from_,to:f.to,at_:to_her_side_(ball_under_(b,q.at_,q.yaw),yaw,0,0-b.tall*BALL_ON/1000),yaw:yaw,fast:f.fast,own:f.own};}
+// While she turns on the ball of a foot its heel is a little off the floor: degrees, by how fast she turns.
+int heel_up_as_(List<int> face,int i){int n=face.len();return m_min(m_abs(face[m_min(i+2,n-1)]-face[m_max(i-2,0)])/8,7);}
 // Which pin a step is, or -1.
 int pin_of_(List<Pin_> pins,int s,Footstep_ f){for(int k=0;k<pins.len();k+=1){Pin_ q=pins[k];if(q.side==s&&f.to>q.from_&&f.from_<q.to&&apart_flat_(f.at_,q.at_)<30){return k;}}return -1;}
 // Where a foot is. One that leaves where she turned on it leaves as she had turned it, and one that comes down there comes down as she is by then.
@@ -98,7 +100,7 @@ void on_her_feet_(Her h,int i,Stance p,int y){Physique b=h.b;int ms=i*TAPE_MS;hi
     // She pivots on the ball of her foot, and her heel goes round it.
     int out_of_reach=1<<30;
     List<Lifted_> both=new List<Lifted_>();both.push(her_foot_at_(h,0,ms));both.push(her_foot_at_(h,1,ms));keeps_clear_(both,h.face[i],loose_(h.t,0,ms),loose_(h.t,1,ms));
-    for(int s=0;s<2;s+=1){Lifted_ f=both[s];int yaw=f.yaw;int deg=f.down_by;int toes=f.toes;P3 at_=f.at_;Footstep_ on=footprint_(h.t,s,ms);int pin=pin_of_(h.pins,s,on);if(pin>=0){Pin_ q=h.pins[pin];if(f.down&&ms<=on.to&&ms>=q.first*TAPE_MS){Footstep_ g=gone_round_(b,h.face,q,on,ms);yaw=g.yaw;deg=pitch_in_(b,h.t.path,h.t.face,TAPE_MS,g,ms);toes=toes_bend_(deg*64);at_=turned_foot_(b,g,deg);}}
+    for(int s=0;s<2;s+=1){Lifted_ f=both[s];int yaw=f.yaw;int deg=f.down_by;int toes=f.toes;P3 at_=f.at_;Footstep_ on=footprint_(h.t,s,ms);int pin=pin_of_(h.pins,s,on);if(pin>=0){Pin_ q=h.pins[pin];if(f.down&&ms<=on.to&&ms>=q.first*TAPE_MS){Footstep_ g=gone_round_(b,h.face,q,on,ms);yaw=g.yaw;deg=m_max(pitch_in_(b,h.t.path,h.t.face,TAPE_MS,g,ms),heel_up_as_(h.face,i));toes=toes_bend_(deg*64);at_=turned_foot_(b,g,deg);}}
         if(up>0){at_=p3(at_.x,at_.y+up*PER_MM*8/10,at_.z);deg=m_max(deg,m_min(up/3,48));toes=m_max(toes-up*64/3,0);at_=clear_of_it_(b,at_,deg,yaw,toes).at_;}      // off her toes, which straighten as they leave the floor
         else if(f.down){Footstep_ g=new Footstep_{from_:0,to:1,at_:p3(0,0,0),yaw:yaw,fast:0,own:no_step_()};P3 flat=turned_foot_(b,g,deg);P3 toe=p3(at_.x-flat.x,0,at_.z-flat.z);g.at_=p3(toe.x/PER_MM,0,toe.z/PER_MM);for(int go=0;go<12&&long_(less(at_,r.thigh[s].o))>leg*994/1000;go+=1){deg+=5;at_=turned_foot_(b,g,deg);toes=toes_bend_(deg*64);}out_of_reach=m_min(out_of_reach,m_max(long_(less(at_,r.thigh[s].o))-leg*994/1000,0));}
         foot_points_(p,s,yaw,deg,toes);int knee=(nearest_way_(yaw,h.face[i])+h.face[i]+(1-2*s)*60)/2;P3 pole=p3(tenths_sine_(knee),WHOLE/6,tenths_cosine_(knee));leg_reaches_(r,p,s,at_,pole);
