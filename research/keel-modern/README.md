@@ -1,0 +1,98 @@
+# Keel modern
+
+Contemporary clothes for Keel's people: a shirt that buttons down the front, a polo, a sailing jacket, and a library of outfits that Keel's crowds are dressed from. Research, written in Capstan.
+
+David asked, on 26 December 2026, to see shirts worn open "with all different button combinations", and sailing jackets that take the rain as cloth would, and "some more interesting outfits" for the crowds: "you can start the modern fashion library. And that's where all of the outfits will come from."
+
+## What is here
+
+| File | What it does |
+| --- | --- |
+| `lib/hanging.cap` | Cloth in several layers that hangs on somebody: bands and collars stiffer than the rest, one front lying over the other, buttons, rain soaked up |
+| `lib/shirt.cap` | The cut of a shirt, a polo and a sailing jacket to anybody of `research/keel-athletes`, and which buttons are done up |
+| `lib/cottons.cap` | What poplin, chambray, oxford, a coated shell, a button and a drop of water look like, dry and wet |
+| `lib/drops.cap` | Drops standing on a coated shell |
+| `lib/fewer.cap` | The same hung cloth in far fewer corners, for a game or a phone |
+| `lib/wardrobe.cap` | Patterns, made to measure: tops, trousers and shorts, skirts, dresses, scarves, beanies |
+| `lib/fabrics.cap` | What jersey, knitting, fleece, denim, cord, flannel, prints, quilting, wool and drill look like |
+| `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather |
+| `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file. Its corners are taken away by `lib/ease.cap` in keel-athletes, which tears no cloth and keeps the edges of stripes |
+| `lib/beneath.cap` | Which skin a garment hides, so that it can be left out and never come through as somebody moves. Needs nothing else here |
+| `lib/unpacked.cap` | Reads that file. Needs nothing else here, so a stadium's program can use it |
+| `programs/photo.cap` | Photographs of somebody in a shirt or jacket, once for each way of doing it up |
+| `programs/checks.cap` | Hangs one and measures it |
+| `programs/hang.cap` | A quick look at the cloth on a plain clay figure, to work by; a woman's is drawn without the figure |
+| `programs/handed.cap` | Jackets and polos for Enterprize's crew, written down for the ship's own program |
+| `programs/rack.cap` | Outfits as they hang on somebody, with nobody drawn in them |
+| `programs/worn.cap` | Somebody in one of them |
+| `programs/packed.cap` | Writes an outfit down for a crowd |
+| `programs/seated.cap` | Checks a written outfit in eight of the crowd's own positions |
+
+The people, their hair, their jeans and the camera are those of `research/keel-athletes`, used as they are, so an improvement there arrives here by itself.
+One line is added to its `kit_look` as it is read (`sources.sh`), which sends cloths numbered 40 to 99 to `lib/cottons.cap`.
+
+## How an open shirt comes about
+
+Nothing in the program says how wide a shirt opens. Seven buttons are seven threads between the two fronts, and each may be there or not, so all 128 combinations can
+be asked for. Where buttons are missing a hand draws the fronts apart for three tenths of a second and lets go. The cloth's weight, the slope of the shoulders, the chest, friction, and the
+stiffness of the bands and collar do the rest.
+
+How far apart the fronts of a dry shirt stand, mm, at the top button and 100, 200, 300 and 500 mm below it (`programs/checks.cap`):
+
+| Buttons done up | Man | Woman |
+| --- | --- | --- |
+| All seven | 22, 9, 5, 5, 13 | 17, 8, 5, 5, 16 |
+| All but the first | 37, 10, 5, 5, 13 | |
+| All but the first two | 81, 33, 10, 5, 13 | |
+| All but the first three | 122, 123, 25, 5, 12 | |
+| All but the first four | 130, 186, 116, 13, 10 | 93, 73, 35, 6, 14 |
+| None | 140, 231, 251, 233, 229 | 110, 131, 149, 178, 222 |
+| Only the fourth | 118, 124, 29, 18, 28 | |
+| Second, fourth and sixth | 37, 13, 11, 15, 24 | |
+
+After a minute of heavy rain the man's shirt weighs 1.76 times as much as dry and the woman's 1.82 times, and with the first three undone the man's fronts stand 110, 121, 22, 5 and 13 mm apart. These come from the
+model and have not been compared with a real shirt.
+
+## The polo
+
+`polo_shirt(man)` is a knitted shirt pulled on over the head: short ribbed sleeves, three buttons in a placket, and a collar knitted in one straight strip, whose ends hang down along the opening. In cloth `PIQUE` it is plain, has
+a line round the collar and sleeves, has broad stripes, or has a collar of another colour. `pulled_on_with(undone)` says how many buttons are undone. David, 26 December 2026: "I don't know anybody who does all of the buttons up all of the way on the Polo", and, of
+Enterprize's crew, "They'll all have the top button undone. Some will have two undone." So `outfit` undoes the first or the first two for everybody who wears one, and `programs/chosen.cap` requires it.
+
+The front below the placket is really two layers sewn together; the outer is brought down and in beneath the other so that no edge shows, but a faint line can be seen in hard light.
+
+Trousers and skirts are drawn without the 45 mm at the waist, and under a polo or a shirt done up a man's vest is left out (a woman keeps a bra's worth of top): both are always covered, and both came through as lines.
+
+## Outfits
+
+`outfit(n,woman,age,warmth)` always gives the same clothes for the same four. The number picks one of sixteen sets of colours that go together, then what is worn next the skin, below, over it, and round
+the neck and on the head. `warmth` runs from 0, a cold wet night, to 1000, a hot day. About one in three comes in a team's colours, which the crowd gives; the teams are invented.
+How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
+
+For a crowd, an outfit is made once to somebody's own measurements and written down in 20,000 corners or fewer, about a megabyte. The crowd's program moves it with the same bones as the body beneath, so
+it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is drawn out into sharp folds below the arms, and turns in on itself in front of the shoulders, when they are raised.
+
+### Shoes
+
+Sneakers are made in `research/keel-sneakers` (#1410), not here, and are part of the same wardrobe: Court high, Court low, Daily runner, Canvas plimsoll, Canvas high, Suede cupsole, Baseline, Chunky, Slip on
+and Gum trainer. Dress somebody from here first, set the pose, then call `puts_on(athlete, sneaker(COURT_HIGH), floor)` before `enter`. Until the two branches are joined, outfits come with the plain shoes of `research/keel-athletes`.
+
+## Rain
+
+A coated shell takes up next to nothing. Drops stand on it, and on steep places the bigger ones are drawn out as they run. Cotton soaks: each place takes the rain that falls on it by how squarely it faces up,
+what it cannot hold runs down the threads, and it creeps sideways into dry cloth. Wet cloth here is heavier, limper, darker and shinier, and is drawn on to skin it comes near.
+How much each cloth can hold and sheds is in `research/keel-cloth/lib/fabric.cap`; this library only adds how it looks and hangs.
+
+Not measured, and set by eye: how strongly wet cloth clings, how much darker it gets, how far a drop is drawn out. Cloth is always drawn opaque, wet or dry.
+Its extra weight is reported but does not yet pull harder on the seams. Drops do not move from one picture to the next.
+
+## Limits
+
+- Everybody is an invented adult. Women always wear a bra or bikini top under an open shirt; `photo.cap` puts it on and has no way to leave it off.
+- The designs are our own, after the general cut of such clothes. No maker's pattern, name or logo.
+- The shirt tail flares a little below the last button. Under 1 thread in 1000 of a shirt, and about 1 in 700 of a jacket, is stretched by a quarter or more.
+- One pose, standing. Nobody walks in these yet.
+
+## To run
+
+`research/keel-modern/check.sh`, after `make`. It takes several minutes.

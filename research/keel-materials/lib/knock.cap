@@ -1,0 +1,21 @@
+// A loose bolt being knocked: the plank slides across the play each time a wave turns, gathers speed, and strikes. How hard, and what that does to the bolt's life.
+//
+//   knocks(q_int(4000),0,qn(8,10000),q_int(100),q_int(20000000))        newtons on the bolt at the blow: a wave of 4,000, no rub, 0.8 mm loose each way, 100 kg sliding, a bolt of 20 MN/m
+//   sea_knocking(w,4400000,q_int(8000),f.bears(),p.slack(f.rusted()),q_int(100),bolt_spring(q_int(820),qn(20,1000)))      a year of waves into a Working of waves.cap, as its sea has them, each with its blows; w.rubs counts
+//
+// Forces newtons, lengths metres, masses kg, stiffness N/m, a count of waves. Any argument from -1,000,000 to 1,000,000, and a stiffness up to 1,000 million, is safe; nothing is allocated. Needs real.cap, load.cap and waves.cap.
+//
+// HOW. Mechanics alone, with nothing fitted. As the wave turns, its push grows evenly from the moment it beats the rub, 7.2 seconds from crest to crest (4,400,000 in a year always at sea, waves.cap). That moves the mass across twice the play, from one side of the hole to the other. It strikes a spring, which stops it.
+// Against the same thing worked step by step in Python, over 36 cases, it is within 3.2%, mostly within 1%, and errs to the high side with a rub.
+// AS HARD AS IT COULD BE: nothing here softens the blow, neither tar, nor water squeezed out of the gap, nor crushed wood, nor the plank's bending; every wave turns right over; and small waves turn as slowly as great ones. THE MASS that slides is not known: the plank from bolt to bolt at the least, far more if other timbers move with it. Eight times the mass strikes twice as hard, or less.
+// A joint with a peg beside the bolt does not knock so: the peg holds the plank as it crosses. Not for those.
+const int LN_TURNS= -35522826;const int LN_SIXFOLD=480971770;const int LN_THOUSAND_=1854286438;                  // 0.8760 radians a second; and 6
+export int knocks(int wave,int rub,int slack,int mass,int stiff){int r=q_clamp(rub,0,q_int(1000000));int f0=q_clamp(wave,0,q_int(1000000));if(f0<=r||slack<=0||mass<=0||stiff<=0){return 0;}
+    int over=lg(f0-r);int m=lg(q_min(mass,q_int(1000000)));int gap=LN_2+lg(q_min(slack,q_int(1000000)));int grows=LN_TURNS+(over+lg(f0+r))/2;
+    int time=(LN_SIXFOLD+m+gap-grows)/3;int push=q_min(grows+time,over);int fast=q_min(grows+2*time-LN_2-m,(LN_2+over+gap-m)/2);
+    int blow=fast+(lg(q_min(stiff,q_int(1000000000)))+m)/2;int big=q_max(push,blow);int small=up(q_min(push,blow)-big);
+    return up(q_min(push,LN_FULL-LN_8))+up(q_min(big+lg(q_sqrt(Q_ONE+q_mul(small,small))),LN_FULL-LN_8));}
+// Each wave pushes the bolt as far as it did or as far as the blow, whichever is more; and the blows are two pushes more, one each way. bears: what the joint bears.
+export void sea_knocking(Working w,int many,int worst,int bears,int slack,int mass,int stiff){int m=q_min(many,1000000000);int top=q_clamp(worst,0,q_int(1000000));if(m<=0||top<=0||bears<=0){return;}int b=lg(bears);int share=up(q_min(lg(top)-b,LN_THOUSAND_));if(slack<=0){w.sea(m,share);return;}
+    int n=lg(q_int(m))+MILLION;int rub=0;if(w.rubs>0){rub=up(q_min(lg(w.rubs)+b,MILLION));}
+    for(int i=1;i<=40;i+=1){int f=top/80*(2*i-1);if(f>rub){int k=up(q_min(lg(knocks(f,rub,slack,mass,stiff))-b,LN_THOUSAND_));int push=q_max(up(q_min(lg(f-rub)-b,LN_THOUSAND_)),k);w.takes(n+sea_part(i),push,-push);w.takes(n+sea_part(i)+LN_2,k,0);}}}

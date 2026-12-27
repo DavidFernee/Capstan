@@ -1,0 +1,27 @@
+// Keel modern: fewer. The same hung cloth in far fewer corners, for a game or a phone.
+//
+//   Fewer f=fewer(jacket,6000);      the cloth of a Shirt that has been put on, in about 6,000 corners
+//
+// Sides of triangles are drawn in to one of their ends, the shortest first, wherever that turns no triangle over, closes no hole and moves no edge or seam of the
+// piece sideways, until few enough corners are left. (Hoppe and others, Mesh Optimization, 1993, call it an edge collapse. Which to take first is simply by length here.)
+export struct Fewer { List<int> pos;List<int> nor;List<int> tri;List<int> from; }     // 1/32 mm; from: which corner of the cloth each of these was
+export Fewer fewer(Hanging h,int most){
+    int n=h.points();List<int> x=new List<int>();for(int i=0;i<n*3;i+=1){x.push(h.x[i]/PIN);}List<int> tri=new List<int>();for(int i=0;i<h.tri.len();i+=1){tri.push(h.tri[i]);}int left_=n;int long_=5*PER_MM;
+    for(int pass=0;pass<60&&left_>most;pass+=1){
+        List<int> many=new List<int>(n+1,0);for(int t=0;t<tri.len();t+=1){many[tri[t]]=many[tri[t]]+1;}List<int> at_=new List<int>(n+1,0);for(int i=0;i<n;i+=1){at_[i+1]=at_[i]+many[i];}List<int> fan=new List<int>(tri.len(),0);List<int> put=new List<int>(n,0);for(int t=0;t<tri.len();t+=1){int v=tri[t];fan[at_[v]+put[v]]=t/3;put[v]=put[v]+1;}
+        // An edge corner is on the way round; a seam corner has two sorts of cloth about it.
+        List<int> sort_=new List<int>(n,0);Table_ seen=pairs_(tri.len()*2);for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t/3*3+(t+1)%3];int a=m_min(i,j);int b=m_max(i,j);seen.put(a,b,m_max(seen.find(a,b),0)+1);if(h.kind[i]!=h.kind[j]){sort_[i]=m_max(sort_[i],1);sort_[j]=m_max(sort_[j],1);}}
+        for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t/3*3+(t+1)%3];if(seen.find(m_min(i,j),m_max(i,j))==1){sort_[i]=2;sort_[j]=2;}}
+        List<bool> busy=new List<bool>(n,false);List<int> to=new List<int>(n,-1);int gone=0;
+        for(int t=0;t<tri.len()&&left_-gone>most;t+=1){int i=tri[t];int j=tri[t/3*3+(t+1)%3];for(int turn=0;turn<2;turn+=1){int k=i;i=j;j=k;if(busy[i]||busy[j]||sort_[j]>sort_[i]||(sort_[j]==1&&h.kind[i]!=h.kind[j])){continue;}int shared=seen.find(m_min(i,j),m_max(i,j));if(sort_[j]==2&&shared!=1){continue;}if(sort_[j]!=2&&shared!=2){continue;}
+                int dx=x[i*3]-x[j*3];int dy=x[i*3+1]-x[j*3+1];int dz=x[i*3+2]-x[j*3+2];if(dx*dx+dy*dy+dz*dz>long_*long_){continue;}
+                // how many neighbours the two have in common must be as many as the triangles between them
+                int common=0;bool ok=true;for(int a=at_[j];a<at_[j+1]&&ok;a+=1){int f=fan[a]*3;int p=tri[f];int q=tri[f+1];int r=tri[f+2];if(p!=j&&seen.find(m_min(p,i),m_max(p,i))>0){common+=1;}if(q!=j&&seen.find(m_min(q,i),m_max(q,i))>0){common+=1;}if(r!=j&&seen.find(m_min(r,i),m_max(r,i))>0){common+=1;}if(busy[p]||busy[q]||busy[r]){ok=false;}
+                    if(p==i||q==i||r==i){continue;}P3 was=face_way_(x,p,q,r);if(p==j){p=i;}if(q==j){q=i;}if(r==j){r=i;}P3 is_=face_way_(x,p,q,r);int same=(was.x>>10)*(is_.x>>10)+(was.y>>10)*(is_.y>>10)+(was.z>>10)*(is_.z>>10);if(same<450000){ok=false;}}
+                // round an inner corner each shared neighbour is met twice; at the edge, once from each side there is
+                int due=4;if(sort_[j]==2){due=2;}if(!ok||common>due){continue;}to[j]=i;gone+=1;for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;busy[tri[f]]=true;busy[tri[f+1]]=true;busy[tri[f+2]]=true;}break;}}
+        List<int> next=new List<int>();for(int t=0;t<tri.len();t+=3){int a=tri[t];int b=tri[t+1];int c=tri[t+2];if(to[a]>=0){a=to[a];}if(to[b]>=0){b=to[b];}if(to[c]>=0){c=to[c];}if(a!=b&&b!=c&&a!=c){next.push(a);next.push(b);next.push(c);}}tri=next;left_-=gone;if(gone*50<left_){long_=long_*5/4;}}
+    List<int> as_=new List<int>(n,-1);Fewer o=new Fewer{pos:new List<int>(),nor:new List<int>(),tri:new List<int>(),from:new List<int>()};for(int t=0;t<tri.len();t+=1){int v=tri[t];if(as_[v]<0){as_[v]=o.from.len();o.from.push(v);for(int c=0;c<3;c+=1){o.pos.push(x[v*3+c]);}}o.tri.push(as_[v]);}
+    // The way each corner faces is the whole cloth's there, so that folds too small to be kept still catch the light.
+    List<int> full=slopes_(x,h.tri);for(int i=0;i<o.from.len();i+=1){for(int c=0;c<3;c+=1){o.nor.push(full[o.from[i]*3+c]);}}return o;}
+P3 face_way_(List<int> x,int a,int b,int c){return one_long(across_both(p3((x[b*3]-x[a*3])*1024,(x[b*3+1]-x[a*3+1])*1024,(x[b*3+2]-x[a*3+2])*1024),p3((x[c*3]-x[a*3])*1024,(x[c*3+1]-x[a*3+1])*1024,(x[c*3+2]-x[a*3+2])*1024)));}

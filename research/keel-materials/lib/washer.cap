@@ -1,0 +1,16 @@
+// Timber under a bolt's ring or washer: it bears more there than when squeezed all over, and gives less, because the squeeze spreads along the grain on either side.
+//
+//   int m=ring_holds(qn(50,1000),qn(100,1000),Q_ONE)              how many times as much it bears: a ring 50 mm across, 100 mm of timber under it, a piece a metre long
+//   int k=ring_stiffer(qn(50,1000),qn(100,1000),Q_ONE)            how many times as stiff it is as a column no wider than the ring
+//   Clamped c=new_clamped(q_mul(across_stiff(q_int(820),true),k),q_mul(crush_dry(q_int(820)),m),...)          and so a bolt's clamp, in clamped.cap; between two rings each has half of the timber
+//
+// Lengths metres; the answers are ratios. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated. Needs real.cap and load.cap.
+//
+// HOW MUCH MORE IT BEARS is van der Put's rule: the root of the length that the squeeze has spread to over the ring's, spreading along the grain by as much to each side as it goes deep, till the end of the timber. Held against 449 tests of six hardwoods it was 1.05 times what was measured where the wood begins to give, with a wide scatter
+// (https://pure.tue.nl/ws/portalfiles/portal/105168231/A_strength_and_stiffness_model_FINAL_Simon_Aicher.pdf , read in a summary). By a tenth of the timber's depth it bears about half as much again: left out. Eurocode 5 has three times for any washer (https://roymech.org/Related/Construction/Timber_connections , a search extract), and this has less for all but thick timber.
+// HOW MUCH STIFFER: the same spreading, each layer squeezed by the load over its own length. OURS, but the same paper's way of reckoning. A washer that bends does neither: programs/washer_checks.cap has six stiff ones and three thin.
+int reach_(int ring,int deep,int block){int r=q_min(ring,q_int(1000));int d=q_clamp(deep,0,q_int(1000));return q_max(q_min(r+2*d,q_clamp(block,0,q_int(3000))),r);}
+export int ring_holds(int ring,int deep,int block){if(ring<=0){return Q_ONE;}return up((lg(reach_(ring,deep,block))-lg(q_min(ring,q_int(1000))))/2);}
+export int ring_stiffer(int ring,int deep,int block){if(ring<=0||deep<=0){return Q_ONE;}int r=q_min(ring,q_int(1000));int d=q_min(deep,q_int(1000));int l=reach_(r,d,block);int z=(l-r)/2;if(z<=0){return Q_ONE;}
+    // In lengths of the ring: the spread part gives half the logarithm of how far it spreads, and the rest is even. Never less than a column, which rounding could make it.
+    int gives=(lg(l)-lg(r))/2+up(q_min(lg(d-z)-lg(l),LN_FULL));int column=up(q_min(lg(d)-lg(r),LN_FULL));if(gives<=0){return Q_ONE;}return q_max(up(q_min(lg(column)-lg(gives),LN_FULL)),Q_ONE);}

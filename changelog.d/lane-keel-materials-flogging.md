@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library says how hard a flogging sail can snap and in what wind that could split it, and its rule for the strength of linen is tested on four measured canvases.

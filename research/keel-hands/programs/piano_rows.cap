@@ -1,0 +1,11 @@
+// What a pianist does to the keys and pedals, for whoever makes the sound.     piano_rows TEMPO KIND ROUNDS > FILE          KIND: 0 an upright, 1 a grand; ROUNDS: how many times it practises first
+//
+// First `piano upright` or `piano grand`, for the left pedal does different things in them. Then a line for each thing done, by time in ms:
+//   MS key MIDI SPEED UP_MS UP_SPEED          a key goes down, at so many mm/s at its front as its hammer is let go (0: too slowly to throw it, though the damper still lifts), and is up again at UP_MS, at so many mm/s
+//   MS sustain DEPTH          MS soft DEPTH          how far down a pedal is, 0 to 1000, every four thousandths of a second while it moves
+int main(){List<Tainted> a=args(3,8,60);List<int> l=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){l.push(v);}}if(l.len()!=3||l[0]<30||l[0]>240||l[1]<0||l[1]>1||l[2]<0||l[2]>40){return 2;}
+    Phrasing q=ode_said(l[0]);List<string> said=new List<string>();Pianist p=touched(q,BOTH_HANDS,36,l[2],said);List<Note_> n=p.parts[1].n;Foot right=foot_on(pedalled(n,q));Foot left=foot_on(softened(n,q));
+    if(l[1]==0){println("piano upright");}else{println("piano grand");}int ends=keyed_lasts(q)+400;p.run(ends);int one=-1;int two=-1;int k=0;int b=0;
+    for(int t=0;t<ends;t+=1){right.tick(t);left.tick(t);if(t%4==0){int d=right.depth();if(d!=one){println($"{t} sustain {d}");one=d;}d=left.depth();if(d!=two){println($"{t} soft {d}");two=d;}}
+        while(k<p.presses.len()&&p.presses[k].from<=t){Press_ o=p.presses[k];k+=1;int speed=0;while(b<p.blows.len()&&p.blows[b].at_<o.from){b+=1;}for(int i=b;i<p.blows.len()&&p.blows[i].at_==o.from;i+=1){if(p.blows[i].midi==o.midi){speed=p.blows[i].hard;}}int up=o.to;if(up<0){up=ends;}println($"{o.from} key {o.midi} {speed} {up} {m_abs(o.up)}");}}
+    return 0;}

@@ -1,0 +1,27 @@
+// Keel hands: room. What a wooden box and a room do to a sound, worked out from their sizes.
+//
+//   boxed(sound);   in_room(sound,place,true,left,right);          sounds are at RATE_; places in metres from a corner of the floor
+//
+// THE BOX. A concertina's reeds do not sound into the open: each end is a shallow wooden box whose lid is pierced. Its air is a spring, the
+// air in the piercings a weight, and together they pass what is low, favour what is near their own pitch, and hold back what is above it.
+// THE ROOM. Six flat walls. Each gives back a little less than it gets, and less still of what is high. What comes back from a wall sounds as if
+// it came from the other side of it, so all of them are followed as so many places further off, until they are too faint.
+//
+// Left out: the listener's head, and anything in the room but its walls.
+// The box is followed as sound going up from the reeds' holes to the lid and down again, 18 mm each way. The lid lets out what its air can keep up
+// with: a third of it is pierced, and the air in the piercings counts as 5 mm deep, both assumed. What it sends on goes straight out.
+const int LID_UP=10;const int LID_AIR=85;                  // steps of a 192,000th of a second from the holes to the lid; a tenth of a step: the lid's air, 1.2 x 0.005 / 0.33 kilograms a square metre, over what the open air pushes back with, 412
+export void boxed(List<int> l){List<int> up=new List<int>(LID_UP,0);List<int> down=new List<int>(LID_UP,0);int v=0;int at_=0;int before=0;
+    for(int i=0;i<l.len();i+=1){int sum=0;for(int k=1;k<=4;k+=1){int in_=before+(l[i]-before)*k/4;int f=up[at_];int g=down[at_];up[at_]=in_+g*98/100;v+=(f-v)*20/(LID_AIR+20);down[at_]=f-v;at_=(at_+1)%LID_UP;sum+=v;}before=l[i];l[i]=sum/4;}}
+const List<int> WALLS=numbers_("62 48 27");const List<int> LEFT_EAR=numbers_("282 340 135");const List<int> RIGHT_EAR=numbers_("298 340 135");       // decimetres; centimetres
+const int BOUNCES=11;const int SPEED=343;
+// `direct`: whether the sound that comes straight is wanted too.
+export void in_room(List<int> l,P3 place,bool direct,List<int> left,List<int> right){List<int> now=new List<int>();for(int i=0;i<l.len();i+=1){now.push(l[i]);}
+    for(int b=0;b<=BOUNCES;b+=1){
+        if(b>0){int low=0;for(int i=0;i<now.len();i+=1){low+=(now[i]-low)*62/100;now[i]=low*86/100;}}          // plaster and boards. Assumed
+        if(b==0&&!direct){continue;}
+        for(int nx=-b;nx<=b;nx+=1){for(int ny=-b;ny<=b;ny+=1){int rest=b-m_abs(nx)-m_abs(ny);if(rest<0){continue;}for(int side=0;side<2;side+=1){int nz=rest;if(side==1){nz=-rest;if(rest==0){continue;}}
+            P3 from=p3(behind(place.x,WALLS[0],nx),behind(place.y,WALLS[1],ny),behind(place.z,WALLS[2],nz));add_(now,from,LEFT_EAR,left);add_(now,from,RIGHT_EAR,right);}}}}}
+// Where a place seems to be after n walls, that way or this.
+int behind(int x,int wall,int n){int w=qn(wall,10);if(n%2==0){return n*w+x;}return (n+1)*w-x;}
+void add_(List<int> l,P3 from,List<int> ear,List<int> out){P3 d=v_sub(from,p3(qn(ear[0],100),qn(ear[1],100),qn(ear[2],100)));int far=v_len(p3(d.x/64,d.y/64,d.z/64))*64;int late=q_to(far,RATE_)/SPEED;int g=q_div(Q_ONE,far)>>16;for(int i=late;i<out.len();i+=1){out[i]=out[i]+((l[i-late]*g)>>12);}}

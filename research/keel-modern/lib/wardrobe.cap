@@ -1,0 +1,104 @@
+// Keel modern: wardrobe. The garments that are pulled on and not buttoned: T-shirts, jumpers, sweatshirts, trousers, shorts, skirts and dresses; and scarves and beanies.
+// What opens down the front, from shirts to puffer jackets, is cut by lib/shirt.
+//
+//   Sewn g=pulled_on(b,Pattern);                       cut round the body, by research/keel-athletes' own tailor where its cut will do
+//   int k=dyed(paints,b,Pattern,cloth,style,a,b,c);    its cloth: the same numbers as the cut, so that stripes, yokes and pockets fall in the right places
+//
+// Lengths are mm on somebody of 1750. Every cut here is a plain one that belongs to nobody.
+export enum Kind { Top, Legs, Skirt, Dress }
+export struct Pattern { Kind kind;int ease;int sleeve;int hem;int neck;int leg;int loose;int flare;
+    void cut_to(int ease,int sleeve,int hem){self.ease=ease;self.sleeve=sleeve;self.hem=hem;}
+    void falls(Kind k,int ease,int sleeve,int down,int flare){self.kind=k;self.ease=ease;self.sleeve=sleeve;self.hem=-down;self.leg=down;self.flare=flare;}
+    void legged(int leg,int loose){self.leg=leg;self.loose=loose;} }       // ease: how far it stands off; sleeve: from the shoulder, 0 none; hem: above the hip joints, below them if under nought; leg: down from the hip joints; flare: how much wider a skirt is at its foot
+export Pattern a_top(int ease,int sleeve,int hem,int neck){return new Pattern{kind:Kind.Top,ease:ease,sleeve:sleeve,hem:hem,neck:neck,leg:0,loose:0,flare:0};}
+export Pattern some_legs(int leg,int loose){return new Pattern{kind:Kind.Legs,ease:7,sleeve:0,hem:0,neck:0,leg:leg,loose:loose,flare:0};}
+export Pattern a_skirt(int down,int flare){return new Pattern{kind:Kind.Skirt,ease:7,sleeve:0,hem:-down,neck:0,leg:down,loose:0,flare:flare};}
+export Pattern a_dress(int sleeve,int down,int neck,int flare){return new Pattern{kind:Kind.Dress,ease:8,sleeve:sleeve,hem:-down,neck:neck,leg:down,loose:0,flare:flare};}
+// The hole for the neck has to be wider than the neck and what the cloth stands off it, or it climbs to the chin. `open`: mm more than that.
+export int neck_for(Physique b,int ease,int open){int nape=66+b.fat*14/1000+b.muscle*6/1000;if(b.woman){nape-=8;}return nape+ease+open;}
+// A top without sleeves: a strap over each shoulder, 34 mm wide at least on somebody of 1750, whatever the build, and a neck scooped out in front.
+Sewn cut_singlet_(Physique b,Pattern s){
+    Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;
+    int rib=145+b.muscle*10/1000+b.fat*19/1000;if(b.woman){rib=124+b.muscle*8/1000+b.fat*23/1000;}int straight=m_max(-pushed_out(b),0);q.again(IN_TRUNK);
+    if(s.ease>=HANGS){q.k=70*per;q.flatten(t.z,730);q.bar(r.pelvis.put(0,-40*per,2*per),t.put(0,110*per,4*per),(rib+26+straight)*per,(rib+4)*per,0);q.round_();}
+    if(b.woman){q.k=50*per;q.bar(t.put(-60*per,sy-122*per,58*per),t.put(60*per,sy-122*per,58*per),56*per,56*per,0);}
+    int in_=sx-34*per;int neck=m_min(s.neck*per,in_-34*per);int up=(s.ease+30)*per;
+    List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:1,f:r.pelvis,g:r.pelvis,a:mm_of(s.hem)*b.tall/1750,b:0,c:0,d:0,r:0});
+    // The opening is a ball set above the shoulders, so that nothing wider than it is cut out of the straps, and forward, for the scoop.
+    l.push(new Edge_{kind:2,f:t,g:t,a:neck,b:sy+up+26*per,c:28*per,d:0,r:0});
+    int round=(86+b.fat*14/1000+b.muscle*14/1000)*per;if(b.woman){round-=13*per;}for(int i=0;i<2;i+=1){l.push(new Edge_{kind:3,f:r.upper[i],g:t,a:90*per,b:in_,c:3,d:1-2*i,r:round});}
+    P3 o=r.waist.o;Sewn g=sewn_from(b,r,q,s.ease*per,224,p3(o.x-30000,o.y-9000,o.z-11000),p3(o.x+30000,o.y+24000,o.z+11000),l,1000);
+    for(int i=0;i<g.points();i+=1){P3 v=t.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>sy-24*per-shoulder_drop(b)*per*m_abs(v.x)/sx&&m_abs(v.x)<sx-32*per){g.held[i]=90;g.bone[i*3]=2;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}
+    return g;}
+// The cutting leaves out a single patch now and then, 7 mm across. Such a hole, of six sides or fewer, is closed.
+export Sewn darned(Sewn g){Carved f=g.cast.f;int m=f.tri.len();int n=g.points();Table_ way=pairs_(m);for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;way.put(f.tri[i],f.tri[j],1);}
+    List<int> next_=new List<int>(n,-1);for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;if(way.find(f.tri[j],f.tri[i])<0){next_[f.tri[j]]=f.tri[i];}}
+    for(int i=0;i<n;i+=1){if(next_[i]<0){continue;}List<int> l=new List<int>();int k=i;while(k>=0&&l.len()<7){l.push(k);k=next_[k];if(k==i){break;}}if(k!=i||l.len()<3||l.len()>6){continue;}
+        for(int e=1;e+1<l.len();e+=1){put3_(f.tri,l[0],l[e],l[e+1]);f.of_.push(f.of_[0]);}for(int e=0;e<l.len();e+=1){next_[l[e]]=-1;}}return g;}
+export Sewn pulled_on(Physique b,Pattern s){return darned(cut_out_(b,s));}
+Sewn cut_out_(Physique b,Pattern s){
+    if(s.kind==Kind.Top&&s.sleeve==0){return cut_singlet_(b,s);}
+    if(s.kind==Kind.Top){Sewn g=cut_top(b,s.ease,s.sleeve,s.hem,s.neck);if(s.sleeve>100){drawn_in_(g,b,s);}return g;}
+    if(s.kind==Kind.Legs){return cut_shorts(b,s.ease,s.leg,s.loose);}
+    return cut_skirt_(b,s);}
+// Ribbing at the wrists and the foot of a jumper holds them in: threads are shorter there, and the sleeve narrows down to it.
+void drawn_in_(Sewn g,Physique b,Pattern s){int n=sized_for(b,s)/1000/2000;int sx=n/1000*PER_MM;int sy=n%1000*PER_MM;List<int> to=new List<int>();
+    for(int i=0;i<g.points();i+=1){int x=m_abs(g.rest[i*3]);int y=g.rest[i*3+1];int along=((x-sx)*4-(y-sy)*3)/5;int off=((x-sx)*3+(y-sy)*4)/5;int k=1000;if(along>60*PER_MM&&off> -(118*PER_MM+m_max(along-100*PER_MM,0)*45/100)&&x>sx-6*PER_MM){if(s.sleeve<400){k=800;}else{k=1000-m_clamp(along/PER_MM-60,0,s.sleeve-130)*330/(s.sleeve-130);if(along>(s.sleeve-62)*PER_MM){k=500;}}}else if(y<(s.hem+58)*PER_MM&&s.sleeve>400){k=850;}to.push(k);}
+    for(int e=0;e<g.ea.len();e+=1){int i=g.ea[e];int j=g.eb[e];if(to[i]==1000&&to[j]==1000){continue;}
+        // Only threads that go round are shortened, not those that run down.
+        int dx=g.rest[i*3]-g.rest[j*3];int dy=g.rest[i*3+1]-g.rest[j*3+1];int dz=g.rest[i*3+2]-g.rest[j*3+2];int l=m_max(whole_root_(dx*dx+dy*dy+dz*dz),1);int down=m_abs(dy);if(to[i]<1000&&m_abs(g.rest[i*3])>sx){down=m_abs(dx*4-dy*3*(1-2*m_min(m_max(-g.rest[i*3],0),1)))/5;}int k=(to[i]+to[j])/2;g.len[e]=m_max(g.len[e]*(k+(1000-k)*down/l)/1000,16);}}
+// A skirt, or with a bodice a dress: one bell of cloth round both legs, flatter from front to back than from side to side.
+Sewn cut_skirt_(Physique b,Pattern s){
+    Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;At_ p=r.pelvis;At_ t=r.chest;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=spine*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;bool dress=s.kind==Kind.Dress;
+    int hip=b.hip*b.tall/2000+84+b.fat*18/1000;int top=104*per;List<Edge_> l=new List<Edge_>();q.again(IN_TRUNK);q.k=60*per;q.flatten(p.z,760);q.bar(p.put(0,-20*per,0),p.put(0,-(s.leg+60)*per,6*per),(hip+6)*per,(hip+s.flare+s.leg*10/100)*per,0);
+    if(dress){int rib=126+b.muscle*8/1000+b.fat*22/1000;q.bar(p.put(0,0,0),t.put(0,100*per,4*per),(hip-6)*per,rib*per,-14*per);}q.round_();
+    if(dress&&b.woman){q.k=50*per;q.bar(t.put(-58*per,sy-122*per,56*per),t.put(58*per,sy-122*per,56*per),54*per,54*per,0);}
+    l.push(new Edge_{kind:1,f:p,g:p,a:-s.leg*per,b:0,c:0,d:0,r:0});if(!dress){l.push(new Edge_{kind:0,f:p,g:p,a:top,b:0,c:0,d:0,r:0});}
+    if(dress){l.push(new Edge_{kind:2,f:t,g:t,a:s.neck*per,b:sy+26*per,c:0,d:-52*per,r:0});
+        for(int i=0;i<2;i+=1){int e=1-2*i;At_ u=r.upper[i];int round=(82+b.fat*14/1000+b.muscle*14/1000)*per;if(s.sleeve>0){round+=60*per;q.again(ARM_L+i);q.k=30*per;int w=58+b.muscle*8/1000+b.fat*14/1000;q.bar(u.put(0,-20*per,0),u.put(0,-(s.sleeve+30)*per,0),(w+4)*per,(w+6)*per,0);}l.push(new Edge_{kind:3,f:u,g:t,a:-s.sleeve*per,b:sx-16*per,c:3,d:e,r:round});}}
+    P3 o=r.waist.o;Sewn g=sewn_from(b,r,q,s.ease*per,256,p3(o.x-30000,o.y-40000,o.z-20000),p3(o.x+30000,o.y+24000,o.z+20000),l,1000);g.stiff=60;
+    // A skirt hangs from its waistband and a dress from the shoulders and, a little, from the waist. Below the hips the cloth goes with the hips, not with either leg.
+    for(int i=0;i<g.points();i+=1){P3 at_=p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN);P3 v=p.back(at_);P3 c=t.back(at_);
+        if(v.y<20*per){int down=m_clamp((20*per-v.y)*1024/(300*per),0,1024);int side=0;if(v.x<0){side=1;}int leg_=down*m_clamp(m_abs(v.x)*1024/(140*per),0,1024)/1024/3;g.bone[i*3]=0;g.share[i*3]=1024-leg_;g.bone[i*3+1]=8+side*6;g.share[i*3+1]=leg_;g.share[i*3+2]=0;}
+        if(!dress&&v.y>top-34*per){g.held[i]=260;}if(dress&&c.y>sy-24*per-shoulder_drop(b)*per*m_abs(c.x)/sx&&m_abs(c.x)<sx-50*per){g.held[i]=90;g.bone[i*3]=2;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}
+    for(int e=0;e<g.threads;e+=1){int a=g.ea[e];int c=g.eb[e];if(!dress&&g.held[a]>0&&g.held[c]>0){g.len[e]=m_max(g.len[e]*88/100,16);}
+        if(dress){int y=p.back(p3(g.x[a*3]/PIN,g.x[a*3+1]/PIN,g.x[a*3+2]/PIN)).y;if(m_abs(y-150*per)<18*per&&m_abs(g.x[a*3+1]-g.x[c*3+1])<60*PIN){g.len[e]=m_max(g.len[e]*82/100,16);}}}return g;}      // drawn in at the waist
+// ---- its cloth ----
+// What lib/fabrics must know of the cut to draw on it: where the shoulders and hips are, and how long it is; one number, so that it goes with the cloth.
+export int sized_for(Physique b,Pattern s){Rig r=rigged(b,fitting_pose());P3 q=r.pelvis.back(r.upper[0].o);int x=q.x*1750/b.tall/PER_MM;int y=q.y*1750/b.tall/PER_MM;if(s.kind==Kind.Legs||s.kind==Kind.Skirt){y=0;x=r.pelvis.back(r.thigh[0].o).x*1750/b.tall/PER_MM;}int low=s.hem;if(s.kind==Kind.Legs){low=-s.leg;}return ((m_clamp(x,0,999)*1000+m_clamp(y,0,999))*2000+m_clamp(low+1000,0,1999))*1000+m_clamp(s.sleeve,0,999);}
+export int dyed(Paints p,Physique body,Pattern s,int cloth,int style,int a,int b,int c){return p.kit(new Strip_{style:style,a:a,b:b,c:c,number:sized_for(body,s),cloth:cloth});}
+// ---- scarf and beanie ----
+// A knitted scarf, wound once round and hanging down in front, over whatever is worn. f: the body; over: mm of clothes beneath it.
+export Carved scarf_on(Athlete a,Felt f,int kit,int over,int long_,int seed){
+    Rig r=a.rig;Physique b=a.b;int per=PER_MM*(b.tall*1000/1750)/1000;At_ t=r.chest;P3 n0=r.nape[0].o;P3 n1=r.nape[m_min(4,JOINTS_-1)].o;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;List<P3> way_=new List<P3>();List<P3> off=new List<P3>();
+    // down the left front, from its foot up; once and a quarter round the neck; and down the right front
+    int drop=long_;int n=14;for(int i=0;i<=n;i+=1){int y=sy-60*per-(drop-drop*i/n)*per;P3 q=out_of_(f,t,(62-i)*per,y,(over+9)*per);way_.push(q);off.push(t.z);}
+    int turns=30;for(int i=1;i<turns;i+=1){int g=i*WHOLE_TURN*5/4/turns+WHOLE_TURN/12;int co=turn_cosine_(g%WHOLE_TURN);int si=turn_sine_(g%WHOLE_TURN);int up=i*1000/turns;P3 mid=partly_to(n0,n1,(250+m_abs(500-up)*4/10+(co>>12)/3)*1024/1000);mid=along_by(mid,t.y,-((co+WHOLE)>>14)*per*30/128);P3 d=one_long(p3((t.x.x>>10)*(si>>10)+(t.z.x>>10)*(co>>10),(t.x.y>>10)*(si>>10)+(t.z.y>>10)*(co>>10),(t.x.z>>10)*(si>>10)+(t.z.z>>10)*(co>>10)));
+        P3 q=mid;for(int k=0;k<60;k+=1){f.feel(q.x,q.y,q.z);if(f.d>=(13+up*13/1000)*per){break;}q=along_by(q,d,5*per);}way_.push(q);off.push(d);}
+    drop=long_*86/100;for(int i=n;i>=0;i-=1){int y=sy-66*per-(drop-drop*i/n)*per;way_.push(out_of_(f,t,-(50+(n-i)*2)*per,y,(over+16)*per));off.push(t.z);}
+    for(int pass=0;pass<3;pass+=1){List<P3> s=new List<P3>();for(int i=0;i<way_.len();i+=1){if(i<2||i>way_.len()-3){s.push(way_[i]);}else{s.push(partly_to(way_[i],partly_to(way_[i-1],way_[i+1],512),540));}}way_=s;}
+    return band_of_wool_(way_,off,kit,per,seed);}
+// The first place, coming in from in front of the chest, that is `clear` off the skin.
+P3 out_of_(Felt f,At_ t,int x,int y,int clear){P3 q=t.put(x,y,260*PER_MM);for(int k=0;k<90;k+=1){f.feel(q.x,q.y,q.z);if(f.d<=clear){break;}q=along_by(q,t.z,-m_clamp(f.d-clear,2*PER_MM,9*PER_MM));}return q;}
+// A long soft band, gathered into loose folds: 13 mm thick and as wide as it lies.
+Carved band_of_wool_(List<P3> l,List<P3> off,int kit,int per,int seed){Carved o=carved();int part=o.part(OF_CLOTH,kit,0);o.parts[part].extra=2400;int m=28;int n=l.len();int run=0;
+    for(int i=0;i<n;i+=1){P3 on=less(l[m_min(i+1,n-1)],l[m_max(i-1,0)]);on=one_long(on);P3 out=one_long(off[i]);P3 side=one_long(across_both(on,out));out=across_both(side,on);if(i>0){run+=far_apart(l[i],l[i-1])*PER_MM/per;}bool round=i>14&&i<n-15;int half=54;if(round){half=36;}int fat=7;if(round){fat=17;}
+        for(int k=0;k<m;k+=1){int g=k*WHOLE_TURN/m;int co=turn_cosine_(g)>>10;int si=turn_sine_(g)>>10;int x=co*half*per/1024;int fold=(turn_sine_((co*3/4+4096+i*24+seed*131)*64%WHOLE_TURN)>>10)*6*per/1024;int h=si*fat*per/1024+fold;P3 q=along_by(along_by(l[i],side,x),out,h);o.pos.push(q.x);o.pos.push(q.y);o.pos.push(q.z);put3_(o.nor,0,0,0);put3_(o.grain,co*half*PER_MM/1024,run,si);}}
+    for(int i=0;i+1<n;i+=1){for(int k=0;k<m;k+=1){int j=(k+1)%m;o.face_(part,i*m+k,i*m+j,(i+1)*m+k,false);o.face_(part,i*m+j,(i+1)*m+j,(i+1)*m+k,false);}}
+    // the ends, closed, and a fringe
+    for(int e=0;e<2;e+=1){int i=e*(n-1);P3 on=one_long(less(l[i],l[i+1-2*e]));for(int k=1;k+1<m/2;k+=1){o.face_(part,i*m+k,i*m+(m-k),i*m+k+1,false);o.face_(part,i*m+(m-k),i*m+(m-k-1),i*m+k+1,false);}
+        for(int s=0;s<13;s+=1){int k=1+s*(m/2-2)/12;P3 a=p3((o.pos[(i*m+k)*3]+o.pos[(i*m+m-k)*3])/2,(o.pos[(i*m+k)*3+1]+o.pos[(i*m+m-k)*3+1])/2,(o.pos[(i*m+k)*3+2]+o.pos[(i*m+m-k)*3+2])/2);int base=o.pos.len()/3;for(int c=0;c<4;c+=1){P3 v=along_by(a,on,c*17*per);int w=(3*4-c)*per/4;for(int u=0;u<4;u+=1){int dx=0;int dz=0;if(u==0){dx=w;}if(u==1){dz=w;}if(u==2){dx=-w;}if(u==3){dz=-w;}o.pos.push(v.x+dx);o.pos.push(v.y);o.pos.push(v.z+dz);put3_(o.nor,0,0,0);put3_(o.grain,o.grain[(i*m+k)*3],run*e,900);}}
+            for(int c=0;c<3;c+=1){for(int u=0;u<4;u+=1){int j=(u+1)%4;o.face_(part,base+c*4+u,base+c*4+j,base+c*4+4+u,false);o.face_(part,base+c*4+j,base+c*4+4+j,base+c*4+4+u,false);}}}}
+    faced_out_(o,l);size_up(o);return o;}
+// Slopes from the faces.
+void faced_out_(Carved o,List<P3> l){List<int> s=slopes_(o.pos,o.tri);for(int i=0;i<s.len();i+=1){o.nor[i]=s[i];}}
+// A knitted hat, pulled down to the brows, with its foot turned up. a must have been entered: it is cut from the head as it stands.
+export Carved beanie_on(Athlete a,int kit){Sculptor s=a.face;At_ h=hat_frame(s);P3 o=h.o;int per=PER_MM;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:1,f:h,g:h,a:-8*per,b:0,c:0,d:0,r:0});Clay q=a.clay;
+    Cast crown=worn_tight(q,17*per,96,p3(o.x-5600,o.y-3600,o.z-5600),p3(o.x+5600,o.y+5600,o.z+5600),l);Carved f=crown.f;f.parts.clear();f.parts.push(stock_of(OF_CLOTH,kit,0,2500));for(int i=0;i<f.of_.len();i+=1){f.of_[i]=0;}
+    // It stands up a little empty at the crown, and the band is folded back on itself.
+    for(int i=0;i<f.pos.len();i+=3){P3 v=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int up=m_clamp(v.y-60*per,0,90*per);int y=v.y+up*up/(90*per)*16/100;int out=0;int d=52*per-v.y;if(d>0){out=m_clamp(d,0,5*per);}int w=m_max(whole_root_(v.x*v.x+v.z*v.z),1);P3 p=h.put(v.x+v.x*out/w,y,v.z+v.z*out/w);f.pos[i]=p.x;f.pos[i+1]=p.y;f.pos[i+2]=p.z;f.grain[i]=round_from(v.x,v.z,95*per);f.grain[i+1]=v.y;f.grain[i+2]=0;}
+    List<int> n=slopes_(f.pos,f.tri);for(int i=0;i<n.len();i+=1){f.nor[i]=n[i];}size_up(f);return f;}
+// Where a hat's foot goes round a head: a frame whose y runs up through its crown, tipped back a little.
+export At_ hat_frame(Sculptor s){At_ h=s.f;P3 y=one_long(p3(h.y.x-h.z.x/7,h.y.y-h.z.y/7,h.y.z-h.z.z/7));P3 z=one_long(across_both(h.x,y));return new At_{o:s.p(0,470,-FORE),x:h.x,y:y,z:z};}
+// Hair, without what a hat covers.
+export Carved below_hat(Carved f,At_ h){Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){int v=f.tri[t*3]*3;if(h.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2])).y>4*PER_MM){continue;}for(int q=0;q<3;q+=1){o.tri.push(f.tri[t*3+q]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
