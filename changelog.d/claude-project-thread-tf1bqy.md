@@ -14,3 +14,4 @@
 - Keel athletes: a top written out for a page to move shares its pull along the cloth, so that a sleeve no longer
   tears or folds up in the armpit, and eyelids are kept finer than the rest of a face.
 - Keel soccer: players with finer faces and hair, closer necks and shorts to the middle of the thigh.
+- Keel athletes: a long sleeve closes at the wrist instead of hanging open like a bell.

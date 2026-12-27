@@ -28,7 +28,12 @@ def under_hair(p, rgb, kind):
     if len(hair) == 0 or len(bare) == 0: return rgb
     lo = p[hair].min(0) / MM - 15; at = lambda i: tuple(np.clip((p[i] / MM - lo) / 2.5, 0, N - 1).astype(int).T); N = np.ceil((p[hair].max(0) / MM - lo) / 2.5 + 6).astype(int); g = np.zeros((*N, 4)); np.add.at(g, at(hair), np.c_[rgb[hair], np.ones(len(hair))]); g /= np.maximum(g[..., 3:], 1)
     for axis in range(3): c = np.cumsum(np.concatenate([np.zeros_like(np.take(g, range(4), axis)), g, np.zeros_like(np.take(g, range(3), axis))], axis), axis); n = N[axis]; g = np.take(c, range(6, n + 6), axis) - np.take(c, range(0, n), axis)      # a sum over 15 mm each way
-    q = g[at(bare)]; w = np.clip(q[:, 3] / 36 * 1.5 - .25, 0, 1); w = w * w * (3 - 2 * w); rgb[bare] += (q[:, :3] / np.maximum(q[:, 3:], 1e-6) * .3 - rgb[bare]) * (w * .85)[:, None]; return rgb
+    thin = 0; skin_ = np.median(rgb[bare], axis=0)
+    if len(hair) < 5000:      # a head shaved close: seen from any way off its few short hairs, drawn for a great many, are one even colour, so they are spread three times over 30 mm, and `shaved` leaves the hairs themselves out
+        g[..., :3] /= np.maximum(g[..., 3:], 1e-6); g[..., 3] = np.minimum(g[..., 3], 6); g[..., :3] *= g[..., 3:]
+        for axis in (0, 1, 2) * 3: c = np.cumsum(np.concatenate([np.zeros_like(np.take(g, range(7), axis)), g, np.zeros_like(np.take(g, range(6), axis))], axis), axis); n = N[axis]; g = np.take(c, range(12, n + 12), axis) - np.take(c, range(0, n), axis)
+        g *= 36 / np.median(g[at(hair)][:, 3]); thin = .2
+    q = g[at(bare)]; w = np.clip(q[:, 3] / 36 * 1.5 - .25, 0, 1); w = w * w * (3 - 2 * w); rgb[bare] += (q[:, :3] / np.maximum(q[:, 3:], 1e-6) * .3 * (1 - thin) + skin_ * thin - rgb[bare]) * (w * (.85 + thin / 4))[:, None]; return rgb
 def skin(path):
     b = np.fromfile(path, np.uint8); assert bytes(b[:4]) == b'KNS1'; n, t = (int(x) for x in b[4:12].view('<u4')); rest = u24(b[12:12 + 594].reshape(66, 3, 3)) - 2**23
     c = b[606:606 + n * 35].reshape(n, 35); tri = u24(b[606 + n * 35:606 + n * 35 + t * 9].reshape(t, 3, 3)).astype(np.uint32); p = u24(c[:, :9].reshape(n, 3, 3)) - 2**23
@@ -38,7 +43,10 @@ def skin(path):
     v[:, 16:22] = (c[:, 20:26].copy().view('<u2').astype(int) - 32768).astype('<i2').view(np.uint8).reshape(n, 6); v[:, 24:32] = c[:, 27:35]
     plain = ~np.isin(c[:, 19], (1, 6)); v[plain, 16:18] = open_to_the_sky(p, s, tri)[plain].astype('<i2').view(np.uint8).reshape(-1, 2)      # cloth says where on a top it is there
     hair = c[:, 19] == 3; seen = v[hair, 16].astype(int); v[hair, 16] = 128 + seen * 127 // 255      # light goes through hair and round it: the inside of a ponytail is a little darker than its outside, not black
-    v[:, 12:15] = np.round(under_hair(p, rgb, c[:, 19]) ** (1 / 2.2) * 255); return rest, v, tri, p, s
+    v[:, 12:15] = np.round(under_hair(p, rgb, c[:, 19]) ** (1 / 2.2) * 255); return rest, v, shaved(p, c[:, 19], tri), p, s
+def shaved(p, kind, tri):
+    """The triangles that are left when a head shaved close loses its hairs, which under_hair has painted on; anybody else keeps all of theirs."""
+    top = p[:, 1].max(); mid = p[p[:, 1] > top - 200 * MM][:, 2].mean(); hair = (kind == 3) & (p[:, 1] > top - 260 * MM) & ~((p[:, 1] < top - 75 * MM) & (p[:, 2] > mid + 50 * MM)); return tri[~hair[tri].all(1)] if hair.sum() < 5000 else tri
 # One corner for all that share a cell, a material, the bone that carries them most and the side they face; the one nearest their middle, with their mean slope and colour.
 def fewer(rest, v, tri, p, s, cell=15 * 32):
     key = np.stack([p[:, 0] // cell, p[:, 1] // cell, p[:, 2] // cell, v[:, 6], v[:, 24], (s[:, 2] > 0)], 1); _, g = np.unique(key, axis=0, return_inverse=True); g = g.ravel(); m = g.max() + 1; many = np.bincount(g, minlength=m)
