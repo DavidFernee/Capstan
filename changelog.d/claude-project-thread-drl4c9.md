@@ -10,5 +10,5 @@
   The ladder platform, the rescue truck, the police van, the highway patrol car and the helicopter are rebuilt the same way. Edges catch the light, a lens has depth of field, and pictures are taken in a
   yard with a town round it, by day or at dusk with lamps lit and reflective tape shining. The truck cabs are fitted out as a published manual lists, and the cars and the ambulance have
   real dashboards. Hose couplings are named, and
-  80 working figures are written out as a table, each published, from a photograph or a guess.
+  82 working figures are written out as a table, each published, from a photograph or a guess.
   Capstan only. The language is unchanged.
