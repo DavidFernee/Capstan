@@ -11,6 +11,7 @@ tests/reject/derived_*.cap holds the routes a derived value may take inside a pr
 3. The two libraries that compute with input for a program: the drawing library (lib/shroud), whose pictures may be
    saved and shown, and the counting type (lib/std/count.cap). What a program computes itself stays derived when it
    is drawn or counted, and neither library does a program's own sums for it to print.
+4. Lists that have two names: what is computed is put into the list by one and read by the other.
 
 Usage: derived.py <capstanc> <test capstanc> <repository root>
 """
@@ -42,6 +43,76 @@ SINKS = {
 PROGRAM = """Bytes made(int n) { ByteBuffer b = byte_buffer(1); b.push(n); return b.freeze(); }
 int main() {
     if (let line = read_line(16)) { if (let v = validate_int(line)) {
+        %s
+    } }
+    return 0;
+}
+"""
+# way for a list to have two names -> what the program declares, and what it does with a number: puts {} into the
+# list by one name, and prints what it finds there by the other
+SHARED = {
+    "left in a list by a function, then changed": ("void f(List<List<int>> a, List<int> b) { a.push(b); }",
+        "List<List<int>> a = new List<List<int>>(); List<int> b = new List<int>(); f(a, b); b.push({}); println(int_to_str(a[0][0]));"),
+    "left in a list by a function, changed there": ("void f(List<List<int>> a, List<int> b) { a.push(b); }",
+        "List<List<int>> a = new List<List<int>>(); List<int> b = new List<int>(); f(a, b); a[0].push({}); println(int_to_str(b[0]));"),
+    "a struct's list, handed back by a function": ("struct Box { List<int> items; } List<int> get(Box b) { return b.items; }",
+        "Box b = new Box{items: new List<int>()}; List<int> x = get(b); x.push({}); println(int_to_str(b.items[0]));"),
+    "left in a struct by a function, then changed": ("struct Box { List<int> items; } void keep(Box b, List<int> l) { b.items = l; }",
+        "Box b = new Box{items: new List<int>()}; List<int> l = new List<int>(); keep(b, l); l.push({}); println(int_to_str(b.items[0])); b.items.push(3);"),
+    "the list of a struct in a struct, handed back": ("struct Box { List<int> items; } struct Outer { Box box; } List<int> get(Outer o) { return o.box.items; }",
+        "Outer o = new Outer{box: new Box{items: new List<int>()}}; get(o).push({}); println(int_to_str(o.box.items[0]));"),
+    "in a list and in a map": ("",
+        "List<List<int>> a = new List<List<int>>(); a.push(new List<int>()); List<int> b = a[0]; b.push({}); List<int> c = a[0]; println(int_to_str(c[0])); Map<List<int>> m = new Map<List<int>>(); List<int> d = new List<int>(); m.set(\"x\", d); d.push({}); if (let e = m.get(\"x\")) { println(int_to_str(e[0])); }"),
+    "in an enum": ("enum Held { L(List<int> l), No }",
+        "List<int> d = new List<int>(); Held h = Held.L(d); d.push({}); match (h) { case L(x) { println(int_to_str(x[0])); } case No { } }"),
+    "in a list, handed back": ("List<int> pick(List<List<int>> a) { return a[0]; }",
+        "List<List<int>> a = new List<List<int>>(); a.push(new List<int>()); List<int> b = pick(a); b.push({}); println(int_to_str(a[0][0]));"),
+    "in a struct in a list of lists": ("struct Box { List<int> items; } void f(List<List<Box>> a, Box b) { a[0].push(b); }",
+        "Box b = new Box{items: new List<int>()}; List<List<Box>> a = new List<List<Box>>(); a.push(new List<Box>()); f(a, b); a[0][0].items.push({}); println(int_to_str(b.items[0]));"),
+    "left in a struct by a function, changed there": ("struct Box { List<int> items; } void keep(Box b, List<int> l) { b.items = l; }",
+        "Box b = new Box{items: new List<int>()}; List<int> l = new List<int>(); keep(b, l); b.items.push({}); println(int_to_str(l[0]));"),
+    "handed back as an optional": ("List<int>? get(List<int> l) { return l; }",
+        "List<int> l = new List<int>(); if (let x = get(l)) { x.push({}); } println(int_to_str(l[0]));"),
+    "left in a list by a function that a function calls": ("void g(List<List<int>> a, List<int> b) { a.push(b); } void f(List<List<int>> a, List<int> b) { g(a, b); }",
+        "List<List<int>> a = new List<List<int>>(); List<int> b = new List<int>(); f(a, b); a[0].push({}); println(int_to_str(b[0]));"),
+    "the list of a struct in a list, handed back": ("struct Box { List<int> items; } List<int> first(List<Box> b) { return b[0].items; }",
+        "List<Box> a = new List<Box>(); a.push(new Box{items: new List<int>()}); first(a).push({}); println(int_to_str(a[0].items[0]));"),
+    "in a list in a list": ("",
+        "List<List<List<int>>> a = new List<List<List<int>>>(); List<List<int>> b = new List<List<int>>(); List<int> c = new List<int>(); b.push(c); a.push(b); a[0][0].push({}); println(int_to_str(c[0]));"),
+    "in an enum, handed back": ("enum Held { L(List<int> l), No } List<int> of(Held h) { match (h) { case L(x) { return x; } case No { } } return new List<int>(); }",
+        "List<int> d = new List<int>(); Held h = Held.L(d); of(h).push({}); println(int_to_str(d[0]));"),
+    "one of two lists, handed back": ("List<int> or(List<int>? a, List<int> b) { if (let x = a) { return x; } return b; }",
+        "List<int> d = new List<int>(); or(none, d).push({}); println(int_to_str(d[0]));"),
+    "left in a map by a function": ("void f(Map<List<int>> a, List<int> b) { a.set(\"k\", b); }",
+        "Map<List<int>> a = new Map<List<int>>(); List<int> b = new List<int>(); f(a, b); if (let x = a.get(\"k\")) { x.push({}); } println(int_to_str(b[0]));"),
+    "a new list of the list, handed back": ("List<List<int>> wrap(List<int> b) { List<List<int>> r = new List<List<int>>(); r.push(b); return r; }",
+        "List<int> b = new List<int>(); wrap(b)[0].push({}); println(int_to_str(b[0]));"),
+    "moved from one list to another by a function": ("void f(List<List<int>> a, List<List<int>> b) { b.push(a[0]); }",
+        "List<List<int>> a = new List<List<int>>(); List<List<int>> b = new List<List<int>>(); a.push(new List<int>()); f(a, b); b[0].push({}); println(int_to_str(a[0][0]));"),
+    "the list of a struct in a list in a struct, handed back": ("struct Box { List<int> items; } struct Outer { List<Box> boxes; } List<int> get(Outer o) { return o.boxes[0].items; }",
+        "Outer o = new Outer{boxes: new List<Box>()}; o.boxes.push(new Box{items: new List<int>()}); List<int> x = get(o); x.push({}); println(int_to_str(o.boxes[0].items[0]));"),
+    "put in place of an element": ("",
+        "List<List<int>> a = new List<List<int>>(); a.push(new List<int>()); List<int> b = new List<int>(); a[0] = b; a[0].push({}); println(int_to_str(b[0]));"),
+    "left in an element that is a list": ("",
+        "List<List<List<int>>> a = new List<List<List<int>>>(); a.push(new List<List<int>>()); List<int> c = new List<int>(); a[0].push(c); a[0][0].push({}); println(int_to_str(c[0]));"),
+    "left in a list that a function handed back": ("struct Box { List<List<int>> rows; } List<List<int>> get(Box b) { return b.rows; }",
+        "Box o = new Box{rows: new List<List<int>>()}; List<int> c = new List<int>(); get(o).push(c); o.rows[0].push({}); println(int_to_str(c[0]));"),
+    "left in an enum's list by a function": ("enum Held { L(List<List<int>> l), No } void f(Held h, List<int> b) { match (h) { case L(x) { x.push(b); } case No { } } }",
+        "List<List<int>> d = new List<List<int>>(); List<int> b = new List<int>(); Held h = Held.L(d); f(h, b); d[0].push({}); println(int_to_str(b[0]));"),
+    "the list of a struct that holds its own kind": ("struct T { List<int> v; List<T> kids; } T dig(T t) { return t.kids[0]; }",
+        "T t = new T{v: new List<int>(), kids: new List<T>()}; t.kids.push(new T{v: new List<int>(), kids: new List<T>()}); dig(t).v.push({}); println(int_to_str(t.kids[0].v[0]));"),
+    "handed back by a closure": ("",
+        "List<int> a = new List<int>(); fn(int) -> List<int> f = |int b| -> List<int> { return a; }; f(0).push({}); println(int_to_str(a[0]));"),
+    "changed by a closure": ("void sw(List<int> a, fn(List<int>) -> int f) { int _r = f(a); }",
+        "List<int> b = new List<int>(); fn(List<int>) -> int g = |List<int> z| -> int { z.push({}); return 0; }; sw(b, g); println(int_to_str(b[0]));"),
+    "moved within a generic struct by a function": ("struct Pair<T> { T a; T b; } void f(Pair<List<List<int>>> p) { p.a.push(p.b[0]); }",
+        "Pair<List<List<int>>> p = new Pair<List<List<int>>>{a: new List<List<int>>(), b: new List<List<int>>()}; p.b.push(new List<int>()); f(p); p.a[0].push({}); println(int_to_str(p.b[0][0]));"),
+    "left in the list of an enum": ("enum Held { L(List<List<int>> l), No }",
+        "List<List<int>> d = new List<List<int>>(); List<int> b = new List<int>(); Held h = Held.L(d); match (h) { case L(x) { x.push(b); } case No { } } d[0].push({}); println(int_to_str(b[0]));"),
+}
+SHARING = """%s
+int main() {
+    if (let line = read_line(16)) { if (let n = validate_int(line)) {
         %s
     } }
     return 0;
@@ -146,6 +217,9 @@ def main():
         for f in files:
             library += sorted(glob.glob(os.path.join(root, f, "*.cap"))) if f.endswith("/") else [os.path.join(root, f)]
         jobs.append((name, [compiler, "check", "--stdlib", os.path.join(root, "lib", "std")] + library, program % body, want))
+    for name, (declared, body) in SHARED.items():
+        jobs.append(("a list " + name + ", what input gave", [compiler, "check"], SHARING % (declared, body.replace("{}", "n")), ""))
+        jobs.append(("a list " + name + ", what is computed from it", [compiler, "check"], SHARING % (declared, body.replace("{}", "n * 7")), DERIVED))
     # The library is known by its content: the same module, changed in one word, does a program's own sums.
     with open(os.path.join(root, COUNT[0]), encoding="utf-8") as f:
         changed = f.read().replace("a.n + b.n", "a.n * b.n")
@@ -179,7 +253,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("what is computed from input is refused at each of %d ways out, and what input gave is not; no other program has the exemption of the compiler's tools; %d uses of the drawing library and the counting type" % (len(SINKS), len(LIBRARIES) + 1))
+    print("what is computed from input is refused at each of %d ways out, and what input gave is not; no other program has the exemption of the compiler's tools; %d uses of the drawing library and the counting type; %d ways for a list to have two names" % (len(SINKS), len(LIBRARIES) + 1, len(SHARED)))
     return 0
 
 

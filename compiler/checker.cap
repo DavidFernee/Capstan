@@ -17583,18 +17583,15 @@ void ch_put(ChState s, Node e, int bits) {
     if (e.k == N_GETF) { slot = "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s; }
     // An element may be a collection of its own; the place it stands in has its marks.
     if ((e.k == N_INDEX || e.k == N_METHOD) && e.kids.len() > 0) { ch_put(s, e.kids[0], b); return; }
-    // A function may answer with a collection it was given, or with one that a struct it was given holds.
+    // A function may answer with a collection it was given, or with one that a struct or an enum it was given holds.
     if (e.k == N_CALL) {
         for (int i = 0; i < e.kids.len(); i += 1) {
             Type t = ty_of(e.kids[i]);
-            if (ch_holds(t)) { ch_put(s, e.kids[i], b); }
-            if (let d = s.c.structs.get(ch_named(t))) {
-                for (int f = 0; f < d.kids.len(); f += 1) {
-                    if (d.kids[f].k != N_FIELD || !ch_holds(ty_of(d.kids[f]))) { continue; }
-                    string field = "f:" + ch_named(t) + "." + d.kids[f].s;
-                    ch_add(s, field, ch_kept(field, b));
-                    ch_add(s, field + "+", ch_kept(field, b));
-                }
+            if (ch_holds(t) && ch_meets(t, ty_of(e))) { ch_put(s, e.kids[i], b); }
+            List<string> held = ch_held_in(s, t, ty_of(e));
+            for (int h = 0; h < held.len(); h += 1) {
+                ch_add(s, held[h], ch_kept(held[h], b));
+                ch_add(s, held[h] + "+", ch_kept(held[h], b));
             }
         }
         return;
@@ -17607,9 +17604,99 @@ void ch_put(ChState s, Node e, int bits) {
 // Can what a value of type t holds be changed through another name of it?
 bool ch_holds(Type t) { return ch_collection(t) || t.k == TY_BBUF; }
 
+// What was put into the collection that e names.
+int ch_puts(ChState s, Node e) {
+    if (e.k == N_VAR && e.binding_id > 0) { return ch_get(s, ch_var(e) + "+"); }
+    if (e.k == N_GETF) { return ch_get(s, "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s + "+"); }
+    if ((e.k == N_INDEX || e.k == N_METHOD) && e.kids.len() > 0) { return ch_puts(s, e.kids[0]); }
+    int put = 0;
+    if (e.k == N_CALL) {
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            if (ch_holds(ty_of(e.kids[i])) && ch_meets(ty_of(e.kids[i]), ty_of(e))) { put = put | ch_puts(s, e.kids[i]); }
+            List<string> held = ch_held_in(s, ty_of(e.kids[i]), ty_of(e));
+            for (int h = 0; h < held.len(); h += 1) { put = put | ch_get(s, held[h] + "+"); }
+        }
+    }
+    return put;
+}
+
 // The program's collection `from` has another name, whose slot is `slot`: what is put into one is in both.
 void ch_shared(ChState s, string slot, Node from, Type t) {
-    if (ch_holds(t)) { ch_put(s, from, ch_get(s, slot + "+")); }
+    if (!ch_holds(t)) { return; }
+    ch_put(s, from, ch_get(s, slot + "+"));
+    ch_add(s, slot + "+", ch_kept(slot, ch_puts(s, from)));
+}
+
+// Is a collection of type a one of type b, or does it hold such ones?
+bool ch_within(Type a, Type b) {
+    if (a.k == TY_OPT && a.args.len() == 1) { return ch_within(a.args[0], b); }
+    if (b.k == TY_OPT && b.args.len() == 1) { return ch_within(a, b.args[0]); }
+    return type_str(a) == type_str(b) || (ch_collection(a) && ch_within(ch_element(a), b));
+}
+
+// Can one of two collections be the other, or be held in it?
+bool ch_meets(Type a, Type b) { return ch_within(a, b) || ch_within(b, a); }
+
+// Can a function that is given a collection of type a and one of type b leave one in the other, or something
+// in both? Then what is put into one through the other's name is in both.
+bool ch_links(Type a, Type b) {
+    if (!ch_holds(a) || !ch_holds(b)) { return false; }
+    if (type_str(a) != type_str(b) && ch_meets(a, b)) { return true; }
+    Type x = ch_element(a);
+    while (ch_holds(x)) {
+        if (ch_within(b, x)) { return true; }
+        x = ch_element(x);
+    }
+    return false;
+}
+
+// The places in what a value of type t holds, of a struct's fields and an enum's values, where a collection stands
+// that can be one of type `of`, or hold or be held in one.
+List<string> ch_held_in(ChState s, Type t, Type of) {
+    List<string> out = new List<string>();
+    ch_hold_in(s, t, of, new Map<int>(), out);
+    return out;
+}
+
+void ch_hold_in(ChState s, Type t, Type of, Map<int> seen, List<string> out) {
+    if (ch_collection(t)) { ch_hold_in(s, ch_element(t), of, seen, out); return; }
+    string name = ch_named(t);
+    if (name == "" || seen.has(name)) { return; }
+    seen.set(name, 1);
+    if (let d = s.c.structs.get(name)) {
+        for (int i = 0; i < d.kids.len(); i += 1) {
+            if (d.kids[i].k == N_FIELD) { ch_hold_at(s, "f:" + name + "." + d.kids[i].s, ty_of(d.kids[i]), of, seen, out); }
+        }
+    }
+    if (let d = s.c.enums.get(name)) {
+        for (int v = 0; v < d.kids.len(); v += 1) {
+            for (int i = 0; i < d.kids[v].kids.len(); i += 1) {
+                ch_hold_at(s, "p:" + name + "." + d.kids[v].s + "#" + int_to_str(i), ty_of(d.kids[v].kids[i]), of, seen, out);
+            }
+        }
+    }
+}
+
+void ch_hold_at(ChState s, string slot, Type t, Type of, Map<int> seen, List<string> out) {
+    if (ch_holds(t) && ch_meets(t, of)) { out.push(slot); }
+    ch_hold_in(s, t, of, seen, out);
+}
+
+// The same for a collection that is named by the expression `name`: what is put into it by its name, or by that of
+// one it stands in, is in `from` too.
+void ch_share(ChState s, Node name, Node from) {
+    Type t = ty_of(from);
+    if (!ch_holds(t)) { return; }
+    if (name.k == N_VAR && name.binding_id > 0) { ch_shared(s, ch_var(name), from, t); }
+    if (name.k == N_GETF) { ch_shared(s, "f:" + ch_named(ty_of(name.kids[0])) + "." + name.s, from, t); }
+    if ((name.k == N_INDEX || name.k == N_METHOD) && name.kids.len() > 0) { ch_share(s, name.kids[0], from); }
+    if (name.k == N_CALL) {
+        for (int i = 0; i < name.kids.len(); i += 1) {
+            if (ch_holds(ty_of(name.kids[i])) && ch_meets(ty_of(name.kids[i]), ty_of(name))) { ch_share(s, name.kids[i], from); }
+            List<string> held = ch_held_in(s, ty_of(name.kids[i]), ty_of(name));
+            for (int h = 0; h < held.len(); h += 1) { ch_shared(s, held[h], from, t); }
+        }
+    }
 }
 
 // A key of the map that e names has marks of its own: keys() gives them back, and get() does not.
@@ -17978,8 +18065,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
             ch_grow(s, e.kids[0], recv, key != 0);
             for (int i = 0; i < args.len(); i += 1) {
                 if (i + 1 < args.len() && rt.k == TY_MAP) { ch_key(s, e.kids[0], args[i].bits); } else { ch_put(s, e.kids[0], args[i].bits); }
-                if (e.kids[0].k == N_VAR) { ch_shared(s, ch_var(e.kids[0]), e.kids[i + 1], ty_of(e.kids[i + 1])); }
-                if (e.kids[0].k == N_GETF) { ch_shared(s, "f:" + ch_named(ty_of(e.kids[0].kids[0])) + "." + e.kids[0].s, e.kids[i + 1], ty_of(e.kids[i + 1])); }
+                ch_share(s, e.kids[0], e.kids[i + 1]);
             }
             return ch_val(0, "");
         }
@@ -18138,6 +18224,10 @@ int ch_user_call(ChState s, Node e, Node g) {
             int put = ch_returned(ch_get(s, ch_var(g.kids[i]) + "+"), given);
             if (ch_hands(s, e.file, g) && !(ch_collection(t) && ch_words(ch_element(t)))) { put = ch_computes(put); }
             ch_put(s, e.kids[i], put);
+        }
+        // It may have left one of them in another.
+        for (int j = 0; j < e.kids.len() && j < g.n; j += 1) {
+            if (j != i && ch_links(t, ty_of(g.kids[j]))) { ch_share(s, e.kids[i], e.kids[j]); }
         }
     }
     int got = ch_held(s, "r:" + e.s);
@@ -18345,8 +18435,7 @@ void ch_stmt(ChState s, Node n) {
         bool pick = which != 0 || (ch_chosen(s) && !adds);
         if (at.ref == "" || !ch_collection(tt)) { ch_write_as(s, ch_slot(s, t), v, tt, pick); } else { ch_write_as(s, at.ref, v, tt, pick); }
         if (t.k == N_INDEX) { ch_put(s, t.kids[0], v.bits); }
-        if (t.k == N_VAR && t.binding_id > 0) { ch_shared(s, ch_var(t), n.kids[1], tt); }
-        if (t.k == N_GETF) { ch_shared(s, "f:" + ch_named(ty_of(t.kids[0])) + "." + t.s, n.kids[1], tt); }
+        ch_share(s, t, n.kids[1]);
         if (t.k == N_VAR && t.binding_id > 0) { ch_late(s, ch_var(t)); }
         return;
     }
@@ -18393,7 +18482,14 @@ void ch_stmt(ChState s, Node n) {
                 ch_pick(s, cs.kids[b], scr.bits, pv.bits);
                 ch_write(s, ch_var(cs.kids[b]), pv, ty_of(cs.kids[b]));
                 ch_add(s, ch_var(cs.kids[b]), pv.bits);
-                if (ch_holds(ty_of(cs.kids[b]))) { ch_add(s, slot + "+", ch_kept(slot, ch_get(s, ch_var(cs.kids[b]) + "+"))); ch_add(s, slot, ch_kept(slot, ch_get(s, ch_var(cs.kids[b]) + "+"))); }
+                if (ch_holds(ty_of(cs.kids[b]))) {
+                    // The arm's name and the place in the enum are one collection.
+                    string arm = ch_var(cs.kids[b]);
+                    int put = ch_get(s, arm + "+") | ch_get(s, slot + "+");
+                    ch_add(s, slot, ch_kept(slot, put));
+                    ch_add(s, slot + "+", ch_kept(slot, put));
+                    ch_add(s, arm + "+", ch_kept(arm, put));
+                }
                 ch_late(s, ch_var(cs.kids[b]));
             }
             if (cs.kids.len() > 0) { arms.push(cs.kids[cs.kids.len() - 1]); }
