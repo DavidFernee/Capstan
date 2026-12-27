@@ -33,8 +33,8 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
             for(int i=0;i<n;i+=1){if(many[i]!=2){continue;}int k=i;while(k>=0){for(int c=0;c<3;c+=1){self.pos[k*3+c]=next[i*3+c];}k=self.next[k];}}}}
     int corners(){int n=0;for(int i=0;i<self.kept.len();i+=1){if(self.kept[i]){n+=1;}}return n;}
     void count_(){self.kept=new List<bool>(self.tag.len(),false);for(int t=0;t<self.own.len();t+=1){self.kept[self.own[t]]=true;}}
-    // Which corner of the place that i names is most like corner c: of its tag, and turned its way. -1 if none is of its tag.
-    int like_(int c,int i){int best=-1;int most=-(1<<60);int k=i;while(k>=0){if(self.tag[k]==self.tag[c]){int d=self.nor[k*3]*self.nor[c*3]+self.nor[k*3+1]*self.nor[c*3+1]+self.nor[k*3+2]*self.nor[c*3+2];if(d>most){most=d;best=k;}}k=self.next[k];}return best;}
+    // Which corner of the place that i names is most like corner c: of its tag, of its colour, and turned its way. -1 if none is of its tag.
+    int like_(int c,int i){int best=-1;int most=-(1<<60);int k=i;while(k>=0){if(self.tag[k]==self.tag[c]){int d=self.nor[k*3]*self.nor[c*3]+self.nor[k*3+1]*self.nor[c*3+1]+self.nor[k*3+2]*self.nor[c*3+2]-m_max(self.hue_(k,c)-FAINT_,0)*(1<<20);if(d>most){most=d;best=k;}}k=self.next[k];}return best;}
     // Squared distances, 1/32 mm, so that it can be held to a tolerance.
     int costs_(List<int> q,int j,int i,int longest){P3 t=p3(self.pos[i*3]-self.pos[j*3],self.pos[i*3+1]-self.pos[j*3+1],self.pos[i*3+2]-self.pos[j*3+2]);int far=t.x*t.x+t.y*t.y+t.z*t.z;if(far>longest*longest){return 1<<60;}
         int o=j*10;int planes=(q[o]*t.x*t.x+q[o+3]*t.y*t.y+q[o+5]*t.z*t.z+2*(q[o+1]*t.x*t.y+q[o+2]*t.x*t.z+q[o+4]*t.y*t.z)+2*(q[o+6]*t.x+q[o+7]*t.y+q[o+8]*t.z)+q[o+9])>>20;
@@ -65,9 +65,11 @@ export Easing easing(List<int> pos,List<int> nor,List<int> ink,List<int> tag,Lis
     return new Easing{pos:pos,nor:nor,ink:ink,tag:tag,tri:l,own:own,kept:new List<bool>(),next:next,form:new List<int>(),loose:false};}
 // For each corner the planes of its triangles as one quadratic form, about the corner itself so that the numbers stay small: six of the square part, 1/2^20, three of the straight and one over. An edge has a plane of its own that stands on it, or it would creep in.
 List<int> quadrics_(Easing s){int n=s.tag.len();List<int> q=new List<int>(n*10,0);Table_ sides=pairs_(s.tri.len()+16);for(int t=0;t<s.tri.len();t+=1){int a=s.tri[t];int b=s.tri[t-t%3+(t+1)%3];int lo=m_min(a,b);int hi=m_max(a,b);sides.put(lo,hi,m_max(sides.find(lo,hi),0)+1);}
+    // A line may be a cut, with corners of either colour in the same places: known by the triangles on its two sides having different ones.
+    Table_ hues=pairs_(s.tri.len()+16);Table_ cuts=pairs_(s.tri.len()/8+16);for(int t=0;t<s.tri.len();t+=1){int o=t-t%3+(t+1)%3;int lo=t;if(s.tri[o]<s.tri[t]){lo=o;o=t;}int was=hues.find(s.tri[lo],s.tri[o]);if(was<0){hues.put(s.tri[lo],s.tri[o],s.own[lo]);}else if(s.hue_(was,s.own[lo])>LINE_){cuts.put(s.tri[lo],s.tri[o],1);}}
     for(int t=0;t<s.tri.len();t+=3){P3 m=s.faces_(s.tri[t],s.tri[t+1],s.tri[t+2]);for(int e=0;e<3;e+=1){one_plane_(q,s.tri[t+e],m,1);}
         // So has a line where one colour stops and another starts.
-        for(int e=0;e<3;e+=1){int a=s.tri[t+e];int b=s.tri[t+(e+1)%3];int u=s.own[t+e];int v=s.own[t+(e+1)%3];int c=s.own[t+(e+2)%3];bool line=s.hue_(u,v)<LINE_&&m_min(s.hue_(u,c),s.hue_(v,c))>LINE_;if(!line&&sides.find(m_min(a,b),m_max(a,b))!=1){continue;}P3 d=one_long(p3((s.pos[b*3]-s.pos[a*3])*1024,(s.pos[b*3+1]-s.pos[a*3+1])*1024,(s.pos[b*3+2]-s.pos[a*3+2])*1024));P3 w=one_long(across_both(d,m));one_plane_(q,a,w,2);one_plane_(q,b,w,2);}}
+        for(int e=0;e<3;e+=1){int a=s.tri[t+e];int b=s.tri[t+(e+1)%3];int u=s.own[t+e];int v=s.own[t+(e+1)%3];int c=s.own[t+(e+2)%3];bool line=s.hue_(u,v)<LINE_&&m_min(s.hue_(u,c),s.hue_(v,c))>LINE_;if(!line&&sides.find(m_min(a,b),m_max(a,b))!=1&&cuts.find(m_min(a,b),m_max(a,b))<0){continue;}P3 d=one_long(p3((s.pos[b*3]-s.pos[a*3])*1024,(s.pos[b*3+1]-s.pos[a*3+1])*1024,(s.pos[b*3+2]-s.pos[a*3+2])*1024));P3 w=one_long(across_both(d,m));one_plane_(q,a,w,2);one_plane_(q,b,w,2);}}
     return q;}
 void one_plane_(List<int> q,int v,P3 m,int w){int x=m.x>>10;int y=m.y>>10;int z=m.z>>10;int o=v*10;q[o]=q[o]+x*x*w;q[o+1]=q[o+1]+x*y*w;q[o+2]=q[o+2]+x*z*w;q[o+3]=q[o+3]+y*y*w;q[o+4]=q[o+4]+y*z*w;q[o+5]=q[o+5]+z*z*w;}
 // What j had is i's as well, seen from i, which is t away from it.

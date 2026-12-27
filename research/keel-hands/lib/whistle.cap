@@ -1,0 +1,47 @@
+// Keel hands: whistle. The sound of a tin whistle in D, worked out from its air.
+//
+//   Whistle_ w=whistle();   int a=w.step(speed,gap);        192,000 steps a second; speed: of the air from the windway, tens of metres a second; gap: how far each hole's finger is lifted, mm
+//
+// Breath leaves a narrow windway as a flat jet and crosses a window to a sharp lip. The air swinging in and out of the window bends the jet
+// where it starts; the bend grows as it crosses, and arrives a little late, so the jet goes now over the lip and now under it, and that
+// pushes the air in the tube. Nobody tells it to swing, or at what rate. Blown harder, the bend arrives sooner, and the tube jumps up an octave.
+//
+// The sizes are a Clare whistle's in D, measured in "Proceedings of the Institute of Acoustics" 28 (2006), the ISVR's paper on the tin
+// whistle. The jet is as in arXiv:1601.05545: how fast a bend travels (0.4 of the jet's speed), how it grows, and how much is lost at the lip.
+//
+// The tube is cut into slices of 2.01 mm; sound goes nine tenths of that in a step, at 348 metres a second, since breath
+// keeps the air in it at about 28 degrees. Pressures are thousands of pascals. Air going by is given as the pressure
+// that would send as much down an endless tube, all 1/2^28. Holes are counted from the open end.
+export const int WHISTLE_STEPS=192000;export const int SLICES=140;const int WINDOW_AT=7;                             // 14 mm of closed tube behind the window, 267.3 mm from there to the open end
+export const int FINGER_HOLES=6;const int FILM=4096;
+export int hole_from(int i){if(i==0){return 2296;}if(i==1){return 2046;}if(i==2){return 1861;}if(i==3){return 1631;}if(i==4){return 1400;}return 1203;}         // from the middle of the window, tenths of a millimetre
+export int hole_wide(int i){if(i==0){return 661;}if(i==1){return 660;}if(i==2){return 497;}if(i==3){return 545;}if(i==4){return 603;}return 494;}        // hundredths of a millimetre
+const int GOES=qn(181250,100000);const int SLICE_=qn(201389,100000);const int PASS=qn(9,10);const int BORE2=qn(11690,100);              // how far sound goes in a step, and the length of a slice, mm; the one over the other; the tube's opening, square mm
+// An opening to the outside: the air in it has weight; outside, some is only pushed to and fro and the rest carries sound away.
+export struct Mouth_ { int area;int deep;int near_;int off;int out;int swept;           // square mm; how much air lies in it, and just outside it, as lengths, mm; what sound it lets go
+    // `more`: a pressure added in the opening itself; `gap`: how far what covers it is lifted, mm, or below nought for nothing over it. Gives how much more goes out than a step ago.
+    int blow(int press,int gap){int was=self.out;int s=self.area;int l=self.deep;int narrow=q_div(qn(1336,10),s);narrow=q_div(narrow,s);
+        if(gap>=0){if(gap<qn(4,100)){self.out=0;self.swept=0;return -was;}l+=q_div(s,q_mul(qn(12566,1000),gap));int rim=q_mul3(q_sqrt(q_div(s,qn(314159,100000))),qn(6283,1000),gap);narrow+=q_div(q_div(qn(1336,10),rim),rim);}
+        int g=q_div(q_mul(q_div(s,BORE2),GOES),l);int c=q_mul(q_div(q_mul(q_div(s,BORE2),GOES),self.near_),self.off);int o=q_div(self.off,Q_ONE+c);int lost=q_mul(narrow,q_abs(self.out));
+        self.out=q_div(self.out+q_mul(g,press+q_mul(o,self.swept)),Q_ONE+q_mul(g,o+lost));self.swept+=q_mul(q_div(c,Q_ONE+c),self.out-self.swept);return self.out-was;}
+}
+Mouth_ mouth_(int area,int inside,int outside){return new Mouth_{area:area,deep:inside,near_:outside,off:q_mul(q_div(q_mul(qn(12566,1000),q_mul(outside,outside)),area),q_div(BORE2,area)),out:0,swept:0};}
+export struct Whistle_ { List<int> p;List<int> u;List<int> slow;List<int> film;int now;int lip;int sways;int sway;int chance;Mouth_ window;Mouth_ end_;List<Mouth_> holes;
+    int step(int speed,List<int> gap){
+        // The jet: bent at the windway by how fast the air there moves, 0.4 of its own speed across 5.3 mm, bent e^(0.3 x 5.3/1.48) times as much on arrival.
+        int push=0;int quick=q_mul(speed,WAVES);self.sways+=q_mul(quick,q_mul(self.window.out,qn(6668,10000))-self.sways);self.sway+=q_mul(quick,self.sways-self.sway);self.now=(self.now+1)%FILM;self.film[self.now]=self.sway;          // a wave shorter than the jet is thick does not grow, so it follows quick swings less
+        if(speed>qn(1,10)){int late=q_div(qn(25440,100),speed);int whole=late/Q_ONE;int part=late-whole*Q_ONE;if(whole<FILM-2){int a=self.film[(self.now+FILM-whole)%FILM];int b=self.film[(self.now+FILM-whole-1)%FILM];int bend=q_mul(q_div(a+q_mul(b-a,part),speed),qn(293,100));
+            self.chance=(self.chance*1103515+12345)%2147483647;bend+=(self.chance/8-134217728)/HISS;
+            int at_=over_lip(q_mul(bend-LIP_UP,qn(25,10)));push=q_mul3(speed,qn(13014,10000),self.lip-at_);self.lip=at_;}}         // half the jet's width is 0.4 of the windway's height
+        List<int> p=self.p;List<int> u=self.u;List<int> w=self.slow;int heard=0;
+        // The slices push each other. Rubbing and cooling at the wall take more from quick swings than from slow: three slow followers stand for that.
+        for(int i=0;i<SLICES-1;i+=1){int v=u[i];int k=i*3;int a=w[k];int b=w[k+1];int c=w[k+2];int rub=(v-a)*13+(v-b)*42+(v-c)*134;w[k]=a+(((v-a)*214)>>16);w[k+1]=b+(((v-b)*2143)>>16);w[k+2]=c+(((v-c)*18284)>>16);u[i]=v+q_mul(PASS,p[i]-p[i+1])-(rub>>16);}
+        heard+=self.end_.blow(p[SLICES-1],-1);heard+=self.window.blow(p[WINDOW_AT]+push,-1);
+        for(int i=0;i<FINGER_HOLES;i+=1){Mouth_ h=self.holes[i];int at_=q_div(hole_from(i)*Q_ONE/10,SLICE_);int j=WINDOW_AT+at_/Q_ONE;int part=at_%Q_ONE;heard+=h.blow(p[j]+q_mul(p[j+1]-p[j],part),gap[i]);int out=q_mul(PASS,h.out);int more=q_mul(out,part);p[j]=p[j]-out+more;p[j+1]=p[j+1]-more;}
+p[WINDOW_AT]=p[WINDOW_AT]-q_mul(PASS,self.window.out);p[0]=p[0]-q_mul(PASS,u[0]);for(int i=1;i<SLICES-1;i+=1){p[i]=p[i]+q_mul(PASS,u[i-1]-u[i]);}p[SLICES-1]=p[SLICES-1]+q_mul(PASS,u[SLICES-2]-self.end_.out);return heard;}
+}
+const int LIP_UP=qn(20,100);const int HISS=400;const int WAVES=qn(260,10000);                                   // assumed: the lip stands a fifth of the windway's height off the jet's middle; and how unsteady the jet is
+// How much of the jet goes over the lip, from all under, -1, to all over, 1.
+int over_lip(int x){if(x>6*Q_ONE){return Q_ONE;}if(x< -6*Q_ONE){return -Q_ONE;}int e=q_exp(-2*q_abs(x));int t=q_div(Q_ONE-e,Q_ONE+e);if(x<0){return -t;}return t;}
+export Whistle_ whistle(){List<Mouth_> l=new List<Mouth_>();for(int i=0;i<FINGER_HOLES;i+=1){int r=qn(hole_wide(i),200);l.push(mouth_(q_mul3(r,r,qn(314159,100000)),qn(3,10)+q_mul(r,qn(66,100)),q_mul(r,qn(7,10))));}
+    return new Whistle_{p:new List<int>(SLICES,0),u:new List<int>(SLICES,0),slow:new List<int>(SLICES*3,0),film:new List<int>(FILM,0),now:0,lip:0,sways:0,sway:0,chance:7,window:mouth_(qn(424,10),qn(49,10),qn(26,10)),end_:mouth_(BORE2,qn(7,10),qn(374,100)),holes:l};}
