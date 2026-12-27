@@ -291,8 +291,8 @@ key with its own fingerprint reader, or the phone app. We have not chosen or pri
 
 ## 9. Recovery
 
-David described recovery by voice on 27 December 2026 as the security key with a registered device. That is
-factors R1 and R3 below, and it recovers a machine without any outside account.
+The security key together with an enrolled phone is factors R1 and R3 of identity RFC §6, so the two recover
+a machine without any outside account. Neither does it alone.
 
 The phone may serve as factor R3, the second device of identity RFC §6. Everything there still holds:
 any two of three recover, and no single one does.
