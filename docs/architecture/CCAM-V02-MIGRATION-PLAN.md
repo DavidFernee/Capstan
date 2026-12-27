@@ -490,8 +490,9 @@ capability for each of `args` and `stdin` passed as output's is.
 - **A `Secret`** may be given to `hash_verify`, `hash_password` and `verify_password`, as in the source. One new intrinsic,
   `secret_text`, gives its bytes to Seachest. Only `seachest:builtins.cap` has it, and what it gives is `tainted`.
 - **To review:** the two capabilities' operations, `secret_text`, and list modules that are reserved only where they are pinned.
-- **Compare-only digests (14b) are still to come,** and need a rule in the source first: the checker lets a program store
-  `hash()` of validated input today, and the lowering says what the checker says.
+- **Compare-only digests (14b) come in a change of their own.** The checker here lets a program store `hash()` of validated
+  input, and the lowering says what the checker says. The source's rule is written (27 December 2026, pull request 1438),
+  and so is the validator's own form of it, which follows it.
 - **Refused for now:** a hash in a constant's initialiser, which runs before the program has any capability; and Seachest's public interface
   (`lib/seachest/api.cap`), whose other files are not pinned.
 - **Checked by** vectors (`verification/ccam_m_module_tests.cap`), programs against their builds and hashlib, and two wrong
