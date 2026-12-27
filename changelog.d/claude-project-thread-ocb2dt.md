@@ -52,3 +52,5 @@
   arm could hang above its rest until its power went (`kernel/robot/lowering.cap`).
 - Schooner: a design draft for the first storage (`docs/schooner/RFC-schooner-storage.md`): one encrypted area for a
   program that saves, which survives a restart and a power cut.
+- Schooner: storage areas for one saved thing for each program, on a simulated flash chip (`kernel/storage/areas.cap`). A save
+  survives a power cut at any step, or did not happen. No image uses them yet.

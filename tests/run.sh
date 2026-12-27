@@ -1203,6 +1203,13 @@ else
   bad "Schooner's own memory map: the terms the proof is about" "$(head -5 "$tmp/home_check.err"; tail -5 <<<"${out:-}")"
 fi
 
+section "Schooner: storage"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/storage/areas_tests.cap" 2>&1)"; then
+  ok "a save survives a restart and a power cut at any step, and no owner reaches another's area"
+else
+  bad "Schooner storage areas" "$out"
+fi
+
 section "Schooner for robots: the motion gate"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/motion_gate_tests.cap" 2>&1)"; then
   ok "leases, limits, emergency stop, safe lowering, sensor silence and long hostile runs"

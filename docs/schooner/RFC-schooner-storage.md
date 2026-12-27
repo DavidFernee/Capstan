@@ -1,6 +1,7 @@
 # RFC: Schooner's first storage
 
-**Status: draft, 27 December 2026. Nothing of it is built yet.** It is the first step towards the
+**Status: draft, 27 December 2026.** The areas (ST-B, §8) are written and tested on a simulated flash chip
+(`kernel/storage/areas.cap`). Nothing is proved yet, and no image has storage. It is the first step towards the
 [files RFC](RFC-schooner-files.md), whose decisions FS-D1 to FS-D4 David approved on 7 December 2026.
 Nothing here changes those. Choices made here are ours, and §9 lists them.
 
@@ -70,12 +71,15 @@ head | roots of area 0 (two) | area 0, half A | area 0, half B | roots of area 1
 - **Two roots.** A root says which half, how many blocks and which number this save has. `finish` first
   makes sure that every block is on the device, and then writes the older root. The higher number that checks out is the one that
   counts. A root cut off half way does not check out, so the other one counts.
-- **The head** lists who owns which area. An owner that a new plan leaves out keeps its area; nobody else
+- **The first word of a root is written last.** Flash turns ones into zeros, so a first word that was cut off has a one
+  too many and is not taken for a root. A check word over the rest guards against damage.
+- **The head** lists who owns which area, and is kept twice, in the same way. An owner that a new plan leaves out keeps its area; nobody else
   is given it. A new owner gets space that no one had, or that a person has cleared. If the plan and the
   head disagree on a size, that area is not opened. So a changed plan cannot hand one program another's data.
 - **What the device says is not trusted.** The head and the roots are read as data from outside: every number
   is checked before it is used, and a head that does not check out opens no area. It is not taken for a new device. A person has to
-  say that a device may be cleared.
+  say that a device may be cleared. The same goes for a new device that loses its power twice while it is first set up;
+  nothing can have been saved on it by then.
 
 Erasing is slow and works on whole sectors of flash, so each root and each half begins at a sector of its own.
 
@@ -136,7 +140,8 @@ so that a block does not travel in messages, and later an IOMMU and a real disk.
 ## 8. Order of work
 
 1. **ST-A** Seachest in an image that is moved: its self-test over the code as it was before.
-2. **ST-B** Areas, halves and roots as tested Capstan code on a simulated device that can lose power at any write (§4), with ST-1, ST-2, ST-4 and ST-5.
+2. **ST-B** Areas, halves and roots as tested Capstan code on a simulated device that can lose power at any write (§4). **Written and
+   tested**, with a power cut at each of the 876 steps of a run of four saves, four times each. The proofs ST-1, ST-2, ST-4 and ST-5 are next.
 3. **ST-C** `Role.Storage`, its door and the areas in the plan, with ST-3. The tools that read the plan and the role table are run again.
 4. **ST-D** The flash driver, and an image that saves, restarts and reads in QEMU.
 5. **ST-E** The same on the MacBook.
