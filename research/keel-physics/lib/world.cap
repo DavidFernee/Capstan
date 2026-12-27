@@ -74,6 +74,10 @@ export struct World {
     // meetings to be solved; that may bounce; a clock of blows; bounces so far; joules spent lifting bodies out of what they had sunk into, science/real's numbers
     List<int> act; int acting; List<int> hot; int count_; int bounced; int eased; Finder f;
     int ticks; bool loaded;
+    // Motors are worked out together with the joints they turn, as long as they are strong enough for it, and not in turn with them. A hand's
+    // wrist then feels the whole hand it carries; taken in turn, ten times round is far too few for that, and its motor swung from one end of
+    // its strength to the other while the hand stood still. Off unless asked for: it changes, a little, how everything with a motor moves.
+    bool firm;
     // see NOTHING GOES THROUGH ANYTHING, below
     List<int> pose;
     List<int> goal;
@@ -282,7 +286,8 @@ export struct World {
             weigh_in(t, self.joint_of(t), self.bodies[t.body], t.up >= 0, p, self.bodies[p.body]);
         }
     }
-    void trees_hold(bool second) {
+    // What every joint of the trees must give; and whether that was too much for a motor.
+    bool trees_ask(bool second) {
         int n = self.limbs.len();
         for (int i = 0; i < n; i += 1) {
             Limb t = self.limbs[i];
@@ -305,12 +310,31 @@ export struct World {
             if (self.bodies[t.body].asleep) { continue; }
             Limb p = t;
             if (t.up >= 0) { p = self.limbs[t.up]; }
-            Joint j = self.joint_of(t);
-            hand_out(t, j, t.up >= 0, p);
-            if (t.joint >= 0) {
-                if (second) { j.give(j.g, self.bodies[j.a], self.bodies[j.b]); } else {
-                    j.give(j.p, self.bodies[j.a], self.bodies[j.b]);
-                }
+            hand_out(t, self.joint_of(t), t.up >= 0, p);
+        }
+        if (!self.firm) { return false; }
+        bool any = false;
+        for (int i = 0; i < n; i += 1) {
+            Limb t = self.limbs[i];
+            if (t.joint < 0 || self.bodies[t.body].asleep) { continue; }
+            Joint j = self.joints[t.joint];
+            List<int> sum = j.p;
+            if (second) { sum = j.g; }
+            if (j.spent(sum, self.hz, self.bodies[j.a], self.bodies[j.b])) { any = true; }
+        }
+        return any;
+    }
+    // Worked out before anything is moved. A firm motor asked for more than it has gives all it has, is no longer firm, and the rest is worked
+    // out afresh; each time round there is one fewer, so it ends.
+    void trees_hold(bool second) {
+        while (self.trees_ask(second)) { self.trees_ready(); }
+        int n = self.limbs.len();
+        for (int i = 0; i < n; i += 1) {
+            Limb t = self.limbs[i];
+            if (t.joint < 0 || self.bodies[t.body].asleep) { continue; }
+            Joint j = self.joints[t.joint];
+            if (second) { j.give(j.g, self.bodies[j.a], self.bodies[j.b]); } else {
+                j.give(j.p, self.bodies[j.a], self.bodies[j.b]);
             }
         }
         for (int k = 0; k < self.rings.len(); k += 1) {
@@ -336,6 +360,13 @@ export struct World {
             if (!self.idle(j.a, j.b)) {
                 j.ready(self.bodies[j.a], self.bodies[j.b]);
                 j.begin(second, self.hz, self.bodies[j.a], self.bodies[j.b]);
+            }
+        }
+        for (int i = 0; i < self.limbs.len(); i += 1) {
+            int k = self.limbs[i].joint;
+            if (k >= 0) {
+                Joint j = self.joints[k];
+                j.firm = self.firm && j.force != 0 && j.free_row();
             }
         }
         self.trees_ready();
@@ -940,7 +971,7 @@ export struct World {
         z = z / (k + 1);
         r = r / (k + 1);
         if (x * x + y * y + z * z > r * r) { return; }
-        if (a.pinned && b.pinned && self.apart(i, j)) { return; }
+        if ((a.crew != 0 && a.crew == b.crew) || (a.pinned && b.pinned && self.apart(i, j))) { return; }
         // Whatever is held is the meeting's b, as the ground is.
         if (a.held) { self.meets(j, i, -1); } else { self.meets(i, j, -1); } }
 
@@ -1705,14 +1736,14 @@ int stir(int h, int a) { int x = wrapping_mul(h ^ a, 1099511628211); return x ^ 
 export World world(int hz) {
     List<Rigid> b = new List<Rigid>();
     b.push(ground_());
-    return new World{hz: hz, passes: 10, gx: 0, gy: -si(980665, 100000), gz: 0, bodies: b, slabs: new List<Slab>(),
-        lands: new List<Land>(), pins: new List<Pin>(), joints: new List<Joint>(), struts: new List<Strut>(),
-        limbs: new List<Limb>(), rings: new List<int>(), rest: false, pool: new List<Meeting>(),
-        free_: new List<int>(), spare: 0, now_: new List<int>(), met: 0, table: new List<int>(), lost: 0,
-        head: new List<int>(), next: new List<int>(), big: new List<int>(), cell: F_ONE, peaks: new List<int>(),
-        act: new List<int>(), acting: 0, hot: new List<int>(), count_: 0, bounced: 0, eased: 0, f: finder(), ticks: 0,
-        loaded: false, pose: new List<int>(7, 0), goal: new List<int>(3, 0), last: new List<int>(3, 0),
-        thin: new List<int>(1, F_ONE * 500), way: new List<int>(3, 0), ox: 0, oy: 0, oz: 0, going: new List<bool>(1, false),
-        stir_: new List<bool>(1, false), back: new List<bool>(1, false), moves: new List<bool>(1, false),
-        probe: meeting_(), deep: 0, parted: 0, stopped: 0, tangled: 0};
+    return new World{firm: false, hz: hz, passes: 10, gx: 0, gy: -si(980665, 100000), gz: 0, bodies: b,
+        slabs: new List<Slab>(), lands: new List<Land>(), pins: new List<Pin>(), joints: new List<Joint>(),
+        struts: new List<Strut>(), limbs: new List<Limb>(), rings: new List<int>(), rest: false,
+        pool: new List<Meeting>(), free_: new List<int>(), spare: 0, now_: new List<int>(), met: 0,
+        table: new List<int>(), lost: 0, head: new List<int>(), next: new List<int>(), big: new List<int>(),
+        cell: F_ONE, peaks: new List<int>(), act: new List<int>(), acting: 0, hot: new List<int>(), count_: 0,
+        bounced: 0, eased: 0, f: finder(), ticks: 0, loaded: false, pose: new List<int>(7, 0), goal: new List<int>(3, 0),
+        last: new List<int>(3, 0), thin: new List<int>(1, F_ONE * 500), way: new List<int>(3, 0), ox: 0, oy: 0, oz: 0,
+        going: new List<bool>(1, false), stir_: new List<bool>(1, false), back: new List<bool>(1, false),
+        moves: new List<bool>(1, false), probe: meeting_(), deep: 0, parted: 0, stopped: 0, tangled: 0};
 }
