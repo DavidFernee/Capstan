@@ -1,0 +1,31 @@
+// Run only in a logging build (see tests/run.sh): the theorems about the motion gate are re-derived by
+// the checker that shares no code with the proof kernel, and what it derived is the proof kernel's
+// statement. Each case of an operation is re-derived by itself, so that its proof can be forgotten
+// before the next: all at once needs more memory than a test machine has.
+import "motion_gate.cap";
+import "checkpoint.cap";
+
+test "replay: a stopped robot has no power or is lowered gently, and only a reset starts it again" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    GateProof g = gate_words(authority_kernel_words());
+    List<Thm> rules = new List<Thm>();
+    for (int i = 0; i < gate_rule_count(); i += 1) {
+        string name = "rule_" + int_to_str(i);
+        List<Thm> cases = new List<Thm>();
+        for (int n = 0; n < gate_case_count(g, i); n += 1) {
+            if (let one = gate_case(g, i, n)) {
+                assert(checkpoint(c, one, name + "_" + int_to_str(n)) == "ok" && replayed(c, one));
+                add_all(cases, thms(one, none, none, none));
+            }
+        }
+        if (let whole = gate_rule(g, i, cases)) {
+            assert(hol_hyp_count(whole) == 0 && checkpoint(c, whole, name) == "ok" && replayed(c, whole));
+            add_all(rules, thms(whole, none, none, none));
+        }
+    }
+    assert(rules.len() == gate_rule_count());
+    gate_conclude(g, rules);
+    if (let th = g.powerless) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "powerless") == "ok" && replayed(c, th)); } else { assert(false); }
+    assert(checkpoint_failure_count(c) == 0);
+}

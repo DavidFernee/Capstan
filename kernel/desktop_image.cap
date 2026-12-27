@@ -1,0 +1,130 @@
+// Schooner's desktop on the board that tools/schooner_mac makes: one program, which draws the screen, in memory of its
+// own (docs/schooner/RFC-schooner-robot.md, RB-2). The kernel draws nothing.
+//
+// The screen is memory of that program which the board shows. The kernel tells the board where it is, in a page that
+// no program can reach, and hears there what was pressed:
+//     word 0    SCREEN_MARK, once the rest is true          word 4    how often the screen has changed
+//     word 1    its width in pixels                         word 5    how many events the screen shows
+//     word 2    its height                                  word 6    pixels to a point
+//     word 3    its first page, counted from the start of memory
+// The page after it holds up to EVENTS events, each one word that the board writes: from the top, 16 bits of number (1 to
+// 65535, then 1 again), 4 bits of kind and 44 bits of what it says. A word is written whole, so an event is there or it
+// is not. The kernel looks only at the number, and passes the rest on.
+//
+// One program has all the processor's time here. The schedule and the start plan (helm/live.cap) come with the second.
+import "desktop_words.cap";
+import "helm/ask.cap";
+import "helm/machine.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int SCREEN_MARK = 0x5343524e30303031;
+const int EVENTS = 512;
+const int REST = 4000;                      // microseconds
+
+struct Board { int page; int taken; int changes; int rate; int began; int slowest; }
+
+// Every window keeps its own pixels, and a fine screen has four times as many: 156 MiB, or 512 MiB, the most there is, which
+// a machine with 1 GiB does not have.
+int heap_pages() {
+    if (DOTS > 1) { return 131072; }
+    return 40000;
+}
+
+int screen_pages() { return (SCREEN_WIDE * DOTS * SCREEN_HIGH * DOTS / 2 + MACHINE_PAGE_WORDS - 1) / MACHINE_PAGE_WORDS; }
+
+int milliseconds(Board b, int from) { return (machine_clock() - from) * 10 / b.rate; }
+
+void show_board(Board b, Running r) {
+    machine_write(b.page, 1, SCREEN_WIDE * DOTS);
+    machine_write(b.page, 2, SCREEN_HIGH * DOTS);
+    machine_write(b.page, 3, r.loaded.screen_first - memory_first());
+    machine_write(b.page, 6, DOTS);
+    machine_write(b.page, 0, SCREEN_MARK);
+}
+
+// Give the program the events that have come, as many as a message holds.
+int pass_on(Board b, Running r) {
+    int count = 0;
+    while (count < MESSAGE_MOST) {
+        int e = machine_read(b.page + 1, b.taken % EVENTS);
+        if (((e >>> 48) & 65535) != b.taken % 65535 + 1) { break; }
+        set_message_word(r.loaded, count, e & 281474976710655);
+        b.taken += 1;
+        count += 1;
+    }
+    return count;
+}
+
+int wait_for_events(Board b, Running r, int most) {
+    int from = machine_clock();
+    while (true) {
+        int count = pass_on(b, r);
+        if (count > 0 || milliseconds(b, from) >= most) { return count; }
+        machine_rest(REST);
+    }
+}
+
+// How long the program took since it was last answered.
+void note_time(Board b, int from) {
+    int took = milliseconds(b, from);
+    if (b.changes == 1) { println("Schooner: the desktop was up after " + int_to_str(took) + " ms"); }
+    else if (took > b.slowest + b.slowest / 4) {
+        b.slowest = took;
+        println("Schooner: the longest answer so far took " + int_to_str(took) + " ms");
+    }
+    flush();
+}
+
+int serve(Board b, Running r) {
+    int from = machine_clock();
+    while (true) {
+        int why = run(r, MACHINE_LONGEST);
+        if (why == STOPPED_BY_TIMER) { continue; }
+        if (why != STOPPED_TO_ASK) {
+            println("Schooner: the desktop did something it may not, and was stopped: " + int_to_str(why));
+            return 1;
+        }
+        int what = register_of(r, REG_RAX);
+        int a = register_of(r, REG_RDI);
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_END) {
+            println("Schooner: the desktop ended with " + int_to_str(a));
+            return 1;
+        }
+        if (what == ASK_WRITE) { say("desktop", program_text(r.loaded, a)); }
+        else if (what == ASK_CHANCE) { give_chance(r.loaded); }
+        else if (what == ASK_TIME) { set_register(r, REG_RAX, milliseconds(b, b.began) * 1000); }
+        else if (what == ASK_DESKTOP) {
+            b.changes += 1;
+            machine_write(b.page, 4, b.changes);
+            machine_write(b.page, 5, b.taken);
+            if (b.changes == 1) { show_board(b, r); }
+            note_time(b, from);
+            set_register(r, REG_RAX, wait_for_events(b, r, a));
+            from = machine_clock();
+        }
+        else { set_register(r, REG_RAX, SAID_NO_SUCH_REQUEST); }
+    }
+}
+
+int main() {
+    println("Schooner: the desktop, a program in memory of its own");
+    flush();
+    List<string> images = new List<string>();
+    images.push(desktop_program_image());
+    List<Room> rooms = new List<Room>();
+    rooms.push(new Room{heap: heap_pages(), screen: screen_pages(), chip: 0, card: false, keys: false});
+    match (start_in_rooms(images, rooms)) {
+        case Not(why) {
+            println("Schooner: the desktop did not start: " + why);
+            return 1;
+        }
+        case Programs(p) {
+            Board b = new Board{page: board_page(), taken: 0, changes: 0, rate: machine_clock_rate(), began: machine_clock(), slowest: 0};
+            machine_clear(b.page);
+            machine_clear(b.page + 1);
+            return serve(b, p[0]);
+        }
+    }
+}

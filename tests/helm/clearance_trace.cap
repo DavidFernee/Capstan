@@ -1,0 +1,159 @@
+// Random finds, arms and requests, good and bad, printed for tests/helm/clearance_check.py. That puts this file
+// beside a copy of kernel/robot in which Clearance is not opaque, so that it can be put into any state at once,
+// and looked at. Each round makes a module, sets it up, asks one thing, and says of each find:
+//
+//     op NAME IDLE OUT CLOSE LOW   AT TO ME   BEFORE   AFTER   AT
+//     born LOW_AT FLAGS            of one that is new
+//
+// CLOSE and LOW are about the place that was asked for, LOW_AT about where the arm was. BEFORE and AFTER are dealt,
+// away, leaving, read, complete, x and z. AT, TO and ME are places, as numbers joined by commas.
+import "clearing_arm.cap";
+import "clearing_reach.cap";
+import "mine_clearance.cap";
+import "motion_gate.cap";
+
+const int ROUNDS = 6000;
+const int CONTROLLER = 6;
+const int NOW = 2000000;
+
+struct Dice { int state; }
+
+int roll(Dice d, int n) {
+    d.state = (d.state * 1103515245 + 12345) % 2147483648;
+    return d.state / 65536 % n;
+}
+
+bool chance(Dice d, int n) { return roll(d, n) == 0; }
+
+// From -most to most.
+int about(Dice d, int most) { return roll(d, 2001) * most / 1000 - most; }
+
+string yes_no(bool b) {
+    if (b) { return "1"; }
+    return "0";
+}
+
+string place(ArmPlace p) {
+    return int_to_str(p.edge_x) + "," + int_to_str(p.edge_y) + "," + int_to_str(p.edge_z) + "," + int_to_str(p.base_x) + "," + int_to_str(p.base_z) + "," + int_to_str(p.lowest);
+}
+
+string find_now(Find f) {
+    return yes_no(f.dealt_with) + " " + yes_no(f.away) + " " + yes_no(f.leaving) + " " + yes_no(f.read) + " " + yes_no(f.complete) + " " + int_to_str(f.x) + " " + int_to_str(f.z);
+}
+
+bool accepted(GateAnswer a) {
+    match (a) {
+        case Accepted { return true; }
+        case Refused(_why) { return false; }
+    }
+}
+
+void must(bool b, string what) {
+    if (b) { return; }
+    println(what);
+    exit(1);
+}
+
+void one_round(Dice d) {
+    Clearance? made = clearance_new(CONTROLLER);
+    if (let m = made) {
+        List<int> q = new List<int>(ARM_JOINTS, 0);
+        must(reach_for(q, about(d, 100000), 50000 + about(d, 30000), 600000 + about(d, 60000), about(d, 200000), SLANT), "the arm cannot be there");
+        // the robot runs, most often
+        clearance_people(m, NOW - 21000, false);
+        bool _well = accepted(clearance_sense(m, NOW - 20000, q, 0));
+        if (!chance(d, 4)) { must(accepted(clearance_reset(m, NOW - 20000)), "it does not start"); }
+        arm_place(m.at, q);
+        m.moved = NOW - 1000000;
+        int count = roll(d, 4);
+        for (int i = 0; i < count; i += 1) {
+            m.finds.push(new Find{
+                x: about(d, 900000), z: about(d, 1500000), touched: true, said: new List<int>(SAID_THINGS, 0), complete: chance(d, 2), read: chance(d, 2), dealt_with: chance(d, 3),
+                leaving: chance(d, 3), away: chance(d, 2), ahead_x: 0, ahead_z: 1048576, from_x: m.at.edge_x, from_y: m.at.edge_y - about(d, 3000), from_z: m.at.edge_z + 40000,
+                rear_from_x: m.at.back_x, rear_from_z: m.at.back_z + 40000, on: -30000, rear_on: -30000, risen: 0
+                });
+        }
+        List<string> before = new List<string>();
+        for (int i = 0; i < count; i += 1) { before.push(find_now(m.finds[i])); }
+        string at = place(m.at);
+        bool low_at = m.at.lowest < 50000;
+        List<int> want = new List<int>(ARM_JOINTS, 0);
+        List<int> speeds = new List<int>(ARM_JOINTS, 480000);
+        for (int i = 0; i < ARM_JOINTS; i += 1) { want[i] = q[i] + about(d, 9000); }
+        if (chance(d, 2)) {
+            want[6] = q[6];
+            want[7] = q[7];
+        }
+        ArmPlace to = new_place();
+        arm_place(to, want);
+        ArmPlace me = new_place();
+        arm_place(me, m.measured);
+        bool was_off = m.gate.state != GateState.Running;
+        int badge = CONTROLLER;
+        if (chance(d, 12)) { badge = 5; }
+        string op = "";
+        bool moved = false;
+        bool idle = false;
+        int which = roll(d, 16);
+        if (which == 0) {
+            op = "clearance_tick";
+            clearance_tick(m, NOW);
+        } else if (which == 1) {
+            op = "clearance_stop";
+            clearance_stop(m, NOW);
+        } else if (which == 2) {
+            op = "clearance_people";
+            clearance_people(m, NOW, chance(d, 2));
+        } else if (which == 3) {
+            op = "clearance_sense";
+            bool _ok = accepted(clearance_sense(m, NOW, q, roll(d, 5000)));
+        } else if (which < 6) {
+            op = "clearance_reset";
+            bool _ok = accepted(clearance_reset(m, NOW));
+        } else if (which < 10) {
+            op = "clearance_command";
+            moved = accepted(clearance_command(m, NOW, badge, want, speeds));
+        } else if (which == 10) {
+            op = "clearance_mark";
+            bool _ok = accepted(clearance_mark(m, NOW, badge, about(d, 900000), about(d, 900000)));
+        } else if (which == 11) {
+            op = "clearance_hand_over";
+            bool _ok = accepted(clearance_hand_over(m, NOW, badge, new List<int>(SAID_THINGS, 1)));
+        } else if (which == 12) {
+            op = "clearance_read_next";
+            int _next = clearance_read_next(m);
+        } else if (which < 15) {
+            op = "clearance_dealt_with";
+            bool _ok = accepted(clearance_dealt_with(m, NOW, roll(d, 5) - 1));
+            idle = m.gate.state == GateState.Off;
+        } else {
+            op = "clearance_output";
+            match (clearance_output(m, NOW, 0)) {
+                case Unpowered { idle = true; }
+                case Halt(_torque) {}
+                case Follow(_position, _speed, _torque) {}
+            }
+        }
+        int out = 0;
+        if (moved) { out = 2; } else if (was_off && m.gate.state == GateState.Running) { out = 1; }
+        for (int i = 0; i < m.finds.len(); i += 1) {
+            Find f = m.finds[i];
+            if (i >= count) {
+                println("born " + yes_no(low_at) + " " + find_now(f));
+                continue;
+            }
+            println(
+                "op " + op + " " + yes_no(idle) + " " + int_to_str(out) + " " + yes_no(nearest(to, f.x, f.z) < 500000) + " " + yes_no(to.lowest < 50000) + " " + at + " " + place(to) + " "
+                + place(me) + " " + before[i] + " " + find_now(f) + " " + place(m.at)
+            );
+        }
+        return;
+    }
+    must(false, "no module");
+}
+
+void main() {
+    Dice d = new Dice{state: 20261227};
+    for (int i = 0; i < ROUNDS; i += 1) { one_round(d); }
+    println("end");
+}

@@ -1,0 +1,54 @@
+// A program that saves its work and finds it again after a restart, for tests/helm/storage.py.
+import "helm/ask.cap";
+import "helm/saves.cap";
+
+const int BLOCKS = 12;
+const int SAVES = 20;                           // before it ends
+const int WORD_TO_SEEK = 6004514686061692752;   // "SCHOONRP" as bytes: the test looks for it on the chip
+
+// Every word says which save it is of, which block and which word; and one in eight can be looked for.
+int word_of(int number, int n, int i) {
+    if (i % 8 == 0) { return WORD_TO_SEEK; }
+    return number * 1000000 + n * 1000 + i;
+}
+
+bool whole(Saved s) {
+    for (int n = 0; n < s.blocks; n += 1) {
+        int said = save_read(n);
+        if (said != SAVE_DONE) {
+            println("block " + int_to_str(n) + " of save " + int_to_str(s.number) + " cannot be read: " + int_to_str(said));
+            return false;
+        }
+        for (int i = 0; i < SAVE_BLOCK_WORDS; i += 1) { if (save_word(i) != word_of(s.number, n, i)) { return false; } }
+    }
+    return s.blocks == BLOCKS;
+}
+
+bool saved(int number) {
+    if (save_begin() != SAVE_DONE) { return false; }
+    for (int n = 0; n < BLOCKS; n += 1) {
+        for (int i = 0; i < SAVE_BLOCK_WORDS; i += 1) { save_set_word(i, word_of(number, n, i)); }
+        if (save_write(n) != SAVE_DONE) { return false; }
+    }
+    return save_finish() == SAVE_DONE;
+}
+
+int main() {
+    if (let s = save_look()) {
+        if (s.number == 0) { println("found nothing"); } else if (whole(s)) { println("found save " + int_to_str(s.number) + ", whole"); } else {
+            println("found save " + int_to_str(s.number) + ", spoiled");
+            return 1;
+        }
+        for (int k = 1; k <= SAVES; k += 1) {
+            if (!saved(s.number + k)) {
+                println("could not save");
+                return 1;
+            }
+            println("finished save " + int_to_str(s.number + k));
+        }
+        if (let last = save_look()) { if (whole(last)) { println("read save " + int_to_str(last.number) + " back"); } }
+        return 0;
+    }
+    println("no storage");
+    return 1;
+}

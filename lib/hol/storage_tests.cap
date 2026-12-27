@@ -1,0 +1,21 @@
+// The definitions and theorems about the areas of the storage, pinned as the kernel prints them, with the number of
+// hypotheses first.
+import "storage.cap";
+
+string sto_show(Thm? th) {
+    if (let t = th) { return int_to_str(hol_hyp_count(t)) + hol_thm_string(t); }
+    return "none";
+}
+
+test "no two areas of the storage ever meet" {
+    // One test, because the theorems take a while to prove.
+    StorageProof g = storage_proof();
+    AuthorityKernel a = g.a;
+    assert(sto_show(definition(a, "STORE_LAID")) == "0 |- (STORE_LAID = (\\first. (\\len. (\\n. (\\cap. ((/\\ ((first 0) = (BIT0 (BIT1 0)))) (! (\\i. ((==> ((< i) n)) ((/\\ ((first (SUC i)) = ((+ (first i)) (len i)))) ((<= (first (SUC i))) cap)))))))))))");
+    assert(sto_show(definition(a, "STORE_WORD")) == "0 |- (STORE_WORD = (\\first. (\\sec. (\\i. (\\o. ((+ ((* (first i)) sec)) o))))))");
+    assert(sto_show(definition(a, "STORE_SECTOR")) == "0 |- (STORE_SECTOR = (\\first. (\\i. (\\e. ((+ (first i)) e)))))");
+    assert(sto_show(g.inside) == "0 |- (! (\\first. (! (\\len. (! (\\n. (! (\\cap. (! (\\sec. (! (\\i. (! (\\o. ((==> ((((STORE_LAID first) len) n) cap)) ((==> ((< i) n)) ((==> ((< o) ((* (len i)) sec))) ((/\\ ((<= ((* (BIT0 (BIT1 0))) sec)) ((((STORE_WORD first) sec) i) o))) ((< ((((STORE_WORD first) sec) i) o)) ((* cap) sec))))))))))))))))))))");
+    assert(sto_show(g.apart) == "0 |- (! (\\first. (! (\\len. (! (\\n. (! (\\cap. (! (\\sec. (! (\\i. (! (\\j. (! (\\o. (! (\\p. ((==> ((((STORE_LAID first) len) n) cap)) ((==> ((< i) n)) ((==> ((< j) n)) ((==> ((< o) ((* (len i)) sec))) ((==> ((< p) ((* (len j)) sec))) ((==> (~ (i = j))) (~ (((((STORE_WORD first) sec) i) o) = ((((STORE_WORD first) sec) j) p)))))))))))))))))))))))))))");
+    assert(sto_show(g.owners) == "0 |- (! (\\first. (! (\\len. (! (\\n. (! (\\cap. (! (\\sec. (! (\\own. (! (\\wish. (! (\\pos. (! (\\x. (! (\\y. (! (\\o. (! (\\p. ((==> ((((STORE_LAID first) len) n) cap)) ((==> ((< (pos x)) n)) ((==> ((< (pos y)) n)) ((==> ((< o) ((* (len (pos x))) sec))) ((==> ((< p) ((* (len (pos y))) sec))) ((==> ((own (pos x)) = (wish x))) ((==> ((own (pos y)) = (wish y))) ((==> (~ ((wish x) = (wish y)))) (~ (((((STORE_WORD first) sec) (pos x)) o) = ((((STORE_WORD first) sec) (pos y)) p)))))))))))))))))))))))))))))))))))");
+    assert(sto_show(g.erased) == "0 |- (! (\\first. (! (\\len. (! (\\sec. (! (\\i. (! (\\e. (! (\\q. ((==> ((< e) (len i))) ((==> ((< q) sec)) ((/\\ (((+ ((* (((STORE_SECTOR first) i) e)) sec)) q) = ((((STORE_WORD first) sec) i) ((+ ((* e) sec)) q)))) ((< ((+ ((* e) sec)) q)) ((* (len i)) sec)))))))))))))))))");
+}

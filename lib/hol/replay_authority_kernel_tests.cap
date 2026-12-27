@@ -1,0 +1,21 @@
+// Run only in a logging build (see tests/run.sh): the theorems about the kernel's operations are
+// re-derived by the checker that shares no code with the proof kernel, and what it derived is the
+// proof kernel's statement.
+import "authority_kernel.cap";
+import "serialise.cap";
+import "replay.cap";
+import "thm_stmt.cap";
+
+bool rederived(Thm? theorem) {
+    if (let th = theorem) {
+        Replay st = replay_new();
+        return replay_cert(st, serialise(th, 0), "th") == "ok" && replay_statement(st, "th") == thm_statement(th);
+    }
+    return false;
+}
+
+test "replay: every kernel operation keeps to the plan, and only one program reaches the motors" {
+    assert(hol_logging());
+    AuthorityKernel a = authority_kernel_theory();
+    assert(rederived(conj(a.only, a.within)));
+}

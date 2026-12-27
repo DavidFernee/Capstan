@@ -1,0 +1,19 @@
+// Run only in a logging build (see tests/run.sh): the theorems about the kernel's own memory map are re-derived by the
+// checker that shares no code with the proof kernel, and what it derived is the proof kernel's statement.
+import "home.cap";
+import "serialise.cap";
+import "replay.cap";
+import "thm_stmt.cap";
+
+test "replay: nothing that the kernel can write is something it can run" {
+    assert(hol_logging());
+    HomeProof h = home_proof();
+    Thm? all = conj(h.walk, conj(h.kind, conj(h.dep, conj(h.fixed, conj(h.closed, h.within)))));
+    if (let th = all) {
+        Replay st = replay_new();
+        assert(replay_cert(st, serialise(th, 0), "th") == "ok");
+        assert(replay_statement(st, "th") == thm_statement(th));
+    } else {
+        assert(false);
+    }
+}

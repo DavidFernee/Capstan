@@ -1,0 +1,215 @@
+// Maps of the kernel's own memory, and what `home_safe` says of each when it is spoiled in one or two
+// places, printed for tests/helm/home_check.py. That holds the answers against lib/hol/home_check.cap: the
+// terms the proofs of lib/hol/home.cap are about.
+//
+//     map ARM MEMORY MOST         what follows is a map made as compiler/native_schooner.cap makes it; ARM is 0 or 1, and the
+//                                 kernel may use MOST pages from page MEMORY on
+//     set TABLE ENTRY VALUE       its entries; one that is not printed is 0
+//     try TABLE ENTRY VALUE ...   the same map with these changed, ...
+//     hole TABLE ENTRY VALUE ...  ... or with a hole that must be refused
+//     answer 0 or 1               ... and whether home_safe passes it
+
+import "home.cap";
+import "space.cap";
+
+const int TRIES = 250;
+const int ENTRIES = 512;
+const int GIB = 262144;             // in pages
+const int NO_RUN = -9223372036854775807 - 1;
+const int ARM_NONE_RUNS = 27021597764222976;    // bits 53 and 54
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 1103515245 + 12345) % 2147483648;
+    return r.state / 65536 % n;
+}
+
+struct Made {
+    bool arm;
+    Home home;
+}
+
+int memory(Made m) { return m.home.memory; }
+
+int at(int page, int bits) { return page * 4096 + bits; }
+
+int table_at(Made m, int table) { return at(memory(m) + 4104 + table, 3); }
+
+int if_arm(Made m, int arm, int x86) {
+    if (m.arm) { return arm; }
+    return x86;
+}
+
+int code(Made m, int page) { return at(memory(m) + page, if_arm(m, 1927 + 18014398509481984, 1)); }
+
+int block(Made m, int page) { return at(memory(m) + page, if_arm(m, 3845 + ARM_NONE_RUNS, NO_RUN + 131)); }
+
+void put(Made m, int table, int entry, int value) { m.home.words[table * ENTRIES + entry] = value; }
+
+int get(Made m, int table, int entry) { return m.home.words[table * ENTRIES + entry]; }
+
+// Two tables and `blocks` large pages from `page` on, somewhere. The part for programs, the last, has nine for its second.
+void private_part(Made m, Random r, int part, int page, int blocks, int device) {
+    int table = 12 + 2 * part;
+    int entry = 1 + below(r, 255);
+    while (get(m, 11, entry) != 0) { entry = 1 + below(r, 255); }
+    put(m, 11, entry, table_at(m, table));
+    int lasts = 1;
+    if (part == 4) { lasts = 9; }
+    int second = below(r, ENTRIES + 1 - lasts);
+    for (int i = 0; i < lasts; i += 1) { put(m, table, second + i, table_at(m, table + 1 + i)); }
+    int from = 1 + below(r, ENTRIES * lasts - 1 - blocks);
+    for (int i = 0; i < blocks; i += 1) {
+        int value = block(m, page + ENTRIES * i);
+        if (device != 0) { value = at(device + ENTRIES * i, 3073 + ARM_NONE_RUNS); }
+        put(m, table + 1 + (from + i) / ENTRIES, (from + i) % ENTRIES, value);
+    }
+}
+
+// For a kernel with a processor of its own, or for the second of a board with a kernel on each core, which has 1 GiB.
+Made made(Random r, bool arm, bool second) {
+    Processor on = Processor.X86;
+    int first = 0;
+    if (arm) {
+        on = Processor.Arm;
+        first = GIB;
+    }
+    int most = 8 * GIB;
+    if (second) {
+        first += GIB;
+        most = GIB;
+    }
+    Made m = new Made{arm: arm, home: new Home{processor: on, memory: first, most: most, words: new List<int>(HOME_TABLES * ENTRIES, 0)}};
+    put(m, 11, 0, table_at(m, 0));
+    int shut = 2 + below(r, 200);
+    put(m, 0, shut, table_at(m, 3));
+    put(m, 0, shut + 1 + below(r, 200), table_at(m, 1));
+    // the code, over two tables
+    int pages = 20 + below(r, 40);
+    int to = below(r, 505);
+    int from = ENTRIES - 1 - below(r, 18);
+    put(m, 3, to, table_at(m, 4));
+    put(m, 3, to + 1, table_at(m, 5));
+    for (int i = 0; i < pages; i += 1) { put(m, 4 + (from + i) / ENTRIES, (from + i) % ENTRIES, code(m, 1024 + i)); }
+    // the gates
+    put(m, 1, below(r, ENTRIES), table_at(m, 2));
+    int gates = 1 + below(r, 507);
+    if (arm) {
+        put(m, 2, gates + 1, at(first + 4101, 3847 + ARM_NONE_RUNS));
+    } else {
+        put(m, 2, gates, at(4100, NO_RUN + 1));
+        put(m, 2, gates + 1, at(4101, NO_RUN + 3));
+        put(m, 2, gates + 2, at(4102, NO_RUN + 1));
+        put(m, 2, gates + 3, at(4103, NO_RUN + 3));
+    }
+    private_part(m, r, 0, 129024, 4, 0);
+    private_part(m, r, 1, 16384, 96, 0);
+    private_part(m, r, 2, 65536, 1 + below(r, 3), 0);
+    if (arm) { private_part(m, r, 3, 0, 9, 32768); }
+    private_part(m, r, 4, 131072, 20 + below(r, (most - 131072) / ENTRIES - 19), 0);
+    return m;
+}
+
+string said(int table, int entry, int value) { return " " + int_to_str(table) + " " + int_to_str(entry) + " " + int_to_str(value); }
+
+void answer(Made m) {
+    if (home_safe(m.home)) { println("answer 1"); } else { println("answer 0"); }
+}
+
+// Some entry of this table that leads somewhere, or 0.
+int used(Made m, Random r, int table) {
+    int skip = below(r, ENTRIES);
+    for (int i = 0; i < ENTRIES; i += 1) {
+        int e = (skip + i) % ENTRIES;
+        if (get(m, table, e) != 0) { return e; }
+    }
+    return 0;
+}
+
+int one_bit(int n) {
+    int out = 1;
+    for (int i = 0; i < n; i += 1) { out = out * 2; }
+    return out;
+}
+
+// Another value for an entry: a bit turned, a page changed, or something that stands elsewhere.
+int spoiled(Made m, Random r, int table, int entry) {
+    int was = get(m, table, entry);
+    int how = below(r, 7);
+    if (how == 0) { return was ^ one_bit(below(r, 12)); }
+    if (how == 1) { return was ^ one_bit(12 + below(r, 20)); }
+    if (how == 2) { return was ^ one_bit(47 + below(r, 16)); }
+    if (how == 3) { return was ^ NO_RUN; }
+    if (how == 4) { return was + at(1 + below(r, 40), 0); }
+    int other = below(r, HOME_TABLES);
+    if (how == 5) { return get(m, other, used(m, r, other)); }
+    return table_at(m, below(r, 24));
+}
+
+void hole(Made m, int table, int entry, int value) {
+    int was = get(m, table, entry);
+    put(m, table, entry, value);
+    println("hole" + said(table, entry, value));
+    answer(m);
+    put(m, table, entry, was);
+}
+
+// What must never pass, whatever else changes.
+void holes(Made m, Random r) {
+    int run = used(m, r, 5);
+    int data = used(m, r, 15);
+    if (m.arm) {
+        hole(m, 5, run, get(m, 5, run) ^ 128);                              // the code, written as well
+        hole(m, 15, data, get(m, 15, data) ^ 9007199254740992);             // the heap, run as well
+        hole(m, 15, data, get(m, 15, data) ^ 64);                           // ... used by programs
+        hole(m, 15, data, get(m, 15, data) ^ 18014398509481984);            // ... run by programs
+    } else {
+        hole(m, 5, run, get(m, 5, run) ^ 2);
+        hole(m, 15, data, get(m, 15, data) ^ NO_RUN);
+        hole(m, 15, data, get(m, 15, data) ^ 4);
+        hole(m, 5, run, get(m, 5, run) ^ 4);
+    }
+    hole(m, 2, 0, at(memory(m) + 1024, if_arm(m, 3847 + ARM_NONE_RUNS, NO_RUN + 3)));       // the code a second time, to write
+    hole(m, 2, 0, at(memory(m) + 4115, if_arm(m, 3847 + ARM_NONE_RUNS, NO_RUN + 3)));       // the first table, to write
+    hole(m, 15, 0, block(m, 4096));                                                         // ... in a large page
+    hole(m, 15, 0, block(m, 1024));                                                         // the code in a large page, to write
+    hole(m, 5, 0, code(m, 16384));                                                          // data, to run
+    hole(m, 11, 300, table_at(m, 11));                                                      // a map that leads to itself
+    hole(m, 15, 0, block(m, m.home.most));                                                  // memory behind its part
+    if (m.arm) { hole(m, 15, 0, block(m, -512)); }                                          // ... and in front of it
+    hole(m, 0, 511, code(m, 1024));                                                         // a page of 1 GiB
+    hole(m, 11, 0, 0);                                                                      // nothing of what programs' maps show
+}
+
+void main() {
+    Random r = new Random{state: 20261227};
+    for (int n = 0; n < 6; n += 1) {
+        Made m = made(r, n % 2 == 1 || n == 4, n > 3);
+        println("map " + int_to_str(if_arm(m, 1, 0)) + " " + int_to_str(m.home.memory) + " " + int_to_str(m.home.most));
+        for (int t = 0; t < HOME_TABLES; t += 1) { for (int e = 0; e < ENTRIES; e += 1) { if (get(m, t, e) != 0) { println("set" + said(t, e, get(m, t, e))); } } }
+        answer(m);
+        holes(m, r);
+        for (int i = 0; i < TRIES; i += 1) {
+            string line = "try";
+            List<int> tables = new List<int>();
+            List<int> entries = new List<int>();
+            List<int> before = new List<int>();
+            for (int k = 0; k <= below(r, 2); k += 1) {
+                int t = below(r, HOME_TABLES);
+                int e = used(m, r, t);
+                if (below(r, 3) == 0) { e = below(r, ENTRIES); }
+                int value = spoiled(m, r, t, e);
+                tables.push(t);
+                entries.push(e);
+                before.push(get(m, t, e));
+                put(m, t, e, value);
+                line = line + said(t, e, value);
+            }
+            println(line);
+            answer(m);
+            for (int k = tables.len() - 1; k >= 0; k -= 1) { put(m, tables[k], entries[k], before[k]); }
+        }
+    }
+    println("end");
+}

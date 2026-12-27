@@ -15,7 +15,7 @@ CHECK = python3 -I -S tools/aslr_dep_check.py
 # (tools/privileged_table.py) and compiled into the compiler; it pins each module's SHA-256, so a
 # module is privileged by its content, never by its path. PRIV_COMPILER is the compiler itself
 # (every privilege); the others are the encoders section 5.5 of SINK-TYPES-PATHS-V0.1 lists.
-PRIV_COMPILER   = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap compiler/authority_production.cap compiler/main.cap
+PRIV_COMPILER   = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/native_arm.cap compiler/native_schooner.cap compiler/native_schooner_arm.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap compiler/authority_production.cap compiler/main.cap
 # The test toolchain's authority module (option B, CSOURCE-V0.2 section 12): a compiler module, so
 # the production compiler can build the test compiler; it is in no production build (SRC).
 PRIV_COMPILER_TEST = compiler/authority_test.cap
@@ -126,9 +126,10 @@ PRIV_DEPENDENCIES = lib/std/core.cap \
 # (PRIV_NET_RECEIVE_TESTS, option B), so no production program can use one as a back door.
 PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap \
                   lib/net/https.cap lib/net/wire.cap lib/net/names.cap lib/net/tls_keys.cap \
-                  lib/net/certificate.cap lib/net/tls.cap lib/net/http.cap lib/std/text.cap
+                  lib/net/certificate.cap lib/net/tls.cap lib/net/http.cap lib/std/text.cap lib/net/sealed_actor.cap
 PRIV_NET_RECEIVE_TESTS = tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
-                  tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap
+                  tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap tests/net/actor_client.cap \
+                  tests/net/actor_client_ipv4.cap
 # The files that may reach Seachest's internals, pinned by content (compiler/checker.cap,
 # seachest_internals_granted): the compiler modules that call sc_sha256 (a production privilege),
 # and Seachest's own tests that need its internals, its test services or its clock and jitter
@@ -179,7 +180,7 @@ PRIV_TABLE      = build/privileged_table.cap
 # tools/privileged_table.py as PRIV_TABLE, from the same lists: one source of truth.
 CCAM_PINS       = build/ccam_pins.cap
 CCAM_PINS_TEST  = build/ccam_pins_test.cap
-SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/authority_production.cap compiler/main.cap
+SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/native_arm.cap compiler/native_schooner.cap compiler/native_schooner_arm.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/authority_production.cap compiler/main.cap
 # The test toolchain (option B, CSOURCE-V0.2 section 12): the same compiler with the test authority
 # module and the test table, which adds Seachest's tests. Nothing released is built from it.
 PRIV_TABLE_TEST = build/privileged_table_test.cap

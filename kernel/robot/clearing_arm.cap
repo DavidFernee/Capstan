@@ -1,0 +1,170 @@
+// Schooner for robots, Mine Clearance: where the tool is (docs/schooner/RFC-mine-clearance.md).
+//
+// The arm and the blade are those of the simulated robot of research/keel-robot: a shoulder over a base that
+// moves about, six joints, and a flat blade along the back of the palm that points on from the wrist. The
+// module (mine_clearance.cap) judges every movement by where these joints would put the blade, which it works
+// out here for itself. Nothing that a controller says about the tool's place is believed.
+//
+// Units: micrometres and microradians. x is across, y up from the ground, z on. Directions are in units of
+// 2^-30. Everything is whole numbers, so every machine gets the same place.
+
+export const int ARM_JOINTS = 8;            // in this order; the last two are the base's, in micrometres
+export const int SHOULDER_TURN = 0;
+export const int SHOULDER_LIFT = 1;
+export const int ELBOW = 2;
+export const int WRIST_ROLL = 3;
+export const int WRIST_BEND = 4;
+export const int WRIST_TURN = 5;
+export const int BASE_X = 6;
+export const int BASE_Z = 7;
+
+export const int ARM_UPPER = 280000;        // shoulder to elbow
+export const int ARM_FORE = 250000;         // elbow to wrist
+export const int SHOULDER_UP = 400000;      // above the ground
+export const int BLADE_ASIDE = 50000;       // from the palm's middle
+export const int BLADE_FROM = 60000;        // on from the wrist, to its back end
+export const int BLADE_LONG = 450000;       // and to its edge
+export const int BLADE_HALF_WIDE = 30000;
+
+const int UNIT = 1073741824;
+export const int HALF_TURN = 3141593;
+export const int QUARTER_TURN = 1570796;
+
+// Where the parts are. One is made and then filled in again, so that judging a command makes no objects.
+export struct ArmPlace {
+    int base_x;
+    int base_z;
+    int elbow_x;
+    int elbow_y;
+    int elbow_z;
+    int wrist_x;
+    int wrist_y;
+    int wrist_z;
+    int back_x;
+    int back_y;
+    int back_z;
+    int edge_x;             // the middle of the edge
+    int edge_y;
+    int edge_z;
+    int lowest;             // the lower corner of the edge
+    int ahead_x;            // the way the blade points, as seen from above
+    int ahead_z;
+}
+
+export ArmPlace new_place() {
+    return new ArmPlace{
+        base_x: 0, base_z: 0, elbow_x: 0, elbow_y: 0, elbow_z: 0, wrist_x: 0, wrist_y: 0, wrist_z: 0, back_x: 0, back_y: 0,
+        back_z: 0, edge_x: 0, edge_y: 0, edge_z: 0, lowest: 0, ahead_x: 0, ahead_z: 0
+    };
+}
+
+int times(int a, int b) { return a * b / UNIT; }
+
+// The sine, by its series: right to a few parts in 10^8. For angles of up to a whole turn either way.
+export int sine(int angle) {
+    int a = angle;
+    if (a > HALF_TURN) { a -= 2 * HALF_TURN; }
+    if (a < -HALF_TURN) { a += 2 * HALF_TURN; }
+    if (a > QUARTER_TURN) { a = HALF_TURN - a; }
+    if (a < -QUARTER_TURN) { a = -HALF_TURN - a; }
+    int x = a * UNIT / 1000000;
+    int square = times(x, x);
+    int sum = UNIT;
+    for (int k = 12; k >= 2; k -= 2) { sum = UNIT - times(square, sum) / (k * (k + 1)); }
+    return times(x, sum);
+}
+
+export int cosine(int angle) {
+    if (angle < 0) { return sine(QUARTER_TURN + angle); }
+    return sine(QUARTER_TURN - angle);
+}
+
+// Whether the sums below hold for these positions: every angle within half a turn, the base within 100 m.
+export bool arm_in_bounds(List<int> q) {
+    if (q.len() != ARM_JOINTS) { return false; }
+    for (int i = 0; i < BASE_X; i += 1) { if (q[i] < -HALF_TURN || q[i] > HALF_TURN) { return false; } }
+    for (int i = BASE_X; i < ARM_JOINTS; i += 1) { if (q[i] < -100000000 || q[i] > 100000000) { return false; } }
+    return true;
+}
+
+// Fill in where the arm is with its joints like this. `arm_in_bounds` must have passed them.
+export void arm_place(ArmPlace p, List<int> q) {
+    int s = sine(q[SHOULDER_TURN]);
+    int c = cosine(q[SHOULDER_TURN]);
+    p.base_x = q[BASE_X];
+    p.base_z = q[BASE_Z];
+    // the upper arm points down by the lift, the forearm by the lift and the elbow together
+    int down = sine(q[SHOULDER_LIFT]);
+    int flat = cosine(q[SHOULDER_LIFT]);
+    p.elbow_x = p.base_x + times(times(s, flat), ARM_UPPER);
+    p.elbow_y = SHOULDER_UP - times(down, ARM_UPPER);
+    p.elbow_z = p.base_z + times(times(c, flat), ARM_UPPER);
+    down = sine(q[SHOULDER_LIFT] + q[ELBOW]);
+    flat = cosine(q[SHOULDER_LIFT] + q[ELBOW]);
+    int on_x = times(s, flat);
+    int on_y = -down;
+    int on_z = times(c, flat);
+    p.wrist_x = p.elbow_x + times(on_x, ARM_FORE);
+    p.wrist_y = p.elbow_y + times(on_y, ARM_FORE);
+    p.wrist_z = p.elbow_z + times(on_z, ARM_FORE);
+    // the palm: `right` and `up` turn with the wrist's roll, then `up` and `on` with its bend, then `on` with its turn
+    int up_x = times(s, down);
+    int up_y = flat;
+    int up_z = times(c, down);
+    s = sine(q[WRIST_ROLL]);
+    c = cosine(q[WRIST_ROLL]);
+    int right_x = cosine(q[SHOULDER_TURN]);
+    int right_z = -sine(q[SHOULDER_TURN]);
+    int x = up_x;
+    int y = up_y;
+    int z = up_z;
+    up_x = times(x, c) - times(right_x, s);
+    up_y = times(y, c);
+    up_z = times(z, c) - times(right_z, s);
+    right_x = times(right_x, c) + times(x, s);
+    int right_y = times(y, s);
+    right_z = times(right_z, c) + times(z, s);
+    s = sine(q[WRIST_BEND]);
+    c = cosine(q[WRIST_BEND]);
+    x = up_x;
+    y = up_y;
+    z = up_z;
+    up_x = times(x, c) + times(on_x, s);
+    up_y = times(y, c) + times(on_y, s);
+    up_z = times(z, c) + times(on_z, s);
+    on_x = times(on_x, c) - times(x, s);
+    on_y = times(on_y, c) - times(y, s);
+    on_z = times(on_z, c) - times(z, s);
+    s = sine(q[WRIST_TURN]);
+    c = cosine(q[WRIST_TURN]);
+    on_x = times(on_x, c) + times(right_x, s);
+    on_y = times(on_y, c) + times(right_y, s);
+    on_z = times(on_z, c) + times(right_z, s);
+    x = p.wrist_x + times(up_x, BLADE_ASIDE);
+    y = p.wrist_y + times(up_y, BLADE_ASIDE);
+    z = p.wrist_z + times(up_z, BLADE_ASIDE);
+    p.back_x = x + times(on_x, BLADE_FROM);
+    p.back_y = y + times(on_y, BLADE_FROM);
+    p.back_z = z + times(on_z, BLADE_FROM);
+    p.edge_x = x + times(on_x, BLADE_LONG);
+    p.edge_y = y + times(on_y, BLADE_LONG);
+    p.edge_z = z + times(on_z, BLADE_LONG);
+    p.lowest = times(up_y, BLADE_HALF_WIDE);
+    if (p.lowest > 0) { p.lowest = -p.lowest; }
+    p.lowest += p.edge_y;
+    p.ahead_x = on_x;
+    p.ahead_z = on_z;
+}
+
+// The whole number part of a square root.
+export int root_of(int n) {
+    if (n <= 0) { return 0; }
+    int r = n;
+    int next = r / 2 + 1;
+    if (n > 4000000000) { next = 3037000500; }
+    while (next < r) {
+        r = next;
+        next = (r + n / r) / 2;
+    }
+    return r;
+}
