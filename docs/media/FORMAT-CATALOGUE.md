@@ -28,7 +28,8 @@
 | Open/legacy video | VP8, VP9, Theora, MPEG-1/2, Cinepak, Indeo, RealVideo | Compatibility and archival | Target |
 | Production | ProRes, DNxHD, DNxHR, JPEG 2000 | Editing and mastering | Target |
 | BMP | Strict BI_RGB 24-bit BGR / 32-bit BGRx BITMAPINFOHEADER profile | Still-image ingest | Capstan prototype in `lib/halyard/deadeye.cap`; 16 MiB/2,097,152-pixel bound; 6 tests; not fuzzed or release-assured |
-| Other still images | PNG, JPEG, GIF, TIFF, WebP, AVIF, JPEG XL | Image ingest | Target |
+| PNG | Every colour type and depth of ISO/IEC 15948, interlaced or not; 16-bit samples rounded to 8; colour profiles not applied | Still-image ingest | Capstan prototype in `lib/halyard/png_read.cap`; checked against made pictures and damaged copies ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
+| Other still images | JPEG, GIF, TIFF, WebP, AVIF, JPEG XL | Image ingest | Target |
 | High-dynamic-range | OpenEXR, Radiance HDR, DPX | VFX, cinema and scientific imagery | Target |
 | Animation | GIF, APNG, animated WebP/AVIF | Animated images | Target |
 | Streaming | HLS, MPEG-DASH, fragmented MP4, low-latency profiles | Live and on-demand | Target |

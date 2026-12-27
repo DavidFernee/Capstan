@@ -1,0 +1,108 @@
+// Deadeye: what every still-picture decoder gives back, and what it may use.
+//
+// A decoder reads Bytes and gives Bytes. Every number it computes from a file is a ByteInt, which
+// the language never turns into an int, a list position to write to, or text (docs/SPEC.md,
+// ByteInt). So a file can choose colours, and nothing else.
+
+// What one decode may use. The caller sets it; the decoder stops with "too_much_work" or
+// "too_large" when it runs out, and never asks for more.
+export struct HalyardAllowance {
+    int max_side;       // the longest side, in pixels
+    int max_pixels;     // width times height, before the memory for them is taken
+    ByteInt work;       // about one unit for each byte or sample handled; it only goes down
+}
+
+// For photographs: up to 48 million pixels, and work that takes seconds at most.
+export HalyardAllowance halyard_photo_allowance() {
+    return new HalyardAllowance{max_side: 16384, max_pixels: 50331648, work: 2147483648};
+}
+
+// Takes units from the allowance: false, and nothing taken, if they are not there.
+export Tainted bool halyard_spend(HalyardAllowance a, ByteInt units) {
+    if (units < 0 || units > a.work) { return false; }
+    a.work -= units;
+    return true;
+}
+
+// Rows from the top, each pixel red, green, blue, alpha, one byte each. Alpha is not multiplied in.
+export struct DeadeyePicture {
+    ByteInt width;
+    ByteInt height;
+    Bytes rgba;
+}
+
+// Either a picture or the reason there is none, never both and never part of a picture.
+export struct DeadeyePictureResult {
+    DeadeyePicture? picture;
+    string error;
+}
+
+export DeadeyePictureResult deadeye_picture(ByteInt width, ByteInt height, Bytes rgba) {
+    DeadeyePicture p = new DeadeyePicture{width: width, height: height, rgba: rgba};
+    return new DeadeyePictureResult{picture: p, error: ""};
+}
+
+export DeadeyePictureResult deadeye_no_picture(string why) {
+    return new DeadeyePictureResult{picture: none, error: why};
+}
+
+export Tainted bool deadeye_size_allowed(HalyardAllowance a, ByteInt width, ByteInt height) {
+    return width > 0 && height > 0 && width <= a.max_side && height <= a.max_side &&
+        width <= a.max_pixels / height;
+}
+
+// n zero bytes. The caller has already checked n against its allowance.
+export ByteBuffer halyard_zeros(ByteInt n) {
+    ByteBuffer block = byte_buffer(4096);
+    for (int i = 0; i < 4096; i += 1) { block.push(0); }
+    Bytes zeros = block.freeze();
+    ByteBuffer out = byte_buffer(0);
+    ByteInt left = n;
+    while (left >= 4096) { out.append(zeros); left -= 4096; }
+    if (left > 0) { out.append(zeros.slice(0, left)); }
+    return out;
+}
+
+export ByteInt halyard_be16(Bytes b, ByteInt at) { return (b.at(at) << 8) | b.at(at + 1); }
+export ByteInt halyard_be32(Bytes b, ByteInt at) {
+    return (b.at(at) << 24) | (b.at(at + 1) << 16) | (b.at(at + 2) << 8) | b.at(at + 3);
+}
+export ByteInt halyard_le16(Bytes b, ByteInt at) { return b.at(at) | (b.at(at + 1) << 8); }
+
+test "Halyard spends an allowance once, and refuses what is not there" {
+    HalyardAllowance a = new HalyardAllowance{max_side: 10, max_pixels: 50, work: 5};
+    assert(halyard_spend(a, 3));
+    assert(!halyard_spend(a, 3));
+    assert(!halyard_spend(a, -1));
+    assert(halyard_spend(a, 2));
+    assert(a.work == 0);
+}
+
+test "Deadeye checks a picture's size without multiplying it" {
+    HalyardAllowance a = new HalyardAllowance{max_side: 10, max_pixels: 50, work: 5};
+    assert(deadeye_size_allowed(a, 10, 5));
+    assert(!deadeye_size_allowed(a, 10, 6));
+    assert(!deadeye_size_allowed(a, 11, 1));
+    assert(!deadeye_size_allowed(a, 0, 1));
+    assert(!deadeye_size_allowed(a, 4611686018427387904, 4));
+}
+
+test "Halyard makes exactly the zeros asked for" {
+    assert(halyard_zeros(0).len() == 0);
+    assert(halyard_zeros(4097).len() == 4097);
+}
+
+// The bytes that a line of hexadecimal digits spells, for the tests of the decoders.
+export Bytes halyard_test_bytes(string hex) {
+    List<int> v = new List<int>();
+    for (int i = 0; i + 1 < hex.len(); i += 2) {
+        int n = 0;
+        for (int j = i; j < i + 2; j += 1) {
+            int c = hex.at(j);
+            if (c >= 'a') { n = n * 16 + c - 'a' + 10; } else { n = n * 16 + c - '0'; }
+        }
+        v.push(n);
+    }
+    if (let b = bytes_of_list(v)) { return b; }
+    return bytes("");
+}

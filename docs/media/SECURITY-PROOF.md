@@ -1,0 +1,79 @@
+# What Halyard's security proof claims
+
+**Status:** the claims are written; the table at the end says which are proved, and for what. Nothing
+is claimed for a decoder that is not in the table.
+
+David, 27 December 2026: "Halyard's the layer that removes the possibility of all of the media
+vulnerabilities, we'll prove that too".
+
+A media vulnerability is a file that makes the program opening it do something other than show or
+play it: run code, change or reveal memory, reach a file or the network, stop the program, or use up
+the machine. The proof is that no file can do any of these through a Halyard decoder, whatever bytes
+it holds. The claims below are about every file, not about the ones that were tried.
+
+## The claims
+
+For a decoder D, every byte sequence b, and every allowance A (the longest side, the most pixels and
+the work the caller permits):
+
+| Claim | What is proved | What it rules out |
+|---|---|---|
+| **HP-1, it always answers** | D(b, A) gives a result. None of the checks that Capstan makes as it runs can fail: no position outside its bytes or list, no overflow, no division by zero, no bad shift, no value outside a byte | a file that stops the program (CWE-617, 248); reading or writing out of bounds (CWE-125, 787) even if a run-time check were missing; integer overflow (CWE-190) |
+| **HP-2, no more than was agreed** | every buffer D fills stays within a bound worked out from A and the length of b before it is filled; what is unpacked is never longer than the size asked for | a small file that unpacks into a huge one (CWE-409, 789) |
+| **HP-3, it ends** | the number of steps D takes is at most a fixed multiple of A's work plus the length of b | a file that never finishes (CWE-835, 400) |
+| **HP-4, it reaches nothing** | D and all it calls use only their arguments: no file, directory, network, program, clock, device, random number or printing | a file that opens another file, a link or a program; one that sends anything out |
+| **HP-5, all or nothing** | D gives either a whole picture, with exactly 4 x width x height bytes, or a reason and no picture | code that trusts a half-made picture |
+| **HP-6, what is kept is clean** | the file Schooner writes after opening one from outside (SF3) is a valid file of the one strict form, and opens to the same picture or sound | passing a hostile file on to another program |
+
+HP-1 matters although Capstan already checks each access as it runs. The run-time checks turn a mistake
+into a stop. HP-1 says there is no mistake to stop at.
+
+## What the claims leave out
+
+- **Decoding wrongly without harm.** A decoder could give the wrong colours and meet HP-1 to HP-5. That
+  is tested against other decoders and published test files, not proved. HP-6 is the exception: it says
+  the rebuilt file opens to the same picture as the one that was decoded.
+- **Running out of memory.** HP-2 bounds what a decoder asks for. If the caller allows more than the
+  machine has, the program stops at its memory limit. Choosing the allowance is the caller's job, and in
+  Schooner the program's memory budget holds in any case.
+- **How long it takes in seconds.** HP-3 counts steps. A slow machine takes longer.
+- **What a picture says.** A true picture of a false notice, or a sound that speaks a command, is a valid
+  file. Schooner's session rules deal with those (D3, D4).
+- **What can be learned from timing.** How long a decode takes may reveal something of the picture.
+- **Everything underneath.** The proof is about the source, as Schooner's PC-1 to PC-6 are. It relies on:
+  - the tool that reads the source into logic;
+  - Capstan's compiler and runtime;
+  - the C compiler, where one is used;
+  - the processor doing what its manual says.
+
+  The compiler has its own proofs in progress (`docs/architecture/HOL-KERNEL.md`).
+- **Other people's decoders.** A program that decodes a file with its own code gets nothing from this. On
+  Schooner it receives the rebuilt file (HP-6), which is why HP-6 is on the list.
+- **Formats Halyard does not open.** They are refused, so they are safe and also of no use.
+
+So what may be said, once every row below is proved for a format: *no file of that format can harm a
+program that opens it with Halyard, if Capstan's compiler and the processor are right.* Until then, say
+which claims hold and for which decoder.
+
+## How it is proved
+
+1. `tools/hol_halyard_check.py` reads a decoder's source, with the few facts that hold each time round a
+   loop written beside it. For every operation that could fail it writes down one statement: from what is
+   known at that point, the operation cannot fail. It refuses any form of code it does not know.
+2. `lib/hol/halyard.cap` proves every statement with the project's own proof kernel, which can only build
+   true theorems. A statement that cannot be proved fails the test.
+3. The loop facts are themselves proved, on the way in and each time round. A wrong one cannot pass.
+
+A decoder's functions are read one at a time. Each states what it needs and what it gives back; every
+caller is shown to give it what it needs.
+
+## Where it stands
+
+| Part | HP-1 | HP-2 | HP-3 | HP-4 | HP-5 | HP-6 |
+|---|---|---|---|---|---|---|
+| Unpacking (`inflate.cap`) | not yet | not yet | not yet | not yet | not yet | - |
+| PNG (`png_read.cap`) | not yet | not yet | not yet | not yet | not yet | not yet |
+| WAV, BMP, MP4 structure (November's code) | not yet | not yet | not yet | not yet | not yet | not yet |
+
+Tested so far: PNG against 208 made pictures of every colour type, depth and interlacing, each exact,
+and 8.3 million damaged copies of them, none of which stopped the decoder.
