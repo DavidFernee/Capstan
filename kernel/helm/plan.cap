@@ -49,7 +49,8 @@ export const int PLAN_MOST_CORES = 4;
 export const int PLAN_MOST_BLOCKS = 65536;     // of 512 bytes, in one save: 32 MiB
 export const int PLAN_REGISTERS = 20;          // the slot in which the motor driver finds the registers
 export const int PLAN_MOST_SITES = 64;
-export const int PLAN_LONGEST_SITE = 120;      // characters
+export const int PLAN_LONGEST_SITE = 120;       // characters
+const int CARD_ADDRESSES = 281474976710656;     // 2 to the 48th
 const int PAGES = 64;
 const int ROOT_TABLE = 2;                   // pages, so 64 slots
 const int ROOT = 2;                         // the root thread's page, after its table
@@ -76,6 +77,18 @@ export struct PlanArea { int program; int owner; int blocks; }
 // docs/schooner/RFC-schooner-networking.md). There is no word for any site, for all below a name, or for an address.
 export struct PlanSite { int program; string name; }
 
+// Where the machine is on its network, as numbers in the order in which they are written: the two halves of an IPv6 address, and
+// the six bytes of a card's. Every frame goes to the router's card. The directory is the one that says where a site is, and is asked
+// over HTTPS under its name. It is set up beforehand: nothing that comes over the wire changes it.
+export struct PlanNetwork {
+    int own_high;               // this machine
+    int own_low;
+    int router;                 // the router's card
+    string directory;
+    int directory_high;
+    int directory_low;
+}
+
 export struct Plan {
     Edition edition;
     bool balances;              // whether it would fall without power
@@ -84,6 +97,7 @@ export struct Plan {
     List<PlanArea> areas;       // one for each program that is linked to the storage
     int chip;                   // pages of the flash chip that the storage holds, or 0
     List<PlanSite> sites;       // one or more for each program that is linked to the network
+    PlanNetwork? network;       // where the machine is, if a program is linked to the network
     int safety_time;            // the slots of the frame, in microseconds; see `domain_of`
     int control_time;
     int planning_time;
@@ -293,6 +307,20 @@ bool has_site(Plan p, int program) {
     return false;
 }
 
+// Whether the first half of an address is that of one machine: on the internet (2000::/3) or on a network of one's own (fd00::/8).
+// All else is for many at once, for this machine itself, for a neighbour, or an old address in disguise.
+bool is_one_machine(int high) { return (high >>> 61) == 1 || (high >>> 56) == 253; }
+
+// The reason where the machine is on its network is refused, or "".
+string place_fault(PlanNetwork n) {
+    if (!is_one_machine(n.own_high)) { return "the machine has no such address"; }
+    if (!is_one_machine(n.directory_high)) { return "the directory has no such address"; }
+    if (n.own_high == n.directory_high && n.own_low == n.directory_low) { return "the machine is given as its own directory"; }
+    if (n.router < 1 || n.router >= CARD_ADDRESSES || (n.router >>> 40) % 2 == 1) { return "the router's card has no such address"; }
+    if (!is_site(n.directory)) { return "the directory has no such name"; }
+    return "";
+}
+
 // The reason a plan's network is refused, or "". The links were checked before.
 string network_fault(Plan p) {
     if (count_of(p, Role.NetworkCard) > 0 && !linked(p, Role.Network, Door.Wire)) { return "a network card needs the network program, linked to it"; }
@@ -309,6 +337,11 @@ string network_fault(Plan p) {
     for (int j = 0; j < p.links.len(); j += 1) {
         if (p.links[j].door == Door.Internet && !has_site(p, p.links[j].program)) { return "a program that uses the network has no site"; }
     }
+    if (let n = p.network) {
+        if (p.sites.len() == 0) { return "a place on the network is given to a plan that reaches no site"; }
+        return place_fault(n);
+    }
+    if (p.sites.len() > 0) { return "sites are given without the machine's place on the network"; }
     return "";
 }
 

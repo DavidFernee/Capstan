@@ -177,7 +177,7 @@ def main():
         with ThreadPoolExecutor(2) as pool:
             kernel, pc_kernel = pool.map(lambda b: build(root, capstanc, b, tmp), (arm, pc))
         said, far, before, bus = start(arm, kernel, tmp)
-        for line in ("stack says sites: 5", "stack says address: %d" % int.from_bytes(CARD, "little"), "stack says refused: 16",
+        for line in ("stack says sites: 5", "stack says place: as the plan says", "stack says address: %d" % int.from_bytes(CARD, "little"), "stack says refused: 16",
                      "stack says frames: %d right, 0 wrong, 0 of another kind, 0 not sent" % (ROUNDS * len(SIZES)),
                      "user says may reach: 11100", "reader says may reach: 10010", "stranger says reached: 0", "network image: done"):
             if line not in said.split("\n"):

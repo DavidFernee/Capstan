@@ -63,11 +63,34 @@ bool makes_keys(Plan p, int program) { return p.programs[program].role == Role.S
 
 // A site as the network program is told of it: the badge of the program that may reach it, how long its name is, and the name.
 List<int> site_words(PlanSite s) {
-    List<int> words = new List<int>(2 + (s.name.len() + 7) / 8, 0);
-    words[0] = s.program + 1;                   // the badge that plan_start gives it
-    words[1] = s.name.len();
-    for (int i = 0; i < s.name.len(); i += 1) { words[2 + i / 8] = words[2 + i / 8] | (s.name.at(i) << (8 * (i % 8))); }
+    List<int> words = new List<int>(1, s.program + 1);          // the badge that plan_start gives it
+    add_name(words, s.name);
     return words;
+}
+
+// Where the machine is, as the network program is told: its address, the router's card, the directory's address, how long that one's
+// name is, and the name.
+List<int> place_words(Plan p) {
+    List<int> words = new List<int>();
+    if (let n = p.network) {
+        words.push(n.own_high);
+        words.push(n.own_low);
+        words.push(n.router);
+        words.push(n.directory_high);
+        words.push(n.directory_low);
+        add_name(words, n.directory);
+    }
+    return words;
+}
+
+// How long a name is, and the name, eight characters in a word.
+void add_name(List<int> words, string name) {
+    words.push(name.len());
+    int first = words.len();
+    for (int i = 0; i < name.len(); i += 1) {
+        if (i % 8 == 0) { words.push(0); }
+        words[first + i / 8] = words[first + i / 8] | (name.at(i) << (8 * (i % 8)));
+    }
 }
 
 // Start a plan's programs, each with the memory that the plan says and no other, and look again at what each got.
@@ -120,6 +143,7 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
                 bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && program_end(l) - l.screen_first == p.programs[i].screen &&
                     l.room.chip == chip_for(p, i) && l.room.card == (p.programs[i].role == Role.NetworkCard) && l.room.keys == makes_keys(p, i);
                 if (p.programs[i].role == Role.Storage) { programs[n].told = storage_words(p, key); }
+                if (p.programs[i].role == Role.Network) { programs[n].place = place_words(p); }
                 if (p.programs[i].role == Role.Network) { for (int k = 0; k < p.sites.len(); k += 1) { programs[n].sites.push(site_words(p.sites[k])); } }
                 if (!as_planned) { return Begun.Not("a program has other memory than its plan says"); }
             }

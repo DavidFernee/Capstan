@@ -26,7 +26,7 @@ const int ROBOT_ROLES = 12;        // all but the app
 
 Plan empty_plan(Edition e) {
     return new Plan{
-        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), chip: 0,
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none, chip: 0,
         safety_time: 200, control_time: 300, planning_time: 350, network_time: 150, front_time: 0
     };
 }
@@ -79,6 +79,7 @@ test "a sound robot starts, and so do a television and a device" {
     tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
     link(tv, 0, Door.Internet);
     tv.sites.push(new PlanSite{program: 0, name: "weather.example"});
+    tv.network = a_place();
     assert(started(tv) == "");
     tv.edition = Edition.Devices;
     assert(started(tv) == "");
@@ -295,7 +296,77 @@ Plan online() {
         p.sites.push(new PlanSite{program: i, name: "weather.example"});
     }
     link(p, 2, Door.Wire);
+    p.network = a_place();
     return p;
+}
+
+PlanNetwork a_place() { return new PlanNetwork{own_high: 0x2a00100000000000, own_low: 16, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 83}; }
+
+// The reason why a machine at this place is refused, or "".
+string placed(PlanNetwork n) {
+    Plan p = online();
+    p.network = n;
+    return started(p);
+}
+
+test "a plan with sites says where the machine is on its network, by the addresses of single machines" {
+    Plan p = online();
+    p.network = none;
+    assert(started(p) == "sites are given without the machine's place on the network");
+    p = robot();
+    p.network = a_place();
+    assert(started(p) == "a place on the network is given to a plan that reaches no site");
+    // fd00::, and the last of 2000::/3
+    List<int> good = new List<int>();
+    good.push(0x2000000000000000);
+    good.push(0x3fffffffffffffff);
+    good.push(-0x300000000000000);
+    good.push(-0x200000000000001);
+    // ::, just outside the good ones, fe80::, ff02::
+    List<int> bad = new List<int>();
+    bad.push(0);
+    bad.push(0x1fffffffffffffff);
+    bad.push(0x4000000000000000);
+    bad.push(-0x300000000000001);
+    bad.push(-0x200000000000000);
+    bad.push(-0x180000000000000);
+    bad.push(-0xfe000000000000);
+    for (int i = 0; i < good.len(); i += 1) {
+        PlanNetwork n = a_place();
+        n.own_high = good[i];
+        assert(placed(n) == "");
+        n = a_place();
+        n.directory_high = good[i];
+        assert(placed(n) == "");
+    }
+    for (int i = 0; i < bad.len(); i += 1) {
+        PlanNetwork n = a_place();
+        n.own_high = bad[i];
+        assert(placed(n) == "the machine has no such address");
+        n = a_place();
+        n.directory_high = bad[i];
+        assert(placed(n) == "the directory has no such address");
+    }
+    PlanNetwork n = a_place();
+    n.directory_high = n.own_high;
+    assert(placed(n) == "");
+    n.directory_low = n.own_low;
+    assert(placed(n) == "the machine is given as its own directory");
+    // No card, one bit too many, less than nothing, and every card at once
+    List<int> cards = new List<int>();
+    cards.push(0);
+    cards.push(0x1000000000000);
+    cards.push(-1);
+    cards.push(0xffffffffffff);
+    cards.push(0x010000000000);
+    for (int i = 0; i < cards.len(); i += 1) {
+        n = a_place();
+        n.router = cards[i];
+        assert(placed(n) == "the router's card has no such address");
+    }
+    n = a_place();
+    n.directory = "9.9.9.9";
+    assert(placed(n) == "the directory has no such name");
 }
 
 test "a program reaches the network only for sites that the plan names, and only the network program has the card" {

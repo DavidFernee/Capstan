@@ -79,6 +79,8 @@
 - Schooner: a plan names each site that a program may reach, by its whole name, and one program alone has the network card
   (`docs/schooner/RFC-schooner-network-plan.md`). Real frames go out and come back on QEMU's ARM board (`tests/helm/network.py`), with a card that
   cannot reach memory by itself; every other device on the bus is off. There are no network protocols yet.
+- Schooner: a plan with sites also says where the machine is on its network: its address, its router's card and the directory that is asked
+  for names. Only the network program is told, and nothing on the network changes it.
 - HOL: `lib/hol/plan_start.cap` proves that only Schooner's network program can ask the network card's program, which itself can only
   answer. The proof is about the plan's source.
 - `capstanc native` refuses actors with `--program` and `--arm64`, as it already did with `--kernel`.

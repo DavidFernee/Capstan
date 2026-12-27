@@ -238,7 +238,7 @@ void link(Plan p, int program, Door d) { p.links.push(new PlanLink{program: prog
 
 Plan empty_plan(Edition e, List<Role> roles) {
     Plan p = new Plan{
-        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), chip: 0,
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none, chip: 0,
         safety_time: 200, control_time: 300, planning_time: 350, network_time: 150, front_time: 0
     };
     for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0}); }
@@ -257,6 +257,7 @@ int main() {
         if (may_use(all[i], Door.Internet)) { robot.sites.push(new PlanSite{program: i, name: "weather.example"}); }
     }
     robot.chip = 64;
+    robot.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 16, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 83};
     one_system(r, robot);
     robot.balances = true;
     one_system(r, robot);
@@ -267,6 +268,7 @@ int main() {
     Plan tv = empty_plan(Edition.Television, few);
     link(tv, 0, Door.Internet);
     tv.sites.push(new PlanSite{program: 0, name: "weather.example"});
+    tv.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 16, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 83};
     link(tv, 2, Door.Display);
     one_system(r, tv);
     for (int i = 0; i < 2; i += 1) {
