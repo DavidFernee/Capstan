@@ -30,11 +30,14 @@ struct Fits_ { int which;bool cloth;List<int> off;List<int> limbs;List<int> from
     // Laid evenly where it was drawn out or crushed. How many corners were.
     int eased_(Carved f,int rounds){List<int> p=f.pos;int n=self.off.len();List<int> bad=new List<int>(n,0);int many=0;
         for(int v=0;v<n;v+=1){if(self.limbs[v]==0){continue;}for(int e=self.from[v];e<self.from[v+1];e+=1){int u=self.next[e];int now_=edge_long_(p,v,u);int was=self.long_[e];if(now_*1000>was*PULLED_THIN+48000||now_*1000<was*CRUSHED-16000){bad[v]=1000;many+=1;break;}}}
-        if(many==0||rounds==0){return many;}
+        if(many==0){return 0;}
         for(int k=0;k<8;k+=1){List<int> on=new List<int>(n,0);for(int v=0;v<n;v+=1){int most=bad[v];for(int e=self.from[v];e<self.from[v+1];e+=1){most=m_max(most,bad[self.next[e]]-110);}on[v]=most;}bad=on;}
         for(int k=0;k<rounds;k+=1){for(int v=0;v<n;v+=1){int w=bad[v];int m=self.from[v+1]-self.from[v];if(w<=0||m<2||self.limbs[v]==0||(!self.cloth&&m==2)){continue;}int x=0;int y=0;int z=0;for(int e=self.from[v];e<self.from[v+1];e+=1){int u=self.next[e]*3;x+=p[u];y+=p[u+1];z+=p[u+2];}
             int o=v*3;p[o]=p[o]+(x/m-p[o])*w*7/10000;p[o+1]=p[o+1]+(y/m-p[o+1])*w*7/10000;p[o+2]=p[o+2]+(z/m-p[o+2])*w*7/10000;}}
         return many;}
+    // How many corners have an edge drawn out, or one crushed.
+    int longer_(Carved f,bool out){int many=0;for(int v=0;v<self.off.len();v+=1){if(self.limbs[v]==0){continue;}for(int e=self.from[v];e<self.from[v+1];e+=1){int now_=edge_long_(f.pos,v,self.next[e])*1000;int was=self.long_[e];if((out&&now_>was*PULLED_THIN+48000)||(!out&&now_<was*CRUSHED-16000)){many+=1;break;}}}return many;}
+    int longest_(Carved f){int most=0;for(int v=0;v<self.off.len();v+=1){if(self.limbs[v]!=0){for(int e=self.from[v];e<self.from[v+1];e+=1){most=m_max(most,edge_long_(f.pos,v,self.next[e]));}}}return most;}
     // Back on the body, each with its neighbours. How many were further off than they may be.
     int brought_(Carved f,Clay c,bool look_only){int n=self.off.len();List<int> go=new List<int>(n*3,0);int moved=0;List<int> p=f.pos;int in_=GIVES_OFF;int out=GIVES_LESS;if(self.cloth){in_=GIVES_LESS;out=GIVES_OFF;}List<int> all_=new List<int>();int set_=-1;int till=0;int mx=0;int my=0;int mz=0;
         for(int v=0;v<n;v+=1){if(self.limbs[v]==0){continue;}int o=v*3;int x=p[o];int y=p[o+1];int z=p[o+2];
@@ -49,14 +52,14 @@ struct Fits_ { int which;bool cloth;List<int> off;List<int> limbs;List<int> from
         for(int k=0;k<3;k+=1){List<int> on=new List<int>(n*3,0);for(int v=0;v<n;v+=1){int m=self.from[v+1]-self.from[v];if(m==0){continue;}for(int c3=0;c3<3;c3+=1){int t=0;for(int e=self.from[v];e<self.from[v+1];e+=1){t+=go[self.next[e]*3+c3];}on[v*3+c3]=(go[v*3+c3]+t/m)/2;}}go=on;}
         for(int i=0;i<n*3;i+=1){p[i]=p[i]+go[i];}return moved;}
 }
-export struct Astray_ { int off;int torn; }                                 // corners further off the body than they may be, and drawn out or crushed
+export struct Astray_ { int off;int drawn;int crushed;int longest; }        // the longest edge, mm; and corners further off the body than they may be; with an edge drawn out into a thread; and with one crushed, as cloth and skin are in any crease
 export opaque struct OnBody_ { MovingPerson w;List<Fits_> l;
     // Brings what strays back to the body, in the pose `w` was last carried to.
     void keeps(List<Carved> l){Clay skin=body_clay(self.w.b,self.w.rig);Clay worn=clothed_clay(self.w.b,self.w.rig,false);
         for(int i=0;i<self.l.len();i+=1){Fits_ q=self.l[i];Carved f=l[q.which];Clay c=skin;if(q.cloth){c=worn;}int a=q.eased_(f,30);q.hemmed_(f);int b=q.brought_(f,c,false);a+=q.eased_(f,12);b+=q.brought_(f,c,false);if(a+b>0){b=q.brought_(f,c,false);turned_again_(f,new List<int>(q.off.len(),1));}}}
     // How many are astray in it as it stands, moving none: of the skin, or of the suit.
-    Astray_ astray(List<Carved> l,bool suit){Clay c=body_clay(self.w.b,self.w.rig);if(suit){c=clothed_clay(self.w.b,self.w.rig,false);}Astray_ o=new Astray_{off:0,torn:0};
-        for(int i=0;i<self.l.len();i+=1){Fits_ q=self.l[i];if(q.cloth==suit){o.off+=q.brought_(l[q.which],c,true);o.torn+=q.eased_(l[q.which],0);}}return o;}
+    Astray_ astray(List<Carved> l,bool suit){Clay c=body_clay(self.w.b,self.w.rig);if(suit){c=clothed_clay(self.w.b,self.w.rig,false);}Astray_ o=new Astray_{off:0,drawn:0,crushed:0,longest:0};
+        for(int i=0;i<self.l.len();i+=1){Fits_ q=self.l[i];if(q.cloth==suit){o.off+=q.brought_(l[q.which],c,true);o.drawn+=q.longer_(l[q.which],true);o.crushed+=q.longer_(l[q.which],false);o.longest=m_max(o.longest,q.longest_(l[q.which])/PER_MM);}}return o;}
     void learns_(Carved f,Clay c,int at_,bool cloth){int n=f.pos.len()/3;List<int> off=new List<int>(n,0);List<int> limbs=new List<int>(n,0);List<int> p=f.pos;
         for(int v=0;v<n;v+=1){P3 q=p3(p[v*3],p[v*3+1],p[v*3+2]);c.choose(q.x,q.y,q.z,900);if(c.pick.len()==0){continue;}int d=c.look(q.x,q.y,q.z)/FINE_;int own=limb_of_(c.near);if(own<0||m_abs(d)>400){continue;}
             int mask=1<<own;if(own!=IN_TRUNK){if(runs_into_(c,own,q,85)){mask=mask|(1<<IN_TRUNK);}}else{for(int g=ARM_L;g<=LEG_R;g+=1){if(runs_into_(c,g,q,70)){mask=mask|(1<<g);}}}
