@@ -45,6 +45,7 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **Her shoulders and the crooks of her arms** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
   others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.
+  Over a raised arm what was put back is crowded together and would fold through itself, so there the skin is let go a little more, but not where another piece of it begins.
 
 ## Running it
 

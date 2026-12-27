@@ -19,3 +19,4 @@
   Bent right over, she has the front of the skirt between her chest and her thighs and no longer through her, and her knees close no further than a dancer's do. No pinhole is left in the skin of
   her head (`lib/whole`), lamps shine in her eyes, her brows and the bridge of her nose are finer, and her headdress narrows to points over her ears.
   Where her arms cross over her head they make an open round, a hand's length over her hair (`lib/high_arms`, `enliven arms`).
+  Her shoulders stay smooth with both arms up, and her sorrow no longer draws her nose together.
