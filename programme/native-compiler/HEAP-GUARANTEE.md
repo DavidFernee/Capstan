@@ -1,15 +1,15 @@
 # What a heap limit guarantees (matrix B6, decision G1-C10, contract I04 §4.5)
 
-- **Status:** proposal for review, 28 December 2026. Nothing here is accepted or frozen, and the
-  contract is not changed by it.
+- **Status:** for review, 28 December 2026. David chose option 1 of section 6 that day (G1-C15), and
+  I04 §4.5 now states it. The argument itself has not been reviewed, and nothing here is frozen.
 - **Author:** Claude (CCAM thread).
 - **Evidence:** the argument below, by hand, from the code of `main` at `69d685c1`, and
   `tests/gc/heap_guarantee.py`. No machine-checked proof.
 
 ## 1. The answer
 
-I04 declares a heap guarantee `G`: an allocation after which the reachable size is at most `G`
-must succeed. G2 asks for the `G` that a configured limit `H` (`CAPSTAN_MAX_HEAP`) guarantees.
+I04 first declared a heap guarantee `G`: an allocation after which the reachable size is at most `G`
+must succeed. G2 asked for the `G` that a configured limit `H` (`CAPSTAN_MAX_HEAP`) guarantees.
 
 **No useful `G` close to `H` exists for either runtime.** Neither collector moves objects, so small
 live objects can sit between dead ones and leave no gap that is large enough. The test has a
@@ -88,9 +88,10 @@ one to one (migration plan, step 3), and has to be checked again then.
 - A machine that cannot provide `H`. If less address space could be reserved, use the reserved size
   for `H`; the program then stops with status 102, not with the limit's 101.
 
-## 6. What has to be decided
+## 6. What was decided
 
-I04's rule cannot be met near the limit by either runtime as built. The choices:
+I04's first rule cannot be met near the limit by either runtime as built. **David chose option 1**
+(28 December 2026, G1-C15). The choices were:
 
 1. **Restate the rule in three numbers** (`L`, `B` and `s`, as in section 1). True today, needs no
    runtime change, and still lets a reviewer check a given program. Harder to use: a program's
@@ -103,7 +104,7 @@ I04's rule cannot be met near the limit by either runtime as built. The choices:
    47 MB, so it also needs pages that each serve one size. Physical memory could then exceed `H`,
    and running out of it would be I04-PA's separate outcome.
 
-We recommend 1 for G2, with 3 as later work if a plain `G` is wanted.
+Option 3 stays possible later, if a plain `G` is wanted.
 
 ## 7. The test
 

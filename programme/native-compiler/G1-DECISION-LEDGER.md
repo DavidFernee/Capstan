@@ -77,6 +77,7 @@ none, and it acknowledges nothing.
 | G1-C8 | The open parts of X07, X09, X10 and X12, with the missing vectors above, are G2 obligations that block the G2 gate | X07, X09, X10, X12 | David, 23 December 2026 |
 | G1-C9 | Generational collection is inside I04-G | I04 | David, 23 December 2026 |
 | G1-C10 | Adopt the heap envelope; its relation to the native limit is a G2 obligation | X04, X10; I04 | David, 23 December 2026 |
+| G1-C15 | Restate the envelope by live bytes, live blocks and the size asked for | X04, X10; I04 | David, 28 December 2026 |
 | G1-C11 | I05's updated lists are v0.1.0's; `NetAddress` is data | X06; I05 | David, 23 December 2026 |
 | G1-C12 | Withdrawn with G1-C3 reading (ii) | I03 | 23 December 2026 |
 | G1-C13 | `native_check` is the validator of record; the driver runs it before publishing | I06 | David (by the design principle), 23 December 2026 |

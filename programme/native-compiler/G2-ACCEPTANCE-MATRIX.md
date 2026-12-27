@@ -10,6 +10,8 @@
 - **Candidate:** `fa12dbf56aca3610e3a0a563033eb1d153fa8116`, tree
   `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` (train 6). `8625c4983362c9fdf37dd0455b4183fb7ee4b626`,
   its merge into `main`, has the same tree; `main` has since moved on (§9). David chose it on 27 December 2026 (§9).
+- **Later work:** §4 and §5 say what has been written since, on 28 December 2026, in pull requests that are
+  not merged. The rest of this matrix is the candidate as it was.
 - Line numbers are those of that tree.
 
 ## 1. What "G2" means here
@@ -23,7 +25,7 @@ Two documents define a gate called G2, and they differ:
 
 This matrix uses CAP-004's definition, plus the blockers that David's decisions G1-C2, G1-C7, G1-C8
 and G1-C10 attach to the gate, with STAGE-GATES as the minimum checklist. **David should confirm
-this reading.** (The decision ids "G2-n" in the CCAM v0.2-M documents are a third, unrelated use.)
+this reading.** He has decided the scope of §5 (28 December 2026): everything that the contracts list. (The decision ids "G2-n" in the CCAM v0.2-M documents are a third, unrelated use.)
 
 The contracts and CAP-004 put native outcomes in G3. Native evidence is mentioned only where it helps.
 
@@ -89,36 +91,41 @@ their vectors (§7 there). None has a Lean declaration.
 
 ## 4. Blockers that David's decisions attach to G2
 
-| No. | Blocker | Decision | Contract | State at the candidate |
-|---|---|---|---|---|
-| B1 | The CCAM JSON decoder, with I02's admission ceilings | G1-C8 (X10; also the decoder vectors of X01 and X02) | I02 | **Missing.** No code, no vectors |
-| B2 | The immutable checked snapshot, which only the checker can construct | G1-C2, G1-C8 (X09) | I01 | **Missing.** The lowering checks the tree again in part |
-| B3 | Binding by digest of source, imports, profile, budget and checker | G1-C8 (X12) | I01, I06, I07 | **Missing** for these. Artifacts and sources are bound |
-| B4 | Implemented ceilings and an external deadline | G1-C8 (X10) | I01, I03, I04, I05, I06, I07 | **Partly.** The evaluator, layout S's emitter and the import graph have ceilings. The launcher's deadline and the image validator's work bound are missing |
-| B5 | The launcher's descriptors against the record's descriptor 3 | G1-C5, G1-C8 (X07) | I03, I05 | **Missing.** No launcher for the record exists |
-| B6 | The heap guarantee `G` related to the native heap limit | G1-C10 | I04 | **Missing.** No relation is written |
-| B7 | The #871 record and theorem pinned again, and a check on every pull request | G1-C7, G1-C8 | I07 | **Missing.** `tools/artifact_evidence.py` refuses the record with 11 errors, and nothing calls it |
+The state is that of the candidate. The last column is work since then, on 28 December 2026. **None of it
+is merged**, so none of it counts for this candidate: G2 will need a new candidate commit, which David
+chooses, once it is on `main`.
+
+| No. | Blocker | Decision | Contract | State at the candidate | Since then |
+|---|---|---|---|---|---|
+| B1 | The CCAM JSON decoder, with I02's admission ceilings | G1-C8 (X10; also the decoder vectors of X01 and X02) | I02 | **Missing.** No code, no vectors | **Written**, #1472: `verification/ccam_decode.cap`, 207 named and 6,750 generated documents against a second decoder. Not proved (P1) |
+| B2 | The immutable checked snapshot, which only the checker can construct | G1-C2, G1-C8 (X09) | I01 | **Missing.** The lowering checks the tree again in part | Not started. It needs fields that only their own file can write, #1434 |
+| B3 | Binding by digest of source, imports, profile, budget and checker | G1-C8 (X12) | I01, I06, I07 | **Missing** for these. Artifacts and sources are bound | **Written** for the CCAM direct route, #1472: `docs/architecture/CCAM-BINDING.md` fixes the tags and the framing that I07 §3.4 leaves open. The checked program is bound by its inputs until B2 exists. The #871 record (layout P) does not use it yet |
+| B4 | Implemented ceilings and an external deadline | G1-C8 (X10) | I01, I03, I04, I05, I06, I07 | **Partly.** The evaluator, layout S's emitter and the import graph have ceilings. The launcher's deadline and the image validator's work bound are missing | **Written**, #1472: the launcher's deadline, the image validator's work bound, the production emitter's ceilings. The vectors of I01 §5 at the exact limit through the scalar profile are still missing |
+| B5 | The launcher's descriptors against the record's descriptor 3 | G1-C5, G1-C8 (X07) | I03, I05 | **Missing.** No launcher for the record exists | **Written**, #1472: `bin/capstan-record`; `bin/capstan-launch` leaves descriptor 3 alone |
+| B6 | The heap guarantee related to the native heap limit | G1-C10, G1-C15 | I04 | **Missing.** No relation is written | **Written**, in the pull request that holds this matrix: `HEAP-GUARANTEE.md`, `tests/gc/heap_guarantee.py`, I04 §4.5. The argument is by hand and awaits review |
+| B7 | The #871 record and theorem pinned again, and a check on every pull request | G1-C7, G1-C8 | I07 | **Missing.** `tools/artifact_evidence.py` refuses the record with 11 errors, and nothing calls it | **Written**, #1399 at `22f1afb1`. I07 v0.1.0 also wants a position-independent image, which the emitter does not make, so the record cannot be fully accepted before that changes. Once merged, a change to `compiler/native.cap` or `lib/native/rt.cap` needs the record written and its theorem proved again |
 
 ## 5. Contract vectors that do not exist
 
-The contracts name their missing vectors. The ledger ties those in bold to an X item's "Missing (G2)"
-column; the contracts call the rest G2 tasks.
+**Decided by David, 28 December 2026:** G2 covers everything that the contracts list, not only what the
+scalar slice can reach. So G2 also waits for memory, files and finished executables, and every vector
+below belongs to it.
 
-| Contract | Missing | Partly there |
-|---|---|---|
-| I01 (§7) | nesting 1,000 and 1,001; diagnostics 50 and 51; **snapshot integrity**; nested loops with `for`; every vector run through the scalar profile | constructs refused by the profile |
-| I02 (§7) | **numbers accepted, numbers refused, indices, objects and strings, ceilings, failure priority, isolation** | execution: single-frame only |
-| I03 (§9) | M01 to M16, **M17**, M18 | none |
-| I04 (§9) | M01 to M10, **M11, M12**, M15, M16, **M17, M18**, M19 | M14. (M13 exists) |
-| I05 (§9) | **M01 to M07, M09, M10, M11 to M15**, M16, M18, M19, M20 | M11 |
-| I06 (§9) | N01 to N15, N17 to N26, N28, N29 | N27. (N16 was closed by train 4) |
-| I07 (§10) | M01 to M07, M10 to M19 | M08. (M09 does not apply) |
+"Written" means in the open pull request named, tested there, and not merged. The last column proposes who
+does the rest; it assigns nobody. "This work" is the G1/G2 readiness session.
 
-I06's vectors marked † are owed before position-independent output is allowed; I05's and I04's
-memory vectors need a machine that runs memory instructions, which the scalar evaluator is not.
-**For David or the reviewer:** whether all of these belong to a *scalar* G2, or only those that the
-scalar slice can reach (I01, I02, I03, and X10 and X12 of I06 and I07). The contracts, read
-literally, put them all in G2.
+| Contract | Missing at the candidate | Written since | Still missing | Proposed to |
+|---|---|---|---|---|
+| I01 (§7) | nesting 1,000 and 1,001; diagnostics 50 and 51; **snapshot integrity**; nested loops with `for`; every vector run through the scalar profile; constructs refused by the profile (partly there) | none | all | this work, snapshot integrity with B2 |
+| I02 (§7) | **numbers accepted, numbers refused, indices, objects and strings, ceilings, failure priority, isolation** | all, #1472 (B1) | execution of several frames against the shared vectors | this work |
+| I03 (§9) | M01 to M16, **M17**, M18 | M04 to M09, M13 to M16, #1472 (B5) | M01 to M03, **M17**, M18: images from source. M10 to M12: they need the producer with bounded retry, which v0.1.0 does not require | this work |
+| I04 (§9) | M01 to M10, **M11, M12**, M15, M16, **M17, M18**, M19. (M13 exists; M14 partly) | none | all. M01 to M09 need a machine that runs memory instructions | the CCAM work (#1398) for M01 to M11 and M19; the runtime for M12 and M14 to M18 |
+| I05 (§9) | **M01 to M07, M09, M10, M11 to M15**, M16, M18, M19, M20. (M11 partly) | M10, #1472 (B5) | the rest. M16 and M18 need features that do not exist: sessions as entry points, and levels | the CCAM work for M09, M19 and M20; the runtime and Seachest for M01 to M07 and M11 to M15; M16 and M18 need a decision about their feature first |
+| I06 (§9) | N01 to N15, N17 to N26, N28, N29. (N27 partly; N16 closed by train 4) | N09 in part, #1472 (B4) | the rest. N17, N18, N20 to N26, N28 and N29 need position-independent output | the emitter and `tools/native_check.cap`: the Lean work and this work, after the emitter goes through CCAM (migration plan, step 3) |
+| I07 (§10) | M01 to M07, M10 to M19. (M08 partly; M09 does not apply) | M19, #1399 (B7). M03 to M05 for the CCAM direct route's record only, #1472 (B3) | the rest, for the #871 record | the Lean work |
+
+This is the strictest reading, and its cost is time: position-independent output, a machine with memory
+instructions, and effects all come before G2 instead of after it.
 
 ## 6. Proofs still owed
 
@@ -237,7 +244,8 @@ kernel replay was not repeated here; GitHub ran it. No full run was started for 
 | Condition | Decision | Name | Date |
 |---|---|---|---|
 | Candidate commit and tree | train 6, `fa12dbf5`, tree `95f8b82c` | David | 27 December 2026 |
-| Definition of G2 (§1) and the scope of §5 | | David: ______ | |
+| Scope of §5 | G2 covers everything that the contracts list | David (decision card) | 28 December 2026 |
+| Definition of G2 (§1) | | David: ______ | |
 | G1 accepted | | David: ______ | |
 | Independent review of this matrix | | Reviewer: ______ | |
 | G2 result | | David: ______ | |

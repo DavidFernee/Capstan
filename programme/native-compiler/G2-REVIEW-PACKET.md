@@ -30,8 +30,8 @@ adds this file.
 
 1. Is the reading of G2 right (matrix §1): CAP-004's scalar evaluator, plus the blockers of G1-C2,
    G1-C7, G1-C8 and G1-C10?
-2. Do all the missing vectors of matrix §5 belong to a scalar G2, or only those that the scalar slice
-   can reach?
+2. David decided on 28 December 2026 that all the missing vectors of matrix §5 belong to G2. Is that table
+   complete, and is anything in it owed to a later gate by a contract's own words?
 3. For each row of matrix §3, do the named tests exercise the requirement, and do the named theorems
    say what the row says?
 4. Is "TESTED, proof owed" enough for any row, or does "Lean correspondence" require P2 and P3
@@ -40,8 +40,10 @@ adds this file.
    limits, and its use of a second CCAM model (linked to `Machine.lean` for programs without
    calls only), acceptable for the rows it covers?
 5. Is anything missing from matrix §§4 to 7?
-6. Of the four contracts that changed since `93b49242` (I01, I03, I05, I06), do the changes alter any
-   normative text beyond David's recorded decisions? I05's rules did change, by G1-C14.
+6. Of the five contracts that changed since `93b49242` (I01, I03, I04, I05, I06), do the changes alter any
+   normative text beyond David's recorded decisions? I05's rules did change, by G1-C14, and I04's heap
+   promise by G1-C15.
+7. Does the argument in `HEAP-GUARANTEE.md` section 2 hold for the native collector?
 
 ## How to repeat the checks
 
