@@ -1,0 +1,32 @@
+// Getting up from the side: the upper hand pushes on the ground in front of the chest, the trunk comes up over the hip they lie on and turns to face down their legs, the upper leg steps over the other, and from sitting on that hip with one
+// hand down they go on as they do from the back (lib/off_the_back).
+//
+//   Movement m=up_off_the_side(body,LEFT_SIDE,EASY_UP);          the side they lie on, whose hand then pushes; as long as they would take from the back: from the side it is a twentieth quicker
+//
+// Everything here is by eye, but for what it joins on to. Nothing was found that measured it. They lie with knees and hips bent, and end facing the way their feet pointed. Needs lib/off_the_back before it.
+const int SIDE_JOINS_=400;export const int SIDE_FROM_=50;                          // when they are doing what they would from the back, and what they begin at, of 1000 of that
+const int STEPS_FROM_=130;const int STEPS_TO_=330;const int SLIDES_FROM_=90;const int SLIDES_TO_=380;     // the upper foot steps over; the lower one is drawn round
+export const int PUSH_ENDS_=130;const int PUSH_GONE_=350;                          // the upper hand leaves the ground, and has joined in
+const int PROP_FROM_=90;const int PROP_TO_=305;                            // the lower hand is brought in beside the hip
+P3 of_tall_(Physique b,int x,int y,int z){int h=b.tall*PER_MM;return p3(h*x/1000,h*y/1000,h*z/1000);}
+const int OUT_FRONT_=130;const int AND_UP_=100;                              // how far in front of the chest and up it the upper hand swings on its way, thousandths of their height
+P3 off_chest_(At_ c,P3 q){P3 d=less(q,c.o);return p3(dot_(d,c.x),dot_(d,c.y),dot_(d,c.z));}
+P3 off_frame_(At_ c,P3 q){return along_by(along_by(along_by(c.o,c.x,q.x),c.y,q.y),c.z,q.z);}
+export Stance off_side_at_(UpBack_ w,int v){Physique b=w.b;Stance q=off_back_at_(w,v);if(v>=SIDE_JOINS_){return q;}int o=1-2*w.push;int e=soft_step_(v,SIDE_FROM_,SIDE_JOINS_);
+    P3 hq=back_hip_(b,v);Rig rq=boned(b,q);P3 sq=p3(hq.x,0,hq.z);Stance p=standing_pose();
+    for(int k=0;k<3;k+=1){int roll=88;if(k==1){roll=76;}int turn=90;p.finely(k,o*turn*64+(q.fine(k*3)-o*turn*64)*e/1024,q.fine(1+k*3)*e/1024,o*roll*64+(q.fine(2+k*3)-o*roll*64)*e/1024);}
+    P3 hip=p3(sq.x+b.tall*PER_MM*o*50*(1024-e)/1024000,0,sq.z);int y=trunk_down_(b,p,0,0).y;y=m_max(y,y+(rq.pelvis.o.y-y)*e/1024);hips_to_(b,p,y);
+    for(int s=0;s<2;s+=1){bool under=s==w.push;P3 lies=of_tall_(b,o*139,100,335);int f=soft_step_(v,STEPS_FROM_,STEPS_TO_);int bump=turn_sine_(m_clamp((v-STEPS_FROM_)*32768/(STEPS_TO_-STEPS_FROM_),0,32768))>>10;int lift=95;if(under){lies=of_tall_(b,o*80,36,345);f=soft_step_(v,SLIDES_FROM_,SLIDES_TO_);bump=turn_sine_(m_clamp((v-SLIDES_FROM_)*32768/(SLIDES_TO_-SLIDES_FROM_),0,32768))>>10;lift=22;}
+        P3 there=p3(sq.x+rq.foot[s].o.x,rq.foot[s].o.y,sq.z+rq.foot[s].o.z);P3 to_=partly_to(lies,there,f);to_=p3(to_.x,to_.y+b.tall*PER_MM*lift/1000*bump/1024,to_.z);
+        P3 kq=one_long(less(rq.shin[s].o,partly_to(rq.thigh[s].o,rq.foot[s].o,512)));P3 side_=one_long(p3(o*WHOLE,WHOLE/6,0-WHOLE/6));leg_to_(b,p,s,less(to_,hip),one_long(partly_to(side_,kq,f)));
+        P3 toe=one_long(p3(o*WHOLE*7/10,-WHOLE/10,WHOLE*7/10));P3 t2=one_long(q.w(s,6));P3 way_=one_long(partly_to(toe,t2,f));p.foot(s,way_.x>>10,way_.y>>10,way_.z>>10);p.n[76+s]=q.n[76+s]*f/1024;}
+    hips_to_(b,p,y);
+    for(int s=0;s<2;s+=1){bool under=s==w.push;P3 lies=of_tall_(b,o*215,32,-150);int f=soft_step_(v,PUSH_ENDS_,PUSH_GONE_);P3 pole=one_long(p3(0,WHOLE,0));if(under){lies=of_tall_(b,o*200,30,-400);f=soft_step_(v,PROP_FROM_,PROP_TO_);pole=one_long(p3(-o*WHOLE*3/10,-WHOLE*5/10,-WHOLE*6/10));}
+        P3 there=p3(sq.x+rq.hand[s].o.x,rq.hand[s].o.y,sq.z+rq.hand[s].o.z);P3 to_=partly_to(lies,there,f);if(!under){Rig now=boned(b,p);int round=turn_sine_(f*32)>>10;P3 at_=off_frame_(now.chest,off_chest_(rq.chest,rq.hand[s].o));P3 from_=less(lies,hip);int h=b.tall*PER_MM;to_=partly_to(from_,at_,f);to_=along_by(along_by(to_,now.chest.z,h*OUT_FRONT_/1000*round/1024),now.chest.y,h*AND_UP_/1000*round/1024);to_=p3(to_.x+hip.x,to_.y+hip.y,to_.z+hip.z);}P3 eq=one_long(less(rq.fore[s].o,partly_to(rq.upper[s].o,rq.hand[s].o,512)));P3 goes=one_long(partly_to(pole,eq,f));arm_to_(b,p,s,less(to_,hip),goes);
+        // The elbow they lie on rests on the ground, and is not in it.
+        if(under){int floor_=b.tall*PER_MM*22/1000;for(int k=1;k<=60&&boned(b,p).fore[s].o.y<floor_;k+=1){goes=one_long(p3(goes.x+o*WHOLE/40,goes.y+WHOLE/40,goes.z));arm_to_(b,p,s,less(to_,hip),goes);}}
+        P3 along=p.w(s,1);P3 fingers=one_long(p3(along.x,0,along.z));set_way_(p,s,2,one_long(partly_to(fingers,one_long(q.w(s,2)),f)));P3 palm=p3(0,-WHOLE,0);set_way_(p,s,3,one_long(partly_to(palm,one_long(q.w(s,3)),f)));p.fingers(s,90,250,250);}
+    hips_to_(b,p,y);return p;}
+P3 side_hip_(Physique b,int push,int v){P3 h=back_hip_(b,v);if(v>=SIDE_JOINS_){return h;}int o=1-2*push;return p3(h.x+b.tall*PER_MM*o*50*(1024-soft_step_(v,SIDE_FROM_,SIDE_JOINS_))/1024000,0,h.z);}
+export Movement up_off_the_side(Physique b,int side,int lasts){int all_=m_clamp(lasts,1500,8000);int ms=all_*(1000-SIDE_FROM_)/1000/GT*GT;UpBack_ w=up_by_(b,side);Movement m=movement("getting up off the side",BY_FOOT,side,0);m.maker=b.tall*b.legs;
+    for(int t=0;t<=ms;t+=GT){int v=m_min(SIDE_FROM_+t*1000/all_,1000);Stance p=off_side_at_(w,v);int on=BOTH_FEET;if(v<STEPS_TO_){on=IN_AIR;}else if(v<SLIDES_TO_){on=1-side;}P3 hip=side_hip_(b,side,v);m.beat(t,p,on);m.way.push(p3(hip.x,boned(b,p).pelvis.o.y,hip.z));}return m;}
