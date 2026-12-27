@@ -10,7 +10,7 @@ const Display = {
   gone() { this.up = null; document.body.classList.remove('drawn'); for (const i of Object.values(this.buttons)) $(i).removeAttribute('style'); },
   // After a crash every brake is full on and the driver has nothing left to do. Every frame. words: what to do now, with [keys] and *what matters* marked.
   tell(s, words, dt) {
-    const h = this.up; if (!h) return; const on = G.mode === 'drive'; h.show(on); if (!on) return; const R = G.rules, i = Math.min(s.next, R.stops.length - 1), q = R.stops[i], kmh = s.speed * 3.6, noon = 17 * 3600 + 32 * 60;
+    const h = this.up; if (!h) return; const on = G.mode === 'drive'; h.show(on); if (!on) return; const R = G.rules, i = Math.min(s.next, R.stops.length - 1), q = R.stops[i], kmh = s.speed * 3.6, noon = 17 * 3600 + 32 * 60 + (G.before || 0);
     const k = R.signals.findIndex(p => p > s.at), c = R.limits.find(l => l[0] > s.at && Math.round(l[1]) !== Math.round(s.limit)), near = c && c[0] - s.at < Math.max(400, s.speed * 25), from = i ? s.at + s.left - R.stops[i - 1].to : 1, standing = s.stage === BOARDING || s.stage === CLOSING;
     // Where she comes to rest if the handle stays as it is: her speed, and how hard she is being held back now.
     const slowing = Math.max(0, -s.felt), rest = s.speed < .05 ? -s.left : slowing > .04 ? s.speed * s.speed / 2 / slowing - s.left : 1e4, work = s.pull > .5 ? Math.min(1, s.pull / 340) : -Math.min(1, s.brake / 420), far = (i ? R.stops[i].to - R.stops[i - 1].to : 1) || 1;

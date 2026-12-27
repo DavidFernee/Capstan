@@ -13,7 +13,7 @@ class People {
   hold(p, l, u) { let k = 0; u *= l.reduce((a, q) => a + q[2], 0); while (u > l[k][2] && k < l.length - 1) u -= l[k++][2]; p.pose = this.way(l[k][0]); p.other = this.way(l[k][1]); return p; }
   // Where each of them stands, once and for all, from a chance that is the same every time.
   settle(world, stops) {
-    this.world = world; this.stops = stops; let seed = 20261226; const luck = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; }; this.luck = luck;
+    this.world = world; this.stops = stops; this.at = []; this.riders = {}; let seed = 20261226; const luck = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; }; this.luck = luck;
     const near = new Map(), key = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2), put = (x, z, r) => { const k = key(x, z); (near.get(k) || near.set(k, []).get(k)).push([x, z, r]); }; this.free = (x, z, r, but) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of near.get(key(x + i * 2, z + j * 2)) || []) if (q !== but && Math.hypot(q[0] - x, q[1] - z) < q[2] + r) return false; return true; }; for (const [x, z, r] of world.blocks) put(x, z, r);
     for (const t of world.stands) {
       const long = t.s1 - t.s0, want = Math.round(long * (t.city ? .34 : t.st === 1 ? .30 : .17)); let made = 0;

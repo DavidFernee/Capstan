@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Flinders Street to Hawthorn</title>
+<title>Melbourne train simulator</title>
 <meta name="claude:search" content="A train simulator in the browser. Drive a six-car Melbourne suburban train from Flinders Street through Richmond, East Richmond and Burnley to Hawthorn over real track from open maps, with signals, speed limits, doors, a timetable and a score. Seen from the driver's cab, beside the train or beside the line; played with keys or touch.">
 <style>
   :root { --ink: #F3F5F2; --hot: #F5B21A; --deep: #0B1A26; --line: rgba(243, 245, 242, .28); --pane: rgba(9, 22, 33, .74); }
@@ -34,6 +34,7 @@
   .drawn #said { left: 0; top: 0; transform: none; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .drawn #corner button, .drawn #taps button, .drawn #taps #doors.call, .drawn #taps #stop_now, .drawn #hand { background: none; color: transparent; min-height: 0; min-width: 0; padding: 0; } @media (hover: hover) { .drawn #corner button:hover { background: rgba(243, 245, 242, .14); } }
   @media (max-width: 620px) { .card { background: rgba(7, 18, 28, .78); } .keys { grid-template-columns: auto; } #corner { flex-direction: column; } #trip { font-size: 13px; } #now { gap: 10px; padding: 4px 10px; } #speed { font-size: 32px; } #now i { display: none; } #limit { width: 34px; height: 34px; font-size: 16px; } #taps button { min-width: 92px; padding: 8px 10px; font-size: 14.5px; } #said { top: 200px; } }
+  #dim { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; background: #07121c; color: #f4fafa; font-size: clamp(20px, 4vw, 32px); opacity: 0; pointer-events: none; transition: opacity .4s; } #dim.on { opacity: 1; }
   @media (max-height: 480px) { .card { gap: 9px; padding-top: 14px; padding-bottom: 14px; align-content: start; } h1 { font-size: 34px; } h1 span { display: inline; } #said { top: max(12px, env(safe-area-inset-top)); max-width: 38vw; font-size: 14px; } }
 </style>
 </head>
@@ -49,15 +50,18 @@
   <div id="taps"><button id="doors">Shut doors</button><button id="horn">Horn</button><button id="stop_now">Emergency</button></div>
 </section>
 <section class="card" id="start">
-  <h1>Flinders Street <span>to Hawthorn</span></h1>
-  <p>Drive a six-car train out of the city, through Richmond, East Richmond and Burnley, over the Yarra and into Hawthorn. About nine minutes, with a timetable to keep.</p>
+  <h1>Flinders Street <span id="whither">to Hawthorn</span></h1>
+  <div class="days" role="group" aria-label="Line"><button data-line="hawthorn" aria-pressed="true">Hawthorn, 5 stations</button><button data-line="mernda" aria-pressed="false">Mernda, 25 stations</button></div>
+  <p id="about">Drive a six-car train out of the city, through Richmond, East Richmond and Burnley, over the Yarra and into Hawthorn. About nine minutes, with a timetable to keep.</p>
   <p id="wait" role="status">Bringing the train in…</p>
   <div class="go" id="go" inert><button class="first" data-own="0">Drive</button><button data-own="1">Sit back and watch</button><button data-own="3">A broken-down train ahead</button><button data-own="2">A car on the crossing</button></div>
+  <div class="days" id="from" role="group" aria-label="Start from" hidden></div>
   <div class="days" role="group" aria-label="Weather and time"><button data-day="17.6" data-wet="0" aria-pressed="true">Late afternoon</button><button data-day="9.2" data-wet="0" aria-pressed="false">Morning</button><button data-day="14" data-wet="1" aria-pressed="false">Overcast, wet rails</button></div>
   <div class="keys" id="keys"><div><kbd>W S or ↑ ↓</kbd>power, brake</div><div><kbd>X</kbd>handle to off</div><div><kbd>D</kbd>doors</div><div><kbd>Space</kbd>emergency brake</div><div><kbd>H</kbd>horn</div><div><kbd>C</kbd>change view</div><div><kbd>M</kbd>mirror, passengers</div><div><kbd>drag, wheel</kbd>look round, zoom</div><div><kbd>P</kbd>pause</div></div>
   <p id="thumbs" hidden>Slide the handle on the left: up for power, down to brake. Drag anywhere else to look round, and pinch to zoom. Tap the mirror or the passengers to see them full size.</p>
   <small>A game, not made or approved by any railway, and not for training. Tracks, platforms, bridges, buildings and trees stand where open maps have them. Signals, speed limits, the timetable, the cab and the look of most buildings are made up, and so is the level crossing with its empty car. Crashes follow from the weights, speeds and brakes; how this train’s ends crush is not published, and is supposed. Map data © OpenStreetMap contributors and Overture Maps Foundation (ODbL). Heights: Copernicus DEM © DLR e.V. and Airbus, provided under Copernicus by the European Union and ESA. Trees’ heights: Meta and World Resources Institute (CC BY 4.0). Surfaces and tree models: Poly Haven (CC0).</small>
 </section>
+<div id="dim" role="status"></div>
 <section class="card" id="end" hidden><h1 id="verdict"></h1><p id="why"></p><table id="sums"></table><div class="go"><button class="first" id="again">Drive again</button><button id="slowly" hidden>Watch the crash slowly</button><button id="menu">Menu</button></div></section>
 <script src="light.js"></script>
 <script src="shaders.js"></script>

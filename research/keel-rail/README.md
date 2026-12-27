@@ -1,7 +1,10 @@
-# Flinders Street to Hawthorn
+# Flinders Street to Hawthorn, and to Mernda
 
 A train simulator that runs in a browser. The player drives a six-car X'Trapolis 100 from Flinders Street through Richmond, East Richmond and Burnley, over the Yarra, to Hawthorn: about
 six kilometres of real track, with signals, speed limits, doors, a timetable and a score. It can also be watched while it drives itself.
+
+The Mernda line is there too, all 25 stations of it, about 35 km. It is cut in five legs (to Clifton Hill, Preston, Keon Park, Epping and Mernda); the page fetches the next while the train nears
+the end of one, and changes over while it stands at that platform. A drive may start at any of the five.
 
 - `lib/driving.cap`: how the train moves and every rule of the game, in Capstan with fixed-point numbers. `programs/checks.cap` checks it.
 - `lib/wreck.cap`: what happens when the train reaches the train in front, or a car on the line. The physics is `lib/pileup.cap` and `lib/crumple.cap`, copied unchanged from `keel-physics`
@@ -17,6 +20,10 @@ six kilometres of real track, with signals, speed limits, doors, a timetable and
 - `web/check.mjs` also looks from the cab along the line, that nothing of the far country shows over the rails.
 - `web/check.mjs` also checks that a train or a car standing on the line can be seen from the cab before it is hit, and that its distance is right.
 - `../keel-twin/lib/rail` is copied from #1346, except that `lettered` is called `rail_letters` here: another library has that name too.
+- `lib/ways.cap` and `lib/ways`: the same for the five legs to Mernda, written by `web/world/ways.py`. `web/test/times.mjs` finds the timetable by letting the driver in the rules drive each leg.
+- `web/world/legs.py`, `north.py`: where each leg runs and its stops. Rail heights are fitted: near the ground, no steeper than 2.2 in 100, over the streets the map says it crosses and under the bridges.
+  `LEG=clifton python3 cut.py MAPS PAGE` cuts one; without `LEG` it is Hawthorn's. `web/bake.sh` does not fetch the Mernda maps yet.
+- `web/test/legs.mjs ADDRESS`: drives a served page from Flinders Street to Mernda in one go, and looks along each leg for anything in a train's way.
 - `web/world`: cuts track, bridges, platforms, buildings, water, trees and heights out of open maps into one file of 1.8 MB.
 - `web/world.js` gives those sides; `web/draw.js` and `web/shaders.js` draw them in WebGL 2 with three shadow maps; `web/train.js` places trains and signals; `web/sound.js` works the sound
   out from speed, effort and where each axle is; `web/play.js` is the page. What the driver reads is Shroud's display (`examples/shroud/huds/rail.cap`), told how things stand by `web/display.js`. Sky, haze and finish are `../keel-live/light.js`.

@@ -4,14 +4,16 @@
 #include "rail.c"
 #undef main
 #define API(name) __attribute__((export_name(#name)))
-static cv_St_Run *R; static cv_St_Way *W; static cv_St_Wreck *K; static CapList *B; static int64_t car_ = -1; static uintptr_t start_, mark_; static float out_[256]; static char name_[64];
+static cv_St_Run *R; static cv_St_Way *W; static cv_St_Wreck *K; static CapList *B; static int64_t car_ = -1; static uintptr_t start_, mark_; static int which_ = 0; static float out_[256]; static char name_[64];
 static float real(int64_t v) { return (float)((double)v / 268435456.0); }
 API(r_new) void r_new(int wet) {
-    if (!start_) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); W = cv_fn_to_hawthorn(); B = cv_fn_level(W->cv_f_high->len); start_ = (cap_top + 15) & ~(uintptr_t)15; }
+    if (!start_) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); W = cv_fn_way_of(which_); B = cv_fn_level(W->cv_f_high->len); start_ = (cap_top + 15) & ~(uintptr_t)15; }
     K = 0; car_ = -1;
     /* Room for the marks of every stop is taken now, because a list that grows later would grow into what is dropped. */
     cap_top = start_; R = cv_fn_run(W); R->cv_f_wet = wet != 0; for (int i = 0; i < 16; i++) cap_ilist_push(R->cv_f_marks, 0); R->cv_f_marks->len = 0; mark_ = (cap_top + 15) & ~(uintptr_t)15;
 }
+/* Which way is driven from the next r_new on: 0 to Hawthorn, 1 to 5 the legs to Mernda. */
+API(r_way) void r_way(int n) { if (n != which_) { which_ = n; start_ = 0; } }
 static cv_St_Mark keep_[16];
 static void kept(void) { for (int64_t i = 0; i < R->cv_f_marks->len && i < 16; i++) { cv_St_Mark *m = R->cv_f_marks->items[i].p; if (m != &keep_[i]) { keep_[i] = *m; R->cv_f_marks->items[i].p = &keep_[i]; } } }
 /* own: 1 for the driver who drives it well */

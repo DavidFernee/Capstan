@@ -1,19 +1,21 @@
-"""Where things are: open maps of Melbourne laid in the game's metres. x east, z south, y up from the sea; nought is by the Tennis Centre.
+"""Where things are: open maps of Melbourne laid in the game's metres. x east, z south, y up from the sea; nought is where the leg says (legs.py).
 fetch(folder) downloads once. No key and no account."""
 import pathlib, numpy as np, shapely
 from pyproj import Transformer
+from legs import LEG, NAME
 
-LAT, LON = -37.8205, 144.985
+LAT, LON = LEG['at']
 RELEASE = 'overturemaps-us-west-2/release/2026-12-16.0/'
-EDGE = (144.940, -37.850, 145.045, -37.795)
+EDGE = LEG['maps']
 DEM = 'https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S38_00_E%s_00_DEM/Copernicus_DSM_COG_10_S38_00_E%s_00_DEM.tif'
 TALL = 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/%s.tif'
-X0, Z0, X1, Z1 = -2300, -1300, 4300, 1900            # the country that is cut
+X0, Z0, X1, Z1 = LEG['box']                           # the country that is cut
+MINE = '' if NAME == 'hawthorn' else NAME + '_'      # legs may share a folder of maps, but not heights
 
 _t = Transformer.from_crs(4326, 32755, always_xy=True)
 E0, N0 = _t.transform(LON, LAT)
-_e, _n = _t.transform(LON, LAT + .01)
-_a = np.arctan2(_e - E0, _n - N0); S, C = np.sin(_a), np.cos(_a)
+def _north(lat, lon): e, n = _t.transform(lon, lat); e2, n2 = _t.transform(lon, lat + .01); a = np.arctan2(e2 - e, n2 - n); return np.sin(a), np.cos(a)
+S, C = _north(LAT, LON)
 
 
 def to(a):
@@ -25,14 +27,19 @@ def back(x, z):
     x, z = np.asarray(x, float), np.asarray(z, float); return _t.transform(x * C - z * S + E0, -x * S - z * C + N0, direction='INVERSE')
 
 
+def spot(x, z, lat=-37.8205, lon=144.985):
+    """A place in the city, written in the Hawthorn leg's metres, in this leg's."""
+    e, n = _t.transform(lon, lat); s, c = _north(lat, lon); e, n = x * c - z * s + e - E0, -x * s - z * c + n - N0; return float(e * C - n * S), float(-(e * S + n * C))
+
+
 def fetch(d):
     import pyarrow.compute as pc, pyarrow.dataset as ds, pyarrow.fs as fs, pyarrow.parquet as pq
     d = pathlib.Path(d); d.mkdir(parents=True, exist_ok=True); s3 = fs.S3FileSystem(anonymous=True, region='us-west-2'); f = lambda *k: pc.field('bbox', *k); e = EDGE
     has = (f('xmin') < e[2]) & (f('xmax') > e[0]) & (f('ymin') < e[3]) & (f('ymax') > e[1])
     for theme, kind in (('transportation', 'segment'), ('buildings', 'building'), ('buildings', 'building_part'), ('base', 'infrastructure'), ('base', 'water'), ('base', 'land_use'), ('base', 'land')):
         if not (d / f'{kind}.parquet').exists(): pq.write_table(ds.dataset(f'{RELEASE}theme={theme}/type={kind}/', filesystem=s3, format='parquet').to_table(filter=has), d / f'{kind}.parquet'); print(kind, flush=True)
-    if not (d / 'high.npy').exists(): np.save(d / 'high.npy', heights())
-    if not (d / 'tall.npy').exists(): np.save(d / 'tall.npy', crowns())
+    if not (d / f'{MINE}high.npy').exists(): np.save(d / f'{MINE}high.npy', heights())
+    if not (d / f'{MINE}tall.npy').exists(): np.save(d / f'{MINE}tall.npy', crowns())
 
 
 def heights(cell=10):
@@ -43,7 +50,10 @@ def heights(cell=10):
         with rasterio.open(DEM % (q, q)) as r:
             c, w = (lon - r.transform.c) / r.transform.a - .5, (lat - r.transform.f) / r.transform.e - .5; lo, hi, a, b = max(0, int(c.min()) - 2), min(r.width, int(c.max()) + 3), int(w.min()) - 2, int(w.max()) + 3
             if hi > lo: v = nd.map_coordinates(r.read(1, window=((a, b), (lo, hi))).astype('f8'), [w - a, c - lo], order=1, mode='constant', cval=np.nan).reshape(gx.shape); out = np.where(np.isnan(out), v, out)
-    return np.where(np.isnan(out), np.nanmedian(out), out)
+    for row in out:                                    # where two of the satellite's sheets meet there is a gap of a sample's width
+        gap = np.isnan(row)
+        if gap.any() and not gap.all(): row[gap] = np.interp(np.flatnonzero(gap), np.flatnonzero(~gap), row[~gap])
+    return out
 
 
 def crowns():

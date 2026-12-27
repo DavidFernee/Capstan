@@ -1,0 +1,5 @@
+// When the driver in lib/driving.cap reaches each stop of each leg if nothing is in the way: the timetable is made from it.   node times.mjs PAGE > times.json
+import fs from 'node:fs';
+const LEGS = ['hawthorn', 'clifton', 'preston', 'keon', 'epping', 'mernda'], out = {}, { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2] + '/rail.wasm'), new Proxy({}, { get: () => new Proxy({}, { get: () => () => 0 }) })), x = instance.exports; x._initialize && x._initialize();
+LEGS.forEach((name, k) => { if (!k) return; x.r_way(k); x.r_new(0); x.r_stuck(1e6, 0); const n = new Float32Array(x.memory.buffer, x.r_table(), 1)[0], came = [0], left = []; let was = 0, top = 0, last = -1; for (let t = 0; t < 60 * 3000; t += 6) { x.r_tick(6, 0, 1); const s = new Float32Array(x.memory.buffer, x.r_state(), 128); top = Math.max(top, s[1]); if (was === 0 && s[5] === 2) left.push(s[7]); if (was === 1 && (s[5] === 0 || s[5] === 3)) came.push(s[7]); was = s[5]; if (s[5] === 3) break; } out[name] = { came: came.map(v => Math.round(v)), left: left.map(v => Math.round(v)), top: Math.round(top * 3.6), stops: n }; });
+console.log(JSON.stringify(out, null, 1));
