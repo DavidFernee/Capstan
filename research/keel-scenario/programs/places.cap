@@ -1,0 +1,24 @@
+// The same fires in other places and with other water: a kind of building and a water supply are laid over scenarios/any_building.csv, a few figures each.
+//   places FIRST COUNT PART OF        does that part of the kinds of building, so they can be worked out side by side;      reads scenario.csv, tables.txt, places-odd.csv and the tables of scenarios/places and scenarios/water
+int runs_asked_(Tainted a){int v=0;if(a.len()<1||a.len()>8){return -1;}for(int i=0;i<a.len();i+=1){int c=a.at(i);if(c<48||c>57){return -1;}v=v*10+c-48;}return v;}
+List<string> place_files_(){List<string> l=new List<string>();l.push("shop.csv");l.push("office.csv");l.push("eating.csv");l.push("factory.csv");l.push("warehouse.csv");l.push("farm.csv");return l;}
+List<string> water_files_(){List<string> l=new List<string>();l.push("weak_main.csv");l.push("shuttle.csv");l.push("dam.csv");l.push("tanks_only.csv");return l;}
+// England's fires in one kind of building: how many in 1,000 burnt so much, from the line of places-odd.csv that begins with its name.
+List<int> real_of_(Tainted t,string file){string name=file.slice(0,file.len()-4);List<int> l=new List<int>();int n=t.len();int i=0;while(i<n){int end=i;while(end<n&&t.at(end)!=10){end+=1;}int c=i;while(c<end&&t.at(c)!=44){c+=1;}
+        if(t.slice(i,c)==name){int from=c+1;for(int k=from;k<=end;k+=1){if(k==end||t.at(k)==44){l.push(whole_in_(t,from,k));from=k+1;}}return l;}i=end+1;}return l;}
+struct Told { int lost;int large;int short_;int area;int water; }
+int middle_(List<int> l){int n=l.len();for(int gap=n/2;gap>0;gap=gap/2){for(int i=gap;i<n;i+=1){int v=l[i];int j=i;while(j>=gap&&l[j-gap]>v){l[j]=l[j-gap];j-=gap;}l[j]=v;}}if(n==0){return 0;}return l[n/2];}
+// Of all the runs: in 1,000, those that burnt over 200 m2. Of those that burnt over 20 m2 when the first truck came: in 100, those short of water at some time and those that lost nine tenths of the building; the average area; the middle water.
+Told told_(List<Outcome> l,List<int> floors){int n=0;int big=0;int dry=0;int all_=0;int sum=0;List<int> w=new List<int>();for(int i=0;i<l.len();i+=1){Outcome o=l[i];if(o.area>200){big+=1;}if(o.at_arrival<=20){continue;}n+=1;if(o.short_>0){dry+=1;}if(o.area*10>=floors[i]*9){all_+=1;}sum+=o.area;w.push(o.water);}int m=m_most_(n,1);return new Told{lost:all_*100/m,large:big*1000/m_most_(l.len(),1),short_:dry*100/m,area:sum/m,water:middle_(w)/1000};}
+int main(){List<Tainted> a=args(4,8,32);if(a.len()<4){return 2;}int from=runs_asked_(a[0]);int count=runs_asked_(a[1]);int mine=runs_asked_(a[2]);int of=runs_asked_(a[3]);if(from<0||count<1||mine<0||of<1){return 2;}
+    if(let dir=host_start_directory("read")){if(let t=dir_read(dir,"scenario.csv",SCENARIO_MOST)){if(let w=dir_read(dir,"tables.txt",TABLES_MOST)){if(let real=dir_read(dir,"places-odd.csv",SCENARIO_MOST)){
+        Bank k=new Bank{exact:0,keys:new List<int>(),all:new List<Known>()};if(!read_down(k,w)){println("tables.txt is not what programs/tables wrote");return 3;}List<string> places=place_files_();List<string> waters=water_files_();List<int> ends=area_ends();
+        println("In 1,000 fires, burnt up to 5, 10, 20, 50, 100, 200, 500, 1,000 m2 and over. England | model, with hydrants");List<string> rows=new List<string>();
+        for(int p=0;p<places.len();p+=1){if(p%of!=mine){continue;}for(int v=-1;v<waters.len();v+=1){if(let s=scenario(t)){
+            if(let f=validate_name(places[p])){if(let x=dir_read(dir,f,SCENARIO_MOST)){if(!s.change(x)){println($"{places[p]} can't be read");return 3;}}else{println($"no {places[p]}");return 3;}}string supply="hydrants";
+            if(v>=0){supply=waters[v];if(let f=validate_name(waters[v])){if(let x=dir_read(dir,f,SCENARIO_MOST)){if(!s.change(x)){println($"{waters[v]} can't be read");return 3;}}else{println($"no {waters[v]}");return 3;}}}
+            List<Outcome> l=new List<Outcome>();List<int> floors=new List<int>();for(int i=0;i<count;i+=1){Drawn d=s.draw(from+i);l.push(callout(d,k));floors.push(d.of(FLOOR));}
+            if(v<0){List<int> r=real_of_(real,places[p]);if(r.len()!=ends.len()+1){println("places-odd.csv can't be read");return 3;}List<int> m=areas_of(l);print($"{places[p]}:");for(int b=0;b<m.len();b+=1){print($" {r[b+1]}");}print(" |");for(int b=0;b<m.len();b+=1){print($" {m[b]}");}println("");}
+            Told o=told_(l,floors);rows.push($"{places[p]} {supply}: {o.large} | {o.area} {o.water} {o.short_} {o.lost}");}else{println("scenario.csv is not a scenario");return 3;}}}
+        println("Every place with every water. In 1,000 fires, those over 200 m2 | of fires over 20 m2 when the first truck came: average m2 burnt, middle water (thousand L), short of water at some time (in 100), nine tenths of the building lost (in 100)");for(int i=0;i<rows.len();i+=1){println(rows[i]);}
+        return 0;}}}return 3;}return 4;}

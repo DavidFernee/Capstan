@@ -30,4 +30,6 @@ int main(){Tally z=new Tally{good:0,bad:0};if(let dir=host_start_directory("read
     s.set(TANK,1500,1500,1500);s.set(HYDRANTS,0,0,0);s.set(FIRST_TRUCKS,2,2,2);s.set(MOST_TRUCKS,2,2,2);bool kept=true;bool all_=false;for(int i=1;i<=20;i+=1){Outcome o=callout(s.draw(i),one_);if(o.water>3000){kept=false;}if(o.water>=2990){all_=true;}}z.check("no more water than was brought",kept);z.check("and all of it can be used",all_);
     // Berlin's rating: 80 kWh in 65 minutes at 2,000 L/min and 10 bar
     s.set(PUMP_PRESSURE,1000,1000,1000);s.set(RATED_POWER,73846,73846,73846);s.set(IDLE,9000,9000,9000);z.check("Berlin's rated pumping",near_(pump_watts(s.draw(1),2000,0)*65/60,80000,2));z.check("standing still costs the idle load",pump_watts(s.draw(1),0,0)==9000);
+    // a table laid over another puts its figures in place of what was there
+    if(let again=scenario(t)){bool laid=s.change(t);for(int f=0;f<FIGURES;f+=1){if(s.low[f]!=again.low[f]||s.mid[f]!=again.mid[f]||s.high[f]!=again.high[f]){laid=false;}}z.check("a table laid over another takes its place",laid);}
     println($"{z.good} checks passed, {z.bad} failed");if(z.bad>0){return 1;}return 0;}println("the table was refused");return 3;}println("no scenario.csv here");return 3;}return 4;}
