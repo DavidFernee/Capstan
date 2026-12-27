@@ -19,8 +19,10 @@ both invented:
 
 ![A forward roll, a kick up to handstand, both from right to left, and a back handspring](images/drills.jpg)
 
-They also train, as gymnasts do on an ordinary day: drop landings, jumps, forward rolls, handstands and a back handspring from
-standing. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
+![A round-off, hers above and his below, from left to right](images/round-offs.jpg)
+
+They also train, as gymnasts do on an ordinary day: drop landings, jumps, forward rolls, handstands, a back handspring from
+standing and a round-off. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
 
 ## What training showed
 
@@ -56,6 +58,10 @@ first, and each fault was mended where every skill uses it.
 - **A hand that comes down hard needs the wrist's ligaments early.** They only held at the last degree, and the wrist went past it.
 - **Practising one part alone finds what practising the whole does not.** Vaults that fell over after landing were mended by
   practising only the numbers of the landing.
+
+- **A stiff arm is thrown off the floor.** At 5 m/s the first round-offs bounced off the hands at once. Coming in with the shoulders
+  and elbows a little closed, and pushing them open, keeps the hands down longer. And some came in turned already, with both hands
+  down together, which is half a handspring: a check now asks that they go in sideways.
 
 ## How it works
 
@@ -123,6 +129,12 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | **Drop landing from 0.8 m** | | | |
 | the most the mat pushes, body weights | 7.9 | 9.0 | girls 7.17 ± 0.42 |
 | the knees bend to, degrees | 100 | 115 | girls 83 ± 14 |
+| **Round-off, from the first hand down** | | | |
+| on the hands, ms | 118 | 133 | |
+| first hand to feet, ms | 285 | 295 | 300 ± 30, on to a vaulting board |
+| the most on the second hand alone, body weights (aimed at) | 2.15 | 1.64 | women 1.48 to 2.38 |
+| goes back at (aimed at) | 4.30 | 4.32 | women 4.30, men 4.32 |
+| comes down at (aimed at) | 1.34 | 1.09 | women 1.50, men 1.20 |
 | **Jump from standing, hands by the head** | 0.33 | 0.40 | men of national teams 0.61 ± 0.05 |
 
 The measured vaults are of several kinds, most of them harder than a plain handspring, and the measured gymnasts are among the
@@ -144,14 +156,16 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 - The woman's plain vault goes too high and too far, and lands at 26 times body weight, which is too hard.
 - **A full twist off the vault did not come.** The best tried went four fifths of the way round and fell, so the
   vault has a half twist.
-- The round-off and the run before a somersault are not built. Each floor skill begins as the feet touch out of a round-off, with
+- The round-off is a drill by itself and not yet joined to a somersault, and the run and hurdle step before it are not built: it begins
+  as the first hand comes down, with a speed and turn that practice chose, 4.9 to 5.2 m/s. That is faster than the 3.3 to 3.7 m/s
+  of the hurdle steps measured. In it, arms follow a plan and give only at the shoulder. Each floor skill begins as the feet touch out of a round-off, with
   the speeds measured of real gymnasts there. The vault begins at the board.
 - Left and right do the same on the ground, so nobody twists while still on the floor, as many real gymnasts do.
 - Take-offs are shorter than measured, 89 to 102 ms on the floor against 112 to 130.
 - Landings are stuck more often than in real life, because practice was told to stick them.
 - A double somersault's landing can ask a joint for two or three times what it holds; it gives, as it should, but real
   gymnasts prepare better.
-- Round-offs, cartwheels, run-ups and board take-offs are not trained yet, nor bridges, splits and leaps, though the shared people
+- Cartwheels, run-ups and board take-offs are not trained yet, nor bridges, splits and leaps, though the shared people
   can now be limber enough for them.
 - Every skill is drawn with a different face, but only one woman and one man have practised, so the build is theirs.
 - She wears a plain one-piece suit to a hand's breadth down the thigh and he a singlet and shorts, all without a design. Both suit and
@@ -181,9 +195,11 @@ Nobody we could read had measured these, so they were set by hand and are not ev
 | `lib/aloft.cap` | flight, spin, twist, contact, landing, balance |
 | `lib/hall.cap` | floor, board, table, mats |
 | `lib/gymnast.cap` | the gymnasts, and what their joints can hold |
-| `lib/routine.cap`, `tumbling.cap`, `vaulting.cap` | the skills, and what counts as going wrong |
+| `lib/routine.cap`, `tumbling.cap`, `vaulting.cap` | the skills |
 | `lib/pushing.cap` | legs and arms that stand on something by the pull of their muscles |
 | `lib/training.cap` | drop landings, jumps, rolls, handstands, back handsprings, and what these two learnt |
+| `lib/rounding.cap` | round-offs |
+| `lib/judging.cap` | how far from well done anything was, for practice and the checks |
 | `lib/skills.cap`, `learnt.cap`, `practice.cap` | the four skills by name, what these two learnt, and practising |
 | `lib/no_cap.cap`, `no_turf.cap` | stand in for shared parts that no gymnast needs, so that the drawing program fits the compiler |
 | `lib/drawn.cap`, `figure.cap` | the shared people dressed for it; a plain wooden figure for looking at movement |
@@ -208,12 +224,15 @@ again. Conference papers of the International Society of Biomechanics in Sports:
 - landing of double backs, ten men, [2936](https://ojs.ub.uni-konstanz.de/cpa/article/view/2936);
 - handspring with one and a half somersaults, Cheetham 1982, [894](https://ojs.ub.uni-konstanz.de/cpa/article/view/894);
 - handspring with a full twist, five men, [5360](https://ojs.ub.uni-konstanz.de/cpa/article/view/5360);
-- standing back handspring, eight gymnasts, [3237](https://ojs.ub.uni-konstanz.de/cpa/article/view/3237).
+- standing back handspring, eight gymnasts, [3237](https://ojs.ub.uni-konstanz.de/cpa/article/view/3237);
+- the second hand in a round-off, five women, [5539](https://ojs.ub.uni-konstanz.de/cpa/article/view/5539).
 
-And [men's national team jumps, PMC12434408](https://pmc.ncbi.nlm.nih.gov/articles/PMC12434408), read the same way.
+And round-offs on to a vaulting board, 22 women, [Park and Kim 2017](https://koreascience.kr/article/JAKO201715147251871.pdf);
+[men's national team jumps, PMC12434408](https://pmc.ncbi.nlm.nih.gov/articles/PMC12434408), read the same way.
 
 Not read in full, only the abstract or an account of it:
 
+- the trailing hand in round-offs, ten women, Seeley and Bressel 2005, [PMC3880892](https://pmc.ncbi.nlm.nih.gov/articles/PMC3880892);
 - wrists and shoulders in a handstand, Kerwin and Trewartha 2001, [doi 10.1097/00005768-200107000-00016](https://doi.org/10.1097/00005768-200107000-00016);
 - landing of a single back somersault, Wu 2019, [doi 10.7717/peerj.7914](https://doi.org/10.7717/peerj.7914);
 - handspring double somersault vault, Hiley 2015, [doi 10.1016/j.humov.2015.05.006](https://doi.org/10.1016/j.humov.2015.05.006);
