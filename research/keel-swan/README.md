@@ -46,11 +46,13 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 After `make native`, `research/keel-swan/draft.sh film` builds the film program through C, which is the quicker one to run. In a folder
 that holds the movement as `dance.txt`, and the theatre's `regent-*.csv` if you have them:
 
+    make FACE COARSE                                        for example: make 40 1500
     film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE        for example: film 0 8674 2 10 640 1500 0 40
 
-It writes one picture for each moment, 50 to the second. The dancer takes two minutes to make the first time. She is then kept in
-`kept-dancer.txt` and `kept-dancer-2.txt`, which take about fifteen seconds to read; delete them when the code that makes her changes.
-`look` draws her by herself in one pose; with `fit` after its numbers it keeps her as she was made and makes only her costume again, in seconds. `draft.sh faces` draws her face near, doing one thing after another.
+`make` makes the dancer, in about six minutes, and keeps her in `kept-dancer.txt` and `kept-dancer-2.txt` (415 MB); run it again when the code that makes her changes. With `fit` after its
+numbers it makes only her costume again, in seconds. `film` reads her in about fifteen seconds and writes one picture for each moment, 50 to the second. The two are apart because together they are over the compiler's limit on size.
+`look` draws her by herself in one pose. `draft.sh faces` draws her face near, doing one thing after another, and `draft.sh heads` a head alone in two minutes.
+`draft.sh enliven` builds the program that gives a dance what a body does of itself: it reads `dance.txt` and writes `alive.txt`, in a second.
 `draft.sh mend` builds the program that takes her limbs out of each other: `mend 34` reads `dance.txt` and writes `mended.txt`, in about four minutes for the whole dance.
 `draft.sh knees` tells how far her knees bend and straighten in the dance.
 
@@ -63,16 +65,16 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 
 ## What is measured
 
-`check.sh` measures two pieces of the dance in `sample/`, taken from the mended movement. Run over the whole 173.5 seconds, the same program found (27 December 2026, on the medical library's movement after `mend`):
+`check.sh` measures two pieces of the dance in `sample/`, taken from the mended movement. Run over the whole 173.5 seconds, the same program found (27 December 2026, on the medical library's movement after `enliven` and `mend`):
 
 | What | Found | Allowed |
 |---|---|---|
 | A foot that stays down, how far it slides between pictures | 1.1 mm | 3 mm |
-| A foot that is down, how far from its mark | 1.2 mm | 8 mm |
-| Lowest knee or toe, under the floor | 0.7 mm | 3 mm |
-| The most sudden change of speed in 20 ms: hips, head, hands | 1.2, 1.3 and 2.8 mm each 20 ms | 4, 6 and 15 |
-| The skirt's nearest to a leg or an arm | 15 mm outside | 0 |
-| The farthest any point of the skirt goes in 20 ms; 770 mm before 27 December, when her legs flung it | 50 mm | 80 mm |
+| A foot that is down, how far from its mark | 1.3 mm | 8 mm |
+| Lowest knee or toe, under the floor | 0.4 mm | 3 mm |
+| The most sudden change of speed in 20 ms: hips, head, hands | 1.1, 1.2 and 3.3 mm each 20 ms | 4, 6 and 15 |
+| The skirt's nearest to a leg or an arm | 14 mm outside | 0 |
+| The farthest any point of the skirt goes in 20 ms; 770 mm before 27 December, when her legs flung it | 51 mm | 80 mm |
 | How far the hem rises above where it rests, with her legs down and her arms clear of it | 28 mm | 45 mm |
 | Moments when a thigh lifts one side of the skirt in which the far side goes down | all of 2,756 | four in five |
 | The deepest any limb is in another, which is two shoes for 40 ms; 80 mm, and 403 places, before `mend` | 13 mm | 20 mm |
@@ -98,11 +100,12 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 ## What is not right yet
 
 - A little speckle is left on her skin where it lies in half shadow, and her collarbones throw a line that is too hard.
-- Her hair meets her forehead too abruptly, and her lashes are thin.
+- Where she travels forwards on pointe her feet run side by side, 9 cm apart; a dancer's pass closer.
+- Her armpits are lumpy when her arms hang, and her hands and feet are plainer than a dancer's.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. 
 - The seams of the bodice do not end in points and it has no hooks.
 - The arch of her foot is made in and does not flatten when she stands on the whole foot. No knot or elastic is made for her ribbons: their ends are tucked in.
-- Her face is plain and a little blank from in front, and her skin is not yet a photograph's. There are small rough patches of shade at her armpits.
+- Her skin is not yet a photograph's. In the shade of her skirt her tights are grainy.
 - The satin of her shoes has folds and shines along its warp, but wears no creases that come and go as she rises.
 - It is not photorealistic.

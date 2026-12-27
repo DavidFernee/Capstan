@@ -1,6 +1,7 @@
 // Keel swan: keep. The dancer written down once she is made, and read again: making her takes two minutes, and reading her a second or two.
 //
 //   Dancer d=dancer_kept(here,paints,face,coarse);        reads kept-dancer.txt and kept-dancer-2.txt if they are hers, and otherwise makes her and writes them
+//   dancer_read(...)                                    the same, but none if they are not there or not hers
 //
 // The files are whole numbers with spaces between: what she is made of, how her skin goes with it, and the cut of the skirt. They are made again if
 // the face or the fineness asked for is another, or if they are not whole. Delete them when the code that makes her has changed.
@@ -43,6 +44,8 @@ Dancer? hear_all(Hearer_ h,Paints p,int face,int coarse){if(h.hear()!=KEPT_AS||h
 // One file may hold 256 MB and she takes more, so she is in two halves.
 bool heard_from(Directory here,string half,Hearer_ h){if(let name=validate_name(half)){if(let text=dir_read(here,name,268435456)){int i=0;int n=text.len();while(i<n){int c=text.at(i);if(c<=32){i+=1;continue;}bool less_than=c==45;if(less_than){i+=1;}int v=0;int digits=0;while(i<n&&text.at(i)>=48&&text.at(i)<58&&digits<18){v=v*10+text.at(i)-48;i+=1;digits+=1;}if(digits==0){return false;}if(less_than){v=-v;}h.n.push(v);}return n>0;}}return false;}
 bool told_to(Directory here,string half,List<string> lines,int from,int to){List<string> l=new List<string>();for(int i=from;i<to;i+=1){l.push(lines[i]);}if(let name=validate_name(half)){return dir_write_log(here,name,escape_log(join(l," ")))==0;}return false;}
-export Dancer dancer_kept(Directory here,Paints p,int face,int coarse){
-    Hearer_ h=new Hearer_{n:new List<int>(),at_:0};if(heard_from(here,"kept-dancer.txt",h)&&heard_from(here,"kept-dancer-2.txt",h)){if(let d=hear_all(h,p,face,coarse)){return d;}}
-    Dancer d=dancer(p,face,coarse);Teller_ t=new Teller_{lines:new List<string>(),row:new List<string>(),n:0};tell_all(t,d,p,face,coarse);t.lines.push(join(t.row," "));int n=t.lines.len();if(!told_to(here,"kept-dancer.txt",t.lines,0,n/2)||!told_to(here,"kept-dancer-2.txt",t.lines,n/2,n)){println("she could not be written down; she will be made again next time");}return d;}
+// Only read, for a program that has no room for all it takes to make her: `programs/make` writes her down for it.
+export Dancer? dancer_read(Directory here,Paints p,int face,int coarse){
+    Hearer_ h=new Hearer_{n:new List<int>(),at_:0};if(heard_from(here,"kept-dancer.txt",h)&&heard_from(here,"kept-dancer-2.txt",h)){return hear_all(h,p,face,coarse);}return none;}
+export void write_down(Directory here,Dancer d,Paints p,int face,int coarse){Teller_ t=new Teller_{lines:new List<string>(),row:new List<string>(),n:0};tell_all(t,d,p,face,coarse);t.lines.push(join(t.row," "));int n=t.lines.len();if(!told_to(here,"kept-dancer.txt",t.lines,0,n/2)||!told_to(here,"kept-dancer-2.txt",t.lines,n/2,n)){println("she could not be written down; she will be made again next time");}}
+export Dancer dancer_kept(Directory here,Paints p,int face,int coarse){if(let d=dancer_read(here,p,face,coarse)){return d;}Dancer d=dancer(p,face,coarse);write_down(here,d,p,face,coarse);return d;}

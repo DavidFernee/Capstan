@@ -8,6 +8,6 @@ cd "$(dirname "$0")/../.."; N=research/keel-swan; mkdir -p "$N/build"; ROOT=$(pw
 make_() { t="$N/build/trimmed/$1"; rm -rf "$t"; from=$(python3 -I "$N/trim.py" "$t" $STAGE "$N/programs/$1.cap"); mkdir -p "$t/lib/native"; cp lib/native/rt.cap "$t/lib/native/rt.cap"
     build/capstanc-native native --strict --release --root "$t" --rt lib/native/rt.cap -o "$N/build/n_$1" $from; chmod 700 "$N/build/n_$1"; }
 bad=0
-for p in checks still look faces heads film shoes enliven mend crossings; do make_ "$p"; done
+for p in checks still look faces heads film make shoes enliven mend crossings; do make_ "$p"; done
 for piece in steps fall; do mkdir -p "$N/build/$piece"; cp "$N/sample/$piece.txt" "$N/build/$piece/dance.txt"; echo "$piece:"; (cd "$N/build/$piece" && "$ROOT/$N/build/n_checks") || bad=1; done
 exit $bad
