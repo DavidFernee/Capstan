@@ -1,6 +1,6 @@
 // The park: where everything stands, who is there and what they are doing, and how the rides' numbers become places. The rides' motion itself is Capstan's (lib/*.cap).
 // Everybody on foot lives by keel-people's life.js: they are asked where to go, and their feet take them. Nothing here moves them.
-// Nobody walks through anything or anybody: each looks as far ahead as they need to stop in, goes round what is there, or stops and waits (see Park.walk).
+// Nobody walks through anything or anybody: each looks as far ahead as they need to stop in, goes round what is there, or stops and waits (keel-people's crowd.js). What is in the way is what is drawn; `blocks` adds only what the drawing can't say: how far a ride swings.
 'use strict';
 const hue_ = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => v / 255);
 const PAINTS = [0xC5281F, 0x1E5AA8, 0xE0AE3A, 0x1F7A55, 0xE0457F, 0x7CC0DE, 0x8A4FB0, 0xF07A2A], COATS = [0xF4EFE4, 0x8A5A34, 0x2E2622, 0xD9B98A, 0xB9BEC4, 0x6E3B20];
@@ -11,14 +11,14 @@ const BODY = .27;
 const EVERY = 250;       // ms between one pose of a mouthful and the next (SHOWS in people/fairgoer_ways.cap)
 
 class Park {
-  constructor(line, H, small, life) {
+  constructor(line, H, small, life, shapes) {
     this.life = life; this.lives = new Map(life.about.people.map((p, i) => [p.of, i])); this.whose = H.people.map(p => this.lives.get(p.of));
     const poses = H.poses; this.line = line; const many = {}; for (const p of poses) many[p] = (many[p] || 0) + 1; this.count = n => many[n] || 0; this.n = line[0]; this.long = line[1]; this.stop = line[2]; this.hook = line[3]; this.drop = line[4]; this.hands = H.people.map(p => p.hold); this.comes = H.people.map(p => p.comes); this.strides = H.people.map(p => p.stride); this.skirts = H.people.map(p => p.skirt); this.guests = []; this.staff = []; H.people.forEach((p, i) => (p.works ? this.staff : this.guests).push(i)); if (!this.staff.length) this.staff = this.guests.slice(0, 1); this.next = 0; this.eye = [0, 5, -20]; this.aboard = []; this.pose = {}; poses.forEach((p, i) => { if (this.pose[p] === undefined) this.pose[p] = i; }); let seed = 19121213; this.luck = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };
-    this.ghost = new GhostTrain(HERE.ghost); this.blocks(); this.ways(); this.fill(small ? 84 : 150); this.t = 0; this.pop = [0];
+    this.ghost = new GhostTrain(HERE.ghost); this.blocks(); this.ground = new Ground({ x: -70, z: -20, wide: 140, deep: 200 }); this.stands({ stand: (name, places) => this.solid(shapes, name, places) }); this.ground.settle(); this.feet = new Crowd([], (x, z, r) => this.touch(x, z, r), BODY); this.manners = new Manners(this.feet, this.luck); this.ways(); this.fill(small ? 84 : 150); this.t = 0; this.pop = [0];
   }
   // ---- the ground plan: what may not be walked through ----
   blocks() {
-    const H = HERE, o = this.rounds = [[...H.gallopers, 5.75], [...H.swing, 7.0]], b = this.boxes = [[-11.2, 114.6, 3.2, 125.4], [-35.4, 60.8, -18.6, 71.2], [-45.4, 25.0, -22.6, 41.0], [7.3, 88.6, 27.7, 114.7]];
+    const H = HERE, o = this.rounds = [[...H.gallopers, 5.75], [...H.swing, 7.0]], b = this.boxes = [[-11.2, 114.6, 3.2, 125.4], [-35.4, 60.8, -18.6, 71.2], [-45.4, 25.0, -22.6, 41.0], [7.3, 88.6, 27.7, 114.7], [9.4, 114, 12.6, 117.6]];
     this.booths = [['floss_stall', 15, 27, 2.25], ['booth_tickets', -13.5, 14, 1.75], ['booth_chips', 9, 84, 2.25], ['booth_hoopla', -14, 86, 2.25], ['booth_tickets', 16.5, 13, 1.75]]; for (const [, x, z, w] of this.booths) b.push([x - w - .1, z - .25, x + w + .1, z + 2.5]);
     this.lamps = [[-7.6, 50], [7.6, 50], [-12, 58], [12.5, 74], [-10, 78], [4, 92], [-14, 104], [6, 106], [-40, 50], [38, 50], [36, 80], [-38, 82], [-7.5, 9.5], [7.5, 9.5], [0, 66]]; for (const [x, z] of this.lamps) o.push([x, z, .2]);
     this.palms = [[-20, 20, 0], [21.5, 20, 1], [-12.5, 46, 1], [13, 44, 0], [-16, 54, 0], [36, 40, 1], [-44, 56, 0], [39, 62, 0], [-40, 90, 1], [-28, 92, 0], [-22, 112, 1], [10, 118, 0], [18, 124, 1], [-24, 130, 0], [8, 140, 1], [-14, 146, 0], [-26, 10.5, 0], [27, 10.5, 1], [-36, 18, 1], [40, 18, 0]]; for (const [x, z] of this.palms) o.push([x, z, Town.BED + .12]); for (const e of [-10.9, 10.9]) o.push([HERE.ghost[0] + e, HERE.ghost[1] - 4.4, .62]);
@@ -29,6 +29,8 @@ class Park {
     // Inside the railway's trestle.
     const c = [[62.5, 7], [-62.5, 7], [-40.3, 159.3], [22.2, 169.4]], n = c.length; this.sides = c.map((p, i) => { const q = c[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l, p, 5.2]; });
   }
+  // Everything that stands still, as it is drawn: the ground is told of every triangle of it.
+  solid(S, name, places) { const e = S.index[name]; if (!e || Math.min(...places.map(p => (Array.isArray(p) ? p : p.at)[11])) > 180) return; const b = S.base, T = e.wide === 4 ? Uint32Array : Uint16Array, idx = new T(S.buffer.slice(b + e.at[3], b + e.at[3] + e.n * e.wide)), at = new Int16Array(S.buffer.slice(b + e.at[0], b + e.at[0] + e.v * 6)), P = new Float32Array(e.v * 3); for (let i = 0; i < P.length; i++) P[i] = at[i] * e.step + e.mid[i % 3]; for (const p of places) { const m = Array.isArray(p) ? p : p.at; this.ground.solid(P, idx, (x, y, z) => SET.at(m, x, y, z)); } }
   // How far outside of everything a body of radius r stands at x, z; and if it touches, the way out.
   touch(x, z, r) {
     let ox = 0, oz = 0; for (const [a, b, q] of this.rounds) { const dx = x - a, dz = z - b, d = Math.hypot(dx, dz); if (d < q + r) { const k = (q + r - d) / (d || 1); ox += dx * k; oz += dz * k; if (!d) ox += q + r; } }
@@ -36,7 +38,7 @@ class Park {
     // The trestle, but for the way in through the mouth.
     if (z < 13 && z > -1.2) { if (Math.abs(x) < 6 || z < 11) { const w = z < 11 ? 2.1 : 2.1 + (z - 11) * 2; const m = Math.abs(x) + r - w; if (m > 0 && (z < 11.6 || Math.abs(x) < 4)) { if (z > 10.6) oz += 12.3 - z; else ox -= Math.sign(x) * m; } } } else if (z >= 13) for (const [nx, nz, p, keep] of this.sides) { const d = -((x - p[0]) * nx + (z - p[1]) * nz) , m = keep + r - Math.abs(d) ; if (this.inner(x, z, nx, nz, p) < keep + r) { const s = this.sign(nx, nz, p), k = keep + r - this.inner(x, z, nx, nz, p); ox += nx * s * k; oz += nz * s * k; } }
     else { if (z > -2.8 - r && Math.abs(x) > 2.1 - r) oz -= z + 2.8 + r; if (z < -9.2 + r) oz += -9.2 + r - z; if (Math.abs(x) > 46 - r) ox -= Math.sign(x) * (Math.abs(x) - 46 + r); }
-    return ox || oz ? [ox, oz] : null; }
+    const g = this.ground.push(x, z, r); if (g && Math.hypot(...g) > Math.hypot(ox, oz)) return g; return ox || oz ? [ox, oz] : null; }
   sign(nx, nz, p) { return (0 - p[0]) * nx + (80 - p[1]) * nz > 0 ? 1 : -1; }
   inner(x, z, nx, nz, p) { return ((x - p[0]) * nx + (z - p[1]) * nz) * this.sign(nx, nz, p); }
   apart(x, z, r) { for (let i = 0; i < 6; i++) { const t = this.touch(x, z, r); if (!t) break; x += t[0] * 1.01; z += t[1] * 1.01; } return [x, z]; }
@@ -57,17 +59,24 @@ class Park {
   strangers(ahead = null) {
     const e = this.eye, away = p => Math.hypot(p.x - e[0], p.z - e[2]), l = this.crowd.filter(p => !p.works).sort((a, b) => away(a) - away(b)), at = new Map(); for (const p of this.aboard) (at.get(p.who) || at.set(p.who, []).get(p.who)).push(p); for (const p of l) { const same = at.get(p.who) || at.set(p.who, []).get(p.who), d = away(p), hidden = !ahead || d > 60 || d > 4 && (p.x - e[0]) * ahead[0] + (p.z - e[2]) * ahead[2] < -.2 * d;
       if (hidden && same.some(o => Math.hypot(o.x - p.x, o.z - p.z) < 45)) { let best = p.who, far = -1; for (const k of this.guests) { const f = Math.min(1e3, ...(at.get(k) || []).map(o => Math.hypot(o.x - p.x, o.z - p.z))); if (f > far) { far = f; best = k; } } if (best !== p.who) { p.who = best; if (p.alive) p.alive.is(this.whose[best]); p.dye = at.has(best) ? .05 + this.luck() * .95 : 0; if (p.floss) p.floss.act = null; } (at.get(best) || at.set(best, []).get(best)).push(p); } else same.push(p); } }
+  // A telephone, for whoever looks at one: a slab of dark glass with a lit front, 150 by 72 by 9 mm. Nobody's make.
+  static phone() {
+    const at = [], look = [], paint = [], idx = [], side = (o, u, v, n, c) => { const k = at.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { at.push(...o.map((q, i) => Math.round((q + u[i] * a + v[i] * b) * 1e4))); const l = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]), x = n[0] / l, y = n[2] / l; look.push(...(n[1] < 0 ? [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1)] : [x, y]).map(q => Math.round(q * 32767))); paint.push(...c); } idx.push(k, k + 1, k + 2, k, k + 2, k + 3); }, X = [.036, 0, 0], Y = [0, .075, 0], Z = [0, 0, .0045], no = p => p.map(v => -v), dark = [30, 32, 38, 10];
+    for (const e of [1, -1]) { const f = p => e > 0 ? p : no(p); side(f(X), Y, Z, [e, 0, 0], dark); side(f(Y), X, Z, [0, e, 0], dark); side(f(Z), X, Y, [0, 0, e], dark); } side([0, 0, .005], [.033, 0, 0], [0, .070, 0], [0, 0, 1], [150, 178, 205, 10]);
+    const v = at.length / 3, parts = [new Int16Array(at), new Int16Array(look), new Uint8Array(paint), new Uint16Array(idx)], o = []; let n = 0; for (const p of parts) { o.push(n); n += p.byteLength + 3 & ~3; } const all = new Uint8Array(n); parts.forEach((p, i) => all.set(new Uint8Array(p.buffer), o[i])); return { index: { phone: { v, n: idx.length, wide: 2, step: 1e-4, mid: [0, 0, 0], at: o } }, base: 0, buffer: all.buffer }; }
+  // Behind a counter, as near to there as there is room for somebody to stand.
+  inside(x, z) { let best = [x, z], least = 1e9; for (let a = -1.6; a < 1.61; a += .1) for (let b = -.5; b < 1.01; b += .1) { const g = this.ground.gap(x + a, z + b), c = Math.hypot(a, b) + Math.max(0, .3 - g) * 20; if (c < least - 1e-6) { least = c; best = [x + a, z + b]; } } return best; }
   fill(n) {
-    const l = this.luck, all = this.crowd = []; const free = (x, z, r) => !this.touch(x, z, r) && all.every(p => Math.hypot(p.x - x, p.z - z) > r + BODY + .05);
+    const l = this.luck, all = this.crowd = this.feet.people = []; const free = (x, z, r) => !this.touch(x, z, r) && all.every(p => Math.hypot(p.x - x, p.z - z) > r + BODY + .05);
     const stand = (x, z, dx, dz, o = {}) => { for (let i = 0; i < 12; i++) { const a = x + (l() - .5) * i * .3, b = z + (l() - .5) * i * .3; if (free(a, b, BODY)) { all.push(this.body(Object.assign({ x: a, z: b, dir: Math.atan2(dz, dx), kind: 'stand' }, o))); return true; } } return false; };
     // Whoever serves, inside the booths; and round each ride people watching, some with floss.
-    for (const [name, x, z] of this.booths) { const s = name === 'floss_stall'; all.push(this.body({ x: x + (s ? .5 : name === 'booth_chips' ? .8 : (l() - .5)), z: z + (s ? .95 : name === 'booth_chips' ? .78 : 1.0), dir: -Math.PI / 2, kind: s ? 'spin' : 'serve', fixed: true, up: .06, tall: 1, works: true, dye: 0, who: this.staff[(this.booths.findIndex(b => b[1] === x) + 1) % this.staff.length] })); }
+    for (const [name, x, z] of this.booths) { const s = name === 'floss_stall'; { const at = [x + (s ? .5 : name === 'booth_chips' ? .8 : (l() - .5)), z + (s ? .95 : name === 'booth_chips' ? .78 : 1.0)], [sx, sz] = s ? at : this.inside(...at); all.push(this.body({ x: sx, z: sz, dir: -Math.PI / 2, kind: s ? 'spin' : 'serve', fixed: true, up: .06, tall: 1, works: true, dye: 0, who: this.staff[(this.booths.findIndex(b => b[1] === x) + 1) % this.staff.length] })); } }
     // And somebody at the fryer behind them, standing where the handle of the basket in its pan comes to their hand.
     { const [, x, z] = this.booths.find(b => b[0] === 'booth_chips'), who = this.staff[2 % this.staff.length], h = this.hands[who][this.pose.fry]; this.pan = [x - .617, .06 + .978, z + 1.49]; if (h) all.push(this.body({ x: this.pan[0] - h[2], z: this.pan[2] + h[0], dir: Math.PI / 2, kind: 'fry', fixed: true, up: .06, tall: 1, works: true, dye: 0, who })); }
-    const watch = (x, z, r, k) => { for (let i = 0; i < k; i++) { const a = l() * 6.28, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (Math.abs(u) > 50) continue; stand(u, v, x - u, z - v, l() < .34 ? this.floss() : {}); } };
-    const f = n / 150; watch(...HERE.gallopers, 6.9, 16 * f); watch(...HERE.swing, 8.2, 14 * f); watch(-27, 66, 11, 8 * f); for (let i = 0; i < 12 * f; i++) stand(-46 + l() * 24, 42.3 + l() * .8, 0, -1, l() < .4 ? this.floss() : {}); for (let i = 0; i < 9 * f; i++) stand(-9 + l() * 10, 113.3 - l() * 1.2, .05, 1, l() < .3 ? this.floss() : {});
+    const watch = (x, z, r, k, ride) => { for (let i = 0; i < k; i++) { const a = l() * 6.28, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (Math.abs(u) > 50) continue; stand(u, v, x - u, z - v, { ride, ...l() < .34 ? this.floss() : {} }); } };
+    const f = n / 150; watch(...HERE.gallopers, 6.9, 16 * f, 'gallopers'); watch(...HERE.swing, 8.2, 14 * f, 'swing'); watch(-27, 66, 11, 8 * f, 'ship'); for (let i = 0; i < 12 * f; i++) stand(-46 + l() * 24, 42.3 + l() * .8, 0, -1, { ride: 'dodgems', ...l() < .4 ? this.floss() : {} }); for (let i = 0; i < 9 * f; i++) stand(-9 + l() * 10, 113.3 - l() * 1.2, .05, 1, { ride: 'ferris', ...l() < .3 ? this.floss() : {} });
     // Little groups, facing one another.
-    for (let i = 0; i < 11 * f; i++) { const g = this.goals[3 + (l() * (this.goals.length - 3) | 0)], x = g[0] + (l() - .5) * 9, z = g[1] + (l() - .5) * 9, m = 2 + (l() * 2.4 | 0), a = l() * 6; for (let k = 0; k < m; k++) { const b = a + k * 6.283 / m; const u = x + Math.cos(b) * .56, v = z + Math.sin(b) * .56; if (free(u, v, BODY)) all.push(this.body(Object.assign({ x: u, z: v, dir: b + Math.PI, kind: 'stand' }, l() < .45 ? this.floss() : {}))); } }
+    for (let i = 0; i < 11 * f; i++) { const g = this.goals[3 + (l() * (this.goals.length - 3) | 0)], x = g[0] + (l() - .5) * 9, z = g[1] + (l() - .5) * 9, m = 2 + (l() * 2.4 | 0), a = l() * 6, group = []; for (let k = 0; k < m; k++) { const b = a + k * 6.283 / m, wide = m === 2 ? .56 : m === 3 ? .64 : .74; const u = x + Math.cos(b) * wide, v = z + Math.sin(b) * wide; if (free(u, v, BODY)) { const p = this.body(Object.assign({ x: u, z: v, dir: b + Math.PI, kind: 'stand' }, l() < .3 ? this.floss() : {})); all.push(p); group.push(p); } } this.manners.chat(group); }
     for (const [x, z, a, c] of this.benches) { const m = Math.hypot(a, c); for (const e of [-.5, .5]) if (l() < .72) all.push(this.body(Object.assign({ x: x - c / m * e, z: z + a / m * e, dir: Math.atan2(c, a), kind: 'bench', fixed: true, tall: .98 + l() * .04 }, l() < .6 ? this.floss() : {}))); }
     // The queue, and walkers.
     this.waiting = []; for (let k = 0; k < 3; k++) { const p = this.body({ x: this.queue[k][0], z: this.queue[k][1], dir: Math.PI / 2, kind: 'queue', slot: k }); all.push(p); this.waiting.push(p); }
@@ -90,48 +99,38 @@ class Park {
   // Which side of the floss the next bite comes out of (shaders.js, `bite`): the stick is turned in the fingers until that side is to the mouth.
   facing(eaten) { const k = Math.floor(eaten * 16 + .01); return k * 2.399 * (k < 3 ? .22 : 1); }
   tick(dt) {
-    this.t += dt; if ((this.sorted = (this.sorted || 0) + dt) > 1 && this.ahead) { this.sorted = 0; this.strangers(this.ahead); } this.ghost.tick(dt); const N = this.pose, all = this.crowd, l = this.luck;
+    this.t += dt; if ((this.sorted = (this.sorted || 0) + dt) > 1 && this.ahead) { this.sorted = 0; this.strangers(this.ahead); } this.ghost.tick(dt); this.sees_ ||= p => this.sees(p); this.manners.tick(dt); const N = this.pose, all = this.crowd, l = this.luck;
     // The day has begun already: whoever has room to is on their way.
     if (!this.begun) { this.begun = true; for (const p of all) if (p.kind === 'walk') { const to = this.towards(p.goal, p.x, p.z), A = p.alive; if (!to || p.luck < .15) continue; A.dir = p.dir = Math.atan2(to[1], to[0]); if (!this.clear(p, this.way_of(p, true))) continue; A.goes(p.dir); A.under_way(p.luck); p.path = this.way_of(p, true); } }
     // The stall: the first in line is served, and the rest move up.
     this.serve = (this.serve || 0) + dt; const head = this.waiting.find(p => p.slot === 0); if (head && head.kind === 'queue' && !head.moving && this.serve > 9) { this.serve = 0; Object.assign(head, this.floss(0), { kind: 'walk', goal: [3, 4, 9, 6][l() * 4 | 0], speed: 1.05, far: 0, slot: undefined, hold: 1.2 }); this.waiting = this.waiting.filter(p => p !== head); this.waiting.forEach(p => p.slot--); }
     for (const p of all) {
       const A = p.alive; p.held = null; if (!A) { if (p.floss) this.eat(p, dt); else { p.a = p.luck < .6 ? N.sit : N.sit_look; p.b = N.sit; p.k = .3 + .3 * Math.sin(this.t * .3 + p.luck * 40); } continue; }
-      if (p.kind === 'walk' || p.kind === 'queue') this.walk(p, dt); A.tick(dt); p.x = A.x; p.z = A.z; p.dir = A.dir; p.vx = Math.cos(A.dir) * A.pace; p.vz = Math.sin(A.dir) * A.pace; p.path = A.standing ? null : this.way_of(p);
-      // Before somebody goes round the head goes there, as far as a neck will.
-      const off = A.going && !A.standing ? Math.max(-.7, Math.min(.7, A.round(A.way))) * .6 : 0; p.look = (p.look || 0) + (off - (p.look || 0)) * Math.min(1, dt * 4);
+      if (p.kind === 'walk' || p.kind === 'queue') this.walk(p, dt); A.tick(dt); p.x = A.x; p.z = A.z; p.dir = A.dir; p.vx = Math.cos(A.dir) * A.pace; p.vz = Math.sin(A.dir) * A.pace; this.feet.claims(p);
       if (p.kind === 'spin') { p.a = N.spin; p.b = N.spin_other; p.k = .5 + .5 * Math.sin(this.t * 2.6); p.held = { much: 1, head: true }; continue; }
       if (p.kind === 'fry') { this.fry(p, N); continue; }
       // Whoever eats stands still for it, and their hands and head do what keel-eating's do.
-      if (p.floss) { if (p.kind === 'stand' || p.eating && A.standing) this.eat(p, dt); else { p.a = p.b = N.floss; p.k = 0; } p.head = (p.head || 0) + ((p.floss.act ? 1 : 0) - (p.head || 0)) * Math.min(1, dt * 5); p.held = { much: 1, head: p.head }; if (p.floss.eaten >= .995 && p.kind === 'stand') { p.kind = 'walk'; p.goal = l() * this.goals.length | 0; } continue; }
-      // What their hands do as they stand; as they go, their arms swing.
-      const s = p.luck, u = (this.t * .11 + s * 37) % 1, shows = u < .12 ? u / .12 : u < .3 ? 1 : u < .42 ? 1 - (u - .3) / .12 : 0, what = p.kind === 'queue' ? (s < .3 ? 'phone' : s < .6 ? 'hands' : null) : p.kind !== 'stand' ? null : s < .46 ? null : s < .58 ? 'phone' : s < .70 ? 'hands' : s < .84 ? 'hip' : s < .91 ? 'point' : s < .95 ? 'cheer' : 'wave', busy = !A.standing || !what ? 0 : s < .84 || p.kind === 'queue' ? 1 : shows; p.busy = (p.busy || 0) + (busy - (p.busy || 0)) * Math.min(1, dt * 3);
-      if (what && p.busy > .01) { p.a = p.b = N[what]; p.k = 0; p.held = { much: p.busy, head: what === 'phone' ? p.busy : 0 }; } } }
-  // Where somebody will have been by the time they stand, had they to stop as soon as they can (or `on`: did they take one step more): it is theirs, and nobody else sets out into it.
-  way_of(p, on = false, to = null, straight = false) {
-    const A = p.alive, l = [[p.x, p.z]]; let x = p.x, z = p.z, dir = to ?? A.dir, left = on ? A.ahead_if_on : A.ahead; if (left > 0) left += .16; const bends = !A.walking ? 0 : A.going && !straight ? A.round(A.way) : A.bend * -.1; let off = Math.max(-.65, Math.min(.65, bends));
-    while (left > .02) { const d = Math.min(left, .2), t = Math.max(-.65 * d, Math.min(.65 * d, off)); dir += t / 2; x += Math.cos(dir) * d; z += Math.sin(dir) * d; dir += t / 2; off -= t; left -= d; l.push([x, z]); } return l; }
-  deep(x, z) { const t = this.touch(x, z, BODY + .1); return t ? Math.hypot(...t) : 0; }
-  // If anything stands there, by eighths of a metre; found out once and kept.
-  wall(x, z) { const m = this.walls ||= new Int8Array(1200 * 1400), i = Math.round((x + 70) * 8), j = Math.round((z + 15) * 8); if (i < 0 || j < 0 || i >= 1200 || j >= 1400) return true; const k = j * 1200 + i; return (m[k] ||= this.touch(i / 8 - 70, j / 8 - 15, BODY + .04) ? 1 : -1) > 0; }
-  clear(p, way) {
-    // Whoever touches something already may go wherever that is less so.
-    let was = this.wall(p.x, p.z) ? this.deep(p.x, p.z) : 0; for (let i = 1; i < way.length; i++) if (this.wall(way[i][0], way[i][1])) { const d = this.deep(way[i][0], way[i][1]); if (d >= was) return false; was = d; } else was = 0;
-    const long = way.length * .2; if (this.visitor) { const [x, z] = this.visitor; for (const w of way) if (Math.hypot(w[0] - x, w[1] - z) < .75) return false; }
-    for (const o of this.crowd) { if (o === p) continue; const l = o.path || [[o.x, o.z]], ox = p.x - o.x, oz = p.z - o.z, apart = Math.hypot(ox, oz); if (apart > long + l.length * .2 + .6) continue; for (let i = 1; i < way.length; i++) for (const q of l) { const r = Math.hypot(way[i][0] - q[0], way[i][1] - q[1]); if (r < .7 && r < Math.hypot(p.x - q[0], p.z - q[1])) return false; } }
-    return true; }
-  // How much room there is that way, metres, up to `most`, for somebody who looks ahead: whoever walks is looked for where they will be by then.
-  free(p, way, most) {
-    const c = Math.cos(way), s = Math.sin(way), pace = Math.max(p.alive.pace, .9);
-    const who = this.crowd.filter(o => o !== p && Math.abs(o.x - p.x) < most + 3 && Math.abs(o.z - p.z) < most + 3); if (this.visitor) who.push({ x: this.visitor[0], z: this.visitor[1] });
-    for (let d = .25; d <= most; d += .25) { const x = p.x + c * d, z = p.z + s * d, t = d / pace; if (this.wall(x, z)) return d - .25; for (const o of who) { const r = Math.hypot(x - o.x - (o.vx || 0) * t, z - o.z - (o.vz || 0) * t); if (r < .72 && (r < Math.hypot(p.x - o.x, p.z - o.z) || r < .5)) return d - .25; } }
-    return most; }
+      if (p.floss) { if (p.kind === 'stand' || p.eating && A.standing) this.eat(p, dt); else { p.a = p.b = N.floss; p.k = 0; } p.head = (p.head || 0) + ((p.floss.act ? 1 : 0) - (p.head || 0)) * Math.min(1, dt * 5); p.held = { much: 1, head: p.head }; if (p.floss.eaten >= .995 && p.kind === 'stand') { p.kind = 'walk'; p.ride = undefined; this.manners.leaves(p); p.goal = l() * this.goals.length | 0; } continue; }
+      // Keel-people's manners: what they look at, what they do with their hands, and who talks.
+      if (A.standing) this.manners.minds(p, dt, { sees: this.sees_, does: p.kind === 'serve' ? 'serves' : p.kind === 'queue' ? 'waits' : p.ride ? 'watches' : 'waits' }); else this.manners.strolls(p, dt, { sees: this.sees_ }); } }
+  // Something on a ride that is worth looking at, for somebody who stands there: the horse that comes past, until it has gone round; a car; the end of the ship; the train, when it is near.
+  sees(p) {
+    const q = this.q, m = p.mind; if (!q || !m) return null; if (!p.ride) { let far = 34; for (const n of ['gallopers', 'swing', 'ferris', 'ship', 'dodgems']) { const d = Math.hypot(HERE[n][0] - p.x, HERE[n][1] - p.z); if (d < far) { far = d; m.ride = n; } } if (!m.ride || m.eyes <= 0) m.train = this.luck() < .2; }
+    if (m.train) { const s = this.on(q[0]); if (Math.hypot(s[0] - p.x, s[2] - p.z) < 60) return [s[0], s[1] + 1, s[2]]; } const n = p.ride || m.ride; if (!n) return null; const [x, z] = HERE[n];
+    const goes_by = (turn, many, r, y) => { const mine = Math.atan2(p.z - z, p.x - x), off = k => { let d = (turn + k * 6.283185 / many - mine) % 6.283185; if (d > Math.PI) d -= 6.283185; if (d < -Math.PI) d += 6.283185; return d; }; if (m.one === undefined || Math.abs(off(m.one)) > 1.35) { let best = 9; for (let k = 0; k < many; k++) { const d = Math.abs(Math.abs(off(k)) - .9) + (off(k) * (m.was || 1) < 0 ? 0 : .3); if (d < best) { best = d; m.one = k; } } } const a = turn + m.one * 6.283185 / many; return [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; };
+    if (n === 'gallopers') return goes_by(q[48], 8, 4.7, 2.0); if (n === 'swing') return goes_by(q[40], 8, 4.6, 2.0);
+    if (n === 'ferris') { const a = q[20] + Math.floor(p.luck * WHEEL.n) * 6.283185 / WHEEL.n; return [x + Math.cos(a) * WHEEL.r, WHEEL.hub + Math.sin(a) * WHEEL.r - 1.5, z]; }
+    if (n === 'ship') { const h = SET.tilt(q[45], x, SHIP.pin, z); return SET.at(h, p.luck < .5 ? 4.4 : -4.4, SHIP.keel + 2, 0); }
+    const i = Math.floor(p.luck * q[100]), o = 101 + i * 5; return [x + q[o], 1.1, z + q[o + 1]]; }
+  way_of(p, on, to, straight) { return this.feet.way_of(p, on, to, straight); }
+  clear(p, way) { this.feet.visitor = this.visitor; return this.feet.clear(p, way); }
+  free(p, way, most) { this.feet.visitor = this.visitor; return this.feet.free(p, way, most); }
   walk(p, dt) {
-    const f = p.floss, A = p.alive; if (p.hold > 0) { p.hold -= dt; A.stays(); return; }
+    const f = p.floss, A = p.alive; if (p.hold > 0) { p.hold -= dt; A.stays(p.turns_to); if (p.hold <= 0) { p.turns_to = null; p.ride = undefined; A.lets_go(); } return; }
     // Whoever eats on the way comes to a stand for the bite.
     if (f && f.eaten < .995) { if (p.eating) { A.stays(); if (f.act) p.ate = true; else if (p.ate) p.ate = p.eating = false; return; } f.t += dt; if (f.t > f.wait + 6) { p.eating = true; f.t = f.wait; A.stays(); return; } }
     let to; if (p.kind === 'queue') { const q = this.queue[p.slot]; to = [q[0] - p.x, q[1] - p.z]; const d = Math.hypot(...to); if (d < .45) { A.stays(Math.PI / 2); return; } if (d < 1.3) { const way = Math.atan2(to[1], to[0]); if (!A.standing) { A.stays(); return; } if (Math.abs(A.round(way)) > .45) { A.stays(way); return; } const far = A.body.pieces.up.far * p.tall, l = []; for (let k = 0; k <= far; k += .2) l.push([p.x + Math.cos(A.dir) * k, p.z + Math.sin(A.dir) * k]); if (this.clear(p, l)) A.steps_up(); return; } }
-    else { to = this.towards(p.goal, p.x, p.z); if (!to || (p.lost || 0) > 7) { p.lost = 0; A.stays(); if (f && f.eaten >= .995) p.floss = null; if (p.goal === this.goals.length && this.waiting.length < 4 && to === null) { p.kind = 'queue'; p.slot = this.waiting.length; this.waiting.push(p); return; } p.goal = !p.floss && this.waiting.length < 3 && this.luck() < .3 ? this.goals.length : this.luck() * this.goals.length | 0; return; } }
+    else { to = this.towards(p.goal, p.x, p.z); if (!to || (p.lost || 0) > 7) { p.lost = 0; A.stays(); if (f && f.eaten >= .995) p.floss = null; if (p.goal === this.goals.length && this.waiting.length < 4 && to === null) { p.kind = 'queue'; p.slot = this.waiting.length; this.waiting.push(p); return; } this.lingers(p); p.goal = !p.floss && this.waiting.length < 3 && this.luck() < .3 ? this.goals.length : this.luck() * this.goals.length | 0; return; } }
     p.lost = A.pace < .1 ? (p.lost || 0) + dt : 0; const want = Math.atan2(to[1], to[0]);
     // Of the ways that lead more or less there, the one with most room.
     if ((p.thinks = (p.thinks || 0) - dt) <= 0) {
@@ -142,13 +141,15 @@ class Park {
     const off = A.round(p.best); if (A.standing) { if (Math.abs(off) > .45) { if (p.room > 2.6) A.stays(p.best); return; } if (this.clear(p, this.way_of(p, true))) A.goes(p.best); else A.stays(); return; }
     p.looks = (p.looks || 0) + 1; if (!A.lands_soon && p.looks % 4) return;
     A.goes(p.best, p.room > 3.6 ? 1 : Math.max(0, (p.room - 2.2) / 1.4)); if (!this.clear(p, this.way_of(p, true)) || !this.clear(p, this.way_of(p, true, null, true))) A.stays(); }
+  // Somebody who gets to where they were going often stays for a while, to see what there is to see.
+  lingers(p) { const l = this.luck; if (l() > .55) return; let far = 24; for (const n of ['gallopers', 'swing', 'ferris', 'ship', 'dodgems']) { const d = Math.hypot(HERE[n][0] - p.x, HERE[n][1] - p.z); if (d < far) { far = d; p.ride = n; } } p.hold = 6 + l() * 22; p.turns_to = p.ride ? Math.atan2(HERE[p.ride][1] - p.z, HERE[p.ride][0] - p.x) : null; }
   turn(a, b, most) { let d = (b - a) % 6.28319; if (d > Math.PI) d -= 6.28319; if (d < -Math.PI) d += 6.28319; return a + Math.max(-most, Math.min(most, d)); }
   // ---- the railway: a place on the line and the axes there ----
   on(s) { const L = this.line; s = ((s % this.long) + this.long) % this.long; let lo = 0, hi = this.n; while (hi - lo > 1) { const m = lo + hi >> 1; if (L[8 + m * 8 + 6] <= s) lo = m; else hi = m; } const o = 8 + lo * 8, q = 8 + (lo + 1) % this.n * 8, b = L[o + 14] || this.long, f = lo + 1 < this.n ? (s - L[o + 6]) / (L[q + 6] - L[o + 6]) : (s - L[o + 6]) / Math.max(this.long - L[o + 6], .01); void b; return [L[o] + (L[q] - L[o]) * f, L[o + 1] + (L[q + 1] - L[o + 1]) * f, L[o + 2] + (L[q + 2] - L[o + 2]) * f]; }
   car(s, half = 1.75) { const a = this.on(s + half), b = this.on(s - half), f = V3.unit(V3.sub(a, b)), u = V3.unit([-f[0] * f[1], 1 - f[1] * f[1], -f[2] * f[1]]); return SET.basis(f, u, V3.cross(f, u), V3.mix(a, b, .5)); }
   // ---- everything that moves, from the rides' own numbers: things to draw, people, floss, and where the seat of whoever is riding is ----
   set(q, me) {
-    const things = new Map(), folk = [], aboard = this.aboard = [], floss = [], N = this.pose, t = this.t, R = this.riders; let seat = null; const thing = (n, at, hue) => (things.get(n) || things.set(n, []).get(n)).push({ at, hue }), ride = (kind, i, p, at, a, b = a, k = 0) => { if (me && me.kind === kind && me.i === i) { seat = at; return; } if (p) { folk.push({ who: p.who, tall: p.tall, dye: p.dye, at, a, b, k }); aboard.push({ who: p.who, x: at[9], z: at[11] }); } };
+    this.q = q;    const things = new Map(), folk = [], aboard = this.aboard = [], floss = [], N = this.pose, t = this.t, R = this.riders; let seat = null; const thing = (n, at, hue) => (things.get(n) || things.set(n, []).get(n)).push({ at, hue }), ride = (kind, i, p, at, a, b = a, k = 0) => { if (me && me.kind === kind && me.i === i) { seat = at; return; } if (p) { folk.push({ who: p.who, tall: p.tall, dye: p.dye, at, a, b, k }); aboard.push({ who: p.who, x: at[9], z: at[11] }); } };
     // The train: two cars and the brakeman's stand between them.
     const s = q[0], flip = m => [-m[0], -m[1], -m[2], m[3], m[4], m[5], -m[6], -m[7], -m[8], m[9], m[10], m[11]], front = this.car(s), back = this.car(s - 4.25), mid = this.car(s - 2, .5); thing('car_front', front); thing('car_back', back); thing('stand', mid); const fun = q[2] === 2 ? Math.max(0, Math.min(1, (1.0 - q[15]) * 2.2 + (q[1] - 9) * .16)) : 0; this.fun = (this.fun || 0) + (fun - (this.fun || 0)) * .04;
     for (let i = 0; i < 20; i++) { const b = i >> 1, c = b < 5 ? front : back, p = R.train[i], up = p && p.luck < .55; ride('train', i, p, flip([...c.slice(0, 9), ...SET.at(c, 1.34 - (b % 5) * .76 + .15, .21, i & 1 ? .3 : -.3)]), b === 5 ? N.sit : N.bar, up ? (p.luck < .3 ? N.up : N.up_other) : b === 5 ? N.sit_look : N.bar_back, up ? this.fun : .5 + .5 * Math.sin(t * 1.3 + i)); }
@@ -167,7 +168,7 @@ class Park {
     const H = this.ghost, night = H.set(thing); for (let i = 0; i < H.cars; i++) { const m = H.car(i), z = m[11] - HERE.ghost[1], wild = this.wild ||= [0, 0, 0, 0]; thing('ghost_car', m, H.hues[i]); H.lit(m); let fright = 0; for (const k in H.shocks) { if (k === 'stir') continue; const d = H.gap(i, H.shocks[k][0]); if (d > 0 && d < H.shocks[k][1]) fright = Math.max(fright, H.out[k]); } wild[i] += (fright - wild[i]) * .1; for (let k = 0; k < 2; k++) { const p = R.ghost[i * 2 + k]; ride('ghost', i * 2 + k, p, SET.put(m, SET.turned(.17, .13, k ? .25 : -.25, 0)), N.bar, p && p.luck < .6 ? N.up : N.bar_back, z > 0 ? wild[i] : 0); } } if (me && me.kind === 'ghost') this.pop[0] = this.wild[me.i >> 1]; else this.pop[0] = 0;
     thing('spinner', SET.turned(HERE.stall[0] + .5, 1.09, HERE.stall[1] + .33, t * 40));
     // Everybody on foot, and what they hold.
-    for (const p of this.crowd) { if (me && me.kind === 'foot' && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < .2) continue; const at = SET.facing(p.x, (p.up || 0), p.z, Math.cos(p.dir), Math.sin(p.dir)); folk.push({ who: p.who, tall: p.tall, dye: p.dye, at, a: p.a, b: p.b, k: p.k, look: p.look, alive: p.alive, held: p.held }); if (p.kind === 'fry') this.basket(p, at, thing); let f = p.floss; if (p.kind === 'spin') f = p.make ||= { eaten: 0, hue: 0, luck: .3, tuft: 0 }; if (f) this.held(p, at, f, thing, floss); }
+    for (const p of this.crowd) { if (me && me.kind === 'foot' && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < .2) continue; const at = SET.facing(p.x, (p.up || 0), p.z, Math.cos(p.dir), Math.sin(p.dir)); folk.push({ who: p.who, tall: p.tall, dye: p.dye, at, a: p.a, b: p.b, k: p.k, look: p.look, alive: p.alive, held: p.held }); if (p.kind === 'fry') this.basket(p, at, thing); const ph = p.alive && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < 30 && p.alive.phone(); if (ph) thing('phone', SET.put(at, SET.basis(V3.cross(ph.up, ph.out), ph.up, ph.out, ph.o.map(v => v * p.tall)))); let f = p.floss; if (p.kind === 'spin') f = p.make ||= { eaten: 0, hue: 0, luck: .3, tuft: 0 }; if (f) this.held(p, at, f, thing, floss); }
     return { things, folk, floss, seat, night }; }
   // Where somebody's floss is, by how their hands are: its middle, the way up the stick, and a tuft in the other hand (people/fairgoer_ways.cap).
   // Frying: the basket stays in the oil a while, then it is taken by its handle, lifted, shaken over the pan and let down again. Our own times, and quicker than chips really take.
@@ -178,9 +179,13 @@ class Park {
     thing('floss_stick', SET.put(spun, SET.turned(0, -.2, 0, 0))); if (f.eaten < .995) floss.push({ at: SET.put(spun, [size, 0, 0, 0, size, 0, 0, 0, size, 0, -.2 * size, 0]), eaten: f.eaten, hue: f.hue, luck: f.luck });
     if (f.tuft > .02) { const k = .3 * f.tuft, l = put(...v.slice(6, 9), 1).map(x => x * p.tall); floss.push({ at: SET.put(at, [k, 0, 0, 0, k * .7, 0, 0, 0, k, l[0], l[1] - .2 * k * .7 + .008, l[2]]), eaten: 0, hue: f.hue, luck: f.luck * .7 }); } }
   // ---- what stands still ----
-  build(P) {
+  // What stands still, and where. The ground asks for it too: what is drawn is what people go round.
+  stands(P) {
     const id = SET.turned(0, 0, 0, 0), at = (h, y = 0) => SET.turned(h[0], y, h[1], 0); for (const n of ['front', 'station', 'railway0', 'railway1', 'railway2', 'railway3', 'lights']) P.stand(n, [id]); P.stand('ferris_stand', [at(HERE.ferris)]); P.stand('swing_base', [at(HERE.swing)]); P.stand('ship_stand', [at(HERE.ship)]); P.stand('gallopers_base', [at(HERE.gallopers)]); P.stand('dodgem_hall', [at(HERE.dodgems)]);
     const kinds = new Map(); for (const [n, x, z] of this.booths) (kinds.get(n) || kinds.set(n, []).get(n)).push(SET.turned(x, 0, z, 0)); for (const [n, l] of kinds) P.stand(n, l); P.stand('lamp_post', this.lamps.map(([x, z], i) => SET.turned(x, 0, z, i))); P.stand('bin', this.bins.map(([x, z]) => SET.turned(x, 0, z, 0))); P.stand('bench', this.benches.map(([x, z, a, c]) => SET.facing(x, 0, z, a, c))); const far = []; for (let i = 0; i < 26; i++) if (Math.abs(i * 12 - 150) > 20) far.push([-150 + i * 12, -25.6, i & 1]); for (const k of [0, 1]) for (const [n, l] of [['palm' + k, this.palms.concat(far.filter(p => Math.abs(p[0]) < 60))], ['palm_far' + k, far.filter(p => Math.abs(p[0]) >= 60)]]) P.stand(n, l.filter(p => p[2] === k).map(([x, z], i) => SET.turned(x, 0, z, i * 1.7))); for (const k of [0, 1, 2, 3]) P.stand('bed' + k, this.palms.filter((_, i) => (i * 7 + (i >> 2)) % 4 === k).map(([x, z], i) => SET.turned(x, 0, z, i * 2.3 + k)));
+  }
+  build(P) {
+    const at = h => SET.turned(h[0], 0, h[1], 0); P.more(Park.phone()); this.stands(P);
     // Rides that turn light the ground about them wherever they have got to: their lamps count where they stand at rest.
     P.shine('ferris_rim', SET.tilt(0, HERE.ferris[0], WHEEL.hub, HERE.ferris[1])); P.shine('swing_top', at(HERE.swing)); P.shine('gallopers_top', at(HERE.gallopers)); P.shine('ship_hull', SET.tilt(0, HERE.ship[0], SHIP.pin, HERE.ship[1])); P.lamplight();
     // The plan from above: paving, planting, and the dark under things.
