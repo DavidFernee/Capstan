@@ -2008,6 +2008,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.function` | functions, returns, scoping, initialisation |
 | `decl.const` | constants and their initialisation order |
 | `decl.struct` | struct declarations and complete initialisation |
+| `decl.struct.extends` | inheritance: a struct that extends another, `as`, `offering` and `Self` |
 | `decl.sensitive` | sensitive structs |
 | `decl.route` | route declarations: a policy, a loader and a protected handler (C1) |
 | `decl.method` | struct methods |
