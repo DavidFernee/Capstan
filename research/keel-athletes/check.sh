@@ -5,15 +5,7 @@
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
-native_() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; }
-# A program is built whole; only one past the compiler's limit on size is built again without what it never uses.
-make_() {
-    out=$1; shift; rm -f "$N/build/$out"
-    if ! said=$(native_ "$@" 2>&1); then
-        case "$said" in *"AST-node limit"*) native_ $(python3 -I "$N/whittle.py" "$N/build/whittled/$out" "$@") || return 1;; *) echo "$out: $said"; return 1;; esac
-    fi
-    chmod 700 "$N/build/$out"
-}
+. research/keel/making.sh; make_() { out=$1; shift; made "$N/build/$out" "$@"; }
 bad=0
 make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
@@ -72,7 +64,7 @@ make_ crowd $BODIES "$N/programs/crowd.cap"
 make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
-make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/oval.cap "$N/football/match/figure.cap"
+make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/carry.cap $N/lib/oval.cap "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/write.cap"
 make_ look_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/look.cap"
