@@ -36,3 +36,5 @@
   over the front foot no harder than legs can push, and batters run between the wickets with the shared running all of Keel's athletes use.
   A batter turning for a second run brakes about as hard as the ground allows, and a fielder with time to spare waits or takes another step, where they
   used to leap.
+  A fielder gets up from the ball at a pace legs can do, hands no longer bend sideways at the wrist in a catch, and high catches far back leave the
+  arms room.
