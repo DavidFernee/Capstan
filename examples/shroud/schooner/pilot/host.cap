@@ -38,7 +38,7 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     List<Pixmap> prints = new List<Pixmap>();
     for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
     Pixmap one = blank(1, 1);
-    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, prints: prints, photos: new List<Pixmap>(), emblems: new List<Pixmap>(), faces: faces_from(faces)};
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), emblems: new List<Pixmap>(), faces: faces_from(faces)};
     return s;
 }
 
@@ -47,7 +47,7 @@ export List<Layer> layers(Screen s) {
     List<Layer> l = new List<Layer>();
     int foot = d.h - SHELF_H - 6;
     if (d.narrow()) { foot = d.h - SHELF_H + 2; }
-    l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.home_dirty});
+    l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.home_dirty || d.time_dirty});
     int cx = 40; if (d.narrow()) { cx = 12; }
     l.push(new Layer{id: LAYER_CARRY, x: cx, y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.home_dirty});
     int dx = d.w - dress_w() - 40; if (d.narrow()) { dx = d.w - dress_w() - 12; }
@@ -61,7 +61,7 @@ export List<Layer> layers(Screen s) {
     // The menu hangs under its own button; the other sheets, in the middle.
     int sx = (d.w - sheet_w(d)) / 2; if (d.sheet == SHEET_MENU) { sx = int_min(12, sx); }
     if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: sx, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.sheet_dirty}); }
-    l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.rail_dirty});
+    l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.rail_dirty || d.time_dirty});
     return l;
 }
 
@@ -82,9 +82,17 @@ export void draw(Screen s, int id) {
     if (id == AT_PHOTOS) { draw_photos(s); }
     if (id >= 0 && id < PROGRAMS) { d.wins[id].dirty = false; }
 }
+// Draws only what lies in one box of a layer, in points from its corner, which is much quicker. The rest of s.p.cv.pm is
+// then no picture of anything. The layer still counts as changed, so that all of it is drawn later.
+export void draw_part(Screen s, int id, int x, int y, int w, int h) {
+    s.part = rect(x * DOTS, y * DOTS, w * DOTS, h * DOTS);
+    draw(s, id);
+    s.part = none;
+    if (id >= 0 && id < PROGRAMS) { s.d.wins[id].dirty = true; }
+}
 // Once every changed layer has been drawn.
 export void settled(Screen s) {
-    s.d.home_dirty = false; s.d.rail_dirty = false; s.d.sheet_dirty = false;
+    s.d.home_dirty = false; s.d.time_dirty = false; s.d.rail_dirty = false; s.d.sheet_dirty = false;
 }
 
 export void press(Screen s, int act, int n) { s.d.act(act, n); }
@@ -96,7 +104,7 @@ export bool later(Screen s) { return talk_later(s.d); }
 export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     s.d.minutes = clamp(minutes, 0, 1439);
     s.d.day = $"{day_name(weekday)} {date} {month_name(month)}";
-    s.d.home_dirty = true; s.d.rail_dirty = true;
+    s.d.time_dirty = true;
     if (s.d.talk.call >= 0) { s.d.wins[AT_ALDIS].dirty = true; }
 }
 // What was typed into the box to find something (1) the letter (2) a message (3), a picture (5) or in the menu (7).
