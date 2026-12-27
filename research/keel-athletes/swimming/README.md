@@ -121,7 +121,8 @@ over them; how far the face turns up after a mouthful is ours.
 ## The water's side of it
 
 `lib/wake.cap` tells [keel-physics' splash](../../keel-physics/lib/splash.cap) how each piece of the body bears on the water and goes through its surface. The bow wave, the trough beside
-the body, the wake, foam, bubbles and drops come from that, and `programs/splash_checks.cap` there holds them to Kelvin's wake and to the bubble sizes measured in breaking waves.
+the body, the wake, foam, bubbles and drops come from that, and `programs/splash_checks.cap` there holds them to Kelvin's wake and to the bubble sizes measured in breaking waves. Drops rise only by
+how fast something crosses the surface upward and are slowed by the air as rain is; a hand leaving the water still throws a few of them about a metre, which nobody has measured on a swimmer.
 
 ## Bodies
 
