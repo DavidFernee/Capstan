@@ -1,0 +1,19 @@
+// spec: decl.struct.extends
+// A guarding child used, and extended, from a second file: what it offers is there, through both backends.
+import "lib/family.cap";
+open struct Player extends Athlete { public int num; int twice() { return self.age() * 2; } }
+struct Coach extends Player { public string team; }
+struct Agent extends Sealed { public int fee; }
+int main() {
+    Athlete a = athlete(30);
+    a.birthday();
+    println($"{a.age()} {a.able()} {a.say("ha", 2)} {a.grow(3).able()} {a.notes()}");
+    Player p = new Player{Athlete: athlete(20).grow(5), num: 9};
+    p.birthday();
+    println($"{p.twice()} {p.num} {p.able()} {p.grow(1).num} {p.able()} {(p as Athlete).able()}");
+    Coach c = new Coach{Player: new Player{Athlete: athlete(50), num: 1}, team: "north"};
+    println($"{c.team} {c.twice()} {c.grow(100).team} {c.able()} {(c as Athlete).able()} {(c as Player).num}");
+    Agent g = new Agent{Sealed: sealed(40), fee: 3};
+    println($"{g.able()} {g.grow(4).fee} {g.able()} {seal_of(g as Sealed)} {g.able()}");
+    return 0;
+}

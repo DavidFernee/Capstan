@@ -1,0 +1,46 @@
+//
+// Inheritance in one file: fields and methods at several levels, `as`, Self, and what goes with it.
+struct Person {
+    int years; public int tall;
+    int age() { return self.years; }
+    Person grow(int mm) { self.tall += mm; return self; }
+    void birthday() { self.years += 1; }
+    Person older(int n) { for (int i = 0; i < n; i += 1) { self.birthday(); } return self; }
+}
+Person person(int y) { return new Person{years: y, tall: 1700}; }
+Person baby() { if (START > 0) { return person(0).grow(-1200); } return new Person{years: 0, tall: 1}; }
+struct Athlete { public Person held;
+    public int skill;
+    int score() { return self.skill * 2 + self.held.age(); }
+    Athlete train() { self.skill += 1; return self; }
+} Athlete made_Athlete__grow(Athlete self, int mm) { self.held.grow(mm); return self; } Athlete made_Athlete__older(Athlete self, int n) { self.held.older(n); return self; }
+struct Player { Athlete held;
+    int num;
+    int age() { return 99; }
+    int real() { return self.held.held.age(); }
+    int next() { made_Player__train(self); self.held.held.tall = self.held.held.tall + 1; return self.held.skill; }
+} int Player__score(Player self) { return self.held.score(); } Player Player__grow(Player self, int mm) { made_Athlete__grow(self.held, mm); return self; } void Player__birthday(Player self) { self.held.held.birthday(); } Player Player__older(Player self, int n) { made_Athlete__older(self.held, n); return self; } Player made_Player__train(Player self) { self.held.train(); return self; }
+const int START = 3;
+const Athlete FIRST = new Athlete{held: person(START).grow(5), skill: 3};
+Athlete athlete() { return new Athlete{held: person(30).grow(5), skill: 3}; }
+int height(Person p) { return p.tall; }
+int calls(List<string> log) { log.push("x"); return log.len(); }
+Athlete noted(List<string> log, Athlete a) { log.push("n"); return a; }
+int main() {
+    Athlete a = athlete();
+    a.held.tall = a.held.tall + 1;
+    a.held.tall += 2;
+    a.held.birthday();
+    println($"{a.held.tall} {a.held.age()} {a.score()} {height(a.held)} {FIRST.held.tall} {FIRST.score()} {baby().tall}");
+    println($"{made_Athlete__grow(a, 10).train().skill} {a.held.tall} {made_Athlete__older(a, 3).held.age()}");
+    List<string> log = new List<string>();
+    println($"{made_Athlete__grow(noted(log, a), calls(log)).held.tall} {log.len()}");
+    Player p = new Player{held: made_Athlete__grow(athlete().train(), 7), num: 9};
+    println($"{p.grow(2).num} {p.age()} {p.real()} {p.score()} {p.held.held.tall} {p.next()} {p.held.skill}");
+    List<Person> ps = new List<Person>();
+    ps.push(p.held.held);
+    ps.push(a.held);
+    ps[0].tall = 5;
+    println($"{p.held.held.tall} {ps[1].age()} {ps.len()}");
+    return 0;
+}

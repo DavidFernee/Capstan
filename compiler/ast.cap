@@ -17,11 +17,11 @@ export const int MAX_TOTAL_AST_NODES = 250000;
 // One monotonic budget is shared by every source in a compilation/import graph.
 // It is also shared by interpolated-string sub-lexers.
 export struct CompileBudget {
-    Tainted int source_bytes;  // the bytes of input read so far (IMPLICIT-FLOW-V0.1 R2)
-    int tokens;
-    int ast_nodes;
-    int files;
-    bool exhausted;
+    public Tainted int source_bytes;  // the bytes of input read so far (IMPLICIT-FLOW-V0.1 R2)
+    public int tokens;
+    public int ast_nodes;
+    public int files;
+    public bool exhausted;
 }
 
 export CompileBudget new_compile_budget() {
@@ -58,9 +58,9 @@ export const int TY_PATH = 23;      // a validated name beneath a Directory: Rel
 export const int TY_FMT = 24;       // a file format S2 lets a file hold that is not a type of its own: JsonText, FileBytes; a string at run time
 
 export struct Type {
-    int k;
-    string name;        // struct or policy name
-    List<Type> args;    // element type for List, Map, optional
+    public int k;
+    public string name;        // struct or policy name
+    public List<Type> args;    // element type for List, Map, optional
 }
 
 // ---- syntax tree ----------------------------------------------------------
@@ -122,20 +122,26 @@ export const int N_IMPL = 65;       // impl I<A> for X { ... }: s = I, ty = X, N
 // top-level declarations are otherwise unused by binding identity, so no Node field is added.
 export const int EXPORTED = -1;
 export const int N_TRY = 66;        // e? on a Result (V0.5 §5); rewritten into a match before checking
+export const int N_AS = 68;         // e as P: the parent object inside a child (inheritance); the checker makes it a field access
 export const int N_CLOSURE = 67;    // |T a, ...| -> R { ... }: N_PARAM kids (n of them), then the body block (V0.5 §7)
 
+// `struct C extends P offering a, b`: C's first field, named PARENT_FIELD (no program can write
+// '$'), has type P and holds the parent; the offered names are its N_VAR kids, with n == 1, until
+// inherit() has read them. `open struct P` is marked in P's s3, "open" or "open opaque", until then.
+export const string PARENT_FIELD = "parent$";
+
 export struct Node {
-    int k;
-    string s;            // name, operator, or escaped string literal
-    string s2;           // if-let variable; protected policy name; field visibility
-    string s3;           // additional declaration marker (e.g. opaque struct)
-    int n;               // integer value, byte length of a string literal, flags
-    int binding_id;      // checker-assigned lexical identity; 0 means not a local binding (on a loop: its number)
-    int line;
-    int col;
-    int file;
-    List<Node> kids;
-    Type? ty;           // declared type (declarations) or computed type (expressions)
+    public int k;
+    public string s;            // name, operator, or escaped string literal
+    public string s2;           // if-let variable; protected policy name; field visibility
+    public string s3;           // additional declaration marker (e.g. opaque struct)
+    public int n;               // integer value, byte length of a string literal, flags
+    public int binding_id;      // checker-assigned lexical identity; 0 means not a local binding (on a loop: its number)
+    public int line;
+    public int col;
+    public int file;
+    public List<Node> kids;
+    public Type? ty;           // declared type (declarations) or computed type (expressions)
 }
 
 // Count a parsed tree iteratively so malformed or adversarial trees cannot make
@@ -159,22 +165,22 @@ export bool charge_ast_nodes(CompileBudget budget, List<Node> roots) {
 // ---- diagnostics ----------------------------------------------------------
 
 export struct Diag {
-    int file;
-    int line;
-    int col;
-    bool error;
-    string code;
-    string msg;
+    public int file;
+    public int line;
+    public int col;
+    public bool error;
+    public string code;
+    public string msg;
 }
 
 export struct Ctx {
-    List<string> files;
-    List<Tainted> sources;
-    List<Diag> diags;
-    bool release;
-    bool seachest_tests;
-    bool strict;
-    bool keep_checks;   // --keep-checks: emit every run-time check, even ones proved unnecessary
+    public List<string> files;
+    public List<Tainted> sources;
+    public List<Diag> diags;
+    public bool release;
+    public bool seachest_tests;
+    public bool strict;
+    public bool keep_checks;   // --keep-checks: emit every run-time check, even ones proved unnecessary
 }
 
 export void report(Ctx c, int file, int line, bool error, string code, string msg) {

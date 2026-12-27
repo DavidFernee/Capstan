@@ -1,0 +1,55 @@
+// spec: decl.struct.extends
+// `extends` with the rest of the language: generics, closures, interfaces, enums, optionals, labels, opaque
+// and public structs, eight levels; and its words as ordinary names.
+interface Show<T> { int show(T self); }
+open struct Person { public int tall; public Tainted int seen; public List<int> marks; int age() { return 7; } Self mark(int n) { self.marks.push(n); return self; } }
+Person person() { return new Person{tall: 3, seen: 4, marks: new List<int>()}; }
+struct Athlete extends Person { public int skill; fn(int) -> int adder() { return |int x| x + self.tall; } }
+impl Show<Athlete> for Athlete { int show(Athlete self) { return self.tall + self.age(); } }
+T same<T>(T x) { return x; }
+T first<T>(List<T> xs) { return xs[0]; }
+int shown<T: Show<T>>(T x) { return x.show(); }
+struct Box<T> { public T item; int size() { return 1; } }
+enum Someone { Runner(Athlete a), Nobody }
+Athlete? find(int n) { if (n == 0) { return none; } return new Athlete{Person: person(), skill: n}; }
+open opaque struct Token { int id; int check(int n) { return self.id - n; } }
+struct Badge extends Token { public int colour; }
+public open struct Page { public int id; }
+public struct Home extends Page { public string title; }
+open struct L1 { public int n; int top() { return self.n; } Self up() { self.n += 1; return self; } }
+open struct L2 extends L1 { public int b; }
+open struct L3 extends L2 { public int c; }
+open struct L4 extends L3 { public int d; }
+open struct L5 extends L4 { public int e; }
+open struct L6 extends L5 { public int f; }
+open struct L7 extends L6 { public int g; }
+struct L8 extends L7 { public int h; }
+L4 four() { return new L4{L3: new L3{L2: new L2{L1: new L1{n: 1}.up(), b: 2}, c: 3}, d: 4}; }
+struct open { public int extends; }
+int offering(int as) { return as + 1; }
+struct Node { public Node? next; public int n; Self linked(Node o) { self.next = o; return self; } }
+int main() {
+    Athlete a = new Athlete{skill: 2, Person: person().mark(5).mark(6)};
+    fn(int) -> int add = a.adder();
+    a.tall += 1;
+    println($"{add(1)} {shown<Athlete>(a)} {shown(a)} {first(a.marks)} {same(a.tall)} {same(a).tall} {first<int>(a.marks)}");
+    Box<Athlete> b = new Box<Athlete>{item: a};
+    println($"{b.item.tall} {b.item.mark(9).skill} {b.item.marks.len()} {b.size()}");
+    Someone s = Someone.Runner(a);
+    match (s) { case Runner(r) { println($"{r.age()} {(r as Person).marks[2]}"); } case Nobody { println("nobody"); } }
+    if (let f = find(3)) { println($"{f.skill} {f.tall}"); }
+    Tainted int t = a.seen;
+    println($"{t}");
+    Badge g = new Badge{Token: new Token{id: 9}, colour: 1};
+    Home h = new Home{Page: new Page{id: 6}, title: "home"};
+    println($"{g.check(2)} {h.id} {h.title}");
+    L8 l = new L8{L7: new L7{L6: new L6{L5: new L5{L4: four().up(), e: 5}, f: 6}, g: 7}, h: 8};
+    l.n += 10;
+    println($"{l.up().h} {l.top()} {l.n + l.b + l.c + l.d + l.e + l.f + l.g + l.h} {(l as L1).n} {(l as L5).e}");
+    open o = new open{extends: 4};
+    int as = offering(o.extends);
+    println($"{as}");
+    Node one = new Node{next: none, n: 1};
+    println($"{new Node{next: none, n: 2}.linked(one).n}");
+    return 0;
+}

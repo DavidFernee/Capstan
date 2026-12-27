@@ -126,7 +126,9 @@ parameter named `self`.
 ### Semantics
 
 A struct declaration introduces a struct type whose objects have one variable for each field.
-Objects are created by `new` (§13.4), which gives every field a value.
+Objects are created by `new` (§13.4), which gives every field a value. A field is private to the
+source file that declares its struct unless it is marked `public`; in a program of one source file
+the mark changes nothing.
 
 A method is a function with one additional parameter that precedes those written: `self`, of
 the struct's type, which receives the object on which the method is called (§13.4). In a
@@ -135,6 +137,9 @@ method is generic in them (§8).
 
 Methods are not fields: a method cannot be read as a value, and two methods of one struct
 shall have different names.
+
+NOTE A struct declared `open`, a `parent-clause` and a method whose result type is `Self` belong
+to inheritance, which is not yet stable.
 
 ## 7.5 Enums
 

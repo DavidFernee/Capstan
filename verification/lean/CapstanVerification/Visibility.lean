@@ -4,7 +4,7 @@ namespace CapstanVerification
 
 /-!
 A small formal judgement for the module-identity boundary introduced by
-Capstan's private struct fields and opaque structs.
+Capstan's struct fields, which are private unless marked `public`, and opaque structs.
 
 This models the policy only. It does not yet extract or verify the production
 Capstan checker, parser, import loader, AST source identities, or diagnostics.
@@ -22,13 +22,13 @@ inductive FieldOperation where
 
 structure FieldDeclaration where
   ownerModule : ModuleId
-  explicitlyPrivate : Bool
+  markedPublic : Bool
   opaqueType : Bool
   deriving DecidableEq, Repr
 
-/-- A field is hidden if its declaration is private or its containing type is opaque. -/
+/-- A field is hidden unless its declaration is marked public and its containing type is not opaque. -/
 def fieldIsHidden (field : FieldDeclaration) : Bool :=
-  field.explicitlyPrivate || field.opaqueType
+  !field.markedPublic || field.opaqueType
 
 /-- The policy judgement for reading, writing, or initialising a field. -/
 def permitsFieldOperation (currentModule : ModuleId)
@@ -49,10 +49,10 @@ theorem field_operation_same_policy (module : ModuleId)
     permitsFieldOperation module field .initialise := by
   constructor <;> rfl
 
-/-- A private field is inaccessible from a different defining module. -/
+/-- A field that is not marked public is inaccessible from a different defining module. -/
 theorem private_field_denied_cross_module
     (currentModule : ModuleId) (field : FieldDeclaration)
-    (hPrivate : field.explicitlyPrivate = true)
+    (hPrivate : field.markedPublic = false)
     (hDifferent : currentModule ≠ field.ownerModule) :
     permitsFieldOperation currentModule field .read = false := by
   simp [permitsFieldOperation, fieldIsHidden, hPrivate, hDifferent]
@@ -65,10 +65,10 @@ theorem opaque_field_denied_cross_module
     permitsFieldOperation currentModule field .write = false := by
   simp [permitsFieldOperation, fieldIsHidden, hOpaque, hDifferent]
 
-/-- Public, non-opaque fields remain accessible across module boundaries. -/
+/-- Fields marked public, of types that are not opaque, are accessible across module boundaries. -/
 theorem public_field_permitted_cross_module
     (currentModule : ModuleId) (field : FieldDeclaration)
-    (hPublic : field.explicitlyPrivate = false)
+    (hPublic : field.markedPublic = true)
     (hNonOpaque : field.opaqueType = false) :
     permitsFieldOperation currentModule field .read = true := by
   simp [permitsFieldOperation, fieldIsHidden, hPublic, hNonOpaque]
@@ -98,16 +98,16 @@ theorem opaque_construction_permitted_owner
 
 example : permitsFieldOperation 2
     { ownerModule := 1,
-      explicitlyPrivate := true, opaqueType := false } .read = false := by
+      markedPublic := false, opaqueType := false } .read = false := by
   decide
 
 example : permitsFieldOperation 2
     { ownerModule := 1
-      explicitlyPrivate := false, opaqueType := true } .initialise = false := by
+      markedPublic := true, opaqueType := true } .initialise = false := by
   decide
 
 example : permitsFieldOperation 2
-    { ownerModule := 1, explicitlyPrivate := false,
+    { ownerModule := 1, markedPublic := true,
       opaqueType := false } .write = true := by
   decide
 

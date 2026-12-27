@@ -6,14 +6,14 @@
 const int MAX_GRANT_OBJECT_ROLES = 8;
 
 export struct Checker {
-    Ctx ctx;
-    bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
-    List<string> run_names; // the name an executable records for each file (main's recorded_name); empty: ctx.files
-    Map<Node> structs;
-    Map<Node> fns;
-    Map<Node> policies;
-    Map<int> policy_ids;
-    Map<Node> consts;
+    public Ctx ctx;
+    public bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
+    public List<string> run_names; // the name an executable records for each file (main's recorded_name); empty: ctx.files
+    public Map<Node> structs;
+    public Map<Node> fns;
+    public Map<Node> policies;
+    public Map<int> policy_ids;
+    public Map<Node> consts;
     Map<Type> const_types;
     List<Map<Type>> scopes;
     int depth;
@@ -25,22 +25,22 @@ export struct Checker {
     int asserts;
     List<Map<int>> used;        // per scope: name -> read count (CWE-563)
     List<Map<Node>> decl_at;    // per scope: name -> declaring node
-    Map<Node> enums;
-    bool privileged;            // inside a protected function, policy or test
-    int next_binding_id;        // unique within this checked compilation
-    string fn_name;             // the function being checked; "" in tests and policies
-    bool main_status;           // main's int result is the process status (0..255, CWE-681); false only in the CCAM tools, whose Halt carries all 64 bits
-    List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
-    List<bool> decoder_files;   // per file of ctx.files: an audited decoder (decoder_members, set by the loader)
-    string build_pins;          // source_pins() of the program being checked (set by the loader)
-    bool whole_pinned;          // the program is the compiler's own whole pinned program (decision 16)
-    Map<Node> fn_names;         // every function and policy as declared, generic ones included
-    List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
-    List<int> privileged_files; // per file of ctx.files: its privileges, PRIV_* (privileged_member, set by the loader)
-    Map<int> priv_seen;         // privilege refusals already reported, by file and line
-    List<int> privileged_named; // per file: privileges the operator granted it by name (--privileged-tests), kept by privilege_closure
-    List<string> priv_why;      // per file: why privilege_closure took a pinned privilege away ("" if it did not)
-    Map<int> cvocab;            // the C vocabulary of CSource fixed text, read once (c_vocab_load)
+    public Map<Node> enums;
+    bool privileged;                   // inside a protected function, policy or test
+    int next_binding_id;               // unique within this checked compilation
+    string fn_name;                    // the function being checked; "" in tests and policies
+    public bool main_status;           // main's int result is the process status (0..255, CWE-681); false only in the CCAM tools, whose Halt carries all 64 bits
+    List<Node> held;                   // K1.2: paths whose lock is held (enclosing locking blocks)
+    public List<bool> decoder_files;   // per file of ctx.files: an audited decoder (decoder_members, set by the loader)
+    public string build_pins;          // source_pins() of the program being checked (set by the loader)
+    public bool whole_pinned;          // the program is the compiler's own whole pinned program (decision 16)
+    Map<Node> fn_names;                // every function and policy as declared, generic ones included
+    public List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
+    public List<int> privileged_files; // per file of ctx.files: its privileges, PRIV_* (privileged_member, set by the loader)
+    Map<int> priv_seen;                // privilege refusals already reported, by file and line
+    public List<int> privileged_named; // per file: privileges the operator granted it by name (--privileged-tests), kept by privilege_closure
+    List<string> priv_why;             // per file: why privilege_closure took a pinned privilege away ("" if it did not)
+    Map<int> cvocab;                   // the C vocabulary of CSource fixed text, read once (c_vocab_load)
     bool cvocab_ready;
     Map<int> cvocab_seen;       // vocabulary faults already reported, by place and name
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
@@ -51,6 +51,7 @@ export struct Checker {
     Map<int> oblig_types;
     int oblig_walk;             // how many types discards_enum is deciding, one inside another
     int oblig_low;              // the shallowest undecided type the current walk has met
+    bool extended;              // some struct of the program extends another
 }
 
 // True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
@@ -421,7 +422,9 @@ void check_type(Checker c, Node at, Type t, bool allow_void) {
     if (t.k == TY_VOID && !allow_void) {
         error_at(c.ctx, at, "", "void is only allowed as a function return type");
     }
-    if (t.k == TY_STRUCT && !c.structs.has(t.name)) {
+    if (t.k == TY_STRUCT && t.name == "Self") {
+        error_at(c.ctx, at, "", "Self can be used only as the result of a struct's method that ends in return self;");
+    } else if (t.k == TY_STRUCT && !c.structs.has(t.name)) {
         error_at(c.ctx, at, "", "unknown type '" + t.name + "'" + suggest(t.name, type_names(c)));
     }
     if (t.k == TY_GRANT && !c.policies.has(t.name)) {
@@ -2531,10 +2534,26 @@ void check_hardcoded(Checker c, Node at, string name, Node value) {
 
 // ---- expressions ----------------------------------------------------------------
 
+// A field is private to the file that declares its struct unless it is marked `public`; every field
+// of an opaque struct is private (the parser refuses the mark there).
 bool field_is_private(Checker c, string sname, Node fd) {
-    if (fd.s2 == "private") { return true; }
+    if (fd.s2 != "public") { return true; }
     if (let st = c.structs.get(sname)) { return st.s3 == "opaque"; }
     return false;
+}
+
+// Where a node was written, as "file:line".
+string node_place(Checker c, Node n) {
+    if (n.file < 0 || n.file >= c.ctx.files.len()) { return "written by the compiler"; }
+    return c.ctx.files[n.file] + ":" + int_to_str(n.line);
+}
+
+// What to write instead, for a use of private field fd of st from another file.
+string private_field_help(Checker c, Node st, Node fd) {
+    if (st.file < 0 || st.file >= c.ctx.files.len()) { return ""; }
+    string home = c.ctx.files[st.file];
+    if (st.s3 == "opaque") { return "; " + st.s + " is opaque, so use a function that " + home + " exports"; }
+    return "; use a function that " + home + " exports, or, if any file may read and change the field, mark it `public` (" + node_place(c, fd) + ")";
 }
 
 List<string> field_names(Checker c, string sname, int requester_file) {
@@ -2729,6 +2748,13 @@ Type check_expr_kind(Checker c, Node e) {
             if (ot.k != TY_ERR) { error_at(c.ctx, e, "", "'" + type_str(ot) + "' has no field '" + e.s + "'"); }
             return typed(e, mk_type(TY_ERR));
         }
+        if (c.extended) {
+            string holder = field_owner(c, ot.name, e.s);
+            if (holder != "") {
+                if (!reach_parent(c, e, holder, "inherited")) { return typed(e, mk_type(TY_ERR)); }
+                ot = ty_of(e.kids[0]);
+            }
+        }
         if (let sst = c.structs.get(ot.name)) {
             if (private_elsewhere(c, e, sst, "type")) { return typed(e, mk_type(TY_ERR)); }
             if (sst.n == 2 && !lock_held(c, e.kids[0])) {
@@ -2744,7 +2770,7 @@ Type check_expr_kind(Checker c, Node e) {
             if (field_is_private(c, ot.name, fd)) {
                 if (let owner = c.structs.get(ot.name)) {
                     if (e.file != owner.file) {
-                        error_at(c.ctx, e, "CAP-PRIVATE", "private field '" + e.s + "' of " + ot.name + " is accessible only within its defining module");
+                        error_at(c.ctx, e, "CAP-PRIVATE", "private field '" + e.s + "' of " + ot.name + " is accessible only within its defining module" + private_field_help(c, owner, fd));
                         return typed(e, mk_type(TY_ERR));
                     }
                 }
@@ -2780,6 +2806,7 @@ Type check_expr_kind(Checker c, Node e) {
         }
         return typed(e, mk_type(TY_ERR));
     }
+    if (k == N_AS) { return typed(e, check_as(c, e)); }
     if (k == N_METHOD) { return typed(e, check_method(c, e)); }
     if (k == N_CALL) { return typed(e, check_call(c, e)); }
     if (k == N_NEW) { return typed(e, check_new(c, e)); }
@@ -4523,6 +4550,21 @@ Type check_method(Checker c, Node e) {
             }
         }
         string mangled = rt.name + "__" + e.s;
+        if (c.extended && !c.fns.has(mangled)) {
+            string giver = method_owner(c, rt.name, e.s);
+            if (let inherited = c.fns.get(giver + "__" + e.s)) {
+                if (inherited.s3 == "self") {
+                    // The value is the child it was called on: the method inherit() made for it.
+                    if (!parent_open_to(c, e, rt.name, giver)) { giver = ""; } else { mangled = "$self$" + mangled; }
+                } else if (reach_parent(c, e, giver, "inherited")) {
+                    mangled = giver + "__" + e.s;
+                } else { giver = ""; }
+                if (giver == "") {
+                    for (int a2 = 1; a2 < e.kids.len(); a2 += 1) { check_expr(c, e.kids[a2]); }
+                    return mk_type(TY_ERR);
+                }
+            }
+        }
         if (c.fns.has(mangled)) {
             e.k = N_CALL;
             e.s = mangled;
@@ -6616,8 +6658,10 @@ Type check_new(Checker c, Node e) {
             seen.set(init.s, 1);
             if (!opaque_external) {
                 if (let fd = field_decl(c, e.s, init.s)) {
-                    if (field_is_private(c, e.s, fd) && init.file != st.file) {
-                        error_at(c.ctx, init, "CAP-PRIVATE", "private field '" + init.s + "' of " + e.s + " may be initialised only within its defining module");
+                    if (init.s == PARENT_FIELD && field_is_private(c, e.s, fd) && init.file != st.file) {
+                        error_at(c.ctx, init, "CAP-PRIVATE", "private state of " + e.s + " must be initialised by its defining module; make the value with a function that module exports");
+                    } else if (field_is_private(c, e.s, fd) && init.file != st.file) {
+                        error_at(c.ctx, init, "CAP-PRIVATE", "private field '" + init.s + "' of " + e.s + " may be initialised only within its defining module" + private_field_help(c, st, fd));
                     } else {
                         expect_value(c, text_value(init, 0, ty_of(fd)), init.kids[0], vt, ty_of(fd), "field '" + init.s + "'");
                     }
@@ -6633,13 +6677,16 @@ Type check_new(Checker c, Node e) {
                 if (!seen.has(st.kids[j].s)) {
                     if (field_is_private(c, e.s, st.kids[j]) && e.file != st.file) {
                         missing_private = true;
+                    } else if (st.kids[j].s == PARENT_FIELD) {
+                        string p = ty_of(st.kids[j]).name;
+                        error_at(c.ctx, e, "CWE-908", "the " + p + " inside " + e.s + " is not given; write new " + e.s + "{" + p + ": ..., ...} with a new " + p);
                     } else {
                         error_at(c.ctx, e, "CWE-908", "field '" + st.kids[j].s + "' of " + e.s + " is not initialised");
                     }
                 }
             }
             if (missing_private) {
-                error_at(c.ctx, e, "CAP-PRIVATE", "private state of " + e.s + " must be initialised by its defining module");
+                error_at(c.ctx, e, "CAP-PRIVATE", "private state of " + e.s + " must be initialised by its defining module; make the value with a function that module exports");
             }
         }
         return mk_named(TY_STRUCT, e.s);
@@ -6719,6 +6766,10 @@ void check_stmt(Checker c, Node s) {
         }
         if (!lvalue_ok(target)) {
             error_at(c.ctx, s, "", "cannot assign to this expression");
+            return;
+        }
+        if (target.k == N_GETF && target.s == PARENT_FIELD) {
+            error_at(c.ctx, s, "CAP-EXTENDS", "the parent inside a child is given when the child is made, and cannot be replaced; change its fields, or make a new child");
             return;
         }
         if (byteint_index(target)) {
@@ -8130,7 +8181,7 @@ export Checker new_checker(Ctx ctx) {
         privileged_files: new List<int>(), decoder_files: new List<bool>(), build_pins: "", whole_pinned: false, priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>(),
         inst_site: new Map<Node>(), seen252: new Map<int>(), oblig_types: new Map<int>(),
-        oblig_walk: 0, oblig_low: 0
+        oblig_walk: 0, oblig_low: 0, extended: false
     };
 }
 
@@ -10705,7 +10756,7 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
 // ---- an exported declaration exposes no private type ---------------------------------
 // Everything another file can see of an exported declaration is checked: a function's, policy's
 // or constant's types; the types of an exported struct's fields, unless the struct is `opaque` or
-// the field `private` (no other file can read, write or initialise those, so their types stay
+// the field private, as it is unless marked `public` (no other file can read, write or initialise those, so their types stay
 // the module's own); the parameter and result types of its methods; an exported enum's payloads;
 // an exported interface's signatures; the bounds of the type parameters of any of them; and the
 // methods of an impl other files can select (its interface is exported and neither its type nor
@@ -10806,7 +10857,7 @@ void vis_exposure(Ctx ctx, Map<Node> named, VisScope sc, Node d) {
     if (d.k == N_FN || d.k == N_POLICY || d.k == N_CONST) { vis_exposed_sig(ctx, named, sc, d, shown, d); }
     if (d.k == N_STRUCT && d.s3 != "opaque") {
         for (int f = 0; f < d.kids.len(); f += 1) {
-            if (d.kids[f].k == N_FIELD && d.kids[f].s2 != "private") {
+            if (d.kids[f].k == N_FIELD && d.kids[f].s2 == "public") {
                 if (let ft2 = d.kids[f].ty) { vis_exposed_type(ctx, named, sc, d, shown, ft2, d.kids[f], 0); }
             }
         }
@@ -10901,6 +10952,7 @@ Map<int> builtin_type_names() {
         if (spelled != "") { out.set(spelled, 1); }
     }
     out.set("CChunk", 1);
+    out.set("Self", 1);       // the result of a method that returns its receiver (self_results)
     out.set("fn", 1);
     out.set("to", 1);
     return out;
@@ -10993,6 +11045,559 @@ int check_visibility(Ctx ctx, List<bool> seachest, List<Node> decls, Map<string>
         exposures += ctx.diags.len() - before;
     }
     return exposures;
+}
+
+// ---- inheritance (docs/proposals/INHERITANCE-V0.1.md) ------------------------------
+// `struct C extends P` holds one whole P in its first field, PARENT_FIELD, and may use P's fields
+// and methods as if they were its own. Nothing is overridden, and neither type converts to the
+// other. inherit() runs on the declarations as written: it checks the family of each child, makes
+// the few methods the child needs, and names the parent's value in each `new C{P: ...}`. A use of
+// an inherited member becomes a use of the parent where the checker resolves it (reach_parent).
+// Everything after the checker sees a struct that holds another, and judges it as one.
+
+const int MAX_LEVELS = 8;
+
+// The field of st that holds its parent, if st extends another struct.
+Node? parent_field(Node st) {
+    if (st.k == N_STRUCT && st.kids.len() > 0 && st.kids[0].s == PARENT_FIELD) { return st.kids[0]; }
+    return none;
+}
+
+// The parent's name; "" if st extends nothing.
+string parent_name(Node st) {
+    if (let held = parent_field(st)) { return ty_of(held).name; }
+    return "";
+}
+
+bool declares_field(Node st, string name) {
+    for (int i = 0; i < st.kids.len(); i += 1) {
+        if (st.kids[i].k == N_FIELD && st.kids[i].s == name) { return true; }
+    }
+    return false;
+}
+
+// The struct that declares `member` (a method, or else a field) for a value of struct `name`: the
+// struct itself or the nearest one above it; `name` if there is none. `by_name` holds the declarations.
+string member_owner(Map<Node> by_name, string name, string member, bool method) {
+    string at = name;
+    for (int level = 0; level < MAX_LEVELS; level += 1) {
+        if (method && by_name.has(at + "__" + member)) { return at; }
+        if (let st = by_name.get(at)) {
+            if (!method && declares_field(st, member)) { return at; }
+            at = parent_name(st);
+        } else { return name; }
+        if (at == "") { return name; }
+    }
+    return name;
+}
+
+// A struct that guards its parent: it is opaque or has a private field, so another file reaches of
+// its parent only the methods it offers. inherit() marks the parent of every other child `public`.
+bool guards_parent(Node st) {
+    if (let held = parent_field(st)) { return held.s2 != "public"; }
+    return false;
+}
+
+bool has_private_state(Node st) {
+    if (st.s3 == "opaque") { return true; }
+    for (int i = 0; i < st.kids.len(); i += 1) {
+        if (st.kids[i].k == N_FIELD && st.kids[i].s != PARENT_FIELD && st.kids[i].s2 != "public") { return true; }
+    }
+    return false;
+}
+
+export struct Family {
+    Checker c;
+    Map<Node> by_name;            // every declaration
+    Map<List<string>> methods;    // struct -> the names of its methods, offered ones included
+    Map<int> open;                // structs marked `open`
+    List<Node> made;              // the methods inherit() makes
+}
+
+void family_error(Family f, Node at, string msg) { error_at(f.c.ctx, at, "CAP-EXTENDS", msg); }
+
+// `Self m(...) { ... return self; }`: the result is the receiver, whatever child it is called on.
+// Here the result becomes the struct's own type, and s3 = "self" marks the method.
+void self_results(Checker c, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node fn = decls[i];
+        if (fn.k != N_FN || ty_of(fn).k != TY_STRUCT || ty_of(fn).name != "Self") { continue; }
+        if (method_struct(fn) == "" || fn.s3 != "") {
+            error_at(c.ctx, fn, "CAP-EXTENDS", "Self can be used only as the result of a struct's method");
+            continue;
+        }
+        List<Node> pending = new List<Node>();
+        pending.push(fn.kids[fn.n]);
+        while (pending.len() > 0) {
+            Node n = pending[pending.len() - 1];
+            pending.pop();
+            if (n.k == N_CLOSURE) { continue; }
+            bool gives_self = n.k == N_RETURN && n.kids.len() == 1 && n.kids[0].k == N_VAR && n.kids[0].s == "self";
+            if (n.k == N_RETURN && !gives_self) { error_at(c.ctx, n, "CAP-EXTENDS", "a method whose result is Self gives back the object it was called on: every return in it is return self;"); }
+            if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && n.kids[0].s == "self") { error_at(c.ctx, n, "CAP-EXTENDS", "a method whose result is Self cannot assign to self"); }
+            for (int k = 0; k < n.kids.len(); k += 1) { pending.push(n.kids[k]); }
+        }
+        fn.ty = copy_type(ty_of(fn.kids[0]));
+        fn.s3 = "self";
+    }
+}
+
+// Is what child `st` says about its parent allowed?
+bool family_ok(Family f, Node st, Node held) {
+    int before = error_count(f.c.ctx);
+    string pname = ty_of(held).name;
+    if (let p = f.by_name.get(pname)) {
+        if (p.k != N_STRUCT) {
+            family_error(f, held, "'" + pname + "' is not a struct, so " + st.s + " cannot extend it");
+        } else if (!visible_from(f.c.seachest_files, p, st.file)) {
+            error_at(f.c.ctx, held, "CAP-PRIVATE", "type '" + pname + "' is private to " + f.c.ctx.files[p.file] + "; mark its declaration `export` to use it from another file");
+        } else if (!f.open.has(pname)) {
+            family_error(f, held, "struct " + pname + " is not open, so " + st.s + " cannot extend it; its author allows that with `open struct " + pname + "`");
+        } else if (st.s2 == "public" && p.s2 != "public") {
+            family_error(f, held, "public struct " + st.s + " cannot extend " + pname + ", which is not a public struct: what may be served to anyone would include it");
+        }
+    } else {
+        family_error(f, held, "unknown struct '" + pname + "'");
+    }
+    if (declares_field(st, pname)) { family_error(f, held, st.s + " has a field with the name of its parent, " + pname + ", which `new " + st.s + "{" + pname + ": ...}` could not tell apart"); }
+    if (held.n == 1 && !has_private_state(st)) { family_error(f, held, st.s + " has no private field, so it offers everything its parent has; remove `offering`, or give it something to guard"); }
+    return error_count(f.c.ctx) == before;
+}
+
+// Children after their parents. A chain that is too long, or comes back to itself, is refused.
+List<Node> parents_first(Family f, List<Node> children) {
+    List<Node> out = new List<Node>();
+    List<List<Node>> by_level = new List<List<Node>>();
+    for (int l = 0; l <= MAX_LEVELS; l += 1) { by_level.push(new List<Node>()); }
+    for (int i = 0; i < children.len(); i += 1) {
+        int level = 1;
+        string up = parent_name(children[i]);
+        while (up != "" && up != children[i].s && level <= MAX_LEVELS) {
+            level += 1;
+            if (let p = f.by_name.get(up)) { up = parent_name(p); } else { up = ""; }
+        }
+        if (up == children[i].s) {
+            family_error(f, children[i].kids[0], "struct " + children[i].s + " extends itself" + through(children[i]));
+        } else if (level > MAX_LEVELS) {
+            family_error(f, children[i].kids[0], "struct " + children[i].s + " is more than " + int_to_str(MAX_LEVELS) + " levels deep");
+        } else { by_level[level].push(children[i]); }
+    }
+    for (int l2 = 0; l2 <= MAX_LEVELS; l2 += 1) {
+        for (int j = 0; j < by_level[l2].len(); j += 1) { out.push(by_level[l2][j]); }
+    }
+    return out;
+}
+
+string through(Node st) {
+    if (parent_name(st) == st.s) { return ""; }
+    return " by way of " + parent_name(st);
+}
+
+List<string> methods_of(Family f, string name) {
+    if (let ms = f.methods.get(name)) { return ms; }
+    return new List<string>();
+}
+
+// R2 and R3: no level uses the name of something it inherits. A child that guards its parent may
+// use the name of a method it does not offer: that is a method of its own, and the parent's code
+// never calls it.
+void check_level_names(Family f, Node st, Node held) {
+    Map<int> own_fields = new Map<int>();
+    Map<int> own_methods = new Map<int>();
+    Map<int> offered = new Map<int>();
+    for (int i = 0; i < st.kids.len(); i += 1) {
+        if (st.kids[i].k == N_FIELD && st.kids[i].s != PARENT_FIELD) { own_fields.set(st.kids[i].s, i); }
+    }
+    List<string> ms = methods_of(f, st.s);
+    for (int m = 0; m < ms.len(); m += 1) { own_methods.set(ms[m], 1); }
+    for (int o = 0; o < held.kids.len(); o += 1) { offered.set(held.kids[o].s, 1); }
+    bool guards = has_private_state(st);
+    string up = ty_of(held).name;
+    while (up != "") {
+        if (let p = f.by_name.get(up)) {
+            for (int j = 0; j < p.kids.len(); j += 1) {
+                string g = p.kids[j].s;
+                if (g != PARENT_FIELD && (own_fields.has(g) || own_methods.has(g))) { name_taken(f, st, own_fields, g, "field", up); }
+            }
+            List<string> theirs = methods_of(f, up);
+            for (int t = 0; t < theirs.len(); t += 1) {
+                if (own_fields.has(theirs[t])) { name_taken(f, st, own_fields, theirs[t], "method", up); }
+                else if (own_methods.has(theirs[t]) && (!guards || offered.has(theirs[t]))) { name_taken(f, st, own_fields, theirs[t], "method", up); }
+            }
+            if (guards_parent(p)) { up = ""; } else { up = parent_name(p); }
+        } else { up = ""; }
+    }
+}
+
+void name_taken(Family f, Node st, Map<int> own_fields, string name, string what, string owner) {
+    Node at = st;
+    if (let i = own_fields.get(name)) { at = st.kids[i]; }
+    else if (let m = f.by_name.get(st.s + "__" + name)) { at = m; }
+    family_error(f, at, st.s + " cannot declare '" + name + "': it inherits a " + what + " of that name from " + owner + ", and nothing inherited can be replaced");
+}
+
+// `name(args)` on the parent held by `self`, with the parameters of `like` as the arguments.
+Node call_parent(Node like, Node at, string name) {
+    Node held = mk_node_s(N_GETF, PARENT_FIELD, at.file, at.line);
+    held.col = at.col;
+    Node me = mk_node_s(N_VAR, "self", at.file, at.line);
+    me.col = at.col;
+    held.kids.push(me);
+    Node call = mk_node_s(N_METHOD, name, at.file, at.line);
+    call.col = at.col;
+    call.kids.push(held);
+    for (int i = 1; i < like.n; i += 1) {
+        Node arg = mk_node_s(N_VAR, like.kids[i].s, at.file, at.line);
+        arg.col = at.col;
+        call.kids.push(arg);
+    }
+    return call;
+}
+
+// A method `fname` of `st` that calls the parent's method `like` and gives back what it gives, or,
+// if that is Self, `self`.
+Node pass_on(Node st, Node like, Node at, string fname, string method) {
+    Node fn = mk_node_s(N_FN, fname, at.file, at.line);
+    fn.col = at.col;
+    fn.ty = copy_type(ty_of(like));
+    fn.n = like.n;
+    for (int i = 0; i < like.n; i += 1) {
+        Node prm = mk_node_s(N_PARAM, like.kids[i].s, at.file, at.line);
+        prm.col = at.col;
+        prm.s3 = like.kids[i].s3;
+        prm.ty = copy_type(ty_of(like.kids[i]));
+        fn.kids.push(prm);
+    }
+    fn.kids[0].ty = mk_named(TY_STRUCT, st.s);
+    Node body = mk_node(N_BLOCK, at.file, at.line);
+    Node call = call_parent(like, at, method);
+    Node first = mk_node(N_EXPR, at.file, at.line);
+    if (like.s3 != "self" && ty_of(like).k != TY_VOID) { first.k = N_RETURN; }
+    first.col = at.col;
+    first.kids.push(call);
+    body.kids.push(first);
+    if (like.s3 == "self") {
+        fn.ty = mk_named(TY_STRUCT, st.s);
+        fn.s3 = "self";
+        Node back = mk_node(N_RETURN, at.file, at.line);
+        back.col = at.col;
+        Node me = mk_node_s(N_VAR, "self", at.file, at.line);
+        me.col = at.col;
+        back.kids.push(me);
+        body.kids.push(back);
+    }
+    fn.kids.push(body);
+    return fn;
+}
+
+// R7: a method of the child, in the child's own file, for each name it offers. Code in other files
+// calls that, so the parent is read only where it may be.
+void make_offered(Family f, Node st, Node held) {
+    Map<int> seen = new Map<int>();
+    for (int i = 0; i < held.kids.len(); i += 1) {
+        Node name = held.kids[i];
+        if (seen.has(name.s)) { family_error(f, name, "'" + name.s + "' is offered twice"); continue; }
+        seen.set(name.s, 1);
+        string pname = ty_of(held).name;
+        string owner = member_owner(f.by_name, pname, name.s, true);
+        Node? like = f.by_name.get(owner + "__" + name.s);
+        if (!hops_open(f, pname, owner, st.file)) { like = none; }
+        if (let m = like) {
+            Node fn = pass_on(st, m, name, st.s + "__" + name.s, name.s);
+            fn.binding_id = st.binding_id;
+            if (f.by_name.has(fn.s)) { continue; }   // check_level_names has reported it
+            f.by_name.set(fn.s, fn);
+            f.made.push(fn);
+            List<string> ms = methods_of(f, st.s);
+            ms.push(name.s);
+            f.methods.set(st.s, ms);
+        } else {
+            string hint = "";
+            if (let p = f.by_name.get(member_owner(f.by_name, pname, name.s, false))) {
+                if (declares_field(p, name.s)) { hint = ": it is a field, and only methods can be offered; write a method that reads it"; }
+            }
+            if (hint == "") { hint = suggest(name.s, methods_of(f, pname)); }
+            family_error(f, name, pname + " has no method '" + name.s + "' for " + st.s + " to offer" + hint);
+        }
+    }
+}
+
+// May code in `file` pass from struct `from` up to `to` through the parents between them?
+bool hops_open(Family f, string from, string to, int file) {
+    string at = from;
+    while (at != to) {
+        if (let st = f.by_name.get(at)) {
+            if (guards_parent(st) && st.file != file) { return false; }
+            at = parent_name(st);
+        } else { return false; }
+    }
+    return true;
+}
+
+// R8: an inherited Self method called on a child gives the child back, which is evaluated once. For
+// each child, `$self$C__m` does that for every such method m that some call names. It is in the
+// file that may reach the method: the one of a guarding struct on the way up, or else the child's.
+void make_self_methods(Family f, Node st, Map<int> called) {
+    Map<int> seen = new Map<int>();
+    List<string> own = methods_of(f, st.s);
+    for (int o = 0; o < own.len(); o += 1) { seen.set(own[o], 1); }
+    int file = st.file;
+    if (let held = parent_field(st)) {
+        Node below = st;
+        string up = parent_name(st);
+        while (up != "") {
+            if (guards_parent(below)) { file = below.file; }
+            if (!hops_open(f, st.s, up, file) || (file != st.file && !is_exported(st))) { return; }
+            List<string> ms = methods_of(f, up);
+            for (int i = 0; i < ms.len(); i += 1) {
+                if (seen.has(ms[i])) { continue; }
+                seen.set(ms[i], 1);
+                if (let m = f.by_name.get(up + "__" + ms[i])) {
+                    if (m.s3 != "self" || !called.has(ms[i])) { continue; }
+                    Node at = mk_node(N_VAR, file, held.line);
+                    at.col = held.col;
+                    if (file != st.file) { at.line = below.line; at.col = below.col; }
+                    f.made.push(pass_on(st, m, at, "$self$" + st.s + "__" + ms[i], ms[i]));
+                }
+            }
+            if (let p = f.by_name.get(up)) {
+                below = p;
+                up = parent_name(p);
+            } else { up = ""; }
+        }
+    }
+}
+
+void inherit(Checker c, List<Node> decls) {
+    Family f = new Family{c: c, by_name: new Map<Node>(), methods: new Map<List<string>>(), open: new Map<int>(), made: new List<Node>()};
+    self_results(c, decls);
+    List<Node> children = new List<Node>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k != N_STRUCT) { continue; }
+        if (d.s3 == "open" || d.s3 == "open opaque") {
+            f.open.set(d.s, 1);
+            if (d.s3 == "open") { d.s3 = ""; } else { d.s3 = "opaque"; }
+            if (type_param_count(d) > 0) { family_error(f, d, "a generic struct cannot be open"); }
+            if (file_in_seachest(c, d.file)) { family_error(f, d, "no struct of Seachest can be open"); }
+        }
+        if (parent_name(d) != "") { children.push(d); }
+        else if (declares_field(d, PARENT_FIELD)) {   // after its type parameters
+            family_error(f, d, "a generic struct cannot extend another");
+        }
+    }
+    if (children.len() == 0 || error_count(c.ctx) > 0) { return; }
+    c.extended = true;
+    for (int n = 0; n < decls.len(); n += 1) {
+        Node d2 = decls[n];
+        if (d2.s == "" || d2.k == N_TEST || d2.k == N_IMPL || d2.k == N_IMPORT || d2.k == N_ROUTE || d2.k == N_ACCESS) { continue; }
+        f.by_name.set(d2.s, d2);
+        string owner = method_struct(d2);
+        if (owner != "") {
+            List<string> ms = methods_of(f, owner);
+            ms.push(d2.s.slice(owner.len() + 2, d2.s.len()));
+            f.methods.set(owner, ms);
+        }
+    }
+    check_method_names(f, decls, children);
+    if (error_count(c.ctx) > 0) { return; }
+    bool ok = true;
+    for (int k = 0; k < children.len(); k += 1) {
+        if (!family_ok(f, children[k], children[k].kids[0])) { ok = false; }
+    }
+    if (!ok) { return; }
+    List<Node> ordered = parents_first(f, children);
+    if (error_count(c.ctx) > 0) { return; }
+    for (int o = 0; o < ordered.len(); o += 1) {
+        if (!has_private_state(ordered[o])) { ordered[o].kids[0].s2 = "public"; }
+    }
+    for (int o2 = 0; o2 < ordered.len(); o2 += 1) {
+        check_level_names(f, ordered[o2], ordered[o2].kids[0]);
+        make_offered(f, ordered[o2], ordered[o2].kids[0]);
+    }
+    if (error_count(c.ctx) > 0) { return; }
+    for (int o3 = 0; o3 < ordered.len(); o3 += 1) { ordered[o3].kids[0].kids.clear(); ordered[o3].kids[0].n = 0; }
+    Map<int> called = new Map<int>();
+    name_parents(f, decls, called);
+    for (int o4 = 0; o4 < ordered.len(); o4 += 1) { make_self_methods(f, ordered[o4], called); }
+    place_made(f, decls);
+    // What is made here counts towards the limit on a program's size, as if it had been written.
+    if (!charge_ast_nodes(new_compile_budget(), decls)) {
+        family_error(f, children[0].kids[0], "the program is larger than " + int_to_str(MAX_TOTAL_AST_NODES) + " syntax nodes with the methods that inheritance adds to it");
+    }
+}
+
+// A function `P__m` is called as `p.m()`. If P is in a family, it must be written as a method is, with P
+// as `self`: the rules on names and on who keeps the parent know a method by that.
+void check_method_names(Family f, List<Node> decls, List<Node> children) {
+    Map<int> family = new Map<int>();
+    for (int i = 0; i < children.len(); i += 1) {
+        family.set(children[i].s, 1);
+        family.set(parent_name(children[i]), 1);
+    }
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node d = decls[j];
+        if ((d.k != N_FN && d.k != N_POLICY) || method_struct(d) != "") { continue; }
+        for (int k = 1; k + 2 < d.s.len(); k += 1) {
+            if (d.s.at(k) != '_' || d.s.at(k + 1) != '_') { continue; }
+            string owner = d.s.slice(0, k);
+            if (family.has(owner)) {
+                family_error(f, d, "'" + d.s + "' is named like a method of " + owner + ", which extends or is extended, and is not one: give it another name, or make it a method");
+                break;
+            }
+        }
+    }
+}
+
+bool is_method_of(Node d, string name) {
+    return d.k == N_FN && d.n > 0 && d.kids[0].s == "self" && ty_of(d.kids[0]).name == name;
+}
+
+// The methods made for a struct go straight after its own, where its author would have written them.
+void place_made(Family f, List<Node> decls) {
+    List<Node> written = new List<Node>();
+    for (int i = 0; i < decls.len(); i += 1) { written.push(decls[i]); }
+    decls.clear();
+    Map<List<Node>> of = new Map<List<Node>>();
+    for (int m = 0; m < f.made.len(); m += 1) {
+        string child = ty_of(f.made[m].kids[0]).name;
+        List<Node> mine = new List<Node>();
+        if (let known = of.get(child)) { mine = known; }
+        mine.push(f.made[m]);
+        of.set(child, mine);
+    }
+    string child = "";
+    for (int w = 0; w <= written.len(); w += 1) {
+        if (child != "" && (w == written.len() || !is_method_of(written[w], child))) {
+            if (let mine = of.get(child)) {
+                for (int k = 0; k < mine.len(); k += 1) { decls.push(mine[k]); }
+            }
+            child = "";
+        }
+        if (w == written.len()) { break; }
+        if (written[w].k == N_STRUCT) { child = written[w].s; }
+        decls.push(written[w]);
+    }
+}
+
+// `new C{P: e}` gives the parent under its type's name. Also notes every method name that is called.
+void name_parents(Family f, List<Node> decls, Map<int> called) {
+    List<Node> pending = new List<Node>();
+    for (int i = 0; i < decls.len(); i += 1) { pending.push(decls[i]); }
+    for (int m = 0; m < f.made.len(); m += 1) { pending.push(f.made[m]); }
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_METHOD) { called.set(n.s, 1); }
+        if (n.k == N_NEW) {
+            if (let st = f.by_name.get(n.s)) {
+                string pname = parent_name(st);
+                for (int k = 0; k < n.kids.len(); k += 1) {
+                    if (pname != "" && n.kids[k].s == pname) { n.kids[k].s = PARENT_FIELD; }
+                }
+            }
+        }
+        for (int j = 0; j < n.kids.len(); j += 1) { pending.push(n.kids[j]); }
+    }
+}
+
+// ---- using what is inherited
+
+string field_owner(Checker c, string name, string field) {
+    string owner = member_owner(c.structs, name, field, false);
+    if (owner == name) { return ""; }
+    return owner;
+}
+
+string method_owner(Checker c, string name, string method) {
+    string at = name;
+    while (at != "") {
+        if (let g = c.fns.get(at + "__" + method)) {
+            // What is inherited is a method: only of the object's own struct may it be any function.
+            if (at == name || method_struct(g) == at) { return at; }
+        }
+        if (let st = c.structs.get(at)) { at = parent_name(st); } else { at = ""; }
+    }
+    return at;
+}
+
+// May e, where it is written, pass from struct `from` up to its ancestor `to`?
+bool parent_open_to(Checker c, Node e, string from, string to) {
+    string at = from;
+    while (at != to) {
+        if (let st = c.structs.get(at)) {
+            if (private_elsewhere(c, e, st, "type")) { return false; }
+            if (guards_parent(st) && e.file != st.file) {
+                string what = "its " + to + " can be reached only there";
+                if (e.k != N_AS) { what = "it does not offer '" + e.s + "' of " + to; }
+                error_at(c.ctx, e, "CAP-PRIVATE", at + " guards the " + parent_name(st) + " inside it, and outside " + c.ctx.files[st.file] + " " + what);
+                return false;
+            }
+            at = parent_name(st);
+        } else { return false; }
+    }
+    return true;
+}
+
+// Replace e's receiver, a child of `to`, by the `to` inside it. `how` is "as" where the program
+// says so itself and "inherited" where it does not (check_parents tells them apart).
+bool reach_parent(Checker c, Node e, string to, string how) {
+    string at = ty_of(e.kids[0]).name;
+    if (!parent_open_to(c, e, at, to)) { return false; }
+    while (at != to) {
+        if (let st = c.structs.get(at)) {
+            Node held = mk_node_s(N_GETF, PARENT_FIELD, e.file, e.line);
+            held.col = e.col;
+            held.s3 = how;
+            held.kids.push(e.kids[0]);
+            at = parent_name(st);
+            held.ty = mk_named(TY_STRUCT, at);
+            e.kids[0] = held;
+        } else { return false; }
+    }
+    return true;
+}
+
+// `c as P`: e becomes the field access that reads the P inside c.
+Type check_as(Checker c, Node e) {
+    Type from = check_expr(c, e.kids[0]);
+    if (from.k == TY_ERR) { return from; }
+    if (from.k == TY_OPT) {
+        error_at(c.ctx, e, "CWE-476", "'as " + e.s + "' on a value that may be none; unwrap it with if (let x = ...)");
+        return mk_type(TY_ERR);
+    }
+    string to = e.s;
+    if (from.k == TY_STRUCT) {
+        string at = from.name;
+        for (int level = 0; level < MAX_LEVELS && at != to && at != ""; level += 1) {
+            if (let st = c.structs.get(at)) { at = parent_name(st); } else { at = ""; }
+        }
+        if (at == to && from.name != to) {
+            if (!reach_parent(c, e, to, "as")) { return mk_type(TY_ERR); }
+            Node held = e.kids[0];
+            e.k = N_GETF;
+            e.s = PARENT_FIELD;
+            e.s3 = "as";
+            e.kids[0] = held.kids[0];
+            return mk_named(TY_STRUCT, to);
+        }
+    }
+    string why = type_str(from) + " does not extend " + to;
+    if (from.k == TY_STRUCT && from.name == to) { why = "it is one already"; }
+    else if (c.structs.has(to)) {
+        if (from.k == TY_STRUCT && is_above(c, to, from.name)) { why = to + " extends " + from.name + ", and there is no way from a parent to a child"; }
+    }
+    error_at(c.ctx, e, "CWE-843", "cannot take '" + type_str(from) + "' as " + to + ": " + why);
+    return mk_type(TY_ERR);
+}
+
+// Is `parent` above `child`?
+bool is_above(Checker c, string child, string parent) {
+    string at = child;
+    while (at != "" && at != parent) {
+        if (let st = c.structs.get(at)) { at = parent_name(st); } else { at = ""; }
+    }
+    return at == parent;
 }
 
 // ---- generics: monomorphisation -------------------------------------------------
@@ -11658,7 +12263,7 @@ Type? generic_recv_type(Mono m, Map<Type> env, Node e) {
     if (e.k == N_GETF && e.kids.len() == 1) {
         if (let bt = generic_recv_type(m, env, e.kids[0])) {
             Node? sd = m.gstructs.get(bt.name);
-            if (!m.gstructs.has(bt.name)) { sd = m.decl_of.get(bt.name); }
+            if (!m.gstructs.has(bt.name)) { sd = m.decl_of.get(member_owner(m.decl_of, bt.name, e.s, false)); }
             if (let s = sd) {
                 for (int i = 0; i < s.kids.len(); i += 1) {
                     if (s.kids[i].k == N_FIELD && s.kids[i].s == e.s) { return ty_of(s.kids[i]); }
@@ -12962,7 +13567,8 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
     }
     if (kknown.len() == 0 || !kknown[0]) { return none; }
     Type base = kts[0];
-    if (k == N_GETF && base.k == TY_STRUCT) { return mono_field_type(m, base.name, e.s); }
+    if (k == N_GETF && base.k == TY_STRUCT) { return mono_field_type(m, member_owner(m.decl_of, base.name, e.s, false), e.s); }
+    if (k == N_AS) { return mk_named(TY_STRUCT, e.s); }
     if (k == N_INDEX) {
         if ((base.k == TY_LIST || base.k == TY_MAP) && base.args.len() == 1) { return base.args[0]; }
         return none;
@@ -12995,7 +13601,8 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
             return none;
         }
         if (base.k == TY_STRUCT) {
-            if (let md = concrete_decl(m, base.name + "__" + mn)) {
+            if (let md = concrete_decl(m, member_owner(m.decl_of, base.name, mn, true) + "__" + mn)) {
+                if (md.k == N_FN && md.s3 == "self") { return base; }
                 if (md.k == N_FN) { return ty_of(md); }
             }
         }
@@ -13515,6 +14122,10 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     check_reserved_value_names(c.ctx, decls);
     check_seachest_builtin_targets(c, decls);
     check_unique_names(c.ctx, decls);
+    if (error_count(c.ctx) == 0) {
+        inherit(c, decls);
+        if (error_count(c.ctx) > 0) { return; }
+    }
     // An exposure error (an exported declaration names a private type) leaves a program the
     // later passes can read, so they run and report every use of the exposed type from another
     // file as well (private_elsewhere()); after any other error here, nothing more is checked.
@@ -13536,6 +14147,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     for (int g = 0; g < given.len(); g += 1) {
         if (let written = renamed.get(given[g])) { mr.display.set(given[g], written); }
     }
+    if (c.extended) { mr.display.set(PARENT_FIELD, "parent"); }
     c.display = mr.display;
     if (mr.display.keys().len() > 0) {
         for (int d = first; d < c.ctx.diags.len(); d += 1) {
@@ -13676,6 +14288,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_actors(c, decls); }
     if (error_count(c.ctx) == 0) { check_links(c, decls); }
     if (error_count(c.ctx) == 0) { check_giving(c, decls); }
+    if (error_count(c.ctx) == 0 && c.extended) { check_parents(c, decls); }
     check_lock_order(c, decls);
     show_messages(c, decls, true);
     check_policy_effects(c, decls);
@@ -14727,7 +15340,7 @@ void check_locking(Checker c, Node s) {
 //                int, bool, an enum none of whose variants has a payload, an optional of these.
 //                A string literal is Static as an expression (sendable_expr), not as a type.
 //   Copy         deep-copied into the receiver's heap on send, aliasing and cycles preserved:
-//                every plain or public struct, an enum with payloads, List, Map, string, Tainted (label kept),
+//                every plain or public struct whose fields are all public, an enum with payloads, List, Map, string, Tainted (label kept),
 //                Html, LogText, CsvText, NetAddress (an address, not an authority), whose
 //                every reachable part is Static or Copy.
 //   Move         handed over by identity, never copied, so the sender must give it up: the linear
@@ -14736,7 +15349,7 @@ void check_locking(Checker c, Node s) {
 //                2026, revising D25), and an optional or an enum value carrying one directly. check_giving
 //                decides which host handles and secrets a sender can be seen to give up.
 //   NotSendable  Grant (D25), function values (closures capture references), lockable, linear,
-//                opaque and sensitive structs, structs with private fields, Seachest's structs,
+//                opaque and sensitive structs, structs with a field not marked public, Seachest's structs,
 //                a Move part reachable through a struct, List or Map (an alias of
 //                the container would keep the authority or secret), anything containing one of these,
 //                and every type this function does not name: the default is NotSendable.
@@ -14751,8 +15364,8 @@ export const int SEND_MOVE = 3;
 export const int SEND_NOT = 4;
 
 export struct Sendable {
-    int cls;
-    string why;     // NotSendable: what makes it so; Move: the part that moves; otherwise ""
+    public int cls;
+    public string why;     // NotSendable: what makes it so; Move: the part that moves; otherwise ""
 }
 
 export string sendable_name(int cls) {
@@ -14929,9 +15542,12 @@ void send_visit(SendWalk w, Type t, bool shared, string path, int depth) {
                         send_join(w, SEND_NOT, send_at(path, "the uninstantiated or unclassified struct " + t.name));
                         return;
                     }
-                    // A private field keeps an invariant of its module (as an opaque struct does).
-                    if (fd.s2 != "" || fd.s3 != "") {
-                        send_join(w, SEND_NOT, send_at(path, "the struct " + t.name + " with the private field " + fd.s + ", an invariant of its module"));
+                    // A private field may keep an invariant of its module (as an opaque struct does):
+                    // only a struct whose every field is marked `public` is copied to another actor.
+                    // The parent a struct extends is judged by its own fields, below.
+                    if (fd.s == PARENT_FIELD) { continue; }
+                    if (fd.s2 != "public" || fd.s3 != "") {
+                        send_join(w, SEND_NOT, send_at(path, "the struct " + t.name + " with the private field " + fd.s + "; a struct is sent only if every field is marked `public` (" + node_place(w.c, fd) + ")"));
                         return;
                     }
                 }
@@ -16369,7 +16985,9 @@ Node add_message(Mono m, Node at, Node target, Node call, string shown, bool rep
         // A Reply made by reply_to() in the call goes with its slot instead, and then there is none
         // to hand back.
         if (reply_slot && runtime_generic(m, t) == "Reply") { back = mk_wrap(TY_OPT, back); }
-        kept.kids.push(typed_part(N_FIELD, target.kids[p].s, back));
+        Node part = typed_part(N_FIELD, target.kids[p].s, back);
+        part.s2 = "public";   // every file that handles a refusal takes its parts back
+        kept.kids.push(part);
     }
     add_runtime(m, at, kept, "Kept<" + shown + ">");
     if (kept.n == 1) {
@@ -16866,6 +17484,224 @@ void check_giving(Checker c, List<Node> decls) {
             giving_walk(g, f.kids[f.kids.len() - 1]);
         }
     }
+}
+
+// ---- inheritance: who may hold a parent --------------------------------------------
+// R6: the parent of a new child is itself new, so nobody else holds it. R7: a child that guards
+// something offers, and has called on it, only methods of its parent that do not keep the object
+// they are called on, so nobody comes to hold it later. Both are decided on the resolved program,
+// where every call names its function and a closure is a value that holds what it captures.
+
+struct SelfUse {
+    bool keeps;             // the method keeps its receiver, or gives it away
+    Node? kept;             // where
+    List<string> calls;     // the methods it calls on its receiver
+}
+
+struct Parents {
+    Checker c;
+    Map<SelfUse> uses;      // method -> what it does with its receiver
+    Map<Node> keepers;      // method -> where it, or a method it calls on its receiver, keeps the receiver
+    Map<int> makers;        // function -> 1 if every result is new, 0 if not or not yet known
+}
+
+// Is n the receiver `me`, the parent inside it, or a Self method's result on one of those?
+bool is_receiver(Checker c, Node n, int me) {
+    if (n.k == N_VAR) { return n.binding_id == me; }
+    if (n.k == N_GETF && n.s == PARENT_FIELD) { return is_receiver(c, n.kids[0], me); }
+    if (n.k == N_CALL && n.kids.len() > 0) {
+        if (let g = c.fns.get(n.s)) { return g.s3 == "self" && is_receiver(c, n.kids[0], me); }
+    }
+    return false;
+}
+
+bool takes_self(Node g) { return g.k == N_FN && g.n > 0 && g.kids[0].s == "self"; }
+
+// `kept_here`: whether standing where n stands keeps the receiver, if n is it.
+void self_use(Parents p, Node fn, SelfUse u, Node n, bool kept_here) {
+    int me = fn.kids[0].binding_id;
+    if (kept_here && !u.keeps && is_receiver(p.c, n, me)) {
+        u.keeps = true;
+        u.kept = n;
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        bool keeps = true;
+        if (n.k == N_GETF || n.k == N_EXPR || n.k == N_BLOCK) { keeps = false; }
+        if (n.k == N_RETURN && fn.s3 == "self" && n.kids[i].k == N_VAR) { keeps = false; }
+        if (n.k == N_CALL && i == 0) {
+            if (let g = p.c.fns.get(n.s)) {
+                if (takes_self(g)) {
+                    keeps = false;
+                    if (is_receiver(p.c, n.kids[0], me)) { u.calls.push(g.s); }
+                }
+            }
+        }
+        self_use(p, fn, u, n.kids[i], keeps);
+    }
+}
+
+// Where method `name`, or a method it calls on its receiver, keeps the receiver; none if nowhere.
+// Each method is read once: those reached here for the first time are followed together, and what
+// one of them keeps is kept by every method that calls it on its own receiver.
+Node? keeps_self(Parents p, string name) {
+    List<string> fresh = new List<string>();
+    Map<List<string>> callers = new Map<List<string>>();
+    List<string> keeping = new List<string>();
+    read_self_use(p, name, fresh);
+    for (int i = 0; i < fresh.len(); i += 1) {
+        if (let u = p.uses.get(fresh[i])) {
+            if (let at = u.kept) {
+                p.keepers.set(fresh[i], at);
+                keeping.push(fresh[i]);
+            }
+            for (int j = 0; j < u.calls.len(); j += 1) {
+                string m = u.calls[j];
+                if (p.keepers.has(m)) { keeping.push(m); }
+                read_self_use(p, m, fresh);
+                List<string> from = new List<string>();
+                if (let known = callers.get(m)) { from = known; }
+                from.push(fresh[i]);
+                callers.set(m, from);
+            }
+        }
+    }
+    for (int k = 0; k < keeping.len(); k += 1) {
+        if (let at = p.keepers.get(keeping[k])) {
+            if (let from = callers.get(keeping[k])) {
+                for (int c = 0; c < from.len(); c += 1) {
+                    if (p.keepers.has(from[c])) { continue; }
+                    p.keepers.set(from[c], at);
+                    keeping.push(from[c]);
+                }
+            }
+        }
+    }
+    return p.keepers.get(name);
+}
+
+void read_self_use(Parents p, string name, List<string> fresh) {
+    if (p.uses.has(name)) { return; }
+    if (let fn = p.c.fns.get(name)) {
+        SelfUse made = new SelfUse{keeps: false, kept: none, calls: new List<string>()};
+        self_use(p, fn, made, fn.kids[fn.n], true);
+        p.uses.set(name, made);
+        fresh.push(name);
+    }
+}
+
+// Is every value of e an object made there and then, which nothing else holds?
+bool is_new(Parents p, Node e) {
+    if (e.k == N_NEW) { return true; }
+    if (e.k != N_CALL) { return false; }
+    if (let g = p.c.fns.get(e.s)) {
+        if (is_runtime(g)) { return false; }
+        if (g.s3 == "self") {
+            if (let _kept = keeps_self(p, g.s)) { return false; }
+            return is_new(p, e.kids[0]);
+        }
+        return is_maker(p, g);
+    }
+    return false;
+}
+
+// A maker: a function each of whose returns gives a new object. One that calls itself is not one.
+bool is_maker(Parents p, Node g) {
+    if (let known = p.makers.get(g.s)) { return known == 1; }
+    p.makers.set(g.s, 0);
+    if (starts_with(g.s, "$apply")) { return false; }   // whatever closure it holds
+    bool ok = true;
+    int returns = 0;
+    List<Node> pending = new List<Node>();
+    pending.push(g.kids[g.n]);
+    while (pending.len() > 0 && ok) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_RETURN) {
+            returns += 1;
+            if (n.kids.len() != 1 || !is_new(p, n.kids[0])) { ok = false; }
+        }
+        for (int i = 0; i < n.kids.len(); i += 1) { pending.push(n.kids[i]); }
+    }
+    if (ok && returns > 0) {
+        p.makers.set(g.s, 1);
+        return true;
+    }
+    return false;
+}
+
+// The first struct that guards its parent between `from` and its ancestor `to`; "" if none does.
+string guard_between(Checker c, string from, string to) {
+    string at = from;
+    while (at != to && at != "") {
+        if (let st = c.structs.get(at)) {
+            if (guards_parent(st)) { return at; }
+            at = parent_name(st);
+        } else { return ""; }
+    }
+    return "";
+}
+
+// The guarding struct whose parent call n reaches without saying so; "" if there is none.
+string guard_passed(Checker c, Node n, Node g) {
+    if (starts_with(g.s, "$self$")) {
+        string child = ty_of(g.kids[0]).name;
+        string method = g.s.slice(child.len() + 8, g.s.len());
+        return guard_between(c, child, method_owner(c, child, method));
+    }
+    Node held = n.kids[0];
+    string guard = "";
+    while (held.k == N_GETF && held.s == PARENT_FIELD) {
+        if (held.s3 != "as") {
+            if (let st = c.structs.get(ty_of(held.kids[0]).name)) {
+                if (guards_parent(st)) { guard = st.s; }
+            }
+        }
+        held = held.kids[0];
+    }
+    return guard;
+}
+
+void check_parents(Checker c, List<Node> decls) {
+    Parents p = new Parents{c: c, uses: new Map<SelfUse>(), keepers: new Map<Node>(), makers: new Map<int>()};
+    for (int i = 0; i < decls.len(); i += 1) {
+        // A call of `$self$C__m` is checked where it is written.
+        if (starts_with(decls[i].s, "$self$")) { continue; }
+        List<Node> pending = new List<Node>();
+        pending.push(decls[i]);
+        while (pending.len() > 0) {
+            Node n = pending[pending.len() - 1];
+            pending.pop();
+            for (int k = n.kids.len() - 1; k >= 0; k -= 1) { pending.push(n.kids[k]); }
+            if (n.k == N_NEW) {
+                for (int f = 0; f < n.kids.len(); f += 1) {
+                    if (n.kids[f].s == PARENT_FIELD && !is_new(p, n.kids[f].kids[0])) {
+                        error_at(c.ctx, n.kids[f], "CAP-EXTENDS", "the parent of a new " + n.s + " must be new here, so that nothing else holds it and can change it behind the " + n.s + "'s back: write `new ...{...}`, or call a function whose every return is one, with methods that return Self after it");
+                    }
+                }
+            }
+            if (n.k == N_CALL && n.kids.len() > 0) {
+                if (let g = c.fns.get(n.s)) {
+                    string guard = guard_passed(c, n, g);
+                    if (guard == "") { continue; }
+                    if (!takes_self(g)) {
+                        error_at(c.ctx, n, "CAP-EXTENDS", guard + " guards its parent, so only a method of the parent can be called on it");
+                        continue;
+                    }
+                    if (let at = keeps_self(p, g.s)) {
+                        string name = call_name(g);
+                        error_at(c.ctx, n, "CAP-EXTENDS", guard + " guards its parent, so '" + name + "' cannot be offered or called on it: it keeps or gives away the object it is called on (" + node_place(c, at) + "). In " + guard + "'s own file, '... as " + ty_of(g.kids[0]).name + "' hands the parent on deliberately");
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The name a method was declared with.
+string call_name(Node g) {
+    string prefix = ty_of(g.kids[0]).name + "__";
+    if (starts_with(g.s, "$self$")) { prefix = "$self$" + prefix; }
+    return g.s.slice(prefix.len(), g.s.len());
 }
 
 void check_links(Checker c, List<Node> decls) {
@@ -17673,6 +18509,10 @@ void check_routes(Checker c, List<Node> decls) {
                             if (st.kids[f].k == N_FIELD) { got.push(ty_of(st.kids[f])); }
                         }
                         ok = rt_same(got, want);
+                        if (let held = parent_field(st)) {
+                            ok = false;
+                            error_at(c.ctx, ln, "CWE-862", "route " + key + ": loader '" + l.s + "' returns " + st.s + ", which extends " + ty_of(held).name + "; a loader's struct holds the policy's parameters and nothing else, so it cannot extend another");
+                        }
                     }
                 }
                 if (!ok) {

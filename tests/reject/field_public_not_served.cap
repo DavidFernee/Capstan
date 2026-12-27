@@ -1,0 +1,14 @@
+// expect: route GET / is public, so what its handler 'home' returns is served to anyone, but it can hold Record, which is not a public struct
+// spec: decl.route
+// A field's `public` is about files. It gives no authority: a struct whose fields are all public is still not a `public struct`.
+struct Request { string user; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+struct Record { public int id; public string owner; }
+Record home(string user) { return new Record{id: 1, owner: user}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob"})) { println(int_to_str(home(h.user).id)); }
+    return 0;
+}

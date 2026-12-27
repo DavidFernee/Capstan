@@ -42,7 +42,8 @@ identifier      = ? a word of at most 255 bytes that is not a keyword ? ;
 
 (* Words with a meaning in one position of the syntactic grammar. They are identifiers. *)
 contextual-word = 'export' | 'interface' | 'impl' | 'fn' | 'int' | 'bool' | 'string' | 'void'
-                | 'List' | 'Map' | 'std' | 'take' | 'access' | 'load' | 'handle' | 'data' | 'Tainted' ;
+                | 'List' | 'Map' | 'std' | 'take' | 'access' | 'load' | 'handle' | 'data' | 'Tainted'
+                | 'open' | 'extends' | 'offering' | 'as' ;
 
 decimal-literal = digit { digit } ;
 hex-literal     = '0' ( 'x' | 'X' ) hex-digit { hex-digit } ;
@@ -89,7 +90,7 @@ declaration     = [ 'export' ] struct-declaration
                 | unstable-declaration ;
 
 struct-declaration    = [ struct-modifiers ] 'struct' identifier [ type-parameters ]
-                        '{' { field-declaration | method-declaration } '}' ;
+                        [ parent-clause ] '{' { field-declaration | method-declaration } '}' ;
 field-declaration     = [ field-modifier ] type identifier ';' ;
 method-declaration    = type identifier parameters block ;
 
@@ -171,7 +172,7 @@ shift-expression      = additive-expression { shift-operator additive-expression
 shift-operator        = '<<' | '>' no-space '>' | '>' no-space '>' no-space '>' ;
 additive-expression   = multiplicative-expression { ( '+' | '-' ) multiplicative-expression } ;
 multiplicative-expression = unary-expression { ( '*' | '/' | '%' ) unary-expression } ;
-unary-expression      = ( '!' | '-' | '~' ) unary-expression | postfix-expression ;
+unary-expression      = ( '!' | '-' | '~' ) unary-expression | postfix-expression [ parent-view ] ;
 postfix-expression    = primary-expression { postfix-operator } ;
 postfix-operator      = '.' identifier [ arguments ]
                       | '[' expression ']'
@@ -204,11 +205,12 @@ closure-parameter     = type identifier ;
 (* ---- A.7 Syntax of features that are not yet stable ---- *)
 
 (*! not-yet-stable *)
-struct-modifiers      = 'public' { 'sensitive' | 'opaque' | 'linear' | 'lockable' }
-                      | ( 'sensitive' | 'opaque' | 'linear' | 'lockable' )
-                        { 'sensitive' | 'opaque' | 'linear' | 'lockable' } ;
+struct-modifiers      = 'public' { struct-modifier } | struct-modifier { struct-modifier } ;
+struct-modifier       = 'sensitive' | 'opaque' | 'linear' | 'lockable' | 'open' ;
+parent-clause         = 'extends' identifier [ 'offering' identifier { ',' identifier } ] ;
+parent-view           = 'as' identifier ;
 enum-modifier         = 'public' [ 'opaque' ] [ 'data' ] | 'opaque' [ 'data' ] | 'data' ;
-field-modifier        = 'private' ;
+field-modifier        = 'public' | 'private' ;
 parameter-modifier    = 'const' ;
 receiver-modifier     = 'take' ;
 protected-clause      = 'protected' '(' identifier ')' ;

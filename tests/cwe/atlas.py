@@ -966,10 +966,12 @@ add(337, "Predictable seed in a PRNG", "absent", "int main() { srand(time(0)); r
 add(1204, "Generation of weak initialisation vector", "absent", ENCRYPT)
 
 # Constructs that Capstan excludes by design, written as a C, C++, Java or PHP programmer would.
-add(1055, "Multiple inheritance from concrete classes", "absent",
-    "struct A { int x; }\nstruct B extends A { int y; }", "found 'extends'")
-add(1074, "Class with excessively deep inheritance", "absent",
-    "struct A { int x; }\nstruct B extends A { int y; }", "found 'extends'")
+add(1055, "Multiple inheritance from concrete classes", "reject",
+    "open struct A { public int x; }\nopen struct B { public int y; }\nstruct C extends A, B { public int z; }", "a struct extends one parent",
+    note="A struct has at most one parent, and that parent's author must have declared it open.")
+add(1074, "Class with excessively deep inheritance", "reject",
+    "open struct S0 { public int n0; }\n" + "".join("open struct S%d extends S%d { public int n%d; }\n" % (i, i - 1, i) for i in range(1, 10)),
+    "more than 8 levels deep", note="A chain of structs that extend one another has at most 8 levels.")
 add(580, "clone() method without super.clone()", "absent",
     "struct A { int x; }\nint main() { A a = new A{x: 1}; A b = a.clone(); return 0; }", "has no method 'clone'")
 add(486, "Comparison of classes by name", "absent",

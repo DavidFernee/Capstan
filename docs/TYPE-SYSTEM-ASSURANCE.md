@@ -588,8 +588,8 @@ The closure algorithm must use resolved declaration identity, not short names, a
 
 The compiler's first member-visibility slice introduces `private` struct fields and `opaque struct` declarations (implementation proposed in [PR #360](https://github.com/DavidFernee/Capstan/pull/360)). Source-file identity is preserved on AST nodes through import loading and checked at every field read, write and struct-literal construction.
 
-- A `private` field is accessible and initialisable only in the source file that declares its struct. Unmodified fields remain public for compatibility.
-- Every field of an `opaque struct` is private. A different source file cannot construct an opaque value with a struct literal, even if the type has zero fields; construction must pass through code in the defining module.
+- A field is accessible and initialisable only in the source file that declares its struct, unless it is marked `public` (since 27 December 2026; unmodified fields were public before). `private` states the default.
+- Every field of an `opaque struct` is private, and marking one `public` is an error. A different source file cannot construct an opaque value with a struct literal, even if the type has zero fields; construction must pass through code in the defining module.
 - External diagnostics must not reveal private field names through suggestions or missing-field enumeration.
 - Private methods, friend declarations, top-level private declarations and enum-variant payload visibility are not implemented by this slice.
 

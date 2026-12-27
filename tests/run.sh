@@ -1606,6 +1606,7 @@ if out="$($PY "$ROOT/tests/unit/bytes_agree.py" "$C" 150 "${FUZZ_SEED:-1}" $BYN 
 # Python's Unicode data must be the pinned UCD 15.1.0 (Python 3.13); CI names that interpreter.
 if out="$("${CAPSTAN_UCD_PY:-python3}" -I "$ROOT/tests/unit/path_names_agree.py" "$ROOT" "$C" --native 2>&1 | tail -3)"; then ok "$out"; else bad "path names agreement" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/migrate_paths.py" "$ROOT" 2>&1 | tail -3)"; then ok "$out"; else bad "paths migration tool" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/migrate_public_fields.py" "$C" 2>&1 | tail -20)" && [[ "$out" == tools/migrate/public_fields.py:* ]]; then ok "$out"; else bad "public fields migration tool" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/path_second_line.py" "$ROOT" "$C" 2>&1)"; then ok "$out"; else bad "runtime second line behind RelPath" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/lint_table.py" 2>&1)"; then ok "$out"; else bad "lint table" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/grant_reference.py" 2>&1)"; then ok "$out"; else bad "grant reference semantics" "$out"; fi
@@ -1864,6 +1865,11 @@ else bad "actor declarations" "stage 0: $out"; fi
 # Concurrency A4: the sendable class of every type kind (Static, Copy, Move, NotSendable), from
 # `capstanc check --sendable`, against the table's `// sendable:` comments.
 section "sendable: the classification of every type kind (concurrency A4)"
+# Inheritance is only a way of writing a held parent: the same C and the same executable as the program with
+# the parent in an ordinary field, the same authorisation decisions, and the same size limit.
+if out="$($PY "$ROOT/tests/inheritance/run.py" "$C" 2>&1)"; then ok "$out"; else bad "inheritance: twin programs" "$out"; fi
+if out="$($PY "$ROOT/tests/inheritance/authorisation.py" "$C" 2>&1)"; then ok "$out"; else bad "inheritance: authorisation" "$out"; fi
+if out="$($PY "$ROOT/tests/inheritance/limits.py" "$C" 2>&1)"; then ok "$out"; else bad "inheritance: limits" "$out"; fi
 if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/table.cap" 2>&1)"; then ok "$out"; else bad "sendable classification" "$out"; fi
 if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/seachest/probe.cap" "$ROOT"/lib/seachest/*.cap 2>&1)"; then ok "$out (Seachest's types)"; else bad "sendable classification of Seachest's types" "$out"; fi
 if out="$("$C" build -o "$tmp/x.c" --sendable "$ROOT/tests/sendable/table.cap" 2>&1)"; then bad "sendable" "--sendable accepted outside check"
@@ -1991,7 +1997,9 @@ for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/*.cap; do
   if ! "$CC" $WFLAGS "$tmp/a.c" -o "$tmp/a" 2>"$tmp/cc"; then bad "$n" "generated C has warnings: $(head -3 "$tmp/cc")"; continue; fi
   "$tmp/a" >"$tmp/native" 2>/dev/null
   if ! diff -u "${f%.cap}.out" "$tmp/native" >"$tmp/diff"; then bad "$n" "output differs"; cat "$tmp/diff"; continue; fi
-  $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s0.py" "$f" && $PY "$tmp/s0.py" >"$tmp/s0" 2>/dev/null
+  # Stage 0 has no inheritance (tests/inheritance/limits.py), so it runs the twin with the parent held by hand.
+  s0f="$ROOT/tests/inheritance/twins/$(basename "$f")"; [[ "$n" == accept/* && -f "$s0f" ]] || s0f="$f"
+  $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s0.py" "$s0f" && $PY "$tmp/s0.py" >"$tmp/s0" 2>/dev/null
   if [[ "$n" == accept/untrusted.cap ]] || cmp -s "$tmp/native" "$tmp/s0"; then ok "$n"; else bad "$n" "stage 0 disagrees"; diff "$tmp/native" "$tmp/s0" | head; fi
 done
 
