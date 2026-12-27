@@ -27,6 +27,22 @@ key or ciphertext. This closes the key-confusion route found in PQXDH by constru
 Every ML-KEM-1024 encapsulation key passes the FIPS 203 input check. Any failure aborts.
 
 **Labels.** Every HKDF and HMAC call carries a distinct ASCII label beginning `Aldis-v1-`.
+In the formulas below a
+label stands for the label with a suffix that says what the output is for:
+
+```
+label || "Seachest secret v1" || usage || length || index
+```
+
+The quoted text is 18 ASCII bytes. `usage` is one byte: 1 root key (SK and RK), 2 chain key,
+3 header key, 4 message key, 6 AES-256 key, 7 media key for calls. `length` is the output's length in bytes, as two
+bytes, big-endian. `index` is one byte: the output's place in the derivation, from 0. A derivation
+with several outputs, such as (RK', CK), runs HKDF once for each, with the same salt and input. For
+HMAC the suffix ends the message, with index 0. Anything appended to a label, such as SHA384(T),
+comes before the suffix. So two derivations that differ in what the output is for never give the
+same bytes, and an implementation without the suffix cannot talk to one that has it. The inputs DH1
+to DH4 and ss come out of Seachest's own key-agreement derivations, described in
+`docs/seachest/GUIDE.md`.
 Notation: ‖ is concatenation; DH(a, B) is the P-384 shared secret of private key a and public key B.
 
 ## P4: keys and the prekey bundle
@@ -54,6 +70,11 @@ PQLR if none remain. The server deletes what it hands out.
 
 At about 4.6 KB per ML-DSA-87 signature, a full bundle is roughly 30 KB. That is acceptable once per
 new contact.
+
+**Rotation.** The SPK and PQLR replaced by a rotation are no longer published, but go on answering
+messages already on their way. Any prekey stops answering 30 days after its expiry, which is as long
+as the server keeps a message, or up to 180 days in field mode; its private key is then erased,
+used or not.
 
 ## P4: message flow
 
@@ -100,8 +121,8 @@ ciphertext moved to a different key or session changes the hash.
 2. Recompute T and SK, then decrypt the first message. A failed decryption aborts without deleting
    anything, so forged messages cannot burn Bob's prekeys.
 3. Only after successful decryption, delete the OPK and PQOPK used.
-4. If PQLR was used, record SHA-384(EK_A ‖ ct) and reject any repeat until PQLR is rotated. This
-   blocks replay of initial messages when one-time keys run out.
+4. If PQLR was used, record SHA-384(EK_A ‖ ct) and reject any repeat for as long as that PQLR answers,
+   rotated or not. This blocks replay of initial messages when one-time keys run out.
 
 There is no downgrade path. A bundle without a valid KEM prekey is refused; Alice does not fall back
 to an elliptic-curve-only session.
@@ -170,8 +191,9 @@ threshold. It encapsulates to the peer's latest key, sends the ciphertext with a
 key of its own, and mixes the secret into the root as ss_pq. The receiver decapsulates, mixes in the
 same secret, and erases the old KEM private key.
 
-**Threshold.** A new epoch opens at the first change of speaker after 50 messages or 24 hours,
-whichever comes first. The threshold does not change how hard the cryptography is to break; it
+**Threshold.** Each party opens a new epoch when it next starts to speak after holding the same
+KEM key for 50 messages or 24 hours, whichever comes first. Each party counts for its own key: a
+shared count would let one party open every epoch while the other's key was never replaced. The threshold does not change how hard the cryptography is to break; it
 bounds how long a session stays exposed after a device is compromised. The proof must hold for any
 threshold.
 
@@ -201,6 +223,9 @@ and stores the skipped message keys. Limits keep this bounded:
 
 - At most 1,000 keys skipped in one chain; a larger gap is rejected.
 - At most 2,000 stored skipped keys per session; the oldest is erased first.
+- When Seachest's room for stored secrets runs out, fewer are kept: the oldest is erased first, and
+  only once a message has authenticated. A step has its own room set aside, so it is never refused
+  for lack of it.
 - Skipped keys are erased after 30 days counted only while the device is online, so time spent
   offline in the field does not use up the window. After that, those messages cannot be read.
   Longer windows trade away forward secrecy: a seized device holds every stored skipped key.
