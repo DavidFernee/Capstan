@@ -40,7 +40,8 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
     prints.push(blank(1, 1));               // where the lighthouse keeper goes, if there is one
     Pixmap one = blank(1, 1);
-    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts, words: plain_words()}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces)};
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts, words: plain_words()}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces),
+        easel: new List<Tainted int>(KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept: new List<Tainted int>(KEEP * KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept_as: new List<int>(KEEP, -1), keep_next: 0};
     return s;
 }
 
@@ -138,6 +139,19 @@ export void draw_part(Screen s, int id, int x, int y, int w, int h) {
     s.part = rect(pts(x), pts(y), pts(w), pts(h));
     draw_only(s, id);
     s.part = none;
+}
+
+// Draws the band of a window as it looks in front, or behind others, whichever it is now: so that both can be kept. The
+// window need not be open. Nothing changes.
+export void draw_band(Screen s, int id, bool front) { if (id >= 0 && id < PROGRAMS) { draw_as(s, id, id, front, 0, 0, s.d.wins[id].w, BAND); } }
+// The same for a program's place on the shelf: a box of that layer.
+export void draw_place_as(Screen s, int id, bool front, int x, int y, int w, int h) { if (id >= 0 && id < PROGRAMS) { draw_as(s, LAYER_SHELF, id, front, x, y, w, h); } }
+void draw_as(Screen s, int layer, int id, bool front, int x, int y, int w, int h) {
+    Win v = s.d.wins[id]; List<int> order = s.d.order; bool up = v.up; bool hidden = v.hidden;
+    s.d.order = new List<int>();
+    if (front) { s.d.order.push(id); v.up = true; v.hidden = false; }
+    draw_part(s, layer, x, y, w, h);
+    s.d.order = order; v.up = up; v.hidden = hidden;
 }
 
 // Draws lines y to y + h of the menu, or another sheet, while it isn't up, for no reason but that the fonts keep each letter

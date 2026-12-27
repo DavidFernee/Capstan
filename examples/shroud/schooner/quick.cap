@@ -52,12 +52,28 @@ export void quick_round(Canvas cv, Rect r, Tainted int radius, int color) {
     if (radius <= 0) { quick_rect(cv, r, color); } else { quick_fill(cv, path_round_rect(r, radius), color); }
 }
 
+bool apart(Rect c, Tainted int top, Tainted int foot) {
+    if (c.w <= 0 || c.h <= 0 || foot <= c.y || top >= c.bottom()) { return true; }
+    return false;
+}
+
+// Whether a path lies outside altogether. A curve never leaves the box round its own points, so its lines needn't be worked out.
+bool beyond(Rect c, Path p) {
+    int n = 0; Tainted int x0 = UNBOUNDED; Tainted int x1 = -UNBOUNDED; Tainted int y0 = UNBOUNDED; Tainted int y1 = -UNBOUNDED;
+    for (int i = 0; i + 1 < p.pts.len(); i += 2) { Tainted int x = p.pts[i]; Tainted int y = p.pts[i + 1]; x0 = min_in(x0, x); x1 = max_in(x1, x); y0 = min_in(y0, y); y1 = max_in(y1, y); n += 1; }
+    if (n > 0 && (y1 <= c.y * FX || y0 >= c.bottom() * FX || x1 <= c.x * FX || x0 >= c.right() * FX)) { return true; }
+    return false;
+}
+
 // draw_glyphs(), for one colour.
 export Tainted int quick_glyphs(Canvas cv, Font f, Tainted int size, List<Tainted int> cps, Tainted int from, Tainted int to, Tainted int x, Tainted int baseline, int color) {
     Tainted int pen = x; Tainted int by = fx_round(baseline); Rect c = cv.clip(); Pixmap pm = cv.pm;
     Tainted int last = -1; Tainted int src = 0;
+    // A line that lies outside what is being drawn is only measured: making its letters is what costs time.
+    bool unseen = apart(c, by - 2 * fx_ceil(size), by + fx_ceil(size));
     for (Tainted int i = from; i < to; i += 1) {
         Tainted int g = glyph_for(f, cps[i]);
+        if (unseen) { pen += glyph_advance(f, g, size); continue; }
         GlyphMask m = glyph_mask(f, g, size, (pen & 255) >> 6);
         Tainted int gx = (pen >> 8) + m.left; Tainted int gy = by + m.top;
         Tainted int x0 = max_in(gx, c.x); Tainted int x1 = min_in(gx + m.w, c.right());
@@ -81,6 +97,7 @@ export void quick_fill(Canvas cv, Path p, int color) { quick_shade(cv, p, color,
 
 // The same in a colour that goes from `high`, at y0, to `low`, at y1: linear_gradient() straight down.
 export void quick_shade(Canvas cv, Path p, int high, int low, int y0, int y1) {
+    if (beyond(cv.clip(), p)) { return; }
     Segments s = flatten(p); Tainted int shade = high; int long = y1 - y0; Tainted int full = fx_mul(long, long);
     Tainted int n = s.x0.len();
     if (n == 0) { return; }
@@ -132,6 +149,16 @@ export void quick_shade(Canvas cv, Path p, int high, int low, int y0, int y1) {
             }
         }
         if (rows == 0) { continue; }
+        // Where every side is upright, the lines below are the same as this one until a side ends or another starts, so they
+        // are laid down with it: `down` is the first that isn't.
+        Tainted int down = y + 1;
+        if (subs == 1 && high == low) {
+            down = py1;
+            for (int e = 0; e < n; e += 1) {
+                if (ey0[e] < bot && ey1[e] > top) { down = min_in(down, ey1[e] >> 8); } else if (ey0[e] >= bot && ey0[e] < ey1[e]) { down = min_in(down, ey0[e] >> 8); }
+            }
+            if (down <= y) { down = y + 1; }
+        }
         if (high != low) { shade = mix_in(high, low, mul_div(clamp_in(fx_mul(top + FX / 2 - y0, long), 0, full), 255, full)); last = -1; }
         Tainted int weight = ROWS_IN / subs;
         Tainted int count = 0; Tainted int next = 0;         // where every side is upright, what lies between two of them is covered alike
@@ -167,7 +194,7 @@ export void quick_shade(Canvas cv, Path p, int high, int low, int y0, int y1) {
                 Tainted int to = width;
                 if (next < count) { to = (clamp_in(keys[next] >> 2, lo_x, hi_x) - lo_x) >> 8; }
                 if (to > x2) {
-                    if (run > 0) { quick_run(cv.pm, px0 + x2, px0 + to, y, shaded(cv, shade, (min_in(run * weight, COVERED) * 255 + COVERED / 2) / COVERED)); }
+                    if (run > 0) { Tainted int alike = shaded(cv, shade, (min_in(run * weight, COVERED) * 255 + COVERED / 2) / COVERED); for (Tainted int yy = y; yy < down; yy += 1) { quick_run(cv.pm, px0 + x2, px0 + to, yy, alike); } }
                     x2 = to - 1; continue;
                 }
             }
@@ -178,10 +205,11 @@ export void quick_shade(Canvas cv, Path p, int high, int low, int y0, int y1) {
             if (total <= 0) { continue; }
             Tainted int cover = (min_in(total, COVERED) * 255 + COVERED / 2) / COVERED;
             if (cover != last) { last = cover; src = shaded(cv, shade, cover); }
-            cv.pm.px[line + x2] = over_shaded(src, cv.pm.px[line + x2]);
+            for (Tainted int at = line + x2; at < line + x2 + (down - y) * cv.pm.w; at += cv.pm.w) { cv.pm.px[at] = over_shaded(src, cv.pm.px[at]); }
         }
         diff[width] = 0;
         cov[width] = 0;
+        y = down - 1;
     }
 }
 

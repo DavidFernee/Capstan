@@ -109,6 +109,8 @@ drawn within 250, on one core about six times slower than a cloud machine's and 
   nothing unmarked has changed, and that a layer drawn in strips is the same as one drawn at once. `fresh_test.sh sums`
   prints a sum of every picture: compare them before and after a change to how things are drawn.
 - `../quick.cap` does Shroud's plain fills and letters a run of pixels at a time. The pixels are the same.
+- The marks in the menu are drawn once each and their pixels kept (`stamp` in `signals.cap`), in room taken when the screen is
+  opened. What lies outside the strip being drawn is skipped before its lines are worked out.
 - `draw_part` draws a layer in strips, so that the next press is looked for in between, and `draw_frame` gives a window's
   frame at once.
 - While nothing happens the page draws the windows nobody has opened yet, and `draw_ahead` readies the menu's letters.
@@ -116,8 +118,8 @@ drawn within 250, on one core about six times slower than a cloud machine's and 
 - The page has two builds, one and two dots to a point, and a plain screen gets the first: a quarter of the pixels.
 
 Measured in Chromium at 1440 by 860, slowed six times: on a plain screen windows open in 40 to 80 milliseconds and close
-in 40 to 50, and the menu shows its frame in about 75 and is full in 150 to 290. The frame is a little over the limit. On a
-fine screen with no graphics chip, windows open in about 190 and close in 110 to 140, and the menu takes about 900: over it.
+in 40 to 50, and the menu shows its frame in about 70 and is full in 120. The frame is a little over the limit. On a
+fine screen with no graphics chip, windows open in about 190 and close in 110 to 140, and the menu takes about 790: over it.
 
 ## Running it somewhere else
 

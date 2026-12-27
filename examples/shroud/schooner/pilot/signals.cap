@@ -85,6 +85,32 @@ void stands_for(Screen s, int kind, int which, int x, int y, int size) {
     icon(s.p, which, x + size / 6, y + size / 6, size - size / 3, NAVY, BRASS);
 }
 
+// The same on a plain ground. A mark is drawn once and its pixels are kept: it is many shapes, and the menu is drawn a strip
+// at a time and again at every letter typed. All the room it takes was taken when the screen was opened. Things are drawn
+// each time, since what they look like can change.
+void stamp(Screen s, int kind, int which, int x, int y, int size, int ground) {
+    if (s.p.misses(y * 10, (y + size) * 10)) { return; }
+    if (kind == HANG_THING || size > KEEP_SIZE) { stands_for(s, kind, which, x, y, size); return; }
+    int as_ = ((kind * 1000 + which) * 100 + size) * 2; if (ground == WHITE) { as_ += 1; }
+    int at = -1; int side = size * DOTS; int each = KEEP_SIZE * KEEP_SIZE * DOTS * DOTS;
+    for (int i = 0; i < KEEP; i += 1) { if (s.kept_as[i] == as_) { at = i; break; } }
+    if (at < 0) {
+        at = s.keep_next; s.keep_next = (at + 1) % KEEP;
+        List<Tainted int> dots = s.dots; Pen p = s.p;
+        for (int i = 0; i < side * side; i += 1) { s.easel[i] = ground; }
+        s.dots = s.easel; s.p = new Pen{cv: new_canvas(new Pixmap{w: side, h: side, px: s.easel}), fonts: s.fonts, words: p.words};
+        stands_for(s, kind, which, 0, 0, size);
+        s.dots = dots; s.p = p;
+        for (int i = 0; i < side * side; i += 1) { s.kept[at * each + i] = s.easel[i]; }
+        s.kept_as[at] = as_;
+    }
+    Rect c = s.p.cv.clip(); Tainted int across = s.p.cv.pm.w;
+    for (int j = 0; j < side; j += 1) {
+        int yy = y * DOTS + j; if (yy < c.y || yy >= c.bottom()) { continue; }
+        for (int i = 0; i < side; i += 1) { int xx = x * DOTS + i; if (xx >= c.x && xx < c.right()) { s.dots[yy * across + xx] = s.kept[at * each + j * side + i]; } }
+    }
+}
+
 // The sentence, the box to type in, and what can come next.
 void below(Screen s, int w, int h, int top) {
     Desk d = s.d; Halyard y = d.line; bool ready = line_ready(d); bool one = d.narrow(); bool typed = false; if (y.find.len() > 0) { typed = true; }
@@ -136,12 +162,13 @@ int in_rows(Screen s, List<Choice> l, int x, int y, int w, int across) {
             else { s.p.say(row, x, at + 40, SANS_BOLD, 146, NAVY, AT_LEFT); if (i > 0) { s.p.area_t(x * 10, at * 10 - 50, w * 10, 7, RULE); } }
         }
         int cx = x + lead + k * cell; int t = at + 4; if (one) { t = at + 21; }
-        stands_for(s, c.kind, c.which, cx + (cell - size) / 2, t, size);
+        s.spotting(cx + 1, t - 3, cell - 2, size + 26, c.act, c.n, s.two("{0}. {1}", c.name, c.line), false);
+        k += 1;
+        if (s.p.misses(t * 10, (t + size + 22) * 10)) { continue; }
+        stamp(s, c.kind, c.which, cx + (cell - size) / 2, t, size, WHITE);
         Tainted name = c.name; int f = 128; if (one) { f = 114; if (c.kind == HANG_PROGRAM && c.which == AT_PHOTOS) { name = s.of("Photos"); } if (c.kind == HANG_PERSON) { name = taint(first_name(c.which)); } if (c.n == DO_HOME && c.kind == HANG_NONE) { name = s.of("Home"); } if (c.n == DO_PICTURE && c.kind == HANG_NONE) { name = s.of("Picture"); } }
         int room = cell - 4; Tainted int wide = s.p.wide_of(name, SANS_BOLD, f);
         if (wide <= room) { s.p.saying(name, cx + cell / 2, t + size + 16, SANS_BOLD, f, NAVY, AT_MIDDLE); } else { s.fitting(name, cx + 2, t + size + 16, room, SANS_BOLD, f, NAVY); }
-        s.spotting(cx + 1, t - 3, cell - 2, size + 26, c.act, c.n, s.two("{0}. {1}", c.name, c.line), false);
-        k += 1;
     }
     return at + rise;
 }
@@ -151,13 +178,14 @@ int in_tiles(Screen s, List<Choice> l, int x, int y, int w, bool typed) {
     int gap = 12; int cw = (w - gap * (cols - 1)) / cols; int rise = 72;
     for (int i = 0; i < l.len(); i += 1) {
         Choice c = l[i]; int cx = x + i % cols * (cw + gap); int t = y + i / cols * rise;
+        s.spotting(cx, t, cw, 62, c.act, c.n, s.two("{0}. {1}", c.name, c.line), false);
+        if (s.p.misses(t * 10 - 20, (t + 64) * 10)) { continue; }
         s.p.rounded(cx, t, cw, 62, 9, 0xFFF3F7F7);
         // What pressing Enter would choose.
         if (typed && i == 0) { s.p.outline(cx, t, cw, 62, 9, 20, BRASS); } else { s.p.outline(cx, t, cw, 62, 9, 8, 0xFFD3DEDF); }
-        stands_for(s, c.kind, c.which, cx + 10, t + 9, 44);
+        stamp(s, c.kind, c.which, cx + 10, t + 9, 44, 0xFFF3F7F7);
         s.fitting(c.name, cx + 66, t + 28, cw - 74, SANS_BOLD, 150, NAVY);
         s.fitting(c.line, cx + 66, t + 47, cw - 74, SANS, 130, GREY);
-        s.spotting(cx, t, cw, 62, c.act, c.n, s.two("{0}. {1}", c.name, c.line), false);
     }
     return y + (l.len() + cols - 1) / cols * rise;
 }
