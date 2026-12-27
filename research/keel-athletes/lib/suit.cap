@@ -17,8 +17,8 @@ int past_ends_(Rig r,P3 p,int near,int per){int v=-90*per;if(near>=50&&near<80){
     if(near!=100&&near<110){for(int i=0;i<2;i+=1){P3 h=r.hand[i].back(p);if(h.x*h.x+h.y*h.y+h.z*h.z<240*per*240*per&&near!=30+(1-i)&&near!=40+(1-i)){v=m_max(v,14*per-h.y);}}}return v;}
 // The top of a woman's racing suit. In front, a scoop from the straps to 8 cm under the shoulders. Behind, the straps come together between the shoulder blades, and an opening is left under where they meet, so that the back can bend: what makers sell as an open back.
 // The straps are 38 mm wide and lie flat. h: mm above the height of the shoulders, less than nought below; where the edge is, mm out from the middle.
-// The armhole goes out over the side of the breast and then down, clear of the fold where the arm meets the chest: that fold is about as low on everybody, so a bigger bust lifts the first part and not the second.
-int suit_front_(int h,int bust){int under=-h-128+m_min(bust,0)/4;if(under>0){return 184+under*7;}return 102+rise_(-h,26-bust/2,82-bust/2)*52/1000+rise_(-h,82-bust/2,128-m_min(bust,0)/4)*30/1000;}
+// The armhole goes out over the side of the breast and then down, clear of the fold where the arm meets the chest: that fold is about as low on everybody, so a bigger bust lifts the first part and not the second. A woman's goes nearly straight down past the fold, or the suit's corner would stand on it in a point.
+int suit_front_(int h,int bust){int low=136;int by=112;int last=22;if(bust<0){low=128-bust/4;by=low;last=30;}int under=-h-low;if(under>0){return 184+under*7;}return 102+rise_(-h,26-bust/2,82-bust/2)*52/1000+rise_(-h,82-bust/2,by)*last/1000;}
 int suit_back_(int h){if(h> -140){return 102-rise_(-h,0,140)*76/1000;}if(h> -178){return 26;}return 26+rise_(-h,178,276)*76/1000+rise_(-h,214,276)*114/1000;}
 int suit_scoop_(int h){return 64*whole_root_(m_clamp((h+80)*1000000/76,0,1000000))/1000;}
 int suit_split_(int h){if(h< -140){return -60;}return 64-rise_(-h,0,128)*64/1000;}
@@ -39,9 +39,16 @@ export List<int> under_suit(Cast s,Physique b,Rig r,int asked,int per){int down=
             // below the knee it is the way down the leg that counts, thigh and then shin: a shin folded back lies beside its thigh, no lower than the hem
             if(n>=60&&n<80){a=m_max(a,r.leg-down*per-r.shin[n%10].back(p).y);}v=m_max(v,a);}
         // an arm that holds a knee is beside the suit and never in it
-        if(n>=40&&n<50){v=m_max(v,30*per);}if(n==30||n==31){v=m_max(v,-70*per-r.upper[n%10].back(p).y);}g.push(v);}return g;}
+        if(n>=40&&n<50){v=m_max(v,30*per);}if(n==30||n==31){P3 u=r.upper[n%10].back(p);v=m_max(v,-70*per-u.y);
+            // and in front it draws back towards the chest on the way there, or its corner would stand on the arm in a point
+            if(high&&!(down!=asked&&!b.woman)&&u.z>20*per){v=m_max(v,7*per+m_clamp(-u.y-45*per,0,25*per)*13/25+(1-2*(n%10))*u.x);}}g.push(v);}return g;}
 // The skin with what is well under the suit taken away, all but the outer 25 mm. What is left under it is pressed in, more where a muscle could stand up through the cloth, so that no fold of skin comes out through the hem, and it swells back beside the elastic.
 export Cast less_suit(Cast s,Physique b,Rig r,int down,int per){if(down<1){return s;}List<int> g=under_suit(s,b,r,down,per);for(int k=0;k<g.len();k+=1){int in_=m_clamp((3*per-g[k])*90/(5*per),0,90);if(g[k]< -2*per){in_+=m_clamp((-2*per-g[k])*150/(7*per),0,150);}if(in_>0){for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]-s.f.nor[k*3+c]*in_/16384;}}g[k]=-(g[k]+25*per);}return cut_along(s,g);}
+// The skin at the edge of a suit, held under it. The suit is cut from clay without the muscles and folds that the skin has, and spans a woman's breasts, so skin could stand up over the cloth here and there, and the edge looked ragged.
+const int UNDER_EDGE_=40;      // how deep it is held at the very edge, 1/32 mm; deeper further in
+export void held_under(Cast s,Clay over,Physique b,Rig r,int down,int per){List<int> g=under_suit(s,b,r,down,per);
+    for(int k=0;k<g.len();k+=1){if(g[k]>=5*per){continue;}P3 p=p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]);over.choose(p.x,p.y,p.z,12*per);int out=m_clamp(over.look(p.x,p.y,p.z)/FINE_+UNDER_EDGE_+m_clamp(-g[k],0,16*per)/5,0,25*per)*m_min(5*per-g[k],5*per)/(5*per);
+        if(out>0){for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]-s.f.nor[k*3+c]*out/16384;}}}}
 // How near the nearest seam a place is, 1/32 mm; less than nought in the panel down either side.
 // n: whose skin it is, as in Cast.near: below the knee the seam follows the shin.
 int seam_by_(bool high,Physique b,Rig r,P3 p,int i,int n,int per){int s=1-2*i;P3 h=r.pelvis.back(p);P3 t=r.thigh[i].back(p);if(n>=50&&n<80){P3 v=r.shin[i].back(p);int low=m_clamp((40*per-v.y)*1024/(80*per),0,1024);if(n>=60){low=m_max(low,512);}else{low=m_min(low,512);if(t.y>60*per-r.leg){low=0;}}t=p3((t.x*(1024-low)+v.x*low)/1024,t.y,(t.z*(1024-low)+v.z*low)/1024);}int w=m_clamp((40*per-h.y)*1024/(80*per),0,1024);int x=t.x*w/1024+(h.x-s*b.hip*b.tall*PER_MM/2000)*(1024-w)/1024;int z=t.z*w/1024+h.z*(1024-w)/1024;
