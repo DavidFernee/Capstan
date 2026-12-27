@@ -7,3 +7,5 @@
   meet the compiler's rules on untrusted text. Every library's checks build
   programs the same way, whatever their size (`research/keel/making.sh`).
   The Luna Park work's light people, for pages and crowds, are made here from the same classes (`research/keel-people`).
+  `keel current` says whether a copy has the newest people before anybody draws a picture with them, and `keel bodies`
+  lists whoever still draws skin of their own instead of asking for a person, who is always properly dressed.
