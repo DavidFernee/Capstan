@@ -391,11 +391,21 @@ def under_shirts(sewn, lab, level):
             if not on.any(): continue
             k, deep = k[on], deep[on]; way = (p[k][:, [0, 2]] - mid) / r[k][:, None]; p[k[:, None], [0, 2]] -= way * deep[:, None]; low['p'] = p; o['p'][its] = p; say('waistband under a shirt:', len(k), 'corners, at most', round(float(deep.max()), 1), 'mm')
     return o
+def calmed(c, lab):
+    """Stripes finer than the corners they are painted at come out as a noise of dark and light, with rings in it that nobody wove. A garment painted so takes what its stripes come to together, as they look from a few steps off."""
+    f = c['f']; tone = np.sqrt(c['rgb'].mean(1)); many = np.bincount(lab); rgb = c['rgb'].copy()
+    for b in np.flatnonzero(many >= 6000):
+        g = f[lab == b]; k, at = np.unique(g, return_inverse=True); at = at.reshape(-1, 3); step = np.abs(tone[g[:, 0]] - tone[g[:, 1]]).mean()
+        if step < .03 or step < .35 * tone[k].std(): continue
+        i, j = np.concatenate([at[:, [0, 1]], at[:, [1, 2]], at[:, [2, 0]]]).T; n = len(k); W = coo_matrix((np.ones(2 * len(i)), (np.r_[i, j], np.r_[j, i])), (n, n)).tocsr(); W.data[:] = 1.; all_ = np.asarray(W.sum(1)).ravel()[:, None]; x = rgb[k]
+        for _ in range(60): x = x * .3 + (W @ x) / all_ * .7
+        rgb[k] = x; say('stripes finer than their corners:', n, 'corners')
+    return dict(c, rgb=rgb)
 def laid(parts, cloth, near=11000, pose=None):
     eyes = [c for c in parts if c['of'] == EYEBALL]; balls = join(eyes); level = (balls['p'][:, 1].min() + balls['p'][:, 1].max()) / 2; mid = np.array([balls['p'][:, 0].mean() + 78, level + 22, (balls['p'][:, 2].min() + balls['p'][:, 2].max()) / 2])
     hair = [c for c in parts if c['of'] == HAIR]; mane = [c for c in hair if c['p'][:, 1].max() > level + 45]; face_ = [c for c in hair if c['p'][:, 1].max() <= level + 45]; skins = [c for c in parts if c['of'] == SKIN]; nails = [c for c in parts if c['of'] == NAIL]; heads = [c for c in skins if c['p'][:, 1].max() > level + 40]; limbs = [c for c in skins if c['p'][:, 1].max() <= level + 40]; shod = [c for c in parts if c['of'] in (RUBBER, PLAIN)]; socks = [c for c in parts if c['of'] in (SOCK, CLOTH)]; teeth = [c for c in parts if c['of'] == TOOTH]
     # Panels sewn together are one sheet, or they would come apart when they hang. Buttons and stitching that lie on a sheet go into its picture; straps, hats, bags and glasses have a shape of their own.
-    sewn = welded(cloth); lab = pieces(sewn); cloth = sewn = under_shirts(sewn, lab, level); many = np.bincount(lab); sheets = [only(sewn, lab == b) for b in np.flatnonzero(many >= 6000)]; rest = [only(sewn, lab == b) for b in np.flatnonzero((many > 0) & (many < 6000))]; near_by = cKDTree(np.concatenate([x['p'] for x in sheets])); off_ = [np.mean(near_by.query(x['p'])[0]) for x in rest]; hard = [x for x, d in zip(rest, off_) if d > 8. or area(x) > 5000 and not (np.ptp(x['p'][:, 1]) < 28 and x['p'][:, 1].max() < .75 * level)]; hats = [x for x in hard if x['p'][:, 1].mean() > level + 25 or x['p'][:, 1].mean() > level - 10 and area(x) > 20000]
+    sewn = welded(cloth); lab = pieces(sewn); sewn = calmed(sewn, lab); cloth = sewn = under_shirts(sewn, lab, level); many = np.bincount(lab); sheets = [only(sewn, lab == b) for b in np.flatnonzero(many >= 6000)]; rest = [only(sewn, lab == b) for b in np.flatnonzero((many > 0) & (many < 6000))]; near_by = cKDTree(np.concatenate([x['p'] for x in sheets])); off_ = [np.mean(near_by.query(x['p'])[0]) for x in rest]; hard = [x for x, d in zip(rest, off_) if d > 8. or area(x) > 5000 and not (np.ptp(x['p'][:, 1]) < 28 and x['p'][:, 1].max() < .75 * level)]; hats = [x for x in hard if x['p'][:, 1].mean() > level + 25 or x['p'][:, 1].mean() > level - 10 and area(x) > 20000]
     if hats and mane: mane = [hatted(c, join(hats), mid) for c in mane]; hair = mane + face_
     hard_ = hard = [x for x in hard if not any(x is y for y in hats)]; hats_ = hats; hats = [x for x in hats if area(x) > 2500 and np.ptp(x['p'][:, 2]) > 60] and join(hats)
     say('sheets', [len(x['f']) for x in sheets], 'other things', len(hard))
