@@ -39,15 +39,15 @@ export string went(Pianist p){List<Note_> n=p.parts[0].n;int late=0;int off=0;in
 export struct Rehearsal { Pianist p;int again_;int mended;int left; }          // the performance; how often it went back; how many places that put right; how many still go wrong
 struct Mark_ { Pianist p;int t; }
 // What went wrong with the notes due between two moments, and what was brushed: nothing is a perfect 0.
-int fault_(Pianist p,int from,int to){int bad=0;List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from){continue;}if(o.at_>=to){break;}if(!o.done){bad+=1000;continue;}int late=m_abs(o.heard-o.at_);if(late>8){bad+=(late-8)*6;}int out=m_abs(o.hit-o.want)*100/m_max(o.want,150);if(out>12){bad+=(out-12)*4;}}
-    for(int b=p.blows.len()-1;b>=0;b-=1){Blow w=p.blows[b];if(w.at_<from-120){break;}if(!w.meant&&w.at_<to+60){bad+=250+w.hard;}}
+int fault_(Pianist p,int since,int from,int to){int bad=0;List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from){continue;}if(o.at_>=to){break;}if(!o.done){bad+=1000;continue;}int late=m_abs(o.heard-o.at_);if(late>8){bad+=(late-8)*6;}int out=m_abs(o.hit-o.want)*100/m_max(o.want,150);if(out>12){bad+=(out-12)*4;}}
+    for(int b=p.blows.len()-1;b>=0;b-=1){Blow w=p.blows[b];if(w.at_<since){break;}if(!w.meant&&w.at_<to+60){bad+=250+w.hard;}}
     // A key let go long before it should be is a fault too, though the pedal hides it.
     return bad;}
 export Rehearsal rehearsed(Pianist p,int ms,int tries){Rehearsal r=new Rehearsal{p:p,again_:0,mended:0,left:0};List<Mark_> marks=new List<Mark_>();List<int> at_=new List<int>();List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){if(at_.len()==0||n[i].at_-at_[at_.len()-1]>25){at_.push(m_min(n[i].at_,n[m_min(i+1,n.len()-1)].at_));}}
     int e=0;int seed=7;while(p.t<ms){if(p.t%GOES_BACK_BY==0){marks.push(new Mark_{p:p.twin(),t:p.t});if(marks.len()>8){marks=last_few_(marks,6);}}p.tick();if(e>=at_.len()||p.t<at_[e]+HEARD_BY){continue;}
-        int from=at_[e]-12;int to=from+40;e+=1;int bad=fault_(p,from,to);if(bad<=CLEAN_ENOUGH||tries==0){continue;}
+        int from=at_[e]-12;int to=from+40;int since=from-120;if(e>0){since=m_clamp(at_[e-1]+88,from-420,since);}e+=1;int bad=fault_(p,since,from,to);if(bad<=CLEAN_ENOUGH||tries==0){continue;}
         int k=marks.len()-1;while(k>0&&marks[k].t>from-GOES_BACK){k-=1;}Pianist best=p;int first=bad;Pianist was=p;int now=p.t;
-        for(int a=0;a<tries&&bad>CLEAN_ENOUGH;a+=1){Pianist q=marks[k].p.twin();if(a%3==0||a==1){was=best;}differently_(q,best,from,to,a,seed);seed=(seed*1103+12345)%65537;while(q.t<now){q.tick();}r.again_+=1;int f=fault_(q,marks[k].t+100,to);int f0=fault_(best,marks[k].t+100,to);if(f<f0){best=q;bad=fault_(q,from,to);}}
+        for(int a=0;a<tries*2&&bad>CLEAN_ENOUGH;a+=1){if(a>=tries&&bad<1000){break;}Pianist q=marks[k].p.twin();if(a%3==0||a==1){was=best;}differently_(q,best,since,from,to,a,seed);seed=(seed*1103+12345)%65537;while(q.t<now){q.tick();}r.again_+=1;int f=fault_(q,marks[k].t-20,marks[k].t+100,to);int f0=fault_(best,marks[k].t-20,marks[k].t+100,to);if(f<f0){best=q;bad=fault_(q,since,from,to);}}
         if(bad<first){r.mended+=1;}if(bad>=1000){r.left+=1;}
         // On from the best of them; the marks made since belong to a performance that has been given up.
         p=best;while(marks.len()>1&&marks[marks.len()-1].t>marks[k].t){marks=last_few_but_(marks,k);}}
@@ -55,11 +55,14 @@ export Rehearsal rehearsed(Pianist p,int ms,int tries){Rehearsal r=new Rehearsal
 List<Mark_> last_few_(List<Mark_> l,int n){List<Mark_> m=new List<Mark_>();for(int i=l.len()-n;i<l.len();i+=1){m.push(l[i]);}return m;}
 List<Mark_> last_few_but_(List<Mark_> l,int upto){List<Mark_> m=new List<Mark_>();for(int i=0;i<=upto;i+=1){m.push(l[i]);}return m;}
 // The next try: put right what was heard and felt in the best so far, and beyond that a guess.
-void differently_(Pianist q,Pianist best,int from,int to,int a,int seed){List<Note_> n=q.parts[0].n;List<Note_> was=best.parts[0].n;int guess=seed;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from-420){continue;}if(o.at_>=to){break;}Note_ w=was[i];
+void differently_(Pianist q,Pianist best,int since,int from,int to,int a,int seed){List<Note_> n=q.parts[0].n;
+    // A key brushed by a finger on its way past: that finger is held up there, higher at each try.
+    q.parts[0].held_up=lifts_of(best.parts[0].held_up);for(int b=best.blows.len()-1;b>=0;b-=1){Blow w=best.blows[b];if(w.at_<since){break;}if(!w.meant&&w.at_<to+60&&w.finger>1){q.parts[0].held_up.push(new Lifted_{finger:w.finger,from:w.at_-HELD_UP_BEFORE,to:w.at_+90,by:140+a*50});}}
+    List<Note_> was=best.parts[0].n;int guess=seed;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from-420){continue;}if(o.at_>=to){break;}Note_ w=was[i];
         o.aim=w.aim;o.deep=w.deep;o.hover=w.hover;o.ahead=w.ahead;o.touch=w.touch;o.drop=w.drop;q.parts[0].where[i]=best.parts[0].where[i];if(o.at_<from){continue;}
         int off=m_clamp(w.off_,-200,200);guess=(guess*75+74)%65537;int d1=guess%7-3;int d2=guess/7%5-2;int d3=guess/35%5;
         if(w.done){o.ahead=m_clamp(o.ahead+(w.heard-w.at_)*8/10,40,280);int more=(w.want-w.hit);o.deep=m_clamp(o.deep+more*2/3,-300,1100);if(m_abs(off)>25){o.aim=m_clamp(o.aim-off/4,-160,160);}if(more>40&&o.touch>30){o.touch=m_max(o.touch*9/10,28);}if(more< -40){o.touch=m_min(o.touch*11/10+2,300);}}
         else{o.aim=m_clamp(o.aim-off*4/10,-200,200);o.ahead=m_min(o.ahead+14,280);if(m_abs(off)<70){o.deep=m_min(o.deep+140,1100);}}
         if(a>0){o.aim=m_clamp(o.aim+d1*12,-200,200);o.hover=m_clamp(o.hover+d2*70,0,600);}if(a>1){int s=(a%2*2-1)*(20+a*10);for(int j=0;j<n.len();j+=1){if(m_abs(n[j].at_-o.at_)<25){q.parts[0].where[j]=best.parts[0].where[j]+s;}}}if(a>2){o.ahead=m_clamp(o.ahead+(d3-2)*10,40,280);}}}
-const int GOES_BACK_BY=100;const int GOES_BACK=560;const int HEARD_BY=110;const int SETS_OFF_EARLY=12;          // ms sooner than it need be that a finger sets off in a joined line
+const int HELD_UP_BEFORE=200;const int GOES_BACK_BY=100;const int GOES_BACK=560;const int HEARD_BY=110;const int SETS_OFF_EARLY=12;          // ms sooner than it need be that a finger sets off in a joined line
 const int CLEAN_ENOUGH=140;

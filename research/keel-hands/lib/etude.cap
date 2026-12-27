@@ -43,7 +43,10 @@ int track_(List<Note_> notes,int way,List<int> when,List<int> l,int t){int n=whe
         if(way==BROKEN&&long_<notes[i].written+40){return l[i]+(l[i+1]-l[i])*q_to(between_way(t,a,long_*THERE/100),4096)/4096;}          // there a little before its finger strikes
         a=0;for(int j=m_max(i-2,0);j<=i;j+=1){a=m_max(a,notes[j].at_+notes[j].long_+40);}long_=m_max(when[i+1]-a,1);
         int go=q_to(between_way(t,a,m_max(long_*55/100,1)),4096);return l[i]+(l[i+1]-l[i])*go/4096;}
-export struct Part_ { List<Held_> touch_;int side;int way;List<Note_> n;LivingHand h;Will k;List<int> when;List<int> where;List<int> fore;List<int> rise;int arm;
+// A finger to be held up between two moments, and by how much, sixteenths of a degree at its knuckle.
+export struct Lifted_ { int finger;int from;int to;int by; }
+export List<Lifted_> lifts_of(List<Lifted_> l){List<Lifted_> m=new List<Lifted_>();for(int i=0;i<l.len();i+=1){m.push(l[i]);}return m;}
+export struct Part_ { List<Lifted_> held_up;List<Held_> touch_;int side;int way;List<Note_> n;LivingHand h;Will k;List<int> when;List<int> where;List<int> fore;List<int> rise;int arm;
     // How far the arm is lifted, in tenths of a millimetre: the left goes over the keys to its next octave, not along them.
     // A loud note has the arm behind it: a little way up before the key is struck, and down with the finger.
     int drops(int t){int up=0;for(int i=0;i<self.n.len();i+=1){Note_ o=self.n[i];if(o.at_>t+DROPS_IN*4){break;}if(o.drop<=0){continue;}int u=o.at_+DROPS_LATE-t;if(u<=0||u>=DROPS_IN*3){continue;}if(u<DROPS_IN){up=m_max(up,o.drop*eased_to(u,DROPS_IN)/1024);}else{up=m_max(up,o.drop*(1024-eased_to(u-DROPS_IN,DROPS_IN*2))/1024);}}return up;}
@@ -63,7 +66,10 @@ export struct Part_ { List<Held_> touch_;int side;int way;List<Note_> n;LivingHa
             int press=0;int go=1024;if(last<0){last=next;}
             else{Note_ o=l[last];int soon=o.touch;if(o.quiet){soon=o.takes;}int up=o.at_+o.long_;if(next>=0){int clear_=90;if(self.way==CHORDS){clear_=AGAIN;if(f==0){clear_+=50;}}up=m_min(up,l[next].at_-l[next].ahead-clear_);}
                 int hold=1024;if(self.way==OCTAVES){hold-=(1024-HELD_FOR)*eased_to(t-o.at_-30,120)/1024;}if(t<up){press=hold*eased_to(t-o.at_+o.ahead,soon)/1024;}else{press=hold*(1024-eased_to(t-up,45))/1024;}         // once the key is down it is only kept down
-                go=0;if(next>=0&&t>=up+45){go=eased_to(t-up-45,m_clamp(l[next].at_-l[next].ahead-up-45,40,190));}else if(next<0){next=last;}}      // and at once towards its next key: this is what takes the thumb under
+                go=0;int away=up+45;
+                // A thumb that a finger is about to pass over stays above the key it had until that finger is down: coming out sooner, low as it is under the hand, it would drag across the keys between.
+                if(f==0&&next>=0&&self.way==FLOWS&&last+1<l.len()&&l[last+1].finger>2){int over=l[last+1].at_+STAYS_UNDER;if(l[next].at_-over>=COMES_OUT_IN){away=m_max(away,over);}}
+                if(next>=0&&t>=away){go=eased_to(t-away,m_clamp(l[next].at_-l[next].ahead-away,40,190));}else if(next<0){next=last;}}      // and at once towards its next key: this is what takes the thumb under
             if(next<0){next=last;}
             if(f>0){int on_=last;if(press==0){on_=next;}int soon_=-m_abs(l[on_].at_-t-LOOK*2);if(soon_>most){most=soon_;first=f-1;}}
             // It feels where on the key it is, and creeps back to the middle: spreading for a finger, swinging for a thumb.
@@ -73,6 +79,8 @@ export struct Part_ { List<Held_> touch_;int side;int way;List<Note_> n;LivingHa
             else{self.creep[f]=self.creep[f]*15/16;}
             int off=0;if(press<300&&f==0){off=self.clear_of(1,t);if(self.way==FLOWS){off=m_min(off,THUMB_UP);}}
             for(int j=from;j<to;j+=1){w.n[j]=(l[last].angle(j,arm,press-off)*(1024-go)+l[next].angle(j,arm,-off)*go)/1024;}
+            // Where it has found that this finger brushes a key on its way past, it holds it up.
+            if(f>0){for(int i=0;i<self.held_up.len();i+=1){Lifted_ o=self.held_up[i];if(o.finger==f+1&&press<=0){w.n[from]=w.n[from]-o.by*m_clamp(m_min(t-o.from,o.to-t),0,60)/60;}}}
             // Once its key is down a finger stays in the shape it landed in and only leans. Held to the shape it was sent down in, its deep flexor and its extensor fought until the end joint folded and it slid off the key, a quarter of a second into a note.
             Note_ on_it=l[last];if(self.way!=OCTAVES&&press>=1024&&t>=on_it.at_+LANDS_IN){if(self.whose[f]!=last){self.whose[f]=last;for(int j=from;j<to;j+=1){self.landed[j]=self.h.bend(j)/(deg_(1)/16);self.sent[j]=w.n[j];}}for(int j=from;j<to;j+=1){w.n[j]=self.landed[j]+w.n[j]-self.sent[j]+(self.sent[j]-self.landed[j])*still_(self.way,j-from)/100;}if(f>0){w.n[from]=w.n[from]+LEANS;}}
             if(press>=1024&&f>0&&self.n[last].place>0&&self.way!=OCTAVES){w.n[from]=w.n[from]+self.drops(t+LOOK)*FOLLOWS/100;}          // and follows the arm as that rises to strike for another finger
@@ -85,10 +93,12 @@ export struct Part_ { List<Held_> touch_;int side;int way;List<Note_> n;LivingHa
             for(int j=0;j<4;j+=1){int one=w.n[knuckle(INDEX)+j];int two=w.n[knuckle(RING)+j];int with_=(one+two)/2;if(j==0){with_=m_min(one,two)-ALOFT*16;}if(j==1){with_=0;}if(j==2){with_+=TUCKED*16;}int k=knuckle(MIDDLE)+j;int go=(1024-busy)*BESIDE/1024;w.n[k]=(w.n[k]*(1024-go)+with_*go)/1024;}}
         // Where every note is a surprise, a finger that has none just now is held up out of the way, level with its neighbours, so that it neither rests on a key nor stops another getting past.
         if(self.shy){for(int f=0;f<4;f+=1){int near_=1<<20;for(int i=0;i<l.len();i+=1){if(l[i].finger!=f+2){continue;}near_=m_min(near_,m_max(l[i].at_-l[i].ahead-t,t-l[i].at_-l[i].long_));}int go=eased_to(near_-340,300);if(go<=0||(t<l[0].at_&&t+near_<l[0].at_+READY_FOR)){continue;}
-            int a=m_max(f-1,0);int b=m_min(f+1,3);int fan=(w.n[spread(a)]+w.n[spread(b)])/2;if(f==0){fan=w.n[spread(b)]+4*16;}if(f==3){fan=w.n[spread(a)]-6*16;}int k=knuckle(f);w.n[k]=(w.n[k]*(1024-go)+SHY_UP*16*go)/1024;w.n[k+1]=(w.n[k+1]*(1024-go)+fan*go)/1024;w.n[k+2]=(w.n[k+2]*(1024-go)+SHY_MID*16*go)/1024;}}
+            int a=m_max(f-1,0);int b=m_min(f+1,3);int fan=(w.n[spread(a)]+w.n[spread(b)])/2;if(f==0){fan=w.n[spread(b)]+4*16;}if(f==3){fan=w.n[spread(a)]-6*16;}int k=knuckle(f);w.n[k]=(w.n[k]*(1024-go)+SHY_UP*16*go)/1024;w.n[k+1]=(w.n[k+1]*(1024-go)+fan*go)/1024;w.n[k+2]=(w.n[k+2]*(1024-go)+SHY_MID*16*go)/1024;
+            // One that cannot get as high as it is asked lets itself straighten: curling it would only pull its knuckle back down.
+            int short_=m_clamp(self.h.bend(k)/(deg_(1)/16)-w.n[k]-64,0,UNCURLS)*go/1024;for(int j=k+2;j<k+4;j+=1){w.n[j]=w.n[j]+m_min(self.h.bend(j)/(deg_(1)/16)-w.n[j],0)*short_/UNCURLS;}}}
         for(int f=0;f<4;f+=1){int k=knuckle(f);w.n[k]=w.n[k]-self.clear_of(f+2,t)*raised_by(f)*16/1024;}
         return w;} Wish idle;List<int> whose;List<int> landed;List<int> sent;List<int> creep;List<int> lean;bool shy; }
-const int BUNCH=160;const int SHY_UP=3;const int SHY_MID=40;const int HAND_LIFTS=450;const int RESTS=300;const int DROOPS=80;          // tenths of a millimetre the arm lifts at a rest; ms of rest that ask for it; sixteenths of a degree the wrist lets the hand hang for each hundred of those
+const int UNCURLS=192;const int STAYS_UNDER=30;const int COMES_OUT_IN=200;const int BUNCH=160;const int SHY_UP=3;const int SHY_MID=40;const int HAND_LIFTS=450;const int RESTS=300;const int DROOPS=80;          // tenths of a millimetre the arm lifts at a rest; ms of rest that ask for it; sixteenths of a degree the wrist lets the hand hang for each hundred of those
 const int READY_FOR=1500;          // before a piece begins, the fingers that play in its first second and a half are already in their shape
 const int HELD_FOR=900;const int LANDS_IN=30;const int STILL=30;const int LEANS=40;const int HIGHER=260;const int LANDED=60;const int THERE=78;const int FIRMER=0;const int CREEP=9;const int LEAP=360;const int SETTLED=110;const int LOOK=20;const int ON_BLACK=50;const int AGAIN=140;const int INTO=520;const int DROPPED=50;const int LIFTED=0;const int EASY=20;const int EASY_MID=38;const int BIG=1120;const int SHIFT=80;                                 // how far ahead of the arm a finger is asked to look, ms, to make up for the time a muscle takes
 // How a finger goes about a note that is to strike its key at so many millimetres a second. Softly, it is longer about it; louder than about 260 the arm comes down behind it.
@@ -112,7 +122,7 @@ export struct Pianist { List<Press_> presses; List<Held_> keys;List<Part_> parts
     int held(int side){Part_ p=self.parts[side];int down=0;int all_=0;for(int i=0;i<p.n.len();i+=1){Note_ n=p.n[i];if(n.quiet){continue;}int to=n.at_+n.written;all_+=n.written;for(int j=0;j<self.presses.len();j+=1){Press_ q=self.presses[j];if(q.midi!=n.midi){continue;}int e=q.to;if(e<0){e=self.t;}down+=m_max(m_min(e,to)-m_max(q.from,n.at_),0);}}return down*100/m_max(all_,1);}
     // Another pianist and piano just as these are at this moment, to try a note on.
     Pianist twin(){List<Part_> parts=new List<Part_>();for(int s=0;s<self.parts.len();s+=1){Part_ p=self.parts[s];List<Note_> n=new List<Note_>();for(int i=0;i<p.n.len();i+=1){Note_ o=p.n[i];n.push(new Note_{at_:o.at_,long_:o.long_,written:o.written,aim:o.aim,deep:o.deep,hover:o.hover,want:o.want,hit:o.hit,off_:o.off_,touch:o.touch,drop:o.drop,flows:o.flows,leap:o.leap,midi:o.midi,finger:o.finger,lie:o.lie,quiet:o.quiet,arm:o.arm,from_:o.from_,to_:o.to_,ahead:o.ahead,done:o.done,heard:o.heard,takes:o.takes,place:o.place});}
-            parts.push(new Part_{touch_:same_keys(p.touch_,true),side:p.side,way:p.way,n:n,h:p.h.twin(),k:p.k.twin(),when:p.when,where:same_numbers(p.where),fore:same_numbers(p.fore),rise:p.rise,arm:p.arm,idle:p.idle,creep:same_numbers(p.creep),whose:same_numbers(p.whose),landed:same_numbers(p.landed),sent:same_numbers(p.sent),lean:same_numbers(p.lean),shy:p.shy});}
+            parts.push(new Part_{held_up:lifts_of(p.held_up),touch_:same_keys(p.touch_,true),side:p.side,way:p.way,n:n,h:p.h.twin(),k:p.k.twin(),when:p.when,where:same_numbers(p.where),fore:same_numbers(p.fore),rise:p.rise,arm:p.arm,idle:p.idle,creep:same_numbers(p.creep),whose:same_numbers(p.whose),landed:same_numbers(p.landed),sent:same_numbers(p.sent),lean:same_numbers(p.lean),shy:p.shy});}
         List<Press_> down=new List<Press_>();for(int i=0;i<self.presses.len();i+=1){Press_ q=self.presses[i];down.push(new Press_{midi:q.midi,from:q.from,to:q.to,up:q.up});}List<Blow> blows=new List<Blow>();for(int i=0;i<self.blows.len();i+=1){blows.push(self.blows[i]);}
         return new Pianist{presses:down,keys:same_keys(self.keys,false),parts:parts,t:self.t,beat:self.beat,bars:self.bars,blows:blows,struck:self.struck,wrong:self.wrong,due:self.due,b:self.b,close_:new List<Held_>(),close_x:self.close_x};}
     int x_of(int i){return self.close_x[i];} List<int> close_x;
@@ -127,9 +137,9 @@ int ease_y(int finger,int way){if(way>0){if(finger==1){return -830;}if(finger==2
 export int reach_in(int finger){if(finger==1){return 950;}if(finger==2){return 480;}if(finger==3){return 220;}if(finger==4){return -60;}return -300;}
 export int reach_out(int finger){if(finger==1){return 220;}if(finger==2){return 20;}if(finger==3){return -200;}if(finger==4){return -480;}return -720;}
 // How far to each side a finger truly gets while the hand is playing, measured over a thousand notes: further than this it falls short of its key.
-export int gets_in(int finger){if(finger==1){return GETS_1;}if(finger==2){return GETS_2;}if(finger==3){return 190;}if(finger==4){return -90;}return -300;}
+export int gets_in(int finger){if(finger==1){return GETS_1;}if(finger==2){return GETS_2;}if(finger==3){return GETS_3_IN;}if(finger==4){return -90;}return -300;}
 export int gets_out(int finger){if(finger==1){return 220;}if(finger==2){return 90;}if(finger==3){return GETS_3;}if(finger==4){return GETS_4;}return GETS_5;}
-const int GETS_1=950;const int GETS_2=400;const int GETS_3=-110;const int GETS_4=-370;const int GETS_5=-660;
+const int GETS_3_IN=110;const int GETS_1=950;const int GETS_2=290;const int GETS_3=-110;const int GETS_4=-370;const int GETS_5=-660;
 void note_(List<Note_> l,int at_,int long_,int midi,int finger){l.push(new Note_{at_:at_,long_:long_,written:long_,aim:0,deep:0,hover:0,want:0,hit:0,off_:0,touch:PLAIN_TOUCH,drop:0,flows:false,leap:0,midi:midi,finger:finger,lie:new List<Wish>(),quiet:false,arm:0,from_:0,to_:0,ahead:AHEAD,done:false,heard:0,takes:QUIETLY,place:0});}
 export List<int> numbers_(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s.len();i+=1){if(s.at(i)==32){l.push(n);n=0;}else{n=n*10+s.at(i)-48;}}l.push(n);return l;}
 // A bar of semiquavers: up, or down.
@@ -205,12 +215,12 @@ void flowing(List<Note_> n,int sign,List<int> when,List<int> where,List<int> for
             for(int j=0;j<first[e+1]&&on;j+=1){Note_ o=n[j];if(o.at_+o.long_<t-140){continue;}int z=sign*(key_at(o.midi)-x[e+1]);if(z>gets_in(o.finger)+STRETCH||z<gets_out(o.finger)-STRETCH){on=false;}}
             }
         int up=0;if(e+1<m&&!on){int gap=t-n[first[e]].at_;int late_=m_min(gap*62/100,LEAP);int far=m_abs(x[e+1]-x[e]);up=m_min(far/8,260);
-            for(int j=0;j<first[e+1];j+=1){Note_ o=n[j];int z=sign*(key_at(o.midi)-x[e+1]);if(o.at_+o.long_>t-late_&&(z>gets_in(o.finger)+STRETCH||z<gets_out(o.finger)-STRETCH)){o.long_=m_max(t-late_+30-o.at_,m_min(o.long_,90));}if(o.at_+o.long_>t+60){up=0;}}
+            for(int j=0;j<first[e+1];j+=1){Note_ o=n[j];int z=sign*(key_at(o.midi)-x[e+1]);if(o.at_+o.long_>t-late_&&(z>gets_in(o.finger)+STRETCH||z<gets_out(o.finger)-STRETCH)){o.long_=m_max(t-late_-20-o.at_,m_min(o.long_,60));}if(o.at_+o.long_>t+60){up=0;}}
             if(up<20){up=0;}int quiet=t;for(int j=0;j<first[e+1];j+=1){quiet=m_min(quiet,t-n[j].at_-n[j].long_);}if(quiet>=RESTS){up=HAND_LIFTS;}}
         // At a full stretch the hand sinks, so that the thumb and little finger can lie straight and still reach the bottom of their keys: an octave is played by the hand, not the fingers.
         int wide=0;for(int i=first[e];i<first[e+1];i+=1){int z=sign*(key_at(n[i].midi)-x[e]);if(n[i].finger==5){wide=m_max(wide,-z-WIDE_FROM);}if(n[i].finger==1){wide=m_max(wide,z-WIDE_FROM-130);}}int sinks=m_min(wide*WIDE_SINKS/100,WIDE_SINKS);
         for(int i=first[e];i<first[e+1];i+=1){n[i].flows=on;where[i]=x[e];n[i].arm=x[e];fore[i]=y[e];n[i].leap=up;rise[i]=-m_max(sinks,0);if(sinks<=0&&n[i].finger==1&&((e>0&&joins[e-1]&&n[first[e]-1].finger>2)||(e+1<m&&joins[e]&&n[first[e+1]].finger>2))){rise[i]=HOP;}}}}
-const int THUMB_HOMES=1;const int THUMB_UP=0;const int HOVERS=130;const int THUMB_HOVERS=130;const int OVER_BLACK=130;const int PIANISTS=1500;const int WAITS_ABOVE=0;const int THUMB_IN=50;const int HOMES=2;const int HOMES_FROM=160;const int HOMES_TILL=20;const int HOMES_MOST=110;const int FIFTH_IN=170;const int LEANS_OUT=-40;const int WIDE_FROM=600;const int WIDE_SINKS=50;const int FOLLOWS=100;const int LEAPS_AT=560;const int FLOWS_FOR=420;const int FLOWS_SOON=30;const int EASILY=90;const int ON_EDGE=680;const int LEFT_BY=0;const int FOLLOWED=1000;const int OVER_REACH=60;const int THUMB_UNDER=100;const int STILL_ACROSS=100;const int FEELS_KEY=0;const int FLOWS_TOP=-460;const int FLOWS_ARCH=-4;const int WHITE_IN=-240;const int ON_BLACKS=60;const int FLOW_EASE=60;const int STRETCH=260;
+const int THUMB_HOMES=1;const int THUMB_UP=0;const int HOVERS=130;const int THUMB_HOVERS=130;const int OVER_BLACK=130;const int PIANISTS=1500;const int WAITS_ABOVE=0;const int THUMB_IN=50;const int HOMES=2;const int HOMES_FROM=160;const int HOMES_TILL=20;const int HOMES_MOST=110;const int FIFTH_IN=170;const int LEANS_OUT=-40;const int WIDE_FROM=600;const int WIDE_SINKS=50;const int FOLLOWS=100;const int LEAPS_AT=560;const int FLOWS_FOR=420;const int FLOWS_SOON=30;const int EASILY=90;const int ON_EDGE=680;const int LEFT_BY=0;const int FOLLOWED=1000;const int OVER_REACH=60;const int THUMB_UNDER=100;const int STILL_ACROSS=100;const int FEELS_KEY=0;const int FLOWS_TOP=-460;const int FLOWS_ARCH=-4;const int WHITE_IN=-240;const int ON_BLACKS=60;const int FLOW_EASE=150;const int STRETCH=260;
 int still_(int way,int k){if(way==FLOWS&&k==1){return STILL_ACROSS;}return STILL;}
 Part_ part_(Bones b,int side,int way,List<Note_> n,int strength){return part_close(b,side,way,n,strength,0,GONE_IN);}
 // `bunch`: how much further than usual, in tenths of a millimetre, fingers and thumb may be drawn together for two keys that lie close.
@@ -269,4 +279,4 @@ if((o.to_-o.arm)*(o.arm-o.from_)<0){o.from_=o.arm;}
                     o.lie[e]=low_;Wish deep=o.lie[e+3];deep.n[k0]=deep.n[k0]+PUSH*16;}}
             if((way!=BROKEN&&!runs_(way))||slip<slack_){break;}o.long_=m_max(o.long_-o.written/12,m_min(o.long_,90));}}
     Wish first=w.again_();for(int i=c-1;i>=0;i-=1){int f=n[i].finger;int from=2;int to=6;if(f>1){from=knuckle(f-2);to=from+4;}for(int j=from;j<to;j+=1){first.n[j]=n[i].lie[0].n[j];}}
-    LivingHand h=living_hand(b,strength,first.degrees());h.upright(p3(-Q_ONE,0,0));return new Part_{touch_:keyboard_(true),side:side,way:way,n:n,h:h,k:will_(),when:when,where:where,fore:fore,rise:rise,arm:where[0],idle:w,creep:new List<int>(5,0),whose:new List<int>(5,-1),landed:new List<int>(BENDS,0),sent:new List<int>(BENDS,0),lean:new List<int>(4,UNSET),shy:false};}
+    LivingHand h=living_hand(b,strength,first.degrees());h.upright(p3(-Q_ONE,0,0));return new Part_{held_up:new List<Lifted_>(),touch_:keyboard_(true),side:side,way:way,n:n,h:h,k:will_(),when:when,where:where,fore:fore,rise:rise,arm:where[0],idle:w,creep:new List<int>(5,0),whose:new List<int>(5,-1),landed:new List<int>(BENDS,0),sent:new List<int>(BENDS,0),lean:new List<int>(4,UNSET),shy:false};}

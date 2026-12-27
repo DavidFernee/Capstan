@@ -25,7 +25,8 @@ export struct Will { List<int> want;List<int> last;List<int> each;List<int> left
     void order(LivingHand h,Wish w,int every){         // every: how many milliseconds since the last order
         int n=BENDS;int ms=h.sinews_();List<int> t=self.left;
         for(int j=0;j<n;j+=1){int aim=deg_(1)*w.n[j]/16;int hurry=0;if(self.last[j]!=NEVER){hurry=q_clamp((aim-self.last[j])*1000/every,-20*Q_ONE,20*Q_ONE);}self.last[j]=aim;int k=q_mul(firm_(j),Q_ONE*w.firm/1000);int d=q_mul(firm_(j),qn(18,1000));
-            int off=q_clamp(aim-h.bend(j),deg_(-45),deg_(45));t[j]=q_mul(k,off)+q_mul(d,hurry-h.speed(j))-h.idle_(j);self.want[j]=t[j];}
+            int far=deg_(45);if(j>=6&&(j-6)%4==1){far=deg_(STRAINS_SIDEWAYS);}int off=q_clamp(aim-h.bend(j),-far,far);          // the small muscles that spread a finger also bend its knuckle and straighten it: straining for a spread it cannot reach spoils its whole shape
+            t[j]=q_mul(k,off)+q_mul(d,hurry-h.speed(j))-h.idle_(j);self.want[j]=t[j];}
         List<int> f=self.each;for(int m=0;m<ms;m+=1){f[m]=h.could(m);}
         // Start from what was told last time, and settle one muscle after another.
         for(int m=0;m<ms;m+=1){Sinew s=h.sinew(m);int u=q_mul(h.told_(m),f[m]);for(int i=0;i<s.on.len();i+=1){t[s.on[i]]=t[s.on[i]]-q_mul(h.arm(m,i),u);}}
@@ -34,7 +35,7 @@ export struct Will { List<int> want;List<int> last;List<int> each;List<int> left
             int to=q_clamp(told[m]+q_div(up,down),qn(1,100),Q_ONE);int by=to-told[m];if(by==0){continue;}told[m]=to;int u=q_mul(by,f[m]);for(int i=0;i<s.on.len();i+=1){t[s.on[i]]=t[s.on[i]]-q_mul(h.arm(m,i),u);}}}
         for(int m=0;m<ms;m+=1){h.nerve(m,told[m]);}}
 }
-const int NEVER=1<<60;const int EFFORT=800000;      // effort: about three thousandths
+const int STRAINS_SIDEWAYS=45;const int NEVER=1<<60;const int EFFORT=800000;      // effort: about three thousandths
 export Will will_(){return new Will{want:new List<int>(BENDS,0),last:new List<int>(BENDS,NEVER),each:new List<int>(SINEWS,0),left:new List<int>(BENDS,0)};}
 int firm_(int j){if(j<2){return 16*Q_ONE;}if(j<4){return qn(36,10);}if(j==THUMB_MID){return qn(9,10);}if(j<6){return qn(6,10);}int k=(j-6)%4;if(k==0){return qn(16,10);}if(k==1){return qn(16,10);}if(k==2){return qn(10,10);}return qn(80,100);}
 int care_(int j){if(j<2){return Q_ONE;}if(j<4){return 4*Q_ONE;}int k=(j-6)%4;if(j==THUMB_END){return 4*Q_ONE;}if(j<6||k==2){return 8*Q_ONE;}if(k==3){return 8*Q_ONE;}return 6*Q_ONE;}
