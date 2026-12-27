@@ -12,6 +12,7 @@ Floss left=m.food_at(ms);                           // what is left on the stick
 
 Drinks d=drinking(b,face,base,1,stands,150,24,2,seed);   Drinking g=d.at(base,ms);           // 150 ml in a tumbler, two sips of 24 ml
 Drinks c=drinking_mug(b,face,base,1,stands,250,24,2,seed);                                   // the same, from a mug by its handle
+a.l.pulls=round_rim(looks_of(a.b,a.l),pulls_of(a.l),e.jaw,d.v.wall);                             // the lips close round the rim, with nothing open beside it
 
 Spooned y=spooning(b,face,base,1,stands,6,3,SWALLOWED,seed);     // yogurt from a bowl; `stands` is where the middle of the bowl's foot is
 Spooned f=forking(b,face,base,1,stands,4,3,40,seed);             // food of hardness 40 from a plate, chewed
@@ -53,7 +54,7 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 
 No measurement was found for these, so they are guesses, and marked as such in the code: how long floss takes to melt in a mouth and how it tears; how deep a
 bite of it goes; how the number of chews goes with the size of a mouthful; how far a cheek fills; what the tongue does; how far a head tips back; the shape and size of the fork and the plate, how steeply
-a fork goes in (52 degrees); everything about the knife, the cutting and the food cut and how far past the lips; how far
+a fork goes in (52 degrees); how hard the lips are gathered round a rim; everything about the knife, the cutting and the food cut and how far past the lips; how far
 a tumbler leans in a hand (17 degrees at the table and 37 at the lips, which is what lets the elbow stay down and out); and much of the mug: its size (84 by 102 mm, an ordinary mug's, the same for everybody), how much wider than thick its handle is (7 mm), how high it is on the wall, and that it
 rolls 24 degrees in the fingers between the table and the lips. Index and middle finger go through the handle, the thumb is on top and the other two are below, as in photographs of people with mugs, and
 each hand finds its own hold on it (`hold_of`): how the handle leans across the fingers and how far along them it lies, how far ring and little finger drop away, how far the tips curl, and how much room a slim index finger leaves under the upper arm. Held one way throughout, either the wrist was bent too far at the table or the elbow was nearly as high as the shoulder. A tumbler goes faster on its way than the twenty adults' did: up to 830 mm a second
