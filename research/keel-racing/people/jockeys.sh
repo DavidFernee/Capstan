@@ -8,6 +8,6 @@ R=$(cd "$(dirname "$0")/.." && pwd); T=$(cd "$1" && pwd); B=$(cd "$2" && pwd); m
     cd "$T"; mkdir -p build/racing; cp "$R/lib/perch.cap" "$R/programs/jockey_down.cap" build/racing/
     N=research/keel-athletes; . $N/sources.sh
     build/capstanc build --release --root . -o "$B/jockey_from.c" $(leaving "scenes sports three crowd feeling tape touch gait outline likeness holding" $LEAN_) build/racing/perch.cap build/racing/jockey_down.cap
-    cc -O2 -std=gnu11 -w -Iruntime "$B/jockey_from.c" -o "$B/jockey_from" -lm )
+    tools/capstan-cc -O2 -std=gnu11 -w -Iruntime "$B/jockey_from.c" -o "$B/jockey_from" -lm )
 export B O R; [ $# -gt 0 ] || set -- $(seq 0 23)
 printf '%s\n' "$@" | xargs -P"${WORKERS:-2}" -I{} sh -c '[ -s "$O/{}.bin" ] && exit 0; cd "$B/seats$(({}%3))"; "$B/jockey_from" {} > "$B/men/{}.txt" && python3 -W ignore "$R/web/riders.py" "$O/{}.bin" "$B/men/{}.txt" && { [ -n "${KEEP:-}" ] || rm "$B/men/{}.txt"; }; date'

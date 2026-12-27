@@ -65,5 +65,9 @@
   somebody turns. In a weave and a T-test at three speeds 142 such places are now none, for every sport that uses `lib/footwork.cap`.
 - Keel athletes: running made by the muscles (`run_of`), 2.6 to 3.8 m/s, for each body its own. `keel_own_strides(ava)` (`research/keel/doors/strides.cap`) gives an athlete the walk and the run their own muscles make. The knee does not
   yet fold as far as measured runners' as the leg comes through, so it is for a game to ask for; without it everybody runs as measured people do.
-- Keel athletes: in a tight turn a planted foot pivots on its ball, so the knees no longer cross, and somebody stopping hard from 6.5 m/s no longer sinks into a crouch (found by the football work). Over twenty-two drills one thing is left
-  that no body can do, from two.
+- Keel athletes: in a tight turn a planted foot pivots on its ball, so the knees no longer cross, and somebody stopping hard from 6.5 m/s no longer sinks into a crouch (found by the football work). It comes round
+  evenly from when its heel lifts, and never all at once as it leaves the ground (found by the cricket work). Over twenty-two drills nothing is left that no body can do, from two.
+- Keel athletes: how far joints go comes of training too. An hour of stretching a week loosens somebody in weeks, a dancer's joints take years and go again if they stop, and past 58 joints stiffen. `week().stretches(1)`, or `KeelTraining.Stretching`
+  and `KeelTraining.Dancing` at the front door.
+- Keel athletes: a movement can be `strict`: each elbow goes just where the movement says (from the cricket work).
+- Keel athletes: a run can start from however a stroke, a throw or a catch left the feet (`treads_from`, `stood_on`, `gone_from`; from the cricket work). Standing astride, the arms keep clear of the thighs.

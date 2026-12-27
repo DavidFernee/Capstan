@@ -10,9 +10,13 @@ make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/m
 make_ water_checks $TESTS $WATER "$N/programs/water_checks.cap"; make_ sea_checks $RIGGED $AT_SEA $PIXELS_ "$N/programs/tester.cap" "$N/programs/sea_checks.cap"
 make_ holed_checks $RIGGED $AT_SEA $HOLED $PIXELS_ "$N/programs/tester.cap" "$N/programs/holed_checks.cap"
 make_ tether_checks $TESTS $WATER $MOORED "$N/programs/tether_checks.cap"
+make_ clear_checks $TESTS "$N/lib/crew.cap" "$N/programs/clear_checks.cap"; make_ spread_checks $TESTS "$N/lib/spread.cap" "$N/programs/spread_checks.cap"
 bad=0
 "$N/build/checks" || bad=1
+make_ footing_checks $FOOTING "$N/programs/footing_checks.cap"; "$N/build/footing_checks" || bad=1
 "$N/build/contact_checks" || bad=1
+"$N/build/clear_checks" || bad=1
+"$N/build/spread_checks" || bad=1
 "$N/build/sprung_checks" || bad=1
 "$N/build/joint_checks" || bad=1
 "$N/build/vehicle_checks" || bad=1
@@ -29,6 +33,12 @@ bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocat
 short=$(bytes memory short); long=$(bytes memory long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: 200 steps and 20,000 steps allocate the same $short bytes: the step allocates nothing"
 else echo "FAIL: 200 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
+short=$(bytes clear_checks short); long=$(bytes clear_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: things stirred by hand in a box, 100 steps and 1,500: the same $short bytes allocated"
+else echo "FAIL: things stirred by hand, 100 steps allocate '$short' bytes and 1,500 '$long'"; bad=1; fi
+short=$(bytes spread_checks short); long=$(bytes spread_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a sail kept clear of its rigging, 5 frames and 40: the same $short bytes allocated"
+else echo "FAIL: a sail kept clear of its rigging, 5 frames allocate '$short' bytes and 40 '$long'"; bad=1; fi
 short=$(bytes timber_checks short); long=$(bytes timber_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a ship along a pile, 4,000 steps and 12,000: the same $short bytes allocated"
 else echo "FAIL: a ship along a pile, 4,000 steps allocate '$short' bytes and 12,000 '$long'"; bad=1; fi

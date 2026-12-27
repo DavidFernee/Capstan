@@ -5,7 +5,7 @@ racing_sources() { local mine=${N:-}; N=research/keel-twin; . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$R/build/$out" "$@" && chmod 700 "$R/build/$out"; }
 # The team knit in keel-cloth/onto/knit.cap mixes && and || without brackets, which --strict refuses; keel-cloth builds it without, and so do we. A whole person is more than the native compiler
 # takes in one program (250,000 pieces), so these go by way of C.
-make_people_() { out=$1; shift; rm -f "$R/build/$out"; build/capstanc build --release --root . -o "$R/build/$out.c" "$@" && cc -O1 -std=gnu11 -w -Iruntime "$R/build/$out.c" -o "$R/build/$out" -lm; }
+make_people_() { out=$1; shift; rm -f "$R/build/$out"; build/capstanc build --release --root . -o "$R/build/$out.c" "$@" && tools/capstan-cc -O1 -std=gnu11 -w -Iruntime "$R/build/$out.c" -o "$R/build/$out" -lm; }
 racing_people() { local mine=${N:-}; N=research/keel-athletes; . "$N/sources.sh"
   RIDERS="$(leaving "scenes sports three crowd feeling tape touch gait outline likeness holding" $LEAN_) $R/lib/perch.cap"      # whole people who sit on a horse
   N=$mine; }

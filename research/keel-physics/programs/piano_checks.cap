@@ -1,0 +1,27 @@
+// What a piano must always do. How it compares with real ones: SOUND.md.
+//   piano_checks          the checks;   piano_checks short | long     half a second and two seconds of playing, for check_piano.sh to compare the memory taken
+// The pitch of a sound near `about` hundredths a second: where it best matches itself moved along by one swing, between samples too.
+int pitch_near(List<int> x,int from,int about){int n=6000;int best=0;int at=0;int a=S_RATE*96/about;int b=S_RATE*104/about+2;List<int> m=new List<int>(b+2,0);for(int l=a-1;l<=b;l+=1){int s=0;for(int i=0;i<n;i+=1){s+=(x[from+i]/64)*(x[from+i+l]/64)/65536;}m[l]=s;if(l>=a&&l<b&&s>best){best=s;at=l;}}
+    if(at==0){return 0;}int d=m[at-1]-2*m[at]+m[at+1];int part=0;if(d!=0){part=(m[at-1]-m[at+1])*1000/(2*d);}return q_div(q_int(S_RATE),q_int(at)+qn(part,1000));}
+int level(List<int> x,int ms,int long_){int s=0;for(int i=ms*48;i<(ms+long_)*48;i+=1){int y=x[i]*16;s+=q_mul(y,y);}return q_sqrt(s/(long_*48));}
+// How much of it is quick: the loudness of its changes' changes over its own.
+int bright(List<int> x,int ms,int long_){int s=0;for(int i=ms*48+2;i<(ms+long_)*48;i+=1){int y=(x[i]-2*x[i-1]+x[i-2])*16;s+=q_mul(y,y);}return q_div(q_sqrt(s/(long_*48)),level(x,ms,long_));}
+int dbs(int a,int b){return q_to(q_div(q_ln(q_div(q_max(a,1),q_max(b,1))),qn(1151293,10000000)),1);}
+// One key: held for some of the time.
+List<int> note(Piano p,int midi,int speed,int held,int ms){List<int> o=new List<int>();p.strikes(midi,speed);for(int i=0;i<ms;i+=1){if(i==held){p.lets(midi,0);}p.run(o);}return o;}
+int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=500;if(words_[0]=="long"){n=2000;}Piano p=piano(true);p.strikes(60,qn(3,10));p.strikes(64,qn(3,10));List<int> o=new List<int>();for(int i=0;i<n;i+=1){o.clear();p.run(o);}return 0;}
+    Tester t=new Tester{passed:0,failed:0};List<int> keys=numbers_("45 11000 57 22000 69 44000 81 88000");
+    for(int g=0;g<2;g+=1){bool grand=g==0;string who="grand";if(!grand){who="upright";}
+        for(int i=0;i<8;i+=2){int c=q_to(q_div(q_ln(q_div(pitch_near(note(piano(grand),keys[i],qn(3,10),9999,500),9600,keys[i+1]),qn(keys[i+1],100))),qn(577623,1000000000)),1);t.that(q_abs(c)<=8,$"{who}, key {keys[i]}: {c} cents from its even pitch; a tuner stretches a piano a little");}
+        List<int> soft=note(piano(grand),60,qn(14,100),300,900);List<int> hard=note(piano(grand),60,qn(64,100),300,900);int up=dbs(level(hard,20,200),level(soft,20,200));int more=dbs(bright(hard,20,200),bright(soft,20,200));
+        t.that(up>=10&&up<=25,$"{who}: a key struck 4.6 times as fast is {up} dB louder");t.that(more>=2,$"{who}: and brighter, its quick part up by {more} dB");
+        int off=dbs(level(hard,250,40),level(hard,600,40));t.that(off>=20&&off<=35,$"{who}: 0.3 seconds after the key comes up it has fallen {off} dB, as real ones fall 20 to 25");
+        Piano q=piano(grand);q.sustains(Q_ONE);int kept=dbs(level(hard,250,40),level(note(q,60,qn(64,100),300,900),600,40));t.that(kept<=12,$"{who}: with the right pedal down, {kept} dB");
+        q=piano(grand);q.sustains(qn(50,100));int part=dbs(level(hard,250,40),level(note(q,60,qn(64,100),300,900),600,40));t.that(part>kept+2&&part<off-2,$"{who}: with it half down, {part} dB");
+        q=piano(grand);q.softens(Q_ONE);List<int> una=note(q,60,qn(3,10),300,900);List<int> tre=note(piano(grand),60,qn(3,10),300,900);int less=dbs(level(tre,20,200),level(una,20,200));int dull=dbs(bright(una,20,200),bright(tre,20,200));t.that(less>=1&&less<=8&&dull<=0,$"{who}: the left pedal takes off {less} dB, and brightness changes by {dull} dB");
+        // A key put down without a sound: its open string answers the octave above.
+        q=piano(grand);q.strikes(57,0);int alone=level(note(piano(grand),69,qn(64,100),200,900),800,90);int both=level(note(q,69,qn(64,100),200,900),800,90);t.that(2*both>5*alone,$"{who}: a string left open answers its octave: {dbs(both,alone)} dB more is left ringing");}
+    List<int> long_=note(piano(true),60,qn(3,10),9999,3000);int early=dbs(level(long_,50,100),level(long_,350,100));int late=dbs(level(long_,2000,300),level(long_,2600,300))/2;t.that(early>=late+1,$"middle C falls {early} dB in its first 0.3 seconds, and {late} in 0.3 later on");
+    List<int> top=note(piano(true),100,qn(64,100),30,400);List<int> held=note(piano(true),100,qn(64,100),999,400);int d=dbs(level(held,200,50),level(top,200,50));t.that(d<=1,$"the top notes have no dampers: let go or held, {d} dB apart");
+    List<int> a=note(piano(false),50,qn(3,10),60,100);List<int> b=note(piano(false),50,qn(3,10),60,100);bool same=a.len()==b.len();for(int i=0;i<a.len()&&same;i+=1){same=a[i]==b[i];}t.that(same,"the same key struck twice, on two pianos, is the same to the last bit");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

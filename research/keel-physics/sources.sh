@@ -26,3 +26,12 @@ M_=research/keel-materials/lib
 HOLED="$N/lib/timber.cap $M_/load.cap $M_/force.cap $M_/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap $N/lib/holed.cap $N/lib/stranding.cap"
 # Lying to her lines.
 MOORED="$N/lib/tether.cap $N/lib/alongside.cap"
+FOOTING="$N/lib/footing.cap"                     # how somebody on their feet is held up and moved: only from under a sole that is down. Needs nothing else
+# Trains into trains, cars and buffers, live.
+PILEUP="$N/lib/crumple.cap $N/lib/pileup.cap"
+ORCHESTRA="$N/lib/orchestra/player.cap $N/lib/orchestra/strings.cap $N/lib/orchestra/reeds.cap $N/lib/orchestra/hall.cap"
+PIANO="$ORCHESTRA $N/lib/orchestra/piano.cap"
+# The clarinet player's lungs, the same as every Keel body's.
+LUNGS="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap research/keel-athletes/lib/lungs.cap $N/lib/orchestra/winded.cap"
+CHURCH="$N/lib/orchestra/player.cap $N/lib/church.cap"
+WHISTLE="$N/lib/orchestra/player.cap $N/lib/orchestra/hall.cap $N/lib/whistle.cap"

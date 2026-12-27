@@ -10,7 +10,7 @@ H=$(cd "$(dirname "$0")" && pwd); T=$(cd "$1" && pwd); mkdir -p "$2" "$3/whole";
     cd "$T"; mkdir -p build/people; cp "$H/racewear.cap" build/people/
     N=research/keel-athletes; . $N/sources.sh; M=research/keel-modern; . $M/sources.sh
     build/capstanc build --strict --release --root . -o "$B/racewear.c" $(leaving moments $PACKED) build/people/racewear.cap
-    cc -O2 -std=gnu11 -w -Iruntime "$B/racewear.c" -o "$B/racewear" -lm )
+    tools/capstan-cc -O2 -std=gnu11 -w -Iruntime "$B/racewear.c" -o "$B/racewear" -lm )
 export B O K CAPSTAN_MAX_HEAP="${CAPSTAN_MAX_HEAP:-6200000000}"
 grep -E '^[0-9]' | xargs -P"${WORKERS:-2}" -L1 sh -c 'cd "$O/whole"; [ -s ../$1.klp ] && exit 0
     [ -s $1.kfg ] || { "$B/whole" $1 $2 $3 $4 > $1.part && mv $1.part $1.kfg; }
