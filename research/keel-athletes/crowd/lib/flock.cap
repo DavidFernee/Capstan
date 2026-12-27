@@ -74,9 +74,9 @@ void under_cloth_(Unfolded u,Borne_ w){Carved f=w.f;
         List<bool> l=under_it(u,which,f.pos,f.nor);for(int i=0;i<n;i+=1){if(whose_arm_(w.bone[i*4])==arm){covered[i]=l[i];may[i]=!bare_there_(w.bone[i*4]);}}}
     // Skin that far under cloth is never seen, not even up a sleeve, and there is more of it than of what is.
     List<int> far=drawn_in(covered,may,f.pos,f.nor,f.tri,10*PER_MM);List<int> tri=new List<int>();List<int> of=new List<int>();for(int t=0;t<f.of_.len();t+=1){bool deep=true;for(int e=0;e<3;e+=1){int v=f.tri[t*3+e];deep=deep&&may[v]&&far[v]>=DEEP_UNDER;}if(deep){continue;}for(int e=0;e<3;e+=1){tri.push(f.tri[t*3+e]);}of.push(f.of_[t]);}f.tri=tri;f.of_=of;}
-int whose_arm_(int b){if(b<FIRST_SIDE){return 0;}int k=(b-FIRST_SIDE)%SIDE_BONES;if(k>=IN_HIP&&k<IN_FINGERS){return 0;}return 1+(b-FIRST_SIDE)/SIDE_BONES;}
-bool on_foot_(Borne_ w){int b=w.bone[0];return b>=FIRST_SIDE&&(b-FIRST_SIDE)%SIDE_BONES>=IN_ANKLE&&(b-FIRST_SIDE)%SIDE_BONES<=IN_FOOT&&w.f.parts[0].matter!=OF_SKIN&&w.f.parts[0].matter!=OF_CLOTH;}
-bool bare_there_(int b){if(b==OF_HEAD_){return true;}if(b<FIRST_SIDE){return false;}int k=(b-FIRST_SIDE)%SIDE_BONES;return k==IN_WRIST||k==IN_PALM||k>=IN_ANKLE;}
+int whose_arm_(int bone){int b=limbs_bone(bone);if(b<FIRST_SIDE){return 0;}int k=(b-FIRST_SIDE)%SIDE_BONES;if(k>=IN_HIP&&k<IN_FINGERS){return 0;}return 1+(b-FIRST_SIDE)/SIDE_BONES;}
+bool on_foot_(Borne_ w){int b=limbs_bone(w.bone[0]);return b>=FIRST_SIDE&&(b-FIRST_SIDE)%SIDE_BONES>=IN_ANKLE&&(b-FIRST_SIDE)%SIDE_BONES<=IN_FOOT&&w.f.parts[0].matter!=OF_SKIN&&w.f.parts[0].matter!=OF_CLOTH;}
+bool bare_there_(int bone){int b=limbs_bone(bone);if(b==OF_HEAD_){return true;}if(b<FIRST_SIDE){return false;}int k=(b-FIRST_SIDE)%SIDE_BONES;return k==IN_WRIST||k==IN_PALM||k>=IN_ANKLE;}
 bool goes_over_(Unfolded? u,int tall){int over=0;if(let c=u){for(int i=1;i<c.pos.len();i+=3){if(c.pos[i]>(tall-40)*PER_MM){over+=1;}}}return over>40;}
 // Whether it has something for the head: then they need no other hat, and the hair that would be in it is left out.
 bool covers_head_(Unfolded u,At_ line){int over=0;for(int i=0;i<u.pos.len();i+=3){if(line.back(p3(u.pos[i],u.pos[i+1],u.pos[i+2])).y>40*PER_MM){over+=1;}}return over>40;}
