@@ -10,7 +10,8 @@
   digs to each signal from the side with a sprung blade that feels a touch, blows the sand off what it
   touched, marks it, backs away and waits for people, who get a picture and a note of its outer shape,
   size, depth and lean. The stand-ins are plain blocks and balls with a greatest safe press, not models of
-  any mine. Simulation only.
+  any mine. Every movement of ten whole searches was put, afterwards and by hand, to the rules of Schooner's Mine
+  Clearance (#1359), which accepts them. Simulation only.
 - `research/keel-physics`: light jointed parts knocked into each other no longer overflow the engine,
   and motors can be solved together with the joints they turn (`World.firm`, off unless set).
   Nothing can be set spinning too fast for the engine to count.

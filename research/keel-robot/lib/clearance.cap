@@ -25,6 +25,8 @@ const int HEAD_UP=30;const int CARRY_UP=80;const int REST_AT=600;               
 const int SWEEPS=300;const int NEAR_IT=80;                         // mm/s: searching; and where the signal is that near, mm, it creeps
 const int LOW_SPEED=140;const int SINK_SPEED=36;                                       // mm/s: near the ground and in it, any way and down: a little less than the guard lets it
 const int FIRM=2000;                                                                  // mN: more than sand gives a cut of one layer
+const int CLEAR_BACK=36;                                                              // mm: how far the blade draws back, level, from what it touched before it rises. Schooner's Mine Clearance asks for 30 from where it was at the touch, and it goes on a little while it stops
+const int BACKS_AWAY=600;                                                             // mm: how far the base goes back before people come, so that no part of the robot is within 500 of the find, which the same module asks for
 const int BARE_BY=30;const int BARE_MOST=60;const int AIR_DEEPER=25;const int AIR_DEEPEST=160;const int WATCHES=4000;const int OFF_ITS_MIDDLE=12;          // mm: how far below a thing's top the sand round it is blown away, so that it is not left standing on nothing, or as much as that while some of its top is still covered, because it leans; how much deeper each time over; how deep at most; ms that it is watched, to see whether it moves; and mm that the arm may be off its middle
 const int GRID=20;                                                                    // mm: a cell of what was heard
 const int ONE_THING=250;                                                                 // mm: two signals nearer than this may be one
@@ -63,7 +65,7 @@ export opaque struct Sweeper { Guard g;Limits lim;Site site;int long;Found? lies
 export const int SEARCHING=0;export const int DIGGING=1;export const int MARKING=2;export const int LOOKING=3;
 const int NOTHING=0;const int MET=1;const int BLOCKED=2;
 int mm_(int n){return si(n,1000);} int in_mm_(int f){return f_to(f,1000);}
-Next waits_(Sweeper s,int x,int z,bool firm){Described d=laid_bare_(s,x,z);if(s.broke){return Next.Stuck("the guard stopped it: "+why_of(s.g.why()));}int mx=x;int mz=z;if(d.seen()){mx=d.x();mz=d.z();}mark_(s,mx,mz,2);home_(s);s.site.base_to(0,s.site.base_z()-mm_(500));Found f=new Found{x_:x,z_:z,firm:firm,looks:d};s.lies=f;return Next.Waits(f);}
+Next waits_(Sweeper s,int x,int z,bool firm){Described d=laid_bare_(s,x,z);if(s.broke){return Next.Stuck("the guard stopped it: "+why_of(s.g.why()));}int mx=x;int mz=z;if(d.seen()){mx=d.x();mz=d.z();}mark_(s,mx,mz,2);home_(s);s.site.base_to(0,s.site.base_z()-mm_(BACKS_AWAY));Found f=new Found{x_:x,z_:z,firm:firm,looks:d};s.lies=f;return Next.Waits(f);}
 // LOOKING. The camera is over the place, and nothing is under the arm but air.
 void stays_(Sweeper s,int ms){List<int> v=new List<int>(s.g.joints(),0);bool _a=poses_(s,s.next,s.x,s.y,s.z,s.th);for(int i=0;i<ms*s.site.w_hz()/1000&&!s.broke;i+=1){step_(s,v);}}
 // Blows the sand off it, a little deeper each time over, until its top stands clear by BARE_BY or there is nothing to that depth. The edge stays AIR_UP over the ground.
@@ -163,7 +165,7 @@ int digs_(Sweeper s,Signal t){
         at-=BITE;}
     home_(s);return NOTHING;}
 // A cut that did not end where it should: it felt something, and so draws back the way it came, level, and up; or it could not stand so.
-int missed_(Sweeper s){if(!s.felt){home_(s);return BLOCKED;}s.felt=false;int far=mm_(30);bool _a=goes_(s,s.x-f_mul(sin_of(s.th),far),s.y,s.z-f_mul(cos_of(s.th),far),s.th,60,false);home_(s);return MET;}
+int missed_(Sweeper s){if(!s.felt){home_(s);return BLOCKED;}s.felt=false;int far=mm_(CLEAR_BACK);bool _a=goes_(s,s.x-f_mul(sin_of(s.th),far),s.y,s.z-f_mul(cos_of(s.th),far),s.th,60,false);home_(s);return MET;}
 // Its detector is tried first, on this ground, over a test piece as faint and as deep as anything it must find, and over nothing.
 export Tried sweeper(Guard g,Limits l,Site site,int long){Sweeper s=new Sweeper{g:g,lim:l,site:site,long:long,lies:none,given:false,strip:0,from_strip:0,met_x:0,met_z:0,painted:new List<int>(),quiet:new List<bool>((long+OVERLAP+STRIP_LONG-1)/STRIP_LONG,false),heard:new List<int>((LANE+2*OVERLAP)/GRID*(long/GRID+3*OVERLAP/GRID+1),-1),last:new List<Reading>(),dug_for:none,
         x:0,y:0,z:0,th:0,q:g.at_all(),next:g.at_all(),shape:g.stands(0),felt:false,broke:false,dug:0,marked:0,searched:0,most_felt:0,doing:SEARCHING,spent:new List<int>(4,0)};
