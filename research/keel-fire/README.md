@@ -5,7 +5,7 @@
 How things burn, how much water puts them out, and how a bushfire crosses country in changing weather. All of it Capstan, in whole numbers, so the same fire burns the same way to the last bit. The page's drawing is JavaScript.
 
 ```
-research/keel-fire/check.sh          # after `make native`; about two minutes
+research/keel-fire/check.sh          # after `make native`; about two minutes on four cores
 research/keel-fire/web/build.sh      # the page, in build/page; needs ziglang 0.13.0
 ```
 
@@ -18,6 +18,10 @@ research/keel-fire/web/build.sh      # the page, in build/page; needs ziglang 0.
 | `lib/country` | The bushfire on a grid of ground: any wind, slopes, rain, water laid in its way, embers |
 | `lib/valley` | An invented valley to burn |
 | `lib/fauna` | Kangaroos, wallabies, koalas, wombats, echidnas and emus that notice the fire, flee, double back or shelter |
+| `lib/inside` | Heat, smoke and air in rooms, through doors, windows and roof openings, with wind on them |
+| `lib/goods` | Goods that catch, burn, flash over and are hosed; roof steel that gives way |
+| `lib/quick` | The same fires fast enough to run a million of them |
+| `programs/room_tests`, `programs/goods_tests` | Those beside about 90 real fires: [ROOMS.md](ROOMS.md) |
 | `programs/real_fires` | 26 real fires in Victoria, California and Western Australia beside the model: [REAL-FIRES.md](REAL-FIRES.md) |
 
 ## How water is worked out
@@ -30,6 +34,7 @@ These are floors for a near perfect attack. Real crews use many times more: the 
 
 | Against | Result |
 |---|---|
+| **Fires in rooms, 52 the model was not set from** | **hottest moment 13% out on average, smoke's height 10% of the room; [how that was scored](ROOMS.md)** |
 | Nine wood piles the model was not set from | litres 24% out on average, 50% at worst |
 | 21 beds of pine needles, not used | depth of water 51% out on average, 159% at worst |
 | 5 beds of spruce slash, not used | 30% out on average, 52% at worst |
@@ -53,7 +58,7 @@ The limits on the average errors in `fire_checks` were set after seeing the firs
 
 How far off each animal notices, how fast most of them go, how it weighs its ways out and how much heat it bears are ASSUMED too. The published deaths are for animals of many kinds, mostly in fires smaller than the great ones; three deaths are too few to prove the rate right.
 
-**Not here yet:** real plants, fire's own wind, crown fire as a thing of its own, fire inside buildings, houses catching (WUI), smoke as a hazard, sound.
+**Not here yet:** real plants, fire's own wind, crown fire as a thing of its own, houses catching (WUI), smoke as a hazard, sound.
 
 ## Sources
 

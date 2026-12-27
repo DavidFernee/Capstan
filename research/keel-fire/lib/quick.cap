@@ -1,0 +1,50 @@
+// Keel fire: quick. The same fire in the same building, a few hundred times faster, for running very many of them.
+//
+//   Known k=known(b,room);                   burn steady fires of many sizes in the detailed model of this building once: about a second
+//   Swift s=swift(k);                        then, for each run:
+//   Goods g=s.put(x,y,long,wide,fuel);  g.light(x,y);
+//   s.step(qn(5,1));  s.burning()  s.burnt()  s.heat()  s.flames()          five seconds on; the same answers as Contents
+//
+// SIMULATION ONLY. Not for deciding how to fight a real fire.
+//
+// The goods burn, walk and are put out by the very code in goods.cap. What is quick is the building: how hot the smoke gets, how much heat falls on the floor
+// and how much air is left are looked up from the steady fires, by the size of the fire now and by how long a fire of that size would have needed to give all
+// the heat given so far. An opening that opens part way through (a roof) has a second `Known`, made with it open. One room; the others count only as they
+// stand round it. How far it is from the detailed model: ROOMS.md and programs/goods_tests.cap.
+const int SIZES=16;const int TIMES=20;                  // steady fires, each half as big again as the last; readings of each, two minutes apart
+export struct Known { int high;int outside;int least;List<int> falls;List<int> air;List<int> hot;List<int> fire;List<int> low;
+    // Between the four readings nearest: which list, the place among the sizes and among the times, both with fractions.
+    int read(List<int> of,int size,int time){
+        int s=q_clamp(size,0,(SIZES-1)*Q_ONE-1);int t=q_clamp(time,0,(TIMES-1)*Q_ONE-1);int i=s/Q_ONE;int j=t/Q_ONE;int fs=s-i*Q_ONE;int ft=t-j*Q_ONE;int at=i*TIMES+j;
+        int a=of[at]+q_mul(of[at+1]-of[at],ft);int b=of[at+TIMES]+q_mul(of[at+TIMES+1]-of[at+TIMES],ft);return a+q_mul(b-a,fs);}
+}
+export Known known(Inside b,int room){
+    FireRoom r=b.rooms[room];int most=0;for(int i=0;i<b.gaps.len();i+=1){Gap o=b.gaps[i];if(o.from==room||o.to==room){most+=q_mul(q_mul(o.wide,o.top-o.sill)+o.hole,o.open);}}
+    // the biggest fire is well past what the openings can feed: 2,500 kW for each square metre of them, and what the air inside could do in five minutes
+    int size=q_mul(most,q_int(2500))+r.volume*12;for(int i=1;i<SIZES;i+=1){size=size*2/3;}
+    Known k=new Known{high:r.high,outside:b.outside,least:size,falls:new List<int>(),air:new List<int>(),hot:new List<int>(),fire:new List<int>(),low:new List<int>()};
+    for(int i=0;i<SIZES;i+=1){Inside c=again(b);Burner f=c.burner(room,0,q_max(across(size/500),Q_ONE/2),OPEN_FLOOR,part(300),part(15));f.live=size;FireRoom x=c.rooms[room];
+        for(int j=0;j<TIMES;j+=1){k.falls.push(x.shine);k.air.push(q_div(x.low.air,x.low.kg));k.hot.push(x.t_up());k.fire.push(q_div(x.fire,size));k.low.push(x.smoke());for(int n=0;n<60;n+=1){c.step(2*Q_ONE);}}
+        k.fire[i*TIMES]=Q_ONE;size=size*3/2;}
+    return k;}
+export struct Swift { Known now;Known? opened;List<Goods> goods;List<Beam> beams;int time;int given;int size;int fire;int smoke;int hot;int mist;     // given: kJ so far; fire: kW burning inside; smoke: m above the floor; hot: K; mist: kg/s of water boiling in the smoke
+    Goods put(int x,int y,int long,int wide,Fuel of){Goods g=goods_(0,x,y,long,wide,of,new Burner{room:0,base:0,across:Q_ONE,place:OPEN_FLOOR,shines:of.shines,soot:of.soot,at:new List<int>(),kw:new List<int>(),live:0});self.goods.push(g);return g;}
+    Beam beam(int mm,int gives){Beam m=new Beam{room:0,mm:q_int(mm),gives:q_int(gives),gap:-1,hot:self.now.outside,down:-1};self.beams.push(m);return m;}
+    int burning(){int a=0;for(int i=0;i<self.goods.len();i+=1){a+=self.goods[i].alight;}return a;}
+    int burnt(){int a=0;for(int i=0;i<self.goods.len();i+=1){a+=self.goods[i].reached;}return a;}
+    int heat(){return self.fire;}
+    int flames(){int most=0;for(int i=0;i<self.goods.len();i+=1){Goods g=self.goods[i];if(g.alight>0){most=q_max(most,flame_high(g.kw,across(g.alight)));}}return most;}
+    void step(int dt){
+        int q=q_max(self.size-self.mist*2600,Q_ONE/10);self.given+=q_mul(q,dt);int time=q_div(self.given/1000,q)*1000/120;
+        int where=0;int falls=0;int air=O2_AIR;self.hot=self.now.outside;self.smoke=self.now.high;int share=Q_ONE;Known k=self.now;
+        if(q<k.least){int f=q_div(q,k.least);falls=q_mul(k.read(k.falls,0,time),f);self.hot+=q_mul(k.read(k.hot,0,time)-self.hot,f);self.smoke=k.read(k.low,0,time);}
+        else{where=q_div(q_ln(q_div(q,k.least)),HALF_AGAIN);falls=k.read(k.falls,where,time);air=k.read(k.air,where,time);self.hot=k.read(k.hot,where,time);share=k.read(k.fire,where,time);self.smoke=k.read(k.low,where,time);}
+        self.fire=q_mul(self.size,share);self.time+=dt;int size=0;int part_=q_clamp(q_div(air-qn(11,100),qn(9,100)),0,Q_ONE);
+        for(int i=0;i<self.goods.len();i+=1){Goods g=self.goods[i];g.step(falls+g.spills(k.high)+shone_on(self.goods,i,k.high),part_,dt);size+=g.kw;}
+        self.size=size;
+        for(int i=0;i<self.beams.len();i+=1){Beam m=self.beams[i];m.warm_by(self.hot,self.fire,k.high,self.goods,dt,self.time);if(m.down>=0){if(let o=self.opened){self.now=o;}}}}
+}
+const int HALF_AGAIN=108841211;                          // ln 1.5
+const int O2_AIR=61740155;
+// `opened` is the same building with its roof open, used from the moment the first beam gives way; none if the roof stays.
+export Swift swift(Known k,Known? opened){return new Swift{now:k,opened:opened,goods:new List<Goods>(),beams:new List<Beam>(),time:0,given:0,size:0,fire:0,smoke:k.high,hot:k.outside,mist:0};}

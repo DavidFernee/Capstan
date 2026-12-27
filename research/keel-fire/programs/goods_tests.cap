@@ -1,0 +1,63 @@
+// Goods tests: fire walking across goods, flashing over, being put out and bringing a roof down, beside published tests; then the quick model beside the
+// detailed one in 24 invented buildings. ROOMS.md has what it prints and where the figures come from.
+struct Judge { int bad;void want(string what,bool ok){string say="PASS";if(!ok){say="FAIL";self.bad+=1;}println($"  {say} {what}");}}
+
+// A hall of wood cribs lit along one side. Ulster's three (15 x 9 x 2.9 m) differed only in their openings; x-ONE was 35.5 x 10.8 x 3.19 m.
+Inside hall(int long,int wide,int high,int area,int sill,int top){Inside b=inside(12);int r=b.room(cm(long),cm(wide),cm(high),stuff(800,1700,850,200),concrete());b.gap(r,OUTSIDE,q_div(cm(area),cm(top-sill)),cm(sill),cm(top));return b;}
+Fuel cribs(){return fuel("wood cribs",500,480,2700,120,5,60,300);}                    // walks and takes were set from Ulster's first two
+struct Went { int middle;int end;int over;int peak;int all; }                       // minutes to the middle, to the far end, until gone; most kW; 1 if it all burnt at once
+Went walk(Inside b,int long,int wide,Fuel f){Contents c=contents(b);Goods g=c.put(0,cm(50),cm(100),cm(long),cm(wide),f);g.light_side();Went w=new Went{middle:0,end:0,over:0,peak:0,all:0};
+    for(int s=1;s<=9000&&w.over==0;s+=1){c.step(Q_ONE);w.peak=q_max(w.peak,q_to(c.heat(),1));if(w.middle==0&&g.edge>=g.long/2){w.middle=s/60;}if(w.end==0&&g.edge>=g.long){w.end=s/60;}if(s>60&&c.burning()==0){w.over=s/60;}
+        if(b.rooms[0].shine>q_int(20)){w.all=1;}}
+    return w;}
+string told(Went w){string s="no flashover";if(w.all==1){s="FLASHOVER";}return $"middle at {w.middle} min, far end at {w.end}, gone at {w.over}, peak {w.peak/1000}.{w.peak%1000/100} MW, {s}";}
+
+// The steady fire that has the smoke 500 C hotter than it was after ten minutes, beside the rule drawn from more than a hundred tests (McCaffrey, Quintiere and Harkleroad 1981).
+int bring(int long,int wide,int high,int door,int top,Stuff s){
+    for(int kw=200;kw<40000;kw+=kw/25){Inside i=inside(20);int r=i.room(cm(long),cm(wide),cm(high),s,s);i.gap(r,OUTSIDE,cm(door),0,cm(top));Burner f=i.burner(r,cm(30),cm(100),OPEN_FLOOR,part(300),part(15));f.live=kw*Q_ONE;for(int k=0;k<300;k+=1){i.step(2*Q_ONE);}if(i.rooms[r].hot()>q_int(520)){return kw;}}
+    return 0;}
+int rule(int long,int wide,int high,int door,int top,Stuff s,Judge j,string name){
+    int hk=q_max(q_sqrt(q_div(q_mul(s.k,s.c),q_int(600))),q_div(s.k,s.thick));int walls=q_mul(2*(cm(long)+cm(wide)),cm(high))+2*q_mul(cm(long),cm(wide))-q_mul(cm(door),cm(top));int air=q_mul3(cm(door),cm(top),q_sqrt(cm(top)));
+    int q=q_to(610*q_sqrt(q_mul(hk,q_mul(walls,air))),1);int ours=bring(long,wide,high,door,top,s);int out=(ours-q)*100/q;j.want($"{name}: ours {ours} kW, the rule {q} ({out}%)",q_abs(out)<=20);return q_abs(out);}
+
+// NISTIR 4625: nine cribs in a 2.44 m cube, let burn about ten minutes, then a hose at the door. Half the water is ASSUMED to boil in the smoke and 0.3 of the rest on what burns.
+int hosed(int ml,int from,int until){
+    Inside b=inside(20);int r=b.room(cm(244),cm(244),cm(244),stuff(120,700,1255,25),stuff(120,700,1255,25));b.gap(r,OUTSIDE,cm(76),0,cm(152));int side=b.gap(r,OUTSIDE,cm(46),0,cm(152));
+    Contents c=contents(b);Goods g=c.put(r,cm(32),cm(32),cm(180),cm(180),fuel("cribs",500,960,30000,10,5,100,300));g.light(cm(90),cm(90));
+    for(int i=1;i<=until;i+=1){if(i==from-60){b.gaps[side].open=0;}if(i>=from){g.hose=qn(ml,2000);b.rooms[r].mist=qn(ml,2000);}c.step(Q_ONE/2);c.step(Q_ONE/2);if(i>from&&c.burning()==0){return i-from;}}
+    return -1;}
+
+// An invented building, drawn from a seed: 100 to 1,500 m2, doors, goods, a hose that comes late, and a light steel roof that may open.
+struct Dice { int s;int roll(int a,int b){self.s=(self.s*1103515245+12345)%2147483648;return a+self.s/65536%(b-a+1);}}
+struct Off { int n;int sum;int most;void add(int a,int b,int floor_){int e=q_abs(a-b)*100/q_max(b,floor_);self.n+=1;self.sum+=e;self.most=q_max(self.most,e);}string say(){return $"{self.sum/q_max(self.n,1)}% on average, {self.most}% at worst";}}
+Off off(){return new Off{n:0,sum:0,most:0};}
+void beside(Judge j,int runs,int stride){
+    Dice d=new Dice{s:1409};Off area=off();Off peak=off();Off total=off();
+    for(int i=0;i<runs;i+=1){
+        int long=d.roll(1000,5000);int wide=d.roll(800,3000);int high=d.roll(350,800);int doors=d.roll(400,4000);Inside b=hall(long,wide,high,doors,0,300);int roof=b.hole(0,cm(long)*cm(1)/Q_ONE*wide/2000);b.gaps[roof].open=0;
+        Inside open=again(b);open.gaps[roof].open=Q_ONE;Known k=known(b,0);Known o=known(open,0);
+        int gl=long*d.roll(40,90)/100;int gw=wide*d.roll(40,90)/100;Fuel f=fuel("goods",d.roll(200,900),d.roll(300,1500),d.roll(500,6000),d.roll(12,60),d.roll(0,20),d.roll(20,80),300);
+        int x=cm(d.roll(20,gl-20));int y=cm(d.roll(20,gw-20));int late=d.roll(600,1800);int flow=d.roll(5,60);
+        Contents c=contents(b);Goods g=c.put(0,cm(50),cm(50),cm(gl),cm(gw),f);g.light(x,y);c.beam(0,6,550,roof);Swift s=swift(k,o);Goods h=s.put(cm(50),cm(50),cm(gl),cm(gw),f);h.light(x,y);s.beam(6,550);
+        int top=0;int fast=0;int all=0;int gave=0;
+        for(int t=1;t<=3600;t+=1){if(t==late){g.hose=q_int(flow);h.hose=q_int(flow);}c.step(Q_ONE);top=q_max(top,c.heat());all+=c.heat()/1000;if(t%stride==0){s.step(stride*Q_ONE);fast=q_max(fast,s.heat());gave+=s.heat()/1000*stride;}}
+        area.add(q_to(s.burnt(),1),q_to(c.burnt(),1),10);peak.add(q_to(fast,1),q_to(top,1),100);total.add(q_to(gave,1),q_to(all,1),100);
+        println($"    {i+1}: {long/100} x {wide/100} x {high/100} m: burnt {q_to(c.burnt(),1)} m2, quick {q_to(s.burnt(),1)}; peak {q_to(top,1)/1000} MW, quick {q_to(fast,1)/1000}; heat {q_to(all,1)/1000} GJ, quick {q_to(gave,1)/1000}");}
+    println($"  quick beside detailed, {runs} buildings, steps of {stride} s: area burnt {area.say()}; hottest moment {peak.say()}; heat given {total.say()}");
+    j.want("the quick model's average misses are under a tenth",area.sum/area.n<10&&peak.sum/peak.n<10&&total.sum/total.n<10);}
+
+int main(){Judge j=new Judge{bad:0};
+    println("Ulster 2019, one floor of cribs, three sizes of opening");
+    Went a=walk(hall(1500,900,290,8520,0,280),1400,420,cribs());println($"  1: 85 m2 open. Real: middle at 43 min, gone at 81, 5.9 to 8.1 MW, no flashover. Ours: {told(a)}");
+    Went b=walk(hall(1500,900,290,3000,100,200),1400,420,cribs());println($"  2: 30 m2 open. Real: gone at 82 min, no flashover. Ours: {told(b)}");
+    Went c=walk(hall(1500,900,290,960,100,200),1400,420,cribs());println($"  3: 9.6 m2 open. Real: walked, then FLASHOVER; over at 111 min. Ours: {told(c)}");
+    j.want("the first two walk, the third flashes over",a.all==0&&b.all==0&&c.all==1);j.want("the first is gone within a tenth of its time",q_abs(a.over-81)<=8);
+    Went x=walk(hall(3550,1080,319,5600,100,267),2900,600,fuel("cribs with fibreboard",400,330,2500,15,5,60,300));println($"x-ONE 2017. Real: far end at 12 to 15 min, gone at 25, about 70 MW. Ours: {told(x)}");
+    println("The fire that takes the smoke 500 C up in ten minutes");Stuff p=plasterboard();
+    int sum=rule(360,240,240,80,200,p,j,"room 3.6 x 2.4 m, one door")+rule(400,300,240,90,200,p,j,"bedroom 4 x 3 m, one door")+rule(600,400,240,180,200,p,j,"lounge 6 x 4 m, double door")+rule(1000,800,300,300,250,p,j,"shop 10 x 8 m")+rule(2000,1000,500,400,400,p,j,"hall 20 x 10 x 5 m");println($"  {sum/5}% apart on average");
+    println("NISTIR 4625, a hose on nine burning cribs in a small room");
+    int one=hosed(608,561,670);int three=hosed(272,650,699);int four=hosed(1317,353,475);
+    println($"  36.5 L/min: real, just controls it; ours, out after {one} s.  16.3 L/min: real, does not; ours, {three} (-1 is never).  79 L/min: real, puts it out; ours, after {four} s");
+    j.want("the two bigger flows win and the smallest does not",one>0&&three<0&&four>0&&four<one);
+    beside(j,24,5);
+    if(j.bad>0){return 1;}return 0;}

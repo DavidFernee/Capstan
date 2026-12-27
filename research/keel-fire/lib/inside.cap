@@ -1,0 +1,224 @@
+// Keel fire: inside. A fire in a building: how hot the rooms get, how low the smoke hangs, how much air is left, and what comes out of the doors and the roof.
+//
+//   Inside b=inside(20);                                               20 C outside
+//   int hall=b.room(qn(20,1),qn(10,1),qn(5,1),plasterboard(),concrete());     long, wide, high (m); walls and ceiling; floor
+//   b.gap(hall,OUTSIDE,qn(1,1),0,qn(2,1));                           a door: from, to, wide, bottom, top
+//   b.burner(hall,...);  b.step(Q_ONE/2);                                half a second on
+//   b.rooms[hall].hot()  C;   .smoke()  m above the floor;   .oxygen()  %
+//
+// SIMULATION ONLY. Not for deciding how to fight a real fire, or whether a real building is safe.
+//
+// The method is the one fire engineers call a two-zone model, written here from its published parts. Each room holds a layer of hot smoke
+// above a layer of cooler air. Heat, air, oxygen, soot and unburnt fuel are counted in and out of each layer, and none is lost.
+//   what rises from a fire         Heskestad (SFPE Handbook): the plume, its height of flame and the air it draws in. A fire by a wall draws as
+//                                  much as one in the open floor (Zukoski, by way of Steckler); one in a corner is a quarter of a bigger one, mirrored
+//   what goes through an opening   Bernoulli's law on the pressure at each height either side of it (Emmons)
+//   what the walls take            heat conducted into them, layer by layer, and shone and carried onto them by the smoke
+//   how much burns                 13.1 MJ for each kilogram of oxygen (Huggett 1980), if there is enough of it
+// What was set by looking at tests, and what was never looked at: ROOMS.md. FITTED marks the only numbers set that way.
+// All numbers are science/real's: kg, m, s, kW, kJ, K, and Pa for pressure.
+export const int OUTSIDE=-1;
+export const int OPEN_FLOOR=0;export const int BY_WALL=1;export const int IN_CORNER=2;
+const int SLICES=10;                                   // slices of wall, thin at the face and thicker behind
+// The numbers set from tests. A run may change them, to ask how much an answer hangs on them.
+export struct Guesses { int blows;                // thousandths: how much more air a fire in the open floor draws in when a draught tips it
+    int mixes;                                    // thousandths of a kilogram of smoke dragged down by each kilogram of air that comes in
+    int slides;                                   // thousandths: smoke that cools on the walls and slides down them into the air below, for the heat they take
+    int carries; }                                // mW/m2: heat carried to a surface, times the difference in temperature to the 4/3
+export Guesses guesses(){return new Guesses{blows:1500,mixes:100,slides:300,carries:3500};}
+const int DOOR_THROUGH=700;                            // thousandths of the ideal flow that gets through an opening (Emmons; Steckler measured 680 to 730)
+
+export struct Stuff { int k;int c;int thick; }                                        // kW/m K, kJ/m3 K, m: what a wall is made of
+export int cm(int n){return qn(n,100);}
+export int part(int n){return qn(n,1000);}
+export Stuff stuff(int mw,int density,int j,int mm){return new Stuff{k:qn(mw,1000000),c:qn(density*j,1000),thick:qn(mm,1000)};}      // mW/m K, kg/m3, J/kg K, mm
+export Stuff plasterboard(){return stuff(170,930,1090,16);}
+export Stuff concrete(){return stuff(1800,2280,1040,150);}
+export Stuff sheet_and_wool(){return stuff(47000,7850,460,1);}                         // steel sheet on wool: the sheet holds the heat, the wool keeps it in
+
+// One surface of a room and the heat soaking into it.
+export struct WallSkin { Stuff of;int area;List<int> t;int behind;
+    int face(){return self.t[0];}
+    // Heat arriving, kW/m2: `in` now, less `slope` for each degree the face warms. Solved all at once, so that it stays steady at any step.
+    void soak(int in_,int slope,int dt){
+        List<int> c=new List<int>();List<int> d=new List<int>();
+        int f=self.of.thick/ (SLICES*(SLICES+1)/2);int before=0;                                  // slice i is (i+1) f thick
+        for(int i=0;i<SLICES;i+=1){int hold=q_div(q_mul(self.of.c,f*(i+1)),dt);int next=0;
+            if(i<SLICES-1){next=q_div(self.of.k*2,f*(2*i+3));}else{next=self.behind;}
+            int a=before;int b=hold+before+next;int r=q_mul(hold,self.t[i]);
+            if(i==0){b+=slope;r+=in_+q_mul(slope,self.t[0]);}
+            if(i==SLICES-1){r+=q_mul(next,q_int(293));next=0;}
+            if(i>0){b-=q_mul(a,c[i-1]);r+=q_mul(a,d[i-1]);}
+            c.push(q_div(next,b));d.push(q_div(r,b));before=next;}
+        int t=0;for(int i=SLICES-1;i>=0;i-=1){t=d[i]+q_mul(c[i],t);self.t[i]=t;}}
+}
+WallSkin skin(Stuff of,int area,int t){List<int> l=new List<int>();for(int i=0;i<SLICES;i+=1){l.push(t);}return new WallSkin{of:of,area:area,t:l,behind:qn(10,1000)};}
+
+export struct GasLayer { int kg;int air;int soot;int fuel; }                                      // kg of gas, of oxygen in it, of soot; kJ of fuel not yet burnt
+export struct FireRoom { int long;int wide;int high;int floor;int volume;
+    GasLayer up;GasLayer low;int deep;                                                        // deep: m3 of the hot layer
+    int press;                                                                          // Pa at the floor, above the air outside
+    List<WallSkin> skins;                                                                   // ceiling, wall in the smoke, wall below it, floor
+    int fire;int gone;                                                                  // kW burning in it now; kW of fuel leaving it unburnt
+    int shine;                                                                          // kW/m2 falling on the floor from the smoke and ceiling
+    int dark;                                                                           // how black the smoke is to heat, 0 to 1
+    int mist;                                                                           // kg/s of water boiling away in the smoke: it cools it, fills it and thins its oxygen
+    int heat_up;int heat_low;int blow;int slid;                                                  // inside a step only
+    int t_up(){return q_div(q_mul(GAS_KT,self.deep),self.up.kg);}
+    int t_low(){return q_div(q_mul(GAS_KT,self.volume-self.deep),self.low.kg);}
+    int hot(){return self.t_up()-ZERO_C;}
+    int cool(){return self.t_low()-ZERO_C;}
+    int smoke(){return self.high-q_div(self.deep,self.floor);}
+    int oxygen(){return q_div(self.up.air*100,self.up.kg);}                      // % by weight in the smoke: 23 in clean air
+}
+const int GAS_KT=94704820224;                                                              // 352.8 K kg/m3: density times temperature
+const int GAS_HEAT=95197500000;                                                            // 354.6 kJ/m3: heat in a cubic metre of gas at any temperature
+export const int ZERO_C=73323644000;                                                             // 273.15 K
+const int AIR_CP=269777633;                                                                 // 1.005 kJ/kg K
+const int O2_SHARE=61740155;                                                               // 0.23 of air is oxygen, by weight
+
+export struct Gap { int from;int to;int wide;int sill;int top;int hole;int open;int flow;int wind; }    // hole: m2 of an opening in the ceiling instead; open 0 to 1; flow: kg/s out of `from`; wind: Pa pushing in from outside (see wind_push)
+export struct WallFan { int room;int flow;int high; }                                              // m3/s, in if positive
+// A fire whose heat is told, as in a test: kW at each second given, straight between them.
+export struct Burner { int room;int base;int across;int place;int shines;int soot;List<int> at;List<int> kw;int live;      // live: kW now, for a caller that works it out as it goes; under 0, the list is used
+    void then(int s,int kw){self.at.push(s);self.kw.push(kw);}
+    int now(int s){if(self.live>=0){return self.live;}int n=self.at.len();if(n==0||s<=self.at[0]){return 0;}for(int i=1;i<n;i+=1){if(s<=q_int(self.at[i])){int a=q_int(self.at[i-1]);return q_int(self.kw[i-1])+q_mul(q_int(self.kw[i]-self.kw[i-1]),q_div(s-a,q_int(self.at[i])-a));}}return 0;}}
+
+// Fourth power of temperature, times Stefan's number: kW/m2 from a black surface.
+export int glow(int t){int h=t/100;int s=q_mul(h,h);return q_mul(q_mul(s,s),qn(567,100000));}
+int root3(int a){if(a<=0){return 0;}return q_exp(q_ln(a)/3);}
+// kg/s drawn into a fire of `q` kW by the time its smoke has risen z, for a base `across` m wide (Heskestad).
+export int drawn(int q,int z,int across,int shines){
+    if(q<Q_ONE/100||z<=0){return 0;}int qc=q_mul(q,Q_ONE-shines);int f=q_exp(q_ln(q)*2/5);int flame=q_max(q_mul(qn(235,1000),f)-q_mul(qn(102,100),across),across/4);
+    int most=q_mul(qn(54,10000),qc);if(z<flame){return q_div(q_mul(most,z),flame);}
+    int rise=q_max(z-(q_mul(qn(83,1000),f)-q_mul(qn(102,100),across)),Q_ONE/100);int c=root3(qc);
+    return q_max(most,q_mul3(qn(71,1000),c,q_exp(q_ln(rise)*5/3))+q_mul(qn(18,10000),qc));}
+// Pa on a wall or roof from wind of `speed` m/s; `share` is the pressure coefficient, about 0.7 facing the wind, -0.3 at the back, -0.7 at the sides and on a flat roof.
+export int wind_push(int speed,int share){return q_mul3(qn(6,10),q_mul(speed,speed),share);}
+export int flame_high(int q,int across){return q_max(q_mul(qn(235,1000),q_exp(q_ln(q_max(q,Q_ONE))*2/5))-q_mul(qn(102,100),across),0);}
+
+export struct AirStream { int kg;int slope;int at;bool out;bool high; }                          // one slice of an opening: kg/s, more for each Pa, its height, from which side, from which layer
+export struct Inside { int outside;List<FireRoom> rooms;List<Gap> gaps;List<WallFan> fans;List<Burner> burners;int time;int blazing;Guesses guess;     // blazing: kW burning outside the gaps
+    int room(int long,int wide,int high,Stuff walls,Stuff floor_){return self.room_of(long,wide,high,walls,walls,floor_);}
+    int room_of(int long,int wide,int high,Stuff ceiling,Stuff walls,Stuff floor_){int a=q_mul(long,wide);int v=q_mul(a,high);int rho=q_div(GAS_KT,self.outside);int deep=v/200;int t=self.outside;int side=q_mul(2*(long+wide),high);
+        List<WallSkin> s=new List<WallSkin>();s.push(skin(ceiling,a,t));s.push(skin(walls,side/200,t));s.push(skin(walls,side,t));s.push(skin(floor_,a,t));
+        GasLayer up=new GasLayer{kg:q_mul(rho,deep),air:0,soot:0,fuel:0};up.air=q_mul(up.kg,O2_SHARE);GasLayer low=new GasLayer{kg:q_mul(rho,v-deep),air:0,soot:0,fuel:0};low.air=q_mul(low.kg,O2_SHARE);
+        self.rooms.push(new FireRoom{long:long,wide:wide,high:high,floor:a,volume:v,up:up,low:low,deep:deep,press:0,skins:s,fire:0,gone:0,shine:0,dark:0,mist:0,heat_up:0,heat_low:0,blow:0,slid:0});return self.rooms.len()-1;}
+    int gap(int from,int to,int wide,int sill,int top){self.gaps.push(new Gap{from:from,to:to,wide:wide,sill:sill,top:top,hole:0,open:Q_ONE,flow:0,wind:0});return self.gaps.len()-1;}
+    int hole(int from,int area){self.gaps.push(new Gap{from:from,to:OUTSIDE,wide:0,sill:0,top:0,hole:area,open:Q_ONE,flow:0,wind:0});return self.gaps.len()-1;}
+    void fan(int room,int flow,int high){self.fans.push(new WallFan{room:room,flow:flow,high:high});}
+    Burner burner(int room,int base,int across,int place,int shines,int soot){Burner b=new Burner{room:room,base:base,across:across,place:place,shines:shines,soot:soot,at:new List<int>(),kw:new List<int>(),live:-1};b.then(0,0);self.burners.push(b);return b;}
+    int thick_up(int r){if(r==OUTSIDE){return q_div(GAS_KT,self.outside);}FireRoom x=self.rooms[r];return q_div(x.up.kg,x.deep);}
+    int thick_low(int r){if(r==OUTSIDE){return q_div(GAS_KT,self.outside);}FireRoom x=self.rooms[r];return q_div(x.low.kg,x.volume-x.deep);}
+    // The slices of an opening, between which nothing changes but the height: which way each flows, and how hard.
+    void streams(Gap o,List<AirStream> to){
+        if(o.open<=0){return;}int g=qn(981,100);int ra=self.thick_low(o.from);int ua=self.thick_up(o.from);int ia=self.rooms[o.from].smoke();int rb=self.thick_low(o.to);int ub=self.thick_up(o.to);int ib=1<<40;int pb=o.wind;if(o.to!=OUTSIDE){ib=self.rooms[o.to].smoke();pb=self.rooms[o.to].press;}
+        int pa=self.rooms[o.from].press;
+        if(o.hole>0){int z=self.rooms[o.from].high;int d=pa-pb-q_mul(g,q_mul(ra,ia)+q_mul(ua,z-ia))+q_mul3(g,rb,z);int rho=ua;bool out=true;if(d<0){d=-d;rho=rb;out=false;}
+            int s=q_sqrt(q_mul(2*rho,d)+Q_ONE/1000);int kg=q_mul(q_mul(o.hole*6/10,o.open),s);to.push(new AirStream{kg:kg,slope:q_div(q_mul3(o.hole*6/10,o.open,rho),s),at:z,out:out,high:out});return;}
+        int z=o.sill;int d=pa-pb-q_mul(g,q_mul(ra,q_min(z,ia))+q_mul(ua,q_max(z-ia,0))-q_mul(rb,q_min(z,ib))-q_mul(ub,q_max(z-ib,0)));
+        for(int i=0;i<3&&z<o.top;i+=1){
+            int next=o.top;if(ia>z&&ia<next){next=ia;}if(ib>z&&ib<next){next=ib;}
+            int rho_a=ra;if(z>=ia){rho_a=ua;}int rho_b=rb;if(z>=ib){rho_b=ub;}int e=d-q_mul3(g,rho_a-rho_b,next-z);
+            if((d>0&&e<0)||(d<0&&e>0)){int mid=z+q_mul(next-z,q_div(q_abs(d),q_abs(d)+q_abs(e)));
+                self.slice(o,d,0,z,mid,rho_a,rho_b,z>=ia,z>=ib,to);self.slice(o,0,e,mid,next,rho_a,rho_b,z>=ia,z>=ib,to);}
+            else{self.slice(o,d,e,z,next,rho_a,rho_b,z>=ia,z>=ib,to);}
+            d=e;z=next;}}
+    void slice(Gap o,int d,int e,int z,int next,int rho_a,int rho_b,bool high_a,bool high_b,List<AirStream> to){
+        bool out=d+e>=0;int rho=rho_a;bool high=high_a;if(!out){rho=rho_b;high=high_b;}
+        int r=q_sqrt(q_abs(d));int s=q_sqrt(q_abs(e));int sum=q_max(r+s,Q_ONE/200);int k=q_mul(q_mul(o.wide*DOOR_THROUGH/1000,o.open),q_mul(next-z,q_sqrt(2*rho)));
+        to.push(new AirStream{kg:q_div(q_mul(k,q_abs(d)+q_mul(r,s)+q_abs(e)),sum)*2/3,slope:q_div(k,sum),at:(z+next)/2,out:out,high:high});}
+    int t_of(int r,bool high){if(r==OUTSIDE){return self.outside;}if(high){return self.rooms[r].t_up();}return self.rooms[r].t_low();}
+    // The pressures at which what flows in makes up for what flows out and what swells: Newton's method, all rooms together.
+    void settle(int dt){int n=self.rooms.len();
+        for(int turn=0;turn<12;turn+=1){List<int> m=new List<int>();List<int> r=new List<int>();for(int i=0;i<n*n;i+=1){m.push(0);}
+            for(int i=0;i<n;i+=1){FireRoom x=self.rooms[i];r.push(x.heat_up+x.heat_low);m[i*n+i]=q_div(x.volume/400,dt)+Q_ONE/100000;}
+            for(int f=0;f<self.fans.len();f+=1){WallFan w=self.fans[f];r[w.room]=r[w.room]+(q_mul(GAS_HEAT,w.flow));}
+            for(int o=0;o<self.gaps.len();o+=1){Gap w=self.gaps[o];List<AirStream> l=new List<AirStream>();self.streams(w,l);
+                for(int i=0;i<l.len();i+=1){AirStream s=l[i];int t=0;int sign=1;if(s.out){t=self.t_of(w.from,s.high);}else{t=self.t_of(w.to,s.high);sign=-1;}
+                    int h=q_mul3(AIR_CP,t,s.kg)*sign;int k=q_mul3(AIR_CP,t,s.slope);r[w.from]=r[w.from]-(h);m[w.from*n+w.from]=m[w.from*n+w.from]+(k);
+                    if(w.to!=OUTSIDE){r[w.to]=r[w.to]+(h);m[w.to*n+w.to]=m[w.to*n+w.to]+(k);m[w.from*n+w.to]=m[w.from*n+w.to]-(k);m[w.to*n+w.from]=m[w.to*n+w.from]-(k);}}}
+            for(int i=0;i<n;i+=1){for(int j=i+1;j<n;j+=1){if(m[j*n+i]!=0){int f=q_div(m[j*n+i],m[i*n+i]);for(int c=i;c<n;c+=1){m[j*n+c]=m[j*n+c]-(q_mul(f,m[i*n+c]));}r[j]=r[j]-(q_mul(f,r[i]));}}}
+            int most=0;for(int i=n-1;i>=0;i-=1){int v=r[i];for(int c=i+1;c<n;c+=1){v-=q_mul(m[i*n+c],r[c]);}v=q_div(v,m[i*n+i]);r[i]=v;v=q_clamp(v,-q_int(200),q_int(200));FireRoom x=self.rooms[i];x.press+=v;most=q_max(most,q_abs(v));}
+            if(most<Q_ONE/2000){return;}}}
+    void move(GasLayer from,GasLayer to,int kg){int f=q_clamp(q_div(kg,from.kg),0,Q_ONE*9/10);int a=q_mul(from.air,f);int s=q_mul(from.soot,f);int u=q_mul(from.fuel,f);int k=q_mul(from.kg,f);from.kg-=k;from.air-=a;from.soot-=s;from.fuel-=u;to.kg+=k;to.air+=a;to.soot+=s;to.fuel+=u;}
+    // Heat shone and carried between the smoke, the air and the four surfaces, and into the walls.
+    void warm(FireRoom x,int shone,int dt){
+        int tu=x.t_up();int tl=x.t_low();int z=x.smoke();int side=2*(x.long+x.wide);x.skins[1].area=q_mul(side,x.high-z);x.skins[2].area=q_mul(side,z);
+        int inside=x.floor*2+x.skins[1].area;int beam=q_div(x.deep*36/10,inside);
+        int kappa=q_mul3(qn(684,1000),tu,q_div(x.up.soot,x.deep))+q_mul(qn(14,10),q_max(O2_SHARE-q_div(x.up.air,x.up.kg),0));int e=Q_ONE-q_exp(-q_min(q_mul(kappa,beam),q_int(15)));
+        x.dark=e;int gu=glow(tu);int c=x.skins[0].area;int w=x.skins[1].area;int lw=x.skins[2].area;int fl=x.skins[3].area;
+        int above=q_div(q_mul(c,glow(x.skins[0].face()))+q_mul(w,glow(x.skins[1].face())),c+w);int below=q_div(q_mul(lw,glow(x.skins[2].face()))+q_mul(fl,glow(x.skins[3].face())),lw+fl);
+        int e9=e*9/10;int clear=(Q_ONE-e)*9/10;
+        // the hot layer sees the floor and lower walls through its own underside, which is as big as the floor
+        int up=q_div(shone,2*(c+w));int down=q_div(shone,2*(lw+fl));int f_up=q_div(fl,c+w);int f_low=q_div(fl,lw+fl);
+        int lost=q_mul(shone/2,-e);up=q_mul(up,Q_ONE-e);x.shine=q_mul(f_low,q_mul(e,gu)+q_mul(clear,above))+down;
+        for(int i=0;i<4;i+=1){WallSkin s=x.skins[i];int t=s.face();int gas=tu;if(i>1){gas=tl;}int diff=gas-t;int h=q_mul(qn(self.guess.carries,1000000),root3(q_abs(diff)));if(i==3){h=h/2;}
+            int g=glow(t);int g4=q_div(4*g,t);int q=0;int slope=h;
+            if(i<2){q=q_mul(e9,gu-g)+q_mul3(f_up,clear,below-g)+up;slope+=q_mul(g4,e9+q_mul(f_up,clear));lost+=q_mul3(e9,gu-g,s.area);}
+            else{q=q_mul(f_low,q_mul(e9,gu-g)+q_mul(clear,above-g))+down;slope+=q_mul3(g4,f_low,Q_ONE*9/10);lost+=q_mul(q_mul3(f_low,e9,gu-g),s.area);}
+            int carried=q_mul(h,diff);s.soak(q+carried,slope,dt);if(i<2){lost+=q_mul(carried,s.area);if(i==1){x.slid=q_min(q_div(q_mul(q_max(carried,0),s.area),q_mul(AIR_CP,q_max(tu-tl,q_int(5))))*self.guess.slides/1000,q_div(x.up.kg/20,dt));}}else{x.heat_low-=q_mul(carried,s.area);}}
+        // never more in one step than would bring a thin layer half way to the surface furthest from it in heat
+        int apart=0;for(int i=0;i<4;i+=1){apart=q_max(apart,q_abs(tu-x.skins[i].face()));}int most=q_div(q_mul3(AIR_CP,x.up.kg,apart),2*dt)+shone;x.heat_up-=q_clamp(lost,-most,most);}
+    void step(int dt){int n=self.rooms.len();
+        for(int i=0;i<n;i+=1){FireRoom x=self.rooms[i];x.heat_up=0;x.heat_low=0;x.fire=0;x.gone=0;}self.blazing=0;
+        List<int> rises=new List<int>();List<int> shone=new List<int>();for(int i=0;i<n;i+=1){rises.push(0);shone.push(0);}
+        for(int i=0;i<self.burners.len();i+=1){Burner b=self.burners[i];int q=b.now(self.time);if(q<=0){continue;}FireRoom x=self.rooms[b.room];
+            int z=x.smoke()-b.base;int k=1;int wide=b.across;if(b.place==IN_CORNER){k=4;wide=wide*2;}
+            int kg=drawn(q*k,q_max(z,x.high/50),wide,b.shines)/k;
+            if(b.place==OPEN_FLOOR){kg+=q_mul(kg,q_min(q_mul(qn(self.guess.blows,1000),q_div(x.blow*10,root3(q))),Q_ONE*2));}
+            kg=q_min(kg,q_div(x.low.kg/4,dt));
+            int air=q_div(x.low.air,x.low.kg);int thin=q_clamp(q_div(air-qn(11,100),qn(3,100)),0,Q_ONE);
+            int can=q_mul3(q_mul(kg,air),q_int(13100),thin);int burns=q_min(q,can);
+            int soot=q_mul(b.soot,q)/44500;
+            // hot gas holds more heat for each degree than cool gas: 0.25 J/kg K more for every degree, roughly, for smoke
+            int rise=q_max(x.t_up()-q_int(300),0)/1000;x.heat_up-=q_min(q_mul3(kg,q_int(125),q_mul(rise,rise)),burns/3);
+            x.fire+=burns;x.heat_up+=q_mul(burns,Q_ONE-b.shines)-(q-burns)*15/100;             // fuel driven off but not burnt has still cost the heat that drove it off: about 2 MJ/kg of 13 for wood
+            shone[b.room]=shone[b.room]+(q_mul(burns,b.shines));
+            x.up.fuel+=q_mul(q-burns,dt);x.up.soot+=q_mul(soot,dt);x.up.air-=q_div(q_mul(burns,dt),q_int(13100));rises[b.room]=rises[b.room]+(kg);
+            // the fire's own draught carries its air up
+            }
+        // fuel that could not burn below burns in the smoke, if that is hot enough and has air
+        for(int i=0;i<n;i+=1){FireRoom x=self.rooms[i];if(x.up.fuel>0){int gate=q_clamp((x.t_up()-q_int(700))/150,0,Q_ONE);int b=q_mul(q_min(x.up.fuel,q_mul(q_max(x.up.air,0),q_int(13100))),q_mul(gate,q_min(dt/3,Q_ONE)));
+            x.up.fuel-=b;x.up.air-=q_div(b,q_int(13100));int kw=q_div(b,dt);x.fire+=kw;x.heat_up+=kw*7/10;shone[i]=shone[i]+(kw*3/10);}}
+        for(int i=0;i<n;i+=1){FireRoom x=self.rooms[i];if(x.mist>0){int hot=q_max(x.t_up()-ZERO_C-q_int(100),0);int m=q_min(x.mist,q_div(q_mul3(AIR_CP,x.up.kg,hot),q_int(2600)*4));x.heat_up-=q_mul(m,q_int(2600));int kg=q_mul(m,dt);x.up.kg+=kg;x.deep=q_min(x.deep+q_div(q_mul(kg,x.t_up()),GAS_KT)*16/10,x.volume*98/100);}}
+        // smoke seen through an opening shines out of it, or onto the floor of the next room
+        for(int o=0;o<self.gaps.len();o+=1){Gap w=self.gaps[o];if(w.open<=0){continue;}for(int side=0;side<2;side+=1){int a=w.from;int b=w.to;if(side==1){a=w.to;b=w.from;}if(a==OUTSIDE){continue;}
+            FireRoom x=self.rooms[a];int seen=q_mul(w.hole,w.open);if(w.hole==0){seen=q_mul3(w.wide,w.open,q_max(w.top-q_max(w.sill,x.smoke()),0));}int kw=q_mul3(seen,x.dark,glow(x.t_up())-glow(self.outside));x.heat_up-=kw;if(b!=OUTSIDE){shone[b]=shone[b]+kw;}}}
+        for(int i=0;i<n;i+=1){self.warm(self.rooms[i],shone[i],dt);}
+        self.settle(dt);
+        List<List<AirStream>> all=new List<List<AirStream>>();for(int o=0;o<self.gaps.len();o+=1){List<AirStream> l=new List<AirStream>();self.streams(self.gaps[o],l);all.push(l);}
+        // now move everything: first what flows, then what rises
+        List<int> grow=new List<int>();for(int i=0;i<n;i+=1){FireRoom x=self.rooms[i];grow.push(q_div(q_mul(x.heat_up,dt),GAS_HEAT));
+            int kg=q_mul(rises[i],dt);grow[i]=grow[i]+(q_div(q_mul(kg,x.t_low())-q_mul3(x.slid,dt,x.t_up()),GAS_KT));x.blow=0;}
+        List<int> tl=new List<int>();List<int> tu=new List<int>();for(int i=0;i<n;i+=1){FireRoom x=self.rooms[i];tl.push(x.t_low());tu.push(x.t_up());self.move(x.low,x.up,q_mul(rises[i],dt));self.move(x.up,x.low,q_mul(x.slid,dt));}
+        for(int o=0;o<self.gaps.len();o+=1){Gap w=self.gaps[o];List<AirStream> l=all[o];w.flow=0;
+            for(int i=0;i<l.len();i+=1){AirStream s=l[i];int from=w.from;int to=w.to;if(!s.out){from=w.to;to=w.from;}else{w.flow+=s.kg;}
+                int kg=q_mul(s.kg,dt);if(kg<=0){continue;}int t=self.outside;GasLayer clean=new GasLayer{kg:kg*2,air:q_mul(kg*2,O2_SHARE),soot:0,fuel:0};GasLayer source=clean;
+                if(from!=OUTSIDE){FireRoom x=self.rooms[from];t=tl[from];source=x.low;if(s.high){t=tu[from];source=x.up;grow[from]=grow[from]-(q_div(q_mul(kg,t),GAS_KT));x.gone+=q_mul(q_div(x.up.fuel,x.up.kg),s.kg);}}
+                if(to==OUTSIDE){self.move(source,clean,kg);continue;}
+                FireRoom y=self.rooms[to];GasLayer into=y.low;
+                if(t>tl[to]+q_int(4)){into=y.up;grow[to]=grow[to]+(q_div(q_mul(kg,t),GAS_KT));
+                    // it rises as a plume of its own, drawing in air on the way
+                    int z=y.smoke()-s.at;if(z>0){int q=q_mul3(AIR_CP,t-tl[to],s.kg);int c=root3(q);int have=q_max(s.kg-q_mul(qn(18,10000),q),Q_ONE/10000);int c7=q_mul(qn(71,1000),q_max(c,Q_ONE/100));int from_=q_exp(q_ln(q_div(have,c7))*3/5);
+                        int more=q_min(q_mul(c7,q_exp(q_ln(from_+z)*5/3))-have,q_div(y.low.kg/4,dt));int m=q_mul(more,dt);if(m>0){self.move(y.low,y.up,m);grow[to]=grow[to]+(q_div(q_mul(m,tl[to]),GAS_KT));}}}
+                else{if(s.at>y.smoke()&&s.high){into=y.up;grow[to]=grow[to]+(q_div(q_mul(kg,t),GAS_KT));}
+                    else{int m=q_min(kg*self.guess.mixes/1000,y.up.kg/4);self.move(y.up,y.low,m);grow[to]=grow[to]-(q_div(q_mul(m,tu[to]),GAS_KT));y.blow+=q_div(s.kg,q_mul(self.thick_low(to),q_mul(q_min(y.long,y.wide),q_max(y.smoke(),y.high/10))));}}
+                self.move(source,into,kg);}}
+        for(int f=0;f<self.fans.len();f+=1){WallFan w=self.fans[f];FireRoom x=self.rooms[w.room];int v=q_mul(q_abs(w.flow),dt);bool high=w.high>x.smoke();
+            if(w.flow>0){int kg=q_div(q_mul(v,GAS_KT),self.outside);GasLayer clean=new GasLayer{kg:kg*2,air:q_mul(kg*2,O2_SHARE),soot:0,fuel:0};if(high){self.move(clean,x.up,kg);grow[w.room]=grow[w.room]+v;}else{self.move(clean,x.low,kg);}}
+            else{GasLayer away=new GasLayer{kg:Q_ONE,air:0,soot:0,fuel:0};if(high){self.move(x.up,away,q_div(q_mul(v,GAS_KT),tu[w.room]));grow[w.room]=grow[w.room]-(v);}else{self.move(x.low,away,q_div(q_mul(v,GAS_KT),tl[w.room]));}}}
+        for(int i=0;i<n;i+=1){FireRoom x=self.rooms[i];x.deep=q_min(x.deep+grow[i],x.volume*98/100);
+            int least=x.volume/200-x.deep;if(least>0){self.move(x.low,x.up,q_div(q_mul(least,x.low.kg),x.volume-x.deep));x.deep=x.volume/200;}      // a layer too thin to follow is topped up with the air below it
+            x.up.kg=q_clamp(x.up.kg,q_div(q_mul(GAS_KT,x.deep),q_int(1500)),q_div(q_mul(GAS_KT,x.deep),q_int(230)));x.low.kg=q_clamp(x.low.kg,q_div(q_mul(GAS_KT,x.volume-x.deep),q_int(1500)),q_div(q_mul(GAS_KT,x.volume-x.deep),q_int(230)));
+            x.up.air=q_clamp(x.up.air,0,q_mul(x.up.kg,O2_SHARE));x.low.air=q_clamp(x.low.air,0,q_mul(x.low.kg,O2_SHARE));self.blazing+=x.gone;}
+        self.time+=dt;}
+}
+// The same building, cold and unburnt, with its openings as they stand now and no fires in it.
+export Inside again(Inside b){
+    Inside c=inside(20);c.outside=b.outside;c.guess=b.guess;
+    for(int i=0;i<b.rooms.len();i+=1){FireRoom x=b.rooms[i];c.room_of(x.long,x.wide,x.high,x.skins[0].of,x.skins[1].of,x.skins[3].of);}
+    for(int i=0;i<b.gaps.len();i+=1){Gap o=b.gaps[i];c.gaps.push(new Gap{from:o.from,to:o.to,wide:o.wide,sill:o.sill,top:o.top,hole:o.hole,open:o.open,flow:0,wind:o.wind});}
+    for(int i=0;i<b.fans.len();i+=1){WallFan f=b.fans[i];c.fan(f.room,f.flow,f.high);}
+    return c;}
+export Inside inside(int outside){return new Inside{outside:q_int(outside)+ZERO_C,rooms:new List<FireRoom>(),gaps:new List<Gap>(),fans:new List<WallFan>(),burners:new List<Burner>(),time:0,blazing:0,guess:guesses()};}
