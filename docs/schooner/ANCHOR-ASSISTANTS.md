@@ -20,6 +20,12 @@ they won't be on by default". The rest of this page is our proposal and waits fo
 5. **Nothing marked PROTECTED or above goes out**, whatever the person presses.
 6. **An answer is a suggestion.** It is untrusted text, shown as a change. It is never applied, and
    never run, by itself.
+   - **The compiler sees it first**, with all the files. If it finds a problem that wasn't there
+     before, or gives no answer, the suggestion can't be accepted. The assistant can be told why.
+   - **New powers are named.** If the change uses the network, files or another power the code didn't
+     use before, Anchor says so beside it. This is found by the words in the code, so it is a help to
+     the reader and not a guarantee.
+   - **What an assistant wrote stays marked** until somebody changes the line or says they have read it.
 7. **The person's own key.** Each company needs an account key of the person's. It would be kept by that
    company's connection and never shown to Anchor or to an assistant.
 8. **An owner can bar an assistant** for good, for an office or a school.
@@ -34,10 +40,13 @@ sends is then kept by another company under that company's rules, and Schooner c
 | Part | State |
 |---|---|
 | The rules, `lib/mate/helpers.cap` | Built, with tests in `tests/mate/` |
-| Anchor's window and the sheets, `examples/shroud/schooner/pilot/` | Built, with sample answers |
+| Anchor's window and the sheets, `examples/shroud/schooner/pilot/` | Built. Capstan AI and ChatGPT give sample answers. On a page whose host can pass words to Claude, Claude really answers |
 | Capstan AI behind it | Not joined |
 | A connection to Anthropic or OpenAI, and somewhere safe for a key | Not built: Schooner has no network or key store yet |
-| Checking a suggestion with the compiler | Not built: Schooner can't run it yet |
+| Checking a suggestion with the compiler | Built on the page, with Capstan's own language server. Schooner can't run it yet |
+
+A compiler that finds no problem has not shown that a change does what was asked. Somebody still has
+to read it, which is why it stays marked.
 
 The rules are tested, not proved. The type checker keeps the three ends apart within one program; in
 Schooner they would be three programs, kept apart by the kernel.

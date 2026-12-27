@@ -3,7 +3,7 @@
 // band only, or for some of its rows, must be the same outside them; and a layer drawn in strips must be the same as drawn at once.   sh fresh_test.sh
 //
 // It presses what is on the screen, at random but the same way every time. Say `sums` as well and it prints
-// what every layer adds up to, to compare one way of drawing with another.
+// what every layer adds up to, to compare one way of drawing with another. `anchor` tries only Anchor by itself, and `rest` all else.
 
 struct Seen { int id; int w; int h; Tainted int sum; Tainted int low; List<Tainted int> rows; }
 
@@ -68,32 +68,76 @@ Tainted int walk(Screen s, int seed, int steps, bool sums, int stay) {
         else if (k == 1) { after = "moving"; move(s, s.d.front(), 60 + r.below(300), 40 + r.below(200)); }
         else if (k == 2) { after = "rolling"; roll(s, s.d.front(), 300, 40 + r.below(200)); }
         else if (k == 3) { after = "typing"; int box = 1 + r.below(9); if (box != 6) { type(s, box, taint("wa"), 2); } }
+        else if (k == 5) { after = "the compiler"; compile(s, ""); }
         else if (k == 4) { after = "waiting"; bool more = later(s); if (more) { after = "waiting for more"; } }
-        else if (k < 8 && s.d.front() >= 0 && s.d.sheet == SHEET_NONE) { int p = s.d.front(); after = $"closing {p}"; press(s, ACT_CLOSE, p); }
+        else if (k > 5 && k < 8 && s.d.front() >= 0 && s.d.sheet == SHEET_NONE) { int p = s.d.front(); after = $"closing {p}"; press(s, ACT_CLOSE, p); }
         else if (all.len() > 0) { Spot p = all[r.below(all.len())]; if (p.act != ACT_FOUND || p.n == 0) { after = $"{p.act} {p.n}"; press(s, p.act, p.n); } }
     }
     return bad;
 }
 
-// Anchor from asking to undoing, which pressing at random seldom reaches: closed halfway, scrolled, accepted, put back, discarded.
+// Stands in for the compiler: `said` is its answer about a suggestion, and it has nothing to say about anything else.
+void compile(Screen s, string said) {
+    for (int i = 0; i < 4 && code_job(s) != JOB_NONE; i += 1) {
+        int job = code_job(s); Tainted a = taint(""); if (job == JOB_TRY) { a = taint(said); } if (job == JOB_TIDY) { a = code_text(s, job); }
+        code_done(s, job, code_serial(s), a);
+    }
+}
+// Anchor from asking to undoing, which pressing at random seldom reaches: closed halfway, scrolled, refused, accepted, put back, discarded.
 Tainted int asking(Screen s) {
-    List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0;
-    s.d.open(AT_ANCHOR);
+    List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0; Work k = s.d.work;
+    s.d.open(AT_ANCHOR); compile(s, "");
     for (int round = 0; round < 4; round += 1) {
-        press(s, ACT_SIDE, 1); press(s, ACT_BLOCK, round); type(s, 4, taint("Why?"), 4);
+        int file = 1 + round % 3; int line = 11; if (file == 2) { line = 4; } if (file == 3) { line = 1; } press(s, ACT_FILE, file); press(s, ACT_BLOCK, line); press(s, ACT_SIDE, SIDE_ASK); type(s, 4, taint("Why?"), 4);
+        if (round == 2) { press(s, ACT_PLACE, 30001); press(s, ACT_SIDE, SIDE_ASK); }
         bad += look(s, seen, all, step, "choosing", false, -1); step += 1;
         press(s, ACT_ASKING, 0); if (round == 3) { press(s, ACT_CLOSE, AT_ANCHOR); }
         bad += look(s, seen, all, step, "asking", false, -1); step += 1;
         press(s, ACT_OPEN, AT_ANCHOR);
         while (later(s)) { if (step % 5 == 0) { bad += look(s, seen, all, step, "waiting", false, -1); } step += 1; }
         bad += look(s, seen, all, step, "an answer", false, -1); step += 1;
-        if (round < 3 && s.d.work.offer_by < 0) { println("WRONG: there is no answer to accept"); bad += 1; }
-        roll(s, AT_ANCHOR, 100, 4000);
-        bad += look(s, seen, all, step, "rolling", false, -1); step += 1;
+        if (round < 3 && k.offer_by < 0) { println("WRONG: there is no answer to accept"); bad += 1; }
+        int before = k.serial; press(s, ACT_ACCEPT, 0); if (k.serial != before) { println("WRONG: accepted before the compiler had seen it"); bad += 1; }
+        code_typed(s, taint("x"), true); if (round < 3 && k.serial != before) { println("WRONG: typed under a suggestion"); bad += 1; }
+        if (round == 2) { compile(s, "3\t2\t4\t9\tCWE-20\ttrust() was removed"); } else { compile(s, ""); }
+        bad += look(s, seen, all, step, "the compiler's word", false, -1); step += 1;
+        roll(s, AT_ANCHOR, 400, 4000); bad += look(s, seen, all, step, "rolling", false, -1); step += 1;
+        before = k.serial;
         if (round == 1) { press(s, ACT_DISCARD, 0); } else { press(s, ACT_ACCEPT, 0); }
+        if (round == 0 && k.docs[1].unread() == 0) { println("WRONG: what an assistant wrote isn't marked"); bad += 1; }
+        if (round == 2) {
+            if (k.serial != before || k.offer_by < 0) { println("WRONG: accepted what the compiler refused"); bad += 1; }
+            press(s, ACT_TELL, 0); while (later(s)) { step += 1; } compile(s, ""); press(s, ACT_ACCEPT, 0); if (k.docs[3].unread() == 0) { println("WRONG: the second answer wasn't taken"); bad += 1; }
+        }
         bad += look(s, seen, all, step, "settling it", false, -1); step += 1;
-        press(s, ACT_UNDO, 0);
+        press(s, ACT_DOCK, DOCK_WROTE); bad += look(s, seen, all, step, "what it wrote", false, -1); step += 1;
+        if (round == 2) { for (int y = 0; y < 5; y += 1) { press(s, ACT_READ, 30000 + y); } if (k.docs[3].unread() > 0) { println("WRONG: still unread"); bad += 1; } }
+        press(s, ACT_UNDO, 0); compile(s, "");
         bad += look(s, seen, all, step, "undoing", false, -1); step += 1;
+    }
+    return bad;
+}
+
+// The code, typed and moved about in: each must mark enough, and an ordinary letter must mark only some rows.
+Tainted int coding(Screen s) {
+    List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0; Dice r = dice(4);
+    s.d.open(AT_ANCHOR); compile(s, ""); press(s, ACT_FILE, 1); press(s, ACT_PLACE, 10011); bad += look(s, seen, all, step, "opening", false, -1); step += 1;
+    code_key(s, CODE_END, 0); bad += look(s, seen, all, step, "End", false, -1); step += 1;
+    // A comment goes there, with nothing offered and no bracket near.
+    string words = " // so"; for (int i = 0; i < words.len(); i += 1) {
+        code_typed(s, taint(words.slice(i, i + 1)), true); if (i > 0) { List<Layer> l = layers(s); for (int j = 0; j < l.len(); j += 1) { if (l[j].id == AT_ANCHOR && l[j].to - l[j].from > 60) { println($"WRONG: {l[j].to - l[j].from} rows are drawn for a letter"); bad += 1; } } }
+        bad += look(s, seen, all, step, "a letter", false, -1); step += 1; if (i % 2 == 1) { later(s); bad += look(s, seen, all, step, "its place", false, -1); step += 1; }
+    }
+    for (int i = 0; i < 150; i += 1) {
+        int n = r.below(16); string after = $"code {n}";
+        if (n < 4) { code_typed(s, taint("until_hi(\"{} x;".slice(i % 13, i % 13 + 1)), true); }
+        else if (n < 8) { int key = 1 + r.below(13); int with = r.below(4); code_key(s, key, with); after = $"key {key} {with}"; }
+        else if (n < 10) { code_point(s, 200 + r.below(700), 100 + r.below(500), r.below(6) - 1); }
+        else if (n == 10) { int c = r.below(COMMANDS); press(s, ACT_COMMAND, c); after = $"command {c}"; }
+        else if (n == 11) { type(s, BOX_OVER, taint("ti"), 2); }
+        else if (n == 12) { compile(s, ""); if (code_job(s) == JOB_NONE) { code_typed(s, taint("n"), true); code_done(s, JOB_CHECK, code_serial(s), taint("1\t12\t4\t9\tCWE-20\tsomething\n1\t2\t0\t2\t\tother")); } }
+        else if (n == 13) { code_roll(s, 500, 300, r.below(200) - 80, r.below(80) - 40); } else if (n == 14) { code_copied(s, i % 4 == 0); } else { later(s); }
+        bad += look(s, seen, all, step, after, false, -1); step += 1;
     }
     return bad;
 }
@@ -118,16 +162,16 @@ Tainted int menu_typing(Screen s) {
 }
 
 int main() {
-    List<Tainted> a = args(2, 4096, 8192); bool sums = false; if (a.len() == 2) { if (a[1] == "sums") { sums = true; } }
+    List<Tainted> a = args(2, 4096, 8192); bool sums = false; bool first = true; bool second = true; if (a.len() == 2) { if (a[1] == "sums") { sums = true; } if (a[1] == "anchor") { first = false; } if (a[1] == "rest") { second = false; } }
     if (let d = host_arg_directory(0, "read")) { if (let sans = words_of(d, "Figtree-Medium")) { if (let bold = words_of(d, "Figtree-Bold")) { if (let prose = words_of(d, "Newsreader-Text")) { if (let code = words_of(d, "JetBrainsMono-Regular")) {
         Tainted int bad = 0;
-        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += walk(s, 11, 160, sums, -1); }
-        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += walk(s, 5, 120, sums, -1); }
-        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { bad += menu_typing(s); }
-        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { bad += menu_typing(s); }
+        if (first) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += walk(s, 11, 160, sums, -1); } }
+        if (first) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += walk(s, 5, 120, sums, -1); } }
+        if (first) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { bad += menu_typing(s); } }
+        if (first) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { bad += menu_typing(s); } }
         // Anchor by itself.
-        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += walk(s, 3, 80, sums, AT_ANCHOR); }
-        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += walk(s, 8, 80, sums, AT_ANCHOR); }
+        if (second) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += coding(s); bad += walk(s, 3, 80, sums, AT_ANCHOR); } }
+        if (second) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += coding(s); bad += walk(s, 8, 80, sums, AT_ANCHOR); } }
         if (bad == 0) { println("What isn't marked as changed is as it was"); return 0; }
         println($"{bad} wrong"); return 1;
     } } } } }

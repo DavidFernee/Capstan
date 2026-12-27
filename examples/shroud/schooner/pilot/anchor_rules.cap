@@ -1,114 +1,752 @@
-// What Anchor knows and does, apart from how it looks: the program it was given, the part a
-// person chose, what they asked an assistant, and the change it suggested. Which assistants may be
-// asked, and what may be sent, is decided in lib/mate/helpers.cap: Anchor holds only a program's
-// end of that, so it has no way to turn one on or to press Send.
+// What Anchor knows and does, apart from how it looks: the files it was given, what is typed in them,
+// what the compiler said, what was asked of an assistant and the change it suggested. The editing itself
+// is lib/anchor/. Which assistants may be asked, and what may be sent, is decided in
+// lib/mate/helpers.cap: Anchor holds only a program's end of that, so it has no way to turn one on or
+// to press Send.
 //
-// No assistant is behind this pilot. Every answer is a sample written here, and nothing is sent.
+// Nothing an assistant writes gets into a file by itself. Its change is put into a copy, the copy goes to
+// the compiler, and only a change the compiler finds no new problem in can be accepted. Its lines then stay
+// marked until a person has changed or read them. Renaming takes the same way in.
 
 export const int ACT_HELPER = 50;              // choose who to ask
-export const int ACT_BLOCK = 51;
+export const int ACT_BLOCK = 51;               // choose the part that starts at this line
 export const int ACT_ASKING = 52;
 export const int ACT_ACCEPT = 53;
 export const int ACT_DISCARD = 54;
 export const int ACT_UNDO = 55;
 export const int ACT_HELPERS = 56;             // Schooner's page of assistants
 export const int ACT_TURN = 57;                // 2 * who, and 1 more for on
-export const int ACT_SIDE = 58;                // on a phone: the code or the assistant
+export const int ACT_SIDE = 58;                // on a phone, which one shows: SIDE_
 export const int ACT_STOP_ASK = 59;
+export const int ACT_FILE = 110;               // show a file
+export const int ACT_FILE_SHUT = 111;          // take its tab away; the file stays
+export const int ACT_PLACE = 112;              // file * 10000 + line
+export const int ACT_DOCK = 113;               // DOCK_, or -1 to put it away
+export const int ACT_TROUBLE = 114;            // go to a problem
+export const int ACT_MEND = 115;               // make the change the compiler names
+export const int ACT_COMMAND = 116;            // CMD_
+export const int ACT_ROW = 117;                // a row of the list under "Go to anything"
+export const int ACT_FOUND_AT = 118;
+export const int ACT_NEXT_WORD = 119;          // take a word that was offered
+export const int ACT_READ = 120;               // I have read this: file * 10000 + line
+export const int ACT_ASK_KIND = 121;           // ASK_
+export const int ACT_TELL = 122;               // ask again, with what the compiler said
+export const int ACT_ASK_MEND = 123;           // ask an assistant about a problem
+export const int ACT_OVER_GO = 124;            // what Enter does in the box that is open
+export const int ACT_OVER_ALL = 125;           // replace all
+
+export const int BOX_CODE = 10;
+export const int BOX_OVER = 11;                // go to, find, rename, a new file's name
+export const int BOX_SWAP = 12;                // what to put in place of what was found
+
+export const int SIDE_CODE = 0;
+export const int SIDE_ASK = 1;
+export const int SIDE_FILES = 2;
+export const int SIDE_DOCK = 3;
+
+export const int DOCK_TROUBLE = 0;
+export const int DOCK_FOUND = 1;
+export const int DOCK_WROTE = 2;
+
+export const int OVER_NONE = 0;
+export const int OVER_GO = 1;
+export const int OVER_FIND = 2;
+export const int OVER_RENAME = 3;
+export const int OVER_NEW = 4;
+
+export const int ASK_CHANGE = 0;
+export const int ASK_EXPLAIN = 1;
+export const int ASK_TEST = 2;
+export const int ASK_MEND = 3;
+
+export const int TRY_NONE = 0;
+export const int TRY_WAITING = 1;              // with the compiler
+export const int TRY_CLEAN = 2;
+export const int TRY_WORSE = 3;                // it finds something it didn't before
+export const int TRY_LOST = 4;                 // the compiler gave no answer
+
+export const int JOB_NONE = 0;                 // what whoever shows the screens should have the compiler do
+export const int JOB_CHECK = 1;
+export const int JOB_TRY = 2;
+export const int JOB_TIDY = 3;
 
 export const int TIDE_CLOCK = 30;              // the one program on this computer, among the things
+export const int MOST_FILES = 12;
 const int WAIT = 14;
+
+export struct Row { int act; int n; Tainted said; Tainted more; }
 
 export struct Work {
     AskEnd end;
-    List<Tainted> code;
-    List<Tainted> was;                         // before the last change was accepted
-    bool can_undo;
-    int block;                                 // the part chosen, or -1
+    List<Doc> docs;
+    List<int> tabs;
+    int file;
+    List<Sign> signs;                          // as of the last check
+    List<Trouble> troubles;
+    bool broken;                               // the compiler gave no answer
+    int serial;                                // a new one with every change to any file
+    int looked;                                // the one the compiler last answered about
+    int tidy;                                  // the serial that was to be laid out again, or 0
+    int dock;
+    int dock_top;
+    List<Place> found;
+    Tainted found_what;
+    bool found_name;
+    int found_now;
+    int over;
+    Tainted typed;                             // in the box that is open
+    int typed_caret;
+    Tainted swap;
+    int swap_caret;
+    int row;                                   // chosen in the list
+    List<Row> rows;
+    List<List<Tainted>> near;                  // the words in each file, as of the last check
+    List<Next> nexts;
+    int next;
+    List<int> back;                            // places to go back to
+    List<Tainted> card;                        // about what is pointed at
+    int card_line;
+    int card_col;
+    int size;                                  // of the code, in tenths of a point
+    bool left;
+    bool right;
+    int side;                                  // on a phone
+    int ask_top;
+    int late_line;                             // the place the foot of the window says; it follows a moment later
+    int late_col;
+    Tainted copied;                            // what was last cut or copied
+
     int who;
     Tainted words;                             // being typed
     int caret;
+    int kind;                                  // of what was asked last
+    Tainted asked;                             // and its words
+    bool again;
+    int part_file;                             // what it was asked about, as it was then
+    int part_from;
+    int part_to;
+    List<Tainted> part;
     int offer_by;                              // whose suggestion is showing, or -1
     List<Tainted> offer;
     Tainted why;
-    int offer_block;
+    Tainted answer;                            // to a question, with nothing to change
+    int answer_by;
+    List<List<Tainted>> trial;                 // every file as it would be
+    int trying;
+    bool renaming;
+    List<Trouble> worse;
+    List<int> powers;                          // that the change would add
+    int mended;                                // how many problems it would take away
+    bool mac;                                  // whether + in command_keys() is Command
+    bool real;                                 // whether Claude can really be asked, by way of whoever shows the screens
     int waited;
-    int scroll;
-    int deep;
-    bool panel;
     string told;
+    int deep;                                  // how far things can be rolled, found when they are drawn
+    int dock_deep;
+    int ask_deep;
+    int row_from;                              // of the window, in points: only these have changed
+    int row_to;
 
-    void drop_offer() { self.offer_by = -1; self.offer = new List<Tainted>(); self.why = taint(""); }
-}
-
-string tide_clock() {
-    return "// Minutes from one high tide to the next, near enough.\nconst int TIDE = 745;\n\n// Minutes until the next high tide.\nint until_high(int now, int last_high) {\n    int gone = now - last_high;\n    return TIDE - gone;\n}\n\n// The words on the clock’s face.\nstring face(int now, int last_high) {\n    int left = until_high(now, last_high);\n    return $\"{left / 60} h {left % 60} min\";\n}\n\ntest \"just after high tide\" {\n    assert(until_high(5, 0) == 740);\n}";
+    Doc doc() { return self.docs[self.file]; }
+    void drop_offer() { self.offer_by = -1; self.offer = new List<Tainted>(); self.why = taint(""); self.drop_trial(); }
+    void drop_trial() { self.trial = new List<List<Tainted>>(); self.trying = TRY_NONE; self.renaming = false; self.worse = new List<Trouble>(); self.powers = new List<int>(); self.mended = 0; }
 }
 
 export Work new_work(Helpers h) {
-    List<Tainted> code = rows_of(taint(tide_clock()));
-    return new Work{end: ask_end(h), code: code, was: new List<Tainted>(), can_undo: false, block: 1, who: HELP_CAPSTAN, words: taint(""), caret: -1, offer_by: -1, offer: new List<Tainted>(), why: taint(""), offer_block: 0, waited: 0, scroll: 0, deep: 0, panel: false, told: ""};
+    List<Doc> docs = new List<Doc>(); List<int> tabs = new List<int>();
+    for (int i = 0; i < SAMPLE_FILES; i += 1) { docs.push(new_doc(taint(sample_name(i)), taint(sample_text(i)))); if (i > 0) { tabs.push(i); } }
+    Work k = new Work{end: ask_end(h), docs: docs, tabs: tabs, file: 3, signs: new List<Sign>(), troubles: new List<Trouble>(), broken: false, serial: 1, looked: 0, tidy: 0, dock: DOCK_TROUBLE, dock_top: 0, found: new List<Place>(), found_name: false, found_what: taint(""), found_now: -1,
+        over: OVER_NONE, typed: taint(""), typed_caret: -1, swap: taint(""), swap_caret: -1, row: 0, rows: new List<Row>(), near: new List<List<Tainted>>(), nexts: new List<Next>(), next: 0, back: new List<int>(), card: new List<Tainted>(), card_line: 0, card_col: 0, size: 132, left: true, right: true, side: SIDE_CODE, ask_top: 0, late_line: 0, late_col: 0, copied: taint(""),
+        who: HELP_CAPSTAN, words: taint(""), caret: -1, kind: ASK_CHANGE, asked: taint(""), again: false, part_file: 0, part_from: 0, part_to: 0, part: new List<Tainted>(), offer_by: -1, offer: new List<Tainted>(), why: taint(""), answer: taint(""), answer_by: -1, trial: new List<List<Tainted>>(), trying: TRY_NONE, renaming: false, worse: new List<Trouble>(), powers: new List<int>(), mended: 0,
+        mac: false, real: false, waited: 0, told: "", deep: 0, dock_deep: 0, ask_deep: 0, row_from: 0, row_to: 0};
+    index(k);
+    return k;
+}
+void index(Work k) {
+    List<Sign> l = new List<Sign>();
+    for (int i = 0; i < k.docs.len(); i += 1) { List<Sign> m = signs_in(k.docs[i], i); for (int j = 0; j < m.len(); j += 1) { l.push(m[j]); } }
+    k.signs = l; k.near = new List<List<Tainted>>(); for (int i = 0; i < k.docs.len(); i += 1) { k.near.push(words_used(k.docs[i])); }
 }
 
-// The code is in parts with an empty line between them. The first line of part n, and the line
-// after its last; the two are the same when there is no such part.
-export int part_from(Work k, int n) {
-    int at = 0;
-    for (int i = 0; i < k.code.len(); i += 1) {
-        if (at == n) { return i; }
-        if (k.code[i].len() == 0) { at += 1; }
+// ---- where things are ------------------------------------------------------------------------
+
+// The parts of the window, in points: what draws it and what is pressed both go by this.
+export struct Room { bool narrow; int left; int right; int x; int y; int w; int h; int gut; int lead; int tabs; int crumbs; int dock; int dock_h; int foot; }
+export const int FOOT_H = 24;
+export Room room_in(Desk d) {
+    Win v = d.wins[AT_ANCHOR]; Work k = d.work; Room r = new Room{narrow: d.narrow(), left: 0, right: 0, x: 0, y: 0, w: v.w, h: 0, gut: 58, lead: k.size * 152 / 1000, tabs: BAND + 40, crumbs: BAND + 72, dock: 0, dock_h: 0, foot: v.h - FOOT_H};
+    if (r.narrow) { r.gut = 38; r.tabs = 0; r.crumbs = BAND + 48; }
+    else { if (k.left && v.w >= 900) { r.left = 196; } if (k.right) { r.right = 320; } }
+    r.x = r.left; r.w = v.w - r.left - r.right; r.y = r.crumbs + 24;
+    if (k.over == OVER_FIND) { r.y += 40; }
+    if (!r.narrow && k.dock >= 0) { r.dock_h = clamp(v.h / 5, 118, 170); }
+    r.dock = r.foot - r.dock_h; r.h = int_max(40, r.dock - r.y);
+    return r;
+}
+// Only these rows of the window have changed.
+void some_rows(Desk d, int from, int to) {
+    Work k = d.work;
+    if (k.row_to <= k.row_from) { k.row_from = from; k.row_to = to; return; }
+    k.row_from = int_min(k.row_from, from); k.row_to = int_max(k.row_to, to);
+}
+void all_rows(Desk d) { d.wins[AT_ANCHOR].dirty = true; }
+void line_rows(Desk d, int a, int b) {
+    Room r = room_in(d); int y = r.y + 4 - d.work.doc().top;
+    int from = clamp(y + int_min(a, b) * r.lead - 2, r.y, r.y + r.h); int to = clamp(y + (int_max(a, b) + 1) * r.lead + 3, r.y, r.y + r.h);
+    if (to > from) { some_rows(d, from, to); }
+}
+
+// ---- moving about ----------------------------------------------------------------------------
+
+// Rolls the code until the caret can be seen. Says whether it had to.
+bool keep_seen(Desk d) {
+    Work k = d.work; Room r = room_in(d); Doc c = k.doc(); int y = c.line * r.lead; int was = c.top; int side = c.side; int over_ = r.lead * 2;
+    if (r.h < r.lead * 6) { over_ = 0; }
+    if (y - over_ < c.top) { c.top = int_max(0, y - over_); }
+    if (y + r.lead + over_ + 8 > c.top + r.h) { c.top = y + r.lead + over_ + 8 - r.h; }
+    // A letter is six tenths as wide as it is tall.
+    int x = c.col * k.size * 6 / 100; int see = r.w - r.gut - 30;
+    if (x < c.side) { c.side = int_max(0, x - see / 3); } if (x > c.side + see) { c.side = x - see * 2 / 3; }
+    return c.top != was || c.side != side;
+}
+void remember(Work k) {
+    int at = k.file * 10000 + k.doc().line;
+    if (k.back.len() > 0) { if (k.back[k.back.len() - 1] == at) { return; } }
+    if (k.back.len() >= 50) { k.back.clear(); }
+    k.back.push(at);
+}
+void show_file(Desk d, int n) {
+    Work k = d.work; if (n < 0 || n >= k.docs.len()) { return; }
+    bool there = false; for (int i = 0; i < k.tabs.len(); i += 1) { if (k.tabs[i] == n) { there = true; } }
+    if (!there) { k.tabs.push(n); }
+    k.file = n; k.side = SIDE_CODE; quiet(k); all_rows(d);
+}
+void jump(Desk d, int file, int line, int col, int end) {
+    Work k = d.work; if (file < 0 || file >= k.docs.len()) { return; }
+    remember(k); show_file(d, file); k.doc().select(line, col, line, end); keep_seen(d); all_rows(d);
+}
+// What was only there for the caret goes away when it does.
+void quiet(Work k) { k.nexts = new List<Next>(); k.next = 0; k.card = new List<Tainted>(); }
+
+export bool anchor_sees(Desk d) { return d.holds(AT_ANCHOR, TIDE_CLOCK); }
+export bool anchor_may(Desk d) { return d.may_change(AT_ANCHOR, TIDE_CLOCK); }
+// While a suggestion is showing the files stand still, so that what is accepted is what was checked.
+bool can_edit(Desk d) {
+    Work k = d.work;
+    if (!anchor_may(d)) { k.told = "Anchor may only read these files."; return false; }
+    if (k.offer_by >= 0 || k.trying == TRY_WAITING) { k.told = "Accept or discard the suggestion first."; return false; }
+    return true;
+}
+void changed(Desk d) { Work k = d.work; k.serial += 1; k.card = new List<Tainted>(); d.wins[AT_FILES].dirty = true; }
+
+// ---- what is typed ---------------------------------------------------------------------------
+
+// After something was done at the caret: marks the least that has to be drawn again.
+void after_edit(Desk d, int line, int lines, bool had, bool letters) {
+    Work k = d.work; Doc c = k.doc(); int boxes = k.nexts.len();
+    if (letters) { List<Tainted> near = new List<Tainted>(); if (k.file < k.near.len()) { near = k.near[k.file]; } k.nexts = nexts(k.docs, k.file, k.signs, near); } else { k.nexts = new List<Next>(); }
+    k.next = 0; k.told = "";
+    if (keep_seen(d) || had || c.selecting() || c.by.len() != lines) { all_rows(d); return; }
+    int low = c.line; int more = int_max(boxes, k.nexts.len()); if (more > 0) { low += more + 2; }
+    if (low >= c.by.len() || more > 0) { Room r = room_in(d); some_rows(d, r.y, r.y + r.h); }
+    line_rows(d, int_min(line, c.line), low);
+}
+// Whether there are marks on other lines that go with where the caret is.
+bool marked_far(Doc c) { return c.pair().len() > 0; }
+
+export void anchor_typed(Desk d, Tainted words, bool letters) {
+    if (!anchor_sees(d)) { return; }
+    if (!can_edit(d)) { all_rows(d); return; }
+    Work k = d.work; Doc c = k.doc(); int line = c.line; int lines = c.by.len(); bool had = c.selecting() || marked_far(c) || how_many(k.card) > 0 || k.told != "";
+    bool done = false; if (letters) { done = c.letter(words); } else { done = c.type_in(words, false); }
+    if (!done) { k.told = "That is more than one file or line may hold. Nothing was changed."; all_rows(d); return; }
+    changed(d); after_edit(d, line, lines, had || marked_far(c), letters);
+}
+
+export const int CODE_LEFT = 1;
+export const int CODE_RIGHT = 2;
+export const int CODE_UP = 3;
+export const int CODE_DOWN = 4;
+export const int CODE_HOME = 5;
+export const int CODE_END = 6;
+export const int CODE_PAGE_UP = 7;
+export const int CODE_PAGE_DOWN = 8;
+export const int CODE_BACK = 9;
+export const int CODE_DELETE = 10;
+export const int CODE_ENTER = 11;
+export const int CODE_TAB = 12;
+export const int CODE_ESCAPE = 13;
+export const int WITH_SHIFT = 1;
+export const int WITH_WORD = 2;                // a whole word, or with Home and End, the whole file
+
+// A key in the code, or in the list under the box that is open. Says whether it was wanted.
+export bool anchor_key(Desk d, int key, int with) {
+    Work k = d.work; if (!anchor_sees(d)) { return false; }
+    bool keep = with % 2 == 1; bool word = with / 2 % 2 == 1;
+    if (k.over != OVER_NONE) {
+        if (key == CODE_ESCAPE) { shut_over(d); return true; }
+        if (k.over == OVER_GO && (key == CODE_UP || key == CODE_DOWN) && k.rows.len() > 0) { int by = 1; if (key == CODE_UP) { by = k.rows.len() - 1; } k.row = (k.row + by) % k.rows.len(); all_rows(d); return true; }
+        if (key != CODE_ENTER) { return false; }
+        if (k.over == OVER_FIND && keep) { find_step(d, -1); } else { anchor_act(d, ACT_OVER_GO, 0); }
+        return true;
     }
-    return lines_in(k.code);
-}
-export int part_to(Work k, int n) {
-    int i = part_from(k, n);
-    while (i < k.code.len() && k.code[i].len() > 0) { i += 1; }
-    return i;
-}
-export int parts(Work k) {
-    int n = 1;
-    for (int i = 0; i < k.code.len(); i += 1) { if (k.code[i].len() == 0) { n += 1; } }
-    return n;
-}
-Tainted part_words(Work k, int n) {
-    List<Tainted> l = new List<Tainted>();
-    for (int i = part_from(k, n); i < part_to(k, n); i += 1) { l.push(k.code[i]); }
-    return join(l, "\n");
-}
-export Tainted lines_named(Words w, Work k, int n) { return w.two("lines {0} to {1}", counted(part_from(k, n) + 1), counted(part_to(k, n))); }
-
-const int MOST_LINES = 400;
-export List<Tainted> rows_of(Tainted s) {
-    if (let l = text_split(s, 10, MOST_LINES)) { return l; }
-    return new List<Tainted>();
-}
-// How many, counted here, so that the number is ours and has a limit.
-export int lines_in(List<Tainted> l) {
-    int n = 0;
-    while (n < l.len() && n < MOST_LINES) { n += 1; }
-    return n;
-}
-
-// ---- samples ---------------------------------------------------------------------------------
-
-// The first line says why; the rest is the code to put in place of the part.
-string sample(int who, int part) {
-    if (who == HELP_CAPSTAN) {
-        // The first model continues code a line at a time, and is often wrong. So are these.
-        if (part == 0) { return "It carried on from the last line.\n// Minutes from one high tide to the next, near enough.\nconst int TIDE = 745;\nconst int TURN = TIDE / 2;"; }
-        if (part == 1) { return "It carried on from “gone”.\n// Minutes until the next high tide.\nint until_high(int now, int last_high) {\n    int gone = now - last_high;\n    if (gone > TIDE) { return 0; }\n    return TIDE - gone;\n}"; }
-        if (part == 2) { return "It carried on from “left”.\n// The words on the clock’s face.\nstring face(int now, int last_high) {\n    int left = until_high(now, last_high);\n    if (left < 0) { return \"0 min\"; }\n    return $\"{left / 60} h {left % 60} min\";\n}"; }
-        return "It carried on from the last line.\ntest \"just after high tide\" {\n    assert(until_high(5, 0) == 740);\n    assert(until_high(10, 0) == 735);\n}";
+    Doc c = k.doc();
+    if (k.nexts.len() > 0) {
+        if (key == CODE_ESCAPE) { quiet(k); all_rows(d); return true; }
+        if (key == CODE_UP || key == CODE_DOWN) { int by = 1; if (key == CODE_UP) { by = k.nexts.len() - 1; } k.next = (k.next + by) % k.nexts.len(); all_rows(d); return true; }
+        if (key == CODE_TAB || key == CODE_ENTER) { take_next(d, k.next); return true; }
     }
-    if (part == 0) { return "Says what 745 is, so nobody has to work it out.\n// Minutes from one high tide to the next: 12 hours and 25 minutes, near enough.\nconst int TIDE = 745;"; }
-    if (part == 1) { return "Once a whole tide has passed, the answer goes below zero. The remainder keeps it inside one tide.\n// Minutes until the next high tide.\nint until_high(int now, int last_high) {\n    int gone = (now - last_high) % TIDE;\n    return TIDE - gone;\n}"; }
-    if (part == 2) { return "Leaves the hours out when there are none.\n// The words on the clock’s face.\nstring face(int now, int last_high) {\n    int left = until_high(now, last_high);\n    if (left < 60) { return $\"{left} min\"; }\n    return $\"{left / 60} h {left % 60} min\";\n}"; }
-    return "Also tries a time after the next high tide, which fails until “until_high” is mended.\ntest \"just after high tide\" {\n    assert(until_high(5, 0) == 740);\n    assert(until_high(750, 0) == 740);\n}";
+    if (key == CODE_ESCAPE) {
+        if (how_many(k.card) > 0) { quiet(k); all_rows(d); return true; }
+        if (k.offer_by >= 0) { anchor_act(d, ACT_DISCARD, 0); return true; }
+        if (c.selecting()) { c.go(c.line, c.col, false); all_rows(d); return true; }
+        return false;
+    }
+    int line = c.line; int lines = c.by.len(); bool had = c.selecting() || marked_far(c) || how_many(k.card) > 0 || k.told != "";
+    if (key >= CODE_BACK && key <= CODE_TAB) {
+        if (!can_edit(d)) { all_rows(d); return true; }
+        bool done = false;
+        if (key == CODE_BACK) { done = c.rub(false, word); } if (key == CODE_DELETE) { done = c.rub(true, word); }
+        if (key == CODE_ENTER) { done = c.new_line(); } if (key == CODE_TAB) { done = c.indent(!keep); }
+        if (done) { changed(d); after_edit(d, line, lines, had || marked_far(c), key == CODE_BACK && k.nexts.len() > 0); }
+        return true;
+    }
+    int page = int_max(1, room_in(d).h / room_in(d).lead - 2);
+    if (key == CODE_LEFT) { c.step(false, word, keep); } if (key == CODE_RIGHT) { c.step(true, word, keep); }
+    if (key == CODE_UP) { c.climb(-1, keep); } if (key == CODE_DOWN) { c.climb(1, keep); }
+    if (key == CODE_PAGE_UP) { c.climb(-page, keep); } if (key == CODE_PAGE_DOWN) { c.climb(page, keep); }
+    if (key == CODE_HOME) { if (word) { c.go(0, 0, keep); } else { c.to_edge(false, keep); } }
+    if (key == CODE_END) { if (word) { c.go(DOC_LINES, DOC_LONG, keep); } else { c.to_edge(true, keep); } }
+    moved(d, line, had);
+    return true;
+}
+// The caret was somewhere else.
+void moved(Desk d, int line, bool had) {
+    Work k = d.work; Doc c = k.doc(); bool boxes = k.nexts.len() > 0; quiet(k); k.told = "";
+    if (keep_seen(d) || had || boxes || c.selecting() || marked_far(c)) { all_rows(d); return; }
+    line_rows(d, line, c.line);
+}
+export const int POINT_AT = 0;
+export const int POINT_ON = 1;                 // still pressed: selects
+export const int POINT_WORD = 2;
+export const int POINT_LINE = 3;
+export const int POINT_NAME = 4;               // go to where it is made
+export void anchor_pointed(Desk d, int line, int col, int how) {
+    Work k = d.work; if (!anchor_sees(d) || k.over == OVER_GO) { return; }
+    Doc c = k.doc(); int was = c.line; bool had = c.selecting() || marked_far(c) || how_many(k.card) > 0 || k.told != "";
+    if (how == POINT_WORD) { List<int> w = word_at(c.lines[clamp(line, 0, c.by.len() - 1)], col); c.select(line, w[0], line, w[1]); }
+    else if (how == POINT_LINE) { c.select(line, 0, line + 1, 0); }
+    else { c.go(line, col, how == POINT_ON); }
+    if (how == POINT_NAME) { command(d, CMD_MADE); return; }
+    moved(d, was, had);
+}
+// The pointer rests on the code: what is there, or nothing.
+export void anchor_hover(Desk d, int line, int col) {
+    Work k = d.work; List<Tainted> l = new List<Tainted>(); if (!anchor_sees(d)) { return; }
+    Doc c = k.doc();
+    if (line >= 0 && line < c.by.len() && k.offer_by < 0 && k.nexts.len() == 0 && k.over != OVER_GO) {
+        for (int i = 0; i < k.troubles.len(); i += 1) { Trouble t = k.troubles[i]; if (t.file == k.file && t.line == line && col >= t.col - 1 && col <= t.end) { Tainted said = t.said; if (t.code.len() > 0) { said = t.code + ": " + said; } l.push(said); } }
+        List<int> w = word_at(c.lines[line], col);
+        if (w[1] > w[0] && col < w[1]) {
+            int at = made_at(k, piece(c.lines[line], w[0], w[1]));
+            if (at >= 0) { Sign g = k.signs[at]; if (g.file != k.file || g.line != line) { l.push(text_trim_ascii(g.said)); if (g.line > 0) { Tainted above = text_trim_ascii(k.docs[g.file].lines[g.line - 1]); if (text_starts_with(above, taint("//"))) { l.push(above); } } } }
+        }
+        if (l.len() > 0) { k.card_line = line; k.card_col = col; }
+    }
+    if (l.len() == 0 && how_many(k.card) == 0) { return; }
+    k.card = l; all_rows(d);
+}
+void take_next(Desk d, int n) {
+    Work k = d.work; if (n < 0 || n >= k.nexts.len() || !can_edit(d)) { return; }
+    Doc c = k.doc(); List<int> w = word_at(c.lines[c.line], c.col); Tainted word = k.nexts[n].word;
+    c.select(c.line, w[0], c.line, c.col); c.type_in(word, false); quiet(k); changed(d); keep_seen(d); all_rows(d);
+}
+// Leaves what is selected, or the whole line, to be copied; `cut` takes it out as well.
+export Tainted anchor_copied(Desk d, bool cut) {
+    Work k = d.work; if (!anchor_sees(d)) { return taint(""); }
+    Doc c = k.doc(); bool line = !c.selecting(); Tainted t = c.lines[c.line] + "\n"; if (!line) { t = c.chosen(); }
+    if (cut) { if (can_edit(d)) { if (line) { c.drop_lines(); } else { c.type_in(taint(""), false); } changed(d); keep_seen(d); quiet(k); } all_rows(d); }
+    return t;
+}
+
+// ---- commands --------------------------------------------------------------------------------
+
+export const int CMD_GO = 0;
+export const int CMD_FIND = 1;
+export const int CMD_FIND_ALL = 2;
+export const int CMD_MADE = 3;
+export const int CMD_USED = 4;
+export const int CMD_RENAME = 5;
+export const int CMD_NEXT_TROUBLE = 6;
+export const int CMD_MEND = 7;
+export const int CMD_UNDO = 8;
+export const int CMD_REDO = 9;
+export const int CMD_COMMENT = 10;
+export const int CMD_UP = 11;
+export const int CMD_DOWN = 12;
+export const int CMD_COPY = 13;
+export const int CMD_DROP = 14;
+export const int CMD_ALL = 15;
+export const int CMD_TIDY = 16;
+export const int CMD_NEW = 17;
+export const int CMD_BACK = 18;
+export const int CMD_ASK = 19;
+export const int CMD_EXPLAIN = 20;
+export const int CMD_TEST = 21;
+export const int CMD_ASK_MEND = 22;
+export const int CMD_WROTE = 23;
+export const int CMD_LEFT = 24;
+export const int CMD_RIGHT = 25;
+export const int CMD_DOCK = 26;
+export const int CMD_LARGER = 27;
+export const int CMD_SMALLER = 28;
+export const int COMMANDS = 29;
+export string command_name(int n) {
+    if (n == CMD_GO) { return "Go to anything"; } if (n == CMD_FIND) { return "Find in this file"; } if (n == CMD_FIND_ALL) { return "Find in every file"; }
+    if (n == CMD_MADE) { return "Go to where it is made"; } if (n == CMD_USED) { return "Show where it is used"; } if (n == CMD_RENAME) { return "Rename it everywhere"; }
+    if (n == CMD_NEXT_TROUBLE) { return "Next problem"; } if (n == CMD_MEND) { return "Make the change the compiler names"; } if (n == CMD_UNDO) { return "Undo"; } if (n == CMD_REDO) { return "Do it again"; }
+    if (n == CMD_COMMENT) { return "Make it a comment, or not"; } if (n == CMD_UP) { return "Move the line up"; } if (n == CMD_DOWN) { return "Move the line down"; } if (n == CMD_COPY) { return "Copy the line below"; } if (n == CMD_DROP) { return "Delete the line"; }
+    if (n == CMD_ALL) { return "Select everything"; } if (n == CMD_TIDY) { return "Tidy this file"; } if (n == CMD_NEW) { return "New file"; } if (n == CMD_BACK) { return "Go back"; }
+    if (n == CMD_ASK) { return "Ask an assistant to change it"; } if (n == CMD_EXPLAIN) { return "Ask an assistant to explain it"; } if (n == CMD_TEST) { return "Ask an assistant for a test"; } if (n == CMD_ASK_MEND) { return "Ask an assistant about the problem here"; }
+    if (n == CMD_WROTE) { return "Show what assistants wrote"; } if (n == CMD_LEFT) { return "Show or hide the files"; } if (n == CMD_RIGHT) { return "Show or hide the assistant"; } if (n == CMD_DOCK) { return "Show or hide the problems"; } if (n == CMD_LARGER) { return "Larger code"; }
+    return "Smaller code";
+}
+// The keys for it, with + for Command on a Mac and Ctrl elsewhere.
+export string command_keys(int n) {
+    if (n == CMD_GO) { return "+K"; } if (n == CMD_FIND) { return "+F"; } if (n == CMD_FIND_ALL) { return "Shift +F"; } if (n == CMD_MADE) { return "F12"; } if (n == CMD_USED) { return "Shift F12"; } if (n == CMD_RENAME) { return "F2"; } if (n == CMD_NEXT_TROUBLE) { return "F8"; }
+    if (n == CMD_MEND) { return "+."; } if (n == CMD_UNDO) { return "+Z"; } if (n == CMD_REDO) { return "Shift +Z"; } if (n == CMD_COMMENT) { return "+/"; } if (n == CMD_UP) { return "Alt Up"; } if (n == CMD_DOWN) { return "Alt Down"; } if (n == CMD_COPY) { return "Shift Alt Down"; } if (n == CMD_DROP) { return "Shift +K"; }
+    if (n == CMD_ALL) { return "+A"; } if (n == CMD_TIDY) { return "Shift Alt F"; } if (n == CMD_BACK) { return "+["; } if (n == CMD_ASK) { return "+I"; }
+    return "";
+}
+
+export Tainted keys_said(Work k, string s) {
+    for (int i = 0; i < s.len(); i += 1) { if (s.at(i) == 43) { string c = "Ctrl "; if (k.mac) { c = "Cmd "; } return taint(s.slice(0, i) + c + s.slice(i + 1, s.len())); } }
+    return taint(s);
+}
+
+void command(Desk d, int n) {
+    Work k = d.work; Doc c = k.doc(); if (n < 0 || n >= COMMANDS) { return; }
+    if (k.over == OVER_GO) { shut_over(d); }
+    k.told = ""; all_rows(d);
+    if (n == CMD_GO) { open_over(d, OVER_GO); list_rows(d); return; }
+    if (n == CMD_FIND || n == CMD_FIND_ALL) {
+        Tainted had = k.typed; if (k.over != OVER_FIND) { had = k.found_what; open_over(d, OVER_FIND); }
+        if (c.selecting() && c.start_line() == c.end_line()) { had = c.chosen(); }
+        k.typed = had; k.typed_caret = long_of(had); look_for(d); if (n == CMD_FIND_ALL && k.found.len() > 0) { k.dock = DOCK_FOUND; }
+        return;
+    }
+    if (n == CMD_MADE) {
+        int at = made_at(k, word_here(c));
+        if (at < 0) { k.told = "Nothing here is made in these files."; } else { Sign g = k.signs[at]; jump(d, g.file, g.line, g.col, g.col + long_of(g.name)); }
+    }
+    if (n == CMD_USED) {
+        Tainted w = word_here(c); if (w.len() == 0) { k.told = "Put the caret on a name first."; return; }
+        k.found_what = w; k.found_name = true; k.found = places_of(k.docs, w, true); k.found_now = -1; k.dock = DOCK_FOUND; k.dock_top = 0; if (d.narrow()) { k.side = SIDE_DOCK; }
+    }
+    if (n == CMD_RENAME && can_edit(d)) {
+        Tainted w = word_here(c); if (made_at(k, w) < 0 && !can_name(w)) { k.told = "Put the caret on a name first."; return; }
+        k.found_what = w; k.found_name = true; k.found = places_of(k.docs, w, true); k.found_now = -1; k.dock = DOCK_FOUND; k.dock_top = 0;
+        open_over(d, OVER_RENAME); k.typed = w; k.typed_caret = long_of(w);
+    }
+    if (n == CMD_NEXT_TROUBLE) { next_trouble(d); }
+    if (n == CMD_MEND) { mend(d, trouble_here(k)); }
+    if (n == CMD_UNDO || n == CMD_REDO) {
+        if (!can_edit(d)) { return; }
+        bool done = false; if (n == CMD_UNDO) { done = c.undo(); } else { done = c.redo(); }
+        if (done) { changed(d); quiet(k); find_again(d); keep_seen(d); } else { k.told = "There is nothing more to undo."; if (n == CMD_REDO) { k.told = "There is nothing to do again."; } }
+    }
+    if (n >= CMD_COMMENT && n <= CMD_DROP && can_edit(d)) {
+        bool done = false;
+        if (n == CMD_COMMENT) { done = c.comment(); } if (n == CMD_UP) { done = c.move_lines(false); } if (n == CMD_DOWN) { done = c.move_lines(true); } if (n == CMD_COPY) { done = c.copy_lines(); } if (n == CMD_DROP) { done = c.drop_lines(); }
+        if (done) { changed(d); quiet(k); find_again(d); keep_seen(d); }
+    }
+    if (n == CMD_ALL) { c.select(0, 0, DOC_LINES, DOC_LONG); }
+    if (n == CMD_TIDY && can_edit(d)) { k.tidy = k.serial; }
+    if (n == CMD_NEW && can_edit(d)) { if (k.docs.len() >= MOST_FILES) { k.told = "That is as many files as this pilot holds."; } else { open_over(d, OVER_NEW); } }
+    if (n == CMD_BACK && k.back.len() > 0) { int at = k.back[k.back.len() - 1]; k.back.pop(); show_file(d, at / 10000); k.doc().go(at % 10000, 0, false); keep_seen(d); }
+    if (n == CMD_ASK) { k.right = true; if (d.narrow()) { k.side = SIDE_ASK; } }
+    if (n == CMD_EXPLAIN) { ask_about(d, ASK_EXPLAIN, -1); } if (n == CMD_TEST) { ask_about(d, ASK_TEST, -1); }
+    if (n == CMD_ASK_MEND) { int t = trouble_here(k); if (t < 0) { k.told = "There is no problem on this line."; } else { ask_about(d, ASK_MEND, t); } }
+    if (n == CMD_WROTE) { k.dock = DOCK_WROTE; k.dock_top = 0; if (d.narrow()) { k.side = SIDE_DOCK; } }
+    if (n == CMD_LEFT) { k.left = !k.left; if (d.narrow()) { k.side = SIDE_FILES; } } if (n == CMD_RIGHT) { k.right = !k.right; if (d.narrow()) { k.side = SIDE_ASK; } }
+    if (n == CMD_DOCK) { if (k.dock >= 0) { k.dock = -1; } else { k.dock = DOCK_TROUBLE; } if (d.narrow()) { k.dock = DOCK_TROUBLE; k.side = SIDE_DOCK; } }
+    if (n == CMD_LARGER) { k.size = int_min(200, k.size + 12); } if (n == CMD_SMALLER) { k.size = int_max(108, k.size - 12); }
+}
+// Where a name is made: in this file before another, and a thing by itself before a part of one.
+int made_at(Work k, Tainted w) {
+    int best = -1; int rank = 0; if (w.len() == 0) { return -1; }
+    for (int i = 0; i < k.signs.len(); i += 1) {
+        Sign g = k.signs[i]; if (g.kind == SIGN_TEST) { continue; }
+        if (g.name != w) { continue; }
+        int r = 1; if (g.file == k.file) { r += 1; } if (g.kind < SIGN_TEST) { r += 2; }
+        if (r > rank) { rank = r; best = i; }
+    }
+    return best;
+}
+export int trouble_here(Work k) { for (int i = 0; i < k.troubles.len(); i += 1) { if (k.troubles[i].file == k.file && k.troubles[i].line == k.doc().line) { return i; } } return -1; }
+void next_trouble(Desk d) {
+    Work k = d.work; if (k.troubles.len() == 0) { k.told = "There are no problems."; return; }
+    int now = k.file * 10000 + k.doc().line; int best = -1; int least_ = 0;
+    for (int i = 0; i < k.troubles.len(); i += 1) { int far_ = k.troubles[i].file * 10000 + k.troubles[i].line - now; if (far_ <= 0) { far_ += 1000000; } if (best < 0 || far_ < least_) { best = i; least_ = far_; } }
+    Trouble t = k.troubles[best]; jump(d, t.file, t.line, t.col, t.end);
+}
+// Makes the change a finding itself names. It is the person's own press, and one step to undo.
+void mend(Desk d, int n) {
+    Work k = d.work; if (n < 0 || n >= k.troubles.len()) { k.told = "There is no problem on this line."; return; }
+    if (!can_edit(d)) { return; }
+    Trouble t = k.troubles[n]; string with = wrap_for(t); Doc c = k.docs[t.file]; if (t.line >= c.by.len()) { return; }
+    Tainted was = c.lines[t.line]; if (with == "" || text_trim_ascii(was) != t.source) { k.told = "The compiler names no change for this one."; return; }
+    Tainted new_ = wrapped(was, t.col, with); if (new_ == was) { k.told = "It isn’t plain which part to change. Do it by hand."; return; }
+    remember(k); show_file(d, t.file); List<Tainted> l = new List<Tainted>(); l.push(new_);
+    if (c.put(t.line, 1, l, BY_PERSON, t.line, long_of(new_), false)) { changed(d); keep_seen(d); k.told = "Changed. The compiler is looking again."; }
+}
+
+// ---- the box that opens over the code --------------------------------------------------------
+
+void open_over(Desk d, int which) { Work k = d.work; quiet(k); k.over = which; k.typed = taint(""); k.typed_caret = 0; k.row = 0; k.side = SIDE_CODE; all_rows(d); }
+void shut_over(Desk d) { Work k = d.work; if (k.over == OVER_RENAME) { k.drop_trial(); } k.over = OVER_NONE; k.typed = taint(""); k.typed_caret = -1; k.swap_caret = -1; k.rows = new List<Row>(); all_rows(d); }
+
+export void anchor_box(Desk d, int which, Tainted words, int caret) {
+    Work k = d.work; if (k.over == OVER_NONE) { return; }
+    if (which == BOX_SWAP) { k.swap = words; k.swap_caret = caret; all_rows(d); return; }
+    if (k.renaming) { return; }
+    bool other = false; if (k.typed != words) { other = true; } if (!other && k.typed_caret == caret) { return; }
+    k.typed = words; k.typed_caret = caret; all_rows(d);
+    if (!other) { return; }
+    k.told = ""; k.drop_trial();
+    if (k.over == OVER_GO) { k.row = 0; list_rows(d); }
+    if (k.over == OVER_FIND) { look_for(d); }
+}
+const int MOST_ROWS = 9;
+// Files, names and commands with those words in them; a number is a line.
+void list_rows(Desk d) {
+    Work k = d.work; List<Row> l = new List<Row>(); Tainted w = text_ascii_lower(text_trim_ascii(k.typed)); Tainted number = w;
+    if (text_starts_with(w, taint(":"))) { number = text_part(w, 1, 9); }
+    if (let n = validate_range(number, 1, DOC_LINES)) { l.push(new Row{act: ACT_PLACE, n: k.file * 10000 + n - 1, said: d.words.one("Line {0}", counted(n)), more: k.doc().name}); }
+    for (int i = 0; i < k.docs.len() && l.len() < MOST_ROWS; i += 1) { if (text_contains(k.docs[i].name, w)) { l.push(new Row{act: ACT_FILE, n: i, said: k.docs[i].name, more: d.words.of("File")}); } }
+    for (int i = 0; i < k.signs.len() && l.len() < MOST_ROWS && w.len() > 0; i += 1) { Sign g = k.signs[i]; if (text_contains(text_ascii_lower(g.name), w)) { l.push(new Row{act: ACT_PLACE, n: g.file * 10000 + g.line, said: g.name, more: k.docs[g.file].name}); } }
+    for (int i = 1; i < COMMANDS && l.len() < MOST_ROWS; i += 1) { Tainted s = d.words.of(command_name(i)); if (text_contains(text_ascii_lower(s), w) || text_contains(text_ascii_lower(taint(command_name(i))), w)) { l.push(new Row{act: ACT_COMMAND, n: i, said: s, more: keys_said(k, command_keys(i))}); } }
+    k.rows = l;
+}
+void look_for(Desk d) {
+    Work k = d.work; k.found_what = k.typed; k.found_name = false; k.found = places_of(k.docs, k.typed, false); k.found_now = -1; k.dock_top = 0; Doc c = k.doc();
+    for (int i = 0; i < k.found.len(); i += 1) { Place p = k.found[i]; if (p.file == k.file && (p.line > c.start_line() || (p.line == c.start_line() && p.col >= c.start_col()))) { k.found_now = i; break; } }
+    if (k.found_now >= 0) { show_found(d); }
+}
+// The files may have changed since: the places are looked for once more.
+void find_again(Desk d) {
+    Work k = d.work; int n = k.found.len(); if (n == 0) { return; }
+    List<Place> l = places_of(k.docs, k.found_what, k.found_name); bool same = l.len() == n;
+    for (int i = 0; i < n && same; i += 1) { same = l[i].file == k.found[i].file && l[i].line == k.found[i].line && l[i].col == k.found[i].col; }
+    if (!same) { k.found = l; k.found_now = -1; all_rows(d); }
+}
+void show_found(Desk d) { Work k = d.work; if (k.found_now < 0 || k.found_now >= k.found.len()) { return; } Place p = k.found[k.found_now]; if (p.file != k.file) { show_file(d, p.file); } k.doc().select(p.line, p.col, p.line, p.col + p.long); keep_seen(d); all_rows(d); }
+void find_step(Desk d, int by) { Work k = d.work; int n = k.found.len(); if (n == 0) { return; } if (k.found_now < 0 && by > 0) { k.found_now = -1; } k.found_now = (k.found_now + by + n) % n; show_found(d); }
+void find_swap(Desk d, bool all) {
+    Work k = d.work; if (k.over != OVER_FIND || k.found.len() == 0 || !can_edit(d)) { return; }
+    if (all) {
+        // In this file only, so that one Undo takes it back.
+        Doc c = k.doc(); List<Place> here = new List<Place>(); for (int i = 0; i < k.found.len(); i += 1) { if (k.found[i].file == k.file) { here.push(k.found[i]); } }
+        if (here.len() == 0) { return; }
+        List<Tainted> l = put_places(c, here, k.file, k.swap); if (c.put(0, c.by.len(), l, BY_PERSON, c.line, c.col, false)) { changed(d); }
+    } else {
+        if (k.found_now < 0) { find_step(d, 1); return; }
+        show_found(d); if (k.doc().type_in(k.swap, false)) { changed(d); }
+    }
+    Tainted t = k.typed; look_for(d); k.typed = t; all_rows(d);
+}
+void over_go(Desk d) {
+    Work k = d.work;
+    if (k.over == OVER_GO && k.row < k.rows.len()) { Row r = k.rows[k.row]; anchor_act(d, ACT_ROW, k.row); if (r.act != ACT_COMMAND) { k.told = ""; } return; }
+    if (k.over == OVER_FIND) { find_step(d, 1); }
+    if (k.over == OVER_NEW) {
+        Tainted n = text_trim_ascii(k.typed); if (text_ends_with(n, taint(".cap"))) { n = text_part(n, 0, n.len() - 4); }
+        if (!can_name(n)) { k.told = "Use letters, digits and _ only."; all_rows(d); return; }
+        for (int i = 0; i < k.docs.len(); i += 1) { if (k.docs[i].name == n + ".cap") { k.told = "There is a file with that name already."; all_rows(d); return; } }
+        k.docs.push(new_doc(n + ".cap", taint(""))); shut_over(d); changed(d); show_file(d, k.docs.len() - 1);
+    }
+    if (k.over == OVER_RENAME && !k.renaming && can_edit(d)) {
+        Tainted to = text_trim_ascii(k.typed); if (!can_name(to)) { k.told = "Use letters, digits and _ only."; all_rows(d); return; }
+        if (to == k.found_what || k.found.len() == 0) { shut_over(d); return; }
+        if (k.found.len() >= PLACES) { k.told = "That is in too many places."; all_rows(d); return; }
+        k.drop_trial(); for (int i = 0; i < k.docs.len(); i += 1) { k.trial.push(put_places(k.docs[i], k.found, i, to)); }
+        k.renaming = true; k.trying = TRY_WAITING; k.told = "";
+    }
+    all_rows(d);
+}
+
+// ---- the compiler ------------------------------------------------------------------------------
+
+// What it should do next, and the serial it is about. Whoever shows the screens has the compiler: here it is never run.
+export int anchor_job(Desk d) {
+    Work k = d.work; if (!anchor_sees(d)) { return JOB_NONE; }
+    if (k.looked != k.serial) { return JOB_CHECK; }
+    if (k.trying == TRY_WAITING) { return JOB_TRY; }
+    if (k.tidy == k.serial) { return JOB_TIDY; }
+    return JOB_NONE;
+}
+// The files for it: each one's name and words, with a byte 1 after a name and a byte 2 after its words. Tidying is about the file that shows.
+export Tainted job_text(Desk d, int job) {
+    Work k = d.work; List<Tainted> l = new List<Tainted>();
+    if (job == JOB_TIDY) { return text_in(k.doc().lines); }
+    for (int i = 0; i < k.docs.len(); i += 1) {
+        List<Tainted> lines = k.docs[i].lines; if (job == JOB_TRY && i < k.trial.len()) { lines = k.trial[i]; }
+        l.push(k.docs[i].name + char_str(1) + text_in(lines) + char_str(2));
+    }
+    return join(l, "");
+}
+// What came of it. An answer about anything but the files as they are now is dropped.
+export void job_done(Desk d, int job, int serial, Tainted answer) {
+    Work k = d.work; if (serial != k.serial || job != anchor_job(d)) { return; }
+    List<List<Tainted>> files = new List<List<Tainted>>(); for (int i = 0; i < k.docs.len(); i += 1) { if (job == JOB_TRY) { files.push(k.trial[i]); } else { files.push(k.docs[i].lines); } }
+    if (job == JOB_CHECK) {
+        // Most often nothing it says has changed, and then nothing need be drawn.
+        List<Sign> signs = k.signs; List<Trouble> was = k.troubles; bool broken = k.broken; bool first = k.looked == 0;
+        k.looked = serial; k.broken = true;
+        if (let l = read_report(answer, files)) { k.troubles = l; k.broken = false; } else { k.troubles = new List<Trouble>(); }
+        index(k); find_again(d); if (first || broken != k.broken || !same_said(signs, k.signs, was, k.troubles)) { all_rows(d); }
+        return;
+    }
+    all_rows(d);
+    if (job == JOB_TIDY) { k.tidy = 0; tidied(d, answer); }
+    if (job != JOB_TRY) { return; }
+    k.trying = TRY_LOST;
+    if (let l = read_report(answer, files)) {
+        k.worse = new_troubles(k.troubles, l); k.mended = new_troubles(l, k.troubles).len(); k.trying = TRY_CLEAN; if (k.worse.len() > 0) { k.trying = TRY_WORSE; }
+        List<List<Tainted>> was = new List<List<Tainted>>(); for (int i = 0; i < k.docs.len(); i += 1) { was.push(k.docs[i].lines); } k.powers = new_powers(was, k.trial);
+    }
+    if (k.renaming) {
+        if (k.trying == TRY_CLEAN && anchor_may(d)) {
+            int n = 0; int line = k.doc().line; int col = k.doc().col;
+            for (int i = 0; i < k.docs.len(); i += 1) { Doc c = k.docs[i]; bool differs = false; for (int y = 0; y < c.by.len(); y += 1) { if (c.lines[y] != k.trial[i][y]) { differs = true; } } if (differs) { put_kept(c, 0, c.by.len(), k.trial[i], BY_PERSON); n += 1; } }
+            k.doc().go(line, col, false); keep_seen(d); Tainted to = k.typed; shut_over(d); changed(d); k.told = "Renamed, and the compiler finds no new problem."; k.found_what = to; k.found_name = true; k.found = places_of(k.docs, to, true); k.found_now = -1;
+            d.write_down(TIDE_CLOCK, "You renamed something in Anchor", -1, nobody());
+        } else { k.renaming = false; k.told = "The compiler finds a new problem with that name, so nothing was changed."; if (k.trying == TRY_LOST) { k.told = "The compiler gave no answer, so nothing was changed."; } k.trying = TRY_NONE; }
+    }
+}
+bool same_said(List<Sign> a, List<Sign> b, List<Trouble> c, List<Trouble> e) {
+    if (a.len() != b.len() || c.len() != e.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) { if (a[i].line != b[i].line || a[i].file != b[i].file) { return false; } if (a[i].name != b[i].name) { return false; } }
+    for (int i = 0; i < c.len(); i += 1) { if (c[i].line != e[i].line || c[i].file != e[i].file || c[i].col != e[i].col) { return false; } if (c[i].said != e[i].said) { return false; } }
+    return true;
+}
+void tidied(Desk d, Tainted answer) {
+    Work k = d.work; Doc c = k.doc(); if (answer.len() == 0 || !anchor_may(d)) { k.told = "It can’t be tidied until the compiler can read it."; return; }
+    List<Tainted> l = lines_of(answer); int n = how_many(l); if (n > 1) { if (l[n - 1].len() == 0) { l.pop(); } }
+    int at = c.line; int col = c.col; if (text_in(c.lines) == text_in(l)) { k.told = "It is tidy already."; return; }
+    if (put_kept(c, 0, c.by.len(), l, BY_PERSON)) { c.go(at, col, false); changed(d); keep_seen(d); k.told = "Tidied."; }
+}
+// Puts lines in place of others so that each one that stays keeps its writer.
+bool put_kept(Doc c, int from, int to, List<Tainted> lines, int who) {
+    List<Tainted> was = new List<Tainted>(); List<int> by = new List<int>(); int at = from; for (int i = from; i < to; i += 1) { was.push(c.lines[i]); }
+    List<Diff> l = differ(was, lines);
+    for (int i = 0; i < l.len(); i += 1) { if (l[i].how == DIFF_SAME) { by.push(c.by[at]); at += 1; } else if (l[i].how == DIFF_OUT) { at += 1; } else { by.push(who); } }
+    if (!c.put(from, to - from, lines, who, from, 0, false)) { return false; }
+    for (int i = 0; i < by.len(); i += 1) { c.by[from + i] = by[i]; }
+    c.done[c.done.len() - 1].came_by = by;
+    return true;
+}
+
+// ---- asking an assistant ---------------------------------------------------------------------
+
+// The lines that are selected, or the part round the caret: up to an empty line with nothing of it beyond.
+export List<int> part_now(Doc c) {
+    List<int> l = new List<int>(); int a = c.start_line(); int b = c.end_line();
+    if (c.selecting()) { if (b > a && c.end_col() == 0) { b -= 1; } l.push(a); l.push(b + 1); return l; }
+    return part_round(c, c.line);
+}
+List<int> part_round(Doc c, int line) {
+    List<int> l = new List<int>(); int a = line; int b = line; int n = c.by.len();
+    while (a < n - 1 && long_of(c.lines[a]) == 0) { a += 1; } b = a;
+    while (a > 0) { if (long_of(c.lines[a - 1]) == 0 && space_before(c.lines[a]) == 0) { break; } a -= 1; }
+    while (b + 1 < n) { if (long_of(c.lines[b + 1]) == 0) { if (b + 2 >= n) { break; } if (space_before(c.lines[b + 2]) == 0) { break; } } b += 1; }
+    l.push(a); l.push(b + 1);
+    return l;
+}
+export Tainted lines_named(Words w, int from, int to) { if (to - from == 1) { return w.one("line {0}", counted(from + 1)); } return w.two("lines {0} to {1}", counted(from + 1), counted(to)); }
+
+// What Anchor adds to a question for an outside assistant. It is part of what the person is shown before sending.
+const string TELL_CODE = "Answer with one line that says why, then only the new code for these lines, with nothing round it.";
+const string TELL_TEST = "Answer with one line that says why, then only the new test, with nothing round it.";
+const string TELL_WORDS = "Answer in at most 80 words, with no code.";
+const string TELL_CAPSTAN = "This is Capstan. It looks like C with structs, List<T> and string. Words from outside are Tainted, and must go through escape_log() before println(). Nothing can be marked as trusted. A test is written: test \"name\" { assert(...); }. A comment is //.";
+
+void ask_about(Desk d, int kind, int trouble) {
+    Work k = d.work; bool idle = reply_state(k.end) != REPLY_WAITING && k.offer_by < 0 && !k.renaming; if (!idle) { return; }
+    Tainted words = text_trim_ascii(k.words); if (k.docs.len() == 0) { return; }
+    if (trouble >= 0 && trouble < k.troubles.len()) { Trouble t = k.troubles[trouble]; if (t.file != k.file || t.line != k.doc().line) { jump(d, t.file, t.line, t.col, t.end); } k.doc().go(t.line, t.col, false); words = "The compiler says: " + t.said; if (t.code.len() > 0) { words = words + " (" + t.code + ")"; } }
+    if (kind == ASK_EXPLAIN && words.len() == 0) { words = taint("What does this do?"); } if (kind == ASK_TEST && words.len() == 0) { words = taint("Write one more test for this."); }
+    List<int> p = part_now(k.doc()); k.part_file = k.file; k.part_from = p[0]; k.part_to = p[1]; k.again = false; send_ask(d, kind, words, part_lines(k.doc(), p[0], p[1]), taint(""));
+}
+export List<Tainted> part_lines(Doc c, int from, int to) { List<Tainted> l = new List<Tainted>(); for (int i = from; i < to && i < c.by.len(); i += 1) { l.push(c.lines[i]); } return l; }
+void send_ask(Desk d, int kind, Tainted words, List<Tainted> part, Tainted more) {
+    Work k = d.work; k.kind = kind; k.asked = words; k.part = part; k.waited = 0; k.right = true; k.ask_top = 0; if (d.narrow()) { k.side = SIDE_ASK; }
+    k.answer = taint(""); k.answer_by = -1; Tainted say = words;
+    if (helper_outside(k.who) && words.len() > 0) { string how = TELL_CODE; if (kind == ASK_EXPLAIN) { how = TELL_WORDS; } if (kind == ASK_TEST) { how = TELL_TEST; } say = words + "\n" + how + "\n" + TELL_CAPSTAN; }
+    int got = ask(k.end, k.who, say, text_in(part) + more, $"tide clock, lines {k.part_from + 1} to {k.part_to}", MARK_SENSITIVE); k.told = refusal(got);
+    if (reply_state(k.end) == REPLY_SHEET) { if (let a = to_show(d.helpers)) { d.raise_sheet(SHEET_POST, a.ticket); } }
+    all_rows(d);
+}
+
+string refusal(int got) {
+    if (got == ASK_OFF) { return "That assistant is off."; }
+    if (got == ASK_BUSY) { return "It is still busy with the last thing."; }
+    if (got == ASK_TOO_LONG) { return "That is too much to ask at once. Nothing was cut or sent."; }
+    if (got == ASK_NOTHING) { return "Say what you want first."; }
+    if (got == ASK_MARKED) { return "This is marked too high to leave the computer."; }
+    if (got == ASK_SPENT) { return "You have reached today’s limit."; }
+    return "";
+}
+
+// An answer has come. Words are shown; code is put into a copy of the files, which goes to the compiler.
+void answered(Desk d, int who, Tainted words) {
+    Work k = d.work; k.drop_offer(); k.words = taint(""); k.caret = -1; k.ask_top = 0; all_rows(d);
+    if (k.kind == ASK_EXPLAIN) { k.answer = words; k.answer_by = who; let_go(k.end); return; }
+    List<Tainted> l = lines_of(words); List<Tainted> code = new List<Tainted>(); Tainted why = taint(""); bool first = true;
+    for (int i = 0; i < l.len(); i += 1) {
+        if (text_starts_with(l[i], taint("```"))) { continue; }
+        if (first) { if (text_trim_ascii(l[i]).len() == 0) { continue; } why = l[i]; first = false; continue; }
+        if (code.len() == 0 && text_trim_ascii(l[i]).len() == 0) { continue; }
+        code.push(l[i]);
+    }
+    bool blank = true; while (code.len() > 0 && blank) { int n = how_many(code); if (text_trim_ascii(code[n - 1]).len() == 0) { code.pop(); } else { blank = false; } }
+    if (code.len() == 0) { let_go(k.end); k.answer = why; k.answer_by = who; k.told = "It gave no code that could be used."; return; }
+    Doc c = k.docs[k.part_file]; bool same = k.part_to <= c.by.len(); for (int i = k.part_from; i < k.part_to && same; i += 1) { if (c.lines[i] != k.part[i - k.part_from]) { same = false; } }
+    if (!same) { let_go(k.end); k.told = "You changed those lines while it was answering, so its change no longer fits."; return; }
+    if (k.kind == ASK_TEST) {
+        // A test goes after the part, with an empty line before it.
+        List<Tainted> all = new List<Tainted>(); for (int i = 0; i < k.part.len(); i += 1) { all.push(k.part[i]); } all.push(taint("")); for (int i = 0; i < code.len(); i += 1) { all.push(code[i]); } code = all;
+    }
+    k.offer_by = who; k.why = why; k.offer = code; if (k.file != k.part_file) { show_file(d, k.part_file); }
+    for (int i = 0; i < k.docs.len(); i += 1) {
+        if (i != k.part_file) { k.trial.push(k.docs[i].lines); continue; }
+        List<Tainted> t = part_lines(c, 0, k.part_from); for (int j = 0; j < code.len(); j += 1) { t.push(code[j]); } for (int j = k.part_to; j < c.by.len(); j += 1) { t.push(c.lines[j]); } k.trial.push(t);
+    }
+    k.trying = TRY_WAITING; k.side = SIDE_CODE; quiet(k); Room r = room_in(d); c.go(k.part_from, 0, false); c.top = int_max(0, k.part_from * r.lead - 30); c.side = 0;
+}
+// Ask again, with what the compiler said about the last answer.
+void tell(Desk d) {
+    Work k = d.work; if (k.offer_by < 0 || k.trying != TRY_WORSE || k.kind == ASK_EXPLAIN) { return; }
+    Tainted said = k.asked + "\nThe compiler refused your last answer: "; for (int i = 0; i < k.worse.len() && i < 3; i += 1) { said = said + k.worse[i].said + " "; }
+    Tainted last = "\n\nYour last answer:\n" + text_in(k.offer); int who = k.offer_by; List<Tainted> part = k.part; if (is_on(d.helpers, who)) { k.who = who; }
+    k.drop_offer(); let_go(k.end); k.again = true; send_ask(d, k.kind, said, part, last);
+}
+// What was put to Claude, for whoever shows the screens to send if it can: nothing else gets it, and only after Send.
+export Tainted anchor_posted(Desk d) {
+    Work k = d.work; if (!k.real || asking_who(k.end) != HELP_CLAUDE) { return taint(""); }
+    if (let q = next_asked(answer_end(d.helpers, HELP_CLAUDE))) { return q.words + "\n\n" + q.from + ":\n" + q.chosen; }
+    return taint("");
+}
+export void anchor_answer(Desk d, Tainted words) {
+    Work k = d.work; AnswerEnd a = answer_end(d.helpers, HELP_CLAUDE); if (!k.real) { return; }
+    if (let q = next_asked(a)) { answer(a, q.ticket, words, taint("Claude")); gather(d); }
+}
+void gather(Desk d) {
+    Work k = d.work; if (let r = reply_ready(k.end)) { answered(d, r.who, r.words); return; }
+    if (reply_state(k.end) == REPLY_FAILED) { let_go(k.end); k.told = "It gave no answer that could be used."; all_rows(d); }
 }
 
 // ---- what a press does -------------------------------------------------------------------------
-
-export bool anchor_sees(Desk d) { return d.holds(AT_ANCHOR, TIDE_CLOCK); }
 
 export void anchor_act(Desk d, int what, int n) {
     Work k = d.work; Helpers h = d.helpers;
@@ -128,91 +766,84 @@ export void anchor_act(Desk d, int what, int n) {
     if (what == ACT_SHEET_YES && d.sheet == SHEET_POST) {
         if (let a = press_send(h, d.sheet_for)) {
             k.waited = 0;
-            List<Tainted> with = just(counted(part_from(k, k.offer_block) + 1)); with.push(counted(part_to(k, k.offer_block))); with.push(taint(helper_name(a.who)));
+            List<Tainted> with = just(counted(k.part_from + 1)); with.push(counted(k.part_to)); with.push(taint(helper_name(a.who)));
             d.write_down(TIDE_CLOCK, "You sent lines {0} to {1} to {2}", -1, with);
         }
         d.sheet = SHEET_NONE; d.stale_all();
     }
-    if (what < ACT_HELPER || what > ACT_STOP_ASK) { return; }
+    if ((what < ACT_HELPER || what > ACT_STOP_ASK) && (what < ACT_FILE || what > ACT_OVER_ALL)) { return; }
+    all_rows(d);
     if (what == ACT_HELPERS) { d.raise_sheet(SHEET_HELPERS, 0); }
-    if (what == ACT_HELPER && n >= 0 && n < HELPERS) {
+    if (what == ACT_HELPER && n >= 0 && n < HELPERS && reply_state(k.end) != REPLY_WAITING) {
         if (ready(k.end, n)) { k.who = n; k.told = ""; } else { d.raise_sheet(SHEET_HELPERS, 0); }
     }
-    if (what == ACT_SIDE) { k.panel = n == 1; k.scroll = 0; }
+    if (what == ACT_SIDE && n >= SIDE_CODE && n <= SIDE_DOCK) { k.side = n; k.ask_top = 0; k.dock_top = 0; if (n == SIDE_DOCK && k.dock < 0) { k.dock = DOCK_TROUBLE; } }
     if (what == ACT_STOP_ASK && reply_state(k.end) == REPLY_WAITING) { let_go(k.end); k.told = "You stopped waiting. A late answer is thrown away."; }
     if (anchor_sees(d)) { work_act(d, what, n); }
-    d.wins[AT_ANCHOR].dirty = true;
 }
 
 void work_act(Desk d, int what, int n) {
-    Work k = d.work;
-    bool idle = reply_state(k.end) != REPLY_WAITING && k.offer_by < 0;
-    if (what == ACT_BLOCK && idle && n >= 0 && n < parts(k)) { k.block = n; k.told = ""; }
-    if (what == ACT_ASKING && idle && k.block >= 0) {
-        k.offer_block = k.block; k.waited = 0;
-        int got = ask(k.end, k.who, k.words, part_words(k, k.block), $"tide clock, lines {part_from(k, k.block) + 1} to {part_to(k, k.block)}", MARK_SENSITIVE);
-        k.told = refusal(got);
-        if (reply_state(k.end) == REPLY_SHEET) { if (let a = to_show(d.helpers)) { d.raise_sheet(SHEET_POST, a.ticket); } }
-    }
-    if (what == ACT_ACCEPT && k.offer_by >= 0 && d.may_change(AT_ANCHOR, TIDE_CLOCK)) {
-        List<Tainted> l = new List<Tainted>();
-        int from = part_from(k, k.offer_block); int to = part_to(k, k.offer_block);
-        for (int i = 0; i < from; i += 1) { l.push(k.code[i]); }
-        for (int i = 0; i < k.offer.len(); i += 1) { l.push(k.offer[i]); }
-        for (int i = to; i < k.code.len(); i += 1) { l.push(k.code[i]); }
-        d.write_down(TIDE_CLOCK, "You accepted a change by {0}", -1, just(taint(helper_name(k.offer_by))));
-        k.was = k.code; k.code = l; k.can_undo = true; k.told = "Changed. Undo puts it back.";
+    Work k = d.work; bool idle = reply_state(k.end) != REPLY_WAITING && k.offer_by < 0;
+    if (what == ACT_BLOCK && idle && n >= 0 && n < k.doc().by.len()) { List<int> p = part_round(k.doc(), n); k.doc().select(p[0], 0, p[1] - 1, DOC_LONG); }
+    if (what == ACT_ASKING) { ask_about(d, ASK_CHANGE, -1); }
+    if (what == ACT_ASK_KIND && n >= ASK_CHANGE && n <= ASK_TEST) { ask_about(d, n, -1); }
+    if (what == ACT_ASK_MEND && n >= 0 && n < k.troubles.len()) { ask_about(d, ASK_MEND, n); }
+    if (what == ACT_TELL) { tell(d); }
+    // The compiler has seen exactly this, and found nothing new.
+    if (what == ACT_ACCEPT && k.offer_by >= 0 && k.trying == TRY_CLEAN && k.looked == k.serial && anchor_may(d)) {
+        Doc c = k.docs[k.part_file]; int who = k.offer_by;
+        if (put_kept(c, k.part_from, k.part_to, k.offer, who + 1)) {
+            d.write_down(TIDE_CLOCK, "You accepted a change by {0}", -1, just(taint(helper_name(who)))); k.told = "Changed. Its lines stay marked until you have read them."; changed(d);
+        }
         k.drop_offer(); let_go(k.end);
-        d.wins[AT_FILES].dirty = true;
     }
     if (what == ACT_DISCARD && k.offer_by >= 0) { k.drop_offer(); let_go(k.end); k.told = "Discarded. Nothing was changed."; }
-    if (what == ACT_UNDO && idle && k.can_undo && d.may_change(AT_ANCHOR, TIDE_CLOCK)) {
-        k.code = k.was; k.can_undo = false; k.told = "Put back as it was.";
-        d.write_down(TIDE_CLOCK, "You undid the last change", -1, nobody());
-        d.wins[AT_FILES].dirty = true;
+    if (what == ACT_UNDO) { command(d, CMD_UNDO); }
+    if (what == ACT_COMMAND) { command(d, n); }
+    if (what == ACT_FILE && (idle || n == k.part_file)) { show_file(d, n); }
+    if (what == ACT_FILE_SHUT && k.tabs.len() > 1 && idle) {
+        List<int> l = new List<int>(); for (int i = 0; i < k.tabs.len(); i += 1) { if (k.tabs[i] != n) { l.push(k.tabs[i]); } } k.tabs = l; if (k.file == n) { show_file(d, l[l.len() - 1]); }
     }
-}
-
-string refusal(int got) {
-    if (got == ASK_OFF) { return "That assistant is off."; }
-    if (got == ASK_BUSY) { return "It is still busy with the last thing."; }
-    if (got == ASK_TOO_LONG) { return "That is too much to ask at once. Nothing was cut or sent."; }
-    if (got == ASK_NOTHING) { return "Say what you want first."; }
-    if (got == ASK_MARKED) { return "This is marked too high to leave the computer."; }
-    if (got == ASK_SPENT) { return "You have reached today’s limit."; }
-    return "";
+    if (what == ACT_PLACE && n >= 0 && idle) { jump(d, n / 10000, n % 10000, 0, 0); }
+    if (what == ACT_DOCK && n >= -1 && n <= DOCK_WROTE) { k.dock = n; k.dock_top = 0; }
+    if (what == ACT_TROUBLE && n >= 0 && n < k.troubles.len() && idle) { Trouble t = k.troubles[n]; jump(d, t.file, t.line, t.col, t.end); }
+    if (what == ACT_MEND && n >= 0 && n < k.troubles.len()) { mend(d, n); }
+    if (what == ACT_ROW && k.over == OVER_GO && n >= 0 && n < k.rows.len()) { Row r = k.rows[n]; shut_over(d); work_act(d, r.act, r.n); }
+    if (what == ACT_FOUND_AT && n >= 0 && n < k.found.len() && idle) { remember(k); k.side = SIDE_CODE; k.found_now = n; show_found(d); }
+    if (what == ACT_NEXT_WORD) { take_next(d, n); }
+    if (what == ACT_READ && n >= 0 && n / 10000 < k.docs.len()) {
+        Doc c = k.docs[n / 10000]; int a = n % 10000; int b = a; while (b < c.by.len()) { if (c.by[b] == BY_PERSON || c.by[b] >= BY_READ) { break; } b += 1; }
+        c.read(a, b); d.write_down(TIDE_CLOCK, "You read what an assistant wrote", -1, nobody());
+    }
+    if (what == ACT_OVER_GO) { if (n < 0) { shut_over(d); } else if (n == 1 && k.over == OVER_FIND) { find_step(d, -1); } else { over_go(d); } }
+    if (what == ACT_OVER_ALL) { find_swap(d, n == 1); }
 }
 
 // A sheet that went away without a press sent nothing.
 export void anchor_tidy(Desk d) {
-    if (d.sheet != SHEET_POST && reply_state(d.work.end) == REPLY_SHEET) {
-        press_dont(d.helpers); d.work.told = "Not sent.";
-        d.wins[AT_ANCHOR].dirty = true;
-    }
+    if (d.sheet != SHEET_POST && reply_state(d.work.end) == REPLY_SHEET) { press_dont(d.helpers); d.work.told = "Not sent."; all_rows(d); }
 }
 
 // A moment has passed. Answers whether there is more to wait for.
 export bool anchor_later(Desk d) {
-    Work k = d.work;
+    Work k = d.work; Doc c = k.doc();
+    if (k.late_line != c.line || k.late_col != c.col) { k.late_line = c.line; k.late_col = c.col; Room r = room_in(d); some_rows(d, r.crumbs, r.crumbs + 24); }
     if (reply_state(k.end) != REPLY_WAITING) { return false; }
-    k.waited += 1;
-    d.wins[AT_ANCHOR].dirty = true;
-    if (k.waited < WAIT) { return true; }
-    int who = asking_who(k.end);
-    AnswerEnd a = answer_end(d.helpers, who);
-    if (let q = next_asked(a)) { answer(a, q.ticket, taint(sample(who, k.offer_block)), taint("Sample")); }
-    if (let r = reply_ready(k.end)) {
-        List<Tainted> l = rows_of(r.words);
-        k.drop_offer();
-        if (l.len() < 2) { let_go(k.end); k.told = "It gave no answer that could be used."; return false; }
-        k.offer_by = r.who; k.why = l[0];
-        for (int i = 1; i < l.len(); i += 1) { k.offer.push(l[i]); }
-        k.panel = false; k.told = ""; k.words = taint(""); k.caret = -1;
-    }
+    k.waited += 1; all_rows(d);
+    int who = asking_who(k.end); if (k.waited < WAIT || (k.real && who == HELP_CLAUDE)) { return true; }
+    AnswerEnd a = answer_end(d.helpers, who); string s = sample_answer(k.kind, text_in(k.part), k.again);
+    if (s == "") { let_go(k.end); k.told = "This pilot has no sample answer about those lines."; return false; }
+    if (let q = next_asked(a)) { answer(a, q.ticket, taint(s), taint("Sample")); }
+    gather(d);
     return false;
 }
 
-// Anchor has lost the program, or been closed: what it was asking about goes too.
-export void anchor_lost(Desk d) { d.work.drop_offer(); let_go(d.work.end); d.work.told = ""; d.wins[AT_ANCHOR].dirty = true; if (d.sheet == SHEET_POST) { d.sheet = SHEET_NONE; } }
+// Anchor has lost the files, or been closed: what it was asking about goes too.
+export void anchor_lost(Desk d) { d.work.drop_offer(); let_go(d.work.end); shut_over(d); quiet(d.work); d.work.told = ""; all_rows(d); if (d.sheet == SHEET_POST) { d.sheet = SHEET_NONE; } }
 
-export void anchor_roll(Desk d, int by) { d.work.scroll = clamp(d.work.scroll + by, 0, d.work.deep); d.wins[AT_ANCHOR].dirty = true; }
+export void anchor_roll(Desk d, int x, int y, int by, int side) {
+    Work k = d.work; Room r = room_in(d); Doc c = k.doc(); all_rows(d);
+    if ((!r.narrow && r.right > 0 && x > r.x + r.w) || (r.narrow && k.side == SIDE_ASK)) { k.ask_top = clamp(k.ask_top + by, 0, k.ask_deep); return; }
+    if ((!r.narrow && r.dock_h > 0 && y > r.dock) || (r.narrow && k.side == SIDE_DOCK)) { k.dock_top = clamp(k.dock_top + by, 0, k.dock_deep); return; }
+    c.top = clamp(c.top + by, 0, k.deep); c.side = clamp(c.side + side, 0, 6000);
+}

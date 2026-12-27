@@ -31,7 +31,10 @@ static void *cap_alloc(size_t n) {
     if (end > have) { size_t more = (end - have + 65535) / 65536 + 64; if (__builtin_wasm_memory_grow(0, more) == (size_t)-1) cap_stop(-2); }
     cap_top = end; memset((void *)p, 0, n); return (void *)p;
 }
-static char cap_perm[1 << 19]; static size_t cap_perm_at;
+#ifndef CAP_PERM_ROOM
+#define CAP_PERM_ROOM (1 << 19)
+#endif
+static char cap_perm[CAP_PERM_ROOM]; static size_t cap_perm_at;
 static CapStr *cap_str_perm(const char *s, int64_t n) {
     size_t b = (sizeof(CapStr) + (size_t)n + 1 + 7) & ~(size_t)7; if (b > sizeof cap_perm - cap_perm_at) cap_stop(-3);
     CapStr *r = (CapStr *)(void *)(cap_perm + cap_perm_at); cap_perm_at += b; r->len = n; if (n) memcpy(r->data, s, (size_t)n); r->data[n] = 0; return r;
@@ -154,10 +157,20 @@ static void cap_println(CapStr *s) { (void)s; }
 static _Noreturn void cap_exit(int64_t c, int64_t l) { (void)c; cap_stop(l); }
 #define CAP_NEVER(t, n, a) static t n a { cap_stop(-9); }
 CAP_NEVER(CapHost *, cap_shm_create, (CapHost *a, int64_t n)) CAP_NEVER(int64_t, cap_display_send, (CapHost *c, CapStr *d, CapHost *s, int64_t t)) CAP_NEVER(CapStr *, cap_display_receive, (CapHost *c, int64_t m, int64_t t))
-CAP_NEVER(int64_t, cap_display_status, (CapHost *c)) CAP_NEVER(int64_t, cap_dir_write_png, (CapHost *d, CapStr *r, CapStr *x)) CAP_NEVER(void, cap_host_close, (CapHost *h)) CAP_NEVER(int64_t, cap_clock_now_ms, (CapHost *h))
-CAP_NEVER(int64_t, cap_shm_write_pixels, (CapHost *m, int64_t o, CapList *p, int64_t f, int64_t c)) CAP_NEVER(CapStr *, cap_escape_json, (CapStr *t)) CAP_NEVER(CapStr *, cap_escape_log, (CapStr *t))
+CAP_NEVER(int64_t, cap_display_status, (CapHost *c)) CAP_NEVER(int64_t, cap_dir_write_png, (CapHost *d, CapStr *r, CapStr *x)) static void cap_host_close(CapHost *h) { (void)h; } CAP_NEVER(int64_t, cap_clock_now_ms, (CapHost *h))
+CAP_NEVER(int64_t, cap_shm_write_pixels, (CapHost *m, int64_t o, CapList *p, int64_t f, int64_t c))
+#ifndef CAP_OWN_ESCAPES /* compiler_rt.h has them */
+CAP_NEVER(CapStr *, cap_escape_json, (CapStr *t)) CAP_NEVER(CapStr *, cap_escape_log, (CapStr *t))
+#endif
 static void cap_gc_init_barriered(void) {} static void cap_preopens_init(void) {}
 static int cap_argc; static char **cap_argv; static const char *const *cap_files;
 static int cap_main_status(int64_t v, int64_t l) { if (v < 0 || v > 255) cap_stop(l); return (int)v; }
 #define fflush(x) ((void)0)
+/* For Anchor. */
+#define cap_gc_root(p) ((void)(p))
+static CapOptI cap_list_pop_oi(CapList *l) { if (!l->len) return CAP_OPT_NONE; int64_t v = l->items[--l->len].i; l->items[l->len].i = 0; return cap_opt_some(v); }
+static void cap_list_clear(CapList *l) { l->len = 0; }
+static void cap_list_push(CapList *l, CapVal v);
+static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t n) { if (i < 0 || i > l->len) cap_stop(n); cap_list_push(l, v); memmove(l->items + i + 1, l->items + i, sizeof(CapVal) * (size_t)(l->len - 1 - i)); l->items[i] = v; }
+static void cap_ilist_insert(CapList *l, int64_t i, int64_t v, int64_t n) { cap_list_insert(l, i, cap_vi(v), n); }
 #endif

@@ -1,0 +1,113 @@
+// Checks of Anchor's editing engine, lib/anchor/.
+
+Tainted letter_of(int c) { if (let t = utf8_encode_scalar(c)) { return t; } return taint("?"); }
+Doc page(string s) { return new_doc(taint("a.cap"), taint(s)); }
+bool reads(Doc d, string s) { if (text_in(d.lines) == s) { return true; } return false; }
+bool is_(Tainted a, string b) { if (a == b) { return true; } return false; }
+List<Doc> two(string a, string b) { List<Doc> l = new List<Doc>(); l.push(new_doc(taint("a.cap"), taint(a))); l.push(new_doc(taint("b.cap"), taint(b))); return l; }
+List<Sign> all_signs(List<Doc> d) { List<Sign> l = new List<Sign>(); for (int i = 0; i < d.len(); i += 1) { List<Sign> m = signs_in(d[i], i); for (int j = 0; j < m.len(); j += 1) { l.push(m[j]); } } return l; }
+void keys(Doc d, string s) { for (int i = 0; i < s.len(); i += 1) { d.letter(taint(s.slice(i, i + 1))); } }
+
+test "typing is one step to undo, and moving away ends it" {
+    Doc d = page("ab");
+    d.go(0, 2, false); keys(d, "cde"); assert(reads(d, "abcde") && d.col == 5);
+    d.go(0, 0, false); keys(d, "x"); assert(reads(d, "xabcde"));
+    d.undo(); assert(reads(d, "abcde") && d.col == 0); d.undo(); assert(reads(d, "ab") && d.col == 2); assert(!d.undo());
+    d.redo(); d.redo(); assert(reads(d, "xabcde") && !d.redo());
+    d.undo(); keys(d, "y"); assert(!d.redo() && reads(d, "yabcde"));
+}
+test "brackets and quotes come in pairs and the second is stepped over" {
+    Doc d = page(""); keys(d, "f(a[1])"); assert(reads(d, "f(a[1])") && d.col == 7);
+    Doc q = page(""); keys(q, "\"it"); assert(reads(q, "\"it\"")); keys(q, "\""); assert(reads(q, "\"it\"") && q.col == 4);
+    Doc w = page("don"); w.go(0, 3, false); keys(w, "\""); assert(reads(w, "don\""));
+    Doc s = page("a + b"); s.select(0, 0, 0, 5); keys(s, "("); assert(reads(s, "(a + b)") && s.start_col() == 1 && s.end_col() == 6);
+}
+test "a new line keeps its place and opens a bracket" {
+    Doc d = page("    if (a) {}"); d.go(0, 12, false); d.new_line();
+    assert(reads(d, "    if (a) {\n        \n    }") && d.line == 1 && d.col == 8);
+    keys(d, "b;"); d.new_line(); assert(d.line == 2 && d.col == 8);
+    keys(d, "}"); assert(is_(d.lines[2], "    }") && d.col == 5);
+}
+test "rubbing out" {
+    Doc d = page("one two\n    three"); d.go(1, 4, false); d.rub(false, false); assert(reads(d, "one two\nthree"));
+    d.rub(false, false); assert(reads(d, "one twothree") && d.col == 7); d.rub(false, true); assert(reads(d, "one three") && d.col == 4);
+    d.rub(true, true); assert(reads(d, "one ")); assert(!d.rub(true, false));
+    d.undo(); d.undo(); d.undo(); d.undo(); assert(reads(d, "one two\n    three"));
+}
+test "selecting, copying and pasting over lines" {
+    Doc d = page("ab\ncd\nef"); d.select(0, 1, 2, 1); assert(is_(d.chosen(), "b\ncd\ne"));
+    d.type_in(taint("X\nY"), false); assert(reads(d, "aX\nYf") && d.line == 1 && d.col == 1);
+    d.undo(); assert(reads(d, "ab\ncd\nef")); d.select(2, 1, 0, 1); assert(!d.forward() && is_(d.chosen(), "b\ncd\ne"));
+}
+test "whole lines: move, copy, drop, comment, indent" {
+    Doc d = page("a\nb\nc"); d.go(1, 0, false); d.move_lines(true); assert(reads(d, "a\nc\nb") && d.line == 2); assert(!d.move_lines(true));
+    d.move_lines(false); d.move_lines(false); assert(reads(d, "b\na\nc") && !d.move_lines(false));
+    d.copy_lines(); assert(reads(d, "b\nb\na\nc") && d.line == 1); d.drop_lines(); d.go(2, 0, false); d.drop_lines(); assert(reads(d, "b\na"));
+    d.select(0, 0, 1, 1); d.comment(); assert(reads(d, "// b\n// a")); d.comment(); assert(reads(d, "b\na")); d.indent(true); assert(reads(d, "    b\n    a")); d.indent(false); d.indent(false); assert(reads(d, "b\na"));
+}
+test "characters, not bytes" {
+    Doc d = page("café — x"); assert(long_of(d.lines[0]) == 8); d.go(0, 4, false); d.rub(false, false); assert(reads(d, "caf — x"));
+    d.go(0, 5, false); keys(d, "é"); assert(is_(piece(d.lines[0], 0, 5), "caf —"));
+}
+test "what hides or turns round the words beside it never gets in" {
+    Tainted turn = letter_of(0x202E); Tainted nothing = letter_of(0x200B); Tainted tag = letter_of(0xE0041); Tainted soft = letter_of(0xAD);
+    Doc d = new_doc(taint("a.cap"), "a" + turn + "b" + nothing + "c\td" + tag + soft); assert(reads(d, "abc    d")); d.go(0, 0, false); d.type_in(letter_of(0x2066) + "x" + letter_of(0xFEFF), false); assert(reads(d, "xabc    d"));
+    Doc k = page("“quotes” → stay"); assert(reads(k, "“quotes” → stay"));
+}
+test "limits refuse whole changes" {
+    Doc d = page("x"); string s = "y"; for (int i = 0; i < 10; i += 1) { s = s + s; }
+    assert(!d.type_in(taint(s), false) && reads(d, "x")); string n = "\n"; for (int i = 0; i < 12; i += 1) { n = n + n; }
+    assert(!d.type_in(taint(n), false) && reads(d, "x"));
+}
+test "an assistant's lines stay marked until changed or read" {
+    Doc d = page("a\nb\nc"); List<Tainted> l = new List<Tainted>(); l.push(taint("a")); l.push(taint("B")); l.push(taint("B2")); l.push(taint("c"));
+    d.put(0, 3, l, 2, 0, 0, false); assert(d.by[0] == 0 && d.by[1] == 2 && d.by[2] == 2 && d.by[3] == 0 && d.unread() == 2);
+    d.go(1, 1, false); keys(d, "!"); assert(d.by[1] == BY_PERSON && d.unread() == 1); d.go(2, 0, false); d.move_lines(false); assert(d.by[1] == 2 && d.unread() == 1);
+    d.undo(); d.undo(); assert(d.unread() == 2); d.read(0, 4); assert(d.unread() == 0 && d.by[1] == 2 + BY_READ);
+}
+test "the bracket that goes with this one" {
+    Doc d = page("f(a, \")\") {\n    g(1);\n}"); d.go(0, 10, false); List<int> p = d.pair(); assert(p.len() == 4 && p[2] == 2 && p[3] == 0);
+    d.go(0, 1, false); List<int> q = d.pair(); assert(q[2] == 0 && q[3] == 8); d.go(2, 1, false); List<int> r = d.pair(); assert(r[2] == 0 && r[3] == 10);
+}
+test "colours: code inside a filled string is code" {
+    List<int> s = shades_of(taint("x = $\"a{n}b\"; // no")); assert(s[6] == SHADE_TEXT && s[8] == SHADE_CODE && s[10] == SHADE_TEXT && s[14] == SHADE_NOTE && s[0] == SHADE_CODE);
+    List<int> t = shades_of(taint("const int TIDE = 745;")); assert(t[0] == SHADE_KEY && t[6] == SHADE_TYPE && t[10] == SHADE_CODE && t[17] == SHADE_NUMBER);
+}
+const string TIDES = "import \"std/text\";\n// How long.\nexport const int TIDE = 745;\n\nexport struct High {\n    int at;\n    List<Tainted int> all;\n\n    int next() { return self.at + TIDE; }\n}\n\nexport Tainted int until_high(int now, High last) {\n    int gone = now - last.at;\n    return TIDE - gone;\n}\n\ntest \"just after\" {\n    assert(true);\n}";
+test "what a file makes" {
+    List<Sign> l = signs_in(page(TIDES), 0); assert(l.len() == 7);
+    assert(is_(l[0].name, "TIDE") && l[0].kind == SIGN_CONST && l[0].line == 2 && l[0].col == 17); assert(is_(l[1].name, "High") && l[1].kind == SIGN_STRUCT);
+    assert(is_(l[2].name, "at") && l[2].kind == SIGN_FIELD && is_(l[3].name, "all") && is_(l[4].name, "next") && l[4].kind == SIGN_METHOD);
+    assert(is_(l[5].name, "until_high") && l[5].kind == SIGN_FUNCTION && is_(l[6].name, "just after") && l[6].kind == SIGN_TEST);
+}
+test "a name is found where it is code, and changed there" {
+    List<Doc> d = two(TIDES, "// TIDE is in a.cap\nint TIDES = TIDE;\nstring s = $\"{TIDE} TIDE\";"); List<Place> l = places_of(d, taint("TIDE"), true); assert(l.len() == 5);
+    List<Tainted> b = put_places(d[1], l, 1, taint("LONG")); assert(is_(b[0], "// TIDE is in a.cap") && is_(b[1], "int TIDES = LONG;") && is_(b[2], "string s = $\"{LONG} TIDE\";"));
+    assert(places_of(d, taint("tide"), false).len() == 8); assert(places_of(d, taint("tide"), true).len() == 0);
+}
+test "names a thing may have" { assert(is_(word_here(page("until_high(now)")), "until_high")); bool good = false; if (can_name(taint("a_1")) && !can_name(taint("1a")) && !can_name(taint("a b")) && !can_name(taint("return")) && !can_name(taint("int")) && !can_name(taint(""))) { good = true; } assert(good); }
+test "what could come next" {
+    List<Doc> d = two(TIDES, "int main() {\n    int until_now = 3;\n    return unt\n    last.\n    // unt\n}"); List<Sign> s = all_signs(d);
+    d[1].go(2, 14, false); List<Next> l = nexts(d, 1, s, words_used(d[1])); assert(l.len() == 2 && is_(l[0].word, "until_high") && l[0].file == 0 && is_(l[1].word, "until_now"));
+    d[1].go(3, 9, false); List<Next> m = nexts(d, 1, s, words_used(d[1])); assert(m.len() == 6 && is_(m[0].word, "at")); d[1].go(4, 10, false); assert(nexts(d, 1, s, words_used(d[1])).len() == 0);
+}
+List<List<Tainted>> texts(List<Doc> d) { List<List<Tainted>> l = new List<List<Tainted>>(); for (int i = 0; i < d.len(); i += 1) { l.push(d[i].lines); } return l; }
+test "a report is read whole or not at all" {
+    List<List<Tainted>> f = texts(two("a\nb(c);", "x"));
+    if (let l = read_report(taint("0\t1\t2\t3\tCWE-117\twrap it in escape_log()\n1\t9\t0\t0\t\tno"), f)) { assert(l.len() == 2 && l[0].line == 1 && l[0].col == 2 && l[0].end == 3 && l[1].line == 0 && l[1].end == 1); assert(wrap_for(l[0]) == "escape_log" && wrap_for(l[1]) == ""); } else { assert(false); }
+    if (let l = read_report(taint(""), f)) { assert(l.len() == 0); } else { assert(false); }
+    bool taken = false; if (let l = read_report(taint("2\t0\t0\t0\t\tx"), f)) { taken = l.len() >= 0; } if (let l = read_report(taint("0\t0\t0\t0\t\tx\ty"), f)) { taken = l.len() >= 0; } if (let l = read_report(taint("0\t-1\t0\t0\t\tx"), f)) { taken = l.len() >= 0; } if (let l = read_report(taint("rubbish"), f)) { taken = l.len() >= 0; } assert(!taken);
+}
+test "only trouble that wasn't there before is new" {
+    List<List<Tainted>> f = texts(two("a\nb", "x")); List<List<Tainted>> g = texts(two("n\na\nb", "x"));
+    if (let p = read_report(taint("0\t1\t0\t1\t\tbad"), f)) { if (let q = read_report(taint("0\t2\t0\t1\t\tbad\n0\t1\t0\t1\t\tbad"), g)) { List<Trouble> l = new_troubles(p, q); assert(l.len() == 1 && l[0].line == 1); assert(new_troubles(q, p).len() == 0); } }
+}
+test "the wrapping a finding asks for" {
+    assert(is_(wrapped(taint("    println(\"Welcome, \" + name);"), 27, "escape_log"), "    println(\"Welcome, \" + escape_log(name));"));
+    assert(is_(wrapped(taint("println(a.b[0]);"), 8, "escape_log"), "println(escape_log(a.b[0]));")); assert(is_(wrapped(taint("println(a + b);"), 8, "escape_log"), "println(a + b);"));
+}
+test "powers are counted in code, and only the new ones told" {
+    List<List<Tainted>> a = texts(two("// tcp_connect\nstring s = \"run(x)\";", "int running = 1;")); assert(new_powers(texts(two("", "")), a).len() == 0);
+    List<List<Tainted>> b = texts(two("tcp_connect(a);\nrun(\"ls\");\ntrust(x);", "int running = 1;")); List<int> p = new_powers(a, b); assert(p.len() == 3 && p[0] == POWER_NET && p[1] == POWER_RUN && p[2] == POWER_TRUST); assert(new_powers(b, b).len() == 0 && new_powers(b, a).len() == 0);
+}
+test "what is different" { List<Diff> l = differ(page("a\nb\nc").lines, page("a\nx\nc").lines); assert(l.len() == 4 && l[0].how == DIFF_SAME && l[1].how == DIFF_OUT && l[2].how == DIFF_IN); }
