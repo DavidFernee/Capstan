@@ -12,7 +12,7 @@ export const int GLOWING=70;                      // a surface that gives light 
 const int DS=16;const int DR=10;                  // the table's steps, mm
 const int WITHIN=640;                             // how far up the pipe the fire is seen
 export struct Flame { P3 at_;P3 ax;P3 ay;P3 az;int bore;int long_;int power;int now;int rows;int cols;List<int> tr;List<int> tg;List<int> tb;List<int> odds;List<int> lr;List<int> lg;List<int> lb;Roots root;
-    int r;int g;int b;int x;int y;int z;int dx;int dy;int dz;int from_;int until_;
+    int r;int g;int b;int x;int y;int z;int dx;int dy;int dz;int from_;int until_;P3 aim;int cone;             // aim, cone: a lamp that throws one way only, see render/after_dark; cone nought: all round
     // Where a ray is inside a tube of radius w round the axis: from_ and until_, mm along it. False if it never is, or only beyond far, or from more than a kilometre off.
     bool crosses(int ox,int oy,int oz,int dx,int dy,int dz,int w,int s0,int s1,int far){
         int px=ox-self.at_.x;int py=oy-self.at_.y;int pz=oz-self.at_.z;if(m_max(m_abs(px),m_max(m_abs(py),m_abs(pz)))>1000000){return false;}P3 a=self.ay;P3 c=self.az;P3 q=self.ax;
@@ -44,7 +44,7 @@ export struct Flame { P3 at_;P3 ax;P3 ay;P3 az;int bore;int long_;int power;int 
 export Flame flame(P3 at_,P3 axis,int bore,int long_,int power,int now,Sea w){
     P3 x=eye_unit(axis);P3 up=p3(0,EYE,0);if(m_abs(x.y)>EYE*9/10){up=p3(EYE,0,0);}P3 z=eye_unit(eye_cross(x,up));P3 y=eye_cross(z,x);
     int most=long_*(300+power*7/10)/1000;int rows=(most+WITHIN)/DS+1;int cols=(bore*17/10)/DR+2;
-    Flame f=new Flame{at_:at_,ax:x,ay:y,az:z,bore:bore,long_:most,power:power,now:now,rows:rows,cols:cols,tr:new List<int>(),tg:new List<int>(),tb:new List<int>(),odds:new List<int>(),lr:new List<int>(),lg:new List<int>(),lb:new List<int>(),root:roots(),r:0,g:0,b:0,x:0,y:0,z:0,dx:0,dy:0,dz:0,from_:0,until_:0};
+    Flame f=new Flame{at_:at_,ax:x,ay:y,az:z,bore:bore,long_:most,power:power,now:now,rows:rows,cols:cols,tr:new List<int>(),tg:new List<int>(),tb:new List<int>(),odds:new List<int>(),lr:new List<int>(),lg:new List<int>(),lb:new List<int>(),root:roots(),r:0,g:0,b:0,x:0,y:0,z:0,dx:0,dy:0,dz:0,from_:0,until_:0,aim:p3(0,0,0),cone:0};
     // The beads: each nearer the last, much dimmer and softer, and never quite evenly spaced.
     List<int> bead=new List<int>();int at=bore*135/100;int step=bore*230/100;while(at<most*62/100){bead.push(at);at+=step*(930+dice(bead.len(),23)*140/1023)/1000;step=step*93/100;}
     for(int i=0;i<rows;i+=1){int s=i*DS-WITHIN;int go=m_clamp(m_max(s,0)*1000/most,0,1000);int fade=(1000-go)*(1000-go)/1000*(500+go/2)*2/1000;
@@ -72,5 +72,9 @@ export List<int> halo(List<int> light,int wide,int over){
 List<int> smear_(List<int> a,int w,int h,int rad,bool across){List<int> l=new List<int>(w*h,0);int n=h;int m=w;int step=1;int row=w;if(!across){n=w;m=h;step=w;row=1;}for(int j=0;j<n;j+=1){int sum=0;for(int i=-rad;i<m;i+=1){if(i+rad<m){sum+=a[j*row+(i+rad)*step];}if(i-rad-1>=0){sum-=a[j*row+(i-rad-1)*step];}if(i>=0){l[j*row+i*step]=sum/(rad*2+1);}}}return l;}
 // A straight electric lamp from a to b, for a room: it is not seen itself, only what it lights. rgb thousandths of `at_a_metre`, the light it lays on a surface a metre off facing it (the sun lays sun_r).
 export Flame strip_lamp(P3 a,P3 b,int at_a_metre,int r,int g,int b_){P3 way=p_sub(b,a);int n=m_max(m_len(way)/(DS*8),1);P3 x=eye_unit(way);
-    Flame f=new Flame{at_:p3(a.x+((x.x*WITHIN)>>20),a.y+((x.y*WITHIN)>>20),a.z+((x.z*WITHIN)>>20)),ax:x,ay:p3(0,EYE,0),az:p3(0,0,EYE),bore:0,long_:0,power:0,now:0,rows:0,cols:1,tr:new List<int>(),tg:new List<int>(),tb:new List<int>(),odds:new List<int>(),lr:new List<int>(),lg:new List<int>(),lb:new List<int>(),root:roots(),r:0,g:0,b:0,x:0,y:0,z:0,dx:0,dy:0,dz:0,from_:0,until_:0};
+    Flame f=new Flame{at_:p3(a.x+((x.x*WITHIN)>>20),a.y+((x.y*WITHIN)>>20),a.z+((x.z*WITHIN)>>20)),ax:x,ay:p3(0,EYE,0),az:p3(0,0,EYE),bore:0,long_:0,power:0,now:0,rows:0,cols:1,tr:new List<int>(),tg:new List<int>(),tb:new List<int>(),odds:new List<int>(),lr:new List<int>(),lg:new List<int>(),lb:new List<int>(),root:roots(),r:0,g:0,b:0,x:0,y:0,z:0,dx:0,dy:0,dz:0,from_:0,until_:0,aim:p3(0,0,0),cone:0};
     for(int i=0;i<n;i+=1){f.odds.push((i+1)*65536/n);f.lr.push(at_a_metre*1000*r);f.lg.push(at_a_metre*1000*g);f.lb.push(at_a_metre*1000*b_);}f.odds[n-1]=65537;return f;}
+// How much of a lamp's strength goes to a place px, py, pz from it (l off), thousandths. cone 1: a dipped headlamp, flat on top and wide; 2: a floodlamp, a wide soft pool.
+export int thrown_to(Flame f,int px,int py,int pz,int l){if(f.cone==0){return 1000;}P3 a=f.aim;int c=(px*a.x+py*a.y+pz*a.z)/l;if(c<=0){return 0;}
+    if(f.cone==2){return ramp_(5000,14000,c);}
+    int down=-py*1000/m_max(m_abs(px),1);int wide=m_abs(pz)*1000/m_max(m_abs(px),1);return (6+994*ramp_(-4,14,down)/1000)*(1000-ramp_(60,620,wide)*97/100)/1000*(1000-ramp_(60,900,down)*80/100)/1000;}

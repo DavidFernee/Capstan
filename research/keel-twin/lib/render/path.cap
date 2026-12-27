@@ -102,7 +102,7 @@ export struct Eye {
             int foul=ramp_(430,800,self.fall(u/4+3000,v+mat*5000,900))*coat.wear/1000;if(mat==FAIR_UNDER){foul=foul*3/2+coat.wear/6;}foul=m_clamp(foul,0,1000)*30/100;r+=(150-r)*foul/1000;g+=(140-g)*foul/1000;bl+=(115-bl)*foul/1000;self.rough+=foul/3;}
         else if(mat==CLEAR){r=0;g=0;bl=0;self.rough=45;self.f0=1300;self.through=true;self.plain_glass=true;}
         else if(mat==TINTED){r=0;g=0;bl=0;self.plain_glass=false;self.rough=95;self.f0=1250;self.through=true;}
-        else if((mat>=ENAMEL&&mat<=LOOKING_GLASS)||(mat>=CHEQUER&&mat<=BARK)){self.motor_finish(mat,r,g,bl,x,y,z);r=self.ar;g=self.ag;bl=self.ab;}
+        else if((mat>=ENAMEL&&mat<=LOOKING_GLASS)||(mat>=CHEQUER&&mat<=LAMPLIGHT)){self.motor_finish(mat,r,g,bl,x,y,z);r=self.ar;g=self.ag;bl=self.ab;}
         else if(mat==HOT_METAL){int f=760+self.fall(x*3,y*3+z*3,260)*48/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=430;self.f0=3600;}
         else if(mat==DECKING){int d=self.fall(x,z,2600);int f=800+d*32/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;int worn=ramp_(560,760,self.fall(x+9000,z*2,7000))*25/100;r+=(r*3/2+60-r)*worn/1000;g+=(g*3/2+60-g)*worn/1000;bl+=(bl*3/2+55-bl)*worn/1000;self.rough=760;}
         else if(mat==ARMOUR||mat==WELD_EDGE){
@@ -136,6 +136,7 @@ export struct Eye {
         else if(mat==ROAD_TYRE){int k=520+self.fall(x*2+z,y*2,90)*24/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;int dust=ramp_(500,0,y)*self.fall(x,y+z,160)/1000*8/100;r+=(700-r)*dust/1000;g+=(610-g)*dust/1000;b+=(500-b)*dust/1000;self.rough=780;self.f0=560;}
         else if(mat==UPHOLSTERY){int k=880+self.fall(x*9+z*7,y*9,11)*24/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=860;self.f0=420;}
         else if(mat==LOOKING_GLASS){self.rough=20;self.f0=14500;}
+        else if(mat==LAMPLIGHT){self.glow=-self.embers;}
         else if(mat==CHEQUER){self.tread_plate(x,y,z);int k=900+self.fall(x*2,y*2+z*2,130)*20/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.f0=900;self.metal=900;}
         else if(mat==TAPE){self.rough=240;self.f0=800;int k=960+self.fall(x*5,y*5+z*5,17)*8/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;}
         else if(mat==PAD){int k=self.pad_tone(x,z);r=r*k/1000;g=g*k/1000;b=b*(k-8)/1000;self.rough=720+(k-900)/3;self.f0=560;}
@@ -278,6 +279,7 @@ export struct Eye {
             else{self.skin(hit,wb,wc,x,y,z,vx,vy,vz,d);}
             if(first||(look&&!wet)){if(sea&&!self.dry){self.g3=0;self.g4=0;self.g5=0;if(!wet){self.g3=3350;self.g4=3450;self.g5=3480;}}else{self.g0=self.nx;self.g1=self.ny;self.g2=self.nz;self.g3=self.ar;self.g4=self.ag;self.g5=self.ab;self.g6=2000;}if(sea&&self.dry){self.g0=self.nx/3;self.g1=16384;self.g2=self.nz/3;self.g3=700+self.ar/3;self.g4=500+self.ag/3;self.g5=300+self.ab/3;self.g6=2600;if(self.field.len()>0){self.g0=self.nx;self.g1=self.ny;self.g2=self.nz;self.g3=self.ar;self.g4=self.ag;self.g5=self.ab;}}   // soil: its own mottling counts for a third, or no grain would ever leave it
             if(first){self.g7=d;}}if(!self.pane){look=false;}
+            if(!sea&&self.glow<0){if(!spread){int hot=-self.glow*16;if(!first){hot=hot/10;}self.r+=self.ar*hot/1000*tr/65536;self.g+=self.ag*hot/1000*tg/65536;self.b+=self.ab*hot/1000*tb/65536;}return;}      // what a lit lamp throws on dull things comes from its flame
             if(!sea&&self.glow>0){int hot=self.glow*4;self.r+=self.ar*hot/1000*tr/65536;self.g+=self.ag*hot/1000*tg/65536;self.b+=self.ab*hot/1000*tb/65536;return;}
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int nv=m_max(-(nx*vx+ny*vy+nz*vz)/16384,160);
             // Air between here and there takes some light away and puts in its own: from a wide stretch of sky, or each cloud would stand on the sea as a pillar.
@@ -287,7 +289,7 @@ export struct Eye {
             bool lit=false;if(nl>0||wet){lit=!self.shaded(ox,oy,oz,lx*64,ly*64,lz*64);}
             // Each flame, from one place in it.
             if(!wet&&!self.through&&!self.pane&&depth<2){for(int i=0;i<self.flames.len();i+=1){Flame f=self.flames[i];f.lamp(self.chance(),self.chance());int px=f.x-ox;int py=f.y-oy;int pz=f.z-oz;int l2=px*px+py*py+pz*pz;if(l2>3600000000){continue;}int l=m_max(self.root.of(l2),1);int c=(nx*px+ny*py+nz*pz)/l;if(c<=0){continue;}
-                if(self.t.blocked(ox,oy,oz,px*EYE/l,py*EYE/l,pz*EYE/l,l-30)){continue;}int k=c*20861/65536;l2=m_max(l2,250000);self.r+=f.r/l2*k/16384*self.ar/4096*tr/65536;self.g+=f.g/l2*k/16384*self.ag/4096*tg/65536;self.b+=f.b/l2*k/16384*self.ab/4096*tb/65536;}}
+                int part=thrown_to(f,-px,-py,-pz,l);if(part<=0){continue;}if(self.t.blocked(ox,oy,oz,px*EYE/l,py*EYE/l,pz*EYE/l,l-30)){continue;}int k=c*20861/65536;k=k*part/1000;if(!sea&&hit>=0&&self.now<0&&self.lot<0&&((self.s.col[self.s.tri[hit*3]]>>24)&255)==TAPE){k=k*returned_(-(px*vx+py*vy+pz*vz)/l)/1000;}l2=m_max(l2,250000);self.r+=f.r/l2*k/16384*self.ar/4096*tr/65536;self.g+=f.g/l2*k/16384*self.ag/4096*tg/65536;self.b+=f.b/l2*k/16384*self.ab/4096*tb/65536;}}
             int graze=16384-nv;int g2=graze*graze/16384;int fr=self.f0+(16384-self.f0)*(g2*g2/16384*graze/16384)/16384;bool earth=sea&&self.dry&&self.field.len()>0&&!self.field[0].wet;if(earth){fr=self.f0*2/3+(fr-self.f0)*self.field[0].sheen/2600;}bool dusty=sea&&self.dry&&self.land.loess;if(dusty){fr=self.f0;}      // powdery soil has no sheen, however low the light
             if(lit&&!(wet&&!first)){int hx=lx-vx;int hy=ly-vy;int hz=lz-vz;int l=m_max(self.root.of(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;int vh=m_max(-(vx*hx+vy*hy+vz*hz)/l,0);
                 int al=m_max(self.rough*self.rough/1000,18);if(wet){al=70;}int a2=m_max(al*al/61,8);int q=nh*nh/16384;int den=q*(a2-16384)/16384+16384;int dd=0;if(nh>0&&den>0){dd=a2*5215/m_max(den*den/16384,1);}          // GGX, 1/16384
@@ -371,3 +373,5 @@ Eye eye_(Scene s,int half,int beam,int speed,Livery coat,Heaven sky,Sea sea){
 }
 // How far a place is from a line, in sixteenths of a mm.
 int off_line(int ux,int uy,int uz,int l,int px,int py,int pz,Roots root){int cx=uy*pz-uz*py;int cy=uz*px-ux*pz;int cz=ux*py-uy*px;return root.of(cx*cx+cy*cy+cz*cz)*16/l;}
+// Reflective tape sends light back within a degree or so of where it came from: how many times as bright as white paint it looks, thousandths. c: how near the eye is to the lamp, 1/16384.
+int returned_(int c){return 1000+ramp_(16330,16383,c)*120;}

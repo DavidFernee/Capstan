@@ -14,6 +14,10 @@ int main(){int bad=0;int n=0;
         // Tanks: to the printed litres, inside her, clear of each other and of the wheels.
         string wrong="";string held="";int fuel=0;int water=0;for(int k=0;k<e.stores.len();k+=1){Store s=e.stores[k];int to=s.holds()*95/100;held+=$" {s.what} {to} L;";if(m_abs(to-s.litres)>s.litres/50+1){wrong+=" holds:"+s.what;}if(s.what=="diesel"||s.what=="jet fuel"){fuel=s.litres;}if(s.what=="water"){water=s.litres;}P3 h=s.half;if(s.round_){h=p3(h.x,h.y,h.y);}int side=m_abs(s.c.z)+h.z;if(side>skin.hi.z||s.c.x-h.x<0||s.c.x+h.x>dl||s.c.y-h.y<180||s.c.y+h.y>dh){wrong+=" outside:"+s.what;}
             for(int j=0;j<k;j+=1){Store o=e.stores[j];P3 g=o.half;if(o.round_){g=p3(g.x,g.y,g.y);}if(!apart_(s.c,h,o.c,g)){wrong+=" clash:"+s.what+" and "+o.what;}}for(int j=0;j<e.hubs.len();j+=1){P3 u=e.hubs[j];if(!apart_(s.c,h,u,p3(u.y,u.y,150))){wrong+=" wheel:"+s.what;break;}}}
-        bad+=noted_(p.name+" tanks",wrong==""&&fuel==p.fuel&&water==p.water,held+wrong);n+=1;}
+        bad+=noted_(p.name+" tanks",wrong==""&&fuel==p.fuel&&water==p.water,held+wrong);n+=1;
+        // Where hoses join: each point named lies on something drawn, the middle of a coupling as wide as it is said to be.
+        if(e.joints.len()>0){string off="";int met=0;for(int k=0;k<e.joints.len();k+=1){Joint_ j=e.joints[k];if(from_drawn_(plain,e.joint_at(j.what,shut))>j.bore*11/10){off+=" "+j.what;}else{met+=1;}}bad+=noted_(p.name+" couplings",off=="",$"{met} of {e.joints.len()} on what is drawn"+off);n+=1;}}
     List<int> own=own_checks();bad+=own[0];n+=own[1];
     println($"      {n-bad} passed, {bad} failed");if(bad>0){return 1;}return 0;}
+// How far a place is from the nearest corner of anything drawn, mm.
+int from_drawn_(List<Soup> l,P3 c){int best=100000000;for(int k=0;k<l.len();k+=1){Soup s=l[k];for(int i=0;i<s.t.len();i+=18){int x=s.t[i+3]-c.x;int y=s.t[i+4]-c.y;int z=s.t[i+5]-c.z;best=m_min(best,x*x+y*y+z*z);}}return m_isqrt(best);}
