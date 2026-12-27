@@ -1,6 +1,6 @@
 // The dance on the stage.     film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE
 // Reads the dancer that `make` wrote down for FACE and COARSE, and dance.txt, a movement file (lib/placed), and writes f00000.png and on, frames FROM to TO of 50 a second, EVERY so many of them.
-// SHOT 0 follows the film's own plan; 1 the whole stage from the stalls, 2 her whole figure, 3 nearer, 5 her head and arms, 6 and 7 one elbow and the other, 8 her face (to look for faults), 4 the house and the stage from the front of the circle.
+// SHOT 0 follows the film's own plan; 1 the whole stage from the stalls, 2 her whole figure, 3 nearer, 5 her head and arms, 6 one elbow, 7 her collarbones, 8 her face (to look for faults), 4 the house and the stage from the front of the circle.
 const int APART=20;        // milliseconds from one picture to the next: 50 a second. At 25 her steps on pointe, seven a second, went by in three pictures each
 int upto_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 string five_digits(int n){string s=$"{n}";while(s.len()<5){s=$"0{s}";}return s;}
@@ -8,7 +8,7 @@ export struct Shot { P3 from;P3 to;int lens; }
 // The camera goes with her a little behind, as an operator does: `slow_` is where she was on the average of the last second and the next.
 Shot shot_of(int which,P3 her,P3 slow_,P3 head){int x=slow_.x/PER_MM;int z=slow_.z/PER_MM;int y=her.y/PER_MM;
     if(which==2){return new Shot{from:spot_mm(x/2+500,1500,7500),to:spot_mm(x,m_max(y,700)*98/100,z),lens:88};}
-    if(which==3){return new Shot{from:spot_mm(x*3/4-1300,1350,2300),to:spot_mm(x,y*96/100+330,z),lens:80};}
+    if(which==3){return new Shot{from:spot_mm(x*3/4-1300,1350,2300),to:spot_mm(x,y*96/100+390,z),lens:70};}
     if(which==4){return new Shot{from:spot_mm(-900,6750,22600),to:spot_mm(0,4100,-2000),lens:34};}
     if(which==5){int h=head.y/PER_MM;return new Shot{from:spot_mm(slow_.x/PER_MM*4/5+900,h*4/10+800,1900),to:spot_mm(x,h-170,z+60),lens:125};}
     return new Shot{from:spot_mm(700,1750,14500),to:spot_mm(x/5,2350,-5000),lens:42};}
@@ -18,7 +18,7 @@ int main(){List<Tainted> l=args(8,8,60);if(l.len()!=8){return 2;}int a=upto_(l[0
         Paints p=paints();if(let d=dancer_read(here,p,face,coarse)){d.middle_=dance.middle();dance.on(d.b,d.fit);Hanging h=plain_stage();Camera_ c=camera_at(spot_mm(0,0,9000),spot_mm(0,0,0),50,0,p);hang(c,h);Playhouse regent=playhouse(here);regent.stand_in(c);c.shining=260;c.powder=150;c.glow_r=20;c.glow_g=24;c.glow_b=34;int scene=c.l.len();int at_=m_max(a-100,0);d.t.settle(on_stage(d,dance,at_));
         for(int f=at_;f<=z;f+=1){Rig r=on_stage(d,dance,f);d.t.on(r,APART);if(f<a||(f-a)%every!=0){continue;}
             int sx=0;int sz=0;int high=0;for(int k=-6;k<=6;k+=1){Rig then=on_stage(d,dance,m_max(f+k*8,0));P3 o=then.pelvis.o;sx+=o.x;sz+=o.z;high+=then.head.o.y;}P3 slow_=p3(sx/13,r.pelvis.o.y,sz/13);int which=shot;if(shot==0){which=planned(f*APART,dance.lasts());}Shot s=shot_of(m_min(which,5),r.pelvis.o,slow_,p3(0,high/13,0));
-            if(which==8){P3 o=r.head.o;s=new Shot{from:p3(o.x+500*PER_MM,o.y-100*PER_MM,o.z+6000*PER_MM),to:p3(o.x,o.y-30*PER_MM,o.z),lens:560};}else if(which>5){P3 o=r.fore[which-6].o;s=new Shot{from:p3(o.x,o.y+300*PER_MM,o.z+2500*PER_MM),to:o,lens:300};}while(c.l.len()>scene){c.l.pop();}c.reel=f;c.from=s.from;c.to=s.to;c.lens=s.lens;moonlit(c,h,slow_);int low=60;if(which==4){low=1500;}regent.lit(c,low);d.mood=mood_at(d.b,d.fit,dance,f*APART);d.enter(c,r);c.subject(scene);if(let name=validate_name($"f{five_digits(f)}.png")){if(!png_write(here,name,c.take(wide,wide*9/16,n))){return 1;}}}
+            if(which==8){P3 o=r.head.o;s=new Shot{from:p3(o.x+500*PER_MM,o.y-100*PER_MM,o.z+6000*PER_MM),to:p3(o.x,o.y-30*PER_MM,o.z),lens:560};}else if(which==7){P3 i=r.upper[0].o;P3 j=r.upper[1].o;P3 o=p3((i.x+j.x)/2,(i.y+j.y)/2,(i.z+j.z)/2);s=new Shot{from:p3(o.x+500*PER_MM,o.y+300*PER_MM,o.z+6000*PER_MM),to:p3(o.x,o.y+20*PER_MM,o.z),lens:430};}else if(which>5){P3 o=r.fore[which-6].o;s=new Shot{from:p3(o.x,o.y+300*PER_MM,o.z+2500*PER_MM),to:o,lens:300};}while(c.l.len()>scene){c.l.pop();}c.reel=f;c.from=s.from;c.to=s.to;c.lens=s.lens;moonlit(c,h,slow_);int low=60;if(which==4){low=1500;}regent.lit(c,low);d.mood=mood_at(d.b,d.fit,dance,f*APART);d.enter(c,r);c.subject(scene);if(let name=validate_name($"f{five_digits(f)}.png")){if(!png_write(here,name,c.take(wide,wide*9/16,n))){return 1;}}}
     }else{println("she is not made yet: run `make FACE COARSE` in this folder first");return 4;}}}return 0;}
 Rig on_stage(Dancer d,Dance dance,int frame){Rig r=placed(d.b,dance.at(frame*APART),d.fit);int leg=r.leg+r.shank;r.shift(-d.middle_.x*leg/1000,0,-4900*PER_MM-d.middle_.z*leg/1000);return r;}
 // The house and the stage to begin with, then the stage, then nearer, and near for the end.

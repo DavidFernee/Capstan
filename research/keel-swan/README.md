@@ -38,6 +38,8 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **Her skin is whole** (`lib/whole.cap`). The shared mould leaves out a patch here and there where two of its blocks meet in a groove, and 137 such pinholes stood on her face as black specks. They are filled
   when she is made, and the finer front of her face has a hem under the rest, so that no slit shows under her jaw.
 - **Her eyes** have whites as light as real ones and a film of tears broad enough for a lamp to be seen in it (`moist_eye` in `lib/limelight.cap`).
+- **Her skin in the shade** is lit only by what comes off other things, and few rays find it. Each choice a ray makes (which lamp to ask, which way to go on) takes the rays in an order of its own
+  (`chance` in `lib/limelight.cap`, after Laine and Karras 2011). In one order for all, a dot missed with every ray what the next dot found, and shade looked like dirt however many rays there were.
 - **Nothing of hers goes through anything else of hers.** `programs/mend` reads a dance, measures every limb against every other by her own shape (`lib/apart_from.cap`: nine places along each limb and
   sixteen ways round), and moves arms, hands and feet apart, begun half a second before and let go after, with every foot still planted. Low arms are held round, over the skirt. The skirt itself lies over her
   legs and under her arms (`lib/cloth_limbs` of keel-athletes). `programs/crossings` lists what is left.
@@ -46,6 +48,10 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
   others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.
   Over a raised arm what was put back is crowded together and would fold through itself, so there the skin is let go a little more, but not where another piece of it begins.
+  Over a raised shoulder the skin faces as it now lies and not as it was carried, for where it folded on the way that showed as furrows down her chest; and her collarbones, which the smoothing
+  takes away, are raised again where the shared body has them in the new pose (`collarbones`).
+- **Where her skins meet** (`lib/welded.cap`): the front of her face, the rest of her head and her chest are three skins cut to meet, and with her head thrown back they came
+  apart, in a line round the bottom of her neck and a slit under each side of her jaw. Each place on a cut edge now remembers where on the other skin it lay, and goes back there.
 
 ## Running it
 
@@ -106,7 +112,7 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 
 ## What is not right yet
 
-- A little speckle is left on her skin where it lies in half shadow, and her collarbones throw a line that is too hard.
+- A little speckle is left on her skin where it lies in half shadow.
 - The folds of her tights at a bent knee are set by eye. Nothing folds in the bodice, which is boned.
 - Her armpits are lumpy when her arms hang.
 - The house shows a grain of bright dots, for its lamps are taken in groups.

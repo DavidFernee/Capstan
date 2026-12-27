@@ -1,0 +1,70 @@
+// Keel swan: welded. Skin made in pieces, kept whole where the pieces meet.
+//
+//   Welds w=welds(pieces);     once: the pieces of bare skin in the rest pose, whole figures' worth
+//   w.close_(posed);           in every new pose, once each piece has been carried there
+//
+// The front of the face, the rest of the head, and the chest are three skins, cut to meet. Each is carried by its own shares of the bones, and with her head thrown back
+// they came apart: a line round the bottom of her neck, and a slit under each side of her jaw. So each place on a cut edge remembers which triangle of the other skin it lay
+// on, and where in it, and is brought back there; the skin behind the edge comes with it, less and less, as far as `reach`.
+const int LAY_ON=3*PER_MM;const int BARY_=65536;
+struct Cells_ { P3 lo;int cell;int nx;int ny;int nz;List<List<int>> in_;
+    int slot(int x,int y,int z){if(x<0||y<0||z<0||x>=self.nx||y>=self.ny||z>=self.nz){return -1;}return (x*self.ny+y)*self.nz+z;}
+    void put(int i,P3 p){int s=self.slot((p.x-self.lo.x)/self.cell,(p.y-self.lo.y)/self.cell,(p.z-self.lo.z)/self.cell);if(s>=0){self.in_[s].push(i);}}
+    // The nearest of the places put in, no further than a cell away, or -1. pos: where they are.
+    int nearest_(List<int> pos,P3 p){if(p.x<self.lo.x||p.y<self.lo.y||p.z<self.lo.z){return -1;}int x=(p.x-self.lo.x)/self.cell;int y=(p.y-self.lo.y)/self.cell;int z=(p.z-self.lo.z)/self.cell;int best=self.cell*self.cell;int who=-1;
+        for(int a=-1;a<=1;a+=1){for(int b=-1;b<=1;b+=1){for(int c=-1;c<=1;c+=1){int s=self.slot(x+a,y+b,z+c);if(s<0){continue;}List<int> l=self.in_[s];for(int k=0;k<l.len();k+=1){int q=l[k]*3;int dx=pos[q]-p.x;int dy=pos[q+1]-p.y;int dz=pos[q+2]-p.z;int d=dx*dx+dy*dy+dz*dz;if(d<best){best=d;who=l[k];}}}}}return who;}
+}
+Cells_ cells_about(Carved f,int cell){P3 lo=p3(f.lo.x-cell*2,f.lo.y-cell*2,f.lo.z-cell*2);int nx=(f.hi.x-lo.x)/cell+3;int ny=(f.hi.y-lo.y)/cell+3;int nz=(f.hi.z-lo.z)/cell+3;List<List<int>> l=new List<List<int>>();for(int i=0;i<nx*ny*nz;i+=1){l.push(new List<int>());}return new Cells_{lo:lo,cell:cell,nx:nx,ny:ny,nz:nz,in_:l};}
+P3 corner_at_(List<int> pos,int i){return p3(pos[i*3],pos[i*3+1],pos[i*3+2]);}
+// One join: `mine` is the piece whose edge moves, `other` the one that it lies on.
+export struct Weld_ { int mine;int other;List<int> rim;List<int> on;List<int> u;List<int> v;List<int> high;List<int> who;List<int> by;List<int> part_;List<int> first_;List<int> beside;
+    void close_(List<Carved> l){Carved f=l[self.mine];List<int> g=l[self.other].pos;List<int> gn=l[self.other].nor;List<int> move=new List<int>();List<int> turn=new List<int>();
+        for(int i=0;i<self.rim.len();i+=1){int a=self.on[i*3]*3;int b=self.on[i*3+1]*3;int c=self.on[i*3+2]*3;int u=self.u[i];int v=self.v[i];int m=self.rim[i]*3;
+            P3 e=p3(g[b]-g[a],g[b+1]-g[a+1],g[b+2]-g[a+2]);P3 h=p3(g[c]-g[a],g[c+1]-g[a+1],g[c+2]-g[a+2]);P3 n=square_to_(e,h);int l_=m_max(whole_root_(n.x*n.x+n.y*n.y+n.z*n.z),1);int up=self.high[i];
+            move.push(g[a]*64+(e.x*u+h.x*v)/1024+n.x*up/l_*4-f.pos[m]*64);move.push(g[a+1]*64+(e.y*u+h.y*v)/1024+n.y*up/l_*4-f.pos[m+1]*64);move.push(g[a+2]*64+(e.z*u+h.z*v)/1024+n.z*up/l_*4-f.pos[m+2]*64);
+            for(int k=0;k<3;k+=1){turn.push(gn[a+k]+((gn[b+k]-gn[a+k])*u+(gn[c+k]-gn[a+k])*v)/BARY_-f.nor[m+k]);}}
+        // The edge itself goes just where it should; what follows it goes as the edge does for a few mm to each side, or one place out of line would draw a streak behind it.
+        List<int> soft=self.evened(move);List<int> soft_turn=self.evened(turn);
+        // A place that goes more than half a millimetre another way than those beside it was laid on the wrong triangle: it goes with them.
+        for(int i=0;i<move.len();i+=3){if(m_abs(move[i]-soft[i])+m_abs(move[i+1]-soft[i+1])+m_abs(move[i+2]-soft[i+2])>PER_MM*32){for(int k=i;k<i+3;k+=1){move[k]=soft[k];turn[k]=soft_turn[k];}}}
+        for(int i=0;i<self.who.len();i+=1){int m=self.who[i]*3;int r=self.by[i]*3;int w=self.part_[i];int own=(((w*w)>>10)*w)>>10;for(int k=0;k<3;k+=1){int go=soft[r+k]+(move[r+k]-soft[r+k])*own/1024;int to=soft_turn[r+k]+(turn[r+k]-soft_turn[r+k])*own/1024;f.pos[m+k]=f.pos[m+k]+(go*w/1024+32)/64;f.nor[m+k]=f.nor[m+k]+to*w/1024;}
+            int x=f.nor[m];int y=f.nor[m+1];int z=f.nor[m+2];int l_=m_max(whole_root_(x*x+y*y+z*z),1);f.nor[m]=x*16384/l_;f.nor[m+1]=y*16384/l_;f.nor[m+2]=z*16384/l_;}
+        size_up(f);}
+    List<int> evened(List<int> a){List<int> l=new List<int>();for(int i=0;i<self.rim.len();i+=1){int x=0;int y=0;int z=0;int n=self.first_[i+1]-self.first_[i];for(int k=self.first_[i];k<self.first_[i+1];k+=1){int q=self.beside[k]*3;x+=a[q];y+=a[q+1];z+=a[q+2];}l.push(x/n);l.push(y/n);l.push(z/n);}return l;}
+}
+P3 square_to_(P3 a,P3 b){return p3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
+export struct Welds { List<Weld_> l;
+    void close_(List<Carved> posed){for(int i=0;i<self.l.len();i+=1){self.l[i].close_(posed);}}
+}
+export Welds no_welds(){return new Welds{l:new List<Weld_>()};}
+// Which of a skin's separate parts each corner belongs to: the lowest corner that can be walked to from it.
+List<int> parts_of_skin_(Carved f){int n=f.pos.len()/3;List<int> to=new List<int>();for(int i=0;i<n;i+=1){to.push(i);}
+    for(int t=0;t<f.tri.len();t+=1){int a=f.tri[t];int b=f.tri[t-t%3+(t+1)%3];while(to[a]!=a){to[a]=to[to[a]];a=to[a];}while(to[b]!=b){to[b]=to[to[b]];b=to[b];}if(a<b){to[b]=a;}else{to[a]=b;}}
+    for(int i=0;i<n;i+=1){int a=i;while(to[a]!=a){a=to[a];}to[i]=a;}return to;}
+// The corners on an edge that only one triangle has.
+List<bool> on_an_edge_(Carved f){int n=f.pos.len()/3;List<bool> l=new List<bool>(n,false);List<int> first=new List<int>(n,-1);List<int> after=new List<int>(f.tri.len(),-1);for(int e=0;e<f.tri.len();e+=1){int a=f.tri[e];after[e]=first[a];first[a]=e;}
+    for(int e=0;e<f.tri.len();e+=1){int a=f.tri[e];int b=f.tri[e-e%3+(e+1)%3];int k=first[b];bool found=false;while(k>=0&&!found){if(f.tri[k-k%3+(k+1)%3]==a){found=true;}k=after[k];}if(!found){l[a]=true;l[b]=true;}}return l;}
+// The part `part` of piece `mine` on the part `on_part` of piece `other`; only where they lie within `close_by` of each other.
+Weld_ weld_(List<Carved> l,int mine,List<int> of_mine,int part,int other,List<int> of_other,int on_part,int close_by,int reach){
+    Weld_ w=new Weld_{mine:mine,other:other,rim:new List<int>(),on:new List<int>(),u:new List<int>(),v:new List<int>(),high:new List<int>(),who:new List<int>(),by:new List<int>(),part_:new List<int>(),first_:new List<int>(),beside:new List<int>()};Carved f=l[mine];Carved g=l[other];int n=g.pos.len()/3;
+    Cells_ c=cells_about(g,6*PER_MM);for(int i=0;i<n;i+=1){if(of_other[i]==on_part){c.put(i,corner_at_(g.pos,i));}}
+    List<int> first=new List<int>(n,-1);List<int> after=new List<int>(g.tri.len(),-1);for(int e=0;e<g.tri.len();e+=1){int a=g.tri[e];after[e]=first[a];first[a]=e;}
+    List<bool> edge=on_an_edge_(f);Cells_ near_=cells_about(f,reach);
+    for(int i=0;i<edge.len();i+=1){if(!edge[i]||of_mine[i]!=part){continue;}P3 p=corner_at_(f.pos,i);int q=c.nearest_(g.pos,p);if(q<0){continue;}int best=BARY_;int at_=-1;int bu=0;int bv=0;int bh=0;int e=first[q];
+        while(e>=0){int t=e-e%3;e=after[e];P3 a=corner_at_(g.pos,g.tri[t]);P3 s=less(corner_at_(g.pos,g.tri[t+1]),a);P3 h=less(corner_at_(g.pos,g.tri[t+2]),a);P3 d=less(p,a);P3 m=square_to_(s,h);int mm=m.x*m.x+m.y*m.y+m.z*m.z;if(mm==0){continue;}
+            P3 x=square_to_(d,h);P3 y=square_to_(s,d);int u=(x.x*m.x+x.y*m.y+x.z*m.z)*1024/(mm/64+1);int v=(y.x*m.x+y.y*m.y+y.z*m.z)*1024/(mm/64+1);int out=m_max(m_max(-u,-v),m_max(u+v-BARY_,0));if(out>=best){continue;}
+            best=out;at_=t;bu=u;bv=v;bh=(d.x*m.x+d.y*m.y+d.z*m.z)*16/m_max(whole_root_(mm),1);}
+        if(at_<0){continue;}P3 a=corner_at_(g.pos,g.tri[at_]);P3 s=less(corner_at_(g.pos,g.tri[at_+1]),a);P3 h=less(corner_at_(g.pos,g.tri[at_+2]),a);int high=m_abs(bh)/16;int side=far_apart(p3(0,0,0),p3((s.x*bu+h.x*bv)/BARY_,(s.y*bu+h.y*bv)/BARY_,(s.z*bu+h.z*bv)/BARY_));if(high>close_by||side>LAY_ON*4){continue;}
+        near_.put(i,p);w.rim.push(i);for(int k=0;k<3;k+=1){w.on.push(g.tri[at_+k]);}w.u.push(bu);w.v.push(bv);w.high.push(bh);}
+    int wide=6*PER_MM;for(int i=0;i<w.rim.len();i+=1){w.first_.push(w.beside.len());P3 p=corner_at_(f.pos,w.rim[i]);for(int k=0;k<w.rim.len();k+=1){P3 d=less(corner_at_(f.pos,w.rim[k]),p);if(d.x*d.x+d.y*d.y+d.z*d.z<wide*wide){w.beside.push(k);}}}w.first_.push(w.beside.len());
+    List<int> nth=new List<int>(edge.len(),-1);for(int i=0;i<w.rim.len();i+=1){nth[w.rim[i]]=i;}
+    for(int i=0;i<edge.len();i+=1){if(of_mine[i]!=part){continue;}P3 p=corner_at_(f.pos,i);int q=near_.nearest_(f.pos,p);if(q<0){continue;}int t=1024-far_apart(p,corner_at_(f.pos,q))*1024/reach;if(t<=0){continue;}w.who.push(i);w.by.push(nth[q]);w.part_.push((((t*t)>>10)*(3072-2*t))>>10);}
+    return w;}
+// The highest piece of skin is her head; the chest is the one that lies across the middle under it. The largest part of the head is all but the front of the face.
+export Welds welds(List<Carved> l){Welds o=no_welds();int head=-1;int chest=-1;for(int i=0;i<l.len();i+=1){if(l[i].pos.len()==0||!bare(l[i])){continue;}if(head<0||l[i].hi.y>l[head].hi.y){head=i;}}
+    for(int i=0;i<l.len();i+=1){if(i==head||l[i].pos.len()==0||!bare(l[i])||l[i].lo.x>=0||l[i].hi.x<=0){continue;}if(chest<0||l[i].hi.y>l[chest].hi.y){chest=i;}}
+    if(head<0||chest<0){return o;}List<int> of_head=parts_of_skin_(l[head]);List<int> of_chest=parts_of_skin_(l[chest]);int n=of_head.len();List<int> many=new List<int>(n,0);for(int i=0;i<n;i+=1){int p=of_head[i];many[p]=many[p]+1;}
+    int most=0;for(int i=0;i<n;i+=1){if(many[i]>many[most]){most=i;}}int face=-1;for(int i=0;i<n;i+=1){if(i!=most&&many[i]>0&&(face<0||many[i]>many[face])){face=i;}}
+    o.l.push(weld_(l,head,of_head,most,chest,of_chest,of_chest[0],LAY_ON,35*PER_MM));
+    // They lie over each other by 5 mm, so the chest has an edge too, a little higher on the neck.
+    o.l.push(weld_(l,chest,of_chest,of_chest[0],head,of_head,most,LAY_ON,4*PER_MM));if(face>=0){o.l.push(weld_(l,head,of_head,face,head,of_head,most,PER_MM*3/4,10*PER_MM));}return o;}
