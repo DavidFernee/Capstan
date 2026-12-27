@@ -43,6 +43,12 @@ LICENSE = "Apache-2.0"
 VENDORED = [
     ("lib/shroud/fonts/", "DejaVu Sans and DejaVu Sans Bold, Latin subsets (fonts, data only)", "2.37",
      "Bitstream-Vera", "https://dejavu-fonts.github.io/"),
+    ("examples/shroud/huds/fonts/BarlowCondensed-", "Barlow Condensed Medium and SemiBold, Latin subsets (fonts, data only)", "1.408",
+     "OFL-1.1", "https://github.com/jpt/barlow"),
+    ("examples/shroud/huds/fonts/B612-", "B612 Regular and Bold, Latin subsets (fonts, data only)", "1.008",
+     "OFL-1.1", "https://github.com/polarsys/b612"),
+    ("examples/shroud/huds/fonts/Overpass-", "Overpass SemiBold and ExtraBold, Latin subsets (fonts, data only)", "4.000",
+     "OFL-1.1", "https://github.com/RedHatOfficial/Overpass"),
     ("third_party/fortify-headers/", "fortify-headers (header-only _FORTIFY_SOURCE for musl, as Alpine Linux ships it; "
      "tag 3.0.2, commit e7c86620bb0c0f8b868d3e4c8dcdebeeffb99631; file hashes in its VENDORED.json)", "3.0.2",
      "0BSD", "https://github.com/jvoisin/fortify-headers"),

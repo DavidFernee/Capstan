@@ -1,0 +1,31 @@
+// Keel flight: country. Avalon's runway, with its paint, lamps and tower. The land round it comes from open data: see web/land.
+//
+//   Pixmap p=soil_of(a,x0,z0,cell,wide,deep);   List<int> h=heights(a);   Soup s=paint();   List<Soup> b=buildings(a);
+//
+// All of it is taken from the twins' airfield (research/keel-twin, lib/land): the same runway, roads, shore and hills. Places are by eye off
+// OpenStreetMap (c OpenStreetMap contributors, ODbL). It is a game's country: not a survey, and nothing here is for navigation.
+export const int HILL_X0=-20000;export const int HILL_Z0=0;export const int HILL_CELL=100;export const int HILL_WIDE=141;export const int HILL_DEEP=121;      // metres; where there are hills at all
+// The colour of the ground from straight above, a picture whose rows run west and whose columns run south. cell: mm to a pixel. Colours are the root of the light they give back, so that dark ground keeps its steps.
+export Pixmap soil_of(Airfield a,int x0,int z0,int cell,int wide,int deep){
+    Pixmap p=new Pixmap{w:wide,h:deep,px:new List<int>(wide*deep,0)};for(int j=0;j<deep;j+=1){for(int i=0;i<wide;i+=1){int x=x0*1000+i*cell+cell/2;int z=z0*1000+j*cell+cell/2;int high=a.hills(x,z);a.soil(x,z,cell,high);p.px[j*wide+i]=0xFF000000|(rooted_(a.r)<<16)|(rooted_(a.g)<<8)|rooted_(a.b);}}return p;}
+int rooted_(int v){return m_min(m_isqrt(m_max(v,0)*16),255);}
+// The twins' rough hills, for the checks, which must run without fetching anything: decimetres, row by row westward, each row running south.
+export List<int> heights(Airfield a){List<int> l=new List<int>();for(int j=0;j<HILL_DEEP;j+=1){for(int i=0;i<HILL_WIDE;i+=1){l.push(a.hills((HILL_X0+i*HILL_CELL)*1000,(HILL_Z0+j*HILL_CELL)*1000)/100);}}return l;}
+// The runway's white paint, as flat pieces a finger above it, so that it stays sharp when a wheel is beside it. Places and sizes are those of the twins' runway.
+void stripe_(Soup s,int x0,int z0,int x1,int z1){quad(s,0,PAINT,0xE8E8E2,p3(x0,20,z0),p3(x0,20,z1),p3(x1,20,z1),p3(x1,20,z0),0,0,9,9);}
+export Soup paint(){
+    Soup s=soup();int half=RUNWAY/2;int rim=RUNWAY_WIDE/2;for(int q=-1;q<=1;q+=2){stripe_(s,-half,q*(rim-1200),half,q*(rim-300));}
+    for(int e=half-90000;e> -half+75000;e-=60000){stripe_(s,e-30000,-450,e,450);}
+    for(int d=-1;d<=1;d+=2){
+        for(int q=-1;q<=1;q+=2){
+            for(int k=0;k<6;k+=1){int z=1700+k*3300;stripe_(s,d*(half-36000),q*z,d*(half-6000),q*(z+1800));}
+            stripe_(s,d*(half-460000),q*9000,d*(half-400000),q*17000);stripe_(s,d*(half-322500),q*9000,d*(half-300000),q*12000);stripe_(s,d*(half-172500),q*9000,d*(half-150000),q*12000);}
+        string name="36";if(d<0){name="18";}Glass g=glass(12000,14000);g.words(name,6000,1000,12000,0,MIDDLE);
+        // read by whoever lands there: up is along the runway away from the end, right is right
+        for(int i=0;i<g.t.len();i+=7){List<P3> c=new List<P3>();for(int k=0;k<3;k+=1){c.push(p3(d*(half-41000-g.t[i+k*2+1]),20,-d*(g.t[i+k*2]-6000)));}tri(s,0,PAINT,0xE8E8E2,c[0],0,0,c[1],0,0,c[2],0,0);}}
+    return s;}
+// Lamps, boards and windsocks, and a tower about where one stands; how each looks is INVENTED. The other buildings come from web/land.
+export List<Soup> buildings(Airfield a){
+    Soup s=soup();
+    P3 o=p3(-1330000,0,-600000);tube(s,CLOTH,0xB9B7AF,o,p_add(o,0,25000,0),3000,2700,16,false);tube(s,CLOTH,0xD8D8D2,p_add(o,0,25000,0),p_add(o,0,26800,0),2800,5000,16,false);tube(s,GLASS,0x1F2B31,p_add(o,0,26800,0),p_add(o,0,30200,0),4700,5400,16,false);tube(s,CLOTH,0xE2E2DC,p_add(o,0,30200,0),p_add(o,0,31200,0),5800,5500,16,true);tube(s,METAL,0x8B8F92,p_add(o,0,31200,0),p_add(o,0,38000,0),90,40,6,false);
+    List<Soup> l=new List<Soup>();l.push(s);l.push(a.furniture());return l;}

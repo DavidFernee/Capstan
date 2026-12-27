@@ -1,0 +1,99 @@
+// Keel flight: dials. What the trainer's screens and head-up display show.
+//
+//   Told s=told(f,land);   s.to_x=..;   Glass g=flight_screen(s);   map_screen(s,m);   engine_screen(s);   spare_screen(s,k);   front_panel(s);   head_up(s);
+//
+// The number, size and place of the screens are published (SOURCES.md). What is on them is INVENTED for the game, in the manner common to
+// light aircraft: it is not copied from the PC-21's symbols, and nothing here should be used to learn them.
+const int LIT_WHITE=0xE8ECEA;const int LIT_GREEN=0x46E06A;const int LIT_CYAN=0x5CC8E8;const int LIT_AMBER=0xF0B030;const int LIT_RED=0xF04438;const int LIT_DIM=0x6C7478;const int LIT_SKY=0x2A6FB4;const int LIT_EARTH=0x7A5326;const int LIT_INK=0x05080A;const int LIT_VIOLET=0xD070E0;
+// Everything a screen may show, in the units a pilot reads: tenths of a knot, feet, tenths of a degree, hundredths of a weight.
+export struct Told { int knots;int feet;int above;int climb;int nose;int bank;int way;int course;int drift;int load;int most_load;int lever;int power;int flaps;int wheels;int slowest;
+    int x;int z;int to_x;int to_z;string to_name;bool aiming;int seconds;bool stalled;bool warn_wheels;int left_lb; }
+export int tenths_deg(int a){return q_to(q_mul(a,qn(572957795,10000000)),10);}
+export Told told(Flying f,Land l){
+    int deg=tenths_deg(f.heading());int ahead=-dot3(f.speed,f.back);int up=dot3(f.speed,f.up);int left=dot3(f.speed,f.left);int down=0;int side=0;if(ahead>q_int(5)){down=tenths_deg(angle_of(up,ahead));side=-tenths_deg(angle_of(left,ahead));}
+    bool low=f.height(l)<q_int(150)&&f.gear<Q_ONE&&f.shown_speed()<q_int(62);
+    return new Told{knots:q_to(q_div(f.shown_speed(),qn(514444,1000000)),10),feet:q_to(q_mul(f.place.y-qn(138,100),qn(328084,100000)),1),above:q_to(q_mul(f.height(l)-qn(138,100),qn(328084,100000)),1),climb:q_to(q_mul(f.speed.y,qn(19685,100)),1),nose:tenths_deg(f.nose_up()),bank:tenths_deg(f.bank()),way:deg,course:down,drift:side,
+        load:q_to(f.felt,100),most_load:100,lever:0,power:q_to(f.power,1000),flaps:q_to(f.flaps,1000),wheels:q_to(f.gear,1000),slowest:q_to(q_div(q_sqrt(q_div(q_mul3(q_int(2),G,f.feel.mass),q_mul3(qn(1225,1000),f.feel.wing,f.feel.most+q_mul(f.feel.flap_lift,f.flaps)))),qn(514444,1000000)),10),
+        x:q_to(f.place.x,1),z:q_to(f.place.z,1),to_x:0,to_z:0,to_name:"",aiming:false,seconds:f.steps/STEPS,stalled:f.stalled,warn_wheels:low,left_lb:0};}
+int round_deg(int tenths){return ((tenths+5)/10+360)%360;}
+export string three_figures(int n){if(n<10){return $"00{n}";}if(n<100){return $"0{n}";}return $"{n}";}
+// Turned by a bank of a tenths of a degree about a middle.
+struct Turn { int x;int y;int c;int s;int at_x(int u,int v){return self.x+(u*self.c-v*self.s)/16384;}int at_y(int u,int v){return self.y+(u*self.s+v*self.c)/16384;} }
+Turn tipped_by(int x,int y,int tenths){int a=q_mul(qn(tenths,10),qn(17453293,1000000000));return new Turn{x:x,y:y,c:q_to(q_cos(a),16384),s:q_to(q_sin(a),16384)};}
+void tilted(Glass g,Turn t,int u0,int v0,int u1,int v1,int wide,int rgb){g.line(t.at_x(u0,v0),t.at_y(u0,v0),t.at_x(u1,v1),t.at_y(u1,v1),wide,rgb);}
+// Sky and earth behind a ladder, in the box the glass is set to. each: units to a degree.
+void sky_earth(Glass g,Told s,int cx,int cy,int each,bool figures){
+    Turn t=tipped_by(cx,cy,s.bank);int h=-s.nose*each/10;int far=4000;g.block(g.x0,g.y0,g.x1,g.y1,LIT_SKY);
+    List<int> p=new List<int>();List<int> u=new List<int>();u.push(-far);u.push(h-9000);u.push(far);u.push(h-9000);u.push(far);u.push(h);u.push(-far);u.push(h);for(int i=0;i<4;i+=1){p.push(t.at_x(u[i*2],u[i*2+1]));p.push(t.at_y(u[i*2],u[i*2+1]));}g.poly(p,LIT_EARTH);
+    tilted(g,t,-far,h,far,h,7,LIT_WHITE);
+    for(int d=-85;d<=85;d+=5){if(d==0){continue;}int v=h+d*each;if(m_abs(v)>40*each){continue;}int half=90;if(d%10==0){half=190;}tilted(g,t,-half,v,half,v,6,LIT_WHITE);if(figures&&d%10==0){int hi=34;g.words($"{m_abs(d)}",t.at_x(-half-60,v-16),t.at_y(-half-60,v-16),hi,LIT_WHITE,MIDDLE);g.words($"{m_abs(d)}",t.at_x(half+60,v-16),t.at_y(half+60,v-16),hi,LIT_WHITE,MIDDLE);}}
+}
+void own_mark(Glass g,int x,int y,int k){for(int q=-1;q<=1;q+=2){g.line(x+q*k*3,y,x+q*k,y,k/5+4,LIT_INK);g.line(x+q*k*3,y,x+q*k,y,k/8+3,LIT_AMBER);g.line(x+q*k,y,x+q*k,y-k/2,k/8+3,LIT_AMBER);}g.disc(x,y,k/8+3,LIT_AMBER);}
+// A tape of figures that slides past a pointer. value in tenths; each: units to one whole; step: whole numbers between marks, every fifth part marked.
+void tape(Glass g,int x0,int y0,int x1,int y1,int value,int each10,int step,bool right,int high){
+    g.within(x0,y0,x1,y1);g.block(x0,y0,x1,y1,0x101820);int mid=(y0+y1)/2;int unit=step/5;int first=value/10/unit-40;for(int k=first;k<first+80;k+=1){int v=k*unit;if(v<0){continue;}int y=mid+(v*10-value)*each10/100;if(y<y0-60||y>y1+60){continue;}int long_=24;if(k%5==0){long_=44;}
+        if(right){g.line(x0,y,x0+long_,y,6,LIT_WHITE);if(k%5==0){g.words($"{v}",x0+62,y-high/2,high,LIT_WHITE,LEFT);}}else{g.line(x1-long_,y,x1,y,6,LIT_WHITE);if(k%5==0){g.words($"{v}",x1-62,y-high/2,high,LIT_WHITE,RIGHT);}}}
+}
+void boxed(Glass g,int x0,int x1,int mid,int high,string s,int rgb){g.block(x0,mid-high,x1,mid+high,LIT_INK);g.frame(x0,mid-high,x1,mid+high,6,rgb);g.words(s,(x0+x1)/2,mid-high/2,high,rgb,MIDDLE);}
+// The middle screen: which way up she is, how fast, how high, which way.
+export Glass flight_screen(Told s){
+    Glass g=glass(1520,2030);g.block(0,0,1520,2030,LIT_INK);g.within(270,860,1230,1900);sky_earth(g,s,750,1400,26,true);
+    // how far she leans, along the top
+    for(int a=-60;a<=60;a+=10){int r=430;int k=a*4096/360;int r2=r+30;if(a%30==0){r2=r+55;}g.line(750+r*m_sin(k)/16384,1400+r*m_cos(k)/16384,750+r2*m_sin(k)/16384,1400+r2*m_cos(k)/16384,6,LIT_WHITE);}
+    Turn t=tipped_by(750,1400,s.bank);g.three(t.at_x(0,424),t.at_y(0,424),t.at_x(-26,376),t.at_y(-26,376),t.at_x(26,376),t.at_y(26,376),LIT_AMBER);own_mark(g,750,1400,60);if(s.knots>300){int vx=750+m_clamp(s.drift,-150,150)*26/10;int vy=1400+m_clamp(s.course,-250,250)*26/10;g.arc(vx,vy,22,0,4096,6,LIT_GREEN);g.line(vx+22,vy,vx+56,vy,6,LIT_GREEN);g.line(vx-22,vy,vx-56,vy,6,LIT_GREEN);g.line(vx,vy+22,vx,vy+46,6,LIT_GREEN);}
+    tape(g,20,860,260,1900,s.knots,110,50,false,44);if(s.knots>250){int y=m_clamp(1380+(s.slowest-s.knots)*11/10,860,1900);g.block(244,860,260,y,LIT_RED);}g.whole();boxed(g,24,250,1380,58,$"{s.knots/10}",LIT_WHITE);
+    tape(g,1240,860,1500,1900,m_max(s.feet,0)*10,11,500,true,40);g.whole();boxed(g,1244,1508,1380,58,$"{m_max(s.feet,0)}",LIT_WHITE);
+    g.words("KT",140,1930,44,LIT_CYAN,MIDDLE);g.words("FT",1370,1930,44,LIT_CYAN,MIDDLE);string up=$"{m_abs(s.climb)/10*10}";if(s.climb< -5){up="-"+up;}g.words("FPM "+up,1500,800,38,LIT_WHITE,RIGHT);g.words($"G {s.load/100}.{m_abs(s.load)%100/10}",30,800,38,LIT_WHITE,LEFT);
+    // the compass
+    int cx=760;int cy=390;int r=330;g.disc(cx,cy,r+30,0x0E161C);for(int a=0;a<360;a+=5){int k=(a*10-s.way)*4096/3600;int in_=r-20;if(a%10==0){in_=r-38;}g.line(cx+r*m_sin(k)/16384,cy+r*m_cos(k)/16384,cx+in_*m_sin(k)/16384,cy+in_*m_cos(k)/16384,5,LIT_WHITE);if(a%30==0){string n=$"{a/10}";if(a==0){n="N";}if(a==90){n="E";}if(a==180){n="S";}if(a==270){n="W";}g.words(n,cx+(r-82)*m_sin(k)/16384,cy+(r-82)*m_cos(k)/16384-22,44,LIT_WHITE,MIDDLE);}}
+    if(s.aiming){int k=(bearing(s)*10-s.way)*4096/3600;g.line(cx-(r-130)*m_sin(k)/16384,cy-(r-130)*m_cos(k)/16384,cx+(r-60)*m_sin(k)/16384,cy+(r-60)*m_cos(k)/16384,12,LIT_VIOLET);g.disc(cx+(r-60)*m_sin(k)/16384,cy+(r-60)*m_cos(k)/16384,18,LIT_VIOLET);}
+    g.three(cx,cy+r-6,cx-24,cy+r+44,cx+24,cy+r+44,LIT_AMBER);own_mark(g,cx,cy,36);boxed(g,30,250,700,46,three_figures(round_deg(s.way)%360),LIT_WHITE);
+    if(s.stalled){g.block(540,1640,960,1740,LIT_RED);g.words("STALL",750,1660,60,LIT_WHITE,MIDDLE);}if(s.warn_wheels){g.block(500,1040,1000,1140,LIT_RED);g.words("WHEELS",750,1060,60,LIT_WHITE,MIDDLE);}return g;
+}
+// Whole degrees from north to where she is wanted.
+export int bearing(Told s){int a=tenths_deg(angle_of(q_int(s.z-s.to_z),q_int(s.x-s.to_x)))/10;return (a+360)%360;}
+export int metres_to(Told s){return m_isqrt((s.x-s.to_x)*(s.x-s.to_x)+(s.z-s.to_z)*(s.z-s.to_z));}
+void dial(Glass g,int x,int y,int r,int part,string name,string value,int warn){int from=-1500;int to=1100;g.arc(x,y,r,from,to,14,LIT_DIM);g.arc(x,y,r,from+(to-from)*warn/1000,to,16,LIT_RED);int p=m_clamp(part,0,1050);g.arc(x,y,r-26,from,from+(to-from)*p/1000,30,LIT_GREEN);int k=from+(to-from)*p/1000;g.line(x,y,x+(r-6)*m_sin(k)/16384,y+(r-6)*m_cos(k)/16384,12,LIT_WHITE);g.disc(x,y,22,LIT_WHITE);g.words(value,x+r*30/100,y-r*62/100,r/4,LIT_WHITE,MIDDLE);g.words(name,x-r,y+r+30,r/6,LIT_CYAN,LEFT);}
+// The right screen: the engine and what is let down.
+export Glass engine_screen(Told s){
+    Glass g=glass(1520,2030);g.block(0,0,1520,2030,LIT_INK);g.words("ENGINE",40,1930,56,LIT_WHITE,LEFT);g.line(40,1890,1480,1890,5,LIT_DIM);dial(g,420,1480,280,s.power,"POWER",$"{s.power/10}%",960);dial(g,1120,1480,280,m_min(s.power,1000)*9/10+80,"PROP",$"{(m_min(s.power,1000)*9/10+80)/10}%",990);
+    g.words("LEVER",60,1010,46,LIT_CYAN,LEFT);g.frame(340,1000,1440,1070,5,LIT_DIM);g.block(346,1006,346+1088*m_clamp(s.lever,0,1000)/1000,1064,LIT_GREEN);
+    // her outline from above, with wheels and flaps as they are
+    int x=760;int y=560;g.line(x,y+330,x,y-280,70,0x38434A);g.line(x-560,y+60,x+560,y+60,90,0x38434A);g.line(x-200,y-250,x+200,y-250,50,0x38434A);string say="UP";int rgb=LIT_DIM;if(s.wheels>=1000){say="DOWN";rgb=LIT_GREEN;}else if(s.wheels>0){say="MOVING";rgb=LIT_AMBER;}for(int k=0;k<3;k+=1){int wx=x+(k-1)*300;int wy=y+20;if(k==1){wy=y+260;}g.block(wx-70,wy-46,wx+70,wy+46,LIT_INK);g.frame(wx-70,wy-46,wx+70,wy+46,8,rgb);if(rgb!=LIT_DIM){g.disc(wx,wy,24,rgb);}}
+    g.words("WHEELS "+say,60,150,50,rgb,LEFT);int fl=LIT_DIM;if(s.flaps>5){fl=LIT_GREEN;}g.words($"FLAPS {s.flaps/10}%",1460,150,50,fl,RIGHT);for(int q=-1;q<=1;q+=2){int drop=s.flaps*90/1000;g.line(x+q*120,y+5,x+q*430,y+5-drop,16,fl);}
+    g.words("GAME DATA",760,50,34,LIT_DIM,MIDDLE);return g;
+}
+// What the map knows: outlines, x z x z in metres, each with a colour, and gates to be flown through.
+// painted: the country is already on the glass, so only what lies on it is drawn.
+export struct Chart { List<List<int>> shapes;List<int> colours;List<int> gates;bool painted; }
+export Chart chart(){return new Chart{shapes:new List<List<int>>(),colours:new List<int>(),gates:new List<int>(),painted:false};}
+// Metres to one of the map screen's units, for a view so many metres across; she is at 760, 1100.
+export int map_scale(int across){return across/1520+1;}
+// The left screen: the country from above, north up, with her in the middle.
+export Glass map_screen(Told s,Chart c,int across){
+    Glass g=glass(1520,2030);if(!c.painted){g.block(0,0,1520,2030,0x24301F);}int k=map_scale(across);g.within(0,170,1520,2030);for(int i=0;i<c.shapes.len();i+=1){List<int> p=c.shapes[i];List<int> q=new List<int>();for(int j=0;j+1<p.len();j+=2){q.push(760-(p[j+1]-s.z)/k);q.push(1100-(p[j]-s.x)/k);}g.poly(q,c.colours[i]);}
+    for(int r=5000;r<=20000;r+=5000){g.arc(760,1100,r/k,0,4096,4,0x5A6A50);}
+    g.line(760+s.z/k,1100-(-1524-s.x)/k,760+s.z/k,1100-(1524-s.x)/k,12,LIT_WHITE);
+    int lx=0;int lz=0;for(int i=0;i+1<c.gates.len();i+=2){int x=760-(c.gates[i+1]-s.z)/k;int y=1100-(c.gates[i]-s.x)/k;if(i>0){g.line(lx,lz,x,y,6,LIT_VIOLET);}lx=x;lz=y;g.arc(x,y,26,0,4096,8,LIT_VIOLET);}
+    if(s.aiming){int x=760-(s.to_z-s.z)/k;int y=1100-(s.to_x-s.x)/k;g.disc(x,y,18,LIT_VIOLET);}
+    Turn t=tipped_by(760,1100,-s.way);tilted(g,t,0,60,0,-60,16,LIT_WHITE);tilted(g,t,-60,0,60,0,14,LIT_WHITE);tilted(g,t,-24,-50,24,-50,12,LIT_WHITE);g.whole();g.block(0,0,1520,170,LIT_INK);g.words("N",760,1950,56,LIT_WHITE,MIDDLE);
+    if(s.aiming){g.words(s.to_name,40,90,50,LIT_VIOLET,LEFT);int m=metres_to(s);g.words($"{three_figures(bearing(s))}  {m/1000}.{m%1000/100} KM",1480,90,50,LIT_VIOLET,RIGHT);}g.words(clock(s.seconds),40,20,42,LIT_WHITE,LEFT);g.words("RINGS 5 KM",1480,20,36,LIT_DIM,RIGHT);return g;
+}
+export string clock(int n){string s=$"{n%60}";if(n%60<10){s="0"+s;}return $"{n/60}:"+s;}
+// The two small spare screens, three inches across: which way up, and speed, height and heading in figures.
+export Glass spare_screen(Told s,int which){Glass g=glass(760,760);g.block(0,0,760,760,LIT_INK);if(which==0){g.within(30,30,730,730);sky_earth(g,s,380,380,14,false);own_mark(g,380,380,46);g.whole();return g;}
+    g.words("KT",60,620,44,LIT_CYAN,LEFT);g.words($"{s.knots/10}",700,600,80,LIT_WHITE,RIGHT);g.words("FT",60,440,44,LIT_CYAN,LEFT);g.words($"{m_max(s.feet,0)}",700,420,80,LIT_WHITE,RIGHT);g.words("HDG",60,260,44,LIT_CYAN,LEFT);g.words(three_figures(round_deg(s.way)),700,240,80,LIT_WHITE,RIGHT);g.words("G",60,80,44,LIT_CYAN,LEFT);g.words($"{s.load/100}.{m_abs(s.load)%100/10}",700,60,80,LIT_WHITE,RIGHT);return g;}
+// The front panel's little green lines, under the head-up display.
+export Glass front_panel(Told s){Glass g=glass(1300,420);g.block(0,0,1300,420,0x0A120C);if(s.aiming){g.words("NEXT "+s.to_name,40,290,70,LIT_GREEN,LEFT);int m=metres_to(s);g.words($"TRK {three_figures(bearing(s))}",40,170,70,LIT_GREEN,LEFT);g.words($"{m/1000}.{m%1000/100} KM",1260,170,70,LIT_GREEN,RIGHT);}else{g.words("AVALON  RWY 36",40,290,70,LIT_GREEN,LEFT);}g.words("TIME "+clock(s.seconds),40,50,70,LIT_GREEN,LEFT);return g;}
+// The head-up display: lines that lie on the world beyond. Units are ten-thousandths of the distance; the middle, 1900 across and 1700 up, is straight ahead of her.
+export const int HUD_X=1900;export const int HUD_Y=1700;
+export Glass head_up(Told s){
+    Glass g=glass(3800,2900);int hue=0x16C850;int deg=175;Turn t=tipped_by(HUD_X,HUD_Y,s.bank);int h=-s.nose*deg/10;
+    for(int d=-90;d<=90;d+=5){int v=h+d*deg;if(m_abs(v)>2600){continue;}if(d==0){tilted(g,t,-1050,v,-260,v,14,hue);tilted(g,t,260,v,1050,v,14,hue);continue;}int tick=40;if(d<0){tick=-40;}for(int q=-1;q<=1;q+=2){if(d>0){tilted(g,t,q*240,v,q*560,v,13,hue);}else{for(int k=0;k<3;k+=1){tilted(g,t,q*(240+k*115),v,q*(310+k*115),v,13,hue);}}tilted(g,t,q*560,v,q*560,v-tick,13,hue);g.words($"{m_abs(d)}",t.at_x(q*650,v-35),t.at_y(q*650,v-35),70,hue,MIDDLE);}}
+    if(s.knots>300){int x=HUD_X+m_clamp(s.drift*deg/10,-1200,1200);int y=HUD_Y+m_clamp(s.course*deg/10,-1300,1100);g.arc(x,y,46,0,4096,14,hue);g.line(x+46,y,x+130,y,14,hue);g.line(x-46,y,x-130,y,14,hue);g.line(x,y+46,x,y+100,14,hue);}
+    g.line(HUD_X-60,HUD_Y,HUD_X-20,HUD_Y,13,hue);g.line(HUD_X+20,HUD_Y,HUD_X+60,HUD_Y,13,hue);
+    g.frame(760,1615,1130,1775,12,hue);g.words($"{s.knots/10}",1105,1645,95,hue,RIGHT);g.frame(2620,1615,3080,1775,12,hue);g.words($"{m_max(s.feet,0)}",3055,1645,95,hue,RIGHT);g.words($"{s.load/100}.{m_abs(s.load)%100/10} G",770,1460,75,hue,LEFT);if(s.above<1500){g.words($"R {m_max(s.above,0)}",3060,1460,75,hue,RIGHT);}
+    // heading along the top
+    for(int a=0;a<360;a+=5){int d=((a*10-s.way)%3600+5400)%3600-1800;if(m_abs(d)>150){continue;}int x=HUD_X+d*7;g.line(x,2620,x,2660,12,hue);if(a%10==0){g.words(three_figures(a).slice(0,2),x,2685,70,hue,MIDDLE);}}g.three(HUD_X,2610,HUD_X-24,2570,HUD_X+24,2570,hue);if(s.aiming){int d=((bearing(s)*10-s.way)%3600+5400)%3600-1800;int x=HUD_X+m_clamp(d,-160,160)*7;g.line(x,2540,x,2480,16,hue);g.words(s.to_name,HUD_X,320,80,hue,MIDDLE);int m=metres_to(s);g.words($"{m/1000}.{m%1000/100} KM",HUD_X,210,70,hue,MIDDLE);}
+    if(s.stalled){g.words("STALL",HUD_X,2200,130,hue,MIDDLE);}if(s.warn_wheels){g.words("WHEELS",HUD_X,900,130,hue,MIDDLE);}return g;
+}

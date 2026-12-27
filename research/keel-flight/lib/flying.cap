@@ -1,0 +1,160 @@
+// Keel flight: flying. A light aircraft as a game flies it: lift, stall, drag, a propeller, controls and three sprung wheels.
+//
+//   Flying f=on_runway(trainer_feel(),x,z);   f.step(Hands{...},land);   sixty times a second or more, always by the same STEP
+//
+// A GAME MODEL, tuned by hand until she was quick, light and forgiving to play. Her size, weight and power are what the maker prints in a
+// public brochure (SOURCES.md); everything else is invented. It says nothing about how the real aircraft flies, and is not for training,
+// planning or any other real use. See SCOPE.md in research/keel-twin.
+//
+// Numbers are science/real's, 1/2^28, in metres, seconds, kilograms and radians, so every machine flies the same flight.
+// World: x south, y up, z west, nought at the middle of Avalon's runway. Aircraft: back, up and left are unit vectors; she flies towards -back.
+export const int STEPS=120;                        // to the second
+const int DT=2236962;                              // a step, 1/120 s
+export const int G=2632478900;                            // 9.80665 m/s2
+export struct Three { int x;int y;int z; }
+export Three three(int x,int y,int z){return new Three{x:x,y:y,z:z};}
+export int dot3(Three a,Three b){return q_mul(a.x,b.x)+q_mul(a.y,b.y)+q_mul(a.z,b.z);}
+export Three cross3(Three a,Three b){return three(q_mul(a.y,b.z)-q_mul(a.z,b.y),q_mul(a.z,b.x)-q_mul(a.x,b.z),q_mul(a.x,b.y)-q_mul(a.y,b.x));}
+export Three plus3(Three a,Three b,int k){return three(a.x+q_mul(b.x,k),a.y+q_mul(b.y,k),a.z+q_mul(b.z,k));}
+Three unit3(Three a){int l=q_sqrt(dot3(a,a));return three(q_div(a.x,l),q_div(a.y,l),q_div(a.z,l));}
+// The angle whose tangent is y over x, radians, from -pi to pi.
+export int angle_of(int y,int x){
+    if(x==0&&y==0){return 0;}int ax=q_abs(x);int ay=q_abs(y);bool steep=ay>ax;int t=0;if(steep){t=q_div(ax,ay);}else{t=q_div(ay,ax);}
+    int more=0;if(t>qn(4142,10000)){t=q_div(t-Q_ONE,t+Q_ONE);more=qn(785398163,1000000000);}     // tan 22.5 degrees: past it, work from 45
+    int s=q_mul(t,t);int r=0;for(int k=15;k>=1;k-=2){r=Q_ONE/k-q_mul(s,r);}r=q_mul(t,r)+more;
+    if(steep){r=qn(1570796327,1000000000)-r;}if(x<0){r=qn(3141592654,1000000000)-r;}if(y<0){r=-r;}return r;
+}
+// What the player's hands and feet ask for, thousandths. pull: back is up. roll: right wing down. push: right rudder. flaps: 0 up, 1000 down.
+export struct Hands { int pull;int roll;int push;int throttle;int flaps;int brake;bool wheels; }
+export Hands hands_off(){return new Hands{pull:0,roll:0,push:0,throttle:0,flaps:0,brake:0,wheels:true};}
+int limited(int v,int lo){return q_clamp(v,lo,1000)*Q_ONE/1000;}
+// How she feels. PUBLISHED are figures from the maker's public brochure; the rest is invented.
+export struct Feel {
+    int mass;int wing;int span;int watts;           // PUBLISHED: most weight for aerobatics, wing area, span, engine power
+    // the two lines marked so are round figures after the same brochure; how they are reached is invented
+    int lift0;int slope;int most;int flap_lift;     // lift: with the wing level to the air, a radian, the most before she stalls, what flaps add
+    int plain;int induced;int flap_drag;int gear_drag;
+    int efficient;int still_speed;                  // the propeller: how much of the power it uses, and the speed that rounds off its pull when standing still
+    int up_limit;int down_limit;                    // AFTER THE BROCHURE: how hard she may be pulled and pushed, in weights
+    int roll_rate;int roll_speed;                   // AFTER THE BROCHURE: turns this fast from this speed on, radians a second and m/s
+}
+export Feel trainer_feel(){return new Feel{mass:q_int(3100),wing:qn(1522,100),span:qn(911,100),watts:q_int(1193000),
+    lift0:qn(15,100),slope:qn(44,10),most:qn(145,100),flap_lift:qn(45,100),plain:qn(218,10000),induced:qn(73,1000),flap_drag:qn(45,1000),gear_drag:qn(25,1000),
+    efficient:qn(86,100),still_speed:q_int(58),up_limit:q_int(8),down_limit:q_int(-4),roll_rate:qn(349,100),roll_speed:q_int(129)};}
+// The land she flies over: how high it is, metres, and whether wheels run easily there.
+export struct Land { int cell;int x0;int z0;int wide;int deep;List<int> high;       // whole metres; high in decimetres, row by row southward along x
+    int at(int x,int z){
+        int u=x/Q_ONE-self.x0;int v=z/Q_ONE-self.z0;if(u<0||v<0){return 0;}int i=u/self.cell;int j=v/self.cell;if(i+1>=self.wide||j+1>=self.deep){return 0;}
+        int a=u%self.cell;int b=v%self.cell;int k=j*self.wide+i;int near=self.high[k]*(self.cell-a)+self.high[k+1]*a;int far=self.high[k+self.wide]*(self.cell-a)+self.high[k+self.wide+1]*a;
+        return qn((near*(self.cell-b)+far*b)/self.cell,self.cell*10);}
+    bool paved(int x,int z){int u=q_abs(x)/Q_ONE;int v=q_abs(z)/Q_ONE;return u<1524&&v<23;}
+}
+export Land flat_land(){return new Land{cell:100,x0:0,z0:0,wide:0,deep:0,high:new List<int>()};}
+// What stands on the land near her, which the page keeps up to date as she goes. A tree: x and z in half metres, and its height in eighths of a metre.
+// A house: the middle, x and z in half metres; half its length and width, twentieths of a metre; how it is turned, hundredths of a degree; its height, tenths of a metre.
+export struct NearHer { int trees;int houses;bool wet;List<int> tree;List<int> house; }
+export const int MOST_TREES=400;export const int MOST_HOUSES=60;
+export NearHer nothing_near(){return new NearHer{trees:0,houses:0,wet:false,tree:new List<int>(MOST_TREES*3,0),house:new List<int>(MOST_HOUSES*6,0)};}
+// Why a flight ended. FLYING while it has not.
+export const int FLYING=0;export const int TOO_HARD=1;export const int HIT_GROUND=2;export const int HIT_HILL=3;export const int NO_WHEELS=4;export const int HIT_TREE=5;export const int HIT_HOUSE=6;export const int HIT_WATER=7;
+export struct Wheel { Three at_;int stiff;int damp;int squash;bool front; }
+export struct Flying {
+    Feel feel;Three place;Three speed;Three back;Three up;Three left;
+    int pitching;int rolling;int yawing;            // radians a second: nose up, right wing down, nose right
+    int power;int flaps;int gear;                   // what the engine gives now, and how far flaps and wheels are down: nought to one
+    int air;int alpha;int beta;int load;int felt;int touching;int sank;int ended;int steps;bool stalled;bool bumpy;List<Wheel> legs;
+    // load: what the air carries, in weights; felt: that and the wheels, as the pilot feels it
+    // sank: how fast she was falling at the last touch, m/s
+    int height(Land l){return self.place.y-l.at(self.place.x,self.place.z);}
+    int thin(){int h=q_clamp(self.place.y,0,q_int(12000));return q_exp(-q_div(h,q_int(9700)));}          // how thick the air is beside its thickness at the sea
+    int nose_up(){return angle_of(-self.back.y,q_sqrt(q_max(Q_ONE-q_mul(self.back.y,self.back.y),0)));}
+    int bank(){return angle_of(self.left.y,self.up.y);}
+    int heading(){int a=angle_of(self.back.z,self.back.x);if(a<0){a+=qn(6283185307,1000000000);}return a;}      // from true north, clockwise
+    int shown_speed(){return q_mul(self.air,q_sqrt(self.thin()));}                                      // what a dial that feels the air would show, m/s
+    // Bumps in the warm air near the ground, INVENTED: always the same at the same place, so that the same hands fly the same flight. One wave, so many metres long each way.
+    int gust_(int along,int across){int part=(q_to(self.place.x,10)*4096/(along*10)+q_to(self.place.z,10)*4096/(across*10)+q_to(self.place.y,1)*9)&4095;return q_sin(qn(6283185307,1000000000)/4096*part);}
+    void step(Hands h,Land land){
+        if(self.ended!=FLYING){return;}self.steps+=1;Feel f=self.feel;
+        int want=limited(h.throttle,0);self.power+=q_mul(want-self.power,qn(12,1000));                  // the engine follows the lever in about a second
+        self.flaps+=q_clamp(limited(h.flaps,0)-self.flaps,-qn(3,1000),qn(3,1000));int down=0;if(h.wheels||self.touching>0){down=Q_ONE;}self.gear+=q_clamp(down-self.gear,-qn(2,1000),qn(2,1000));
+        int ahead=-dot3(self.speed,self.back);int rising=dot3(self.speed,self.up);int slip=dot3(self.speed,self.left);
+        int tip=0;if(self.bumpy){int near=self.height(land);if(near<q_int(900)){int k=q_min(q_div(q_max(near,0),q_int(60)),Q_ONE)*3/4;k=q_mul(k,Q_ONE-near/900);rising-=q_mul(k,self.gust_(170,230)+self.gust_(61,-83)/2);slip+=q_mul(k,self.gust_(-140,190))/2;tip=q_mul(k,self.gust_(47,71))/9;}}
+        self.air=q_sqrt(q_mul(ahead,ahead)+q_mul(rising,rising)+q_mul(slip,slip));int thin=self.thin();
+        bool moving=self.air>q_int(3);if(moving){self.alpha=angle_of(-rising,ahead);self.beta=angle_of(slip,q_max(ahead,Q_ONE));}else{self.alpha=0;self.beta=0;}
+        // Air: press is dynamic pressure times wing over mass, so that times a coefficient it is an acceleration.
+        int press=q_mul(q_mul(q_mul(self.air,self.air),q_mul(qn(6125,10000),thin)),q_div(f.wing,f.mass));
+        int straight=f.lift0+q_mul(f.slope,self.alpha)+q_mul(f.flap_lift,self.flaps);int top=f.most+q_mul(f.flap_lift,self.flaps);int foot=-Q_ONE;
+        int past=0;if(straight>top){past=q_div(straight-top,q_mul(f.slope,qn(12,100)));}if(straight<foot){past=q_div(foot-straight,q_mul(f.slope,qn(12,100)));}past=q_min(past,Q_ONE);self.stalled=past>qn(15,100)&&moving;
+        int sin_a=q_sin(self.alpha);int cos_a=q_cos(self.alpha);int lift=q_mul(q_clamp(straight,foot,top),Q_ONE-past)+q_mul(past,q_mul3(2*sin_a,cos_a,Q_ONE));
+        int drag=f.plain+q_mul3(f.induced,lift,lift)+q_mul(f.flap_drag,self.flaps)+q_mul(f.gear_drag,self.gear)+q_mul3(q_mul(sin_a,sin_a),qn(16,10),past);
+        int side=-q_mul(qn(9,10),q_clamp(self.beta,-qn(5,10),qn(5,10)));
+        int watts=q_mul3(f.watts,self.power,q_min(q_mul(thin,qn(113,100)),Q_ONE));
+        int pull=q_div(q_mul3(q_div(watts,f.mass),f.efficient,Q_ONE),q_sqrt(q_mul(self.air,self.air)+q_mul(f.still_speed,f.still_speed)));
+        // Lift stands square to the wind; drag goes with it.
+        int along=q_mul(press,q_mul(lift,sin_a)-q_mul(drag,cos_a))+pull;int upward=q_mul(press,q_mul(lift,cos_a)+q_mul(drag,sin_a));int across=q_mul(press,side);
+        self.load=q_div(upward,G);self.felt=self.load;
+        Three a=three(0,-G,0);a=plus3(a,self.back,-along);a=plus3(a,self.up,upward);a=plus3(a,self.left,across);
+        // Hands. In the air a stick let go asks for level flight; pulling asks for more weight, up to the limit, and too much of the wing stalls it.
+        int stick=limited(h.pull,-1000);int asked=0;bool light=self.touching==0;
+        if(light){int weights=self.up.y;if(stick>=0){weights+=q_mul(stick,f.up_limit-self.up.y);}else{weights+=q_mul(-stick,f.down_limit-self.up.y);}
+            asked=q_div(q_div(q_mul(weights,G),q_max(press,qn(5,10)))-f.lift0-q_mul(f.flap_lift,self.flaps),f.slope);asked=q_clamp(asked,-qn(22,100),qn(29,100)+q_mul(q_max(stick,0),qn(8,100)));}
+        else{asked=q_mul(stick,qn(60,100));}
+        int bite=q_div(q_mul(self.air,q_sqrt(thin)),q_int(100));int quick=q_mul(qn(5,1),q_min(bite,qn(16,10)));       // how fast she answers grows with speed; none standing still
+        int bending=0;if(light&&self.air>q_int(20)){bending=q_div(q_mul(G,self.load-self.up.y),self.air);}
+        int twist_p=q_mul(q_mul(quick,quick),asked-self.alpha)-q_mul(q_mul(qn(15,10),quick),self.pitching-bending);
+        int most_roll=q_mul(f.roll_rate,q_min(q_div(self.air,f.roll_speed),Q_ONE));if(self.stalled){most_roll=most_roll/4;}
+        int twist_r=q_mul(q_mul(qn(8,1),q_min(bite,Q_ONE)),q_mul(limited(h.roll,-1000),most_roll)-self.rolling)-q_mul(q_mul(bite,qn(8,10)),self.beta);
+        if(light){twist_r+=q_mul(tip,q_min(bite,Q_ONE))*4;}
+        int round_=0;if(light&&self.air>q_int(20)){round_=q_div(q_mul(G,self.left.y),self.air);}
+        int twist_y=q_mul(q_mul(quick,quick)/3,q_mul(limited(h.push,-1000),qn(2,10))-self.beta)-q_mul(quick,self.yawing-round_);
+        // Wheels.
+        self.touching=0;Three hit=three(0,0,0);for(int i=0;i<self.legs.len();i+=1){Wheel w=self.legs[i];Three arm=self.out(w.at_);Three foot_=plus3(self.place,arm,Q_ONE);int deep=land.at(foot_.x,foot_.z)-foot_.y;w.squash=0;
+            if(deep<=0||self.gear<Q_ONE*9/10){continue;}self.touching+=1;w.squash=deep;
+            // how fast this foot moves over the ground: her own speed, and her turning
+            Three spin=three(-self.rolling,-self.yawing,-self.pitching);Three turn=cross3(spin,w.at_);Three v=plus3(self.speed,self.out(turn),Q_ONE);
+            if(-v.y>self.sank&&self.steps>2){self.sank=-v.y;}
+            int press_=q_max(q_mul(w.stiff,deep)-q_mul(w.damp,v.y),0);
+            int grip=qn(75,100);int drag_=qn(18,1000);if(!land.paved(foot_.x,foot_.z)){grip=qn(5,10);drag_=qn(70,1000);}if(!w.front){drag_+=q_mul(limited(h.brake,0),qn(38,100));}
+            // the way the wheel points, level with the ground; the front one is steered by the feet, less as she goes faster
+            Three way=three(-self.back.x,0,-self.back.z);way=unit3(way);if(w.front){int s=q_div(q_mul(limited(h.push,-1000),qn(6,10)),Q_ONE+q_mul(self.air,qn(12,100)));Three l=three(-way.z,0,way.x);way=unit3(plus3(way,l,s));}
+            Three out_=three(-way.z,0,way.x);int run=dot3(v,way);int skid=dot3(v,out_);
+            int hold=q_clamp(-q_mul(qn(4,1),run),-q_mul(press_,drag_),q_mul(press_,drag_));int bite_=q_clamp(-q_mul(qn(9,1),skid),-q_mul(press_,grip),q_mul(press_,grip));
+            Three push=three(0,press_,0);push=plus3(push,way,hold);push=plus3(push,out_,bite_);a=plus3(a,push,Q_ONE);self.felt+=q_div(dot3(push,self.up),G);
+            Three own=three(dot3(push,self.back),dot3(push,self.up),dot3(push,self.left));Three t=cross3(w.at_,own);hit=plus3(hit,t,Q_ONE);}
+        // Mass over how hard she is to turn about each line, per square metre: invented.
+        twist_r-=q_mul(hit.x,qn(12,10));twist_y-=q_mul(hit.y,qn(35,100));twist_p-=q_mul(hit.z,qn(42,100));
+        self.pitching+=q_mul(twist_p,DT);self.rolling+=q_mul(twist_r,DT);self.yawing+=q_mul(twist_y,DT);
+        self.speed=plus3(self.speed,a,DT);self.place=plus3(self.place,self.speed,DT);self.turn_(q_mul(self.pitching,DT),q_mul(self.rolling,DT),q_mul(self.yawing,DT));self.judge_(land);
+    }
+    // A place or direction in her own measure (back, up, left), in the world's.
+    Three out(Three p){Three r=three(0,0,0);r=plus3(r,self.back,p.x);r=plus3(r,self.up,p.y);r=plus3(r,self.left,p.z);return r;}
+    void turn_(int p,int r,int y){
+        Three b=self.back;Three u=self.up;Three l=self.left;
+        self.back=unit3(plus3(plus3(b,u,-p),l,y));Three v=plus3(plus3(u,b,p),l,-r);self.left=unit3(cross3(self.back,v));self.up=cross3(self.left,self.back);
+    }
+    // Whether she has flown into anything that stands near: her wings from tip to tip and her body from nose to tail, against trunks and walls.
+    void meet(NearHer s,Land land){
+        if(s.wet&&(self.touching>0||self.ended==HIT_GROUND||self.ended==NO_WHEELS||self.ended==TOO_HARD)){self.ended=HIT_WATER;}if(self.ended!=FLYING){return;}if(self.height(land)>q_int(90)){return;}
+        for(int line=0;line<2;line+=1){Three a=plus3(self.place,self.out(three(qn(55,100),-qn(15,100),qn(455,100))),Q_ONE);Three b=plus3(self.place,self.out(three(qn(55,100),-qn(15,100),-qn(455,100))),Q_ONE);if(line==1){a=plus3(self.place,self.back,-q_int(4));b=plus3(self.place,self.out(three(qn(66,10),qn(7,10),0)),Q_ONE);}
+            Three d=plus3(b,a,-Q_ONE);int flat=q_max(q_mul(d.x,d.x)+q_mul(d.z,d.z),qn(1,100));
+            // A gum's trunk and stout limbs go up five eighths of its height; the leaves only brush her.
+            for(int i=0;i<s.trees;i+=1){int o=i*3;int x=qn(s.tree[o],2);int z=qn(s.tree[o+1],2);int tall=qn(s.tree[o+2],8);int u=q_clamp(q_div(q_mul(x-a.x,d.x)+q_mul(z-a.z,d.z),flat),0,Q_ONE);int dx=a.x+q_mul(d.x,u)-x;int dz=a.z+q_mul(d.z,u)-z;int r=q_mul(tall,qn(26,1000))+qn(35,100);
+                if(q_abs(dx)<r&&q_abs(dz)<r&&a.y+q_mul(d.y,u)<land.at(x,z)+tall*5/8){self.ended=HIT_TREE;return;}}
+            for(int i=0;i<s.houses;i+=1){int o=i*6;int x=qn(s.house[o],2);int z=qn(s.house[o+1],2);int turn=qn(s.house[o+4],100)*2;turn=q_mul(turn,qn(8726646,1000000000));int c=q_cos(turn);int n=q_sin(turn);int top=land.at(x,z)+qn(s.house[o+5],10)*9/10;
+                for(int k=0;k<9;k+=1){int px=a.x+d.x/8*k-x;int pz=a.z+d.z/8*k-z;if(a.y+d.y/8*k<top&&q_abs(q_mul(px,c)+q_mul(pz,n))<qn(s.house[o+2],20)&&q_abs(q_mul(pz,c)-q_mul(px,n))<qn(s.house[o+3],20)){self.ended=HIT_HOUSE;return;}}}}
+    }
+    void judge_(Land land){
+        if(self.touching>0&&self.sank>qn(45,10)){self.ended=TOO_HARD;return;}if(self.touching==0){self.sank=0;}
+        // The ends of her: nose, tail, wingtips, belly. Any of them in the ground ends it.
+        List<Three> ends=new List<Three>();ends.push(three(-q_int(4),0,0));ends.push(three(qn(66,10),qn(4,10),0));ends.push(three(0,-qn(3,10),qn(455,100)));ends.push(three(0,-qn(3,10),-qn(455,100)));ends.push(three(0,-qn(75,100),0));
+        for(int i=0;i<ends.len();i+=1){Three e=plus3(self.place,self.out(ends[i]),Q_ONE);int g=land.at(e.x,e.z);if(e.y<g){self.ended=HIT_GROUND;if(g>q_int(4)){self.ended=HIT_HILL;}else if(self.gear<Q_ONE*9/10&&i==4){self.ended=NO_WHEELS;}return;}}
+    }
+}
+export Flying flying(Feel f,Three place,Three speed){
+    List<Wheel> l=new List<Wheel>();l.push(new Wheel{at_:three(-qn(323,100),-qn(145,100),0),stiff:q_int(26),damp:qn(35,10),squash:0,front:true});for(int s=-1;s<=1;s+=2){l.push(new Wheel{at_:three(qn(35,100),-qn(145,100),qn(132,100)*s),stiff:q_int(58),damp:q_int(6),squash:0,front:false});}
+    return new Flying{feel:f,place:place,speed:speed,back:three(Q_ONE,0,0),up:three(0,Q_ONE,0),left:three(0,0,Q_ONE),pitching:0,rolling:0,yawing:0,power:0,flaps:0,gear:Q_ONE,air:0,alpha:0,beta:0,load:Q_ONE,felt:Q_ONE,touching:0,sank:0,ended:FLYING,steps:0,stalled:false,bumpy:false,legs:l};
+}
+// Standing on the runway facing north, so many metres south of its middle.
+export Flying on_runway(Feel f,int south){return flying(f,three(q_int(south),qn(138,100),0),three(0,0,0));}
+// Already in the air, flying north, level.
+export Flying in_air(Feel f,int high,int speed){Flying a=flying(f,three(0,q_int(high),0),three(-speed,0,0));a.gear=0;a.power=Q_ONE/2;return a;}

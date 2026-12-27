@@ -1,0 +1,21 @@
+// The whole flight, flown by the game's own hands over the game's own hills: it must be possible, and pay what it says. Status 1 if anything fails.
+// IN-GAME checks: they test the game, not an aircraft.
+struct Judge { int failed;void that(bool ok,string what){string w="PASS: ";if(!ok){w="FAIL: ";self.failed+=1;}println(w+what);} }
+Land hilly(){Airfield a=avalon(sea(500,0));return new Land{cell:HILL_CELL,x0:HILL_X0,z0:HILL_Z0,wide:HILL_WIDE,deep:HILL_DEEP,high:heights(a)};}
+string said(Sortie s){return $"stage {s.stage} gate {s.gate} at {q_to(s.f.place.x,1)} {q_to(s.f.place.z,1)} height {q_to(s.f.place.y,1)} speed {q_to(s.f.air,1)} ended {s.f.ended}";}
+// Sometimes put away and got out again, as a page does.
+Sortie flown(Land l,int mode,int each){Sortie s=sortie(mode);for(int i=0;i<STEPS*900&&!s.over();i+=1){if(i%each==0){s.rest();s.wake();}s.tick(hands_off(),l);}return s;}
+// A player with help on who only points at the next gate, as with arrow keys: full over or nothing.
+Hands plain_player(Sortie s){Flying f=s.f;Hands h=hands_off();h.throttle=1000;if(s.stage==READY){h.flaps=0;if(f.shown_speed()>q_int(48)){h.pull=1000;}return h;}h.wheels=false;int gx=1300;int gz=0;int gy=0;bool home=s.stage==HOMEWARD;
+    if(!home){gx=s.gates[s.gate*3];gz=s.gates[s.gate*3+1];gy=s.gates[s.gate*3+2];h.throttle=600;}else{h.wheels=true;h.flaps=1000;h.throttle=330;gy=q_max(f.place.x-q_int(1150),0)/Q_ONE/19;if(f.shown_speed()>q_int(58)){h.throttle=0;}if(f.touching>0||f.height(flat_land())<q_int(9)){h.throttle=0;}}
+    if(s.gate==s.count()-1){h.wheels=true;h.flaps=1000;h.throttle=450;if(f.shown_speed()>q_int(66)){h.throttle=100;}}
+    int want=angle_of(f.place.z-q_int(gz),f.place.x-q_int(gx));if(home){want=q_clamp(q_mul(f.place.z,qn(5,1000)),-qn(3,10),qn(3,10));}int turn=want-f.heading();int half=qn(3141592654,1000000000);if(turn>half){turn-=2*half;}if(turn< -half){turn+=2*half;}
+    int lead=qn(8,100);if(home){lead=qn(2,100);}if(turn-q_mul(f.bank(),qn(35,100))>lead){h.roll=1000;}if(turn-q_mul(f.bank(),qn(35,100))< -lead){h.roll=-1000;}if(home&&h.roll!=0){h.roll=h.roll/3;}
+    int up=q_int(gy)-f.place.y+qn(138,100);if(up>q_int(20)){h.pull=500;}if(up< -q_int(20)){h.pull=-400;}if(home){h.pull=q_clamp(q_to(q_mul(up,qn(3,100)),1000)-150,-400,300);}return h;}
+int main(){Judge j=new Judge{failed:0};Land l=hilly();
+    Sortie a=flown(l,SHOWN,1000);j.that(a.stage==DOWN&&a.gate==a.count(),"shown how, she goes round every gate and stops on the runway: "+said(a));j.that(a.clean==a.count(),$"through the middle of {a.clean} rings of {a.count()}");j.that(a.points>900&&a.points<=999,$"which pays {a.points} of 999, {a.f.steps/STEPS} seconds after starting");
+    Sortie b=flown(l,SHOWN,1);j.that(b.points==a.points&&b.f.steps==a.f.steps&&b.f.place.x==a.f.place.x,"put away and got out again at every step, it is the same flight");
+    Sortie c=sortie(EASY);int most=0;for(int i=0;i<STEPS*900&&!c.over();i+=1){c.tick(plain_player(c),l);most=q_max(most,q_abs(c.f.bank()));}j.that(c.stage==DOWN&&c.points>500,$"a plain player with help gets home with {c.points}: "+said(c));j.that(most<qn(135,100),"and is never tipped far over");
+    Sortie d=sortie(EASY);for(int i=0;i<STEPS*60;i+=1){d.tick(hands_off(),l);}j.that(d.stage==READY&&d.points==0&&d.f.touching==3,"with nobody touching anything she stays where she is");
+    int low=1000000;for(int i=0;i<a.count();i+=1){low=m_min(low,a.gates[i*3+2]-q_to(l.at(q_int(a.gates[i*3]),q_int(a.gates[i*3+1])),1));}j.that(low>HOOP+40,$"every ring stands clear of the ground, the lowest by {low-HOOP} m");
+    if(j.failed>0){return 1;}return 0;}

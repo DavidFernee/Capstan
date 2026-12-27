@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>First Solo: Avalon</title>
+<meta name="claude:search" content="A flight simulator game in the browser. Take off from Avalon in a turboprop trainer, fly through eleven rings round the You Yangs over real satellite land, and come home over the bay to land for a score. Seen from a detailed cockpit or from outside; played with keys, a gamepad or a finger.">
+<style>
+  :root { --ink: #F4F1E8; --hot: #FF8A2A; --deep: #0D1A24; --line: rgba(244, 241, 232, .28); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--deep); color: var(--ink); font: 500 16px/1.5 Solo, "Avenir Next", "Segoe UI", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  #said { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: min(92vw, 620px); padding: 9px 18px; background: rgba(13, 26, 36, .74); border-radius: 6px; text-align: center; font-size: clamp(15px, 1.5vw, 19px); }
+  #said b { color: var(--hot); font-weight: 700; }
+  #tally { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); font-variant-numeric: tabular-nums; font-size: 15px; text-shadow: 0 1px 3px #000A; }
+  #tally strong { display: block; font-size: 26px; line-height: 1.1; }
+  #corner { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 6px; }
+  .small { padding: 8px 13px; min-height: 40px; background: rgba(13, 26, 36, .62); border-radius: 6px; font-size: 14px; }
+  .small:hover { background: rgba(13, 26, 36, .85); }
+  .card { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; gap: 18px; padding: 24px max(24px, 8vw); background: linear-gradient(90deg, rgba(9, 19, 27, .93) 0, rgba(9, 19, 27, .72) 46%, rgba(9, 19, 27, .05) 82%); overflow: auto; }
+  h1 { font-size: clamp(40px, 7vw, 88px); line-height: .95; font-weight: 800; letter-spacing: -.03em; }
+  h1 span { display: block; color: var(--hot); }
+  .card p { max-width: 46ch; }
+  .go { display: flex; flex-wrap: wrap; gap: 10px; }
+  .go button { padding: 13px 22px; min-height: 48px; border: 1.5px solid var(--line); border-radius: 6px; font-weight: 650; }
+  .go button:first-child { background: var(--hot); border-color: var(--hot); color: #1C0D02; }
+  [inert] { opacity: .45; } .go button:hover { border-color: var(--ink); }
+  .keys { display: grid; grid-template-columns: repeat(2, auto); gap: 5px 26px; font-size: 14.5px; }
+  .keys div { display: flex; gap: 10px; align-items: baseline; } .keys kbd { min-width: 7.2em; font-weight: 700; font-size: 13.5px; color: var(--hot); }
+  .card small { max-width: 62ch; font-size: 12.5px; line-height: 1.5; opacity: .72; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; } td { padding: 5px 26px 5px 0; border-bottom: 1px solid var(--line); } td:last-child { text-align: right; padding-right: 0; font-weight: 700; }
+  #touch { position: fixed; inset: 0; pointer-events: none; } #touch > * { pointer-events: auto; touch-action: none; position: absolute; }
+  #stick { right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: 148px; height: 148px; border-radius: 50%; border: 2px solid var(--line); background: rgba(13, 26, 36, .35); } #knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px; border-radius: 50%; background: rgba(244, 241, 232, .75); }
+  #power { left: max(20px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); width: 62px; height: 178px; border-radius: 8px; border: 2px solid var(--line); background: rgba(13, 26, 36, .35); } #power i { position: absolute; left: 5px; right: 5px; bottom: 5px; border-radius: 4px; background: var(--hot); opacity: .85; } #power span { position: absolute; top: 5px; width: 100%; text-align: center; font-size: 12px; font-style: normal; }
+  #taps { left: calc(max(20px, env(safe-area-inset-left)) + 76px); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+  /* Shroud's display draws all of it; the page's buttons lie over their pictures, and the words are kept for a screen reader. */
+  #drawn { position: fixed; inset: 0; pointer-events: none; } #said kbd { font: inherit; color: var(--hot); }
+  .drawn #tally { display: none; } .drawn #said { left: 0; top: 0; transform: none; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .drawn #corner { inset: 0; display: block; pointer-events: none; } .drawn #corner > * { pointer-events: auto; }
+  .drawn #corner .small, .drawn #touch .small, .drawn #stick, .drawn #power { background: none; border-color: transparent; color: transparent !important; min-height: 0; padding: 0; } .drawn #stick > *, .drawn #power > * { display: none; } .drawn #taps { display: contents; }
+  @media (hover: hover) { .drawn #corner .small:hover { background: rgba(244, 241, 232, .14); } }
+  @media (max-width: 620px) { .card { background: rgba(9, 19, 27, .78); } .keys { grid-template-columns: auto; } #said { top: 64px; } }
+  @media (max-height: 480px) { .card { gap: 10px; padding-top: 14px; padding-bottom: 14px; align-content: start; } h1 { font-size: 38px; } h1 span { display: inline; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="The view from the cockpit"></canvas>
+<div id="drawn"></div>
+<div id="tally" hidden><strong id="points">0</strong><span id="gates"></span></div>
+<div id="said" role="status" hidden></div>
+<div id="corner" hidden><button class="small" id="eye">View</button><button class="small" id="hush">Sound</button><button class="small" id="stop">Pause</button></div>
+<div id="touch" hidden><div id="power"><i></i><span>POWER</span></div><div id="taps"><button class="small" id="legs">Wheels</button><button class="small" id="flap">Flaps</button><button class="small" id="hold">Brake</button></div><div id="stick"><div id="knob"></div></div></div>
+<section class="card" id="start">
+  <h1>First Solo <span>Avalon</span></h1>
+  <p id="wait">Getting the aircraft ready…</p>
+  <p id="intro">Take off from Avalon, fly the gates round the You Yangs, come home over the bay and land. About eight minutes.</p>
+  <div class="go" id="go" inert><button data-mode="1">Fly with help</button><button data-mode="0">Full control</button><button data-mode="2">Watch a flight</button></div>
+  <div class="keys" id="keys">
+    <div><kbd>↓ ↑ or S W</kbd>climb, dive</div><div><kbd>← → or A D</kbd>turn</div><div><kbd>R F</kbd>power up, down</div><div><kbd>Q E</kbd>rudder</div><div><kbd>G</kbd>wheels</div><div><kbd>V</kbd>flaps</div><div><kbd>B</kbd>brakes</div><div><kbd>C</kbd>view</div><div><kbd>drag</kbd>look round</div><div><kbd>wheel</kbd>closer, further</div><div><kbd>P</kbd>pause</div>
+  </div>
+  <p id="thumbs" hidden>The round stick turns, climbs and dives. Slide POWER up and down on the left. The buttons beside it work the wheels, the flaps and the brakes. Drag anywhere else to look round, and pinch to come closer or go further off.</p>
+  <small id="credits">A game, and nothing in it is for training. The aircraft's size and its screens follow what its maker has published; how it flies, what the screens say and the rest of the cockpit are made up. No defence force or manufacturer made or approved it. The land is real, from open data: contains modified Copernicus Sentinel data 2026; heights &copy; DLR e.V. 2010-2014 and &copy; Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; tree heights &copy; Meta and World Resources Institute (CC BY 4.0); &copy; ESA WorldCover 2021 (CC BY 4.0); roads and buildings &copy; OpenStreetMap contributors and Overture Maps Foundation (ODbL). Close detail is worked out, not seen. Not for navigation.</small>
+</section>
+<section class="card" id="end" hidden><h1 id="verdict"></h1><p id="why"></p><table id="sums"></table><div class="go"><button id="again">Fly again</button><button id="menu">Menu</button></div></section>
+<script src="sound.js"></script>
+<script src="menus.js"></script>
+<script src="front.js"></script>
+<script src="light.js"></script>
+<script src="land.js"></script>
+<script src="draw.js"></script>
+<script src="crash.js"></script>
+<script src="hear.js"></script>
+<script src="hud.js"></script>
+<script src="display.js"></script>
+<script src="play.js"></script>
+</body>
+</html>
