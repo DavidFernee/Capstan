@@ -184,7 +184,7 @@ PRIV_TABLE_TEST = build/privileged_table_test.cap
 TEST_SRC = $(subst compiler/authority_production.cap,compiler/authority_test.cap,$(subst $(PRIV_TABLE),$(PRIV_TABLE_TEST),$(SRC)))
 RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
-.PHONY: all bootstrap native fmt lsp test-toolchain test clean
+.PHONY: all bootstrap native fmt lsp mac-pack test-toolchain test clean
 
 # The test toolchain is not part of `all` (option B): `make test-toolchain` builds it, and
 # tests/run.sh does so itself.
@@ -302,6 +302,12 @@ build/capstan-lsp: build/capstanc $(LSP_SRC) $(RT)
 	$(WRAP) $@
 
 lsp: build/capstan-lsp
+
+# Capstan for a Mac without developer tools, made on any machine: build/mac/capstan-macos-arm64.tar.gz and the
+# script that installs it (docs/NATIVE-MACOS.md). MAC_ADDRESS is where the pack will be fetched from.
+MAC_ADDRESS =
+mac-pack: build/capstanc
+	python3 -I tools/mac/pack.py . ./build/capstanc build/mac $(if $(MAC_ADDRESS),--address $(MAC_ADDRESS)) --lsp $(LSP_SRC) --compiler $(SRC)
 
 # The test toolchain (option B, CSOURCE-V0.2 section 12): the test compiler and the test language
 # server, the only builds that accept --seachest-tests, --privileged-tests and privilegedTests.

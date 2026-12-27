@@ -3,3 +3,5 @@
   networking are refused for now. Tested on an Apple M2 and, automatically, in
   a stand-in for macOS on an emulated processor.
 - `bin/capstan-launch.zsh` starts a Capstan program as `bin/capstan-launch` does, on a Mac that has no Python.
+- `make mac-pack` packs Capstan for a Mac without developer tools, with a script that installs it into `~/.capstan`;
+  `capstan run`, `build`, `check`, `fmt` and `lsp` work there without Python or a C compiler.

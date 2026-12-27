@@ -58,12 +58,31 @@ Mac has. A program that takes no file names can be started by itself.
 bin/capstan-launch.zsh ./capstanc native --macos -o program --rt lib/native/rt.cap program.cap
 ```
 
+## Installing it on a Mac
+
+`make mac-pack`, on any machine that builds Capstan, makes two files in `build/mac/`: `capstan-macos-arm64.tar.gz` (the
+compiler, the formatter, the language server, the standard library and the commands) and `install.zsh`, which holds the
+pack's SHA-256 and takes no other. On the Mac, with both files in one folder:
+
+```sh
+zsh install.zsh capstan-macos-arm64.tar.gz
+~/.capstan/bin/capstan run hello.cap
+```
+
+Everything goes into `~/.capstan`; it needs no administrator's password and changes nothing else. A pack that does not
+work on the Mac is not installed, and an older one is replaced only by one that does. `capstan` has `run`, `build`,
+`check`, `fmt`, `lsp` and `version` there; `test` needs the C backend for now.
+
+With `make mac-pack MAC_ADDRESS=https://...` the script fetches the pack from there itself. Nothing is published yet, so
+there is no such address. The SHA-256 is worth as much as the way the script itself came.
+
 ## Tests
 
 - `tests/mac/mac.py`: every program of `tests/runtime` and `tests/accept` that builds for x86-64 must say the same and end
   the same as there; each file and fingerprint is read again; 13 faults must each be refused at the start. With
   `--compiler`, the compiler for a Mac compiles itself to the very same file.
 - `tests/mac/launch.py`: the two launchers pass the same.
+- `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.
 - `tests/helm/arm_words.py`: every hand-written instruction is what the assembler makes of its text.
 - `tests/mac/bundle.py` packs the check for a real Mac, `tests/mac/on_a_mac.zsh`.
 
