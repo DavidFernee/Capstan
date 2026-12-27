@@ -92,6 +92,9 @@ const int WAYS_ROUND_=64;const int RING_=12*PER_MM;const int RINGS_=170;
 int way_round_(int x,int y,int z){int way=0;int ax=m_abs(x);int az=m_abs(z);int t=0;if(ax+az>0){t=ax*(WAYS_ROUND_/4)/(ax+az);}way=t;if(z<0){way=WAYS_ROUND_/2-1-t;}if(x<0){way=WAYS_ROUND_-1-way;}return m_clamp(y/RING_,0,RINGS_-1)*WAYS_ROUND_+m_clamp(way,0,WAYS_ROUND_-1);}
 List<int> hangs_out_(Unfolded u){List<int> l=new List<int>(RINGS_*WAYS_ROUND_,0);for(int t=0;t+2<u.tri.len();t+=3){int a=u.tri[t]*3;int b=u.tri[t+1]*3;int c=u.tri[t+2]*3;int long_=0;for(int q=0;q<3;q+=1){long_=m_max(long_,m_max(m_abs(u.pos[a+q]-u.pos[b+q]),m_max(m_abs(u.pos[b+q]-u.pos[c+q]),m_abs(u.pos[a+q]-u.pos[c+q]))));}
         int m=long_/(8*PER_MM)+1;for(int i=0;i<=m;i+=1){for(int j=0;i+j<=m;j+=1){int k=m-i-j;int x=(u.pos[a]*i+u.pos[b]*j+u.pos[c]*k)/m;int y=(u.pos[a+1]*i+u.pos[b+1]*j+u.pos[c+1]*k)/m;int z=(u.pos[a+2]*i+u.pos[b+2]*j+u.pos[c+2]*k)/m;int g=way_round_(x,y,z);l[g]=m_max(l[g],whole_root_(x*x+z*z));}}}return l;}
+const int NO_SLEEVE_=1<<40;
+// How low the sleeve of an arm that hangs comes. NO_SLEEVE_ if it does not come well down the arm: a vest has an edge on the shoulder and leaves the armpit bare.
+int sleeve_end_(Unfolded u,int arm){int low=1<<40;int high=-low;for(int i=0;i<u.kind.len();i+=1){int much=0;for(int e=0;e<4;e+=1){if(whose_arm_(u.bone[i*4+e])==arm){much+=u.share[i*4+e];}}if(much>=768){low=m_min(low,u.pos[i*3+1]);high=m_max(high,u.pos[i*3+1]);}}if(high-low<130*PER_MM){return NO_SLEEVE_;}return low;}
 void under_cloth_(Unfolded u,Borne_ w,List<int> down){Carved f=w.f;List<int> pos=borne_along_(f.pos,w.bone,w.share,down,false);List<int> nor=borne_along_(f.nor,w.bone,w.share,down,true);List<int> kept=u.pos;u.pos=borne_along_(u.pos,u.bone,u.share,down,false);
     // An arm by the cloth that goes with that arm, and the rest by what goes with the rest: at rest a hand hangs beside a hip, and its forearm is not under the trousers.
     int n=f.pos.len()/3;List<bool> covered=new List<bool>(n,false);List<bool> may=new List<bool>(n,false);
@@ -99,6 +102,8 @@ void under_cloth_(Unfolded u,Borne_ w,List<int> down){Carved f=w.f;List<int> pos
         List<bool> l=under_it(u,which,pos,nor);
         // Round the armpit the skin is shared, and either cloth will do.
         for(int i=0;i<n;i+=1){int part=0;for(int e=0;e<4;e+=1){if(whose_arm_(w.bone[i*4+e])==arm){part+=w.share[i*4+e];}}bool mine=whose_arm_(w.bone[i*4])==arm;if(mine){may[i]=!bare_there_(w.bone[i*4]);}if(l[i]&&(mine||part>=80)){covered[i]=true;}}}
+    // High up a sleeve, where arm, side and cloth all meet, there may be no cloth just outside a corner of skin, and yet it is inside the sleeve. The arms hang straight down here, so what is above the sleeve's end is.
+    for(int arm=1;arm<3;arm+=1){int end_=sleeve_end_(u,arm);if(end_==NO_SLEEVE_){continue;}for(int i=0;i<n;i+=1){if(whose_arm_(w.bone[i*4])==arm&&pos[i*3+1]>end_+15*PER_MM){covered[i]=true;}}}
     List<int> out_=hangs_out_(u);for(int i=0;i<n;i+=1){int b=limbs_bone(w.bone[i*4]);if(b>=FIRST_SIDE||b==OF_HEAD_){continue;}int x=pos[i*3];int z=pos[i*3+2];if(out_[way_round_(x,pos[i*3+1],z)]>whole_root_(x*x+z*z)-4*PER_MM){covered[i]=true;}}
     u.pos=kept;
     // Skin that far under cloth is never seen, not even up a sleeve, and there is more of it than of what is. On the trunk less far will do: an arm that comes down takes the cloth beside it along, and what is left standing there would be outside.
