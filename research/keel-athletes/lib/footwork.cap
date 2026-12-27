@@ -309,7 +309,10 @@ export void keeps_clear_(List<Lifted_> l,int face,int free_l,int free_r){int si=
 export Lifted_ as_far_as_it_reaches_(Physique b,Footstep_ g,Lifted_ f,P3 hip,int long_){if(!f.down||f.down_by<0){return f;}int deg=f.down_by;P3 a=f.at_;while(deg<75&&far_apart(a,hip)>long_){deg+=1;a=turned_foot_(b,g,deg);}if(deg==f.down_by){return f;}return new Lifted_{at_:a,down_by:deg,yaw:f.yaw,down:true,toes:toes_bend_(deg*64)};}
 // A shin goes only so far forward over a flat foot. Sinking lower than that, to stop or to turn, they come up on the ball of the foot.
 const int SHIN_OVER_FOOT_=43;                                               // degrees
-export Lifted_ heel_gives_(Physique b,Footstep_ g,Lifted_ f,P3 hip){if(!f.down||f.down_by<0){return f;}int deg=f.down_by;P3 a=f.at_;while(deg<60&&angles_in_(b,hip,a,f.yaw,deg)[2]>SHIN_OVER_FOOT_*64){deg+=1;a=turned_foot_(b,g,deg);}if(deg==f.down_by){return f;}return new Lifted_{at_:a,down_by:deg,yaw:f.yaw,down:true,toes:toes_bend_(deg*64)};}
+const int HANGS_CLEAR_=12;                                                  // thousandths of height such a foot is picked up further, so that hanging toes do not trail along the ground, by eye
+// A foot in the air is held to the same: just off the ground, with the shin still well forward over it, its toes hang until the shin has come upright.
+Lifted_ toes_hang_(Physique b,Footstep_ g,Lifted_ f,P3 hip,int free){int deg=f.down_by;while(deg<60&&angles_in_(b,hip,f.at_,f.yaw,deg)[2]>SHIN_OVER_FOOT_*64){deg+=1;}if(deg==f.down_by){return f;}Footstep_ way_=new Footstep_{from_:g.from_,to:g.to,at_:g.at_,yaw:f.yaw,fast:g.fast,own:g.own};P3 on=less(turned_foot_(b,way_,deg),turned_foot_(b,way_,f.down_by));int up=m_max(on.y,0)+b.tall*PER_MM*HANGS_CLEAR_/1000*m_min(deg-f.down_by,20)/20*free/1024;return new Lifted_{at_:p3(f.at_.x+on.x,f.at_.y+up,f.at_.z+on.z),down_by:deg,yaw:f.yaw,down:false,toes:f.toes};}
+export Lifted_ heel_gives_(Physique b,Footstep_ g,Lifted_ f,P3 hip,int free){if(!f.down){return toes_hang_(b,g,f,hip,free);}int deg=f.down_by;P3 a=f.at_;while(deg<60&&angles_in_(b,hip,a,f.yaw,deg)[2]>SHIN_OVER_FOOT_*64){deg+=1;a=turned_foot_(b,g,deg);}if(deg==f.down_by){return f;}return new Lifted_{at_:a,down_by:deg,yaw:f.yaw,down:true,toes:toes_bend_(deg*64)};}
 export void steps_in(Physique b,Tread t,int i,Stance p,int near){int v=t.fast[i];int low=t.high[i]*(1000-m_max(1400-v,0)*near/1024*70/1400)/1000;List<Lifted_> f=new List<Lifted_>();
     for(int s=0;s<2;s+=1){f.push(foot_at_(b,t,s,i*t.step));}keeps_clear_(f,t.face[i],loose_(t,0,i*t.step),loose_(t,1,i*t.step));
     keep_apart_(b,t,i,f);
@@ -318,7 +321,7 @@ export void steps_in(Physique b,Tread t,int i,Stance p,int near){int v=t.fast[i]
     int sink=0;for(int s=0;s<2;s+=1){if(f[s].down){P3 h=r.thigh[s].o;P3 c=f[s].at_;int x=h.x-c.x;int z=h.z-c.z;sink=m_max(sink,h.y-c.y-whole_root_(m_max(long_*long_-x*x-z*z,long_*long_/4)));}}
     if(sink>0){low=low-m_min(sink,60*PER_MM);hips_to_(b,p,low);r=boned(b,p);}
     // Where a planted foot is a little too far off for the leg, they go up on their toes: the toes stay where they are.
-    for(int s=0;s<2;s+=1){Footstep_ g=footprint_(t,s,i*t.step);g=pivoted_(b,t,s,g,m_min(i*t.step,g.to));f[s]=heel_gives_(b,g,as_far_as_it_reaches_(b,g,f[s],r.thigh[s].o,long_),r.thigh[s].o);}
+    for(int s=0;s<2;s+=1){Footstep_ g=footprint_(t,s,i*t.step);g=pivoted_(b,t,s,g,m_min(i*t.step,g.to));f[s]=heel_gives_(b,g,as_far_as_it_reaches_(b,g,f[s],r.thigh[s].o,long_),r.thigh[s].o,loose_(t,s,i*t.step));}
     for(int s=0;s<2;s+=1){int d=(f[s].down_by*WHOLE_TURN/360)&65535;int c=turn_cosine_(d)>>10;p.n[76+s]=f[s].toes;p.foot(s,(tenths_sine_(f[s].yaw)*c)>>10,-turn_sine_(d),(tenths_cosine_(f[s].yaw)*c)>>10);}hips_to_(b,p,low);
     for(int s=0;s<2;s+=1){int yaw=(f[s].yaw+t.face[i]+(1-2*s)*60)/2;leg_to_(b,p,s,f[s].at_,p3(tenths_sine_(yaw),0,tenths_cosine_(yaw)));}}
 // ---- the rest of them: the trunk leans and turns, and an arm goes with the other side's leg, whichever way they are going

@@ -463,6 +463,19 @@ KeelMotion keel_motion(Physique b, Movement m, int met, int speed, int there, Br
     return new KeelMotion{how: doable_move(b, m), path: played(b, m), over: m.lasts(), met: met, speed: speed, there: there,
         air: air, whose: b, from_across: 0, from_ahead: 0, turned: 0};
 }
+// For the doors that add to this one: a movement of this person's, breathing as they are now, and how full their chest looks while
+// they do it, once every GT milliseconds.
+export KeelMotion keel_breathing(KeelAthlete who, Movement m) {
+    return keel_motion(who.body(), m, 0, 0, 0, breath_standing(who.able, m.lasts()));
+}
+export List<int> keel_how_full(KeelAthlete who, int lasts) {
+    Breath air = breath_standing(who.able, lasts);
+    List<int> full = new List<int>();
+    for (int ms = 0; ms <= lasts; ms += GT) { full.push(air.air(ms)); }
+    return full;
+}
+export int keel_number_of(KeelAthlete who) { return who.number; }
+export int keel_share_of(KeelEffort effort) { return keel_effort(effort).thousandths(); }
 // A run, breathing in time with their feet.
 KeelMotion keel_ran(Able able, Movement m, int there) {
     return keel_motion(able.body(), m, 0, 0, there, breath_running(able, m, m.lasts()));

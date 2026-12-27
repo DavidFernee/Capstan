@@ -74,3 +74,8 @@
 - Keel athletes: nobody sinks into a crouch turning about while they slow, and the first foot off backwards stays off its toes. The fast bowler goes over a straighter front leg. A throwing arm may be drawn back as far as throwers were measured to draw it.
 - Keel athletes: the legs have the short head of the biceps femoris, a tenth muscle, and joints damped as measured; walk and run are learned again with them, and the running knee folds 86 to 91 degrees (from the soccer work).
 - Keel athletes: somebody who has stood for a while no longer buckles at the knee as they walk on.
+- Keel athletes: somebody flat on the back gets up the way filmed adults most often did, one hand pushing, the other reaching, up through a lopsided squat (`up_off_the_back`), and nothing in it is more than a body can do.
+- Keel athletes: called back while still walking away fast, nobody's ankle bends past where ankles stop as they turn (found by the work on how people stand and step). A foot just off the ground lets its toes hang until the shin has come upright.
+- Keel athletes: and somebody on their side comes up on the elbow and over the hip, the upper leg stepping across (`up_off_the_side`).
+- Keel athletes: out of breath, people bend over with their hands on their knees, and the hands stay there while the chest fills and empties. A game asks with `keel_gets_up` and `keel_gets_breath_back` (`doors/recovering.cap`).
+- Keel: a program too large for the native compiler is linked the way every Capstan program is (`tools/capstan-cc`), as they refuse to start otherwise.
