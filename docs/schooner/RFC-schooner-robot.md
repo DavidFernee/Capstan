@@ -412,7 +412,8 @@ The aim is that none can. These are the places where that is not yet true.
 | Sensors can be wrong. The gate notices silence and impossible readings, not a plausible lie. | independent sensors |
 | A program that stops closes the doors it served, and whoever waits for it learns that it has gone. One that goes on running but never answers still leaves its callers waiting. | time limits on calls |
 | A started system cannot start a program with a device or a window again (§9.3), so a storage or a screen that fails is gone until the machine restarts. | setting the device back to a known state first |
-| While a visitor is started afresh (§9.4), every other program on that core stands still: 61 ms for 1 MiB on an emulated processor, and more for a browser of real size. | wiping in steps, in the visitor's own time |
+| While a visitor's new map is made and looked at (§9.4), every other program on that core stands still: 11 ms on an emulated processor with five programs, and somewhat more for a larger one. | looking at the maps in steps, which needs a proof that they do not change in between |
+| Which screen is on the display (§9.5) is the board's to carry out. No board does it yet: the test plays that part. | the Mac's board; a display driver |
 | Programs that may talk can still be fooled by what they are told, for example an AI agent given a hostile instruction. It can then do only what its role allows. | labels on data (classification RFC) |
 
 ## 7. The robot library
@@ -579,15 +580,40 @@ One program can be started again while the system runs, as often as the person a
 2. `spaces_safe` looks at all the maps together again, the same check as before the first start. Maps leave
    `kernel/helm/space.cap` in one place only, straight after it, and `tools/hol_space_check.py` refuses a source in which that is not so. So the theorem that programs share no memory
    (§6.1, `lib/hol/space.cap`) holds of the new maps as it did of the first.
-3. The program's memory is wiped and filled from its image. The processor forgets the old map, as it does whenever a program is entered.
+3. The program's memory is wiped and filled from its image, in steps of some microseconds and in the program's own time (`fill_step` in `kernel/helm/program.cap`).
+   It runs only when all of that is done: `run` has no other way in. The processor forgets the old map, as it does whenever a program is entered.
 4. `k_anew` counts the start, and forgets what the program waited for and whom it owed an answer. It grants nothing.
 
-Only the desktop can ask for it (`ASK_AFRESH`), once for each press of the person's, and it is told the count, which stands beside
+Only the approver (§9.5) can ask for it (`ASK_AFRESH`), once for each press of the person's, and it is told the count, which stands beside
 the badge on everything the new start says (`MESSAGE_START`). A visitor that was stopped for doing what it may not is ready to be started again.
 
-It takes the kernel time, in which nobody else runs: about 61 ms for a program with 1 MiB, counting one nanosecond for each instruction. More memory
-takes longer. The robot edition has no such program, so nothing that moves can be held up. `tests/helm/visit.py` starts one eight times on
+Making and looking at the maps takes the kernel time in which nobody else runs: about 11 ms with five programs, counting one nanosecond for each instruction.
+The rest, 50 ms for a program with 1 MiB, is the visitor's own time. The robot edition has no such program, so nothing that moves can be held up. `tests/helm/visit.py` starts one five times on
 each board, half of the times after it was stopped for writing outside its memory.
+
+### 9.5 Asking the person
+
+Some things only the person may allow, such as a site that is on no list. If the desktop asked them, somebody who had taken the desktop over could show one site
+and approve another, or press the button by themselves. So the question comes from a small program of its own, the approver (role `Approver`),
+on a screen of its own, and the kernel sees to it that nothing comes between it and the person (`kernel/helm/attention.cap`):
+
+1. The desktop can only ask for something to be approved (door `Consent`). It can approve nothing (door `Approve`), nor start a visitor.
+2. The kernel tells the board whose screen to show: the approver's, or the desktop's. No program can. Both are memory of their own program
+   alone, and a plan is refused unless they are of one size.
+3. Everything that is pressed goes to the program whose screen is shown, and to no other. The approver can therefore not be pressed for by
+   the desktop, which does not learn what is pressed either.
+4. The approver comes up once at most for each press that the desktop was given, so it cannot be made to come up again and again by itself.
+5. A press counts for the approver only when the board has said that its picture is on the display, a second has passed since, and every key
+   and button has been up. So somebody typing fast does not approve what they have not seen. One press allows one thing.
+6. After a minute the desktop is back, whatever the approver does. If the approver is stopped, the desktop is back at once.
+
+`kernel/helm/attention_tests.cap` tests each rule by itself and in 200 random runs against a second account of what happened. In `tests/helm/visit.py`
+the desktop behaves as if somebody had taken it over, on both boards. No theorem covers these rules yet; that only an approver can
+tell the network program of an approval is proved for the plan's source (`approve` in `lib/hol/plan_start.cap`).
+
+What this does not do: the approver is still told by the desktop what to ask about, so it must show the site itself and never the desktop's words for it. A desktop that
+somebody has taken over can draw a false approver, but what is pressed there approves nothing. And the board has to show the screen that the kernel names,
+and to tell the truth about when it does.
 
 ## 10. Decisions (David, 25 to 27 December 2026)
 

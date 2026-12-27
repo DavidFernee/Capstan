@@ -59,6 +59,27 @@ test "a name that only looks like a listed one is not reached" {
     }
 }
 
+test "all of gov and int may be listed, and no other whole ending" {
+    List<ListedSite> l = listed();
+    list(l, ORDINARY, "gov", true);
+    list(l, ORDINARY, "int", true);
+    if (let r = reach_new(l, ORDINARY, UNTRUSTED)) {
+        assert(allows(r, ORDINARY, 1, "www.nasa.gov"));
+        assert(allows(r, ORDINARY, 1, "who.int"));
+        assert(!allows(r, ORDINARY, 1, "gov"));
+        assert(!allows(r, ORDINARY, 1, "evilgov"));
+        assert(!allows(r, ORDINARY, 1, "nasa.gov.example"));
+        assert(!allows(r, ORDINARY, 1, "a.xint"));
+        assert(!allows(r, UNTRUSTED, 1, "who.int"));
+        assert(!gives(r, 1, "who.int"));
+    } else { assert(false); }
+    list(l, ORDINARY, "com", true);
+    assert(refused(l, ORDINARY, UNTRUSTED));
+    List<ListedSite> whole = listed();
+    list(whole, ORDINARY, "gov", false);
+    assert(refused(whole, ORDINARY, UNTRUSTED));
+}
+
 test "a program does not reach another's sites" {
     Reach r = a_reach();
     assert(!allows(r, WEATHER, 1, "gov.au"));

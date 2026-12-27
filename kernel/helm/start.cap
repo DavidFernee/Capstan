@@ -18,6 +18,8 @@ export struct Running {
     int ran;                    // how long it has run, on the processor's clock
     Spaces maps;                // of all that were started together, and its number among them
     int number;
+    Filling filling;            // of its pages, for this start. Until that is done it does not run
+    int rate;                   // of the processor's clock, which a PC has to measure
 }
 
 export enum Begun { Programs(List<Running> programs), Not(string reason) }
@@ -30,8 +32,14 @@ const int KERNEL_MEMORY_PC = 1044480;   // ... only what lies below its devices,
 // The first of two pages that no program reaches or is kept in.
 export int board_page() { return first_frame() + REGISTER_PAGES - BOARD_PAGES; }
 
-// The pages behind the registers and the copy of the kernel's own map: the programs' tables, then the programs.
-int after_kernel() { return first_frame() + REGISTER_PAGES + HOME_TABLES; }
+// The page behind the registers and the copy of the kernel's own map. The sound chip reads it and writes its place there, and no program
+// has it (compiler/native_schooner_arm.cap, arm_sound_on). Then the pages that the chip plays, and it begins what may be a program's.
+int sound_page() { return first_frame() + REGISTER_PAGES + HOME_TABLES; }
+
+int after_kernel() { return sound_page() + 1; }
+
+// Behind them: the programs' tables, then the programs.
+int first_tables() { return after_kernel() + SOUND_PAGES; }
 
 // How many tables programs with so many pages can need: one that each starts from, and for each of five parts two, one
 // more to begin in the middle of, and one for every 512 pages.
@@ -57,7 +65,7 @@ Machine this_machine(int tables) {
     }
     return new Machine{
         processor: processor, kernel_first: memory_first(), kernel_end: after_kernel(), kernel_table: kernel_table(),
-        first_table: after_kernel(), table_pages: tables,
+        first_table: first_tables(), table_pages: tables,
         programs_end: first_frame() + machine_frames(), memory_end: memory_first() + memory
     };
 }
@@ -86,14 +94,14 @@ void write_tables(Tables t, int from) {
 Begun put_in_place(Spaces s, List<Loaded> loaded) {
     write_tables(s.tables, 0);
     List<Running> programs = new List<Running>();
+    int rate = machine_clock_rate();
     for (int i = 0; i < loaded.len(); i += 1) {
-        if (let registers = program_load(loaded[i], s.places[i])) {
-            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), sites: new List<List<int>>(), place: new List<int>(), ran: 0, maps: s, number: i};
-            for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
-            programs.push(r);
-        } else {
-            return Begun.Not("an image names a place that it does not have");
-        }
+        Filling f = new_filling(loaded[i], s.places[i]);
+        while (!is_filled(f) && !is_wrong(f)) { fill_step(f); }
+        if (is_wrong(f)) { return Begun.Not("an image names a place that it does not have"); }
+        Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), sites: new List<List<int>>(), place: new List<int>(), ran: 0, maps: s, number: i, filling: f, rate: rate};
+        for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, f.registers[k]); }
+        programs.push(r);
     }
     return Begun.Programs(programs);
 }
@@ -104,14 +112,21 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     if (images.len() > REGISTER_PAGES - BOARD_PAGES || rooms.len() != images.len()) { return Begun.Not("too many programs"); }
     for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].heap < 1 || rooms[i].screen < 0) { return Begun.Not("a program's memory is not said"); } }
     for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].chip < 0 || rooms[i].chip > most_chip()) { return Begun.Not("the board has no flash chip of that size"); } }
+    int sounds = 0;
     int cards = 0;
     for (int i = 0; i < rooms.len(); i += 1) {
+        if (rooms[i].sound) {
+            sounds += 1;
+            if (rooms[i].chip > 0 || rooms[i].card || rooms[i].screen > 0) { return Begun.Not("a program has two devices"); }
+            if (machine_sound() != sound_page()) { return Begun.Not("the board has no sound chip"); }
+        }
         if (!rooms[i].card) { continue; }
         cards += 1;
         if (rooms[i].chip > 0) { return Begun.Not("a program has two devices"); }
         if (machine_card() == 0) { return Begun.Not("the board has no network card"); }
     }
     if (cards > 1) { return Begun.Not("two programs have the network card"); }
+    if (sounds > 1) { return Begun.Not("two programs have the sound chip"); }
     int pages = 0;                          // of all programs together
     int again = 0;                          // tables for one that can be started afresh
     if (let counted = pages_of(images, rooms, 0)) {
@@ -121,7 +136,7 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     int shown = pages;                      // and with the flash chip's, which are not memory but need tables too
     for (int i = 0; i < rooms.len(); i += 1) { shown += rooms[i].chip; }
     int tables = tables_for(images.len(), shown) + again;
-    int first = after_kernel() + tables;
+    int first = first_tables() + tables;
     if (first + pages > first_frame() + machine_frames()) { return Begun.Not("the programs would need more memory than this machine has"); }
     if (let loaded = pages_of(images, rooms, first)) {
         List<Image> parts = new List<Image>();
@@ -138,9 +153,9 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     return Begun.Not("an image cannot be read");
 }
 
-// Start one of these programs afresh, that is not running and will not until this is done: its memory is wiped, and it gets other places,
-// which are looked at together with all the others', as at the start. They must be all that were started together, in that order.
-// Returns "", or why it cannot run again. This takes memory of the kernel's own and some milliseconds, so no robot does it.
+// Start one of these programs afresh, that is not running now: it gets other places, which are looked at together with all the others',
+// as at the start. They must be all that were started together, in that order. Its memory is wiped and filled in its own time, before it
+// runs on (`run`). Returns "", or why it cannot run again. This takes memory of the kernel's own and some milliseconds, so no robot does it.
 export string start_over(List<Running> all, int again) {
     if (again < 0 || again >= all.len() || !all[again].loaded.room.again) { return "this program cannot be started afresh"; }
     Running r = all[again];
@@ -156,24 +171,35 @@ export string start_over(List<Running> all, int again) {
         case Refused(why) { return why; }
         case Safe(s) {
             write_tables(s.tables, s.settled);
-            if (let registers = program_load(r.loaded, s.places[again])) {
-                r.root = s.roots[again];
-                for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
-                return "";
-            }
-            return "an image names a place that it does not have";
+            r.root = s.roots[again];
+            r.filling = new_filling(r.loaded, s.places[again]);
+            return "";
         }
     }
+}
+
+// Which of the moments in its pages the sound chip plays, by what it last wrote down itself: 0 to 4,095.
+export int sound_played() {
+    int stream = machine_read(sound_page(), 128) & 15;          // its number, which the kernel's start wrote there
+    return (machine_read(sound_page(), 256 + stream) & 16383) / 4;
 }
 
 export int register_of(Running r, int i) { return machine_read(r.registers, i); }
 
 export void set_register(Running r, int i, int value) { machine_write(r.registers, i, value); }
 
-// Let a program run on, for at most that long. Returns why it stopped.
+// Go on filling a program's pages, for that long. When that is done, its registers are what they are at a start.
+void fill_on(Running r, int microseconds) {
+    int end = machine_clock() + microseconds * r.rate / 10000;
+    while (!is_filled(r.filling) && machine_clock() < end) { fill_step(r.filling); }
+    if (is_filled(r.filling)) { for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, r.filling.registers[k]); } }
+}
+
+// Let a program run on, for at most that long. Returns why it stopped. One whose pages are not filled yet has that done in this time.
 export int run(Running r, int microseconds) {
     int from = machine_clock();
-    int why = machine_enter(r.root, r.registers, microseconds);
+    int why = STOPPED_BY_TIMER;
+    if (is_filled(r.filling)) { why = machine_enter(r.root, r.registers, microseconds); } else { fill_on(r, microseconds); }
     r.ran += machine_clock() - from;
     return why;
 }

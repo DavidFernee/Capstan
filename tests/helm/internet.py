@@ -32,7 +32,7 @@ from board import Board, run  # noqa: E402
 
 LIBRARY = ["net/" + n for n in ("wire", "packet", "tcp", "names", "tls_keys", "certificate", "tls", "http", "exchange")] + ["std/text", "seachest/api"]
 PROGRAMS = {"network_card": [], "network_stack": LIBRARY, "internet_test_user": ["std/text"], "internet_test_other": ["std/text"],
-            "internet_test_browser": ["std/text"], "internet_test_desktop": ["std/text"], "internet_test_visitor": ["std/text"]}
+            "internet_test_browser": ["std/text"], "internet_test_desktop": ["std/text"], "internet_test_approver": ["std/text"], "internet_test_visitor": ["std/text"]}
 CARD = bytes([0x52, 0x54, 0, 0x12, 0x34, 0x56])
 ROUTER = b"\xfe" + b"\xff" * 5
 IPV6 = b"\x86\xdd"
@@ -381,7 +381,7 @@ def main():
                  "user says a path that is two lines: nothing, a request that cannot be sent", "user says user is done",
                  "other says other saw: 0", "other says other reached: 0", "other says other's spoiled requests taken: 0", "other says other's good one: 0",
                  "other says other's own page: 0, 200, 16", "other says other is done", "browser says browser reached: 0", "browser says browser's page: 0, 200, 23",
-                 "desktop says desktop: 0 odd", "visitor says visit: one.example, 200, 17; more 0, left 3", "visitor says visit: two.example, 200, 17; more 0, left 3",
+                 "approver says approver: 0 odd", "desktop says desktop could: 0", "visitor says visit: one.example, 200, 17; more 0, left 3", "visitor says visit: two.example, 200, 17; more 0, left 3",
                  "internet image: done"]:
         if line not in said.split("\n"):
             problems.append("not said: " + line)

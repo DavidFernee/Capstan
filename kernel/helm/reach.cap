@@ -26,11 +26,18 @@ export opaque struct Reach {
 
 export const int NO_WINDOW = 0;
 
+// The endings that stand for their registry's own holders, as in plan.cap: governments of the United States, and bodies that treaties founded. No
+// other name of one part can be an entry.
+bool is_whole_ending(Bytes name) {
+    if (name == bytes("gov") || name == bytes("int")) { return true; }
+    return false;
+}
+
 // None if the windows are one program, or the untrusted one has sites of its own, or an entry is not a name: such a plan is wrong.
 export Reach? reach_new(List<ListedSite> listed, int ordinary, int untrusted) {
     if (untrusted != NO_WINDOW && untrusted == ordinary) { return none; }
     for (int i = 0; i < listed.len(); i += 1) {
-        if (!net_name_ok(listed[i].name)) { return none; }
+        if (!net_name_ok(listed[i].name) && !(listed[i].below && is_whole_ending(listed[i].name))) { return none; }
         if (untrusted != NO_WINDOW && listed[i].badge == untrusted) { return none; }
         if (listed[i].below && listed[i].badge != ordinary) { return none; }
     }

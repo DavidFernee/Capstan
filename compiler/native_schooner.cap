@@ -38,6 +38,7 @@ const int NK_DEVICES_PART = 3;                     // which only ARM has
 const int NK_PROGRAMS_PART = 4;                    // the last: the pages for programs, with NK_WINDOW_TABLES in place of its second
 const int NK_WINDOW_TABLES = 9;                    // one after another, each for 1 GiB
 export const int NK_STATE_CARD = 16;               // of NK_STATE: NKW_CARD, until the kernel has moved
+export const int NK_STATE_SOUND = 24;              // ... and NKW_SOUND
 export const int NK_PAGES_USED = 38;               // from NK_TABLES to the end of these
 
 // The kernel's own words, in its data.
@@ -57,16 +58,18 @@ export const int NKW_PLACE_COUNT = 96;
 export const int NKW_DEVICES = 104;            // on ARM: where the board's devices are
 const int NKW_FRAMES = 112;                    // how many pages there are for programs
 export const int NKW_CARD = 120;               // the page of the network card's registers, or 0
-const int NKW_BYTES = 128;
+export const int NKW_SOUND = 128;              // the first of the sound chip's pages, or 0
+const int NKW_BYTES = 144;
 
 // Two parts of memory: one from 64 MiB to 256 MiB, where the kernel's own data begins, and one from NK_REGION to the end.
 // The larger is for the kernel's heap, or for programs if it runs any (`hosts`), and the smaller for the other.
 const int NK_LOWER = 67108864;
 const int NK_LOWER_PAGES = 49152;
-const int NK_FIRST_FRAME = 131072;          // the pages for programs, in a kernel that runs any: NK_REGION
-const int NK_MOST_MEMORY = 8589934592;      // 8 GiB, counted from where memory begins: what a kernel that runs programs uses at most
-const int NK_OWN_TABLES = 30;               // from NK_SHUT on, copied to the first of those for kernel/helm/home.cap to check,
-const int NK_COPY_AT = 32;                  // ... after this many that have the registers of programs (start.cap)
+export const int NK_FIRST_FRAME = 131072;          // the pages for programs, in a kernel that runs any: NK_REGION
+const int NK_MOST_MEMORY = 8589934592;             // 8 GiB, counted from where memory begins: what a kernel that runs programs uses at most
+const int NK_OWN_TABLES = 30;                      // from NK_SHUT on, copied to the first of those for kernel/helm/home.cap to check,
+const int NK_COPY_AT = 32;                         // ... after this many that have the registers of programs (start.cap)
+export const int NK_SOUND_AT = 62;                 // ... and before the pages of the sound chip (SOUND_PAGES in start.cap)
 
 // The words of a program's registers, in NK_CONTEXT. The processor writes the last five itself.
 export const int NK_REG_RAX = 14;
@@ -385,6 +388,8 @@ export void emit_kernel_move(NGen g) {
         mov_ri(g, RCX, ram(g) + NK_STATE);
         load(g, RAX, RCX, NK_STATE_CARD);
         store(g, R14, NKW_CARD, RAX);   // heap-store: scalar
+        load(g, RAX, RCX, NK_STATE_SOUND);
+        store(g, R14, NKW_SOUND, RAX);   // heap-store: scalar
         arm_go_there(g);
     } else {
         nhex(g, "0f 20 c0 48 0f ba e8 10 0f 22 c0"); // mov rax, cr0; bts rax, 16; mov cr0, rax
@@ -881,7 +886,7 @@ void copy_registers(NGen g) {
 
 // The number of whole-number arguments a kernel's machine function takes, or -1.
 int machine_args(string name) {
-    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_memory" || name == "machine_share" || name == "machine_made" || name == "machine_frames" || name == "machine_card" || name == "machine_core" || name == "machine_cores") { return 0; }
+    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_memory" || name == "machine_share" || name == "machine_made" || name == "machine_frames" || name == "machine_card" || name == "machine_sound" || name == "machine_core" || name == "machine_cores") { return 0; }
     if (name == "machine_clear" || name == "machine_rest") { return 1; }
     if (name == "machine_read" || name == "machine_box" || name == "machine_set_box") { return 2; }
     if (name == "machine_enter" || name == "machine_write" || name == "machine_show") { return 3; }
@@ -954,6 +959,9 @@ void emit_kernel_function(NGen g, string name) {
         mov_ri(g, RAX, g.c.share.cores);
     } else if (name == "machine_box" || name == "machine_set_box") {
         if (g.arm) { arm_box(g, name == "machine_set_box"); } else { jmp_l(g, rt_label(g, "machine_bad")); }     // one core
+    } else if (name == "machine_sound") {
+        kernel_words(g, RAX);
+        load(g, RAX, RAX, NKW_SOUND);
     } else if (name == "machine_card") {
         kernel_words(g, RAX);
         load(g, RAX, RAX, NKW_CARD);

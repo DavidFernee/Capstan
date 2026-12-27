@@ -1181,6 +1181,11 @@ else
 fi
 
 section "Schooner: a system starts only from a secure plan"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/attention_tests.cap" 2>&1)"; then
+  ok "Schooner: a press counts for the approver only once its screen has been seen, and nothing is allowed without one"
+else
+  bad "Schooner: a press counts for the approver only once its screen has been seen" "$out"
+fi
 if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/plan_tests.cap" 2>&1)"; then
   ok "every forbidden link refused, and no program reaches beyond its role"
 else
