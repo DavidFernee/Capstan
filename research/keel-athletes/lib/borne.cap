@@ -136,7 +136,7 @@ At_ holds_pad_(Rig r,int pad){if(pad<PAD_BELLY){return r.chest;}if(pad==PAD_BELL
 P3 in_frame_(At_ f,P3 v){return p3(dot_(f.x,v),dot_(f.y,v),dot_(f.z,v));}
 // How much each thing gives in rig b, for skin made in rig a.
 export List<int> giving(Physique w,Rig a,Rig b){List<int> p=swells_of(w,a);List<int> l=swells_of(w,b);for(int i=0;i<GIVES_;i+=1){l[i]=l[i]-p[i];}
-    for(int i=0;i<PADS_;i+=1){At_ f=holds_pad_(a,i);P3 v=less(in_frame_(holds_pad_(b,i),b.felt[i]),in_frame_(f,a.felt[i]));l.push((f.x.x*(v.x>>10)+f.y.x*(v.y>>10)+f.z.x*(v.z>>10))>>20);l.push((f.x.y*(v.x>>10)+f.y.y*(v.y>>10)+f.z.y*(v.z>>10))>>20);l.push((f.x.z*(v.x>>10)+f.y.z*(v.y>>10)+f.z.z*(v.z>>10))>>20);}folding_(l,a,b);l.push((aired(b.air)-aired(a.air))*1024/1000);return l;}
+    for(int i=0;i<PADS_;i+=1){At_ f=holds_pad_(a,i);P3 v=less(in_frame_(holds_pad_(b,i),b.felt[i]),in_frame_(f,a.felt[i]));l.push((f.x.x*(v.x>>10)+f.y.x*(v.y>>10)+f.z.x*(v.z>>10))>>20);l.push((f.x.y*(v.x>>10)+f.y.y*(v.y>>10)+f.z.y*(v.z>>10))>>20);l.push((f.x.z*(v.x>>10)+f.y.z*(v.y>>10)+f.z.z*(v.z>>10))>>20);}folding_(l,a,b);l.push((aired(b.air)-aired(a.air))*1024/1000);creasing(l,b);return l;}
 Felt tried_(Physique b,Rig r){P3 o=r.waist.o;return felt(body_clay_(b,r,false),p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000),400);}
 // ---- folds. Skin shared between two bones cannot fold as a hip does. So somebody is put into a few poses when they are made, and each corner keeps how far carrying
 // left it from the clay there. In between, the poses count by how near each is.
@@ -181,6 +181,8 @@ bool gives_at_(int bone){if(bone==OF_HEAD_){return false;}if(bone<FIRST_SIDE){re
 bool whole_with_(Borne_ w){for(int i=0;i<w.share.len();i+=44){if(w.share[i]!=1024||w.bone[i]!=w.bone[0]){return false;}}return true;}
 // A hand shut round something.
 bool shut_(Stance p,int s){return p.w(s,7).x>=700;}
+// Close-fitting cloth that is carried: the folds it takes at each joint (lib/creases), after everything else that gives.
+export void creases_on(Borne_ w,Physique b,Rig r,int seed){if(w.share.len()==0){return;}while(w.gives.len()<THINGS_+CREASES_){w.gives.push(new List<int>());}List<List<int>> l=creases_of(w.f,b,r,seed);for(int i=0;i<l.len();i+=1){w.gives[THINGS_+i]=l[i];}}
 // Somebody whole.
 export struct MovingPerson { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying sway;Lungs lungs;Swinger? swings;int mane;ClothMoving? clothes;             // clothes: what keeps cloth out of hands, legs and other clothes (lib/cloth_moving); mane: which piece is the hair that swings, or -1
     BodyLimits limits(){return self.sway.kept_within();}                 // what had to be put right for a body to do what was asked: w.limits().says()
