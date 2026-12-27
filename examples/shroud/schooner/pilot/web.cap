@@ -185,7 +185,7 @@ void plain_page(Screen s, Web w, int top, string head, string line, Tainted word
 int number_in(Web w) { if (w.at == AT_OTHER) { return OTHER; } return 0; }
 void unlisted_page(Screen s, Web w, int top, Visit now) {
     string line = "This window opens trusted sites only, and this one isn’t on the list. That doesn’t mean it is a bad site. If someone sent you here, or it looks like a site you know, check the dark part of the name below, letter by letter. An administrator can open it in a separate window.";
-    if (w.at == AT_OTHER) { line = "This window opens only what an administrator agreed to, and this site isn’t part of that. If something sent you here by itself, going back is the safe thing to do."; }
+    if (w.at == AT_OTHER) { line = "This window opens only the site an administrator agreed to, and this is another. If something sent you here by itself, going back is the safe thing to do. If an administrator agrees to this one, the window starts again with it alone."; }
     held_page(s, w, top, "Not one of your trusted sites", line, now, "Ask an administrator", ACT_WEB_OTHER);
 }
 void listed_page(Screen s, Web w, int top, Visit now) {
@@ -204,10 +204,10 @@ void held_page(Screen s, Web w, int top, string head, string line, Visit now, st
 }
 void other_start(Screen s, Web w, int top) {
     Desk d = s.d; Win v = d.wins[w.at]; int x = 48; if (d.narrow()) { x = 18; }
-    string line = "An administrator let this window open any site but your trusted ones, until it is closed. Type an address above. Then everything here is forgotten.";
-    if (!w.any) { line = "This window opens only the sites an administrator agreed to, until it is closed. Then everything here is forgotten."; }
+    string line = "This window opens only the site an administrator agreed to, until it is closed. Then everything here is forgotten.";
     s.p.say("Untrusted window", x, top + 60, SANS_BOLD, 270, RUST, AT_LEFT);
-    s.p.prose(line, x, top + 90, int_min(v.w - 2 * x, 660), 23, SANS, 160, 0xFF2C444E);
+    int room = int_min(v.w - 2 * x, 660); int y = s.p.prose(line, x, top + 90, room, 23, SANS, 160, 0xFF2C444E);
+    s.p.rounded(x, y + 6, room, 42, 7, LINEN_DIM); host_line(s, w.let_in, x + 14, y + 33, room - 28, SANS_BOLD, 156, NAVY);
 }
 
 // ---- the trusted sites -------------------------------------------------------------------------
@@ -218,8 +218,12 @@ export void list_sheet(Screen s) {
     int x = 32; if (d.narrow()) { x = 18; } int room = sw - 2 * x;
     shield(s, x, 22, 34);
     s.p.say("Trusted sites only", x + 46, 46, SANS_BOLD, 230, NAVY, AT_LEFT);
-    int y = s.p.prose("Mainmast’s window opens the sites below and no others. There is no switch to change that, and a page can’t add itself. An administrator can open another site in a separate, untrusted window.", x, 82, room, 20, SANS, 144, GREY) + 6;
-    s.ring_button("Open other sites", "Open other sites. An administrator has to agree", x, y - 6, 170, 36, RUST, ACT_WEB_OTHER, 1); y += 46;
+    int y = s.p.prose("Mainmast’s window opens the sites below and no others. There is no switch to change that, and a page can’t add itself. To open another site, type its address and ask an administrator: it opens in a separate, untrusted window.", x, 82, room, 20, SANS, 144, GREY) + 6;
+    // What was typed is still there behind the sheet.
+    if (web_sees(w, w.now()) == SEES_UNLISTED) { if (let a = w.now().to) {
+        s.ring_button("Ask for this site", "Ask an administrator for this site", x, y - 6, 150, 36, RUST, ACT_WEB_OTHER, 0);
+        host_line(s, a.host, x + 164, y + 17, room - 164, SANS_BOLD, 146, NAVY); y += 46;
+    } }
     // The groups.
     int cols = 5; if (d.narrow()) { cols = 2; } int gw = (room - 8 * (cols - 1)) / cols; int gh = 32; if (d.narrow()) { gh = 30; }
     for (int g = 0; g < TRUST_GROUPS; g += 1) {
@@ -251,9 +255,8 @@ export void list_sheet(Screen s) {
 
 export int other_sheet_h(Desk d) {
     if (d.web_ask.wrong) { if (d.narrow()) { return 330; } return 264; }
-    int h = 420; if (d.narrow()) { h = 512; }
-    if (let _a = d.web_ask.to) { h += 104; }
-    return h;
+    if (d.narrow()) { return 568; }
+    return 474;
 }
 
 export void other_sheet(Screen s) {
@@ -262,25 +265,16 @@ export void other_sheet(Screen s) {
     int x = 32; if (d.narrow()) { x = 18; } int room = w - 2 * x;
     s.mark(AT_OTHER, x, 24, 42);
     s.fit("This needs an administrator", x + 56, 52, room - 56, SANS_BOLD, 230, NAVY);
-    int y = 98; bool one = false;
+    int y = 98;
     if (q.wrong) {
         s.p.prose("You aren’t an administrator of this computer, so this can’t be opened. The person who set the computer up can agree to it, and so can anyone they have made an administrator. Ask one of them.", x, y + 6, room, 23, SANS, 160, 0xFF2C444E);
         s.button("Close", w - x - 120, h - 54, 120, 40, LANTERN, INK_DARK, ACT_SHEET_NO, 0);
         return;
     }
     if (let a = q.to) {
-        one = true;
-        s.p.rounded(x, y - 14, room, 42, 7, LINEN_DIM); host_line(s, a.host, x + 14, y + 13, room - 28, SANS_BOLD, 156, NAVY); y += 42;
-        int bw = (int_min(room, 420) - 10) / 2;
-        for (int i = 0; i < 2; i += 1) {
-            bool on = (i == 1) == q.any; string say = "This site only"; if (i == 1) { say = "Any site"; }
-            int fill = LINEN; int ink = NAVY; if (on) { fill = NAVY; ink = WHITE; } int px = x + i * (bw + 10);
-            s.p.rounded(px, y, bw, 36, 7, fill); if (!on) { s.p.outline(px, y, bw, 36, 7, 10, RULE); }
-            s.p.say(say, px + bw / 2, y + 23, SANS_BOLD, 142, ink, AT_MIDDLE); s.spot(px, y, bw, 36, ACT_WEB_HOW_MANY, i, say, on);
-        }
-        y += 62;
+        s.p.rounded(x, y - 14, room, 42, 7, LINEN_DIM); host_line(s, a.host, x + 14, y + 13, room - 28, SANS_BOLD, 156, NAVY); y += 54;
     }
-    string line = "It will open in an untrusted window:"; if (!one) { line = "Any site that isn’t on the trusted list could then open, in an untrusted window:"; }
+    string line = "It alone will open, in an untrusted window:"; if (d.wins[AT_OTHER].up) { line = "It will take the place of all that is open in the untrusted window:"; }
     y = s.p.prose(line, x, y, room, 21, SANS_BOLD, 150, NAVY) + 6;
     List<string> l = new List<string>(); l.push("It is marked as untrusted for as long as it is open"); l.push("It shares nothing with your other things"); l.push("Closing it forgets everything, this approval too"); l.push("No programs, and nothing unencrypted");
     for (int i = 0; i < l.len(); i += 1) { s.p.disc(x * 10 + 40, y * 10 - 45, 25, RUST); s.fit(l[i], x + 16, y, room - 16, SANS, 146, GREY); y += 25; }

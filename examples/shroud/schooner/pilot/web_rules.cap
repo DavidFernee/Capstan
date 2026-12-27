@@ -17,10 +17,9 @@ export const int ACT_WEB_LINK = 88;         // a link on a page: whoever shows t
 export const int ACT_WEB_ASKED = 89;        // what can this site do?
 
 export const int ACT_WEB_LIST = 90;         // the green shield: the trusted sites
-export const int ACT_WEB_OTHER = 91;        // ask an administrator: 0 for the site this window won't open, 1 for any
+export const int ACT_WEB_OTHER = 91;        // ask an administrator for the site this window won't open
 export const int ACT_WEB_GROUP = 92;        // show that group of them
 export const int ACT_WEB_MORE = 93;         // and that page of it
-export const int ACT_WEB_HOW_MANY = 94;     // on the administrator's sheet: 0 that site only, 1 any
 export const int ACT_WEB_AGREE = 95;        // stands in for the fingerprint or face: 1 an administrator's, 0 somebody else's
 export const int ACT_WEB_LISTED = 96;       // from the untrusted window: that trusted site's first page, in the normal one
 export const int OTHER = 1000;              // added to the number of any of these pressed in the untrusted window
@@ -71,16 +70,15 @@ export struct Visit {
     Report report;
 }
 // What an administrator is being asked. The address was taken when the sheet came up, and is the one that opens.
-export struct WebAsk { Address? to; bool any; bool wrong; }
-export WebAsk no_ask() { return new WebAsk{to: none, any: false, wrong: false}; }
+export struct WebAsk { Address? to; bool wrong; }
+export WebAsk no_ask() { return new WebAsk{to: none, wrong: false}; }
 export struct Tab { int id; List<Visit> past; int at; }
 
 // There are two: the normal window's, which opens trusted sites and has no way to open any other, and the
-// untrusted window's, which opens what an administrator let in and no trusted site.
+// untrusted window's, which opens the one site an administrator let in, and never a trusted one.
 export struct Web {
     int at;                                 // AT_WEB or AT_OTHER
-    bool any;                               // the untrusted one only: an administrator let any site in
-    List<List<Tainted int>> let_in;         // or these, each by its whole name
+    List<Tainted int> let_in;               // the untrusted one only: the site an administrator let in, by its whole name
     bool bar;                               // the page has moved: the window is as it was but for the bar beside it
     List<Tab> tabs;
     int tab;                                // by place
@@ -118,14 +116,13 @@ export int web_sees(Web w, Visit v) {
     return SEES_UNLISTED;
 }
 bool web_let(Web w, List<Tainted int> host) {
-    if (w.any) { return true; }
-    for (int i = 0; i < w.let_in.len(); i += 1) { if (same_letters(w.let_in[i], host)) { return true; } }
+    if (w.let_in.len() > 0 && same_letters(w.let_in, host)) { return true; }
     return false;
 }
 export Web web_in(Desk d, int at) { if (at == AT_OTHER) { return d.other; } return d.web; }
 // `seq` is past every number used before, so that no program of a tab that is gone can speak for a new one.
 export Web new_web(int at, int seq) {
-    Web w = new Web{at: at, any: false, let_in: new List<List<Tainted int>>(), bar: false, tabs: new List<Tab>(), tab: 0, seq: seq, typed: taint(""), caret: -1, view_w: 0, view_h: 0, group: 0, page: 0};
+    Web w = new Web{at: at, let_in: new List<Tainted int>(), bar: false, tabs: new List<Tab>(), tab: 0, seq: seq, typed: taint(""), caret: -1, view_w: 0, view_h: 0, group: 0, page: 0};
     add_tab(w);
     return w;
 }
@@ -199,16 +196,15 @@ export void web_act(Desk d, int what, int number) {
     } }
     if (what == ACT_WEB_OTHER) {
         d.web_ask = no_ask();
-        if (n == 0 && web_sees(w, w.now()) == SEES_UNLISTED) { d.web_ask.to = w.now().to; }
-        d.web_ask.any = true; if (let _a = d.web_ask.to) { d.web_ask.any = false; }
-        d.raise_sheet(SHEET_OTHER, 0); return;
+        if (web_sees(w, w.now()) == SEES_UNLISTED) { d.web_ask.to = w.now().to; }
+        if (let _a = d.web_ask.to) { d.raise_sheet(SHEET_OTHER, 0); }
+        return;
     }
     // These are on the system's sheets, and are nothing without them.
     if (d.sheet == SHEET_OTHER) {
         d.sheet_dirty = true;
         if (d.web_ask.wrong) { return; }           // this person can't agree to it, and the sheet has nothing left to press but its way out
-        if (what == ACT_WEB_HOW_MANY) { if (let _a = d.web_ask.to) { d.web_ask.any = n == 1; } }
-        if (what == ACT_WEB_AGREE && n == 1) { let_others_in(d); }
+        if (what == ACT_WEB_AGREE && n == 1) { let_other_in(d); }
         else if (what == ACT_WEB_AGREE) { d.web_ask.wrong = true; }
     }
     if (d.sheet != SHEET_LIST) { return; }
@@ -216,20 +212,15 @@ export void web_act(Desk d, int what, int number) {
     if (what == ACT_WEB_MORE && n >= 0 && n < 99) { w.page = n; d.sheet_dirty = true; }
 }
 List<Tainted int> joined_letters(List<Tainted int> a, List<Tainted int> b) { List<Tainted int> l = new List<Tainted int>(); for (int i = 0; i < a.len(); i += 1) { l.push(a[i]); } for (int i = 0; i < b.len(); i += 1) { l.push(b[i]); } return l; }
-// An administrator has agreed, once, to what the sheet says. Nothing else raises the untrusted window or adds to what it opens.
-void let_others_in(Desk d) {
+// An administrator has agreed, once, to the site on the sheet. Nothing else raises the untrusted window or changes what
+// it opens. It starts afresh each time, so that nothing one site learned is there for the next.
+void let_other_in(Desk d) {
     WebAsk q = d.web_ask; d.web_ask = no_ask();
-    if (!d.wins[AT_OTHER].up) { other_closed(d); }
-    Web o = d.other; if (q.any) { o.any = true; }
     if (let a = q.to) {
-        if (!q.any) { o.let_in.push(a.host); }
-        bool here = false; if (let b = o.now().to) { if (same_letters(a.host, b.host)) { here = true; } }
-        if (!here) {
-            if (o.now().sees != SEES_START && o.tabs.len() < MOST_TABS) { add_tab(o); }
-            Visit v = new_visit(o, SEES_PAGE, plain_words(address_words(a)), a, GO); v.part = plain_words(a.part); visit(o, v);
-        }
+        other_closed(d); Web o = d.other; o.let_in = a.host;
+        Visit v = new_visit(o, SEES_PAGE, plain_words(address_words(a)), a, GO); v.part = plain_words(a.part); visit(o, v);
+        d.lower_sheet(); d.open(AT_OTHER);
     }
-    d.lower_sheet(); d.wins[AT_OTHER].dirty = true; d.open(AT_OTHER);
 }
 // It forgets where it has been, and what was agreed.
 export void other_closed(Desk d) { d.other = new_web(AT_OTHER, d.other.seq + 1); d.wins[AT_OTHER].dirty = true; }

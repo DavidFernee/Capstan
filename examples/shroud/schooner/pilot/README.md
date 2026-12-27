@@ -28,8 +28,8 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   A green shield says what its window keeps to: trusted sites only, with no switch. Pressing it shows the
   list. The pilot's own pages are let in one by one, all but "A page that fights back".
 - **The untrusted window:** another site opens only when an administrator agrees on the system's sheet,
-  for that site or for any, and then in a window of its own, rust-coloured, with a warning that stays. No trusted site
-  opens in it, neither window passes anything to the other, and closing it forgets where it has been and
+  for that site alone, and then in a window of its own, rust-coloured, with a warning that stays. No trusted site
+  opens in it, the next approval starts it afresh with the next site, neither window passes anything to the other, and closing it forgets where it has been and
   what was agreed. There is no fingerprint reader here: two buttons stand in for an administrator's
   finger and somebody else's. The real step is proposed in #1448 and not built. Both windows are run by one
   program here; keeping them truly apart is for Schooner's processes.
