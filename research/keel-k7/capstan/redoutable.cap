@@ -1,0 +1,82 @@
+// Redoutable drawn. Her numbers, and what is known of her, are in capstan/redoutable_form.cap.
+Stern stern_redoutable(){return new Stern{f:hull_redoutable(),low:2700,brow:8900,crown:10100,bulge:1000,rows:2,name:"REDOUTABLE"};}
+// Victory's gear brought to this ship: a little shorter, narrower, and set down on decks that stand a gun deck lower.
+void to_her_size(Soup s){for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){int q=i*18+3+k*5;s.t[q]=s.t[q]*985/1000;s.t[q+1]=s.t[q+1]*9/10-1425;s.t[q+2]=s.t[q+2]*943/1000;}}}
+export void redoutable_ship(List<Soup> p){
+    FirstRate f=hull_redoutable();FirstRate w=first_rate_victory();Soup hull=soup();
+    box(hull,METAL,f.copper,p3(3000,fr_y(3000,-7050)-105,0),23500,105,230);P3 a=p3(28500,2800,0);P3 b=p3(26900,-7180,0);tube(hull,PLANKED,f.black,a,b,280,280,8,true);for(int i=0;i<10;i+=1){int y=-7100+i*1000;int x=27200+(y+7100)*1600/9900;int deep=1600-i*95;int rgb=f.copper;if(y>-600){rgb=f.black;}box(hull,PLANKED,rgb,p3(x+deep/2,y+500,0),deep/2,505,180);}
+    Soup ends=soup();fr_stern(ends,stern_redoutable());fr_head(ends,f,-34300,false);
+    Soup guns=soup();for(int i=0;i<RED_TIERS;i+=1){Tier q=red_tier(i);fr_tier(guns,f,q);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){fr_barrel(guns,f,q,q.from+k*q.gap,side);}}}
+    Soup gear=soup();Soup lines=soup();vic_deck_gear(gear,lines,w,false);
+    for(int i=0;i<3;i+=1){Tall m=vic_mast(i);tall_mast(gear,m);tall_rigging(lines,gear,w,m,VIC_CHANNEL);tall_upper(gear,lines,m,false);}
+    vic_bowsprit(gear,lines,w);vic_stays(lines);vic_upper_stays(lines,w);to_her_size(gear);to_her_size(lines);
+    P3 t=stern_at(stern_redoutable(),10400,0,-500);tube(gear,TIMBER,0x9A7040,p_add(t,-300,-700,0),p_add(t,3000,10000,0),105,52,10,true);
+    p.push(hull);p.push(ends);p.push(guns);p.push(gear);p.push(lines);
+}
+export void redoutable_colours(List<Soup> p){P3 t=stern_at(stern_redoutable(),10400,0,-500);Soup flags=soup();flag(flags,p_add(t,2950,9800,0),6900,4400,11600,11600,8);p.push(flags);}
+// Lying to under her topsails, everything else furled.
+export void redoutable_sails(List<Soup> p){canvas_of(p,true);}
+// set: her topsails with the rest; without them their yards are bare, for capstan/foundering.cap to hang them.
+export void canvas_of(List<Soup> p,bool set){
+    Soup lines=soup();Soup cloth=soup();
+    for(int i=0;i<YARDS;i+=1){int k=i%4;Victory v=victory_yard(i,k==1&&set);if(k==1&&!set){v.canvas=soup();}int x=vic_axis(i/4,k);int brace=vic_turned(i/4,k,k==1,0-SHARP);int c=near_cos_(brace);int n=near_sin_(brace);int drop=0;if(k!=1){drop=vic_lowered(i/4,k);}turned_yard(v.lines,c,n,x,drop);turned_yard(v.canvas,c,n,x,drop);poured(lines,v.lines);poured(cloth,v.canvas);}
+    Victory d=victory_driver(1,false);poured(lines,d.gear);poured(lines,d.lines);poured(cloth,d.canvas);to_her_size(lines);to_her_size(cloth);p.push(lines);p.push(cloth);
+}
+int near_cos_(int a){return m_cos(a*4096/3600000);}
+int near_sin_(int a){return m_sin(a*4096/3600000);}
+void turned_yard(Soup s,int c,int n,int x,int drop){for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){int q=i*18+3+k*5;int a=s.t[q];int b=s.t[q+2];s.t[q]=x+(a*c-b*n)/16384;s.t[q+1]=s.t[q+1]-drop;s.t[q+2]=(a*n+b*c)/16384;}}}
+void poured(Soup to,Soup from){int most=0;for(int i=0;i<from.t.len()/18;i+=1){int g=from.t[i*18];for(int k=0;k<18;k+=1){int v=from.t[i*18+k];if(k==0&&g>0){v=g+to.next;most=m_max(most,g);}to.t.push(v);}}to.next=to.next+most+1;}
+// ---- her masts, to come down one by one ----
+// What one mast carries above the cap of its lower mast, and the ropes that lead to it: her topmast and topgallant mast, yards but the lowest, shrouds and stays.
+void sorted(Soup low,Soup high,Soup from,int above){ // each three-cornered piece goes with the mast if any of it is higher than that
+    int most=0;for(int i=0;i<from.t.len();i+=18){int g=from.t[i];most=m_max(most,g);Soup o=low;if(m_max(from.t[i+4],m_max(from.t[i+9],from.t[i+14]))>above){o=high;}if(g>0){g+=o.next;}o.t.push(g);for(int k=1;k<18;k+=1){o.t.push(from.t[i+k]);}}
+    low.next=low.next+most+1;high.next=high.next+most+1;
+}
+void some_of(Soup to,Soup from,int a,int b){for(int i=a*18;i<b*18;i+=18){for(int k=0;k<18;k+=1){int v=from.t[i+k];if(k==0&&v>0){v+=to.next;}to.t.push(v);}}to.next=to.next+from.next+1;}
+// low: takes what stays when the mast goes; solid, lines, cloth: what goes with it. All in Victory's size, before it is brought to this ship's.
+void one_mast(int i,Soup low,Soup low_lines,Soup low_cloth,Soup solid,Soup lines,Soup cloth){
+    FirstRate w=first_rate_victory();Tall m=vic_mast(i);Soup a=soup();Soup b=soup();Soup c=soup();tall_mast(a,m);sorted(low,solid,a,m.cap+300);tall_rigging(b,c,w,m,VIC_CHANNEL);sorted(low_lines,lines,b,m.top+1100);sorted(low,solid,c,m.top+1100);tall_upper(solid,lines,m,false);
+    // Her stays are drawn all together, each of as many pieces as the rest: six for the lower masts, then the topmasts' and the topgallants'.
+    Soup s=soup();vic_stays(s);int n=s.t.len()/18/10;int from=6;int to=8;if(i==0){some_of(low_lines,s,0,n*6);}else{from=7+i;to=8+i;}some_of(lines,s,n*from,n*to);
+    Soup u=soup();vic_upper_stays(u,w);int k=u.t.len()/18/46;from=i*16;to=from+16;if(i==2){to=40;}some_of(lines,u,k*from,k*to);some_of(lines,u,k*(40+i*2),k*(42+i*2));
+    for(int j=0;j<4;j+=1){Victory v=victory_yard(i*4+j,false);if(j==1){v.canvas=soup();}int x=vic_axis(i,j);int drop=0;if(j!=1){drop=vic_lowered(i,j);}int brace=vic_turned(i,j,j==1,0-SHARP);turned_yard(v.lines,near_cos_(brace),near_sin_(brace),x,drop);turned_yard(v.canvas,near_cos_(brace),near_sin_(brace),x,drop);if(j==0){poured(low_lines,v.lines);poured(low_cloth,v.canvas);}else{poured(lines,v.lines);poured(cloth,v.canvas);}}
+}
+// Her hull and all that stands on it as far as the caps.
+export void ship_to_caps(List<Soup> p){
+    List<Soup> l=new List<Soup>();redoutable_ship(l);for(int i=0;i<3;i+=1){p.push(l[i]);}Soup gear=soup();Soup lines=soup();Soup cloth=soup();Soup x=soup();FirstRate w=first_rate_victory();vic_deck_gear(gear,lines,w,false);vic_bowsprit(gear,lines,w);
+    for(int i=0;i<3;i+=1){one_mast(i,gear,lines,cloth,x,x,x);}Victory d=victory_driver(1,false);poured(gear,d.gear);poured(lines,d.lines);poured(cloth,d.canvas);
+    to_her_size(gear);to_her_size(lines);to_her_size(cloth);P3 t=stern_at(stern_redoutable(),10400,0,-500);tube(gear,TIMBER,0x9A7040,p_add(t,-300,-700,0),p_add(t,3000,10000,0),105,52,10,true);p.push(gear);p.push(lines);p.push(cloth);
+}
+export void mast_whole(List<Soup> p,int i){Soup x=soup();Soup a=soup();Soup b=soup();Soup c=soup();one_mast(i,x,x,x,a,b,c);to_her_size(a);to_her_size(b);to_her_size(c);p.push(a);p.push(b);p.push(c);}
+// The same broken off a little above the cap: what goes, about the break; and what stands. Ropes that led across the break have parted.
+void jagged(Soup s,P3 at_,int r,int way,int seed){for(int k=0;k<9;k+=1){int a=k*455+dice(seed,k)/4;P3 q=p_add(at_,r*7*m_cos(a)/163840,0,r*7*m_sin(a)/163840);sliver(s,p_add(q,0,-way*350,0),p_add(q,(dice(seed+3,k)-512)/5,way*(180+dice(seed+5,k)*750/1023),(dice(seed+7,k)-512)/5),p3(m_cos(a),0,m_sin(a)),r*8/10,0xC9A56C);}}
+export void mast_broken(List<Soup> p,int i,bool stands){
+    Tall m=vic_mast(i);int r=m.r*56/100;P3 at_=tall_axis(m,m.cap+STUMP);Soup a=soup();if(stands){tube(a,TIMBER,SPAR_PALE,tall_axis(m,m.top+10),p_add(at_,0,-120,0),r,r*94/100,20,true);to_her_size(a);jagged(a,her_cap(i),r,1,i*31+5);p.push(a);return;}
+    Soup x=soup();Soup b=soup();Soup c=soup();Soup d=soup();one_mast(i,x,x,x,b,c,d);P3 e=tall_axis(m,m.trees);tube(a,TIMBER,SPAR_PALE,p_add(at_,0,120,0),e,r*94/100,r*76/100,20,true);to_her_size(a);to_her_size(b);to_her_size(c);to_her_size(d);P3 o=her_cap(i);jagged(a,o,r,-1,i*31+6);
+    List<Soup> l=new List<Soup>();l.push(a);l.push(b);l.push(c);l.push(d);for(int q=0;q<4;q+=1){Soup z=soup();Soup f=l[q];int most=0;for(int k=0;k<f.t.len();k+=18){int g=f.t[k];most=m_max(most,g);if(q>0&&m_min(f.t[k+4],m_min(f.t[k+9],f.t[k+14]))<o.y){continue;}for(int j=0;j<18;j+=1){int v=f.t[k+j];if(j>2&&(j-3)%5==0){v-=o.x;}else if(j>2&&(j-3)%5==1){v-=o.y;}else if(j>2&&(j-3)%5==2){v-=o.z;}z.t.push(v);}}z.next=most+1;p.push(z);}
+}
+// ---- what is left of her when her powder has gone ----
+// Everything of a drawing on one side of a ragged break across her, with a mast's worth taken out if the mast has gone up. from, to: along her; keep: what stands above the deck there stays.
+void left_over(Soup o,Soup s,int from,int to,int pivot,bool aloft){
+    int most=0;for(int i=0;i<s.t.len()/18;i+=1){int q=i*18;bool in_=true;int g=s.t[q];
+        for(int k=0;k<3;k+=1){int x=s.t[q+3+k*5];int y=s.t[q+4+k*5];int z=s.t[q+5+k*5];int torn=(dice(down_to(y,260)+7000,down_to(z,900)+77)-512)*4+(dice(down_to(y,1300)+900,91)-512)*3;if(x<from+torn||x>to+torn){in_=false;}if(!aloft&&y>10800){in_=false;}}
+        if(!in_){continue;}if(g>0){most=m_max(most,g);g+=o.next;}for(int k=0;k<18;k+=1){int v=s.t[q+k];if(k==0){v=g;}else if(k>2&&(k-3)%5==0){v-=pivot;}o.t.push(v);}}
+    o.next=o.next+most+1;
+}
+void whole_ship(List<Soup> l){redoutable_ship(l);torn_side(l,STATES-1);}
+export void half_ship(List<Soup> p,bool fore){
+    List<Soup> l=new List<Soup>();whole_ship(l);if(fore){redoutable_sails(l);}int from=AFT_BEGINS;int to=60000;int pivot=AFT_PIVOT;if(fore){from= -90000;to=FORE_ENDS;pivot=FORE_PIVOT;}
+    for(int i=0;i<l.len();i+=1){Soup o=soup();if(fore&&i>=l.len()-2){left_over(o,l[i],-90000,-9000,pivot,true);}else if(fore&&(i==3||i==4)){left_over(o,l[i],-90000,-9000,pivot,true);left_over(o,l[i],-9000,to,pivot,false);}else{left_over(o,l[i],from,to,pivot,fore);}p.push(o);}
+    // The break: decks broken off short, frames standing up out of it, and blackness further in.
+    FirstRate f=hull_redoutable();Soup w=soup();int at_=from;int way=1;if(fore){at_=to;way= -1;}
+    for(int d=0;d<4;d+=1){int h= -2600+d*2350;for(int i=0;i<16;i+=1){int half=m_abs(fr_side(f,at_+way*1500,h,1,0).z)-150;int z0= -half+i*half/8;int z1=z0+half/8-25;int out_=dice(d*31+i,401)*3400/1023-1700;int x0=at_-way*out_-pivot;int x1=at_+way*7000-pivot;P3 a=p3(m_min(x0,x1),fr_y(at_,h),z0);P3 b=p3(m_max(x0,x1),fr_y(at_,h),z1);int c=0x5A4128;if((i+d)%3==0){c=0x241A12;}box(w,TIMBER,c,p3((a.x+b.x)/2,a.y,(z0+z1)/2),(b.x-a.x)/2,45,(z1-z0)/2);if(i%2==0){tube(w,TIMBER,0x33251A,p3((a.x+b.x)/2-way*2500,a.y-160,z0),p3(x0-way*(dice(i,403)*1400/1023),a.y-160+(dice(i,405)-512)*2,z0+(dice(i,407)-512)),150,60,6,true);}}}
+    for(int side=-1;side<=1;side+=2){for(int i=0;i<26;i+=1){int h= -6300+i*560;P3 a=fr_side(f,at_+way*1700,h,side,-60);P3 b=fr_side(f,at_-way*(dice(i*3+side,411)*2500/1023),h+(dice(i,413)-512),side,(dice(i,415)-400)*2);sliver(w,p_add(a,-pivot,0,0),p_add(b,-pivot,0,0),p3(0,16384,0),150+dice(i,417)*130/1023,0x3E2D1D);}}
+    P3 lo=fr_side(f,at_+way*6000,-6000,1,0);for(int i=0;i<8;i+=1){int h0= -7000+i*1700;int za=m_abs(fr_side(f,at_+way*6000,h0,1,0).z)-120;int zb=m_abs(fr_side(f,at_+way*6000,m_min(h0+1700,6200),1,0).z)-120;int x=lo.x-pivot;quad(w,0,CLOTH,0x050404,p3(x,h0,-za),p3(x,h0,za),p3(x,h0+1700,zb),p3(x,h0+1700,-zb),0,0,9,9);quad(w,0,CLOTH,0x050404,p3(x,h0+1700,-zb),p3(x,h0+1700,zb),p3(x,h0,za),p3(x,h0,-za),0,0,9,9);}
+    p.push(w);
+}
+Soup above(Soup s){Soup o=soup();o.next=s.next;for(int i=0;i<s.t.len();i+=18){if(m_min(s.t[i+4],m_min(s.t[i+9],s.t[i+14]))>10000){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}return o;}
+// A mast with everything on it, about its own middle.
+export void lost_mast(List<Soup> p,int which){
+    List<Soup> l=new List<Soup>();redoutable_ship(l);redoutable_sails(l);int x=3200;int reach=11500;if(which==1){x=18300;reach=7000;}
+    for(int i=3;i<l.len();i+=1){Soup o=soup();Soup s=above(l[i]);int most=0;for(int q=0;q<s.t.len();q+=18){bool in_=true;for(int k=0;k<3;k+=1){if(m_abs(s.t[q+3+k*5]-x)>reach){in_=false;}}if(!in_){continue;}int g=s.t[q];if(g>0){most=m_max(most,g);g+=o.next;}for(int k=0;k<18;k+=1){int v=s.t[q+k];if(k==0){v=g;}else if(k>2&&(k-3)%5==0){v-=x;}else if(k>2&&(k-3)%5==1){v-=MAST_MID;}o.t.push(v);}}p.push(o);}
+}

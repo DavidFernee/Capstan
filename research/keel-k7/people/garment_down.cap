@@ -1,0 +1,22 @@
+// What is cut for the people aboard by people/clothes_down and people/suits_down, written down for the ship's own program.
+//   if(let l=garment_down(r,at_,nor,ink,piece,bone,share,tri,tall)){for(...){println(l[i]);}}
+//
+// Lines of whole numbers with commas between them, laid out as research/keel-modern/programs/handed.cap lays out a polo, so that worn_from (lib/people/made_from) reads it: corners, triangles and the
+// height of the wearer; then for each corner where it is in the pose `standing_aboard()`, 1/32 mm (x to their left, y up, z ahead, from the middle between the hip joints), its normal, 1/16384, its colour,
+// which piece it is of, how wet, how high as cut (neither is told: 0), and four bones with the share it follows each by, 1024 in all,
+// and how far across and how far from an edge (neither is told: 0 and 99999); then a line for each triangle.
+int eighth_(int ten){return (ten&1023)/4;}                                       // eight bits of the ten that each colour has
+export int named_by_(List<int> up,int v){int i=v;while(up[i]!=i){up[i]=up[up[i]];i=up[i];}return i;}
+// The ship's people have no bones in their toes: what lies over a shoe goes with the foot.
+int with_foot_(int bone){if(bone>=IN_TOES){return FIRST_SIDE+(bone-IN_TOES)*SIDE_BONES+IN_FOOT;}return bone;}
+// r: how they stand in it; tri: the corners of the triangles to write, only those named in it being written. False if there is next to nothing.
+export bool garment_down(Rig r,Carved m,List<int> ink,List<int> piece,List<int> bone,List<int> share,List<int> tri,int tall){
+    P3 root=p3((r.thigh[0].o.x+r.thigh[1].o.x)/2,(r.thigh[0].o.y+r.thigh[1].o.y)/2,(r.thigh[0].o.z+r.thigh[1].o.z)/2);
+    List<int> to=new List<int>(m.pos.len()/3,-1);List<int> kept=new List<int>();List<int> tris=new List<int>();
+    for(int t=0;t<tri.len();t+=1){int v=tri[t];if(to[v]<0){to[v]=kept.len();kept.push(v);}tris.push(to[v]);}
+    if(kept.len()<100){return false;}println($"{kept.len()},{tris.len()/3},{tall}");
+    for(int i=0;i<kept.len();i+=1){int v=kept[i];int z=v*4;int rgb=(eighth_(ink[v])<<16)|(eighth_(ink[v]>>10)<<8)|eighth_(ink[v]>>20);
+        println($"{m.pos[v*3]-root.x},{m.pos[v*3+1]-root.y},{m.pos[v*3+2]-root.z},{m.nor[v*3]},{m.nor[v*3+1]},{m.nor[v*3+2]},{rgb},{piece[v]},0,0,{with_foot_(bone[z])},{share[z]},{with_foot_(bone[z+1])},{share[z+1]},{with_foot_(bone[z+2])},{share[z+2]},{with_foot_(bone[z+3])},{share[z+3]},0,99999");}
+    for(int t=0;t<tris.len();t+=3){println($"{tris[t]},{tris[t+1]},{tris[t+2]}");}
+    return true;
+}

@@ -1,0 +1,54 @@
+// The loose fender by the stern, got in as she leaves the quay by whoever let go the stern line, as David describes it: hauled up by its lanyard, clear of her side, until its head
+// is at the rail; its head drawn in and down, so that it tips across the cap; slid in with both hands on the fender itself, stepping back with it; and walked forward again and
+// stood down on deck inside the bulwark. It is never lifted its whole length.
+// Where the fender, its lanyard and both hands are at any moment is Keel sailing's (research/keel-sailing/lib/fendering.cap, used as it is). Here: where on her it is done,
+// how a fender so much fatter than theirs is kept off the body, the steps, and the setting down. The times are guesses.
+export const int FENDER_IN=1900;export const int HAND_STANDS=3400;export const int STOOD=4100;export const int TENDED=4450;   // hundredths of a second after she goes ahead: takes hold; has it inboard, upright; it stands on deck; and is left
+const int FENDER_LONG=1055;const int FENDER_CLEAR=192;const int CAP_OUT=52;const int CAP_IN=-150;const int CAP_UP=66;   // from its eye to its foot; its middle to whatever it passes; and the cap rail's edges, outboard of the rail's line and above it
+const int FROM_CAP=408;                          // how far inside the cap's inner edge they stand
+export const int WHO_TENDS=6;const int ENDS_AT=180;const int FATTER=90;   // who; how far further in they are at the end; how far off them it is kept, over what Keel sailing's would be
+export bool tends(Voyage v,int who,int T){int t=T-GO*10;return who==WHO_TENDS&&t>1500&&t<TENDED;}
+int tended_deck(Voyage v){return v.deck[m_clamp((LOOSE_X+9000)/250,0,v.deck.len()-1)];}
+export int tended_z(Voyage v){return v.side[7]-CAP_IN+FROM_CAP;}
+Fendering tending(Voyage v){Fendering_place o=a_fendering(1790);o.rail=v.side[6]+CAP_UP-tended_deck(v);o.near_=FROM_CAP;o.cap=CAP_OUT-CAP_IN;o.long_=FENDER_LONG;o.round=180;o.drop=1486;return fendering(o);}
+// Both ends of the story: Keel sailing's part of it at four fifths of its speed, and after that the walk back to the rail.
+int tending_at(Fendering w,int T){return w.starts(FEND_TAKES)+m_clamp(T-GO*10-FENDER_IN,0,HAND_STANDS-FENDER_IN)*4/5;}
+int setting(int T){return part_of(T-GO*10,HAND_STANDS,STOOD-60);}
+// In the frame of whoever does it, x to their left and z outboard: the fender, its lanyard and the hands.
+export Fendering_now tended(Voyage v,int T){
+    Fendering w=tending(v);Fendering_now n=w.at(tending_at(w,T));int k=setting(T);int t=T-GO*10;
+    // Upright and inboard, it is kept off their chest; then it goes back to the bulwark with them, and down.
+    int off=0;if(n.part==FEND_STANDS){off=FATTER*(1024-n.tilt)/1024;}P3 by=p3(0,0,off);
+    if(k>0){P3 stands=p3(0,FENDER_LONG+15,FROM_CAP-FENDER_CLEAR);int sinks=part_of(t,HAND_STANDS+250,STOOD);by=p3(0,(stands.y-n.eye.y)*sinks/1024,off+(stands.z-n.eye.z-off)*k/1024);}
+    n.eye=p_add(n.eye,by.x,by.y,by.z);n.left.at_=p_add(n.left.at_,by.x,by.y,by.z);n.right.at_=p_add(n.right.at_,by.x,by.y,by.z);
+    if(k>0){n.left.at_.y+=90*k/1024;n.right.at_.y+=90*k/1024;}
+    if(n.part==FEND_STANDS){int side=195*(1024-n.tilt)/1024;n.line=new List<P3>();n.line.push(n.eye);n.line.push(p_add(n.eye,side*7/10,-side/2,side*4/10));n.line.push(p_add(n.eye,side,-side*9/10-40,side*4/10));n.line.push(p_add(n.eye,side,-820,side*4/10));}
+    int lets=m_clamp((t-STOOD-20)*1024/160,0,1024);if(lets>0){n.left=w.goes_(n.left,w.fist_(1,p_add(w.rests_(1),30,0,-ENDS_AT),0),lets,1);n.right=w.goes_(n.right,w.fist_(-1,p_add(w.rests_(-1),-30,0,-ENDS_AT),0),lets,-1);}
+    int fast_=part_of(t,STOOD,TENDED-60);if(fast_>0){P3 to=rail_turn(v);for(int i=1;i<n.line.len();i+=1){n.line[i]=p_mix(n.line[i],p_mix(n.eye,to,i,n.line.len()-1),fast_,1024);}}
+    return n;
+}
+// Once it stands there its lanyard is made fast round the rail a little forward of it, and they bring it there as they let go.
+P3 rail_turn(Voyage v){return p3(420,v.side[6]+CAP_UP+12-tended_deck(v),FROM_CAP+20);}
+export P3 tended_place(Voyage v,P3 p){return p3(LOOSE_X-p.x,tended_deck(v)+p.y,tended_z(v)-p.z);}
+export Held loose_fender(Voyage v,int T){Fendering_now n=tended(v,T);return new Held{at_:tended_place(v,n.eye),lean:n.tilt*90000/1024,turned:0,seen:true};}
+export void lanyard_drawn(Stage s,Voyage v,int T){Fendering_now n=tended(v,T);if(T>GO*10+TENDED){line_aboard(s,tended_place(v,n.eye),tended_place(v,rail_turn(v)));return;}for(int i=0;i+1<n.line.len();i+=1){P3 a=tended_place(v,n.line[i]);P3 b=tended_place(v,n.line[i+1]);if(m_len(p_sub(b,a))>12){line_aboard(s,a,b);}}}
+// ---- the body ----
+// How far inboard of where they stood they are.
+export int stepped_in(Voyage v,int T){Fendering w=tending(v);Fendering_now n=w.at(tending_at(w,T));int in_=w.walks();if(T<GO*10+HAND_STANDS){return in_*(1024-n.walked)/1024;}return (in_+(ENDS_AT-in_)*setting(T)/1024)*(1024-part_of(T-GO*10,TENDED,TENDED+300))/1024;}
+// Four half steps, each foot in its turn, of 4096: where a foot is when the body has come so far.
+int half_step(int q,int from){return ease(m_clamp(q-from,0,1024));}
+int foot_come(int q,int side){if(side>0){return 1536*half_step(q,0)/1024+2560*half_step(q,2048)/1024;}return 2560*half_step(q,1024)/1024+1536*half_step(q,3072)/1024;}
+int foot_up(int q,int side){int from=0;if(side<0){from=1024;}int a=half_step(q,from);int b=half_step(q,from+2048);return (m_sin(a*2)+m_sin(b*2))*60/16384;}
+export Posture steps_with_it(Voyage v,Posture p,int T){
+    Fendering w=tending(v);Fendering_now n=w.at(tending_at(w,T));int q=(1024-n.walked)*4;int far=w.walks();if(T>=GO*10+HAND_STANDS){q=setting(T)*4;far=ENDS_AT-far;}
+    p.foot_l.x+=(foot_come(q,1)-q)*far/4096;p.foot_r.x+=(foot_come(q,-1)-q)*far/4096;p.foot_l.y+=foot_up(q,1);p.foot_r.y+=foot_up(q,-1);return p;
+}
+// A hand as Keel sailing has it, for the hands here: shut on the lanyard, or laid on the fender with its palm to it and its fingers ahead and a little down.
+Grasp laid_on(Voyage v,Fend_hand h,int side,P3 at_,int c,int s){
+    P3 on=own_(tended_place(v,h.at_),at_,c,s);if(h.flat<=512){return grasp(on,p3(0,16384,0),p_add(on,100,-20,side*60),9,1024*h.on/1024);}
+    P3 in_=own_(p3(-h.in_.x,h.in_.y,-h.in_.z),p3(0,0,0),c,s);P3 f=across_of(fine_unit(p3(-300,-70,0)),in_);P3 l=p_cross_unit(in_,f);return grasp(on,p3(l.x*side,l.y*side,l.z*side),p3(on.x-f.x/64,on.y-f.y/64,on.z-f.z/64),2,140*h.on/1024);
+}
+export InHand hands_to_it(Voyage v,int T,P3 at_,int face){
+    Fendering_now n=tended(v,T);int a=face*4096/360000;int c=m_cos(a);int s=m_sin(a);InHand m=empty_handed();m.hold=m_min(part_of(T-GO*10,1500,1800),1024-part_of(T-GO*10,TENDED-110,TENDED));
+    m.left=laid_on(v,n.left,1,at_,c,s);m.right=laid_on(v,n.right,-1,at_,c,s);return m;
+}

@@ -1,0 +1,57 @@
+// What Enterprize's hands wear and clip to when they go aloft, as David, who sails in her, describes: climbing gear, fetched from the
+// forecastle; a line to be clipped to on the way up, one of them going up each side; and the clips changed over at the top of the mast.
+// Each has a harness with two lanyards. One runs up the safety line as they climb. At the masthead the other is clipped to the strop
+// there before the first comes off the line, and on the yard they go over to its jackstay one after the other: so there is always one on.
+// How the gear is rigged beyond that, and its look, are made up. Not a guide to working aloft.
+export const int STROP=300;                      // the strop at the masthead: how far above the hounds
+const int CLIP_ON=60;                            // hundredths of a second into it, still on the deck: the first lanyard on to the safety line
+// ---- fetching it, and putting it away ----
+const int DOWN_FOR=24;const int BELOW_FOR=12;    // ticks down the steps, and there
+export const int GEAR_LONG=60;                          // down, into it and up again
+int first_gear(Voyage v,int who){int t=loosing_at(v)-207;if(who==3){t+=68;}return t;}
+int gear_back(Voyage v,int who){int t=v.more_at+2320;if(who==3){t+=80;}return t;}
+int gear_again(Voyage v,int who){int t=stowing_at(v)-188;if(who==3){t+=68;}return t;}
+export int stowed_by(Voyage v){return stowing_at(v)+ALOFT_LONG/10+36;}
+int gear_last(Voyage v,int who){if(who==3){if(heavy(v)){return stowed_by(v)+80;}return v.rig_at+25;}return stowed_by(v);}   // the second takes theirs below on the way to the fenders
+export bool geared(Voyage v,int who,int T){if(who<2||who>3){return false;}int d=(DOWN_FOR+4)*10;return (T>=first_gear(v,who)*10+d&&T<gear_back(v,who)*10+d)||(T>=gear_again(v,who)*10+d&&T<gear_last(v,who)*10+d);}
+// Down by the port door, and up again. port: +1 as the tasks of the passage are written, -1 for those that muster turns about.
+export void below_for_gear(Hand h,int t,int port){int in_=2700;int out_=900;if(port<0){in_=900;out_=2700;}task(h,t-6,DOOR_X,1250*port,in_,STAND,0);task(h,t,DOOR_X,HOLD_Z*port,in_,STAND,STAIR_PACE);task(h,t+DOWN_FOR+BELOW_FOR,DOOR_X,1250*port,out_,STAND,STAIR_PACE);}
+// To cast the topsail loose: both below for their gear, one to each side, up, and down again on the side they went up.
+export void gear_and_loose(Voyage v,Hand f1,Hand f2){
+    P3 step=aloft_from();int a=first_gear(v,2);int b=first_gear(v,3);
+    task(f1,a-66,DOOR_X,1250,2700,STAND,0);below_for_gear(f1,a,1);task(f1,a+GEAR_LONG,step.x,-step.z,900,STAND,0);
+    task(f2,b-160,-1450,1500,900,STAND,0);below_for_gear(f2,b,1);task(f2,b+GEAR_LONG,step.x,step.z,2700,STAND,0);
+}
+export void gear_away(Voyage v,Hand h,int who){int t=gear_back(v,who);if(who==3){task(h,t-70,-1450,1500,900,STAND,0);}else{task(h,t-60,DOOR_X,1250,2700,STAND,0);}below_for_gear(h,t,1);if(who==2){task(h,t+GEAR_LONG+6,DOOR_X-500,1600,2700,STAND,0);}task(h,t+GEAR_LONG+10*(3-who),-5040+(who-2)*1500,-1200-(who-2)*450,0,LOOKOUT,0);}
+export void gear_and_stow(Voyage v,Hand f1,Hand f2){
+    int f=stowing_at(v);P3 step=aloft_from();int a=gear_again(v,2);int b=gear_again(v,3);
+    task(f1,a-40,DOOR_X,1250,2700,STAND,0);below_for_gear(f1,a,1);task(f1,a+GEAR_LONG,step.x,-step.z,900,STAND,0);
+    task(f2,a-30,-1450,1500,900,STAND,0);below_for_gear(f2,b,1);task(f2,b+GEAR_LONG,step.x,step.z,2700,STAND,0);
+    int c=gear_last(v,2);task(f1,c-20,DOOR_X,1250,2700,STAND,0);below_for_gear(f1,c,1);task(f2,f+ALOFT_LONG/10+8,-3300,-1650,2700,STAND,0);
+}
+// ---- the line and the lanyards ----
+// The safety line, before the foremost shroud: its two ends to starboard.
+P3 safety_low(Ladder l){return p_add(l.foot[0],-210,-250,30);}
+P3 safety_high(Ladder l){return p_add(l.top,-150,330,0);}
+export P3 safety_at(Ladder l,int y){P3 a=safety_low(l);P3 b=safety_high(l);return p_mix(a,b,m_clamp(y-a.y,0,b.y-a.y),b.y-a.y);}
+export P3 strop_at(){Mast m=fore_mast();return p_add(mast_at(m,m.hounds+STROP),0,0,-m.r*9/10);}
+export P3 on_jackstay(int z){P3 c=topsail_yard(true);return p3(c.x+z*m_sin(BRACE_REACHING)/16384+20,c.y+125-m_abs(z)/90,c.z+z*m_cos(BRACE_REACHING)/16384);}
+int between_(int g,int from,int long_){return ease(m_clamp((g-from)*1024/long_,0,1024));}
+// The ring on the chest of whoever is in this hold.
+export P3 ring_of(Hold h){P3 a=p3(-m_cos(h.face),0,-m_sin(h.face));return p_add(h.chest,a.x*150/16384,-150,a.z*150/16384);}
+// Where a lanyard's clip is. which: 0 to port, 1 to starboard. first: the one that comes up the safety line. Clipped to nothing, it is at its own ring.
+export P3 clip_at(Ladder l,Hold h,int which,int w,bool first){
+    int g=m_min(w,ALOFT_LONG-w);int port=1;if(which==0){port=-1;}P3 own=ring_of(h);int apart=-260;if(first){apart=260;}P3 stay=on_jackstay(h.hip.z*16384/m_cos(BRACE_REACHING)+apart);
+    P3 from=own;P3 to=own;int k=0;
+    if(first){
+        P3 line=safety_at(l,h.chest.y+120);line.z=line.z*port;
+        if(g<TOP_OF_SHROUDS+440){from=own;to=line;k=between_(g,CLIP_ON-40,40)-between_(g,TOP_OF_SHROUDS+350,90);}else{from=own;to=stay;k=between_(g,YARD_FROM+20,50);}
+    }else{P3 s=strop_at();s.z=s.z*port;if(g<YARD_FROM+100){from=own;to=s;k=between_(g,TOP_OF_SHROUDS+130,90);}else{from=s;to=stay;k=between_(g,YARD_FROM+110,60);}}
+    return p_mix(from,to,k,1024);
+}
+export void climbing_lines(Stage s,Voyage v,int c){
+    int T=v.time*10+c;int w=aloft_clock(v,T);if(w<0){return;}touched(v,T);
+    for(int i=0;i<2;i+=1){int port=1;if(i==0){port=-1;}P3 a=safety_low(v.ratlines);P3 b=safety_high(v.ratlines);a.z=a.z*port;b.z=b.z*port;line_aboard(s,b,a);
+        if(!up_there(v,2+i,T)){continue;}Hold h=v.aloft_[i];P3 own=ring_of(h);
+        for(int k=0;k<2;k+=1){P3 e=clip_at(v.ratlines,h,i,w,k==0);if(m_len(p_sub(e,own))>60){line_aboard(s,own,e);}}}
+}

@@ -1,0 +1,167 @@
+// Keel wardrobe: tailored. A suit jacket: padded shoulders, sleeves set into them, a lapel that rolls out of the front from the waist button, a collar that stands behind the neck, flapped pockets.
+//
+//   Carved j=tailored_on(b,r,f,lounge_jacket(!b.woman),cloth,facing,button);      on somebody standing as r has them; f: what it lies on (tailor: under_them)
+//
+// A shirt is limp, so lib/shirt lets it fall. A jacket is not: canvas, pads and pressing hold it in the shape it was cut to, and what it does is stand a little off the body. So this one is worked
+// out as a shape, straight away: clay is laid on the trunk where a tailor lays cloth (the shoulders squared, the chest full, the waist taken in, the skirt let out over the hips), and its skin is the
+// coat. The two fronts and the back are cut out of that, each sleeve is another piece of clay, and the lapels and pockets are strips laid on it. A few folds are pressed in where an arm bends and
+// where the button draws. It takes a second or two, and nothing hangs through anything.
+//
+// The cut is a plain one that belongs to nobody. How deep, how wide and how far are ours, by eye, from how such jackets are commonly made.
+// All in mm on somebody of 1750: how far it stands off the body; how far below the hip joints it ends; how much the waist is taken in; how far each front goes past the middle; how high above the hip
+// joints the button is that the lapel rolls from; how wide the lapel is where it is widest; how far down the front that is, thousandths of the roll; whether it points up or is notched; how much the
+// shoulders are padded, up and out; how much wider than the arm the sleeve is; how many rows of buttons.
+export struct TailoredCut { bool left_over;int ease;int tail;int waist;int past;int button;int lapel;int gorge;bool peaked;int pad;int out;int sleeve;int rows;bool round;int neck; }
+export TailoredCut lounge_jacket(bool man){int waist=16;int lapel=84;int out=6;int tail=158;int button=172;if(!man){waist=26;lapel=74;out=1;tail=128;button=186;}return new TailoredCut{left_over:man,ease:11,tail:tail,waist:waist,past:17,button:button,lapel:lapel,gorge:770,peaked:false,pad:7,out:out,sleeve:4,rows:2,round:true,neck:63};}
+// Two rows of buttons, the fronts far across each other and cut straight at the foot, and a lapel that points up.
+export TailoredCut double_breasted(bool man){TailoredCut c=lounge_jacket(man);c.past=62;c.lapel+=10;c.peaked=true;c.round=false;c.rows=3;c.button+=6;return c;}
+// For the evening: one button, and a lapel that points up, to be faced in silk.
+export TailoredCut dinner_jacket(bool man){TailoredCut c=lounge_jacket(man);c.peaked=true;c.rows=1;return c;}
+const int COL_=16;const int MARCH_=20;const int MARCH_STEP_=6;                   // corners across a lapel; how many steps of so many mm the cloth beneath it is followed for
+struct Tailor_ { Physique b;Rig r;TailoredCut c;int per;int sy;int lift;Clay coat;List<Clay> arm;Felt near_;P3 mid;
+    // On the coat's outside, or `up` above it: the nearest place to p.
+    P3 on_(P3 p,int up){P3 q=p;for(int i=0;i<7;i+=1){self.near_.feel(q.x,q.y,q.z);int l=m_max(whole_root_(self.near_.gx*self.near_.gx+self.near_.gy*self.near_.gy+self.near_.gz*self.near_.gz),64);int go=m_clamp(self.lift+up-self.near_.d,-1200,1200);q=p3(q.x+self.near_.gx*go/l,q.y+self.near_.gy*go/l,q.z+self.near_.gz*go/l);}return q;}
+    P3 way_out_(P3 p){self.near_.feel(p.x,p.y,p.z);return one_long(p3(self.near_.gx*1024,self.near_.gy*1024,self.near_.gz*1024));}
+    // The first place on the coat along a way in from outside.
+    P3 met_from_(P3 from,P3 way){P3 q=from;for(int i=0;i<60;i+=1){self.near_.feel(q.x,q.y,q.z);int d=self.near_.d-self.lift;if(d<4){break;}q=along_by(q,way,m_clamp(d*3/4,4,1600));}return q;}
+    // On the front, so far to one side of the middle and so high above the hip joints, 1/32 mm.
+    P3 before_(int x,int y){P3 o=self.r.pelvis.put(0,y,0);P3 t=self.r.chest.back(o);return self.met_from_(self.r.chest.put(x,t.y,420*self.per),less_(self.r.chest.z));}   // 1/32 mm
+    // The same by the way it faces: degrees round from straight ahead; y in 1/32 mm.
+    P3 round_(int side,int degrees,int y){int a=(degrees*WHOLE_TURN/360)&65535;P3 u=self.r.chest.way(side*(turn_sine_(a)>>4),0,turn_cosine_(a)>>4);P3 o=self.r.pelvis.put(0,y,0);return self.met_from_(along_by(o,u,420*self.per),less_(u));}
+    int up_(P3 p){return self.r.pelvis.back(p).y;}
+    // How far past the middle a front goes at a height: its own edge below the button, and above it the line that the lapel rolls along.
+    int front_edge_(int y){int per=self.per;TailoredCut c=self.c;int top=c.button*per;if(y>=top){int far=(self.sy+self.r.pelvis.back(self.r.chest.o).y)-top;return (c.past*per)-((c.past+c.neck-4)*per)*m_min(y-top,far*12/10)/far;}if(!c.round){return c.past*per;}
+        int low=(c.button-105)*per;if(y>=low){return c.past*per;}int k=(low-y)*1000/m_max(low+c.tail*per,1);return c.past*per-k*k/1000*78*per/1000;}
+}
+// The clay of a part of the body, by itself: the bars of one group.
+Clay only_(Clay body,int group){Clay c=clay();for(int o=0;o<body.b.len();o+=BAR){if(body.b[o+15]!=group){continue;}for(int i=0;i<BAR;i+=1){int v=body.b[o+i];if(i==15){v=IN_TRUNK;}c.b.push(v);}}for(int i=0;i<body.wide.len();i+=1){c.wide[0]=m_max(c.wide[0],body.wide[i]);}return c;}
+Tailor_ tailor_(Physique b,Rig r,TailoredCut w){
+    int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=spine*340/1000;At_ t=r.chest;At_ h=r.pelvis;Clay body=body_clay_(b,r,false);Clay q=only_(body,IN_TRUNK);
+    // The skirt over the hips, the waist, and the chest drawn out full: hollows of a body are not hollows of a coat.
+    int rib=150+b.muscle*10/1000+b.fat*19/1000;if(b.woman){rib=130+b.muscle*8/1000+b.fat*23/1000;}int hip=b.hip*b.tall/2000+80+b.fat*18/1000;if(b.woman){hip+=2;}
+    q.k=70*per;q.flatten(t.z,740);int low=m_max(hip,rib-2);int thin=(low+rib)/2-w.waist;P3 in_=h.put(0,(w.button+12)*per,2*per);
+    q.bar(h.put(0,-(w.tail+90)*per,2*per),h.put(0,20*per,2*per),(low+5)*per,low*per,0);q.bar(h.put(0,20*per,2*per),in_,low*per,thin*per,0);q.bar(in_,t.put(0,120*per,2*per),thin*per,rib*per,0);
+    if(b.woman){q.k=50*per;q.round_();q.bar(t.put(-62*per,sy-124*per,56*per),t.put(62*per,sy-124*per,56*per),54*per,54*per,0);}
+    // It climbs the back of the neck, where the collar stands on it.
+    q.k=40*per;q.round_();q.bar(t.put(-30*per,sy+36*per,-62*per),t.put(30*per,sy+36*per,-62*per),24*per,24*per,0);
+    List<Clay> arm=new List<Clay>();
+    for(int i=0;i<2;i+=1){int s=1-2*i;P3 u=t.back(r.upper[i].o);int tip=m_abs(u.x)+(24+w.out)*per;int top=u.y+(44+w.pad)*per;
+        // From beside the neck out to the shoulder's end, squarer than the shoulder is; and down from there in front of the arm and behind it, to where the sleeve is set in.
+        q.k=36*per;q.flatten(t.z,1500);q.bar(t.put(s*58*per,sy+16*per,-14*per),t.put(s*(tip-26*per),top-26*per,-6*per),26*per,26*per,0);
+        q.k=60*per;q.flatten(t.z,1150);q.bar(t.put(s*(tip-58*per),top-60*per,-4*per),t.put(s*(rib-52)*per,40*per,2*per),54*per,58*per,0);q.round_();
+        Clay a=only_(body,ARM_L+i);At_ p=r.upper[i];At_ f=r.fore[i];a.k=30*per;int wide=50+w.sleeve+b.muscle*8/1000+b.fat*12/1000;if(b.woman){wide-=9;}
+        P3 cap=t.put(s*(tip-(wide-2)*per),top-(wide+4)*per,-4*per);a.flatten(t.z,1060);a.bar(cap,p.put(0,-r.arm/2,0),wide*per,(wide-1)*per,0);a.round_();a.k=10*per;a.bar(p.put(0,-r.arm/2,0),p.put(0,-r.arm,0),(wide-1)*per,(wide-7)*per,0);
+        a.bar(f.put(0,0,0),f.put(0,-r.forearm-30*per,0),(wide-8)*per,(41+w.sleeve/2+b.fat*5/1000)*per,0);arm.push(a);}
+    P3 o=r.waist.o;Felt near_=felt(q,p3(o.x-15000,o.y-16000,o.z-13000),p3(o.x+15000,o.y+20000,o.z+13000),192);
+    return new Tailor_{b:b,r:r,c:w,per:per,sy:sy,lift:w.ease*per,coat:q,arm:arm,near_:near_,mid:o};
+}
+// How high the neck of the coat is, by how far ahead: low at the pit of the throat, and up over the last bone of the neck behind.
+const int NECK_BACK=24;
+int neck_high_(Tailor_ k,int z){return k.sy+4*k.per-z*52/100;}
+// Two halves of a coat and two sleeves, cut out of that clay. half: 0 the wearer's left, 1 the right.
+Cast body_half_(Tailor_ k,Cast whole,int half,List<int> inside){
+    Rig r=k.r;int per=k.per;TailoredCut w=k.c;At_ t=r.chest;At_ h=r.pelvis;int s=1-2*half;List<int> g=new List<int>();int n=whole.near.len();List<int> pos=whole.f.pos;
+    for(int i=0;i<n;i+=1){P3 p=p3(pos[i*3],pos[i*3+1],pos[i*3+2]);P3 q=t.back(p);P3 v=h.back(p);int side=s*q.x;int most=inside[i];
+        most=m_max(most,-w.tail*per-v.y);
+        int b=neck_high_(k,q.z);if(q.y>b-60*per){int z=q.z+NECK_BACK*per;most=m_max(most,w.neck*per+m_min((q.y-b)/2,14*per)-whole_root_(q.x*q.x+z*z));}
+        if(q.z>0){most=m_max(most,-side-k.front_edge_(v.y));}else{most=m_max(most,-side);}g.push(most);}
+    Cast c=largest_(cut_along(whole,g));
+    // The front that lies beneath goes in by the thickness of the cloth.
+    if((half==0)!=w.left_over){List<int> x=c.f.pos;for(int i=0;i<c.near.len();i+=1){P3 q=t.back(p3(x[i*3],x[i*3+1],x[i*3+2]));if(q.z<0){continue;}int in_=(1024-gently_(s*q.x,20*per,90*per))*3*per/1024;for(int e=0;e<3;e+=1){x[i*3+e]=x[i*3+e]-c.f.nor[i*3+e]*in_/16384;}}}
+    return c;}
+// Folds: where the button draws, and down from in front of the arms; and on a sleeve across the bend of the elbow. They go in and out by a millimetre or two.
+void pressed_folds_(Tailor_ k,Carved f,int arm){Rig r=k.r;int per=k.per;int n=f.pos.len()/3;List<int> x=f.pos;P3 on=r.pelvis.put(0,k.c.button*per,0);
+    for(int i=0;i<n;i+=1){P3 p=p3(x[i*3],x[i*3+1],x[i*3+2]);int d=0;
+        if(arm<0){P3 q=r.chest.back(p);P3 v=less(p,on);int a=dot_(v,r.chest.x);int y=dot_(v,r.chest.y);int far=whole_root_(a*a+y*y);if(q.z>0&&far>20*per){int near=1024-gently_(far,40*per,190*per);int slant=(m_abs(y)*3-m_abs(a))*1000/m_max(far,1);if(slant<1600&&slant> -1000){d+=turn_sine_((slant*50+65536)&65535)/1024*near/1024*per*14/10240;}}
+            int side=m_abs(q.x);int low=gently_(q.y,-60*per,60*per)*(1024-gently_(q.y,120*per,210*per))/1024;d+=turn_cosine_((side*900/per+(q.y*60/per)+655360)&65535)/1024*low/1024*(gently_(side,95*per,125*per)*(1024-gently_(side,150*per,176*per))/1024)/1024*per*16/10240;}
+        else{At_ u=r.upper[arm];At_ g=r.fore[arm];P3 a=u.back(p);P3 b=g.back(p);int down=-a.y;if(b.y<0){down=r.arm-b.y;}int off=m_abs(down-r.arm);int near=1024-gently_(off,30*per,150*per);int ahead=512+m_clamp(b.z*600/(50*per),-500,500);
+            d+=turn_sine_((down*1500/per+b.x*500/per+655360*2)&65535)/1024*near/1024*ahead/1024*per*22/10240;d+=turn_sine_((down*420/per+a.x*900/per+655360*2)&65535)/1024*gently_(down,60*per,130*per)/1024*per*11/10240;}
+        for(int e=0;e<3;e+=1){x[i*3+e]=x[i*3+e]+f.nor[i*3+e]*d/16384;}}
+    f.nor=slopes_(f.pos,f.tri);}
+// Everything of `f` goes into `o` as cloth of one part. Its edges are rolled, as a hem is, but where the two halves of a collar are one cloth.
+void sewn_in_(Carved o,int part,Carved f,At_ t,int per,bool leaf){int base=o.pos.len()/3;for(int i=0;i<f.pos.len();i+=1){o.pos.push(f.pos[i]);o.nor.push(f.nor[i]);}for(int i=0;i<f.pos.len();i+=3){P3 q=t.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));o.grain.push(q.x*PER_MM/per);o.grain.push(q.y*PER_MM/per);o.grain.push(400*PER_MM);}
+    Table_ seen=pairs_(f.tri.len()*2);for(int i=0;i<f.tri.len();i+=1){int a=f.tri[i];int b=f.tri[i-i%3+(i+1)%3];seen.put(m_min(a,b),m_max(a,b),m_max(seen.find(m_min(a,b),m_max(a,b)),0)+1);}
+    for(int i=0;i<f.tri.len();i+=3){o.face_(part,base+f.tri[i],base+f.tri[i+1],base+f.tri[i+2],false);}
+    for(int i=0;i<f.tri.len();i+=1){int a=f.tri[i];int b=f.tri[i-i%3+(i+1)%3];if(seen.find(m_min(a,b),m_max(a,b))==1){P3 q=t.back(p3(f.pos[a*3],f.pos[a*3+1],f.pos[a*3+2]));P3 v=t.back(p3(f.pos[b*3],f.pos[b*3+1],f.pos[b*3+2]));if(leaf&&q.z<0&&m_abs(q.x)+m_abs(v.x)<4*per){continue;}hem_(o,part,base+a,base+b);}}}
+// A strip of so many rows of `wide` corners each. turned: its rows run the other way about.
+Carved strip_(List<P3> p,int wide,bool turned){Carved f=carved();f.part(OF_PLAIN,0,0);for(int i=0;i<p.len();i+=1){f.pos.push(p[i].x);f.pos.push(p[i].y);f.pos.push(p[i].z);}int rows=p.len()/wide;for(int i=0;i+1<rows;i+=1){for(int c=0;c+1<wide;c+=1){int a=i*wide+c;f.face_(0,a,a+1,a+wide+1,turned);f.face_(0,a,a+wide+1,a+wide,turned);}}f.nor=slopes_(f.pos,f.tri);return f;}
+// The line a lapel and its collar roll along, on the coat, from the button up the front, round the neck, to the middle behind. How many of its places are on the front goes in `front`.
+List<P3> roll_line_(Tailor_ k,int half,List<int> front){
+    int per=k.per;int s=1-2*half;Rig r=k.r;At_ t=r.chest;List<P3> l=new List<P3>();int from=k.c.button*per;int up=k.up_(t.put(0,k.sy-14*per,0));int n=46;
+    for(int i=0;i<n;i+=1){int y=from+(up-from)*i/n;l.push(k.before_(s*-k.front_edge_(y),y));}front.push(n);
+    // Round the neck, where the coat is cut.
+    P3 a=t.back(l[n-1]);int m=26;int rad=(k.c.neck+3)*per;int z0=-NECK_BACK*per;int from_=0;while(from_<120&&m_abs(a.x)*(turn_cosine_(from_*WHOLE_TURN/360)>>10)>(a.z-z0)*(turn_sine_(from_*WHOLE_TURN/360)>>10)){from_+=1;}
+    for(int i=1;i<=m;i+=1){int deg=from_+(180-from_)*i/m;int c=(deg*WHOLE_TURN/360)&65535;int far=rad;int y=k.sy;P3 p=a;
+        // By turns out to the line of the cut and back on to the coat, until it is on both.
+        for(int pass=0;pass<9;pass+=1){int x=((turn_sine_(c)>>4)*far)>>16;int z=z0+(((turn_cosine_(c)>>4)*far)>>16);if(pass==0){y=neck_high_(k,z);}p=t.back(k.on_(t.put(s*x,y,z),0));y=p.y;far=rad+m_clamp((y-neck_high_(k,p.z))/2,-20*per,14*per);}
+        int x=((turn_sine_(c)>>4)*far)>>16;if(i==m){x=0;}l.push(t.put(s*x,y,z0+(((turn_cosine_(c)>>4)*far)>>16)));}
+    // The turn from the one to the other is eased.
+    for(int pass=0;pass<40;pass+=1){List<P3> was=l;l=new List<P3>();for(int i=0;i<was.len();i+=1){if(i==0||i==was.len()-1||(i<n-12)||(i>n+12&&pass>16)){l.push(was[i]);continue;}P3 c=was[i-1];P3 d=was[i+1];P3 q=was[i];l.push(k.on_(p3((q.x*2+c.x+d.x)/4,(q.y*2+c.y+d.y)/4,(q.z*2+c.z+d.z)/4),0));}}
+    return l;}
+// How wide it is at a place along the roll, thousandths of the front: a lapel that grows from the button, a nick, and the collar.
+int leaf_wide_(TailoredCut c,int at_){int tip=c.lapel;int nick=tip*58/100;int point=tip*84/100;int g=c.gorge;int up=g+45;if(c.peaked){tip=tip*112/100;up=g+22;nick=tip*52/100;point=nick+3;}
+    if(at_<g){int k=at_*1000/g;return 5+(tip-5)*(k*1350/1000-k*k/1000*350/1000)/1000;}if(at_<up){return tip+(nick-tip)*(at_-g)/(up-g);}if(at_<up+30){return nick+(point-nick)*(at_-up)/30;}int k=m_min((at_-up-30)*1000/260,1000);return point+(47-point)*k/1000;}
+void evened_along_(List<P3> p,int wide,int from,At_ t){int rows=p.len()/wide;for(int pass=0;pass<240;pass+=1){List<P3> was=new List<P3>();for(int i=0;i<p.len();i+=1){was.push(p[i]);}for(int i=from+1;i<rows;i+=1){for(int c=0;c<wide;c+=1){int o=i*wide+c;P3 a=was[o-wide];P3 b=a;if(i+1<rows){b=was[o+wide];}else{P3 q=t.back(a);b=t.put(-q.x,q.y,q.z);}P3 q=was[o];p[o]=p3((q.x*2+a.x+b.x)/4,(q.y*2+a.y+b.y)/4,(q.z*2+a.z+b.z)/4);}}}}
+// What of the lapel beneath is not wholly covered: under the front that lies over it there is no room for another two thicknesses, and nobody sees them.
+Carved seen_past_(Tailor_ k,Carved f,int half){int s=1-2*half;At_ t=k.r.chest;List<bool> deep=new List<bool>();for(int i=0;i<f.pos.len();i+=3){P3 p=p3(f.pos[i],f.pos[i+1],f.pos[i+2]);P3 q=t.back(p);deep.push(q.z>0&&q.y<k.sy-40*k.per&&k.front_edge_(k.up_(p))-s*q.x>5*k.per);}
+    Carved o=carved();o.part(OF_PLAIN,0,0);o.pos=f.pos;o.nor=f.nor;for(int i=0;i<f.tri.len();i+=3){int a=f.tri[i];int b=f.tri[i+1];int c=f.tri[i+2];if(!(deep[a]&&deep[b]&&deep[c])){o.face_(0,a,b,c,false);}}return o;}
+// A lapel and the half of the collar that goes on from it.
+List<Carved> lapel_(Tailor_ k,int half){
+    int per=k.per;int s=1-2*half;At_ t=k.r.chest;List<int> front=new List<int>();List<P3> line=roll_line_(k,half,front);int n=line.len();int n0=front[0];List<P3> out=new List<P3>();List<P3> in_=new List<P3>();
+    // Finer along it than the line is, for the nick.
+    int fine=4;for(int i=0;i<(n-1)*fine+1;i+=1){int j=m_min(i/fine,n-2);int e=(i-j*fine)*1024/fine;P3 b=partly_to(line[j],line[j+1],e);P3 run=one_long(less(line[m_min(j+2,n-1)],line[m_max(j-1,0)]));P3 u=k.way_out_(b);P3 d=one_long(across_both(run,u));P3 side=t.x;if(s<0){side=less_(side);}if(dot_(d,side)<0){d=less_(d);}
+        // Round the neck it goes outward and down, whatever way the line turns.
+        int round_=gently_(i,n0*fine-10*fine,n0*fine+4*fine);if(round_>0){P3 away=one_long(less(b,t.put(0,t.back(b).y,-NECK_BACK*per)));int y=-(WHOLE/3)>>10;away=p3(away.x+((t.y.x*y)>>10),away.y+((t.y.y*y)>>10),away.z+((t.y.z*y)>>10));int w=dot_(away,u);away=one_long(p3(away.x-((u.x*w)>>20),away.y-((u.y*w)>>20),away.z-((u.z*w)>>20)));d=one_long(partly_to(d,away,round_));}
+        // Where the cloth it lies on goes, step by step away from the roll.
+        List<P3> on=new List<P3>();P3 q=k.on_(b,0);on.push(q);for(int m=0;m<MARCH_;m+=1){P3 g=k.way_out_(q);int w=dot_(d,g);d=one_long(p3(d.x-((g.x*w)>>20),d.y-((g.y*w)>>20),d.z-((g.z*w)>>20)));q=k.on_(along_by(q,d,MARCH_STEP_*per),0);on.push(q);}
+        int at_=i*1000/(n0*fine);int wide=leaf_wide_(k.c,at_);int stand=gently_(at_,700,1120)*27*per/1024;
+        for(int c=0;c<COL_;c+=1){int v=wide*c*1024/(COL_-1);int m=m_min(v/(MARCH_STEP_*1024),MARCH_-1);P3 p=partly_to(on[m],on[m+1],(v-m*MARCH_STEP_*1024)/MARCH_STEP_);P3 g=k.way_out_(p);int far=m_min(c*1000/(COL_-1),1000);int left_=1000-far;int lift_=5*per+stand*left_/1000*left_/1000+4*per*left_/1000*left_/1000*left_/1000;
+            P3 way=g;if(stand>0){int w=gently_(at_,700,1120)*left_/1000;P3 y=t.y;way=one_long(p3((g.x>>10)*(1024-w)+(y.x>>10)*w,(g.y>>10)*(1024-w)+(y.y>>10)*w,(g.z>>10)*(1024-w)+(y.z>>10)*w));}P3 at2=along_by(p,way,lift_);
+            // The one beneath goes in under the front that lies over it.
+            if((half==0)!=k.c.left_over&&i<n0*fine&&k.r.pelvis.back(p).y<k.sy){int past=k.front_edge_(k.up_(p))-s*t.back(p).x;if(past>0){at2=along_by(at2,g,-m_min(past,lift_+2*per));}}out.push(at2);}
+        // And back down inside the roll.
+        P3 g=k.way_out_(b);P3 back_=less_(one_long(less(on[2],on[0])));P3 top=out[out.len()-COL_];P3 r0=along_by(top,back_,2*per);P3 foot=along_by(along_by(b,back_,1*per),g,-3*per);in_.push(top);in_.push(along_by(partly_to(top,r0,1024),g,-1*per));in_.push(along_by(partly_to(top,foot,340),back_,3*per));in_.push(along_by(partly_to(top,foot,700),back_,2*per));in_.push(foot);}
+    // The collar is one piece of cloth pressed over a ham: along its length it has no corner, and it goes on across the middle of the back as if it were whole.
+    evened_along_(out,COL_,n0*fine-14*fine/2,t);evened_along_(in_,5,n0*fine-14*fine/2,t);
+    for(int i=(n0*fine-14*fine/2)*COL_;i<out.len();i+=1){P3 q=out[i];k.near_.feel(q.x,q.y,q.z);if(k.near_.d<k.lift+4*per){out[i]=k.on_(q,4*per);}}
+    for(int c=1;c<=COL_;c+=1){P3 q=t.back(out[out.len()-c]);out[out.len()-c]=t.put(0,q.y,q.z);}for(int c=1;c<=5;c+=1){P3 q=t.back(in_[in_.len()-c]);in_[in_.len()-c]=t.put(0,q.y,q.z);}
+    List<Carved> l=new List<Carved>();l.push(strip_(out,COL_,s<0));l.push(strip_(in_,5,s>0));if((half==0)!=k.c.left_over){for(int i=0;i<2;i+=1){l[i]=seen_past_(k,l[i],half);}}return l;}
+// A flap over a pocket, or the welt of the one on the breast: across from one way it faces to another, degrees round from ahead.
+Carved flap_(Tailor_ k,int half,int from,int to,int high,int deep,int rise){int per=k.per;int s=1-2*half;int m=18;int rows=7;List<P3> p=new List<P3>();for(int j=0;j<rows;j+=1){for(int i=0;i<m;i+=1){int y=high*per+(rise*i/(m-1)-deep*j/(rows-1))*per;P3 q=k.round_(s,from+(to-from)*i/(m-1),y);int up=3*per;if(j==0){up=per/2;}p.push(k.on_(q,up));}}return strip_(p,m,s>0);}
+// A disc of horn, with a rim and a dip in the middle.
+void disc_(Carved o,int part,P3 p,P3 n,P3 down,int rad){P3 y=one_long(down);P3 x=one_long(across_both(y,n));y=across_both(n,x);int base=o.pos.len()/3;int m=20;
+    for(int k=0;k<6;k+=1){int far=0;int up=50;int lean=0;if(k==1){far=600;up=50;}if(k==2){far=720;up=84;lean=-300;}if(k==3){far=860;up=88;lean=300;}if(k==4){far=1000;up=56;lean=1200;}if(k==5){far=980;up=0;lean=1500;}
+        for(int i=0;i<m;i+=1){int c=turn_cosine_(i*WHOLE_TURN/m);int s=turn_sine_(i*WHOLE_TURN/m);int a=((c>>4)*(rad*far/1000))>>16;int b=((s>>4)*(rad*far/1000))>>16;P3 q=along_by(along_by(along_by(p,x,a),y,b),n,up);put3_(o.pos,q.x,q.y,q.z);
+            P3 w=one_long(p3((n.x+((x.x>>10)*(c>>10)+(y.x>>10)*(s>>10))*lean/1000)/16,(n.y+((x.y>>10)*(c>>10)+(y.y>>10)*(s>>10))*lean/1000)/16,(n.z+((x.z>>10)*(c>>10)+(y.z>>10)*(s>>10))*lean/1000)/16));put3_(o.nor,w.x>>6,w.y>>6,w.z>>6);put3_(o.grain,a,b,0);}}
+    for(int k=0;k<5;k+=1){for(int i=0;i<m;i+=1){int j=(i+1)%m;o.face_(part,base+k*m+i,base+(k+1)*m+i,base+k*m+j,false);o.face_(part,base+k*m+j,base+(k+1)*m+i,base+(k+1)*m+j,false);}}}
+// What a jacket is made of, kept apart for whoever hangs each on its own bones: 0 the body, 1 and 2 the sleeves, left and right, 3 the lapels and collar, 4 pockets; buttons come last.
+export struct Tailored { List<Carved> l;List<int> piece;List<P3> button;List<P3> facing;int size; }
+// How far from the middle the coat is cut round the neck: at least as far as the cut says, and clear of a thick neck.
+int neck_room_(Tailor_ k,Felt under){At_ t=k.r.chest;int most=k.c.neck;for(int e=0;e<10;e+=1){int a=((65+(e%5)*20)*WHOLE_TURN/360)&65535;int s=1-(e/5)*2;int far=k.c.neck;while(far<k.c.neck+12){int x=((turn_sine_(a)>>4)*(far*k.per))>>16;int z=((turn_cosine_(a)>>4)*(far*k.per))>>16;z-=NECK_BACK*k.per;P3 p=t.put(s*x,neck_high_(k,z)+30*k.per,z);under.feel(p.x,p.y,p.z);if(under.d>4*k.per){break;}far+=1;}most=m_max(most,far);}return most;}
+export Tailored tailored(Physique b,Rig r,Felt under,TailoredCut w){
+    Tailor_ k=tailor_(b,r,w);int per=k.per;P3 o=k.mid;w.neck=neck_room_(k,under);Tailored j=new Tailored{l:new List<Carved>(),piece:new List<int>(),button:new List<P3>(),facing:new List<P3>(),size:350*per/PER_MM};
+    Cast whole=k.coat.mould(176,k.lift,p3(o.x-15000,o.y-16000,o.z-13000),p3(o.x+15000,o.y+20000,o.z+13000));List<int> inside=new List<int>(whole.near.len(),-(1<<20));
+    for(int i=0;i<2;i+=1){Clay a=k.arm[i];a.all_bars();P3 u=r.upper[i].o;int up=7*per;
+        // The armhole: what of the body is inside the head of the sleeve.
+        for(int v=0;v<whole.near.len();v+=1){P3 p=p3(whole.f.pos[v*3],whole.f.pos[v*3+1],whole.f.pos[v*3+2]);if(far_apart(p,u)>190*per){continue;}int l=(up-a.look(p.x,p.y,p.z)/FINE_)-6*per;int down=r.upper[i].back(p).y+118*per;inside[v]=m_max(inside[v],m_min(l,down));}
+        P3 e=r.fore[i].o;Cast c=a.mould(150,up,p3(e.x-13000,e.y-13000,e.z-13000),p3(e.x+13000,e.y+13000,e.z+13000));List<int> g=new List<int>();
+        for(int v=0;v<c.near.len();v+=1){P3 p=p3(c.f.pos[v*3],c.f.pos[v*3+1],c.f.pos[v*3+2]);k.near_.feel(p.x,p.y,p.z);int in_=k.lift-k.near_.d-10*per;int near_top=r.upper[i].back(p).y+150*per;int wrist=-(r.forearm-6*per)-r.fore[i].back(p).y;if(far_apart(p,r.upper[i].o)<r.arm/2){wrist=-(1<<20);}g.push(m_max(m_min(in_,near_top),wrist));}
+        // At the seam the two cross at an angle: what is just within the coat goes further in and what is just outside it further out.
+        for(int v=0;v<c.near.len();v+=1){P3 p=p3(c.f.pos[v*3],c.f.pos[v*3+1],c.f.pos[v*3+2]);int near=1024-gently_(-r.upper[i].back(p).y,60*per,130*per);if(near==0){continue;}k.near_.feel(p.x,p.y,p.z);int go=m_clamp((k.near_.d-k.lift)*3/2,-6*per,3*per)*near/1024;int l=m_max(whole_root_(k.near_.gx*k.near_.gx+k.near_.gy*k.near_.gy+k.near_.gz*k.near_.gz),64);c.f.pos[v*3]=p.x+k.near_.gx*go/l;c.f.pos[v*3+1]=p.y+k.near_.gy*go/l;c.f.pos[v*3+2]=p.z+k.near_.gz*go/l;}
+        Cast sleeve=largest_(cut_along(c,g));
+        // Where it hangs against the coat it lies on it.
+        List<int> x=sleeve.f.pos;for(int v=0;v<sleeve.near.len();v+=1){int y=r.upper[i].back(p3(x[v*3],x[v*3+1],x[v*3+2])).y;if(y> -120*per){continue;}k.near_.feel(x[v*3],x[v*3+1],x[v*3+2]);int go=(k.lift+2*per-k.near_.d)*gently_(-y,120*per,170*per)/1024;if(go<=0||go>60*per){continue;}int l=m_max(whole_root_(k.near_.gx*k.near_.gx+k.near_.gy*k.near_.gy+k.near_.gz*k.near_.gz),64);x[v*3]=x[v*3]+k.near_.gx*go/l;x[v*3+1]=x[v*3+1]+k.near_.gy*go/l;x[v*3+2]=x[v*3+2]+k.near_.gz*go/l;}
+        pressed_folds_(k,sleeve.f,i);j.l.push(sleeve.f);j.piece.push(1+i);}
+    for(int half=0;half<2;half+=1){Cast c=body_half_(k,whole,half,inside);pressed_folds_(k,c.f,-1);j.l.push(c.f);j.piece.push(0);List<Carved> l=lapel_(k,half);for(int i=0;i<l.len();i+=1){j.l.push(l[i]);j.piece.push(3);}
+        j.l.push(flap_(k,half,28,72,34,50,0));j.piece.push(4);}
+    int breast=0;j.l.push(flap_(k,breast,30,52,330,20,8));j.piece.push(4);
+    // Buttons on the front that lies over: in the middle, or in two rows.
+    int s=1;if(!w.left_over){s=-1;}for(int i=0;i<w.rows&&i<3;i+=1){for(int e=0;e<2;e+=1){int x=0;int y=w.button-i*98;if(w.round){if(e>0){continue;}}else{x=(w.past-14)*(1-2*e);y=w.button+92-i*92;if(i==0){x=x*13/10;}}P3 p=k.before_(s*x*per,y*per);P3 n=k.way_out_(p);j.button.push(along_by(p,n,per));j.facing.push(n);}}
+    // Nothing of it goes into what it is worn over.
+    for(int i=0;i<j.l.len();i+=1){int up=4*per;if(j.piece[i]==4){up=7*per;}if(j.piece[i]==3&&j.piece[m_max(i-1,0)]!=3){up=9*per;}List<int> x=j.l[i].pos;for(int v=0;v<x.len();v+=3){under.feel(x[v],x[v+1],x[v+2]);int go=up-under.d;if(go<=0||go>40*per){continue;}int l=m_max(whole_root_(under.gx*under.gx+under.gy*under.gy+under.gz*under.gz),64);x[v]=x[v]+under.gx*go/l;x[v+1]=x[v+1]+under.gy*go/l;x[v+2]=x[v+2]+under.gz*go/l;}}
+    return j;}
+// All of it as one carving: cloth, facing and button are kits of the painter's (keel-athletes lib/paints).
+export Carved tailored_on(Physique b,Rig r,Felt under,TailoredCut w,int cloth,int facing,int button){
+    Tailored j=tailored(b,r,under,w);Carved o=carved();int plain=o.part(OF_CLOTH,cloth,0);o.parts[plain].extra=1000;int faced=o.part(OF_CLOTH,facing,0);o.parts[faced].extra=1000;int per=PER_MM*(b.tall*1000/1750)/1000;
+    for(int i=0;i<j.l.len();i+=1){int part=plain;if(j.piece[i]==3){part=faced;}sewn_in_(o,part,j.l[i],r.chest,per,j.piece[i]==3);}
+    int d=o.part(OF_CLOTH,button,0);o.parts[d].extra=1900;for(int i=0;i<j.button.len();i+=1){disc_(o,d,j.button[i],j.facing[i],less_(r.chest.y),j.size);}size_up(o);return o;}

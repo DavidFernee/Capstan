@@ -1,0 +1,42 @@
+// Keel K7: people/crew_builds. The bodies of the eight aboard Enterprize and of the fourteen at the party, and how they stand when they are written down. Kept in one place, so that
+// whatever is cut for them (people/clothes_down) is cut on the bodies that people/crew_down makes.
+//
+//   Physique b=hand_build(2);hips_as_aboard(b,want);        want: 54 numbers, their joints aboard, from joints_asked(the command line)
+export int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+export struct Table { List<CsvText> l;CsvText now_;int n; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+export Table table_(){return new Table{l:new List<CsvText>(),now_:"",n:0};}
+export const int HAND_FACE=501;                                                  // the number that the first of the crew comes from; each of the others is 11 on
+// Height barefoot, weight, age, how trained, skin, and how broad the shoulders are.
+export Physique hand_build(int i){
+    int tall=1697;int kg=92;int age=58;bool she=false;int able=420;int skin=250;
+    if(i==1){tall=1607;kg=54;age=27;she=true;able=520;skin=160;}
+    if(i==2){tall=1820;kg=92;age=34;able=860;skin=640;}
+    if(i==3){tall=1667;kg=80;age=46;she=true;able=420;skin=260;}
+    if(i==4){tall=1532;kg=49;age=22;she=true;able=560;skin=430;}
+    if(i==5){tall=1777;kg=96;age=39;able=620;skin=150;}
+    if(i==6){tall=1742;kg=65;age=31;able=600;skin=300;}
+    if(i==7){tall=1642;kg=79;age=52;able=640;skin=540;}
+    int wide=204;if(i==1){wide=191;}if(i==2){wide=212;}if(i==3){wide=196;}if(i==4){wide=190;}if(i==5){wide=211;}if(i==6){wide=202;}if(i==7){wide=208;}Grown kind=Grown.Man;if(she){kind=Grown.Woman;}Physique b=adult_of(kind,tall,kg,age).trained(able);b.own=HAND_FACE+i*11;b.shoulder=wide;if(i==1){b.legs=525;}if(i==2){b.legs=530;}if(i==6){b.legs=531;}if(i==7){b.legs=516;}b.melanin=skin;return b;
+}
+// The guests, as people/person makes them up from their numbers: as tall, as old, as heavy, and their skin and hair of the same colours.
+export struct Asked_ { int tall;int kg;int age;bool she;int skin;int hair;int grey;int eyes;int beard;int shadow;string cut_; }
+Asked_ guest_like(int tall,int kg,int age,bool she,int skin,int hair,int grey,int eyes,int shadow,string cut_){return new Asked_{tall:tall,kg:kg,age:age,she:she,skin:skin,hair:hair,grey:grey,eyes:eyes,beard:0,shadow:shadow,cut_:cut_};}
+export Asked_ guest_asked(int i){
+    if(i==0){return guest_like(1814,75,31,false,600,0x17110C,0,0x3A2616,260,"Taper");}if(i==1){return guest_like(1642,55,45,true,340,0x1C1410,120,0x3A2616,0,"Long layers");}if(i==2){return guest_like(1666,68,33,true,340,0x1C1410,0,0x4A3220,0,"Bob");}
+    if(i==3){return guest_like(1758,70,41,false,740,0x17110C,120,0x3A2616,420,"Taper");}if(i==4){return guest_like(1682,64,26,true,600,0x1C1410,0,0x3A2616,0,"Rounded curls");}if(i==5){return guest_like(1822,78,49,false,200,0x8A4522,380,0x6E8C9A,160,"Side parting");}
+    if(i==6){return guest_like(1708,67,32,true,600,0x17110C,0,0x3A2616,0,"Shoulder length");}if(i==7){return guest_like(1642,61,45,true,100,0x5A3A22,160,0x6B7A5A,0,"Low bun");}if(i==8){return guest_like(1699,58,44,true,880,0x2A1B12,180,0x2E1C10,0,"Short afro");}
+    if(i==9){return guest_like(1795,80,60,false,600,0x1C1410,820,0x4A3220,200,"Side parting");}if(i==10){return guest_like(1628,53,36,true,100,0x5A3A22,0,0x6E8C9A,0,"Beach waves");}if(i==11){return guest_like(1676,60,36,true,450,0x0F0C0A,0,0x3A2616,0,"Bun");}
+    if(i==12){return guest_like(1594,62,30,true,240,0xA58A5A,0,0x6B7A5A,0,"Wavy lob");}return guest_like(1643,57,32,true,100,0x5A3A22,0,0x5E7A8C,0,"French twist");
+}
+export Physique guest_build_(int i,List<int> want){
+    Asked_ q=guest_asked(i);Grown kind=Grown.Man;int able=460+dice(i,71)*160/1024;if(q.she){kind=Grown.Woman;able-=140;}Physique b=adult_of(kind,q.tall,q.kg,q.age).trained(able);int own=701+i*13;if(i==0){own=692;}b.own=own;   // 701 has crimson hair, as a few of the library's people do; it does not suit that suit
+    
+    b.shoulder=m_clamp(far_apart(p3(want[9],want[10],want[11]),p3(want[18],want[19],want[20]))*1000/q.tall,186,214);b.legs=m_clamp((want[28]+want[40])*500/q.tall-3,508,536);b.melanin=q.skin;return b;
+}
+// Joints where the ship has them, so that nobody has to be stretched: hips as far apart; the ship's own list of its people has the shoulders and arms of these (people/build).
+export void hips_as_aboard(Physique b,List<int> want){P3 l=p3(want[27],want[28],want[29]);P3 r=p3(want[39],want[40],want[41]);b.hip=m_clamp((b.hip*2+far_apart(l,r)*1000/b.tall)/3,94,122);}
+// The joints on a command line, after whose they are; none if any is no number.
+export List<int> joints_asked(List<Tainted> l){List<int> want=new List<int>();for(int i=0;i<54;i+=1){Tainted t=l[i+1];int v=1048576;for(int k=0;k<=2400;k+=1){if(t==$"{k}"){v=k;}if(t==$"-{k}"){v=-k;}}if(v==1048576){return new List<int>();}want.push(v);}return want;}
+// The stance the ship's people are modelled in: standing, arms a little out, hands hanging with the palms in and the fingers a little curled.
+export Stance standing_aboard(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*105,-260,0);p.forearm(s,a*80,-250,0);p.hand(s,a*305,-952,0);p.palm(s,-a*939,-300,170);p.fingers(s,330,120,240);p.thigh(s,a*10,-420,0);p.shin(s,a*5,-420,-10);}return p;}

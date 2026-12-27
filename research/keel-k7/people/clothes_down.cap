@@ -1,0 +1,32 @@
+// What the people aboard wear from Keel's shared wardrobe (research/keel-wardrobe), hung on each of them and written down for the ship's own program.
+//   clothes_down WHO JOINTS > legs0.csv        WHO: 0 to 7, the crew, 8 to 21, the guests, as in people/crew_down; JOINTS: 54 numbers, where their joints are aboard (people/crew_joints)
+// The table is laid out as people/garment_down has it.
+const int MOST_=7000;                                                            // triangles
+const int MOVED_LEAST_=PER_MM;const int MOVED_MOST_=6*PER_MM;                      // how far taking a corner away may move the cloth, at first, and if there are still too many
+const int LONGEST_SIDE_=60*PER_MM;
+const int HIDDEN_=0xFF00FF;                                                      // what is worn under a polo or over it comes from somewhere else: here it is dyed this, and left out
+bool left_out_(int ink){int r=ink&1023;int g=(ink>>10)&1023;int b=(ink>>20)&1023;return r>g*3+20&&b>g*3+20;}
+Outfit worn_by(int who){List<PlainGarment> l=new List<PlainGarment>();if(who==6){l.push(shorts().coloured(0x808080,0x808080,0x808080));}else{l.push(plain_trousers().coloured(0x808080,0x808080,0x808080));}// The top is not written down, and ends above the waist, for what is beneath its hem would be left out as out of sight.
+    PlainGarment top=t_shirt().coloured(HIDDEN_,HIDDEN_,HIDDEN_);top.cut.hem=170;l.push(top);return outfit_of(l);}
+// The triangles of it that anybody sees: the outside of the cloth. Its inside is a second skin of as many triangles, and the roll along each hem twelve corners to every short side of it, joined to nothing else.
+List<int> outside_(Folded_ f,Felt skin){
+    int n=f.corners();List<int> up=new List<int>();List<int> many=new List<int>(n,0);for(int i=0;i<n;i+=1){up.push(i);}
+    for(int t=0;t<f.tri.len();t+=1){int a=named_by_(up,f.tri[t]);int b=named_by_(up,f.tri[t-t%3+(t+1)%3]);if(a!=b){up[m_max(a,b)]=m_min(a,b);}}
+    for(int i=0;i<n;i+=1){int a=named_by_(up,i);many[a]=many[a]+1;}
+    List<int> l=new List<int>();for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int c=f.tri[t+2];if(left_out_(f.ink[a])||many[named_by_(up,a)]<=12){continue;}
+        skin.feel((f.pos[a*3]+f.pos[b*3]+f.pos[c*3])/3,(f.pos[a*3+1]+f.pos[b*3+1]+f.pos[c*3+1])/3,(f.pos[a*3+2]+f.pos[b*3+2]+f.pos[c*3+2])/3);
+        if((f.nor[a*3]+f.nor[b*3]+f.nor[c*3])*skin.gx+(f.nor[a*3+1]+f.nor[b*3+1]+f.nor[c*3+1])*skin.gy+(f.nor[a*3+2]+f.nor[b*3+2]+f.nor[c*3+2])*skin.gz<=0){continue;}
+        l.push(a);l.push(b);l.push(c);}
+    return l;
+}
+int main(){
+    List<Tainted> l=args(60,12,800);if(l.len()!=55){return 2;}int who=count_(l[0],21);if(who<0){return 2;}List<int> want=joints_asked(l);if(want.len()==0){return 3;}
+    Paints p=paints();Physique b=hand_build(0);if(who<8){b=hand_build(who);}else{b=guest_build_(who-8,want);}hips_as_aboard(b,want);Athlete a=athlete(b,b.own);Folded_ f=folded(a,worn_by(who),p,WHOLE_OUTFIT);
+    // Folded away it is in the library's pose of rest. The ship's people are written down standing, so that is how this goes too.
+    int n=f.corners();Carved c=carved();c.pos=f.pos;c.nor=f.nor;for(int i=0;i<n*3;i+=1){c.grain.push(0);}int part=c.part(OF_CLOTH,0,0);for(int t=0;t<f.tri.len();t+=3){c.face_(part,f.tri[t],f.tri[t+1],f.tri[t+2],false);}
+    Borne_ worn=borne_whole(c,0);worn.bone=f.bone;worn.share=f.share;Rig from=rigged(b,rest_pose());lay_fingers(b,from);
+    Easing e=easing(f.pos,f.nor,f.ink,new List<int>(n,0),outside_(f,under_them(b,from)));int all_=e.tri.len()/3;e.even(4);int near=MOVED_LEAST_;while(e.tri.len()/3>MOST_&&near<=MOVED_MOST_){e.ease(near,LONGEST_SIDE_,MOST_);near=near*3/2;}
+    Rig r=rigged(b,standing_aboard());lay_fingers(b,r);Carved m=worn.carried(moves_between(from,r));
+    if(!garment_down(r,m,f.ink,new List<int>(n,0),f.bone,f.share,e.own,b.tall)){return 4;}
+    println($"# {who}: {all_} triangles made {e.tri.len()/3}");return 0;
+}

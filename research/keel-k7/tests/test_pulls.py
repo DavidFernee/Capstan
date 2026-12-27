@@ -8,14 +8,14 @@ import numpy as np
 K7 = Path(__file__).resolve().parents[1]; ROOT = K7.parents[1]; sys.path.insert(0, str(K7)); from sources import PEOPLE
 B = "research/keel-k7/"; subprocess.run(["build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", B + "build/moods-native", *[B + n for n in PEOPLE + ["capstan/moods.cap"]]], cwd=ROOT, check=True, capture_output=True)
 (K7 / "build/moods-native").chmod(0o700); first = subprocess.run([str(K7 / "build/moods-native"), "1"], capture_output=True, text=True, check=True).stdout.split("\n")[0]; tall, *rest = (int(x) for x in first.split())
-FACE = 13*12 + 16; W, H = 480, 560; FAR = 560; host = Host((ALL, 1100)); c = host.ch[0]; st, tg = c.target(W, H); st, p = c.pack(load("crew1")[0]); assert st == OK, st; eye = 5000 + 1628*tall//1770
+FACE = 13*12 + 16; W, H = 480, 560; FAR = 560; host = Host((ALL, 1100)); c = host.ch[0]; st, tg = c.target(W, H); st, p = c.pack(load("crew1")[0]); assert st == OK, st; eye = 5000 + (-71*rest[28] + 1651*rest[29])//16384 + rest[31]
 def drawn(pulls, side):
     m = list(rest); m[FACE:FACE + 13] = [0]*13
     for k, v in pulls.items(): m[FACE + k] = v
     v = [0 if side else -FAR, eye, FAR if side else 0, 0, eye, 0, 420, 215000, 38000, 360, 230, 200, 62000, 1000, 30, 66, 52, 0, 0, 15300, 5000, 17000, 0, 0]
     st, f, _ = c.submit(tg, 4000, v, [(p, 0, 5000, 0, 0, 1 << 16)], [m]); assert st == OK, st; assert c.wait(f) == OK; st, px = c.read(tg, f, W, H); return np.frombuffer(px, np.uint8).reshape(H, W, 4)[..., :3].astype(int)
 still = [drawn({}, s) for s in (0, 1)]; assert all((drawn({}, s) == still[s]).all() for s in (0, 1)); print("PASS: a face at rest is drawn the same twice")
-mm = 3.1; EYES = 297                             # points to a millimetre on the front of the face, and the height of the eyes in the picture
+mm = 3.1; EYES = 280                             # points to a millimetre on the front of the face, and the height of the eyes in the picture
 at = lambda y0, y1, z0, z1: (slice(int(EYES - (y1 - 1651)*mm), int(EYES - (y0 - 1651)*mm)), slice(int(W/2 + z0*mm), int(W/2 + z1*mm)))
 part = {"brows": at(1655, 1690, -60, 60), "between": at(1662, 1700, -9, 9), "eyes": at(1640, 1660, -55, 55), "nose": at(1600, 1640, -20, 20), "mouth": at(1565, 1605, -36, 36), "chin": at(1540, 1565, -30, 30)}
 NAMES = "smile left, smile right, jaw, brows, knitting, squint, purse, clench, sneer left, sneer right, wide eyes, pressed lips, grief".split(", ")

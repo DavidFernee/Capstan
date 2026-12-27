@@ -1,0 +1,28 @@
+// No sail or yard of Victory's goes through her shrouds, stays or masts, on any trim she is given; nor her jibs, nor her driver. tests/test_victory_clips.py
+//   victory-clips [find]     find: how far each yard could be braced round, for whoever sets vic_braced
+Soup of_two(Soup s,bool ropes){Soup o=soup();for(int i=0;i<s.t.len();i+=18){int m=s.t[i+1];bool rope_=m==LAID||m==BRAIDED;if(rope_!=ropes){continue;}for(int j=0;j<18;j+=1){o.t.push(s.t[i+j]);}}return o;}
+Soup with_all(Soup a,Soup b){Soup o=soup();for(int i=0;i<a.t.len();i+=1){o.t.push(a.t[i]);}for(int i=0;i<b.t.len();i+=1){o.t.push(b.t[i]);}return o;}
+// Round the mast it belongs to, and down it.
+Soup braced_round(Soup s,int axis,int drop,int brace){
+    int c=m_cos(brace*4096/3600000);int n=m_sin(brace*4096/3600000);Soup o=soup();for(int i=0;i<s.t.len();i+=18){for(int j=0;j<18;j+=1){o.t.push(s.t[i+j]);}for(int k=i+3;k<i+18;k+=5){int x=s.t[k];int z=s.t[k+2];o.t[k]=axis+(x*c-z*n)/16384;o.t[k+1]=s.t[k+1]-drop;o.t[k+2]=(x*n+z*c)/16384;}}return o;
+}
+// What of the rig comes anywhere near it.
+Soup near_to(Soup rig,Soup thing){
+    P3 lo=p3(1<<30,1<<30,1<<30);P3 hi=p3(-1<<30,-1<<30,-1<<30);for(int i=0;i<thing.t.len();i+=18){for(int k=i+3;k<i+18;k+=5){int x=thing.t[k];int y=thing.t[k+1];int z=thing.t[k+2];lo=p3(m_min(lo.x,x),m_min(lo.y,y),m_min(lo.z,z));hi=p3(m_max(hi.x,x),m_max(hi.y,y),m_max(hi.z,z));}}
+    Soup o=soup();for(int i=0;i<rig.t.len();i+=18){bool in_=true;for(int w=0;w<3;w+=1){int a=rig.t[i+3+w];int b=rig.t[i+8+w];int c=rig.t[i+13+w];int low=lo.x;int high=hi.x;if(w==1){low=lo.y;high=hi.y;}if(w==2){low=lo.z;high=hi.z;}if(m_max(a,m_max(b,c))<low||m_min(a,m_min(b,c))>high){in_=false;}}if(in_){for(int j=0;j<18;j+=1){o.t.push(rig.t[i+j]);}}}return o;
+}
+int hers_through(string name,Soup rig,Soup thing,bool tell){
+    if(thing.t.len()==0){return 0;}List<P3> at_=new List<P3>();int n=crossings(near_to(rig,thing),sifted(thing),1500,at_);if(tell&&n>0){string o=$"CLIP {name} {n}:";for(int i=0;i<at_.len()&&i<8;i+=1){o=$"{o} {at_[i].x},{at_[i].y},{at_[i].z}";}println(o);}return n;
+}
+int main(){
+    List<Tainted> a=args(1,8,8);bool find=a.len()>0;FirstRate f=first_rate_victory();Soup lines=soup();Soup solid=soup();for(int i=0;i<3;i+=1){Tall m=vic_mast(i);tall_rigging(lines,solid,f,m,VIC_CHANNEL);tall_mast(solid,m);}vic_stays(lines);Victory up=victory_upper(false);
+    Soup rig=with_all(with_all(lines,up.lines),with_all(solid,up.gear));int bad=0;
+    for(int i=0;i<YARDS;i+=1){int mast=i/4;int k=i%4;
+        for(int set=0;set<2;set+=1){if(i==8&&set==1){continue;}Victory v=victory_yard(i,set==1);Soup spar=of_two(v.lines,false);int drop=0;if(set==0){drop=vic_lowered(mast,k);}int axis=vic_axis(mast,k);string o=$"yard {i} set {set}:";
+            for(int b=0;b<=SHARP;b+=40000){for(int side=1;side>=-1;side-=2){if(side== -1&&(b==0||find)){continue;}int turn=vic_turned(mast,k,set==1,b*side);if(find){turn=b;}
+                int n=hers_through($"yard {i} set {set} at {turn/10000}",rig,braced_round(spar,axis,drop,turn),!find);int q=hers_through($"sail {i} set {set} at {turn/10000}",rig,braced_round(v.canvas,axis,drop,turn),!find);bad+=n+q;o=$"{o} {b/10000}:{n}/{q}";}}
+            println(o);}}
+    // A jib is held to its stay by hanks, which are round it.
+    for(int lee=-1;lee<=1;lee+=2){Victory j=victory_jibs(lee);bad+=hers_through($"jibs {lee}",rig,of_two(j.canvas,false),true);for(int set=0;set<2;set+=1){Victory d=victory_driver(lee,set==1);bad+=hers_through($"driver {lee} set {set}",rig,d.canvas,true);bad+=hers_through($"gaff and boom {lee} set {set}",rig,d.gear,true);}}
+    println($"total {bad}");if(bad>0){return 1;}println("PASS: nothing of hers goes through anything of hers");return 0;
+}

@@ -1,0 +1,69 @@
+// Everything that belongs on Enterprize's side is there and can be seen: tests/test_whole.py. Somebody alongside looks straight in at the place where each
+// part should be, and what they see first has to be that part, in its own colour: a part that is drawn behind something, or drawn too thin, or in the colour of
+// what is behind it, counts as missing, as her chain plates once were. Run on the ship whole, and on the two plainer copies that a telephone has.
+struct Seen { int out_;int mat;int rgb; }
+// Her triangles by where along her they lie, for quick looking.
+struct Side { Soup s;List<List<int>> bin; }
+const int BIN=100;const int BEGIN=-12000;const int BINS=240;
+Side side_of(List<Soup> l){
+    Soup s=soup();for(int k=0;k<l.len();k+=1){for(int i=0;i<l[k].t.len();i+=1){s.t.push(l[k].t[i]);}}List<List<int>> bin=new List<List<int>>();for(int i=0;i<BINS;i+=1){bin.push(new List<int>());}
+    for(int i=0;i<s.t.len();i+=18){int lo=m_min(s.t[i+3],m_min(s.t[i+8],s.t[i+13]));int hi=m_max(s.t[i+3],m_max(s.t[i+8],s.t[i+13]));for(int b=m_max((lo-BEGIN)/BIN,0);b<=m_min((hi-BEGIN)/BIN,BINS-1);b+=1){bin[b].push(i);}}
+    return new Side{s:s,bin:bin};
+}
+// What is first met at x, y, coming in from so far out on one side.
+Seen look_in(Side d,int x,int y,int side){
+    Seen r=new Seen{out_:-99999,mat:-1,rgb:0};List<int> l=d.bin[m_clamp((x-BEGIN)/BIN,0,BINS-1)];List<int> t=d.s.t;
+    for(int k=0;k<l.len();k+=1){int i=l[k];int ax=t[i+3]-x;int ay=t[i+4]-y;int bx=t[i+8]-x;int by=t[i+9]-y;int cx=t[i+13]-x;int cy=t[i+14]-y;int u=bx*cy-by*cx;int v=cx*ay-cy*ax;int w=ax*by-ay*bx;
+        if((u<0||v<0||w<0)&&(u>0||v>0||w>0)){continue;}int all=u+v+w;if(all==0){continue;}int z=side*(t[i+5]*u+t[i+10]*v+t[i+15]*w)/all;if(z>r.out_){r=new Seen{out_:z,mat:t[i+1],rgb:t[i+2]};}}
+    return r;
+}
+// Her side at one x and level: her stem and post rake, so how far along her that is differs from level to level.
+P3 side_at(Hull h,int x,int level){int t=t_of_x(h,x);P3 p=hull_at(h,level,t,1,0);for(int i=0;i<5;i+=1){t=m_clamp(t+(x-p.x)*10240/(h.post[0]-h.stem[0]),0,10240);p=hull_at(h,level,t,1,0);}return p;}
+// Where the line of a shroud, carried on below its deadeye, has come to at a height.
+int in_line(P3 dead,P3 head,int y){return dead.x+(dead.y-y)*(dead.x-head.x)/(head.y-dead.y);}
+int light_of(int rgb){return ((rgb>>16)&255)*3+((rgb>>8)&255)*6+(rgb&255);}
+// So many places looked at for one kind of part, and at how many of them it was seen.
+struct Tally { string what;int asked;int seen; }
+struct Report { int bad;
+    void told(Tally t,int least){int need=t.asked*least/100;string how="PASS";if(t.seen<need||t.asked==0){how="FAIL";self.bad+=1;}println($"  {how}: {t.what}: seen at {t.seen} places of {t.asked}, {need} wanted");}
+}
+void ask(Tally t,bool there){t.asked+=1;if(there){t.seen+=1;}}
+int main(){
+    List<Tainted> a=args(1,8,16);Hull h=hull_enterprize();Ship v=enterprize_set(1,1,-1);List<Soup> l=new List<Soup>();l.push(v.hull);l.push(v.gear);l.push(v.rig);
+    int cell=0;int slender=0;if(a.len()>0&&a[0]=="phone"){cell=26;slender=15;}if(a.len()>0&&a[0]=="first"){cell=52;slender=24;}
+    if(cell>0){for(int i=0;i<l.len();i+=1){Lightened o=lighten(l[i],new Coarse{cell:cell,slender:slender,hair:1,leaves:1});l[i]=o.soup;}}
+    Side d=side_of(l);Report r=new Report{bad:0};
+    Tally plate=new Tally{what:"chain plates, outside everything",asked:0,seen:0};Tally foot=new Tally{what:"preventer plates below the channel",asked:0,seen:0};Tally eyes=new Tally{what:"lower deadeyes",asked:0,seen:0};Tally shelf=new Tally{what:"channels",asked:0,seen:0};
+    for(int side=-1;side<=1;side+=2){for(int m=0;m<2;m+=1){Mast q=fore_mast();if(m==1){q=main_mast();}
+        for(int i=0;i<=BACKSTAY;i+=1){P3 dead=her_dead(h,q,i,side);P3 head=shroud_head(q,i,side);int x=dead.x;int t=t_of_x(h,x);int top=rail_at(h,x,side,0).y;int low=hull_at(h,CHANNEL,t,side,0).y+60;
+            for(int k=1;k<=5;k+=1){int y=low+(top-low)*k/6;Seen e=look_in(d,in_line(dead,head,y)+3,y,side);ask(plate,e.mat==METAL&&e.rgb==IRON);}
+            for(int k=1;k<=3;k+=1){int y=hull_at(h,CHANNEL+430+k*115,t,side,0).y;Seen e=look_in(d,in_line(dead,head,y)+3,y,side);ask(foot,e.mat==METAL&&e.rgb==IRON);}
+            Seen e=look_in(d,x+4,dead.y+9,side);ask(eyes,e.rgb==0x24150D||e.rgb==0x5C4630);
+            if(i<BACKSTAY){int mid=(in_line(dead,head,low)+in_line(her_dead(h,q,i+1,side),shroud_head(q,i+1,side),low))/2;Seen c=look_in(d,mid,hull_at(h,CHANNEL,t_of_x(h,mid),side,0).y,side);ask(shelf,c.mat==TIMBER&&c.out_>m_abs(hull_at(h,CHANNEL,t_of_x(h,mid),side,0).z)+CHANNEL_OUT/2);}}}}
+    // Ratlines, looked for in the middle between two shrouds, where only a ratline is; it hangs in an arc, and a plainer copy may draw it a finger off, but no thinner than half its rope.
+    Tally rung=new Tally{what:"ratlines",asked:0,seen:0};
+    for(int side=-1;side<=1;side+=2){for(int m=0;m<2;m+=1){Mast q=fore_mast();if(m==1){q=main_mast();}P3 top=shroud_head(q,0,side);P3 low_=shroud_foot(h,q,0,0,side);int steps=rungs_of(q,low_.y);
+        for(int k=0;k<3;k+=1){P3 f0=shroud_foot(h,q,k,0,side);P3 f1=shroud_foot(h,q,k+1,0,side);for(int i=1;i<steps-1;i+=1){P3 a0=p_mix(f0,top,i,steps);P3 a1=p_mix(f1,top,i,steps);int arc=ratline_arc(m_len(p_sub(a1,a0)));P3 mid=p_mix(a0,a1,1,2);bool there=false;
+            int tall=0;for(int y=mid.y+20;y>mid.y-arc-40;y-=2){Seen e=look_in(d,mid.x,y,side);if(e.rgb==TAR&&m_abs(e.out_-side*mid.z)<70){tall+=2;}}there=tall>=8;ask(rung,there);}}}}
+    r.told(rung,95);
+    r.told(plate,97);r.told(foot,90);r.told(eyes,90);r.told(shelf,95);
+    // Dark iron on brown wood: were the two alike, nobody would see it.
+    Tally apart=new Tally{what:"her iron against her planking",asked:1,seen:0};if(light_of(IRON)*2<light_of(h.paint_top)){apart.seen=1;}r.told(apart,100);
+    Tally band=new Tally{what:"the dark wale",asked:0,seen:0};Tally slot=new Tally{what:"freeing slots",asked:0,seen:0};Tally open=new Tally{what:"eyes open right through her bulwarks",asked:0,seen:0};Tally hook=new Tally{what:"anchors",asked:0,seen:0};
+    for(int side=-1;side<=1;side+=2){
+        for(int x=-5900;x<8400;x+=700){Seen e=look_in(d,x+130,hull_at(h,1164,t_of_x(h,x+130),side,0).y,side);ask(band,light_of(e.rgb)*2<light_of(h.paint_top));}
+        for(int i=0;i<5;i+=1){int x=-620+i*690+280;Seen e=look_in(d,x,hull_at(h,930,t_of_x(h,x),side,0).y,side);ask(slot,e.rgb==0x0D0A08||(e.rgb==IRON&&e.mat==METAL));}
+        for(int i=0;i<EYES;i+=1){P3 c=eye_in(h,eye_x(i),side,0);Seen e=look_in(d,c.x,c.y,side);ask(open,e.out_<m_abs(c.z)-110);}
+        for(int i=0;i<4;i+=1){int x=-5100+i*180;int y=rail_at(h,-5250,side,0).y-190;bool there=false;for(int k=-4;k<=4;k+=1){Seen e=look_in(d,x,y+k*18,side);if(e.mat==METAL&&e.rgb==0x16171A){there=true;}}ask(hook,there);}}
+    r.told(band,90);r.told(slot,90);r.told(open,100);r.told(hook,75);
+    // No daylight between her planks: from the deck down to the water, everywhere along her, something close behind the side stops the eye.
+    Tally shut=new Tally{what:"planking with no daylight through it",asked:0,seen:0};
+    for(int side=-1;side<=1;side+=2){for(int x=-6300;x<8300;x+=370){int y0=side_at(h,x,1130).y;for(int y=60;y<y0;y+=7){int z=0;int lo=1100;int hi=4600;for(int k=0;k<12;k+=1){int mid=(lo+hi)/2;if(side_at(h,x,mid).y>y){lo=mid;}else{hi=mid;}}z=side_at(h,x,lo).z;ask(shut,look_in(d,x,y,side).out_>z-150);}}}
+    r.told(shut,100);
+    // Things there are many of, by how much of each there is: material, colour, and the fewest triangles there may be of it when she is whole.
+    if(cell==0){List<int> many=new List<int>();List<string> name=new List<string>();
+        name.push("deadeyes");many.push(TIMBER);many.push(0x24150D);many.push(800);name.push("lanyards");many.push(LAID);many.push(0x5C4630);many.push(1200);name.push("blocks");many.push(TIMBER);many.push(SHELL_WOOD);many.push(600);
+        name.push("her name on the stern");many.push(10);many.push(0x140A05);many.push(60);name.push("shrouds and ratlines");many.push(LAID);many.push(TAR);many.push(20000);
+        for(int i=0;i<name.len();i+=1){int n=0;for(int k=0;k<d.s.t.len();k+=18){if(d.s.t[k+1]==many[i*3]&&d.s.t[k+2]==many[i*3+1]){n+=1;}}Tally t=new Tally{what:$"{name[i]}, triangles",asked:many[i*3+2],seen:n};r.told(t,100);}}
+    if(r.bad>0){println($"FAIL: {r.bad} kinds of part are missing or can't be seen");return 1;}println("PASS: everything that belongs on her side is there, and can be seen");return 0;
+}

@@ -4,38 +4,77 @@
 // Things made of many small separate pieces, hair and leaves, lose whole pieces instead: one is kept in so many, and drawn broader.
 export struct Coarse { int cell;int slender;int hair;int leaves; }       // cells in the units of the soup; hair, leaves: keep one in so many
 bool piecemeal(int mat){return mat==HAIR||mat==FOLIAGE||mat==LEAVES;}
-int cell_of(Coarse c,int mat){if(mat==LAID||mat==METAL||mat==BRASS||mat==BRAIDED){return c.slender;}return c.cell;}
+// The lettering on a crew shirt, of which every stroke counts.
+const int GILT=0xFFDC6A;
+int cell_of(Coarse c,int mat){if(mat==LIVING){return m_max(c.cell*7/20,1);}if(mat==LAID||mat==METAL||mat==BRASS||mat==BRAIDED){return c.slender;}return c.cell;}
 export int thinned_to(int v,int c){int q=v/c;if(v<0&&q*c!=v){q-=1;}return q;}
 // What is left, and for each triangle of it, which of the first ones it was.
 export struct Lightened { Soup soup;List<int> was; }
 export Lightened lighten(Soup s,Coarse c){
-    int n=s.t.len()/18;int size=table_size(n*3);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();List<int> sum=new List<int>();List<int> cells=new List<int>();
-    for(int i=0;i<n;i+=1){int o=i*18;int mat=s.t[o+1];int w=m_max(cell_of(c,mat),1);bool whole=piecemeal(mat);
+    int n=s.t.len()/18;bool made=s.paint.len()>0;int size=table_size(n*3);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();List<int> sum=new List<int>();List<int> tone=new List<int>();List<int> cells=new List<int>();
+    for(int i=0;i<n;i+=1){int o=i*18;int mat=s.t[o+1];int w=m_max(cell_of(c,mat),1);if(made&&mat==CLOTH&&s.t[o+2]==GILT){w=m_max(w/4,1);}if(mat==PAINT&&s.t[o+2]==HOOP_FRAME){w=m_max(w/5,1);}bool whole=piecemeal(mat);
         for(int k=0;k<3;k+=1){
             if(whole){cells.push(-1);continue;}
-            int q=o+3+k*5;int x=thinned_to(s.t[q],w);int y=thinned_to(s.t[q+1],w);int z=thinned_to(s.t[q+2],w);int h=mix_hash(mix_hash(mix_hash(mix_hash(7,x),y),z),w)&(size-1);int found=-1;
+            int q=o+3+k*5;if(mat==LIVING){w=skin_cell(cell_of(c,mat),s.t[q+3],s.t[q+1]);}int x=thinned_to(s.t[q],w);int y=thinned_to(s.t[q+1],w);int z=thinned_to(s.t[q+2],w);int h=mix_hash(mix_hash(mix_hash(mix_hash(7,x),y),z),w)&(size-1);int found=-1;
             for(int step=0;step<size&&found<0;step+=1){int e=slot[h];
-                if(e<0){found=key.len()/4;slot[h]=found;key.push(x);key.push(y);key.push(z);key.push(w);for(int j=0;j<4;j+=1){sum.push(0);}}
+                if(e<0){found=key.len()/4;slot[h]=found;key.push(x);key.push(y);key.push(z);key.push(w);for(int j=0;j<4;j+=1){sum.push(0);}for(int j=0;j<7;j+=1){tone.push(0);}int own=s.t[o+7+k*5];if(s.t[o+6+k*5]==257){own=0;}tone.push(s.t[o+6+k*5]);tone.push(own);}
                 else if(key[e*4]==x&&key[e*4+1]==y&&key[e*4+2]==z&&key[e*4+3]==w){found=e;}else{h=(h+1)&(size-1);}}
-            int a=found*4;sum[a]=sum[a]+s.t[q];sum[a+1]=sum[a+1]+s.t[q+1];sum[a+2]=sum[a+2]+s.t[q+2];sum[a+3]=sum[a+3]+1;cells.push(found);}}
+            int a=found*4;sum[a]=sum[a]+s.t[q];sum[a+1]=sum[a+1]+s.t[q+1];sum[a+2]=sum[a+2]+s.t[q+2];sum[a+3]=sum[a+3]+1;cells.push(found);if(mat==LIVING){add_tone(tone,found*9,s.paint[s.t[o+2]+k*2],s.paint[s.t[o+2]+k*2+1]);}}}
     Soup out_=soup();out_.bad=s.bad;List<int> was=new List<int>();List<int> had=new List<int>(size,-1);List<int> tris=new List<int>();int piece=0;
     int i=0;while(i<n){int o=i*18;int mat=s.t[o+1];
+        if(mat==LAID){int run=lengths_of(s,i,n);if(run>0){rope_again(out_,was,s,i,run,c.slender);i+=run*ROPE_LENGTH;continue;}}
         if(piecemeal(mat)){
             // A piece runs on for as long as each triangle touches the one before it.
             int j=i+1;while(j<n&&s.t[j*18+1]==mat&&touches(s,j-1,j)){j+=1;}int keep=c.leaves;if(mat==HAIR){keep=c.hair;}
-            if(piece%m_max(keep,1)==0){broader(out_,s,i,j,keep);for(int k=i;k<j;k+=1){was.push(k);}}piece+=1;i=j;continue;}
+            if(piece%m_max(keep,1)==0){broader(out_,s,i,j,keep,mat!=HAIR);for(int k=i;k<j;k+=1){was.push(k);}}piece+=1;i=j;continue;}
         int a=cells[i*3];int b=cells[i*3+1];int d=cells[i*3+2];
         if(a!=b&&b!=d&&a!=d){
             int lo=m_min(a,m_min(b,d));int hi=m_max(a,m_max(b,d));int mid=a+b+d-lo-hi;int h=mix_hash(mix_hash(mix_hash(11,lo),mid),hi)&(size-1);bool fresh=true;
             for(int step=0;step<size;step+=1){int e=had[h];if(e<0){had[h]=tris.len()/3;tris.push(lo);tris.push(mid);tris.push(hi);break;}if(tris[e*3]==lo&&tris[e*3+1]==mid&&tris[e*3+2]==hi){fresh=false;break;}h=(h+1)&(size-1);}
-            if(fresh){was.push(i);for(int k=0;k<3;k+=1){out_.t.push(s.t[o+k]);}
-                for(int k=0;k<3;k+=1){int e=cells[i*3+k]*4;for(int j=0;j<3;j+=1){out_.t.push(sum[e+j]/sum[e+3]);}out_.t.push(s.t[o+6+k*5]);out_.t.push(s.t[o+7+k*5]);}}}
+            if(fresh){was.push(i);for(int k=0;k<3;k+=1){out_.t.push(s.t[o+k]);}if(mat==LIVING){out_.t[out_.t.len()-1]=out_.paint.len();for(int k=0;k<3;k+=1){int e=cells[i*3+k]*9;int q=m_max(tone[e+6],1);out_.paint.push((((tone[e]/q)&252)<<16)|(((tone[e+1]/q)&252)<<8)|((tone[e+2]/q)&252));out_.paint.push(oct16(tone[e+3],tone[e+4],tone[e+5]));}}
+                for(int k=0;k<3;k+=1){int e=cells[i*3+k]*4;for(int j=0;j<3;j+=1){out_.t.push(sum[e+j]/sum[e+3]);}if(mat==LIVING||(made&&mat==CLOTH&&(s.t[o+6+k*5]!=257||s.t[o+7+k*5]==0))){out_.t.push(tone[cells[i*3+k]*9+7]);out_.t.push(tone[cells[i*3+k]*9+8]);}else{out_.t.push(s.t[o+6+k*5]);out_.t.push(s.t[o+7+k*5]);}}}}
         i+=1;}
     return new Lightened{soup:out_,was:was};
 }
+// Rope, as rope_in lays it: each length six sides of two triangles. Gathered into cells a thin one would shrink to a line and be gone, and
+// with it every ratline she has. So it is drawn again as rope: in fewer lengths where it hangs almost straight, and three-sided if it is fine.
+const int ROPE_LENGTH=12;
+P3 end_at(Soup s,int tri_,int k){int q=tri_*18+3+k*5;return p3(s.t[q],s.t[q+1],s.t[q+2]);}
+bool same_place(P3 a,P3 b){return a.x==b.x&&a.y==b.y&&a.z==b.z;}
+// The heart of the rope at the near end of a length, or at its far end.
+P3 heart(Soup s,int at,bool far){if(far){return p_mix(end_at(s,at+1,2),end_at(s,at+7,2),1,2);}return p_mix(end_at(s,at,0),end_at(s,at+6,0),1,2);}
+bool rope_length(Soup s,int at,int n){
+    if(at+ROPE_LENGTH>n){return false;}int v=s.t[at*18+7];int across=m_len(p_sub(end_at(s,at,0),end_at(s,at+6,0)));
+    if(v<16||m_abs(across-m_max(v/16,10)*2)>4){return false;}
+    for(int k=0;k<ROPE_LENGTH;k+=1){int o=(at+k)*18;if(s.t[o+1]!=LAID||s.t[o+2]!=s.t[at*18+2]){return false;}for(int j=0;j<3;j+=1){if(s.t[o+7+j*5]!=v){return false;}}}
+    for(int k=0;k<6;k+=1){int next=(k+1)%6;if(!same_place(end_at(s,at+k*2,1),end_at(s,at+next*2,0))||!same_place(end_at(s,at+k*2,0),end_at(s,at+k*2+1,0))||!same_place(end_at(s,at+k*2,2),end_at(s,at+next*2+1,2))){return false;}}
+    return true;
+}
+// How many lengths there are here of one rope, each beginning where the last one ended.
+int lengths_of(Soup s,int at,int n){
+    if(!rope_length(s,at,n)){return 0;}int run=1;
+    while(rope_length(s,at+run*ROPE_LENGTH,n)&&s.t[(at+run*ROPE_LENGTH)*18+7]==s.t[at*18+7]&&m_len(p_sub(heart(s,at+(run-1)*ROPE_LENGTH,true),heart(s,at+run*ROPE_LENGTH,false)))<3){run+=1;}
+    return run;
+}
+void rope_again(Soup to,List<int> was,Soup s,int at,int run,int slender){
+    int by=1;if(s.t[at*18+7]/8<=slender){by=2;}int from=0;
+    while(from<run){
+        // As far on as one straight length can go without leaving the rope by a third of a cell.
+        int end=from+1;bool more=true;while(more&&end<run){P3 a=heart(s,at+from*ROPE_LENGTH,false);P3 b=heart(s,at+end*ROPE_LENGTH,true);
+            for(int k=from+1;k<=end;k+=1){if(m_len(p_sub(heart(s,at+k*ROPE_LENGTH,false),p_mix(a,b,k-from,end+1-from)))*3>slender){more=false;}}if(more){end+=1;}}
+        int first=at+from*ROPE_LENGTH;int last=at+(end-1)*ROPE_LENGTH;int g=s.t[first*18];int turns=0;for(int k=from;k<end;k+=1){int o=(at+k*ROPE_LENGTH)*18;turns+=s.t[o+16]-s.t[o+11];}
+        for(int k=0;k<6;k+=by){int next=k+by;int o=(first+k*2)*18;int u0=s.t[o+6];int u1=u0+by*64;int v=s.t[o+7];P3 a=end_at(s,first+k*2,0);P3 b=end_at(s,first+next%6*2,0);P3 c=end_at(s,last+next%6*2+1,2);P3 d=end_at(s,last+k*2+1,2);
+            tri(to,g,LAID,s.t[o+2],a,u0,v,b,u1,v,c,m_min(u1+turns,65535),v);tri(to,g,LAID,s.t[o+2],a,u0,v,c,m_min(u1+turns,65535),v,d,m_min(u0+turns,65535),v);was.push(first);was.push(first);}
+        from=end;}
+}
+// How finely skin is kept: the head and the hands as they are given, eyes finer, and arms and legs half as fine.
+int skin_cell(int w,int u,int y){int part=(u>>4)&15;int bone=u&15;if(part>0){return m_max(w*2/3,1)+part;}if(bone>2&&((bone!=4&&bone!=6)||y>38400)){return w*2;}return w;}
+// Skin that has a colour at every corner: a cell's is the middle of those it took in, and so is the way it faces; it is bound as the first of them was, and so are the clothes over it.
+void add_tone(List<int> t,int e,int rgb,int oct){t[e]=t[e]+((rgb>>16)&255);t[e+1]=t[e+1]+((rgb>>8)&255);t[e+2]=t[e+2]+(rgb&255);P3 n=from_oct(oct);t[e+3]=t[e+3]+n.x;t[e+4]=t[e+4]+n.y;t[e+5]=t[e+5]+n.z;t[e+6]=t[e+6]+1;}
 bool touches(Soup s,int a,int b){for(int i=0;i<3;i+=1){for(int k=0;k<3;k+=1){int p=a*18+3+i*5;int q=b*18+3+k*5;if(s.t[p]==s.t[q]&&s.t[p+1]==s.t[q+1]&&s.t[p+2]==s.t[q+2]){return true;}}}return false;}
-// A piece, drawn out from its own middle to make up for those that are gone; not in height, so that nothing grows taller.
-void broader(Soup to,Soup s,int from,int end,int keep){
-    int x=0;int z=0;int n=(end-from)*3;for(int i=from;i<end;i+=1){for(int k=0;k<3;k+=1){x+=s.t[i*18+3+k*5];z+=s.t[i*18+5+k*5];}}x=x/n;z=z/n;int by=1000;if(keep>1){by=1000+m_min(keep*70,320);}
-    for(int i=from;i<end;i+=1){for(int k=0;k<18;k+=1){int v=s.t[i*18+k];int c=(k-3)%5;if(k>=3&&c==0){v=x+(v-x)*by/1000;}if(k>=3&&c==2){v=z+(v-z)*by/1000;}to.t.push(v);}}
+// A piece, drawn out from its own middle to make up for those that are gone. Hair is not drawn out in height, or it would grow longer; a spray of leaves is,
+// and by enough that a tree with one spray in five still covers most of what it did, and does not look like winter.
+void broader(Soup to,Soup s,int from,int end,int keep,bool all){
+    int x=0;int y=0;int z=0;int n=(end-from)*3;for(int i=from;i<end;i+=1){for(int k=0;k<3;k+=1){x+=s.t[i*18+3+k*5];y+=s.t[i*18+4+k*5];z+=s.t[i*18+5+k*5];}}x=x/n;y=y/n;z=z/n;int by=1000;if(keep>1){by=1000+m_min(keep*70,320);if(all){by=m_min(1000*m_isqrt(keep*10000)/118,2300);}}
+    for(int i=from;i<end;i+=1){for(int k=0;k<18;k+=1){int v=s.t[i*18+k];int c=(k-3)%5;if(k>=3&&c==0){v=x+(v-x)*by/1000;}if(all&&k>=3&&c==1){v=y+(v-y)*by/1000;}if(k>=3&&c==2){v=z+(v-z)*by/1000;}to.t.push(v);}}
 }

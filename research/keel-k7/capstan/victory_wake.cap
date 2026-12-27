@@ -1,0 +1,22 @@
+// What Victory's own way through the water sounds like, worked from her speed, and heard from where the film is seen from. tools/mix.py lays it in.
+// Prints, for each sample of the takes of her passage, the pressure at the left and the right, in sixteenths of a micropascal.
+const int WAKE_RATE=48000;
+int across(Stage s,Breaking w,int left){ // 65536ths: nearer is louder; and which way it lies from the way we look
+    int x=-w.x;int o=-w.z;int wx=s.x+(x*s.ahead_e+o*s.ahead_n)/16384;int wz=s.z+(-x*s.ahead_n+o*s.ahead_e)/16384;P3 to=p3(wx-s.f[0],-s.f[1],wz-s.f[2]);int far=m_max(m_len(to),2000);
+    P3 look_=p_unit(p3(s.f[3]-s.f[0],0,s.f[5]-s.f[2]));int side=(to.x*(-look_.z)+to.z*look_.x)/far;int turn=m_clamp(side*384/16384,-400,400);
+    int k=m_sin(512+turn);if(left==1){k=m_sin(512-turn);}return 65536*1000/far*k/11585;
+}
+int main(){
+    Passage p=passage_new();Affair g=affair();Stage s=stage_new();Water w=still_water(WAKE_RATE);Dicer d=new Dicer{s:1805};
+    // Her stem, each side of it; the swell of her sides; and where the water closes in behind her sternpost.
+    List<Breaking> l=new List<Breaking>();l.push(breaking_at(-28000,-2200,100));l.push(breaking_at(-28000,2200,100));l.push(breaking_at(-12000,-7700,18));l.push(breaking_at(-12000,7700,18));l.push(breaking_at(29500,0,45));
+    for(int i=0;i<take_count();i+=1){Take h=take(i);if(h.kind!=0){continue;}while(p.time<h.tick){passage_tick(p);}
+        int long_=h.frames*1000/REEL_RATE;List<int> to_l=new List<int>(5,0);List<int> to_r=new List<int>(5,0);
+        for(int t=-400;t<long_;t+=1){int from=m_max(t,0);while(p.time<h.tick+from/100){passage_tick(p);}
+            if(t<=0||t%42==0){if(t==-400||t>0){reel_compose(p,g,s,from%100/10,i,from*REEL_RATE/1000);for(int j=0;j<5;j+=1){to_l[j]=across(s,l[j],1);to_r[j]=across(s,l[j],0);}}}
+            int follow=near_cos(sailing(p))*-1/16;int now=h.tick*100+t;int v=p.speed+seas(now,p.speed,follow);int most=heap(v)*40;   // the largest air a sheet this thick closes over, um, half as much again or less
+            for(int j=0;j<5;j+=1){int n=shut_in(l[j],d,now,v,w.kind.mean);n=n/1000+m_min(1,(n%1000+(d.toss()>>20)*1000/1024)/1000);for(int q=0;q<n;q+=1){w.bubble(d,most,to_l[j],to_r[j]);}}
+            w.ring();if(t>=0){for(int q=0;q<AT_ONCE;q+=1){println($"{w.left[q]} {w.right[q]}");}}
+            if(t==0){println($"# take {i}: {p.speed} mm/s, seas {v-p.speed}, bow heaps {heap(p.speed)} mm, {air_down(p.speed)} mm3/ms of air a side, {air_down(p.speed)*1000/m_max(w.kind.mean,1)*1000} bubbles a second, {65536*1000/m_max(to_l[0],1)/1000} m off");}}}
+    return 0;
+}

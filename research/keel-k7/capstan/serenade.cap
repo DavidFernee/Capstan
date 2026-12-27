@@ -1,0 +1,55 @@
+// The concertina of the hand who tails the lines aft. Once the reef is in and there is nothing to do but sail, they fetch it from the forecastle, sit down on the
+// edge of the grated hatch with it on their left knee, and play The Drunken Sailor to whoever is in the waist; then they take it below again. That
+// one of the crew plays it on this passage is David's wish; who, where and for how long is our choice. The tune: lib/music/shanty.
+export const int PIPER=5;const int TIMES=9;                      // which hand, and how many times through
+const int SEAT_X=250;const int SEAT_OUT=1198;                    // on the starboard edge of the hatch: where their feet are
+const int THROUGH_X=-960;const int SEAT_HIGH=356;                                         // the hatch's rim over the deck
+const int TO_SEAT=132;const int TO_TUNE=165;                     // ticks from going down the steps to sitting, and to the first note
+const int SHUT=56;                                               // the bellows strapped shut, mm
+const int RIGHT_UP=20;                                           // the moving end is carried clear of the other knee
+export int serenade_at(Voyage v){if(heavy(v)){return 100000000;}      // not in the rain
+    return reef_at(v)+2300;}
+export int tune_at(Voyage v){return serenade_at(v)+TO_TUNE;}
+int over_at(Voyage v){return tune_at(v)+TIMES*SHANTY_LONG/10+12;}
+int home_at(Voyage v){return over_at(v)+110;}
+export void serenade(Voyage v,Hand h){
+    int t=serenade_at(v);task(h,t-100,-1450,1500,900,STAND,0);below_for_gear(h,t,1);
+    // Across between the house and the hatch, a little nearer the hatch: there is only half a metre.
+    task(h,t+GEAR_LONG,THROUGH_X,1500,2700,STAND,0);task(h,t+GEAR_LONG+18,THROUGH_X,-1650,2700,STAND,13);task(h,t+GEAR_LONG+46,SEAT_X,-SEAT_OUT-90,2700,STAND,0);task(h,t+TO_SEAT,SEAT_X,-SEAT_OUT,2700,PLAY,0);
+    int o=over_at(v);task(h,o,SEAT_X,-SEAT_OUT-90,2700,STAND,0);int g=home_at(v);task(h,o+16,-1450,1500,900,STAND,0);below_for_gear(h,g,1);task(h,g+GEAR_LONG,1500,1650,900,LOOKOUT,0);
+}
+// Hundredths of a second into the tune, or -1 when it is not being played.
+export int tune_clock(Voyage v,int T){int u=T-(tune_at(v))*10;if(u<0||u>=TIMES*SHANTY_LONG){return -1;}return u;}
+int took_it(Voyage v){return (serenade_at(v)+33)*10;}
+int left_it(Voyage v){return (home_at(v)+28)*10;}
+export bool has_box(Voyage v,int who,int T){return who==PIPER&&T>=took_it(v)&&T<left_it(v);}
+// Whether the camera is on them: the first two times through, and the sixth.
+export bool listening(Voyage v){int u=v.time-tune_at(v);return (u>-40&&u<SHANTY_LONG/5)||(u>=SHANTY_LONG/2&&u<SHANTY_LONG*6/10);}
+// How far they are from standing with it before them, 0, to sitting with it on their knee, 1024.
+int sat(Voyage v,int T){int a=(serenade_at(v)+TO_SEAT)*10;int b=over_at(v)*10;return ease((T-a)*1024/90)-ease((T-b)*1024/90);}
+// Their foot keeps time, and they lean a little with the bellows: for the stance.
+export P3 keeping_time(Voyage v,int T){
+    int u=tune_clock(v,T);if(u<0){return p3(0,0,0);}int b=(u+BEAT*4-30)%BEAT;int up=ease(b*1024/22)-ease((b-22)*1024/8);return p3(up*34/1024,(shanty_open(v.tune,u)-110)*3/10,m_sin((u*4096/(BEAT*4))%4096));
+}
+// Where the inner face of each end is, in the player's own axes, and how it is tipped, in 4096ths of a turn.
+export struct Box { P3 left;P3 right;int tip_l;int tip_r; }
+export Box box_at(Voyage v,int T){
+    int k=sat(v,T);int u=tune_clock(v,T);int open=70;if(u>=0){open=shanty_open(v.tune,u);}open=SHUT+(open-SHUT)*k/1024;int wide=open-SHUT;
+    int up=ease(1536-m_abs(m_min(T-took_it(v),left_it(v)-T))*8);   // over the sill of the door, held up
+    P3 l=p_mix(p3(-262,1000+up*150/1024,SHUT/2),p3(78,SEAT_HIGH+290,76),k,1024);int tip=wide*42/160;
+    return new Box{left:l,right:p3(l.x,l.y+RIGHT_UP*k/1024-wide*2/100,l.z-open),tip_l:tip/3,tip_r:-tip};
+}
+P3 tipped(int y,int z,int tip){int c=m_cos(tip);int s=m_sin(tip);return p3(0,(y*c-z*s)/16384,(y*s+z*c)/16384);}
+export InHand on_the_box(Voyage v,int who,int T){
+    InHand n=empty_handed();if(!has_box(v,who,T)){return n;}Box b=box_at(v,T);int u=tune_clock(v,T);
+    for(int i=0;i<2;i+=1){int side=1-i*2;P3 at_=b.left;int tip=b.tip_l;if(i==1){at_=b.right;tip=b.tip_r;}int shut=430;if(u>=0){shut=330+shanty_down(v.tune,u,i)*150/1024;}
+        P3 o=tipped(0,side*(END_DEEP+RAIL_OUT-7),tip);P3 up=tipped(16384,0,tip);P3 on=p3(at_.x+o.x,at_.y+o.y,at_.z+o.z);Grasp g=new Grasp{on:on,along:up,into:p3(-16384,0,0),thick:7,hold:1024,closed:shut};if(i==0){n.left=g;}else{n.right=g;}}
+    n.hold=ease(m_min((T-took_it(v))*1024/50,(left_it(v)-T)*1024/50));return n;
+}
+// Its bones for this frame: the two ends.
+export List<int> squeezed(Box b){
+    List<int> m=new List<int>();
+    for(int i=0;i<BONES;i+=1){P3 at_=b.left;int tip=b.tip_l;int z=BOX_GAP/2;if(i==1){at_=b.right;tip=b.tip_r;z=-z;}int c=m_cos(tip);int s=m_sin(tip);
+        m.push(16384);m.push(0);m.push(0);m.push(at_.x);m.push(0);m.push(c);m.push(-s);m.push(at_.y+s*z/16384);m.push(0);m.push(s);m.push(c);m.push(at_.z-c*z/16384);}
+    while(m.len()<POSE_SIZE){m.push(0);}return m;
+}

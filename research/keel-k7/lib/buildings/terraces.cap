@@ -1,0 +1,44 @@
+// Keel library: buildings/terraces. The shops and hotels of nineteenth-century Melbourne's streets. The openings with round heads are in buildings/heritage.
+// An urn on a pier of a parapet.
+void urn(Soup s,P3 q,int rgb){tube(s,MASONRY,rgb,q,p_add(q,0,260,0),70,130,10,false);tube(s,MASONRY,rgb,p_add(q,0,260,0),p_add(q,0,560,0),210,250,10,false);tube(s,MASONRY,rgb,p_add(q,0,560,0),p_add(q,0,760,0),250,60,10,false);tube(s,MASONRY,rgb,p_add(q,0,760,0),p_add(q,0,960,0),60,25,8,true);}
+// One shop of a terrace of the boom years, two storeys in render: arched windows above between pilasters, a cornice, a parapet of balusters with
+// urns on its piers and a pediment over the middle, a shopfront below; a brick house behind under an iron roof. Which of these it has goes by k.
+export void terrace_shop(Port p,P3 c,int turn_,int w,int deep,int k){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);Soup s=p.build;int wall=0xD9D3C2;int r=k%8;if(r==1){wall=0xC9CDB4;}if(r==2){wall=0x8E9090;}if(r==3){wall=0xE4E2DB;}if(r==4){wall=0xC4B08C;}if(r==5){wall=0x9A6450;}if(r==6){wall=0xCDB9A4;}if(r==7){wall=0xB9C2C4;}int trim=0xE9E5DA;if(r==2){trim=0xC4C6C4;}if(r==3){trim=0xF1EFE9;}
+    int low=4300;int h=8500+k%5*180;block(s,wall,0x7B7F80,MASONRY,c,w,h,deep,cs,sn);P3 face_=turn(c,0,0,deep,cs,sn);
+    // Behind: brick, a sloping iron roof, chimneys.
+    int back=m_max(deep*7/10,3000);P3 b=turn(c,0,0,-deep-back,cs,sn);block(s,0x8A5A46,0x7B8285,MASONRY,b,w*92/100,5900,back,cs,sn);P3 a0=turn(b,-w*94/100,5900,-back,cs,sn);P3 a1=turn(b,w*94/100,5900,-back,cs,sn);P3 a2=turn(b,w*94/100,7300,back,cs,sn);P3 a3=turn(b,-w*94/100,7300,back,cs,sn);quad(s,0,ROAD,0x8A9092,a1,a0,a3,a2,0,0,9,9);
+    for(int q=-1;q<=1;q+=2){P3 ch=turn(c,q*w*86/100,h,-deep*2/10,cs,sn);block(s,0x8E5A48,0x5A3A30,MASONRY,ch,430,1900,330,cs,sn);block(s,0xB08A70,0x5A3A30,MASONRY,p_add(ch,0,1750,0),520,180,420,cs,sn);for(int i=-1;i<=1;i+=2){P3 pot=turn(ch,i*200,1900,0,cs,sn);tube(s,MASONRY,0xA8644A,pot,p_add(pot,0,480,0),110,90,8,true);}}
+    // The shopfront: dark glass between slender posts over a tiled riser, a door set back, a painted fascia with no name on it.
+    int paint=0x2F4038;if(k%4==1){paint=0x5A2A28;}if(k%4==2){paint=0x26384A;}if(k%4==3){paint=0x4A3A2A;}
+    block(p.glass,0x161E22,0x161E22,GLASS,turn(face_,0,620,30,cs,sn),w-420,2500,40,cs,sn);block(s,shade_by(paint,110),paint,PAINT,turn(face_,0,0,40,cs,sn),w-420,620,60,cs,sn);block(s,paint,paint,PAINT,turn(face_,0,3120,60,cs,sn),w-300,620,110,cs,sn);for(int i=-2;i<=2;i+=1){block(s,paint,paint,PAINT,turn(face_,i*(w-420)/2,600,70,cs,sn),65,2550,60,cs,sn);}
+    for(int q=-1;q<=1;q+=2){block(s,trim,trim,MASONRY,turn(face_,q*(w-190),0,70,cs,sn),190,low-300,130,cs,sn);block(s,trim,trim,MASONRY,turn(face_,q*(w-190),low+150,50,cs,sn),170,h-low-750,100,cs,sn);block(s,trim,trim,MASONRY,turn(face_,q*(w-190),h-780,70,cs,sn),250,170,150,cs,sn);}
+    block(s,trim,trim,MASONRY,turn(face_,0,low-280,160,cs,sn),w,230,260,cs,sn);block(s,trim,trim,MASONRY,turn(face_,0,low-60,230,cs,sn),w,110,360,cs,sn);
+    // Above: two, three or four round-headed windows.
+    int n=m_clamp(w*2/2300,2,5);for(int i=0;i<n;i+=1){int x=(2*i-n+1)*(w-450)/n;arched(p,turn(face_,x,low+650,0,cs,sn),cs,sn,m_min(470,(w-450)*52/100/n),1500,trim,110);}
+    // Cornice on brackets, then the parapet.
+    block(s,trim,trim,MASONRY,turn(face_,0,h-600,130,cs,sn),w,170,220,cs,sn);block(s,trim,trim,MASONRY,turn(face_,0,h-430,300,cs,sn),w+60,150,420,cs,sn);int m=w/420;for(int i=0;i<m;i+=1){block(s,trim,trim,MASONRY,turn(face_,(2*i-m+1)*(w-200)/m,h-690,230,cs,sn),75,260,170,cs,sn);}
+    if(k%3!=0){int bal=w/210;for(int i=0;i<bal;i+=1){P3 q=turn(face_,(2*i-bal+1)*(w-350)/bal,h+130,30,cs,sn);tube(s,MASONRY,trim,q,p_add(q,0,260,0),55,95,6,false);tube(s,MASONRY,trim,p_add(q,0,260,0),p_add(q,0,620,0),95,45,6,false);}block(s,trim,trim,MASONRY,turn(face_,0,h-100,30,cs,sn),w,240,170,cs,sn);block(s,trim,trim,MASONRY,turn(face_,0,h+740,30,cs,sn),w,170,210,cs,sn);}
+    else{block(s,wall,trim,MASONRY,turn(face_,0,h-100,30,cs,sn),w,900,170,cs,sn);block(s,trim,trim,MASONRY,turn(face_,0,h+760,30,cs,sn),w,160,230,cs,sn);}
+    for(int q=-1;q<=1;q+=1){if(q==0&&w<4300){continue;}P3 u=turn(face_,q*(w-260),h-100,40,cs,sn);block(s,trim,trim,MASONRY,u,260,1130,230,cs,sn);if(q!=0){urn(s,p_add(u,0,1130,0),trim);}}
+    if(k%5<3){int pw=m_min(w*42/100,1900);P3 o=turn(face_,0,h+900,60,cs,sn);if(k%2==0){P3 l=turn(o,-pw,0,150,cs,sn);P3 t=turn(o,pw,0,150,cs,sn);P3 top=turn(o,0,pw*55/100,150,cs,sn);P3 l2=turn(o,-pw,0,-150,cs,sn);P3 t2=turn(o,pw,0,-150,cs,sn);P3 top2=turn(o,0,pw*55/100,-150,cs,sn);tri(s,0,MASONRY,trim,l,0,0,t,0,0,top,0,0);tri(s,0,MASONRY,trim,t2,0,0,l2,0,0,top2,0,0);quad(s,0,MASONRY,trim,t,t2,top2,top,0,0,9,9);quad(s,0,MASONRY,trim,l2,l,top,top2,0,0,9,9);}
+        else{for(int i=0;i<10;i+=1){int e0=i*2048/10;int e1=(i+1)*2048/10;int v=pw*7/10;P3 f=turn(o,v*m_cos(e0)/16384,v*m_sin(e0)/16384,150,cs,sn);P3 g=turn(o,v*m_cos(e1)/16384,v*m_sin(e1)/16384,150,cs,sn);tri(s,0,MASONRY,trim,turn(o,0,0,150,cs,sn),0,0,f,0,0,g,0,0);quad(s,0,MASONRY,trim,f,turn(f,0,0,-300,cs,sn),turn(g,0,0,-300,cs,sn),g,0,0,9,9);}}
+        urn(s,turn(o,0,pw*56/100,0,cs,sn),trim);}
+    // Half of them have an iron verandah over the footpath.
+    if(k%2==1){P3 va=turn(face_,-w,3700,60,cs,sn);P3 vb=turn(face_,w,3700,60,cs,sn);P3 vd=turn(face_,w,3150,3300,cs,sn);P3 vf=turn(face_,-w,3150,3300,cs,sn);quad(s,0,ROAD,0x8A9490,vb,va,vf,vd,0,0,9,9);quad(s,0,ROAD,0x5E6664,va,vb,p_add(vd,0,-30,0),p_add(vf,0,-30,0),0,0,9,9);block(s,trim,trim,PAINT,turn(face_,0,2760,3300,cs,sn),w,400,45,cs,sn);
+        for(int i=0;i<=2;i+=1){P3 q=p_mix(vf,vd,i,2);tube(p.steel,METAL,paint,p3(q.x,c.y,q.z),q,62,50,8,false);for(int d=-1;d<=1;d+=2){P3 e=turn(q,d*520,-80,0,cs,sn);tube(p.steel,METAL,paint,p_add(q,0,-620,0),e,22,22,5,false);}}}
+}
+// A hotel of two storeys on a wide lot: a verandah and a balcony over it on iron columns with lace between them, a hipped iron roof, chimneys.
+export void old_hotel(Port p,P3 c,int turn_,int hx,int hz,int k){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);Soup s=p.build;int wall=0xC9C1AC;if(k%4==1){wall=0x8E4E3C;}if(k%4==2){wall=0xDDD8CC;}if(k%4==3){wall=0xA9B2A8;}int trim=0xECE8DD;int iron=0x2C4238;if(k%3==1){iron=0xE4E2DA;}int h=8200;block(s,wall,0x7B7F80,MASONRY,c,hx,h,hz,cs,sn);
+    int up=m_min(hz*45/100,3600)+600;int run=m_max(hx-hz,hx/4);P3 r0=turn(c,-run,h+up,0,cs,sn);P3 r1=turn(c,run,h+up,0,cs,sn);int x=hx+420;int z=hz+420;P3 a=turn(c,-x,h-40,-z,cs,sn);P3 b=turn(c,x,h-40,-z,cs,sn);P3 d=turn(c,x,h-40,z,cs,sn);P3 e=turn(c,-x,h-40,z,cs,sn);int roof=0x868E90;
+    quad(s,0,ROAD,roof,b,a,r0,r1,0,0,9,9);quad(s,0,ROAD,roof,e,d,r1,r0,0,0,9,9);tri(s,0,ROAD,roof,d,0,0,b,0,0,r1,0,0);tri(s,0,ROAD,roof,a,0,0,e,0,0,r0,0,0);block(s,trim,trim,MASONRY,p_add(c,0,h-420,0),hx+240,380,hz+240,cs,sn);
+    for(int q=-1;q<=1;q+=2){P3 ch=turn(c,q*run,h+up*55/100,-hz*3/10,cs,sn);block(s,0x8E5A48,0x5A3A30,MASONRY,ch,620,2600,420,cs,sn);block(s,trim,0x5A3A30,MASONRY,p_add(ch,0,2450,0),720,180,520,cs,sn);}
+    int n=m_max(hx/1900,2);for(int i=0;i<n;i+=1){int w=(2*i-n+1)*(hx-500)/n;for(int f=0;f<2;f+=1){for(int side=-1;side<=1;side+=2){P3 q=turn(c,w,700+f*3900,side*(hz+10),cs,sn);if(side>0){arched(p,q,cs,sn,520,1900-f*250,trim,110);}else{block(p.glass,0x161E22,0x161E22,GLASS,q,480,1800,40,cs,sn);}}}}
+    int out_=2700;for(int f=0;f<2;f+=1){int y=3650+f*3650;block(s,iron,0x8A7A60,PAINT,turn(c,0,y,hz+out_/2,cs,sn),hx,150,out_/2,cs,sn);
+        int posts=n;for(int i=0;i<=posts;i+=1){P3 q=turn(c,-hx+2*hx*i/posts,y-3650+80,hz+out_-90,cs,sn);tube(p.steel,PAINT,iron,q,p_add(q,0,3600,0),58,48,8,false);}
+        // The lace: a fringe under each floor and a railing on the upper one, as rods close together.
+        int rods=hx/170;for(int i=0;i<rods;i+=1){int w=(2*i-rods+1)*hx/rods;P3 q=turn(c,w,y-430,hz+out_-90,cs,sn);tube(p.steel,PAINT,iron,q,p_add(q,0,430,0),13,13,4,false);if(f==0){P3 v=turn(c,w,y+150,hz+out_-90,cs,sn);tube(p.steel,PAINT,iron,v,p_add(v,0,900,0),13,13,4,false);}}
+        P3 l=turn(c,-hx,y-430,hz+out_-90,cs,sn);P3 m=turn(c,hx,y-430,hz+out_-90,cs,sn);tube(p.steel,PAINT,iron,l,m,26,26,5,false);if(f==0){tube(p.steel,PAINT,iron,p_add(l,0,1500,0),p_add(m,0,1500,0),36,36,6,false);}}
+    P3 va=turn(c,-hx,8000,hz,cs,sn);P3 vb=turn(c,hx,8000,hz,cs,sn);P3 vd=turn(c,hx,7450,hz+out_+200,cs,sn);P3 vf=turn(c,-hx,7450,hz+out_+200,cs,sn);quad(s,0,ROAD,roof,vb,va,vf,vd,0,0,9,9);
+}

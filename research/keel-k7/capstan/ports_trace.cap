@@ -1,0 +1,8 @@
+// For tests/test_ports.py: how a lid of each deck goes up and comes down, and what the batteries do when they are ordered.
+int main(){
+    for(int d=0;d<GUN_DECKS;d+=1){Lid l=vic_lid(vic_tier(d));for(int up=0;up<2;up+=1){Swung g=lid_goes(l,up==1);int done=0;while(done<1999&&((up==1&&g.angle[done]<LID_OPEN*1000)||(up==0&&g.struck<0)||(up==0&&done<g.struck))){done+=1;}println($"lid {d} {up} {l.kilos} {l.high} {done} {g.struck} {g.speed} {g.most} {g.angle[0]} {g.angle[1999]}");}
+        int last=0;for(int i=0;i<vic_tier(d).count;i+=1){last=m_max(last,m_max(lid_waits(i,d),lid_waits(i,d+3)));}println($"last {d} {last}");}
+    Gundecks g=gundecks(true);order(g,3,false,1000);order(g,3,true,2500);order(g,4,false,1000);
+    for(int t=0;t<16000;t+=100){keep_up(g,t);println($"at {t} {g.open[3]} {guns_in(g,3,t)} {lids_at(g,3,t)} {g.open[4]} {guns_in(g,4,t)} {lids_at(g,4,t)} {g.open[0]} {guns_in(g,0,t)} {lids_at(g,0,t)}");}
+    Passage p=passage_new();Stage s=stage_new();for(int t=0;t<16000;t+=500){ports_compose(p,s,g,t);int h=17;for(int i=0;i<s.f.len();i+=1){h=mix_hash(h,s.f[i]);}println($"frame {t} {s.draws} {s.poses} {h&0xFFFFFF}");}
+    return 0;}

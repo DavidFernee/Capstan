@@ -6,26 +6,41 @@ int wire_from(Ladder l,List<Press> g,P3 p){int best=99999;for(int i=0;i<4;i+=1){
 int line_from(P3 a,P3 b,P3 p){P3 d=p_sub(b,a);int n=m_len(d);P3 q=p_sub(p,a);int t=m_clamp((q.x*d.x+q.y*d.y+q.z*d.z)/n,0,n);return stir(p_mix(a,b,t,n),p);}
 int step_from(Ladder l,List<Press> g,P3 p){int best=99999;for(int r=-1;r<l.steps-1;r+=1){for(int k=0;k<3;k+=1){P3 a=p_mix(l.foot[k],l.top,r,l.steps);P3 b=p_mix(l.foot[k+1],l.top,r,l.steps);
     for(int i=0;i<8;i+=1){P3 u=p_mix(a,b,i,8);P3 w=p_mix(a,b,i+1,8);int arc=ratline_arc(m_len(p_sub(b,a)));u.y-=arc*4*i*(8-i)/64;w.y-=arc*4*(i+1)*(7-i)/64;best=m_min(best,line_from(bent(g,u),bent(g,w),p));}}}return best;}
+// The port ratlines are the starboard ones seen in a glass: what presses on them, and what is held to them, are turned over the same way.
+List<Press> turned_over(List<Press> g){List<Press> o=new List<Press>();for(int i=0;i<g.len();i+=1){Press q=g[i];o.push(new Press{at_:across_ship(q.at_),back:q.back,along:across_ship(q.along),fore:q.fore,give:across_ship(q.give),core:q.core,reach:q.reach,arc:q.arc});}return o;}
 int stir(P3 a,P3 b){return m_len(p_sub(a,b));}
+// How far a clip is from the jackstay on the topsail yard.
+int stay_from(P3 e){int best=99999;for(int z=-3000;z<=3000;z+=10){best=m_min(best,stir(on_jackstay(z),e));}return best;}
+// Nobody on deck hops from one place to another, and nobody walks through anybody: from casting off to being made fast.
+bool on_their_feet(int day){
+    Voyage v=voyage_in(day);List<P3> was=new List<P3>();for(int q=0;q<DECK_HANDS;q+=1){was.push(p3(0,0,0));}int fastest=0;int fast_at=0;int nearest=99999;int near_at=0;
+    for(int t=0;t<43000;t+=1){voyage_tick(v);int T=v.time*10;
+        for(int q=1;q<DECK_HANDS;q+=1){P3 now=p3(voyage_hand(v,q,0,1),voyage_hand(v,q,0,2),voyage_hand(v,q,0,3));int go_=stir(now,was[q]);if(t>0&&!up_there(v,q,T)&&go_>fastest){fastest=go_;fast_at=t;}was[q].x=now.x;was[q].y=now.y;was[q].z=now.z;}
+        for(int q=1;q<DECK_HANDS;q+=1){for(int r=q+1;r<DECK_HANDS;r+=1){int far=stir(was[q],was[r]);if(far<nearest&&!up_there(v,q,T)&&!up_there(v,r,T)){nearest=far;near_at=t;}}}}
+    println($"on deck nobody moves more than {fastest} mm in a tenth of a second, at {fast_at}; two of them pass within {nearest} mm, at {near_at}");return fastest<=200&&nearest>=300;
+}
 int main(){
-    Voyage v=voyage_new();int end=stowing_at(v)+ALOFT_LONG/10+30;int feet=0;int hands=0;int seen=0;int late=0;int leg=0;int jump=0;P3 was=p3(0,0,0);int off=0;int most=0;int short_=0;int short_at=0;int least=9;int all_=0;int four=0;int bare=0;int deepest=0;
+    List<Tainted> asked=args(1,8,16);int day=FAIR;if(asked.len()>0){day=day_named(asked[0]);}Voyage v=voyage_in(day);int end=stowing_at(v)+ALOFT_LONG/10+30;int feet=0;int hands=0;int seen=0;int late=0;int leg=0;int jump=0;P3 was=p3(0,0,0);int off=0;int most=0;int short_=0;int short_at=0;int least=9;int all_=0;int four=0;int bare=0;int deepest=0;int loose_=0;
     for(int t=0;t<end;t+=1){
         voyage_tick(v);int T=v.time*10;int n=cast_off(v,0);most=m_max(most,n);if(m_abs(n-off)>1){println($"FAIL: {off} gaskets off, then {n}, at {v.time}");return 1;}off=n;
         bool up=false;for(int who=2;who<4;who+=1){
             if(!up_there(v,who,T)){continue;}up=true;int w=aloft_clock(v,T);
             for(int q=0;q<10;q+=2){int g=m_clamp(w+q,0,ALOFT_LONG-4);Hold a=holding_on(v.ratlines,who-2,g,T,stowing(v,T),v.step_up);Hold b=holding_on(v.ratlines,who-2,g+4,T,stowing(v,T),v.step_up);
-                int k=m_min(g,ALOFT_LONG-g-4);if(who==3){k-=BEHIND;}if(k>450&&k<2260){seen+=1;feet=m_max(feet,m_min(stir(a.foot_l,b.foot_l),stir(a.foot_r,b.foot_r)));hands=m_max(hands,m_min(stir(wrist_of(a.left,1),wrist_of(b.left,1)),stir(wrist_of(a.right,-1),wrist_of(b.right,-1))));}
+                int k=m_min(g,ALOFT_LONG-g-4);if(k>450&&k<2260){seen+=1;feet=m_max(feet,m_min(stir(a.foot_l,b.foot_l),stir(a.foot_r,b.foot_r)));hands=m_max(hands,m_min(stir(wrist_of(a.left,1),wrist_of(b.left,1)),stir(wrist_of(a.right,-1),wrist_of(b.right,-1))));}
                 leg=m_max(leg,m_max(stir(a.hip,a.foot_l),stir(a.hip,a.foot_r)));}
         }
         // On the ratlines: is what holds truly on a rope? From the joints as solved, to the wires and the steps as they are drawn.
-        for(int who=2;who<4;who+=1){if(!up_there(v,who,T)){continue;}int w=aloft_clock(v,T);int k=m_min(w,ALOFT_LONG-w);if(who==3){k-=BEHIND;}int seen_=voyage_hand(v,who,0,7);if(seen_!=CLIMB){return 1;}
+        for(int who=2;who<4;who+=1){if(!up_there(v,who,T)){continue;}int w=aloft_clock(v,T);int k=m_min(w,ALOFT_LONG-w);int seen_=voyage_hand(v,who,0,7);if(seen_!=CLIMB){return 1;}
+            // One lanyard at least is on something from before a foot leaves the deck; and each goes up on a side of their own.
+            {Hold h=v.aloft_[who-2];int fast=0;for(int j=0;j<2;j+=1){P3 e=clip_at(v.ratlines,h,who-2,w,j==0);P3 line=safety_at(v.ratlines,h.chest.y+120);P3 s=strop_at();if(who==2){line=across_ship(line);s=across_ship(s);}
+                if(stir(e,line)<5||stir(e,s)<5||(k>YARD_FROM&&stay_from(e)<=10)){fast+=1;}}if(k>70&&fast==0){loose_+=1;}if(k>70&&k<2300&&(h.hip.z>0)!=(who==2)){loose_+=1;}}
             int held=0;Perch u=perch(v,actor(who,crew_build(v.crew[who].look)),who,T);if(k>60){for(int i=0;i<2;i+=1){P3 to=u.p.left;Grasp g=v.grasps[who*2+i];if(i==1){to=u.p.right;}if(g.hold<1000||g.closed<150){continue;}held+=1;int miss=stir(joint_of(v.joint,who*54,5+i*3),to);if(miss>40){println($"{who} w {w} hand {i} short {miss}");}if(miss>short_){short_=miss;short_at=w*10+who;}}}
-            if(k>150&&k<3250&&held==0){bare+=1;Posture z=u.p;P3 jl=joint_of(v.joint,who*54,5);P3 jr=joint_of(v.joint,who*54,8);println($"{who} w {w} no hand on anything: L {stir(jl,z.left)} {z.left.x-z.chest.x} {z.left.y-z.chest.y} {z.left.z-z.chest.z} R {stir(jr,z.right)} {z.right.x-z.chest.x} {z.right.y-z.chest.y} {z.right.z-z.chest.z} face {u.yaw/1000} cl {u.left.closed} {u.right.closed}");}if(k>450&&k<2260){int on=0;int f=u.yaw*4096/360000;for(int i=0;i<2;i+=1){Grasp g=v.grasps[who*2+i];int far=wire_from(v.ratlines,v.presses,g.on);if(far<=6&&g.closed>1000){on+=1;}
-                    P3 a=joint_of(v.joint,who*54,11+i*4);int c=m_cos(f);int d=m_sin(f);P3 sole=p3(u.at.x+((a.x-INSTEP)*c-a.z*d)/16384,u.at.y+a.y-SOLE,u.at.z+((a.x-INSTEP)*d+a.z*c)/16384);if(step_from(v.ratlines,v.presses,sole)<=14){on+=1;}}
+            if(k>150&&k<3250&&held==0){bare+=1;Posture z=u.p;P3 jl=joint_of(v.joint,who*54,5);P3 jr=joint_of(v.joint,who*54,8);println($"{who} w {w} no hand on anything: L {stir(jl,z.left)} {z.left.x-z.chest.x} {z.left.y-z.chest.y} {z.left.z-z.chest.z} R {stir(jr,z.right)} {z.right.x-z.chest.x} {z.right.y-z.chest.y} {z.right.z-z.chest.z} face {u.yaw/1000} cl {u.left.closed} {u.right.closed}");}if(k>450&&k<2260){List<Press> g_=v.presses;bool over=who==2;if(over){g_=turned_over(g_);}int on=0;int f=u.yaw*4096/360000;for(int i=0;i<2;i+=1){Grasp g=v.grasps[who*2+i];P3 at_=g.on;if(over){at_=across_ship(at_);}int far=wire_from(v.ratlines,g_,at_);if(far<=6&&g.closed>1000){on+=1;}
+                    P3 a=joint_of(v.joint,who*54,11+i*4);int c=m_cos(f);int d=m_sin(f);P3 sole=p3(u.at.x+((a.x-INSTEP)*c-a.z*d)/16384,u.at.y+a.y-SOLE,u.at.z+((a.x-INSTEP)*d+a.z*c)/16384);if(over){sole=across_ship(sole);}if(step_from(v.ratlines,g_,sole)<=14){on+=1;}}
                 if(on<3){println($"{who} w {w} only {on}");}for(int i=0;i<v.presses.len();i+=1){deepest=m_max(deepest,m_len(v.presses[i].give));}least=m_min(least,on);all_+=1;if(on==4){four+=1;}}}
         if(up&&(hoisted(v,TOPSAIL,0)>0)){late+=1;}
         P3 now=p3(voyage_hand(v,2,0,1),voyage_hand(v,2,0,2),voyage_hand(v,2,0,3));if(t>0){jump=m_max(jump,m_len(p_sub(now,was)));}was=now;
     }
     println($"on the ratlines {seen}; slower foot {feet} mm, slower hand {hands} mm in a twenty-fifth of a second; longest leg {leg}; furthest in a tenth {jump}; gaskets {most}; an arm falls short by {short_} mm at {short_at}; holds on a rope at the least {least}, all four {four} of {all_}; a rope moves {deepest} mm at most");
-    if(seen<1000||feet>4||hands>4||late>0||leg>900||jump>260||most!=3||short_>90||least<3||bare>0||deepest<25||deepest>95){println($"FAIL {late}");return 1;}println("PASS: aloft");return 0;
+    if(seen<1000||feet>4||hands>4||late>0||leg>900||jump>260||most!=3||short_>90||least<3||bare>0||deepest<25||deepest>95||loose_>0){println($"FAIL {late}, unclipped or on the wrong side {loose_}");return 1;}if(!on_their_feet(day)){println("FAIL on their feet");return 1;}println("PASS: aloft");return 0;
 }

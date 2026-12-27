@@ -44,7 +44,7 @@ class Channel:
     def target(self, w, h, s=4): st, b = self.call(3, struct.pack("<III", w, h, s)); return st, struct.unpack("<I", b)[0]
     def release(self, h): return self.call(4, struct.pack("<I", h))[0]
     def submit(self, target, ms, view, draws, poses=()):
-        b = struct.pack("<II24iI", target, ms, *view, len(draws)) + b"".join(struct.pack("<I4iIii", *(tuple(d) + (0, 0))[:8]) for d in draws); b += bytes(32 * (72 - len(draws))) + struct.pack("<I", len(poses)) + b"".join(struct.pack("<211i", *p) for p in poses) + bytes(844 * (32 - len(poses))) + bytes(4 + 960)
+        b = struct.pack("<II24iI", target, ms, *view, len(draws)) + b"".join(struct.pack("<I4iIii", *(tuple(d) + (0, 0))[:8]) for d in draws); b += bytes(32 * (96 - len(draws))) + struct.pack("<I", len(poses)) + b"".join(struct.pack("<211i", *p) for p in poses) + bytes(844 * (32 - len(poses))) + bytes(4 + 960)
         st, r = self.call(5, b); e, = struct.unpack_from("<Q", r); t = struct.unpack_from("<III4x9d", r, 8); return st, e, t
     def poll(self, e, ms=50): return self.call(6, struct.pack("<QI", e, ms))[0]
     def wait(self, e):

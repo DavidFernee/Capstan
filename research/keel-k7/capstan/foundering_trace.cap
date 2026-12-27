@@ -1,0 +1,16 @@
+// How she goes, deck by deck, and what comes away from her, in numbers, for tests/test_foundering.py.
+int greatest_of(List<int> l){int b=0;for(int i=0;i<l.len();i+=1){b=m_max(b,m_abs(l[i]));}return b;}
+int main(){
+    // Water poured on a gun deck, with nowhere to go, and the same weight of it in the hold: she is trimmed a little to one side and let alone.
+    for(int d=0;d<2;d+=1){Hulk h=hulk_redoutable();h.swell=0;h.sea=0;h.wind=0;h.hole=new List<int>();h.flow=new List<int>();h.hatch=new List<int>();h.sent=new List<int>();h.held[d]=450000;h.roll=20000;int far=0;for(int i=0;i<1600;i+=1){h.step();if(i>1200){far=m_max(far,m_abs(h.lean()));}}println($"poured {d} {far} {h.held[d]}");}
+    // A hatchway: water on the deck above goes down, and is neither made nor lost.
+    Hulk g=hulk_redoutable();g.swell=0;g.sea=0;g.wind=0;g.hole=new List<int>();g.flow=new List<int>();g.held[1]=200000;for(int i=0;i<2400;i+=1){g.step();}println($"down {g.held[0]} {g.held[1]} {g.held[2]}");
+    // With the wind on her, and dry: how she leans.
+    Hulk w=hulk_redoutable();w.swell=0;w.sea=0;for(int i=0;i<4000;i+=1){w.step();}println($"wind {w.lean()} {w.wind} {w.weight/1000}");
+    Log_ l=founder(ROUNDS,12);Moves m=her_moves(l);println($"gone {l.gone} {GOING_FROM/100} {GOING}");for(int t=0;t<GOING;t+=24){println($"lies {t} {m.y[t]} {m.roll[t]} {m.pitch[t]}");}
+    Rig r=her_rig(m);for(int i=0;i<3;i+=1){Topmast q=r.top[i];Tall t=vic_mast(i);println($"mast {i} {q.bears} {t.r*2*53/100} {greatest_of(q.loads)} {q.broke} {to_level(q.cap,m.y[m_max(q.broke,0)],m.roll[m_max(q.broke,0)],m.pitch[m_max(q.broke,0)]).y}");}
+    List<Loose> k=her_gear();List<Drift> d=her_drifts(k,m);for(int i=0;i<k.len();i+=1){Drift q=d[i];int e=GOING-1;int low=0;for(int t=e-96;t<=e;t+=1){low+=q.y[t];}println($"loose {k[i].kind} {k[i].density} {k[i].thick} {q.off} {q.slid} {low/97} {m_isqrt(q.x[e]*q.x[e]+q.z[e]*q.z[e])}");}
+    // Her canvas: every thread against its length, as the seconds go by.
+    Hung h=sails_hung(l);for(int t=0;t<CLOTHED;t+=96){hung_to(h,t);int worst=0;int wet=0;for(int i=0;i<3;i+=1){Cloth c=h.sail[i];int n=CLOTH_X+1;for(int j=0;j<=CLOTH_Y;j+=1){for(int x=0;x<CLOTH_X;x+=1){worst=m_max(worst,span3(c,j*n+x,j*n+x+1)*1000/c.across[j]);}for(int x=0;x<=CLOTH_X;x+=1){if(c.y[j*n+x]<0){wet+=1;}}}}println($"cloth {t} {worst} {wet}");}
+    return 0;
+}

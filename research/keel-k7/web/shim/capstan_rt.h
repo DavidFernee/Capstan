@@ -58,7 +58,7 @@ static int64_t cap_str_at(CapStr s,int64_t i,int l){if(i<0||(uint64_t)i>=strlen(
 #define cap_str_at_proved cap_str_at
 static void cap_println(CapStr s){puts(s);}
 static CapStr cap_escape_log(CapStr s){return s;} /* the traces print only digits and names from this source */
-static void cap_gc_init_barriered(void){} static void cap_preopens_init(void){}
+static void cap_gc_init_barriered(void){} static void cap_gc_root(void**p){(void)p;} /* nothing is ever collected; globals are made again after each reset */ static void cap_preopens_init(void){}
 static int cap_argc;static char**cap_argv;static const char*const*cap_files;
 static int cap_main_status(int64_t v,int l){if(v<0||v>255)cap_stop("status",l);return (int)v;}
 #endif

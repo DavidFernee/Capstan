@@ -1,0 +1,31 @@
+// Enterprize's square course: the big sail under her lower yard. It is only of use with the wind behind her, so it is set on the fair day's run down to
+// Williamstown, once the yards have been hauled square, and clewed up again before the other sails come in. The photographs show it hanging in its gear far more
+// often than set. When, and by whom, is ours: two hands square the yards, then sheet it home, and it goes up by its clewlines, its head never leaving the yard.
+// It hangs in its gear from when the topsail is cast loose until that is stowed; nobody is yet shown at its own gaskets.
+const int CLEWED=3300;                           // how far its foot goes up
+const int SQUARE_FROM=-5790;const int SQUARE_LONG=400;const int SHEETS=-4795;const int SHEETED=-4430;const int CLEWS=-645;const int CLEWED_BY=-330;     // ticks from when the other sails begin to come in
+export const int BACK_LONG=478;
+export int braces_at(Voyage v){return v.hand_at+1726;}      // when they are braced up again, for the hands to go aloft
+// How square the yards are: 0 braced up to 1024 square across her.
+export int squared_to(Voyage v,int centi){if(heavy(v)){return 0;}int t=since(v,v.hand_at,centi);return part_gone(t,SQUARE_FROM,SQUARE_FROM+SQUARE_LONG)-part_gone(t,1840,2080);}
+// How far it is sheeted home, thousandths.
+export int course_out(Voyage v,int centi){if(heavy(v)){return 0;}int d=v.hand_at;return pulled(v.time*10+centi,d+SHEETS,d+SHEETED,d+CLEWS,d+CLEWED_BY);}
+export bool at_the_course(Voyage v){if(heavy(v)){return false;}int t=v.time-v.hand_at;return (t>SQUARE_FROM-100&&t<SHEETED+100)||(t>CLEWS-100&&t<CLEWED_BY+100);}
+// As the renderer wants it: it is let up from below, so `down` is under nought and its foot is under its head.
+export Rise course_rise(Voyage v,int centi){Rise r=rise(v,STILL,centi);r.down=0-CLEWED*(1000-course_out(v,centi))/1000;r.slope=0;r.foot=(LOWER_YARD-150)/100;r.head=COURSE_FOOT/100;return r;}
+P3 yards_turned(Rise y,P3 a){int c=m_cos(y.swing*4096/360000);int s=m_sin(y.swing*4096/360000);int x=a.x-y.pivot;return p3(y.pivot+(x*c-a.z*s)/16384,a.y,(x*s+a.z*c)/16384*y.side/1024);}
+// Its sheets, aft and in through the eye abaft her fore shrouds, where one of the photographs has a line hanging; and its clewlines, up to the yard.
+export void course_lines(Voyage v,List<P3> to,int centi){
+    if(course_out(v,centi)<=0){return;}Rise r=course_rise(v,centi);P3 low=lower_yard();
+    for(int k=-1;k<=1;k+=2){P3 c=course_clew(low,BRACED,1,k);c.y-=r.down;P3 up=yard_at(low,4300,k*840,BRACED,1);up.y-=130;P3 w=yards_turned(r,p_add(c,40,-90,0));
+        to.push(w);to.push(eye_in(v.hull,eye_x(2),k,40));to.push(yards_turned(r,p_add(c,-10,170,0)));to.push(yards_turned(r,up));}
+}
+// ---- the hands ----
+export void course_orders(Voyage v,Hand mate){int d=v.hand_at;task(mate,d+SQUARE_FROM-150,3450,0,200,SIGNAL,0);task(mate,d+SQUARE_FROM+250,7050,-1560,0,LOOKOUT,0);task(mate,d+SHEETS-150,3450,0,200,SIGNAL,0);task(mate,d+SHEETED+60,7050,-1560,0,LOOKOUT,0);task(mate,d+CLEWS-150,3450,0,200,SIGNAL,0);}
+export void course_hands(Voyage v,Hand h,int side){
+    int d=v.hand_at;int back=300;int fore=3300;int x=-5040;int z=-1200;int looks=0;if(side<0){back=3300;fore=300;}else{x=-3700;z=-1650;looks=400;}
+    works_halyard(v,h,d+SQUARE_FROM-110,d+SQUARE_FROM,d+SQUARE_FROM+SQUARE_LONG+5,2750,side*1650,back);
+    works_halyard(v,h,d+SHEETS-105,d+SHEETS,d+SHEETED+3,-3300,side*1650,fore);task(h,makes_fast(d+SHEETED+3)+2,x,z,looks,LOOKOUT,0);
+    works_halyard(v,h,d+CLEWS-115,d+CLEWS,d+CLEWED_BY+3,-3300,side*1650,fore);task(h,makes_fast(d+CLEWED_BY+3)+2,x,z,looks,LOOKOUT,0);
+}
+export void braces_back(Voyage v,Hand h,int side){int back=300;if(side<0){back=3300;}works_halyard(v,h,braces_at(v),braces_at(v)+114,braces_at(v)+354,2750,side*1650,back);}
