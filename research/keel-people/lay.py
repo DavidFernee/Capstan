@@ -311,12 +311,16 @@ def laid(parts, cloth, near=6600, pose=None):
         c = welded(c); on = seen(c, all_, both=False); q = tucked(c, on, 10, 14., 8) if hats else grown(c, on, 8); low_ = q['p'][:, 1] < q['p'][:, 1].min() + 45; e = rim(q); d = e.query(q['p'])[0] if e else np.full(len(q['p']), 99.); q['p'] = q['p'] - slopes(q['p'], q['f']) * (4 * np.clip(1 - d / 14, 0, 1) * low_)[:, None]; neck_ = q['p'][low_ & (d < 12)]          # where it ends on the neck it goes in, so that no step is seen
         put(q, 2900 * share, K_SKIN, 'skin', 3., 6., 2.8)
     top_ = cKDTree(join(heads)['p'])
-    for was in limbs:
+    # An arm is a sleeve of its own over the shoulder's end, and made light by itself it would leave a step there. So the body and its arms are made again as one skin, as a garment is.
+    arms_ = [x for x in limbs if np.abs(x['p'][:, 2]).min() > 150 and np.ptp(np.abs(x['p'][:, 2])) > 250]; body_ = [x for x in limbs if np.ptp(x['p'][:, 1]) > 700]; one_ = cloth_of(welded(join(body_ + arms_)), all_) if body_ and arms_ else None; made_ = [one_] + [x for x in limbs if not any(x is y for y in body_ + arms_)] if one_ else limbs
+    for was in made_:
         c = was
         # A body comes without what its clothes lie on. Such holes are closed: what is by an opening may be seen as an arm goes up.
-        c = mended(welded(c), 1e5, cKDTree(np.concatenate([x['p'][::5] for x in skins if x is not was]))) if np.ptp(c['p'][:, 1]) > 700 else welded(c); level_ = open_(c, all_, low=-.25) > .12; see = open_(c, all_); s = big(c, see > .08, 900); f_ = c['f'][s]; lab = pieces(dict(p=c['p'], f=f_)); most = np.zeros(lab.max() + 1 if len(lab) else 1); np.maximum.at(most, lab, see[s]); s[np.flatnonzero(s)[most[lab] < .3]] = False; d, i = top_.query(c['p']); under = ((d < 7) & (cKDTree(neck_).query(c['p'])[0] > 6 if neck_ is not None and len(neck_) else True))[c['f']].all(1); s &= ~under
+        c = mended(welded(c), 1e5, cKDTree(np.concatenate([x['p'][::5] for x in skins if not any(x is y for y in [was] + body_ + arms_)]))) if np.ptp(c['p'][:, 1]) > 700 else welded(c)
+        level_ = open_(c, all_, low=-.25) > .12; see = open_(c, all_); s = big(c, see > .08, 900); f_ = c['f'][s]; lab = pieces(dict(p=c['p'], f=f_)); most = np.zeros(lab.max() + 1 if len(lab) else 1); np.maximum.at(most, lab, see[s]); s[np.flatnonzero(s)[most[lab] < .3]] = False; d, i = top_.query(c['p']); under = ((d < 7) & (cKDTree(neck_).query(c['p'])[0] > 6 if neck_ is not None and len(neck_) else True))[c['f']].all(1); s &= ~under
         if s.sum() < 50: continue
-        o_ = cKDTree(c['p'][np.unique(c['f'][s & level_])]) if (s & level_).any() else None; c = tucked(c, s, 80, 14., 30); c['shown'] = o_ or c['shown']; hand = np.isin(c['bone'][:, 0], range(14, 37)).mean() > .5 or c['p'][:, 1].min() > level * .5 and len(limbs) > 3 and np.ptp(c['p'][:, 2]) < 200; put(c, (650 if hand else 1700 if np.ptp(c['p'][:, 1]) > 700 else 420) * share, K_SKIN, 'skin', 3. if hand else 9., 6., 1.3 if hand else 1.)
+        o_ = cKDTree(c['p'][np.unique(c['f'][s & level_])]) if (s & level_).any() else None; c = tucked(c, s, 80, 14., 30); c['shown'] = o_ or c['shown'];
+        hand = np.isin(c['bone'][:, 0], range(14, 37)).mean() > .5 or c['p'][:, 1].min() > level * .5 and len(limbs) > 3 and np.ptp(c['p'][:, 2]) < 200; put(c, (650 if hand else 2700 if np.ptp(c['p'][:, 1]) > 700 else 420) * share, K_SKIN, 'skin', 3. if hand else 9., 6., 1.3 if hand else 1.)
     say('skin')
     trim = [x for x in rest if not any(x is y for y in hard_) and not any(x is y for y in hats_)]; own = {}
     for c, a, made in zip(sheets, A, skins_):
