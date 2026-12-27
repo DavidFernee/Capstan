@@ -2,7 +2,7 @@
 
 **A simulation, for games and learning. Not for real fire decisions, firefighting, planning or safety.**
 
-`lib/inside` works out the heat, smoke and air in rooms. `lib/goods` burns things in them. `lib/quick` gives nearly the same answers, fast enough to run very many fires. Everything printed below comes from `programs/room_tests` and `programs/goods_tests`.
+`lib/inside` works out the heat, smoke and air in rooms. `lib/goods` burns things in them. `lib/quick` gives nearly the same answers, fast enough to run very many fires. Everything printed below comes from `programs/room_tests`, `programs/goods_tests` and `programs/flat_fires`.
 
 ## Heat and smoke
 
@@ -13,17 +13,18 @@ Four numbers in `guesses` were set by looking at real fires: how much more air a
 | 22 of Steckler's: heat of the smoke | 8% | |
 | the same: flow through the door | 6% | |
 | the same: height of the smoke | 5% of the room | |
-| 30 other fires (31 curves): hottest moment | **13%** | 22% |
-| the same: average heat | **17%** | 26% |
+| 30 other fires (31 curves): hottest moment | **14%** | 22% |
+| the same: average heat | **18%** | 26% |
 | the same: height of the smoke | 10% of the room | 12% |
 
 **Read this first.**
 
-- Those are the scores after two changes made once the kept back fires had been seen. The first and only blind run gave 17%, 20% and 10%. The changes put in physics that was missing (hot smoke holds more heat for each degree, and it shines out through openings), found because a different test, NISTIR 4625, came out far too hot. The four numbers were not touched, but the lower figures are no longer blind.
+- **A fault found on 27 December 2026.** Up to commit 5ac2b39e a small room burning flat out flared and choked at every other step: 14 MW, then 1, then 14. Figures read at one moment were then wrong, and the room far too hot. A step is now cut into as many pieces as such a fire needs, and the heat told is the average over them. The figures here are from after that.
+- Those are the scores after changes made once the kept back fires had been seen. The first and only blind run gave 17%, 20% and 10%. The changes put in physics that was missing (hot smoke holds more heat for each degree, and it shines out through openings), found because a different test, NISTIR 4625, came out far too hot. The four numbers were not touched, but the lower figures are no longer blind.
 - We had seen the measured curves as pictures in the source before the first run, though not our own answers for them.
 - CFAST's figures are what its own guide prints for it.
-- Ours runs hot: by 7% at the hottest moment, on balance. Worst are the UL/NIST fires under roof vents (up to 52% too hot; what their walls were made of is ASSUMED), and a sofa fire, where the smoke comes 32% of the room's height too low.
-- The gas is never let past 1,227 C, a cap chosen by us. The model reaches it in small rooms burning flat out, where NISTIR 4625 measured about 800 C.
+- Ours runs hot: by 8% at the hottest moment, on balance. Worst are the UL/NIST fires under roof vents (up to 53% too hot; what their walls were made of is ASSUMED), a bedroom lined with plywood (50% too hot), and a sofa fire, where the smoke comes 31% of the room's height too low.
+- The gas is never let past 1,227 C, a cap chosen by us. The model still reaches it in the hottest rooms. NISTIR 4625's small room, measured at about 800 C, now comes out at 700 to 800.
 
 ## Goods: catching, walking, flashing over
 
@@ -35,7 +36,7 @@ A fire's edge walks across goods at a speed of its own, faster as heat falls on 
 | Ulster 2, 30 m2 open | gone at 82 min, no flashover | 84 min, no flashover |
 | Ulster 3, 9.6 m2 open | walked, then flashed over; over at 111 min | walked, then flashed over; **gone at 61 min** |
 | x-ONE, 35.5 x 10.8 m | far end at 12 to 15 min, 70 MW, gone at 25 | 16 min, 73 MW, 29 min |
-| Fire that takes the smoke up 500 C, five rooms | rule from over 100 tests (McCaffrey and others) | 5% apart on average, 11% at worst |
+| Fire that takes the smoke up 500 C, five rooms | rule from over 100 tests (McCaffrey and others) | 7% apart on average, 15% at worst |
 
 How fast the cribs' edge walks, and how much heat they need to catch, were set from Ulster 1 and 2 with the outcome of the third already known. x-ONE's fuel was set to suit x-ONE, so its row shows only that the model can do it. So this part is **checked, not proved**: it needs a hall fire that it has not seen.
 
@@ -66,43 +67,56 @@ The pressures are within about a fifth. The vent runs over what was measured the
 
 ## A furnished flat, with wind at its window
 
-Two of NIST TN 1618's burns, in the same flat: bed, chairs, sofa, wooden furniture and carpet, lit in the bedroom. The window breaks, once in still air and once with the fan at 2,500 rpm; the second window is later covered from outside. `programs/flat_fires` runs it.
+Three of NIST TN 1618's burns, in the same flat: bed, chairs, sofa, wooden furniture and carpet, lit in the bedroom, with a corridor outside and a chimney at its far end. The window breaks in still air (fire 1), or with the fan at 2,500 rpm (fire 2) or 1,500 rpm (fire 5); in both of those it is later covered from outside. `programs/flat_fires` runs them.
 
-| | Still air: real, ours | Fan: real, ours |
+**Fire 5 is a blind score**: its result was read only after ours had been printed, and nothing was changed after.
+
+| Fire 5 | Real | Ours |
 |---|---|---|
-| Just before the window breaks | 1.5 MW, 1.4 | |
-| Soon after | 14 MW within a minute, **17.6** within 10 s | 17 MW within 30 s, **20.1** |
-| Held | 12 to 13 MW, **17.0** | |
-| 30 s after the window is covered | | about 1 MW, 1.9 |
-| Corridor by the flat's door | over 600 C, **160 to 430** | over 600 C, **up to 390** |
-| Bedroom, burning flat out | over 600 C from floor to ceiling, **1,227 C above and 200 to 380 below** | |
+| Heat at its height | 19 MW | 16.9 |
+| 10 s after the window is covered | about 5 MW | **1.5 within 4 s, then 2.6** |
+| Hall, burning flat out | 1,100 C | 1,043 |
+| Living room | 550 to over 800 C | 618 to 730 |
+| Corridor by the flat's door | over 700 C | **399 to 534** |
 
-**This is not a blind score.** The first run failed badly: 42 MW at its height, and a corridor at 100 to 270 C. After it we changed:
+Fires 1 and 2 are not blind:
 
-- the heat that drives fuel off the furniture, wood and carpet, lowered by eye. These are ASSUMED, and now partly set from this test;
+| | Fire 1: real, ours | Fire 2: real, ours |
+|---|---|---|
+| Just before the window breaks | 1.5 MW, 1.0 | |
+| Soon after | 14 MW within a minute, 14.9 | 17 MW within 30 s, 16.4 |
+| Held | 12 to 13 MW, **16** | |
+| 30 s after the window is covered | | about 1 MW, 2.1 |
+| Hall | | about 800 C, **1,015** |
+| Corridor by the flat's door, at the end | about 600 C, **469** | over 700 C, **513** |
+
+The first run of fires 1 and 2 failed badly: 42 MW at its height, and a corridor at 100 to 270 C. After it we changed:
+
+- the steps, as above, which was most of it;
+- the chimney over the corridor's vent, 2.44 m tall in the report, which we had left out. It draws the fire through the flat;
+- the corridor, now in two halves, since one is a dead end;
 - physics that was missing: smoke rich in unburnt fuel now flames as it meets the next room's air at a door, and smoke that reaches the floor mixes with the air left there;
-- one mistake: fuel moving from room to room was counted as burnt outside.
+- one mistake: fuel moving from room to room was counted as burnt outside;
+- the heat that drives fuel off the furniture, wood and carpet, lowered by eye while the steps were still wrong, and not touched since. These are ASSUMED, and partly set from fires 1 and 2.
 
-The fires in rooms above came out the same after those changes, to the nearest percent.
-
-Still wrong: too little heat gets from the burning room to the rooms beyond it, so **do not use this for how hot a corridor or the next room gets**. The heat is lost after the hall: in still air the hall itself reaches 800 to 900 C, but each room's smoke has one temperature here, so a jet of flame crossing the living room to the corridor door is mixed into all of it. Cutting the corridor into three lengths did not help. The burning room keeps two layers where the real one mixed. The report's other six wind driven fires have not been run.
+Still wrong: the corridor by the flat's door is 130 to 300 C too cool. Each room's smoke has one temperature here, so a jet of flame crossing the living room to the corridor is mixed into all of it.
 
 ## Two checks asked for by the people running scenarios
 
-- **A big hall with its roof open burns very fiercely.** 2,000 m2 with 100 m2 of doors and a 200 m2 hole over an 8 m room holds about 1,100 MW inside. That needs about 360 kg/s of air, or 3 m/s through the doors, which the draught of a hot hall that high can draw. Kawagoe's rule for wood fires would give 312 MW for the doors, but it is for walls with windows, not open roofs. The gas sits at our 1,227 C cap, so the heat is more likely too high than too low, and no test this big was found to check it.
-- **Shut in fires burn out too soon.** In the Ulster hall with 9.6 m2 open, 26 MW is driven off the wood where Kawagoe's rule gives about 15, and the rest leaves unburnt. Tying the fuel to the air that reaches it was tried: it took Ulster's third hall no nearer to its 111 minutes and halved the furnished flat's heat, 6.9 MW against 12 to 13, so it was taken out again. Even Kawagoe's rate would empty that hall in about half an hour from flashover, so something else held the real one back.
+- **A big hall with its roof open burns very fiercely.** 2,000 m2 with 100 m2 of doors and a 200 m2 hole over an 8 m room holds 1,000 to 1,150 MW inside. That needs about 360 kg/s of air, or 3 m/s through the doors, which the draught of a hot hall that high can draw. Kawagoe's rule for wood fires would give 312 MW for the doors, but it is for walls with windows, not open roofs. The gas soon reaches our 1,227 C cap, so the heat is more likely too high than too low, and no test this big was found to check it.
+- **Shut in fires burn out too soon.** In the Ulster hall with 9.6 m2 open, about 26 MW is driven off the wood where Kawagoe's rule gives about 15, and the rest leaves unburnt. Tying the fuel to the air that reaches it was tried, before the steps were mended: it took Ulster's third hall no nearer to its 111 minutes, so it was taken out again. Even Kawagoe's rate would empty that hall in about half an hour from flashover, so something else held the real one back.
 
 ## The quick version
 
-`known` burns 16 steady fires in the detailed model of one building, which takes about 0.7 s. Each run then looks up the smoke instead of working it out. A run of 72 minutes takes about 2.4 ms, or about 400 a second on one processor core: a million runs in about 40 minutes.
+`known` burns 16 steady fires in the detailed model of one building, which takes about 2 s. Each run then looks up the smoke instead of working it out. A run of 72 minutes takes about 2.4 ms, or about 400 a second on one processor core: a million runs in about 40 minutes.
 
 Beside the detailed model in 24 invented buildings, each with a hose that arrives late and a roof that may open:
 
 | | Average miss | Worst |
 |---|---|---|
-| Floor area burnt | under 1% | 5% |
-| Hottest moment | 8% | 42% |
-| Heat given in the hour | 9% | 64% |
+| Floor area burnt | under 1% | 8% |
+| Hottest moment | 5% | 25% |
+| Heat given in the hour | 3% | 18% |
 
 The worst are small, shut up buildings after flashover. That is how far it is from the detailed model, on top of how far that is from real fires.
 
@@ -111,7 +125,7 @@ The worst are small, shut up buildings after flashover. That is how far it is fr
 - The hottest gas right over a fire is used for roof steel and nowhere else. One temperature for a whole hall's smoke is a stretch above about 1,000 m2; no test here is that big.
 - Sheet roofs that burn through, plastic roof lights, walls falling, sprinklers, explosions, and fire spreading from one room's goods to the next room's but by its smoke.
 - Roof steel has not been compared with any test. `beam` heats bare steel by weight over heated face.
-- Heat carried to the rooms beyond a burning one is too low: see the furnished flat.
+- Heat carried two rooms and more beyond a burning one is too low: see the furnished flat.
 - Smoke as poison.
 
 ## Sources
