@@ -175,7 +175,46 @@ REGISTERING = """List<string> origins = new List<string>(); origins.push("https:
             if (r.ok) { println(escape_log(r.credential_id)); println(escape_log(r.key.x)); println(escape_log(int_to_str(r.sign_count))); }
             println(escape_log(challenge));
         } } }"""
+# Whole programs that import the standard library.
+ERROR = """import std "core";
+Result<int, string> r(string n) {
+    if (n == "a") {
+        return Result.Err(hash(n));
+    }
+    return Result.Ok(1);
+}
+int main() {
+    if (let l = read_line(80)) {
+        if (let name = validate_ident(l)) {
+            match (r(name)) {
+                case Ok(v) {
+                    println("ok");
+                }
+                case Err(e) {
+                    println(e);
+                }
+            }
+        }
+    }
+    return 0;
+}
+"""
+BYTES = """import std "text";
+int main() {
+    if (let l = read_line(80)) {
+        Tainted int h = 7;
+        Tainted int n = l.len();
+        for (Tainted int i = 0; i < n; i += 1) {
+            h = h * 31 + text_byte(l, i);
+        }
+        println(escape_log(to_text(h)));
+    }
+    return 0;
+}
+"""
 LIBRARIES = {
+    "a digest, as the error of a Result": ([], "%s", ERROR, DERIVED),
+    "bytes read through the library, multiplied": ([], "%s", BYTES, DERIVED),
     "a Count that input gave, printed": (COUNT, COUNTING, "println(count_text(c));", ""),
     "two Counts added, printed": (COUNT, COUNTING, "show(count_add(c, c));", ""),
     "two Counts subtracted, printed": (COUNT, COUNTING, "show(count_take(c, count_zero()));", ""),
