@@ -35,24 +35,24 @@ const int SC_GCM_MAX_AAD = 67108864;
 const int SC_GCM_R = 0xE100000000000000;
 
 // The result of seal (ciphertext || tag) or open (plaintext), or why it was refused.
-enum ScGcmResult { Ok(List<int> bytes), Fail(string reason) }
+enum ScGcmResult { Ok(List<Tainted int> bytes), Fail(string reason) }
 
 // y <- y * H in GF(2^128), with GCM's bit order: y = [hi, lo] and H = (hhi, hlo) are 128-bit
 // blocks as two 64-bit words, most significant (first) byte at the top of hi.
-void sc_gcm_mul(List<int> y, int hhi, int hlo) {
-    int xhi = y[0];
-    int xlo = y[1];
-    int zhi = 0;
-    int zlo = 0;
-    int vhi = hhi;
-    int vlo = hlo;
+void sc_gcm_mul(List<Tainted int> y, Tainted int hhi, Tainted int hlo) {
+    Tainted int xhi = y[0];
+    Tainted int xlo = y[1];
+    Tainted int zhi = 0;
+    Tainted int zlo = 0;
+    Tainted int vhi = hhi;
+    Tainted int vlo = hlo;
     for (int i = 0; i < 128; i += 1) {
-        int bit = 0;
+        Tainted int bit = 0;
         if (i < 64) { bit = (xhi >>> (63 - i)) & 1; } else { bit = (xlo >>> (127 - i)) & 1; }
-        int m = 0 - bit;
+        Tainted int m = 0 - bit;
         zhi = zhi ^ (vhi & m);
         zlo = zlo ^ (vlo & m);
-        int lsb = vlo & 1;
+        Tainted int lsb = vlo & 1;
         vlo = (vlo >>> 1) | wrapping_shl(vhi, 63);
         vhi = (vhi >>> 1) ^ (SC_GCM_R & (0 - lsb));
     }
@@ -61,22 +61,22 @@ void sc_gcm_mul(List<int> y, int hhi, int hlo) {
 }
 
 // The 8 bytes b[at..at+8) as a 64-bit word, big-endian; bytes past n read as zero.
-int sc_gcm_load64(List<int> b, int at, int n) {
-    int w = 0;
+Tainted int sc_gcm_load64(List<Tainted int> b, int at, Tainted int n) {
+    Tainted int w = 0;
     for (int i = 0; i < 8; i += 1) {
-        int v = 0;
+        Tainted int v = 0;
         if (at + i < n) { v = b[at + i]; }
         w = wrapping_shl(w, 8) | v;
     }
     return w;
 }
 
-void sc_gcm_store64(List<int> b, int at, int w) {
+void sc_gcm_store64(List<Tainted int> b, int at, Tainted int w) {
     for (int i = 0; i < 8; i += 1) { b[at + i] = (w >>> (56 - 8 * i)) & 0xFF; }
 }
 
 // Fold data[0..n) into the GHASH accumulator y, zero-padded to whole blocks.
-void sc_gcm_ghash(List<int> y, int hhi, int hlo, List<int> data, int n) {
+void sc_gcm_ghash(List<Tainted int> y, Tainted int hhi, Tainted int hlo, List<Tainted int> data, Tainted int n) {
     for (int at = 0; at < n; at += 16) {
         y[0] = y[0] ^ sc_gcm_load64(data, at, n);
         y[1] = y[1] ^ sc_gcm_load64(data, at + 8, n);
@@ -87,11 +87,11 @@ void sc_gcm_ghash(List<int> y, int hhi, int hlo, List<int> data, int n) {
 // CTR (SP 800-38D §6.5, GCTR) from counter block inc32(J0) = IV || 0x00000002: dst[i] =
 // src[i] ^ keystream for i < n. buf (64 bytes) holds counter blocks and keystream.
 // False if the context refused (it was wiped).
-bool sc_gcm_ctr(ScAes256 ctx, List<int> iv, List<int> src, List<int> dst, int n, List<int> buf) {
-    int blocks = (n + 15) / 16;
+bool sc_gcm_ctr(ScAes256 ctx, List<Tainted int> iv, List<Tainted int> src, List<Tainted int> dst, Tainted int n, List<Tainted int> buf) {
+    Tainted int blocks = (n + 15) / 16;
     bool ok = true;
     for (int first = 0; first < blocks; first += SC_AES_MAX_PARALLEL) {
-        int k = blocks - first;
+        Tainted int k = blocks - first;
         if (k > SC_AES_MAX_PARALLEL) { k = SC_AES_MAX_PARALLEL; }
         for (int j = 0; j < k; j += 1) {
             int ctr = (first + j + 2) & 0xFFFFFFFF;
@@ -103,7 +103,7 @@ bool sc_gcm_ctr(ScAes256 ctx, List<int> iv, List<int> src, List<int> dst, int n,
         }
         ok = sc_aes256_encrypt_blocks(ctx, buf, 0, buf, 0, k) && ok;
         int base = first * 16;
-        int end = base + 16 * k;
+        Tainted int end = base + 16 * k;
         if (end > n) { end = n; }
         for (int p = base; p < end; p += 1) { dst[p] = src[p] ^ buf[p - base]; }
     }
@@ -112,14 +112,14 @@ bool sc_gcm_ctr(ScAes256 ctx, List<int> iv, List<int> src, List<int> dst, int n,
 }
 
 // 0 if every element of b is a byte 0..255, without branching on the contents.
-int sc_gcm_not_bytes(List<int> b) {
-    int bad = 0;
+Tainted int sc_gcm_not_bytes(List<Tainted int> b) {
+    Tainted int bad = 0;
     for (int i = 0; i < b.len(); i += 1) { bad = bad | (b[i] & ~0xFF); }
     return bad;
 }
 
 // Why key, iv and aad (with a text of text_len bytes) are refused, or "" if they are not.
-string sc_gcm_refusal(List<int> key, List<int> iv, List<int> aad, int text_len) {
+string sc_gcm_refusal(List<Tainted int> key, List<Tainted int> iv, List<Tainted int> aad, Tainted int text_len) {
     if (key.len() != SC_GCM_KEY_BYTES) { return "key is not 32 bytes"; }
     if (iv.len() != SC_GCM_IV_BYTES) { return "IV is not 12 bytes"; }
     if (aad.len() > SC_GCM_MAX_AAD) { return "associated data longer than 64 MiB"; }
@@ -131,8 +131,8 @@ string sc_gcm_refusal(List<int> key, List<int> iv, List<int> aad, int text_len) 
 // The tag (SP 800-38D §7.1 steps 5-6) over aad and ciphertext c[0..n), into tag[0..16).
 // ctx must hold the key; h holds H = E(K, 0^128) as two words. False if the context
 // refused (it was wiped).
-bool sc_gcm_tag(ScAes256 ctx, List<int> h, List<int> iv, List<int> aad, List<int> c, int n, List<int> tag) {
-    List<int> y = new List<int>();
+bool sc_gcm_tag(ScAes256 ctx, List<Tainted int> h, List<Tainted int> iv, List<Tainted int> aad, List<Tainted int> c, Tainted int n, List<Tainted int> tag) {
+    List<Tainted int> y = new List<Tainted int>();
     y.push(0);
     y.push(0);
     sc_gcm_ghash(y, h[0], h[1], aad, aad.len());
@@ -141,7 +141,7 @@ bool sc_gcm_tag(ScAes256 ctx, List<int> h, List<int> iv, List<int> aad, List<int
     y[1] = y[1] ^ (n * 8);
     sc_gcm_mul(y, h[0], h[1]);
     // J0 = IV || 0x00000001, enciphered, XOR the hash.
-    List<int> j0 = new List<int>();
+    List<Tainted int> j0 = new List<Tainted int>();
     for (int i = 0; i < 12; i += 1) { j0.push(iv[i]); }
     j0.push(0);
     j0.push(0);
@@ -161,9 +161,9 @@ bool sc_gcm_tag(ScAes256 ctx, List<int> h, List<int> iv, List<int> aad, List<int
 
 // The key expanded and H = E(K, 0^128) as two words in h. If the key is refused the
 // context comes back wiped, so every later step refuses too.
-ScAes256 sc_gcm_setup(List<int> key, List<int> h) {
+ScAes256 sc_gcm_setup(List<Tainted int> key, List<Tainted int> h) {
     ScAes256 ctx = sc_aes256_init(key);
-    List<int> zero = new List<int>();
+    List<Tainted int> zero = new List<Tainted int>();
     for (int i = 0; i < 16; i += 1) { zero.push(0); }
     if (!sc_aes256_encrypt_blocks(ctx, zero, 0, zero, 0, 1)) { sc_aes256_wipe(ctx); }
     h.push(sc_gcm_load64(zero, 0, 16));
@@ -172,8 +172,8 @@ ScAes256 sc_gcm_setup(List<int> key, List<int> h) {
     return ctx;
 }
 
-List<int> sc_gcm_zeros(int n) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_gcm_zeros(Tainted int n) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push(0); }
     return out;
 }
@@ -181,17 +181,17 @@ List<int> sc_gcm_zeros(int n) {
 // Authenticated encryption (SP 800-38D §7.1): ciphertext || 16-byte tag, the ciphertext as
 // long as the plaintext. key: 32 secret bytes. iv: 12 bytes, never reused under one key
 // (the API layer guarantees it). aad and plaintext within the bounds above.
-ScGcmResult sc_gcm_seal(List<int> key, List<int> iv, List<int> aad, List<int> plaintext) {
+ScGcmResult sc_gcm_seal(List<Tainted int> key, List<Tainted int> iv, List<Tainted int> aad, List<Tainted int> plaintext) {
     string why = sc_gcm_refusal(key, iv, aad, plaintext.len());
     if (why != "") { return ScGcmResult.Fail(why); }
     if (sc_gcm_not_bytes(plaintext) != 0) { return ScGcmResult.Fail("input is not a list of bytes"); }
-    int n = plaintext.len();
-    List<int> h = new List<int>();
+    Tainted int n = plaintext.len();
+    List<Tainted int> h = new List<Tainted int>();
     ScAes256 ctx = sc_gcm_setup(key, h);
-    List<int> buf = sc_gcm_zeros(16 * SC_AES_MAX_PARALLEL);
-    List<int> out = sc_gcm_zeros(n + SC_GCM_TAG_BYTES);
+    List<Tainted int> buf = sc_gcm_zeros(16 * SC_AES_MAX_PARALLEL);
+    List<Tainted int> out = sc_gcm_zeros(n + SC_GCM_TAG_BYTES);
     bool ok = sc_gcm_ctr(ctx, iv, plaintext, out, n, buf);
-    List<int> tag = sc_gcm_zeros(SC_GCM_TAG_BYTES);
+    List<Tainted int> tag = sc_gcm_zeros(SC_GCM_TAG_BYTES);
     ok = sc_gcm_tag(ctx, h, iv, aad, out, n, tag) && ok;
     for (int i = 0; i < SC_GCM_TAG_BYTES; i += 1) {
         out[n + i] = tag[i];
@@ -211,17 +211,17 @@ ScGcmResult sc_gcm_seal(List<int> key, List<int> iv, List<int> aad, List<int> pl
 // the plaintext only if the tag verifies; otherwise Fail("authentication failed") and no
 // plaintext is computed. Same key, IV and aad bounds as sc_gcm_seal; sealed is at least
 // 16 bytes and at most SC_GCM_MAX_TEXT + 16.
-ScGcmResult sc_gcm_open(List<int> key, List<int> iv, List<int> aad, List<int> sealed) {
+ScGcmResult sc_gcm_open(List<Tainted int> key, List<Tainted int> iv, List<Tainted int> aad, List<Tainted int> sealed) {
     if (sealed.len() < SC_GCM_TAG_BYTES) { return ScGcmResult.Fail("sealed text shorter than the tag"); }
-    int n = sealed.len() - SC_GCM_TAG_BYTES;
+    Tainted int n = sealed.len() - SC_GCM_TAG_BYTES;
     string why = sc_gcm_refusal(key, iv, aad, n);
     if (why != "") { return ScGcmResult.Fail(why); }
     if (sc_gcm_not_bytes(sealed) != 0) { return ScGcmResult.Fail("input is not a list of bytes"); }
-    List<int> h = new List<int>();
+    List<Tainted int> h = new List<Tainted int>();
     ScAes256 ctx = sc_gcm_setup(key, h);
-    List<int> tag = sc_gcm_zeros(SC_GCM_TAG_BYTES);
+    List<Tainted int> tag = sc_gcm_zeros(SC_GCM_TAG_BYTES);
     bool ok = sc_gcm_tag(ctx, h, iv, aad, sealed, n, tag);
-    int diff = 0;
+    Tainted int diff = 0;
     for (int i = 0; i < SC_GCM_TAG_BYTES; i += 1) {
         diff = diff | (tag[i] ^ sealed[n + i]);
         tag[i] = 0;
@@ -236,8 +236,8 @@ ScGcmResult sc_gcm_open(List<int> key, List<int> iv, List<int> aad, List<int> se
         sc_aes256_wipe(ctx);
         return ScGcmResult.Fail("authentication failed");
     }
-    List<int> buf = sc_gcm_zeros(16 * SC_AES_MAX_PARALLEL);
-    List<int> out = sc_gcm_zeros(n);
+    List<Tainted int> buf = sc_gcm_zeros(16 * SC_AES_MAX_PARALLEL);
+    List<Tainted int> out = sc_gcm_zeros(n);
     bool decrypted = sc_gcm_ctr(ctx, iv, sealed, out, n, buf);
     sc_aes256_wipe(ctx);
     if (!decrypted) {

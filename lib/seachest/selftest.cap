@@ -54,20 +54,20 @@ int sc_entropy_h() {
     return sc_entropy_h_for(seachest_darwin());
 }
 
-List<int> sc_text_bytes(string s) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_text_bytes(string s) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
 
 // n bytes of operating-system randomness (os_random_bytes): mixed into the DRBG's
 // personalisation string, not credited as entropy.
-List<int> sc_os_bytes(int n) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_os_bytes(int n) {
+    List<Tainted int> out = new List<Tainted int>();
     while (out.len() < n) {
-        int take = n - out.len();
+        Tainted int take = n - out.len();
         if (take > 256) { take = 256; }
-        List<int> chunk = os_random_bytes(take);
+        List<Tainted int> chunk = os_random_bytes(take);
         for (int i = 0; i < chunk.len(); i += 1) { out.push(chunk[i]); }
         sc_ct_wipe(chunk);
     }
@@ -75,15 +75,15 @@ List<int> sc_os_bytes(int n) {
 }
 
 // n raw samples from the calibrated noise source j (jitter.cap), taken back to back.
-List<int> sc_noise_samples(ScJitter j, int n) {
+List<Tainted int> sc_noise_samples(ScJitter j, int n) {
     return sc_jitter_take(j, n);
 }
 
 // 64 bytes of full-entropy input: fresh samples through e's continuous health tests and
 // SHA-512 conditioning; an empty list once e has failed (sc_entropy_reason says why).
-List<int> sc_noise_conditioned(ScEntropy e, ScJitter j) {
-    List<int> samples = sc_noise_samples(j, sc_entropy_samples_needed(e));
-    List<int> out = sc_entropy_condition(e, samples);
+List<Tainted int> sc_noise_conditioned(ScEntropy e, ScJitter j) {
+    List<Tainted int> samples = sc_noise_samples(j, sc_entropy_samples_needed(e));
+    List<Tainted int> out = sc_entropy_condition(e, samples);
     sc_ct_wipe(samples);
     return out;
 }
@@ -91,7 +91,7 @@ List<int> sc_noise_conditioned(ScEntropy e, ScJitter j) {
 // A DRBG seeded from the noise source through e: e's start-up test over startup (at
 // least 1,024 samples, then wiped), then conditioned entropy input and nonce. The DRBG is
 // not live (sc_drbg_live is false) if e fails; sc_entropy_reason(e) says why.
-ScDrbg sc_seed_drbg(ScEntropy e, ScJitter j, List<int> startup, List<int> perso) {
+ScDrbg sc_seed_drbg(ScEntropy e, ScJitter j, List<Tainted int> startup, List<Tainted int> perso) {
     bool started = sc_entropy_startup(e, startup);
     sc_ct_wipe(startup);
     if (!started) { return sc_unseeded_drbg(); }
@@ -100,9 +100,9 @@ ScDrbg sc_seed_drbg(ScEntropy e, ScJitter j, List<int> startup, List<int> perso)
 
 // A DRBG that is not live, for a handle or builtin that has not seeded one.
 ScDrbg sc_unseeded_drbg() {
-    List<int> zeros = new List<int>();
+    List<Tainted int> zeros = new List<Tainted int>();
     for (int i = 0; i < 32; i += 1) { zeros.push(0); }
-    ScDrbg d = sc_drbg_instantiate(zeros, sc_ct_copy(zeros), new List<int>());
+    ScDrbg d = sc_drbg_instantiate(zeros, sc_ct_copy(zeros), new List<Tainted int>());
     sc_drbg_uninstantiate(d);
     return d;
 }
@@ -115,14 +115,14 @@ ScDrbg sc_unseeded_drbg() {
 const int SC_DRBG_MAX_PERSO = 64;
 
 // As sc_seed_drbg, for a source that has already passed its start-up test.
-ScDrbg sc_seed_drbg_started(ScEntropy e, ScJitter j, List<int> perso) {
+ScDrbg sc_seed_drbg_started(ScEntropy e, ScJitter j, List<Tainted int> perso) {
     ScDrbg d = sc_unseeded_drbg();
-    List<int> input = sc_noise_conditioned(e, j);
-    List<int> nonce = sc_noise_conditioned(e, j);
+    List<Tainted int> input = sc_noise_conditioned(e, j);
+    List<Tainted int> nonce = sc_noise_conditioned(e, j);
     // The operating system's randomness goes into the personalisation string: mixed in,
     // never credited as entropy (the entropy input and nonce come from the noise source).
-    List<int> os = sc_os_bytes(32);
-    List<int> tagged = sc_drbg_cat(perso, os);
+    List<Tainted int> os = sc_os_bytes(32);
+    List<Tainted int> tagged = sc_drbg_cat(perso, os);
     sc_ct_wipe(os);
     if (input.len() == 64 && nonce.len() == 64 && tagged.len() <= SC_DRBG_MAX_PERSO) { d = sc_drbg_instantiate(input, nonce, tagged); }
     sc_ct_wipe(tagged);
@@ -131,15 +131,15 @@ ScDrbg sc_seed_drbg_started(ScEntropy e, ScJitter j, List<int> perso) {
     return d;
 }
 
-bool sc_same_bytes(List<int> a, List<int> b) {
+Tainted bool sc_same_bytes(List<Tainted int> a, List<Tainted int> b) {
     if (a.len() != b.len()) { return false; }
-    int diff = 0;
+    Tainted int diff = 0;
     for (int i = 0; i < a.len(); i += 1) { diff = diff | (a[i] ^ b[i]); }
     return diff == 0;
 }
 
-List<int> sc_hex_bytes(string hex) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_hex_bytes(string hex) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i + 1 < hex.len(); i += 2) {
         out.push(sc_hex_digit(hex.at(i)) * 16 + sc_hex_digit(hex.at(i + 1)));
     }
@@ -154,50 +154,50 @@ int sc_hex_digit(int c) {
 }
 
 // The expected answer from its hex, deliberately wrong when corrupt is set.
-List<int> sc_kat(string hex, bool corrupt) {
-    List<int> want = sc_hex_bytes(hex);
+List<Tainted int> sc_kat(string hex, bool corrupt) {
+    List<Tainted int> want = sc_hex_bytes(hex);
     if (corrupt) { want[0] = want[0] ^ 1; }
     return want;
 }
 
 // SHA-256 known-answer test: the FIPS 180-4 example "abc" (NIST CSRC examples).
-bool sc_cast_sha256(bool corrupt) {
-    List<int> want = sc_kat("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", corrupt);
+Tainted bool sc_cast_sha256(bool corrupt) {
+    List<Tainted int> want = sc_kat("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", corrupt);
     return sc_same_bytes(sc_sha256(sc_text_bytes("abc")), want);
 }
 
-bool sc_cast_sha512(bool corrupt) {
-    List<int> abc = sc_text_bytes("abc");
+Tainted bool sc_cast_sha512(bool corrupt) {
+    List<Tainted int> abc = sc_text_bytes("abc");
     return sc_same_bytes(sc_sha384(abc), sc_kat(sc_kat_sha384_abc(), corrupt))
         && sc_same_bytes(sc_sha512(abc), sc_kat(sc_kat_sha512_abc(), false));
 }
 
-bool sc_cast_hmac(bool corrupt) {
-    List<int> key = sc_hex_bytes(sc_kat_hmac_key());
-    List<int> msg = sc_hex_bytes(sc_kat_hmac_msg());
+Tainted bool sc_cast_hmac(bool corrupt) {
+    List<Tainted int> key = sc_hex_bytes(sc_kat_hmac_key());
+    List<Tainted int> msg = sc_hex_bytes(sc_kat_hmac_msg());
     return sc_same_bytes(sc_hmac(SC_HMAC_SHA256, key, msg), sc_kat(sc_kat_hmac_sha256(), corrupt))
         && sc_same_bytes(sc_hmac(SC_HMAC_SHA384, key, msg), sc_kat(sc_kat_hmac_sha384(), false))
         && sc_same_bytes(sc_hmac(SC_HMAC_SHA512, key, msg), sc_kat(sc_kat_hmac_sha512(), false));
 }
 
 // The SP 800-56C one-step KDF with SHA-384: 64 bytes, two hash blocks.
-bool sc_cast_kda(bool corrupt) {
-    List<int> out = sc_kda_onestep(SC_KDA_SHA384, sc_hex_bytes(sc_kat_kda_z()), sc_hex_bytes(sc_kat_kda_fixed()), 64);
+Tainted bool sc_cast_kda(bool corrupt) {
+    List<Tainted int> out = sc_kda_onestep(SC_KDA_SHA384, sc_hex_bytes(sc_kat_kda_z()), sc_hex_bytes(sc_kat_kda_fixed()), 64);
     return sc_same_bytes(out, sc_kat(sc_kat_kda_sha384_64(), corrupt));
 }
 
-bool sc_cast_hkdf(bool corrupt) {
-    List<int> out = sc_hkdf(SC_HMAC_SHA384, sc_hex_bytes(sc_kat_hkdf_salt()), sc_hex_bytes(sc_kat_hkdf_ikm()), sc_hex_bytes(sc_kat_hkdf_info()), 48);
+Tainted bool sc_cast_hkdf(bool corrupt) {
+    List<Tainted int> out = sc_hkdf(SC_HMAC_SHA384, sc_hex_bytes(sc_kat_hkdf_salt()), sc_hex_bytes(sc_kat_hkdf_ikm()), sc_hex_bytes(sc_kat_hkdf_info()), 48);
     return sc_same_bytes(out, sc_kat(sc_kat_hkdf_sha384_48(), corrupt));
 }
 
 // PBKDF2 with HMAC-SHA-512 (the general loop) and HMAC-SHA-256 (the word-level chain
 // that password hashing uses).
-bool sc_cast_pbkdf2(bool corrupt) {
-    List<int> pw = sc_hex_bytes(sc_kat_pbkdf2_password());
-    List<int> salt = sc_hex_bytes(sc_kat_pbkdf2_salt());
-    List<int> out = sc_pbkdf2(SC_HMAC_SHA512, pw, salt, 2, 64);
-    List<int> out256 = sc_pbkdf2(SC_HMAC_SHA256, pw, salt, 3, 32);
+Tainted bool sc_cast_pbkdf2(bool corrupt) {
+    List<Tainted int> pw = sc_hex_bytes(sc_kat_pbkdf2_password());
+    List<Tainted int> salt = sc_hex_bytes(sc_kat_pbkdf2_salt());
+    List<Tainted int> out = sc_pbkdf2(SC_HMAC_SHA512, pw, salt, 2, 64);
+    List<Tainted int> out256 = sc_pbkdf2(SC_HMAC_SHA256, pw, salt, 3, 32);
     return sc_same_bytes(out, sc_kat(sc_kat_pbkdf2_sha512_2_64(), corrupt))
         && sc_same_bytes(out256, sc_kat(sc_kat_pbkdf2_sha256_3_32(), false));
 }
@@ -205,18 +205,18 @@ bool sc_cast_pbkdf2(bool corrupt) {
 // CTR_DRBG AES-256 with the derivation function: instantiate, reseed, generate, generate
 // (the ACVP order, from NIST's ctrDRBG sample); the
 // second output is the known answer.
-bool sc_cast_drbg(bool corrupt) {
+Tainted bool sc_cast_drbg(bool corrupt) {
     ScDrbg d = sc_drbg_instantiate(sc_hex_bytes(sc_kat_drbg_entropy()), sc_hex_bytes(sc_kat_drbg_nonce()), sc_hex_bytes(sc_kat_drbg_perso()));
     if (!sc_drbg_reseed(d, sc_hex_bytes(sc_kat_drbg_reseed_entropy()), sc_hex_bytes(sc_kat_drbg_reseed_addl()))) { return false; }
     int n = 512;
-    bool ok = false;
-    match (sc_drbg_generate(d, n, sc_hex_bytes(sc_kat_drbg_addl1()), false, new List<int>())) {
+    Tainted bool ok = false;
+    match (sc_drbg_generate(d, n, sc_hex_bytes(sc_kat_drbg_addl1()), false, new List<Tainted int>())) {
         case Ok(first) { ok = first.len() == n; }
         case ReseedRequired { ok = false; }
         case Error(_why) { ok = false; }
     }
-    List<int> second = new List<int>();
-    match (sc_drbg_generate(d, n, sc_hex_bytes(sc_kat_drbg_addl2()), false, new List<int>())) {
+    List<Tainted int> second = new List<Tainted int>();
+    match (sc_drbg_generate(d, n, sc_hex_bytes(sc_kat_drbg_addl2()), false, new List<Tainted int>())) {
         case Ok(bytes) { second = bytes; }
         case ReseedRequired { ok = false; }
         case Error(_why) { ok = false; }

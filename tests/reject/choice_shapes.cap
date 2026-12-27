@@ -1,0 +1,127 @@
+// expect: under a choice that input makes again and again
+// IMPLICIT-FLOW-V0.1 R4. One function for each shape in which the choice, the text or the place it goes
+// to can be written. Every one is refused, in the order they stand here.
+enum Mark { Text(LogText t) }
+
+struct Line { LogText text; }
+
+const string BREAK = "\n";
+const string JOINED = "a" + "\n";
+
+// An optional says whether it holds anything.
+Tainted? other(Tainted p) { if (p == "a") { return none; } return p; }
+LogText from_optional() {
+    LogText out = "";
+    while (true) {
+        Tainted? got = read_line(8);
+        if (let p = got) {
+            Tainted? again = other(p);
+            if (let _q = again) {} else { out = out + "a\n"; }
+        } else { break; }
+    }
+    return out;
+}
+
+// A break that input decides, last in the inner loop, chooses what stands before it.
+void before_break() {
+    for (int i = 0; i < 3; i += 1) {
+        while (true) {
+            print("\n");
+            if (let p = read_line(8)) { if (p == "a") { break; } } else { break; }
+        }
+    }
+}
+
+// The same in a loop that input ends by a return, in a function that runs again.
+int before_return() {
+    while (true) {
+        print("\n");
+        if (let p = read_line(8)) { if (p == "a") { return 1; } } else { return 0; }
+    }
+}
+
+// Constants, alone and joined.
+LogText constants() {
+    LogText out = "";
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") { out = out + BREAK; }
+            if (p == "b") { out = out + JOINED; }
+            if (p == "c") { out = out + ("b" + BREAK); }
+            if (p == "d") { out += "\t"; }
+        } else { break; }
+    }
+    return out;
+}
+
+// The right side of && and || runs only if the left lets it.
+bool shown() { print("\n"); return true; }
+int right_side() {
+    int n = 0;
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a" && shown()) { n += 1; }
+        } else { break; }
+    }
+    return 0;
+}
+
+// Lists: what is pushed, inserted or set, and what is taken out.
+LogText lists() {
+    List<LogText> parts = new List<LogText>();
+    parts.push("a"); parts.push("\n");
+    Map<LogText> named = new Map<LogText>();
+    named.set("a", "\n"); named.set("b", "b");
+    LogText out = "";
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") { parts.push("\n"); }
+            if (p == "b") { parts.insert(0, "\n"); }
+            if (p == "c") { named.set("c", "\n"); }
+            if (p == "d") { out = out + parts[0]; }
+            if (p == "e") { if (let q = parts.pop()) { out = out + q; } }
+            if (p == "f") { if (let q = named.get("a")) { out = out + q; } }
+        } else { break; }
+    }
+    return out;
+}
+
+// Bytes beyond ASCII that escape_log() writes as something else.
+LogText letters() {
+    LogText out = "";
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") { out = out + ""; }      // U+0085
+            if (p == "b") { out = out + " "; }     // U+2028
+            if (p == "c") { out = out + "؀"; }      // U+0600
+            if (p == "d") { out = out + "᠎"; }     // U+180E
+            if (p == "f") { out = out + ""; }       // U+007F
+            if (p == "g") { out = out + " "; }     // U+205F
+        } else { break; }
+    }
+    return out;
+}
+
+// Fields and payloads.
+LogText fields() {
+    Line l = new Line{text: ""};
+    while (true) {
+        if (let p = read_line(8)) {
+            if (p == "a") { l.text = l.text + "\n"; }
+            if (p == "b") { l = new Line{text: "\n"}; }
+        } else { break; }
+    }
+    return l.text;
+}
+
+int main() {
+    println(from_optional());
+    before_break();
+    int n = before_return() + before_return();
+    println(constants());
+    n += right_side();
+    println(lists());
+    println(letters());
+    println(fields());
+    return 0;
+}

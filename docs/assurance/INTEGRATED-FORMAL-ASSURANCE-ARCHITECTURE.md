@@ -70,7 +70,7 @@ These are valuable component models, but there are currently multiple distinct h
 
 | Existing module | What it establishes | Boundary still open |
 |---|---|---|
-| `InjectionChecker.lean` and `InjectionSinks.lean` | Properties of a restricted model of the current laundering checker and sink rules; includes explicit gap witnesses | No mechanically proved checker-source correspondence or complete injection-freedom theorem |
+| `InjectionChecker.lean` and `InjectionSinks.lean` | Properties of a restricted model of the former laundering checker (deleted on 25 December 2026) and sink rules; includes explicit gap witnesses | No mechanically proved checker-source correspondence or complete injection-freedom theorem |
 | `InjectionValue.lean` and `F1Provenance.lean` | Separate value-sensitive and access-path provenance domains | Not connected to the production checker, alias-preserving heap or all sinks |
 | `Visibility.lean` | Abstract module/private/opaque field-access policy | Not extracted from or refined to the parser/checker |
 | `TransactionTypestate.lean` | Abstract transaction state machine and linear-owner-context rules | Not connected to Capstan type checking, code generation or runtime |

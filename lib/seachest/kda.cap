@@ -30,7 +30,7 @@ bool sc_kda_alg_ok(int alg) {
     return alg == SC_KDA_SHA256 || alg == SC_KDA_SHA384 || alg == SC_KDA_SHA512;
 }
 
-List<int> sc_kda_hash(int alg, List<int> msg) {
+List<Tainted int> sc_kda_hash(int alg, List<Tainted int> msg) {
     if (alg == SC_KDA_SHA256) { return sc_sha256(msg); }
     if (alg == SC_KDA_SHA384) { return sc_sha384(msg); }
     return sc_sha512(msg);
@@ -38,21 +38,21 @@ List<int> sc_kda_hash(int alg, List<int> msg) {
 
 // The one-step KDF: length bytes (1..SC_KDA_MAX_OUTPUT) from z (1..SC_KDA_MAX_INPUT bytes)
 // and fixed (at most SC_KDA_MAX_FIXED bytes). An empty list if a bound or alg is wrong.
-List<int> sc_kda_onestep(int alg, List<int> z, List<int> fixed, int length) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_kda_onestep(int alg, List<Tainted int> z, List<Tainted int> fixed, int length) {
+    List<Tainted int> out = new List<Tainted int>();
     if (!sc_kda_alg_ok(alg)) { return out; }
     if (z.len() < 1 || z.len() > SC_KDA_MAX_INPUT || fixed.len() > SC_KDA_MAX_FIXED) { return out; }
     if (length < 1 || length > SC_KDA_MAX_OUTPUT) { return out; }
     int counter = 1;
     while (out.len() < length) {
-        List<int> msg = new List<int>();
+        List<Tainted int> msg = new List<Tainted int>();
         msg.push((counter >>> 24) & 0xFF);
         msg.push((counter >>> 16) & 0xFF);
         msg.push((counter >>> 8) & 0xFF);
         msg.push(counter & 0xFF);
         for (int i = 0; i < z.len(); i += 1) { msg.push(z[i]); }
         for (int j = 0; j < fixed.len(); j += 1) { msg.push(fixed[j]); }
-        List<int> k = sc_kda_hash(alg, msg);
+        List<Tainted int> k = sc_kda_hash(alg, msg);
         sc_ct_wipe(msg);
         for (int b = 0; b < k.len() && out.len() < length; b += 1) { out.push(k[b]); }
         sc_ct_wipe(k);

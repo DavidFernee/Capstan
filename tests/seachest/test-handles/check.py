@@ -31,7 +31,7 @@ MARKS = (re.compile(r"test_mode:\s*true"), re.compile(r"\bsc_drbg_instantiate\("
 # source, and reseeded from it (seachest_conditioned). Any other seeding is a marker.
 PRODUCTION_SITES = {
     "seachest_seed": "m.drbg = sc_seed_drbg_started(m.entropy, m.noise, seachest_text_bytes(\"Seachest \" + SEACHEST_VERSION));",
-    "seachest_draw": "bool reseeded = sc_drbg_reseed(m.drbg, input, new List<int>());",
+    "seachest_draw": "bool reseeded = sc_drbg_reseed(m.drbg, input, new List<Tainted int>());",
 }
 
 
@@ -72,7 +72,7 @@ def main():
         for line in body.split("\n"):
             if any(r.search(line) for r in MARKS):
                 if PRODUCTION_SITES.get(name) == line.strip():
-                    if name == "seachest_draw" and "List<int> input = seachest_conditioned(m);" not in body:
+                    if name == "seachest_draw" and "List<Tainted int> input = seachest_conditioned(m);" not in body:
                         return True
                     continue
                 return True

@@ -35,7 +35,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAPSTANC = os.path.join(ROOT, "build", "capstanc")
 LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 CC = os.environ.get("CC", "cc")
-FRONT = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap"]
+FRONT = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
+         "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap"]
 REST = ["build/ccam_modules.cap", "build/ccam_pins.cap", "verification/ccam_lowering_m_parity.cap"]
 LOWER = os.path.join(ROOT, "verification", "ccam_lowering_m.cap")
 GENERATED = 300

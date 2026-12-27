@@ -19,7 +19,7 @@ MUST_FAIL = {
     "read-kem-key": "void main() { SeachestModule m = seachest_open(); match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) { case Ok(k, a) { println(to_text(k.pq_dk.len()) + to_text(a)); } case Error(w) { println(w); } } }",
     "read-wrap-key": "void main() { SeachestModule m = seachest_open(); match (seachest_wrap_key_generate(m)) { case Ok(k, a) { println(to_text(k.key.len()) + to_text(a)); } case Error(w) { println(w); } } }",
     "read-aead-key": "void main() { SeachestModule m = seachest_open(); match (seachest_aead_key_generate(m)) { case Ok(k, a) { println(to_text(k.key.len()) + to_text(a)); } case Error(w) { println(w); } } }",
-    "forge-mac-key": "void main() { SeachestMacKey k = new SeachestMacKey{alg: 256, key: new List<int>(), live: true, approved: true}; println(to_text(seachest_mac_key_import(seachest_open(), 256, new List<int>()) == seachest_mac_key_import(seachest_open(), 256, new List<int>()))); }",
+    "forge-mac-key": "void main() { SeachestMacKey k = new SeachestMacKey{alg: 256, key: new List<Tainted int>(), live: true, approved: true}; println(to_text(seachest_mac_key_import(seachest_open(), 256, new List<Tainted int>()) == seachest_mac_key_import(seachest_open(), 256, new List<Tainted int>()))); }",
     "read-drbg": "void main() { SeachestModule m = seachest_open(); println(to_text(sc_drbg_live(m.drbg))); }",
 }
 
@@ -30,11 +30,11 @@ MUST_FAIL = {
 MUST_FAIL_BOUNDARY = {
     "private-helper": ("void main() { SeachestModule m = seachest_open(); println(to_text(seachest_draw(m, 16).len())); }", "CAP-PRIVATE"),
     "private-raw-sign": ("void main() { println(to_text(seachest_hybrid_sig_label().len())); }", "CAP-PRIVATE"),
-    "internal-gcm-iv": ("void main() { List<int> k = new List<int>(); println(to_text(sc_aes256_encrypt(k, k).len())); }", "CWE-284"),
+    "internal-gcm-iv": ("void main() { List<Tainted int> k = new List<Tainted int>(); println(to_text(sc_aes256_encrypt(k, k).len())); }", "CWE-284"),
     # Key wrapping of caller bytes is internal: unwrapping a module key's blob as bytes would
     # read the key.
-    "internal-kw-unwrap": ("void main() { List<int> k = new List<int>(); match (sc_kw_unwrap(k, false, k)) { case Ok(b) { println(to_text(b.len())); } case Fail(w) { println(w); } } }", "CWE-284"),
-    "internal-drbg": ("void main() { List<int> e = new List<int>(); println(to_text(sc_drbg_live(sc_drbg_instantiate(e, e, e)))); }", "CWE-284"),
+    "internal-kw-unwrap": ("void main() { List<Tainted int> k = new List<Tainted int>(); match (sc_kw_unwrap(k, false, k)) { case Ok(b) { println(to_text(b.len())); } case Fail(w) { println(w); } } }", "CWE-284"),
+    "internal-drbg": ("void main() { List<Tainted int> e = new List<Tainted int>(); println(to_text(sc_drbg_live(sc_drbg_instantiate(e, e, e)))); }", "CWE-284"),
     "internal-constant": ("void main() { println(to_text(SC_ENTROPY_H)); }", "CWE-284"),
     # The failure-test service can put the whole process in the error state: only a build
     # of Seachest's own tests (--seachest-tests) may call it (third audit, L-5).
