@@ -266,3 +266,13 @@ one small layer; the transformer is what should close that gap.
    only over loopback TCP, its output admitted to training only with passing evidence.
 2. Stage 1: a fixed-point transformer of 0.3 to 2 million weights, trained overnight.
 3. Stage 2: tuning on tasks cut from the repository's history, scored by held-out tests.
+
+### Week 1 result (MacBook, 27-28 December 2026)
+
+Four runs of the stage 1a model (8-byte context, 128 hidden), 16 rounds of 500,000 steps each, on the
+MacBook's own Capstan build. Best held-out cost: 2.739 bits a byte (rate 2^-7, seed 3, round 14);
+the other runs reached 2.749, 2.789 and 2.790. **The gate (below 2.6) was not met.** Every run
+flattened out by round 6 to 8 and then moved by about ±0.03, and rate 2^-7 beat 2^-6 by 0.03 to 0.04.
+No run worsened three rounds running. Reading: the model has reached what an 8-byte context and 128
+hidden units can hold (stage 0's 16-byte n-gram model scores 1.29), so week 2 widens the model, to a
+32-byte context and 256 hidden units, at rate 2^-7.
