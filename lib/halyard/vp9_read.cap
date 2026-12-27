@@ -122,6 +122,7 @@ void vp9_read_tile(Vp9Tile t, Bytes data, ByteInt at, ByteInt end, ByteInt top, 
             for (int col = 0; col < 2048 && col < t.to; col += 8) {
                 if (col >= t.from) { vp9_large_square(t, row, col); }
             }
+            if (!vp9_bits_good(t.b)) { t.broken = true; }
         }
     }
 }
@@ -191,12 +192,14 @@ export string vp9_frame(Vp9 d, Bytes data, ByteInt at, ByteInt end, Vp9Shown sho
     why = vp9_make_room(d, d.head.width, d.head.height);
     if (why != "") { return why; }
     vp9_settle(d);
-    vp9_chances(d, vp9_bits(data, d.small, first, rest));
+    Vp9Bits b = vp9_bits(data, d.small, first, rest);
+    vp9_chances(d, b);
+    if (!vp9_bits_good(b)) { return "bad_header"; }
     ByteInt all = d.wide_room * d.high_room;
     ByteInt picture = vp9_free_picture(d);
     ByteInt base = picture * (all + (all >>> 1));
     if (base > HALYARD_MOST_BYTES) { return "too_large"; }
-    Vp9Tile t = vp9_tile(d, vp9_bits(data, d.small, first, rest), base);
+    Vp9Tile t = vp9_tile(d, b, base);
     vp9_steps_of(d, t);
     why = vp9_read_tiles(d, t, data, rest, end);
     if (why != "") { return why; }

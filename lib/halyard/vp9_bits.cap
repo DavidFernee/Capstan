@@ -48,7 +48,7 @@ export ByteInt vp9_plain_signed(Vp9Plain b, int n) {
 
 // `value` holds what is read and not used: 8 bits and then `count` more.
 //! always 0 <= at, at <= 2147483648, 0 <= end, end <= 1073741824, 0 <= value, value <= 72057594037927935
-//! always 0 <= less, less <= 255, 0 <= count, count <= 48
+//! always 0 <= less, less <= 255, 0 <= count, count <= 48, 0 <= missing
 export struct Vp9Bits {
     Bytes data;
     ByteBuffer small;       // the fixed tables
@@ -57,13 +57,15 @@ export struct Vp9Bits {
     ByteInt value;
     ByteInt less;           // the range, less one
     ByteInt count;
+    ByteInt missing;        // how many bits were made up as 0, because the data had ended
+    ByteInt mark;           // the first answer, which has to be 0
 }
 
 //! gives b.count >= 8
 void vp9_fill(Vp9Bits b) {
     while (b.count <= 40) {
         ByteInt c = 0;
-        if (b.at < b.end && b.at < b.data.len()) { c = b.data.at(b.at); b.at += 1; }
+        if (b.at < b.end && b.at < b.data.len()) { c = b.data.at(b.at); b.at += 1; } else { b.missing += 8; }
         b.value = ((b.value & 0xFFFFFFFFFFFF) << 8) | c;
         b.count += 8;
     }
@@ -102,12 +104,15 @@ export ByteInt vp9_literal(Vp9Bits b, int n) {
 // Begins the part of the data from `at` to `end`.
 //! needs 0 <= at, at <= 1073741824, 0 <= end, end <= 1073741824
 export Vp9Bits vp9_bits(Bytes data, ByteBuffer small, ByteInt at, ByteInt end) {
-    Vp9Bits b = new Vp9Bits{data: data, small: small, at: at, end: end, value: 0, less: 254, count: 0};
+    Vp9Bits b = new Vp9Bits{data: data, small: small, at: at, end: end, value: 0, less: 254, count: 0, missing: 0, mark: 0};
     vp9_fill(b);
     b.count -= 8;                                   // the first 8 bits are the value itself
-    vp9_bool(b, 128);                               // a mark that is always 0
+    b.mark = vp9_bool(b, 128);
     return b;
 }
+
+// Whether the answers came from real data, all of them.
+export Tainted bool vp9_bits_good(Vp9Bits b) { return b.mark == 0 && b.missing <= b.count; }
 
 // Follows a tree of answers. `tree` is its place in the fixed tables, `first` the first of its chances in `chances`.
 //! needs 0 <= tree, tree <= 65535, 0 <= first, first <= 65535
