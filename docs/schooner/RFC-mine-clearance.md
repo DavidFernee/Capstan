@@ -109,6 +109,7 @@ follows a little late. And the proof is about the source, not the compiled code.
 | Where the module thinks the arm is, is tested and not proved. | a proof of the arm's geometry, with its rounding |
 | Where the base stands is simply given. A real robot has to find that out, and a robot that is wrong about it closes the wrong ground. | a positioning sensor of its own, and a rule for when it is unsure |
 | The module knows of a find only what touches the blade, or what the controller marks. A search that misses something, or a controller that does not say what it heard, is not noticed. | the detector reporting to the module directly |
+| A controller that never hands a find over: the robot can then be stopped and started again without anybody having read the find's record. The ground round the find stays closed all the same, since only a person can say that it is dealt with. | the module asking for the handover itself once the robot is away |
 | A force sensor that is stuck at a low number looks like soft ground. | a second sensor, and a check of both before each dig |
 | The joints follow their orders a little late, so the blade goes on for a moment after a touch: 0.1 mm in the simulation. A real arm has its own figure, and the thing it touches its own stiffness. | measurement on a bench |
 | The arm's shape is fixed in the source, and invented. Another arm needs its own. | a signed robot description |
@@ -129,9 +130,13 @@ stopped a robot in that time.
 
 These figures count instructions on an emulated processor, not time on a real one.
 
+**The robot library's searches, replayed.** On 28 December 2026 the robot library's thread put every order of ten whole simulated searches, 2,577,077 of them with five
+finds handed over, to this module after the fact. All were accepted, after two mends on the library's side. So the rules leave room for a real search. It was a replay: the
+module did not stand between that program and its motors, so what the program would do when an order is refused has not been seen.
+
 ## 6. Next
 
-1. Run the robot library's own programs, and its simulated ground, through this module in place of the stand-in
-   controller.
+1. Run the robot library's own programs, and its simulated ground, live through this module in place of the stand-in
+   controller (§5: a replay has been done).
 2. Prove the rest of the rules: the way that the blade draws back from a find, and the touch-force ceiling.
 3. A sensor for where the base stands.
