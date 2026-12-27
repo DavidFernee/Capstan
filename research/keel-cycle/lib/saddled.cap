@@ -117,6 +117,17 @@ List<P3> gripping(Physique b,Sizes z,int chest,int what){List<P3> l=new List<P3>
 export List<int> open_edge(Carved f){int n=f.pos.len()/3;List<int> l=new List<int>(n*2,-1);Table_ t=pairs_(f.tri.len()+16);for(int e=0;e<f.tri.len();e+=1){t.put(f.tri[e]+1,f.tri[e/3*3+(e+1)%3]+1,1);}for(int e=0;e<f.tri.len();e+=1){int a=f.tri[e];int b=f.tri[e/3*3+(e+1)%3];if(t.find(b+1,a+1)<0){l[a*2+1]=b;l[b*2]=a;}}return l;}
 // A hem lies in a smooth line: where the cut left notches in it, each corner goes towards the middle of its neighbours.
 void edge_relaxed(Carved f,int times){List<int> l=open_edge(f);for(int k=0;k<times;k+=1){List<int> was=new List<int>();for(int i=0;i<f.pos.len();i+=1){was.push(f.pos[i]);}for(int v=0;v*3<f.pos.len();v+=1){int a=l[v*2];int b=l[v*2+1];if(a<0||b<0){continue;}for(int q=0;q<3;q+=1){f.pos[v*3+q]=(was[v*3+q]*2+was[a*3+q]+was[b*3+q])/4;}}}}
+// Cloth is not held to one bone and let go by the next within a few mm, as skin over a joint is: how much of each bone a corner follows is evened out among its neighbours, or the cloth would fold through itself in the armpit.
+// Its open edges stay as they are, with the skin they lie on.
+void carried_evenly(Borne_ e,int times){List<int> l=open_edge(e.f);List<bool> free=new List<bool>();for(int v=0;v*2<l.len();v+=1){free.push(l[v*2]<0&&l[v*2+1]<0);}shares_evened(e.f.tri,e.bone,e.share,free,times);}
+// The same for any corners joined by triangles: `free`, which of them may change.
+export void shares_evened(List<int> tri,List<int> bone,List<int> share,List<bool> free,int times){int n=free.len();List<int> nth=new List<int>(BORNE_BONES,-1);List<int> bones=new List<int>();for(int i=0;i<n*4;i+=1){if(free[i/4]&&share[i]>0&&nth[bone[i]]<0){nth[bone[i]]=bones.len();bones.push(bone[i]);}}
+    List<int> joined=new List<int>();for(int t=0;t<tri.len();t+=3){if(free[tri[t]]||free[tri[t+1]]||free[tri[t+2]]){for(int q=0;q<3;q+=1){joined.push(tri[t+q]);for(int k=0;k<4;k+=1){int b=tri[t+q]*4+k;if(share[b]>0&&nth[bone[b]]<0){nth[bone[b]]=bones.len();bones.push(bone[b]);}}}}}
+    int m=bones.len();if(m<2){return;}List<int> w=new List<int>(n*m,0);for(int i=0;i<n*4;i+=1){if(share[i]>0&&nth[bone[i]]>=0){int k=i/4*m+nth[bone[i]];w[k]=w[k]+(share[i]<<10);}}
+    for(int k=0;k<times;k+=1){List<int> sum=new List<int>(n*m,0);List<int> many=new List<int>(n,0);for(int t=0;t<joined.len();t+=3){for(int q=0;q<3;q+=1){int a=joined[t+q];int b=joined[t+(q+1)%3];many[a]=many[a]+1;for(int j=0;j<m;j+=1){sum[a*m+j]=sum[a*m+j]+w[b*m+j];}}}
+        for(int v=0;v<n;v+=1){if(many[v]==0||!free[v]){continue;}for(int j=0;j<m;j+=1){w[v*m+j]=(w[v*m+j]+sum[v*m+j]/many[v])/2;}}}
+    for(int v=0;v<n;v+=1){if(!free[v]){continue;}int whole=0;for(int q=0;q<4;q+=1){whole+=share[v*4+q];}int all_=0;for(int q=0;q<4;q+=1){int best=0;for(int j=1;j<m;j+=1){if(w[v*m+j]>w[v*m+best]){best=j;}}bone[v*4+q]=bones[best];share[v*4+q]=w[v*m+best];all_+=w[v*m+best];w[v*m+best]=0;}
+        int left_=whole;for(int q=3;q>0;q-=1){share[v*4+q]=share[v*4+q]*whole/m_max(all_,1);left_-=share[v*4+q];}share[v*4]=left_;}}
 // Somebody dressed to ride. Shorts and jersey are cut from the body itself and lie close; the skin beneath them is taken away.
 export Rider rider_of(Athlete a,Sizes z,Paints paints,Colours k){
     a.pose=rest_pose();a.minded=none;a.bare=true;a.cut=CROP;if(let own=a.hairdo){Hair_of short_=barbered(CROP,a.hair,a.grey,own.curl,a.l.seed);short_.brows=own.brows;a.hairdo=short_;}          // cropped, for the helmet, with brows and beard still their own
@@ -125,7 +136,7 @@ export Rider rider_of(Athlete a,Sizes z,Paints paints,Colours k){
     Sewn under=cut_shorts(a.b,7,a.leg,a.loose);under.off=64;Sewn over_=cut_top(a.b,a.ease,a.sleeve,a.hem,a.neck);over_.off=130;a.worn=new List<Sewn>();a.worn.push(under);a.worn.push(over_);
     Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(c);Rig r=a.rig;Physique b=a.b;lay_fingers(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;Clay q=body_clay(b,r);At_ h=r.pelvis;At_ t=r.chest;
     List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:h,g:h,a:150*per,b:0,c:0,d:0,r:0});for(int i=0;i<2;i+=1){l.push(new Edge_{kind:3,f:r.thigh[i],g:h,a:-(r.leg-95*per),b:0,c:8,d:1-2*i,r:0});}
-    Cast sh=largest_(worn_tight(q,48,72*a.coarse/1000,p3(h.o.x-12000,h.o.y-18000,h.o.z-12000),p3(h.o.x+12000,h.o.y+9000,h.o.z+12000),l));int of_shorts=kit_(paints,0,k.shorts,k.shorts,k.shorts,0,0);sh.f.parts[0]=stock_of(OF_CLOTH,of_shorts,0,0);
+    Cast sh=largest_(worn_tight(q,48,72*a.coarse/1000,p3(h.o.x-12000,h.o.y-18000,h.o.z-12000),p3(h.o.x+12000,h.o.y+9000,h.o.z+12000),l));int of_shorts=kit_(paints,0,k.shorts,k.shorts,k.shorts,0,0);edge_relaxed(sh.f,40);sh.f.parts[0]=stock_of(OF_CLOTH,of_shorts,0,0);
     int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int out=b.shoulder*b.tall/2000*PER_MM-16*per;List<Edge_> u=new List<Edge_>();At_ hem=new At_{o:h.o,x:h.x,y:one_long(p3(h.y.x-h.z.x*16/100,h.y.y-h.z.y*16/100,h.y.z-h.z.z*16/100)),z:h.z};u.push(new Edge_{kind:1,f:hem,g:hem,a:68*per,b:0,c:0,d:0,r:0});          // a cyclist's hem is lower behind
     u.push(new Edge_{kind:2,f:t,g:t,a:58*per,b:sy+80*per,c:0,d:-40*per,r:0});for(int i=0;i<2;i+=1){u.push(new Edge_{kind:3,f:r.upper[i],g:t,a:-r.arm*72/100,b:out,c:3,d:1-2*i,r:0});}
     Cast je=largest_(worn_tight(q,86,72*a.coarse/1000,p3(t.o.x-20000,t.o.y-11000,t.o.z-9000),p3(t.o.x+20000,t.o.y+14000,t.o.z+9000),u));int of_jersey=kit_(paints,0,k.jersey,k.jersey,k.jersey,0,2);edge_relaxed(je.f,40);je.f.parts[0]=stock_of(OF_CLOTH,of_jersey,0,0);
@@ -138,7 +149,7 @@ export Rider rider_of(Athlete a,Sizes z,Paints paints,Colours k){
         // how far the head and its hair reach above the ears
         if(m==OF_SKIN||m==OF_HAIR){for(int v=0;v<f.pos.len();v+=3){P3 e=r.head.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2]));if(m==OF_SKIN&&e.y> -140*per&&e.y<60*per&&m_abs(e.x)<110*per&&m_abs(e.z)<130*per){face_.push(e);}if(e.y>45*per&&e.y<200*per&&m_abs(e.x)<130*per){low=p3(m_min(low.x,e.x),0,m_min(low.z,e.z));top=p3(m_max(top.x,e.x),m_max(top.y,e.y),m_max(top.z,e.z));}}}
         if(bone>=0){w.l.push(borne_whole(f,bone));}else{w.l.push(borne_by(s,f));}}
-    w.l.push(borne_by(s,beyond_(sh.f,s,u,30*per,false)));Borne_ shirt=borne_by(s,je.f);for(int i=0;i<shirt.bone.len();i+=1){int j=shirt.bone[i]-FIRST_SIDE;if(j>=0&&j%SIDE_BONES==IN_HIP){shirt.bone[i]=0;}}w.l.push(shirt);          // its hem stays with the hips when a thigh comes up
+    w.l.push(borne_by(s,beyond_(sh.f,s,u,30*per,false)));Borne_ shirt=borne_by(s,je.f);for(int i=0;i<shirt.bone.len();i+=1){int j=shirt.bone[i]-FIRST_SIDE;if(j>=0&&j%SIDE_BONES==IN_HIP){shirt.bone[i]=0;}}carried_evenly(shirt,100);w.l.push(shirt);          // its hem stays with the hips when a thigh comes up
     for(int i=0;i<2;i+=1){w.l.push(borne_whole(road_shoe(b,r,i,k.shoes),FIRST_SIDE+i*SIDE_BONES+IN_FOOT));}
     int straps=w.l.len();w.l.push(borne_whole(straps_on(r,per,face_),OF_HEAD_));
     if(b.woman){w.l.push(tail_of(r,per,a.hair,a.l.seed));}
@@ -146,4 +157,4 @@ export Rider rider_of(Athlete a,Sizes z,Paints paints,Colours k){
     find_what_gives(b,r,w.l);Fit fit=fit_of(b,z);List<P3> hood=gripping(b,z,fit.chest,ROUND_HOOD);return new Rider{w:w,fit:fit,colours:k,rods:on_levers_(b,z,fit.chest,hood,0),pulling:on_levers_(b,z,fit.chest,hood,1024),rods_low:gripping(b,z,fit.chest,ROUND_DROPS),rods_round:gripping(b,z,fit.chest,ROUND_BOTTLE),open:gripping(b,z,fit.chest,ROUND_NOTHING),rest:r,jersey:of_jersey,shorts:of_shorts,helmet:w.l.len()-1,straps:straps};}
 bool same_kept(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.tri.len()){return false;}for(int i=0;i<a.pos.len();i+=97){if(a.pos[i]!=b.pos[i]){return false;}}return true;}
 // Somebody who rides: a lean, trained body of the height they have, and from `person_for` a face, skin, hair and eyes that go together. woman: whether to look on until it is one.
-export Athlete somebody_riding(int n,bool woman,Paints p){Grown k=Grown.Man;if(woman){k=Grown.Woman;}return person_for(weighed(built_for(IN_ROAD_CYCLING,k,n+1)),n*7,p);}
+export Athlete somebody_riding(int n,bool woman,Paints p){Grown k=Grown.Man;if(woman){k=Grown.Woman;}return person_for(weighed(built_for(IN_ROAD_CYCLING,k,n+1)),n+3000,p);}          // numbers next to one another come from places far apart
