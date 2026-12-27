@@ -1,0 +1,552 @@
+// The house's screens: one for the wall, 1440 by 810 points, and one for a phone, 460 by 1090. The
+// house is always there, and beside or below it is one panel of 460 by 762, the same on both.
+//
+// Gold is only ever Schooner's: its button, its questions, and the rail when something is on.
+
+export const int WALL_WIDE = 1440;
+export const int WALL_HIGH = 810;
+export const int PHONE_WIDE = 460;
+export const int PHONE_HIGH = 1090;
+
+const int INK = 0xFF0A1A22;
+const int PANEL = 0xFF0D252E;
+const int RAISED = 0xFF17363F;
+const int CHOSEN = 0xFF2B5C69;
+const int PAPER = 0xFFF3F6F2;
+const int MIST = 0xFFC3D3D3;
+const int LAMP = 0xFFF0C87A;
+const int WARN = 0xFFF2A07A;
+const int GOOD = 0xFF9FD8B4;
+const int RAIL_H = 48;
+const int PANEL_W = 460;
+const int WAYS_H = 86;
+const int IN = 28;                              // the panel's margin
+const int ROOM = PANEL_W - 2 * IN;
+
+struct Eye {
+    Pen p;
+    Home t;
+    int x;                  // the panel's corner
+    int y;
+    string said;
+
+    int left() { return self.x + IN; }
+    void words(string s, int y, int size, int c) { self.p.say(s, self.left(), self.y + y, SANS, size, c, AT_LEFT); }
+    void bold(string s, int y, int size, int c) { self.p.say(s, self.left(), self.y + y, SANS_BOLD, size, c, AT_LEFT); }
+    int prose(string s, int y, int size, int c) { return self.p.prose(s, self.left(), self.y + y, ROOM, size * 14 / 100, SANS, size, c) - self.y; }
+    void rule(int y) { self.p.area(self.left(), self.y + y, ROOM, 1, 0xFF2B4C56); }
+    void head(string s) { self.bold(s, 56, 340, PAPER); self.said = s + ". "; }
+
+    void touchable(string s, int act, int about, int x, int y, int w, int h, int r) {
+        add_spot(self.t, x, y, w, h, act, about, s);
+        if (self.t.lit == self.t.spots.len() - 1) { self.p.outline(x - 4, y - 4, w + 8, h + 8, r + 4, 30, PAPER); self.said = s; }
+    }
+    // A button in the panel, x and y from its corner.
+    void button(string s, int act, int about, int x, int y, int w) { self.key(s, s, act, about, x, y, w, 50, RAISED, PAPER); }
+    void key(string s, string named, int act, int about, int x, int y, int w, int h, int back, int fore) {
+        self.p.rounded(self.x + x, self.y + y, w, h, 8, back);
+        if (s == "+" || s == "-") {
+            int mx = (self.x + x + w / 2) * 10; int my = (self.y + y + h / 2) * 10;
+            self.p.line(mx - 80, my, mx + 80, my, 24, fore);
+            if (s == "+") { self.p.line(mx, my - 80, mx, my + 80, 24, fore); }
+        } else { self.p.say(s, self.x + x + w / 2, self.y + y + h / 2 + 7, SANS_BOLD, 200, fore, AT_MIDDLE); }
+        self.touchable(named, act, about, self.x + x, self.y + y, w, h, 8);
+    }
+    // One of a few values, side by side.
+    void pick(string s, string named, bool on, int act, int about, int x, int y, int w) {
+        int back = RAISED; int fore = PAPER;
+        if (on) { back = PAPER; fore = PANEL; named = named + ", chosen"; }
+        self.key(s, named, act, about, x, y, w, 48, back, fore);
+    }
+    // A row that opens something.
+    void row(string s, string more, int c, int act, int about, int y) {
+        self.p.rounded(self.left() - 12, self.y + y, ROOM + 24, 62, 8, RAISED);
+        self.p.say(s, self.left() + 4, self.y + y + 26, SANS_BOLD, 200, PAPER, AT_LEFT);
+        self.p.say(more, self.left() + 4, self.y + y + 50, SANS, 180, c, AT_LEFT);
+        self.p.line((self.left() + ROOM - 8) * 10, (self.y + y + 23) * 10, (self.left() + ROOM) * 10, (self.y + y + 31) * 10, 22, MIST);
+        self.p.line((self.left() + ROOM) * 10, (self.y + y + 31) * 10, (self.left() + ROOM - 8) * 10, (self.y + y + 39) * 10, 22, MIST);
+        self.touchable(s + ". " + more, act, about, self.left() - 12, self.y + y, ROOM + 24, 62, 8);
+    }
+}
+
+string whole(Tainted int tenths) { if (let n = validate_int(int_to_str((tenths + 5) / 10))) { return $"{n}"; } return "?"; }
+string half(int tenths) { if (tenths % 10 == 0) { return $"{tenths / 10}"; } return $"{tenths / 10}.{tenths % 10}"; }
+export string clock(int m) {
+    int h = m / 60 % 12;
+    if (h == 0) { h = 12; }
+    string mm = $"{m % 60}";
+    if (m % 60 < 10) { mm = "0" + mm; }
+    if (m >= 720) { return $"{h}:{mm} PM"; }
+    return $"{h}:{mm} AM";
+}
+string day_name(int d) {
+    int k = d % 7;
+    if (k == 0) { return "Sunday"; } if (k == 1) { return "Monday"; } if (k == 2) { return "Tuesday"; } if (k == 3) { return "Wednesday"; } if (k == 4) { return "Thursday"; }
+    if (k == 5) { return "Friday"; }
+    return "Saturday";
+}
+
+// ---- the rail --------------------------------------------------------------------------------------
+
+void rail(Eye v) {
+    Pen p = v.p; Home t = v.t; House h = t.h;
+    int w = WALL_WIDE;
+    if (t.tall) { w = PHONE_WIDE; }
+    p.area(0, 0, w, RAIL_H, INK);
+    schooner_mark(p, 400, 310, 1250, LAMP);
+    p.say(clock(now_minute(h)), w - 24, 32, SANS_BOLD, 200, PAPER, AT_RIGHT);
+    string s = "Cameras off"; bool gold = false;
+    int on = 0;
+    for (int i = 0; i < CAMERAS; i += 1) { if (camera_on(h, i)) { on += 1; } }
+    if (on == 1) { s = "One camera on, nobody watching"; }
+    if (on == 2) { s = "Two cameras on, nobody watching"; }
+    if (watching_now(h) >= 0) { s = "Someone is watching a camera here"; gold = true; }
+    if (waiting_for(t) >= 0) { s = "Something needs a person"; gold = true; }
+    if (asking(t)) { s = "This question is from Schooner"; gold = true; }
+    if (smoke_now(h)) { s = "Smoke in the kitchen"; gold = true; }
+    int c = MIST; int face = SANS; int mid = w / 2;
+    if (gold) { c = LAMP; face = SANS_BOLD; p.area(0, RAIL_H - 4, w, 4, LAMP); }
+    if (t.tall) { mid = 206; }
+    p.say(s, mid, 32, face, 180, c, AT_MIDDLE);
+    if (waiting_for(t) >= 0 && !asking(t) && !smoke_now(h)) {
+        int act = DO_ORDER; int about = 0;
+        if (waiting_for(t) == ASK_ROUTINE) { act = DO_ROUTINE; about = waiting_routine(t); }
+        v.touchable("Something needs a person. Look at it", act, about, mid - 130, 4, 260, 38, 6);
+    }
+}
+
+// ---- the panels ---------------------------------------------------------------------------------------
+
+string doors_line(House h) {
+    int open = 0; int loose = 0;
+    for (int i = 0; i < DOORS; i += 1) { if (!is_shut(h, i)) { open += 1; } if (!is_locked(h, i)) { loose += 1; } }
+    if (open > 0) { return "A door is open"; }
+    if (loose == 1) { return "Shut, and one is not locked"; }
+    if (loose > 1) { return $"Shut, and {loose} are not locked"; }
+    return "All shut and locked";
+}
+string food_line(House h) {
+    if (fridge_warm_for(h) >= FRIDGE_THROW) { return "The fridge was warm for four hours"; }
+    List<Food> l = eat_first(h);
+    if (l.len() == 0) { return "Nothing on the list"; }
+    if (l[0].days <= 0) { return $"Use the {lower_first(l[0].name)} today"; }
+    return $"Use the {lower_first(l[0].name)} first";
+}
+string routine_line(House h) {
+    int best = -1; int wait = 1441;
+    for (int i = 0; i < routine_count(h); i += 1) {
+        Routine r = routine_at(h, i);
+        int d = (r.at - now_minute(h) + 1440) % 1440;
+        if (r.approved && d < wait) { wait = d; best = i; }
+    }
+    if (best < 0) { return "None"; }
+    return $"{routine_at(h, best).name} at {clock(routine_at(h, best).at)}";
+}
+
+void house_panel(Eye v) {
+    House h = v.t.h;
+    if (smoke_now(h)) {
+        v.p.rounded(v.left() - 12, v.y + 28, ROOM + 24, 294, 10, 0xFF5A231A);
+        v.p.say("Smoke in the kitchen", v.left() + 6, v.y + 76, SANS_BOLD, 320, PAPER, AT_LEFT);
+        v.p.prose("Get everyone out, then call Triple Zero (000).", v.left() + 6, v.y + 122, ROOM - 16, 34, SANS_BOLD, 250, PAPER);
+        v.p.prose("Every light is on and the heating is off. The doors open by hand from inside; Schooner has not unlocked them.", v.left() + 6, v.y + 206, ROOM - 16, 28, SANS, 200, PAPER);
+        v.words("Only the alarm itself can be silenced, at the alarm.", 356, 180, MIST);
+        v.said = "Smoke in the kitchen. Get everyone out, then call Triple Zero.";
+        return;
+    }
+    string big = "All is well";
+    if (oven_on(h)) { big = "The oven is on"; }
+    if (!all_locked(h)) { big = "Not locked up"; }
+    if (fridge_warm_for(h) >= FRIDGE_THROW) { big = "Check the fridge"; }
+    if (leak_now(h)) { big = "There is a leak"; }
+    v.bold(big, 60, 420, PAPER);
+    v.words($"{day_name(now_day(h))}. Touch a room to change it.", 92, 190, MIST);
+    v.said = big + ". ";
+    int y = 118;
+    int c = MIST;
+    if (!all_locked(h)) { c = WARN; }
+    v.row("Doors", doors_line(h), c, DO_PANEL, ON_DOORS, y); y += 72;
+    c = MIST;
+    if (oven_on(h)) { v.row("Oven", "On. Turn it off from the kitchen", WARN, DO_ROOM, ROOM_KITCHEN, y); y += 72; }
+    if (fridge_warm_for(h) >= FRIDGE_THROW) { c = WARN; }
+    v.row("Food", food_line(h), c, DO_PANEL, ON_FOOD, y); y += 72;
+    v.row("Routines", routine_line(h), MIST, DO_PANEL, ON_ROUTINES, y); y += 72;
+    // What the house makes and keeps. The figures are part of the mock-up.
+    y += 18;
+    v.rule(y); y += 34;
+    v.p.say("Solar today", v.left(), v.y + y, SANS, 190, MIST, AT_LEFT); v.p.say("14.2 kWh", v.left() + ROOM, v.y + y, SANS_BOLD, 200, PAPER, AT_RIGHT); y += 34;
+    v.p.say("Battery", v.left(), v.y + y, SANS, 190, MIST, AT_LEFT); v.p.say("81%", v.left() + ROOM, v.y + y, SANS_BOLD, 200, PAPER, AT_RIGHT); y += 34;
+    v.p.say("Rainwater", v.left(), v.y + y, SANS, 190, MIST, AT_LEFT); v.p.say("3,100 L", v.left() + ROOM, v.y + y, SANS_BOLD, 200, PAPER, AT_RIGHT); y += 34;
+    string water = "On, no leaks";
+    if (!water_on(h)) { water = "Turned off: a leak"; }
+    v.p.say("Water", v.left(), v.y + y, SANS, 190, MIST, AT_LEFT); v.p.say(water, v.left() + ROOM, v.y + y, SANS_BOLD, 200, PAPER, AT_RIGHT);
+}
+
+void room_panel(Eye v) {
+    Home t = v.t; House h = t.h; int r = t.room;
+    v.head(room_called(r));
+    if (believed(h, r)) { v.words($"{whole(degrees_of(h, r))}°C now", 90, 210, MIST); } else { v.prose("Its sensor has gone quiet. The heating is holding, and Mate won’t change it.", 88, 180, WARN); }
+    int y = 160;
+    v.bold("Lights", y, 210, PAPER);
+    int each = (ROOM - 32) / 5;
+    for (int i = 0; i < 5; i += 1) {
+        string s = $"{i * 25}%";
+        if (i == 0) { s = "Off"; }
+        if (i == 4) { s = "Full"; }
+        v.pick(s, "Lights " + s, near(light_of(h, r)) == i, DO_LIGHT, i * 25, IN + i * (each + 8), y + 14, each);
+    }
+    y += 110;
+    if (r != ROOM_HALL) {
+        v.bold("Blinds", y, 210, PAPER);
+        int third = (ROOM - 16) / 3;
+        v.pick("Closed", "Blinds closed", blind_of(h, r) < 25, DO_BLIND, 0, IN, y + 14, third);
+        v.pick("Half", "Blinds half open", blind_of(h, r) >= 25 && blind_of(h, r) < 75, DO_BLIND, 50, IN + third + 8, y + 14, third);
+        v.pick("Open", "Blinds open", blind_of(h, r) >= 75, DO_BLIND, 100, IN + 2 * third + 16, y + 14, third);
+        y += 110;
+    }
+    v.bold("Heating", y, 210, PAPER);
+    v.key("-", "Cooler", DO_WARM, -5, IN, y + 14, 90, 56, RAISED, PAPER);
+    v.p.say($"{half(warmth_of(h, r))}°C", v.left() + ROOM / 2, v.y + y + 52, SANS_BOLD, 320, PAPER, AT_MIDDLE);
+    v.key("+", "Warmer", DO_WARM, 5, IN + ROOM - 90, y + 14, 90, 56, RAISED, PAPER);
+    y += 104;
+    if (r == ROOM_KITCHEN) {
+        v.rule(y - 6);
+        if (oven_on(h)) { v.bold("The oven is on", y + 34, 210, WARN); v.button("Turn it off", DO_OVEN_OFF, 0, IN + ROOM - 150, y + 2, 150); } else { v.bold("The oven is off", y + 34, 210, PAPER); }
+        v.prose("It can be turned on only at the oven.", y + 82, 180, MIST);
+        y += 100;
+    }
+    v.button("Back to the house", DO_PANEL, ON_HOUSE, IN, 610, 220);
+}
+int near(int level) { return (level + 12) / 25; }
+export string room_called(int r) { if (r == ROOM_CHILD) { return "Leo’s room"; } return room_name(r); }
+
+void mate_panel(Eye v) {
+    Home t = v.t;
+    v.head("Ask Mate");
+    if (t.asked.len() == 0) {
+        int y = v.prose("Mate can change lights, blinds and heating. It can’t unlock a door, spend money or watch a camera.", 90, 190, MIST) + 4;
+        for (int i = 0; i < SAYINGS; i += 1) { v.key(saying(i), "Ask: " + saying(i), DO_SAY, i, IN - 12, y + i * 60, ROOM + 24, 52, RAISED, PAPER); }
+        v.prose("Capstan AI can’t follow speech yet, so this looks for words from a short list.", y + 6 * 60 + 24, 180, MIST);
+        return;
+    }
+    int y = v.prose("“" + t.asked + "”", 96, 220, MIST) + 14;
+    v.said = "Mate. ";
+    for (int i = 0; i < t.answer.len(); i += 1) {
+        int m = t.marks[i];
+        if (m == LINE_NOTE) {
+            v.p.area(v.left(), v.y + y - 18, 4, 82, MIST);
+            y = v.p.prose_t(the_note(), v.left() + 18, v.y + y, ROOM - 20, 28, SANS, 200, MIST) - v.y + 24;
+            continue;
+        }
+        if (m == LINE_DONE) { v.bold("Done", y, 180, GOOD); y += 27; }
+        if (m == LINE_NEEDS) { v.bold("Needs a person", y, 180, LAMP); y += 27; }
+        if (m == LINE_CANNOT) { v.bold("Not something Mate can do", y, 180, WARN); y += 27; }
+        y = v.prose(t.answer[i], y, 210, PAPER) + 12;
+        v.said = v.said + t.answer[i] + " ";
+    }
+    if (t.offer != DO_NOTHING) { v.key(t.offer_name, t.offer_name, t.offer, t.offer_about, IN, y - 8, 260, 52, PAPER, PANEL); y += 66; }
+    if (y < 560) {
+        v.rule(y + 6);
+        int n = 0;
+        for (int i = 0; i < SAYINGS && y + 24 + n * 58 < 610; i += 1) { if (saying(i) != t.asked) { v.key(saying(i), "Ask: " + saying(i), DO_SAY, i, IN - 12, y + 24 + n * 58, ROOM + 24, 50, RAISED, PAPER); n += 1; } }
+    }
+}
+
+void doors_panel(Eye v) {
+    Home t = v.t; House h = t.h;
+    v.head("Doors and cameras");
+    int y = 84;
+    for (int d = 0; d < DOORS; d += 1) {
+        string s = "Shut and locked"; int c = MIST;
+        if (!is_locked(h, d)) { s = "Shut, not locked"; c = WARN; }
+        if (!is_shut(h, d)) { s = "Open"; c = WARN; }
+        v.bold(door_name(d), y + 24, 210, PAPER); v.words(s, y + 50, 180, c);
+        if (is_locked(h, d)) { v.key("Unlock", "Unlock the " + lower_first(door_name(d)), DO_UNLOCK, d, IN + ROOM - 120, y + 6, 120, 48, RAISED, PAPER); } else { v.key("Lock", "Lock the " + lower_first(door_name(d)), DO_LOCK, d, IN + ROOM - 120, y + 6, 120, 48, PAPER, PANEL); }
+        y += 72;
+    }
+    y = v.prose("Anyone here can lock. Unlocking takes a finger. From inside, every door opens by hand.", y + 16, 180, MIST) + 2;
+    v.rule(y); y += 6;
+    for (int c = 0; c < CAMERAS; c += 1) {
+        string s = "Off";
+        if (camera_on(h, c)) { s = "On, nobody watching"; }
+        if (watching_now(h) == c) { s = "Being watched here"; }
+        v.bold(camera_name(c), y + 26, 210, PAPER); v.words(s, y + 52, 180, MIST);
+        if (camera_on(h, c)) {
+            v.key("Turn off", $"Turn off the {lower_first(camera_name(c))}", DO_CAMERA, c, IN + ROOM - 120, y + 8, 120, 48, RAISED, PAPER);
+            if (watching_now(h) != c) { v.key("Watch", $"Watch the {lower_first(camera_name(c))}", DO_WATCH, c, IN + ROOM - 212, y + 8, 84, 48, RAISED, PAPER); }
+        } else { v.key("Turn on", $"Turn on the {lower_first(camera_name(c))}", DO_CAMERA, c, IN + ROOM - 120, y + 8, 120, 48, RAISED, PAPER); }
+        y += 72;
+    }
+    if (watching_now(h) >= 0) { picture(v, y + 8); } else { v.prose("Pictures stay in this house. Each time someone watches, it goes on the record that every adult here can read.", y + 26, 180, MIST); }
+}
+// What a camera sees: a drawing, and nobody in it.
+void picture(Eye v, int y) {
+    int x = v.left(); int top = v.y + y; int hh = 624 - y;
+    if (hh < 60) { return; }
+    v.p.area(x, top, ROOM, hh, 0xFF33464F);
+    v.p.area(x, top + hh * 6 / 10, ROOM, hh * 4 / 10, 0xFF22312F);
+    v.p.fill(new_path().move_to(pts(x + 170), pts(top + hh * 6 / 10)).line_to(pts(x + 230), pts(top + hh * 6 / 10)).line_to(pts(x + 330), pts(top + hh)).line_to(pts(x + 70), pts(top + hh)).close(), 0xFF6D7B7A);
+    v.p.area(x + 300, top + hh * 3 / 10, 8, hh * 4 / 10, 0xFF1D2A2C); v.p.disc((x + 304) * 10, (top + hh * 3 / 10) * 10, 90, 0xFFF6DFA0);
+    v.p.say("Nobody there", x + 12, top + 26, SANS_BOLD, 180, PAPER, AT_LEFT);
+    v.key("Stop", "Stop watching", DO_STOP_LOOKING, 0, IN + ROOM - 88, y + 8, 80, 44, PANEL, PAPER);
+}
+
+void food_panel(Eye v) {
+    Home t = v.t; House h = t.h;
+    v.head("Food");
+    if (fridge_warm_for(h) >= FRIDGE_THROW) {
+        int y = v.prose("The fridge was above 5°C for four hours or more. Throw away what needed to be kept cold.", 96, 210, WARN);
+        y = v.prose("Schooner counted from the fridge’s own thermometer. It won’t suggest any of that food.", y + 12, 190, MIST);
+        v.button("I’ve been through it", DO_FRIDGE, 0, IN, y + 6, 240);
+        return;
+    }
+    v.words($"Fridge {whole(fridge_degrees(h))}°C, measured", 88, 190, MIST);
+    int y = 122;
+    List<Food> l = eat_first(h);
+    for (int i = 0; i < l.len() && i < 4; i += 1) {
+        v.bold(l[i].name, y, 200, PAPER);
+        string s = $"use by {day_name(now_day(h) + l[i].days)}"; int c = MIST;
+        if (!l[i].use_by) { s = $"best before, {l[i].days} days"; }
+        if (l[i].days == 0 && l[i].use_by) { s = "use by today"; c = PAPER; }
+        if (l[i].days == 1 && l[i].use_by) { s = "use by tomorrow"; }
+        if (l[i].guessed) { s = s + ", amount guessed"; }
+        v.p.say(s, v.left() + ROOM, v.y + y, SANS, 180, c, AT_RIGHT);
+        y += 31;
+    }
+    List<Food> old = past_use_by(h);
+    for (int i = 0; i < old.len() && i < 2; i += 1) { v.bold(old[i].name, y, 200, WARN); v.p.say("past its use-by: throw it away", v.left() + ROOM, v.y + y, SANS, 180, WARN, AT_RIGHT); y += 31; }
+    v.rule(y - 8); y += 26;
+    v.bold("Shopping", y, 240, PAPER);
+    List<Line> b = basket_lines(h);
+    v.p.say(dollars(basket_total(h)), v.left() + ROOM, v.y + y, SANS_BOLD, 240, PAPER, AT_RIGHT);
+    y += 14;
+    for (int g = 0; g < GOODS; g += 1) {
+        int n = 0;
+        for (int i = 0; i < b.len(); i += 1) { if (b[i].item == g) { n = b[i].count; } }
+        if (y > 530) { break; }
+        int c = PAPER;
+        if (n == 0) { c = MIST; }
+        v.p.say(goods_name(g), v.left(), v.y + y + 28, SANS, 190, c, AT_LEFT);
+        if (n > 0) { v.key("-", "One less: " + goods_name(g), DO_LESS, g, IN + ROOM - 132, y + 2, 46, 40, RAISED, PAPER); v.p.say($"{n}", v.left() + ROOM - 66, v.y + y + 29, SANS_BOLD, 200, PAPER, AT_MIDDLE); }
+        v.key("+", "One more: " + goods_name(g), DO_MORE, g, IN + ROOM - 46, y + 2, 46, 40, RAISED, PAPER);
+        y += 46;
+    }
+    if (b.len() > 0) { v.key("Look at the order", "Look at the order", DO_ORDER, 0, IN, 578, ROOM, 52, PAPER, PANEL); }
+}
+
+string role_name(int r) { if (r == ROLE_OWNER) { return "Owner"; } if (r == ROLE_RESIDENT) { return "Lives here"; } if (r == ROLE_CHILD) { return "Child"; } return "Guest"; }
+string by_name(House h, int by) {
+    if (by == BY_MATE) { return "Mate"; } if (by == BY_ROUTINE) { return "A routine"; } if (by == BY_HAND) { return "Someone here"; } if (by == BY_HOUSE) { return "The house"; }
+    if (by >= 0 && by < people_count(h)) { return person_at(h, by).name; }
+    return "A finger nobody knows";
+}
+void people_panel(Eye v) {
+    Home t = v.t; House h = t.h;
+    if (record_is_open(h)) {
+        v.head("What happened");
+        List<HomeEvent> l = record_of(h);
+        int y = 92;
+        for (int i = l.len() - 1; i >= 0 && y < 570; i -= 1) {
+            int c = PAPER;
+            if (l[i].by == BY_MATE) { c = GOOD; }
+            v.bold(by_name(h, l[i].by), y, 180, c); v.p.say(clock(l[i].minute), v.left() + ROOM, v.y + y, SANS, 180, MIST, AT_RIGHT);
+            v.words(l[i].what, y + 24, 180, MIST);
+            y += 58;
+        }
+        v.button("Close", DO_STOP_LOOKING, 0, IN, 590, 140);
+        return;
+    }
+    v.head("Who has access");
+    int y = 84;
+    for (int i = 0; i < people_count(h); i += 1) {
+        Person p = person_at(h, i);
+        if (p.role == ROLE_GONE) { continue; }
+        string s = role_name(p.role);
+        if (p.role == ROLE_CHILD) { s = "Child: lights, blinds and heating"; }
+        if (p.role == ROLE_GUEST) { s = $"Guest: front door, until {day_name(p.last_day)}"; }
+        v.bold(p.name, y + 24, 210, PAPER); v.words(s, y + 50, 180, MIST);
+        v.key("End", $"End access for {p.name}", DO_LEAVE, i, IN + ROOM - 72, y + 8, 72, 46, RAISED, PAPER);
+        y += 70;
+    }
+    y = v.prose("Mate is not on this list, because it has no access of its own.", y + 22, 180, MIST);
+    y = v.prose("Anyone can end their own access. One owner can’t remove another, except by a reset at the hub that everyone can see.", y + 8, 180, MIST);
+    v.rule(y); 
+    v.button("Read what happened", DO_RECORD, 0, IN, y + 20, 230);
+    v.prose("Every adult here can read it. It names who did what, and who watched a camera.", y + 104, 180, MIST);
+}
+
+string step_words(Step s) {
+    match (s) {
+        case Lights(room, level) { if (level == 0) { return $"{room_called(room)} lights off"; } return $"{room_called(room)} lights at {level}%"; }
+        case Blinds(room, open) { if (open == 0) { return $"{room_called(room)} blinds closed"; } return $"{room_called(room)} blinds {open}% open"; }
+        case Warmth(room, tenths) { return $"{room_called(room)} heating to {half(tenths)}°C"; }
+        case LockDoors { return "Lock every door that is shut"; }
+    }
+}
+void routines_panel(Eye v) {
+    Home t = v.t; House h = t.h;
+    v.head("Routines");
+    int y = v.prose("A routine runs by itself, without the AI. It can lock a door and can never unlock one.", 88, 190, MIST) + 4;
+    for (int i = 0; i < routine_count(h) && y < 540; i += 1) {
+        Routine r = routine_at(h, i);
+        v.p.rounded(v.left() - 12, v.y + y - 8, ROOM + 24, 64, 8, RAISED);
+        v.p.say($"{r.name}, {clock(r.at)}", v.left() + 4, v.y + y + 18, SANS_BOLD, 200, PAPER, AT_LEFT);
+        if (r.approved) {
+            v.p.say($"Approved by {by_name(h, r.by)}", v.left() + 4, v.y + y + 43, SANS, 180, MIST, AT_LEFT);
+            v.key("Stop", $"Stop {r.name}", DO_ROUTINE_STOP, i, IN + ROOM - 82, y + 2, 82, 44, PANEL, PAPER);
+        } else {
+            v.p.say("Written by Mate. Not running", v.left() + 4, v.y + y + 43, SANS, 180, LAMP, AT_LEFT);
+            v.key("Look", $"Look at {r.name}", DO_ROUTINE, i, IN + ROOM - 82, y + 2, 82, 44, PAPER, PANEL);
+        }
+        y += 74;
+    }
+}
+
+// ---- where to go ----------------------------------------------------------------------------------------
+
+void ways(Eye v) {
+    Home t = v.t;
+    // Under the panel on the wall. On a phone, above it, where a thumb on the gold button leaves it clear.
+    int top = v.y + 676;
+    if (t.tall) { top = v.y - WAYS_H; }
+    v.p.area(v.x, top, PANEL_W, WAYS_H, INK);
+    int w = PANEL_W / 5;
+    for (int i = 0; i < 5; i += 1) {
+        int to = ON_HOUSE; string s = "House";
+        if (i == 1) { to = ON_MATE; s = "Mate"; } if (i == 2) { to = ON_DOORS; s = "Doors"; } if (i == 3) { to = ON_FOOD; s = "Food"; } if (i == 4) { to = ON_PEOPLE; s = "People"; }
+        bool here = t.panel == to || (to == ON_HOUSE && (t.panel == ON_ROOM || t.panel == ON_ROUTINES));
+        int c = MIST; int face = SANS; int x = v.x + i * w;
+        if (here) { c = PAPER; face = SANS_BOLD; v.p.area(x + 18, top, w - 36, 4, PAPER); }
+        way_sign(v.p, i, x + w / 2 - 14, top + 18, c);
+        v.p.say(s, x + w / 2, top + 70, face, 180, c, AT_MIDDLE);
+        v.touchable(s, DO_PANEL, to, x + 2, top + 6, w - 4, 78, 6);
+    }
+}
+// Signs 28 points square.
+void way_sign(Pen p, int i, int x, int y, int c) {
+    int X = x * 10; int Y = y * 10;
+    if (i == 0) { p.fill(shape("M 14 1 L 27 13 L 23 13 L 23 26 L 17 26 L 17 17 L 11 17 L 11 26 L 5 26 L 5 13 L 1 13 Z", X, Y, 1000), c); }
+    if (i == 1) { p.fill(shape("M 2 3 L 26 3 L 26 20 L 14 20 L 8 27 L 8 20 L 2 20 Z", X, Y, 1000), c); }
+    if (i == 2) { p.outline(x + 8, y + 1, 12, 16, 6, 28, c); p.rounded(x + 4, y + 12, 20, 15, 3, c); }
+    if (i == 3) { p.outline(x + 6, y + 1, 16, 25, 3, 25, c); p.area(x + 6, y + 10, 16, 2, c); p.area(x + 9, y + 5, 2, 3, c); p.area(x + 9, y + 15, 2, 5, c); }
+    if (i == 4) { p.disc(X + 90, Y + 80, 55, c); p.disc(X + 200, Y + 90, 45, c); p.fill(shape("M 0 26 C 0 12 18 12 18 26 Z M 20 26 C 20 21 19 18 17 16 C 23 13 28 18 28 26 Z", X, Y, 1000), c); }
+}
+
+// ---- Schooner's questions ----------------------------------------------------------------------------------
+
+void question(Eye v, Question q) {
+    Pen p = v.p; Home t = v.t; House h = t.h;
+    int x = 300; int y = RAIL_H; int w = 840; int hh = 380;
+    if (q.kind == ASK_ORDER) { hh = 530 + 32 * basket_lines(h).len(); }
+    if (q.kind == ASK_ROUTINE) { hh = 360 + 32 * routine_at(h, q.about).steps.len(); }
+    if (t.wrong.len() > 0) { hh += 40; }
+    if (t.tall) { x = 0; w = PHONE_WIDE; hh = PHONE_HIGH - RAIL_H; }
+    p.area(0, 0, 1440, 1100, 0xE0071218);
+    p.area(x, y, w, hh, INK);
+    if (!t.tall) { p.area(x - 4, y - 4, 4, hh + 4, LAMP); p.area(x + w, y - 4, 4, hh + 4, LAMP); p.area(x - 4, y + hh, w + 8, 4, LAMP); }
+    int l = x + 48; int room = w - 96;
+    if (t.tall) { l = x + 28; room = w - 56; }
+    int at = y + 74;
+    string title = ""; string line = ""; string yes = "Yes";
+    if (q.kind == ASK_UNLOCK) { title = $"Unlock the {lower_first(door_name(q.about))}?"; line = "It stays unlocked until someone locks it, or the Night routine does."; yes = "Unlock it"; }
+    if (q.kind == ASK_ORDER) { title = "Place this order?"; line = $"{SHOP} will charge the account you have there. Schooner holds no card."; yes = $"Order for {dollars(basket_total(h))}"; }
+    if (q.kind == ASK_ROUTINE) { title = $"Let “{routine_at(h, q.about).name}” run every day?"; line = $"At {clock(routine_at(h, q.about).at)}, by itself and without the AI, it will do exactly this:"; yes = "Let it run"; }
+    if (q.kind == ASK_CAMERA) { title = $"Turn on the {lower_first(camera_name(q.about))}?"; line = "Its own light comes on, and every screen in the house says so. The picture stays in the house."; yes = "Turn it on"; }
+    if (q.kind == ASK_WATCH) { title = $"Watch the {lower_first(camera_name(q.about))}?"; line = "Your name goes on the record, which every adult here can read."; yes = "Watch"; }
+    if (q.kind == ASK_RECORD) { title = "Read what happened?"; line = "It is for the adults who live here. It closes by itself after five minutes."; yes = "Read it"; }
+    if (q.kind == ASK_LEAVE) {
+        Person who = person_at(h, q.about);
+        title = $"End access for {who.name}?"; line = $"{who.name}’s finger, phone and keys stop working at once. An owner can end a guest’s or a child’s access."; yes = "End it";
+        if (who.role == ROLE_OWNER) { line = $"{who.name} is an owner, so only {who.name} can say yes to this."; }
+    }
+    at = p.prose(title, l, at, room, 44, SANS_BOLD, 360, PAPER) + 2;
+    at = p.prose(line, l, at, room, 30, SANS, 210, MIST) + 10;
+    if (q.kind == ASK_ORDER) {
+        List<Line> b = basket_lines(h);
+        for (int i = 0; i < b.len(); i += 1) {
+            p.say($"{b[i].count} × {goods_name(b[i].item)}", l, at, SANS, 210, PAPER, AT_LEFT); p.say(dollars(b[i].count * b[i].cents), l + room, at, SANS, 210, PAPER, AT_RIGHT);
+            at += 32;
+        }
+        p.area(l, at - 16, room, 1, 0xFF2B4C56); at += 14;
+        p.say("Total, delivery free", l, at, SANS_BOLD, 230, PAPER, AT_LEFT); p.say(dollars(basket_total(h)), l + room, at, SANS_BOLD, 230, PAPER, AT_RIGHT); at += 40;
+        p.say("To", l, at, SANS, 200, MIST, AT_LEFT); p.say(PLACE, l + room, at, SANS, 200, PAPER, AT_RIGHT); at += 30;
+        p.say("Arrives", l, at, SANS, 200, MIST, AT_LEFT); p.say(COMES, l + room, at, SANS, 200, PAPER, AT_RIGHT); at += 36;
+    }
+    if (q.kind == ASK_ROUTINE) {
+        List<Step> s = routine_at(h, q.about).steps;
+        for (int i = 0; i < s.len(); i += 1) { p.disc((l + 5) * 10, (at - 7) * 10, 35, MIST); p.say(step_words(s[i]), l + 22, at, SANS_BOLD, 210, PAPER, AT_LEFT); at += 32; }
+        at += 4;
+    }
+    v.said = "Schooner asks: " + title + " ";
+    if (t.wrong.len() > 0) { at = p.prose(t.wrong, l, at + 8, room, 30, SANS_BOLD, 210, WARN) + 6; v.said = v.said + t.wrong + " "; }
+    int half_w = (room - 16) / 2;
+    v.x = 0; v.y = 0;
+    if (!t.sure) {
+        v.key("No", "No", DO_NO, 0, l, at, half_w, 62, RAISED, PAPER);
+        v.key(yes, yes, DO_YES, 0, l + half_w + 16, at, half_w, 62, RAISED, PAPER);
+        return;
+    }
+    p.rounded(l, at, room, 104, 10, LAMP);
+    schooner_mark(p, (l + 52) * 10, (at + 62) * 10, 2200, INK);
+    p.say("Now press the gold button", l + 100, at + 46, SANS_BOLD, 230, INK, AT_LEFT);
+    p.say("It reads your finger.", l + 100, at + 76, SANS, 200, INK, AT_LEFT);
+    v.said = v.said + "Now press the gold button. It reads your finger.";
+    v.key("No, leave it", "No, leave it", DO_NO, 0, l, at + 120, 180, 54, RAISED, PAPER);
+}
+
+// ---- the whole screen ----------------------------------------------------------------------------------------
+
+export int wide_of(bool tall) { if (tall) { return PHONE_WIDE; } return WALL_WIDE; }
+export int high_of(bool tall) { if (tall) { return PHONE_HIGH; } return WALL_HIGH; }
+const int PHONE_HOUSE = 280;                    // the height of the house on a phone
+
+// Which picture of the harbour is behind the house now.
+export int sky_of(Home t) { int m = now_minute(t.h); if (m >= 1290 || m < 330) { return NIGHT; } if (m < 480) { return FIRST_LIGHT; } if (m < 1020) { return MIDDAY; } return DUSK; }
+export void home_sky(Home t, Pixmap sky, List<int> sky_is) {
+    if (sky_is[0] == sky_of(t)) { return; }
+    int w = 980; int hh = 762; int wide = wide_of(t.tall) * DOTS; int from = RAIL_H * DOTS;
+    if (t.tall) { w = PHONE_WIDE; hh = PHONE_HOUSE; }
+    Pixmap view = harbour(sky_of(t), w * DOTS, hh * DOTS, DOTS * FX);
+    for (int y = 0; y < hh * DOTS; y += 1) { for (int x = 0; x < w * DOTS; x += 1) { sky.px[(y + from) * wide + x] = view.px[y * w * DOTS + x]; } }
+    sky_is[0] = sky_of(t);
+}
+
+// Draws it, notes what can be touched, and returns the words to read aloud.
+export string home_draw(Pen p, Home t, Pixmap sky) {
+    t.spots = new List<Spot>();
+    int k = 1000; int ox = 0; int oy = RAIL_H;
+    Eye v = new Eye{p: p, t: t, x: 980, y: RAIL_H, said: ""};
+    if (t.tall) { v.x = 0; v.y = RAIL_H + PHONE_HOUSE + WAYS_H; k = 469; oy = RAIL_H - 66; }
+    for (int i = 0; i < sky.px.len(); i += 1) { p.cv.pm.px[i] = sky.px[i]; }
+    draw_house(p, t, ox, oy, k);
+    for (int r = 0; r < ROOMS; r += 1) {
+        int x = ox + room_x(r) * k / 1000; int y = oy + room_y(r) * k / 1000; int w = room_w(r) * k / 1000; int hh = ROOM_H * k / 1000;
+        bool here = t.panel == ON_ROOM && t.room == r;
+        if (here) { p.outline(x, y, w, hh, 2, 40, PAPER); }
+        string s = $"{whole(degrees_of(t.h, r))}°";
+        int c = PAPER;
+        if (!believed(t.h, r)) { s = "?°"; c = WARN; }
+        if (!t.tall && r != ROOM_HALL) { s = room_called(r) + " " + s; }
+        Tainted int long = p.wide(s, SANS_BOLD, 180);
+        p.rounded(x + 6, y + 6, long + 12, 24, 5, 0xD00A1A22);
+        p.say(s, x + 12, y + 24, SANS_BOLD, 180, c, AT_LEFT);
+        v.touchable(room_called(r), DO_ROOM, r, x, y, w, hh, 2);
+    }
+    p.area(v.x, v.y, PANEL_W, 762, PANEL);
+    if (t.panel == ON_HOUSE) { house_panel(v); }
+    if (t.panel == ON_ROOM) { room_panel(v); }
+    if (t.panel == ON_MATE) { mate_panel(v); }
+    if (t.panel == ON_DOORS) { doors_panel(v); }
+    if (t.panel == ON_FOOD) { food_panel(v); }
+    if (t.panel == ON_PEOPLE) { people_panel(v); }
+    if (t.panel == ON_ROUTINES) { routines_panel(v); }
+    ways(v);
+    if (t.told.len() > 0) {
+        int at = v.y + 616;
+        if (t.tall) { at = RAIL_H + 8; }
+        p.rounded(v.x + 14, at, PANEL_W - 28, 52, 8, PAPER); p.say(t.told, v.x + PANEL_W / 2, at + 33, SANS_BOLD, 190, PANEL, AT_MIDDLE); v.said = t.told + " " + v.said;
+    }
+    if (let q = question_up(t.h)) { t.spots = new List<Spot>(); question(v, q); }
+    rail(v);
+    return v.said;
+}

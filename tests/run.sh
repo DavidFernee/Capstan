@@ -2696,6 +2696,13 @@ fi
 section "aldis: the messenger's P4 handshake and P5 ratchet (lib/aldis/)"
 if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan-test" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
 
+section "home: what the AI, a hand, a device and a finger may do in a house (lib/home/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/home/house.cap" "$ROOT/tests/home/house_tests.cap" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "home" "$out"; fi
+for home_case in "unlock:has no variant 'UnlockDoors'" "reach:CAP-PRIVATE" "end:expected HandEnd, found MateEnd" "finger:CAP-PRIVATE"; do
+  if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/home/house.cap" "$ROOT/tests/home/refused_${home_case%%:*}.cap" 2>&1)"; then bad "home" "refused_${home_case%%:*}.cap compiled"
+  elif [[ "$out" == *"${home_case#*:}"* ]]; then ok "what the AI may not do cannot be written (${home_case%%:*})"; else bad "home" "$out"; fi
+done
+
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do
   media_name="${media_file#$ROOT/}"

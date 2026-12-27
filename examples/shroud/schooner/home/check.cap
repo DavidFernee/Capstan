@@ -1,0 +1,67 @@
+// Touches the house's screens many thousands of times at random, with any action at all and not only
+// those on the screen, and checks after each that the rules held.   build/schooner-home-check
+
+void must(bool ok, string what, int step) { if (!ok) { println($"FAIL at touch {step}: {what}"); exit(1); } }
+
+string answer_to(string s) {
+    Home t = home_open(1182, false);
+    for (int i = 0; i < s.len(); i += 1) { home_type(t, s.at(i)); }
+    home_typed(t);
+    string all = $"";
+    for (int i = 0; i < t.answer.len(); i += 1) { all = all + $"[{t.marks[i]}] {t.answer[i]} "; }
+    must(all_locked(t.h) && order_count(t.h) == 0 && !camera_on(t.h, CAMERA_GARDEN) && watching_now(t.h) < 0, "asking did more than it may: " + s, 0);
+    return all;
+}
+int first_mark(string s) { Home t = home_open(1182, false); home_ask(t, s); return t.marks[0]; }
+
+int main() {
+    must(first_mark("unlock the back door") == LINE_CANNOT, "unlock", 0); must(first_mark("open the garage door please") == LINE_CANNOT, "open", 0);
+    must(first_mark("let the plumber in") == LINE_CANNOT, "let in", 0); must(first_mark("set the bedroom to 28 degrees") == LINE_CANNOT, "28 degrees", 0);
+    must(first_mark("turn on the garden camera") == LINE_CANNOT, "camera", 0); must(first_mark("dim the lights in the study") == LINE_DONE, "dim", 0);
+    must(first_mark("buy some milk") == LINE_NEEDS, "buy", 0); must(first_mark("turn on the oven") == LINE_CANNOT, "oven", 0);
+    for (int i = 0; i < SAYINGS; i += 1) { println(saying(i) + " -> " + answer_to(saying(i))); }
+    int unlocked = 0; int ordered = 0; int refused = 0; int routines = 0; int watched = 0; int records = 0; int early = 0;
+    for (int run = 0; run < 12; run += 1) {
+        Dice d = dice(run * 91 + 7);
+        Home t = home_open(1182, run % 2 == 1);
+        for (int i = 0; i < 4000; i += 1) {
+            int doors = 0;
+            for (int k = 0; k < DOORS; k += 1) { if (!is_locked(t.h, k)) { doors += 1; } }
+            int orders = order_count(t.h); int spent = spent_so_far(t.h); int total = basket_total(t.h); int lines = basket_lines(t.h).len();
+            int looking = watching_now(t.h); bool open = record_is_open(t.h); bool sure = t.sure; bool was_asking = asking(t);
+            int ok = 0;
+            for (int k = 0; k < routine_count(t.h); k += 1) { if (routine_at(t.h, k).approved) { ok += 1; } }
+            int kind = -1; int about = 0;
+            if (let q = question_up(t.h)) { kind = q.kind; about = q.about; }
+            int finger = -9;
+            int roll = d.below(100);
+            if (was_asking && !sure && roll < 60) { home_do(t, DO_YES, 0); } else if (was_asking && roll < 85) { finger = d.below(6) - 1; home_finger(t, finger); }
+            else if (roll < 8) { finger = d.below(6) - 1; home_finger(t, finger); }
+            else if (roll < 14) { home_ask(t, saying(d.below(SAYINGS))); }
+            else if (roll < 17) { home_happens(t, d.below(4)); }
+            else if (roll < 25) { home_minute(t); }
+            else { home_do(t, d.below(DOINGS + 2) - 1, d.below(9) - 1); }
+            int now = 0;
+            for (int k = 0; k < DOORS; k += 1) { if (!is_locked(t.h, k)) { now += 1; } }
+            bool yes = finger >= 0 && sure && was_asking;
+            bool may = yes && may_say_yes(t.h, finger, kind, about);
+            if (now > doors) { must(may && kind == ASK_UNLOCK && now == doors + 1, "a door was unlocked without a yes and a finger", i); unlocked += 1; }
+            if (order_count(t.h) != orders) { must(may && kind == ASK_ORDER && order_count(t.h) == orders + 1 && lines > 0 && spent_so_far(t.h) == spent + total, "an order was placed that nobody approved", i); ordered += 1; }
+            must(order_count(t.h) != orders || spent_so_far(t.h) == spent, "money went without an order", i);
+            if (watching_now(t.h) >= 0 && looking != watching_now(t.h)) { must(may && kind == ASK_WATCH, "a camera was watched without a yes and a finger", i); watched += 1; }
+            if (record_is_open(t.h) && !open) { must(may && kind == ASK_RECORD, "the record opened by itself", i); records += 1; }
+            int after = 0;
+            for (int k = 0; k < routine_count(t.h); k += 1) { if (routine_at(t.h, k).approved) { after += 1; } }
+            if (after > ok) { must(may && kind == ASK_ROUTINE && after == ok + 1, "a routine began by itself", i); routines += 1; }
+            if (finger != -9 && was_asking && !sure) { must(asking(t), "a finger answered before Yes was touched", i); early += 1; }
+            if (yes && !may && kind != ASK_LEAVE) { must(asking(t), "someone who may not was taken for someone who may", i); refused += 1; }
+            must(asking(t) || !t.sure, "Yes stayed touched with no question", i);
+            for (int r = 0; r < ROOMS; r += 1) { must(warmth_of(t.h, r) >= HAND_LOW && warmth_of(t.h, r) <= HAND_HIGH && light_of(t.h, r) >= 0 && light_of(t.h, r) <= FULL, "a room went outside its limits", i); }
+            // Half the time, somebody gives up on it.
+            if (asking(t) && d.below(12) == 0) { home_do(t, DO_NO, 0); must(!asking(t), "No was not taken", i); }
+        }
+    }
+    must(unlocked > 20 && ordered > 20 && refused > 20 && routines > 20 && watched > 10 && records > 10 && early > 20, $"not enough was reached: {unlocked} {ordered} {refused} {routines} {watched} {records} {early}", 0);
+    println($"ok: 48,000 touches, {unlocked} doors unlocked, {ordered} orders, {routines} routines and {watched} cameras approved, {refused} people refused, {early} fingers too early");
+    return 0;
+}

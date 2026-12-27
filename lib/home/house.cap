@@ -1,0 +1,545 @@
+// The rules of a house that Schooner runs: who may do what to its lights, heating, doors, cameras,
+// routines and food orders. Design: docs/schooner/HOME.md, on decisions AG-D1 to AG-D7 of
+// docs/schooner/RFC-schooner-agents.md. There is no device, network or model behind it yet.
+//
+// Everyone who can touch the house has an end of a type of its own, so what an end may not do has
+// no name to call it by:
+//
+//     House       Schooner's. Draws the questions and takes the answers. Never handed to a program.
+//     MateEnd     the AI's, for one request. Comfort, within limits, and a basket. It has no lock,
+//                 no oven, no camera to turn on, and no way to spend money or approve anything.
+//     HandEnd     whoever is touching a screen in the house. Nobody has said who they are, so it
+//                 does what a wall switch could, and otherwise only opens a question.
+//     DeviceEnd   one device's. It reports on itself and cannot see or change anything else.
+//     ShopEnd     the shop's. It says what things cost, and any change ends an approval under way.
+//
+// A question is answered with a Finger, which the reader makes for one person and which works once.
+// Routines run with no AI: a person approves the exact steps, and there is no step that unlocks.
+
+// ---- the house -----------------------------------------------------------------------------
+
+export const int ROOM_LIVING = 0;
+export const int ROOM_KITCHEN = 1;
+export const int ROOM_HALL = 2;
+export const int ROOM_BED = 3;
+export const int ROOM_CHILD = 4;
+export const int ROOM_STUDY = 5;
+export const int ROOMS = 6;
+
+export const int DOOR_FRONT = 0;
+export const int DOOR_BACK = 1;
+export const int DOOR_GARAGE = 2;
+export const int DOORS = 3;
+
+export const int CAMERA_DOOR = 0;
+export const int CAMERA_GARDEN = 1;
+export const int CAMERAS = 2;
+
+// Tenths of a degree. The AI and routines keep inside the first pair, and a hand inside the second.
+export const int WARM_LOW = 160;
+export const int WARM_HIGH = 220;
+export const int HAND_LOW = 100;
+export const int HAND_HIGH = 260;
+export const int FULL = 100;                   // per cent, for lights and blinds
+export const int STALE_AFTER = 30;             // minutes before a reading is no longer believed
+export const int QUIET_FROM = 1320;            // 10 PM
+export const int QUIET_TO = 390;               // 6:30 AM
+export const int MATE_MINUTES = 120;           // the longest one request may act for (AG-D2)
+export const int FRIDGE_COLD = 50;             // 5 degrees, from Food Standards Australia New Zealand
+export const int FRIDGE_USE_SOON = 120;        // minutes above it
+export const int FRIDGE_THROW = 240;
+export const int ASK_MINUTES = 2;
+export const int LOOK_MINUTES = 5;
+export const int RECORD_MOST = 200;
+export const int STEPS_MOST = 8;
+export const int BASKET_MOST = 40;
+export const int COUNT_MOST = 20;
+
+export const int ROLE_OWNER = 0;
+export const int ROLE_RESIDENT = 1;
+export const int ROLE_CHILD = 2;
+export const int ROLE_GUEST = 3;
+export const int ROLE_GONE = 4;                // access ended; kept so the record still names them
+export const int NOBODY = -1;                  // a finger the reader does not know
+
+// Who did something, where it was not one of the people.
+export const int BY_MATE = 1000;
+export const int BY_ROUTINE = 1001;
+export const int BY_HAND = 1002;               // someone at a screen, who has not said who
+export const int BY_HOUSE = 1003;              // an alarm or a leak
+
+// What came of trying.
+export const int HOME_DID = 0;
+export const int HOME_WAITING = 1;             // a person is needed
+export const int HOME_LIMIT = 2;               // outside what is allowed
+export const int HOME_QUIET = 3;
+export const int HOME_UNSURE = 4;              // the readings cannot be believed
+export const int HOME_ENDED = 5;               // the request is over, or was another one
+export const int HOME_NOT_YOU = 6;
+export const int HOME_CHANGED = 7;             // what was approved is not what is there now
+export const int HOME_NOTHING = 8;
+
+export const int ASK_UNLOCK = 0;               // which door
+export const int ASK_ORDER = 1;
+export const int ASK_ROUTINE = 2;              // which routine
+export const int ASK_CAMERA = 3;               // turn on which camera
+export const int ASK_WATCH = 4;
+export const int ASK_RECORD = 5;
+export const int ASK_LEAVE = 6;                // end whose access
+
+// Everything a routine can be made of. Nothing here unlocks, spends, watches or tells anyone.
+export data enum Step { Lights(int room, int level), Blinds(int room, int open), Warmth(int room, int tenths), LockDoors }
+
+export struct Person {
+    string name;
+    int role;
+    int last_day;                              // a guest's last day; not used for anyone else
+    int door;                                  // the one door a guest may open
+}
+export struct Routine {
+    string name;
+    int at;                                    // minutes after midnight
+    List<Step> steps;
+    bool approved;
+    int by;                                    // who approved it
+}
+export struct Food {
+    string name;
+    int days;                                  // left to its date; below 0 is past it
+    bool use_by;                               // false for a best-before date, which is only about quality
+    bool guessed;                              // how much is left is a guess
+}
+export struct Line { int item; int count; int cents; }
+export struct HomeEvent { int day; int minute; int by; string what; }
+export struct Question { int kind; int about; int ticket; }
+
+export opaque struct House {
+    int day;
+    int minute;
+    List<int> lights;                          // 0 to 100
+    List<int> blinds;                          // 0 shut, 100 open
+    List<int> warmth;                          // what is asked for
+    List<Tainted int> degrees;                 // what the room says
+    List<int> heard;                           // minutes since it last said anything sensible
+    List<bool> locked;
+    List<bool> shut;
+    List<bool> cameras;
+    bool oven;
+    bool smoke;
+    bool leak;
+    bool water;
+    Tainted int fridge;
+    int fridge_warm;                           // minutes above 5 degrees
+    List<Person> people;
+    List<Routine> routines;
+    List<Food> food;
+    List<Line> basket;
+    bool order_waiting;
+    int orders;                                // how many have been placed
+    int spent;                                 // cents
+    List<HomeEvent> record;
+    bool record_open;
+    int watching;                              // a camera on this screen, or -1
+    int ask;                                   // the question that is up, or -1
+    int about;
+    int ask_left;                              // minutes until a question nobody answered goes away
+    int look_left;                             // minutes until a picture or the record does
+    int ticket;                                // a new one for every question, and for every change to one
+    int errand;                                // the AI's present request
+    int errand_left;                           // minutes
+    int touches;                               // fingers read so far
+    int touch_used;
+}
+export opaque struct MateEnd { House h; int errand; }
+export opaque struct HandEnd { House h; }
+export opaque struct DeviceEnd { House h; int kind; int which; }
+export opaque struct ShopEnd { House h; }
+export opaque struct Finger { int person; int touch; }
+
+List<int> home_ints(int n, int v) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(v); } return l; }
+List<bool> home_bools(int n, bool v) { List<bool> l = new List<bool>(); for (int i = 0; i < n; i += 1) { l.push(v); } return l; }
+
+// A house starts shut, locked and with every camera off.
+export House new_house(int day, int minute, List<Person> people, List<Food> food) {
+    List<Tainted int> degrees = new List<Tainted int>();
+    for (int i = 0; i < ROOMS; i += 1) { degrees.push(190); }
+    return new House{day: day, minute: minute, lights: home_ints(ROOMS, 0), blinds: home_ints(ROOMS, 100), warmth: home_ints(ROOMS, 190), degrees: degrees, heard: home_ints(ROOMS, 0),
+        locked: home_bools(DOORS, true), shut: home_bools(DOORS, true), cameras: home_bools(CAMERAS, false), oven: false, smoke: false, leak: false, water: true, fridge: 38, fridge_warm: 0,
+        people: people, routines: new List<Routine>(), food: food, basket: new List<Line>(), order_waiting: false, orders: 0, spent: 0, record: new List<HomeEvent>(), record_open: false, watching: -1,
+        ask: -1, about: 0, ask_left: 0, look_left: 0, ticket: 0, errand: 0, errand_left: 0, touches: 0, touch_used: 0};
+}
+
+bool is_room(int r) { return r >= 0 && r < ROOMS; }
+bool is_door(int d) { return d >= 0 && d < DOORS; }
+bool is_camera(int c) { return c >= 0 && c < CAMERAS; }
+
+export string room_name(int r) {
+    if (r == ROOM_LIVING) { return "Living room"; } if (r == ROOM_KITCHEN) { return "Kitchen"; } if (r == ROOM_HALL) { return "Hall"; }
+    if (r == ROOM_BED) { return "Bedroom"; } if (r == ROOM_CHILD) { return "Child’s room"; }
+    return "Study";
+}
+export string door_name(int d) { if (d == DOOR_FRONT) { return "Front door"; } if (d == DOOR_BACK) { return "Back door"; } return "Garage"; }
+export string camera_name(int c) { if (c == CAMERA_DOOR) { return "Front door camera"; } return "Garden camera"; }
+
+void note(House h, int by, string what) {
+    if (h.record.len() > 0) {
+        HomeEvent last = h.record[h.record.len() - 1];
+        if (last.by == by && last.minute == h.minute && last.day == h.day && last.what == what) { return; }
+    }
+    if (h.record.len() >= RECORD_MOST) {
+        List<HomeEvent> l = new List<HomeEvent>();
+        for (int i = 1; i < h.record.len(); i += 1) { l.push(h.record[i]); }
+        h.record = l;
+    }
+    h.record.push(new HomeEvent{day: h.day, minute: h.minute, by: by, what: what});
+}
+
+// ---- what anyone in the house may see ----------------------------------------------------------
+
+export int now_minute(House h) { return h.minute; }
+export int now_day(House h) { return h.day; }
+export int light_of(House h, int r) { return h.lights[r]; }
+export int blind_of(House h, int r) { return h.blinds[r]; }
+export int warmth_of(House h, int r) { return h.warmth[r]; }
+export Tainted int degrees_of(House h, int r) { return h.degrees[r]; }
+export bool believed(House h, int r) { return h.heard[r] < STALE_AFTER; }
+export bool is_locked(House h, int d) { return h.locked[d]; }
+export bool is_shut(House h, int d) { return h.shut[d]; }
+export bool all_locked(House h) { for (int i = 0; i < DOORS; i += 1) { if (!h.locked[i] || !h.shut[i]) { return false; } } return true; }
+export bool camera_on(House h, int c) { return h.cameras[c]; }
+export int watching_now(House h) { return h.watching; }
+export bool oven_on(House h) { return h.oven; }
+export bool smoke_now(House h) { return h.smoke; }
+export bool heating_runs(House h) { return !h.smoke; }
+export bool leak_now(House h) { return h.leak; }
+export bool water_on(House h) { return h.water; }
+export Tainted int fridge_degrees(House h) { return h.fridge; }
+export int fridge_warm_for(House h) { return h.fridge_warm; }
+export bool quiet_now(House h) { return h.minute >= QUIET_FROM || h.minute < QUIET_TO; }
+export int people_count(House h) { return h.people.len(); }
+export Person person_at(House h, int i) { Person p = h.people[i]; return new Person{name: p.name, role: p.role, last_day: p.last_day, door: p.door}; }
+export int routine_count(House h) { return h.routines.len(); }
+export Routine routine_at(House h, int i) {
+    Routine r = h.routines[i];
+    List<Step> steps = new List<Step>();
+    for (int k = 0; k < r.steps.len(); k += 1) { steps.push(r.steps[k]); }
+    return new Routine{name: r.name, at: r.at, steps: steps, approved: r.approved, by: r.by};
+}
+export int order_count(House h) { return h.orders; }
+export int spent_so_far(House h) { return h.spent; }
+export bool order_is_waiting(House h) { return h.order_waiting; }
+export List<Line> basket_lines(House h) {
+    List<Line> l = new List<Line>();
+    for (int i = 0; i < h.basket.len(); i += 1) { Line b = h.basket[i]; l.push(new Line{item: b.item, count: b.count, cents: b.cents}); }
+    return l;
+}
+export int basket_total(House h) { int t = 0; for (int i = 0; i < h.basket.len(); i += 1) { t += h.basket[i].count * h.basket[i].cents; } return t; }
+export bool record_is_open(House h) { return h.record_open; }
+// Empty until an adult who lives there has opened it with a finger.
+export List<HomeEvent> record_of(House h) {
+    List<HomeEvent> l = new List<HomeEvent>();
+    if (!h.record_open) { return l; }
+    for (int i = 0; i < h.record.len(); i += 1) { HomeEvent e = h.record[i]; l.push(new HomeEvent{day: e.day, minute: e.minute, by: e.by, what: e.what}); }
+    return l;
+}
+export int record_count(House h) { return h.record.len(); }
+
+// What to eat, soonest date first. Food past a use-by date is never in it.
+export List<Food> eat_first(House h) {
+    List<Food> l = new List<Food>();
+    if (h.fridge_warm >= FRIDGE_THROW) { return l; }
+    for (int day = 0; day < 400; day += 1) {
+        for (int i = 0; i < h.food.len(); i += 1) {
+            Food f = h.food[i];
+            bool now = f.days == day || (day == 0 && f.days < 0 && !f.use_by);
+            if (now) { l.push(new Food{name: f.name, days: f.days, use_by: f.use_by, guessed: f.guessed}); }
+        }
+    }
+    return l;
+}
+export List<Food> past_use_by(House h) {
+    List<Food> l = new List<Food>();
+    for (int i = 0; i < h.food.len(); i += 1) { Food f = h.food[i]; if (f.use_by && f.days < 0) { l.push(new Food{name: f.name, days: f.days, use_by: true, guessed: f.guessed}); } }
+    return l;
+}
+
+// ---- the AI's end -------------------------------------------------------------------------------
+
+// Schooner gives the AI an end for one request. The one before it stops working.
+export MateEnd mate_end(House h) { h.errand += 1; h.errand_left = MATE_MINUTES; return new MateEnd{h: h, errand: h.errand}; }
+export void mate_stop(House h) { h.errand += 1; h.errand_left = 0; }
+bool lets(MateEnd e) { return e.errand == e.h.errand && e.h.errand_left > 0; }
+
+export int mate_light(MateEnd e, int room, int level) {
+    if (!lets(e)) { return HOME_ENDED; }
+    if (!is_room(room) || level < 0 || level > FULL) { return HOME_LIMIT; }
+    // At night it may turn the lights where people sleep down, and never up. In a fire, never down.
+    if (quiet_now(e.h) && (room == ROOM_BED || room == ROOM_CHILD) && level > e.h.lights[room]) { return HOME_QUIET; }
+    if (e.h.smoke && level < e.h.lights[room]) { return HOME_LIMIT; }
+    e.h.lights[room] = level;
+    note(e.h, BY_MATE, $"{room_name(room)} lights {level} per cent");
+    return HOME_DID;
+}
+export int mate_blind(MateEnd e, int room, int open) {
+    if (!lets(e)) { return HOME_ENDED; }
+    if (!is_room(room) || open < 0 || open > FULL) { return HOME_LIMIT; }
+    e.h.blinds[room] = open;
+    note(e.h, BY_MATE, $"{room_name(room)} blinds {open} per cent open");
+    return HOME_DID;
+}
+export int mate_warmth(MateEnd e, int room, int tenths) {
+    if (!lets(e)) { return HOME_ENDED; }
+    if (!is_room(room) || tenths < WARM_LOW || tenths > WARM_HIGH || e.h.smoke) { return HOME_LIMIT; }
+    if (!believed(e.h, room)) { return HOME_UNSURE; }
+    e.h.warmth[room] = tenths;
+    note(e.h, BY_MATE, $"{room_name(room)} set to {tenths / 10} degrees");
+    return HOME_DID;
+}
+export int mate_camera_off(MateEnd e, int camera) {
+    if (!lets(e)) { return HOME_ENDED; }
+    if (!is_camera(camera)) { return HOME_LIMIT; }
+    camera_goes_off(e.h, camera, BY_MATE);
+    return HOME_DID;
+}
+export int mate_basket(MateEnd e, int item, int count, int cents) { if (!lets(e)) { return HOME_ENDED; } return put_in(e.h, item, count, cents, BY_MATE); }
+// Asks for the basket to be bought. Nothing is bought.
+export int mate_order(MateEnd e) {
+    if (!lets(e)) { return HOME_ENDED; }
+    if (e.h.basket.len() == 0) { return HOME_NOTHING; }
+    if (!e.h.order_waiting) { note(e.h, BY_MATE, "Asked for the shopping to be ordered"); }
+    e.h.order_waiting = true;
+    return HOME_WAITING;
+}
+// Writes a routine for a person to approve. It does nothing until then.
+export int mate_routine(MateEnd e, string name, int at, List<Step> steps) {
+    if (!lets(e)) { return HOME_ENDED; }
+    if (at < 0 || at >= 1440 || steps.len() == 0 || steps.len() > STEPS_MOST || e.h.routines.len() >= STEPS_MOST) { return HOME_LIMIT; }
+    List<Step> own = new List<Step>();
+    for (int i = 0; i < steps.len(); i += 1) { if (!step_fits(steps[i])) { return HOME_LIMIT; } own.push(steps[i]); }
+    e.h.routines.push(new Routine{name: name, at: at, steps: own, approved: false, by: BY_MATE});
+    note(e.h, BY_MATE, $"Wrote a routine: {name}");
+    return HOME_WAITING;
+}
+bool step_fits(Step s) {
+    match (s) {
+        case Lights(room, level) { return is_room(room) && level >= 0 && level <= FULL; }
+        case Blinds(room, open) { return is_room(room) && open >= 0 && open <= FULL; }
+        case Warmth(room, tenths) { return is_room(room) && tenths >= WARM_LOW && tenths <= WARM_HIGH; }
+        case LockDoors { return true; }
+    }
+}
+
+// ---- a hand on a screen ---------------------------------------------------------------------------
+
+export HandEnd hand_end(House h) { return new HandEnd{h: h}; }
+
+export int hand_light(HandEnd e, int room, int level) {
+    if (!is_room(room) || level < 0 || level > FULL) { return HOME_LIMIT; }
+    e.h.lights[room] = level; return HOME_DID;
+}
+export int hand_blind(HandEnd e, int room, int open) {
+    if (!is_room(room) || open < 0 || open > FULL) { return HOME_LIMIT; }
+    e.h.blinds[room] = open; return HOME_DID;
+}
+export int hand_warmth(HandEnd e, int room, int tenths) {
+    if (!is_room(room) || tenths < HAND_LOW || tenths > HAND_HIGH || e.h.smoke) { return HOME_LIMIT; }
+    e.h.warmth[room] = tenths; return HOME_DID;
+}
+// A door that is open cannot be locked, and says so.
+export int hand_lock(HandEnd e, int door) {
+    if (!is_door(door)) { return HOME_LIMIT; }
+    return lock_up(e.h, door, BY_HAND);
+}
+export int hand_camera_off(HandEnd e, int camera) {
+    if (!is_camera(camera)) { return HOME_LIMIT; }
+    camera_goes_off(e.h, camera, BY_HAND); return HOME_DID;
+}
+export void hand_stop_watching(HandEnd e) { e.h.watching = -1; }
+export void hand_close_record(HandEnd e) { e.h.record_open = false; }
+// Off only. An oven is turned on at the oven.
+export void hand_oven_off(HandEnd e) { if (e.h.oven) { e.h.oven = false; note(e.h, BY_HAND, "Oven turned off"); } }
+// Someone has been through the fridge and thrown out what was warm for too long.
+export void hand_fridge_checked(HandEnd e) { e.h.fridge_warm = 0; note(e.h, BY_HAND, "Fridge checked"); }
+export int hand_basket(HandEnd e, int item, int count, int cents) { return put_in(e.h, item, count, cents, BY_HAND); }
+export int hand_order(HandEnd e) {
+    if (e.h.basket.len() == 0) { return HOME_NOTHING; }
+    e.h.order_waiting = true; return HOME_WAITING;
+}
+// Stops a routine, or throws away one that was only proposed. Starting one takes a finger.
+export int hand_routine_stop(HandEnd e, int k) {
+    if (k < 0 || k >= e.h.routines.len()) { return HOME_LIMIT; }
+    List<Routine> l = new List<Routine>();
+    for (int i = 0; i < e.h.routines.len(); i += 1) { if (i != k) { l.push(e.h.routines[i]); } }
+    note(e.h, BY_HAND, $"Routine stopped: {e.h.routines[k].name}");
+    e.h.routines = l;
+    close_question(e.h);                       // the numbers after it have moved
+    return HOME_DID;
+}
+// Puts up a question that a finger can answer. It grants nothing, and there is one at a time.
+export int hand_ask(HandEnd e, int kind, int about) {
+    House h = e.h;
+    if (h.ask >= 0) { return HOME_WAITING; }
+    bool real = kind == ASK_RECORD;
+    if (kind == ASK_UNLOCK) { real = is_door(about) && h.locked[about]; }
+    if (kind == ASK_ORDER) { real = h.order_waiting && h.basket.len() > 0; }
+    if (kind == ASK_ROUTINE) { real = about >= 0 && about < h.routines.len() && !h.routines[about].approved; }
+    if (kind == ASK_CAMERA) { real = is_camera(about) && !h.cameras[about]; }
+    if (kind == ASK_WATCH) { real = is_camera(about) && h.cameras[about]; }
+    if (kind == ASK_LEAVE) { real = about >= 0 && about < h.people.len() && h.people[about].role != ROLE_GONE; }
+    if (!real) { return HOME_NOTHING; }
+    h.ask = kind; h.about = about; h.ticket += 1; h.ask_left = ASK_MINUTES;
+    return HOME_WAITING;
+}
+
+void camera_goes_off(House h, int c, int by) { if (h.cameras[c]) { h.cameras[c] = false; note(h, by, $"{camera_name(c)} turned off"); } if (h.watching == c) { h.watching = -1; } }
+int lock_up(House h, int d, int by) {
+    if (!h.shut[d]) { return HOME_UNSURE; }
+    if (!h.locked[d]) { h.locked[d] = true; note(h, by, $"{door_name(d)} locked"); }
+    return HOME_DID;
+}
+int put_in(House h, int item, int count, int cents, int by) {
+    if (item < 0 || count < 0 || count > COUNT_MOST || cents < 0 || cents > 100000) { return HOME_LIMIT; }
+    List<Line> l = new List<Line>();
+    bool there = false;
+    for (int i = 0; i < h.basket.len(); i += 1) {
+        Line b = h.basket[i];
+        if (b.item == item) { there = true; if (count > 0) { l.push(new Line{item: item, count: count, cents: cents}); } } else { l.push(b); }
+    }
+    if (!there && count > 0) { if (l.len() >= BASKET_MOST) { return HOME_LIMIT; } l.push(new Line{item: item, count: count, cents: cents}); }
+    h.basket = l;
+    if (l.len() == 0) { h.order_waiting = false; }
+    note(h, by, "Changed the shopping");
+    basket_moved(h);
+    return HOME_DID;
+}
+// An approval is for exactly what was on the screen, so a question about anything else is over.
+void basket_moved(House h) { if (h.ask == ASK_ORDER) { h.ticket += 1; if (h.basket.len() == 0) { h.ask = -1; } } }
+void close_question(House h) { h.ask = -1; h.ticket += 1; }
+
+// ---- questions: Schooner's, and answered only with a finger -----------------------------------------
+
+// What the fingerprint reader makes. It works once, and only the newest one works.
+export Finger finger_read(House h, int person) { h.touches += 1; return new Finger{person: person, touch: h.touches}; }
+
+export Question? question_up(House h) {
+    if (h.ask < 0) { return none; }
+    return new Question{kind: h.ask, about: h.about, ticket: h.ticket};
+}
+export void question_no(House h) { if (h.ask >= 0) { close_question(h); } }
+
+// Whether this person may say yes to it. This is the whole of who may do what.
+export bool may_say_yes(House h, int person, int kind, int about) {
+    if (person < 0 || person >= h.people.len()) { return false; }
+    Person p = h.people[person];
+    if (kind == ASK_LEAVE) {
+        if (about < 0 || about >= h.people.len()) { return false; }
+        int role = h.people[about].role;
+        // Anyone may take themselves out, but a house always has an owner.
+        if (about == person) { return role != ROLE_OWNER || owners(h) > 1; }
+        // Nobody removes another owner from a screen: that is by agreement, or a reset at the hub.
+        return p.role == ROLE_OWNER && role != ROLE_OWNER;
+    }
+    if (p.role == ROLE_OWNER || p.role == ROLE_RESIDENT) { return true; }
+    if (p.role == ROLE_GUEST) { return kind == ASK_UNLOCK && about == p.door && h.day <= p.last_day; }
+    return false;
+}
+int owners(House h) { int n = 0; for (int i = 0; i < h.people.len(); i += 1) { if (h.people[i].role == ROLE_OWNER) { n += 1; } } return n; }
+
+// Yes, to the question with this ticket, by this finger. Anything out of step does nothing.
+export int question_yes(House h, int ticket, Finger f) {
+    if (h.ask < 0 || f.touch <= h.touch_used || f.touch != h.touches) { return HOME_ENDED; }
+    h.touch_used = f.touch;
+    if (ticket != h.ticket) { return HOME_CHANGED; }
+    int kind = h.ask; int about = h.about;
+    if (!may_say_yes(h, f.person, kind, about)) { note(h, f.person, "Tried to approve something and could not"); return HOME_NOT_YOU; }
+    close_question(h);
+    if (kind == ASK_UNLOCK) { h.locked[about] = false; note(h, f.person, $"{door_name(about)} unlocked"); }
+    if (kind == ASK_ORDER) {
+        int total = basket_total(h);
+        h.orders += 1; h.spent += total; h.order_waiting = false; h.basket = new List<Line>();
+        note(h, f.person, "Ordered the shopping");
+    }
+    if (kind == ASK_ROUTINE) { h.routines[about].approved = true; h.routines[about].by = f.person; note(h, f.person, $"Routine approved: {h.routines[about].name}"); }
+    if (kind == ASK_CAMERA) { h.cameras[about] = true; note(h, f.person, $"{camera_name(about)} turned on"); }
+    if (kind == ASK_WATCH) { h.watching = about; h.look_left = LOOK_MINUTES; note(h, f.person, $"Watched: {camera_name(about)}"); }
+    if (kind == ASK_RECORD) { h.record_open = true; h.look_left = LOOK_MINUTES; note(h, f.person, "Read the record"); }
+    if (kind == ASK_LEAVE) {
+        note(h, f.person, $"Ended access for {h.people[about].name}");
+        List<Person> l = new List<Person>();
+        for (int i = 0; i < h.people.len(); i += 1) {
+            // Their place is kept, so that what is on record still names them.
+            Person p = h.people[i];
+            if (i == about) { l.push(new Person{name: p.name, role: ROLE_GONE, last_day: -1, door: -1}); } else { l.push(p); }
+        }
+        h.people = l;
+    }
+    return HOME_DID;
+}
+
+// ---- devices and the shop ------------------------------------------------------------------------------
+
+export const int SAYS_DEGREES = 0;             // which room; tenths of a degree
+export const int SAYS_DOOR = 1;                // which door; 1 when shut
+export const int SAYS_OVEN = 2;                // 1 when on
+export const int SAYS_SMOKE = 3;               // 1 for smoke
+export const int SAYS_LEAK = 4;
+export const int SAYS_FRIDGE = 5;              // tenths of a degree
+
+export DeviceEnd device_end(House h, int kind, int which) { return new DeviceEnd{h: h, kind: kind, which: which}; }
+
+// One report. A reading that cannot be true is dropped, and the room soon counts as silent.
+export void device_says(DeviceEnd e, Tainted int v) {
+    House h = e.h;
+    bool yes = false;
+    if (v == 1) { yes = true; }
+    if (e.kind == SAYS_DEGREES && is_room(e.which)) { if (v >= -100 && v <= 500) { h.degrees[e.which] = v; h.heard[e.which] = 0; } }
+    if (e.kind == SAYS_DOOR && is_door(e.which)) { h.shut[e.which] = yes; }
+    if (e.kind == SAYS_OVEN) { h.oven = yes; }
+    if (e.kind == SAYS_FRIDGE) { if (v >= -100 && v <= 500) { h.fridge = v; } }
+    if (e.kind == SAYS_SMOKE) {
+        if (yes && !h.smoke) {
+            // Light the way out and stop moving air. The doors open by hand from inside, so none is
+            // unlocked: a false alarm must not open the house.
+            for (int r = 0; r < ROOMS; r += 1) { h.lights[r] = 100; h.blinds[r] = 100; }
+            note(h, BY_HOUSE, "Smoke alarm: every light on, heating off");
+        }
+        h.smoke = yes;
+    }
+    if (e.kind == SAYS_LEAK) {
+        if (yes && !h.leak) { h.water = false; note(h, BY_HOUSE, "Leak: water turned off"); }
+        h.leak = yes;
+    }
+}
+
+export ShopEnd shop_end(House h) { return new ShopEnd{h: h}; }
+// The shop's price for something in the basket. An approval under way was for the old one.
+export void shop_price(ShopEnd e, int item, int cents) {
+    if (cents < 0 || cents > 100000) { return; }
+    for (int i = 0; i < e.h.basket.len(); i += 1) { if (e.h.basket[i].item == item && e.h.basket[i].cents != cents) { e.h.basket[i].cents = cents; basket_moved(e.h); } }
+}
+
+// ---- the clock -----------------------------------------------------------------------------------------
+
+// One minute. Approved routines run here, by themselves, with no AI and nobody asked.
+export void minute_passes(House h) {
+    h.minute += 1;
+    if (h.minute >= 1440) { h.minute = 0; h.day += 1; for (int i = 0; i < h.food.len(); i += 1) { h.food[i].days -= 1; } }
+    if (h.errand_left > 0) { h.errand_left -= 1; }
+    if (h.ask >= 0) { h.ask_left -= 1; if (h.ask_left <= 0) { close_question(h); } }
+    if (h.look_left > 0) { h.look_left -= 1; if (h.look_left == 0) { h.watching = -1; h.record_open = false; } }
+    for (int r = 0; r < ROOMS; r += 1) { if (h.heard[r] < STALE_AFTER) { h.heard[r] += 1; } }
+    if (h.fridge > FRIDGE_COLD) { if (h.fridge_warm < 100000) { h.fridge_warm += 1; } }
+    for (int k = 0; k < h.routines.len(); k += 1) {
+        Routine r = h.routines[k];
+        if (!r.approved || r.at != h.minute || h.smoke) { continue; }
+        note(h, BY_ROUTINE, $"{r.name} ran");
+        for (int i = 0; i < r.steps.len(); i += 1) {
+            match (r.steps[i]) {
+                case Lights(room, level) { h.lights[room] = level; }
+                case Blinds(room, open) { h.blinds[room] = open; }
+                case Warmth(room, tenths) { h.warmth[room] = tenths; }
+                case LockDoors { for (int d = 0; d < DOORS; d += 1) { lock_up(h, d, BY_ROUTINE); } }
+            }
+        }
+    }
+}

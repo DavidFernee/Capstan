@@ -1,0 +1,201 @@
+// Tests for lib/home/house.cap:
+//     capstan test lib/home/house.cap tests/home/house_tests.cap
+
+const int ANN = 0;             // owner
+const int BEN = 1;             // owner
+const int CAT = 2;             // resident
+const int DOT = 3;             // child
+const int EVE = 4;             // guest, front door, to day 12
+const int TODAY = 10;
+
+House ht_house() {
+    List<Person> l = new List<Person>();
+    l.push(new Person{name: "Ann", role: ROLE_OWNER, last_day: 0, door: 0});
+    l.push(new Person{name: "Ben", role: ROLE_OWNER, last_day: 0, door: 0});
+    l.push(new Person{name: "Cat", role: ROLE_RESIDENT, last_day: 0, door: 0});
+    l.push(new Person{name: "Dot", role: ROLE_CHILD, last_day: 0, door: 0});
+    l.push(new Person{name: "Eve", role: ROLE_GUEST, last_day: 12, door: DOOR_FRONT});
+    List<Food> f = new List<Food>();
+    f.push(new Food{name: "rice", days: 90, use_by: false, guessed: false});
+    f.push(new Food{name: "fish", days: 0, use_by: true, guessed: false});
+    f.push(new Food{name: "old milk", days: -1, use_by: true, guessed: false});
+    f.push(new Food{name: "spinach", days: 1, use_by: true, guessed: true});
+    f.push(new Food{name: "crackers", days: -20, use_by: false, guessed: false});
+    return new_house(TODAY, 1140, l, f);
+}
+int ht_ticket(House h) { if (let q = question_up(h)) { return q.ticket; } return -1; }
+int ht_ask(House h, int kind, int about) { return hand_ask(hand_end(h), kind, about); }
+// Asks, and person p says yes.
+int ht_yes(House h, int kind, int about, int p) { if (ht_ask(h, kind, about) != HOME_WAITING) { return HOME_NOTHING; } int r = question_yes(h, ht_ticket(h), finger_read(h, p)); question_no(h); return r; }
+void ht_minutes(House h, int n) { for (int i = 0; i < n; i += 1) { minute_passes(h); } }
+List<Step> ht_steps(Step s) { List<Step> l = new List<Step>(); l.push(s); return l; }
+
+test "the AI keeps to its limits" {
+    House h = ht_house(); MateEnd m = mate_end(h);
+    assert(mate_light(m, ROOM_LIVING, 40) == HOME_DID); assert(light_of(h, ROOM_LIVING) == 40);
+    assert(mate_light(m, ROOM_LIVING, 101) == HOME_LIMIT); assert(mate_light(m, ROOMS, 10) == HOME_LIMIT); assert(mate_light(m, -1, 10) == HOME_LIMIT);
+    assert(mate_warmth(m, ROOM_LIVING, WARM_HIGH) == HOME_DID); assert(mate_warmth(m, ROOM_LIVING, WARM_HIGH + 1) == HOME_LIMIT); assert(mate_warmth(m, ROOM_LIVING, WARM_LOW - 1) == HOME_LIMIT);
+    assert(warmth_of(h, ROOM_LIVING) == WARM_HIGH);
+    assert(mate_blind(m, ROOM_BED, 0) == HOME_DID); assert(mate_camera_off(m, CAMERAS) == HOME_LIMIT);
+}
+
+test "an AI request ends after two hours, or when the next begins" {
+    House h = ht_house(); MateEnd one = mate_end(h); MateEnd two = mate_end(h);
+    assert(mate_light(one, ROOM_LIVING, 10) == HOME_ENDED); assert(mate_light(two, ROOM_LIVING, 10) == HOME_DID);
+    ht_minutes(h, MATE_MINUTES - 1); assert(mate_light(two, ROOM_HALL, 5) == HOME_DID);
+    ht_minutes(h, 1); assert(mate_light(two, ROOM_HALL, 6) == HOME_ENDED); assert(light_of(h, ROOM_HALL) == 5);
+    MateEnd three = mate_end(h); mate_stop(h);
+    assert(mate_order(three) == HOME_ENDED); assert(mate_routine(three, "x", 1, ht_steps(Step.LockDoors)) == HOME_ENDED); assert(mate_blind(three, 0, 0) == HOME_ENDED);
+    assert(mate_warmth(three, 0, 200) == HOME_ENDED); assert(mate_camera_off(three, 0) == HOME_ENDED); assert(mate_basket(three, 0, 1, 1) == HOME_ENDED);
+}
+
+test "at night the AI may only turn sleeping rooms down" {
+    House h = ht_house(); hand_light(hand_end(h), ROOM_BED, 50);
+    ht_minutes(h, QUIET_FROM - 1140); MateEnd m = mate_end(h);
+    assert(mate_light(m, ROOM_BED, 60) == HOME_QUIET); assert(mate_light(m, ROOM_CHILD, 1) == HOME_QUIET);
+    assert(mate_light(m, ROOM_BED, 20) == HOME_DID); assert(mate_light(m, ROOM_KITCHEN, 60) == HOME_DID);
+}
+
+test "the AI asks for an order and a person places it" {
+    House h = ht_house(); MateEnd m = mate_end(h);
+    assert(mate_order(m) == HOME_NOTHING);
+    mate_basket(m, 3, 2, 450); mate_basket(m, 5, 1, 300);
+    assert(basket_total(h) == 1200); assert(ht_ask(h, ASK_ORDER, 0) == HOME_NOTHING);
+    assert(mate_order(m) == HOME_WAITING); assert(order_count(h) == 0); assert(spent_so_far(h) == 0);
+    assert(ht_yes(h, ASK_ORDER, 0, DOT) == HOME_NOT_YOU); assert(ht_yes(h, ASK_ORDER, 0, EVE) == HOME_NOT_YOU); assert(ht_yes(h, ASK_ORDER, 0, NOBODY) == HOME_NOT_YOU);
+    assert(order_count(h) == 0);
+    assert(ht_yes(h, ASK_ORDER, 0, ANN) == HOME_DID); assert(order_count(h) == 1); assert(spent_so_far(h) == 1200);
+    // Once is once.
+    assert(ht_ask(h, ASK_ORDER, 0) == HOME_NOTHING); assert(!order_is_waiting(h)); assert(basket_lines(h).len() == 0);
+}
+
+test "a yes is only for the order that was shown" {
+    House h = ht_house(); mate_basket(mate_end(h), 3, 2, 450); hand_order(hand_end(h));
+    ht_ask(h, ASK_ORDER, 0); int seen = ht_ticket(h);
+    shop_price(shop_end(h), 3, 450); assert(ht_ticket(h) == seen);
+    shop_price(shop_end(h), 3, 900); assert(question_yes(h, seen, finger_read(h, ANN)) == HOME_CHANGED); assert(order_count(h) == 0);
+    int again = ht_ticket(h); assert(again != seen);
+    mate_basket(mate_end(h), 4, 1, 100); assert(question_yes(h, again, finger_read(h, ANN)) == HOME_CHANGED); assert(order_count(h) == 0);
+    assert(question_yes(h, ht_ticket(h), finger_read(h, ANN)) == HOME_DID); assert(spent_so_far(h) == 1900);
+    mate_basket(mate_end(h), 4, 1, 100); hand_order(hand_end(h)); ht_ask(h, ASK_ORDER, 0); hand_basket(hand_end(h), 4, 0, 0);
+    assert(ht_ticket(h) == -1);
+}
+
+test "a finger works once, and only the newest" {
+    House h = ht_house();
+    Finger old = finger_read(h, ANN); Finger f = finger_read(h, ANN);
+    ht_ask(h, ASK_UNLOCK, DOOR_FRONT);
+    assert(question_yes(h, ht_ticket(h), old) == HOME_ENDED); assert(is_locked(h, DOOR_FRONT));
+    assert(question_yes(h, ht_ticket(h), f) == HOME_DID); assert(!is_locked(h, DOOR_FRONT));
+    ht_ask(h, ASK_UNLOCK, DOOR_BACK);
+    assert(question_yes(h, ht_ticket(h), f) == HOME_ENDED); assert(is_locked(h, DOOR_BACK));
+}
+
+test "who may unlock" {
+    House h = ht_house();
+    assert(ht_yes(h, ASK_UNLOCK, DOOR_BACK, DOT) == HOME_NOT_YOU); assert(ht_yes(h, ASK_UNLOCK, DOOR_BACK, EVE) == HOME_NOT_YOU); assert(is_locked(h, DOOR_BACK));
+    assert(ht_yes(h, ASK_UNLOCK, DOOR_BACK, CAT) == HOME_DID); assert(ht_yes(h, ASK_UNLOCK, DOOR_FRONT, EVE) == HOME_DID);
+    hand_lock(hand_end(h), DOOR_FRONT); ht_minutes(h, 1440 * 2); assert(ht_yes(h, ASK_UNLOCK, DOOR_FRONT, EVE) == HOME_DID);
+    hand_lock(hand_end(h), DOOR_FRONT); ht_minutes(h, 1440); assert(ht_yes(h, ASK_UNLOCK, DOOR_FRONT, EVE) == HOME_NOT_YOU);
+}
+
+test "a question grants nothing, is alone, and goes away" {
+    House h = ht_house();
+    assert(ht_ask(h, ASK_UNLOCK, DOOR_FRONT) == HOME_WAITING); assert(is_locked(h, DOOR_FRONT));
+    int t = ht_ticket(h); ht_ask(h, ASK_CAMERA, CAMERA_DOOR); assert(ht_ticket(h) == t);
+    question_no(h); assert(question_yes(h, t, finger_read(h, ANN)) == HOME_ENDED); assert(is_locked(h, DOOR_FRONT));
+    ht_ask(h, ASK_UNLOCK, DOOR_FRONT); t = ht_ticket(h); ht_minutes(h, ASK_MINUTES); assert(question_yes(h, t, finger_read(h, ANN)) == HOME_ENDED); assert(is_locked(h, DOOR_FRONT));
+    assert(ht_ask(h, ASK_UNLOCK, DOORS) == HOME_NOTHING); assert(ht_ask(h, 99, 0) == HOME_NOTHING); assert(ht_ask(h, ASK_WATCH, CAMERA_DOOR) == HOME_NOTHING);
+}
+
+test "a routine runs only once approved, and locks" {
+    House h = ht_house(); ht_yes(h, ASK_UNLOCK, DOOR_FRONT, ANN);
+    List<Step> steps = ht_steps(Step.LockDoors); steps.push(Step.Lights(ROOM_HALL, 5));
+    assert(mate_routine(mate_end(h), "Night", 1350, steps) == HOME_WAITING);
+    steps.push(Step.Lights(ROOM_BED, 100));     // too late to slip in
+    ht_minutes(h, 1440); assert(!is_locked(h, DOOR_FRONT));
+    assert(ht_yes(h, ASK_ROUTINE, 0, DOT) == HOME_NOT_YOU); assert(ht_yes(h, ASK_ROUTINE, 0, BEN) == HOME_DID);
+    ht_minutes(h, 1440); assert(is_locked(h, DOOR_FRONT)); assert(light_of(h, ROOM_HALL) == 5); assert(light_of(h, ROOM_BED) == 0);
+    routine_at(h, 0).steps.push(Step.Lights(ROOM_BED, 100)); assert(routine_at(h, 0).steps.len() == 2);
+    hand_routine_stop(hand_end(h), 0); assert(routine_count(h) == 0);
+}
+
+test "a routine the AI writes keeps the AI's limits" {
+    House h = ht_house(); MateEnd m = mate_end(h);
+    assert(mate_routine(m, "Hot", 10, ht_steps(Step.Warmth(0, 300))) == HOME_LIMIT); assert(mate_routine(m, "Odd", 10, ht_steps(Step.Lights(9, 10))) == HOME_LIMIT);
+    assert(mate_routine(m, "Late", 1440, ht_steps(Step.LockDoors)) == HOME_LIMIT); assert(mate_routine(m, "None", 10, new List<Step>()) == HOME_LIMIT); assert(routine_count(h) == 0);
+}
+
+test "an open door is not called locked" {
+    House h = ht_house(); ht_yes(h, ASK_UNLOCK, DOOR_BACK, ANN); device_says(device_end(h, SAYS_DOOR, DOOR_BACK), 0);
+    assert(hand_lock(hand_end(h), DOOR_BACK) == HOME_UNSURE); assert(!all_locked(h));
+    device_says(device_end(h, SAYS_DOOR, DOOR_BACK), 1); assert(hand_lock(hand_end(h), DOOR_BACK) == HOME_DID); assert(all_locked(h));
+}
+
+test "cameras" {
+    House h = ht_house();
+    assert(ht_yes(h, ASK_CAMERA, CAMERA_DOOR, EVE) == HOME_NOT_YOU); assert(!camera_on(h, CAMERA_DOOR)); assert(ht_yes(h, ASK_CAMERA, CAMERA_DOOR, ANN) == HOME_DID);
+    assert(ht_yes(h, ASK_WATCH, CAMERA_DOOR, DOT) == HOME_NOT_YOU); assert(watching_now(h) == -1);
+    assert(ht_yes(h, ASK_WATCH, CAMERA_DOOR, CAT) == HOME_DID); assert(watching_now(h) == CAMERA_DOOR);
+    assert(mate_camera_off(mate_end(h), CAMERA_DOOR) == HOME_DID); assert(watching_now(h) == -1);
+    ht_yes(h, ASK_CAMERA, CAMERA_DOOR, ANN); ht_yes(h, ASK_WATCH, CAMERA_DOOR, ANN); ht_minutes(h, LOOK_MINUTES); assert(watching_now(h) == -1);
+}
+
+test "every adult sees the same record, including who watched" {
+    House h = ht_house(); ht_yes(h, ASK_CAMERA, CAMERA_DOOR, ANN); ht_yes(h, ASK_WATCH, CAMERA_DOOR, ANN);
+    assert(record_of(h).len() == 0); assert(ht_yes(h, ASK_RECORD, 0, DOT) == HOME_NOT_YOU); assert(record_of(h).len() == 0);
+    assert(ht_yes(h, ASK_RECORD, 0, CAT) == HOME_DID);
+    bool seen = false; List<HomeEvent> l = record_of(h);
+    for (int i = 0; i < l.len(); i += 1) { if (l[i].by == ANN && l[i].what == "Watched: Front door camera") { seen = true; } }
+    assert(seen); l[0].what = "nothing"; assert(record_of(h)[0].what != "nothing");
+    hand_close_record(hand_end(h)); assert(record_of(h).len() == 0);
+}
+
+test "leaving, and being removed" {
+    House h = ht_house();
+    assert(ht_yes(h, ASK_LEAVE, BEN, ANN) == HOME_NOT_YOU); assert(ht_yes(h, ASK_LEAVE, EVE, CAT) == HOME_NOT_YOU); assert(ht_yes(h, ASK_LEAVE, DOT, DOT) == HOME_DID);
+    assert(ht_yes(h, ASK_LEAVE, EVE, ANN) == HOME_DID); assert(ht_yes(h, ASK_UNLOCK, DOOR_FRONT, EVE) == HOME_NOT_YOU);
+    assert(ht_yes(h, ASK_LEAVE, BEN, BEN) == HOME_DID); assert(ht_yes(h, ASK_UNLOCK, DOOR_FRONT, BEN) == HOME_NOT_YOU);
+    assert(ht_yes(h, ASK_LEAVE, ANN, ANN) == HOME_NOT_YOU); assert(person_at(h, ANN).role == ROLE_OWNER); assert(person_at(h, BEN).name == "Ben");
+}
+
+test "smoke lights the way and unlocks nothing" {
+    House h = ht_house(); device_says(device_end(h, SAYS_SMOKE, 0), 1);
+    assert(smoke_now(h)); assert(!heating_runs(h)); assert(light_of(h, ROOM_CHILD) == 100); assert(all_locked(h)); assert(mate_light(mate_end(h), ROOM_CHILD, 0) == HOME_LIMIT);
+    assert(mate_warmth(mate_end(h), ROOM_CHILD, 200) == HOME_LIMIT);
+    device_says(device_end(h, SAYS_SMOKE, 0), 0); assert(!smoke_now(h));
+}
+
+test "a device speaks only for itself, and nonsense is not believed" {
+    House h = ht_house();
+    device_says(device_end(h, SAYS_DEGREES, ROOM_BED), 9000); device_says(device_end(h, SAYS_DEGREES, 99), 200); device_says(device_end(h, 99, 0), 1);
+    assert(!smoke_now(h)); assert(all_locked(h));
+    ht_minutes(h, STALE_AFTER); assert(!believed(h, ROOM_BED)); assert(mate_warmth(mate_end(h), ROOM_BED, 200) == HOME_UNSURE);
+    device_says(device_end(h, SAYS_DEGREES, ROOM_BED), 185); assert(believed(h, ROOM_BED)); assert(mate_warmth(mate_end(h), ROOM_BED, 200) == HOME_DID); assert(!believed(h, ROOM_HALL));
+}
+
+test "a leak shuts the water" {
+    House h = ht_house(); device_says(device_end(h, SAYS_LEAK, 0), 1); assert(!water_on(h));
+    device_says(device_end(h, SAYS_LEAK, 0), 0); assert(!leak_now(h)); assert(!water_on(h));
+}
+
+test "food past its use-by date is never suggested" {
+    House h = ht_house(); List<Food> l = eat_first(h);
+    assert(l.len() == 4); assert(l[0].name == "fish"); assert(l[1].name == "crackers"); assert(l[2].name == "spinach"); assert(l[3].name == "rice");
+    assert(past_use_by(h).len() == 1); assert(past_use_by(h)[0].name == "old milk");
+    ht_minutes(h, 1440); assert(eat_first(h)[0].name == "spinach"); assert(past_use_by(h).len() == 2);
+    device_says(device_end(h, SAYS_FRIDGE, 0), 90); ht_minutes(h, FRIDGE_THROW - 1); assert(eat_first(h).len() > 0); ht_minutes(h, 1); assert(eat_first(h).len() == 0);
+    device_says(device_end(h, SAYS_FRIDGE, 0), 40); hand_fridge_checked(hand_end(h)); assert(fridge_warm_for(h) == 0);
+}
+
+test "the oven and a hand" {
+    House h = ht_house(); device_says(device_end(h, SAYS_OVEN, 0), 1); assert(oven_on(h)); hand_oven_off(hand_end(h)); assert(!oven_on(h));
+    assert(hand_warmth(hand_end(h), 0, HAND_HIGH) == HOME_DID); assert(hand_warmth(hand_end(h), 0, HAND_HIGH + 1) == HOME_LIMIT);
+    assert(hand_basket(hand_end(h), 0, COUNT_MOST + 1, 1) == HOME_LIMIT); assert(hand_basket(hand_end(h), 0, -1, 1) == HOME_LIMIT);
+}
+
+test "the record keeps the newest" {
+    House h = ht_house(); MateEnd m = mate_end(h);
+    for (int i = 0; i < RECORD_MOST + 5; i += 1) { mate_light(m, ROOM_HALL, i % 100); }
+    assert(record_count(h) == RECORD_MOST);
+}
