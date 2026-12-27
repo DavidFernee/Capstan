@@ -29,7 +29,8 @@ great against the maker's 3,072 mm for the cab, so every height was brought down
 | Bars in the cab against rolling over | yellow, place by eye | Seen through the glass; their run is a guess |
 | Cab tilts forward 52 degrees | how such trucks open; angle by eye | Guess |
 | Inside the cab: five bucket seats, helmets, blankets, box between the front seats, lever for the water that shields the cab, silver curtains rolled up over the windows | which, and where | Five seats, the cage and the curtains: published for this tanker. The rest: Country Fire Authority's manual for its medium pumper tanker, sections 4 and 6 and appendix A |
-| Dashboard, sizes inside the cab, engine, pump and its engine, frame | by eye | Guess |
+| Engine: six cylinders, 104 by 132 mm, 1,100 by 782 by 924 mm | as printed for the 320 hp version | Printed by FPT, who make it |
+| Dashboard, sizes inside the cab, the engine's pipes and fittings, pump and its engine, frame | by eye | Guess |
 | What is in each locker | left: two breathing sets, hose and its fittings with a fan, nozzles; right: salvage gear, tools | After the Country Fire Authority's own truck of the next size down, as Mount Eliza's brigade describes it, and its medium pumper tanker's manual. The heavy tanker's list was not found |
 
 ## What would settle the guesses

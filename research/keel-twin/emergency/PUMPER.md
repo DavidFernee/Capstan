@@ -26,7 +26,8 @@ and the lamps on it reach about 2,960, so the figure is taken to be over everyth
 | Power | 235 kW | Published |
 | Diesel and AdBlue | 200 and 47 L | Guess: usual for the truck |
 | Tyres | 11R22.5 | Guess that fits the height of the wheel in the photograph |
-| Where the tanks lie, pump, engine, pipes | by eye | Guess |
+| Engine: five cylinders, 130 by 140 mm | bore and stroke | Printed by Scania; which engine is ours to suppose from the P320 name |
+| Engine's outside, where the tanks lie, pump, pipes | by eye | Guess |
 | Flap in the nose lifts; cab tilts forward 52 degrees | how such trucks open; angle by eye | Guess |
 | Inside the cab: five bucket seats, two in front and three behind; helmets on the rails, between and under the rear seats; blankets behind them; drink bottles | which, and where | Published for the country brigades: Country Fire Authority's manual for its medium pumper tanker, sections 4 and 6 and appendix A. That this pumper is fitted out the same is a guess. Until 27 December four seats with breathing sets were drawn behind |
 | Box between the front seats: tank lamps, seven switches, siren, intercom, radio, map books, hand radio, torch | which, in the manual's order | The same manual. Their sizes and exact places are guesses |

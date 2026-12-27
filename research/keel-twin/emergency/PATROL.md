@@ -19,7 +19,7 @@ follow from that to about 40 mm. Places nearer her middle, such as the roof and 
 | Colour | dark blue; others are graphite, silver or white | Photographs |
 | Wheels | ten plain spokes; hers are five pairs that fork | By eye, simplified |
 | Dashboard: 12.3 and 14.9 inch screens behind one curved glass, slim vents, a lit bar before the passenger, small gear lever | sizes of the screens, and that each is there | [A report of the maker's own description](https://automotiveinteriorsworld.com/news/dash/bmw-outlines-new-interior-features-for-2024-x5-and-x6.html). Nothing a police service adds inside is drawn |
-| The rest of the inside, engine, frame, tank's place, how far things open | by eye | Guess |
+| The rest of the inside, what is under the bonnet, frame, tank's place, how far things open | by eye | Guess |
 
 ## What would settle the guesses
 

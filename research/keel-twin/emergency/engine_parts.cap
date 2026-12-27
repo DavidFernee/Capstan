@@ -1,0 +1,15 @@
+// Emergency vehicles: the small parts that every engine here is made of: moulded lids, bent pipes, taped wires, bolts, caps and bottles.
+// The engines themselves: car_bays (patrol car and police van), lorry_diesels (the trucks), and in the ambulance's and the helicopter's own files.
+export const int EB_BLACK=0x1A1C1E;export const int EB_CAST=0x9A9FA2;export const int EB_IRON=0x54585B;
+// A moulded lid or box: upright sides and a top drawn in by `in_` over its uppermost `cut`.
+export void eb_lid_(Soup s,int mat,int rgb,P3 c,int hx,int hy,int hz,int in_,int cut){box(s,mat,rgb,p_add(c,0,-cut/2,0),hx,hy-cut/2,hz);int y0=c.y+hy-cut;int y1=c.y+hy;List<P3> a=new List<P3>();List<P3> b=new List<P3>();for(int i=0;i<4;i+=1){int u=1;if(i==0||i==3){u=-1;}int v=1;if(i<2){v=-1;}a.push(p3(c.x+hx*u,y0,c.z+hz*v));b.push(p3(c.x+(hx-in_)*u,y1,c.z+(hz-in_)*v));}
+    for(int i=0;i<4;i+=1){int j=(i+1)%4;quad(s,0,mat,rgb,a[j],a[i],b[i],b[j],0,0,9,9);}quad(s,0,mat,rgb,b[1],b[0],b[3],b[2],0,0,9,9);}
+// A pipe that bends once, from a by way of b to c; ribbed as a bellows, or smooth with a clip at each end.
+export void eb_pipe_(Soup s,int mat,int rgb,P3 a,P3 b,P3 c,int r,bool ribbed){int n=10;if(ribbed){n=16;}P3 at_=a;for(int i=1;i<=n;i+=1){P3 q=p_mix(p_mix(a,b,i,n),p_mix(b,c,i,n),i,n);int r0=r;int r1=r;if(ribbed){if(i%2==0){r0=r*86/100;}else{r1=r*86/100;}}tube(s,mat,rgb,at_,q,r0,r1,16,i==1||i==n);at_=q;}
+    if(!ribbed){for(int k=0;k<2;k+=1){P3 u=a;P3 v=p_mix(a,b,1,9);if(k==1){u=c;v=p_mix(c,b,1,9);}tube(s,ALLOY,0xB4B8BB,p_mix(u,v,1,3),v,r+3,r+3,16,false);}}}
+// A bundle of taped wires.
+export void eb_loom_(Soup s,P3 a,P3 b,P3 c){for(int k=0;k<3;k+=1){eb_pipe_(s,TRIM,0x0D0E0F,p_add(a,k*9,k*6,0),p_add(b,k*7,k*8,k*8),p_add(c,k*9,k*5,0),8,false);}}
+export void eb_bolt_(Soup s,P3 c){tube(s,ALLOY,0xB9BDC0,c,p_add(c,0,8,0),9,8,6,true);}
+export void eb_cap_(Soup s,P3 c,int r,int rgb){tube(s,TRIM,rgb,c,p_add(c,0,24,0),r,r,20,true);tube(s,TRIM,rgb,p_add(c,0,24,0),p_add(c,0,32,0),r*8/10,r*7/10,20,true);box(s,TRIM,rgb,p_add(c,0,34,0),r*7/10,6,r/5);}
+// A white bottle one can see the level in: its seam, its cap.
+export void eb_bottle_(Soup s,P3 c,int hx,int hy,int hz,int cap){cushion(s,PAINT,0xD8D6C8,c,hx,hy,hz,0,14);box(s,PAINT,0xC4C2B2,p_add(c,0,hy/8,0),hx+2,3,hz+2);tube(s,PAINT,0xD8D6C8,p_add(c,0,hy*7/10,0),p_add(c,0,hy+8,0),30,28,18,true);eb_cap_(s,p_add(c,0,hy+8,0),36,cap);}

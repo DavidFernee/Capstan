@@ -20,7 +20,7 @@ too low against the 789 mm and 1,877 mm printed for them, so everything above th
 | Roof lamps | two, places as seen; which end is blue as seen | Photographs |
 | Shape of the grille's holes, lamps' insides | by eye | Guess |
 | Dashboard: 8 inch screen before the driver, upright 12 inch one in the middle | sizes of the screens | [Ford's specifications](https://www.fromtheroad.ford.com/content/dam/fordmediasite/us/en/library/2024/specs/2024-Ford-Ranger-Technical-Specs.pdf) and [CarExpert's table for the XLT](https://www.carexpert.com.au/ford/ranger/2027/xlt/interior) |
-| The rest of the dashboard, doors inside, engine, frame, tank's place | by eye | Guess |
+| The rest of the dashboard, doors inside, what is under the bonnet, frame, tank's place | by eye | Guess |
 | What the side hatch holds | a shelf and bags | Guess |
 | Inside of the pod | two padded seats, a rail, a lamp | Guess: only that it has its own cooled air and better lighting is published |
 | How far doors open | by eye | Guess |
