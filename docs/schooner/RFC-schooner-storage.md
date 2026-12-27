@@ -99,9 +99,17 @@ FS-D3 requires it, so an image that has storage without it is not built, not eve
   machine when it starts. The tests use a key that is written in the test and is refused elsewhere.
   Without a key there is no storage, and a plan that asks for it does not start.
 
-**What stands in the way.** The compiler refuses Seachest in any image for Schooner, because its self-test
-compares the program's code with a sealed value, and Schooner moves every program to a random place. The value has to be computed
-over the code as it was before it moved. That is the first thing to build (§8).
+**Seachest in a program that is moved.** Seachest tests the program that it is in against a digest from when that was
+built, and Schooner moves every program to a random place. So the digest is over the program as it was before: at each
+place that holds an address, the test takes off again what the kernel added. The list of those places lies at the end of
+the program's data, and the digest covers it too. `tests/helm/seachest.py` starts the same program at two places on both
+processors, and nine copies with one word changed, which all stop. The kernel itself still cannot use Seachest, and has no need to.
+
+**Where the random numbers come from.** Seachest takes them from how long its own work takes, and only mixes in what the
+processor's generator gives. It refuses to start without a fine clock and 64 MiB of memory. A program for Schooner has no fine
+clock, so that programs cannot time each other. So the storage service gets one, by its role, and no other program does. The
+other way was a second source for Seachest, the processor's generator alone. That would have been less to trust in the
+kernel, and more to trust in the maker of the processor.
 
 ## 6. What must be proved
 
@@ -146,7 +154,7 @@ so that a block does not travel in messages, and later an IOMMU and a real disk.
 
 ## 8. Order of work
 
-1. **ST-A** Seachest in an image that is moved: its self-test over the code as it was before.
+1. **ST-A** Seachest in a program that is moved: its self-test over the program as it was before. **Written and tested** on both processors.
 2. **ST-B** Areas, halves and roots as tested Capstan code on a simulated device that can lose power at any write (§4). **Written and
    tested**, with a power cut at each of the 876 steps of a run of four saves, four times each. ST-1 and ST-2 are proved; ST-4 and ST-5 are next.
 3. **ST-C** `Role.Storage`, its door and the areas in the plan, with ST-3. The tools that read the plan and the role table are run again.
@@ -163,6 +171,7 @@ ST-B comes before any device, because the rule of this project is that nothing i
 | One saved thing for each program, replaced whole | blocks that can be changed one by one | far less to prove, and it is what a program that saves its work needs |
 | Twice the space | copying only what changed | the same |
 | A key for each save | one key and a counter | a counter that is lost with the power would use a nonce twice |
+| A fine clock for the storage service | the processor's generator as Seachest's only source | two sources that have nothing to do with each other |
 | No storage at all until it is encrypted | plain storage for trials | FS-D3, and a trial setting is a setting that can be left on |
 | An area whose owner left the plan is kept | using its space again | a mistake in a plan should not destroy data, or show it to someone else |
 
@@ -172,6 +181,7 @@ ST-B comes before any device, because the rule of this project is that nothing i
 |---|---|
 | Someone who has the device can put back an older copy of all of it, and Schooner cannot tell | a counter in hardware that only goes up |
 | An owner is known by the name that the plan gives it, not by its code. A plan that gives an old name to another program gives it the data | signed images, with the signer as the owner |
+| The storage service has a fine clock, so a fault in it could time other programs | it runs only this one source; the clock could be given only until it is ready |
 | The sizes of saves, and when they were made, can be seen on the device | nothing planned |
 | A program can wear out a flash chip by saving without end | a budget for writing, with the memory budgets |
 | Whoever runs a virtual machine can read its memory, and with it the keys | nothing: that computer is trusted |

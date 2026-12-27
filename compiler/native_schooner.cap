@@ -51,7 +51,7 @@ export const int NKW_DATA_BIG = 80;                // ... of the data, in pages 
 export const int NKW_PLACES = 88;                  // ... and the list of the addresses in both: where, how many
 export const int NKW_PLACE_COUNT = 96;
 export const int NKW_DEVICES = 104;            // on ARM: where the board's devices are
-const int NKW_FRAMES = 112;                 // how many pages there are for programs
+const int NKW_FRAMES = 112;                    // how many pages there are for programs
 const int NKW_BYTES = 120;
 
 // Two parts of memory: one from 64 MiB to 256 MiB, where the kernel's own data begins, and one from NK_REGION to the end.
@@ -1016,6 +1016,9 @@ export void emit_program_start(NGen g) {
     store(g, RDX, NP_HEAP_SIZE, R9);
     store(g, RDX, NP_STACK, R10);
 }
+
+// Give them their place, before anything that Seachest's digest covers: they change while the program runs.
+export void place_own_words(NGen g) { g.own_words = words_at(g, NP_OWN_BYTES); }
 
 void own_words(NGen g, int reg) {
     mov_ri(g, reg, g.data_base + words_at(g, NP_OWN_BYTES));

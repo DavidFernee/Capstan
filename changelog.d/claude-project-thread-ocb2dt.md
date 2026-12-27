@@ -56,3 +56,5 @@
   survives a power cut at any step, or did not happen. No image uses them yet.
 - HOL: `lib/hol/storage.cap` proves that no two areas of Schooner's storage ever meet, whatever a program asks for. The proof is
   about where `tools/hol_storage_check.py` reads from the source that an area lies.
+- Schooner: a program can use Seachest. Its test of the program that it is in now works wherever the kernel puts that; a changed
+  program still stops. The kernel cannot use Seachest.

@@ -288,7 +288,7 @@ def compiler(work, counts, branches=None):
              ("gate", "driver", "sensors", "reset", "lowerer", "controller", "planner", "network")]
     mine = [os.path.join(ROOT, "kernel", n + ".cap") for n in
             ("mine_gate", "mine_driver", "mine_sensors", "mine_person", "mine_controller", "robot_planner", "robot_network")]
-    parts = {f: os.path.join(work, os.path.basename(f)) for f in robot + mine + [os.path.join(ROOT, "kernel", "honest_program.cap")]}
+    parts = {f: os.path.join(work, os.path.basename(f)) for f in robot + mine + [os.path.join(ROOT, "kernel", f) for f in ("honest_program.cap", "sealed_program.cap")]}
     for arm in ([], ["--arm64"]):
         must_pass += [["native", "--program", *arm, "-o", image, "--rt", nrt, f] for f, image in parts.items()]
         must_pass += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, os.path.join(ROOT, "kernel", "robot_image.cap")] + [parts[f] for f in robot]]
