@@ -1,0 +1,143 @@
+// Keel tour: race. A hundred and sixty riders go up the climb, each by what their own legs can give.
+//
+//   Race c=race(r,2026);   c.until(1500000);   Rider a=c.l[c.order[0]];   a.s a.side a.v a.power a.lean a.crank ...      where everybody is, 1500 seconds after the bunch reached the foot
+//
+// The road's steepness and bends are the real ones, from climb.land. Everything else about the race is invented: riders, teams, who is strong today.
+//
+// WHAT MOVES A RIDER. Their power, less what the chain loses, against weight on the slope, tyres and air. Air is less behind others: each rider ahead takes a share of the wind from those in the wake, so that the
+// second in a line meets about 62 parts in 100 of the drag of one alone, the fifth about 40, and somebody deep in a full bunch about 10 (Blocken and others, 2018, measured 5 to 10 for a bunch of 121, and 50 to 70 for small lines).
+// WHAT STOPS THEM. Nobody can do more than their body allows. Each has a power they can hold (cp) and a store above it (W', 12 to 24 kJ), spent while they go harder and slowly filled again while they go easier (Skiba's balance).
+// When it is empty they are dropped, whatever they or their team would like; no rule here can overdraw it.
+// ROOM. A place on the road holds one bicycle. A move that would put two riders into each other, or anybody off the tarmac, is not made: `moves` is the only way a rider changes place. So a rider who would pass has to find a way round.
+//
+// Whole numbers throughout: mm, mm/s, mW, mJ and ms. The same seed gives the same race.
+export const int TICK=40;                         // ms: one picture of a film
+export const int TEAMS=20;export const int EACH=8;
+export const int CAPTAIN=0;export const int CLIMBER=1;export const int HELPER=2;export const int FAST=3;
+const int UP_FRONT=14;
+export const int BIKE_LONG=1690;                  // from the front of one wheel to the back of the other, mm
+const int NOBODY_NEAR=1<<40;const int AFT=700;     // Belden and others 2019: 0.41 of a bicycle's length
+const int BIKE_WIDE=790;                          // elbows and all, with three fingers to spare: the riders drawn are 754 across at most
+const int ASIDE=1300;const int WAKE=11500;const int WHEEL=2105;const int AIR=1045;       // mm to the side, and behind, that a wake is felt; round a tyre; thousandths of a kg in a cubic metre at 1300 m and 22 degrees
+const int GRIP=36;                                // rolling, ten-thousandths of the weight
+export struct Rider { int team;int number;int job;int kg;int cp;int store;int left;int cda;
+    int s;int side;int v;int power;int wants;int lean;int crank;int gear;int beat;bool stands;int up_for;int attack;int tempo;bool cracked;int home;int shelter;int creep;int rise; }
+// What drives on the road with them. s: its middle; long_ and wide: mm; gone: it has left the road, as cars do before the line. post: what it is there for.
+export const int LEADS=0;export const int CLEARS=1;export const int FILMS=2;export const int SPARES=3;export const int FOLLOWS=4;       // ahead of whoever leads with a camera; ahead of that; ahead of the favourites with a camera; the car with wheels for anybody; a team's car
+export struct Car { int post;int team;int s;int side;int v;int wants;int long_;int wide;int lean;bool gone;bool motor_bike(){return self.post<=FILMS;} }
+const int CAR_LONG=4600;const int CAR_WIDE=1855;const int MOTO_LONG=2065;const int MOTO_WIDE=900;const int CLEAR_OF=130;const int TEAM_CARS=10;const int SPACED=10500;
+// crank: 1/65536 of a turn; gear: how far one turn of it goes, mm; beat: turns a minute; attack: ms of an attack still to come; tempo: ms of hard riding after it; home: ms when the line was crossed, or 0; creep: what is left of a gain in speed too small to count yet, thousandths of a mm/s; rise: how far out of the saddle, thousandths
+export struct Race { Relief r;List<Rider> l;List<int> order;int now;int seed;int finish;int attacks;int last_attack;List<Car> cars;
+    // ---- places ----
+    int room(int s){return m_max(self.r.half(m_clamp(s,0,self.finish))-650,900);}
+    // Whether a rider can be there: clear of everybody else and on the tarmac.
+    bool free_(int me,int s,int side){if(m_abs(side)>self.room(s)){return false;}for(int i=0;i<self.cars.len();i+=1){if(self.meets_(self.cars[i],s,side,BIKE_LONG,BIKE_WIDE)){return false;}}int k=self.place_[me];List<int> o=self.order;for(int i=k-1;i>=0;i-=1){Rider q=self.l[o[i]];if(q.s-s>BIKE_LONG+2500){break;}if(m_abs(q.s-s)<BIKE_LONG+60&&m_abs(q.side-side)<BIKE_WIDE){return false;}}for(int i=k+1;i<o.len();i+=1){Rider q=self.l[o[i]];if(s-q.s>BIKE_LONG+2500){break;}if(m_abs(q.s-s)<BIKE_LONG+60&&m_abs(q.side-side)<BIKE_WIDE){return false;}}return true;}
+    List<int> place_;
+    // Whether something so long and wide, with its middle there, would be nearer than CLEAR_OF to a car or a motorcycle.
+    bool meets_(Car q,int s,int side,int long_,int wide){return !q.gone&&m_abs(q.s-s)<(q.long_+long_)/2+CLEAR_OF&&m_abs(q.side-side)<(q.wide+wide)/2+CLEAR_OF;}
+    // The same for a car or motorcycle: on the tarmac, and clear of every rider and of all the others.
+    bool clear_way_(int me,int s,int side){Car a=self.cars[me];if(m_abs(side)>self.r.half(m_clamp(s,0,self.finish))-a.wide/2-250&&(m_abs(side)>=m_abs(a.side)||m_abs(side)>self.r.half(m_clamp(s,0,self.finish))-a.wide/2)){return false;}for(int i=0;i<self.l.len();i+=1){Rider q=self.l[i];if(m_abs(q.s-s)<8000&&self.meets_with_(a,s,side,q)){return false;}}
+        for(int i=0;i<self.cars.len();i+=1){if(i!=me&&self.meets_(self.cars[i],s,side,a.long_,a.wide)){return false;}}return true;}
+    bool meets_with_(Car a,int s,int side,Rider q){return m_abs(q.s-s)<(a.long_+BIKE_LONG)/2+CLEAR_OF&&m_abs(q.side-side)<(a.wide+BIKE_WIDE)/2+CLEAR_OF;}
+    // Who the race is about: the first with seven behind them inside ten metres, and the last who is still with them.
+    int head_;int tail_;
+    void favourites_(){List<int> o=self.order;self.head_=0;for(int i=0;i+7<o.len();i+=1){if(self.l[o[i]].s-self.l[o[i+7]].s<10000){self.head_=i;break;}}int k=self.head_;while(k+1<o.len()&&self.l[o[k]].s-self.l[o[k+1]].s<12000){k+=1;}self.tail_=k;}
+    // Where a car or motorcycle is meant to be, and who it keeps pace with.
+    int meant_(Car a,int nth){List<int> o=self.order;Rider f=self.l[o[0]];int behind=self.l[o[self.head_]].s;self.pace_=f.v;if(a.post==LEADS){return f.s+15000;}if(a.post==CLEARS){return f.s+44000;}
+        if(a.post==FILMS){if(f.s-behind<90000){return f.s+70000;}self.pace_=self.l[o[self.head_]].v;return behind+18000;}
+        if(a.post==SPARES){int k=0;while(k+1<o.len()&&self.l[o[k]].s-self.l[o[k+1]].s<60000){k+=1;}if(k>=self.head_){return f.s+95000;}self.pace_=self.l[o[k]].v;return self.l[o[k]].s-16000;}
+        Rider t=self.l[o[self.tail_]];self.pace_=t.v;return t.s-20000-nth*SPACED;}
+    int pace_;
+    void drives_(int me,int nth){Car a=self.cars[me];if(a.gone){return;}int to=self.meant_(a,nth);if(a.s>self.finish-200000){a.gone=true;return;}int want=m_clamp(self.pace_+m_clamp((to-a.s)/3,-5000,5000),1500,16000);a.v=m_clamp(want,a.v-160,a.v+80);
+        if((self.now/TICK+me*3)%25==0){// a way past whoever is slower, or behind them if there is none
+            int best=1<<40;int go=a.side;int base=-1100;if(!a.motor_bike()){base=-900;}for(int c=-7;c<=7;c+=1){int side=a.side+c*300;if(m_abs(side)>self.r.half(m_clamp(a.s+4000,0,self.finish))-a.wide/2-250){if(c!=0){continue;}}int cost=m_abs(c)*40+m_abs(side-base)/12;int gap=20000;
+                for(int i=0;i<self.l.len();i+=1){Rider q=self.l[i];int d=q.s-a.s-(a.long_+BIKE_LONG)/2;if(d<16000&&d> -a.long_-BIKE_LONG-600&&m_abs(q.side-side)<(a.wide+BIKE_WIDE)/2+CLEAR_OF+80){if(d<0){if(c!=0){cost+=4000;}}else if(q.v<a.v+300){gap=m_min(gap,d);}}}
+                for(int i=0;i<self.cars.len();i+=1){Car q=self.cars[i];int d=q.s-a.s-(a.long_+q.long_)/2;if(i!=me&&!q.gone&&d<9000&&d> -a.long_-q.long_-600&&m_abs(q.side-side)<(a.wide+q.wide)/2+CLEAR_OF){if(d<0){if(c!=0){cost+=4000;}}else if(q.v<a.v){gap=m_min(gap,d);}}}
+                if(gap<16000){cost+=(16000-gap)/8;}if(cost<best){best=cost;go=side;}}a.wants=go;}
+        // It slows for whoever is before it, and stops short if it has to.
+        int far=a.v*TICK/1000;int across=m_clamp(a.wants-a.side,-m_max(far/9,4),m_max(far/9,4));int room=0;for(int k=4;k>0;k-=1){if(self.clear_way_(me,a.s+a.v*k/5,a.side)){room=k;break;}}if(room<4){a.v=m_max(a.v-m_min(a.v/12,240),0);}
+        if(self.clear_way_(me,a.s+far,a.side+across)){a.s+=far;a.side+=across;}else if(self.clear_way_(me,a.s+far,a.side)){a.s+=far;}else{// The road narrows, or somebody is beside: in towards the middle if there is room for it, or no further.
+            int in_=a.side-m_clamp(a.side,-40,40);if(self.clear_way_(me,a.s+far/2,in_)){a.s+=far/2;a.side=in_;}else if(self.clear_way_(me,a.s,in_)){a.side=in_;}a.v=a.v*9/10;}
+        int hard=a.v*a.v/1000*self.r.bend(a.s)/9807;a.lean+=(m_clamp(hard,-520,520)-a.lean)/8;}
+    // The only way to change place. As far as asked, or straight on, or not at all: gives what was gone.
+    int moves(int me,int far,int across){Rider a=self.l[me];int s=a.s+far;if(across!=0&&self.free_(me,s,a.side+across)){a.s=s;a.side+=across;return far;}if(self.free_(me,s,a.side)){a.s=s;return far;}
+        // As the road narrows a rider comes in with it.
+        int in_=m_clamp(a.side,-self.room(s),self.room(s));if(in_!=a.side&&self.free_(me,s,in_)){a.s=s;a.side=in_;return far;}
+        for(int k=3;k>0;k-=1){int f=far*k/4;if(self.free_(me,a.s+f,a.side)){a.s+=f;return f;}}return 0;}
+    void sorted_(){List<int> o=self.order;for(int i=1;i<o.len();i+=1){int a=o[i];int s=self.l[a].s;int k=i-1;while(k>=0&&self.l[o[k]].s<s){o[k+1]=o[k];k-=1;}o[k+1]=a;}for(int i=0;i<o.len();i+=1){self.place_[o[i]]=i;}}
+    // What part of the drag of one alone is left, thousandths, at the k-th place.
+    int shelter_(int k,int side){Rider a=self.l[self.order[k]];int f=1000;for(int i=k-1;i>=0;i-=1){Rider q=self.l[self.order[i]];int gap=q.s-a.s-BIKE_LONG;if(gap>WAKE){break;}int off=m_abs(q.side-side);if(off>ASIDE||gap< -900){continue;}int deep=380*(WAKE-m_max(gap-300,0))/WAKE;deep=deep*(WAKE-m_max(gap-300,0))/WAKE;f=f*(1000-deep*(ASIDE*ASIDE-off*off)/(ASIDE*ASIDE))/1000;}return m_max(f,80);}
+    // ---- one moment ----
+    void step(){self.sorted_();int n=self.l.len();int head=-1;List<int> front=new List<int>(n,0);List<int> rank=new List<int>(n,0);
+        // Those with no more than a dozen metres between them ride as one bunch, and look to whoever leads it.
+        for(int i=0;i<n;i+=1){int me=self.order[i];if(i==0||self.l[self.order[i-1]].s-self.l[me].s>12000||self.l[self.order[i-1]].home>0){head=i;}front[me]=self.order[head];rank[me]=i-head;}
+        for(int i=0;i<n;i+=1){int me=self.order[i];Rider a=self.l[me];if(a.home>0){self.rolls_on_(me);continue;}self.rides_(me,i,front[me],rank[me]);}
+        if(self.cars.len()>0){if(self.now%1000==0){self.favourites_();}int nth=0;for(int i=0;i<self.cars.len();i+=1){self.drives_(i,nth);if(self.cars[i].post==FOLLOWS){nth+=1;}}}self.now+=TICK;}
+    void rides_(int me,int k,int front,int rank){Rider a=self.l[me];int second=self.now/1000;bool turn=(self.now/TICK+me)%25==0;P3 way=self.r.along(a.s);int slope=way.y;int togo=self.finish-a.s;
+        if(turn){self.thinks_(me,rank,slope,togo,second);}
+        a.shelter=self.shelter_(k,a.side);
+        // What they may ask of their legs now.
+        int full=a.left*1000/m_max(a.store,1);int most=a.cp;if(a.cracked){most=a.cp*88/100;}else{most+=a.cp*m_min(full,1000)/1000*85/100;if(full<60){most=a.cp*97/100;}}
+        if(a.attack>0){a.attack-=TICK;if(a.attack<=0){a.attack=0;a.tempo=70000+dice(self.seed+me,91)*60;}}else if(a.tempo>0){a.tempo-=TICK;}
+        int want=a.cp;Rider f=self.l[front];
+        if(a.cracked){want=a.cp*84/100;}
+        else if(togo<260000&&full>40){want=a.cp*2;}
+        else if(a.attack>0){want=a.cp*168/100;}
+        else if(rank==0){want=a.cp*94/100;if(a.job==HELPER||a.job==CLIMBER){want=a.cp*(1010+m_min(full,1000)*45/1000)/1000;}if(a.job==CAPTAIN&&a.tempo>0){want=a.cp*106/100;}if(slope<400){want=want*92/100;}if(self.l.len()>0&&a.job==FAST){want=a.cp*88/100;}}
+        else{// In a bunch: their own place in it, a little behind the leader, and whatever it takes to keep it.
+            int back=1900+self.keeps_(a,rank)*430;int short_=f.s-back-a.s;int v=f.v+m_clamp(short_/9,-900,1500);
+            // Nearer than that it is the wheels about them that they go by.
+            int to=self.beside_(me,k);if(to<NOBODY_NEAR){Rider q=self.l[self.by_];int ease=0;if(rank+5<self.keeps_(a,rank)){ease=400;}v=q.v+m_clamp((to-ease-a.s)/3,-900,1500);}int dv=v-a.v;want=self.needs_(a,slope,v)+m_clamp(dv,-700,700)*a.kg/1000*a.v/1000*8/10;if(f.attack>0&&a.job!=CAPTAIN){want=m_min(want,a.cp*104/100);}want=m_max(want,0);}
+        a.power=m_clamp(want,0,most);
+        // The store: spent above cp, filled below it, faster the emptier it is.
+        if(a.power>a.cp){a.left=m_max(a.left-(a.power-a.cp)*TICK/1000,0);}else{a.left=m_min(a.left+(a.cp-a.power)*(a.store-a.left)/a.store*TICK/1000,a.store);}if(a.left*100<a.store*3){a.cracked=true;}if(a.cracked&&a.left*100>a.store*45){a.cracked=false;}
+        self.goes_(me,slope);}
+    // Where the riders just ahead leave room for one: off the back of the wheel in front, and by those to either side AFT behind, so that a bunch is a lattice of diamonds and not rows. by_: whose place it goes by.
+    int by_;
+    int beside_(int me,int k){Rider a=self.l[me];int to=NOBODY_NEAR;for(int i=k-1;i>=0;i-=1){Rider q=self.l[self.order[i]];if(q.s-a.s>8000){break;}if(q.home>0){continue;}int off=m_abs(q.side-a.side);int at=NOBODY_NEAR;if(off<BIKE_WIDE){at=q.s-BIKE_LONG-300-(me*37)%350;}else if(off<BIKE_WIDE*3/2){at=q.s-AFT;}if(at<to){to=at;self.by_=self.order[i];}}return to;}
+    // How far back from the front of a bunch somebody likes to be: captains among the first, with their helpers before them.
+    int keeps_(Rider a,int rank){int k=a.number*3+a.team%5;if(a.job==CAPTAIN){k=4+a.team%7;}if(a.job==CLIMBER){k=3+a.team%9;}if(a.job==FAST){k+=26;}return m_min(k,rank+8);}
+    int needs_(Rider a,int slope,int v){int f=a.kg*9807/1000*slope/16384+a.kg*9807/1000*GRIP/10000+AIR*a.cda*(v*v/1000)/2/10000000*a.shelter/1000;return m_max(f,0)*v/1000*1000/975;}
+    // Legs into metres.
+    void goes_(int me,int slope){Rider a=self.l[me];int push=a.power*975/1000*1000/m_max(a.v,1500);int f=a.kg*9807/1000*slope/16384+a.kg*9807/1000*GRIP/10000+AIR*a.cda*(a.v*a.v/1000)/2/10000000*a.shelter/1000;int acc=(push-f)*1000/(a.kg+1100);a.creep+=acc*TICK;int more=a.creep/1000;a.creep-=more*1000;a.v=m_clamp(a.v+more,1500,25000);
+        // The inside of a bend is the shorter way.
+        int bend=self.r.bend(a.s);int far=a.v*TICK/1000*1000/m_clamp(1000-bend*a.side/1000,600,1400);int across=m_clamp(a.wants-a.side,-14,14);int gone=self.moves(me,far,across);if(gone<far){a.v=m_max(a.v-(far-gone)*1000/TICK/3,1500);}
+        int hard=a.v*a.v/1000*bend/9807;a.lean+=(m_clamp(hard,-420,420)-a.lean)/8;             // thousandths of a radian or near it, to the right
+        // The sprocket that lets the legs turn best: slower where it is steep, slower still out of the saddle.
+        if(a.gear==0||(self.now/TICK+me)%50==0){int beat=92-slope/110;if(a.stands){beat-=12;}int g=a.v*60/m_max(beat,60);a.gear=geared_(g);}a.crank=a.crank+gone*65536/a.gear;if(a.stands){a.rise=m_min(a.rise+TICK*3/2,1000);}else{a.rise=m_max(a.rise-TICK*3/2,0);}a.beat=a.v*60/a.gear;
+        if(a.s>=self.finish&&a.home==0){a.home=self.now;}}
+    void rolls_on_(int me){Rider a=self.l[me];a.power=90000;a.stands=false;a.v=m_max(a.v-12,2500);int far=a.v*TICK/1000;if(a.s+far<(self.r.metres-3)*1000){self.moves(me,far,0);a.crank+=far*65536/m_max(a.gear,1);}}
+    // ---- once a second ----
+    void thinks_(int me,int rank,int slope,int togo,int second){Rider a=self.l[me];int full=a.left*1000/m_max(a.store,1);int h=self.seed*31+second*1009+me*13;
+        // Out of the saddle: to attack, to sprint, where it is steepest, and now and then to ease the back.
+        if(a.up_for>0){a.up_for-=1;}else if(dice(h,81)<6+m_max(slope-1500,0)/60){a.up_for=8+dice(h,82)/60;}a.stands=a.attack>0||a.up_for>0||(togo<260000&&!a.cracked);
+        // An attack: by a captain with something left, near the front, where it is steep, and not straight after another.
+        if(a.job==CAPTAIN&&!a.cracked&&a.attack==0&&a.tempo<=0&&togo<9500000&&togo>400000&&full>640&&rank<UP_FRONT&&slope>1250&&second-self.last_attack>45&&dice(h,83)<22){a.attack=13000+dice(h,84)*12;self.attacks+=1;self.last_attack=second;}
+        // Where on the road: a way past if somebody slower is in it, a wheel to sit on if not, and the inside of the bend that is coming.
+        int best=1<<40;int bend=self.r.bend(a.s+9000);int go=a.side;int k=self.place_[me];int room=self.room(a.s+4000);
+        // Whoever has lost the favourites hears a horn behind them, and keeps to one side.
+        bool horn=false;if(k>self.tail_){for(int i=0;i<self.cars.len();i+=1){Car q=self.cars[i];if(!q.gone&&!q.motor_bike()&&a.s-q.s<30000&&a.s-q.s> -2000){horn=true;}}}
+        for(int c=-6;c<=6;c+=1){int side=a.side+c*230;if(m_abs(side)>room){continue;}int cost=m_abs(c)*55+m_abs(side)*30/1000;cost-=side*m_clamp(bend,-40,40)*3/1000;if(horn){cost+=(room-side)*45/100;}int clear_=20000;int wheel=20000;
+            for(int i=k-1;i>=0;i-=1){Rider q=self.l[self.order[i]];int gap=q.s-a.s-BIKE_LONG;if(gap>9000){break;}int off=m_abs(q.side-side);if(off<BIKE_WIDE+40){if(gap<0&&c!=0){cost+=3000;}if(q.v+120<a.v||q.cracked||(a.attack>0)){clear_=m_min(clear_,m_max(gap,0));}else{wheel=m_min(wheel,m_max(gap,0));}}}
+            for(int i=k+1;i<self.order.len();i+=1){Rider q=self.l[self.order[i]];int gap=a.s-q.s;if(gap>BIKE_LONG+200){break;}if(m_abs(q.side-side)<BIKE_WIDE+40&&c!=0){cost+=3000;}}
+            for(int i=0;i<self.cars.len();i+=1){Car q=self.cars[i];int gap=q.s-a.s-(q.long_+BIKE_LONG)/2;if(q.gone||gap>12000||gap< -q.long_-BIKE_LONG-400||m_abs(q.side-side)>=(q.wide+BIKE_WIDE)/2+CLEAR_OF){continue;}if(gap<0){if(c!=0){cost+=3000;}}else if(q.v<a.v+400){clear_=m_min(clear_,gap*9/12);}}
+            if(clear_<9000){cost+=(9000-clear_)/12;}if(rank>0&&wheel>9000){cost+=130;}else if(wheel<9000){cost+=wheel/60;}
+            // Nobody rides level with a wheel that could sweep theirs away, if they can help it.
+            if(cost<best){best=cost;go=side;}}a.wants=go;}
+    void until(int ms){while(self.now<ms){self.step();}}
+    int leader(){return self.order[0];}
+}
+// The nearest there is: 52 and 36 teeth before, 11 to 34 behind. mm for a turn of the crank.
+int geared_(int g){List<int> back=new List<int>();back.push(11);back.push(12);back.push(13);back.push(14);back.push(15);back.push(17);back.push(19);back.push(21);back.push(24);back.push(27);back.push(30);back.push(34);int best=WHEEL;for(int k=0;k<24;k+=1){int t=36;if(k>11){t=52;}int m=WHEEL*t/back[k%12];if(m_abs(m-g)<m_abs(best-g)){best=m;}}return best;}
+// The bunch comes to the foot of the climb ninety strong; six who got away earlier have two and a half minutes on it, and those who are no climbers come behind in their own time.
+export Race race(Relief r,int seed){Race c=new Race{r:r,l:new List<Rider>(),order:new List<int>(),now:0,seed:seed,finish:(r.metres-90)*1000,attacks:0,last_attack:0,cars:new List<Car>(),by_:0,place_:new List<int>(),head_:0,tail_:0,pace_:0};int away=0;
+    for(int t=0;t<TEAMS;t+=1){for(int n=1;n<=EACH;n+=1){int h=seed*977+t*64+n;int job=HELPER;if(n==1){job=CAPTAIN;}if(n==2){job=CLIMBER;}if(n>6){job=FAST;}int body=57500+dice(h,1)*13;if(job==FAST){body=71000+dice(h,1)*11;}if(job==HELPER){body=62000+dice(h,1)*12;}
+            // Watts to the kilogram that each can hold after five hours in the saddle: supposed, from what climbs like this one have been ridden at.
+            int per=5000+dice(h,2)*6/10;if(job==CAPTAIN){per=5780+dice(h,2)*42/100;}if(job==CLIMBER){per=5480+dice(h,2)*45/100;}if(job==FAST){per=4350+dice(h,2)*4/10;}int store=13000+dice(h,3)*9;if(job==FAST){store+=5000;}
+            Rider a=new Rider{team:t,number:n,job:job,kg:body+8900,cp:body*per/1000,store:store*1000,left:store*1000*9/10,cda:2700+(body-55000)*4/100,s:0,side:0,v:6200,power:0,wants:0,lean:0,crank:dice(h,4)*64,gear:0,beat:0,stands:false,up_for:0,attack:0,tempo:0,cracked:false,home:0,shelter:1000,creep:0,rise:0};c.l.push(a);c.order.push(c.l.len()-1);c.place_.push(0);}}
+    // Laid out in rows of four, everyone where they like to be.
+    List<int> want=new List<int>();for(int i=0;i<c.l.len();i+=1){Rider a=c.l[i];int k=c.keeps_(a,200)*16+dice(seed+i,5)*24/1024;if((a.job==CLIMBER||a.job==HELPER)&&away<6&&a.team%3==2&&a.number==2+a.team%2){k=-9000+away;away+=1;}if(a.job==FAST||(a.job==HELPER&&dice(seed+i,6)<330)){k+=100000;}want.push(k);}
+    int row=0;for(int k=0;k<c.l.len();k+=1){int best=-1;for(int i=0;i<want.len();i+=1){if(want[i]<1000000&&(best<0||want[i]<want[best])){best=i;}}Rider a=c.l[best];int s=300000-row/4*2400;if(want[best]<0){s=300000+900000+(6-row)*2300;}else if(want[best]>=100000){s-=170000;}a.s=s;if(want[best]>=0){a.side=(row%4)*900-1350;}a.wants=a.side;want[best]=1<<30;row+=1;}
+    // And what drives: ahead of the six, behind them, and behind the first ninety.
+    c.sorted_();c.cars.push(car_(LEADS,-1,1240000));c.cars.push(car_(CLEARS,-1,1270000));c.cars.push(car_(FILMS,-1,322000));c.cars.push(car_(SPARES,-1,1170000));for(int k=0;k<TEAM_CARS;k+=1){c.cars.push(car_(FOLLOWS,(k*7+seed)%TEAMS,228000-k*SPACED));}c.favourites_();return c;}
+Car car_(int post,int team,int s){Car c=new Car{post:post,team:team,s:s,side:-400,v:6000,wants:-400,long_:CAR_LONG,wide:CAR_WIDE,lean:0,gone:false};if(c.motor_bike()){c.long_=MOTO_LONG;c.wide=MOTO_WIDE;}if(post==SPARES){c.long_=5155;c.wide=1995;}return c;}

@@ -1,0 +1,530 @@
+// Keel wardrobe: leathers. What somebody wears on a motorcycle: a leather jacket and trousers, gloves, boots, a neck tube and a helmet that covers the whole head. Nobody's design, and no marks on it.
+//
+//   MotorcycleKit k=motorcycle_kit().coloured(0x7A1F24,0x1A1B1E,0x1A1B1E);      jacket, its shoulders and arms, trousers
+//   MovingPerson w=in_leathers(a,k,p);                                         a: from anyone() or person_for(); then w.at_pose(...), w.lively(...) as for anybody
+//   k.helmet=false;                                                            for somebody who has taken it off
+//   LeatherPieces l=leathers_alone(a,k,p);                                     the pieces by themselves, cut to that body in its rest pose, for a program that carries them itself
+//
+// Leather is a millimetre and more thick and has a lining, so no muscle shows through: each piece is the body's own shape, let out. It creases across the limb at a joint and round the waist, and
+// is smooth where the shoulders, elbows and knees are padded. How far it is let out, the creases and the pads are by eye.
+// It is cut in the rest pose and carried from there, since hands that lie on the thighs would be cut in one with the trousers.
+// Everybody keeps on what the shared body always has: close shorts, and for a woman her bra.
+export struct MotorcycleKit {
+    int jacket;
+    int panels;         // the shoulders and the outside of the arms
+    int trousers;
+    int piping;         // where the panels meet
+    int gloves;
+    int boots;
+    int tube;           // round the neck
+    int shell;          // the helmet
+    int visor;
+    bool helmet;
+    int room;           // how far the jacket stands off the body, mm
+    int leg_room;       // the same for the trousers
+    MotorcycleKit coloured(int jacket, int panels, int trousers) {
+        self.jacket = jacket;
+        self.panels = panels;
+        self.trousers = trousers;
+        return self;
+    }
+}
+export MotorcycleKit motorcycle_kit() {
+    return new MotorcycleKit{jacket: 0x1D1E21, panels: 0x3A3C41, trousers: 0x17181B, piping: 0xB9BBBD, gloves: 0x131417, boots: 0x141518, tube: 0x24262B, shell: 0xE4E4E0, visor: 0x0B0C0E, helmet: true, room: 24, leg_room: 13};
+}
+// boots: how the leather goes up the shin and over the foot; soles: what that foot stands on. Left before right.
+export struct LeatherPieces {
+    Rig rest;
+    Carved jacket;
+    Carved trousers;
+    List<Carved> gloves;
+    List<Carved> boots;
+    List<Carved> soles;
+    Carved tube;
+    Carved helmet;      // nothing in it when the kit has none
+}
+Stock_ hide_leather_(int rgb) { return stock_of(OF_RUBBER, rgb, 3, 540); }
+Stock_ enamel_(int rgb, int rough) { return stock_of(OF_RUBBER, rgb, 9, rough); }
+P3 leather_shift_(P3 p, int x, int y, int z) { return p3(p.x + x, p.y + y, p.z + z); }
+int per_mm_of_(Physique b) { return PER_MM * (b.tall * 1000 / 1750) / 1000; }
+// ---- the cloth ----
+int leather_wave_(int far, int length) { return turn_sine_((far * WHOLE_TURN / length) & (WHOLE_TURN - 1)) >> 4; }
+// 1024 on a pad, going to nothing at its edge. Shoulders and elbows are padded on the outside and knees in front.
+int leather_padded_(Rig r, P3 p, int per) {
+    int most = 0;
+    for (int i = 0; i < 2; i += 1) {
+        int a = 1 - 2 * i;
+        P3 s = r.upper[i].put(a * 34 * per, 14 * per, 0);
+        P3 e = r.fore[i].put(0, -14 * per, -52 * per);
+        P3 k = r.shin[i].put(0, -6 * per, 62 * per);
+        most = m_max(most, 1024 - gently_(far_apart(p, s), 52 * per, 72 * per));
+        most = m_max(most, 1024 - gently_(far_apart(p, e), 44 * per, 62 * per));
+        most = m_max(most, 1024 - gently_(far_apart(p, k), 60 * per, 82 * per));
+    }
+    return most;
+}
+// Ridges across a limb about each joint, thinning out away from it, and round the waist.
+struct Folds_ { At_ at; int far; int step; }
+List<Folds_> folds_of_(Rig r) {
+    List<Folds_> l = new List<Folds_>();
+    for (int i = 0; i < 2; i += 1) {
+        l.push(new Folds_{at: r.fore[i], far: 130, step: 34});
+        l.push(new Folds_{at: r.shin[i], far: 150, step: 40});
+        l.push(new Folds_{at: r.upper[i], far: 120, step: 44});
+        l.push(new Folds_{at: r.thigh[i], far: 130, step: 46});
+    }
+    l.push(new Folds_{at: r.waist, far: 330, step: 64});
+    return l;
+}
+int fold_at_(List<Folds_> l, P3 p, int per) {
+    int out = 0;
+    for (int k = 0; k < l.len(); k += 1) {
+        P3 q = l[k].at.back(p);
+        int far = l[k].far * per;
+        int d = whole_root_(q.x * q.x + q.y * q.y + q.z * q.z);
+        if (d >= far) { continue; }
+        int step = l[k].step * per;
+        int lean = q.x * (3 + k % 3) / 9 + q.z * (2 - k % 4) / 7 + leather_wave_(q.x + q.z, 150 * per) * 9 * per / 65536;
+        out += (leather_wave_(q.y + lean, step) * 3 + leather_wave_(q.y * 2 - lean * 3, step * 3) * 2) * per * 9 / 5 / 65536 * (1024 - d * 1024 / far) / 1024;
+    }
+    return m_clamp(out, -9 * per, 11 * per);
+}
+void leather_creased_(Carved f, Rig r, int per) {
+    List<Folds_> l = folds_of_(r);
+    for (int v = 0; v < f.pos.len(); v += 3) {
+        P3 p = p3(f.pos[v], f.pos[v + 1], f.pos[v + 2]);
+        int pad = leather_padded_(r, p, per);
+        int out = (fold_at_(l, p, per) * (1024 - pad) + 7 * per * pad) / 1024;
+        for (int k = 0; k < 3; k += 1) { f.pos[v + k] = f.pos[v + k] + f.nor[v + k] * out / 16384; }
+    }
+    sloped_afresh_(f);
+}
+P3 corner_of_(List<int> l, int i) { return p3(l[i * 3], l[i * 3 + 1], l[i * 3 + 2]); }
+void sloped_afresh_(Carved f) {
+    List<int> m = new List<int>(f.pos.len(), 0);
+    for (int t = 0; t + 2 < f.tri.len(); t += 3) {
+        P3 a = corner_of_(f.pos, f.tri[t]);
+        P3 u = less(corner_of_(f.pos, f.tri[t + 1]), a);
+        P3 w = less(corner_of_(f.pos, f.tri[t + 2]), a);
+        int x = u.y * w.z - u.z * w.y;
+        int y = u.z * w.x - u.x * w.z;
+        int z = u.x * w.y - u.y * w.x;
+        for (int k = 0; k < 3; k += 1) {
+            int e = f.tri[t + k] * 3;
+            m[e] = m[e] + x;
+            m[e + 1] = m[e + 1] + y;
+            m[e + 2] = m[e + 2] + z;
+        }
+    }
+    for (int v = 0; v < m.len(); v += 3) {
+        int l = whole_root_(m[v] * m[v] + m[v + 1] * m[v + 1] + m[v + 2] * m[v + 2]);
+        if (l == 0) { continue; }
+        int s = 1;
+        if (m[v] * f.nor[v] + m[v + 1] * f.nor[v + 1] + m[v + 2] * f.nor[v + 2] < 0) { s = -1; }
+        for (int k = 0; k < 3; k += 1) { f.nor[v + k] = s * m[v + k] * 16384 / l; }
+    }
+    size_up(f);
+}
+// An edge is folded in: a lip of 3 mm towards the body, so that the leather has a thickness wherever it ends.
+Cast lipped_(Cast s, int per) {
+    Carved f = s.f;
+    int n = s.near.len();
+    int end = f.of_.len();
+    Table_ seen = pairs_(f.tri.len() * 2);
+    for (int t = 0; t < end * 3; t += 1) {
+        int i = f.tri[t];
+        int j = f.tri[t - t % 3 + (t + 1) % 3];
+        seen.put(m_min(i, j), m_max(i, j), m_max(seen.find(m_min(i, j), m_max(i, j)), 0) + 1);
+    }
+    List<int> rim = new List<int>();
+    List<int> way = new List<int>(n * 3, 0);
+    for (int t = 0; t < end * 3; t += 1) {
+        int i = f.tri[t];
+        int j = f.tri[t - t % 3 + (t + 1) % 3];
+        if (seen.find(m_min(i, j), m_max(i, j)) != 1) { continue; }
+        rim.push(i);
+        rim.push(j);
+        P3 u = less(corner_of_(f.pos, j), corner_of_(f.pos, i));
+        P3 o = corner_of_(f.nor, i);
+        P3 side = p3((u.y * o.z - u.z * o.y) >> 8, (u.z * o.x - u.x * o.z) >> 8, (u.x * o.y - u.y * o.x) >> 8);
+        for (int e = 0; e < 2; e += 1) {
+            int v = i;
+            if (e == 1) { v = j; }
+            way[v * 3] = way[v * 3] + side.x;
+            way[v * 3 + 1] = way[v * 3 + 1] + side.y;
+            way[v * 3 + 2] = way[v * 3 + 2] + side.z;
+        }
+    }
+    List<int> own = new List<int>(n, -1);
+    for (int e = 0; e < rim.len(); e += 1) {
+        int v = rim[e];
+        if (own[v] >= 0) { continue; }
+        own[v] = s.near.len();
+        P3 w = one_long(corner_of_(way, v));
+        for (int k = 0; k < 2; k += 1) {
+            for (int c = 0; c < 3; c += 1) {
+                f.pos.push(f.pos[v * 3 + c] - f.nor[v * 3 + c] * k * 3 * per / 16384);
+                f.grain.push(f.grain[v * 3 + c]);
+            }
+            f.nor.push(w.x >> 6);
+            f.nor.push(w.y >> 6);
+            f.nor.push(w.z >> 6);
+            s.near.push(s.near[v]);
+        }
+    }
+    for (int e = 0; e < rim.len(); e += 2) {
+        int a = own[rim[e]];
+        int b = own[rim[e + 1]];
+        f.face_(0, b, a, b + 1, false);
+        f.face_(0, a, a + 1, b + 1, false);
+    }
+    size_up(f);
+    return s;
+}
+// What lies where g is below zero, in a leather of its own. The line is cut, so it is as clean as a seam.
+void pieced_(Carved o, Cast s, List<int> g, Stock_ of) {
+    Cast part = cut_along(s, g);
+    if (part.f.tri.len() == 0) { return; }
+    part.f.parts[0] = of;
+    o.take(part.f, 0, 0, 0);
+}
+// Below zero where g is less than `by`, or with over set where it is more.
+List<int> beside_(List<int> g, int by, bool over) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < g.len(); i += 1) {
+        if (over) { l.push(by - g[i]); } else { l.push(g[i] - by); }
+    }
+    return l;
+}
+// ---- the pieces ----
+// Above a line that dips at the breastbone and between the shoulder blades, and all down the outside of each arm.
+List<int> panel_line_(Cast s, Physique b, Rig r, int per) {
+    List<int> g = new List<int>();
+    int sy = b.tall * (1000 - b.legs) / 1000 * PER_MM * 340 / 1000;
+    int out = b.shoulder * b.tall / 2000 * PER_MM;
+    for (int i = 0; i < s.near.len(); i += 1) {
+        P3 p = corner_of_(s.f.pos, i);
+        P3 q = r.chest.back(p);
+        int yoke = q.y - (sy - 62 * per + m_abs(q.x) * 22 / 100);
+        int arm = 0;
+        int side = 0;
+        if (q.x < 0) { side = 1; }
+        P3 u = r.upper[side].back(p);
+        P3 f = r.fore[side].back(p);
+        int a = 1 - 2 * side;
+        if (f.y < 0) { arm = a * f.x - 2 * per; } else { arm = a * u.x - 2 * per; }
+        int on_arm = gently_(a * q.x, out - 24 * per, out + 26 * per);
+        g.push((yoke * (1024 - on_arm) + arm * on_arm) / 1024);
+    }
+    return g;
+}
+// The panels of a jacket, and piping of 5 mm where they meet. The piping is cut one side at a time, or it would break up wherever it is narrower than what it is cut from.
+void in_panels_(Carved o, Cast s, MotorcycleKit k, Physique b, Rig r, int per) {
+    int half = 5 * per / 2;
+    List<int> g = panel_line_(s, b, r, per);
+    pieced_(o, s, beside_(g, -half, false), hide_leather_(k.jacket));
+    Cast rest = cut_along(s, beside_(g, -half, true));
+    List<int> h = panel_line_(rest, b, r, per);
+    pieced_(o, rest, beside_(h, half, false), hide_leather_(k.piping));
+    pieced_(o, rest, beside_(h, half, true), hide_leather_(k.panels));
+}
+// How far a corner is to the left of a line down the front, or with left unset to the right of it; behind, it is on neither side.
+List<int> front_line_(Cast s, Rig r, int half, bool left) {
+    List<int> g = new List<int>();
+    for (int i = 0; i < s.near.len(); i += 1) {
+        P3 q = r.chest.back(corner_of_(s.f.pos, i));
+        int x = q.x - half;
+        if (!left) { x = -half - q.x; }
+        g.push(m_max(x, -q.z));
+    }
+    return g;
+}
+P3 low_corner_(Rig r) { return leather_shift_(r.pelvis.o, -36000, -36000, -12000); }
+P3 high_corner_(Rig r) { return leather_shift_(r.pelvis.o, 36000, 26000, 14000); }
+Carved jacket_cut_(Physique b, Rig r, Clay q, MotorcycleKit k, int per, int cell) {
+    At_ t = r.chest;
+    int sy = b.tall * (1000 - b.legs) / 1000 * PER_MM * 340 / 1000;
+    int out = b.shoulder * b.tall / 2000 * PER_MM - 16 * per;
+    List<Edge_> l = new List<Edge_>();
+    l.push(new Edge_{kind: 2, f: t, g: t, a: 66 * per, b: sy + 88 * per, c: 0, d: -40 * per, r: 0});
+    l.push(new Edge_{kind: 1, f: r.pelvis, g: r.pelvis, a: 0, b: 0, c: 0, d: 0, r: 0});
+    for (int i = 0; i < 2; i += 1) { l.push(new Edge_{kind: 3, f: r.fore[i], g: t, a: -r.forearm + 20 * per, b: out, c: 3, d: 1 - 2 * i, r: 0}); }
+    Cast s = largest_(worn_tight(q, k.room * per, cell, low_corner_(r), high_corner_(r), l));
+    leather_creased_(s.f, r, per);
+    s = lipped_(s, per);
+    // A zip of 7 mm down the front, cut out first, and then the panels on either side of it.
+    Carved o = carved();
+    int half = 7 * per / 2;
+    List<int> g = front_line_(s, r, half, true);
+    in_panels_(o, cut_along(s, beside_(g, 0, true)), k, b, r, per);
+    Cast front = cut_along(s, g);
+    List<int> h = front_line_(front, r, half, false);
+    pieced_(o, front, h, enamel_(0x55585C, 330));
+    // `front` reaches to the right of the zip too, and all the way round to the side
+    in_panels_(o, cut_along(front, beside_(h, 0, true)), k, b, r, per);
+    size_up(o);
+    return o;
+}
+Carved trousers_cut_(Rig r, Clay q, MotorcycleKit k, int per, int cell) {
+    List<Edge_> l = new List<Edge_>();
+    l.push(new Edge_{kind: 0, f: r.pelvis, g: r.pelvis, a: 90 * per, b: 0, c: 0, d: 0, r: 0});
+    for (int i = 0; i < 2; i += 1) { l.push(new Edge_{kind: 3, f: r.shin[i], g: r.pelvis, a: -(r.shank - 150 * per), b: 0, c: 8, d: 1 - 2 * i, r: 0}); }
+    Cast s = largest_(worn_tight(q, k.leg_room * per, cell, low_corner_(r), high_corner_(r), l));
+    leather_creased_(s.f, r, per);
+    s.f.parts[0] = hide_leather_(k.trousers);
+    return s.f;
+}
+// Over the wrist, and under the end of the sleeve. By whose flesh it is: a hand beside a thigh takes none of that with it.
+Carved glove_cut_(Rig r, Clay q, int i, MotorcycleKit k, int per) {
+    P3 o = r.hand[i].put(0, -60 * per, 0);
+    int far = 190 * per;
+    Cast s = q.mould(48, 5 * per / 2, p3(o.x - far, o.y - far, o.z - far), p3(o.x + far, o.y + far, o.z + far));
+    List<int> g = new List<int>();
+    for (int v = 0; v < s.near.len(); v += 1) {
+        int n = s.near[v];
+        int over = r.fore[i].back(corner_of_(s.f.pos, v)).y + r.forearm - 78 * per;
+        if (n < 30 || n >= 50 || n % 2 != i) { over = m_max(over, 30 * per); }
+        g.push(over);
+    }
+    Cast w = lipped_(largest_(cut_along(s, g)), per);
+    w.f.parts[0] = hide_leather_(k.gloves);
+    return w.f;
+}
+// Up to 230 mm below the knee, over the ends of the trousers, with a strap above the ankle.
+Carved boot_cut_(Rig r, Clay q, int i, MotorcycleKit k, int per, int cell) {
+    At_ s = r.shin[i];
+    List<Edge_> l = new List<Edge_>();
+    l.push(new Edge_{kind: 0, f: s, g: s, a: -r.shank + 230 * per, b: 0, c: 0, d: 0, r: 0});
+    P3 m = r.foot[i].o;
+    Cast w = lipped_(largest_(worn_tight(q, 19 * per, cell, leather_shift_(m, -6000, -1800, -7000), leather_shift_(m, 6000, 9500, 8000), l)), per);
+    // The shaft has room for a trouser leg in it; the foot fits closer.
+    for (int v = 0; v < w.near.len(); v += 1) {
+        P3 p = corner_of_(w.f.pos, v);
+        int in_ = 9 * per * (1024 - gently_(s.back(p).y + r.shank, 10 * per, 80 * per)) / 1024;
+        for (int c = 0; c < 3; c += 1) { w.f.pos[v * 3 + c] = w.f.pos[v * 3 + c] - w.f.nor[v * 3 + c] * in_ / 16384; }
+    }
+    List<int> g = new List<int>();
+    for (int v = 0; v < w.near.len(); v += 1) { g.push(m_abs(s.back(corner_of_(w.f.pos, v)).y + r.shank - 92 * per) - 14 * per); }
+    Carved o = carved();
+    pieced_(o, w, beside_(g, 0, true), hide_leather_(k.boots));
+    pieced_(o, w, g, stock_of(OF_RUBBER, k.boots, 9, 300));
+    size_up(o);
+    return o;
+}
+Shoe boot_sole_(MotorcycleKit k) { return new Shoe{upper: k.boots, sole: 0x101113, trim: k.boots, kind: 1}; }
+// What a shoe gives a boot: its sole and its toe. The laces go, and so does what is above the sole behind the toes, which would come out through the shaft when the ankle bends.
+Carved sole_and_toe_(Carved f, At_ foot, int per) {
+    Carved o = carved();
+    o.parts = f.parts;
+    o.pos = f.pos;
+    o.nor = f.nor;
+    o.grain = f.grain;
+    for (int t = 0; t < f.of_.len(); t += 1) {
+        Stock_ m = f.parts[f.of_[t]];
+        P3 q = foot.back(corner_of_(f.pos, f.tri[t * 3]));
+        bool high = q.y > m_max(q.z - 36 * per, 0) * 2 - 26 * per;
+        if (m.matter == OF_PLAIN && (m.which == LACED_ || high)) { continue; }
+        for (int e = 0; e < 3; e += 1) { o.tri.push(f.tri[t * 3 + e]); }
+        o.of_.push(f.of_[t]);
+    }
+    size_up(o);
+    return o;
+}
+const int LACED_ = 0xEDEDE8;         // the colour lib/shod gives laces
+bool laced_shoe_(Carved f) {
+    for (int i = 0; i < f.parts.len(); i += 1) { if (f.parts[i].matter == OF_PLAIN && f.parts[i].which == LACED_) { return true; } }
+    return false;
+}
+// A knitted tube from under the collar to over the chin, under the helmet; or with no helmet, to below the jaw.
+Carved tube_cut_(Physique b, Rig r, Clay q, MotorcycleKit k, int per) {
+    int sy = b.tall * (1000 - b.legs) / 1000 * PER_MM * 340 / 1000;
+    int up = -34;
+    int off = 5;
+    if (k.helmet) {
+        up = 72;
+        off = 11;
+    }
+    List<Edge_> l = new List<Edge_>();
+    l.push(new Edge_{kind: 1, f: r.chest, g: r.chest, a: sy + 20 * per, b: 0, c: 0, d: 0, r: 0});
+    l.push(new Edge_{kind: 0, f: r.head, g: r.head, a: up * per, b: 0, c: 0, d: 0, r: 0});
+    P3 o = r.chest.put(0, sy + 60 * per, 0);
+    int far = 150 * per;
+    Cast s = largest_(worn_tight(q, off * per, 72, p3(o.x - far, o.y - far, o.z - far), p3(o.x + far, o.y + far * 2, o.z + far), l));
+    s.f.parts[0] = stock_of(OF_RUBBER, k.tube, 3, 900);
+    return s.f;
+}
+// ---- the helmet ----
+// One smooth shell to below the jaw, a chin that stands forward, and a dark visor. Its rows run along the upper and lower edges of the visor, so that both are clean curves.
+const int ROUND_U_ = 96;
+const int DOWN_V_ = 64;
+const int PANE_SIDE_ = 74;          // degrees from straight ahead that the visor goes to
+const int PANE_TOP_ = 26;           // the rows it is between
+const int PANE_FOOT_ = 42;
+const int HELMET_FOOT_ = 129000;     // how far round from the crown the shell goes, thousandths of a degree: below the chin
+int from_front_(int i) { return m_min(i, ROUND_U_ - i) * 360 / ROUND_U_; }
+// Degrees from the crown, in thousandths, for a row.
+int row_at_(int i, int j) {
+    int a = m_min(from_front_(i), PANE_SIDE_);
+    int top = 66000 + a * a * 10 / 9;
+    int foot = 104000 - a * a * 10 / 7;
+    if (j <= PANE_TOP_) { return top * j / PANE_TOP_; }
+    if (j <= PANE_FOOT_) { return top + (foot - top) * (j - PANE_TOP_) / (PANE_FOOT_ - PANE_TOP_); }
+    return foot + (HELMET_FOOT_ - foot) * (j - PANE_FOOT_) / (DOWN_V_ - PANE_FOOT_);
+}
+bool pane_(int i, int j) { return from_front_(i) <= PANE_SIDE_ && j >= PANE_TOP_ && j <= PANE_FOOT_; }
+P3 leather_shell_at_(int i, int j, P3 need, int per) {
+    int a = i * WHOLE_TURN / ROUND_U_;
+    int v = row_at_(i, j) * WHOLE_TURN / 360000;
+    int s = turn_sine_(v) >> 4;
+    int thick = 34 * per;
+    int x = (((need.x + thick) * s) >> 16) * (turn_sine_(a) >> 4) / 65536;
+    int z = (((need.z + thick) * s) >> 16) * (turn_cosine_(a) >> 4) / 65536;
+    int y = ((need.y + thick) * (turn_cosine_(v) >> 4)) >> 16;
+    if (y < 0) {
+        y = y * 188 / 100;
+        int low = m_min(-y * 820 / (need.y + thick), 1000);
+        int chin = 20;
+        if (z > 0) { chin = 210; }
+        x = x * (1000 + low * 30 / 1000) / 1000;
+        z = z * (1000 + low * chin / 1000) / 1000;
+    }
+    if (pane_(i, j)) { return p3(x * 1012 / 1000, y, z * 1012 / 1000); }        // the visor lies a little proud of the shell
+    return p3(x, y, z);
+}
+void corner_put_(Carved f, P3 p, P3 n) {
+    f.pos.push(p.x);
+    f.pos.push(p.y);
+    f.pos.push(p.z);
+    f.nor.push(n.x >> 6);
+    f.nor.push(n.y >> 6);
+    f.nor.push(n.z >> 6);
+    f.grain.push(p.x);
+    f.grain.push(p.y);
+    f.grain.push(p.z);
+}
+// low, top: how far the head goes, in its own frame.
+Carved helmet_cut_(Rig r, P3 low, P3 top, MotorcycleKit k, int per) {
+    P3 mid = p3(0, 38 * per, (low.z + top.z) / 2);
+    P3 need = p3(m_max(-low.x, top.x), top.y - mid.y, (top.z - low.z) / 2);
+    Carved f = carved();
+    f.parts.push(enamel_(k.shell, 140));
+    f.parts.push(enamel_(k.visor, 60));
+    f.parts.push(enamel_(0x17181A, 520));
+    int row = DOWN_V_ + 1;
+    List<P3> out = new List<P3>();
+    for (int i = 0; i <= ROUND_U_; i += 1) { for (int j = 0; j < row; j += 1) { out.push(leather_shell_at_(i % ROUND_U_, j, need, per)); } }
+    for (int i = 0; i <= ROUND_U_; i += 1) {
+        for (int j = 0; j < row; j += 1) {
+            P3 p = out[i * row + j];
+            P3 o = p3(0, WHOLE, 0);
+            if (j > 0) {
+                P3 u = less(out[(i + 1) % ROUND_U_ * row + j], out[(i + ROUND_U_ - 1) % ROUND_U_ * row + j]);
+                P3 v = less(out[i * row + m_min(j + 1, row - 1)], out[i * row + j - 1]);
+                o = one_long(p3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x));
+                if (dot_(o, p) < 0) { o = p3(-o.x, -o.y, -o.z); }
+            }
+            corner_put_(f, r.head.put(mid.x + p.x, mid.y + p.y, mid.z + p.z), r.head.way(o.x, o.y, o.z));
+        }
+    }
+    for (int i = 0; i < ROUND_U_; i += 1) {
+        for (int j = 0; j + 1 < row; j += 1) {
+            int in_ = 0;
+            for (int e = 0; e < 4; e += 1) { if (pane_((i + e / 2) % ROUND_U_, j + e % 2)) { in_ += 1; } }
+            int part = 0;
+            if (in_ == 4) { part = 1; } else if (in_ > 0 || j + 2 >= row) { part = 2; }
+            int a = i * row + j;
+            f.face_(part, a, a + row, a + 1, false);
+            f.face_(part, a + 1, a + row, a + row + 1, false);
+        }
+    }
+    size_up(f);
+    return f;
+}
+// Made to the head as it is: hair is cropped before, as it would be pressed flat.
+struct HeadReach_ { P3 low; P3 top; }
+HeadReach_ head_reach_(List<Carved> l, Rig r, int per) {
+    P3 low = p3(1 << 40, 0, 1 << 40);
+    P3 top = p3(-(1 << 40), 0, -(1 << 40));
+    for (int i = 0; i < l.len(); i += 1) {
+        Carved f = l[i];
+        if (f.parts.len() == 0 || f.parts[0].matter != OF_SKIN) { continue; }
+        for (int v = 0; v < f.pos.len() / 3; v += 1) {
+            P3 e = r.head.back(corner_of_(f.pos, v));
+            if (e.y < 45 * per || e.y > 200 * per || m_abs(e.x) > 130 * per) { continue; }
+            low = p3(m_min(low.x, e.x), 0, m_min(low.z, e.z));
+            top = p3(m_max(top.x, e.x), m_max(top.y, e.y), m_max(top.z, e.z));
+        }
+    }
+    return new HeadReach_{low: low, top: top};
+}
+// ---- on somebody ----
+LeatherPieces leather_pieces_of_(Athlete a, MotorcycleKit k) {
+    a.pose = rest_pose();
+    a.minded = none;
+    Physique b = a.b;
+    Rig r = a.where();
+    lay_fingers(b, r);
+    int per = per_mm_of_(b);
+    int cell = 80 * a.coarse / 1000;
+    Clay q = body_clay(b, r);
+    Clay neck = body_clay(b, r);
+    headed(neck, b, r, a.l, a.mane_());
+    LeatherPieces l = new LeatherPieces{rest: r, jacket: jacket_cut_(b, r, q, k, per, cell), trousers: trousers_cut_(r, q, k, per, cell), gloves: new List<Carved>(), boots: new List<Carved>(), soles: new List<Carved>(), tube: tube_cut_(b, r, neck, k, per), helmet: carved()};
+    for (int i = 0; i < 2; i += 1) {
+        l.gloves.push(glove_cut_(r, q, i, k, per));
+        l.boots.push(boot_cut_(r, q, i, k, per, cell));
+        l.soles.push(sole_and_toe_(shoe_on(b, r, i, boot_sole_(k)), r.foot[i], per));
+    }
+    return l;
+}
+void hair_flat_(Athlete a, MotorcycleKit k) {
+    if (!k.helmet) { return; }
+    a.cut = CROP;
+    a.hairdo = none;
+}
+// The person dressed, whole, ready to be carried into any pose. Their pose is set to the rest pose, as `moving_person` does.
+export MovingPerson in_leathers(Athlete a, MotorcycleKit k, Paints p) {
+    hair_flat_(a, k);
+    LeatherPieces l = leather_pieces_of_(a, k);
+    a.clothes = new List<Carved>();
+    a.clothes.push(l.trousers);
+    a.clothes.push(l.jacket);
+    a.clothes.push(l.tube);
+    for (int i = 0; i < 2; i += 1) {
+        a.clothes.push(l.gloves[i]);
+        a.clothes.push(l.boots[i]);
+    }
+    a.shoe = boot_sole_(k);
+    MovingPerson w = moving_person(a, p);
+    int per = per_mm_of_(a.b);
+    for (int i = 0; i < w.l.len(); i += 1) {
+        Carved f = w.l[i].f;
+        if (!laced_shoe_(f)) { continue; }
+        int side = 0;
+        if (far_apart(corner_of_(f.pos, 0), w.rest.foot[1].o) < far_apart(corner_of_(f.pos, 0), w.rest.foot[0].o)) { side = 1; }
+        w.l[i].f = sole_and_toe_(f, w.rest.foot[side], per);
+    }
+    if (k.helmet) {
+        List<Carved> made = new List<Carved>();
+        for (int i = 0; i < w.l.len(); i += 1) { made.push(w.l[i].f); }
+        HeadReach_ h = head_reach_(made, w.rest, per);
+        w.l.push(borne_whole(helmet_cut_(w.rest, h.low, h.top, k, per), OF_HEAD_));
+    }
+    return w;
+}
+// The same pieces with nobody in them, in the rest pose, for a program that carries or writes them itself.
+export LeatherPieces leathers_alone(Athlete a, MotorcycleKit k, Paints p) {
+    hair_flat_(a, k);
+    LeatherPieces l = leather_pieces_of_(a, k);
+    if (k.helmet) {
+        a.whole = true;
+        Camera_ c = camera_at(p3(0, 0, 100000), p3(0, 0, 0), 100, 20, p);
+        a.enter(c);
+        List<Carved> made = new List<Carved>();
+        for (int i = 0; i < c.l.len(); i += 1) { made.push(c.l[i].f); }
+        int per = per_mm_of_(a.b);
+        HeadReach_ h = head_reach_(made, l.rest, per);
+        l.helmet = helmet_cut_(l.rest, h.low, h.top, k, per);
+    }
+    return l;
+}

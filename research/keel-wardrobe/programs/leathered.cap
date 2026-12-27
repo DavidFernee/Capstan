@@ -1,0 +1,65 @@
+// Somebody dressed for a motorcycle, photographed.     leathered WHO WAY HELMET COARSE SAMPLES VIEW...      writes leathered0.png and so on
+// WHO: a number of `anyone`; WAY: 0 standing at ease, 1 sitting astride with the hands forward; HELMET: 0 or 1; VIEW: degrees round from the front, and 1000 more for the shoulders and head, 2000 more for the boots.
+int upto_(Tainted a, int most) { for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } } return -1; }
+Stance astride_() {
+    Stance p = standing_pose();
+    p.pelvis(0, 8, 0);
+    p.chest(0, 18, 0);
+    for (int s = 0; s < 2; s += 1) {
+        int a = 1 - 2 * s;
+        p.thigh(s, a * 30, -35, 90);
+        p.shin(s, a * 4, -92, -38);
+        p.foot(s, a * 12, -10, 98);
+        p.upper_arm(s, a * 34, -62, 70);
+        p.forearm(s, -a * 6, -12, 99);
+    }
+    return p;
+}
+int main() {
+    List<Tainted> l = args(12, 8, 80);
+    if (l.len() < 6) { return 2; }
+    int who = upto_(l[0], 5000);
+    int way = upto_(l[1], 1);
+    int on = upto_(l[2], 1);
+    int coarse = upto_(l[3], 3000);
+    int n = upto_(l[4], 256);
+    if (who < 0 || way < 0 || on < 0 || coarse < 1000 || n < 1) { return 2; }
+    if (let here = host_start_directory("write,create")) {
+        Paints p = paints();
+        Athlete a = anyone(who, p);
+        a.coarse = coarse;
+        MotorcycleKit k = motorcycle_kit();
+        if (who % 3 == 1) { k = k.coloured(0x7A1F24, 0x1C1D21, 0x1A1B1E); }
+        if (who % 3 == 2) { k = k.coloured(0x5A3A24, 0x4A2E1C, 0x24262B); }
+        k.helmet = on == 1;
+        MovingPerson w = in_leathers(a, k, p);
+        Stance s = easy(a.b);
+        if (way == 1) { s = astride_(); }
+        List<Carved> made = w.at_pose(s);
+        Rig r = w.rig;
+        int faces = 0;
+        for (int i = 0; i < made.len(); i += 1) { faces += made[i].triangles(); }
+        println($"who {who}: woman {a.b.woman}, {a.b.tall} mm, {faces} faces; {w.limits().says()}");
+        int per = PER_MM;
+        for (int i = 5; i < l.len(); i += 1) {
+            int v = upto_(l[i], 2360);
+            if (v < 0) { return 2; }
+            int t = v % 1000 * WHOLE_TURN / 360;
+            P3 mid = r.waist.put(0, -90 * per, 0);
+            int lens = 92;
+            if (v / 1000 == 1) {
+                mid = r.chest.put(0, 170 * per, 0);
+                lens = 230;
+            }
+            if (v / 1000 == 2) {
+                mid = r.foot[0].put(0, 80 * per, 0);
+                lens = 300;
+            }
+            Camera_ c = camera_at(p3(mid.x + ((turn_sine_(t) * 5000 * per) >> 20), mid.y + 60 * per, mid.z + ((turn_cosine_(t) * 5000 * per) >> 20)), mid, lens, 20, p);
+            c.sun = one_long(p3(-46, 52, 58));
+            for (int e = 0; e < made.len(); e += 1) { if (made[e].tri.len() > 0) { c.stand(made[e]); } }
+            if (let name = validate_path($"leathered{i - 5}.png")) { if (!png_write(here, name, c.take(700, 1000, n))) { return 1; } }
+        }
+    }
+    return 0;
+}

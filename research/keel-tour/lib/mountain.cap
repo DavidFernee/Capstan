@@ -1,0 +1,12 @@
+// Keel tour: mountain. The country the race goes through, with its light, ready to be looked at.
+//
+//   if(let r=mountain_from(here,"climb.land")){Eye y=out_there(r,2026,7,24,915);   Lens c=seen(r,p3(x,up,z),p3(ax,aup,az),450,1280,720);   ...}
+//
+// The sun stands where it stood over 45.1 N 6.05 E at that minute, counted from midnight at Greenwich. Heights of the camera and of what it looks at are above the ground beneath them.
+const int LAND_MOST=536870912;const int NORTH=45090;const int EAST=6060;
+export Relief? mountain_from(Directory here,string name){if(let file=validate_path(name)){if(let t=dir_read(here,file,LAND_MOST)){return relief(t);}}return none;}
+export P3 sun_there(int year,int month,int day,int minutes){Sunlight s=sun_over(NORTH,EAST,days_to(year,month,day)*1440-720+minutes);return p3(s.east/64,s.up/64,-s.north/64);}
+export Eye out_there(Relief r,int year,int month,int day,int minutes){Country g=land(sea(300,300),0,0);g.relief=r;Eye y=ashore(no_scene_(),heaven(sun_there(year,month,day,minutes),260,330),g);y.recall=false;return y;}
+export P3 over_ground(Relief r,P3 p){return p3(p.x,r.height(p.x,p.z)+p.y,p.z);}
+// fov: across the picture, tenths of a degree.
+export Lens seen(Relief r,P3 eye,P3 at_,int fov,int w,int h){return lens(over_ground(r,eye),over_ground(r,at_),fov*4096/3600,w,h);}
