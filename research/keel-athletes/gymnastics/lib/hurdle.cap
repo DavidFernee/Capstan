@@ -1,0 +1,34 @@
+// Keel gymnastics: hurdle. The last step of a run, turned into a cartwheel or a round-off: off the right foot, a low skip with both arms going up, down on the right foot again, a long step on to the left, and over it on to the hands.
+//
+//   Hurdled h=hurdle(b,can,sprung_floor(),q,1500);     h.hand: when the first hand reached the floor
+//
+// They go along -Z. It begins as the right foot comes down out of a running step, at the speed they were running; everything after that is legs pushing on the floor.
+// Numbers: 0 how fast they run, mm a second, and 1 how fast they are coming down; 2 how far forward they lean, degrees; 3 how far in front the thigh is and 4 the knee bent as that foot comes down; 5 how long the push takes, ms; 6 how far behind the thigh is at the end of it; 7 how high the other thigh is by then and 8 the arms;
+// 9 how long they take to make ready in the air, ms; 10 the right thigh and 11 knee then, 12 the left thigh, 13 and knee, 14 and the arms; 15 how long the right leg takes to push again once it is down, 16 where its thigh goes and 17 the left thigh, 18 and knee, as it reaches out; 19 how far the chest bows;
+// 20 how long the left leg takes to give once it is down, 21 how far its knee bends and 22 how far the body goes down over that thigh; 23 how far up behind the right leg has kicked; 24 how long until the hands should be down, 25 the left thigh then, 26 and the right; 27 how far the legs are out to their sides; 28 how far the chest is turned and 29 leans; 30 how far the arms are up; 31 which way they face to begin with; 32 to 34 how stiffly the knees are held, against how fast, and how far the feet push; 35 how far the chest has turned, and 36 leant, before the left foot comes down, so that it can turn back over it; 37 how much further out to its side the right leg swings, 38 and how much less the right arm is up as the left hand reaches for the floor; 39 how far the elbows are bent then.
+export const int HURDLE_NUMBERS=40;
+export List<int> first_hurdle(){List<int> q=new List<int>();six_more_(q,3500,-500,5,20,25,140);six_more_(q,-14,70,130,160,15,20);six_more_(q,55,50,165,150,-15,50);six_more_(q,12,12,90,30,80,-20);six_more_(q,220,100,-25,12,30,0);q.push(160);q.push(0);q.push(500);q.push(25);q.push(40);for(int i=0;i<4;i+=1){q.push(0);}q.push(8);return q;}
+// us: when the right foot left the floor, came down again and left once more; when the left foot came down and left; and when the first hand came down, and which. How they were then: how fast they went, mm a second, and turned, and which way up; load: the most the floor pushed, newtons.
+export struct Hurdled { Done d;int off;int down;int again;int left;int hand;int which;P3 v;P3 spin;At_ f;
+    // How far round their own length they have turned by then, degrees: 0 facing the way they go, 90 with the left side leading.
+    int faces(){int tip=angle_of_(-self.f.y.z,self.f.y.y)*(360*D)/WHOLE_TURN;int a=angle_of_(self.f.z.x,-((self.f.z.y*sine_in_64ths_(tip)+self.f.z.z*cosine_in_64ths_(tip))>>20))*360/WHOLE_TURN;if(a>180){a-=360;}return a;}
+}
+export Going into_hurdle(Physique b,Limits can,Pad on,List<int> q){List<Pad> l=new List<Pad>();l.push(on);
+    Joints a=straight().with(HIP+1,q[3]).with(KNEE+1,q[4]).both(POINT,8).with(HIP,q[3]/2-10).with(KNEE,80).both(RAISE,20).both(WIDE,15).both(ELBOW,30);
+    Joints z=a.with(HIP+1,q[6]).with(KNEE+1,6).with(POINT+1,q[34]).with(HIP,q[7]).with(KNEE,85).both(RAISE,q[8]).both(ELBOW,15);
+    Plan p=plan();p.key(0,a);p.key(m_max(q[5],50),z);p.key(20000,z);At_ f=tipped_round(q[2]*D,q[31]*D);Moment_ m=shape_at_(b,a);int low=9000*PER_MM;for(int e=TOES;e<PALMS;e+=1){low=m_min(low,out_of_(f,less(m.ends[e],m.mid)).y);}
+    Going g=going(b,p,l,p3(0,on.low*PER_MM-low,0),p3(0,q[1],-q[0]),f,p3(0,0,0));can.hold(g);g.gives_softly(400,20,q[32],q[33]);return g;}
+bool foot_down_(Going g,int side){return g.on[TOES+side]>=0||g.on[HEELS+side]>=0;}
+export Hurdled hurdle(Physique b,Limits can,Pad on,List<int> q,int ms){Going g=into_hurdle(b,can,on,q);Hurdled o=new Hurdled{d:new Done{g:g,l:new List<Event>(),asked:g.asked,most:0},off:0,down:0,again:0,left:0,hand:0,which:-1,v:p3(0,0,0),spin:p3(0,0,0),f:g.f};
+    Joints ready=straight().with(HIP+1,q[10]).with(KNEE+1,q[11]).both(POINT,12).with(HIP,q[12]).with(KNEE,q[13]).both(RAISE,q[14]).both(ELBOW,8).both(WRIST,30);
+    Joints reach=ready.with(HIP+1,q[16]).with(KNEE+1,8).with(POINT+1,q[34]).with(HIP,q[17]).with(KNEE,q[18]).with(POINT,20).with(CURL,q[19]).with(WRING,q[35]).with(BEND,q[36]);
+    Joints over=straight().with(HIP,q[22]).with(KNEE,q[21]).with(POINT,0).with(HIP+1,q[23]).with(KNEE+1,8).both(APART,q[27]).with(APART+1,q[27]+q[37]).with(WRING,(q[35]+q[28])/2).with(BEND,(q[36]+q[29])/2).both(RAISE,q[30]).with(RAISE+1,q[30]-q[38]).both(ELBOW,8).both(WRIST,60);
+    Joints hands=over.with(HIP,q[25]).with(KNEE,6).with(POINT,q[34]).with(HIP+1,q[26]).with(WRING,q[28]).with(BEND,q[29]).both(WRIST,72).both(ELBOW,q[39]);
+    while(g.us<ms*1000){g.step();bool r=foot_down_(g,1);bool l=foot_down_(g,0);
+        if(o.off==0&&!r&&g.us>40000){o.off=g.us;Plan p=plan();p.key(m_max(q[9],50),ready);p.key(20000,ready);g.now(p);}
+        else if(o.off>0&&o.down==0&&r){o.down=g.us;Plan p=plan();p.key(m_max(q[15],50),reach);p.key(20000,reach);g.now(p);}
+        else if(o.down>0&&o.again==0&&!r&&g.us-o.down>30000){o.again=g.us;}
+        if(o.down>0&&o.left==0&&l){o.left=g.us;Plan p=plan();int t=m_max(q[20],40);p.key(t,over);t=m_max(q[24],t+40);p.key(t,hands);p.key(20000,hands);g.now(p);}
+        for(int s=0;s<2&&o.hand==0;s+=1){if(g.on[PALMS+s]>=0||g.on[FINGERS+s]>=0){o.hand=g.us;o.which=s;o.v=p3(g.v.x/FINE/PER_MM,g.v.y/FINE/PER_MM,g.v.z/FINE/PER_MM);o.spin=g.turning();o.f=g.f;}}
+        if(o.hand>0||g.on_body()||(o.left==0&&l&&o.down==0)){break;}}
+    o.d.asked=g.asked;o.d.most=g.most;return o;}
