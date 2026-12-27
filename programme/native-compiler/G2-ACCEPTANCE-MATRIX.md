@@ -125,8 +125,8 @@ literally, put them all in G2.
 | No. | Obligation | What exists on the candidate | Unmerged work |
 |---|---|---|---|
 | P1 | The decoder accepts exactly I02's documents, and stops | nothing | none |
-| P2 | `ccam_core.cap` and `ccam_calls.cap` refine the machine model | Lean models, and hand-written mirrors (`RuntimeBridge.lean`, `NativeRegisterBridge.lean`, `InitialStateBridge.lean`, `NativeMachineBridge.lean`). **No theorem links the mirrors to the Capstan source** | #1399 at `26b2c8ee`: proved from the caller's records to the outcome, for every program that the validator accepts. Limits below |
-| P3 | The Capstan validator accepts only programs that are well formed in the model | `ProgramValidator.lean`, about a Lean validator with a stricter profile | #1399 at `26b2c8ee`: `validator_sound`, about the Capstan validator's own source. Limits below |
+| P2 | `ccam_core.cap` and `ccam_calls.cap` refine the machine model | Lean models, and hand-written mirrors (`RuntimeBridge.lean`, `NativeRegisterBridge.lean`, `InitialStateBridge.lean`, `NativeMachineBridge.lean`). **No theorem links the mirrors to the Capstan source** | #1399 at `256831fd`: proved from the caller's records to the outcome, for every program that the validator accepts. Limits below |
+| P3 | The Capstan validator accepts only programs that are well formed in the model | `ProgramValidator.lean`, about a Lean validator with a stricter profile | #1399 at `256831fd`: `validator_sound`, about the Capstan validator's own source. Limits below |
 | P4 | Several frames: a call, a return and a trap as one machine | parts, in `IntegratedMachine.lean`, `MultiFrame.lean` and `MultiFunction.lean` | #1399 has its own CCAM model with calls |
 | P5 | Checked source to CCAM | HOL `lib/hol/ccam_lower.cap`: integer `+`, `-`, `*` | #1402 (HOL): comparisons, statements and functions of one frame; no calls, division or remainder |
 | P6 | The Capstan lowering is the function that P5 proves | by reading only | none |
@@ -138,10 +138,11 @@ HOL is the project's proof of record and Lean is the second, independent one (de
 **Unmerged proofs are not evidence for this candidate.** #1399 (Lean) proves a compiler from CCAM v0.1
 to x86-64, which is G3 material: it is about a compiler written in Lean, and the emitter
 `ccam_native_x64.cap` is tested equal to it, not proved equal. Its CCAM model is separate from
-`Machine.lean`, with no theorem between them, so their results must not be added together. #1402 was
+`Machine.lean`. A theorem on the same branch relates the two for one function without calls (below); beyond
+that, their results must not be added together. #1402 was
 last checked before train 6.
 
-**P2 and P3, proved outside the candidate.** Commit `26b2c8ee6fe085c4b09305fa197d5b4fc5c666cd` of draft
+**P2 and P3, proved outside the candidate.** Commit `256831fd0d45f4ee976c2bc81a3e62565c30ff7d` of draft
 #1399, based on train 6, has theorems about the source of the evaluator, exported as syntax trees from
 `ccam_core.cap` (blob `a929d58b`) and `ccam_calls.cap` (blob `a3a80966`). Both files are the same on the
 candidate. The model is the one in `Compiler/Ccam.lean`.
@@ -152,6 +153,7 @@ candidate. The model is the one in `Compiler/Ccam.lean`.
 | `validator_sound` (P3) | If `ccam_validate_multi_function` returns and accepts, the program is valid by `CCAM.md` §3.1 |
 | `create_sound` | If `ccam_call_machine_create` returns and accepts, the program is valid and the machine stands for the model's first state |
 | `evaluator_sound` (P2 and P3 together) | If creation returns and accepts, the run ends with the model's outcome. Validity is a conclusion here, not an assumption |
+| `step_same`, `runs_same`, `evaluator_follows_machine` | For an accepted program whose entry function makes no call, the evaluator's run also ends as `Machine.lean`, the candidate's own model, says |
 
 Its `docs/architecture/LEAN-EVALUATOR-PROOF.md` maps the run theorems to R03.01 to R03.10, R05.01 and
 R05.02. `validator_sound` bears on the in-memory part of R02.02 to R02.04. What they do not give:
@@ -166,16 +168,19 @@ R05.02. `validator_sound` bears on the in-memory part of R02.02 to R02.04. What 
   from a document, does not exist. Memory operations are outside v0.1.
 - **They trust** the compiler's lexer and parser, the exporter, the meaning that `Source/Lang.lean` gives
   to Capstan, the compiler and runtime, and Lean's kernel. Running out of memory or stack is left out.
-- **They are about a second model.** `Machine.lean`, which the Lean column of §3 cites, is not the model
-  used, and no theorem relates the two.
+- **They are about a second model, linked to the candidate's only in part.** The Lean column of §3 cites
+  `Machine.lean`, `MultiFrame.lean`, `IntegratedMachine.lean` and others. The link is to `Machine.lean`
+  alone, for an entry function with no call whose last instruction does not go on to the next, even where
+  it cannot be reached. The reason string of an explicit trap is not compared. The candidate's models of
+  calls are not linked.
 - **R03.06** is covered inside the evaluator only.
 
 Checked here on 27 December 2026 at that commit: `lake build --wfail` passed; the axiom audit lists only
 `propext`, `Classical.choice` and `Quot.sound`; a search of its `Source` and `Compiler` directories found
-no `sorry`, `admit`, added axiom or `native_decide`; the exported trees match the source, and four
+no `sorry`, `admit`, added axiom or `native_decide`. At its parent commit `26b2c8ee`, from which the
+evaluator, the exporter and the test script are unchanged: the exported trees match the source, and four
 deliberate changes to the evaluator were each noticed; Lean's reading and Capstan agreed on 64 programs,
-and on the validator's answer for 120 programs with a fault. GitHub's checks on that commit had not
-finished. No status in §3 changes: the proofs are unmerged and no independent person has reviewed them.
+and on the validator's answer for 120 programs with a fault. GitHub's checks had not finished. No status in §3 changes: the proofs are unmerged and no independent person has reviewed them.
 
 **What the Lean on the candidate rests on.** `lake build` passes with warnings as errors, and the
 axiom audit reports only `propext`, `Classical.choice` and `Quot.sound`. There is no `sorry`,
