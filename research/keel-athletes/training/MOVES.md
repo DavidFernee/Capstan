@@ -60,6 +60,8 @@ the arms and the sway from side to side are as they were.
 
 Turning, their arms are held out from the body and bent for as long as they are pushed to a side, or a hand would go into the thigh or the hip that comes up to meet it (by eye). Hopping sideways, the foot that follows
 no longer lands past where the leading one has just left. In a weave and a T-test at three speeds, for a man and a woman, 142 places where a body went into itself or a foot slid are now none, before any rule puts a pose right.
+Up on the ball of a planted foot, they turn on it, and the heel comes round after the hips. Before, the hips went on round over a foot that stayed as it was put down, and in the tightest turns the knees crossed. Over twenty-two drills
+one thing is left that no body can do, from two.
 
 Walking, the hips ride over a leg that is nearly straight, tip and sway to the side they stand on, and turn against the chest. Braking, they sit and the chest comes forward, where the whole body
 used to tip back like a plank; and a foot goes down up to 43 cm to the outside of a tight corner. Somebody braking hard used to put down again, for a hundredth of a second or two, a foot that had just left
