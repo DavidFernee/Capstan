@@ -11,6 +11,12 @@ import subprocess
 import sys
 import tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 COMPILER = ROOT / "build" / "capstanc"
 SHROUD = [
@@ -40,7 +46,7 @@ def main():
         c_file = os.path.join(tmp, "anchor.c")
         exe = os.path.join(tmp, "anchor")
         run([str(COMPILER), "build", "-o", c_file, *SHROUD])
-        run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11",
+        run([CAPSTAN_LINK, "-O2", "-std=gnu11",
              f"-I{ROOT / 'runtime'}", c_file, "-o", exe])
         # Decision 18: Anchor reaches its output directory only as bin/capstan-launch opens it.
         rendered = run([sys.executable, "-I", "-S", str(ROOT / "bin" / "capstan-launch"), exe, tmp])

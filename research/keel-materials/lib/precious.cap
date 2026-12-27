@@ -1,0 +1,52 @@
+// Keel materials: precious. Metals and stones for jewellery and for cloth woven with metal: how they behave, and how they meet light.
+//
+//   Precious g=gold_24();   g.stuff.known(DRY,DENSITY)      behaves, as every other material of the library
+//   g.n[IN_RED].best()  g.k[IN_RED].best()                        a metal's two numbers for light, at 650, 550 and 450 nm; none where not known
+//   mirrors(n,k)                                            the share of light such a surface sends straight back, 0 to 1
+//   g.bends  g.spreads  g.scratch                           a stone's refractive index (red to blue: its dispersion), and Mohs' hardness
+//
+// They are not on every_stuff()'s list: every_precious() has them. A colour that comes from inside a stone was not found measured, and there is none here.
+export const int IN_RED=0;export const int IN_GREEN=1;export const int IN_BLUE=2;
+const string FIT="worked out at 650, 550 and 450 nm from a curve fitted to Johnson and Christy's measurements of 1972, https://arxiv.org/pdf/1612.06925 (read in a summary)";
+const string CARATS="https://www.totalmateria.com/articles/gold-and-gold-alloys/ , table 3, annealed (read in a summary)";
+const string COOKSON="Cooksongold's data sheet, annealed, https://www.cooksongold.com/downloads/files/bullion/";
+const string GEM_TABLE="Museum of Fine Arts, Boston, table of gemstones, https://cameo.mfa.org/images/3/30/Download_file_452.pdf (read in a summary)";
+const string CAMEO="Museum of Fine Arts, Boston, https://cameo.mfa.org/wiki/";
+const string USGS_GEMS="US Geological Survey, https://pubs.usgs.gov/gip/gemstones/organic.html (read in a summary)";
+const string SPREADS="https://nature.berkeley.edu/classes/eps2/wisc/dis.html (read in a summary)";
+const string MADE_STONES="the made stone, https://www.makeitfrom.com/compare/Synthetic-Sapphire/Polycrystalline-CVD-Diamond (read in a summary)";
+export struct Precious { Stuff stuff;List<Figure> n;List<Figure> k;Figure bends;Figure spreads;Figure scratch; }
+Precious precious_(Stuff s){List<Figure> n=new List<Figure>(3,nothing_known());List<Figure> k=new List<Figure>(3,nothing_known());return new Precious{stuff:s,n:n,k:k,bends:nothing_known(),spreads:nothing_known(),scratch:nothing_known()};}
+// Index and extinction at red, green and blue, in thousandths.
+void lit(Precious p,int nr,int ng,int nb,int kr,int kg,int kb,bool guessed,string from){List<int> n=new List<int>();n.push(nr);n.push(ng);n.push(nb);List<int> k=new List<int>();k.push(kr);k.push(kg);k.push(kb);
+    for(int i=0;i<3;i+=1){int a=qn(n[i],1000);int b=qn(k[i],1000);p.n[i]=figure_(a,a,a,guessed,from);p.k[i]=figure_(b,b,b,guessed,from);}}
+// Fresnel, straight on, from air.
+export int mirrors(int n,int k){int kk=q_mul(k,k);int a=q_mul(n-Q_ONE,n-Q_ONE)+kk;return q_div(a,q_mul(n+Q_ONE,n+Q_ONE)+kk);}
+int vickers(int hv){return qn(hv*980665,100000);}
+Stuff carat(string name,int density10,int hv,int pull,int yield_,int stretch100,string from){Stuff m=stuff(name,DUCTILE,"");m.published(DRY,DENSITY,q_int(density10*100),from);m.published(DRY,HARDNESS,vickers(hv),from+", Vickers");m.published(DRY,PULL,q_int(pull),from);m.published(DRY,YIELD,q_int(yield_),from);m.published(DRY,STRETCH,qn(stretch100,100),from);return m;}
+export Precious gold_24(){Stuff m=stuff("gold, 24 carat",DUCTILE,"");m.published(DRY,DENSITY,q_int(19320),"London Bullion Market Association, https://www.lbma.org.uk/wonders-of-gold/items/density-of-gold (read in a summary)");m.published(DRY,STIFFNESS,q_int(79000),CARATS);m.published(DRY,HARDNESS,vickers(20),CARATS+", Vickers 20");m.published(DRY,PULL,q_int(45),CARATS);
+    Precious p=precious_(m);lit(p,189,374,1417,3596,2467,1940,false,FIT+", its table II, two poles");return p;}
+// The colours of the carat golds were not found measured. Copper reddens them and silver pales them; pure gold's numbers are too deep a yellow.
+export Precious gold_22(){return precious_(carat("gold, 22 carat",178,75,275,120,21,COOKSON+"22ctDS_properties_sheet.pdf (read in a summary)"));}
+export Precious gold_18(){return precious_(carat("gold, 18 carat yellow",155,120,435,245,48,COOKSON+"18ctHB_properties_sheet.pdf (read in a summary)"));}
+export Precious gold_9(){return precious_(carat("gold, 9 carat yellow",112,115,460,255,40,COOKSON+"9ctDF_properties_sheet.pdf (read in a summary)"));}
+export Precious silver_(){Stuff m=stuff("silver",DUCTILE,"");string t="https://horopedia.org/silver/ , fine silver and its alloys together (read in a summary)";m.published(DRY,DENSITY,q_int(10500),t);m.between(DRY,HARDNESS,vickers(25),vickers(100),t+", Vickers");m.between(DRY,PULL,q_int(150),q_int(300),t);
+    Precious p=precious_(m);lit(p,26,19,18,4411,3578,2660,false,FIT+", its table III; clean and untarnished");return p;}
+export Precious platinum_(){Stuff m=stuff("platinum, 950 with iridium",DUCTILE,"");string t="https://www.ganoksin.com/article/platinum-alloys-features-benefits/ (read in a summary)";m.published(DRY,DENSITY,q_int(21450),t);m.published(DRY,HARDNESS,vickers(80),t+", Vickers 80");
+    Precious p=precious_(m);lit(p,2370,2091,1851,4254,3704,3140,true,"pure platinum, from Rakic's curve of 1998 with its constants as remembered, not read");return p;}
+// Stones. Densities in kg/m3; the index in thousandths; Mohs in tenths.
+Precious stone(string name,int d0,int d1,int n0,int n1,int m0,int m1,string from){Stuff s=stuff(name,BRITTLE,"");s.between(DRY,DENSITY,q_int(d0),q_int(d1),from);Precious p=precious_(s);p.bends=figure_(qn(n0+n1,2000),qn(n0,1000),qn(n1,1000),false,from);p.scratch=figure_(qn(m0+m1,20),qn(m0,10),qn(m1,10),false,from);return p;}
+Figure spreads_(int thousandths,string from){int v=qn(thousandths,1000);return figure_(v,v,v,false,from);}
+// A figure stops at 1,000,000 in this library, and diamond is stiffer than that: 1,050,000 MPa. It is left missing.
+void as_made(Stuff s,int gpa,int poisson100,int tough10,int conducts,int heat){string t=MADE_STONES+": a mined one may differ";if(gpa<=1000){s.assumed_(DRY,STIFFNESS,q_int(gpa*1000),t);}s.assumed_(DRY,POISSON,qn(poisson100,100),t);s.assumed_(DRY,TOUGHNESS,qn(tough10,10),t);s.assumed_(DRY,CONDUCTS,q_int(conducts),t);s.assumed_(DRY,HEAT,q_int(heat),t);}
+export Precious diamond_(){Precious p=stone("diamond",3520,3520,2417,2417,100,100,GEM_TABLE);p.spreads=spreads_(44,GEM_TABLE);as_made(p.stuff,1050,10,55,1900,500);return p;}
+Precious corundum(string name){Precious p=stone(name,4000,4000,1757,1776,90,90,GEM_TABLE);p.spreads=spreads_(18,GEM_TABLE);as_made(p.stuff,450,28,19,30,760);return p;}
+export Precious sapphire_(){return corundum("sapphire");}
+export Precious ruby_(){return corundum("ruby");}
+export Precious emerald_(){Precious p=stone("emerald",2680,2780,1577,1583,75,80,CAMEO+"Emerald (read in a summary)");p.spreads=spreads_(14,SPREADS+", beryl");return p;}
+export Precious rock_crystal(){Precious p=stone("rock crystal",2650,2650,1544,1553,70,70,GEM_TABLE);p.spreads=spreads_(13,SPREADS+", quartz");return p;}
+export Precious onyx_(){return stone("onyx",2650,2650,1544,1553,70,70,GEM_TABLE+", as quartz");}
+export Precious opal_(){return stone("opal",1980,2250,1430,1460,55,65,CAMEO+"Opal (read in a summary)");}
+export Precious pearl_(){Precious p=stone("natural pearl",2600,2800,1520,1690,25,45,"https://minerals.net/gemstone/pearl (read in a summary)");p.stuff.published(DRY,DENSITY,q_int(2710),USGS_GEMS);return p;}
+export Precious jet_(){Precious p=stone("jet",1150,1300,1640,1680,20,30,CAMEO+"Jet (read in a summary)");p.stuff.between(DRY,DENSITY,q_int(1300),q_int(1320),USGS_GEMS);return p;}
+export List<Precious> every_precious(){List<Precious> l=new List<Precious>();l.push(gold_24());l.push(gold_22());l.push(gold_18());l.push(gold_9());l.push(silver_());l.push(platinum_());l.push(diamond_());l.push(sapphire_());l.push(ruby_());l.push(emerald_());l.push(rock_crystal());l.push(onyx_());l.push(opal_());l.push(pearl_());l.push(jet_());return l;}
