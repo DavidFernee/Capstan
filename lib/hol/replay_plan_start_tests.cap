@@ -1,0 +1,28 @@
+// Run only in a logging build (see tests/run.sh): the theorems about a system that starts are
+// re-derived by the checker that shares no code with the proof kernel, and what it derived is the
+// proof kernel's statement. They are derived here from one assumption, that every run of the kernel
+// stays within what the roles allow. replay_authority_kernel_tests.cap re-derives that by itself:
+// both at once need more memory than a test machine has.
+import "plan_start.cap";
+import "serialise.cap";
+import "replay.cap";
+import "thm_stmt.cap";
+
+const string RUNS_STAY_WITHIN = "!al si has ok k u. FIT POWER (SUC 0) ok ==> SOUND al si k ==> WITHIN ok (HOLDS al si has k) ==> KERNEL_RUN al si has k u ==> WITHIN ok (HOLDS al si has u)";
+
+// Whether the theorem rests on the one assumption and the second checker derives the same.
+bool rederived(Thm? theorem) {
+    if (let th = theorem) {
+        Replay st = replay_new();
+        return hol_hyp_count(th) == 1 && replay_cert(st, serialise(th, 0), "th") == "ok" && replay_statement(st, "th") == thm_statement(th);
+    }
+    return false;
+}
+
+test "replay: a system that starts is safe, whatever its plan, and only one program reaches the motors" {
+    assert(hol_logging());
+    AuthorityKernel a = authority_kernel_words();
+    a.within = given(a, RUNS_STAY_WITHIN);
+    PlanStart p = plan_start_from(a);
+    assert(rederived(conj(p.motors, conj(p.registers, conj(p.each, p.robot)))));
+}

@@ -1,0 +1,46 @@
+// Schooner for Robots, Mine Clearance: what the programs of mine_image.cap agree on, and the simulated ground.
+//
+// The robot stands on invented ground, in which one plain block lies. It presses back when the blade presses it.
+// Nothing here is a real thing or a real place.
+import "clearing_arm.cap";
+
+export const int MINE_GATE = 0;         // the programs, in the plan's order
+export const int MINE_DRIVER = 1;
+export const int MINE_SENSORS = 2;
+export const int MINE_PERSON = 3;
+export const int MINE_CONTROLLER = 4;
+export const int MINE_PLANNER = 5;
+export const int MINE_NETWORK = 6;
+
+export const int CYCLE = 2000;          // microseconds: how often each program has its turn
+
+export const int WORD_MOVE = 0;         // what the controller asks for: then a position and a speed for each joint
+export const int WORD_MARK = 1;         // x and z
+export const int WORD_HAND_OVER = 2;    // what it saw
+export const int WORD_LOOK = 3;         // where the joints are, and how many finds there are
+
+export const int WORD_START = 0;        // what the person asks for
+export const int WORD_READ = 1;         // the next record: which, or -1, and then the record
+export const int WORD_DEALT_WITH = 2;   // which
+
+export const int LOOK_FORCE = 8;        // what the sensors can look at, after the eight joints
+export const int LOOK_PERSON = 9;
+
+export const int BLOCK_X = 0;           // the block's middle, half its width, and its top
+export const int BLOCK_Z = 640000;
+export const int BLOCK_HALF = 40000;
+export const int BLOCK_TOP = -20000;
+export const int BLOCK_TALL = 60000;
+
+export const int START_Y = 60000;       // where the edge of the blade is at the start
+export const int START_Z = 520000;
+
+// How hard the blade presses the block, in thousandths of a newton: one for each micrometre that its edge is in it.
+export int force_on_block(ArmPlace p) {
+    if (p.lowest >= BLOCK_TOP || p.lowest < BLOCK_TOP - BLOCK_TALL) { return 0; }
+    int side = p.edge_x - BLOCK_X;
+    if (side < -BLOCK_HALF - BLADE_HALF_WIDE || side > BLOCK_HALF + BLADE_HALF_WIDE) { return 0; }
+    int in = p.edge_z - (BLOCK_Z - BLOCK_HALF);
+    if (in < 0 || in > 2 * BLOCK_HALF) { return 0; }
+    return in;
+}

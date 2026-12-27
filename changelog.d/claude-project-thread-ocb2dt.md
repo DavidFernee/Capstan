@@ -1,0 +1,60 @@
+- Helm: the processor schedule as tested Capstan code (`kernel/helm/sched.cap`, KC-D4): a fixed frame of
+  domain slots, budgets inside each domain, and admission only of threads certain to meet their deadlines.
+- Helm: kernel objects, capabilities, messages and revocation as tested Capstan code
+  (`kernel/helm/objects.cap`, KC-1), without address spaces, mappings or faults.
+- Schooner: a system starts only from a checked plan (`kernel/helm/plan.cap`). A plan has no field that
+  weakens security, and one that gives a program more than its role allows is refused.
+- Schooner for robots: a design draft (`docs/schooner/RFC-schooner-robot.md`), the motion gate that
+  guards the motors and lowers a balancing robot when it stops (`kernel/robot/motion_gate.cap`), and an
+  image that runs it all in QEMU with a simulated arm.
+- Schooner: programs run in user mode, each in memory of its own at random addresses, for its own time,
+  and are stopped by a timer (tested on emulated processors). `capstanc native --program` builds
+  one. `tests/helm/isolation.py` runs 56 hostile programs against it, and 58 on 64-bit ARM.
+- Schooner on 64-bit ARM: `capstanc native --kernel --arm64` and `--program --arm64` build the kernel and its programs
+  for QEMU's `virt` board, with every check, random place and wall that x86-64 has. The robot image runs there too.
+- HOL: `lib/hol/authority.cap` and `lib/hol/authority_kernel.cap` prove that a Schooner system started
+  within its programs' roles stays within them, so only the motion gate can ever reach the motors. The
+  proof is about the kernel's operations as `tools/hol_kernel_ops.py` reads them from
+  `kernel/helm/objects.cap`; tests check that reading against the running kernel.
+- Schooner: before a system runs, `starts_safely` checks what came up against the kernel's own records.
+  `lib/hol/plan_start.cap` proves, for every plan, that it is either refused or starts within its roles
+  and stays there, and that a robot starts with its safety parts connected.
+- Helm: page tables that give each program its own memory (`kernel/helm/space.cap`,
+  `kernel/helm/system_space.cap`), with DEP and ASLR that nothing can turn off, and the motors' registers
+  only for the program that holds them. They are written for x86-64 and 64-bit ARM and tested on QEMU's
+  processors of both kinds, and Schooner uses them on both.
+- HOL: `lib/hol/motion_gate.cap` proves that a stopped robot has no power, or is halted or lowered within
+  the limits for a person near for at most ten seconds, and that only a reset starts it again. The proof is
+  about the motion gate as `tools/hol_gate_ops.py` reads it from its source; a test checks that reading
+  against running gates.
+- Helm: the kernel puts each part of itself at a random address at every start, and refuses a processor
+  that has no random numbers. Its map then holds nothing but those parts, so a stack that overflows, or an
+  address that is wrong, meets unmapped memory. A kernel that uses Seachest is refused for now.
+- HOL: `lib/hol/space.cap` proves that memory maps which pass the kernel's check keep programs apart: no
+  shared page, nothing that can be written can be run, and no table in reach. The proof is about the check as
+  `tools/hol_space_check.py` reads it from its source; a test holds that reading against real maps.
+- HOL: `lib/hol/home.cap` proves the same of the kernel's own memory map: nothing that the kernel can write can be
+  run, no program can use its memory, and its tables are out of its own reach. The kernel now reads that map back
+  before it starts a program (`kernel/helm/home.cap`) and starts none if an entry is wrong.
+- Schooner for Robots: Mine Clearance, a module for a simulated robot that finds things in the ground, touches them
+  with no more than 3.5 N, backs away and leaves them to people (`kernel/robot/mine_clearance.cap`,
+  `docs/schooner/RFC-mine-clearance.md`). Its rules have no settings. Simulation only.
+- HOL: `lib/hol/mine_clearance.cap` proves that Mine Clearance keeps the ground round a find closed: once the robot has
+  backed away, it accepts no order that would bring it back until a person says that the find is dealt with. The proof
+  is about the module as `tools/hol_clearance_ops.py` reads it from its source; a test checks that reading.
+- Schooner refuses an x86-64 processor that cannot clear its branch predictor between programs, and tells programs the
+  time only in steps of one round of the schedule, so that they cannot time the kernel or each other.
+- Schooner kernel core RFC, amended by David's decision: withdrawing or deleting a capability at once stops everything
+  derived from it, and a service answers one call before it takes the next.
+- Schooner: the kernel takes no memory of its own while programs run, so it never stops to tidy it. It used to stop for
+  28 ms after some seconds. A program for Schooner now tidies its memory often and briefly.
+- Schooner for robots: a stop controller that was held up for a few milliseconds now goes on lowering the robot. Before, the
+  arm could hang above its rest until its power went (`kernel/robot/lowering.cap`).
+- Schooner: a design draft for the first storage (`docs/schooner/RFC-schooner-storage.md`): one encrypted area for a
+  program that saves, which survives a restart and a power cut.
+- Schooner: storage areas for one saved thing for each program, on a simulated flash chip (`kernel/storage/areas.cap`). A save
+  survives a power cut at any step, or did not happen. No image uses them yet.
+- HOL: `lib/hol/storage.cap` proves that no two areas of Schooner's storage ever meet, whatever a program asks for. The proof is
+  about where `tools/hol_storage_check.py` reads from the source that an area lies.
+- Schooner: a program can use Seachest. Its test of the program that it is in now works wherever the kernel puts that; a changed
+  program still stops. The kernel cannot use Seachest.

@@ -1,0 +1,103 @@
+// Schooner for robots: the motion gate as a program of its own (docs/schooner/RFC-schooner-robot.md
+// section 5). robot/motion_gate.cap decides; this passes messages to it and its orders to the motors.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "robot/arm.cap";
+import "robot/motion_gate.cap";
+
+JointLimits joint() {
+    return new JointLimits{
+        lowest: -1500000, highest: 1500000, speed: 1000000, torque: 40000,
+        near_speed: NEAR_SPEED, near_torque: 10000, speed_gain: 20000000, runaway_speed: 1500000,
+        most_lag: 20000, hold_torque: 5000, brake: true
+    };
+}
+
+int answer(GateAnswer a) {
+    match (a) {
+        case Accepted { return 1; }
+        case Refused(_reason) { return 0; }
+    }
+}
+
+// What every message is read into. The gate makes these once, so that in its cycle it leaves next to
+// nothing for the collector, whose work would come out of the same microseconds.
+struct Read { JointCommand command; List<JointCommand> both; List<int> positions; List<int> forces; }
+
+// What the gate does with one message.
+int handle(Gate g, Read r, int now, Door door) {
+    int first = schooner_word(0);
+    int speed = schooner_word(1);
+    r.command.position = first;
+    r.command.speed = speed;
+    match (door) {
+        case Stop {
+            gate_stop(g, now);
+            return 1;
+        }
+        case Sense {
+            gate_people(g, now, false);
+            r.positions[0] = first;
+            r.positions[1] = first;
+            return answer(gate_sense(g, now, r.positions, r.forces));
+        }
+        case Reset {
+            if (answer(gate_reset(g, now)) == 0) { return 0; }
+            // The controller's lease is part of the gate's own program; nobody can ask for one.
+            return answer(gate_grant(g, now, CONTROLLER + 1, 0, 2, 100, 100, 5000, true));
+        }
+        case Command { return answer(gate_command(g, now, schooner_word(MESSAGE_BADGE), r.both)); }
+        case Lower {
+            if (speed == 0) { return answer(gate_take_over(g, now)); }
+            return answer(gate_lower(g, now, r.both));
+        }
+        case Motors { return 0; }
+        case Goals { return 0; }
+        case Ask { return 0; }
+        case Internet { return 0; }
+        case Display { return 0; }
+    }
+}
+
+// Take one message from a door, if one waits there, and answer it, with where the arm was last seen.
+void serve(Gate g, Read r, Door door) {
+    if (receive_now(door_number(door)) != SAID_DONE) { return; }
+    schooner_set_word(0, handle(g, r, time_now(), door));
+    schooner_set_word(1, gate_measured(g, 0));
+    reply(2);
+}
+
+// Each cycle one message from each door, the emergency stop first, and then what the motors are to do.
+int main() {
+    List<JointLimits> limits = new List<JointLimits>(2, joint());
+    GateTimes times = new GateTimes{
+        stop_time: 400000, people_timeout: 100000, sense_timeout: 5000, lower_timeout: 5000
+    };
+    JointCommand command = new JointCommand{position: 0, speed: 0, torque: 8000};
+    Read r = new Read{command: command, both: new List<JointCommand>(2, command), positions: new List<int>(2, 0), forces: new List<int>()};
+    if (let g = gate_new(limits, new List<TouchLimits>(), times)) {
+        while (true) {
+            serve(g, r, Door.Stop);
+            serve(g, r, Door.Sense);
+            serve(g, r, Door.Reset);
+            serve(g, r, Door.Command);
+            serve(g, r, Door.Lower);
+            int order = ARM_OFF;
+            int at = 0;
+            match (gate_output(g, time_now(), 0)) {
+                case Follow(position, _speed, _torque) {
+                    order = ARM_FOLLOW;
+                    at = position;
+                }
+                case Halt(_torque) { order = ARM_HALT; }
+                case Unpowered {}
+            }
+            schooner_set_word(0, order);
+            schooner_set_word(1, at);
+            send_now(door_number(Door.Motors), 2);
+            rest();
+        }
+    }
+    println("the gate refused its limits");
+    return 1;
+}

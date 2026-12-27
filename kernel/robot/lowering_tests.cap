@@ -1,0 +1,125 @@
+// Tests of the stop controller's decisions (lowering.cap) against the real motion gate, round by round, with
+// rounds lost as they are when something holds a program up.
+import "motion_gate.cap";
+import "lowering.cap";
+
+const int LOWERING_ROUND = 1000;
+const int LOWERING_STOP = 400000;
+
+struct LowerChance { int state; }
+
+bool lost(LowerChance r, int in_a_thousand) {
+    r.state = (r.state * 48271) % 2147483647;
+    return r.state % 1000 < in_a_thousand;
+}
+
+Gate? stopped_arm(int position) {
+    JointLimits l = new JointLimits{
+        lowest: -1500000, highest: 1500000, speed: 1000000, torque: 40000, near_speed: 250000, near_torque: 10000,
+        speed_gain: 20000000, runaway_speed: 1500000, most_lag: 20000, hold_torque: 5000, brake: true
+    };
+    GateTimes times = new GateTimes{stop_time: LOWERING_STOP, people_timeout: 100000, sense_timeout: 5000, lower_timeout: 5000};
+    if (let g = gate_new(new List<JointLimits>(1, l), new List<TouchLimits>(), times)) {
+        List<int> at = new List<int>(1, position);
+        if (!yes(gate_sense(g, 1000, at, new List<int>())) || !yes(gate_reset(g, 1000))) { return none; }
+        gate_stop(g, 1000);
+        return g;
+    }
+    return none;
+}
+
+bool yes(GateAnswer a) {
+    match (a) {
+        case Accepted { return true; }
+        case Refused(_why) { return false; }
+    }
+}
+
+struct Fall {
+    int rest_at;                // -1 if it never came to rest
+    int fastest;
+    int left;                   // how far from rest it was when its power went
+    bool sound;                 // whether the gate took every reading and kept the power on until then
+}
+
+// Lower an arm from `position`. In each round the gate, the sensors and the stop controller each miss their turn
+// `misses` times in a thousand, and once, at `gap`, the stop controller misses `gap_rounds` in a row.
+Fall lower_arm(LowerChance r, int position, int misses, int gap, int gap_rounds) {
+    Lowering l = new_lowering(LOWERING_ROUND);
+    int arm = position;
+    int moved_at = 1000;
+    bool pending = false;           // a request waits at the gate
+    bool answered = true;           // the stop controller may run
+    bool step = false;
+    bool accepted = false;
+    bool first = true;
+    Fall f = new Fall{rest_at: -1, fastest: 0, left: position, sound: false};
+    if (let g = stopped_arm(position)) {
+        f.sound = g.state == GateState.Stopping;
+        for (int now = 2000; now < 1000 + LOWERING_STOP; now += LOWERING_ROUND) {
+            if (!lost(r, misses) && !yes(gate_sense(g, now, new List<int>(1, arm), new List<int>()))) { f.sound = false; }
+            if (!lost(r, misses)) {
+                if (pending) {
+                    if (step) {
+                        accepted = yes(gate_lower(g, now, new List<JointCommand>(1, new JointCommand{position: l.asked, speed: 250000, torque: 8000})));
+                    } else {
+                        accepted = yes(gate_take_over(g, now));
+                    }
+                    pending = false;
+                    answered = true;
+                }
+                match (gate_output(g, now, 0)) {
+                    case Follow(to, _speed, _torque) {
+                        int far = arm - to;
+                        if (far < 0) { far = -far; }
+                        if (far > 0) {
+                            int speed = far * 1000000 / (now - moved_at);
+                            if (speed > f.fastest) { f.fastest = speed; }
+                        }
+                        arm = to;
+                    }
+                    case Halt(_torque) {}
+                    case Unpowered { f.sound = false; }
+                }
+                moved_at = now;
+                if (arm == 0 && f.rest_at < 0) { f.rest_at = now; }
+            }
+            bool held_up = now >= gap && now < gap + gap_rounds * LOWERING_ROUND;
+            if (answered && !held_up && !lost(r, misses)) {
+                if (!first) { lowering_told(l, step, accepted, gate_measured(g, 0)); }
+                first = false;
+                step = lowering_step(l);
+                answered = false;
+                pending = true;
+            }
+        }
+        f.left = arm;
+    }
+    return f;
+}
+
+test "an arm is lowered to rest from either side" {
+    LowerChance r = new LowerChance{state: 27122026};
+    Fall up = lower_arm(r, 48950, 0, 0, 0);
+    Fall down = lower_arm(r, -48950, 0, 0, 0);
+    assert(up.rest_at > 0 && up.rest_at < 280000 && up.sound && up.left == 0 && up.fastest <= 200000);
+    assert(down.rest_at == up.rest_at && down.sound && down.left == 0 && down.fastest == up.fastest);
+}
+
+test "the lowering goes on after the stop controller was held up, however long and whenever" {
+    LowerChance r = new LowerChance{state: 27122026};
+    for (int rounds = 1; rounds <= 20; rounds += 1) {
+        for (int at = 2000; at < 260000; at += 7000) {
+            Fall f = lower_arm(r, 48950, 0, at, rounds);
+            assert(f.sound && f.left == 0 && f.rest_at > 0 && f.fastest <= 250000);
+        }
+    }
+}
+
+test "the lowering goes on when every program loses rounds" {
+    LowerChance r = new LowerChance{state: 27122026};
+    for (int run = 0; run < 500; run += 1) {
+        Fall f = lower_arm(r, 48950, 5, 0, 0);
+        assert(f.sound && f.left == 0 && f.rest_at > 0 && f.fastest <= 250000);
+    }
+}

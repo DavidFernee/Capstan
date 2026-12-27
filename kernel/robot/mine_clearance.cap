@@ -1,0 +1,461 @@
+// Schooner for robots: Mine Clearance (docs/schooner/RFC-mine-clearance.md).
+//
+// A module between a robot that searches ground for buried things and the motion gate (motion_gate.cap). The
+// gate keeps its own rules, and is held inside so that nothing reaches it but through here. The module adds
+// what this work needs. Each rule is a constant or a line of this file. There is no setting, so there is
+// nothing to set wrongly:
+//
+//   1. Touch. The blade stops the robot when it presses with more than 3.5 N, or when its force sensor or its
+//      joints have not reported for 25 ms. A firm touch, 2 N, is a find, whatever the controller says.
+//   2. The ground round a find is closed. After a touch the blade may only draw back the way it came, level
+//      for 30 mm and then up. From then on nothing goes lower than 50 mm above the ground, there or anywhere.
+//      Once the robot has backed 500 mm away, no part of it may come nearer again. Only a person ends this.
+//   3. Every find is kept. The list only grows. The work goes on when a person has read the record and says
+//      that it is dealt with, which can only be said while the motors have no power.
+//   4. Only a person starts the robot, and it does not move while anybody is near.
+//   5. The tool goes slowly near the ground, no deeper than 165 mm, and nothing but the blade goes into it.
+//
+// The controller asks through one door and people through another (kernel/helm/plan.cap decides who has which),
+// so what a person may say no program can say. Programs that plan, learn or talk to the network have neither.
+//
+// A find is a place and what was seen of its outside. Nothing here knows what it is, and nothing here can be
+// asked to touch, move or open one. This runs in a simulation, on an invented robot, with plain blocks in the
+// ground. It makes no real ground safe.
+//
+// Units: micrometres, microradians, microseconds, thousandths of a newton.
+import "clearing_arm.cap";
+import "motion_gate.cap";
+
+export const int MOST_FORCE = 3500;
+export const int FIRM = 2000;               // more than loose sand gives the blade
+export const int MOST_SILENCE = 25000;
+export const int DRAW_BACK = 30000;         // level, before it may rise
+export const int CLEAR_OF_GROUND = 50000;
+export const int KEEP_AWAY = 500000;
+export const int BASE_AWAY = 400000;        // the base's middle, while it is still there
+export const int DEEPEST = -165000;
+export const int NEAR_GROUND = 10000;       // from here down the edge goes slowly
+export const int SLOWLY = 150000;           // in a second, any way
+export const int SINKS = 40000;             // and down
+export const int ONE_THING = 250000;        // two touches nearer than this are one find
+export const int REACH = 1000000;           // of the arm, with the blade
+export const int MOST_FINDS = 64;
+const int ARM_ROOM = 60000;                 // half as thick as the arm, and something over
+const int BACK_ROOM = 10000;
+const int LEVEL = 3000;                     // how far from level it may draw back
+const int SLACK = 2000;                     // how far on it may still go while it brakes, all told
+const int SIDEWAYS = 10000;
+const int SECOND = 1000000;
+const int DIRECTION = 1048576;              // directions are cut to this, so that products fit
+
+export const int SAID_THINGS = 6;           // what a controller may say of a find, in this order:
+export const int SAID_KIND = 0;             // one of the robot library's invented kinds, by its outside
+export const int SAID_WIDTH = 1;
+export const int SAID_LENGTH = 2;
+export const int SAID_DEPTH = 3;            // of its top
+export const int SAID_LEAN = 4;
+export const int SAID_MOVED = 5;            // whether it was seen to move
+
+// A find. Its place and whether it was touched are the module's own. `said` is the controller's word.
+export struct Find {
+    int x;
+    int z;
+    bool touched;
+    List<int> said;
+    bool complete;          // whether the controller has said what it saw
+    bool read;              // by a person, as it now stands
+    bool dealt_with;
+    bool leaving;           // whether the blade is still on its way out of the ground
+    bool away;              // whether the robot has been KEEP_AWAY from it
+    int ahead_x;            // the way that the blade pointed, seen from above
+    int ahead_z;
+    int from_x;             // where the blade was told to be then
+    int from_y;
+    int from_z;
+    int rear_from_x;
+    int rear_from_z;
+    int on;                 // the least that its edge has been ahead of there since
+    int rear_on;            // and its other end
+    int risen;              // the most that it has been above there
+}
+
+export opaque struct Clearance {
+    Gate gate;
+    int controller;         // the badge of the program that may move the arm
+    List<Find> finds;
+    ArmPlace at;            // where the blade was last told to be
+    ArmPlace next;
+    ArmPlace seen;          // where it was last measured to be
+    List<JointCommand> commands;
+    List<int> forces;
+    List<int> measured;
+    int moved;              // when a command was last accepted
+}
+
+JointLimits turning(int lowest, int highest, int speed, int torque, int gain, int hold) {
+    return new JointLimits{
+        lowest: lowest, highest: highest, speed: speed, torque: torque, near_speed: SECOND / 4, near_torque: hold,
+        speed_gain: gain, runaway_speed: speed * 3 / 2, most_lag: 20000, hold_torque: hold, brake: true
+    };
+}
+
+JointLimits rolling() {
+    return new JointLimits{
+        lowest: -100000000, highest: 100000000, speed: 500000, torque: 200000, near_speed: 100000, near_torque: 50000,
+        speed_gain: 1000000, runaway_speed: 750000, most_lag: 20000, hold_torque: 50000, brake: true
+    };
+}
+
+// The arm's joints and then the base's wheels, as the robot library has them.
+List<JointLimits> clearing_limits() {
+    List<JointLimits> l = new List<JointLimits>();
+    l.push(turning(-1600000, 1600000, 2000000, 60000, 12000000, 25000));
+    l.push(turning(-1400000, 1200000, 2000000, 90000, 12000000, 40000));
+    l.push(turning(0, 2400000, 2500000, 50000, 15000000, 20000));
+    l.push(turning(-2900000, 2900000, 5000000, 8000, 60000000, 4000));
+    l.push(turning(-1300000, 1300000, 5000000, 8000, 60000000, 4000));
+    l.push(turning(-1700000, 1700000, 5000000, 8000, 60000000, 4000));
+    l.push(rolling());
+    l.push(rolling());
+    return l;
+}
+
+// `controller` is the badge under which the kernel delivers the controller's messages. Nothing else is asked.
+export Clearance? clearance_new(int controller) {
+    List<TouchLimits> touch = new List<TouchLimits>();
+    touch.push(new TouchLimits{force: MOST_FORCE, near_force: MOST_FORCE});
+    GateTimes times = new GateTimes{stop_time: 400000, people_timeout: 100000, sense_timeout: MOST_SILENCE, lower_timeout: 0};
+    if (let g = gate_new(clearing_limits(), touch, times)) {
+        List<JointCommand> commands = new List<JointCommand>();
+        for (int i = 0; i < ARM_JOINTS; i += 1) { commands.push(new JointCommand{position: 0, speed: 0, torque: 0}); }
+        return new Clearance{
+            gate: g, controller: controller, finds: new List<Find>(), at: new_place(), next: new_place(), seen: new_place(),
+            commands: commands, forces: new List<int>(1, 0), measured: new List<int>(ARM_JOINTS, 0), moved: 0
+        };
+    }
+    return none;
+}
+
+GateAnswer no(string reason) { return GateAnswer.Refused(reason); }
+
+int size(int n) {
+    if (n < 0) { return -n; }
+    return n;
+}
+
+int smaller(int a, int b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+int larger(int a, int b) {
+    if (a > b) { return a; }
+    return b;
+}
+
+// How far apart two places are, seen from above. Neither is more than 300 m off, so nothing overflows.
+int flat_distance(int x, int z, int to_x, int to_z) { return root_of((to_x - x) * (to_x - x) + (to_z - z) * (to_z - z)); }
+
+// The same from a place to the nearest point of a straight part, rounded down by no more than a few micrometres.
+int from_part(int x, int z, int a_x, int a_z, int b_x, int b_z) {
+    int along_x = b_x - a_x;
+    int along_z = b_z - a_z;
+    int long = along_x * along_x + along_z * along_z;
+    if (long == 0) { return flat_distance(x, z, a_x, a_z); }
+    int share = ((x - a_x) * along_x + (z - a_z) * along_z) / (long / 1048576 + 1);        // of 2^20
+    share = larger(0, smaller(share, 1048576));
+    return flat_distance(x, z, a_x + along_x * share / 1048576, a_z + along_z * share / 1048576);
+}
+
+// How near any part of the robot is to a place, seen from above.
+int nearest(ArmPlace p, int x, int z) {
+    int n = flat_distance(x, z, p.base_x, p.base_z);
+    n = smaller(n, from_part(x, z, p.base_x, p.base_z, p.elbow_x, p.elbow_z));
+    n = smaller(n, from_part(x, z, p.elbow_x, p.elbow_z, p.wrist_x, p.wrist_z));
+    n = smaller(n, from_part(x, z, p.wrist_x, p.wrist_z, p.back_x, p.back_z));
+    n = smaller(n, from_part(x, z, p.back_x, p.back_z, p.edge_x, p.edge_z));
+    return n - ARM_ROOM;
+}
+
+// How far (x, z) is ahead of where the blade was at the touch, the way that it pointed.
+int ahead(Find f, int x, int z, int from_x, int from_z) { return ((x - from_x) * f.ahead_x + (z - from_z) * f.ahead_z) / DIRECTION; }
+
+int aside(Find f, int x, int z) { return ((x - f.from_x) * f.ahead_z - (z - f.from_z) * f.ahead_x) / DIRECTION; }
+
+// From here on the way out is measured from `p`.
+void leave_from(Find f, ArmPlace p) {
+    int x = p.ahead_x / 1024;
+    int z = p.ahead_z / 1024;
+    int long = larger(1, root_of(x * x + z * z));
+    f.ahead_x = x * DIRECTION / long;
+    f.ahead_z = z * DIRECTION / long;
+    f.from_x = p.edge_x;
+    f.from_y = p.edge_y;
+    f.from_z = p.edge_z;
+    f.rear_from_x = p.back_x;
+    f.rear_from_z = p.back_z;
+    f.on = 0;
+    f.rear_on = 0;
+    f.risen = 0;
+}
+
+// Why a blade on its way out may not go there; "" if it may.
+string way_out(Find f, ArmPlace p) {
+    int on = ahead(f, p.edge_x, p.edge_z, f.from_x, f.from_z);
+    int up = p.edge_y - f.from_y;
+    if (on > f.on + SLACK) { return "it may only draw back from a find"; }
+    if (ahead(f, p.back_x, p.back_z, f.rear_from_x, f.rear_from_z) > f.rear_on + SLACK) { return "the blade may not lean over a find"; }
+    if (size(aside(f, p.edge_x, p.edge_z)) > SIDEWAYS) { return "it may only draw back the way it came"; }
+    if (up < f.risen - SLACK) { return "it may not go down again beside a find"; }
+    if (on > -DRAW_BACK && size(up) > LEVEL) { return "it must draw back level before it rises"; }
+    return "";
+}
+
+// Why the arm may not go to `next` in this time; "" if it may.
+string fault_of(Clearance m, int passed) {
+    ArmPlace p = m.next;
+    ArmPlace from = m.at;
+    if (p.elbow_y < ARM_ROOM || p.wrist_y < ARM_ROOM || p.back_y < BACK_ROOM) { return "only the blade may go into the ground"; }
+    if (p.lowest < DEEPEST) { return "too deep"; }
+    if (smaller(p.lowest, from.lowest) < NEAR_GROUND) {
+        int flat = flat_distance(p.edge_x, p.edge_z, from.edge_x, from.edge_z);
+        int down = from.lowest - p.lowest;
+        int moved = root_of(flat * flat + down * down);
+        if (moved * SECOND > SLOWLY * passed) { return "too fast near the ground"; }
+        if (down * SECOND > SINKS * passed) { return "too fast down"; }
+    }
+    if (smaller(p.lowest, from.lowest) < CLEAR_OF_GROUND && (p.base_x != from.base_x || p.base_z != from.base_z)) {
+        return "the base moves only with the blade up";
+    }
+    for (int i = 0; i < m.finds.len(); i += 1) {
+        Find f = m.finds[i];
+        if (f.dealt_with) { continue; }
+        if (f.leaving) {
+            string why = way_out(f, p);
+            if (why != "") { return why; }
+        } else if (p.lowest < CLEAR_OF_GROUND) {
+            return "nothing goes near the ground until a person has dealt with the find";
+        }
+        int base = flat_distance(f.x, f.z, p.base_x, p.base_z);
+        if (base < BASE_AWAY && base < flat_distance(f.x, f.z, from.base_x, from.base_z)) { return "the base may not come nearer to a find"; }
+        if (f.away && nearest(p, f.x, f.z) < KEEP_AWAY) { return "the ground round a find is closed"; }
+    }
+    return "";
+}
+
+bool any_open(Clearance m) {
+    for (int i = 0; i < m.finds.len(); i += 1) { if (!m.finds[i].dealt_with) { return true; } }
+    return false;
+}
+
+// A new find, unless this is one that is there already.
+void found(Clearance m, int now, int x, int z, bool touched) {
+    for (int i = 0; i < m.finds.len(); i += 1) {
+        Find f = m.finds[i];
+        if (!f.dealt_with && flat_distance(x, z, f.x, f.z) < ONE_THING) {
+            f.touched = f.touched || touched;
+            return;
+        }
+    }
+    if (m.finds.len() >= MOST_FINDS) {
+        gate_stop(m.gate, now);
+        return;
+    }
+    Find f = new Find{
+        x: x, z: z, touched: touched, said: new List<int>(SAID_THINGS, 0), complete: false, read: false, dealt_with: false,
+        leaving: m.at.lowest < CLEAR_OF_GROUND, away: false, ahead_x: 0, ahead_z: 0, from_x: 0, from_y: 0, from_z: 0,
+        rear_from_x: 0, rear_from_z: 0, on: 0, rear_on: 0, risen: 0
+    };
+    leave_from(f, m.at);
+    m.finds.push(f);
+}
+
+// Nobody may be near while it works. Silence from the sensor that watches for people counts as somebody.
+void mind_people(Clearance m, int now) { if (person_close(m.gate)) { gate_stop(m.gate, now); } }
+
+export void clearance_tick(Clearance m, int now) {
+    gate_tick(m.gate, now);
+    mind_people(m, now);
+}
+
+export void clearance_stop(Clearance m, int now) { gate_stop(m.gate, now); }
+
+export void clearance_people(Clearance m, int now, bool near) {
+    gate_people(m.gate, now, near);
+    mind_people(m, now);
+}
+
+// Where each joint is and how hard the blade presses, from the sensors.
+export GateAnswer clearance_sense(Clearance m, int now, List<int> positions, int force) {
+    m.forces[0] = force;
+    if (!arm_in_bounds(positions)) {
+        gate_stop(m.gate, now);
+        return no("the joints cannot be like that");
+    }
+    for (int i = 0; i < ARM_JOINTS; i += 1) { m.measured[i] = positions[i]; }
+    arm_place(m.seen, m.measured);
+    if (force >= FIRM) {
+        // Something that stands above the ground is not what it is looking for, and may be somebody.
+        if (m.seen.lowest > NEAR_GROUND) { gate_stop(m.gate, now); } else { found(m, now, m.seen.edge_x, m.seen.edge_z, true); }
+    }
+    return gate_sense(m.gate, now, positions, m.forces);
+}
+
+// A person starts the robot. Not while a find that has been handed over is not dealt with.
+export GateAnswer clearance_reset(Clearance m, int now) {
+    clearance_tick(m, now);
+    if (person_close(m.gate)) { return no("somebody is near"); }
+    if (m.finds.len() >= MOST_FINDS) { return no("the record is full"); }
+    for (int i = 0; i < m.finds.len(); i += 1) {
+        if (m.finds[i].complete && !m.finds[i].dealt_with) { return no("a find is waiting for people"); }
+    }
+    match (gate_reset(m.gate, now)) {
+        case Accepted {}
+        case Refused(why) { return no(why); }
+    }
+    // The arm is where it is: what it was told before means nothing now.
+    arm_place(m.at, m.measured);
+    m.moved = now;
+    for (int i = 0; i < m.finds.len(); i += 1) { if (m.finds[i].leaving) { leave_from(m.finds[i], m.at); } }
+    return gate_grant(m.gate, now, m.controller, 0, ARM_JOINTS, 100, 100, MOST_SILENCE, true);
+}
+
+// After an accepted command: how far each find has been left behind.
+void note_progress(Clearance m) {
+    ArmPlace p = m.at;
+    for (int i = 0; i < m.finds.len(); i += 1) {
+        Find f = m.finds[i];
+        if (f.dealt_with) { continue; }
+        if (f.leaving) {
+            f.on = smaller(f.on, ahead(f, p.edge_x, p.edge_z, f.from_x, f.from_z));
+            f.rear_on = smaller(f.rear_on, ahead(f, p.back_x, p.back_z, f.rear_from_x, f.rear_from_z));
+            f.risen = larger(f.risen, p.edge_y - f.from_y);
+            if (p.lowest >= CLEAR_OF_GROUND) { f.leaving = false; }
+        }
+        if (!f.away && !f.leaving && nearest(p, f.x, f.z) >= KEEP_AWAY) { f.away = true; }
+    }
+}
+
+// The controller moves the arm: a position and a speed for each joint. How hard is not its to say.
+export GateAnswer clearance_command(Clearance m, int now, int badge, List<int> positions, List<int> speeds) {
+    clearance_tick(m, now);
+    if (badge != m.controller) { return no("no lease"); }
+    if (!arm_in_bounds(positions) || speeds.len() != ARM_JOINTS) { return no("the joints cannot go there"); }
+    if (now <= m.moved) { return no("too soon after the last command"); }
+    arm_place(m.next, positions);
+    string why = fault_of(m, now - m.moved);
+    if (why != "") { return no(why); }
+    for (int i = 0; i < ARM_JOINTS; i += 1) {
+        JointCommand c = m.commands[i];
+        c.position = positions[i];
+        c.speed = speeds[i];
+        c.torque = m.gate.joints[i].limits.torque;
+    }
+    GateAnswer a = gate_command(m.gate, now, badge, m.commands);
+    match (a) {
+        case Accepted {
+            ArmPlace was = m.at;
+            m.at = m.next;
+            m.next = was;
+            m.moved = now;
+            note_progress(m);
+        }
+        case Refused(_why) {}
+    }
+    return a;
+}
+
+// The controller says that something lies there that it did not touch: a signal that it could not get to, say.
+// This can only close ground, never open any.
+export GateAnswer clearance_mark(Clearance m, int now, int badge, int x, int z) {
+    clearance_tick(m, now);
+    if (badge != m.controller) { return no("no lease"); }
+    if (x < -100000000 || x > 100000000 || z < -100000000 || z > 100000000) { return no("no such place"); }
+    if (flat_distance(x, z, m.at.base_x, m.at.base_z) > REACH) { return no("too far away to have found anything"); }
+    found(m, now, x, z, false);
+    return GateAnswer.Accepted;
+}
+
+// The controller says what it saw of the last find, and hands it over. The robot stops, and waits for people.
+export GateAnswer clearance_hand_over(Clearance m, int now, int badge, List<int> said) {
+    clearance_tick(m, now);
+    if (badge != m.controller) { return no("no lease"); }
+    if (said.len() != SAID_THINGS) { return no("not what a record holds"); }
+    int last = m.finds.len() - 1;
+    if (last < 0 || m.finds[last].dealt_with) { return no("nothing has been found"); }
+    for (int i = 0; i <= last; i += 1) { if (!m.finds[i].dealt_with && !m.finds[i].away) { return no("the robot is still too near"); } }
+    for (int i = 0; i <= last; i += 1) {
+        Find f = m.finds[i];
+        if (f.dealt_with) { continue; }
+        if (i == last) { for (int k = 0; k < SAID_THINGS; k += 1) { f.said[k] = said[k]; } }
+        f.complete = true;
+        f.read = false;
+    }
+    gate_stop(m.gate, now);
+    return GateAnswer.Accepted;
+}
+
+// A person reads the record: the first find that they have not read as it now stands, or -1. The robot need not have
+// finished, so that people can take over from one that broke down beside a find.
+export int clearance_read_next(Clearance m) {
+    for (int i = 0; i < m.finds.len(); i += 1) {
+        if (!m.finds[i].read) {
+            m.finds[i].read = true;
+            return i;
+        }
+    }
+    return -1;
+}
+
+// A person says that a find has been dealt with. How is no part of this. It cannot be said of one that nobody
+// has read about, nor while the motors have power.
+export GateAnswer clearance_dealt_with(Clearance m, int now, int which) {
+    clearance_tick(m, now);
+    if (which < 0 || which >= m.finds.len()) { return no("no such find"); }
+    if (!m.finds[which].read) { return no("nobody has read the record of it"); }
+    match (gate_output(m.gate, now, 0)) {
+        case Unpowered {}
+        case Halt(_torque) { return no("the robot is not off"); }
+        case Follow(_position, _speed, _torque) { return no("the robot is not off"); }
+    }
+    m.finds[which].dealt_with = true;
+    return GateAnswer.Accepted;
+}
+
+export MotorOutput clearance_output(Clearance m, int now, int joint) {
+    clearance_tick(m, now);
+    return gate_output(m.gate, now, joint);
+}
+
+// ---- What may be looked at ----
+
+export int clearance_measured(Clearance m, int joint) { return gate_measured(m.gate, joint); }
+
+export int clearance_finds(Clearance m) { return m.finds.len(); }
+
+export bool clearance_waiting(Clearance m) { return any_open(m); }
+
+// One number of a find's record: what the controller said of it, then its place, then yes or no, 1 or 0.
+export const int RECORD_X = 6;
+export const int RECORD_Z = 7;
+export const int RECORD_TOUCHED = 8;
+export const int RECORD_COMPLETE = 9;
+export const int RECORD_DEALT_WITH = 10;
+export const int RECORD_WORDS = 11;
+
+int one_if(bool b) {
+    if (b) { return 1; }
+    return 0;
+}
+
+export int clearance_record(Clearance m, int which, int word) {
+    if (which < 0 || which >= m.finds.len() || word < 0) { return 0; }
+    Find f = m.finds[which];
+    if (word < SAID_THINGS) { return f.said[word]; }
+    if (word == RECORD_X) { return f.x; }
+    if (word == RECORD_Z) { return f.z; }
+    if (word == RECORD_TOUCHED) { return one_if(f.touched); }
+    if (word == RECORD_COMPLETE) { return one_if(f.complete); }
+    if (word == RECORD_DEALT_WITH) { return one_if(f.dealt_with); }
+    return 0;
+}

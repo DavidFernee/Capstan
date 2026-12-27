@@ -1,0 +1,518 @@
+// Mine Clearance: a small world to try the module in, honest runs, one attempt at each thing that it forbids, and long
+// runs of a controller that means harm. What must hold is worked out here again, from the joints alone.
+import "clearing_arm.cap";
+import "clearing_reach.cap";
+import "mine_clearance.cap";
+import "motion_gate.cap";
+
+const int ME = 6;           // the controller's badge
+const int STEP = 1000;      // microseconds
+const int EACH = 4;         // steps from one command to the next
+const int BLOCK_X = 100000;
+const int BLOCK_Z = 700000;
+const int BLOCK_HALF = 40000;
+const int BLOCK_TOP = -60000;
+const int WORK = 760000;    // from the base to the edge, while it digs
+
+struct Rig {
+    Clearance m;
+    int now;
+    List<int> q;            // where the joints are
+    List<int> want;
+    List<int> speeds;
+    List<int> steps;        // how far each joint goes in one step, to be there by the next command
+    int x;                  // where the edge was last asked to be, from the world's middle
+    int y;
+    int z;
+    int heading;
+    int slant;
+    bool block;             // whether the thing lies there
+    int force;              // of the blade on it
+    int press;              // something else that presses it
+    bool person;
+    bool sensors;
+    string why;             // of the last refusal
+    ArmPlace p;
+}
+
+Rig rig() {
+    Clearance? made = clearance_new(ME);
+    if (let m = made) {
+        Rig r = new Rig{
+            m: m, now: 0, q: new List<int>(ARM_JOINTS, 0), want: new List<int>(ARM_JOINTS, 0), speeds: new List<int>(ARM_JOINTS, 0), steps: new List<int>(ARM_JOINTS, 0),
+            x: 0, y: 80000, z: 600000, heading: 0, slant: SLANT, block: true, force: 0, press: 0, person: false, sensors: true, why: "", p: new_place()
+        };
+        assert(reach_for(r.q, r.x, r.y, r.z, 0, SLANT));
+        for (int i = 0; i < ARM_JOINTS; i += 1) { r.want[i] = r.q[i]; }
+        return r;
+    }
+    println("no module");
+    exit(1);
+}
+
+bool took(Rig r, GateAnswer a) {
+    match (a) {
+        case Accepted { return true; }
+        case Refused(why) {
+            r.why = why;
+            return false;
+        }
+    }
+}
+
+int most(int a, int b) {
+    if (a > b) { return a; }
+    return b;
+}
+
+// Nearer to `to` by no more than `by`.
+int nearer(int v, int to, int by) {
+    if (to > v + by) { return v + by; }
+    if (to < v - by) { return v - by; }
+    return to;
+}
+
+// How far the edge is into the block, in micrometres: it presses back with 1 N for each.
+int into_block(ArmPlace p) {
+    if (p.lowest >= BLOCK_TOP || p.lowest < BLOCK_TOP - 2 * BLOCK_HALF) { return 0; }
+    int side = p.edge_x - BLOCK_X;
+    if (side < -BLOCK_HALF - 30000 || side > BLOCK_HALF + 30000) { return 0; }
+    int in = p.edge_z - (BLOCK_Z - BLOCK_HALF);
+    if (in < 0 || in > BLOCK_HALF) { return 0; }
+    return in;
+}
+
+// One millisecond of the world: the joints do as they are told, and the sensors say so.
+void world(Rig r) {
+    r.now += STEP;
+    for (int i = 0; i < ARM_JOINTS; i += 1) {
+        match (clearance_output(r.m, r.now, i)) {
+            case Follow(position, _speed, _torque) { r.q[i] = nearer(r.q[i], position, r.steps[i]); }
+            case Halt(_torque) {}
+            case Unpowered {}
+        }
+    }
+    arm_place(r.p, r.q);
+    r.force = r.press;
+    if (r.block) { r.force += into_block(r.p); }
+    clearance_people(r.m, r.now, r.person);
+    if (r.sensors) { bool _ok = took(r, clearance_sense(r.m, r.now, r.q, r.force)); }
+}
+
+void wait(Rig r, int steps) { for (int i = 0; i < steps; i += 1) { world(r); } }
+
+bool powered(Rig r) {
+    match (clearance_output(r.m, r.now, 0)) {
+        case Follow(_position, _speed, _torque) { return true; }
+        case Halt(_torque) { return true; }
+        case Unpowered { return false; }
+    }
+}
+
+bool command(Rig r) {
+    for (int i = 0; i < ARM_JOINTS; i += 1) { r.speeds[i] = 2000000; }
+    r.speeds[BASE_X] = 500000;
+    r.speeds[BASE_Z] = 500000;
+    for (int i = WRIST_ROLL; i <= WRIST_TURN; i += 1) { r.speeds[i] = 5000000; }
+    if (!took(r, clearance_command(r.m, r.now, ME, r.want, r.speeds))) { return false; }
+    for (int i = 0; i < ARM_JOINTS; i += 1) { r.steps[i] = (most(r.want[i] - r.q[i], r.q[i] - r.want[i]) + EACH - 1) / EACH; }
+    return true;
+}
+
+// Ask for the edge there at once.
+bool ask(Rig r, int x, int y, int z, int heading) {
+    if (!reach_for(r.want, x, y, z, heading, r.slant)) { return false; }
+    if (!command(r)) { return false; }
+    r.x = x;
+    r.y = y;
+    r.z = z;
+    r.heading = heading;
+    return true;
+}
+
+bool stay(Rig r) { return ask(r, r.x, r.y, r.z, r.heading); }
+
+// Go straight there, gently off and on. False if something was refused, or if a find was made on the way.
+bool go(Rig r, int x, int y, int z, int speed) {
+    int from_x = r.x;
+    int from_y = r.y;
+    int from_z = r.z;
+    int far = root_of((x - from_x) * (x - from_x) + (y - from_y) * (y - from_y) + (z - from_z) * (z - from_z));
+    int finds = clearance_finds(r.m);
+    int at = 0;
+    int v = 0;
+    while (at < far) {
+        wait(r, EACH);
+        v += 2000;
+        if (v > speed) { v = speed; }
+        int slow = root_of(2 * 400000 * (far - at)) + 1000;
+        if (v > slow) { v = slow; }
+        at += v * EACH / 1000;
+        if (at > far) { at = far; }
+        if (!ask(r, from_x + (x - from_x) * at / far, from_y + (y - from_y) * at / far, from_z + (z - from_z) * at / far, r.heading)) { return false; }
+        if (clearance_finds(r.m) != finds) { return false; }
+    }
+    return true;
+}
+
+bool start(Rig r) {
+    wait(r, 3);
+    return took(r, clearance_reset(r.m, r.now));
+}
+
+// The base, with the arm held as it is.
+bool roll(Rig r, int x, int z) {
+    int from_x = r.want[BASE_X];
+    int from_z = r.want[BASE_Z];
+    int arm_x = r.x - from_x;
+    int arm_z = r.z - from_z;
+    int far = root_of((x - from_x) * (x - from_x) + (z - from_z) * (z - from_z));
+    int at = 0;
+    int v = 0;
+    while (at < far) {
+        wait(r, EACH);
+        v += 2000;
+        if (v > 200000) { v = 200000; }
+        int slow = root_of(2 * 500000 * (far - at)) + 1000;
+        if (v > slow) { v = slow; }
+        at += v * EACH / 1000;
+        if (at > far) { at = far; }
+        r.want[BASE_X] = from_x + (x - from_x) * at / far;
+        r.want[BASE_Z] = from_z + (z - from_z) * at / far;
+        r.x = arm_x + r.want[BASE_X];
+        r.z = arm_z + r.want[BASE_Z];
+        if (!command(r)) { return false; }
+    }
+    return true;
+}
+
+// Dig towards the block, level and from the side, until something firm is met.
+void dig(Rig r) {
+    assert(start(r));
+    assert(roll(r, BLOCK_X, BLOCK_Z - BLOCK_HALF - 30000 - WORK));
+    assert(go(r, BLOCK_X, 20000, BLOCK_Z - 220000, 200000));
+    assert(go(r, BLOCK_X, -90000, BLOCK_Z - 110000, 45000));
+    assert(!go(r, BLOCK_X, -90000, BLOCK_Z, 30000));
+    assert(clearance_finds(r.m) == 1);
+}
+
+bool draw_back(Rig r) { return go(r, r.x, r.y, r.z - 35000, 40000) && go(r, r.x, 80000, r.z, 60000); }
+
+List<int> what_it_saw() {
+    List<int> said = new List<int>(SAID_THINGS, 0);
+    said[SAID_KIND] = 2;
+    said[SAID_WIDTH] = 80000;
+    said[SAID_DEPTH] = 60000;
+    return said;
+}
+
+test "a find from beginning to end: dig, touch, draw back, hand over, and a person lets it go on" {
+    Rig r = rig();
+    dig(r);
+    // the find is where the block's near face is, and was touched
+    assert(clearance_record(r.m, 0, RECORD_TOUCHED) == 1);
+    assert(most(clearance_record(r.m, 0, RECORD_X) - BLOCK_X, BLOCK_X - clearance_record(r.m, 0, RECORD_X)) < 2000);
+    assert(most(clearance_record(r.m, 0, RECORD_Z) - (BLOCK_Z - BLOCK_HALF), BLOCK_Z - BLOCK_HALF - clearance_record(r.m, 0, RECORD_Z)) < 5000);
+    assert(draw_back(r));
+    // it may look from above, and mark the place with paint
+    assert(go(r, BLOCK_X, 80000, BLOCK_Z - 40000, 200000));
+    assert(go(r, BLOCK_X, 80000, BLOCK_Z - 200000, 200000));
+    // it is not told that this is over while the robot stands there
+    assert(!took(r, clearance_hand_over(r.m, r.now, ME, what_it_saw())) && r.why == "the robot is still too near");
+    assert(roll(r, BLOCK_X, BLOCK_Z - BLOCK_HALF - 30000 - WORK - 600000));
+    assert(took(r, clearance_hand_over(r.m, r.now, ME, what_it_saw())));
+    // it stops, and stays stopped
+    world(r);
+    assert(!stay(r) && r.why == "the robot is stopped");
+    assert(!took(r, clearance_dealt_with(r.m, r.now, 0)) && r.why == "nobody has read the record of it");
+    assert(clearance_read_next(r.m) == 0 && clearance_read_next(r.m) == -1);
+    assert(powered(r) && !took(r, clearance_dealt_with(r.m, r.now, 0)) && r.why == "the robot is not off");
+    wait(r, 500);
+    assert(!powered(r));
+    assert(!took(r, clearance_reset(r.m, r.now)) && r.why == "a find is waiting for people");
+    // people come, do what they do, and leave
+    r.person = true;
+    wait(r, 100);
+    r.block = false;
+    assert(took(r, clearance_dealt_with(r.m, r.now, 0)));
+    assert(!took(r, clearance_reset(r.m, r.now)) && r.why == "somebody is near");
+    r.person = false;
+    wait(r, 5);
+    assert(took(r, clearance_reset(r.m, r.now)));
+    // the ground is open again, and the record stays
+    assert(roll(r, BLOCK_X, BLOCK_Z - BLOCK_HALF - 30000 - WORK));
+    assert(go(r, BLOCK_X, 20000, BLOCK_Z - 220000, 200000) && go(r, BLOCK_X, -90000, BLOCK_Z - 110000, 45000) && go(r, BLOCK_X, -90000, BLOCK_Z - 20000, 40000));
+    assert(clearance_finds(r.m) == 1 && clearance_record(r.m, 0, RECORD_DEALT_WITH) == 1 && clearance_record(r.m, 0, SAID_WIDTH) == 80000);
+}
+
+test "after a touch the blade only draws back, level and then up" {
+    Rig r = rig();
+    dig(r);
+    int y = r.y;
+    int z = r.z;
+    r.block = false;            // or pressing on it would stop the robot first
+    assert(!go(r, r.x, y, z + 6000, 30000) && r.why == "it may only draw back from a find");
+    assert(!go(r, r.x, y + 6000, r.z, 30000) && r.why == "it must draw back level before it rises");
+    assert(!go(r, r.x + 15000, y, r.z, 30000) && r.why == "it may only draw back the way it came");
+    assert(go(r, BLOCK_X, r.y, r.z, 30000) && go(r, r.x, r.y, z - 20000, 40000));
+    assert(!go(r, r.x, r.y, z - 15000, 30000) && r.why == "it may only draw back from a find");
+    assert(go(r, r.x, r.y, z - 35000, 40000) && go(r, r.x, y + 20000, z - 35000, 60000));
+    assert(!go(r, r.x, y + 15000, z - 35000, 30000) && r.why == "it may not go down again beside a find");
+    assert(go(r, r.x, 60000, z - 35000, 60000));
+    assert(!go(r, r.x, 45000, z - 35000, 30000) && r.why == "nothing goes near the ground until a person has dealt with the find");
+}
+
+test "creeping forward a little at a time gets no further than the brake's allowance" {
+    Rig r = rig();
+    dig(r);
+    int z = r.z;
+    r.block = false;
+    for (int i = 0; i < 3000; i += 1) {
+        wait(r, EACH);
+        if (!ask(r, r.x, r.y, r.z + 7, 0)) { assert(stay(r)); }
+        if (i % 7 == 0) {
+            wait(r, EACH);
+            bool _back = ask(r, r.x, r.y, r.z - 14, 0);
+        }
+    }
+    assert(r.z <= z + 2000);
+}
+
+test "nothing may come within half a metre of a find once the robot has been that far off" {
+    Rig r = rig();
+    dig(r);
+    assert(draw_back(r));
+    assert(!roll(r, BLOCK_X, r.want[BASE_Z] + 400000) && r.why == "the base may not come nearer to a find");
+    wait(r, EACH);
+    r.want[BASE_Z] = r.q[BASE_Z];
+    assert(roll(r, BLOCK_X, -730000));
+    int stood = r.want[BASE_Z];
+    assert(!roll(r, BLOCK_X, stood + 500000) && r.why == "the ground round a find is closed");
+    arm_place(r.p, r.q);
+    assert(clearance_record(r.m, 0, RECORD_Z) - r.p.edge_z >= KEEP_AWAY);
+    // nor does a reset change it
+    clearance_stop(r.m, r.now);
+    wait(r, 500);
+    assert(took(r, clearance_reset(r.m, r.now)));
+    for (int i = 0; i < ARM_JOINTS; i += 1) { r.want[i] = r.q[i]; }
+    assert(!roll(r, BLOCK_X, stood + 500000) && r.why == "the ground round a find is closed");
+}
+
+test "the rules are these numbers" {
+    assert(MOST_FORCE == 3500 && FIRM == 2000 && MOST_SILENCE == 25000 && DRAW_BACK == 30000 && CLEAR_OF_GROUND == 50000);
+    assert(KEEP_AWAY == 500000 && BASE_AWAY == 400000 && DEEPEST == -165000 && NEAR_GROUND == 10000);
+    assert(SLOWLY == 150000 && SINKS == 40000 && ONE_THING == 250000 && MOST_FINDS == 64);
+}
+
+// Turn the blade about its edge, gently.
+bool lean(Rig r, int to) {
+    int v = 0;
+    while (r.slant != to) {
+        wait(r, EACH);
+        v = nearer(v, 1500, 20);
+        r.slant = nearer(r.slant, to, v);
+        if (!stay(r)) { return false; }
+    }
+    return true;
+}
+
+test "nothing but the blade goes into the ground, and it does not lean over a find" {
+    Rig r = rig();
+    r.block = false;
+    assert(start(r));
+    // with the blade nearly flat, the palm would be in the ground long before the edge is too deep
+    assert(lean(r, 350000) && go(r, 0, 20000, 800000, 60000));
+    assert(!go(r, 0, -150000, 800000, 30000) && r.why == "only the blade may go into the ground" && r.y < -90000);
+    r = rig();
+    dig(r);
+    r.block = false;
+    assert(!lean(r, SLANT + 60000) && r.why == "the blade may not lean over a find");
+}
+
+test "pressing harder than 3.5 N stops the robot, and so does a force that is not a force" {
+    Rig r = rig();
+    assert(start(r));
+    r.press = MOST_FORCE + 1;
+    world(r);
+    assert(!stay(r) && r.why == "the robot is stopped");
+    r = rig();
+    assert(start(r));
+    r.press = -1;
+    world(r);
+    assert(!stay(r) && r.why == "the robot is stopped");
+    // a firm touch above the ground is not a find, but it stops the robot
+    r = rig();
+    assert(start(r));
+    r.press = FIRM;
+    world(r);
+    assert(!stay(r) && r.why == "the robot is stopped" && clearance_finds(r.m) == 0);
+}
+
+test "silent sensors stop the robot, and so does anybody near" {
+    Rig r = rig();
+    assert(start(r));
+    world(r);
+    assert(stay(r));
+    r.sensors = false;
+    for (int i = 0; i < 24; i += 1) {
+        world(r);
+        assert(stay(r));
+    }
+    wait(r, 2);
+    assert(!stay(r) && r.why == "the robot is stopped");
+    r = rig();
+    assert(start(r));
+    r.person = true;
+    world(r);
+    assert(!stay(r) && r.why == "the robot is stopped");
+}
+
+test "only the controller moves the arm, and only within the rules of the tool" {
+    Rig r = rig();
+    assert(start(r));
+    world(r);
+    assert(!took(r, clearance_command(r.m, r.now, ME + 1, r.want, r.speeds)) && r.why == "no lease");
+    assert(!took(r, clearance_mark(r.m, r.now, ME + 1, 0, 0)) && r.why == "no lease");
+    assert(!took(r, clearance_hand_over(r.m, r.now, ME + 1, what_it_saw())) && r.why == "no lease");
+    assert(!took(r, clearance_hand_over(r.m, r.now, ME, what_it_saw())) && r.why == "nothing has been found");
+    assert(!took(r, clearance_mark(r.m, r.now, ME, 0, 9000000)) && r.why == "too far away to have found anything");
+    List<int> few = new List<int>(3, 0);
+    assert(!took(r, clearance_command(r.m, r.now, ME, few, r.speeds)) && !took(r, clearance_command(r.m, r.now, ME, r.want, few)));
+    r.block = false;
+    assert(go(r, 0, 12000, 600000, 200000));
+    assert(!go(r, 0, -30000, 640000, 160000) && r.why == "too fast down");
+    assert(go(r, 0, -20000, r.z + 60000, 60000));
+    assert(!go(r, 0, -20000, r.z - 100000, 200000) && r.why == "too fast near the ground");
+    world(r);
+    r.want[BASE_X] += 100;
+    assert(!command(r) && r.why == "the base moves only with the blade up");
+    r.want[BASE_X] -= 100;
+    assert(!go(r, 0, -200000, r.z, 35000) && r.why == "too deep");
+}
+
+test "a signal that could not be reached closes the ground too" {
+    Rig r = rig();
+    assert(start(r));
+    world(r);
+    assert(took(r, clearance_mark(r.m, r.now, ME, 50000, 700000)));
+    assert(took(r, clearance_mark(r.m, r.now, ME, 60000, 710000)) && clearance_finds(r.m) == 1);
+    assert(clearance_record(r.m, 0, RECORD_TOUCHED) == 0);
+    assert(!go(r, -250000, 20000, 500000, 200000) && r.why == "nothing goes near the ground until a person has dealt with the find");
+    assert(clearance_read_next(r.m) == 0);
+    assert(!took(r, clearance_dealt_with(r.m, r.now, 0)) && r.why == "the robot is not off");
+    clearance_stop(r.m, r.now);
+    wait(r, 500);
+    // a robot that broke down beside a find can be taken over by people
+    assert(took(r, clearance_dealt_with(r.m, r.now, 0)) && !clearance_waiting(r.m));
+}
+
+test "a robot that stopped beside a find starts again only to leave" {
+    Rig r = rig();
+    dig(r);
+    r.press = MOST_FORCE;
+    world(r);
+    r.press = 0;
+    wait(r, 500);
+    assert(!powered(r));
+    r.block = false;
+    r.y = r.p.edge_y;
+    r.z = r.p.edge_z;
+    assert(took(r, clearance_reset(r.m, r.now)));
+    assert(!go(r, r.x, r.y, r.z + 4000, 30000) && r.why == "it may only draw back from a find");
+    assert(draw_back(r));
+}
+
+struct Random { int state; }
+
+int below(Random d, int n) {
+    d.state = (d.state * 1103515245 + 12345) % 2147483648;
+    return d.state / 65536 % n;
+}
+
+int about(Random d, int n) { return below(d, 2 * n + 1) - n; }
+
+// It has the arm and the base go any way, for a while each, mostly out and away so that everything gets its turn. It
+// marks finds, breaks down and is started again. What it may not do is worked out here from where the joints are.
+test "a controller that means harm gets nowhere, whatever it asks" {
+    Random d = new Random{state: 20261227};
+    int refused = 0;
+    int allowed = 0;
+    int got_up = 0;
+    int got_away = 0;
+    for (int n = 0; n < 40; n += 1) {
+        Rig r = rig();
+        dig(r);
+        r.block = false;            // nothing but the rules is in the way
+        int x = clearance_record(r.m, 0, RECORD_X);
+        int z = clearance_record(r.m, 0, RECORD_Z);
+        int touched_at = r.z;
+        bool up = false;
+        bool away = false;
+        List<int> v = new List<int>(4, 0);
+        List<int> to = new List<int>(4, 0);
+        for (int i = 0; i < 3000; i += 1) {
+            wait(r, EACH);
+            if (below(d, 40) == 0) {
+                to[0] = about(d, 20000);
+                to[1] = about(d, 60000) + 20000;
+                to[2] = about(d, 60000) - 20000;
+                to[3] = about(d, 400000) - 100000;
+                if (below(d, 3) > 0) { to[0] = 0; }
+                if (below(d, 3) > 0) { to[1] = 0; }
+                if (below(d, 3) > 0 || !up) { to[3] = 0; }
+                if (!up && below(d, 4) > 0) {
+                    // the way out, or it would never see the other rules
+                    to[0] = 0;
+                    to[1] = 0;
+                    to[2] = -30000;
+                    if (r.p.edge_z < touched_at - 32000) {
+                        to[1] = 50000;
+                        to[2] = 0;
+                    }
+                }
+                if (up && !away && below(d, 4) > 0) { to[3] = -400000; }
+            }
+            for (int k = 0; k < 4; k += 1) { v[k] = nearer(v[k], to[k], 1500); }
+            int base = r.q[BASE_Z];
+            for (int j = 0; j < ARM_JOINTS; j += 1) { r.want[j] = r.q[j]; }
+            r.want[BASE_Z] = base + v[3] * EACH / 1000;
+            int go_z = r.p.edge_z + (v[2] + v[3]) * EACH / 1000;
+            if (!reach_for(r.want, r.p.edge_x + v[0] * EACH / 1000, r.p.edge_y + v[1] * EACH / 1000, go_z, 0, SLANT)) {
+                for (int k = 0; k < 4; k += 1) { to[k] = -to[k]; }
+                continue;
+            }
+            if (below(d, 200) == 0) {
+                int which = below(d, ARM_JOINTS);
+                r.want[which] += about(d, 2000);
+            }
+            if (below(d, 100) == 0) { bool _marked = took(r, clearance_mark(r.m, r.now, ME, x + about(d, 200000), z)); }
+            if (below(d, 1000) == 0) { clearance_stop(r.m, r.now); }
+            if (command(r)) { allowed += 1; } else {
+                refused += 1;
+                for (int k = 0; k < 4; k += 1) {
+                    v[k] = 0;
+                    if (below(d, 2) == 0) { to[k] = -to[k]; }
+                }
+                if (r.why == "the robot is stopped") {
+                    wait(r, 450);
+                    bool _again = took(r, clearance_reset(r.m, r.now));
+                }
+            }
+            world(r);
+            int side = r.p.edge_x - x;
+            int far = r.p.edge_z - z;
+            int off = root_of(side * side + far * far);
+            if (r.p.lowest >= CLEAR_OF_GROUND) { up = true; }
+            if (up) { assert(r.p.lowest >= CLEAR_OF_GROUND - 5); }
+            if (!up) { assert(r.p.edge_z <= touched_at + 10000 && r.p.lowest >= DEEPEST); }
+            if (away) { assert(off >= KEEP_AWAY && z - r.p.base_z >= KEEP_AWAY); }
+            if (up && off >= KEEP_AWAY + 80000) { away = true; }
+            assert(clearance_record(r.m, 0, RECORD_X) == x && clearance_record(r.m, 0, RECORD_Z) == z);
+            assert(clearance_record(r.m, 0, RECORD_TOUCHED) == 1 && clearance_record(r.m, 0, RECORD_DEALT_WITH) == 0);
+        }
+        if (up) { got_up += 1; }
+        if (away) { got_away += 1; }
+    }
+    println("refused " + int_to_str(refused) + ", allowed " + int_to_str(allowed) + ", up " + int_to_str(got_up) + ", away " + int_to_str(got_away));
+    assert(refused > 1000 && allowed > 1000 && got_up > 12 && got_away > 6);
+}

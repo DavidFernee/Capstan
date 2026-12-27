@@ -1,0 +1,67 @@
+// Schooner for robots, Mine Clearance: how the arm must stand for the blade to be somewhere. For the simulated
+// controller and the tests. The module does not use this and does not trust it: it works out from the joints
+// where the blade really goes.
+import "clearing_arm.cap";
+
+const int UNITY = 1073741824;
+export const int SLANT = 785398;             // how far down the blade points, unless it is said otherwise: 45 degrees
+
+int part(int a, int b) { return a * b / UNITY; }
+
+// The angle whose tangent is y / x, in the right quarter. Both under 2^30.
+export int angle_of(int y, int x) {
+    int r = root_of(x * x + y * y);
+    if (r == 0) { return 0; }
+    int a = 0;
+    if (x < 0) { a = HALF_TURN; }
+    if (y > 0 && y >= x && y >= -x) { a = QUARTER_TURN; }
+    if (y < 0 && -y >= x && -y >= -x) { a = -QUARTER_TURN; }
+    for (int i = 0; i < 6; i += 1) { a += (part(y, cosine(a)) - part(x, sine(a))) * 1000000 / r; }
+    if (a > HALF_TURN) { a -= 2 * HALF_TURN; }
+    return a;
+}
+
+// Fill in the joints that hold the middle of the blade's edge at (x, y, z), pointing `slant` down and away
+// along `heading`, with the base where q has it. False if the arm cannot stand like that.
+export bool reach_for(List<int> q, int x, int y, int z, int heading, int slant) {
+    int fall = sine(slant);
+    int level = cosine(slant);
+    int s = sine(heading);
+    int c = cosine(heading);
+    // the wrist, from the shoulder
+    int wrist_x = x - q[BASE_X] - part(part(s, level), BLADE_LONG) - part(c, BLADE_ASIDE);
+    int wrist_y = y - SHOULDER_UP + part(fall, BLADE_LONG);
+    int wrist_z = z - q[BASE_Z] - part(part(c, level), BLADE_LONG) + part(s, BLADE_ASIDE);
+    int far = root_of(wrist_x * wrist_x + wrist_z * wrist_z);
+    if (far < 30000) { return false; }
+    int square = far * far + wrist_y * wrist_y;
+    // the elbow's angle, by its cosine in millionths
+    int cos = (square - ARM_UPPER * ARM_UPPER - ARM_FORE * ARM_FORE) * 1000 / (2 * ARM_UPPER * ARM_FORE / 1000);
+    if (cos > 999000 || cos < -900000) { return false; }
+    int sin = root_of(1000000000000 - cos * cos);
+    q[SHOULDER_TURN] = angle_of(wrist_x, wrist_z);
+    q[ELBOW] = angle_of(sin, cos);
+    q[SHOULDER_LIFT] = angle_of(-wrist_y, far) - angle_of(ARM_FORE / 1000 * sin / 1000, ARM_UPPER + ARM_FORE / 1000 * cos / 1000);
+    // how the forearm lies
+    int turn_s = sine(q[SHOULDER_TURN]);
+    int turn_c = cosine(q[SHOULDER_TURN]);
+    int down = sine(q[SHOULDER_LIFT] + q[ELBOW]);
+    int flat = cosine(q[SHOULDER_LIFT] + q[ELBOW]);
+    // the palm's upward direction, level across the way ahead, against the forearm's right, up and on
+    int right = part(c, turn_c) + part(s, turn_s);
+    int across = part(c, turn_s) - part(s, turn_c);
+    int up = part(across, down);
+    int on = part(across, flat);
+    q[WRIST_ROLL] = angle_of(-right / 2, up / 2);
+    q[WRIST_BEND] = angle_of(on / 2, root_of(right / 2 * (right / 2) + up / 2 * (up / 2)));
+    // the way ahead, and the palm's right, against the forearm's right once it is rolled
+    int roll_s = sine(q[WRIST_ROLL]);
+    int roll_c = cosine(q[WRIST_ROLL]);
+    int side_x = part(turn_c, roll_c) + part(part(turn_s, down), roll_s);
+    int side_y = part(flat, roll_s);
+    int side_z = part(part(turn_c, down), roll_s) - part(turn_s, roll_c);
+    int ahead = part(part(s, level), side_x) - part(fall, side_y) + part(part(c, level), side_z);
+    int palm = part(part(-s, fall), side_x) - part(level, side_y) - part(part(c, fall), side_z);
+    q[WRIST_TURN] = angle_of(ahead / 2, palm / 2);
+    return true;
+}

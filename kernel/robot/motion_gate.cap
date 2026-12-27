@@ -1,0 +1,499 @@
+// Schooner for robots: the motion gate (docs/schooner/RFC-schooner-robot.md section 5).
+//
+// The gate is the only program that can reach the motors. Everything else, however clever,
+// asks the gate, and the gate moves a joint only while all of these hold:
+//   - a person has reset the robot since the last stop;
+//   - the asking program holds a lease on the joint, and its last accepted command is recent;
+//   - the position, speed, gain in speed and torque are within the joint's limits, some of which
+//     are lower when a person is near, or when the sensor that reports people has gone quiet;
+//   - the joint sensors are reporting, and show that each joint is where it was told to be and no
+//     touch sensor is pressing too hard.
+// If any of them stops holding, the robot makes a controlled stop for a fixed time and then its
+// motors lose power, and only a person's reset starts it again. A joint may have a brake that closes
+// when power goes; a lease that will carry a load or a tool is refused on joints without one.
+//
+// A robot that balances would fall when it stops, so during its controlled stop, and only then, one
+// stop controller may take the joints over and lower it, within the limits for a person being near.
+// It gets no extra time: power goes when the stop time ends, whatever it is doing.
+//
+// Commanding, sensing, stopping, resetting and lowering are separate endpoints of the gate, and a
+// plan decides who may use each (kernel/helm/plan.cap), so nothing that may command can reset.
+// `badge` is the caller's identity as the kernel delivers it. This file
+// trusts its caller to pass the badge and the kernel's clock unchanged; kernel/robot_gate.cap does.
+//
+// Units: position in microradians (micrometres for a sliding joint), speed in those per second,
+// torque in millinewton metres (force in millinewtons), time in microseconds.
+
+export const int GATE_MAX_JOINTS = 128;
+export const int GATE_MAX_POSITION = 10000000000;
+export const int GATE_MAX_SPEED = 1000000000;
+export const int GATE_MAX_TORQUE = 1000000000;
+export const int GATE_MAX_INTERVAL = 1000000;       // no timeout may be longer than 1 s
+export const int GATE_MAX_STOP = 10000000;          // nor a controlled stop than 10 s
+export const int GATE_MAX_TOUCH = 128;
+export const int GATE_MAX_GAIN = 1000000000000;
+export const int GATE_MIN_SPACING = 100;            // commands closer than 0.1 ms are refused
+const int GATE_MAX_TIME = 0x3FFFFFFFFFFFFFFF;
+const int NOBODY = -1;
+
+export struct JointLimits {
+    int lowest;
+    int highest;
+    int speed;
+    int torque;
+    int near_speed;         // while a person is near
+    int near_torque;
+    int speed_gain;         // most the speed may grow in a second; slowing down is not limited
+    int runaway_speed;      // measured faster than this: stop
+    int most_lag;           // measured further than this from its target: stop
+    int hold_torque;        // when halted: enough to stay up, little enough to push aside
+    bool brake;             // a brake closes when power goes, so the joint does not fall
+}
+
+// The force on one touch sensor, a fingertip say, above which the robot stops. A pinch can hurt
+// while every torque is within its limits.
+export struct TouchLimits {
+    int force;
+    int near_force;         // while a person is near
+}
+
+export struct GateTimes {
+    int stop_time;          // how long a controlled stop may take before power goes
+    int people_timeout;     // silence from the sensor that reports people means someone is near
+    int sense_timeout;      // silence from the joint sensors means stop
+    int lower_timeout;      // silence from the stop controller means halt; 0 if there is none
+}
+
+export struct GateJoint {
+    JointLimits limits;
+    int measured;
+    int holder;             // badge of the lease holder
+    int target;
+    int moving;             // signed speed of the last accepted step
+    int speed;
+    int torque;
+}
+
+export struct GateLease {
+    int badge;
+    int first;              // joints first .. first + count - 1
+    int count;
+    int speed_percent;
+    int torque_percent;
+    int timeout;
+    int renewed;            // when the last command was accepted, or the lease granted
+}
+
+export enum GateState { Off, Running, Stopping }
+
+export struct Gate {
+    List<GateJoint> joints;
+    List<TouchLimits> touch;
+    List<GateLease> leases;
+    GateTimes times;
+    GateState state;
+    int clock;
+    int stop_began;
+    int sensed;
+    int people_reported;
+    bool person_near;
+    string stop_reason;
+    bool pressed;           // whether a touch sensor was pressed too hard at the last reading
+    bool lowering;          // whether the stop controller has the joints
+    int lowered;            // when it last had a command accepted, or took over
+}
+
+export struct JointCommand {
+    int position;
+    int speed;
+    int torque;
+}
+
+export enum GateAnswer { Accepted, Refused(string reason) }
+
+// What the motor driver is to do with one joint.
+export enum MotorOutput {
+    Unpowered,                                  // and the brake closes, if there is one
+    Halt(int torque),                           // slow to a stop and hold, within this torque
+    Follow(int position, int speed, int torque)
+}
+
+GateAnswer refused(string reason) { return GateAnswer.Refused(reason); }
+
+bool limits_valid(JointLimits l) {
+    return l.lowest >= -GATE_MAX_POSITION && l.highest <= GATE_MAX_POSITION && l.lowest < l.highest &&
+        l.near_speed >= 1 && l.near_speed <= l.speed && l.speed <= l.runaway_speed &&
+        l.runaway_speed <= GATE_MAX_SPEED &&
+        l.speed_gain >= 1 && l.speed_gain <= GATE_MAX_GAIN &&
+        l.most_lag >= 1 && l.most_lag <= GATE_MAX_POSITION &&
+        l.hold_torque >= 0 && l.hold_torque <= l.near_torque &&
+        l.near_torque >= 1 && l.near_torque <= l.torque && l.torque <= GATE_MAX_TORQUE;
+}
+
+bool interval_valid(int t) { return t >= 1 && t <= GATE_MAX_INTERVAL; }
+
+// A new gate is off. Its limits are copied and there is no operation that raises them.
+export Gate? gate_new(List<JointLimits> limits, List<TouchLimits> touch, GateTimes times) {
+    if (limits.len() < 1 || limits.len() > GATE_MAX_JOINTS) { return none; }
+    if (touch.len() > GATE_MAX_TOUCH) { return none; }
+    if (times.stop_time < 1 || times.stop_time > GATE_MAX_STOP) { return none; }
+    if (!interval_valid(times.people_timeout) || !interval_valid(times.sense_timeout)) { return none; }
+    if (times.lower_timeout < 0 || times.lower_timeout > GATE_MAX_INTERVAL) { return none; }
+    List<GateJoint> joints = new List<GateJoint>();
+    for (int i = 0; i < limits.len(); i += 1) {
+        JointLimits l = limits[i];
+        if (!limits_valid(l)) { return none; }
+        joints.push(new GateJoint{
+            limits: new JointLimits{
+            lowest: l.lowest, highest: l.highest, speed: l.speed, torque: l.torque,
+            near_speed: l.near_speed, near_torque: l.near_torque,
+            speed_gain: l.speed_gain, runaway_speed: l.runaway_speed, most_lag: l.most_lag,
+            hold_torque: l.hold_torque, brake: l.brake
+            },
+            measured: 0, holder: NOBODY, target: 0, moving: 0, speed: 0, torque: 0
+            });
+    }
+    List<TouchLimits> forces = new List<TouchLimits>();
+    for (int i = 0; i < touch.len(); i += 1) {
+        TouchLimits t = touch[i];
+        if (t.near_force < 1 || t.near_force > t.force || t.force > GATE_MAX_TORQUE) { return none; }
+        forces.push(new TouchLimits{force: t.force, near_force: t.near_force});
+    }
+    return new Gate{
+        joints: joints, touch: forces, leases: new List<GateLease>(),
+        times: new GateTimes{
+        stop_time: times.stop_time, people_timeout: times.people_timeout,
+        sense_timeout: times.sense_timeout, lower_timeout: times.lower_timeout
+        },
+        state: GateState.Off, clock: 0, stop_began: 0, sensed: -1, people_reported: -1,
+        person_near: true, stop_reason: "not started", pressed: false, lowering: false, lowered: 0
+    };
+}
+
+// Every stop ends every lease, so nothing granted before a stop works after it. A second stop
+// neither restarts the countdown nor replaces the first reason.
+void begin_stop(Gate g, string reason) {
+    if (g.state != GateState.Running) { return; }
+    g.state = GateState.Stopping;
+    g.stop_began = g.clock;
+    g.stop_reason = reason;
+    g.leases.clear();
+    for (int i = 0; i < g.joints.len(); i += 1) { g.joints[i].holder = NOBODY; }
+}
+
+// Something is wrong with the robot itself. It stops, and a lowering ends too: the joints halt until
+// the stop controller takes over again or power goes.
+void fault(Gate g, string reason) {
+    begin_stop(g, reason);
+    g.lowering = false;
+}
+
+// Bring the gate up to `now`. Every operation does this first, so an expiry is never acted on
+// late just because another request arrived before the tick. A clock that goes backwards is a fault,
+// and power goes at once: the length of a controlled stop could not be measured.
+void advance(Gate g, int now) {
+    if (now < g.clock || now > GATE_MAX_TIME) {
+        fault(g, "the clock went wrong");
+        g.state = GateState.Off;
+        return;
+    }
+    g.clock = now;
+    if (g.state == GateState.Running) {
+        if (now - g.sensed > g.times.sense_timeout) { begin_stop(g, "the joint sensors went quiet"); }
+    }
+    if (g.state == GateState.Running) {
+        for (int i = 0; i < g.leases.len(); i += 1) {
+            if (now - g.leases[i].renewed > g.leases[i].timeout) {
+                begin_stop(g, "a controller went quiet");
+                break;
+            }
+        }
+    }
+    if (now - g.sensed > g.times.sense_timeout || now - g.lowered > g.times.lower_timeout) { g.lowering = false; }
+    if (g.state == GateState.Stopping && now - g.stop_began >= g.times.stop_time) {
+        g.state = GateState.Off;
+        g.lowering = false;
+    }
+}
+
+// Called every control cycle by the safety domain, whatever else happens.
+export void gate_tick(Gate g, int now) { advance(g, now); }
+
+// Emergency stop. Every program may be given this right; it cannot be refused.
+export void gate_stop(Gate g, int now) {
+    advance(g, now);
+    begin_stop(g, "emergency stop");
+}
+
+// Every joint's measured position and every touch sensor's force, from the motor drivers. The
+// readings are kept even when they stop the robot.
+export GateAnswer gate_sense(Gate g, int now, List<int> positions, List<int> forces) {
+    advance(g, now);
+    if (positions.len() != g.joints.len()) {
+        fault(g, "the joint sensors reported the wrong number of joints");
+        return refused("wrong number of joints");
+    }
+    if (forces.len() != g.touch.len()) {
+        fault(g, "the touch sensors reported the wrong number of forces");
+        return refused("wrong number of forces");
+    }
+    for (int i = 0; i < positions.len(); i += 1) {
+        if (positions[i] < -GATE_MAX_POSITION || positions[i] > GATE_MAX_POSITION) {
+            fault(g, "a joint sensor reported an impossible position");
+            return refused("impossible position");
+        }
+    }
+    if (g.sensed >= 0 && (g.state == GateState.Running || g.lowering)) {
+        int passed = g.clock - g.sensed;
+        for (int i = 0; i < positions.len(); i += 1) {
+            int moved = distance(positions[i], g.joints[i].measured);
+            // One unit of rounding is allowed.
+            if (moved > 1 && (moved - 1) * 1000000 > g.joints[i].limits.runaway_speed * passed) {
+                fault(g, "a joint moved faster than it should be able to");
+            }
+        }
+    }
+    for (int i = 0; i < positions.len(); i += 1) {
+        GateJoint j = g.joints[i];
+        j.measured = positions[i];
+        if ((j.holder != NOBODY || g.lowering) && distance(j.measured, j.target) > j.limits.most_lag) {
+            fault(g, "a joint is not where it was told to be");
+        }
+    }
+    g.pressed = false;
+    for (int i = 0; i < forces.len(); i += 1) {
+        int most = g.touch[i].force;
+        if (person_close(g) || g.state == GateState.Stopping) { most = g.touch[i].near_force; }
+        if (forces[i] < 0 || forces[i] > most) {
+            g.pressed = true;
+            fault(g, "a touch sensor pressed too hard");
+        }
+    }
+    g.sensed = g.clock;
+    return GateAnswer.Accepted;
+}
+
+// The sensor that watches for people. Its silence counts as someone near (see `person_close`).
+export void gate_people(Gate g, int now, bool near) {
+    advance(g, now);
+    g.person_near = near;
+    g.people_reported = g.clock;
+}
+
+export bool person_close(Gate g) {
+    return g.person_near || g.people_reported < 0 || g.clock - g.people_reported > g.times.people_timeout;
+}
+
+// A person's reset, from a control wired to the safety domain. Only from Off, so a stop always runs
+// its course, and only with fresh joint readings.
+export GateAnswer gate_reset(Gate g, int now) {
+    advance(g, now);
+    if (now != g.clock) { return refused("the clock went wrong"); }
+    if (g.state != GateState.Off) { return refused("the robot is not off"); }
+    if (g.sensed < 0 || g.clock - g.sensed > g.times.sense_timeout) { return refused("no recent joint readings"); }
+    g.state = GateState.Running;
+    g.stop_reason = "";
+    return GateAnswer.Accepted;
+}
+
+// Until its first command, whoever takes a joint over holds it where it is, as a halt does.
+void hold_here(GateJoint j) {
+    j.target = j.measured;
+    j.moving = 0;
+    j.speed = 0;
+    j.torque = j.limits.hold_torque;
+}
+
+// Lend a run of joints to the program with this badge. The percentages lower the joints' limits
+// for this lease, for example for a hand that holds a knife; they cannot raise them. `carries` says
+// that dropping what the joints hold would be dangerous, so each must have a brake.
+export GateAnswer gate_grant(Gate g, int now, int badge, int first, int count, int speed_percent, int torque_percent, int timeout, bool carries) {
+    advance(g, now);
+    if (g.state != GateState.Running) { return refused("the robot is stopped"); }
+    if (badge < 0) { return refused("not a badge"); }
+    if (first < 0 || first >= g.joints.len() || count < 1 || count > g.joints.len() - first) { return refused("no such joints"); }
+    if (speed_percent < 1 || speed_percent > 100 || torque_percent < 1 || torque_percent > 100) {
+        return refused("a lease can only lower the limits");
+    }
+    if (!interval_valid(timeout)) { return refused("timeout out of range"); }
+    for (int i = 0; i < g.leases.len(); i += 1) {
+        if (g.leases[i].badge == badge) { return refused("this program already holds a lease"); }
+    }
+    for (int i = first; i < first + count; i += 1) {
+        if (g.joints[i].holder != NOBODY) { return refused("a joint is already lent"); }
+        if (carries && !g.joints[i].limits.brake) { return refused("a joint without a brake cannot carry this"); }
+    }
+    for (int i = first; i < first + count; i += 1) {
+        g.joints[i].holder = badge;
+        hold_here(g.joints[i]);
+    }
+    g.leases.push(new GateLease{
+        badge: badge, first: first, count: count, speed_percent: speed_percent,
+        torque_percent: torque_percent, timeout: timeout, renewed: g.clock
+        });
+    return GateAnswer.Accepted;
+}
+
+// Give a lease back. Its joints halt; the robot stays on.
+export GateAnswer gate_release(Gate g, int now, int badge) {
+    advance(g, now);
+    for (int i = 0; i < g.leases.len(); i += 1) {
+        if (g.leases[i].badge != badge) { continue; }
+        for (int j = 0; j < g.joints.len(); j += 1) {
+            if (g.joints[j].holder == badge) { g.joints[j].holder = NOBODY; }
+        }
+        GateLease _ended = g.leases.remove_at(i);
+        return GateAnswer.Accepted;
+    }
+    return refused("no lease");
+}
+
+int distance(int a, int b) {
+    if (a > b) { return a - b; }
+    return b - a;
+}
+
+int at_least_one(int x) {
+    if (x < 1) { return 1; }
+    return x;
+}
+
+int speed_limit(Gate g, GateJoint j, GateLease l) {
+    int most = j.limits.speed;
+    if (person_close(g)) { most = j.limits.near_speed; }
+    return at_least_one(most * l.speed_percent / 100);
+}
+
+int torque_limit(Gate g, GateJoint j, GateLease l) {
+    int most = j.limits.torque;
+    if (person_close(g)) { most = j.limits.near_torque; }
+    return at_least_one(most * l.torque_percent / 100);
+}
+
+// The signed speed that covers this step in this time.
+int step_speed(int from, int to, int passed) { return (to - from) * 1000000 / passed; }
+
+// Whether going from speed `before` to `after` gains more than the joint may. Slowing down is always
+// allowed, so a robot can obey a limit that has just dropped. Whole units of position make a speed
+// uncertain by one unit per interval, so two are allowed for.
+bool gains_too_much(int before, int after, int gain, int passed) {
+    int from = before;
+    if ((before > 0) != (after > 0)) { from = 0; }          // turning round: gain from rest
+    return distance(after, 0) - distance(from, 0) > gain * passed / 1000000 + 2 * 1000000 / passed;
+}
+
+// How far a position lies outside the joint's range; 0 inside it.
+int outside(JointLimits l, int position) {
+    if (position < l.lowest) { return l.lowest - position; }
+    if (position > l.highest) { return position - l.highest; }
+    return 0;
+}
+
+// Why joint `j` may not obey `c`, given the most speed and torque allowed and the time since the last
+// command; "" if it may.
+string command_fault(GateJoint j, JointCommand c, int most_speed, int most_torque, int passed) {
+    // Range first: nothing below can overflow, whatever the caller sent.
+    if (c.position < -GATE_MAX_POSITION || c.position > GATE_MAX_POSITION) { return "position out of range"; }
+    if (c.speed < 0 || c.speed > most_speed) { return "too fast"; }
+    if (c.torque < 0 || c.torque > most_torque) { return "too much torque"; }
+    // A joint found outside its range, after a fall say, may only move back towards it.
+    int out = outside(j.limits, c.position);
+    if (out > 0 && out >= outside(j.limits, j.target)) { return "position out of range"; }
+    // A target further away than the commanded speed covers would be a jump. There is no
+    // allowance for rounding: repeated in every command, it would add up to movement.
+    if (distance(c.position, j.target) * 1000000 > c.speed * passed) { return "too far for the time and speed"; }
+    if (gains_too_much(j.moving, step_speed(j.target, c.position, passed), j.limits.speed_gain, passed)) {
+        return "too sudden";
+    }
+    return "";
+}
+
+void obey(GateJoint j, JointCommand c, int passed) {
+    j.moving = step_speed(j.target, c.position, passed);
+    j.target = c.position;
+    j.speed = c.speed;
+    j.torque = c.torque;
+}
+
+// One command for every joint of the caller's lease, accepted whole or not at all. A refused
+// command does not renew the lease, so a controller that sends only bad commands soon stops the robot.
+export GateAnswer gate_command(Gate g, int now, int badge, List<JointCommand> commands) {
+    advance(g, now);
+    if (g.state != GateState.Running) { return refused("the robot is stopped"); }
+    int at = NOBODY;
+    for (int i = 0; i < g.leases.len(); i += 1) {
+        if (g.leases[i].badge == badge) { at = i; }
+    }
+    if (at == NOBODY) { return refused("no lease"); }
+    GateLease l = g.leases[at];
+    if (commands.len() != l.count) { return refused("not one command for each joint"); }
+    int passed = g.clock - l.renewed;
+    if (passed < GATE_MIN_SPACING) { return refused("too soon after the last command"); }
+    for (int i = 0; i < l.count; i += 1) {
+        GateJoint j = g.joints[l.first + i];
+        string why = command_fault(j, commands[i], speed_limit(g, j, l), torque_limit(g, j, l), passed);
+        if (why != "") { return refused(why); }
+    }
+    for (int i = 0; i < l.count; i += 1) { obey(g.joints[l.first + i], commands[i], passed); }
+    l.renewed = g.clock;
+    return GateAnswer.Accepted;
+}
+
+// The stop controller takes over every joint where it is. Only during a controlled stop, with fresh
+// joint readings and nothing pressed too hard.
+export GateAnswer gate_take_over(Gate g, int now) {
+    advance(g, now);
+    if (g.times.lower_timeout == 0) { return refused("this robot has no stop controller"); }
+    if (g.state != GateState.Stopping) { return refused("the robot is not stopping"); }
+    if (g.lowering) { return refused("already lowering"); }
+    if (g.clock - g.sensed > g.times.sense_timeout) { return refused("no recent joint readings"); }
+    if (g.pressed) { return refused("a touch sensor is pressed too hard"); }
+    for (int i = 0; i < g.joints.len(); i += 1) { hold_here(g.joints[i]); }
+    g.lowering = true;
+    g.lowered = g.clock;
+    return GateAnswer.Accepted;
+}
+
+// One command from the stop controller for every joint of the robot, accepted whole or not at all,
+// always within the limits for a person being near. A refused command does not count as recent.
+export GateAnswer gate_lower(Gate g, int now, List<JointCommand> commands) {
+    advance(g, now);
+    if (!g.lowering) { return refused("not lowering"); }
+    if (commands.len() != g.joints.len()) { return refused("not one command for each joint"); }
+    int passed = g.clock - g.lowered;
+    if (passed < GATE_MIN_SPACING) { return refused("too soon after the last command"); }
+    for (int i = 0; i < commands.len(); i += 1) {
+        GateJoint j = g.joints[i];
+        string why = command_fault(j, commands[i], j.limits.near_speed, j.limits.near_torque, passed);
+        if (why != "") { return refused(why); }
+    }
+    for (int i = 0; i < commands.len(); i += 1) { obey(g.joints[i], commands[i], passed); }
+    g.lowered = g.clock;
+    return GateAnswer.Accepted;
+}
+
+int lesser(int a, int b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+// What joint `i` is to do at `now`. The limits are applied again here, so a command accepted
+// before a person came near is slowed at once rather than at the next command.
+export MotorOutput gate_output(Gate g, int now, int i) {
+    advance(g, now);
+    if (g.state == GateState.Off || i < 0 || i >= g.joints.len()) { return MotorOutput.Unpowered; }
+    GateJoint j = g.joints[i];
+    if (g.lowering) { return MotorOutput.Follow(j.target, j.speed, j.torque); }
+    if (g.state == GateState.Running && j.holder != NOBODY) {
+        for (int k = 0; k < g.leases.len(); k += 1) {
+            GateLease l = g.leases[k];
+            if (l.badge == j.holder) {
+                return MotorOutput.Follow(j.target, lesser(j.speed, speed_limit(g, j, l)), lesser(j.torque, torque_limit(g, j, l)));
+            }
+        }
+    }
+    return MotorOutput.Halt(j.limits.hold_torque);
+}
+
+// What the controller gets back each cycle with the gate's answer.
+export int gate_measured(Gate g, int i) { return g.joints[i].measured; }
