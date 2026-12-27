@@ -28,3 +28,4 @@
   Carrara Stadium and the Sydney Cricket Ground have what is theirs outside, a cloth roof and a glass front, so every ground now does.
   Spectators wear sixteen kinds of shoes and four of socks, shirt sleeves are no wider than sleeves are, and underwear stays where it is when an arm is raised.
   A player who has been tackled gets up by a hand and a knee, and takes as long over it as people do.
+  Skin or a bra no longer comes out through a sleeve or a side when a spectator's arms go up.
