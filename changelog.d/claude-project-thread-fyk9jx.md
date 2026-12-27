@@ -1,1 +1,3 @@
 - **Keel game**: one frame for every Capstan game (`research/keel-game`): world, clock, controls, cameras, saves and replays, for computers and phones. Saves and replays are untrusted input: a game cannot read a saved number without giving its range, and a file that fails leaves the game as it was. Shown on Enterprize's Windward, unchanged to the last number, and on Flotsam, a small new game.
+- **Flotsam** is drawn by the shared renderer, on a moving sea that its dinghy floats on, and is rowed by its oars: each pushes by how fast its blade slips. A game can now hand its shapes, waves and people to the renderer (`KeelStage`, `KeelSea`).
+- **Keel draw**: open water with moving waves to the horizon, dry inside a boat (`research/keel-draw/lib/sea.cap`).

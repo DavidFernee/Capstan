@@ -1,6 +1,9 @@
 // Flotsam: seen. Where everything is, tick by tick, for the shared renderer. It reads the game and changes nothing in it.
 const int F_PIN_OUT = 700;             // a rowlock from the middle of the boat, and above the water, mm
 const int F_PIN_UP = 360;
+const int F_ROWS_UP = 130;             // how much higher a dinghy's seat and rowlocks are than lib/seated has them
+export const int F_STROKES = 8;
+export const int F_ROWER = 1200;
 
 export void flotsam_stage(KeelGame<Flotsam> game, KeelStage s) {
     Flotsam f = game.rules();
@@ -15,6 +18,8 @@ export void flotsam_stage(KeelGame<Flotsam> game, KeelStage s) {
     s.dry(0, 690, 340, 1640, 165, 520);
     seen_oar(s, f, boat, 1, f.starboard);
     seen_oar(s, f, boat, -1, f.port);
+    if (s.ways_known() == 0) { s.ways(flotsam_stroke()); }
+    if (s.ways_known() == F_STROKES * 2) { seen_rower(s, f, boat); }
     // What has been picked up lies across the bow.
     for (int i = 0; i < gf_least(f.crates, 2); i += 1) {
         List<int> at = seen_from(f, boat, 0, 570 + i * 700, -1060 + i * 40);
@@ -48,6 +53,21 @@ export void flotsam_stage(KeelGame<Flotsam> game, KeelStage s) {
         s.puts(F_BUOY, bx * 16, f.waves.high(bx, bz), bz * 16, i * 9000, f.waves.leans(bx, bz, 0, KEEL_ONE) * 9000 / KEEL_ONE,
             -f.waves.leans(bx, bz, KEEL_ONE, 0) * 9000 / KEEL_ONE, 0xFFFFFF);
     }
+}
+// The rower sits by the ways that seats.cap worked out: how far round the oars are says which two of eight, and how deep they are how much of each eight.
+void seen_rower(KeelStage s, Flotsam f, List<int> boat) {
+    int on = gf_within((flotsam_swing(f.stroke) - F_CATCH) * (F_STROKES - 1) * 1000 / (F_FINISH - F_CATCH), 0, (F_STROKES - 1) * 1000 - 1);
+    int deep = seen_deep(f, (gf_size(f.port) + gf_size(f.starboard)) / 2);
+    List<int> l = new List<int>();
+    for (int i = 0; i < 4; i += 1) {
+        int much = on % 1000;
+        if (i % 2 == 0) { much = 1000 - much; }
+        if (i < 2) { much = much * deep / 1000; } else { much = much * (1000 - deep) / 1000; }
+        l.push(on / 1000 + i % 2 + i / 2 * F_STROKES);
+        l.push(much);
+    }
+    List<int> at = seen_from(f, boat, 0, F_ROWS_UP, 0);
+    s.person(F_ROWER, at[0], at[1], at[2], boat, l);
 }
 // A place in the dinghy, in the game's world, 1/16 mm.
 List<int> seen_from(Flotsam f, List<int> boat, int x, int y, int z) {
