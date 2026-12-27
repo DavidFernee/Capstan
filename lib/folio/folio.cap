@@ -1,0 +1,1163 @@
+// lib/folio: the rules of Schooner's word processor and slide maker (Documents and Slides). It
+// holds one document and one deck of slides, the edits a person makes, and the edits an assistant
+// proposes. It draws nothing and reaches no file, device or network.
+//
+// Two ends of one desk:
+//
+//   folio_open()                     a FolioHand (the person's end) and a FolioDesk (everyone else's)
+//   folio_edit(hand, file, edit)     the person's own edit, made at once
+//   folio_propose(desk, reply)       an assistant's edits, set aside as a proposal; nothing changes
+//   folio_look(desk, file)           copies of the pieces to draw, each marked with what a waiting
+//                                    proposal would do to it
+//   folio_keep(hand, ticket)         makes the proposal with that ticket count
+//   folio_discard(hand)              throws the proposal away
+//   folio_undo(hand), folio_redo(hand)
+//
+// Why it is safe to let an assistant loose on it (docs/schooner/RFC-schooner-agents.md):
+//
+// - Only the person's end changes anything (AG-D4). Every call that changes a file takes a
+//   FolioHand. A FolioDesk has no way to one, and both are opaque, so code that was handed only the
+//   desk cannot write the change it wants: it does not compile.
+// - What the person keeps is what was shown. A proposal has a ticket, and folio_keep refuses any
+//   other, so a proposal that arrives while the person reaches for the button is not the one that
+//   counts. folio_look marks every piece that would be added, changed, moved or removed.
+// - An assistant's reply is data (AG-D3). It is a list of edits from the fixed set in FolioEdit,
+//   read by folio_read_reply. There is no edit that runs, opens, sends or links to anything. One
+//   edit that breaks a rule refuses the whole reply, so half an answer is never proposed.
+// - Text cannot hide. Control characters, the marks that reorder text on screen, and the invisible
+//   tag characters are refused, from the person and the assistant alike, so a document cannot carry
+//   words that its reader does not see. Nor can a thing on a slide: it lies wholly on the slide,
+//   its letters are at least FOLIO_MIN_SIZE high, and they are never the colour behind them. One
+//   thing may still cover another, which whoever looks at the slide can move.
+// - Everything is bounded: see the FOLIO_MAX constants.
+//
+// Text stays Tainted throughout; whoever draws or saves it encodes it for that place.
+
+import std "core";
+import std "collections";
+import std "utf8";
+import std "text";
+import std "json";
+
+export const int FOLIO_MAX_PIECES = 400;
+export const int FOLIO_MAX_SLIDES = 80;
+export const int FOLIO_MAX_EDITS = 64;
+export const int FOLIO_MAX_TITLE = 200;
+export const int FOLIO_MAX_TEXT = 4000;
+export const int FOLIO_MAX_CELL = 400;
+export const int FOLIO_MAX_ROWS = 40;
+export const int FOLIO_MAX_COLUMNS = 8;
+export const int FOLIO_MAX_POINTS = 8;
+export const int FOLIO_MAX_BIG = 16;
+export const int FOLIO_MAX_BAR = 1000000000;
+// A slide is 1280 wide and 720 high, whatever size it is drawn at.
+export const int FOLIO_SLIDE_WIDE = 1280;
+export const int FOLIO_SLIDE_HIGH = 720;
+export const int FOLIO_MAX_THINGS = 60;
+export const int FOLIO_MIN_SIZE = 12;
+export const int FOLIO_MAX_SIZE = 400;
+export const int FOLIO_MAX_REPLY = 262144;
+export const int FOLIO_MAX_UNDO = 50;
+
+// Which of the desk's two files.
+export data enum FolioFile { Document, Deck }
+
+export data enum FolioKind { Text, Heading, SmallHeading, Bullet, Numbered, Quote }
+export data enum FolioLayout { Title, Points, Columns, Quote, Number, Bars }
+export data enum FolioColour { Dusk, Paper, Harbour, Ink }
+
+export struct FolioBar {
+    Tainted label;
+    int value;
+}
+
+// The shapes a person or an assistant can put anywhere on a slide. LineDown runs from the top left
+// of its box to the bottom right, LineUp from the bottom left to the top right.
+export data enum FolioShape {
+    Plain, Rectangle, Rounded, Ellipse, Triangle, Diamond, Star, Arrow, LineDown, LineUp
+}
+
+// Colours by the part they play, so that things follow the deck's colours. Clear is no colour.
+export data enum FolioInk { Clear, Background, Main, Soft, Accent }
+
+// A shape or a piece of text placed freely on a slide, over its layout. x and y are its top left
+// corner. fill colours the shape, ink its text or the line, and size is the height of the letters.
+export struct FolioThing {
+    int id;
+    FolioShape shape;
+    int x;
+    int y;
+    int wide;
+    int high;
+    FolioInk fill;
+    FolioInk ink;
+    int size;
+    Tainted text;
+}
+
+export struct FolioSlide {
+    FolioLayout layout;
+    Tainted title;
+    Tainted sub;
+    Tainted big;
+    List<Tainted> points;
+    List<Tainted> left;
+    List<Tainted> right;
+    List<FolioBar> bars;
+    List<FolioThing> things;
+    Tainted notes;
+}
+
+// What one piece holds. Documents hold Words and Table, decks hold Slide.
+export data enum FolioBody {
+    Words(FolioKind kind, Tainted text),
+    Table(List<List<Tainted>> rows),
+    Slide(FolioSlide slide)
+}
+
+// Where an edit puts something.
+export data enum FolioPlace { Start, End, After(int id) }
+
+// Everything that can be done to a file.
+export data enum FolioEdit {
+    Rename(Tainted title),
+    Insert(FolioPlace place, List<FolioBody> bodies),
+    Replace(int id, FolioBody body),
+    Delete(int id),
+    Move(int id, FolioPlace place),
+    ReplaceAll(List<FolioBody> bodies),
+    Recolour(FolioColour colour),
+    Put(int slide, FolioThing thing),
+    Change(int slide, FolioThing thing),
+    Take(int slide, int thing)
+}
+
+// An assistant's reply, read but not yet checked against the desk.
+export struct FolioReply {
+    FolioFile file;
+    Tainted say;
+    List<FolioEdit> edits;
+}
+
+// What a waiting proposal would do to a piece.
+export data enum FolioMark { Same, Added, Changed, Moved, Removed }
+
+export struct FolioShown {
+    int id;
+    FolioMark mark;
+    FolioBody body;
+}
+
+// One file as it should be drawn. ticket is 0 when no proposal is waiting.
+export struct FolioView {
+    int ticket;
+    Tainted title;
+    Tainted bool title_changed;
+    FolioColour colour;
+    bool colour_changed;
+    List<FolioShown> pieces;
+}
+
+struct FoPiece {
+    int id;
+    FolioBody body;
+}
+
+struct FoSheet {
+    Tainted title;
+    FolioColour colour;
+    List<FoPiece> pieces;
+}
+
+// Sheets are never changed once they are in a FoState: an edit makes new ones. So undo keeps old
+// states whole without copying them.
+struct FoState {
+    FoSheet document;
+    FoSheet deck;
+}
+
+export opaque struct FolioDesk {
+    FoState now;
+    FoState? proposed;
+    int ticket;
+    int next_ticket;
+    int next_id;
+    List<FoState> undo;
+    List<FoState> redo;
+}
+
+export opaque struct FolioHand {
+    FolioDesk desk;
+}
+
+// --- Opening a desk ---------------------------------------------------------------------------
+
+private FoSheet fo_empty() {
+    return new FoSheet{title: taint("Untitled"), colour: FolioColour.Dusk, pieces: new List<FoPiece>()};
+}
+
+// A new desk with an empty document and an empty deck, seen from the person's end.
+export FolioHand folio_open() {
+    FoState s = new FoState{document: fo_empty(), deck: fo_empty()};
+    return new FolioHand{desk: new FolioDesk{
+        now: s,
+        proposed: none,
+        ticket: 0,
+        next_ticket: 1,
+        next_id: 1,
+        undo: new List<FoState>(),
+        redo: new List<FoState>()
+        }};
+}
+
+// The end to give to an assistant's code and to whatever draws.
+export FolioDesk folio_desk(FolioHand hand) { return hand.desk; }
+
+// --- The rules for content --------------------------------------------------------------------
+
+// Whether c may appear in a file: not a control character, not one that reorders the text around
+// it, not an invisible tag character.
+private Tainted bool fo_scalar_ok(Tainted int c) {
+    if (c < 32) { return false; }
+    if (c >= 127 && c <= 159) { return false; }
+    if (c == 0x061C || c == 0x200E || c == 0x200F) { return false; }
+    if (c >= 0x2028 && c <= 0x202E) { return false; }
+    if (c >= 0x2060 && c <= 0x206F) { return false; }
+    if (c == 0xFEFF) { return false; }
+    if (c >= 0xE0000 && c <= 0xE007F) { return false; }
+    return true;
+}
+
+private Tainted bool fo_text_ok(Tainted t, int max) {
+    if (t.len() > max) { return false; }
+    if (let scalars = utf8_decode_scalars(t, max)) {
+        for (int i = 0; i < scalars.len(); i += 1) {
+            if (!fo_scalar_ok(scalars[i])) { return false; }
+        }
+        return true;
+    }
+    return false;
+}
+
+private Tainted bool fo_texts_ok(List<Tainted> ts, int max_items, int max_bytes) {
+    if (ts.len() > max_items) { return false; }
+    for (int i = 0; i < ts.len(); i += 1) {
+        if (!fo_text_ok(ts[i], max_bytes)) { return false; }
+    }
+    return true;
+}
+
+private bool fo_is_line(FolioShape shape) {
+    return shape == FolioShape.LineDown || shape == FolioShape.LineUp;
+}
+
+// Whether a thing can be seen: on the slide, big enough, and not the colour of what is behind it.
+private Tainted bool fo_thing_ok(FolioThing t) {
+    if (t.id < 1) { return false; }
+    if (t.x < 0 || t.x > FOLIO_SLIDE_WIDE || t.y < 0 || t.y > FOLIO_SLIDE_HIGH) { return false; }
+    if (t.wide < 0 || t.wide > FOLIO_SLIDE_WIDE - t.x) { return false; }
+    if (t.high < 0 || t.high > FOLIO_SLIDE_HIGH - t.y) { return false; }
+    if (t.size < FOLIO_MIN_SIZE || t.size > FOLIO_MAX_SIZE) { return false; }
+    if (!fo_text_ok(t.text, FOLIO_MAX_CELL)) { return false; }
+    if (fo_is_line(t.shape)) {
+        if (t.wide == 0 && t.high == 0) { return false; }
+        if (t.fill != FolioInk.Clear || t.text.len() > 0) { return false; }
+        return t.ink != FolioInk.Clear && t.ink != FolioInk.Background;
+    }
+    if (t.wide < FOLIO_MIN_SIZE || t.high < FOLIO_MIN_SIZE) { return false; }
+    FolioInk behind = t.fill;
+    if (t.shape == FolioShape.Plain && t.fill != FolioInk.Clear) { return false; }
+    if (t.fill == FolioInk.Clear) { behind = FolioInk.Background; }
+    if (t.text.len() > 0 && (t.ink == FolioInk.Clear || t.ink == behind)) { return false; }
+    if (t.shape != FolioShape.Plain && behind == FolioInk.Background && t.text.len() == 0) { return false; }
+    return true;
+}
+
+private int fo_find_thing(List<FolioThing> ts, int id) {
+    for (int i = 0; i < ts.len(); i += 1) {
+        if (ts[i].id == id) { return i; }
+    }
+    return -1;
+}
+
+private Tainted bool fo_things_ok(List<FolioThing> ts) {
+    if (ts.len() > FOLIO_MAX_THINGS) { return false; }
+    for (int i = 0; i < ts.len(); i += 1) {
+        if (!fo_thing_ok(ts[i])) { return false; }
+        if (fo_find_thing(ts, ts[i].id) != i) { return false; }
+    }
+    return true;
+}
+
+private Tainted bool fo_slide_ok(FolioSlide s) {
+    if (!fo_text_ok(s.title, FOLIO_MAX_TITLE)) { return false; }
+    if (!fo_text_ok(s.sub, FOLIO_MAX_CELL)) { return false; }
+    if (!fo_text_ok(s.big, FOLIO_MAX_BIG)) { return false; }
+    if (!fo_text_ok(s.notes, FOLIO_MAX_TEXT)) { return false; }
+    if (!fo_texts_ok(s.points, FOLIO_MAX_POINTS, FOLIO_MAX_CELL)) { return false; }
+    if (!fo_texts_ok(s.left, FOLIO_MAX_POINTS, FOLIO_MAX_CELL)) { return false; }
+    if (!fo_texts_ok(s.right, FOLIO_MAX_POINTS, FOLIO_MAX_CELL)) { return false; }
+    if (!fo_things_ok(s.things)) { return false; }
+    if (s.bars.len() > FOLIO_MAX_POINTS) { return false; }
+    for (int i = 0; i < s.bars.len(); i += 1) {
+        if (!fo_text_ok(s.bars[i].label, FOLIO_MAX_CELL)) { return false; }
+        if (s.bars[i].value < 0 || s.bars[i].value > FOLIO_MAX_BAR) { return false; }
+    }
+    return true;
+}
+
+// Every row of a table has the same number of cells, at least one.
+private Tainted bool fo_table_ok(List<List<Tainted>> rows) {
+    if (rows.len() < 1 || rows.len() > FOLIO_MAX_ROWS) { return false; }
+    for (int i = 0; i < rows.len(); i += 1) {
+        if (rows[i].len() < 1 || rows[i].len() != rows[0].len()) { return false; }
+        if (!fo_texts_ok(rows[i], FOLIO_MAX_COLUMNS, FOLIO_MAX_CELL)) { return false; }
+    }
+    return true;
+}
+
+private Tainted bool fo_body_ok(FolioFile file, FolioBody body) {
+    match (body) {
+        case Words(_k, text) { return file == FolioFile.Document && fo_text_ok(text, FOLIO_MAX_TEXT); }
+        case Table(rows) { return file == FolioFile.Document && fo_table_ok(rows); }
+        case Slide(s) { return file == FolioFile.Deck && fo_slide_ok(s); }
+    }
+}
+
+// --- Copies and comparison --------------------------------------------------------------------
+
+private List<Tainted> fo_copy_texts(List<Tainted> ts) {
+    List<Tainted> out = new List<Tainted>();
+    for (int i = 0; i < ts.len(); i += 1) { out.push(ts[i]); }
+    return out;
+}
+
+private FolioThing fo_thing_as(FolioThing t, int id) {
+    return new FolioThing{
+        id: id, shape: t.shape, x: t.x, y: t.y, wide: t.wide, high: t.high,
+        fill: t.fill, ink: t.ink, size: t.size, text: t.text
+    };
+}
+
+private List<FolioThing> fo_copy_things(List<FolioThing> ts) {
+    List<FolioThing> out = new List<FolioThing>();
+    for (int i = 0; i < ts.len(); i += 1) { out.push(fo_thing_as(ts[i], ts[i].id)); }
+    return out;
+}
+
+private FolioSlide fo_copy_slide(FolioSlide s, List<FolioThing> things) {
+    List<FolioBar> bars = new List<FolioBar>();
+    for (int i = 0; i < s.bars.len(); i += 1) {
+        bars.push(new FolioBar{label: s.bars[i].label, value: s.bars[i].value});
+    }
+    return new FolioSlide{
+        layout: s.layout,
+        title: s.title,
+        sub: s.sub,
+        big: s.big,
+        points: fo_copy_texts(s.points),
+        left: fo_copy_texts(s.left),
+        right: fo_copy_texts(s.right),
+        bars: bars,
+        things: fo_copy_things(things),
+        notes: s.notes
+    };
+}
+
+// A copy that shares no list or struct with b, so whoever holds one cannot reach the other.
+private FolioBody fo_copy_body(FolioBody b) {
+    match (b) {
+        case Words(kind, text) { return FolioBody.Words(kind, text); }
+        case Table(rows) {
+            List<List<Tainted>> out = new List<List<Tainted>>();
+            for (int i = 0; i < rows.len(); i += 1) { out.push(fo_copy_texts(rows[i])); }
+            return FolioBody.Table(out);
+        }
+        case Slide(s) { return FolioBody.Slide(fo_copy_slide(s, s.things)); }
+    }
+}
+
+private Tainted bool fo_same_texts(List<Tainted> a, List<Tainted> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+private Tainted bool fo_same_things(List<FolioThing> a, List<FolioThing> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i].id != b[i].id || a[i].shape != b[i].shape || a[i].text != b[i].text) { return false; }
+        if (a[i].x != b[i].x || a[i].y != b[i].y) { return false; }
+        if (a[i].wide != b[i].wide || a[i].high != b[i].high) { return false; }
+        if (a[i].fill != b[i].fill || a[i].ink != b[i].ink || a[i].size != b[i].size) { return false; }
+    }
+    return true;
+}
+
+private Tainted bool fo_same_slide(FolioSlide a, FolioSlide b) {
+    if (a.layout != b.layout || a.title != b.title || a.sub != b.sub) { return false; }
+    if (a.big != b.big || a.notes != b.notes) { return false; }
+    if (!fo_same_texts(a.points, b.points)) { return false; }
+    if (!fo_same_texts(a.left, b.left)) { return false; }
+    if (!fo_same_texts(a.right, b.right)) { return false; }
+    if (!fo_same_things(a.things, b.things)) { return false; }
+    if (a.bars.len() != b.bars.len()) { return false; }
+    for (int i = 0; i < a.bars.len(); i += 1) {
+        if (a.bars[i].label != b.bars[i].label || a.bars[i].value != b.bars[i].value) { return false; }
+    }
+    return true;
+}
+
+private Tainted bool fo_same_body(FolioBody a, FolioBody b) {
+    match (a) {
+        case Words(ka, ta) {
+            match (b) {
+                case Words(kb, tb) { return ka == kb && ta == tb; }
+                else { return false; }
+            }
+        }
+        case Table(ra) {
+            match (b) {
+                case Table(rb) {
+                    if (ra.len() != rb.len()) { return false; }
+                    for (int i = 0; i < ra.len(); i += 1) {
+                        if (!fo_same_texts(ra[i], rb[i])) { return false; }
+                    }
+                    return true;
+                }
+                else { return false; }
+            }
+        }
+        case Slide(sa) {
+            match (b) {
+                case Slide(sb) { return fo_same_slide(sa, sb); }
+                else { return false; }
+            }
+        }
+    }
+}
+
+// --- Making an edit ---------------------------------------------------------------------------
+
+private int fo_find(List<FoPiece> ps, int id) {
+    for (int i = 0; i < ps.len(); i += 1) {
+        if (ps[i].id == id) { return i; }
+    }
+    return -1;
+}
+
+// The position place names in ps (0 to its length), or -1 if it names a piece that is not there.
+private int fo_position(List<FoPiece> ps, FolioPlace place) {
+    match (place) {
+        case Start { return 0; }
+        case End { return ps.len(); }
+        case After(id) {
+            int at = fo_find(ps, id);
+            if (at < 0) { return -1; }
+            return at + 1;
+        }
+    }
+}
+
+private FoSheet fo_sheet(FoState s, FolioFile file) {
+    match (file) {
+        case Document { return s.document; }
+        case Deck { return s.deck; }
+    }
+}
+
+private FoState fo_with(FoState s, FolioFile file, FoSheet sheet) {
+    match (file) {
+        case Document { return new FoState{document: sheet, deck: s.deck}; }
+        case Deck { return new FoState{document: s.document, deck: sheet}; }
+    }
+}
+
+private int fo_limit(FolioFile file) {
+    match (file) {
+        case Document { return FOLIO_MAX_PIECES; }
+        case Deck { return FOLIO_MAX_SLIDES; }
+    }
+}
+
+// The bodies as new pieces with fresh ids, or none if one breaks a rule.
+private List<FoPiece>? fo_fresh(FolioDesk desk, FolioFile file, List<FolioBody> bodies) {
+    if (bodies.len() > fo_limit(file)) { return none; }
+    List<FoPiece> out = new List<FoPiece>();
+    for (int i = 0; i < bodies.len(); i += 1) {
+        if (!fo_body_ok(file, bodies[i])) { return none; }
+        out.push(new FoPiece{id: desk.next_id, body: fo_copy_body(bodies[i])});
+        desk.next_id += 1;
+    }
+    return out;
+}
+
+// ps with extra placed before position at.
+private List<FoPiece> fo_spliced(List<FoPiece> ps, int at, List<FoPiece> extra) {
+    List<FoPiece> out = new List<FoPiece>();
+    for (int i = 0; i < at; i += 1) { out.push(ps[i]); }
+    for (int i = 0; i < extra.len(); i += 1) { out.push(extra[i]); }
+    for (int i = at; i < ps.len(); i += 1) { out.push(ps[i]); }
+    return out;
+}
+
+private List<FoPiece> fo_without(List<FoPiece> ps, int at) {
+    List<FoPiece> out = new List<FoPiece>();
+    for (int i = 0; i < ps.len(); i += 1) {
+        if (i != at) { out.push(ps[i]); }
+    }
+    return out;
+}
+
+private Result<FoSheet, string> fo_pieces(FolioFile file, FoSheet s, List<FoPiece> ps) {
+    if (ps.len() > fo_limit(file)) { return Result<FoSheet, string>.Err("the file is full"); }
+    return Result<FoSheet, string>.Ok(new FoSheet{title: s.title, colour: s.colour, pieces: ps});
+}
+
+private Result<FoSheet, string> fo_no(string why) { return Result<FoSheet, string>.Err(why); }
+
+// The sheet with the things of one slide replaced.
+private Result<FoSheet, string> fo_rethinged(FolioFile file, FoSheet s, int at, FolioSlide old, List<FolioThing> things) {
+    if (things.len() > FOLIO_MAX_THINGS) { return fo_no("the slide is full"); }
+    List<FoPiece> one = new List<FoPiece>();
+    one.push(new FoPiece{id: s.pieces[at].id, body: FolioBody.Slide(fo_copy_slide(old, things))});
+    return fo_pieces(file, s, fo_spliced(fo_without(s.pieces, at), at, one));
+}
+
+private Result<FoSheet, string> fo_apply_thing(FolioFile file, FoSheet s, int slide, FolioEdit edit) {
+    int at = fo_find(s.pieces, slide);
+    if (at < 0) { return fo_no("no such piece"); }
+    match (s.pieces[at].body) {
+        case Slide(old) {
+            List<FolioThing> things = fo_copy_things(old.things);
+            match (edit) {
+                case Put(_s, thing) {
+                    int id = 1;
+                    for (int i = 0; i < things.len(); i += 1) {
+                        if (things[i].id >= id) {
+                            if (things[i].id == 2147483647) { return fo_no("the slide is full"); }
+                            id = things[i].id + 1;
+                        }
+                    }
+                    FolioThing made = fo_thing_as(thing, id);
+                    if (!fo_thing_ok(made)) { return fo_no("the content is not allowed"); }
+                    things.push(made);
+                    return fo_rethinged(file, s, at, old, things);
+                }
+                case Change(_s, thing) {
+                    int which = fo_find_thing(things, thing.id);
+                    if (which < 0) { return fo_no("no such thing on the slide"); }
+                    if (!fo_thing_ok(thing)) { return fo_no("the content is not allowed"); }
+                    things[which] = fo_thing_as(thing, thing.id);
+                    return fo_rethinged(file, s, at, old, things);
+                }
+                case Take(_s, id) {
+                    int which = fo_find_thing(things, id);
+                    if (which < 0) { return fo_no("no such thing on the slide"); }
+                    things.remove_at(which);
+                    return fo_rethinged(file, s, at, old, things);
+                }
+                else { return fo_no("not an edit to a thing"); }
+            }
+        }
+        else { return fo_no("only slides hold things"); }
+    }
+}
+
+// The sheet that edit makes of s, which is left as it was.
+private Result<FoSheet, string> fo_apply(FolioDesk desk, FolioFile file, FoSheet s, FolioEdit edit) {
+    match (edit) {
+        case Rename(title) {
+            if (!fo_text_ok(title, FOLIO_MAX_TITLE)) { return fo_no("the title is not allowed"); }
+            return Result<FoSheet, string>.Ok(new FoSheet{title: title, colour: s.colour, pieces: s.pieces});
+        }
+        case Insert(place, bodies) {
+            int at = fo_position(s.pieces, place);
+            if (at < 0) { return fo_no("no such piece"); }
+            if (let extra = fo_fresh(desk, file, bodies)) {
+                return fo_pieces(file, s, fo_spliced(s.pieces, at, extra));
+            }
+            return fo_no("the content is not allowed");
+        }
+        case Replace(id, body) {
+            int at = fo_find(s.pieces, id);
+            if (at < 0) { return fo_no("no such piece"); }
+            if (!fo_body_ok(file, body)) { return fo_no("the content is not allowed"); }
+            List<FoPiece> one = new List<FoPiece>();
+            one.push(new FoPiece{id: id, body: fo_copy_body(body)});
+            return fo_pieces(file, s, fo_spliced(fo_without(s.pieces, at), at, one));
+        }
+        case Delete(id) {
+            int at = fo_find(s.pieces, id);
+            if (at < 0) { return fo_no("no such piece"); }
+            return fo_pieces(file, s, fo_without(s.pieces, at));
+        }
+        case Move(id, place) {
+            int from = fo_find(s.pieces, id);
+            if (from < 0) { return fo_no("no such piece"); }
+            List<FoPiece> rest = fo_without(s.pieces, from);
+            int at = fo_position(rest, place);
+            if (at < 0) { return fo_no("no such place"); }
+            List<FoPiece> one = new List<FoPiece>();
+            one.push(s.pieces[from]);
+            return fo_pieces(file, s, fo_spliced(rest, at, one));
+        }
+        case ReplaceAll(bodies) {
+            if (let all = fo_fresh(desk, file, bodies)) { return fo_pieces(file, s, all); }
+            return fo_no("the content is not allowed");
+        }
+        case Recolour(colour) {
+            if (file != FolioFile.Deck) { return fo_no("only slides have colours"); }
+            return Result<FoSheet, string>.Ok(new FoSheet{title: s.title, colour: colour, pieces: s.pieces});
+        }
+        case Put(slide, _t) { return fo_apply_thing(file, s, slide, edit); }
+        case Change(slide, _t) { return fo_apply_thing(file, s, slide, edit); }
+        case Take(slide, _t) { return fo_apply_thing(file, s, slide, edit); }
+    }
+}
+
+// Makes next the desk's state, remembering the old one for undo.
+private void fo_commit(FolioDesk desk, FoState next) {
+    desk.undo.push(desk.now);
+    if (desk.undo.len() > FOLIO_MAX_UNDO) { desk.undo.remove_at(0); }
+    desk.redo = new List<FoState>();
+    desk.now = next;
+    desk.proposed = none;
+    desk.ticket = 0;
+}
+
+// --- The person's end -------------------------------------------------------------------------
+
+// The person's own edit. It is refused while a proposal is waiting, since the proposal was made
+// against the file as it stands. The answer says why, or "" when the edit was made.
+export string folio_edit(FolioHand hand, FolioFile file, FolioEdit edit) {
+    FolioDesk desk = hand.desk;
+    if (desk.ticket != 0) { return "a proposal is waiting"; }
+    match (fo_apply(desk, file, fo_sheet(desk.now, file), edit)) {
+        case Ok(sheet) {
+            fo_commit(desk, fo_with(desk.now, file, sheet));
+            return "";
+        }
+        case Err(why) { return why; }
+    }
+}
+
+// Makes the waiting proposal count, if it is the one the person was shown.
+export bool folio_keep(FolioHand hand, int ticket) {
+    FolioDesk desk = hand.desk;
+    if (ticket == 0 || ticket != desk.ticket) { return false; }
+    if (let next = desk.proposed) {
+        fo_commit(desk, next);
+        return true;
+    }
+    return false;
+}
+
+export void folio_discard(FolioHand hand) {
+    hand.desk.proposed = none;
+    hand.desk.ticket = 0;
+}
+
+// Goes back one step. With a proposal waiting, that step is the proposal.
+export bool folio_undo(FolioHand hand) {
+    FolioDesk desk = hand.desk;
+    if (desk.ticket != 0) {
+        folio_discard(hand);
+        return true;
+    }
+    int n = desk.undo.len();
+    if (n == 0) { return false; }
+    desk.redo.push(desk.now);
+    desk.now = desk.undo[n - 1];
+    desk.undo.remove_at(n - 1);
+    return true;
+}
+
+export bool folio_redo(FolioHand hand) {
+    FolioDesk desk = hand.desk;
+    int n = desk.redo.len();
+    if (desk.ticket != 0 || n == 0) { return false; }
+    desk.undo.push(desk.now);
+    desk.now = desk.redo[n - 1];
+    desk.redo.remove_at(n - 1);
+    return true;
+}
+
+// --- The assistant's end ----------------------------------------------------------------------
+
+// Sets the reply's edits aside for the person to look at, and gives the ticket that keeping them
+// needs. A reply to a waiting proposal builds on it and takes its place. If any edit is refused
+// the whole reply is, and what was waiting still waits.
+export Result<int, string> folio_propose(FolioDesk desk, FolioReply reply) {
+    if (reply.edits.len() > FOLIO_MAX_EDITS) { return Result<int, string>.Err("too many edits"); }
+    if (reply.edits.len() == 0) { return Result<int, string>.Err("no edits"); }
+    FoState from = desk.now;
+    if (let waiting = desk.proposed) { from = waiting; }
+    FoSheet sheet = fo_sheet(from, reply.file);
+    for (int i = 0; i < reply.edits.len(); i += 1) {
+        match (fo_apply(desk, reply.file, sheet, reply.edits[i])) {
+            case Ok(next) { sheet = next; }
+            case Err(why) { return Result<int, string>.Err(why); }
+        }
+    }
+    desk.proposed = fo_with(from, reply.file, sheet);
+    desk.ticket = desk.next_ticket;
+    desk.next_ticket += 1;
+    return Result<int, string>.Ok(desk.ticket);
+}
+
+// The ticket of the waiting proposal, or 0.
+export int folio_waiting(FolioDesk desk) { return desk.ticket; }
+
+// --- Looking ----------------------------------------------------------------------------------
+
+private FolioShown fo_shown(FoPiece p, FolioMark mark) {
+    return new FolioShown{id: p.id, mark: mark, body: fo_copy_body(p.body)};
+}
+
+// How many of the pieces of ps before position at are also in other.
+private int fo_rank(List<FoPiece> ps, int at, List<FoPiece> other) {
+    int n = 0;
+    for (int i = 0; i < at; i += 1) {
+        if (fo_find(other, ps[i].id) >= 0) { n += 1; }
+    }
+    return n;
+}
+
+private FolioMark fo_mark(List<FoPiece> old, List<FoPiece> next, int at) {
+    int was = fo_find(old, next[at].id);
+    if (was < 0) { return FolioMark.Added; }
+    if (!fo_same_body(old[was].body, next[at].body)) { return FolioMark.Changed; }
+    if (fo_rank(old, was, next) != fo_rank(next, at, old)) { return FolioMark.Moved; }
+    return FolioMark.Same;
+}
+
+// Pushes the run of removed pieces that stood in old from position from onwards.
+private void fo_push_removed(List<FolioShown> out, List<FoPiece> old, int from, List<FoPiece> next) {
+    for (int i = from; i < old.len(); i += 1) {
+        if (fo_find(next, old[i].id) >= 0) { return; }
+        out.push(fo_shown(old[i], FolioMark.Removed));
+    }
+}
+
+// The file as it should be drawn: with a proposal waiting, the proposed pieces and the removed ones
+// where they stood, each marked. Everything in it is a copy.
+export FolioView folio_look(FolioDesk desk, FolioFile file) {
+    FoSheet old = fo_sheet(desk.now, file);
+    FoSheet next = old;
+    if (let waiting = desk.proposed) { next = fo_sheet(waiting, file); }
+    List<FolioShown> out = new List<FolioShown>();
+    fo_push_removed(out, old.pieces, 0, next.pieces);
+    for (int i = 0; i < next.pieces.len(); i += 1) {
+        out.push(fo_shown(next.pieces[i], fo_mark(old.pieces, next.pieces, i)));
+        int was = fo_find(old.pieces, next.pieces[i].id);
+        if (was >= 0) { fo_push_removed(out, old.pieces, was + 1, next.pieces); }
+    }
+    return new FolioView{
+        ticket: desk.ticket,
+        title: next.title,
+        title_changed: old.title != next.title,
+        colour: next.colour,
+        colour_changed: old.colour != next.colour,
+        pieces: out
+    };
+}
+
+// --- Reading an assistant's reply -------------------------------------------------------------
+//
+// {"say": "...", "file": "document" or "slides", "edits": [...]}, each edit one of
+//   {"do":"rename","title":"..."}
+//   {"do":"insert","after":3 or "start" or "end","items":[...]}
+//   {"do":"replace","id":3,"item":{...}}
+//   {"do":"delete","id":3}
+//   {"do":"move","id":3,"after":5 or "start" or "end"}
+//   {"do":"replace-all","items":[...]}
+//   {"do":"recolour","colour":"dusk" or "paper" or "harbour" or "ink"}
+//   {"do":"put","slide":3,"thing":{...}}
+//   {"do":"change","slide":3,"id":2,"thing":{...}}
+//   {"do":"take","slide":3,"id":2}
+// An item of a document is {"kind":"text","text":"..."}, with kind text, heading, small-heading,
+// bullet, numbered or quote, or {"kind":"table","rows":[["..."]]}. An item of the slides is
+// {"layout":"points", "title", "sub", "big", "points", "left", "right", "bars":[{"label","value"}],
+// "things":[...], "notes"}, with layout title, points, columns, quote, number or bars; what is left
+// out is empty. Things that come with a slide are numbered from 1 in the order given.
+// A thing is {"shape":"rectangle","x":0,"y":0,"wide":100,"high":100,"fill":"accent","ink":"main",
+// "size":28,"text":"..."}, with shape plain, rectangle, rounded, ellipse, triangle, diamond, star,
+// arrow, line-down or line-up, and fill and ink clear, background, main, soft or accent. Only
+// shape, x, y, wide and high must be there.
+// A member with any other name refuses the reply: it asks for something this library does not do.
+
+private Tainted? fo_str(JsonValue v, string name) {
+    if (let m = jv_get(v, taint(name))) {
+        match (m) {
+            case Str(s) { return s; }
+            else { return none; }
+        }
+    }
+    return none;
+}
+
+// The text of member name, "" if there is none, or no answer if it is not text.
+private Tainted? fo_opt_str(JsonValue v, string name) {
+    if (let _m = jv_get(v, taint(name))) { return fo_str(v, name); }
+    return taint("");
+}
+
+private int? fo_int(JsonValue v, string name) {
+    if (let m = jv_get(v, taint(name))) { return jv_as_int(m); }
+    return none;
+}
+
+private List<JsonValue>? fo_arr(JsonValue v, string name) {
+    if (let m = jv_get(v, taint(name))) {
+        match (m) {
+            case Arr(items) { return items; }
+            else { return none; }
+        }
+    }
+    return none;
+}
+
+private List<Tainted>? fo_texts(JsonValue v) {
+    match (v) {
+        case Arr(items) {
+            List<Tainted> out = new List<Tainted>();
+            for (int i = 0; i < items.len(); i += 1) {
+                match (items[i]) {
+                    case Str(s) { out.push(s); }
+                    else { return none; }
+                }
+            }
+            return out;
+        }
+        else { return none; }
+    }
+}
+
+private List<Tainted>? fo_opt_texts(JsonValue v, string name) {
+    if (let m = jv_get(v, taint(name))) { return fo_texts(m); }
+    return new List<Tainted>();
+}
+
+// Whether v is an object whose members all have a name in names (written "|a|b|").
+private Tainted bool fo_only(JsonValue v, string names) {
+    match (v) {
+        case Obj(members) {
+            for (int i = 0; i < members.len(); i += 1) {
+                Tainted name = members[i].name;
+                if (text_contains(name, taint("|"))) { return false; }
+                List<Tainted> parts = new List<Tainted>();
+                parts.push(taint(""));
+                parts.push(name);
+                parts.push(taint(""));
+                if (!text_contains(taint(names), join(parts, "|"))) { return false; }
+            }
+            return true;
+        }
+        else { return false; }
+    }
+}
+
+private FolioKind? fo_kind(Tainted t) {
+    if (t == taint("text")) { return FolioKind.Text; }
+    if (t == taint("heading")) { return FolioKind.Heading; }
+    if (t == taint("small-heading")) { return FolioKind.SmallHeading; }
+    if (t == taint("bullet")) { return FolioKind.Bullet; }
+    if (t == taint("numbered")) { return FolioKind.Numbered; }
+    if (t == taint("quote")) { return FolioKind.Quote; }
+    return none;
+}
+
+private FolioLayout? fo_layout(Tainted t) {
+    if (t == taint("title")) { return FolioLayout.Title; }
+    if (t == taint("points")) { return FolioLayout.Points; }
+    if (t == taint("columns")) { return FolioLayout.Columns; }
+    if (t == taint("quote")) { return FolioLayout.Quote; }
+    if (t == taint("number")) { return FolioLayout.Number; }
+    if (t == taint("bars")) { return FolioLayout.Bars; }
+    return none;
+}
+
+private FolioColour? fo_colour(Tainted t) {
+    if (t == taint("dusk")) { return FolioColour.Dusk; }
+    if (t == taint("paper")) { return FolioColour.Paper; }
+    if (t == taint("harbour")) { return FolioColour.Harbour; }
+    if (t == taint("ink")) { return FolioColour.Ink; }
+    return none;
+}
+
+private List<FolioBar>? fo_bars(JsonValue v) {
+    List<FolioBar> out = new List<FolioBar>();
+    if (let m = jv_get(v, taint("bars"))) {
+        match (m) {
+            case Arr(items) {
+                for (int i = 0; i < items.len(); i += 1) {
+                    if (!fo_only(items[i], "|label|value|")) { return none; }
+                    if (let label = fo_str(items[i], "label")) {
+                        if (let value = fo_int(items[i], "value")) {
+                            out.push(new FolioBar{label: label, value: value});
+                        } else { return none; }
+                    } else { return none; }
+                }
+            }
+            else { return none; }
+        }
+    }
+    return out;
+}
+
+private FolioShape? fo_shape(Tainted t) {
+    if (t == taint("plain")) { return FolioShape.Plain; }
+    if (t == taint("rectangle")) { return FolioShape.Rectangle; }
+    if (t == taint("rounded")) { return FolioShape.Rounded; }
+    if (t == taint("ellipse")) { return FolioShape.Ellipse; }
+    if (t == taint("triangle")) { return FolioShape.Triangle; }
+    if (t == taint("diamond")) { return FolioShape.Diamond; }
+    if (t == taint("star")) { return FolioShape.Star; }
+    if (t == taint("arrow")) { return FolioShape.Arrow; }
+    if (t == taint("line-down")) { return FolioShape.LineDown; }
+    if (t == taint("line-up")) { return FolioShape.LineUp; }
+    return none;
+}
+
+private FolioInk? fo_ink(JsonValue v, string name, FolioInk otherwise) {
+    if (let _m = jv_get(v, taint(name))) {
+        if (let t = fo_str(v, name)) {
+            if (t == taint("clear")) { return FolioInk.Clear; }
+            if (t == taint("background")) { return FolioInk.Background; }
+            if (t == taint("main")) { return FolioInk.Main; }
+            if (t == taint("soft")) { return FolioInk.Soft; }
+            if (t == taint("accent")) { return FolioInk.Accent; }
+        }
+        return none;
+    }
+    return otherwise;
+}
+
+private int? fo_opt_int(JsonValue v, string name, int otherwise) {
+    if (let m = jv_get(v, taint(name))) { return jv_as_int(m); }
+    return otherwise;
+}
+
+private FolioThing? fo_read_thing(JsonValue v, int id) {
+    if (!fo_only(v, "|shape|x|y|wide|high|fill|ink|size|text|")) { return none; }
+    if (let name = fo_str(v, "shape")) {
+        if (let shape = fo_shape(name)) {
+            if (let x = fo_int(v, "x")) {
+                if (let y = fo_int(v, "y")) {
+                    if (let wide = fo_int(v, "wide")) {
+                        if (let high = fo_int(v, "high")) {
+                            if (let fill = fo_ink(v, "fill", FolioInk.Clear)) {
+                                if (let ink = fo_ink(v, "ink", FolioInk.Main)) {
+                                    if (let size = fo_opt_int(v, "size", 28)) {
+                                        if (let text = fo_opt_str(v, "text")) {
+                                            return new FolioThing{
+                                                id: id, shape: shape, x: x, y: y, wide: wide, high: high,
+                                                fill: fill, ink: ink, size: size, text: text
+                                            };
+                                        } } } } } } } } } }
+    return none;
+}
+
+private List<FolioThing>? fo_read_things(JsonValue v) {
+    List<FolioThing> out = new List<FolioThing>();
+    if (let _m = jv_get(v, taint("things"))) {
+        if (let items = fo_arr(v, "things")) {
+            for (int i = 0; i < items.len(); i += 1) {
+                if (let t = fo_read_thing(items[i], i + 1)) { out.push(t); } else { return none; }
+            }
+        } else { return none; }
+    }
+    return out;
+}
+
+private FolioBody? fo_read_slide(JsonValue v) {
+    if (!fo_only(v, "|layout|title|sub|big|points|left|right|bars|things|notes|")) { return none; }
+    if (let name = fo_str(v, "layout")) {
+        if (let layout = fo_layout(name)) {
+            if (let title = fo_opt_str(v, "title")) {
+                if (let sub = fo_opt_str(v, "sub")) {
+                    if (let big = fo_opt_str(v, "big")) {
+                        if (let notes = fo_opt_str(v, "notes")) {
+                            if (let points = fo_opt_texts(v, "points")) {
+                                if (let left = fo_opt_texts(v, "left")) {
+                                    if (let right = fo_opt_texts(v, "right")) {
+                                        if (let bars = fo_bars(v)) {
+                                            if (let things = fo_read_things(v)) {
+                                                return FolioBody.Slide(new FolioSlide{
+                                                    layout: layout, title: title, sub: sub, big: big,
+                                                    points: points, left: left, right: right, bars: bars,
+                                                    things: things, notes: notes
+                                                    });
+                                            } } } } } } } } } } }
+    return none;
+}
+
+private FolioBody? fo_read_table(JsonValue v) {
+    if (!fo_only(v, "|kind|rows|")) { return none; }
+    if (let rows = fo_arr(v, "rows")) {
+        List<List<Tainted>> out = new List<List<Tainted>>();
+        for (int i = 0; i < rows.len(); i += 1) {
+            if (let row = fo_texts(rows[i])) { out.push(row); } else { return none; }
+        }
+        return FolioBody.Table(out);
+    }
+    return none;
+}
+
+private FolioBody? fo_read_body(FolioFile file, JsonValue v) {
+    if (file == FolioFile.Deck) { return fo_read_slide(v); }
+    if (let name = fo_str(v, "kind")) {
+        if (name == taint("table")) { return fo_read_table(v); }
+        if (!fo_only(v, "|kind|text|")) { return none; }
+        if (let kind = fo_kind(name)) {
+            if (let text = fo_str(v, "text")) { return FolioBody.Words(kind, text); }
+        }
+    }
+    return none;
+}
+
+private List<FolioBody>? fo_read_bodies(FolioFile file, JsonValue v) {
+    if (let items = fo_arr(v, "items")) {
+        List<FolioBody> out = new List<FolioBody>();
+        for (int i = 0; i < items.len(); i += 1) {
+            if (let b = fo_read_body(file, items[i])) { out.push(b); } else { return none; }
+        }
+        return out;
+    }
+    return none;
+}
+
+private FolioPlace? fo_read_place(JsonValue v) {
+    if (let id = fo_int(v, "after")) { return FolioPlace.After(id); }
+    if (let word = fo_str(v, "after")) {
+        if (word == taint("start")) { return FolioPlace.Start; }
+        if (word == taint("end")) { return FolioPlace.End; }
+    }
+    return none;
+}
+
+private FolioEdit? fo_read_edit(FolioFile file, JsonValue v) {
+    if (let what = fo_str(v, "do")) {
+        if (what == taint("rename") && fo_only(v, "|do|title|")) {
+            if (let title = fo_str(v, "title")) { return FolioEdit.Rename(title); }
+        }
+        if (what == taint("insert") && fo_only(v, "|do|after|items|")) {
+            if (let place = fo_read_place(v)) {
+                if (let bodies = fo_read_bodies(file, v)) { return FolioEdit.Insert(place, bodies); }
+            }
+        }
+        if (what == taint("replace") && fo_only(v, "|do|id|item|")) {
+            if (let id = fo_int(v, "id")) {
+                if (let item = jv_get(v, taint("item"))) {
+                    if (let body = fo_read_body(file, item)) { return FolioEdit.Replace(id, body); }
+                }
+            }
+        }
+        if (what == taint("delete") && fo_only(v, "|do|id|")) {
+            if (let id = fo_int(v, "id")) { return FolioEdit.Delete(id); }
+        }
+        if (what == taint("move") && fo_only(v, "|do|id|after|")) {
+            if (let id = fo_int(v, "id")) {
+                if (let place = fo_read_place(v)) { return FolioEdit.Move(id, place); }
+            }
+        }
+        if (what == taint("replace-all") && fo_only(v, "|do|items|")) {
+            if (let bodies = fo_read_bodies(file, v)) { return FolioEdit.ReplaceAll(bodies); }
+        }
+        if (what == taint("recolour") && fo_only(v, "|do|colour|")) {
+            if (let name = fo_str(v, "colour")) {
+                if (let colour = fo_colour(name)) { return FolioEdit.Recolour(colour); }
+            }
+        }
+        if (what == taint("put") && fo_only(v, "|do|slide|thing|")) {
+            if (let slide = fo_int(v, "slide")) {
+                if (let item = jv_get(v, taint("thing"))) {
+                    if (let thing = fo_read_thing(item, 1)) { return FolioEdit.Put(slide, thing); }
+                }
+            }
+        }
+        if (what == taint("change") && fo_only(v, "|do|slide|id|thing|")) {
+            if (let slide = fo_int(v, "slide")) {
+                if (let id = fo_int(v, "id")) {
+                    if (let item = jv_get(v, taint("thing"))) {
+                        if (let thing = fo_read_thing(item, id)) { return FolioEdit.Change(slide, thing); }
+                    }
+                }
+            }
+        }
+        if (what == taint("take") && fo_only(v, "|do|slide|id|")) {
+            if (let slide = fo_int(v, "slide")) {
+                if (let id = fo_int(v, "id")) { return FolioEdit.Take(slide, id); }
+            }
+        }
+    }
+    return none;
+}
+
+private Result<FolioReply, string> fo_bad(string why) { return Result<FolioReply, string>.Err(why); }
+
+// Reads an assistant's reply. It must be exactly one JSON object in the form above.
+export Result<FolioReply, string> folio_read_reply(Tainted text) {
+    JsonLimits limits = new JsonLimits{
+        max_bytes: FOLIO_MAX_REPLY, max_depth: 8, max_values: 20000, max_string: FOLIO_MAX_TEXT
+    };
+    match (jv_parse(text, limits)) {
+        case Ok(v) {
+            if (!fo_only(v, "|say|file|edits|")) { return fo_bad("not a reply"); }
+            FolioFile file = FolioFile.Document;
+            if (let name = fo_str(v, "file")) {
+                if (name == taint("slides")) { file = FolioFile.Deck; }
+                else if (name != taint("document")) { return fo_bad("no such file"); }
+            } else { return fo_bad("no file named"); }
+            if (let say = fo_opt_str(v, "say")) {
+                if (!fo_text_ok(say, FOLIO_MAX_TEXT)) { return fo_bad("the message is not allowed"); }
+                if (let items = fo_arr(v, "edits")) {
+                    if (items.len() > FOLIO_MAX_EDITS) { return fo_bad("too many edits"); }
+                    List<FolioEdit> edits = new List<FolioEdit>();
+                    for (int i = 0; i < items.len(); i += 1) {
+                        if (let e = fo_read_edit(file, items[i])) { edits.push(e); }
+                        else { return fo_bad("an edit is not one of the known edits"); }
+                    }
+                    return Result<FolioReply, string>.Ok(new FolioReply{file: file, say: say, edits: edits});
+                }
+            }
+            return fo_bad("not a reply");
+        }
+        case Err(_e) { return fo_bad("not JSON"); }
+    }
+}
+
+// --- Plain commands ---------------------------------------------------------------------------
+
+// What a few plain words ask for, answered at once without an assistant.
+export data enum FolioCommand { Keep, Discard, Undo, Redo, NextSlide, LastSlide, Present, NotOne }
+
+private Tainted bool fo_among(Tainted t, string phrases) {
+    if (text_contains(t, taint("|"))) { return false; }
+    List<Tainted> parts = new List<Tainted>();
+    parts.push(taint(""));
+    parts.push(t);
+    parts.push(taint(""));
+    return text_contains(taint(phrases), join(parts, "|"));
+}
+
+// The command in the person's own words. Only whole phrases count, so "keep it short" is not Keep.
+// Give this only what the person typed or said, never text from a file or an assistant (AG-D3).
+export FolioCommand folio_command(FolioDesk desk, Tainted words) {
+    if (words.len() > 64) { return FolioCommand.NotOne; }
+    Tainted t = text_ascii_lower(text_trim_ascii(words));
+    if (text_ends_with(t, taint("."))) { t = text_part(t, 0, t.len() - 1); }
+    if (desk.ticket != 0) {
+        if (fo_among(t, "|yes|keep|keep it|keep that|keep changes|accept|yes, keep it|")) { return FolioCommand.Keep; }
+        if (fo_among(t, "|no|discard|discard it|cancel|throw it away|")) { return FolioCommand.Discard; }
+    }
+    if (fo_among(t, "|undo|undo that|")) { return FolioCommand.Undo; }
+    if (fo_among(t, "|redo|redo that|")) { return FolioCommand.Redo; }
+    if (fo_among(t, "|next|next slide|")) { return FolioCommand.NextSlide; }
+    if (fo_among(t, "|back|previous|previous slide|")) { return FolioCommand.LastSlide; }
+    if (fo_among(t, "|present|start the show|start the slideshow|")) { return FolioCommand.Present; }
+    return FolioCommand.NotOne;
+}

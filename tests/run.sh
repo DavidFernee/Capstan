@@ -931,6 +931,23 @@ else
   bad "Bosun bounded storage kernel" "$out"
 fi
 
+section "Folio: documents, slides and an assistant's proposed edits (lib/folio/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/folio/folio.cap" "$ROOT/tests/folio/folio_tests.cap" 2>&1)"; then
+  ok "folio: $(tail -n 1 <<<"$out")"
+else
+  bad "folio tests" "$out"
+fi
+# Code that holds only an assistant's end must not compile when it tries to act as the person.
+for f in "$ROOT"/tests/folio/refused/*.cap; do
+  if out="$("$C" check --strict --stdlib "$ROOT/lib/std" "$ROOT/lib/folio/folio.cap" "$f" 2>&1)"; then
+    bad "folio refuses $(basename "$f" .cap)" "it compiled"
+  elif grep -qE "expected FolioHand, found FolioDesk|CAP-PRIVATE" <<<"$out"; then
+    ok "folio refuses $(basename "$f" .cap)"
+  else
+    bad "folio refuses $(basename "$f" .cap)" "$out"
+  fi
+done
+
 section "std/core and std/collections: Result, Ordered, sorting, searching, Set and Queue (lib/std/)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/std/collections_tests.cap" 2>&1)"; then
   ok "std/collections: $(tail -n 1 <<<"$out")"
