@@ -1,6 +1,6 @@
 #!/bin/bash
 # Writes swimmer0.body and swimmer1.body for the photographs with people in them (photo's views 5 and 6).    swimmer.sh FOLDER
-# About eight minutes. After `make native`. It needs Keel swimming in the sea, research/keel-athletes/swimming/lib/open_water.cap.
+# About five minutes. After `make native`. It needs Keel swimming in the sea, research/keel-athletes/swimming/lib/open_water.cap.
 set -eu
 to=$(cd "${1:?which folder}"; pwd); cd "$(dirname "$0")/../.."; TOP=$PWD; N=research/keel-athletes
 if [ ! -f "$N/swimming/lib/open_water.cap" ]; then echo "Keel swimming's lib/open_water.cap is not in this tree: see the top of this file"; exit 1; fi

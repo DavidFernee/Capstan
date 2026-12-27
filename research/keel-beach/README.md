@@ -16,7 +16,7 @@ Nobody chose the turquoise. Water takes red light within a metre or two and gree
 
 ![The same two from above](images/swimmers-from-above.jpg)
 
-*Both swimmers are invented.* Their bodies, stroke, stinger suits and the water they stir are [Keel swimming's](https://github.com/DavidFernee/Capstan/pull/1415), swimming in this library's sea. `swimmer.sh FOLDER` writes each of them to a file, in eight minutes, because a person and this beach together are more than the compiler takes in one program. `lib/company.cap` reads the files back, and the photograph does the rest: the part of a body under water is seen bent and tinted, its shadow falls on the sand, and the waves carry its wake. Then run `photo 5` or `photo 6` in that folder, with a real copy of the map there: files that are links are refused.
+*Both swimmers are invented.* Their bodies, stroke, stinger suits and the water they stir are [Keel swimming's](https://github.com/DavidFernee/Capstan/pull/1415), swimming in this library's sea. `swimmer.sh FOLDER` writes each of them to a file, in about five minutes, because a person and this beach together are more than the compiler takes in one program. `lib/company.cap` reads the files back, and the photograph does the rest: the part of a body under water is seen bent and tinted, its shadow falls on the sand, and the waves carry its wake. Then run `photo 5` or `photo 6` in that folder, with a real copy of the map there: files that are links are refused.
 
 ## Libraries
 
