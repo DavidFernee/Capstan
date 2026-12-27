@@ -74,9 +74,9 @@ export Bytes get_bytes(int at, int count) {
 
 // ---- For the desktop alone, on Door.Approve ----
 
-// A message: the start of the visitor that this is for, the bytes of the site, the bytes of a signed statement; the site, then the statement. The
-// statement is what the person signed (issue #1448, section 9a). Nothing can check one yet, so one that is there is refused.
-export const int APPROVE_WORDS = 3;
+// A message: the start of the visitor that this is for, the bytes of the site; the site. That it came through this door, which the plan gives to one
+// program, is what says that a person approved it.
+export const int APPROVE_WORDS = 2;
 
 // The person approved this site for this start of the visitor (ASK_AFRESH says which it is). INTERNET_DONE, or INTERNET_REFUSED: no name, a site
 // that the ordinary window lists, or a start that is over or had its site. An empty site takes the last approval back.
@@ -84,7 +84,6 @@ export int internet_approve(int start, Bytes site) {
     if (site.len() > PLAN_LONGEST_SITE) { return INTERNET_REFUSED; }
     schooner_set_word(0, start);
     schooner_set_word(1, word_of(site.len()));
-    schooner_set_word(2, 0);
     if (call(door_number(Door.Approve), APPROVE_WORDS + put_bytes(APPROVE_WORDS, site, 0, site.len())) != SAID_DONE) { return INTERNET_NO_DOOR; }
     return schooner_word(0);
 }

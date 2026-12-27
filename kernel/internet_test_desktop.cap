@@ -24,18 +24,17 @@ void wait_for(int visits) { while (schooner_ask(VISITS, 0, 0, 0, 0) < visits) { 
 
 int main() {
     int wrong = 0;
-    // The first start is given nothing: a listed site, no names, and a statement that nobody can check.
+    // The first start is given nothing: a listed site, no names, and messages longer or shorter than what they say.
     wrong += odd(approve(0, "www.parks.example"), INTERNET_REFUSED);
     wrong += odd(approve(0, "parks.example"), INTERNET_REFUSED);
     wrong += odd(approve(0, "*.example"), INTERNET_REFUSED);
     wrong += odd(approve(0, "ONE.example"), INTERNET_REFUSED);
     schooner_set_word(0, 0);
     schooner_set_word(1, 11);
-    schooner_set_word(2, 8);
-    int words = put_bytes(3, bytes("one.example"), 0, 11);
-    if (call(door_number(Door.Approve), 4 + words) == SAID_DONE) { wrong += odd(schooner_word(0), INTERNET_REFUSED); }
+    int words = put_bytes(APPROVE_WORDS, bytes("one.example"), 0, 11);
+    if (call(door_number(Door.Approve), APPROVE_WORDS + words + 1) == SAID_DONE) { wrong += odd(schooner_word(0), INTERNET_REFUSED); }
+    schooner_set_word(0, 0);
     schooner_set_word(1, 4000000000);
-    schooner_set_word(2, 0);
     if (call(door_number(Door.Approve), 5) == SAID_DONE) { wrong += odd(schooner_word(0), INTERNET_REFUSED); }
     wait_for(1);
     wrong += odd(afresh(), 1);

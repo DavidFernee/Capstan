@@ -96,8 +96,8 @@ to ask for a card without one.
   from; so it could measure others through what they share in the processor. It runs in a slot of its own.
 - Frames that come are fetched when the network program asks. If it does not ask, the card's memory fills up and frames are lost.
 
-- **A desktop that was taken over could approve a site that nobody approved.** The kernel knows that the person pressed something, not what for. The message on
-  `Approve` leaves room for a signed statement from what the person signs in with (#1448, §9a), which would close this. Until then the desktop is trusted with it.
+- **A desktop that was taken over could approve a site that nobody approved.** The kernel knows that the person pressed something, not what for. A
+  program of its own that alone may send on `Approve`, and that checks the person, would close this (#1448, §9a.1). Until then the desktop is trusted with it.
 - An entry with `below` trusts whoever hands out the names below it. One such as `com.au` would let in anybody who buys a name there, and the plan does not
   know which names are sold like that. A name of one part, such as `com`, is refused. That is why only the browser can have such an entry.
 
@@ -116,8 +116,7 @@ address, a header or an insecure connection, so none can be asked for.
 - **What the site says of its answer** is handed on in two things only: the kind of page (128 bytes at most) and, if it says to ask
   elsewhere, where (936 bytes at most). Either comes whole or not at all. The network program never goes there by itself: a program that
   wants to must ask, and may only ask its own sites, over HTTPS. Cookies and all other headers are dropped.
-- **An approval** reaches it through the door `Approve`: the start of the visitor that it is for, the site, and room for a signed statement of
-  what the person approved, which has to stay empty until there is one that can be checked. An approval is for one whole name and one start;
+- **An approval** reaches it through the door `Approve`: the start of the visitor that it is for, and the site. An approval is for one whole name and one start;
   each start gets one at most; a site that the ordinary window lists is refused, since it opens there. What an earlier start asked
   for, got or looked up is thrown away.
 - **What a program can use up is limited:** one request at a time, 1 MiB of answer, 60 seconds; four programs wait at one time, and a
