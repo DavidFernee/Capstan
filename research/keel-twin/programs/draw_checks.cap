@@ -14,6 +14,37 @@ int main(){
     // Every class: builds, keeps inside its published length and breadth, and the drawn hull is the calculated one.
     int most=0;for(int i=0;i<CLASSES;i+=1){Class_ c=class_(i);match(model_of_class(c)){case Refused(why){t.that(false,why);}case Good(m){Yard y=draw_class(i,m,true);if(let sc=scene(y.parts())){int tris=sc.tri.len()/3;most=m_max(most,tris);int long_=sc.hi.x-sc.lo.x;int over=c.overall.said().as_mm();bool ok=m_abs(long_-over)<over*3/100+1500;
         P3 a=y.side_at(0,0,1,0);if(m_abs(a.z*2-m.form.b.as_mm())>60){ok=false;}if(m_abs(sc.lo.y+m.form.t.as_mm())>200){ok=false;}t.that(ok,c.short_+$": {tris} triangles, {long_/1000} m long, drawn on the calculated waterline and draught");}else{t.that(false,c.short_+" does not build");}}}}
+    // Her people stand on something: a line straight down from each one's knees meets a deck where their feet are, and nothing stands where they do.
+    for (int i = 0; i < CLASSES; i += 1) {
+        match (model_of_class(class_(i))) {
+            case Refused(why) { t.that(false, why); }
+            case Good(m) {
+                Yard y = draw_class(i, m, true);
+                if (let sc = scene(y.parts())) {
+                    List<OnDeck> posts = sure_footed(sc, stations(y), new Afloat{up: 0, pitch: 0, roll: 0, dig: 0});
+                    Tree tr = tree(sc);
+                    int far = 0;
+                    int tight = 1000000;
+                    int close = 1000000;
+                    for (int k = 0; k < posts.len(); k += 1) {
+                        P3 a = posts[k].at_;
+                        tr.nearest(a.x, a.y + 500, a.z, 0, -1048576, 0, 1000000000);
+                        int gap = 100000;
+                        if (tr.hit >= 0) { gap = m_abs(tr.at_ - 500); }
+                        far = m_max(far, gap);
+                        for (int w = 0; w < 8; w += 1) {
+                            tr.nearest(a.x, a.y + 1200, a.z, m_cos(w * 512) * 64, 0, m_sin(w * 512) * 64, 1000000000);
+                            if (tr.hit >= 0) { tight = m_min(tight, tr.at_); }
+                        }
+                        for (int j = 0; j < k; j += 1) { close = m_min(close, m_len(p_sub(a, posts[j].at_))); }
+                    }
+                    bool enough = posts.len() >= 3 && (i > 0 || posts.len() >= 12);
+                    t.that(enough && far <= 5, $"{class_(i).short_}: {posts.len()} people, each with a deck within {far} mm of their feet");
+                    t.that(tight >= 300 && close >= 700, $"  with {tight} mm clear about them and {close} between any two");
+                } else { t.that(false, "she does not build"); }
+            }
+        }
+    }
     // The ray tree against the rasteriser, which share no code: do they see the same ship, at the same distance?
     match(model_of_class(class_(4))){case Refused(why){t.that(false,why);}case Good(m){Yard y=draw_class(4,m,true);if(let sc=scene(y.parts())){Tree tr=tree(sc);P3 at_=p3(-118000,24780,-129800);Lens q=lens(at_,p3(-2360,5900,0),400,680,384);Sight v=sight(sc,q);int both=0;int only=0;int off=0;
         for(int j=0;j<384;j+=1){for(int i=0;i<680;i+=1){P3 e=ray(q,i,j);int n=m_len(e);tr.nearest(at_.x,at_.y,at_.z,e.x*1024/(n/1024),e.y*1024/(n/1024),e.z*1024/(n/1024),1000000000);int o=j*680+i;int w=v.which[o];if((w>=0)!=(tr.hit>=0)){only+=1;}else if(w>=0){both+=1;if(m_abs(distance_at(v,o)*(n/1024)/1024-tr.at_)>250){off+=1;}}}}

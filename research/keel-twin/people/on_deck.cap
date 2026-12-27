@@ -1,0 +1,242 @@
+// Somebody of a ship's company, whole, for a deck: written down standing or walking, in their clothes, as they are at one moment.
+//   on_deck WHO DOING FINE OUT        writes crewOUT.csv.   WHO: of anyone; DOING: what on_feet was asked for; FINE: 1000 as fine as can be, 3000 three times coarser; OUT: 0 to 31
+//
+// Nothing of them is made here. The body, face, hair and hands are research/keel-athletes'; how they stand or walk is what people/on_feet wrote in on_feet.csv by its rules (lib/afoot), which let nobody stand like a post; the polo, trousers and
+// cap are research/keel-modern's and research/keel-wardrobe's. Whatever is made better there is better here the next time this is run. Their names clash with this library's, so the two meet in the file alone (lib/yard/deckhand reads it).
+// In it, whole numbers only: corners, triangles, what they are about (as on_feet has it); then a corner a line: its place from the deck between their feet (1/32 mm; to their left, up, ahead), its normal (1/16384), its colour, what it is made of; then the triangles.
+// Colours are plain blues and greys of ours. There is no badge, name, rank or lettering on anything.
+int count_(Tainted a, int most) { for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } } return -1; }
+const int NAVY_BLUE = 0x2A3648;
+const int DARK_BLUE = 0x222B39;
+const int BLACK_ = 0x17181B;
+const int LACES = 0x26272B;
+const int SHOE_STUFF = 9;
+// Lines are joined two by two, which is far quicker than one long line made longer.
+struct Table {
+    List<CsvText> l;
+    CsvText now_;
+    int n;
+    void add(CsvText t) {
+        self.now_ += t;
+        self.n += 1;
+        if (self.n == 64) {
+            self.l.push(self.now_);
+            self.now_ = "";
+            self.n = 0;
+        }
+    }
+    CsvText all() {
+        List<CsvText> a = self.l;
+        a.push(self.now_);
+        while (a.len() > 1) {
+            List<CsvText> b = new List<CsvText>();
+            for (int i = 0; i < a.len(); i += 2) { if (i + 1 < a.len()) { b.push(a[i] + a[i + 1]); } else { b.push(a[i]); } }
+            a = b;
+        }
+        return a[0];
+    }
+}
+Table table_() { return new Table{l: new List<CsvText>(), now_: "", n: 0}; }
+int bright(int v) { return m_clamp(whole_root_(m_max(v, 0) * 16), 0, 255); }
+P3 between_ends(P3 a, P3 b) { return p3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); }
+// Of tens of thousands of hairs one in so many is kept, at nine places along it, and made a lock LOCK wide.
+const int LOCKS = 5200;
+const int LOCK = 150;
+struct Written {
+    Paints p;
+    List<int> pos;
+    List<int> nor;
+    List<int> rgb;
+    List<int> what;
+    List<int> tri;
+    int corner(Carved g, int part, P3 at_, P3 way_, int grain) {
+        Look_ see = new Look_{r: 0, g: 0, b: 0, rough: 0, shine: 0, sheen: 0, bump: 0, through: 0, dent_x: 0, dent_y: 0, dent_z: 0};
+        seen_as(self.p, see, g.parts[part], g.grain[grain * 3], g.grain[grain * 3 + 1], g.grain[grain * 3 + 2], 0, 0, 0, at_.x, at_.y, at_.z, 60, true);
+        self.pos.push(at_.x);
+        self.pos.push(at_.y);
+        self.pos.push(at_.z);
+        self.nor.push(way_.x);
+        self.nor.push(way_.y);
+        self.nor.push(way_.z);
+        int shade = (bright(see.r) << 16) | (bright(see.g) << 8) | bright(see.b);
+        // The shared shoe has white laces; these are black.
+        if (g.parts[part].matter == SHOE_STUFF && bright(see.g) > 100) { shade = LACES; }
+        self.rgb.push(shade);
+        self.what.push(g.parts[part].matter);
+        return self.what.len() - 1;
+    }
+    void face_of(int a, int b, int c) {
+        if (a == b || b == c || a == c) { return; }
+        self.tri.push(a);
+        self.tri.push(b);
+        self.tri.push(c);
+    }
+    // Everything is far finer than a picture of a ship can show, so corners are gathered in cells, so many 1/32 mm across, each facing its own way.
+    // All that are gathered in one cell go to one place, whichever way they face and whatever they are cut from, or the seams would come open.
+    void piece(Carved g, int weave) {
+        int n = g.pos.len() / 3;
+        List<int> to = new List<int>(n, -1);
+        bool gather = g.of_.len() > 4000;
+        Map<int> cell = new Map<int>();
+        Map<int> spot = new Map<int>();
+        for (int k = 0; k < g.of_.len(); k += 1) {
+            for (int e = 0; e < 3; e += 1) {
+                int v = g.tri[k * 3 + e];
+                if (to[v] >= 0) { continue; }
+                P3 a = p3(g.pos[v * 3], g.pos[v * 3 + 1], g.pos[v * 3 + 2]);
+                P3 u = p3(g.nor[v * 3], g.nor[v * 3 + 1], g.nor[v * 3 + 2]);
+                string key = "";
+                if (gather) {
+                    int way_ = 0;
+                    if (m_abs(u.x) > m_abs(u.y) && m_abs(u.x) > m_abs(u.z)) { way_ = 1; if (u.x < 0) { way_ = 2; } }
+                    else if (m_abs(u.y) > m_abs(u.z)) { way_ = 3; if (u.y < 0) { way_ = 4; } }
+                    else if (u.z < 0) { way_ = 5; }
+                    string here_ = $"{(a.x + 999936) / weave},{(a.y + 999936) / weave},{(a.z + 999936) / weave}";
+                    if (let w = spot.get(here_)) { a = p3(g.pos[w * 3], g.pos[w * 3 + 1], g.pos[w * 3 + 2]); } else { spot.set(here_, v); }
+                    key = $"{here_},{way_},{g.of_[k]}";
+                    if (let w = cell.get(key)) { to[v] = w; continue; }
+                }
+                to[v] = self.corner(g, g.of_[k], a, u, v);
+                if (gather) { cell.set(key, to[v]); }
+            }
+            self.face_of(to[g.tri[k * 3]], to[g.tri[k * 3 + 1]], to[g.tri[k * 3 + 2]]);
+        }
+    }
+    void locks(Carved f) {
+        int many = 0;
+        int n = f.pos.len() / 6;
+        for (int i = 0; i < n; i += 1) { if (f.grain[i * 6 + 1] == 0) { many += 1; } }
+        int every = m_max(many / LOCKS, 1);
+        int hair = 0;
+        int i = 0;
+        while (i < n) {
+            int to = i + 1;
+            while (to < n && f.grain[to * 6 + 1] != 0) { to += 1; }
+            hair += 1;
+            if (hair % every == 0) {
+                int step = m_max((to - i) / 9, 1);
+                int last = -1;
+                for (int e = i; e < to; e += step) {
+                    if (e + step >= to) { e = to - 1; }
+                    P3 a = p3(f.pos[e * 6], f.pos[e * 6 + 1], f.pos[e * 6 + 2]);
+                    P3 b = p3(f.pos[e * 6 + 3], f.pos[e * 6 + 4], f.pos[e * 6 + 5]);
+                    P3 side = one_long(less(b, a));
+                    P3 mid = between_ends(a, b);
+                    int half = LOCK / 2;
+                    if (e == to - 1) { half = LOCK / 6; }
+                    P3 up = p3(f.nor[e * 6], f.nor[e * 6 + 1], f.nor[e * 6 + 2]);
+                    int c = self.corner(f, 0, along_by(mid, side, -half), up, e * 2);
+                    int d = self.corner(f, 0, along_by(mid, side, half), up, e * 2);
+                    if (last >= 0) {
+                        self.face_of(last, last + 1, c);
+                        self.face_of(last + 1, d, c);
+                    }
+                    last = c;
+                }
+            }
+            i = to;
+        }
+        println($"hair: {many} hairs, one in {every} kept");
+    }
+}
+// One line of on_feet.csv: 80 numbers of a stance, then what a foot is up and which one is down.
+struct Figures_ {
+    Tainted t;
+    int i;
+    int next() {
+        int n = self.t.len();
+        while (self.i < n && self.t.at(self.i) != 45 && (self.t.at(self.i) < 48 || self.t.at(self.i) > 57)) { self.i += 1; }
+        if (self.i >= n) { return 0; }
+        bool below = self.t.at(self.i) == 45;
+        if (below) { self.i += 1; }
+        int v = 0;
+        while (self.i < n && self.t.at(self.i) >= 48 && self.t.at(self.i) <= 57) { if (v < 10000000) { v = v * 10 + self.t.at(self.i) - 48; } self.i += 1; }
+        if (below) { return -v; }
+        return v;
+    }
+}
+Stance stood(Figures_ f) {
+    Stance p = standing_pose();
+    for (int k = 0; k < p.n.len(); k += 1) { p.n[k] = m_clamp(f.next(), -20000, 20000); }
+    p.up = m_clamp(f.next(), -4000, 4000);
+    p.on = m_clamp(f.next(), -1, 1);
+    return p;
+}
+// Whatever is drawn in one stuff of clothing is taken away, and `now_` stood in its place.
+void instead(Camera_ c, int which, Carved now_) {
+    List<Thing> kept = new List<Thing>();
+    for (int i = 0; i < c.l.len(); i += 1) {
+        Carved q = c.l[i].f;
+        if (q.parts.len() > 0 && q.parts[0].matter == OF_CLOTH && q.parts[0].which == which) { continue; }
+        kept.push(c.l[i]);
+    }
+    c.l = kept;
+    if (now_.tri.len() > 0) { c.stand(now_); }
+}
+Carved? in_stuff(Camera_ c, int which) {
+    for (int i = 0; i < c.l.len(); i += 1) { Carved q = c.l[i].f; if (q.parts.len() > 0 && q.parts[0].matter == OF_CLOTH && q.parts[0].which == which) { return q; } }
+    return none;
+}
+int main() {
+    List<Tainted> l = args(5, 8, 40);
+    if (l.len() != 4) { return 2; }
+    int who = count_(l[0], 5000);
+    int doing = count_(l[1], 3);
+    int fine = count_(l[2], 6000);
+    int to = count_(l[3], 31);
+    if (who < 0 || doing < 0 || fine < 1000 || to < 0) { return 2; }
+    if (let here = host_start_directory("read,write,create")) {
+        Paints p = paints();
+        Athlete a = anyone(who, p);
+        Physique b = a.b;
+        a.coarse = fine;
+        int cut = CROP;
+        if (b.woman) { cut = BUN; }
+        a.hairdo = barbered(cut, a.hair, a.grey, b.melanin, a.l.seed);
+        if (let how = dir_read(here, "on_feet.csv", 8192)) { a.pose = stood(new Figures_{t: how, i: 0}); } else { println("no on_feet.csv: run on_feet first"); return 3; }
+        List<PlainGarment> kit = new List<PlainGarment>();
+        // A relaxed polo counts as one that hangs open, and will not be tucked in.
+        Fit room = Fit.Regular;
+        if (who % 3 == 0) { room = Fit.Slim; }
+        kit.push(polo().coloured(NAVY_BLUE, NAVY_BLUE, NAVY_BLUE).fit(room).tucked().undone(1 + who % 2));
+        kit.push(plain_trousers().coloured(DARK_BLUE, 0, 0));
+        Outfit o = outfit_of(kit);
+        dress(a, o, p);
+        a.shoe = new Shoe{upper: BLACK_, sole: BLACK_, trim: BLACK_, kind: 1};
+        a.socks = kit_(p, 0, BLACK_, BLACK_, BLACK_, 0, 0);
+        Camera_ c = camera_at(p3(0, 40000, 100000), p3(0, 30000, 0), 100, 20, p);
+        a.enter(c);
+        List<Carved> more = over_it(a, o, p, under_them(b, a.rig));
+        if (let q = in_stuff(c, a.top)) { instead(c, a.top, under_jacket(o, q, b)); }
+        if (let q = in_stuff(c, a.bottoms)) { instead(c, a.bottoms, below_top_of(o, q)); }
+        for (int i = 0; i < more.len(); i += 1) { c.stand(more[i]); }
+        int blue = kit_(p, 0, DARK_BLUE, DARK_BLUE, DARK_BLUE, 0, DRILL);
+        c.stand(hat_worn(a, hat_cut(CAP), hat_cloths(blue, blue, blue)));
+        Written w = new Written{p: p, pos: new List<int>(), nor: new List<int>(), rgb: new List<int>(), what: new List<int>(), tri: new List<int>()};
+        for (int i = 0; i < c.l.len(); i += 1) {
+            Carved f = c.l[i].f;
+            if (f.parts.len() == 0) { continue; }
+            int was = w.tri.len();
+            if (f.parts[0].matter == OF_HAIR && f.of_.len() > 60000) {
+                w.locks(f);
+            } else {
+                // Cloth 5 mm, what shoes are made of 4, and skin, nails and eyes finer, for that is where people look.
+                int cell = 64;
+                int what = f.parts[0].matter;
+                if (what == OF_CLOTH || what == 11) { cell = 160; }
+                if (what == SHOE_STUFF) { cell = 128; }
+                w.piece(f, cell);
+            }
+            println($"piece {i}: matter {f.parts[0].matter}, {(w.tri.len() - was) / 3} of {f.of_.len()} triangles");
+        }
+        int low = 1 << 30;
+        for (int i = 1; i < w.pos.len(); i += 3) { low = m_min(low, w.pos[i]); }
+        Table t = table_();
+        t.add($"{w.what.len()},{w.tri.len() / 3},{doing}\n");
+        for (int i = 0; i < w.what.len(); i += 1) { t.add($"{w.pos[i * 3]},{w.pos[i * 3 + 1] - low},{w.pos[i * 3 + 2]},{w.nor[i * 3]},{w.nor[i * 3 + 1]},{w.nor[i * 3 + 2]},{w.rgb[i]},{w.what[i]}\n"); }
+        for (int i = 0; i < w.tri.len(); i += 3) { t.add($"{w.tri[i]},{w.tri[i + 1]},{w.tri[i + 2]}\n"); }
+        println($"{w.what.len()} corners, {w.tri.len() / 3} triangles; {b.tall} mm tall, woman {b.woman}; the sole was {low / PER_MM} mm up");
+        if (let name = validate_name($"crew{to}.csv")) { if (dir_write_csv(here, name, t.all()) != 0) { return 4; } }
+    }
+    return 0;
+}

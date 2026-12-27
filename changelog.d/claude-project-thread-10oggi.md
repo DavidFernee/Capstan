@@ -9,4 +9,6 @@
   farther off and higher with a longer lens, as published photographs are taken; the renderer can keep waves standing to 14 km, choose
   wave faces by how squarely they are seen, harden its tones and make the horizon bluer, all off unless a program asks.
   Rough weather is new: `long_swell()` in `water/sea` gives long waves, `yard/heavy` lays a ship on them and throws
-  spray off her bows, crests break, and rain hides the horizon and wets her decks; `photo` views 5 to 7 show it. Crew tables up to 48 MB are read, as the newest people need.
+  spray off her bows, crests break, and rain hides the horizon and wets her decks; `photo` views 5 to 7 show it. Crew tables up to 48 MB are read.
+  Their crews are the people every Keel program shares, from `people/on_feet`, `people/on_deck` and `people/company.sh`: each stands,
+  walks or looks out by the shared rules, in the shared polo, trousers and cap, and Canberra's flight deck has people on it.

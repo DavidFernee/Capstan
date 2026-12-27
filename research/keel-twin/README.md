@@ -29,7 +29,7 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `yard/trappings` | The small things: doors, ladders, pipes, cable trays, fuse boxes, lamps and life rings on any wall; boat cranes, winches, anchor cables, raft racks, wires and halyards; and what is painted on the side, from draught marks to the T where a tug may push |
 | `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers and the ensign, put on every ship without asking |
 | `yard/crew` | Somebody posed by #1219's bones; spray thrown from the bow; pitch and heel |
-| `yard/aboard` | A ship's crew on deck: the eight people that Keel's athletes made, in plain working dress |
+| `yard/aboard` | A ship's company on deck: the shared people of Keel, whole, as `people/on_deck` writes them down |
 | `render/tree`, `render/path` | **The reference renderer.** Follows light as it bounces: sun, sky, plate to plate, ship to sea and back |
 | `yard/loft` | Smooth bodies through a few ribs, for anything faired: curves that never overshoot, blended skins, wings and fins from their taper, swellings |
 | `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
@@ -612,9 +612,9 @@ These are calculated by following light: 40 samples a pixel, then cleaned (`rend
 
 **Taken as the real ones are.** Set beside published photographs, the first pictures had truer shapes and still looked like models. The photographs are taken from well above the water and far off with a long lens, so a ship lies dark and solid against deep blue sea; ours were low, close and wide, with the sun behind the camera. `photo` now stands about four lengths off and a quarter of a length up. The paint is darker, and the sun is ahead of the beam so that faces part from each other. `bite` gives a camera's harder tones and `bluer_heaven` a horizon that is blue, not cream; both are set by eye. Waves keep their height to 14 km (`waves`), and low over the water a wave's face is counted as often as it is square to the eye, which is why a real sea stays dark to the horizon. Other programs leave all of these off, so their pictures do not change. The "before" halves are from the old place, since that was half of what was wrong.
 
-**Not yet photographs.** What still gives them away: from a few metres off, seams in the bulwark and facets in the painted numbers show; which door or pipe stands where is mostly our choice; boats and cranes are simple; spray too thin; no smoke or birds; glass with nothing behind it; crew faces and hands welded coarse for distance. The hulls are the calculated ones, and the folds are laid on them by eye. *Canberra* has no fold at the bow, and *Arafura*'s height is a guess. Only Hobart, Anzac, Arafura and Huon have people on their bridge wings. The whitecap, peaked-crest, bow-wave and wake shapes are made to look right and are not calculated from the hull.
+**Not yet photographs.** What still gives them away: from a few metres off, seams in the bulwark and facets in the painted numbers show; which door or pipe stands where is mostly our choice; boats and cranes are simple; spray too thin; no smoke or birds; glass with nothing behind it; The hulls are the calculated ones, and the folds are laid on them by eye. *Canberra* has no fold at the bow, and *Arafura*'s height is a guess. Only Hobart, Anzac, Arafura and Huon have people on their bridge wings. The whitecap, peaked-crest, bow-wave and wake shapes are made to look right and are not calculated from the hull.
 
-A ship's picture takes about three minutes on one core, more than half of it making the crew ready. Rays go at about 1.5 million a second on one core against 21,000 triangles.
+A ship's picture takes about three minutes on one core. Rays go at about 1.5 million a second on one core against 21,000 triangles.
 
 ### Faster, by measurement
 
@@ -653,9 +653,11 @@ Somebody opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, 
 
 ![A newer person in Army 4B](images/attired-4b.jpg)
 
-**The crews on the warships' decks** are the newer people from head to foot. `research/keel-k7/tools/crew_down.sh` makes the eight of them, in about three minutes; copy `crew0.csv` to `crew7.csv` from its `build/people` to where `photo` is run. Without them the decks are empty, and it says so. Dressing them takes one to three minutes a picture. `photo` view 3 stands close to them. Not right yet: a sliver of skin shows through a sleeve under a raised arm.
+**The crews on the warships' decks** are the people every Keel program shares, and nothing of them is made here. `people/on_feet` asks the shared rules for people on their feet how somebody stands, walks or looks out at one moment; `people/on_deck` dresses them in the shared polo, trousers and cap and writes them down whole; `sh research/keel-twin/people/company.sh` does it for fourteen different people, about five minutes each on one core. Copy `crew0.csv` and the rest from `build/company` to where `photo` is run: `yard/aboard` reads them and `navy/stations` says where each is wanted. Run `company.sh` again after the shared people have been changed, and every ship has the new ones. Without them the decks are empty, and it says so. Each is a still, so for a film they would have to be made again or carried by their bones. Their clothes are plain blues of ours, with no badge, name or rank. `photo` views 3 and 8 stand close to them, on the foredeck and the flight deck. `sure_footed` puts everybody's feet on the deck as it is drawn and moves whoever would stand inside something; `programs/draw_checks` requires both of all nine classes.
 
-![The crew on an Anzac class frigate's foredeck](images/anzac-crew.jpg)
+![People on an Anzac class frigate's foredeck](images/anzac-crew.jpg)
+
+![People on Canberra's flight deck](images/canberra-crew.jpg)
 
 | | What opens | How they get in |
 |---|---|---|
@@ -744,7 +746,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 |---|---|
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
-| Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
+| Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 55 pass. The ray tree and the rasteriser, which share no code, differ on 271 of about 58,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |

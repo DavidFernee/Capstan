@@ -1,0 +1,50 @@
+// Keel twin: navy/stations. Where people are on the deck of a warship. After lib/yard/aboard and navy/ships.
+// Where some of her people are: about the forecastle, on the bridge wings and on the flight deck. Which of them stand, walk or look out is set down here, and how they do it is their own business (lib/yard/aboard).
+// They keep off whatever else is on deck, and a big flat top has more of them, in twos and threes along the foot of her island and out by the spots.
+export List<OnDeck> stations(Yard y) {
+    List<OnDeck> l = new List<OnDeck>();
+    int n = y.length;
+    bool flat = y.p.fold < 0 && y.deck_up(n / 2) > 18000;
+    if (flat) {
+        // Along her deck and across it from the middle line, dm, starboard below zero; the way they face, degrees; what they are about.
+        spot_on(l, y, 1010, -62, 90, AT_EASE_HERE);
+        spot_on(l, y, 1024, -50, 240, AT_EASE_HERE);
+        spot_on(l, y, 1180, -56, 10, WALKS_BY);
+        spot_on(l, y, 1330, -40, 170, WALKS_BY);
+        spot_on(l, y, 700, -70, 80, LOOKS_LEFT);
+        spot_on(l, y, 712, -84, 95, AT_EASE_HERE);
+        spot_on(l, y, 480, -96, 60, LOOKS_RIGHT);
+        spot_on(l, y, 560, -30, 185, WALKS_BY);
+        spot_on(l, y, 1560, -44, 100, AT_EASE_HERE);
+        spot_on(l, y, 1572, -58, 300, LOOKS_RIGHT);
+        spot_on(l, y, 1800, -110, 75, LOOKS_LEFT);
+        spot_on(l, y, 1960, -90, 5, WALKS_BY);
+    } else {
+        for (int i = 0; i < 6; i += 1) {
+            int at_ = n * (105 + i * 17) / 1000;
+            int side = -1;
+            if (i % 3 == 1) { side = 1; }
+            int z = side * (y.deck_half(at_) - 1500 - i % 2 * 900);
+            if (m_abs(z) < 500) { z = side * 500; }
+            if (y.taken(at_, y.deck_up(at_))) { continue; }
+            // Those at the rail look out over it; those on their way go along the deck, not at the rail.
+            int doing = AT_EASE_HERE;
+            int way = -side * 1024 + (dice(i, 3) - 512) / 2;
+            if (i % 3 == 0) { doing = LOOKS_LEFT + i / 3 % 2; }
+            if (i % 4 == 2) {
+                doing = WALKS_BY;
+                way = 2048 * (i / 4 % 2) + dice(i, 5) / 8 - 64;
+            }
+            l.push(new OnDeck{at_: p3(y.x_(at_), y.top_at(at_) + 5, z), turned: way, doing: doing});
+        }
+        // Aft, two who have stopped to talk, and one on their way past.
+        int from = n * 880 / 1000;
+        int half = m_max(y.deck_half(from) - 1200, 900);
+        l.push(new OnDeck{at_: p3(y.x_(from), y.top_at(from) + 5, -m_min(2200, half)), turned: 1650, doing: AT_EASE_HERE});
+        l.push(new OnDeck{at_: p3(y.x_(from + 1050), y.top_at(from + 1050) + 5, -m_min(3050, half)), turned: 3480, doing: AT_EASE_HERE});
+        l.push(new OnDeck{at_: p3(y.x_(from - 4200), y.top_at(from - 4200) + 5, m_min(1300, half)), turned: 2130, doing: WALKS_BY});
+    }
+    for (int k = 0; k < y.watch.len(); k += 1) { l.push(new OnDeck{at_: y.watch[k], turned: 1024 - k * 500, doing: LOOKS_RIGHT - k % 2}); }
+    return l;
+}
+void spot_on(List<OnDeck> l, Yard y, int along, int across, int degrees, int doing) { l.push(new OnDeck{at_: p3(y.x_(along * 100), y.deck_up(along * 100) + 40, across * 100), turned: degrees * 4096 / 360, doing: doing}); }
