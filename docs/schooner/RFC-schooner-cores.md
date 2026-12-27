@@ -1,6 +1,6 @@
 # RFC: more than one processor core
 
-**Status:** 27 December 2026. A design; nothing of it is built. The recommendation is ours, not yet a decision of David's.
+**Status:** 27 December 2026. A design; nothing of it is built. David chose a kernel on each core (CR-D1) on 27 December 2026.
 **Builds on:** the [kernel core RFC](RFC-schooner-kernel-core.md), the [robot RFC](RFC-schooner-robot.md) §6 (what is proved),
 the [windows RFC](RFC-schooner-windows.md) §5 (time) and D3 of the [security theorem](S0-SECURITY-THEOREM.md), uniprocessor first.
 
@@ -20,7 +20,7 @@ cores inside one kernel at once would end that.
 | B. One kernel, many small locks | the quickest | every proof about the kernel starts again, now with ARM's memory order in it |
 | **C. A whole Schooner on each core** | nothing is shared, so what is proved of one core stays as it is, and no core waits for another | a program stays on its core, and one core's idle time cannot help another |
 
-**C is proposed.** Each core starts its own copy of the kernel, at its own random place, in its own part of the memory, with its own
+**C is chosen.** Each core starts its own copy of the kernel, at its own random place, in its own part of the memory, with its own
 timetable and its own programs. No copy has another's memory in its map. A machine with four cores is then four small Schooners
 that can hand each other messages, and in one place only.
 
@@ -112,7 +112,7 @@ On x86-64 a second core starts in the processor's oldest mode and has to be brou
 
 | ID | Decision | State |
 |---|---|---|
-| CR-D1 | A whole kernel on each core, nothing shared but boxes and windows (C). | proposed |
-| CR-D2 | A program states its core and never moves. | proposed; it follows from CR-D1 |
+| CR-D1 | A whole kernel on each core, nothing shared but boxes and windows (C). | decided by David, 27 December 2026: "A kernel on each core" |
+| CR-D2 | A program states its core and never moves. | follows from CR-D1 |
 | CR-D3 | A robot's motor programs are on a core that no AI or network program is on. | proposed |
 | CR-D4 | Never two threads of one core; no setting. | proposed; the driver RFC §6.2 already asks for it |
