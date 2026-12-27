@@ -9,7 +9,12 @@
 //     pages from PLAN on      the plan that this kernel starts
 //
 // Word 0 of a question or an answer is its number, and is written last. A program waits for its answer before it asks again, so
-// what lies there does not change while the other core reads it: the number is new only when the rest is written.
+// what lies there does not change while the other core reads it: the number is new only when the rest is written. A question's number
+// also says which door it is for, in one word, so that no other core than that of its service reads on: one that did could still be
+// reading when the service has answered and the next question is being written.
+//
+// lib/hol/across.cap proves that each question reaches its service once and whole, and each answer the program that asked. tools/hol_box_check.py
+// holds the functions here to what that is about.
 //
 // The kernel of the service's core does what is asked in its own records, in the name of the thread that the program has there.
 // All cores start the same plan, so those records say what the plan says, and neither the right to ask nor the badge comes
@@ -20,13 +25,12 @@ import "objects.cap";
 import "plan.cap";
 
 const int BOX_PAGE = 512;               // words
-const int ANSWERS = 32;
+const int ANSWERS = 16;                 // PLAN_MAX_PROGRAMS
 const int STARTED = 47;
 export const int BOX_SPOKEN = 24065;       // a word that the kernel leaves to the system that is built on it
 const int PLAN = 48;
 const int BOXES_END = 64;
-const int SLOT = 1;                     // of a question
-const int CALLS = 2;
+const int CALLS = 2;                    // of a question
 const int WAITS = 3;
 const int RESULT = 1;                   // of an answer
 const int HAS_MESSAGE = 2;
@@ -41,7 +45,7 @@ export struct Boxes {
     int core;                   // this one
     List<int> runs_on;          // the core of each program
     List<int> served_on;        // the core of the program behind each door, or -1
-    List<int> asked;            // the number of each program's last question
+    List<int> asked;            // the number of each program's last question: how many it asked, times PLAN_DOORS, and the door
     List<int> waits_for;        // the core whose answer it waits for, or -1
     List<int> taken;            // the number of the last question of each program that this core has seen
     List<bool> open;            // whether that is still to be answered
@@ -69,12 +73,11 @@ export bool is_elsewhere(Boxes b, int slot) { return slot >= 0 && slot < PLAN_DO
 export void ask_elsewhere(Boxes b, int i, int starts, int slot, List<int> words, bool call, bool wait) {
     int at = i * BOX_PAGE;
     for (int w = 0; w < words.len(); w += 1) { machine_set_box(at + WORDS + w, words[w]); }
-    machine_set_box(at + SLOT, slot);
     machine_set_box(at + CALLS, flag(call));
     machine_set_box(at + WAITS, flag(wait));
     machine_set_box(at + COUNT, words.len());
     machine_set_box(at + START, starts);
-    b.asked[i] += 1;
+    b.asked[i] = (b.asked[i] / PLAN_DOORS + 1) * PLAN_DOORS + slot;
     machine_set_box(at, b.asked[i]);
     b.waits_for[i] = b.served_on[slot];
 }
@@ -120,16 +123,15 @@ export void serve_elsewhere(Boxes b, Started s, Desk d) {
         int number = machine_box(b.runs_on[i], i * BOX_PAGE);
         if (number == b.taken[i]) { continue; }
         b.taken[i] = number;
-        take(b, s, d, i);
+        if (number < 0 || b.served_on[number % PLAN_DOORS] != b.core) { continue; }
+        take(b, s, d, i, number % PLAN_DOORS);
     }
 }
 
-// Do what program `i` of another core asks, if it asks this one.
-void take(Boxes b, Started s, Desk d, int i) {
+// Do what program `i` of another core asks of the service behind this door, which runs here.
+void take(Boxes b, Started s, Desk d, int i, int slot) {
     int from = b.runs_on[i];
     int at = i * BOX_PAGE;
-    int slot = machine_box(from, at + SLOT);
-    if (slot < 0 || slot >= PLAN_DOORS || b.served_on[slot] != b.core) { return; }
     int count = machine_box(from, at + COUNT);
     KResult r = KResult.BadArgument;
     if (count >= 0 && count <= OBJ_WORDS) {

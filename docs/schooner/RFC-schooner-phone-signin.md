@@ -444,9 +444,10 @@ missing piece makes the plan refuse to start, and that an approval is refused wh
 |---|---|---|
 | Opening one site, approved by phone | `lib/schooner/phone.cap` | both ends in software, tested; PH-O6 proved for the model |
 | The approver's rules | `lib/schooner/approver.cap` | tested with a real exchange and a desktop that has been taken over |
-| Its own screen and input, and the door for approvals | the kernel, on the robot edition's branch | tested on emulated boards by that branch, not joined with the rest |
-| The network program's side | the network library's branch | not joined with the rest |
-| The approver as a program with a picture | nowhere | next: on an emulated computer, with a simulated phone labelled as one |
+| Its own screen and input, and the door for approvals | the kernel (`kernel/helm/attention.cap`, `RFC-schooner-robot.md` §9.5) | tested on emulated boards |
+| The network program's side | `kernel/network_stack.cap` | tested with an approver of its own (`tests/helm/internet.py`), not yet in one image with this one |
+| The approver as a program | `kernel/approver.cap`, and `kernel/helm/consent.cap` for the desktop | runs on the emulated ARM board (`tests/helm/approve.py`). **The person and both phones there are simulated,** the phones inside the approver's own memory, and the network program is a stand-in |
+| Its picture, with the code to scan | nowhere | next |
 | Finger and face readers, security keys, radio | nowhere | need drivers |
 | Making or removing an administrator, settings | nowhere | each needs its own request type |
 

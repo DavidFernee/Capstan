@@ -1,0 +1,111 @@
+// What kernel/approver.cap is built with for tests/helm/approve.py. NOTHING HERE IS REAL: there is no picture, the test's kernel presses,
+// and both phones are simulated inside the approver's own memory, where no phone's key would ever be.
+//
+// The people do what the site is called: the owner's phone approves, but the guest's does at guest.example; at no.example the person
+// presses the way out; and at noise.example something else than an answer comes first.
+import "helm/ask.cap";
+
+export const int WAY_PHONE = 1;
+export const int WAY_OUT = 2;
+const int PRESS = 33;                   // to the test's kernel: the person presses and lets go. It says who was told
+const int ME = 1;                       // the approver, in kernel/approve_image.cap
+
+export struct Ways {
+    SeachestModule m;                   // one for all, because its noise source alone takes 64 MiB
+    PhoneApp owner;
+    PhoneApp guest;
+    string site;
+    bool pressed;
+    List<List<Tainted int>> air;        // what the radio brings
+}
+
+export Ways new_ways() {
+    SeachestModule m = seachest_open();
+    return new Ways{m: m, owner: phone_app_new(m), guest: phone_app_new(m), site: "", pressed: false, air: new List<List<Tainted int>>()};
+}
+
+void broken(string why) { println("ways: " + why); }
+
+List<Tainted int> approved(PhoneApp app, PhoneAskResult r) {
+    match (r) {
+        case Ok(ask) {
+            match (phone_app_approve(app, ask)) {
+                case Ok(answer) { return answer; }
+                case Error(why) { broken(why); }
+            }
+        }
+        case Refused(why) { broken(why); }
+    }
+    return new List<Tainted int>();
+}
+
+void add_phone(PhoneMachine machine, PhoneApp app, string name, int now) {
+    match (phone_machine_offer(machine, PhoneRequest.Enrol, now)) {
+        case Ok(code, message) {
+            match (phone_machine_enrol(machine, approved(app, phone_app_enrol(app, code, message, "the emulated computer")), name, now)) {
+                case Ok(_digits, _reveal) { if (!phone_machine_confirm(machine, true, now)) { broken("a phone was not added"); } }
+                case Refused(why) { broken(why); }
+            }
+        }
+        case Error(why) { broken(why); }
+    }
+}
+
+// The machine as its owner set it up: two phones, and the mark of an administrator on the owner's.
+export Approver way_home(Ways w, int now) {
+    match (phone_machine_new(w.m)) {
+        case Ok(machine) {
+            Approver rules = approver_new(machine);
+            add_phone(machine, w.owner, "the owner's phone", now);
+            add_phone(machine, w.guest, "a guest's phone", now);
+            match (phone_machine_offer(machine, PhoneRequest.SignIn, now)) {
+                case Ok(code, message) {
+                    match (phone_machine_signin(machine, approved(w.owner, phone_app_signin(w.owner, code, message)), now)) {
+                        case Ok(proof) { if (!approver_first(rules, proof)) { broken("no first administrator"); } }
+                        case Refused(why) { broken(why); }
+                    }
+                }
+                case Error(why) { broken(why); }
+            }
+            println("ready");
+            return rules;
+        }
+        case Error(why) { broken(why); }
+    }
+    exit(1);
+}
+
+export void way_show(Ways w, string site, string replaces) {
+    println("draws: " + site + ", in place of [" + replaces + "]");
+    w.site = site;
+    w.pressed = false;
+    w.air = new List<List<Tainted int>>();
+}
+
+export int way_pressed(Ways w) {
+    if (w.pressed || schooner_ask(PRESS, 0, 0, 0, 0) != ME) { return 0; }
+    w.pressed = true;
+    if (w.site == "no.example") { return WAY_OUT; }
+    return WAY_PHONE;
+}
+
+// Show the code, and send the message by radio. The phone answers at once.
+export void way_ask_phone(Ways w, List<Tainted int> code, List<Tainted int> message) {
+    if (w.site == "noise.example") { w.air.push(new List<Tainted int>(6367, 7)); }
+    PhoneApp phone = w.owner;
+    if (w.site == "guest.example") { phone = w.guest; }
+    match (phone_app_site(phone, code, message)) {
+        case Ok(ask) { println("the phone shows: " + phone_ask_site(ask)); }
+        case Refused(why) { broken(why); }
+    }
+    w.air.push(approved(phone, phone_app_site(phone, code, message)));
+}
+
+export List<Tainted int>? way_heard(Ways w) {
+    if (w.air.len() == 0) { return none; }
+    List<Tainted int> first = w.air[0];
+    List<List<Tainted int>> left = new List<List<Tainted int>>();
+    for (int i = 1; i < w.air.len(); i += 1) { left.push(w.air[i]); }
+    w.air = left;
+    return first;
+}

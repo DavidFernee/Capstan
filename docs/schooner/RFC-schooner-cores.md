@@ -2,7 +2,7 @@
 
 **Status:** 27 December 2026. David chose a kernel on each core (CR-D1) on 27 December 2026. Built: two cores on QEMU's ARM
 board, each with a kernel and memory of its own (MC-1); a program's core in the start plan, and services that programs on another
-core can ask (MC-3, §4.1); and CR-1 for the kernels' own maps (§7.1).
+core can ask (MC-3, §4.1); CR-3 (§7.2); and CR-1 for the kernels' own maps (§7.1).
 **Builds on:** the [kernel core RFC](RFC-schooner-kernel-core.md), the [robot RFC](RFC-schooner-robot.md) §6 (what is proved),
 the [windows RFC](RFC-schooner-windows.md) §5 (time) and D3 of the [security theorem](S0-SECURITY-THEOREM.md), uniprocessor first.
 
@@ -52,7 +52,7 @@ boxes in memory, one for each direction. A box has **one writer and one reader**
 1. The program asks its own kernel to send. That kernel checks the permission as it does now, and puts the words, the
    length and the badge into the box. The badge comes from the kernel's records, never from the program.
 2. It then writes the box's number, one higher than the last. On ARM that write is one that no earlier write can overtake (`stlr`).
-3. The other kernel looks at its boxes at the start of each round of its own timetable, reads the number first (`ldar`), copies the message
+3. The other kernel looks at its boxes at the start of each round of its own timetable, reads the number first (`ldar`), which also says what door it is for, copies the message
    out, checks its length, and gives it to the service as if it had come from its own core.
 4. The answer goes back the same way.
 
@@ -106,8 +106,8 @@ on two cores at once. It can be added to C later, for the memory of that program
 
 ## 6. What still leaks
 
-- **The shared cache.** Cores share a large cache, and how full it is can be timed. Programs have no fine clock (only storage has
-  one), but a program can count its own work. The answer is to give each core its own colours of memory pages, so that they never share a
+- **The shared cache.** Cores share a large cache, and how full it is can be timed. Programs have no fine clock (only storage, the network program and
+  the approver have one), but a program can count its own work. The answer is to give each core its own colours of memory pages, so that they never share a
   part of the cache. It needs to know how the processor maps memory to its cache, which a virtual machine may hide.
 - **The memory's own speed.** Two cores that both read much slow each other. Nothing we know of closes that on common processors. For a
   robot it means that the motor core's times have to be measured with the other cores as busy as they can be.
@@ -152,7 +152,22 @@ What it does not say:
 ask for, in whatever order. The service's kernel is such a system, in which programs of other cores ask when their questions arrive. What
 is not proved is that each question it takes from a box is one that the program there asked: that is CR-3.
 
-**CR-3 is not proved.** It rests on the test, on the rule that a question's number is written last and read first (`stlr` and `ldar`), and on `alone`.
+**CR-3 is proved for the source** (`lib/hol/across.cap`), for one program and one other core whose services it asks, while it may ask those of further cores in between.
+Whatever order the two kernels' steps come in:
+
+- while the service's kernel reads a question, there lies the question that was asked last, whole (`question`);
+- while the program's kernel reads an answer, there lies the answer to that question, whole (`answer`);
+- each question is taken once, answered once and heard once, and all of that is over before the program asks again (`once`).
+
+`tools/hol_box_check.py` holds the functions of `kernel/helm/boxes.cap` to the steps that the theorem is about, and the separate checker re-derives it. It rests on
+the processor's promise that whoever sees a word written with `stlr`, by reading it with `ldar`, sees all that was written before it, and on `alone`. That an answer
+comes at all is not proved.
+
+**What writing the proof found.** With three or more cores a question could have been read while the next one was being written. Every
+core saw a new number and then read which door the question was for, in a second look. A core that was not asked, held up between the two looks for as long as
+the asked one took to answer, could then have read the door of the next question, half written, and done it twice. No test had seen it: they ran
+two cores (now three as well), and the delay is rare. The number now says the door too, so one look settles it. And the page with the last program's answers was also used at the start; it now
+has a page of its own.
 
 A fault in one kernel copy is a fault in all, since they are the same program. C does not protect the cores from the kernel itself.
 
@@ -162,7 +177,7 @@ A fault in one kernel copy is a fault in all, since they are the same program. C
 |---|---|
 | MC-1 | Start a second core on both of QEMU's boards, with a kernel of its own in its own part of the memory, and one program on each. Done on ARM (`tests/helm/cores.py`); the PC board is next, and then the hostile programs on one core with honest ones on the other |
 | MC-2 | CR-1, and the second part of the check of the kernel's map. Done for the kernels' own maps (§7.1); programs' maps are left |
-| MC-3 | A program's core in the plan, and boxes, with CR-3 and CR-4. Done but for CR-3 (§4.1, §7.2) |
+| MC-3 | A program's core in the plan, and boxes, with CR-3 and CR-4. Done, but CR-4 has no theorem of its own (§4.1, §7.2) |
 | MC-4 | The robot with its motor programs on a core of their own, and its times with the others busy. The plan refuses any other arrangement (`cores_fault`). It cannot be timed in QEMU, which runs two cores in turns of milliseconds when it counts time by instructions, and at the mercy of the host when it does not: tried on 28 December 2026, a robot misses its cycles there and stays without power. It needs a real processor, or a virtual machine with real cores |
 | MC-5 | Windows between cores |
 | MC-6 | Pages with one writer between programs, for training |

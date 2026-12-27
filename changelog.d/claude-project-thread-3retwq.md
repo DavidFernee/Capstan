@@ -13,6 +13,7 @@
 - Schooner: a phone can approve opening one untrusted site: it shows the site's whole name and signs for that site
   alone (`lib/schooner/phone.cap`). The rules of the approver, the one program that may say yes
   to the desktop's requests, are in `lib/schooner/approver.cap`. Both are tested in software. The phone's part is proved
-  in Lean for a model. No program with a screen uses them yet.
+  in Lean for a model. The approver runs as a program on the emulated ARM board (`kernel/approver.cap`), with
+  simulated phones and no picture yet.
 - Schooner: added a draft RFC for a silent call for help when somebody is forced to open a machine
   (`docs/schooner/RFC-schooner-duress.md`). It is a design only, and may change with usability.

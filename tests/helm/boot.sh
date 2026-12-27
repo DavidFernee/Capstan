@@ -228,6 +228,7 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
         if $PY "$ROOT/tests/helm/gone.py" "$ROOT" "$C" arm >"$tmp/gone.out" 2>&1; then pass; else fail "services that stop while others wait, on ARM: $(tail -25 "$tmp/gone.out")"; fi
         if $PY "$ROOT/tests/helm/network.py" "$ROOT" "$C" >"$tmp/network.out" 2>&1; then pass; else fail "the network card on ARM: $(tail -25 "$tmp/network.out")"; fi
         if $PY "$ROOT/tests/helm/internet.py" "$ROOT" "$C" >"$tmp/internet.out" 2>&1; then pass; else fail "a page through the network program on ARM: $(tail -25 "$tmp/internet.out")"; fi
+        if $PY "$ROOT/tests/helm/approve.py" "$ROOT" "$C" >"$tmp/approve.out" 2>&1; then pass; else fail "the approver, with simulated phones, on ARM: $(tail -25 "$tmp/approve.out")"; fi
         if $PY "$ROOT/tests/helm/sound.py" "$ROOT" "$C" >"$tmp/sound.out" 2>&1; then pass; else fail "sound on ARM: $(tail -25 "$tmp/sound.out")"; fi
         if $PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" arm >"$tmp/storage.out" 2>&1; then pass; else fail "storage on ARM: $(tail -25 "$tmp/storage.out")"; fi
     elif (( status == 3 )); then missing="$(cat "$tmp/arm.out")"

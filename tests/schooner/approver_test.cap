@@ -216,3 +216,13 @@ test "two refusals in a row bring five minutes without questions, and a yes star
     approver_no(h.a, 571);
     assert(asks(h, "weather.example", 572) == "show weather.example, replacing [weather.example]");
 }
+
+test "a question that nobody saw is no refusal" {
+    Home h = a_home();
+    for (int i = 0; i < 5; i += 1) {
+        assert(asks(h, "weather.example", 100) == "show weather.example, replacing []");
+        approver_unseen(h.a);
+        assert(pressed(h, 100) == "no question is open");
+    }
+    assert(whole(h, h.owner, "weather.example", 100) == "open weather.example");
+}
