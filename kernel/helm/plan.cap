@@ -38,13 +38,14 @@ export enum Role {
     App,                    // a program with a window on the desktop, which the screen program is
     NetworkCard,            // the one program that has the network card: it moves frames and knows nothing of what is in them
     Browser,                // the window for the sites that the plan names, and the names below those that it says so of
-    Visitor                 // the window for one site at a time, which a person has approved: started afresh for each
+    Visitor,                // the window for one site at a time, which a person has approved: started afresh for each
+    Sound                   // the one program that puts sound in the pages that the sound chip plays: it mixes what the others give it
 }
 
 // A door is a service's endpoint. One role serves it; the plan says which programs use it.
-export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window, Wire, Approve }
+export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window, Wire, Approve, Play }
 
-export const int PLAN_DOORS = 14;
+export const int PLAN_DOORS = 15;
 export const int PLAN_MAX_PROGRAMS = 16;
 export const int PLAN_MOST_MEMORY = 131072;    // pages in one part of a program's memory: SPACE_MAX_PART of space.cap
 export const int PLAN_MOST_CORES = 4;
@@ -136,7 +137,8 @@ export Door door_at(int n) {
     if (n == 10) { return Door.Store; }
     if (n == 11) { return Door.Window; }
     if (n == 12) { return Door.Wire; }
-    return Door.Approve;
+    if (n == 13) { return Door.Approve; }
+    return Door.Play;
 }
 
 export int door_number(Door d) {
@@ -155,6 +157,7 @@ export int door_number(Door d) {
         case Window { return 11; }
         case Wire { return 12; }
         case Approve { return 13; }
+        case Play { return 14; }
     }
 }
 
@@ -174,6 +177,7 @@ export Role server_of(Door d) {
         case Window { return Role.Screen; }
         case Wire { return Role.NetworkCard; }
         case Approve { return Role.Network; }
+        case Play { return Role.Sound; }
     }
 }
 
@@ -183,7 +187,7 @@ export bool may_use(Role role, Door d) {
         case Motors { return role == Role.MotionGate; }
         case Command { return role == Role.Controller; }
         case Sense { return role == Role.JointSensors; }
-        case Stop { return role != Role.MotionGate && role != Role.App && role != Role.NetworkCard && role != Role.Browser && role != Role.Visitor; }
+        case Stop { return role != Role.MotionGate && role != Role.App && role != Role.NetworkCard && role != Role.Browser && role != Role.Visitor && role != Role.Sound; }
         case Reset { return role == Role.ResetControl; }
         case Goals { return role == Role.Planner; }
         case Ask { return role == Role.Agent || role == Role.Network || role == Role.Screen; }
@@ -194,6 +198,7 @@ export bool may_use(Role role, Door d) {
         case Window { return role == Role.App || role == Role.Browser || role == Role.Visitor; }
         case Wire { return role == Role.Network; }
         case Approve { return role == Role.Screen; }
+        case Play { return role == Role.App || role == Role.Browser || role == Role.Visitor || role == Role.Screen || role == Role.Planner || role == Role.Agent; }
     }
 }
 
@@ -218,6 +223,7 @@ export int domain_of(Role role) {
         case App { return 2; }
         case Browser { return 2; }
         case Visitor { return 2; }
+        case Sound { return 2; }
         case Network { return 3; }
         case NetworkCard { return 3; }
     }
@@ -403,7 +409,7 @@ bool is_used(Plan p, int core) {
 }
 
 // Whether a program in this role holds a device that the first core's kernel sets up.
-bool holds_device(Role role) { return role == Role.Storage || role == Role.NetworkCard || role == Role.Screen; }
+bool holds_device(Role role) { return role == Role.Storage || role == Role.NetworkCard || role == Role.Screen || role == Role.Sound; }
 
 // The reason a plan's cores are refused, or "". On a robot with several, nothing that thinks, or that the network reaches,
 // takes time from the core that moves it.

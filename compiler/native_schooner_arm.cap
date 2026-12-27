@@ -47,11 +47,18 @@ const int NK_CPU_OFF = 2214592514;          // 0x84000002
 const int NK_ARM_PORTS = 1056899072;        // 0x3eff0000
 const int NK_ARM_CARD = 1056903168;         // 0x3eff1000
 
+// Where the registers of the sound chip are put, in the place that the board has for its devices' registers.
+const int NK_ARM_SOUND = 268435456;         // 0x10000000
+
 // What a core tells the others, on a machine with a kernel on each (docs/schooner/RFC-schooner-cores.md): a block of 2 MiB of its own
 // memory, which it alone writes, and of which the first pages are used. Each kernel finds them all behind the board's devices.
 const int NK_BOXES = 2097152;
 const int NK_BOXES_USED = 262144;
 const int NK_BOXES_BLOCK = 10;              // counted from the devices' first; the one before leads nowhere
+
+// The sound chip's pages (kernel/helm/start.cap): the list and how far it is, and four with the sound of the next 85 milliseconds.
+const int NK_SOUND_PAGES = 5;
+const int NK_SOUND_PATIENCE = 10000000;     // how often the kernel looks whether the chip has answered
 
 const int NK_ARM_CLASS = 64;                // vectors from here on: the processor's class of an exception
 
@@ -396,6 +403,7 @@ void arm_find_card(NGen g, int bad) {
     int over = new_label(g);
     int next = new_label(g);
     int off = new_label(g);
+    int silent = new_label(g);
     arm_find_node(g, 1701405552, 808464704, over, bad);    // "pcie", "@100"
     arm_big(g, RAX, RSI, 0);
     arm_big(g, RCX, RSI, 4);
@@ -404,10 +412,18 @@ void arm_find_card(NGen g, int bad) {
     mov_rr(g, RDI, RCX);                     // rdi = the settings of the bus's first device, 4 KiB for each
     mov_ri(g, R8, 256);                      // 32 devices with 8 functions
     mov_ri(g, R9, NK_ARM_CARD / 4096);       // r9 = the page, for the first card
+    mov_ri(g, R10, 0);                       // r10 = the settings of the first sound chip
     bind(g, next);
     load32(g, RCX, RDI, 0);
     mov_ri(g, RAX, 0);
     store32(g, RDI, 4, RAX);                 // heap-store: scalar
+    mov_ri(g, RAX, 644382854);               // 0x26688086: the kind of sound chip
+    op_rr(g, 57, RCX, RAX);
+    jcc_l(g, CC_NE, silent);
+    op_rr(g, 133, R10, R10);
+    jcc_l(g, CC_NE, silent);
+    mov_rr(g, R10, RDI);
+    bind(g, silent);
     mov_ri(g, RAX, 2150174956);              // 0x802910ec: the kind of card
     op_rr(g, 57, RCX, RAX);
     jcc_l(g, CC_NE, off);
@@ -424,7 +440,100 @@ void arm_find_card(NGen g, int bad) {
     alu_ri(g, 0, RDI, 4096);
     alu_ri(g, 5, R8, 1);
     jcc_l(g, CC_NE, next);
+    op_rr(g, 133, R10, R10);
+    jcc_l(g, CC_E, over);
+    arm_sound_on(g, over);
     bind(g, over);
+}
+
+// Tell the part of the sound chip that makes the sound (its codec) one thing, and wait until it has answered. rsi = the chip's registers.
+void arm_tell_codec(NGen g, int what, int over) {
+    int wait = new_label(g);
+    int done = new_label(g);
+    mov_ri(g, RAX, what);
+    store32(g, RSI, 96, RAX);                // heap-store: scalar
+    mov_ri(g, RAX, 1);
+    store32(g, RSI, 104, RAX);               // heap-store: scalar
+    mov_ri(g, RCX, NK_SOUND_PATIENCE);
+    bind(g, wait);
+    load32(g, RAX, RSI, 104);
+    alu_ri(g, 4, RAX, 1);
+    jcc_l(g, CC_E, done);
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, wait);
+    jmp_l(g, over);
+    bind(g, done);
+}
+
+// Set the sound chip going, once and for all: from here on it reads four pages of memory over and over, and writes down in a
+// fifth how far it has come. Its registers are in no map, the kernel's own included, so nobody can tell it to go anywhere else.
+// The microphone is never turned on. r10 = the chip's settings on the bus. NK_STATE + 24 = the first of the five pages.
+// The fifth, which comes first, also has the list of the other four that the chip reads.
+void arm_sound_on(NGen g, int over) {
+    int wake = new_label(g);
+    int awake = new_label(g);
+    int from = ram(g) + (NK_FIRST_FRAME + NK_SOUND_AT) * 4096;
+    mov_ri(g, RDI, from);
+    mov_ri(g, RAX, 0);
+    mov_ri(g, RCX, NK_SOUND_PAGES * 512);
+    rep_stosq(g);   // heap-copy: nonheap (the sound chip's pages)
+    mov_ri(g, RDI, from);
+    for (int i = 1; i < NK_SOUND_PAGES; i += 1) {
+        mov_ri(g, RAX, from + i * 4096);
+        store(g, RDI, 16 * (i - 1), RAX);   // heap-store: scalar
+        mov_ri(g, RAX, 4096);
+        store(g, RDI, 16 * (i - 1) + 8, RAX);   // heap-store: scalar
+    }
+    arm_code(g, "d5033f9f");                 // dsb sy
+    mov_ri(g, RSI, NK_ARM_SOUND);
+    store32(g, R10, 16, RSI);                // heap-store: scalar
+    mov_ri(g, RAX, 6);                       // its registers in memory, and it may reach memory
+    store32(g, R10, 4, RAX);                 // heap-store: scalar
+    mov_ri(g, RAX, 1);
+    store32(g, RSI, 8, RAX);                 // heap-store: scalar
+    mov_ri(g, RCX, NK_SOUND_PATIENCE);
+    bind(g, wake);
+    arm_code(g, "79401cc0");                 // ldrh w0, [x6, #14]: which codecs are awake. The first has to be
+    alu_ri(g, 4, RAX, 1);
+    jcc_l(g, CC_NE, awake);
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, wake);
+    jmp_l(g, over);
+    bind(g, awake);
+    arm_tell_codec(g, 2228241, over);        // 0x00220011: part 2 takes two times 16 bits, 48,000 times a second,
+    arm_tell_codec(g, 2557456, over);        // 0x00270610: ... from stream 1,
+    arm_tell_codec(g, 2338890, over);        // 0x0023b04a: ... at full strength
+    arm_tell_codec(g, 7800640, over);        // 0x00770740: and part 3, where the speakers are, is on
+    // The registers of the first stream that goes out: behind those of all that come in
+    load32(g, RAX, RSI, 0);
+    shift_ri(g, 5, RAX, 8);
+    alu_ri(g, 4, RAX, 15);
+    mov_rr(g, RDX, RAX);                     // rdx = its number
+    shift_ri(g, 4, RAX, 5);
+    alu_ri(g, 0, RAX, 128);
+    mov_rr(g, RDI, RSI);
+    op_rr(g, 1, RDI, RAX);
+    mov_ri(g, RAX, (NK_SOUND_PAGES - 1) * 4096);
+    store32(g, RDI, 8, RAX);                 // heap-store: scalar
+    mov_ri(g, RAX, NK_SOUND_PAGES - 2);
+    arm_code(g, "790018e0");                 // strh w0, [x7, #12]: the last on the list
+    mov_ri(g, RAX, 17);
+    arm_code(g, "790024e0");                 // strh w0, [x7, #18]: the same 16 bits and 48,000 times as above
+    mov_ri(g, RAX, from % 4294967296);
+    store32(g, RDI, 24, RAX);                // heap-store: scalar
+    alu_ri(g, 0, RAX, 2048 + 1);
+    store32(g, RSI, 112, RAX);               // heap-store: scalar
+    mov_ri(g, RAX, from / 4294967296);
+    store32(g, RDI, 28, RAX);                // heap-store: scalar
+    store32(g, RSI, 116, RAX);               // heap-store: scalar
+    mov_ri(g, RAX, 1048578);                 // 0x100002: stream 1, and go
+    store32(g, RDI, 0, RAX);                 // heap-store: scalar
+    // Where in the page it writes down how far it has come: 8 bytes for each stream, this one's number in rdx
+    mov_ri(g, RCX, ram(g) + NK_STATE);
+    mov_ri(g, RAX, from / 4096);
+    store(g, RCX, NK_STATE_SOUND, RAX);   // heap-store: scalar
+    mov_ri(g, RDI, from);
+    store(g, RDI, 1024, RDX);   // heap-store: scalar
 }
 
 // Until the maps are on, what the kernel writes goes past the caches of a real processor, straight to memory. So

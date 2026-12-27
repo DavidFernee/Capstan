@@ -48,6 +48,8 @@ export struct Live {
     int desktop;                // the program that says which one does, or -1
     bool pressed;               // whether the person has pressed something since it last said so
     int visitor;                // the program that the desktop can have started afresh, or -1
+    int listened;               // the round in which the kernel last looked how far the sound chip is,
+    int played;                 // ... and the moment of its pages that it was at
     bool pressed_afresh;        // whether the person has pressed something since it last did
 }
 
@@ -59,6 +61,11 @@ bool is_key(List<int> key) {
 }
 
 // The pages of the flash chip that a program gets: all of them for the storage program, none for any other.
+int shown_in(Plan p, int program) {
+    if (p.programs[program].role == Role.Sound) { return SOUND_PAGES; }
+    return p.programs[program].screen;
+}
+
 int chip_for(Plan p, int program) {
     if (p.programs[program].role == Role.Storage) { return p.chip; }
     return 0;
@@ -154,7 +161,7 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     for (int n = 0; n < mine.len(); n += 1) {
         int i = mine[n];
         their_images.push(images[i]);
-        rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i), again: p.programs[i].role == Role.Visitor});
+        rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i), again: p.programs[i].role == Role.Visitor, sound: p.programs[i].role == Role.Sound});
     }
     match (start_in_rooms(their_images, rooms)) {
         case Not(why) { return Begun.Not(why); }
@@ -162,8 +169,8 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
             for (int n = 0; n < programs.len(); n += 1) {
                 int i = mine[n];
                 Loaded l = programs[n].loaded;
-                bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && program_end(l) - l.screen_first == p.programs[i].screen &&
-                    l.room.chip == chip_for(p, i) && l.room.card == (p.programs[i].role == Role.NetworkCard) && l.room.keys == makes_keys(p, i);
+                bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && shown_pages(l.room) == shown_in(p, i) &&
+                    l.room.chip == chip_for(p, i) && l.room.card == (p.programs[i].role == Role.NetworkCard) && l.room.sound == (p.programs[i].role == Role.Sound) && l.room.keys == makes_keys(p, i);
                 if (p.programs[i].role == Role.Storage) { programs[n].told = storage_words(p, key); }
                 if (p.programs[i].role == Role.Network) { programs[n].place = place_words(p); }
                 if (p.programs[i].role == Role.Network) { for (int k = 0; k < p.sites.len(); k += 1) { programs[n].sites.push(site_words(p.sites[k])); } }
@@ -182,7 +189,7 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
         system: system, programs: programs, here: new List<int>(all, -1), spares: new List<int>(all, 0), next_spare: new List<int>(all, 0), last_stop: new List<int>(all, STILL_RUNNING), boxes: boxes_of(p, machine_core()), answer: new_answer(), looked: -1, domains: new List<int>(), threads: new List<int>(),
         waits: new List<bool>(all, false), asked: new List<bool>(all, false), ended: new List<int>(all, STILL_RUNNING),
         slowest: new List<int>(all, 0), desk: desk, began: 0, rate: desk.rate,
-        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false, visitor: -1, pressed_afresh: false
+        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false, visitor: -1, pressed_afresh: false, listened: -1, played: 0
     };
     int next = 0;
     List<int> seen = new List<int>(SCHED_MAX_DOMAINS, 0);
@@ -235,6 +242,7 @@ void program_over(Live l, int i, int why) {
     l.last_stop[i] = why;
     if (why != STOPPED_TO_ASK && spare_goes_on(l, i)) { return; }
     l.ended[i] = why;
+    hush(live_program(l, i).loaded);
     if (i == l.visitor) { return; }             // it serves nobody, and may be started afresh
     Kernel k = l.system.kernel;
     int me = l.system.threads[i];
@@ -370,11 +378,21 @@ bool asks_elsewhere(Live l, int i) {
     return true;
 }
 
+// Once in each round of the schedule, whoever runs: look how far the sound chip has come. Were it looked at when the sound program
+// asks, that program would have a finer clock than the others.
+void listen(Live l) {
+    int round = l.system.schedule.now / l.system.schedule.frame;
+    if (l.listened == round || machine_sound() == 0) { return; }
+    l.listened = round;
+    l.played = sound_played();
+}
+
 // Decide who runs next, and let time pass if nobody does.
 void decide(Live l) {
     Scheduler s = l.system.schedule;
     sched_pick(s);
     if (machine_cores() > 1) { look_elsewhere(l); }
+    listen(l);
     l.until = s.now + s.allowed;
     if (s.thread == SCHED_IDLE) {
         while (live_time(l) < l.until) {}
@@ -426,6 +444,12 @@ export int live_until(Live l, int end) {
         }
         if (register_of(r, REG_RAX) == ASK_AFRESH) {
             set_register(r, REG_RAX, visit_afresh(l, i));
+            continue;
+        }
+        if (register_of(r, REG_RAX) == ASK_PLAYED) {
+            int played = -1;
+            if (r.loaded.room.sound) { played = l.played; }
+            set_register(r, REG_RAX, played);
             continue;
         }
         if (asks_elsewhere(l, i)) {

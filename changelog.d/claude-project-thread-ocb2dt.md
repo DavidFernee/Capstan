@@ -88,6 +88,9 @@
 - Schooner: roles for a browser's two windows (`docs/schooner/RFC-schooner-network-plan.md` §2.2). `Browser` reaches the plan's list, whose entries
   may cover the names below them. `Visitor` reaches one site, which the person approves, and is started afresh for each: wiped memory, new places, the
   same check of every map as at the start (`tests/helm/visit.py`). That only the desktop can approve is proved for the plan's source. No browser runs in them yet.
+- Schooner: sound (`docs/schooner/RFC-schooner-sound.md`). Programs that a plan links to `Play` give sound to one program, which mixes it. The chip is told
+  once, before any program starts, which pages to play, and nothing in the running system can reach it. On QEMU's ARM board every moment comes out as it was
+  given (`tests/helm/sound.py`). Nothing records.
 - HOL: `lib/hol/plan_start.cap` proves that only Schooner's network program can ask the network card's program, which itself can only
   answer. The proof is about the plan's source.
 - `capstanc native` refuses actors with `--program` and `--arm64`, as it already did with `--kernel`.

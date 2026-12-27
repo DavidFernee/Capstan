@@ -248,9 +248,15 @@ def no_other_way(root, home):
     if start.count("export Begun start_in_rooms(List<string> images, List<Room> rooms) {\n" + ENTER) != 1:
         raise Refused(f"{START}: programs must start only after the check of the kernel's own map")
     pages = {const: int(value) for const, value in re.findall(r"^(?:export )?const int (\w+) = (\d+);", start, re.M)}
-    if (start.count("int after_kernel() { return first_frame() + REGISTER_PAGES + HOME_TABLES; }") != 1 or start.count("kernel_end: after_kernel(),") != 1
+    if (start.count("int sound_page() { return first_frame() + REGISTER_PAGES + HOME_TABLES; }") != 1
+            or start.count("int after_kernel() { return sound_page() + 1; }") != 1 or start.count("kernel_end: after_kernel(),") != 1
             or start.count("kernel_end") != 1 or pages["REGISTER_PAGES"] != home.consts["HOME_COPY"]):
         raise Refused(f"{START}: no program may be given the pages with the copy of the kernel's own map, which tells where the kernel is")
+    sound = {}
+    for name in ("compiler/native_schooner.cap", "compiler/native_schooner_arm.cap", "kernel/helm/program.cap"):
+        sound.update(re.findall(r"^(?:export )?const int ((?:NK_)?SOUND_\w+) = (\d+);", open(os.path.join(root, name)).read(), re.M))
+    if int(sound["NK_SOUND_AT"]) != pages["REGISTER_PAGES"] + home.consts["HOME_TABLES"] or int(sound["NK_SOUND_PAGES"]) != int(sound["SOUND_PAGES"]) + 1:
+        raise Refused(f"{START}: the sound chip was told of other pages than are set aside for it")
     machine, c = open(os.path.join(root, "kernel/helm/machine.cap")).read(), home.consts
     compiler = open(os.path.join(root, COMPILER)).read()
     native = open(os.path.join(root, "compiler/native.cap")).read()
