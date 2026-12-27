@@ -33,6 +33,9 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   Now it follows about a quarter of a second behind, one arm is never quite like the other, the trunk leans and the head goes after it, and the hips give with each step. What goes
   first and what follows is as watched; how far is ours, by eye. After `enliven` run `mend`.
 - **She is painted for the stage** (`lib/greasepaint.cap`): lined eyes, long lashes, shaded lids, rose lips. A follow spot, a broad fill and the footlights a house of 1929 had light her.
+- **Her skin is whole** (`lib/whole.cap`). The shared mould leaves out a patch here and there where two of its blocks meet in a groove, and 137 such pinholes stood on her face as black specks. They are filled
+  when she is made, and the finer front of her face has a hem under the rest, so that no slit shows under her jaw.
+- **Her eyes** have whites as light as real ones and a film of tears broad enough for a lamp to be seen in it (`moist_eye` in `lib/limelight.cap`).
 - **Nothing of hers goes through anything else of hers.** `programs/mend` reads a dance, measures every limb against every other by her own shape (`lib/apart_from.cap`: nine places along each limb and
   sixteen ways round), and moves arms, hands and feet apart, begun half a second before and let go after, with every foot still planted. Low arms are held round, over the skirt. The skirt itself lies over her
   legs and under her arms (`lib/cloth_limbs` of keel-athletes). `programs/crossings` lists what is left.
