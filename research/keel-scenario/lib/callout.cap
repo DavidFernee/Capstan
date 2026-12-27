@@ -27,10 +27,12 @@ export Outcome callout(Drawn d,Bank k){
     for(int i=0;i<d.of(FIRST_TRUCKS);i+=1){comes.push(next);next+=d.of(APART);}int arrives=comes[0];int asks=arrives;
     int charge=(d.of(BATTERY)*d.of(START_CHARGE)/1000-d.of(DRIVE)*d.of(PER_KM)/10)*3600;int low=d.of(BATTERY)*LOW_CHARGE/1000*3600;int from_diesel=d.of(DIESEL_MINUTES)*60*(d.of(RATED_POWER)/100);
     Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0,at_found:0,at_arrival:0,stopped:-1,flames_out:-1,kept:0,scene:0};int grew=0;int before=0;
-    int tank=0;int here=0;int began=-1;int ml=0;int owed=0;List<int> given=new List<int>();List<int> alight=new List<int>();int damped=0;
+    int tank=0;int here=0;int began=-1;int ml=0;int owed=0;List<int> given=new List<int>();List<int> alight=new List<int>();int damped=0;int went_in=-1;int finds=0;     // crews go in at went_in, and see what burns at `finds`: at once if it is still the first thing alight
+    
     for(int t=0;t<LASTS;t+=STEP){
         while(here<comes.len()&&comes[here]<=t){tank+=d.of(TANK);here+=1;}
-        int ready=0;int jets=0;for(int i=0;i<here;i+=1){int since=t-comes[i]-d.of(SET_UP);if(since>=0){ready+=1;jets+=m_least_(1+since/m_most_(d.of(NEXT_JET),1),d.of(JETS));}}
+        int ready=0;int jets=0;if(here>0&&went_in<0&&t>=comes[0]+d.of(SET_UP)){went_in=t;if(q_to(h.burnt(),1)>d.of(ITEM)){finds=t+d.of(SEEK);}}
+        for(int i=0;i<here;i+=1){int since=t-comes[i]-d.of(SET_UP);if(since>=0&&t>=finds){ready+=1;jets+=m_least_(1+since/m_most_(d.of(NEXT_JET),1),d.of(JETS));}}
         // no more jets than the fire, and the burnt floor not yet damped down, seem to need
         jets=m_least_(jets,1+(q_to(q_max(h.burning(),h.burnt()),1)-damped/m_most_(d.of(DAMP),1))/m_most_(d.of(COVERS),1));
         int want=jets*jet;int comes_in=0;if(here>0&&t>=arrives+d.of(HYDRANT_AFTER)){comes_in=m_least_(m_least_(d.of(HYDRANTS),here)*d.of(HYDRANT_FLOW),d.of(MAIN_FLOW));}bool on_main=comes_in>0;if(d.of(OPEN_FLOW)>0&&here>0&&t>=arrives+d.of(OPEN_AFTER)){comes_in+=d.of(OPEN_FLOW);}
@@ -39,11 +41,13 @@ export Outcome callout(Drawn d,Bank k){
         if(want>flow&&want>0){o.short_+=STEP;if(o.dry<0){o.dry=t-m_most_(began,0);if(began<0){o.dry=0;}if(o.first==NOTHING){o.first=TANKS_DRY;}}}
         if(flow>0&&began<0){began=t;}ml+=flow*STEP;int litres=ml/60;ml-=litres*60;o.water+=litres;given.push(o.water);
         if(h.burning()<Q_ONE/20&&began>=0){damped+=litres;}h.step(litres);alight.push(h.burning());int reach_=h.burnt();if(reach_>before+before/200){before=reach_;grew=t;}if(t<=found){o.at_found=q_to(reach_,1);}if(t<=arrives){o.at_arrival=q_to(reach_,1);}
-        if(o.flames_out<0&&began>=0&&h.burning()<Q_ONE/20){o.flames_out=t-began;o.stopped=m_most_(grew-began,0);}o.megawatts=m_most_(o.megawatts,h.kilowatts()/100);o.flame=m_most_(o.flame,h.flame_dm());
+        if(o.flames_out<0&&began>=0&&h.burning()<Q_ONE/20){o.flames_out=t-went_in;o.stopped=m_most_(grew-went_in,0);}o.megawatts=m_most_(o.megawatts,h.kilowatts()/100);o.flame=m_most_(o.flame,h.flame_dm());
         if(t>=arrives){int mine=0;if(ready>0){mine=flow/ready;}int helped=0;if(on_main){helped=d.of(HYDRANT_PRESSURE);}int w=pump_watts(d,mine,helped);
             if(charge>low){charge-=w*STEP;o.from_battery+=w*STEP/60;if(charge<=low){o.generator=t-arrives;if(o.first==NOTHING){o.first=BATTERY_LOW;}}}else if(from_diesel>0){from_diesel-=w*STEP/100;if(from_diesel<=0){o.diesel=t-arrives;if(o.first==NOTHING){o.first=DIESEL_OUT;}}}}
         int all_=h.burnt();if(here>0&&t>=asks){int all_sent=m_least_(trucks_for(d,all_),d.of(MOST_TRUCKS));for(int i=0;comes.len()<all_sent;i+=1){comes.push(t+d.of(TRAVEL)+i*d.of(APART));}asks+=d.of(ASK_EVERY);}
-        o.seconds+=STEP;o.ended=t;o.scene=m_most_(t-arrives,0);if(h.burning()<Q_ONE/20&&began>=0&&damped>=q_to(h.burnt(),d.of(DAMP))){o.out=t-began;break;}}
-    int most=0;int held=0;for(int i=m_most_(began,0)/STEP;i<alight.len();i+=1){most=q_max(most,alight[i]);if(alight[i]>most/10){held=i+1;}}held=m_most_(held,began/STEP);o.area=q_to(h.burnt(),1);o.kept=3;if(h.parts.len()==1){o.kept=2;if(o.area<=d.of(ITEM)){o.kept=1;}}o.trucks=here;
+        o.seconds+=STEP;o.ended=t;o.scene=m_most_(t-arrives,0);if(h.burning()<Q_ONE/20&&began>=0&&damped>=q_to(h.burnt(),d.of(DAMP))){o.out=t-went_in;break;}}
+    // then they turn over what burnt, look for what is hidden, and pack up, with the trucks standing
+    if(o.out>=0){int stays=(d.of(TURN_OVER)+d.of(WRAP_UP))*60;o.scene+=stays;if(charge>low){int lasts=(charge-low)/m_most_(d.of(IDLE),1);if(lasts<stays){o.generator=o.ended-arrives+lasts;if(o.first==NOTHING){o.first=BATTERY_LOW;}}}}
+    int most=0;int held=0;for(int i=m_most_(began,0)/STEP;i<alight.len();i+=1){most=q_max(most,alight[i]);if(alight[i]>most/10){held=i+1;}}held=m_most_(held,began/STEP);o.area=q_to(h.burnt(),1);o.kept=3;if(h.parts.len()==1){o.kept=2;if(o.area<=d.of(ITEM)){o.kept=1;}}o.trucks=comes.len();
     if(began>=0&&o.out>=0){o.hold=m_most_(held*STEP-began,0);int at_=m_least_((began+m_most_(o.hold,60))/STEP,given.len()-1);o.flow=given[at_]*60/m_most_(at_*STEP-began+STEP,1);}
     return o;}

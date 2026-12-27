@@ -11,6 +11,7 @@ import collections, csv, sys
 FIELDS = ("IGNITION_TO_DISCOVERY", "FIRE_SIZE_ON_ARRIVAL", "SPREAD_OF_FIRE", "FIRE_DAMAGE_EXTENT", "RESPONSE_TIME", "VEHICLES", "TIME_AT_SCENE")
 counts = {f: collections.Counter() for f in FIELDS}
 both = collections.Counter()
+out_already = collections.Counter()
 want = 1 if sys.argv[2] == "odd" else 0
 with open(sys.argv[1], newline="", encoding="utf-8") as sheet:
     for r in csv.DictReader(sheet):
@@ -19,6 +20,8 @@ with open(sys.argv[1], newline="", encoding="utf-8") as sheet:
             continue
         for f in FIELDS:
             counts[f][r[f]] += 1
+        if r["LATE_CALL"] == "yes":
+            out_already[r["TIME_AT_SCENE"]] += 1
         both[r["SPREAD_OF_FIRE"], r["FIRE_DAMAGE_EXTENT"]] += 1
 out = csv.writer(sys.stdout, lineterminator="\n")
 out.writerow(("figure", "value", "fires"))
@@ -27,3 +30,5 @@ for f in FIELDS:
         out.writerow((f, value, n))
 for (spread, area), n in both.most_common():
     out.writerow(("SPREAD_OF_FIRE / FIRE_DAMAGE_EXTENT", spread + " / " + area, n))
+for value, n in out_already.most_common():
+    out.writerow(("out before the call / TIME_AT_SCENE", value, n))
