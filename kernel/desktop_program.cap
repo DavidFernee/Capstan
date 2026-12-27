@@ -43,12 +43,19 @@ Tainted built_in(int which) {
 int main() {
     if (let d = open_desktop(SCREEN_WIDE, SCREEN_HIGH, built_in(0), built_in(1), built_in(2), built_in(3), built_in(4))) {
         int ticked = 0;
+        bool typed = false;                                 // whether keys were all that came
         while (true) {
-            refresh(d);
+            if (typed) { show_typed(d); } else { refresh(d); }
             int most = 1000;
+            if (unsettled(d)) { most = 300; }
             if (busy(d)) { most = 110; }
             int count = schooner_ask(ASK_DESKTOP, most, 0, 0, 0);
-            for (int i = 0; i < count; i += 1) { take_event(d, schooner_word(i)); }
+            typed = count > 0;
+            for (int i = 0; i < count; i += 1) {
+                Tainted int e = schooner_word(i);
+                if (bits_of(e, 44, 4) != 5) { typed = false; }
+                take_event(d, e);
+            }
             int now = time_now() / 1000;
             if (now - ticked >= 110) { ticked = now; later_on(d); }
         }
