@@ -781,6 +781,13 @@ else
   bad "CCAM multi-function evaluator" "$out"
 fi
 
+section "Capstan-native verification: CCAM v0.1 JSON decoder (interface I02)"
+if out="$($PY "$ROOT/tests/test_ccam_decode.py" 2>&1)"; then
+  ok "$out"
+else
+  bad "CCAM JSON decoder" "$out"
+fi
+
 section "Capstan-native verification: CCAM v0.2-M validator (managed profile)"
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
   ok "v0.2-M descriptors, register types, closed instructions, entry and manifest, undecided constructs rejected"

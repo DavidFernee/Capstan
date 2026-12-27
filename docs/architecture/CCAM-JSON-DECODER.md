@@ -1,6 +1,6 @@
 # CCAM JSON decoder — bounded input and validation contract
 
-**Status:** implementation contract proposal; not yet implemented. §3's numeric rule and §4's ceilings are normative for interface I02 v0.1.0 (G1-WP1-I02-CONTRACT.md, decision D-G1-1)  
+**Status:** implemented by `verification/ccam_decode.cap` and tested by `tests/test_ccam_decode.py`; none of §8 is proved. §3's numeric rule and §4's ceilings are normative for interface I02 v0.1.0 (G1-WP1-I02-CONTRACT.md, decision D-G1-1)  
 **Depends on:** CCAM.md, ccam-v0.1.schema.json and verification/ccam_calls.cap
 
 This contract closes the gap between the published JSON schema and the current in-memory evaluator. A schema describes shapes; it does not establish safe parsing, duplicate-key handling, exact-number conversion, allocation bounds or validation order.
@@ -120,6 +120,21 @@ A schema library is suitable only if it preserves duplicate keys and exact numer
 **Isolation:** every invalid document is rejected before entry-frame construction; failure exposes no partial program; validation errors never become runtime traps; accepted documents yield the same typed program under harmless whitespace and object-member reordering.
 
 Each vector asserts its error category and that evaluation did not begin. Fuzz the scanner independently and fuzz complete documents around token boundaries, escaping, duplicate keys, numeric limits and aggregate counters.
+
+### What the implementation chose where this contract is silent
+
+`tests/test_ccam_decode.py` holds a second decoder, in Python, that the first must agree with on every case.
+
+- A token is any JSON token: a bracket, a brace, a comma, a colon, a string, a number or a word.
+- Input that ends too early offends at its length; a missing field at the object's closing brace; ill-formed UTF-8 at the first byte of the sequence; a lone surrogate escape at its backslash, as `invalid_utf8`; a duplicate key at the second key.
+- Faults in an instruction's fields are found in step 5 and keep the names `unknown_field`, `missing_field` and `wrong_type`.
+- A parameter count above the register count is `invalid_signature`; one that is not an index at all waits for step 6. No functions is `invalid_entry`; no instructions is `fall_through`.
+- A register of the wrong type is `operand_type`, except in a call (`call_type`, `invalid_destination`) and a return (`return_type`).
+- The evaluator's narrower limits, 4,096 registers in a function and 65,536 instructions in a program, are aggregate limits of step 10.
+
+Two of §4's ceilings cannot be reached by a whole document: 1,048,576 array elements, because the token ceiling is met first, and 1,048,576 instructions, because the evaluator's limit is lower. The tests reach the element check by lowering its ceiling; ceilings can only be lowered.
+
+A function's name stays untrusted text. The decoded program calls its functions `f0`, `f1` and so on, and the result carries the document's names beside it.
 
 ## 8. Proof obligations
 

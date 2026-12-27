@@ -1,0 +1,124 @@
+// Runs the CCAM v0.1 decoder (verification/ccam_decode.cap) for tests/test_ccam_decode.py.
+//
+// Standard input holds cases. A case is seventeen lines with a number on each, followed by the lines
+// of its document. The numbers are the count of those lines; 1 if the newlines between them belong to
+// the document and 0 if not; the most steps to run; and the fourteen limits in CCAMDecodeLimits'
+// order. -1 stands for a limit's normal ceiling.
+// One line of output per case: the category and offset, or for an accepted document the whole
+// decoded program and what running it gives.
+import std "text";
+import "ccam_core.cap";
+import "ccam_calls.cap";
+import "ccam_decode.cap";
+
+const int MAX_LINE = 1048576;
+
+int field(int normal) {
+    if (let line = read_line(32)) {
+        if (let v = validate_int(line)) {
+            if (v >= 0) { return v; }
+            return normal;
+        }
+    }
+    println("bad case header");
+    exit(2);
+}
+
+string numbers(List<int> values) {
+    string out = "";
+    for (int i = 0; i < values.len(); i += 1) { out = out + ":" + int_to_str(values[i]); }
+    return out;
+}
+
+void show_function(CCAMDecodeResult result, int f) {
+    CCAMFunction fn = result.functions[f];
+    print(" F");
+    for (int i = 0; i < result.names[f].len(); i += 1) {
+        print(".");
+        print(int_to_str(text_byte(result.names[f], i)));
+    }
+    print(" " + numbers(fn.register_types) + " " + int_to_str(fn.parameter_count) + " " + int_to_str(fn.return_type));
+    int call = 0;
+    for (int i = 0; i < fn.instructions.len(); i += 1) {
+        CCAMInstruction n = fn.instructions[i];
+        print(" " + int_to_str(n.op) + "," + int_to_str(n.dst) + "," + int_to_str(n.lhs) + "," + int_to_str(n.rhs) +
+            "," + int_to_str(n.src) + "," + int_to_str(n.target) + "," + int_to_str(n.if_true) + "," +
+            int_to_str(n.if_false) + "," + int_to_str(n.int_value));
+        if (n.bool_value) { print(",true,"); } else { print(",false,"); }
+        print(n.reason);
+        if (n.op == CCAM_OP_CALL) {
+            CCAMCallSite site = fn.call_sites[call];
+            assert(site.instruction_index == i);
+            assert(site.has_destination == (site.destination_register >= 0));
+            print("," + int_to_str(site.callee_index) + "," + int_to_str(site.destination_register) +
+                numbers(site.argument_registers));
+            call += 1;
+        }
+    }
+    assert(call == fn.call_sites.len());
+}
+
+void show_run(CCAMDecodeResult result, int steps) {
+    CCAMCallMachineCreateResult made = ccam_call_machine_create(result.functions, result.entry, steps, 16);
+    if (!made.ok) {
+        print(" MACHINE-REFUSED " + made.error);
+        return;
+    }
+    CCAMCallMachine machine = made.machine;
+    for (int i = 0; i <= steps && !machine.halted && machine.trap_code == ""; i += 1) { ccam_call_machine_step(machine); }
+    if (machine.trap_code != "") {
+        print(" trap " + machine.trap_code + " " + int_to_str(machine.trap_pc));
+    } else if (machine.halt_has_value) {
+        print(" halt " + int_to_str(machine.halt_value));
+    } else {
+        print(" halt void");
+    }
+    print(" steps " + int_to_str(machine.steps));
+}
+
+int main() {
+    CCAMDecodeLimits most = ccam_decode_limits();
+    while (true) {
+        if (let count = read_line(32)) {
+            int lines = 0;
+            if (let n = validate_range(count, 1, 1048576)) { lines = n; } else { return 2; }
+            bool joined = field(0) == 1;
+            int steps = field(1000);
+            CCAMDecodeLimits limits = new CCAMDecodeLimits{
+                document_bytes: field(most.document_bytes),
+                depth: field(most.depth),
+                string_bytes: field(most.string_bytes),
+                members: field(most.members),
+                elements: field(most.elements),
+                tokens: field(most.tokens),
+                number_bytes: field(most.number_bytes),
+                functions: field(most.functions),
+                name_bytes: field(most.name_bytes),
+                total_name_bytes: field(most.total_name_bytes),
+                function_registers: field(most.function_registers),
+                registers: field(most.registers),
+                arguments: field(most.arguments),
+                instructions: field(most.instructions)
+            };
+            Tainted document = taint("");
+            for (int i = 0; i < lines; i += 1) {
+                if (i > 0 && joined) { document = document + "\n"; }
+                if (let line = read_line(MAX_LINE)) { document = document + line; } else { return 2; }
+            }
+            CCAMDecodeResult result = ccam_decode_within(document, limits);
+            print(ccam_decode_category(result.category) + " ");
+            print(int_to_str(result.offset));
+            if (result.category == CCAM_DECODE_OK) {
+                print(" entry " + int_to_str(result.entry));
+                for (int f = 0; f < result.functions.len(); f += 1) { show_function(result, f); }
+                show_run(result, steps);
+            } else {
+                assert(result.functions.len() == 0 && result.names.len() == 0 && result.entry == -1);
+            }
+            println("");
+        } else {
+            return 0;
+        }
+    }
+    return 0;
+}
