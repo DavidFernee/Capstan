@@ -22,10 +22,10 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board import Board, run  # noqa: E402
-from kernel_places import ARM_DEVICES, ARM_RAM, DATA, GATES, HEAP, LOADED, STACK, WINDOW, after_firmware, mapped, places  # noqa: E402
+from kernel_places import ARM_DEVICES, ARM_RAM, DATA, GATES, HOST_COPY, LOADED, PAGE, STACK, after_firmware, mapped, places  # noqa: E402
+from kernel_places import HOST_HEAP as HEAP, HOST_WINDOW as WINDOW  # noqa: E402
 
-PAGE = 4096
-CONTEXT, KERNEL_STACK = GATES + PAGE, HEAP - PAGE
+CONTEXT, KERNEL_STACK = GATES + PAGE, WINDOW - PAGE
 PARTS = (LOADED, GATES, CONTEXT, DATA, STACK, HEAP, WINDOW)
 SEED = 1945
 
@@ -264,30 +264,29 @@ def hostile_source(programs, image):
     return "\n".join(out)
 
 
-def main():
-    root, capstanc = sys.argv[1], sys.argv[2]
-    board = Board(*(sys.argv[3:] or ["x86"]))
-    attacks, words = (hostile_arm, arm_image) if board.arm else (hostile, image)
-    kernels = os.path.join(root, "kernel")
-    runtime = os.path.join(root, "lib", "native", "rt.cap")
-    problems = []
-    with tempfile.TemporaryDirectory() as tmp:
-        honest, kernel = os.path.join(tmp, "honest.cap"), os.path.join(tmp, "isolation.elf")
-
-        def build(programs):
-            with open(os.path.join(tmp, "hostile.cap"), "w") as f:
-                f.write(hostile_source(programs, words))
-            status, out = run(capstanc, "native", "--kernel", *board.flags, "-o", kernel, "--rt", runtime, os.path.join(kernels, "isolation_image.cap"), honest, os.path.join(tmp, "hostile.cap"))
-            if status != 0:
-                sys.exit("building: " + out[-2000:])
-        status, out = run(capstanc, "native", "--program", *board.flags, "-o", honest, "--rt", runtime, os.path.join(kernels, "honest_program.cap"))
+def build(root, capstanc, board, tmp, programs):
+    """The kernel that runs those programs, each beside the honest one. Returns its path."""
+    kernels, runtime = os.path.join(root, "kernel"), os.path.join(root, "lib", "native", "rt.cap")
+    honest, hostiles, kernel = (os.path.join(tmp, name) for name in ("honest.cap", "hostile.cap", "isolation.elf"))
+    with open(hostiles, "w") as f:
+        f.write(hostile_source(programs, arm_image if board.arm else image))
+    for command in (["--program", *board.flags, "-o", honest, "--rt", runtime, os.path.join(kernels, "honest_program.cap")],
+                    ["--kernel", *board.flags, "-o", kernel, "--rt", runtime, os.path.join(kernels, "isolation_image.cap"), honest, hostiles]):
+        status, out = run(capstanc, "native", *command)
         if status != 0:
             sys.exit("building: " + out[-2000:])
-        build(attacks({part: 1 << 40 for part in PARTS + (ARM_DEVICES,)}))
-        at = {part: place[0] for part, place in places(mapped(board, kernel, b"isolation: done", SEED)[0]).items()}
-        programs = attacks(at)
-        build(programs)
-        status, said = board.start(kernel, "-seed", str(SEED), *(after_firmware(tmp, kernel) if board.arm else []))
+    return kernel
+
+
+def attacks(board, at):
+    """The hostile programs, told where the kernel's parts are; anywhere, if `at` is None."""
+    at = at or {part: 1 << 40 for part in PARTS + (ARM_DEVICES,)}
+    return hostile_arm(at) if board.arm else hostile(at)
+
+
+def judge(board, programs, status, said):
+    """What is wrong with what the kernel said, as a list, and how long the endless programs ran at a time."""
+    problems = []
     said = said.split("\n")
     if status != 0 or "isolation: done" not in said:
         problems.append("the kernel did not finish (it ended with %s): %s" % (status, " | ".join(said[-8:])))
@@ -310,6 +309,19 @@ def main():
     flat = [p for three in put for p in three]
     if len(flat) != 3 * len(programs) or len(set(flat)) != len(flat) or max(flat or [0]) - min(flat or [0]) < 2**44:
         problems.append("the programs were not put at random places")
+    return problems, runs
+
+
+def main():
+    root, capstanc = sys.argv[1], sys.argv[2]
+    board = Board(*(sys.argv[3:] or ["x86"]))
+    with tempfile.TemporaryDirectory() as tmp:
+        kernel = build(root, capstanc, board, tmp, attacks(board, None))
+        at = {part: place[0] for part, place in places(mapped(board, kernel, b"isolation: done", SEED, HOST_COPY)[0]).items()}
+        programs = attacks(board, at)
+        kernel = build(root, capstanc, board, tmp, programs)
+        status, said = board.start(kernel, "-seed", str(SEED), *(after_firmware(tmp, kernel) if board.arm else []))
+    problems, runs = judge(board, programs, status, said)
     if problems:
         print("\n".join(problems))
         return 1

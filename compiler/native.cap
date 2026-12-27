@@ -186,6 +186,7 @@ export struct NGen {
     Map<int> const_ints;     // integer and boolean constants with literal values: folded
     // The Helm kernel target (NK_* above).
     bool kernel;
+    bool hosts;              // a kernel that runs programs: they get the upper part of memory, and the kernel's heap the lower
     int k_note;              // code offset of the PVH note
     int k_entry;             // code offset of the 32-bit entry
     int k_rx_at;             // code offset of the entry's "end of executable pages" immediate
@@ -4737,7 +4738,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
         track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
-        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0, text_base: NX_TEXT_BASE, data_base: NX_DATA_BASE,
+        kernel: kernel, hosts: kernel && enters_programs(decls), k_note: 0, k_entry: 0, k_rx_at: 0, text_base: NX_TEXT_BASE, data_base: NX_DATA_BASE,
         program: false, rel_code: new List<int>(), rel_data: new List<int>(), own_words: 0,
         arm: arm, flags: FLAGS_NONE, called: new List<bool>()};
     if (layout > 0) { moving_layout(g, layout); }

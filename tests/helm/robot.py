@@ -27,23 +27,28 @@ WANTED = [
 ]
 
 
+def build(root, capstanc, board, tmp):
+    """The robot's kernel. Returns its path."""
+    runtime = os.path.join(root, "lib", "native", "rt.cap")
+    images = [os.path.join(tmp, "robot_%s.cap" % name) for name in PROGRAMS]
+    kernel = os.path.join(tmp, "robot.elf")
+
+    def program(name, image):
+        return run(capstanc, "native", "--program", *board.flags, "-o", image, "--rt", runtime, os.path.join(root, "kernel", "robot_%s.cap" % name))
+    with ThreadPoolExecutor(4) as pool:
+        built = list(pool.map(program, PROGRAMS, images))
+    built.append(run(capstanc, "native", "--kernel", *board.flags, "-o", kernel, "--rt", runtime, os.path.join(root, "kernel", "robot_image.cap"), *images))
+    for status, out in built:
+        if status != 0:
+            sys.exit("building: " + out[-2000:])
+    return kernel
+
+
 def main():
     root, capstanc = sys.argv[1], sys.argv[2]
     board = Board(*(sys.argv[3:] or ["x86"]))
-    runtime = os.path.join(root, "lib", "native", "rt.cap")
     with tempfile.TemporaryDirectory() as tmp:
-        images = [os.path.join(tmp, "robot_%s.cap" % name) for name in PROGRAMS]
-        kernel = os.path.join(tmp, "robot.elf")
-
-        def build(name, image):
-            return run(capstanc, "native", "--program", *board.flags, "-o", image, "--rt", runtime, os.path.join(root, "kernel", "robot_%s.cap" % name))
-        with ThreadPoolExecutor(4) as pool:
-            built = list(pool.map(build, PROGRAMS, images))
-        built.append(run(capstanc, "native", "--kernel", *board.flags, "-o", kernel, "--rt", runtime, os.path.join(root, "kernel", "robot_image.cap"), *images))
-        for status, out in built:
-            if status != 0:
-                print("building: " + out[-2000:])
-                return 1
+        kernel = build(root, capstanc, board, tmp)
         status, said = board.start(kernel, "-icount", "shift=0,sleep=off")
     missing = [w for w in WANTED if not re.search("^" + w + "$", said, re.M)]
     if status != 0 or missing:
@@ -53,4 +58,5 @@ def main():
     return 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())
