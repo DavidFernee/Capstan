@@ -204,7 +204,7 @@ export Soup made_fast(){
     // The locking turn: once more round and rising, then down across its own part and over the three below, which pin it.
     for(int i=1;i<=9;i+=1){int a=2048+i*4096/10;c.push(p3(133*m_cos(a)/16384,440+i*7,133*m_sin(a)/16384));}
     c.push(p3(-104,486,104));c.push(p3(-46,452,152));c.push(p3(24,392,166));
-    c.push(p3(130,240,215));c.push(p3(-60,80,340));c.push(p3(-300,20,440));c.push(p3(-416,17,640));c.push(p3(-380,17,820));coil_down(s,c);return s;
+    c.push(p3(130,240,215));c.push(p3(-40,70,340));c.push(p3(-200,20,620));c.push(p3(-282,17,895));c.push(p3(-248,17,1045));coil_down(s,c);return s;
 }
 // The same in parts, as it is laid on turn by turn: the three round turns, which begin at x and go round towards z; and the turn above them and the lock, with the tail that goes down to the coil.
 export const int TURNS_AT=131;export const int RISES=34;export const int LOWER_TURNS=325;export const int UPPER_TURNS=505;      // how far from its middle, how much each rises, and where on the post the first of two lines goes, and the second
@@ -213,21 +213,22 @@ export Soup post_turns(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=
 export List<P3> lock_way(){List<P3> c=new List<P3>();int up=RISES*4;for(int i=0;i<=18;i+=1){int a=2048+i*2048/10;c.push(p3((TURNS_AT+2)*m_cos(a%4096)/16384,up+i*7/2,(TURNS_AT+2)*m_sin(a%4096)/16384));}c.push(p3(-104,up+46,104));c.push(p3(-46,up+12,152));c.push(p3(24,62,166));return c;}
 export Soup locked(int on){
     Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<16;i+=1){int a=2048+i*256;c.push(p3(TURNS_AT*m_cos(a%4096)/16384,on+RISES*3+i*RISES/16,TURNS_AT*m_sin(a%4096)/16384));}List<P3> l=lock_way();for(int i=0;i<l.len();i+=1){c.push(p_add(l[i],0,on,0));}
-    c.push(p3(130,240,215));c.push(p3(-60,95,340));c.push(p3(-240,130,430));c.push(p3(-330,146,520));c.push(p3(-352,146,640));line_along(s,BRAIDED,smooth_path(c,2),16,WARP);return s;
+    c.push(p3(130,240,215));c.push(p3(20,60,400));c.push(p3(-110,110,620));c.push(p3(-196,146,740));c.push(p3(-222,146,895));line_along(s,BRAIDED,smooth_path(c,2),16,WARP);return s;
 }
 // The same line before it is taken to the post, or when it is home again: only the coil.
-export Soup coiled(){Soup s=soup();List<P3> c=new List<P3>();c.push(p3(-416,17,640));c.push(p3(-380,17,820));coil_down(s,c);return s;}
-export const int COIL_IN=640;                    // its middle, straight inboard of the post
+export Soup coiled(){Soup s=soup();List<P3> c=new List<P3>();c.push(p3(-282,17,895));c.push(p3(-248,17,1045));coil_down(s,c);return s;}
+export const int COIL_IN=895;                    // its middle, straight inboard of the post
+const int COIL_ROUND=270;                        // its outermost turn, small enough to leave room for whoever works at the post
 void coil_down(Soup s,List<P3> c){
     int cx=0;int cz=COIL_IN;int turns=0;
     for(int layer=0;layer<5;layer+=1){int wide=4-layer/2;for(int t=0;t<wide;t+=1){
-        for(int k=0;k<16;k+=1){int a=1500+k*256;int f=t*16+k;int r=404-f*34/16-layer*5;if(layer%2==1){r=404-(wide*16-f)*34/16-layer*5;}
+        for(int k=0;k<16;k+=1){int a=1500+k*256;int f=t*16+k;int r=COIL_ROUND-f*34/16-layer*5;if(layer%2==1){r=COIL_ROUND-(wide*16-f)*34/16-layer*5;}
             r+=soft(turns*400+k*90,layer*500,170)*64/1024-32;int y=17+layer*27+soft(k*70+turns*237,900,150)*20/1024;
             if(k==0&&t==0&&layer>0){y-=10;}
             c.push(p3(cx+r*m_cos(a)/16384,y,cz+r*m_sin(a)*96/100/16384));}
         turns+=1;}}
     // The tail carries on round the same way, easing inwards off the top of the coil until it lies on the deck.
-    for(int k=0;k<=13;k+=1){int a=1500+k*230;int f=k*1024/13;int r=300-f*170/1024;int y=17+m_max(124-k*24,0);if(k<2){y=138;}c.push(p3(cx+r*m_cos(a)/16384,y,cz+r*m_sin(a)*96/100/16384));}
+    for(int k=0;k<=13;k+=1){int a=1500+k*230;int f=k*1024/13;int r=COIL_ROUND-104-f*110/1024;int y=17+m_max(124-k*24,0);if(k<2){y=138;}c.push(p3(cx+r*m_cos(a)/16384,y,cz+r*m_sin(a)*96/100/16384));}
     List<P3> path=smooth_path(c,3);line_along(s,BRAIDED,path,16,WARP);
     // Its end: cut square, sealed, and whipped with dark twine for a couple of fingers' breadth.
     int n=path.len();P3 end=path[n-1];List<P3> band=new List<P3>();P3 back=p_unit(p_sub(path[n-3],end));band.push(p_add(end,back.x*46/16384,back.y*46/16384,back.z*46/16384));band.push(p_add(end,back.x*8/16384,back.y*8/16384,back.z*8/16384));

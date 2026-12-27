@@ -5,19 +5,24 @@
 //
 // Three frames: the ship's; the post's own, x along her and z inboard as fittings' `post_turns` and `locked` are drawn, half round from one side to the other; and that of whoever does it, x to their left and z ahead.
 const int REACHES=70;const int LAYS_AT=64;const int THROWS_OFF=96;const int DONE=80;      // hundredths of a second to come from hauling to laying; how much goes round in a tenth of a second, and comes off, mm; and to let go
-const P3 TOP_OF_COIL=p3(-352,146,COIL_IN);
-export struct Tied { Bitts_work w;int side;int first;P3 comes;P3 leaves;P3 stands;P3 ahead; }   // first: which way the first turn begins; comes, leaves: where it comes aboard and where it meets the post, in the ship's axes; stands, ahead: whoever does it, in the post's
+const P3 TOP_OF_COIL=p3(-222,146,COIL_IN);
+export struct Tied { Bitts_work w;int swing;int first;P3 comes;P3 leaves;P3 stands;P3 ahead; }   // swing: how far the post's own frame is turned from hers; first: which way the first turn begins; comes, leaves: where it comes aboard and where it meets the post, in the ship's axes; stands, ahead: whoever does it, in the post's
 int up_post(int i){if(i%3==0){return UPPER_TURNS;}return LOWER_TURNS;}          // lines 1 and 3 come first, and leave last
 int bearing_(int x,int z){int a=turned_to(m_abs(z),m_max(m_abs(x),1));if(x<0){a=2048-a;}if(z<0){a=4096-a;}return a%4096;}
-P3 of_post(P3 foot,int side,P3 p){return p3(foot.x+p.x*side,foot.y+p.y,foot.z+p.z*side);}
+// Her line lies coiled inboard of the post: straight inboard of the after one, and well aft of that by the forward one, clear of the windlass and of whoever goes by the post. 4096 to the turn.
+export int post_turned(int k,int side){int a=0;if(side<0){a=2048;}if(k==0){a=(a-211*side+4096)%4096;}return a;}
+P3 of_post(P3 foot,int swing,P3 p){int c=m_cos(swing);int s=m_sin(swing);return p3(foot.x+(p.x*c-p.z*s)/16384,foot.y+p.y,foot.z+(p.x*s+p.z*c)/16384);}
+P3 to_post(P3 foot,int swing,P3 p){int c=m_cos(swing);int s=m_sin(swing);int x=p.x-foot.x;int z=p.z-foot.z;return p3((x*c+z*s)/16384,p.y-foot.y,(z*c-x*s)/16384);}
+// Its middle on deck, in her own axes: k, the post; side, 1 when she lies with it to starboard.
+export P3 coil_by(Voyage v,int k,int side){P3 foot=p3(post_x(k),v.deck[m_clamp((post_x(k)+9000)/250,0,v.deck.len()-1)],-post_z(v.hull,k)*side);return of_post(foot,post_turned(k,side),p3(0,0,COIL_IN));}
 P3 post_foot(Voyage v,int i){int k=post_of(i);return p3(post_x(k),v.deck[m_clamp((post_x(k)+9000)/250,0,v.deck.len()-1)],-post_z(v.hull,k)*lies(v.time));}
 P3 theirs_(Tied q,P3 p){int x=p.x-q.stands.x;int z=p.z-q.stands.z;return p3((x*q.ahead.z-z*q.ahead.x)/16384,p.y,(x*q.ahead.x+z*q.ahead.z)/16384);}
 P3 posts_(Tied q,P3 p){return p3(q.stands.x+(p.x*q.ahead.z+p.z*q.ahead.x)/16384,p.y,q.stands.z+(p.z*q.ahead.z-p.x*q.ahead.x)/16384);}
 Tied ties(Voyage v,int i){
-    int side=lies(v.time);P3 foot=post_foot(v,i);P3 mouth=inner_of(v,i);P3 c=p3((mouth.x-foot.x)*side,mouth.y-foot.y,(mouth.z-foot.z)*side);int r=TURNS_AT;int d=m_isqrt(c.x*c.x+c.z*c.z);
+    int side=lies(v.time);P3 foot=post_foot(v,i);P3 mouth=inner_of(v,i);int k=post_of(i);int swing=post_turned(k,side);P3 c=to_post(foot,swing,mouth);int r=TURNS_AT;int d=m_isqrt(c.x*c.x+c.z*c.z);
     int first=(bearing_(c.x,c.z)+bearing_(r,m_isqrt(m_max(d*d-r*r,1))))%4096;int up=up_post(i);P3 on=p3(r*m_cos(first)/16384,up,r*m_sin(first)/16384);
-    int k=post_of(i);P3 stands=p3((tail_x(i)-foot.x)*side,0,post_z(v.hull,k)-tail_z(i));P3 ahead=p_unit(p3(-stands.x,0,-stands.z));
-    Bitts_work w=new Bitts_work{o:a_bitts(1750,c),way:new List<P3>(),far:new List<int>(),swaps:new List<int>(),lasts:0};Tied q=new Tied{w:w,side:side,first:first,comes:mouth,leaves:of_post(foot,side,on),stands:stands,ahead:ahead};
+    P3 stands=to_post(foot,swing,p3(tail_x(i),foot.y,-tail_z(i)*side));P3 ahead=p_unit(p3(-stands.x,0,-stands.z));
+    Bitts_work w=new Bitts_work{o:a_bitts(1750,c),way:new List<P3>(),far:new List<int>(),swaps:new List<int>(),lasts:0};Tied q=new Tied{w:w,swing:swing,first:first,comes:mouth,leaves:of_post(foot,swing,on),stands:stands,ahead:ahead};
     w.o.one=theirs_(q,p3(0,0,0));w.o.two=w.o.one;w.o.high=790;w.o.chock=theirs_(q,c);w.o.coil=theirs_(q,p3(0,90,COIL_IN));
     // Round, and rising; from the end of the third it goes over to where the locking turn is drawn from.
     int lock=2048;while(lock<first+4096*3){lock+=4096;}for(int a=first;a<lock;a+=256){int y=(a-first)*RISES/4096;if(a>first+4096*3){int l=RISES*3+(a-lock+4096)*RISES/4096;y+=(l-y)*m_min(a-first-4096*3,512)/512;}w.way.push(theirs_(q,p3(r*m_cos(a%4096)/16384,up+y,r*m_sin(a%4096)/16384)));}
@@ -44,16 +49,16 @@ export struct Turning { bool on;P3 left;P3 right;P3 up_l;P3 up_r;int shut_l;int 
 // What there is to see of it, and where the hands are. hl, hr: where they have it as they haul.
 export Turning turning(Voyage v,int i,int T,P3 hl,P3 hr){
     Tied q=tied_(v,i);Turning o=new Turning{on:false,left:hl,right:hr,up_l:p3(0,16384,0),up_r:p3(0,16384,0),shut_l:0,shut_r:0,rope:new List<P3>()};int t=turning_clock(v,i,T,q);if(t<0){return o;}o.on=true;
-    Bitts_now h=q.w.at(t);P3 foot=post_foot(v,i);int k=from_hauling(v,i,T);P3 l=of_post(foot,q.side,posts_(q,h.left));P3 r=of_post(foot,q.side,posts_(q,h.right));P3 a=of_post(foot,q.side,posts_(q,p_add(h.left,h.left_way.x/16,h.left_way.y/16,h.left_way.z/16)));P3 b=of_post(foot,q.side,posts_(q,p_add(h.right,h.right_way.x/16,h.right_way.y/16,h.right_way.z/16)));
+    Bitts_now h=q.w.at(t);P3 foot=post_foot(v,i);int k=from_hauling(v,i,T);P3 l=of_post(foot,q.swing,posts_(q,h.left));P3 r=of_post(foot,q.swing,posts_(q,h.right));P3 a=of_post(foot,q.swing,posts_(q,p_add(h.left,h.left_way.x/16,h.left_way.y/16,h.left_way.z/16)));P3 b=of_post(foot,q.swing,posts_(q,p_add(h.right,h.right_way.x/16,h.right_way.y/16,h.right_way.z/16)));
     o.up_l=p_sub(a,l);o.up_r=p_sub(b,r);o.left=p_mix(hl,l,k,1024);o.right=p_mix(hr,r,k,1024);o.shut_l=h.left_on;o.shut_r=h.right_on;if(k<1024){o.shut_l=m_max(o.shut_l,1024-k);o.shut_r=m_max(o.shut_r,1024-k);}
-    if(k<1024){P3 c=of_post(foot,q.side,TOP_OF_COIL);P3 one=o.left;P3 two=o.right;if(m_len(p_sub(o.right,q.leaves))<m_len(p_sub(o.left,q.leaves))){one=o.right;two=o.left;}o.rope.push(q.leaves);o.rope.push(p_mix(q.leaves,one,1,2));o.rope.push(one);o.rope.push(two);for(int j=1;j<=4;j+=1){o.rope.push(hangs_between_(two,c,j,4));}return o;}
-    for(int j=1;j<h.line.len()-8;j+=1){o.rope.push(of_post(foot,q.side,posts_(q,h.line[j])));}P3 last=o.rope[o.rope.len()-1];P3 top=of_post(foot,q.side,TOP_OF_COIL);int d=m_len(p_sub(top,last));for(int j=1;j<=8;j+=1){o.rope.push(hangs_between_(last,top,d*j*108/800,d*108/100));}return o;
+    if(k<1024){P3 c=of_post(foot,q.swing,TOP_OF_COIL);P3 one=o.left;P3 two=o.right;if(m_len(p_sub(o.right,q.leaves))<m_len(p_sub(o.left,q.leaves))){one=o.right;two=o.left;}o.rope.push(q.leaves);o.rope.push(p_mix(q.leaves,one,1,2));o.rope.push(one);o.rope.push(two);for(int j=1;j<=4;j+=1){o.rope.push(hangs_between_(two,c,j,4));}return o;}
+    for(int j=1;j<h.line.len()-8;j+=1){o.rope.push(of_post(foot,q.swing,posts_(q,h.line[j])));}P3 last=o.rope[o.rope.len()-1];P3 top=of_post(foot,q.swing,TOP_OF_COIL);int d=m_len(p_sub(top,last));for(int j=1;j<=8;j+=1){o.rope.push(hangs_between_(last,top,d*j*108/800,d*108/100));}return o;
 }
 // How much of it is round the post, mm.
 int wound_by(Bitts_work w,int t){int all_=w.winds();int d=t-w.starts(BITTS_TURNS);if(d<w.long_of(BITTS_TURNS)){return all_*m_max(d,0)/w.long_of(BITTS_TURNS);}d=t-w.starts(BITTS_UNDO);if(d<=0){return all_;}return all_-all_*m_min(d,w.long_of(BITTS_UNDO))/w.long_of(BITTS_UNDO);}
 // ---- drawn ----
 export void turns_drawn(Stage s,Voyage v,int c,int i,Turning o){
-    int T=v.time*10+c;Tied q=tied_(v,i);P3 foot=post_foot(v,i);int yaw=90000-90000*q.side;line_of(s,17,q.comes,q.leaves);bool fast=lies_fast(v,i,T);int three=3*TURNS_AT*6434/1024;int from_=0;
+    int T=v.time*10+c;Tied q=tied_(v,i);P3 foot=post_foot(v,i);int yaw=q.swing*360000/4096;line_of(s,17,q.comes,q.leaves);bool fast=lies_fast(v,i,T);int three=3*TURNS_AT*6434/1024;int from_=0;
     if(!fast&&wound_by(q.w,turning_clock(v,i,T,q))>three+60){from_=48;}
     if(fast||from_>0){draw_(s,TURNS_PACK,foot.x,foot.y+up_post(i),foot.z,(yaw+q.first*360000/4096)%360000,3,0,0);}
     if(fast){int pack=36;if(up_post(i)==UPPER_TURNS){pack=TURNS_PACK+1;}draw_(s,pack,foot.x,foot.y,foot.z,yaw,3,0,0);return;}if(!o.on||s.poses+4>MOST_POSES){return;}

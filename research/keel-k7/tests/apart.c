@@ -1,5 +1,5 @@
 /* Nobody aboard goes through anything: every bone of the crew, as thick as the flesh that is on it at its thinnest, against the ship as she is drawn
- * (planking, rails, deckhouses, spars, shrouds), against the fenders, and against everybody else, all through the voyage.
+ * (planking, rails, deckhouses, spars, shrouds), against the coils by her posts, the fenders, and against everybody else, all through the voyage.
  * usage: apart [STEP]   ticks between looks, 2 unless it is given; prints each meeting and exits 1 if there is one. FROM, TO: only between these ticks. SHOW=N: also the bones of hand N and the fenders at each look. LIST=1: and the triangle of the ship that was met. */
 #include "../web/windward_web.c"
 #include "../host/k7.h"
@@ -34,6 +34,8 @@ static double nearest(rod r,int*where){double best=r.r;look_++;for(int x=in(fmin
 static const char*PART[]={"trunk","neck","head","left upper arm","left forearm","right upper arm","right forearm","left thigh","left shin","right thigh","right shin"};
 static const int ENDS[11][3]={{0,1,95},{1,2,55},{2,2,80},{3,4,36},{4,5,28},{6,7,36},{7,8,28},{9,10,58},{10,11,38},{13,14,58},{14,15,38}};
 #define PARTS 11
+#define INBOARD 895 /* COIL_IN */
+#define COILED 296 /* its outermost turn, from its middle */
 #define GIVES 20 /* a fender is full of air, and is carried hugged */
 #define SQUEEZED 25 /* and gives a little more where it goes out between two ropes that are hardly wider apart than it is */
 static int body(int who,rod*o){long k[5];for(int i=0;i<5;i++)k[i]=cv_fn_voyage_hand(V,who,0,i);if(!k[0])return 0;double a=k[4]*M_PI/180000,c=cos(a),s=sin(a);pt j[18];
@@ -56,6 +58,10 @@ int main(int c,char**v){
             for(int e=0;e<2;e++,m+=12){double z=e?-1:1;pt q[2];for(int k=0;k<2;k++){double w=z*(75+33*k),l[3];for(int r=0;r<3;r++)l[r]=m[r*4+2]*w/16384+m[r*4+3];q[k]=(pt){d[1]+l[0]*cy-l[2]*sy,d[2]+l[1],d[3]+l[0]*sy+l[2]*cy};}rod box={q[0],q[1],72,0};double deep=0;const char*n="";int k=0;
                 double g=box.r-nearest(box,&k);if(g>deep){deep=g;n="the ship";}for(int w=0;w<crew;w++)if(here[w])for(int p=0;p<PARTS;p++){if(w==(int)cv_g_PIPER&&p>2&&p<7)continue;g=box.r+b[w][p].r-GIVES-rods(box.a,box.b,b[w][p].a,b[w][p].b);if(g>deep){deep=g;n=PART[p];}}
                 if(deep>boxed){boxed=deep;printf("%d: an end of the concertina %.0f mm into %s\n",t,deep,n);}}}
+        /* the coils beside her two mooring posts, as they are drawn: nobody stands in one. It is COILED across from there */
+        for(int i=0;i<o[24];i++){int32_t*d=o+25+i*8;if(strcmp(cv_fn_stage_name(d[0]),"coil"))continue;double y=d[4]*M_PI/180000,x=d[1]-sin(y)*INBOARD,z=d[3]+cos(y)*INBOARD;
+            for(int w=0;w<crew;w++)if(here[w])for(int p=8;p<PARTS;p+=2){pt a=b[w][p].b;double deep=COILED+b[w][p].r-hypot(a.x-x,a.z-z);static int in_[16];static double most[16];if(a.y>d[2]+300||deep<=GIVES)continue;
+                if(!in_[w]||t-in_[w]>step*5||deep>most[w]+60){if(t-in_[w]>step*5)most[w]=0;printf("%d: hand %d, %s %.0f mm into the coil at %.0f,%.0f\n",t,w,PART[p],deep,x,z);bad++;most[w]=deep;}in_[w]=t;}}
 if(getenv("SHOW")){int i=atoi(getenv("SHOW"));printf("%d\n",t);for(int p=0;p<PARTS;p++)printf("  %s %.0f,%.0f,%.0f to %.0f,%.0f,%.0f\n",PART[p],b[i][p].a.x,b[i][p].a.y,b[i][p].a.z,b[i][p].b.x,b[i][p].b.y,b[i][p].b.z);for(int f=0;f<nf;f++)printf("  fender %.0f,%.0f,%.0f to %.0f,%.0f,%.0f\n",fen[f].a.x,fen[f].a.y,fen[f].a.z,fen[f].b.x,fen[f].b.y,fen[f].b.z);}V->cv_f_touched_at=-1;cap_used=was;
         for(int i=0;i<crew;i++)if(here[i])for(int g=0;g<2+crew;g++){if(g>=2&&(g-2<=i||!here[g-2]))continue;double deep=0;int at=0,tk=0;pt w={0};
             for(int p=0;p<PARTS;p++){rod r=b[i][p];if(g==0){int k=0;double d=r.r-nearest(r,&k);if(d>deep){deep=d;at=p;tk=k;w=r.a;w.x=(r.a.x+r.b.x)/2;w.y=(r.a.y+r.b.y)/2;w.z=(r.a.z+r.b.z)/2;}}else if(g==1){for(int f=0;f<nf;f++){double d=r.r+fen[f].r-GIVES-rods(r.a,r.b,fen[f].a,fen[f].b);if(d>deep){deep=d;at=p;w=fen[f].a;}}}

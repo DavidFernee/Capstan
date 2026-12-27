@@ -47,3 +47,5 @@
 - Research prototype (`research/keel-k7/`): the crew's polos are a truer navy in a finer knit with soft folds, their tails ride on the thighs, so that trousers no
   longer show through the hem, and they are not shaded as denim there. They wear the fashion library's new polo (`research/keel-modern` at 6402bce4e), which hangs
   from the chest over the trousers instead of following the hips.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s crew wear easier trousers, which fall from the knee; the coils beside her mooring posts are smaller and lie
+  clear of the windlass and of whoever works there, which `tests/apart.c` now checks.
