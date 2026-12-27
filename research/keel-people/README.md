@@ -1,6 +1,6 @@
 # Keel people
 
-One of Keel's shared people, with what they wear, made into a file that a page or a crowd can draw by the hundred: four sizes, from about 23,000 triangles for somebody near to 640 for somebody far off, and two pictures that carry what so few triangles can't (colour, folds, pores, seams, stubble).
+One of Keel's shared people, with what they wear, made into a file that a page or a crowd can draw by the hundred: a few thousand triangles, in four sizes, and two pictures that carry what so few triangles can't (colour, folds, pores, seams, stubble).
 
 Nothing of anybody is made here. Bodies, faces, skin, hair and shoes come from `keel-athletes` and what it stands on, clothes from `keel-modern` and `keel-wardrobe`. When those get better, run this again: no program that uses the files has to change.
 
@@ -18,9 +18,32 @@ That gives `PEOPLE/3104.klp`, `3104.webp` and `3104-slope.webp`. HOME and OTHER 
 | `programs/uniform.cap` | clothes for somebody at work, in the colours asked for, instead of their own |
 | `people.sh` | many at once |
 | `web/figures.js` | reads the files and draws any number of them with WebGL 2, on 66 bones |
+| `programs/alive.cap`, `programs/living.cap` | asks a person to stand, set off, walk, bend their way, turn and stop, by the rules of keel-athletes' `lib/afoot`, and writes down what they did |
+| `living.py` | packs that small, for many people: about 70 KB each |
+| `web/life.js` | plays it: who is where, and every bone, with nobody moved but by their own feet |
+| `web/life_check.mjs` | gives everybody orders by dice, and holds that planted feet stay put |
 | `web/look.html` | shows one, from any side, at any size |
 
-[FORMAT.md](FORMAT.md) says what is in a file.
+## People who live
+
+Nobody a page draws should stand like a post or glide. `life.js` holds the rules, so a page can't break them: it says where somebody should go, and never where they are.
+
+```sh
+OUT/alive 3104 0 > LIVES/3104.live             # about 3 s each
+python3 research/keel-people/living.py LIST LIVES people.kll        # LIST: NUMBER WOMAN ..., one line each
+node research/keel-people/web/life_check.mjs people.kll
+```
+
+```js
+const life = new Life(bytes), p = life.somebody(0, { x, z, dir, luck });     // standing: they breathe, sway, shift their weight
+p.goes(way);  p.stays();  p.tick(dt);  p.write(rows, at);                       // then draw row `at` at p.x, p.z, p.dir
+```
+
+What is asked is done when a foot lands, so somebody walking needs up to a stride and a half to stop. `p.ahead` says how far, and `p.ahead_if_on` how far if they take one more step: ask for that much free ground before you let them. Luna Park's `park.js` (`walk`, `way_of`, `clear`) does it for a crowd.
+
+Known limits: walking pace only, on flat ground; no running, stairs or sitting. The arms swing as each body's own did; hands that hold something are carried by the chest.
+
+[FORMAT.md](FORMAT.md) says what is in the files.
 
 `research/keel/keel rebuild light-people` builds the programs again when the people or the clothes have changed.
 

@@ -1,5 +1,6 @@
 // The park: where everything stands, who is there and what they are doing, and how the rides' numbers become places. The rides' motion itself is Capstan's (lib/*.cap).
-// Nobody walks through anything or anybody: walkers steer round one another, and whoever still touches is put back outside (see Park.apart).
+// Everybody on foot lives by keel-people's life.js: they are asked where to go, and their feet take them. Nothing here moves them.
+// Nobody walks through anything or anybody: each looks as far ahead as they need to stop in, goes round what is there, or stops and waits (see Park.walk).
 'use strict';
 const hue_ = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => v / 255);
 const PAINTS = [0xC5281F, 0x1E5AA8, 0xE0AE3A, 0x1F7A55, 0xE0457F, 0x7CC0DE, 0x8A4FB0, 0xF07A2A], COATS = [0xF4EFE4, 0x8A5A34, 0x2E2622, 0xD9B98A, 0xB9BEC4, 0x6E3B20];
@@ -10,7 +11,8 @@ const BODY = .27;
 const EVERY = 250;       // ms between one pose of a mouthful and the next (SHOWS in people/fairgoer_ways.cap)
 
 class Park {
-  constructor(line, H, small) {
+  constructor(line, H, small, life) {
+    this.life = life; this.lives = new Map(life.about.people.map((p, i) => [p.of, i])); this.whose = H.people.map(p => this.lives.get(p.of));
     const poses = H.poses; this.line = line; const many = {}; for (const p of poses) many[p] = (many[p] || 0) + 1; this.count = n => many[n] || 0; this.n = line[0]; this.long = line[1]; this.stop = line[2]; this.hook = line[3]; this.drop = line[4]; this.hands = H.people.map(p => p.hold); this.comes = H.people.map(p => p.comes); this.strides = H.people.map(p => p.stride); this.guests = []; this.staff = []; H.people.forEach((p, i) => (p.works ? this.staff : this.guests).push(i)); if (!this.staff.length) this.staff = this.guests.slice(0, 1); this.next = 0; this.eye = [0, 5, -20]; this.aboard = []; this.pose = {}; poses.forEach((p, i) => { if (this.pose[p] === undefined) this.pose[p] = i; }); let seed = 19121213; this.luck = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };
     this.ghost = new GhostTrain(HERE.ghost); this.blocks(); this.ways(); this.fill(small ? 84 : 150); this.t = 0; this.pop = [0];
   }
@@ -49,10 +51,12 @@ class Park {
   // ---- people ----
   // Everybody takes their turn, so that whoever is on one ride is on it once. The first time somebody is here they wear what they came in; again, in another part of the park, the same clothes in another dye.
   body(o = {}) { const l = this.luck, n = this.next++; return Object.assign({ who: this.guests[n % this.guests.length], tall: .97 + l() * .06, dye: n < this.guests.length ? 0 : .05 + l() * .95, a: 0, b: 0, k: 0, luck: l() }, o); }
+  // Whoever is on their feet has a life, and it says where they are.
+  alive(p) { const A = p.alive = this.life.somebody(this.whose[p.who], { x: p.x, z: p.z, dir: p.dir, luck: p.luck, tall: p.tall, brisk: .92 + p.luck * .16 }); if (p.kind === 'walk') { A.goes(p.dir); } }
   // Nobody is seen twice: of two who are the same, one is somebody else before anybody could tell, while they are out of sight or a long way off.
   strangers(ahead = null) {
     const e = this.eye, away = p => Math.hypot(p.x - e[0], p.z - e[2]), l = this.crowd.filter(p => !p.works).sort((a, b) => away(a) - away(b)), at = new Map(); for (const p of this.aboard) (at.get(p.who) || at.set(p.who, []).get(p.who)).push(p); for (const p of l) { const same = at.get(p.who) || at.set(p.who, []).get(p.who), d = away(p), hidden = !ahead || d > 60 || d > 4 && (p.x - e[0]) * ahead[0] + (p.z - e[2]) * ahead[2] < -.2 * d;
-      if (hidden && same.some(o => Math.hypot(o.x - p.x, o.z - p.z) < 45)) { let best = p.who, far = -1; for (const k of this.guests) { const f = Math.min(1e3, ...(at.get(k) || []).map(o => Math.hypot(o.x - p.x, o.z - p.z))); if (f > far) { far = f; best = k; } } if (best !== p.who) { p.who = best; p.dye = at.has(best) ? .05 + this.luck() * .95 : 0; if (p.floss) p.floss.act = null; } (at.get(best) || at.set(best, []).get(best)).push(p); } else same.push(p); } }
+      if (hidden && same.some(o => Math.hypot(o.x - p.x, o.z - p.z) < 45)) { let best = p.who, far = -1; for (const k of this.guests) { const f = Math.min(1e3, ...(at.get(k) || []).map(o => Math.hypot(o.x - p.x, o.z - p.z))); if (f > far) { far = f; best = k; } } if (best !== p.who) { p.who = best; if (p.alive) p.alive.is(this.whose[best]); p.dye = at.has(best) ? .05 + this.luck() * .95 : 0; if (p.floss) p.floss.act = null; } (at.get(best) || at.set(best, []).get(best)).push(p); } else same.push(p); } }
   fill(n) {
     const l = this.luck, all = this.crowd = []; const free = (x, z, r) => !this.touch(x, z, r) && all.every(p => Math.hypot(p.x - x, p.z - z) > r + BODY + .05);
     const stand = (x, z, dx, dz, o = {}) => { for (let i = 0; i < 12; i++) { const a = x + (l() - .5) * i * .3, b = z + (l() - .5) * i * .3; if (free(a, b, BODY)) { all.push(this.body(Object.assign({ x: a, z: b, dir: Math.atan2(dz, dx), kind: 'stand' }, o))); return true; } } return false; };
@@ -68,7 +72,7 @@ class Park {
     for (let i = 0; all.length < n + 24 && i < 4000; i++) { const x = -45 + l() * 90, z = -8 + l() * 150; if (free(x, z, BODY + .1)) all.push(this.body(Object.assign({ x, z, dir: l() * 6.28, kind: 'walk', goal: l() * this.goals.length | 0, speed: 1.0 + l() * .4, far: l() * 1.3 }, l() < .2 ? this.floss() : {}))); }
     // Riders, for as long as the page is open.
     const some = (n, share) => Array.from({ length: n }, () => l() < share ? this.body({ tall: .97 + l() * .06 }) : null); this.riders = { train: some(20, .9), wheel: some(WHEEL.n * 4, .62), chairs: some(24, .8), ship: some(32, .8), gallopers: some(24, .72), dodgems: some(10, 1), ghost: some(8, .8), brakeman: this.body({ tall: 1, dye: 0, who: this.staff[0] }) }; this.strangers();
-    this.horses = Array.from({ length: 24 }, (_, i) => ({ shape: (i * 5 + (i / 8 | 0)) % 3, hue: [...hue_(COATS[(i * 7 + 2) % COATS.length]), 0] })); this.colours = PAINTS.map(p => [...hue_(p), 0]);
+    this.horses = Array.from({ length: 24 }, (_, i) => ({ shape: (i * 5 + (i / 8 | 0)) % 3, hue: [...hue_(COATS[(i * 7 + 2) % COATS.length]), 0] })); this.colours = PAINTS.map(p => [...hue_(p), 0]); for (const p of all) if (p.kind !== 'bench') this.alive(p);
   }
   floss(eaten = null) { const l = this.luck; return { floss: { eaten: eaten === null ? l() * .7 : eaten, hue: l(), luck: l(), wait: 1 + l() * 4, act: null, t: 0, tuft: 0 } }; }
   // ---- eating: keel-eating's mouthfuls, a pose for every quarter of a second. A bite takes the floss to the lips; a tuft is pulled off with the other hand. Both take a sixteenth of the stick ----
@@ -82,35 +86,57 @@ class Park {
   // Which side of the floss the next bite comes out of (shaders.js, `bite`): the stick is turned in the fingers until that side is to the mouth.
   facing(eaten) { const k = Math.floor(eaten * 16 + .01); return k * 2.399 * (k < 3 ? .22 : 1); }
   tick(dt) {
-    this.t += dt; if ((this.sorted = (this.sorted || 0) + dt) > 1 && this.ahead) { this.sorted = 0; this.strangers(this.ahead); } this.ghost.tick(dt); const N = this.pose, all = this.crowd, l = this.luck, grid = new Map(), key = (x, z) => Math.floor(x) * 512 + Math.floor(z); for (const p of all) { const k = key(p.x, p.z); (grid.get(k) || grid.set(k, []).get(k)).push(p); }
+    this.t += dt; if ((this.sorted = (this.sorted || 0) + dt) > 1 && this.ahead) { this.sorted = 0; this.strangers(this.ahead); } this.ghost.tick(dt); const N = this.pose, all = this.crowd, l = this.luck;
+    // The day has begun already: whoever has room to is on their way.
+    if (!this.begun) { this.begun = true; for (const p of all) if (p.kind === 'walk') { const to = this.towards(p.goal, p.x, p.z), A = p.alive; if (!to || p.luck < .15) continue; A.dir = p.dir = Math.atan2(to[1], to[0]); if (!this.clear(p, this.way_of(p, true))) continue; A.goes(p.dir); A.under_way(p.luck); p.path = this.way_of(p, true); } }
     // The stall: the first in line is served, and the rest move up.
     this.serve = (this.serve || 0) + dt; const head = this.waiting.find(p => p.slot === 0); if (head && head.kind === 'queue' && !head.moving && this.serve > 9) { this.serve = 0; Object.assign(head, this.floss(0), { kind: 'walk', goal: [3, 4, 9, 6][l() * 4 | 0], speed: 1.05, far: 0, slot: undefined, hold: 1.2 }); this.waiting = this.waiting.filter(p => p !== head); this.waiting.forEach(p => p.slot--); }
     for (const p of all) {
-      if (!p.moving && p.look) p.look *= Math.exp(-dt * 4);
-      if (p.kind === 'spin') { const u = .5 + .5 * Math.sin(this.t * 2.6); p.a = N.spin; p.b = N.spin_other; p.k = u; continue; }
-      if (p.kind === 'walk' || p.kind === 'queue') this.walk(p, dt, grid, key); if (p.kind === 'walk' && !p.eating) continue; if (p.kind === 'queue' && p.moving) continue;
-      if (p.floss) { this.eat(p, dt); if (p.floss.eaten >= .995 && p.kind === 'stand') { p.kind = 'walk'; p.goal = l() * this.goals.length | 0; p.speed = 1.05; p.far = 0; } continue; }
-      if (p.kind === 'bench') { p.a = p.luck < .6 ? N.sit : N.sit_look; p.b = N.sit; p.k = .3 + .3 * Math.sin(this.t * .3 + p.luck * 40); continue; }
-      const s = p.kind === 'stand' ? p.luck : p.luck * .8; const shift = Math.sin(this.t * (.16 + .1 * s) + s * 90), over = w => .5 + .5 * Math.max(-1, Math.min(1, shift * w));                 // from one leg to the other, and there for a while
-      if (s < .84) { p.a = s < .46 ? N.stand : s < .58 ? N.phone : s < .70 ? N.hands : N.hip; p.b = s < .46 ? N.stand_other : s < .58 ? N.phone_other : s < .70 ? N.hands_other : N.hip_other; const u = over(3); p.k = u * u * (3 - 2 * u); p.look = .35 * Math.sin(this.t * .23 + s * 50) * Math.sin(this.t * .11 + s * 20); } else { p.a = N.stand; p.b = s < .91 ? N.point : s < .95 ? N.cheer : N.wave; const u = (this.t * .11 + s * 37) % 1; p.k = u < .12 ? u / .12 : u < .3 ? 1 : u < .42 ? 1 - (u - .3) / .12 : 0; p.k = p.k * p.k * (3 - 2 * p.k); }
+      const A = p.alive; p.held = null; if (!A) { if (p.floss) this.eat(p, dt); else { p.a = p.luck < .6 ? N.sit : N.sit_look; p.b = N.sit; p.k = .3 + .3 * Math.sin(this.t * .3 + p.luck * 40); } continue; }
+      if (p.kind === 'walk' || p.kind === 'queue') this.walk(p, dt); A.tick(dt); p.x = A.x; p.z = A.z; p.dir = A.dir; p.vx = Math.cos(A.dir) * A.pace; p.vz = Math.sin(A.dir) * A.pace; p.path = A.standing ? null : this.way_of(p);
+      // Before somebody goes round the head goes there, as far as a neck will.
+      const off = A.going && !A.standing ? Math.max(-.7, Math.min(.7, A.round(A.way))) * .6 : 0; p.look = (p.look || 0) + (off - (p.look || 0)) * Math.min(1, dt * 4);
+      if (p.kind === 'spin') { p.a = N.spin; p.b = N.spin_other; p.k = .5 + .5 * Math.sin(this.t * 2.6); p.held = { much: 1, head: true }; continue; }
+      // Whoever eats stands still for it, and their hands and head do what keel-eating's do.
+      if (p.floss) { if (p.kind === 'stand' || p.eating && A.standing) this.eat(p, dt); else { p.a = p.b = N.floss; p.k = 0; } p.head = (p.head || 0) + ((p.floss.act ? 1 : 0) - (p.head || 0)) * Math.min(1, dt * 5); p.held = { much: 1, head: p.head }; if (p.floss.eaten >= .995 && p.kind === 'stand') { p.kind = 'walk'; p.goal = l() * this.goals.length | 0; } continue; }
+      // What their hands do as they stand; as they go, their arms swing.
+      const s = p.luck, u = (this.t * .11 + s * 37) % 1, shows = u < .12 ? u / .12 : u < .3 ? 1 : u < .42 ? 1 - (u - .3) / .12 : 0, what = p.kind === 'queue' ? (s < .3 ? 'phone' : s < .6 ? 'hands' : null) : p.kind !== 'stand' ? null : s < .46 ? null : s < .58 ? 'phone' : s < .70 ? 'hands' : s < .84 ? 'hip' : s < .91 ? 'point' : s < .95 ? 'cheer' : 'wave', busy = !A.standing || !what ? 0 : s < .84 || p.kind === 'queue' ? 1 : shows; p.busy = (p.busy || 0) + (busy - (p.busy || 0)) * Math.min(1, dt * 3);
+      if (what && p.busy > .01) { p.a = p.b = N[what]; p.k = 0; p.held = { much: p.busy, head: what === 'phone' ? p.busy : 0 }; } } }
+  // Where somebody will have been by the time they stand, had they to stop as soon as they can (or `on`: did they take one step more): it is theirs, and nobody else sets out into it.
+  way_of(p, on = false, to = null, straight = false) {
+    const A = p.alive, l = [[p.x, p.z]]; let x = p.x, z = p.z, dir = to ?? A.dir, left = on ? A.ahead_if_on : A.ahead; if (left > 0) left += .16; const bends = !A.walking ? 0 : A.going && !straight ? A.round(A.way) : A.bend * -.1; let off = Math.max(-.65, Math.min(.65, bends));
+    while (left > .02) { const d = Math.min(left, .2), t = Math.max(-.65 * d, Math.min(.65 * d, off)); dir += t / 2; x += Math.cos(dir) * d; z += Math.sin(dir) * d; dir += t / 2; off -= t; left -= d; l.push([x, z]); } return l; }
+  deep(x, z) { const t = this.touch(x, z, BODY + .1); return t ? Math.hypot(...t) : 0; }
+  // If anything stands there, by eighths of a metre; found out once and kept.
+  wall(x, z) { const m = this.walls ||= new Int8Array(1200 * 1400), i = Math.round((x + 70) * 8), j = Math.round((z + 15) * 8); if (i < 0 || j < 0 || i >= 1200 || j >= 1400) return true; const k = j * 1200 + i; return (m[k] ||= this.touch(i / 8 - 70, j / 8 - 15, BODY + .04) ? 1 : -1) > 0; }
+  clear(p, way) {
+    // Whoever touches something already may go wherever that is less so.
+    let was = this.wall(p.x, p.z) ? this.deep(p.x, p.z) : 0; for (let i = 1; i < way.length; i++) if (this.wall(way[i][0], way[i][1])) { const d = this.deep(way[i][0], way[i][1]); if (d >= was) return false; was = d; } else was = 0;
+    const long = way.length * .2; if (this.visitor) { const [x, z] = this.visitor; for (const w of way) if (Math.hypot(w[0] - x, w[1] - z) < .75) return false; }
+    for (const o of this.crowd) { if (o === p) continue; const l = o.path || [[o.x, o.z]], ox = p.x - o.x, oz = p.z - o.z, apart = Math.hypot(ox, oz); if (apart > long + l.length * .2 + .6) continue; for (let i = 1; i < way.length; i++) for (const q of l) { const r = Math.hypot(way[i][0] - q[0], way[i][1] - q[1]); if (r < .7 && r < Math.hypot(p.x - q[0], p.z - q[1])) return false; } }
+    return true; }
+  // How much room there is that way, metres, up to `most`, for somebody who looks ahead: whoever walks is looked for where they will be by then.
+  free(p, way, most) {
+    const c = Math.cos(way), s = Math.sin(way), pace = Math.max(p.alive.pace, .9);
+    const who = this.crowd.filter(o => o !== p && Math.abs(o.x - p.x) < most + 3 && Math.abs(o.z - p.z) < most + 3); if (this.visitor) who.push({ x: this.visitor[0], z: this.visitor[1] });
+    for (let d = .25; d <= most; d += .25) { const x = p.x + c * d, z = p.z + s * d, t = d / pace; if (this.wall(x, z)) return d - .25; for (const o of who) { const r = Math.hypot(x - o.x - (o.vx || 0) * t, z - o.z - (o.vz || 0) * t); if (r < .72 && (r < Math.hypot(p.x - o.x, p.z - o.z) || r < .5)) return d - .25; } }
+    return most; }
+  walk(p, dt) {
+    const f = p.floss, A = p.alive; if (p.hold > 0) { p.hold -= dt; A.stays(); return; }
+    // Whoever eats on the way comes to a stand for the bite.
+    if (f && f.eaten < .995) { if (p.eating) { A.stays(); if (f.act) p.ate = true; else if (p.ate) p.ate = p.eating = false; return; } f.t += dt; if (f.t > f.wait + 6) { p.eating = true; f.t = f.wait; A.stays(); return; } }
+    let to; if (p.kind === 'queue') { const q = this.queue[p.slot]; to = [q[0] - p.x, q[1] - p.z]; const d = Math.hypot(...to); if (d < .45) { A.stays(Math.PI / 2); return; } if (d < 1.3) { const way = Math.atan2(to[1], to[0]); if (!A.standing) { A.stays(); return; } if (Math.abs(A.round(way)) > .45) { A.stays(way); return; } const far = A.body.pieces.up.far * p.tall, l = []; for (let k = 0; k <= far; k += .2) l.push([p.x + Math.cos(A.dir) * k, p.z + Math.sin(A.dir) * k]); if (this.clear(p, l)) A.steps_up(); return; } }
+    else { to = this.towards(p.goal, p.x, p.z); if (!to || (p.lost || 0) > 7) { p.lost = 0; A.stays(); if (f && f.eaten >= .995) p.floss = null; if (p.goal === this.goals.length && this.waiting.length < 4 && to === null) { p.kind = 'queue'; p.slot = this.waiting.length; this.waiting.push(p); return; } p.goal = !p.floss && this.waiting.length < 3 && this.luck() < .3 ? this.goals.length : this.luck() * this.goals.length | 0; return; } }
+    p.lost = A.pace < .1 ? (p.lost || 0) + dt : 0; const want = Math.atan2(to[1], to[0]);
+    // Of the ways that lead more or less there, the one with most room.
+    if ((p.thinks = (p.thinks || 0) - dt) <= 0) {
+      p.thinks = A.standing ? .4 : .15; const most = 4.5; let least = 1e9; p.best = want; p.room = 0;
+      for (const e of [0, .3, -.3, .6, -.6, 1, -1, 1.6, -1.6, 2.4, -2.4]) { const way = want + e, r = this.free(p, way, most), cost = (most - r) * .9 + Math.abs(e) * .9 + Math.abs(A.round(way)) * .3; if (cost < least) { least = cost; p.best = way; p.room = r; } }
     }
-  }
-  walk(p, dt, grid, key) {
-    const N = this.pose, f = p.floss; p.moving = false;
-    if (p.hold > 0) { p.hold -= dt; p.pace = 0; p.a = p.b = f ? N.floss : N.stand; p.k = 0; return; }
-    // Whoever eats on the way stops for the bite.
-    if (f && f.eaten < .995) { if (p.eating) { if (!f.act) p.eating = false; else return; } else { f.t += dt; if (f.t > f.wait + 2) { f.t = f.wait + 1; p.eating = true; f.act = 'bite'; f.t = 0; f.from = f.eaten; f.turn = this.facing(f.from); return; } } }
-    let to; if (p.kind === 'queue') { const q = this.queue[p.slot]; to = [q[0] - p.x, q[1] - p.z]; if (Math.hypot(...to) < .07) { p.dir = this.turn(p.dir, Math.PI / 2, dt * 3); return; } }
-    else { to = this.towards(p.goal, p.x, p.z); if (!to || (p.lost || 0) > 4) { p.lost = 0; if (f && f.eaten >= .995) p.floss = null; if (p.goal === this.goals.length && this.waiting.length < 4) { p.kind = 'queue'; p.slot = this.waiting.length; this.waiting.push(p); return; } p.goal = !p.floss && this.waiting.length < 3 && this.luck() < .3 ? this.goals.length : this.luck() * this.goals.length | 0; return; } }
-    const d = Math.hypot(...to); let vx = to[0] / d, vz = to[1] / d, sx = 0, sz = 0, near = 9; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of grid.get(key(p.x + i, p.z + j)) || []) { if (o === p) continue; const dx = p.x - o.x, dz = p.z - o.z, r = Math.hypot(dx, dz) || .01; if (r > 1.25) continue; near = Math.min(near, r); const w = (1.25 - r) / r, ahead = -(dx * vx + dz * vz) / r; sx += dx * w * 1.1; sz += dz * w * 1.1; if (ahead > .2) { const side = -dz * vx + dx * vz > 0 ? 1 : -1; sx += vz * side * w * r * 1.3; sz -= vx * side * w * r * 1.3; } }
-    vx += sx; vz += sz; const want = Math.atan2(vz, vx);
-    // The head goes round first, as far as a neck will; the body follows it, taking a moment to start turning and to stop; and nobody is at full speed at once.
-    const way = this.turn(0, want - p.dir, 9); p.look = (p.look || 0) + (Math.max(-.9, Math.min(.9, way)) - (p.look || 0)) * Math.min(1, dt * 9); const spin = Math.max(-2.8, Math.min(2.8, way * 3.4)); p.spin = (p.spin || 0) + (spin - (p.spin || 0)) * Math.min(1, dt * 7); p.dir += p.spin * dt;
-    const off = Math.abs(this.turn(0, want - p.dir, 9)), hope = (p.speed || 1.1) * Math.max(.0, Math.cos(Math.min(off, 1.5))) * (p.kind === 'queue' ? Math.min(1, d * 1.6) * .8 : 1) * (near < .62 ? .45 : 1); p.pace = (p.pace || 0) + (hope - (p.pace || 0)) * Math.min(1, dt * (hope < p.pace ? 6 : 2.5)); const pace = p.pace;
-    let x = p.x + Math.cos(p.dir) * pace * dt, z = p.z + Math.sin(p.dir) * pace * dt; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of grid.get(key(x + i, z + j)) || []) if (o !== p) { const dx = x - o.x, dz = z - o.z, r = Math.hypot(dx, dz) || .01; if (r < BODY * 2) { x += dx / r * (BODY * 2 - r); z += dz / r * (BODY * 2 - r); } } if (this.touch(x, z, BODY)) [x, z] = this.apart(x, z, BODY);
-    // Nobody is put where somebody else is: better to stand still for a moment.
-    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of grid.get(key(x + i, z + j)) || []) if (o !== p && Math.hypot(x - o.x, z - o.z) < BODY * 2 - .02) { x = p.x; z = p.z; }
-    const went = Math.hypot(x - p.x, z - p.z); p.lost = went < .15 * dt ? (p.lost || 0) + dt : 0; p.x = x; p.z = z; p.moving = true; p.far = (p.far || 0) + went; const m = this.count('walk'), s = p.far / (this.strides[p.who] * p.tall) * m, i = Math.floor(s), w = f ? N.floss_walk : N.walk; p.a = w + i % m; p.b = w + (i + 1) % m; p.k = s - i; p.vx = Math.cos(p.dir); }
+    // They go, or go on, only while what they would need to stop in after that is clear.
+    const off = A.round(p.best); if (A.standing) { if (Math.abs(off) > .45) { if (p.room > 2.6) A.stays(p.best); return; } if (this.clear(p, this.way_of(p, true))) A.goes(p.best); else A.stays(); return; }
+    p.looks = (p.looks || 0) + 1; if (!A.lands_soon && p.looks % 4) return;
+    A.goes(p.best, p.room > 3.6 ? 1 : Math.max(0, (p.room - 2.2) / 1.4)); if (!this.clear(p, this.way_of(p, true)) || !this.clear(p, this.way_of(p, true, null, true))) A.stays(); }
   turn(a, b, most) { let d = (b - a) % 6.28319; if (d > Math.PI) d -= 6.28319; if (d < -Math.PI) d += 6.28319; return a + Math.max(-most, Math.min(most, d)); }
   // ---- the railway: a place on the line and the axes there ----
   on(s) { const L = this.line; s = ((s % this.long) + this.long) % this.long; let lo = 0, hi = this.n; while (hi - lo > 1) { const m = lo + hi >> 1; if (L[8 + m * 8 + 6] <= s) lo = m; else hi = m; } const o = 8 + lo * 8, q = 8 + (lo + 1) % this.n * 8, b = L[o + 14] || this.long, f = lo + 1 < this.n ? (s - L[o + 6]) / (L[q + 6] - L[o + 6]) : (s - L[o + 6]) / Math.max(this.long - L[o + 6], .01); void b; return [L[o] + (L[q] - L[o]) * f, L[o + 1] + (L[q + 1] - L[o + 1]) * f, L[o + 2] + (L[q + 2] - L[o + 2]) * f]; }
@@ -136,12 +162,12 @@ class Park {
     const H = this.ghost, night = H.set(thing); for (let i = 0; i < H.cars; i++) { const m = H.car(i), z = m[11] - HERE.ghost[1], wild = this.wild ||= [0, 0, 0, 0]; thing('ghost_car', m, H.hues[i]); H.lit(m); let fright = 0; for (const k in H.shocks) { if (k === 'stir') continue; const d = H.gap(i, H.shocks[k][0]); if (d > 0 && d < H.shocks[k][1]) fright = Math.max(fright, H.out[k]); } wild[i] += (fright - wild[i]) * .1; for (let k = 0; k < 2; k++) { const p = R.ghost[i * 2 + k]; ride('ghost', i * 2 + k, p, SET.put(m, SET.turned(.17, .13, k ? .25 : -.25, 0)), N.bar, p && p.luck < .6 ? N.up : N.bar_back, z > 0 ? wild[i] : 0); } } if (me && me.kind === 'ghost') this.pop[0] = this.wild[me.i >> 1]; else this.pop[0] = 0;
     thing('spinner', SET.turned(HERE.stall[0] + .5, 1.09, HERE.stall[1] + .33, t * 40));
     // Everybody on foot, and what they hold.
-    for (const p of this.crowd) { if (me && me.kind === 'foot' && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < .2) continue; const at = SET.facing(p.x, (p.up || 0), p.z, Math.cos(p.dir), Math.sin(p.dir)); folk.push({ who: p.who, tall: p.tall, dye: p.dye, at, a: p.a, b: p.b, k: p.k, look: p.look }); let f = p.floss; if (p.kind === 'spin') f = p.make ||= { eaten: 0, hue: 0, luck: .3, tuft: 0 }; if (f) this.held(p, at, f, thing, floss); }
+    for (const p of this.crowd) { if (me && me.kind === 'foot' && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < .2) continue; const at = SET.facing(p.x, (p.up || 0), p.z, Math.cos(p.dir), Math.sin(p.dir)); folk.push({ who: p.who, tall: p.tall, dye: p.dye, at, a: p.a, b: p.b, k: p.k, look: p.look, alive: p.alive, held: p.held }); let f = p.floss; if (p.kind === 'spin') f = p.make ||= { eaten: 0, hue: 0, luck: .3, tuft: 0 }; if (f) this.held(p, at, f, thing, floss); }
     return { things, folk, floss, seat, night }; }
   // Where somebody's floss is, by how their hands are: its middle, the way up the stick, and a tuft in the other hand (people/fairgoer_ways.cap).
-  held(p, at, f, thing, floss) { const h = this.hands[p.who], a = h[p.a] || h[p.b], b = h[p.b] || a; if (!a) return; const v = a.map((x, i) => x + (b[i] - x) * p.k), mid = v.slice(0, 3).map(x => x * p.tall), up = V3.unit(v.slice(3, 6)), side = V3.unit(V3.sub([1, 0, 0], up.map(x => x * up[0]))), m = SET.put(at, SET.basis(side, up, V3.cross(side, up), mid)), c = Math.cos(f.turn || 0), s = Math.sin(f.turn || 0), spun = SET.put(m, [c, 0, -s, 0, 1, 0, s, 0, c, 0, 0, 0]), size = p.kind === 'spin' ? .35 + .65 * Math.min(1, (this.serve || 0) / 9) : 1;
+  held(p, at, f, thing, floss) { const h = this.hands[p.who], a = h[p.a] || h[p.b], b = h[p.b] || a; if (!a) return; const v = a.map((x, i) => x + (b[i] - x) * p.k), by = p.alive && p.held && p.alive.to_, put = (x, y, z, w) => by ? [0, 4, 8].map(i => by[i] * x + by[i + 1] * y + by[i + 2] * z + by[i + 3] * w) : [x, y, z], mid = put(...v.slice(0, 3), 1).map(x => x * p.tall), up = V3.unit(put(...v.slice(3, 6), 0)), side = V3.unit(V3.sub([1, 0, 0], up.map(x => x * up[0]))), m = SET.put(at, SET.basis(side, up, V3.cross(side, up), mid)), c = Math.cos(f.turn || 0), s = Math.sin(f.turn || 0), spun = SET.put(m, [c, 0, -s, 0, 1, 0, s, 0, c, 0, 0, 0]), size = p.kind === 'spin' ? .35 + .65 * Math.min(1, (this.serve || 0) / 9) : 1;
     thing('floss_stick', SET.put(spun, SET.turned(0, -.2, 0, 0))); if (f.eaten < .995) floss.push({ at: SET.put(spun, [size, 0, 0, 0, size, 0, 0, 0, size, 0, -.2 * size, 0]), eaten: f.eaten, hue: f.hue, luck: f.luck });
-    if (f.tuft > .02) { const k = .3 * f.tuft, l = v.slice(6, 9).map(x => x * p.tall); floss.push({ at: SET.put(at, [k, 0, 0, 0, k * .7, 0, 0, 0, k, l[0], l[1] - .2 * k * .7 + .008, l[2]]), eaten: 0, hue: f.hue, luck: f.luck * .7 }); } }
+    if (f.tuft > .02) { const k = .3 * f.tuft, l = put(...v.slice(6, 9), 1).map(x => x * p.tall); floss.push({ at: SET.put(at, [k, 0, 0, 0, k * .7, 0, 0, 0, k, l[0], l[1] - .2 * k * .7 + .008, l[2]]), eaten: 0, hue: f.hue, luck: f.luck * .7 }); } }
   // ---- what stands still ----
   build(P) {
     const id = SET.turned(0, 0, 0, 0), at = (h, y = 0) => SET.turned(h[0], y, h[1], 0); for (const n of ['front', 'station', 'railway0', 'railway1', 'railway2', 'railway3', 'lights']) P.stand(n, [id]); P.stand('ferris_stand', [at(HERE.ferris)]); P.stand('swing_base', [at(HERE.swing)]); P.stand('ship_stand', [at(HERE.ship)]); P.stand('gallopers_base', [at(HERE.gallopers)]); P.stand('dodgem_hall', [at(HERE.dodgems)]);
