@@ -2,9 +2,9 @@
   where people are drawn: a garment stays outside the skin, garments stay in the order they were put
   on, hands and forearms press cloth in, a leg pushes cloth aside, and no thread is drawn out to more
   than about twice its length. In six poses, shorts come through a shirt in less than a third of the
-  places they did, and its hems are torn at 11 edges in place of 19. Somebody
+  places they did, and its hems are torn at 17 edges in place of 23. Somebody
   with broad hips no longer has a shirt and shorts open down the side, and sleeves stay on a shirt when
-  both arms go up. Close-fitting knit takes folds
+  both arms go up. The hem of a jumper lies clean over shorts. Close-fitting knit takes folds
   where a joint bends, and a leotard is held to the tights it lies on. A woman always wears a bra,
   which holds her shape in the body itself. What is still wrong is in the README.
   `cloth_checks` in `research/keel-athletes` measures it on a man and a woman in six poses.
