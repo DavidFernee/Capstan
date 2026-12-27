@@ -966,11 +966,11 @@ if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/chronometer/chronomete
 else
   bad "chronometer tests" "$out"
 fi
-# The same scenario from both backends, against the expected output. host_clock() is Linux only;
-# elsewhere the scenario's host part prints "no host clock" instead.
+# The same scenario from both backends, against the expected output. host_boot_clock() and
+# host_wall_clock() are Linux only: elsewhere the scenario prints nothing about them.
 chrono_expect="$ROOT/tests/chronometer/scenario.out"
 if [[ "$(uname -s)" != Linux ]]; then
-  { grep -v '^host ' "$ROOT/tests/chronometer/scenario.out"; echo "no host clock"; } >"$tmp/chrono.expect"
+  grep -Ev '^host (boot clock|accrual|wall clock)' "$ROOT/tests/chronometer/scenario.out" >"$tmp/chrono.expect"
   chrono_expect="$tmp/chrono.expect"
 fi
 if "$C" build --strict --stdlib "$ROOT/lib/std" -o "$tmp/chrono.c" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&

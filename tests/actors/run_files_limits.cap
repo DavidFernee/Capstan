@@ -3,7 +3,7 @@
 // leaves: big.log
 // Concurrency P5: files. What is too large for the actor that asks is refused, before it is read or written,
 // and a Directory that is closed says so.
-actor struct Small limits { heap: 300000, io: 2 } {
+actor struct Small limits { heap: 400000, io: 2 } {
     Directory? d;
     Reply<int>? asked;
     int wrong;
@@ -13,7 +13,7 @@ actor struct Small limits { heap: 300000, io: 2 } {
         self.wrong = 0;
     }
     void must(bool ok) { if (!ok) { self.wrong += 1; } }
-    behaviour go(Reply<int> r) {
+    behaviour go(LogText line, Reply<int> r) {
         if (let old = self.asked) { old.refuse(); }
         self.asked = r;
         if (let d = self.d) {
@@ -22,9 +22,8 @@ actor struct Small limits { heap: 300000, io: 2 } {
             self.must(start_dir_read(d, "big.log", (1 << 30) + 1, reply_to(big)) == StartOutcome.OutOfRange);
             self.must(start_dir_list(d, 0, reply_to(names)) == StartOutcome.OutOfRange);
             self.must(start_dir_list(d, (1 << 20) + 1, reply_to(names)) == StartOutcome.OutOfRange);
-            LogText line = escape_log(taint("0123456789abcdef"));
-            for (int i = 0; i < 13; i += 1) { line = line + line; }
-            // It has 128 KiB, and there is no room for a copy.
+            // It came with 256 KiB, and there is no room for a copy. It is not made here: joining needs room for
+            // the old text and the new, and an old one that a register still names is kept a while longer.
             self.must(start_dir_write_log(d, "none.log", line, reply_to(done)) == StartOutcome.NoRoom);
             self.must(start_dir_list(d, 9, reply_to(names)) == StartOutcome.Started);
             self.must(start_dir_make(d, "late", reply_to(done)) == StartOutcome.NoIoSlot);
@@ -51,6 +50,8 @@ actor struct Main limits { io: 3 } {
         LogText line = escape_log(taint("0123456789abcdef"));
         for (int i = 0; i < 15; i += 1) { line = line + line; }
         if (let mine = d) { self.n = dir_write_log(mine, "big.log", line); }
+        LogText half = escape_log(taint("0123456789abcdef"));
+        for (int i = 0; i < 14; i += 1) { half = half + half; }
         // Closed before it is used: both answers say so.
         if (let mine = d) {
             host_close(mine);
@@ -62,7 +63,7 @@ actor struct Main limits { io: 3 } {
             match (spawn Small(theirs) with b) {
                 case Spawned(link) {
                     if (let c = link.credit()) {
-                        match (c.go(reply_to(told))) {
+                        match (c.go(half, reply_to(told))) {
                             case Sent {}
                             case Refused(credit, kept, _why) { kept.release(); credit.give_back(); }
                         }
