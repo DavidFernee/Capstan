@@ -64,11 +64,12 @@ make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks"
 make_ vein_checks $DRESSED "$N/programs/vein_checks.cap"; "$N/build/vein_checks" || bad=1
 make_ wrist_checks $DRESSED "$N/programs/wrist_checks.cap"; "$N/build/wrist_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
+make_ hand_carried $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/hand_carried.cap"; "$N/build/hand_carried" || bad=1
 make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ bra_checks $BODIES "$N/programs/bra_checks.cap"; "$N/build/bra_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
-make_ cloth_checks $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval gait holding ready three sports"))) "$N/programs/cloth_checks.cap"
+make_ cloth_checks $(ruled $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval gait holding ready three sports")))) "$N/programs/cloth_checks.cap"
 "$N/build/cloth_checks" man > "$N/build/cloth_man.txt" & man=$!
 "$N/build/cloth_checks" woman > "$N/build/cloth_woman.txt" & woman=$!
 "$N/build/cloth_checks" rules || bad=1
