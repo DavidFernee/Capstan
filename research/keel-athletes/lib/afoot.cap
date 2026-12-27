@@ -58,6 +58,10 @@ const int AFOOT_STEPS_ROUND = 760;                         // how far round a fo
 
 // Falls: past anything a step can catch. They are left as they were at that moment, and what happens next is for lib/rising or the physics engine.
 export enum AfootDoes { Stands, Leans, Steps, Falls }
+const int DOES_STANDS_ = 0;
+const int DOES_LEANS_ = 1;
+const int DOES_STEPS_ = 2;
+const int DOES_FALLS_ = 3;
 
 export struct AfootTold {
     P3 goal;
@@ -115,7 +119,7 @@ export opaque struct AfootAhead {
     int dice;
     int clock;                                             // ms thought out
     int falls_at;                                          // when they lost their balance
-    AfootDoes does_;
+    int does_;                                   // one of the four below: held as a number, so that people can be kept in a list
     int since;                                             // ms in it
     // ---- what they want
     P3 goal;                                               // mm
@@ -174,11 +178,11 @@ export opaque struct AfootAhead {
     void is_to_go(P3 goal, int pace) {
         self.told = new AfootTold{goal: goal, pace: pace};
         self.is_told = true;
-        if (self.does_ == AfootDoes.Stands) { self.takes_it_in(); }
+        if (self.does_ == DOES_STANDS_) { self.takes_it_in(); }
     }
     // Told while a foot is in the air, they put it down where they meant to first.
     void takes_it_in() {
-        if (!self.is_told || (self.clock < self.waits_until && self.does_ == AfootDoes.Steps)) { return; }
+        if (!self.is_told || (self.clock < self.waits_until && self.does_ == DOES_STEPS_)) { return; }
         self.is_told = false;
         self.goal = self.told.goal;
         self.pace = self.told.pace;
@@ -203,7 +207,7 @@ export opaque struct AfootAhead {
     void grips(int thousandths) { self.u.grips(thousandths); }
 
     // ---------------- where they are
-    bool arrived() { return !self.going && !self.is_told && self.does_ == AfootDoes.Stands; }
+    bool arrived() { return !self.going && !self.is_told && self.does_ == DOES_STANDS_; }
     AfootMoment moment(int ms) { return self.log[m_clamp((ms - self.log_from) / AFOOT_EACH, 0, self.log.len() - 1)]; }
 
     P3 weight() { return p3(self.u.across(), 0, self.u.ahead()); }
@@ -212,8 +216,8 @@ export opaque struct AfootAhead {
     // What they are doing, for whoever looks for a fault: as it is thought out, and so ahead of what is seen.
     string says() {
         string what = "stands";
-        if (self.does_ == AfootDoes.Leans) { what = "leans"; }
-        if (self.does_ == AfootDoes.Steps) { what = $"on {self.on}"; }
+        if (self.does_ == DOES_LEANS_) { what = "leans"; }
+        if (self.does_ == DOES_STEPS_) { what = $"on {self.on}"; }
         return $"{self.clock} {what} {self.since}/{self.lands} at {self.u.across()} {self.u.ahead()} going {self.u.speed_across()} {self.u.speed_ahead()} push {self.u.pushed_across()} {self.u.pushed_ahead()} faces {self.face.now()} over {self.u.over_by()} next {self.next_at.x} {self.next_at.z} {self.next_yaw} wish {self.wish.x} {self.wish.z}";
     }
 
@@ -256,14 +260,14 @@ export opaque struct AfootAhead {
     }
     // Whether this is somewhere they can be taken back to: with a foot just down, or standing.
     bool can_begin_here() {
-        if (self.does_ == AfootDoes.Falls) { return false; }
-        if (self.does_ == AfootDoes.Steps) { return self.since == 0 && !self.first_step; }
-        return self.clock % 100 == 0 && self.does_ == AfootDoes.Stands;
+        if (self.does_ == DOES_FALLS_) { return false; }
+        if (self.does_ == DOES_STEPS_) { return self.since == 0 && !self.first_step; }
+        return self.clock % 100 == 0 && self.does_ == DOES_STANDS_;
     }
     // Rather than what they had in mind: on as they were going for a step or two, or to a stand, and what they were told after that.
     void thinks_better_of_it(bool goes_on) {
         self.waits_until = self.clock + 900;
-        if (!goes_on || !self.going || self.does_ != AfootDoes.Steps) {
+        if (!goes_on || !self.going || self.does_ != DOES_STEPS_) {
             self.arrives = true;
             return;
         }
@@ -289,16 +293,16 @@ export opaque struct AfootAhead {
         }
     }
     void thinks() {
-        if (self.does_ == AfootDoes.Falls) {
+        if (self.does_ == DOES_FALLS_) {
             self.clock += AFOOT_TICK;
             if (self.clock % AFOOT_EACH == 0) { self.log.push(self.log[self.log.len() - 1]); }
             return;
         }
-        if (self.does_ == AfootDoes.Stands) {
+        if (self.does_ == DOES_STANDS_) {
             self.takes_it_in();
             self.stands();
         }
-        else if (self.does_ == AfootDoes.Leans) { self.leans(); }
+        else if (self.does_ == DOES_LEANS_) { self.leans(); }
         else { self.walks(); }
         self.turns();
         self.clock += AFOOT_TICK;
@@ -311,7 +315,7 @@ export opaque struct AfootAhead {
         if (self.clock % AFOOT_EACH == 0) { self.remembers(); }
         // Past what a leg can reach.
         if (self.u.over_by() > self.b.tall * AFOOT_LOST / 1000) {
-            self.does_ = AfootDoes.Falls;
+            self.does_ = DOES_FALLS_;
             self.falls_at = self.clock;
         }
     }
@@ -322,13 +326,13 @@ export opaque struct AfootAhead {
         int apart = m_max(long_flat_(side), 60);
         int load = ((c.x - mid.x) * side.x + (c.z - mid.z) * side.z) * 2048 / apart / apart;
         int stands = 1024;
-        if (self.does_ == AfootDoes.Steps) { stands = 0; }
+        if (self.does_ == DOES_STEPS_) { stands = 0; }
         if (self.log.len() > 0) {
             int was = self.log[self.log.len() - 1].stands;
             stands = was + m_clamp(stands - was, 0 - 60, 60);
         }
         self.log.push(new AfootMoment{at_: c, face: self.face.now(), phase: self.phase & 1023, fast: long_flat_(self.even), push: self.gains,
-            look: self.head.now(), load: m_clamp(load, 0 - 1024, 1024), stands: stands, leans: self.does_ == AfootDoes.Leans, steps: self.does_ == AfootDoes.Steps, there: self.arrived()});
+            look: self.head.now(), load: m_clamp(load, 0 - 1024, 1024), stands: stands, leans: self.does_ == DOES_LEANS_, steps: self.does_ == DOES_STEPS_, there: self.arrived()});
     }
 
     // ---------------- which way they go and face
@@ -338,12 +342,12 @@ export opaque struct AfootAhead {
     P3 to_go() {
         P3 mid = self.middle();
         // On the way it is their weight that counts, and by where it will be as the next foot lands.
-        if (self.does_ == AfootDoes.Steps) { mid = afoot_plus(self.weight(), self.even, m_max(self.lands - self.since, 0) * 1024 / 1000); }
+        if (self.does_ == DOES_STEPS_) { mid = afoot_plus(self.weight(), self.even, m_max(self.lands - self.since, 0) * 1024 / 1000); }
         P3 to = self.place();
         return p3(to.x - mid.x, 0, to.z - mid.z);
     }
     bool walks_there() {
-        if (self.does_ == AfootDoes.Steps) { return self.going && !self.arrives; }
+        if (self.does_ == DOES_STEPS_) { return self.going && !self.arrives; }
         return self.far_off() && m_abs(afoot_turned(self.face.now(), self.heads())) < AFOOT_GOES_ROUND;
     }
     bool far_off() { return self.going && long_flat_(self.to_go()) > 550; }
@@ -360,7 +364,7 @@ export opaque struct AfootAhead {
     }
     int heads() {
         // The last of the way they go as they were going, and turn once they have slowed.
-        bool goes = self.does_ == AfootDoes.Steps && long_flat_(self.even) > 350;
+        bool goes = self.does_ == DOES_STEPS_ && long_flat_(self.even) > 350;
         if (goes && (self.arrives || long_flat_(self.to_go()) < 700)) { return self.course; }
         if (!self.far_off()) { return self.turned_to; }
         P3 d = self.to_go();
@@ -386,7 +390,7 @@ export opaque struct AfootAhead {
             high = m_min(high, over + AFOOT_TWIST);
         }
         // Standing, the hips stay over the feet; they are only wrung round as far as the feet are about to follow.
-        if (self.does_ == AfootDoes.Stands) {
+        if (self.does_ == DOES_STANDS_) {
             int f0 = now_ + afoot_turned(now_, self.over_foot(0));
             int f1 = now_ + afoot_turned(now_, self.over_foot(1));
             want = (f0 + f1) / 2 + m_clamp(want - (f0 + f1) / 2, 0 - 60, 60);
@@ -407,7 +411,7 @@ export opaque struct AfootAhead {
                 self.looks_at = self.clock + self.rolls(1200, 6500);
             }
             int much = self.looking;
-            if (self.does_ != AfootDoes.Stands) { much = much / 2; }
+            if (self.does_ != DOES_STANDS_) { much = much / 2; }
             look += much;
         }
         int off = afoot_turned(self.face.now(), look);
@@ -545,7 +549,7 @@ export opaque struct AfootAhead {
         self.restless[1] = 0;
     }
     void sets_off(int s) {
-        self.does_ = AfootDoes.Leans;
+        self.does_ = DOES_LEANS_;
         int air = 340;
         if (self.walks_there()) { air = 470; }
         self.begins(s, 110 + air, 110);
@@ -558,7 +562,7 @@ export opaque struct AfootAhead {
         P3 side = p3(self.feet[0].x - self.feet[1].x, 0, self.feet[0].z - self.feet[1].z);
         int s = 1;
         if (v.x * side.x + v.z * side.z > 0) { s = 0; }
-        self.does_ = AfootDoes.Steps;
+        self.does_ = DOES_STEPS_;
         self.begins(s, 330, 60);
         self.arrives = true;
         self.old_push = p3(self.u.pushed_across() * 1000, 0, self.u.pushed_ahead() * 1000);
@@ -607,7 +611,7 @@ export opaque struct AfootAhead {
             return;
         }
         if ((left_over <= most && over_it) || self.since > 900) {
-            self.does_ = AfootDoes.Steps;
+            self.does_ = DOES_STEPS_;
             self.since = 0;
         }
     }
@@ -838,7 +842,7 @@ export opaque struct AfootAhead {
         self.phase += (self.phase_to - self.phase) * AFOOT_TICK / m_max(self.lands - t, AFOOT_TICK);
         if (t + AFOOT_TICK >= self.lands) {
             if (!self.lifted) {
-                self.does_ = AfootDoes.Stands;
+                self.does_ = DOES_STANDS_;
                 self.since = 0;
                 return;
             }
@@ -937,7 +941,7 @@ export opaque struct AfootAhead {
         self.phase = self.phase_to;
         // Somebody who has got there stands, as soon as their feet can hold them.
         if (!self.walks_there() && self.u.over_by() < 0 - 15) {
-            self.does_ = AfootDoes.Stands;
+            self.does_ = DOES_STANDS_;
             self.since = 0;
             if (long_flat_(self.to_go()) < 550) { self.going = false; }
             self.leaning = 512;
@@ -1114,7 +1118,7 @@ export opaque struct Afoot {
     // Whether they stand where they were sent: as it is seen, and not as it is thought of.
     bool arrived() { return self.ahead_.arrived() && self.ahead_.moment(self.seen).there; }
     // Whether they have lost their balance by now, and how fast they were going when they did, mm/s.
-    bool falls() { return self.ahead_.does_ == AfootDoes.Falls && self.seen >= self.ahead_.falls_at; }
+    bool falls() { return self.ahead_.does_ == DOES_FALLS_ && self.seen >= self.ahead_.falls_at; }
     P3 falling() { return self.ahead_.speed(); }
     AfootDoes does() {
         if (self.falls()) { return AfootDoes.Falls; }
@@ -1167,7 +1171,7 @@ export opaque struct Afoot {
         self.looks_ahead();
         // They would fall: from wherever that can still be helped, the latest first, they come to a stand instead.
         int tries = self.marks.len() * 2 - 1;
-        while (self.ahead_.does_ == AfootDoes.Falls && tries >= 0) {
+        while (self.ahead_.does_ == DOES_FALLS_ && tries >= 0) {
             self.back_to(tries / 2);
             self.ahead_.thinks_better_of_it(tries % 2 == 1);
             self.looks_ahead();
@@ -1181,7 +1185,7 @@ export opaque struct Afoot {
             self.ahead_.thinks();
             if (self.ahead_.can_begin_here()) {
                 AfootAhead here = self.ahead_.again();
-                if (here.does_ != AfootDoes.Falls) { self.marks.push(here); }
+                if (here.does_ != DOES_FALLS_) { self.marks.push(here); }
             }
         }
     }
@@ -1250,7 +1254,7 @@ export Afoot afoot(Physique b, OwnWalk own, int x, int z, int face, int habits) 
     int toed = 60;
     int wide = b.tall * 52 / 1000;
     AfootAhead a = new AfootAhead{b: b, own: own, u: upright(b.tall * 555 / 1000, b.weight * 1000, 700, afoot_flat(), afoot_flat()), dice: habits * 7919 + 17, clock: 0,
-        does_: AfootDoes.Stands, since: 0, goal: p3(x, 0, z), going: false, pace: 0, course: face, turned_to: face, sight: p3(0, 0, 0), sees_it: false,
+        does_: DOES_STANDS_, since: 0, goal: p3(x, 0, z), going: false, pace: 0, course: face, turned_to: face, sight: p3(0, 0, 0), sees_it: false,
         face: new AfootTurner{at_: face * 1000, speed: 0}, head: new AfootTurner{at_: 0, speed: 0}, feet: new List<P3>(), yaws: new List<int>(), steps: new List<List<Footstep_>>(),
         phase: 0, phase_from: 0, phase_to: 0, even: p3(0, 0, 0), gains: p3(0, 0, 0), on: 0, old_push: p3(0, 0, 0), lands: 400, both: 100, lifted: false, first_step: false, gone: 0, arrives: false, short_by: 0, out_of_reach: 0,
         aim: p3(0, 0, 0), next_at: p3(0, 0, 0), next_yaw: 0, wish: p3(0, 0, 0), wide: wide, toed: toed, leans_to: 512, leaning: 512, back_to: 512, changes_at: 0, fidgets_until: 0, looks_at: 0, looking: 0,
