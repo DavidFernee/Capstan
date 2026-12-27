@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library guesses soft brick as soft brick, and takes twenty more figures for glass, steel, iron, leather, wool, rubber and slate from sources.

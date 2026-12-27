@@ -1,0 +1,91 @@
+// Keel robot: plan. Works out how this robot would do a movement, and goes through all of it before any motor turns.
+//
+//   match(rehearsed(m,limits,480)){case Ready(p){...}case Refused(why){...}}
+//
+// A HandPlan is closed and `rehearsed` is the only way to have one. Every step of the movement is worked out exactly as it will be asked of the
+// motors, and refused if at any step a joint would leave its range, go faster or change speed more sharply than nine tenths of its limit, a
+// finger could not reach, two fingers would touch, or a fingertip is asked to press too hard. So a movement that is too quick for the robot
+// is turned down with the reason, and not played badly.
+const int OVER=120;                     // how far above things a finger waits, tenths of a millimetre
+const int REACHES=60;const int LETS=70;                  // how far aside of its place a finger holds on while the hand moves away
+const int CLEAR=125;                    // least from fingertip to fingertip
+const int PAST=1677722;                 // a fortieth of a radian
+const int RISES=95;const int CROSSES=110;    // ms to come up, and to go across
+const int LIFTS=45;                     // ms from letting go until a fingertip is clear of the keys beside it; until then it may not go across
+const int IN_FROM_FRONT=250;            // where a finger with nothing to do waits, in from the front edge
+export struct Goal { List<int> q;List<int> force;List<int> push; }          // where each joint is to be, the most its motor may use, and, once it is only pressing, how far past where it stands to aim
+struct Way { List<int> when;List<int> goes;List<int> rail; }                    // when a hand is to be where, and when it leaves for there
+export opaque struct HandPlan { List<Contact> l;List<int> until;List<Way> ways;int hz;int ticks;int peak_joint;int peak_rail;
+    int length(){return self.ticks;} int hands(){return self.ways.len();} int rate(){return self.hz;}
+    int most_used_joint(){return self.peak_joint;} int most_used_rail(){return self.peak_rail;}      // the nearest it comes to a speed limit, hundredths
+    int held_ms(int i){return self.until[i]-self.l[i].at;}
+    // Where everything is to be at a moment, ms x 1024. False if a finger cannot be there.
+    bool goal(int t,Goal g){for(int j=0;j<g.q.len();j+=1){g.force[j]=-1;g.push[j]=0;}bool ok=true;
+        for(int h=0;h<self.ways.len();h+=1){int hand=eased_path(self.ways[h],t);g.q[rail_of(h)]=hand;for(int f=0;f<FINGERS;f+=1){if(!self.finger(h*FINGERS+f,t,hand,g)){ok=false;}}}return ok;}
+    bool finger(int f,int t,int hand,Goal g){
+        int home=hand+mm(f%FINGERS*ABREAST);int off=0;int z=mm(IN_FROM_FRONT);int high=mm(OVER);bool pressing=false;int mn=0;bool down_=false;
+        for(int i=0;i<self.l.len();i+=1){Contact c=self.l[i];if(finger_for(c,self.ways.len())!=f){continue;}
+            int down=way_down(c);int start=c.at-down*72/100;int up=self.until[i];int from=(start-CROSSES)*1024;
+            if(t<from){break;}if(t>=(up+RISES+CROSSES)*1024){continue;}
+            int over=eased_f(t-from,CROSSES*1024);int low=0;
+            if(t>=start*1024){low=eased_f(t-start*1024,down*1024);}
+            if(t>=up*1024){low=f_mul(low,F_ONE-eased_f(t-up*1024,RISES*1024));over=F_ONE-eased_f(t-(up+LIFTS)*1024,LETS*1024);}
+            else if(low>F_ONE/2){pressing=true;mn=c.press;down_=low==F_ONE;}
+            int to=mm(c.x)-home;int near=f_div(f_mul(to,mm(REACHES)),mm(REACHES)+f_abs(to));to=near+f_mul(to-near,low);off+=f_mul(to-off,over);          // it does not stretch across its neighbours for something still far away
+            z+=f_mul(mm(c.z)-z,over);high-=f_mul(mm(OVER+c.deep)-mm(c.y),low);}
+        if(!bends(g.q,f,off,z-mm(KNUCKLES_IN),mm(KNUCKLES_UP)-high-mm(THICK))){return false;}
+        if(pressing){          // and no motor may use more than is needed to press so hard, the finger's own weight helping
+            g.force[knuckle_of(f)]=q_max(pulls(mn,ahead_of_knuckle(g.q,f))-weighs_knuckle(g.q,f),qn(1,1000));
+            g.force[middle_of(f)]=q_max(pulls(mn,q_max(ahead_of_middle(g.q,f),0))-weighs_middle(g.q,f),qn(1,1000));}
+        // Once it is down, each motor pushes from wherever its joint stands, the way that presses straight down. Aiming at a place instead, on a
+        // key that grips the fingertip, set the two motors against each other and pressed half as hard again as was asked.
+        if(down_){g.push[knuckle_of(f)]=PAST;g.push[middle_of(f)]=f_mul(PAST,f_least(f_most(ahead_of_middle(g.q,f)*100,-F_ONE),F_ONE));}
+        return true;}
+}
+export enum Rehearsed { Ready(HandPlan p), Refused(List<string> why) }
+export Goal goal_(int hands){int n=hands*JOINTS;return new Goal{q:new List<int>(n,0),force:new List<int>(n,-1),push:new List<int>(n,0)};}
+// Which finger does it, from the left: a left hand's little finger comes first. A robot with one hand has a right hand.
+export int finger_for(Contact c,int hands){if(hands==1){return c.part-1;}if(c.hand==HAND_LEFT){return FINGERS-c.part;}return FINGERS+c.part-1;}
+// Three quarters of the way down it is going its fastest: so many ms to come down from where it waits.
+int way_down(Contact c){return f_most((OVER+c.deep)*150/c.speed,20);}
+// From 0 to 1, starting and stopping gently.
+int eased_f(int i,int n){if(i<=0){return 0;}if(i>=n){return F_ONE;}int u=i*F_ONE/n;return f_mul(f_mul(u,u),3*F_ONE-2*u);}
+int eased_path(Way w,int t){List<int> when=w.when;List<int> goes=w.goes;List<int> l=w.rail;int n=when.len();if(t<=when[0]*1024){return l[0];}for(int i=0;i+1<n;i+=1){if(t<when[i+1]*1024){return l[i]+f_mul(l[i+1]-l[i],eased_f(t-goes[i]*1024,(when[i+1]-goes[i])*1024));}}return l[n-1];}
+export Rehearsed rehearsed(Movement m,Limits lim,int hz,int hands){
+    List<string> why=new List<string>();List<Contact> l=new List<Contact>();
+    for(int i=0;i<m.count();i+=1){Contact c=m.get(i);l.push(c);
+        if(hands==1&&c.hand!=HAND_RIGHT){why.push($"contact {i+1} is for the left hand, and this robot has only a right");}
+        if(c.part>FINGERS||c.kind!=PRESS||c.frame!=0||c.ny>-999){why.push($"contact {i+1} is not a fingertip pressing straight down on something that stands still, which is all this robot can do yet");}
+        if(c.press>lim.hardest()){why.push($"contact {i+1} asks for {c.press} mN at a fingertip, and {lim.hardest()} is the most");}}
+    if(why.len()>0){return Rehearsed.Refused(why);}
+    List<Way> ways=new List<Way>();for(int h=0;h<hands;h+=1){ways.push(way_of(l,lim,h,hands));}
+    HandPlan p=new HandPlan{l:l,until:new List<int>(),ways:ways,hz:hz,ticks:(m.ends()+600)*hz/1000,peak_joint:0,peak_rail:0};
+    // A finger holds on until its time is up or the hand is about to go too far, as a pianist's does, and lifts clear before it goes across.
+    for(int k=0;k<l.len();k+=1){Contact c=l[k];int t=c.at;int f=finger_for(c,hands);int place=mm(c.x-f%FINGERS*ABREAST);while(t<c.at+c.hold&&f_abs(place-eased_path(ways[f/FINGERS],(t+LIFTS)*1024))<=mm(REACHES)){t+=1;}p.until.push(t);}
+    int joints=hands*JOINTS;Goal g=goal_(hands);List<int> was=new List<int>(joints,0);List<int> speed=new List<int>(joints,0);
+    for(int k=0;k<p.ticks;k+=1){int ms=k*1000/hz;
+        if(!p.goal(k*1024000/hz,g)){why.push($"at {ms} ms a finger cannot reach");break;}
+        for(int f=1;f<hands*FINGERS;f+=1){int right=0;int left=0;for(int i=0;i<2;i+=1){right=f_most(right,stands_(g.q,f-1,i==1).aside);left=f_least(left,stands_(g.q,f,i==1).aside);}
+            if(f%FINGERS>0){if(mm(ABREAST)+left-right<mm(CLEAR)){why.push($"at {ms} ms fingers {f%FINGERS} and {f%FINGERS+1} from the left would touch");}}
+            else if(hands_apart(g.q[rail_of(f/FINGERS-1)],g.q[rail_of(f/FINGERS)],right,left)<mm(CLEAR)){why.push($"at {ms} ms the two hands would touch");}}
+        for(int j=0;j<joints;j+=1){int q=g.q[j];string who=name_of(j);if(hands>1){if(j<JOINTS){who="the left hand, "+who;}else{who="the right hand, "+who;}}
+            if(q<lim.lo(j)||q>lim.hi(j)){why.push($"at {ms} ms {who} would leave its range");}
+            if(k>0){int v=(q-was[j])*hz;int used=f_abs(v)*100/lim.fast(j);if(j%JOINTS==0){p.peak_rail=f_most(p.peak_rail,used);}else{p.peak_joint=f_most(p.peak_joint,used);}
+                if(used>90){why.push($"at {ms} ms {who} would have to go at {used} percent of its greatest speed");}
+                if(k>1){int sharp=f_abs(v-speed[j])*hz/(lim.sharp(j)/100);if(sharp>90){why.push($"at {ms} ms {who} would have to change speed at {sharp} percent of its limit");}}
+                speed[j]=v;}
+            was[j]=q;}
+        if(why.len()>0){break;}}
+    if(why.len()>0){return Rehearsed.Refused(why);}
+    return Rehearsed.Ready(p);
+}
+FingerAt stands_(List<int> q,int f,bool tip){return place_of(q[swing_of(f)],q[knuckle_of(f)],q[middle_of(f)],tip);}
+export string name_of(int n){int j=n%JOINTS;if(j==0){return "the rail";}int f=(j-1)/3+1;int k=(j-1)%3;if(k==0){return $"finger {f}'s swing";}if(k==1){return $"finger {f}'s knuckle";}return $"finger {f}'s middle joint";}
+// Where one hand goes: over each contact as it is made, or between those made together. A hand with nothing to do waits at its own end.
+Way way_of(List<Contact> l,Limits lim,int h,int hands){Way w=new Way{when:new List<int>(),goes:new List<int>(),rail:new List<int>()};
+    int i=0;while(i<l.len()){int n=0;int sum=0;int first=-1;int k=i;while(k<l.len()&&(first<0||l[k].at<first+30)){int f=finger_for(l[k],hands);if(f/FINGERS==h){if(first<0){first=l[k].at;}sum+=mm(l[k].x-f%FINGERS*ABREAST);n+=1;}k+=1;}i=k;if(n>0){w.when.push(first);w.rail.push(sum/n);}}
+    if(w.when.len()==0){w.when.push(0);if(h==0){w.rail.push(lim.lo(0));}else{w.rail.push(lim.hi(0));}}
+    // It waits over each as long as it can and still be at the next in time, using eight tenths of what the rail may do.
+    for(int k=0;k<w.when.len();k+=1){int far=0;int until=w.when[k];if(k+1<w.when.len()){far=f_abs(w.rail[k+1]-w.rail[k]);until=w.when[k+1];}
+        int by_speed=f_div(far*3/2,lim.fast(0)*8/10);int by_change=f_root(f_div(far*6,lim.sharp(0)*8/10)*F_ONE);w.goes.push(f_most(w.when[k],until-f_to(f_most(by_speed,by_change),1000)-1));}
+    return w;}

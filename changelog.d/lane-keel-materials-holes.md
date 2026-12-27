@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library says how much of a spar's strength is left by a bolt hole or a sheave slot, by its size and which way it faces.

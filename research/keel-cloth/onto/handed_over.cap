@@ -1,0 +1,37 @@
+// Writes somebody down in the clothes that programs/dressmaker.cap hung on them, for a program too full for these people to have them in it.     handed_over WHO FINE MOMENT
+// FINE: 1000 as fine as can be, 3000 three times coarser. Reads worn.csv, and poses.csv if there is one; writes dressed.csv, in the form of research/keel-twin/people/written_down.cap, by the thread that made it.
+// Whole numbers. How many corners, how many triangles, and how many of the corners are hair; then nine numbers for each corner; then the three corners of each triangle, from 0.
+// A corner: its place, in 1/32 mm from where poses.csv measures from, or without one from the ground between the feet; x to their left, y up and z the way they face; where it faces, 16384 long; its colour, 0xRRGGBB; what it is made of; and 0.
+// Made of: 1 skin, 2 an eye or a tooth, 3 hair, 4 woven cloth, 5 leather, 6 metal, 7 something hard and painted.
+const int LOCKS=1700;const int LOCK=220;                    // of so many hairs few are kept, and each of those is as wide as a lock
+struct Book { List<CsvText> l;CsvText now_;int n;int corners;List<int> tri; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+// The same with no two corners nearer than about `cell`: for shoes, which are made far finer than anybody sees from a few steps off.
+Carved plainer(Carved f,int cell){int n=f.pos.len()/3;int size=1<<20;List<int> held=new List<int>(size,-1);List<int> to=new List<int>(n,0);for(int i=0;i<n;i+=1){int a=(f.pos[i*3]+(1<<24))/cell;int b=(f.pos[i*3+1]+(1<<24))/cell;int c=(f.pos[i*3+2]+(1<<24))/cell;int at_=(a*73856093+b*19349663+c*83492791)%size;
+        while(true){int k=held[at_];if(k<0){held[at_]=i;to[i]=i;break;}if((f.pos[k*3]+(1<<24))/cell==a&&(f.pos[k*3+1]+(1<<24))/cell==b&&(f.pos[k*3+2]+(1<<24))/cell==c){to[i]=k;break;}at_=(at_+1)%size;}}
+    Carved g=as_it_was(f);g.tri=new List<int>();g.of_=new List<int>();for(int t=0;t<f.of_.len();t+=1){int a=to[f.tri[t*3]];int b=to[f.tri[t*3+1]];int c=to[f.tri[t*3+2]];if(a!=b&&b!=c&&a!=c){g.tri.push(a);g.tri.push(b);g.tri.push(c);g.of_.push(f.of_[t]);}}return g;}
+Book book_(){return new Book{l:new List<CsvText>(),now_:"",n:0,corners:0,tri:new List<int>()};}
+int bright(int v){return m_clamp(whole_root_(m_max(v,0)*16),0,255);}
+int seen_rgb(Paints p,Stock_ m,int u,int v,int in_,P3 q){Look_ see=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};seen_as(p,see,m,u,v,in_,0,0,0,q.x,q.y,q.z,60,true);return (bright(see.r)<<16)|(bright(see.g)<<8)|bright(see.b);}
+// Where hair grows, in cells of 5 mm: so few locks are kept that the skin between them has to be darkened as the rest would darken it.
+// The cells fill a box 400 mm wide round the head, and nothing outside it has one: a hand may come anywhere else.
+const int CELL_=160;const int ACROSS_=80;const int CELLS_=ACROSS_*ACROSS_*ACROSS_;
+int cell_at(P3 o,int x,int y,int z){int half=ACROSS_/2*CELL_;int a=x-o.x+half;int b=y-o.y+half;int c=z-o.z+half;if(a<0||b<0||c<0){return -1;}a=a/CELL_;b=b/CELL_;c=c/CELL_;if(a>=ACROSS_||b>=ACROSS_||c>=ACROSS_){return -1;}return (a*ACROSS_+b)*ACROSS_+c;}
+List<int> rooted(Camera_ c,P3 o){List<int> l=new List<int>(CELLS_,-1);for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;if(f.parts.len()==0||f.parts[0].matter!=OF_HAIR||f.of_.len()<=60000){continue;}for(int k=0;k<f.pos.len()/6;k+=1){if(f.grain[k*6+1]!=0){continue;}int x=f.pos[k*6];int y=f.pos[k*6+1];int z=f.pos[k*6+2];int e=-1;
+        for(int n=0;n<27;n+=1){int at_=cell_at(o,x+(n%3-1)*CELL_,y+(n/3%3-1)*CELL_,z+(n/9-1)*CELL_);if(at_>=0&&l[at_]<0){if(e<0){e=0x1A130E;if(f.grain.len()>k*6+2){e=seen_rgb(c.paints,f.parts[0],f.grain[k*6],0,f.grain[k*6+2],p3(x,y,z));}}l[at_]=e;}}}}return l;}
+int mixed_(int a,int b,int k){int o=0;for(int i=0;i<3;i+=1){int u=(a>>(i*8))&255;int v=(b>>(i*8))&255;o=o|((u+(v-u)*k/1000)<<(i*8));}return o;}
+void hairs(Book w,Carved f,Rig r,Paints p,int floor){int many=0;int n=f.pos.len()/6;for(int i=0;i<n;i+=1){if(f.grain[i*6+1]==0){many+=1;}}int every=m_max(many/LOCKS,1);int hair=0;int i=0;
+    while(i<n){int to=i+1;while(to<n&&f.grain[to*6+1]!=0){to+=1;}hair+=1;if(hair%every==0){int step=m_max((to-i)/9,1);int last=-1;for(int e=i;e<to;e+=step){if(e+step>=to){e=to-1;}
+        P3 a=p3(f.pos[e*6],f.pos[e*6+1],f.pos[e*6+2]);P3 b=p3(f.pos[e*6+3],f.pos[e*6+4],f.pos[e*6+5]);P3 side=one_long(less(b,a));P3 mid=p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);int half=LOCK/2;if(e==to-1){half=LOCK/6;}P3 u=one_long(less(mid,r.head.o));int rgb=seen_rgb(p,f.parts[0],f.grain[e*6],f.grain[e*6+1],f.grain[e*6+2],mid);
+        for(int k=-1;k<=1;k+=2){P3 v=along_by(mid,side,k*half);w.add($"{v.x},{v.y-floor},{v.z},{u.x>>6},{u.y>>6},{u.z>>6},{rgb},3,0\n");w.corners+=1;}
+        if(last>=0){w.tri.push(last);w.tri.push(last+1);w.tri.push(last+2);w.tri.push(last+1);w.tri.push(last+3);w.tri.push(last+2);}last=w.corners-2;}}i=to;}}
+int main(){List<Tainted> a=args(3,8,24);if(a.len()!=3){return 2;}int who=m_clamp(number_of(a[0]),0,CUSTOMERS-1);int fine=m_clamp(number_of(a[1]),1000,6000);
+    if(let here=host_start_directory("read,write,create")){Paints p=paints();Turnout w=customer(who);List<List<int>> all_=moments_in(here);Rig r=as_they_stand(who,w.b,all_,number_of(a[2]));Camera_ c=view_(p,p3(0,0,0),0,4600,1250,100,24);if(before_camera(c,here,who,fine,r,w,0)<3){return 1;}
+        int floor=1<<40;for(int i=0;i<c.l.len();i+=1){for(int k=1;k<c.l[i].f.pos.len();k+=3){floor=m_min(floor,c.l[i].f.pos[k]);}}if(all_.len()>0){floor=0;}List<int> roots=rooted(c,r.head.o);Book t=book_();int hair=0;
+        for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;if(f.parts.len()==0){continue;}int m=f.parts[0].matter;if(m==OF_HAIR&&f.of_.len()>60000){int n0=t.corners;hairs(t,f,r,p,floor);hair+=t.corners-n0;continue;}
+            if(m==OF_RUBBER||m==OF_PLAIN){f=plainer(f,6*PER_MM);}if(m==OF_FINGERNAIL){f=plainer(f,PER_MM*3/2);}List<int> to=new List<int>(f.pos.len()/3,-1);for(int e=0;e<f.of_.len()*3;e+=1){int k=f.tri[e];if(to[k]<0){to[k]=t.corners;t.corners+=1;P3 q=p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);int of_=f.parts[f.of_[e/3]].matter;int made=4;
+                if(of_==OF_SKIN||of_==OF_FINGERNAIL){made=1;}if(of_==OF_EYEBALL||of_==OF_TOOTH){made=2;}if(of_==OF_HAIR){made=3;hair+=1;}if(of_==OF_RUBBER||of_==OF_PLAIN){made=5;}if(of_==OF_CLOTH&&f.parts.len()==2&&f.of_[e/3]==1&&f.grain.len()>0){made=5;if(q.y>r.head.o.y){made=7;}}
+                int rgb=seen_rgb(p,f.parts[f.of_[e/3]],f.grain[k*3],f.grain[k*3+1],f.grain[k*3+2],q);if(made==1){int h=cell_at(r.head.o,q.x,q.y,q.z);if(h>=0&&roots[h]>=0){rgb=mixed_(rgb,roots[h],620);}}
+                w_corner(t,q,p3(f.nor[k*3],f.nor[k*3+1],f.nor[k*3+2]),floor,rgb,made);}t.tri.push(to[k]);}}
+        Book b=book_();b.add($"{t.corners},{t.tri.len()/3},{hair}\n");b.add(t.all());for(int i=0;i<t.tri.len();i+=3){b.add($"{t.tri[i]},{t.tri[i+1]},{t.tri[i+2]}\n");}println($"{t.corners} corners, {t.tri.len()/3} triangles, {hair} corners of hair");if(dir_write_csv(here,"dressed.csv",b.all())!=0){return 1;}}return 0;}
+void w_corner(Book t,P3 q,P3 u,int floor,int rgb,int made){t.add($"{q.x},{q.y-floor},{q.z},{u.x},{u.y},{u.z},{rgb},{made},0\n");}

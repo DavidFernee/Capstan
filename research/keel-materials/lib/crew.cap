@@ -1,0 +1,24 @@
+// What a crew can do when a squall strikes: let the sheets fly, and turn her into the wind. How soon they must. Angles in degrees, winds m/s, times seconds.
+// step allocates nothing. Any argument from 0 to 1,000,000 is safe, but for steps, as in squall.cap.
+// Needs real.cap, load.cap, change.cap, canvas.cap, heel.cap and squall.cap.
+
+// The share of its push that a sail keeps when let fly: drag 0.2, MEASURED on flogging sails head to wind in a wind tunnel (Tacking in the Wind Tunnel,
+// https://www.researchgate.net/publication/260753108_Tacking_in_the_Wind_Tunnel , seen in a search extract), over the 1.54 of heel.cap.
+export const int LOOSE_SAIL=34862007;
+export struct Crewed {
+    Swaying s;int full;                    // the ship, and the sail set, m2
+    int notices;int eases;                 // from the squall's striking until they act; and to let all the sheets run, or FULL if they cannot
+    int turns;int bow;                     // how many degrees a second she turns to the wind, 0 for not; and how far off the bow it was
+    int jams_at;                           // leaning past this the booms are in the water and the sheets will not run
+    int since;int slack;                   // seconds since the squall struck; how much of the sheets has run, 0 to 1
+    void start(int lean){self.s.ship.area=self.full;self.s.start(lean);self.since=0;self.slack=0;}
+    // The share of the sails' push now left. ASSUMED: all of it with the wind 45 degrees or more off the bow, and none but the drag of loose sails at 25 or less.
+    int pushes(){int a=Q_ONE-q_mul(self.slack,Q_ONE-LOOSE_SAIL);int t=self.since-self.notices;if(self.turns<=0||t<=0){return a;}int off=self.bow-q_min(up(lg(self.turns)+lg(t)),q_int(180));return q_min(a,slides(off,q_int(25),LOOSE_SAIL,q_int(45),Q_ONE));}
+    void step(int wind,int slope,int seconds){int dt=q_clamp(seconds,0,Q_ONE/10);self.since=q_min(self.since+dt,q_int(1000000));if(self.since>self.notices&&self.eases<FULL&&q_abs(self.s.lean)<self.jams_at){if(self.eases<=dt){self.slack=Q_ONE;}else{self.slack=q_min(self.slack+q_div(dt,self.eases),Q_ONE);}}
+        self.s.ship.area=q_mul(q_min(self.full,q_int(1000000)),self.pushes());self.s.step(wind,slope,dt);} }
+// The most she leans when a squall rises from one wind to another in so many seconds and the crew do as they are set to; 180 if her hatches go under. She starts at the lean of the first wind.
+export int crewed_leans(Crewed c,int from,int to,int rise,int seconds){c.s.ship.area=c.full;int d=c.s.ship.heels_to(from);if(d>=q_int(180)){return d;}c.start(d);int most=d;int n=q_to(q_clamp(seconds,0,q_int(600)),60);int dt=Q_ONE/60;
+    for(int i=0;i<n;i+=1){int t=i*dt;int w=to;if(t<rise){w=from+q_mul(to-from,q_div(t,rise));}c.step(w,0,dt);most=q_max(most,c.s.lean);if(c.s.lost){return q_int(180);}}return most;}
+// The longest they can wait before they act and still save her, up to a minute: FULL if she needs no saving, and -1 if nothing they do is soon enough. A search, by halving: for setting up, not for a step.
+export int can_wait(Crewed c,int from,int to,int rise){int was=c.notices;c.notices=q_int(60);if(crewed_leans(c,from,to,rise,q_int(60))<q_int(180)){c.notices=was;return FULL;}c.notices=0;if(crewed_leans(c,from,to,rise,q_int(60))>=q_int(180)){c.notices=was;return -1;}
+    int lo=0;int hi=q_int(60);for(int i=0;i<12;i+=1){int x=lo+(hi-lo)/2;c.notices=x;if(crewed_leans(c,from,to,rise,q_int(60))<q_int(180)){lo=x;}else{hi=x;}}c.notices=was;return lo;}

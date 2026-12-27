@@ -1,0 +1,38 @@
+// A plank that dries or wets unevenly: how hard its layers pull at one another, how that eases as the wood gives, and whether and how deep its faces split.
+//
+//   Drying p=new_drying(qn(50,1000),q_int(30),JARRAH_DAMP,q_int(1148),qn(75,10),GIVES_RINGS);     a jarrah plank 50 mm thick, green, sawn so that its width lies round the rings: its stiffness and shrinkage that way, and how it gives
+//   p.day(q_int(14),q_int(14));                      a day with its faces at 14%
+//   p.pulled(0)   p.pulled(LAYERS/2)                 MPa in the layer at the first face, and in the middle: over nought pulled apart, under it pressed
+//   p.strained(0)                                    how far that layer has been stretched, a share: over SPLITS_AT it splits
+//   p.splits()    p.splits_back()                    how deep the splits are, m, in from the first face and from the other
+//   p.narrows()                                      how much narrower the plank is than when it was made, a share, under nought if wider
+//   steadiest_pull(qn(75,10),GIVES_RINGS)            MPa: the most that slow drying can hold in wood that gives so
+//
+// Lengths metres, stresses MPa, moisture and shrinkage per cent, speeds in millionths of mm2/s. Any argument from -1,000,000 to 1,000,000 is safe; a day allocates nothing. Needs real.cap, load.cap, layers.cap and slack.cap.
+//
+// HOW. The layers of layers.cap each want a width of their own, by their damp, and must share one: the plank is held flat, or dries alike from both faces, and nothing holds its edges. So their pulls balance. Each layer's stretch is part spring, softer as it wets (damp_softens), and part given for good.
+// WOOD GIVES AS IT DRIES. Loaded while its moisture changes it stretches for good, in proportion to the pull and to the change, however slow: that, and not time, is what saves a drying plank. GIVES_RINGS and GIVES_RAYS are 0.0535 and 0.0178 for each MPa and each change of the whole of its moisture as a share (100 points), the means of nine each on
+// shining gum, Eucalyptus nitens, sapwood drying from 22 to 12% at 30 degrees (Perez and others, BioResources 11, 8277, 2016, table 2, read in a summary, which does not say that the moisture is a share; as per cent wood could never be pulled past a tenth of a MPa, and it was measured at several). The same for jarrah, wetting or drying, pulled or pressed: ASSUMED.
+// Pine is taken to give two to four times as much. And it gives with time as well, by slow_gives of slack.cap.
+// SPLITS. A layer splits when it has been stretched 2% beyond what its own damp accounts for: the rule of Queensland's hardwood drying project, "generally" a sign of it (https://era.dpi.qld.gov.au/id/eprint/3139/1/PN01.1302_Improved_drying_schedules_2005.pdf , seen in a search extract). A split layer bears no more pull, only pressure once it has closed.
+// It says how many layers deep, a twelfth of the thickness each, and not how many splits or how long. What the point of a split does to the wood ahead of it is left out, so it may run deeper than this.
+export const int GIVES_RINGS=14361297;export const int GIVES_RAYS=4778151;export const int SPLITS_AT=5368709;
+export int steadiest_pull(int shrinks,int gives){int s=q_clamp(shrinks,0,q_int(25));if(s<=0){return 0;}if(gives<=0){return FULL;}return up(q_min(lg(s)-lg(q_int(18))-lg(gives),LN_FULL));}
+export struct Drying { Sliced damp;List<int> was;List<int> set_;List<int> pull;List<int> firm;List<int> free_;List<bool> gone;List<bool> bears;
+    int thick;int stiff;int shrinks;int gives;int from;int age;int width;                 // from: the moisture it was made at; width: how far it has widened, a share
+    int wants(int i){return q_mul(self.shrinks,self.damp.layer(i)-self.from)/1800;}
+    void day(int one,int other){for(int i=0;i<LAYERS;i+=1){self.was[i]=self.damp.layer(i);}self.damp.day(one,other);int then=slow_gives(self.age);self.age=q_min(self.age+1,1000000);int eases=Q_ONE-up(-(slow_gives(self.age)-then));
+        for(int i=0;i<LAYERS;i+=1){int e=up(lg(self.stiff)+lg(damp_softens(self.damp.layer(i))));int moved=q_abs(self.damp.layer(i)-self.was[i])/100;self.firm[i]=q_div(e,Q_ONE+q_mul(q_mul(e,self.gives),moved));self.free_[i]=self.wants(i)+self.set_[i];self.bears[i]=true;}
+        bool same=false;for(int go=0;go<3*LAYERS&&!same;go+=1){int all=0;int sum=0;for(int i=0;i<LAYERS;i+=1){if(self.bears[i]){all+=self.firm[i];sum+=q_mul(self.firm[i],self.free_[i]);}}self.width=0;if(all>0){self.width=q_div(sum,all);}
+            same=true;for(int i=0;i<LAYERS;i+=1){if(self.width-self.wants(i)>SPLITS_AT){self.gone[i]=true;}bool holds=!(self.gone[i]&&self.width>self.free_[i]);if(holds!=self.bears[i]){self.bears[i]=holds;same=false;}}}
+        for(int i=0;i<LAYERS;i+=1){int s=0;if(self.bears[i]){s=q_mul(self.firm[i],self.width-self.free_[i]);}self.pull[i]=s;int moved=q_abs(self.damp.layer(i)-self.was[i])/100;int e=up(lg(self.stiff)+lg(damp_softens(self.damp.layer(i))));
+            self.set_[i]=q_clamp(self.set_[i]+q_mul(q_mul(s,self.gives),moved)+q_mul(q_div(s,q_max(e,1)),eases),-Q_ONE,Q_ONE);}}
+    int pulled(int i){return self.pull[q_clamp(i,0,LAYERS-1)];}
+    int strained(int i){return self.width-self.wants(q_clamp(i,0,LAYERS-1));}
+    int splits(){int n=0;while(n<LAYERS/2&&self.gone[n]){n+=1;}return self.thick/LAYERS*n;}
+    int splits_back(){int n=0;while(n<LAYERS/2&&self.gone[LAYERS-1-n]){n+=1;}return self.thick/LAYERS*n;}
+    bool splits_within(){for(int i=LAYERS/3;i<LAYERS-LAYERS/3;i+=1){if(self.gone[i]&&!self.gone[0]&&!self.gone[LAYERS-1]){return true;}}return false;}
+    int narrows(){return -self.width;}
+}
+export Drying new_drying(int thick,int moisture,int speed,int stiff_across,int shrinks,int gives){int m=q_clamp(moisture,0,q_int(30));int t=q_clamp(thick,Q_ONE/1000,q_int(1000));
+    return new Drying{damp:new_sliced(t,m,speed),was:new List<int>(LAYERS,m),set_:new List<int>(LAYERS,0),pull:new List<int>(LAYERS,0),firm:new List<int>(LAYERS,0),free_:new List<int>(LAYERS,0),gone:new List<bool>(LAYERS,false),bears:new List<bool>(LAYERS,true),thick:t,stiff:q_clamp(stiff_across,Q_ONE,q_int(100000)),shrinks:q_clamp(shrinks,0,q_int(25)),gives:q_clamp(gives,0,q_int(10)),from:m,age:0,width:0};}
