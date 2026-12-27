@@ -1,0 +1,13 @@
+// Every woman wears a bra and briefs, whatever a program asks for: there is cloth there, and no skin beneath it to be seen.
+struct Worn_marks { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+// Drawn, then every piece of skin in the picture looked at: how many of its corners in use lie more than 40 mm inside the bra, and inside the briefs.
+void dressed_(Worn_marks t,string how,Athlete a,Paints p){a.coarse=3000;a.few=4;a.pose=standing_pose();Camera_ c=camera_at(p3(0,30000,150000),p3(0,30000,0),85,80,p);a.enter(c);Physique b=a.b;Rig r=a.rig;int per=PER_MM*(b.tall*1000/1750)/1000;List<Edge_> bra=neckline_(b,r,per,4);int up=0;int down=0;int cloth=0;int skin=0;
+    for(int k=0;k<c.l.len();k+=1){Carved f=c.l[k].f;for(int i=0;i<f.of_.len();i+=1){int kind=f.parts[f.of_[i]].matter;int n=f.tri[i*3];P3 v=p3(f.pos[n*3],f.pos[n*3+1],f.pos[n*3+2]);P3 h=r.pelvis.back(v);bool in_bra=cut_at_(bra,v)< -40*8&&m_abs(r.chest.back(v).x)<150*per;bool in_briefs=h.y<40*per&&h.y> -20*per&&m_abs(h.x)<150*per;
+            if(kind==OF_SKIN){skin+=1;if(in_bra){up+=1;}if(in_briefs){down+=1;}}else if(in_bra){cloth+=1;}}}
+    t.that(skin>200&&cloth>60&&up==0&&down==0,$"{how}: {cloth} pieces of cloth over the chest; pieces of skin under a bra {up}, under briefs {down}, elsewhere {skin}");}
+// Which outfit, 0 to 5, so that they can be tried side by side.
+int which_(Tainted a){for(int i=0;i<6;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> l=args(1,8,8);if(l.len()!=1){return 2;}int k=which_(l[0]);if(k<0){return 2;}Worn_marks t=new Worn_marks{good:0,bad:0};Paints p=paints();int who=12;if(k==1){who=26;}if(k==2){who=43;}if(k==3){who=57;}if(k==4){who=71;}if(k==5){who=88;}Athlete a=anyone(who,p);string how="in a singlet";a.sleeve=0;
+    if(k==1){how="in long sleeves";a.sleeve=600;}if(k==2){how="with no shirt";a.bare=true;}if(k==3){how="in very short shorts";a.leg=60;}
+    if(k==4){how="asked to go without";a.bare=true;a.leg=60;a.bottoms=0xE0B090;a.under=0xE0B090;}if(k==5){how="in a swimsuit";a.bare=true;a.suit=60;}
+    t.that(a.b.woman,"she is a woman");dressed_(t,how,a,p);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
