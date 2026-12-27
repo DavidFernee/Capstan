@@ -36,6 +36,13 @@ export struct Live {
     int latest;                 // the worst delay of a decision
 }
 
+// Whether these are the words of a key. One that is all the same number was never drawn.
+bool is_key(List<int> key) {
+    if (key.len() != STORAGE_KEY_WORDS) { return false; }
+    for (int i = 1; i < key.len(); i += 1) { if (key[i] != key[0]) { return true; } }
+    return false;
+}
+
 // The pages of the flash chip that a program gets: all of them for the storage program, none for any other.
 int chip_for(Plan p, int program) {
     if (p.programs[program].role == Role.Storage) { return p.chip; }
@@ -43,8 +50,30 @@ int chip_for(Plan p, int program) {
 }
 
 // Start a plan's programs, each with the memory that the plan says and no other, and look again at what each got.
-export Begun start_planned(Plan p, List<string> images) {
+export Begun start_planned(Plan p, List<string> images) { return start_with_key(p, images, new List<int>()); }
+
+const int STORAGE_KEY_WORDS = 4;
+
+// What the storage program is told, in this order: how many pages the chip has, how many programs save, for each its badge, its owner's number and its
+// blocks, and then the key.
+List<int> storage_words(Plan p, List<int> key) {
+    List<int> words = new List<int>();
+    words.push(p.chip);
+    words.push(p.areas.len());
+    for (int i = 0; i < p.areas.len(); i += 1) {
+        words.push(p.areas[i].program + 1);     // the badge that plan_start gives it
+        words.push(p.areas[i].owner);
+        words.push(p.areas[i].blocks);
+    }
+    for (int i = 0; i < key.len(); i += 1) { words.push(key[i]); }
+    return words;
+}
+
+// The same for a plan with storage, which does not start without a key: nothing is ever kept that is not sealed.
+export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     string fault = plan_fault(p);
+    if (fault == "" && p.chip > 0 && !is_key(key)) { fault = "storage needs a key"; }
+    if (fault == "" && p.chip == 0 && key.len() > 0) { fault = "a key is given to a plan without storage"; }
     if (fault != "") { return Begun.Not(fault); }
     if (images.len() != p.programs.len()) { return Begun.Not("the plan names other programs"); }
     List<Room> rooms = new List<Room>();
@@ -55,6 +84,7 @@ export Begun start_planned(Plan p, List<string> images) {
             for (int i = 0; i < programs.len(); i += 1) {
                 Loaded l = programs[i].loaded;
                 bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && program_end(l) - l.screen_first == p.programs[i].screen && l.room.chip == chip_for(p, i);
+                if (p.programs[i].role == Role.Storage) { programs[i].told = storage_words(p, key); }
                 if (!as_planned) { return Begun.Not("a program has other memory than its plan says"); }
             }
             return Begun.Programs(programs);
@@ -63,10 +93,11 @@ export Begun start_planned(Plan p, List<string> images) {
 }
 
 export Live live_new(Started system, Plan p, List<Running> programs) {
+    Desk desk = new_desk();
     Live l = new Live{
         system: system, programs: programs, domains: new List<int>(), threads: new List<int>(),
         waits: new List<bool>(programs.len(), false), asked: new List<bool>(programs.len(), false), ended: new List<int>(programs.len(), STILL_RUNNING),
-        slowest: new List<int>(programs.len(), 0), desk: new_desk(), began: 0, rate: machine_clock_rate(),
+        slowest: new List<int>(programs.len(), 0), desk: desk, began: 0, rate: desk.rate,
         current: -1, until: 0, latest: 0
     };
     List<int> seen = new List<int>(SCHED_MAX_DOMAINS, 0);

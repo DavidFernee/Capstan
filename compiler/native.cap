@@ -3677,6 +3677,16 @@ export void load32(NGen g, int dst, int base, int disp) {
     mem(g, dst, base, disp);
 }
 
+// mov dword [base + disp], r32 (rax..rdi only)
+export void store32(NGen g, int base, int disp, int src) {
+    if (g.arm) {
+        arm_store32(g, base, disp, src);
+        return;
+    }
+    nb(g, 137);
+    mem(g, src, base, disp);
+}
+
 // H0-C1: before anything touches memory above the page tables, check through a bounded view
 // that the boot information is a PVH start_info (version 1 or later, so it carries a memory
 // map) and that one usable-RAM entry of its map covers [NX_TEXT_BASE, NK_REGION +

@@ -95,6 +95,13 @@ export int machine_clock() { return only_in_a_kernel(); }
 
 export int machine_clock_rate() { return only_in_a_kernel(); }
 
+// The clock in nanoseconds, given the rate: to ask the processor for that can take 10 milliseconds. A program that can read it can time the others: only the storage program may.
+export int clock_now(int rate) {
+    int each = 10000000;                                // nanoseconds in the time that the rate is for
+    int now = machine_clock() & 1152921504606846975;
+    return now / rate * each + now % rate * each / rate;
+}
+
 // How many bytes the kernel has ever taken from its own memory. While programs run it should take none: what is
 // taken must be tidied up some day, and everything waits for that.
 export int machine_made() { return only_in_a_kernel(); }

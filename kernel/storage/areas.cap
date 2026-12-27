@@ -12,7 +12,7 @@
 // What is kept here is already sealed by the caller: a cell is a sealed block with its tag, and a root carries the
 // save's own key, wrapped. Everything read from the chip is checked before it is used, as it may have been changed.
 
-export const int CELL_WORDS = 66;               // 512 bytes, sealed, and 16 more that show they were not changed
+export const int CELL_WORDS = 68;               // 512 bytes, sealed, and 28 more: where the seal starts from, and what shows a change
 export const int KEY_WORDS = 8;                 // what a root keeps for its caller
 export const int STORE_MAX_AREAS = 16;
 export const int STORE_MAX_BLOCKS = 16777216;   // of one area: 8 GiB
@@ -30,7 +30,7 @@ const int ROOT_SECTORS = 2;
 // A flash chip. A word can be written where it was erased, or to turn more of its ones into zeros.
 export interface Chip<T> {
     int chip_read(T self, int word);
-    void chip_write(T self, int word, int value);
+    void chip_write(T self, int word, Tainted int value);   // what is kept may be anything, and where may not
     void chip_erase(T self, int sector);
     void chip_settle(T self);               // return when all that was written is there to stay
 }
@@ -88,7 +88,7 @@ int area_word<T: Chip<T>>(Store<T> s, StoreArea a, int offset) {
     return s.chip.chip_read(at);
 }
 
-void area_set<T: Chip<T>>(Store<T> s, StoreArea a, int offset, int value) {
+void area_set<T: Chip<T>>(Store<T> s, StoreArea a, int offset, Tainted int value) {
     int at = area_place(s.shape, a, offset);
     if (at >= 0) { s.chip.chip_write(at, value); }
 }
@@ -304,6 +304,12 @@ export int store_number<T>(Store<T> s, int who) {
     return s.clients[who].last.number;
 }
 
+// How many blocks the save that was begun has so far.
+export int store_begun<T>(Store<T> s, int who) {
+    if (!known_client(s, who) || !s.clients[who].saving) { return 0; }
+    return s.clients[who].next;
+}
+
 // Word `i` of what the caller kept with the last finished save.
 export int store_key<T>(Store<T> s, int who, int i) {
     if (!known_client(s, who) || i < 0 || i >= KEY_WORDS) { return 0; }
@@ -337,7 +343,7 @@ export StoreAnswer store_begin<T: Chip<T>>(Store<T> s, int who) {
 }
 
 // Write the next cell of the save that was begun.
-export StoreAnswer store_write<T: Chip<T>>(Store<T> s, int who, int n, List<int> cell) {
+export StoreAnswer store_write<T: Chip<T>>(Store<T> s, int who, int n, List<Tainted int> cell) {
     if (!known_client(s, who)) { return StoreAnswer.No("no area"); }
     Client c = s.clients[who];
     if (!c.saving) { return StoreAnswer.No("no save was begun"); }
