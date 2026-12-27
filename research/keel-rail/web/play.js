@@ -32,7 +32,7 @@ async function open_() {
   for (const n of ['lead', 'middle']) { await new Promise(q => setTimeout(q, 60)); G.paint.bendable(n); } G.bendable = true; await closer_(folk);
 }
 // What the game stands along a stretch of line, made when the painter takes it up: signals and boards, and the crossings where a street meets the line on the flat.
-Painter.prototype.more = function (world) { G.posts = new Posts(world, this, G.rules); G.flat = (world.i.level || []).map(k => { const q = crossing_piles(world, k.s, k.w / 2, k.turn); return { s: k.s, road: this.pile(q.road), lamps: q.lamps.map(p => this.pile(p)) }; }); G.crossing = null; };
+Painter.prototype.more = function (world) { G.posts = new Posts(world, this, G.rules); G.flat = (world.i.level || []).map(k => { const q = crossing_piles(world, k.s, k.w / 2, k.turn); return { s: k.s, road: this.pile(q.road), arms: this.pile(q.arms), up: this.pile(q.up), lamps: q.lamps.map(p => this.pile(p)) }; }); G.crossing = null; };
 // Another stretch in place of this one. Fetched once and kept; the picture stands still for the second or so that it takes to build.
 const kept_ = new Map(), bring_ = n => { if (!kept_.has(n)) { const p = fetch_(LEGS[n].file, () => 0); p.catch(() => kept_.delete(n)); kept_.set(n, p); } return kept_.get(n); };
 async function change_(n) {
@@ -64,8 +64,8 @@ function tally_(s) { const r = G.run ||= { marks: [], points: [], over: 0, passe
 // Which stretches have no trains today: whole legs beyond Clifton Hill. How often that happens goes by who is Premier. What is RECORDED (SOURCES.md) is who governed when, and how many level crossings
 // went in their time, which is work that shuts the line. INVENTED: the chance itself, one run in twenty and then a twelfth for each crossing a year; and where and for how far.
 const PREMIERS = [
-  { name: 'Jess Wilson', of: 'Liberal, since November 2026', a: .39, note: 'Too new for a record, so this is the average of the others.' },
-  { name: 'Ben Carroll', of: 'Labor, July to November 2026', a: .55, note: 'Two level crossings went in four months.' },
+  { name: 'Jess Wilson', of: 'Liberal, from 2026', a: .39, note: 'Too new for a record, so this is the average of the others.' },
+  { name: 'Ben Carroll', of: 'Labor, 2026', a: .55, note: 'Two level crossings went in four months.' },
   { name: 'Jacinta Allan', of: 'Labor, 2023 to 2026', a: .64, note: 'About 20 level crossings went, some seven a year.' },
   { name: 'Daniel Andrews', of: 'Labor, 2014 to 2023', a: .73, note: 'About 70 level crossings went, some eight a year.' },
   { name: 'Denis Napthine', of: 'Coalition, 2013 to 2014', a: .20, note: 'Three level crossings went, nearly two a year.' },
@@ -142,7 +142,7 @@ function picture_(now, dt) {
   const m = G.now_ = G.crash ? G.crash.at(G.mode === 'again' ? G.slow : G.crash.t) : null, late = m ? Math.min(m.t, 14.6) : 0, clock_ = m ? G.seconds - (G.mode === 'again' ? 0 : m.t) + late - late * late / 29.2 : G.seconds;
   const s = G.s, at = m ? m.thing(5).x + 12.23 : s.at + (G.mode === 'drive' ? s.speed * (G.left || 0) : 0), W = G.world, v = eye_(at, now), dark = covered(W.nearest(v.eye[0], v.eye[2])), want = .9 + .9 * dark + (G.wet ? .25 : 0); G.bright += (want - G.bright) * Math.min(1, dt * 1.3); const bodies = m ? G.crash.bodies(m, v.eye, v.inside) : train_(W.way, at, CONSIST, v.eye, v.inside, s.doors > 0 ? [G.rules.stops[Math.min(s.next, G.rules.stops.length - 1)].side, s.doors] : null); bodies.push(...others(v.eye, clock_)); if (m && m.what === 2) bodies.push(G.crash.car(m, v.eye)); else if (G.car) bodies.push(car_part(W, G.car, 0, 0, v.eye)); G.lever = (G.lever || 0) + ((s.handle < -1000 ? -1 : s.handle / 1000) - (G.lever || 0)) * Math.min(1, dt * 9);
   if (s.stage === BOARDING && G.mode === 'drive') { G.since ??= s.seconds; } else if (s.stage !== CLOSING) G.since = null; const glass = glass_(v), people = G.folk ? G.folk.seen(v.eye, now, G.since != null ? { stop: Math.min(s.next, G.rules.stops.length - 1), t: s.seconds - G.since } : null, bodies, !v.inside || !!glass.glass) : null;
-  const extra = G.posts.shown(s.lights); if (G.car) { G.crossing ||= (q => ({ road: G.paint.pile(q.road), lamps: q.lamps.map(p => G.paint.pile(p)) }))(crossing_piles(W, CROSSING)); extra.push(G.crossing.road, G.crossing.lamps[Math.floor(now * 1.7) & 1]); } for (const k of G.flat) if (Math.abs(k.s - at) < 900) extra.push(k.road, k.lamps[Math.floor(now * 1.7) & 1]);
+  const extra = G.posts.shown(s.lights); if (G.car) { G.crossing ||= (q => ({ road: G.paint.pile(q.road), arms: G.paint.pile(q.arms), lamps: q.lamps.map(p => G.paint.pile(p)) }))(crossing_piles(W, CROSSING)); extra.push(G.crossing.road, G.crossing.arms, G.crossing.lamps[Math.floor(now * 1.7) & 1]); } for (const k of G.flat) if (Math.abs(k.s - at) < 900) extra.push(k.road, k.arms, k.lamps[Math.floor(now * 1.7) & 1]);
   G.paint.frame({ ...v, ...glass, people, over: v.over || [0, 1, 0], dirt: m ? G.crash.dirt(m.t, v.eye) : null, bodies, cab: v.inside ? bodies[0].part : null, lever: G.lever, extra, grand: house_part(W, v.eye), seconds: now, bright: G.bright });
 }
 

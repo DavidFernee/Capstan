@@ -93,10 +93,25 @@ def main(d, out):
     # The way of the bus that replaces the trains (roads.py). Its street is laid evenly along it: the map of heights is of ten metres to a dot, too rough to drive on.
     street = None
     if AUTO and NAME != 'clifton':
-        e, fast, halts, walk, called_ = bus(d); street = shapely.LineString(e); lie = lambda a: nd.map_coordinates(a, [(e[:, 1] - Z0) / CELL, (e[:, 0] - X0) / CELL], order=1, mode='nearest'); h = lie(y); up = shapely.points(e); held = np.zeros(len(e), bool)
+        e, fast, halts, walk, called_ = bus(d); street = shapely.LineString(e); lie = lambda a: nd.map_coordinates(a, [(e[:, 1] - Z0) / CELL, (e[:, 0] - X0) / CELL], order=1, mode='nearest'); h = lie(y); up = shapely.points(e); rail_, by = tree.query(e); rail_y = ys[by]; n_ = np.arange(len(e))
+        free = nd.gaussian_filter1d(np.clip((lie(near_track) - 9) / 8, 0, 1), 3); even = nd.gaussian_filter1d(nd.median_filter(h, 9, mode='nearest'), 9, mode='nearest'); h = h * (1 - free) + even * free; on = np.zeros(len(e), bool); over_ = on.copy(); runs = lambda m: [(q[0], q[-1]) for q in np.split(np.nonzero(m)[0], np.nonzero(np.diff(np.nonzero(m)[0]) > 1)[0] + 1) if len(q)]
+        flat_ = []
+        for a, b in runs(rail_ < 17):                 # where it passes over the railway it runs straight from bank to bank
+            a, b = max(a - 1, 0), min(b + 1, len(e) - 1); line = np.interp(n_[a:b + 1], [a, b], [h[a], h[b]]); m = a + int(np.argmin(rail_[a:b + 1]))
+            if abs(line[m - a] - rail_y[m]) < 1.5 and L.level: q = rail_[a:b + 1] < 5; h[a:b + 1] = np.interp(n_[a:b + 1], np.r_[a, n_[a:b + 1][q], b], np.r_[h[a], rail_y[a:b + 1][q], h[b]])     # over the rails on the flat
+            if abs(line[m - a] - rail_y[m]) < 1.5 and all(np.hypot(*(e[m] - k['at'])) > 18 for k in index['level']): flat_.append([2 * int(a), 2 * int(b)])      # rails of another line, or a street that the list of crossings left out: bus.js paves it
+            if line[m - a] > rail_y[m] + 4:
+                h[a:b + 1] = line; over_[a:b + 1] = True; s = L.l.project(up[m])
+                if any(k[0] - 6 < s < k[1] + 6 for k in L.lids): top = rail_y[a:b + 1][rail_[a:b + 1] < 10].max() + 7.4; h = np.maximum(h, top - np.maximum(np.maximum(a - n_, n_ - b), 0) * .1)          # world.js puts the lid of a cutting 7.3 m over the rail
+        def ease(a, b, y_): t = np.clip(np.maximum(a - n_, n_ - b) / 11, 0, 1); t = t * t * (3 - 2 * t); return y_ * (1 - t) + h * t
         for k in decks:
-            if not k['foot']: on = shapely.distance(k['g'], up) < 1; h[on] = k['y']; held |= shapely.distance(k['g'], up) < 14
-        free = np.clip((lie(near_track) - 9) / 8, 0, 1) * ~held; free = nd.gaussian_filter1d(free, 3); even = nd.gaussian_filter1d(nd.median_filter(h, 9, mode='nearest'), 9, mode='nearest'); h = h * (1 - free) + even * free; u, i = cKDTree(e).query(P, distance_upper_bound=16); ok = np.isfinite(u); f = np.clip((13 - u[ok]) / 7, 0, 1) * np.clip((near_track.ravel()[ok] - 5) / 4, 0, 1) * ~held[i[ok]]; v = y.ravel(); v[ok] = v[ok] * (1 - f) + (h[i[ok]] - .02) * f; y = v.reshape(nz, nx)
+            if not k['foot']:
+                for a, b in runs(shapely.distance(k['g'], up) < 1): h = ease(a, b, k['y']); on[a:b + 1] = True
+        inside = np.zeros(len(e), bool)
+        for k in decks: inside |= (shapely.distance(k['g'], up) <= 0) & (not k['foot'])
+        for a, b in runs(over_ & ~inside & (rail_ < 14) & (lie(y) < h - .15)):         # and a bridge under it wherever there is neither ground nor one of the map's
+            a, b = max(a - 2, 0), min(b + 2, len(e) - 1); y_ = float(np.median(h[a:b + 1])); h = ease(a, b, y_); on[a:b + 1] = True; decks.append(dict(g=shapely.LineString(np.vstack([e[a:b + 1], e[-1] * 5 - e[-2] * 4]) if b == len(e) - 1 else e[a:b + 1]).buffer(6, cap_style='flat'), y=y_, s=L.l.project(up[(a + b) // 2]), foot=False, thick=1.1))
+        u, i = cKDTree(e).query(P, distance_upper_bound=16); ok = np.isfinite(u); f = np.clip((13 - u[ok]) / 7, 0, 1) * np.clip((near_track.ravel()[ok] - 5) / 4, 0, 1) * ~on[i[ok]]; v = y.ravel(); v[ok] = v[ok] * (1 - f) + (h[i[ok]] - .02) * f; y = v.reshape(nz, nx)
     index['decks'] = []
     def flat(g, step=0):                                                      # an outline and the triangles that fill it; step: no side longer than this
         g = shapely.geometry.polygon.orient(shapely.remove_repeated_points(g.simplify(.08), .05), 1); g = shapely.segmentize(g, step) if step else g; ring = [np.array(g.exterior.coords)[:-1]] + [np.array(r.coords)[:-1] for r in g.interiors]; v = np.concatenate(ring); t = shapely.constrained_delaunay_triangles(g); look = cKDTree(v); tri = []
@@ -131,7 +146,7 @@ def main(d, out):
         cv2.polylines(m, [pt(e)], False, ROAD, round(4.4 * k), 8, 4); v = np.gradient(nd.gaussian_filter1d(e, 1., axis=0, mode='nearest'), axis=0); v /= np.hypot(*v.T)[:, None]; n_ = np.column_stack([-v[:, 1], v[:, 0]])
         def kerb(side, most):
             o = np.arange(1.8, most, .25); at_ = e[:, None] + n_[:, None] * side * o[None, :, None]; i, j = ((at_[..., q] - o_) * k for q, o_ in ((0, X0), (1, Z0))); on = m[np.clip(j, 0, H - 1).astype(int), np.clip(i, 0, W - 1).astype(int)] == ROAD; return np.where(on.all(1), most, o[np.argmin(on, 1)])
-        put('bus', np.column_stack([e[:, 0], h, e[:, 1], fast, nd.minimum_filter1d(kerb(-1, 6), 3), nd.minimum_filter1d(kerb(1, 12), 3)]), '<f4'); index['ride'] = dict(stops=np.round(halts, 1).tolist(), walk=np.round(walk).tolist(), names=[[int(2 * i), called_[i]] for i in range(len(called_)) if i == 0 or called_[i] != called_[i - 1]])
+        put('bus', np.column_stack([e[:, 0], h, e[:, 1], fast, nd.minimum_filter1d(kerb(-1, 6), 3), nd.minimum_filter1d(kerb(1, 12), 3)]), '<f4'); index['ride'] = dict(flat=flat_, stops=np.round(halts, 1).tolist(), walk=np.round(walk).tolist(), names=[[int(2 * i), called_[i]] for i in range(len(called_)) if i == 0 or called_[i] != called_[i - 1]])
     for t in tracks:
         if (~t['bridge']).any(): cv2.polylines(m, [pt(t['c'][~t['bridge']])], False, BALLAST, round(5.6 * k), 8, 4)
     put('far', m[::4, ::4], 'u1', w=W // 4, h=H // 4)

@@ -210,6 +210,7 @@ float hurt() { if (uBent.x + uBent.y < .01) return vBent; float a = 1. - squash(
 // How near a crease it is: there the paint cracks off, and the sheet tears.
 float crease() { bool a = uBent.x > .01 && vOwn.x < uLong * .5; float t = fold_at(vOwn, a ? vOwn.x : uLong - vOwn.x); return smoothstep(.13, .0, min(fract(t * 2.), 1. - fract(t * 2.))); }
 void main() { float hurt_ = hurt();
+  if (uInside > .5 && uBus > .5 && vOwn.z < -.98 && vOwn.x < .56 && vOwn.y > 1.17 && vOwn.y < 2.60) discard;      // the bus's corner post is as wide as a door in our model: from the driver's place only its edge is left
   if (uInside > .5 && uBus < .5 && vOwn.x > .78 && vOwn.x < 2.46 && abs(vOwn.z) < 1.085 && vOwn.y > 1.2 && vOwn.y < 2.5) discard;                    // the plain desk and chair: world.js's Cab stands there
   vec3 g = normalize(vLook), e = normalize(-vAt); if (hurt_ > .02) { vec3 f = cross(dFdx(vAt), dFdy(vAt)); float l = length(f); if (l > 1e-12) { f /= l; if (dot(f, g) < 0.) f = -f; g = normalize(mix(g, f, min(1., hurt_ * 2.))); } } if (dot(g, e) < 0.) g = -g; vec3 n = g, c = vPaint.rgb, f0 = vec3(.04); int m = int(vPaint.a + .5); float rough = .6, open = 1.; vec3 o = vOwn;
   vec2 lay = abs(g.y) > .7 ? vAt.xz + uEye.xz : vec2(dot(vAt + uEye, normalize(vec3(-g.z, 0., g.x) + 1e-5)), vAt.y + uEye.y);

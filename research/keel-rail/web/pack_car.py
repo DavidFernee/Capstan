@@ -47,7 +47,7 @@ def main(printed, out):
     for k in range(3): q[:, 1 + 5 * k:4 + 5 * k] -= middle
     pieces['bus_steer'] = '\n'.join(' '.join(map(str, r)) for r in q)
     for name, rest in pieces.items():
-        t = np.array([l.split() for l in rest.split('\n') if l and l[0] != '/'], dtype=np.int64); t = t[~((t[:, 5] == 0xE08A1A) & (t[:, 2] > 2600))]; s = light(t, name, 7., 14.)
+        t = np.array([l.split() for l in rest.split('\n') if l and l[0] != '/'], dtype=np.int64); t = t[~((t[:, 5] == 0xE08A1A) & (t[:, 2] > 2600))]; s = light(t, name, *((1., 1.5) if name == 'bus_steer' else (4., 10.)))
         if name == 'bus': more = board('TRAIN REPLACEMENT', int(sys.argv[3]) if len(sys.argv) > 3 else -6, 2795, 1500); n = int(s.split()[2]); s = f'shape bus {n + len(more)}\n' + s.split('\n', 1)[1] + '\n'.join(' '.join(map(str, r)) for r in more) + '\n'
         parts.append(s)
     open(out, 'w').write(''.join(parts))
