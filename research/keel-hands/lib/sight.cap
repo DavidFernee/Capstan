@@ -29,11 +29,12 @@ List<Phrase_> phrased(Score s,List<Lead_> l,int until){List<Phrase_> m=new List<
             // The line leads to its highest note, but not before a third of it is gone nor after five sixths.
             int from=l[first].at_;m.push(new Phrase_{from:from,to:to,solo:l[first].solo,weight:weight,top:m_clamp(l[top].at_,from+(to-from)/3,from+(to-from)*5/6),middle:sum/(i-first)});first=i;}}
     return m;}
-Clock_ beaten(Score s,List<Phrase_> p,int until,int tempo){Clock_ c=new Clock_{tick:new List<int>(),us:new List<int>()};int us=0;int k=0;int n=0;
+export const int FOR_DANCERS=-2;          // in place of a soloist: the piano alone, every beat exactly in time, since people move to it
+Clock_ beaten(Score s,List<Phrase_> p,int until,int tempo,bool strict){Clock_ c=new Clock_{tick:new List<int>(),us:new List<int>()};int us=0;int k=0;int n=0;
     for(int b=0;b<s.bars.len()&&s.bars[b].at_<until;b+=1){Bar r=s.bars[b];int beat=TICKS*4/r.kind;for(int t=r.at_;t<r.at_+r.long_;t+=beat){c.tick.push(t);c.us.push(us);n+=1;while(k+1<p.len()&&p[k+1].from<=t){k+=1;}
             int bpm=tempo;if(bpm<=0){bpm=s.said_at(0,SAYS_TEMPO,t,72000);}int long_=60000000/bpm*1000/TICKS*beat;int by=1000;
             if(k<p.len()&&p[k].to>p[k].from){int x=m_clamp((t+beat/2-p[k].from)*1000/(p[k].to-p[k].from),0,1000);int d=x-400;by+=(GIVES+p[k].weight*GIVES_MORE/1000)*(d*d*4/1000-250)/1000;}
-            int left=(until-t+beat-1)/beat;if(left<=3){by+=listed_in("0 380 170 60")[left];}by+=unlike(n,41)*12/100;us+=long_/1000*by;}}
+            int left=(until-t+beat-1)/beat;if(left<=3){by+=listed_in("0 380 170 60")[left];}by+=unlike(n,41)*12/100;if(strict){by=1000;}us+=long_/1000*by;}}
     c.tick.push(until);c.us.push(us);return c;}
 const int GIVES=70;const int GIVES_MORE=100;          // thousandths of a beat, from its longest to its shortest in a phrase, and how much more when its end is final
 // How loud the tune is meant to be at a moment, thousandths.
@@ -46,7 +47,7 @@ const int PLAIN_LOUD=480;const int SWELL=120;
 List<bool> slurred_(Score s,List<Written> n){int many=0;bool in_=false;List<bool> l=new List<bool>();for(int i=0;i<n.len();i+=1){l.push(in_&&i>0);if(n[i].opens){in_=true;}else if(n[i].closes){in_=false;}if(l[i]){many+=1;}}
     if(many*6>=n.len()){return l;}for(int i=1;i<n.len();i+=1){if(l[i]){continue;}Written o=n[i];Written q=n[i-1];int rest=o.at_-q.at_-q.long_;Bar b=s.bars[s.bar_of(o.at_)];l[i]=rest<TICKS/8&&o.midi!=q.midi&&o.at_!=b.at_&&!q.short_&&!o.leans;}return l;}
 export Reading read_at_sight(Score s,int solo,int piano,int bars,int tempo){int until=s.ends;if(bars>0&&bars<s.bars.len()){until=s.bars[bars].at_;}
-    List<Lead_> tune=the_tune(s,solo,piano,until);List<Phrase_> p=phrased(s,tune,until);Clock_ c=beaten(s,p,until,tempo);
+    List<Lead_> tune=the_tune(s,solo,piano,until);List<Phrase_> p=phrased(s,tune,until);Clock_ c=beaten(s,p,until,tempo,solo==FOR_DANCERS);
     // The soloist.
     List<Said_> said=new List<Said_>();List<Written> n=new List<Written>();if(solo>=0){List<Written> all_=s.of(solo,0);for(int i=0;i<all_.len();i+=1){if(all_[i].at_<until){n.push(all_[i]);}}}List<bool> on=slurred_(s,n);
     for(int i=0;i<n.len();i+=1){Written o=n[i];int at_=c.at(o.at_)+unlike(i,1)*ASTRAY/100-4;int to=c.at(m_min(o.at_+o.long_,until));
