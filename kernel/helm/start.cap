@@ -12,6 +12,7 @@ export struct Running {
     Loaded loaded;
     int root;                   // the page its map starts from
     int registers;              // the page that keeps its registers while it does not run
+    List<int> told;             // what it may ask for once: see ASK_STORAGE. Empty for all but the storage program
     int ran;                    // how long it has run, on the processor's clock
 }
 
@@ -19,7 +20,8 @@ export enum Begun { Programs(List<Running> programs), Not(string reason) }
 
 const int REGISTER_PAGES = 32;          // one for each program: the kernel's, like the tables. On ARM also the map's number (arm_go)
 const int BOARD_PAGES = 2;              // the last of them: what the kernel says to a board with a screen, and hears from it
-const int KERNEL_MEMORY = 2097152;      // pages: the kernel uses the first 8 GiB
+const int KERNEL_MEMORY = 2097152;      // pages: the kernel uses the first 8 GiB, but on a PC
+const int KERNEL_MEMORY_PC = 1044480;   // ... only what lies below its devices, the last 16 MiB before 4 GiB
 
 // The first of two pages that no program reaches or is kept in.
 export int board_page() { return first_frame() + REGISTER_PAGES - BOARD_PAGES; }
@@ -33,11 +35,15 @@ int tables_for(int programs, int pages) { return 32 * programs + pages / SPACE_E
 
 Machine this_machine(int tables) {
     Processor processor = Processor.X86;
-    if (machine_arm() != 0) { processor = Processor.Arm; }
+    int memory = KERNEL_MEMORY_PC;
+    if (machine_arm() != 0) {
+        processor = Processor.Arm;
+        memory = KERNEL_MEMORY;
+    }
     return new Machine{
         processor: processor, kernel_first: memory_first(), kernel_end: after_kernel(), kernel_table: kernel_table(),
         first_table: after_kernel(), table_pages: tables,
-        programs_end: first_frame() + machine_frames(), memory_end: memory_first() + KERNEL_MEMORY
+        programs_end: first_frame() + machine_frames(), memory_end: memory_first() + memory
     };
 }
 
@@ -67,7 +73,7 @@ Begun put_in_place(Spaces s, List<Loaded> loaded) {
     List<Running> programs = new List<Running>();
     for (int i = 0; i < loaded.len(); i += 1) {
         if (let registers = program_load(loaded[i], s.places[i])) {
-            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, ran: 0};
+            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), ran: 0};
             for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
             programs.push(r);
         } else {
@@ -82,9 +88,12 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     if (!home_safe(home_map(this_machine(1).processor))) { return Begun.Not("the kernel's own map is not as it should be"); }
     if (images.len() > REGISTER_PAGES - BOARD_PAGES || rooms.len() != images.len()) { return Begun.Not("too many programs"); }
     for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].heap < 1 || rooms[i].screen < 0) { return Begun.Not("a program's memory is not said"); } }
+    for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].chip < 0 || rooms[i].chip > most_chip()) { return Begun.Not("the board has no flash chip of that size"); } }
     int pages = 0;                          // of all programs together
     if (let counted = pages_of(images, rooms, 0)) { if (counted.len() > 0) { pages = program_end(counted[counted.len() - 1]); } }
-    int tables = tables_for(images.len(), pages);
+    int shown = pages;                      // and with the flash chip's, which are not memory but need tables too
+    for (int i = 0; i < rooms.len(); i += 1) { shown += rooms[i].chip; }
+    int tables = tables_for(images.len(), shown);
     int first = after_kernel() + tables;
     if (first + pages > first_frame() + machine_frames()) { return Begun.Not("the programs would need more memory than this machine has"); }
     if (let loaded = pages_of(images, rooms, first)) {

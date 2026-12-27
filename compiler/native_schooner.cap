@@ -880,8 +880,8 @@ int machine_args(string name) {
 
 // The same for a program's functions.
 int program_args(string name) {
-    if (name == "schooner_word") { return 1; }
-    if (name == "schooner_set_word" || name == "schooner_show") { return 2; }
+    if (name == "schooner_word" || name == "schooner_chip") { return 1; }
+    if (name == "schooner_set_word" || name == "schooner_show" || name == "schooner_set_chip") { return 2; }
     if (name == "schooner_ask") { return 5; }
     if (name == "schooner_least_room") { return 0; }
     return -1;
@@ -993,6 +993,8 @@ const int NP_HEAP_SIZE = 16;
 const int NP_STACK = 24;
 const int NP_SCREEN = 32;                   // where its screen is and how many words it has, which the kernel says; 0 if none
 const int NP_SCREEN_WORDS = 40;
+const int NP_CHIP = 48;                     // the same for a flash chip, in words of 32 bits
+const int NP_CHIP_WORDS = 56;
 const int NP_MESSAGE = 64;                  // the words of a message
 const int NP_TEXT = 1088;                   // text to print, or bytes of chance
 const int NP_BUFFER = 1024;
@@ -1001,6 +1003,7 @@ const int NP_OWN_BYTES = 2112;
 const int NP_ASK_WRITE = 1;                 // requests of the runtime; kernel/helm/machine.cap names them too
 const int NP_ASK_CHANCE = 2;
 const int NP_ASK_END = 3;
+const int NP_ASK_CLOCK = 4;
 
 // Link at one of two places that no ordinary number of a program is likely to equal, both too high for the
 // short forms of an instruction.
@@ -1042,6 +1045,8 @@ void own_words(NGen g, int reg) {
 //   getrandom           the same, the other way
 //   mmap                the next part of the heap, which the kernel gave zeroed; -ENOMEM at its end
 //   getrlimit, sysinfo  the stack's size; as total memory, three quarters of the heap less 256 KiB
+//   clock_gettime       whatever clock is asked for, the nanoseconds of the kernel's, all in the second word; -ENOSYS for
+//                       a program that the kernel does not tell the time so finely
 //   exit, exit_group    ends the program
 //   anything else       -ENOSYS
 export void emit_program_syscalls(NGen g) {
@@ -1051,14 +1056,18 @@ export void emit_program_syscalls(NGen g) {
     int mmap_l = new_label(g);
     int rlimit_l = new_label(g);
     int sysinfo_l = new_label(g);
+    int clock_l = new_label(g);
     int exit_l = new_label(g);
     ask_if(g, 1, write_l);
     ask_if(g, 318, chance_l);
     ask_if(g, 9, mmap_l);
     ask_if(g, 97, rlimit_l);
     ask_if(g, 99, sysinfo_l);
+    ask_if(g, 228, clock_l);
     ask_if(g, 60, exit_l);
     ask_if(g, 231, exit_l);
+    int unknown = new_label(g);
+    bind(g, unknown);
     mov_ri(g, RAX, -38);
     ret_i(g);
 
@@ -1142,6 +1151,16 @@ export void emit_program_syscalls(NGen g) {
     mov_ri(g, RCX, 1);
     store(g, RDI, 104, RCX);
     mov_ri(g, RAX, 0);
+    ret_i(g);
+
+    bind(g, clock_l);
+    mov_ri(g, RAX, NP_ASK_CLOCK);
+    ask_kernel(g);
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_L, unknown);
+    store(g, RSI, 8, RAX);
+    mov_ri(g, RAX, 0);
+    store(g, RSI, 0, RAX);
     ret_i(g);
 
     bind(g, exit_l);
@@ -1239,6 +1258,25 @@ void emit_program_function(NGen g, string name) {
         op_rr(g, 1, RCX, RAX);
         load(g, RAX, RBP, arg_disp(1, 2));
         store(g, RCX, 0, RAX);   // heap-store: scalar
+        return;
+    }
+    if (name == "schooner_chip" || name == "schooner_set_chip") {
+        own_words(g, RAX);
+        load(g, RCX, RBP, arg_disp(0, n));
+        load(g, RDX, RAX, NP_CHIP_WORDS);
+        op_rr(g, 57, RCX, RDX);
+        jcc_l(g, CC_B, ok);
+        stop_i(g);                           // the kernel stops the program
+        bind(g, ok);
+        shift_ri(g, 4, RCX, 2);
+        load(g, RAX, RAX, NP_CHIP);
+        op_rr(g, 1, RCX, RAX);
+        if (n == 1) {
+            load32(g, RAX, RCX, 0);
+        } else {
+            load(g, RAX, RBP, arg_disp(1, 2));
+            store32(g, RCX, 0, RAX);   // heap-store: scalar
+        }
         return;
     }
     load(g, RCX, RBP, arg_disp(0, n));

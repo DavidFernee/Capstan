@@ -13,11 +13,11 @@ import "start.cap";
 export enum After { GoesOn, Rests, Ended, Other }       // Other: a request that is not the kernel's
 
 // What every request uses again, so that asking takes no memory: a list for each number of words that a message can
-// have. One list that was emptied and filled again would grow anew each time.
-export struct Desk { List<List<int>> messages; List<int> no_caps; }
+// have. One list that was emptied and filled again would grow anew each time. And the clock's rate: see `clock_now`.
+export struct Desk { List<List<int>> messages; List<int> no_caps; int rate; }
 
 export Desk new_desk() {
-    Desk d = new Desk{messages: new List<List<int>>(), no_caps: new List<int>()};
+    Desk d = new Desk{messages: new List<List<int>>(), no_caps: new List<int>(), rate: machine_clock_rate()};
     for (int i = 0; i <= OBJ_WORDS; i += 1) { d.messages.push(new List<int>(i, 0)); }
     return d;
 }
@@ -93,6 +93,18 @@ export After answer_request(Kernel k, int me, Running r, Desk d, int now) {
     }
     if ((what == ASK_SEND && (b < 0 || b > OBJ_WORDS)) || (what == ASK_REPLY && (a < 0 || a > OBJ_WORDS))) {
         set_register(r, REG_RAX, SAID_BAD_ARGUMENT);
+        return After.GoesOn;
+    }
+    if (what == ASK_CLOCK && r.loaded.room.chip > 0) {
+        set_register(r, REG_RAX, clock_now(d.rate));
+        return After.GoesOn;
+    }
+    if (what == ASK_STORAGE && r.told.len() > 0) {
+        for (int i = 0; i < r.told.len(); i += 1) {
+            set_message_word(r.loaded, i, r.told[i]);
+            r.told[i] = 0;                      // the key: from here on only the storage program has it
+        }
+        r.told = new List<int>();
         return After.GoesOn;
     }
     int result = SAID_NO_SUCH_REQUEST;
