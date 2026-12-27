@@ -8,13 +8,14 @@ NEEDED="$LENT"
 HANDS=""; for f in bones sinews living will complexion skin worn; do HANDS="$HANDS research/keel-hands/lib/$f.cap"; done      # the hand every body wears
 BODY="$NEEDED $HANDS $N/lib/build.cap $N/lib/rig.cap $N/lib/thews.cap $N/lib/neck.cap $N/lib/clay.cap $N/lib/fat.cap $N/lib/swaying.cap $N/lib/swell.cap $N/lib/lungs.cap $N/lib/breath.cap $N/lib/flesh.cap $N/lib/palms.cap $N/lib/touch.cap $VISAGE $N/lib/head.cap"
 W=research/keel-hair; HAIR="research/keel-cloth/lib/weather.cap $W/lib/fibre.cap $W/lib/curl.cap $W/lib/weathered.cap $W/lib/rod.cap $W/lib/solid.cap $W/lib/moving.cap $W/lib/skull.cap $W/onto/any_head.cap $W/lib/style.cap $W/lib/beard.cap $W/lib/groom.cap $W/lib/catalogue.cap $W/onto/athlete.cap $W/onto/swings.cap $W/onto/face.cap $W/onto/picker.cap"      # what its own sources.sh calls ONTO
-PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap $N/lib/no_knit.cap $N/lib/hide.cap $N/lib/veins.cap $N/lib/blade.cap $N/lib/belly.cap $N/lib/relief.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/cloth_rules.cap $N/lib/cloth_limbs.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/swim_cap.cap $N/lib/suit.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/limits.cap $N/lib/swung.cap $N/lib/gait.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/cloth_moving.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/moments.cap $N/lib/tape.cap $N/lib/girths.cap $N/lib/outline.cap $N/holding/holding.cap $N/holding/ready.cap $N/holding/three.cap $N/lib/posing.cap $N/lib/sports.cap $N/lib/viewing.cap $N/lib/scenes.cap $N/lib/anyone.cap $N/lib/likeness.cap"
+PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap $N/lib/no_knit.cap $N/lib/hide.cap $N/lib/veins.cap $N/lib/blade.cap $N/lib/belly.cap $N/lib/relief.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/cloth_rules.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/swim_cap.cap $N/lib/suit.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/limits.cap $N/lib/swung.cap $N/lib/gait.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/no_cloth.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/moments.cap $N/lib/tape.cap $N/lib/girths.cap $N/lib/outline.cap $N/holding/holding.cap $N/holding/ready.cap $N/holding/three.cap $N/lib/posing.cap $N/lib/sports.cap $N/lib/viewing.cap $N/lib/scenes.cap $N/lib/anyone.cap $N/lib/at_ease.cap $N/lib/likeness.cap"
+# How the clothes of people who are carried keep out of hands, legs and each other as they move (lib/cloth_moving) is not in it yet: it still tears the hem of a running shirt. A program that wants it says $(ruled FILES...).
+ruled() { kept_=""; for f in "$@"; do case "$f" in */lib/no_cloth.cap) kept_="$kept_ $N/lib/cloth_limbs.cap $N/lib/cloth_moving.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 # The compiler takes a program of a certain size and no more, and everything above is close to it. So a program with more of its own leaves out what it does not use:
 #   $(without "likeness feeling")        $PHOTO, but for those files
-#   $(without "cloth_moving")            the same, with nothing keeping the clothes of people who are carried out of hands, legs and each other (lib/no_cloth)
 leaving() {
     gone_=" $1 "; shift; case "$gone_" in *" athlete "*) gone_="$gone_ swings moving still unmoving ";; esac      # hair that swings goes with the hair, and is not needed where nobody is carried
-    case "$gone_" in *" plays "*) gone_="$gone_ moments ";; esac; case "$gone_" in *" holding "*) gone_="$gone_ ready ";; esac      # which are made from them
+    case "$gone_" in *" anyone "*) gone_="$gone_ at_ease ";; esac; case "$gone_" in *" plays "*) gone_="$gone_ moments ";; esac; case "$gone_" in *" holding "*) gone_="$gone_ ready ";; esac      # which are made from them
     case "$gone_" in *" borne "*) gone_="$gone_ no_cloth cloth_moving cloth_limbs ";; *" cloth_moving "*) gone_="$gone_ cloth_limbs ";; esac; case "$gone_" in *" tailor "*) gone_="$gone_ cloth_rules ";; esac
     kept_=""; for f in "$@"; do
         case "$gone_" in *" $(basename "$f" .cap) "*) case "$gone_ $f" in *" borne "*) ;; */lib/cloth_moving.cap) kept_="$kept_ $HERE_/lib/no_cloth.cap";; esac; continue;; esac
@@ -29,7 +30,7 @@ calm() { kept_=""; for f in "$@"; do case "$f" in */keel-hair/onto/swings.cap) f
 PEOPLE=$(without "sports ready three moments scenes likeness tape girths outline")
 #   $(bald FILES...)  $(hairless "likeness")
 # The same with nobody's hair, for a program that dresses people and draws none of them.
-bald() { bald_=""; for f in $(leaving "curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber" "$@"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
+bald() { bald_=""; for f in $(leaving "curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber" "$@"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */under_hat.cap) ;; */hat_hair.cap) bald_="$bald_ ${f%hat_hair.cap}hat_no_hair.cap";; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 hairless() { bald $(without "$1 weather"); }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
 bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap|*/no_timber.cap) ;; */darkroom.cap) kept_="$kept_ $N/lib/aside.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
@@ -57,6 +58,7 @@ POSSIBLE="$N/lib/possible.cap $N/lib/doable.cap"                                
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 BRAWN="$N/lib/brawn.cap"                                                # what each muscle can do: after $PHOTO, or after $MOVING with nobody drawn
 WALKED="$N/lib/stride.cap $N/lib/walked.cap"                           # walking made by the muscles, for each person: after $FOOTWORK and $BRAWN
+AFOOT="research/keel-physics/lib/footing.cap $N/lib/afoot.cap"           # anybody on their feet: standing, setting off, walking, turning, stopping, pushed: after $FOOTWORK $BRAWN $WALKED
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"

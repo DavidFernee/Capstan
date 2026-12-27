@@ -9,6 +9,7 @@
 //         .wearing(0xE9573F, 0x20242C);          // the colours of top and shorts, 0xRRGGBB
 //     Pixmap picture = anna.photo(KeelCare.Quick);
 //
+// Somebody of whom no more is said stands as people do, on one leg more than the other, each in their own way. To have them walk: doors/walkers.cap.
 // Say only what matters to you. Whatever you leave out comes from the number, and goes together.
 // The people themselves are made by research/keel-athletes; nothing here changes them. For anything this
 // file does not offer, `anna.athlete(paints())` hands you the whole person.
@@ -54,6 +55,9 @@ export struct KeelPerson {
         return self;
     }
 
+    // The number they came from.
+    int whose() { return self.number; }
+
     // The body they come out with.
     Physique body() {
         if (let b = self.built) { return b; }
@@ -84,7 +88,8 @@ export struct KeelPerson {
             a.top = kit_(paints, 0, self.top, self.top, self.top, 0, 0);
             a.bottoms = kit_(paints, 0, self.shorts, self.shorts, self.shorts, 0, 0);
         }
-        a.pose = keel_stance(self.pose, a.b);
+        // Standing, they are as they came: at ease, each in their own way.
+        if (self.pose != KeelPose.Standing) { a.pose = keel_stance(self.pose, a.b); }
         if (let moment = self.held) { a.pose = moment; }
         return a;
     }
@@ -143,7 +148,7 @@ export KeelPerson keel_person_of(Physique body, int number) {
 // The stance each pose stands for, for a body that is to stand in it.
 export Stance keel_stance(KeelPose pose, Physique body) {
     match (pose) {
-        case Standing { return easy(body); }
+        case Standing { return at_ease(body, body.tall + body.weight); }
         case Running { return running(); }
         case Jogging { return jogging(); }
         case Sitting { return sitting(); }

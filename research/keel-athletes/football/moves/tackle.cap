@@ -13,7 +13,7 @@ const int ARMS_AT_=12;const int ARM_FIGURES_=54;                                
 export P3 heading(int deg,int by_){return p3(turn_sine_(((deg%360+360)%360)*WHOLE_TURN/360)*by_/WHOLE,0,turn_cosine_(((deg%360+360)%360)*WHOLE_TURN/360)*by_/WHOLE);}
 // How she comes at her: where from, which way, how fast.
 struct Line_ { int deg;int speed;int into;int aside;int turns;int steps;int across;int foot;int slows; }              // across: how far to one side of her line she starts and shuffles over from, mm; foot: which way her feet are going as that begins (lib/footwork). degrees; mm a second, and as they meet; how far to her left she runs, mm; which way she takes her down, so as to land beside her and not on her back, degrees; where in her stride she starts, ms, so that her front leg goes in beside the other's and not into it
-Line_ line_(int kind){if(kind==TACKLE_SIDE){return new Line_{deg:-90,speed:4300,into:3400,aside:-120,turns:-60,steps:210,across:400,foot:4,slows:3800};}if(kind==TACKLE_BEHIND){return new Line_{deg:0,speed:5600,into:5400,aside:130,turns:100,steps:500,across:0,foot:0,slows:0};}return new Line_{deg:180,speed:3800,into:2300,aside:251,turns:12,steps:440,across:900,foot:0,slows:1900};}
+Line_ line_(int kind){if(kind==TACKLE_SIDE){return new Line_{deg:-90,speed:4300,into:3400,aside:-120,turns:-60,steps:210,across:400,foot:4,slows:3800};}if(kind==TACKLE_BEHIND){return new Line_{deg:0,speed:5600,into:5400,aside:130,turns:100,steps:500,across:0,foot:0,slows:0};}return new Line_{deg:180,speed:3800,into:2300,aside:241,turns:12,steps:440,across:900,foot:0,slows:1900};}
 export const int CARRIES=4100;                                                  // mm a second: a carrier just before she is met front on
 const int MEET=720;                                                             // ms: about when they meet
 export const int SEES=420;                                                             // ms before they meet: when both begin to get ready for it. Assumed
@@ -57,8 +57,8 @@ Lined_ lines_up_(Physique b,Line_ l,int across,int meet,Pace_ pace){Lined_ u=new
 // Going down with somebody's shoulder under her she keeps her chin up and turns her face away, and does not tuck her head in on top of the arm that is there.
 Stance folds_over_(int kind){Stance p=folded_(0,LEFT_SIDE);if(kind==TACKLE_FRONT){p.n[9]=p.n[9]+45;p.n[10]=30;}return p;}
 // Once they have met she drives on as she would at the end of any run.
-Stance driving_(Legs_ lb,Lined_ up,Line_ l,int gone,int ms,int on){Stance p=lb.at_(l.steps+gone*1000/l.speed,l.deg);int k=part_of_(on,0,DRIVES_);if(up.l.len()==0||k>=1000){return p;}return nearer_(up.at_(ms),p,k);}
-const int DRIVES_=160;                                                          // ms
+Stance driving_(Legs_ lb,Lined_ up,Line_ l,int gone,int ms,int on){Stance p=lb.at_(l.steps+gone*1000/l.speed,l.deg);int k=part_of_(on,0,DRIVES_FOR_);if(up.l.len()==0||k>=1000){return p;}return wound_nearer_(up.at_(ms),p,k);}
+const int DRIVES_FOR_=160;                                                          // ms
 Stance her_step_(Legs_ lb,Lined_ up,Line_ l,int gone,int ms){if(up.l.len()>0){return up.at_(ms);}return lb.at_(l.steps+gone*1000/l.speed,l.deg);}
 const int CARRY_=320;
 Bout tackled_by_(int kind,Physique a,Physique b,int grasp,bool out,int puffs_a,int puffs_b){Line_ l=line_(kind);int meet=MEET;int across=0;if(l.across!=0){meet=MEET_LATER_;across=l.across;}int touch=meet-120;Pace_ pace=pace_(l,meet);int over=0;if(kind!=TACKLE_SIDE){over=m_max(b.tall-a.tall,0);}if(kind==TACKLE_BEHIND){over=over*2/3;}Legs_ la=legs_of_(a,true,CARRIES);Legs_ lb=legs_of_(b,false,l.speed);int begins=(la.lasts*4-(meet-MEET)+CARRY_)%la.lasts;P3 go=heading(l.deg,1000);P3 left=heading(l.deg+90,1000);
@@ -84,7 +84,7 @@ Bout tackled_by_(int kind,Physique a,Physique b,int grasp,bool out,int puffs_a,i
             // The one with the ball fights for a few strides and then goes with it, folded round it; the other keeps her feet going, then lets her weight hang.
             int tired=m_clamp(1000-(on-250)*2,450,1000);x.vigour=tired;y.vigour=m_max(tired,600);int fall=m_max(m_clamp((x.tips_over()-250)*3,0,1000),part_of_(on,700,300));if(down>0){fall=1000;}fold=m_max(fold,fall);fall=fold;
             Stance p=la.at_(begins+ran_on_(CARRIES,slows,ms,meet,SEES)*1000/CARRIES,0);if(sees){braces_(p,comes,1000-part_of_(on,120,200));}if(on>60){p=stance_between(p,stiff,part_of_(on,60,160),1000);}Stance q=coming_in_(driving_(lb,up,l,pace.gone(ms),ms,on),l.deg,1000,over);
-            int down_to=l.deg+l.turns;int tip=tips_(on,120);pa=tilted_(nearer_(p,folds_over_(kind),fall),down_to,tip);pb=tilted_(nearer_(q,hangs_on_(l.deg),fall),down_to,tips_(on,260)*3/4);x.tries(pa,0);y.tries(pb,0);if(on>200){x.looks_at(ball);}y.looks_at(past_her_(x,l));if(fall>300){x.gazes=false;y.gazes=false;}
+            int down_to=l.deg+l.turns;int tip=tips_(on,120);pa=tilted_(wound_nearer_(p,folds_over_(kind),fall),down_to,tip);pb=tilted_(wound_nearer_(q,hangs_on_(l.deg),fall),down_to,tips_(on,260)*3/4);x.tries(pa,0);y.tries(pb,0);if(on>200){x.looks_at(ball);}y.looks_at(past_her_(x,l));if(fall>300){x.gazes=false;y.gazes=false;}
             x.drive=p3(0,0,m_max(slows-on*8,0));x.push_=420;x.upright=200;x.stand=880-m_clamp((on-300)*2,0,600);y.drive=follows_(y,x,l,on);y.push_=560;y.upright=200;y.stand=930-deep-m_clamp((on-380)*2,0,580);y.lifts=1700-m_clamp((on-450)*3,0,1300);
             if(out){if(let c=t.ball){hands_off_(t,c,on,ms);}}
             reaches_(y,x,l.deg,1000,m_clamp(on*1000/220,0,1000));if(on>60){for(int s=0;s<2;s+=1){y.takes_hold(s,x);}}

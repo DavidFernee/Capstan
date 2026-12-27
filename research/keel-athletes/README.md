@@ -189,6 +189,32 @@ What it costs, on one core through the C back end, for a whole person whose shir
 | `lib/touch` | How far a place is from a body, and the body as rounded pieces |
 | `lib/person`, `lib/scenes` | Everything put together |
 
+## On their feet
+
+`lib/afoot.cap` (`$AFOOT`, after `$FOOTWORK $BRAWN $WALKED`) is how anybody stands, sets off, walks, turns and stops, for every program. A program says where to go, which way to stand and what to look at, and cannot move anybody itself:
+
+```
+Afoot a = afoot(body, own_walk(body), 0, 0, 0, 7);     // `own_walk` once a person; 7: whose habits
+a.goes_to(3000, 12000, 1200);                          // mm, and mm a second at the most
+a.lives(16);                                           // ms go by
+Stance p = a.stance();
+```
+
+They move only when something allows it. Only a foot on the ground pushes (`keel-physics/lib/footing.cap`). A foot leaves once their weight is over the other, lands where it will catch them and within a leg's reach, and stays where it landed. They turn by stepping round. Nobody stands still: they breathe, sway, shift their weight, look about and now and then move a foot. What would make them fall they do not do, or not yet. Pushed too hard they fall, and `falls()` says so.
+
+`afoot_checks`, eight people, 208 checks, all passing:
+
+| What | Here | Measured in people |
+|---|---|---|
+| Standing: how far the push under them wanders | 8 to 12 mm a second | 9.2, give or take 1.6 (Błaszczyk and Beck 2023) |
+| Right round on the spot | 2.8 to 3.4 s, by steps | sooner, about 2 to 3 s (Khobkhun and others 2021) |
+| Jostled at 0.2 m/s from a side; pushed from behind at 0.6 | They stay up, stepping if they must | |
+| Hit from a side at 1.8 m/s | They fall | |
+| Sent somewhere new every few seconds for 40 s, at random | At most 1 in 20 falls. In longer runs, 3 of 480 | |
+| Feet that slide, hang or sink, by `lib/possible` | None | |
+
+**Limits.** Up to about 2 m/s: running is `lib/footwork` and `lib/errand`. Flat ground, no stairs. They do not see each other, so a program must steer them apart. Told to turn back at a fast walk, a trailing ankle bends up to 30 degrees past its limit for a tenth or two of a second, and `lib/limits` puts it right as it is drawn. While walking they take less of a push from a side than while standing: at 0.4 m/s most fall. How long they look at a thing, how far hips tip and how often a foot moves are by eye.
+
 ## Ball sports, moving
 
 ![Twelve people playing ball sports](images/sports.jpg)
@@ -260,7 +286,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 
 ### What a muscle can do
 
-`lib/brawn` gives each muscle of the leg and arm its strength, for whoever makes movement out of muscles. `leg_brawn(b)` takes a `Physique` and gives nine: hip flexors, glutes, hamstrings, rectus femoris, vasti, gastrocnemius, soleus, the shin's front and the great adductor of the inner thigh. `arm_brawn(b,way)` gives thirteen of the arm, for lifting it forward, lifting it sideways, or bringing it across the chest: three parts of the deltoid, two of the chest, lats, teres major, supraspinatus, biceps, brachialis, brachioradialis and two of the triceps. Its shoulder angle is the arm against the shoulder blade, which turns too once an arm is past 30 degrees: `blade_less` takes that off an angle measured from the chest. `hip_side_brawn(b)` gives six that move a leg out to the side or bring it in, which is what keeps somebody level on one leg. `trunk_brawn(b,way)` gives six of one side of the waist, for bowing, leaning or turning, and `trunk_turns_at` what both sides do together. A spine shares a bend over five joints; here it is one. Each has its greatest force in newtons, the length of its fibres and tendon, its top speed, and its lever at hip, knee and ankle at any angle. How long it is comes from the levers, so the two never disagree. `strong_at`, `quick_at`, `taut_at` and `tendon_at` say how a pull changes with length, speed and stretch. `held` is what a muscle's own work puts on its tendon, and `borne` adds what it pulls because it is stretched, which matters low in a squat. It draws nothing and needs no flesh.
+`lib/brawn` gives each muscle of the leg and arm its strength, for whoever makes movement out of muscles. `leg_brawn(b)` takes a `Physique` and gives ten: hip flexors, glutes, hamstrings, rectus femoris, vasti, gastrocnemius, soleus, the shin's front, the great adductor of the inner thigh, and the short head of the biceps femoris, which bends the knee and does nothing at the hip. `arm_brawn(b,way)` gives thirteen of the arm, for lifting it forward, lifting it sideways, or bringing it across the chest: three parts of the deltoid, two of the chest, lats, teres major, supraspinatus, biceps, brachialis, brachioradialis and two of the triceps. Its shoulder angle is the arm against the shoulder blade, which turns too once an arm is past 30 degrees: `blade_less` takes that off an angle measured from the chest. `hip_side_brawn(b)` gives six that move a leg out to the side or bring it in, which is what keeps somebody level on one leg. `trunk_brawn(b,way)` gives six of one side of the waist, for bowing, leaning or turning, and `trunk_turns_at` what both sides do together. A spine shares a bend over five joints; here it is one. Each has its greatest force in newtons, the length of its fibres and tendon, its top speed, and its lever at hip, knee and ankle at any angle. How long it is comes from the levers, so the two never disagree. `strong_at`, `quick_at`, `taut_at` and `tendon_at` say how a pull changes with length, speed and stretch. `held` is what a muscle's own work puts on its tendon, and `borne` adds what it pulls because it is stretched, which matters low in a squat. It draws nothing and needs no flesh.
 
 A person's own figures come from how much of them is not fat, how tall they are, how long their legs are, and the share each muscle has of them. Fat adds nothing.
 
@@ -271,6 +297,7 @@ A person's own figures come from how much of them is not fat, how tall they are,
 | Glutes 79 mm and hamstrings 61 mm behind the hip, standing | [Nemeth and Ohlsen 1985](https://doi.org/10.1016/0021-9290%2885%2990005-3) (not read in full) |
 | Great adductor 15 mm behind the hip, standing, and most at 75 degrees. A straight muscle's lever goes as a sine, so those two make its most 58 mm. The glutes' falls as the hip bends | Nemeth and Ohlsen 1985 |
 | Four fifths of the great adductor straightens the hip | [Takahashi and others 2025](https://doi.org/10.1152/japplphysiol.00600.2024) (not read in full) |
+| The short head of the biceps femoris: size, slope, fibres and tendon | Rajagopal and others 2016, as the rest. That it is at its best with the knee at 45 degrees, and that it has the hamstrings' lever there, are ours |
 | Kneecap, 47 mm at 25 degrees | Arnold and others 2010 |
 | Heel 43 to 56 mm, shin 29 to 45 mm, at rest | [Maganaris and others 2000](https://doi.org/10.1007/s004210000247), [Maganaris 2000](https://doi.org/10.1016/s0021-9290%2899%2900188-8) (neither read in full). A hard pull lifts both tendons a further 1 to 1.5 cm away, which is not in here |
 | Top speeds, 12 fibre lengths a second and 6 for the soleus | [Song and Geyer 2015](https://doi.org/10.1113/JP270228), its table only (not read in full) |
@@ -489,3 +516,4 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
 - Veins of the arm: how they join at the elbow, 1,602 people (Melaku and others 2022, [doi 10.5115/acb.21.217](https://doi.org/10.5115/acb.21.217)) and 800 more (*Anatomy Journal of Africa* 7(2), 2018); the forearm, 300 arms, Anatomy Atlases; how wide, 12 adults ([doi 10.1016/j.artres.2009.10.127](https://doi.org/10.1016/j.artres.2009.10.127)). How long each shows is judged from photographs. One person in seven here lacks the long tendon in the middle of the wrist. That share is our estimate: according to PubMed, a review found that it differs with how it is tested (Pękala and others 2017, [doi 10.1016/j.bjps.2017.08.002](https://doi.org/10.1016/j.bjps.2017.08.002), abstract only).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
+- On their feet, those marked * found with PubMed: standing, Błaszczyk and Beck 2023* ([doi 10.5114/jhk/159452](https://doi.org/10.5114/jhk/159452)) and Yamamoto and others 2015* ([doi 10.14814/phy2.12329](https://doi.org/10.14814/phy2.12329)); standing for long, Duarte and Zatsiorsky 1999; the first step, Mille, Simoneau and Rogers 2014* ([doi 10.1152/jn.00436.2014](https://doi.org/10.1152/jn.00436.2014)); where feet go, Bruijn and van Dieën 2018* ([doi 10.1098/rsif.2017.0816](https://doi.org/10.1098/rsif.2017.0816)); turning, Khobkhun and others 2021 ([doi 10.3390/s21082827](https://doi.org/10.3390/s21082827)); stopping, *Applied Sciences* 13(12) 7323, 2023 ([article](https://www.mdpi.com/2076-3417/13/12/7323)).
