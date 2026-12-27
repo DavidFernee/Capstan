@@ -7,7 +7,7 @@
   The electric fire truck, the pumper and the bush fire tanker are rebuilt edge by edge from photographs, with full cabins,
   the pumps' panels and the tanker's sheltered crew deck, and lockers hold real kinds of gear.
   Paint carries road dirt and rain marks, and lamps have bowls, reflectors and rows of small lights.
-  The ladder platform, the rescue truck and the police van are rebuilt the same way. Edges catch the light, a lens has depth of field, and pictures are taken in a
+  The ladder platform, the rescue truck, the police van and the highway patrol car are rebuilt the same way. Edges catch the light, a lens has depth of field, and pictures are taken in a
   yard with a town round it, by day or at dusk with lamps lit and reflective tape shining. Hose couplings are named, and
   74 working figures are written out as a table, each published, from a photograph or a guess.
   Capstan only. The language is unchanged.

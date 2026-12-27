@@ -42,7 +42,7 @@ RESCUERS="$ROAD $N/lib/render/rounded.cap $N/lib/render/camera.cap $N/lib/render
 for f in navy/ships lib/yard/aboard lib/render/film road/cars road/twin road/working; do RESCUERS=$(printf '%s' "$RESCUERS" | sed "s| [^ ]*/$f\.cap||g"); done
 CITY_FLEET="$RESCUERS $N/emergency/crew.cap $N/emergency/electric.cap $N/emergency/electric_room.cap $N/emergency/trucks.cap $N/emergency/pumper.cap $N/emergency/pumper_works.cap $N/emergency/platform.cap $N/emergency/platform_boom.cap $N/emergency/garage_city.cap"
 COUNTRY_FLEET="$RESCUERS $N/emergency/crew.cap $N/emergency/trucks.cap $N/emergency/tanker.cap $N/emergency/tanker_works.cap $N/emergency/ses.cap $N/emergency/ses_works.cap $N/emergency/garage_country.cap"
-LIGHT_FLEET="$RESCUERS $N/emergency/light.cap $N/emergency/divvy.cap $N/emergency/stretcher.cap $N/emergency/ambulance_room.cap $N/emergency/ambulance.cap $N/emergency/helicopter.cap $N/emergency/garage_light.cap"
+LIGHT_FLEET="$RESCUERS $N/emergency/light.cap $N/emergency/divvy.cap $N/emergency/patrol.cap $N/emergency/stretcher.cap $N/emergency/ambulance_room.cap $N/emergency/ambulance.cap $N/emergency/helicopter.cap $N/emergency/garage_light.cap"
 KERBSIDE="$ROAD $KERB_"          # people at a car's doors
 # How materials behave, from the materials library: record, sources, the materials, loads, pairs, and what time and damp do.
 M_=research/keel-materials/lib

@@ -17,7 +17,7 @@ export struct Lampful { int kind;P3 sum;P3 way;int area;int rgb; }
 // What kind of lamp a piece of coloured plastic is part of, or nought. n: the way it faces, 1/16384.
 int kind_of_lamp_(int r,int g,int b,P3 c,P3 n,int half){
     if(b>r+50&&b>g+30){if(b>120){return BLUES;}return 0;}
-    if(r>110&&g<70&&b<70){if(c.y>2150||(c.x<half-900&&c.y>900)){return BLUES;}if(c.x>half-900){return TAIL;}return 0;}
+    if(r>110&&g<70&&b<70){if(c.y>2150||(c.x<half-900&&c.y>900)||(c.x<700-half&&c.y>500)){return BLUES;}if(c.x>half-900){return TAIL;}return 0;}
     if(r>g+40&&r>b+40&&g<b+30&&c.y>1800){return BLUES;}
     if(m_min(r,m_min(g,b))>165){if(c.x< -half+700&&c.y<1500&&n.x< -6000){return HEAD;}if(c.y>1750&&m_abs(n.z)>9000&&m_abs(c.z)>1000){return FLOOD;}}
     return 0;}
@@ -30,8 +30,8 @@ export void lamps_on(Eye y,int half,int kinds,int strength){
         int lit=(col&0xFFFFFF)|(LAMPLIGHT<<24);if(kind==TAIL){lit=0x00000B|(LAMPLIGHT<<24);}else if(kind==HEAD){lit=0x3B5080|(LAMPLIGHT<<24);}else if(kind==FLOOD){lit=0x76A0FF|(LAMPLIGHT<<24);}else if(kind==BLUES){lit=0x9C2006|(LAMPLIGHT<<24);if((col&255)>((col>>16)&255)){lit=0x0608B0|(LAMPLIGHT<<24);}}
         s.col[a]=lit;s.col[b]=lit;s.col[c]=lit;P3 u=p_sub(pb,pa);P3 v=p_sub(pc,pa);int cx=u.y*v.z-u.z*v.y;int cy=u.z*v.x-u.x*v.z;int cz=u.x*v.y-u.y*v.x;int area=m_isqrt(cx*cx+cy*cy+cz*cz)/200+1;     // cm2
         int at_=-1;for(int i=0;i<found.len()&&at_<0;i+=1){Lampful f=found[i];if(f.kind!=kind||f.rgb!=lit){continue;}P3 q=p3(f.sum.x/f.area,f.sum.y/f.area,f.sum.z/f.area);if(m_len(p_sub(q,mid))<900&&(mid.z>0)==(q.z>0)){at_=i;}}
-        if(at_<0){found.push(new Lampful{kind:kind,sum:p3(0,0,0),way:p3(0,0,0),area:0,rgb:lit});at_=found.len()-1;}Lampful f=found[at_];f.sum=p3(f.sum.x+mid.x*area,f.sum.y+mid.y*area,f.sum.z+mid.z*area);f.way=p3(f.way.x+w.x*area/64,f.way.y+w.y*area/64,f.way.z+w.z*area/64);f.area+=area;if(kind==BLUES){cut.push(a);whose.push(at_);cut.push(b);whose.push(at_);cut.push(c);whose.push(at_);}}
-    // A small lamp behind a big coloured cover lights the cover from within: the bigger the cover, the less bright each part of it.
+        if(at_<0){found.push(new Lampful{kind:kind,sum:p3(0,0,0),way:p3(0,0,0),area:0,rgb:lit});at_=found.len()-1;}Lampful f=found[at_];f.sum=p3(f.sum.x+mid.x*area,f.sum.y+mid.y*area,f.sum.z+mid.z*area);f.way=p3(f.way.x+w.x*area/64,f.way.y+w.y*area/64,f.way.z+w.z*area/64);f.area+=area;if(kind==BLUES&&(m_len(u)>12||m_len(v)>12)){cut.push(a);whose.push(at_);cut.push(b);whose.push(at_);cut.push(c);whose.push(at_);}}
+    // A small lamp behind a big coloured cover lights the cover from within: the bigger the cover, the less bright each part of it. The small lamps themselves, a few millimetres across, stay as bright as they are.
     for(int i=0;i<cut.len();i+=1){if(found[whose[i]].area>BROAD_){int lit=0x300902;if((found[whose[i]].rgb&255)>128){lit=0x020236;}s.col[cut[i]]=lit|(LAMPLIGHT<<24);}}
     // The biggest of each kind throw light: two headlamps, four flashing, two at the back, four floods.
     for(int kind=1;kind<=8;kind=kind*2){int most=4;if(kind==HEAD||kind==TAIL){most=2;}for(int k=0;k<most;k+=1){int best=-1;for(int i=0;i<found.len();i+=1){if(found[i].kind==kind&&found[i].area>40&&(best<0||found[i].area>found[best].area)){best=i;}}
