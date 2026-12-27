@@ -59,3 +59,5 @@
 - Keel athletes: the gym's squat, lunge, stretches and lifts are there for every sport (`lib/squats.cap`, `lib/stretches.cap`, `training/lifts.cap`).
 - Keel athletes: people set off from a stand as measured players do. One foot holds and pushes while the other comes through, the trunk leans well in, the knees drive up in front and the elbows go back behind the body. The first three steps
   are held to published times and leans, for a man and a woman. Legs that keep apart from each other give way smoothly, and `mirrored` now carries the feet and toes over too (found by the basketball work).
+- Keel athletes: a match fits the compiler again. Poses no movement needs (`lib/playing.cap`), how soft parts sway (`lib/swaying.cap`) and the ready stance (`holding/ready.cap`) are files of their own, the club bench is in `lib/scenes.cap`,
+  and a program short of room can take only the points of Keel's geometry (`$(boatless "...")` in `sources.sh`). Programs that load `$PHOTO` get everything they did.
