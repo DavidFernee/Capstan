@@ -8,9 +8,9 @@
 // Not read: repeats and endings (what is written is played once), unpitched drums, words sung.
 export const int TICKS=960;
 export struct Written { int part;int staff;int voice;int at_;int long_;int midi;          // staff: 1 the upper; at_, long_: in ticks
-    bool tied;bool opens;bool closes;bool short_;bool leans;bool broad;bool waits;bool shakes;bool rolled;bool grace;int finger; }          // tied to the note before; a slur opens, closes on it; staccato, accent, tenuto, fermata, trill, arpeggio
+    bool tied;bool opens;bool closes;bool short_;bool leans;bool broad;bool waits;bool shakes;bool rolled;bool grace;int finger;bool turns; }          // tied to the note before; a slur opens, closes on it; staccato, accent, tenuto, fermata, trill or mordent, arpeggio; turns: a turn
 export struct Said_so { int part;int staff;int at_;int what;int much; }          // a word or sign over the notes, and how much of it
-export const int SAYS_LOUD=0;export const int SAYS_GROWS=1;export const int SAYS_FADES=2;export const int SAYS_STOPS=3;export const int SAYS_TEMPO=4;export const int SAYS_PEDAL=5;export const int SAYS_SLOWS=6;          // much: 0 to 1000; tempo: crotchets a minute x 1000; pedal: 1 down, 0 up
+export const int SAYS_LOUD=0;export const int SAYS_GROWS=1;export const int SAYS_FADES=2;export const int SAYS_STOPS=3;export const int SAYS_TEMPO=4;export const int SAYS_PEDAL=5;export const int SAYS_SLOWS=6;export const int SAYS_PLUCK=7;          // much: 0 to 1000; tempo: crotchets a minute x 1000; pedal: 1 down, 0 up; pluck: 1 with the finger, 0 with the bow again
 export struct Bar { int at_;int long_;int beats;int kind; }          // kind: 4 for crotchet beats, 8 for quavers
 export struct Voice_of { string id;int up;int staves;bool slurred; }          // up: semitones it sounds above what is written, already allowed for; slurred: whether the file marks any slur at all in it
 export struct Score { List<Written> n;List<Said_so> said;List<Bar> bars;List<Voice_of> parts;int ends;
@@ -41,7 +41,7 @@ Tag_ tag_in(Tainted piece){Tag_ g=new Tag_{name:"",shuts:false,whole:false,key:n
 int step_of(string s){if(s=="C"){return 0;}if(s=="D"){return 2;}if(s=="E"){return 4;}if(s=="F"){return 5;}if(s=="G"){return 7;}if(s=="A"){return 9;}if(s=="B"){return 11;}return -1;}
 // How loud each marking is taken to be, thousandths of all there is.
 int loud_mark(string s){if(s=="pppp"||s=="ppp"){return 130;}if(s=="pp"){return 230;}if(s=="p"){return 350;}if(s=="mp"){return 460;}if(s=="mf"){return 580;}if(s=="f"){return 730;}if(s=="ff"){return 880;}if(s=="fff"||s=="ffff"){return 1000;}if(s=="fp"){return 400;}if(s=="sf"||s=="sfz"||s=="fz"||s=="rfz"||s=="rf"){return -1;}return -2;}
-int said_word(string s){if(s=="cresc"||s=="crescendo"){return SAYS_GROWS;}if(s=="dim"||s=="diminuendo"||s=="decresc"||s=="decrescendo"||s=="calando"||s=="morendo"){return SAYS_FADES;}if(s=="rit"||s=="ritard"||s=="ritardando"||s=="rall"||s=="rallentando"||s=="poco_rit"||s=="allargando"||s=="ritenuto"){return SAYS_SLOWS;}return -1;}
+int said_word(string s){if(s=="cresc"||s=="crescendo"){return SAYS_GROWS;}if(s=="dim"||s=="diminuendo"||s=="decresc"||s=="decrescendo"||s=="calando"||s=="morendo"){return SAYS_FADES;}if(s=="rit"||s=="ritard"||s=="ritardando"||s=="rall"||s=="rallentando"||s=="poco_rit"||s=="allargando"||s=="ritenuto"){return SAYS_SLOWS;}if(s=="pizz"||s=="pizzicato"||s=="arco"){return SAYS_PLUCK;}return -1;}
 export Score? score_read(Tainted text){
     List<Tainted> l=new List<Tainted>();if(let k=text_split(text,60,1048576)){l=k;}else{return none;}
     Score s=new Score{n:new List<Written>(),said:new List<Said_so>(),bars:new List<Bar>(),parts:new List<Voice_of>(),ends:0};
@@ -73,20 +73,20 @@ export Score? score_read(Tainted text){
             if(n=="step"){step=step_of(name_in(g.after));}else if(n=="octave"){octave=number_in(g.after,4000)/1000;}else if(n=="alter"){alter=number_in(g.after,0)/1000;}else if(n=="rest"){rest=true;}else if(n=="chord"){with_last=true;}else if(n=="grace"){w.grace=true;}else if(n=="cue"){cue=true;}
             else if(n=="voice"){w.voice=m_clamp(number_in(g.after,1000)/1000,0,64);}else if(n=="tie"){if(g.word("type")=="stop"){w.tied=true;}}
             else if(n=="slur"){string k=g.word("type");if(k=="start"){w.opens=true;}if(k=="stop"){w.closes=true;}}
-            else if(n=="staccato"||n=="staccatissimo"){w.short_=true;}else if(n=="accent"||n=="strong_accent"){w.leans=true;}else if(n=="tenuto"){w.broad=true;}else if(n=="fermata"){w.waits=true;}else if(n=="trill_mark"||n=="mordent"||n=="turn"){w.shakes=true;}else if(n=="arpeggiate"){w.rolled=true;}
+            else if(n=="staccato"||n=="staccatissimo"){w.short_=true;}else if(n=="accent"||n=="strong_accent"){w.leans=true;}else if(n=="tenuto"){w.broad=true;}else if(n=="fermata"){w.waits=true;}else if(n=="trill_mark"||n=="mordent"){w.shakes=true;}else if(n=="turn"||n=="inverted_turn"){w.turns=true;}else if(n=="arpeggiate"){w.rolled=true;}
             else if(n=="fingering"){w.finger=m_clamp(number_in(g.after,0)/1000,0,5);}}
         else if(n=="dynamics"){on_=true;}
         else if(on_&&loud_mark(n)>=0){s.said.push(new Said_so{part:part,staff:staff,at_:t,what:SAYS_LOUD,much:loud_mark(n)});}
         else if(n=="wedge"){string k=g.word("type");int what=SAYS_STOPS;if(k=="crescendo"){what=SAYS_GROWS;}if(k=="diminuendo"){what=SAYS_FADES;}s.said.push(new Said_so{part:part,staff:staff,at_:t,what:what,much:0});}
         else if(n=="pedal"){int d=1;if(g.word("type")=="stop"){d=0;}s.said.push(new Said_so{part:part,staff:staff,at_:t,what:SAYS_PEDAL,much:d});}
         else if(n=="sound"){if(let v=g.given("tempo")){int b=number_in(v,0);if(b>=10000&&b<=400000){s.said.push(new Said_so{part:part,staff:0,at_:t,what:SAYS_TEMPO,much:b});}}}
-        else if(n=="words"){if(let k=text_split(g.after,32,64)){for(int j=0;j<k.len();j+=1){if(let q=text_split(k[j],46,8)){int what=said_word(name_in(text_ascii_lower(q[0])));if(what>=0){s.said.push(new Said_so{part:part,staff:staff,at_:t,what:what,much:1});}}}}}
+        else if(n=="words"){if(let k=text_split(g.after,32,64)){for(int j=0;j<k.len();j+=1){if(let q=text_split(k[j],46,8)){string word_=name_in(text_ascii_lower(q[0]));int what=said_word(word_);if(what>=0){int much=1;if(word_=="arco"){much=0;}s.said.push(new Said_so{part:part,staff:staff,at_:t,what:what,much:much});}}}}}
     }
     if(s.parts.len()==0||s.n.len()==0){return none;}if(s.bars.len()>0){Bar b=s.bars[s.bars.len()-1];s.ends=b.at_+b.long_;}
     // Which hand: a part on two staves whose voices run past four has the right hand's in 1 to 4 and the left's in 5 to 8, whichever staff they are drawn on.
     for(int q=0;q<s.parts.len();q+=1){if(s.parts[q].staves!=2){continue;}bool two=false;for(int i=0;i<s.n.len();i+=1){if(s.n[i].part==q&&s.n[i].voice>4){two=true;break;}}if(two){for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part==q){o.staff=1;if(o.voice>4){o.staff=2;}}}}}
     s.n=in_order(joined_up(s.n));return s;}
-Written nothing_written(){return new Written{part:0,staff:1,voice:1,at_:0,long_:0,midi:0,tied:false,opens:false,closes:false,short_:false,leans:false,broad:false,waits:false,shakes:false,rolled:false,grace:false,finger:0};}
+Written nothing_written(){return new Written{part:0,staff:1,voice:1,at_:0,long_:0,midi:0,tied:false,opens:false,closes:false,short_:false,leans:false,broad:false,waits:false,shakes:false,rolled:false,grace:false,finger:0,turns:false};}
 // By part, then time, then staff, then from low to high: sorted by merging, since a score may hold a hundred thousand notes.
 int order_of(Written o){int main_=256;if(o.grace){main_=0;}return ((o.part*(1<<34)+o.at_)*4+o.staff-1)*512+main_+o.midi;}
 List<Written> in_order(List<Written> l){List<Written> a=l;int n=l.len();for(int wide=1;wide<n;wide=wide*2){List<Written> b=new List<Written>();for(int i=0;i<n;i+=2*wide){int x=i;int y=m_min(i+wide,n);int mid=y;int end=m_min(i+2*wide,n);while(x<mid||y<end){if(y>=end||(x<mid&&order_of(a[x])<=order_of(a[y]))){b.push(a[x]);x+=1;}else{b.push(a[y]);y+=1;}}}a=b;}return a;}

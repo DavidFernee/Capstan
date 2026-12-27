@@ -1,8 +1,8 @@
 // What a string player's two hands do with a part read from a sheet, a row for every thousandth of a second.     strung_rows SCORE.xml PART WHICH LEADER BARS TEMPO TRIES LILT
 //
-// PART, LEADER: from 0. WHICH: 0 a violin, 1 a viola, 2 a cello, 3 a double bass. BARS: 0 for all. TEMPO: thousandths of a crotchet a minute, 0 for the sheet's own. TRIES: how often a note is gone over. LILT: 0 for none, 8 for a good deal.
+// PART, LEADER: from 0; LEADER -1: whoever has the tune. WHICH: 0 a violin, 1 a viola, 2 a cello, 3 a double bass. BARS: 0 for all. TEMPO: thousandths of a crotchet a minute, 0 for the sheet's own. TRIES: how often a note is gone over. LILT: 0 for none, 8 for a good deal.
 // The practice comes first, a line a note, then `ms string stop ...` as in violin_rows, and the rows.
 int main(){List<Tainted> a=args(8,4096,8192);if(a.len()<8){return 2;}List<int> v=new List<int>();for(int i=1;i<8;i+=1){if(let x=validate_int(a[i])){v.push(x);}else{return 2;}}if(v[1]<0||v[1]>3){return 2;}
     Tainted? file=none;if(let d=host_arg_parent(0,"read")){if(let n=arg_name(0)){file=dir_read(d,n,16777216);}}
-    if(let t=file){if(let s=score_read(t)){if(v[0]<0||v[0]>=s.parts.len()||v[2]<0||v[2]>=s.parts.len()){return 2;}Bowed4_ w=bowed_one(v[1]);Phrasing said=read_strung(s,v[0],v[2],v[3],v[4],under(v[1]),m_clamp(v[6],0,30));Air_ air=laid_on(w.n,said);Violinist p=quartet_player(w,air,said,v[5]);
+    if(let t=file){if(let s=score_read(t)){if(v[0]<0||v[0]>=s.parts.len()||v[2]<-1||v[2]>=s.parts.len()){return 2;}Bowed4_ w=bowed_one(v[1]);Phrasing said=read_strung(s,v[0],v[2],v[3],v[4],under(v[1]),m_clamp(v[6],0,30));Air_ air=laid_on(w.n,said);Violinist p=quartet_player(w,air,said,v[5]);
         println("ms string stop firm speed force bridge other other_stop other_firm other_force");while(p.now()<said.ends+500){println(bow_row(p));p.run(1);}return 0;}}return 1;}

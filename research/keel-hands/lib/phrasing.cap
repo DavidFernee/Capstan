@@ -7,7 +7,7 @@
 // than a passing one. All of this is a choice of ours, as any player's is, written as one line of numbers for each phrase. What a tune's hands,
 // bow and breath do with it is in lib/bowed and lib/breath.
 export struct Said_ { int at_;int long_;int midi;bool joined;int level;int firm;int warm;int rest;          // ms; joined: to the note before; the rest thousandths: how loud it begins, how firmly, how much it is rocked; rest: ms of quiet at its end
-    bool carried;int gap; }          // carried: spoken again without turning the bow or stopping the breath; gap: ms of its end left out, to stand clear of the next
+    bool carried;int gap;bool plucked; }          // plucked: with the finger and not the bow; carried: spoken again without turning the bow or stopping the breath; gap: ms of its end left out, to stand clear of the next
 export struct Phrasing { List<Said_> l;int ends;bool thrown;          // thrown: the bow leaves the string after every short note and lets it ring
     int note_at(int t){int now=0;for(int i=0;i<self.l.len();i+=1){if(self.l[i].at_<=t){now=i;}}return now;}
     // How loud it is meant to be at a moment, 0 to 1000: on the way from this note's loudness to the next one's, a long note swelling a little on the way.
@@ -33,7 +33,7 @@ export Phrasing ode_said(int tempo){Air_ air=ode_to_joy(tempo);List<int> loud=ne
     // How much of each is left out at its end, hundredths.
     List<int> clear_=new List<int>();phrase_(clear_,"0 0 0 0 0 0 0 0 0 0 0 0 0 0 0");phrase_(clear_,"4 0 0 0 0 0 0 0 5 0 0 0 0 0 0");phrase_(clear_,"32 30 26 34 28 0 14 26 34 26 0 12 20 16 12 6 0");phrase_(clear_,"10 8 7 6 5 5 4 4 6 4 0 5 0 0 0");
     List<Said_> l=new List<Said_>();int t=air.l[0].at_*1024;for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];int at_=t/1024;t+=o.long_*1024*slow[i]/100;int long_=t/1024-at_;int off=0;if(i>0&&reached[i]!=1){off=unlike(i,1)*7/100;}int rest=0;if(i==14||i==29||i==46){rest=REST_;}
-        int warm=430+loud[i]*57/10+unlike(i,2)/2;if(long_<330){warm=warm*6/10;}else if(long_>900){warm+=60;}l.push(new Said_{at_:at_+off,long_:long_-off,midi:o.midi,joined:reached[i]==1,carried:reached[i]==2,gap:0,level:loud[i]*10+unlike(i,3)*18/100,firm:firm[i]*10,warm:m_clamp(warm,0,1100),rest:rest});if(i>0){l[i-1].long_=l[i].at_-l[i-1].at_;}}
+        int warm=430+loud[i]*57/10+unlike(i,2)/2;if(long_<330){warm=warm*6/10;}else if(long_>900){warm+=60;}l.push(new Said_{at_:at_+off,long_:long_-off,midi:o.midi,joined:reached[i]==1,carried:reached[i]==2,gap:0,level:loud[i]*10+unlike(i,3)*18/100,firm:firm[i]*10,warm:m_clamp(warm,0,1100),rest:rest,plucked:false});if(i>0){l[i-1].long_=l[i].at_-l[i-1].at_;}}
     for(int i=0;i<l.len();i+=1){l[i].gap=l[i].long_*clear_[i]/100;}return new Phrasing{thrown:false,l:l,ends:t/1024};}
 const int REST_=170;
 // The tune's strings and fingers, at the times it is said.

@@ -29,6 +29,7 @@ make_ violin_film $FIDDLED "$N/programs/violin_film.cap"
 make_ wind_rows $MOVING $WINDED "$N/programs/wind_rows.cap"
 make_ violin_rows $MOVING $BOWED "$N/programs/violin_rows.cap"
 make_ piano_rows $ORCHESTRA "$N/programs/piano_rows.cap"
+make_ strung_checks $STRUNG "$N/programs/strung_checks.cap"
 make_ drum_rows $MOVING $DRUMMED "$N/programs/drum_rows.cap"
 # Each of these is on its own, so they run side by side; what they say is kept and shown in order.
 "$N/build/checks" >"$N/build/said-hands" & a=$!
@@ -52,6 +53,8 @@ cat "$N/build/said-hands" "$N/build/said-0" "$N/build/said-1" "$N/build/said-2" 
 said=$("$N/build/pinch" 1); echo "$said"; case $said in *FAIL*) bad=1;; esac
 # The orchestra, one instrument to a program, four at a time.
 seq 0 14 | xargs -P 4 -I{} "$N/build/orchestra_checks" {} || bad=1
+# String players at a sheet of music: two of Haydn's, and one of our own that is played.
+for s in "haydn-op76-3-theme theme" "haydn-op76-1-opening opening" "plucked plucked"; do said=$(python3 -I bin/capstan-launch "$N/build/strung_checks" "$N/scores/${s% *}.xml" "${s#* }") || bad=1; printf '%s\n' "$said" | grep -v ' cost ' || bad=1; done
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $MOVING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
