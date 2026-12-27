@@ -1,0 +1,41 @@
+// The approver of tests/helm/visit.py: it has the person's screen for each site that the desktop asks for, and starts the visitor afresh
+// and tells the network program once the person has pressed.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+const int PRESS = 33;                   // as in kernel/visit_desktop.cap
+const int ME = 4;
+const int VISITS = 8;
+
+int ask(int what, int how) { return schooner_ask(what, how, 0, 0, 0); }
+
+int main() {
+    int odd = 0;
+    int refused = 0;
+    int approved = 0;
+    while (approved < VISITS) {
+        if (receive(door_number(Door.Consent)) != SAID_DONE) { odd += 1; }
+        int site = schooner_word(0);
+        if (ask(ASK_ATTEND, ATTEND_TAKE) != SAID_DONE) {
+            refused += 1;
+            if (ask(ASK_AFRESH, 0) != SAID_NOT_ALLOWED) { odd += 1; }
+            schooner_set_word(0, 0);
+            reply(1);
+            continue;
+        }
+        if (ask(ASK_ATTEND, ATTEND_COUNTS) != SAID_NOT_ALLOWED || ask(ASK_AFRESH, 0) != SAID_NOT_ALLOWED) { odd += 1; }
+        while (ask(ASK_ATTEND, ATTEND_COUNTS) != SAID_DONE) { rest(); }
+        if (ask(ASK_AFRESH, 0) != SAID_NOT_ALLOWED) { odd += 1; }        // the person has not said yes
+        if (ask(PRESS, 0) != ME) { odd += 1; }
+        if (ask(ASK_AFRESH, 0) != SAID_DONE) { odd += 1; }
+        approved += 1;
+        if (schooner_word(0) != approved) { odd += 1; }
+        if (ask(ASK_AFRESH, 0) != SAID_NOT_ALLOWED) { odd += 1; }        // one press, one start
+        schooner_set_word(0, approved);
+        schooner_set_word(1, site);
+        if (call(door_number(Door.Approve), 2) != SAID_DONE) { odd += 1; }
+        if (ask(ASK_ATTEND, ATTEND_GIVE_BACK) != SAID_DONE) { odd += 1; }
+    }
+    println("approver: " + int_to_str(approved) + " approved, " + int_to_str(refused) + " without a press, " + int_to_str(odd) + " odd");
+    return 0;
+}

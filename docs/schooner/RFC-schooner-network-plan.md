@@ -49,12 +49,13 @@ People open sites that nobody listed. David decided on 28 December 2026: **one s
 | `Browser` | the plan's list, whose entries may cover the names below them; 256 entries at most in a plan | what an app keeps |
 | `Visitor`, one of them | none in the plan. The person approves one site, for one start of the program | nothing: it is started afresh for each approval, with wiped memory at new places ([robot RFC](RFC-schooner-robot.md) §9.4) |
 
-The approval goes from the desktop to the network program by a door of its own, `Approve`. It names the site and the start that it is for.
+The approval goes to the network program by a door of its own, `Approve`, which only the approver can use: a small program that asks the person on a
+screen of its own ([robot RFC](RFC-schooner-robot.md) §9.5). The desktop can only ask it to (door `Consent`). An approval names the site and the start that it is for.
 The network program knows the visitor's badge from the kernel (`place_of_plan`), and the start from what the kernel puts beside
 the badge, so a grant for one start is worth nothing to another. Holding to that is the network program's duty, as holding to the list is.
 
-A plan is refused if it has two visitors, or a visitor with a site, a spare, or no link to the network; if a visitor is there and the desktop is not
-linked to `Approve`, or the other way round; and if the visitor and the network program are on different cores.
+A plan is refused if it has two visitors, or a visitor with a site, a spare, or no link to the network; if a visitor is there and no approver is
+linked to `Approve`, or the other way round; if the desktop cannot ask the approver; and if the visitor and the network program are on different cores.
 
 ## 3. The rules, and how far each is shown
 
@@ -66,7 +67,7 @@ linked to `Approve`, or the other way round; and if the visitor and the network 
 | NP-4 | Only the card's program can touch the card. | tested; the same page tables as in the proof of `lib/hol/space.cap`, but the card's page is not in that proof |
 | NP-5 | Only IPv6 frames pass, both ways, and out only under the card's own address. | tested. The card's program enforces it |
 | NP-6 | Nothing on the bus but the card is on, and the card cannot reach memory by itself. | tested; see §4 |
-| NP-7 | Only the desktop can approve a site. | proved (`approve`, the same file) |
+| NP-7 | Only the approver can approve a site. | proved (`approve`, the same file) |
 | NP-8 | A visitor has no site in the plan, and starts afresh in wiped memory at new places. | tested (`kernel/helm/plan_tests.cap`, `tests/helm/visit.py`); that its new map shares no memory is proved (`lib/hol/space.cap`) |
 
 `tests/helm/network.py` is the other end of the wire. It exchanges 72 real frames of 60 to 1,514 bytes with the board and sends others
@@ -95,8 +96,9 @@ to ask for a card without one.
   from; so it could measure others through what they share in the processor. It runs in a slot of its own.
 - Frames that come are fetched when the network program asks. If it does not ask, the card's memory fills up and frames are lost.
 
-- **A desktop that was taken over could approve a site that nobody approved.** The kernel knows that the person pressed something, not what for. The message on
-  `Approve` leaves room for a signed statement from what the person signs in with (#1448, §9a), which would close this. Until then the desktop is trusted with it.
+- **Whoever takes the approver over could approve a site that nobody approved.** The kernel knows that the person saw its screen and pressed something, not what for.
+  It is small and hears from the desktop alone. The message on `Approve` leaves room for a signed statement from what the person signs in with (#1448, §9a),
+  which the network program can then check for itself.
 - An entry with `below` trusts whoever hands out the names below it. One such as `com.au` would let in anybody who buys a name there, and the plan does not
   know which names are sold like that. A name of one part, such as `com`, is refused. That is why only the browser can have such an entry.
 

@@ -16,7 +16,7 @@ import "plan.cap";
 const int FIELDS = 23;
 const int KIND = 13;
 const int ROLE = 17;
-const int ROLES = 16;
+const int ROLES = 17;
 const int TRIES = 200;
 
 struct Random { int state; }
@@ -47,7 +47,8 @@ Role role_at(int n) {
     if (n == 12) { return Role.NetworkCard; }
     if (n == 13) { return Role.Browser; }
     if (n == 14) { return Role.Visitor; }
-    return Role.Sound;
+    if (n == 15) { return Role.Sound; }
+    return Role.Approver;
 }
 
 int role_number(Role role) {
@@ -282,7 +283,9 @@ int main() {
     // The windows for the internet, in the place of the apps
     tv.programs[3].role = Role.Browser;
     tv.programs[4].role = Role.Visitor;
-    link(tv, 0, Door.Approve);
+    tv.programs.push(new PlanProgram{role: Role.Approver, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    link(tv, 5, Door.Approve);
+    link(tv, 0, Door.Consent);
     link(tv, 3, Door.Internet);
     link(tv, 4, Door.Internet);
     tv.sites.push(new PlanSite{program: 3, name: "gov.example", below: true});

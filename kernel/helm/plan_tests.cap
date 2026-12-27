@@ -21,10 +21,11 @@ Role role_at(int n) {
     if (n == 12) { return Role.App; }
     if (n == 13) { return Role.Browser; }
     if (n == 14) { return Role.Visitor; }
-    return Role.Sound;
+    if (n == 15) { return Role.Sound; }
+    return Role.Approver;
 }
 
-const int ROLES = 16;
+const int ROLES = 17;
 const int ROBOT_ROLES = 12;        // all but those with a window
 
 Plan empty_plan(Edition e) {
@@ -91,9 +92,10 @@ test "a sound robot starts, and so do a television and a device" {
 test "only the listed programs may use each door" {
     // Written out here on its own, so that a change to the rule has to be made twice. Rows are
     // doors in the order of `door_at`; columns are roles in the order of `role_at`.
-    string table = "1000000000000000" + "0000100000000000" + "0010000000000000" + "0111111111100000" + "0001000000000000" +
-        "0000010000000000" + "0000001110000000" + "0000011010000110" + "0000011000000000" + "0000000001000000" +
-        "0000011010000000" + "0000000000001110" + "0000000100000000" + "0000000010000000" + "0000011010001110";
+    string table = "10000000000000000" + "00001000000000000" + "00100000000000000" + "01111111111000000" +
+        "00010000000000000" + "00000100000000000" + "00000011100000000" + "00000110100001100" +
+        "00000110000000000" + "00000000010000000" + "00000110100000001" + "00000000000011100" +
+        "00000001000000000" + "00000000000000001" + "00000110100011100" + "00000000100000000";
     for (int d = 0; d < PLAN_DOORS; d += 1) {
         assert(door_number(door_at(d)) == d);
         for (int r = 0; r < ROLES; r += 1) {
@@ -112,7 +114,7 @@ test "a plan that joins what must be kept apart is refused, for every role and d
             if (!may_use(role_at(r), door_at(d))) {
                 assert(why == "a program is linked to a door its role may not use");
                 refused += 1;
-            } else { assert(why == "" || why == "a link is given twice" || why == "a program that saves has no area" || why == "a program that uses the network has no site" || why == "there is nobody to approve a site for" || (door_at(d) == Door.Play && why == "a link leads to a service that is not there")); }
+            } else { assert(why == "" || why == "a link is given twice" || why == "a program that saves has no area" || why == "a program that uses the network has no site" || why == "there is nobody to approve a site for" || ((door_at(d) == Door.Play || door_at(d) == Door.Consent) && why == "a link leads to a service that is not there")); }
         }
     }
     for (int d = 0; d < PLAN_DOORS; d += 1) {
@@ -127,7 +129,7 @@ test "a plan that joins what must be kept apart is refused, for every role and d
         }
         assert(started(p) == why);
     }
-    assert(refused == 148 + PLAN_DOORS - 2);
+    assert(refused == 160 + PLAN_DOORS - 2);
 }
 
 // A desktop with two apps.
@@ -419,11 +421,13 @@ Plan browsing() {
     roles.push(Role.NetworkCard);
     roles.push(Role.Browser);
     roles.push(Role.Visitor);
+    roles.push(Role.Approver);
     for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 20, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
-    link(p, 0, Door.Approve);
+    link(p, 5, Door.Approve);
     link(p, 1, Door.Wire);
     link(p, 3, Door.Internet);
     link(p, 4, Door.Internet);
+    link(p, 0, Door.Consent);
     p.sites.push(new PlanSite{program: 3, name: "gov.example", below: true});
     p.sites.push(new PlanSite{program: 3, name: "news.example", below: false});
     p.network = a_place();
@@ -450,7 +454,7 @@ test "only a browser reaches the names below a site, and a visitor has no site b
     assert(started(spare) == "a visitor is started again when a person says so, and has no spare");
     Plan alone = browsing();
     PlanLink _approve = alone.links.remove_at(0);
-    assert(started(alone) == "a visitor needs the network, and the desktop to approve its sites");
+    assert(started(alone) == "a visitor needs the network, and the approver for its sites");
     Plan away = browsing();
     away.programs[4].core = 1;
     assert(started(away) == "a visitor is not on the core of the desktop and the network program");
@@ -461,7 +465,9 @@ test "only a browser reaches the names below a site, and a visitor has no site b
     assert(started(nobody) != "");
     // The visitor alone is reason enough for a place on the network, and needs one.
     Plan only = browsing();
+    PlanProgram _approver = only.programs.remove_at(5);
     PlanProgram _visitor = only.programs.remove_at(4);
+    PlanLink _consent = only.links.remove_at(4);
     PlanLink _internet = only.links.remove_at(3);
     PlanLink _approves = only.links.remove_at(0);
     assert(started(only) == "");
@@ -471,6 +477,30 @@ test "only a browser reaches the names below a site, and a visitor has no site b
     Plan moving = robot();
     moving.programs.push(new PlanProgram{role: Role.Browser, budget: 20, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
     assert(started(moving) == "a robot has no apps");
+}
+
+test "the approver is asked by the desktop, has a screen like its, and has no spare" {
+    Plan deaf = browsing();
+    PlanLink _consent = deaf.links.remove_at(4);
+    assert(started(deaf) == "the desktop cannot ask the approver");
+    Plan bare = browsing();
+    bare.programs[0].screen = 100;
+    assert(started(bare) == "the approver has not the same screen as the desktop");
+    bare.programs[5].screen = 100;
+    assert(started(bare) == "");
+    Plan spare = browsing();
+    spare.programs[5].spares = 1;
+    assert(started(spare) == "a program with a device or a window has no spare");
+    Plan away = browsing();
+    away.programs[5].core = 1;
+    assert(started(away) == "a program with a device is not on the first core");
+    Plan idle = browsing();
+    PlanLink _approve = idle.links.remove_at(0);
+    PlanProgram _visitor = idle.programs.remove_at(4);
+    assert(started(idle) != "");
+    Plan two = browsing();
+    two.programs.push(two.programs[5]);
+    assert(started(two) == "a role is filled twice");
 }
 
 test "a site is a whole name, and never an address" {

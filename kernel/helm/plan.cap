@@ -39,13 +39,14 @@ export enum Role {
     NetworkCard,            // the one program that has the network card: it moves frames and knows nothing of what is in them
     Browser,                // the window for the sites that the plan names, and the names below those that it says so of
     Visitor,                // the window for one site at a time, which a person has approved: started afresh for each
-    Sound                   // the one program that puts sound in the pages that the sound chip plays: it mixes what the others give it
+    Sound,                  // the one program that puts sound in the pages that the sound chip plays: it mixes what the others give it
+    Approver                // shows the person what is to be approved, on a screen of its own, and alone tells the services that it was
 }
 
 // A door is a service's endpoint. One role serves it; the plan says which programs use it.
-export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window, Wire, Approve, Play }
+export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window, Wire, Approve, Play, Consent }
 
-export const int PLAN_DOORS = 15;
+export const int PLAN_DOORS = 16;
 export const int PLAN_MAX_PROGRAMS = 16;
 export const int PLAN_MOST_MEMORY = 131072;    // pages in one part of a program's memory: SPACE_MAX_PART of space.cap
 export const int PLAN_MOST_CORES = 4;
@@ -138,7 +139,8 @@ export Door door_at(int n) {
     if (n == 11) { return Door.Window; }
     if (n == 12) { return Door.Wire; }
     if (n == 13) { return Door.Approve; }
-    return Door.Play;
+    if (n == 14) { return Door.Play; }
+    return Door.Consent;
 }
 
 export int door_number(Door d) {
@@ -158,6 +160,7 @@ export int door_number(Door d) {
         case Wire { return 12; }
         case Approve { return 13; }
         case Play { return 14; }
+        case Consent { return 15; }
     }
 }
 
@@ -178,6 +181,7 @@ export Role server_of(Door d) {
         case Wire { return Role.NetworkCard; }
         case Approve { return Role.Network; }
         case Play { return Role.Sound; }
+        case Consent { return Role.Approver; }
     }
 }
 
@@ -187,17 +191,18 @@ export bool may_use(Role role, Door d) {
         case Motors { return role == Role.MotionGate; }
         case Command { return role == Role.Controller; }
         case Sense { return role == Role.JointSensors; }
-        case Stop { return role != Role.MotionGate && role != Role.App && role != Role.NetworkCard && role != Role.Browser && role != Role.Visitor && role != Role.Sound; }
+        case Stop { return role != Role.MotionGate && role != Role.App && role != Role.NetworkCard && role != Role.Browser && role != Role.Visitor && role != Role.Sound && role != Role.Approver; }
         case Reset { return role == Role.ResetControl; }
         case Goals { return role == Role.Planner; }
         case Ask { return role == Role.Agent || role == Role.Network || role == Role.Screen; }
         case Internet { return role == Role.Planner || role == Role.Agent || role == Role.Screen || role == Role.Browser || role == Role.Visitor; }
         case Display { return role == Role.Planner || role == Role.Agent; }
         case Lower { return role == Role.StopController; }
-        case Store { return role == Role.Planner || role == Role.Agent || role == Role.Screen; }
+        case Store { return role == Role.Planner || role == Role.Agent || role == Role.Screen || role == Role.Approver; }
         case Window { return role == Role.App || role == Role.Browser || role == Role.Visitor; }
         case Wire { return role == Role.Network; }
-        case Approve { return role == Role.Screen; }
+        case Approve { return role == Role.Approver; }
+        case Consent { return role == Role.Screen; }
         case Play { return role == Role.App || role == Role.Browser || role == Role.Visitor || role == Role.Screen || role == Role.Planner || role == Role.Agent; }
     }
 }
@@ -224,6 +229,7 @@ export int domain_of(Role role) {
         case Browser { return 2; }
         case Visitor { return 2; }
         case Sound { return 2; }
+        case Approver { return 2; }
         case Network { return 3; }
         case NetworkCard { return 3; }
     }
@@ -353,17 +359,26 @@ int program_with(Plan p, Role role) {
     return -1;
 }
 
-// The reason the window for one approved site at a time is refused, or "". The desktop has it started afresh, and tells the network
+// The reason the window for one approved site at a time is refused, or "". The approver has it started afresh, and tells the network
 // program which site it may reach. All of them are on one core, so that nothing it asked before is still on the way when it starts again.
 string visitor_fault(Plan p) {
     int visitor = program_with(p, Role.Visitor);
     if (visitor < 0) {
-        if (linked(p, Role.Screen, Door.Approve)) { return "there is nobody to approve a site for"; }
+        if (linked(p, Role.Approver, Door.Approve)) { return "there is nobody to approve a site for"; }
         return "";
     }
     if (p.programs[visitor].spares > 0) { return "a visitor is started again when a person says so, and has no spare"; }
-    if (!linked(p, Role.Visitor, Door.Internet) || !linked(p, Role.Screen, Door.Approve)) { return "a visitor needs the network, and the desktop to approve its sites"; }
+    if (!linked(p, Role.Visitor, Door.Internet) || !linked(p, Role.Approver, Door.Approve)) { return "a visitor needs the network, and the approver for its sites"; }
     if (p.programs[program_with(p, Role.Network)].core != 0 || p.programs[visitor].core != 0) { return "a visitor is not on the core of the desktop and the network program"; }
+    return "";
+}
+
+// The reason the approver is refused, or "". The kernel shows its screen in place of the desktop's, so they are of one size.
+string approver_fault(Plan p) {
+    int approver = program_with(p, Role.Approver);
+    if (approver < 0) { return ""; }
+    if (!linked(p, Role.Screen, Door.Consent)) { return "the desktop cannot ask the approver"; }
+    if (p.programs[approver].screen != p.programs[program_with(p, Role.Screen)].screen) { return "the approver has not the same screen as the desktop"; }
     return "";
 }
 
@@ -387,6 +402,8 @@ string network_fault(Plan p) {
     }
     string fault = visitor_fault(p);
     if (fault != "") { return fault; }
+    fault = approver_fault(p);
+    if (fault != "") { return fault; }
     bool reaches = p.sites.len() > 0 || linked(p, Role.Visitor, Door.Internet);
     if (let n = p.network) {
         if (!reaches) { return "a place on the network is given to a plan that reaches no site"; }
@@ -409,7 +426,7 @@ bool is_used(Plan p, int core) {
 }
 
 // Whether a program in this role holds a device that the first core's kernel sets up.
-bool holds_device(Role role) { return role == Role.Storage || role == Role.NetworkCard || role == Role.Screen || role == Role.Sound; }
+bool holds_device(Role role) { return role == Role.Storage || role == Role.NetworkCard || role == Role.Screen || role == Role.Sound || role == Role.Approver; }
 
 // The reason a plan's cores are refused, or "". On a robot with several, nothing that thinks, or that the network reaches,
 // takes time from the core that moves it.
@@ -458,7 +475,7 @@ export string plan_fault(Plan p) {
         if (p.programs[i].memory < 1) { return "a program's memory is not said"; }
         if (p.programs[i].memory > PLAN_MOST_MEMORY) { return "a program is given more memory than any may have"; }
         if (p.programs[i].screen < 0 || p.programs[i].screen > PLAN_MOST_MEMORY) { return "a screen has no such size"; }
-        if (p.programs[i].screen > 0 && role != Role.Screen) { return "only the screen has pages that the display shows"; }
+        if (p.programs[i].screen > 0 && role != Role.Screen && role != Role.Approver) { return "only the screen has pages that the display shows"; }
         // Two programs behind one door could each believe they are the one that decides.
         if (role != Role.Agent && role != Role.App && count_of(p, role) > 1) { return "a role is filled twice"; }
     }
