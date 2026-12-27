@@ -230,6 +230,7 @@ def turned(v, a, b):
 
 # ---- hair ----
 HAIR_FAR = []
+ENDS = []                              # of long hair: which way from the middle each low corner of its shape is, and how high
 def cap_of(c, mid, head, whole=False):
     """What lies under the outer hairs, as one closed shape: as far out as they are thick. `locks` go over it."""
     curly = coiled(c); cell = 4.; low = np.floor(c['p'].min(0) / cell).astype(np.int64) - 5; size = np.floor(c['p'].max(0) / cell).astype(np.int64) - low + 6; box = np.zeros(size, np.float32); np.add.at(box, tuple((np.floor(c['p'] / cell).astype(np.int64) - low).T), 1); full = ndimage.gaussian_filter(np.minimum(box, 8), 1.7)
@@ -273,7 +274,7 @@ def locks(c, mid, most, wide):
     P, N, F, B, S, U, at_ = [], [], [], [], [], [], 0
     for t in ok[pick]:
         j = np.arange(start[t], end[t]); m = len(j) // 2; line = (c['p'][j[0:2 * m:2]] + c['p'][j[1:2 * m:2]]) / 2; far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
-        k = int(np.clip(np.ceil(far[-1] / 34), 2, 6)); s = np.linspace(0, far[-1], k + 1); q = np.column_stack([np.interp(s, far, line[:, a]) for a in range(3)]); way = np.gradient(q, axis=0); way /= np.maximum(np.linalg.norm(way, axis=1), 1e-6)[:, None]; out = q - mid; out /= np.linalg.norm(out, axis=1)[:, None]; side = np.cross(way, out); side /= np.maximum(np.linalg.norm(side, axis=1), 1e-6)[:, None]; side[1:] *= np.sign((side[1:] * side[:-1]).sum(1))[:, None]; up = np.cross(side, way); up *= np.sign((up * (q - mid)).sum(1))[:, None]
+        k = int(np.clip(np.ceil(far[-1] / 34), 2, 6)); s = np.linspace(0, far[-1], k + 1); q = np.column_stack([np.interp(s, far, line[:, a]) for a in range(3)]); way = np.gradient(q, axis=0); way /= np.maximum(np.linalg.norm(way, axis=1), 1e-6)[:, None]; out = q - np.column_stack([np.full(k + 1, mid[0]), np.minimum(q[:, 1], mid[1]), np.full(k + 1, mid[2])]); out /= np.linalg.norm(out, axis=1)[:, None]; side = np.cross(way, out); side /= np.maximum(np.linalg.norm(side, axis=1), 1e-6)[:, None]; side[1:] *= np.sign((side[1:] * side[:-1]).sum(1))[:, None]; up = np.cross(side, way); up *= np.sign((up * (q - mid)).sum(1))[:, None]
         w = wide * rng.uniform(.7, 1.3) / 2 * np.linspace(1, .55, k + 1)[:, None]; q = q + up * rng.uniform(-1, 2.); P += [q - side * w, q + side * w]; N += [out - side * .35, out + side * .35]; a = np.arange(k) + at_; b = a + k + 1; F += [np.column_stack([a, a + 1, b]), np.column_stack([b, a + 1, b + 1])]; g = j[np.minimum(np.interp(s, far, np.arange(m)).astype(int), m - 1) * 2]; B += [c['bone'][g]] * 2; S += [c['share'][g]] * 2; at_ += 2 * (k + 1); col = rng.integers(0, STRIPS); v = np.linspace(0, 1, k + 1); U += [np.column_stack([np.full(k + 1, (col + .04) / STRIPS), v]), np.column_stack([np.full(k + 1, (col + .96) / STRIPS), v])]
     n = np.concatenate(N); return dict(p=np.concatenate(P), n=n / np.linalg.norm(n, axis=1)[:, None], f=np.concatenate(F), bone=np.concatenate(B), share=np.concatenate(S), kind=np.zeros(at_, int), swatch=np.concatenate(U))
 
@@ -368,6 +369,9 @@ def laid(parts, cloth, near=11000, pose=None):
         put(q, 180 * share, K_EYE, 'eye', .5, 1., 4.4)
     for c in teeth: put(c, 60, K_HARD, 'tooth', 1., 2.)
     if mane: m = join(mane); top = join([welded(c) for c in heads]); put(bare(cap_of(m, mid, top), hats, mid), 900 * share, K_HAIR, 'hair', 9., 16., 1.5)
+    if mane and not short_(m):
+        # Hair combed flat lies two millimetres off the crown, and in few triangles it would go in and out of the scalp, which then looks bald.
+        q = o[-1]; h_ = join(heads); e = rim(q); d, i = cKDTree(h_['p']).query(q['p']); over_c = ((q['p'] - h_['p'][i]) * h_['n'][i]).sum(1); crown_ = (d < 15) & (q['p'][:, 1] > level + 30) & ((e.query(q['p'])[0] > 9) if e else True); q['p'][crown_] += h_['n'][i[crown_]] * (6 - over_c[crown_]).clip(0)[:, None]; lower_ = q['p'][:, 1] < level - 60; ENDS[:] = [np.arctan2(q['p'][lower_, 2] - mid[2], q['p'][lower_, 0] - mid[0]), q['p'][lower_, 1]]
     rim_ = rim(o[-1]) if mane else None; HAIR_FAR[:] = [bare(cap_of(m, mid, top, True), hats, mid)] if mane else []
     say('made light', [len(q['f']) for q in o])
     # one picture for all of it
@@ -383,7 +387,13 @@ def laid(parts, cloth, near=11000, pose=None):
             i = np.flatnonzero(mine == j)
             if not len(i): continue
             ok, col, m, r, wh = struck(h, ray, P[i], N[i], q['out'], q['deep']); miss = np.flatnonzero(~ok)
-            if name == 'hair': d, k = cKDTree(skin_high['p']).query(P[i], workers=-1); d = ((P[i] - skin_high['p'][k]) * skin_high['n'][k]).sum(1); d = np.where(np.linalg.norm(P[i] - skin_high['p'][k], axis=1) > 20, 20, d); in_ = rim_.query(P[i], workers=-1)[0] if rim_ is not None else 99.; full[i] = np.clip(np.maximum(ok * (d - 2) / 6, (in_ - 3) / 14) + np.random.default_rng(4).uniform(-.25, .25, len(i)), 0, 1)
+            if name == 'hair':
+                d, k = cKDTree(skin_high['p']).query(P[i], workers=-1); d = ((P[i] - skin_high['p'][k]) * skin_high['n'][k]).sum(1); d = np.where(np.linalg.norm(P[i] - skin_high['p'][k], axis=1) > 20, 20, d); in_ = rim_.query(P[i], workers=-1)[0] if rim_ is not None else 99.; 
+                # Long hair thins towards its ends, some hairs before others; short hair ends at once.
+                low_ = P[i][:, 1] < level - 90; hair_ = (np.arctan2(P[i][:, 2] - mid[2], P[i][:, 0] - mid[0]) * 60 + 400).astype(int) % 800; ends_ = np.random.default_rng(8).uniform(-.45, .45, 800)[hair_]; over_ = np.full(len(i), 99.)
+                if ENDS and low_.any():
+                    a_ = np.arctan2(P[i][low_, 2] - mid[2], P[i][low_, 0] - mid[0]); w_ = np.array([min([y_ for y_ in ENDS[1][np.abs((ENDS[0] - b_ + np.pi) % (2 * np.pi) - np.pi) < .12]], default=9e9) for b_ in np.linspace(-np.pi, np.pi, 97)]); w_ = np.minimum(w_, ndimage.minimum_filter1d(w_, 3, mode='wrap')) if np.isfinite(w_).all() else w_; over_[low_] = P[i][low_, 1] - np.interp(a_, np.linspace(-np.pi, np.pi, 97), np.where(w_ > 8e9, -9e3, w_)); over_[low_ & (N[i][:, 1] < -.7)] = np.minimum(over_[low_ & (N[i][:, 1] < -.7)], 0)
+                full[i] = np.where(low_, np.clip((np.minimum(in_, over_) - 3) / 70 + ends_, 0, 1), np.clip(np.maximum(ok * (d - 2) / 6, (in_ - 3) / 14) + np.random.default_rng(4).uniform(-.25, .25, len(i)), 0, 1))
             if len(miss): d, k = cKDTree(h['p']).query(P[i[miss]], workers=-1); col[miss] = h['rgb'][k]; there = P[i[miss]]; rise = ((h['p'][k] - there) * N[i[miss]]).sum(1).clip(0, 25); r[miss] = there + N[i[miss]] * rise[:, None]; m[miss] = N[i[miss]]
             if name == 'hair' and (short_(h) or coiled(h)):          # grey hairs among dark ones are a shade from here, not spots: each place takes the mean of the hair about it
                 start, end, _ = lengths(h); own_ = np.add.reduceat(h['rgb'], start) / (end - start)[:, None]; where = h['p'][(start + end) // 2]; _, k = cKDTree(where).query(P[i[::5]], k=60, workers=-1); mean = np.repeat(own_[k].mean(1), 5, 0)[:len(i)]
@@ -396,7 +406,7 @@ def laid(parts, cloth, near=11000, pose=None):
         h = join(hair); ray = casts(h); i = np.flatnonzero(np.isin(mine, np.arange(len(heads)))); a = np.cross(N[i], [.3, .9, .1]); a /= np.maximum(np.linalg.norm(a, axis=1), 1e-6)[:, None]; b = np.cross(N[i], a); got, sum_ = np.zeros(len(i)), np.zeros((len(i), 3))
         for u, v in ((-.3, -.1), (.1, -.3), (.3, .1), (-.1, .3), (0, 0)): ok, col, _, _, _ = struck(h, ray, P[i] + a * u + b * v, N[i], 5., 2.); got += ok; sum_[ok] += col[ok]
         k = np.flatnonzero(got); w = (got[k] / 5 * .92)[:, None]; rgb[i[k]] = rgb[i[k]] * (1 - w) + sum_[k] / got[k][:, None] * w
-        if mane: root = P[i] + N[i] * .5; j = ray.intersects_first(root, N[i]); ok = (j >= 0) & (np.linalg.norm(h['p'][h['f'][np.maximum(j, 0), 0]] - root, axis=1) < 25) & (P[i][:, 1] > level - 25); m_ = join(mane); rgb[i[ok]] = rgb[i[ok]] * .3 + np.median(m_['rgb'], 0) * .7 * DEEP; top_i = np.flatnonzero(P[i][:, 1] > level + 30); d = cKDTree(m_['p'][::2]).query(P[i[top_i]], distance_upper_bound=12., workers=-1)[0]; w = (np.clip((8 - d) / 4, 0, 1) * .93)[:, None]; rgb[i[top_i]] = rgb[i[top_i]] * (1 - w) + np.median(m_['rgb'], 0) * DEEP * w          # under hair there is shade and not skin
+        if mane: root = P[i] + N[i] * .5; j = ray.intersects_first(root, N[i]); ok = (j >= 0) & (np.linalg.norm(h['p'][h['f'][np.maximum(j, 0), 0]] - root, axis=1) < 25) & (P[i][:, 1] > level - 25); m_ = join(mane); rgb[i[ok]] = rgb[i[ok]] * .1 + np.median(m_['rgb'], 0) * .9 * DEEP; top_i = np.flatnonzero(P[i][:, 1] > level + 30); d = cKDTree(m_['p'][::2]).query(P[i[top_i]], distance_upper_bound=12., workers=-1)[0]; w = (np.clip((8 - d) / 4, 0, 1) * .93)[:, None]; rgb[i[top_i]] = rgb[i[top_i]] * (1 - w) + np.median(m_['rgb'], 0) * DEEP * w          # under hair there is shade and not skin
     # The skin of a trunk that was wholly under cloth has the cloth's colour: where the two are drawn so close that some of it comes through, or an open shirt moves off what is under it, more of the garment is seen and not bare patches.
     for j, q in enumerate(o):
         if not q.get('trunk'): continue
@@ -413,6 +423,8 @@ def laid(parts, cloth, near=11000, pose=None):
         c['n'] = c['n'].astype(float); was = c['p'].copy(); hung(c, np.isin(c['part'], [j for j, q in enumerate(o) if q.get('falls')]), {k_: v[::max(len(skin_high['p']) // 90000, 1)] for k_, v in skin_high.items() if k_ != 'f'}, pose[0]); carried(c, was, np.isin(c['part'], [j for j, q in enumerate(o) if q.get('falls')]), (c['kind'] == K_HARD) & (was[:, 1] < level - 90), pose[0]); c['kind'][(c['kind'] == K_HARD) & (was[:, 1] < level - 90)] = K_SHOE; M = (c['n'][c['f'][t]] * part_w[..., None]).sum(1); M /= np.maximum(np.linalg.norm(M, axis=1), 1e-9)[:, None]; go = (M * N).sum(1) < .9999; slope[go] = turned(slope[go], N[go], M[go])
     fur_ = np.isin(c['kind'][c['f'][t, 0]], (K_HAIR,)); rgb[fur_] = (rgb[fur_] * .7 + np.median(rgb[fur_], 0) * .3) * (1. if not mane or short_(join(mane)) else .62) if fur_.any() else rgb[fur_]
     col, on = picture(np.column_stack([rgb, full])); col[..., 3] = ndimage.gaussian_filter(col[..., 3], .8); turn, _ = picture(np.column_stack([slope, dye])); dyed, turn = turn[..., 3], turn[..., :3]; turn /= np.maximum(np.linalg.norm(turn, axis=2), 1e-6)[..., None]; shade = .3 + .7 * np.clip(grid * 1.15, 0, 1); fur, _ = picture((np.isin(c['kind'][c['f'][t, 0]], (K_HAIR,)) * .62 + (c['kind'][c['f'][t, 0]] == K_EYE) * .9)[:, None]); shade = np.maximum(shade, fur[..., 0]); col[..., :3] *= shade[..., None]; colour = np.clip(col[..., :3], 0, 1) ** (1 / 2.2)
+    if mane:          # a parting or a crown with hair combed flat on it shines as hair does, not as skin
+        v_ = np.flatnonzero(np.isin(c['part'], np.arange(len(heads))) & (c['kind'] == K_SKIN) & (c['p'][:, 1] > level + 55)); c['kind'][v_[cKDTree(join(mane)['p'][::2]).query(c['p'][v_], workers=-1)[0] < 4]] = K_HAIR
     # single locks: four swatches of strands along the top
     if mane:
         rng = np.random.default_rng(9); tone = (np.median(high['hair']['rgb'], 0) * (1. if crooked(join(mane)) else DEEP)) ** (1 / 2.2); U = np.arange(SIDE); one = SIDE // STRIPS; v = np.linspace(0, 1, 44)[:, None]; light = np.zeros((44, SIDE)); hide = np.zeros((44, SIDE)); X = np.arange(one)[None]
