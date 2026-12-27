@@ -1,7 +1,8 @@
 # Topsail: the attacks a web server must rule out
 
 **Status:** step TOPSAIL-0 of the [platform programme](../architecture/PLATFORM-PROGRAMME.md), section 6, in
-draft. The reader of requests (`lib/topsail/request.cap`) and the answers (`lib/topsail/answer.cap`) are built.
+draft. The reader of requests (`lib/topsail/request.cap`) and the answers (`lib/topsail/answer.cap`) are built, and
+the compiler runs a program's `GET` routes between them (`run_routes()`).
 **There is no server yet**: nothing here listens. The last table says what is still to be ruled out, and by what.
 
 Topsail is Capstan's web application and service platform. Capstan's principle is that vulnerabilities should
@@ -58,15 +59,26 @@ number or a kind of its own.
 | Another site reading an answer, or showing our page inside its own | 942, 1021 | Fixed headers on every answer | Our pages can't be shown inside another site's |
 | Something private kept by a cache or on a shared computer | 524, 525 | Every answer says not to keep it | Nothing is kept, pictures and styles included, so pages load slower |
 | Telling a visitor how the server failed | 209 | Every refusal has one page. The reason stays with the server. No answer says what the server is | Visitors aren't told why |
-| Finding out what there is by asking | 204 | "Nothing here" and "not for you" are the same answer, to the byte | A visitor without a right to a page isn't told so |
 | Coming back without TLS | 319 | Browsers are told to use only TLS here for two years | Browsers remember it for that long |
+
+## Ruled out by how routes are run
+
+[ROUTES-C1](../architecture/ROUTES-C1.md), "Running them", says how.
+
+| Attack | CWE | How it is ruled out | Cost |
+|---|---|---|---|
+| Reaching a page without its access check | 862 | The compiler writes the one function that runs routes: loader, policy, handler. No program can write or change it | None |
+| A guard in front that matches a path differently | 436, 178 | Names are compared byte for byte, and two routes that differ only in upper and lower case don't compile | `/Doc` is not `/doc` |
+| Changing something with a `GET` | 650 | The handler of a `GET` may not act on the world, even with a grant | No counting of visits in a handler |
+| Another site making a visitor act here | 352 | Routes that change something don't run at all yet | Only pages to look at, until sign-in is built |
+| Finding out what there is by asking | 204 | A refusal, a missing thing and a missing page are the same bytes. **How long they take may still differ (CWE-208)** | A visitor without a right to a page isn't told so |
 
 ## Already ruled out by the language, on main
 
 | Attack | CWE | How |
 |---|---|---|
 | Text that becomes markup | 79 | `Html` is a type; text can't become markup ([HTML-TYPED-TREE](../HTML-TYPED-TREE.md)) |
-| A page with no access check | 862 | A `route` without a policy doesn't compile ([ROUTES-C1](../architecture/ROUTES-C1.md)). Nothing runs routes yet |
+| A page with no access check | 862 | A `route` without a policy doesn't compile ([ROUTES-C1](../architecture/ROUTES-C1.md)). |
 | Fields that a JSON reader and a checker read differently | 436 | `std/json` is strict and refuses a name that comes twice |
 
 ## Still to be ruled out
@@ -78,8 +90,8 @@ Nothing in this table is built.
 | Holding connections open by sending slowly | 400 | A time by which the head, and then the body, must be here, measured from the start and never extended; `topsail_line_closed` is what is called then | TOPSAIL-1, 3 |
 | Opening more connections than the server can hold | 770 | A fixed number in all and for each address; the rest are turned away, never queued without limit | TOPSAIL-3 |
 | Reading or changing what is on the way | 319, 757 | TLS 1.3 only. `lib/net` has only the calling side today | with `lib/net` |
-| Another site making a visitor act here | 352 | No cookies: every request is signed with a key on the visitor's device (MM-D1, [AUTH-FORMS-RFC](../architecture/AUTH-FORMS-RFC.md)). Until that is built, no route may change anything | TOPSAIL-2 |
-| Changing something with a `GET` | 650 | A `GET` route can't name a policy that changes state (rule C2 of AUTH-FORMS-RFC, designed) | TOPSAIL-1 |
+| Another site making a signed-in visitor act here | 352 | No cookies: every request is signed with a key on the visitor's device (MM-D1, [AUTH-FORMS-RFC](../architecture/AUTH-FORMS-RFC.md)). Until that is built, no route may change anything | TOPSAIL-2 |
+| Telling a refusal from a missing page by the time it takes | 208 | Not designed yet | TOPSAIL-1 |
 | Guessing passwords, stealing or keeping sessions | 307, 384, 613 | Gangway | TOPSAIL-2 |
 | Seeing another person's things by changing a number in the path | 639 | The route's policy gets the loaded thing and the visitor, not the number | TOPSAIL-2 |
 | An uploaded file that is run, or shown as a page | 434 | Uploads are kept apart, never under a name the visitor chose, and never served as what they say they are | TOPSAIL-4 |
@@ -91,8 +103,7 @@ Nothing in this table is built.
 - **One request for each connection** is stricter than browsers expect, and slower: each page, picture and style needs a
   new TLS connection. `lib/net` made the same choice for its client. HTTP/2 would bring its own framing, with a gate of
   its own.
-- **How a `route` gets its request.** ROUTES-C1 leaves the `Request` type to Topsail. `TopsailRequest` is the proposal: the
-  path arrives as a list of names, which is what a route's pattern is matched against.
+- **How a route reaches stored things**, such as a file or a database. Today it gets only the request and the program's constants.
 - **The programme's TOPSAIL-2** still speaks of cookies; the decision of December (MM-D1) is that there are none.
 
 ## Standards

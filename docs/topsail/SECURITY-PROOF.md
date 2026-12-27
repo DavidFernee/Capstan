@@ -1,6 +1,6 @@
 # What the proof of Topsail's requests and answers claims
 
-**Status:** proved for the source of `lib/topsail/request.cap` and `lib/topsail/answer.cap`: 52 functions, 272 different
+**Status:** proved for the source of `request.cap`, `answer.cap` and `route.cap` in `lib/topsail/`: 53 functions, 278 different
 statements. No server is built or claimed.
 
 For every sequence of bytes a visitor can send, in any pieces:
@@ -13,7 +13,7 @@ For every sequence of bytes a visitor can send, in any pieces:
 | **TP-4, it reaches nothing** | the reader uses only its arguments: no file, line, clock or printing | a request that does something by being read |
 | **TP-5, a refusal is a refusal** | the number to answer with is always from 400 to 505 | a refused request that is answered as if it were right |
 
-For every answer that a program can make, of any size: TP-1, TP-3 and TP-4 hold for making it and for writing it, a body is
+For every answer that a program can make, of any size: TP-1, TP-3 and TP-4 hold for making it and for writing it, and for matching a path with a route's pattern. A body is
 at most 16 MiB, a place to go at most 8,000 bytes, and the number is always from 200 to 505.
 
 ## What is tested, and not proved
@@ -26,6 +26,9 @@ damaged ones none was let through that h11 read differently (`tests/topsail/agai
 That an answer says what it should is tested too: `tests/topsail/answer.py` reads each kind back with Python's own HTTP reader
 and compares every header, with names and text chosen to break out of them.
 
+That a request reaches its own route and no handler runs for a visitor who is refused is tested (`tests/topsail/routes.py`), as are
+13 changes that must not compile (`tests/topsail/refused.py`). The function that the compiler writes is not proved.
+
 How many headers, fields and names there can be follows from checks that are read and tested, not from a statement of its own.
 
 ## What is left out
@@ -37,6 +40,6 @@ granted that there is memory for the buffers, and that `Html` and `JsonText` are
 
 As the network library is ([docs/net/SECURITY-PROOF.md](../net/SECURITY-PROOF.md) says it in full), with the same reader of source
 and the same proof kernel: `tools/hol_topsail_check.py` writes the statements into `lib/hol/topsail_checks.cap`,
-`lib/hol/topsail_tests.cap` has the kernel prove every one, and `tests/hol_topsail_mutants.py` breaks them in 31 ways,
+`lib/hol/topsail_tests.cap` has the kernel prove every one, and `tests/hol_topsail_mutants.py` breaks them in 33 ways,
 each of which must be refused. Trusted: that the statements are the right ones, Capstan's compiler and runtime, the C
 compiler where one is used, and the processor.

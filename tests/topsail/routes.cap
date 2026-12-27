@@ -1,0 +1,106 @@
+// A small site whose routes are run by run_routes(), for tests/topsail/routes.py: it reads one request a
+// call from standard input and prints the answer (tests/net/calls.cap). For tests only.
+
+import std "json";
+
+struct NoteArgs {
+    string who;
+    string name;
+}
+
+struct FrontArgs {}
+
+struct GoArgs { string where; }
+
+// A real site can't believe a header about who is asking. This one does, so that a request alone can be let in
+// or refused.
+policy MayRead(string who, string name) { return who == name; }
+
+policy MayGo(string where) { return where != "nowhere"; }
+
+public policy Anyone() { return true; }
+
+string? word(Bytes said) {
+    if (let text = text_of_bytes(said)) { return validate_ident(text); }
+    return none;
+}
+
+NoteArgs? load_note(TopsailRequest r) {
+    if (let who = word(topsail_header(r, bytes("x-who")).value)) {
+        if (let name = word(topsail_part(r, 1).value)) {
+            if (name == "lost") { return none; }
+            return new NoteArgs{who: who, name: name};
+        }
+    }
+    return none;
+}
+
+FrontArgs? load_front(TopsailRequest _r) { return new FrontArgs{}; }
+
+GoArgs? load_go(TopsailRequest r) {
+    if (let where = word(topsail_part(r, 1).value)) { return new GoArgs{where: where}; }
+    return none;
+}
+
+// "ran" on the output says that a handler ran: a refused visitor must never bring it out.
+protected(MayRead) Html<Document> note(Grant<MayRead> _g, string who, string name) {
+    print(" ran");
+    return html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>A note</title></head><body><p>{name}, for {who}</p></body></html>";
+}
+
+protected(MayRead) TopsailAnswer note_data(Grant<MayRead> _g, string _who, string name) {
+    print(" ran");
+    match (jv_text(JsonValue.Str(taint(name)), jv_limits())) {
+        case Ok(text) { return topsail_data(text); }
+        case Err(_e) { return topsail_refusal(500); }
+    }
+}
+
+protected(MayGo) TopsailAnswer go(Grant<MayGo> _g, string where) {
+    print(" ran");
+    List<TopsailPart> to = new List<TopsailPart>();
+    to.push(new TopsailPart{name: bytes("note")});
+    to.push(new TopsailPart{name: bytes_of_text(where)});
+    return topsail_go(to);
+}
+
+Html<Document> front() {
+    print(" ran");
+    return html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Front</title></head><body><p>Welcome.</p></body></html>";
+}
+
+route GET "/" public policy Anyone load load_front handle front;
+route GET "/note/{name}" policy MayRead load load_note handle note;
+route GET "/note/{name}/data" policy MayRead load load_note handle note_data;
+route GET "/go/{where}" policy MayGo load load_go handle go;
+
+test "only the reader reads a note" {
+    assert_granted MayRead("ada", "ada");
+    assert_denied MayRead("bob", "ada");
+}
+
+test "nobody goes nowhere" {
+    assert_granted MayGo("ada");
+    assert_denied MayGo("nowhere");
+}
+
+int main() {
+    while (true) {
+        Call c = next_call();
+        if (c.what.len() == 0) { return 0; }
+        List<TopsailPart> hosts = new List<TopsailPart>();
+        hosts.push(new TopsailPart{name: bytes("a.example")});
+        if (let t = topsail_open(hosts, 0).reader) {
+            topsail_arrived(t, arg(c.args, 0));
+            topsail_line_closed(t);
+            if (let r = topsail_request(t).request) {
+                TopsailAnswer answer = run_routes(r);
+                show(topsail_send(answer, topsail_way(r)));
+            } else {
+                show(topsail_send(topsail_refusal(topsail_code(t)), bytes("GET")));
+            }
+        }
+        println("");
+        flush();
+    }
+}

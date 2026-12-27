@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Breaks Topsail's request reader and its answers on purpose, one small change at a time: tools/hol_topsail_check.py must refuse each.
+"""Breaks Topsail's request reader, its answers and the matching of routes on purpose, one small change at a time: tools/hol_topsail_check.py must refuse each.
 
 Every change here lets a request or an answer read or write outside, overflow, take more memory than was
 agreed, or never finish. `python3 -I tests/hol_topsail_mutants.py`.
@@ -13,6 +13,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 R = "lib/topsail/request.cap"
 A = "lib/topsail/answer.cap"
+W = "lib/topsail/route.cap"
 BREAKS = [
     ("a line with no limit", R, "if (t.line.len() >= TOPSAIL_LINE || t.head >= TOPSAIL_HEAD)", "if (t.head >= TOPSAIL_HEAD)"),
     ("a head with no limit", R, "if (t.line.len() >= TOPSAIL_LINE || t.head >= TOPSAIL_HEAD)", "if (t.line.len() >= TOPSAIL_LINE)"),
@@ -45,6 +46,8 @@ BREAKS = [
     ("a hex digit that is not one", A, "topsail_put_digit(out, c & 15);", "topsail_put_digit(out, c);"),
     ("a number divided by nothing", A, "if (unit > 0) { left = left % unit; }", "left = left % unit;"),
     ("a digit that is not a byte", A, "        if (digit > 9) { digit = 9; }\n", ""),
+    ("a look past the end of a pattern", W, "        if (i < pattern.len()) { ends =", "        if (i <= pattern.len()) { ends ="),
+    ("a name of a pattern that ends before it starts", W, "if (ends && from < i) {", "if (ends) {"),
 ]
 
 
@@ -81,7 +84,7 @@ def main():
         missed += not good
         if not good or "-v" in sys.argv:
             print(text)
-    print(f"{len(BREAKS) - missed} of {len(BREAKS)} broken readers and answers refused")
+    print(f"{len(BREAKS) - missed} of {len(BREAKS)} broken readers, answers and routes refused")
     return 1 if missed else 0
 
 

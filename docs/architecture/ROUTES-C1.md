@@ -1,6 +1,6 @@
 # C1: no route without an access check (design draft)
 
-**Status:** option A chosen by David (2 December 2026); the declaration and its checks are implemented, and the dispatch comes with Topsail. Native-path lead session. Rule C1 of
+**Status:** option A chosen by David (2 December 2026); the declaration and its checks are implemented, and `run_routes()` runs `GET` routes for [Topsail](../topsail/THREAT-MODEL.md) (below). There is no server yet. Native-path lead session. Rule C1 of
 [AUTH-FORMS-RFC](AUTH-FORMS-RFC.md) §3b (#756): *a route can be registered only with a
 `protected(P)` handler or an explicit `Public` policy; an unguarded handler does not compile*
 (CWE-862). Topsail (the HTTP server, A5) belongs to the coordinating session (D11), so the shape
@@ -74,8 +74,7 @@ whole-program pass that has had blind spots this week (methods, aggregates).
   function `X? L(Request)`, and `H` a `protected(P)` function whose parameters after the grant are
   exactly `P`'s, in order; `X` is a struct whose fields are `P`'s parameter types in order.
 - `route METHOD "pattern" public policy P load L handle H;` requires `P` to be `public`, and `H` to be unprotected and take `P`'s parameters.
-- Not yet checked: that the pattern's `{name}` parameters are what `Request` exposes. That needs
-  Topsail's `Request` type.
+- Not yet checked: that the loader reads the pattern's `{name}` parameters and no other names.
 - Two routes of one method that could match the same request path are an error: identical
   patterns, patterns that differ only in parameter names (`/doc/{id}`, `/doc/{x}`) or in letter
   case (`/Doc`, `/doc`, since servers differ on case), and a static route under a parameter route
@@ -97,13 +96,53 @@ whole-program pass that has had blind spots this week (methods, aggregates).
   before a denial, and one that rewrote stored data could make the policy pass.)
 - A state-changing method (`POST`, `PUT`, `PATCH`, `DELETE`) needs a form handler (C9) and a CSRF
   check by the library; `GET` cannot name a policy marked state-changing (C2's second half).
-- The backends emit one dispatch function from the declarations; nothing else can register a
+- The compiler writes one function from the declarations; nothing else can register a
   route, so there is no API to bypass.
+
+## Running them
+
+`run_routes(request)` takes a `TopsailRequest` and gives a `TopsailAnswer`. A program that never calls it is unchanged. For one that
+does, the compiler writes this, once for each route, in the function that the call runs:
+
+```
+if (topsail_is(r, bytes("GET"), bytes("/doc/{id}"))) {
+    if (let a = load_view(r)) {
+        if (let g = authorize CanView(a.user, a.doc)) { return topsail_page(view(g, a.user, a.doc)); }
+    }
+    return topsail_not_found();
+}
+```
+
+- **It is ordinary source, checked like any other.** It is written before types are checked and before every whole-program check. Its
+  name (`$routes`) can't be written in a program. It belongs to no file, so it has no file's rights, such as a decoder's. The public
+  policy of a public route may be asked there and nowhere else.
+- **One answer for three things.** No such page, a loader that finds nothing and a policy that refuses give the same bytes, and the
+  handler has not run. **The time taken can still differ**: a refusal has run a loader and a policy, and a missing page has not. So a
+  patient visitor may still tell them apart. Nothing here hides that.
+- **What a handler gives** is `Html<Document>` or a `TopsailAnswer`, which is how it gives data; each route chooses.
+- **Only `GET` runs.** A route that changes something (`POST`, `PUT`, `PATCH`, `DELETE`) is refused (CWE-352) until visitors can sign in.
+  `HEAD` runs the `GET` route in full, handler too, and only the head is sent.
+- **Asking changes nothing (CWE-650).** Any link or picture can send a `GET`, so its handler may not act on the world or change what
+  outlives the request, not even through a function that holds another grant. It may write to the log.
+- **A loader's struct with private fields** is refused, since the policy and the handler may be in another file.
+- **A handler can't run the routes again**, so an answer always ends the request.
+
+What it can't do yet:
+
+- **Reach stored things.** A loader and a handler get only the request and the program's constants. How a route is given a file or a
+  database, without letting a stranger's request choose it, is the next design question.
+- **Know who is asking.** That comes with sign-in (Gangway). A policy can't decide on a visitor's own words (CWE-807), and text that
+  `validate_ident()` let through says who the visitor claims to be, not who they are.
+- **Read the request on a public route.** Rule R3 lets a public route serve only public types, and what a request holds is not in one,
+  so a public route is a fixed page. A release build still refuses public policies.
+- **Tell a loader which name is which.** It asks for the second name of the path (`topsail_part(r, 1)`), not for `{id}`.
 
 ## Tests
 
-Accept (`tests/accept/routes.cap`): a protected route and a public route, dispatched by hand in
-the test, since there is no server yet. Reject (`tests/reject/route_*.cap`, 30 tests): the shape
+Running: `tests/topsail/routes.cap` is a small site, `routes.py` asks it for pages, and `refused.py` makes changes to it that
+must not compile.
+
+Accept (`tests/accept/routes.cap`): a protected route and a public route, dispatched by hand. Reject (`tests/reject/route_*.cap`, 30 tests): the shape
 of a route (an unprotected handler, a handler under another policy, a mismatched loader, a public
 route naming a non-public policy, a public policy on a route not marked public, an unknown policy,
 loader or handler, a bad method); duplicates and overlaps (the same pattern, other parameter

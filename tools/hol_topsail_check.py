@@ -43,10 +43,11 @@ class Follower(reader.Follower):
 
 
 reader.Parser, reader.Follower = Parser, Follower
-reader.FILES = ["lib/topsail/request.cap", "lib/topsail/answer.cap"]
+reader.FILES = ["lib/topsail/request.cap", "lib/topsail/answer.cap", "lib/topsail/route.cap"]
 reader.ENTRIES = ["topsail_open", "topsail_is_whole", "topsail_is_refused", "topsail_why", "topsail_code", "topsail_request", "topsail_arrived", "topsail_line_closed",
                   "topsail_way", "topsail_part_count", "topsail_part", "topsail_field", "topsail_header", "topsail_body",
-                  "topsail_page", "topsail_data", "topsail_not_found", "topsail_refusal", "topsail_go", "topsail_answer_code", "topsail_send"]
+                  "topsail_page", "topsail_data", "topsail_not_found", "topsail_refusal", "topsail_go", "topsail_answer_code", "topsail_send",
+                  "topsail_is"]
 reader.OUT = "lib/hol/topsail_checks.cap"
 reader.HEADER = """// Every statement that must be true for Topsail's requests and answers never to fail, on anything it is sent.
 //

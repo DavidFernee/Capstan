@@ -1639,7 +1639,13 @@ claimed to provide that property.
 
   Protected handlers already hold a grant, and code reached only from `main` or a test is not
   affected (assumption A1: the operating system authenticates the user who runs `main`).
-  The dispatch itself comes with the HTTP server (Topsail); until then routes are checked only.
+  **Running them.** `run_routes(r)` answers the `TopsailRequest` `r` by the program's routes and gives a `TopsailAnswer`
+  (`lib/topsail/`; [ROUTES-C1.md](architecture/ROUTES-C1.md), "Running them"). The compiler writes the function it calls: for the
+  route whose method and pattern fit, the loader, then the policy, then the handler with the grant. No fitting route, a loader
+  that gives `none` and a policy that refuses give the same answer. In a program that calls it, every route must be a `GET`
+  (CWE-352), its loader must take a `TopsailRequest` and give a struct with no private field (CAP-PRIVATE), its handler must give
+  `Html<Document>` or `TopsailAnswer`, and the handler must reach no effect but the program's own log, even with a grant
+  (CWE-650). A program that declares a route may not declare the name `run_routes` (CWE-694). There is no server yet.
 - Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is an
   error (CAP-TEST) in every build. The compiler also evaluates the denial tests and needs one
   that it finds denied (see "Policy analysis" above), so a test that exists but would fail, or

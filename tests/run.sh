@@ -2913,7 +2913,7 @@ if out="$($PY -I "$ROOT/tools/hol_net_check.py" --check 2>&1)"; then ok "$out"; 
 if out="$($PY -I "$ROOT/tests/hol_net_mutants.py" 2>&1)"; then ok "The network library's proof: $out"; else bad "net proof mutants" "$(head -5 <<<"$out")"; fi
 if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/seachest/api.cap" "$ROOT/lib/std/text.cap" "$ROOT/lib/shroud/host_errors.cap" "$ROOT"/lib/net/{net_errors,wire,names,tls_keys,certificate,tls,http,https,roots}.cap "$ROOT/examples/net/fetch.cap" 2>&1)"; then ok "examples/net/fetch.cap: a page over HTTPS compiles"; else bad "examples/net/fetch.cap" "$out"; fi
 
-section "topsail: the web platform's requests and answers (lib/topsail/)"
+section "topsail: the web platform's requests, answers and routes (lib/topsail/)"
 # What is refused and why: docs/topsail/THREAT-MODEL.md. The proof, as for lib/net above: docs/topsail/SECURITY-PROOF.md.
 if out="$($PY -I "$ROOT/tools/hol_topsail_check.py" --check 2>&1)"; then ok "$out"; else bad "topsail proof" "$(head -5 <<<"$out")"; fi
 if out="$($PY -I "$ROOT/tests/hol_topsail_mutants.py" 2>&1)"; then ok "Topsail's proof: $out"; else bad "topsail proof mutants" "$(head -5 <<<"$out")"; fi
@@ -2922,6 +2922,11 @@ if out="$("$ROOT/bin/capstan" build "$ROOT/tests/net/calls.cap" "$ROOT/lib/topsa
         if out="$($PY -I "$ROOT/tests/topsail/$t.py" "$tmp/topsail_parts" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "topsail $t" "$(tail -5 <<<"$out")"; fi
     done
 else bad "topsail tests build" "$(head -5 <<<"$out")"; fi
+# A site whose routes the compiler runs (run_routes(), docs/architecture/ROUTES-C1.md), and changes to it that must not compile.
+if out="$("$ROOT/bin/capstan" test "$ROOT/tests/net/calls.cap" "$ROOT"/lib/topsail/*.cap "$ROOT/tests/topsail/routes.cap" 2>&1 &&
+          "$ROOT/bin/capstan" build "$ROOT/tests/net/calls.cap" "$ROOT"/lib/topsail/*.cap "$ROOT/tests/topsail/routes.cap" -o "$tmp/topsail_routes" 2>&1 &&
+          $PY -I "$ROOT/tests/topsail/routes.py" "$tmp/topsail_routes" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "topsail routes" "$(tail -5 <<<"$out")"; fi
+if out="$($PY -I "$ROOT/tests/topsail/refused.py" 2>&1)"; then ok "$out"; else bad "topsail routes refused" "$(head -8 <<<"$out")"; fi
 
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 # The proof that no file can make a decoder fail (docs/media/SECURITY-PROOF.md): the statements the
