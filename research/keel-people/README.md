@@ -21,6 +21,8 @@ That gives `PEOPLE/3104.klp`, `3104.webp` and `3104-slope.webp`. HOME and OTHER 
 | `programs/alive.cap`, `programs/living.cap` | asks a person to stand, set off, walk, bend their way, turn and stop, by the rules of keel-athletes' `lib/afoot`, and writes down what they did |
 | `living.py` | packs that small, for many people: about 70 KB each |
 | `web/life.js` | plays it: who is where, and every bone, with nobody moved but by their own feet |
+| `web/crowd.js` | where walls are, who may go where, and what people do as they stand |
+| `web/crowd_check.mjs` | sends thirty people round a yard, and holds that nobody is in a wall or in anybody else |
 | `web/life_check.mjs` | gives everybody orders by dice, and holds that planted feet stay put |
 | `web/look.html` | shows one, from any side, at any size |
 
@@ -36,10 +38,19 @@ node research/keel-people/web/life_check.mjs people.kll
 
 ```js
 const life = new Life(bytes), p = life.somebody(0, { x, z, dir, luck });     // standing: they breathe, sway, shift their weight
+p.does('phone', 8);  p.lets_go();  p.looks_at(x, y, z);  p.looks_away();     // what hands and heads do as they stand; held for 8 seconds
 p.goes(way);  p.stays();  p.tick(dt);  p.write(rows, at);                       // then draw row `at` at p.x, p.z, p.dir
 ```
 
-What is asked is done when a foot lands, so somebody walking needs up to a stride and a half to stop. `p.ahead` says how far, and `p.ahead_if_on` how far if they take one more step: ask for that much free ground before you let them. Luna Park's `park.js` (`walk`, `way_of`, `clear`) does it for a crowd.
+What is asked is done when a foot lands, so somebody walking needs up to a stride and a half to stop. `p.ahead` says how far, and `p.ahead_if_on` how far if they take one more step.
+
+`web/crowd.js` is for more than one of them. `Ground` is given everything drawn that stands still, and finds the walls in it by itself; don't type in where walls are, or people walk through them the first time somebody moves a stall. `Crowd` lets somebody go only where they could still stop short of a wall and of everybody else. `Manners` gives people who stand something to do: groups talk one at a time and look at whoever does, others watch what goes past, look at a phone, fold their arms, wave or shift about. The top of the file shows how to call it.
+
+```sh
+node research/keel-people/web/crowd_check.mjs people.kll 60      # thirty people in a small yard with thin walls
+```
+
+The fifteen things hands do are in keel-athletes' `lib/gestures.cap`, which any Capstan program can use too.
 
 Known limits: walking pace only, on flat ground; no running, stairs or sitting. The arms swing as each body's own did; hands that hold something are carried by the chest.
 

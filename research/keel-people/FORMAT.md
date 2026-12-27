@@ -24,7 +24,7 @@ The two largest sizes wear the pictures. The two smallest have a colour in each 
 
 A size or a field that a file doesn't have is left out, and a reader does without it. A change that an old reader would get wrong raises `version`.
 
-# How people move, version 1
+# How people move, version 2
 
 `NAME.kll` holds many people, the least byte first. Gzip takes about a sixth off it.
 
@@ -43,5 +43,15 @@ A person's numbers, with W the turns and slides that are told (three for each) a
 | each moment's step from the one before: ahead and to the left (1/32000 m), round to the left (1/1000 degree) | n x 3, two bytes, signed |
 | each moment's first `close` sums, as the change from the moment before | n x close, two bytes, signed, going round |
 | and the others | n x (K - close), one byte, signed, going round |
+
+After a multiple of four bytes, from where the header says (`hands`), what their arms do as they stand. The arms are told from the chest outwards, so a gesture goes with however they happen to be breathing, swaying or turning. The header has `hand_sums` (16) and `hand_close` (6), and each person `gestures`: name, how many moments, how many ms from one to the next, and the two moments between which it goes round for as long as it is held.
+
+| What | Kind |
+| --- | --- |
+| what the ways below are multiplied by | float |
+| the middle of the arms' turns, three for each bone, then the slides of both shoulder joints | A floats |
+| the ways they move from it | `hand_sums` x A, two bytes, signed |
+| each moment's first `hand_close` sums, in 1/32767 | n x `hand_close`, two bytes, signed |
+| the others, in 1/127, and how far the head goes down, half degrees | n x (`hand_sums` - `hand_close` + 1), one byte, signed |
 
 Pieces: `stand` goes round and round; `walk`, `slow`, `left` and `right` are one stride each, from a landing of the left foot to the next, with the right one's half way; `go`, `stop_l`, `stop_r`, `up` (one step forward) and `turn N` (N degrees to the left) are gone through once.

@@ -6,6 +6,7 @@
 //   told_living(o, rest, body, habits)      a 7, how tall they are and where each bone begins at rest; and for each moment a 6, which piece it is of (living.py names them), where they are (mm, x and z), which way they face (tenths of a degree, 0 to 3599)
 //                                           and how long since the last (ms); and then their bones as send_moves_ sends them
 const int LIVING_EACH = 40;                 // ms between moments when they go, and
+const int LIVING_GESTURES = 40;              // the first of the pieces that are only of the arms and the head
 const int LIVING_CALM = 100;                // when they only stand
 
 struct LivingTold {
@@ -45,6 +46,27 @@ struct LivingTold {
             if (a.arrived() && t > 600) { calm += LIVING_EACH; }
         }
     }
+    // What they do with their hands and head as they stand (lib/gestures). Of where they are nothing is told, but in its place how far the head has gone down for it, tenths of a degree, and whether this is before (0), in (1) or after (2) what may go round and round.
+    void does(int piece, Gesture m, int hand) {
+        Afoot a = self.somebody();
+        for (int t = 0; t <= m.lasts() + LIVING_CALM; t += LIVING_CALM) {
+            Stance was = a.stance();
+            Stance p = gesturing(self.b, was, m, t, hand, self.habits);
+            Rig r = boned(self.b, p);
+            lay_fingers(self.b, r);
+            int part = 0;
+            if (m.to > 0 && t > m.from_) { part = 1; }
+            if (m.to > 0 && t > m.to) { part = 2; }
+            self.o.byte_(6);
+            self.o.byte_(piece);
+            self.o.bytes((p.fine(7) - was.fine(7)) * 10 / 64 + 1048576, 3);
+            self.o.bytes(part + 1048576, 3);
+            self.o.bytes(0, 2);
+            self.o.byte_(LIVING_CALM);
+            send_moves_(self.o, moves_between(self.rest, r));
+            a.lives(LIVING_CALM);
+        }
+    }
     // Off for so long, bending so many tenths of a degree to the left all the while; and then, if asked, to a stand.
     void goes(int piece, int ms, int pace, int bend, bool stops) {
         Afoot a = self.somebody();
@@ -81,5 +103,12 @@ export void told_living(Sender o, Rig rest, Physique b, int habits) {
         t.there_and_still(piece, 0, 0, m_min(turn, 1750));
         t.there_and_still(piece + 1, 0, 0, 0 - m_min(turn, 1750));
         piece += 2;
+    }
+    // One in ten does it with the left hand, and what either hand would do, half of them do with it.
+    for (int which = 0; which < GESTURES; which += 1) {
+        int hand = 1;
+        if (habits % 10 == 4 || (which == GESTURE_HIP || which == GESTURE_FOLDS || which == GESTURE_CHIN || which == GESTURE_TALKS) && habits / 3 % 2 == 0) { hand = 0; }
+        if (which == GESTURE_WATCH) { hand = 1 - hand; }
+        t.does(LIVING_GESTURES + which, gesture(which), hand);
     }
 }

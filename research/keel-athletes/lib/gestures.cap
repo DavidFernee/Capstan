@@ -1,0 +1,350 @@
+// Keel athletes: gestures. What people do with their hands and head while they stand about: talking with one hand or with both, a shrug, a phone, arms
+// folded, a hand on the hip, scratching their head, a look at a watch, pointing, waving, clapping, a photograph. For anybody in any program.
+//
+//   Gesture m = gesture(GESTURE_TALKS);
+//   Stance p = gesturing(body, a.stance(), m, ms, 1, 12);          `a`: an Afoot (lib/afoot), who goes on swaying and breathing under it; ms since it began;
+//                                                                    1 or 0: the hand, right or left, they do it with; 12: who they are, for nobody does it quite alike
+//   m.lasts()                                                        when their hands hang again, ms
+//   m.from_, m.to                                                    what is held for a while goes round between these two; both 0 if it is only done once
+//
+// Everything begins and ends with the arms as the stance had them. A gesture says where the wrists go and which way the palms look, by the shoulders,
+// the hips or the head of whoever it is, so that it suits any build; and what comes out goes through lib/limits, so that no arm goes through its owner.
+// The places are by eye, not measured.
+export const int GESTURE_TALKS = 0;                         // one hand, palm up, that beats time to what is said
+export const int GESTURE_TELLS = 1;                         // both hands
+export const int GESTURE_SHRUGS = 2;
+export const int GESTURE_PHONE = 3;                         // held up and looked at
+export const int GESTURE_FOLDS = 4;                         // arms folded
+export const int GESTURE_CLASPS = 5;                        // hands together in front
+export const int GESTURE_HIP = 6;
+export const int GESTURE_HEAD = 7;                          // scratches their head, or puts their hair right
+export const int GESTURE_WATCH = 8;
+export const int GESTURE_POINTS = 9;
+export const int GESTURE_WAVES = 10;
+export const int GESTURE_CHEERS = 11;
+export const int GESTURE_CLAPS = 12;
+export const int GESTURE_PHOTO = 13;                        // something held up in both hands, to take a picture with
+export const int GESTURE_CHIN = 14;                         // thinks, a hand at the chin and the other arm under it
+export const int GESTURES = 15;
+export const List<string> GESTURE_NAMES = gesture_names_();
+List<string> gesture_names_() {
+    List<string> l = new List<string>();
+    l.push("talks");
+    l.push("tells");
+    l.push("shrugs");
+    l.push("phone");
+    l.push("folds");
+    l.push("clasps");
+    l.push("hip");
+    l.push("head");
+    l.push("watch");
+    l.push("points");
+    l.push("waves");
+    l.push("cheers");
+    l.push("claps");
+    l.push("photo");
+    l.push("chin");
+    return l;
+}
+
+const int BY_SHOULDER_ = 0;
+const int BY_HIP_ = 1;
+const int BY_HEAD_ = 2;
+
+// Where a wrist is, thousandths of their height: x out to its own side from the middle of them, y up, z ahead; from the shoulders, the hips or the
+// head. And which way the palm looks, x out to its own side. `hangs`: that arm does nothing.
+export struct GestureHand {
+    bool hangs;
+    int from_;
+    P3 at_;
+    P3 palm;
+}
+export struct GestureBeat {
+    int ms;
+    GestureHand lead;
+    GestureHand other;
+    int curl;
+    int nod;                                               // the head forward, degrees
+}
+GestureHand hangs_down_() { return new GestureHand{hangs: true, from_: 0, at_: p3(0, 0, 0), palm: p3(0, 0, 0)}; }
+GestureHand hand_by_(int from_, int x, int y, int z, P3 palm) { return new GestureHand{hangs: false, from_: from_, at_: p3(x, y, z), palm: palm}; }
+
+export struct Gesture {
+    List<GestureBeat> beats;
+    int from_;
+    int to;
+    int elbows;                                            // how far out the elbows are, of 100
+
+    int lasts() { return self.beats[self.beats.len() - 1].ms; }
+    void hangs(int ms) { self.beats.push(new GestureBeat{ms: ms, lead: hangs_down_(), other: hangs_down_(), curl: 300, nod: 0}); }
+    void one(int ms, GestureHand lead, int curl, int nod) {
+        self.beats.push(new GestureBeat{ms: ms, lead: lead, other: hangs_down_(), curl: curl, nod: nod});
+    }
+    void two(int ms, GestureHand lead, GestureHand other, int curl, int nod) {
+        self.beats.push(new GestureBeat{ms: ms, lead: lead, other: other, curl: curl, nod: nod});
+    }
+    // Both hands alike, each on its own side.
+    void both(int ms, GestureHand a, int curl, int nod) { self.two(ms, a, a, curl, nod); }
+    void goes_round(int from_, int to) {
+        self.from_ = from_;
+        self.to = to;
+    }
+}
+export Gesture gesture(int which) {
+    Gesture m = new Gesture{beats: new List<GestureBeat>(), from_: 0, to: 0, elbows: 60};
+    m.hangs(0);
+    P3 up = p3(0 - 25, 90, 15);
+    P3 in_ = p3(0 - 100, 0, 0);
+    P3 to_them = p3(0 - 30, 20, 0 - 90);
+    if (which == GESTURE_TALKS) {
+        m.one(450, hand_by_(BY_SHOULDER_, 105, 0 - 195, 130, p3(0 - 70, 60, 0)), 280, 0);
+        m.one(780, hand_by_(BY_SHOULDER_, 150, 0 - 160, 165, up), 200, 3);
+        m.one(1100, hand_by_(BY_SHOULDER_, 125, 0 - 190, 150, up), 230, 0);
+        m.one(1420, hand_by_(BY_SHOULDER_, 165, 0 - 155, 170, up), 190, 4);
+        m.one(1900, hand_by_(BY_SHOULDER_, 110, 0 - 195, 140, p3(0 - 60, 70, 0)), 270, 0);
+        m.one(2350, hand_by_(BY_SHOULDER_, 145, 0 - 170, 160, up), 210, 3);
+        m.hangs(3200);
+        return m;
+    }
+    if (which == GESTURE_TELLS) {
+        m.both(500, hand_by_(BY_SHOULDER_, 70, 0 - 180, 140, in_), 280, 0);
+        m.both(900, hand_by_(BY_SHOULDER_, 155, 0 - 170, 150, p3(0 - 60, 75, 15)), 180, 3);
+        m.both(1450, hand_by_(BY_SHOULDER_, 145, 0 - 180, 150, p3(0 - 60, 75, 15)), 190, 0);
+        m.both(1850, hand_by_(BY_SHOULDER_, 72, 0 - 185, 145, in_), 270, 2);
+        m.both(2250, hand_by_(BY_SHOULDER_, 120, 0 - 155, 165, p3(0 - 80, 50, 15)), 200, 4);
+        m.both(2650, hand_by_(BY_SHOULDER_, 80, 0 - 190, 140, in_), 270, 0);
+        m.hangs(3500);
+        return m;
+    }
+    if (which == GESTURE_SHRUGS) {
+        m.both(420, hand_by_(BY_SHOULDER_, 180, 0 - 175, 95, p3(0, 100, 20)), 170, 0 - 2);
+        m.both(950, hand_by_(BY_SHOULDER_, 184, 0 - 168, 98, p3(0, 100, 20)), 160, 0 - 3);
+        m.hangs(1700);
+        return m;
+    }
+    if (which == GESTURE_PHONE) {
+        m.one(800, hand_by_(BY_SHOULDER_, 48, 0 - 125, 150, to_them), 430, 22);
+        m.one(1900, hand_by_(BY_SHOULDER_, 50, 0 - 122, 151, to_them), 400, 23);
+        m.one(2900, hand_by_(BY_SHOULDER_, 46, 0 - 127, 150, to_them), 440, 21);
+        m.one(4000, hand_by_(BY_SHOULDER_, 48, 0 - 125, 150, to_them), 430, 22);
+        m.hangs(4900);
+        m.goes_round(800, 4000);
+        return m;
+    }
+    if (which == GESTURE_FOLDS) {
+        P3 to_chest = p3(0, 0 - 20, 0 - 100);
+        m.elbows = 100;
+        m.two(500, hand_by_(BY_SHOULDER_, 60, 0 - 170, 150, to_chest), hand_by_(BY_SHOULDER_, 75, 0 - 200, 120, to_chest), 300, 0);
+        m.two(1100, hand_by_(BY_SHOULDER_, 0 - 36, 0 - 142, 108, to_chest), hand_by_(BY_SHOULDER_, 0 - 38, 0 - 176, 90, to_chest), 330, 0);
+        m.two(2700, hand_by_(BY_SHOULDER_, 0 - 38, 0 - 140, 108, to_chest), hand_by_(BY_SHOULDER_, 0 - 38, 0 - 175, 90, to_chest), 350, 1);
+        m.two(4300, hand_by_(BY_SHOULDER_, 0 - 36, 0 - 142, 108, to_chest), hand_by_(BY_SHOULDER_, 0 - 38, 0 - 176, 90, to_chest), 330, 0);
+        m.two(4900, hand_by_(BY_SHOULDER_, 60, 0 - 175, 175, to_chest), hand_by_(BY_SHOULDER_, 75, 0 - 210, 120, to_chest), 300, 0);
+        m.hangs(5500);
+        m.goes_round(1100, 4300);
+        return m;
+    }
+    if (which == GESTURE_CLASPS) {
+        P3 back_in = p3(0 - 60, 0 - 20, 0 - 100);
+        m.elbows = 90;
+        m.two(800, hand_by_(BY_HIP_, 30, 0 - 4, 122, back_in), hand_by_(BY_HIP_, 26, 0 - 12, 112, back_in), 430, 1);
+        m.two(2300, hand_by_(BY_HIP_, 30, 0 - 2, 122, back_in), hand_by_(BY_HIP_, 26, 0 - 10, 112, back_in), 440, 2);
+        m.two(3800, hand_by_(BY_HIP_, 30, 0 - 4, 122, back_in), hand_by_(BY_HIP_, 26, 0 - 12, 112, back_in), 430, 1);
+        m.hangs(4600);
+        m.goes_round(800, 3800);
+        return m;
+    }
+    if (which == GESTURE_HIP) {
+        m.elbows = 140;
+        m.one(800, hand_by_(BY_HIP_, 62, 0 - 6, 42, p3(0 - 100, 0, 0 - 40)), 330, 0);
+        m.one(2300, hand_by_(BY_HIP_, 62, 0 - 4, 42, p3(0 - 100, 0, 0 - 40)), 340, 1);
+        m.one(3800, hand_by_(BY_HIP_, 62, 0 - 6, 42, p3(0 - 100, 0, 0 - 40)), 330, 0);
+        m.hangs(4600);
+        m.goes_round(800, 3800);
+        return m;
+    }
+    if (which == GESTURE_HEAD) {
+        P3 on_it = p3(0 - 100, 0 - 10, 0 - 10);
+        m.elbows = 90;
+        m.one(380, hand_by_(BY_SHOULDER_, 120, 0 - 110, 140, in_), 300, 3);
+        m.one(800, hand_by_(BY_HEAD_, 78, 0 - 6, 28, on_it), 380, 7);
+        for (int k = 0; k < 3; k += 1) {
+            m.one(1000 + k * 400, hand_by_(BY_HEAD_, 76, 6, 20, on_it), 520, 8);
+            m.one(1200 + k * 400, hand_by_(BY_HEAD_, 78, 0 - 6, 28, on_it), 380, 7);
+        }
+        m.one(2450, hand_by_(BY_SHOULDER_, 125, 0 - 120, 135, in_), 300, 2);
+        m.hangs(3000);
+        return m;
+    }
+    if (which == GESTURE_WATCH) {
+        P3 down = p3(0, 0 - 50, 0 - 90);
+        m.elbows = 100;
+        m.one(550, hand_by_(BY_SHOULDER_, 8, 0 - 125, 155, down), 330, 20);
+        m.one(1100, hand_by_(BY_SHOULDER_, 4, 0 - 118, 157, down), 330, 23);
+        m.one(1700, hand_by_(BY_SHOULDER_, 6, 0 - 121, 156, down), 330, 22);
+        m.hangs(2500);
+        return m;
+    }
+    if (which == GESTURE_POINTS) {
+        m.one(380, hand_by_(BY_SHOULDER_, 120, 0 - 140, 170, p3(0 - 80, 0 - 50, 0)), 380, 0);
+        m.one(850, hand_by_(BY_SHOULDER_, 125, 28, 305, p3(0 - 60, 0 - 80, 0)), 300, 0 - 3);
+        m.one(1300, hand_by_(BY_SHOULDER_, 115, 34, 305, p3(0 - 60, 0 - 80, 0)), 290, 0 - 4);
+        m.one(2100, hand_by_(BY_SHOULDER_, 128, 30, 305, p3(0 - 60, 0 - 80, 0)), 300, 0 - 3);
+        m.one(2550, hand_by_(BY_SHOULDER_, 125, 0 - 170, 160, p3(0 - 80, 0 - 40, 0)), 340, 0);
+        m.hangs(3100);
+        return m;
+    }
+    if (which == GESTURE_WAVES) {
+        P3 to_you = p3(0, 0, 100);
+        m.elbows = 100;
+        m.one(420, hand_by_(BY_SHOULDER_, 145, 0 - 100, 140, p3(0 - 50, 0, 80)), 220, 0);
+        m.one(850, hand_by_(BY_SHOULDER_, 180, 75, 70, to_you), 130, 0 - 3);
+        for (int k = 0; k < 4; k += 1) {
+            m.one(1070 + k * 460, hand_by_(BY_SHOULDER_, 225, 68, 68, to_you), 130, 0 - 3);
+            m.one(1300 + k * 460, hand_by_(BY_SHOULDER_, 165, 78, 72, to_you), 130, 0 - 3);
+        }
+        m.one(3150, hand_by_(BY_SHOULDER_, 145, 0 - 120, 140, p3(0 - 50, 0, 80)), 220, 0);
+        m.hangs(3700);
+        return m;
+    }
+    if (which == GESTURE_CHEERS) {
+        P3 on = p3(0 - 30, 0, 90);
+        m.both(450, hand_by_(BY_SHOULDER_, 135, 0 - 80, 150, p3(0 - 60, 0, 60)), 500, 0 - 2);
+        m.both(900, hand_by_(BY_SHOULDER_, 160, 225, 40, on), 750, 0 - 9);
+        m.both(1160, hand_by_(BY_SHOULDER_, 168, 170, 60, on), 780, 0 - 7);
+        m.both(1430, hand_by_(BY_SHOULDER_, 158, 232, 35, on), 750, 0 - 10);
+        m.both(1680, hand_by_(BY_SHOULDER_, 168, 172, 60, on), 780, 0 - 7);
+        m.both(1960, hand_by_(BY_SHOULDER_, 160, 228, 40, on), 750, 0 - 9);
+        m.both(2550, hand_by_(BY_SHOULDER_, 135, 0 - 100, 145, p3(0 - 60, 0, 60)), 420, 0);
+        m.hangs(3150);
+        return m;
+    }
+    if (which == GESTURE_CLAPS) {
+        m.elbows = 80;
+        m.both(550, hand_by_(BY_SHOULDER_, 58, 0 - 130, 150, in_), 160, 0);
+        for (int k = 0; k < 8; k += 1) {
+            m.both(700 + k * 330, hand_by_(BY_SHOULDER_, 17, 0 - 126, 154, in_), 150, 1);
+            m.both(880 + k * 330, hand_by_(BY_SHOULDER_, 58, 0 - 130, 150, in_), 160, 0);
+        }
+        m.hangs(3850);
+        m.goes_round(550, 3190);
+        return m;
+    }
+    if (which == GESTURE_PHOTO) {
+        P3 round_ = p3(0 - 90, 0, 0 - 45);
+        m.elbows = 90;
+        m.both(420, hand_by_(BY_SHOULDER_, 95, 0 - 125, 160, round_), 380, 0);
+        m.both(900, hand_by_(BY_HEAD_, 75, 0 - 86, 145, round_), 420, 0);
+        m.both(1900, hand_by_(BY_HEAD_, 76, 0 - 83, 146, round_), 430, 0 - 2);
+        m.both(2900, hand_by_(BY_HEAD_, 75, 0 - 87, 145, round_), 420, 1);
+        m.both(3900, hand_by_(BY_HEAD_, 75, 0 - 86, 145, round_), 420, 0);
+        m.both(4300, hand_by_(BY_SHOULDER_, 95, 0 - 130, 155, round_), 360, 0);
+        m.hangs(4900);
+        m.goes_round(900, 3900);
+        return m;
+    }
+    // GESTURE_CHIN
+    P3 to_face = p3(0 - 40, 10, 0 - 90);
+    P3 to_chest = p3(0, 10, 0 - 100);
+    m.elbows = 70;
+    m.two(430, hand_by_(BY_SHOULDER_, 75, 0 - 140, 150, to_face), hand_by_(BY_SHOULDER_, 40, 0 - 205, 125, to_chest), 420, 2);
+    m.two(900, hand_by_(BY_HEAD_, 14, 0 - 82, 88, to_face), hand_by_(BY_SHOULDER_, 0 - 20, 0 - 190, 112, to_chest), 560, 6);
+    m.two(2300, hand_by_(BY_HEAD_, 14, 0 - 81, 88, to_face), hand_by_(BY_SHOULDER_, 0 - 20, 0 - 189, 112, to_chest), 600, 7);
+    m.two(3800, hand_by_(BY_HEAD_, 14, 0 - 82, 88, to_face), hand_by_(BY_SHOULDER_, 0 - 20, 0 - 190, 112, to_chest), 560, 6);
+    m.two(4250, hand_by_(BY_SHOULDER_, 75, 0 - 150, 150, to_face), hand_by_(BY_SHOULDER_, 40, 0 - 210, 125, to_chest), 420, 2);
+    m.hangs(4850);
+    m.goes_round(900, 3800);
+    return m;
+}
+
+// Where a hand goes for this body, 1/32 mm. In front of the middle, low down, it goes clear of the belly.
+P3 gesture_place_(Physique b, Rig r, int s, GestureHand h) {
+    int side = 1 - 2 * s;
+    int mm = b.tall * PER_MM;
+    P3 mid = less_(less_(mm_middle_(r.upper[0].o, r.upper[1].o)));
+    int out = 0;
+    if (h.from_ == BY_HIP_) {
+        mid = r.pelvis.o;
+        if (h.at_.x > 40) { out = b.hip * mm / 2000; }
+    }
+    if (h.from_ == BY_HEAD_) { mid = r.head.o; }
+    int belly = 0;
+    if (h.from_ != BY_HEAD_ && h.at_.x < 60) { belly = m_clamp((b.fat - 250) / 8, 0, 80) * PER_MM; }
+    int x = side * (h.at_.x * mm / 1000 + out);
+    int y = h.at_.y * mm / 1000;
+    int z = h.at_.z * mm / 1000 + belly;
+    At_ way = r.chest;
+    if (h.from_ == BY_HEAD_) { way = r.head; }
+    if (h.from_ == BY_HIP_) { way = r.pelvis; }
+    return along_by(along_by(along_by(mid, way.x, x), p3(0, WHOLE, 0), y), way.z, z);
+}
+P3 mm_middle_(P3 a, P3 b) { return p3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); }
+
+// The four ways an arm has: the upper arm, the forearm, the hand and the palm.
+struct GestureArm { List<P3> ways; }
+GestureArm arm_as_is_(Stance p, int s) {
+    List<P3> l = new List<P3>();
+    for (int k = 0; k < 4; k += 1) { l.push(one_long(p.w(s, k))); }
+    return new GestureArm{ways: l};
+}
+GestureArm arm_gestures_(Physique b, Rig r, Stance p, int s, GestureHand h, int elbows) {
+    if (h.hangs) { return arm_as_is_(p, s); }
+    int side = 1 - 2 * s;
+    P3 from_ = r.upper[s].o;
+    P3 to = gesture_place_(b, r, s, h);
+    // Two bones and the elbow between them, which goes out and down.
+    P3 d = less(to, from_);
+    P3 on = one_long(d);
+    int far = m_clamp(far_apart(from_, to), m_abs(r.arm - r.forearm) + 640, (r.arm + r.forearm) * 985 / 1000);
+    int a = (r.arm * r.arm - r.forearm * r.forearm + far * far) / (2 * far);
+    int off = whole_root_(m_max(r.arm * r.arm - a * a, 0));
+    At_ c = r.chest;
+    P3 hint = one_long(along_by(along_by(p3(0, 0 - WHOLE, 0), c.x, side * WHOLE * elbows / 100), c.z, 0 - WHOLE * 35 / 100));
+    int w = dot_(hint, on);
+    P3 aside = one_long(p3(hint.x - ((on.x * w) >> 20), hint.y - ((on.y * w) >> 20), hint.z - ((on.z * w) >> 20)));
+    P3 elbow = along_by(along_by(from_, on, a), aside, off);
+    P3 fore = one_long(less(along_by(from_, on, far), elbow));
+    List<P3> l = new List<P3>();
+    l.push(one_long(less(elbow, from_)));
+    l.push(fore);
+    l.push(fore);
+    P3 q = one_long(h.palm);
+    l.push(one_long(along_by(along_by(p3(0, q.y, 0), c.x, side * q.x), c.z, q.z)));
+    return new GestureArm{ways: l};
+}
+
+export Stance gesturing(Physique b, Stance asked, Gesture m, int ms, int hand, int who) {
+    Stance p = stance_between(asked, asked, 0, 1);
+    if (ms <= 0 || ms >= m.lasts()) { return p; }
+    int i = 0;
+    while (i < m.beats.len() - 2 && m.beats[i + 1].ms <= ms) { i += 1; }
+    GestureBeat f = m.beats[i];
+    GestureBeat g = m.beats[i + 1];
+    int u = soft_step_(ms, f.ms, g.ms);
+    p.finely(2, p.fine(6), p.fine(7) + (f.nod * (1024 - u) + g.nod * u) / 16, p.fine(8));
+    Rig r = boned(b, p);
+    // Some do it with their elbows further out than others.
+    int elbows = m.elbows * (85 + m_abs(who * 7 + 5) % 31) / 100;
+    for (int s = 0; s < 2; s += 1) {
+        GestureHand from_ = f.other;
+        GestureHand to = g.other;
+        if (s == hand) {
+            from_ = f.lead;
+            to = g.lead;
+        }
+        if (from_.hangs && to.hangs) { continue; }
+        GestureArm x = arm_gestures_(b, r, p, s, from_, elbows);
+        GestureArm y = arm_gestures_(b, r, p, s, to, elbows);
+        for (int k = 0; k < 4; k += 1) {
+            P3 way = amid_(x.ways[k], y.ways[k], u);
+            p.way_(s, k, way.x / 1024, way.y / 1024, way.z / 1024);
+        }
+        int curl_from = p.n[33 + s * 27];
+        int curl_to = curl_from;
+        if (!from_.hangs) { curl_from = f.curl; }
+        if (!to.hangs) { curl_to = g.curl; }
+        int curl = curl_from + (curl_to - curl_from) * u / 1024;
+        p.fingers(s, curl, 140, m_min(curl, 520));
+    }
+    BodyLimits k = body_limits();
+    return within_limits(b, p, false, false, k);
+}
