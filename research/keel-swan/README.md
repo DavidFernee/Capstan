@@ -22,7 +22,7 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   the skirt is sewn just under the waist and falls as a bell to 55 hundredths of her height, long feathers cover four fifths of it, and net shows at the hem.
 - **Her pointe shoes** (`lib/pointe.cap` of keel-wardrobe) are made on a last measured off shops' photographs of shoes with nobody in them (Bloch and Limbers, 26 December 2026; looked at, none kept):
   a flat platform, a box that widens to the ball, straight sides, a curved edge bound in twill, a leather sole that is scored and stitched, side seams, a lining and an insole. `programs/shoes`
-  draws a pair by themselves, to be held beside such photographs, and the same shoes on her feet. Two ribbons cross over the instep and go round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through. Shin and foot part at the joint in front and above the
+  draws a pair by themselves, to be held beside such photographs, and the same shoes on her feet. Two ribbons cross over the instep and go round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through, and it goes down under her when she stands on the whole foot (`arch_lies`). In every picture the ribbons lie on her tights (`rides_on`), and the tights are drawn smooth at a bent ankle and behind a bent knee (`supple_hose`). Shin and foot part at the joint in front and above the
   shoe's edge behind, for tights and ribbons alike (`held_in`).
 - **Her skirt is a disc.** A real one is ten or twelve layers of net tacked together, so it bounces and tips as one. What a thigh lifts on one side goes down on the other
   (`leans` in keel-wardrobe's `lib/tutu.cap`), and with nothing against it it lies level round her hips and trembles. It is not blown up like a loose skirt.
@@ -34,7 +34,7 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   first and what follows is as watched; how far is ours, by eye. After `enliven` run `mend`.
 - **Her arms over her head are an open round** (`lib/high_arms.cap`). The dance as written had her palms lying on her crown for some fifteen seconds, with her elbows folded past a right angle. Wherever both hands are
   over her head they now go up 16 cm along it, and each elbow opens to about sixty degrees. `enliven` does it, and `enliven arms` does only that. Run `mend` after it.
-- **She is painted for the stage** (`lib/greasepaint.cap`): lined eyes, long lashes, shaded lids, rose lips. A follow spot, a broad fill and the footlights a house of 1929 had light her.
+- **She is painted for the stage** (`lib/greasepaint.cap`): lined eyes, long lashes, shaded lids, rose lips with a dark line where they meet. Her lips part a little as she breathes in, more the more tired she is (`lib/moods.cap`). A follow spot, a broad fill and the footlights a house of 1929 had light her.
 - **Her skin is whole** (`lib/whole.cap`). The shared mould leaves out a patch here and there where two of its blocks meet in a groove, and 137 such pinholes stood on her face as black specks. They are filled
   when she is made, and the finer front of her face has a hem under the rest, so that no slit shows under her jaw.
 - **Her eyes** have whites as light as real ones and a film of tears broad enough for a lamp to be seen in it (`moist_eye` in `lib/limelight.cap`).
@@ -120,7 +120,7 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. 
 - The seams of the bodice do not end in points and it has no hooks.
-- The arch of her foot is made in and does not flatten when she stands on the whole foot. No knot or elastic is made for her ribbons: their ends are tucked in.
+- No knot or elastic is made for her ribbons: their ends are tucked in.
 - Her skin is not yet a photograph's. In the shade of her skirt her tights are grainy.
 - The satin of her shoes has folds and shines along its warp, but wears no creases that come and go as she rises.
 - It is not photorealistic.

@@ -31,6 +31,10 @@ export void painted_face(Carved f,Sculptor s){
         // Warmth from under the cheekbone up towards the ear.
         int out_=m_abs(x);if(out_>220&&y<20&&y> -620){int line=-330+(out_-300)*45/100;int w=(round_line_(y-line,40,170)*m_min(share_in_(out_,230,420),1024-share_in_(out_,640,760)))>>10;f.grain[i]=f.grain[i]+w*150/1024;}
         if(f.grain[i+1]>300){f.grain[i+1]=m_min(1000,f.grain[i+1]*13/10);}
+        // Where the lips meet hardly any light gets in: a dark line, deepest in the middle of each half and fine at the corners. When she parts her lips (lib/acting) the skin of this line is what is drawn out
+        // between them, and it becomes the dark of her mouth.
+        if(z>560&&y< -400&&y> -900){Mouth m=mouth_of(face);int part_=x*100/m_max(m_abs(m.left.z),1);if(m_abs(part_)<=101){int side_=m_clamp(part_,-100,100);int line=(along_lip(m,side_,1).y+along_lip(m,side_,-1).y)/2;
+            int slit_=((1024-share_in_(m_abs(y-line),5,13))*share_in_(101-m_abs(part_),0,34))>>10;black=m_max(black,slit_*660/1024);}}
         int dark=m_max(f.grain[i+2],shade);if(black>60){dark=PAINT_FROM+black*900/1024;}f.grain[i+2]=dark;}
 }
 int strays_(int seed,int k,int size){return (dice(k*13+5,seed)-512)*size/512;}
