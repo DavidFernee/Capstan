@@ -30,5 +30,7 @@ EMSCRIPTEN_KEEPALIVE int v_read(int i){int r=0;if(V){SCRATCH(r=(int)cv_fn_voyage
 EMSCRIPTEN_KEEPALIVE int v_beacon(int i,int w){int r=0;if(V){SCRATCH(r=(int)cv_fn_voyage_beacon(V,i,w));}return r;}
 EMSCRIPTEN_KEEPALIVE int v_leg(int i,int w){int r=0;if(V){SCRATCH(r=(int)cv_fn_voyage_leg(V,i,w));}return r;}
 EMSCRIPTEN_KEEPALIVE int32_t*v_compose(int centi,int cam,int az,int el,int far_,int fov){if(!V)return 0;SCRATCH(cv_fn_compose(V,ST,centi,cam,az,el,far_,fov));for(int i=0;i<(int)(sizeof frame/4);i++)frame[i]=(int32_t)cv_fn_stage_read(ST,i);return frame;}
+EMSCRIPTEN_KEEPALIVE void v_look(int along,int up){if(V)cv_fn_turns_about(ST,along,up);}
+EMSCRIPTEN_KEEPALIVE void v_head(int turn,int tip,int lens){if(V)cv_fn_head_to(ST,turn,tip,lens);}
 EMSCRIPTEN_KEEPALIVE int v_camera(void){int r;SCRATCH(r=(int)cv_fn_director(V));return r;}
 #endif

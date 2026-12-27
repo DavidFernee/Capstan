@@ -22,9 +22,9 @@ export void carry(Stage s,List<int> m){if(s.poses>=MOST_POSES){return;}for(int i
 int in_the_sun(Stage s,Voyage v,int who,int centi){
     int a=voyage_hand(v,who,centi,4);if(voyage_hand(v,who,centi,5)==1){a+=s.yaw;}int k=a*4096/360000;int fx=-m_cos(k);int fz=-m_sin(k);int b=s.f[7]*4096/360000;return m_clamp((fx*m_cos(b)+fz*m_sin(b))/262144,0,1024);
 }
-export struct Stage { List<int> f;int draws;int poses;int x;int z;int h;int yaw;int ahead_e;int ahead_n; }   // ahead: which way she points, east and north, 16384 to one
+export struct Stage { List<int> f;int draws;int poses;int x;int z;int h;int yaw;int ahead_e;int ahead_n;int look_f;int look_u;int turn_;int tip;int lens; }   // ahead: which way she points, east and north, 16384 to one
 // f: 24 view numbers, draw count, 72 draws of 8, pose count, 32 poses of 211 (motion/skeleton), press count, 20 presses of 12 (ships/touch).
-export Stage stage_new(){return new Stage{f:new List<int>(24+1+MOST_DRAWS*8+1+MOST_POSES*POSE_SIZE+1+MOST_PRESSES*12,0),draws:0,poses:0,x:0,z:0,h:0,yaw:0,ahead_e:0,ahead_n:16384};}
+export Stage stage_new(){return new Stage{f:new List<int>(24+1+MOST_DRAWS*8+1+MOST_POSES*POSE_SIZE+1+MOST_PRESSES*12,0),draws:0,poses:0,x:0,z:0,h:0,yaw:0,ahead_e:0,ahead_n:16384,look_f:0,look_u:5600,turn_:0,tip:0,lens:1000};}
 export void draw_(Stage s,int pack,int x,int y,int z,int h,int sway,int p,int r){
     if(s.draws>=MOST_DRAWS){return;}int o=25+s.draws*8;s.f[o]=pack;s.f[o+1]=x;s.f[o+2]=y;s.f[o+3]=z;s.f[o+4]=h;s.f[o+5]=sway;s.f[o+6]=p;s.f[o+7]=r;s.draws+=1;
 }
@@ -76,14 +76,18 @@ void canvas(Stage s,Voyage v,int c){
 // When she is abeam, in ticks, or nearly: the cameras go by it.
 export const int ABEAM=4760;
 // az, el: hundredths of a degree round her and up, for camera 0.
+export void head_to(Stage s,int turn_,int tip,int lens){s.turn_=turn_;s.tip=m_clamp(tip,-7000,7000);s.lens=m_clamp(lens,250,1400);}   // where whoever stands at any other place looks instead: to the right and up, hundredths of a degree
+export void turns_about(Stage s,int along,int up){s.look_f=m_clamp(along,-14000,17000);s.look_u=m_clamp(up,1500,18500);}   // what the view round her turns about
 export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int fov){
+    v.touched_at=-1;   // what was worked out for the last picture went with it
     int c=m_clamp(centi,0,10);int turn_=g_signed(v.heading-v.ph);
     int e=v.pe+(v.e-v.pe)*c/10;int n=v.pn+(v.n-v.pn)*c/10;int hd=g_norm(v.ph+turn_*c/10);int fine=(v.steady_was+short_way(v.steady-v.steady_was)*c/10+3600000)%3600000;int heel=(v.heel_was+(v.heel-v.heel_was)*c/10)/64;
     s.x=e;s.z=-n;s.h=(fine/10)*4096/360000;s.yaw=(fine/10+90000)%360000;s.draws=0;s.poses=0;int t=v.time;int which=0;if(t>GO+600){which=1;}if(t>v.shift_at+600){which=2;}
     // ---- camera ----
     int k=cam;if(k<0){k=director(v);}
     int wide=850;pointed(s,fine);if(k==0||k==5||k==8||k==13){pointed(s,(v.calm_was+short_way(v.calm-v.calm_was)*c/10+3600000)%3600000);}   // a camera that stands off comes round slowly
-    if(k==0){int g=far*near_cos(el*100)/16384;eye_(s,0,g*near_cos(az*100)/16384,g*near_sin(az*100)/16384,m_max(1500,2600+far*near_sin(el*100)/16384));s.f[3]=s.x;s.f[4]=5600;s.f[5]=s.z;wide=800;}
+    if(k==0){round_her(s,az,el,far);wide=800;}
+    else if((k==1||k==6)&&from_berth(s,which)>90000){if(k==1){wide=going_by(s,v);}else{int o=5600;if(which==0){o=6200;}eye_(s,0,-15500,o*lies(t),2700);eye_(s,3,4500,1900*lies(t),3000);wide=900;}}
     else if(k==1){shore_(s,0,which,21000,3150+4200,berth_read(which,3)+1750);eye_(s,3,-500,1500*lies(t),2900);if(which>0){shore_(s,0,which,-25000,3150+2600,berth_read(which,3)+1750);}wide=1000;}
     else if(k==2){eye_(s,0,-7900,-1150,4350);eye_(s,3,9000,500,3500);wide=1080;}
     else if(k==3){eye_(s,0,1900,-1500,4450);eye_(s,3,6800,1300,2700);wide=1050;}
@@ -100,8 +104,10 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     else if(k==14){eye_(s,0,1500,-5400,4600);eye_(s,3,2900,-1200,1700);wide=1000;}
     else if(k==15){eye_(s,0,-400,-5600,4000);eye_(s,3,3300,-1200,1700);wide=1000;}
     else if(k==16){eye_(s,0,700,2080,2800);eye_(s,3,-400,980,2060);wide=880;}   // whoever plays on the hatch
-    else{eye_(s,0,-52000,26000,46000);eye_(s,3,26000,-3000,2000);wide=850;}
-    if(fov>0){wide=fov;}s.f[6]=wide;pointed(s,fine);
+    else{eye_(s,0,-46000,24000,42000);eye_(s,3,11000,-1500,2000);wide=850;}
+    if(k!=0){turn_head(s);wide=m_clamp(wide*s.lens/1000,120,1500);}
+    if(fov>0){wide=m_min(wide*fov/800,1500);}   // taller than it is wide: the same view, wider
+    s.f[6]=wide;pointed(s,fine);
     // Late afternoon in late December: sun due west and 38 degrees up. Light northerly.
     s.f[7]=180000;s.f[8]=38000;s.f[9]=400;s.f[10]=285;s.f[11]=300;s.f[12]=62000;s.f[13]=1000;s.f[14]=30;s.f[15]=66;s.f[16]=52;{int k3=m_clamp((-s.z/1000-600)*1024/1800,0,1024);s.f[14]+=50*k3/1024;s.f[15]+=36*k3/1024;s.f[16]+=26*k3/1024;}   // the bay is green; the Yarra carries its silt
     s.f[17]=m_clamp(m_abs(v.speed)/10,0,1500);s.f[18]=heel;s.f[19]=15300;s.f[20]=5000;s.f[21]=17000;s.f[22]=HULL_AFT*2;s.f[23]=0;if(heavy(v)){weather_seen(v,s.f,m_clamp((-s.z/1000-1300)*1024/1300,0,1024));}

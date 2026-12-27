@@ -1,0 +1,59 @@
+// Where the sail is seen from. The view round the ship goes wherever it is turned, but never into the pier, the quay, HMAS Castlemaine, the ship's
+// own side or her jibboom: each pushes it up or out by degrees as it comes near, so that the picture never jumps. And what "on the quay" and "along the
+// fenders" show once she is under way and there is no quay: her going by, seen from beside the channel, and her side from close alongside.
+const int EYE_OVER=1550;                         // least height of the eye over planks, mm
+const int OVER_WATER=1200;
+const int OVER_CORVETTE=16500;                   // clear of Castlemaine's bridge
+const int QUAY_DEEP=45000;                       // how far back from her the eye may go over Yanonung Quay, before the trees
+const int POSTS_APART=170000;                    // between one place beside the channel and the next
+int least(int have,int need,int gap,int slope){if(gap>12000){return have;}return m_max(have,need-m_max(gap,0)*slope);}   // need, inside something; less as it is further off
+// How far a place is outside a strip from a to b, half wide: 0 or less within it. Metres for its ends, the rest mm.
+int off_strip(int x,int z,int ae,int an,int be,int bn,int half){
+    int dx=be-ae;int dz=an-bn;int l=m_max(m_isqrt((dx*dx+dz*dz)*1000000),1);int px=x-ae*1000;int pz=z+an*1000;int t=(px*dx+pz*dz)*1000/l;int o=m_abs((px*dz-pz*dx)*1000/l)-half;return m_max(o,m_max(-t,t-l));}
+export int from_berth(Stage s,int which){int e=(s.x-berth_read(which,0))/10;int n=(-s.z-berth_read(which,1))/10;return m_isqrt(e*e+n*n)*10;}
+// f ahead of her middle, o to starboard, both mm; the height it was to have; and the height it gets.
+int over_all(Stage s,int f,int o,int y,int x,int z){
+    y=m_max(y,OVER_WATER);
+    y=least(y,4700,m_max(m_abs(f)-12600,m_abs(o)-3300),3);                                            // her own side and deck
+    int which=1;if(from_berth(s,0)<200000){which=0;}else if(from_berth(s,2)<200000&&from_berth(s,2)<from_berth(s,1)){which=2;}
+    if(which==0){P3 a=berth_point(0,0,3150,0);P3 b=berth_point(0,0,4150,0);int in_=((x-a.x)*(b.x-a.x)+(z-a.z)*(b.z-a.z))/1000;return least(y,berth_read(0,3)+EYE_OVER,-in_,2);}
+    if(from_berth(s,1)>400000){return y;}
+    y=least(y,2250+EYE_OVER,off_strip(x,z,-1115,-7,-1065,139,3650),2);y=least(y,2600+EYE_OVER,off_strip(x,z,-892,14,-822,182,7000),2);
+    // Castlemaine: over her when the eye is above her deck, and high enough to look across her when she lies between.
+    int cx=x+1087400;int cz=z+101000;int along=(cx*329-cz*944)/1000;int over=(cx*944+cz*329)/1000;if(from_berth(s,1)>60000||over<5900){y=least(y,OVER_CORVETTE,m_max(m_abs(along)-28400,m_abs(over)-4700),2);}
+    int tx=s.f[3]+1087400;int tz=s.f[5]+101000;int t_along=(tx*329-tz*944)/1000;int t_over=(tx*944+tz*329)/1000;if(t_over<4700||over>=4700){return y;}
+    int k=(t_over-4700)*1024/m_max(t_over-over,1);int at_=t_along+(along-t_along)*k/1024;int beside=m_abs(at_)-28400;if(beside>9000||k<=0){return y;}
+    int need=s.f[4]+m_max(9000-s.f[4],0)*1024/m_max(k,60);return m_max(y,y+(m_min(need,26000)-y)*m_clamp(9000-beside,0,9000)/9000);
+}
+// At Gem Pier, going back from her towards Castlemaine: the eye stops at the near edge of the pier, then goes up, and then back over the top. Returns how high it must be.
+int past_the_corvette(Stage s,int y){
+    if(from_berth(s,1)>60000){return y;}int x=s.f[0]+1087400;int z=s.f[2]+101000;int over=(x*944+z*329)/1000;int beside=m_abs((x*329-z*944)/1000)-29500;int tx=s.f[3]+1087400;int tz=s.f[5]+101000;int from=(tx*944+tz*329)/1000;
+    if(over>=5900||from<=5900||beside>9000||y>=OVER_CORVETTE){return y;}int in_=5900-over;int side=m_clamp(9000-beside,0,9000);
+    int hold=m_clamp(15000-in_,0,6000)*1024/6000*side/9000;int e=s.f[3]+(s.f[0]-s.f[3])*(from-5900)/(from-over);int n=s.f[5]+(s.f[2]-s.f[5])*(from-5900)/(from-over);s.f[0]+=(e-s.f[0])*hold/1024;s.f[2]+=(n-s.f[2])*hold/1024;
+    return y+(OVER_CORVETTE-y)*m_clamp(in_-3000,0,6000)/6000*side/9000;
+}
+// az, el: hundredths of a degree round her and up; far, mm. She may be looked at anywhere along her and up her masts: s.look_f and s.look_u.
+export void round_her(Stage s,int az,int el,int far){
+    int out_=far*near_cos(el*100)/16384;int f=out_*near_cos(az*100)/16384;int o=out_*near_sin(az*100)/16384;
+    int low=s.look_u-3000*m_clamp(far-6000,0,26000)/26000;f+=s.look_f;eye_(s,3,s.look_f,0,s.look_u);
+    int y=low+far*near_sin(el*100)/16384;
+    if(y<10500&&f>0){int beside=m_abs(o);int bow=22500-beside*3;if(f>10500&&f<bow){f+=(bow-f)*m_clamp(f-10500,0,2500)/2500*m_clamp(10500-y,0,1500)/1500;}}   // not in among her jibboom and its stays
+    eye_(s,0,f,o,y);
+    if(from_berth(s,0)<200000){P3 a=berth_point(0,0,0,0);P3 b=berth_point(0,0,1000,0);int in_=((s.f[0]-a.x)*(b.x-a.x)+(s.f[2]-a.z)*(b.z-a.z))/1000;
+        if(in_>QUAY_DEEP){s.f[0]=s.f[3]+(s.f[0]-s.f[3])*QUAY_DEEP/in_;s.f[2]=s.f[5]+(s.f[2]-s.f[5])*QUAY_DEEP/in_;}}
+    y=m_max(y,past_the_corvette(s,y));s.f[1]=over_all(s,f,o,y,s.f[0],s.f[2]);
+}
+// Beside the channel ahead of her: she comes up, goes by and draws away, and then it is the next place. Returns the lens.
+export int going_by(Stage s,Voyage v){
+    List<int> x=v.px;List<int> y=v.py;List<int> far=v.ps;int all=v.total;if(v.time>v.shift_at){x=v.qx;y=v.qy;far=v.qs;all=v.second;}
+    int post=v.along/POSTS_APART;int d=m_min(post*POSTS_APART+POSTS_APART/2,all-1000);int k=0;int top=far.len()-2;while(k<top){int m=(k+top+1)/2;if(far[m]<=d){k=m;}else{top=m-1;}}
+    int l=m_max(far[k+1]-far[k],1);int e=x[k]+(x[k+1]-x[k])*(d-far[k])/l;int n=y[k]+(y[k+1]-y[k])*(d-far[k])/l;int b=g_bearing(x[k+1]-x[k],y[k+1]-y[k]);int side=26000;if(post%2==1){side=-side;}
+    int te=t_cos(b)*side/1000;int tn=-t_sin(b)*side/1000;if(inland(v.sh,(e+te)/1000,(n+tn)/1000)>-8){te=-te;tn=-tn;}
+    s.f[0]=e+te;s.f[1]=2700;s.f[2]=-(n+tn);eye_(s,3,0,0,6600);int gx=(s.f[0]-s.f[3])/10;int gz=(s.f[2]-s.f[5])/10;return m_clamp(3700000/m_max(m_isqrt(gx*gx+gz*gz),1),380,1000);
+}
+// From a place that is not round her, the head turned: s.turn_ to the right and s.tip up.
+export void turn_head(Stage s){
+    if(s.turn_==0&&s.tip==0){return;}int x=s.f[3]-s.f[0];int y=s.f[4]-s.f[1];int z=s.f[5]-s.f[2];int l=m_max(m_isqrt((x*x+z*z)/100)*10,1);
+    int c=near_cos(s.tip*100);int n=near_sin(s.tip*100);int far=(l*c-y*n)/16384;int up=(l*n+y*c)/16384;if(far<l/6){far=l/6;}
+    int cs=near_cos(s.turn_*100);int sn=near_sin(s.turn_*100);int hx=(x*cs-z*sn)/16384;int hz=(x*sn+z*cs)/16384;s.f[3]=s.f[0]+hx*far/l;s.f[4]=s.f[1]+up;s.f[5]=s.f[2]+hz*far/l;
+}
