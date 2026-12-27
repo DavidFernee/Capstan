@@ -367,12 +367,10 @@ encodes or refuses.
   are decided structures with labelled leaves: `List<Token>` whose `kind` is an enum, whose text is
   `Tainted` or a validated identifier, and whose numbers are `Tainted int`. The compiler's lexer and
   excerpt renderer, and the seven library decoders named in section 4, are the initial list.
-  **Unmarking (decision 10, 13 December 2026).** An audited decoder, identified by the pinned
-  SHA-256 of its text (not its path), may turn a `Tainted int` or `Tainted bool` it decoded into an
-  unlabelled number with `unmark()`; never text or bytes. Every site is counted in the audit and
-  held under a ceiling in CI. An unmarked number stays input for the laundering analysis and for
-  R4, and a decoder's decisions do not declassify unmarked values inside a loop whose trip count
-  comes from input (#1110).
+  **No unmarking (G1-C14, 27 December 2026).** A decoder's numbers keep their label: the language
+  has no operation that turns a `Tainted int` or `Tainted bool` into a plain one. Decision 10 of
+  13 December 2026 had allowed one, `unmark()`; nothing used it, and it was removed (see the
+  amendment of 27 December below).
 
 ### 6.4 What stays open, stated plainly
 
@@ -400,6 +398,15 @@ still needs declassifiers whose placement it cannot constrain. B alone labels wi
 C alone is either unsound (today's tracker) or B in disguise (sound labels) and misses V6 and V7.
 D keeps every rule local to a function or to a type, as the sink types do, so the claim stays a
 type-soundness argument rather than a data-flow fact.
+
+## Amendment of 27 December 2026
+
+- **`unmark()` is removed (G1-C14).** David withdrew decision 10 on 27 December 2026. The builtin
+  had been allowed only in the compiler's own whole pinned program, its ceiling was 0, and nothing
+  called it, so removing it costs no program anything and leaves one way fewer to drop a label.
+  The name stays reserved, and every call is refused (CWE-20). Decision 16 is unchanged: the
+  compiler's own whole pinned program is exempt from the labels by ordinary assignment. Where the
+  amendments of 13 December below speak of unmarking, they are the record of that day.
 
 ## Amendments of 13 December 2026
 
@@ -578,7 +585,7 @@ which takes fixed text, a text type, `FileBytes`, or JSON assembled with `escape
 
 **No exemption by name or path.** The two transitional lists, of unmigrated files and of Seachest's
 files, are deleted with the functions that held them. The compiler's own whole pinned program
-(decision 16) is the only code that drops a label by value flow. The `unmark` ceiling is 0.
+(decision 16) is the only code that drops a label by value flow. There is no `unmark`.
 One thing remains by a file's exact text, as for a decoder: a compiler module, unchanged to the byte, may
 read the bytes of untrusted text and quote them in the way it is written to, in whatever program holds it
 (the language server and the native driver are such programs). `source_excerpt()` in `compiler/ast.cap`
