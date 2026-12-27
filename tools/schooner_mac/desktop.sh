@@ -5,7 +5,7 @@
 #     DESIGN   examples/shroud/schooner, from the pull request that has the design with
 #              Anchor, the menu and draw_part in it; lib/mate/helpers.cap is taken from the same place
 #     ART      assets/branding/Aldis-Tableau.png, for the sample faces (needs Pillow with WebP, as the
-#              photographs and the programs' objects do)
+#              photographs do)
 #     DOTS     pixels to a point: 1, or 2 for a fine screen
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -26,8 +26,6 @@ for n in range(3):
     y, b, r = Image.open(things / f"photo-{n}.webp").convert("RGB").resize((400 * dots, 250 * dots), Image.LANCZOS).convert("YCbCr").split()
     half = (200 * dots, 125 * dots)
     texts.append(small(y.tobytes() + b.resize(half, Image.BOX).tobytes() + r.resize(half, Image.BOX).tobytes()))
-r, g, b, a = Image.open(things / "emblems.webp").convert("RGBA").convert("RGBa").split()
-texts.append(small(Image.merge("RGBA", (a, r, g, b)).tobytes()))
 lines = ['    if (i == %d) { return "%s"; }' % (i, t) for i, t in enumerate(texts)]
 (tmp / "built_in.cap").write_text("\n".join(["export string built_in_text(int i) {", *lines, '    return "";', "}", ""]))
 PY
@@ -35,7 +33,7 @@ echo "export const int DOTS = $dots;" > "$tmp/dots.cap"
 set -- lib/native/rt.cap lib/std/utf8.cap
 for f in geom color path raster png ttf text theme view layout paint a11y ui; do set -- "$@" "lib/shroud/$f.cap"; done
 set -- "$@" lib/std/text.cap "$design/../../../lib/mate/helpers.cap" "$tmp/dots.cap"
-for f in kit things flags previews icons pilot/brush pilot/harbour pilot/desk pilot/papers pilot/menu pilot/screen pilot/home pilot/lockers pilot/programs pilot/talk \
+for f in kit things flags previews icons badges pilot/brush pilot/harbour pilot/desk pilot/papers pilot/menu pilot/screen pilot/home pilot/lockers pilot/programs pilot/talk \
     pilot/aldis pilot/anchor_rules pilot/anchor pilot/signals pilot/sheets pilot/host; do
     set -- "$@" "$design/$f.cap"
 done

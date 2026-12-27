@@ -47,6 +47,7 @@ export struct Desktop {
     Field words;                                            // what is in the box the keyboard is on
     bool more;                                              // the design has something under way, such as a message going
     int typed_id;                                           // the window of which only the box typed in is up to date, or -1
+    int card;                                               // the card on the home screen that the pointer or the keyboard is on, or -1
     bool whole;                                             // a key did more than change the words in a box
 }
 
@@ -72,7 +73,7 @@ export Desktop? open_desktop(int w, int h, Tainted sans, Tainted bold, Tainted p
         add_code_font(s, code);
         Desktop d = new Desktop{s: s, kept: new List<Kept>(), back: new List<Tainted int>(), scene: -1, hurt: new List<Box>(), px: -1, py: -1,
             over_id: -1, over_spot: -1, held_id: -1, held_spot: -1, drag: -1, drag_x: 0, drag_y: 0, on_id: -1, on_spot: -1, by_keys: false,
-            words: no_words(), more: false, typed_id: -1, whole: false};
+            words: no_words(), more: false, typed_id: -1, card: -1, whole: false};
         return d;
     }
     return none;
@@ -224,6 +225,36 @@ export void show_typed(Desktop d) {
 
 // Draw the layers that changed, and show whatever is different on the screen.
 export void refresh(Desktop d) {
+    draw_changed(d);
+    if (tell_card(d)) { draw_changed(d); }
+}
+
+// A card on the home screen shows its x only while the pointer, or the keyboard, is on it.
+bool tell_card(Desktop d) {
+    int id = d.over_id; int spot = d.over_spot;
+    if (d.on_id == LAYER_CARRY && d.by_keys) { id = d.on_id; spot = d.on_spot; }
+    int card = -1;
+    int i = index_of(d.kept, LAYER_CARRY);
+    if (id == LAYER_CARRY && i >= 0 && spot >= 0 && spot < d.kept[i].spots.len()) {
+        Spot p = d.kept[i].spots[spot];
+        if (p.act == ACT_CARRY || p.act == ACT_PUT_BY) { card = p.n; }
+    }
+    if (card == d.card) { return false; }
+    d.card = card;
+    press(d.s, ACT_OVER, card);
+    return true;
+}
+
+// Where a spot is after its layer was drawn again: others may have come before it, or gone.
+int still_at(List<Spot> before, List<Spot> now, int spot) {
+    if (spot < 0 || spot >= before.len()) { return spot; }
+    Spot p = before[spot];
+    if (spot < now.len() && now[spot].act == p.act && now[spot].n == p.n) { return spot; }
+    for (int i = 0; i < now.len(); i += 1) { if (now[i].act == p.act && now[i].n == p.n) { return i; } }
+    return spot;
+}
+
+void draw_changed(Desktop d) {
     d.whole = false;
     d.typed_id = -1;                                        // its layer still counts as changed, so it is drawn now
     List<Layer> now = layers(d.s);
@@ -241,7 +272,11 @@ export void refresh(Desktop d) {
         }
         Kept old = d.kept[was];
         Kept k = old;
-        if (l.changed || old.w != l.w || old.h != l.h) { k = draw_kept(d, l); }
+        if (l.changed || old.w != l.w || old.h != l.h) {
+            k = draw_kept(d, l);
+            if (d.on_id == l.id) { d.on_spot = still_at(old.spots, k.spots, d.on_spot); }
+            if (d.held_id == l.id) { d.held_spot = still_at(old.spots, k.spots, d.held_spot); }
+        }
         bool moved = old.x != l.x || old.y != l.y || old.w != l.w || old.h != l.h;
         if (moved) { hurt_layer(d, old); k.x = l.x; k.y = l.y; }
         if (moved || was < last) { hurt_layer(d, k); }
