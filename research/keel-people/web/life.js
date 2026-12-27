@@ -1,0 +1,100 @@
+// Keel people: life. People on their feet, who move only as far as their feet take them. Plays what living.py packed, which is what each body did by the rules of keel-athletes' lib/afoot.
+//
+//   const life = new Life(bytes);                          a .kll file (FORMAT.md)
+//   const p = life.somebody(who, { x, z, dir, luck });     who: which of its people; dir: the way they face, an angle from +x to +z; luck: 0 to 1, no two alike
+//   p.goes(way, how);  p.stays(way);                       what is asked of them, as often as you like: to go that way, at 0 (slowly) to 1 (at their own walk); or to stand, and face that way if it is given
+//   p.steps_up();                                          one step forward and to a stand again, as in a queue: p.life.up metres
+//   p.tick(dt);                                            seconds; then p.x, p.z, p.dir say where they are. Nothing else may move them: a foot that is down would slide
+//   p.write(rows, at, held)                                their bones, 66 of three rows of four, into a Float32Array from `at` on, for figures.js's `moves`; draw them there with p.x, p.z and p.dir
+//
+// What is asked is done when a foot lands, and not before: p.ahead is how far on they would come to a stand if told to now, metres.
+// held: { a, b, k, much, head } hands that are busy: two rows of bones (Float32Array and where in it: [rows, at]) and how far from one to the other; `much` of it (0 to 1); and whether the head goes with them.
+'use strict';
+const LIFE = (() => {
+  const on = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, ...Array(56).fill(0)]; for (const s of [0, 1]) { const o = 10 + 27 * s; for (const [k, v] of [[0, -2], [1, 2], [2, -2], [3, o + 1], [4, -2], [5, o + 3], [6, -2], [7, 0], [8, -2], [9, o + 7], [10, -2], [11, o + 9]]) on[o + k] = v; for (let f = 0; f < 15; f++) on[o + 12 + f] = f % 3 ? o + 11 + f : o + 5; on[64 + s] = o + 11; }
+  const between = []; for (const o of [10, 37]) between.push([o, 2, o + 1], [o + 2, o + 1, o + 3], [o + 4, o + 3, o + 5], [o + 6, 0, o + 7], [o + 8, o + 7, o + 9], [o + 10, o + 9, o + 11]); const arms = []; for (const o of [10, 37]) for (let k = 0; k < 27; k++) if (k < 6 || k > 11) arms.push(o + k);
+  return { BONES: 66, ON: on, TURNS: on.map((v, i) => i).filter(i => on[i] !== -2), SLIDES: [0, 9, 11, 38], BETWEEN: between, ARMS: arms, HEAD: [3, 4, 5, 6, 7, 8, 9] };
+})();
+class Life {
+  constructor(bytes) {
+    const b = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes, v = new DataView(b), said = (at, n) => new TextDecoder().decode(new Uint8Array(b, at, n)); if (said(0, 4) !== 'KLL1') throw Error('This is not how a Keel person lives.');
+    const n = v.getUint32(4, true); this.about = JSON.parse(said(8, n)); if (this.about.version !== 1) throw Error('This page and its people are of different versions: rebuild them together.'); this.buffer = b; this.from = 8 + n; this.known = []; this.sums = new Float32Array(LIFE.TURNS.length * 3 + LIFE.SLIDES.length * 3); this.own = new Float32Array(LIFE.BONES * 12);
+  }
+  get many() { return this.about.people.length; }
+  // One of them, taken out of the file the first time they are asked for.
+  body(who) {
+    if (this.known[who]) return this.known[who]; const A = this.about, p = A.people[who], K = A.many, C = A.close, W = this.sums.length, N = p.n; let at = this.from + p.at; const part = (T, n) => { const o = new T(this.buffer, at, n); at += n * T.BYTES_PER_ELEMENT; return o; };
+    const joints = part(Float32Array, LIFE.BONES * 3), mean = part(Float32Array, W), ways = part(Float32Array, W * K), s = part(Int16Array, N * 3), near = part(Int16Array, N * C), far = part(Int8Array, N * (K - C)), much = new Float32Array(N * K), sum = new Int32Array(K), steps = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { for (let k = 0; k < K; k++) { sum[k] = k < C ? (sum[k] + near[i * C + k]) << 16 >> 16 : (sum[k] + far[i * (K - C) + k - C]) << 24 >> 24; much[i * K + k] = sum[k] / (k < C ? 32767 : 127); } steps[i * 3] = s[i * 3] / 32000; steps[i * 3 + 1] = s[i * 3 + 1] / 32000; steps[i * 3 + 2] = s[i * 3 + 2] / 1000 * Math.PI / 180; }
+    // Only what moves is added up: most of the fingers don't.
+    const busy = []; for (let w = 0; w < W; w++) { let m = 0; for (let k = 0; k < K; k++) m = Math.max(m, Math.abs(ways[k * W + w])); if (m > 2e-4) busy.push(w); }
+    const hung = new Float32Array(LIFE.BONES * 3); for (const b of LIFE.TURNS) if (b) for (let i = 0; i < 3; i++) hung[b * 3 + i] = joints[b * 3 + i] - joints[LIFE.ON[b] * 3 + i];
+    const pieces = {}, turns = []; let first = 0; for (const [name, n, ms] of p.pieces) { const o = pieces[name] = { name, first, n, ms: ms / 1000, far: 0 }; for (let i = 0; i < n - 1; i++) o.far += steps[(first + i) * 3]; if (name.startsWith('turn ')) turns.push(Object.assign(o, { by: -parseFloat(name.slice(5)) * Math.PI / 180 })); first += n; }
+    return this.known[who] = { joints, hung, mean, ways, busy, much, steps, pieces, turns, right: .5, up: pieces.up.far, stride: pieces.walk.far, pace: pieces.walk.far / (pieces.walk.ms * (pieces.walk.n - 1)) };
+  }
+  somebody(who, o = {}) { return new Alive(this, who, o); }
+}
+class Alive {
+  constructor(life, who, { x = 0, z = 0, dir = 0, luck = 0, tall = 1, brisk = 1 } = {}) { this.life = life; this.K = life.about.many; this.now = new Float32Array(this.K); this.old = new Float32Array(this.K); this.gap = new Float32Array(this.K); Object.assign(this, { x, z, dir, luck, tall, brisk, way: null, how: 0, going: false, facing: null, up: false, bend: 0, slow: 0, left: 0, long: 1, pace: 0 }); this.is(who); }
+  // Somebody else, in the same place: only while nobody looks.
+  is(who) { this.who = who; this.body = this.life.body(who); this.left = 0; this.stands(this.luck * 38); this.look_up(); }
+  stands(at = this.life.about && Math.random() * 38) { const P = this.body.pieces.stand; this.doing = 'stand'; this.piece = P; this.t = at % (P.ms * (P.n - 1)); this.pace = 0; }
+  goes(way, how = 1) { this.going = true; this.way = way; this.how = Math.max(0, Math.min(1, how)); this.facing = null; this.up = false; }
+  stays(facing = null) { this.going = false; this.facing = facing; this.up = false; }
+  steps_up() { this.going = false; this.facing = null; this.up = true; }
+  get standing() { return this.doing === 'stand'; }
+  get walking() { return this.doing === 'walk'; }
+  // How far on they would be when they stand, were they told to now.
+  get ahead() { const B = this.body; if (this.doing === 'stand') return 0; if (this.doing === 'walk') { const p = this.t, to = p < B.right ? B.right - p : 1 - p; return (to * B.stride + B.pieces[p < B.right ? 'stop_r' : 'stop_l'].far) * this.tall; } const P = this.piece, i = Math.min(Math.floor(this.t / P.ms), P.n - 1); let far = 0; for (let k = i; k < P.n - 1; k++) far += B.steps[(P.first + k) * 3]; return (far + (P.name === 'go' ? B.pieces.stop_l.far : 0)) * this.tall; }
+  round(to) { let d = (to - this.dir) % 6.283185; if (d > Math.PI) d -= 6.283185; if (d < -Math.PI) d += 6.283185; return d; }
+  // From one thing to the next: what is different goes out of it little by little, while whichever foot is down stays where it is.
+  begins(piece, long) { this.old.set(this.now); this.doing = piece.name === 'walk' ? 'walk' : 'piece'; this.piece = piece; this.t = 0; this.fades(long); }
+  fades(long) { this.look_up(false); for (let k = 0; k < this.K; k++) this.gap[k] = this.old[k] - this.now[k]; this.left = this.long = long; }
+  // What to do next, wherever a foot has just come down or they stand.
+  thinks() {
+    const B = this.body, P = B.pieces, turn = to => B.turns.reduce((a, b) => Math.abs(b.by - to) < Math.abs(a.by - to) ? b : a);
+    if (this.doing === 'stand') { if (this.up) { this.up = false; this.begins(P.up, .5); return; } const to = this.going ? this.way : this.facing; if (to === null) return; const off = this.round(to); if (Math.abs(off) > (this.going ? .7 : .45)) this.begins(turn(off), .5); else if (this.going) this.begins(P.go, .5); }
+  }
+  moves(P, i, part) { const s = this.body.steps, o = (P.first + i) * 3; return [s[o] * part, s[o + 1] * part, s[o + 2] * part]; }
+  goes_by(a) { const c = Math.cos(this.dir), s = Math.sin(this.dir), f = a[0] * this.tall, l = a[1] * this.tall; this.x += f * c + l * s; this.z += f * s - l * c; this.dir -= a[2]; if (this.dir > Math.PI) this.dir -= 6.283185; if (this.dir < -Math.PI) this.dir += 6.283185; }
+  tick(dt) {
+    dt = Math.min(dt, .1); const from_x = this.x, from_z = this.z, B = this.body, P = B.pieces; if (this.left > 0) this.left = Math.max(0, this.left - dt);
+    if (this.doing === 'stand') { this.t += dt; const long = this.piece.ms * (this.piece.n - 1); if (this.t >= long) this.t -= long; this.thinks(); }
+    else if (this.doing === 'walk') {
+      // A bend and a pace are come to over a step or so, as somebody leans into them.
+      const off = this.going ? this.round(this.way) : 0, want = Math.max(-1, Math.min(1, off * 2.2)), slow = this.going ? 1 - this.how : this.slow, eased = (a, b, v) => a + Math.max(-v * dt, Math.min(v * dt, b - a)); this.bend = eased(this.bend, want, 2.4); this.slow = eased(this.slow, slow, 1.6);
+      let left = dt * this.brisk; while (left > 0) {
+        const w = this.shares(), whole = w.reduce((a, [q, m]) => a + q.ms * (q.n - 1) * m, 0), was = this.t, next = was < B.right ? B.right : 1, i = Math.min(Math.floor(was * (P.walk.n - 1) + 1e-6), P.walk.n - 2), edge = Math.min((i + 1) / (P.walk.n - 1), next), part = Math.min(left / whole, edge - was), a = [0, 0, 0];
+        for (const [q, m] of w) { const g = this.moves(q, i, part * (q.n - 1) * m); a[0] += g[0]; a[1] += g[1]; a[2] += g[2]; } this.goes_by(a); this.t = was + part; left -= part * whole + 1e-7;
+        if (this.t >= next - 1e-6) { const right = next < 1; this.t = right ? B.right : 0; if (!this.going || Math.abs(this.round(this.way)) > 1.4) {         // whoever has to go back stops, and turns where they stand
+          this.look_up(); this.begins(P[right ? 'stop_r' : 'stop_l'], .32); this.runs(left); break; } } }
+    } else this.runs(dt * (this.piece.name === 'go' || this.piece.name.startsWith('stop') ? this.brisk : 1));
+    this.look_up(); this.pace = Math.hypot(this.x - from_x, this.z - from_z) / dt;
+  }
+  // A piece that is gone through once.
+  runs(dt) {
+    const P = this.piece, end = P.n - 1 - (P.name === 'go' ? this.life.about.laps : 0); let left = dt; while (left > 1e-7) { const i = Math.floor(this.t / P.ms + 1e-6); if (i >= end) { this.look_up(); if (P.name === 'go') { this.bend = 0; this.slow = 0; this.begins(this.body.pieces.walk, .28); } else { this.old.set(this.now); this.stands(); this.fades(.9); } return; } const part = Math.min(left, (i + 1) * P.ms - this.t); this.goes_by(this.moves(P, i, part / P.ms)); this.t += part; left -= part; } }
+  shares() { const P = this.body.pieces, u = Math.abs(this.bend), l = []; if (u > .001) l.push([this.bend < 0 ? P.left : P.right, u]); if (u < .999) { if (this.slow < .999) l.push([P.walk, (1 - u) * (1 - this.slow)]); if (this.slow > .001) l.push([P.slow, (1 - u) * this.slow]); } return l; }
+  look_up(all = true) {
+    const K = this.K, c = this.now, m = this.body.much; c.fill(0); const add = (P, at, share) => { const i = Math.min(Math.floor(at), P.n - 2), f = Math.min(at - i, 1), o = (P.first + i) * K; for (let k = 0; k < K; k++) c[k] += (m[o + k] * (1 - f) + m[o + K + k] * f) * share; };
+    if (this.doing === 'walk') for (const [q, s] of this.shares()) add(q, this.t * (q.n - 1), s); else add(this.piece, this.t / this.piece.ms, 1);
+    if (all && this.left > 0) { const u = this.left / this.long, s = u * u * u * (10 - 15 * u + 6 * u * u); for (let k = 0; k < K; k++) c[k] += this.gap[k] * s; } }
+  write(rows, at, held = null) {
+    const B = this.body, L = LIFE, K = this.K, q = this.life.sums, W = q.length, c = this.now, m = this.life.own, w = B.ways; q.set(B.mean); for (const i of B.busy) { let v = q[i]; for (let k = 0, o = i; k < K; k++, o += W) v += c[k] * w[o]; q[i] = v; }
+    const slid = L.TURNS.length * 3; for (let n = 0; n < L.TURNS.length; n++) {
+      const b = L.TURNS[n], o = b * 12, x = q[n * 3], y = q[n * 3 + 1], z = q[n * 3 + 2], a2 = x * x + y * y + z * z, a = Math.sqrt(a2), s = a < 1e-4 ? 1 : Math.sin(a) / a, k = a < 1e-4 ? .5 : (1 - Math.cos(a)) / a2, r0 = 1 - k * (y * y + z * z), r1 = k * x * y - s * z, r2 = k * x * z + s * y, r3 = k * x * y + s * z, r4 = 1 - k * (x * x + z * z), r5 = k * y * z - s * x, r6 = k * x * z - s * y, r7 = k * y * z + s * x, r8 = 1 - k * (x * x + y * y), e = L.SLIDES.indexOf(b), hx = e < 0 ? B.hung[b * 3] : q[slid + e * 3], hy = e < 0 ? B.hung[b * 3 + 1] : q[slid + e * 3 + 1], hz = e < 0 ? B.hung[b * 3 + 2] : q[slid + e * 3 + 2];
+      if (!b) { m[o] = r0; m[o + 1] = r1; m[o + 2] = r2; m[o + 3] = hx; m[o + 4] = r3; m[o + 5] = r4; m[o + 6] = r5; m[o + 7] = hy; m[o + 8] = r6; m[o + 9] = r7; m[o + 10] = r8; m[o + 11] = hz; continue; }
+      const u = L.ON[b] * 12; for (let i = 0; i < 12; i += 4) { const p0 = m[u + i], p1 = m[u + i + 1], p2 = m[u + i + 2]; m[o + i] = p0 * r0 + p1 * r3 + p2 * r6; m[o + i + 1] = p0 * r1 + p1 * r4 + p2 * r7; m[o + i + 2] = p0 * r2 + p1 * r5 + p2 * r8; m[o + i + 3] = m[u + i + 3] + p0 * hx + p1 * hy + p2 * hz; } }
+    // Each has been told from where it begins; a page tells them all from the ground.
+    const J = B.joints; for (const [i, a, b] of L.BETWEEN) this.half(m, i * 12, a * 12, b * 12); for (let b = 0; b < L.BONES; b++) { const o = b * 12, j = L.ON[b] === -2 ? this.after(b) : b, x = J[j * 3], y = J[j * 3 + 1], z = J[j * 3 + 2]; for (let i = 0; i < 12; i += 4) { rows[at + o + i] = m[o + i]; rows[at + o + i + 1] = m[o + i + 1]; rows[at + o + i + 2] = m[o + i + 2]; rows[at + o + i + 3] = m[o + i + 3] - m[o + i] * x - m[o + i + 1] * y - m[o + i + 2] * z; } }
+    if (held && held.much > 0) this.hold(rows, at, held); }
+  after(b) { return b + 1; }
+  // Half way between the turns of two bones, about where the second begins (keel-athletes lib/borne, half_).
+  half(m, o, a, b) { let zx = m[a + 2] + m[b + 2], zy = m[a + 6] + m[b + 6], zz = m[a + 10] + m[b + 10], l = 1 / Math.hypot(zx, zy, zz); zx *= l; zy *= l; zz *= l; const yx = m[a + 1] + m[b + 1], yy = m[a + 5] + m[b + 5], yz = m[a + 9] + m[b + 9]; let xx = yy * zz - yz * zy, xy = yz * zx - yx * zz, xz = yx * zy - yy * zx; l = 1 / Math.hypot(xx, xy, xz); xx *= l; xy *= l; xz *= l; m[o] = xx; m[o + 4] = xy; m[o + 8] = xz; m[o + 1] = zy * xz - zz * xy; m[o + 5] = zz * xx - zx * xz; m[o + 9] = zx * xy - zy * xx; m[o + 2] = zx; m[o + 6] = zy; m[o + 10] = zz; m[o + 3] = m[b + 3]; m[o + 7] = m[b + 7]; m[o + 11] = m[b + 11]; }
+  // Hands that are busy, carried by this chest as they were by the one they were posed on.
+  hold(rows, at, { a, b = a, k = 0, much = 1, head = false }) {
+    const h = this.held_ ||= new Float32Array(LIFE.BONES * 12), n = h.length; for (let i = 0; i < n; i++) h[i] = a[0][a[1] + i] * (1 - k) + b[0][b[1] + i] * k; const c = at + 24, g = 24, t = this.to_ ||= new Float32Array(12);
+    for (let i = 0; i < 12; i += 4) { for (let j = 0; j < 3; j++) t[i + j] = rows[c + i] * h[g + j * 4] + rows[c + i + 1] * h[g + j * 4 + 1] + rows[c + i + 2] * h[g + j * 4 + 2]; t[i + 3] = rows[c + i + 3] - t[i] * h[g + 3] - t[i + 1] * h[g + 7] - t[i + 2] * h[g + 11]; }
+    const put = b => { const o = b * 12; for (let i = 0; i < 12; i += 4) for (let j = 0; j < 4; j++) { const v = t[i] * h[o + j] + t[i + 1] * h[o + 4 + j] + t[i + 2] * h[o + 8 + j] + (j === 3 ? t[i + 3] : 0); rows[at + o + i + j] += (v - rows[at + o + i + j]) * much; } }; for (const b of LIFE.ARMS) put(b); if (head) for (const b of LIFE.HEAD) put(b); }
+}
+if (typeof module !== 'undefined') module.exports = { Life, Alive, LIFE };

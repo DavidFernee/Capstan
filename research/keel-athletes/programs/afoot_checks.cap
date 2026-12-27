@@ -109,6 +109,32 @@ void shoved(Marks t, Physique b, OwnWalk w, int who) {
     ice.lives(6000);
     t.near(ice.ahead(), 0, 3540, "on wet ice, a fiftieth of their weight to push with: mm in 6 s, and 3530 is all that can give anybody");
 }
+// Told a little further round, five times a second, and looked at at once each time: nothing of them jumps.
+void bends(Marks t, Physique b, OwnWalk w, int who) {
+    Afoot a = afoot(b, w, 0, 0, 0, who);
+    a.goes_to(0, 60000, 1100);
+    P3 hips = p3(0, 0, 0);
+    P3 hand = p3(0, 0, 0);
+    int hips_most = 0;
+    int hand_most = 0;
+    for (int ms = 0; ms < 7000; ms += 40) {
+        Rig r = boned(b, a.stance());
+        if (ms > 0) {
+            hips_most = m_max(hips_most, far_apart(r.pelvis.o, hips) / PER_MM * 25);
+            hand_most = m_max(hand_most, far_apart(r.hand[0].o, hand) / PER_MM * 25);
+        }
+        hips = r.pelvis.o;
+        hand = r.hand[0].o;
+        a.lives(40);
+        if (ms > 2000 && ms % 200 == 0) {
+            P3 on = afoot_along(a.facing() + 350, 4000);
+            a.goes_to(a.across() + on.x, a.ahead() + on.z, 1100);
+        }
+    }
+    t.near(hips_most, 900, 2000, "told a little further round five times a second: the hips go, mm/s at most");
+    t.near(hand_most, 1200, 4200, "and a hand");
+    t.near(a.facing(), 900, 2600, "and by then they face, tenths of a degree");
+}
 // Told to do one thing after another, a few seconds apart, as nobody would ever be: they do what they can and stay up.
 void harried(Marks t, Physique b, OwnWalk w, int part) {
     int fell = 0;
@@ -147,6 +173,7 @@ int main() {
         stands(t, b, w, who);
         goes(t, b, w, who);
         turns(t, b, w, who);
+        bends(t, b, w, who);
         shoved(t, b, w, who);
         harried(t, b, w, who);
     }
