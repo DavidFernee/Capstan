@@ -462,7 +462,11 @@ def actor_programs(d, capstanc, cc):
         ways = [{"CAPSTAN_WORKERS": "1", "CAPSTAN_SCHED_VERIFY": "1"}]
         if given is not running.OPEN:     # a seeded run would wait for input that never comes
             ways[0]["CAPSTAN_SCHED_SEED"] = "1"
-        if name not in running.ORDERED:
+        # A failed check, a limit that is passed or a request left unanswered ends the program while other
+        # threads work. What they were counting is then half done, and gcov works out negative counts from it.
+        # So here, and only here, those programs run on one worker: tests/actors/running.py and stress.py run
+        # them on up to 16 and 8. An actor cannot call exit() (tests/actors/exit_in_behaviour.cap).
+        if name not in running.ORDERED and want < 100:
             ways.append({"CAPSTAN_WORKERS": "4"})
         for way in ways:
             status, text, left = running.run_with([exe], way, given)
