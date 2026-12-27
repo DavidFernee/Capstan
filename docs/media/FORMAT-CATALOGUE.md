@@ -1,7 +1,7 @@
 # Shanty and Deadeye compatibility catalogue
 
 > **Status: Target catalogue (2026-11-25).** No row in this document implies an
-> implementation or a licence/patent clearance. Decode and encode are separate
+> implementation or a licence/patent clearance ([open patent questions](PATENT-QUESTIONS.md)). Decode and encode are separate
 > capabilities. Each eventual entry must record exact profiles, versions, platforms,
 > test corpus and assurance evidence.
 
