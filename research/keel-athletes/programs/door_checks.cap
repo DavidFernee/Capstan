@@ -108,6 +108,7 @@ int main() {
     int differs = 0;
     for (int ms = 1500; ms < 4000; ms += 50) { differs += m_abs(her_own.pose(ms).w(0, 5).z - everybodys.pose(ms).w(0, 5).z); }
     t.near(differs / 50, 15, 400, "and her shin does not swing as the average of everybody measured does: thousandths of its length between them");
+    gets_going_again_(t);
     println($"{t.good} passed, {t.bad} failed");
     if (t.bad > 0) { return 1; }
     return 0;
@@ -138,4 +139,28 @@ int left_between_(KeelAthlete a, KeelMotion mine, KeelMotion hers, int ms) {
         for (int j = 0; j < o.len(); j += 1) { most = m_max(most, deep_in(l[i], o[j]) / PER_MM); }
     }
     return most;
+}
+// Up off the ground, and then bent over for breath after running as hard as they can.
+void gets_going_again_(Marks t) {
+    KeelAthlete zoe = keel_athlete(31).woman().tall(1700).weighs(62).aged(24).trains(KeelTraining.Sprinting, 60);
+    KeelMotion slow = keel_gets_up(zoe, KeelEffort.Easy);
+    KeelMotion quick = keel_gets_up(zoe, KeelEffort.FlatOut);
+    t.that(quick.lasts() < 2300 && slow.lasts() > 3500, $"up off her back in {slow.lasts()} ms, or {quick.lasts()} in a hurry");
+    t.that(quick.height(0) < 200 && quick.height(quick.lasts()) > 800, $"her hips go from {quick.height(0)} to {quick.height(quick.lasts())} mm");
+    KeelMotion over = keel_gets_up_from(zoe, KeelSide.Right, KeelEffort.Hard);
+    t.that(over.height(0) < 260 && over.height(over.lasts()) > 800, $"and off her side from {over.height(0)} to {over.height(over.lasts())}");
+    KeelMotion rested = keel_gets_breath_back(zoe, 4000);
+    zoe.runs_for(60000, KeelEffort.FlatOut);
+    KeelMotion spent = keel_gets_breath_back(zoe, 4000);
+    int calm = 0;
+    int hard = 0;
+    int slid = 0;
+    int hand = spent.hand_height(KeelSide.Left, 1000);
+    for (int ms = 1000; ms <= 4800; ms += 50) {
+        calm = m_max(calm, m_abs(rested.chest(ms) - rested.chest(ms - 50)));
+        hard = m_max(hard, m_abs(spent.chest(ms) - spent.chest(ms - 50)));
+        slid = m_max(slid, m_abs(spent.hand_height(KeelSide.Left, ms) - hand));
+    }
+    t.that(hard > calm * 2, $"bent over after a minute flat out her chest fills and empties {hard} beside {calm} when she is fresh");
+    t.near(slid, 0, 10, "and her hand stays on her knee, mm");
 }

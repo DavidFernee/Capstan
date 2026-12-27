@@ -15,11 +15,12 @@ make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/sh
 make_ footwork_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/footwork_checks.cap"; "$N/build/footwork_checks" || bad=1
 make_ going_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/going_checks.cap"; "$N/build/going_checks" || bad=1
 make_ stride_checks $MOVING $FOOTWORK $BRAWN $WALKED "$N/programs/watching.cap" "$N/programs/stride_checks.cap"; "$N/build/stride_checks" || bad=1
+make_ rising_checks $MOVING $FOOTWORK $POSSIBLE $BRAWN $WALKED $AFOOT $PULLS $SQUATS $GROUNDED $OFF_THE_BACK $SPENT "$N/programs/watching.cap" "$N/programs/rising_checks.cap"; "$N/build/rising_checks" || bad=1
 make_ drills_checks $MOVING $FOOTWORK $POSSIBLE $DRILLS "$N/programs/watching.cap" "$N/programs/drills_checks.cap"; "$N/build/drills_checks" || bad=1
 make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ glade_checks $BODIES "$N/programs/glade_checks.cap"; "$N/build/glade_checks" || bad=1
 make_ worn_checks $PEOPLE "$N/programs/worn_checks.cap"; for k in 0 1 2 3 4 5; do "$N/build/worn_checks" $k || bad=1; done
-make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED research/keel/doors/athletes.cap research/keel/doors/strides.cap "$N/programs/watching.cap" "$N/programs/door_checks.cap"; "$N/build/door_checks" || bad=1
+make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED $PULLS $SQUATS $GROUNDED $OFF_THE_BACK $SPENT research/keel/doors/athletes.cap research/keel/doors/strides.cap research/keel/doors/recovering.cap "$N/programs/watching.cap" "$N/programs/door_checks.cap"; "$N/build/door_checks" || bad=1
 make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/lifting/who.cap" "$N/programs/watching.cap" "$N/lifting/programs/lift_checks.cap"; for k in 0 1 2 3 4 5 6 7 8; do "$N/build/lift_checks" $k || bad=1; done
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
 make_ workout $(without "outline scenes likeness crowd feeling tape girths ready touch three sports gait holding") $PULLS "$N/lifting/named.cap" "$N/lifting/gym.cap" "$N/lifting/programs/workout.cap"      # built, not run: it takes minutes to make a person
