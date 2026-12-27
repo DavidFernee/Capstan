@@ -19,6 +19,5 @@
   (`neural-1a.txt`, refused unless exactly right), and `bin/capstan-ai train` trains in rounds that
   carry on from the last saved weights. `docs/ai/PLAN.md` gives the training programme and the bar
   the model must meet before it is given real work.
-
 - Capstan AI runs by itself on a Mac: `tools/ai/mac/` holds the unattended runner, a dashboard page
   written in Capstan, desktop Start and Stop apps, and the five-week training programme.
