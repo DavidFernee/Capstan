@@ -99,8 +99,10 @@ def eased(V, order, items, G, who, part, first, ring, cuts, spot, up):
         D = L[i] - X[i]; heavy = np.abs(D[:, 3]) * 8000 + np.abs(L[i][:, 3]) * 200 + np.abs(edge[:, :, :3]).sum((0, 2)) * 100 + W[i] * 1e6; top = np.argsort(-heavy)[:8]; top = top[heavy[top] > 1]; rest = np.setdiff1d(np.arange(B), top); D[top[0]] += D[rest].sum(0); edge[:, top[0]] += edge[:, rest].sum(1)
         put.append(np.concatenate([D[top], *(edge[z][top] for z in range(4))], 1)); names.append(here[top]); firsts[-1] = (who[i], q); q += len(top)
         if np.abs(E[nb]).max() > 1e-5 or np.abs(E[i]).max() > 1e-5:
-            D = E[i].copy(); edge = np.einsum('ck,kbd->cbd', c, E[nb] - E[i][None]); heavy = np.abs(D[:, 3]) * 8000 + np.abs(D[:, :3]).sum(1) * 4 + np.abs(edge[:, :, :3]).sum((0, 2)) * 100; top = np.argsort(-heavy)[:6]; top = top[heavy[top] > 2]
-            if len(top): put.append(np.concatenate([D[top], edge[0][top], edge[1][top], np.zeros((len(top), 8))], 1)); names.append(raised[top]); q += len(top)
+            D_, edge_ = E[i], np.einsum('ck,kbd->cbd', c, E[nb] - E[i][None])
+            for s in (0, 1):
+                D, edge = D_[s * B:s * B + B].copy(), edge_[:, s * B:s * B + B].copy(); heavy = np.abs(D[:, 3]) * 8000 + np.abs(D[:, :3]).sum(1) * 4 + np.abs(edge[:, :, :3]).sum((0, 2)) * 100; top = np.argsort(-heavy)[:6]; top = top[heavy[top] > 1]
+                if len(top): rest = np.setdiff1d(np.arange(B), top); D[top[0]] += D[rest].sum(0); edge[:, top[0]] += edge[:, rest].sum(1); put.append(np.concatenate([D[top], edge[0][top], edge[1][top], np.zeros((len(top), 8))], 1)); names.append(raised[s * B + top]); q += len(top)
         firsts.append((0, q))
     # What gives: its place goes with the rest of what gives, and what it does to the edges is kept by itself.
     a = np.array(slopes); edges_of = [sparse.csr_matrix((a[a[:, 0] == r, 3], (a[a[:, 0] == r, 1].astype(int), a[a[:, 0] == r, 2].astype(int))), (n, M)) for r in (0, 1)]
