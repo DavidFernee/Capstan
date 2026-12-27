@@ -35,8 +35,8 @@ if(vK==4){r=.09;spec=.05;}if(vK==5){r=.55;}
 float open_=vK==1||vK==6?1.:clamp(vG.x*16./255.,0.,1.),in_=smoothstep(.12,.55,open_);float s1=lit(uS1,uM1,vP+n*.012,.0009),s2=lit(uS2,uM2,vP+n*.012,.0009);s1*=in_;s2*=in_;float a1=dot(n,L1),a2=dot(n,L2);
 vec3 e=vec3(0);if(wrap>0.){vec3 w=wrap*deep;e+=C1*mix(vec3(max(a1,0.)),clamp((vec3(a1)+w)/(1.+w),0.,1.),1.)*(s1*.94+.06*vec3(1.,.4,.25)*step(0.,-1.+wrap*4.));e+=C2*clamp((vec3(a2)+w)/(1.+w),0.,1.)*s2;}else{e+=C1*max(a1,0.)*s1+C2*max(a2,0.)*s2;}
 float low=smoothstep(-.05,.9,vP.y);vec3 amb=around(n)*mix(.55,1.,low);vec3 shut=vK==0?pow(vec3(open_),vec3(.85,1.,1.05)):vec3(open_);e+=amb*(vK==0?1.4:1.05)*shut;vec3 q=c*e;
-float fr=pow(1.-max(dot(n,v),0.),5.);if(vK==3){vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+.001);float h1=dot(t,normalize(L1+v)),h2=dot(t,normalize(L2+v));q+=(C1*s1*pow(max(1.-h1*h1,0.),40.)*max(a1+.2,0.)+C2*s2*pow(max(1.-h2*h2,0.),40.)*max(a2+.2,0.))*(c*.7+.006);}
-else{q+=(C1*s1*ggx(n,v,L1,r)+C2*s2*ggx(n,v,L2,r))*(spec+.5*fr)*3.14*.8;vec3 d=reflect(-v,n);q+=(around(d)*.8+lamps(vP,d,r*r)*(1.-r*.6))*(spec+(1.-r)*.6*fr)*open_;}
+float fr=pow(1.-max(dot(n,v),0.),5.);float glint=vK==0?open_*open_:1.;if(vK==3){vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+.001);float h1=dot(t,normalize(L1+v)),h2=dot(t,normalize(L2+v));q+=(C1*s1*pow(max(1.-h1*h1,0.),40.)*max(a1+.2,0.)+C2*s2*pow(max(1.-h2*h2,0.),40.)*max(a2+.2,0.))*(c*.7+.006);}
+else{q+=(C1*s1*ggx(n,v,L1,r)+C2*s2*ggx(n,v,L2,r))*(spec+.5*fr)*3.14*.8*glint;vec3 d=reflect(-v,n);q+=(around(d)*.8+lamps(vP,d,r*r)*(1.-r*.6))*(spec+(1.-r)*.6*fr)*open_*glint;}
 q+=sheen*c*fr*around(n)*1.3;o=vec4(shown(q),1.);}`],
   shade: [`layout(location=0)in vec3 aP;layout(location=5)in uvec4 aB;layout(location=6)in vec4 aS;${BONES}uniform mat4 uV;void main(){gl_Position=uV*vec4(carried(aB,aS)*vec4(aP*(32767./16000.),1.),1.);}`, `void main(){}`],
   plain: [`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 aC;layout(location=3)in float aL;uniform mat4 uV;uniform float uFlip;out vec3 vP,vN,vC;out float vL;void main(){vec3 p=aP;

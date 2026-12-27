@@ -22,9 +22,10 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 | `lib/tape.cap` | a stretch of a match kept moment by moment, 40 ms apart, with what players do while the ball is dead, and room between them |
 | `lib/bodies.cap` | everybody in that stretch as real bodies: football's planted feet, turning about the landed foot, reaching, catching, throwing, shooting, arms over a throw |
 | `lib/giving_way.cap` | the fourteen together: arms go round other people, the post and the ball, and nobody is past what a body can do (`../lib/limits.cap`) |
+| `lib/at_ease.cap` | whoever waits sways and shifts her weight from leg to leg, by the shared rules of standing (`../lib/afoot.cap`) |
 | `lib/umpires.cap` | the two umpires, who go up and down the side lines and round behind the goals with the play, whistle, and signal what they gave |
-| `lib/drills.cap` | seventeen drills any netball side trains with, thrown and caught by the same players: passes in pairs, corner spry, lead, land and pivot, cross ball, box, arms over the pass, shoot and rebound, weave, dodge and drive, shadowing, intercept, shooting round the circle, centre pass play |
-| `lib/moving.cap` | those bodies as bones and turns, 95 bytes a moment, for a browser; and the ball, with its spin, every 10 ms |
+| `lib/drills.cap` | twenty-one drills any netball side trains with, thrown and caught by the same players: passes in pairs, corner spry, lead, land and pivot, cross ball, box, arms over the pass, shoot and rebound, weave, dodge and drive, shadowing, intercept, shooting round the circle, centre pass play, figure of eight, star run, cut the cake, shuttle |
+| `lib/moving.cap` | those bodies as bones and turns, for a browser (`web/pack.py` packs them to 95 bytes a moment); and the ball, with its spin, every 10 ms |
 | `web/` | a page that plays the drills and a match: arena, cameras, score |
 | `venues/arena.cap` | a netball floor, posts, rings and nets, laid in the arena Keel tennis describes |
 
@@ -52,7 +53,7 @@ It is the same ball all quarter. When it goes out it rolls on or comes off the w
 
 ## Limits
 
-- `possible_drills` counts what `lib/possible.cap` says no body can do. In the seventeen drills together it finds 10: a shoulder three degrees past its stop, a thigh 24 mm into a forearm, a foot set down again a little aside, and four while a shooter steps round the circle, a thigh turned ten degrees too far among them; and 42 in 35 seconds of a match among sixteen people: feet of two players running side by side touching, stops up to a quarter harder than the floor allows, a forearm in the post.
+- `possible_drills` counts what `lib/possible.cap` says no body can do. In the twenty-one drills together it finds 2: a shoulder one degree past its stop, and a hand 27 mm into a head. In 35 seconds of a match among sixteen people it finds 24: arms in one another where two go for one ball, two feet 41 and 56 mm in somebody else's, starts and stops up to an eighth harder than the floor allows, a forearm in her own head or chest, and one fall that is too quick.
 - A quarter has about 30 goals for both sides together, against 25 to 32 in the British Superleague, and shots go in about 83 times in a hundred, against 86 to 90. The two sides together lose the ball about 24 times a quarter, against 12 to 14: still too often. That is 48 quarters from different beginnings: 23 to 37 goals, 29 on average.
 - The match is decided by round pillars with reaching arms; the bodies follow it afterwards. So a hand sometimes meets the ball a little aside of where the pillar caught it, legs that run side by side can brush, and an elbow can swing faster than it should for a moment as a catch begins. `acted_checks` counts all of these.
 - In the page muscles do not bulge and flesh does not sway, though the shared bodies now can: the page moves skin by bones only. Faces do not change and nobody blinks. The crowd are flat pictures. The sounds are the umpires' whistle and the ball; nobody has compared either with real ones by ear. Shoes are silent.

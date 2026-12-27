@@ -14,14 +14,14 @@
 | Shooting: crouch, knee and elbow angles, release | club players, and England seniors of 1993 | [ISBS 276](https://ojs.ub.uni-konstanz.de/cpa/article/view/276), [ISBS 2736](https://ojs.ub.uni-konstanz.de/cpa/article/view/2736) |
 | Goals, shots, centre passes, turnovers | British Netball Superleague, medians per team | Hersant and Oates, 2025, University of Kent repository |
 | Passes in a centre pass that scores; how many passes are completed | 5 in the middle of the range; 89 in a hundred | a thesis at [wiredspace.wits.ac.za](https://wiredspace.wits.ac.za) |
-| What the drills are, and how each pass is made | the coaches' sheets of Netball WA, and the drills page of [UCL](https://www.homepages.ucl.ac.uk/~uczcw11/drills/passing.htm) | read, and written anew |
+| What the drills are, and how each pass is made | the coaches' sheets of Netball WA, and the drills page of [UCL](https://www.homepages.ucl.ac.uk/~uczcw11/drills/passing.htm), with its [fitness drills](https://www.homepages.ucl.ac.uk/~uczcw11/drills/fitness.htm) for the runs | read, and written anew |
 | Height, mass and fat by position | 77 elite South African players | Sinclair and others, 2020, [doi 10.17159/2078-516X/2020/v32i1a6545](https://doi.org/10.17159/2078-516X/2020/v32i1a6545) |
 | How fast elbow, wrist and shoulder turn in a chest pass | about 1,265, 1,530 and 730 degrees a second | Li and others, 2021, [doi 10.3390/ijerph18020700](https://doi.org/10.3390/ijerph18020700) |
 
 ## Supposed
 
 - When each part of a throw and a catch comes in the drills: timed by eye from coaching films (0.55 s from waist to release for a high ball, hands up 0.4 s before a high catch, and so on). Nothing was copied, traced or kept.
-- Dodge and drive, shadowing, intercept, shooting round the circle and the centre pass play: the usual drills of those names; where everybody stands and when she goes is ours, by eye.
+- Dodge and drive, shadowing, intercept, shooting round the circle, the centre pass play, figure of eight, star run, cut the cake and shuttle: the usual drills of those names; where everybody stands and when she goes is ours, by eye.
 - How far a leg reaches at a run with the hips at nine tenths of standing: from the leg's own length. That no hips drop faster than 3 m/s: what a leap of 46 cm comes down with.
 - How hard anybody stops and starts, about 0.6 of her weight (`lib/tape.cap`), and how far she leans.
 - How loud the ball is on the floor and in hands, how the boards ring, and the marks on it, which are nobody's.

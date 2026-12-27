@@ -13,6 +13,7 @@ rounded, put in an order that packs well, and compressed.
 """
 import sys, os, json, gzip, base64, multiprocessing, numpy as np
 SK, MV, OUT = sys.argv[1:4]; os.makedirs(OUT, exist_ok=True); MINUTE = 1500
+def numbers(name): return np.array(open(f'{MV}/{name}').read().split(), np.int64)      # as keel-athletes' lib/sender writes them, in words
 def u24(b): return b[..., 0].astype(np.int64) | b[..., 1].astype(np.int64) << 8 | b[..., 2].astype(np.int64) << 16
 def write(name, data): open(f'{OUT}/{name}', 'wb').write(gzip.compress(data, 9, mtime=0)); print(name, len(data), os.path.getsize(f'{OUT}/{name}'), flush=True)
 WAYS, MM = 72, 32
@@ -28,12 +29,14 @@ def open_to_the_sky(p, slope, tri):
         deep = dots @ d; order = np.argsort(deep, kind='stable'); near = np.full(4 * R * R, -1e9); near[cell(dots)[order]] = deep[order]; c = np.maximum(n @ d, 0); all_ += c; seen += c * np.clip(1 - (near[cell(at)] - at @ d - 2) / 2, 0, 1)
     out[mine] = np.round(np.clip(seen / all_, 0, 1) * 255); return out
 def under_hair(p, rgb, kind):
-    """A page draws many hairs as one, with square ends. Skin that hair grows from is given the hair's colour, less and less over 7 mm, so that a hairline fades out as short hairs make it do. Brows and lashes are fine enough to be left alone."""
+    """A page draws many hairs as one, with square ends. Skin that hair grows from is given the hair's colour, less and less over 7 mm, so that a hairline fades out as short hairs make it do. Brows and lashes are fine enough to be left alone.
+    The hair beside it keeps light off it too, the light that comes in low above all: the second answer is how much still comes, so that a parting does not shine."""
+    open_ = np.ones(len(p))
     top = p[:, 1].max(); mid = p[p[:, 1] > top - 200 * MM][:, 2].mean(); hair = np.flatnonzero((kind == 3) & (p[:, 1] > top - 260 * MM) & ~((p[:, 1] < top - 75 * MM) & (p[:, 2] > mid + 50 * MM))); bare = np.flatnonzero((kind == 0) & (p[:, 1] > top - 230 * MM)); rgb = np.clip(rgb, 0, 1).copy()
-    if len(hair) == 0 or len(bare) == 0: return rgb
+    if len(hair) == 0 or len(bare) == 0: return rgb, open_
     lo = p[hair].min(0) / MM - 15; at = lambda i: tuple(np.clip((p[i] / MM - lo) / 2.5, 0, N - 1).astype(int).T); N = np.ceil((p[hair].max(0) / MM - lo) / 2.5 + 6).astype(int); g = np.zeros((*N, 4)); np.add.at(g, at(hair), np.c_[rgb[hair], np.ones(len(hair))]); g /= np.maximum(g[..., 3:], 1)
     for axis in range(3): c = np.cumsum(np.concatenate([np.zeros_like(np.take(g, range(4), axis)), g, np.zeros_like(np.take(g, range(3), axis))], axis), axis); n = N[axis]; g = np.take(c, range(6, n + 6), axis) - np.take(c, range(0, n), axis)      # a sum over 15 mm each way
-    q = g[at(bare)]; w = np.clip(q[:, 3] / 36 * 1.5 - .25, 0, 1); w = w * w * (3 - 2 * w); rgb[bare] += (q[:, :3] / np.maximum(q[:, 3:], 1e-6) * .3 - rgb[bare]) * (w * .85)[:, None]; return rgb
+    q = g[at(bare)]; w = np.clip(q[:, 3] / 36 * 1.5 - .25, 0, 1); w = w * w * (3 - 2 * w); rgb[bare] += (q[:, :3] / np.maximum(q[:, 3:], 1e-6) * .3 - rgb[bare]) * (w * .85)[:, None]; open_[bare] = 1 - .5 * w; return rgb, open_
 def skin(path):
     b = np.fromfile(path, np.uint8); assert bytes(b[:4]) == b'KNS1'; n, t = (int(x) for x in b[4:12].view('<u4')); rest = u24(b[12:12 + 594].reshape(66, 3, 3)) - 2**23
     c = b[606:606 + n * 35].reshape(n, 35); tri = u24(b[606 + n * 35:606 + n * 35 + t * 9].reshape(t, 3, 3)).astype(np.uint32); p = u24(c[:, :9].reshape(n, 3, 3)) - 2**23
@@ -41,8 +44,8 @@ def skin(path):
     s = c[:, 9:15].copy().view('<u2').astype(float) - 32768; s /= np.maximum(np.linalg.norm(s, axis=1, keepdims=True), 1); v[:, 8:11] = np.round(s * 127).astype(np.int8).view(np.uint8)
     ink = c[:, 15:19].copy().view('<u4')[:, 0]; rgb = np.stack([(ink >> k) & 1023 for k in (0, 10, 20)], 1) / 1023; v[:, 12:15] = np.round(np.clip(rgb, 0, 1) ** (1 / 2.2) * 255)
     v[:, 16:22] = (c[:, 20:26].copy().view('<u2').astype(int) - 32768).astype('<i2').view(np.uint8).reshape(n, 6); v[:, 24:32] = c[:, 27:35]
-    plain = ~np.isin(c[:, 19], (1, 6)); v[plain, 16:18] = open_to_the_sky(p, s, tri)[plain].astype('<i2').view(np.uint8).reshape(-1, 2)      # cloth says where on a top it is there
-    v[:, 12:15] = np.round(under_hair(p, rgb, c[:, 19]) ** (1 / 2.2) * 255)
+    plain = ~np.isin(c[:, 19], (1, 6)); rgb, shade = under_hair(p, rgb, c[:, 19]); v[:, 12:15] = np.round(rgb ** (1 / 2.2) * 255)
+    v[plain, 16:18] = (open_to_the_sky(p, s, tri) * shade)[plain].astype('<i2').view(np.uint8).reshape(-1, 2)      # cloth says where on a top it is there
     # near ones first, so that a graphics card finds corners it has just used
     return n, t, rest, v, tri
 def body(n, t, rest, v, tri): return np.array([n, t], '<u4').tobytes() + rest.astype('<i4').tobytes() + v.T.tobytes() + tri.astype('<u4').tobytes()
@@ -57,23 +60,24 @@ if SK != '-':
 if far: write('far.bin', far)
 if MV == '-': sys.exit()
 def turns(b, n):                                             # so many turns of five bytes, a moment to a row, each going on from the one before
-    many = len(b); q5 = b.reshape(-1, n, 5).astype(np.uint64); bits = sum(q5[..., k] << np.uint64(8 * k) for k in range(5)); big = (bits & np.uint64(3)).astype(int)
+    many = len(b); bits = b.reshape(-1, n).astype(np.uint64); big = (bits & np.uint64(3)).astype(int)
     three = np.stack([((bits >> np.uint64(2 + 12 * k)) & np.uint64(4095)).astype(float) - 2048 for k in range(3)], -1) / 2895; last = np.sqrt(np.maximum(1 - (three**2).sum(-1), 0)); q = np.zeros((many, n, 4))
     for k in range(4):
         rest = [e for e in range(4) if e != k]; on = big == k; q[..., k][on] = last[on]
         for j, e in enumerate(rest): q[..., e][on] = three[..., j][on]
     turn = np.sign((q[1:] * q[:-1]).sum(-1)); turn[turn == 0] = 1; q[1:] *= np.cumprod(turn, 0)[..., None]; return np.round(q * 4096).astype(np.int64).reshape(many, n * 4)
-def places(b): return np.round((u24(b.reshape(-1, 3, 3)) - 2**23) / 16).astype(np.int64)
+def places(b): return np.round((b - 2**23) / 16).astype(np.int64)
 def written(name, m):                                      # each number's change of change, down the columns
     d = m.copy(); d[1:] -= m[:-1]; e = d.copy(); e[2:] -= d[1:-1]; e = e.T; z = ((e << 1) ^ (e >> 63)).astype(np.int64); assert z.max() < 65536 * 256
     write(name, (z & 255).astype(np.uint8).tobytes() + ((z >> 8) & 255).astype(np.uint8).tobytes() + ((z >> 16) & 255).astype(np.uint8).tobytes())
 meta = json.load(open(f'{MV}/m16')); many = meta['many']; cols = []; meta['who'] = []
+everybody = numbers('m0').reshape(14, -1)      # the fourteen come out of one program together, each as long as the next
 for w in [*range(14), 17, 18]:
-    b = np.fromfile(f'{MV}/m{w}', np.uint8); meta['who'].append([int(x) for x in b[:6].view('<u2')]); f = b[6:].reshape(-1, 95); assert len(f) == many, (w, len(f), many)
-    cols.append(np.concatenate([places(f[:, :9]), turns(f[:, 9:89], 16), f[:, 89:95].astype(np.int64)], 1))
+    b = everybody[w] if w < 14 else numbers(f'm{w}'); meta['who'].append([int(x) for x in b[:3]]); f = b[3:].reshape(-1, 25); assert len(f) == many, (w, len(f), many)
+    cols.append(np.concatenate([places(f[:, :3]), turns(f[:, 3:19], 16), f[:, 19:25]], 1))
 a = np.concatenate(cols, 1); print('columns', a.shape)
-b = np.fromfile(f'{MV}/m14', np.uint8).reshape(-1, 14); assert len(b) == (many - 1) * 4 + 1; written('ball.bin', np.concatenate([places(b[:, :9]), turns(b[:, 9:], 1)], 1))
-fingers = np.fromfile(f'{MV}/m15', np.uint8); meta['fingers'] = base64.b64encode(fingers.tobytes()).decode(); meta['minute'] = MINUTE
+b = numbers('m14').reshape(-1, 4); assert len(b) == (many - 1) * 4 + 1; written('ball.bin', np.concatenate([places(b[:, :3]), turns(b[:, 3:], 1)], 1))
+fingers = numbers('m15').astype('<u2'); meta['fingers'] = base64.b64encode(fingers.tobytes()).decode(); meta['minute'] = MINUTE
 for k in range(0, (many + MINUTE - 1) // MINUTE):
     # one more than a minute, so that the last moment has the next to go to
     written(f'move{k}.bin', a[k * MINUTE:(k + 1) * MINUTE + 1].copy())
