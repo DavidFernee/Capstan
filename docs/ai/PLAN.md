@@ -168,6 +168,7 @@ rates, 2 million steps each, scored on 50,000 held-out bytes. Evidence:
 |---|---|---|---|
 | 2^-6 | 2.94 | 2.90 | 2.80 |
 | 2^-8 | 3.01 | 2.89 | 3.35 (unstable after 1.5M) |
+| 2^-10 | 3.71 | 3.44 | 3.09 (slow, still falling) |
 
 Training and held-out costs now agree, so it generalises. At 2^-6 it was still improving at 2
 million steps. It is far behind the counting model (1.29), as expected of 8 bytes of context and
