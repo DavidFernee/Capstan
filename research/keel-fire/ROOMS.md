@@ -85,7 +85,7 @@ Two of NIST TN 1618's burns, in the same flat: bed, chairs, sofa, wooden furnitu
 
 The fires in rooms above came out the same after those changes, to the nearest percent.
 
-Still wrong: too little heat gets from the burning room to the rooms beyond it, so **do not use this for how hot a corridor or the next room gets**. The burning room keeps two layers where the real one mixed. The report's other six wind driven fires have not been run.
+Still wrong: too little heat gets from the burning room to the rooms beyond it, so **do not use this for how hot a corridor or the next room gets**. The heat is lost after the hall: in still air the hall itself reaches 800 to 900 C, but each room's smoke has one temperature here, so a jet of flame crossing the living room to the corridor door is mixed into all of it. Cutting the corridor into three lengths did not help. The burning room keeps two layers where the real one mixed. The report's other six wind driven fires have not been run.
 
 ## Two checks asked for by the people running scenarios
 
