@@ -41,7 +41,10 @@ Figure_ lumped(Figure_ f,List<int> parts,List<bool> hair,int cell){
     return o;}
 // cell: how wide, in 1/32 mm, are the cubes whose corners become one; 0 to keep them all.
 // ball: a pill for what she carries, seven numbers, or none.
-export void carry(Sender o,Camera_ c,Rig rig,int halves,int cell,List<int> ball){Figure_ f=figure_of(c,rig.head.o,halves);List<int> room=pills_of_(f,rig);for(int i=0;i<ball.len();i+=1){room.push(ball[i]);}if(cell>0){f=lumped(f,f.ends,f.hairy,cell);}int n=f.ink.len();o.bytes(0x3247464B,4);o.bytes(n,4);o.bytes(f.tri.len()/3,4);
+export void carry(Sender o,Camera_ c,Rig rig,int halves,int cell,List<int> ball){Figure_ f=figure_of(c,rig.head.o,halves);List<int> room=pills_of_(f,rig);for(int i=0;i<ball.len();i+=1){room.push(ball[i]);}if(cell>0){f=lumped(f,f.ends,f.hairy,cell);}sent_(o,f,room);}
+// Things that are nobody's, such as a wicket or a ball: they take up no room, so they are never moved to make way for anyone.
+export void carry_things(Sender o,Camera_ c,int halves){sent_(o,figure_of(c,p3(0,0,0),halves),no_ball());}
+void sent_(Sender o,Figure_ f,List<int> room){int n=f.ink.len();o.bytes(0x3247464B,4);o.bytes(n,4);o.bytes(f.tri.len()/3,4);
     for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){o.bytes(m_clamp(f.pos[i*3+k]+8388608,0,16777215),3);}for(int k=0;k<3;k+=1){o.bytes(m_clamp(f.nor[i*3+k]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.rough[i]);}
     for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}
     o.byte_(room.len()/7);for(int i=0;i<room.len();i+=7){for(int k=0;k<6;k+=1){o.bytes(m_clamp(room[i+k]+8388608,0,16777215),3);}o.bytes(m_clamp(room[i+6],0,65535),2);}o.flush_();}

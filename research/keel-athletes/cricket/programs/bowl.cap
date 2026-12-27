@@ -1,0 +1,10 @@
+// One ball at the wicket, told:   bowl SOIL_KPA SPEED_CM_S ACROSS_MM HIGH_MM MS
+// SPEED_CM_S: as it leaves the hand. ACROSS_MM, HIGH_MM: where the ball's middle is as it reaches middle stump, from the bowler's side; across is counted from 500, so that 500 is dead straight.
+int whole_(Tainted a){if(let v=validate_int(a)){return v;}return -1;}
+string metres_(int q){int v=q_to(q,1000);string s="";if(v<0){s="-";v=-v;}return $"{s}{v/1000}.{v%1000/100}{v%100/10}{v%10}";}
+int main(){List<Tainted> l=args(5,8,60);if(l.len()!=5){return 2;}int soil=whole_(l[0]);int fast=whole_(l[1]);int x=whole_(l[2]);int y=whole_(l[3]);int ms=whole_(l[4]);if(soil<5||soil>400||fast<1000||fast>5000||x<0||x>1000||y<40||y>1500||ms<1||ms>5000){return 2;}
+    Aim a=aim(p3(qn(20,100),qn(205,100),-PITCH+CREASE),qn(fast,100),qn(x-500,1000),qn(y,1000),p3(qn(-107,1),0,0));if(!a.found){println("no such ball: it would have to bounce more than once, or not at all");return 3;}
+    println($"pitches {metres_(-a.pitched.z)} m short of the stumps and arrives at {metres_(far_of(a.arriving))} m/s, {metres_(a.arrives.y)} m up, {a.flight} ms after it was let go");
+    Wicket w=wicket(soil,plain_stump());int _ms=bowled(a,w,ms,none);for(int i=0;i<w.log.len();i+=1){Struck s=w.log[i];println($"{s.ms100/100}.{s.ms100%100/10}{s.ms100%10} ms: {s.what}");}
+    for(int i=0;i<3;i+=1){Loose_ s=w.stumps[i];string how="in the ground";if(s.out){how="out of it";}println($"{s.name} stump: {how}, leaning {w.lean(i)} degrees; its middle {metres_(s.at_.y)} m up and {metres_(s.at_.z)} m back");}
+    for(int i=0;i<2;i+=1){P3 p=w.bails[i].at_;println($"{w.bails[i].name} bail: {metres_(p.y)} m up and {metres_(p.z)} m back");}P3 p=w.ball.at_;println($"ball: {metres_(p.x)} m across, {metres_(p.y)} m up and {metres_(p.z)} m back");println($"wicket broken: {w.broken()}");return 0;}

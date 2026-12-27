@@ -1,0 +1,51 @@
+// Keel cricket: bat on ball. Where a ball meets a bat, and where it goes from there: middled, off the toe, off the edge, or past it.
+//
+//   Met_ m=met(before,after,ball_before,ball_after);   if(m.touched){ball.at_=...; struck_by(ball,m,after);}
+//
+// A blow lasts about a thousandth of a second, too short for the hands to add anything: the bat meets the ball as if it were flying free (its own speed and turning are what the batter has given it).
+// So one blow is worked out from the bat's weight and how hard it is to turn, the ball's weight, and how much of their closing speed they part with; and nothing says beforehand that the middle is best.
+// The blade is a box with the ball rolled round it: flat face, both edges, toe and shoulders, so that an edge is simply a blow whose push does not go through the face.
+// Lengths in metres here, along the bat from its handle's free end.
+export const int BAT_LONG=qn(870,1000);export const int BLADE_FROM=qn(306,1000);export const int BLADE_HALF=qn(54,1000);export const int BLADE_THICK=qn(30,1000);const int FACE_BACK=qn(5,1000);const int BUTT=qn(90,1000);const int SWEET=qn(690,1000);              // SWEET: where a bat coming round level is meant to meet the ball
+export const int BAT_MASS=qn(1200,1000);const int BAT_MIDDLE=qn(480,1000);                     // kilograms, and how far along it balances
+const int BAT_ABOUT=qn(735,10000);const int BAT_ROUND=qn(12,10000);                            // how hard it is to turn end over end about that place, and to twist in the hands, kg m2
+const int KEEPS=qn(50,100);const int LESS_KEPT=qn(17,10000);const int RUBS=qn(35,100);           // the share of the closing speed with which they part at 14 m/s, how much less of it for each m/s more, and how much they rub
+// The bat at a moment: the place held, and three ways square to each other.
+export struct Blade_ { P3 o;P3 along;P3 face;P3 w; P3 into(P3 p){P3 d=v_sub(p,self.o);return p3(v_dot(d,self.w),v_dot(d,self.along),v_dot(d,self.face));}P3 out_of(P3 l){return v_on(v_on(v_on(self.o,self.w,l.x),self.along,l.y),self.face,l.z);}P3 way(P3 l){return v_on(v_on(v_by(self.w,l.x),self.along,l.y),self.face,l.z);} }
+// From lib/moves' lead, in 1/32 mm and 1/2^20.
+export Blade_ blade_of(Lead l){int m=Q_ONE/(1000*PER_MM);P3 a=v_unit(p3(l.along.x*256,l.along.y*256,l.along.z*256));P3 f=p3(l.face.x*256,l.face.y*256,l.face.z*256);f=v_unit(v_on(f,a,-v_dot(f,a)));P3 g=p3(l.grip.x*m,l.grip.y*m,l.grip.z*m);return new Blade_{o:v_on(g,a,-BUTT),along:a,face:f,w:v_unit(v_cross(f,a))};}
+// touched: they met. when: how far through the thousandth, 1 as Q_ONE. place: on the blade, across it, along it, and out from its face. push: which way it pushes the ball, in the bat's own ways. edge: off an edge, the toe or a shoulder.
+export struct Met_ { bool touched;int when;P3 place;P3 push;bool edge; }
+P3 on_box_(P3 l){return p3(q_max(-BLADE_HALF,q_min(l.x,BLADE_HALF)),q_max(BLADE_FROM,q_min(l.y,BAT_LONG)),q_max(-FACE_BACK-BLADE_THICK,q_min(l.z,BLADE_THICK-FACE_BACK)));}
+const int STEPS_=64;
+export Met_ met(Blade_ was,Blade_ is_,P3 from,P3 to,int round_){P3 a=was.into(from);P3 b=is_.into(to);P3 o=p3(0,0,0);
+    for(int i=0;i<=STEPS_;i+=1){P3 l=v_on(a,v_sub(b,a),Q_ONE/STEPS_*i);P3 q=on_box_(l);P3 d=v_sub(l,q);int far=v_len(d);if(far<round_&&far>0){P3 n=v_unit(d);return new Met_{touched:true,when:Q_ONE/STEPS_*i,place:q,push:n,edge:q_abs(n.z)<qn(97,100)};}}
+    return new Met_{touched:false,when:0,place:o,push:o,edge:false};}
+// How readily a free bat gives way at a place, pushed one way: one over a mass.
+export int bat_gives(P3 place,P3 n){P3 r=v_sub(place,p3(0,BAT_MIDDLE,-FACE_BACK));P3 t=v_cross(r,n);return q_div(Q_ONE,BAT_MASS)+q_div(q_mul(t.x,t.x)+q_mul(t.z,t.z),BAT_ABOUT)+q_div(q_mul(t.y,t.y),BAT_ROUND);}
+// The blow. was, is_: the bat a thousandth apart, which gives its speed at the place that was hit. Gives how hard, newton seconds; the ball leaves with its new speed and spin.
+export int struck_by(Ball b,Met_ m,Blade_ was,Blade_ is_){
+    P3 n=is_.way(m.push);P3 bat=v_by(v_sub(is_.out_of(m.place),was.out_of(m.place)),1000*Q_ONE);P3 r=v_by(n,-b.round_);P3 v=v_sub(v_add(b.speed,v_cross(b.spin,r)),bat);int closing=-v_dot(v_sub(b.speed,bat),n);if(closing<=0){return 0;}
+    int gives=q_div(Q_ONE,b.mass)+bat_gives(m.place,m.push);int keeps=KEEPS-q_mul(LESS_KEPT,q_max(closing-qn(14,1),0));int j=q_div(q_mul(Q_ONE+q_max(keeps,qn(30,100)),closing),gives);
+    // Rubbing turns the ball, and slows its sliding, until it rolls or until rubbing can do no more.
+    P3 slide=v_on(v,n,-v_dot(v,n));int s=far_of(slide);P3 push=v_by(n,j);if(s>qn(1,1000)){P3 u=way_of(slide);int most=q_mul(RUBS,j);int stops=q_div(s,gives+q_div(q_mul(b.round_,b.round_),b.about));push=v_on(push,u,-q_min(most,stops));}
+    b.speed=v_on(b.speed,push,q_div(Q_ONE,b.mass));b.spin=v_on(b.spin,v_cross(r,push),q_div(Q_ONE,b.about));return j;}
+// Batters move their feet so that the bat is on the line of the ball. The batter is stood so that the ball will meet the blade this many mm to the side of its middle line; false if it never comes to the bat. A bat coming round level meets it at its sweet place instead, whatever its height.
+export bool line_up(Ball_ d,int across){Ground g=cricket_pitch();
+    // A level bat's sweet place is first put where the ball will be: from far off its line the blade may never be near the ball at all.
+    int hit_=d.bat_.m.strikes-d.lead;Blade_ s=blade_of(d.bat_at(hit_));if(q_abs(s.along.x)>q_abs(s.w.x)){Ball c=ball_from(d.aim_.from,d.aim_.going,d.aim_.spin,d.aim_.slant);for(int ms=0;ms<hit_;ms+=1){through_air(c,g,d.aim_.wear);}d.tx+=q_to(c.at_.x-s.out_of(p3(0,SWEET,0)).x,1000);}
+    for(int go=0;go<4;go+=1){Ball b=ball_from(d.aim_.from,d.aim_.going,d.aim_.spin,d.aim_.slant);bool there=false;for(int ms=1;ms<4000&&!there&&b.at_.z<qn(3,10);ms+=1){through_air(b,g,d.aim_.wear);if(b.at_.z<-qn(32,10)){continue;}Blade_ q=blade_of(d.bat_at(ms));P3 l=q.into(b.at_);
+            if(l.z<=b.round_+BLADE_THICK-FACE_BACK&&l.y>0&&l.y<BAT_LONG*3/2){there=true;int by=0;if(q_max(q_abs(q.w.x),q_abs(q.along.x))<qn(3,10)){return false;}if(q_abs(q.w.x)>=q_abs(q.along.x)){by=q_to(q_div(l.x-qn(across,1000),q.w.x),1000);}else{by=q_to(q_div(l.y-SWEET,q.along.x),1000);}d.tx+=by;if(m_abs(by)<=1){return true;}}}
+        if(!there){return false;}}
+    return true;}
+// A stroke played at a ball from the hand to `after` ms past the bat: what happened, with the ball followed along the ground too.
+export struct Played_at { bool touched;bool edge;int ms;P3 place;int came;P3 left;P3 ends;Ball b;Aim how; }
+export Played_at played_at(Ball_ d,int after){Ball b=ball_from(d.aim_.from,d.aim_.going,d.aim_.spin,d.aim_.slant);Ground g=cricket_pitch();P3 o=p3(0,0,0);Played_at r=new Played_at{touched:false,edge:false,ms:0,place:o,came:0,left:o,ends:o,b:b,how:d.aim_};int ms=0;Blade_ was=blade_of(d.bat_at(0));int left=after;
+    while(left>0&&ms<4000){P3 at_=b.at_;through_air(b,g,d.aim_.wear);ms+=1;if(r.touched){left-=1;continue;}if(b.at_.z>qn(5,1)){left-=1;continue;}
+        if(b.at_.z<-qn(45,10)){continue;}Blade_ is_=blade_of(d.bat_at(ms));Blade_ then=was;if(at_.z<-qn(45,10)){then=blade_of(d.bat_at(ms-1));}Met_ m=met(then,is_,at_,b.at_,b.round_);
+        if(m.touched){r.touched=true;r.edge=m.edge;r.ms=ms;r.place=m.place;r.came=far_of(b.speed);b.at_=v_on(is_.out_of(m.place),is_.way(m.push),b.round_);int _j=struck_by(b,m,then,is_);r.left=b.speed;}was=is_;}
+    r.ends=b.at_;return r;}
+// The bat comes to the ball's line when the stroke means it to.
+export bool on_time(Ball_ d,int late){Ground g=cricket_pitch();for(int go=0;go<3;go+=1){int hit_=d.bat_.m.strikes;d.lead=hit_;Blade_ q=blade_of(d.bat_at(0));int z=q_to(q.out_of(p3(0,qn(650,1000),0)).z,1000);Ball b=ball_from(d.aim_.from,d.aim_.going,d.aim_.spin,d.aim_.slant);int ms=0;while(ms<4000&&q_to(b.at_.z,1000)<z){if(b.speed.z<Q_ONE){return false;}through_air(b,g,d.aim_.wear);ms+=1;}d.lead=hit_-ms-late;}return true;}
+// A ball driven through the covers, for a film: pitched up outside the off stump at 34 m/s, and met by the same two players as in lib/bowling.
+export Ball_ driven_through_the_covers(){Ball_ d=ball_bowled(fast_bowler(),opening_batter(),THE_DRIVE,34,330,330,440,0);d.turn=30;bool _met=on_time(d,0)&&line_up(d,0)&&on_time(d,0)&&line_up(d,0);return d;}

@@ -77,6 +77,8 @@ A play may be several shots, cut one to the next: `play.sh passage ...` is a cen
 
 **Nobody goes through anybody.** Each file says what room its player takes up, as eighteen pills. Before a picture is drawn every pair is compared and moved over the ground until they only touch. Whole players move; limbs do not give way. That is for players who are bodies in `keel-physics`, whose step has the same rule.
 
+`programs/moments.cap` films people who are already posed: each is a row of files, one for every picture, and the ground and its crowd are built only once. If the crowd keeps still it is also traced only once, as `film_photo` does. Keel cricket's clean bowled is filmed with it.
+
 The clubs, colours and players are invented.
 
 ## Outside

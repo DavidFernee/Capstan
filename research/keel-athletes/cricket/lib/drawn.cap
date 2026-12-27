@@ -1,0 +1,29 @@
+// Keel cricket: drawn. The pitch, the wickets and the ball, for the athletes' camera, where the physics says they are.
+//
+//   strip_laid(c);  shown(c,wicket,0);          the ground; and three stumps, two bails and a ball
+//
+// Places are the camera's 1/32 mm, the foot of middle stump at nought and the bowler at -z, as in lib/wicket.
+export const int PAD=16;                                                           // the rolled pitch stands this many mm over the soil the grass grows in, so that no blade comes through it
+export P3 in_picture(P3 p){return p3(q_to(p.x,1000*PER_MM),q_to(p.y,1000*PER_MM)+PAD*PER_MM,q_to(p.z,1000*PER_MM));}
+export P3 seen_way(P3 u){return p3(u.x/256,u.y/256,u.z/256);}
+// A box, in mm.
+export void slab_(Carved f,int part,int x0,int y0,int z0,int x1,int y1,int z1){
+    int k=PER_MM;for(int s=0;s<6;s+=1){int base=f.pos.len()/3;int ax=s/2;for(int i=0;i<4;i+=1){int u=i&1;int v=i>>1;int a=x0;int b=y0;int c=z0;if(ax==0){if((s&1)==1){a=x1;}if(u==1){b=y1;}if(v==1){c=z1;}}if(ax==1){if((s&1)==1){b=y1;}if(u==1){c=z1;}if(v==1){a=x1;}}if(ax==2){if((s&1)==1){c=z1;}if(u==1){a=x1;}if(v==1){b=y1;}}
+            f.pos.push(a*k);f.pos.push(b*k);f.pos.push(c*k);int n=(2*(s&1)-1)*16384;int nx=0;int ny=0;int nz=0;if(ax==0){nx=n;}if(ax==1){ny=n;}if(ax==2){nz=n;}f.nor.push(nx);f.nor.push(ny);f.nor.push(nz);f.grain.push(a*k);f.grain.push(b*k);f.grain.push(c*k);}
+        f.face_(part,base,base+1,base+2,(s&1)==0);f.face_(part,base+1,base+3,base+2,(s&1)==0);}}
+// The strip and its lines. Law 7: the popping crease 1.22 m in front of the stumps, return creases 1.32 m either side of middle.
+export void strip_laid(Camera_ c){
+    c.field=ON_GRASS;c.lawn=thing(turf(3,13));Carved f=carved();int clay_=f.part(OF_PLAIN,0xB9A67C,3);f.parts[clay_].extra=930;slab_(f,clay_,-1525,-20,-22800,1525,PAD,2600);int chalk=f.part(OF_PLAIN,0xE6E3D8,5);f.parts[chalk].extra=900;int t=PAD+1;
+    for(int e=0;e<2;e+=1){int o=0;int w=1;if(e==1){o=-20120;w=-1;}
+        slab_(f,chalk,-1320,PAD-2,m_min(o,o+w*50),1320,t,m_max(o,o+w*50));slab_(f,chalk,-1830,PAD-2,m_min(o-w*1220,o-w*1170),1830,t,m_max(o-w*1220,o-w*1170));
+        for(int s=-1;s<=1;s+=2){slab_(f,chalk,m_min(s*1320,s*1370),PAD-2,m_min(o-w*1220,o+w*1220),m_max(s*1320,s*1370),t,m_max(o-w*1220,o+w*1220));}}
+    size_up(f);c.stand(f);}
+export void wood_(Carved f,Loose_ s,int from,List<int> far,List<int> thick,int rgb,int seed,int sides){int part=f.part(OF_TIMBER,rgb,seed);lathe_(f,part,in_picture(s.place(0,from,0)),seen_way(s.axis.y),far,thick,sides);}
+// How far something goes while the shutter is open, `us` millionths of a second.
+P3 streak(P3 v,int us){return p3(q_to(q_mul(v.x,qn(us,1000000)),1000*PER_MM),q_to(q_mul(v.y,qn(us,1000000)),1000*PER_MM),q_to(q_mul(v.z,qn(us,1000000)),1000*PER_MM));}
+export void shown(Camera_ c,Wicket w,int shutter_us){
+    for(int i=0;i<3;i+=1){Carved f=carved();wood_(f,w.stumps[i],w.low,nums("0 40 300 700 1100 1130 1140 7600 7640 7660 7820 7860 8130 8175 8198 8210"),nums("0 62 115 160 188 190 190 190 180 190 190 180 190 184 160 0"),0xD6B27A,3+i,28);size_up(f);c.moving(f,streak(w.stumps[i].speed,shutter_us));}
+    for(int i=0;i<2;i+=1){Carved f=carved();Loose_ b=w.bails[i];int a=349;int d=206;if(i==1){a=206;d=349;}List<int> far=new List<int>();List<int> t=new List<int>();far.push(0);t.push(0);far.push(3);t.push(38);far.push(12);t.push(45);far.push(a-16);t.push(45);far.push(a-8);t.push(70);far.push(a);t.push(98);far.push(a+60);t.push(110);int m=(a+1095-d)/2;far.push(m-22);t.push(110);far.push(m-14);t.push(94);far.push(m+14);t.push(94);far.push(m+22);t.push(110);far.push(1095-d-60);t.push(110);far.push(1095-d);t.push(98);far.push(1095-d+8);t.push(70);far.push(1095-d+16);t.push(45);far.push(1083);t.push(45);far.push(1092);t.push(38);far.push(1095);t.push(0);
+        wood_(f,b,w.ends[i]-BAIL_HALF,far,t,0xCFA468,9+i,20);size_up(f);c.moving(f,streak(b.speed,shutter_us));}
+    if(w.on_){shown_ball(c,w.ball.at_,w.ball.axis,w.ball.speed,shutter_us);}}
+export void shown_ball(Camera_ c,P3 at_,Seat_ s,P3 speed,int shutter_us){c.moving(ball_of(2,in_picture(at_),seen_way(s.y),seen_way(s.x)),streak(speed,shutter_us));}
