@@ -33,10 +33,23 @@ It is **not accurate yet**. Three figures were set by London's records alone: `r
 | 1,000 to 3,000 | 76 | 64, 70, 122 | 41, 20 | 24, 18 |
 
 - London's flow is all the water over all the time it was at work. The other flows are set beside the model's average up to the moment the fire is held.
-- **Held** here means that what burns has fallen to a tenth of the most that burnt since the first water. The records do not say exactly what they count. This is the worst miss: by the time trucks come, most rooms have flashed over and burnt themselves low, so the flames go down in minutes.
+- **Held** here means that what burns has fallen to a tenth of the most that burnt since the first water. Note 803 does not define its control time, nor say whether the clock starts at ignition, arrival or first water. Ours starts at first water, so part of this miss may be only that. The Thomas record is for fires over 200 m2.
+
+London's own stages are a clearer test, and set nothing. 2,000 runs, all sizes together, so a different mix of fires from London's:
+
+| | London | Model |
+|---|---|---|
+| Did not grow after discovery | about half | 32 in 100 |
+| Did not grow after the brigade arrived | about three quarters | 62 in 100 |
+| First water to spread stopped, average | 7.4 min | 0.9 |
+| Spread stopped to flames out, average | 13.3 min | 8.5 |
+| Flames out to fire dead, average | 40.3 min | 28.8 |
+
+"Did not grow" is our choice of under a tenth. London's averages are pulled up by a few very long fires. So the plainest fault is that spread stops at once when water arrives: our fire has at most two compartments to go through, and every small fire keeps growing until trucks come, where many real ones stay with what they started on.
+
 - The smoke layer has not been tested above about 1,000 m2, so the factory hall (2,000 m2) is outside what keel-fire has been checked for, and its greatest heat, about 1,400 MW, looks too high to trust.
 
-The factory fire: 433 of 500 runs lost nine tenths of the building or more, because nobody sees it for 25 to 70 minutes. With the earlier, simpler fire, which could not flash over, the middle run burnt 249 m2.
+The factory fire: 437 of 500 runs lost nine tenths of the building or more, because nobody sees it for 25 to 70 minutes. With the earlier, simpler fire, which could not flash over, the middle run burnt 249 m2.
 
 The energy fit planned for the electric truck fails: three calls cannot tell pumping from standing, it puts 104 kW on a truck standing still, and it is 150% out on the two battery-only calls it can be scored on. The report does not say how much water was pumped.
 

@@ -17,3 +17,11 @@ export Beside beside(List<Outcome> l,int from,int to){
         bf.push(q_to(q_div(early,q_mul(q_int(60),q_exp(qn(-1486,1000)+q_mul(q_ln(q_int(m)*10764/1000),qn(5996,10000))))),1));cf.push(q_to(q_div(early,power_(qn(744,10),m,qn(664,1000))),1));
         ch.push(q_to(q_div(held,power_(qn(166,100),m,qn(559,1000))),1));th.push(q_to(q_div(held,power_(qn(33,10),m,qn(5,10))),1));}
     return new Beside{runs:lf.len(),london_flow:mid_of_(lf),london_water:mid_of_(lw),london_time:mid_of_(lt),britain_flow:mid_of_(bf),chicago_flow:mid_of_(cf),chicago_hold:mid_of_(ch),thomas_hold:mid_of_(th)};}
+// London's stages (the same report, tables 4 and figure 40): how the fires went, not how much water they took. Nothing was set by these.
+//   share that did not grow after discovery, about 50 in 100 (289 fires); after the brigade arrived, about 75 in 100
+//   averages: first water to spread stopped 7.4 min (152 fires); spread stopped to flames out 13.3 min (238); flames out to fire dead 40.3 min (236)
+export struct Stages { int runs;int still_found;int still_arrival;int stop;int flames;int dead; }      // shares in 100; times in tenths of a minute
+export Stages stages(List<Outcome> l,int from,int to){int n=0;int a=0;int b=0;int s=0;int f=0;int d=0;
+    // "did not grow": by less than a tenth, since a report gives round numbers
+    for(int i=0;i<l.len();i+=1){Outcome o=l[i];if(o.out<0||o.flames_out<0||o.area<from||o.area>=to){continue;}n+=1;if(o.area*10<=o.at_found*11){a+=1;}if(o.area*10<=o.at_arrival*11){b+=1;}s+=o.stopped;f+=o.flames_out-o.stopped;d+=o.out-o.flames_out;}
+    int m=m_most_(n,1);return new Stages{runs:n,still_found:a*100/m,still_arrival:b*100/m,stop:s/m/6,flames:f/m/6,dead:d/m/6};}

@@ -9,9 +9,10 @@
 // growing, more trucks are asked for. When the flames are out the burnt floor is damped down, and a run ends when that is done. The jets are shared evenly among the trucks at work, so the electric truck's pump does its share.
 export const int LASTS=28800;                     // a run is given up after eight hours
 export const int NOTHING=0;export const int TANKS_DRY=1;export const int BATTERY_LOW=2;export const int DIESEL_OUT=3;
-export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int short_;int generator;int diesel;int megawatts;int flame;int trucks;int first;int from_battery;int seconds;int ended; }
+export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int short_;int generator;int diesel;int megawatts;int flame;int trucks;int first;int from_battery;int seconds;int ended;int at_found;int at_arrival;int stopped;int flames_out; }
 // area m2 burnt; water L; flow: L/min, the average while jets were at work until the fire was held; hold: s from first water until what burns is a tenth of the most that burnt since then, out: until the burnt floor is damped down too, -1 if never; dry: s from first water to
 // the tanks running empty with too little coming in, short_: how many seconds that went on; generator, diesel: s from the first truck's arrival to its battery being low and its diesel gone; first: which of these ran out first; seconds: how many were stepped.
+// at_found, at_arrival: m2 burnt by then; stopped, flames_out: s from first water until the fire last grew, and until nothing flames, -1 if never.
 // The electric truck's pump, watts: standing load, and the work done on the water, by the share of it that Berlin's rating leaves. Hydrants help by their own pressure.
 export int pump_watts(Drawn d,int flow,int from_pressure){int work=flow*m_most_(d.of(PUMP_PRESSURE)-from_pressure,150)/60;int rated=2000*1000/60;return d.of(IDLE)+work*(d.of(RATED_POWER)-d.of(IDLE))/rated;}
 export const int LOW_CHARGE=200;                  // thousandths of the battery left when the generator starts, as Berlin's does
@@ -22,7 +23,7 @@ export Outcome callout(Drawn d,Bank k){
     Premises h=premises(d,k);int found=d.of(FOUND);int jet=jet_gives(d);List<int> comes=new List<int>();int sent=found+d.of(CALL);int next=sent+d.of(TRAVEL);
     for(int i=0;i<d.of(FIRST_TRUCKS);i+=1){comes.push(next);next+=d.of(APART);}int arrives=comes[0];int asks=arrives+d.of(ASK_EVERY);
     int charge=(d.of(BATTERY)*d.of(START_CHARGE)/1000-d.of(DRIVE)*d.of(PER_KM)/10)*3600;int low=d.of(BATTERY)*LOW_CHARGE/1000*3600;int from_diesel=d.of(DIESEL_MINUTES)*60*(d.of(RATED_POWER)/100);
-    Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0};
+    Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0,at_found:0,at_arrival:0,stopped:-1,flames_out:-1};int grew=0;int before=0;
     int tank=0;int here=0;int began=-1;int ml=0;int owed=0;List<int> given=new List<int>();List<int> alight=new List<int>();int last=0;int damped=0;
     for(int t=0;t<LASTS;t+=STEP){
         while(here<comes.len()&&comes[here]<=t){tank+=d.of(TANK);here+=1;}
@@ -34,7 +35,8 @@ export Outcome callout(Drawn d,Bank k){
         int flow=m_least_(want,comes_in);if(want>flow&&tank>0){int more=m_least_(want-flow,tank*60/STEP);flow+=more;owed+=more*STEP;int took=owed/60;owed-=took*60;tank=m_most_(tank-took,0);}
         if(want>flow&&want>0){o.short_+=STEP;if(o.dry<0){o.dry=t-m_most_(began,0);if(began<0){o.dry=0;}if(o.first==NOTHING){o.first=TANKS_DRY;}}}
         if(flow>0&&began<0){began=t;}ml+=flow*STEP;int litres=ml/60;ml-=litres*60;o.water+=litres;given.push(o.water);
-        if(h.burning()<Q_ONE/20&&began>=0){damped+=litres;}h.step(litres);alight.push(h.burning());o.megawatts=m_most_(o.megawatts,h.kilowatts()/100);o.flame=m_most_(o.flame,h.flame_dm());
+        if(h.burning()<Q_ONE/20&&began>=0){damped+=litres;}h.step(litres);alight.push(h.burning());int reach_=h.burnt();if(reach_>before+before/200){before=reach_;grew=t;}if(t<=found){o.at_found=q_to(reach_,1);}if(t<=arrives){o.at_arrival=q_to(reach_,1);}
+        if(o.flames_out<0&&began>=0&&h.burning()<Q_ONE/20){o.flames_out=t-began;o.stopped=m_most_(grew-began,0);}o.megawatts=m_most_(o.megawatts,h.kilowatts()/100);o.flame=m_most_(o.flame,h.flame_dm());
         if(t>=arrives){int mine=0;if(ready>0){mine=flow/ready;}int helped=0;if(on_main){helped=d.of(HYDRANT_PRESSURE);}int w=pump_watts(d,mine,helped);
             if(charge>low){charge-=w*STEP;o.from_battery+=w*STEP/60;if(charge<=low){o.generator=t-arrives;if(o.first==NOTHING){o.first=BATTERY_LOW;}}}else if(from_diesel>0){from_diesel-=w*STEP/100;if(from_diesel<=0){o.diesel=t-arrives;if(o.first==NOTHING){o.first=DIESEL_OUT;}}}}
         int all_=h.burnt();if(here>0&&t>=asks){if(all_>last+last/50){for(int i=0;i<d.of(MORE_TRUCKS)&&comes.len()<d.of(MOST_TRUCKS);i+=1){comes.push(t+d.of(TRAVEL)+i*d.of(APART));}}last=all_;asks+=d.of(ASK_EVERY);}
