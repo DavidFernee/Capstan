@@ -1,0 +1,90 @@
+// Keel athletes: layers. A body in three: the muscles by themselves, the fat over them, and the skin.
+//
+//   Clay m=muscle_clay(b,r);  Clay s=body_clay(b,r);      the muscles alone, and the same person with fat and skin over them
+//   int t=fat_at(b,r,tag,p);                              how thick the fat should be at a place on the skin, tenths of a mm
+//   Cast m=muscles_of(b,r,cell,lo,hi);                    the muscles as a surface
+//   List<int> t=fat_found(b,r,m);                         how thick it came out where people are measured, tenths of a mm
+//
+// The skin is the body as everybody wears it, held to the girths of measured people. The muscles are laid with no fat, and then each is made a little
+// larger or smaller until the gap between it and the skin is what ultrasound finds there: thin over a forearm or a shin, thick over a belly, and on
+// a woman thick over the side of the thigh. So heavy people have larger muscles and a belly wall pushed out from within, and not just more on top.
+//
+// The first eight places are the ones a group working for the Olympic movement settled on for ultrasound (Mueller and others 2016). The figures for each are
+// theirs for judo athletes (Sengeis and others 2019) and, for ordinary, overweight and obese people, those of some 1,900 Italian adults (2025), who were
+// measured at fewer places; where neither measured, the figure is ours, by eye, between its neighbours. README, Sources.
+export const int UPPER_BELLY=0;export const int LOWER_BELLY=1;export const int LOW_BACK=2;export const int BACK_OF_ARM=3;export const int FOREARM=4;export const int SIDE_THIGH=5;export const int FRONT_THIGH=6;export const int CALF=7;export const int BY_NAVEL=8;export const int CHEST_SIDE=9;export const int OVER_HIP=10;export const int SEAT=11;export const int SITES_=12;
+export string site_name(int i){if(i==0){return "upper belly";}if(i==1){return "lower belly";}if(i==2){return "low back";}if(i==3){return "back of arm";}if(i==4){return "forearm";}if(i==5){return "side of thigh";}if(i==6){return "front of thigh";}if(i==7){return "calf";}if(i==8){return "by navel";}if(i==9){return "chest";}if(i==10){return "over hip";}return "seat";}
+// From a place within a body out to its surface, 1/32 mm.
+export int out_to(Clay c,P3 from,P3 way){int far=0;while(far<400*PER_MM){P3 p=along_by(from,way,far);int d=-c.look(p.x,p.y,p.z)/FINE_;if(d<=1){return far;}far+=m_max(d*7/8,2);}return far;}
+P3 slanted_(At_ f,int x,int z){return one_long(p3((f.x.x>>10)*x+(f.z.x>>10)*z,(f.x.y>>10)*x+(f.z.y>>10)*z,(f.x.z>>10)*x+(f.z.z>>10)*z));}
+// Where one place is measured: a line out from within the bone. The left side; x is out to that side, z forward.
+struct Probe_ { P3 from;P3 way; }
+Probe_ probe_(Physique b,Rig r,int site){int per=PER_MM*(b.tall*1000/1750)/1000;At_ p=r.pelvis;At_ t=r.chest;At_ u=r.upper[0];At_ f=r.fore[0];At_ q=r.thigh[0];At_ s=r.shin[0];
+    if(site==UPPER_BELLY){return new Probe_{from:p.put(35*per,177*per,0),way:p.z};}if(site==LOWER_BELLY){return new Probe_{from:p.put(35*per,107*per,0),way:p.z};}if(site==BY_NAVEL){return new Probe_{from:p.put(26*per,142*per,0),way:p.z};}
+    if(site==LOW_BACK){return new Probe_{from:p.put(35*per,120*per,0),way:less_(p.z)};}if(site==OVER_HIP){return new Probe_{from:p.put(20*per,120*per,0),way:slanted_(p,900,430)};}
+    if(site==SEAT){return new Probe_{from:p.put(70*per,-10*per,0),way:less_(p.z)};}if(site==CHEST_SIDE){return new Probe_{from:t.put(100*per,b.tall*(1000-b.legs)/1000*PER_MM*340/1000-95*per,0),way:t.z};}
+    if(site==BACK_OF_ARM){return new Probe_{from:u.put(0,-r.arm*70/100,0),way:less_(u.z)};}if(site==FOREARM){return new Probe_{from:f.put(0,-r.forearm*14/100,0),way:slanted_(f,700,700)};}
+    if(site==SIDE_THIGH){return new Probe_{from:q.put(0,-r.leg*14/100,0),way:q.x};}if(site==FRONT_THIGH){return new Probe_{from:q.put(0,-r.leg*52/100,0),way:q.z};}
+    return new Probe_{from:s.put(0,-r.shank*30/100,0),way:slanted_(s,-900,-430)};}
+// Tenths of a mm at each place, for four amounts of fat: a judo athlete, and somebody ordinary, overweight and obese.
+const List<int> HERS_=rows_("49 110 200 300 121 180 310 460 59 100 180 250 60 145 198 221 21 30 45 60 225 240 280 330 82 155 203 237 49 75 105 140 90 175 304 450 60 90 130 180 80 108 199 241 120 200 290 380");
+const List<int> HIS_=rows_("22 80 150 270 51 120 220 400 37 65 120 190 23 45 75 110 5 12 25 45 42 70 110 165 25 63 89 140 14 28 50 80 40 123 222 400 15 50 102 176 40 75 140 230 50 100 160 240");
+export List<int> rows_(string s){List<int> l=new List<int>();int n=0;int way=1;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c==32){l.push(n*way);n=0;way=1;}else if(c==45){way=-1;}else{n=n*10+c-48;}}l.push(n*way);return l;}
+export int usual_fat(Physique b,int site){List<int> l=HIS_;int f0=143;int f1=341;int f2=803;int f3=1463;if(b.woman){l=HERS_;f0=286;f1=451;f2=1023;f3=1716;}int o=site*4;int f=b.fat;int hi=1000+carries_high(b)*35/100;if(site==SIDE_THIGH||site==FRONT_THIGH||site==CALF||site==SEAT){hi=2000-hi;}
+    int t=0;if(f<f0){t=l[o]*(350+650*f/f0)/1000;}else if(f<f1){t=l[o]+(l[o+1]-l[o])*(f-f0)/(f1-f0);}else if(f<f2){t=l[o+1]+(l[o+2]-l[o+1])*(f-f1)/(f2-f1);}else{t=l[o+2]+(l[o+3]-l[o+2])*(f-f2)/(f3-f2);}return m_max(t*hi/1000,4);}
+int along3_(int v,int a,int b,int x,int y){return x+(y-x)*m_clamp((v-a)*1000/(b-a),0,1000)/1000;}       // x at a and before, y at b and after
+int round_about_(int x,int z,int side_,int inner,int front,int back){int xx=x*x/1024;int zz=z*z/1024;int n=m_max(xx+zz,1);int e=side_;if(x<0){e=inner;}int g=front;if(z<0){g=back;}return (e*xx+g*zz)/n;}
+// How thick the fat over the muscle should be at a place on the skin, tenths of a mm. `tag` is what lies beneath: 100 trunk, 30s arm, 40s forearm, 50s thigh, 60s shin.
+export int fat_at(Physique b,Rig r,int tag,P3 at_){int per=PER_MM*(b.tall*1000/1750)/1000;
+    if(tag>=100){P3 p=r.pelvis.back(at_);int y=p.y/per;int x=m_abs(p.x);int z=p.z;P3 q=r.chest.back(at_);if(y>150){x=m_abs(q.x);z=q.z;}int up=y;if(y>200){up=200+q.y/per;}
+        int front=along3_(y,142,185,along3_(y,40,105,usual_fat(b,FRONT_THIGH),usual_fat(b,LOWER_BELLY)),usual_fat(b,UPPER_BELLY));if(y>105&&y<150){front=m_max(front,along3_(y,105,142,usual_fat(b,LOWER_BELLY),usual_fat(b,BY_NAVEL)));}front=along3_(up,250,340,front,usual_fat(b,CHEST_SIDE));
+        int back=along3_(y,40,115,usual_fat(b,SEAT),usual_fat(b,LOW_BACK));back=along3_(up,180,300,back,usual_fat(b,LOW_BACK)*8/10);int side_=along3_(y,20,110,usual_fat(b,SIDE_THIGH),usual_fat(b,OVER_HIP));side_=along3_(up,150,320,side_,usual_fat(b,LOW_BACK)*8/10);
+        int t=round_about_(x*along3_(y,60,110,700,1300)/1000,z,side_,side_,front,back);return along3_(up,430,520,t,m_min(t,usual_fat(b,CHEST_SIDE)/2));}
+    int i=tag%10;int s=1-2*i;
+    if(tag<40){P3 p=r.upper[i].back(at_);int v=-p.y*1000/r.arm;int a=usual_fat(b,BACK_OF_ARM);return round_about_(p.x*s,p.z,a*55/100,a*6/10,a*38/100,a)*along3_(v,700,1000,1000,550)/1000*along3_(v,0,350,600,1000)/1000;}
+    if(tag<50){P3 p=r.fore[i].back(at_);int a=usual_fat(b,FOREARM);return a*along3_(-p.y*1000/r.forearm,450,1000,1100,500)/1000;}
+    if(tag<60){P3 p=r.thigh[i].back(at_);int v=-p.y*1000/r.leg;int e=usual_fat(b,SIDE_THIGH);int f=usual_fat(b,FRONT_THIGH);int side_=along3_(v,450,1000,along3_(v,180,450,e,(e+f)/2),f*7/10);int front=along3_(v,100,900,f*115/100,f*75/100);int back=along3_(v,0,350,usual_fat(b,SEAT),along3_(v,350,1000,f*13/10,f*7/10));return round_about_(p.x*s,p.z,side_,along3_(v,100,700,f*15/10,f),front,back);}
+    P3 p=r.shin[i].back(at_);int v=-p.y*1000/r.shank;int c=usual_fat(b,CALF);return round_about_(p.x*s,p.z,c*7/10,c,c*4/10,c)*along3_(v,450,1000,1000,350)/1000;}
+// The muscles and bone of somebody, each as large as leaves room for the fat over it.
+export Clay muscle_clay(Physique b,Rig r){Clay s=body_clay(b,r);s.all_bars();Clay m=bare_clay_(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;List<int> l=m.b;
+    // what fills the belly behind its wall
+    m.again(IN_TRUNK);m.tag=100;m.k=50*per;m.stout=1000;m.flatten(r.waist.z,800);Cover v=cover_of(b,b.fat);m.lump(r.waist.put(0,-12*per,(24+v.belly_out)*per),m_max((78+v.belly)*per-usual_fat(b,BY_NAVEL)*per/10,40*per));m.round_();
+    // The core of the trunk goes its own way; every other bar goes with its neighbours, and no muscle becomes less than half or more than half as thick again.
+    m.all_bars();int n=l.len()/BAR;List<int> first=new List<int>();for(int i=0;i<n;i+=1){first.push(m_max(l[i*BAR+7],l[i*BAR+8]));}
+    for(int turn=0;turn<6;turn+=1){List<int> by=new List<int>();for(int o=0;o<l.len();o+=BAR){by.push(room_(b,r,s,m,o,500,per));}
+        for(int i=0;i<n;i+=1){int o=i*BAR;if(by[i]==FAR_){continue;}bool core=i<5||i==n-1;if(i<5){for(int e=0;e<2;e+=1){int d=room_(b,r,s,m,o,100+e*800,per);if(d!=FAR_){d=m_clamp(d,-10*per,10*per)*FINE_;l[o+7+e]=m_max(l[o+7+e]+d,30*per*FINE_);l[o+21]=l[o+21]+m_max(d,0)*2;}}continue;}
+            int d=by[i];if(!core){d=near_mean_(l,by,o,per);}d=m_clamp(d,-10*per,10*per)*FINE_;int big=m_max(l[o+7],l[o+8]);if(!core){d=m_clamp(big+d,first[i]*52/100,first[i]*150/100)-big;}
+            l[o+7]=m_max(l[o+7]+d,FINE_*per);l[o+8]=m_max(l[o+8]+d,FINE_*per);l[o+21]=l[o+21]+m_max(d,0)*2;}}
+    return m;}
+// What the bars about bar o ask for, the nearer the more: neighbours grow and shrink together, or one would swell and bury the rest.
+int near_mean_(List<int> l,List<int> by,int o,int per){int sum=0;int all_=0;int u=l[o+18]/FINE_/per;int v=l[o+19]/FINE_/per;int w=l[o+20]/FINE_/per;for(int i=0;i<by.len();i+=1){if(by[i]==FAR_){continue;}int q=i*BAR;if(l[q+15]!=l[o+15]){continue;}int x=l[q+18]/FINE_/per-u;int y=l[q+19]/FINE_/per-v;int z=l[q+20]/FINE_/per-w;int k=2500*100/(2500+x*x+y*y+z*z);k=k*k*k;sum+=by[i]*k;all_+=k;}return sum/m_max(all_,1);}
+// How much larger bar o may be `t` thousandths of the way along it, 1/32 mm: the gap over it as it is, less what it should be.
+export int room_(Physique b,Rig r,Clay s,Clay m,int o,int t,int per){List<int> l=m.b;int tag=l[o+16];if(tag>=110||(tag>=45&&tag<50)||(tag>=70&&tag<100)||l[o+17]<0){return FAR_;}
+    P3 mid=p3((l[o]+l[o+3]*t/1000)/FINE_,(l[o+1]+l[o+4]*t/1000)/FINE_,(l[o+2]+l[o+5]*t/1000)/FINE_);At_ f=r.waist;if(tag>=100){if(r.chest.back(mid).y>0){f=r.chest;}else if(r.waist.back(mid).y<-60*per){f=r.pelvis;}}else{int i=tag%10;if(tag<40){f=r.upper[i];}else if(tag<50){f=r.fore[i];}else if(tag<60){f=r.thigh[i];}else{f=r.shin[i];}}
+    P3 q=f.back(mid);int off=whole_root_(q.x*q.x+q.z*q.z);int n=0;int sum=0;int least=FAR_;
+    if(off>14*per&&o!=l.len()-BAR){return short_(b,r,s,m,tag,mid,one_long(less(mid,f.put(0,q.y,0))));}
+    for(int e=0;e<4;e+=1){P3 way=f.x;if(e%2==1){way=f.z;}if(e>1){way=less_(way);}int g=short_(b,r,s,m,tag,mid,way);if(o==l.len()-BAR&&e==3){continue;}if(g!=FAR_){sum+=g;n+=1;least=m_min(least,g);}}if(n==0){return FAR_;}return m_min(sum/n,least+3*per);}
+int short_(Physique b,Rig r,Clay s,Clay m,int tag,P3 mid,P3 way){int far=out_to(s,mid,way);P3 on=along_by(mid,way,far);int near=s.near;if(near==100&&on_breast_(b,r,on)){return FAR_;}
+    return far-out_to(m,mid,way)-fat_at(b,r,tag,on)*PER_MM/10;}
+// Whether a place on the skin of the trunk is on a woman's breast, which lies over the muscle of the chest and is held to no thickness here.
+bool on_breast_(Physique b,Rig r,P3 at_){if(!b.woman){return false;}P3 q=r.chest.back(at_);int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;return q.z>0&&q.y<sy-40*PER_MM&&q.y>sy-210*PER_MM;}
+const int PATCH_=36*PER_MM;      // how wide a patch is made right as one, so that what stands out within it still does
+// The muscles as a surface, made to lie as deep beneath the skin, patch by patch, as they should, and nowhere through it.
+export Cast muscles_of(Physique b,Rig r,int cell,P3 lo,P3 hi){Clay s=body_clay(b,r);Cast m=muscle_clay(b,r).mould(cell,0,lo,hi);Carved f=m.f;int n=m.near.len();int per=PER_MM*(b.tall*1000/1750)/1000;
+    int nx=(hi.x-lo.x)/PATCH_+3;int ny=(hi.y-lo.y)/PATCH_+3;int nz=(hi.z-lo.z)/PATCH_+3;List<int> sum=new List<int>(nx*ny*nz,0);List<int> all_=new List<int>(nx*ny*nz,0);List<int> gap=new List<int>();List<int> want=new List<int>();
+    for(int v=0;v<n;v+=1){int o=v*3;P3 p=p3(f.pos[o],f.pos[o+1],f.pos[o+2]);int tag=m.near[v];s.choose(p.x,p.y,p.z,60*per);int g=-s.look(p.x,p.y,p.z)/FINE_;int t=PER_MM/2;if(fitted_(tag)){t=fat_at(b,r,tag,p)*PER_MM/10;}if(fitted_(tag)){int over_=g-t;if(on_breast_(b,r,p)){over_=m_min(over_,3*per);}int at_=(((p.z-lo.z)/PATCH_+1)*ny+(p.y-lo.y)/PATCH_+1)*nx+(p.x-lo.x)/PATCH_+1;sum[at_]=sum[at_]+over_;all_[at_]=all_[at_]+1;}gap.push(g);want.push(t);}
+    List<int> go=new List<int>(n,0);
+    for(int v=0;v<n;v+=1){int o=v*3;int tag=m.near[v];int d=0;if(fitted_(tag)||tag==110){int x=f.pos[o]-lo.x+PATCH_;int y=f.pos[o+1]-lo.y+PATCH_;int z=f.pos[o+2]-lo.z+PATCH_;int a=0;int w=0;
+            for(int k=-1;k<=1;k+=1){for(int j=-1;j<=1;j+=1){for(int i=-1;i<=1;i+=1){int cx=x/PATCH_+i;int cy=y/PATCH_+j;int cz=z/PATCH_+k;if(cx<0||cy<0||cz<0||cx>=nx||cy>=ny||cz>=nz){continue;}int at_=(cz*ny+cy)*nx+cx;if(all_[at_]==0){continue;}int h=tent_(x,cx)*tent_(y,cy)/1024*tent_(z,cz)/1024;h=h*all_[at_]/64;a+=sum[at_]/all_[at_]*h;w+=h;}}}
+            if(w>0){d=a/w;}}
+        d=m_min(d,gap[v]-want[v]/2);go[v]=d;}
+    for(int v=0;v<n;v+=1){if(go[v]==0){continue;}int o=v*3;for(int k=0;k<3;k+=1){f.pos[o+k]=f.pos[o+k]+f.nor[o+k]*go[v]/16384;}}
+    // and where it still comes too near, as in the fold of an arm, inwards the shortest way
+    for(int v=0;v<n;v+=1){int tag=m.near[v];if(!fitted_(tag)||gap[v]-go[v]>want[v]*2){continue;}int o=v*3;for(int turn=0;turn<5;turn+=1){P3 p=p3(f.pos[o],f.pos[o+1],f.pos[o+2]);if(turn==0){s.choose(p.x,p.y,p.z,60*per);}int short=want[v]*4/10+s.look(p.x,p.y,p.z)/FINE_;if(short<=0){break;}int e=2*PER_MM;P3 g=one_long(p3((s.look(p.x+e,p.y,p.z)-s.look(p.x-e,p.y,p.z))*64,(s.look(p.x,p.y+e,p.z)-s.look(p.x,p.y-e,p.z))*64,(s.look(p.x,p.y,p.z+e)-s.look(p.x,p.y,p.z-e))*64));P3 q=along_by(p,g,-short-4);f.pos[o]=q.x;f.pos[o+1]=q.y;f.pos[o+2]=q.z;go[v]=m_max(go[v],1);}}
+    turned_again_(f,go);size_up(f);return m;}
+export bool fitted_(int tag){return tag==100||(tag>=30&&tag<45)||(tag>=50&&tag<70);}
+int tent_(int x,int c){return m_max(1024-m_abs(x-c*PATCH_-PATCH_/2)*1024/(PATCH_*3/2),0);}
+// How thick the fat came out about each place, tenths of a mm: the mean over a thumb's breadth.
+export List<int> fat_found(Physique b,Rig r,Cast m){Clay s=body_clay(b,r);s.all_bars();List<int> l=new List<int>();Carved f=m.f;for(int i=0;i<SITES_;i+=1){Probe_ k=probe_(b,r,i);P3 on=along_by(k.from,k.way,out_to(s,k.from,k.way));int sum=0;int n=0;int most=(30*PER_MM+usual_fat(b,i)*PER_MM/10);
+        for(int v=0;v<m.near.len();v+=1){int o=v*3;P3 p=p3(f.pos[o],f.pos[o+1],f.pos[o+2]);P3 d=less(p,on);if(m_abs(d.x)>most||m_abs(d.y)>most||m_abs(d.z)>most){continue;}int down=-dot_(d,k.way);int l2=d.x*d.x+d.y*d.y+d.z*d.z-down*down;if(l2>400*PER_MM*PER_MM||down<-20*PER_MM){continue;}sum-=s.look(p.x,p.y,p.z)/FINE_;n+=1;}l.push(sum*10/PER_MM/m_max(n,1));}return l;}
+export int volume_in(Clay q){Cast s=q.mould(320,0,p3(-34000,-1600,-18000),p3(34000,70000,18000));return s.f.volume(0,-1);}

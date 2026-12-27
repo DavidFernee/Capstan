@@ -43,7 +43,7 @@ The current language has no user-visible pointers or manual deallocation. This s
 
 ### Roots and tracing
 
-The collector conservatively scans registered global roots, a setjmp register spill, and the current machine stack up to the recorded stack top. Pointer-bearing objects are scanned word by word. Any aligned machine word that falls inside an allocated object, including an interior address, retains that object. Atomic objects are not scanned.
+The collector conservatively scans registered global roots, a setjmp register spill, and the current machine stack up to the recorded stack top (on macOS, for the main thread, up to the top of `main`'s frame). Pointer-bearing objects are scanned word by word. Any aligned machine word that falls inside an allocated object, including an interior address, retains that object. Atomic objects are not scanned.
 
 Consequences:
 

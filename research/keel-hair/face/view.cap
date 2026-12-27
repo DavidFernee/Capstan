@@ -1,0 +1,44 @@
+// A COPY. Keel's face library (#1289, research/keel-face/lib/view.cap) as it stood at 21655098; only names that the game's files have too are changed.
+// Keel face library: view. Where the camera stands, and a quick look at bare clay for judging the shape alone.
+export struct Iris { int x;int y;int z;int gx;int gy;int gz;int pupil;int kind; }
+export struct Camera { int x;int y;int z;int tx;int ty;int tz;int tall;int focus; }   // millimetres; tall: half the height seen at the target; focus: how far off things are sharp
+export Camera view_of(int which){
+    if(which==1){return new Camera{x:-1080,y:0,z:0,tx:-20,ty:-14,tz:0,tall:152,focus:996};}
+    if(which==2){return new Camera{x:-40,y:-6,z:1080,tx:-20,ty:-14,tz:0,tall:152,focus:996};}
+    if(which==9){return new Camera{x:-1020,y:10,z:370,tx:8,ty:-4,tz:80,tall:46,focus:1060};}
+    if(which==8){return new Camera{x:-330,y:10,z:1080,tx:8,ty:-4,tz:76,tall:46,focus:1060};}
+    if(which==7){return new Camera{x:-1290,y:-20,z:290,tx:-14,ty:-46,tz:0,tall:186,focus:1240};}
+    if(which==6){return new Camera{x:-820,y:560,z:120,tx:-40,ty:86,tz:0,tall:62,focus:925};}
+    if(which==5){return new Camera{x:-1040,y:4,z:235,tx:-22,ty:-9,tz:0,tall:151,focus:992};}
+    if(which==4){return new Camera{x:-1050,y:-60,z:0,tx:-80,ty:-72,tz:0,tall:34,focus:970};}
+    if(which==3){return new Camera{x:-1050,y:-30,z:200,tx:-60,ty:-36,tz:0,tall:86,focus:984};}
+    return new Camera{x:-1020,y:10,z:370,tx:-20,ty:-14,tz:0,tall:152,focus:996};
+}
+// How far the eyes turn aside to meet the camera, as a muscle pulls: see AU_ASIDE.
+export int towards_us(int which){if(which==1||which==2){return 0;}if(which==3||which==5||which==7){return 38;}return 62;}
+// The way from the camera through a place on the picture, across and up in 65536ths of half its height.
+export Spot aim(Camera c,int across,int up){
+    int fx=(c.tx-c.x)*FA_MM;int fy=(c.ty-c.y)*FA_MM;int fz=(c.tz-c.z)*FA_MM;int far=fx_sqrt(fx*fx+fy*fy+fz*fz);int sx=-fz;int sz=fx;int l=fx_max(fx_sqrt(sx*sx+sz*sz),1);sx=sx*ONE/l;sz=sz*ONE/l;
+    int dx=fx*ONE/far;int dy=fy*ONE/far;int dz=fz*ONE/far;int ux=-(sz*dy)>>16;int uy=(sz*dx-sx*dz)>>16;int uz=(sx*dy)>>16;int half=c.tall*FA_MM;int a=(across*half)>>16;int e=(up*half)>>16;
+    int px=fx+((sx*a+ux*e)>>16);int py=fy+((uy*e)>>16);int pz=fz+((sz*a+uz*e)>>16);int n=fx_sqrt(px*px+py*py+pz*pz);return spot(px*ONE/n,py*ONE/n,pz*ONE/n);
+}
+// How far to the first surface from a place, going one way; -1 if there is none.
+export int reach_to(Bricks s,int x,int y,int z,int dx,int dy,int dz,int most){
+    int t0=0;int t1=most;int side=8<<s.sh;
+    for(int a=0;a<3;a+=1){
+        int p=x-s.ox;int d=dx;int w=s.nx*side;if(a==1){p=y-s.oy;d=dy;w=s.ny*side;}if(a==2){p=z-s.oz;d=dz;w=s.nz*side;}
+        if(fx_abs(d)<16){if(p<=0||p>=w){return -1;}continue;}int e=((0-p)<<16)/d;int f=((w-1-p)<<16)/d;if(e>f){int h=e;e=f;f=h;}t0=fx_max(t0,e);t1=fx_min(t1,f);
+    }
+    if(t0>=t1){return -1;}int t=t0;
+    for(int i=0;i<400;i+=1){int d=s.far_from(x+((dx*t)>>16),y+((dy*t)>>16),z+((dz*t)>>16));if(d<24){return fx_max(t+d,0);}t+=fx_max(d*13/16,32);if(t>=t1){return -1;}}
+    return -1;
+}
+// Bare clay: one lamp from above, and less light in the hollows.
+export int clay_shade(Bricks s,Camera c,int across,int up){
+    Spot d=aim(c,across,up);int x=c.x*FA_MM;int y=c.y*FA_MM;int z=c.z*FA_MM;int t=reach_to(s,x,y,z,d.x,d.y,d.z,1<<30);if(t<0){return 44;}
+    x+=(d.x*t)>>16;y+=(d.y*t)>>16;z+=(d.z*t)>>16;int e=120;
+    int a=s.exactly(x+e,y-e,z-e);int b=s.exactly(x-e,y-e,z+e);int g=s.exactly(x-e,y+e,z-e);int h=s.exactly(x+e,y+e,z+e);int nx=a-b-g+h;int ny=-a-b+g+h;int nz=-a+b-g+h;int l=fx_max(fx_sqrt(nx*nx+ny*ny+nz*nz),1);nx=nx*ONE/l;ny=ny*ONE/l;nz=nz*ONE/l;
+    int open=0;for(int k=1;k<=5;k+=1){int r=k*k*400;open+=fx_clamp((s.far_from(x+((nx*r)>>16),y+((ny*r)>>16),z+((nz*r)>>16))<<16)/r,0,ONE)/5;}
+    int key=(nx*-40000+ny*34000+nz*39000)>>16;if(key>0&&reach_to(s,x+((nx*500)>>16),y+((ny*500)>>16),z+((nz*500)>>16),-40000,34000,39000,400*FA_MM)>=0){key=key/4;}key=fx_max(key,0);
+    int side=fx_max((nx*-30000+ny*5000-nz*56000)>>16,0);int v=(((9000+ny/12+key*2/5+side/8)*(12000+open*5/6))>>16);return fx_clamp(fx_root(fx_max(v,0))>>8,0,255);
+}

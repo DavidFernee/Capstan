@@ -72,7 +72,7 @@ void main() {
       c = mix(vec3(.15, .16, .16) * (.78 + .34 * age), vec3(.17, .085, .045), rust * .8) * (.86 + .22 * drift(q * 5.)); c *= 1. - .35 * clamp(lap, 0., 1.); c = mix(c, vec3(.10), smoothstep(.022, .010, row) * step(.7, k) * (1. - far) * .7); f0 = vec3(.05); rough = .78; } }
   else if (s == 56 || s == 55 || s == 8) { c = vec3(.02, .025, .03); f0 = vec3(.08); rough = .04; }
   else if (s == 90) { c = vec3(.01); f0 = vec3(.86, .88, .90); rough = .03; vec3 r = reflect(-e, n); vec3 room = lamps_at(w + r * 5.) * uLit * 1.1 + c; oOut = vec4(hazed(seen(vAt, n, g, c, rough, f0, 1.) + room, vAt), 1.); return; }
-  else if (s == 67 || s == 71 || s == 53) { float z = drift(u * 1.1), z2 = drift(u * 17.); c *= .74 + .34 * z + .14 * z2; rough = .84; }
+  else if (s == 75 || s == 94 || s == 53) { float z = drift(u * 1.1), z2 = drift(u * 17.); c *= .74 + .34 * z + .14 * z2; rough = .84; }
   else if (s == 246) { vec3 id = floor(vOwn / vec3(3.3, 3.1, 3.3)); float on = uLit > 0. ? step(.52, chance(id.xz + id.y * 7.3)) : 0.; c = vec3(.02, .025, .03); f0 = vec3(.08); rough = .08; vec3 o = seen(vAt, n, g, c, rough, f0, 1.) + mix(vec3(1., .62, .30), vec3(1., .80, .58), chance(id.xz + 3.)) * on * (.22 + .3 * chance(id.zx)); oOut = vec4(hazed(o, vAt), 1.); return; }
   else if (s == 244) { c *= .9 + .3 * drift(u * 14.); rough = .55; }
   else if (s == 245) { float nl = abs(dot(g, uSun)), sh = shade(vAt, g); vec3 o = c * (uSunlight * nl * sh * .9 + sky_light(vec3(0, 1, 0)) * .8) + c * vec3(1.2, 1.4, .5) * uSunlight * pow(max(dot(-e, uSun), 0.), 3.) * sh * .5; vec3 from; o += c * lamplight(vAt, g, from); oOut = vec4(hazed(o, vAt), 1.); return; }

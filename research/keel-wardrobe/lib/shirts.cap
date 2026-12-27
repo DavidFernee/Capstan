@@ -1,0 +1,57 @@
+// Keel wardrobe: shirts and tops. Plain ones, that belong to nobody: a T-shirt, a singlet, a long-sleeved top, a jumper, a sweatshirt; and those that open down the front: a shirt, a short-sleeved shirt, a polo.
+//
+//   PlainGarment g=t_shirt();      Loose l=shirt_alone(g,mens(SizeLetter.M));      lib/garment says what else can be asked of it
+//
+// Nobody does up every button of a polo: the first is always undone, and undone(2) undoes two (David, 26 December 2026).
+PlainGarment shirt_top_(string name, Fabric f, int paint, int ease, int sleeve, int hem, int neck) {
+    return plain_garment(name, f, paint, a_top(ease, sleeve, hem, neck));
+}
+export PlainGarment t_shirt() { return shirt_top_("t-shirt", jersey(), JERSEY_KNIT, 12, 230, -70, 8); }
+export PlainGarment singlet() { return shirt_top_("singlet", jersey(), JERSEY_KNIT, 9, 0, -50, 8); }
+export PlainGarment long_sleeved_top() {
+    return shirt_top_("long-sleeved top", jersey(), JERSEY_KNIT, 10, 565, -60, 8);
+}
+export PlainGarment jumper() { return shirt_top_("jumper", knitted_wool(), JUMPER_KNIT, 20, 565, -60, 10); }
+export PlainGarment sweatshirt() {
+    return shirt_top_("sweatshirt", jersey().weighing(300), FLEECE, 20, 565, -60, 8);
+}
+// What opens down the front has a man's cut and a woman's; whose is used goes by the body it is cut to.
+export PlainGarment shirt_front_(string name, Fabric f, int paint, ShirtCut man, ShirtCut woman,
+    int open) {
+    PlainGarment g = plain_garment(name, f, paint, a_top(man.ease, 0, 0, 0));
+    g.front = man;
+    g.front_woman = woman;
+    g.open = open;
+    g.made = 250;
+    return g;
+}
+export PlainGarment shirt() {
+    return shirt_front_("shirt", cotton_poplin(), POPLIN, mans_shirt(), womans_shirt(), 1);
+}
+ShirtCut shirt_brief_(ShirtCut w) {
+    w.brief = true;
+    w.ease += 2;
+    return w;
+}
+export PlainGarment short_sleeved_shirt() {
+    return shirt_front_("short-sleeved shirt", cotton_poplin(), POPLIN, shirt_brief_(mans_shirt()),
+        shirt_brief_(womans_shirt()), 1);
+}
+export PlainGarment polo() {
+    PlainGarment g = shirt_front_("polo", jersey().weighing(210), PIQUE, polo_shirt(true), polo_shirt(false),
+        1);
+    g.least = 1;
+    g.made = 120;
+    return g;
+}
+ShirtCut shirt_loose_(ShirtCut w) {
+    w.ease = 12;
+    w.sleeve = 6;
+    w.tail = 115;
+    return w;
+}
+// A thicker shirt, cut loose, to hang open over something else.
+export PlainGarment overshirt() {
+    return shirt_front_("overshirt", cotton_poplin().weighing(170), FLANNEL, shirt_loose_(mans_shirt()),
+        shirt_loose_(womans_shirt()), BUTTONS);
+}

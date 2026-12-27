@@ -1,0 +1,31 @@
+// Keel library: land/sward. Grass that is really there: blades, each with its own height, lean and shade, on a field of any size.
+//
+//   sow(eye.sward,turf,28);  eye.sward.ready();    grass 28 mm long over the whole of the turf inside its fence
+//
+// A square metre is grown a few times over and those few are stood side by side, each turned its own way about the way the mower laid it. So a ground of
+// twenty thousand square metres and three hundred million blades is kept as some three hundred thousand triangles. What makes it look like grass is then not painted:
+// blades hide and shade each other, the bands are light and dark because they lean away or towards, and a line is chalk on the blades themselves.
+// Where a blade is finer than the picture can show, render/path draws from what it has measured these blades to look like (see lawn there).
+// Colour comes from land/turf at the place where a blade grows, by the material BLADE in render/kit.
+const int PIECE_ACROSS=128;const int PIECE_SIDE=1150;                 // blades along one side of a piece, and its side, mm: more than a metre, so that a turned piece leaves no corner bare
+
+export const int BLADES=PIECE_ACROSS*PIECE_ACROSS;                     // to a piece. Good turf has about as many again; these are a little wider to make up
+const int KINDS_OF_TURF=7;
+Scene metre_of_grass(int seed,int tall){
+    Scene s=no_scene_();int col=(BLADE<<24)|0x30A050;int side=PIECE_SIDE*16;
+    for(int i=0;i<BLADES;i+=1){int h=seed*BLADES+i;int cell=side/PIECE_ACROSS;int x=(i%PIECE_ACROSS)*cell+dice(h,1)*cell*14/10/1024-side/2;int z=(i/PIECE_ACROSS)*cell+dice(h,3)*cell*14/10/1024-side/2;
+        // Pieces overlap by what they have over a metre. There each grows thinner towards its edge, so that two together are as thick as one: otherwise every seam would show as a line. A tenth more than the overlap, because turned pieces reach past their own square: found by measuring.
+        int edge=side/2-m_max(m_abs(x),m_abs(z));int lap=(PIECE_SIDE-1000)*16*11/10;if(edge<lap&&dice(h,12)*lap/1024>edge){continue;}
+        int high=tall*16*(620+dice(h,5)*480/1023)/1000;int a=dice(h,6)*4;int w=16*(17+dice(h,7)*13/1023)/10;
+        // Laid towards +x by the mower, and every way by itself.
+        int lx=high*(330+(dice(h,8)-512)*600/512)/1000;int lz=high*(dice(h,9)-512)*560/512/1000;int ux=w*m_cos(a)/16384;int uz=w*m_sin(a)/16384;int b=s.pos.len()/3;
+        put3_(s,x-ux,-60,z-uz);put3_(s,x+ux,-60,z+uz);put3_(s,x+lx*40/100+ux*8/10,high*66/100,z+lz*40/100+uz*8/10);put3_(s,x+lx*40/100-ux*8/10,high*66/100,z+lz*40/100-uz*8/10);put3_(s,x+lx,high-m_abs(lx)/5,z+lz);
+        // Lit half as the flat blade it is and half as the top of a sward, for the light that comes through its neighbours.
+        P3 n=p_unit(p3(-uz*100,0,ux*100));for(int k=0;k<5;k+=1){int g=1;if(dice(h,10)<512){g=-1;}P3 q=p_unit(p3(n.x*g*55/100,14000,n.z*g*55/100));s.nor.push(q.x);s.nor.push(q.y);s.nor.push(q.z);s.col.push(col);s.tex.push(0);}
+        s.tri.push(b);s.tri.push(b+1);s.tri.push(b+2);s.tri.push(b);s.tri.push(b+2);s.tri.push(b+3);s.tri.push(b+3);s.tri.push(b+2);s.tri.push(b+4);}
+    int r=side/2+tall*16*2;s.lo=p3(-r,-80,-r);s.hi=p3(r,tall*16*12/10,r);return s;}
+void put3_(Scene s,int x,int y,int z){s.pos.push(x);s.pos.push(y);s.pos.push(z);}
+// Gives how many square metres were sown.
+export int sow(Estate e,Turf t,int tall){t.sown=true;t.tall=tall;int first=e.kinds.len();for(int i=0;i<KINDS_OF_TURF;i+=1){e.kind(metre_of_grass(i+1,tall));}int n=0;
+    for(int i=-t.rx/1000;i<=t.rx/1000;i+=1){for(int j=-t.rz/1000;j<=t.rz/1000;j+=1){int x=i*1000+500;int z=j*1000+500;if(inside_oval(t.rx,t.rz,x,z)<650||t.on_plot(x,z)){continue;}int h=(i+200)*400+j+200;int a=(dice(h,41)-512)*88/512;if(((x+t.band*1000)/t.band)%2==0){a+=2048;}
+        e.put_at(first+dice(h,42)*KINDS_OF_TURF/1024,p3(x,0,z),a&4095,16,h);n+=1;}}return n;}
