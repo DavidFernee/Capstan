@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds Keel's gymnastics with the native Capstan compiler (no C compiler, no other language), runs what can be measured, and requires the
+# Builds Keel's gymnastics with the native Capstan compiler (no C compiler; Python only leaves out of the drawing program what it never uses), runs what can be measured, and requires the
 # compiler to refuse each program in refused/ for the reason on its first line.
 #   research/keel-athletes/gymnastics/check.sh          after `make native`, from anywhere
 set -eu
@@ -11,7 +11,7 @@ make_ skill_checks $SKILLED $FLYING $HALL $WHO $ROUTINES $POSSIBLE "$G_/programs
 make_ practise $SKILLED $FLYING $HALL $WHO $ROUTINES "$G_/programs/practise.cap" & c=$!
 wait $a || bad=1; wait $b || bad=1; wait $c || bad=1
 make_ strip $SKILLED $EASEL lib/shroud/png.cap $FLYING $HALL $WHO $ROUTINES "$G_/lib/figure.cap" "$G_/programs/strip.cap" & a=$!
-make_ gymnasts $DRAWING "$G_/programs/gymnasts.cap" & b=$!
+make_ gymnasts $(python3 -I "$N/whittle.py" "$N/build/whittled/gymnasts" $DRAWING "$G_/programs/gymnasts.cap") & b=$!
 wait $a || bad=1; wait $b || bad=1
 make_ drill_checks $SKILLED $FLYING $HALL $WHO $ROUTINES $POSSIBLE "$G_/programs/drill_checks.cap" || bad=1
 "$B/flight_checks" > "$B/flight.txt" & a=$!

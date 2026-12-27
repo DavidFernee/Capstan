@@ -19,12 +19,17 @@ both invented:
 
 ![A forward roll, a kick up to handstand, both from right to left, and a back handspring](images/drills.jpg)
 
+![Cartwheels, hers above and his below, from left to right](images/cartwheels.jpg)
+
 ![A round-off, hers above and his below, from left to right](images/round-offs.jpg)
 
 ![Round-offs that go straight on: hers into a double somersault, hers into a full twist, his into a double somersault](images/passes.jpg)
 
+All but the cartwheels were drawn before the two of them had the shared people's newest bodies, and show the same moves by the bodies of
+the day before.
+
 They also train, as gymnasts do on an ordinary day: drop landings, jumps, forward rolls, handstands, a back handspring from
-standing, a round-off, and a round-off that goes straight on into a somersault. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
+standing, cartwheels, jumps off the springboard, a round-off, and a round-off that goes straight on into a somersault. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
 
 ## What training showed
 
@@ -70,6 +75,11 @@ first, and each fault was mended where every skill uses it.
 - **A tuck can start to twist by itself.** The little sideways spin a round-off leaves grew into half a twist in the woman's tuck. Holding
   one arm a little further out than the other stops it.
 
+- **One hand or foot at a time needs its own give and its own balance.** The first cartwheels went over like a pogo stick: a straight arm
+  took no shock, so the sprung floor threw each hand off again. Each knee and elbow now gives by itself under what it bears, and the
+  ankle or the fingers of the one that stands press to keep the body from tipping. They also come up when they feel the first foot land,
+  where before they came up at a set time and mostly fell.
+
 ## How it works
 
 `lib/aloft.cap` is the whole of the physics. A gymnast is sixteen solid parts on the shared body's bones. A plan
@@ -111,48 +121,53 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | | Woman | Man | Measured of real gymnasts |
 |---|---|---|---|
 | **Double back somersault, tucked** | | | |
-| on the floor before it, ms (aimed at) | 89 | 90 | 112 to 130 |
-| up off it (aimed at) | 4.44 | 4.01 | women 3.54 ± 0.85 and 4.4 ± 0.3, men 4.20 ± 0.46 |
-| still going back | 1.71 | 2.94 | women 1.7 and 2.30, men 3.21 |
-| body's middle at its highest | 1.99 | 1.92 | women 1.95 ± 0.22, men 2.16 ± 0.15 |
+| on the floor before it, ms (aimed at) | 87 | 93 | 112 to 130 |
+| up off it (aimed at) | 4.45 | 4.00 | women 3.54 ± 0.85 and 4.4 ± 0.3, men 4.20 ± 0.46 |
+| still going back | 1.73 | 2.96 | women 1.7 and 2.30, men 3.21 |
+| body's middle at its highest | 1.99 | 1.91 | women 1.95 ± 0.22, men 2.16 ± 0.15 |
 | **Straight back with a full twist** | | | (no measured full twist was found) |
-| on the floor before it, ms (aimed at) | 102 | 100 | 112 for a straight double |
-| up off it (aimed at) | 3.90 | 3.72 | |
+| on the floor before it, ms (aimed at) | 84 | 99 | 112 for a straight double |
+| up off it (aimed at) | 3.97 | 3.69 | |
 | **Handspring vault** | | | |
-| run-up | 7.71 | 7.88 | women 7.63 ± 0.32, men 8.45 ± 0.28 |
-| off the board: up, along (aimed at) | 4.14, 4.16 | 4.19, 4.08 | 3.67 to 4.02, 4.53 to 4.93 |
-| in the air to the table, ms (aimed at) | 211 | 189 | 150 |
-| lean as the hands touch, degrees (aimed at) | 39 | 31 | 33 to 40 |
-| on the table, ms (aimed at) | 139 | 131 | 130 to 250 |
-| off the table: up, along (aimed at) | 2.82, 3.76 | 3.41, 2.85 | 2.86 to 3.54, 3.12 to 3.62 |
+| run-up | 7.69 | 7.88 | women 7.63 ± 0.32, men 8.45 ± 0.28 |
+| off the board: up, along (aimed at) | 4.16, 4.17 | 4.17, 4.08 | 3.67 to 4.02, 4.53 to 4.93 |
+| in the air to the table, ms (aimed at) | 228 | 190 | 150 |
+| lean as the hands touch, degrees (aimed at) | 41 | 30 | 33 to 40 |
+| on the table, ms (aimed at) | 135 | 128 | 130 to 250 |
+| off the table: up, along (aimed at) | 2.75, 3.75 | 3.35, 2.79 | 2.86 to 3.54, 3.12 to 3.62 |
 | lean as the hands leave, degrees (aimed at) | 86 | 75 | 77 to 79 |
-| body's middle at its highest (woman's aimed at) | 2.67 | 2.92 | women 2.41 ± 0.15, men 2.87 ± 0.16 |
-| lands past the table (woman's aimed at) | 2.54 | 1.78 | women 1.84 ± 0.30, men 2.53 ± 0.32 |
+| body's middle at its highest (woman's aimed at) | 2.66 | 2.88 | women 2.41 ± 0.15, men 2.87 ± 0.16 |
+| lands past the table (woman's aimed at) | 2.55 | 1.68 | women 1.84 ± 0.30, men 2.53 ± 0.32 |
 | **Back handspring from standing** | | | |
-| leaves the floor: along, up (aimed at) | 1.76, 1.68 | 1.69, 0.99 | 1.76 ± 0.32, 0.88 ± 0.23 |
-| in the air before the hands, ms | 252 | 185 | 220 ± 20 |
-| on the hands, ms | 118 | 150 | 320 ± 40 |
-| in the air after them, ms (aimed at) | 386 | 371 | 140 ± 20 |
+| leaves the floor: along, up (aimed at) | 1.72, 1.89 | 1.34, 1.27 | 1.76 ± 0.32, 0.88 ± 0.23 |
+| in the air before the hands, ms | 302 | 202 | 220 ± 20 |
+| on the hands, ms | 116 | 173 | 320 ± 40 |
+| in the air after them, ms (aimed at) | 377 | 332 | 140 ± 20 |
 | **Drop landing from 0.8 m** | | | |
-| the most the mat pushes, body weights | 7.9 | 9.0 | girls 7.17 ± 0.42 |
+| the most the mat pushes, body weights | 8.0 | 9.1 | girls 7.17 ± 0.42 |
 | the knees bend to, degrees | 100 | 115 | girls 83 ± 14 |
 | **Round-off, from the first hand down** | | | |
-| on the hands, ms | 109 | 109 | |
-| first hand to feet, ms | 263 | 262 | 300 ± 30, on to a vaulting board |
-| the most on the second hand alone, body weights (aimed at) | 2.20 | 2.02 | women 1.48 to 2.38 |
-| goes back at (aimed at) | 4.32 | 4.32 | women 4.30, men 4.32 |
-| comes down at (aimed at) | 1.61 | 1.40 | women 1.50, men 1.20 |
+| on the hands, ms | 109 | 122 | |
+| first hand to feet, ms | 267 | 333 | 300 ± 30, on to a vaulting board |
+| the most on the second hand alone, body weights (aimed at) | 2.30 | 2.11 | women 1.48 to 2.38 |
+| goes back at (aimed at) | 4.29 | 4.30 | women 4.30, men 4.32 |
+| comes down at (aimed at) | 1.67 | 1.48 | women 1.50, men 1.20 |
 | **Round-off and straight on: double back somersault** | | | |
-| on the floor between them, ms (aimed at) | 93 | 91 | 112 to 130 |
-| up off it (aimed at) | 4.27 | 3.97 | as above |
-| still going back (aimed at) | 2.04 | 2.47 | as above |
+| on the floor between them, ms (aimed at) | 89 | 100 | 112 to 130 |
+| up off it (aimed at) | 4.01 | 3.51 | as above |
+| still going back (aimed at) | 1.98 | 1.51 | as above |
 | **Round-off and straight on: full twist** | | not learnt yet | |
-| on the floor between them, ms (aimed at) | 94 | | |
-| up off it (aimed at) | 4.44 | | |
-| **Jump from standing, hands by the head** | 0.33 | 0.40 | men of national teams 0.61 ± 0.05 |
+| on the floor between them, ms (aimed at) | 99 | | |
+| up off it (aimed at) | 4.43 | | |
+| **Cartwheel, from the first hand down** | | | (no measured grown gymnast was found) |
+| second hand, ms | 237 | 283 | |
+| first foot, ms | 706 | 645 | |
+| second foot, ms | 1259 | 1295 | |
+| **Jump off the springboard**, up off it (aimed at) | 3.53 | 4.73 | |
+| **Jump from standing, hands by the head** | 0.31 | 0.39 | men of national teams 0.61 ± 0.05 |
 
 The measured vaults are of several kinds, most of them harder than a plain handspring, and the measured gymnasts are among the
-best in the world. The most the ground pushes at a landing here is 10 to 18 times body weight, and 26 in the woman's plain vault;
+best in the world. The most the ground pushes at a landing here is 10 to 17 times body weight, and 21 in the woman's plain vault;
 a single back somersault was measured at 12.5.
 
 Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
@@ -161,30 +176,37 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 
 - **All the somersaults are landed deeper than real gymnasts land them.** Knees bend to about 135 degrees, and stay 170 to 280 mm
   clear of the mat. Bracing the legs harder beforehand did not help: they then bounced over.
+- **Five checks fail, all by a little, and are left failing.** The man's full twist leaves the floor at 3.69 m/s where 3.70 is asked, and
+  his knees come to 146 mm off the mat where 150 is. She finishes her cartwheel turned about 30 degrees from square to the line. He takes
+  a small step at the end of his, and his second foot is 50 ms late. Both cartwheels still leave the floor for about 70 ms.
 - **The man's landings are delicate.** A small change to one of his numbers can make him fall, so he is not yet a gymnast who could
   land on a bad day.
-- **The jump is too low.** The man rises 0.40 m where men of national teams were measured at 0.61. The check asks only for
+- **The jump is too low.** The man rises 0.39 m where men of national teams were measured at 0.61. The check asks only for
   0.38, which is what he can do and not what he should.
-- **The hands leave the floor too soon in the back handspring**, after about 130 ms where 320 was measured, so the flight after
+- **The hands leave the floor too soon in the back handspring**, after 116 and 173 ms where 320 was measured, so the flight after
   them is far too long. The woman also leaves the floor too steeply.
-- The woman's plain vault goes too high and too far, and lands at 26 times body weight, which is too hard.
+- The woman's plain vault goes too high and too far, and lands at 21 times body weight, which is too hard.
 - **A full twist off the vault did not come.** The best tried went four fifths of the way round and fell, so the
   vault has a half twist.
 - **The man cannot yet do a round-off into a full twist.** He turns and twists the right amount and comes down on his feet, then goes
   over backwards. The checks say "not learnt yet" for it and check nothing else about it.
-- In the passes they still drift sideways at 0.34 to 0.41 m/s in the air, which the landing has to take up.
+- In the passes they still drift sideways at 0.30 to 0.44 m/s in the air, which the landing has to take up.
 - The run and hurdle step before a round-off are not built: it begins as the first hand comes down, with a speed and turn that practice
-  chose, 4.8 and 5.0 m/s. That is faster than the 3.3 to 3.7 m/s of the hurdle steps measured. In it, arms follow a plan and give only at
+  chose, about 5 m/s. Five elite women going from a round-off on to a vaulting board came in at 4.81 to 5.31; five others on the floor were
+  measured at 3.3 to 3.7. In it, arms follow a plan and give only at
   the shoulder. The four skills by themselves still begin as the feet touch out of a round-off, with the speeds measured of real
   gymnasts there; only the passes begin from their own round-off. The vault begins at the board.
 - Left and right do the same on the ground, so nobody twists while still on the floor, as many real gymnasts do.
-- Take-offs are shorter than measured, 89 to 102 ms on the floor against 112 to 130.
+- Take-offs are shorter than measured, 84 to 100 ms on the floor against 112 to 130.
 - Landings are stuck more often than in real life, because practice was told to stick them.
 - A double somersault's landing can ask a joint for two or three times what it holds; it gives, as it should, but real
   gymnasts prepare better.
-- Cartwheels, run-ups and board take-offs are not trained yet, nor bridges, splits and leaps, though the shared people
+- **Nothing measured stands behind the cartwheel.** No timing of a grown gymnast's cartwheel was found, so the checks ask only for what makes
+  it one.
+- Run-ups are not trained yet, nor bridges, splits and leaps, though the shared people
   can now be limber enough for them.
-- Every skill is drawn with a different face, but only one woman and one man have practised, so the build is theirs.
+- Every skill is drawn with a different face, but only one woman and one man have practised, so the build is theirs: he is 1.69 m, 65.8 kg
+  and 10.3% fat, beside 1.68 m, 66.0 kg and 9.7% measured; she is 1.57 m, 50.3 kg and 13.7% fat, and how her muscle is spread is an estimate.
 - She wears a plain one-piece suit to a hand's breadth down the thigh and he a singlet and shorts, all without a design. Both suit and
   bare feet are the swimmers' (`../swimming`).
 - The hall is a plain floor, board, table and mats, out of doors. Bars, beam, rings and pommel horse are not built.
@@ -199,6 +221,8 @@ Nobody we could read had measured these, so they were set by hand and are not ev
 - how fast a muscle rouses, 35 ms, and lets go, 50 ms; what the weaker muscles of a joint can do beside the strong ones; how hard the
   fingers press the floor in a handstand, 32 newton metres each hand; and no time is allowed for a nerve to notice anything;
 - how far each muscle pulls from its joint, and how long its fibres are, round figures for grown people (`lib/gymnast.cap`);
+- how strong an elbow is, three tenths of what the shoulder holds, and how much slower than a spring a knee or an elbow that has given
+  comes straight again;
 - how fast an overloaded joint gives (`YIELDS_`), and how quickly somebody stands up from a landing;
 - how early the wrist's ligaments take hold of a hand that comes down hard, 3 degrees before the end;
 - how the ground gives along itself, a quarter as much as downwards, and how well it grips.
@@ -218,7 +242,8 @@ Nobody we could read had measured these, so they were set by hand and are not ev
 | `lib/rounding.cap` | round-offs, and going straight on from one |
 | `lib/judging.cap` | how far from well done anything was, for practice and the checks |
 | `lib/skills.cap`, `learnt.cap`, `practice.cap` | the four skills by name, what these two learnt, and practising |
-| `lib/no_cap.cap`, `no_turf.cap` | stand in for shared parts that no gymnast needs, so that the drawing program fits the compiler |
+| `lib/cartwheel.cap`, `boarding.cap`, `basics.cap` | cartwheels, jumps off the springboard, and what these two learnt of them |
+| `lib/no_turf.cap` | stands in for the shared grass, which no gymnast needs |
 | `lib/drawn.cap`, `figure.cap` | the shared people dressed for it; a plain wooden figure for looking at movement |
 
 `check.sh` builds everything with the native compiler and runs every check. `programs/strip.cap` draws a skill as a strip of
@@ -242,6 +267,7 @@ again. Conference papers of the International Society of Biomechanics in Sports:
 - handspring with one and a half somersaults, Cheetham 1982, [894](https://ojs.ub.uni-konstanz.de/cpa/article/view/894);
 - handspring with a full twist, five men, [5360](https://ojs.ub.uni-konstanz.de/cpa/article/view/5360);
 - standing back handspring, eight gymnasts, [3237](https://ojs.ub.uni-konstanz.de/cpa/article/view/3237);
+- the round-off on to a vaulting board, five elite women, [3917](https://ojs.ub.uni-konstanz.de/cpa/article/view/3917);
 - the second hand in a round-off, five women, [5539](https://ojs.ub.uni-konstanz.de/cpa/article/view/5539).
 
 And round-offs on to a vaulting board, 22 women, [Park and Kim 2017](https://koreascience.kr/article/JAKO201715147251871.pdf);
