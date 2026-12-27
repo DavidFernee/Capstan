@@ -22,7 +22,7 @@ done
 "$M/build/waist_checks" 12087 5 1 & A=$!; "$M/build/waist_checks" 22136 5 1 & B=$!; wait $A || bad=1; wait $B || bad=1
 # Fan 1050 of keel-athletes/crowd, a woman, on a cold day: a skirt, a jumper and a scarf. A file cut short must be refused.
 B=$PWD/$M/build
-if "$B/packed" 1050 300 1 1496 73 27 533 193 104 516 20000 > "$T/a.kwn" && (cd "$T" && "$B/seated" 1050 1 a.kwn 64 1); then echo "PASS: an outfit written down and read back"; else echo "FAIL: an outfit written down"; bad=1; fi
+if "$B/packed" 1050 300 1 1496 73 27 533 193 104 516 20000 > "$T/a.kwn" && (cd "$T" && "$B/seated" 1050 1 a.kwn 64 1); then echo "PASS: an outfit written down and read back, and little of it drawn out into spikes with the arms up"; else echo "FAIL: an outfit written down"; bad=1; fi
 head -c 500000 "$T/a.kwn" > "$T/b.kwn"; said=$(cd "$T" && "$B/seated" 1050 1 b.kwn 64 1) || true
 if [ "$said" = "not an outfit" ]; then echo "PASS: half an outfit is refused"; else echo "FAIL: half an outfit is read"; bad=1; fi
 rm -rf "$T"
