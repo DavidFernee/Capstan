@@ -25,6 +25,9 @@ It covers the bust or the seat, to within 6 mm at every place tried; it has the 
 
 ## Known faults
 
+- Straps press as hard as they are pulled: by their own elastic and by a share of the breasts' weight (`lib/strap_load`, with its sources). They sink about 3 mm where the shoulder bends on an average build, and never more than 7, and hardly at all where they run straight, and the skin beside them rises (`keel-athletes/lib/pressed`). How soft a shoulder is has not been measured by anybody we found; a forearm's figure stands in for it.
+- On the heaviest build tried, running, the upper arm presses 11 mm into her side as the two are drawn, and what lies between is held half way (`keel-athletes/lib/cloth_rules`). `underwear_checks` counts those corners by themselves. At the rim of that place, within 15 mm of the arm, the two are drawn melted into one, and the edge of every top tried on that build goes 3 to 4 mm into the crease. There a top is held to the trunk by itself, within 1 mm, and the check asks for that. On the heaviest man, running, long trunks go 2.4 mm into the fold between belly and thigh at some 25 corners, and that check fails.
+- The slider and ring lie on the strap: it is not drawn double between them, and no skin shows through the ring.
 - A strap lies on the skin all the way: it does not yet go straight across the hollow above the collarbone, as a tight strap does.
 - Hooks, sliders, wires, zips and seams are in the weight and not in the shape.
 - The shared women come out broad in the ribs and small in the cup for their weight: 62 kg and 1700 mm wears a 14AA. Larger cups are cut round a form with more to it, set by eye.

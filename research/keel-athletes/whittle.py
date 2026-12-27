@@ -36,6 +36,19 @@ def handed(toks, k):
     return None
 
 
+def kinds_then_called(toks, k):
+    """Whether the `<` at toks[k] opens the kinds a function takes, as in `firsts<int>(l)`, and is not the smaller-than of `gone<last`."""
+    depth = 0
+    for j in range(k, len(toks)):
+        t = toks[j]
+        depth += {"<": 1, ">": -1}.get(t, 0)
+        if depth == 0:
+            return j + 1 < len(toks) and toks[j + 1] == "("
+        if t not in "<>,?" and not NAME.fullmatch(t):
+            return False
+    return False
+
+
 def said_in(toks):
     """What these words could mean: `name` for a class or constant, `name(` for a function, and `.name 2` for a method that is handed two things.
 
@@ -46,8 +59,8 @@ def said_in(toks):
     keep a function called `thin`, and neither does a variable of that name: a function is only ever called. What stands inside a string's {} counts as both."""
     found = set()
     for k, t in enumerate(toks):
-        if t[0] == '"':
-            for n in NAME.findall(t):
+        if t[0] == '"':                                     # only what stands inside the {} of a $"..." is ever anything but words
+            for n in NAME.findall(" ".join(re.findall(r"\{[^}]*", t)) if k and toks[k - 1] == "$" else ""):
                 found |= {n, "." + n, n + "("}
         elif NAME.fullmatch(t):
             if k and toks[k - 1] == ".":
@@ -56,7 +69,7 @@ def said_in(toks):
                     found |= {"." + t} if n is None else {f".{t} {n}", f".{t} #"}
             else:
                 found.add(t)
-                if k + 1 < len(toks) and toks[k + 1] in ("(", "<"):
+                if k + 1 < len(toks) and (toks[k + 1] == "(" or toks[k + 1] == "<" and kinds_then_called(toks, k + 1)):
                     found.add(t + "(")
     return found
 
@@ -89,9 +102,9 @@ def pieces(text):
         while rest[0] in ("export", "opaque"):
             rest = rest[1:]
         name = None                                     # a declaration this does not know is always kept
-        if rest[0] in ("struct", "class"):
+        if rest[0] in ("struct", "class", "enum"):
             name = rest[1]
-        elif rest[0] not in ("import", "enum", "interface"):
+        elif rest[0] not in ("import", "interface"):
             for k, t in enumerate(rest):
                 if t in ("(", "=", ";"):
                     k -= 1

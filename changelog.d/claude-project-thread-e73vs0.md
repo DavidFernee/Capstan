@@ -71,3 +71,16 @@
   and `KeelTraining.Dancing` at the front door.
 - Keel athletes: a movement can be `strict`: each elbow goes just where the movement says (from the cricket work).
 - Keel athletes: a run can start from however a stroke, a throw or a catch left the feet (`treads_from`, `stood_on`, `gone_from`; from the cricket work). Standing astride, the arms keep clear of the thighs.
+- Keel athletes: nobody sinks into a crouch turning about while they slow, and the first foot off backwards stays off its toes. The fast bowler goes over a straighter front leg. A throwing arm may be drawn back as far as throwers were measured to draw it.
+- Keel athletes: the legs have the short head of the biceps femoris, a tenth muscle, and joints damped as measured; walk and run are learned again with them, and the running knee folds 86 to 91 degrees (from the soccer work).
+- Keel athletes: somebody who has stood for a while no longer buckles at the knee as they walk on.
+- Keel athletes: somebody flat on the back gets up the way filmed adults most often did, one hand pushing, the other reaching, up through a lopsided squat (`up_off_the_back`), and nothing in it is more than a body can do.
+- Keel athletes: called back while still walking away fast, nobody's ankle bends past where ankles stop as they turn (found by the work on how people stand and step). A foot just off the ground lets its toes hang until the shin has come upright.
+- Keel athletes: and somebody on their side comes up on the elbow and over the hip, the upper leg stepping across (`up_off_the_side`).
+- Keel athletes: from face down they get up by hands and knees, one foot stepping through (`up_off_the_front`); `lib/rising.cap` is still the way up and straight into a sprint. Hands that push on the ground no longer slide.
+- Keel athletes: out of breath, people bend over with their hands on their knees, and the hands stay there while the chest fills and empties. They do it by themselves when they have stopped, and a game can ask for it with `gets_breath_back`.
+- Keel: a program too large for the native compiler is linked the way every Capstan program is (`tools/capstan-cc`), as they refuse to start otherwise.
+- Keel athletes get up by themselves after any move that leaves them on the ground, whichever way they lie, and bend over with their hands on their knees when they stop, puffing hard. Every sport that goes
+  through `KeelAthlete` has both without asking (`performs`, `KeelRunner`), and can say otherwise. A runner who stood still between two runs no longer sends the breathing sums round for ever, and a pose
+  whose hips had come down to keep the feet still is no longer drawn that much too high.
+- `keel build` leaves out more of what a program does not use (`whittle.py`): unused enums, words that only stand in a message, and a `<` that means smaller than.

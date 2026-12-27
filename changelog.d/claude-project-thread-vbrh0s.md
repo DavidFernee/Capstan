@@ -21,3 +21,4 @@
   Where her arms cross over her head they make an open round, a hand's length over her hair (`lib/high_arms`, `enliven arms`).
   Her shoulders and chest stay smooth with both arms up, with her collarbones showing, a low lamp leaves a bright point in each eye, and her sorrow no longer draws her nose together.
   Her face, neck and chest are one unbroken skin when she throws her head back (`lib/welded`), and her skirt stays sewn to her bodice when she arches.
+  Skin in the shade is clean and no longer looks like dirt, and she has the shared people's newer face (number 4).

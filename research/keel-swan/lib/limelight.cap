@@ -46,7 +46,11 @@ export struct Camera_ { int ux;int uy;int uz;P3 from;P3 to;int lens;int stop;Lis
     void subject(int n){self.first_=n;int x0=1<<40;int y0=x0;int z0=x0;int x1=-x0;int y1=x1;int z1=x1;for(int i=n;i<self.l.len();i+=1){Carved f=self.l[i].f;x0=m_min(x0,f.lo.x);y0=m_min(y0,f.lo.y);z0=m_min(z0,f.lo.z);x1=m_max(x1,f.hi.x);y1=m_max(y1,f.hi.y);z1=m_max(z1,f.hi.z);}self.her_lo=p3(x0-64,y0-64,z0-64);self.her_hi=p3(x1+64,y1+64,z1+64);}
     bool misses(int ox,int oy,int oz,int ix,int iy,int iz,int far){int a=(self.her_lo.x-ox)*ix;int b=(self.her_hi.x-ox)*ix;if(a>b){int t=a;a=b;b=t;}int c=(self.her_lo.y-oy)*iy;int d=(self.her_hi.y-oy)*iy;if(c>d){int t=c;c=d;d=t;}if(c>a){a=c;}if(d<b){b=d;}c=(self.her_lo.z-oz)*iz;d=(self.her_hi.z-oz)*iz;if(c>d){int t=c;c=d;d=t;}if(c>a){a=c;}if(d<b){b=d;}return b<0||a>b||(a>>16)>=far;}
     void moving(Carved f,P3 blur){Thing t=thing(f);t.blur=blur;self.l.push(t);}
-    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int i=self.turn^(h&self.cut_);self.two=self.sobol[i]^((h>>7)&65535);return self.flip_[i]^((h>>14)&65535);}
+    // Numbers by chance, two at a time, spread evenly over the rays of a dot (Sobol). Each choice a ray makes has the rays in an order of its own (Laine and Karras 2011, as in Burley 2020): in one
+    // and the same order, which lamp is asked and which way the light goes on would hang together, and in the shade one dot would miss with all its rays what the next one finds.
+    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int g=((h^0x2A5F31)*91193)&0x3FFFFFFF;g=g^(g>>14);
+        int r=((self.flip_[self.turn]>>6)+g)&1023;r=r^((r*((g>>10)&1022))&1023);r=(r+(g>>20))&1023;r=r^((r*((h>>3)&1022))&1023);
+        self.two=self.sobol[self.flip_[r]>>6]^(g&65535);return (r<<6)^((h>>14)&65535);}
     // What a ray meets first. which: 0 of everything, 1 of what is solid (and then the first thing found will do), 2 of what is thin.
     bool seek(int ox,int oy,int oz,int dx,int dy,int dz,int far,int which){
         List<Thing> l=self.l;int best=far;int hit=-1;int lot=-1;int wb=0;int wc=0;int ix=inv_(dx);int iy=inv_(dy);int iz=inv_(dz);bool any=which==1;int many=l.len();if(self.first_<many&&self.misses(ox,oy,oz,ix,iy,iz,far)){many=self.first_;}

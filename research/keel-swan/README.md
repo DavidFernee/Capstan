@@ -38,6 +38,8 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **Her skin is whole** (`lib/whole.cap`). The shared mould leaves out a patch here and there where two of its blocks meet in a groove, and 137 such pinholes stood on her face as black specks. They are filled
   when she is made, and the finer front of her face has a hem under the rest, so that no slit shows under her jaw.
 - **Her eyes** have whites as light as real ones and a film of tears broad enough for a lamp to be seen in it (`moist_eye` in `lib/limelight.cap`).
+- **Her skin in the shade** is lit only by what comes off other things, and few rays find it. Each choice a ray makes (which lamp to ask, which way to go on) takes the rays in an order of its own
+  (`chance` in `lib/limelight.cap`, after Laine and Karras 2011). In one order for all, a dot missed with every ray what the next dot found, and shade looked like dirt however many rays there were.
 - **Nothing of hers goes through anything else of hers.** `programs/mend` reads a dance, measures every limb against every other by her own shape (`lib/apart_from.cap`: nine places along each limb and
   sixteen ways round), and moves arms, hands and feet apart, begun half a second before and let go after, with every foot still planted. Low arms are held round, over the skirt. The skirt itself lies over her
   legs and under her arms (`lib/cloth_limbs` of keel-athletes). `programs/crossings` lists what is left.

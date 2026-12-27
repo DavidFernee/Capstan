@@ -1,13 +1,25 @@
 // Keel athletes: a mat class. People dressed for yoga and Pilates, and the room they are in. Everybody is invented, made by the shared classes from their number, and barefoot.
 //
-//   Athlete a=on_the_mat(who,supple,paints());      a.placed=w.rig(a.b);  a.enter(camera);
+//   Athlete a=on_the_mat(who,supple,paints());      a.placed=w.rig(a.b);  enters(a,who,camera,paints);
 //
-// What they wear is cut from the body they have in the pose they are in (lib/suit), as close knit cloth is: a woman's in one piece from the shoulders to above the knee, a man's tights from the waist.
+// What they wear are garments of research/keel-wardrobe's, put on by its lib/close_dress. Everybody has a top and something on the legs, always, and a woman a bra, whatever becomes of the rest.
+//
 const List<int> KNITS_=knits_();
-List<int> knits_(){List<int> l=new List<int>();l.push(0x2B4A57);l.push(0x5B2E3C);l.push(0x3C4A38);l.push(0x25272E);l.push(0x1F5C57);l.push(0x3E3560);l.push(0x8A2F45);return l;}
+List<int> knits_(){List<int> l=new List<int>();l.push(0x16303B);l.push(0x3F1A28);l.push(0x26331F);l.push(0x17181D);l.push(0x43464D);l.push(0x241F3F);l.push(0x542018);return l;}
+const List<int> TOPS_=tops_();
+List<int> tops_(){List<int> l=new List<int>();l.push(0x8A7768);l.push(0x5F777E);l.push(0xA8A294);l.push(0x5E5A7C);l.push(0x32493F);return l;}
+// The legs first: whoever that number is wears long leggings, or in one of three short ones; a man often loose shorts over those, and as often a loose T-shirt as a close one. A woman has a sports bra or a crop top, and half of them something over it,
+// which hangs loose on as many as it hugs: photographs of classes show both.
+List<Layer> clothes_of_(bool woman,int who){List<Layer> l=new List<Layer>();int dark=KNITS_[who%KNITS_.len()];int other=KNITS_[(who+3)%KNITS_.len()];int light=TOPS_[(who/7)%TOPS_.len()];int kind=who%4;
+    if(who%3==1||(!woman&&who%2==0)){l.push(Layer.Close(cycling_shorts().coloured(dark,0,0)));}else if(woman){l.push(Layer.Close(leggings().coloured(dark,0,0)));}else{l.push(Layer.Close(mens_leggings().coloured(dark,0,0)));}
+    if(!woman){if(kind>1){l.push(Layer.Close(close_tee().coloured(light,0,0)));}if(who%2==0){l.push(Layer.Loose(warm_up_shorts().coloured(other,other,other)));}if(kind<2){l.push(Layer.Loose(class_tee().coloured(light,light,light)));}return l;}
+    if(kind==1){l.push(Layer.Close(crop_top().coloured(light,0,0)));}else{l.push(Layer.Close(exercise_bra().coloured(dark,0,0)));}if(kind==3){l.push(Layer.Close(close_tank().coloured(light,0,0)));}
+    if(kind==2){if(who%8==2){l.push(Layer.Loose(gym_tank(TankFit.Regular).coloured(light,light,light)));}else{l.push(Layer.Loose(class_tee().coloured(light,light,light)));}}return l;}
 export const int FLOOR_UP=20;
 export Athlete on_the_mat(int who,int supple,Paints p){Physique b=build_of(who).limbered(supple);Athlete a=person_for(b,who,p);if(let h=a.hairdo){a.hairdo=tied_for_sport(h,a.b.woman,who);}
-    a.bare=true;a.barefoot=true;a.suit=400;a.sweat=120;a.l.smile=30;int cloth=KNITS_[who%KNITS_.len()];a.under=p.kit(new Strip_{style:0,a:cloth,b:cloth,c:cloth,number:0,cloth:SUIT_CLOTH});return a;}
+    a.barefoot=true;a.sweat=30;a.l.smile=30;return a;}
+// Puts somebody in the picture as they lie, sit or stand now (`placed`, in `pose`), dressed.
+export void enters(Athlete a,int who,Camera_ c,Paints p){dressed_closely(a,clothes_of_(a.b.woman,who),p,0);a.enter(c);}
 // A boarded floor, a plain wall and a mat 1.8 m long, 610 mm wide and 5 mm thick, its top FLOOR_UP above nothing, since the camera has a ground of its own there. `along` for a pose that goes sideways.
 export void mat_room(Camera_ c,int rgb,bool along,int mid_x,int mid_z,int turn){Carved f=carved();int mat=f.part(OF_RUBBER,rgb,3);int wall=f.part(OF_PLAIN,0xCFC8BB,5);List<int> boards=new List<int>();boards.push(f.part(OF_PLAIN,0xB08A60,7));boards.push(f.part(OF_PLAIN,0xA67F56,7));boards.push(f.part(OF_PLAIN,0xBA9469,7));int skirt=f.part(OF_PLAIN,0xE6E1D8,4);
     int hx=305;int hz=900;if(along){hx=900;hz=305;}box_mm_(f,mat,mid_x,FLOOR_UP-3,mid_z,hx,3,hz);for(int i=-26;i<=26;i+=1){box_mm_(f,boards[(i*i+i*7+400)%3],i*122,FLOOR_UP-16,0,60,10,4200);}
