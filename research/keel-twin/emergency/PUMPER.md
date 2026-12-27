@@ -29,7 +29,8 @@ and the lamps on it reach about 2,960, so the figure is taken to be over everyth
 | Where the tanks lie, pump, engine, pipes | by eye | Guess |
 | Flap in the nose lifts; cab tilts forward 52 degrees | how such trucks open; angle by eye | Guess |
 | Inside the cab: two in front, four behind with breathing sets | by eye | Guess |
-| What is in each locker | ordinary fire gear | Guess: the list is not published |
+| What is in each locker | left: nozzles, four breathing sets, folded hose; right: hand tools and salvage gear, hose in rolls; folded hose behind | Published for the country brigades' trucks (Country Fire Authority's manual for its medium pumper tanker, appendix A; Mount Eliza and Edithvale brigades' own pages). The fire service that runs this pumper prints no list, so that hers is the same is a guess |
+| Hose | 16 lengths of 65 mm and 7 of 38 mm, 30 m each, in the working figures; fewer are drawn | The same pages |
 
 ## What would settle the guesses
 

@@ -29,7 +29,8 @@ great against the maker's 3,072 mm for the cab, so every height was brought down
 | Bars in the cab against rolling over | yellow, place by eye | Seen through the glass; their run is a guess |
 | Cab tilts forward 52 degrees | how such trucks open; angle by eye | Guess |
 | Inside of the cab, engine, pump and its engine, frame | by eye | Guess |
-| What is in each locker | ordinary fire gear | Guess: the list is not published |
+| What is in each locker | left: two breathing sets, hose and its fittings with a fan, nozzles; right: salvage gear, tools | After the Country Fire Authority's own truck of the next size down, as Mount Eliza's brigade describes it, and its medium pumper tanker's manual. The heavy tanker's list was not found |
+| Five seats, a cage inside the cab against rolling over, curtains against heat at the windows, not drawn | | Published by the Country Fire Authority |
 
 ## What would settle the guesses
 
