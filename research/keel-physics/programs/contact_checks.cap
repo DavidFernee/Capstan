@@ -1,6 +1,6 @@
 // Stage 2 held to known answers: collisions, bounces, stacks, hills, rolling resistance, sleep. Tolerances were set before the first run.
 int main(){
-    Tester t=new Tester{passed:0,failed:0};shapes(t);collisions(t);bouncing(t);cradle(t);surfaces(t);hills(t);dragging(t);stack(t);neighbours(t);corners_in(t);crowd(t);sleepers(t);jammed(t);
+    Tester t=new Tester{passed:0,failed:0};shapes(t);collisions(t);bouncing(t);cradle(t);surfaces(t);hills(t);dragging(t);stack(t);neighbours(t);corners_in(t);crowd(t);sleepers(t);jammed(t);slat(t);
     println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }
 int q26(int a){return a*4;}
@@ -109,3 +109,6 @@ void jammed(Tester t){World w=world(480);w.rest=true;w.slope(0,si(5,10));for(int
     w.run(1440);bool slept=true;for(int i=1;i<=6;i+=1){if(!w.bodies[i].asleep){slept=false;}}int y=f_to(w.bodies[1].y(),1000);
     t.that(slept&&y>=103&&y<=106,$"planks laid on light blocks that began 40 mm inside them come clear and sleep: the lower from 75 mm to {y} (standing on them it is 105)");
     w.run(960);int v=0;for(int i=1;i<=6;i+=1){Rigid b=w.bodies[i];v=f_most(v,f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz));}t.that(v==0,$"asleep for two seconds more, what is pinned gathers no speed: {f_to(v,1000000)} millionths");}
+// A piano's key, 20 by 20 by 156 mm, met at speed, so that the touch is still far off to one side of it. The key may be moved and turned by what reaches it, but not spun as by a lever it has not got.
+void slat(Tester t){Rigid b=solid_block(si(15,100),si(10,1000),si(10,1000),si(78,1000));b.on_skin(si(15,100),0,0);t.that(f_abs(b.h1-si(10,1000))<=4&&b.h2==0&&b.h3==0,$"a touch 150 mm to the side of a key is taken at its skin: {f_to(b.h1,10000)} tenths of a mm (its half width is 100)");
+    b.on_skin(si(30,1000),0,si(70,1000));t.that(b.h1==si(30,1000)&&b.h3==si(70,1000),"one close by is left where it is");}

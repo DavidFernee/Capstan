@@ -43,6 +43,7 @@ export struct Rigid {
     int tw; int tx; int ty; int tz; int ex; int ey; int ez;                               // where it will be at the end of the step
     // for touching: 1 ball, 2 pill, 3 flat faces; rounding; half its straight part; the ball it fits in
     int kind; int radius; int half; int reach; Solid solid;
+    int wide; int tall; int deep;                                                     // flat faces: the furthest they come from the centre along each of its own axes
     // corners, face normals and edge directions along the world's axes, and the step they were worked out for
     List<int> wv; List<int> wn; List<int> wd; int fresh;
     int grip; int bounce; int roll;                 // friction and bounce, 0 to 1; rolling resistance, metres
@@ -258,12 +259,26 @@ export struct Rigid {
                 z = az + f_mul(z - az, c);
             }
         }
+        // A thing with flat faces is looked at along each of its own axes for the same reason: a slat struck far off to one side of its length would
+        // be thrown into a spin about that length that no touch on its skin could give it.
+        if (self.kind == 3) {
+            self.inward(x, y, z);
+            int u = self.h1;
+            int v = self.h2;
+            int w = self.h3;
+            if (f_abs(u) > self.wide * 4 || f_abs(v) > self.tall * 4 || f_abs(w) > self.deep * 4) {
+                self.arm(f_least(f_most(u, -self.wide), self.wide), f_least(f_most(v, -self.tall), self.tall), f_least(f_most(w, -self.deep), self.deep));
+                x = self.h1;
+                y = self.h2;
+                z = self.h3;
+            }
+        }
         self.h1 = x;
         self.h2 = y;
         self.h3 = z;
-        if (self.swift < 20 * F_ONE && self.kind != 2) { self.not_across(x, y, z); }
+        if (self.kind == 3 && self.whips(x, f_abs(y) + f_abs(z), f_most(self.r1, f_most(self.r2, self.r3)))) { self.not_across(x, y, z); }
     }
-    // Any other long thin body, such as a rafter: a touch still far off to its side would turn it about its length faster than can be counted (over 2,047, which stops the program).
+    // Anything else thin, such as a rafter or a piano's key: a touch still far off to its side would turn it about its length faster than can be counted (over 2,047, which stops the program).
     // Half as far out across that length, and again, until it is well inside. Nothing that could be counted is changed: at its own skin these come to 3 or less.
     void not_across(int x, int y, int z) {
         self.inward(x, y, z);
@@ -668,7 +683,7 @@ Rigid body_(Form_ f, int kg, int k1, int k2, int k3) {
         k2: k2, k3: k3, k: k, r1: r1, r2: r2, r3: r3, rm: rm, lo: lo, hi: hi, held: false, ik: ik, is: is, px: 0, py: 0, pz: 0, vx: 0, vy: 0,
         vz: 0, qw: A_ONE, qx: 0, qy: 0, qz: 0, sx: 0, sy: 0, sz: 0, wx: 0, wy: 0, wz: 0,
         m11: F_ONE, m12: 0, m13: 0, m21: 0, m22: F_ONE, m23: 0, m31: 0, m32: 0, m33: F_ONE, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0,
-        tw: A_ONE, tx: 0, ty: 0, tz: 0, ex: 0, ey: 0, ez: 0, kind: 0, radius: 0, half: 0, reach: 0, solid: round_solid(),
+        tw: A_ONE, tx: 0, ty: 0, tz: 0, ex: 0, ey: 0, ez: 0, kind: 0, radius: 0, half: 0, reach: 0, solid: round_solid(), wide: 0, tall: 0, deep: 0,
         wv: new List<int>(), wn: new List<int>(), wd: new List<int>(), fresh: -1, grip: si(6, 10), bounce: 0, roll: 0,
         quick: false, asleep: false, quiet: 0, root: 0, stirred: 0, pinned: false, cx: 0, cy: 0, cz: 0, near: 0, bvx: 0, bvy: 0,
         bvz: 0, bwx: 0, bwy: 0, bwz: 0, dx: 0, dy: 0, dz: 0, crew: 0, h1: 0, h2: 0, h3: 0
@@ -716,7 +731,12 @@ Rigid with_faces(Rigid b, Solid s) {
     b.kind = 3;
     b.solid = s;
     int m = 0;
-    for (int i = 0; i < s.nv; i += 1) { m = f_most(m, f_length(s.v[i * 3], s.v[i * 3 + 1], s.v[i * 3 + 2])); }
+    for (int i = 0; i < s.nv; i += 1) {
+        m = f_most(m, f_length(s.v[i * 3], s.v[i * 3 + 1], s.v[i * 3 + 2]));
+        b.wide = f_most(b.wide, f_abs(s.v[i * 3]));
+        b.tall = f_most(b.tall, f_abs(s.v[i * 3 + 1]));
+        b.deep = f_most(b.deep, f_abs(s.v[i * 3 + 2]));
+    }
     b.reach = m;
     b.wv = new List<int>(s.nv * 3, 0);
     b.wn = new List<int>(s.nf * 3, 0);
